@@ -2,7 +2,8 @@
 //! (the manager's per-type vectors: `push_back` 0x5EE400, `_Insert_n` 0x5EDA50, `uninitialized_fill_n` 0x5EB390,
 //! `uninitialized_copy` 0x5EAEE0), `CPed*` (an attractor's ped vectors: 0x5EE200, 0x5ECF10, 0x5EB2A0, 0x5EAE10) and,
 //! batch `std13-ai-1`, `CTask*` (`CPedAttractor::ms_tasks`: 0x5EE300, 0x5ED4B0, 0x5EB310, 0x5EAE70).
-//! The two sets are byte-identical up to their callees' addresses. Ported from the 1.0 US bytes (MSVC 7.1 STL).
+//! The sets are byte-identical up to their callees' addresses; the shared bodies are `sa_core::msvc_vector`'s.
+//! Ported from the 1.0 US bytes (MSVC 7.1 STL).
 //! Batch `frontier2-a9` adds `std::vector<CVector>` (the shelter displacements 0xC0986C): `_Insert_n` 0x5ED750 and
 //! its helpers, the same body with 0xC-byte elements (counts divided by 12, max_size 0x15555555), the size taken by
 //! a call (0x5E9850) when the grown capacity is too small, and the value copied into a local.
@@ -14,13 +15,13 @@ use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
-use crate::common::*;
 
 use crate::bindings::fill_n_t_o;
 use crate::bindings::insert_n_t_o;
 use crate::bindings::vector3_fill_n;
-use sa_core::bindings::crt_free_8214bd as operator_delete;
-use sa_core::bindings::crt_new as operator_new;
+use sa_core::msvc_vector::{
+    Inst, copy, copy_backward_ptrs, copy_backward_w, copy_w, fill_n, fill_n_w, fill_ptrs, fill_w, insert_n, push_back,
+};
 orig! {
     /// `vector<CPedAttractor*>::_Xlen()` (0x5ECCB0, throws `length_error`)
     fn xlen_a(v: GPtr<u8>) = thiscall 0x5ECCB0 => unported;
@@ -70,24 +71,6 @@ orig! {
     fn fill_v_o(first: u32, last: u32, val: GPtr<u8>) = cdecl 0x5EB1E0 => fill_v;
     fn copy_v_o(first: u32, last: u32, dest: u32) -> u32 = cdecl 0x5EAEA0 => copy_v;
     fn insert_n_v_o(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) = thiscall 0x5ED750 => insert_n_v;
-}
-
-/// One instantiation's callees.
-struct Inst {
-    /// dwords per element
-    w: u32,
-    /// `max_size()`
-    max: u32,
-    /// the out-of-line `size()` the growth path calls (`vector<CVector>` only)
-    size: Option<fn(GPtr<u8>) -> u32>,
-    xlen: fn(GPtr<u8>),
-    ucopy: fn(GPtr<u8>, u32, u32, u32) -> u32,
-    ufill: fn(GPtr<u8>, u32, u32, GPtr<u8>) -> u32,
-    copy_backward: fn(GPtr<u8>, u32, u32, u32) -> GPtr<u8>,
-    fill: fn(u32, u32, GPtr<u8>),
-    fill_n: fn(u32, u32, GPtr<u8>) -> u32,
-    copy: fn(u32, u32, u32) -> u32,
-    insert_n: fn(GPtr<u8>, u32, u32, GPtr<u8>),
 }
 
 const ATTRACTORS: Inst = Inst {
@@ -151,153 +134,6 @@ const VECTORS: Inst = Inst {
 /// `size()` through its out-of-line copy 0x5E9850.
 fn size_v(v: GPtr<u8>) -> u32 {
     size_v_o(v.addr() as u32)
-}
-
-/// Element count of a byte difference: `sar 2` for pointers, the signed `imul 0x2AAAAAAB` division by 12 (truncating)
-/// for 3-dword elements.
-fn count(w: u32, diff: u32) -> u32 {
-    if w == 1 {
-        ((diff as i32) >> 2) as u32
-    } else {
-        ((diff as i32) / (w * 4) as i32) as u32
-    }
-}
-
-/// Element count from two pointers, 0 when `first` is null (MSVC's `size()` / `capacity()`).
-fn span(i: &Inst, v: GPtr<u8>, hi: isize) -> u32 {
-    let first = rd::<u32>(v, 4);
-    if first == 0 {
-        0
-    } else {
-        count(i.w, rd::<u32>(v, hi).wrapping_sub(first))
-    }
-}
-
-/// Copies one element of `w` dwords (+0, +4, ... in order).
-fn copy_elem(w: u32, d: u32, s: u32) {
-    for k in 0..w {
-        let o = (k * 4) as usize;
-        GPtr::<u32>::from_addr(d as usize + o).write(GPtr::<u32>::from_addr(s as usize + o).read());
-    }
-}
-
-/// `uninitialized_fill_n(dest, count, &val)`: count (unsigned) elements of `w` dwords from `dest`, a null slot pointer
-/// skipped but still advanced. Returns the end (0 for a zero count: the original returns the count).
-fn fill_n_w(w: u32, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
-    if n == 0 {
-        return 0;
-    }
-    let mut p = dest;
-    for _ in 0..n {
-        if p != 0 {
-            copy_elem(w, p, val.addr() as u32);
-        }
-        p = p.wrapping_add(w * 4);
-    }
-    p
-}
-
-/// [`fill_n_w`] for pointers.
-fn fill_n(dest: u32, n: u32, val: GPtr<u8>) -> u32 {
-    fill_n_w(1, dest, n, val)
-}
-
-/// `uninitialized_copy(first, last, dest)` of `w`-dword elements: null destination slots skipped but advanced.
-/// Returns the end.
-fn copy_w(w: u32, first: u32, last: u32, dest: u32) -> u32 {
-    let (mut s, mut d) = (first, dest);
-    while s != last {
-        if d != 0 {
-            copy_elem(w, d, s);
-        }
-        s = s.wrapping_add(w * 4);
-        d = d.wrapping_add(w * 4);
-    }
-    d
-}
-
-/// [`copy_w`] for pointers.
-fn copy(first: u32, last: u32, dest: u32) -> u32 {
-    copy_w(1, first, last, dest)
-}
-
-/// `push_back(const T&)`: with storage and size below capacity (unsigned) the value goes to `last` (`fill_n`) and
-/// last += 4; otherwise `_Insert_n(last, 1, &val)`.
-fn push_back(i: &Inst, v: GPtr<u8>, val: GPtr<u8>) {
-    let size = span(i, v, 8);
-    if rd::<u32>(v, 4) != 0 && size < span(i, v, 0xC) {
-        let last = rd::<u32>(v, 8);
-        (i.fill_n)(last, 1, val);
-        wr::<u32>(v, 8, last.wrapping_add(4));
-    } else {
-        (i.insert_n)(v, rd::<u32>(v, 8), 1, val);
-    }
-}
-
-/// `_Insert_n(where, count, const T& val)`. The value is copied first (pointers: into the original's argument slot;
-/// `CVector`: into a local; the copy is what gets inserted). count 0 → nothing; size + count over `max_size()` →
-/// `_Xlen`. Capacity below size + count: new capacity = cap + cap/2 (0 when that overflows `max_size()`), at least
-/// size + count (`CVector`: the size then taken by the call 0x5E9850); `operator new`, copy [first, where), fill
-/// count, copy [where, last), `operator delete` of the old block, first / last / end set. Otherwise in place through
-/// the instantiation's `_Ucopy` / `_Ufill` / `copy_backward` / `fill`.
-fn insert_n(i: &Inst, v: GPtr<u8>, at: u32, n: u32, valp: GPtr<u8>) {
-    let mut val = [0u32; 3];
-    for (k, d) in val.iter_mut().take(i.w as usize).enumerate() {
-        *d = rd::<u32>(valp, k as isize * 4);
-    }
-    let vp: GPtr<u8> = GPtr::from_raw(val.as_mut_ptr()).cast();
-    let es = i.w * 4;
-    let cap = span(i, v, 0xC);
-    if n == 0 {
-        return;
-    }
-    let size = span(i, v, 8);
-    if i.max - size < n {
-        (i.xlen)(v);
-        return;
-    }
-    if cap < size.wrapping_add(n) {
-        let half = cap >> 1;
-        let mut new_cap = if i.max - half < cap { 0 } else { cap + half };
-        let need = span(i, v, 8).wrapping_add(n);
-        if new_cap < need {
-            new_cap = match i.size {
-                Some(f) => f(v).wrapping_add(n),
-                None => need,
-            };
-        }
-        let bytes = new_cap.wrapping_mul(es);
-        let buf = GPtr::<u8>::addr(operator_new(bytes)) as u32;
-        let p = (i.copy)(rd::<u32>(v, 4), at, buf);
-        (i.fill_n)(p, n, vp);
-        (i.copy)(at, rd::<u32>(v, 8), p.wrapping_add(n.wrapping_mul(es)));
-        let new_size = n.wrapping_add(span(i, v, 8));
-        let old = rd::<u32>(v, 4);
-        if old != 0 {
-            operator_delete(GPtr::from_addr(old as usize));
-        }
-        wr::<u32>(v, 0xC, buf.wrapping_add(bytes));
-        wr::<u32>(v, 8, buf.wrapping_add(new_size.wrapping_mul(es)));
-        wr::<u32>(v, 4, buf);
-        return;
-    }
-    let last = rd::<u32>(v, 8);
-    let fill_end = if count(i.w, last.wrapping_sub(at)) >= n {
-        let mid = last.wrapping_sub(n.wrapping_mul(es));
-        let e = (i.ucopy)(v, mid, last, last);
-        wr::<u32>(v, 8, e);
-        let mut out = 0u32;
-        (i.copy_backward)(GPtr::from_raw(&raw mut out).cast(), at, mid, last);
-        at.wrapping_add(n.wrapping_mul(es))
-    } else {
-        (i.ucopy)(v, at, last, at.wrapping_add(n.wrapping_mul(es)));
-        let tail = count(i.w, rd::<u32>(v, 8).wrapping_sub(at));
-        (i.ufill)(v, rd::<u32>(v, 8), n.wrapping_sub(tail), vp);
-        let nl = rd::<u32>(v, 8).wrapping_add(n.wrapping_mul(es));
-        wr::<u32>(v, 8, nl);
-        nl.wrapping_sub(n.wrapping_mul(es))
-    };
-    (i.fill)(at, fill_end, vp);
 }
 
 /// `std::vector<CPedAttractor*>::push_back(const T&)` (0x5EE400, thiscall, `ret 4`): see `push_back`.
@@ -392,40 +228,6 @@ pub fn copy_t(first: u32, last: u32, dest: u32) -> u32 {
 }
 
 // ---- frontier2-c1: the in-place insertion helpers of the three instantiations (byte-identical bodies) ----
-
-/// `std::fill(first, last, const T&)` for a pointer vector: every dword of `[first, last)` becomes `*val` (re-read
-/// for each element, `mov esi, [edx]; mov [eax], esi`).
-fn fill_ptrs(first: u32, last: u32, val: GPtr<u8>) {
-    fill_w(1, first, last, val);
-}
-
-/// `std::fill(first, last, const T&)` of `w`-dword elements: every element becomes `*val` (re-read each time).
-fn fill_w(w: u32, first: u32, last: u32, val: GPtr<u8>) {
-    let mut p = first;
-    while p != last {
-        copy_elem(w, p, val.addr() as u32);
-        p = p.wrapping_add(w * 4);
-    }
-}
-
-/// `std::copy_backward(first, last, dest_last)` for a pointer vector, the iterator result through `out`: dwords
-/// moved from the back (`last` down to `first`); `*out` = the destination start. Returns `out`.
-fn copy_backward_ptrs(out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> GPtr<u8> {
-    copy_backward_w(1, out, first, last, dest_last)
-}
-
-/// `std::copy_backward(first, last, dest_last)` of `w`-dword elements, the iterator result through `out`: elements
-/// moved from the back (dwords +0, +4, ... of each); `*out` = the destination start. Returns `out`.
-fn copy_backward_w(w: u32, out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> GPtr<u8> {
-    let (mut s, mut d) = (last, dest_last);
-    while s != first {
-        s = s.wrapping_sub(w * 4);
-        d = d.wrapping_sub(w * 4);
-        copy_elem(w, d, s);
-    }
-    wr::<u32>(out, 0, d);
-    out
-}
 
 /// `std::fill<CPed**>` (0x5EAAA0, cdecl): see `fill_ptrs`.
 #[hook(addr = 0x5EAAA0, conv = cdecl, name = "FUN_005eaaa0", expect = "8B 44 24 04 8B 4C 24 08 3B C1",
