@@ -62,9 +62,15 @@ CONST_ENUMS = {'sa-anim': [('anim_id', 'AnimationId', 'ANIM_ID_', 'u32')],
 
 
 def crate_deps(crate):
-    """The workspace crates `crate` depends on (its Cargo.toml's `path = "../x"` entries)."""
+    """The workspace crates `crate` depends on (the `path = "../x"` entries of its Cargo.toml's dependency
+    sections, dev-dependencies left out)."""
     text = (ROOT / 'crates' / crate / 'Cargo.toml').read_text()
-    return set(re.findall(r'path\s*=\s*"\.\./([\w-]+)"', text))
+    sections = re.split(r'^\[([^\]]+)\]\s*$', text, flags=re.M)
+    deps = set()
+    for head, body in zip(sections[1::2], sections[2::2]):
+        if head.endswith('dependencies') and 'dev-dependencies' not in head:
+            deps |= set(re.findall(r'path\s*=\s*"\.\./([\w-]+)"', body))
+    return deps
 
 
 PRIM = {'uint8': 'u8', 'unsigned char': 'u8', 'RwUInt8': 'u8', 'int8': 'i8', 'signed char': 'i8', 'char': 'i8',
