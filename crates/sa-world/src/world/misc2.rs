@@ -5,7 +5,7 @@
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::mem::Global;
-use sa_core::rdata::{self, F32_0, F32_0_5};
+use sa_core::rdata::{self, ZERO, HALF};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -158,17 +158,17 @@ pub fn find_garage_for_object(obj: GPtr<u8>) -> i32 {
         let garage = garages::garage(i as i32);
         let (px, py, pz) = (rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8));
         if garage.is_point_inside_garage_margin(px, py, pz, 7.0) != 0 {
-            let hw = x(garage.front_length().read()).fmul_m(F32_0_5.get()).to_f32();
+            let hw = x(garage.front_length().read()).fmul_m(HALF.get()).to_f32();
             let axhw = x(garage.front().x().read()).fmul_m(hw).to_f32();
             let ayhw = x(garage.front().y().read()).fmul_m(hw);
-            let hw0 = x(hw).fmul_m(F32_0.get()).to_f32();
+            let hw0 = x(hw).fmul_m(ZERO.get()).to_f32();
             let cx1 = x(axhw).fadd(x(garage.base().x().read())).to_f32();
             let y1 = ayhw.fadd(x(garage.base().y().read()));
             let z1 = x(hw0).fadd_m(garage.base().z().read());
-            let hd = x(garage.side_length().read()).fmul_m(F32_0_5.get()).to_f32();
+            let hd = x(garage.side_length().read()).fmul_m(HALF.get()).to_f32();
             let bxhd = x(garage.side().x().read()).fmul_m(hd).to_f32();
             let byhd = x(garage.side().y().read()).fmul_m(hd);
-            let hd0 = x(hd).fmul_m(F32_0.get()).to_f32();
+            let hd0 = x(hd).fmul_m(ZERO.get()).to_f32();
             let cx = x(bxhd).fadd_m(cx1).to_f32();
             let cy = byhd.fadd(y1).to_f32();
             let cz = x(hd0).fadd(z1).to_f32();
@@ -1435,7 +1435,7 @@ pub fn copy_garage_out_of_save_garage(this: GPtr<u8>, gp: GPtr<u8>) {
 // ---- batch 20 ----
 
 /// How near a dropped weapon pickup merges into an existing one.
-const MERGE_RANGE: Global<f32> = rdata::F32_5_5;
+const MERGE_RANGE: Global<f32> = rdata::FIVE_AND_A_HALF;
 
 /// `CPickups::TryToMerge_WeaponType(CVector pos, eWeaponType, ePickupType, uint32 ammo, ...)` (0x4555A0):
 /// the first pickup of the type whose model (+0x18) is the weapon's model (`GetWeaponInfo(w, 1)` +0xC)

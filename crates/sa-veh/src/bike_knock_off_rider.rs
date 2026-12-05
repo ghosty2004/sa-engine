@@ -3,7 +3,8 @@
 //! calls. Ported from the 1.0 US bytes; gta-reversed (`Bike.cpp`) as a reading aid. x87 arithmetic follows
 //! the original's instruction order on the `sa_math::x87::X87` model.
 
-use crate::rdata::{EIGHT_HUNDRED, HALF, MINUS_ONE, ONE, ONE_POINT_5_8712B8, SEVEN_8712A8, THREE_QUARTERS, TWO_8712D4, ZERO};
+use crate::rdata::{ONE_AND_A_HALF_8712B8, SEVEN_8712A8, TWO_8712D4};
+use sa_core::rdata::{EIGHT_HUNDRED, HALF, MINUS_ONE, ONE, THREE_QUARTERS, ZERO};
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
@@ -109,7 +110,7 @@ pub fn damage_knock_off_rider(
         fw = x(c(0x3F26_6666)).fmul_m(fw).to_f32();
         uw = x(0.75).fmul_m(c(0x3D4C_CCCD)).to_f32();
     } else if rd::<u32>(veh, 0x594) == 2 {
-        bw = x(TWO_8712D4.get()).fmul_m(ONE_POINT_5_8712B8.get()).to_f32();
+        bw = x(TWO_8712D4.get()).fmul_m(ONE_AND_A_HALF_8712B8.get()).to_f32();
         fw = x(c(0x3F26_6666)).fmul_m(fw).to_f32();
         uw = x(0.75).fmul_m(c(0x3D4C_CCCD)).to_f32();
     }

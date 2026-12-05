@@ -9,7 +9,7 @@
 //! Stack locals of the original are named by their offset from ESP after the four register pushes (`E+0x40`, …)
 //! where a value lives in a slot that more than one block reads.
 
-use crate::rdata::{EIGHT, FOUR, MINUS_FOUR, ONE, ONE_THOUSAND, SIX, TEN, THREE, ZERO};
+use sa_core::rdata::{EIGHT, FOUR, MINUS_FOUR, ONE, THOUSAND, SIX, TEN, THREE, ZERO};
 use sa_world::views::{Ped};
 use sa_core::view::View;
 use sa_world::views::{Vehicle};
@@ -440,7 +440,7 @@ fn plane(fc: &mut Fc) {
     let attack = asin(r).fmul_m(c(0xBF80_0000));
     let kind = rd::<u32>(this, 0x594);
     if kind == 4 && gt(attack, x(c(0x3EB2_B8C3))) {
-        let add = ftol32(x(ts()).fmul_m(c(0x3CA3_D70A)).fmul_m(ONE_THOUSAND.get()));
+        let add = ftol32(x(ts()).fmul_m(c(0x3CA3_D70A)).fmul_m(THOUSAND.get()));
         wr::<u32>(this, 0x9A0, rd::<u32>(this, 0x9A0).wrapping_add(add as u32));
     }
     let mut fl = x(rd::<f32>(fh, 0x28));

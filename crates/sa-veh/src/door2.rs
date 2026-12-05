@@ -4,7 +4,7 @@
 //! `CDoor` (0x18): +0 open angle, +4 closed angle, +8 dirn (low nibble: direction 0..5), +0xA axis,
 //! +0xB state, +0xC angle, +0x10 previous angle, +0x14 angular velocity.
 
-use crate::rdata::{ONE_OVER_32767, THREE_QUARTERS};
+use sa_core::rdata::{ONE_OVER_32767, THREE_QUARTERS};
 use crate::views::{BouncingPanel, Door};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;

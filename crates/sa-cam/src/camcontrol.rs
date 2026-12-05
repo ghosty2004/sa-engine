@@ -85,9 +85,9 @@ const K_ZERO: u32 = 0; // [0x858B50]
 const K_HALF: u32 = 0x3F00_0000; // 0.5 [0x858B8C]
 const K_ONE: u32 = 0x3F80_0000; // 1.0 [0x858624]
 const K_2P32: u32 = 0x4F80_0000; // 2^32 [0x858C54]
-const K_PI: Global<f32> = crate::rdata::PI;
-const K_2PI: Global<f32> = crate::rdata::TWO_PI;
-const K_HALF_PI: Global<f32> = crate::rdata::HALF_PI;
+const K_PI: Global<f32> = sa_core::rdata::PI;
+const K_2PI: Global<f32> = sa_core::rdata::TWO_PI;
+const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
 use sa_core::field::gf as kd;
 
 use sa_world::world::common::entity_pos as pos;
@@ -258,12 +258,8 @@ use crate::views::{Cam, Camera};
 use sa_core::views::Vector;
 use sa_world::views::Vehicle;
 use sa_core::view::View;
-use crate::data::{
-    ARREST_LATCH, ARREST_MODE_B70134, BYTE_B6EC34, FORCED_CAR_MODE, FOUR_8CCF04, HALF_8CCF14,
-    MINUS_ZERO_POINT_SIX_FIVE, ONE_POINT_ONE_FIVE, PED_ZOOM_SMOOTHED, PREV_PED_STATE, REQ,
-    SEVENTEEN_POINT_FIVE, SYPHON_LATCH, THIRTY, THREE_POINT_ONE, THREE_POINT_SEVEN_FIVE,
-    TWO_THOUSAND_EIGHT_HUNDRED_FIFTY, UNKNOWN_8CCF08,
-};
+use crate::data::{ARREST_LATCH, ARREST_MODE_B70134, BYTE_B6EC34, FORCED_CAR_MODE, FOUR_8CCF04, HALF_8CCF14, MINUS_ZERO_POINT_SIX_FIVE, PED_ZOOM_SMOOTHED, PREV_PED_STATE, REQ, SEVENTEEN_POINT_FIVE, SYPHON_LATCH, THIRTY, THREE_POINT_ONE, THREE_POINT_SEVEN_FIVE, TWO_THOUSAND_EIGHT_HUNDRED_FIFTY, UNKNOWN_8CCF08};
+use sa_core::rdata::{ONE_AND_THREE_TWENTIETHS};
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 
@@ -1141,7 +1137,7 @@ fn ped_target(this: Camera, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> Op
     let a = x(l3c_angle);
     let cx = a.fcos().fmul_m(f(l74)).fadd_m(f(pt[0])).to_f32();
     let cy = a.fsin().fmul_m(f(l74)).fadd_m(f(pt[1])).to_f32();
-    let cz = x(f(pt[2])).fadd_m(ONE_POINT_ONE_FIVE.get()).to_f32();
+    let cz = x(f(pt[2])).fadd_m(ONE_AND_THREE_TWENTIETHS.get()).to_f32();
     let mut cpos = [cx.to_bits(), cy.to_bits(), cz.to_bits()];
     let mut cp = [0u32; 0x2C / 4];
     let hit = cc_process_los(pos(t), vbuf(&mut cpos), vbuf(&mut cp), vbuf(&mut l20e), 1, 0, 0, 1, 0, 1, 1, 0);

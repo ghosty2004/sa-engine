@@ -1,6 +1,6 @@
 //! CBoat. Ported from the 1.0 US bytes; gta-reversed as a reading aid.
 
-use crate::rdata::{MINUS_ONE, ONE};
+use sa_core::rdata::{MINUS_ONE, ONE};
 use crate::views::{Boat};
 use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;

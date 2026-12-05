@@ -176,11 +176,7 @@ use sa_ped::views::AeSound;
 use sa_world::views::Ped;
 use sa_core::views::Vector;
 use sa_core::view::View;
-use crate::data::{
-    AUDIO_EVENT_VOLUMES, ZERO_POINT_ZERO_THREE_SEVEN_FIVE, ZERO_POINT_ZERO_SEVEN_8CC2CC, ONE_TENTH_8CC2B8, ONE_TENTH_8CC2BC, ZERO_POINT_SIX, ZERO_POINT_SIX_8CC2AC,
-    TWENTY_NINETEENTHS, ONE_POINT_TWO_8CC2B4, ONE_POINT_SEVEN_FIVE, TWENTY_ONE, MINUS_THIRTY_THREE, OLD_FREQ_LEFT, WIND_FREQ, WIND_OFFSET,
-    WIND_OFFSET_B6BAFC,
-};
+use crate::data::{AUDIO_EVENT_VOLUMES, ZERO_POINT_ZERO_THREE_SEVEN_FIVE, ZERO_POINT_ZERO_SEVEN_8CC2CC, ONE_TENTH_8CC2B8, ONE_TENTH_8CC2BC, ZERO_POINT_SIX, ZERO_POINT_SIX_8CC2AC, TWENTY_NINETEENTHS, ONE_POINT_TWO_8CC2B4, ONE_POINT_SEVEN_FIVE, TWENTY_ONE, MINUS_THIRTY_THREE, OLD_FREQ_LEFT, WIND_FREQ, WIND_OFFSET, WIND_OFFSET_B6BAFC};
 
 /// One side of the city noise (two inlined copies in the original, 0x505CC1 right and 0x5060D8 left): the line of
 /// sight from `origin` to `target` (buildings, vehicles, objects, dummies). A hit entity other than the side's last

@@ -1,7 +1,7 @@
 //! `CVehicle::DoBladeCollision`. Ported from the 1.0 US bytes; gta-reversed
 //! as a reading aid (the bytes win).
 
-use crate::rdata::{SIXTY, ZERO_POINT_02};
+use sa_core::rdata::{SIXTY, ONE_FIFTIETH};
 use sa_core::view::View;
 use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
@@ -37,7 +37,7 @@ use sa_math::fpu::floor_f64;
 /// (the sector index the original computes).
 fn sector(c: f32, r: f32, plus: bool) -> i32 {
     let v = if plus { x(c).fadd_m(r) } else { x(c).fsub_m(r) };
-    let d = v.fmul_m(ZERO_POINT_02.get()).fadd_m(SIXTY.get()).to_f64();
+    let d = v.fmul_m(ONE_FIFTIETH.get()).fadd_m(SIXTY.get()).to_f64();
     ftol32(X87::from_f64_exact(floor_f64(d)))
 }
 

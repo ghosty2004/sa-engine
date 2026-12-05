@@ -4,7 +4,7 @@
 //! Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
-use crate::rdata::{ZERO_POINT_01};
+use sa_core::rdata::{ONE_HUNDREDTH};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -77,7 +77,7 @@ fn apply_vehicle_update(this: GPtr<u8>, veh: GPtr<u8>) {
     let health = i32::from(rd::<u8>(this, 2)) << 2;
     wr::<u32>(veh, 0x4C0, xi(health).to_f32().to_bits());
     let gas = i32::from(rd::<u8>(this, 3));
-    wr::<u32>(veh, 0x49C, xi(gas).fmul_m(ZERO_POINT_01.get()).to_f32().to_bits());
+    wr::<u32>(veh, 0x49C, xi(gas).fmul_m(ONE_HUNDREDTH.get()).to_f32().to_bits());
     if rd::<u32>(veh, 0x590) == 0 {
         apply_panel_damage_to_car_call(rd::<u32>(this, 0x1C), veh, 1);
     }

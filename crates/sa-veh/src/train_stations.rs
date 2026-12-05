@@ -2,7 +2,7 @@
 //! (nearest train, mission/all train removal), the tunnel test, `CTrain::Teleport` and
 //! `CTrain::Shutdown`. Ported from the 1.0 US bytes; gta-reversed as a reading aid (the bytes win).
 
-use crate::rdata::{ONE, ONE_HUNDRED, TWENTY, TWENTY_THREE, ZERO_POINT_05};
+use sa_core::rdata::{ONE, HUNDRED, TWENTY, TWENTY_THREE, ONE_TWENTIETH};
 use crate::views::{Train};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -169,7 +169,7 @@ pub fn skip_to_next_allowed_station(train: GPtr<u8>) {
     let dx = x(rd::<f32>(c, 0)).fsub_m(rd::<f32>(p, 0));
     let dy = x(rd::<f32>(c, 4)).fsub_m(rd::<f32>(p, 4));
     let d = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt();
-    game_logic_pass_time(ftol32(d.fmul_m(ZERO_POINT_05.get()).fadd_m(TWENTY_THREE.get())) as u32);
+    game_logic_pass_time(ftol32(d.fmul_m(ONE_TWENTIETH.get()).fadd_m(TWENTY_THREE.get())) as u32);
 }
 
 #[hook(addr = 0x6F6A20, conv = cdecl, name = "CTrain::RemoveMissionTrains",
@@ -249,7 +249,7 @@ impl Train {
         let p = pos_ptr(self.into());
         let mut ent = 0u32;
         let mut cp = [0u32; 11];
-        let z = x(rd::<f32>(p, 8)).fadd_m(ONE_HUNDRED.get()).to_f32();
+        let z = x(rd::<f32>(p, 8)).fadd_m(HUNDRED.get()).to_f32();
         let r = process_vertical_line(
             p,
             z,

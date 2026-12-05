@@ -3,7 +3,8 @@
 //! reading aids. `bool` results set only AL (callers test AL).
 
 use sa_core::views::{EntityFlags};
-use crate::rdata::{HALF, MINUS_ZERO_POINT_05, ONE, TWENTY_FIVE_871514, TWO_PI, ZERO, ZERO_POINT_01, ZERO_POINT_2_871518, ZERO_POINT_95};
+use crate::rdata::{MINUS_ONE_TWENTIETH_871290, TWENTY_FIVE_871514, ONE_FIFTH_871518};
+use sa_core::rdata::{HALF, ONE, TWO_PI, ZERO, ONE_HUNDREDTH, NINETEEN_TWENTIETHS};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use sa_world::views::{VehicleRenderLightsFlags};
@@ -150,7 +151,7 @@ impl Bike {
         let mut m = StackMatrix::new();
         let mp = m.ptr();
         let lean_bits = rd::<u32>(self.into(), 0x648);
-        let ang = x(f32::from_bits(lean_bits & 0x7FFF_FFFF)).fmul_m(MINUS_ZERO_POINT_05.get());
+        let ang = x(f32::from_bits(lean_bits & 0x7FFF_FFFF)).fmul_m(MINUS_ONE_TWENTIETH_871290.get());
         matrix_set_rotate_x(mp, f32_of(ang));
         matrix_rotate_y(mp, rd::<f32>(self.into(), 0x648));
         let lean_m = self.ptr().byte_add(0x5CC);
@@ -178,7 +179,7 @@ impl Bike {
 
 /// Of an anim association (`fcomp; test ah, 41h; jne` not taken).
 fn blend_above(assoc: GPtr<u8>) -> bool {
-    !jne_mask(x(rd::<f32>(assoc, 0x18)), x(ZERO_POINT_01.get()), 0x41)
+    !jne_mask(x(rd::<f32>(assoc, 0x18)), x(ONE_HUNDREDTH.get()), 0x41)
 }
 
 fn anim_wave(assoc: GPtr<u8>, phase: f32) -> sa_math::x87::X87 {
@@ -220,7 +221,7 @@ impl Bike {
                 .fadd_m(rd::<f32>(self.into(), 0x648));
             wr::<f32>(self.into(), 0x648, f32_of(v));
         }
-        let v = x(rd::<f32>(self.into(), 0x81C)).fmul_m(ZERO_POINT_95.get());
+        let v = x(rd::<f32>(self.into(), 0x81C)).fmul_m(NINETEEN_TWENTIETHS.get());
         wr::<f32>(self.into(), 0x81C, f32_of(v));
     }
 }
@@ -473,10 +474,10 @@ impl Bike {
                         }
                         let t = x(rd::<f32>(self.into(), 0x814))
                             .fdiv_m(TWENTY_FIVE_871514.get())
-                            .fmul_m(ZERO_POINT_2_871518.get());
+                            .fmul_m(ONE_FIFTH_871518.get());
                         assoc_set_current_time(assoc, f32_of(t));
                     } else {
-                        let c = ZERO_POINT_2_871518.get();
+                        let c = ONE_FIFTH_871518.get();
                         if !x(rd::<f32>(assoc, 0x20)).fcom(x(c)).test_parity(0x05) {
                             let hier = rd::<GPtr<u8>>(assoc, 0x14);
                             let t = x(c).fsub_m(rd::<f32>(assoc, 0x20)).fdiv_m(c);

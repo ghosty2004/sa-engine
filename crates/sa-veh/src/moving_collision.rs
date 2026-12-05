@@ -4,7 +4,7 @@
 //! differs in the dumper test (the bytes check the vehicle subclass +0x594 == 1) and reads
 //! the pad's up/down only once per step; the bytes call `GetCarGunUpDown` again for the clamp and are followed.
 
-use crate::rdata::{ZERO_POINT_0006};
+use crate::rdata::{THREE_FIVE_THOUSANDTHS};
 use sa_core::views::{MatrixLink};
 use crate::views::{Automobile};
 use sa_core::abi::HookReg;
@@ -353,7 +353,7 @@ impl Automobile {
         let rate = || X87::from_i32(a).fsub(X87::from_i32(b)).fdiv_m(TIME_STEP.get());
         if model == 0x212 {
             let up = GPtr::<u8>::from(self.matrix().read()).byte_add(0x20);
-            let t = rate().fmul_m(ZERO_POINT_0006.get()).fmul_m(g::<f32>(0x8D31C0).read());
+            let t = rate().fmul_m(THREE_FIVE_THOUSANDTHS.get()).fmul_m(g::<f32>(0x8D31C0).read());
             for o in [0isize, 4, 8] {
                 wr::<f32>(out, o, f32_of(t.fmul_m(rd::<f32>(up, o))));
             }

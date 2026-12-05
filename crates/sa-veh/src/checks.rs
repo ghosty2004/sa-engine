@@ -1,7 +1,7 @@
 //! CVehicleRecording, CStuckCarCheck, CUpsideDownCarCheck, CCurrentVehicle and CVehicleAnimGroup
 //!. Ported from the 1.0 US bytes; gta-reversed as a reading aid.
 
-use crate::rdata::{ONE_THOUSAND, ZERO_POINT_02};
+use sa_core::rdata::{THOUSAND, ONE_FIFTIETH};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -174,8 +174,8 @@ pub fn is_car_upside_down(_c: Upside, v: GPtr<u8>) -> u8 {
 pub fn update_timers(c: Upside) {
     let step = ftol32(
         x(g::<f32>(0xB7CB5C).read())
-            .fmul_m(ZERO_POINT_02.get())
-            .fmul_m(ONE_THOUSAND.get()),
+            .fmul_m(ONE_FIFTIETH.get())
+            .fmul_m(THOUSAND.get()),
     ) as u32;
     for k in 0..6 {
         let e = c.byte_add(8 * k);

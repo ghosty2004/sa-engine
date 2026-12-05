@@ -3,7 +3,8 @@
 //! vehicle pool's operator new/delete. Ported from the 1.0 US bytes; gta-reversed `Vehicle.cpp` and
 //! docs/re/specs/VEH as reading aids.
 
-use crate::rdata::{EIGHT, F32_37A7C5AC, FIFTEEN_POINT_9375, HALF, MINUS_ONE_POINT_1, MINUS_ZERO_POINT_02, MINUS_ZERO_POINT_1, MINUS_ZERO_POINT_2, MINUS_ZERO_POINT_8, MINUS_ZERO_POINT_9, ONE, ONE_OVER_32767, ONE_SIXTEENTH, ONE_THIRTIETH, ONE_THOUSAND, QUARTER, SIXTEEN, SIXTEEN_POINT_666666, THIRTY_TWO, THREE_HUNDRED_858FD8, TWO_HUNDRED_FIFTY, ZERO, ZERO_POINT_0004, ZERO_POINT_02, ZERO_POINT_05, ZERO_POINT_4, ZERO_POINT_8};
+use crate::rdata::{THREE_HUNDRED_871DD4, ONE_OVER_50000, FIFTEEN_AND_FIFTEEN_SIXTEENTHS, MINUS_ONE_POINT_1};
+use sa_core::rdata::{EIGHT, HALF, MINUS_ONE_FIFTIETH, MINUS_ONE_TENTH, MINUS_ONE_FIFTH, MINUS_FOUR_FIFTHS, MINUS_NINE_TENTHS, ONE, ONE_OVER_32767, ONE_SIXTEENTH, ONE_THIRTIETH, THOUSAND, QUARTER, SIXTEEN, SIXTEEN_AND_TWO_THIRDS, THIRTY_TWO, TWO_HUNDRED_FIFTY, ZERO, ONE_OVER_2500, ONE_FIFTIETH, ONE_TWENTIETH, TWO_FIFTHS, FOUR_FIFTHS};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use sa_world::views::{VehicleRenderLightsFlags};
@@ -203,17 +204,17 @@ orig! {
 #[hook(addr = 0x6D1D90, conv = thiscall, name = "CVehicle::IsUpsideDown", expect = "83 EC 0C 8B 49 14", this = "CVehicle")]
 pub fn is_upside_down(v: Vehicle) -> u8 {
     let z = rd::<f32>(v.matrix().get().into(), 0x28);
-    b(!x(z).fcom(x(MINUS_ZERO_POINT_9.get())).test_parity(0x41))
+    b(!x(z).fcom(x(MINUS_NINE_TENTHS.get())).test_parity(0x41))
 }
 
 /// `right.z >= 0.8` (not below) or `right.z <= -0.8`; NaN gives false.
 #[hook(addr = 0x6D1DD0, conv = thiscall, name = "CVehicle::IsOnItsSide", expect = "83 EC 0C 8B 41 14", this = "CVehicle")]
 pub fn is_on_its_side(v: Vehicle) -> u8 {
     let z = x(rd::<f32>(v.matrix().get().into(), 8));
-    if !z.fcom(x(ZERO_POINT_8.get())).test_any(0x01) {
+    if !z.fcom(x(FOUR_FIFTHS.get())).test_any(0x01) {
         return 1;
     }
-    b(!z.fcom(x(MINUS_ZERO_POINT_8.get())).test_parity(0x41))
+    b(!z.fcom(x(MINUS_FOUR_FIFTHS.get())).test_parity(0x41))
 }
 
 /// When the atomic id has bit 0 or 1, the atomic's flags byte (`+2`) becomes 4 (rpATOMICRENDER) if
@@ -339,7 +340,7 @@ pub fn process_delayed_explosion(v: Vehicle) {
     if t == 0 {
         return;
     }
-    let d = ftol32(x(time_step()).fmul_m(SIXTEEN_POINT_666666.get())) as u32;
+    let d = ftol32(x(time_step()).fmul_m(SIXTEEN_AND_TWO_THIRDS.get())) as u32;
     if u32::from(t) <= d {
         v.bomb_timer().write((0) as i16);
     } else {
@@ -378,8 +379,8 @@ pub fn process_car_alarm(v: Vehicle) {
         return;
     }
     let step = x(time_step())
-        .fmul_m(ZERO_POINT_02.get())
-        .fmul_m(ONE_THOUSAND.get());
+        .fmul_m(ONE_FIFTIETH.get())
+        .fmul_m(THOUSAND.get());
     let d = ftol32(step) as u32;
     if u32::from(t) < d {
         v.alarm_state().write(0);
@@ -416,7 +417,7 @@ pub fn pre_render(v: Vehicle) {
         entity_process_lights_for_entity(v.into());
     }
     v.render_lights_flags().update(|f| f.difference(VehicleRenderLightsFlags::RIGHT_FRONT | VehicleRenderLightsFlags::LEFT_FRONT | VehicleRenderLightsFlags::RIGHT_REAR | VehicleRenderLightsFlags::LEFT_REAR));
-    let c = X87::from_f64_exact(physical_get_lighting_from_col_st0(v.into(), 0)).fmul_m(ZERO_POINT_4.get());
+    let c = X87::from_f64_exact(physical_get_lighting_from_col_st0(v.into(), 0)).fmul_m(TWO_FIFTHS.get());
     vmi_set_env_map_coeff(mi_of(v), c.to_f32());
 }
 
@@ -856,13 +857,13 @@ pub fn get_vehicle_lights_status(v: Vehicle) -> u8 {
     let mut on = if h > 20 || (h > 19 && m > r) || h < 6 || (h < 7 && m < r) {
         true
     } else {
-        let s = xi(i32::from(v.random_seed().read())).fmul_m(F32_37A7C5AC.get());
+        let s = xi(i32::from(v.random_seed().read())).fmul_m(ONE_OVER_50000.get());
         !x(g::<f32>(0xC81300).read()).fcom(s).test_any(0x41)
             || !x(g::<f32>(0xC81308).read()).fcom(s).test_any(0x41)
     };
     let mut check_driver = on;
     if !x(v.contact_surface_brightness().read())
-        .fcom(x(ZERO_POINT_05.get()))
+        .fcom(x(ONE_TWENTIETH.get()))
         .test_parity(0x05)
         && cull_zones_cam_no_rain() != 0
     {
@@ -948,7 +949,7 @@ fn turn_small(v: Vehicle) -> bool {
         x(v.turn_speed().z().read()),
     );
     let s = tx.fmul(tx).fadd(ty.fmul(ty)).fadd(tz.fmul(tz));
-    s.fcom(x(ZERO_POINT_0004.get())).test_any(0x41)
+    s.fcom(x(ONE_OVER_2500.get())).test_any(0x41)
 }
 
 /// upright-ish (`-0.1 <= up.z <= 0.1`): false when `|moveSpeed.z| > 0.05` or the 2D speed > 0.01,
@@ -990,7 +991,7 @@ pub use sa_world::bindings::stats_increment_stat;
 pub use sa_world::bindings::apply_turn_force_6 as physical_apply_turn_force_65da70;
 
 fn apply_occupant_weight(v: Vehicle, ped: GPtr<u8>) {
-    let f = x(rd::<f32>(ped, 0x8C)).fmul_m(MINUS_ZERO_POINT_02.get());
+    let f = x(rd::<f32>(ped, 0x8C)).fmul_m(MINUS_ONE_FIFTIETH.get());
     if (v.kind().read().into_raw() as u32) == 9 {
         let m: MatrixLink = v.matrix().get();
         let fx = f.fmul_m(m.up().x().read()).to_f32();
@@ -1231,7 +1232,7 @@ pub fn set_firing_rate_multiplier(v: Vehicle, m: f32) {
     let mut m = m;
     if !x(m).fcom(x(ZERO.get())).test_parity(0x05) {
         m = 0.0;
-    } else if !x(m).fcom(x(FIFTEEN_POINT_9375.get())).test_any(0x41) {
+    } else if !x(m).fcom(x(FIFTEEN_AND_FIFTEEN_SIXTEENTHS.get())).test_any(0x41) {
         m = f32::from_bits(0x417F_0000);
     }
     let off = match v.sub_kind().read().into_raw() as u32 {
@@ -1371,7 +1372,7 @@ pub fn activate_bomb(v: Vehicle) {
 pub fn extinguish_car_fire(v: Vehicle) {
     if v.info().status().get() != 5 {
         let h = x(v.health().read());
-        let c = x(THREE_HUNDRED_858FD8.get());
+        let c = x(THREE_HUNDRED_871DD4.get());
         v.health().write(if h.fcom(c).test_any(0x41) { c } else { h }.to_f32());
     }
     let fire = v.fire().read();
@@ -1647,7 +1648,7 @@ pub fn add_passenger_fixed_seat(v: Vehicle, ped: GPtr<u8>, seat: u32) -> u8 {
         let px = x(m.forward().x().read()).fmul_m(k).to_f32();
         let py = x(m.forward().y().read()).fmul_m(k).to_f32();
         let pz = x(m.forward().z().read()).fmul_m(k).to_f32();
-        let f = x(rd::<f32>(ped, 0x8C)).fmul_m(MINUS_ZERO_POINT_02.get());
+        let f = x(rd::<f32>(ped, 0x8C)).fmul_m(MINUS_ONE_FIFTIETH.get());
         let fx = f.fmul_m(m.up().x().read()).to_f32();
         let fy = f.fmul_m(m.up().y().read()).to_f32();
         let fz = f.fmul_m(m.up().z().read()).to_f32();
@@ -1656,7 +1657,7 @@ pub fn add_passenger_fixed_seat(v: Vehicle, ped: GPtr<u8>, seat: u32) -> u8 {
         let pm = rd::<GPtr<u8>>(ped, 0x14);
         let dy = x(rd::<f32>(pm, 0x34)).fsub_m(m.pos().y().read()).to_f32();
         let dx = x(rd::<f32>(pm, 0x30)).fsub_m(m.pos().x().read()).to_f32();
-        let f = x(rd::<f32>(ped, 0x8C)).fmul_m(MINUS_ZERO_POINT_2.get()).to_f32();
+        let f = x(rd::<f32>(ped, 0x8C)).fmul_m(MINUS_ONE_FIFTH.get()).to_f32();
         physical_apply_turn_force_65da70(v.into(), f32::from_bits(0), f32::from_bits(0), f32::from_bits(f.to_bits()), f32::from_bits(dx.to_bits()), f32::from_bits(dy.to_bits()), f32::from_bits(0));
     }
     let s = seat as u8;
@@ -1674,7 +1675,7 @@ pub fn add_passenger_fixed_seat(v: Vehicle, ped: GPtr<u8>, seat: u32) -> u8 {
 }
 
 fn c01() -> f32 {
-    MINUS_ZERO_POINT_1.get()
+    MINUS_ONE_TENTH.get()
 }
 
 pub use sa_world::bindings::multiply3x3 as multiply_3x3;
@@ -2309,7 +2310,7 @@ pub fn add_wheel_dirt_and_water(v: Vehicle, cp: GPtr<u8>, below: u32, band: u32,
         return 0;
     }
     if surface_creates_wheel_spray(si, surf()) == 0
-        || x(rain()).fcom(x(ZERO_POINT_4.get())).test_any(0x41)
+        || x(rain()).fcom(x(TWO_FIFTHS.get())).test_any(0x41)
         || cull_zones_cam_no_rain() != 0
     {
         return 1;

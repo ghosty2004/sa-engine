@@ -2,7 +2,8 @@
 //! bike horn. Ported from the 1.0 US bytes; gta-reversed as a reading aid (the bytes win).
 
 use sa_core::views::{EntityFlags};
-use crate::rdata::{ZERO, ZERO_POINT_0005};
+use crate::rdata::{ONE_OVER_2000_871C1C};
+use sa_core::rdata::{ZERO};
 use sa_core::view::View;
 use sa_world::views::{Ped};
 use crate::views::{Bike, MonsterTruck, Trailer};
@@ -78,7 +79,7 @@ impl Trailer {
                 let s = x(ts).fmul_m(f32::from_bits(0x3B03_126F)).fadd_m(leg).to_f32();
                 X87::from_f64_exact(min_f(1.0f32.to_bits(), s.to_bits()).to_f64())
             } else {
-                x(ts).fmul_m(ZERO_POINT_0005.get()).fadd_m(leg)
+                x(ts).fmul_m(ONE_OVER_2000_871C1C.get()).fadd_m(leg)
             };
             self.fake_physics().write(0);
             self.trailer_towed_ratio().write(v.to_f32());

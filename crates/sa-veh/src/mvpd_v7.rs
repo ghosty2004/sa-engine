@@ -3,7 +3,8 @@
 //! gta-reversed as a reading aid. Where they differ, the bytes win.
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{DEG_TO_RAD, HALF, MINUS_ONE_THOUSAND_SEVEN_HUNDRED_FIFTY, ONE_EIGHTH, ONE_OVER_32767, ONE_THOUSAND_870FCC, SIX, TWENTY, TWO_THOUSAND_TWO_HUNDRED_TWENTY_TWO, ZERO_POINT_01, ZERO_POINT_1, ZERO_POINT_15_870FD8};
+use crate::rdata::{MINUS_ONE_THOUSAND_SEVEN_HUNDRED_FIFTY, THOUSAND_870FCC, TWO_THOUSAND_TWO_HUNDRED_TWENTY_TWO, THREE_TWENTIETHS_870FD8};
+use sa_core::rdata::{PI_OVER_180, HALF, ONE_EIGHTH, ONE_OVER_32767, SIX, TWENTY, ONE_HUNDREDTH, ONE_TENTH};
 use sa_core::view::View;
 use crate::views::{Automobile};
 use sa_core::views::{PhysicalFlags};
@@ -767,7 +768,7 @@ impl Automobile {
             }
         }
         for k in 0..6isize {
-            let cst = ZERO_POINT_15_870FD8.get();
+            let cst = THREE_TWENTIETHS_870FD8.get();
             let neg = f32_of(x(cst).fchs());
             let r = rand_at(0x6B_0EBB);
             let t = xi(r).fmul_m(ONE_OVER_32767.get());
@@ -816,8 +817,8 @@ impl Automobile {
         self.elasticity().write(f32::from_bits(0x3D4C_CCCD));
         self.buoyancy_constant().write(f32::from_bits(rd::<u32>(hd, 0x24)));
         let sub = rd::<f32>(hd, 0x10);
-        if !x(sub).fcom(x(ZERO_POINT_01.get())).test_any(0x41) {
-            self.air_resistance().write(f32_of(x(sub).fdiv_m(ONE_THOUSAND_870FCC.get()).fmul_m(HALF.get())));
+        if !x(sub).fcom(x(ONE_HUNDREDTH.get())).test_any(0x41) {
+            self.air_resistance().write(f32_of(x(sub).fdiv_m(THOUSAND_870FCC.get()).fmul_m(HALF.get())));
         } else {
             self.air_resistance().write(f32::from_bits(rd::<u32>(hd, 0x10)));
         }
@@ -876,7 +877,7 @@ impl Automobile {
                 wr::<u32>(p1, 0x44, 0);
                 matrix_attach(p1, self.car_nodes().at(2).read().byte_add(0x10), 0);
                 matrix_ctor_rw(p2, self.car_nodes().at(5).read().byte_add(0x10), 0);
-                let px = f32_of(x(rd::<f32>(p2, 0x30)).fadd_m(ZERO_POINT_1.get()));
+                let px = f32_of(x(rd::<f32>(p2, 0x30)).fadd_m(ONE_TENTH.get()));
                 matrix_set_translate(p1, f32::from_bits(px.to_bits()), f32::from_bits(0), f32::from_bits(rd::<u32>(p2, 0x38)));
                 matrix_update_rw(p1);
                 matrix_dtor(p2);
@@ -924,7 +925,7 @@ pub fn find_plane_creation_coors_port(coors: GPtr<f32>, target: GPtr<f32>, orien
     let mut counter = 0i32;
     while counter < 500 {
         let r = rand_at(0x6CD103) % 360;
-        let angle = f32_of(xi(r).fmul_m(DEG_TO_RAD.get()));
+        let angle = f32_of(xi(r).fmul_m(PI_OVER_180.get()));
         player(coors);
         let h = rand_at(0x6CD140) & 0xF;
         put(height, 0, f32_of(xi(h).fadd(xi(counter)).fadd_m(base_height)));

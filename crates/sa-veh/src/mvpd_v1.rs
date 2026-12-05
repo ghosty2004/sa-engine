@@ -1,7 +1,8 @@
 //! The per-wheel force functions of `CVehicle`.
 //! Ported from the 1.0 US bytes; gta-reversed as a reading aid. Where they differ, the bytes win.
 
-use crate::rdata::{BURST_BIKE_TYRE_MOD, HALF, MINUS_ONE, ONE, ONE_OVER_32767, QUARTER, TWO_HUNDRED, ZERO, ZERO_POINT_1, ZERO_POINT_1_870FF4, ZERO_POINT_2, ZERO_POINT_6};
+use crate::rdata::{BURST_BIKE_TYRE_MOD, ONE_TENTH_870FF4};
+use sa_core::rdata::{HALF, MINUS_ONE, ONE, ONE_OVER_32767, QUARTER, TWO_HUNDRED, ZERO, ONE_TENTH, ONE_FIFTH, THREE_FIFTHS};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Automobile};
@@ -212,14 +213,14 @@ pub fn vehicle_process_wheel(
         if gb(0xC1_CDAE) == 0 && !x(this.gas_pedal().read()).fabs().fcom(x(0.01)).test_parity(0x05) {
             let mass = rd::<f32>(handling, 4);
             brk = if (this.kind().read().into_raw() as u32) == 9 {
-                x(gf(WHEEL_FRICTION)).fmul_m(ZERO_POINT_6.get()).fdiv(x(mass).fadd_m(TWO_HUNDRED.get()))
+                x(gf(WHEEL_FRICTION)).fmul_m(THREE_FIFTHS.get()).fdiv(x(mass).fadd_m(TWO_HUNDRED.get()))
             } else if (this.sub_kind().read().into_raw() as u32) == 4 {
                 x(ZERO.get())
             } else {
                 let light = !x(mass).fcom(x(500.0)).test_parity(0x05);
                 let q = x(gf(WHEEL_FRICTION)).fdiv_m(mass);
                 if light {
-                    q.fmul_m(ZERO_POINT_1.get())
+                    q.fmul_m(ONE_TENTH.get())
                 } else if this.model_index().read() == 0x1B9 {
                     q.fmul_m(f32::from_bits(0x3E4C_CCCD))
                 } else {
@@ -420,12 +421,12 @@ pub fn vehicle_process_bike_wheel(
                         brk = x(gf(WHEEL_FRICTION)).fmul_m(HALF.get()).fdiv(x(rd::<f32>(handling, 4)).fadd_m(TWO_HUNDRED.get()));
                     }
                 } else if (this.kind().read().into_raw() as u32) == 9 {
-                    brk = x(gf(WHEEL_FRICTION)).fmul_m(ZERO_POINT_6.get()).fdiv(x(rd::<f32>(handling, 4)).fadd_m(TWO_HUNDRED.get()));
+                    brk = x(gf(WHEEL_FRICTION)).fmul_m(THREE_FIFTHS.get()).fdiv(x(rd::<f32>(handling, 4)).fadd_m(TWO_HUNDRED.get()));
                 } else {
                     let mass = rd::<f32>(handling, 4);
                     let light = !x(mass).fcom(x(500.0)).test_parity(0x05);
                     let q = x(gf(WHEEL_FRICTION)).fdiv_m(mass);
-                    brk = if light || this.model_index().read() == 0x1B9 { q.fmul_m(ZERO_POINT_2.get()) } else { q };
+                    brk = if light || this.model_index().read() == 0x1B9 { q.fmul_m(ONE_FIFTH.get()) } else { q };
                 }
             }
         }
@@ -619,7 +620,7 @@ impl Automobile {
                 let h = Vehicle::from(self).handling_data().read();
                 let mut damping = rd::<f32>(h, 0xB0);
                 if (self.handling_flags_int_value().read() as u32) & 0x2_0000 != 0
-                    && lt(x(ZERO_POINT_1_870FF4.get()), x(damping))
+                    && lt(x(ONE_TENTH_870FF4.get()), x(damping))
                     && lt(X87::from_f64_exact(fabsf_call(fwd_speed)), x(f32::from_bits(0x3E19_999A)))
                 {
                     damping = f32::from_bits(0x3DCC_CCCD);

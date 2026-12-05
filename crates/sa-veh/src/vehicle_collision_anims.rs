@@ -5,7 +5,7 @@
 //! through the [`Fpu`] model; gta-reversed was a reading aid only. Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal, clippy::needless_range_loop)]
 
-use crate::rdata::{HALF, ZERO};
+use sa_core::rdata::{HALF, ZERO};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};

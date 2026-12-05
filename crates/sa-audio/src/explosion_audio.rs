@@ -10,7 +10,7 @@ use crate::common::{GPtr, audio_hardware, g, rd, sound_manager, wr, x, xi};
 use sa_world::bindings::sound_dtor;
 use crate::views::AeExplosionAudioEntity;
 use sa_core::view::View;
-use crate::data::ONE_POINT_ONE_EIGHT_NINE_TWO_ONE;
+use sa_core::rdata::ONE_POINT_18921;
 
 /// The per-event volume table pointer (`[0xBD00F8]`, one int8 per event).
 const EVENT_VOLUMES: usize = 0xBD_00F8;
@@ -67,9 +67,9 @@ impl AeExplosionAudioEntity {
                 let p = ae_resolve_probability(0.5);
                 let s = g::<f32>(SPEEDS + 4 * i).read();
                 let (sa, sb) = if p != 0 {
-                    (x(s).fmul_m(ONE_POINT_ONE_EIGHT_NINE_TWO_ONE.get()).to_f32(), x(s).to_f32())
+                    (x(s).fmul_m(ONE_POINT_18921.get()).to_f32(), x(s).to_f32())
                 } else {
-                    (x(s).to_f32(), x(s).fmul_m(ONE_POINT_ONE_EIGHT_NINE_TWO_ONE.get()).to_f32())
+                    (x(s).to_f32(), x(s).fmul_m(ONE_POINT_18921.get()).to_f32())
                 };
                 let v3 = x(v2).fsub_m(gf(0x85_8B3C)).to_f32().to_bits();
                 for (p, sp) in [(left, sa), (right, sb)] {

@@ -8,7 +8,7 @@
 //! Return registers: the base-class defaults `xor al, al` / `mov al, 1` set only AL (EAX's upper bytes
 //! are the caller's); the ports return `u8` and callers test AL.
 
-use crate::rdata::{MINUS_ONE, QUARTER, ZERO};
+use sa_core::rdata::{MINUS_ONE, QUARTER, ZERO};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};

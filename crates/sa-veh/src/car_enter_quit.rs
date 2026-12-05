@@ -2,7 +2,7 @@
 //! test that lets the player abort getting into a car. Ported from the 1.0 US bytes; gta-reversed as
 //! a reading aid (the bytes win).
 
-use crate::rdata::{ONE_OVER_128, TWO_POW_32};
+use sa_core::rdata::{ONE_OVER_128, TWO_TO_THE_32};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -101,7 +101,7 @@ pub fn is_player_to_quit_car_enter(ped: GPtr<u8>, veh: GPtr<u8>, start: u32, tas
         let dt = g::<u32>(0xB7_CB84).read().wrapping_sub(start);
         let mut df = xi(dt as i32);
         if (dt as i32) < 0 {
-            df = df.fadd_m(TWO_POW_32.get());
+            df = df.fadd_m(TWO_TO_THE_32.get());
         }
         if df.fcom(x(500.0)).test_any(0x41) {
             return 0;

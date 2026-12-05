@@ -5,7 +5,7 @@
 use sa_core::abi::HookReg;
 use sa_core::field::{rd, wr};
 use sa_core::mem::{GPtr, Global};
-use sa_core::rdata::{self, F32_0, F32_0_5};
+use sa_core::rdata::{self, ZERO, HALF};
 use sa_core::timer::{FRAME_COUNTER, TIME_MS};
 use sa_core::view::{Array, Field, Value, View};
 use sa_core::views::Vector;
@@ -115,26 +115,26 @@ const RESPRAY_COST: i32 = 100;
 const BOMB_COST: i32 = 500;
 
 /// The thresholds the state machine loads (squared distances where noted).
-const DOOR_OPEN_FOR_CAMERA: Global<f32> = rdata::F32_0_4;
-const UNLOCK_DOOR_POSITION: Global<f32> = rdata::F32_0_5;
-const MAX_PLAYER_Z: Global<f32> = rdata::F32_950;
-const NEAR_RANGE_SQ: Global<f32> = rdata::F32_64;
-const COLLECT_RANGE_SQ: Global<f32> = rdata::F32_289;
-const FAR_RANGE_SQ: Global<f32> = rdata::F32_900;
-const RESPRAY_CHARGE_HEALTH: Global<f32> = rdata::F32_970;
-const COLOUR_SCALE: Global<f32> = rdata::F32_1_OVER_255;
-const CHASE_MARGIN: Global<f32> = rdata::F32_10;
-const HIDEOUT_CLOSE_RANGE_SQ: Global<f32> = rdata::F32_225;
-const HIDEOUT_INSIDE_RANGE_SQ: Global<f32> = rdata::F32_16;
-const HIDEOUT_FAR_RANGE_SQ: Global<f32> = rdata::F32_4900;
-const HIDEOUT_ARRIVAL_RANGE_SQ: Global<f32> = rdata::F32_12_25;
-const HIDEOUT_OPEN_RANGE_SQ: Global<f32> = rdata::F32_100;
-const FULL_HIDEOUT_DOOR_RANGE_SQ: Global<f32> = rdata::F32_25;
-const ROOF_MARGIN: Global<f32> = rdata::F32_2;
-const SMALL_HIDEOUT_CLOSE_RANGE_SQ: Global<f32> = rdata::F32_4225;
-const SMALL_HIDEOUT_OPEN_RANGE_SQ: Global<f32> = rdata::F32_3600;
-const STORED_CAR_SPACING: Global<f32> = rdata::F32_4;
-const FORWARD_SCALE: Global<f32> = rdata::F32_100;
+const DOOR_OPEN_FOR_CAMERA: Global<f32> = rdata::TWO_FIFTHS;
+const UNLOCK_DOOR_POSITION: Global<f32> = rdata::HALF;
+const MAX_PLAYER_Z: Global<f32> = rdata::NINE_HUNDRED_FIFTY;
+const NEAR_RANGE_SQ: Global<f32> = rdata::SIXTY_FOUR;
+const COLLECT_RANGE_SQ: Global<f32> = rdata::TWO_HUNDRED_EIGHTY_NINE;
+const FAR_RANGE_SQ: Global<f32> = rdata::NINE_HUNDRED;
+const RESPRAY_CHARGE_HEALTH: Global<f32> = rdata::NINE_HUNDRED_SEVENTY;
+const COLOUR_SCALE: Global<f32> = rdata::ONE_OVER_255;
+const CHASE_MARGIN: Global<f32> = rdata::TEN;
+const HIDEOUT_CLOSE_RANGE_SQ: Global<f32> = rdata::TWO_HUNDRED_TWENTY_FIVE;
+const HIDEOUT_INSIDE_RANGE_SQ: Global<f32> = rdata::SIXTEEN;
+const HIDEOUT_FAR_RANGE_SQ: Global<f32> = rdata::FOUR_THOUSAND_NINE_HUNDRED;
+const HIDEOUT_ARRIVAL_RANGE_SQ: Global<f32> = rdata::TWELVE_AND_A_QUARTER;
+const HIDEOUT_OPEN_RANGE_SQ: Global<f32> = rdata::HUNDRED;
+const FULL_HIDEOUT_DOOR_RANGE_SQ: Global<f32> = rdata::TWENTY_FIVE;
+const ROOF_MARGIN: Global<f32> = rdata::TWO;
+const SMALL_HIDEOUT_CLOSE_RANGE_SQ: Global<f32> = rdata::FOUR_THOUSAND_TWO_HUNDRED_TWENTY_FIVE;
+const SMALL_HIDEOUT_OPEN_RANGE_SQ: Global<f32> = rdata::THREE_THOUSAND_SIX_HUNDRED;
+const STORED_CAR_SPACING: Global<f32> = rdata::FOUR;
+const FORWARD_SCALE: Global<f32> = rdata::HUNDRED;
 
 sa_core::globals! {
     list GLOBALS;
@@ -234,11 +234,11 @@ impl Garage {
         let c1 = coors();
         let c2 = coors();
         let c3 = coors();
-        let cy = || x(self.min_y().read()).fadd_m(self.max_y().read()).fmul_m(F32_0_5.get());
+        let cy = || x(self.min_y().read()).fadd_m(self.max_y().read()).fmul_m(HALF.get());
         let l1e8 = cy().fsubr_m(c3[1]).to_f32();
         let c4 = coors();
         let yy = cy().fsubr_m(c4[1]).fmul_m(l1e8);
-        let cx = || x(self.max_x().read()).fadd_m(self.min_x().read()).fmul_m(F32_0_5.get());
+        let cx = || x(self.max_x().read()).fadd_m(self.min_x().read()).fmul_m(HALF.get());
         let xa = cx().fsubr_m(c2[0]);
         let xb = cx().fsubr_m(c1[0]);
         yy.fadd(xa.fmul(xb))
@@ -541,10 +541,10 @@ impl Garage {
         }
         let p = vehicle.position();
         let (px, py) = (p.x().read(), p.y().read());
-        if ge(x(self.min_x().read()).fsub_m(F32_0_5.get()), x(px))
-            || le(x(self.max_x().read()).fadd_m(F32_0_5.get()), x(px))
-            || ge(x(self.min_y().read()).fsub_m(F32_0_5.get()), x(py))
-            || le(x(self.max_y().read()).fadd_m(F32_0_5.get()), x(py))
+        if ge(x(self.min_x().read()).fsub_m(HALF.get()), x(px))
+            || le(x(self.max_x().read()).fadd_m(HALF.get()), x(px))
+            || ge(x(self.min_y().read()).fsub_m(HALF.get()), x(py))
+            || le(x(self.max_y().read()).fadd_m(HALF.get()), x(py))
         {
             return;
         }
@@ -688,7 +688,7 @@ impl Garage {
             }
             v_fix(player_vehicle());
             increment_stat(STAT_VEHICLE_RESPRAYS, 1.0);
-            if !ge(x(player_vehicle_view().matrix().get().up().z().read()), x(F32_0.get())) {
+            if !ge(x(player_vehicle_view().matrix().get().up().z().read()), x(ZERO.get())) {
                 let components = |m: sa_core::views::MatrixLink| [m.up().x(), m.up().y(), m.up().z(), m.right().x(), m.right().y(), m.right().z()];
                 for k in 0..6 {
                     let src = player_vehicle_view().matrix().get();
@@ -938,7 +938,7 @@ impl Garage {
             self.set_state(DoorState::Opening);
             return;
         }
-        if x(self.door_position().read()).fcom(x(F32_0.get())).test_parity(0x44) {
+        if x(self.door_position().read()).fcom(x(ZERO.get())).test_parity(0x44) {
             return;
         }
         self.set_state(DoorState::Closed);
@@ -1124,20 +1124,20 @@ impl Garage {
     pub fn place_stored_cars(self, cars: GPtr<u8>) {
         use sa_core::bindings::vector_normalise;
         use sa_math::fpu::ftol32;
-        let half = || F32_0_5.get();
+        let half = || HALF.get();
         let (wa, wb) = (self.front_length().read(), self.side_length().read());
         let half_ax = x(x(self.front().x().read()).fmul_m(wa).to_f32()).fmul_m(half()).to_f32();
         let half_ay = x(self.front().y().read()).fmul_m(wa).fmul_m(half()).to_f32();
         let px = x(half_ax).fadd_m(self.base().x().read());
         let py = x(half_ay).fadd_m(self.base().y().read()).to_f32();
         let pz = x(wa)
-            .fmul_m(F32_0.get())
+            .fmul_m(ZERO.get())
             .fmul_m(half())
             .fadd_m(x(self.base().z().read()).fadd_m(half()).to_f32())
             .to_f32();
         let half_bx = x(x(wb).fmul_m(self.side().x().read()).to_f32()).fmul_m(half()).to_f32();
         let half_by = x(self.side().y().read()).fmul_m(wb).fmul_m(half()).to_f32();
-        let half_bz = x(wb).fmul_m(F32_0.get()).fmul_m(half()).to_f32();
+        let half_bz = x(wb).fmul_m(ZERO.get()).fmul_m(half()).to_f32();
         let c = [x(half_bx).fadd(px).to_f32(), x(half_by).fadd_m(py).to_f32(), x(half_bz).fadd_m(pz).to_f32()];
         let mut d = [self.front().x().read(), self.front().y().read(), 0.0f32];
         vector_normalise(GPtr::from_raw(&mut d));

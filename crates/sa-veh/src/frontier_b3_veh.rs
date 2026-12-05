@@ -1,7 +1,8 @@
 //! The aircraft and boat `BlowUpCar` virtuals. Ported from the
 //! 1.0 US bytes; gta-reversed as a reading aid only (the bytes win). Unverified (docs/verify/HOWTO.md).
 
-use crate::rdata::{FIFTY, FIVE_HUNDRED_SIXTY, MINUS_ONE_THOUSAND_SIX_HUNDRED_FIFTY_THREE, MINUS_TWO_THOUSAND_THREE_HUNDRED_TWENTY_TWO, PI, TEN, TWENTY, TWO_HUNDRED, TWO_HUNDRED_FIFTY, ZERO_POINT_02453125, ZERO_POINT_13};
+use crate::rdata::{FIVE_HUNDRED_SIXTY, MINUS_ONE_THOUSAND_SIX_HUNDRED_FIFTY_THREE, MINUS_TWO_THOUSAND_THREE_HUNDRED_TWENTY_TWO};
+use sa_core::rdata::{FIFTY, PI, TEN, TWENTY, TWO_HUNDRED, TWO_HUNDRED_FIFTY, ZERO_POINT_02453125, THIRTEEN_HUNDREDTHS};
 use crate::views::{Boat, Heli, Plane};
 use sa_core::views::{PhysicalFlags};
 use sa_core::abi::HookReg;
@@ -186,7 +187,7 @@ impl Boat {
         if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
             return;
         }
-        let z = f32_of(x(self.move_speed().z().read()).fadd_m(ZERO_POINT_13.get()));
+        let z = f32_of(x(self.move_speed().z().read()).fadd_m(THIRTEEN_HUNDREDTHS.get()));
         let st = (rd::<u8>(self.into(), 0x36) & 7) | 0x28;
         let fl = self.physical_flags().read().bits() | 0x2000_0000;
         self.move_speed().z().write(z);

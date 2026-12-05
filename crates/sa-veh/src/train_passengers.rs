@@ -1,7 +1,7 @@
 //! Train passengers: a random ped near a stopped carriage is sent to board it.
 #![allow(clippy::unreadable_literal)]
 
-use crate::rdata::{ZERO};
+use sa_core::rdata::{ZERO};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};

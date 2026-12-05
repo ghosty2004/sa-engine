@@ -2,7 +2,7 @@
 //! `StopNitroEffect`, the special plate handler list and `CBike::SetRemoveAnimFlags`. Ported from the
 //! 1.0 US bytes; gta-reversed as a reading aid (the bytes win).
 
-use crate::rdata::{ONE, TWO_POW_32, ZERO_POINT_002};
+use sa_core::rdata::{ONE, TWO_TO_THE_32, ONE_OVER_500};
 use crate::views::{Automobile, Bike};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -45,9 +45,9 @@ fn bus_door(this: GPtr<u8>, door: u32, comp: u32, lock: u8) {
         let d = now().wrapping_sub(rd::<u32>(this, 0x870)).wrapping_add(500);
         let mut f = xi(d as i32);
         if (d as i32) < 0 {
-            f = f.fadd_m(TWO_POW_32.get());
+            f = f.fadd_m(TWO_TO_THE_32.get());
         }
-        f.fmul_m(ZERO_POINT_002.get()).fsubr_m(ONE.get()).to_f32()
+        f.fmul_m(ONE_OVER_500.get()).fsubr_m(ONE.get()).to_f32()
     } else {
         wr::<u32>(this, 0x870, now());
         0.0

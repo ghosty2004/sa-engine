@@ -2,7 +2,8 @@
 //! monster truck's suspension extension, the car pitch/roll/in-air queries and the heading matrix
 //! helper. Ported from the 1.0 US bytes; gta-reversed as a reading aid (the bytes win).
 
-use crate::rdata::{RAD_TO_DEG, MINUS_ONE, WHEEL_EXTENSION_RATE};
+use crate::rdata::{WHEEL_EXTENSION_RATE};
+use sa_core::rdata::{FIFTY_SEVEN_POINT_295776, MINUS_ONE};
 use sa_core::views::{MatrixLink};
 use crate::views::{Automobile, Bike, Boat, MonsterTruck, Trailer, Train};
 use sa_core::views::{Placeable};
@@ -260,7 +261,7 @@ impl Automobile {
            expect = "8B 49 14 D9 41 04",
            route = "L2", hazards = "x87-transcendental")]
     pub fn get_car_roll(self) -> X87 {
-        tilt(self.into(), 0x0, 0x4, 0x8).fmul_m(RAD_TO_DEG.get())
+        tilt(self.into(), 0x0, 0x4, 0x8).fmul_m(FIFTY_SEVEN_POINT_295776.get())
     }
 }
 

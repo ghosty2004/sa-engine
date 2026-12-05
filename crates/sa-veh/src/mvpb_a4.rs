@@ -3,7 +3,8 @@
 //! win.
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{FORTY, HALF, ONE, ONE_POINT_5_871328, ONE_SIXTH, ONE_TWELFTH, QUARTER, TWENTY_FIVE, TWO_THIRDS, ZERO_POINT_2, ZERO_POINT_2_871310, ZERO_POINT_3_871324, ZERO_POINT_4};
+use crate::rdata::{ONE_AND_A_HALF_871328, TWO_THIRDS, ONE_FIFTH_871310, THREE_TENTHS_871324};
+use sa_core::rdata::{FORTY, HALF, ONE, ONE_SIXTH, ONE_TWELFTH, QUARTER, TWENTY_FIVE, ONE_FIFTH, TWO_FIFTHS};
 use sa_core::views::{Entity};
 use sa_core::view::View;
 use crate::views::{Bike};
@@ -202,7 +203,7 @@ impl Bike {
                 let m = (n as u32 & 0xFFFF) as i32 + 0x62;
                 let q = crate::common::ftol32(r.fmul(xi(m)));
                 if q < 100 {
-                    let t = compression(self.into(), a).fmul_m(ZERO_POINT_2_871310.get());
+                    let t = compression(self.into(), a).fmul_m(ONE_FIFTH_871310.get());
                     let v = t.fadd_m(ratio(a));
                     set_ratio(a, if lt(v, one) { v } else { one });
                     let v = t.fadd_m(ratio(b));
@@ -214,7 +215,7 @@ impl Bike {
                     continue;
                 }
                 let w = rd::<f32>(mi, if i == 0 { 0x40 } else { 0x44 });
-                let mut v = x(w).fmul_m(HALF.get()).fdivr_m(ONE_POINT_5_871328.get());
+                let mut v = x(w).fmul_m(HALF.get()).fdivr_m(ONE_AND_A_HALF_871328.get());
                 let c03 = f32::from_bits(0x3E99_999A);
                 if gt(x(spd), x(c03)) {
                     v = v.fmul(x(spd).fdiv_m(c03));
@@ -228,8 +229,8 @@ impl Bike {
                 let av = x(rd::<f32>(self.into(), 0x758 + 4 * i));
                 let bump = (gt(av, x(0.0)) && lt(f2, x(f1))) || (lt(av, x(0.0)) && gt(f2, x(f1)));
                 if bump {
-                    let t = compression(self.into(), a).fmul_m(ZERO_POINT_3_871324.get());
-                    let lo = x(ZERO_POINT_2.get());
+                    let t = compression(self.into(), a).fmul_m(THREE_TENTHS_871324.get());
+                    let lo = x(ONE_FIFTH.get());
                     let v = x(ratio(a)).fsub(t);
                     set_ratio(a, if gt(v, lo) { v } else { lo });
                     let v = t.fsubr_m(ratio(b));
@@ -261,7 +262,7 @@ impl Bike {
                 .fmul_m(c07)
                 .fsubr_m(ONE.get())
                 .fsub(x(g_f32(0xC81308)).fmul_m(c07));
-            let c04 = x(ZERO_POINT_4.get());
+            let c04 = x(TWO_FIFTHS.get());
             if gt(c04, s) {
                 s = c04;
             }

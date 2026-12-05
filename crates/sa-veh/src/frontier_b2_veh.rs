@@ -3,7 +3,8 @@
 //! (docs/verify/HOWTO.md).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{MINUS_ONE_THOUSAND, MINUS_TWO, ONE_870FD0, ZERO_POINT_01, ZERO_POINT_15};
+use crate::rdata::{ONE_870FD0};
+use sa_core::rdata::{MINUS_THOUSAND, MINUS_TWO, ONE_HUNDREDTH, THREE_TWENTIETHS};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use sa_core::view::View;
@@ -241,13 +242,13 @@ impl Automobile {
         }
         let mut up = [0u32, 0, 0x3F80_0000];
         let mut out = [0u32; 3];
-        let k = x(self.mass().read()).fmul_m(ZERO_POINT_15.get()).to_f32();
+        let k = x(self.mass().read()).fmul_m(THREE_TWENTIETHS.get()).to_f32();
         let r = vector_scale(GPtr::from_raw(out.as_mut_ptr()).cast(), k, GPtr::from_raw(up.as_mut_ptr()).cast());
         physical_apply_move_force_5429f0(self.into(), CVector::new(rd(r, 0), rd(r, 4), rd(r, 8)));
         let m: MatrixLink = self.matrix().get();
         let mut o1 = [0u32; 3];
         let p = vector_scale(GPtr::from_raw(o1.as_mut_ptr()).cast(), 1.0, m.ptr().byte_add(0x10));
-        let k2 = x(self.turn_mass().read()).fmul_m(ZERO_POINT_01.get()).to_f32();
+        let k2 = x(self.turn_mass().read()).fmul_m(ONE_HUNDREDTH.get()).to_f32();
         let mut o2 = [0u32; 3];
         let f = vector_scale(GPtr::from_raw(o2.as_mut_ptr()).cast(), k2, m.ptr().byte_add(0x20));
         physical_apply_turn_force(self.into(), CVector::new(rd(f, 0), rd(f, 4), rd(f, 8)), CVector::new(rd(p, 0), rd(p, 4), rd(p, 8)));
@@ -409,7 +410,7 @@ impl Trailer {
         if place as u8 == 0 {
             update_tractor_link(tractor, 1, 0);
         } else {
-            if !x(self.trailer_towed_ratio().read()).fcom(x(MINUS_ONE_THOUSAND.get())).test_any(0x41) {
+            if !x(self.trailer_towed_ratio().read()).fcom(x(MINUS_THOUSAND.get())).test_any(0x41) {
                 self.trailer_towed_ratio().write(0.0);
             }
             copy_heading(self.into(), tractor);

@@ -1,7 +1,8 @@
 //! `CBike` water handling. Ported from the 1.0 US
 //! bytes; gta-reversed as a reading aid. Where they differ, the bytes win.
 
-use crate::rdata::{HALF, ONE, ONE_POINT_05, ONE_POINT_5_858CE8, ZERO_POINT_008, ZERO_POINT_01, ZERO_POINT_05};
+use crate::rdata::{ONE_AND_ONE_TWENTIETH, ONE_OVER_125};
+use sa_core::rdata::{HALF, ONE, ONE_AND_A_HALF, ONE_HUNDREDTH, ONE_TWENTIETH};
 use sa_core::view::View;
 use sa_world::views::{Ped};
 use crate::views::{Bike};
@@ -122,16 +123,16 @@ impl Bike {
         apply_move_force(self.into(), force);
         apply_turn_force(self.into(), force, centre);
         let ts = g::<f32>(TIME_STEP).read();
-        let t = if x(ZERO_POINT_01.get()).fcom(x(ts)).test_any(0x41) { x(ts) } else { x(ZERO_POINT_01.get()) };
-        let mut imm = f32_of(t.fmul_m(self.mass().read()).fmul_m(ZERO_POINT_008.get()).fdivr_m(force.z));
-        let lim = x(self.mass().read()).fmul_m(ZERO_POINT_008.get());
+        let t = if x(ONE_HUNDREDTH.get()).fcom(x(ts)).test_any(0x41) { x(ts) } else { x(ONE_HUNDREDTH.get()) };
+        let mut imm = f32_of(t.fmul_m(self.mass().read()).fmul_m(ONE_OVER_125.get()).fdivr_m(force.z));
+        let lim = x(self.mass().read()).fmul_m(ONE_OVER_125.get());
         if !lim.fcom(x(self.buoyancy_constant().read())).test_any(0x41) {
-            imm = f32_of(lim.fdiv_m(self.buoyancy_constant().read()).fmul_m(imm).fmul_m(ONE_POINT_05.get()));
+            imm = f32_of(lim.fdiv_m(self.buoyancy_constant().read()).fmul_m(imm).fmul_m(ONE_AND_ONE_TWENTIETH.get()));
         }
         if rd::<u8>(self.into(), 0x40) & 1 != 0 {
-            imm = f32_of(x(imm).fmul_m(ONE_POINT_5_858CE8.get()));
+            imm = f32_of(x(imm).fmul_m(ONE_AND_A_HALF.get()));
         }
-        let k = x(imm).fmul_m(ZERO_POINT_05.get()).fsubr_m(ONE.get());
+        let k = x(imm).fmul_m(ONE_TWENTIETH.get()).fsubr_m(ONE.get());
         let damp = if x(HALF.get()).fcom(k).test_any(0x41) { f32_of(k) } else { 0.5 };
         let p = X87::from_f64_exact(sa_core::orig::x87_binary(0x82_2130, x(damp).to_f64(), x(ts).to_f64()));
         for off in [0x44, 0x48, 0x4C, 0x50, 0x54, 0x58] {

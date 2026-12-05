@@ -3,7 +3,7 @@
 //! (the bytes win).
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{ZERO};
+use sa_core::rdata::{ZERO};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Automobile};

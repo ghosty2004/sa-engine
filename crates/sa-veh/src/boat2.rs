@@ -4,7 +4,8 @@
 //! Wake trail: `+0x644` point count (u16), `+0x648 + 8 * i` point x/y, `+0x748 + 4 * i` lifetime,
 //! `+0x7C8 + i` intensity byte (32 entries each).
 
-use crate::rdata::{HALF, MINUS_FIFTEEN, ONE, ONE_HUNDRED, ONE_THOUSAND_872184, SIX_THOUSAND_FOUR_HUNDRED, ZERO, ZERO_POINT_01};
+use crate::rdata::{MINUS_FIFTEEN, THOUSAND_872184};
+use sa_core::rdata::{HALF, ONE, HUNDRED, SIX_THOUSAND_FOUR_HUNDRED, ZERO, ONE_HUNDREDTH};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Boat};
@@ -82,7 +83,7 @@ impl Boat {
             x(self.move_speed().x().read()),
         );
         let speed = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt();
-        let intensity = ftol32(speed.fmul_m(ONE_HUNDRED.get())) as u8;
+        let intensity = ftol32(speed.fmul_m(HUNDRED.get())) as u8;
         if !x(self.wake_pt_counters().at(0).read())
             .fcom(x(ZERO.get()))
             .test_parity(0x41)
@@ -185,8 +186,8 @@ impl Boat {
         }
         self.elasticity().write(f32::from_bits(0x3DCC_CCCD));
         self.buoyancy_constant().write(f32::from_bits(rd::<u32>(h, 0x24)));
-        if !crate::common::jne_mask(x(rd::<f32>(h, 0x10)), x(ZERO_POINT_01.get()), 0x41) {
-            let v = x(rd::<f32>(h, 0x10)).fdiv_m(ONE_THOUSAND_872184.get()).fmul_m(k);
+        if !crate::common::jne_mask(x(rd::<f32>(h, 0x10)), x(ONE_HUNDREDTH.get()), 0x41) {
+            let v = x(rd::<f32>(h, 0x10)).fdiv_m(THOUSAND_872184.get()).fmul_m(k);
             self.air_resistance().write(v.to_f32());
         } else {
             self.air_resistance().write(f32::from_bits(rd::<u32>(h, 0x10)));
@@ -272,7 +273,7 @@ pub fn fill_boat_list() {
         let ddy = x(rd::<f32>(pos_of(v), 4)).fsub_m(cy);
         let ddy_f = ddy.to_f32();
         let dot = ddy.fmul(dy).fadd(x(ddx).fmul(dx));
-        if !dot.fcom(x(ONE_HUNDRED.get())).test_any(0x41) {
+        if !dot.fcom(x(HUNDRED.get())).test_any(0x41) {
             continue;
         }
         if !crate::common::jp5(dot, x(MINUS_FIFTEEN.get())) {

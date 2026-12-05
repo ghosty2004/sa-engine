@@ -72,7 +72,8 @@ use sa_world::world::common::entity_pos as pos_of;
 use crate::views::Cam;
 use sa_core::views::Vector;
 use sa_core::view::View;
-use crate::data::{MINUS_ZERO_POINT_ZERO_SIX, ONE_THOUSAND, START_TIME};
+use crate::data::{MINUS_ZERO_POINT_ZERO_SIX, START_TIME};
+use sa_core::rdata::{THOUSAND};
 
 #[hook]
 impl Cam {
@@ -107,7 +108,7 @@ impl Cam {
         }
         f.fsub_m(START_TIME.get());
         f.fsub_m(ARREST_HEAD_T0.get());
-        f.fdiv_m(ONE_THOUSAND.get());
+        f.fdiv_m(THOUSAND.get());
         let mut t = f.fst();
         f.fcomp_m(k(K_ONE));
         let toggle = if !f.jne(0x41) {

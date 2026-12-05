@@ -2,7 +2,7 @@
 //! field, horn counter, Fix, RemoveRefsToVehicle). Ported from the 1.0 US bytes; gta-reversed
 //! `Bike.cpp` / `Bmx.cpp` as reading aids. `bool` results set only AL (callers test AL).
 
-use crate::rdata::{HALF, ZERO_POINT_07, ZERO_POINT_15};
+use sa_core::rdata::{HALF, SEVEN_HUNDREDTHS, THREE_TWENTIETHS};
 use crate::views::{BikeFlags};
 use sa_core::view::View;
 use crate::views::{Bike};
@@ -102,7 +102,7 @@ impl Bike {
 
     #[hook(addr = 0x6B8940, conv = thiscall, name = "CBike::FindWheelWidth", expect = "D9 05 CC 8F 85 00", this = "CBike")]
     pub fn find_wheel_width(self, _rear: u32) -> f32 {
-        ZERO_POINT_15.get()
+        THREE_TWENTIETHS.get()
     }
 
     /// `m_aBikeNodes[comp] != null` (+0x5A0, no range check).
@@ -196,7 +196,7 @@ impl Bike {
 
     #[hook(addr = 0x6C0550, conv = thiscall, name = "CBmx::FindWheelWidth", expect = "D9 05 A8 8C 85 00", this = "CBmx")]
     pub fn bmx_find_wheel_width(self, _rear: u32) -> f32 {
-        ZERO_POINT_07.get()
+        SEVEN_HUNDREDTHS.get()
     }
 }
 

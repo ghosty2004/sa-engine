@@ -3,7 +3,7 @@
 //! differs, the bytes are followed: the on-a-string camera snaps the turret's heading to its target when within a
 //! step, and the shell's offsets keep the bytes' rounding).
 
-use crate::rdata::{ONE};
+use sa_core::rdata::{ONE};
 use sa_core::view::View;
 use sa_world::views::{Ped};
 use crate::views::{Automobile};

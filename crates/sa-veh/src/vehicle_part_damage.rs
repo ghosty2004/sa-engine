@@ -3,7 +3,7 @@
 //! win).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{ZERO_POINT_4};
+use sa_core::rdata::{TWO_FIFTHS};
 use sa_core::view::View;
 use crate::views::{Automobile, Plane, QuadBike};
 use sa_world::views::{Vehicle};
@@ -196,7 +196,7 @@ impl Automobile {
         if dm_get_door_status(dm.into(), 0) != 1 && dm_get_door_status(dm.into(), 0) != 3 {
             return GPtr::from_addr(0);
         }
-        let lim = x(self.doors().at(0).open_angle().read()).fmul_m(ZERO_POINT_4.get());
+        let lim = x(self.doors().at(0).open_angle().read()).fmul_m(TWO_FIFTHS.get());
         if lim.fcom(x(self.doors().at(0).angle().read())).test_parity(0x05) {
             return GPtr::from_addr(0);
         }

@@ -41,12 +41,12 @@ const UW_COLOUR_CAP: usize = 0x8CC7A8;
 const UW_ALPHA: usize = 0x8CC7A4;
 
 const K_0: u32 = 0; // [0x858B50]
-const K_0_5: Global<f32> = crate::rdata::HALF;
-const K_0_03: Global<f32> = crate::rdata::ZERO_POINT_ZERO_THREE;
-const K_0_3: Global<f32> = crate::rdata::ZERO_POINT_THREE;
-const K_2P32: Global<f32> = crate::rdata::FOUR_BILLION_TWO_HUNDRED_NINETY_FOUR_MILLION_NINE_HUNDRED_SIXTY_SEVEN_THOUSAND_TWO_HUNDRED_NINETY_SIX;
-const K_HALF_PI: Global<f32> = crate::rdata::HALF_PI;
-const K_0_08: Global<f32> = crate::rdata::ZERO_POINT_ZERO_EIGHT;
+const K_0_5: Global<f32> = sa_core::rdata::HALF;
+const K_0_03: Global<f32> = sa_core::rdata::THREE_HUNDREDTHS;
+const K_0_3: Global<f32> = sa_core::rdata::THREE_TENTHS;
+const K_2P32: Global<f32> = sa_core::rdata::TWO_TO_THE_32;
+const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
+const K_0_08: Global<f32> = sa_core::rdata::TWO_TWENTY_FIFTHS;
 const K_0_62: Global<f32> = crate::data::ZERO_POINT_SIX_TWO;
 #[hook]
 impl Cam {

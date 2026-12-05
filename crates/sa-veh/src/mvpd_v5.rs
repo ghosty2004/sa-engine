@@ -2,7 +2,8 @@
 //! US bytes; gta-reversed as a reading aid. Where they differ, the bytes win.
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{EIGHT, F32_370637BE, HALF, MINUS_TWO, ONE, ONE_POINT_05, ONE_POINT_5_858CE8, ZERO_POINT_0064000003, ZERO_POINT_008, ZERO_POINT_01, ZERO_POINT_02, ZERO_POINT_05};
+use crate::rdata::{ZERO_POINT_000008000001, ONE_AND_ONE_TWENTIETH, ZERO_POINT_0064000003, ONE_OVER_125};
+use sa_core::rdata::{EIGHT, HALF, MINUS_TWO, ONE, ONE_AND_A_HALF, ONE_HUNDREDTH, ONE_FIFTIETH, ONE_TWENTIETH};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use crate::views::{BikeFlags};
@@ -178,16 +179,16 @@ impl Automobile {
         let fl = self.physical_flags().read().bits() | 0x800_0000;
         self.physical_flags().write(PhysicalFlags::from_bits_retain(fl));
         let ts = g::<f32>(TIME_STEP).read();
-        let t = if x(ZERO_POINT_01.get()).fcom(x(ts)).test_any(0x41) { x(ts) } else { x(ZERO_POINT_01.get()) };
-        let mut imm = f32_of(t.fmul_m(self.mass().read()).fmul_m(ZERO_POINT_008.get()).fdivr_m(force.z));
-        let lim = x(self.mass().read()).fmul_m(ZERO_POINT_008.get());
+        let t = if x(ONE_HUNDREDTH.get()).fcom(x(ts)).test_any(0x41) { x(ts) } else { x(ONE_HUNDREDTH.get()) };
+        let mut imm = f32_of(t.fmul_m(self.mass().read()).fmul_m(ONE_OVER_125.get()).fdivr_m(force.z));
+        let lim = x(self.mass().read()).fmul_m(ONE_OVER_125.get());
         if gt(lim, x(self.buoyancy_constant().read())) {
-            imm = f32_of(lim.fdiv_m(self.buoyancy_constant().read()).fmul_m(imm).fmul_m(ONE_POINT_05.get()));
+            imm = f32_of(lim.fdiv_m(self.buoyancy_constant().read()).fmul_m(imm).fmul_m(ONE_AND_ONE_TWENTIETH.get()));
         }
         if fl & 1 != 0 {
-            imm = f32_of(x(imm).fmul_m(ONE_POINT_5_858CE8.get()));
+            imm = f32_of(x(imm).fmul_m(ONE_AND_A_HALF.get()));
         }
-        let k = x(imm).fmul_m(ZERO_POINT_05.get()).fsubr_m(ONE.get());
+        let k = x(imm).fmul_m(ONE_TWENTIETH.get()).fsubr_m(ONE.get());
         let damp = if x(HALF.get()).fcom(k).test_any(0x41) { f32_of(k) } else { 0.5 };
         let p = f32_of(X87::from_f64_exact(sa_core::orig::x87_binary(0x82_2130, x(damp).to_f64(), x(ts).to_f64())));
         let model = self.model_index().read();
@@ -262,9 +263,9 @@ impl Automobile {
         }
         let mass = self.mass().read();
         if lt(x(mass).fmul_m(ZERO_POINT_0064000003.get()), x(self.buoyancy_constant().read())) {
-            self.buoyancy_constant().write(f32_of(x(mass).fmul_m(F32_370637BE.get()).fsubr_m(self.buoyancy_constant().read())));
+            self.buoyancy_constant().write(f32_of(x(mass).fmul_m(ZERO_POINT_000008000001.get()).fsubr_m(self.buoyancy_constant().read())));
         }
-        if lt(x(self.buoyancy_constant().read()), x(self.mass().read()).fmul_m(ZERO_POINT_008.get())) {
+        if lt(x(self.buoyancy_constant().read()), x(self.mass().read()).fmul_m(ONE_OVER_125.get())) {
             wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
         }
         let driver: Ped = self.driver().get();
@@ -345,7 +346,7 @@ impl Bike {
                 update_car_ai(self.into());
                 physical_process_control(self.into());
                 update_car_on_rails(self.into());
-                let speed = f32_of(x(rd::<f32>(self.into(), 0x3C8)).fmul_m(ZERO_POINT_02.get()));
+                let speed = f32_of(x(rd::<f32>(self.into(), 0x3C8)).fmul_m(ONE_FIFTIETH.get()));
                 let old = self.num_drive_wheels_on_ground().read();
                 self.num_drive_wheels_on_ground_last_frame().write(old);
                 self.no_of_contact_wheels().write(2);

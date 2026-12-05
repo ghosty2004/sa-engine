@@ -4,7 +4,8 @@
 
 use crate::views::{HandlingData};
 use sa_world::views::{HandlingFlags};
-use crate::rdata::{DEG_TO_RAD, FIVE_THOUSAND, FORTY, FOUR, FOUR_HUNDRED_THOUSAND, HALF, MINUS_ONE, MINUS_ZERO_POINT_004, MINUS_ZERO_POINT_14, MINUS_ZERO_POINT_3, ONE, ONE_HUNDRED, ONE_THOUSAND, PI_OVER_12, QUARTER, TEN_DEGREES_IN_RAD, TWENTY_THOUSAND, ZERO_POINT_0016000001, ZERO_POINT_002, ZERO_POINT_005, ZERO_POINT_008, ZERO_POINT_02, ZERO_POINT_02617994, ZERO_POINT_05, ZERO_POINT_075, ZERO_POINT_1, ZERO_POINT_2, ZERO_POINT_3, ZERO_POINT_4_87128C, ZERO_POINT_9, ZERO_POINT_95};
+use crate::rdata::{FIVE_THOUSAND, FOUR_HUNDRED_THOUSAND, MINUS_ONE_OVER_250, MINUS_SEVEN_FIFTIETHS, ZERO_POINT_17453294, TWENTY_THOUSAND, ZERO_POINT_0016000001, ONE_OVER_125, ZERO_POINT_02617994, THREE_FORTIETHS_8714A8, TWO_FIFTHS_87128C};
+use sa_core::rdata::{PI_OVER_180, FORTY, FOUR, HALF, MINUS_ONE, MINUS_THREE_TENTHS, ONE, HUNDRED, THOUSAND, ZERO_POINT_2617994, QUARTER, ONE_OVER_500, ONE_OVER_200, ONE_FIFTIETH, ONE_TWENTIETH, ONE_TENTH, ONE_FIFTH, THREE_TENTHS, NINE_TENTHS, NINETEEN_TWENTIETHS};
 use sa_world::views::{Ped};
 use crate::views::{BikeFlags};
 use sa_core::view::View;
@@ -292,7 +293,7 @@ fn stability(this: GPtr<u8>) {
         // both front compressions at rest: the wheels are in the air
         l164 = f32::from_bits(0x42C8_0000);
         let l188 = st0(get_fat_and_muscle_modifier(0xD))
-            .fmul_m(ZERO_POINT_2.get())
+            .fmul_m(ONE_FIFTH.get())
             .to_f32();
         let rear_down = !ge(ld(this, 0x718), c(F1)) || !ge(ld(this, 0x71C), c(F1));
         let m = mat(this);
@@ -319,7 +320,7 @@ fn stability(this: GPtr<u8>) {
     } else {
         l164 = f32::from_bits(0x42C8_0000);
         let l188 = st0(get_fat_and_muscle_modifier(0xD))
-            .fmul_m(ZERO_POINT_075.get())
+            .fmul_m(THREE_FORTIETHS_8714A8.get())
             .to_f32();
         let l14c = st0(get_fat_and_muscle_modifier(0xD)).fmul_m(QUARTER.get()).to_f32();
         let m = mat(this);
@@ -329,13 +330,13 @@ fn stability(this: GPtr<u8>) {
             let bh = rd::<GPtr<u8>>(this, 0x63C);
             let t = ld(bh, 0x30).fsub_m(rd::<f32>(m, 0x18)).fabs().fmul_m(l14c);
             if !le(t, x(l188)) {
-                x(l188).fadd_m(ZERO_POINT_9.get()).fmul_m(l15c)
+                x(l188).fadd_m(NINE_TENTHS.get()).fmul_m(l15c)
             } else {
                 ld(bh, 0x30)
                     .fsub_m(rd::<f32>(m, 0x18))
                     .fabs()
                     .fmul_m(l14c)
-                    .fadd_m(ZERO_POINT_9.get())
+                    .fadd_m(NINE_TENTHS.get())
                     .fmul_m(l15c)
             }
         }
@@ -463,7 +464,7 @@ fn skipped(this: GPtr<u8>) {
             this,
             0x644,
             x(ts())
-                .fmul_m(DEG_TO_RAD.get())
+                .fmul_m(PI_OVER_180.get())
                 .fadd_m(rd::<f32>(this, 0x644))
                 .to_f32(),
         );
@@ -489,7 +490,7 @@ fn skipped(this: GPtr<u8>) {
     let a = asin(l164);
     let v = x(p)
         .fmul_m(rd::<f32>(this, 0x64C))
-        .fsub(c(F1).fsub_m(p).fmul(a.fadd_m(PI_OVER_12.get())));
+        .fsub(c(F1).fsub_m(p).fmul(a.fadd_m(ZERO_POINT_2617994.get())));
     wr::<f32>(this, 0x64C, v.to_f32());
     wr::<f32>(this, 0x648, v.to_f32());
 }
@@ -925,7 +926,7 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
     rear_wheel(this, f, &mut wi);
     if rd::<u16>(this, 0x7A8) != 0 && rd::<u32>(this, 0x810) == 1 {
         let v = x(ts())
-            .fmul_m(ZERO_POINT_002.get())
+            .fmul_m(ONE_OVER_500.get())
             .fsubr_m(rd::<f32>(this, 0x7AC))
             .to_f32();
         wr::<f32>(this, 0x7AC, v);
@@ -937,7 +938,7 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
             this,
             0x7AC,
             x(ts())
-                .fmul_m(ZERO_POINT_005.get())
+                .fmul_m(ONE_OVER_200.get())
                 .fadd_m(rd::<f32>(this, 0x7AC))
                 .to_f32(),
         );
@@ -1023,7 +1024,7 @@ fn lean_target(this: GPtr<u8>, wi: &WheelInputs, fwd_speed: f32) {
         let q = a.fdiv(x(fwd_speed).fmul_m(fwd_speed));
         let l120 = if ge(one, q) { q.to_f32() } else { 1.0 };
         let h = rd::<GPtr<u8>>(this, 0x384);
-        let mut v = asin(l120).fdiv(ld(h, 0xA0).fmul_m(DEG_TO_RAD.get()));
+        let mut v = asin(l120).fdiv(ld(h, 0xA0).fmul_m(PI_OVER_180.get()));
         let steer = ld(this, 0x494);
         let dbl = if !ge(steer, X87::zero()) && !ge(ld(this, 0x648), X87::zero()) {
             true
@@ -1086,7 +1087,7 @@ fn wheel_adhesion(this: GPtr<u8>, idx: usize, mult: f32, burst_off: isize) -> (f
             .to_f32();
     }
     if rd::<u8>(this, burst_off) == 1 {
-        adh = x(adh).fmul_m(ZERO_POINT_4_87128C.get()).to_f32();
+        adh = x(adh).fmul_m(TWO_FIFTHS_87128C.get()).to_f32();
     }
     (adh, destab)
 }
@@ -1113,7 +1114,7 @@ fn wheel_speed(this: GPtr<u8>, point: CVector, idx: usize) -> CVector {
 
 fn front_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs, second: bool) {
     if le(ld(this, 0x730), X87::zero()) && le(ld(this, 0x734), X87::zero()) {
-        let v = ld(this, 0x758).fmul_m(ZERO_POINT_95.get()).to_f32();
+        let v = ld(this, 0x758).fmul_m(NINETEEN_TWENTIETHS.get()).to_f32();
         wr::<f32>(this, 0x758, v);
         let r = if second { x(v).fmul_m(ts()) } else { x(v) };
         wr::<f32>(this, 0x750, r.fadd_m(rd::<f32>(this, 0x750)).to_f32());
@@ -1165,14 +1166,14 @@ fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
                     wr::<f32>(
                         this,
                         0x75C,
-                        ld(this, 0x75C).fsub_m(ZERO_POINT_1.get()).to_f32(),
+                        ld(this, 0x75C).fsub_m(ONE_TENTH.get()).to_f32(),
                     );
                 }
             } else if !le(ld(this, 0x75C), c(0xBF80_0000)) {
                 wr::<f32>(
                     this,
                     0x75C,
-                    ld(this, 0x75C).fadd_m(ZERO_POINT_05.get()).to_f32(),
+                    ld(this, 0x75C).fadd_m(ONE_TWENTIETH.get()).to_f32(),
                 );
             }
         }
@@ -1271,7 +1272,7 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
     if !d.is_null() {
         let a = get_association(rd::<GPtr<u8>>(d, 0x18), 0xC3);
         if !a.is_null() {
-            anim = ld(a, 0x18).fmul_m(TEN_DEGREES_IN_RAD.get()).to_f32();
+            anim = ld(a, 0x18).fmul_m(ZERO_POINT_17453294.get()).to_f32();
         }
     }
     if f.upright {
@@ -1296,7 +1297,7 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
             x(p).fmul_m(rd::<f32>(this, 0x64C)).fsub(
                 c(F1)
                     .fsub_m(p)
-                    .fmul(a.fadd_m(anim).fadd_m(PI_OVER_12.get())),
+                    .fmul(a.fadd_m(anim).fadd_m(ZERO_POINT_2617994.get())),
             )
         } else {
             pow(
@@ -1319,10 +1320,10 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
         } else if rd::<u8>(this, 0x804) == 0 {
             let h = rd::<GPtr<u8>>(this, 0x384);
             ld(h, 0xA0)
-                .fmul_m(DEG_TO_RAD.get())
+                .fmul_m(PI_OVER_180.get())
                 .fdivr_m(rd::<f32>(this, 0x494))
                 .fmul_m(ts())
-                .fmul_m(MINUS_ZERO_POINT_004.get())
+                .fmul_m(MINUS_ONE_OVER_250.get())
         } else {
             let (dx, dy, dz) = if rd::<u32>(this, 0x40) & 4 != 0 {
                 let d = (
@@ -1348,7 +1349,7 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
         } else {
             x(ts())
         };
-        let mut l184 = num.fdiv(step.fmul_m(ZERO_POINT_008.get())).to_f32();
+        let mut l184 = num.fdiv(step.fmul_m(ONE_OVER_125.get())).to_f32();
         let bh = rd::<GPtr<u8>>(this, 0x63C);
         let lim = if rd::<u8>(this, 0x65C) == 1 {
             c(0x3ECC_CCCD).fmul_m(rd::<f32>(bh, 0x14))
@@ -1394,7 +1395,7 @@ fn after_physics(this: GPtr<u8>, f: &mut Frame) {
                 }
             }
         }
-        let ms = ftol32(x(ts()).fmul_m(ZERO_POINT_02.get()).fmul_m(ONE_THOUSAND.get())) as u32;
+        let ms = ftol32(x(ts()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get())) as u32;
         let t = X87::from_f64_exact(f64::from(ms))
             .fadd_m(rd::<f32>(this, 0x7BC))
             .to_f32();
@@ -1462,7 +1463,7 @@ fn pad_shake(this: GPtr<u8>) {
                 GPtr::from_addr(SURFACE_INFOS),
                 u32::from(rd::<u8>(this, 0x683 + 0x2C * i)),
             );
-            let rr = xi(r as i32).fmul_m(ZERO_POINT_1.get());
+            let rr = xi(r as i32).fmul_m(ONE_TENTH.get());
             if le(x(rough), rr) {
                 rough = rr.to_f32();
             }
@@ -1489,7 +1490,7 @@ fn pad_shake(this: GPtr<u8>) {
     let sp = s2.fsqrt().fdiv_m(rd::<f32>(this, 0x8C));
     let t = ts();
     let (freq, time) = if !le(x(susp), X87::zero()) {
-        let mut fr = sp.fmul_m(susp).fmul_m(FOUR_HUNDRED_THOUSAND.get()).fadd_m(ONE_HUNDRED.get());
+        let mut fr = sp.fmul_m(susp).fmul_m(FOUR_HUNDRED_THOUSAND.get()).fadd_m(HUNDRED.get());
         if !ge(c(0x437A_0000), fr) {
             fr = c(0x437A_0000);
         }
@@ -1589,12 +1590,12 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
         let bh = rd::<GPtr<u8>>(this, 0x63C);
         let t = ld(bh, 0x2C).fsub_m(rd::<f32>(m, 0x18));
         let s = if !le(t, c(0x3E19_999A)) {
-            let v = t.fsubr_m(ZERO_POINT_3.get());
+            let v = t.fsubr_m(THREE_TENTHS.get());
             if le(zero, v) { v } else { zero }
         } else if ge(t, c(0xBDA3_D70A)) {
             t
         } else {
-            let v = t.fsubr_m(MINUS_ZERO_POINT_14.get());
+            let v = t.fsubr_m(MINUS_SEVEN_FIFTIETHS.get());
             if ge(zero, v) { v } else { zero }
         };
         pitch(this, f, s, 0x38, speed_capped(this));
@@ -1653,12 +1654,12 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
     let bh = rd::<GPtr<u8>>(this, 0x63C);
     let t = ld(bh, 0x30).fsub_m(rd::<f32>(m, 0x18));
     let s = if !le(t, c(0x3E19_999A)) {
-        let v = t.fsubr_m(ZERO_POINT_3.get());
+        let v = t.fsubr_m(THREE_TENTHS.get());
         if le(zero, v) { v } else { zero }
     } else if ge(t, c(0xBE19_999A)) {
         t
     } else {
-        let v = t.fsubr_m(MINUS_ZERO_POINT_3.get());
+        let v = t.fsubr_m(MINUS_THREE_TENTHS.get());
         if ge(zero, v) { v } else { zero }
     };
     let sp = sq3(this, 0x44).fsqrt();

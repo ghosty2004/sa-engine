@@ -4,7 +4,8 @@
 //! win: the Hydra's hover call passes `-leftRight`, not `-upDown`). Unverified (docs/verify/HOWTO.md).
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{HALF, MINUS_ONE, ONE, ONE_THOUSAND, QUARTER, SIX_THOUSAND_FOUR_HUNDRED, TEN, THIRTY_TWO, THREE, THREE_QUARTERS, TWO_PI, ZERO, ZERO_POINT_001, ZERO_POINT_003, ZERO_POINT_02, ZERO_POINT_03_871928, ZERO_POINT_04, ZERO_POINT_1, ZERO_POINT_15, ZERO_POINT_20000005, ZERO_POINT_3_871924, ZERO_POINT_9, ZERO_POINT_95};
+use crate::rdata::{THREE_HUNDREDTHS_871928, ZERO_POINT_20000005, THREE_TENTHS_871924};
+use sa_core::rdata::{HALF, MINUS_ONE, ONE, THOUSAND, QUARTER, SIX_THOUSAND_FOUR_HUNDRED, TEN, THIRTY_TWO, THREE, THREE_QUARTERS, TWO_PI, ZERO, ONE_THOUSANDTH, THREE_THOUSANDTHS, ONE_FIFTIETH, ONE_OVER_25, ONE_TENTH, THREE_TWENTIETHS, NINE_TENTHS, NINETEEN_TWENTIETHS};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Plane};
@@ -146,7 +147,7 @@ fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
         f32_of(x(f32_of(x(rd::<f32>(this, 0x4C)).fmul_m(q))).fmul_m(k50)),
     ];
     for (i, site) in [0x6C_BF80u32, 0x6C_BFA7, 0x6C_BFCE].into_iter().enumerate() {
-        let j = rand01(site).fmul_m(ZERO_POINT_20000005.get()).fadd_m(ZERO_POINT_9.get());
+        let j = rand01(site).fmul_m(ZERO_POINT_20000005.get()).fadd_m(NINE_TENTHS.get());
         vel[i] = f32_of(j.fmul_m(vel[i]));
     }
     wr::<f32>(mp, 0x18, f32_of(rand01(0x6C_BFF5)));
@@ -179,7 +180,7 @@ impl Plane {
         let lo = f32_of(x(ONE.get()).fsub_m(var));
         let r = rand01(0x6C_B805);
         let v = lerp(hi, lo, r);
-        let n = ftol32(x(ts()).fmul_m(ZERO_POINT_02.get()).fmul_m(ONE_THOUSAND.get()));
+        let n = ftol32(x(ts()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()));
         let add = ftol32(v.fmul(xu(n as u32)));
         self.plane_damage_wave().write(self.plane_damage_wave().read().wrapping_add(add));
         // speed factor
@@ -228,7 +229,7 @@ impl Plane {
                     }
                     17 | 18 => {
                         surface(self.into(), &ELEVATOR, st, comp, pi, sf, &mut c_ud);
-                        x(f32_of(xi(st))).fmul_m(ZERO_POINT_15.get())
+                        x(f32_of(xi(st))).fmul_m(THREE_TWENTIETHS.get())
                     }
                     19 | 20 => {
                         surface(self.into(), &AILERON, st, comp, pi, sf, &mut c_lr);
@@ -244,7 +245,7 @@ impl Plane {
         }
         let status = self.info().status().get();
         if status != 0 && status != 8 && status != 3 {
-            let thr = f32_of(x(ts()).fmul_m(ZERO_POINT_001.get()));
+            let thr = f32_of(x(ts()).fmul_m(ONE_THOUSANDTH.get()));
             if le_or_nan(x(self.prop_speed().read()), x(thr)) {
                 self.prop_speed().write(0.0);
                 wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
@@ -253,7 +254,7 @@ impl Plane {
             let dec = if le_or_nan(x(self.prop_speed().read()), x(gf(0x8D_33D0))) {
                 x(thr)
             } else {
-                x(ts()).fmul_m(ZERO_POINT_003.get())
+                x(ts()).fmul_m(THREE_THOUSANDTHS.get())
             };
             self.fake_physics().write(0);
             self.prop_speed().write(f32_of(x(self.prop_speed().read()).fsub(dec)));
@@ -270,12 +271,12 @@ impl Plane {
         if status == 0 || status == 8 {
             let fm = if self.model_index().read() != 0x1D0 { 3 } else { 1 };
             if gt(height_above_ceiling(self.into(), pos_z(self.into()), fm), x(ZERO.get())) {
-                let mut h = height_above_ceiling(self.into(), pos_z(self.into()), fm).fmul_m(ZERO_POINT_02.get());
+                let mut h = height_above_ceiling(self.into(), pos_z(self.into()), fm).fmul_m(ONE_FIFTIETH.get());
                 if !le_or_nan(x(ZERO.get()), h) {
                     h = x(ZERO.get());
                 }
                 target = f32_of(h.fmul_m(target));
-                let mut a = height_above_ceiling(self.into(), pos_z(self.into()), fm).fmul_m(ZERO_POINT_04.get()).fsubr_m(self.acceleration_break_status().read());
+                let mut a = height_above_ceiling(self.into(), pos_z(self.into()), fm).fmul_m(ONE_OVER_25.get()).fsubr_m(self.acceleration_break_status().read());
                 if !le_or_nan(x(MINUS_ONE.get()), a) {
                     a = x(MINUS_ONE.get());
                 }
@@ -382,7 +383,7 @@ impl Surf {
         } else {
             let mut out = [0f32; 3];
             if get_original_comp_position(self.mi, vp(&mut out), comp) != 0 {
-                let y = x(ONE.get()).fsub_m(s).fmul_m(rd::<f32>(col, 0x10)).fmul_m(ZERO_POINT_03_871928.get()).fadd_m(out[1]);
+                let y = x(ONE.get()).fsub_m(s).fmul_m(rd::<f32>(col, 0x10)).fmul_m(THREE_HUNDREDTHS_871928.get()).fadd_m(out[1]);
                 matrix_set_translate_only(self.mat, out[0], f32_of(y), out[2]);
             }
         }
@@ -473,7 +474,7 @@ impl Plane {
                         };
                         asin(x(dd)).fchs()
                     } else {
-                        x(rd::<f32>(self.into(), 0x828 + o)).fmul_m(ZERO_POINT_95.get())
+                        x(rd::<f32>(self.into(), 0x828 + o)).fmul_m(NINETEEN_TWENTIETHS.get())
                     };
                     wr::<f32>(self.into(), 0x828 + o, f32_of(rot));
                 }
@@ -519,7 +520,7 @@ impl Plane {
                     && (!node(21).is_null() || !node(22).is_null())
                 {
                     sc = f32_of(gear().fsubr_m(ONE.get()).fmul_m(0.5).fadd_m(ONE.get()));
-                    off = f32_of(gear().fsubr_m(ONE.get()).fmul_m(ZERO_POINT_3_871924.get()));
+                    off = f32_of(gear().fsubr_m(ONE.get()).fmul_m(THREE_TENTHS_871924.get()));
                 }
                 s.attach(node(20));
                 s.axis_from(9, 0);
@@ -620,7 +621,7 @@ impl Plane {
             let alpha = ftol32(v) as u8;
             let d = rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x90);
             let mut b = [rd::<f32>(d, 0), rd::<f32>(d, 4), rd::<f32>(d, 8)];
-            let mut a = [f32_of(x(b[0]).fsub_m(ZERO_POINT_1.get())), b[1], b[2]];
+            let mut a = [f32_of(x(b[0]).fsub_m(ONE_TENTH.get())), b[1], b[2]];
             for side in 0..2u32 {
                 if side == 1 {
                     b[0] = f32_of(x(b[0]).fchs());

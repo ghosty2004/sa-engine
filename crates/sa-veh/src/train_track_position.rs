@@ -4,7 +4,7 @@
 //! The entry's protection detour (`nop; nop; jmp 0x403C30`) is the relocated `movzx eax, byte [esi +
 //! 0x5C0]` (the track index) and jumps straight back to 0x6F6CCE.
 
-use crate::rdata::{HALF, ONE_EIGHTH, ZERO};
+use sa_core::rdata::{HALF, ONE_EIGHTH, ZERO};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Train};

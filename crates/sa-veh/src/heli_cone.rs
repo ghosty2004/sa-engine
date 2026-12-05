@@ -2,7 +2,7 @@
 //! the ground shadow. Ported from the 1.0 US bytes (not reversed in gta-reversed); every x87 sequence in
 //! the original order, values the original keeps on the FPU stack kept as full-width [`X87`]s.
 
-use crate::rdata::{FIVE, HALF, ONE, ONE_HUNDRED, ONE_HUNDRED_TWENTY_EIGHT, THREE, TWENTY, TWO_HUNDRED, TWO_HUNDRED_FIFTY_FIVE, ZERO, ZERO_POINT_04, ZERO_POINT_1, ZERO_POINT_15};
+use sa_core::rdata::{FIVE, HALF, ONE, HUNDRED, ONE_HUNDRED_TWENTY_EIGHT, THREE, TWENTY, TWO_HUNDRED, TWO_HUNDRED_FIFTY_FIVE, ZERO, ONE_OVER_25, ONE_TENTH, THREE_TWENTIETHS};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -72,9 +72,9 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
         t = [f32::from_bits(cp[0]), f32::from_bits(cp[1]), f32::from_bits(cp[2])];
     }
     // far centre: origin + dir * 100
-    let a = x(dir[0]).fmul_m(ONE_HUNDRED.get());
-    let b = x(dir[1]).fmul_m(ONE_HUNDRED.get());
-    let c = f32_of(x(dir[2]).fmul_m(ONE_HUNDRED.get()));
+    let a = x(dir[0]).fmul_m(HUNDRED.get());
+    let b = x(dir[1]).fmul_m(HUNDRED.get());
+    let c = f32_of(x(dir[2]).fmul_m(HUNDRED.get()));
     let far = [f32_of(a.fadd_m(o[0])), f32_of(b.fadd_m(o[1])), f32_of(x(c).fadd_m(o[2]))];
     let cam = cam_pos();
     let mut cd = [
@@ -176,13 +176,13 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
         if !len.fcom(x(100.0)).test_any(0x41) {
             let mut n = [f32_of(dx), f32_of(dy), f32_of(dz)];
             normalise(GPtr::<sa_math::vector::CVector>::cast::<[f32;3]>(v3(&mut n)));
-            let a = x(n[0]).fmul_m(ONE_HUNDRED.get());
-            let b = x(n[1]).fmul_m(ONE_HUNDRED.get());
-            let c = f32_of(x(n[2]).fmul_m(ONE_HUNDRED.get()));
+            let a = x(n[0]).fmul_m(HUNDRED.get());
+            let b = x(n[1]).fmul_m(HUNDRED.get());
+            let c = f32_of(x(n[2]).fmul_m(HUNDRED.get()));
             h = [f32_of(a.fadd_m(px)), f32_of(b.fadd_m(py)), f32_of(x(c).fadd_m(pz))];
         }
-        let near_alpha = f32_of(x(g::<f32>(0x8D12C0).read()).fmul_m(ZERO_POINT_15.get())
-            .fadd_m(ZERO_POINT_1.get()));
+        let near_alpha = f32_of(x(g::<f32>(0x8D12C0).read()).fmul_m(THREE_TWENTIETHS.get())
+            .fadd_m(ONE_TENTH.get()));
         let nv = nv_g.read() as usize;
         let vb = GPtr::<f32>::from_addr(VERT_BUF + nv * 0x24);
         vb.write(px);
@@ -274,7 +274,7 @@ fn shadow_part(t: [f32; 3], s1: [f32; 3], s2: [f32; 3], power: f32) {
     if !len.fcom(x(25.0)).test_any(0x41) {
         return;
     }
-    let v: X87 = len.fmul_m(ZERO_POINT_04.get()).fsubr_m(ONE.get()).fmul_m(power).fmul_m(HALF.get());
+    let v: X87 = len.fmul_m(ONE_OVER_25.get()).fsubr_m(ONE.get()).fmul_m(power).fmul_m(HALF.get());
     let r = (ftol32(x(TWO_HUNDRED.get()).fmul(v)) as u32) & 0xFF;
     let blue = ftol32(x(TWO_HUNDRED_FIFTY_FIVE.get()).fmul(v)) as u32;
     let intensity = ftol32(v.fmul_m(ONE_HUNDRED_TWENTY_EIGHT.get())) as u32;

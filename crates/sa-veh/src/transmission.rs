@@ -3,7 +3,8 @@
 //! +0x4A number of gears, +0x58 max gear velocity, +0x60 min gear velocity). Ported from the 1.0 US
 //! bytes; gta-reversed `cTransmission.cpp` as a reading aid.
 
-use crate::rdata::{ONE, ZERO_POINT_42, ZERO_POINT_6667};
+use crate::rdata::{TWENTY_ONE_FIFTIETHS, ZERO_POINT_6667};
+use sa_core::rdata::{ONE};
 use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::GPtr;
@@ -44,7 +45,7 @@ pub fn init_gear_ratios(tr: Tr) {
             let n = rd::<u8>(tr, 0x4A);
             let d = v.fsub_m(prev.cast::<f32>().read());
             if k < n {
-                let down = x(ZERO_POINT_42.get())
+                let down = x(TWENTY_ONE_FIFTIETHS.get())
                     .fmul(d)
                     .fadd_m(prev.cast::<f32>().read());
                 wr::<f32>(cur, 0x14, f32_of(down));

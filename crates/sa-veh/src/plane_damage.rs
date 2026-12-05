@@ -2,7 +2,7 @@
 //! reading aid (the bytes win).
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{FIVE, ONE};
+use sa_core::rdata::{FIVE, ONE};
 use sa_core::views::{Entity, MatrixLink};
 use sa_core::view::View;
 use crate::views::{Plane};

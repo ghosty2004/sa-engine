@@ -36,7 +36,7 @@ const STORED_HYDRAULICS: u8 = 0x40;
 const STORED_NITRO: u8 = 0x80;
 
 /// The packed forward vector's scale.
-const FORWARD_SCALE: Global<f32> = rdata::F32_100;
+const FORWARD_SCALE: Global<f32> = rdata::HUNDRED;
 
 /// Clears the model of the stored cars `from..4`.
 fn clear_from(stored: StoredCar, from: i32) {

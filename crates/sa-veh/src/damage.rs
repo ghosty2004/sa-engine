@@ -2,7 +2,8 @@
 //! aeroplane components 12.. reuse the panel word with 2-bit fields). Ported from the 1.0 US bytes;
 //! gta-reversed `DamageManager.cpp` as a reading aid.
 
-use crate::rdata::{ZERO_POINT_6};
+use sa_core::mem::Global;
+use sa_core::rdata::{THREE_FIFTHS};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::view::{Field, View};
@@ -20,8 +21,9 @@ sa_core::globals! {
     list GLOBALS;
     pub static PANEL_DAMAGE_MULTIPLIER_BY_GROUP @ 0x8D32A0: [f32; 10] =
         [2.5, 1.25, 3.2, 1.4, 2.5, 2.8, 0.5, 1.2, 0.87, 0.2];
-    pub static MINUS_THREE @ 0x859024: f32 = -3.0;
 }
+
+pub const MINUS_THREE: Global<f32> = sa_core::rdata::MINUS_THREE;
 
 const DOOR_MISSING: u8 = 4;
 const ENGINE_STATUS_MAX: u8 = 0xFA;
@@ -331,7 +333,7 @@ impl DamageManager {
         let multiplier = PANEL_DAMAGE_MULTIPLIER_BY_GROUP.ptr().cast::<f32>().wrapping_index(group).read();
         let mut damage = x(intensity).fmul_m(multiplier);
         if component == COMPONENT_WINDSCREEN {
-            damage = damage.fmul_m(ZERO_POINT_6.get());
+            damage = damage.fmul_m(THREE_FIFTHS.get());
         }
         if jne_mask(damage, x(150.0), 0x41) {
             return 0;

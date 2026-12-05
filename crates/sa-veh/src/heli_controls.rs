@@ -1,7 +1,8 @@
 //! `CHeli::ProcessControlInputs`. Ported from the 1.0 US bytes;
 //! gta-reversed as a reading aid (the bytes win).
 
-use crate::rdata::{HALF, HALF_871678, MINUS_ONE, MINUS_TWO, ONE, ONE_OVER_128, ONE_OVER_255, TWO, ZERO_POINT_0025, ZERO_POINT_28, ZERO_POINT_98_87167C};
+use crate::rdata::{HALF_871678, ONE_OVER_400, SEVEN_TWENTY_FIFTHS, FORTY_NINE_FIFTIETHS_87167C};
+use sa_core::rdata::{HALF, MINUS_ONE, MINUS_TWO, ONE, ONE_OVER_128, ONE_OVER_255, TWO};
 use sa_core::views::{MatrixLink};
 use crate::views::{Heli};
 use sa_core::abi::HookReg;
@@ -29,7 +30,7 @@ use sa_core::field::ptr_of as buf;
 fn decay() -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(
         0x822130,
-        x(ZERO_POINT_98_87167C.get()).to_f64(),
+        x(FORTY_NINE_FIFTIETHS_87167C.get()).to_f64(),
         x(g::<f32>(0xB7_CB5C).read()).to_f64(),
     ))
 }
@@ -111,7 +112,7 @@ impl Heli {
                 state.write(2);
                 if rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) == 0 {
                     pad_get_pad((id as u32) as i32);
-                    let k = ZERO_POINT_0025.get();
+                    let k = ONE_OVER_400.get();
                     self.steering_left_right().write(f32_of(x(g::<f32>(0xB7_3424).read()).fmul_m(k).fsubr_m(self.steering_left_right().read())));
                     pad_get_pad((id as u32) as i32);
                     self.steering_up_down().write(f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(k).fadd_m(self.steering_up_down().read())));
@@ -161,7 +162,7 @@ impl Heli {
             keep_area_around_player_clear(find_player_ped(-1));
             let (mx, my, mz) = (x(self.move_speed().x().read()), x(self.move_speed().y().read()), x(self.move_speed().z().read()));
             let speed = mx.fmul(mx).fadd(my.fmul(my)).fadd(mz.fmul(mz)).fsqrt();
-            let cap = ZERO_POINT_28.get();
+            let cap = SEVEN_TWENTY_FIFTHS.get();
             if !jne_mask(speed, x(cap), 0x41) {
                 let f = speed.fdivr_m(cap);
                 let nx = f32_of(f.fmul_m(self.move_speed().x().read()));

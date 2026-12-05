@@ -5,7 +5,7 @@
 use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::{GPtr, Global};
-use sa_core::rdata::{self, F32_0_5, F32_1};
+use sa_core::rdata::{self, HALF, ONE};
 use sa_core::timer::TIME_STEP;
 use sa_core::view::{Field, View};
 
@@ -24,7 +24,7 @@ pub const DOOR_EVENT_CLOSING: u32 = 0xA1;
 pub const DOOR_EVENT_CLOSED: u32 = 0xA2;
 
 /// The distance a door starts out compared with (door 1's loaded from `.rdata`, door 2's an immediate).
-const FAR_AWAY: Global<f32> = rdata::F32_99999_9;
+const FAR_AWAY: Global<f32> = rdata::NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE_POINT_9;
 const FAR_AWAY_IMMEDIATE: f32 = 99999.9;
 
 #[hook]
@@ -43,11 +43,11 @@ impl Garage {
         let door2 = Field::<GPtr<u8>>::at(d2);
         door2.write(GPtr::NULL);
         door1.write(GPtr::NULL);
-        let hw = x(self.front_length().read()).fmul_m(F32_0_5.get());
+        let hw = x(self.front_length().read()).fmul_m(HALF.get());
         let t1 = x(self.front().x().read()).fmul(hw).to_f32();
         let cx = x(t1).fadd_m(self.base().x().read()).to_f32();
         let cy80 = x(self.front().y().read()).fmul(hw).fadd_m(self.base().y().read());
-        let hh = x(self.side_length().read()).fmul_m(F32_0_5.get());
+        let hh = x(self.side_length().read()).fmul_m(HALF.get());
         let t2 = x(self.side().x().read()).fmul(hh).to_f32();
         let cx = x(t2).fadd_m(cx).to_f32();
         let cy = x(self.side().y().read()).fmul(hh).fadd(cy80).to_f32();
@@ -103,7 +103,7 @@ impl Garage {
         let mut doors = [0u32; 2];
         let d1: GPtr<u8> = GPtr::from_raw(doors.as_mut_ptr()).cast();
         let d2 = d1.byte_add(4);
-        let opened = !x(self.door_position().read()).fcom(x(F32_1.get())).test_any(0x01);
+        let opened = !x(self.door_position().read()).fcom(x(ONE.get())).test_any(0x01);
         if opened {
             self.door_position().write(1.0);
         }

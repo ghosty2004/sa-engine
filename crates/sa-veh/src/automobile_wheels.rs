@@ -9,7 +9,7 @@
 //! (modelled with `X87::fsin`/`fcos`). The vector helpers are `orig!` calls.
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{FOUR, ONE, ONE_POINT_15, ONE_POINT_4, TWO, ZERO_POINT_001, ZERO_POINT_05, ZERO_POINT_1, ZERO_POINT_95};
+use sa_core::rdata::{FOUR, ONE, ONE_AND_THREE_TWENTIETHS, ONE_AND_TWO_FIFTHS, TWO, ONE_THOUSANDTH, ONE_TWENTIETH, ONE_TENTH, NINETEEN_TWENTIETHS};
 use crate::views::{Automobile};
 use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
@@ -161,11 +161,11 @@ fn wheel(
         adh = x(min_f(2.0, k)).fmul_m(adh).to_f32();
         let flags = rd::<u32>(this, 0x38C);
         if flags & 0x20_0000 != 0 && get_adhesion_group(si, u32::from(rd::<u8>(cp, 0x23))) as i32 > 2 {
-            adh = x(adh).fmul_m(ONE_POINT_4.get()).to_f32();
+            adh = x(adh).fmul_m(ONE_AND_TWO_FIFTHS.get()).to_f32();
         } else if rd::<u32>(this, 0x38C) & 0x10_0000 != 0
             && get_adhesion_group(si, u32::from(rd::<u8>(cp, 0x23))) as i32 > 2
         {
-            adh = x(adh).fmul_m(ONE_POINT_15.get()).to_f32();
+            adh = x(adh).fmul_m(ONE_AND_THREE_TWENTIETHS.get()).to_f32();
         }
     }
     // V34: the wheel state ProcessWheel updates
@@ -213,21 +213,21 @@ fn air_spin(this: GPtr<u8>, i: i32, drive: bool, accel: f32) {
                     wr::<f32>(
                         this,
                         sp,
-                        ld(this, sp).fsub_m(ZERO_POINT_1.get()).to_f32(),
+                        ld(this, sp).fsub_m(ONE_TENTH.get()).to_f32(),
                     );
                 }
             } else if !le(ld(this, sp), c(0xBF80_0000)) {
                 wr::<f32>(
                     this,
                     sp,
-                    ld(this, sp).fadd_m(ZERO_POINT_05.get()).to_f32(),
+                    ld(this, sp).fadd_m(ONE_TWENTIETH.get()).to_f32(),
                 );
             }
         } else {
             wr::<f32>(
                 this,
                 sp,
-                ld(this, sp).fmul_m(ZERO_POINT_95.get()).to_f32(),
+                ld(this, sp).fmul_m(NINETEEN_TWENTIETHS.get()).to_f32(),
             );
         }
         let rot = 0x828 + 4 * ii;
@@ -367,7 +367,7 @@ pub fn automobile_process_car_wheel_pair(
             && ((this.wheel_states().at(1).read() as u32) == 1 || (this.wheel_states().at(3).read() as u32) == 1)
         {
             let t = x(ts())
-                .fmul_m(ZERO_POINT_001.get())
+                .fmul_m(ONE_THOUSANDTH.get())
                 .fadd_m(this.tire_temperature().read())
                 .to_f32();
             this.tire_temperature().write(t);

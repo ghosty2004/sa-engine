@@ -2,7 +2,8 @@
 //! the 1.0 US bytes; gta-reversed and docs/re/specs/VEH as reading aids. Where they differ, the bytes
 //! win.
 
-use crate::rdata::{FOUR, HALF, NINETY_SIX, ONE, ONE_HUNDRED_FIFTY, ONE_HUNDRED_TWENTY_EIGHT, ONE_OVER_150, ONE_POINT_25, PI, THREE, TWO, ZERO_POINT_2};
+use crate::rdata::{NINETY_SIX};
+use sa_core::rdata::{FOUR, HALF, ONE, ONE_HUNDRED_FIFTY, ONE_HUNDRED_TWENTY_EIGHT, ONE_OVER_150, ONE_AND_A_QUARTER, PI, THREE, TWO, ONE_FIFTH};
 use sa_core::view::View;
 use crate::views::{Automobile, Train};
 use sa_world::views::{Vehicle};
@@ -143,7 +144,7 @@ pub fn do_head_light_reflection_single(this: Vehicle, mat: GPtr<u8>, right: u8) 
     let rny = f32_of(ry.fmul(inv2));
     let mut a = x(px).fabs().fmul_m(FOUR.get());
     if (this.sub_kind().read().into_raw() as u32) == 9 || model == 0x1D7 {
-        a = x(ONE_POINT_25.get());
+        a = x(ONE_AND_A_QUARTER.get());
     }
     let b = a.fadd(a);
     let o = x(ONE.get()).fadd(b).fadd_m(py);
@@ -292,7 +293,7 @@ pub fn do_tail_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
     if g::<u16>(0xB6F1A8 + active * 0x238).read() == 0x10 && sa_world::world::common::find_player_vehicle(-1, 0) == this.ptr() {
         return 0;
     }
-    let mut a = x(dot).fmul_m(HALF.get()).fadd_m(ZERO_POINT_2.get());
+    let mut a = x(dot).fmul_m(HALF.get()).fadd_m(ONE_FIFTH.get());
     let mut size = f32_of(
         x(mag)
             .fmul_m(ONE_OVER_150.get())

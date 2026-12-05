@@ -5,7 +5,8 @@
 
 use crate::views::{HandlingData, HandlingModelFlags};
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{DEG_TO_RAD, FIVE_THOUSAND, FORTY, FOUR_HUNDRED_THOUSAND, HALF, MINUS_ZERO_POINT_008, ONE, ONE_HUNDRED, ONE_OVER_32767, ONE_POINT_2, ONE_POINT_3, ONE_POINT_4, ONE_THOUSAND, QUARTER, TWENTY_THOUSAND, ZERO_POINT_02, ZERO_POINT_1};
+use crate::rdata::{FIVE_THOUSAND, FOUR_HUNDRED_THOUSAND, MINUS_ONE_OVER_125, TWENTY_THOUSAND};
+use sa_core::rdata::{PI_OVER_180, FORTY, HALF, ONE, HUNDRED, ONE_OVER_32767, ONE_AND_ONE_FIFTH, ONE_AND_THREE_TENTHS, ONE_AND_TWO_FIFTHS, THOUSAND, QUARTER, ONE_FIFTIETH, ONE_TENTH};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use crate::views::{AutomobileFlags};
@@ -672,11 +673,11 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
     if find_player_vehicle(-1, 0) != this {
         let cheat = g::<u8>(CHEAT_PERFECT_HANDLING).read() != 0;
         if extra & 1 != 0 || cheat {
-            traction = x(traction).fmul_m(ONE_POINT_2.get()).to_f32();
-            accel = x(accel).fmul_m(ONE_POINT_4.get()).to_f32();
+            traction = x(traction).fmul_m(ONE_AND_ONE_FIFTH.get()).to_f32();
+            accel = x(accel).fmul_m(ONE_AND_TWO_FIFTHS.get()).to_f32();
             if extra & 2 != 0 || cheat {
-                traction = x(traction).fmul_m(ONE_POINT_3.get()).to_f32();
-                accel = x(accel).fmul_m(ONE_POINT_4.get()).to_f32();
+                traction = x(traction).fmul_m(ONE_AND_THREE_TENTHS.get()).to_f32();
+                accel = x(accel).fmul_m(ONE_AND_TWO_FIFTHS.get()).to_f32();
             }
         }
     }
@@ -736,8 +737,8 @@ fn gear_change_nose_down(this: GPtr<u8>) {
         } else {
             let dec = ftol32(
                 gf(TIME_STEP)
-                    .fmul_m(ZERO_POINT_02.get())
-                    .fmul_m(ONE_THOUSAND.get()),
+                    .fmul_m(ONE_FIFTIETH.get())
+                    .fmul_m(THOUSAND.get()),
             ) as u32;
             wr::<u32>(this, 0x870, t.saturating_sub(dec));
         }
@@ -759,7 +760,7 @@ fn gear_change_nose_down(this: GPtr<u8>) {
     if ge(tm, c(0x451C_4000)) {
         tm = c(0x451C_4000);
     }
-    let k = tm.fmul_m(MINUS_ZERO_POINT_008.get());
+    let k = tm.fmul_m(MINUS_ONE_OVER_125.get());
     let force = CVector::new(
         k.fmul_m(rd::<f32>(m, 0x20)).to_f32(),
         k.fmul_m(rd::<f32>(m, 0x24)).to_f32(),
@@ -808,7 +809,7 @@ fn steer_limit(this: GPtr<u8>, fwd_speed: f32, traction: f32) {
         // La4 = min(q, 1.0) as stored
         let a = if ge(one, q) { q.to_f32() } else { 1.0 };
         let asin = X87::from_f64_exact(sa_core::orig::x87_unary(0x82_1E70, x(a).to_f64()));
-        let lim = asin.fdiv(ld(rd::<GPtr<u8>>(this, 0x384), 0xA0).fmul_m(DEG_TO_RAD.get()));
+        let lim = asin.fdiv(ld(rd::<GPtr<u8>>(this, 0x384), 0xA0).fmul_m(PI_OVER_180.get()));
         let steer = ld(this, 0x494);
         let r = x(right);
         if !ge(steer, X87::zero()) {
@@ -848,7 +849,7 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
                 GPtr::from_addr(SURFACE_INFOS),
                 u32::from(rd::<u8>(this, 0x747 + 0x2C * i)),
             );
-            let rr = xi(r as i32).fmul_m(ZERO_POINT_1.get());
+            let rr = xi(r as i32).fmul_m(ONE_TENTH.get());
             if le(x(rough), rr) {
                 rough = rr.to_f32();
             }
@@ -916,7 +917,7 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
     let sp = s2.fsqrt().fdiv_m(rd::<f32>(this, 0x8C));
     let ts = g::<f32>(TIME_STEP).read();
     let (freq, time) = if !le(x(susp), X87::zero()) {
-        let mut f = sp.fmul_m(susp).fmul_m(FOUR_HUNDRED_THOUSAND.get()).fadd_m(ONE_HUNDRED.get());
+        let mut f = sp.fmul_m(susp).fmul_m(FOUR_HUNDRED_THOUSAND.get()).fadd_m(HUNDRED.get());
         if !ge(c(0x437A_0000), f) {
             f = c(0x437A_0000);
         }

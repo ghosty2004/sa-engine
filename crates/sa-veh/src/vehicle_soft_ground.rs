@@ -3,7 +3,8 @@
 //! win: the x87 operand order, the f32 stores of the intermediate vectors and the argument slot used
 //! as a temporary are reproduced).
 
-use crate::rdata::{ONE, ONE_POINT_2, RAIL_TRACK_RESISTANCE, ZERO_POINT_005_87102C, ZERO_POINT_02_871330, ZERO_POINT_2, ZERO_POINT_3_871320, ZERO_POINT_6};
+use crate::rdata::{RAIL_TRACK_RESISTANCE, ONE_OVER_200_87102C, ONE_FIFTIETH_871330, THREE_TENTHS_871320};
+use sa_core::rdata::{ONE, ONE_AND_ONE_FIFTH, ONE_FIFTH, THREE_FIFTHS};
 use sa_core::views::{MatrixLink};
 use crate::views::{AutomobileFlags};
 use crate::views::{Automobile, Bike};
@@ -113,20 +114,20 @@ impl Automobile {
             if !x(lo).fcom(v).test_any(0x41) {
                 v = x(lo);
             }
-            v.fmul_m(ZERO_POINT_005_87102C.get())
+            v.fmul_m(ONE_OVER_200_87102C.get())
         } else {
             self.automobile_flags().update(|f| f | AutomobileFlags::IS_BOGGED_DOWN_IN_SAND);
-            x(ZERO_POINT_005_87102C.get())
+            x(ONE_OVER_200_87102C.get())
         };
         let hf = self.handling_flags_int_value().read() as u32;
         if hf & 0x20_0000 != 0 {
             f = f.fmul_m(f32::from_bits(0x3E99_999A));
         } else if hf & 0x10_0000 != 0 {
-            f = f.fmul_m(ZERO_POINT_6.get());
+            f = f.fmul_m(THREE_FIFTHS.get());
         }
         let storm = g::<f32>(0xC8_1308).read();
-        if !x(storm).fcom(x(ZERO_POINT_2.get())).test_any(0x41) {
-            f = f.fmul(x(ONE_POINT_2.get()).fsub_m(storm));
+        if !x(storm).fcom(x(ONE_FIFTH.get())).test_any(0x41) {
+            f = f.fmul(x(ONE_AND_ONE_FIFTH.get()).fsub_m(storm));
         }
         let tm = x(g::<f32>(0xB7_CB5C).read()).fmul_m(self.mass().read());
         let k = f.fmul(tm).fchs();
@@ -163,7 +164,7 @@ impl Bike {
         let mut hx = x(self.move_speed().x().read()).fsub_m(l4);
         let mut hy = x(self.move_speed().y().read()).fsub_m(l8);
         let mut hz = x(self.move_speed().z().read()).fsub_m(lc).to_f32();
-        if !x(self.gas_pedal().read()).fcom(x(ZERO_POINT_3_871320.get())).test_any(0x41) {
+        if !x(self.gas_pedal().read()).fcom(x(THREE_TENTHS_871320.get())).test_any(0x41) {
             let sum = x(hz).fmul_m(hz).fadd(hy.fmul(hy)).fadd(hx.fmul(hx));
             let c = f32::from_bits(0x3E99_999A);
             if !x(c).fmul_m(c).fcom(sum).test_any(0x41) {
@@ -182,7 +183,7 @@ impl Bike {
         }
         let k = x(g::<f32>(0xB7_CB5C).read())
             .fmul_m(self.mass().read())
-            .fmul_m(ZERO_POINT_02_871330.get())
+            .fmul_m(ONE_FIFTIETH_871330.get())
             .fchs();
         let k32 = k.to_f32();
         let force = CVector::new(k.fmul(hx).to_f32(), hy.fmul_m(k32).to_f32(), x(hz).fmul_m(k32).to_f32());

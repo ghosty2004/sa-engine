@@ -1,7 +1,8 @@
 //! `CBike::ProcessControlInputs`. Ported from the 1.0 US bytes;
 //! gta-reversed as a reading aid (the bytes win).
 
-use crate::rdata::{DEG_TO_RAD, MINUS_ONE, MINUS_ZERO_POINT_0035_871304, ONE, ONE_OVER_128, ONE_OVER_255, ZERO_POINT_03, ZERO_POINT_08, ZERO_POINT_28, ZERO_POINT_2_871300, ZERO_POINT_35, ZERO_POINT_98};
+use crate::rdata::{MINUS_SEVEN_TWO_THOUSANDTHS_871304, SEVEN_TWENTY_FIFTHS, ONE_FIFTH_871300, SEVEN_TWENTIETHS_871308, FORTY_NINE_FIFTIETHS_87130C};
+use sa_core::rdata::{PI_OVER_180, MINUS_ONE, ONE, ONE_OVER_128, ONE_OVER_255, THREE_HUNDREDTHS, TWO_TWENTY_FIFTHS};
 use sa_core::views::{MatrixLink};
 use crate::views::{Bike};
 use sa_world::views::{Vehicle};
@@ -27,7 +28,7 @@ use sa_pop::carctrl3::time_step as ts;
 fn decay() -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(
         0x822130,
-        x(ZERO_POINT_98.get()).to_f64(),
+        x(FORTY_NINE_FIFTIETHS_87130C.get()).to_f64(),
         x(ts()).to_f64(),
     ))
 }
@@ -79,7 +80,7 @@ impl Bike {
         let stick = || {
             let t = ts();
             let lr = pad_get_steering_left_right(pad_get_pad((id as u32) as i32));
-            ease(self.into(), 0x58C, lr, t, ZERO_POINT_2_871300.get());
+            ease(self.into(), 0x58C, lr, t, ONE_FIFTH_871300.get());
             let t = ts();
             let ud = pad_get_steering_up_down(pad_get_pad((id as u32) as i32));
             ease(self.into(), 0x650, ud, t, k02);
@@ -104,12 +105,12 @@ impl Bike {
                 state.write(2);
                 if rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) == 0 {
                     pad_get_pad((id as u32) as i32);
-                    let k = MINUS_ZERO_POINT_0035_871304.get();
+                    let k = MINUS_SEVEN_TWO_THOUSANDTHS_871304.get();
                     self.raw_steer_angle().write(f32_of(x(g::<f32>(0xB7_3424).read()).fmul_m(k).fadd_m(self.raw_steer_angle().read())));
                     pad_get_pad((id as u32) as i32);
                     wr::<f32>(self.into(), 0x650, f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(k).fadd_m(rd::<f32>(self.into(), 0x650))));
                 }
-                let lim = x(ZERO_POINT_35.get());
+                let lim = x(SEVEN_TWENTIETHS_871308.get());
                 for o in [0x58Cisize, 0x650] {
                     if x(rd::<f32>(self.into(), o)).fabs().fcom(lim) == Cmp::Less || rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) != 0 {
                         wr::<f32>(self.into(), o, f32_of(decay().fmul_m(rd::<f32>(self.into(), o))));
@@ -178,7 +179,7 @@ impl Bike {
         let pt = rd::<i8>(self.into(), 0x424);
         if pt < 0 || g::<u8>((0x97_D6C0i64 + i64::from(pt)) as usize).read() != 0 {
             let h = Vehicle::from(self).handling_data().read();
-            let a = x(rd::<f32>(h, 0xA0)).fmul_m(DEG_TO_RAD.get()).fmul_m(g::<f32>(0xC1_C804).read());
+            let a = x(rd::<f32>(h, 0xA0)).fmul_m(PI_OVER_180.get()).fmul_m(g::<f32>(0xC1_C804).read());
             self.steer_angle().write(f32_of(a));
         }
         if rd::<u8>(self.into(), 0x429) & 0x10 != 0 {
@@ -191,7 +192,7 @@ impl Bike {
             }
             let a = x(self.steer_angle().read());
             wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
-            let a = if now() & 0x800 != 0 { a.fadd_m(ZERO_POINT_08.get()) } else { a.fsub_m(ZERO_POINT_03.get()) };
+            let a = if now() & 0x800 != 0 { a.fadd_m(TWO_TWENTY_FIFTHS.get()) } else { a.fsub_m(THREE_HUNDREDTHS.get()) };
             self.steer_angle().write(f32_of(a));
         }
         if rd::<u16>(pad_get_pad(0), 0x10E) != 0 && g::<i32>(0x96_A8A0).read() != 2 {
@@ -201,7 +202,7 @@ impl Bike {
             keep_area_around_player_clear(find_player_ped(-1));
             let (mx, my, mz) = (x(self.move_speed().x().read()), x(self.move_speed().y().read()), x(self.move_speed().z().read()));
             let speed = mx.fmul(mx).fadd(my.fmul(my)).fadd(mz.fmul(mz)).fsqrt();
-            let cap = ZERO_POINT_28.get();
+            let cap = SEVEN_TWENTY_FIFTHS.get();
             if !jne_mask(speed, x(cap), 0x41) {
                 let f = speed.fdivr_m(cap);
                 let nx = f32_of(f.fmul_m(self.move_speed().x().read()));

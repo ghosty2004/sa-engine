@@ -3,7 +3,8 @@
 
 use crate::views::{HandlingData, HandlingModelFlags};
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{FORTY, MINUS_THIRTY, ONE, ONE_HUNDRED, ONE_OVER_32767, TEN, THREE, TWENTY_OVER_THREE, ZERO_POINT_00055, ZERO_POINT_001, ZERO_POINT_01, ZERO_POINT_02, ZERO_POINT_05, ZERO_POINT_1};
+use crate::rdata::{SIX_AND_TWO_THIRDS, ELEVEN_OVER_20000};
+use sa_core::rdata::{FORTY, MINUS_THIRTY, ONE, HUNDRED, ONE_OVER_32767, TEN, THREE, ONE_THOUSANDTH, ONE_HUNDREDTH, ONE_FIFTIETH, ONE_TWENTIETH, ONE_TENTH};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use sa_core::view::View;
@@ -150,8 +151,8 @@ impl Heli {
             let v = [rd::<f32>(speed_of, 0x44), rd::<f32>(speed_of, 0x48), rd::<f32>(speed_of, 0x4C)];
             let mut elapsed = now().wrapping_sub(self.search_light_timer().read()) as i32;
             if elapsed > 1000 {
-                let vx = x(v[0]).fmul_m(ONE_HUNDRED.get());
-                let vy = x(v[1]).fmul_m(ONE_HUNDRED.get());
+                let vx = x(v[0]).fmul_m(HUNDRED.get());
+                let vy = x(v[1]).fmul_m(HUNDRED.get());
                 let n = (elapsed.wrapping_sub(1001) as u32) / 1000 + 1;
                 elapsed = elapsed.wrapping_add((n as i32).wrapping_mul(-1000));
                 for _ in 0..n {
@@ -164,7 +165,7 @@ impl Heli {
                     self.search_light_history_x().at(0).write(f32_of(x(p[1]).fadd(vy)));
                 }
             }
-            let f = xi(elapsed).fmul_m(ZERO_POINT_001.get());
+            let f = xi(elapsed).fmul_m(ONE_THOUSANDTH.get());
             self.search_light_target().z().write(p[2]);
             let one_f = x(ONE.get()).fsub(f);
             let sx = one_f.fmul_m(self.field_9_c0().z().read()).fadd(f.fmul_m(self.field_9_c0().y().read()));
@@ -182,7 +183,7 @@ impl Heli {
             } else if !ge_or_nan(x(dist_f), x(40.0)) {
                 self.search_light_intensity().write(1.0);
             } else {
-                self.search_light_intensity().write(f32_of(x(dist_f).fsub_m(FORTY.get()).fmul_m(ZERO_POINT_05.get()).fsubr_m(ONE.get())));
+                self.search_light_intensity().write(f32_of(x(dist_f).fsub_m(FORTY.get()).fmul_m(ONE_TWENTIETH.get()).fsubr_m(ONE.get())));
             }
             let dx = f32_of(x(p[0]).fsub_m(sx_f));
             let dy = x(p[1]).fsub(sy);
@@ -249,9 +250,9 @@ impl Heli {
             }
             let mut tgt = p;
             let r = (rand_at(0x6C_764D) & 0xFF) - 0x80;
-            tgt[0] = f32_of(xi(r).fmul_m(ZERO_POINT_02.get()).fadd_m(tgt[0]));
+            tgt[0] = f32_of(xi(r).fmul_m(ONE_FIFTIETH.get()).fadd_m(tgt[0]));
             let r = (rand_at(0x6C_7672) & 0xFF) - 0x80;
-            tgt[1] = f32_of(xi(r).fmul_m(ZERO_POINT_02.get()).fadd_m(tgt[1]));
+            tgt[1] = f32_of(xi(r).fmul_m(ONE_FIFTIETH.get()).fadd_m(tgt[1]));
             let mut dir = [
                 f32_of(x(p[0]).fsub_m(gun[0])),
                 f32_of(x(p[1]).fsub_m(gun[1])),
@@ -298,9 +299,9 @@ impl Heli {
                 let mut rel = [0f32; 3];
                 let s = heli_find_swat_position(self.into(), vp(&mut rel), i).cast::<u8>();
                 let mut v = [
-                    f32_of(x(rd::<f32>(s, 0)).fmul_m(ZERO_POINT_05.get())),
-                    f32_of(x(rd::<f32>(s, 4)).fmul_m(ZERO_POINT_05.get())),
-                    f32_of(x(rd::<f32>(s, 8)).fmul_m(ZERO_POINT_05.get())),
+                    f32_of(x(rd::<f32>(s, 0)).fmul_m(ONE_TWENTIETH.get())),
+                    f32_of(x(rd::<f32>(s, 4)).fmul_m(ONE_TWENTIETH.get())),
+                    f32_of(x(rd::<f32>(s, 8)).fmul_m(ONE_TWENTIETH.get())),
                 ];
                 let mut out = [0f32; 3];
                 multiply3x3(vp(&mut out), GPtr::<u8>::from(self.matrix().read()), vp(&mut v));
@@ -310,7 +311,7 @@ impl Heli {
         vehicle_update_winch(self.into());
         vehicle_process_weapons(self.into());
         if g::<u8>(0xC0_B184).read() & 1 != 0 {
-            let mut chance = f32_of(x(time_step()).fmul_m(ZERO_POINT_02.get()).fmul_m(ZERO_POINT_1.get()));
+            let mut chance = f32_of(x(time_step()).fmul_m(ONE_FIFTIETH.get()).fmul_m(ONE_TENTH.get()));
             if shoot {
                 chance = f32_of(x(chance).fadd(x(chance)));
             }
@@ -415,7 +416,7 @@ impl Heli {
                 return;
             }
             wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
-            let d = x(ts).fmul_m(ZERO_POINT_00055.get());
+            let d = x(ts).fmul_m(ELEVEN_OVER_20000.get());
             if ge_or_nan(d, x(self.wheel_speed().at(1).read())) {
                 self.wheel_speed().at(1).write(0.0);
             } else {
@@ -478,7 +479,7 @@ impl Heli {
                 let p3 = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)];
                 if st == 0 || st == 3 {
                     if !le_or_nan(x(self.wheel_speed().at(1).read()), x(f32::from_bits(0x3BF5_C290))) {
-                        let v = x(self.wheel_speed().at(1).read()).fmul_m(TWENTY_OVER_THREE.get());
+                        let v = x(self.wheel_speed().at(1).read()).fmul_m(SIX_AND_TWO_THIRDS.get());
                         let power = if ge_or_nan(x(ONE.get()), v) { f32_of(v) } else { 1.0 };
                         wind_register_one(p3[0], p3[1], p3[2], 1, power);
                     }
@@ -525,7 +526,7 @@ impl Heli {
         let r = multiply3x3(vp(&mut w), GPtr::<u8>::from(self.matrix().read()), vp(&mut v));
         let w = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
         let mut d = x(d2).fsqrt();
-        let k = x(ZERO_POINT_01.get());
+        let k = x(ONE_HUNDREDTH.get());
         if !le_or_nan(k, d) {
             d = k;
         }

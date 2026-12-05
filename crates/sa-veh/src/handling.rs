@@ -4,7 +4,7 @@
 //! entry +0x74), +0x7B24 + 0x58 * id flying data, +0x9A50 + 0x3C * id boat data. All members are
 //! thiscall (the callers pass the manager in ECX even where it is unused).
 
-use crate::rdata::{DEG_TO_RAD, FOUR, ONE, ZERO_POINT_0005_859978};
+use sa_core::rdata::{PI_OVER_180, FOUR, ONE, ONE_OVER_2000};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -60,7 +60,7 @@ pub fn get_flying_pointer(mgr: GPtr<u8>, id: u32) -> GPtr<u8> {
 
 #[hook(addr = 0x6F5290, conv = thiscall, name = "cHandlingDataMgr::ConvertBikeDataToGameUnits", expect = "8B 44 24 04 D9 40 14", this = "cHandlingDataMgr")]
 pub fn convert_bike_data_to_game_units(_mgr: GPtr<u8>, data: GPtr<u8>) {
-    let k = DEG_TO_RAD.get();
+    let k = PI_OVER_180.get();
     wr::<f32>(data, 0x14, x(rd::<f32>(data, 0x14)).fmul_m(k).fsin().to_f32());
     wr::<f32>(data, 0x18, x(rd::<f32>(data, 0x18)).fmul_m(k).to_f32());
     wr::<f32>(data, 0x2C, x(rd::<f32>(data, 0x2C)).fmul_m(k).fsin().to_f32());
@@ -135,7 +135,7 @@ pub fn convert_data_to_world_units(_mgr: GPtr<u8>, data: GPtr<u8>) {
     wr::<f32>(data, 0x7C, r.to_f32());
     let v = x(rd::<f32>(data, 4))
         .fmul_m(rd::<f32>(data, 0xC8))
-        .fmul_m(ZERO_POINT_0005_859978.get());
+        .fmul_m(ONE_OVER_2000.get());
     wr::<f32>(data, 0xC8, v.to_f32());
 }
 

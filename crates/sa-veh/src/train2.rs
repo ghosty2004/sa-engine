@@ -4,7 +4,8 @@
 //! `CTrainNode` (0xA): +0/+2/+4 position x/y/z (i16, units of 1/8 m), +6 distance along the track (u16,
 //! units of 1/3 m), +8 lighting byte, +9 "lighting valid" bool.
 
-use crate::rdata::{HALF, ONE, ONE_EIGHTH, ONE_THIRD, ONE_THOUSAND_872364, SIXTY, ZERO_POINT_01, ZERO_POINT_02};
+use crate::rdata::{THOUSAND_872364};
+use sa_core::rdata::{HALF, ONE, ONE_EIGHTH, ONE_THIRD, SIXTY, ONE_HUNDREDTH, ONE_FIFTIETH};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -251,7 +252,7 @@ pub fn mark_surrounding_entities_for_collision_with_train(
     train: Ptr,
     only_first: u32,
 ) {
-    let m = ZERO_POINT_02.get();
+    let m = ONE_FIFTIETH.get();
     let a = SIXTY.get();
     let xmin = x(px).fsub_m(radius);
     let xmax = x(px).fadd_m(radius).to_f32();
@@ -371,9 +372,9 @@ pub fn train_ctor(t: Ptr, mi: u32, created_by: u32) -> Ptr {
     let h = rd::<GPtr<u8>>(t, 0x384);
     wr::<u32>(t, 0x9C, 0x3D4C_CCCD);
     wr::<u32>(t, 0xA0, rd::<u32>(h, 0x24));
-    if !crate::common::jne_mask(x(rd::<f32>(h, 0x10)), x(ZERO_POINT_01.get()), 0x41) {
+    if !crate::common::jne_mask(x(rd::<f32>(h, 0x10)), x(ONE_HUNDREDTH.get()), 0x41) {
         let v = x(rd::<f32>(h, 0x10))
-            .fdiv_m(ONE_THOUSAND_872364.get())
+            .fdiv_m(THOUSAND_872364.get())
             .fmul_m(HALF.get());
         wr::<f32>(t, 0x98, v.to_f32());
     } else {

@@ -1,7 +1,8 @@
 //! `CQuadBike::ProcessControlInputs`. Ported from the 1.0 US bytes;
 //! gta-reversed as a reading aid (the bytes win).
 
-use crate::rdata::{DEG_TO_RAD, HALF_871AC0, MINUS_ONE, MINUS_ZERO_POINT_0035_871AD8, ONE, ONE_871AC4, ONE_871AC8, ONE_OVER_128, QUARTER, ZERO_POINT_0015, ZERO_POINT_01_871AD4, ZERO_POINT_1, ZERO_POINT_2, ZERO_POINT_3, ZERO_POINT_9, ZERO_POINT_98_871AE0, ZERO_POINT_995};
+use crate::rdata::{HALF_871AC0, MINUS_SEVEN_TWO_THOUSANDTHS_871AD8, ONE_871AC4, ONE_871AC8, THREE_TWO_THOUSANDTHS_871ACC, ONE_HUNDREDTH_871AD4, FORTY_NINE_FIFTIETHS_871AE0, ZERO_POINT_995};
+use sa_core::rdata::{PI_OVER_180, MINUS_ONE, ONE, ONE_OVER_128, QUARTER, ONE_TENTH, ONE_FIFTH, THREE_TENTHS, NINE_TENTHS};
 use crate::views::{BikeHandlingData};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
@@ -65,12 +66,12 @@ impl QuadBike {
                     mouse_state().write(2);
                     if rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) == 0 {
                         pad_get_pad((id as u32) as i32);
-                        lean(f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(MINUS_ZERO_POINT_0035_871AD8.get()).fadd_m(cur())));
+                        lean(f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(MINUS_SEVEN_TWO_THOUSANDTHS_871AD8.get()).fadd_m(cur())));
                     }
                     if !jp5(x(cur()).fabs(), x(f32::from_bits(0x3EB3_3333))) || rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) != 0 {
                         let p = X87::from_f64_exact(sa_core::orig::x87_binary(
                             0x822130,
-                            x(ZERO_POINT_98_871AE0.get()).to_f64(),
+                            x(FORTY_NINE_FIFTIETHS_871AE0.get()).to_f64(),
                             x(time_step()).to_f64(),
                         ));
                         lean(f32_of(p.fmul_m(cur())));
@@ -92,7 +93,7 @@ impl QuadBike {
                 .fmul_m(ONE_OVER_128.get())
                 .fsub_m(cur())
                 .fmul_m(ts)
-                .fmul_m(ZERO_POINT_2.get())
+                .fmul_m(ONE_FIFTH.get())
                 .fadd_m(cur());
             lean(f32_of(v));
         }
@@ -158,10 +159,10 @@ impl QuadBike {
                     (x(res_x), x(k995))
                 } else {
                     let hd: BikeHandlingData = self.handling().get();
-                    let v = x(hd.stoppie_ang().read()).fsub(fwd_z()).fabs().fmul_m(ZERO_POINT_3.get());
+                    let v = x(hd.stoppie_ang().read()).fsub(fwd_z()).fabs().fmul_m(THREE_TENTHS.get());
                     let k = f32::from_bits(0x3DCC_CCCD);
                     let m = if ge_or_nan(x(k), v) { v } else { x(k) };
-                    (m.fadd_m(ZERO_POINT_9.get()).fmul_m(res_x), x(k995))
+                    (m.fadd_m(NINE_TENTHS.get()).fmul_m(res_x), x(k995))
                 }
             } else {
                 (x(res_x), x(HALF_871AC0.get()))
@@ -223,10 +224,10 @@ fn quad_turn_force(this: GPtr<u8>, axis: GPtr<u8>, k: f32, at: GPtr<u8>) {
 fn quad_speed_capped(this: GPtr<u8>) -> X87 {
     use sa_core::bindings::vector_magnitude;
     let ms = this.byte_add(0x44).cast::<u32>();
-    if sa_math::fpu::le_or_nan(X87::from_f64_exact(vector_magnitude(ms)), x(ZERO_POINT_1.get())) {
+    if sa_math::fpu::le_or_nan(X87::from_f64_exact(vector_magnitude(ms)), x(ONE_TENTH.get())) {
         X87::from_f64_exact(vector_magnitude(ms))
     } else {
-        x(ZERO_POINT_1.get())
+        x(ONE_TENTH.get())
     }
 }
 
@@ -285,7 +286,7 @@ impl QuadBike {
         let tm = || self.turn_mass().read();
         let lean_force = |off: isize, active: bool| -> f32 {
             if self.num_contact_wheels().read() == 0 {
-                f32_of(x(tm()).fmul_m(rd::<f32>(self.into(), 0x99C)).fmul_m(ZERO_POINT_0015.get()))
+                f32_of(x(tm()).fmul_m(rd::<f32>(self.into(), 0x99C)).fmul_m(THREE_TWO_THOUSANDTHS_871ACC.get()))
             } else if active {
                 let cap = quad_speed_capped(self.into());
                 let hd: BikeHandlingData = self.handling().get();
@@ -313,7 +314,7 @@ impl QuadBike {
         if [0x7D4, 0x7D8, 0x7DC, 0x7E0].iter().all(|&o| rd::<u32>(self.into(), o) == one) && !pad.is_null() {
             let mut s = f32_of(xi(i32::from(sa_world::bindings::pad_get_steering_left_right(pad))).fmul_m(ONE_OVER_128.get()));
             if g::<u8>(0xB6_EC2E).read() != 0 && !ge_or_nan(x(s).fabs(), x(f32::from_bits(0x3D4C_CCCD))) {
-                let v = f32_of(x(g::<f32>(0xB7_3424).read()).fmul_m(ZERO_POINT_01_871AD4.get()));
+                let v = f32_of(x(g::<f32>(0xB7_3424).read()).fmul_m(ONE_HUNDREDTH_871AD4.get()));
                 let r = f32_of(max_f(-1.5, v));
                 s = f32_of(min_f(1.5f32.to_bits(), r.to_bits()));
             }
@@ -325,7 +326,7 @@ impl QuadBike {
                     gt(d, x(k03).fchs()) && gt(x(s), x(0.0))
                 }
             };
-            let k = || f32_of(x(ts()).fmul_m(tm()).fmul_m(ZERO_POINT_0015.get()).fmul_m(s));
+            let k = || f32_of(x(ts()).fmul_m(tm()).fmul_m(THREE_TWO_THOUSANDTHS_871ACC.get()).fmul_m(s));
             if rd::<u8>(self.into(), 0x428) & 0x20 != 0 {
                 let m: MatrixLink = self.matrix().get();
                 if turns(vector_dot_product(self.ptr().byte_add(0x50), m.ptr().byte_add(0x20))) {
@@ -341,7 +342,7 @@ impl QuadBike {
         let hd: BikeHandlingData = self.handling().get();
         let p = X87::from_f64_exact(sa_core::orig::x87_binary(0x82_2130, f64::from(hd.des_lean().read()), f64::from(ts())));
         let a = x(hd.full_anim_lean().read()).fmul_m(self.steer_angle().read());
-        let lock = x(rd::<f32>(Vehicle::from(self).handling_data().read(), 0xA0)).fmul_m(DEG_TO_RAD.get());
+        let lock = x(rd::<f32>(Vehicle::from(self).handling_data().read(), 0xA0)).fmul_m(PI_OVER_180.get());
         let q = a.fdiv(lock);
         let r = p.fmul_m(rd::<f32>(self.into(), 0x994)).fsub(x(ONE.get()).fsub(p).fmul(q));
         wr::<f32>(self.into(), 0x994, f32_of(r));

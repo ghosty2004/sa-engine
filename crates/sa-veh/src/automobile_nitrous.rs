@@ -6,7 +6,7 @@
 
 use crate::views::{HandlingData, HandlingModelFlags};
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{HALF, ONE, QUARTER};
+use sa_core::rdata::{HALF, ONE, QUARTER};
 use sa_world::views::{Ped};
 use crate::views::{Automobile};
 use sa_world::views::{Vehicle};

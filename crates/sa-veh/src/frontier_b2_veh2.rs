@@ -2,7 +2,7 @@
 //! ordnance). Ported from the 1.0 US bytes; gta-reversed as a reading aid only (the bytes win). Unverified
 //! (docs/verify/HOWTO.md).
 
-use crate::rdata::{ZERO};
+use sa_core::rdata::{ZERO};
 use sa_core::view::View;
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Vehicle};

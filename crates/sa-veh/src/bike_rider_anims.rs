@@ -9,7 +9,8 @@
     clippy::many_single_char_names
 )]
 
-use crate::rdata::{HALF, ONE, ONE_OVER_32767, SIX_871338, THREE_POINT_5, ZERO_POINT_02, ZERO_POINT_3_871358, ZERO_POINT_56, ZERO_POINT_6};
+use crate::rdata::{SIX_871338, THREE_TENTHS_871358, FOURTEEN_TWENTY_FIFTHS};
+use sa_core::rdata::{HALF, ONE, ONE_OVER_32767, THREE_AND_A_HALF, ONE_FIFTIETH, THREE_FIFTHS};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -108,7 +109,7 @@ fn blend_in(assoc: GPtr<u8>, clump: GPtr<u8>, group: u32, id: u32, delta: f32) -
 /// (the register value is replaced by `blend` when `blend` is below it).
 fn take_blend(assoc: GPtr<u8>, blend: f32) -> f32 {
     let mut v = x(g::<f32>(TIME_STEP_NC).read())
-        .fmul_m(ZERO_POINT_02.get())
+        .fmul_m(ONE_FIFTIETH.get())
         .fmul_m(rf(assoc, 0x1C))
         .fadd_m(rf(assoc, 0x18));
     if !x(blend).fcom(v).test_parity(0x05) {
@@ -218,7 +219,7 @@ pub fn bike_process_rider_anims(
         if !jp(fwd, 0.0, 0x05) {
             let mut s = X87::from_f64_exact(ped_get_bike_riding_skill(rider))
                 .fadd_m(ONE.get())
-                .fmul_m(THREE_POINT_5.get());
+                .fmul_m(THREE_AND_A_HALF.get());
             if rd::<u32>(veh, 0x594) == 2 {
                 s = s.fadd(s);
             }
@@ -249,7 +250,7 @@ pub fn bike_process_rider_anims(
 
     if !a_c3.is_null() {
         let mut v = x(g::<f32>(TIME_STEP_NC).read())
-            .fmul_m(ZERO_POINT_02.get())
+            .fmul_m(ONE_FIFTIETH.get())
             .fmul_m(rf(a_c3, 0x1C))
             .fadd_m(rf(a_c3, 0x18));
         if !X87::one().fcom(v).test_parity(0x05) {
@@ -308,7 +309,7 @@ pub fn bike_process_rider_anims(
                 && (pos(0x730) || pos(0x734))
             {
                 let a = x(rf(handling, 0x30)).fsub_m(fz());
-                let lim = x(rf(handling, 0x30)).fmul_m(ZERO_POINT_6.get());
+                let lim = x(rf(handling, 0x30)).fmul_m(THREE_FIFTHS.get());
                 if !lim.fcom(a).test_parity(0x05) {
                     wr::<u8>(bike, 0x614, cl | 0x80);
                 }
@@ -343,7 +344,7 @@ pub fn bike_process_rider_anims(
         }
         let l = x(target).fabs();
         if !l.fcom(x(0.3)).test_any(0x41) {
-            let mut f = l.fsub_m(ZERO_POINT_3_871358.get()).fdiv(x(ZERO_POINT_56.get()).fsub_m(ZERO_POINT_3_871358.get())).fsubr(X87::one());
+            let mut f = l.fsub_m(THREE_TENTHS_871358.get()).fdiv(x(FOURTEEN_TWENTY_FIFTHS.get()).fsub_m(THREE_TENTHS_871358.get())).fsubr(X87::one());
             if !z0().fcom(f).test_any(0x41) {
                 f = z0();
             }
@@ -367,9 +368,9 @@ pub fn bike_process_rider_anims(
 
     let (r14, r18) = (rf(ride, 0x14), rf(ride, 0x18));
     // (pitch weight, lean weight) before the blend.
-    let (wp, wl) = if !x(r14).fabs().fcom(x(ZERO_POINT_56.get())).test_any(0x41) || !is_player {
+    let (wp, wl) = if !x(r14).fabs().fcom(x(FOURTEEN_TWENTY_FIFTHS.get())).test_any(0x41) || !is_player {
         (z0(), X87::one())
-    } else if !x(r18).fabs().fcom(x(ZERO_POINT_56.get())).test_any(0x41) {
+    } else if !x(r18).fabs().fcom(x(FOURTEEN_TWENTY_FIFTHS.get())).test_any(0x41) {
         (X87::one(), z0())
     } else {
         let b = x(r18);

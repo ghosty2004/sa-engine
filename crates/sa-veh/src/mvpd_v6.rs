@@ -1,7 +1,8 @@
 //! Hydraulics and vehicle generation. Ported from the
 //! 1.0 US bytes; gta-reversed as a reading aid. Where they differ, the bytes win.
 
-use crate::rdata::{HALF, ONE, ONE_870FF8, ONE_OVER_128, ZERO_POINT_1_870FE8, ZERO_POINT_7_870FE4};
+use crate::rdata::{ONE_870FF8, ONE_TENTH_870FE8, SEVEN_TENTHS_870FE4};
+use sa_core::rdata::{HALF, ONE, ONE_OVER_128};
 use sa_world::views::{Ped};
 use sa_core::view::View;
 use crate::views::{Automobile};
@@ -177,10 +178,10 @@ impl Automobile {
             e = f32_of(x(c).fsub(lowx));
             wr::<f32>(h, 8, c);
             wr::<f32>(h, 0xC, f32_of(lowx));
-            let q = x(ONE.get()).fsub_m(ZERO_POINT_7_870FE4.get()).fmul_m(d).fmul_m(HALF.get());
+            let q = x(ONE.get()).fsub_m(SEVEN_TENTHS_870FE4.get()).fmul_m(d).fmul_m(HALF.get());
             wr::<f32>(h, 0x10, f32_of(x(a).fsub(q)));
             wr::<f32>(h, 0x14, f32_of(q.fadd_m(b)));
-            let m = t.fadd_m(half).fsub_m(ZERO_POINT_1_870FE8.get());
+            let m = t.fadd_m(half).fsub_m(ONE_TENTH_870FE8.get());
             if lt(m, x(rd::<f32>(h, 0x14))) {
                 let dl = m.fsubr_m(rd::<f32>(h, 0x14));
                 wr::<f32>(h, 0x10, f32_of(x(rd::<f32>(h, 0x10)).fsub(dl)));

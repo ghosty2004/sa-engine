@@ -4,7 +4,7 @@
 //! (bit 5 mission train, bit 6 direction / side of the station), `+0x5D0` previous carriage,
 //! `+0x5D4` next carriage.
 
-use crate::rdata::{ZERO_POINT_02};
+use sa_core::rdata::{ONE_FIFTIETH};
 use sa_core::view::View;
 use crate::views::{Train};
 use sa_core::abi::HookReg;
@@ -67,7 +67,7 @@ impl Train {
 
     #[hook(addr = 0x6F5E20, conv = cdecl, name = "CTrain::SetTrainSpeed", expect = "D9 44 24 08 8B 44 24 04")]
     pub fn set_train_speed(train: Train, speed: f32) {
-        let v = x(speed).fmul_m(ZERO_POINT_02.get());
+        let v = x(speed).fmul_m(ONE_FIFTIETH.get());
         train.train_speed().write(v.to_f32());
         if rd::<u8>(train.into(), 0x5B8) & 0x40 == 0 {
             train.train_speed().write(v.fchs().to_f32());

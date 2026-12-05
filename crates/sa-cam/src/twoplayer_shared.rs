@@ -14,10 +14,7 @@ use crate::views::Cam;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use crate::camera::TWO_PLAYER_PED_IN_FOCUS;
-use crate::data::{
-    BETA_SPEED_DECAY, BETA_SPEED_LIMIT, DRIFT_LIMIT, DRIFT_RATE, LAST_TIME2_PLAYER_CAMERA_COLLIDED,
-    LAST_TIME2_PLAYER_CAMERA_WAS_OK,
-};
+use crate::data::{BETA_SPEED_DECAY, BETA_SPEED_LIMIT, DRIFT_LIMIT, DRIFT_RATE, LAST_TIME2_PLAYER_CAMERA_COLLIDED, LAST_TIME2_PLAYER_CAMERA_WAS_OK};
 use crate::followcar::CAR_STICK_SCALE;
 use sa_world::world::gamelogic::{PRINT_FOCUS_HELP_COUNTER, PRINT_FOCUS_HELP_TIMER};
 use sa_core::timer::TIME_STEP;

@@ -87,9 +87,7 @@ use crate::views::{
 };
 use sa_core::views::Vector;
 use sa_core::view::View;
-use crate::data::{
-    CAM_FLOAT_B6F14C, CUTSCENE_PREV_PLAY_TIME, MENU_RADIO_MODE, MP3_EXTENSION_TYPE, USER_TRACKS_WORD,
-};
+use crate::data::{CAM_FLOAT_B6F14C, CUTSCENE_PREV_PLAY_TIME, MENU_RADIO_MODE, MP3_EXTENSION_TYPE, USER_TRACKS_WORD};
 use sa_core::light::CLOCK_HOURS;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::timer::TIME_MS_PAUSE_MODE;

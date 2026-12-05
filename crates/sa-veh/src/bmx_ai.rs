@@ -2,7 +2,8 @@
 //! pedalling and sprint energy, simple / physical AI, abandoned, wrecked, disabled). Ported from
 //! the 1.0 US bytes (gta-reversed has no code for it).
 
-use crate::rdata::{HALF, ONE, ONE_OVER_128, ONE_OVER_255, ONE_POINT_25, ONE_POINT_5_858CE8, TWO_POINT_4, ZERO_POINT_002_8714C4, ZERO_POINT_008, ZERO_POINT_3_8714CC, ZERO_POINT_4_8714D0, ZERO_POINT_7};
+use crate::rdata::{ONE_OVER_500_8714C4, ONE_OVER_125, THREE_TENTHS_8714CC, TWO_FIFTHS_8714D0};
+use sa_core::rdata::{HALF, ONE, ONE_OVER_128, ONE_OVER_255, ONE_AND_A_QUARTER, ONE_AND_A_HALF, TWO_AND_TWO_FIFTHS, SEVEN_TENTHS};
 use sa_world::views::{Ped};
 use crate::views::{BikeFlags};
 use sa_core::view::View;
@@ -260,7 +261,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
             let mv = min_speed(this);
             let f = if rd::<u16>(this, 0x22) == 0x1D4 {
                 ld(this, 0x49C)
-                    .fmul_m(ZERO_POINT_7.get())
+                    .fmul_m(SEVEN_TENTHS.get())
                     .fadd_m(f32::from_bits(0x3E99_999A))
             } else {
                 ld(this, 0x49C).fadd_m(ONE.get()).fmul_m(HALF.get())
@@ -338,7 +339,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
                 .fmul_m(ONE_OVER_128.get())
                 .fmul_m(rd::<f32>(this, 0x90))
                 .fmul_m(t)
-                .fmul_m(ZERO_POINT_002_8714C4.get())
+                .fmul_m(ONE_OVER_500_8714C4.get())
                 .to_f32();
             let mut fc = CVector::default();
             let force = rv(scalar_mul_vector(GPtr::from_raw(&mut fc).cast(), s, m), 0);
@@ -376,7 +377,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         } else if get_accelerate_just_down(pad) as u8 != 0 {
             wr::<u32>(this, 0x818, 0x409C_CCCD);
         } else {
-            let v = ld(this, 0x818).fsub_m(ZERO_POINT_4_8714D0.get()).to_f32();
+            let v = ld(this, 0x818).fsub_m(TWO_FIFTHS_8714D0.get()).to_f32();
             wr::<f32>(this, 0x818, st0(max_f(0.0, v).to_f64()).to_f32());
         }
     }
@@ -428,8 +429,8 @@ fn pedalling(this: GPtr<u8>) {
         .fadd(ld(this, 0x48).fmul_m(rd::<f32>(m, 0x14)))
         .fadd(ld(this, 0x44).fmul_m(rd::<f32>(m, 0x10)))
         .fdiv_m(rd::<f32>(h, 0x88))
-        .fmul_m(ONE_POINT_5_858CE8.get())
-        .fsubr_m(TWO_POINT_4.get());
+        .fmul_m(ONE_AND_A_HALF.get())
+        .fsubr_m(TWO_AND_TWO_FIFTHS.get());
     let two = c(0x4000_0000);
     // A4: the clamped push factor as stored
     let k = if !le(v, two) {
@@ -443,15 +444,15 @@ fn pedalling(this: GPtr<u8>) {
         let a4 = k.to_f32();
         st0(get_fat_and_muscle_modifier(5)).fmul_m(a4)
     } else if rd::<u8>(this, 0x42F) & 2 != 0 {
-        k.fmul_m(ONE_POINT_25.get())
+        k.fmul_m(ONE_AND_A_QUARTER.get())
     } else {
         k
     };
     let f = x(ts())
         .fmul_m(rd::<f32>(this, 0x8C))
-        .fmul_m(ZERO_POINT_3_8714CC.get())
+        .fmul_m(THREE_TENTHS_8714CC.get())
         .fmul(k)
-        .fmul_m(ZERO_POINT_008.get());
+        .fmul_m(ONE_OVER_125.get());
     let m = rd::<GPtr<u8>>(this, 0x14);
     let force = CVector::new(
         f.fmul_m(rd::<f32>(m, 0x10)).to_f32(),

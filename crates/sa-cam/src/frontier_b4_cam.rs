@@ -17,10 +17,8 @@ use sa_core::bindings::find_player_ped;
 use sa_world::world::common::entity_pos;
 use crate::views::Cam;
 use sa_core::view::View;
-use crate::data::{
-    ARREST_MODE, ONE_TENTH, ONE_TENTH_8CC7EC, ONE_TENTH_8CC800, ONE_TWENTIETH, START_TIME, TEN,
-    ZERO_POINT_SEVEN_8CC7F8,
-};
+use crate::data::{ARREST_MODE, ONE_TENTH_8CC7EC, ONE_TENTH_8CC800, START_TIME, TEN, ZERO_POINT_SEVEN_8CC7F8};
+use sa_core::rdata::{ONE_TENTH, ONE_TWENTIETH};
 use sa_core::timer::TIME_STEP;
 
 orig! {

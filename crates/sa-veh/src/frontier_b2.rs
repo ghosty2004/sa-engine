@@ -2,7 +2,7 @@
 //! Ported from the 1.0 US bytes (the `.HOODLUM` bodies followed through the no-CD protection's obfuscated cells,
 //! evaluated on the exe image); gta-reversed as a reading aid only (the bytes win). Unverified (docs/verify/HOWTO.md).
 
-use crate::rdata::{DEG_TO_RAD, FOUR};
+use sa_core::rdata::{PI_OVER_180, FOUR};
 use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::GPtr;
@@ -95,7 +95,7 @@ pub fn stuck_attempt_to_warp_vehicle(_this: GPtr<u8>, v: GPtr<u8>, origin: GPtr<
         return 0;
     }
     set_coords_of_script_car(v, rd(origin, 0), rd(origin, 4), rd(origin, 8), 1, 1);
-    let h = x(heading).fmul_m(DEG_TO_RAD.get()).to_f32();
+    let h = x(heading).fmul_m(PI_OVER_180.get()).to_f32();
     let m = rd::<GPtr<u8>>(v, 0x14);
     if m.is_null() {
         wr::<f32>(v, 0x10, h);

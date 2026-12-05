@@ -4,7 +4,8 @@
 //! anywhere yet, so they are written through `g`. Sources in `.data` are read at run time (another
 //! initialiser or the game may have written them); `.rdata` constants are inlined.
 
-use crate::rdata::{FIFTY_872344, ONE, ONE_HUNDRED, ONE_POINT_2, ONE_SIXTEENTH, TEN, THREE_POINT_6, ZERO_POINT_005_859BC0, ZERO_POINT_005_872358, ZERO_POINT_277778};
+use crate::rdata::{FIFTY_872344, ONE_OVER_200_872358};
+use sa_core::rdata::{ONE, HUNDRED, ONE_AND_ONE_FIFTH, ONE_SIXTEENTH, TEN, THREE_AND_THREE_FIFTHS, ONE_OVER_200_859BC0, ZERO_POINT_277778};
 use sa_core::abi::HookReg;
 use sa_core::hook;
 
@@ -21,13 +22,13 @@ fn kmh(dst: usize, div: f32) {
 
 #[hook(addr = 0x84A300, conv = cdecl, name = "__init_g_97f634", expect = "D9 05 C0 9B 85 00")]
 pub fn init_g_97f634() {
-    g::<f32>(0x97F634).write(x(ZERO_POINT_005_859BC0.get()).fmul_m(ONE_SIXTEENTH.get()).to_f32());
+    g::<f32>(0x97F634).write(x(ONE_OVER_200_859BC0.get()).fmul_m(ONE_SIXTEENTH.get()).to_f32());
 }
 
 /// `100.0 / 3.6`.
 #[hook(addr = 0x84A340, conv = cdecl, name = "__init_g_97f63c", expect = "D9 05 28 86 85 00")]
 pub fn init_g_97f63c() {
-    g::<f32>(0x97F63C).write(x(ONE_HUNDRED.get()).fdiv_m(THREE_POINT_6.get()).to_f32());
+    g::<f32>(0x97F63C).write(x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS.get()).to_f32());
 }
 
 #[hook(addr = 0x853500, conv = cdecl, name = "__init_g_c1bfec", expect = "D9 05 E8 BF C1 00")]
@@ -59,7 +60,7 @@ pub fn init_g_c1cb54() {
 
 #[hook(addr = 0x8540B0, conv = cdecl, name = "__init_fTimeMult", expect = "D9 05 08 8F 85 00")]
 pub fn init_f_time_mult() {
-    let v = x(ONE_POINT_2.get()).fdiv_m(g::<f32>(0x8D3940).read());
+    let v = x(ONE_AND_ONE_FIFTH.get()).fdiv_m(g::<f32>(0x8D3940).read());
     crate::boat::TIME_MULT.set(v.to_f32());
 }
 
@@ -71,7 +72,7 @@ pub fn init_g_c2b9bc() {
 
 #[hook(addr = 0x854410, conv = cdecl, name = "__init_g_c3804c", expect = "D9 05 58 23 87 00")]
 pub fn init_g_c3804c() {
-    g::<f32>(0xC3804C).write(x(ZERO_POINT_005_872358.get()).fmul_m(ONE_SIXTEENTH.get()).to_f32());
+    g::<f32>(0xC3804C).write(x(ONE_OVER_200_872358.get()).fmul_m(ONE_SIXTEENTH.get()).to_f32());
 }
 
 /// `1.0 / (50.0 * 50.0)` (fdivr).

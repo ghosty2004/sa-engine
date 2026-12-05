@@ -320,7 +320,7 @@ impl Cam {
                     }
                 }
                 lmaxz = f32_of(
-                    x(ZERO_POINT_FOUR.get())
+                    x(TWO_FIFTHS.get())
                         .fmul_m(FOLLOW_CAR_BLEND.get())
                         .fadd_m(lmaxz),
                 );
@@ -912,7 +912,7 @@ fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
         .fsubr_m(beta())
         .fcos();
     let pitch = x(m.forward().z().read()).fpatan(x(fx).fmul_m(fx).fadd(x(fy).fmul_m(fy)).fsqrt());
-    let at = x(lrel).fpatan(x(l30).fmul_m(ONE_POINT_TWO.get()));
+    let at = x(lrel).fpatan(x(l30).fmul_m(ONE_AND_ONE_FIFTH.get()));
     *lup = f32_of(c1.fmul(pitch).fadd(at));
     if rd::<i32>(v, 0x590) != 0 || rd::<u8>(v, 0x960) <= 1 {
         return;
@@ -1092,16 +1092,8 @@ use sa_core::field::copy3;
 use crate::views::{Cam, Camera};
 use sa_core::views::{Matrix, Vector};
 use sa_core::view::View;
-use crate::data::{
-    CAMERA_37, CAMERA_DIRECTION, CAMERA_MODE, CAM_BYTE_9655E5, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT,
-    CAR_ZOOM_SMOOTHED, EXTRA_ENTITIES_COUNT, FOV_DECAY, FOV_SPEED_THRESHOLD, HALF_8CCEE4,
-    JUST_CAME_OUT_OF_GARAGE, LAST_ALPHA_8CCEB0, LAST_BETA_8CCEA8, ONE_8CCECC, ONE_AND_A_HALF, ONE_FIFTH,
-    ONE_FIFTIETH, ONE_POINT_TWO, ONE_POINT_TWO_8CCED8, ONE_TENTH_8CCEC8, ONE_TEN_THOUSANDTH_8CCEAC,
-    ONE_TEN_THOUSANDTH_8CCEB4, ONE_TEN_THOUSANDTH_8CCEBC, ONE_TWENTIETH_8CCE50, ONE_TWENTIETH_8CCEC0,
-    PED_ZOOM_SMOOTHED, RESET_OLD_MATRIX, TWEAK_ALTITUDE, TWEAK_ANGLE, TWEAK_DISTANCE, TWO, UNKNOWN_8CC498,
-    UNKNOWN_8CC49C, ZERO_POINT_FOUR, ZERO_POINT_THREE_8CCEDC, ZERO_POINT_ZERO_SEVEN_FIVE,
-    ZERO_POINT_ZERO_ZERO_THREE_FIVE,
-};
+use crate::data::{CAMERA_37, CAMERA_DIRECTION, CAMERA_MODE, CAM_BYTE_9655E5, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, CAR_ZOOM_SMOOTHED, EXTRA_ENTITIES_COUNT, FOV_DECAY, FOV_SPEED_THRESHOLD, HALF_8CCEE4, JUST_CAME_OUT_OF_GARAGE, LAST_ALPHA_8CCEB0, LAST_BETA_8CCEA8, ONE_8CCECC, ONE_AND_A_HALF, ONE_POINT_TWO_8CCED8, ONE_TENTH_8CCEC8, ONE_TEN_THOUSANDTH_8CCEAC, ONE_TEN_THOUSANDTH_8CCEB4, ONE_TEN_THOUSANDTH_8CCEBC, ONE_TWENTIETH_8CCE50, ONE_TWENTIETH_8CCEC0, PED_ZOOM_SMOOTHED, RESET_OLD_MATRIX, TWEAK_ALTITUDE, TWEAK_ANGLE, TWEAK_DISTANCE, UNKNOWN_8CC498, UNKNOWN_8CC49C, ZERO_POINT_THREE_8CCEDC, ZERO_POINT_ZERO_SEVEN_FIVE, ZERO_POINT_ZERO_ZERO_THREE_FIVE};
+use sa_core::rdata::{ONE_FIFTH, ONE_FIFTIETH, ONE_AND_ONE_FIFTH, TWO, TWO_FIFTHS};
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 
 /// `v[i] = f32(a[i] - b[i])` for x, y, z (each `fld; fsub; fstp` through a local).

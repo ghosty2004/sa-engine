@@ -3,7 +3,7 @@
 //! structural guide only.
 
 use sa_core::views::{EntityFlags, PhysicalFlags};
-use crate::rdata::{HALF, ONE, THIRTY_TWO, TWO_POINT_5, ZERO_POINT_0001, ZERO_POINT_2, ZERO_POINT_3, ZERO_POINT_8};
+use sa_core::rdata::{HALF, ONE, THIRTY_TWO, TWO_AND_A_HALF, ONE_OVER_10000, ONE_FIFTH, THREE_TENTHS, FOUR_FIFTHS};
 use sa_core::views::{Entity};
 use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
@@ -198,7 +198,7 @@ fn sparks(this: GPtr<u8>, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<
     let mut d = CVector::new(
         ld(this, 0x44).fmul_m(k).to_f32(),
         ld(this, 0x48).fmul_m(k).to_f32(),
-        ld(this, 0x4C).fmul_m(k).fadd_m(TWO_POINT_5.get()).to_f32(),
+        ld(this, 0x4C).fmul_m(k).fadd_m(TWO_AND_A_HALF.get()).to_f32(),
     );
     // Lc4: the spark amount as a float
     let mut amount = x(skid_ratio).fmul_m(THIRTY_TWO.get()).to_f32();
@@ -212,7 +212,7 @@ fn sparks(this: GPtr<u8>, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<
         );
         let mut t2 = CVector::default();
         let r = rv(vector_mul_scalar(GPtr::from_raw(&mut t2).cast(), tp, -12.0), 0);
-        d = CVector::new(r.x, r.y, x(r.z).fadd_m(TWO_POINT_5.get()).to_f32());
+        d = CVector::new(r.x, r.y, x(r.z).fadd_m(TWO_AND_A_HALF.get()).to_f32());
         amount = 10.0;
     }
     let force = st0(normalise_and_mag(GPtr::from_raw(&mut d).cast()).to_f64()).to_f32();
@@ -252,8 +252,8 @@ fn spin_smoke(this: GPtr<u8>, from: GPtr<u8>) {
     .to_f32();
     let r = rand_at(0x6D_F299) % 10000;
     let vz = xi(r)
-        .fmul_m(ZERO_POINT_0001.get())
-        .fmul_m(ZERO_POINT_8.get())
+        .fmul_m(ONE_OVER_10000.get())
+        .fmul_m(FOUR_FIFTHS.get())
         .to_f32();
     let mut vel = CVector::new(vx, vy, vz);
     let b = st0(random_in_range(0.5, 1.0).to_f64());
@@ -285,8 +285,8 @@ fn scale_by_class(this: GPtr<u8>, m: GPtr<u8>) -> bool {
             true
         }
         10 => {
-            set_pm(m, 4, x(pm(m, 4)).fmul_m(ZERO_POINT_2.get()).to_f32());
-            set_pm(m, 6, x(pm(m, 6)).fmul_m(ZERO_POINT_3.get()).to_f32());
+            set_pm(m, 4, x(pm(m, 4)).fmul_m(ONE_FIFTH.get()).to_f32());
+            set_pm(m, 6, x(pm(m, 6)).fmul_m(THREE_TENTHS.get()).to_f32());
             true
         }
         _ => false,

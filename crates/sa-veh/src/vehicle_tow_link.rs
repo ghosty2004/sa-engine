@@ -3,7 +3,7 @@
 //! `UpdateVehicleLinkImpl` is a reading aid only (it multiplies by `max(1, timeStep)` where the bytes divide, and
 //! its trailer path breaks the link in cases the bytes merely return from).
 
-use crate::rdata::{ONE};
+use sa_core::rdata::{ONE};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use sa_core::view::View;

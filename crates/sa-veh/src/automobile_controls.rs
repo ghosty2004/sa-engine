@@ -1,7 +1,8 @@
 //! `CAutomobile::ProcessControlInputs`. Ported from the 1.0 US bytes;
 //! gta-reversed as a reading aid (the bytes win).
 
-use crate::rdata::{DEG_TO_RAD, MINUS_ONE, MINUS_ZERO_POINT_0035, ONE, ONE_OVER_128, ONE_OVER_255, ZERO_POINT_28, ZERO_POINT_2_871058, ZERO_POINT_3, ZERO_POINT_975};
+use crate::rdata::{MINUS_SEVEN_TWO_THOUSANDTHS_87105C, SEVEN_TWENTY_FIFTHS, ONE_FIFTH_871058, THIRTY_NINE_FORTIETHS};
+use sa_core::rdata::{PI_OVER_180, MINUS_ONE, ONE, ONE_OVER_128, ONE_OVER_255, THREE_TENTHS};
 use sa_core::view::View;
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
@@ -93,7 +94,7 @@ impl Automobile {
             }
         }
         if (self.model_index().read() as i16) == -2 && x(pedal).fcom(x(0.0)) == Cmp::Less {
-            pedal = f32_of(x(pedal).fmul_m(ZERO_POINT_3.get()));
+            pedal = f32_of(x(pedal).fmul_m(THREE_TENTHS.get()));
         }
         if rd::<u8>(self.into(), 0x428) & 0x10 == 0 && rd::<u8>(self.into(), 0x42B) & 0x40 != 0 {
             pedal = 0.0;
@@ -125,7 +126,7 @@ impl Automobile {
         let h = Vehicle::from(self).handling_data().read();
         let angle = f32_of(
             x(rd::<f32>(h, 0xA0))
-                .fmul_m(DEG_TO_RAD.get())
+                .fmul_m(PI_OVER_180.get())
                 .fmul_m(g::<f32>(0xC1_C218).read()),
         );
         self.steer_angle().write(angle);
@@ -172,7 +173,7 @@ impl Automobile {
             keep_area_around_player_clear(find_player_ped(-1));
             let (mx, my, mz) = (x(self.move_speed().x().read()), x(self.move_speed().y().read()), x(self.move_speed().z().read()));
             let speed = mx.fmul(mx).fadd(my.fmul(my)).fadd(mz.fmul(mz)).fsqrt();
-            let cap = ZERO_POINT_28.get();
+            let cap = SEVEN_TWENTY_FIFTHS.get();
             if !jne_mask(speed, x(cap), 0x41) {
                 let f = speed.fdivr_m(cap);
                 let nx = f32_of(f.fmul_m(self.move_speed().x().read()));
@@ -198,7 +199,7 @@ fn steering(this: GPtr<u8>, id: i32) {
     if g::<u8>(0xB6_EC2E).read() == 0 || g::<u8>(0xC1_CC02).read() == 0 {
         let t = ts();
         let lr = pad_get_steering_left_right(pad_get_pad((id as u32) as i32));
-        let v = target(lr).fsub_m(steer()).fmul_m(ZERO_POINT_2_871058.get()).fmul_m(t).fadd_m(steer());
+        let v = target(lr).fsub_m(steer()).fmul_m(ONE_FIFTH_871058.get()).fmul_m(t).fadd_m(steer());
         wr::<f32>(this, 0x58C, f32_of(v));
         state.write(0);
         return;
@@ -215,7 +216,7 @@ fn steering(this: GPtr<u8>, id: i32) {
     if mouse {
         if rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) == 0 {
             pad_get_pad((id as u32) as i32);
-            let v = x(g::<f32>(0xB7_3424).read()).fmul_m(MINUS_ZERO_POINT_0035.get()).fadd_m(steer());
+            let v = x(g::<f32>(0xB7_3424).read()).fmul_m(MINUS_SEVEN_TWO_THOUSANDTHS_87105C.get()).fadd_m(steer());
             wr::<f32>(this, 0x58C, f32_of(v));
         }
         state.write(2);
@@ -224,7 +225,7 @@ fn steering(this: GPtr<u8>, id: i32) {
         {
             let p = X87::from_f64_exact(sa_core::orig::x87_binary(
                 0x822130,
-                x(ZERO_POINT_975.get()).to_f64(),
+                x(THIRTY_NINE_FORTIETHS.get()).to_f64(),
                 x(ts()).to_f64(),
             ));
             wr::<f32>(this, 0x58C, f32_of(p.fmul_m(steer())));
@@ -236,7 +237,7 @@ fn steering(this: GPtr<u8>, id: i32) {
     }
     let t = ts();
     let lr = pad_get_steering_left_right(pad_get_pad((id as u32) as i32));
-    let v = target(lr).fsub_m(steer()).fmul_m(t).fmul_m(ZERO_POINT_2_871058.get()).fadd_m(steer());
+    let v = target(lr).fsub_m(steer()).fmul_m(t).fmul_m(ONE_FIFTH_871058.get()).fadd_m(steer());
     wr::<f32>(this, 0x58C, f32_of(v));
     state.write(0);
 }

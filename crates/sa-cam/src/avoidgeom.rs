@@ -40,9 +40,9 @@ const SMOOTH: usize = 0x8CC81C;
 const SPHERE_SCALE: usize = 0x8CC820;
 
 const K_0: u32 = 0; // [0x858B50]
-const K_0_5: Global<f32> = crate::rdata::HALF;
-const K_0_9: Global<f32> = crate::rdata::ZERO_POINT_NINE;
-const K_DEG2RAD: Global<f32> = crate::rdata::DEG_TO_RAD;
+const K_0_5: Global<f32> = sa_core::rdata::HALF;
+const K_0_9: Global<f32> = sa_core::rdata::NINE_TENTHS;
+const K_DEG2RAD: Global<f32> = sa_core::rdata::PI_OVER_180;
 /// The near plane of `Scene.m_pRwCamera` (+0x80).
 fn near_clip() -> f32 {
     rd::<f32>(SCENE_CAMERA.get(), 0x80)

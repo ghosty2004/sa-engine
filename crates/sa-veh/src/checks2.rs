@@ -2,7 +2,7 @@
 //! `CStuckCarCheck` and other small checks. Ported from the 1.0 US bytes; gta-reversed and
 //! docs/re/specs/VEH as reading aids.
 
-use crate::rdata::{F32_38800100, FIVE_HUNDRED, HALF, ONE, TWO_POW_32, ZERO, ZERO_POINT_007874016};
+use sa_core::rdata::{TWO_OVER_32767, FIVE_HUNDRED, HALF, ONE, TWO_TO_THE_32, ZERO, ONE_OVER_127};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -67,7 +67,7 @@ use sa_pop::carctrl3::time_ms as now;
 fn fild_u(v: u32) -> X87 {
     let r = xi(v as i32);
     if (v as i32) < 0 {
-        r.fadd_m(TWO_POW_32.get())
+        r.fadd_m(TWO_TO_THE_32.get())
     } else {
         r
     }
@@ -347,7 +347,7 @@ pub fn unpause_playback_recorded_car(v: GPtr<u8>) {
 
 #[hook(addr = 0x459960, conv = cdecl, name = "CVehicleRecording::RestoreInfoForMatrix", expect = "83 EC 18 56 8B 74 24 20")]
 pub fn restore_info_for_matrix(m: GPtr<u8>, f: GPtr<u8>) {
-    let k = ZERO_POINT_007874016.get();
+    let k = ONE_OVER_127.get();
     for (j, off) in [0, 4, 8, 0x10, 0x14, 0x18].into_iter().enumerate() {
         let b = rd::<i8>(f, 0xA + j as isize);
         wr::<f32>(m, off, xi(i32::from(b)).fmul_m(k).to_f32());
@@ -365,7 +365,7 @@ pub fn restore_info_for_matrix(m: GPtr<u8>, f: GPtr<u8>) {
 #[hook(addr = 0x459A30, conv = cdecl, name = "CVehicleRecording::RestoreInfoForCar", expect = "56 8B 74 24 08")]
 pub fn restore_info_for_car(v: GPtr<u8>, f: GPtr<u8>, force: u32) {
     restore_info_for_matrix_o(rd::<GPtr<u8>>(v, 0x14), f);
-    let k = F32_38800100.get();
+    let k = TWO_OVER_32767.get();
     let sp = |o: isize| xi(i32::from(rd::<i16>(f, o))).fmul_m(k).to_f32();
     wr::<f32>(v, 0x44, sp(4));
     wr::<f32>(v, 0x48, sp(6));
@@ -421,7 +421,7 @@ pub fn interpolate_info_for_car(v: GPtr<u8>, f: GPtr<u8>, t: f32) {
     let r = matrix_add(p3, p1, p2);
     matrix_assign(rd::<GPtr<u8>>(v, 0x14), r);
     matrix_dtor(p3);
-    let k = F32_38800100.get();
+    let k = TWO_OVER_32767.get();
     for (fo, vo) in [(4, 0x44), (6, 0x48), (8, 0x4C)] {
         let a = xi(i32::from(rd::<i16>(f, fo))).fmul_m(k).fmul_m(t);
         let b = x(u).fmul_m(rd::<f32>(v, vo));

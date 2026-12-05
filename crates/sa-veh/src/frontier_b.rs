@@ -2,7 +2,8 @@
 //! `CAutomobile::SetupDamageAfterLoad`, `BreakTowLink`, `GetTowBarPos`, `CTrain::GetDooorAngleOpenRatioU32` and
 //! `CHeli::TestSniperCollision`. Ported from the 1.0 US bytes; gta-reversed as a reading aid (the bytes win).
 
-use crate::rdata::{HALF, HALF_8710AC, MINUS_ONE_POINT_05, MINUS_ZERO_POINT_5_87109C, MINUS_ZERO_POINT_6, ONE, ZERO, ZERO_POINT_05, ZERO_POINT_1, ZERO_POINT_8};
+use crate::rdata::{HALF_8710AC, MINUS_ONE_POINT_05, MINUS_HALF_87109C, MINUS_THREE_FIFTHS};
+use sa_core::rdata::{HALF, ONE, ZERO, ONE_TWENTIETH, ONE_TENTH, FOUR_FIFTHS};
 use sa_core::view::View;
 use crate::views::{Automobile, QuadBike, Train};
 use sa_world::views::{VehicleKind};
@@ -168,7 +169,7 @@ impl Automobile {
                 if !trailer.is_null() && rd::<u32>(trailer, 0x594) == 0xB && rd::<i16>(trailer, 0x22) != 0x262 {
                     return 0;
                 }
-                MINUS_ZERO_POINT_6.get()
+                MINUS_THREE_FIFTHS.get()
             } else {
                 if !trailer.is_null() && rd::<u32>(trailer, 0x594) == 0xB {
                     return 0;
@@ -199,7 +200,7 @@ impl Automobile {
             return 0;
         }
         wr::<u32>(out, 0, 0);
-        wr(out, 4, x(MINUS_ZERO_POINT_5_87109C.get()).fadd_m(min_y()).to_f32());
+        wr(out, 4, x(MINUS_HALF_87109C.get()).fadd_m(min_y()).to_f32());
         finish(x(HALF.get()))
     }
 }
@@ -231,12 +232,12 @@ pub fn heli_test_sniper_collision(start: GPtr<u8>, end: GPtr<u8>) -> u8 {
         let pp: GPtr<u8> = GPtr::from_raw(p.as_mut_ptr()).cast();
         matrix_mul_vec(pp, rd(h, 0x14), GPtr::from_raw(off.as_mut_ptr()).cast());
         let d = dist_to_line(start, end, pp);
-        if d.fcom(x(ZERO_POINT_8.get())).test_parity(5) {
+        if d.fcom(x(FOUR_FIFTHS.get())).test_parity(5) {
             continue;
         }
         let r = i32::from(rand_at(0x6C_6953) < 0x3FFF);
         let h = g::<GPtr<u8>>(slot).read();
-        wr(h, 0x8AC, f32_of(xi(r).fmul_m(ZERO_POINT_1.get()).fsub_m(ZERO_POINT_05.get())));
+        wr(h, 0x8AC, f32_of(xi(r).fmul_m(ONE_TENTH.get()).fsub_m(ONE_TWENTIETH.get())));
         let h = g::<GPtr<u8>>(slot).read();
         v_blow_up_car(h, find_player_ped(-1), 0);
         wr::<u8>(g::<GPtr<u8>>(slot).read(), 0x9B9, 0);

@@ -22,14 +22,8 @@ use crate::common::{Fpu, g, k, rd, the_camera, wr};
 use crate::views::{Cam, Camera};
 use sa_world::views::Ped;
 use sa_core::view::View;
-use crate::data::{
-    CAMERA_DIRECTION, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, F32_0_34906587, F32_2_9670599, FORCE_BEHIND,
-    FOUR, FOV_LERP_PROCESSED, HALF_8CCE98, HALF_PI, IDLE_TICKER, JUST_CAME_OUT_OF_GARAGE, LAST_ALPHA,
-    LAST_BETA, ONE_8CCE84, ONE_HUNDREDTH, ONE_TEN_THOUSANDTH, ONE_TEN_THOUSANDTH_8CCE70,
-    ONE_TEN_THOUSANDTH_8CCE78, ONE_TEN_THOUSANDTH_8CCE7C, PED_ZOOM_BASE, PED_ZOOM_SMOOTHED, PED_ZOOM_TOTAL,
-    PREV_Z, S_PED_POS, S_PED_VEL, TWO_8CCE94, VEC_MOVE_LINEAR_PROCESSED, VEC_TRACK_LINEAR_PROCESSED,
-    ZERO_POINT_NINE,
-};
+use crate::data::{CAMERA_DIRECTION, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, F32_0_34906587, F32_2_9670599, FORCE_BEHIND, FOV_LERP_PROCESSED, HALF_8CCE98, IDLE_TICKER, JUST_CAME_OUT_OF_GARAGE, LAST_ALPHA, LAST_BETA, ONE_8CCE84, ONE_HUNDREDTH, ONE_TEN_THOUSANDTH_8CCE70, ONE_TEN_THOUSANDTH_8CCE78, ONE_TEN_THOUSANDTH_8CCE7C, PED_ZOOM_BASE, PED_ZOOM_SMOOTHED, PED_ZOOM_TOTAL, PREV_Z, S_PED_POS, S_PED_VEL, TWO_8CCE94, VEC_MOVE_LINEAR_PROCESSED, VEC_TRACK_LINEAR_PROCESSED};
+use sa_core::rdata::{FOUR, HALF_PI, ONE_OVER_10000, NINE_TENTHS};
 use crate::followcar::CAR_STICK_SCALE;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
@@ -97,18 +91,18 @@ const K_0_3: u32 = 0x3E99_999A; // 0.3 [0x858C24]
 const K_0_05: u32 = 0x3D4C_CCCD; // 0.05 [0x858C28]
 const K_0_01: u32 = 0x3C23_D70A; // 0.01 [0x858C58]
 const K_5: u32 = 0x40A0_0000; // 5.0 [0x858C80]
-const K_PI: Global<f32> = crate::rdata::PI;
-const K_2PI: Global<f32> = crate::rdata::TWO_PI;
-const K_MPI: Global<f32> = crate::rdata::MINUS_PI;
-const K_0_001: Global<f32> = crate::rdata::ONE_THOUSANDTH;
-const K_70: Global<f32> = crate::rdata::SEVENTY;
-const K_1_2: Global<f32> = crate::rdata::ONE_POINT_TWO;
-const K_0_002: Global<f32> = crate::rdata::ONE_FIVE_HUNDREDTH;
-const K_2_5: Global<f32> = crate::rdata::TWO_AND_A_HALF;
-const K_0_0001: Global<f32> = crate::rdata::ONE_TEN_THOUSANDTH;
-const K_HALF_PI: Global<f32> = crate::rdata::HALF_PI;
+const K_PI: Global<f32> = sa_core::rdata::PI;
+const K_2PI: Global<f32> = sa_core::rdata::TWO_PI;
+const K_MPI: Global<f32> = sa_core::rdata::MINUS_PI;
+const K_0_001: Global<f32> = sa_core::rdata::ONE_THOUSANDTH;
+const K_70: Global<f32> = sa_core::rdata::SEVENTY;
+const K_1_2: Global<f32> = sa_core::rdata::ONE_AND_ONE_FIFTH;
+const K_0_002: Global<f32> = sa_core::rdata::ONE_OVER_500;
+const K_2_5: Global<f32> = sa_core::rdata::TWO_AND_A_HALF;
+const K_0_0001: Global<f32> = sa_core::rdata::ONE_OVER_10000;
+const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
 const K_1_14: u32 = 0x3D92_4925; // 1/14 [0x859B50]
-const K_0_0125: Global<f32> = crate::rdata::ONE_EIGHTIETH;
+const K_0_0125: Global<f32> = sa_core::rdata::ONE_EIGHTIETH;
 const K_0_5: Global<f32> = crate::data::HALF_862F34;
 const K_SWIM_PITCH: u32 = 0xBE86_0A92; // -0.2617994 [0x862F38]
 const K_3: Global<f32> = crate::data::THREE_862F3C;
@@ -812,7 +806,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         f.fsubr_m(K_HALF_PI.get());
         wr::<f32>(b, 0x3C, f.fstp());
         f.fstp_st(0);
-        f.fld(ZERO_POINT_NINE.get());
+        f.fld(NINE_TENTHS.get());
         f.fld(ts());
         ci_pow(f);
         f.fld(rd(b, 0x18));
@@ -1139,7 +1133,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fsub_m(rd(beta, 0));
     LAST_ALPHA.set(a);
     f.fabs();
-    f.fcomp_m(ONE_TEN_THOUSANDTH.get());
+    f.fcomp_m(ONE_OVER_10000.get());
     if !f.jp(0x5) {
         wr::<u32>(beta, 0, LAST_BETA.get());
     }

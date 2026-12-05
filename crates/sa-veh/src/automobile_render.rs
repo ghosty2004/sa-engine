@@ -5,7 +5,8 @@
 //! `CAutomobile::DoHoverSuspensionRatios` (0x6A45C0).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{HALF, MINUS_ONE, MINUS_ZERO_POINT_0001, ONE, ONE_HUNDRED_FIFTY, ONE_POINT_5_858CE8, PI, TEN, THREE_QUARTERS, ZERO, ZERO_POINT_0002, ZERO_POINT_0006, ZERO_POINT_01, ZERO_POINT_02_871054, ZERO_POINT_1};
+use crate::rdata::{MINUS_ONE_OVER_10000, ONE_OVER_5000, THREE_FIVE_THOUSANDTHS, ONE_FIFTIETH_871054};
+use sa_core::rdata::{HALF, MINUS_ONE, ONE, ONE_HUNDRED_FIFTY, ONE_AND_A_HALF, PI, TEN, THREE_QUARTERS, ZERO, ONE_HUNDREDTH, ONE_TENTH};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Automobile};
@@ -296,7 +297,7 @@ fn simple_wheel_contacts(this: GPtr<u8>) {
         let mut local = CVector::new(
             rd::<f32>(mp, 0x30),
             rd::<f32>(mp, 0x34),
-            ld(this, comp).fmul_m(ONE_POINT_5_858CE8.get()).to_f32(),
+            ld(this, comp).fmul_m(ONE_AND_A_HALF.get()).to_f32(),
         );
         let mut o = CVector::default();
         let r = matrix_mul_vector(
@@ -552,7 +553,7 @@ fn light_bar(this: GPtr<u8>, model: u16) {
         (div6(c15c), div6(c154), div6(c158))
     };
     edi &= 0x1FF;
-    let scale = |v: u8, f: X87| ftol32(xi(i32::from(v)).fmul(f).fmul_m(ZERO_POINT_01.get())) as u8;
+    let scale = |v: u8, f: X87| ftol32(xi(i32::from(v)).fmul(f).fmul_m(ONE_HUNDREDTH.get())) as u8;
     if edi < 0x64 {
         let f = xi(edi as i32);
         bl = scale(bl, f);
@@ -591,7 +592,7 @@ fn light_bar(this: GPtr<u8>, model: u16) {
         GPtr::NULL,
     );
     let gb = g::<f32>(0xB7_C4E4).read();
-    let br = |v: u8| ftol32(xi(i32::from(v)).fmul_m(gb).fmul_m(ZERO_POINT_1.get())) as u8;
+    let br = |v: u8| ftol32(xi(i32::from(v)).fmul_m(gb).fmul_m(ONE_TENTH.get())) as u8;
     let r144 = br(c144);
     let zero = ftol32(x(gb).fmul_m(ZERO.get())) as u8;
     let r15c = br(c15c);
@@ -769,7 +770,7 @@ fn doors_and_panels(this: GPtr<u8>, l100: &mut StackMatrix) {
     matrix_set_rotate(mp, ang[0], ang[1], ang[2]);
     if rd::<u16>(this, 0x22) == 0x220 {
         let a = xi(i32::from(rd::<u16>(this, 0x86C)))
-            .fmul_m(MINUS_ZERO_POINT_0001.get())
+            .fmul_m(MINUS_ONE_OVER_10000.get())
             .to_f32();
         matrix_rotate_x(mp, a);
     }
@@ -824,7 +825,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
         0x1A8 => {
             let a = gas_rate(this);
             set_component_rotation(this, frame(this, 0x14), 1, a, 0);
-            set_component_rotation(this, frame(this, 0x18), 1, x(a).fmul_m(ONE_POINT_5_858CE8.get()).to_f32(), 0);
+            set_component_rotation(this, frame(this, 0x18), 1, x(a).fmul_m(ONE_AND_A_HALF.get()).to_f32(), 0);
             get_col_model(this);
             for (k, node) in [21isize, 0, 22].into_iter().enumerate() {
                 if node == 0 {
@@ -847,7 +848,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             );
         }
         0x1E6 => {
-            let a = u86c().fmul_m(ZERO_POINT_0002.get()).to_f32();
+            let a = u86c().fmul_m(ONE_OVER_5000.get()).to_f32();
             set_component_rotation(this, frame(this, 0x14), 0, a, 1);
         }
         0x20C => {
@@ -860,7 +861,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
                 .fdiv(xi(i32::from(g::<i16>(0x8D_314C).read())))
                 .fadd_m(HALF.get())
                 .fmul_m(ts)
-                .fmul_m(ZERO_POINT_02_871054.get())
+                .fmul_m(ONE_FIFTIETH_871054.get())
                 .fadd_m(rd::<f32>(this, 0x958))
                 .to_f32();
             wr::<f32>(this, 0x958, v);
@@ -868,7 +869,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             set_component_rotation(this, frame(this, 0x15), 0, k, 0);
         }
         0x1BB => {
-            let a = u86c().fmul_m(MINUS_ZERO_POINT_0001.get()).to_f32();
+            let a = u86c().fmul_m(MINUS_ONE_OVER_10000.get()).to_f32();
             set_component_rotation(this, frame(this, 0x14), 0, a, 1);
         }
         0x20D => tow_arm(this, l100),
@@ -886,7 +887,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             let mi212 = g::<GPtr<u8>>(0xA9_B910).read();
             let f = get_frame_from_id(rd::<GPtr<u8>>(mi212, 0x1C), 0x14).byte_add(0x40);
             let (px, py, pz) = (rd::<f32>(f, 0), rd::<f32>(f, 4), rd::<f32>(f, 8));
-            let z = u86c().fmul_m(ZERO_POINT_0006.get()).fadd_m(pz).to_f32();
+            let z = u86c().fmul_m(THREE_FIVE_THOUSANDTHS.get()).fadd_m(pz).to_f32();
             matrix_attach(l100.ptr(), frame(this, 0x14).byte_add(0x10), 0);
             matrix_set_translate_only(l100.ptr(), px, py, z);
             matrix_update_rw(l100.ptr());

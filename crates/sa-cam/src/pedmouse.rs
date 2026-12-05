@@ -20,10 +20,7 @@ use crate::pedonpc::{matrix_set_rotate_z_only, pad_540e80, pad_540f80};
 use crate::rocket::{matrix_update_rw_matrix, simple_transform_update_rw_matrix};
 use crate::views::Cam;
 use sa_core::view::View;
-use crate::data::{
-    CAMERA_37, CAMERA_ORIENTATION, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, FADE_THRESHOLD,
-    FADING_DIRECTION,
-};
+use crate::data::{CAMERA_37, CAMERA_ORIENTATION, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, FADE_THRESHOLD, FADING_DIRECTION};
 
 const IGNORE_ENTITY: usize = 0xB7CD68;
 const TEMP_SPHERE_COL_POINT: usize = 0xB9B250;
@@ -51,25 +48,25 @@ const TARGET_HEIGHT: usize = 0x8CC7D0;
 const AUTO_PITCH: usize = 0x8CC7D8;
 const NEAR_MARGIN: usize = 0x8CC38C;
 
-const K_1: Global<f32> = crate::rdata::ONE;
-const K_0_1: Global<f32> = crate::rdata::ONE_TENTH;
+const K_1: Global<f32> = sa_core::rdata::ONE;
+const K_0_1: Global<f32> = sa_core::rdata::ONE_TENTH;
 const K_0: u32 = 0; // [0x858B50]
-const K_0_5: Global<f32> = crate::rdata::HALF;
-const K_4: Global<f32> = crate::rdata::FOUR;
-const K_0_9: Global<f32> = crate::rdata::ZERO_POINT_NINE;
-const K_0_3: Global<f32> = crate::rdata::ZERO_POINT_THREE;
-const K_0_05: Global<f32> = crate::rdata::ONE_TWENTIETH;
-const K_M0_9: Global<f32> = crate::rdata::MINUS_ZERO_POINT_NINE;
-const K_PI: Global<f32> = crate::rdata::PI;
-const K_0_6: Global<f32> = crate::rdata::ZERO_POINT_SIX;
-const K_0_4: Global<f32> = crate::rdata::ZERO_POINT_FOUR;
-const K_0_35: Global<f32> = crate::rdata::ZERO_POINT_THREE_FIVE;
-const K_HALF_PI: Global<f32> = crate::rdata::HALF_PI;
-const K_M0_05: Global<f32> = crate::rdata::MINUS_ONE_TWENTIETH;
-const K_DEG2RAD: Global<f32> = crate::rdata::DEG_TO_RAD;
-const K_QUARTER_PI: Global<f32> = crate::rdata::QUARTER_PI;
-const K_1_14: Global<f32> = crate::rdata::ONE_FOURTEENTH;
-const K_0_0125: Global<f32> = crate::rdata::ONE_EIGHTIETH;
+const K_0_5: Global<f32> = sa_core::rdata::HALF;
+const K_4: Global<f32> = sa_core::rdata::FOUR;
+const K_0_9: Global<f32> = sa_core::rdata::NINE_TENTHS;
+const K_0_3: Global<f32> = sa_core::rdata::THREE_TENTHS;
+const K_0_05: Global<f32> = sa_core::rdata::ONE_TWENTIETH;
+const K_M0_9: Global<f32> = sa_core::rdata::MINUS_NINE_TENTHS;
+const K_PI: Global<f32> = sa_core::rdata::PI;
+const K_0_6: Global<f32> = sa_core::rdata::THREE_FIFTHS;
+const K_0_4: Global<f32> = sa_core::rdata::TWO_FIFTHS;
+const K_0_35: Global<f32> = sa_core::rdata::SEVEN_TWENTIETHS;
+const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
+const K_M0_05: Global<f32> = sa_core::rdata::MINUS_ONE_TWENTIETH;
+const K_DEG2RAD: Global<f32> = sa_core::rdata::PI_OVER_180;
+const K_QUARTER_PI: Global<f32> = sa_core::rdata::QUARTER_PI;
+const K_1_14: Global<f32> = sa_core::rdata::ONE_FOURTEENTH;
+const K_0_0125: Global<f32> = sa_core::rdata::ONE_EIGHTIETH;
 const K_1_1: Global<f32> = crate::data::ONE_POINT_ONE;
 const K_0_92: Global<f32> = crate::data::ZERO_POINT_NINE_TWO;
 const K_ALPHA_MIN: Global<f32> = crate::data::F32_BFC7F1E7;

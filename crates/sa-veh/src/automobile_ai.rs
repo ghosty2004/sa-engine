@@ -3,7 +3,8 @@
 //! bytes; gta-reversed as a structural guide only.
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{HALF, MINUS_ONE, ONE_OVER_128, ZERO_POINT_0007, ZERO_POINT_002, ZERO_POINT_005_87102C, ZERO_POINT_3, ZERO_POINT_4};
+use crate::rdata::{SEVEN_TEN_THOUSANDTHS, ONE_OVER_200_87102C};
+use sa_core::rdata::{HALF, MINUS_ONE, ONE_OVER_128, ONE_OVER_500, THREE_TENTHS, TWO_FIFTHS};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use crate::views::{AutomobileFlags};
@@ -206,12 +207,12 @@ impl Automobile {
                         .fsub(gsand)
                         .fmul_m(self.mass().read())
                         .fmul_m(g::<f32>(TIME_STEP).read())
-                        .fmul_m(ZERO_POINT_005_87102C.get())
+                        .fmul_m(ONE_OVER_200_87102C.get())
                         .fchs()
                 } else {
                     x(g::<f32>(TIME_STEP).read())
                         .fmul_m(self.mass().read())
-                        .fmul_m(ZERO_POINT_005_87102C.get())
+                        .fmul_m(ONE_OVER_200_87102C.get())
                         .fchs()
                 };
                 let mut out = CVector::default();
@@ -361,7 +362,7 @@ fn centre_of_mass(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>) {
     };
     if flags.read() & 1 != 0 || g::<u8>(0x96_914C).read() != 0 {
         let z = ld(this, 0x878)
-            .fmul_m(ZERO_POINT_3.get())
+            .fmul_m(THREE_TENTHS.get())
             .fsub_m(rd::<f32>(this, 0x898));
         wr::<f32>(this, 0xAC, z.to_f32());
         return;
@@ -388,7 +389,7 @@ fn centre_of_mass(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>) {
         let h = rd::<GPtr<u8>>(this, 0x384);
         let z = ld(col, 8)
             .fsub_m(rd::<f32>(h, 0x1C))
-            .fmul_m(ZERO_POINT_4.get())
+            .fmul_m(TWO_FIFTHS.get())
             .fadd_m(rd::<f32>(h, 0x1C));
         wr::<f32>(this, 0xAC, z.to_f32());
     }
@@ -483,7 +484,7 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
     let sub = rd::<u32>(this, 0x594);
     if t > 500 && sub != 3 && sub != 4 {
         let v = (t - 500).min(1000);
-        let mut lean = xi(v as i32).fmul_m(ZERO_POINT_002.get()).to_f32();
+        let mut lean = xi(v as i32).fmul_m(ONE_OVER_500.get()).to_f32();
         let m = rd::<GPtr<u8>>(this, 0x14);
         if !le(ld(m, 0x28), c(0xBECC_CCCD)) && !pad.is_null() {
             if le(ld(m, 8), X87::zero()) {
@@ -523,7 +524,7 @@ fn air_control(this: GPtr<u8>, pad: GPtr<u8>, sub: u32) {
         f32::from_bits(0x3B23_D70A)
     } else {
         st0(get_fat_and_muscle_modifier(0xE))
-            .fmul_m(ZERO_POINT_0007.get())
+            .fmul_m(SEVEN_TEN_THOUSANDTHS.get())
             .to_f32()
     };
     let r = c(0x453B_8000).fdiv_m(rd::<f32>(this, 0x90)).to_f32();

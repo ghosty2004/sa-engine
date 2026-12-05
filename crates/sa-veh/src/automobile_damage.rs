@@ -3,7 +3,8 @@
 //! guide only. Where they differ, the bytes win (noted on the hook).
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{EIGHT_HUNDRED, FIFTEEN, FOUR, HALF, ONE_HUNDRED, ONE_OVER_1500, ONE_TWELFTH, QUARTER, SEVEN, THIRTY, TWENTY_FIVE, TWO_THIRDS, ZERO_POINT_333, ZERO_POINT_6};
+use crate::rdata::{ONE_OVER_1500, TWO_THIRDS, ZERO_POINT_333};
+use sa_core::rdata::{EIGHT_HUNDRED, FIFTEEN, FOUR, HALF, HUNDRED, ONE_TWELFTH, QUARTER, SEVEN, THIRTY, TWENTY_FIVE, THREE_FIFTHS};
 use sa_core::views::{MatrixLink};
 use crate::views::{AutomobileFlags};
 use sa_core::view::View;
@@ -302,7 +303,7 @@ fn damage_effects(
         }
     }
     if rd::<u8>(this, 0x36) & 0xF8 == 0 && !le(x(*dmg), c(0x4248_0000)) {
-        let mut f = x(*dmg).fdiv_m(rd::<f32>(this, 0x8C)).fmul_m(EIGHT_HUNDRED.get()).fadd_m(ONE_HUNDRED.get());
+        let mut f = x(*dmg).fdiv_m(rd::<f32>(this, 0x8C)).fmul_m(EIGHT_HUNDRED.get()).fadd_m(HUNDRED.get());
         if !ge(c(0x437A_0000), f) {
             f = c(0x437A_0000);
         }
@@ -342,7 +343,7 @@ fn damage_effects(
     let mut d = x(*dmg)
         .fsub_m(threshold)
         .fmul_m(rd::<f32>(h, 0xC8))
-        .fmul_m(ZERO_POINT_6.get())
+        .fmul_m(THREE_FIFTHS.get())
         .fmul_m(factor)
         .to_f32();
     let model = rd::<u16>(this, 0x22);

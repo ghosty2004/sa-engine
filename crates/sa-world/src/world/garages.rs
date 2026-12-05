@@ -4,7 +4,7 @@
 use sa_core::abi::HookReg;
 use sa_core::field::{g, rd, wr};
 use sa_core::mem::{GPtr, Global};
-use sa_core::rdata::{self, F32_0};
+use sa_core::rdata::{self, ZERO};
 use sa_core::timer::FRAME_COUNTER;
 use sa_core::view::{Array, Field};
 use sa_core::{hook, orig};
@@ -84,12 +84,12 @@ pub const GARAGE_HANGAR_AT400: u8 = 44;
 pub const GARAGE_HANGAR_ABANDONED_AIRPORT: u8 = 45;
 
 /// Door travel per time step unit: the hangars' slow doors, every other garage's.
-pub const HANGAR_DOOR_OPEN_SPEED: Global<f32> = rdata::F32_0_0011;
-pub const DOOR_OPEN_SPEED: Global<f32> = rdata::F32_0_011;
-pub const HANGAR_DOOR_CLOSE_SPEED: Global<f32> = rdata::F32_0_0013;
-pub const DOOR_CLOSE_SPEED: Global<f32> = rdata::F32_0_013;
+pub const HANGAR_DOOR_OPEN_SPEED: Global<f32> = rdata::ELEVEN_TEN_THOUSANDTHS;
+pub const DOOR_OPEN_SPEED: Global<f32> = rdata::ELEVEN_THOUSANDTHS;
+pub const HANGAR_DOOR_CLOSE_SPEED: Global<f32> = rdata::THIRTEEN_TEN_THOUSANDTHS;
+pub const DOOR_CLOSE_SPEED: Global<f32> = rdata::THIRTEEN_THOUSANDTHS;
 /// How far (on x or y) the camera must be from a garage for the far tidy-up.
-const TIDY_UP_DISTANCE: Global<f32> = rdata::F32_40;
+const TIDY_UP_DISTANCE: Global<f32> = rdata::FORTY;
 
 /// The model info special type of a garage door.
 const SPECIAL_GARAGE_DOOR: u16 = 7;
@@ -256,11 +256,11 @@ impl Garage {
         let dx = x(px).fsub_m(self.base().x().read());
         let dxf = dx.to_f32();
         let t1 = dx.fmul_m(self.front().x().read()).fadd(x(dy).fmul_m(self.front().y().read()));
-        if !t1.fcom(x(F32_0.get())).test_parity(0x05) || !t1.fcom(x(self.front_length().read())).test_any(0x41) {
+        if !t1.fcom(x(ZERO.get())).test_parity(0x05) || !t1.fcom(x(self.front_length().read())).test_any(0x41) {
             return 0;
         }
         let t2 = x(dxf).fmul_m(self.side().x().read()).fadd(x(dy).fmul_m(self.side().y().read()));
-        if !t2.fcom(x(F32_0.get())).test_parity(0x05) || !t2.fcom(x(self.side_length().read())).test_any(0x41) {
+        if !t2.fcom(x(ZERO.get())).test_parity(0x05) || !t2.fcom(x(self.side_length().read())).test_any(0x41) {
             return 0;
         }
         1
@@ -435,7 +435,7 @@ pub fn all_resprays_close_or_open(open: u8) {
 /// when negative), compared with 40: true when above (`TidyUpGarage`).
 fn far_on_axis(cam: GPtr<f32>, k: i32, bound: Field<f32>) -> bool {
     let d = x(cam.wrapping_index(k).read()).fsub_m(bound.read());
-    let a = if !d.fcom(x(F32_0.get())).test_parity(0x05) { d.fchs() } else { d };
+    let a = if !d.fcom(x(ZERO.get())).test_parity(0x05) { d.fchs() } else { d };
     !a.fcom(x(TIDY_UP_DISTANCE.get())).test_any(0x41)
 }
 

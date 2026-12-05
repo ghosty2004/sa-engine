@@ -789,9 +789,7 @@ use sa_world::world::stats_travel::above as jne_greater;
 use crate::views::Camera;
 use sa_core::views::{Matrix, Vector};
 use sa_core::view::View;
-use crate::data::{
-    CAM_AXIS_SNAP, CAM_POS_SNAP, MOUSE_ACCEL_VERTICAL, PRE_MIRROR_MAT, VEHICLE_SPEED_FOR_CAM_COLLISION,
-};
+use crate::data::{CAM_AXIS_SNAP, CAM_POS_SNAP, MOUSE_ACCEL_VERTICAL, PRE_MIRROR_MAT, VEHICLE_SPEED_FOR_CAM_COLLISION};
 use sa_core::platform::{RS_MAXIMUM_HEIGHT, RS_MAXIMUM_WIDTH};
 use sa_core::common::DRAW_FOV;
 use sa_core::timer::FRAME_COUNTER;

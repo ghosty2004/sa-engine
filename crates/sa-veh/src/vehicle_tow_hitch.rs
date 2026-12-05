@@ -2,7 +2,8 @@
 //! the trailer / monster truck constructors. Ported from the 1.0 US bytes; gta-reversed as a reading
 //! aid (the bytes win).
 
-use crate::rdata::{HALF, MINUS_ZERO_POINT_05_871C20};
+use crate::rdata::{MINUS_ONE_TWENTIETH_871C20};
+use sa_core::rdata::{HALF};
 use sa_world::views::{Vehicle};
 use crate::views::{AutomobileFlags};
 use sa_core::view::View;
@@ -69,7 +70,7 @@ impl Trailer {
         if check == 0 && mi != 0x25E && mi != 0x25F {
             return 0;
         }
-        let y = x(rd::<f32>(col_box(self.into()), 0x4)).fsub_m(MINUS_ZERO_POINT_05_871C20.get()).to_f32();
+        let y = x(rd::<f32>(col_box(self.into()), 0x4)).fsub_m(MINUS_ONE_TWENTIETH_871C20.get()).to_f32();
         hitch(self.into(), out, y);
         1
     }

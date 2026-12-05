@@ -267,12 +267,8 @@ use sa_world::world::common::entity_pos as pos_of;
 use crate::views::Cam;
 use sa_core::views::Vector;
 use sa_core::view::View;
-use crate::data::{
-    CAMERA_ATTACHED_ANGLE, CAMERA_LOOKING_AT_VECTOR, CAMERA_MOVE_CAM_TO_AVOID_GEOM, CAMERA_TIME_LAST_CHANGE,
-    DO_RENDER_SHADOWS, LOOK_AT_ANGLE, MINUS_HALF, MINUS_ONE, MINUS_ONE_FIFTH, MINUS_ZERO_POINT_EIGHT,
-    MINUS_ZERO_POINT_THREE, ONE, ONE_FIFTH_8CC7E0, ONE_FIFTH_8CCC6C, UW_A, UW_ALPHA, UW_B, UW_COLOUR_CAP,
-    UW_G, UW_R, WATER_B, WATER_G, ZERO_POINT_THREE, ZERO_POINT_THREE_THREE,
-};
+use crate::data::{CAMERA_ATTACHED_ANGLE, CAMERA_LOOKING_AT_VECTOR, CAMERA_MOVE_CAM_TO_AVOID_GEOM, CAMERA_TIME_LAST_CHANGE, DO_RENDER_SHADOWS, LOOK_AT_ANGLE, MINUS_HALF, MINUS_ONE_FIFTH, MINUS_ZERO_POINT_EIGHT, MINUS_ZERO_POINT_THREE, ONE_FIFTH_8CC7E0, ONE_FIFTH_8CCC6C, UW_A, UW_ALPHA, UW_B, UW_COLOUR_CAP, UW_G, UW_R, WATER_B, WATER_G, ZERO_POINT_THREE_THREE};
+use sa_core::rdata::{MINUS_ONE, ONE, THREE_TENTHS};
 
 #[hook]
 impl Cam {
@@ -569,7 +565,7 @@ impl Cam {
             let mut pp = V3([0; 3]);
             let driver = rd::<GPtr<u8>>((ent()).ptr(), 0x460);
             if driver.is_null() {
-                let z = x(ZERO_POINT_THREE.get()).fadd(x(ZERO_POINT_THREE.get())).fadd_m(src.z().read());
+                let z = x(THREE_TENTHS.get()).fadd(x(THREE_TENTHS.get())).fadd_m(src.z().read());
                 src.z().write(f32_of(z));
             } else {
                 ped_get_bone_position(driver, pp.p(), 5, 1);
@@ -592,7 +588,7 @@ impl Cam {
                 let fz = f32_of(x(k8).fmul_m(rd::<f32>(fwd, 8)));
                 let px = f32_of(x(k8).fmul_m(rd::<f32>(fwd, 0)).fadd_m(pp.f(0)));
                 let py = f32_of(x(k8).fmul_m(rd::<f32>(fwd, 4)).fadd_m(pp.f(1)));
-                let pz = f32_of(x(fz).fadd_m(pp.f(2)).fadd_m(ZERO_POINT_THREE.get()));
+                let pz = f32_of(x(fz).fadd_m(pp.f(2)).fadd_m(THREE_TENTHS.get()));
                 pp.0 = [px.to_bits(), py.to_bits(), pz.to_bits()];
                 if rd::<i16>(b.ptr(), 0x22) == 0x1AE {
                     let k2 = ONE_FIFTH_8CCC6C.get();

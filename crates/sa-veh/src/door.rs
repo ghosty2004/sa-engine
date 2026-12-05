@@ -5,7 +5,7 @@ use sa_core::hook;
 use sa_math::x87::X87;
 
 use crate::common::x;
-use crate::rdata::{HALF_F64, ONE, ZERO};
+use sa_core::rdata::{HALF_F64, ONE, ZERO};
 use crate::views::{BouncingPanel, Door};
 
 const DOOR_STATE_OPENING: u8 = 1;

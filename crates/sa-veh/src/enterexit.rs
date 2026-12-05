@@ -7,7 +7,7 @@
 //! 11 rear right, 18 (rear doors of the Rhino/van style cars).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{ZERO};
+use sa_core::rdata::{ZERO};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};

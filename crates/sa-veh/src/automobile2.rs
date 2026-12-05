@@ -3,7 +3,8 @@
 //! Ported from the 1.0 US bytes; gta-reversed `Automobile.cpp` / `DamageManager.cpp` as reading aids.
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{F32_38000000, FORTY, HALF, MINUS_ZERO_POINT_3, ONE, ONE_870FD0, ONE_OVER_32767, ONE_POINT_5_8710C4, QUARTER_8710B0, ZERO, ZERO_POINT_15_8710BC, ZERO_POINT_2, ZERO_POINT_2_8710B8, ZERO_POINT_3_871030, ZERO_POINT_3_8710B4, ZERO_POINT_3_8710C0, ZERO_POINT_3_8710C8, ZERO_POINT_4, ZERO_POINT_7};
+use crate::rdata::{ONE_870FD0, ONE_AND_A_HALF_8710C4, QUARTER_8710B0, THREE_TWENTIETHS_8710BC, ONE_FIFTH_8710B8, THREE_TENTHS_871030, THREE_TENTHS_8710B4, THREE_TENTHS_8710C0, THREE_TENTHS_8710C8};
+use sa_core::rdata::{ONE_OVER_32768, FORTY, HALF, MINUS_THREE_TENTHS, ONE, ONE_OVER_32767, ZERO, ONE_FIFTH, TWO_FIFTHS, SEVEN_TENTHS};
 use sa_core::view::View;
 use crate::views::{Automobile};
 use sa_world::views::{Vehicle};
@@ -211,8 +212,8 @@ impl Automobile {
                 let r = rand_at(0x6B13F9);
                 let v = xi(r)
                     .fmul_m(ONE_OVER_32767.get())
-                    .fmul_m(MINUS_ZERO_POINT_3.get())
-                    .fsub_m(ZERO_POINT_2.get());
+                    .fmul_m(MINUS_THREE_TENTHS.get())
+                    .fsub_m(ONE_FIFTH.get());
                 bouncing_panel_set(
                     self.ptr().byte_add(0x6AC + 0x20 * k),
                     node as u32,
@@ -464,7 +465,7 @@ impl Automobile {
             }
             if dm_get_wheel_status(dm, (i as i32) as u32) == 1 {
                 let r = rand_at(0x6A4875);
-                let a = xi(r & 0xFFFF).fmul_m(F32_38000000.get());
+                let a = xi(r & 0xFFFF).fmul_m(ONE_OVER_32768.get());
                 let b = x(s).fmul_m(FORTY.get());
                 let n = (b.ftol() as u32 & 0xFFFF) as i32 + 0x62;
                 if (a.fmul(xi(n)).ftol() as u32 as i32) >= 100 {
@@ -488,19 +489,19 @@ impl Automobile {
             {
                 let hf = self.handling_flags_int_value().read() as u32;
                 let k = if hf & 0x20_0000 != 0 {
-                    ZERO_POINT_15_8710BC.get()
+                    THREE_TWENTIETHS_8710BC.get()
                 } else if hf & 0x10_0000 != 0 {
-                    ZERO_POINT_2_8710B8.get()
+                    ONE_FIFTH_8710B8.get()
                 } else {
-                    ZERO_POINT_3_8710B4.get()
+                    THREE_TENTHS_8710B4.get()
                 };
-                let m = ZERO_POINT_7.get();
+                let m = SEVEN_TENTHS.get();
                 let q = x(s)
-                    .fdiv_m(ZERO_POINT_3_871030.get())
+                    .fdiv_m(THREE_TENTHS_871030.get())
                     .fmul_m(m)
                     .fsubr_m(ONE.get());
                 let q = q.fsub(x(g::<f32>(0xC81308).read()).fmul_m(m));
-                let floor_q = ZERO_POINT_4.get();
+                let floor_q = TWO_FIFTHS.get();
                 let q = if jne_mask(x(floor_q), q, 0x41) {
                     q
                 } else {
@@ -524,8 +525,8 @@ impl Automobile {
             let w = rd::<f32>(mi, if i == 0 || i == 2 { 0x40 } else { 0x44 });
             let mut w2 = x(w)
                 .fmul_m(HALF.get())
-                .fdivr_m(ONE_POINT_5_8710C4.get());
-            let c8 = ZERO_POINT_3_8710C8.get();
+                .fdivr_m(ONE_AND_A_HALF_8710C4.get());
+            let c8 = THREE_TENTHS_8710C8.get();
             if !jne_mask(x(s), x(c8), 0x41) {
                 w2 = w2.fmul(x(s).fdiv_m(c8));
             }
@@ -548,9 +549,9 @@ impl Automobile {
             };
             if reduce {
                 let v = comp()
-                    .fmul_m(ZERO_POINT_3_8710C0.get())
+                    .fmul_m(THREE_TENTHS_8710C0.get())
                     .fsubr_m(rd::<f32>(self.into(), r_off));
-                let lo = ZERO_POINT_2.get();
+                let lo = ONE_FIFTH.get();
                 let v = if v.fcom(x(lo)).test_any(0x41) { x(lo) } else { v };
                 wr::<f32>(self.into(), r_off, f32_of(v));
             }

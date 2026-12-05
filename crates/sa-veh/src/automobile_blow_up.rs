@@ -1,7 +1,7 @@
 //! `CAutomobile::BlowUpCar`. Ported from the 1.0 US bytes; gta-reversed as a
 //! reading aid (the bytes win).
 
-use crate::rdata::{HALF, TEN, ZERO_POINT_13};
+use sa_core::rdata::{HALF, TEN, THIRTEEN_HUNDREDTHS};
 use sa_core::views::{MatrixLink};
 use crate::views::{AutomobileFlags};
 use sa_core::view::View;
@@ -66,7 +66,7 @@ impl Automobile {
             g::<u8>(0xB7_CB8C).write(0);
         }
         self.info().status().set(5);
-        self.move_speed().z().write(f32_of(x(self.move_speed().z().read()).fadd_m(ZERO_POINT_13.get())));
+        self.move_speed().z().write(f32_of(x(self.move_speed().z().read()).fadd_m(THIRTEEN_HUNDREDTHS.get())));
         self.physical_flags().update(|f| f | PhysicalFlags::RENDER_SCORCHED);
         self.time_when_blowed_up().write(g::<u32>(0xB7_CB84).read());
         clump_set_flags_7322f0(self.rw_object().read(), 0x4000);
@@ -159,7 +159,7 @@ impl Bike {
         if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
             return;
         }
-        let z = f32_of(x(self.move_speed().z().read()).fadd_m(ZERO_POINT_13.get()));
+        let z = f32_of(x(self.move_speed().z().read()).fadd_m(THIRTEEN_HUNDREDTHS.get()));
         self.move_speed().z().write(z);
         self.info().status().set(5);
         self.physical_flags().update(|f| f | PhysicalFlags::RENDER_SCORCHED);
@@ -213,7 +213,7 @@ impl Automobile {
         }
         let detach = detach as u8 != 0;
         if !detach {
-            self.move_speed().z().write(f32_of(x(self.move_speed().z().read()).fadd_m(ZERO_POINT_13.get())));
+            self.move_speed().z().write(f32_of(x(self.move_speed().z().read()).fadd_m(THIRTEEN_HUNDREDTHS.get())));
         }
         self.info().status().set(5);
         self.physical_flags().update(|f| f | PhysicalFlags::RENDER_SCORCHED);

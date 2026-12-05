@@ -1,7 +1,8 @@
 //! Vehicle light and particle effects. Ported from the
 //! 1.0 US bytes; gta-reversed as a reading aid. Where they differ, the bytes win.
 
-use crate::rdata::{HALF, MINUS_HALF_PI, ONE, THIRTY_TWO, THREE, THREE_87104C, TWO, ZERO_POINT_15, ZERO_POINT_3, ZERO_POINT_7};
+use crate::rdata::{THREE_87104C};
+use sa_core::rdata::{HALF, MINUS_HALF_PI, ONE, THIRTY_TWO, THREE, TWO, THREE_TWENTIETHS, THREE_TENTHS, SEVEN_TENTHS};
 use sa_core::view::View;
 use crate::views::{Automobile};
 use sa_world::views::{Vehicle};
@@ -82,7 +83,7 @@ pub fn vehicle_do_head_light_beam(this: Vehicle, light_id: u32, mat: GPtr<u8>, i
         rw_render_state_set(s, v);
     }
     let alpha = ftol32(x(dot).fabs().fsubr_m(ONE.get()).fmul_m(THIRTY_TWO.get())) as u8;
-    let angle = if this.model_index().read() == 0x212 { x(HALF.get()) } else { x(ZERO_POINT_15.get()) };
+    let angle = if this.model_index().read() == 0x212 { x(HALF.get()) } else { x(THREE_TWENTIETHS.get()) };
     let ux = f32_of(angle.fmul_m(vf(mat, 8)));
     let uy = f32_of(angle.fmul_m(vf(mat, 9)));
     let uz = angle.fmul_m(vf(mat, 10));
@@ -276,7 +277,7 @@ impl Automobile {
             if rear {
                 s = f32_of(x(rd::<f32>(mi, 0x44)).fdiv_m(rd::<f32>(mi, 0x40)).fmul_m(s));
             }
-            xs = x(self.wheel_scale().read()).fmul_m(ZERO_POINT_7.get()).fdivr_m(rd::<f32>(mi, 0x40));
+            xs = x(self.wheel_scale().read()).fmul_m(SEVEN_TENTHS.get()).fdivr_m(rd::<f32>(mi, 0x40));
         } else {
             s = rd::<f32>(mi, if rear { 0x44 } else { 0x40 });
         }
@@ -341,7 +342,7 @@ impl Automobile {
             let r = x(side).fmul_m(rd::<f32>(self.into(), 0x828 + 4 * wheel));
             if st == 1 {
                 let rm = f32_of(r);
-                let z = f32_of(r.fsin().fmul_m(ZERO_POINT_3.get()).fadd_m(a));
+                let z = f32_of(r.fsin().fmul_m(THREE_TENTHS.get()).fadd_m(a));
                 matrix_rotate(mat, rm, 0.0, z);
             } else {
                 matrix_rotate(mat, f32_of(r), 0.0, a);

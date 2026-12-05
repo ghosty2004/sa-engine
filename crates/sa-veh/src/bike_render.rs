@@ -5,7 +5,8 @@
 
 use crate::views::{HandlingData, HandlingModelFlags};
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{DEG_TO_RAD, HALF, MINUS_ONE, MINUS_ZERO_POINT_05, MINUS_ZERO_POINT_05_8714C0, ONE, THREE_QUARTERS, TWENTY_FIVE_POINT_5, ZERO_POINT_02, ZERO_POINT_04, ZERO_POINT_05, ZERO_POINT_07, ZERO_POINT_8, ZERO_POINT_9};
+use crate::rdata::{MINUS_ONE_TWENTIETH_871290, MINUS_ONE_TWENTIETH_8714C0, TWENTY_FIVE_POINT_5};
+use sa_core::rdata::{PI_OVER_180, HALF, MINUS_ONE, ONE, THREE_QUARTERS, ONE_FIFTIETH, ONE_OVER_25, ONE_TWENTIETH, SEVEN_HUNDREDTHS, FOUR_FIFTHS, NINE_TENTHS};
 use sa_core::view::View;
 use crate::views::{Bike, Bmx};
 use sa_world::views::{Vehicle};
@@ -297,7 +298,7 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
         let s = ld(this, 0x648)
             .fsin()
             .fmul_m(rd::<f32>(col, 8))
-            .fmul_m(ZERO_POINT_8.get());
+            .fmul_m(FOUR_FIFTHS.get());
         let cp = this.byte_add(0x660 + 0x2C * wheel);
         let m = mat(this);
         let mut from = CVector::new(
@@ -450,7 +451,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
         let dp = ldc.ptr();
         matrix_set_unity(dp);
         matrix_update_rw(dp);
-        let a = ld(mi, 0x58).fmul_m(DEG_TO_RAD.get());
+        let a = ld(mi, 0x58).fmul_m(PI_OVER_180.get());
         let mut axis = CVector::new(0.0, a.fsin().to_f32(), a.fcos().fchs().to_f32());
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(gp(&mut axis)));
         let mut q = [0f32; 4];
@@ -514,7 +515,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
             mp,
             r,
             0.0,
-            x(r).fsin().fmul_m(ZERO_POINT_05.get()).to_f32(),
+            x(r).fsin().fmul_m(ONE_TWENTIETH.get()).to_f32(),
         );
     } else {
         matrix_set_rotate_x(mp, rd::<f32>(this, 0x750));
@@ -532,7 +533,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
             mp,
             r,
             0.0,
-            x(r).fsin().fmul_m(ZERO_POINT_07.get()).to_f32(),
+            x(r).fsin().fmul_m(SEVEN_HUNDREDTHS.get()).to_f32(),
         );
     } else {
         matrix_set_rotate_x(mp, rd::<f32>(this, 0x754));
@@ -547,13 +548,13 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
         s.z = c(F1)
             .fsub(cl)
             .fmul_m(rd::<f32>(col, 8))
-            .fmul_m(ZERO_POINT_9.get())
+            .fmul_m(NINE_TENTHS.get())
             .to_f32();
         matrix_set_rotate_x(
             mp,
             ld(this, 0x648)
                 .fabs()
-                .fmul_m(MINUS_ZERO_POINT_05.get())
+                .fmul_m(MINUS_ONE_TWENTIETH_871290.get())
                 .to_f32(),
         );
         matrix_rotate_y(mp, rd::<f32>(this, 0x648));
@@ -613,7 +614,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
         let dp = ldc.ptr();
         matrix_set_unity(dp);
         matrix_update_rw(dp);
-        let a = ld(mi, 0x58).fmul_m(DEG_TO_RAD.get());
+        let a = ld(mi, 0x58).fmul_m(PI_OVER_180.get());
         let mut axis = CVector::new(0.0, a.fsin().to_f32(), a.fcos().fchs().to_f32());
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(gp(&mut axis)));
         let mut q = [0f32; 4];
@@ -679,7 +680,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
             mp,
             r,
             0.0,
-            x(r).fsin().fmul_m(ZERO_POINT_02.get()).to_f32(),
+            x(r).fsin().fmul_m(ONE_FIFTIETH.get()).to_f32(),
         );
     } else {
         matrix_set_rotate_x(mp, rd::<f32>(this, 0x750));
@@ -697,7 +698,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
             mp,
             r,
             0.0,
-            x(r).fsin().fmul_m(ZERO_POINT_04.get()).to_f32(),
+            x(r).fsin().fmul_m(ONE_OVER_25.get()).to_f32(),
         );
     } else {
         matrix_set_rotate_x(mp, rd::<f32>(this, 0x754));
@@ -725,14 +726,14 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
         s.z = c(F1)
             .fsub(cl)
             .fmul_m(rd::<f32>(col, 8))
-            .fmul_m(ZERO_POINT_9.get())
+            .fmul_m(NINE_TENTHS.get())
             .fadd_m(lift)
             .to_f32();
         matrix_set_rotate_x(
             mp,
             ld(this, 0x648)
                 .fabs()
-                .fmul_m(MINUS_ZERO_POINT_05_8714C0.get())
+                .fmul_m(MINUS_ONE_TWENTIETH_8714C0.get())
                 .fadd_m(pitch)
                 .to_f32(),
         );

@@ -3,7 +3,8 @@
 //! as a structural guide only (the node walk, the station flags and the buoyancy force slot differ;
 //! the bytes win).
 
-use crate::rdata::{HALF, MINUS_ONE, MINUS_THIRTY, ONE, ONE_EIGHTH, ONE_OVER_256, ONE_THIRD, THIRTY, TWO_HUNDRED_FIFTY_FIVE, TWO_PI, ZERO_POINT_002, ZERO_POINT_006, ZERO_POINT_008, ZERO_POINT_02, ZERO_POINT_05, ZERO_POINT_95};
+use crate::rdata::{ONE_OVER_125};
+use sa_core::rdata::{HALF, MINUS_ONE, MINUS_THIRTY, ONE, ONE_EIGHTH, ONE_OVER_256, ONE_THIRD, THIRTY, TWO_HUNDRED_FIFTY_FIVE, TWO_PI, ONE_OVER_500, THREE_FIVE_HUNDREDTHS, ONE_FIFTIETH, ONE_TWENTIETH, NINETEEN_TWENTIETHS};
 use sa_core::view::View;
 use crate::views::{Train};
 use sa_core::abi::HookReg;
@@ -278,7 +279,7 @@ fn front_carriage(this: GPtr<u8>, count: i32, nodes: GPtr<u8>) {
     let v = ld(this, 0x5B0)
         .fmul_m(ONE_OVER_256.get())
         .fmul_m(ts())
-        .fmul_m(ZERO_POINT_002.get())
+        .fmul_m(ONE_OVER_500.get())
         .fdiv(nf)
         .fadd_m(rd::<f32>(this, 0x5A4))
         .to_f32();
@@ -287,7 +288,7 @@ fn front_carriage(this: GPtr<u8>, count: i32, nodes: GPtr<u8>) {
         let b = ld(this, 0x5B4)
             .fmul_m(ONE_OVER_256.get())
             .fmul_m(ts())
-            .fmul_m(ZERO_POINT_006.get())
+            .fmul_m(THREE_FIVE_HUNDREDTHS.get())
             .fdiv(nf)
             .to_f32();
         if !ge(absx(x(v)), x(b)) {
@@ -319,7 +320,7 @@ fn front_carriage(this: GPtr<u8>, count: i32, nodes: GPtr<u8>) {
         return;
     }
     let lim = g::<f32>(0x8D_4944).read();
-    if !le(absx(ld(this, 0x5A4)), x(lim).fmul_m(ZERO_POINT_95.get())) {
+    if !le(absx(ld(this, 0x5A4)), x(lim).fmul_m(NINETEEN_TWENTIETHS.get())) {
         start_shake(get_pad(0), 300, 0x46, 0);
         let p = rv(pos_ptr(this), 0);
         cam_shake(
@@ -434,7 +435,7 @@ fn station_schedule(this: GPtr<u8>, dl: u8) {
         x(cruise)
     };
     let v = target
-        .fmul_m(ZERO_POINT_02.get())
+        .fmul_m(ONE_FIFTIETH.get())
         .fsub_m(rd::<f32>(this, 0x5A4));
     let one = c(0x3F80_0000);
     if !le(v, X87::zero()) {
@@ -809,9 +810,9 @@ fn derailed(this: GPtr<u8>, old: CVector) {
     };
     let k = x(step)
         .fmul_m(rd::<f32>(this, 0x8C))
-        .fmul_m(ZERO_POINT_008.get())
+        .fmul_m(ONE_OVER_125.get())
         .fdivr_m(force.z)
-        .fmul_m(ZERO_POINT_05.get())
+        .fmul_m(ONE_TWENTIETH.get())
         .fsubr_m(ONE.get());
     let p = pow(k, x(ts()));
     for off in (0x44isize..0x5C).step_by(4) {

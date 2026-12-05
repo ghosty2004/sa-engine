@@ -23,8 +23,9 @@ use sa_math::x87::Cmp;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static SWIM_DECAY_DEAD_ZONE_LOW @ 0x86C310: f32 = -0.01;
 }
+
+pub const SWIM_DECAY_DEAD_ZONE_LOW: Global<f32> = sa_core::rdata::MINUS_ONE_HUNDREDTH;
 
 const TURN_INPUT_SCALE: Global<f32> = rdata::TEN;
 const SWIM_DECAY_DEAD_ZONE_HIGH: Global<f32> = rdata::ONE_HUNDREDTH;

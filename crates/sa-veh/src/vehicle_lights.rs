@@ -4,7 +4,8 @@
 
 use crate::views::{HandlingData};
 use sa_world::views::{HandlingFlags};
-use crate::rdata::{FOUR, HALF, ONE, ONE_HUNDRED_FIFTY, ONE_HUNDRED_NINETY_FIVE, ONE_OVER_150, TWO_HUNDRED_FIFTY_FIVE, ZERO_POINT_01_871E2C, ZERO_POINT_3};
+use crate::rdata::{ONE_HUNDRED_NINETY_FIVE, ONE_HUNDREDTH_871E2C};
+use sa_core::rdata::{FOUR, HALF, ONE, ONE_HUNDRED_FIFTY, ONE_OVER_150, TWO_HUNDRED_FIFTY_FIVE, THREE_TENTHS};
 use crate::views::{Automobile};
 use sa_world::views::{VehicleRenderLightsFlags};
 use sa_core::view::View;
@@ -127,7 +128,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
         if rd::<u8>(this.into(), 0x428) & 0x40 == 0 && !flash && has_valid_45c(this.into()) as u8 == 0 {
             if !le(x(Automobile::from(this.ptr()).prop_rotate().read()), X87::zero()) {
                 let v = x(ts)
-                    .fmul_m(ZERO_POINT_01_871E2C.get())
+                    .fmul_m(ONE_HUNDREDTH_871E2C.get())
                     .fsubr_m(Automobile::from(this.ptr()).prop_rotate().read())
                     .to_f32();
                 let r = X87::from_f64_exact(max_f(0.0, v).to_f64());
@@ -135,7 +136,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
             }
         } else {
             let mut v = x(ts)
-                .fmul_m(ZERO_POINT_01_871E2C.get())
+                .fmul_m(ONE_HUNDREDTH_871E2C.get())
                 .fadd_m(Automobile::from(this.ptr()).prop_rotate().read());
             let k = c(0x3F32_B8C3);
             if !ge(k, v) {
@@ -382,7 +383,7 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
             0,
         );
     }
-    let mut s = x(facing).fmul_m(HALF.get()).fadd_m(ZERO_POINT_3.get());
+    let mut s = x(facing).fmul_m(HALF.get()).fadd_m(THREE_TENTHS.get());
     let mut size = x(dist)
         .fmul_m(ONE_OVER_150.get())
         .fsubr_m(ONE.get())

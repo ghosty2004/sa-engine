@@ -2,7 +2,7 @@
 //! test and the fixed machine gun trigger. Ported from the 1.0 US bytes; gta-reversed as a reading
 //! aid (the bytes win).
 
-use crate::rdata::{PI};
+use sa_core::rdata::{PI};
 use sa_core::view::View;
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};

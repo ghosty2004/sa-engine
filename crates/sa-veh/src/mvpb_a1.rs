@@ -4,7 +4,8 @@
 
 use crate::views::{HandlingData};
 use sa_world::views::{HandlingFlags};
-use crate::rdata::{FIFTY, FIVE_HUNDRED, FORTY, HALF, MINUS_ONE_THOUSAND_SEVENTY_THREE, MINUS_SIX_HUNDRED_SEVENTY_FIVE, MINUS_ZERO_POINT_5, ONE, ZERO_POINT_002};
+use crate::rdata::{MINUS_ONE_THOUSAND_SEVENTY_THREE, MINUS_SIX_HUNDRED_SEVENTY_FIVE};
+use sa_core::rdata::{FIFTY, FIVE_HUNDRED, FORTY, HALF, MINUS_HALF, ONE, ONE_OVER_500};
 use sa_core::view::View;
 use sa_world::views::{Ped};
 use crate::views::{Automobile, Train};
@@ -372,7 +373,7 @@ impl Train {
         }
         let total = || g::<f32>(0xC37FEC).read();
         let hi = x(total()).fmul_m(HALF.get());
-        let lo = x(total()).fmul_m(MINUS_ZERO_POINT_5.get());
+        let lo = x(total()).fmul_m(MINUS_HALF.get());
         let fwd = (rd::<u8>(self.into(), 0x5B8) >> 6) & 1 != 0;
         for s in 0..6usize {
             let mut d = x(g::<f32>(0xC38034 + 4 * s).read()).fsub_m(self.current_rail_distance().read());
@@ -402,7 +403,7 @@ impl Train {
             }
         }
         if !x(min).fcom(x(FIVE_HUNDRED.get())).test_parity(0x05) {
-            out.write(f32_of(x(FIVE_HUNDRED.get()).fsub_m(min).fmul_m(ZERO_POINT_002.get()).fsubr_m(ONE.get()).fmul_m(FIFTY.get())));
+            out.write(f32_of(x(FIVE_HUNDRED.get()).fsub_m(min).fmul_m(ONE_OVER_500.get()).fsubr_m(ONE.get()).fmul_m(FIFTY.get())));
         } else {
             out.write(100000.0);
         }

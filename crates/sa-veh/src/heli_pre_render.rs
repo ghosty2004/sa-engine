@@ -2,7 +2,7 @@
 //! reading aid (the bytes win).
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{ONE, THREE_QUARTERS, TWO_POINT_3};
+use sa_core::rdata::{ONE, THREE_QUARTERS, TWO_AND_THREE_TENTHS};
 use sa_core::view::View;
 use crate::views::{Heli};
 use sa_world::views::{Vehicle};
@@ -119,7 +119,7 @@ impl Heli {
             self.rotor_z().write((f32_of(v)) as i32);
         }
         let d = x(ts()).fmul_m(self.wheel_speed().at(1).read());
-        let d = if model == 0x1A1 { d.fdouble() } else { d.fmul_m(TWO_POINT_3.get()) };
+        let d = if model == 0x1A1 { d.fdouble() } else { d.fmul_m(TWO_AND_THREE_TENTHS.get()) };
         self.second_rotor_z().write((f32_of(d.fsubr_m(self.second_rotor_z().read() as f32))) as i32);
         if !jne_mask(x(self.second_rotor_z().read() as f32), x(two_pi), 0x41) {
             let mut v = x(self.second_rotor_z().read() as f32);

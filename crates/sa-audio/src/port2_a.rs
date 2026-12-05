@@ -36,21 +36,21 @@ fn div_of_product(n: f32, a: f32, b: f32) -> f32 {
 /// `__init_g_b5f880` (0x84C0E0): `[0xB5F880] = [0x85EEC0] * [0x858620]`.
 #[hook(addr = 0x84C0E0, conv = cdecl, name = "__init_g_b5f880", expect = "D9 05 C0 EE 85 00")]
 pub fn init_g_b5f880() {
-    let v = x(ONE_TWO_HUNDREDTH.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85EEC0.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B5F880.set(v.to_f32());
 }
 
 /// `__init_g_b5f884` (0x84C100): `[0xB5F884] = [0x858624] / [0x85EEC8]`.
 #[hook(addr = 0x84C100, conv = cdecl, name = "__init_g_b5f884", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b5f884() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY.get());
+    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85EEC8.get());
     UNKNOWN_B5F884.set(v.to_f32());
 }
 
 /// `__init_g_b5f888` (0x84C120): `[0xB5F888] = [0x858628] / [0x85EEC4]`.
 #[hook(addr = 0x84C120, conv = cdecl, name = "__init_g_b5f888", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b5f888() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85EEC4.get());
     UNKNOWN_B5F888.set(v.to_f32());
 }
 
@@ -59,8 +59,8 @@ pub fn init_g_b5f888() {
 pub fn init_g_b5f88c() {
     let v = div_of_product(
         g::<f32>(0x858624).read(),
-        FIFTY.get(),
-        FIFTY.get(),
+        FIFTY_85EEC8.get(),
+        FIFTY_85EEC8.get(),
     );
     UNKNOWN_B5F88C.set(v);
 }
@@ -75,7 +75,7 @@ pub fn init_g_b5f890() {
 /// `__init_g_b5f894` (0x84C180): `[0xB5F894] = [0x858630] / [0x85EEC8]`.
 #[hook(addr = 0x84C180, conv = cdecl, name = "__init_g_b5f894", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b5f894() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY.get());
+    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85EEC8.get());
     UNKNOWN_B5F894.set(v.to_f32());
 }
 
@@ -88,7 +88,7 @@ pub fn init_84c1a0() {
 /// `__init_g_b5f89c` (0x84C1B0): `[0xB5F89C] = [0x85F060] * [0x858620]`.
 #[hook(addr = 0x84C1B0, conv = cdecl, name = "__init_g_b5f89c", expect = "D9 05 60 F0 85 00")]
 pub fn init_g_b5f89c() {
-    let v = x(ONE_TWO_HUNDREDTH_85F060.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F060.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B5F89C.set(v.to_f32());
 }
 
@@ -102,7 +102,7 @@ pub fn init_g_b5f8a0() {
 /// `__init_g_b5f8a4` (0x84C1F0): `[0xB5F8A4] = [0x858628] / [0x85F064]`.
 #[hook(addr = 0x84C1F0, conv = cdecl, name = "__init_g_b5f8a4", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b5f8a4() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F064.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F064.get());
     UNKNOWN_B5F8A4.set(v.to_f32());
 }
 
@@ -134,7 +134,7 @@ pub fn init_g_b5f8b0() {
 /// `__init_g_b61290` (0x84C2B0): `[0xB61290] = [0x85F084] * [0x858620]`.
 #[hook(addr = 0x84C2B0, conv = cdecl, name = "__init_g_b61290", expect = "D9 05 84 F0 85 00")]
 pub fn init_g_b61290() {
-    let v = x(ONE_TWO_HUNDREDTH_85F084.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F084.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B61290.set(v.to_f32());
 }
 
@@ -148,7 +148,7 @@ pub fn init_g_b61294() {
 /// `__init_g_b61298` (0x84C2F0): `[0xB61298] = [0x858628] / [0x85F088]`.
 #[hook(addr = 0x84C2F0, conv = cdecl, name = "__init_g_b61298", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61298() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F088.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F088.get());
     UNKNOWN_B61298.set(v.to_f32());
 }
 
@@ -180,7 +180,7 @@ pub fn init_g_b612a4() {
 /// `__init_g_b612a8` (0x84C370): `[0xB612A8] = [0x85F090] * [0x858620]`.
 #[hook(addr = 0x84C370, conv = cdecl, name = "__init_g_b612a8", expect = "D9 05 90 F0 85 00")]
 pub fn init_g_b612a8() {
-    let v = x(ONE_TWO_HUNDREDTH_85F090.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F090.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B612A8.set(v.to_f32());
 }
 
@@ -194,7 +194,7 @@ pub fn init_g_b612ac() {
 /// `__init_g_b612b0` (0x84C3B0): `[0xB612B0] = [0x858628] / [0x85F094]`.
 #[hook(addr = 0x84C3B0, conv = cdecl, name = "__init_g_b612b0", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b612b0() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F094.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F094.get());
     UNKNOWN_B612B0.set(v.to_f32());
 }
 
@@ -226,7 +226,7 @@ pub fn init_g_b612bc() {
 /// `__init_g_b612c0` (0x84C430): `[0xB612C0] = [0x85F0B0] * [0x858620]`.
 #[hook(addr = 0x84C430, conv = cdecl, name = "__init_g_b612c0", expect = "D9 05 B0 F0 85 00")]
 pub fn init_g_b612c0() {
-    let v = x(ONE_TWO_HUNDREDTH_85F0B0.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F0B0.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B612C0.set(v.to_f32());
 }
 
@@ -240,7 +240,7 @@ pub fn init_g_b612c4() {
 /// `__init_g_b612c8` (0x84C470): `[0xB612C8] = [0x858628] / [0x85F0B4]`.
 #[hook(addr = 0x84C470, conv = cdecl, name = "__init_g_b612c8", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b612c8() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F0B4.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F0B4.get());
     UNKNOWN_B612C8.set(v.to_f32());
 }
 
@@ -278,14 +278,14 @@ pub fn init_84c4f0() {
 /// `__init_g_b612e8` (0x84C520): `[0xB612E8] = [0x85F0F4] * [0x858620]`.
 #[hook(addr = 0x84C520, conv = cdecl, name = "__init_g_b612e8", expect = "D9 05 F4 F0 85 00")]
 pub fn init_g_b612e8() {
-    let v = x(ONE_TWO_HUNDREDTH_85F0F4.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F0F4.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B612E8.set(v.to_f32());
 }
 
 /// `__init_g_b61300` (0x84C540): `[0xB61300] = [0x85F108] * [0x858620]`.
 #[hook(addr = 0x84C540, conv = cdecl, name = "__init_g_b61300", expect = "D9 05 08 F1 85 00")]
 pub fn init_g_b61300() {
-    let v = x(ONE_TWO_HUNDREDTH_85F108.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F108.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B61300.set(v.to_f32());
 }
 
@@ -299,7 +299,7 @@ pub fn init_g_b61304() {
 /// `__init_g_b61308` (0x84C580): `[0xB61308] = [0x858628] / [0x85F10C]`.
 #[hook(addr = 0x84C580, conv = cdecl, name = "__init_g_b61308", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61308() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F10C.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F10C.get());
     UNKNOWN_B61308.set(v.to_f32());
 }
 
@@ -331,7 +331,7 @@ pub fn init_g_b61314() {
 /// `__init_g_b6136c` (0x84C600): `[0xB6136C] = [0x85F178] * [0x858620]`.
 #[hook(addr = 0x84C600, conv = cdecl, name = "__init_g_b6136c", expect = "D9 05 78 F1 85 00")]
 pub fn init_g_b6136c() {
-    let v = x(ONE_TWO_HUNDREDTH_85F178.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F178.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B6136C.set(v.to_f32());
 }
 
@@ -345,7 +345,7 @@ pub fn init_g_b61370() {
 /// `__init_g_b61374` (0x84C640): `[0xB61374] = [0x858628] / [0x85F17C]`.
 #[hook(addr = 0x84C640, conv = cdecl, name = "__init_g_b61374", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61374() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F17C.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F17C.get());
     UNKNOWN_B61374.set(v.to_f32());
 }
 
@@ -377,7 +377,7 @@ pub fn init_g_b61380() {
 /// `__init_g_b6138c` (0x84C6C0): `[0xB6138C] = [0x85F1CC] * [0x858620]`.
 #[hook(addr = 0x84C6C0, conv = cdecl, name = "__init_g_b6138c", expect = "D9 05 CC F1 85 00")]
 pub fn init_g_b6138c() {
-    let v = x(ONE_TWO_HUNDREDTH_85F1CC.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F1CC.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B6138C.set(v.to_f32());
 }
 
@@ -391,7 +391,7 @@ pub fn init_g_b61390() {
 /// `__init_g_b61394` (0x84C700): `[0xB61394] = [0x858628] / [0x85F1D0]`.
 #[hook(addr = 0x84C700, conv = cdecl, name = "__init_g_b61394", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61394() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F1D0.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F1D0.get());
     UNKNOWN_B61394.set(v.to_f32());
 }
 
@@ -472,7 +472,7 @@ pub fn init_g_b613c8() {
 /// `__init_g_b61c1c` (0x84C8E0): `[0xB61C1C] = [0x85F258] * [0x858620]`.
 #[hook(addr = 0x84C8E0, conv = cdecl, name = "__init_g_b61c1c", expect = "D9 05 58 F2 85 00")]
 pub fn init_g_b61c1c() {
-    let v = x(ONE_TWO_HUNDREDTH_85F258.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F258.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B61C1C.set(v.to_f32());
 }
 
@@ -486,7 +486,7 @@ pub fn init_g_b61c20() {
 /// `__init_g_b61c24` (0x84C920): `[0xB61C24] = [0x858628] / [0x85F25C]`.
 #[hook(addr = 0x84C920, conv = cdecl, name = "__init_g_b61c24", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61c24() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F25C.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F25C.get());
     UNKNOWN_B61C24.set(v.to_f32());
 }
 
@@ -518,7 +518,7 @@ pub fn init_g_b61c30() {
 /// `__init_g_b61ce0` (0x84C9D0): `[0xB61CE0] = [0x85F350] * [0x858620]`.
 #[hook(addr = 0x84C9D0, conv = cdecl, name = "__init_g_b61ce0", expect = "D9 05 50 F3 85 00")]
 pub fn init_g_b61ce0() {
-    let v = x(ONE_TWO_HUNDREDTH_85F350.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F350.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B61CE0.set(v.to_f32());
 }
 
@@ -532,7 +532,7 @@ pub fn init_g_b61ce4() {
 /// `__init_g_b61ce8` (0x84CA10): `[0xB61CE8] = [0x858628] / [0x85F354]`.
 #[hook(addr = 0x84CA10, conv = cdecl, name = "__init_g_b61ce8", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61ce8() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F354.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F354.get());
     UNKNOWN_B61CE8.set(v.to_f32());
 }
 
@@ -571,7 +571,7 @@ pub fn init_g_b61d58() {
 /// `__init_g_b61d5c` (0x84CAB0): `[0xB61D5C] = [0x858628] / [0x85F35C]`.
 #[hook(addr = 0x84CAB0, conv = cdecl, name = "__init_g_b61d5c", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61d5c() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F35C.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F35C.get());
     UNKNOWN_B61D5C.set(v.to_f32());
 }
 
@@ -603,14 +603,14 @@ pub fn init_g_b61d68() {
 /// `__init_g_b61d6c` (0x84CB30): `[0xB61D6C] = [0x85F364] * [0x858620]`.
 #[hook(addr = 0x84CB30, conv = cdecl, name = "__init_g_b61d6c", expect = "D9 05 64 F3 85 00")]
 pub fn init_g_b61d6c() {
-    let v = x(ONE_TWO_HUNDREDTH_85F364.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F364.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B61D6C.set(v.to_f32());
 }
 
 /// `__init_g_b61d74` (0x84CB50): `[0xB61D74] = [0x85F36C] * [0x858620]`.
 #[hook(addr = 0x84CB50, conv = cdecl, name = "__init_g_b61d74", expect = "D9 05 6C F3 85 00")]
 pub fn init_g_b61d74() {
-    let v = x(ONE_TWO_HUNDREDTH_85F36C.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F36C.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B61D74.set(v.to_f32());
 }
 
@@ -624,7 +624,7 @@ pub fn init_g_b62c74() {
 /// `__init_g_b62c78` (0x84CB90): `[0xB62C78] = [0x858628] / [0x85F394]`.
 #[hook(addr = 0x84CB90, conv = cdecl, name = "__init_g_b62c78", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b62c78() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F394.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F394.get());
     UNKNOWN_B62C78.set(v.to_f32());
 }
 
@@ -656,7 +656,7 @@ pub fn init_g_b62c84() {
 /// `__init_g_b62c88` (0x84CC10): `[0xB62C88] = [0x85F39C] * [0x858620]`.
 #[hook(addr = 0x84CC10, conv = cdecl, name = "__init_g_b62c88", expect = "D9 05 9C F3 85 00")]
 pub fn init_g_b62c88() {
-    let v = x(ONE_TWO_HUNDREDTH_85F39C.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F39C.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B62C88.set(v.to_f32());
 }
 
@@ -669,7 +669,7 @@ pub fn init_84cc30() {
 /// `__init_g_b62c8c` (0x84CC40): `[0xB62C8C] = [0x85F3B8] * [0x858620]`.
 #[hook(addr = 0x84CC40, conv = cdecl, name = "__init_g_b62c8c", expect = "D9 05 B8 F3 85 00")]
 pub fn init_g_b62c8c() {
-    let v = x(ONE_TWO_HUNDREDTH_85F3B8.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F3B8.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B62C8C.set(v.to_f32());
 }
 
@@ -683,7 +683,7 @@ pub fn init_g_b62c90() {
 /// `__init_g_b62c94` (0x84CC80): `[0xB62C94] = [0x858628] / [0x85F3BC]`.
 #[hook(addr = 0x84CC80, conv = cdecl, name = "__init_g_b62c94", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b62c94() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_85F3BC.get());
+    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F3BC.get());
     UNKNOWN_B62C94.set(v.to_f32());
 }
 
@@ -715,14 +715,14 @@ pub fn init_g_b62ca0() {
 /// `__init_g_b62ca8` (0x84CD00): `[0xB62CA8] = [0x85F3C8] * [0x858620]`.
 #[hook(addr = 0x84CD00, conv = cdecl, name = "__init_g_b62ca8", expect = "D9 05 C8 F3 85 00")]
 pub fn init_g_b62ca8() {
-    let v = x(ONE_TWO_HUNDREDTH_85F3C8.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F3C8.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B62CA8.set(v.to_f32());
 }
 
 /// `__init_g_b6b96c` (0x84CD40): `[0xB6B96C] = [0x85F43C] * [0x858620]`.
 #[hook(addr = 0x84CD40, conv = cdecl, name = "__init_g_b6b96c", expect = "D9 05 3C F4 85 00")]
 pub fn init_g_b6b96c() {
-    let v = x(ONE_TWO_HUNDREDTH_85F43C.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F43C.get()).fmul_m(g::<f32>(0x858620).read());
     UNKNOWN_B6B96C.set(v.to_f32());
 }
 
@@ -3270,7 +3270,7 @@ impl AeFrontendAudioEntity {
         match ev {
             0x1B..=0x1E if (0..=0x15E).contains(&p) => {
                 let xb: u32 = if ev <= 0x1C { 0xBDCC_CCCD } else { 0x3DCC_CCCD };
-                let v = crate::common::xi(i32::from(p)).fmul_m(ONE_THREE_HUNDRED_FIFTIETH.get());
+                let v = crate::common::xi(i32::from(p)).fmul_m(ONE_OVER_350.get());
                 let v = v.fadd(v);
                 let c = g::<f32>(0x858624).read();
                 let z = if ev == 0x1B || ev == 0x1D {
@@ -4837,49 +4837,8 @@ use crate::views::{
 use sa_ped::views::{AeSound, AeSoundFlags};
 use sa_core::views::Vector;
 use sa_core::view::View;
-use crate::data::{
-    ABORT_PLAYBACK_TIME, AUDIO_EVENT_VOLUMES, ONE_THREE_HUNDRED_FIFTIETH, ONE_TWO_HUNDREDTH, ONE_TWO_HUNDREDTH_85F060, ONE_TWO_HUNDREDTH_85F084,
-    ONE_TWO_HUNDREDTH_85F090, ONE_TWO_HUNDREDTH_85F0B0, ONE_TWO_HUNDREDTH_85F0F4, ONE_TWO_HUNDREDTH_85F108, ONE_TWO_HUNDREDTH_85F178,
-    ONE_TWO_HUNDREDTH_85F1CC, ONE_TWO_HUNDREDTH_85F258, ONE_TWO_HUNDREDTH_85F350, ONE_TWO_HUNDREDTH_85F364, ONE_TWO_HUNDREDTH_85F36C,
-    ONE_TWO_HUNDREDTH_85F39C, ONE_TWO_HUNDREDTH_85F3B8, ONE_TWO_HUNDREDTH_85F3C8, ONE_TWO_HUNDREDTH_85F43C, ONE_TWO_HUNDREDTH_860AE0,
-    ONE_TWO_HUNDREDTH_862DE4, ONE_TWO_HUNDREDTH_862E08, ONE_TWO_HUNDREDTH_862E20, ONE_TWO_HUNDREDTH_862E48, ONE_TWO_HUNDREDTH_868B34, ZERO_POINT_FOUR,
-    ZERO_POINT_FIVE_SIX, ZERO_POINT_SEVEN_ONE, ZERO_POINT_EIGHT_8AE67C, ZERO_POINT_NINE_TWO_FIVE, ELEVEN, ONE_POINT_TWO_FIVE, ONE_POINT_TWO_FIVE_8CBC84, ONE_POINT_TWO_8AE680,
-    ONE_POINT_SIX_8AE690, ONE_8AE68C, ONE_8CBC60, TWO_8AE610, TWO_8CBC88, THREE_POINT_SIX, THREE_POINT_SIX_85F064,
-    THREE_POINT_SIX_85F088, THREE_POINT_SIX_85F094, THREE_POINT_SIX_85F0B4, THREE_POINT_SIX_85F10C, THREE_POINT_SIX_85F17C, THREE_POINT_SIX_85F1D0,
-    THREE_POINT_SIX_85F25C, THREE_POINT_SIX_85F354, THREE_POINT_SIX_85F35C, THREE_POINT_SIX_85F394, THREE_POINT_SIX_85F3BC, THREE_POINT_SIX_860AE4,
-    THREE_POINT_SIX_862E0C, THREE_POINT_SIX_862E24, THREE_POINT_SIX_862E4C, THREE_POINT_SIX_868B38, THREE_POINT_SIX_86CF0C, FIFTY, FIFTY_85F068,
-    FIFTY_85F08C, FIFTY_85F098, FIFTY_85F0B8, FIFTY_85F110, FIFTY_85F180, FIFTY_85F1D4, FIFTY_85F260,
-    FIFTY_85F358, FIFTY_85F360, FIFTY_85F398, FIFTY_85F3C0, FIFTY_860AE8, FIFTY_862E10, FIFTY_862E28,
-    FIFTY_862E50, FIFTY_868B3C, SIX, NINE, MINUS_ONE, MINUS_ONE_HUNDRED, MINUS_ONE_HUNDRED_8AE600, MINUS_ONE_HUNDRED_TWENTY_EIGHT,
-    MINUS_FIFTEEN, MINUS_SEVENTEEN, MINUS_TWO, MINUS_THREE, MINUS_FIVE, MINUS_SIX_8C8158, MINUS_EIGHT_8CBF74,
-    MINUS_NINE_8CBFC8, MENU_RADIO_MODE, MENU_USER_TRACK_INDEX, PE_VOL_BASE_3, PE_VOL_BASE_4,
-    PLAYBACK_START_TIME, SECTION_PLAYING, SLOT_STATE, SPECIAL_DJ_BANTER_INDEX, SPECIAL_DJ_BANTER_PENDING,
-    STATS_CITIES_PASSED, STATS_LAST_HIT_GAME_CLOCK_DAYS, STATS_LAST_HIT_GAME_CLOCK_HOURS, UNKNOWN_8C8140,
-    UNKNOWN_8C8144, UNKNOWN_8C8148, UNKNOWN_8C814C, UNKNOWN_8C8154, UNKNOWN_8C815C, UNKNOWN_8C8B88,
-    UNKNOWN_8C8B8C, UNKNOWN_8CBA68, UNKNOWN_B5F880, UNKNOWN_B5F884, UNKNOWN_B5F888, UNKNOWN_B5F88C,
-    UNKNOWN_B5F890, UNKNOWN_B5F894, UNKNOWN_B5F89C, UNKNOWN_B5F8A0, UNKNOWN_B5F8A4, UNKNOWN_B5F8A8,
-    UNKNOWN_B5F8AC, UNKNOWN_B5F8B0, UNKNOWN_B61290, UNKNOWN_B61294, UNKNOWN_B61298, UNKNOWN_B6129C,
-    UNKNOWN_B612A0, UNKNOWN_B612A4, UNKNOWN_B612A8, UNKNOWN_B612AC, UNKNOWN_B612B0, UNKNOWN_B612B4,
-    UNKNOWN_B612B8, UNKNOWN_B612BC, UNKNOWN_B612C0, UNKNOWN_B612C4, UNKNOWN_B612C8, UNKNOWN_B612CC,
-    UNKNOWN_B612D0, UNKNOWN_B612D4, UNKNOWN_B612E8, UNKNOWN_B61300, UNKNOWN_B61304, UNKNOWN_B61308,
-    UNKNOWN_B6130C, UNKNOWN_B61310, UNKNOWN_B61314, UNKNOWN_B6136C, UNKNOWN_B61370, UNKNOWN_B61374,
-    UNKNOWN_B61378, UNKNOWN_B6137C, UNKNOWN_B61380, UNKNOWN_B6138C, UNKNOWN_B61390, UNKNOWN_B61394,
-    UNKNOWN_B61398, UNKNOWN_B6139C, UNKNOWN_B613A0, UNKNOWN_B613A4, UNKNOWN_B613A8, UNKNOWN_B613AC,
-    UNKNOWN_B613B4, UNKNOWN_B613B8, UNKNOWN_B613C4, UNKNOWN_B613C8, UNKNOWN_B61C1C, UNKNOWN_B61C20,
-    UNKNOWN_B61C24, UNKNOWN_B61C28, UNKNOWN_B61C2C, UNKNOWN_B61C30, UNKNOWN_B61CE0, UNKNOWN_B61CE4,
-    UNKNOWN_B61CE8, UNKNOWN_B61CEC, UNKNOWN_B61CF0, UNKNOWN_B61CF4, UNKNOWN_B61D54, UNKNOWN_B61D58,
-    UNKNOWN_B61D5C, UNKNOWN_B61D60, UNKNOWN_B61D64, UNKNOWN_B61D68, UNKNOWN_B61D6C, UNKNOWN_B61D74,
-    UNKNOWN_B62C74, UNKNOWN_B62C78, UNKNOWN_B62C7C, UNKNOWN_B62C80, UNKNOWN_B62C84, UNKNOWN_B62C88,
-    UNKNOWN_B62C8C, UNKNOWN_B62C90, UNKNOWN_B62C94, UNKNOWN_B62C98, UNKNOWN_B62C9C, UNKNOWN_B62CA0,
-    UNKNOWN_B62CA8, UNKNOWN_B6B96C, UNKNOWN_B6B9D4, UNKNOWN_B6BA00, UNKNOWN_B6BA08, UNKNOWN_B6BA0C,
-    UNKNOWN_B6BA10, UNKNOWN_B6BA14, UNKNOWN_B6BA18, UNKNOWN_B6BA1C, UNKNOWN_B6BA30, UNKNOWN_B6BA34,
-    UNKNOWN_B6BA48, UNKNOWN_B6BA4C, UNKNOWN_B6BA60, UNKNOWN_B6BA7C, UNKNOWN_B6BA8C, UNKNOWN_B6BA98,
-    UNKNOWN_B6BADC, UNKNOWN_B6BAE0, UNKNOWN_B6BAE4, UNKNOWN_B6BAE8, UNKNOWN_B6BAEC, UNKNOWN_B6BAF0,
-    UNKNOWN_B6BAF4, UNKNOWN_B6BB00, UNKNOWN_B6BB04, UNKNOWN_B6BB08, UNKNOWN_B6BB0C, UNKNOWN_B6BB10,
-    UNKNOWN_B6BB14, UNKNOWN_B6BC78, UNKNOWN_B6BC7C, UNKNOWN_B6BC80, UNKNOWN_B6BC84, UNKNOWN_B6BC88,
-    UNKNOWN_B6BC8C, UNKNOWN_BD00E0, UNKNOWN_BD00E4, UNKNOWN_BD00E8, UNKNOWN_BD00EC, UNKNOWN_BD00F0,
-    UNKNOWN_BD00F4, UNKNOWN_C0B1D8, USER_TRACKS_WORD,
-};
+use crate::data::{ABORT_PLAYBACK_TIME, AUDIO_EVENT_VOLUMES, ONE_TWO_HUNDREDTH_860AE0, ONE_TWO_HUNDREDTH_862DE4, ONE_TWO_HUNDREDTH_862E08, ONE_TWO_HUNDREDTH_862E20, ONE_TWO_HUNDREDTH_862E48, ONE_TWO_HUNDREDTH_868B34, ZERO_POINT_FOUR, ZERO_POINT_FIVE_SIX, ZERO_POINT_SEVEN_ONE, ZERO_POINT_EIGHT_8AE67C, ZERO_POINT_NINE_TWO_FIVE, ELEVEN, ONE_POINT_TWO_FIVE, ONE_POINT_TWO_FIVE_8CBC84, ONE_POINT_TWO_8AE680, ONE_POINT_SIX_8AE690, ONE_8AE68C, ONE_8CBC60, TWO_8AE610, TWO_8CBC88, THREE_POINT_SIX_860AE4, THREE_POINT_SIX_862E0C, THREE_POINT_SIX_862E24, THREE_POINT_SIX_862E4C, THREE_POINT_SIX_868B38, THREE_POINT_SIX_86CF0C, FIFTY_860AE8, FIFTY_862E10, FIFTY_862E28, FIFTY_862E50, FIFTY_868B3C, SIX, NINE, MINUS_ONE, MINUS_ONE_HUNDRED, MINUS_ONE_HUNDRED_8AE600, MINUS_FIFTEEN, MINUS_SEVENTEEN, MINUS_TWO, MINUS_THREE, MINUS_FIVE, MINUS_SIX_8C8158, MINUS_EIGHT_8CBF74, MINUS_NINE_8CBFC8, MENU_RADIO_MODE, MENU_USER_TRACK_INDEX, PE_VOL_BASE_3, PE_VOL_BASE_4, PLAYBACK_START_TIME, SECTION_PLAYING, SLOT_STATE, SPECIAL_DJ_BANTER_INDEX, SPECIAL_DJ_BANTER_PENDING, STATS_CITIES_PASSED, STATS_LAST_HIT_GAME_CLOCK_DAYS, STATS_LAST_HIT_GAME_CLOCK_HOURS, UNKNOWN_8C8140, UNKNOWN_8C8144, UNKNOWN_8C8148, UNKNOWN_8C814C, UNKNOWN_8C8154, UNKNOWN_8C815C, UNKNOWN_8C8B88, UNKNOWN_8C8B8C, UNKNOWN_8CBA68, UNKNOWN_B5F880, UNKNOWN_B5F884, UNKNOWN_B5F888, UNKNOWN_B5F88C, UNKNOWN_B5F890, UNKNOWN_B5F894, UNKNOWN_B5F89C, UNKNOWN_B5F8A0, UNKNOWN_B5F8A4, UNKNOWN_B5F8A8, UNKNOWN_B5F8AC, UNKNOWN_B5F8B0, UNKNOWN_B61290, UNKNOWN_B61294, UNKNOWN_B61298, UNKNOWN_B6129C, UNKNOWN_B612A0, UNKNOWN_B612A4, UNKNOWN_B612A8, UNKNOWN_B612AC, UNKNOWN_B612B0, UNKNOWN_B612B4, UNKNOWN_B612B8, UNKNOWN_B612BC, UNKNOWN_B612C0, UNKNOWN_B612C4, UNKNOWN_B612C8, UNKNOWN_B612CC, UNKNOWN_B612D0, UNKNOWN_B612D4, UNKNOWN_B612E8, UNKNOWN_B61300, UNKNOWN_B61304, UNKNOWN_B61308, UNKNOWN_B6130C, UNKNOWN_B61310, UNKNOWN_B61314, UNKNOWN_B6136C, UNKNOWN_B61370, UNKNOWN_B61374, UNKNOWN_B61378, UNKNOWN_B6137C, UNKNOWN_B61380, UNKNOWN_B6138C, UNKNOWN_B61390, UNKNOWN_B61394, UNKNOWN_B61398, UNKNOWN_B6139C, UNKNOWN_B613A0, UNKNOWN_B613A4, UNKNOWN_B613A8, UNKNOWN_B613AC, UNKNOWN_B613B4, UNKNOWN_B613B8, UNKNOWN_B613C4, UNKNOWN_B613C8, UNKNOWN_B61C1C, UNKNOWN_B61C20, UNKNOWN_B61C24, UNKNOWN_B61C28, UNKNOWN_B61C2C, UNKNOWN_B61C30, UNKNOWN_B61CE0, UNKNOWN_B61CE4, UNKNOWN_B61CE8, UNKNOWN_B61CEC, UNKNOWN_B61CF0, UNKNOWN_B61CF4, UNKNOWN_B61D54, UNKNOWN_B61D58, UNKNOWN_B61D5C, UNKNOWN_B61D60, UNKNOWN_B61D64, UNKNOWN_B61D68, UNKNOWN_B61D6C, UNKNOWN_B61D74, UNKNOWN_B62C74, UNKNOWN_B62C78, UNKNOWN_B62C7C, UNKNOWN_B62C80, UNKNOWN_B62C84, UNKNOWN_B62C88, UNKNOWN_B62C8C, UNKNOWN_B62C90, UNKNOWN_B62C94, UNKNOWN_B62C98, UNKNOWN_B62C9C, UNKNOWN_B62CA0, UNKNOWN_B62CA8, UNKNOWN_B6B96C, UNKNOWN_B6B9D4, UNKNOWN_B6BA00, UNKNOWN_B6BA08, UNKNOWN_B6BA0C, UNKNOWN_B6BA10, UNKNOWN_B6BA14, UNKNOWN_B6BA18, UNKNOWN_B6BA1C, UNKNOWN_B6BA30, UNKNOWN_B6BA34, UNKNOWN_B6BA48, UNKNOWN_B6BA4C, UNKNOWN_B6BA60, UNKNOWN_B6BA7C, UNKNOWN_B6BA8C, UNKNOWN_B6BA98, UNKNOWN_B6BADC, UNKNOWN_B6BAE0, UNKNOWN_B6BAE4, UNKNOWN_B6BAE8, UNKNOWN_B6BAEC, UNKNOWN_B6BAF0, UNKNOWN_B6BAF4, UNKNOWN_B6BB00, UNKNOWN_B6BB04, UNKNOWN_B6BB08, UNKNOWN_B6BB0C, UNKNOWN_B6BB10, UNKNOWN_B6BB14, UNKNOWN_B6BC78, UNKNOWN_B6BC7C, UNKNOWN_B6BC80, UNKNOWN_B6BC84, UNKNOWN_B6BC88, UNKNOWN_B6BC8C, UNKNOWN_BD00E0, UNKNOWN_BD00E4, UNKNOWN_BD00E8, UNKNOWN_BD00EC, UNKNOWN_BD00F0, UNKNOWN_BD00F4, UNKNOWN_C0B1D8, USER_TRACKS_WORD};
+use sa_core::rdata::{ONE_OVER_350, ONE_OVER_200_85EEC0, ONE_OVER_200_85F060, ONE_OVER_200_85F084, ONE_OVER_200_85F090, ONE_OVER_200_85F0B0, ONE_OVER_200_85F0F4, ONE_OVER_200_85F108, ONE_OVER_200_85F178, ONE_OVER_200_85F1CC, ONE_OVER_200_85F258, ONE_OVER_200_85F350, ONE_OVER_200_85F364, ONE_OVER_200_85F36C, ONE_OVER_200_85F39C, ONE_OVER_200_85F3B8, ONE_OVER_200_85F3C8, ONE_OVER_200_85F43C, THREE_AND_THREE_FIFTHS_85EEC4, THREE_AND_THREE_FIFTHS_85F064, THREE_AND_THREE_FIFTHS_85F088, THREE_AND_THREE_FIFTHS_85F094, THREE_AND_THREE_FIFTHS_85F0B4, THREE_AND_THREE_FIFTHS_85F10C, THREE_AND_THREE_FIFTHS_85F17C, THREE_AND_THREE_FIFTHS_85F1D0, THREE_AND_THREE_FIFTHS_85F25C, THREE_AND_THREE_FIFTHS_85F354, THREE_AND_THREE_FIFTHS_85F35C, THREE_AND_THREE_FIFTHS_85F394, THREE_AND_THREE_FIFTHS_85F3BC, FIFTY_85EEC8, FIFTY_85F068, FIFTY_85F08C, FIFTY_85F098, FIFTY_85F0B8, FIFTY_85F110, FIFTY_85F180, FIFTY_85F1D4, FIFTY_85F260, FIFTY_85F358, FIFTY_85F360, FIFTY_85F398, FIFTY_85F3C0, MINUS_ONE_HUNDRED_TWENTY_EIGHT};
 use crate::entities::{
     PS_CONTROLLING, PS_CURRENT_SLOTS, PS_NEXT_DIALOGUE_TIME, PS_SCANNER_DISABLED, PS_SOUND,
     PS_STOPPING_SCANNER,

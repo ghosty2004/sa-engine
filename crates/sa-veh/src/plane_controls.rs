@@ -4,7 +4,8 @@
 //! The body's protection detour (`nop; jmp 0x406AF1` at 0x6CB4F3) is the relocated
 //! `cmp word [esi + 0x22], 0x208` and jumps straight back to 0x6CB4F9.
 
-use crate::rdata::{DEG_TO_RAD, HALF, MINUS_ONE, ONE, ONE_OVER_128, ONE_OVER_255, ONE_POINT_5_858CE8, ONE_THOUSAND_871900, ZERO_POINT_0015_871908, ZERO_POINT_02_871904, ZERO_POINT_1, ZERO_POINT_15_87190C, ZERO_POINT_2, ZERO_POINT_28, ZERO_POINT_99};
+use crate::rdata::{THOUSAND_871900, THREE_TWO_THOUSANDTHS_871908, ONE_FIFTIETH_871904, THREE_TWENTIETHS_87190C, SEVEN_TWENTY_FIFTHS, NINETY_NINE_HUNDREDTHS};
+use sa_core::rdata::{PI_OVER_180, HALF, MINUS_ONE, ONE, ONE_OVER_128, ONE_OVER_255, ONE_AND_A_HALF, ONE_TENTH, ONE_FIFTH};
 use sa_core::views::{MatrixLink};
 use crate::views::{Plane};
 use sa_world::views::{Vehicle};
@@ -32,14 +33,14 @@ use sa_pop::carctrl3::time_step as ts;
 fn decay() -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(
         0x822130,
-        x(ZERO_POINT_99.get()).to_f64(),
+        x(NINETY_NINE_HUNDREDTHS.get()).to_f64(),
         x(ts()).to_f64(),
     ))
 }
 
 fn ease(this: GPtr<u8>, o: isize, target: X87, step: f32) {
     let v = rd::<f32>(this, o);
-    wr::<f32>(this, o, f32_of(target.fsub_m(v).fmul_m(step).fmul_m(ZERO_POINT_2.get()).fadd_m(v)));
+    wr::<f32>(this, o, f32_of(target.fsub_m(v).fmul_m(step).fmul_m(ONE_FIFTH.get()).fadd_m(v)));
 }
 
 /// The [-1, 1] clamp of the original (`v > -1 && v >= 1` gives 1, `v <= -1` or NaN gives -1).
@@ -114,12 +115,12 @@ impl Plane {
                 state.write(2);
                 if rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) == 0 {
                     pad_get_pad((id as u32) as i32);
-                    let k = ZERO_POINT_0015_871908.get();
+                    let k = THREE_TWO_THOUSANDTHS_871908.get();
                     self.steering_left_right().write(f32_of(x(g::<f32>(0xB7_3424).read()).fmul_m(k).fadd_m(self.steering_left_right().read())));
                     pad_get_pad((id as u32) as i32);
                     self.steering_up_down().write(f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(k).fadd_m(self.steering_up_down().read())));
                 }
-                let lim = x(ZERO_POINT_15_87190C.get());
+                let lim = x(THREE_TWENTIETHS_87190C.get());
                 if !jp5(x(self.steering_left_right().read()).fabs(), lim) {
                     self.steering_left_right().write(f32_of(decay().fmul_m(self.steering_left_right().read())));
                 }
@@ -144,14 +145,14 @@ impl Plane {
                 .fsub_m(roll)
                 .fmul_m(extra)
                 .fmul_m(step_local)
-                .fmul_m(ZERO_POINT_2.get())
+                .fmul_m(ONE_FIFTH.get())
                 .fadd_m(roll)
         };
         let r = if vortex {
             step_local = ts();
             let lr = pad_get_steering_left_right(pad_get_pad((id as u32) as i32));
             let v = xi(i32::from(lr)).fmul_m(ONE_OVER_128.get()).fsub_m(roll).fmul_m(step_local);
-            let v = v.fmul_m(ZERO_POINT_2.get()).fadd_m(roll);
+            let v = v.fmul_m(ONE_FIFTH.get()).fadd_m(roll);
             self.left_right_skid().write(f32_of(v));
             clamp1(v)
         } else {
@@ -162,15 +163,15 @@ impl Plane {
         };
         self.left_right_skid().write(r);
         let mut t = x(ONE.get()).fsub_m(fwd);
-        if !jne_mask(x(ZERO_POINT_1.get()), t, 0x41) {
-            t = x(ZERO_POINT_1.get());
+        if !jne_mask(x(ONE_TENTH.get()), t, 0x41) {
+            t = x(ONE_TENTH.get());
         }
         let h = Vehicle::from(self).handling_data().read();
-        let steer = x(rd::<f32>(h, 0xA0)).fmul_m(DEG_TO_RAD.get()).fmul_m(self.left_right_skid().read()).fmul(t).fchs();
+        let steer = x(rd::<f32>(h, 0xA0)).fmul_m(PI_OVER_180.get()).fmul_m(self.left_right_skid().read()).fmul(t).fchs();
         self.steer_angle().write(f32_of(steer));
         if vortex && pad_get_hand_brake(pad_get_pad((id as u32) as i32)) != 0 {
-            self.steer_angle().write(f32_of(x(self.steer_angle().read()).fmul_m(ONE_POINT_5_858CE8.get())));
-            self.left_right_skid().write(f32_of(x(self.left_right_skid().read()).fmul_m(ONE_POINT_5_858CE8.get())));
+            self.steer_angle().write(f32_of(x(self.steer_angle().read()).fmul_m(ONE_AND_A_HALF.get())));
+            self.left_right_skid().write(f32_of(x(self.left_right_skid().read()).fmul_m(ONE_AND_A_HALF.get())));
         }
         let acc = i32::from(pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16);
         let brk = i32::from(pad_get_brake(pad_get_pad((id as u32) as i32)) as i16);
@@ -189,7 +190,7 @@ impl Plane {
             braked = true;
         }
         if !braked {
-            let slow = speed(self.into()).fcom(x(ZERO_POINT_1.get())) == Cmp::Less;
+            let slow = speed(self.into()).fcom(x(ONE_TENTH.get())) == Cmp::Less;
             let idle = slow && (pad_get_brake(pad_get_pad((id as u32) as i32)) as i16) < 10 && (pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16) < 10;
             self.brake_pedal().write(f32::from_bits(if idle { 0x3F00_0000 } else { 0 }));
         }
@@ -199,7 +200,7 @@ impl Plane {
             self.gas_pedal().write(0.0);
             keep_area_around_player_clear(find_player_ped(-1));
             let s = speed(self.into());
-            let cap = ZERO_POINT_28.get();
+            let cap = SEVEN_TWENTY_FIFTHS.get();
             if !jne_mask(s, x(cap), 0x41) {
                 let f = s.fdivr_m(cap);
                 let nx = f32_of(f.fmul_m(self.move_speed().x().read()));
@@ -216,7 +217,7 @@ impl Plane {
 fn gear(this: GPtr<u8>, id: i32) {
     let pad = pad_get_pad((id as u32) as i32);
     let one = 0x3F80_0000u32;
-    let rate = || x(ts()).fmul_m(ZERO_POINT_02_871904.get());
+    let rate = || x(ts()).fmul_m(ONE_FIFTIETH_871904.get());
     let set_wheels = |v: u8| {
         for o in 0x5A5isize..=0x5A8 {
             wr::<u8>(this, o, v);
@@ -245,7 +246,7 @@ fn gear(this: GPtr<u8>, id: i32) {
         if !v.fcom(x(0.0)).c0() {
             let h = rd::<GPtr<u8>>(this, 0x384);
             wr::<u32>(this, 0x9CC, 0);
-            let air = x(rd::<f32>(h, 0x10)).fdiv_m(ONE_THOUSAND_871900.get());
+            let air = x(rd::<f32>(h, 0x10)).fdiv_m(THOUSAND_871900.get());
             set_wheels(0);
             wr::<f32>(this, 0x98, f32_of(air.fmul_m(HALF.get())));
         }

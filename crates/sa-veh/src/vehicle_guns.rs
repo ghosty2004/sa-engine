@@ -3,7 +3,7 @@
 //! Ported from the 1.0 US bytes with docs/re/specs/VEH/CVehicle.md as reading aid (gta-reversed has no
 //! body).
 
-use crate::rdata::{ONE, ZERO};
+use sa_core::rdata::{ONE, ZERO};
 use crate::views::{Plane, PlaneFlags};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;

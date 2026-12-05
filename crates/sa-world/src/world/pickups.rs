@@ -58,16 +58,16 @@ sa_core::globals! {
 }
 
 /// The packed position's units per metre, and their size.
-pub const POSITION_SCALE: Global<f32> = rdata::F32_8;
-pub const POSITION_UNIT: Global<f32> = rdata::F32_0_125;
+pub const POSITION_SCALE: Global<f32> = rdata::EIGHT;
+pub const POSITION_UNIT: Global<f32> = rdata::ONE_EIGHTH;
 /// The snapshot range at a 90 degree field of view.
-const SNAPSHOT_FOV: Global<f32> = rdata::F32_90;
-const SNAPSHOT_RANGE: Global<f32> = rdata::F32_20;
-const VISIBLE_RANGE: Global<f32> = rdata::F32_100;
+const SNAPSHOT_FOV: Global<f32> = rdata::NINETY;
+const SNAPSHOT_RANGE: Global<f32> = rdata::TWENTY;
+const VISIBLE_RANGE: Global<f32> = rdata::HUNDRED;
 /// The German build's two blocked spots of the two-player frenzy pickup, and their radius.
-const BLOCKED_SPOT_X: Global<f32> = rdata::F32_1479;
-const BLOCKED_SPOT_Y: Global<f32> = rdata::F32_MINUS_1658;
-const BLOCKED_SPOT_RADIUS: Global<f32> = rdata::F32_10;
+const BLOCKED_SPOT_X: Global<f32> = rdata::ONE_THOUSAND_FOUR_HUNDRED_SEVENTY_NINE;
+const BLOCKED_SPOT_Y: Global<f32> = rdata::MINUS_ONE_THOUSAND_SIX_HUNDRED_FIFTY_EIGHT;
+const BLOCKED_SPOT_RADIUS: Global<f32> = rdata::TEN;
 const MODEL_WEAPON: u8 = 4;
 /// The pseudo weapon types `WeaponForModel` gives the armour and health pickups.
 const WEAPON_ARMOUR: i32 = 0x30;

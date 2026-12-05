@@ -3,7 +3,8 @@
 //! anchor heading marker is -9999.99, the burning timer adds the frame's whole milliseconds, the fire offset's z is
 //! raised by 1.0, statuses 2 / 3 run the AI). Unverified (docs/verify/HOWTO.md).
 
-use crate::rdata::{F32_370637BE, FIVE, HALF, ONE, ONE_SIXTH, ONE_THOUSAND, ONE_TWELFTH, QUARTER, TWENTY_FIVE, ZERO, ZERO_POINT_0064000003, ZERO_POINT_02, ZERO_POINT_95};
+use crate::rdata::{ZERO_POINT_000008000001, ZERO_POINT_0064000003};
+use sa_core::rdata::{FIVE, HALF, ONE, ONE_SIXTH, THOUSAND, ONE_TWELFTH, QUARTER, TWENTY_FIVE, ZERO, ONE_FIFTIETH, NINETEEN_TWENTIETHS};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{Ped};
 use sa_core::view::View;
@@ -71,7 +72,7 @@ impl Boat {
         if self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED)
             && lt(x(self.mass().read()).fmul_m(ZERO_POINT_0064000003.get()), x(self.buoyancy_constant().read()))
         {
-            let b = x(self.mass().read()).fmul_m(F32_370637BE.get()).fsubr_m(self.buoyancy_constant().read());
+            let b = x(self.mass().read()).fmul_m(ZERO_POINT_000008000001.get()).fsubr_m(self.buoyancy_constant().read());
             self.buoyancy_constant().write(f32_of(b));
         }
         let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
@@ -163,7 +164,7 @@ impl Boat {
             let e = target.fsub_m(self.engine_speed().read()).fmul_m(ts()).fmul_m(roc).fadd_m(self.engine_speed().read());
             self.engine_speed().write(f32_of(e));
         } else if gt(x(self.engine_speed().read()), x(ZERO.get())) {
-            self.engine_speed().write(f32_of(x(self.engine_speed().read()).fmul_m(ZERO_POINT_95.get())));
+            self.engine_speed().write(f32_of(x(self.engine_speed().read()).fmul_m(NINETEEN_TWENTIETHS.get())));
         }
         // collision damage
         let mut dmg = f32_of(x(self.damage_intensity().read()).fmul_m(rd::<f32>(Vehicle::from(self).handling_data().read(), 0xC8)));
@@ -227,7 +228,7 @@ impl Boat {
                             }
                         }
                     }
-                    let n = ftol32(x(ts()).fmul_m(ZERO_POINT_02.get()).fmul_m(ONE_THOUSAND.get()));
+                    let n = ftol32(x(ts()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()));
                     let t = X87::from_f64_exact(f64::from(n as u32)).fadd_m(self.blow_up_timer().read());
                     self.blow_up_timer().write(f32_of(t));
                     if gt(t, x(5000.0)) {

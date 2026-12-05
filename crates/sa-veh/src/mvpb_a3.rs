@@ -4,7 +4,8 @@
 
 use crate::views::{HandlingData};
 use sa_world::views::{HandlingFlags};
-use crate::rdata::{FIVE, FOUR, FOUR_POINT_5, HALF, MINUS_ONE, ONE, ONE_HUNDRED_FIFTY, ONE_HUNDRED_NINETY, ONE_HUNDRED_NINETY_FIVE, ONE_OVER_150, THREE, TWO_HUNDRED_FIFTY_FIVE, TWO_HUNDRED_TEN, ZERO, ZERO_POINT_1, ZERO_POINT_3, ZERO_POINT_4, ZERO_POINT_6667};
+use crate::rdata::{FOUR_AND_A_HALF, ONE_HUNDRED_NINETY_FIVE, TWO_HUNDRED_TEN, ZERO_POINT_6667};
+use sa_core::rdata::{FIVE, FOUR, HALF, MINUS_ONE, ONE, ONE_HUNDRED_FIFTY, ONE_HUNDRED_NINETY, ONE_OVER_150, THREE, TWO_HUNDRED_FIFTY_FIVE, ZERO, ONE_TENTH, THREE_TENTHS, TWO_FIFTHS};
 use sa_core::views::{MatrixLink};
 use sa_world::views::{VehicleRenderLightsFlags};
 use sa_core::view::View;
@@ -94,7 +95,7 @@ pub fn calculate_drive_acceleration(
         b = x(ONE.get());
         a = x(ONE.get());
     } else if gear.read() < 1 {
-        b = x(FOUR_POINT_5.get());
+        b = x(FOUR_AND_A_HALF.get());
         a = x(ONE.get());
     } else {
         let t = xi(i32::from(gear.read())).fsub_m(ONE.get()).fdiv(xi(i32::from(n)).fsub_m(ONE.get())).fsubr_m(ONE.get());
@@ -120,7 +121,7 @@ pub fn calculate_drive_acceleration(
     let mut acc = b
         .fmul(k)
         .fmul(a)
-        .fmul_m(ZERO_POINT_4.get())
+        .fmul_m(TWO_FIFTHS.get())
         .fmul_m(gas.read())
         .fmul_m(g::<f32>(0xB7CB5C).read());
     g::<f32>(LAST).write(f32_of(acc));
@@ -160,7 +161,7 @@ pub fn calculate_drive_acceleration(
                 d = d.fmul_m(g::<f32>(0x8D348C).read());
             }
             let mut q = d.fmul_m(rd::<f32>(this, 0x54)).fsubr_m(ONE.get());
-            let lo = x(ZERO_POINT_1.get());
+            let lo = x(ONE_TENTH.get());
             if !lt(x(ONE.get()), q) && gt(lo, q) {
                 q = lo;
             } else if lt(x(ONE.get()), q) {
@@ -273,7 +274,7 @@ pub fn do_head_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
         register_corona(base.wrapping_add(4), GPtr::from_addr((this.ptr().addr() as u32) as usize), rg, rg, b, 0xFF, qptr, size.to_bits(), far.to_bits(), 4, 0, 0, 0, 0, sdot.to_bits(), 0,
             f32::from_bits(0x3E99_999A).to_bits(), 0, 15.0f32.to_bits(), 0, 0);
     }
-    let mut a = x(sdot).fmul_m(HALF.get()).fadd_m(ZERO_POINT_3.get());
+    let mut a = x(sdot).fmul_m(HALF.get()).fadd_m(THREE_TENTHS.get());
     let mut size = f32_of(
         x(mag)
             .fmul_m(ONE_OVER_150.get())

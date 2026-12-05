@@ -2,7 +2,7 @@
 //! and `CVehicle::GetUpgrade`. Ported from the 1.0 US bytes; gta-reversed as a reading aid (the bytes
 //! win).
 
-use crate::rdata::{ONE};
+use sa_core::rdata::{ONE};
 use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;

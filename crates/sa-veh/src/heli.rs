@@ -1,6 +1,7 @@
 //! CHeli and CPlane. Ported from the 1.0 US bytes; gta-reversed as a reading aid.
 
-use crate::rdata::{HALF, ONE_THOUSAND_871900};
+use crate::rdata::{THOUSAND_871900};
+use sa_core::rdata::{HALF};
 use sa_core::view::View;
 use crate::views::{Heli, Plane};
 use sa_world::views::{Vehicle};
@@ -175,7 +176,7 @@ pub fn init_plane_generation_and_removal() {
 
 fn gear_base(p: GPtr<u8>) -> sa_math::x87::X87 {
     let h = rd::<GPtr<u8>>(p, 0x384);
-    x(rd::<f32>(h, 0x10)).fdiv_m(ONE_THOUSAND_871900.get()).fmul_m(HALF.get())
+    x(rd::<f32>(h, 0x10)).fdiv_m(THOUSAND_871900.get()).fmul_m(HALF.get())
 }
 
 #[hook]

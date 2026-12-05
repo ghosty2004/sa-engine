@@ -5,7 +5,7 @@
 use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::GPtr;
-use sa_core::rdata::F32_0;
+use sa_core::rdata::ZERO;
 use sa_core::timer::TIME_STEP;
 use sa_core::view::{Field, View};
 
@@ -35,7 +35,7 @@ impl Garage {
         self.door_position().write(x(self.door_position().read()).fsub(ts.fmul_m(k)).to_f32());
         let mut doors = [0u32; 2];
         let d1: GPtr<u8> = GPtr::from_raw(doors.as_mut_ptr()).cast();
-        let closed = !x(self.door_position().read()).fcom(x(F32_0.get())).test_parity(0x41);
+        let closed = !x(self.door_position().read()).fcom(x(ZERO.get())).test_parity(0x41);
         if closed {
             self.door_position().write(0.0);
         }

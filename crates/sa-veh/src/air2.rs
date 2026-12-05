@@ -1,7 +1,7 @@
 //! `CHeli` and `CPlane`. Ported from the 1.0 US bytes;
 //! gta-reversed and docs/re/specs/VEH as reading aids.
 
-use crate::rdata::{FIVE, MINUS_ONE_THOUSAND, ONE_HUNDRED_SEVENTY, ONE_OVER_32767, SIX, TWO, ZERO_POINT_02};
+use sa_core::rdata::{FIVE, MINUS_THOUSAND, ONE_HUNDRED_SEVENTY, ONE_OVER_32767, SIX, TWO, ONE_FIFTIETH};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -397,8 +397,8 @@ pub fn plane_process_control(p: Ptr) {
     }
     let add = crate::common::ftol32(
         x(g::<f32>(0xB7CB5C).read())
-            .fmul_m(ZERO_POINT_02.get())
-            .fmul_m(MINUS_ONE_THOUSAND.get()),
+            .fmul_m(ONE_FIFTIETH.get())
+            .fmul_m(MINUS_THOUSAND.get()),
     );
     wr::<i32>(p, 0x9FC, rd::<i32>(p, 0x9FC).wrapping_add(add));
     let mut m = [0u32; 0x10];

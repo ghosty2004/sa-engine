@@ -11,7 +11,7 @@
 //! 0xC1CDC0, 0x94 bytes each).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{HALF, ONE};
+use sa_core::rdata::{HALF, ONE};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};

@@ -6,7 +6,7 @@ use sa_core::abi::HookReg;
 use sa_core::game::{SCENE_WORLD, THE_PATHS};
 use sa_core::mem::{GPtr, Global};
 use sa_core::pool::OBJECT_POOL as OBJECT_POOL_PTR;
-use sa_core::rdata::{self, F32_0};
+use sa_core::rdata::{self, ZERO};
 use sa_core::view::{Array, Field, Place, View};
 use sa_core::views::{Entity, EntityFlags, Matrix, PhysicalFlags, Vector};
 use sa_core::{hook, orig};
@@ -53,19 +53,19 @@ const OBJECT_SLOT: i32 = 0x19C;
 const OBJECT_VTABLE: u32 = 0x866F60;
 const DUMMY_OBJECT_VTABLE: u32 = 0x866E78;
 /// The door start angle of a door that has none yet.
-const DOOR_ANGLE_UNSET: Global<f32> = rdata::F32_MINUS_1000;
+const DOOR_ANGLE_UNSET: Global<f32> = rdata::MINUS_THOUSAND;
 /// The height range and uprightness of an object to take cover behind.
-const COVER_MAX_HEIGHT: Global<f32> = rdata::F32_1_25;
-const COVER_MIN_HEIGHT: Global<f32> = rdata::F32_0_75;
-const COVER_MIN_UP_Z: Global<f32> = rdata::F32_0_9;
+const COVER_MAX_HEIGHT: Global<f32> = rdata::ONE_AND_A_QUARTER;
+const COVER_MIN_HEIGHT: Global<f32> = rdata::THREE_QUARTERS;
+const COVER_MIN_UP_Z: Global<f32> = rdata::NINE_TENTHS;
 /// Object data with at least this mass makes the object immovable.
-const IMMOVABLE_MASS: Global<f32> = rdata::F32_99998;
+const IMMOVABLE_MASS: Global<f32> = rdata::NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_EIGHT;
 /// The centre of mass height of special response 8, of the bounding box's bottom.
-const SWINGING_CENTRE_OF_MASS_SCALE: Global<f32> = rdata::F32_0_8;
+const SWINGING_CENTRE_OF_MASS_SCALE: Global<f32> = rdata::FOUR_FIFTHS;
 /// The centre of mass height of special types 1 / 2, of the bounding box's height.
-const LOW_CENTRE_OF_MASS_SCALE: Global<f32> = rdata::F32_0_2;
+const LOW_CENTRE_OF_MASS_SCALE: Global<f32> = rdata::ONE_FIFTH;
 /// The half extent of the path links a train crossing lights around itself.
-const TRAIN_CROSSING_LIGHTS_RANGE: Global<f32> = rdata::F32_12;
+const TRAIN_CROSSING_LIGHTS_RANGE: Global<f32> = rdata::TWELVE;
 /// `eModelInfoSpecialType` / `ModelInfoType` values the ports test.
 const SPECIAL_TYPE_GLASS_TYPE_1: u16 = 1;
 const SPECIAL_TYPE_GLASS_TYPE_2: u16 = 2;
@@ -377,7 +377,7 @@ impl Object {
         let ry = x(r.y().read()).fmul(c).to_f32();
         let crz = c.fmul_m(r.z().read());
         let s = x(angle).fsin();
-        let zs = x(F32_0.get()).fmul(s);
+        let zs = x(ZERO.get()).fmul(s);
         let zs32 = zs.to_f32();
         let s32 = s.to_f32();
         v.x().write(x(zs32).fadd_m(rx).to_f32());

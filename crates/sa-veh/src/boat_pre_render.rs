@@ -2,7 +2,8 @@
 //! reading aid (the bytes win).
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{ONE, SIXTEEN_OVER_PI, TWO_HUNDRED_FIFTY_FIVE, ZERO_POINT_02};
+use crate::rdata::{FIVE_POINT_092958};
+use sa_core::rdata::{ONE, TWO_HUNDRED_FIFTY_FIVE, ONE_FIFTIETH};
 use sa_core::view::View;
 use crate::views::{Boat};
 use sa_core::abi::HookReg;
@@ -66,7 +67,7 @@ impl Boat {
             let a = f32_of(x(self.steer_angle().read()).fchs());
             set_component_rotation(self.into(), rd::<GPtr<u8>>(self.into(), o), 2, a, 1);
         }
-        let mut f = x(self.engine_speed().read()).fmul_m(SIXTEEN_OVER_PI.get());
+        let mut f = x(self.engine_speed().read()).fmul_m(FIVE_POINT_092958.get());
         if !jp5(x(ONE.get()), f) {
             f = x(ONE.get());
         }
@@ -136,7 +137,7 @@ impl Boat {
                     call_render_cb(rd::<u32>(first, 0x48), atomic);
                 }
             }
-            self.scan().write(f32_of(x(ts()).fmul_m(ZERO_POINT_02.get()).fadd_m(self.scan().read())));
+            self.scan().write(f32_of(x(ts()).fmul_m(ONE_FIFTIETH.get()).fadd_m(self.scan().read())));
         }
         let sum = |a: isize, b: isize| f32_of(x(rd::<f32>(self.into(), a)).fadd_m(rd::<f32>(self.into(), b)));
         let (mz, my, mx) = (sum(0x4C, 0x64), sum(0x48, 0x60), sum(0x5C, 0x44));

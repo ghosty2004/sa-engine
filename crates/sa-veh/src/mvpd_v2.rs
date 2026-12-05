@@ -3,7 +3,8 @@
 
 use crate::views::{HandlingData, HandlingModelFlags};
 use sa_core::views::{EntityFlags, PhysicalFlags};
-use crate::rdata::{DEG_TO_RAD, FOUR, HALF, MINUS_ONE, MINUS_ZERO_POINT_25, ONE, ONE_OVER_32767, ONE_POINT_1, ONE_THOUSAND, ONE_THOUSAND_871280, QUARTER, THIRTY, TWO, TWO_POW_32, ZERO, ZERO_POINT_02, ZERO_POINT_2, ZERO_POINT_4};
+use crate::rdata::{THOUSAND_871280};
+use sa_core::rdata::{PI_OVER_180, FOUR, HALF, MINUS_ONE, MINUS_QUARTER, ONE, ONE_OVER_32767, ONE_AND_ONE_TENTH, THOUSAND, QUARTER, THIRTY, TWO, TWO_TO_THE_32, ZERO, ONE_FIFTIETH, ONE_FIFTH, TWO_FIFTHS};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Automobile, Bike};
@@ -77,7 +78,7 @@ impl Bike {
         self.swing_arm_length().write(0.0);
         self.fork_y_offset().write(0.0);
         self.fork_z_offset().write(0.0);
-        let arg = x(rd::<f32>(mip, 0x58)).fmul_m(DEG_TO_RAD.get());
+        let arg = x(rd::<f32>(mip, 0x58)).fmul_m(PI_OVER_180.get());
         let h = Vehicle::from(self).handling_data().read();
         self.fix_left_hand().write(0);
         // FPTAN leaves the operand when |x| >= 2^63 (nothing pushed); `fstp st(0)` then pops it and the
@@ -95,7 +96,7 @@ impl Bike {
         }
         self.centre_of_mass().z().write(f32::from_bits(0x3DCC_CCCD));
         if !x(rd::<f32>(h, 0x10)).fcom(x(0.01)).test_any(0x41) {
-            self.air_resistance().write(f32_of(x(rd::<f32>(h, 0x10)).fdiv_m(ONE_THOUSAND_871280.get()).fmul_m(HALF.get())));
+            self.air_resistance().write(f32_of(x(rd::<f32>(h, 0x10)).fdiv_m(THOUSAND_871280.get()).fmul_m(HALF.get())));
         } else {
             self.air_resistance().write(f32::from_bits(rd::<u32>(h, 0x10)));
         }
@@ -212,9 +213,9 @@ impl Bike {
             } else {
                 let (o, frame) = match i {
                     0 => (x(rd::<f32>(mi, 0x40)).fmul_m(QUARTER.get()), self.bike_nodes().at(4).read()),
-                    1 => (x(rd::<f32>(mi, 0x40)).fmul_m(MINUS_ZERO_POINT_25.get()), self.bike_nodes().at(4).read()),
+                    1 => (x(rd::<f32>(mi, 0x40)).fmul_m(MINUS_QUARTER.get()), self.bike_nodes().at(4).read()),
                     2 => (x(rd::<f32>(mi, 0x44)).fmul_m(QUARTER.get()), self.bike_nodes().at(5).read()),
-                    _ => (x(rd::<f32>(mi, 0x44)).fmul_m(MINUS_ZERO_POINT_25.get()), self.bike_nodes().at(5).read()),
+                    _ => (x(rd::<f32>(mi, 0x44)).fmul_m(MINUS_QUARTER.get()), self.bike_nodes().at(5).read()),
                 };
                 let off = f32_of(o);
                 let root = rd::<GPtr<u8>>(self.rw_object().read(), 4);
@@ -291,9 +292,9 @@ impl Bike {
         while j < i32::from(rd::<i16>(cd, 0)) {
             let s = rd::<GPtr<u8>>(cd, 8).byte_add(0x14 * j as isize);
             if lt(x(rd::<f32>(s, 8)).fsub_m(rd::<f32>(s, 0xC)), x(t)) {
-                if !x(rd::<f32>(s, 0xC)).fcom(x(ZERO_POINT_4.get())).test_any(0x41) {
+                if !x(rd::<f32>(s, 0xC)).fcom(x(TWO_FIFTHS.get())).test_any(0x41) {
                     let r = x(rd::<f32>(s, 8)).fsub_m(t);
-                    let r = if x(ZERO_POINT_4.get()).fcom(r).test_any(0x41) { r } else { x(ZERO_POINT_4.get()) };
+                    let r = if x(TWO_FIFTHS.get()).fcom(r).test_any(0x41) { r } else { x(TWO_FIFTHS.get()) };
                     wr::<f32>(s, 0xC, f32_of(r));
                 }
                 let s = rd::<GPtr<u8>>(cd, 8).byte_add(0x14 * j as isize);
@@ -326,10 +327,10 @@ orig! {
 
 /// Reloaded with `fild` as unsigned (+2^32 when negative).
 fn step_ms() -> X87 {
-    let t = crate::common::ftol32(x(g::<f32>(0xB7_CB5C).read()).fmul_m(ZERO_POINT_02.get()).fmul_m(ONE_THOUSAND.get()));
+    let t = crate::common::ftol32(x(g::<f32>(0xB7_CB5C).read()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()));
     let v = crate::common::xi(t);
     if t < 0 {
-        v.fadd_m(TWO_POW_32.get())
+        v.fadd_m(TWO_TO_THE_32.get())
     } else {
         v
     }
@@ -372,7 +373,7 @@ impl Automobile {
                     blow_up_car_virtual(self.into(), GPtr::<u8>::from(self.explosion_victim().read()), 0);
                 } else {
                     let rc = is_rc(self.into());
-                    let step = if self.fire_particle_counter().read() == 1 || rc { step_ms() } else { step_ms().fmul_m(ZERO_POINT_2.get()) };
+                    let step = if self.fire_particle_counter().read() == 1 || rc { step_ms() } else { step_ms().fmul_m(ONE_FIFTH.get()) };
                     self.burn_timer().write(f32_of(step.fadd_m(self.burn_timer().read())));
                     if !x(self.burn_timer().read()).fcom(x(5000.0)).test_any(0x41) {
                         blow_up_car_virtual(self.into(), GPtr::<u8>::from(self.explosion_victim().read()), 0);
@@ -604,14 +605,14 @@ pub fn vehicle_add_exhaust_particles(this: Vehicle) {
     }
     let gas = this.gas_pedal().read();
     let r = xi(rand_at(0x6D_E572)).fmul_m(ONE_OVER_32767.get());
-    let prod = r.fadd(r).fadd_m(ONE.get()).fmul(x(gas).fadd_m(ONE_POINT_1.get()));
+    let prod = r.fadd(r).fadd_m(ONE.get()).fmul(x(gas).fadd_m(ONE_AND_ONE_TENTH.get()));
     if prod.fcom(x(g::<f32>(0x8D_3680).read())).test_any(0x41) {
         matrix_dtor(mp);
         return;
     }
     let s = X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(this.ptr().byte_add(0x44)))).fmul_m(HALF.get());
     let a1 = clamp0(x(QUARTER.get()).fsub(s));
-    let a2 = clamp0(s.fsubr_m(ZERO_POINT_2.get()));
+    let a2 = clamp0(s.fsubr_m(ONE_FIFTH.get()));
     let mut mult = [0u32; 8];
     let mlt = GPtr::from_raw(mult.as_mut_ptr()).cast::<u8>();
     fx_prt_mult_ctor(mlt, f32::from_bits(0x3F66_6666), f32::from_bits(0x3F66_6666), f32::from_bits(0x3F80_0000), f32::from_bits(a1.to_bits()), f32::from_bits(0x3E4C_CCCD), f32::from_bits(0x3F80_0000), f32::from_bits(a2.to_bits()));

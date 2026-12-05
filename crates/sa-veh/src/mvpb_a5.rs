@@ -3,7 +3,7 @@
 //! win.
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{FOUR, HALF, ONE, ONE_THIRD, ZERO_POINT_1, ZERO_POINT_2};
+use sa_core::rdata::{FOUR, HALF, ONE, ONE_THIRD, ONE_TENTH, ONE_FIFTH};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Automobile};
@@ -98,7 +98,7 @@ impl Automobile {
                 let mat: MatrixLink = self.matrix().get();
                 let s = x(self.doors().at(0).angle().read())
                     .fsin()
-                    .fadd_m(ZERO_POINT_1.get())
+                    .fadd_m(ONE_TENTH.get())
                     .fmul_m(g::<f32>(0x8D31CC).read());
                 let sz = s.fmul_m(mat.forward().z().read()).fmul_m(self.move_speed().z().read());
                 let sy = s.fmul_m(mat.forward().y().read()).fmul_m(self.move_speed().y().read());
@@ -444,7 +444,7 @@ impl Automobile {
         let mut dst = 0isize;
         for src in [0isize, 0x40] {
             for k in 1..=4 {
-                let t = crate::common::xi(k).fmul_m(ZERO_POINT_2.get());
+                let t = crate::common::xi(k).fmul_m(ONE_FIFTH.get());
                 let u = x(ONE.get()).fsub(t);
                 let l = lines().byte_add(src);
                 let tx = t.fmul_m(rd::<f32>(l, 0x20));

@@ -2,7 +2,7 @@
 //! ped who damaged the car (or at each other). Ported from the 1.0 US bytes. Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
-use crate::rdata::{MINUS_THREE_THOUSAND};
+use sa_core::rdata::{MINUS_THREE_THOUSAND};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;

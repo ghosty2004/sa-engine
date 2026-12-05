@@ -10,7 +10,8 @@ use sa_world::views::HandlingFlags;
 
 use crate::bike2::StackMatrix;
 use crate::common::{b, entity_get_col_model, rd, vehicle_model_info, wr, x};
-use crate::rdata::{HALF, ONE_POINT_1, ONE_POINT_25, ONE_POINT_5, ZERO, ZERO_POINT_65, ZERO_POINT_8};
+use crate::rdata::{ONE_AND_A_HALF_8710CC};
+use sa_core::rdata::{HALF, ONE_AND_ONE_TENTH, ONE_AND_A_QUARTER, ZERO, THIRTEEN_TWENTIETHS, FOUR_FIFTHS};
 use crate::views::{Automobile, AutomobileFlags, MonsterTruck, QuadBike};
 use sa_core::bindings::matrix_attach;
 use sa_world::bindings::{col_sphere_set, matrix_dtor};
@@ -259,13 +260,13 @@ impl Automobile {
         let flags = self.handling_flags().read();
         let factor = |narrow2, narrow, wide, wide2| {
             if flags.contains(narrow2) {
-                Some(ZERO_POINT_65.get())
+                Some(THIRTEEN_TWENTIETHS.get())
             } else if flags.contains(narrow) {
-                Some(ZERO_POINT_8.get())
+                Some(FOUR_FIFTHS.get())
             } else if flags.contains(wide) {
-                Some(ONE_POINT_1.get())
+                Some(ONE_AND_ONE_TENTH.get())
             } else if flags.contains(wide2) {
-                Some(ONE_POINT_25.get())
+                Some(ONE_AND_A_QUARTER.get())
             } else {
                 None
             }
@@ -285,7 +286,7 @@ impl Automobile {
             width = width.fmul_m(f);
         }
         if model as u16 == MODEL_KART {
-            width = width.fmul_m(ONE_POINT_5.get());
+            width = width.fmul_m(ONE_AND_A_HALF_8710CC.get());
         }
         width
     }

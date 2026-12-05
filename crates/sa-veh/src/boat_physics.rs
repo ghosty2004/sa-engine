@@ -6,7 +6,8 @@
 //! post-collision z force becomes 0 (not `max`), and the wave strength is `(int16)_ftol(...)`, not `floorf`.
 //! Unverified (docs/verify/HOWTO.md).
 
-use crate::rdata::{EIGHTY, F32_38A7C5AD, FIVE, HALF, HALF_871DEC, MINUS_ONE, MINUS_ZERO_POINT_00017, MINUS_ZERO_POINT_01, MINUS_ZERO_POINT_1, MINUS_ZERO_POINT_5_871DD0, MINUS_ZERO_POINT_75, ONE, ONE_871DE4, ONE_HUNDRED_TWENTY_EIGHT, ONE_OVER_255, ONE_POINT_2, ONE_THIRTIETH, ONE_THOUSAND, TEN, TEN_THOUSAND, THREE_871DE8, THREE_HUNDRED, THREE_QUARTERS, TWO_POINT_6, ZERO, ZERO_POINT_00080000004, ZERO_POINT_001, ZERO_POINT_008, ZERO_POINT_01, ZERO_POINT_075_871DE0, ZERO_POINT_1, ZERO_POINT_2, ZERO_POINT_3, ZERO_POINT_4_871DD8, ZERO_POINT_55};
+use crate::rdata::{THREE_HUNDRED_871DD4, ZERO_POINT_000080000005, HALF_871DEC, MINUS_SEVENTEEN_OVER_100000, MINUS_HALF_871DD0, ONE_871DE4, THREE_871DE8, TWO_AND_THREE_FIFTHS, ZERO_POINT_00080000004, ONE_OVER_125, THREE_FORTIETHS_871DE0, TWO_FIFTHS_871DD8, ELEVEN_TWENTIETHS};
+use sa_core::rdata::{EIGHTY, FIVE, HALF, MINUS_ONE, MINUS_ONE_HUNDREDTH, MINUS_ONE_TENTH, MINUS_THREE_QUARTERS, ONE, ONE_HUNDRED_TWENTY_EIGHT, ONE_OVER_255, ONE_AND_ONE_FIFTH, ONE_THIRTIETH, THOUSAND, TEN, TEN_THOUSAND, THREE_QUARTERS, ZERO, ONE_THOUSANDTH, ONE_HUNDREDTH, ONE_TENTH, ONE_FIFTH, THREE_TENTHS};
 use sa_core::view::View;
 use sa_core::views::{PhysicalFlags};
 use sa_world::views::{Vehicle};
@@ -131,7 +132,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
     };
     apply_move_force(this.into(), cv(used));
     if collided {
-        let k = |v: f32| f32_of(x(v).fmul_m(ZERO_POINT_4_871DD8.get()));
+        let k = |v: f32| f32_of(x(v).fmul_m(TWO_FIFTHS_871DD8.get()));
         apply_turn_force(this.into(), CVector::new(k(force[0]), k(force[1]), k(force[2])), cv(turn));
     }
     // the Skimmer's take-off
@@ -143,22 +144,22 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
             && lt(x(this.move_speed().z().read()), x(-0.15))
         {
             let m = x(ts()).fmul_m(mass());
-            lt(x(F32_38A7C5AD.get()).fmul(m), x(force[2]))
-                && lt(x(force[2]), x(0.4).fmul(m).fmul_m(ZERO_POINT_008.get()))
+            lt(x(ZERO_POINT_000080000005.get()).fmul(m), x(force[2]))
+                && lt(x(force[2]), x(0.4).fmul(m).fmul_m(ONE_OVER_125.get()))
         } else {
             false
         };
         if go {
             let m = mat();
             let k = x(rd::<f32>(m, 0x18)).fmul_m(this.turn_mass().read()).fmul_m(ts())
-                .fmul_m(MINUS_ZERO_POINT_00017.get()).fmul_m(force[2]);
+                .fmul_m(MINUS_SEVENTEEN_OVER_100000.get()).fmul_m(force[2]);
             apply_turn_force(this.into(), cv(scaled(k, m.byte_add(0x10))), cv(rd3(m.byte_add(0x20))));
             on_water = false;
-            let s = move_dot(this.into(), m.byte_add(0x10)).fmul_m(MINUS_ZERO_POINT_5_871DD0.get()).fmul_m(mass());
+            let s = move_dot(this.into(), m.byte_add(0x10)).fmul_m(MINUS_HALF_871DD0.get()).fmul_m(mass());
             apply_move_force(this.into(), cv(scaled(s, m.byte_add(0x10))));
             let now = X87::from_f64_exact(f64::from(time_ms()));
             if !steer2().fcom(x(ZERO.get())).test_parity(0x44) {
-                this.f2nd_steer_angle().write(f32_of(now.fadd_m(THREE_HUNDRED.get())));
+                this.f2nd_steer_angle().write(f32_of(now.fadd_m(THREE_HUNDRED_871DD4.get())));
             } else if !le_or_nan(now, steer2()) {
                 this.f2nd_steer_angle().write(0.0);
             }
@@ -177,7 +178,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
         } else {
             f.fmul_m(this.gas_pedal().read())
         };
-        let lim = f32_of(x(ts()).fmul_m(rd::<f32>(h, 0x14)).fmul_m(mass()).fmul_m(ZERO_POINT_008.get()));
+        let lim = f32_of(x(ts()).fmul_m(rd::<f32>(h, 0x14)).fmul_m(mass()).fmul_m(ONE_OVER_125.get()));
         let f = if le_or_nan(f, x(lim)) { f } else { x(lim) };
         let m = mat();
         let lift = scaled(f, m.byte_add(0x20));
@@ -208,9 +209,9 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
         cross_product(vp(&mut r), mat().byte_add(0x10), vp(&mut zax));
         let m = x(r[1]).fmul_m(this.move_speed().y().read()).fadd(x(r[2]).fmul_m(this.move_speed().z().read()))
             .fadd(x(r[0]).fmul_m(this.move_speed().x().read()))
-            .fmul_m(rd::<f32>(hd(), 0xC0)).fmul_m(ts()).fmul_m(imm).fmul_m(mass()).fmul_m(ZERO_POINT_1.get());
-        let ny = f32_of(x(r[1]).fchs().fmul_m(ZERO_POINT_3.get()));
-        let rx3 = x(r[0]).fmul_m(ZERO_POINT_3.get());
+            .fmul_m(rd::<f32>(hd(), 0xC0)).fmul_m(ts()).fmul_m(imm).fmul_m(mass()).fmul_m(ONE_TENTH.get());
+        let ny = f32_of(x(r[1]).fchs().fmul_m(THREE_TENTHS.get()));
+        let rx3 = x(r[0]).fmul_m(THREE_TENTHS.get());
         let rx = f32_of(x(ny).fadd_m(r[0]));
         let ry = f32_of(rx3.fadd_m(r[1]));
         let m = m.fchs();
@@ -221,7 +222,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
         let m = mat();
         let d = move_dot(this.into(), m.byte_add(0x10));
         if gt(d, x(ZERO.get())) {
-            let s = d.fmul_m(rd::<f32>(hd(), 0xBC)).fmul_m(ts()).fmul_m(imm).fmul_m(mass()).fmul_m(MINUS_ZERO_POINT_1.get());
+            let s = d.fmul_m(rd::<f32>(hd(), 0xBC)).fmul_m(ts()).fmul_m(imm).fmul_m(mass()).fmul_m(MINUS_ONE_TENTH.get());
             apply_move_force(this.into(), cv(scaled(s, m.byte_add(0x10))));
         }
     }
@@ -239,7 +240,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
             wr::<f32>(tsp, 4 * i as isize, v);
         }
         let sx = x(rd::<f32>(tsp, 0));
-        let k = f32_of(sx.fmul(sx).fmul_m(ONE_THOUSAND.get()).fadd_m(ONE.get()).fdivr_m(tr[0]).fmul_m(rd::<f32>(tsp, 0))
+        let k = f32_of(sx.fmul(sx).fmul_m(THOUSAND.get()).fadd_m(ONE.get()).fdivr_m(tr[0]).fmul_m(rd::<f32>(tsp, 0))
             .fsub_m(rd::<f32>(tsp, 0)));
         wr::<f32>(tsp, 4, f32_of(x(tr[1]).fmul_m(rd::<f32>(tsp, 4))));
         wr::<f32>(tsp, 8, f32_of(x(tr[2]).fmul_m(rd::<f32>(tsp, 8))));
@@ -269,7 +270,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
         if wave > 200 {
             let mut w = [0f32; 3];
             let hd = hd();
-            w[2] = f32_of(vector_magnitude_sqr(this.ptr().byte_add(0x44)).fmul_m(wf).fmul_m(ZERO_POINT_001.get()));
+            w[2] = f32_of(vector_magnitude_sqr(this.ptr().byte_add(0x44)).fmul_m(wf).fmul_m(ONE_THOUSANDTH.get()));
             if gt(x(w[2]).fadd_m(this.move_speed().z().read()), x(rd::<f32>(hd, 0x94))) {
                 w[2] = f32_of(x(rd::<f32>(hd, 0x94)).fsub_m(this.move_speed().z().read()));
             }
@@ -278,7 +279,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
             }
             let fwd = mat().byte_add(0x10);
             let d = f32_of(dot(this.ptr().byte_add(0x44), fwd));
-            let s = f32_of(x(wf).fmul_m(rd::<f32>(hd, 0x98)).fmul_m(MINUS_ZERO_POINT_01.get()));
+            let s = f32_of(x(wf).fmul_m(rd::<f32>(hd, 0x98)).fmul_m(MINUS_ONE_HUNDREDTH.get()));
             let (mut t1, mut t2) = ([0f32; 3], [0f32; 3]);
             let sf = vector_scale(vp(&mut t1), s, fwd);
             let b = vector_mul_scalar(vp(&mut t2), sf, d);
@@ -308,7 +309,7 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
     if le_or_nan(gas().fabs(), x(0.05)) {
         let v = CVector::new(rd::<f32>(this, 0x44), rd::<f32>(this, 0x48), 0.0).magnitude_2d_x87();
         speed = f32_of(v);
-        if le_or_nan(v, x(ZERO_POINT_01.get())) {
+        if le_or_nan(v, x(ONE_HUNDREDTH.get())) {
             return;
         }
     }
@@ -358,7 +359,7 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
     let g = gas().fabs();
     let mut slowing = false;
     let (mut t1, mut t2, mut t3) = ([0f32; 3], [0f32; 3], [0f32; 3]);
-    if le_or_nan(g, x(ZERO_POINT_01.get())) || rd::<u16>(this, 0x22) == MODEL_SKIMMER {
+    if le_or_nan(g, x(ONE_HUNDREDTH.get())) || rd::<u16>(this, 0x22) == MODEL_SKIMMER {
         slowing = true;
     } else {
         if lt(g, x(0.5)) {
@@ -375,8 +376,8 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
         f = vector_mul_scalar(vp(&mut t3), f, rd::<f32>(this, 0x8C));
         let mut fv = rd3(f);
         if gt(x(fv[2]), x(0.2)) {
-            let k = x(ONE_POINT_2.get()).fsub_m(fv[2]);
-            fv[2] = f32_of(k.fmul(k).fadd_m(ZERO_POINT_2.get()));
+            let k = x(ONE_AND_ONE_FIFTH.get()).fsub_m(fv[2]);
+            fv[2] = f32_of(k.fmul(k).fadd_m(ONE_FIFTH.get()));
         }
         if post {
             if lt(gas(), x(ZERO.get())) {
@@ -413,14 +414,14 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
     }
     // the steering drag
     let mut tl = f32_of(dot(this.byte_add(0x44), mat().byte_add(0x10)).fmul_m(rd::<f32>(hd(), 0xA4)));
-    let lim = x(rd::<f32>(this, 0x90)).fmul_m(ZERO_POINT_01.get());
+    let lim = x(rd::<f32>(this, 0x90)).fmul_m(ONE_HUNDREDTH.get());
     if !le_or_nan(x(tl), lim) {
         tl = f32_of(lim);
     }
     let g = gas().fabs();
-    if !le_or_nan(g, x(ZERO_POINT_01.get())) {
-        let k = x(ZERO_POINT_55.get()).fsub(g).fmul_m(tl);
-        tl = f32_of(if player { k.fmul_m(TWO_POINT_6.get()) } else { k.fmul_m(FIVE.get()) });
+    if !le_or_nan(g, x(ONE_HUNDREDTH.get())) {
+        let k = x(ELEVEN_TWENTIETHS.get()).fsub(g).fmul_m(tl);
+        tl = f32_of(if player { k.fmul_m(TWO_AND_THREE_FIFTHS.get()) } else { k.fmul_m(FIVE.get()) });
     }
     let flip = (lt(gas(), x(ZERO.get())) && gt(x(tl), x(ZERO.get()))) || (gt(gas(), x(ZERO.get())) && lt(x(tl), x(ZERO.get())));
     if flip {
@@ -433,8 +434,8 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
     let mut drag = rd3(vector_scale(vp(&mut t3), depth, b));
     apply_move_force(this, cv(mul_s(&mut t1, vp(&mut drag), ts())));
     apply_turn_force(this, cv(mul_s(&mut t1, vp(&mut drag), ts())), cv(tp));
-    let step = if le_or_nan(x(ZERO_POINT_01.get()), x(ts())) { x(ts()) } else { x(ZERO_POINT_01.get()) };
-    let s = f32_of(step.fdiv_m(traction).fmul_m(tl).fmul_m(sin).fmul_m(MINUS_ZERO_POINT_75.get()));
+    let step = if le_or_nan(x(ONE_HUNDREDTH.get()), x(ts())) { x(ts()) } else { x(ONE_HUNDREDTH.get()) };
+    let s = f32_of(step.fdiv_m(traction).fmul_m(tl).fmul_m(sin).fmul_m(MINUS_THREE_QUARTERS.get()));
     let m = mat();
     let r = rd3(vector_scale(vp(&mut t1), s, m));
     apply_turn_force(this, cv(r), cv(rd3(m.byte_add(0x20))));
@@ -506,7 +507,7 @@ pub fn do_boat_splashes(this: Vehicle, damping: f32) {
         return;
     }
     let skimmer = this.model_index().read() == MODEL_SKIMMER;
-    let mut v = x(sq).fsqrt().fmul_m(ZERO_POINT_075_871DE0.get()).fmul_m(damping);
+    let mut v = x(sq).fsqrt().fmul_m(THREE_FORTIETHS_871DE0.get()).fmul_m(damping);
     if skimmer {
         v = v.fmul_m(THREE_871DE8.get());
         if !le_or_nan(v, x(HALF_871DEC.get())) {
@@ -529,7 +530,7 @@ pub fn do_boat_splashes(this: Vehicle, damping: f32) {
     let k = f32_of(k12);
     let size = f32_of(k12.fadd_m(THREE_QUARTERS.get()));
     let r = random_float_in_range(0.8, 1.2);
-    let life = f32_of(r.fmul(x(s).fadd(x(s)).fadd_m(ZERO_POINT_3.get())));
+    let life = f32_of(r.fmul(x(s).fadd(x(s)).fadd_m(THREE_TENTHS.get())));
     if !le_or_nan(x(dist), x(50.0)) {
         alpha = ftol32(x(EIGHTY.get()).fsub_m(dist).fmul_m(ONE_THIRTIETH.get()).fmul(X87::from_i32(i32::from(alpha))))
             as u8;
@@ -539,8 +540,8 @@ pub fn do_boat_splashes(this: Vehicle, damping: f32) {
     fx_prt_mult_ctor(mult, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0);
     let clamp1 = |v: X87| if ge_or_nan(v, x(ONE_871DE4.get())) { 1.0 } else { f32_of(v) };
     wr::<f32>(mult, 0xC, clamp1(X87::from_i32(i32::from(alpha)).fmul_m(ONE_OVER_255.get())));
-    wr::<f32>(mult, 0x10, clamp1(x(size).fmul_m(ZERO_POINT_1.get())));
-    wr::<f32>(mult, 0x18, clamp1(x(life).fmul_m(ZERO_POINT_2.get())));
+    wr::<f32>(mult, 0x10, clamp1(x(size).fmul_m(ONE_TENTH.get())));
+    wr::<f32>(mult, 0x18, clamp1(x(life).fmul_m(ONE_FIFTH.get())));
     let cm = col_model(this.into());
     let (min_x, min_z) = (rd::<f32>(cm, 0), rd::<f32>(cm, 8));
     let cm = col_model(this.into());

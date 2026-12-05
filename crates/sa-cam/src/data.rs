@@ -9,7 +9,6 @@ sa_core::globals! {
     pub static FIVE_NINTHS @ 0x863258: f32 = 0.5555556;
     pub static TEN_NINTHS @ 0x86325C: f32 = 1.1111112;
     pub static SEVENTEEN_POINT_FIVE @ 0x863260: f32 = 17.5;
-    pub static ONE_POINT_ONE_FIVE @ 0x863264: f32 = 1.15;
     pub static THREE_POINT_ONE @ 0x863268: f32 = 3.1;
     pub static THREE_POINT_SEVEN_FIVE @ 0x86326C: f32 = 3.75;
     pub static TWO_THOUSAND_EIGHT_HUNDRED_FIFTY @ 0x863270: f32 = 2850.0;
@@ -62,7 +61,7 @@ sa_core::globals! {
     pub static V3D_8_CCC54 @ 0x8CCC54: u8 = 0x8f;
     pub static MINUS_HALF @ 0x8CCC60: f32 = -0.5;
     pub static MINUS_ZERO_POINT_EIGHT @ 0x8CCC64: f32 = -0.8;
-    pub static ZERO_POINT_THREE @ 0x8CCC68: f32 = 0.3;
+    pub static THREE_TENTHS @ 0x8CCC68: f32 = 0.3;
     pub static ONE_FIFTH_8CCC6C @ 0x8CCC6C: f32 = 0.2;
     pub static MINUS_ONE_FIFTH @ 0x8CCC70: f32 = -0.2;
     pub static MINUS_ZERO_POINT_THREE @ 0x8CCC74: f32 = -0.3;
@@ -77,7 +76,7 @@ sa_core::globals! {
     pub static ONE @ 0x8CCCA0: f32 = 1.0;
     pub static MINUS_ONE @ 0x8CCCA4: f32 = -1.0;
     pub static MINUS_ZERO_POINT_ZERO_SIX @ 0x8CCCAC: f32 = -0.06;
-    pub static ONE_THOUSAND @ 0x8CCCB0: f32 = 1000.0;
+    pub static THOUSAND @ 0x8CCCB0: f32 = 1000.0;
     pub static SEPARATE_BLEND_RATE @ 0x8CCCB4: f32 = 0.04;
     pub static TOPDOWN_TILT @ 0x8CCCB8: f32 = 0.4;
     pub static UNKNOWN_8CCD0C @ 0x8CCD0C: u32 = 0x3f800000;
@@ -111,7 +110,7 @@ sa_core::globals! {
     pub static UNKNOWN_8CCE58 @ 0x8CCE58: u32 = 0x3f000000;
     pub static UNKNOWN_8CCE5C @ 0x8CCE5C: u32 = 0x3f4ccccd;
     pub static SIDE_FROM_CAMERA @ 0x8CCE64: u8 = 1;
-    pub static ONE_TEN_THOUSANDTH @ 0x8CCE68: f32 = 0.0001;
+    pub static ONE_OVER_10000 @ 0x8CCE68: f32 = 0.0001;
     pub static LAST_BETA @ 0x8CCE6C: u32 = 0xc61c3c00;
     pub static ONE_TEN_THOUSANDTH_8CCE70 @ 0x8CCE70: f32 = 0.0001;
     pub static LAST_ALPHA @ 0x8CCE74: u32 = 0xc61c3c00;
@@ -119,7 +118,7 @@ sa_core::globals! {
     pub static ONE_TEN_THOUSANDTH_8CCE7C @ 0x8CCE7C: f32 = 0.0001;
     pub static FOUR @ 0x8CCE80: f32 = 4.0;
     pub static ONE_8CCE84 @ 0x8CCE84: f32 = 1.0;
-    pub static ZERO_POINT_NINE @ 0x8CCE88: f32 = 0.9;
+    pub static NINE_TENTHS @ 0x8CCE88: f32 = 0.9;
     pub static F32_0_34906587 @ 0x8CCE8C: f32 = 0.34906587;
     pub static HALF_PI @ 0x8CCE90: f32 = 1.5707964;
     pub static TWO_8CCE94 @ 0x8CCE94: f32 = 2.0;
@@ -136,11 +135,11 @@ sa_core::globals! {
     pub static ZERO_POINT_ZERO_ZERO_THREE_FIVE @ 0x8CCEC4: f32 = 0.0035;
     pub static ONE_TENTH_8CCEC8 @ 0x8CCEC8: f32 = 0.1;
     pub static ONE_8CCECC @ 0x8CCECC: f32 = 1.0;
-    pub static ONE_POINT_TWO @ 0x8CCED0: f32 = 1.2;
+    pub static ONE_AND_ONE_FIFTH @ 0x8CCED0: f32 = 1.2;
     pub static ONE_AND_A_HALF @ 0x8CCED4: f32 = 1.5;
     pub static ONE_POINT_TWO_8CCED8 @ 0x8CCED8: f32 = 1.2;
     pub static ZERO_POINT_THREE_8CCEDC @ 0x8CCEDC: f32 = 0.3;
-    pub static ZERO_POINT_FOUR @ 0x8CCEE0: f32 = 0.4;
+    pub static TWO_FIFTHS @ 0x8CCEE0: f32 = 0.4;
     pub static HALF_8CCEE4 @ 0x8CCEE4: f32 = 0.5;
     pub static ONE_FIFTIETH @ 0x8CCEE8: f32 = 0.02;
     pub static MOUSE_FOLLOW_PED_OFF @ 0x8CCF00: u8 = 1;

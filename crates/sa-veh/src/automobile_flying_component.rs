@@ -2,7 +2,8 @@
 //! gta-reversed as a reading aid (the bytes win).
 
 use sa_core::views::{PhysicalFlags};
-use crate::rdata::{FIVE_871020, ONE_POINT_5_858CE8, QUARTER, THREE_QUARTERS, TWO_POW_32, ZERO_POINT_04, ZERO_POINT_3};
+use crate::rdata::{FIVE_871020};
+use sa_core::rdata::{ONE_AND_A_HALF, QUARTER, THREE_QUARTERS, TWO_TO_THE_32, ONE_OVER_25, THREE_TENTHS};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Automobile};
@@ -139,7 +140,7 @@ impl Automobile {
         let life = |add: f32| {
             let mut t = xi(now as i32);
             if (now as i32) < 0 {
-                t = t.fadd_m(TWO_POW_32.get());
+                t = t.fadd_m(TWO_TO_THE_32.get());
             }
             ftol32(t.fadd_m(add)) as u32
         };
@@ -157,9 +158,9 @@ impl Automobile {
         let wheelish = kind == 3 || kind == 4 || node == 0x12;
         let vz = rd::<f32>(obj, 0x4C);
         let z = if !jne_mask(x(vz), x(0.0), 0x41) {
-            x(vz).fmul_m(ONE_POINT_5_858CE8.get())
+            x(vz).fmul_m(ONE_AND_A_HALF.get())
         } else if !jne_mask(x(rd::<f32>(self.matrix().get().into(), 0x28)), x(0.0), 0x41) && wheelish {
-            x(vz).fmul_m(ONE_POINT_5_858CE8.get()).fsubr_m(ZERO_POINT_04.get())
+            x(vz).fmul_m(ONE_AND_A_HALF.get()).fsubr_m(ONE_OVER_25.get())
         } else {
             x(vz).fmul_m(QUARTER.get())
         };
@@ -214,7 +215,7 @@ impl Automobile {
                 let r = vec_sub(buf(&mut e2), cp, pos_ptr(self.into()));
                 dir = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
                 vector_normalise(GPtr::<u8>::cast::<[f32;3]>(buf(&mut dir)));
-                dir[2] = f32_of(x(f32::from_bits(dir[2])).fadd_m(ZERO_POINT_3.get())).to_bits();
+                dir[2] = f32_of(x(f32::from_bits(dir[2])).fadd_m(THREE_TENTHS.get())).to_bits();
                 let mut out = [0u32; 3];
                 let r = scalar_mul_vec(buf(&mut out), FIVE_871020.get(), buf(&mut dir));
                 let v = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];

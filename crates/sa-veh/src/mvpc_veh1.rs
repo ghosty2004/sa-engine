@@ -3,7 +3,7 @@
 //! only). Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
-use crate::rdata::{EIGHT, ONE_EIGHTH, THREE, ZERO};
+use sa_core::rdata::{EIGHT, ONE_EIGHTH, THREE, ZERO};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};

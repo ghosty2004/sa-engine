@@ -27,10 +27,7 @@ use sa_world::world::ground_z_for_coord::find_roof_z_for_3d_coord;
 use sa_world::world::mvpa2::find_ground_z_for_3d_coord;
 use crate::views::{Cam, Camera};
 use sa_core::view::View;
-use crate::data::{
-    ABS_MAX_SHOT_TIME, MAX_SHOT_TIME, STEP, STICK_LATCH, THE_CAMERA_USE_NEAR_CLIP_SCRIPT, WATER_OFFSET,
-    WATER_OFFSET_BOAT,
-};
+use crate::data::{ABS_MAX_SHOT_TIME, MAX_SHOT_TIME, STEP, STICK_LATCH, THE_CAMERA_USE_NEAR_CLIP_SCRIPT, WATER_OFFSET, WATER_OFFSET_BOAT};
 /// `Scene.m_pRwCamera`
 const SCENE_CAMERA: usize = 0xC1_703C;
 /// `m_vecFixedModeSource` / `m_pTargetEntity` / `m_bUseNearClipScript` / `m_fNearClipScript`

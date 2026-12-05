@@ -3,7 +3,7 @@
 //! ambient peds look for a car to steal on the native walk. Ported from the 1.0 US bytes; gta-reversed
 //! (`CarEnterExit.cpp`, `PedGroup.cpp`) as a reading aid.
 
-use crate::rdata::{HALF, ONE_POINT_5_858CE8};
+use sa_core::rdata::{HALF, ONE_AND_A_HALF};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -98,7 +98,7 @@ pub fn is_clear_to_drive_away(veh: GPtr<u8>) -> u8 {
     let len = x(rd::<f32>(col, 0x10))
         .fsub_m(rd::<f32>(col, 4))
         .fmul_m(HALF.get())
-        .fadd_m(ONE_POINT_5_858CE8.get());
+        .fadd_m(ONE_AND_A_HALF.get());
     // the original reads the forward row through `m + 0x10` (null matrix: address 0x10)
     let fwd = m.byte_add(0x10);
     let fy = x(rd::<f32>(fwd, 4)).fmul(len).to_f32();

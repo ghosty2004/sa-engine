@@ -2,7 +2,7 @@
 //! (`CAutomobile::dmgDrawCarCollidingParticles`). Ported from the 1.0 US bytes; gta-reversed as a
 //! reading aid (the bytes win).
 
-use crate::rdata::{FOUR, MINUS_TEN};
+use sa_core::rdata::{FOUR, MINUS_TEN};
 use sa_core::views::{MatrixLink};
 use sa_core::view::View;
 use crate::views::{Automobile};
