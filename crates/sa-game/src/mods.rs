@@ -48,9 +48,8 @@ thread_local! {
     static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
     /// The overlay of the current frame (kept to reuse the allocations).
     static OVERLAY: RefCell<sa_platform::gpu::OverlayFrame> = RefCell::new(Default::default());
-    /// The request of the settings phase and, for a size the original's list leaves out, the listed mode the menu
-    /// shows instead ([`after_select`]).
-    static SELECTED: Cell<Option<(VideoRequest, i32, Option<i32>)>> = const { Cell::new(None) };
+    /// The video mode the settings phase selected ([`after_select`]).
+    static SELECTED: Cell<Option<Selected>> = const { Cell::new(None) };
     /// The game the mods read and change (also turns hooked values into handles and back).
     static GAME: RefCell<Option<Game>> = const { RefCell::new(None) };
 }
@@ -269,9 +268,21 @@ fn observed(o: &mut Observed<'_>) {
     }
 }
 
+/// The settings phase's video mode: the request, its RW mode, for a size the original's list leaves out the listed
+/// mode the menu shows instead, and whether the original's list offers the size.
+#[derive(Clone, Copy)]
+struct Selected {
+    request: VideoRequest,
+    rw_mode: i32,
+    placeholder: Option<i32>,
+    in_list: bool,
+}
+
 /// `FrontEndMenuManager.m_nPrefsVideoMode`, `m_nDisplayVideoMode`.
 const MENU_PREFS_VIDEO_MODE: usize = 0xBA681C;
 const MENU_DISPLAY_VIDEO_MODE: usize = 0xBA6820;
+/// `FrontEndMenuManager` +0x1ADE: the preferences `LoadSettings` read are applied at the next `Initialise`.
+const MENU_VIDEO_CHANGE_PENDING: usize = 0xBA6748 + 0x1ADE;
 /// R5G6B5 and X8R8G8B8, in the order RW enumerates the adapter's formats (`rwD3D9` mode list, 0x884788).
 const RW_FORMATS: usize = 2;
 
@@ -369,7 +380,8 @@ pub fn settings() {
     let refresh = modes.iter().find(|m| (m.0, m.1) == (req.width, req.height)).map_or(60, |m| m.2);
     let desktop = reported.desktop;
     display::set_adapter(display::Display { desktop, modes: modes.clone() });
-    let placeholder = if listed((req.width, req.height, refresh)) {
+    let in_list = listed((req.width, req.height, refresh));
+    let placeholder = if in_list {
         // as `gta_sa.set` holds the menu's choice: psSelectDevice takes it as the preferred and current mode
         wr(MENU_DISPLAY_VIDEO_MODE, idx);
         None
@@ -385,14 +397,14 @@ pub fn settings() {
             .min_by_key(|m| (m.0 as i64 * m.1 as i64 - req.width as i64 * req.height as i64).abs())
             .and_then(|m| rw_index(&modes, m.0, m.1))
     };
-    SELECTED.set(Some((req, idx, placeholder)));
+    SELECTED.set(Some(Selected { request: req, rw_mode: idx, placeholder, in_list }));
     display::apply_window(req.width, req.height, req.fullscreen);
     println!(
         "sa-game: mods: video mode {}x{} ({}, RW mode {idx}, {}) requested; the adapter lists {} modes",
         req.width,
         req.height,
         if req.fullscreen { "full screen" } else { "window" },
-        if placeholder.is_none() { "in the original's mode list: the menu's video mode" } else { "not in the original's mode list: gCurrentVideoMode" },
+        if in_list { "in the original's mode list: the menu's video mode" } else { "not in the original's mode list: gCurrentVideoMode" },
         modes.len()
     );
 }
@@ -400,8 +412,15 @@ pub fn settings() {
 /// After `psSelectDevice` (the boot's rsRWINITIALIZE step): checks the mode the game selected and, for a size the
 /// original's list leaves out, sets the menu's video mode (`m_nPrefsVideoMode` / `m_nDisplayVideoMode`) to the
 /// closest listed mode, which its resolution row can show (a size outside the list would name no mode).
+///
+/// For such a size the menu's preferred mode is not the mode that runs, so the re-application a loaded `gta_sa.set`
+/// leaves pending (`LoadSettings` sets `FrontEndMenuManager` +0x1ADE; the first `CMenuManager::Initialise` then
+/// calls `SetVideoMode(m_nPrefsVideoMode)`) would switch away from it: to the placeholder's size, or with no listed
+/// mode to RW mode 0 (the desktop mode, a frame buffer of 0 x 0: a black screen). In the original the preferred mode
+/// is the selected one (`psSelectDevice`), so that re-application changes nothing, and the antialiasing it also
+/// applies is the level `psSelectDevice` set; the pending flag is cleared here to the same effect.
 pub fn after_select() {
-    let Some((req, idx, placeholder)) = SELECTED.get() else { return };
+    let Some(Selected { request: req, rw_mode: idx, placeholder, in_list }) = SELECTED.get() else { return };
     let cur = sa_core::camerasize::call::rw_engine_get_current_video_mode();
     let mut vmi = [0i32; 6];
     sa_core::bindings::rw_engine_get_video_mode_info(GPtr::from_raw(vmi.as_mut_ptr()).cast(), cur);
@@ -411,6 +430,9 @@ pub fn after_select() {
     if let Some(p) = placeholder {
         wr(MENU_PREFS_VIDEO_MODE, p);
         wr(MENU_DISPLAY_VIDEO_MODE, p);
+    }
+    if !in_list {
+        GPtr::<u8>::from_addr(MENU_VIDEO_CHANGE_PENDING).write(0);
     }
 }
 
@@ -445,7 +467,7 @@ pub fn frame_boundary() {
     let menu = if listed(m) {
         idx
     } else {
-        SELECTED.get().and_then(|s| s.2).unwrap_or(rd(MENU_PREFS_VIDEO_MODE))
+        SELECTED.get().and_then(|s| s.placeholder).unwrap_or(rd(MENU_PREFS_VIDEO_MODE))
     };
     // CMenuManager's MENU_ACTION_RESOLUTION (accept): the preference, SetVideoMode, the screen-mode dependent setup
     wr(MENU_PREFS_VIDEO_MODE, menu);
