@@ -38,6 +38,7 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::cmatrix::HOOKS,
     crate::pool_ctors::HOOKS,
     crate::object_ctors::HOOKS,
+    crate::exit_dtors::HOOKS,
     crate::vector_ops::HOOKS,
     crate::matrix_ops::HOOKS,
     crate::matrix_rotate::HOOKS,
