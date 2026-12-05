@@ -5358,3 +5358,25 @@
   descriptor, the local-space matrix caches); the batch's other hooks are not called by the recording; rust trace
   IDENTICAL over 5200 frames. verify-all lane 6 with both batches selected: 13/13 IDENTICAL. The original under
   Wine (grove-walk boot, frame 1486) draws CJ through the same vertex-shader lighting.
+
+## 2026-12-06 — READ-1: four subsystem lanes integrated (sa-ai, sa-veh, sa-world, sa-audio + sa-cam)
+- Integrated on one branch on top of 09bf1ffc: the sa-ai lane (tasks, intelligence, climb, fight; sa-anim and sa-ai
+  views with enum flags; typed task-manager / event-group calls), the sa-veh lane (vehicle ports and views), the
+  sa-world lane (pickups, garages, objects; pool and model views) and the sa-audio / sa-cam lane (camera ports as
+  `Camera` / `Cam` methods). 157 generated views in 10 crates (`tools/gen/views_rs.py`: layer order, crate
+  dependencies read from the dependency sections only).
+- Float constants the original loads from .rdata / .data stay loads: the shared pool is named once in
+  `sa_core::rdata` by value, in words (`HALF`, `ONE_OVER_150`, `TWO_PI`; 201 entries), and the ports alias it by
+  meaning (`const DOOR_OPEN_SPEED: Global<f32> = rdata::ONE_HUNDREDTH`); 793 float globals, no address defined
+  twice.
+- Fixes found while integrating: `CTaskSimpleBeHit` passed `anim_speed` (+0x34) to ComputeDamageResponse where the
+  original passes the damage response (+0x38, `lea eax,[esp+0x74]` after one push); phase-A original calls in
+  sa-macros no longer collide with an argument named `f`; `Ax: FromAbi`; sa-script / sa-cam / sa-oracle callers
+  pass typed views. New report in views_rs.py: derived view fields that hide a base accessor (5 today:
+  `Ped::flags`, `Vehicle::flags`, `VehicleModelInfo::flags`, `CutsceneObject::force`, `AeStaticChannel::should_play`).
+- Raw offsets: `rawoffsets` covers sa-ped, sa-world, sa-hud, sa-ai, sa-veh, sa-audio, sa-cam; baseline 40,918
+  (only shrinks).
+- Verification: views_rs 157 views, bindings 2,769, dupes 0 new, frontier 78/78, rawoffsets at baseline;
+  codegen_same over 27,670 functions: 351 new absolute .rdata / .data loads (the constants the original loads),
+  the rest inlining; one width change (CGarages::Init 0x96BFEC: 2 qword stores for 4 dword stores, same bytes);
+  verify-all (lane 1) tag `int-all` IDENTICAL 13/13 (save-load: SAVE-1 residue only).
