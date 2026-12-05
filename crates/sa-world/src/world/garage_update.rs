@@ -34,14 +34,14 @@ use crate::bindings::get_stat_value;
 use crate::bindings::set_stat_value;
 use crate::bindings::store_and_remove_cars;
 use sa_core::bindings::audio_report_frontend_event as report_frontend_audio_event;
-use crate::bindings::find_player_coors;
-use crate::bindings::find_player_ped;
-use crate::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_coors;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use crate::bindings::stats_increment_stat as increment_stat;
 use sa_stream::bindings::streaming_request_model as request_model;
 use sa_core::bindings::text_get;
 use sa_stream::bindings::choose_vehicle_colour;
-use crate::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use crate::bindings::max_f;
 orig! {
     /// `CGarage::IsStaticPlayerCarEntirelyInside()` (0x44A830)

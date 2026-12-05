@@ -58,7 +58,7 @@ use sa_world::bindings::set_velocity;
 use crate::bindings::vehicle_41bdd0 as set_engine_on;
 use crate::bindings::vehicle_new;
 use sa_world::bindings::vehicle_pool_get_at;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 orig! {
     /// Virtual slot 0 (`scalar deleting destructor`)
     fn entity_vdelete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;

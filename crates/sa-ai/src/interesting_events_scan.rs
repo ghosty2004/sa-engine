@@ -7,7 +7,7 @@ use sa_core::hook;
 
 use crate::common::*;
 
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::vector_normalise_and_mag;
 use sa_world::bindings::world_clear_scan_codes;
 use sa_world::bindings::crt_floor as floor;

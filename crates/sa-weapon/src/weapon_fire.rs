@@ -99,7 +99,7 @@ pub use sa_world::bindings::ped_weapon_audio_add_audio_event as ped_weapon_audio
 pub use sa_world::bindings::progress_panel_damage;
 pub use crate::bindings::target_weapon_range_multiplier as target_weapon_range_multiplier_call;
 pub use sa_world::bindings::test_line_triangle;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use crate::bindings::weapon_fire_projectile as fire_projectile_call;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10, thiscall)

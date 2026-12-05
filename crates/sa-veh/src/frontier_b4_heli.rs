@@ -19,12 +19,10 @@ use sa_core::bindings::{
 use sa_pop::bindings::add_ped;
 use sa_input::bindings::get_pad;
 use sa_pop::carctrl3::{time_ms as now, time_step};
-use sa_world::bindings::{
-    cull_zones_no_police, find_player_entity, find_player_ped, find_player_vehicle, find_player_wanted, fx_kill,
-    get_at_direction, interesting_events_add, multiply3x3, placeable_get_top_direction, player_no_rain,
-    report_weapon_event, ropes_register_rope, anim_blend_animation, find_ground_z_for_3d_coord, get_water_level_no_waves,
-    matrix_copy_ctor, matrix_dtor, sequence_add_task, sequence_ctor, task_wander_cop_ctor, tm_set_task, vector_add_assign,
-};
+use sa_world::bindings::{cull_zones_no_police, find_player_entity, fx_kill, get_at_direction, interesting_events_add, multiply3x3, placeable_get_top_direction, player_no_rain, report_weapon_event, ropes_register_rope, anim_blend_animation, find_ground_z_for_3d_coord, get_water_level_no_waves, matrix_copy_ctor, matrix_dtor, sequence_add_task, sequence_ctor, task_wander_cop_ctor, tm_set_task, vector_add_assign};
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
+use sa_stream::bindings::find_player_wanted;
 use sa_world::world::common::entity_pos;
 
 use sa_pop::bindings::audio_say_pedless as say_pedless;

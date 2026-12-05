@@ -3628,8 +3628,8 @@ pub fn sound_get_relative_playback_frequency_with_doppler(this: GPtr<u8>) -> f32
 }
 
 use sa_world::bindings::get_remap_index as vehicle_get_remap_index;
-use sa_world::bindings::find_player_ped as world_find_player_ped;
-use sa_world::bindings::find_player_wanted as world_find_player_wanted;
+use sa_core::bindings::find_player_ped as world_find_player_ped;
+use sa_stream::bindings::find_player_wanted as world_find_player_wanted;
 use sa_world::bindings::find_smallest_zone_for_position as zones_find_smallest_zone_for_position;
 use sa_world::bindings::get_task_jet_pack as ped_intelligence_get_task_jet_pack;
 use sa_world::bindings::get_task_swim as ped_intelligence_get_task_swim;

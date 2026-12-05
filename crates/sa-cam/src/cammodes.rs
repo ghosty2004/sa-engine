@@ -748,7 +748,8 @@ fn editor_wrap(p: GPtr<u8>) {
        route = "L2", hazards = "none")]
 pub fn process_editor(this: GPtr<u8>, _target: GPtr<u8>, _orientation: u32, _speed: u32, _speed_wanted: u32) {
     use sa_core::bindings::{entity_clean_up_old_reference, get_pad, rw_camera_set_near_clip_plane};
-    use sa_world::bindings::{find_player_vehicle, store_shadow_to_be_rendered};
+    use sa_world::bindings::{store_shadow_to_be_rendered};
+    use sa_core::bindings::find_player_vehicle;
     use sa_math::fpu::xi;
     let src = this.byte_add(0x19C);
     let front = this.byte_add(0x190);

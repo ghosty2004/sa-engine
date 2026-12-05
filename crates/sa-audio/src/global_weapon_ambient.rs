@@ -38,7 +38,7 @@ use sa_world::bindings::ae_random_int;
 use crate::bindings::hw_is_sound_bank_loaded;
 use crate::bindings::sm_request_new_sound;
 use crate::bindings::sound_stop_sound;
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_core::bindings::general_random_int_in_range as random_int;
 use sa_core::bindings::random_float_in_range as random_float;
 use sa_core::bindings::vector_magnitude;

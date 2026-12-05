@@ -297,7 +297,7 @@ pub fn automobile_process_buoyancy(this: GPtr<u8>) {
 use crate::bindings::do_drive_by_shootings;
 use crate::bindings::do_soft_ground_resistance;
 use crate::bindings::process_wheel_rotation;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_input::bindings::get_pad;
 use sa_world::bindings::prune_references;
 use sa_pop::bindings::car_gun_just_down;

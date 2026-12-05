@@ -10,9 +10,8 @@ use crate::bindings::{automobile_ctor, automobile_setup_suspension_lines, car_se
 use crate::common::{f32_of, g, rand_at, rd, wr, x, xi};
 use crate::mvpd_v2::ride_anim_data_ctor;
 use sa_core::bindings::matrix_mul_vec;
-use sa_world::bindings::{
-    automobile_set_panel_damage, dist_to_line, entity_clean_up_old_reference, find_player_ped, set_door_damage,
-};
+use sa_world::bindings::{automobile_set_panel_damage, dist_to_line, entity_clean_up_old_reference, set_door_damage};
+use sa_core::bindings::find_player_ped;
 use sa_rwcore::bindings::frame_get_ltm;
 use sa_stream::bindings::ped_is_player;
 

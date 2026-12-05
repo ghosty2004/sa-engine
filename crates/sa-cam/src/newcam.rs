@@ -18,11 +18,9 @@ use crate::obbe::active_cam_under_water;
 use sa_core::bindings::{
     get_pad, rw_camera_set_near_clip_plane, vector_magnitude, vector_normalise, world_get_is_line_of_sight_clear,
 };
-use sa_world::bindings::{
-    camera_set_cam_position_for_fixed_mode, camera_take_control, entity_get_is_on_screen, find_player_coors,
-    find_player_entity, find_player_ped, find_player_speed, get_water_level_no_waves,
-    multiply3x3, player_get_wanted_level, vector_add_assign, vector_sub, vehicle_pool_get_at,
-};
+use sa_world::bindings::{camera_set_cam_position_for_fixed_mode, camera_take_control, entity_get_is_on_screen, find_player_entity, find_player_speed, get_water_level_no_waves, multiply3x3, player_get_wanted_level, vector_add_assign, vector_sub, vehicle_pool_get_at};
+use sa_core::bindings::find_player_coors;
+use sa_core::bindings::find_player_ped;
 use sa_world::world::common::entity_pos;
 use sa_world::world::garage_update::player_vehicle;
 use sa_world::world::ground_z_for_coord::find_roof_z_for_3d_coord;

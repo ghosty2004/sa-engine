@@ -255,9 +255,9 @@ pub use sa_world::bindings::audio_report_object_destruction;
 pub use sa_world::bindings::ped_get_weapon_slot;
 pub use sa_world::bindings::ped_is_pointer_valid;
 pub use sa_core::bindings::audio_report_frontend_event;
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_vehicle;
 pub use sa_world::bindings::attach_entity_to_entity_quat;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
 orig! {
     /// `CProjectileInfo::RemoveProjectile(CProjectileInfo*, CProjectile*)` (0x7388F0)

@@ -8,10 +8,8 @@ use sa_math::fpu::{ge_or_nan, gt};
 
 use super::mvpb_world::{advance_scan_code, cell, sector_index};
 use super::common::{entity_pos, f32_of, find_player_ped, find_player_vehicle, g, rd, wr, x};
-use crate::bindings::{
-    entity_get_col_model, event_group_add, event_script_command_ctor, event_script_command_dtor, find_player_wanted,
-    membership_get_leader, ped_groups_get_peds_group, stand_still_ctor, tm_find_active_task_by_type, wanted_remove_cop,
-};
+use crate::bindings::{entity_get_col_model, event_group_add, event_script_command_ctor, event_script_command_dtor, membership_get_leader, ped_groups_get_peds_group, stand_still_ctor, tm_find_active_task_by_type, wanted_remove_cop};
+use sa_stream::bindings::find_player_wanted;
 use sa_core::bindings::{matrix_mul_vec, ped_is_alive, task_new};
 
 sa_core::orig! {

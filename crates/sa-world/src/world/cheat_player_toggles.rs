@@ -15,7 +15,7 @@ use crate::bindings::get_task_jet_pack as intelligence_get_task_jet_pack;
 use crate::bindings::give_player_goodies;
 use crate::bindings::ped_set_current_weapon;
 use crate::bindings::task_jetpack_ctor;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_stream::bindings::load_all_requested_models;
 use sa_stream::bindings::streaming_request_model as request_model;
 use sa_core::bindings::task_new;

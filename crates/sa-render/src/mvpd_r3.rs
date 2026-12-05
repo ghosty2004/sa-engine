@@ -449,7 +449,7 @@ pub fn render_buffered_one_xlu_sprite(px: f32, py: f32, pz: f32, w: f32, h: f32,
     sprite_buffer_tail(idx);
 }
 
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use crate::bindings::get_water_level_no_waves as water_level_no_waves;
 orig! {
     /// `CGrassRenderer::DrawTriPlants(PPTriPlant*, int32 count, RpAtomic** models, RwMatrix*)` (0x5DAD00)

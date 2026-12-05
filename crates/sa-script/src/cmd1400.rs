@@ -316,7 +316,8 @@ pub fn process_commands_1400_to_1499(s: Scr, command: u32) -> i8 {
                 name[i] = *b;
             }
             let mut out = [0u32; 3];
-            let r = player_get_pos(p, GPtr::from_raw(out.as_mut_ptr()));
+            let r = player_get_pos(p.into(), GPtr::<u32>::from_raw(out.as_mut_ptr()).cast::<u8>().into());
+            let r = sa_core::view::View::ptr(r).cast::<u32>();
             let mut pos = [r.read(), r.wrapping_index(1).read(), r.wrapping_index(2).read()];
             let lo = u32::from_le_bytes([name[0], name[1], name[2], name[3]]);
             let hi = u32::from_le_bytes([name[4], name[5], name[6], name[7]]);

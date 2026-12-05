@@ -70,7 +70,7 @@ use sa_world::bindings::vehicle_set_created_by as set_vehicle_created_by;
 pub use sa_world::bindings::set_orientation;
 use crate::bindings::is_ped_dead;
 use sa_core::bindings::set_wanted_level;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use sa_ped::bindings::player_set_wanted_level_no_drop as set_wanted_level_no_drop;
 orig! {
     /// `CRunningScript::LocateCharCharCommand(int32 command)` (0x4870F0)
@@ -233,7 +233,7 @@ pub fn process_commands_200_to_299(s: Scr, command: u32) -> i8 {
             if command == 0x010D {
                 set_wanted_level(ped, sp(1));
             } else {
-                set_wanted_level_no_drop(ped, sp(1) as i32);
+                set_wanted_level_no_drop(ped.into(), sp(1) as i32);
             }
             0
         }

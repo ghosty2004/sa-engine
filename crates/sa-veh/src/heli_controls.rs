@@ -10,7 +10,7 @@ use crate::common::{f32_of, g, jne_mask, jp5, rd, wr, x, xi};
 
 use crate::bindings::keep_area_around_player_clear;
 use sa_core::bindings::cross_product;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_input::bindings::get_pad as pad_get_pad;
 use sa_core::bindings::vector_normalise;
 use sa_pop::bindings::pad_get_look_left;

@@ -26,7 +26,7 @@ const EVENT_BASE_VTBL: u32 = 0x858E68;
 
 use crate::bindings::acquaintance_ped_hate_ctor as event_ped_hate_ctor;
 use sa_world::bindings::entity_register_reference;
-use sa_world::bindings::find_player_ped as world_find_player_ped;
+use sa_core::bindings::find_player_ped as world_find_player_ped;
 use sa_core::bindings::general_random_int_in_range;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::event_acquaintance_ped_dtor as event_base_dtor;
@@ -394,10 +394,8 @@ fn tail(this: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) -> GPtr<u8> {
 // differ: see the docs below).
 
 use sa_core::bindings::{entity_clean_up_old_reference, vector_magnitude, vector_magnitude_sqr};
-use sa_world::bindings::{
-    enter_car_as_driver_ctor, enter_car_as_passenger_ctor, find_player_wanted, gang_drive_by_ctor, tm_set_task,
-    vector_sub, wanted_can_cop_join_pursuit,
-};
+use sa_world::bindings::{enter_car_as_driver_ctor, enter_car_as_passenger_ctor, gang_drive_by_ctor, tm_set_task, vector_sub, wanted_can_cop_join_pursuit};
+use sa_stream::bindings::find_player_wanted;
 use crate::bindings::event_handler_current_type;
 use sa_world::world::common::entity_pos;
 use sa_math::fpu::{gt, lt};

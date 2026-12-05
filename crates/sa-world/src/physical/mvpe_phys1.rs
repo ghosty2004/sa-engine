@@ -901,7 +901,7 @@ pub fn process_collision_sector_list_simple_car(this: Ent, sector: Ent) -> u8 {
 
 pub use crate::bindings::vector_add_assign;
 pub use crate::bindings::vector_div as vector_div_scalar;
-pub use crate::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use crate::bindings::vector_sub;
 pub use crate::bindings::apply_friction_self as apply_friction_self_call;
 pub use crate::bindings::apply_soft_collision_1;

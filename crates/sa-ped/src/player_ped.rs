@@ -1,27 +1,29 @@
-//! `CPlayerPed` small helpers (PORT-WEAPON-PED). Ported from the 1.0 US bytes (gta-reversed
-//! `PlayerPed.cpp` and `docs/re/specs/PED/CPlayerPed*.md` as reading aids).
-//!
-//! `CPlayerPed` adds +0x79C (3rd-person mouse target) and +0x7A0 to `CPed`; `CPlayerPedData` (+0x480):
-//! +0 wanted, +0x18 sprint energy, +0x1C button sprint time, +0x20 chosen weapon slot, +0x2C, +0x34 flags,
-//! +0x38 player group, +0x3C adrenaline end time, +0x44 breath, +0x50 move direction, +0x54, +0x70.
+//! `CPlayerPed` small helpers. Ported from the 1.0 US bytes (gta-reversed `PlayerPed.cpp` and
+//! `docs/re/specs/PED/CPlayerPed*.md` as reading aids).
 
 use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
+use sa_core::view::{Array, Field, OrNull, View};
 use sa_core::{hook, orig};
+use sa_world::views::{Ped, VehicleFlags2, VehicleKind};
+use sa_world::world::cworld::in_vehicle;
+
+use crate::players::players;
+use crate::views::{PlayerFlags, PlayerInfo, PlayerPed, Wanted};
 
 use crate::common::*;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CPlayerPed` group members' "never leave" flags saved by `MakePlayerGroupDisappear`
+    /// The group members' "never leave" flags `MakePlayerGroupDisappear` saves
     pub static GROUP_MEMBER_FLAGS @ 0xC0BC08: [u8; 7] = [0; 7];
-    /// button-sprint threshold (`GetButtonSprintResults`)
     pub static SPRINT_THRESHOLD @ 0x8D2458: f32 = 5.0;
-    /// per-sprint-type parameters (3 x 8 floats; `GetButtonSprintResults` reads the first of each)
-    pub static SPRINT_PARAMS @ 0x8D247C: [f32; 24] = [
-        0.3, 4.0, 0.7, 0.2, 5.0, 10.0, 0.0, 0.4,
-        1.0, 4.0, 0.7, 0.2, 5.0, 10.0, 1.0, 0.3,
-        0.3, 4.0, 0.7, 0.2, 5.0, 10.0, 0.0, 0.0,
+    /// One `SprintSet` per sprint type: on foot, on a BMX, swimming, under water
+    pub static SPRINT_SETS @ 0x8D2460: [[f32; 8]; 4] = [
+        [4.0, 0.7, 0.2, 5.0, 10.0, 1.0, 0.5, 0.3],
+        [4.0, 0.7, 0.2, 5.0, 10.0, 0.0, 0.4, 1.0],
+        [4.0, 0.7, 0.2, 5.0, 10.0, 1.0, 0.3, 0.3],
+        [4.0, 0.7, 0.2, 5.0, 10.0, 0.0, 0.0, 1.0],
     ];
     /// `GetWeaponRadiusOnScreen` tuning: shotgun factor, accuracy factor, range numerator
     pub static RADIUS_SHOTGUN @ 0x8D24E0: f32 = 1.0;
@@ -31,6 +33,49 @@ sa_core::globals! {
 
 /// `CCamera TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
+
+// gta-reversed keeps the sprint table as a local constexpr with unnamed fields, so this view is written here,
+// with the names `ControlButtonSprint` gives the fields by what it does with them.
+sa_core::view!(pub struct SprintSet, size 0x20);
+
+impl SprintSet {
+    pub fn tap_boost(self) -> Field<f32> {
+        self.field(0)
+    }
+
+    pub fn hold_decay(self) -> Field<f32> {
+        self.field(4)
+    }
+
+    pub fn idle_decay(self) -> Field<f32> {
+        self.field(8)
+    }
+
+    pub fn threshold(self) -> Field<f32> {
+        self.field(0xC)
+    }
+
+    pub fn max_speed(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    pub fn energy_rate_below_threshold(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    pub fn energy_rate_above_threshold(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    pub fn results_factor(self) -> Field<f32> {
+        self.field(0x1C)
+    }
+}
+
+/// The parameters of a sprint type, indexed as the original does (no bounds test).
+pub fn sprint_set(sprint_type: i32) -> SprintSet {
+    SPRINT_SETS.place::<Array<SprintSet, 4>>().at(sprint_type as usize)
+}
 
 pub use crate::bindings::get_weapon_skill_type_call as ped_get_weapon_skill;
 pub use sa_input::bindings::get_pad;
@@ -52,12 +97,8 @@ pub use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_refere
 pub use sa_world::bindings::clear_cross_hair;
 pub use crate::bindings::ped_get_weapon_skill as ped_get_weapon_skill_current;
 pub use crate::bindings::ped_is_ped_in_control as ped_is_in_control;
-pub use crate::bindings::wanted_set_wanted_level;
-pub use crate::bindings::wanted_set_wanted_level_no_drop;
 pub use sa_world::bindings::max_f;
 orig! {
-    /// `CWanted::CheatWantedLevel` (0x562540)
-    pub fn wanted_cheat_wanted_level(w: GPtr<u8>, l: i32) = thiscall 0x562540 => crate::wanted::cheat_wanted_level;
     /// `CWeapon::CanBeUsedFor2Player()` (0x73DEF0)
     pub fn weapon_can_be_used_for_2_player(w: GPtr<u8>) -> u8 = thiscall 0x73DEF0 => unported;
     /// scalar deleting destructor (vtable slot 0)
@@ -72,115 +113,80 @@ fn pdata(p: GPtr<u8>) -> GPtr<u8> {
     rd::<GPtr<u8>>(p, 0x480)
 }
 
-fn wanted_of(p: GPtr<u8>) -> GPtr<u8> {
-    let d = pdata(p);
-    if d.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(d, 0) }
-}
-
-/// `CPlayerPed::GetWantedLevel` (stub 0x41BE60 → 0x156D300): `m_pPlayerData->m_pWanted->m_nWantedLevel`;
-/// without player data it reads address 0x2C (crash, as the original).
-#[hook(addr = 0x41BE60, conv = thiscall, name = "CPlayerPed::GetWantedLevel", expect = "E9 9B 14 15 01", this = "CPlayerPed")]
-pub fn get_wanted_level(this: GPtr<u8>) -> i32 {
-    rd::<i32>(wanted_of(this), 0x2C)
-}
-
-/// `CPlayerPed::SetWantedLevel(int32)` (0x609F10): tail call on the wanted (null without player data).
-#[hook(addr = 0x609F10, conv = thiscall, name = "CPlayerPed::SetWantedLevel", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
-pub fn set_wanted_level(this: GPtr<u8>, l: i32) {
-    wanted_set_wanted_level(wanted_of(this), l);
-}
-
-/// `CPlayerPed::SetWantedLevelNoDrop(int32)` (0x609F30)
-#[hook(addr = 0x609F30, conv = thiscall, name = "CPlayerPed::SetWantedLevelNoDrop", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
-pub fn set_wanted_level_no_drop(this: GPtr<u8>, l: i32) {
-    wanted_set_wanted_level_no_drop(wanted_of(this), l);
-}
-
-/// `CPlayerPed::CheatWantedLevel(int32)` (0x609F50)
-#[hook(addr = 0x609F50, conv = thiscall, name = "CPlayerPed::CheatWantedLevel", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
-pub fn cheat_wanted_level(this: GPtr<u8>, l: i32) {
-    wanted_cheat_wanted_level(wanted_of(this), l);
-}
-
-/// `CPlayerPed::PedCanBeTargettedVehicleWise(CPed*)` (0x609D90, cdecl, AL): on foot, or in a vehicle of
-/// type 9 or with +0x42D bit 2.
-#[hook(addr = 0x609D90, conv = cdecl, name = "CPlayerPed::PedCanBeTargettedVehicleWise", expect = "8B 44 24 04 8B 88 6C 04 00 00")]
-pub fn ped_can_be_targetted_vehicle_wise(ped: GPtr<u8>) -> u8 {
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0 {
-        return 1;
+#[hook]
+impl PlayerPed {
+    /// The player's wanted record; null without player data, and the original reads through it regardless.
+    fn wanted(self) -> Wanted {
+        self.player_data().read().map(|data| data.wanted().get()).or_null()
     }
-    let v = rd::<GPtr<u8>>(ped, 0x58C);
-    if v.is_null() {
-        return 0;
+
+    #[hook(addr = 0x41BE60, conv = thiscall, name = "CPlayerPed::GetWantedLevel", expect = "E9 9B 14 15 01", this = "CPlayerPed")]
+    pub fn get_wanted_level(self) -> i32 {
+        self.wanted().level().read()
     }
-    (rd::<i32>(v, 0x590) == 9 || rd::<u8>(v, 0x42D) & 4 != 0) as u8
-}
 
-/// `CPlayerPed::Busted` (0x609EF0): wanted chaos level = 0 (writes address 0 without player data).
-#[hook(addr = 0x609EF0, conv = thiscall, name = "CPlayerPed::Busted", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
-pub fn busted(this: GPtr<u8>) {
-    wr::<u32>(wanted_of(this), 0, 0);
-}
+    #[hook(addr = 0x609F10, conv = thiscall, name = "CPlayerPed::SetWantedLevel", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
+    pub fn set_wanted_level(self, level: i32) {
+        self.wanted().set_wanted_level(level);
+    }
 
-/// `CPlayerPed::GetPlayerInfoForThisPlayerPed` (0x609FF0): `&CWorld::Players[i]` whose ped is `this`, else
-/// null.
-#[hook(addr = 0x609FF0, conv = thiscall, name = "CPlayerPed::GetPlayerInfoForThisPlayerPed", expect = "33 C0 BA 98 CD B7 00", this = "CPlayerPed")]
-pub fn get_player_info_for_this_player_ped(this: GPtr<u8>) -> GPtr<u8> {
-    for i in 0..2 {
-        let p = g::<u8>(PLAYERS + i * PLAYER_INFO_SIZE);
-        if rd::<GPtr<u8>>(p, 0) == this {
-            return p;
+    #[hook(addr = 0x609F30, conv = thiscall, name = "CPlayerPed::SetWantedLevelNoDrop", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
+    pub fn set_wanted_level_no_drop(self, level: i32) {
+        self.wanted().set_wanted_level_no_drop(level);
+    }
+
+    #[hook(addr = 0x609F50, conv = thiscall, name = "CPlayerPed::CheatWantedLevel", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
+    pub fn cheat_wanted_level(self, level: i32) {
+        self.wanted().cheat_wanted_level(level);
+    }
+
+    /// On foot always; in a vehicle only on a bike or in a vehicle flagged as targettable.
+    #[hook(addr = 0x609D90, conv = cdecl, name = "CPlayerPed::PedCanBeTargettedVehicleWise", expect = "8B 44 24 04 8B 88 6C 04 00 00")]
+    pub fn ped_can_be_targetted_vehicle_wise(ped: Ped) -> u8 {
+        if !in_vehicle(ped) {
+            return 1;
+        }
+        let Some(vehicle) = ped.vehicle().read() else {
+            return 0;
+        };
+        (vehicle.kind().read() == VehicleKind::Bike || vehicle.flags2().read().contains(VehicleFlags2::VEHICLE_CAN_BE_TARGETTED)) as u8
+    }
+
+    #[hook(addr = 0x609EF0, conv = thiscall, name = "CPlayerPed::Busted", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
+    pub fn busted(self) {
+        self.wanted().chaos_level().write(0);
+    }
+
+    #[hook(addr = 0x609FF0, conv = thiscall, name = "CPlayerPed::GetPlayerInfoForThisPlayerPed", expect = "33 C0 BA 98 CD B7 00", this = "CPlayerPed")]
+    pub fn get_player_info_for_this_player_ped(self) -> Option<PlayerInfo> {
+        players().iter().find(|player| player.ped().get() == self)
+    }
+
+    /// Ends a running adrenaline effect and gives time its normal speed back.
+    #[hook(addr = 0x60A070, conv = thiscall, name = "CPlayerPed::ClearAdrenaline", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
+    pub fn clear_adrenaline(self) {
+        let data = self.player_data().get();
+        if data.flags().read().contains(PlayerFlags::ADRENALINE) && data.adrenaline_end_time().read() != 0 {
+            data.adrenaline_end_time().write(0);
+            sa_core::timer::TIME_SCALE.set(1.0);
         }
     }
-    GPtr::NULL
 }
 
-/// `CPlayerPed::AnnoyPlayerPed(bool)` (0x60A040, `ret 4`): temper (+0x25 of the ped stat, signed) +1 below
-/// 0x34; with the flag, +1 below 0x37, else reset to 0x2E.
+/// The ped stat's temper rises by one up to 0x34; past that, with `annoyed`, up to 0x37 and then back to 0x2E.
 #[hook(addr = 0x60A040, conv = thiscall, name = "CPlayerPed::AnnoyPlayerPed", expect = "8B 89 9C 05 00 00", this = "CPlayerPed")]
-pub fn annoy_player_ped(this: GPtr<u8>, b: u32) {
+pub fn annoy_player_ped(this: GPtr<u8>, annoyed: u32) {
     let st = rd::<GPtr<u8>>(this, 0x59C);
     let t = rd::<i8>(st, 0x25);
     if t < 0x34 {
         wr::<i8>(st, 0x25, t.wrapping_add(1));
-    } else if b as u8 != 0 {
+    } else if annoyed as u8 != 0 {
         if t < 0x37 {
             wr::<i8>(st, 0x25, t.wrapping_add(1));
         } else {
             wr::<i8>(st, 0x25, 0x2E);
         }
     }
-}
-
-/// `CPlayerPed::ClearAdrenaline` (0x60A070): with adrenaline active (+0x34 bit 1) and an end time, clears
-/// it and resets the time scale to 1.0.
-#[hook(addr = 0x60A070, conv = thiscall, name = "CPlayerPed::ClearAdrenaline", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]
-pub fn clear_adrenaline(this: GPtr<u8>) {
-    let d = pdata(this);
-    if rd::<u8>(d, 0x34) & 2 != 0 && rd::<u32>(d, 0x3C) != 0 {
-        wr::<u32>(d, 0x3C, 0);
-        sa_core::timer::TIME_SCALE.set(1.0);
-    }
-}
-
-/// `CPlayerPed::GetButtonSprintResults(eSprintType)` (0x60A820, `ret 4`, ST0): above the threshold
-/// ([0x8D2458]): `max(time / threshold - 1, 0) * mult[type] + 1`; otherwise 1.0 for a positive time, else 0.
-// Not registered: caller 0x60B430 reads EDX after the call (needs `preserve = "edx"`), and a preserving
-// hook needs an L1 spec comparing EDX, which the hosted L1 harness cannot run for a function that reads
-// a pointer field (`this->m_pPlayerData`, 64-bit host). Register once the harness supports it.
-pub fn get_button_sprint_results(this: GPtr<u8>, ty: i32) -> X87 {
-    let d = pdata(this);
-    let e = rd::<f32>(d, 0x1C);
-    let thr = SPRINT_THRESHOLD.get();
-    if !x(e).fcom(x(thr)).test_any(0x41) {
-        let mut v = x(e).fdiv_m(thr).fsub_m(1.0);
-        if !x(0.0).fcom(v).test_any(0x41) {
-            v = x(0.0);
-        }
-        let m = SPRINT_PARAMS.ptr().cast::<u8>().byte_add((ty as isize).wrapping_shl(5)).cast::<f32>().read();
-        return v.fmul_m(m).fadd_m(1.0);
-    }
-    if !x(e).fcom(x(0.0)).test_any(0x41) { x(1.0) } else { x(0.0) }
 }
 
 /// `CPlayerPed::GetPadFromPlayer` (0x609560): `CPad::GetPad(0/1)` for player types 0/1, else null.
@@ -657,15 +663,15 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
 
 pub const HOOKS: &[HookReg] = &[
     HOOK_PLAYER_PED_CTOR,
-    HOOK_GET_WANTED_LEVEL,
-    HOOK_SET_WANTED_LEVEL,
-    HOOK_SET_WANTED_LEVEL_NO_DROP,
-    HOOK_CHEAT_WANTED_LEVEL,
-    HOOK_PED_CAN_BE_TARGETTED_VEHICLE_WISE,
-    HOOK_BUSTED,
-    HOOK_GET_PLAYER_INFO_FOR_THIS_PLAYER_PED,
+    HOOK_PLAYER_PED_GET_WANTED_LEVEL,
+    HOOK_PLAYER_PED_SET_WANTED_LEVEL,
+    HOOK_PLAYER_PED_SET_WANTED_LEVEL_NO_DROP,
+    HOOK_PLAYER_PED_CHEAT_WANTED_LEVEL,
+    HOOK_PLAYER_PED_PED_CAN_BE_TARGETTED_VEHICLE_WISE,
+    HOOK_PLAYER_PED_BUSTED,
+    HOOK_PLAYER_PED_GET_PLAYER_INFO_FOR_THIS_PLAYER_PED,
     HOOK_ANNOY_PLAYER_PED,
-    HOOK_CLEAR_ADRENALINE,
+    HOOK_PLAYER_PED_CLEAR_ADRENALINE,
     HOOK_GET_PAD_FROM_PLAYER,
     HOOK_CAN_PLAYER_START_MISSION,
     HOOK_CLEAR_WEAPON_TARGET,

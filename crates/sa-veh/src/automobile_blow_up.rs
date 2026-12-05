@@ -8,8 +8,8 @@ use sa_core::{hook, orig};
 use crate::common::{f32_of, g, rd, wr, x, xi};
 
 use crate::bindings::car_set_panel_damage as set_bumper_damage;
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_world::bindings::stats_increment_stat;
 use sa_pop::bindings::darkel_register_car_blown_up;
 use sa_rwcore::bindings::frame_for_all_objects;

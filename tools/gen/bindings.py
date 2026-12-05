@@ -306,6 +306,11 @@ def target_in(target, crate):
     if target == 'unported':
         return target
     head, rest = target.split('::', 1)
+    parts = rest.split('::')
+    if len(parts) >= 3 and parts[-2][:1].isupper():
+        # a method of a view: the view is named through the owning crate's `views`, not the module
+        rest = 'views::' + '::'.join(parts[-2:])
+        target = head + '::' + rest
     return 'crate::' + rest if head == crate_mod(crate) else target
 
 
@@ -530,10 +535,91 @@ def render(crate, rows):
     return s
 
 
+def view_crates():
+    """Typed view name -> the crate whose `src/views.rs` declares it (tools/gen/views_rs.py)."""
+    out = {}
+    for c in sorted(os.listdir(CRATES)):
+        p = os.path.join(CRATES, c, 'src', 'views.rs')
+        if os.path.exists(p):
+            for n in re.findall(r'^sa_core::view!\(pub struct (\w+)', open(p).read(), re.M):
+                out[n] = c
+    return out
+
+
+PLAIN_TYPE = re.compile(r'^(?:%s|GPtr<.*>|\(\))$' % PRIM)
+
+
+def port_signature(port, views):
+    """`(args, ret)` in CSV form of the port at absolute path `port` when its signature names typed views
+    (`Option<Wanted>`, `Vector`): the twin then has the port's own signature, so its callers get the typed
+    values; None for a port with raw types only, or one whose types cannot be written here."""
+    parts = port.split('::')
+    crate, name = parts[0].replace('_', '-'), parts[-1]
+    # a method port (`#[hook] impl View`): `module::View::<method>_port`, written `pub fn <method>(self, ...)`
+    owner = parts[-2] if len(parts) > 2 and parts[-2][:1].isupper() else None
+    if owner:
+        parts = parts[:-1]
+        name = re.sub(r'_port$', '', name)
+    base = os.path.join(CRATES, crate, 'src', *parts[1:-1])
+    src = next((f for f in (base + '.rs', os.path.join(base, 'mod.rs')) if os.path.exists(f)), None)
+    if src is None:
+        return None
+    text = strip_comments(open(src, encoding='utf-8').read())
+    start = 0
+    if owner:
+        im = re.search(r'\bimpl\s+%s\s*\{' % owner, text)
+        if not im:
+            return None
+        start = im.end()
+    m = re.compile(r'\bpub fn %s\s*\(' % re.escape(name)).search(text, start)
+    if not m:
+        return None
+    i, d, j = m.end(), 1, m.end()
+    while j < len(text) and d:
+        d += {'(': 1, ')': -1}.get(text[j], 0)
+        j += 1
+    params = text[i:j - 1]
+    if owner:
+        params = re.sub(r'^\s*self\b', 'this: %s' % owner, params)
+    rm = re.match(r'\s*->\s*([^{]+?)\s*\{', text[j:])
+    ret = norm_type(rm.group(1)) if rm else ''
+    if owner:
+        ret = re.sub(r'\bSelf\b', owner, ret)
+    typed = False
+
+    def spell(t):
+        nonlocal typed
+        t = norm_type(t)
+        inner = re.match(r'^Option<(\w+)>$', t)
+        if inner and inner.group(1) in views:
+            typed = True
+            return 'Option<%s::views::%s>' % (crate_mod(views[inner.group(1)]), inner.group(1))
+        if t in views:
+            typed = True
+            return '%s::views::%s' % (crate_mod(views[t]), t)
+        return t if PLAIN_TYPE.match(t) else None
+
+    args = []
+    for a in split_args(params):
+        if ':' not in a:
+            return None
+        n, t = a.split(':', 1)
+        st = spell(t)
+        if st is None:
+            return None
+        args.append('%s:%s' % (re.sub(r'^mut\s+', '', n.strip()), st))
+    sr = spell(ret) if ret else ''
+    if sr is None or not typed:
+        return None
+    return ';'.join(args), sr
+
+
 def twin_rows(rows):
     """The ported twins: a binding whose crate lies below its port's crate (`port` column, a caller in a lower
     layer reaches the port through the phase B registry) is also declared in the port's crate, with the port as
-    its `=>` target, for the callers that may depend on that crate."""
+    its `=>` target, for the callers that may depend on that crate. A port whose signature names typed views
+    gives its twin that signature (port_signature)."""
+    views = view_crates()
     names = collections.defaultdict(set)
     for r in rows:
         names[r['crate']].add(r['name'])
@@ -544,6 +630,9 @@ def twin_rows(rows):
         pc = r['port'].split('::', 1)[0].replace('_', '-')
         t = dict(r)
         t['crate'], t['target'], t['port'] = pc, r['port'], ''
+        sig = port_signature(r['port'], views)
+        if sig:
+            t['args'], t['ret'] = sig
         if t['name'] in names[pc]:
             t['name'] = f"{r['name']}_{int(r['address'], 16):x}"
         names[pc].add(t['name'])

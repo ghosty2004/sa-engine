@@ -7,11 +7,14 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
+use sa_core::view::{Array, Field};
 use sa_core::{hook, orig};
 
 use super::common::{find_player_ped, g, rd, wr, x};
 
 pub const NUM_CHEATS: usize = 92;
+/// "I do as I please": no crime is reported while it is on.
+pub const NEVER_WANTED: usize = 0x41;
 
 sa_core::globals! {
     list GLOBALS;
@@ -21,6 +24,10 @@ sa_core::globals! {
     pub static CHEATS_ACTIVE @ 0x969130: [u8; NUM_CHEATS] = [0; NUM_CHEATS];
     /// `CCheat::m_bHasPlayerCheated`
     pub static HAS_PLAYER_CHEATED @ 0x96918C: u8 = 0;
+}
+
+pub fn is_active(cheat: usize) -> bool {
+    CHEATS_ACTIVE.place::<Array<Field<u8>, NUM_CHEATS>>().at(cheat).read() != 0
 }
 
 /// `CCheat::m_aCheatFunctions` (.data, filled by the image: addresses of the cheat functions)

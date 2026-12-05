@@ -14,6 +14,7 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::ped_weapon::HOOKS,
     crate::player_ped::HOOKS,
     crate::player_info::HOOKS,
+    crate::players::HOOKS,
     crate::clothes::HOOKS,
     crate::clothes_builder::HOOKS,
     crate::default_txd_slot::HOOKS,
@@ -46,6 +47,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::wanted::GLOBALS,
     crate::ped_type::GLOBALS,
     crate::player_ped::GLOBALS,
+    crate::players::GLOBALS,
     crate::clothes::GLOBALS,
     crate::misc::GLOBALS,
 ];

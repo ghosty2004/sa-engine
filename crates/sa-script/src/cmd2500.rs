@@ -80,13 +80,13 @@ use sa_core::bindings::car_set_ped_out_process_ped as task_car_set_ped_out_proce
 use sa_core::bindings::clear_this_print_big_now;
 use sa_core::bindings::disable_all_ped_speech;
 use sa_core::bindings::enable_all_ped_speech;
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_ai::bindings::task_new;
 use sa_core::bindings::text_get;
 use sa_core::bindings::timer_stop;
 use sa_core::bindings::timer_update;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use sa_stream::bindings::manage_all_population;
 use sa_world::bindings::all_resprays_close_or_open;
 use sa_world::bindings::audio_retune_radio as retune_radio;

@@ -60,7 +60,7 @@ pub use sa_world::bindings::process_line_of_sight;
 pub use sa_world::bindings::set_cars_on_fire;
 pub use sa_world::bindings::set_world_on_fire;
 pub use crate::bindings::start_fire_on as start_fire_target;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 orig! {
     /// `CWorld::SprayPaintWorld(CVector&, CVector&, float, bool)` (0x565B70)
     pub fn spray_paint_world(pos: GPtr<u8>, out: GPtr<u8>, range: f32, b: u8) -> i32 = cdecl 0x565B70 => unported;

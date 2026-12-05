@@ -2,6 +2,7 @@
 //! offsets, x87 shorthands and the `orig!` declarations several modules call.
 
 use sa_core::mem::GPtr;
+use sa_core::view::View;
 use sa_math::x87::X87;
 
 /// Raw field and global access (ADR-003 §3.2: one definition, in sa-core).
@@ -22,25 +23,25 @@ sa_core::globals! {
     pub static CAM_VECTOR @ 0xB6F02C: [f32; 3] = [0.0; 3];
     /// `TheCamera` +0x14: the entity whose matrix position they use when set
     pub static CAM_ENTITY @ 0xB6F03C: GPtr<u8> = GPtr::NULL;
-    /// `CWorld::Players[0]` +4 (`m_pWanted`... the wanted pointer `FindPlayerWanted` returns)
-    pub static PLAYER0_WANTED @ 0xB7CD9C: GPtr<u8> = GPtr::NULL;
-    /// `CWorld::Players[1]` +4
-    pub static PLAYER1_WANTED @ 0xB7CF2C: GPtr<u8> = GPtr::NULL;
+    /// `CWeather::WeatherRegion`, which `CWanted::Update` reads too
+    pub static WEATHER_REGION @ 0xC81314: i16 = 0;
 }
 
 /// An entity's position as the original reads it inline: `m_matrix ? &m_matrix->pos : &m_placement.pos`
 /// (+0x14 matrix, its +0x30; else +0x4).
+#[inline]
 pub fn entity_pos(e: GPtr<u8>) -> GPtr<u8> {
-    let m = rd::<GPtr<u8>>(e, 0x14);
-    if m.is_null() { e.byte_add(4) } else { m.byte_add(0x30) }
+    sa_core::views::Placeable::from(e).position().ptr()
 }
 
 /// [`entity_pos`] as a pointer to the three f32.
+#[inline]
 pub fn entity_pos_f(e: GPtr<u8>) -> GPtr<f32> {
     entity_pos(e).cast()
 }
 
 /// [`entity_pos`] as a pointer to the three dwords (bit copies).
+#[inline]
 pub fn entity_pos_u(e: GPtr<u8>) -> GPtr<u32> {
     entity_pos(e).cast()
 }
@@ -79,6 +80,6 @@ pub fn placeable_heading(e: GPtr<u8>) -> X87 {
 
 pub use sa_core::bindings::load_data_from_work_buffer;
 pub use sa_core::bindings::save_data_to_work_buffer;
-pub use crate::bindings::find_player_coors;
-pub use crate::bindings::find_player_ped;
-pub use crate::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_coors;
+pub use sa_core::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_vehicle;

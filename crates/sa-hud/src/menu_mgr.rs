@@ -1066,7 +1066,7 @@ pub use sa_core::bindings::do_rw_stuff_start_of_frame;
 pub use crate::bindings::menu_unload_textures as unload_textures_call;
 pub use sa_core::bindings::tidy_up_d3d_index_buffers;
 pub use sa_core::bindings::tidy_up_d3d_textures;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 orig! {
     /// `CAudioEngine::IsRadioRetuneInProgress()` (0x506FF0, thiscall)
     pub fn audio_is_radio_retune_in_progress(this: GPtr<u8>) -> u8 = thiscall 0x506FF0 => unported;

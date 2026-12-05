@@ -241,7 +241,7 @@ use sa_world::bindings::ctor_4aedf0 as event_player_ctor;
 use sa_world::bindings::dtor_4aeea0 as event_player_dtor;
 use sa_world::bindings::event_acquaintance_ped_dtor;
 use sa_world::bindings::ped_set_current_weapon as ped_set_current_weapon_type;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 
 /// `_stricmp(name, s) == 0` against a string of the exe.
 fn name_is(name: GPtr<u8>, s: usize) -> bool {

@@ -168,7 +168,7 @@ pub fn water_creature_init(this: GPtr<u8>, kind: i32, pos: GPtr<u8>, parent: GPt
 
 use crate::bindings::placeable_get_top_direction as placeable_get_forward;
 use crate::bindings::process_line_of_sight;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::general_random_int_in_range as random_in_range_i;
 use sa_core::bindings::random_float_in_range as random_in_range_f;
 use sa_core::bindings::vector_normalise_and_mag;

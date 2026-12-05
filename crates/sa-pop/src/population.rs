@@ -249,7 +249,7 @@ pub fn update_ped_count(ped: GPtr<u8>, ty: u8) {
     cell.write(if add { v.wrapping_add(1) } else { v.wrapping_sub(1) });
 }
 
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_vehicle;
 
 /// `CPopulation::PedCreationDistMultiplier()` (0x6116C0): with a player vehicle,
 /// `clamp(sqrt(vy*vy + vx*vx) - 0.1 + 1.0, 1.0, 1.5)` of its move speed (FindPlayerVehicle called five

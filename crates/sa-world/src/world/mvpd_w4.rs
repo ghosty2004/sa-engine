@@ -19,7 +19,7 @@ use sa_core::bindings::add_big_message as messages_add_big_message;
 use sa_core::bindings::camera_fade;
 use sa_core::bindings::camera_set_fade_colour;
 use crate::bindings::entity_clean_up_old_reference;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::game_logic_pass_time;
 use sa_core::bindings::general_random_int_in_range as general_get_random_number_in_range_int;
 use sa_input::bindings::get_pad as pad_get_pad;

@@ -54,7 +54,7 @@ orig! {
     /// `CAutomobile::RcbanditCheckHitWheels()` (0x6B45E0): the caller tests AX
     fn rcbandit_check_hit_wheels(v: GPtr<u8>) -> u32 = thiscall 0x6B45E0 => crate::rcbandit::rcbandit_check_hit_wheels;
     /// `CWorld::FindPlayerSlotWithRemoteVehiclePointer(CEntity*)` (0x563FD0)
-    fn find_player_slot_with_remote_vehicle_pointer(v: GPtr<u8>) -> i32 = cdecl 0x563FD0 => sa_world::world::cworld::find_player_slot_with_remote_vehicle_pointer;
+    fn find_player_slot_with_remote_vehicle_pointer(v: GPtr<u8>) -> i32 = cdecl 0x563FD0 => unported;
     /// `CAutomobile::DoSoftGroundResistance(uint32&)` (0x6A4AF0)
     fn do_soft_ground_resistance(v: GPtr<u8>, flags: GPtr<u32>) = thiscall 0x6A4AF0 => unported;
     /// `CAutomobile::PlayHornIfNecessary()` (0x6A3820)

@@ -14,7 +14,7 @@ type Bike = GPtr<u8>;
 pub use crate::bindings::vehicle_destructor;
 pub use sa_anim::bindings::assoc_set_current_time;
 pub use sa_core::bindings::cross_product;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use sa_world::bindings::matrix_dtor;
 pub use sa_core::bindings::matrix_mul_assign;
 pub use sa_core::bindings::matrix_rotate_y;

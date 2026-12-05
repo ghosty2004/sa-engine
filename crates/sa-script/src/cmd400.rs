@@ -376,7 +376,7 @@ pub fn process_commands_400_to_499(s: Scr, command: u32) -> i8 {
         0x01C0 => {
             collect(s, 1);
             let ped = player_info(sp(0)).cast::<GPtr<u8>>().read();
-            let w = get_wanted_level(ped);
+            let w = get_wanted_level(ped.into());
             set_sp(0, w as u32);
             store(s, 1);
         }

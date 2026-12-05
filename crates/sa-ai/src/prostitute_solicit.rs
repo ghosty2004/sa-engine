@@ -16,7 +16,7 @@ use sa_world::bindings::car_enter_exit_get_position_to_open_car_door as position
 use crate::bindings::intel_get_ped_entities;
 use crate::bindings::pad_conversation_no_just_down;
 use crate::bindings::pad_conversation_yes_just_down;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_input::bindings::get_pad as pad_get_pad;
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::matrix_invert as matrix_invert_into;

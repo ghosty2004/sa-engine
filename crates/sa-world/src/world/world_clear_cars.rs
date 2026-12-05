@@ -14,7 +14,7 @@ use crate::bindings::remove_from_interesting_vehicle_list;
 use crate::bindings::vehicle_can_be_deleted as can_be_deleted;
 use crate::bindings::vehicle_remove_passenger as remove_passenger;
 use crate::bindings::entity_clean_up_old_reference as clean_up_old_reference;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use crate::bindings::world_remove;
 orig! {
     /// the deleting destructor (vtable +0)

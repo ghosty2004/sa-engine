@@ -9,6 +9,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_world::world::common::{CAM_ENTITY, CAM_VECTOR, find_player_coors};
+pub use sa_world::world::common::WEATHER_REGION;
 
 use crate::common::{k, x};
 
@@ -37,8 +38,6 @@ sa_core::globals! {
     pub static INTERPOLATION_VALUE @ 0xC8130C: f32 = 0.0;
     /// `CWeather::WeatherTypeInList`
     pub static WEATHER_TYPE_IN_LIST @ 0xC81310: i32 = 0;
-    /// `CWeather::WeatherRegion` (i16)
-    pub static WEATHER_REGION @ 0xC81314: i16 = 0;
     /// `CWeather::ForcedWeatherType` (i16)
     pub static FORCED_WEATHER_TYPE @ 0xC81318: i16 = 0;
     /// `CWeather::Rain`

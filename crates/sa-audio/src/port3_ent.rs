@@ -1507,7 +1507,7 @@ pub fn twin_play_twin_loop_sound(
 
 // ---- CAEPedSpeechAudioEntity::IsCJDressedInForGangSpeech ------------------------------------------
 
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::get_uppercase_key as key_gen_get_uppercase_key;
 orig! {
     /// `CTheZones::GetLevelFromPosition(CVector)` (0x441B70, cdecl, the vector by value)

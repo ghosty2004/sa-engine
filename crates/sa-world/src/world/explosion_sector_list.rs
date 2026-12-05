@@ -46,7 +46,7 @@ use crate::bindings::try_to_explode;
 use crate::bindings::vec_mul_assign;
 use crate::bindings::vehicle_inflict_damage;
 use sa_core::bindings::col_box_set;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_stream::bindings::is_object_glass;
 use crate::bindings::damage_calc_ctor;
 use crate::bindings::generate_damage_event;

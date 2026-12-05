@@ -77,7 +77,7 @@ pub use sa_world::bindings::get_local_direction as ped_get_local_direction;
 pub use sa_world::bindings::object_damage;
 pub use sa_world::bindings::ped_get_weapon_skill as ped_get_weapon_skill_current;
 pub use sa_world::bindings::vehicle_inflict_damage;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use sa_world::bindings::event_vehicle_damage_weapon_ctor;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10, thiscall)

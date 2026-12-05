@@ -10,8 +10,8 @@ use super::common::{g, rd, wr, x};
 use crate::bindings::add_permanent_shadow;
 use crate::bindings::audio_report_object_destruction;
 use crate::bindings::remove_from_moving_list;
-use crate::bindings::find_player_ped;
-use crate::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use crate::bindings::break_manager_add;
 orig! {
     /// virtual slot +0x20 (`CEntity::DeleteRwObject`)

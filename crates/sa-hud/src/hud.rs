@@ -3,6 +3,7 @@
 //! `UserDisplay.cpp` as reading aids. The drawing functions (`CHud::Draw*`) stay original in this pass.
 
 use sa_core::abi::HookReg;
+use sa_ped::players::players;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
@@ -82,8 +83,6 @@ pub const BIG_MESSAGE: usize = 0xBAACC0;
 pub const LAST_BIG_MESSAGE: usize = 0xBAA940;
 /// `CUserDisplay::OnscnTimer` (`COnscreenTimer`, owned by the timer module)
 pub const ONSCN_TIMER: usize = 0xBA1788;
-/// `CWorld::Players[]` (stride 0x190); `m_nMaxHealth` at +0x14F
-const PLAYERS: usize = 0xB7CD98;
 
 pub use sa_core::bindings::rgba_ctor;
 orig! {
@@ -145,7 +144,7 @@ pub fn set_zone_name(name: u32, force: u8) {
 /// below 101, `y - RsGlobal.maximumHeight * (1/448) * offset`; otherwise `y` (ST0).
 #[hook(addr = 0x588B60, conv = cdecl, name = "CHud::GetYPosBasedOnHealth", expect = "0F B6 44 24 04")]
 pub fn get_y_pos_based_on_health(player: u8, y: f32, offset: i8) -> X87 {
-    let max_health = g::<u8>(PLAYERS + usize::from(player) * 0x190 + 0x14F).read();
+    let max_health = players().at(usize::from(player)).max_health().read();
     if xi(i32::from(max_health)).fcom(x(101.0)).test_parity(0x05) {
         return x(y);
     }

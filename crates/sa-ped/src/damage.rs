@@ -319,7 +319,7 @@ pub fn compute_damage_response(this: GPtr<u8>, ped: GPtr<u8>, r: GPtr<u8>, speak
         }
     }
     if ped == find_player_ped(-1) {
-        player_on_hit_60a040(find_player_ped(-1), 0);
+        player_on_hit_60a040(find_player_ped(-1).into(), 0);
     }
     if ped_is_player(ped) != 0 {
         let src = rd::<GPtr<u8>>(this, 0);
@@ -352,7 +352,7 @@ pub fn compute_damage_response(this: GPtr<u8>, ped: GPtr<u8>, r: GPtr<u8>, speak
     wr::<u32>(ped, 0x768, g::<u32>(0xB7CB84).read());
     let s = rd::<GPtr<u8>>(this, 0);
     if rd::<u8>(s, 0x36) & 7 == 3 && ped_is_player(s) != 0 {
-        let grp = rd::<u32>(rd::<GPtr<u8>>(find_player_ped(-1), 0x480), 0x38);
+        let grp = rd::<u32>(rd::<GPtr<u8>>(find_player_ped(-1).into(), 0x480), 0x38);
         group_notify_damaged(GPtr::from_addr((grp.wrapping_mul(0x2D4)).wrapping_add(0xC09928) as usize), ped);
     }
 }

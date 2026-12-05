@@ -10,7 +10,7 @@ use sa_core::orig;
 
 orig! {
     /// `CPlayerPed::GetWantedLevel` (0x41BE60)
-    pub fn player_get_wanted_level(p: GPtr<u8>) -> i32 = thiscall 0x41BE60 => crate::player_ped::get_wanted_level;
+    pub fn player_get_wanted_level(this: crate::views::PlayerPed) -> i32 = thiscall 0x41BE60 => crate::views::PlayerPed::get_wanted_level_port;
 }
 
 orig! {
@@ -35,42 +35,87 @@ orig! {
 
 orig! {
     /// `CWanted::SetMaximumWantedLevel` (0x561E70)
-    pub fn set_maximum_wanted_level(level: i32) = cdecl 0x561E70 => crate::wanted::set_maximum_wanted_level;
+    pub fn set_maximum_wanted_level(level: i32) = cdecl 0x561E70 => crate::views::Wanted::set_maximum_wanted_level_port;
 }
 
 orig! {
     /// `CWanted::Initialise` (0x562390)
-    pub fn initialise_call(w: GPtr<u8>) = thiscall 0x562390 => crate::wanted::initialise;
+    pub fn initialise_call(w: GPtr<u8>) = thiscall 0x562390 => crate::views::Wanted::initialise_port;
 }
 
 orig! {
     /// `CWanted::RegisterCrime` (0x562410)
-    pub fn wanted_register_crime(w: GPtr<u8>, crime: i32, pos: GPtr<f32>, ped: GPtr<u8>, flag: u8) = thiscall 0x562410 => crate::wanted::register_crime;
+    pub fn wanted_register_crime(this: crate::views::Wanted, ty: i32, coors: sa_core::views::Vector, ped: GPtr<u8>, dont_care: u8) = thiscall 0x562410 => crate::views::Wanted::register_crime_port;
 }
 
 orig! {
     /// `CWanted::SetWantedLevel` (0x562470)
-    pub fn wanted_set_wanted_level(w: GPtr<u8>, level: i32) = thiscall 0x562470 => crate::wanted::set_wanted_level;
+    pub fn wanted_set_wanted_level(this: crate::views::Wanted, level: i32) = thiscall 0x562470 => crate::views::Wanted::set_wanted_level_port;
 }
 
 orig! {
     /// `CWanted::SetWantedLevelNoDrop` (0x562570)
-    pub fn wanted_set_wanted_level_no_drop(w: GPtr<u8>, l: i32) = thiscall 0x562570 => crate::wanted::set_wanted_level_no_drop;
+    pub fn wanted_set_wanted_level_no_drop(this: crate::views::Wanted, level: i32) = thiscall 0x562570 => crate::views::Wanted::set_wanted_level_no_drop_port;
 }
 
 orig! {
     /// `CWanted::CanCopJoinPursuit-method` (0x562FB0)
-    pub fn wanted_can_cop_join_pursuit(w: GPtr<u8>, cop: GPtr<u8>) -> u8 = thiscall 0x562FB0 => crate::wanted::can_cop_join_pursuit_method;
+    pub fn wanted_can_cop_join_pursuit(this: crate::views::Wanted, cop: GPtr<u8>) -> u8 = thiscall 0x562FB0 => crate::views::Wanted::can_cop_join_pursuit_port;
 }
 
 orig! {
     /// `CPlayerInfo::GetPos_Hook` (0x56DFB0)
-    pub fn player_info_get_pos(pi: GPtr<u8>, out: GPtr<u32>) -> GPtr<u32> = thiscall 0x56DFB0 => crate::player_info::get_pos;
+    pub fn player_info_get_pos(this: crate::views::PlayerInfo, out: sa_core::views::Vector) -> sa_core::views::Vector = thiscall 0x56DFB0 => crate::views::PlayerInfo::get_pos_port;
+}
+
+orig! {
+    /// `CWorld::FindPlayerCoors` (0x56E010)
+    pub fn find_player_coors(out: sa_core::views::Vector, id: i32) -> sa_core::views::Vector = cdecl 0x56E010 => crate::players::find_player_coors;
+}
+
+orig! {
+    /// `CWorld::FindPlayerSpeed` (0x56E090)
+    pub fn find_player_speed(id: i32) -> sa_core::views::Vector = cdecl 0x56E090 => crate::players::find_player_speed;
+}
+
+orig! {
+    /// `CWorld::FindPlayerVehicle` (0x56E0D0)
+    pub fn find_player_vehicle(id: i32, include_remote: u8) -> Option<sa_world::views::Vehicle> = cdecl 0x56E0D0 => crate::players::find_player_vehicle;
+}
+
+orig! {
+    /// `CWorld::FindPlayerEntity` (0x56E120)
+    pub fn find_player_entity(id: i32) -> sa_core::views::Entity = cdecl 0x56E120 => crate::players::find_player_entity;
+}
+
+orig! {
+    /// `CWorld::FindPlayerPed` (0x56E210)
+    pub fn find_player_ped(id: i32) -> Option<crate::views::PlayerPed> = cdecl 0x56E210 => crate::players::find_player_ped;
+}
+
+orig! {
+    /// `CWorld::FindPlayerWanted` (0x56E230)
+    pub fn find_player_wanted(id: i32) -> Option<crate::views::Wanted> = cdecl 0x56E230 => crate::players::find_player_wanted;
+}
+
+orig! {
+    /// `CWorld::FindPlayerCentreOfWorld` (0x56E250)
+    pub fn find_player_centre_of_world(id: i32) -> sa_core::views::Vector = cdecl 0x56E250 => crate::players::find_player_centre_of_world;
+}
+
+orig! {
+    /// `CWorld::FindPlayerCentreOfWorld_NoSniperShift` (0x56E320)
+    pub fn find_player_centre_of_world_no_sniper_shift(id: i32) -> sa_core::views::Vector = cdecl 0x56E320 => crate::players::find_player_centre_of_world_no_sniper_shift;
+}
+
+orig! {
+    /// `CWorld::FindPlayerCentreOfWorldForMap` (0x56E400)
+    pub fn find_player_centre_of_world_for_map(out: sa_core::views::Vector, id: i32) -> sa_core::views::Vector = cdecl 0x56E400 => crate::players::find_player_centre_of_world_for_map;
 }
 
 orig! {
     /// `CPlayerPedData::SetInitialState` (0x56F210)
-    pub fn ped_data_set_initial_state(d: GPtr<u8>) = thiscall 0x56F210 => crate::player_info::set_initial_state;
+    pub fn ped_data_set_initial_state(d: GPtr<u8>) = thiscall 0x56F210 => crate::views::PlayerPedData::set_initial_state_port;
 }
 
 orig! {
@@ -225,17 +270,17 @@ orig! {
 
 orig! {
     /// `CPlayerPed::SetWantedLevelNoDrop` (0x609F30)
-    pub fn player_set_wanted_level_no_drop(p: GPtr<u8>, level: i32) = thiscall 0x609F30 => crate::player_ped::set_wanted_level_no_drop;
+    pub fn player_set_wanted_level_no_drop(this: crate::views::PlayerPed, level: i32) = thiscall 0x609F30 => crate::views::PlayerPed::set_wanted_level_no_drop_port;
 }
 
 orig! {
     /// `CPlayerPed::GetPlayerInfoForThisPlayerPed` (0x609FF0)
-    pub fn get_player_info(p: GPtr<u8>) -> GPtr<u8> = thiscall 0x609FF0 => crate::player_ped::get_player_info_for_this_player_ped;
+    pub fn get_player_info(this: crate::views::PlayerPed) -> Option<crate::views::PlayerInfo> = thiscall 0x609FF0 => crate::views::PlayerPed::get_player_info_for_this_player_ped_port;
 }
 
 orig! {
     /// `CPlayerPed::ClearAdrenaline` (0x60A070)
-    pub fn player_ped_clear_adrenaline(p: GPtr<u8>) = thiscall 0x60A070 => crate::player_ped::clear_adrenaline;
+    pub fn player_ped_clear_adrenaline(this: crate::views::PlayerPed) = thiscall 0x60A070 => crate::views::PlayerPed::clear_adrenaline_port;
 }
 
 orig! {

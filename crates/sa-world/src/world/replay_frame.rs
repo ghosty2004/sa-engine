@@ -16,10 +16,10 @@ use super::replay_setup::{
     pool_slot, BUFFERS, BUFFER_SIZE, BUFFER_STATUS, PED_POOL, PED_POOL_CONVERSION, VEHICLE_POOL,
     VEHICLE_POOL_CONVERSION,
 };
-use crate::bindings::{
-    calculate_derived_values, find_player_coors, find_player_ped, find_player_vehicle, matrix_copy_ctor, matrix_dtor,
-    process_line_of_sight, rw_frame_ortho_normalize, set_game_clock, world_add, world_remove,
-};
+use crate::bindings::{calculate_derived_values, matrix_copy_ctor, matrix_dtor, process_line_of_sight, rw_frame_ortho_normalize, set_game_clock, world_add, world_remove};
+use sa_core::bindings::find_player_coors;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::{get_pad, rw_camera_set_near_clip_plane};
 use sa_math::fpu::{ge_or_nan, gt, le_or_nan, lt};
 use sa_core::bindings::{

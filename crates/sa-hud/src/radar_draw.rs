@@ -710,7 +710,7 @@ pub fn draw_rotating_radar_sprite(sprite: GPtr<u8>, px: f32, py: f32, angle: f32
 }
 
 pub use sa_world::bindings::clear_blip_call;
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_vehicle;
 pub use crate::bindings::clear_actual_blip_call;
 pub use crate::bindings::set_coord_blip as set_coord_blip_call;
 
@@ -807,7 +807,7 @@ pub use sa_world::bindings::find_player_heading_st0;
 pub use crate::bindings::init_front_end_map_call;
 pub use sa_world::bindings::find_player_centre_of_world_for_map;
 pub use crate::bindings::draw_rotating_radar_sprite_call;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use crate::bindings::limit_radar_point_call_st0;
 
 /// `CTimer::m_snTimeInMillisecondsPauseMode`

@@ -540,7 +540,7 @@ pub fn process_control(this: GPtr<u8>) {
 
     // 11. script peds in the player's group do not check above their head
     if rd::<u8>(this, 0x484) == 2 && find_player_ped(-1) != this {
-        let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
+        let pd = rd::<GPtr<u8>>(find_player_ped(-1).or_null().ptr(), 0x480);
         let grp = rd::<i32>(pd, 0x38);
         let m = g::<u8>(GROUP_MEMBERSHIP_0).byte_add(grp.wrapping_mul(0x2D4) as isize);
         if group_is_member(m, this) as u8 != 0 {
@@ -735,7 +735,7 @@ pub fn civilian_process_control(this: GPtr<u8>) {
 /// phase 17, else `FlagToDestroyWhenNextProcessed`), ported as the bytes have it.
 #[hook(addr = 0x5DE160, conv = thiscall, name = "CCopPed::ProcessControl", expect = "83 EC 48 56 6A FF", this = "CPed")]
 pub fn cop_process_control(this: GPtr<u8>) {
-    let wanted = find_player_wanted(-1);
+    let wanted = find_player_wanted(-1).or_null().ptr();
     if rd::<u32>(wanted, 0x2C) != 0 {
         let intel = rd::<GPtr<u8>>(this, 0x47C);
         if rd::<i32>(intel, 0xB4) == 7 {
@@ -1888,7 +1888,7 @@ pub fn player_process_control(this: GPtr<u8>) {
     }
 
     // group "keep up" chatter
-    if g::<u8>(FRAME_COUNTER).read() & 0x7F == 0 && find_player_vehicle(-1, 0).is_null() {
+    if g::<u8>(FRAME_COUNTER).read() & 0x7F == 0 && find_player_vehicle(-1, 0).is_none() {
         let grp = |this: GPtr<u8>| g::<u8>(PED_GROUPS).byte_add(rd::<i32>(rd::<GPtr<u8>>(this, 0x480), 0x38).wrapping_mul(0x2D4) as isize);
         if rd::<u8>(grp(this), 4) != 0 {
             let n = group_count_members_excluding_leader(grp(this).byte_add(8)) as i32;

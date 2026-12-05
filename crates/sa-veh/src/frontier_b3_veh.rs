@@ -16,10 +16,9 @@ use sa_rwcore::bindings::{frame_for_all_objects, frame_get_ltm, rp_atomic_clone,
 use sa_stream::bindings::set_atomic_render_callback;
 use sa_world::bindings::start_fire_on as start_fire;
 use sa_world::bindings::vehicle_change_law_enforcer_state as change_law_enforcer_state;
-use sa_world::bindings::{
-    add_explosion, cam_shake, entity_attach_to_rw_object, find_player_ped, find_player_vehicle, set_door_damage,
-    stats_increment_stat, vector_add_assign, world_add,
-};
+use sa_world::bindings::{add_explosion, cam_shake, entity_attach_to_rw_object, set_door_damage, stats_increment_stat, vector_add_assign, world_add};
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_world::world::common::entity_pos;
 
 /// The common start of the aircraft `BlowUpCar`s: a player kill (the damager is the player ped or the player's

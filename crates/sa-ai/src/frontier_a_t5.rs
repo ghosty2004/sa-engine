@@ -45,7 +45,8 @@ use sa_world::bindings::{car_enter_exit_compute_passenger_index_from_car_door, c
 use crate::bindings::{in_air_ctor, run_anim_ctor2, task_simple_ctor, task_simple_dtor};
 use sa_world::bindings::{anim_blend_animation, physical_apply_move_force_5429f0};
 use sa_world::bindings::{camera_clear_player_weapon_mode, ped_set_current_weapon, player_clear_weapon_target};
-use sa_world::bindings::{find_player_ped, ped_set_ped_state, stats_increment_stat};
+use sa_world::bindings::{ped_set_ped_state, stats_increment_stat};
+use sa_core::bindings::find_player_ped;
 use crate::bindings::event_death_ctor;
 use crate::bindings::geom_compute_route_round_sphere;
 orig! {

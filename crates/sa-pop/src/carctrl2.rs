@@ -13,10 +13,10 @@ use crate::common::{ftol32, g, jne_mask, jp5, rand_at, rd, wr, x, xi};
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 use sa_world::bindings::entity_register_reference;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::random_float_in_range;
 use sa_stream::bindings::car_group_pick_least_used_model as loaded_car_group_pick_least_used_model;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use crate::bindings::join_car_with_road_system;
 
 /// `ThePaths.m_pPathNodes[area]` (0x96F854) is loaded.
@@ -574,7 +574,7 @@ pub fn set_up_driver_and_passengers_for_vehicle(veh: GPtr<u8>, pt: i32, min: i32
 }
 
 use crate::bindings::auto_pilot_modify_speed;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_world::bindings::accident_manager_get_instance;
 use crate::bindings::gang_war_fighting_going_on;
 use crate::bindings::car_has_reason_to_stop;
@@ -582,7 +582,7 @@ use crate::bindings::find_maximum_speed_call as find_maximum_speed_for_this_car_
 use crate::bindings::generate_one_emergency_services_car;
 use crate::bindings::should_car_stop_for_bridge;
 use crate::bindings::should_car_stop_for_light;
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_world::bindings::fire_find_nearest_fire;
 orig! {
     /// `CAccidentManager::GetNumberOfFreeAccidents()` (0x56CEE0)

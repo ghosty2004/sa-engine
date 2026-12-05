@@ -15,7 +15,7 @@ use crate::bindings::event_group_add;
 use crate::bindings::ped_set_current_weapon as set_current_weapon;
 use crate::bindings::set_texture_and_model;
 use sa_core::bindings::clothes_rebuild_player as rebuild_player;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_stream::bindings::load_all_requested_models;
 use sa_stream::bindings::streaming_request_model as request_model;
 use sa_stream::bindings::reclassify_loaded_cars;

@@ -29,7 +29,7 @@ const BLOOD_POOL_TEX: usize = 0xC40400;
 use sa_world::bindings::anim_blend_animation;
 use crate::bindings::event_dead_ped_ctor;
 use crate::bindings::event_dead_ped_dtor;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::get_weapon_info as weapon_info_get;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::accident_manager_get_instance;

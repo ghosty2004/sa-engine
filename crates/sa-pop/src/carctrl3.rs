@@ -492,7 +492,7 @@ pub fn test_collision_between_2_moving_rects_only_front_bumper(
 // Slowing down for other cars, peds and objects
 
 use sa_world::bindings::entity_register_reference;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use sa_world::bindings::placeable_allocate_matrix as allocate_matrix;
 use sa_stream::bindings::simple_transform_update_matrix as update_matrix;
 use sa_world::bindings::placeable_get_matrix as get_matrix;
@@ -2380,7 +2380,7 @@ use crate::bindings::should_car_stop_for_light;
 use crate::bindings::stop_car_if_nodes_are_invalid;
 use crate::bindings::find_maximum_speed_call;
 use crate::bindings::pick_next_node_according_strategy;
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_core::bindings::vector_magnitude;
 use sa_world::bindings::vector_sub;
 
@@ -3523,7 +3523,7 @@ pub fn steer_ai_car_blocking_player_forward_and_back(
 }
 
 use crate::bindings::fabsf;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::event_group_add;
 use sa_world::bindings::mental_state_increment_anger as increment_anger;

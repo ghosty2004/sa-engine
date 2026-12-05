@@ -98,7 +98,7 @@ pub use sa_world::bindings::world_reset_line_test_options;
 pub use crate::bindings::tell_group_to_start_following_player as tell_group_to_start_following_player_call;
 pub use sa_anim::bindings::anim_set_delete_callback as assoc_set_delete_callback;
 pub use sa_core::bindings::clump_get_association;
-pub use sa_world::bindings::find_player_coors;
+pub use crate::bindings::find_player_coors;
 pub use sa_core::bindings::general_get_radian_angle_between_points as get_radian_angle_between_points;
 pub use sa_core::bindings::general_limit_radian_angle as limit_radian_angle;
 pub use sa_core::bindings::ped_get_bone_position;
@@ -180,7 +180,7 @@ orig! {
     /// `CCranes::IsThisCarBeingCarriedByAnyCrane(CVehicle*)` (0x6F3FF0)
     pub fn cranes_is_this_car_being_carried(v: GPtr<u8>) -> u8 = cdecl 0x6F3FF0 => unported;
     /// `CPlayerInfo::EvaluateCarPosition(CEntity*, CPed*, float, float*, CVehicle**)` (0x56DAD0, `ret 0x14`)
-    pub fn evaluate_car_position(pi: GPtr<u8>, e: GPtr<u8>, ped: GPtr<u8>, d: f32, out_d: GPtr<f32>, out_v: GPtr<GPtr<u8>>) = thiscall 0x56DAD0 => crate::player_info::evaluate_car_position;
+    pub fn evaluate_car_position(pi: GPtr<u8>, e: GPtr<u8>, ped: GPtr<u8>, d: f32, out_d: GPtr<f32>, out_v: GPtr<GPtr<u8>>) = thiscall 0x56DAD0 => crate::views::PlayerInfo::evaluate_car_position_port;
     /// `CPlayerPed::EvaluateNeighbouringTarget` (0x60D1C0, `ret 0x18`)
     pub fn evaluate_neighbouring_target_call(p: GPtr<u8>, t: GPtr<u8>, out_t: GPtr<GPtr<u8>>, out_s: GPtr<f32>, max_dist: f32, heading: f32, left: u32) = thiscall 0x60D1C0 => evaluate_neighbouring_target;
     /// `CPlayerPed::EvaluateTarget` (0x60D020, `ret 0x18`)
@@ -446,7 +446,7 @@ pub fn find_ped_to_attack(this: GPtr<u8>) -> GPtr<u8> {
     let mut best = GPtr::NULL;
     let mut best_score = f32::from_bits(0x47C3_4FF3);
     let mut o = [0f32; 3];
-    find_player_coors(lp(&mut o).cast(), -1);
+    find_player_coors(sa_core::views::Vector::from(lp(&mut o).cast::<u8>()), -1);
     let fx = x(g::<f32>(0xB6F9AC).read()).fmul_m(100.0);
     let fy = x(g::<f32>(0xB6F9B0).read()).fmul_m(100.0);
     let mut e = [0f32; 3];
@@ -517,7 +517,7 @@ pub fn process_group_behaviour(this: GPtr<u8>, pad: GPtr<u8>) {
         t = rd::<GPtr<u8>>(this, 0x79C);
     }
     let is_ped = |t: GPtr<u8>| !t.is_null() && ent_type(t) == 3;
-    if find_player_vehicle(-1, 0).is_null() {
+    if find_player_vehicle(-1, 0).is_none() {
         let fwd = pad_get_group_control_forward(pad);
         let pd = pdata(this);
         if fwd != 0 {
@@ -543,7 +543,7 @@ pub fn process_group_behaviour(this: GPtr<u8>, pad: GPtr<u8>) {
     if rd::<u32>(pdata(this), 0x34) & 0x100 != 0 {
         return;
     }
-    if find_player_vehicle(-1, 0).is_null() {
+    if find_player_vehicle(-1, 0).is_none() {
         if pad_get_group_control_back(pad) != 0 {
             let pd = pdata(this);
             wr::<u16>(pd, 0x88, rd::<u16>(pd, 0x88).wrapping_add(step_ms()));
@@ -577,7 +577,7 @@ pub fn process_group_behaviour(this: GPtr<u8>, pad: GPtr<u8>) {
         if ped.is_null() || rd::<i32>(ped, 0x598) != 8 {
             continue;
         }
-        let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
+        let pd = rd::<GPtr<u8>>(find_player_ped(-1).or_null().ptr(), 0x480);
         let w = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
         let f = ped_type_get_ped_flag(6);
         if rd::<i32>(w, 0x2C) > 0 {
@@ -798,7 +798,7 @@ pub fn make_this_ped_join_our_group(this: GPtr<u8>, ped: GPtr<u8>) {
     }
     let mut task = task_operator_new(0x28);
     if !task.is_null() {
-        let id = rd::<i32>(rd::<GPtr<u8>>(find_player_ped(-1), 0x480), 0x38);
+        let id = rd::<i32>(rd::<GPtr<u8>>(find_player_ped(-1).or_null().ptr(), 0x480), 0x38);
         task = task_be_in_group_ctor(task, id as u32, 0);
     }
     let mut ev = [0u32; 6];

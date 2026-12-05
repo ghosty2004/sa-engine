@@ -227,8 +227,8 @@ use sa_world::bindings::markers_place_marker_cone as place_marker_cone;
 use sa_world::bindings::pickup_get_posn;
 use sa_world::bindings::place_marker_set;
 use sa_render::bindings::set_vertices_rect as sprite2d_set_vertices;
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use crate::bindings::limit_radar_point_call_st0;
 orig! {
     /// `CRadar::DisplayThisBlip(eRadarSprite, int8 priority)` (0x583B40)

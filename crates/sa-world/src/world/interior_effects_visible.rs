@@ -7,7 +7,7 @@ use sa_core::{hook, orig};
 
 use super::common::{cam_pos, g, rd, wr, x};
 
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::matrix_mul_vec;
 use sa_stream::bindings::get_2d_effect;
 use crate::bindings::placeable_allocate_matrix as allocate_matrix;

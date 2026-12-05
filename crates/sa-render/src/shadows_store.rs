@@ -10,7 +10,7 @@ use sa_math::x87::X87;
 use crate::common::{ftol32, g, jne, jp, k, rd, x, xi};
 
 use crate::bindings::stencil_graphics_high_quality as graphics_high_quality;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use crate::bindings::store_shadow_to_be_rendered as store_shadow_to_be_rendered_tex;
 use sa_world::bindings::entity_get_col_model as get_col_model;
 use crate::bindings::store_static_shadow;

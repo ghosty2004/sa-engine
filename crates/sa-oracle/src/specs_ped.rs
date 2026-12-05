@@ -10,7 +10,7 @@ use crate::mspec::*;
 use crate::specs::{ExpRet, RetKind::*, Spec};
 use sa_core::abi::{PRESERVE_ECX, PRESERVE_EDX};
 use sa_core::mem::GPtr;
-use sa_ped::{clothes, damage, ped, ped_type, player_info, wanted};
+use sa_ped::{clothes, damage, ped, ped_type, wanted};
 
 fn tp<T>(c: &mut Ctx, r: usize) -> GPtr<T> {
     GPtr::from_raw(c.mem.as_mut_ptr().wrapping_add(c.lay.off[r]).cast())
@@ -91,7 +91,7 @@ const NAMES: [&[u8]; 11] = [
 ];
 
 /// A thiscall predicate on a `CWanted` returning EAX.
-fn wanted_eax(key: &'static str, name: &'static str, addr: u32, f: fn(GPtr<u8>) -> u32) -> Spec {
+fn wanted_eax(key: &'static str, name: &'static str, addr: u32, f: fn(sa_ped::views::Wanted) -> u32) -> Spec {
     b(key, name, addr, Thiscall, Eax)
         .regions(vec![raw(0xA7)])
         .args(vec![A::P(0)])
@@ -99,7 +99,7 @@ fn wanted_eax(key: &'static str, name: &'static str, addr: u32, f: fn(GPtr<u8>) 
             small(v, l, 0, 11, 9);
             small_byte(v, l, 0, 0x1E, 0x40);
         })
-        .rust(move |c| ExpRet::Eax(f(tp(c, 0))))
+        .rust(move |c| ExpRet::Eax(f(tp::<u8>(c, 0).into())))
 }
 
 pub fn all() -> Vec<Spec> {
@@ -160,7 +160,7 @@ pub fn all() -> Vec<Spec> {
             let _g = crate::host_globals();
             wanted::MAXIMUM_WANTED_LEVEL.set(c.u(0, 0) as i32);
             wanted::MAXIMUM_CHAOS_LEVEL.set(c.u(1, 0) as i32);
-            wanted::set_maximum_wanted_level(c.i(0) as i32);
+            sa_ped::views::Wanted::set_maximum_wanted_level_port(c.i(0) as i32);
             c.set_u(0, 0, wanted::MAXIMUM_WANTED_LEVEL.get() as u32);
             c.set_u(1, 0, wanted::MAXIMUM_CHAOS_LEVEL.get() as u32);
             ExpRet::Void
@@ -250,31 +250,31 @@ pub fn all() -> Vec<Spec> {
             "PedWantedAreSwatRequired",
             "CWanted::AreSwatRequired",
             0x561F40,
-            wanted::are_swat_required,
+            sa_ped::views::Wanted::are_swat_required_port,
         ),
         wanted_eax(
             "PedWantedAreFbiRequired",
             "CWanted::AreFbiRequired",
             0x561F60,
-            wanted::are_fbi_required,
+            sa_ped::views::Wanted::are_fbi_required_port,
         ),
         wanted_eax(
             "PedWantedAreArmyRequired",
             "CWanted::AreArmyRequired",
             0x561F80,
-            wanted::are_army_required,
+            sa_ped::views::Wanted::are_army_required_port,
         ),
         wanted_eax(
             "PedWantedAreMiamiViceRequired",
             "CWanted::AreMiamiViceRequired",
             0x561F30,
-            wanted::are_miami_vice_required,
+            sa_ped::views::Wanted::are_miami_vice_required_port,
         ),
         wanted_eax(
             "PedWantedNumOfHelisRequired",
             "CWanted::NumOfHelisRequired",
             0x561FA0,
-            wanted::num_of_helis_required,
+            sa_ped::views::Wanted::num_of_helis_required_port,
         ),
         b(
             "PedPlayerInfoIsRestartingAfterDeath",
@@ -286,7 +286,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(0x38)])
         .args(vec![A::P(0)])
         .fix(|v, l| small_byte(v, l, 0, 0xDC, 5))
-        .rust(|c| ExpRet::Al(player_info::is_restarting_after_death(tp(c, 0)))),
+        .rust(|c| ExpRet::Al(sa_ped::views::PlayerInfo::is_restarting_after_death_port(tp::<u8>(c, 0).into()))),
         b(
             "PedPlayerInfoIsPlayerInRemoteMode",
             "CPlayerInfo::IsPlayerInRemoteMode",
@@ -305,7 +305,7 @@ pub fn all() -> Vec<Spec> {
             }
             small_byte(v, l, 0, 0xDD, 3);
         })
-        .rust(|c| ExpRet::Al(player_info::is_player_in_remote_mode(tp(c, 0)))),
+        .rust(|c| ExpRet::Al(sa_ped::views::PlayerInfo::is_player_in_remote_mode_port(tp::<u8>(c, 0).into()))),
         b(
             "PedDamageCalculatorCtor",
             "CPedDamageResponseCalculator::Constructor",

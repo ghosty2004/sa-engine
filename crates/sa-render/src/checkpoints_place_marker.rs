@@ -14,7 +14,7 @@ use crate::common::{k, rd, wr};
 
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::find_player_centre_of_world;
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 
 const CHECKPOINTS: usize = 0xC7_F158;
 const SIZE: usize = 0x38;

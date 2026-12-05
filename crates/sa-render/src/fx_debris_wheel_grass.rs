@@ -18,8 +18,8 @@ use sa_math::fpu::ftol32;
 use sa_core::crt::rand_at;
 
 use crate::bindings::fx_prt_mult_default_ctor;
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_pop::bindings::fx_enable_prim;
 use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;

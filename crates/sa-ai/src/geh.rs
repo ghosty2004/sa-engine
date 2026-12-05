@@ -50,7 +50,7 @@ use crate::bindings::task_complex_dtor;
 use crate::bindings::veh_spare_hassle_pos;
 use crate::bindings::wait_area_ctor;
 use sa_world::bindings::entity_clean_up_old_reference;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::ped_is_alive;
 use sa_world::bindings::vector_sub;
 use sa_stream::bindings::ped_is_player;

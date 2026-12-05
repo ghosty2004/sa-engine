@@ -174,7 +174,7 @@ pub fn remove_weapon_when_entering_vehicle(this: GPtr<u8>, arg: i32) {
         return;
     }
     let mut pick: Option<i32> = None;
-    if matches!(rd::<i32>(this, 0x598), 0 | 1) && rd::<u8>(get_player_info_for_this_player_ped(this), 0x153) != 0 {
+    if matches!(rd::<i32>(this, 0x598), 0 | 1) && rd::<u8>(get_player_info_for_this_player_ped(this.into()).or_null().ptr(), 0x153) != 0 {
         let t4 = rd::<i32>(this, 0x610);
         let smg = t4 == 0x1C || t4 == 0x20 || (arg != 1 && t4 == 0x1D);
         if smg && rd::<i32>(this, 0x61C) > 0 {

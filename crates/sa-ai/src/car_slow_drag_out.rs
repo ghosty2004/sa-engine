@@ -37,7 +37,7 @@ use crate::bindings::ped_update_stat_leaving_vehicle;
 use crate::bindings::say_jacked;
 use crate::bindings::slow_be_dragged_out_compute_anim_id;
 use sa_anim::bindings::vehicle_anim_group_get_group;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_stream::bindings::ped_is_player;
 use sa_anim::bindings::anim_door_offsets as vehicle_anim_group_compute_anim_door_offsets;
 use sa_world::bindings::get_vehicle_type_for_audio as vehicle_audio_get_vehicle_type_for_audio;

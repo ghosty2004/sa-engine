@@ -340,7 +340,7 @@ pub fn ped_constructor(this: GPtr<u8>, ped_type: u32) -> GPtr<u8> {
         if ty != 0 && ty != 1 {
             let flag = get_ped_flag(0);
             set_as_acquaintance(p.byte_add(0x4E0), 4, flag);
-            let player = find_player_ped(-1);
+            let player = find_player_ped(-1).or_null().ptr();
             let mut ev = [0u32; sa_core::layouts::size::CEventAcquaintancePedHate / 4];
             let e = lp(&mut ev).cast::<u8>();
             event_hate_ctor(e.addr() as u32, player.addr() as u32);
@@ -478,8 +478,8 @@ pub fn emergency_ped_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
 #[hook(addr = 0x5DE0D0, conv = thiscall, name = "CCopPed::Destructor", expect = "6A FF 68 A8 D7 83 00", this = "CCopPed")]
 pub fn cop_ped_destructor(this: GPtr<u8>) {
     wr::<u32>(this, 0, VT_COP);
-    if !find_player_ped(-1).is_null() {
-        wanted_remove_cop(find_player_wanted(-1), this);
+    if find_player_ped(-1).is_some() {
+        wanted_remove_cop(find_player_wanted(-1).or_null().ptr(), this);
     }
     let c = rd::<GPtr<u8>>(this, 0x7A8);
     if !c.is_null() {

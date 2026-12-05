@@ -12,7 +12,7 @@ use crate::common::{THE_CAMERA, ftol32, g, jne, jp, k, rd, wr, x, xi};
 use crate::bindings::rs_restore;
 use crate::bindings::rs_set_immediate;
 use sa_world::bindings::rw_im3d_transform;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use crate::bindings::im_render_states_store as rs_store;
 use crate::bindings::rw_im3d_render_primitive;
 use crate::bindings::cam_no_rain;
@@ -1108,8 +1108,8 @@ use crate::bindings::fx_get_fx_quality as get_fx_quality;
 use sa_world::bindings::vector_add_assign;
 use sa_world::bindings::vector_mul_scalar as vector_mul;
 use sa_world::bindings::vector_ne;
-use sa_world::bindings::find_player_coors;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_coors;
+use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::random_float_in_range as random_float;
 orig! {
     /// `CClouds::VolumetricCloudsGetMaxDistance()` (0x713630, ST0)

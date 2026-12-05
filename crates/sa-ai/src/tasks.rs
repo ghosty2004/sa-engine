@@ -49,7 +49,7 @@ use sa_core::bindings::crt_free_8214bd as crt_free;
 use sa_core::bindings::eh_vector_ctor as crt_eh_vector_ctor;
 use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::general_random_int_in_range;
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::matrix_set_rotate_z_only;

@@ -13,7 +13,7 @@ use sa_core::bindings::general_random_int_in_range as random_in_range;
 use sa_core::bindings::matrix_mul_vec as matrix_mul_vector;
 use sa_core::bindings::ped_is_alive;
 use sa_core::bindings::tm_get_active_task;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use sa_stream::bindings::get_2d_effect;
 use sa_world::bindings::ik_is_looking;
 use sa_world::bindings::intel_find_task_by_type;

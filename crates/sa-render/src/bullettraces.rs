@@ -35,8 +35,8 @@ pub fn update() {
 const ACTIVE_CAM: usize = 0xB6F081;
 const CAM0_MODE: usize = 0xB6F1A8;
 
-pub use sa_world::bindings::find_player_ped;
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_vehicle;
 pub use sa_core::bindings::vector_normalise;
 pub use crate::bindings::bullet_traces_add_trace as add_trace;
 

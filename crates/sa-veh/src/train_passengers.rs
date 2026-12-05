@@ -8,12 +8,8 @@ use sa_math::fpu::{ge_or_nan, gt, lt, x};
 
 use crate::common::{g, rd, wr};
 use sa_core::bindings::{matrix_invert, matrix_mul_vec, task_new, vector_dot_product};
-use sa_world::bindings::{
-    enter_car_as_driver_ctor, enter_car_as_passenger_ctor, entity_clean_up_old_reference, entity_register_reference,
-    find_player_ped, get_nearest_car_door, intel_find_task_by_type, matrix_dtor, ped_groups_get_peds_group,
-    population_remove_ped, seek_entity_xy_offset_ctor, sequence_add_task, sequence_ctor, tm_set_task,
-    vector_add_assign, vector_magnitude_sqr, vector_sub, vector_sub_assign,
-};
+use sa_world::bindings::{enter_car_as_driver_ctor, enter_car_as_passenger_ctor, entity_clean_up_old_reference, entity_register_reference, get_nearest_car_door, intel_find_task_by_type, matrix_dtor, ped_groups_get_peds_group, population_remove_ped, seek_entity_xy_offset_ctor, sequence_add_task, sequence_ctor, tm_set_task, vector_add_assign, vector_magnitude_sqr, vector_sub, vector_sub_assign};
+use sa_core::bindings::find_player_ped;
 use sa_world::world::common::entity_pos;
 use sa_world::world::cworld::in_vehicle;
 

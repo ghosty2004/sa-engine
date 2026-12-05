@@ -8,10 +8,8 @@ use sa_math::fpu::le_or_nan;
 
 use super::common::{g, rd, wr, x, xi};
 use super::replay_setup::{pool_slot, scan_replay_buffers_from, PED_POOL, PED_POOL_CONVERSION, VEHICLE_POOL, VEHICLE_POOL_CONVERSION};
-use crate::bindings::{
-    add_weapon_model, anim_blend_animation, civilian_ped_ctor, find_player_ped, matrix_copy_ctor, matrix_dtor,
-    ped_remove_weapon_model, player_re_apply_move_anims, set_char_created_by,
-};
+use crate::bindings::{add_weapon_model, anim_blend_animation, civilian_ped_ctor, matrix_copy_ctor, matrix_dtor, ped_remove_weapon_model, player_re_apply_move_anims, set_char_created_by};
+use sa_core::bindings::find_player_ped;
 use sa_anim::bindings::assoc_set_current_time;
 use sa_core::bindings::{
     clothes_rebuild_player, decompress_into_full_matrix, entity_clean_up_old_reference, entity_register_reference,

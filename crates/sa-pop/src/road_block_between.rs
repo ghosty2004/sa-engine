@@ -19,10 +19,8 @@ use sa_core::bindings::{
     matrix_set_unity, object_ctor_5a1d70, object_new, vector_normalise,
 };
 use sa_stream::bindings::{are_army_required, are_fbi_required, are_swat_required, get_default_cop_car_model};
-use sa_world::bindings::{
-    automobile_place_on_road_properly, find_ground_z_for_3d_coord, find_player_wanted, matrix_dtor, multiply3x3_vm,
-    object_delete_all_temp_objects_in_area, set_clump_alpha, start_fire_on, uses_siren, vehicle_new, world_add,
-};
+use sa_world::bindings::{automobile_place_on_road_properly, find_ground_z_for_3d_coord, matrix_dtor, multiply3x3_vm, object_delete_all_temp_objects_in_area, set_clump_alpha, start_fire_on, uses_siren, vehicle_new, world_add};
+use sa_stream::bindings::find_player_wanted;
 use crate::bindings::get_car_node_index_from_door;
 use sa_world::world::common::entity_pos;
 use sa_world::world::mvpb_world::entity_update_rw_matrix;

@@ -69,7 +69,7 @@ pub use sa_world::bindings::fx_create_system as create_fx_system;
 pub use sa_world::bindings::get_new_unique_script_thing_index;
 pub use sa_world::bindings::get_water_level_no_waves;
 pub use sa_world::bindings::world_process_vertical_line as process_vertical_line;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 orig! {
     /// `CFire::CreateFxSysForStrength(const CVector&, RwMatrix*)` (0x539360)
     pub fn create_fx_sys_for_strength_call(fire: GPtr<u8>, pos: GPtr<u8>, m: GPtr<u8>) = thiscall 0x539360 => create_fx_sys_for_strength;
@@ -1075,7 +1075,7 @@ fn riot(this: GPtr<u8>) {
 
 // ---- CFire::ProcessFire (PORT-WEAPON-2) ------------------------------------------------------------
 
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_vehicle;
 pub use sa_core::bindings::matrix_mul_vec;
 pub use sa_core::bindings::ped_is_alive;
 pub use sa_core::bindings::vector_magnitude;

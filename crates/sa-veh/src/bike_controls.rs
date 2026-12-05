@@ -10,7 +10,7 @@ use crate::common::{f32_of, g, jne_mask, rd, wr, x, xi};
 
 use crate::bindings::keep_area_around_player_clear;
 use crate::bindings::pad_get_hand_brake;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_input::bindings::get_pad as pad_get_pad;
 use sa_world::bindings::pad_get_accelerate;
 use sa_world::bindings::pad_get_brake;

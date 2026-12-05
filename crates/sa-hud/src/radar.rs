@@ -73,7 +73,7 @@ pub use sa_stream::bindings::streaming_remove_model as remove_model;
 pub use sa_stream::bindings::streaming_request_model as request_model;
 pub use crate::bindings::set_coord_blip as set_coord_blip_call;
 pub use sa_world::bindings::zone_locked_or_unlocked;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 
 fn menu_map() -> bool {
     g::<u8>(MENU_DRAW_RADAR_OR_MAP).read() != 0

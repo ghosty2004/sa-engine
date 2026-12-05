@@ -33,11 +33,8 @@ use sa_core::crt::rand_at;
 use sa_math::fpu::{ftol32, ge_or_nan, gt, le_or_nan};
 use sa_math::vector::CVector;
 use sa_pop::bindings::{automobile_remove_bonnet_in_ped_collision, localisation_knock_down_peds};
-use sa_world::bindings::{
-    audio_add_event, damage_calc_compute_damage_response, damage_calc_ctor, damage_calc_dtor, event_damage_affects_ped,
-    event_damage_ctor, event_damage_dtor, event_group_add, find_player_vehicle, get_event_global_group,
-    pad_start_shake, physical_apply_move_force_5429f0, physical_apply_turn_force,
-};
+use sa_world::bindings::{audio_add_event, damage_calc_compute_damage_response, damage_calc_ctor, damage_calc_dtor, event_damage_affects_ped, event_damage_ctor, event_damage_dtor, event_group_add, get_event_global_group, pad_start_shake, physical_apply_move_force_5429f0, physical_apply_turn_force};
+use sa_core::bindings::find_player_vehicle;
 use sa_input::bindings::get_pad;
 use crate::bindings::compute_ped_hit_side;
 use sa_world::bindings::{ped_placement_find_z_coor_for_ped, ped_say, placeable_set_posn};

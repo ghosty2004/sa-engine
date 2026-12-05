@@ -34,7 +34,7 @@ use crate::bindings::membership_is_member as group_membership_is_member;
 use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
 use crate::bindings::task_complex_dtor;
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_core::bindings::matrix_mul_vec;
 use sa_world::bindings::eg_flush as event_group_flush;
 use sa_world::bindings::entity_get_bound_centre;

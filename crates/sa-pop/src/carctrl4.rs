@@ -659,7 +659,7 @@ fn curve_timing(veh: GPtr<u8>, cdx: f32, cdy: f32, ndx: f32, ndy: f32) {
 }
 
 use crate::bindings::pick_next_node_randomly as pick_next_node_randomly_call;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 orig! {
     /// `CCarCtrl::PickNextNodeToChaseCar(CVehicle*, float x, float y, float z, CEntity*)` (0x426EF0; five dwords)
     fn pick_next_node_to_chase_car_call(v: GPtr<u8>, px: f32, py: f32, pz: f32, target: GPtr<u8>) -> u8 = cdecl 0x426EF0 => unported;
@@ -1207,7 +1207,7 @@ pub fn get_car_to_park_at_coors(veh: GPtr<u8>, c: GPtr<f32>) -> X87 {
     dist2d_to(veh, c)
 }
 
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use sa_world::bindings::cull_zones_no_police;
 use crate::bindings::join_car_with_road_system as join_car_with_road_system_call;
 use sa_core::bindings::vector_normalise;

@@ -14,7 +14,7 @@ pub const GLOBALS: &[GlobalDesc] = &[];
 use sa_core::bindings::display_script_stat_update_message;
 use sa_world::bindings::matrix_dtor;
 use sa_world::bindings::stats_increment_stat as increment_stat;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use sa_world::bindings::find_objects_kinda_colliding;
 use sa_world::bindings::is_player_on_a_mission;
 use sa_world::bindings::set_char_created_by as ped_set_char_created_by;
@@ -23,8 +23,8 @@ use crate::bindings::end_gang_war;
 use crate::bindings::check_damaged_weapon_type;
 use sa_world::bindings::decrement_stat;
 use sa_world::bindings::membership_is_member;
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 orig! {
     /// `CGangWars::UpdateTerritoryUnderControlPercentage()` (0x443DE0)
     fn update_territory_under_control_percentage() = cdecl 0x443DE0 => crate::misc2::update_territory_under_control_percentage;
@@ -986,7 +986,7 @@ use sa_world::bindings::set_posn as placeable_set_posn;
 use sa_core::bindings::trailer_ctor;
 use sa_world::bindings::vehicle_new;
 use sa_world::bindings::vehicle_set_created_by;
-use sa_world::bindings::find_player_coors as find_player_coors_out;
+use sa_core::bindings::find_player_coors as find_player_coors_out;
 use sa_stream::bindings::streaming_request_model as request_model;
 use sa_world::bindings::find_ground_z_for_coord;
 use sa_world::bindings::set_orientation as placeable_set_orientation;

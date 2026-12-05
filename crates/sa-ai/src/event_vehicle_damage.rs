@@ -12,9 +12,9 @@ use crate::common::*;
 use sa_world::bindings::ped_type_police_dont_care as police_dont_care;
 use crate::bindings::vehicle_is_passenger;
 use sa_world::bindings::entity_clean_up_old_reference;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::ped_is_alive;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::wanted_register_crime;
 orig! {

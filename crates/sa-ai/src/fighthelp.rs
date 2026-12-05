@@ -77,7 +77,7 @@ use sa_anim::bindings::assoc_set_finish_callback as anim_set_finish_callback;
 use sa_core::bindings::clump_get_association as clump_get_association_id;
 use crate::bindings::fight_61c9b0;
 use sa_world::bindings::ped_set_move_state;
-use sa_world::bindings::find_player_ped as world_find_player_ped;
+use sa_core::bindings::find_player_ped as world_find_player_ped;
 use sa_core::bindings::get_weapon_info as weapon_info_get;
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::matrix_set_translate_only;

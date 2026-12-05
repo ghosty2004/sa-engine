@@ -11,7 +11,7 @@ use sa_core::hook;
 use crate::common::{GPtr, X87, ae_resolve_probability, f32_of, g, rd, wr, x, xi};
 
 use crate::bindings::sound_stop_and_forget;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::vector_magnitude;
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::entity_get_is_type_physical as entity_is_physical;

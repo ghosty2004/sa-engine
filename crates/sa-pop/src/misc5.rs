@@ -767,7 +767,7 @@ use sa_world::bindings::event_script_command_ctor;
 use sa_world::bindings::event_script_command_dtor;
 use sa_world::bindings::give_delayed_weapon as ped_give_delayed_weapon;
 use sa_world::bindings::ped_placement_find_z_coor_for_ped as find_z_coor_for_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use sa_world::bindings::kill_ped_on_foot_ctor;
 
 /// The two ped offset tables of `GenerateRoadBlockPedsForCar` (stack locals, contiguous in the original:

@@ -31,6 +31,7 @@ pub mod ped;
 pub mod ped_type;
 pub mod ped_weapon;
 pub mod player_info;
+pub mod players;
 pub mod player_ped;
 pub mod small;
 pub mod wanted;
@@ -46,6 +47,7 @@ pub mod ped_entity_collision;
 pub mod ped_type_init;
 pub mod player_cross_hair;
 pub mod generated;
+pub mod views;
 pub mod ped_pointer_valid;
 pub mod player_sprint_results;
 // SAVE-1 (docs/arch/save-port.md)

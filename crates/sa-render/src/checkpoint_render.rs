@@ -11,7 +11,7 @@ use crate::markers::place_marker_call;
 
 use sa_core::bindings::calc_screen_coors;
 use crate::bindings::get_water_level_no_waves;
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_world::bindings::sprite_render_one_xlu_sprite as render_one_xlu_sprite;
 orig! {
     /// `C3dMarkers::DirectionArrowSet(CVector pos, float size, int r, int g, int b, int a, float dx, float

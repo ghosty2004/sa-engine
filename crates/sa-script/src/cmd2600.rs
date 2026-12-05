@@ -62,7 +62,7 @@ const MOUSE_Y: usize = 0xB73428;
 use crate::bindings::conversations_done_setting_up_conversation;
 use crate::bindings::player_ped_force_group_to_never_follow;
 use crate::bindings::vehicle_get_ref;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_input::bindings::get_pad as pad_get_pad;
 use sa_ai::bindings::task_new;
 use sa_core::bindings::text_get;

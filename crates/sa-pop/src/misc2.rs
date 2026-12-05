@@ -522,7 +522,7 @@ pub fn do_stuff_when_player_victorious() {
 
 use crate::bindings::deal_with_weapon_change_at_end_of_frenzy;
 use sa_core::bindings::display_script_stat_update_message;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::hud_set_help_message as set_help_message;
 use sa_core::bindings::set_wanted_level;
 use sa_world::bindings::decrement_stat;

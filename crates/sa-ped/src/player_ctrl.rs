@@ -12,6 +12,7 @@ use sa_core::{hook, orig};
 use crate::bindings::player_re_apply_move_anims;
 
 use crate::common::*;
+use crate::player_ped::sprint_set;
 
 /// `CCamera TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
@@ -125,7 +126,7 @@ orig! {
 /// The vector `GetPos_Hook` stores into a 12-byte stack buffer, read back through the returned pointer.
 fn info_pos(this: GPtr<u8>) -> [f32; 3] {
     let mut buf = [0u32; 3];
-    let r = player_info_get_pos(this, lp(&mut buf).cast());
+    let r = player_info_get_pos(this.into(), sa_core::views::Vector::from(lp(&mut buf).cast::<u8>())).ptr().cast::<u32>();
     [f32::from_bits(r.read()), f32::from_bits(r.wrapping_index(1).read()), f32::from_bits(r.wrapping_index(2).read())]
 }
 
@@ -154,7 +155,7 @@ pub fn make_player_safe(this: GPtr<u8>, toggle: u32, radius: f32) {
         }
         let d = rd::<GPtr<u8>>(ped(), 0x480);
         wr::<u32>(d, 0x34, rd::<u32>(d, 0x34) & !0x10);
-        clear_adrenaline(ped());
+        clear_adrenaline(ped().into());
         if !x(rd::<f32>(this, 0x1C)).fcom(x(0.0)).test_parity(5) {
             wr::<u32>(this, 0x1C, 0);
         }
@@ -437,14 +438,8 @@ pub fn make_changes_for_new_weapon(this: GPtr<u8>, ty: i32) {
     camera_clear_player_weapon_mode(g::<u8>(THE_CAMERA));
 }
 
-/// Sprint parameter `off` of sprint type `ty` (0x8D2460 + type * 0x20).
-fn sprint_param(ty: i32, off: u32) -> f32 {
-    g::<f32>(0x8D2460u32.wrapping_add((ty as u32).wrapping_shl(5)).wrapping_add(off) as usize).read()
-}
-
-/// `CPlayerPed::ControlButtonSprint(eSprintType)` (0x60A610, `ret 4`, ST0). Table 0x8D2460 + type*0x20:
-/// +0 tap add, +4 hold decay, +8 idle decay, +0xC threshold, +0x10 max, +0x14 / +0x18 energy rates, +0x1C
-/// result factor. Without player data 0.0. "Can sprint" = data +0x84 clear and (button time > 0 or sprint
+/// `CPlayerPed::ControlButtonSprint(eSprintType)` (0x60A610, `ret 4`, ST0), on the sprint type's
+/// [`SprintSet`](crate::player_ped::SprintSet). Without player data 0.0. "Can sprint" = data +0x84 clear and (button time > 0 or sprint
 /// energy > 0). Sprint just down: time = `min(time + add, max)` (the compare keeps the sum on the stack,
 /// the max stored as f32); else held: `max(time - step*decay, 1.0)`; else a positive time decays to at
 /// least 0.0. Then above the threshold `r = time / threshold` (f32) and rate +0x18 (`r > 0` required),
@@ -466,29 +461,29 @@ pub fn control_button_sprint(this: GPtr<u8>, ty: i32) -> X87 {
         && (!x(rd::<f32>(d, 0x1C)).fcom(x(0.0)).test_any(0x41) || !x(rd::<f32>(d, 0x18)).fcom(x(0.0)).test_any(0x41));
     if pad_sprint_just_down(pad) != 0 && can {
         let d = pdata(this);
-        let v = x(sprint_param(ty, 0)).fadd_m(rd::<f32>(d, 0x1C));
-        let m = sprint_param(ty, 0x10);
+        let v = x(sprint_set(ty).tap_boost().read()).fadd_m(rd::<f32>(d, 0x1C));
+        let m = sprint_set(ty).max_speed().read();
         let s = if x(m).fcom(v).test_parity(5) { v } else { x(m) };
         wr::<f32>(d, 0x1C, s.to_f32());
     } else if pad_get_sprint(pad) != 0 && can {
         let d = pdata(this);
-        let v = x(sa_core::timer::TIME_STEP.get()).fmul_m(sprint_param(ty, 4)).fsubr_m(rd::<f32>(d, 0x1C));
+        let v = x(sa_core::timer::TIME_STEP.get()).fmul_m(sprint_set(ty).hold_decay().read()).fsubr_m(rd::<f32>(d, 0x1C));
         let s = if x(1.0).fcom(v).test_any(0x41) { v } else { x(1.0) };
         wr::<f32>(d, 0x1C, s.to_f32());
     } else {
         let d = pdata(this);
         if !x(rd::<f32>(d, 0x1C)).fcom(x(0.0)).test_any(0x41) {
-            let v = x(sa_core::timer::TIME_STEP.get()).fmul_m(sprint_param(ty, 8)).fsubr_m(rd::<f32>(d, 0x1C));
+            let v = x(sa_core::timer::TIME_STEP.get()).fmul_m(sprint_set(ty).idle_decay().read()).fsubr_m(rd::<f32>(d, 0x1C));
             let s = if x(0.0).fcom(v).test_any(0x41) { v } else { x(0.0) };
             wr::<f32>(d, 0x1C, s.to_f32());
         }
     }
     let d = pdata(this);
     let t = rd::<f32>(d, 0x1C);
-    let thr = sprint_param(ty, 0xC);
+    let thr = sprint_set(ty).threshold().read();
     let (r, rate) = if !x(t).fcom(x(thr)).test_any(0x41) {
         let r = x(t).fdiv_m(thr);
-        let rate = sprint_param(ty, 0x18);
+        let rate = sprint_set(ty).energy_rate_above_threshold().read();
         if r.fcom(x(0.0)).test_any(0x41) {
             return x(0.0);
         }
@@ -497,7 +492,7 @@ pub fn control_button_sprint(this: GPtr<u8>, ty: i32) -> X87 {
         if x(t).fcom(x(0.0)).test_any(0x41) || !can {
             return x(0.0);
         }
-        (1.0, sprint_param(ty, 0x14))
+        (1.0, sprint_set(ty).energy_rate_below_threshold().read())
     };
     if handle_sprint_energy(this, 1, rate) == 0 {
         wr::<u32>(pdata(this), 0x1C, 0);
@@ -507,7 +502,7 @@ pub fn control_button_sprint(this: GPtr<u8>, ty: i32) -> X87 {
     if !x(0.0).fcom(v).test_any(0x41) {
         v = x(0.0);
     }
-    v.fmul_m(sprint_param(ty, 0x1C)).fadd_m(1.0)
+    v.fmul_m(sprint_set(ty).results_factor().read()).fadd_m(1.0)
 }
 
 /// `CPlayerPed::HandlePlayerBreath(bool underWater, float rate)` (0x60A8D0, `ret 8`). Under water without

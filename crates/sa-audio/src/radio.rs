@@ -48,7 +48,7 @@ pub use crate::bindings::hw_stop_track;
 pub use crate::bindings::player_vehicle_audio_settings_for_radio;
 pub use crate::bindings::queue_up_tracks_for_station;
 pub use sa_core::bindings::file_set_dir_my_documents;
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_vehicle;
 pub use sa_core::bindings::font_set_background;
 pub use sa_core::bindings::font_set_color;
 pub use sa_core::bindings::font_set_edge;

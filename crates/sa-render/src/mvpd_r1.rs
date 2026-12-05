@@ -17,7 +17,7 @@ use sa_math::x87::X87;
 use crate::common::{g, jp, k, rd, wr, x};
 
 use crate::bindings::rw_texture_set_raster;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::get_first_atomic;
 use sa_rwcore::bindings::rp_clump_for_all_atomics;
 use sa_core::bindings::rw_camera_begin_update;
@@ -1086,7 +1086,7 @@ pub fn update_permanent_shadows() {
     }
 }
 
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use sa_world::bindings::world_clear_scan_codes;
 use sa_world::bindings::crt_floor;
 use crate::bindings::cast_player_shadow_sector_list as cast_player_shadow_sector_list_o;
@@ -1332,7 +1332,7 @@ pub fn render_static_shadows() {
     rs(8, 1);
 }
 
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_core::bindings::vector_magnitude;
 use sa_world::bindings::entity_get_col_model as get_col_model;
 use sa_world::bindings::get_vehicle_appearance;

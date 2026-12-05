@@ -44,7 +44,7 @@ use sa_world::bindings::seek_entity_xy_offset_ctor;
 use crate::bindings::should_load_gang_anims;
 use sa_pop::bindings::wander_gang_ctor;
 use sa_world::bindings::entity_register_reference;
-use sa_world::bindings::find_player_ped as world_find_player_ped;
+use sa_core::bindings::find_player_ped as world_find_player_ped;
 use sa_core::bindings::general_get_radian_angle_between_points as general_radian_angle_between_points;
 use sa_core::bindings::general_limit_radian_angle;
 use sa_core::bindings::general_random_int_in_range;

@@ -13,7 +13,7 @@ use super::common::{f32_of, x, xi};
 
 use crate::bindings::find_ground_z_for_3d_coord;
 use sa_core::bindings::get_weapon_info;
-use crate::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use crate::bindings::world_test_sphere_against_world as test_sphere_against_world;
 use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
 use sa_stream::bindings::generate_new_one;

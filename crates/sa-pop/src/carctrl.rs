@@ -33,14 +33,13 @@ sa_core::globals! {
     pub static TIME_NEXT_MAD_DRIVER_CHASE_CREATED @ 0x9690BC: f32 = 0.0;
     /// `CCarCtrl::CountDownToCarsAtStart`
     pub static COUNT_DOWN_TO_CARS_AT_START @ 0x9690C0: u8 = 0;
+    /// `CCarCtrl::bCarsGeneratedAroundCamera`
+    pub static CARS_GENERATED_AROUND_CAMERA @ 0x9690C1: u8 = 0;
     /// `CCarCtrl::CarDensityMultiplier`
     pub static CAR_DENSITY_MULTIPLIER @ 0x8A5B20: f32 = 1.0;
     /// `CCarCtrl::bAllowEmergencyServicesToBeCreated`
     pub static ALLOW_EMERGENCY_SERVICES @ 0x8A5B28: u8 = 1;
 }
-
-/// `CCarCtrl::bCarsGeneratedAroundCamera` (0x9690C1; read by sa-world's `FindPlayerCentreOfWorld` too)
-const CARS_GENERATED_AROUND_CAMERA: usize = 0x9690C1;
 
 fn count(i: i32) -> GPtr<i32> {
     CAR_COUNTS.ptr().cast::<i32>().wrapping_index(i)
@@ -264,7 +263,7 @@ pub fn init() {
     let r = rand_at(0x42132A);
     VEHICLES_OF_INTEREST.set([GPtr::NULL; 2]);
     ALLOW_EMERGENCY_SERVICES.set(1);
-    crate::common::g::<u8>(CARS_GENERATED_AROUND_CAMERA).write(0);
+    CARS_GENERATED_AROUND_CAMERA.set(0);
     COUNT_DOWN_TO_CARS_AT_START.set(2);
     let t = xi(r)
         .fmul_m(f32::from_bits(0x3800_0100))

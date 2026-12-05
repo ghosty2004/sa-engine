@@ -32,8 +32,8 @@ use sa_stream::bindings::simple_transform_update_matrix;
 use sa_world::bindings::crt_floor as floor;
 use sa_world::bindings::double_node_delete as list_node_delete;
 use sa_world::bindings::double_node_new as list_node_new;
-use sa_world::bindings::find_player_coors;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_coors;
+use sa_core::bindings::find_player_vehicle;
 use sa_world::bindings::object_can_be_used_to_take_cover_behind;
 orig! {
     /// `CCover::ShouldThisBuildingHaveItsCoverPointsCreated(CBuilding*)` (0x699230)

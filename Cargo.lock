@@ -2647,6 +2647,7 @@ dependencies = [
 name = "sa-core"
 version = "0.1.0"
 dependencies = [
+ "bitflags 2.13.2",
  "sa-macros",
  "sa-math",
 ]

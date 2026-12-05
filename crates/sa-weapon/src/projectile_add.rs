@@ -11,7 +11,7 @@ use crate::weapon::ped_is_player;
 use crate::weapon_fire::{find_player_ped, matrix_dtor, vector_magnitude};
 
 use sa_world::bindings::entity_register_reference;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::matrix_assign;
 use sa_core::bindings::memory_malloc as memory_mgr_malloc;
 use sa_core::bindings::object_new;

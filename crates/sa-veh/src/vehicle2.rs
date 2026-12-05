@@ -547,7 +547,7 @@ pub fn height_above_ceiling(_v: Veh, h: f32, model: u32) -> X87 {
 
 pub use crate::bindings::audio_set_radio_bass_setting;
 pub use sa_world::bindings::entity_clean_up_old_reference;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use sa_core::bindings::matrix_mul_vec;
 pub use sa_core::bindings::ped_give_weapon;
 pub use sa_stream::bindings::set_model_is_deletable as streaming_set_model_is_deletable;
@@ -2314,7 +2314,7 @@ pub fn destructor(v: Veh) {
     physical_dtor(v);
 }
 
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_vehicle;
 pub use sa_pop::bindings::clear_cross_hair_immediately;
 pub use sa_world::bindings::fx_system_set_matrix;
 pub use crate::bindings::get_plane_num_guns as get_plane_num_guns_o;

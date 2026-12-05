@@ -298,7 +298,7 @@ pub fn birds_update() {
 use sa_world::bindings::camera_is_sphere_visible_m;
 use crate::bindings::stencil_graphics_high_quality;
 use sa_core::bindings::defined_state;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::render_weapon_peds_for_pc;
 use sa_core::bindings::rs_camera_begin_update;
@@ -479,7 +479,7 @@ pub fn mirrors_before_main_render() {
     camera_restore_after_mirror(g(THE_CAMERA));
 }
 
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use crate::bindings::cam_no_rain;
 use crate::bindings::player_no_rain;
 use crate::bindings::fx_add_particle;

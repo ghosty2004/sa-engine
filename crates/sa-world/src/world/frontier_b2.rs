@@ -12,18 +12,10 @@ use super::common::{entity_pos, g, placeable_heading, rd, wr, x};
 use super::mvpb_world::{advance_scan_code, cell, scan_rect, sector_index};
 use super::mvpd_w1::replay_trigger_playback;
 use super::mvpd_w4::{game_logic_restore_player_stuff, game_logic_sort_out_streaming_and_memory, pad_stop_shaking};
-use crate::bindings::{
-    acquaintance_ped_ctor, add_explosion, automobile_place_on_road_properly, bike_place_on_road_properly,
-    camera_set_motion_blur, car_ctrl_clear_interesting_vehicle_list, col_line_ctor, entity_get_col_model,
-    event_acquaintance_ped_dtor, event_group_add, find_player_ped, garage_is_entity_touching_3d,
-    garage_is_point_inside_r, get_ped_flag, grant_ammo, mark_everything_as_new, pickup_remove, player_info_get_pos,
-    set_as_acquaintance, stored_car_restore_car, test_line_sphere, weapon_for_model, world_add,
-};
-use crate::bindings::{
-    automobile_set_panel_damage, damage_get_door_status, dm_get_panel_status, dm_set_door_status,
-    dm_set_panel_status, dm_set_wheel_status, find_player_vehicle, get_wheel_status, remove_vehicle_upgrade,
-    set_door_damage, vehicle_setup_upgrades_after_load,
-};
+use crate::bindings::{acquaintance_ped_ctor, add_explosion, automobile_place_on_road_properly, bike_place_on_road_properly, camera_set_motion_blur, car_ctrl_clear_interesting_vehicle_list, col_line_ctor, entity_get_col_model, event_acquaintance_ped_dtor, event_group_add, garage_is_entity_touching_3d, garage_is_point_inside_r, get_ped_flag, grant_ammo, mark_everything_as_new, pickup_remove, player_info_get_pos, set_as_acquaintance, stored_car_restore_car, test_line_sphere, weapon_for_model, world_add};
+use sa_core::bindings::find_player_ped;
+use crate::bindings::{automobile_set_panel_damage, damage_get_door_status, dm_get_panel_status, dm_set_door_status, dm_set_panel_status, dm_set_wheel_status, get_wheel_status, remove_vehicle_upgrade, set_door_damage, vehicle_setup_upgrades_after_load};
+use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::{load_all_requested_models, set_model_is_deletable};
 use sa_stream::bindings::request_vehicle_upgrade;
 use sa_core::bindings::matrix_mul_vec;

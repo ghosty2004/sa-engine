@@ -40,7 +40,9 @@ pub const HOOKS: &[HookReg] = &[HOOK_IS_FEMALE_PED_TYPE, HOOK_WATER_CREATURE_MAN
 use sa_core::mem::GPtr;
 use sa_core::orig;
 use super::common::{g, rd, wr, xi};
-use crate::bindings::{find_player_ped, find_player_vehicle, matrix_dtor};
+use crate::bindings::{matrix_dtor};
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::{eh_vector_dtor, list_dtor};
 
 orig! {

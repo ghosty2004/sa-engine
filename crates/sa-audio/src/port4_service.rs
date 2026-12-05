@@ -66,7 +66,7 @@ use crate::bindings::twin_initialise;
 use crate::bindings::twin_loop_stop_sound_and_forget as twin_stop_and_forget;
 use crate::bindings::twin_play;
 use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_reference;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::memory_free;
 use sa_core::bindings::memory_malloc;
 use sa_stream::bindings::cd_stream_read;

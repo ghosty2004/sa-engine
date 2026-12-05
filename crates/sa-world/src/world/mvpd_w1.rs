@@ -24,7 +24,7 @@ use sa_core::bindings::load_monitor_start as load_monitor_start_timer;
 use sa_core::bindings::matrix_update_rw_matrix;
 use crate::bindings::ped_position_attached_ped;
 use crate::bindings::remove_from_moving_list;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 orig! {
     /// `CEventGlobalGroup::AddEventsToPed(CPed*)` (0x4AB9C0, `ret 4`)
     fn add_events_to_ped(grp: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x4AB9C0 => unported;
@@ -317,7 +317,7 @@ pub fn world_process() {
 
 use crate::bindings::make_vehicle_update_data;
 use crate::bindings::mark_everything_as_new as replay_mark_everything_as_new;
-use crate::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_core::bindings::font_print_string;
 use sa_core::bindings::font_set_background;
 use sa_core::bindings::font_set_color;

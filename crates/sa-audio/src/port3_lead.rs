@@ -736,7 +736,7 @@ pub fn radio_update_radio_volumes(this: GPtr<u8>) {
 
 // ---- CAEAudioEnvironment::GetPositionRelativeToCamera(CVector*, const CVector*) -------------------------
 
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::matrix_assign as matrix_copy_ctor;
 

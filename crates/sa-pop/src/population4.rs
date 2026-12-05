@@ -27,7 +27,7 @@ use sa_core::bindings::stricmp;
 use sa_core::bindings::task_new;
 use sa_core::bindings::tm_set_task_secondary as set_task_secondary;
 use sa_world::bindings::world_add;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use sa_stream::bindings::get_anim_group_name;
 use sa_world::bindings::brains_check_if_new_entity_needs_script as check_if_new_entity_needs_script;
 use sa_world::bindings::find_ground_z_for_3d_coord;
@@ -60,7 +60,7 @@ use sa_world::bindings::vector_add as vec_add;
 use sa_world::bindings::vector_add_assign as vec_add_assign;
 use sa_world::bindings::vector_mul_scalar as vec_mul;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use crate::bindings::pdm_call;
 use sa_core::bindings::cross_product;
 orig! {

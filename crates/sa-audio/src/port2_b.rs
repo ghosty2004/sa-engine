@@ -651,7 +651,7 @@ pub fn speech_reserve_ped_conversation_speech_slots() -> u8 {
 // ---- batch 6 -------------------------------------------------------------------------------------
 
 use sa_world::bindings::ped_get_ped_talking;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 orig! {
     /// `CAEPedSpeechAudioEntity::ReservePlayerConversationSpeechSlot()` (0x4E3870)
     fn speech_reserve_player_conversation_speech_slot_call() -> u8 = cdecl 0x4E3870 => speech_reserve_player_conversation_speech_slot;

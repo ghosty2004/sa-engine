@@ -370,7 +370,7 @@ orig! {
     /// `IsValidModForVehicle(uint32 key, CVehicle*)` (0x49B010)
     fn is_valid_mod_for_vehicle_call(key: u32, veh: GPtr<u8>) -> u8 = cdecl 0x49B010 => is_valid_mod_for_vehicle;
 }
-use crate::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use sa_stream::bindings::load_all_requested_models;
 use sa_core::bindings::get_animation_block_index;
 use crate::bindings::load_prices as load_prices_call;
@@ -767,10 +767,8 @@ orig! {
     /// The car-mod part of `CShopping::Buy` (0x49B0E0, EDI = the upgrade's model index)
     fn buy_car_mod_call(key: u32) = reg("args = edi") 0x49B0E0 => buy_car_mod;
 }
-use crate::bindings::{
-    add_vehicle_upgrade, clear_wanted_level_and_go_on_parole, clothes_desc_set_texture_and_model, find_player_wanted,
-    fix_door, fix_panel, fix_tyre, get_texture_dependency, ped_get_weapon_slot, ped_set_current_weapon_slot,
-};
+use crate::bindings::{add_vehicle_upgrade, clear_wanted_level_and_go_on_parole, clothes_desc_set_texture_and_model, fix_door, fix_panel, fix_tyre, get_texture_dependency, ped_get_weapon_slot, ped_set_current_weapon_slot};
+use sa_stream::bindings::find_player_wanted;
 use sa_core::bindings::ped_give_weapon;
 
 

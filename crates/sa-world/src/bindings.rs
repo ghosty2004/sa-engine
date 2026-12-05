@@ -2439,23 +2439,13 @@ orig! {
 }
 
 orig! {
-    /// `CWorld::FindPlayerCoors` (0x56E010)
-    pub fn find_player_coors(out: GPtr<f32>, id: i32) -> GPtr<f32> = cdecl 0x56E010 => crate::world::cworld::find_player_coors;
-}
-
-orig! {
     /// `CWorld::FindPlayerSpeed` (0x56E090)
-    pub fn find_player_speed(id: i32) -> GPtr<u8> = cdecl 0x56E090 => crate::world::cworld::find_player_speed;
-}
-
-orig! {
-    /// `CWorld::FindPlayerVehicle` (0x56E0D0)
-    pub fn find_player_vehicle(id: i32, remote: u8) -> GPtr<u8> = cdecl 0x56E0D0 => crate::world::cworld::find_player_vehicle;
+    pub fn find_player_speed(id: i32) -> GPtr<u8> = cdecl 0x56E090 => unported;
 }
 
 orig! {
     /// `CWorld::FindPlayerEntity` (0x56E120)
-    pub fn find_player_entity(id: i32) -> GPtr<u8> = cdecl 0x56E120 => crate::world::cworld::find_player_entity;
+    pub fn find_player_entity(id: i32) -> GPtr<u8> = cdecl 0x56E120 => unported;
 }
 
 orig! {
@@ -2464,28 +2454,18 @@ orig! {
 }
 
 orig! {
-    /// `CWorld::FindPlayerPed` (0x56E210)
-    pub fn find_player_ped(id: i32) -> GPtr<u8> = cdecl 0x56E210 => crate::world::cworld::find_player_ped;
-}
-
-orig! {
-    /// `CWorld::FindPlayerWanted` (0x56E230)
-    pub fn find_player_wanted(id: i32) -> GPtr<u8> = cdecl 0x56E230 => crate::world::cworld::find_player_wanted;
-}
-
-orig! {
     /// `CWorld::FindPlayerCentreOfWorld` (0x56E250)
-    pub fn find_player_centre_of_world(id: i32) -> GPtr<u8> = cdecl 0x56E250 => crate::world::cworld::find_player_centre_of_world;
+    pub fn find_player_centre_of_world(id: i32) -> GPtr<u8> = cdecl 0x56E250 => unported;
 }
 
 orig! {
     /// `CWorld::FindPlayerCentreOfWorld_NoSniperShift` (0x56E320)
-    pub fn find_player_centre_of_world_no_sniper_shift(id: i32) -> GPtr<u8> = cdecl 0x56E320 => crate::world::cworld::find_player_centre_of_world_no_sniper_shift;
+    pub fn find_player_centre_of_world_no_sniper_shift(id: i32) -> GPtr<u8> = cdecl 0x56E320 => unported;
 }
 
 orig! {
     /// `CWorld::FindPlayerCentreOfWorldForMap` (0x56E400)
-    pub fn find_player_centre_of_world_for_map(out: GPtr<f32>, id: i32) -> GPtr<f32> = cdecl 0x56E400 => crate::world::cworld::find_player_centre_of_world_for_map;
+    pub fn find_player_centre_of_world_for_map(out: GPtr<f32>, id: i32) -> GPtr<f32> = cdecl 0x56E400 => unported;
 }
 
 orig! {

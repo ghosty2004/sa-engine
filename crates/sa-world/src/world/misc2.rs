@@ -775,7 +775,7 @@ fn forbidden_area(pts: usize, n: i32, immediately: u8) {
     }
     set_wanted_level(super::common::find_player_ped(-1), 4);
     if immediately != 0 {
-        wr::<u32>(super::cworld::find_player_wanted(-1), 0xC, 0);
+        wr::<u32>(sa_stream::bindings::find_player_wanted(-1), 0xC, 0);
     }
 }
 

@@ -12,16 +12,16 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
+use sa_ped::views::{PlayerFlags, PlayerPed};
+use sa_ped::players::{player_in_focus, players};
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
+
 use crate::common::{f32_of, ftol32, g, rd, x, xi};
 
 /// No globals of its own (the `CHud` statics it writes are addressed directly).
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 // Foreign globals (read / written by address).
-/// `CWorld::PlayerInFocus` (byte) and `CWorld::Players[]` (stride 0x190: +0 `m_pPed`, +0xBC display money,
-/// +0xE4 last time energy lost)
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
-const PLAYERS: usize = 0xB7CD98;
 /// `CWorld::Players[1].m_pPed`
 const PLAYER2_PED: usize = 0xB7CF28;
 /// `RsGlobal.maximumWidth` / `maximumHeight`
@@ -213,8 +213,8 @@ use crate::bindings::text_get;
 use sa_world::bindings::get_skill_stat_index as weapon_info_get_skill_stat_index;
 use sa_world::bindings::sprite_render_one_xlu_sprite;
 use sa_world::bindings::stats_get_fat_and_muscle_modifier as stats_get_fat_and_muscle_modifier_st0;
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_pop::bindings::get_y_pos_based_on_health_st0;
 orig! {
     /// `RwRenderStateSet` through `RwEngineInstance` (`mov r, [0xC97B24]; call [r+0x20]`)
@@ -363,10 +363,10 @@ fn breath_forced(ped: GPtr<u8>) -> bool {
     false
 }
 
-/// `GetFatAndMuscleModifier(8) > ped->m_pPlayerData->+0x44` (breath not full; equal or NaN: no).
+/// The breath is below its full value (`GetFatAndMuscleModifier(8)`); equal or NaN is full.
 fn breath_not_full(ped: GPtr<u8>) -> bool {
-    let data = rd::<GPtr<u8>>(ped, 0x480);
-    !fat_and_muscle_modifier(8).fcom(x(rd::<f32>(data, 0x44))).test_any(0x41)
+    let data = PlayerPed::from(ped).player_data().get();
+    !fat_and_muscle_modifier(8).fcom(x(data.breath().read())).test_any(0x41)
 }
 
 /// `ftol(Wf - Wf * (1/640) * c)` with `Wf` the f32 of `maximumWidth` (the bar x positions).
@@ -382,7 +382,7 @@ fn sy_times(c: u32) -> f32 {
 /// One player-2 bar: `render(1, bar_x(Wf, xc), ftol(GetYPos(1, GetYPos(focus, H/448 * yc, 12), 12)))`.
 fn player2_bar(render: fn(i32, i32, i32), xc: u32, yc: u32) {
     let wf = f32_of(max_w());
-    let focus = b(PLAYER_IN_FOCUS);
+    let focus = PLAYER_IN_FOCUS.get();
     let y1 = f32_of(gy(focus, sy_times(yc), 12));
     let py = ftol32(gy(1, y1, 12));
     let px = bar_x(wf, xc);
@@ -407,7 +407,7 @@ fn player2_bar(render: fn(i32, i32, i32), xc: u32, yc: u32) {
 /// re-read after the step. Player 1's ped pointer is read once at entry; no null test (as the bytes).
 #[hook(addr = 0x58EAF0, conv = cdecl, name = "CHud::DrawPlayerInfo", expect = "81 EC A0 01 00 00")]
 pub fn draw_player_info() {
-    let ped = g::<GPtr<u8>>(PLAYERS + usize::from(b(PLAYER_IN_FOCUS)) * 0x190).read();
+    let ped = GPtr::from(player_in_focus().ped().get());
     let mut buf = [0u8; 0xC8];
     let mut gbuf = [0u8; 0xC8];
     if g::<i32>(DRAW_CLOCK).read() == 1 {
@@ -442,13 +442,13 @@ pub fn draw_player_info() {
         font_set_edge(0);
     }
 
-    let focus_i = i32::from(b(PLAYER_IN_FOCUS));
-    let energy_key = g::<i32>(PLAYERS + focus_i as usize * 0x190 + 0xE4).read();
+    let focus_i = i32::from(PLAYER_IN_FOCUS.get());
+    let energy_key = players().at(focus_i as usize).last_time_energy_lost().read() as i32;
     let (energy_state, _) = fade_machine(ENERGY_MACHINE, energy_key, false, || 0);
     if energy_state != 0 {
         // health
         let wf = f32_of(max_w());
-        let focus = b(PLAYER_IN_FOCUS);
+        let focus = PLAYER_IN_FOCUS.get();
         let py = ftol32(gy(focus, sy_times(K_77), 10));
         let px = bar_x(wf, K_141);
         render_health_bar_call(focus_i, px, py);
@@ -457,7 +457,7 @@ pub fn draw_player_info() {
         }
         // armour
         let wf = f32_of(max_w());
-        let focus = b(PLAYER_IN_FOCUS);
+        let focus = PLAYER_IN_FOCUS.get();
         let py = ftol32(gy(focus, sy_times(K_48), 3));
         let px = bar_x(wf, K_94);
         render_armor_bar_call(i32::from(focus), px, py);
@@ -490,7 +490,7 @@ pub fn draw_player_info() {
         }
         if show1 {
             let wf = f32_of(max_w());
-            let focus = b(PLAYER_IN_FOCUS);
+            let focus = PLAYER_IN_FOCUS.get();
             let py = ftol32(gy(focus, sy_times(K_62), 6));
             let px = bar_x(wf, K_94);
             render_breath_bar_call(i32::from(focus), px, py);
@@ -501,8 +501,7 @@ pub fn draw_player_info() {
     }
 
     // money
-    let money_addr = PLAYERS + usize::from(b(PLAYER_IN_FOCUS)) * 0x190 + 0xBC;
-    let money = g::<i32>(money_addr).read();
+    let money = player_in_focus().display_money().read();
     let (score_state, alpha) = fade_machine(SCORE_MACHINE, money, true, || money);
     if score_state != 0 {
         let a = u32::from(ftol32(alpha) as u8);
@@ -510,7 +509,7 @@ pub fn draw_player_info() {
         let mut c = [0u8; 4];
         let cp = hud_colours_get_rgba(g(HUD_COLOUR), local(&mut c), if neg { 0 } else { 1 }, a);
         font_set_color(rd::<u32>(cp, 0));
-        let m = g::<i32>(PLAYERS + usize::from(b(PLAYER_IN_FOCUS)) * 0x190 + 0xBC).read();
+        let m = player_in_focus().display_money().read();
         let m = if m < 0 { m.wrapping_neg() } else { m };
         sprintf1(local(&mut buf), g(if neg { STR_MONEY_NEG_FMT } else { STR_MONEY_FMT }), m);
         ascii_to_gxt_char(local(&mut buf), local(&mut gbuf));
@@ -526,7 +525,7 @@ pub fn draw_player_info() {
         font_set_edge(2);
         font_set_drop_color(rgba(0, 0, 0, a));
         let wf = f32_of(max_w());
-        let focus = b(PLAYER_IN_FOCUS);
+        let focus = PLAYER_IN_FOCUS.get();
         let py = f32_of(gy(focus, sy_times(K_89), 12));
         let px = f32_of(x(wf).fmul_m(k(K_1_640)).fmul_m(k(K_32)).fsubr_m(wf));
         font_print_string(px, py, local(&mut gbuf));
@@ -547,7 +546,7 @@ pub fn draw_player_info() {
     let p2 = g::<GPtr<u8>>(PLAYER2_PED).read();
     if !p2.is_null() {
         let wf = f32_of(max_w());
-        let focus = b(PLAYER_IN_FOCUS);
+        let focus = PLAYER_IN_FOCUS.get();
         let py = ftol32(gy(focus, sy_times(K_138), 12));
         let px = ftol32(x(wf).fmul_m(k(K_1_640)).fmul_m(k(K_32)).fadd_m(k(K_111)).fsubr_m(wf));
         draw_weapon_icon_call(p2, px, py, alpha);
@@ -556,7 +555,7 @@ pub fn draw_player_info() {
     draw_ammo_call(ped, px, py, alpha);
     let p2 = g::<GPtr<u8>>(PLAYER2_PED).read();
     if !p2.is_null() {
-        let focus = b(PLAYER_IN_FOCUS);
+        let focus = PLAYER_IN_FOCUS.get();
         let (px, py) = ammo_pos(K_138, Some(focus));
         draw_ammo_call(p2, px, py, alpha);
     }
@@ -620,7 +619,7 @@ fn half(v: i32) -> i32 {
 /// violation; the port performs the same read).
 #[hook(addr = 0x58E020, conv = cdecl, name = "CHud::DrawCrossHairs", expect = "83 EC 30 0F B6 05 74 CD B7 00")]
 pub fn draw_cross_hairs() {
-    let ped = g::<GPtr<u8>>(PLAYERS + usize::from(b(PLAYER_IN_FOCUS)) * 0x190).read();
+    let ped = GPtr::from(player_in_focus().ped().get());
     let mode = cam_mode();
     let mut a = false;
     let mut bflag = false;
@@ -643,7 +642,7 @@ pub fn draw_cross_hairs() {
     if matches!(cam_mode(), 0x2A | 0x28 | 0x34 | 0x27) {
         bflag = true;
     }
-    if rd::<u32>(ped, 0x71C) == 0 && rd::<u8>(rd::<GPtr<u8>>(ped, 0x480), 0x34) & 8 != 0 && {
+    if rd::<u32>(ped, 0x71C) == 0 && PlayerPed::from(ped).player_data().get().flags().read().contains(PlayerFlags::FREE_AIMING) && {
         let intel = rd::<GPtr<u8>>(ped, 0x47C);
         intelligence_get_task_use_gun(intel).is_null() || {
             let t = intelligence_get_task_use_gun(rd::<GPtr<u8>>(ped, 0x47C));
@@ -886,7 +885,7 @@ pub fn draw_vital_stats() {
     let xl = ftol32(x(k(K_10)).fmul(s).fadd_m(k(K_40)));
     let xb = ftol32(s.fmul_m(k(K_90)).fadd_m(k(K_40)));
     let gap = ftol32(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_5)));
-    let focus_ped = g::<GPtr<u8>>(PLAYERS + usize::from(b(PLAYER_IN_FOCUS)) * 0x190).read();
+    let focus_ped = GPtr::from(player_in_focus().ped().get());
     let swim = !intelligence_get_task_swim(rd::<GPtr<u8>>(focus_ped, 0x47C)).is_null();
     let small = !swim && !(0x16..=0x20).contains(&wt);
     // window
@@ -920,7 +919,7 @@ pub fn draw_vital_stats() {
     vital_bar(xbf, gap, y, || stat_progress(0x40));
     y = vital_advance(yf);
 
-    let focus_ped = g::<GPtr<u8>>(PLAYERS + usize::from(b(PLAYER_IN_FOCUS)) * 0x190).read();
+    let focus_ped = GPtr::from(player_in_focus().ped().get());
     if !intelligence_get_task_swim(rd::<GPtr<u8>>(focus_ped, 0x47C)).is_null() {
         let yf = vital_label(xlf, y, STR_STAT225);
         vital_bar(xbf, gap, y, || stat_progress(0xE1));

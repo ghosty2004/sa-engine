@@ -12,15 +12,8 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::fpu::{gt, lt};
 use sa_math::x87::X87;
-use sa_world::bindings::{
-    cull_zones_no_police, cull_zones_police_abandon_cars, enter_car_as_driver_ctor, event_group_add,
-    event_script_command_ctor, event_script_command_dtor, find_player_entity, find_player_speed,
-    find_player_wanted, gang_drive_by_ctor, get_has_collided_with, get_right_direction,
-    get_task_swim, get_vehicle_appearance, intel_find_task_by_type, join_car_with_road_system_goto_coors,
-    leave_car_ctor, ped_set_current_weapon, placeable_get_top_direction, player_get_wanted_level,
-    sequence_add_task, sequence_ctor, tm_set_task, uses_siren, vector_add, vector_mul_scalar, vector_sub,
-    vehicle_is_upside_down,
-};
+use sa_world::bindings::{cull_zones_no_police, cull_zones_police_abandon_cars, enter_car_as_driver_ctor, event_group_add, event_script_command_ctor, event_script_command_dtor, find_player_entity, find_player_speed, gang_drive_by_ctor, get_has_collided_with, get_right_direction, get_task_swim, get_vehicle_appearance, intel_find_task_by_type, join_car_with_road_system_goto_coors, leave_car_ctor, ped_set_current_weapon, placeable_get_top_direction, player_get_wanted_level, sequence_add_task, sequence_ctor, tm_set_task, uses_siren, vector_add, vector_mul_scalar, vector_sub, vehicle_is_upside_down};
+use sa_stream::bindings::find_player_wanted;
 use sa_world::world::common::entity_pos_f as entity_pos;
 use sa_world::world::garage_update::player_vehicle as fpv;
 

@@ -125,7 +125,7 @@ pub fn find_criminal_rating_string() -> GPtr<u8> {
 use crate::bindings::german_game;
 use crate::bindings::metric;
 use sa_core::bindings::ascii_to_gxt_char;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::sprintf1 as sprintf_i;
 use crate::bindings::find_most_favorite_radio_station;
 use crate::bindings::get_weapon_skill_type_call as get_weapon_skill;

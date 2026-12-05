@@ -13,6 +13,10 @@ use sa_core::{hook, orig};
 use sa_core::options::{Feature, enabled};
 use sa_math::x87::X87;
 
+use sa_ped::views::Wanted;
+use sa_ped::players::{player, players};
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
+
 use crate::common::{f32_of, ftol32, g, rd, x, xi};
 
 sa_core::globals! {
@@ -64,12 +68,6 @@ const MENU_RADAR_MODE: usize = 0xBA676C;
 const ITEM_TO_FLASH: usize = 0xBAB1DC;
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
-/// `CTimer::m_snTimeInMilliseconds`
-const TIME_MS: usize = 0xB7CB84;
-/// `CWorld::PlayerInFocus` (byte)
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
-/// `CWorld::Players[]` (stride 0x190); `m_nMaxHealth` at +0x14F
-const PLAYERS: usize = 0xB7CD98;
 /// `CCutsceneMgr::ms_running`
 const CUTSCENE_RUNNING: usize = 0xB5F851;
 /// `CGarages::MessageIDString[0]`
@@ -497,7 +495,7 @@ use sa_stream::bindings::push_current_txd;
 use sa_stream::bindings::set_current_txd;
 use crate::bindings::text_get;
 use sa_stream::bindings::txd_add_ref;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use crate::bindings::add_to_previous_brief_array as msg_add_to_previous_brief_array;
 use crate::bindings::messages_string_compare as msg_string_compare;
 use sa_world::bindings::skip_can_be_activated;
@@ -1004,8 +1002,8 @@ fn wanted_step(c: u32) -> i32 {
 /// alpha argument words carry the upper bytes of `m_WantedTimer` (`mov bl, al`), as the bytes.
 #[hook(addr = 0x58D9A0, conv = cdecl, name = "CHud::DrawWanted", expect = "83 EC 4C 53 55")]
 pub fn draw_wanted() {
-    let level = rd::<i32>(find_player_wanted(-1), 0x2C);
-    let parole = rd::<i32>(find_player_wanted(-1), 0x30);
+    let level = Wanted::from(find_player_wanted(-1)).level().read();
+    let parole = Wanted::from(find_player_wanted(-1)).level_before_parole().read();
     let mut timer = WANTED_TIMER.get();
     let mut fade = WANTED_FADE_TIMER.get();
     let mut state = WANTED_STATE.get();
@@ -1104,8 +1102,8 @@ pub fn draw_wanted() {
         font_set_scale(f32::from_bits(w.to_bits()).to_bits(), f32::from_bits(h.to_bits()).to_bits());
         let mut lit = false;
         if level > i {
-            let t = g::<u32>(TIME_MS).read();
-            let changed_at = rd::<u32>(find_player_wanted(-1), 0xC).wrapping_add(2000);
+            let t = sa_core::timer::TIME_MS.get();
+            let changed_at = Wanted::from(find_player_wanted(-1)).last_time_wanted_level_changed().read().wrapping_add(2000);
             if t > changed_at || b(FRAME_COUNTER) & 4 != 0 {
                 lit = true;
             }
@@ -1116,8 +1114,7 @@ pub fn draw_wanted() {
             font_set_color(rd::<u32>(c, 0));
             let sy = max_h().fmul_m(k(K_1_448));
             let yc = f32_of(x(k(K_114)).fmul(sy));
-            let focus = usize::from(b(PLAYER_IN_FOCUS));
-            let max_health = g::<u8>(PLAYERS + focus * 0x190 + 0x14F).read();
+            let max_health = players().at(usize::from(PLAYER_IN_FOCUS.get())).max_health().read();
             let py = if !xi(i32::from(max_health)).fcom(x(k(K_101))).test_parity(0x05) {
                 f32_of(sy.fmul_m(k(K_12)).fsubr_m(yc))
             } else {
@@ -1131,7 +1128,7 @@ pub fn draw_wanted() {
             let mut col = [0u8; 4];
             let c = rgba_ctor(local(&mut col), cr, cg, cb, ebx);
             font_set_color(rd::<u32>(c, 0));
-            let focus = b(PLAYER_IN_FOCUS);
+            let focus = PLAYER_IN_FOCUS.get();
             let y = f32_of(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_114)));
             let py = f32_of(get_y_pos_based_on_health(focus, y, 12));
             font_print_string(px, py, local(&mut star));
@@ -1144,7 +1141,7 @@ pub fn draw_wanted() {
             let h = f32_of(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_1_21)).fmul_m(k(K_1_2)));
             let w = f32_of(max_w().fmul_m(k(K_1_640)).fmul_m(k(K_0_605)).fmul_m(k(K_1_2)));
             font_set_scale(f32::from_bits(w.to_bits()).to_bits(), f32::from_bits(h.to_bits()).to_bits());
-            let focus = b(PLAYER_IN_FOCUS);
+            let focus = PLAYER_IN_FOCUS.get();
             let syf = f32_of(max_h().fmul_m(k(K_1_448)));
             let y = f32_of(x(syf).fmul_m(k(K_114)));
             let yp = get_y_pos_based_on_health(focus, y, 12);
@@ -1161,10 +1158,6 @@ fn flashed_off(item: u16) -> bool {
     g::<u16>(ITEM_TO_FLASH).read() == item && b(FRAME_COUNTER) & 8 == 0
 }
 
-/// `CPlayerInfo` of player `id` (`CWorld::Players[id]`, stride 0x190).
-fn player_info(id: i32) -> GPtr<u8> {
-    g::<u8>(PLAYERS.wrapping_add(id.wrapping_mul(0x190) as usize))
-}
 
 /// The two `CRGBA` stack temporaries of the bar functions: `CRGBA(0, 0, 0, 0)` (the add colour), then
 /// `HudColour.GetRGB(colour)`; returns their dwords (colour, add colour).
@@ -1182,14 +1175,14 @@ pub fn render_armor_bar(id: i32, px: i32, py: i32) {
     if flashed_off(3) {
         return;
     }
-    let pi = player_info(id);
-    if x(rd::<f32>(rd::<GPtr<u8>>(pi, 0), 0x548)).fcom(x(k(K_1))).test_any(0x41) {
+    let player = player(id);
+    if x(player.ped().get().armour().read()).fcom(x(k(K_1))).test_any(0x41) {
         return;
     }
     let (colour, add) = bar_colours(4);
-    let ped = rd::<GPtr<u8>>(pi, 0);
-    let max_armour = i32::from(rd::<u8>(pi, 0x150));
-    let progress = f32_of(xi(max_armour).fdivr_m(rd::<f32>(ped, 0x548)).fmul_m(k(K_100)));
+    let ped = player.ped().get();
+    let max_armour = i32::from(player.max_armour().read());
+    let progress = f32_of(xi(max_armour).fdivr_m(ped.armour().read()).fmul_m(k(K_100)));
     let h = ftol32(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_9))) as u32;
     let w = ftol32(max_w().fmul_m(k(K_1_640)).fmul_m(k(K_62))) as u32;
     let fy = f32_of(xi(py));
@@ -1204,9 +1197,8 @@ pub fn render_breath_bar(id: i32, px: i32, py: i32) {
     if flashed_off(10) {
         return;
     }
-    let ped = rd::<GPtr<u8>>(player_info(id), 0);
-    let data = rd::<GPtr<u8>>(ped, 0x480);
-    let ratio = f32_of(stats_get_fat_and_muscle_modifier(8).fdivr_m(rd::<f32>(data, 0x44)));
+    let data = player(id).ped().get().player_data().get();
+    let ratio = f32_of(stats_get_fat_and_muscle_modifier(8).fdivr_m(data.breath().read()));
     let (colour, add) = bar_colours(3);
     let progress = f32_of(x(ratio).fmul_m(k(K_100)));
     let h = ftol32(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_9))) as u32;
@@ -1225,17 +1217,17 @@ pub fn render_health_bar(id: i32, px: i32, py: i32) {
     if g::<u16>(ITEM_TO_FLASH).read() == 4 && frame & 8 == 0 {
         return;
     }
-    let pi = player_info(id);
-    let hp = ftol32(x(rd::<f32>(rd::<GPtr<u8>>(pi, 0), 0x540))) as i16;
-    if hp < 10 && frame & 8 == 0 {
+    let player = player(id);
+    let health = ftol32(x(player.ped().get().health().read())) as i16;
+    if health < 10 && frame & 8 == 0 {
         return;
     }
-    let max_health = i32::from(rd::<u8>(pi, 0x14F));
+    let max_health = i32::from(player.max_health().read());
     let w1 = f32_of(max_w().fmul_m(k(K_1_640)).fmul(xi(max_health)).fmul_m(k(K_109)));
     let width = ftol32(stats_get_fat_and_muscle_modifier(10).fdivr_m(w1)) as u32;
-    let ped = rd::<GPtr<u8>>(pi, 0);
-    let max_health = i32::from(rd::<u8>(pi, 0x14F));
-    let progress = f32_of(x(rd::<f32>(ped, 0x540)).fmul_m(k(K_100)).fdiv(xi(max_health)));
+    let ped = player.ped().get();
+    let max_health = i32::from(player.max_health().read());
+    let progress = f32_of(x(ped.health().read()).fmul_m(k(K_100)).fdiv(xi(max_health)));
     let (colour, add) = bar_colours(0);
     let h = ftol32(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_9))) as u32;
     let fy = f32_of(xi(py));
@@ -1405,9 +1397,9 @@ pub fn re_initialise() {
     w32(0xBAA390, 0); // TimerCounterHideState[2..4]
     w32(0xBAA39C, 0); // OddJob2XOffset
     ODD_JOB2_OFF_TIMER.set(0);
-    let pi = PLAYERS + usize::from(b(PLAYER_IN_FOCUS)) * 0x190;
-    let energy = g::<u32>(pi + 0xE4).read();
-    let score = g::<u32>(pi + 0xBC).read();
+    let player = players().at(usize::from(PLAYER_IN_FOCUS.get()));
+    let energy = player.last_time_energy_lost().read();
+    let score = player.display_money().read() as u32;
     w32(0xBAA440, energy); // m_LastTimeEnergyLost
     w8(0xBAA45D, 1); // m_Wants_To_Draw_Hud
     w8(DRAW_3D_MARKERS, 1);
@@ -2367,7 +2359,7 @@ pub fn draw_odd_job_message(flag: u8) {
 /// `GetYPosBasedOnHealth(1, (float)GetYPosBasedOnHealth(focus, y, 12), 12)` (the chained call of
 /// `DrawMissionTimers`; the focus is passed as the byte the original loads into BL).
 fn timers_y_chain(y: f32) -> f32 {
-    let focus = b(PLAYER_IN_FOCUS);
+    let focus = PLAYER_IN_FOCUS.get();
     let y1 = f32_of(get_y_pos_based_on_health(focus, y, 12));
     f32_of(get_y_pos_based_on_health(1, y1, 12))
 }
@@ -2463,7 +2455,7 @@ pub fn draw_mission_timers() {
             }
         }
     } else {
-        let focus = b(PLAYER_IN_FOCUS);
+        let focus = PLAYER_IN_FOCUS.get();
         let syf2 = f32_of(max_h().fmul_m(k(K_1_448)));
         let mut r = get_y_pos_based_on_health(focus, f32_of(x(syf2).fmul_m(k(K_148))), 12);
         let mh2 = i32::from(b(PLAYER2_MAX_HEALTH));

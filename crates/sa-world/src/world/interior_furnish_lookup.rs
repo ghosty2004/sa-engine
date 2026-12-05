@@ -16,7 +16,7 @@ use crate::bindings::furnish_lounge;
 use crate::bindings::office_place_desk;
 use crate::bindings::ped_get_held_entity as get_entity_held;
 use crate::bindings::set_tiles_status;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::list_add_item;
 use sa_core::bindings::list_remove_item;
 use crate::bindings::world_remove;

@@ -62,8 +62,8 @@ pub const RW_ENGINE_INSTANCE: usize = 0xC97B24;
 
 pub use sa_core::bindings::deactivate_directional as de_activate_directional;
 pub use sa_world::bindings::entity_get_is_on_screen;
-pub use sa_world::bindings::find_player_ped;
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_vehicle;
 pub use sa_core::bindings::general_limit_radian_angle as limit_radian_angle;
 pub use sa_core::bindings::rw_camera_begin_update;
 pub use sa_core::bindings::rw_camera_end_update;

@@ -11,7 +11,7 @@ use sa_math::x87::X87;
 
 use crate::common::{g, jp, k, rd, x};
 
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_input::bindings::get_pad as pad_get_pad;
 use sa_core::bindings::tm_get_simplest_active_task as task_manager_simplest_active;
 use crate::bindings::cam_no_rain;
@@ -430,7 +430,7 @@ pub fn weather_update() {
     weather_audio_service(g(0xC81360));
 }
 
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::crt_printf;
 

@@ -726,7 +726,7 @@ use sa_core::bindings::random_float_in_range;
 use sa_world::bindings::world_add;
 use sa_stream::bindings::car_group_pick_least_used_model as pick_least_used_model;
 use sa_stream::bindings::choose_vehicle_colour;
-use sa_world::bindings::find_player_wanted;
+use sa_stream::bindings::find_player_wanted;
 use sa_stream::bindings::is_boat_model;
 use sa_world::bindings::get_vehicle_appearance;
 use sa_stream::bindings::get_zone_info;
@@ -749,8 +749,8 @@ use sa_world::bindings::vector_div;
 use sa_world::bindings::vector_mul_scalar as vector_scale;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line_g;
 use crate::bindings::generate_car_creation_coors2 as generate_car_creation_coors2_call;
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::vector_normalise;
 orig! {
     /// `CCullZones::FewerCars()` (0x72DD80)

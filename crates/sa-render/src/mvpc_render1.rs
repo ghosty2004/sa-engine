@@ -637,7 +637,7 @@ pub fn rp_clump_get_bounding_sphere(clump: GPtr<u8>, sphere: GPtr<u8>, use_ltm: 
     clump
 }
 
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use crate::bindings::store_shadow_to_be_rendered;
 pub use sa_core::bindings::ped_get_bone_position;
 pub use sa_world::bindings::camera_is_sphere_visible;

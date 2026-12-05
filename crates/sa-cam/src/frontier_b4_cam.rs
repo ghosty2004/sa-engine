@@ -14,10 +14,8 @@ use crate::cammodes::avoid_the_geometry;
 use crate::common::{f32_of, g, rd, wr, x, xi};
 use sa_core::bindings::{add_big_message, cross_product, ped_get_bone_position, text_get, vector_normalise};
 use sa_stream::bindings::ped_is_player;
-use sa_world::bindings::{
-    entity_register_reference, find_ground_z_for_3d_coord, find_player_ped, tm_find_active_task_by_type,
-    world_test_sphere_against_world,
-};
+use sa_world::bindings::{entity_register_reference, find_ground_z_for_3d_coord, tm_find_active_task_by_type, world_test_sphere_against_world};
+use sa_core::bindings::find_player_ped;
 use sa_world::world::common::entity_pos;
 
 orig! {

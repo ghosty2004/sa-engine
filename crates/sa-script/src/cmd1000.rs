@@ -76,7 +76,7 @@ use sa_core::bindings::file_close;
 use sa_core::bindings::file_mgr_seek as file_seek;
 use sa_core::bindings::file_read;
 use sa_core::bindings::file_set_dir;
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_core::bindings::open_file as file_open;
 use sa_world::bindings::extinguish_all_car_fires_in_area;
 use sa_world::bindings::multiply3x3 as multiply_3x3;

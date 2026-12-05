@@ -12,7 +12,7 @@ use super::common::{g, rd, wr, x};
 /// `CPools::ms_pVehiclePool`
 const VEHICLE_POOL: usize = 0xB74494;
 
-use crate::bindings::find_player_vehicle as world_find_player_vehicle;
+use sa_core::bindings::find_player_vehicle as world_find_player_vehicle;
 use sa_core::bindings::quad_tree_get_all_matching_rect;
 use crate::bindings::world_remove;
 use crate::bindings::placeable_allocate_matrix;

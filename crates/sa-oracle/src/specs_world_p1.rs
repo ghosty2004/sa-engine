@@ -312,9 +312,11 @@ pub fn all() -> Vec<Spec> {
         .rust(|c| {
             let _g = crate::host_globals();
             cworld::PLAYER_IN_FOCUS.set(c.byte(0, 0));
-            common::PLAYER0_WANTED.set(GPtr::from_addr(c.u(1, 1) as usize));
-            common::PLAYER1_WANTED.set(GPtr::from_addr(c.u(1, 101) as usize));
-            let r = cworld::find_player_wanted(c.i(0) as i32);
+            for (slot, word) in [(0, 1), (1, 101)] {
+                let wanted = GPtr::<u8>::from_addr(c.u(1, word) as usize);
+                sa_ped::players::players().at(slot).player_data().wanted().write((!wanted.is_null()).then(|| wanted.into()));
+            }
+            let r: GPtr<u8> = sa_ped::players::find_player_wanted(c.i(0) as i32).into();
             ExpRet::Eax(r.addr() as u32)
         }),
         // `CPickup::IsVisible`: the camera entity pointer (0xB6F03C) is read from a zero word in scratch

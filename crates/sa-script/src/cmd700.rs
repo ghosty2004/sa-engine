@@ -96,7 +96,7 @@ use sa_world::bindings::weapon_is_type_melee;
 use crate::bindings::is_ped_dead;
 use crate::bindings::read_label;
 use crate::bindings::this_is_a_valid_random_ped;
-use sa_world::bindings::find_player_coors;
+use sa_core::bindings::find_player_coors;
 use sa_world::bindings::stats_increment_stat as increment_stat;
 use sa_world::bindings::camera_is_sphere_visible as is_sphere_visible;
 use sa_pop::bindings::check_damaged_weapon_type;

@@ -8,8 +8,8 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_wanted;
+use sa_core::bindings::find_player_ped;
+use sa_stream::bindings::find_player_wanted;
 use crate::bindings::ped_groups_get_peds_group as get_peds_group;
 orig! {
     /// `CEvent::GetEventType` (vtable +0x4)

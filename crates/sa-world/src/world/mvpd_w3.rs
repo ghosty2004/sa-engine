@@ -149,7 +149,7 @@ use crate::bindings::remove_from_interesting_vehicle_list as car_ctrl_remove_fro
 use crate::bindings::vehicle_can_be_deleted;
 use crate::bindings::vehicle_remove_passenger;
 use crate::bindings::entity_clean_up_old_reference;
-use crate::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_stream::bindings::ped_is_player;
 use crate::bindings::garages_is_point_within_hide_out_garage;
 use crate::bindings::remove_from_moving_list;
@@ -410,7 +410,7 @@ use crate::bindings::add_big_message_q as messages_add_big_message_q;
 use crate::bindings::camera_set_cam_position_for_fixed_mode;
 use crate::bindings::pick_random_passenger as vehicle_pick_random_passenger;
 use sa_core::bindings::camera_restore_with_jump_cut;
-use crate::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use crate::bindings::stats_increment_stat;
 use sa_core::bindings::text_get;
 use sa_core::bindings::vector_magnitude;

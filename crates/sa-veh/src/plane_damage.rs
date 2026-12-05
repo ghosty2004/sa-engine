@@ -10,8 +10,8 @@ use crate::common::{f32_of, g, jne_mask, rd, wr, x};
 
 use crate::bindings::fx_set_vel_add;
 use crate::bindings::set_component_visibility;
-use sa_world::bindings::find_player_ped;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_ped;
+use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::fx_play;
 use sa_core::bindings::general_random_int_in_range as random_in_range_i;
 use sa_world::bindings::fx_create_system as create_fx_system;

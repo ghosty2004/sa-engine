@@ -90,7 +90,7 @@ use crate::bindings::start_script_fire;
 use crate::bindings::vehicle_get_ref;
 use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_reference;
 use sa_world::bindings::entity_update_rw_frame as update_rw_frame;
-use sa_world::bindings::find_player_ped;
+use sa_core::bindings::find_player_ped;
 use sa_core::bindings::matrix_assign;
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::rgba_ctor;

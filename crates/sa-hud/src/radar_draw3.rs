@@ -170,7 +170,7 @@ use sa_core::bindings::sprite2d_draw as sprite2d_draw_rect;
 use sa_render::bindings::sprite_draw_rect as sprite2d_draw_rect_static;
 use crate::bindings::text_get;
 use sa_world::bindings::get_actual_pickup_index;
-use sa_world::bindings::find_player_vehicle;
+use sa_core::bindings::find_player_vehicle;
 use crate::bindings::limit_radar_point_call_st0;
 orig! {
     /// `CSprite2d::DrawCircleAtNearClip(const CVector2D&, float radius, const CRGBA&, int32 numVerts)` (0x727D60)

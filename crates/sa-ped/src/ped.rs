@@ -432,7 +432,7 @@ pub fn can_be_deleted(this: GPtr<u8>) -> u8 {
     if rd::<u32>(this, 0x46C) & 0x100 != 0 {
         return 0;
     }
-    let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
+    let pd = rd::<GPtr<u8>>(find_player_ped(-1).into(), 0x480);
     let grp = rd::<i32>(pd, 0x38);
     let m = g::<u8>(0xC09928).byte_add((grp as isize).wrapping_mul(0x2D4));
     if group_is_follower(m, this) != 0 {

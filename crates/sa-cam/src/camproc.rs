@@ -20,7 +20,7 @@ pub use crate::bindings::round_decimals as round_decimals_call;
 pub use sa_core::bindings::cross_product;
 pub use sa_core::bindings::crt_free_8214bd as crt_free;
 pub use sa_core::bindings::eh_vector_dtor;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use sa_input::bindings::get_pad;
 pub use sa_world::bindings::matrix_dtor;
 pub use sa_core::bindings::rgba_ctor;
@@ -32,7 +32,7 @@ pub use sa_world::bindings::pad_get_brake as get_brake;
 pub use sa_world::bindings::placeable_dtor;
 pub use crate::bindings::cone_cast_collision_resolve;
 pub use crate::bindings::idle_set_target;
-pub use sa_world::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_vehicle;
 pub use sa_pop::bindings::get_boat_pointer;
 pub use sa_world::bindings::get_water_level;
 orig! {

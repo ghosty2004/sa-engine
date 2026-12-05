@@ -54,7 +54,7 @@ pub use crate::bindings::object_damage;
 pub use crate::bindings::trigger_water_hydrant;
 pub use crate::bindings::vector_mul_scalar as vector_mul;
 pub use crate::bindings::window_responds_to_collision;
-pub use crate::bindings::find_player_vehicle;
+pub use sa_core::bindings::find_player_vehicle;
 pub use sa_stream::bindings::is_object_glass;
 orig! {
     /// `CGlass::WindowRespondsToSoftCollision(CEntity*, float)` (0x71AF70, cdecl)

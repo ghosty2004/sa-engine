@@ -326,7 +326,7 @@ pub use sa_world::bindings::report_crime;
 pub use sa_world::bindings::vector_sub;
 pub use sa_world::bindings::get_water_level_no_waves;
 pub use sa_world::bindings::interesting_events_add;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 pub use sa_world::bindings::add_permanent_shadow;
 pub use sa_world::bindings::explosion_audio_add_event;
 

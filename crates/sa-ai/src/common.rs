@@ -29,7 +29,7 @@ pub use sa_world::bindings::entity_register_reference;
 pub use sa_world::bindings::stats_increment_stat;
 pub use crate::bindings::task_new;
 pub use sa_core::bindings::text_get;
-pub use sa_world::bindings::find_player_wanted;
+pub use sa_stream::bindings::find_player_wanted;
 pub use sa_stream::bindings::ped_is_player;
 pub use sa_stream::bindings::rand;
 pub use sa_world::bindings::add_animation as anim_add_animation;

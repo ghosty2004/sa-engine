@@ -191,7 +191,7 @@ pub use crate::bindings::get_water_level_no_waves as o_get_water_level_no_waves;
 pub use sa_world::bindings::rw_im3d_transform;
 pub use crate::bindings::water_find_nearest_water_and_flow as o_find_nearest_water_and_its_flow;
 pub use sa_world::bindings::world_process_vertical_line as process_vertical_line;
-pub use sa_world::bindings::find_player_ped;
+pub use sa_core::bindings::find_player_ped;
 orig! {
     /// `CWaterLevel::MarkQuadsAndPolysToBeRendered` (0x6E5810)
     pub fn o_mark_quads_and_polys(x: i32, y: i32, interior: u8) = cdecl 0x6E5810 => crate::waterlevel::mark_quads_and_polys_to_be_rendered;
