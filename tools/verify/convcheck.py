@@ -93,7 +93,11 @@ def split_params(s):
     """(names, types) of a Rust `fn` signature's parameter list."""
     names, types = [], []
     for a in bindings.split_args(s):
-        if ':' in a:
+        if a.strip() in ('self', 'mut self'):
+            # a method of a view: `self` is `this`, one pointer word
+            names.append('this')
+            types.append('GPtr<u8>')
+        elif ':' in a:
             n, t = a.split(':', 1)
             names.append(re.sub(r'^mut\s+', '', n.strip()))
             types.append(bindings.norm_type(t))

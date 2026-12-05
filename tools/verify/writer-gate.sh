@@ -17,8 +17,13 @@
 #            (tools/verify/state_check.py) and lowers no state of BASE (progress.py guard)
 #   dupes    no cross-crate copy of a function beyond tools/verify/dupes-allow.txt (tools/verify/dupes.py --check)
 #   cfg      platform cfgs only in backends / the binding layer beyond tools/verify/cfg-baseline.txt (cfg_check.py)
-#   gen      tools/gen/{patterns,ai_patterns,audio_patterns,image_rs}.py --check (generated ports and the sa-image
-#            crate match the exe + catalogue; image_rs without the exe checks only the call-site table's coverage)
+#   rawoffsets  no file of a crate moving to typed views (ADR-006) gains a literal offset or a raw global address
+#            beyond tools/verify/rawoffsets-baseline.txt (tools/verify/rawoffsets.py; the baseline only shrinks)
+#   fields   catalog/fields.csv is what tools/catalog/fields.py compiles from gta-reversed's headers, and every
+#            record size / offset matches catalog/layouts.csv (needs clang and re/gta-reversed)
+#   gen      tools/gen/{patterns,ai_patterns,audio_patterns,image_rs,views_rs}.py --check (generated ports, the sa-image
+#            crate and the typed views match the exe + catalogue; image_rs without the exe checks only the call-site
+#            table's coverage)
 #   layers   crate dependencies follow ADR-003 §3.4's layers (tools/lib/layers.py, tools/verify/crate_layers.py)
 #   clippy   cargo clippy --workspace --all-targets -- -D warnings (host build of every crate and test)
 #   i686     cargo build --release --target i686-pc-windows-gnu -p sa-launcher -p sa-hook (the in-process
@@ -97,6 +102,9 @@ python3 -I "$HERE/dupes.py" --check > "$OUT/dupes.log" 2>&1
 res dupes "$([ $? = 0 ] && echo 1)" "$(head -1 "$OUT/dupes.log")$(grep -m1 '^FAIL' "$OUT/dupes.log" | cut -c1-160 | sed 's/^/; /')"
 python3 -I "$HERE/cfg_check.py" > "$OUT/cfg.log" 2>&1
 res cfg "$([ $? = 0 ] && echo 1)" "$(head -1 "$OUT/cfg.log")$(grep -m1 '^FAIL' "$OUT/cfg.log" | sed 's/^/; /')"
+# ADR-006 §3.3: the crates moving to typed views gain no raw offsets (rawoffsets-baseline.txt only shrinks)
+python3 -I "$HERE/rawoffsets.py" > "$OUT/rawoffsets.log" 2>&1
+res rawoffsets "$([ $? = 0 ] && echo 1)" "$(head -1 "$OUT/rawoffsets.log")$(grep -m1 '^FAIL' "$OUT/rawoffsets.log" | cut -c1-160 | sed 's/^/; /')"
 # ADR-003 §3.5: the byte-pattern generators' output matches what they produce from the exe and the catalogue
 # (capstone from the project venv: this checkout's .venv, else the main checkout's)
 PYV="$ROOT/.venv/bin/python"; [ -x "$PYV" ] || PYV="${ROOT%%/.claude/worktrees/*}/.venv/bin/python"
@@ -106,10 +114,20 @@ elif [ ! -x "$PYV" ]; then
     res gen 0 "no project venv (.venv) with capstone"
 else
     : > "$OUT/gen.log"; bad=""
-    for g in patterns ai_patterns audio_patterns image_rs; do
+    for g in patterns ai_patterns audio_patterns image_rs views_rs; do
         "$PYV" -I "$ROOT/tools/gen/$g.py" --check >> "$OUT/gen.log" 2>&1 || bad="$bad $g"
     done
-    res gen "$([ -z "$bad" ] && echo 1)" "patterns / ai_patterns / audio_patterns / image_rs --check$([ -z "$bad" ] || echo ":$bad differ; $(grep -m1 '^differs' "$OUT/gen.log"); log $OUT/gen.log")"
+    res gen "$([ -z "$bad" ] && echo 1)" "patterns / ai_patterns / audio_patterns / image_rs / views_rs --check$([ -z "$bad" ] || echo ":$bad differ; $(grep -m1 '^differs' "$OUT/gen.log"); log $OUT/gen.log")"
+fi
+# ADR-006 §3.1: the field catalogue against gta-reversed's headers compiled for the original's ABI
+GR="$ROOT/re/gta-reversed"; [ -d "$GR" ] || GR="${ROOT%%/.claude/worktrees/*}/re/gta-reversed"
+if skip fields; then
+    printf 'SKIP %-8s %s\n' fields "fields.py --check" | tee -a "$SUMMARY"
+elif [ ! -d "$GR" ] || ! command -v clang++ > /dev/null; then
+    res fields 0 "needs re/gta-reversed and clang++"
+else
+    "$PYV" -I "$ROOT/tools/catalog/fields.py" "$GR" "$ROOT/catalog" --check > "$OUT/fields.log" 2>&1
+    res fields "$([ $? = 0 ] && echo 1)" "$(grep -m1 'compared' "$OUT/fields.log" | cut -c9-120)$(grep -m1 '^FAIL' "$OUT/fields.log" | cut -c1-160 | sed 's/^/; /')"
 fi
 python3 -I "$HERE/crate_layers.py" > "$OUT/layers.log" 2>&1
 res layers "$([ $? = 0 ] && echo 1)" "$(head -1 "$OUT/layers.log")$(grep -m1 '^FAIL' "$OUT/layers.log" | sed 's/^/; /')"
