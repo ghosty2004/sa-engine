@@ -1,0 +1,12 @@
+# The objects of the original's data sections that a crate owns as typed Rust statics with their initial values
+# (ADR-005 §3.6, PURE-2): tools/gen/image_rs.py leaves their bytes out of sa-image, and sa-game's arena takes them
+# from the owner's `globals!` declarations. Evidence: every reader of the address in the sources goes through
+# the declaration, and `--image check` (built-in image + owned statics against the exe) is clean.
+address,size,owner,name,evidence
+0x8CDEE4,4,sa-ped,MAXIMUM_WANTED_LEVEL,"readers: sa-ped wanted.rs (the declaration); sa-core save.rs and sa-script cmd1200.rs read the arena address, which the declaration fills"
+0x8CDEE8,4,sa-ped,MAXIMUM_CHAOS_LEVEL,"readers: sa-ped wanted.rs (the declaration); sa-core save.rs reads the arena address, which the declaration fills"
+0x8D2458,4,sa-ped,SPRINT_THRESHOLD,"readers: sa-ped player_sprint_results.rs through the declaration in player_ped.rs"
+0x8D2460,128,sa-ped,SPRINT_SETS,"readers: sa-ped player_ctrl.rs (ControlButtonSprint) and player_sprint_results.rs through sprint_set() in player_ped.rs"
+0x8D24E0,4,sa-ped,RADIUS_SHOTGUN,"readers: sa-ped player_ped.rs GetWeaponRadiusOnScreen"
+0x8D24E4,4,sa-ped,RADIUS_ACC,"readers: sa-ped player_ped.rs GetWeaponRadiusOnScreen"
+0x8D24E8,4,sa-ped,RADIUS_RANGE,"readers: sa-ped player_ped.rs GetWeaponRadiusOnScreen"

@@ -105,7 +105,7 @@ pub fn install() -> Summary {
 }
 
 /// Every engine crate's `globals!` lists (the crates of `sa_ports::CRATES`, same order).
-const GLOBAL_LISTS: &[&[&[sa_core::mem::GlobalDesc]]] = &[
+pub(crate) const GLOBAL_LISTS: &[&[&[sa_core::mem::GlobalDesc]]] = &[
     sa_core::hooks::GLOBALS,
     sa_stream::hooks::GLOBALS,
     sa_world::hooks::GLOBALS,

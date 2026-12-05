@@ -24,6 +24,8 @@
 
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
+use sa_core::mem::GlobalDesc;
+
 /// First and one-past-last address of the arena (`.rdata` … `.rsrc`).
 pub const ARENA: (usize, usize) = (sa_image::RANGE.0 as usize, sa_image::RANGE.1 as usize);
 
@@ -137,9 +139,33 @@ fn copy_builtin(dst: &mut [u8]) -> usize {
     bytes
 }
 
-/// Maps the arena (once) and fills it from `image` (`label` names an exe in messages). Returns a one-line
-/// summary.
-pub fn map_image(image: Image, label: &str) -> Result<String, String> {
+/// The objects the crates own (`sa_image::OWNED`, ADR-005 §3.6) get the initial values of their `globals!`
+/// declarations: the built-in image leaves them out. Every byte of such an object must be declared.
+fn seed_owned(arena: &mut [u8], declared: &[&[&[GlobalDesc]]]) -> Result<usize, String> {
+    let mut seeded = 0;
+    for &(addr, size) in &sa_image::OWNED {
+        let (lo, hi) = (addr as usize, addr as usize + size as usize);
+        let mut covered = vec![false; size as usize];
+        for g in declared.iter().flat_map(|l| l.iter()).flat_map(|l| l.iter()) {
+            let (glo, ghi) = (g.addr as usize, g.addr as usize + g.size);
+            if glo >= lo && ghi <= hi {
+                arena[glo - ARENA.0..ghi - ARENA.0].copy_from_slice(g.init);
+                covered[glo - lo..ghi - lo].fill(true);
+            }
+        }
+        if covered.contains(&false) {
+            return Err(format!(
+                "the object at {addr:#x} ({size} bytes) that the built-in image leaves to its owner has no complete globals! declaration"
+            ));
+        }
+        seeded += size as usize;
+    }
+    Ok(seeded)
+}
+
+/// Maps the arena (once) and fills it from `image` (`label` names an exe in messages); `declared` are the engine
+/// crates' `globals!` lists, which hold the objects the built-in image leaves to them. Returns a one-line summary.
+pub fn map_image(image: Image, label: &str, declared: &[&[&[GlobalDesc]]]) -> Result<String, String> {
     if let Image::Exe(exe) | Image::Check(exe) = &image {
         let digest = crate::sha256::hex(exe);
         if digest != EXE_SHA256 {
@@ -152,7 +178,10 @@ pub fn map_image(image: Image, label: &str) -> Result<String, String> {
     let arena = unsafe { std::slice::from_raw_parts_mut(lo as *mut u8, hi - lo) };
     let (source, bytes) = match &image {
         Image::Exe(exe) => (format!("{label} (SHA-256 verified)"), copy_exe_sections(exe, arena)?),
-        Image::Builtin | Image::Check(_) => ("the built-in image".to_owned(), copy_builtin(arena)),
+        Image::Builtin | Image::Check(_) => {
+            let bytes = copy_builtin(arena) + seed_owned(arena, declared)?;
+            (format!("the built-in image ({} objects from their owners' statics)", sa_image::OWNED.len()), bytes)
+        }
     };
     let checked = match &image {
         Image::Check(exe) => check_against_exe(arena, exe, label)?,

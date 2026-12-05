@@ -119,7 +119,7 @@ pub fn boot_with(
     if !game.exists("models/gta3.img") {
         return Err(format!("{game_label} does not look like a GTA San Andreas folder (no models/gta3.img)"));
     }
-    let arena_info = arena::map_image(image, &format!("{game_label}/gta_sa.exe"))?;
+    let arena_info = arena::map_image(image, &format!("{game_label}/gta_sa.exe"), native::GLOBAL_LISTS)?;
     com::map()?;
     dx::map()?;
     d3d9::map()?;
