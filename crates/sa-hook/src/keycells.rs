@@ -43,7 +43,7 @@ pub struct Reader {
 
 /// Every absolute read of a hooked entry's bytes in gta_sa.exe 1.0 US (`.text`, the no-CD `.text` and
 /// `.HOODLUM`), found by the test below.
-pub const READERS: [Reader; 55] = [
+pub const READERS: [Reader; 56] = [
     // CStreaming::AreAnimsUsedByRequestedModels entry (0x407AD0)
     Reader {
         at: 0x401BCE,
@@ -507,6 +507,15 @@ pub const READERS: [Reader; 55] = [
         disp_off: 2,
         key: 0x6DAF02,
         value: 0xD266_82E9,
+    },
+    // CAEUserRadioTrackManager::WriteUserTracksFile entry 0x4F4690 (`nop; jmp 0x401908`): `sbb esi, [0x4F4691]` at
+    // 0x156549E (the jmp's opcode byte and the first three bytes of its rel32).
+    Reader {
+        at: 0x156549E,
+        insn: [0x1B, 0x35, 0x91, 0x46, 0x4F, 0x00],
+        disp_off: 2,
+        key: 0x4F4691,
+        value: 0xF0D2_72E9,
     },
 ];
 

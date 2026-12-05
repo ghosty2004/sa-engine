@@ -1,6 +1,7 @@
 //! The streamed audio track readers (batch `mvpl-audio-2`): `CAEDataStream` (a Win32 file window over a track of the
 //! stream archives, optionally XOR-encrypted), `CAEStreamTransformer::TransformBuffer`, `CAEStreamingDecoder`'s
-//! destructor and `CAEVorbisDecoder` (the vorbisfile callbacks and wrappers). Ported from the 1.0 US bytes
+//! destructor, `CAEVorbisDecoder` (the vorbisfile callbacks and wrappers) and the user tracks' RIFF reader
+//! `CAEWaveDecoder` (game code, no library). Ported from the 1.0 US bytes
 //! (gta-reversed `AEDataStream.cpp` / `AEVorbisDecoder.cpp` as reading aids; the bytes win). Unverified
 //! (docs/verify/HOWTO.md).
 //!
@@ -51,11 +52,11 @@ orig! {
     /// `CAEVorbisDecoder::~CAEVorbisDecoder()` (0x5023F0)
     fn vorbis_destructor_call(d: GPtr<u8>) = thiscall 0x5023F0 => vorbis_destructor;
     /// KERNEL32 `lstrlenA` (IAT 0x8580DC, by its use here)
-    fn lstrlen_a(s: GPtr<u8>) -> u32 = stdcall cell 0x8580DC => unported;
+    pub(crate) fn lstrlen_a(s: GPtr<u8>) -> u32 = stdcall cell 0x8580DC => unported;
     /// KERNEL32 `lstrcpyA` (IAT 0x8580D4, by its use here)
-    fn lstrcpy_a(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> = stdcall cell 0x8580D4 => unported;
+    pub(crate) fn lstrcpy_a(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> = stdcall cell 0x8580D4 => unported;
     /// KERNEL32 `lstrcatA` (IAT 0x8580D8, by its use here)
-    fn lstrcat_a(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> = stdcall cell 0x8580D8 => unported;
+    pub(crate) fn lstrcat_a(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> = stdcall cell 0x8580D8 => unported;
     /// KERNEL32 `InterlockedIncrement` (IAT 0x8580CC)
     fn interlocked_increment(p: GPtr<u32>) -> u32 = stdcall cell 0x8580CC => unported;
     /// KERNEL32 `InterlockedDecrement` (IAT 0x8580D0)
@@ -614,6 +615,155 @@ pub fn streaming_decoder_constructor(this: GPtr<u8>, stream: GPtr<u8>) -> GPtr<u
     this
 }
 
+/// `CAEWaveDecoder`'s vtable.
+const WAVE_DECODER_VTABLE: u32 = 0x862DE8;
+/// 1000.0 (float, 0x858C4C): seconds to milliseconds
+const K_MS_PER_S_F32: usize = 0x858C4C;
+/// 44.0 (0x858FF8): the RIFF header's size, added to `SetCursor`'s byte offset
+const K_HEADER_SIZE: usize = 0x858FF8;
+
+orig! {
+    /// `CAEWaveDecoder::~CAEWaveDecoder()` (0x503290)
+    fn wave_destructor_call(d: GPtr<u8>) = thiscall 0x503290 => wave_decoder_destructor;
+}
+
+/// An unsigned dword as the original loads it: `fild` of the signed value, 2^32 added when the sign is set.
+fn fild_u32(v: u32) -> X87 {
+    let x = X87::from_i32(v as i32);
+    if (v as i32) < 0 { x.fadd_m(k(K_TWO_32)) } else { x }
+}
+
+/// Milliseconds of `bytes` of 16-bit stereo at the header's rate: `_ftol(bytes / (rate * 4) * 1000.0)` (x87, both
+/// operands loaded unsigned).
+fn wave_ms(this: GPtr<u8>, bytes: u32) -> i32 {
+    let frame_bytes = fild_u32(rd::<u32>(this, 0x28).wrapping_shl(2));
+    ftol32(fild_u32(bytes).fdiv(frame_bytes).fmul_m(k(K_MS_PER_S_F32)))
+}
+
+/// `CAEWaveDecoder::CAEWaveDecoder(CAEDataStream*)` (0x503250, thiscall, `ret 4`). Layout: +4 the data stream
+/// (`CAEStreamingDecoder`), +8 initialised, +0xC the stream again, +0x10 the 44-byte RIFF header as read (+0x26
+/// channels, +0x28 sample rate, +0x32 bits per sample, +0x38 the data chunk's size). The `CAEStreamingDecoder` part,
+/// +0xC = the stream, vtable 0x862DE8, not initialised; returns `this`.
+#[hook(addr = 0x503250, conv = thiscall, name = "CAEWaveDecoder::Constructor", expect = "56 57 8B 7C 24 0C",
+       unverified = "pure1f-2", route = "split", hazards = "heap-writes",
+       note = "the CAEStreamingDecoder part opens the track file")]
+pub fn wave_decoder_constructor(this: GPtr<u8>, stream: GPtr<u8>) -> GPtr<u8> {
+    streaming_decoder_ctor(this, stream);
+    wr::<GPtr<u8>>(this, 0xC, stream);
+    wr::<u32>(this, 0, WAVE_DECODER_VTABLE);
+    wr::<u8>(this, 8, 0);
+    this
+}
+
+/// `CAEWaveDecoder::GetStreamID()` (0x503280, thiscall): the stream's (+0xC) track id (+0x1C).
+#[hook(addr = 0x503280, conv = thiscall, name = "CAEWaveDecoder::GetStreamID", expect = "8B 41 0C 8B 40 1C C3",
+       unverified = "pure1f-2", route = "L2", hazards = "none")]
+pub fn wave_decoder_get_stream_id(this: GPtr<u8>) -> i32 {
+    rd::<i32>(rd::<GPtr<u8>>(this, 0xC), 0x1C)
+}
+
+/// `CAEWaveDecoder::~CAEWaveDecoder()` (0x503290, thiscall): vtable 0x862DE8, then the `CAEStreamingDecoder` part
+/// (0x4F2830, a tail jump).
+#[hook(addr = 0x503290, conv = thiscall, name = "CAEWaveDecoder::Destructor", expect = "C7 01 E8 2D 86 00",
+       unverified = "pure1f-2", route = "split", hazards = "heap-writes",
+       note = "closes the stream's file handle")]
+pub fn wave_decoder_destructor(this: GPtr<u8>) {
+    wr::<u32>(this, 0, WAVE_DECODER_VTABLE);
+    streaming_decoder_destructor_call(this);
+}
+
+/// `CAEWaveDecoder::FillBuffer(void* dest, uint32 size)` (0x5032A0, thiscall, `ret 8`): a tail jump to
+/// `CAEDataStream::FillBuffer` on the stream (+0xC); the PCM is passed through as stored (any channel count).
+#[hook(addr = 0x5032A0, conv = thiscall, name = "CAEWaveDecoder::FillBuffer", expect = "8B 49 0C E9 18 8F FD FF",
+       unverified = "pure1f-2", route = "split", hazards = "heap-writes",
+       note = "reads the track file into the caller's buffer")]
+pub fn wave_decoder_fill_buffer(this: GPtr<u8>, dest: GPtr<u8>, size: u32) -> u32 {
+    data_stream_fill_buffer_call(rd::<GPtr<u8>>(this, 0xC), dest, size)
+}
+
+/// `CAEWaveDecoder::Initialise()` (0x5032B0, thiscall), AL. Not initialised; 0x2C bytes of the stream read into the
+/// header (+0x10): a full read of a 16-bit (+0x32) stereo (+0x26) file sets initialised, which a stream shorter than
+/// 7000 ms (virtual `GetStreamLengthMs`) clears again. No chunk is searched for: the data chunk's size is the header's
+/// dword at 0x28. Returns initialised; the upper EAX bytes are the last call's.
+#[hook(addr = 0x5032B0, conv = thiscall, name = "CAEWaveDecoder::Initialise", expect = "56 8B F1 8B 4E 0C 6A 2C",
+       unverified = "pure1f-2", route = "split", hazards = "ax-al-return,heap-writes",
+       note = "reads the track file's header (file position)")]
+pub fn wave_decoder_initialise(this: GPtr<u8>) -> u8 {
+    wr::<u8>(this, 8, 0);
+    if data_stream_fill_buffer_call(rd::<GPtr<u8>>(this, 0xC), this.byte_add(0x10), 0x2C) == 0x2C
+        && rd::<u16>(this, 0x32) == 0x10
+        && rd::<u16>(this, 0x26) == 2
+    {
+        wr::<u8>(this, 8, 1);
+        if v_get_stream_length_ms(this) < 7000 {
+            wr::<u8>(this, 8, 0);
+        }
+    }
+    rd::<u8>(this, 8)
+}
+
+/// `CAEWaveDecoder::GetSampleRate()` (0x503300, thiscall): initialised → the header's rate (+0x28), else -1.
+#[hook(addr = 0x503300, conv = thiscall, name = "CAEWaveDecoder::GetSampleRate", expect = "8A 41 08 84 C0 74 04",
+       unverified = "pure1f-2", route = "L2", hazards = "none")]
+pub fn wave_decoder_get_sample_rate(this: GPtr<u8>) -> i32 {
+    if rd::<u8>(this, 8) == 0 {
+        return -1;
+    }
+    rd::<i32>(this, 0x28)
+}
+
+/// `CAEWaveDecoder::GetStreamLengthMs()` (0x503310, thiscall): initialised → the data chunk's size (+0x38) in
+/// milliseconds (`wave_ms`), else -1.
+#[hook(addr = 0x503310, conv = thiscall, name = "CAEWaveDecoder::GetStreamLengthMs", expect = "51 8A 41 08 84 C0",
+       unverified = "pure1f-2", route = "L2", hazards = "none")]
+pub fn wave_decoder_get_stream_length_ms(this: GPtr<u8>) -> i32 {
+    if rd::<u8>(this, 8) == 0 {
+        return -1;
+    }
+    wave_ms(this, rd::<u32>(this, 0x38))
+}
+
+/// `CAEWaveDecoder::GetStreamPlayTimeMs()` (0x503360, thiscall): initialised → the stream position less the 0x2C
+/// header bytes, in milliseconds (`wave_ms`), else -1.
+#[hook(addr = 0x503360, conv = thiscall, name = "CAEWaveDecoder::GetStreamPlayTimeMs", expect = "51 56 8B F1 8A 46 08",
+       unverified = "pure1f-2", route = "split", hazards = "none",
+       note = "queries the OS file position")]
+pub fn wave_decoder_get_stream_play_time_ms(this: GPtr<u8>) -> i32 {
+    if rd::<u8>(this, 8) == 0 {
+        return -1;
+    }
+    let pos = data_stream_get_current_position_call(rd::<GPtr<u8>>(this, 0xC));
+    wave_ms(this, pos.wrapping_sub(0x2C))
+}
+
+/// `CAEWaveDecoder::SetCursor(uint32 ms)` (0x5033C0, thiscall, `ret 4`): initialised → `n = _ftol(ms * 0.001 * (rate *
+/// 4) + 44.0)` (x87, both loaded unsigned), rounded up to even for a positive odd `n` (`n + n % 2`, the signed
+/// remainder), then `Seek(n, SEEK_SET)` on the stream.
+#[hook(addr = 0x5033C0, conv = thiscall, name = "CAEWaveDecoder::SetCursor", expect = "56 8B F1 8A 46 08 84 C0",
+       unverified = "pure1f-2", route = "split", hazards = "none",
+       note = "moves the OS file position")]
+pub fn wave_decoder_set_cursor(this: GPtr<u8>, ms: u32) {
+    if rd::<u8>(this, 8) == 0 {
+        return;
+    }
+    let frame_bytes = fild_u32(rd::<u32>(this, 0x28).wrapping_shl(2));
+    let n = ftol32(fild_u32(ms).fmul_m(k(K_S_PER_MS)).fmul(frame_bytes).fadd_m(k(K_HEADER_SIZE)));
+    data_stream_seek_call(rd::<GPtr<u8>>(this, 0xC), n.wrapping_add(n.wrapping_rem(2)) as u32, 0);
+}
+
+/// `CAEWaveDecoder` scalar deleting destructor (0x503430, thiscall, `ret 4`): the destructor, `free(this)` when
+/// `flags & 1`; returns `this`.
+#[hook(addr = 0x503430, conv = thiscall, name = "CAEWaveDecoder::~CAEWaveDecoder", expect = "56 8B F1 E8 58 FE FF FF",
+       unverified = "pure1f-2", route = "split", hazards = "heap-writes",
+       note = "frees the decoder")]
+pub fn wave_decoder_deleting_destructor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
+    wave_destructor_call(this);
+    if flags as u8 & 1 != 0 {
+        crt_free(this);
+    }
+    this
+}
+
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[
     HOOK_DATA_STREAM_FILL_BUFFER,
@@ -646,4 +796,14 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_DATA_STREAM_RELEASE,
     HOOK_STREAMING_DECODER_CONSTRUCTOR,
     HOOK_VORBIS_GET_STREAM_ID,
+    HOOK_WAVE_DECODER_CONSTRUCTOR,
+    HOOK_WAVE_DECODER_GET_STREAM_ID,
+    HOOK_WAVE_DECODER_DESTRUCTOR,
+    HOOK_WAVE_DECODER_FILL_BUFFER,
+    HOOK_WAVE_DECODER_INITIALISE,
+    HOOK_WAVE_DECODER_GET_SAMPLE_RATE,
+    HOOK_WAVE_DECODER_GET_STREAM_LENGTH_MS,
+    HOOK_WAVE_DECODER_GET_STREAM_PLAY_TIME_MS,
+    HOOK_WAVE_DECODER_SET_CURSOR,
+    HOOK_WAVE_DECODER_DELETING_DESTRUCTOR,
 ];

@@ -48,7 +48,7 @@ use crate::bindings::user_radio_scan;
 use sa_core::bindings::crt_new_821195 as operator_new_array;
 orig! {
     // Win32 / CRT
-    fn co_initialize(r: u32) -> i32 = stdcall cell 0x858350 => unported;
+    pub(crate) fn co_initialize(r: u32) -> i32 = stdcall cell 0x858350 => unported;
     /// `EAXDirectSoundCreate(guid, &ds, outer)` (EAX.DLL ordinal 6)
     fn eax_direct_sound_create(guid: u32, out: u32, outer: u32) -> i32 = stdcall cell 0x85801C => unported;
     fn sleep(ms: u32) = stdcall cell 0x8580C4 => unported;

@@ -7,7 +7,6 @@ class:CAESmoothFadeThread,sound output: the smooth-fade thread stays original (P
 class:CAEStreamingDecoder,decoding: the streaming decoder base stays original (PORT-AUDIO scope)
 class:CAEMFDecoder,decoding: Media Foundation decoder stays original (PORT-AUDIO scope)
 class:CAEWMADecoder,decoding: WMA decoder stays original (PORT-AUDIO scope)
-class:CAEWaveDecoder,decoding: WAV decoder stays original (PORT-AUDIO scope)
 class:CAEVorbisDecoder,decoding: Ogg Vorbis decoder stays original (PORT-AUDIO scope)
 class:CAEDataStream,decoding: the decoders' IStream data source (its IStream stubs included) stays original (PORT-AUDIO scope)
 class:vt_866db0,"OS networking: a Winsock client (socket / connect / send / closesocket through WS2_32 ordinals; the vtable-class slot names are guesses, not its methods), not a game port"
