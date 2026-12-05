@@ -5069,3 +5069,58 @@
   cars move with their drivers, the shooter NPC and samp-bot kill the local player with three Desert Eagle hits on
   both (OnPlayerTakeDamage 46.2 each, OnPlayerDeath killer = shooter). Unit tests: samp-client (markers 2, vehicle 2,
   remotes 1), samp-bot (1). Differences in the divergence ledger ("remote syncs").
+## 2026-12-05 — PACK-1: sa-pack, the engine and a game folder in one executable (main session)
+- `sa_platform::pack`: the container format (engine bytes, file data, index, 32-byte footer with magic), `PackWriter`,
+  `PackFs` (read-only `GameFs`, case-insensitive paths, `..`, directory listings; each file a window on the
+  container, `ready` passed through) and `PackFs::from_file` / `from_current_exe` for native targets. Unit tests: round
+  trip, no pack, corrupt footer.
+- `crates/sa-pack` (CLI, leaf layer): `build` (cargo-builds sa-game i686 or takes `--engine`, walks the folder in
+  sorted order, `--exclude`, default arguments `--window --persistent-documents`, writes `OUT.partial` then renames,
+  reads the index back, `--verify` compares every file) and `list`. `make pack`, docs/tools/sa-pack.md,
+  GETTING-STARTED §5.1b; layers.py and cfg_check.py know the crate.
+- sa-game native entry: without `--game` it boots from the pack in its own file; a start without arguments takes the
+  pack's arguments. The image's `gta_sa.exe` is now read through the game `GameFs` (folder or pack) instead of
+  `std::fs` on `DIR/gta_sa.exe`, so its name is matched case-insensitively like every other game file.
+- Verified: wine/gta-sa (414 files, 4.57 GiB) → 4.62 GiB executable in 1.5 min with `--verify`; the deterministic run
+  `--fixed-step 33 --frames 400 --present-dir` from the folder and from the pack (started in `/`) gives 201
+  byte-identical frames and the same report (416 ok, 772143 calls). Windows: sa-game has no native Windows build
+  (`WIN-NATIVE` in the ROADMAP), so packs are Linux i686 only.
+- Follow-up (user report: `./sa-gta` panicked in winit with `XKBNotFound` on Wayland; the system has no 32-bit
+  libxkbcommon, `make run` gets it from `target/play/lib32` through `LD_LIBRARY_PATH`): the pack now carries shared
+  libraries under `.sa-pack/lib/` (`--libs DIR`, default `target/play/lib32`; `--no-libs`), hidden from the game
+  folder. The packed sa-game extracts them once to `~/.cache/sa-engine/pack-libs/<key>/` (`PackFs::extract_libs`,
+  `sa_platform::native::cache_dir`) and re-executes itself with that folder first on `LD_LIBRARY_PATH`
+  (`SA_PACK_LIBS` guards the restart). Verified on lane 7's headless gamescope: plain sa-game `--window` fails on
+  xlib's libraries, the pack reaches the main menu and exits cleanly; `LD_DEBUG=libs` shows the folder on the search
+  path. Unit test: extraction once, reused.
+- Mods (user: not packed, loaded from a `mods` folder as the original loads its plug-ins): sa-pack builds the engine
+  with `--features mods` by default (`--no-mods` for the default build); the packed sa-game without `--mods` loads
+  `./mods`, else `mods` beside the executable. Verified on the headless display, started from `/`: the resolution mod
+  from `target/pack/mods/resolution` loaded, main menu at 1280x720.
+- Fix (user: the resolution mod did not seem to apply, on Wayland): `report_display` took `current_monitor()` or
+  `primary_monitor()`; on Wayland the first is `None` until the compositor shows the window and the second always is,
+  so the display stayed the fixed tables and "auto" chose their 1920x1080 desktop. It now falls back to the first of
+  `available_monitors()`. Reproduced and verified as a Wayland client of a headless gamescope (`--expose-wayland`,
+  1600x900): before "desktop (1920, 1080), 7 display modes", after "1600x900 window (desktop (1600, 900))".
+- Black screen after the splash (user, Wayland): not a hang. gGameState stays PLAYING_LOGO (2M iterations under gdb):
+  phase B plays no movies (CoCreateInstance fails, platform.md section 9), so, as the original when DirectShow cannot
+  play, the logo state waits for a key, a click or pad input (or Windowed). On X11 a pointer motion when the window
+  appears skips it; on Wayland none comes. With `--auto-input` the Wayland run goes LOGO → PLAYING_LOGO → TITLE →
+  PLAYING_INTRO → FRONTEND_LOADING at 1600x900. A first guess (frames driven by RedrawRequested) was tested, did not
+  change it, and was reverted.
+- Black menu with the resolution mod at 1920x1080 and the user's `gta_sa.set` (user, Hyprland; floating or without
+  mods it showed). Ruled out on the way: surface errors (none reported), the present mode (Mailbox tried, reverted),
+  `set_fullscreen(None)` on a window never in full screen (now skipped; kept), the compositor (reproduced on lane 7's
+  headless gamescope as a Wayland client with a copy of the user's documents; the back buffer itself was black, from
+  `--present-dir`). Bisected: fresh documents and an invalidated settings file show the menu, any valid file does not;
+  data-section diff at the menu: `RsGlobal.maximumWidth/Height` 0. gdb: the first `CMenuManager::Initialise` re-applies
+  what `LoadSettings` left pending (+0x1ADE): `SetVideoMode(m_nPrefsVideoMode = 0)`, RW mode 0 (the desktop mode,
+  frame buffer 0 x 0). Cause: 16:9 is not in the original's mode list, so the mod host selects the size through
+  `gCurrentVideoMode` and `psSelectDevice` leaves the preferred mode as the file had it; in the original the preferred
+  mode is always the selected one and the re-application changes nothing. Fix in the mod host (`mods::after_select`,
+  no port body changed): for an unlisted size the pending flag is cleared (the antialiasing it would apply is the
+  level `psSelectDevice` set). The settings-phase log no longer calls an unlisted size "in the original's mode list"
+  when no listed placeholder exists. Verified headless: user's documents and fresh documents both reach the menu at
+  1920x1080 (frame 1920x1080, pixels up to 255); `cfg_check`, `crate_layers` clean. Left as it was: with an unlisted
+  size, a later antialiasing change or "restore defaults" in the display menu still calls `SetVideoMode` with the
+  menu's mode (the placeholder, or 0 without one).
