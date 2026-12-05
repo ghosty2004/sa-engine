@@ -10,10 +10,11 @@
 # through data tables / code immediates, catalog/data-code-addresses.csv; loops back the same way) -> callgraph
 # fallthrough (CAT-16: mid-function entries a body falls into, catalog/fallthrough-splits.csv; same loop) -> names_extra
 # (CAT-6: catalog/names-extra.csv; loops back when it changes) -> layouts (CAT-8) -> script_commands (CAT-10)
+# -> fields (READ-1: catalog/fields.csv from gta-reversed's headers compiled with clang for the original's ABI)
 # -> gr_deviations (CAT-14: gta-reversed fidelity audit -> catalog/gr-deviations.csv)
 # -> progress merge + report (CAT-11, catalog/state.csv is merged, never reset; adds gr_deviations).
 #
-# Inputs: re/gta-reversed, re/plugin-sdk, re/gta/1.0-US/gta_sa.exe, catalog/raw/rea-evidence.json,
+# Inputs: re/gta-reversed (fields.py also needs clang++ and the host's 32-bit libstdc++ / mingw-w64 headers), re/plugin-sdk, re/gta/1.0-US/gta_sa.exe, catalog/raw/rea-evidence.json,
 # catalog/extra-code-addresses.csv, catalog/data-code-addresses.csv, catalog/fallthrough-splits.csv, catalog/rw-names.csv (RW-RE names), catalog/name-corrections.csv + catalog/extent-seeds.csv (CAT-17 hand-proven names / extent seeds), catalog/gr-deviations-notes.csv (CAT-14 hand checks), the analysed Ghidra project in target/ghidra (created by
 # `callgraph.py analyse` on first use; $SA_GHIDRA_PROJ overrides the path, needed when the checkout path has a
 # '.' element such as ~/.local, which Ghidra rejects) and the existing catalog/state.csv.
@@ -85,6 +86,9 @@ for pass in 1 2 3 4 5 6 7 8; do
 done
 
 step layouts "${PY[@]}" tools/catalog/layouts.py "$GR" "$CAT"
+# READ-1: field layouts from gta-reversed's headers compiled for the original's ABI, checked against layouts.csv
+step fields "${PY[@]}" tools/catalog/fields.py "$GR" "$CAT"
+grep 'compared' "$LOG/fields.log"
 step script_commands "${PY[@]}" tools/catalog/script_commands.py "$GR" "$CAT" "$EXE"
 grep 'case annotations' "$LOG/script_commands.log"
 step gr_deviations "${PY[@]}" tools/catalog/gr_deviations.py "$GR" "$CAT" "$EXE"
