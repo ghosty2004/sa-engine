@@ -29,6 +29,14 @@ The same engine runs:
 - **online on SA:MP 0.3.7-R4 / open.mp servers** as one of those mods ([`mods/samp`](mods/samp/)), which runs the Rust
   SA:MP client in [`samp-rs/`](samp-rs/) (the browser connects through a small WebSocket ↔ UDP relay, `sa-udp-proxy`).
 
+> [!IMPORTANT]
+> **A research project on AI agents.** Everything in this repository (the code, the tools, the catalogue and the
+> documentation) is written by AI agents, Anthropic's Claude working through Claude Code, coordinated by the project's
+> author. The author sets the goals, makes the decisions (scope, architecture, code style, what counts as done) and
+> reviews the results; the agents reverse-engineer, port, test and verify. The project exists to see how far today's
+> AI agents can take a large, exacting engineering effort: a 1:1 port of a whole game, checked function by function
+> against the original binary.
+
 > [!NOTE]
 > No game assets are included. sa-engine reads **your own** GTA San Andreas installation (`models/`, `data/`,
 > `audio/`, ...); the initial data of `gta_sa.exe` 1.0 US is built in (`crates/sa-image`), so the exe itself is
