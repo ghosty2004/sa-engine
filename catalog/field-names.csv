@@ -94,3 +94,8 @@ CBox,,MinMaxBox,,,"the axis-aligned box of two corners (CColModel +0 bounds, CCo
 CObject,objectFlags.b0x100000_0x200000,script_brain_status,,,"CObject::~CObject 0x59F660 tests bits 20-21 of the dword at +0x140 (0x300000) before releasing the object's script brain (+0x168) and clears both"
 CRope,m_nSegments,num_segments,,,"the segment count byte at +0x324 (the array at +0x0 has the same gta-reversed name)"
 CRope,m_nType,kind,,,"CRopes::RegisterRope 0x556B40 stores its rope type argument in the byte at +0x325"
+CAEMP3BankLoader,,AeMp3BankLoader,,,"the bank loader the audio hardware owns (CAEAudioHardware +0x14, CAEAudioHardware::LoadSoundBank 0x4D8ED0 calls through it)"
+CAEMFDecoder,,AeMfDecoder,,,the Media Foundation stream decoder of the user tracks (a CAEStreamingDecoder)
+CAEWMADecoder,,AeWmaDecoder,,,the Windows Media stream decoder of the user tracks (a CAEStreamingDecoder)
+tTrackInfo::tBeat,,TrackBeat,,,one beat of a radio track (tTrackInfo::m_Beats)
+CAEFrontendAudioEntity,m_pAmplifierWakeUp,amplifier_wake_up_sound,,,"CAEFrontendAudioEntity::UpdateParameters 0x4DEDA0 compares the finished sound with +0x98, then clears it and the flag +0x7C"

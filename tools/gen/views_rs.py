@@ -51,8 +51,23 @@ CRATES = {
     'sa-veh': ['CVehicleModelInfo', 'tTransmissionGear', 'cTransmission', 'tHandlingData', 'tBikeHandlingData',
                'tBoatHandlingData', 'tFlyingHandlingData', 'CDoor', 'CBouncingPanel', 'CDamageManager', 'CAutomobile',
                'CHeli', 'CPlane', 'CMonsterTruck', 'CQuadBike', 'CTrailer', 'CBike', 'CBmx', 'CBoat', 'CTrain'],
+    'sa-audio': ['tBeatInfo', 'tTrackInfo::tBeat', 'tTrackInfo', 'tRadioSettings', 'tRadioState', 'tUserTracksInfo',
+                 'tVehicleAudioSettings', 'CAEAudioHardwarePlayFlags', 'CAEBankSlotItem', 'CAEBankSlot',
+                 'CAEBankLoader', 'CAEMP3BankLoader', 'CAESoundRequest', 'CAEDataStream', 'CAEStreamingDecoder',
+                 'CAEMFDecoder', 'CAEVorbisDecoder', 'CAEWaveDecoder', 'CAEWMADecoder', 'CAEAudioChannel',
+                 'CAEStaticChannel', 'CAEStreamingChannel', 'CAETrackLoader', 'CAEStreamThread',
+                 'CAESmoothFadeThread', 'CAEAudioHardware', 'CAESoundManager', 'CAEPedSpeechSlot',
+                 'CAETwinLoopSoundEntity', 'CAEFrontendAudioEntity', 'CAEScriptAudioEntity',
+                 'CAECollisionAudioEntity', 'CAEGlobalWeaponAudioEntity', 'CAEPedlessSpeechAudioEntity',
+                 'CAEDoorAudioEntity', 'CAEWeaponAudioEntity', 'CAEPedWeaponAudioEntity', 'CAEPedAudioEntity',
+                 'CAEPedSpeechAudioEntity', 'CAEVehicleAudioEntity::tEngineSound', 'CAEVehicleAudioEntity',
+                 'CAEExplosionAudioEntity', 'CAEFireAudioEntity', 'CAEWaterCannonAudioEntity',
+                 'CAEWeatherAudioEntity', 'CAERadioTrackManager', 'CAEUserRadioTrackManager',
+                 'CAEAmbienceTrackManager::tAmbienceSettings', 'CAEAmbienceTrackManager', 'CAECutsceneTrackManager',
+                 'CAudioEngine'],
+    'sa-cam': ['CamTweak', 'CQueuedMode', 'CCamPathSplines', 'CHandShaker', 'CCam', 'CIdleCam', 'CCamera'],
 }
-LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-ped', 'sa-veh', 'sa-ai']
+LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-audio', 'sa-cam']
 # the crates of LAYER_ORDER a crate depends on, where not every crate before it (sa-ai and sa-ped are siblings)
 DEPS = {'sa-ai': ['sa-core', 'sa-world', 'sa-anim'], 'sa-input': ['sa-core']}
 # C++ enums the code compares with plain integers (a virtual's result, a constructor argument): a module of
@@ -437,7 +452,6 @@ def generate():
     for crate in LAYER_ORDER:
         for c in CRATES[crate]:
             crate_of[c] = crate
-        for c in CRATES[crate]:
             if c not in by_class:
                 sys.exit(f'views_rs: {c} is not in catalog/fields.csv')
             names_of[c] = rust_class(by_class, over, c)
@@ -450,6 +464,7 @@ def generate():
         CUR.update(crate=crate, lower=lower, imports={})
         at = len(body)
         body.append('')
+        visible = {c: names_of[c] for lc in lower + [crate] for c in CRATES[lc]}
         visible_at[crate] = set(visible)
         for c in CRATES[crate]:
             body += gen_class(c, by_class, over, visible, notes, crate_of, visible_at)
