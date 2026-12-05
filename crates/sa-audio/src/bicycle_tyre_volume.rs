@@ -4,6 +4,7 @@
 use sa_core::abi::NativeReg;
 use sa_core::mem::GPtr;
 use sa_math::x87::X87;
+use crate::data::UNKNOWN_8CC1B0;
 
 /// The speed → volume curve: six (speed, volume) float pairs at 0x8CC184.
 const CURVE: usize = 0x8CC184;
@@ -30,7 +31,7 @@ pub fn get_base_volume_for_bicycle_tyre(speed: f32) -> X87 {
     let s = X87::from_f32(speed);
     let one = X87::from_f64_exact(GPtr::<f64>::from_addr(0x85A310).read());
     if !s.fcom(one).test_any(0x41) || i == 5 {
-        return X87::from_f32(GPtr::<f32>::from_addr(0x8CC1B0).read());
+        return X87::from_f32(UNKNOWN_8CC1B0.ptr().read());
     }
     let zero = GPtr::<f32>::from_addr(0x858B50).read();
     if !s.fcom(X87::from_f32(zero)).test_parity(5) || i == 0 {

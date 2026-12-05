@@ -12,35 +12,20 @@
 //! the engine sounds.
 
 use sa_core::abi::HookReg;
-use sa_core::{hook, orig};
+use sa_core::hook;
 
-use crate::common::{g, rd, wr, x, GPtr, X87};
-
-use crate::bindings::hw_is_sound_bank_loaded;
+use crate::common::{GPtr, X87, audio_hardware, rd, wr, x};
 use crate::bindings::sound_set_flags;
 use sa_world::bindings::do_extra_air_resistance_for_player;
-use crate::bindings::cancel_vehicle_engine_sound;
-use crate::bindings::get_accel_and_brake;
 use crate::bindings::sound_stop_sound as sound_stop;
-use crate::bindings::update_vehicle_engine_sound;
 use sa_world::bindings::audio_add_event as add_audio_event;
-orig! {
-    /// `CAEVehicleAudioEntity::IsAccInhibited(cVehicleParams&)` (0x4F4F70)
-    fn is_acc_inhibited(this: GPtr<u8>, p: GPtr<u8>) -> u8 = thiscall 0x4F4F70 => unported;
-    /// `CAEVehicleAudioEntity::JustFinishedAccelerationLoop()` (0x4F5E50)
-    fn just_finished_acceleration_loop(this: GPtr<u8>) -> u8 = thiscall 0x4F5E50 => unported;
-    /// `CAEVehicleAudioEntity::RequestNewPlayerCarEngineSound(int16, float speed, float volume)` (0x4F7A50)
-    fn request_new_player_car_engine_sound(this: GPtr<u8>, ty: u32, speed: u32, vol: u32) -> u32 = thiscall 0x4F7A50 => unported;
-}
-
-const AE_AUDIO_HARDWARE: usize = 0xB5F8B8;
-const TIME_MS: usize = 0xB7CB84;
-/// `int16` wheel-spin accel threshold
-const WHEEL_SPIN_THRESHOLD: usize = 0x8CBC54;
-/// `int16` cruise count limit
-const CRZ_COUNT_LIMIT: usize = 0x8CBC8C;
 
 use sa_core::field::gf;
+use crate::views::AeVehicleAudioEntity;
+use crate::data::{
+    CRZ_COUNT_LIMIT, ONE_THOUSANDTH, ZERO_POINT_ZERO_ZERO_ONE_FIVE, ONE_TWENTIETH, ONE_FIFTH_8CBD38, MINUS_ONE_THOUSANDTH, WHEEL_SPIN_THRESHOLD,
+};
+use sa_core::timer::TIME_MS;
 
 struct Ctx {
     this: GPtr<u8>,
@@ -52,15 +37,15 @@ impl Ctx {
         rd::<i16>(self.p, 0x20)
     }
     fn at_or_below_wheel_spin(&self) -> bool {
-        self.accel() <= g::<i16>(WHEEL_SPIN_THRESHOLD).read()
+        self.accel() <= WHEEL_SPIN_THRESHOLD.get()
     }
     fn vol(&self, ty: u32) -> u32 {
-        crate::vehicle::get_vol_for_player_engine_sound(self.this, self.p, ty)
+        crate::vehicle::get_vol_for_player_engine_sound(AeVehicleAudioEntity::from(self.this), self.p, ty)
             .to_f32()
             .to_bits()
     }
     fn freq(&self, ty: u32) -> u32 {
-        crate::port3_veh::get_freq_for_player_engine_sound(self.this, self.p, ty)
+        AeVehicleAudioEntity::from(self.this).get_freq_for_player_engine_sound_port(self.p, ty)
             .to_f32()
             .to_bits()
     }
@@ -68,16 +53,16 @@ impl Ctx {
     fn request(&self, ty: u32) {
         let v = self.vol(ty);
         let f = self.freq(ty);
-        request_new_player_car_engine_sound(self.this, ty, f, v);
+        AeVehicleAudioEntity::from(self.this).request_new_player_car_engine_sound(ty, f, v);
     }
     /// vol, freq, `UpdateVehicleEngineSound`
     fn update(&self, ty: u32) {
         let v = self.vol(ty);
         let f = self.freq(ty);
-        update_vehicle_engine_sound(self.this, ty, f, v);
+        AeVehicleAudioEntity::from(self.this).update_vehicle_engine_sound(ty, f, f32::from_bits(v));
     }
     fn cancel(&self, ty: u32) {
-        cancel_vehicle_engine_sound(self.this, ty);
+        AeVehicleAudioEntity::from(self.this).cancel_vehicle_engine_sound(ty);
     }
     /// The inlined stop of the engine sound in slot `ty` (+0xE8 + 8 ty): flags 4 off, `StopSound`, forget.
     fn stop_slot(&self, ty: isize) {
@@ -101,7 +86,7 @@ impl Ctx {
         if rg >= rd::<i16>(self.p, 0x44) {
             return false;
         }
-        if x(gf(0x8CBD34))
+        if x(ONE_THOUSANDTH.get())
             .fadd_m(rd::<f32>(self.p, 0x34))
             .fcom(x(rd::<f32>(self.p, 0x1C)))
             .test_any(0x41)
@@ -111,7 +96,7 @@ impl Ctx {
         true
     }
     fn z_over_speed_above(&self) -> bool {
-        !x(rd::<f32>(self.p, 0x28)).fcom(x(gf(0x8CBD38))).test_any(0x41)
+        !x(rd::<f32>(self.p, 0x28)).fcom(x(ONE_FIFTH_8CBD38.get())).test_any(0x41)
     }
     fn mark_changing_gear(&self) {
         let v = rd::<GPtr<u8>>(self.p, 0x10);
@@ -175,370 +160,369 @@ impl Ctx {
     }
 }
 
-/// `CAEVehicleAudioEntity::ProcessPlayerVehicleEngine(cVehicleParams&)` (0x4FBB10, thiscall, `ret 4`). Without the
-/// dummy engine bank loaded it returns at once. It fills the params (`GetAccelAndBrake`, |speed|, the speed ratio
-/// and the revs ratio of the current gear clamped to 0..1 (the latter against doubles), gear, handbrake, wheel
-/// spin, gears, z over speed (0 at speed 0), the drive-wheel and gas-pedal fields of automobiles / bikes; other
-/// types return) and runs the engine-sound state machine (off, accelerating, wheel spin, cruise, idle).
-#[hook(addr = 0x4FBB10, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessPlayerVehicleEngine",
-       expect = "51 56 8B F1 33 C9 66 8B 8E E0 00 00 00", route = "L2",
-       hazards = "none", recs = "car-drive",
-       note = "the idle tail stores the state from EBX (6), as the exe; the cruise test reads the transmission's gear count")]
-pub fn process_player_vehicle_engine(this: GPtr<u8>, p: GPtr<u8>) {
-    let veh = rd::<GPtr<u8>>(p, 0x10);
-    if hw_is_sound_bank_loaded(
-        GPtr::from_addr(AE_AUDIO_HARDWARE),
-        u32::from(rd::<u16>(this, 0xDC)),
-        u32::from(rd::<u16>(this, 0xE0)),
-    ) == 0
-    {
-        return;
-    }
-    get_accel_and_brake(this, p);
-    let tr = rd::<GPtr<u8>>(p, 0x14);
-    let abs = x(rd::<f32>(p, 0x1C)).fabs();
-    wr::<f32>(p, 0x24, abs.to_f32());
-    let one = X87::from_f32(gf(0x858624));
-    let zero = X87::from_f32(gf(0x858B50));
-    let mut r = abs.fdiv_m(rd::<f32>(tr, 0x58));
-    if !one.fcom(r).test_parity(0x05) {
-        // 1 < r
+#[hook]
+impl AeVehicleAudioEntity {
+    /// Without the dummy engine bank loaded it returns at once. It fills the params (`GetAccelAndBrake`,
+    /// |speed|, the speed ratio and the revs ratio of the current gear clamped to 0..1 (the latter against
+    /// doubles), gear, handbrake, wheel spin, gears, z over speed (0 at speed 0), the drive-wheel and
+    /// gas-pedal fields of automobiles / bikes; other types return) and runs the engine-sound state machine
+    /// (off, accelerating, wheel spin, cruise, idle).
+    #[hook(addr = 0x4FBB10, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessPlayerVehicleEngine",
+           expect = "51 56 8B F1 33 C9 66 8B 8E E0 00 00 00", route = "L2",
+           hazards = "none", recs = "car-drive",
+           note = "the idle tail stores the state from EBX (6), as the exe; the cruise test reads the transmission's gear count")]
+    pub fn process_player_vehicle_engine(self, p: GPtr<u8>) {
+        let veh = rd::<GPtr<u8>>(p, 0x10);
+        if audio_hardware().is_sound_bank_loaded(u32::from(self.dummy_engine_bank().read()), u32::from(self.dummy_slot().read())) == 0
+        {
+            return;
+        }
+        self.get_accel_and_brake(p);
+        let tr = rd::<GPtr<u8>>(p, 0x14);
+        let abs = x(rd::<f32>(p, 0x1C)).fabs();
+        wr::<f32>(p, 0x24, abs.to_f32());
+        let one = X87::from_f32(gf(0x858624));
+        let zero = X87::from_f32(gf(0x858B50));
+        let mut r = abs.fdiv_m(rd::<f32>(tr, 0x58));
         if !one.fcom(r).test_parity(0x05) {
+            // 1 < r
+            if !one.fcom(r).test_parity(0x05) {
+                r = one;
+            }
+        } else if !zero.fcom(r).test_any(0x41) {
+            r = zero;
+        } else if !one.fcom(r).test_parity(0x05) {
             r = one;
         }
-    } else if !zero.fcom(r).test_any(0x41) {
-        r = zero;
-    } else if !one.fcom(r).test_parity(0x05) {
-        r = one;
-    }
-    wr::<f32>(p, 0x2C, r.to_f32());
-    let gear = rd::<u8>(veh, 0x4B4);
-    wr::<u8>(p, 0x38, gear);
-    wr::<u8>(p, 0x39, (rd::<u8>(veh, 0x428) >> 5) & 1);
-    let ge = tr.byte_add(isize::from(gear) * 12);
-    let cd = rd::<f32>(ge, 8);
-    let mut q = abs.fsub_m(cd).fdiv(x(rd::<f32>(ge, 0)).fsub_m(cd));
-    let d1 = X87::from_f64_exact(1.0);
-    let d0 = X87::from_f64_exact(0.0);
-    if q.fcom(d1).test_any(0x41) && !d0.fcom(q).test_any(0x41) {
-        q = d0;
-    } else if !q.fcom(d1).test_any(0x41) {
-        q = d1;
-    }
-    wr::<f32>(p, 0x3C, q.to_f32());
-    if gear == 0 {
-        wr::<f32>(p, 0x3C, 0.0);
-    }
-    wr::<u32>(p, 0x40, rd::<u32>(veh, 0x4BC));
-    let reversing = !x(rd::<f32>(p, 0x1C)).fcom(x(gf(0x862CF0))).test_parity(0x05);
-    wr::<u16>(p, 0x44, u16::from(rd::<u8>(tr, 0x4A)));
-    let spd = rd::<f32>(p, 0x1C);
-    if x(spd).fcom(zero).test_parity(0x44) {
-        wr::<f32>(p, 0x28, x(rd::<f32>(veh, 0x4C)).fdiv_m(spd).to_f32());
-    } else {
-        wr::<f32>(p, 0x28, 0.0);
-    }
-    let (o46, o47, o30, o48, o34) = match rd::<i32>(p, 4) {
-        0 => (0x961, 0x962, 0x964, 0x968, 0x8B0),
-        9 => (0x805, 0x806, 0x808, 0x80C, 0x7B8),
-        _ => return,
-    };
-    wr::<u8>(p, 0x46, rd::<u8>(veh, o46));
-    wr::<u8>(p, 0x47, rd::<u8>(veh, o47));
-    wr::<u32>(p, 0x30, veh.addr() as u32 + o30 as u32);
-    wr::<u32>(p, 0x48, veh.addr() as u32 + o48 as u32);
-    wr::<u32>(p, 0x34, rd::<u32>(veh, o34));
-    if rd::<u8>(this, 0xB0) != 0 {
-        wr::<u8>(p, 0x38, if gear >= 1 { 1 } else { gear });
-        wr::<i16>(p, 0x44, 1);
-    }
-    let c = Ctx { this, p };
-    let engine_on = || rd::<u8>(veh, 0x428) & 0x10 != 0;
-    let now = || g::<u32>(TIME_MS).read();
-    match rd::<i8>(this, 0xA9) {
-        0 => {
-            if !engine_on() {
-                c.engine_off(true);
-                return;
-            }
-            add_audio_event(this, 0x67, f32::from_bits(0));
-            let wheel_spin_path = if reversing {
-                true
-            } else {
-                if c.accel() <= 0 {
-                    request_new_player_car_engine_sound(this, 2, 1.0f32.to_bits(), (-100.0f32).to_bits());
-                    c.set_state(6);
+        wr::<f32>(p, 0x2C, r.to_f32());
+        let gear = rd::<u8>(veh, 0x4B4);
+        wr::<u8>(p, 0x38, gear);
+        wr::<u8>(p, 0x39, (rd::<u8>(veh, 0x428) >> 5) & 1);
+        let ge = tr.byte_add(isize::from(gear) * 12);
+        let cd = rd::<f32>(ge, 8);
+        let mut q = abs.fsub_m(cd).fdiv(x(rd::<f32>(ge, 0)).fsub_m(cd));
+        let d1 = X87::from_f64_exact(1.0);
+        let d0 = X87::from_f64_exact(0.0);
+        if q.fcom(d1).test_any(0x41) && !d0.fcom(q).test_any(0x41) {
+            q = d0;
+        } else if !q.fcom(d1).test_any(0x41) {
+            q = d1;
+        }
+        wr::<f32>(p, 0x3C, q.to_f32());
+        if gear == 0 {
+            wr::<f32>(p, 0x3C, 0.0);
+        }
+        wr::<u32>(p, 0x40, rd::<u32>(veh, 0x4BC));
+        let reversing = !x(rd::<f32>(p, 0x1C)).fcom(x(MINUS_ONE_THOUSANDTH.get())).test_parity(0x05);
+        wr::<u16>(p, 0x44, u16::from(rd::<u8>(tr, 0x4A)));
+        let spd = rd::<f32>(p, 0x1C);
+        if x(spd).fcom(zero).test_parity(0x44) {
+            wr::<f32>(p, 0x28, x(rd::<f32>(veh, 0x4C)).fdiv_m(spd).to_f32());
+        } else {
+            wr::<f32>(p, 0x28, 0.0);
+        }
+        let (o46, o47, o30, o48, o34) = match rd::<i32>(p, 4) {
+            0 => (0x961, 0x962, 0x964, 0x968, 0x8B0),
+            9 => (0x805, 0x806, 0x808, 0x80C, 0x7B8),
+            _ => return,
+        };
+        wr::<u8>(p, 0x46, rd::<u8>(veh, o46));
+        wr::<u8>(p, 0x47, rd::<u8>(veh, o47));
+        wr::<u32>(p, 0x30, veh.addr() as u32 + o30 as u32);
+        wr::<u32>(p, 0x48, veh.addr() as u32 + o48 as u32);
+        wr::<u32>(p, 0x34, rd::<u32>(veh, o34));
+        if self.is_single_gear().read() {
+            wr::<u8>(p, 0x38, if gear >= 1 { 1 } else { gear });
+            wr::<i16>(p, 0x44, 1);
+        }
+        let c = Ctx { this: self.into(), p };
+        let engine_on = || rd::<u8>(veh, 0x428) & 0x10 != 0;
+        let now = || TIME_MS.get();
+        match self.state().read() as i8 {
+            0 => {
+                if !engine_on() {
+                    c.engine_off(true);
                     return;
                 }
-                if is_acc_inhibited(this, p) != 0 || c.acc_inhibited_for_low_speed() {
+                add_audio_event(self.into(), 0x67, f32::from_bits(0));
+                let wheel_spin_path = if reversing {
                     true
                 } else {
-                    if c.acc_inhibited_for_low_speed() {
-                        c.to_idle();
-                        return;
-                    }
-                    if c.at_or_below_wheel_spin() {
-                        request_new_player_car_engine_sound(this, 2, 1.0f32.to_bits(), (-100.0f32).to_bits());
+                    if c.accel() <= 0 {
+                        self.request_new_player_car_engine_sound(2, 1.0f32.to_bits(), (-100.0f32).to_bits());
                         c.set_state(6);
                         return;
                     }
-                    if c.cruise_gear_and_speed() && c.z_over_speed_above() {
-                        c.mark_changing_gear();
-                        c.to_cruise();
+                    if self.is_acc_inhibited(p) != 0 || c.acc_inhibited_for_low_speed() {
+                        true
+                    } else {
+                        if c.acc_inhibited_for_low_speed() {
+                            c.to_idle();
+                            return;
+                        }
+                        if c.at_or_below_wheel_spin() {
+                            self.request_new_player_car_engine_sound(2, 1.0f32.to_bits(), (-100.0f32).to_bits());
+                            c.set_state(6);
+                            return;
+                        }
+                        if c.cruise_gear_and_speed() && c.z_over_speed_above() {
+                            c.mark_changing_gear();
+                            c.to_cruise();
+                        } else {
+                            c.stop_slot(5);
+                            c.to_accel();
+                        }
+                        return;
+                    }
+                };
+                if wheel_spin_path {
+                    if c.at_or_below_wheel_spin() {
+                        c.to_idle();
                     } else {
                         c.stop_slot(5);
-                        c.to_accel();
+                        c.to_wheel_spin();
+                    }
+                }
+            }
+            5 => {
+                if !engine_on() {
+                    c.engine_off(false);
+                    return;
+                }
+                let end_crz = || {
+                    self.crz_count().write(0.0);
+                    c.stop_slot(3);
+                };
+                if reversing {
+                    c.stop_slot(3);
+                    self.crz_count().write(0.0);
+                    c.idle_or_wheel_spin();
+                    return;
+                }
+                if c.accel() <= 0 {
+                    end_crz();
+                    c.to_idle_via_off();
+                    return;
+                }
+                if self.is_acc_inhibited(p) != 0 || c.acc_inhibited_for_low_speed() {
+                    end_crz();
+                    c.idle_or_wheel_spin();
+                    return;
+                }
+                if c.acc_inhibited_for_low_speed() || c.at_or_below_wheel_spin() {
+                    end_crz();
+                    c.to_idle_via_off();
+                    return;
+                }
+                let prev = rd::<f32>(p, 0x34);
+                let speed = rd::<f32>(p, 0x1C);
+                let up = !x(ZERO_POINT_ZERO_ZERO_ONE_FIVE.get()).fadd_m(prev).fcom(x(speed)).test_parity(0x05)
+                    && i16::from(rd::<u8>(p, 0x38)) < rd::<i16>(p, 0x44)
+                    && self.time_before_allow_accelerate().read() >= now()
+                    && do_extra_air_resistance_for_player() == 0;
+                if up {
+                    end_crz();
+                    c.set_audio_gear();
+                    c.request(4);
+                    self.time_before_allow_cruise().write(now().wrapping_add(2000));
+                    c.set_state(3);
+                    return;
+                }
+                let slowing = x(prev).fsub_m(ONE_TWENTIETH.get()).fcom(x(speed));
+                let crz = x(self.crz_count().read());
+                let n = if slowing.test_parity(0x05) {
+                    let v = crz.fsub_m(gf(0x858C84));
+                    if v.fcom(zero).test_any(0x41) {
+                        zero
+                    } else {
+                        v
+                    }
+                } else {
+                    let v = crz.fadd_m(gf(0x858624));
+                    let lim = f32::from(CRZ_COUNT_LIMIT.get());
+                    if v.fcom(x(lim)).test_parity(0x05) {
+                        x(lim)
+                    } else {
+                        v
+                    }
+                };
+                self.crz_count().write(n.to_f32());
+                c.update(3);
+                c.set_state(5);
+            }
+            6 => {
+                if !engine_on() {
+                    c.engine_off(false);
+                    return;
+                }
+                let leave_idle_for_spin = || {
+                    c.stop_slot(2);
+                    c.stop_slot(5);
+                    c.to_wheel_spin();
+                };
+                if reversing {
+                    if c.at_or_below_wheel_spin() {
+                        c.update(2);
+                        c.set_state(6);
+                    } else {
+                        leave_idle_for_spin();
                     }
                     return;
                 }
-            };
-            if wheel_spin_path {
-                if c.at_or_below_wheel_spin() {
-                    c.to_idle();
-                } else {
-                    c.stop_slot(5);
-                    c.to_wheel_spin();
-                }
-            }
-        }
-        5 => {
-            if !engine_on() {
-                c.engine_off(false);
-                return;
-            }
-            let end_crz = || {
-                wr::<f32>(this, 0xAC, 0.0);
-                c.stop_slot(3);
-            };
-            if reversing {
-                c.stop_slot(3);
-                wr::<f32>(this, 0xAC, 0.0);
-                c.idle_or_wheel_spin();
-                return;
-            }
-            if c.accel() <= 0 {
-                end_crz();
-                c.to_idle_via_off();
-                return;
-            }
-            if is_acc_inhibited(this, p) != 0 || c.acc_inhibited_for_low_speed() {
-                end_crz();
-                c.idle_or_wheel_spin();
-                return;
-            }
-            if c.acc_inhibited_for_low_speed() || c.at_or_below_wheel_spin() {
-                end_crz();
-                c.to_idle_via_off();
-                return;
-            }
-            let prev = rd::<f32>(p, 0x34);
-            let speed = rd::<f32>(p, 0x1C);
-            let up = !x(gf(0x8CBD30)).fadd_m(prev).fcom(x(speed)).test_parity(0x05)
-                && i16::from(rd::<u8>(p, 0x38)) < rd::<i16>(p, 0x44)
-                && rd::<u32>(this, 0xD0) >= now()
-                && do_extra_air_resistance_for_player() == 0;
-            if up {
-                end_crz();
-                c.set_audio_gear();
-                c.request(4);
-                wr::<u32>(this, 0xD4, now().wrapping_add(2000));
-                c.set_state(3);
-                return;
-            }
-            let slowing = x(prev).fsub_m(gf(0x8CBC90)).fcom(x(speed));
-            let crz = x(rd::<f32>(this, 0xAC));
-            let n = if slowing.test_parity(0x05) {
-                let v = crz.fsub_m(gf(0x858C84));
-                if v.fcom(zero).test_any(0x41) {
-                    zero
-                } else {
-                    v
-                }
-            } else {
-                let v = crz.fadd_m(gf(0x858624));
-                let lim = f32::from(g::<i16>(CRZ_COUNT_LIMIT).read());
-                if v.fcom(x(lim)).test_parity(0x05) {
-                    x(lim)
-                } else {
-                    v
-                }
-            };
-            wr::<f32>(this, 0xAC, n.to_f32());
-            c.update(3);
-            c.set_state(5);
-        }
-        6 => {
-            if !engine_on() {
-                c.engine_off(false);
-                return;
-            }
-            let leave_idle_for_spin = || {
-                c.stop_slot(2);
-                c.stop_slot(5);
-                c.to_wheel_spin();
-            };
-            if reversing {
-                if c.at_or_below_wheel_spin() {
+                if c.accel() <= 0 {
                     c.update(2);
                     c.set_state(6);
-                } else {
-                    leave_idle_for_spin();
+                    return;
                 }
-                return;
-            }
-            if c.accel() <= 0 {
-                c.update(2);
-                c.set_state(6);
-                return;
-            }
-            if is_acc_inhibited(this, p) != 0 || c.acc_inhibited_for_low_speed() {
-                if c.at_or_below_wheel_spin() {
-                    c.update(2);
-                    c.set_state(6);
-                } else {
-                    leave_idle_for_spin();
-                }
-                return;
-            }
-            if c.acc_inhibited_for_low_speed() || c.at_or_below_wheel_spin() {
-                c.update(2);
-                c.set_state(6);
-                return;
-            }
-            if c.cruise_gear_and_speed() && c.z_over_speed_above() {
-                c.mark_changing_gear();
-                c.stop_slot(5);
-                c.stop_slot(2);
-                c.to_cruise();
-                return;
-            }
-            c.stop_slot(5);
-            c.stop_slot(2);
-            c.set_audio_gear();
-            c.to_accel();
-        }
-        3 => {
-            if !engine_on() {
-                c.engine_off(false);
-                return;
-            }
-            if reversing {
-                c.cancel(4);
-                if c.at_or_below_wheel_spin() {
-                    c.to_idle_via_off();
-                } else {
-                    c.to_wheel_spin();
-                }
-                return;
-            }
-            if c.accel() <= 0 {
-                c.cancel(4);
-                c.to_idle_via_off();
-                return;
-            }
-            if is_acc_inhibited(this, p) != 0 {
-                c.cancel(4);
-                c.idle_or_wheel_spin();
-                return;
-            }
-            if c.acc_inhibited_for_low_speed()
-                || c.acc_inhibited_for_low_speed()
-                || c.at_or_below_wheel_spin()
-            {
-                c.cancel(4);
-                c.to_idle_via_off();
-                return;
-            }
-            let up = c.cruise_gear_and_speed()
-                && (c.z_over_speed_above() || do_extra_air_resistance_for_player() != 0)
-                && rd::<u32>(this, 0xD4) >= now();
-            if up {
-                c.mark_changing_gear();
-                c.cancel(4);
-                c.request(3);
-                wr::<u32>(this, 0xD0, now().wrapping_add(2000));
-                c.set_state(5);
-                return;
-            }
-            if just_finished_acceleration_loop(this) != 0 {
-                let au = i32::from(rd::<u8>(this, 0xAA));
-                let ng = i32::from(rd::<i16>(p, 0x44));
-                let more = au + 2 <= ng
-                    || (i32::from(rd::<u8>(p, 0x38)) < ng && do_extra_air_resistance_for_player() == 0);
-                let next = (au + 1).min(5) as u8;
-                wr::<u8>(this, 0xAA, next);
-                if more {
-                    c.mark_changing_gear();
-                    c.update(4);
-                    c.set_state(3);
-                } else {
-                    if rd::<u8>(this, 0xB0) == 0 {
-                        c.mark_changing_gear();
+                if self.is_acc_inhibited(p) != 0 || c.acc_inhibited_for_low_speed() {
+                    if c.at_or_below_wheel_spin() {
+                        c.update(2);
+                        c.set_state(6);
+                    } else {
+                        leave_idle_for_spin();
                     }
-                    c.cancel(4);
+                    return;
+                }
+                if c.acc_inhibited_for_low_speed() || c.at_or_below_wheel_spin() {
+                    c.update(2);
+                    c.set_state(6);
+                    return;
+                }
+                if c.cruise_gear_and_speed() && c.z_over_speed_above() {
+                    c.mark_changing_gear();
+                    c.stop_slot(5);
+                    c.stop_slot(2);
                     c.to_cruise();
+                    return;
                 }
-                return;
+                c.stop_slot(5);
+                c.stop_slot(2);
+                c.set_audio_gear();
+                c.to_accel();
             }
-            let f = c.freq(4);
-            let v = c.vol(4);
-            if rd::<u32>(this, 0x108) == 0 {
-                request_new_player_car_engine_sound(this, 4, f, v);
-            } else {
-                update_vehicle_engine_sound(this, 4, f, v);
-            }
-            c.set_state(3);
-        }
-        4 => {
-            if !engine_on() {
-                c.engine_off(false);
-                return;
-            }
-            let spin_to_idle = || {
-                c.stop_slot(1);
-                c.to_idle_via_off();
-            };
-            if reversing {
-                if c.at_or_below_wheel_spin() {
-                    spin_to_idle();
+            3 => {
+                if !engine_on() {
+                    c.engine_off(false);
+                    return;
+                }
+                if reversing {
+                    c.cancel(4);
+                    if c.at_or_below_wheel_spin() {
+                        c.to_idle_via_off();
+                    } else {
+                        c.to_wheel_spin();
+                    }
+                    return;
+                }
+                if c.accel() <= 0 {
+                    c.cancel(4);
+                    c.to_idle_via_off();
+                    return;
+                }
+                if self.is_acc_inhibited(p) != 0 {
+                    c.cancel(4);
+                    c.idle_or_wheel_spin();
+                    return;
+                }
+                if c.acc_inhibited_for_low_speed()
+                    || c.acc_inhibited_for_low_speed()
+                    || c.at_or_below_wheel_spin()
+                {
+                    c.cancel(4);
+                    c.to_idle_via_off();
+                    return;
+                }
+                let up = c.cruise_gear_and_speed()
+                    && (c.z_over_speed_above() || do_extra_air_resistance_for_player() != 0)
+                    && self.time_before_allow_cruise().read() >= now();
+                if up {
+                    c.mark_changing_gear();
+                    c.cancel(4);
+                    c.request(3);
+                    self.time_before_allow_accelerate().write(now().wrapping_add(2000));
+                    c.set_state(5);
+                    return;
+                }
+                if self.just_finished_acceleration_loop() != 0 {
+                    let au = i32::from(self.au_gear().read());
+                    let ng = i32::from(rd::<i16>(p, 0x44));
+                    let more = au + 2 <= ng
+                        || (i32::from(rd::<u8>(p, 0x38)) < ng && do_extra_air_resistance_for_player() == 0);
+                    let next = (au + 1).min(5) as u8;
+                    self.au_gear().write(next);
+                    if more {
+                        c.mark_changing_gear();
+                        c.update(4);
+                        c.set_state(3);
+                    } else {
+                        if !self.is_single_gear().read() {
+                            c.mark_changing_gear();
+                        }
+                        c.cancel(4);
+                        c.to_cruise();
+                    }
+                    return;
+                }
+                let f = c.freq(4);
+                let v = c.vol(4);
+                if rd::<u32>(self.into(), 0x108) == 0 {
+                    self.request_new_player_car_engine_sound(4, f, v);
                 } else {
-                    c.update(1);
-                    c.set_state(4);
+                    self.update_vehicle_engine_sound(4, f, f32::from_bits(v));
                 }
-                return;
+                c.set_state(3);
             }
-            if c.accel() <= 0 {
-                spin_to_idle();
-                return;
-            }
-            if is_acc_inhibited(this, p) != 0 || c.acc_inhibited_for_low_speed() {
-                if c.at_or_below_wheel_spin() {
+            4 => {
+                if !engine_on() {
+                    c.engine_off(false);
+                    return;
+                }
+                let spin_to_idle = || {
+                    c.stop_slot(1);
+                    c.to_idle_via_off();
+                };
+                if reversing {
+                    if c.at_or_below_wheel_spin() {
+                        spin_to_idle();
+                    } else {
+                        c.update(1);
+                        c.set_state(4);
+                    }
+                    return;
+                }
+                if c.accel() <= 0 {
                     spin_to_idle();
-                } else {
-                    c.update(1);
-                    c.set_state(4);
+                    return;
                 }
-                return;
-            }
-            if c.acc_inhibited_for_low_speed() || c.at_or_below_wheel_spin() {
-                spin_to_idle();
-                return;
-            }
-            if c.cruise_gear_and_speed() && c.z_over_speed_above() {
-                c.mark_changing_gear();
+                if self.is_acc_inhibited(p) != 0 || c.acc_inhibited_for_low_speed() {
+                    if c.at_or_below_wheel_spin() {
+                        spin_to_idle();
+                    } else {
+                        c.update(1);
+                        c.set_state(4);
+                    }
+                    return;
+                }
+                if c.acc_inhibited_for_low_speed() || c.at_or_below_wheel_spin() {
+                    spin_to_idle();
+                    return;
+                }
+                if c.cruise_gear_and_speed() && c.z_over_speed_above() {
+                    c.mark_changing_gear();
+                    c.stop_slot(1);
+                    c.to_cruise();
+                    return;
+                }
                 c.stop_slot(1);
-                c.to_cruise();
-                return;
+                c.set_audio_gear();
+                c.to_accel();
             }
-            c.stop_slot(1);
-            c.set_audio_gear();
-            c.to_accel();
+            _ => {}
         }
-        _ => {}
     }
 }
 
-pub const HOOKS: &[HookReg] = &[HOOK_PROCESS_PLAYER_VEHICLE_ENGINE];
+pub const HOOKS: &[HookReg] = &[HOOK_AE_VEHICLE_AUDIO_ENTITY_PROCESS_PLAYER_VEHICLE_ENGINE];
 
 /// `CAEVehicleAudioEntity::GetFreqForIdle(float ratio)` (0x4F5C60, `ret 4`, ECX unused; the callers pass `this`),
 /// ST0: [`crate::vehicle::get_freq_for_idle`]. Registered `#[native]` (phases B/C only): its segment loop jumps

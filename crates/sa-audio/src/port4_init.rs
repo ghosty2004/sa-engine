@@ -12,24 +12,18 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::port4_hw::{
-    com_query_interface, com_release, ds_create_sound_buffer, ds_get_caps, ds_get_speaker_config,
-    ds_set_cooperative_level, operator_new, r16, r32, r8, w16, w32, w8, xf, xi,
-};
+use crate::port4_hw::{com_query_interface, com_release, ds_create_sound_buffer, ds_get_caps, ds_get_speaker_config, ds_set_cooperative_level, operator_new, r16, r32, r8, w16, w32, w8, xf, xi};
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 const HW: u32 = 0xB5F8B8;
-const USER_RADIO: u32 = 0xB6B970;
 const SMOOTH_FADE: u32 = 0xB608D0;
 
 use crate::bindings::track_ctor;
 use sa_world::bindings::crt_printf;
 use crate::bindings::channel_set_volume;
 use crate::bindings::current_time_ms;
-use crate::bindings::hw_load_sound;
-use crate::bindings::hw_load_sound_bank;
 use crate::bindings::track_initialise;
 use sa_core::bindings::crt_free as crt_free_array;
 use sa_core::bindings::crt_free_8214bd as crt_free;
@@ -46,6 +40,8 @@ use sa_world::bindings::audio_set_effects_fader_scaling_factor as engine_set_eff
 use sa_world::bindings::user_radio_initialise;
 use crate::bindings::user_radio_scan;
 use sa_core::bindings::crt_new_821195 as operator_new_array;
+use crate::views::{AeMfDecoder, AeWmaDecoder};
+use crate::common::{audio_hardware, user_radio_track_manager};
 orig! {
     // Win32 / CRT
     pub(crate) fn co_initialize(r: u32) -> i32 = stdcall cell 0x858350 => unported;
@@ -275,7 +271,7 @@ pub fn audio_hardware_initialise(this: u32) -> bool {
     channel_set_volume(GPtr::from_addr(r32(this + 0xE10) as usize), 0xC2C8_0000);
     w16(this + 6, 0x37);
     if r8(0xBA680D) != 0 {
-        user_radio_scan(GPtr::<u8>::addr(GPtr::from_addr(USER_RADIO as usize)) as u32);
+        user_radio_scan(GPtr::<u8>::addr(GPtr::from(user_radio_track_manager())) as u32);
         loop {
             let s = r32(0xB6B988);
             if (2..=3).contains(&(s as i32)) {
@@ -287,7 +283,7 @@ pub fn audio_hardware_initialise(this: u32) -> bool {
             sleep(100);
         }
     }
-    user_radio_initialise(GPtr::from_addr(USER_RADIO as usize));
+    user_radio_initialise(GPtr::from(user_radio_track_manager()));
     smooth_fade_initialise(SMOOTH_FADE);
     smooth_fade_start(SMOOTH_FADE);
     stream_thread_initialise(this + 0xE14, r32(this + 0xE10));
@@ -780,15 +776,15 @@ pub fn frontend_audio_entity_initialise(this: u32) {
     w32(this + 0x94, 0);
     w8(this + 0x7C, 0);
     w32(this + 0x98, 0);
-    hw_load_sound_bank(GPtr::from_addr(HW as usize), 0x3C, 1);
-    hw_load_sound_bank(GPtr::from_addr(HW as usize), 0x3B, 0);
-    hw_load_sound_bank(GPtr::from_addr(HW as usize), 0x1C, 0x2A);
+    audio_hardware().load_sound_bank(0x3C, 1);
+    audio_hardware().load_sound_bank(0x3B, 0);
+    audio_hardware().load_sound_bank(0x1C, 0x2A);
     let r = ae_random_int(0, 3);
     w8(this + 0x7D, r as u8);
     let s0 = ((r as u8 as i8 as i16 as u16 as u32) << 1) | (r as u32 & 0xFFFF_0000);
-    hw_load_sound(GPtr::from_addr(HW as usize), 0x52, s0, 2);
+    audio_hardware().load_sound(0x52, s0, 2);
     let v = r8(this + 0x7D) as i8 as i16 as u16 as u32;
-    hw_load_sound(GPtr::from_addr(HW as usize), 0x52, (v * 2 + 1) & 0xFFFF, 5);
+    audio_hardware().load_sound(0x52, (v * 2 + 1) & 0xFFFF, 5);
 }
 
 /// `CAEAudioUtility::StaticInitialise()` (0x5B97F0): `[0xB61100]` = 0, `[0xB61104]` = -100.0,
@@ -853,35 +849,38 @@ orig! {
     fn com_release_raw(obj: GPtr<u8>) -> u32 = stdcall vslot 0x08 => unported;
 }
 
-/// `CAEWMADecoder::InitLibrary()` (0x502B80): already loaded (`[0xB6BAD8]`) -> AL = 1. Else
-/// `LoadLibraryA("wmvcore.dll")` -> `[0xB6BAD4]` (-1: AL = 0), `GetProcAddress("WMCreateSyncReader")`
-/// -> `[0xB6BAD8]` (NULL: the library freed, AL = 0); a test reader is created (failure: the
-/// pointer cleared, AL = 0) and released; AL = 1. (Phase B has no wmvcore.dll: `LoadLibraryA`
-/// returns NULL, `GetProcAddress` NULL, so user WMA tracks are unavailable, AL = 0.)
-#[hook(addr = 0x502B80, conv = cdecl, name = "CAEWMADecoder::InitLibrary", expect = "51 A1 D8 BA B6 00",
-       unverified = "std4-audio-2-r", route = "L3-only", hazards = "none", note = "OS library probe")]
-pub fn wma_decoder_init_library() -> bool {
-    if r32(0xB6BAD8) != 0 {
-        return true;
+#[hook]
+impl AeWmaDecoder {
+    /// Already loaded (`[0xB6BAD8]`) -> AL = 1. Else `LoadLibraryA("wmvcore.dll")` -> `[0xB6BAD4]` (-1: AL
+    /// = 0), `GetProcAddress("WMCreateSyncReader")` -> `[0xB6BAD8]` (NULL: the library freed, AL = 0); a
+    /// test reader is created (failure: the pointer cleared, AL = 0) and released; AL = 1. (Phase B has no
+    /// wmvcore.dll: `LoadLibraryA` returns NULL, `GetProcAddress` NULL, so user WMA tracks are unavailable,
+    /// AL = 0.)
+    #[hook(addr = 0x502B80, conv = cdecl, name = "CAEWMADecoder::InitLibrary", expect = "51 A1 D8 BA B6 00",
+           unverified = "std4-audio-2-r", route = "L3-only", hazards = "none", note = "OS library probe")]
+    pub fn init_library() -> bool {
+        if r32(0xB6BAD8) != 0 {
+            return true;
+        }
+        let h = load_library_a(0x862DC4);
+        w32(0xB6BAD4, h);
+        if h == 0xFFFF_FFFF {
+            return false;
+        }
+        let f = get_proc_address(h, 0x862DB0);
+        w32(0xB6BAD8, f);
+        if f == 0 {
+            free_library(r32(0xB6BAD4));
+            return false;
+        }
+        let mut reader: u32 = 0;
+        if call_create_sync_reader(f, 0, 0, local(&mut reader)) < 0 {
+            w32(0xB6BAD8, 0);
+            return false;
+        }
+        com_release_raw(GPtr::from_addr(reader as usize));
+        true
     }
-    let h = load_library_a(0x862DC4);
-    w32(0xB6BAD4, h);
-    if h == 0xFFFF_FFFF {
-        return false;
-    }
-    let f = get_proc_address(h, 0x862DB0);
-    w32(0xB6BAD8, f);
-    if f == 0 {
-        free_library(r32(0xB6BAD4));
-        return false;
-    }
-    let mut reader: u32 = 0;
-    if call_create_sync_reader(f, 0, 0, local(&mut reader)) < 0 {
-        w32(0xB6BAD8, 0);
-        return false;
-    }
-    com_release_raw(GPtr::from_addr(reader as usize));
-    true
 }
 
 orig! {
@@ -891,30 +890,32 @@ orig! {
     fn mf_startup2() -> u32 = cdecl 0x819820 => unported;
 }
 
-/// `CAEMFDecoder::InitLibrary()` (0x4E7C70): once (`[0xB61D70]`): the loader's startup (0x8195C0(0))
-/// and `MFStartup` (0x819820), AX results; both 0 -> flag set. AL = (result == 0); already
-/// initialised -> AL = 1.
-#[hook(addr = 0x4E7C70, conv = cdecl, name = "CAEMFDecoder::InitLibrary", expect = "A0 70 1D B6 00 84 C0",
-       unverified = "std4-audio-2-r", route = "L3-only", hazards = "none", note = "OS library probe")]
-pub fn mf_decoder_init_library() -> bool {
-    let mut r: u32 = 0;
-    if r8(0xB61D70) == 0 {
-        r = mf_startup(0);
-        if r as u16 == 0 {
-            r = mf_startup2();
+#[hook]
+impl AeMfDecoder {
+    /// Once (`[0xB61D70]`): the loader's startup (0x8195C0(0)) and `MFStartup` (0x819820), AX results; both
+    /// 0 -> flag set. AL = (result == 0); already initialised -> AL = 1.
+    #[hook(addr = 0x4E7C70, conv = cdecl, name = "CAEMFDecoder::InitLibrary", expect = "A0 70 1D B6 00 84 C0",
+           unverified = "std4-audio-2-r", route = "L3-only", hazards = "none", note = "OS library probe")]
+    pub fn init_library() -> bool {
+        let mut r: u32 = 0;
+        if r8(0xB61D70) == 0 {
+            r = mf_startup(0);
+            if r as u16 == 0 {
+                r = mf_startup2();
+            }
+            if r as u16 == 0 {
+                w8(0xB61D70, 1);
+                r = 0;
+            }
         }
-        if r as u16 == 0 {
-            w8(0xB61D70, 1);
-            r = 0;
-        }
+        r as u16 == 0
     }
-    r as u16 == 0
 }
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_MF_DECODER_INIT_LIBRARY,
-    HOOK_WMA_DECODER_INIT_LIBRARY,
+    HOOK_AE_MF_DECODER_INIT_LIBRARY,
+    HOOK_AE_WMA_DECODER_INIT_LIBRARY,
     HOOK_AUDIO_ENGINE_INITIALISE,
     HOOK_AUDIO_HARDWARE_INITIALISE,
     HOOK_AUDIO_HARDWARE_INIT_DIRECT_SOUND_LISTENER,

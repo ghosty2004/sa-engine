@@ -6,7 +6,9 @@ use sa_core::abi::{Ax, HookReg};
 use sa_core::{hook, orig};
 
 #[allow(unused_imports)]
-use crate::common::{GPtr, X87, g, rd, wr, x};
+use crate::common::{
+    GPtr, X87, audio_engine, audio_hardware, g, rd, sound_manager, user_radio_track_manager, wr, x,
+};
 
 sa_core::globals! {
     list GLOBALS;
@@ -21,63 +23,72 @@ sa_core::globals! {
 // are called virtually only from RequestPedConversation 0x4E5162 / 0x4E516C (`mov bp, ax`, `cmp bp, ax`);
 // GetVirtualChannelForPhysicalChannel has no reference in the exe.
 
-/// `CAEAudioHardware::GetNumAvailableChannels()` (0x4D8810), see [`crate::port2_a::hw_get_num_available_channels`].
-#[hook(addr = 0x4D8810, conv = thiscall, name = "CAEAudioHardware::GetNumAvailableChannels", expect = "66 8B 81 8C 00 00 00 C3")]
-pub fn hw_get_num_available_channels_ax(this: GPtr<u8>) -> Ax {
-    Ax(crate::port2_a::hw_get_num_available_channels(this))
+#[hook]
+impl AeAudioHardware {
+    /// , see [`crate::port2_a::hw_get_num_available_channels`].
+    #[hook(addr = 0x4D8810, conv = thiscall, name = "CAEAudioHardware::GetNumAvailableChannels", expect = "66 8B 81 8C 00 00 00 C3")]
+    pub fn get_num_available_channels(self) -> Ax {
+        Ax(crate::port2_a::hw_get_num_available_channels(self.into()))
+    }
 }
 
-/// `CAESoundManager::GetVirtualChannelForPhysicalChannel(int16)` (0x4EF630), see
-/// [`crate::port2_a::sm_get_virtual_channel_for_physical_channel`].
-#[hook(addr = 0x4EF630, conv = thiscall, name = "CAESoundManager::GetVirtualChannelForPhysicalChannel", expect = "66 8B 44 24 04 66 2B 41")]
-pub fn sm_get_virtual_channel_for_physical_channel_ax(this: GPtr<u8>, physical: u32) -> Ax {
-    Ax(crate::port2_a::sm_get_virtual_channel_for_physical_channel(
-        this, physical,
-    ))
+#[hook]
+impl AeSoundManager {
+    /// , see [`crate::port2_a::sm_get_virtual_channel_for_physical_channel`].
+    #[hook(addr = 0x4EF630, conv = thiscall, name = "CAESoundManager::GetVirtualChannelForPhysicalChannel", expect = "66 8B 44 24 04 66 2B 41")]
+    pub fn get_virtual_channel_for_physical_channel(self, physical: u32) -> Ax {
+        Ax(crate::port2_a::sm_get_virtual_channel_for_physical_channel(
+            self, physical,
+        ))
+    }
 }
 
-/// `CAEPedlessSpeechAudioEntity::GetAllocatedVoice()` (0x4E6090): `or ax, 0xFFFF`.
-#[hook(addr = 0x4E6090, conv = thiscall, name = "CAEPedlessSpeechAudioEntity::GetAllocatedVoice", expect = "66 0D FF FF C3")]
-pub fn pedless_get_allocated_voice_ax(this: GPtr<u8>) -> Ax {
-    Ax(crate::port2_b::pedless_get_allocated_voice(this))
+#[hook]
+impl AePedlessSpeechAudioEntity {
+    /// `or ax, 0xFFFF`.
+    #[hook(addr = 0x4E6090, conv = thiscall, name = "CAEPedlessSpeechAudioEntity::GetAllocatedVoice", expect = "66 0D FF FF C3")]
+    pub fn get_allocated_voice(self) -> Ax {
+        Ax(crate::port2_b::pedless_get_allocated_voice(self.into()))
+    }
+
+    /// `or ax, 0xFFFF`.
+    #[hook(addr = 0x4E60B0, conv = thiscall, name = "CAEPedlessSpeechAudioEntity::GetPedType", expect = "66 0D FF FF C3")]
+    pub fn get_ped_type(self) -> Ax {
+        Ax(crate::port2_b::pedless_get_ped_type(self.into()))
+    }
 }
 
-/// `CAEPedlessSpeechAudioEntity::GetPedType()` (0x4E60B0): `or ax, 0xFFFF`.
-#[hook(addr = 0x4E60B0, conv = thiscall, name = "CAEPedlessSpeechAudioEntity::GetPedType", expect = "66 0D FF FF C3")]
-pub fn pedless_get_ped_type_ax(this: GPtr<u8>) -> Ax {
-    Ax(crate::port2_b::pedless_get_ped_type(this))
+#[hook]
+impl AePedSpeechAudioEntity {
+    #[hook(addr = 0x4E4120, conv = thiscall, name = "CAEPedSpeechAudioEntity::GetAllocatedVoice", expect = "66 8B 81 94 00 00 00 C3")]
+    pub fn get_allocated_voice(self) -> Ax {
+        Ax(crate::port2_b::speech_get_allocated_voice(self.into()))
+    }
+
+    #[hook(addr = 0x4E4130, conv = thiscall, name = "CAEPedSpeechAudioEntity::GetPedType", expect = "8A 81 90 00 00 00 84 C0")]
+    pub fn get_ped_type(self) -> Ax {
+        Ax(crate::port2_b::speech_get_ped_type(self.into()))
+    }
+
+    #[hook(addr = 0x4E3CD0, conv = cdecl, name = "CAEPedSpeechAudioEntity::GetVoice", expect = "0F BF 44 24 08 83 F8 04")]
+    pub fn get_voice(name: GPtr<u8>, ty: u32) -> Ax {
+        Ax(crate::port2_b::speech_get_voice(name, ty))
+    }
+
+    #[hook(addr = 0x4E5F10, conv = thiscall, name = "CAEPedSpeechAudioEntity::CanWePlayGlobalSpeechContext", expect = "A0 FD 13 B6 00 55 8B 6C")]
+    pub fn can_we_play_global_speech_context(self, ctx: u32) -> Ax {
+        Ax(crate::port2_b::speech_can_we_play_global_speech_context(
+            self.into(), ctx,
+        ))
+    }
 }
 
-/// `CAEPedSpeechAudioEntity::GetAllocatedVoice()` (0x4E4120).
-#[hook(addr = 0x4E4120, conv = thiscall, name = "CAEPedSpeechAudioEntity::GetAllocatedVoice", expect = "66 8B 81 94 00 00 00 C3")]
-pub fn speech_get_allocated_voice_ax(this: GPtr<u8>) -> Ax {
-    Ax(crate::port2_b::speech_get_allocated_voice(this))
-}
-
-/// `CAEPedSpeechAudioEntity::GetPedType()` (0x4E4130).
-#[hook(addr = 0x4E4130, conv = thiscall, name = "CAEPedSpeechAudioEntity::GetPedType", expect = "8A 81 90 00 00 00 84 C0")]
-pub fn speech_get_ped_type_ax(this: GPtr<u8>) -> Ax {
-    Ax(crate::port2_b::speech_get_ped_type(this))
-}
-
-/// `CAEPedSpeechAudioEntity::GetVoice(const char*, int16)` (0x4E3CD0, cdecl).
-#[hook(addr = 0x4E3CD0, conv = cdecl, name = "CAEPedSpeechAudioEntity::GetVoice", expect = "0F BF 44 24 08 83 F8 04")]
-pub fn speech_get_voice_ax(name: GPtr<u8>, ty: u32) -> Ax {
-    Ax(crate::port2_b::speech_get_voice(name, ty))
-}
-
-/// `CAEPedSpeechAudioEntity::CanWePlayGlobalSpeechContext(int16)` (0x4E5F10).
-#[hook(addr = 0x4E5F10, conv = thiscall, name = "CAEPedSpeechAudioEntity::CanWePlayGlobalSpeechContext", expect = "A0 FD 13 B6 00 55 8B 6C")]
-pub fn speech_can_we_play_global_speech_context_ax(this: GPtr<u8>, ctx: u32) -> Ax {
-    Ax(crate::port2_b::speech_can_we_play_global_speech_context(
-        this, ctx,
-    ))
-}
-
-/// `CAEVehicleAudioEntity::GetVehicleTypeForAudio()` (0x4F4F00).
-#[hook(addr = 0x4F4F00, conv = thiscall, name = "CAEVehicleAudioEntity::GetVehicleTypeForAudio", expect = "8A 81 A4 00 00 00 84 C0")]
-pub fn vehicle_get_vehicle_type_for_audio_ax(this: GPtr<u8>) -> Ax {
-    Ax(crate::port2_b::vehicle_get_vehicle_type_for_audio(this))
+#[hook]
+impl AeVehicleAudioEntity {
+    #[hook(addr = 0x4F4F00, conv = thiscall, name = "CAEVehicleAudioEntity::GetVehicleTypeForAudio", expect = "8A 81 A4 00 00 00 84 C0")]
+    pub fn get_vehicle_type_for_audio(self) -> Ax {
+        Ax(crate::port2_b::vehicle_get_vehicle_type_for_audio(self))
+    }
 }
 
 // ---- CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume (fyl2x at 0x4D6ED0) ---------------------------
@@ -89,20 +100,9 @@ use sa_world::bindings::audio_start_radio as engine_start_radio;
 use sa_render::bindings::cam_no_rain as cull_cam_no_rain;
 use sa_world::bindings::la_riots_active_here;
 use sa_render::bindings::player_no_rain as cull_player_no_rain;
-use crate::bindings::amb_stop as amb_stop_ambience_track;
 use crate::bindings::position_relative_to_camera_vec as env_position_relative_to_camera;
 use sa_world::bindings::audio_get_current_radio_station_id as engine_get_current_radio_station_id;
-use crate::bindings::audio_stop_radio as engine_stop_radio;
 use sa_world::bindings::find_most_favorite_radio_station as stats_find_most_favorite_radio_station;
-orig! {
-    /// `CAudioEngine::IsRadioOn()` (0x506FD0, AL)
-    fn engine_is_radio_on(e: GPtr<u8>) -> u8 = thiscall 0x506FD0 => unported;
-    /// `CAudioEngine::IsVehicleRadioActive()` (0x507050, AL)
-    fn engine_is_vehicle_radio_active(e: GPtr<u8>) -> u8 = thiscall 0x507050 => unported;
-}
-
-/// `CWeather::Sandstorm`
-const WEATHER_SANDSTORM: usize = 0xC812F4;
 /// `CWeather::UnderWaterness`
 const WEATHER_UNDER_WATERNESS: usize = 0xC8132C;
 /// `CGame::currArea`
@@ -164,279 +164,282 @@ fn amb_fade_out(this: GPtr<u8>) {
     if x(cur).fcom(x(-40.0)) == sa_math::x87::Cmp::Greater {
         wr::<f32>(this, 0x18, x(cur).fsub_m(0.4).to_f32());
     } else {
-        amb_stop_ambience_track(this);
+        AeAmbienceTrackManager::from(this).stop_ambience_track();
     }
 }
 
-/// `CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume()` (0x4D6E60), from the bytes (gta-reversed's unhooked
-/// C++ differs in nine places, `docs/re/specs/AUDIO/CAEAmbienceTrackManager.md`):
-/// 1. `+0 = +2 = 0`, `+3 = -1` (the previous `+3` kept); a mission track (`+0xC >= 0`) is the track (`+0 = +2 = 1`);
-/// 2. otherwise `Sandstorm > 0`: outdoors (`currArea == 0`, not `PlayerNoRain`, not `CamNoRain`) track 167 at
-///    `lg2 * log2(Sandstorm) * 20 - 6` dB (`fldlg2; fyl2x`: the 64-bit FYL2X result multiplied directly);
-/// 3. without a track: the first active audio sphere (or box) zone picks a track / volume / radio station
-///    through the two-level jump table 0x4D7680 / 0x4D75DC. Box zones 5 / 10 / 13 read the sphere position
-///    local, which the box path never writes: the port reads the original's stack residue there (`peek`);
-/// 4. radio: start / stop / retune the radio for a zone station; with the radio on, nothing else happens;
-/// 5. a track: start (-34 dB, the mission track -2 dB), ramp the volume up by 1 dB (to the target), or fade out
-///    by 0.4 dB and stop; no track: the underwater / water-distance track 174 with its volume and frequency
-///    ramps, the LA riots track 166, or the fade-out / stop with the radio restarted.
-#[hook(addr = 0x4D6E60, conv = thiscall, name = "CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume", expect = "83 EC 24 53 55 56 8B F1", peek = 0x18)]
-pub fn amb_update_ambience_track_and_volume(this: GPtr<u8>) {
-    use sa_math::x87::Cmp;
-    let prev_station = rd::<i8>(this, 3);
-    let mut is_sandstorm = false;
-    let mut volume: f32 = -6.0;
-    let mut track: i32 = -1;
-    wr::<u8>(this, 0, 0);
-    wr::<u8>(this, 2, 0);
-    wr::<u8>(this, 3, 0xFF);
-    let mission = rd::<i32>(this, 0xC);
-    'pick: {
-        if mission >= 0 {
-            track = mission;
-            wr::<u8>(this, 2, 1);
-            wr::<u8>(this, 0, 1);
-            break 'pick;
-        }
-        let sand = g::<f32>(WEATHER_SANDSTORM).read();
-        if x(sand).fcom(X87::zero()) == Cmp::Greater {
-            if g::<i32>(GAME_CURR_AREA).read() == 0 && cull_player_no_rain() == 0 && cull_cam_no_rain() == 0 {
-                track = 0xA7;
-                volume = X87::lg2().fyl2x(x(sand)).fmul_m(20.0).fsub_m(6.0).to_f32();
-            }
-            is_sandstorm = true;
-            if track != -1 {
+#[hook]
+impl AeAmbienceTrackManager {
+    /// , from the bytes (gta-reversed's unhooked C++ differs in nine places,
+    /// `docs/re/specs/AUDIO/CAEAmbienceTrackManager.md`): 1. `+0 = +2 = 0`, `+3 = -1` (the previous `+3`
+    /// kept); a mission track (`+0xC >= 0`) is the track (`+0 = +2 = 1`); 2. otherwise `Sandstorm > 0`:
+    /// outdoors (`currArea == 0`, not `PlayerNoRain`, not `CamNoRain`) track 167 at `lg2 * log2(Sandstorm)
+    /// * 20 - 6` dB (`fldlg2; fyl2x`: the 64-bit FYL2X result multiplied directly); 3. without a track: the
+    /// first active audio sphere (or box) zone picks a track / volume / radio station through the two-level
+    /// jump table 0x4D7680 / 0x4D75DC. Box zones 5 / 10 / 13 read the sphere position local, which the box
+    /// path never writes: the port reads the original's stack residue there (`peek`); 4. radio: start /
+    /// stop / retune the radio for a zone station; with the radio on, nothing else happens; 5. a track:
+    /// start (-34 dB, the mission track -2 dB), ramp the volume up by 1 dB (to the target), or fade out by
+    /// 0.4 dB and stop; no track: the underwater / water-distance track 174 with its volume and frequency
+    /// ramps, the LA riots track 166, or the fade-out / stop with the radio restarted.
+    #[hook(addr = 0x4D6E60, conv = thiscall, name = "CAEAmbienceTrackManager::UpdateAmbienceTrackAndVolume", expect = "83 EC 24 53 55 56 8B F1", peek = 0x18)]
+    pub fn update_ambience_track_and_volume(self) {
+        use sa_math::x87::Cmp;
+        let prev_station = self.ambience_radio_station().read() as i8;
+        let mut is_sandstorm = false;
+        let mut volume: f32 = -6.0;
+        let mut track: i32 = -1;
+        self.override_radio().write(false);
+        self.start_ambience_at_beginning().write(false);
+        self.ambience_radio_station().write(0xFF);
+        let mission = self.special_mission_ambience_track_id().read();
+        'pick: {
+            if mission >= 0 {
+                track = mission;
+                self.start_ambience_at_beginning().write(true);
+                self.override_radio().write(true);
                 break 'pick;
             }
-        }
-        // the first active sphere / box zone (0x4D6EFC)
-        let (zone, pos): (i16, [u32; 3]) = if g::<i32>(0xB6DCC0).read() > 0 {
-            let e = g::<i32>(0xB6DC94).read().wrapping_mul(0x1C) as u32;
-            let p = e.wrapping_add(0xB6EBB4) as usize;
-            (
-                g::<i16>(e.wrapping_add(0xB6EBB0) as usize).read(),
-                [g::<u32>(p).read(), g::<u32>(p + 4).read(), g::<u32>(p + 8).read()],
-            )
-        } else if g::<i32>(0xB6DCBC).read() > 0 {
-            let e = g::<i32>(0xB6DC6C).read().wrapping_mul(0x18) as u32;
-            // the sphere-position local [esp+0x1C] = entry ESP - 0x18, never written on this path
-            let r = |off: i32| sa_core::abi::peek_stack(0x4D6E60, off).unwrap_or(0);
-            (
-                g::<i16>(e.wrapping_add(0xB6DCD8) as usize).read(),
-                [r(-0x18), r(-0x14), r(-0x10)],
-            )
-        } else {
-            break 'pick;
-        };
-        if zone < 0 || (i32::from(zone) - 4) as u32 > 0x3F {
-            break 'pick;
-        }
-        track = match zone {
-            4 => {
-                let z = camera_pos_z();
-                if x(z).fcom(x(1372.0)) == Cmp::Greater {
-                    volume = -6.0;
-                } else {
-                    volume = x(1372.0).fsub_m(z).fmul_m(9.0).fsubr_m(-6.0).to_f32();
+            let sand = SANDSTORM.get();
+            if x(sand).fcom(X87::zero()) == Cmp::Greater {
+                if g::<i32>(GAME_CURR_AREA).read() == 0 && cull_player_no_rain() == 0 && cull_cam_no_rain() == 0 {
+                    track = 0xA7;
+                    volume = X87::lg2().fyl2x(x(sand)).fmul_m(20.0).fsub_m(6.0).to_f32();
                 }
-                0x8F
+                is_sandstorm = true;
+                if track != -1 {
+                    break 'pick;
+                }
             }
-            5 => {
-                volume = amb_zone_distance_volume(pos);
-                0x8C
+            // the first active sphere / box zone (0x4D6EFC)
+            let (zone, pos): (i16, [u32; 3]) = if g::<i32>(0xB6DCC0).read() > 0 {
+                let e = g::<i32>(0xB6DC94).read().wrapping_mul(0x1C) as u32;
+                let p = e.wrapping_add(0xB6EBB4) as usize;
+                (
+                    g::<i16>(e.wrapping_add(0xB6EBB0) as usize).read(),
+                    [g::<u32>(p).read(), g::<u32>(p + 4).read(), g::<u32>(p + 8).read()],
+                )
+            } else if g::<i32>(0xB6DCBC).read() > 0 {
+                let e = g::<i32>(0xB6DC6C).read().wrapping_mul(0x18) as u32;
+                // the sphere-position local [esp+0x1C] = entry ESP - 0x18, never written on this path
+                let r = |off: i32| sa_core::abi::peek_stack(0x4D6E60, off).unwrap_or(0);
+                (
+                    g::<i16>(e.wrapping_add(0xB6DCD8) as usize).read(),
+                    [r(-0x18), r(-0x14), r(-0x10)],
+                )
+            } else {
+                break 'pick;
+            };
+            if zone < 0 || (i32::from(zone) - 4) as u32 > 0x3F {
+                break 'pick;
             }
-            10 => {
-                volume = amb_zone_distance_volume(pos);
-                0x8B
-            }
-            13 => {
-                volume = amb_zone_distance_volume(pos);
-                wr::<u8>(this, 0, 1);
-                0x9D
-            }
-            8 => 0xA5,
-            12 => 0xA8,
-            15 => 0xA4,
-            17 => 0x92,
-            19 => 0x8A,
-            20 => 0x88,
-            21 => 0x87,
-            23 => 0x94,
-            24 => 0x9F,
-            25 => 0x9E,
-            26 => 0x9A,
-            28 | 29 => 0x93,
-            34 => 0xA2,
-            36 => 0x9B,
-            37 => {
-                wr::<u8>(this, 2, 1);
-                0x90
-            }
-            39 => 0xA3,
-            41 => {
-                wr::<u8>(this, 0, 1);
-                0xA9
-            }
-            44 => 0x98,
-            48 => 0x89,
-            50 => 0xAD,
-            51 => 0x9C,
-            64 => 0x97,
-            66 => 0xAA,
-            67 => 0xAB,
-            30 => {
-                wr::<u8>(this, 3, stats_find_most_favorite_radio_station() as u8);
-                -1
-            }
-            52..=62 => {
-                wr::<u8>(this, 3, (zone - 51) as u8);
-                -1
-            }
-            _ => -1,
-        };
-    }
-    // radio (0x4D718C)
-    let eng = g::<u8>(crate::common::AUDIO_ENGINE);
-    let st = rd::<i8>(this, 3);
-    if st >= 0 {
-        if engine_is_radio_on(eng) == 0 {
-            engine_start_radio(eng, u32::from(st as u8), 2);
-        } else if engine_get_current_radio_station_id(eng) as u8 != st as u8 {
-            engine_stop_radio(eng, GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
+            track = match zone {
+                4 => {
+                    let z = camera_pos_z();
+                    if x(z).fcom(x(1372.0)) == Cmp::Greater {
+                        volume = -6.0;
+                    } else {
+                        volume = x(1372.0).fsub_m(z).fmul_m(9.0).fsubr_m(-6.0).to_f32();
+                    }
+                    0x8F
+                }
+                5 => {
+                    volume = amb_zone_distance_volume(pos);
+                    0x8C
+                }
+                10 => {
+                    volume = amb_zone_distance_volume(pos);
+                    0x8B
+                }
+                13 => {
+                    volume = amb_zone_distance_volume(pos);
+                    self.override_radio().write(true);
+                    0x9D
+                }
+                8 => 0xA5,
+                12 => 0xA8,
+                15 => 0xA4,
+                17 => 0x92,
+                19 => 0x8A,
+                20 => 0x88,
+                21 => 0x87,
+                23 => 0x94,
+                24 => 0x9F,
+                25 => 0x9E,
+                26 => 0x9A,
+                28 | 29 => 0x93,
+                34 => 0xA2,
+                36 => 0x9B,
+                37 => {
+                    self.start_ambience_at_beginning().write(true);
+                    0x90
+                }
+                39 => 0xA3,
+                41 => {
+                    self.override_radio().write(true);
+                    0xA9
+                }
+                44 => 0x98,
+                48 => 0x89,
+                50 => 0xAD,
+                51 => 0x9C,
+                64 => 0x97,
+                66 => 0xAA,
+                67 => 0xAB,
+                30 => {
+                    self.ambience_radio_station().write(stats_find_most_favorite_radio_station() as u8);
+                    -1
+                }
+                52..=62 => {
+                    self.ambience_radio_station().write((zone - 51) as u8);
+                    -1
+                }
+                _ => -1,
+            };
         }
-        return;
-    }
-    if prev_station >= 0 {
-        if engine_is_radio_on(eng) != 0 {
-            engine_stop_radio(eng, GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
+        // radio (0x4D718C)
+        let eng = audio_engine();
+        let st = self.ambience_radio_station().read() as i8;
+        if st >= 0 {
+            if AudioEngine::from(eng).is_radio_on() == 0 {
+                engine_start_radio(eng.into(), u32::from(st as u8), 2);
+            } else if engine_get_current_radio_station_id(eng.into()) as u8 != st as u8 {
+                AudioEngine::from(eng).stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
+            }
+            return;
         }
-        return;
-    }
-    if engine_is_radio_on(eng) != 0 {
-        if rd::<u8>(this, 0) != 0 {
-            engine_stop_radio(eng, GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
-            engine_report_frontend_audio_event(eng, 0x23, f32::from_bits(0), f32::from_bits(0x3F80_0000));
+        if prev_station >= 0 {
+            if AudioEngine::from(eng).is_radio_on() != 0 {
+                AudioEngine::from(eng).stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
+            }
+            return;
         }
-        wr::<u8>(this, 1, rd::<u8>(this, 0));
-        return;
-    }
-    if track >= 0 {
-        // a track (0x4D7250)
-        let status = rd::<i32>(this, 8);
-        if track == rd::<i32>(this, 0xC) {
+        if AudioEngine::from(eng).is_radio_on() != 0 {
+            if self.override_radio().read() {
+                AudioEngine::from(eng).stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
+                engine_report_frontend_audio_event(eng.into(), 0x23, f32::from_bits(0), f32::from_bits(0x3F80_0000));
+            }
+            self.last_ambience_overrode_radio().write_raw(self.override_radio().read_raw());
+            return;
+        }
+        if track >= 0 {
+            // a track (0x4D7250)
+            let status = rd::<i32>(self.into(), 8);
+            if track == self.special_mission_ambience_track_id().read() {
+                if status == 8 {
+                    self.requested_settings().track_id().write(track);
+                    wr::<i32>(self.into(), 8, 0);
+                    self.volume().write(-2.0);
+                    self.freq_factor().write(1.0);
+                } else if self.requested_settings().track_id().read() != track {
+                    self.stop_ambience_track();
+                }
+                return;
+            }
             if status == 8 {
-                wr::<i32>(this, 0x20, track);
-                wr::<i32>(this, 8, 0);
-                wr::<f32>(this, 0x18, -2.0);
-                wr::<f32>(this, 0x1C, 1.0);
-            } else if rd::<i32>(this, 0x20) != track {
-                amb_stop_ambience_track(this);
+                self.requested_settings().track_id().write(track);
+                wr::<i32>(self.into(), 8, 0);
+                self.volume().write(-34.0);
+                self.freq_factor().write(1.0);
+                return;
+            }
+            if self.requested_settings().track_id().read() == track {
+                let v = x(self.volume().read()).fadd_m(1.0);
+                let v = if v.fcom(x(volume)) == Cmp::Less {
+                    v
+                } else {
+                    x(volume)
+                };
+                self.volume().write(v.to_f32());
+            } else {
+                amb_fade_out(self.into());
             }
             return;
         }
-        if status == 8 {
-            wr::<i32>(this, 0x20, track);
-            wr::<i32>(this, 8, 0);
-            wr::<f32>(this, 0x18, -34.0);
-            wr::<f32>(this, 0x1C, 1.0);
+        // no track: water / riots (0x4D72E0)
+        let freq_target: f32;
+        let water = if x(g::<f32>(WEATHER_UNDER_WATERNESS).read()).fcom(x(0.5)).c0() {
+            let t = x(camera_pos_z()).fsub_m(g::<f32>(0xB6F110).read());
+            let d = g::<f32>(0xB6F10C).read();
+            let r = x(d)
+                .fmul_m(d)
+                .fadd(t.fmul(t))
+                .fsqrt()
+                .fmul_m(f32::from_bits(0x3F12_4925))
+                .to_f32();
+            volume = X87::from_f64_exact(f64::from(env_distance_attenuation_st0(r)))
+                .fsub_m(12.0)
+                .to_f32();
+            freq_target = 1.0;
+            x(volume).fcom(x(-34.0)) == Cmp::Greater
+        } else {
+            volume = 14.0;
+            freq_target = 0.0625;
+            true
+        };
+        let status = rd::<i32>(self.into(), 8);
+        if water {
+            // 0x4D7370
+            if status == 8 {
+                self.requested_settings().track_id().write(0xAE);
+                wr::<i32>(self.into(), 8, 0);
+                self.volume().write(-34.0);
+                let shallow = x(g::<f32>(WEATHER_UNDER_WATERNESS).read()).fcom(x(0.5)).c0();
+                self.freq_factor().write(if shallow { 1.0 } else { 0.0625 });
+            } else if self.requested_settings().track_id().read() != 0xAE {
+                amb_fade_out(self.into());
+            } else {
+                amb_step_toward(self.into(), 0x18, volume, 1.0);
+            }
+            amb_step_toward(self.into(), 0x1C, freq_target, 0.25);
             return;
         }
-        if rd::<i32>(this, 0x20) == track {
-            let v = x(rd::<f32>(this, 0x18)).fadd_m(1.0);
-            let v = if v.fcom(x(volume)) == Cmp::Less {
-                v
+        // 0x4D7494
+        if la_riots_active_here() != 0 && g::<i32>(GAME_CURR_AREA).read() == 0 {
+            if rd::<i32>(self.into(), 8) == 8 {
+                wr::<i32>(self.into(), 8, 0);
+                self.requested_settings().track_id().write(0xA6);
+                self.volume().write(-34.0);
+                self.freq_factor().write(1.0);
+            } else if self.requested_settings().track_id().read() == 0xA6 {
+                let v = x(self.volume().read()).fadd_m(1.0);
+                let v = if v.fcom(x(-12.0)) == Cmp::Less {
+                    v
+                } else {
+                    x(-12.0)
+                };
+                self.volume().write(v.to_f32());
             } else {
-                x(volume)
-            };
-            wr::<f32>(this, 0x18, v.to_f32());
-        } else {
-            amb_fade_out(this);
-        }
-        return;
-    }
-    // no track: water / riots (0x4D72E0)
-    let freq_target: f32;
-    let water = if x(g::<f32>(WEATHER_UNDER_WATERNESS).read()).fcom(x(0.5)).c0() {
-        let t = x(camera_pos_z()).fsub_m(g::<f32>(0xB6F110).read());
-        let d = g::<f32>(0xB6F10C).read();
-        let r = x(d)
-            .fmul_m(d)
-            .fadd(t.fmul(t))
-            .fsqrt()
-            .fmul_m(f32::from_bits(0x3F12_4925))
-            .to_f32();
-        volume = X87::from_f64_exact(f64::from(env_distance_attenuation_st0(r)))
-            .fsub_m(12.0)
-            .to_f32();
-        freq_target = 1.0;
-        x(volume).fcom(x(-34.0)) == Cmp::Greater
-    } else {
-        volume = 14.0;
-        freq_target = 0.0625;
-        true
-    };
-    let status = rd::<i32>(this, 8);
-    if water {
-        // 0x4D7370
-        if status == 8 {
-            wr::<i32>(this, 0x20, 0xAE);
-            wr::<i32>(this, 8, 0);
-            wr::<f32>(this, 0x18, -34.0);
-            let shallow = x(g::<f32>(WEATHER_UNDER_WATERNESS).read()).fcom(x(0.5)).c0();
-            wr::<f32>(this, 0x1C, if shallow { 1.0 } else { 0.0625 });
-        } else if rd::<i32>(this, 0x20) != 0xAE {
-            amb_fade_out(this);
-        } else {
-            amb_step_toward(this, 0x18, volume, 1.0);
-        }
-        amb_step_toward(this, 0x1C, freq_target, 0.25);
-        return;
-    }
-    // 0x4D7494
-    if la_riots_active_here() != 0 && g::<i32>(GAME_CURR_AREA).read() == 0 {
-        if rd::<i32>(this, 8) == 8 {
-            wr::<i32>(this, 8, 0);
-            wr::<i32>(this, 0x20, 0xA6);
-            wr::<f32>(this, 0x18, -34.0);
-            wr::<f32>(this, 0x1C, 1.0);
-        } else if rd::<i32>(this, 0x20) == 0xA6 {
-            let v = x(rd::<f32>(this, 0x18)).fadd_m(1.0);
-            let v = if v.fcom(x(-12.0)) == Cmp::Less {
-                v
-            } else {
-                x(-12.0)
-            };
-            wr::<f32>(this, 0x18, v.to_f32());
-        } else {
-            amb_fade_out(this);
-        }
-        return;
-    }
-    if rd::<i32>(this, 8) == 8 {
-        return;
-    }
-    if rd::<i32>(this, 0x20) == 0xAE {
-        if x(volume).fcom(x(-40.0)) == Cmp::Less {
-            amb_stop_ambience_track(this);
-        }
-        wr::<f32>(this, 0x18, -100.0);
-        wr::<f32>(this, 0x1C, 1.0);
-        return;
-    }
-    if is_sandstorm {
-        let cur = rd::<f32>(this, 0x18);
-        if x(cur).fcom(x(-40.0)) == Cmp::Greater {
-            wr::<f32>(this, 0x1C, 1.0);
-            wr::<f32>(this, 0x18, x(cur).fsub_m(0.4).to_f32());
+                amb_fade_out(self.into());
+            }
             return;
         }
+        if rd::<i32>(self.into(), 8) == 8 {
+            return;
+        }
+        if self.requested_settings().track_id().read() == 0xAE {
+            if x(volume).fcom(x(-40.0)) == Cmp::Less {
+                self.stop_ambience_track();
+            }
+            self.volume().write(-100.0);
+            self.freq_factor().write(1.0);
+            return;
+        }
+        if is_sandstorm {
+            let cur = self.volume().read();
+            if x(cur).fcom(x(-40.0)) == Cmp::Greater {
+                self.freq_factor().write(1.0);
+                self.volume().write(x(cur).fsub_m(0.4).to_f32());
+                return;
+            }
+        }
+        self.stop_ambience_track();
+        if self.last_ambience_overrode_radio().read() || AudioEngine::from(eng).is_vehicle_radio_active() != 0 {
+            let station = engine_get_current_radio_station_id(eng.into());
+            engine_start_radio(eng.into(), station, 0);
+        }
+        self.freq_factor().write(1.0);
     }
-    amb_stop_ambience_track(this);
-    if rd::<u8>(this, 1) != 0 || engine_is_vehicle_radio_active(eng) != 0 {
-        let station = engine_get_current_radio_station_id(eng);
-        engine_start_radio(eng, station, 0);
-    }
-    wr::<f32>(this, 0x1C, 1.0);
 }
 
 // ---- CAEAudioHardware::RescaleChannelVolumes (AudioLog10 + _CIpow) --------------------------------------
@@ -457,196 +460,184 @@ fn ci_pow(base: f64, exp: X87) -> X87 {
     crate::port4_hw::ci_pow(base, exp)
 }
 
-/// `CAEAudioHardware::RescaleChannelVolumes()` (0x4D8990), from the bytes. Per channel slot `i < +0x8E`
-/// (flags word `+6 + 2i`, dB volume `+0x110 + 4i`, linear volume `+0x210 + 4i`, frequency factor `+0x310 + 4i`,
-/// channel `+0xE64 + 4i`):
-/// 1. the loudest playing volume overall (`maxA`, its flag bit 7 -> `flagA`) and among flag-1 slots (`maxB`,
-///    `flagB`), both from 0.0; a slot without a playing channel gets -100 dB;
-/// 2. each maximum below last frame's (+0x42C / +0x428) decays from it by 0.5 dB (previous flag set: the flag
-///    becomes 1) or 1.2 dB when that is louder;
-/// 3. volumes relative to the maximum (flag 4: `min(vol, 0)`; flag 1: `- maxB`; else `- maxA`), linear
-///    `10 ^ (vol * 0.05)` (CRT `_CIpow`); flag-2 linear volumes summed (`sum2`, from the unrounded power), the
-///    others summed (`sum1`; flag 0x40 with a playing channel: scaled by the remaining play time
-///    `(len - pos) / len`, clamped to 0..linear);
-/// 4. the maxima and flags stored; `scale = (6.4 - sum2 * 0.8) * 16383 / sum1` (0 when `sum1 == 0`, at most
-///    16383);
-/// 5. linear volumes: flag 2 `* 16383`, else `* scale`; `* (+0x418 * +0x410)` (flag 0x10) or
-///    `* (+0x41C * +0x414)`; `* +0x420` (flag 0x20) or `* +0x424`; each channel's volume set to
-///    `AudioLog10(lin * 6.1038882e-5) * 20` dB (-100 dB for 0) and its frequency factor (+0x310) passed on.
-#[hook(addr = 0x4D8990, conv = thiscall, name = "CAEAudioHardware::RescaleChannelVolumes", expect = "83 EC 24 53 55 56 57 8B")]
-pub fn hw_rescale_channel_volumes(this: GPtr<u8>) {
-    use sa_math::x87::Cmp;
-    let n = || i32::from(rd::<u16>(this, 0x8E));
-    let ch_at = |i: i32| rd::<GPtr<u8>>(this, 0xE64 + 4 * i as isize);
-    let vol_off = |i: i32| 0x110 + 4 * i as isize;
-    let lin_off = |i: i32| 0x210 + 4 * i as isize;
-    let flags = |i: i32| rd::<u16>(this, 6 + 2 * i as isize);
-    let (mut max_a, mut max_b) = (0.0f32, 0.0f32);
-    let (mut flag_a, mut flag_b) = (0u8, 0u8);
-    let (mut sum1, mut sum2) = (0.0f32, 0.0f32);
-    let mut i = 0;
-    while i < n() {
-        let ch = ch_at(i);
-        if !ch.is_null() && channel_get_play_time(ch) != -1 {
-            let v = rd::<f32>(this, vol_off(i));
-            if x(v).fcom(x(max_a)) == Cmp::Greater {
-                max_a = v;
-                flag_a = ((flags(i) as u8) >> 7) & 1;
-            }
-            let f = flags(i);
-            let v = rd::<f32>(this, vol_off(i));
-            if f & 1 != 0 && x(v).fcom(x(max_b)) == Cmp::Greater {
-                max_b = v;
-                flag_b = ((f >> 7) & 1) as u8;
-            }
-        } else {
-            wr::<f32>(this, vol_off(i), -100.0);
-        }
-        i += 1;
-    }
-    // decay of the maxima (0x4D8A53)
-    let decay = |max: &mut f32, flag: &mut u8, prev_off: isize, prev_flag_off: isize| {
-        let prev = rd::<f32>(this, prev_off);
-        if x(*max).fcom(x(prev)) != Cmp::Less {
-            return;
-        }
-        let soft = rd::<u8>(this, prev_flag_off) != 0;
-        let v = x(prev).fsub_m(if soft { 0.5 } else { f32::from_bits(0x3F99_999A) });
-        if v.fcom(x(*max)) == Cmp::Greater {
-            *max = v.to_f32();
-            if soft {
-                *flag = 1;
-            }
-        }
-    };
-    decay(&mut max_a, &mut flag_a, 0x42C, 3);
-    decay(&mut max_b, &mut flag_b, 0x428, 2);
-    // relative and linear volumes (0x4D8AF9)
-    let mut i = 0;
-    while i < n() {
-        let f = flags(i);
-        let v = rd::<f32>(this, vol_off(i));
-        let rel = if f & 4 != 0 {
-            if x(v).fcom(X87::zero()) == Cmp::Less {
-                x(v)
-            } else {
-                X87::zero()
-            }
-        } else if f & 1 != 0 {
-            x(v).fsub_m(max_b)
-        } else {
-            x(v).fsub_m(max_a)
-        };
-        let rel = rel.to_f32();
-        wr::<f32>(this, vol_off(i), rel);
-        let p = ci_pow(10.0, x(rel).fmul_m(0.05));
-        let lin = p.to_f32();
-        wr::<f32>(this, lin_off(i), lin);
-        if f & 2 != 0 {
-            sum2 = p.fadd_m(sum2).to_f32();
-        } else {
+#[hook]
+impl AeAudioHardware {
+    /// , from the bytes. Per channel slot `i < +0x8E` (flags word `+6 + 2i`, dB volume `+0x110 + 4i`,
+    /// linear volume `+0x210 + 4i`, frequency factor `+0x310 + 4i`, channel `+0xE64 + 4i`): 1. the loudest
+    /// playing volume overall (`maxA`, its flag bit 7 -> `flagA`) and among flag-1 slots (`maxB`, `flagB`),
+    /// both from 0.0; a slot without a playing channel gets -100 dB; 2. each maximum below last frame's
+    /// (+0x42C / +0x428) decays from it by 0.5 dB (previous flag set: the flag becomes 1) or 1.2 dB when
+    /// that is louder; 3. volumes relative to the maximum (flag 4: `min(vol, 0)`; flag 1: `- maxB`; else `-
+    /// maxA`), linear `10 ^ (vol * 0.05)` (CRT `_CIpow`); flag-2 linear volumes summed (`sum2`, from the
+    /// unrounded power), the others summed (`sum1`; flag 0x40 with a playing channel: scaled by the
+    /// remaining play time `(len - pos) / len`, clamped to 0..linear); 4. the maxima and flags stored;
+    /// `scale = (6.4 - sum2 * 0.8) * 16383 / sum1` (0 when `sum1 == 0`, at most 16383); 5. linear volumes:
+    /// flag 2 `* 16383`, else `* scale`; `* (+0x418 * +0x410)` (flag 0x10) or `* (+0x41C * +0x414)`; `*
+    /// +0x420` (flag 0x20) or `* +0x424`; each channel's volume set to `AudioLog10(lin * 6.1038882e-5) *
+    /// 20` dB (-100 dB for 0) and its frequency factor (+0x310) passed on.
+    #[hook(addr = 0x4D8990, conv = thiscall, name = "CAEAudioHardware::RescaleChannelVolumes", expect = "83 EC 24 53 55 56 57 8B")]
+    pub fn rescale_channel_volumes(self) {
+        use sa_math::x87::Cmp;
+        let n = || i32::from(self.num_channels().read());
+        let ch_at = |i: i32| rd::<GPtr<u8>>(self.into(), 0xE64 + 4 * i as isize);
+        let vol_off = |i: i32| 0x110 + 4 * i as isize;
+        let lin_off = |i: i32| 0x210 + 4 * i as isize;
+        let flags = |i: i32| rd::<u16>(self.into(), 6 + 2 * i as isize);
+        let (mut max_a, mut max_b) = (0.0f32, 0.0f32);
+        let (mut flag_a, mut flag_b) = (0u8, 0u8);
+        let (mut sum1, mut sum2) = (0.0f32, 0.0f32);
+        let mut i = 0;
+        while i < n() {
             let ch = ch_at(i);
-            let add = if f & 0x40 != 0 && !ch.is_null() && channel_get_play_time(ch) >= 0 {
-                let len = i32::from(channel_get_length(ch) as u16 as i16);
-                let left = len.wrapping_sub(channel_get_play_time(ch));
-                let r = X87::from_i32(left).fmul_m(lin).fdiv(X87::from_i32(len));
-                if r.fcom(X87::zero()) == Cmp::Less {
-                    X87::zero()
-                } else if r.fcom(x(lin)) == Cmp::Greater {
-                    x(lin)
-                } else {
-                    r
+            if !ch.is_null() && channel_get_play_time(ch) != -1 {
+                let v = rd::<f32>(self.into(), vol_off(i));
+                if x(v).fcom(x(max_a)) == Cmp::Greater {
+                    max_a = v;
+                    flag_a = ((flags(i) as u8) >> 7) & 1;
                 }
-                .fadd_m(sum1)
+                let f = flags(i);
+                let v = rd::<f32>(self.into(), vol_off(i));
+                if f & 1 != 0 && x(v).fcom(x(max_b)) == Cmp::Greater {
+                    max_b = v;
+                    flag_b = ((f >> 7) & 1) as u8;
+                }
             } else {
-                x(sum1).fadd_m(lin)
-            };
-            sum1 = add.to_f32();
-        }
-        i += 1;
-    }
-    wr::<f32>(this, 0x42C, max_a);
-    wr::<f32>(this, 0x428, max_b);
-    wr::<u8>(this, 2, flag_b);
-    wr::<u8>(this, 3, flag_a);
-    const FULL: f32 = 16383.0;
-    let scale = if x(sum1).fcom(X87::zero()) == Cmp::Equal {
-        0.0
-    } else {
-        // `fst` stores the f32; the compare uses ST0
-        let s = x(sum2)
-            .fmul_m(0.8)
-            .fsubr_m(f32::from_bits(0x40CC_CCCD))
-            .fmul_m(FULL)
-            .fdiv_m(sum1);
-        if s.fcom(x(FULL)) == Cmp::Greater {
-            FULL
-        } else {
-            s.to_f32()
-        }
-    };
-    // per-channel volume (0x4D8CAC)
-    let mut i = 0;
-    while i < n() {
-        let f = flags(i);
-        let lo = lin_off(i);
-        let lin = rd::<f32>(this, lo);
-        let v = if f & 2 != 0 {
-            x(lin).fmul_m(FULL)
-        } else {
-            x(scale).fmul_m(lin)
-        };
-        wr::<f32>(this, lo, v.to_f32());
-        let m = if f & 0x10 != 0 {
-            x(rd::<f32>(this, 0x418)).fmul_m(rd::<f32>(this, 0x410))
-        } else {
-            x(rd::<f32>(this, 0x41C)).fmul_m(rd::<f32>(this, 0x414))
-        };
-        wr::<f32>(this, lo, m.fmul_m(rd::<f32>(this, lo)).to_f32());
-        let m = x(rd::<f32>(this, if f & 0x20 != 0 { 0x420 } else { 0x424 }));
-        wr::<f32>(this, lo, m.fmul_m(rd::<f32>(this, lo)).to_f32());
-        let ch = ch_at(i);
-        if !ch.is_null() {
-            let lin = rd::<f32>(this, lo);
-            if x(lin).fcom(X87::zero()) == Cmp::Equal {
-                channel_set_volume(ch, 0xC2C8_0000);
-            } else {
-                let arg = x(lin).fmul_m(f32::from_bits(0x3880_0200)).to_f32();
-                let db = crate::utility::audio_log10(arg).fmul_m(20.0).to_f32();
-                channel_set_volume(ch, db.to_bits());
+                wr::<f32>(self.into(), vol_off(i), -100.0);
             }
-            channel_set_frequency_scaling_factor(ch, rd::<u32>(this, lo + 0x100));
+            i += 1;
         }
-        i += 1;
+        // decay of the maxima (0x4D8A53)
+        let decay = |max: &mut f32, flag: &mut u8, prev_off: isize, prev_flag_off: isize| {
+            let prev = rd::<f32>(self.into(), prev_off);
+            if x(*max).fcom(x(prev)) != Cmp::Less {
+                return;
+            }
+            let soft = rd::<u8>(self.into(), prev_flag_off) != 0;
+            let v = x(prev).fsub_m(if soft { 0.5 } else { f32::from_bits(0x3F99_999A) });
+            if v.fcom(x(*max)) == Cmp::Greater {
+                *max = v.to_f32();
+                if soft {
+                    *flag = 1;
+                }
+            }
+        };
+        decay(&mut max_a, &mut flag_a, 0x42C, 3);
+        decay(&mut max_b, &mut flag_b, 0x428, 2);
+        // relative and linear volumes (0x4D8AF9)
+        let mut i = 0;
+        while i < n() {
+            let f = flags(i);
+            let v = rd::<f32>(self.into(), vol_off(i));
+            let rel = if f & 4 != 0 {
+                if x(v).fcom(X87::zero()) == Cmp::Less {
+                    x(v)
+                } else {
+                    X87::zero()
+                }
+            } else if f & 1 != 0 {
+                x(v).fsub_m(max_b)
+            } else {
+                x(v).fsub_m(max_a)
+            };
+            let rel = rel.to_f32();
+            wr::<f32>(self.into(), vol_off(i), rel);
+            let p = ci_pow(10.0, x(rel).fmul_m(0.05));
+            let lin = p.to_f32();
+            wr::<f32>(self.into(), lin_off(i), lin);
+            if f & 2 != 0 {
+                sum2 = p.fadd_m(sum2).to_f32();
+            } else {
+                let ch = ch_at(i);
+                let add = if f & 0x40 != 0 && !ch.is_null() && channel_get_play_time(ch) >= 0 {
+                    let len = i32::from(channel_get_length(ch) as u16 as i16);
+                    let left = len.wrapping_sub(channel_get_play_time(ch));
+                    let r = X87::from_i32(left).fmul_m(lin).fdiv(X87::from_i32(len));
+                    if r.fcom(X87::zero()) == Cmp::Less {
+                        X87::zero()
+                    } else if r.fcom(x(lin)) == Cmp::Greater {
+                        x(lin)
+                    } else {
+                        r
+                    }
+                    .fadd_m(sum1)
+                } else {
+                    x(sum1).fadd_m(lin)
+                };
+                sum1 = add.to_f32();
+            }
+            i += 1;
+        }
+        self.prev_max_volume_global().write(max_a);
+        self.prev_max_volume_secondary().write(max_b);
+        self.prev_max_secondary_slow_fadeout().write_raw(flag_b);
+        self.prev_max_global_slow_fadeout().write_raw(flag_a);
+        const FULL: f32 = 16383.0;
+        let scale = if x(sum1).fcom(X87::zero()) == Cmp::Equal {
+            0.0
+        } else {
+            // `fst` stores the f32; the compare uses ST0
+            let s = x(sum2)
+                .fmul_m(0.8)
+                .fsubr_m(f32::from_bits(0x40CC_CCCD))
+                .fmul_m(FULL)
+                .fdiv_m(sum1);
+            if s.fcom(x(FULL)) == Cmp::Greater {
+                FULL
+            } else {
+                s.to_f32()
+            }
+        };
+        // per-channel volume (0x4D8CAC)
+        let mut i = 0;
+        while i < n() {
+            let f = flags(i);
+            let lo = lin_off(i);
+            let lin = rd::<f32>(self.into(), lo);
+            let v = if f & 2 != 0 {
+                x(lin).fmul_m(FULL)
+            } else {
+                x(scale).fmul_m(lin)
+            };
+            wr::<f32>(self.into(), lo, v.to_f32());
+            let m = if f & 0x10 != 0 {
+                x(self.music_fader_scaling_factor().read()).fmul_m(self.music_master_scaling_factor().read())
+            } else {
+                x(self.effects_fader_scaling_factor().read()).fmul_m(self.effect_master_scaling_factor().read())
+            };
+            wr::<f32>(self.into(), lo, m.fmul_m(rd::<f32>(self.into(), lo)).to_f32());
+            let m = x(rd::<f32>(self.into(), if f & 0x20 != 0 { 0x420 } else { 0x424 }));
+            wr::<f32>(self.into(), lo, m.fmul_m(rd::<f32>(self.into(), lo)).to_f32());
+            let ch = ch_at(i);
+            if !ch.is_null() {
+                let lin = rd::<f32>(self.into(), lo);
+                if x(lin).fcom(X87::zero()) == Cmp::Equal {
+                    channel_set_volume(ch, 0xC2C8_0000);
+                } else {
+                    let arg = x(lin).fmul_m(f32::from_bits(0x3880_0200)).to_f32();
+                    let db = crate::utility::audio_log10(arg).fmul_m(20.0).to_f32();
+                    channel_set_volume(ch, db.to_bits());
+                }
+                channel_set_frequency_scaling_factor(ch, rd::<u32>(self.into(), lo + 0x100));
+            }
+            i += 1;
+        }
     }
 }
 
 // ---- CAERadioTrackManager::UpdateRadioVolumes (fyl2x at 0x4EA1CB / 0x4EA206) ----------------------------
-
-use crate::bindings::engine_is_ambience_radio_active;
 use crate::bindings::hw_set_channel_volume;
 use sa_core::bindings::timer_get_is_slow_motion_active;
 use sa_world::bindings::audio_is_mission_audio_sample_finished as engine_is_mission_audio_sample_finished;
-orig! {
-    /// `CAEAudioHardware::GetEffectsMasterScalingFactor()` (0x4D9570), ST0 (`fld [ecx+0x414]`)
-    fn hw_get_effects_master_scaling_factor_st0(hw: GPtr<u8>) -> f64 = thiscall 0x4D9570 => unported;
-    /// `CAEAudioHardware::GetMusicMasterScalingFactor()` (0x4D9580), ST0 (`fld [ecx+0x410]`)
-    fn hw_get_music_master_scaling_factor_st0(hw: GPtr<u8>) -> f64 = thiscall 0x4D9580 => unported;
-    /// `CAudioEngine::GetMissionAudioEvent(uint8 slot)` (0x5072D0): the caller compares the whole EAX with 0xFFFF
-    fn engine_get_mission_audio_event(e: GPtr<u8>, slot: u32) -> u32 = thiscall 0x5072D0 => unported;
-    /// `CAudioEngine::GetMissionAudioPosition(uint8 slot)` (0x5072E0)
-    fn engine_get_mission_audio_position(e: GPtr<u8>, slot: u32) -> GPtr<u8> = thiscall 0x5072E0 => unported;
-}
 
 /// The radio duck volume `min(lg2 * log2(effects / music) * 20 - 9, 0)` (0x4EA1AB..): `effects` is stored as an
 /// f32 first; when the value is negative both factors are read again and it is recomputed (the bytes call the
 /// getters twice), the 64-bit FYL2X result feeding `* 20` directly.
 fn radio_duck_volume() -> X87 {
     use sa_math::x87::Cmp;
-    let hw = g::<u8>(crate::common::AE_AUDIO_HARDWARE);
+    let hw = audio_hardware();
     let calc = || {
-        let eff = X87::from_f64_exact(hw_get_effects_master_scaling_factor_st0(hw)).to_f32();
-        let q = X87::from_f64_exact(hw_get_music_master_scaling_factor_st0(hw)).fdivr_m(eff);
+        let eff = AeAudioHardware::from(hw).get_effects_master_scaling_factor().to_f32();
+        let q = AeAudioHardware::from(hw).get_music_master_scaling_factor().fdivr_m(eff);
         X87::lg2().fyl2x(q).fmul_m(20.0).fsub_m(9.0)
     };
     if calc().fcom(X87::zero()) == Cmp::Less {
@@ -656,82 +647,86 @@ fn radio_duck_volume() -> X87 {
     }
 }
 
-/// `CAERadioTrackManager::UpdateRadioVolumes()` (0x4EA010), from the bytes: volume -4 dB; unless paused (user
-/// or code pause) with `+3` (enabled in pause mode): slow motion -100 dB, widescreen -16 dB, else with both
-/// master factors above 0: when `CAEPedSpeechAudioEntity::s_bForceAudible` (0xB613E4) is set, or a mission
-/// audio slot (0, 1) is playing an event (`!= 0xFFFF`) without a position or within 15 m of the camera, the
-/// duck volume is recomputed (`+0x80 = duck`, `+0x84 = -0.02 * duck`, volume = duck - 4); otherwise a negative
-/// `+0x80` fades back (`+0x80 = min(+0x80 + +0x84, 0)`, volume = that - 4). Then the ambience radio -20 dB; with
-/// the bass enhancer (+4) bass setting (+0xEA) 1 -2 dB, 2 +1.5 dB; `SetChannelVolume(+0x64, 0, volume, 0)`.
-/// gta-reversed differs: it skips the duck computation when force-audible is set (the bytes go straight to it).
-#[hook(addr = 0x4EA010, conv = thiscall, name = "CAERadioTrackManager::UpdateRadioVolumes", expect = "83 EC 10 A0 49 CB B7 00")]
-pub fn radio_update_radio_volumes(this: GPtr<u8>) {
-    use sa_math::x87::Cmp;
-    let hw = g::<u8>(crate::common::AE_AUDIO_HARDWARE);
-    let eng = g::<u8>(crate::common::AUDIO_ENGINE);
-    let mut volume: f32 = -4.0;
-    let paused = g::<u8>(0xB7CB49).read() != 0 || g::<u8>(0xB7CB48).read() != 0;
-    if !paused || rd::<u8>(this, 3) == 0 {
-        if timer_get_is_slow_motion_active() != 0 {
-            volume = -100.0;
-        } else if g::<u8>(0xB6F065).read() != 0 {
-            volume = -16.0;
-        } else if X87::from_f64_exact(hw_get_effects_master_scaling_factor_st0(hw)).fcom(X87::zero())
-            == Cmp::Greater
-            && X87::from_f64_exact(hw_get_music_master_scaling_factor_st0(hw)).fcom(X87::zero())
+#[hook]
+impl AeRadioTrackManager {
+    /// , from the bytes: volume -4 dB; unless paused (user or code pause) with `+3` (enabled in pause
+    /// mode): slow motion -100 dB, widescreen -16 dB, else with both master factors above 0: when
+    /// `CAEPedSpeechAudioEntity::s_bForceAudible` (0xB613E4) is set, or a mission audio slot (0, 1) is
+    /// playing an event (`!= 0xFFFF`) without a position or within 15 m of the camera, the duck volume is
+    /// recomputed (`+0x80 = duck`, `+0x84 = -0.02 * duck`, volume = duck - 4); otherwise a negative `+0x80`
+    /// fades back (`+0x80 = min(+0x80 + +0x84, 0)`, volume = that - 4). Then the ambience radio -20 dB;
+    /// with the bass enhancer (+4) bass setting (+0xEA) 1 -2 dB, 2 +1.5 dB; `SetChannelVolume(+0x64, 0,
+    /// volume, 0)`. gta-reversed differs: it skips the duck computation when force-audible is set (the
+    /// bytes go straight to it).
+    #[hook(addr = 0x4EA010, conv = thiscall, name = "CAERadioTrackManager::UpdateRadioVolumes", expect = "83 EC 10 A0 49 CB B7 00")]
+    pub fn update_radio_volumes(self) {
+        use sa_math::x87::Cmp;
+        let hw = audio_hardware();
+        let eng = audio_engine();
+        let mut volume: f32 = -4.0;
+        let paused = g::<u8>(0xB7CB49).read() != 0 || g::<u8>(0xB7CB48).read() != 0;
+        if !paused || !self.enabled_in_pause_mode().read() {
+            if timer_get_is_slow_motion_active() != 0 {
+                volume = -100.0;
+            } else if g::<u8>(0xB6F065).read() != 0 {
+                volume = -16.0;
+            } else if AeAudioHardware::from(hw).get_effects_master_scaling_factor().fcom(X87::zero())
                 == Cmp::Greater
-        {
-            let mut duck = g::<u8>(0xB613E4).read() != 0;
-            if !duck {
-                for slot in 0..2u32 {
-                    if engine_is_mission_audio_sample_finished(eng, slot) != 0
-                        || engine_get_mission_audio_event(eng, slot) == 0xFFFF
-                    {
-                        continue;
-                    }
-                    let pos = engine_get_mission_audio_position(eng, slot);
-                    if pos.is_null() {
-                        duck = true;
-                        break;
-                    }
-                    let mut rel = [0u32; 3];
-                    let relp: GPtr<u8> = GPtr::from_raw(rel.as_mut_ptr()).cast();
-                    env_position_relative_to_camera(relp, pos);
-                    let c = X87::from_f64_exact(vector_magnitude_st0(relp.cast::<u32>())).fcom(x(15.0));
-                    if c == Cmp::Less || c == Cmp::Equal {
-                        duck = true;
-                        break;
+                && AeAudioHardware::from(hw).get_music_master_scaling_factor().fcom(X87::zero())
+                    == Cmp::Greater
+            {
+                let mut duck = SPEECH_FORCE_AUDIBLE.get() != 0;
+                if !duck {
+                    for slot in 0..2u32 {
+                        if engine_is_mission_audio_sample_finished(eng.into(), slot) != 0
+                            || AudioEngine::from(eng).get_mission_audio_event(slot) == 0xFFFF
+                        {
+                            continue;
+                        }
+                        let pos = GPtr::<u8>::from_addr(AudioEngine::from(eng).get_mission_audio_position(slot) as usize);
+                        if pos.is_null() {
+                            duck = true;
+                            break;
+                        }
+                        let mut rel = [0u32; 3];
+                        let relp: GPtr<u8> = GPtr::from_raw(rel.as_mut_ptr()).cast();
+                        env_position_relative_to_camera(relp, pos);
+                        let c = X87::from_f64_exact(vector_magnitude_st0(relp.cast::<u32>())).fcom(x(15.0));
+                        if c == Cmp::Less || c == Cmp::Equal {
+                            duck = true;
+                            break;
+                        }
                     }
                 }
+                if duck {
+                    let d = radio_duck_volume();
+                    self.radio_ducked_volume().write(d.to_f32());
+                    self.radio_duck_fade_rate().write(x(-0.02).fmul(d).to_f32());
+                    volume = d.fsub_m(4.0).to_f32();
+                } else if x(self.radio_ducked_volume().read()).fcom(X87::zero()) == Cmp::Less {
+                    let v = x(self.radio_duck_fade_rate().read()).fadd_m(self.radio_ducked_volume().read());
+                    let v = if v.fcom(X87::zero()) == Cmp::Less {
+                        v
+                    } else {
+                        X87::zero()
+                    };
+                    self.radio_ducked_volume().write(v.to_f32());
+                    volume = v.fsub_m(4.0).to_f32();
+                }
             }
-            if duck {
-                let d = radio_duck_volume();
-                wr::<f32>(this, 0x80, d.to_f32());
-                wr::<f32>(this, 0x84, x(-0.02).fmul(d).to_f32());
-                volume = d.fsub_m(4.0).to_f32();
-            } else if x(rd::<f32>(this, 0x80)).fcom(X87::zero()) == Cmp::Less {
-                let v = x(rd::<f32>(this, 0x84)).fadd_m(rd::<f32>(this, 0x80));
-                let v = if v.fcom(X87::zero()) == Cmp::Less {
-                    v
-                } else {
-                    X87::zero()
-                };
-                wr::<f32>(this, 0x80, v.to_f32());
-                volume = v.fsub_m(4.0).to_f32();
+            if AudioEngine::from(eng).is_ambience_radio_active() != 0 {
+                volume = x(volume).fsub_m(20.0).to_f32();
             }
         }
-        if engine_is_ambience_radio_active(eng) != 0 {
-            volume = x(volume).fsub_m(20.0).to_f32();
+        if self.bass_enhance().read() {
+            match self.active_settings().bass_setting().read() as i8 {
+                1 => volume = x(volume).fsub_m(2.0).to_f32(),
+                2 => volume = x(volume).fadd_m(1.5).to_f32(),
+                _ => {}
+            }
         }
+        hw_set_channel_volume(hw.ptr().addr() as u32, u32::from(rd::<u16>(self.into(), 0x64)), 0, volume.to_bits(), 0);
     }
-    if rd::<u8>(this, 4) != 0 {
-        match rd::<i8>(this, 0xEA) {
-            1 => volume = x(volume).fsub_m(2.0).to_f32(),
-            2 => volume = x(volume).fadd_m(1.5).to_f32(),
-            _ => {}
-        }
-    }
-    hw_set_channel_volume(hw.addr() as u32, u32::from(rd::<u16>(this, 0x64)), 0, volume.to_bits(), 0);
 }
 
 // ---- CAEAudioEnvironment::GetPositionRelativeToCamera(CVector*, const CVector*) -------------------------
@@ -749,14 +744,14 @@ use sa_core::bindings::matrix_assign as matrix_copy_ctor;
 /// destroyed). The bytes reuse the `pos` argument slot for `d.z` (f32); the port leaves the same value there
 /// (`footprint`), the caller's slot being compared by L2. Dot products in the bytes' order (x87, 24-bit).
 #[hook(addr = 0x4D80B0, conv = cdecl, name = "CAEAudioEnvironment::GetPositionRelativeToCamera-vec", expect = "6A FF 68 F8 BD 83 00", footprint = 0x1000)]
-pub fn env_get_position_relative_to_camera(out: GPtr<u8>, pos: GPtr<u8>) {
+pub fn env_get_position_relative_to_camera(out: Vector, pos: Vector) {
     use sa_core::abi::{Fp, stack_footprint};
     use sa_math::x87::Cmp;
     let mut m = [0u32; 0x12];
-    let mp: GPtr<u8> = GPtr::from_raw(m.as_mut_ptr()).cast();
+    let mp = Matrix::from(GPtr::from_raw(m.as_mut_ptr()).cast::<u8>());
     if !pos.is_null() {
         let mode = {
-            let active = u32::from(g::<u8>(0xB6F081).read());
+            let active = u32::from(CAMERA_ACTIVE_CAM.get());
             i32::from(g::<i16>((0xB6F1A8 + active * 0x238) as usize).read())
         };
         let cam_pos = || {
@@ -769,34 +764,34 @@ pub fn env_get_position_relative_to_camera(out: GPtr<u8>, pos: GPtr<u8>) {
         };
         let (cx, cy, cz);
         if (7..=8).contains(&mode) || mode == 16 {
-            matrix_copy_ctor(mp, g(0xB6F99C));
-            let k = g::<f32>(0x8AC26C).read();
-            let a = x(rd::<f32>(mp, 0x18)).fmul_m(k);
-            let ty = x(rd::<f32>(mp, 0x14)).fmul_m(k).to_f32();
-            let tx = x(rd::<f32>(mp, 0x10)).fmul_m(k).to_f32();
+            matrix_copy_ctor(mp.into(), g(0xB6F99C));
+            let k = TWO.get();
+            let a = x(mp.forward().z().read()).fmul_m(k);
+            let ty = x(mp.forward().y().read()).fmul_m(k).to_f32();
+            let tx = x(mp.forward().x().read()).fmul_m(k).to_f32();
             let c = cam_pos();
             cz = a.fsubr_m(rd::<f32>(c, 8));
             cy = x(rd::<f32>(c, 4)).fsub_m(ty);
             cx = x(rd::<f32>(c, 0)).fsub_m(tx).to_f32();
         } else {
             let ped = find_player_ped(-1);
-            let d0 = g::<f32>(0x8AC268).read();
+            let d0 = HALF_8AC268.get();
             let dist = if ped.is_null() {
                 x(d0)
             } else {
                 let c = cam_pos();
                 let pm = rd::<u32>(ped, 0x14);
-                let p = if pm != 0 {
+                let p = Vector::from(if pm != 0 {
                     g::<u8>(pm.wrapping_add(0x30) as usize)
                 } else {
                     ped.byte_add(4)
-                };
-                let dz = x(rd::<f32>(p, 8)).fsub_m(rd::<f32>(c, 8));
-                let dy = x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(c, 4));
-                let dx = x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(c, 0));
+                });
+                let dz = x(p.z().read()).fsub_m(rd::<f32>(c, 8));
+                let dy = x(p.y().read()).fsub_m(rd::<f32>(c, 4));
+                let dx = x(p.x().read()).fsub_m(rd::<f32>(c, 0));
                 dx.fmul(dx).fadd(dy.fmul(dy)).fadd(dz.fmul(dz)).fsqrt()
             };
-            let max = g::<f32>(0x8AC264).read();
+            let max = HALF.get();
             let v = dist.fsub_m(d0);
             let below = v.fcom(x(max)) == Cmp::Less;
             let c = if below { v } else { x(max) };
@@ -807,50 +802,39 @@ pub fn env_get_position_relative_to_camera(out: GPtr<u8>, pos: GPtr<u8>) {
             } else {
                 max
             };
-            matrix_copy_ctor(mp, g(0xB6F99C));
-            let a = x(rd::<f32>(mp, 0x18)).fmul_m(s);
-            let ty = x(rd::<f32>(mp, 0x14)).fmul_m(s).to_f32();
-            let tx = x(rd::<f32>(mp, 0x10)).fmul_m(s).to_f32();
+            matrix_copy_ctor(mp.into(), g(0xB6F99C));
+            let a = x(mp.forward().z().read()).fmul_m(s);
+            let ty = x(mp.forward().y().read()).fmul_m(s).to_f32();
+            let tx = x(mp.forward().x().read()).fmul_m(s).to_f32();
             let c = cam_pos();
             cz = a.fadd_m(rd::<f32>(c, 8));
             cy = x(ty).fadd_m(rd::<f32>(c, 4));
             cx = x(tx).fadd_m(rd::<f32>(c, 0)).to_f32();
         }
-        let dz = x(rd::<f32>(pos, 8)).fsub(cz).to_f32();
-        let dy = x(rd::<f32>(pos, 4)).fsub(cy);
-        let dx = x(rd::<f32>(pos, 0)).fsub_m(cx);
-        let rx = rd::<f32>(mp, 0);
-        let ry = rd::<f32>(mp, 4);
-        let rz = rd::<f32>(mp, 8);
+        let dz = x(pos.z().read()).fsub(cz).to_f32();
+        let dy = x(pos.y().read()).fsub(cy);
+        let dx = x(pos.x().read()).fsub_m(cx);
+        let rx = mp.right().x().read();
+        let ry = mp.right().y().read();
+        let rz = mp.right().z().read();
         let ox = x(rz).fmul_m(dz).fadd(x(ry).fmul(dy)).fadd(dx.fmul_m(rx)).fchs();
-        wr::<f32>(out, 0, ox.to_f32());
-        let oy = x(rd::<f32>(mp, 0x10))
+        out.x().write(ox.to_f32());
+        let oy = x(mp.forward().x().read())
             .fmul(dx)
-            .fadd(x(rd::<f32>(mp, 0x14)).fmul(dy))
-            .fadd(x(rd::<f32>(mp, 0x18)).fmul_m(dz));
-        wr::<f32>(out, 4, oy.to_f32());
-        let oz = x(rd::<f32>(mp, 0x20))
+            .fadd(x(mp.forward().y().read()).fmul(dy))
+            .fadd(x(mp.forward().z().read()).fmul_m(dz));
+        out.y().write(oy.to_f32());
+        let oz = x(mp.up().x().read())
             .fmul(dx)
-            .fadd(x(rd::<f32>(mp, 0x24)).fmul(dy))
-            .fadd(x(rd::<f32>(mp, 0x28)).fmul_m(dz));
-        wr::<f32>(out, 8, oz.to_f32());
+            .fadd(x(mp.up().y().read()).fmul(dy))
+            .fadd(x(mp.up().z().read()).fmul_m(dz));
+        out.z().write(oz.to_f32());
         stack_footprint(&[(8, Fp::Val(dz.to_bits()))]);
     }
-    matrix_dtor(mp);
+    matrix_dtor(mp.into());
 }
 
 // ---- CAERadioTrackManager::QueueUpTracksForStation ----------------------------------------------------
-
-use crate::bindings::radio_choose_advert_index;
-use crate::bindings::user_select_user_track_index;
-orig! {
-    /// `CAERadioTrackManager::ChooseMusicTrackIndex(eRadioID)` (0x4E94C0)
-    fn radio_choose_music_track_index(this: GPtr<u8>, station: u32) -> u32 = thiscall 0x4E94C0 => unported;
-    /// `CAERadioTrackManager::ChooseDJBanterIndex(eRadioID)` (0x4EA2D0)
-    fn radio_choose_dj_banter_index(this: GPtr<u8>, station: u32) -> u32 = thiscall 0x4EA2D0 => unported;
-    /// `CAERadioTrackManager::ChooseIdentIndex(eRadioID)` (0x4EA270): AL
-    fn radio_choose_ident_index(this: GPtr<u8>, station: u32) -> u8 = thiscall 0x4EA270 => unported;
-}
 
 /// `CAERadioTrackManager::QueueUpTracksForStation(eRadioID station, int8* count, int8 type, tRadioSettings&)`
 /// (0x4EA670, entry `jmp` to the detour 0x4020D0 that loads the type; `ret 0x10`), from the bytes. Settings:
@@ -889,7 +873,7 @@ pub fn radio_queue_up_tracks_for_station(
             if station as u8 == 12 {
                 return 0;
             }
-            let t = radio_choose_music_track_index(this, station);
+            let t = AeRadioTrackManager::from(this).choose_ident_index(station) as u32;
             wr::<u32>(s, 4 * n(), t);
             if t == u32::MAX {
                 return 0;
@@ -898,14 +882,14 @@ pub fn radio_queue_up_tracks_for_station(
             bump();
         }
         1 => {
-            set(radio_choose_advert_index(this, station), 1);
+            set(AeRadioTrackManager::from(this).choose_advert_index(station), 1);
             bump();
         }
         2 => {
             if station as u8 == 12 {
                 return 0;
             }
-            let t = radio_choose_dj_banter_index(this, station);
+            let t = AeRadioTrackManager::from(this).choose_dj_banter_index(station);
             wr::<u32>(s, 4 * n(), t);
             if t == u32::MAX {
                 return 0;
@@ -917,7 +901,7 @@ pub fn radio_queue_up_tracks_for_station(
             if station as u8 == 12 {
                 return 0;
             }
-            wr::<u8>(s, 0x33 + n(), radio_choose_ident_index(this, station));
+            wr::<u8>(s, 0x33 + n(), AeRadioTrackManager::from(this).choose_music_track_index(station) as u8);
             set(rand_from(0x8C9610), 3);
             bump();
             copy_idx();
@@ -929,13 +913,13 @@ pub fn radio_queue_up_tracks_for_station(
         }
         4 => {
             if station as u8 == 12 {
-                let t = user_select_user_track_index(g(0xB6B970));
+                let t = user_radio_track_manager().select_user_track_index();
                 set(t, 7);
                 wr::<u8>(s, 0x33 + n(), rd::<u8>(s, 4 * n()));
                 bump();
                 return 1;
             }
-            wr::<u8>(s, 0x33 + n(), radio_choose_ident_index(this, station));
+            wr::<u8>(s, 0x33 + n(), AeRadioTrackManager::from(this).choose_music_track_index(station) as u8);
             set(fixed(), 4);
             bump();
             copy_idx();
@@ -946,7 +930,7 @@ pub fn radio_queue_up_tracks_for_station(
             if station as u8 == 12 {
                 return 0;
             }
-            wr::<u8>(s, 0x33 + n(), radio_choose_ident_index(this, station));
+            wr::<u8>(s, 0x33 + n(), AeRadioTrackManager::from(this).choose_music_track_index(station) as u8);
             set(rand_from(0x8CA1B0), 5);
             bump();
         }
@@ -956,12 +940,11 @@ pub fn radio_queue_up_tracks_for_station(
 }
 
 // ---- CAERadioTrackManager::CheckForTrackConcatenation -------------------------------------------------
-
-use crate::bindings::hw_get_active_track_id;
 use crate::bindings::queue_up_tracks_for_station as radio_queue_up;
 orig! {
-    /// `CAEUserRadioTrackManager::SetUserTrackIndex(int32)` (0x4F3340)
-    fn user_set_user_track_index(this: GPtr<u8>, i: u32) = thiscall 0x4F3340 => unported;
+    impl AeUserRadioTrackManager {
+        pub fn set_user_track_index(self, i: u32) = thiscall 0x4F3340 => unported;
+    }
 }
 
 /// `CAERadioTrackManager::CheckForTrackConcatenation()` (0x4EA930), from the bytes. Settings at `+0xC4`
@@ -978,14 +961,13 @@ orig! {
 ///    `PlayTrack(track 0, track 1, 0, bass, type 0 == 7, type 1 == 7)`.
 #[hook(addr = 0x4EA930, conv = thiscall, name = "CAERadioTrackManager::CheckForTrackConcatenation", expect = "51 53 56 8B F1 80 BE E9 00 00 00 0C")]
 pub fn radio_check_for_track_concatenation(this: GPtr<u8>) {
-    let hw = g::<u8>(crate::common::AE_AUDIO_HARDWARE);
-    let user = g::<u8>(0xB6B970);
+    let hw = audio_hardware();
+    let user = user_radio_track_manager();
     let mut count = [1i8; 1];
     let cp: GPtr<u8> = GPtr::from_raw(count.as_mut_ptr()).cast();
     let mut bl: i8 = 1;
     let play = |this: GPtr<u8>| {
-        crate::radio::hw_play_track(
-            hw,
+        hw.play_track(
             rd::<u32>(this, 0xC4),
             rd::<i32>(this, 0xC8) as u32,
             0,
@@ -996,23 +978,23 @@ pub fn radio_check_for_track_concatenation(this: GPtr<u8>) {
     };
     if rd::<u8>(this, 0xE9) == 12 {
         let prev = rd::<u8>(this, 0x36C);
-        if prev != crate::radio::get_user_track_play_mode_call(user) {
-            if (prev == 2 || crate::radio::get_user_track_play_mode_call(user) == 2)
+        if prev != user.get_user_track_play_mode() {
+            if (prev == 2 || user.get_user_track_play_mode() == 2)
                 && rd::<i32>(this, 0xE0) != -4
             {
-                user_set_user_track_index(user, rd::<u32>(this, 0xC4));
-                wr::<u32>(this, 0xC8, user_select_user_track_index(user));
+                AeUserRadioTrackManager::from(user).set_user_track_index(rd::<u32>(this, 0xC4));
+                wr::<u32>(this, 0xC8, AeUserRadioTrackManager::from(user).select_user_track_index());
                 wr::<u8>(this, 0xF1, 7);
                 wr::<u8>(this, 0xF8, rd::<u8>(this, 0xC8));
                 bl = 2;
                 wr::<i8>(cp, 0, 2);
                 play(this);
             }
-            wr::<u8>(this, 0x36C, crate::radio::get_user_track_play_mode_call(user));
+            wr::<u8>(this, 0x36C, user.get_user_track_play_mode());
         }
     }
     let next = rd::<i32>(this, 0xC8);
-    if hw_get_active_track_id(hw) as i32 != next || next < 0 {
+    if AeAudioHardware::from(hw).get_active_track_id() as i32 != next || next < 0 {
         return;
     }
     wr::<u32>(this, 0xDC, rd::<u32>(this, 0xC4));
@@ -1031,16 +1013,16 @@ pub fn radio_check_for_track_concatenation(this: GPtr<u8>) {
         let st = rd::<u8>(this, 0xE9);
         let zx = u32::from(st);
         if st == 12 {
-            if g::<u8>(0xBA67F8).read() == 0
+            if MENU_RADIO_MODE.get() == 0
                 && crate::common::ae_resolve_probability(f32::from_bits(0x3E2E_147B)) != 0
             {
-                wr::<u32>(s, 4 * isize::from(bl), radio_choose_advert_index(this, 12));
+                wr::<u32>(s, 4 * isize::from(bl), AeRadioTrackManager::from(this).choose_advert_index(12));
                 wr::<u8>(s, 0x2C + isize::from(bl), 1);
                 bl += 1;
             }
             for last in [false, true] {
                 let n = isize::from(bl);
-                wr::<u32>(s, 4 * n, user_select_user_track_index(user));
+                wr::<u32>(s, 4 * n, AeUserRadioTrackManager::from(user).select_user_track_index());
                 wr::<u8>(s, 0x2C + n, 7);
                 if !last {
                     bl += 1;
@@ -1114,43 +1096,49 @@ fn radio_save_block(io: fn(u32, u32) -> u8) {
     io(0xB6_2C72, 1);
 }
 
-/// `CAERadioTrackManager::Save()` (0x5D3EE0, static): [`radio_save_block`] through `SaveDataToWorkBuffer`; AL = 1.
-#[hook(addr = 0x5D3EE0, conv = cdecl, name = "CAERadioTrackManager::Save", expect = "51 53 55 56 57 C7 44 24")]
-pub fn radio_save() -> u8 {
-    radio_save_block(|p, n| save_data_to_work_buffer(GPtr::from_addr(p as usize), n as i32));
-    1
-}
+#[hook]
+impl AeRadioTrackManager {
+    /// [`radio_save_block`] through `SaveDataToWorkBuffer`; AL = 1.
+    #[hook(addr = 0x5D3EE0, conv = cdecl, name = "CAERadioTrackManager::Save", expect = "51 53 55 56 57 C7 44 24")]
+    pub fn save() -> u8 {
+        radio_save_block(|p, n| save_data_to_work_buffer(GPtr::from_addr(p as usize), n as i32));
+        1
+    }
 
-/// `CAERadioTrackManager::Load()` (0x5D40E0, static): [`radio_save_block`] through `LoadDataFromWorkBuffer`; AL = 1.
-#[hook(addr = 0x5D40E0, conv = cdecl, name = "CAERadioTrackManager::Load", expect = "51 53 55 56 57 C7 44 24")]
-pub fn radio_load() -> u8 {
-    radio_save_block(|p, n| load_data_from_work_buffer(GPtr::from_addr(p as usize), n as i32));
-    1
+    /// [`radio_save_block`] through `LoadDataFromWorkBuffer`; AL = 1.
+    #[hook(addr = 0x5D40E0, conv = cdecl, name = "CAERadioTrackManager::Load", expect = "51 53 55 56 57 C7 44 24")]
+    pub fn load() -> u8 {
+        radio_save_block(|p, n| load_data_from_work_buffer(GPtr::from_addr(p as usize), n as i32));
+        1
+    }
 }
 
 // ---- CAEPedSpeechAudioEntity::Constructor ------------------------------------------------------------
 
-/// `CAEPedSpeechAudioEntity::CAEPedSpeechAudioEntity()` (0x4E4F10): vtable 0x85F310; `+0x10`, `+4`, `+0xA0` = 0;
-/// `+0x90`, `+0x98`, `+0x99`, `+0x9A` = 0, `+0x92` = 0; `+0xA4`, `+0xA6`, `+0xA8`, `+0xB0` = -1; `+0xAC` = -100.0;
-/// EAX = this. EDX preserved: the pedless constructor 0x4E6070 keeps `this` in EDX across the call (0x4E6077),
-/// which the original never touches.
-#[hook(addr = 0x4E4F10, conv = thiscall, name = "CAEPedSpeechAudioEntity::Constructor", expect = "8B C1 33 C9 89 48 10", preserve = "edx")]
-pub fn speech_constructor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0x10, 0);
-    wr::<u8>(this, 0x90, 0);
-    wr::<u16>(this, 0x92, 0);
-    wr::<u8>(this, 0x98, 0);
-    wr::<u8>(this, 0x99, 0);
-    wr::<u8>(this, 0x9A, 0);
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 0xA0, 0);
-    wr::<u32>(this, 0, 0x85F310);
-    wr::<u16>(this, 0xA4, 0xFFFF);
-    wr::<u16>(this, 0xA6, 0xFFFF);
-    wr::<u16>(this, 0xA8, 0xFFFF);
-    wr::<u32>(this, 0xAC, 0xC2C8_0000);
-    wr::<u16>(this, 0xB0, 0xFFFF);
-    this
+#[hook]
+impl AePedSpeechAudioEntity {
+    /// Vtable 0x85F310; `+0x10`, `+4`, `+0xA0` = 0; `+0x90`, `+0x98`, `+0x99`, `+0x9A` = 0, `+0x92` = 0;
+    /// `+0xA4`, `+0xA6`, `+0xA8`, `+0xB0` = -1; `+0xAC` = -100.0; EAX = this. EDX preserved: the pedless
+    /// constructor 0x4E6070 keeps `this` in EDX across the call (0x4E6077), which the original never
+    /// touches.
+    #[hook(addr = 0x4E4F10, conv = thiscall, name = "CAEPedSpeechAudioEntity::Constructor", expect = "8B C1 33 C9 89 48 10", preserve = "edx")]
+    pub fn constructor(self) -> GPtr<u8> {
+        wr::<u32>(self.into(), 0x10, 0);
+        self.is_initialized().write(false);
+        self.ped_audio_type().write(0);
+        self.is_playing_speech().write(false);
+        self.is_speech_disabled().write(false);
+        self.is_speech_for_scripts_disabled().write(false);
+        self.entity().write(None);
+        self.sound().write(None);
+        self.vtable().write(0x85F310);
+        self.sound_id().write(-1);
+        self.bank_id().write(0xFFFF);
+        wr::<u16>(self.into(), 0xA8, 0xFFFF);
+        self.event_volume().write(f32::from_bits(0xC2C8_0000));
+        self.last_g_ctx().write(0xFFFF);
+        self.into()
+    }
 }
 
 // ---- CAEAudioUtility::GetBankAndSoundFromScriptSlotAudioEvent -------------------------------------------
@@ -1209,9 +1197,14 @@ use sa_world::bindings::entity_clean_up_old_reference;
 use sa_core::bindings::crt_free_8214bd as crt_delete;
 use sa_core::bindings::eh_vector_dtor as eh_vector_destructor_iterator;
 use sa_core::bindings::memory_free as file_close;
+use crate::views::{AeAmbienceTrackManager, AeAudioHardware, AeBankLoader, AePedSpeechAudioEntity, AePedlessSpeechAudioEntity, AeRadioTrackManager, AeSoundManager, AeUserRadioTrackManager, AeVehicleAudioEntity, AudioEngine};
+use sa_core::views::{Matrix, Vector};
+use sa_core::view::View;
+use crate::data::{HALF, HALF_8AC268, TWO, MENU_RADIO_MODE};
+use crate::ped::SPEECH_FORCE_AUDIBLE;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_render::weather::SANDSTORM;
 orig! {
-    /// `CAESoundManager::~CAESoundManager()` (0x4EFD60)
-    fn sound_manager_dtor(sm: GPtr<u8>) = thiscall 0x4EFD60 => unported;
     /// `CAEStreamThread::~CAEStreamThread()` (0x4F11E0)
     fn stream_thread_dtor(t: GPtr<u8>) = thiscall 0x4F11E0 => unported;
 }
@@ -1237,24 +1230,30 @@ pub fn dtor_ped_speech_slots() {
 /// `__dtor_AESoundManager` (0x856360): `~CAESoundManager` on `AESoundManager`.
 #[hook(addr = 0x856360, conv = cdecl, name = "__dtor_AESoundManager", expect = "B9 B0 2C B6 00")]
 pub fn dtor_ae_sound_manager() {
-    sound_manager_dtor(g(crate::common::AE_SOUND_MANAGER));
+    sound_manager().sound_manager_dtor();
 }
 
-/// `CAEAudioHardware::~CAEAudioHardware()` (0x4D83A0): `~CAEStreamThread` on its stream thread (+0xE14).
-#[hook(addr = 0x4D83A0, conv = thiscall, name = "CAEAudioHardware::Destructor", expect = "81 C1 14 0E 00 00")]
-pub fn hw_destructor(this: GPtr<u8>) {
-    stream_thread_dtor(this.byte_add(0xE14));
+#[hook]
+impl AeAudioHardware {
+    /// `~CAEStreamThread` on its stream thread (+0xE14).
+    #[hook(addr = 0x4D83A0, conv = thiscall, name = "CAEAudioHardware::Destructor", expect = "81 C1 14 0E 00 00")]
+    pub fn destructor(self) {
+        stream_thread_dtor(self.stream_thread().into());
+    }
 }
 
-/// `CAEBankLoader::~CAEBankLoader()` (0x4DFB20): when initialised (+0x14): delete the bank slots (+0), close the
-/// SFX pak file (+0x1C), delete the bank lookups (+4) and the pak lookups (+0x20).
-#[hook(addr = 0x4DFB20, conv = thiscall, name = "CAEBankLoader::Deconstructor", expect = "56 8B F1 8A 46 14 84 C0")]
-pub fn bank_loader_destructor(this: GPtr<u8>) {
-    if rd::<u8>(this, 0x14) != 0 {
-        crt_delete(GPtr::from_addr(rd::<u32>(this, 0) as usize));
-        file_close(GPtr::from_addr(rd::<u32>(this, 0x1C) as usize));
-        crt_delete(GPtr::from_addr(rd::<u32>(this, 4) as usize));
-        crt_delete(GPtr::from_addr(rd::<u32>(this, 0x20) as usize));
+#[hook]
+impl AeBankLoader {
+    /// When initialised (+0x14): delete the bank slots (+0), close the SFX pak file (+0x1C), delete the
+    /// bank lookups (+4) and the pak lookups (+0x20).
+    #[hook(addr = 0x4DFB20, conv = thiscall, name = "CAEBankLoader::Deconstructor", expect = "56 8B F1 8A 46 14 84 C0")]
+    pub fn deconstructor(self) {
+        if self.is_initialised().read() {
+            crt_delete(GPtr::from_addr(rd::<u32>(self.into(), 0) as usize));
+            file_close(GPtr::from_addr(rd::<u32>(self.into(), 0x1C) as usize));
+            crt_delete(GPtr::from_addr(rd::<u32>(self.into(), 4) as usize));
+            crt_delete(GPtr::from_addr(rd::<u32>(self.into(), 0x20) as usize));
+        }
     }
 }
 
@@ -1277,27 +1276,27 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_SOUND_DESTRUCTOR,
     HOOK_DTOR_PED_SPEECH_SLOTS,
     HOOK_DTOR_AE_SOUND_MANAGER,
-    HOOK_HW_DESTRUCTOR,
-    HOOK_BANK_LOADER_DESTRUCTOR,
+    HOOK_AE_AUDIO_HARDWARE_DESTRUCTOR,
+    HOOK_AE_BANK_LOADER_DECONSTRUCTOR,
     HOOK_MP3_TRACK_LOADER_DESTRUCTOR,
     HOOK_UTILITY_GET_BANK_AND_SOUND_FROM_SCRIPT_SLOT_AUDIO_EVENT,
-    HOOK_SPEECH_CONSTRUCTOR,
-    HOOK_RADIO_SAVE,
-    HOOK_RADIO_LOAD,
+    HOOK_AE_PED_SPEECH_AUDIO_ENTITY_CONSTRUCTOR,
+    HOOK_AE_RADIO_TRACK_MANAGER_SAVE,
+    HOOK_AE_RADIO_TRACK_MANAGER_LOAD,
     HOOK_RADIO_CHECK_FOR_TRACK_CONCATENATION,
     HOOK_ENV_GET_POSITION_RELATIVE_TO_CAMERA,
-    HOOK_RADIO_UPDATE_RADIO_VOLUMES,
-    HOOK_HW_RESCALE_CHANNEL_VOLUMES,
-    HOOK_AMB_UPDATE_AMBIENCE_TRACK_AND_VOLUME,
-    HOOK_HW_GET_NUM_AVAILABLE_CHANNELS_AX,
-    HOOK_SM_GET_VIRTUAL_CHANNEL_FOR_PHYSICAL_CHANNEL_AX,
-    HOOK_PEDLESS_GET_ALLOCATED_VOICE_AX,
-    HOOK_PEDLESS_GET_PED_TYPE_AX,
-    HOOK_SPEECH_GET_ALLOCATED_VOICE_AX,
-    HOOK_SPEECH_GET_PED_TYPE_AX,
-    HOOK_SPEECH_GET_VOICE_AX,
-    HOOK_SPEECH_CAN_WE_PLAY_GLOBAL_SPEECH_CONTEXT_AX,
-    HOOK_VEHICLE_GET_VEHICLE_TYPE_FOR_AUDIO_AX,
+    HOOK_AE_RADIO_TRACK_MANAGER_UPDATE_RADIO_VOLUMES,
+    HOOK_AE_AUDIO_HARDWARE_RESCALE_CHANNEL_VOLUMES,
+    HOOK_AE_AMBIENCE_TRACK_MANAGER_UPDATE_AMBIENCE_TRACK_AND_VOLUME,
+    HOOK_AE_AUDIO_HARDWARE_GET_NUM_AVAILABLE_CHANNELS,
+    HOOK_AE_SOUND_MANAGER_GET_VIRTUAL_CHANNEL_FOR_PHYSICAL_CHANNEL,
+    HOOK_AE_PEDLESS_SPEECH_AUDIO_ENTITY_GET_ALLOCATED_VOICE,
+    HOOK_AE_PEDLESS_SPEECH_AUDIO_ENTITY_GET_PED_TYPE,
+    HOOK_AE_PED_SPEECH_AUDIO_ENTITY_GET_ALLOCATED_VOICE,
+    HOOK_AE_PED_SPEECH_AUDIO_ENTITY_GET_PED_TYPE,
+    HOOK_AE_PED_SPEECH_AUDIO_ENTITY_GET_VOICE,
+    HOOK_AE_PED_SPEECH_AUDIO_ENTITY_CAN_WE_PLAY_GLOBAL_SPEECH_CONTEXT,
+    HOOK_AE_VEHICLE_AUDIO_ENTITY_GET_VEHICLE_TYPE_FOR_AUDIO,
 ];
 
 /// An uninitialised stack local of the original (decision PORT-AUDIO-3: the residue is reproduced, never

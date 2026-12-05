@@ -30,11 +30,6 @@ const MAX_BEATS: u32 = 1000;
 const TRACK_INFO_SIZE: u32 = 0x1F84;
 /// "AUDIO\STREAMS\" in .rdata
 const STREAMS_DIR: u32 = 0x85F1BC;
-
-use crate::bindings::data_stream_ctor;
-use crate::bindings::data_stream_destructor_call as data_stream_dtor;
-use crate::bindings::data_stream_fill_buffer;
-use crate::bindings::data_stream_initialise;
 use crate::bindings::stream_get_active_track_id as stream_thread_get_active_track_id;
 use crate::bindings::stream_get_track_play_time as stream_thread_get_track_play_time;
 use sa_core::bindings::crt_free_8214bd as operator_delete;
@@ -127,6 +122,7 @@ pub fn hw_get_beat_info(this: u32, out: u32) {
 }
 
 use sa_core::field::p8 as cstr;
+use crate::views::AeDataStream;
 
 /// `CAEMP3TrackLoader::GetTrackInfo(uint32)` (0x4E0A70): the track's beat table (a new `tTrackInfo`, the
 /// caller deletes it) read from the head of its stream, or null for an unknown track / pack. Loader layout:
@@ -164,14 +160,14 @@ pub fn track_loader_get_track_info_port(this: u32, track: u32) -> u32 {
     let mem = GPtr::<u8>::addr(operator_new(0x28)) as u32;
     let stream = if mem != 0 {
         let lookup = r32(this + 0xC) + 12 * track;
-        GPtr::<u8>::addr(data_stream_ctor(GPtr::from_addr(mem as usize), track as i32, GPtr::from_addr(path as usize), r32(lookup + 4), r32(lookup + 8), 1)) as u32
+        GPtr::<u8>::addr(AeDataStream::from(GPtr::<u8>::from_addr(mem as usize)).constructor(track as i32, GPtr::from_addr(path as usize), r32(lookup + 4), r32(lookup + 8), 1)) as u32
     } else {
         0
     };
-    data_stream_initialise(GPtr::from_addr(stream as usize));
-    data_stream_fill_buffer(GPtr::from_addr(stream as usize), GPtr::from_addr(info as usize), TRACK_INFO_SIZE);
+    AeDataStream::from(GPtr::<u8>::from_addr(stream as usize)).initialise();
+    AeDataStream::from(GPtr::<u8>::from_addr(stream as usize)).fill_buffer(GPtr::from_addr(info as usize), TRACK_INFO_SIZE);
     if stream != 0 {
-        data_stream_dtor(GPtr::from_addr(stream as usize));
+        AeDataStream::from(GPtr::<u8>::from_addr(stream as usize)).destructor();
         operator_delete(GPtr::from_addr(stream as usize));
     }
     info

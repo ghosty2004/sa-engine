@@ -35,35 +35,17 @@ use sa_core::bindings::timer_get_is_slow_motion_active as timer_is_slow_motion_a
 use sa_stream::bindings::cd_stream_get_status;
 use crate::bindings::ae_resolve_probability;
 use crate::bindings::sm_cancel_sounds_of_event;
-use crate::bindings::amb_service as ambience_service;
-use crate::bindings::are_sounds_of_this_event_playing_for_this_entity as sm_are_sounds_of_event;
-use crate::bindings::cut_service as cutscene_service;
 use crate::bindings::env_get_doppler;
 use crate::bindings::frontend_add_audio_event as frontend_add_audio_event_call;
-use crate::bindings::hw_get_track_play_time;
-use crate::bindings::hw_is_sound_bank_loaded;
-use crate::bindings::hw_is_sound_loaded;
-use crate::bindings::hw_load_sound_bank;
-use crate::bindings::hw_rescale_channel_volumes;
 use crate::bindings::hw_service;
-use crate::bindings::hw_set_channel_frequency_scaling_factor;
 use crate::bindings::hw_set_channel_volume;
-use crate::bindings::hw_set_effects_fader_scaling_factor as hw_set_effects_fader;
-use crate::bindings::hw_set_music_fader;
-use crate::bindings::hw_set_stream_fader;
-use crate::bindings::hw_stop_sound;
 use crate::bindings::player_vehicle_audio_settings_for_radio as vehicle_player_settings_for_radio;
 use crate::bindings::position_relative_to_camera_vec as env_get_position_relative_to_camera;
-use crate::bindings::radio_service;
-use crate::bindings::radio_start_radio;
-use crate::bindings::sm_are_sounds_playing_in_bank_slot;
 use crate::bindings::sm_request_new_sound;
 use crate::bindings::sm_service;
 use crate::bindings::sound_initialise;
 use crate::bindings::sound_set_position;
 use crate::bindings::sound_stop_and_forget;
-use crate::bindings::twin_initialise;
-use crate::bindings::twin_loop_stop_sound_and_forget as twin_stop_and_forget;
 use crate::bindings::twin_play;
 use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_reference;
 use sa_core::bindings::find_player_ped;
@@ -73,7 +55,10 @@ use sa_stream::bindings::cd_stream_read;
 use sa_world::bindings::ae_random_int;
 use crate::bindings::floor_f;
 use sa_world::bindings::sound_dtor;
-use crate::bindings::radio_is_vehicle_radio_active;
+use crate::views::{AeAudioHardware, AeRadioTrackManager, AeTwinLoopSoundEntity, VehicleAudioSettings};
+use crate::common::{
+    ambience_track_manager, audio_hardware, cutscene_track_manager, radio_track_manager, sound_manager,
+};
 orig! {
     fn hw_get_channel_play_times(this: u32, slot: u32, out: u32) = thiscall 0x4D8820 => unported;
     fn hw_get_virtual_channel_sound_lengths(this: u32, out: u32) = thiscall 0x4D8E90 => unported;
@@ -175,7 +160,7 @@ pub fn audio_hardware_set_channel_volume(this: u32, slot: u32, ch: u32, vol: u32
 pub fn audio_hardware_service(this: u32) {
     is_foreground_app();
     li_commit(r32(this + 0xE0C));
-    hw_rescale_channel_volumes(GPtr::from_addr(this as usize));
+    AeAudioHardware::from(GPtr::<u8>::from_addr(this as usize)).rescale_channel_volumes();
     if r8(this + 0xDA8) != 0 {
         hw_update_reverb_environment(this);
     }
@@ -522,7 +507,7 @@ pub fn sound_manager_service(this: u32) {
         if r != 0xFFFF {
             w16(s_of(r) + 0x5C, r16(pos_of(c)));
             if r16(s_of(r16(phys(c))) + 0x68) != 0 {
-                hw_stop_sound(GPtr::from_addr(HW as usize), r16(this + 2) as u32, c);
+                audio_hardware().stop_sound(r16(this + 2) as u32, c);
             }
         }
         c = (c as u16).wrapping_add(1) as i16 as i32 as u32;
@@ -674,7 +659,7 @@ pub fn sound_manager_service(this: u32) {
             } else {
                 w16(s_of(r) + 0x5E, 0);
                 w16(phys(c), 0xFFFF);
-                hw_stop_sound(GPtr::from_addr(HW as usize), r16(this + 2) as u32, c);
+                audio_hardware().stop_sound(r16(this + 2) as u32, c);
             }
         }
         c = (c as u16).wrapping_add(1) as i16 as i32 as u32;
@@ -708,7 +693,7 @@ pub fn sound_manager_service(this: u32) {
                 let mut pos = [0u32; 3];
                 sound_position(s, &mut pos);
                 hw_set_channel_position(HW, r16(this + 2) as u32, ch, local_arr(&mut pos), 0);
-                hw_set_channel_frequency_scaling_factor(GPtr::from_addr(HW as usize), r16(this + 2) as u32, ch, freq.to_bits());
+                audio_hardware().set_channel_frequency_scaling_factor(r16(this + 2) as u32, ch, freq.to_bits());
                 chn = chn.wrapping_add(1);
             }
         }
@@ -723,10 +708,10 @@ pub fn sound_manager_service(this: u32) {
                 if !sm_paused() || r8(s + 0x56) & 0x10 != 0 {
                     hw_set_channel_volume(HW, r16(this + 2) as u32, c, r32(s + 0x60), 0);
                     let freq = sound_frequency(s);
-                    hw_set_channel_frequency_scaling_factor(GPtr::from_addr(HW as usize), r16(this + 2) as u32, c, freq.to_bits());
+                    audio_hardware().set_channel_frequency_scaling_factor(r16(this + 2) as u32, c, freq.to_bits());
                 } else {
                     hw_set_channel_volume(HW, r16(this + 2) as u32, c, 0xC2C8_0000, 0);
-                    hw_set_channel_frequency_scaling_factor(GPtr::from_addr(HW as usize), r16(this + 2) as u32, c, 0);
+                    audio_hardware().set_channel_frequency_scaling_factor(r16(this + 2) as u32, c, 0);
                 }
                 let mut pos = [0u32; 3];
                 sound_position(s, &mut pos);
@@ -773,32 +758,32 @@ pub fn audio_engine_service(this: u32) {
     if !game_paused() {
         frontend_add_audio_event_call(this + 0xB4, 0x24, 0, 0x3F80_0000);
     }
-    let pt = hw_get_track_play_time(GPtr::from_addr(HW as usize));
+    let pt = audio_hardware().get_track_play_time();
     hw_get_channel_play_times(HW, r16(this + 4) as u32, 0);
-    if r8(this) != 0 && pt == 0xFFFF_FFFC {
+    if r8(this) != 0 && pt == -4 {
         w8(this + 1, 1);
-    } else if r8(this + 1) != 0 && pt == 0xFFFF_FFFA {
+    } else if r8(this + 1) != 0 && pt == -6 {
         w8(this + 1, 0);
-        if radio_is_vehicle_radio_active() != 0 {
+        if AeRadioTrackManager::is_vehicle_radio_active() != 0 {
             let s = vehicle_player_settings_for_radio();
-            radio_start_radio(GPtr::from_addr(0x8CB6F8), s);
+            radio_track_manager().start_radio_with_settings(VehicleAudioSettings::from(GPtr::<u8>::from_addr(s as usize)));
         }
     }
-    cutscene_service(GPtr::from_addr(0x8AE554), pt);
-    ambience_service(GPtr::from_addr(0x8AC15C), pt);
-    radio_service(GPtr::from_addr(0x8CB6F8), pt);
+    cutscene_track_manager().service(pt);
+    ambience_track_manager().service(pt);
+    radio_track_manager().service(pt);
     if GPtr::<u8>::addr(find_player_ped(0)) as u32 != 0 {
         global_weapon_service_ambient_gun_fire(r32(this + 0x1E34));
     }
     collision_service(this + 0x4BC);
     if game_paused() {
-        hw_set_music_fader(GPtr::from_addr(HW as usize), 0x3F80_0000);
-        hw_set_effects_fader(GPtr::from_addr(HW as usize), 0x3F80_0000);
-        hw_set_stream_fader(GPtr::from_addr(HW as usize), 0x3F80_0000);
+        audio_hardware().set_music_fader_scaling_factor(0x3F80_0000);
+        audio_hardware().set_effects_fader_scaling_factor(0x3F80_0000);
+        audio_hardware().set_stream_fader_scaling_factor(0x3F80_0000);
     } else if r8(0xB5F851) != 0 {
-        hw_set_stream_fader(GPtr::from_addr(HW as usize), 0);
+        audio_hardware().set_stream_fader_scaling_factor(0);
     } else {
-        hw_set_stream_fader(GPtr::from_addr(HW as usize), 0x3F80_0000);
+        audio_hardware().set_stream_fader_scaling_factor(0x3F80_0000);
     }
     script_service(this + 0x2A0);
     ped_speech_service();
@@ -865,7 +850,7 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
     let evvol = r8(r32(0xBD00F8).wrapping_add(event)) as i8 as i32;
     let vol = xi(evvol).fadd(xf(f32::from_bits(boost))).to_f32().to_bits();
     let mut sd = EvSound { s: [0; 0x1D] };
-    let loaded = |bank: u32, slot: u32| hw_is_sound_bank_loaded(GPtr::from_addr(HW as usize), bank, slot) != 0;
+    let loaded = |bank: u32, slot: u32| audio_hardware().is_sound_bank_loaded(bank, slot) != 0;
     let frame_ok = |off: u32| {
         let fr = r32(FRAME_COUNTER);
         if fr < r32(this + off).wrapping_add(5) {
@@ -969,14 +954,14 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
                 return end(&mut sd);
             }
             if r16(this + 0x80) as i16 > 10 {
-                if sm_are_sounds_playing_in_bank_slot(GPtr::from_addr(SM as usize), 0x2A) as u16 != 0 {
+                if sound_manager().are_sounds_playing_in_bank_slot(0x2A) as u16 != 0 {
                     return end(&mut sd);
                 }
                 w16(this + 0x82, r16(this + 0x82).wrapping_add(1));
                 if r16(this + 0x82) as i16 > 0x1F {
                     w16(this + 0x82, 0x1C);
                 }
-                hw_load_sound_bank(GPtr::from_addr(HW as usize), r16(this + 0x82) as u32, 0x2A);
+                audio_hardware().load_sound_bank(r16(this + 0x82) as u32, 0x2A);
                 w16(this + 0x80, 0);
                 return end(&mut sd);
             }
@@ -1006,7 +991,7 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
             }
         }
         0x21 => {
-            if sm_are_sounds_of_event(GPtr::from_addr(SM as usize), 0x21, GPtr::from_addr(ent as usize)) == 0 {
+            if sound_manager().are_sounds_of_this_event_playing_for_this_entity(0x21, ent) == 0 {
                 if !loaded(0x3B, 0) {
                     return end(&mut sd);
                 }
@@ -1024,7 +1009,7 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
             if loaded(0x3B, 0) {
                 let (twin, busy, flags) = if !game_paused() { (this + 0x9C, 0x124, 0x14B) } else { (this + 0x144, 0x1CC, 0x15B) };
                 if r16(this + busy) == 0 {
-                    twin_initialise(GPtr::from_addr(twin as usize), 0, 2, 1, ent, 0xC8, 0x28A, 0xFFFF_FFFF, 0xFFFF_FFFF);
+                    AeTwinLoopSoundEntity::from(GPtr::<u8>::from_addr(twin as usize)).initialise(0, 2, 1, ent, 0xC8, 0x28A, 0xFFFF_FFFF, 0xFFFF_FFFF);
                     twin_play(twin, f[0], f[1], f[2], vol, ONE, ONE, ONE, flags);
                 }
             }
@@ -1032,15 +1017,15 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
         0x23 => {
             if !game_paused() {
                 if r16(this + 0x124) != 0 {
-                    twin_stop_and_forget(GPtr::from_addr((this + 0x9C) as usize));
+                    AeTwinLoopSoundEntity::from(GPtr::<u8>::from_addr((this + 0x9C) as usize)).stop_sound_and_forget();
                 }
             } else if r16(this + 0x1CC) != 0 {
-                twin_stop_and_forget(GPtr::from_addr((this + 0x144) as usize));
+                AeTwinLoopSoundEntity::from(GPtr::<u8>::from_addr((this + 0x144) as usize)).stop_sound_and_forget();
             }
         }
         0x24 => {
             if r16(this + 0x1CC) != 0 {
-                twin_stop_and_forget(GPtr::from_addr((this + 0x144) as usize));
+                AeTwinLoopSoundEntity::from(GPtr::<u8>::from_addr((this + 0x144) as usize)).stop_sound_and_forget();
             }
         }
         0x25 => {
@@ -1081,7 +1066,7 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
             }
         }
         0x65 | 0x2F | 0x31 => {
-            if loaded(0x3B, 0) && sm_are_sounds_of_event(GPtr::from_addr(SM as usize), event, GPtr::from_addr(ent as usize)) == 0 {
+            if loaded(0x3B, 0) && sound_manager().are_sounds_of_this_event_playing_for_this_entity(event, ent) == 0 {
                 let (sfx, flags) = match event {
                     0x65 => (0xD, 0x101),
                     0x2F => (3, 0x103),
@@ -1097,9 +1082,9 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
         0x30 => sm_cancel_sounds_of_event(SM, 0x2F, ent),
         0x32 => {
             let seed = r8(this + 0x7D) as i8 as i16 as u16 as u32;
-            if hw_is_sound_loaded(GPtr::from_addr(HW as usize), 0x52, (seed << 1) & 0xFFFF, 2) != 0
-                && hw_is_sound_loaded(GPtr::from_addr(HW as usize), 0x52, (seed * 2 + 1) & 0xFFFF, 5) != 0
-                && sm_are_sounds_of_event(GPtr::from_addr(SM as usize), 0x32, GPtr::from_addr(ent as usize)) == 0
+            if audio_hardware().is_sound_loaded(0x52, (seed << 1) & 0xFFFF, 2) != 0
+                && audio_hardware().is_sound_loaded(0x52, (seed * 2 + 1) & 0xFFFF, 5) != 0
+                && sound_manager().are_sounds_of_this_event_playing_for_this_entity(0x32, ent) == 0
             {
                 for (slot, sfx, pos) in [(2, (seed << 1) & 0xFFFF, m), (5, (seed * 2 + 1) & 0xFFFF, pp)] {
                     sd.init(slot, sfx, ent, pos, vol, ONE, ONE, ONE);

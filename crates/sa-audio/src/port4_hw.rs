@@ -95,6 +95,7 @@ use crate::bindings::track_ctor as track_loader_ctor;
 use sa_core::bindings::is_foreground_app;
 pub(crate) use crate::bindings::current_time_ms;
 use crate::bindings::track_initialise as track_loader_initialise;
+use crate::data::{TART_TIME_MS, UNKNOWN_B610F0};
 pub(crate) use sa_core::bindings::crt_new as operator_new;
 orig! {
     // DirectSound (IDirectSound8 / IDirectSoundBuffer8 / IDirectSound3DBuffer / IKsPropertySet)
@@ -202,8 +203,8 @@ orig! {
 pub fn get_current_time_in_ms() -> u64 {
     let mut c: u64 = 0;
     qpc(GPtr::from_raw(&mut c));
-    let freq = g::<u64>(0xB610F0).read();
-    let start = g::<u64>(0xB610F8).read();
+    let freq = UNKNOWN_B610F0.get();
+    let start = TART_TIME_MS.get();
     let q = X87::from_f64_exact(c as i64 as f64).fdiv(X87::from_f64_exact(freq as i64 as f64));
     let ms = q.fmul(xf(1000.0));
     let lo = X87::from_f64_exact((start & 0x7FFF_FFFF_FFFF_FFFF) as f64);

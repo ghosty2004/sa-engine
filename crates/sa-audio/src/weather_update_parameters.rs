@@ -8,7 +8,7 @@
 use sa_core::abi::HookReg;
 use sa_core::hook;
 
-use crate::common::{GPtr, X87, ae_resolve_probability, f32_of, g, rd, wr, x, xi};
+use crate::common::{GPtr, X87, ae_resolve_probability, audio_hardware, f32_of, g, rd, sound_manager, wr, x, xi};
 
 use crate::bindings::sound_stop_and_forget;
 use sa_core::bindings::find_player_ped;
@@ -27,8 +27,6 @@ use sa_world::bindings::vector_scale as scalar_mul_vector;
 const LIGHTNING_DURATION: usize = 0xC812C4;
 const WIND_CLIPPED: usize = 0xC812EC;
 const CURR_AREA: usize = 0xB72914;
-/// Pointer to the default event volumes (int8 per event: +0x8D thunder, +0x90 city noise).
-const EVENT_VOLUMES_PTR: usize = 0xBD00F8;
 /// `TheCamera` (its `CPlaceable`), its matrix pointer (+0x14) and placement position (+4)
 const THE_CAMERA: usize = 0xB6F028;
 const CAMERA_MATRIX: usize = 0xB6F03C;
@@ -38,10 +36,6 @@ const RESIDUE_LEFT: usize = 0xB6BC68;
 const LAST_ENTITY_LEFT: usize = 0xB6BC6C;
 const RESIDUE_RIGHT: usize = 0xB6BC70;
 const LAST_ENTITY_RIGHT: usize = 0xB6BC74;
-/// The wind statics: offset toggle (byte 0x8CC2C0), offset (0xB6BAFC), frequency (0xB6BAF8), old frequency (0x8CC2C4).
-const WIND_TOGGLE: usize = 0x8CC2C0;
-const WIND_OFFSET: usize = 0xB6BAFC;
-const WIND_FREQ: usize = 0xB6BAF8;
 const WIND_OLD_FREQ: usize = 0x8CC2C4;
 /// `CRT _CIpow` (0x822130)
 const CI_POW: usize = 0x822130;
@@ -67,7 +61,7 @@ fn camera_pos() -> GPtr<u8> {
 
 /// The default volume byte of an event (`movsx [[0xBD00F8] + off]`).
 fn event_volume(off: usize) -> i32 {
-    let p = g::<u32>(EVENT_VOLUMES_PTR).read();
+    let p = AUDIO_EVENT_VOLUMES.get();
     rd::<i8>(g(p as usize), off as isize) as i32
 }
 
@@ -75,15 +69,15 @@ use sa_core::field::ptr_of as vp;
 
 /// Fade-out (0x5067B0): volume `<= -50` or NaN stops the sound (`StopSoundAndForget`); otherwise volume = `max'(volume
 /// - 0.6, -50)` (-50 unless the step is above it).
-fn fade_out(sound: GPtr<u8>) {
-    let v = x(rd::<f32>(sound, 0x14));
+fn fade_out(sound: AeSound) {
+    let v = x(sound.volume().read());
     if v.fcom(x(c(0x859B60))).test_any(0x41) {
-        sound_stop_and_forget(sound);
+        sound_stop_and_forget(sound.into());
         return;
     }
-    let n = v.fsub_m(c(0x8CC2AC));
+    let n = v.fsub_m(ZERO_POINT_SIX_8CC2AC.get());
     let r = if n.fcom(x(c(0x859B60))).test_any(0x41) { x(c(0x859B60)) } else { n };
-    wr::<f32>(sound, 0x14, f32_of(r));
+    sound.volume().write(f32_of(r));
 }
 
 /// Event 1 (thunder, 0x505A85): `req = log10(dur * 0.0375 + 0.25) * 20 + default(+0x8D)` (dur = `LightningDuration`
@@ -116,63 +110,77 @@ fn thunder(sound: GPtr<u8>, pos: i32) {
 /// default(+0x8D))`, dur = `LightningDuration` as unsigned, the 0.25 a double.
 fn thunder_volume() -> f32 {
     let dur = g::<u32>(LIGHTNING_DURATION).read();
-    let v = fild_u32(dur).fmul_m(c(0x862E40)).fadd(X87::from_f64_exact(0.25));
+    let v = fild_u32(dur).fmul_m(ZERO_POINT_ZERO_THREE_SEVEN_FIVE.get()).fadd(X87::from_f64_exact(0.25));
     f32_of(log10(v).fmul_m(c(0x858BA4)).fadd(xi(event_volume(0x8D))))
 }
 
-/// `CAEWeatherAudioEntity::AddAudioEvent(eAudioEvents event)` (0x506800, thiscall, `ret 4`; FRONTIER-2 lane C turn 4):
-/// only thunder (0x8D) outside interiors (`CGame::currArea == 0`) when neither `CCullZones::PlayerNoRain` nor
-/// `CamNoRain`; bank 0x34 in slot 4 not loaded: `LoadSoundBank` and nothing else. The volume as [`thunder_volume`];
-/// the variation counter (int8 +0x7C) := `(counter + 1) % 3` (signed `idiv`), `f = THUNDER_FREQUENCIES[counter]`
-/// (0x8CC300). One stack `CAESound` (only +8 cleared by the inlined constructor, destroyed at the end) is
-/// `Initialise`d and requested four times, at `(-+0.906, 0.423, 0)`: sfx 4 at -100 with flags 7 and event 1, then
-/// sfx 1 at `min'(volume, 0)` (0 unless below) with flags 0x407 and event 2; the left one at speed `f32(f *
-/// 0.35636)`, the right one at `f32(f * 0.4)`; max distance 1.0, time scale 1.0.
-///
-/// A hook since FRONTIER-2 lane C turn 7 (a phase B native before): the sweep-decoded reader 0x14274C2 in the
-/// executable `.data` (`fmul qword ptr [ebx + 0x506805]`, catalog/code-data-reads.csv) reads from 0x506805, past the
-/// 5-byte `jmp` sa-hook writes (the rest of the relocated `push 0x83C548` keeps its bytes).
-#[hook(addr = 0x506800, conv = thiscall, name = "CAEWeatherAudioEntity::AddAudioEvent", expect = "6A FF 68 48 C5 83 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn weather_add_audio_event(this: GPtr<u8>, event: i32) {
-    let mut local = StackSound::new();
-    if event == 0x8D
-        && g::<u32>(CURR_AREA).read() == 0
-        && player_no_rain() == 0
-        && cam_no_rain() == 0
-    {
-        if hw_is_sound_bank_loaded(g(HW), 0x34, 4) == 0 {
-            hw_load_sound_bank(g(HW), 0x34, 4);
-        } else {
-            let vol = thunder_volume();
-            let k = (i32::from(rd::<i8>(this, 0x7C)) + 1) % 3;
-            wr::<u8>(this, 0x7C, k as u8);
-            let freq = rd::<f32>(g(THUNDER_FREQUENCIES), 4 * k as isize);
-            let sp = local.ptr();
-            let play = |sfx: u32, px: u32, vol: u32, speed: usize, flags: u32, ev: u32| {
-                let speed = f32_of(x(freq).fmul_m(c(speed)));
-                sound_initialise(sp, 4, sfx, this.addr() as u32, px, 0x3ED8_9375, 0, vol, 0x3F80_0000, speed.to_bits(),
-                    0x3F80_0000, 0, flags, 0, 0);
-                wr::<u32>(sp, 0xC, ev);
-                sm_request_new_sound(SM as u32, sp.addr() as u32);
-            };
-            play(4, 0xBF67_EF9E, 0xC2C8_0000, 0x862E44, 7, 1);
-            play(4, 0x3F67_EF9E, 0xC2C8_0000, 0x858EE8, 7, 1);
-            let v = if x(vol).fcom(x(c(0x858B50))).test_parity(0x05) { 0 } else { vol.to_bits() };
-            play(1, 0xBF67_EF9E, v, 0x862E44, 0x407, 2);
-            let v = if x(vol).fcom(x(c(0x858B50))).test_parity(0x05) { 0 } else { vol.to_bits() };
-            play(1, 0x3F67_EF9E, v, 0x858EE8, 0x407, 2);
+#[hook]
+impl AeWeatherAudioEntity {
+    /// Thiscall, `ret 4`; FRONTIER-2 lane C turn 4. Only thunder (0x8D) outside interiors (`CGame::currArea
+    /// == 0`) when neither `CCullZones::PlayerNoRain` nor `CamNoRain`; bank 0x34 in slot 4 not loaded:
+    /// `LoadSoundBank` and nothing else. The volume as [`thunder_volume`]; the variation counter (int8
+    /// +0x7C) := `(counter + 1) % 3` (signed `idiv`), `f = THUNDER_FREQUENCIES[counter]` (0x8CC300). One
+    /// stack `CAESound` (only +8 cleared by the inlined constructor, destroyed at the end) is `Initialise`d
+    /// and requested four times, at `(-+0.906, 0.423, 0)`: sfx 4 at -100 with flags 7 and event 1, then sfx
+    /// 1 at `min'(volume, 0)` (0 unless below) with flags 0x407 and event 2; the left one at speed `f32(f *
+    /// 0.35636)`, the right one at `f32(f * 0.4)`; max distance 1.0, time scale 1.0.
+    ///
+    /// A hook since FRONTIER-2 lane C turn 7 (a phase B native before): the sweep-decoded reader 0x14274C2
+    /// in the executable `.data` (`fmul qword ptr [ebx + 0x506805]`, catalog/code-data-reads.csv) reads
+    /// from 0x506805, past the 5-byte `jmp` sa-hook writes (the rest of the relocated `push 0x83C548` keeps
+    /// its bytes).
+    #[hook(addr = 0x506800, conv = thiscall, name = "CAEWeatherAudioEntity::AddAudioEvent", expect = "6A FF 68 48 C5 83 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn add_audio_event(self, event: i32) {
+        let mut local = StackSound::new();
+        if event == 0x8D
+            && g::<u32>(CURR_AREA).read() == 0
+            && player_no_rain() == 0
+            && cam_no_rain() == 0
+        {
+            if audio_hardware().is_sound_bank_loaded(0x34, 4) == 0 {
+                audio_hardware().load_sound_bank(0x34, 4);
+            } else {
+                let vol = thunder_volume();
+                let k = (i32::from(self.thunder_frequency_variation_counter().read() as i8) + 1) % 3;
+                self.thunder_frequency_variation_counter().write(k as u8);
+                let freq = rd::<f32>(g(THUNDER_FREQUENCIES), 4 * k as isize);
+                let sp = local.ptr();
+                let play = |sfx: u32, px: u32, vol: u32, speed: usize, flags: u32, ev: u32| {
+                    let speed = f32_of(x(freq).fmul_m(c(speed)));
+                    sound_initialise(sp, 4, sfx, self.ptr().addr() as u32, px, 0x3ED8_9375, 0, vol, 0x3F80_0000, speed.to_bits(),
+                        0x3F80_0000, 0, flags, 0, 0);
+                    wr::<u32>(sp, 0xC, ev);
+                    sm_request_new_sound(sound_manager().ptr().addr() as u32, sp.addr() as u32);
+                };
+                play(4, 0xBF67_EF9E, 0xC2C8_0000, 0x862E44, 7, 1);
+                play(4, 0x3F67_EF9E, 0xC2C8_0000, 0x858EE8, 7, 1);
+                let v = if x(vol).fcom(x(c(0x858B50))).test_parity(0x05) { 0 } else { vol.to_bits() };
+                play(1, 0xBF67_EF9E, v, 0x862E44, 0x407, 2);
+                let v = if x(vol).fcom(x(c(0x858B50))).test_parity(0x05) { 0 } else { vol.to_bits() };
+                play(1, 0x3F67_EF9E, v, 0x858EE8, 0x407, 2);
+            }
         }
+        sound_dtor(local.ptr());
     }
-    sound_dtor(local.ptr());
 }
 
 /// `THUNDER_FREQUENCIES` (1.15, 1.0, 0.85; 0x8CC300)
 const THUNDER_FREQUENCIES: usize = 0x8CC300;
 
-use crate::bindings::{hw_is_sound_bank_loaded, hw_load_sound_bank, sm_request_new_sound, sound_initialise};
-use crate::port3_ent::{StackSound, HW, SM};
+use crate::bindings::{sm_request_new_sound, sound_initialise};
+use crate::port3_ent::StackSound;
 use sa_world::bindings::{cam_no_rain, player_no_rain, sound_dtor};
+use crate::views::AeWeatherAudioEntity;
+use sa_ped::views::AeSound;
+use sa_world::views::Ped;
+use sa_core::views::Vector;
+use sa_core::view::View;
+use crate::data::{
+    AUDIO_EVENT_VOLUMES, ZERO_POINT_ZERO_THREE_SEVEN_FIVE, ZERO_POINT_ZERO_SEVEN_8CC2CC, ONE_TENTH_8CC2B8, ONE_TENTH_8CC2BC, ZERO_POINT_SIX, ZERO_POINT_SIX_8CC2AC,
+    TWENTY_NINETEENTHS, ONE_POINT_TWO_8CC2B4, ONE_POINT_SEVEN_FIVE, TWENTY_ONE, MINUS_THIRTY_THREE, OLD_FREQ_LEFT, WIND_FREQ, WIND_OFFSET,
+    WIND_OFFSET_B6BAFC,
+};
 
 /// One side of the city noise (two inlined copies in the original, 0x505CC1 right and 0x5060D8 left): the line of
 /// sight from `origin` to `target` (buildings, vehicles, objects, dummies). A hit entity other than the side's last
@@ -183,7 +191,7 @@ use sa_world::bindings::{cam_no_rain, player_no_rain, sound_dtor};
 #[allow(clippy::too_many_arguments)]
 fn city_noise_side(
     sound: GPtr<u8>,
-    player: GPtr<u8>,
+    player: Ped,
     pov: [f32; 3],
     right: [f32; 3],
     mut origin: [f32; 3],
@@ -220,10 +228,10 @@ fn city_noise_side(
             break 'hit;
         }
         let mut vel = [0f32; 3];
-        if !player.is_null() && rd::<u32>(player, 0x46C) & 0x100 != 0 {
-            let veh = rd::<GPtr<u8>>(player, 0x58C);
+        if !player.is_null() && player.flags().read().bits() & 0x100 != 0 {
+            let veh = player.vehicle().get();
             if !veh.is_null() {
-                vel = [rd(veh, 0x44), rd(veh, 0x48), rd(veh, 0x4C)];
+                vel = [rd(veh.into(), 0x44), rd(veh.into(), 0x48), rd(veh.into(), 0x4C)];
             }
         }
         let he = g::<u8>(hit as usize);
@@ -246,7 +254,7 @@ fn city_noise_side(
         if force.fcom(x(c(0x858F9C))).test_any(0x41) {
             break 'hit;
         }
-        let s = f32_of(force.fsub_m(c(0x858F9C)).fmul_m(c(0x862E30)));
+        let s = f32_of(force.fsub_m(c(0x858F9C)).fmul_m(TWENTY_NINETEENTHS.get()));
         let px = x(right[0]).fadd_m(pov[0]);
         let py = x(pov[1]).fadd_m(right[1]);
         let pz = f32_of(x(right[2]).fadd_m(pov[2]));
@@ -258,17 +266,17 @@ fn city_noise_side(
         let m = X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(vp(&mut d))));
         let t = m.fmul_m(c(0x85F0A0)).fsubr_m(c(0x858624)).fmul_m(s);
         add = f32_of(log10(t).fmul_m(c(0x858BA4)).fadd_m(c(0x858CA4)));
-        speed = x(s).fmul_m(c(0x862E2C)).fadd_m(c(0x862E2C));
+        speed = x(s).fmul_m(ONE_POINT_SEVEN_FIVE.get()).fadd_m(ONE_POINT_SEVEN_FIVE.get());
     }
-    city_noise_volume(sound, def, add, speed, hit, residue, last_entity);
+    city_noise_volume(AeSound::from(sound), def, add, speed, hit, residue, last_entity);
 }
 
 /// The city-noise volume step (0x505F2C / 0x50637B): `T = default + add`. volume `< T`: volume = `min'(volume + add +
 /// 0.3, T)`, residue = add. volume `> T` with residue `<= 0`: volume = `max'(volume - 0.3, default)`. volume `> T`
 /// with a positive residue: `r = min'(1.3, residue)`, volume = `max'(volume - 0.3, default) - r` (the choice compares
 /// `default - r` with `volume - 0.3 - r`), residue -= r. Always speed (+0x1C) and the last entity.
-fn city_noise_volume(sound: GPtr<u8>, def: f32, add: f32, speed: X87, hit: u32, residue: usize, last_entity: usize) {
-    let cur = rd::<f32>(sound, 0x14);
+fn city_noise_volume(sound: AeSound, def: f32, add: f32, speed: X87, hit: u32, residue: usize, last_entity: usize) {
+    let cur = sound.volume().read();
     let t = f32_of(x(def).fadd_m(add));
     let k03 = c(0x858C24);
     let k13 = c(0x859918);
@@ -276,8 +284,8 @@ fn city_noise_volume(sound: GPtr<u8>, def: f32, add: f32, speed: X87, hit: u32, 
         // cur < T
         let n = x(cur).fadd_m(add).fadd_m(k03);
         let v = if n.fcom(x(t)).test_parity(0x05) { x(t) } else { n };
-        wr::<f32>(sound, 0x14, f32_of(v));
-        wr::<f32>(sound, 0x1C, f32_of(speed));
+        sound.volume().write(f32_of(v));
+        sound.speed().write(f32_of(speed));
         g::<u32>(last_entity).write(hit);
         g::<f32>(residue).write(add);
         return;
@@ -288,7 +296,7 @@ fn city_noise_volume(sound: GPtr<u8>, def: f32, add: f32, speed: X87, hit: u32, 
         if x(res).fcom(x(c(0x858B50))).test_any(0x41) {
             let n = x(cur).fsub_m(k03);
             let v = if n.fcom(x(def)).test_any(0x41) { x(def) } else { n };
-            wr::<f32>(sound, 0x14, f32_of(v));
+            sound.volume().write(f32_of(v));
         } else {
             // r = (1.3 < residue) ? 1.3 : residue
             let r = || if x(k13).fcom(x(res)).test_parity(0x05) { x(res) } else { x(k13) };
@@ -304,12 +312,12 @@ fn city_noise_volume(sound: GPtr<u8>, def: f32, add: f32, speed: X87, hit: u32, 
             } else {
                 r().fsubr_m(def)
             };
-            wr::<f32>(sound, 0x14, f32_of(v));
+            sound.volume().write(f32_of(v));
             let r3 = r();
             g::<f32>(residue).write(f32_of(x(res).fsub(r3)));
         }
     }
-    wr::<f32>(sound, 0x1C, f32_of(speed));
+    sound.speed().write(f32_of(speed));
     g::<u32>(last_entity).write(hit);
 }
 
@@ -319,12 +327,12 @@ fn city_noise_volume(sound: GPtr<u8>, def: f32, add: f32, speed: X87, hit: u32, 
 /// 0xB6BC70 / 0xB6BC74), any other the left (`pov - right` to `pov - right * 4`, 0xB6BC68 / 0xB6BC6C).
 fn city_noise(sound: GPtr<u8>) {
     if g::<u32>(CURR_AREA).read() != 0 {
-        fade_out(sound);
+        fade_out(AeSound::from(sound));
         return;
     }
     let def = f32_of(xi(event_volume(0x90)));
-    let cp = camera_pos();
-    let mut pov = [rd::<f32>(cp, 0), rd::<f32>(cp, 4), rd::<f32>(cp, 8)];
+    let cp = Vector::from(camera_pos());
+    let mut pov = [cp.x().read(), cp.y().read(), cp.z().read()];
     let player = find_player_ped(-1);
     if !player.is_null() {
         let m = rd::<GPtr<u8>>(player, 0x14);
@@ -348,7 +356,7 @@ fn city_noise(sound: GPtr<u8>) {
             f32_of(x(pov[1]).fadd_m(right[1])),
             f32_of(x(right[2]).fadd_m(pov[2])),
         ];
-        city_noise_side(sound, player, pov, right, origin, target, def, RESIDUE_RIGHT, LAST_ENTITY_RIGHT);
+        city_noise_side(sound, Ped::from(player), pov, right, origin, target, def, RESIDUE_RIGHT, LAST_ENTITY_RIGHT);
     } else {
         let m1 = c(0x858C1C);
         let (nx, ny, nz) = (x(right[0]).fmul_m(m1), x(right[1]).fmul_m(m1), f32_of(x(right[2]).fmul_m(m1)));
@@ -358,7 +366,7 @@ fn city_noise(sound: GPtr<u8>) {
             f32_of(x(f32_of(x(r4[2]).fmul_m(m1))).fadd_m(pov[2])),
         ];
         let origin = [f32_of(nx.fadd_m(pov[0])), f32_of(ny.fadd_m(pov[1])), f32_of(x(nz).fadd_m(pov[2]))];
-        city_noise_side(sound, player, pov, right, origin, target, def, RESIDUE_LEFT, LAST_ENTITY_LEFT);
+        city_noise_side(sound, Ped::from(player), pov, right, origin, target, def, RESIDUE_LEFT, LAST_ENTITY_LEFT);
     }
 }
 
@@ -367,7 +375,7 @@ fn city_noise(sound: GPtr<u8>) {
 /// toggles the wind byte b; offset = `21 * b * ratio`, frequency = `1.2 * b * ratio`. In an interior the fade-out;
 /// otherwise the volume steps by 0.6 towards `-33 + offset`, and the old frequency: below the frequency it rises by
 /// 0.1 (capped at the frequency); above it, it falls by 0.1 but not below 1.0; the sound's speed (+0x1C) = it.
-fn wind(sound: GPtr<u8>) {
+fn wind(sound: AeSound) {
     let cz = || x(rd::<f32>(camera_pos(), 8)).fmul_m(c(0x858F44));
     let zf: f32 = if cz().fcom(x(c(0x858624))).test_any(0x41) {
         if x(c(0x858B50)).fcom(cz()).test_any(0x41) {
@@ -391,66 +399,69 @@ fn wind(sound: GPtr<u8>) {
         x(c(0x858B50))
     };
     let ratio = f32_of(pw2.fsub_m(pw1).fmul(wcl).fadd_m(pw1));
-    if ae_resolve_probability(c(0x8CC2CC)) != 0 {
-        let b = g::<u8>(WIND_TOGGLE).read();
-        g::<u8>(WIND_TOGGLE).write(u8::from(b == 0));
+    if ae_resolve_probability(ZERO_POINT_ZERO_SEVEN_8CC2CC.get()) != 0 {
+        let b = WIND_OFFSET.get();
+        WIND_OFFSET.set(u8::from(b == 0));
     }
-    let b = xi(i32::from(g::<u8>(WIND_TOGGLE).read()));
-    g::<f32>(WIND_OFFSET).write(f32_of(x(c(0x8CC2B0)).fmul(b).fmul_m(ratio)));
-    g::<f32>(WIND_FREQ).write(f32_of(b.fmul_m(c(0x8CC2B4)).fmul_m(ratio)));
+    let b = xi(i32::from(WIND_OFFSET.get()));
+    WIND_OFFSET_B6BAFC.set(f32_of(x(TWENTY_ONE.get()).fmul(b).fmul_m(ratio)));
+    WIND_FREQ.set(f32_of(b.fmul_m(ONE_POINT_TWO_8CC2B4.get()).fmul_m(ratio)));
     if g::<u32>(CURR_AREA).read() != 0 {
         fade_out(sound);
         return;
     }
-    let target = f32_of(x(c(0x8CC2A4)).fadd_m(c(WIND_OFFSET)));
-    let vol = x(rd::<f32>(sound, 0x14));
+    let target = f32_of(x(MINUS_THIRTY_THREE.get()).fadd_m(WIND_OFFSET_B6BAFC.get()));
+    let vol = x(sound.volume().read());
     if !vol.fcom(x(target)).test_parity(0x05) {
-        let n = vol.fadd_m(c(0x8CC2A8));
+        let n = vol.fadd_m(ZERO_POINT_SIX.get());
         let v = if n.fcom(x(target)).test_parity(0x05) { x(target) } else { n };
-        wr::<f32>(sound, 0x14, f32_of(v));
+        sound.volume().write(f32_of(v));
     } else if !vol.fcom(x(target)).test_any(0x41) {
-        let n = vol.fsub_m(c(0x8CC2AC));
+        let n = vol.fsub_m(ZERO_POINT_SIX_8CC2AC.get());
         let v = if n.fcom(x(target)).test_any(0x41) { x(target) } else { n };
-        wr::<f32>(sound, 0x14, f32_of(v));
+        sound.volume().write(f32_of(v));
     }
-    let old = c(WIND_OLD_FREQ);
-    let freq = c(WIND_FREQ);
+    let old = OLD_FREQ_LEFT.get();
+    let freq = WIND_FREQ.get();
     if !x(old).fcom(x(freq)).test_parity(0x05) {
-        let n = x(c(0x8CC2B8)).fadd_m(old);
+        let n = x(ONE_TENTH_8CC2B8.get()).fadd_m(old);
         if n.fcom(x(freq)).test_parity(0x05) {
             g::<u32>(WIND_OLD_FREQ).write(freq.to_bits());
         } else {
-            g::<f32>(WIND_OLD_FREQ).write(f32_of(n));
+            OLD_FREQ_LEFT.set(f32_of(n));
         }
     } else if !x(old).fcom(x(freq)).test_any(0x41) {
-        let n = x(old).fsub_m(c(0x8CC2BC));
+        let n = x(old).fsub_m(ONE_TENTH_8CC2BC.get());
         if n.fcom(x(c(0x858624))).test_any(0x41) {
             g::<u32>(WIND_OLD_FREQ).write(0x3F80_0000);
         } else {
-            g::<f32>(WIND_OLD_FREQ).write(f32_of(n));
+            OLD_FREQ_LEFT.set(f32_of(n));
         }
     }
-    wr::<u32>(sound, 0x1C, g::<u32>(WIND_OLD_FREQ).read());
+    sound.speed().write(f32::from_bits(g::<u32>(WIND_OLD_FREQ).read()));
 }
 
-/// `CAEWeatherAudioEntity::UpdateParameters(CAESound* sound, int16 curPlayPos)` (0x505A00, `ret 8`): nothing for a
-/// play position `<= 0`; by the sound's event (+0xC): 1 thunder, 3 city noise, 4 / 5 wind, anything else nothing.
-#[hook(addr = 0x505A00, conv = thiscall, name = "CAEWeatherAudioEntity::UpdateParameters", expect = "81 EC 94 00 00 00 57",
-       route = "L2", hazards = "uninit-locals", recs = "grove-walk",
-       note = "the line of sight's CColPoint is an uninitialised stack local in the original (zero here); \
-               _CIpow through orig::x87_binary (libm in phases B/C)")]
-pub fn weather_update_parameters(_this: GPtr<u8>, sound: GPtr<u8>, cur_play_pos: u32) {
-    let pos = i32::from(cur_play_pos as u16 as i16);
-    if pos <= 0 {
-        return;
-    }
-    match rd::<u32>(sound, 0xC) {
-        1 => thunder(sound, pos),
-        3 => city_noise(sound),
-        4 | 5 => wind(sound),
-        _ => {}
+#[hook]
+impl AeWeatherAudioEntity {
+    /// Nothing for a play position `<= 0`; by the sound's event (+0xC): 1 thunder, 3 city noise, 4 / 5
+    /// wind, anything else nothing.
+    #[hook(addr = 0x505A00, conv = thiscall, name = "CAEWeatherAudioEntity::UpdateParameters", expect = "81 EC 94 00 00 00 57",
+           route = "L2", hazards = "uninit-locals", recs = "grove-walk",
+           note = "the line of sight's CColPoint is an uninitialised stack local in the original (zero here); \
+                   _CIpow through orig::x87_binary (libm in phases B/C)")]
+    pub fn update_parameters(self, sound: GPtr<u8>, cur_play_pos: u32) {
+        let pos = i32::from(cur_play_pos as u16 as i16);
+        if pos <= 0 {
+            return;
+        }
+        match rd::<u32>(sound, 0xC) {
+            1 => thunder(sound, pos),
+            3 => city_noise(sound),
+            4 | 5 => wind(AeSound::from(sound)),
+            _ => {}
+        }
     }
 }
 
 /// Every `#[hook]` of this module.
-pub const HOOKS: &[HookReg] = &[HOOK_WEATHER_UPDATE_PARAMETERS, HOOK_WEATHER_ADD_AUDIO_EVENT];
+pub const HOOKS: &[HookReg] = &[HOOK_AE_WEATHER_AUDIO_ENTITY_UPDATE_PARAMETERS, HOOK_AE_WEATHER_AUDIO_ENTITY_ADD_AUDIO_EVENT];

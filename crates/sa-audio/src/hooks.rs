@@ -5,7 +5,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GlobalDesc;
 
 use crate::{
-    engine, entities, gen_bodies, gen_ctors, gen_dtors, gen_leaves, gen_virtuals, hardware, ped, ped_events,
+    common, data, engine, entities, gen_bodies, gen_ctors, gen_dtors, gen_leaves, gen_virtuals, hardware, ped, ped_events,
     port2_a, port2_b, port3_ent, port3_lead, port3_veh, radio, sound, statics, utility, vehicle,
 };
 
@@ -54,6 +54,8 @@ pub const MODULES: &[&[HookReg]] = &[
 
 /// Every module's globals (initial values checked against the exe image by a test).
 pub const GLOBALS: &[&[GlobalDesc]] = &[
+    common::GLOBALS,
+    data::GLOBALS,
     engine::GLOBALS,
     hardware::GLOBALS,
     sound::GLOBALS,

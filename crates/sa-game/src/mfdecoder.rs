@@ -21,7 +21,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-use sa_audio::audio_data_stream::streaming_decoder_destructor_call;
+use sa_audio::views::AeStreamingDecoder;
 
 /// `CAEMFDecoder` fields.
 const FILENAME: u32 = 0x08;
@@ -222,7 +222,7 @@ fn destructor(this: u32) {
         crate::crt::free(GPtr::from_addr(name.read() as usize));
         name.write(0);
     }
-    streaming_decoder_destructor_call(GPtr::from_addr(this as usize));
+    AeStreamingDecoder::from(GPtr::<u8>::from_addr(this as usize)).destructor();
 }
 
 /// The scalar deleting destructor (vtable slot 6, 0x4E7C50): the destructor, then `operator delete` when bit 0 of

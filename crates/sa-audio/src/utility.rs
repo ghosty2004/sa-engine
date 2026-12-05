@@ -62,9 +62,6 @@ orig! {
     pub fn convert_from_ms_to_bytes_call(ms: u32, freq: u32, channels: u16) -> u32 = cdecl 0x4D9F40 => convert_from_ms_to_bytes;
 }
 
-/// `CWorld::PlayerInFocus` (owned by sa-world)
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
-
 // ---------------------------------------------------------------------------------------------------
 // CAEAudioUtility
 // ---------------------------------------------------------------------------------------------------
@@ -206,7 +203,7 @@ pub fn convert_from_ms_to_bytes(ms: u32, freq: u32, channels: u16) -> u32 {
 /// callers reach it through `orig!` (0x4D9E10). A phase B native (STD-8).
 #[sa_core::native(addr = 0x4D9E10, conv = cdecl, name = "CAEAudioUtility::FindVehicleOfPlayer")]
 pub fn find_vehicle_of_player() -> GPtr<u8> {
-    let focus = i32::from(g::<u8>(PLAYER_IN_FOCUS).read());
+    let focus = i32::from(PLAYER_IN_FOCUS.get());
     let veh = find_player_vehicle(focus, 1);
     let ped = find_player_ped(-1);
     if veh.is_null() && !ped.is_null() {
@@ -222,46 +219,46 @@ pub fn find_vehicle_of_player() -> GPtr<u8> {
 // CAEAudioChannel (game-side)
 // ---------------------------------------------------------------------------------------------------
 
-/// `CAEAudioChannel::ConvertFromBytesToMS(uint32 bytes)` (0x4D79D0): with the channel's frequency
-/// (+0x4B) and channel count (+0x49).
-#[hook(addr = 0x4D79D0, conv = thiscall, name = "CAEAudioChannel::ConvertFromBytesToMS", expect = "8B 54 24 04 33 C0")]
-pub fn channel_convert_from_bytes_to_ms(this: GPtr<u8>, bytes: u32) -> u32 {
-    convert_from_bytes_to_ms_call(bytes, rd::<u32>(this, 0x4B), rd::<u16>(this, 0x49))
-}
+#[hook]
+impl AeAudioChannel {
+    /// With the channel's frequency (+0x4B) and channel count (+0x49).
+    #[hook(addr = 0x4D79D0, conv = thiscall, name = "CAEAudioChannel::ConvertFromBytesToMS", expect = "8B 54 24 04 33 C0")]
+    pub fn convert_from_bytes_to_ms(self, bytes: u32) -> u32 {
+        convert_from_bytes_to_ms_call(bytes, rd::<u32>(self.into(), 0x4B), rd::<u16>(self.into(), 0x49))
+    }
 
-/// `CAEAudioChannel::ConvertFromMsToBytes(uint32 ms)` (0x4D79F0).
-#[hook(addr = 0x4D79F0, conv = thiscall, name = "CAEAudioChannel::ConvertFromMsToBytes", expect = "8B 54 24 04 33 C0")]
-pub fn channel_convert_from_ms_to_bytes(this: GPtr<u8>, ms: u32) -> u32 {
-    convert_from_ms_to_bytes_call(ms, rd::<u32>(this, 0x4B), rd::<u16>(this, 0x49))
-}
+    #[hook(addr = 0x4D79F0, conv = thiscall, name = "CAEAudioChannel::ConvertFromMsToBytes", expect = "8B 54 24 04 33 C0")]
+    pub fn convert_from_ms_to_bytes(self, ms: u32) -> u32 {
+        convert_from_ms_to_bytes_call(ms, rd::<u32>(self.into(), 0x4B), rd::<u16>(self.into(), 0x49))
+    }
 
-/// `CAEAudioChannel::CAEAudioChannel(IDirectSound*, uint16 channelId, uint32 samplesPerSec, uint16
-/// bitsPerSample)` (0x4D7890): the base channel's fields in the original's store order (vtable
-/// 0x85F03C, bytes per second `(bits >> 3) * rate` at +0x4F, volume -100 dB); returns `this`.
-#[hook(addr = 0x4D7890, conv = thiscall, name = "CAEAudioChannel::CAEAudioChannel", expect = "8B C1 8B 4C 24 04")]
-pub fn audio_channel_ctor(this: GPtr<u8>, ds: u32, id: u32, rate: u32, bits: u32) -> GPtr<u8> {
-    let bits = bits as u16;
-    wr::<u16>(this, 0x55, bits);
-    wr::<u32>(this, 4, ds);
-    wr::<u16>(this, 0x3A, id as u16);
-    wr::<u32>(this, 0x4F, u32::from(bits >> 3).wrapping_mul(rate));
-    wr::<u32>(this, 0, 0x85F03C);
-    wr::<u32>(this, 0x28, 0);
-    wr::<u32>(this, 0x5C, 0);
-    wr::<u32>(this, 0x3C, rate);
-    wr::<u16>(this, 0x57, 0);
-    wr::<u16>(this, 0x53, 2);
-    wr::<u16>(this, 0x49, 1);
-    wr::<u32>(this, 0x4B, rate);
-    wr::<u32>(this, 0x40, rate);
-    wr::<u16>(this, 0x47, 1);
-    wr::<u32>(this, 0x34, 0xC2C8_0000); // -100.0
-    wr::<u32>(this, 8, 0);
-    wr::<u32>(this, 0xC, 0);
-    wr::<u8>(this, 0x38, 0);
-    wr::<u8>(this, 0x44, 0);
-    wr::<u8>(this, 0x45, 0);
-    this
+    /// The base channel's fields in the original's store order (vtable 0x85F03C, bytes per second `(bits >>
+    /// 3) * rate` at +0x4F, volume -100 dB); returns `this`.
+    #[hook(addr = 0x4D7890, conv = thiscall, name = "CAEAudioChannel::CAEAudioChannel", expect = "8B C1 8B 4C 24 04")]
+    pub fn audio_channel_ctor(self, ds: u32, id: u32, rate: u32, bits: u32) -> GPtr<u8> {
+        let bits = bits as u16;
+        wr::<u16>(self.into(), 0x55, bits);
+        wr::<u32>(self.into(), 4, ds);
+        self.channel_id().write(id as u16);
+        wr::<u32>(self.into(), 0x4F, u32::from(bits >> 3).wrapping_mul(rate));
+        self.vtable().write(0x85F03C);
+        self.flags().write(0);
+        self.buffer_status().write(AeAudioChannelFlags::empty());
+        self.frequency().write(rate);
+        wr::<u16>(self.into(), 0x57, 0);
+        wr::<u16>(self.into(), 0x53, 2);
+        wr::<u16>(self.into(), 0x49, 1);
+        wr::<u32>(self.into(), 0x4B, rate);
+        self.original_frequency().write(rate);
+        wr::<u16>(self.into(), 0x47, 1);
+        self.volume().write(f32::from_bits(0xC2C8_0000)); // -100.0
+        wr::<u32>(self.into(), 8, 0);
+        wr::<u32>(self.into(), 0xC, 0);
+        self.paused().write(false);
+        self.looped().write(false);
+        self.should_stop().write(false);
+        self.into()
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -363,11 +360,6 @@ const REVERB_ENV_MAP: u32 = 0x8AD670;
 const UNDER_WATERNESS: usize = 0xC8132C;
 /// `CGame::currArea`
 const CURR_AREA: usize = 0xB72914;
-/// The directional mike's cone: `cos` of the front limit (0x8AC258), of the rear limit (0x8AC25C) and the
-/// rear attenuation in dB (0x8AC260) (game data, read at the original addresses)
-const MIKE_FRONT: usize = 0x8AC258;
-const MIKE_REAR: usize = 0x8AC25C;
-const MIKE_REAR_ATTENUATION: usize = 0x8AC260;
 
 pub use crate::bindings::position_relative_to_camera_vec;
 pub use sa_core::bindings::vector_normalise;
@@ -505,15 +497,15 @@ pub fn directional_mike_attenuation_with(n: [f32; 3], front: f32, rear: f32, rea
 /// `CAEAudioEnvironment::GetDirectionalMikeAttenuation(const CVector& dir)` (0x4D7F60, ST0): `dir`
 /// copied to a local and normalised with `CVector::Normalise`.
 #[hook(addr = 0x4D7F60, conv = cdecl, name = "CAEAudioEnvironment::GetDirectionalMikeAttenuation", expect = "83 EC 0C 8B 44 24 10")]
-pub fn get_directional_mike_attenuation(dir: GPtr<u8>) -> X87 {
-    let mut v = [rd::<u32>(dir, 0), rd::<u32>(dir, 4), rd::<u32>(dir, 8)];
+pub fn get_directional_mike_attenuation(dir: Vector) -> X87 {
+    let mut v = [dir.x().read().to_bits(), dir.y().read().to_bits(), dir.z().read().to_bits()];
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(GPtr::from_raw(v.as_mut_ptr()).cast()));
     let n = v.map(f32::from_bits);
     directional_mike_attenuation_with(
         n,
-        g::<f32>(MIKE_FRONT).read(),
-        g::<f32>(MIKE_REAR).read(),
-        g::<f32>(MIKE_REAR_ATTENUATION).read(),
+        MIKE_FRONT.get(),
+        MIKE_REAR.get(),
+        MIKE_REAR_ATTENUATION.get(),
     )
 }
 
@@ -550,6 +542,10 @@ pub fn get_reverb_environment_and_depth(env: GPtr<u8>, depth: GPtr<i32>) {
 }
 
 use sa_render::harness5::dist as distance;
+use crate::views::{AeAudioChannel, AeAudioChannelFlags};
+use sa_core::views::Vector;
+use crate::data::{MIKE_FRONT, MIKE_REAR, MIKE_REAR_ATTENUATION};
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
 /// `min * 0.125 < p < max * 0.125` on one axis of a box (int16 coordinates in 1/8 m).
 fn box_axis_contains(min: i16, max: i16, p: f32) -> bool {
     xi(i32::from(min)).fmul_m(0.125).fcom(x(p)) == sa_math::x87::Cmp::Less
@@ -627,9 +623,9 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_CONVERT_FROM_BYTES_TO_MS,
     HOOK_AUDIO_LOG10,
     HOOK_CONVERT_FROM_MS_TO_BYTES,
-    HOOK_CHANNEL_CONVERT_FROM_BYTES_TO_MS,
-    HOOK_CHANNEL_CONVERT_FROM_MS_TO_BYTES,
-    HOOK_AUDIO_CHANNEL_CTOR,
+    HOOK_AE_AUDIO_CHANNEL_CONVERT_FROM_BYTES_TO_MS,
+    HOOK_AE_AUDIO_CHANNEL_CONVERT_FROM_MS_TO_BYTES,
+    HOOK_AE_AUDIO_CHANNEL_AUDIO_CHANNEL_CTOR,
     HOOK_AUDIO_ZONES_INIT,
     HOOK_REGISTER_AUDIO_SPHERE,
     HOOK_REGISTER_AUDIO_BOX,
@@ -654,7 +650,7 @@ pub fn distance_attenuation_f32(dist: f32) -> f32 {
 
 /// [`get_directional_mike_attenuation`] as an f32 (the `orig!` phase-B target of callers in other modules).
 pub fn directional_mike_attenuation_f32(dir: GPtr<u8>) -> f32 {
-    get_directional_mike_attenuation(dir).to_f32()
+    get_directional_mike_attenuation(Vector::from(dir)).to_f32()
 }
 
 /// This module's phase B natives (STD-8).

@@ -15,7 +15,7 @@ orig! {
 
 orig! {
     /// `CAEAmbienceTrackManager::StopAmbienceTrack` (0x4D6CC0)
-    pub fn amb_stop(this: GPtr<u8>) = thiscall 0x4D6CC0 => crate::radio::stop_ambience_track;
+    pub fn amb_stop(this: GPtr<u8>) = thiscall 0x4D6CC0 => crate::views::AeAmbienceTrackManager::stop_ambience_track_port;
 }
 
 orig! {
@@ -210,22 +210,22 @@ orig! {
 
 orig! {
     /// `CAEDataStream::FillBuffer` (0x4DC1C0)
-    pub fn data_stream_fill_buffer(s: GPtr<u8>, dest: GPtr<u8>, size: u32) -> u32 = thiscall 0x4DC1C0 => crate::audio_data_stream::data_stream_fill_buffer;
+    pub fn data_stream_fill_buffer(s: GPtr<u8>, dest: GPtr<u8>, size: u32) -> u32 = thiscall 0x4DC1C0 => crate::views::AeDataStream::fill_buffer_port;
 }
 
 orig! {
     /// `CAEDataStream::Initialise` (0x4DC2B0)
-    pub fn data_stream_initialise(s: GPtr<u8>) -> u8 = thiscall 0x4DC2B0 => crate::audio_data_stream::data_stream_initialise;
+    pub fn data_stream_initialise(s: GPtr<u8>) -> u8 = thiscall 0x4DC2B0 => crate::views::AeDataStream::initialise_port;
 }
 
 orig! {
     /// `CAEDataStream::Destructor` (0x4DC490)
-    pub fn data_stream_destructor_call(s: GPtr<u8>) = thiscall 0x4DC490 => crate::audio_data_stream::data_stream_destructor;
+    pub fn data_stream_destructor_call(s: GPtr<u8>) = thiscall 0x4DC490 => crate::views::AeDataStream::destructor_port;
 }
 
 orig! {
     /// `CAEDataStream::Constructor` (0x4DC620)
-    pub fn data_stream_ctor(s: GPtr<u8>, track: i32, name: GPtr<u8>, start: u32, length: u32, encrypted: u32) -> GPtr<u8> = thiscall 0x4DC620 => crate::audio_data_stream::data_stream_constructor;
+    pub fn data_stream_ctor(s: GPtr<u8>, track: i32, name: GPtr<u8>, start: u32, length: u32, encrypted: u32) -> GPtr<u8> = thiscall 0x4DC620 => crate::views::AeDataStream::constructor_port;
 }
 
 orig! {
@@ -235,7 +235,7 @@ orig! {
 
 orig! {
     /// `CAEExplosionAudioEntity::AddAudioEvent` (0x4DCBE0)
-    pub fn explosion_audio_add_event(ae: GPtr<u8>, ev: i32, pos: GPtr<u8>, vol: f32) = thiscall 0x4DCBE0 => crate::explosion_audio::explosion_audio_add_event;
+    pub fn explosion_audio_add_event(this: crate::views::AeExplosionAudioEntity, event: i32, pos: GPtr<u8>, volume: f32) = thiscall 0x4DCBE0 => crate::views::AeExplosionAudioEntity::add_audio_event_port;
 }
 
 orig! {
@@ -245,12 +245,12 @@ orig! {
 
 orig! {
     /// `CAEMP3BankLoader::IsSoundBankLoaded` (0x4E0220)
-    pub fn bank_is_sound_bank_loaded(this: GPtr<u8>, bank: u32, slot: u32) -> u8 = thiscall 0x4E0220 => crate::port2_a::mp3_is_sound_bank_loaded;
+    pub fn bank_is_sound_bank_loaded(this: GPtr<u8>, bank: u32, slot: u32) -> u8 = thiscall 0x4E0220 => crate::views::AeMp3BankLoader::is_sound_bank_loaded_port;
 }
 
 orig! {
     /// `CAEMP3BankLoader::IsSoundLoaded` (0x4E03B0)
-    pub fn bank_is_sound_loaded(this: GPtr<u8>, bank: u32, sound: u32, slot: u32) -> u8 = thiscall 0x4E03B0 => crate::port2_a::mp3_is_sound_loaded;
+    pub fn bank_is_sound_loaded(this: GPtr<u8>, bank: u32, sound: u32, slot: u32) -> u8 = thiscall 0x4E03B0 => crate::views::AeMp3BankLoader::is_sound_loaded_port;
 }
 
 orig! {
@@ -265,7 +265,7 @@ orig! {
 
 orig! {
     /// `CAEPedAudioEntity::TurnOffJetPack` (0x4E2A70)
-    pub fn ped_audio_turn_off_jet_pack(a: GPtr<u8>) = thiscall 0x4E2A70 => crate::ped::ped_turn_off_jet_pack;
+    pub fn ped_audio_turn_off_jet_pack(this: crate::views::AePedAudioEntity) = thiscall 0x4E2A70 => crate::views::AePedAudioEntity::turn_off_jet_pack_port;
 }
 
 orig! {
@@ -280,7 +280,7 @@ orig! {
 
 orig! {
     /// `CAEPedSpeechAudioEntity::GetVoiceAndTypeForSpecialPed` (0x4E4170)
-    pub fn speech_get_voice_and_type_for_special_ped(this: GPtr<u8>, hash: u32) -> u8 = thiscall 0x4E4170 => crate::port2_b::speech_get_voice_and_type_for_special_ped;
+    pub fn speech_get_voice_and_type_for_special_ped(this: GPtr<u8>, hash: u32) -> u8 = thiscall 0x4E4170 => crate::views::AePedSpeechAudioEntity::get_voice_and_type_for_special_ped_port;
 }
 
 orig! {
@@ -290,42 +290,42 @@ orig! {
 
 orig! {
     /// `CAERadioTrackManager::IsRadioOn` (0x4E8350)
-    pub fn radio_is_radio_on(this: GPtr<u8>) -> u8 = thiscall 0x4E8350 => crate::radio::is_radio_on;
+    pub fn radio_is_radio_on(this: GPtr<u8>) -> u8 = thiscall 0x4E8350 => crate::views::AeRadioTrackManager::is_radio_on_port;
 }
 
 orig! {
     /// `CAERadioTrackManager::GetRadioStationNameKey` (0x4E8380)
-    pub fn get_radio_station_name_key_call(this: GPtr<u8>, id: u32, out: GPtr<u8>) = thiscall 0x4E8380 => crate::radio::get_radio_station_name_key;
+    pub fn get_radio_station_name_key_call(this: GPtr<u8>, id: u32, out: GPtr<u8>) = thiscall 0x4E8380 => crate::views::AeRadioTrackManager::get_radio_station_name_key_port;
 }
 
 orig! {
     /// `CAERadioTrackManager::GetCurrentRadioStationID` (0x4E83F0)
-    pub fn radio_get_current_radio_station_id_call(this: GPtr<u8>) -> u8 = thiscall 0x4E83F0 => crate::port2_a::radio_get_current_radio_station_id;
+    pub fn radio_get_current_radio_station_id_call(this: crate::views::AeRadioTrackManager) -> u8 = thiscall 0x4E83F0 => crate::views::AeRadioTrackManager::get_current_radio_station_id_port;
 }
 
 orig! {
     /// `CAERadioTrackManager::ChooseAdvertIndex` (0x4E9570)
-    pub fn radio_choose_advert_index(this: GPtr<u8>, station: u32) -> u32 = thiscall 0x4E9570 => crate::port2_a::radio_choose_advert_index;
+    pub fn radio_choose_advert_index(this: GPtr<u8>, station: u32) -> u32 = thiscall 0x4E9570 => crate::views::AeRadioTrackManager::choose_advert_index_port;
 }
 
 orig! {
     /// `CAERadioTrackManager::AddMusicTrackIndexToHistory` (0x4E96C0)
-    pub fn add_music_track_index_to_history_call(this: GPtr<u8>, station: u32, index: u32) = thiscall 0x4E96C0 => crate::radio::add_music_track_index_to_history;
+    pub fn add_music_track_index_to_history_call(this: GPtr<u8>, station: u32, index: u32) = thiscall 0x4E96C0 => crate::views::AeRadioTrackManager::add_music_track_index_to_history_port;
 }
 
 orig! {
     /// `CAERadioTrackManager::IsVehicleRadioActive` (0x4E9800)
-    pub fn radio_is_vehicle_radio_active() -> u8 = cdecl 0x4E9800 => crate::radio::is_vehicle_radio_active;
+    pub fn radio_is_vehicle_radio_active() -> u8 = cdecl 0x4E9800 => crate::views::AeRadioTrackManager::is_vehicle_radio_active_port;
 }
 
 orig! {
     /// `CAERadioTrackManager::StopRadio` (0x4E9820)
-    pub fn radio_stop_radio_call(this: GPtr<u8>, settings: GPtr<u8>, during_pause: u32) = thiscall 0x4E9820 => crate::port2_a::radio_stop_radio;
+    pub fn radio_stop_radio_call(this: GPtr<u8>, settings: GPtr<u8>, during_pause: u32) = thiscall 0x4E9820 => crate::views::AeRadioTrackManager::stop_radio_port;
 }
 
 orig! {
     /// `CAERadioTrackManager::GetRadioStationName` (0x4E9E10)
-    pub fn get_radio_station_name_call(this: GPtr<u8>, id: u32) -> GPtr<u8> = thiscall 0x4E9E10 => crate::radio::get_radio_station_name;
+    pub fn get_radio_station_name_call(this: GPtr<u8>, id: u32) -> GPtr<u8> = thiscall 0x4E9E10 => crate::views::AeRadioTrackManager::get_radio_station_name_port;
 }
 
 orig! {
@@ -340,7 +340,7 @@ orig! {
 
 orig! {
     /// `CAERadioTrackManager::StartRadio-manual` (0x4EB3C0)
-    pub fn radio_start_radio_manual(this: GPtr<u8>, id: u32, bass: u32, a3: u32, a4: u32) = thiscall 0x4EB3C0 => crate::radio::start_radio_manual_port;
+    pub fn radio_start_radio_manual(this: GPtr<u8>, id: u32, bass: u32, a3: u32, a4: u32) = thiscall 0x4EB3C0 => crate::views::AeRadioTrackManager::start_radio_manual_port_port;
 }
 
 orig! {
@@ -350,12 +350,12 @@ orig! {
 
 orig! {
     /// `CAERadioTrackManager::Service` (0x4EB9A0)
-    pub fn radio_service(this: GPtr<u8>, t: u32) = thiscall 0x4EB9A0 => crate::port2_a::radio_service_port;
+    pub fn radio_service(this: GPtr<u8>, t: i32) = thiscall 0x4EB9A0 => crate::views::AeRadioTrackManager::service_port;
 }
 
 orig! {
     /// `CAEScriptAudioEntity::GetMissionAudioLoadingStatus` (0x4EBF60)
-    pub fn script_get_mission_audio_loading_status_call(this: GPtr<u8>, slot: u8) -> u8 = thiscall 0x4EBF60 => crate::port2_a::script_get_mission_audio_loading_status;
+    pub fn script_get_mission_audio_loading_status_call(this: GPtr<u8>, slot: u8) -> u8 = thiscall 0x4EBF60 => crate::views::AeScriptAudioEntity::get_mission_audio_loading_status_port;
 }
 
 orig! {
@@ -365,7 +365,7 @@ orig! {
 
 orig! {
     /// `CAEScriptAudioEntity::ClearMissionAudio` (0x4EC040)
-    pub fn script_clear_mission_audio_call(this: GPtr<u8>, slot: u32) = thiscall 0x4EC040 => crate::port2_a::script_clear_mission_audio;
+    pub fn script_clear_mission_audio_call(this: GPtr<u8>, slot: u32) = thiscall 0x4EC040 => crate::views::AeScriptAudioEntity::clear_mission_audio_port;
 }
 
 orig! {
@@ -380,12 +380,12 @@ orig! {
 
 orig! {
     /// `CAEScriptAudioEntity::PlayMissionBankSound` (0x4EC6D0)
-    pub fn script_play_mission_bank_sound(this: GPtr<u8>, event: u32, pos: GPtr<u8>, physical: u32, sfx: u32, slot: u32, skip: u32, vol_bits: u32, max_dist_bits: u32, speed_bits: u32) = thiscall 0x4EC6D0 => crate::port2_a::script_play_mission_bank_sound_port;
+    pub fn script_play_mission_bank_sound(this: GPtr<u8>, event: u32, pos: GPtr<u8>, physical: u32, sfx: u32, slot: u32, skip: u32, vol_bits: u32, max_dist_bits: u32, speed_bits: u32) = thiscall 0x4EC6D0 => crate::views::AeScriptAudioEntity::play_mission_bank_sound_port;
 }
 
 orig! {
     /// `CAEScriptAudioEntity::ProcessMissionAudioEvent` (0x4ECCF0)
-    pub fn script_process_mission_audio_event(this: GPtr<u8>, event: u32, posn: GPtr<u8>, physical: u32, volume: u32, speed: u32) = thiscall 0x4ECCF0 => crate::mission_audio_event::process_mission_audio_event;
+    pub fn script_process_mission_audio_event(this: GPtr<u8>, event: u32, posn: GPtr<u8>, physical: u32, volume: u32, speed: u32) = thiscall 0x4ECCF0 => crate::views::AeScriptAudioEntity::process_mission_audio_event_port;
 }
 
 orig! {
@@ -420,7 +420,7 @@ orig! {
 
 orig! {
     /// `CAESoundManager::AreSoundsOfThisEventPlayingForThisEntityAndPhysical` (0x4EF5D0)
-    pub fn sm_are_sounds_of_event_playing_for_entity_and_physical(sm: GPtr<u8>, event: u32, entity: u32, physical: u32) -> u16 = thiscall 0x4EF5D0 => crate::sound::are_sounds_of_this_event_playing_for_this_entity_and_physical;
+    pub fn sm_are_sounds_of_event_playing_for_entity_and_physical(sm: GPtr<u8>, event: u32, entity: u32, physical: u32) -> u16 = thiscall 0x4EF5D0 => crate::views::AeSoundManager::are_sounds_of_this_event_playing_for_this_entity_and_physical_port;
 }
 
 orig! {
@@ -480,7 +480,7 @@ orig! {
 
 orig! {
     /// `CAETwinLoopSoundEntity::StopSoundAndForget` (0x4F2960)
-    pub fn twin_loop_stop_sound_and_forget(this: GPtr<u8>) = thiscall 0x4F2960 => crate::entities::twin_loop_stop_sound_and_forget;
+    pub fn twin_loop_stop_sound_and_forget(this: GPtr<u8>) = thiscall 0x4F2960 => crate::views::AeTwinLoopSoundEntity::stop_sound_and_forget_port;
 }
 
 orig! {
@@ -490,7 +490,7 @@ orig! {
 
 orig! {
     /// `CAETwinLoopSoundEntity::~CAETwinLoopSoundEntity` (0x4F2B80)
-    pub fn twin_destructor(this: GPtr<u8>) = thiscall 0x4F2B80 => crate::entities::twin_loop_destructor;
+    pub fn twin_destructor(this: GPtr<u8>) = thiscall 0x4F2B80 => crate::views::AeTwinLoopSoundEntity::twin_loop_destructor_port;
 }
 
 orig! {
@@ -500,12 +500,12 @@ orig! {
 
 orig! {
     /// `CAEUserRadioTrackManager::SelectUserTrackIndex` (0x4F3250)
-    pub fn user_select_user_track_index(this: GPtr<u8>) -> u32 = thiscall 0x4F3250 => crate::port2_a::user_select_user_track_index;
+    pub fn user_select_user_track_index(this: GPtr<u8>) -> u32 = thiscall 0x4F3250 => crate::views::AeUserRadioTrackManager::select_user_track_index_port;
 }
 
 orig! {
     /// `CAEUserRadioTrackManager::GetUserTrackPlayMode` (0x4F3330)
-    pub fn get_user_track_play_mode_call(this: GPtr<u8>) -> u8 = thiscall 0x4F3330 => crate::radio::get_user_track_play_mode;
+    pub fn get_user_track_play_mode_call(this: GPtr<u8>) -> u8 = thiscall 0x4F3330 => crate::views::AeUserRadioTrackManager::get_user_track_play_mode_port;
 }
 
 orig! {
@@ -515,7 +515,7 @@ orig! {
 
 orig! {
     /// `CAEVehicleAudioEntity::RequestBankSlot` (0x4F4D10)
-    pub fn request_bank_slot(bank: u32) -> u32 = cdecl 0x4F4D10 => crate::vehicle::request_bank_slot;
+    pub fn request_bank_slot(bank: u32) -> u32 = cdecl 0x4F4D10 => crate::views::AeVehicleAudioEntity::request_bank_slot_port;
 }
 
 orig! {
@@ -525,12 +525,12 @@ orig! {
 
 orig! {
     /// `CAEVehicleAudioEntity::GetAccelAndBrake` (0x4F5080)
-    pub fn get_accel_and_brake(this: GPtr<u8>, p: GPtr<u8>) = thiscall 0x4F5080 => crate::vehicle::get_accel_and_brake;
+    pub fn get_accel_and_brake(this: GPtr<u8>, p: GPtr<u8>) = thiscall 0x4F5080 => crate::views::AeVehicleAudioEntity::get_accel_and_brake_port;
 }
 
 orig! {
     /// `CAEVehicleAudioEntity::CancelVehicleEngineSound` (0x4F55C0)
-    pub fn cancel_vehicle_engine_sound(this: GPtr<u8>, ty: u32) = thiscall 0x4F55C0 => crate::vehicle::cancel_vehicle_engine_sound;
+    pub fn cancel_vehicle_engine_sound(this: GPtr<u8>, ty: u32) = thiscall 0x4F55C0 => crate::views::AeVehicleAudioEntity::cancel_vehicle_engine_sound_port;
 }
 
 orig! {
@@ -540,27 +540,27 @@ orig! {
 
 orig! {
     /// `CAEVehicleAudioEntity::TurnOnRadioForVehicle` (0x4F5B20)
-    pub fn turn_on_radio_for_vehicle(this: GPtr<u8>) = thiscall 0x4F5B20 => crate::vehicle::turn_on_radio_for_vehicle;
+    pub fn turn_on_radio_for_vehicle(this: crate::views::AeVehicleAudioEntity) = thiscall 0x4F5B20 => crate::views::AeVehicleAudioEntity::turn_on_radio_for_vehicle_port;
 }
 
 orig! {
     /// `CAEVehicleAudioEntity::PlaySkidSound` (0x4F8360)
-    pub fn play_skid_sound_call(this: GPtr<u8>, sfx: u32, speed: u32, volume: u32) = thiscall 0x4F8360 => crate::port3_veh::play_skid_sound;
+    pub fn play_skid_sound_call(this: GPtr<u8>, sfx: u32, speed: u32, volume: u32) = thiscall 0x4F8360 => crate::views::AeVehicleAudioEntity::play_skid_sound_port;
 }
 
 orig! {
     /// `CAEVehicleAudioEntity::UpdateBoatSound` (0x4F9E90)
-    pub fn update_boat_sound(this: GPtr<u8>, ty: u32, slot: u32, sfx: u32, speed: u32, volume: u32) = thiscall 0x4F9E90 => crate::port3_veh::update_boat_sound;
+    pub fn update_boat_sound(this: GPtr<u8>, ty: u32, slot: u32, sfx: u32, speed: u32, volume: u32) = thiscall 0x4F9E90 => crate::views::AeVehicleAudioEntity::update_boat_sound_port;
 }
 
 orig! {
     /// `CAEVehicleAudioEntity::PlayTrainBrakeSound` (0x4FA630)
-    pub fn play_train_brake_sound(this: GPtr<u8>, sfx: u32, speed: u32, volume: u32) = thiscall 0x4FA630 => crate::port3_veh::play_train_brake_sound;
+    pub fn play_train_brake_sound(this: GPtr<u8>, sfx: u32, speed: u32, volume: u32) = thiscall 0x4FA630 => crate::views::AeVehicleAudioEntity::play_train_brake_sound_port;
 }
 
 orig! {
     /// `CAEVehicleAudioEntity::UpdateGenericVehicleSound` (0x4FAD40)
-    pub fn update_generic_vehicle_sound_call(this: GPtr<u8>, id: u32, slot: u32, bank: u32, sfx: u32, speed: u32, volume: u32, distance: u32) = thiscall 0x4FAD40 => crate::port3_veh::update_generic_vehicle_sound;
+    pub fn update_generic_vehicle_sound_call(this: GPtr<u8>, id: u32, slot: u32, bank: u32, sfx: u32, speed: u32, volume: u32, distance: u32) = thiscall 0x4FAD40 => crate::views::AeVehicleAudioEntity::update_generic_vehicle_sound_port;
 }
 
 orig! {
@@ -575,22 +575,22 @@ orig! {
 
 orig! {
     /// `CAEWeaponAudioEntity::Terminate` (0x503480)
-    pub fn weapon_terminate(this: GPtr<u8>) = thiscall 0x503480 => crate::entities::weapon_terminate;
+    pub fn weapon_terminate(this: GPtr<u8>) = thiscall 0x503480 => crate::views::AeWeaponAudioEntity::terminate_port;
 }
 
 orig! {
     /// `CAudioEngine::ReportWeaponEvent` (0x506F40)
-    pub fn report_weapon_event(engine: GPtr<u8>, event: u32, weapon: u32, physical: u32) = thiscall 0x506F40 => crate::engine::report_weapon_event;
+    pub fn report_weapon_event(this: crate::views::AudioEngine, event: u32, weapon_type: u32, physical: u32) = thiscall 0x506F40 => crate::views::AudioEngine::report_weapon_event_port;
 }
 
 orig! {
     /// `CAudioEngine::StopRadio` (0x506F70)
-    pub fn audio_stop_radio(engine: GPtr<u8>, settings: u32, b: u32) = thiscall 0x506F70 => crate::engine::stop_radio;
+    pub fn audio_stop_radio(this: crate::views::AudioEngine, settings: u32, during_pause: u32) = thiscall 0x506F70 => crate::views::AudioEngine::stop_radio_port;
 }
 
 orig! {
     /// `CAudioEngine::StopCutsceneTrack` (0x507080)
-    pub fn audio_stop_cutscene_track(e: GPtr<u8>, b: u32) = thiscall 0x507080 => crate::engine::stop_cutscene_track;
+    pub fn audio_stop_cutscene_track(this: crate::views::AudioEngine, wait: u32) = thiscall 0x507080 => crate::views::AudioEngine::stop_cutscene_track_port;
 }
 
 orig! {

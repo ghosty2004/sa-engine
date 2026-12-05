@@ -3,12 +3,12 @@
 #![allow(clippy::unreadable_literal)]
 
 use sa_core::abi::HookReg;
-use sa_core::field::at;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::port4_init::get_dvd_game_path;
 use sa_core::bindings::{file_close, open_file};
+use crate::views::{AeSoundManager, AeTrackLoader};
 
 orig! {
     /// KERNEL32 `lstrcpyA` (IAT 0x8580D4)
@@ -24,38 +24,41 @@ orig! {
 #[hook(addr = 0x4E0BD0, conv = thiscall, name = "CAEMP3TrackLoader::IsCurrentAudioStreamAvailable",
        expect = "81 EC 04 01 00 00 56", route = "split", hazards = "uninit-locals",
        note = "opens a file of the install (OS state)")]
-pub fn is_current_audio_stream_available(this: GPtr<u8>) -> u8 {
+pub fn is_current_audio_stream_available(this: AeTrackLoader) -> u8 {
     let dvd = get_dvd_game_path();
-    at::<u32>(this, 0x18).write(dvd);
+    this.dvd_drive_path().ptr().cast::<u32>().write(dvd);
     if dvd == 0 {
-        at::<u8>(this, 0x14).write(0);
+        this.streaming_from_dvd().ptr().write(0);
         return 0;
     }
     let mut path = [0u8; 0x104];
     let p = GPtr::from_raw(path.as_mut_ptr());
     lstrcpy_a(p, GPtr::from_addr(dvd as usize));
     lstrcat_a(p, GPtr::from_addr(0x85F1BC));
-    lstrcat_a(p, at::<GPtr<u8>>(this, 0x10).read());
+    lstrcat_a(p, this.pa_stream_packs().ptr().cast::<GPtr<u8>>().read());
     let f = open_file(p, GPtr::from_addr(0x85A53C));
     if (f.addr() as i32) <= 0 {
-        at::<u8>(this, 0x14).write(0);
+        this.streaming_from_dvd().ptr().write(0);
         return 0;
     }
-    at::<u8>(this, 0x14).write(1);
+    this.streaming_from_dvd().ptr().write(1);
     file_close(f);
-    at::<u8>(this, 0x14).read()
+    this.streaming_from_dvd().ptr().read()
 }
 
 /// Every `#[hook]` of this module.
-pub const HOOKS: &[HookReg] = &[HOOK_IS_CURRENT_AUDIO_STREAM_AVAILABLE, HOOK_SOUND_MANAGER_DTOR, HOOK_DTOR_AE_SMOOTH_FADE_THREAD];
+pub const HOOKS: &[HookReg] = &[HOOK_IS_CURRENT_AUDIO_STREAM_AVAILABLE, HOOK_AE_SOUND_MANAGER_SOUND_MANAGER_DTOR, HOOK_DTOR_AE_SMOOTH_FADE_THREAD];
 
-/// `CAESoundManager::~CAESoundManager()` (0x4EFD60, thiscall; `__dtor_AESoundManager`'s target, catalogued since the
-/// CAT-12 tail-target split): the 300 sounds of 0x74 at +4 (`CAESound::~CAESound` 0x4EF660) through
-/// `eh_vector_destructor_iterator` (FRONTIER-2 turn 2).
-#[hook(addr = 0x4EFD60, conv = thiscall, name = "CAESoundManager::~CAESoundManager", expect = "68 60 F6 4E 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn sound_manager_dtor(this: GPtr<u8>) {
-    sa_core::bindings::eh_vector_dtor(this.byte_add(4), 0x74, 0x12C, 0x4EF660);
+#[hook]
+impl AeSoundManager {
+    /// Thiscall; `__dtor_AESoundManager`'s target, catalogued since the CAT-12 tail-target split. The 300
+    /// sounds of 0x74 at +4 (`CAESound::~CAESound` 0x4EF660) through `eh_vector_destructor_iterator`
+    /// (FRONTIER-2 turn 2).
+    #[hook(addr = 0x4EFD60, conv = thiscall, name = "CAESoundManager::~CAESoundManager", expect = "68 60 F6 4E 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn sound_manager_dtor(self) {
+        sa_core::bindings::eh_vector_dtor(self.virtually_playing_sound_list().at(0).into(), 0x74, 0x12C, 0x4EF660);
+    }
 }
 
 orig! {

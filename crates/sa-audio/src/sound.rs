@@ -10,7 +10,10 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{AE_AUDIO_HARDWARE, g, rd, wr, x};
+use crate::common::{audio_hardware, rd, wr, x};
+use crate::views::AeSoundManager;
+use sa_ped::views::{AeSound, AeSoundFlags};
+use sa_core::view::View;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -28,8 +31,6 @@ pub use sa_world::bindings::entity_register_reference as register_reference;
 pub use crate::bindings::env_distance_attenuation_st0 as distance_attenuation;
 pub use crate::bindings::sound_set_position;
 orig! {
-    /// `CAEAudioHardware::GetSoundHeadroom(uint16 soundId, int16 bankSlot)` (0x4D8E30, ST0)
-    pub fn hw_get_sound_headroom(hw: GPtr<u8>, sound: u32, slot: u32) -> f32 = thiscall 0x4D8E30 => unported;
     /// `CAEAudioEntity::UpdateParameters(CAESound*, int16 curPlayPos)` (virtual, vtable slot 0)
     pub fn entity_update_parameters(entity: GPtr<u8>, sound: GPtr<u8>, cur: u32) = thiscall vslot 0x00 => unported;
     /// `CAEAudioEnvironment::GetDirectionalMikeAttenuation(const CVector&)` (0x4D7F60, ST0)
@@ -41,12 +42,12 @@ const SOUND_CTOR: u32 = 0x446FE0;
 const SOUND_DTOR: u32 = 0x4EF660;
 
 /// The physical-entity reference (+8): `CleanUpOldReference(&m_pPhysicalEntity)` and null, when set.
-fn release_physical(s: GPtr<u8>) {
-    let r = s.byte_add(8);
-    let e = rd::<GPtr<u8>>(s, 8);
+fn release_physical(s: AeSound) {
+    let r = s.physical_entity().ptr();
+    let e = s.physical_entity().read();
     if !e.is_null() {
         cleanup_old_reference(e, r.cast::<u8>());
-        wr::<u32>(s, 8, 0);
+        wr::<u32>(s.into(), 8, 0);
     }
 }
 
@@ -55,7 +56,7 @@ fn stop_and_forget(s: GPtr<u8>) {
     wr::<u8>(s, 0x56, rd::<u8>(s, 0x56) & 0xFB);
     wr::<u16>(s, 0x68, 1);
     wr::<u32>(s, 4, 0);
-    release_physical(s);
+    release_physical(AeSound::from(s));
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -75,7 +76,7 @@ pub fn set_flags(this: GPtr<u8>, mask: u32, on: u32) {
 #[hook(addr = 0x4EF1C0, conv = thiscall, name = "CAESound::StopSound", expect = "56 8D 71 08 90")]
 pub fn stop_sound(this: GPtr<u8>) {
     wr::<u16>(this, 0x68, 1);
-    release_physical(this);
+    release_physical(AeSound::from(this));
 }
 
 /// `CAESound::StopSoundAndForget()` (0x4EF850).
@@ -88,7 +89,7 @@ pub fn stop_sound_and_forget(this: GPtr<u8>) {
 /// entity (when not null) stored and registered.
 #[hook(addr = 0x4EF820, conv = thiscall, name = "CAESound::RegisterWithPhysicalEntity", expect = "56 8D 71 08 8B 0E")]
 pub fn register_with_physical_entity(this: GPtr<u8>, entity: GPtr<u8>) {
-    release_physical(this);
+    release_physical(AeSound::from(this));
     if !entity.is_null() {
         wr::<GPtr<u8>>(this, 8, entity);
         register_reference(entity, this.byte_add(8));
@@ -106,7 +107,7 @@ pub fn new_vpsl_entry(this: GPtr<u8>) {
     let slot = u32::from(rd::<u16>(this, 0));
     let id = u32::from(rd::<u16>(this, 2));
     wr::<u16>(this, 0x58, 1);
-    let h = hw_get_sound_headroom(g(AE_AUDIO_HARDWARE), id, slot);
+    let h = audio_hardware().get_sound_headroom(id, slot);
     wr::<f32>(this, 0x6C, h);
     let var: f32 = rd(this, 0x20);
     let vol: f32 = rd(this, 0x1C);
@@ -129,7 +130,7 @@ pub fn new_vpsl_entry(this: GPtr<u8>) {
 #[hook(addr = 0x4EFE50, conv = thiscall, name = "CAESound::Initialise", expect = "66 8B 44 24 04")]
 #[allow(clippy::too_many_arguments)]
 pub fn initialise(
-    this: GPtr<u8>,
+    this: AeSound,
     slot: u32,
     id: u32,
     entity: u32,
@@ -145,69 +146,69 @@ pub fn initialise(
     speed_variance: u32,
     play_pos: u32,
 ) {
-    wr::<u16>(this, 2, id as u16);
-    wr::<u16>(this, 0, slot as u16);
-    wr::<u32>(this, 4, entity);
+    this.sound_id().write(id as u16);
+    this.bank_slot().write(slot as u16);
+    wr::<u32>(this.into(), 4, entity);
     release_physical(this);
-    wr::<u32>(this, 0x14, volume);
-    wr::<u32>(this, 0x18, max_distance);
-    wr::<u32>(this, 0x1C, speed);
-    wr::<u32>(this, 0x20, speed_variance);
-    wr::<u32>(this, 0x30, 0);
-    wr::<u32>(this, 0x34, 0);
-    wr::<u32>(this, 0x38, 0);
-    wr::<i32>(this, 0xC, -1);
-    wr::<u32>(this, 0x10, 0xBF80_0000); // -1.0
-    wr::<u32>(this, 0x3C, 0);
-    sound_set_position(this.addr() as u32, px, py, pz);
-    wr::<u32>(this, 0x50, time_scale);
-    wr::<u16>(this, 0x70, 0xFFFF);
-    wr::<u16>(this, 0x5E, 0);
-    wr::<u16>(this, 0x68, 0);
-    wr::<u32>(this, 0x6C, 0);
-    wr::<u8>(this, 0x54, ignored_cycles as u8);
-    wr::<u16>(this, 0x56, flags as u16);
-    wr::<u16>(this, 0x58, 1);
-    wr::<u16>(this, 0x5C, play_pos as u16);
-    wr::<u32>(this, 0x60, 0xC2C8_0000); // -100.0
-    wr::<u32>(this, 0x64, 0x3F80_0000); // 1.0
+    this.volume().write(f32::from_bits(volume));
+    this.roll_off_factor().write(f32::from_bits(max_distance));
+    this.speed().write(f32::from_bits(speed));
+    this.speed_variance().write(f32::from_bits(speed_variance));
+    this.prev_pos().x().write(0.0);
+    this.prev_pos().y().write(0.0);
+    this.prev_pos().z().write(0.0);
+    this.event().write(-1);
+    this.client_variable().write(f32::from_bits(0xBF80_0000)); // -1.0
+    this.last_frame_updated_at().write(0);
+    sound_set_position(this.ptr().addr() as u32, px, py, pz);
+    this.doppler().write(f32::from_bits(time_scale));
+    this.length().write(-1);
+    this.is_physically_playing().write(0);
+    this.has_requested_stopped().write(0);
+    this.headroom().write(0.0);
+    this.frame_delay().write(ignored_cycles as u8);
+    this.flags().write(AeSoundFlags::from_bits_retain(flags as u16));
+    this.is_in_use().write(1);
+    this.play_time().write(play_pos as u16 as i16);
+    this.listener_volume().write(f32::from_bits(0xC2C8_0000)); // -100.0
+    this.listener_speed().write(f32::from_bits(0x3F80_0000)); // 1.0
 }
 
 /// `CAESound::operator=(const CAESound&)` (0x4EF680): nothing on self-assignment; otherwise the own
 /// physical reference released, every field copied in the original's order (not +8, +0x55, +0x5A,
 /// +0x6A, +0x72), then the source's physical entity (if any) stored and registered. Returns `this`.
 #[hook(addr = 0x4EF680, conv = thiscall, name = "CAESound::operator=", expect = "56 57 8B 7C 24 0C")]
-pub fn assign(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
-    if this.addr() == src.addr() {
-        return this;
+pub fn assign(this: AeSound, src: GPtr<u8>) -> GPtr<u8> {
+    if this.ptr().addr() == src.addr() {
+        return this.into();
     }
     release_physical(this);
     for off in [0isize, 2] {
-        wr::<u16>(this, off, rd::<u16>(src, off));
+        wr::<u16>(this.into(), off, rd::<u16>(src, off));
     }
     for off in [
         4isize, 0xC, 0x10, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0x2C, 0x30, 0x34, 0x38, 0x3C, 0x40, 0x44,
         0x48, 0x4C, 0x50,
     ] {
-        wr::<u32>(this, off, rd::<u32>(src, off));
+        wr::<u32>(this.into(), off, rd::<u32>(src, off));
     }
-    wr::<u8>(this, 0x54, rd::<u8>(src, 0x54));
+    this.frame_delay().write(rd::<u8>(src, 0x54));
     for off in [0x56isize, 0x58, 0x5C, 0x5E] {
-        wr::<u16>(this, off, rd::<u16>(src, off));
+        wr::<u16>(this.into(), off, rd::<u16>(src, off));
     }
     for off in [0x60isize, 0x64] {
-        wr::<u32>(this, off, rd::<u32>(src, off));
+        wr::<u32>(this.into(), off, rd::<u32>(src, off));
     }
-    wr::<u16>(this, 0x68, rd::<u16>(src, 0x68));
-    wr::<u32>(this, 0x6C, rd::<u32>(src, 0x6C));
-    wr::<u16>(this, 0x70, rd::<u16>(src, 0x70));
-    wr::<u32>(this, 8, 0);
+    this.has_requested_stopped().write(rd::<u16>(src, 0x68) as i16);
+    this.headroom().write(f32::from_bits(rd::<u32>(src, 0x6C)));
+    this.length().write(rd::<u16>(src, 0x70) as i16);
+    wr::<u32>(this.into(), 8, 0);
     let e = rd::<GPtr<u8>>(src, 8);
     if !e.is_null() {
-        wr::<GPtr<u8>>(this, 8, e);
-        register_reference(rd::<GPtr<u8>>(src, 8), this.byte_add(8));
+        this.physical_entity().write(e);
+        register_reference(rd::<GPtr<u8>>(src, 8), this.physical_entity().ptr());
     }
-    this
+    this.into()
 }
 
 /// `|pos - camera position|` as `SetPosition` computes it: `sqrt((dz*dz + dy*dy) + dx*dx)`.
@@ -331,23 +332,26 @@ fn sound(mgr: GPtr<u8>, i: isize) -> GPtr<u8> {
     mgr.byte_add(4 + i * SOUND_SIZE)
 }
 
-/// `CAESoundManager::CAESoundManager()` (0x4EFD30): the 300 sounds constructed; returns `this`.
-#[hook(addr = 0x4EFD30, conv = thiscall, name = "CAESoundManager::CAESoundManager", expect = "56 68 60 F6 4E 00")]
-pub fn sound_manager_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    eh_vector_ctor(
-        this.byte_add(4),
-        SOUND_SIZE as u32,
-        NUM_SOUNDS as u32,
-        SOUND_CTOR,
-        SOUND_DTOR,
-    );
-    this
-}
+#[hook]
+impl AeSoundManager {
+    /// The 300 sounds constructed; returns `this`.
+    #[hook(addr = 0x4EFD30, conv = thiscall, name = "CAESoundManager::CAESoundManager", expect = "56 68 60 F6 4E 00")]
+    pub fn sound_manager_ctor(self) -> GPtr<u8> {
+        eh_vector_ctor(
+            self.virtually_playing_sound_list().at(0).into(),
+            SOUND_SIZE as u32,
+            NUM_SOUNDS as u32,
+            SOUND_CTOR,
+            SOUND_DTOR,
+        );
+        self.into()
+    }
 
-/// `CAESoundManager::PauseManually(bool)` (0x4EF510): `this[+0x8CB5]`.
-#[hook(addr = 0x4EF510, conv = thiscall, name = "CAESoundManager::PauseManually", expect = "8A 44 24 04 88 81 B5 8C 00 00")]
-pub fn pause_manually(this: GPtr<u8>, pause: u8) {
-    wr::<u8>(this, 0x8CB5, pause);
+    /// `this[+0x8CB5]`.
+    #[hook(addr = 0x4EF510, conv = thiscall, name = "CAESoundManager::PauseManually", expect = "8A 44 24 04 88 81 B5 8C 00 00")]
+    pub fn pause_manually(self, pause: u8) {
+        self.is_manually_paused().write_raw(pause);
+    }
 }
 
 /// The `AreSounds*` scan: 2 at the first used match that is playing, else 1 when a used match exists,
@@ -355,9 +359,9 @@ pub fn pause_manually(this: GPtr<u8>, pause: u8) {
 fn scan(this: GPtr<u8>, hit: impl Fn(GPtr<u8>) -> bool) -> u16 {
     let mut found = false;
     for i in 0..NUM_SOUNDS {
-        let s = sound(this, i);
-        if rd::<u16>(s, 0x58) != 0 && hit(s) {
-            if rd::<u16>(s, 0x5E) != 0 {
+        let s = AeSound::from(sound(this, i));
+        if s.is_in_use().read() != 0 && hit(s.into()) {
+            if (s.is_physically_playing().read() as u16) != 0 {
                 return 2;
             }
             found = true;
@@ -366,43 +370,36 @@ fn scan(this: GPtr<u8>, hit: impl Fn(GPtr<u8>) -> bool) -> u16 {
     u16::from(found)
 }
 
-/// `CAESoundManager::AreSoundsPlayingInBankSlot(int16 slot)` (0x4EF520).
-#[hook(addr = 0x4EF520, conv = thiscall, name = "CAESoundManager::AreSoundsPlayingInBankSlot", expect = "53 56 66 8B 74 24 0C")]
-pub fn are_sounds_playing_in_bank_slot(this: GPtr<u8>, slot: u32) -> u16 {
-    scan(this, |s| rd::<u16>(s, 0) == slot as u16)
-}
+#[hook]
+impl AeSoundManager {
+    #[hook(addr = 0x4EF520, conv = thiscall, name = "CAESoundManager::AreSoundsPlayingInBankSlot", expect = "53 56 66 8B 74 24 0C")]
+    pub fn are_sounds_playing_in_bank_slot(self, slot: u32) -> u16 {
+        scan(self.into(), |s| rd::<u16>(s, 0) == slot as u16)
+    }
 
-/// `CAESoundManager::AreSoundsOfThisEventPlayingForThisEntity(int16 event, CAEAudioEntity*)` (0x4EF570).
-#[hook(addr = 0x4EF570, conv = thiscall, name = "CAESoundManager::AreSoundsOfThisEventPlayingForThisEntity", expect = "53 55 56 8B 74 24 14")]
-pub fn are_sounds_of_this_event_playing_for_this_entity(this: GPtr<u8>, event: u32, entity: u32) -> u16 {
-    let ev = i32::from(event as u16 as i16);
-    scan(this, |s| rd::<i32>(s, 0xC) == ev && rd::<u32>(s, 4) == entity)
-}
+    #[hook(addr = 0x4EF570, conv = thiscall, name = "CAESoundManager::AreSoundsOfThisEventPlayingForThisEntity", expect = "53 55 56 8B 74 24 14")]
+    pub fn are_sounds_of_this_event_playing_for_this_entity(self, event: u32, entity: u32) -> u16 {
+        let ev = i32::from(event as u16 as i16);
+        scan(self.into(), |s| rd::<i32>(s, 0xC) == ev && rd::<u32>(s, 4) == entity)
+    }
 
-/// `CAESoundManager::AreSoundsOfThisEventPlayingForThisEntityAndPhysical(int16 event,
-/// CAEAudioEntity*, CPhysical*)` (0x4EF5D0).
-#[hook(addr = 0x4EF5D0, conv = thiscall, name = "CAESoundManager::AreSoundsOfThisEventPlayingForThisEntityAndPhysical", expect = "53 55 56 8B 74 24 18")]
-pub fn are_sounds_of_this_event_playing_for_this_entity_and_physical(
-    this: GPtr<u8>,
-    event: u32,
-    entity: u32,
-    physical: u32,
-) -> u16 {
-    let ev = i32::from(event as u16 as i16);
-    scan(this, |s| {
-        rd::<i32>(s, 0xC) == ev && rd::<u32>(s, 4) == entity && rd::<u32>(s, 8) == physical
-    })
-}
+    #[hook(addr = 0x4EF5D0, conv = thiscall, name = "CAESoundManager::AreSoundsOfThisEventPlayingForThisEntityAndPhysical", expect = "53 55 56 8B 74 24 18")]
+    pub fn are_sounds_of_this_event_playing_for_this_entity_and_physical(self, event: u32, entity: u32, physical: u32) -> u16 {
+        let ev = i32::from(event as u16 as i16);
+        scan(self.into(), |s| {
+            rd::<i32>(s, 0xC) == ev && rd::<u32>(s, 4) == entity && rd::<u32>(s, 8) == physical
+        })
+    }
 
-/// `CAESoundManager::CancelSoundsOfThisEventPlayingForThisEntity(int16 event, CAEAudioEntity*)`
-/// (0x4EFB90): every used match is stopped and forgotten.
-#[hook(addr = 0x4EFB90, conv = thiscall, name = "CAESoundManager::CancelSoundsOfThisEventPlayingForThisEntity", expect = "51 56 8D 71 0C")]
-pub fn cancel_sounds_of_this_event_playing_for_this_entity(this: GPtr<u8>, event: u32, entity: u32) {
-    let ev = i32::from(event as u16 as i16);
-    for i in 0..NUM_SOUNDS {
-        let s = sound(this, i);
-        if rd::<u16>(s, 0x58) != 0 && rd::<i32>(s, 0xC) == ev && rd::<u32>(s, 4) == entity {
-            stop_and_forget(s);
+    /// Every used match is stopped and forgotten.
+    #[hook(addr = 0x4EFB90, conv = thiscall, name = "CAESoundManager::CancelSoundsOfThisEventPlayingForThisEntity", expect = "51 56 8D 71 0C")]
+    pub fn cancel_sounds_of_this_event_playing_for_this_entity(self, event: u32, entity: u32) {
+        let ev = i32::from(event as u16 as i16);
+        for i in 0..NUM_SOUNDS {
+            let s = AeSound::from(sound(self.into(), i));
+            if s.is_in_use().read() != 0 && s.event().read() == ev && rd::<u32>(s.into(), 4) == entity {
+                stop_and_forget(s.into());
+            }
         }
     }
 }
@@ -413,28 +410,29 @@ fn stop_maybe_forget(s: GPtr<u8>, forget: u8) {
         stop_and_forget(s);
     } else {
         wr::<u16>(s, 0x68, 1);
-        release_physical(s);
+        release_physical(AeSound::from(s));
     }
 }
 
-/// `CAESoundManager::CancelSoundsInBankSlot(int16 slot, bool forget)` (0x4EFC60).
-#[hook(addr = 0x4EFC60, conv = thiscall, name = "CAESoundManager::CancelSoundsInBankSlot", expect = "51 56 57 8D 71 0C")]
-pub fn cancel_sounds_in_bank_slot(this: GPtr<u8>, slot: u32, forget: u8) {
-    for i in 0..NUM_SOUNDS {
-        let s = sound(this, i);
-        if rd::<u16>(s, 0x58) != 0 && rd::<u16>(s, 0) == slot as u16 {
-            stop_maybe_forget(s, forget);
+#[hook]
+impl AeSoundManager {
+    #[hook(addr = 0x4EFC60, conv = thiscall, name = "CAESoundManager::CancelSoundsInBankSlot", expect = "51 56 57 8D 71 0C")]
+    pub fn cancel_sounds_in_bank_slot(self, slot: u32, forget: u8) {
+        for i in 0..NUM_SOUNDS {
+            let s = AeSound::from(sound(self.into(), i));
+            if s.is_in_use().read() != 0 && s.bank_slot().read() == slot as u16 {
+                stop_maybe_forget(s.into(), forget);
+            }
         }
     }
-}
 
-/// `CAESoundManager::CancelSoundsOwnedByAudioEntity(CAEAudioEntity*, bool forget)` (0x4EFCD0).
-#[hook(addr = 0x4EFCD0, conv = thiscall, name = "CAESoundManager::CancelSoundsOwnedByAudioEntity", expect = "51 56 57 8D 71 0C")]
-pub fn cancel_sounds_owned_by_audio_entity(this: GPtr<u8>, entity: u32, forget: u8) {
-    for i in 0..NUM_SOUNDS {
-        let s = sound(this, i);
-        if rd::<u16>(s, 0x58) != 0 && rd::<u32>(s, 4) == entity {
-            stop_maybe_forget(s, forget);
+    #[hook(addr = 0x4EFCD0, conv = thiscall, name = "CAESoundManager::CancelSoundsOwnedByAudioEntity", expect = "51 56 57 8D 71 0C")]
+    pub fn cancel_sounds_owned_by_audio_entity(self, entity: u32, forget: u8) {
+        for i in 0..NUM_SOUNDS {
+            let s = AeSound::from(sound(self.into(), i));
+            if s.is_in_use().read() != 0 && rd::<u32>(s.into(), 4) == entity {
+                stop_maybe_forget(s.into(), forget);
+            }
         }
     }
 }
@@ -450,12 +448,12 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_ASSIGN,
     HOOK_UPDATE_PARAMETERS,
     HOOK_CALCULATE_VOLUME,
-    HOOK_SOUND_MANAGER_CTOR,
-    HOOK_PAUSE_MANUALLY,
-    HOOK_ARE_SOUNDS_PLAYING_IN_BANK_SLOT,
-    HOOK_ARE_SOUNDS_OF_THIS_EVENT_PLAYING_FOR_THIS_ENTITY,
-    HOOK_ARE_SOUNDS_OF_THIS_EVENT_PLAYING_FOR_THIS_ENTITY_AND_PHYSICAL,
-    HOOK_CANCEL_SOUNDS_OF_THIS_EVENT_PLAYING_FOR_THIS_ENTITY,
-    HOOK_CANCEL_SOUNDS_IN_BANK_SLOT,
-    HOOK_CANCEL_SOUNDS_OWNED_BY_AUDIO_ENTITY,
+    HOOK_AE_SOUND_MANAGER_SOUND_MANAGER_CTOR,
+    HOOK_AE_SOUND_MANAGER_PAUSE_MANUALLY,
+    HOOK_AE_SOUND_MANAGER_ARE_SOUNDS_PLAYING_IN_BANK_SLOT,
+    HOOK_AE_SOUND_MANAGER_ARE_SOUNDS_OF_THIS_EVENT_PLAYING_FOR_THIS_ENTITY,
+    HOOK_AE_SOUND_MANAGER_ARE_SOUNDS_OF_THIS_EVENT_PLAYING_FOR_THIS_ENTITY_AND_PHYSICAL,
+    HOOK_AE_SOUND_MANAGER_CANCEL_SOUNDS_OF_THIS_EVENT_PLAYING_FOR_THIS_ENTITY,
+    HOOK_AE_SOUND_MANAGER_CANCEL_SOUNDS_IN_BANK_SLOT,
+    HOOK_AE_SOUND_MANAGER_CANCEL_SOUNDS_OWNED_BY_AUDIO_ENTITY,
 ];
