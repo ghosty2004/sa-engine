@@ -25,8 +25,9 @@ The same engine runs:
 
 - **natively on Linux**, without Wine and without executing any original code;
 - **in the browser** (WebAssembly, WebGPU or WebGL2, Web Audio);
-- **online on SA:MP 0.3.7-R4 / open.mp servers**, natively and in the browser, through the Rust SA:MP client in
-  [`samp-rs/`](samp-rs/) (the browser connects through a small WebSocket ↔ UDP relay, `sa-udp-proxy`).
+- **with WebAssembly mods** on a generic mod API ([ADR-004](docs/arch/ADR-004-mods.md)), natively and in the browser;
+- **online on SA:MP 0.3.7-R4 / open.mp servers** as one of those mods ([`mods/samp`](mods/samp/)), which runs the Rust
+  SA:MP client in [`samp-rs/`](samp-rs/) (the browser connects through a small WebSocket ↔ UDP relay, `sa-udp-proxy`).
 
 > [!NOTE]
 > No game assets are included. sa-engine reads **your own** GTA San Andreas installation (`models/`, `data/`,
@@ -50,8 +51,11 @@ The same engine runs:
 | Native Linux build | Boots to the main menu, New Game, free roam at Grove Street: walking, sprinting, jumping, fighting, vehicles (enter, drive, exit, jacking), traffic and pedestrians, audio |
 | Story | The opening mission runs natively through the airport cutscene, the police-car ride and the drop-off; missions are being brought up one by one |
 | Browser build | Same engine in a web worker (OffscreenCanvas, WebGPU / WebGL2, AudioWorklet), full-window and fullscreen; the native window and the page are two backends of one front end (`sa-game` `frontend.rs`: one input pipeline) |
-| SA:MP | Joins 0.3.7-R4 / open.mp servers natively and in the browser: original loading screen, class selection (`<<` `>>` `Spawn`), chat, dialogs, scoreboard, textdraws, nametags |
-| Verification | Every recording of the corpus replays bit-identical (17 subsystem hashes per frame) with the ports on |
+| Without `gta_sa.exe` | The exe's initial data is built in (`sa-image`, [ADR-005](docs/arch/ADR-005-pure-build.md)): natively the exe is optional (`--image exe\|builtin\|check`), the browser never reads it. The third-party paths are native too: gallery photos (JPEG), PNG, user tracks (OGG / MP3 / WAV). Not available: WMA user tracks (no pure-Rust decoder) and, in the browser, the gallery photo (black: wasm32 cannot read the frame back within the call); both are in the ROADMAP's divergence ledger |
+| One executable | `sa-pack` appends a game folder to the engine: one ELF with the engine and the game, mods beside it ([`docs/tools/sa-pack.md`](docs/tools/sa-pack.md); private use only) |
+| Mods | WebAssembly mods on a generic API (API 1.16, [`docs/mods/`](docs/mods/getting-started.md)): Rust SDK `sa-mod`, wasmtime natively, the browser's WebAssembly on the web; first-party mods in [`mods/`](mods/) (`resolution`, `samp`), examples in [`examples/mods/`](examples/mods/) |
+| SA:MP | The samp mod ([`docs/samp/README.md`](docs/samp/README.md)) joins 0.3.7-R4 / open.mp servers natively and in the browser: server browser, class selection (`<<` `>>` `Spawn`), chat, dialogs, scoreboard, textdraws, nametags, objects. The engine itself has no SA:MP code |
+| Verification | 6,496 of the 15,318 non-excluded functions (42.4 %) are verified at L2 or L3 against the original; 13,166 (86 %) are ported in all (`catalog/state.csv`). Every recording of the corpus (13) replays bit-identical (17 subsystem hashes per frame) with the verified ports on. Frontier: 2 functions that ported code calls are still unported (`tools/verify/frontier.py --no-branches`), 40 stay original by design (`catalog/stays-original.csv`) |
 
 Function coverage is tracked per subsystem in [`catalog/progress.md`](catalog/progress.md) (generated from
 [`catalog/state.csv`](catalog/state.csv)); the work queue and decisions are in [`docs/ROADMAP.md`](docs/ROADMAP.md),
@@ -73,8 +77,14 @@ tools/web/serve.sh --game /path/to/gta-sa        # then open http://localhost:86
 
 # SA:MP is a mod (docs/samp/README.md): natively `make run-samp`; in the browser
 make web-mods && mods/build.sh
-tools/web/serve.sh --game /path/to/gta-sa --mods target/mods   # ?mods=samp&proxy=ws://127.0.0.1:7781 (sa-udp-proxy)
+sa-udp-proxy HOST:PORT --bind 127.0.0.1:7781 &   # the server to relay to (cargo run --release -p sa-udp-proxy -- ...)
+tools/web/serve.sh --game /path/to/gta-sa --mods target/mods   # ?mods=resolution,samp&proxy=ws://127.0.0.1:7781
+
+# one executable with the engine and your game folder (private use only)
+make pack GAME=/path/to/gta-sa    # target/pack/sa-gta
 ```
+
+The game folder needs no `gta_sa.exe`; when it holds one, it must be 1.0 US (checked by SHA-256).
 
 `make help` lists every target.
 
@@ -98,30 +108,37 @@ flowchart LR
     ports["ported subsystems<br/>sa-core · sa-world · sa-ped · sa-veh · sa-ai · sa-pop<br/>sa-script · sa-render · sa-rwcore · sa-audio · …"] --> hook
     ports --> game
     ports --> wasm
-    samp["samp-rs (SA:MP client)"] --> api["sa-samp-api<br/>game-adapter traits"]
-    api --> sampnative["sa-samp<br/>engine backend"]
-    sampnative --> game
-    sampnative --> wasm
+    image["sa-image<br/>built-in initial data"] --> game
+    image --> wasm
+    mods["WebAssembly mods<br/>mods/samp (samp-rs) · mods/resolution"] --> host["sa-mod-host<br/>mod API (sa-mod-api)"]
+    host --> game
+    host --> wasm
 ```
 
 - **Phase A** runs the original executable with our DLL injected. Every ported function is a hook that can be
   switched between Rust and the original at run time, which is what makes exact comparison possible
   ([`docs/PLAN.md`](docs/PLAN.md), [`docs/verify/HOWTO.md`](docs/verify/HOWTO.md)).
 - **Phase B** runs the same ports as a native 32-bit Linux program: the original data sections are mapped at their
-  original addresses and an address registry dispatches every call to its port
+  original addresses (filled from the built-in image `sa-image`, or from the user's exe) and an address registry
+  dispatches every call to its port
   ([`docs/arch/platform.md`](docs/arch/platform.md)).
 - **Phase C** is the same program built for `wasm32`, where pointers are 32-bit too, so the same layout holds.
 - Code structure follows [ADR-001](docs/arch/ADR-001-globals-and-layouts.md) (globals, layouts, calls into the
   original, hook registration), [ADR-002](docs/arch/ADR-002-partial-ports.md) (partial ports) and
   [ADR-003](docs/arch/ADR-003-code-architecture.md) (architecture and patterns: ports and adapters, one source of
-  truth, typed views, layering).
+  truth, typed views, layering), [ADR-004](docs/arch/ADR-004-mods.md) (the WebAssembly mod API, SA:MP as a mod) and
+  [ADR-005](docs/arch/ADR-005-pure-build.md) (the build without `gta_sa.exe`).
+  [ADR-006](docs/arch/ADR-006-typed-game-structures.md) (typed game structures instead of raw offsets) is accepted
+  and in progress.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| [`crates/`](crates/) | The Rust workspace: one crate per original subsystem (`sa-ai`, `sa-anim`, `sa-audio`, `sa-cam`, `sa-hud`, `sa-input`, `sa-ped`, `sa-pop`, `sa-render`, `sa-rwcore`, `sa-script`, `sa-stream`, `sa-veh`, `sa-weapon`, `sa-world`), the core (`sa-core`, `sa-math`, `sa-macros`, `sa-ports`), the platform and front ends (`sa-platform`, `sa-rw-wgpu`, `sa-game`), the verification harness (`sa-hook`, `sa-launcher`, `sa-oracle`), SA:MP integration (`sa-samp-api`, `sa-samp`, `sa-net`, `sa-udp-proxy`) |
-| [`samp-rs/`](samp-rs/) | The Rust SA:MP 0.3.7-R4 client (its own Cargo workspace) |
+| [`crates/`](crates/) | The Rust workspace: one crate per original subsystem (`sa-ai`, `sa-anim`, `sa-audio`, `sa-cam`, `sa-hud`, `sa-input`, `sa-ped`, `sa-pop`, `sa-render`, `sa-rwcore`, `sa-script`, `sa-stream`, `sa-veh`, `sa-weapon`, `sa-world`), the core (`sa-core`, `sa-math`, `sa-macros`, `sa-ports`, `sa-types`), the built-in image (`sa-image`), the platform and front ends (`sa-platform`, `sa-rw-wgpu`, `sa-game`, `sa-pack`), the mod API (`sa-mod-api`, `sa-mod` SDK, `sa-mod-host`, `sa-access`: game state through handles), networking (`sa-net`, `sa-udp-proxy`), the verification harness (`sa-hook`, `sa-launcher`, `sa-oracle`, `sa-oracle-format`, `sa-testkit`) |
+| [`mods/`](mods/) | First-party WebAssembly mods: `resolution` and `samp` (SA:MP); `mods/build.sh` builds them into `target/mods` |
+| [`examples/mods/`](examples/mods/) | Example mods for the SDK (`hello`, `trainer-hud`, `courier`, `net-ping`, `broken`) |
+| [`samp-rs/`](samp-rs/) | The Rust SA:MP 0.3.7-R4 client (its own Cargo workspace, with the adapter traits `sa-samp-api` the samp mod implements) |
 | [`catalog/`](catalog/) | The function catalogue of `gta_sa.exe` 1.0 US: every function, its subsystem, call graph, layouts and port state (addresses and names only) |
 | [`docs/`](docs/) | Plan, roadmap, architecture decisions, per-subsystem specifications, verification reports |
 | [`tools/`](tools/) | Catalogue builders, code generators, the end-to-end and verification harness, web tooling |
@@ -130,7 +147,7 @@ flowchart LR
 ## Development
 
 ```sh
-make check        # the writer gate: clippy (host, i686, wasm32), builds, hook registration tests, L1, queue, bindings, state.csv, structure
+make check        # the writer gate (17 steps): clippy (host, i686, wasm32), builds, hook registration tests, L1, queue, bindings, state.csv, structure, commit messages
 make test         # fast tests: hook registration checks and core crates
 make verify TAG=mytag LANES=1,2,3   # verify-all: every recording replayed with the ports on (Wine lanes)
 make frontier     # functions that ported code calls but that are not ported yet
@@ -151,7 +168,9 @@ How a function is ported, verified and promoted: the getting-started guide, [how
 | port a function | [Getting started: porting](docs/GETTING-STARTED.md#7-how-a-function-gets-ported) |
 | verify ports against the original | [`docs/verify/HOWTO.md`](docs/verify/HOWTO.md), [Getting started: verification](docs/GETTING-STARTED.md#8-how-ports-are-verified) |
 | see what is done and what is next | [`catalog/progress.md`](catalog/progress.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/CONTINUE.md`](docs/CONTINUE.md) |
-| run SA:MP natively or in the browser | [`docs/samp/`](docs/samp/), [`docs/samp/web-proxy.md`](docs/samp/web-proxy.md) |
+| write a mod | [`docs/mods/getting-started.md`](docs/mods/getting-started.md), [`docs/mods/api.md`](docs/mods/api.md), [ADR-004](docs/arch/ADR-004-mods.md) |
+| run without `gta_sa.exe`, or as one executable | [ADR-005](docs/arch/ADR-005-pure-build.md), [`docs/tools/sa-pack.md`](docs/tools/sa-pack.md) |
+| run SA:MP natively or in the browser | [`docs/samp/README.md`](docs/samp/README.md), [`docs/samp/web-proxy.md`](docs/samp/web-proxy.md) |
 
 ## Acknowledgements
 
