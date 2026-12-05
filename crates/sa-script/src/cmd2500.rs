@@ -378,7 +378,7 @@ fn player_take_off_goggles(s: Scr) {
     let t = task_new(0xC);
     let t = if t.is_null() { GPtr::NULL } else { task_use_goggles_ctor(t) };
     let intel = p.byte_add(0x47C).cast::<GPtr<u8>>().read();
-    task_manager_set_task(intel.byte_add(4), t, 3, 0);
+    task_manager_set_task(intel.byte_add(4).into(), t, 3, 0);
     let pd = p.byte_add(0x480).cast::<GPtr<u8>>().read();
     if !pd.is_null() {
         pd.byte_add(0x85).write(1);
@@ -612,9 +612,9 @@ pub fn process_commands_2500_to_2599(s: Scr, command: u32) -> i8 {
             collect(s, 1);
             let p = ped(sp(0));
             let tm = || p.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-            let entering = !find_active_task_by_type(tm(), 0x2BD).is_null()
-                || !find_active_task_by_type(tm(), 0x2BC).is_null();
-            let b = entering && find_active_task_by_type(tm(), 0x320).is_null();
+            let entering = find_active_task_by_type(tm().into(), 0x2BD).is_some()
+                || find_active_task_by_type(tm().into(), 0x2BC).is_some();
+            let b = entering && find_active_task_by_type(tm().into(), 0x320).is_none();
             set_flag(s, b);
         }
         // 09E0 SET_UP_SKIP_FOR_SPECIFIC_VEHICLE (0x47AE2C): `CGameLogic::SetUpSkip(CVector(SP0, SP1, SP2), SP3, false,

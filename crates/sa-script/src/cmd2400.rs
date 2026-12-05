@@ -483,13 +483,13 @@ fn drop_second_object(s: Scr) {
     let p = ped(sp(0));
     let b = u32::from(sp(1) != 0);
     let tm = || p.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-    if get_task_secondary(tm(), 0).is_null() {
+    if get_task_secondary(tm().into(), 0).is_none() {
         return;
     }
-    if task_get_type(get_task_secondary(tm(), 0)) != 0x133 {
+    if task_get_type(get_task_secondary(tm().into(), 0).into()) != 0x133 {
         return;
     }
-    let t = get_task_secondary(tm(), 0);
+    let t = GPtr::<u8>::from(get_task_secondary(tm().into(), 0));
     hold_entity_drop_entity(t, p, b);
     task_make_abortable(t, p, 1, 0);
 }
@@ -635,14 +635,14 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         0x0967 => {
             collect(s, 2);
             let tm = ped(sp(0)).byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-            let t = get_task_secondary(tm, 3);
+            let t = GPtr::<u8>::from(get_task_secondary(tm.into(), 3));
             facial_set_request(t.addr() as u32, 7, sp(1), u32::MAX, 0);
         }
         // 0968 STOP_CHAR_FACIAL_TALK (0x478266): `GetTaskSecondary(3)->StopAll()`
         0x0968 => {
             collect(s, 1);
             let tm = ped(sp(0)).byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-            facial_stop_all(get_task_secondary(tm, 3));
+            facial_stop_all(get_task_secondary(tm.into(), 3).into());
         }
         // 0969 IS_BIG_VEHICLE (0x47829F): pushes `((u8)VEH(SP0)->+0x429 >> 2) & 0xFFFFFF01` (exact dword)
         0x0969 => {

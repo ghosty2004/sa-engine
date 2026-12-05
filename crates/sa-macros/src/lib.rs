@@ -467,6 +467,32 @@ fn expand_impl(mut imp: ItemImpl) -> syn::Result<proc_macro2::TokenStream> {
     })
 }
 
+/// A nullable view argument (`Option<Ped>`) crosses the original ABI as the raw pointer it is (one i686
+/// word, null for `None`): the entry points take `GPtr<u8>` and hand the port `Option::from(ptr)`.
+fn optional_view(t: &syn::Type) -> bool {
+    let s = quote!(#t).to_string().replace(' ', "");
+    s.strip_prefix("Option<")
+        .and_then(|r| r.strip_suffix('>'))
+        .is_some_and(|inner| view_types::VIEW_TYPES.contains(&inner.rsplit("::").next().unwrap_or(inner)))
+}
+
+/// The entry-point types of `tys` and the expressions that pass each argument on to the port.
+fn abi_args(args: &[Ident], tys: &[syn::Type]) -> (Vec<syn::Type>, Vec<proc_macro2::TokenStream>) {
+    args.iter()
+        .zip(tys)
+        .map(|(a, t)| {
+            if optional_view(t) {
+                (
+                    syn::parse_quote!(::sa_core::mem::GPtr<u8>),
+                    quote!(<#t as ::core::convert::From<::sa_core::mem::GPtr<u8>>>::from(#a)),
+                )
+            } else {
+                (t.clone(), quote!(#a))
+            }
+        })
+        .unzip()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn expand(
     f: ItemFn,
@@ -515,6 +541,7 @@ fn expand(
         args.push(p.ident.clone());
         tys.push((*t.ty).clone());
     }
+    let (abi_tys, pass) = abi_args(&args, &tys);
     let min_args = match conv {
         Conv::Thiscall => 1,
         _ => 0,
@@ -545,9 +572,12 @@ fn expand(
                     "conv = reg(...) cannot be combined with preserve (use keep = ...), entry_eax (use ret = al:entry / ax:entry), footprint or peek",
                 ));
             }
+            if tys.iter().any(optional_view) {
+                return Err(syn::Error::new(lit.span(), "conv = reg(...) takes a nullable view as its view, not `Option`"));
+            }
             tys.iter().enumerate().filter(|(i, _)| spec.loc(*i) == 0).map(|(_, t)| t).collect()
         }
-        None => tys.iter().skip(in_regs).collect(),
+        None => abi_tys.iter().skip(in_regs).collect(),
     };
     let (this_type, this_size) = match &this {
         Some(t) => {
@@ -755,7 +785,7 @@ fn expand(
             #[doc(hidden)]
             #[unsafe(naked)]
             #[allow(non_snake_case, unsafe_code, unused_variables, clippy::not_unsafe_ptr_arg_deref)]
-            unsafe extern #abi fn #wrap(#(#args: #tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
+            unsafe extern #abi fn #wrap(#(#args: #abi_tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
                 ::core::arch::naked_asm!(
                     #(#l),*,
                     n = const #words as u32,
@@ -884,7 +914,7 @@ fn expand(
             #[doc(hidden)]
             #[unsafe(naked)]
             #[allow(non_snake_case, unsafe_code, unused_variables, dead_code, clippy::not_unsafe_ptr_arg_deref)]
-            unsafe extern #abi fn #wrap(#(#args: #tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
+            unsafe extern #abi fn #wrap(#(#args: #abi_tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
                 ::core::arch::naked_asm!(
                     #(#l),*,
                     n = const #words as u32,
@@ -909,7 +939,7 @@ fn expand(
             #[doc(hidden)]
             #[unsafe(naked)]
             #[allow(non_snake_case, unsafe_code, unused_variables, dead_code, clippy::not_unsafe_ptr_arg_deref)]
-            unsafe extern #abi fn #wrap(#(#args: #tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
+            unsafe extern #abi fn #wrap(#(#args: #abi_tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
                 ::core::arch::naked_asm!(
                     "mov dword ptr [{slot}], eax",
                     "jmp {inner}",
@@ -953,7 +983,7 @@ fn expand(
             #[doc(hidden)]
             #[unsafe(naked)]
             #[allow(non_snake_case, unsafe_code, unused_variables, dead_code, clippy::not_unsafe_ptr_arg_deref)]
-            unsafe extern #abi fn #wrap(#(#args: #tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
+            unsafe extern #abi fn #wrap(#(#args: #abi_tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
                 ::core::arch::naked_asm!(
                     #(#lines),*,
                     n = const #words as u32,
@@ -1032,11 +1062,11 @@ fn expand(
                 #[cfg(target_arch = "x86")]
                 #[doc(hidden)]
                 #[allow(non_snake_case, unsafe_code, dead_code, clippy::not_unsafe_ptr_arg_deref)]
-                extern #abi fn #shim(#(#args: #tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
+                extern #abi fn #shim(#(#args: #abi_tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
                     #calls.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);
                     let _fpu = ::sa_core::abi::FpuGuard::enter();
                     #[allow(unused_unsafe)]
-                    let r = unsafe { #callee(#(#args),*) };
+                    let r = unsafe { #callee(#(#pass),*) };
                     ::sa_core::abi::IntoAbi::into_abi(r)
                 }
             },
@@ -1063,10 +1093,10 @@ fn expand(
         #[cfg(all(target_arch = "x86", not(sa_phase_a)))]
         #[doc(hidden)]
         #[allow(non_snake_case, unsafe_code, clippy::not_unsafe_ptr_arg_deref)]
-        extern #abi_unwind fn #native(#(#args: #tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
+        extern #abi_unwind fn #native(#(#args: #abi_tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
             #calls.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);
             #[allow(unused_unsafe)]
-            let r = unsafe { #callee(#(#args),*) };
+            let r = unsafe { #callee(#(#pass),*) };
             ::sa_core::abi::IntoAbi::into_abi(r)
         }
 
@@ -1078,9 +1108,9 @@ fn expand(
             #calls.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);
             // SAFETY: the dispatcher passes an `Args` buffer and a `Ret` slot.
             let mut __sa_rd = unsafe { ::sa_core::wabi::Reader::new(__sa_a) };
-            #(let #args: #tys = __sa_rd.take();)*
+            #(let #args: #abi_tys = __sa_rd.take();)*
             #[allow(unused_unsafe)]
-            let r = unsafe { #callee(#(#args),*) };
+            let r = unsafe { #callee(#(#pass),*) };
             ::sa_core::wabi::put_ret(::sa_core::abi::IntoAbi::into_abi(r), unsafe { &mut *__sa_ret });
         }
 
@@ -1195,6 +1225,7 @@ fn expand_native(
         args.push(p.ident.clone());
         tys.push((*t.ty).clone());
     }
+    let (tys, pass) = abi_args(&args, &tys);
     if matches!(conv, Conv::Thiscall) && args.is_empty() {
         return Err(syn::Error::new(
             span,
@@ -1222,7 +1253,7 @@ fn expand_native(
         #[allow(non_snake_case, unsafe_code, clippy::not_unsafe_ptr_arg_deref)]
         extern #abi_unwind fn #native(#(#args: #tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
             #[allow(unused_unsafe)]
-            let r = unsafe { #fname(#(#args),*) };
+            let r = unsafe { #fname(#(#pass),*) };
             ::sa_core::abi::IntoAbi::into_abi(r)
         }
 
@@ -1234,7 +1265,7 @@ fn expand_native(
             let mut __sa_rd = unsafe { ::sa_core::wabi::Reader::new(__sa_a) };
             #(let #args: #tys = __sa_rd.take();)*
             #[allow(unused_unsafe)]
-            let r = unsafe { #fname(#(#args),*) };
+            let r = unsafe { #fname(#(#pass),*) };
             ::sa_core::wabi::put_ret(::sa_core::abi::IntoAbi::into_abi(r), unsafe { &mut *__sa_ret });
         }
 

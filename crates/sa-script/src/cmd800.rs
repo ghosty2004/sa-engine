@@ -383,7 +383,7 @@ fn explode_char_head(s: Scr) {
         e.byte_add(0x42).write(1);
     }
     let intel = ped.byte_add(0x47C).cast::<GPtr<u8>>().read();
-    event_group_add(intel.byte_add(0x68), e, 0);
+    event_group_add(intel.byte_add(0x68).into(), e.into(), 0);
     event_damage_dtor(e);
     damage_calc_dtor(c);
 }
@@ -728,7 +728,7 @@ fn create_random_char(s: Scr) {
         task_simple_stand_still_ctor(t, 999_999, 1, 0, f32::from_bits(0x4100_0000))
     };
     let intel = ped.byte_add(0x47C).cast::<GPtr<u8>>().read();
-    task_manager_set_task(intel.byte_add(4), t, 4, 0);
+    task_manager_set_task(intel.byte_add(4).into(), t, 4, 0);
     set_char_created_by(ped, 2);
     let fl = ped.byte_add(0x46C).cast::<u32>();
     fl.write(fl.read() & 0x7FFF_FFFF);

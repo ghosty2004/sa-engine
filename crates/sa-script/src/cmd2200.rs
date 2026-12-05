@@ -303,7 +303,7 @@ fn task_use_closest_map_attractor(s: Scr, command: u32) -> i8 {
         event_attractor_ctor(e, GPtr::from_addr((effect[0]) as usize), GPtr::from_addr((entity[0]) as usize), 1);
         let intel = ped.byte_add(0x47C).cast::<GPtr<u8>>().read();
         e.byte_add(0xE).cast::<u16>().write(0xE9);
-        event_group_add(intel.byte_add(0x68), e, 1);
+        event_group_add(intel.byte_add(0x68).into(), e.into(), 1);
         set_effect_in_use(ped.byte_add(0x47C).cast::<GPtr<u8>>().read(), effect[0]);
         event_attractor_dtor(e);
         return 1;

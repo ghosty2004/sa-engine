@@ -2607,9 +2607,9 @@ pub fn speech_update_parameters(this: GPtr<u8>, sound: u32, pos: u32) {
         wr::<u16>(this, 0xA8, 0xFFFF);
         wr::<u8>(this, 0x9C, 0);
         let intel = rd::<u32>(ped, 0x47C);
-        if intel != 0 && GPtr::<u8>::addr(task_manager_get_task_secondary(g(intel as usize + 4), 3)) as u32 != 0 {
+        if intel != 0 && GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32 != 0 {
             let intel = rd::<u32>(g(rd::<u32>(this, 4) as usize), 0x47C);
-            let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g(intel as usize + 4), 3)) as u32;
+            let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32;
             task_facial_stop_all(g(t as usize));
         }
     } else {
@@ -3653,7 +3653,7 @@ pub fn speech_play_loaded_sound(this: GPtr<u8>) {
             let c = rd::<u16>(this, 0xB0);
             if c != 0x152 && c != 0x151 {
                 let intel = rd::<u32>(g(rd::<u32>(this, 4) as usize), 0x47C);
-                let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g(intel as usize + 4), 3)) as u32;
+                let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32;
                 task_facial_set_request(GPtr::<u8>::addr(g(t as usize)) as u32, 7, 0xAF0, 0xFFFF_FFFF, 0);
             }
         } else {

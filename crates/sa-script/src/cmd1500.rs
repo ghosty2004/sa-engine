@@ -487,13 +487,13 @@ fn create_char_at_attractor(s: Scr, command: u32) {
         } else {
             new_task(0x38, |t| task_wander_standard_ctor(t, 4, random_int_in_range(0, 8) as u32, 1))
         };
-        task_manager_set_task(intel(p).byte_add(4), t, 4, 0);
+        task_manager_set_task(intel(p).byte_add(4).into(), t, 4, 0);
     }
     let t = new_task(0x24, |t| task_use_effect_ctor(t, effect, GPtr::NULL));
     let mut ev = [0u32; 8];
     let e = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
     event_script_command_ctor(e, 3, t, 0);
-    let added = event_group_add(intel(p).byte_add(0x68), e, 0);
+    let added = GPtr::<u8>::from(event_group_add(intel(p).byte_add(0x68).into(), e.into(), 0));
     let slot = scripted_task_record_get_vacant_slot();
     let rec = GPtr::<u8>::from_addr(SCRIPTED_TASK_RECORDS.wrapping_add(slot.wrapping_mul(20)) as usize);
     scripted_task_record_set(rec, p, command, added);
@@ -524,7 +524,7 @@ fn stat_case(s: Scr, op: fn(u32, u32), int: bool, state: u32) {
 fn give_be_in_group_event(e: GPtr<u8>, p: GPtr<u8>, g: u32, leader: u32) {
     let t = new_task(0x28, |t| task_be_in_group_ctor(t, g, leader));
     event_script_command_ctor(e, 3, t, 0);
-    event_group_add(intel(p).byte_add(0x68), e, 0);
+    event_group_add(intel(p).byte_add(0x68).into(), e.into(), 0);
 }
 
 /// `CPedGroups::ms_groups[g]` + `off`.

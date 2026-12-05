@@ -592,9 +592,9 @@ pub fn process_commands_2000_to_2099(s: Scr, command: u32) -> i8 {
                 p.byte_add(0x58C).cast::<GPtr<u8>>().read()
             } else {
                 let tm = |p: GPtr<u8>| p.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-                let mut t = find_active_task_by_type(tm(p), 0x2BD);
+                let mut t = GPtr::<u8>::from(find_active_task_by_type(tm(p).into(), 0x2BD));
                 if t.is_null() {
-                    t = find_active_task_by_type(tm(p), 0x2BC);
+                    t = find_active_task_by_type(tm(p).into(), 0x2BC).into();
                 }
                 if t.is_null() {
                     GPtr::NULL

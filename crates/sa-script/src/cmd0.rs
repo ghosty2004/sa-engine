@@ -444,7 +444,7 @@ fn create_player(s: Scr) {
         task_simple_player_on_foot_ctor(t)
     };
     let intel = slot.read().byte_add(0x47C).cast::<GPtr<u8>>().read();
-    task_manager_set_task(intel.byte_add(4), t, 4, 0);
+    task_manager_set_task(intel.byte_add(4).into(), t, 4, 0);
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_PROCESS_COMMANDS_0_TO_99];

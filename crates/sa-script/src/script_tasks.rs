@@ -127,7 +127,7 @@ pub fn give_ped_scripted_task(this: GPtr<u8>, ped_handle: i32, task: GPtr<u8>, o
     let ev = GPtr::from_raw(buf.as_mut_ptr().cast::<u8>());
     event_script_command_ctor(ev, 3, task, 0);
     let intel = at::<GPtr<u8>>(ped, 0x47C).read();
-    let copy = event_group_add(intel.byte_add(0x68), ev, 0);
+    let copy = GPtr::<u8>::from(event_group_add(intel.byte_add(0x68).into(), ev.into(), 0));
     if !copy.is_null() {
         record_set_event(vacant_record(), ped, opcode, copy);
     }

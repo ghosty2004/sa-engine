@@ -642,7 +642,7 @@ fn create_char(s: Scr) {
         task_simple_stand_still_ctor(t, 999_999, 1, 0, 8.0)
     };
     let intel = ped.byte_add(0x47C).cast::<GPtr<u8>>().read();
-    crate::cmd0::task_manager_set_task(intel.byte_add(4), t, 4, 0);
+    crate::cmd0::task_manager_set_task(intel.byte_add(4).into(), t, 4, 0);
     crate::cmd0::set_char_created_by(ped, 2);
     let fl = ped.byte_add(0x46C).cast::<u32>();
     fl.write(fl.read() & 0x7FFF_FFFF);

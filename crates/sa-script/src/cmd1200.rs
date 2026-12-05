@@ -865,7 +865,7 @@ fn create_swat_rope(s: Scr, command: u32) {
     let t = crate::cmd0::task_new(0x1C);
     let t = if t.is_null() { GPtr::NULL } else { use_swat_rope_ctor(t, rope) };
     let tm = ped.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-    crate::cmd0::task_manager_set_task(tm, t, 3, 0);
+    crate::cmd0::task_manager_set_task(tm.into(), t, 3, 0);
     crate::script_tasks::record_scripted_task(ped, command, t);
     crate::cmd0::set_char_created_by(ped, 2);
     let fl = ped.byte_add(0x46C).cast::<u32>();
@@ -877,7 +877,7 @@ fn create_swat_rope(s: Scr, command: u32) {
         crate::cmd100::task_simple_stand_still_ctor(t2, 999_999, 1, 0, 8.0)
     };
     let tm = ped.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-    crate::cmd0::task_manager_set_task(tm, t2, 4, 0);
+    crate::cmd0::task_manager_set_task(tm.into(), t2, 4, 0);
     let unwritten = [0u32; 3];
     crate::cmd0::clear_space_for_mission_entity(GPtr::from_raw(unwritten.as_ptr().cast_mut()).cast(), ped);
     if uses_mission_cleanup(s) {

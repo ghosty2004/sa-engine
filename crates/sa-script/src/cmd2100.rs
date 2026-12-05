@@ -749,7 +749,7 @@ fn damage_char(s: Scr) {
     let e = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
     event_script_command_ctor(e, 3, t, 0);
     let intel = p.byte_add(0x47C).cast::<GPtr<u8>>().read();
-    event_group_add(intel.byte_add(0x68), e, 0);
+    event_group_add(intel.byte_add(0x68).into(), e.into(), 0);
     event_script_command_dtor(e.cast::<u32>());
 }
 

@@ -756,7 +756,7 @@ pub fn process_commands_1400_to_1499(s: Scr, command: u32) -> i8 {
             if ped != -1 {
                 let p = ped_at_ref(pool(PED_POOL), ped);
                 let m = p.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-                set_task_secondary(m, sec, slot as i32);
+                set_task_secondary(m.into(), sec, slot as i32);
             } else {
                 let t = new_task(0x14, |t| task_affect_secondary_ctor(t, 1, slot, sec));
                 sequence_add(t);

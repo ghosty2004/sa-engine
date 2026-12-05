@@ -367,7 +367,7 @@ pub fn process_commands_500_to_599(s: Scr, command: u32) -> i8 {
                 let e = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
                 event_script_command_ctor(e, 3, task, 0);
                 let intel = ped.byte_add(0x47C).cast::<GPtr<u8>>().read();
-                event_group_add(intel.byte_add(0x68), e, 0);
+                event_group_add(intel.byte_add(0x68).into(), e.into(), 0);
                 event_script_command_dtor(e.cast::<u32>());
             } else if ped_is_player(ped) != 0 {
                 let slot = find_player_slot_with_ped_pointer(ped);

@@ -69,7 +69,7 @@ fn give_script_command(ped: GPtr<u8>, task: GPtr<u8>) {
     let mut e = [0u32; 0x10];
     let ep: GPtr<u8> = GPtr::from_raw(e.as_mut_ptr()).cast();
     event_script_command_ctor(ep, 3, task, 0);
-    event_group_add(rdp(ped, 0x47C).byte_add(0x68), ep, 0);
+    event_group_add(rdp(ped, 0x47C).byte_add(0x68).into(), ep.into(), 0);
     event_script_command_dtor(ep.cast::<u32>());
 }
 

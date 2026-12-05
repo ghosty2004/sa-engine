@@ -175,7 +175,7 @@ fn random_char_in_car(s: Scr, driver: bool) {
     crate::cmd0::set_char_created_by(ped, 2);
     if driver {
         let intel = ped.byte_add(0x47C).cast::<GPtr<u8>>().read();
-        crate::cmd0::task_manager_set_task(intel.byte_add(4), GPtr::NULL, 3, 0);
+        crate::cmd0::task_manager_set_task(intel.byte_add(4).into(), GPtr::NULL, 3, 0);
     }
     set_bits(ped, 0x46C, 0x8000_0000, false);
     let n = GPtr::<u32>::from_addr(TOTAL_MISSION_PEDS);

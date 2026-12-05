@@ -570,9 +570,9 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
                 false
             } else {
                 let tm = ped.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-                find_active_task_by_type(tm, 0x2BC).is_null() && {
+                find_active_task_by_type(tm.into(), 0x2BC).is_none() && {
                     let tm = ped.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
-                    find_active_task_by_type(tm, 0x2BD).is_null()
+                    find_active_task_by_type(tm.into(), 0x2BD).is_none()
                 }
             };
             set_flag(s, b);
