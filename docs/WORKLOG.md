@@ -5163,3 +5163,49 @@
   and RW's UV-transform animations). Tests `texture_transform_translates_a_2d_set`, `camera_space_normal_in_stage_2`.
 - verify-all (Wine lane 5, `SA_UNVERIFIED=frontier2-bump`, DLL sha256 a389cb00…): tag `frontier2-bump` IDENTICAL 13/13
   (save-load: save files identical except the SAVE-1 residue). Queue status: 0x8149E0 L2, 0x814460 L2 (split).
+
+## 2026-12-05 — PURE-1f completed: the gallery photo, the user-track scan and CAEWaveDecoder without the exe (agent, worktree)
+- Gallery photo: sa-game's D3D9 device serves `IDirect3DDevice9::GetDisplayMode` (slot 8: a windowed device's display
+  is the adapter's desktop mode, a full-screen one's its back buffer) and `GetFrontBufferData` (slot 33: the frame of
+  the last `Present` into the A8R8G8B8 system-memory surface, at the window's place (the origin), black around it,
+  alpha 0xFF); `CreateOffscreenPlainSurface` / surface `LockRect` were already native. The render seam gained
+  `D3d9Device::read_front_buffer`; the wgpu backend copies the back buffer into a front-buffer texture at every
+  `Present` and reads it back on request (the read-back shared with `read_render_target`; not on wasm32, where the
+  photo stays black). Unit test `front_buffer_holds_the_presented_frame`.
+- User tracks, ported from the 1.0 US bytes (sa-audio `user_track.rs`, batch `pure1f-3`): `WriteUserTracksThread`
+  0x4F4A20, `WriteUserTracksFile` 0x4F4690 (depth limit 15, `.lnk` only at depth 0, low 16 bits of each path length,
+  the single-track double write of sa-utrax.dat kept), `GetAudioFileType` 0x4F31F0, `ResolveShortcut` 0x4F30F0 (COM
+  shell link; phase B has none, so it returns NULL) and the `std::vector<tUserTracksInfo*>` instantiation (0x4F4620,
+  0x4F4320, 0x4F3B30, 0x4F3940, 0x4F3CE0, 0x4F3D80, 0x4F3B00, 0x4F3AE0). The no-CD protection reads
+  `WriteUserTracksFile`'s entry bytes (`sbb esi, [0x4F4691]` at 0x156549E): a sa-hook keycells reader, hazard
+  `entry-protection-read`. The bodies the vector instantiations share
+  moved from sa-ai `attractor_ptr_vectors.rs` to `sa_core::msvc_vector` (sa-ai's hooks unchanged). Fixed on the way:
+  `GetTrackPath` 0x4F3050 opened "rb" with the mode "sa-ufiles.dat" (its two arguments swapped).
+- `CAEWaveDecoder` (sa-audio `audio_data_stream.rs`, batch `pure1f-2`, 0x503250..0x503430): the original reads the
+  44-byte header in one go and accepts 16-bit stereo only (no chunk search, no mono: gta-reversed's version differs);
+  `FillBuffer` passes the stream through; lengths / play time / cursor with the x87 unsigned loads and `_ftol`.
+  `class:CAEWaveDecoder` left catalog/stays-original.csv.
+- Platform: `Vfs::find` (Windows masks, NTFS order, `.` / `..`), natives `FindFirstFileA` / `FindNextFileA` /
+  `FindClose` / `GetFileAttributesA` / `CoUninitialize`; `CreateThread` starts a thread created running (the kernel
+  table created every thread suspended) and, where game threads are cooperative (`--fixed-step`, wasm32), runs such a
+  one-shot thread to its end at once; `SA_GAME_KEYS` knows `insert` (the next-station key).
+- Scenarios (`tools/e2e/scenarios/frontier.sh`, i686 native, `--fixed-step 40`): `photo` (CJ put on the camera pickup
+  main.scm creates at (-1945, -1088, 31) in San Fierro, aims and shoots: `CWeapon::TakePhotograph`, then
+  `Gallery\gallery1.jpg`, 800x600, the frame without HUD) and `usertracks` (`usertrack-tones.sh` generates 10 s test
+  tones (never committed): WAV 440 Hz, MP3 660 Hz, OGG 880 Hz, a WAV in a subfolder, a mono WAV, a text file; the
+  pause menu's scan writes sa-ufiles.dat / sa-utrax.dat with the five audio files in NTFS order; in the car the
+  User Track Player plays them: `usertrack-tones-found.py` on the `SA_GAME_AUDIO_WAV` tap heard 880 Hz then 440 Hz, and
+  with `TONES="660 440"` 660 Hz (symphonia MP3) then 440 Hz). 0 blocked in both; the same with `--image builtin` from a
+  folder without gta_sa.exe (photo byte-identical to the exe run's). `pure1f-counts.gdb` counts the decoder calls.
+- Original under Wine (LANE=6, `record-program.sh tools/e2e/programs/photo.txt`, ms_bTakePhoto poked after the
+  intro): the original wrote `Gallery\gallery1.jpg` through the same path (psGrabScreen → JPEG), the HUD-less frame
+  at the top-left of a 1280x720 desktop-sized image (Wine's device is windowed while the game runs "full screen",
+  so the grab is the display mode's size with the 800x600 window in its corner; the native device is full screen,
+  800x600). Same content and layout rules; JPEG bytes differ (libjpeg vs jpeg-encoder, ledger).
+- Found, open (ledger): the User Track Player falls silent after a switch to a stream of another sample rate (an
+  advert in its radio mode): `CAEStreamingChannel::Service`'s `Stop(false)` fade ends after the following `Play` and
+  stops the buffer.
+- verify-all (phase A, LANE=6, DLL of the final code, sha256 cbc3ed3b…, SA_UNVERIFIED=pure1f-2,pure1f-3 plus the vector
+  batches writerq-ai-3, std13-ai-1, frontier2-c1, frontier2-a9 that now share `sa_core::msvc_vector`): tag
+  `pure1f-final` IDENTICAL 13/13 (save-load: save files identical except the SAVE-1 residue). Writer gate (base
+  1a7d621b): 17 of 18 steps PASS; queue regenerated after its run (`queue.py --check` up to date).

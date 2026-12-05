@@ -337,6 +337,8 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | popw4-partial-1 | 2 | POP | c4428cec | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
 | popw4-pop-1 | 6 | POP | c4428cec | master | 0 | 0 | 0 | 6 | 0 | split 6 |
 | pure1f-1 | 4 | AUDIO, RW, UNK-game | c3345cdf | master | 4 | 0 | 0 | 0 | 0 | L2 4 |
+| pure1f-2 | 10 | AUDIO | uncommitted | worktree-agent-ab141af0994514a90 | 10 | 0 | 0 | 0 | 0 | L2 3, split 7 |
+| pure1f-3 | 12 | AUDIO, UNK-game | uncommitted | worktree-agent-ab141af0994514a90 | 12 | 0 | 0 | 0 | 0 | L2 9, split 3 |
 | regconv-ped-1 | 3 | PED, UNK-game | 5917e4e2 | master | 0 | 0 | 0 | 3 | 0 | L2 3 |
 | regconv-render-1 | 5 | RENDER | 5917e4e2 | master | 0 | 0 | 2 | 3 | 0 | L2 5 |
 | regconv-rw-1 | 11 | RW, UNK-game | 5917e4e2 | master | 0 | 0 | 3 | 8 | 0 | L2 11 |
@@ -7654,6 +7656,56 @@ SA_UNVERIFIED=pure1f-1 LANE=$LANE tools/e2e/port-l2.sh batch:pure1f-1 $SA_ROOT/t
 | 0x4E77B0 | `CAEMFDecoder::GetStreamID` | written | L2 | none |
 | 0x5D0400 | `(missed by ghidra: data-code-immediate)` | written | L2 | heap-writes |
 | 0x7CF980 | `_rtPNGWriteData` | written | L2 | heap-writes |
+
+## pure1f-2
+
+10 hooks in sa-audio; hazards: ax-al-return (1), heap-writes (5); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh pure1f-2 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=pure1f-2 LANE=$LANE tools/e2e/port-l2.sh batch:pure1f-2 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag pure1f-2
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x503250 | `CAEWaveDecoder::Constructor` | written | split | heap-writes |
+| 0x503280 | `CAEWaveDecoder::GetStreamID` | written | L2 | none |
+| 0x503290 | `CAEWaveDecoder::Destructor` | written | split | heap-writes |
+| 0x5032A0 | `CAEWaveDecoder::FillBuffer` | written | split | heap-writes |
+| 0x5032B0 | `CAEWaveDecoder::Initialise` | written | split | ax-al-return,heap-writes |
+| 0x503300 | `CAEWaveDecoder::GetSampleRate` | written | L2 | none |
+| 0x503310 | `CAEWaveDecoder::GetStreamLengthMs` | written | L2 | none |
+| 0x503360 | `CAEWaveDecoder::GetStreamPlayTimeMs` | written | split | none |
+| 0x5033C0 | `CAEWaveDecoder::SetCursor` | written | split | none |
+| 0x503430 | `CAEWaveDecoder::~CAEWaveDecoder` | written | split | heap-writes |
+
+## pure1f-3
+
+12 hooks in sa-audio; hazards: entry-protection-read (1), heap-writes (11), stack-residue (1); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh pure1f-3 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=pure1f-3 LANE=$LANE tools/e2e/port-l2.sh batch:pure1f-3 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag pure1f-3
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x4F30F0 | `CAEUserRadioTrackManager::ResolveShortcut-` | written | split | heap-writes |
+| 0x4F31F0 | `CAEUserRadioTrackManager::GetAudioFileType` | written | L2 | none |
+| 0x4F3940 | `FUN_004f3940` | written | L2 | heap-writes |
+| 0x4F3AE0 | `FUN_004f3ae0` | written | L2 | heap-writes |
+| 0x4F3B00 | `FUN_004f3b00` | written | L2 | heap-writes |
+| 0x4F3B30 | `FUN_004f3b30` | written | L2 | heap-writes |
+| 0x4F3CE0 | `FUN_004f3ce0` | written | L2 | heap-writes |
+| 0x4F3D80 | `FUN_004f3d80` | written | L2 | heap-writes |
+| 0x4F4320 | `FUN_004f4320` | written | L2 | heap-writes,stack-residue |
+| 0x4F4620 | `FUN_004f4620` | written | L2 | heap-writes |
+| 0x4F4690 | `CAEUserRadioTrackManager::WriteUserTracksFile-` | written | split | heap-writes,entry-protection-read |
+| 0x4F4A20 | `CAEUserRadioTrackManager::WriteUserTracksThread` | written | split | heap-writes |
 
 ## regconv-ped-1
 

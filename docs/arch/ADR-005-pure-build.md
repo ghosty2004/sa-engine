@@ -170,11 +170,16 @@ libpng calls of `RtPNGImageWrite` and `png_error` over the `png` crate, the file
 `d3dx_math.rs`: the five D3DX helpers. `mfdecoder.rs`: the media library start-up succeeds and `CAEMFDecoder`'s
 QuickTime-backed methods decode MP3 with `symphonia` (its constructor and `GetStreamID` are ported in sa-audio); WMA
 stays unavailable (no pure-Rust decoder). `CAEWaveDecoder` is game code (a RIFF reader over `CAEDataStream`, no
-library), so it is a port for PORT-AUDIO, not a replacement. User tracks still need the scan (`WriteUserTracksThread`
-0x4F4A20, not ported; `ScanUserTracks` starts no thread in phase B) to build `sa-utrax.dat`. The gallery photo stops
-before libjpeg: `psGrabScreen` (0x7452B0) reads the front buffer through `IDirect3DDevice9::GetDisplayMode`,
-`CreateOffscreenPlainSurface`, `GetFrontBufferData` and the surface's `LockRect`, which the native D3D9 device does
-not implement yet (a read-back of the presented frame; platform work, not third-party code).
+library), so it is a port, not a replacement: sa-audio `audio_data_stream.rs` (0x503250..0x503430; 16-bit stereo
+files with the canonical 44-byte header only, as the original). The user-track scan is ported too (sa-audio
+`user_track.rs`: `WriteUserTracksThread` 0x4F4A20, `WriteUserTracksFile` 0x4F4690, `GetAudioFileType`,
+`ResolveShortcut`, the `vector<tUserTracksInfo*>` helpers over `sa_core::msvc_vector`); sa-game serves its
+`FindFirstFileA` / `FindNextFileA` / `FindClose` / `GetFileAttributesA` from the platform file layer
+(`Vfs::find`) and runs the thread `ScanUserTracks` creates. The gallery photo: `psGrabScreen` (0x7452B0) reads the
+front buffer through `IDirect3DDevice9::GetDisplayMode`, `CreateOffscreenPlainSurface`, `GetFrontBufferData` and
+the surface's `LockRect`; the native device keeps a copy of each presented frame (`D3d9Device::read_front_buffer`,
+the wgpu backend's front-buffer texture) and serves them. The browser build cannot read the frame back within the
+call (no blocking map on wasm32): its photo is black (ROADMAP divergence ledger).
 
 ### 3.8 Web
 
