@@ -110,7 +110,7 @@ orig! {
     fn matfx_render_default(header: GPtr<u8>, inst: GPtr<u8>, flags: u32, tex: u32) = cdecl 0x812AC0 => matfx_default_render;
     fn matfx_render_dual(header: GPtr<u8>, inst: GPtr<u8>, flags: u32, tex: GPtr<u8>, dual: GPtr<u8>) = cdecl 0x812D40 => crate::matfx_dual::matfx_render_dual;
     fn matfx_render_env(header: GPtr<u8>, inst: GPtr<u8>, flags: u32, pass: u32, tex: GPtr<u8>, env: GPtr<u8>) = cdecl 0x813A10 => crate::matfx_env::matfx_render_env;
-    fn matfx_render_bump(header: GPtr<u8>, inst: GPtr<u8>, flags: u32, tex: u32, bumped: u32, env: u32) = cdecl 0x814460 => unported;
+    fn matfx_render_bump(header: GPtr<u8>, inst: GPtr<u8>, flags: u32, tex: GPtr<u8>, bumped: GPtr<u8>, env: GPtr<u8>) = cdecl 0x814460 => crate::matfx_bump::matfx_render_bump;
 }
 
 fn ext_of(m: GPtr<u8>) -> GPtr<u8> {
@@ -670,8 +670,8 @@ pub fn rp_matfx_d3d9_atomic_render_callback(header: GPtr<u8>, object: GPtr<u8>, 
             let fx = if d.is_null() { 0 } else { rd::<u32>(d, 0x30) };
             let tex = rd::<u32>(mat, 0);
             match fx {
-                1 => matfx_render_bump(h, inst, flags, tex, rd::<u32>(d, 4), 0),
-                3 => matfx_render_bump(h, inst, flags, tex, rd::<u32>(d, 4), rd::<u32>(d, 0x1C)),
+                1 => matfx_render_bump(h, inst, flags, p8(tex), p8(rd::<u32>(d, 4)), GPtr::NULL),
+                3 => matfx_render_bump(h, inst, flags, p8(tex), p8(rd::<u32>(d, 4)), p8(rd::<u32>(d, 0x1C))),
                 2 => matfx_render_env(h, inst, flags, 0, p8(tex), p8(rd::<u32>(d, 4))),
                 4 => matfx_render_dual(h, inst, flags, p8(tex), p8(rd::<u32>(d, 0))),
                 6 => matfx_render_dual(h, inst, flags, p8(tex), p8(rd::<u32>(d, 0x18))),

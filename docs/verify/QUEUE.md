@@ -128,6 +128,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-b7 | 4 | WORLD | c21bbc1e | master | 4 | 0 | 0 | 0 | 0 | L2 4 |
 | frontier2-b8 | 8 | RENDER, RW, WEAPON | d2f93e64 | master | 8 | 0 | 0 | 0 | 0 | L2 8 |
 | frontier2-b9 | 2 | VEH | c4bfaf14 | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
+| frontier2-bump | 2 | RW | uncommitted | worktree-agent-a9486a33915f5b953 | 0 | 0 | 2 | 0 | 0 | L2 2 |
 | frontier2-c1 | 44 | AI, UNK-game | 49bdb6d2 | master | 44 | 0 | 0 | 0 | 0 | L2 44 |
 | frontier2-c10 | 9 | AUDIO, HUD, UNK-game | 3e0bad5b | master | 9 | 0 | 0 | 0 | 0 | L2 6, split 3 |
 | frontier2-c11 | 12 | AUDIO, CALLED-ONLY, SCRIPT, UNK-game | cee4f569 | master | 12 | 0 | 0 | 0 | 0 | L2 12 |
@@ -3596,6 +3597,22 @@ SA_UNVERIFIED=frontier2-b9 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-b9 $S
 |---|---|---|---|---|
 | 0x6D46E0 | `CVehicle::GetPlaneOrdnancePosition` | written | L2 | none |
 | 0x6E07E0 | `CVehicle::PossiblyDropFreeFallBombForPlayer` | written | L2 | heap-writes |
+
+## frontier2-bump
+
+2 hooks in sa-rwcore; hazards: heap-writes (2); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-bump $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-bump LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-bump $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-bump
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x814460 | `FUN_00814460` | L2 | L2 | heap-writes |
+| 0x8149E0 | `FUN_008149e0` | L2 | L2 | heap-writes |
 
 ## frontier2-c1
 

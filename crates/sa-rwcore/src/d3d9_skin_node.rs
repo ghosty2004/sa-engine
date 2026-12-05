@@ -42,7 +42,7 @@ const TRIANGLE_COMPARE: u32 = 0x7567A0;
 /// The f32 1.0 the weight clamp compares against.
 const ONE_ADDR: usize = 0x858624;
 /// `D3DDECLTYPE_UNUSED`: the type of the `D3DDECL_END` element.
-const DECL_END_TYPE: u8 = 0x11;
+pub(crate) const DECL_END_TYPE: u8 = 0x11;
 
 use crate::bindings::add_dynamic_geometry;
 use crate::bindings::allocate_res_entry;
@@ -558,7 +558,7 @@ fn decl_size(ty: u8) -> u32 {
 }
 
 /// The first element with `usage` and `index` (the original scans without a bound).
-fn find_element(els: GPtr<u8>, usage: u8, index: u8) -> GPtr<u8> {
+pub(crate) fn find_element(els: GPtr<u8>, usage: u8, index: u8) -> GPtr<u8> {
     let mut el = els;
     while !(rd::<u8>(el, 6) == usage && rd::<u8>(el, 7) == index) {
         el = el.byte_add(8);

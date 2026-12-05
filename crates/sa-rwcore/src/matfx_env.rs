@@ -47,10 +47,19 @@ orig! {
     pub(crate) fn rw_render_state_get(state: u32, out: GPtr<u32>) -> u32 = cdecl table 0xC97B24 0x24 => unported;
 }
 
-fn set_pixel_shader(ps: u32) {
+/// The pixel shader through the device's last-set cache.
+pub(crate) fn set_pixel_shader(ps: u32) {
     if g::<u32>(LAST_PIXEL_SHADER).read() != ps {
         g::<u32>(LAST_PIXEL_SHADER).write(ps);
         dev_set_pixel_shader(device(), ps);
+    }
+}
+
+/// The vertex shader through the device's last-set cache.
+pub(crate) fn set_vertex_shader(vs: u32) {
+    if g::<u32>(LAST_VERTEX_SHADER).read() != vs {
+        g::<u32>(LAST_VERTEX_SHADER).write(vs);
+        dev_set_vertex_shader(device(), vs);
     }
 }
 
@@ -61,7 +70,7 @@ fn stage_states(stage: u32, states: &[(u32, u32)]) {
 }
 
 /// The env stage's texture, its coordinate source and transform reset after the draw.
-fn finish(stage: u32) {
+pub(crate) fn finish_env_stage(stage: u32) {
     set_texture(GPtr::NULL, stage);
     tss(stage, D3DTSS_TEXTURETRANSFORMFLAGS, 0);
     tss(stage, D3DTSS_TEXCOORDINDEX, stage);
@@ -186,11 +195,7 @@ pub fn matfx_render_env(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, pass: u32,
         }
         return;
     }
-    let vs = rd::<u32>(mesh, 0x10);
-    if g::<u32>(LAST_VERTEX_SHADER).read() != vs {
-        g::<u32>(LAST_VERTEX_SHADER).write(vs);
-        dev_set_vertex_shader(device(), rd(mesh, 0x10));
-    }
+    set_vertex_shader(rd::<u32>(mesh, 0x10));
     let frame = || p8(rd::<u32>(slot, 0));
     if pass == 0 {
         let mut textured = false;
@@ -219,7 +224,7 @@ pub fn matfx_render_env(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, pass: u32,
                     matfx_set_env_map_texture(env, stage, frame());
                     set_pixel_shader(g::<u32>(if textured { PS_ENV_TEXTURED } else { PS_ENV }).read());
                     flush_draw_mesh(header, mesh);
-                    finish(stage);
+                    finish_env_stage(stage);
                     return;
                 }
             } else if g::<u32>(FORCE_TWO_STAGE).read() != 0
@@ -240,7 +245,7 @@ pub fn matfx_render_env(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, pass: u32,
                 matfx_set_env_map_texture(env, 0, frame());
                 tss(0, 1, 7);
                 flush_draw_mesh(header, mesh);
-                finish(0);
+                finish_env_stage(0);
                 return;
             }
             matfx_set_env_map_texture(env, 1, frame());
@@ -258,7 +263,7 @@ pub fn matfx_render_env(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, pass: u32,
                 }
             }
             flush_draw_mesh(header, mesh);
-            finish(1);
+            finish_env_stage(1);
             return;
         }
         flush_draw_mesh(header, mesh);

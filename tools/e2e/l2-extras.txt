@@ -7141,3 +7141,7 @@ CStats::BuildStatLine@0xC1AED8:0x480:RW
 # light table, current descriptor) its mesh shader callbacks fill.
 0x7C8060@0x8E2448:4:RW
 0x7C8060@0xC926F8:0x2560:RW
+# The MatFX bump render 0x814460 (FUN_00814460): the RW D3D9 render-state / texture-stage caches its callees
+# write (RwD3D9SetRenderState, RwD3D9SetTextureStageState, _rwD3D9RenderStateFlushCache), the RW D3D9 statics
+# block as above (access D).
+FUN_00814460@0xC979C8:0x46B8:D

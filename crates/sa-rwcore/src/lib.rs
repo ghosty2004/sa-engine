@@ -106,6 +106,7 @@ pub mod raster_to_image;
 pub mod png_write;
 pub mod matfx_env;
 pub mod matfx_dual;
+pub mod matfx_bump;
 pub mod palquant;
 pub mod dds;
 pub mod rt_png;

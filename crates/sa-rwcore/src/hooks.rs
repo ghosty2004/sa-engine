@@ -91,6 +91,7 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::png_write::HOOKS,
     crate::matfx_env::HOOKS,
     crate::matfx_dual::HOOKS,
+    crate::matfx_bump::HOOKS,
     crate::palquant::HOOKS,
     crate::dds::HOOKS,
     crate::rt_png::HOOKS,
