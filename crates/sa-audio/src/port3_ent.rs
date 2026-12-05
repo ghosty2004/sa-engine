@@ -1119,9 +1119,9 @@ impl AePedSpeechAudioEntity {
         }
         let ped: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
         let intel = rd::<u32>(ped, 0x47C);
-        if intel != 0 && GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize).byte_add(4), 3)) as u32 != 0 {
+        if intel != 0 && GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize).byte_add(4).into(), 3).into()) as u32 != 0 {
             let intel = rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x47C);
-            let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize).byte_add(4), 3)) as u32;
+            let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize).byte_add(4).into(), 3).into()) as u32;
             task_facial_stop_all(g(t as usize));
         }
         let slot = AePedSpeechSlot::from(speech_slot_at(rd::<u16>(self.into(), 0xA8)));

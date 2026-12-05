@@ -2572,9 +2572,9 @@ impl AePedSpeechAudioEntity {
             wr::<u16>(self.into(), 0xA8, 0xFFFF);
             self.is_forced_audible().write(false);
             let intel = rd::<u32>(ped, 0x47C);
-            if intel != 0 && GPtr::<u8>::addr(task_manager_get_task_secondary(g(intel as usize + 4), 3)) as u32 != 0 {
+            if intel != 0 && GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32 != 0 {
                 let intel = rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x47C);
-                let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g(intel as usize + 4), 3)) as u32;
+                let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32;
                 task_facial_stop_all(g(t as usize));
             }
         } else {
@@ -3346,7 +3346,7 @@ impl AeVehicleAudioEntity {
         for i in 0..9isize {
             wr::<u32>(e.into(), 0x80 + i * 4, rd::<u32>(src, i * 4));
         }
-        e.has_siren().write_raw(vehicle_uses_siren(ent));
+        e.has_siren().write_raw(vehicle_uses_siren(ent.into()));
         if e.au_settings().radio_type().read() as i8 == 2 {
             e.au_settings().radio_station().write(0xD);
         }
@@ -3609,7 +3609,7 @@ impl AePedSpeechAudioEntity {
                 let c = self.last_g_ctx().read();
                 if c != 0x152 && c != 0x151 {
                     let intel = rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x47C);
-                    let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g(intel as usize + 4), 3)) as u32;
+                    let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32;
                     task_facial_set_request(GPtr::<u8>::addr(g(t as usize)) as u32, 7, 0xAF0, 0xFFFF_FFFF, 0);
                 }
             } else {

@@ -718,7 +718,7 @@ fn vehicle_target(this: Camera, l11: &mut bool, l20: &mut u32) -> u16 {
             if !((!this.garage_fixed_cam_position_set().read() && this.looking_at_player().read_raw() == 1) || (this.who_is_in_control_of_the_camera().read() as i32) == 2) {
                 break 'set;
             }
-            let gar = this.to_garage_we_are_in().read();
+            let gar: GPtr<u8> = this.to_garage_we_are_in().read().into();
             if gar.is_null() && stairs.is_null() {
                 break 'set;
             }
@@ -779,13 +779,13 @@ fn vehicle_target(this: Camera, l11: &mut bool, l20: &mut u32) -> u16 {
             }
             // stub 0x401B3B: the garage centre or the target's position
             let gar = this.to_garage_we_are_in().read();
-            if !gar.is_null() {
-                let gx = x(rd::<f32>(gar, 0x2C))
-                    .fadd_m(rd::<f32>(gar, 0x28))
+            if !gar.is_none() {
+                let gx = x(rd::<f32>(GPtr::<u8>::from(gar), 0x2C))
+                    .fadd_m(rd::<f32>(GPtr::<u8>::from(gar), 0x28))
                     .fmul_m(k(K_HALF))
                     .to_f32();
-                let gy = x(rd::<f32>(gar, 0x34))
-                    .fadd_m(rd::<f32>(gar, 0x30))
+                let gy = x(rd::<f32>(GPtr::<u8>::from(gar), 0x34))
+                    .fadd_m(rd::<f32>(GPtr::<u8>::from(gar), 0x30))
                     .fmul_m(k(K_HALF))
                     .to_f32();
                 l50 = [gx.to_bits(), gy.to_bits(), 0];
@@ -820,7 +820,7 @@ fn vehicle_target(this: Camera, l11: &mut bool, l20: &mut u32) -> u16 {
         if (camera_should_be_outside() != 0 || *l11)
             && this.garage_fixed_cam_position_set().read_raw() == 1
             && (this.looking_at_player().read_raw() == 1 || (this.who_is_in_control_of_the_camera().read() as i32) == 2)
-            && (!this.to_garage_we_are_in().read().is_null() || stairs_set)
+            && (!this.to_garage_we_are_in().read().is_none() || stairs_set)
         {
             set_req(15);
             this.player_is_in_garage().write(true);
@@ -1012,7 +1012,7 @@ fn ped_target(this: Camera, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> Op
     if !skip_to_e {
         if !this.garage_fixed_cam_position_set().read() && this.looking_at_player().read_raw() == 1 {
             let gar = this.to_garage_we_are_in().read();
-            if !gar.is_null() || *l11 {
+            if !gar.is_none() || *l11 {
                 ped_fixed_from_stairs_or_garage(this, stairs, *l11);
             }
             ped_doors(this.ptr());
@@ -1021,7 +1021,7 @@ fn ped_target(this: Camera, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> Op
         if (camera_should_be_outside() != 0 || *l11)
             && this.looking_at_player().read_raw() == 1
             && this.garage_fixed_cam_position_set().read_raw() == 1
-            && (!this.to_garage_we_are_in().read().is_null() || *l11)
+            && (!this.to_garage_we_are_in().read().is_none() || *l11)
         {
             set_req(15);
             this.player_is_in_garage().write(true);
@@ -1162,10 +1162,10 @@ fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
     let mut l40 = [0u32; 3];
     let mut l50 = [0u32; 3];
     let mut sel: u32 = 2;
-    if !gar.is_null() {
+    if !gar.is_none() {
         let mut doors = [tgt(this.ptr()).addr() as u32, 0u32]; // L20 = T, L3C
         let d = GPtr::from_raw(doors.as_mut_ptr()).cast::<u8>();
-        find_doors_with_garage(gar, d, d.byte_add(4));
+        find_doors_with_garage(GPtr::<u8>::from(gar), d, d.byte_add(4));
         let first = GPtr::<u8>::from_addr(doors[0] as usize);
         if !first.is_null() {
             sel = 1;
@@ -1204,13 +1204,13 @@ fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
     }
     // 0x529507
     let gar = this.to_garage_we_are_in().read();
-    if !gar.is_null() {
-        let gx = x(rd::<f32>(gar, 0x2C))
-            .fadd_m(rd::<f32>(gar, 0x28))
+    if !gar.is_none() {
+        let gx = x(rd::<f32>(GPtr::<u8>::from(gar), 0x2C))
+            .fadd_m(rd::<f32>(GPtr::<u8>::from(gar), 0x28))
             .fmul_m(k(K_HALF))
             .to_f32();
-        let gy = x(rd::<f32>(gar, 0x34))
-            .fadd_m(rd::<f32>(gar, 0x30))
+        let gy = x(rd::<f32>(GPtr::<u8>::from(gar), 0x34))
+            .fadd_m(rd::<f32>(GPtr::<u8>::from(gar), 0x30))
             .fmul_m(k(K_HALF))
             .to_f32();
         l50 = [gx.to_bits(), gy.to_bits(), 0];
@@ -1242,7 +1242,7 @@ fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
     let mut l24 = [0u32; 3];
     let dvp = vbuf(&mut dv);
     if sel == 1 {
-        if this.to_garage_we_are_in().read().is_null() && l11 {
+        if this.to_garage_we_are_in().read().is_none() && l11 {
             cc_normalise(dvp.cast::<[f32;3]>());
             if !stairs.is_null() {
                 let n = zone_extent(stairs);
@@ -1276,8 +1276,8 @@ fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
         let pz = rd::<f32>(pos(ped0()), 8);
         let mut z = x(f(l50[2])).fadd_m(pz).fadd_m(kd(0x859974)).to_f32().to_bits();
         let gar = this.to_garage_we_are_in().read();
-        if !gar.is_null() && !tjne(x(f(z)), x(rd::<f32>(gar, 0x2C)), 0x41) {
-            z = rd::<u32>(gar, 0x2C);
+        if !gar.is_none() && !tjne(x(f(z)), x(rd::<f32>(GPtr::<u8>::from(gar), 0x2C)), 0x41) {
+            z = rd::<u32>(GPtr::<u8>::from(gar), 0x2C);
         }
         l30[2] = z;
     } else {
@@ -1528,8 +1528,8 @@ fn looking_at_player(this: Camera, dx_in: u16, l10_in: bool, l11: bool, l13: boo
     let bl = this.player_is_in_garage().read();
     if bl {
         let gar = this.to_garage_we_are_in().read();
-        if !gar.is_null() {
-            let ty = rd::<u8>(gar, 0x4C);
+        if !gar.is_none() {
+            let ty = rd::<u8>(GPtr::<u8>::from(gar), 0x4C);
             if (ty == 2 || ty == 3 || ty == 4) && {
                 let t = tgt(this.ptr());
                 etype(t) == 2 && rd::<u16>(t, 0x22) == 0x1A7 && dx != bp
