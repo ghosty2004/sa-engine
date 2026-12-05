@@ -30,7 +30,7 @@ with the user's game data under Wine.
 | F10 | **Standalone native (phase B).** The `sa-game` executable runs with no gta_sa.exe, Win32 or D3D9 dependency. F3, F4 and F5 recordings replay bit-exact against the stored original hashes. Rendering stays within the image-diff threshold of the phase A captures. | `tools/accept/f10-standalone.sh` |
 | F11 | **Browser (phase C).** The same build runs in Chrome via WebGPU and via WebGL2, with the user's own assets in OPFS, and replays the F3 corpus bit-exact. Performance: ≥ 30 fps at 1280×720 on the reference machine for the "drive" corpus. | `tools/accept/f11-browser.sh` (headless Chromium) |
 | F12 | **Stability.** A 4-hour free-roam soak and every F4 playthrough in sequence, natively and in the browser, with no crash, hang or memory growth beyond the original's. | `tools/accept/f12-soak.sh` |
-| F13 | **SA:MP readiness.** Every samp.dll memory patch (inventory SAMP-1) has an engine option ("samp mode") with an L2/L3 diff between *original + patch* and *engine + option*. A documented engine API covers every game access samp-rs makes. | `tools/accept/f13-samp.sh` |
+| F13 | **SA:MP readiness.** Every samp.dll memory patch (inventory SAMP-1) is covered by a game option of the mod API (`set_game_option`, `sa_core::options`, ADR-004 §4.1d) or by generic mod API, with an L2/L3 diff between *original + patch* and *engine + option*. The samp mod (`mods/samp`) runs samp-rs's client on the documented mod API alone. | `tools/accept/f13-samp.sh` |
 | F14 | **Code quality (ADR-003).** One definition per original function, global and helper: every original address that more than one module calls has one generated binding (C varargs excepted); no copy of a function across crates beyond the documented ones; platform `cfg`s only in backends and the binding layer; crate dependencies in layer order; generators share `tools/lib` and pass `--check`. Patterns stay around the ports, never in their bodies. | the writer gate's `bindings`, `dupes`, `cfg`, `layers` steps (`make check`) with empty allow-lists: `tools/verify/dupes-allow.txt` and `tools/verify/cfg-baseline.txt` hold only reasoned exceptions |
 
 Known limits of what testing can prove (FEASIBILITY §4.6) apply. "1:1" means: **all of the above green,
@@ -119,7 +119,7 @@ inside a phase follows the call graph: leaves first.
 | VI | M20 | long tail: every remaining catalogue row; F1, F2, F8 | `f1`, `f2`, `f8` | all |
 | **VII Standalone** | M21 | `sa-platform` native, `sa-rw-wgpu`, audio/input/fs backends, globals → engine context | F10 | M20 |
 | **VIII Browser** | M22 | wasm build, worker/OffscreenCanvas, OPFS import, AudioWorklet, performance work | F11 | M21 |
-| **IX Release gates** | M23 | F9 nightly, F12 soak, F13 samp mode + API doc | all F-scripts in one pass | M22 |
+| **IX Release gates** | M23 | F9 nightly, F12 soak, F13 game options + mod API doc | all F-scripts in one pass | M22 |
 
 Phases III–VI overlap wherever files do not (§7). The leaf-first rule also applies across milestones: a
 function can be ported as soon as all its callees are Rust or callable as original.
