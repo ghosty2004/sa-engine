@@ -5222,3 +5222,42 @@
   from a private null sink was refused by the session's permission system (twice); the control-channel route above
   (no gdb needed) was used instead. A native real-time run (no `--fixed-step`) did not reach the player with
   iteration-timed keys and was not pursued.
+
+## 2026-12-05 — VERIFY-PROMOTE-1 part 2: coverage-driven per-hook sweep, 450 batches promoted (agent, lane 3)
+
+- Base master a4f0b424, merged with master c193b942 before promoting (hooks whose body changed there re-run). One
+  Wine run at a time on lane 3 after the 12:2x OOM (lanes 3 / 4 / 7 allowed; E2E_MIN_MEM_MB 8192).
+- INF-10 coverage (`--no-blocks`) of all 13 recordings into this checkout's catalog/raw (grove-walk and pause-restart
+  refreshed: the data checkout's grove-walk file was from 2026-11-05 and saw 83 of the queued hooks, now 722). Of
+  the 3,377 queued hooks 2,051 get no call on any recording; the sweep ran the other 1,326, each on one recording
+  that calls it. `tools/e2e/inf10-coverage.sh` passed the ~140 kB port mode list as one argument (E2BIG); now @FILE.
+- `tools/verify/batch-l2.py`: recordings without a call by their coverage are skipped and count as NOCALLS; runs cut
+  by the spool quota leave QUOTA (no verdict; COUNT pairs in such a run too) and an empty split report NOREPORT, both
+  re-run (the cut hooks again in a shorter list); split lists keep a hook apart from the hooks it reaches within
+  three calls (nested hooks see the outer Rust port's stack layout: DIVERGED / COUNT pairs). Split runs of 20 hooks,
+  L2_MAX 200, spool quota 1 GiB (a 60-hook list filled 3 GiB, ~0.5 MB per case, and the split report of two such
+  spools was killed by the 6 GB scope).
+- sa-hook L2 extras: `slotN` = the address of argument N's stack slot (argument slots reused as locals).
+- Undeclared writes (the main finding of pass 1: 476 hooks): l2-extras lines for 668 hooks. Static memory only (the
+  event / reference / audio / RW statics the callees write, CReferences::aRefs above all): the whole .data/.bss as D,
+  the batch-l2 section's form (D bytes are still compared as window writes); stack memory: `this` of stack objects
+  (CVector, CMatrix, CRect, CColModel, event destructors and constructors), out-parameters behind pointer arguments,
+  and argument slots reused as locals (`slotN`, from the ports' own notes).
+- Port fixes (all re-run, split PASS): `CTaskSimpleIKLookAt::CreateIKChain` 0x633FC0 returned the chain pointer's upper
+  bytes with AL = 1; the bytes do `mov al, 1` after `ClampLimits`, whose EAX the port cannot carry: now `-> u8`.
+  `CTaskSimpleFightingControl::CalcMoveCommand` 0x624B50, `CAEPedlessSpeechAudioEntity::AddSayEvent` 0x4E60D0 and
+  `CRunningScript::GetPadState` 0x485B10 returned a 16-bit result as `i16` / `u16` (compared as full EAX; the note said
+  AX only): now `sa_core::abi::Ax` (their callers read AX or discard EAX). `CConversations::IsPlayerInPositionFor
+  Conversation` 0x43B0B0 returned the callee's EAX as `u32`; its one caller stores AL: now `-> u8`.
+- Result: 1,131 hooks L2 (split PASS / PASS-FP, 0 mismatches, 0 undeclared), 3 L3 (hook-off on car-ai, among them the
+  ledger hook 0x621F50), 2,076 without a call, 5 mismatches, 186 open. 79 batches had their rows without evidence
+  moved to `BATCH-r` (153 hooks, HOWTO §4.6 step 7), then `batch-l2.py promote` of 450 batches: 3,161 hooks leave the
+  queue (1,134 with evidence get L2 / L3 in state.csv; the 2,027 without a call keep their state). 240 hooks stay
+  unverified. Catalogue: L2 5,324 → 6,454, L3 39 → 42.
+- Mismatches left: `CTaskSimpleArrestPed::StartAnim` 0x68B7E0 (EAX of a void callee; ledger), CCamera::Process
+  0x52B730 (this+0xA58, open since part 1), `CCustomCarEnvMapPipeline::CustomPipeRenderCB` 0x5D9900 and
+  `_rpD3D9SkinAllInOneNode` 0x7C7B90 (both: the static byte 0xC97BD8 differs after the call),
+  `CTaskComplexGoToCarDoorAndStandStill::ControlSubTask` 0x64A820 (a stack address stored in static 0x967F50).
+- Verified: verify-all IDENTICAL 13/13 (tag vp1-promote, lane 3, the DLL with the promoted set);
+  `tools/verify/writer-gate.sh master` all 17 steps PASS (hooks: 3,161 promoted, 0 unverified new; queue: 240).
+- Cost: about 14 h of lane 3, one Wine run at a time after the OOM; trace and run dirs deleted after reading.
