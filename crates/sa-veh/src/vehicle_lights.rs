@@ -1,7 +1,15 @@
-//! WRITER-VEH-BIG (batch `vehbig-1`): `CVehicle::DoVehicleLights`, head / tail light state, the
+//! `CVehicle::DoVehicleLights`, head / tail light state, the
 //! headlight coronas and the light point lights. Ported from the 1.0 US bytes; gta-reversed as a
 //! structural guide only.
 
+use crate::views::{HandlingData};
+use sa_world::views::{HandlingFlags};
+use crate::rdata::{FOUR, HALF, ONE, ONE_HUNDRED_FIFTY, ONE_HUNDRED_NINETY_FIVE, ONE_OVER_150, TWO_HUNDRED_FIFTY_FIVE, ZERO_POINT_01_871E2C, ZERO_POINT_3};
+use crate::views::{Automobile};
+use sa_world::views::{VehicleRenderLightsFlags};
+use sa_core::view::View;
+use sa_world::views::{Vehicle};
+use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -19,17 +27,12 @@ use sa_core::bindings::matrix_mul_vec as matrix_mul_vector;
 use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
 use sa_world::bindings::max_f;
 orig! {
-    /// `CVehicle::GetVehicleLightsStatus()` (0x6D55C0)
     fn get_vehicle_lights_status(v: GPtr<u8>) -> u8 = thiscall 0x6D55C0 => crate::vehicle2::get_vehicle_lights_status;
-    /// `CVehicle::DoTailLightEffect(int32, CMatrix&, uint8, uint8, uint32, uint8)` (0x6E1780)
     fn do_tail_light_effect(v: GPtr<u8>, id: i32, m: GPtr<u8>, right: u8, forced_off: u8, flags: u32, on: u8) -> u8 = thiscall 0x6E1780 => crate::mvpb_a2::do_tail_light_effect;
-    /// `CVehicle::DoHeadLightEffect(int32, CMatrix&, uint8, uint8)` (0x6E0A50)
     fn do_head_light_effect(v: GPtr<u8>, id: i32, m: GPtr<u8>, right: u8, forced_off: u8) -> u8 = thiscall 0x6E0A50 => crate::mvpb_a3::do_head_light_effect;
-    /// `CVehicle::DoHeadLightReflection(CMatrix&, uint32, uint8, uint8)` (0x6E1720)
     fn do_head_light_reflection(v: GPtr<u8>, m: GPtr<u8>, flags: u32, left: u32, right: u32) = thiscall 0x6E1720 => crate::vehicle2::do_head_light_reflection;
 }
 
-/// Phases B/C side of `operator*(CMatrix, CVector)` 0x59C890.
 pub fn matrix_mul_vector_native(out: GPtr<u8>, m: GPtr<u8>, v: GPtr<u8>) -> GPtr<u8> {
     let mat = sa_math::matrix::CMatrix {
         right: rv(m, 0),
@@ -43,7 +46,6 @@ pub fn matrix_mul_vector_native(out: GPtr<u8>, m: GPtr<u8>, v: GPtr<u8>) -> GPtr
     out
 }
 
-/// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7_CB5C;
 
 fn rv(p: GPtr<u8>, off: isize) -> CVector {
@@ -67,66 +69,49 @@ use sa_math::fpu::ge_or_nan as ge;
 use sa_world::world::common::entity_pos as pos_ptr;
 
 use sa_world::world::mvpd_w3::cam_position as cam_pos;
-/// `CVehicle::DoVehicleLights(CMatrix& matrix, uint32 nLightFlags)` (0x6E1A60, `ret 8`).
-///
-/// Nothing while the global 0xC1CC18 is set. The lights bit (+0x428 bit 6) follows
-/// `GetVehicleLightsStatus`, except: wrecked cars keep it, and abandoned cars (not subclass 6)
-/// only switch off, and only when the camera is more than 100 (|dx| + |dy|) away. The bomb state
-/// (+0x4A8 bits 3..4) forces lights off (1) or flashing (2); a sounding horn/siren flashes them
-/// with the time bit 8. The ZR-350-style pop-up lights (0x1DD) raise +0x958 by `timeStep * 0.01`
-/// up to 0.698 (lights stay off until fully up) or lower it to 0. Light status flags +0x584 bits
-/// 0..3 are recomputed. Head lights are working unless broken (damage-manager light 1 / 0 for the
-/// second, only with flag 1; flag 4 forces working; flags 0x10 / 0x20 switch the front / rear
-/// pair off). With the engine bit (+0x428 bit 4): lights off and not flashing draw only the tail
-/// lights; else both headlight effects, for each lit headlight with a model position a corona
-/// pair (a far 0.1/0.3 corona when the camera faces it within 40 m and the facing exceeds 0.9 /
-/// 0.85, and the 0x80-alpha glow sized `(1 - d / 150) * facing * g 0x8D3684`, brightness by the
-/// handling flag 22), the tail lights, the headlight reflection, a point light ahead (fog type 1
-/// when slow) and, while braking with a driver, the red brake point light behind.
-///
 /// The original reuses its matrix argument slot for the facing value (`A4`).
 #[hook(addr = 0x6e1a60, conv = thiscall, name = "CVehicle::DoVehicleLights", this = "CVehicle",
        expect = "A0 18 CC C1 00",
        route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "driving,car-ai,grove-walk",
        note = "fsin/fcos of the heading without a matrix via X87; the DoTailLightEffect/DoHeadLightReflection bool dwords carry register / stack residue above the byte in the original (zero-extended here)")]
-pub fn vehicle_do_vehicle_lights(this: GPtr<u8>, matrix: GPtr<u8>, flags: u32) {
+pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
     if g::<u8>(0xC1_CC18).read() != 0 {
         return;
     }
-    let on = get_vehicle_lights_status(this);
-    let bl = rd::<u8>(this, 0x428);
+    let on = get_vehicle_lights_status(this.into());
+    let bl = rd::<u8>(this.into(), 0x428);
     let cur = (bl >> 6) & 1;
     if on != cur {
-        let st = rd::<u8>(this, 0x36) >> 3;
+        let st = this.info().status().get();
         if st == 5 {
-        } else if st == 4 && rd::<u32>(this, 0x594) != 6 {
+        } else if st == 4 && (this.sub_kind().read().into_raw() as u32) != 6 {
             if cur != 0 {
-                let (cam, pos) = (cam_pos(), pos_ptr(this));
+                let (cam, pos) = (cam_pos(), pos_ptr(this.into()));
                 let dx = ld(cam, 0).fsub_m(rd::<f32>(pos, 0));
                 let dx = if ge(dx, X87::zero()) { dx } else { dx.fchs() };
                 let dy = ld(cam, 4).fsub_m(rd::<f32>(pos, 4));
                 let dy = if ge(dy, X87::zero()) { dy } else { dy.fchs() };
                 if !le(dy.fadd(dx), c(0x42C8_0000)) {
-                    wr::<u8>(this, 0x428, bl & 0xBF);
+                    wr::<u8>(this.into(), 0x428, bl & 0xBF);
                 }
             }
         } else {
-            wr::<u8>(this, 0x428, (((on << 6) ^ bl) & 0x40) ^ bl);
+            wr::<u8>(this.into(), 0x428, (((on << 6) ^ bl) & 0x40) ^ bl);
         }
     }
     // L39: flashing, L3a: horn off phase
     let mut flash = false;
     let mut off_phase = false;
-    let bomb = (rd::<u8>(this, 0x4A8) >> 3) & 3;
+    let bomb = (rd::<u8>(this.into(), 0x4A8) >> 3) & 3;
     if bomb == 1 {
-        wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xBF);
+        wr::<u8>(this.into(), 0x428, rd::<u8>(this.into(), 0x428) & 0xBF);
     }
     if bomb == 2 {
         flash = true;
     }
-    let horn = rd::<u16>(this, 0x45C);
-    if horn != 0 && horn != 0xFFFF && rd::<u8>(this, 0x36) & 0xF8 != 0x28 {
+    let horn = this.alarm_state().read();
+    if horn != 0 && horn != 0xFFFF && this.info().status().get() != 5 {
         if g::<u32>(0xB7_CB84).read() & 0x100 != 0 {
             flash = true;
         } else {
@@ -134,37 +119,37 @@ pub fn vehicle_do_vehicle_lights(this: GPtr<u8>, matrix: GPtr<u8>, flags: u32) {
             flash = false;
         }
     }
-    if rd::<u16>(this, 0x22) == 0x1DD
-        && rd::<u8>(this, 0x36) & 0xF8 != 0x28
-        && rd::<u8>(this, 0x428) & 0x10 != 0
+    if this.model_index().read() == 0x1DD
+        && this.info().status().get() != 5
+        && rd::<u8>(this.into(), 0x428) & 0x10 != 0
     {
         let ts = g::<f32>(TIME_STEP).read();
-        if rd::<u8>(this, 0x428) & 0x40 == 0 && !flash && has_valid_45c(this) as u8 == 0 {
-            if !le(ld(this, 0x958), X87::zero()) {
+        if rd::<u8>(this.into(), 0x428) & 0x40 == 0 && !flash && has_valid_45c(this.into()) as u8 == 0 {
+            if !le(x(Automobile::from(this.ptr()).prop_rotate().read()), X87::zero()) {
                 let v = x(ts)
-                    .fmul_m(f32::from_bits(0x3C23_D70A))
-                    .fsubr_m(rd::<f32>(this, 0x958))
+                    .fmul_m(ZERO_POINT_01_871E2C.get())
+                    .fsubr_m(Automobile::from(this.ptr()).prop_rotate().read())
                     .to_f32();
                 let r = X87::from_f64_exact(max_f(0.0, v).to_f64());
-                wr::<f32>(this, 0x958, r.to_f32());
+                Automobile::from(this.ptr()).prop_rotate().write(r.to_f32());
             }
         } else {
             let mut v = x(ts)
-                .fmul_m(f32::from_bits(0x3C23_D70A))
-                .fadd_m(rd::<f32>(this, 0x958));
+                .fmul_m(ZERO_POINT_01_871E2C.get())
+                .fadd_m(Automobile::from(this.ptr()).prop_rotate().read());
             let k = c(0x3F32_B8C3);
             if !ge(k, v) {
                 v = k;
             }
-            wr::<f32>(this, 0x958, v.to_f32());
+            Automobile::from(this.ptr()).prop_rotate().write(v.to_f32());
             if !ge(v, k) {
                 return;
             }
         }
     }
-    wr::<u8>(this, 0x584, rd::<u8>(this, 0x584) & 0xF0);
-    let dm_of = if rd::<u32>(this, 0x590) == 0 {
-        this
+    this.render_lights_flags().update(|f| f.difference(VehicleRenderLightsFlags::RIGHT_FRONT | VehicleRenderLightsFlags::LEFT_FRONT | VehicleRenderLightsFlags::RIGHT_REAR | VehicleRenderLightsFlags::LEFT_REAR));
+    let dm_of = if (this.kind().read().into_raw() as u32) == 0 {
+        this.ptr()
     } else {
         GPtr::from_addr(0)
     };
@@ -192,71 +177,71 @@ pub fn vehicle_do_vehicle_lights(this: GPtr<u8>, matrix: GPtr<u8>, flags: u32) {
         rear_r = false;
         rear_l = false;
     }
-    if rd::<u8>(this, 0x428) & 0x10 == 0 {
+    if rd::<u8>(this.into(), 0x428) & 0x10 == 0 {
         return;
     }
-    let set_bit = |this: GPtr<u8>, bit: u8, al: u8| {
-        let cl = rd::<u8>(this, 0x584);
-        wr::<u8>(this, 0x584, ((((al << bit) ^ cl) & (1 << bit)) ^ cl) as u8);
-        rd::<u8>(this, 0x584) & (1 << bit) != 0
+    let set_bit = |this: Vehicle, bit: u8, al: u8| {
+        let cl = rd::<u8>(this.into(), 0x584);
+        wr::<u8>(this.into(), 0x584, ((((al << bit) ^ cl) & (1 << bit)) ^ cl) as u8);
+        rd::<u8>(this.into(), 0x584) & (1 << bit) != 0
     };
-    if rd::<u8>(this, 0x428) & 0x40 == 0 && !flash && !off_phase {
+    if rd::<u8>(this.into(), 0x428) & 0x40 == 0 && !flash && !off_phase {
         if set_bit(
-            this,
+            this.into(),
             2,
-            do_tail_light_effect(this, 0, matrix, 1, u8::from(!rear_l), flags, 0),
+            do_tail_light_effect(this.into(), 0, matrix, 1, u8::from(!rear_l), flags, 0),
         ) {
-            do_tail_light_effect(this, 1, matrix, 1, u8::from(!rear_l), flags, 0);
+            do_tail_light_effect(this.into(), 1, matrix, 1, u8::from(!rear_l), flags, 0);
         }
         if pair
             && set_bit(
-                this,
+                this.into(),
                 3,
-                do_tail_light_effect(this, 0, matrix, 0, u8::from(!rear_r), flags, 0),
+                do_tail_light_effect(this.into(), 0, matrix, 0, u8::from(!rear_r), flags, 0),
             )
         {
-            do_tail_light_effect(this, 1, matrix, 0, u8::from(!rear_r), flags, 0);
+            do_tail_light_effect(this.into(), 1, matrix, 0, u8::from(!rear_r), flags, 0);
         }
         return;
     }
     let l_off = off_phase || !front_l;
-    set_bit(this, 0, do_head_light_effect(this, 0, matrix, 1, u8::from(l_off)));
+    set_bit(this.into(), 0, do_head_light_effect(this.into(), 0, matrix, 1, u8::from(l_off)));
     let r_off = off_phase || !front_r;
-    set_bit(this, 1, do_head_light_effect(this, 0, matrix, 0, u8::from(r_off)));
-    if rd::<u8>(this, 0x584) & 1 != 0 {
-        headlight_coronas(this, matrix, l_off, false);
+    set_bit(this.into(), 1, do_head_light_effect(this.into(), 0, matrix, 0, u8::from(r_off)));
+    if this.render_lights_flags().read().contains(VehicleRenderLightsFlags::RIGHT_FRONT) {
+        headlight_coronas(this.into(), matrix, l_off, false);
     }
-    if rd::<u8>(this, 0x584) & 2 != 0 {
-        headlight_coronas(this, matrix, r_off, true);
+    if this.render_lights_flags().read().contains(VehicleRenderLightsFlags::LEFT_FRONT) {
+        headlight_coronas(this.into(), matrix, r_off, true);
     }
     let rl = off_phase || !rear_l;
     if set_bit(
-        this,
+        this.into(),
         2,
-        do_tail_light_effect(this, 0, matrix, 1, u8::from(rl), flags, 1),
+        do_tail_light_effect(this.into(), 0, matrix, 1, u8::from(rl), flags, 1),
     ) {
-        do_tail_light_effect(this, 1, matrix, 1, u8::from(off_phase || !rear_l), flags, 1);
+        do_tail_light_effect(this.into(), 1, matrix, 1, u8::from(off_phase || !rear_l), flags, 1);
     }
     if pair {
         let rr = off_phase || !rear_r;
         if set_bit(
-            this,
+            this.into(),
             3,
-            do_tail_light_effect(this, 0, matrix, 0, u8::from(rr), flags, 1),
+            do_tail_light_effect(this.into(), 0, matrix, 0, u8::from(rr), flags, 1),
         ) {
-            do_tail_light_effect(this, 1, matrix, 0, u8::from(off_phase || !rear_r), flags, 1);
+            do_tail_light_effect(this.into(), 1, matrix, 0, u8::from(off_phase || !rear_r), flags, 1);
         }
     }
     if off_phase {
         return;
     }
-    if rd::<u32>(this, 0x594) != 6 {
-        do_head_light_reflection(this, matrix, flags, u32::from(front_r), u32::from(front_l));
+    if (this.sub_kind().read().into_raw() as u32) != 6 {
+        do_head_light_reflection(this.into(), matrix, flags, u32::from(front_r), u32::from(front_l));
     }
     if front_l || front_r {
-        let (vx, vy) = (ld(this, 0x44), ld(this, 0x48));
+        let (vx, vy) = (ld(this.into(), 0x44), ld(this.into(), 0x48));
         let slow = !ge(vx.fmul(vx).fadd(vy.fmul(vy)), c(0x3E4F_5C28));
-        let p = rv(pos_ptr(this), 0);
+        let p = rv(pos_ptr(this.into()), 0);
         let d = rv(matrix, 0x10);
         add_light(
             1,
@@ -276,9 +261,9 @@ pub fn vehicle_do_vehicle_lights(this: GPtr<u8>, matrix: GPtr<u8>, flags: u32) {
         );
     }
     // the brake light point behind the car
-    let (fx, fy) = (ld(matrix, 0x10).fmul_m(4.0), ld(matrix, 0x14).fmul_m(4.0));
-    let fz = ld(matrix, 0x18).fmul_m(4.0).to_f32();
-    let pos = pos_ptr(this);
+    let (fx, fy) = (ld(matrix, 0x10).fmul_m(FOUR.get()), ld(matrix, 0x14).fmul_m(FOUR.get()));
+    let fz = ld(matrix, 0x18).fmul_m(FOUR.get()).to_f32();
+    let pos = pos_ptr(this.into());
     let behind = CVector::new(
         ld(pos, 0).fsub(fx).to_f32(),
         ld(pos, 4).fsub(fy).to_f32(),
@@ -287,7 +272,7 @@ pub fn vehicle_do_vehicle_lights(this: GPtr<u8>, matrix: GPtr<u8>, flags: u32) {
     if !rear_l && !rear_r {
         return;
     }
-    if le(ld(this, 0x4A0), X87::zero()) || rd::<u8>(this, 0x428) & 0x20 != 0 || rd::<u32>(this, 0x460) == 0 {
+    if le(ld(this.into(), 0x4A0), X87::zero()) || rd::<u8>(this.into(), 0x428) & 0x20 != 0 || rd::<u32>(this.into(), 0x460) == 0 {
         return;
     }
     let dir = CVector::new(
@@ -309,12 +294,10 @@ pub fn vehicle_do_vehicle_lights(this: GPtr<u8>, matrix: GPtr<u8>, flags: u32) {
         f32::from_bits(g::<u32>(0x8D_3694).read()),
         0,
         0,
-        GPtr::from_addr((this.addr() as u32) as usize),
+        GPtr::from_addr((this.ptr().addr() as u32) as usize),
     );
 }
 
-/// 0x6E1F31..0x6E229F (left, ids +7 / +3) and 0x6E22C2..0x6E263B (right, mirrored x, ids +6 /
-/// +2): the headlight corona pair.
 fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
     let vs = rd::<GPtr<u8>>(crate::common::model_info(i32::from(rd::<i16>(this, 0x22))), 0x5C);
     let hp = rv(vs, 0x18);
@@ -369,8 +352,8 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
     let sub6 = rd::<u32>(this, 0x594) == 6 && rd::<u16>(this, 0x22) != 0x1C1;
     let th = if sub6 { c(0x3F59_999A) } else { c(0x3F66_6666) };
     let angle = facing.to_bits();
-    let bright = rd::<u32>(rd::<GPtr<u8>>(this, 0x384), 0xD0) & 0x40_0000 != 0;
-    let range = || x(g::<f32>(0xB6_F118).read()).fmul_m(150.0).to_f32().to_bits();
+    let bright = HandlingData::from(rd::<GPtr<u8>>(this, 0x384)).handling_flags().read().contains(HandlingFlags::HALOGEN_LIGHTS);
+    let range = || x(g::<f32>(0xB6_F118).read()).fmul_m(ONE_HUNDRED_FIFTY.get()).to_f32().to_bits();
     let (id_far, id_glow) = if right { (6u32, 2u32) } else { (7, 3) };
     if !le(x(facing), th) && !ge(x(dist), c(0x4220_0000)) {
         let (rg, b) = if bright { (0x96, 0xC3) } else { (0xA0, 0x8C) };
@@ -399,10 +382,10 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
             0,
         );
     }
-    let mut s = x(facing).fmul_m(0.5).fadd_m(f32::from_bits(0x3E99_999A));
+    let mut s = x(facing).fmul_m(HALF.get()).fadd_m(ZERO_POINT_3.get());
     let mut size = x(dist)
-        .fmul_m(f32::from_bits(0x3BDA_740E))
-        .fsubr_m(1.0)
+        .fmul_m(ONE_OVER_150.get())
+        .fsubr_m(ONE.get())
         .fmul_m(facing)
         .fmul_m(g::<f32>(0x8D_3684).read())
         .to_f32();
@@ -411,12 +394,12 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
         if !ge(c(0x3F80_0000), s) {
             s = c(0x3F80_0000);
         }
-        size = x(size).fmul_m(4.0).to_f32();
+        size = x(size).fmul_m(FOUR.get()).to_f32();
     }
     let (rg, b) = if bright {
-        (ftol32(c(0x433E_0000).fmul(s)), ftol32(s.fmul_m(255.0)))
+        (ftol32(c(0x433E_0000).fmul(s)), ftol32(s.fmul_m(TWO_HUNDRED_FIFTY_FIVE.get())))
     } else {
-        (ftol32(c(0x4352_0000).fmul(s)), ftol32(s.fmul_m(195.0)))
+        (ftol32(c(0x4352_0000).fmul(s)), ftol32(s.fmul_m(ONE_HUNDRED_NINETY_FIVE.get())))
     };
     register_corona(
         (this.addr() as u32).wrapping_add(id_glow),

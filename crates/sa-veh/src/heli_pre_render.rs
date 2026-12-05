@@ -1,6 +1,11 @@
-//! PORT-VEH-4 (batch `veh4-2`): `CHeli::PreRender`. Ported from the 1.0 US bytes; gta-reversed as a
+//! `CHeli::PreRender`. Ported from the 1.0 US bytes; gta-reversed as a
 //! reading aid (the bytes win).
 
+use sa_core::views::{PhysicalFlags};
+use crate::rdata::{ONE, THREE_QUARTERS, TWO_POINT_3};
+use sa_core::view::View;
+use crate::views::{Heli};
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -20,20 +25,16 @@ use sa_stream::bindings::clock_get_is_time_in_range;
 use sa_world::bindings::entity_get_col_model;
 use crate::bindings::update_wheel_matrix;
 orig! {
-    /// `CHeli::AddHeliSearchLight(const CVector& origin, const CVector& target, float targetRadius,
-    /// float power, uint32 coronaIndex, uint8, uint8 drawShadow)` (0x6C45B0)
     fn add_heli_search_light(origin: GPtr<u8>, target: GPtr<u8>, radius: f32, power: u32, corona: u32, a: u32, shadow: u32) = cdecl 0x6C45B0 => unported;
-    /// virtual (vtable +0xD0) of `CAutomobile`: the burst/soft-ground suspension ratios
     pub(crate) fn v_slot_d0(v: GPtr<u8>) = thiscall vslot 0xD0 => unported;
-    /// `CAutomobile::DoHeliDustEffect(float, float)` (0x6B0690)
     pub(crate) fn do_heli_dust_effect(v: GPtr<u8>, a: f32, b: f32) = thiscall 0x6B0690 => unported;
 }
 
 use sa_core::field::ptr_of as buf;
 
-/// Rotates a frame through the shared `CMatrix`: attached to the frame's matrix, the rotation replaced (`rotate`:
-/// `SetRotateX` / `SetRotateY` / `SetRotateZ` with the angle), the position kept, the RW matrix updated. Shared by the
-/// heli rotors and the quad's axles.
+/// Rotates a frame through the shared `CMatrix`: attached to the frame's matrix, the rotation
+/// replaced (`rotate`: `SetRotateX` / `SetRotateY` / `SetRotateZ` with the angle), the position
+/// kept, the RW matrix updated. Shared by the heli rotors and the quad's axles.
 pub(crate) fn spin(m: GPtr<u8>, frame: GPtr<u8>, angle: f32, rotate: fn(GPtr<u8>, f32)) {
     if frame.is_null() {
         return;
@@ -47,102 +48,96 @@ pub(crate) fn spin(m: GPtr<u8>, frame: GPtr<u8>, angle: f32, rotate: fn(GPtr<u8>
     matrix_update_rw(m);
 }
 
-/// `CHeli::PreRender()` (0x6C5420): the vehicle pre-render; the search light (when on, with power
-/// above 0, between 19:00 and 06:00) from `matrix * (0, 3.5, -0.3)` to its target (+0x9F4) with radius
-/// 20; with the suspension flag (+0x42B bit 0) the slot-0xD0 update and per wheel the suspension
-/// position (+0x838) eased toward the wheel's z (+ handling +0xB8, minus the compression-scaled length)
-/// at 0.75 unless it rises or the vehicle is flagged to snap (+0x40 bit 26 and +0x38C bit 17); the
-/// four wheel matrices; dust (except the RC Raider/Goblin, 465/501); the main rotor angle (+0x9A0)
-/// turns by `timeStep * rotorSpeed` (x1.66 for 447/469/487/488/497), wrapped above -2pi; the tail rotor
-/// (+0x9A4) by x2 (Leviathan 417) or x2.3, wrapped below 2pi; the rotor frames (+0x678/+0x67C main,
-/// +0x680/+0x684 tail) are set to them; the vehicle shadow (type 2) is stored.
-#[hook(addr = 0x6C5420, conv = thiscall, name = "CHeli::PreRender", this = "CHeli",
-       expect = "6A FF 68 88 84 84 00",
-       route = "L2", hazards = "heap-writes",
-       recs = "driving",
-       note = "the rotor CMatrix lives on the Rust stack; writes the rotor frames' RwMatrix and the shadow list; the corona index passed to AddHeliSearchLight is `this + 0xB` as the original computes it; the SEH frame is not reproduced")]
-pub fn heli_pre_render(this: GPtr<u8>) {
-    vehicle_pre_render(this);
-    let mi = model_info(i32::from(rd::<i16>(this, 0x22)));
-    let mut mat = [0u32; 0x12];
-    let m = buf(&mut mat);
-    if rd::<u8>(this, 0xA11) != 0
-        && !jne_mask(x(rd::<f32>(this, 0xA00)), x(0.0), 0x41)
-        && clock_get_is_time_in_range(0x13, 6) != 0
-    {
-        let mut target = [rd::<u32>(this, 0x9F4), rd::<u32>(this, 0x9F8), rd::<u32>(this, 0x9FC)];
-        let mut offset = [0u32, 0x4060_0000, 0xBE99_999A];
-        let mut out = [0u32; 3];
-        let r = matrix_mul_vec(buf(&mut out), rd::<GPtr<u8>>(this, 0x14), buf(&mut offset));
-        add_heli_search_light(r, buf(&mut target), 20.0, rd::<u32>(this, 0xA00), (this.addr() as u32).wrapping_add(0xB), 1, 1);
-    }
-    entity_get_col_model(this);
-    if rd::<u8>(this, 0x42B) & 1 != 0 {
-        v_slot_d0(this);
-        let handling = || rd::<GPtr<u8>>(this, 0x384);
-        for wheel in 0..4i32 {
-            let o = 4 * wheel as isize;
-            let t = x(rd::<f32>(this, 0x878 + o)).fdiv_m(rd::<f32>(this, 0x888 + o)).fsubr_m(1.0);
-            let v = f32_of(x(rd::<f32>(this, 0x7D4 + o)).fsub(t).fdiv(x(1.0).fsub(t)));
-            let mut pos = [0u32; 3];
-            get_wheel_posn(mi, wheel, buf(&mut pos), 1);
-            let mut z = x(f32::from_bits(pos[2])).fadd_m(rd::<f32>(handling(), 0xB8));
-            if !jne_mask(x(v), x(0.0), 0x41) {
-                z = z.fsub(x(v).fmul_m(rd::<f32>(this, 0x878 + o)));
-            }
-            let cur = rd::<f32>(this, 0x838 + o);
-            if z.fcom(x(cur)).test_any(0x41)
-                && !(rd::<u32>(this, 0x40) & 0x400_0000 != 0 && rd::<u32>(this, 0x38C) & 0x2_0000 != 0)
-            {
-                z = z.fsub_m(cur).fmul_m(0.75).fadd_m(cur);
-            }
-            wr::<f32>(this, 0x838 + o, f32_of(z));
+#[hook]
+impl Heli {
+    #[hook(addr = 0x6C5420, conv = thiscall, name = "CHeli::PreRender", this = "CHeli",
+           expect = "6A FF 68 88 84 84 00",
+           route = "L2", hazards = "heap-writes",
+           recs = "driving",
+           note = "the rotor CMatrix lives on the Rust stack; writes the rotor frames' RwMatrix and the shadow list; the corona index passed to AddHeliSearchLight is `this + 0xB` as the original computes it; the SEH frame is not reproduced")]
+    pub fn pre_render(self) {
+        vehicle_pre_render(self.into());
+        let mi = model_info(i32::from(self.model_index().read() as i16));
+        let mut mat = [0u32; 0x12];
+        let m = buf(&mut mat);
+        if self.search_light_enabled().read_raw() != 0
+            && !jne_mask(x(self.search_light_intensity().read()), x(0.0), 0x41)
+            && clock_get_is_time_in_range(0x13, 6) != 0
+        {
+            let mut target = [self.search_light_target().x().read().to_bits(), self.search_light_target().y().read().to_bits(), self.search_light_target().z().read().to_bits()];
+            let mut offset = [0u32, 0x4060_0000, 0xBE99_999A];
+            let mut out = [0u32; 3];
+            let r = matrix_mul_vec(buf(&mut out), GPtr::<u8>::from(self.matrix().read()), buf(&mut offset));
+            add_heli_search_light(r, buf(&mut target), 20.0, self.search_light_intensity().read().to_bits(), (self.ptr().addr() as u32).wrapping_add(0xB), 1, 1);
         }
-    }
-    for node in [4, 7, 2, 5] {
-        update_wheel_matrix(this, node, 1);
-    }
-    let model = rd::<i16>(this, 0x22);
-    if model != 0x1D1 && model != 0x1F5 {
-        do_heli_dust_effect(this, 1.0, 1.0);
-    }
-    let ts = || g::<f32>(0xB7_CB5C).read();
-    let mut d = x(ts()).fmul_m(rd::<f32>(this, 0x84C));
-    if matches!(model, 0x1D5 | 0x1BF | 0x1E7 | 0x1E8 | 0x1F1) {
-        d = d.fmul_m(g::<f32>(0x8D_33A0).read());
-    }
-    wr::<f32>(this, 0x9A0, f32_of(d.fsubr_m(rd::<f32>(this, 0x9A0))));
-    let low = f32::from_bits(0xC0C9_0FDB);
-    let two_pi = f32::from_bits(0x40C9_0FDB);
-    if !jp5(x(rd::<f32>(this, 0x9A0)), x(low)) {
-        let mut v = x(rd::<f32>(this, 0x9A0));
-        loop {
-            v = v.fadd_m(two_pi);
-            if jp5(v, x(low)) {
-                break;
+        entity_get_col_model(self.into());
+        if rd::<u8>(self.into(), 0x42B) & 1 != 0 {
+            v_slot_d0(self.into());
+            let handling = || Vehicle::from(self).handling_data().read();
+            for wheel in 0..4i32 {
+                let o = 4 * wheel as isize;
+                let t = x(rd::<f32>(self.into(), 0x878 + o)).fdiv_m(rd::<f32>(self.into(), 0x888 + o)).fsubr_m(ONE.get());
+                let v = f32_of(x(rd::<f32>(self.into(), 0x7D4 + o)).fsub(t).fdiv(x(ONE.get()).fsub(t)));
+                let mut pos = [0u32; 3];
+                get_wheel_posn(mi, wheel, buf(&mut pos), 1);
+                let mut z = x(f32::from_bits(pos[2])).fadd_m(rd::<f32>(handling(), 0xB8));
+                if !jne_mask(x(v), x(0.0), 0x41) {
+                    z = z.fsub(x(v).fmul_m(rd::<f32>(self.into(), 0x878 + o)));
+                }
+                let cur = rd::<f32>(self.into(), 0x838 + o);
+                if z.fcom(x(cur)).test_any(0x41)
+                    && !(self.physical_flags().read().contains(PhysicalFlags::ADD_MOVING_COLLISION_SPEED) && (self.handling_flags_int_value().read() as u32) & 0x2_0000 != 0)
+                {
+                    z = z.fsub_m(cur).fmul_m(THREE_QUARTERS.get()).fadd_m(cur);
+                }
+                wr::<f32>(self.into(), 0x838 + o, f32_of(z));
             }
         }
-        wr::<f32>(this, 0x9A0, f32_of(v));
-    }
-    let d = x(ts()).fmul_m(rd::<f32>(this, 0x84C));
-    let d = if model == 0x1A1 { d.fdouble() } else { d.fmul_m(f32::from_bits(0x4013_3333)) };
-    wr::<f32>(this, 0x9A4, f32_of(d.fsubr_m(rd::<f32>(this, 0x9A4))));
-    if !jne_mask(x(rd::<f32>(this, 0x9A4)), x(two_pi), 0x41) {
-        let mut v = x(rd::<f32>(this, 0x9A4));
-        loop {
-            v = v.fsub_m(two_pi);
-            if jne_mask(v, x(two_pi), 0x41) {
-                break;
-            }
+        for node in [4, 7, 2, 5] {
+            update_wheel_matrix(self.into(), node, 1);
         }
-        wr::<f32>(this, 0x9A4, f32_of(v));
+        let model = self.model_index().read() as i16;
+        if model != 0x1D1 && model != 0x1F5 {
+            do_heli_dust_effect(self.into(), 1.0, 1.0);
+        }
+        let ts = || g::<f32>(0xB7_CB5C).read();
+        let mut d = x(ts()).fmul_m(self.wheel_speed().at(1).read());
+        if matches!(model, 0x1D5 | 0x1BF | 0x1E7 | 0x1E8 | 0x1F1) {
+            d = d.fmul_m(g::<f32>(0x8D_33A0).read());
+        }
+        self.rotor_z().write((f32_of(d.fsubr_m(self.rotor_z().read() as f32))) as i32);
+        let low = f32::from_bits(0xC0C9_0FDB);
+        let two_pi = f32::from_bits(0x40C9_0FDB);
+        if !jp5(x(self.rotor_z().read() as f32), x(low)) {
+            let mut v = x(self.rotor_z().read() as f32);
+            loop {
+                v = v.fadd_m(two_pi);
+                if jp5(v, x(low)) {
+                    break;
+                }
+            }
+            self.rotor_z().write((f32_of(v)) as i32);
+        }
+        let d = x(ts()).fmul_m(self.wheel_speed().at(1).read());
+        let d = if model == 0x1A1 { d.fdouble() } else { d.fmul_m(TWO_POINT_3.get()) };
+        self.second_rotor_z().write((f32_of(d.fsubr_m(self.second_rotor_z().read() as f32))) as i32);
+        if !jne_mask(x(self.second_rotor_z().read() as f32), x(two_pi), 0x41) {
+            let mut v = x(self.second_rotor_z().read() as f32);
+            loop {
+                v = v.fsub_m(two_pi);
+                if jne_mask(v, x(two_pi), 0x41) {
+                    break;
+                }
+            }
+            self.second_rotor_z().write((f32_of(v)) as i32);
+        }
+        spin(m, self.car_nodes().at(12).read(), self.rotor_z().read() as f32, matrix_set_rotate_z);
+        spin(m, self.car_nodes().at(13).read(), self.rotor_z().read() as f32, matrix_set_rotate_z);
+        spin(m, self.car_nodes().at(14).read(), self.second_rotor_z().read() as f32, matrix_set_rotate_x);
+        spin(m, self.car_nodes().at(15).read(), self.second_rotor_z().read() as f32, matrix_set_rotate_x);
+        store_shadow_for_vehicle(self.into(), 2);
+        matrix_dtor(m);
     }
-    spin(m, rd::<GPtr<u8>>(this, 0x678), rd::<f32>(this, 0x9A0), matrix_set_rotate_z);
-    spin(m, rd::<GPtr<u8>>(this, 0x67C), rd::<f32>(this, 0x9A0), matrix_set_rotate_z);
-    spin(m, rd::<GPtr<u8>>(this, 0x680), rd::<f32>(this, 0x9A4), matrix_set_rotate_x);
-    spin(m, rd::<GPtr<u8>>(this, 0x684), rd::<f32>(this, 0x9A4), matrix_set_rotate_x);
-    store_shadow_for_vehicle(this, 2);
-    matrix_dtor(m);
 }
 
 /// This module's registrations.

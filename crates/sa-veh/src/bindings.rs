@@ -160,22 +160,22 @@ orig! {
 
 orig! {
     /// `CAutomobile::ResetSuspension` (0x6A2AE0)
-    pub fn automobile_reset_suspension(car: GPtr<u8>) = thiscall 0x6A2AE0 => crate::automobile::reset_suspension;
+    pub fn automobile_reset_suspension(car: GPtr<u8>) = thiscall 0x6A2AE0 => crate::views::Automobile::reset_suspension_port;
 }
 
 orig! {
     /// `CAutomobile::FixTyre` (0x6A3580)
-    pub fn fix_tyre(v: GPtr<u8>, w: u32) = thiscall 0x6A3580 => crate::automobile::fix_tyre;
+    pub fn fix_tyre(this: crate::views::Automobile, wheel: u32) = thiscall 0x6A3580 => crate::views::Automobile::fix_tyre_port;
 }
 
 orig! {
     /// `CAutomobile::FixDoor` (0x6A35A0)
-    pub fn fix_door(v: GPtr<u8>, node: i32, d: i32) = thiscall 0x6A35A0 => crate::vehicle_part_damage::automobile_fix_door;
+    pub fn fix_door(this: crate::views::Automobile, n: i32, door: i32) = thiscall 0x6A35A0 => crate::views::Automobile::fix_door_port;
 }
 
 orig! {
     /// `CAutomobile::FixPanel` (0x6A3670)
-    pub fn fix_panel(v: GPtr<u8>, node: i32, p: u32) = thiscall 0x6A3670 => crate::vehicle_part_damage::automobile_fix_panel;
+    pub fn fix_panel(this: crate::views::Automobile, n: i32, panel: u32) = thiscall 0x6A3670 => crate::views::Automobile::fix_panel_port;
 }
 
 orig! {
@@ -190,12 +190,12 @@ orig! {
 
 orig! {
     /// `CAutomobile::Destructor` (0x6A61E0)
-    pub fn automobile_destructor(v: GPtr<u8>) = thiscall 0x6A61E0 => crate::automobile2::destructor;
+    pub fn automobile_destructor(v: GPtr<u8>) = thiscall 0x6A61E0 => crate::views::Automobile::destructor_port;
 }
 
 orig! {
     /// `CAutomobile::SetupSuspensionLines` (0x6A65D0)
-    pub fn automobile_setup_suspension_lines(a: GPtr<u8>) = thiscall 0x6A65D0 => crate::mvpb_a5::setup_suspension_lines;
+    pub fn automobile_setup_suspension_lines(a: GPtr<u8>) = thiscall 0x6A65D0 => crate::views::Automobile::setup_suspension_lines_port;
 }
 
 orig! {
@@ -205,17 +205,17 @@ orig! {
 
 orig! {
     /// `CAutomobile::SpawnFlyingComponent` (0x6A8580)
-    pub fn spawn_flying_component(car: GPtr<u8>, node: i32, kind: u32) -> GPtr<u8> = thiscall 0x6A8580 => crate::automobile_flying_component::automobile_spawn_flying_component;
+    pub fn spawn_flying_component(car: GPtr<u8>, node: i32, kind: u32) -> GPtr<u8> = thiscall 0x6A8580 => crate::views::Automobile::spawn_flying_component_port;
 }
 
 orig! {
     /// `CAutomobile::RemoveBonnetInPedCollision` (0x6AA200)
-    pub fn automobile_remove_bonnet_in_ped_collision(car: GPtr<u8>) -> GPtr<u8> = thiscall 0x6AA200 => crate::vehicle_part_damage::automobile_remove_bonnet_in_ped_collision;
+    pub fn automobile_remove_bonnet_in_ped_collision(this: crate::views::Automobile) -> GPtr<u8> = thiscall 0x6AA200 => crate::views::Automobile::remove_bonnet_in_ped_collision_port;
 }
 
 orig! {
     /// `CAutomobile::UpdateWheelMatrix` (0x6AA290)
-    pub fn update_wheel_matrix(v: GPtr<u8>, node: i32, flags: u32) = thiscall 0x6AA290 => crate::mvpd_v4::automobile_update_wheel_matrix;
+    pub fn update_wheel_matrix(v: GPtr<u8>, node: i32, flags: u32) = thiscall 0x6AA290 => crate::views::Automobile::update_wheel_matrix_port;
 }
 
 orig! {
@@ -225,7 +225,7 @@ orig! {
 
 orig! {
     /// `CAutomobile::Constructor` (0x6B0A90)
-    pub fn automobile_ctor(this: GPtr<u8>, mi: u32, created_by: u32, setup: u8) -> GPtr<u8> = thiscall 0x6B0A90 => crate::mvpd_v7::automobile_constructor;
+    pub fn automobile_ctor(this: crate::views::Automobile, mi: u32, created_by: u32, setup_susp: u8) -> GPtr<u8> = thiscall 0x6B0A90 => crate::views::Automobile::constructor_port;
 }
 
 orig! {
@@ -240,7 +240,7 @@ orig! {
 
 orig! {
     /// `CAutomobile::SetupDamageAfterLoad` (0x6B3E90)
-    pub fn automobile_setup_damage_after_load(this: GPtr<u8>) = thiscall 0x6B3E90 => crate::frontier_b::automobile_setup_damage_after_load;
+    pub fn automobile_setup_damage_after_load(this: crate::views::Automobile) = thiscall 0x6B3E90 => crate::views::Automobile::setup_damage_after_load_port;
 }
 
 orig! {
@@ -255,7 +255,7 @@ orig! {
 
 orig! {
     /// `CBike::CalculateLeanMatrix` (0x6B7150)
-    pub fn bike_calculate_lean_matrix(b: GPtr<u8>) = thiscall 0x6B7150 => crate::bike2::calculate_lean_matrix;
+    pub fn bike_calculate_lean_matrix(this: crate::views::Bike) = thiscall 0x6B7150 => crate::views::Bike::calculate_lean_matrix_port;
 }
 
 orig! {
@@ -265,42 +265,42 @@ orig! {
 
 orig! {
     /// `CDamageManager::ResetDamageStatus` (0x6C20E0)
-    pub fn dm_reset_damage_status(dm: GPtr<u8>) = thiscall 0x6C20E0 => crate::damage::reset_damage_status;
+    pub fn dm_reset_damage_status(dm: GPtr<u8>) = thiscall 0x6C20E0 => crate::views::DamageManager::reset_damage_status_port;
 }
 
 orig! {
     /// `CDamageManager::GetLightStatus` (0x6C2130)
-    pub fn get_light_status(dm: GPtr<u8>, light: u32) -> u32 = thiscall 0x6C2130 => crate::damage::get_light_status;
+    pub fn get_light_status(dm: GPtr<u8>, light: u32) -> u32 = thiscall 0x6C2130 => crate::views::DamageManager::get_light_status_port;
 }
 
 orig! {
     /// `CDamageManager::SetPanelStatus` (0x6C2150)
-    pub fn dm_set_panel_status(dm: GPtr<u8>, panel: u32, status: u32) = thiscall 0x6C2150 => crate::damage::set_panel_status;
+    pub fn dm_set_panel_status(this: crate::views::DamageManager, panel: u32, status: u32) = thiscall 0x6C2150 => crate::views::DamageManager::set_panel_status_port;
 }
 
 orig! {
     /// `CDamageManager::GetDoorStatus` (0x6C2230)
-    pub fn damage_get_door_status(d: GPtr<u8>, door: i32) -> u32 = thiscall 0x6C2230 => crate::damage::get_door_status;
+    pub fn damage_get_door_status(this: crate::views::DamageManager, door: i32) -> u32 = thiscall 0x6C2230 => crate::views::DamageManager::get_door_status_port;
 }
 
 orig! {
     /// `CDamageManager::SetEngineStatus` (0x6C22A0)
-    pub fn set_engine_status(d: GPtr<u8>, s: u32) = thiscall 0x6C22A0 => crate::damage::set_engine_status;
+    pub fn set_engine_status(this: crate::views::DamageManager, status: u32) = thiscall 0x6C22A0 => crate::views::DamageManager::set_engine_status_port;
 }
 
 orig! {
     /// `CDamageManager::GetEngineStatus` (0x6C22C0)
-    pub fn get_engine_status(d: GPtr<u8>) -> u32 = thiscall 0x6C22C0 => crate::damage::get_engine_status;
+    pub fn get_engine_status(this: crate::views::DamageManager) -> u32 = thiscall 0x6C22C0 => crate::views::DamageManager::get_engine_status_port;
 }
 
 orig! {
     /// `CDamageManager::ProgressPanelDamage` (0x6C23C0)
-    pub fn progress_panel_damage(dm: GPtr<u8>, panel: u32) -> u8 = thiscall 0x6C23C0 => crate::damage::progress_panel_damage;
+    pub fn progress_panel_damage(this: crate::views::DamageManager, panel: u32) -> u8 = thiscall 0x6C23C0 => crate::views::DamageManager::progress_panel_damage_port;
 }
 
 orig! {
     /// `CDamageManager::ApplyDamage` (0x6C24B0)
-    pub fn apply_damage(dm: GPtr<u8>, v: GPtr<u8>, comp: i32, intensity: f32, mult: f32) -> u8 = thiscall 0x6C24B0 => crate::damage::apply_damage;
+    pub fn apply_damage(dm: GPtr<u8>, v: GPtr<u8>, comp: i32, intensity: f32, mult: f32) -> u8 = thiscall 0x6C24B0 => crate::views::DamageManager::apply_damage_port;
 }
 
 orig! {
@@ -330,7 +330,7 @@ orig! {
 
 orig! {
     /// `CPlane::SetGearUp` (0x6CAC20)
-    pub fn plane_set_gear_up(v: GPtr<u8>) = thiscall 0x6CAC20 => crate::heli::set_gear_up;
+    pub fn plane_set_gear_up(this: crate::views::Plane) = thiscall 0x6CAC20 => crate::views::Plane::set_gear_up_port;
 }
 
 orig! {
@@ -350,7 +350,7 @@ orig! {
 
 orig! {
     /// `CVehicle::GetVehicleAppearance` (0x6D1080)
-    pub fn get_vehicle_appearance(v: GPtr<u8>) -> u32 = thiscall 0x6D1080 => crate::vehicle2::get_vehicle_appearance;
+    pub fn get_vehicle_appearance(v: sa_world::views::Vehicle) -> u32 = thiscall 0x6D1080 => crate::vehicle2::get_vehicle_appearance;
 }
 
 orig! {
@@ -370,12 +370,12 @@ orig! {
 
 orig! {
     /// `CVehicle::RemovePassenger` (0x6D1610)
-    pub fn vehicle_remove_passenger(v: GPtr<u8>, p: GPtr<u8>) = thiscall 0x6D1610 => crate::vehicle2::remove_passenger;
+    pub fn vehicle_remove_passenger(v: sa_world::views::Vehicle, ped: GPtr<u8>) = thiscall 0x6D1610 => crate::vehicle2::remove_passenger;
 }
 
 orig! {
     /// `CVehicle::IsUpsideDown` (0x6D1D90)
-    pub fn vehicle_is_upside_down(v: GPtr<u8>) -> u8 = thiscall 0x6D1D90 => crate::vehicle2::is_upside_down;
+    pub fn vehicle_is_upside_down(v: sa_world::views::Vehicle) -> u8 = thiscall 0x6D1D90 => crate::vehicle2::is_upside_down;
 }
 
 orig! {
@@ -415,7 +415,7 @@ orig! {
 
 orig! {
     /// `CVehicle::PickRandomPassenger` (0x6D2A10)
-    pub fn pick_random_passenger(v: GPtr<u8>) -> GPtr<u8> = thiscall 0x6D2A10 => crate::vehicle2::pick_random_passenger;
+    pub fn pick_random_passenger(v: sa_world::views::Vehicle) -> GPtr<u8> = thiscall 0x6D2A10 => crate::vehicle2::pick_random_passenger;
 }
 
 orig! {
@@ -450,7 +450,7 @@ orig! {
 
 orig! {
     /// `CVehicle::UsesSiren` (0x6D8470)
-    pub fn uses_siren(veh: GPtr<u8>) -> u8 = thiscall 0x6D8470 => crate::vehicle2::uses_siren;
+    pub fn uses_siren(v: sa_world::views::Vehicle) -> u8 = thiscall 0x6D8470 => crate::vehicle2::uses_siren;
 }
 
 orig! {
@@ -470,7 +470,7 @@ orig! {
 
 orig! {
     /// `CVehicle::RemoveVehicleUpgrade` (0x6DF930)
-    pub fn remove_vehicle_upgrade(v: GPtr<u8>, m: i32) = thiscall 0x6DF930 => crate::vehicle_upgrade_remove::remove_vehicle_upgrade;
+    pub fn remove_vehicle_upgrade(this: sa_world::views::Vehicle, model: i32) = thiscall 0x6DF930 => crate::vehicle_upgrade_remove::remove_vehicle_upgrade;
 }
 
 orig! {
@@ -505,7 +505,7 @@ orig! {
 
 orig! {
     /// `CVehicle::SetupUpgradesAfterLoad` (0x6E3400)
-    pub fn vehicle_setup_upgrades_after_load(v: GPtr<u8>) = thiscall 0x6E3400 => crate::vehicle2::setup_upgrades_after_load;
+    pub fn vehicle_setup_upgrades_after_load(v: sa_world::views::Vehicle) = thiscall 0x6E3400 => crate::vehicle2::setup_upgrades_after_load;
 }
 
 orig! {
@@ -515,12 +515,12 @@ orig! {
 
 orig! {
     /// `CDoor::IsClosed` (0x6F4800)
-    pub fn door_is_closed(d: GPtr<u8>) -> u8 = thiscall 0x6F4800 => crate::door::is_closed;
+    pub fn door_is_closed(this: crate::views::Door) -> u8 = thiscall 0x6F4800 => crate::views::Door::is_closed_port;
 }
 
 orig! {
     /// `CBouncingPanel::SetPanel` (0x6F4920)
-    pub fn bouncing_panel_set_panel(p: GPtr<u8>, frame: u32, axis: u32, limit: u32) = thiscall 0x6F4920 => crate::door::set_panel;
+    pub fn bouncing_panel_set_panel(p: GPtr<u8>, frame: u32, axis: u32, limit: u32) = thiscall 0x6F4920 => crate::views::BouncingPanel::set_panel_port;
 }
 
 orig! {
@@ -530,12 +530,12 @@ orig! {
 
 orig! {
     /// `CTrain::FindMaximumSpeedToStopAtStations` (0x6F5BA0)
-    pub fn find_maximum_speed_to_stop_at_stations(t: GPtr<u8>, out: GPtr<f32>) -> u8 = thiscall 0x6F5BA0 => crate::mvpb_a1::find_maximum_speed_to_stop_at_stations;
+    pub fn find_maximum_speed_to_stop_at_stations(t: GPtr<u8>, out: GPtr<f32>) -> u8 = thiscall 0x6F5BA0 => crate::views::Train::find_maximum_speed_to_stop_at_stations_port;
 }
 
 orig! {
     /// `CTrain::SetTrainSpeed` (0x6F5E20)
-    pub fn set_train_speed(v: GPtr<u8>, k: f32) = cdecl 0x6F5E20 => crate::train::set_train_speed;
+    pub fn set_train_speed(v: GPtr<u8>, k: f32) = cdecl 0x6F5E20 => crate::views::Train::set_train_speed_port;
 }
 
 orig! {
@@ -595,7 +595,7 @@ orig! {
 
 orig! {
     /// `CVehicle::FireFixedMachineGuns` (0x73DF00)
-    pub fn fire_fixed_machine_guns(v: GPtr<u8>) = thiscall 0x73DF00 => crate::vehicle_guns::fire_fixed_machine_guns;
+    pub fn fire_fixed_machine_guns(this: sa_world::views::Vehicle) = thiscall 0x73DF00 => crate::vehicle_guns::fire_fixed_machine_guns;
 }
 
 orig! {

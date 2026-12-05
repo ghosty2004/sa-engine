@@ -1,11 +1,12 @@
-//! PORT-VEH-4 (batch `veh4-2`): `CBoat::Render`. Ported from the 1.0 US bytes; gta-reversed as a
+//! `CBoat::Render`. Ported from the 1.0 US bytes; gta-reversed as a
 //! reading aid (the bytes win).
 
+use crate::views::{Boat};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{g, rd, wr};
+use crate::common::{g, rd};
 
 use sa_core::bindings::matrix_update_rw_matrix;
 use sa_world::bindings::rw_im3d_end;
@@ -13,15 +14,13 @@ use crate::bindings::vehicle_render;
 use sa_world::bindings::rw_im3d_render_indexed_primitive;
 use sa_world::bindings::rw_im3d_transform;
 orig! {
-    /// `RwRenderStateSet(RwRenderState, void*)` through `RwEngineInstance` (0xC97B24) +0x20
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
-/// The boat's water-mask quad (`RwIm3DVertex` x4, 0x24 bytes each) at 0xC278F8.
 const QUAD: usize = 0xC2_78F8;
 
-/// The mask quad's corner positions by model: (x0, y0, z0) and (x2, y2, z2) as bits; vertices 1 and 3
-/// mirror 0 and 2 in x.
+/// The mask quad's corner positions by model: (x0, y0, z0) and (x2, y2, z2) as bits; vertices 1 and
+/// 3 mirror 0 and 2 in x.
 fn quad_corners(model: i16) -> Option<[u32; 6]> {
     Some(match model {
         430 => [0xBFB9_999A, 0x3FF3_3333, 0x3F75_C28F, 0xBFB9_999A, 0xC070_0000, 0x3F75_C28F],
@@ -37,7 +36,6 @@ fn quad_corners(model: i16) -> Option<[u32; 6]> {
     })
 }
 
-/// Writes the quad's corners: vertex k at `QUAD + k * 0x24`.
 fn set_corners(c: [u32; 6]) {
     let v = |k: usize, o: usize, val: u32| g::<u32>(QUAD + k * 0x24 + o).write(val);
     for (k, base, flip) in [(0usize, 0usize, 0u32), (1, 0, 0x8000_0000), (2, 3, 0), (3, 3, 0x8000_0000)] {
@@ -55,7 +53,6 @@ fn set_uvs() {
     }
 }
 
-/// Transforms the quad by the boat's matrix and draws it as two triangles (indices at 0xC27988).
 fn draw_quad(this: GPtr<u8>) {
     let mut ltm = [0u32; 0x10];
     let lp: GPtr<u8> = GPtr::from_raw(&mut ltm as *mut [u32; 0x10]).cast();
@@ -66,54 +63,51 @@ fn draw_quad(this: GPtr<u8>) {
     }
 }
 
-/// `CBoat::Render()` (0x6F0210): the boat stays rendered for 3 s (+0x4D0 = now + 3000) and is drawn
-/// as a vehicle unless 0x96914B is set; except for the Skimmer (460) a water-mask quad (white, indices
-/// 0,2,1,1,2,3) with per-model corners is drawn into the z-buffer only (texture raster `CWaterLevel::waterclear256Raster` 0xC228A8,
-/// z-write on, z-test off, src blend 1 / dst blend 2) for the boats that have one; the Coastguard (472)
-/// draws a second quad; the render states are reset (z-test on, blend 5/6). The draws are skipped
-/// while 0x96914B is set.
-#[hook(addr = 0x6F0210, conv = thiscall, name = "CBoat::Render", this = "CBoat",
-       expect = "A1 84 CB B7 00",
-       route = "L3-only", hazards = "none",
-       note = "rendering: RW render states and Im3D; the quad statics 0xC278F8.. are written; the texture-raster address is decoded by a protection fragment (0x40120A: [0x156060C] + [0x5594CB] + CF 0 = 0xC228A8)")]
-pub fn boat_render(this: GPtr<u8>) {
-    wr::<u32>(this, 0x4D0, g::<u32>(0xB7_CB84).read().wrapping_add(0xBB8));
-    let hidden = || g::<u8>(0x96_914B).read() != 0;
-    if !hidden() {
-        vehicle_render(this);
-    }
-    let model = rd::<i16>(this, 0x22);
-    if model == 0x1CC {
-        return;
-    }
-    for k in 0..4 {
-        g::<u32>(QUAD + k * 0x24 + 0x18).write(0xFFFF_FFFF);
-    }
-    for (k, i) in [0u16, 2, 1, 1, 2, 3].into_iter().enumerate() {
-        g::<u16>(0xC2_7988 + 2 * k).write(i);
-    }
-    let Some(c) = quad_corners(model) else { return };
-    set_corners(c);
-    let raster = g::<u32>(0xC2_28A8).read();
-    set_uvs();
-    rw_render_state_set(1, raster);
-    rw_render_state_set(0xC, 1);
-    rw_render_state_set(0xE, 0);
-    rw_render_state_set(0xA, 1);
-    rw_render_state_set(0xB, 2);
-    if !hidden() {
-        draw_quad(this);
-    }
-    if model == 0x1D8 {
-        set_corners([0xBF8B_22D1, 0x3F54_BC6A, 0x3EC3_126F, 0xBF8C_6A7F, 0xC03E_872B, 0x3EC3_126F]);
-        set_uvs();
+#[hook]
+impl Boat {
+    #[hook(addr = 0x6F0210, conv = thiscall, name = "CBoat::Render", this = "CBoat",
+           expect = "A1 84 CB B7 00",
+           route = "L3-only", hazards = "none",
+           note = "rendering: RW render states and Im3D; the quad statics 0xC278F8.. are written; the texture-raster address is decoded by a protection fragment (0x40120A: [0x156060C] + [0x5594CB] + CF 0 = 0xC228A8)")]
+    pub fn render(self) {
+        self.time_till_we_need_this_car().write(g::<u32>(0xB7_CB84).read().wrapping_add(0xBB8));
+        let hidden = || g::<u8>(0x96_914B).read() != 0;
         if !hidden() {
-            draw_quad(this);
+            vehicle_render(self.into());
         }
+        let model = self.model_index().read() as i16;
+        if model == 0x1CC {
+            return;
+        }
+        for k in 0..4 {
+            g::<u32>(QUAD + k * 0x24 + 0x18).write(0xFFFF_FFFF);
+        }
+        for (k, i) in [0u16, 2, 1, 1, 2, 3].into_iter().enumerate() {
+            g::<u16>(0xC2_7988 + 2 * k).write(i);
+        }
+        let Some(c) = quad_corners(model) else { return };
+        set_corners(c);
+        let raster = g::<u32>(0xC2_28A8).read();
+        set_uvs();
+        rw_render_state_set(1, raster);
+        rw_render_state_set(0xC, 1);
+        rw_render_state_set(0xE, 0);
+        rw_render_state_set(0xA, 1);
+        rw_render_state_set(0xB, 2);
+        if !hidden() {
+            draw_quad(self.into());
+        }
+        if model == 0x1D8 {
+            set_corners([0xBF8B_22D1, 0x3F54_BC6A, 0x3EC3_126F, 0xBF8C_6A7F, 0xC03E_872B, 0x3EC3_126F]);
+            set_uvs();
+            if !hidden() {
+                draw_quad(self.into());
+            }
+        }
+        rw_render_state_set(0xE, 1);
+        rw_render_state_set(0xA, 5);
+        rw_render_state_set(0xB, 6);
     }
-    rw_render_state_set(0xE, 1);
-    rw_render_state_set(0xA, 5);
-    rw_render_state_set(0xB, 6);
 }
 
 /// This module's registrations.

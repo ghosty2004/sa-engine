@@ -1,4 +1,4 @@
-//! WRITER-NATIVE (batch `native-28`): `CStoredCar::RestoreCar` (0x447E40) and the hideout garage's
+//! `CStoredCar::RestoreCar` (0x447E40) and the hideout garage's
 //! `RestoreCarsForThisHideOut` (0x448550, a `.HOODLUM` stub to 0x156D8D0), reached near CJ's garage right after
 //! start-in-world. Ported from the 1.0 US bytes; x87 arithmetic follows the original's instruction order.
 
@@ -26,19 +26,7 @@ use sa_core::bindings::quad_bike_ctor;
 use sa_core::bindings::trailer_ctor;
 use crate::bindings::vehicle_setup_upgrades_after_load;
 
-/// `CVehicle* CStoredCar::RestoreCar()` (0x447E40, SEH frame).
-///
-/// Requests the model (+0x12, flags 8) and the 15 upgrades (+0x14 words, -1 = none). Null until the model
-/// (`ms_aInfoForModel[mi]` state 1) and every upgrade are loaded. The light overrides 0x8A6459 / 0x8A6458 take
-/// +0x38 / +0x37. A vehicle of the model's type (model info +0x3C: monster truck, quad, heli, plane, boat, bike
-/// (+0x614 |= 0x10), BMX (same), trailer, else automobile), created by mission type 1. Position +0, forward
-/// `(a, b, c) * 0.01` from the int8s +0x3C..+0x3E, right `(b, -a, 0)`, up `(0, 0, 1)`; status abandoned, no
-/// driver, +0x1D2 = +0x36, handling flags +0x38C = +0xC, +0x428 bit 7 cleared, +0x42A |= 2, +0x4F8 = 1;
-/// automobiles take the lock bits +0x4A8 & 7 from +0x39. Bits of +0x10: proofs into +0x40 (0x40000, 0x80000,
-/// 0x800000, 0x100000, 0x200000), 0x20 tyres (+0x42E |= 0x10, +0x1BE = 1), 0x40 / 0x80 handling flags 0x20000 /
-/// 0x80000. Upgrades copied to +0x43A, `SetupUpgradesAfterLoad`, `SetRemap(+0x3A)`, +0x428 bit 4 cleared, radio
-/// +0x48A = +0x3B, colours +0x434..+0x437 = +0x32..+0x35, +0x42F |= 4. The original writes +0x614 of a null bike
-/// when the pool is full.
+/// The original writes +0x614 of a null bike when the pool is full.
 #[hook(addr = 0x447E40, conv = thiscall, name = "CStoredCar::RestoreCar",
        expect = "6A FF 68 93 79 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
@@ -87,7 +75,7 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
             v
         }
         10 => make(0x9F4, &|v| trailer_ctor(v, mi as i32, 1)),
-        _ => make(0x988, &|v| automobile_ctor(v, (mi as i32) as u32, 1, 1)),
+        _ => make(0x988, &|v| automobile_ctor(v.into(), (mi as i32) as u32, 1, 1)),
     };
     let m = rd::<GPtr<u8>>(veh, 0x14);
     if !m.is_null() {
@@ -155,7 +143,7 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
     for k in 0..15 {
         wr::<u16>(veh, 0x43A + 2 * k, rd::<u16>(this, 0x14 + 2 * k));
     }
-    vehicle_setup_upgrades_after_load(veh);
+    vehicle_setup_upgrades_after_load(veh.into());
     vehicle_set_remap(veh, i32::from(rd::<i8>(this, 0x3A)));
     wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xEF);
     wr::<u8>(veh, 0x48A, rd::<u8>(this, 0x3B));
@@ -167,9 +155,6 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
     veh
 }
 
-/// `bool CGarage::RestoreCarsForThisHideOut(CStoredCar* cars)` (0x448550, the `.HOODLUM` body 0x156D8D0, `ret 4`;
-/// `this` unused). For the 4 stored cars (0x40 bytes) with a model (+0x12): `RestoreCar`; a restored vehicle gets
-/// +0x42D bit 5 cleared, is added to the world and the slot's model cleared. True when all four slots are empty.
 #[hook(addr = 0x448550, conv = thiscall, name = "thunk_FUN_0156d8d0",
        expect = "E9 7B 53 12 01",
        route = "L2", hazards = "heap-writes", recs = "grove-walk",

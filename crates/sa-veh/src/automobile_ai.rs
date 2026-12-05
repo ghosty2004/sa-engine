@@ -1,7 +1,16 @@
-//! WRITER-VEH-BIG (batch `vehbig-1`): `CAutomobile::ProcessAI`, the per-status driver (player input,
+//! `CAutomobile::ProcessAI`, the per-status driver (player input,
 //! simple / physical AI, abandoned, wrecked, remote control, trailers). Ported from the 1.0 US
 //! bytes; gta-reversed as a structural guide only.
 
+use sa_core::views::{PhysicalFlags};
+use crate::rdata::{HALF, MINUS_ONE, ONE_OVER_128, ZERO_POINT_0007, ZERO_POINT_002, ZERO_POINT_005_87102C, ZERO_POINT_3, ZERO_POINT_4};
+use sa_core::views::{MatrixLink};
+use sa_world::views::{Ped};
+use crate::views::{AutomobileFlags};
+use sa_core::view::View;
+use crate::views::{Automobile};
+use sa_world::views::{Vehicle};
+use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -47,31 +56,19 @@ use sa_world::bindings::min_f;
 use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 orig! {
-    /// `CAutomobile::ScanForCrimes()` (0x6ADFF0)
-    fn scan_for_crimes(v: GPtr<u8>) = thiscall 0x6ADFF0 => crate::mvpb_a2::scan_for_crimes;
-    /// `CCarAI::GetCarToParkAtCoors(CVehicle*, CVector*)` (0x41D350), ST0 (dropped)
+    fn scan_for_crimes(v: GPtr<u8>) = thiscall 0x6ADFF0 => crate::views::Automobile::scan_for_crimes_port;
     fn get_car_to_park_at_coors(v: GPtr<u8>, p: GPtr<u8>) -> f64 = cdecl 0x41D350 => unported;
-    /// `CAutomobile::RcbanditCheckHitWheels()` (0x6B45E0): the caller tests AX
-    fn rcbandit_check_hit_wheels(v: GPtr<u8>) -> u32 = thiscall 0x6B45E0 => crate::rcbandit::rcbandit_check_hit_wheels;
-    /// `CWorld::FindPlayerSlotWithRemoteVehiclePointer(CEntity*)` (0x563FD0)
+    fn rcbandit_check_hit_wheels(v: GPtr<u8>) -> u32 = thiscall 0x6B45E0 => crate::views::Automobile::rcbandit_check_hit_wheels_port;
     fn find_player_slot_with_remote_vehicle_pointer(v: GPtr<u8>) -> i32 = cdecl 0x563FD0 => unported;
-    /// `CAutomobile::DoSoftGroundResistance(uint32&)` (0x6A4AF0)
     fn do_soft_ground_resistance(v: GPtr<u8>, flags: GPtr<u32>) = thiscall 0x6A4AF0 => unported;
-    /// `CAutomobile::PlayHornIfNecessary()` (0x6A3820)
-    fn play_horn_if_necessary(v: GPtr<u8>) = thiscall 0x6A3820 => crate::mvpb_a1::play_horn_if_necessary;
-    /// `CCarCtrl::ReconsiderRoute(CVehicle*)` (0x42FC40)
+    fn play_horn_if_necessary(v: GPtr<u8>) = thiscall 0x6A3820 => crate::views::Automobile::play_horn_if_necessary_port;
     fn reconsider_route(v: GPtr<u8>) = cdecl 0x42FC40 => sa_pop::carctrl4::reconsider_route;
-    /// `CAutomobile::ProcessControlInputs(uint8)` (vtable +0x60)
     fn v_process_control_inputs(v: GPtr<u8>, player: u32) = thiscall vslot 0x60 => unported;
-    /// `CAutomobile::BlowUpCar(CEntity*, bool)` (vtable +0xA4)
     fn v_blow_up_car(v: GPtr<u8>, culprit: GPtr<u8>, in_cutscene: u32) = thiscall vslot 0xA4 => unported;
-    /// `CAutomobile::BreakTowLink()` (vtable +0xF8)
     fn v_break_tow_link(v: GPtr<u8>) -> u8 = thiscall vslot 0xF8 => unported;
 }
 
-/// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7_CB5C;
-/// `CWorld::Players[CWorld::PlayerInFocus]` field at `base` (+0x190 per player)
 fn player_field(base: usize) -> GPtr<u32> {
     g::<u32>(base + usize::from(g::<u8>(0xB7_CD74).read()) * 0x190)
 }
@@ -97,226 +94,213 @@ fn sq3(p: GPtr<u8>, off: isize) -> X87 {
 
 use sa_world::world::common::entity_pos as pos_ptr;
 
-/// `CAutomobile::ProcessAI(uint32& extraHandlingFlags)` (0x6B4800, `ret 4`); returns true when the
-/// caller (ProcessControl) must stop.
-///
-/// Clears the horn bits of +0x3DB; a car whose +0x424 index is not active in the table 0x97D6C0
-/// stops at once (false). Police chases: with the player in another vehicle, wanted level > 3, a
-/// chase mission (2..5) and the player faster than 0.3: flags |= 1, and |= 2 when the player is
-/// faster than 0.4 while this car is slower than 0.3, or farther than 50 m; the RC Bandit (not
-/// remote-controlled) gets flag 1. Without flag 1 or the perfect-handling cheat: physics cars with
-/// handling flag 16 move the centre of mass y to the middle of the first collision line (flag 3
-/// set) or reset it to the handling's (flag 3 cleared), and flag 2 lowers its z to `(bboxMin.z -
-/// com.z) * 0.4 + com.z`; other statuses reset the centre of mass; with flag 1 or the cheat, z =
-/// `+0x878 * 0.3 - +0x898`. Law enforcers scan for crimes (not abandoned / wrecked / player /
-/// remote / disabled). Parking cars probe 10 m ahead and 3 m right every 16 frames and park there.
-///
-/// Per status: player (and remote-controlled): remote detonation / RC Bandit wheel hits (remote
-/// only), drivers in some states (0x3D/0x3A/0x3F) stop, else pad lookup, `PruneReferences`, the
-/// virtual `ProcessControlInputs`, drive-by shootings, the centre-of-mass lean while airborne
-/// (`(lr/128) * bboxMax.z * g 0x8D3138 * min(t - 500, 1000) * 0.002`, sign from the roll), the
-/// in-air rotation control (handbrake: roll around up; no throttle: pitch around forward/right
-/// by the steering axes, mouse-steering from 0xB73424/0xB73428 clamped to ±1.5) and
-/// `DoSoftGroundResistance`, false. Simple: car AI, `CPhysical::ProcessControl`, rail update, gear,
-/// wheel rotation from `ProcessWheelRotation`, horn, true. Physics: car AI, physics steering,
-/// route, horn, the wait-for-player handbrake, sand slow-down (`-(1 - g 0xC81308) * mass *
-/// timeStep * 0.005 * moveSpeed`), false. Abandoned: brake 1.0/0.5/0.2/0 by wheel contacts and
-/// speed; wrecked: brake 0.05; disabled player: handbrake when slow or in some driving tasks;
-/// trailer: no inputs and `BreakTowLink` without a tractor.
-#[hook(addr = 0x6b4800, conv = thiscall, name = "CAutomobile::ProcessAI", this = "CAutomobile",
-       expect = "81 EC A4 00 00 00",
-       route = "L2", hazards = "uninit-locals",
-       recs = "driving,car-ai,grove-walk",
-       note = "the parking probe's CColPoint is uninitialised in the original (zeroed here; ProcessLineOfSight writes it on a hit); the in-air control reuses argument slots for min/max operands")]
-pub fn automobile_process_ai(this: GPtr<u8>, flags: GPtr<u32>) -> u8 {
-    let col = get_col_model(this);
-    wr::<u8>(this, 0x3DB, rd::<u8>(this, 0x3DB) & 0xFC);
-    let idx = rd::<i8>(this, 0x424);
-    if idx >= 0 && g::<u8>((0x97_D6C0 + idx as i32) as usize).read() == 0 {
-        return 0;
-    }
-    chase_flags(this, flags);
-    centre_of_mass(this, col, flags);
-    let st = rd::<u8>(this, 0x36) >> 3;
-    if !matches!(st, 4 | 5 | 0 | 8 | 9) && rd::<u8>(this, 0x428) & 1 != 0 {
-        scan_for_crimes(this);
-    }
-    park_probe(this);
+#[hook]
+impl Automobile {
+    /// ; returns true when the caller (ProcessControl) must stop.
+    ///
+    /// Police chases: with the player in another vehicle, wanted level > 3, a chase mission (2..5)
+    /// and the player faster than 0.3: flags |= 1, and |= 2 when the player is faster than 0.4
+    /// while this car is slower than 0.3, or farther than 50 m; the RC Bandit (not
+    /// remote-controlled) gets flag 1. Law enforcers scan for crimes (not abandoned / wrecked /
+    /// player / remote / disabled).
+    ///
+    /// Abandoned: brake 1.0/0.5/0.2/0 by wheel contacts and speed; wrecked: brake 0.05; disabled
+    /// player: handbrake when slow or in some driving tasks; trailer: no inputs and `BreakTowLink`
+    /// without a tractor.
+    #[hook(addr = 0x6b4800, conv = thiscall, name = "CAutomobile::ProcessAI", this = "CAutomobile",
+           expect = "81 EC A4 00 00 00",
+           route = "L2", hazards = "uninit-locals",
+           recs = "driving,car-ai,grove-walk",
+           note = "the parking probe's CColPoint is uninitialised in the original (zeroed here; ProcessLineOfSight writes it on a hit); the in-air control reuses argument slots for min/max operands")]
+    pub fn process_ai(self, flags: GPtr<u32>) -> u8 {
+        let col = get_col_model(self.into());
+        wr::<u8>(self.into(), 0x3DB, rd::<u8>(self.into(), 0x3DB) & 0xFC);
+        let idx = rd::<i8>(self.into(), 0x424);
+        if idx >= 0 && g::<u8>((0x97_D6C0 + idx as i32) as usize).read() == 0 {
+            return 0;
+        }
+        chase_flags(self.into(), flags);
+        centre_of_mass(self.into(), col, flags);
+        let st = self.info().status().get();
+        if !matches!(st, 4 | 5 | 0 | 8 | 9) && rd::<u8>(self.into(), 0x428) & 1 != 0 {
+            scan_for_crimes(self.into());
+        }
+        park_probe(self.into());
 
-    let dl = rd::<u8>(this, 0x36);
-    match dl >> 3 {
-        0 => player(this, col, flags, false),
-        8 => {
-            if car_gun_just_down(get_pad(0)) as u32 & 0xFFFF != 0 && g::<u8>(0xC1_CC00).read() == 0 {
-                v_blow_up_car(this, find_player_ped(-1), 0);
-                take_remote_controlled_car_from_player(1);
-            }
-            if rd::<u16>(this, 0x22) == 0x1B9 && g::<u8>(0xC1_CC01).read() == 0 {
-                let mut p = [0f32; 3];
-                find_player_coors(GPtr::from_raw(p.as_mut_ptr()), -1);
-                if rcbandit_check_hit_wheels(this) & 0xFFFF != 0 || rd::<u32>(this, 0x40) & 0x100 != 0 {
+        let dl = rd::<u8>(self.into(), 0x36);
+        match dl >> 3 {
+            0 => player(self.into(), col, flags, false),
+            8 => {
+                if car_gun_just_down(get_pad(0)) as u32 & 0xFFFF != 0 && g::<u8>(0xC1_CC00).read() == 0 {
+                    v_blow_up_car(self.into(), find_player_ped(-1), 0);
                     take_remote_controlled_car_from_player(1);
-                    v_blow_up_car(this, find_player_ped(-1), 0);
                 }
-            }
-            let remote = player_field(0xB7_CE48).read() as usize == this.addr();
-            player(this, col, flags, remote)
-        }
-        2 => {
-            update_car_ai(this);
-            physical_process_control(this);
-            update_car_on_rails(this);
-            let speed = ld(this, 0x3C8).fmul_m(f32::from_bits(0x3CA3_D70A)).to_f32();
-            let dl2 = rd::<u8>(this, 0x961);
-            wr::<u8>(this, 0x960, 4);
-            wr::<u8>(this, 0x962, dl2);
-            wr::<u8>(this, 0x961, 4);
-            calculate_gear_for_simple_car(
-                rd::<GPtr<u8>>(this, 0x384).byte_add(0x2C),
-                speed,
-                this.byte_add(0x4B4),
-            );
-            let m = rd::<GPtr<u8>>(this, 0x14);
-            let w = st0(process_wheel_rotation(
-                this,
-                0,
-                m.byte_add(0x10),
-                this.byte_add(0x44),
-                f32::from_bits(0x3EB3_3333),
-            ));
-            for off in [0x828isize, 0x82C, 0x830, 0x834] {
-                wr::<f32>(this, off, w.fadd_m(rd::<f32>(this, off)).to_f32());
-            }
-            play_horn_if_necessary(this);
-            let h = rd::<u32>(this, 0x514);
-            if h > 0 {
-                wr::<u32>(this, 0x514, h - 1);
-            }
-            wr::<u8>(this, 0x42B, rd::<u8>(this, 0x42B) & 0xDE);
-            1
-        }
-        3 | 12 => {
-            update_car_ai(this);
-            steer_ai_car_with_physics(this);
-            reconsider_route(this);
-            play_horn_if_necessary(this);
-            if rd::<u8>(this, 0x42A) & 8 != 0 {
-                let al = rd::<u8>(this, 0x428) | 0x20;
-                wr::<u32>(this, 0x49C, 0);
-                wr::<u32>(this, 0x4A0, 0x3F80_0000);
-                wr::<u8>(this, 0x428, al);
-            }
-            let si = GPtr::from_addr(0xB7_9538);
-            let sand = (0..4isize).any(|i| {
-                !ge(ld(this, 0x7D4 + 4 * i), c(0x3F80_0000))
-                    && get_adhesion_group(si, u32::from(rd::<u8>(this, 0x747 + 0x2C * i))) == 4
-            });
-            let model = rd::<u16>(this, 0x22);
-            if !sand || model == 0x1B9 || model == 0x1EF || model == 0x1A8 {
-                return 0;
-            }
-            wr::<u8>(this, 0x868, rd::<u8>(this, 0x868) | 0x40);
-            let gsand = x(g::<f32>(0xC8_1308).read());
-            let s = if !le(gsand, X87::zero()) {
-                c(0x3F80_0000)
-                    .fsub(gsand)
-                    .fmul_m(rd::<f32>(this, 0x8C))
-                    .fmul_m(g::<f32>(TIME_STEP).read())
-                    .fmul_m(f32::from_bits(0x3BA3_D70A))
-                    .fchs()
-            } else {
-                x(g::<f32>(TIME_STEP).read())
-                    .fmul_m(rd::<f32>(this, 0x8C))
-                    .fmul_m(f32::from_bits(0x3BA3_D70A))
-                    .fchs()
-            };
-            let mut out = CVector::default();
-            let f = rv(
-                scalar_mul_vector(GPtr::from_raw(&mut out).cast(), s.to_f32(), this.byte_add(0x44)),
-                0,
-            );
-            apply_move_force(this, f);
-            0
-        }
-        4 => {
-            for off in [0x8E8isize, 0x8EC, 0x8F0, 0x8F4] {
-                if rd::<u32>(this, off) != 0 {
-                    wr::<u8>(this, 0x42C, rd::<u8>(this, 0x42C) | 2);
+                if self.model_index().read() == 0x1B9 && g::<u8>(0xC1_CC01).read() == 0 {
+                    let mut p = [0f32; 3];
+                    find_player_coors(GPtr::from_raw(p.as_mut_ptr()), -1);
+                    if rcbandit_check_hit_wheels(self.into()) & 0xFFFF != 0 || self.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
+                        take_remote_controlled_car_from_player(1);
+                        v_blow_up_car(self.into(), find_player_ped(-1), 0);
+                    }
                 }
+                let remote = player_field(0xB7_CE48).read() as usize == self.ptr().addr();
+                player(self.into(), col, flags, remote)
             }
-            let sub = rd::<u32>(this, 0x594);
-            if sub == 3 || (sub == 4 && !ge(sq3(this, 0x44), c(0x3DCC_CCCD))) {
-                wr::<u32>(this, 0x4A0, 0x3F80_0000);
+            2 => {
+                update_car_ai(self.into());
+                physical_process_control(self.into());
+                update_car_on_rails(self.into());
+                let speed = ld(self.into(), 0x3C8).fmul_m(f32::from_bits(0x3CA3_D70A)).to_f32();
+                let dl2 = self.num_drive_wheels_on_ground().read();
+                self.num_contact_wheels().write(4);
+                self.num_drive_wheels_on_ground_last_frame().write(dl2);
+                self.num_drive_wheels_on_ground().write(4);
+                calculate_gear_for_simple_car(
+                    Vehicle::from(self).handling_data().read().byte_add(0x2C),
+                    speed,
+                    self.ptr().byte_add(0x4B4),
+                );
+                let m: MatrixLink = self.matrix().get();
+                let w = st0(process_wheel_rotation(
+                    self.into(),
+                    0,
+                    m.ptr().byte_add(0x10),
+                    self.ptr().byte_add(0x44),
+                    f32::from_bits(0x3EB3_3333),
+                ));
+                for off in [0x828isize, 0x82C, 0x830, 0x834] {
+                    wr::<f32>(self.into(), off, w.fadd_m(rd::<f32>(self.into(), off)).to_f32());
+                }
+                play_horn_if_necessary(self.into());
+                let h = self.horn_counter().read();
+                if h > 0 {
+                    self.horn_counter().write(h - 1);
+                }
+                wr::<u8>(self.into(), 0x42B, rd::<u8>(self.into(), 0x42B) & 0xDE);
+                1
             }
-            let brake = if rd::<u8>(this, 0x42C) & 2 != 0 {
-                0x3F00_0000
-            } else if !ge(sq3(this, 0x44), c(0x3C23_D70A)) {
-                0x3E4C_CCCD
-            } else {
-                0
-            };
-            wr::<u32>(this, 0x4A0, brake);
-            let al = rd::<u8>(this, 0x428) & 0xDF;
-            let horn = rd::<u16>(this, 0x45C);
-            wr::<u8>(this, 0x428, al);
-            wr::<u32>(this, 0x494, 0);
-            wr::<u32>(this, 0x49C, 0);
-            if horn == 0 || horn == 0xFFFF || dl & 0xF8 == 0x28 {
-                wr::<u32>(this, 0x514, 0);
-            }
-            if rd::<u8>(this, 0x42A) & 8 != 0 {
-                wr::<u8>(this, 0x428, al | 0x20);
-                wr::<u32>(this, 0x49C, 0);
-                wr::<u32>(this, 0x4A0, 0x3F80_0000);
-            }
-            0
-        }
-        5 => {
-            wr::<u32>(this, 0x4A0, 0x3D4C_CCCD);
-            wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) | 0x20);
-            stop_inputs(this)
-        }
-        9 => {
-            let brake_on = if !ge(st0(vector_magnitude_sqr(this.byte_add(0x44)).to_f64()), c(0x3C23_D70A)) {
-                true
-            } else {
-                let d = rd::<GPtr<u8>>(this, 0x460);
-                if d.is_null() || ped_is_player(d) == 0 {
-                    false
+            3 | 12 => {
+                update_car_ai(self.into());
+                steer_ai_car_with_physics(self.into());
+                reconsider_route(self.into());
+                play_horn_if_necessary(self.into());
+                if rd::<u8>(self.into(), 0x42A) & 8 != 0 {
+                    let al = rd::<u8>(self.into(), 0x428) | 0x20;
+                    self.gas_pedal().write(0.0);
+                    self.brake_pedal().write(1.0);
+                    wr::<u8>(self.into(), 0x428, al);
+                }
+                let si = GPtr::from_addr(0xB7_9538);
+                let sand = (0..4isize).any(|i| {
+                    !ge(ld(self.into(), 0x7D4 + 4 * i), c(0x3F80_0000))
+                        && get_adhesion_group(si, u32::from(rd::<u8>(self.into(), 0x747 + 0x2C * i))) == 4
+                });
+                let model = self.model_index().read();
+                if !sand || model == 0x1B9 || model == 0x1EF || model == 0x1A8 {
+                    return 0;
+                }
+                self.automobile_flags().update(|f| f | AutomobileFlags::IS_BOGGED_DOWN_IN_SAND);
+                let gsand = x(g::<f32>(0xC8_1308).read());
+                let s = if !le(gsand, X87::zero()) {
+                    c(0x3F80_0000)
+                        .fsub(gsand)
+                        .fmul_m(self.mass().read())
+                        .fmul_m(g::<f32>(TIME_STEP).read())
+                        .fmul_m(ZERO_POINT_005_87102C.get())
+                        .fchs()
                 } else {
-                    let d = rd::<GPtr<u8>>(this, 0x460);
-                    rd::<u32>(d, 0x530) == 0x3F
-                        || [0x337, 0x339, 0x329].iter().any(|&t| {
-                            let tm = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x460), 0x47C).byte_add(4);
-                            !find_active_task_by_type(tm, (t as u32) as i32).is_null()
-                        })
+                    x(g::<f32>(TIME_STEP).read())
+                        .fmul_m(self.mass().read())
+                        .fmul_m(ZERO_POINT_005_87102C.get())
+                        .fchs()
+                };
+                let mut out = CVector::default();
+                let f = rv(
+                    scalar_mul_vector(GPtr::from_raw(&mut out).cast(), s.to_f32(), self.ptr().byte_add(0x44)),
+                    0,
+                );
+                apply_move_force(self.into(), f);
+                0
+            }
+            4 => {
+                for off in [0x8E8isize, 0x8EC, 0x8F0, 0x8F4] {
+                    if rd::<u32>(self.into(), off) != 0 {
+                        wr::<u8>(self.into(), 0x42C, rd::<u8>(self.into(), 0x42C) | 2);
+                    }
                 }
-            };
-            if brake_on {
-                wr::<u32>(this, 0x4A0, 0x3F80_0000);
-                wr::<u32>(this, 0x49C, 0);
-                wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) | 0x20);
-            } else {
-                wr::<u32>(this, 0x4A0, 0);
-                wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xDF);
+                let sub = self.sub_kind().read().into_raw() as u32;
+                if sub == 3 || (sub == 4 && !ge(sq3(self.into(), 0x44), c(0x3DCC_CCCD))) {
+                    self.brake_pedal().write(1.0);
+                }
+                let brake = if rd::<u8>(self.into(), 0x42C) & 2 != 0 {
+                    0x3F00_0000
+                } else if !ge(sq3(self.into(), 0x44), c(0x3C23_D70A)) {
+                    0x3E4C_CCCD
+                } else {
+                    0
+                };
+                self.brake_pedal().write(f32::from_bits(brake));
+                let al = rd::<u8>(self.into(), 0x428) & 0xDF;
+                let horn = self.alarm_state().read();
+                wr::<u8>(self.into(), 0x428, al);
+                self.steer_angle().write(0.0);
+                self.gas_pedal().write(0.0);
+                if horn == 0 || horn == 0xFFFF || dl & 0xF8 == 0x28 {
+                    self.horn_counter().write(0);
+                }
+                if rd::<u8>(self.into(), 0x42A) & 8 != 0 {
+                    wr::<u8>(self.into(), 0x428, al | 0x20);
+                    self.gas_pedal().write(0.0);
+                    self.brake_pedal().write(1.0);
+                }
+                0
             }
-            stop_inputs(this)
-        }
-        10 => {
-            wr::<u32>(this, 0x4A0, 0);
-            wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xDF);
-            wr::<u32>(this, 0x494, 0);
-            wr::<u32>(this, 0x49C, 0);
-            if rd::<u32>(this, 0x4C4) == 0 {
-                v_break_tow_link(this);
+            5 => {
+                self.brake_pedal().write(f32::from_bits(0x3D4C_CCCD));
+                wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+                stop_inputs(self.into())
             }
-            0
+            9 => {
+                let brake_on = if !ge(st0(vector_magnitude_sqr(self.ptr().byte_add(0x44)).to_f64()), c(0x3C23_D70A)) {
+                    true
+                } else {
+                    let d: Ped = self.driver().get();
+                    if d.is_null() || ped_is_player(d.into()) == 0 {
+                        false
+                    } else {
+                        let d: Ped = self.driver().get();
+                        (d.ped_state().read() as u32) == 0x3F
+                            || [0x337, 0x339, 0x329].iter().any(|&t| {
+                                let tm = rd::<GPtr<u8>>(self.driver().get().into(), 0x47C).byte_add(4);
+                                !find_active_task_by_type(tm, (t as u32) as i32).is_null()
+                            })
+                    }
+                };
+                if brake_on {
+                    self.brake_pedal().write(1.0);
+                    self.gas_pedal().write(0.0);
+                    wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+                } else {
+                    self.brake_pedal().write(0.0);
+                    wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
+                }
+                stop_inputs(self.into())
+            }
+            10 => {
+                self.brake_pedal().write(0.0);
+                wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
+                self.steer_angle().write(0.0);
+                self.gas_pedal().write(0.0);
+                if rd::<u32>(self.into(), 0x4C4) == 0 {
+                    v_break_tow_link(self.into());
+                }
+                0
+            }
+            _ => 0,
         }
-        _ => 0,
     }
 }
 
-/// 0x6B5688: steer and gas to 0, the horn counter cleared when the horn may not sound.
 fn stop_inputs(this: GPtr<u8>) -> u8 {
     wr::<u32>(this, 0x494, 0);
     wr::<u32>(this, 0x49C, 0);
@@ -326,7 +310,6 @@ fn stop_inputs(this: GPtr<u8>) -> u8 {
     0
 }
 
-/// 0x6B4841..0x6B4986: the police-chase extra handling flags.
 fn chase_flags(this: GPtr<u8>, flags: GPtr<u32>) {
     let pv = find_player_vehicle(-1, 0);
     let chase = 'c: {
@@ -369,7 +352,6 @@ fn chase_flags(this: GPtr<u8>, flags: GPtr<u32>) {
     }
 }
 
-/// 0x6B4986..0x6B4A6B: the centre of mass.
 fn centre_of_mass(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>) {
     let copy_com = |this: GPtr<u8>| {
         let h = rd::<GPtr<u8>>(this, 0x384);
@@ -379,7 +361,7 @@ fn centre_of_mass(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>) {
     };
     if flags.read() & 1 != 0 || g::<u8>(0x96_914C).read() != 0 {
         let z = ld(this, 0x878)
-            .fmul_m(f32::from_bits(0x3E99_999A))
+            .fmul_m(ZERO_POINT_3.get())
             .fsub_m(rd::<f32>(this, 0x898));
         wr::<f32>(this, 0xAC, z.to_f32());
         return;
@@ -394,7 +376,7 @@ fn centre_of_mass(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>) {
         if rd::<u8>(this, 0x3BA) != 0 && !cd.is_null() && rd::<i8>(cd, 6) > 0 {
             let lines = rd::<GPtr<u8>>(cd, 0x10);
             f |= 8;
-            let y = ld(lines, 0x24).fadd_m(rd::<f32>(lines, 4)).fmul_m(0.5);
+            let y = ld(lines, 0x24).fadd_m(rd::<f32>(lines, 4)).fmul_m(HALF.get());
             wr::<f32>(this, 0xA8, y.to_f32());
         } else {
             copy_com(this);
@@ -406,13 +388,12 @@ fn centre_of_mass(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>) {
         let h = rd::<GPtr<u8>>(this, 0x384);
         let z = ld(col, 8)
             .fsub_m(rd::<f32>(h, 0x1C))
-            .fmul_m(f32::from_bits(0x3ECC_CCCD))
+            .fmul_m(ZERO_POINT_4.get())
             .fadd_m(rd::<f32>(h, 0x1C));
         wr::<f32>(this, 0xAC, z.to_f32());
     }
 }
 
-/// 0x6B4A95..0x6B4B95: the parking probe (every 16 frames, offset by the random seed byte +0x20).
 fn park_probe(this: GPtr<u8>) {
     let al = rd::<u8>(this, 0x42C);
     if al & 8 == 0 || al & 4 != 0 || rd::<u8>(this, 0x4A4) == 2 || rd::<u8>(this, 0x3BA) != 1 {
@@ -460,7 +441,6 @@ fn park_probe(this: GPtr<u8>) {
     get_car_to_park_at_coors(this, tp);
 }
 
-/// 0x6B4C45..0x6B51C9: player / remote-controlled input processing.
 fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
     if !remote {
         let d = rd::<GPtr<u8>>(this, 0x460);
@@ -503,16 +483,16 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
     let sub = rd::<u32>(this, 0x594);
     if t > 500 && sub != 3 && sub != 4 {
         let v = (t - 500).min(1000);
-        let mut lean = xi(v as i32).fmul_m(f32::from_bits(0x3B03_126F)).to_f32();
+        let mut lean = xi(v as i32).fmul_m(ZERO_POINT_002.get()).to_f32();
         let m = rd::<GPtr<u8>>(this, 0x14);
         if !le(ld(m, 0x28), c(0xBECC_CCCD)) && !pad.is_null() {
             if le(ld(m, 8), X87::zero()) {
-                lean = x(lean).fmul_m(-1.0).to_f32();
+                lean = x(lean).fmul_m(MINUS_ONE.get()).to_f32();
             }
             let lr = (get_steering_left_right(pad) as u32) as u16 as i16;
             let h = rd::<GPtr<u8>>(this, 0x384);
             let z = xi(i32::from(lr))
-                .fmul_m(f32::from_bits(0x3C00_0000))
+                .fmul_m(ONE_OVER_128.get())
                 .fmul_m(rd::<f32>(col, 0x14))
                 .fmul_m(g::<f32>(0x8D_3138).read())
                 .fmul_m(lean)
@@ -521,7 +501,7 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
         } else {
             let z = x(g::<f32>(0x8D_3138).read())
                 .fmul_m(rd::<f32>(col, 0x14))
-                .fmul_m(0.5)
+                .fmul_m(HALF.get())
                 .fsubr_m(rd::<f32>(h, 0x1C));
             wr::<f32>(this, 0xAC, z.to_f32());
         }
@@ -537,14 +517,13 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
     0
 }
 
-/// 0x6B4E42..0x6B51AE: rotation control while no wheel touches the ground.
 fn air_control(this: GPtr<u8>, pad: GPtr<u8>, sub: u32) {
     // La0: the control strength
     let base = if sub == 1 {
         f32::from_bits(0x3B23_D70A)
     } else {
         st0(get_fat_and_muscle_modifier(0xE))
-            .fmul_m(f32::from_bits(0x3A37_8034))
+            .fmul_m(ZERO_POINT_0007.get())
             .to_f32()
     };
     let r = c(0x453B_8000).fdiv_m(rd::<f32>(this, 0x90)).to_f32();
@@ -554,9 +533,9 @@ fn air_control(this: GPtr<u8>, pad: GPtr<u8>, sub: u32) {
         .to_f32();
     // L9c: left/right, La4: up/down
     let lr = (get_steering_left_right(pad) as u32) as u16 as i16;
-    let mut lr = xi(i32::from(lr)).fmul_m(f32::from_bits(0x3C00_0000)).to_f32();
+    let mut lr = xi(i32::from(lr)).fmul_m(ONE_OVER_128.get()).to_f32();
     let ud = (get_steering_up_down(pad) as u32) as u16 as i16;
-    let mut ud = xi(i32::from(ud)).fmul_m(f32::from_bits(0x3C00_0000)).to_f32();
+    let mut ud = xi(i32::from(ud)).fmul_m(ONE_OVER_128.get()).to_f32();
     let small = c(0x3D4C_CCCD);
     if g::<u8>(0xB6_EC2E).read() != 0 && !ge(x(lr).fabs(), small) && !ge(x(ud).fabs(), small) {
         let clamp = |addr: usize| {

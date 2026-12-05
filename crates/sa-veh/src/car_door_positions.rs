@@ -1,4 +1,4 @@
-//! `CCarEnterExit` door geometry (batch `std14-veh-1`): `GetPositionToOpenCarDoor` 0x64E740,
+//! `CCarEnterExit` door geometry: `GetPositionToOpenCarDoor` 0x64E740,
 //! `IsRoomForPedToLeaveCar` 0x6504C0 (both unreversed in gta-reversed) and `GetNearestCarDoor` 0x6528F0. Ported from
 //! the 1.0 US bytes (gta-reversed as a reading aid; where it differs, the bytes are followed). Unverified
 //! (docs/verify/HOWTO.md).
@@ -10,6 +10,8 @@
 //! +0xD4 the seat offset distance, +0xDE the animation group (`CVehicleAnimGroupData::m_vehicleAnimGroups`,
 //! 0xC1CDC0, 0x94 bytes each).
 
+use crate::views::{HandlingData, HandlingModelFlags};
+use crate::rdata::{HALF, ONE};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -31,15 +33,11 @@ use sa_world::bindings::world_test_sphere_against_world;
 use crate::bindings::car_enter_exit_get_position_to_open_car_door as get_position_to_open_car_door_o;
 use crate::bindings::car_enter_exit_is_room_for_ped_to_leave_car as is_room_for_ped_to_leave_car_o;
 orig! {
-    /// `CVehicle` virtual slot 0xD4 (ST0)
     fn vehicle_vslot_d4(v: GPtr<u8>) -> f64 = thiscall vslot 0xD4 => unported;
-    /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
-/// `CVehicleAnimGroupData::m_vehicleAnimGroups`
 const ANIM_GROUPS: usize = 0xC1CDC0;
-/// `CCarEnterExit::ms_vecPedQuickDraggedOutCarAnimOffset`
 const QUICK_DRAGGED_OUT_OFFSET: usize = 0xC18C48;
 
 use sa_core::field::gfu as kf;
@@ -51,7 +49,6 @@ use sa_core::field::rd3f as read3;
 use sa_core::field::write3;
 use sa_world::world::common::entity_pos;
 
-/// The front seat dummy (dummy 0 for a boat model, else dummy 4).
 fn front_dummy(mi: GPtr<u8>) -> [f32; 3] {
     let s = rd::<GPtr<u8>>(mi, 0x5C);
     read3(if rd::<u32>(mi, 0x3C) == 5 {
@@ -61,7 +58,6 @@ fn front_dummy(mi: GPtr<u8>) -> [f32; 3] {
     })
 }
 
-/// The rear seat dummy (dummy 5).
 fn rear_dummy(mi: GPtr<u8>) -> [f32; 3] {
     read3(rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x3C))
 }
@@ -78,21 +74,16 @@ fn f(v: X87) -> f32 {
     v.to_f32()
 }
 
-/// `CCarEnterExit::GetPositionToOpenCarDoor(CVector* out, const CVehicle*, int door)` (0x64E740, cdecl, returns
-/// `out`).
-///
-/// Cars (type +0x590 not 9, no tandem seats): seat = 0 for animation group 0x65 and a rear door, else the handling's
-/// seat offset; the animation group's door offset C of type 0 (front), 1 (rear), 2 (door 0x12), or the seat offset's
-/// bits for any other door (as the original passes them). The seat dummy A (front: doors 8 / 10, rear: 9 / 11)
-/// is shifted outwards by the seat offset (left doors: A.x = -(A.x + seat); right doors: A.x + seat, C mirrored);
-/// other doors take the front dummy and C = 0. B = A - C; for sub-type 1, or the handling's 0x8 flag with sub-type
-/// other than 4, B.z = 0.95 - vtable 0xD4. Out = position + `Multiply3x3(matrix, B)`; the original's last
+/// Cars (type +0x590 not 9, no tandem seats): seat = 0 for animation group 0x65 and a rear door,
+/// else the handling's seat offset; the animation group's door offset C of type 0 (front), 1
+/// (rear), 2 (door 0x12), or the seat offset's bits for any other door (as the original passes
+/// them). The seat dummy A (front: doors 8 / 10, rear: 9 / 11) is shifted outwards by the seat
+/// offset (left doors: A.x = -(A.x + seat); right doors: A.x + seat, C mirrored); other doors take
+/// the front dummy and C = 0. Out = position + `Multiply3x3(matrix, B)`; the original's last
 /// `Multiply3x3(matrix, A)` writes a local nobody reads (not repeated).
 ///
-/// Bikes and tandem seats: door 0x12: C = offset type 2, out = matrix * (front.x - C.x, C.y + front.y, front.z - C.z).
-/// Other doors: C = offset type 0, A = rear dummy for 9 / 11, else front; right doors (8 / 9) mirror C.x (* -1.0).
-/// Bikes (type 9): `CBike::GetCorrectedWorldDoorPosition(out, C, A)`. Otherwise A.x -/+ seat (left / right), out =
-/// matrix * (A - C).
+/// Other doors: C = offset type 0, A = rear dummy for 9 / 11, else front; right doors (8 / 9)
+/// mirror C.x (* -1.0). Otherwise A.x -/+ seat (left / right), out = matrix * (A - C).
 #[hook(addr = 0x64E740, conv = cdecl, name = "CCarEnterExit::GetPositionToOpenCarDoor", expect = "83 EC 30 53 55 56 8B 74 24 44",
        route = "L2", hazards = "stack-residue", recs = "enter-car",
        note = "other doors pass the seat offset's float bits as the anim offset type, as the original does; a dead Multiply3x3 into a local is skipped")]
@@ -101,7 +92,7 @@ pub fn get_position_to_open_car_door(out: GPtr<u8>, veh: GPtr<u8>, door: i32) ->
     let hd = rd::<GPtr<u8>>(veh, 0x384);
     let mat = rd::<GPtr<u8>>(veh, 0x14);
     let vtype = rd::<u32>(veh, 0x590);
-    if vtype != 9 && (rd::<u32>(hd, 0xCC) >> 9) & 1 == 0 {
+    if vtype != 9 && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS) {
         let seat_bits = if rd::<u8>(hd, 0xDE) == 0x65 && (door == 11 || door == 9) {
             0
         } else {
@@ -200,19 +191,12 @@ pub fn get_position_to_open_car_door(out: GPtr<u8>, veh: GPtr<u8>, door: i32) ->
     out
 }
 
-/// `CCarEnterExit::IsRoomForPedToLeaveCar(const CVehicle*, int door, const CVector* offset)` (0x6504C0, cdecl, AL).
-///
-/// The door's seat dummy Q (cars: doors 8..11 only, else false; bikes and tandem seats: rear dummy for 9 / 11, else
-/// the front one), left doors (10 / 11) mirrored, is taken to the world (`matrix * Q`); T =
-/// `GetPositionToOpenCarDoor`, plus `Multiply3x3(matrix, offset)` (offset.x mirrored for doors 8 / 9) when an offset
-/// is given. Upside down (up.z < 0): Q.z and T.z + 0.5. The line start L: bikes (T.x, T.y, T.z + 0.2) with T.z
-/// raised by 0.2 + 0.35; others Q + (T - Q) * (len + 0.35) / len in the plane (L.z = T.z).
-/// False when the line Q → L is not clear (buildings, objects), when a sphere of 0.35 at T (buildings unless a
-/// train, vehicles, objects; the vehicle ignored) touches an entity other than the vehicle's +0xFC (model 0x260
-/// against model 0x241 is allowed), or when the ground under T (vertical line down 1000) is above T but below T.z +
-/// 0.6. Then the ground: boats and models 0x1CC / 0x21B / 0x1BF / 0x1A1 take (first ground z) - 1.0, others a
-/// vertical line up 1000 (false on no hit) and its z. True when the first ground z is exactly 0.0 or not below
-/// that value.
+/// The door's seat dummy Q (cars: doors 8..11 only, else false; bikes and tandem seats: rear dummy
+/// for 9 / 11, else the front one), left doors (10 / 11) mirrored, is taken to the world (`matrix *
+/// Q`); T = `GetPositionToOpenCarDoor`, plus `Multiply3x3(matrix, offset)` (offset.x mirrored for
+/// doors 8 / 9) when an offset is given. Upside down (up.z < 0): Q.z and T.z + 0.5. The line start
+/// L: bikes (T.x, T.y, T.z + 0.2) with T.z raised by 0.2 + 0.35; others Q + (T - Q) * (len + 0.35)
+/// / len in the plane (L.z = T.z).
 #[hook(addr = 0x6504C0, conv = cdecl, name = "CCarEnterExit::IsRoomForPedToLeaveCar", expect = "81 EC 88 00 00 00 C7 44 24 28",
        route = "L2", hazards = "stack-residue,ax-al-return", recs = "enter-car",
        note = "the TestSphereAgainstWorld buildings flag is pushed as a dword whose upper bytes are stack residue; the second vertical line overwrites the colpoint the comparison reads first")]
@@ -221,7 +205,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     let hd = rd::<GPtr<u8>>(veh, 0x384);
     let mat = rd::<GPtr<u8>>(veh, 0x14);
     let vtype = rd::<u32>(veh, 0x590);
-    let mut p = if vtype != 9 && (rd::<u32>(hd, 0xCC) >> 9) & 1 == 0 {
+    let mut p = if vtype != 9 && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS) {
         match door {
             10 | 8 => front_dummy(mi),
             11 | 9 => rear_dummy(mi),
@@ -253,8 +237,8 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
         ];
     }
     if !jp5(x(rd::<f32>(mat, 0x28)), x(0.0)) {
-        q[2] = f(x(q[2]).fadd_m(0.5));
-        t[2] = f(x(t[2]).fadd_m(0.5));
+        q[2] = f(x(q[2]).fadd_m(HALF.get()));
+        t[2] = f(x(t[2]).fadd_m(HALF.get()));
     }
     let dx = f(x(t[0]).fsub_m(q[0]));
     let dy = x(t[1]).fsub_m(q[1]);
@@ -297,7 +281,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     }
     let model = rd::<u16>(veh, 0x22);
     let v = if vtype == 5 || matches!(model, 0x1CC | 0x21B | 0x1BF | 0x1A1) {
-        x(f32::from_bits(cp[2])).fsub_m(1.0)
+        x(f32::from_bits(cp[2])).fsub_m(ONE.get())
     } else {
         if world_process_vertical_line(vp(&mut t), f32::from_bits(0xC47A_0000), cpp, entp, 1, 0, 0, 1, 0, 0, GPtr::NULL) == 0 {
             return 0;
@@ -311,22 +295,11 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     u8::from(jp5(x(ground), v))
 }
 
-/// `CCarEnterExit::GetNearestCarDoor(const CPed*, const CVehicle*, CVector& out, int& door)` (0x6528F0, cdecl, AL;
-/// the protection fragment 0x4058AC loads the first passenger into EBP).
-///
-/// Dragged-out offsets: the driver's (front doors) and the first passenger's (door 8 in the general case) are
-/// `ms_vecPedQuickDraggedOutCarAnimOffset` when that seat is taken. Bikes other than the BMX (type 9, sub-type not
-/// 10) and quads (sub-type 2) drop both and, unless the ped's active task is 0x2BC (enter as passenger), with the
-/// vehicle's right.z within 0.1 and the ped's bearing from the vehicle within 30 degrees of its heading, try door
-/// 0x12 when *door is 0x12, or 0 with a player whose move blend ratio is above 1.5, or 0 with a non-cop non-player
-/// running (move state 6) with temper above 0x41. Buses / low vehicles (+0x429 & 0xA) drop both offsets.
-/// With a towed vehicle (+0x4C8): the nearer front door's path is tested against the towed vehicle's collision model
-/// (`IsPathToDoorBlockedByVehicleCollisionModel(ped, towed, door)`) and pushed to (999.9, 999.9) when blocked.
-/// Force-door-check automobiles take the only front door node present (left first). Then a requested door that has
-/// room is taken (8 / 10 only, any other door fails). Then, unless the driver is in the ped's group or flagged
-/// (+0x46C & 0x20000000): buses or a nearer left door try left then right; otherwise right (switched to left when the
-/// first passenger is in the ped's group, flagged or the car a mission vehicle, without tandem seats and not a bike,
-/// or with getting-in flag 4, and left has room) then left.
+/// Then a requested door that has room is taken (8 / 10 only, any other door fails). Then, unless
+/// the driver is in the ped's group or flagged (+0x46C & 0x20000000): buses or a nearer left door
+/// try left then right; otherwise right (switched to left when the first passenger is in the ped's
+/// group, flagged or the car a mission vehicle, without tandem seats and not a bike, or with
+/// getting-in flag 4, and left has room) then left.
 #[hook(addr = 0x6528F0, conv = cdecl, name = "CCarEnterExit::GetNearestCarDoor", expect = "83 EC 2C 53 55 56 8B 74 24 40 90 E9",
        route = "L2", hazards = "ax-al-return", recs = "enter-car",
        note = "entry chunk 0x4058AC (`mov ebp, [esi+0x464]`); the towed-vehicle path test passes the towed vehicle, and door 0x12 also enters the bike branch, as the bytes do (gta-reversed differs)")]
@@ -382,7 +355,7 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
         }
     }
     let hd = rd::<GPtr<u8>>(veh, 0x384);
-    if rd::<u32>(hd, 0xCC) & 0x8000 != 0 && vtype == 0 {
+    if HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::FORCE_DOOR_CHECK) && vtype == 0 {
         let node_lf = rd::<u32>(veh, 0x670);
         let node_rf = rd::<u32>(veh, 0x668);
         if node_lf != 0 {
@@ -438,7 +411,7 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
     let p0 = rd::<GPtr<u8>>(veh, 0x464);
     if !p0.is_null()
         && vtype != 9
-        && (rd::<u32>(hd, 0xCC) >> 9) & 1 == 0
+        && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS)
         && (ped_groups_are_in_same_group(p0, ped) != 0
             || rd::<u32>(p0, 0x46C) & 0x2000_0000 != 0
             || rd::<u8>(veh, 0x4A4) == 2)
@@ -452,7 +425,6 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
     take(8, rf)
 }
 
-/// The bike / quad side-entry test of [`get_nearest_car_door`] (0x65295D..0x652A7F): whether door 0x12 is tried.
 fn bike_side_entry(ped: GPtr<u8>, veh: GPtr<u8>, door: GPtr<u8>) -> bool {
     let task = task_manager_get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
     if task_get_type(task) == 0x2BC {
@@ -504,21 +476,15 @@ fn bike_side_entry(ped: GPtr<u8>, veh: GPtr<u8>, door: GPtr<u8>) -> bool {
     want == 0x12
 }
 
-/// `CCarEnterExit::GetNearestCarPassengerDoor(const CPed*, const CVehicle*, CVector* outPos, int32* outDoor, bool
-/// checkOccupied, bool checkEnterable, bool checkRoom)` (0x650BB0, cdecl, AL; the entry fragment 0x401896 loads the
-/// handling into ECX). FRONTIER-2 turn 10 lane B, batch `frontier2-b22`.
-///
-/// "Try door N": unless `checkRoom` and no room (`IsRoomForPedToLeaveCar(v, N, null)`), the door's position and its
-/// 2D offset from the ped; found. Coaches / buses (animation group + 0x58 is 0x67 / 0x68) only try door 8 (not with
-/// `checkEnterable` and getting-in flag 4) and return at once. Cars (type +0x590 not 9, no tandem seats) try door 8
-/// unless `checkOccupied` with a first passenger or `checkEnterable` with flag 4; bikes / tandem seats (skipped
-/// with `checkOccupied` and a first passenger) try 11 (flag 2) then 9 (flag 8). With more than two doors 11 and 9
-/// are tried again (force-door-check models need an automobile with the door's node; the second / third passenger
-/// and flags 2 / 8 as above). The 2D offsets start at (999, 999). Then `*outPos` = the door 8 slot, `*outDoor` = 8,
-/// replaced by 11 when its squared distance is smaller (strictly) and by 9 likewise against the winner. The locals
-/// are modelled as the original's frame, so the slots the original shares keep their values: the bike path's
-/// positions pass through the door 8 slot, the car path's door 8 position through the door 9 slot. Never-written
-/// slots read 0 here (stack garbage in the original, written out when nothing was found).
+/// "Try door N": unless `checkRoom` and no room (`IsRoomForPedToLeaveCar(v, N, null)`), the door's
+/// position and its 2D offset from the ped; found. With more than two doors 11 and 9 are tried
+/// again (force-door-check models need an automobile with the door's node; the second / third
+/// passenger and flags 2 / 8 as above). Then `*outPos` = the door 8 slot, `*outDoor` = 8, replaced
+/// by 11 when its squared distance is smaller (strictly) and by 9 likewise against the winner. The
+/// locals are modelled as the original's frame, so the slots the original shares keep their values:
+/// the bike path's positions pass through the door 8 slot, the car path's door 8 position through
+/// the door 9 slot. Never-written slots read 0 here (stack garbage in the original, written out
+/// when nothing was found).
 #[hook(addr = 0x650BB0, conv = cdecl, name = "CCarEnterExit::GetNearestCarPassengerDoor", expect = "83 EC 48 53 56 8B 74 24 58 90 E9",
        route = "L2", hazards = "ax-al-return", recs = "enter-car",
        note = "entry chunk 0x401896 (`mov ecx, [esi+0x384]`); with nothing found the original writes uninitialised stack to *outPos (0 here)")]
@@ -568,7 +534,7 @@ pub fn get_nearest_car_passenger_door(
         fr[d / 4 + 1] = f(x(p[1]).fsub_m(q[1])).to_bits();
     };
     let vtype = rd::<u32>(veh, 0x590);
-    if vtype != 9 && rd::<u32>(hd, 0xCC) & 0x200 == 0 {
+    if vtype != 9 && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS) {
         if !(occupied && rd::<u32>(veh, 0x464) != 0) && !getting_in(4) && !no_room(8) {
             try_door(&mut fr, 8, 0x30, 0x3C, 0x14);
             found = 1;
@@ -585,7 +551,7 @@ pub fn get_nearest_car_passenger_door(
     }
     if rd::<i8>(model_info(i32::from(rd::<i16>(veh, 0x22))), 0x4C) > 2 {
         let node_ok = |node: isize| {
-            rd::<u32>(rd::<GPtr<u8>>(veh, 0x384), 0xCC) & 0x8000 == 0 || (vtype == 0 && rd::<u32>(veh, node) != 0)
+            !HandlingData::from(rd::<GPtr<u8>>(veh, 0x384)).model_flags().read().contains(HandlingModelFlags::FORCE_DOOR_CHECK) || (vtype == 0 && rd::<u32>(veh, node) != 0)
         };
         if node_ok(0x674) && !(occupied && rd::<u32>(veh, 0x468) != 0) && !getting_in(2) && !no_room(11) {
             try_door(&mut fr, 11, 0x48, 0x24, 0xC);

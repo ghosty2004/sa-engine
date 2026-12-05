@@ -1,15 +1,23 @@
-//! PORT-VEH-2 (docs/arch/veh-port.md, second pass): `CBike` (0x814 bytes), `CBmx` (0x838 bytes) and
+//! `CBike` (0x814 bytes), `CBmx` (0x838 bytes) and
 //! `CRideAnimData` (0x1C bytes). Ported from the 1.0 US bytes; gta-reversed `Bike.cpp` / `Bmx.cpp` as
 //! reading aids. `bool` results set only AL (callers test AL).
 
+use sa_core::views::{EntityFlags};
+use crate::rdata::{HALF, MINUS_ZERO_POINT_05, ONE, TWENTY_FIVE_871514, TWO_PI, ZERO, ZERO_POINT_01, ZERO_POINT_2_871518, ZERO_POINT_95};
+use sa_core::views::{MatrixLink};
+use sa_world::views::{Ped};
+use sa_world::views::{VehicleRenderLightsFlags};
+use sa_core::view::View;
+use crate::views::{Bike};
+use sa_core::views::{Entity};
+use sa_world::views::{VehicleKind};
+use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{f32_of, g, jne_mask, rd, wr, x};
 
-/// `CBike*` / `CBmx*` (thiscall `this`).
-type Bike = GPtr<u8>;
 
 pub use crate::bindings::vehicle_destructor;
 pub use sa_anim::bindings::assoc_set_current_time;
@@ -40,19 +48,12 @@ pub use crate::bindings::bike_calculate_lean_matrix as calculate_lean_matrix_cal
 pub use sa_world::bindings::matrix_copy_ctor;
 pub use crate::bindings::process_rider_anims;
 orig! {
-    /// `CBike::Destructor()` (0x6B57A0)
     pub fn bike_destructor_call(bk: GPtr<u8>) = thiscall 0x6B57A0 => destructor;
-    /// `CBmx::~CBmx()` (0x6BF9D0)
-    pub fn bmx_destructor_call(bk: GPtr<u8>) = thiscall 0x6BF9D0 => bmx_destructor;
-    /// `CRideAnimData::~CRideAnimData()` (0x6D0B30, a `ret`)
+    pub fn bmx_destructor_call(bk: GPtr<u8>) = thiscall 0x6BF9D0 => crate::views::Bike::bmx_destructor_port;
     pub fn ride_anim_data_dtor_call(r: GPtr<u8>) = thiscall 0x6D0B30 => ride_anim_data_destructor;
-    /// `RwRenderStateGet` (RwEngineInstance +0x24)
     pub fn rw_render_state_get(state: u32, out: GPtr<u32>) -> i32 = cdecl table 0xC97B24 0x24 => unported;
-    /// `RwRenderStateSet` (RwEngineInstance +0x20)
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
-    /// `CBike::ProcessControl()` (0x6B9250)
     pub fn bike_process_control(bk: GPtr<u8>) = thiscall 0x6B9250 => unported;
-    /// virtual `CBaseModelInfo` slot +0x38 (the vehicle model's anim file / group index)
     pub fn mi_vslot_38(mi: GPtr<u8>) -> i32 = thiscall vslot 0x38 => unported;
 }
 
@@ -70,7 +71,7 @@ impl StackMatrix {
     }
 }
 
-/// `CRideAnimData::CRideAnimData()` (0x6D0B10): 7 zero dwords; returns `this`.
+/// 7 zero dwords; returns `this`.
 #[hook(addr = 0x6D0B10, conv = thiscall, name = "CRideAnimData::CRideAnimData", expect = "8B C1 33 C9 89 08", this = "CRideAnimData")]
 pub fn ride_anim_data_constructor(r: GPtr<u8>) -> GPtr<u8> {
     for k in 0..7 {
@@ -79,174 +80,153 @@ pub fn ride_anim_data_constructor(r: GPtr<u8>) -> GPtr<u8> {
     r
 }
 
-/// `CRideAnimData::~CRideAnimData()` (0x6D0B30): a `ret` (1 byte: not hookable, TooShort).
 pub fn ride_anim_data_destructor(_r: GPtr<u8>) {}
 
-/// `CBike::Destructor()` (0x6B57A0, entry `push -1; jmp` into a protection stub that continues at
-/// 0x6B57A7): vtable 0x871360, audio Terminate (+0x138), the ride-anim-data (+0x640) and lean-matrix
-/// (+0x5CC) member destructors, `CVehicle::Destructor`. Not hookable: the protection reads its entry
-/// bytes (0x401571 `sbb edi, [0x6B57A3]`).
 pub fn destructor(bk: Bike) {
-    wr::<u32>(bk, 0, 0x0087_1360);
-    audio_terminate(bk.byte_add(0x138));
-    ride_anim_data_dtor_call(bk.byte_add(0x640));
-    matrix_dtor(bk.byte_add(0x5CC));
-    vehicle_destructor(bk);
+    bk.vtable().write(0x0087_1360);
+    audio_terminate(bk.ptr().byte_add(0x138));
+    ride_anim_data_dtor_call(bk.ptr().byte_add(0x640));
+    matrix_dtor(bk.ptr().byte_add(0x5CC));
+    vehicle_destructor(bk.into());
 }
 
-/// `CBike::scalar deleting destructor(flags)` (0x6B8950): Destructor, `CVehicle::operator delete`
-/// when `flags & 1`; returns `this`.
-#[hook(addr = 0x6B8950, conv = thiscall, name = "CBike::`scalar deleting destructor'", expect = "56 8B F1 E8 48 CE FF FF", this = "CBike")]
-pub fn scalar_deleting_destructor(bk: Bike, flags: u32) -> GPtr<u8> {
-    bike_destructor_call(bk);
-    if flags & 1 != 0 {
-        vehicle_delete(bk);
+#[hook]
+impl Bike {
+    #[hook(addr = 0x6B8950, conv = thiscall, name = "CBike::`scalar deleting destructor'", expect = "56 8B F1 E8 48 CE FF FF", this = "CBike")]
+    pub fn scalar_deleting_destructor(self, flags: u32) -> GPtr<u8> {
+        bike_destructor_call(self.into());
+        if flags & 1 != 0 {
+            vehicle_delete(self.into());
+        }
+        self.into()
     }
-    bk
-}
 
-/// `CBmx::~CBmx()` (0x6BF9D0): vtable 0x871528, audio Terminate (+0x138), `CBike::Destructor`.
-#[hook(addr = 0x6BF9D0, conv = thiscall, name = "CBmx::~CBmx", expect = "6A FF 68 C8 83 84 00", this = "CBmx")]
-pub fn bmx_destructor(bk: Bike) {
-    wr::<u32>(bk, 0, 0x0087_1528);
-    audio_terminate(bk.byte_add(0x138));
-    bike_destructor_call(bk);
-}
-
-/// `CBmx::scalar deleting destructor(flags)` (0x6C0570).
-#[hook(addr = 0x6C0570, conv = thiscall, name = "CBmx::`scalar deleting destructor'", expect = "56 8B F1 E8 58 F4 FF FF", this = "CBmx")]
-pub fn bmx_scalar_deleting_destructor(bk: Bike, flags: u32) -> GPtr<u8> {
-    bmx_destructor_call(bk);
-    if flags & 1 != 0 {
-        vehicle_delete(bk);
+    #[hook(addr = 0x6BF9D0, conv = thiscall, name = "CBmx::~CBmx", expect = "6A FF 68 C8 83 84 00", this = "CBmx")]
+    pub fn bmx_destructor(self) {
+        self.vtable().write(0x0087_1528);
+        audio_terminate(self.ptr().byte_add(0x138));
+        bike_destructor_call(self.into());
     }
-    bk
-}
 
-/// `CBike::ProcessDrivingAnims(CPed*, bool)` (0x6BF400): unless entity flag 0x20000 (+0x1C) is set
-/// with a non-player status (+0x36 & 0xF8), `ProcessRiderAnims(ped, this, &rideAnimData (+0x640),
-/// bike handling (+0x63C), 0)`. The bool is unused.
-#[hook(addr = 0x6BF400, conv = thiscall, name = "CBike::ProcessDrivingAnims", expect = "F7 41 1C 00 00 02 00", this = "CBike")]
-pub fn process_driving_anims(bk: Bike, ped: GPtr<u8>, _blend: u32) {
-    if rd::<u32>(bk, 0x1C) & 0x20000 != 0 && rd::<u8>(bk, 0x36) & 0xF8 != 0 {
-        return;
+    #[hook(addr = 0x6C0570, conv = thiscall, name = "CBmx::`scalar deleting destructor'", expect = "56 8B F1 E8 58 F4 FF FF", this = "CBmx")]
+    pub fn bmx_scalar_deleting_destructor(self, flags: u32) -> GPtr<u8> {
+        bmx_destructor_call(self.into());
+        if flags & 1 != 0 {
+            vehicle_delete(self.into());
+        }
+        self.into()
     }
-    process_rider_anims(ped, bk, bk.byte_add(0x640), rd::<GPtr<u8>>(bk, 0x63C), 0);
-}
 
-/// `CBike::Render()` (0x6BDE20): saves the cull mode (render state 0x1E, local preset to 0), sets it
-/// to 1, `+0x4D0 = CTimer::m_snTimeInMilliseconds + 3000`, `CVehicle::Render`; with +0x584 bit 0 the
-/// lean matrix and `DoHeadLightBeam(0, leanMatrix, true)`; restores the cull mode.
-#[hook(addr = 0x6BDE20, conv = thiscall, name = "CBike::Render", expect = "51 56 8D 44 24 04", this = "CBike")]
-pub fn render(bk: Bike) {
-    let mut saved: u32 = 0;
-    rw_render_state_get(0x1E, GPtr::from_raw(&raw mut saved));
-    rw_render_state_set(0x1E, 1);
-    wr::<u32>(bk, 0x4D0, g::<u32>(0xB7CB84).read().wrapping_add(0xBB8));
-    vehicle_render(bk);
-    if rd::<u8>(bk, 0x584) & 1 != 0 {
-        calculate_lean_matrix_call(bk);
-        do_head_light_beam(bk, 0, bk.byte_add(0x5CC), 1);
+    #[hook(addr = 0x6BF400, conv = thiscall, name = "CBike::ProcessDrivingAnims", expect = "F7 41 1C 00 00 02 00", this = "CBike")]
+    pub fn process_driving_anims(self, ped: GPtr<u8>, _blend: u32) {
+        if Entity::from(self).flags().read().contains(EntityFlags::OFFSCREEN) && self.info().status().get() != 0 {
+            return;
+        }
+        process_rider_anims(ped, self.into(), self.ptr().byte_add(0x640), GPtr::<u8>::from(self.bike_handling().read()), 0);
     }
-    rw_render_state_set(0x1E, saved);
-}
 
-/// `CBike::CalculateLeanMatrix()` (0x6B7150, entry `nop; jmp` into a protection stub): once per frame
-/// (+0x5C8): lean = +0x648; stack matrix `SetRotateX(|lean| * -0.05 (0x871290))`, `RotateY(lean)`;
-/// leanMatrix (+0x5CC) = matrix * that; its position += (colModel min.z * up) * (1 - cos(lean)), with
-/// the x87 order and f32 stores of the original.
-#[hook(addr = 0x6B7150, conv = thiscall, name = "CBike::CalculateLeanMatrix", expect = "90 E9 A6 A8 D4 FF", this = "CBike")]
-pub fn calculate_lean_matrix(bk: Bike) {
-    if rd::<u8>(bk, 0x5C8) != 0 {
-        return;
+    #[hook(addr = 0x6BDE20, conv = thiscall, name = "CBike::Render", expect = "51 56 8D 44 24 04", this = "CBike")]
+    pub fn render(self) {
+        let mut saved: u32 = 0;
+        rw_render_state_get(0x1E, GPtr::from_raw(&raw mut saved));
+        rw_render_state_set(0x1E, 1);
+        self.time_till_we_need_this_car().write(g::<u32>(0xB7CB84).read().wrapping_add(0xBB8));
+        vehicle_render(self.into());
+        if self.render_lights_flags().read().contains(VehicleRenderLightsFlags::RIGHT_FRONT) {
+            calculate_lean_matrix_call(self.into());
+            do_head_light_beam(self.into(), 0, self.ptr().byte_add(0x5CC), 1);
+        }
+        rw_render_state_set(0x1E, saved);
     }
-    let mut m = StackMatrix::new();
-    let mp = m.ptr();
-    let lean_bits = rd::<u32>(bk, 0x648);
-    let ang = x(f32::from_bits(lean_bits & 0x7FFF_FFFF)).fmul_m(g::<f32>(0x871290).read());
-    matrix_set_rotate_x(mp, f32_of(ang));
-    matrix_rotate_y(mp, rd::<f32>(bk, 0x648));
-    let lean_m = bk.byte_add(0x5CC);
-    matrix_assign(lean_m, rd::<GPtr<u8>>(bk, 0x14));
-    matrix_mul_assign(lean_m, mp);
-    let lean = rd::<f32>(bk, 0x648);
-    let col = entity_get_col_model(bk);
-    let r = x(rd::<f32>(col, 8));
-    let mat = rd::<GPtr<u8>>(bk, 0x14);
-    let rz = r.fmul_m(rd::<f32>(mat, 0x28));
-    let ry = f32_of(r.fmul_m(rd::<f32>(mat, 0x24)));
-    let rx = r.fmul_m(rd::<f32>(mat, 0x20));
-    wr::<u8>(bk, 0x5C8, 1);
-    let rx = f32_of(rx);
-    let k = f32_of(x(lean).fcos().fsubr_m(g::<f32>(0x858624).read()));
-    let vz = rz.fmul_m(k);
-    let vy = x(ry).fmul_m(k);
-    let vx = x(rx).fmul_m(k);
-    wr::<f32>(bk, 0x5FC, f32_of(vx.fadd_m(rd::<f32>(bk, 0x5FC))));
-    wr::<f32>(bk, 0x600, f32_of(vy.fadd_m(rd::<f32>(bk, 0x600))));
-    wr::<f32>(bk, 0x604, f32_of(vz.fadd_m(rd::<f32>(bk, 0x604))));
-    matrix_dtor(mp);
+
+    /// Once per frame (+0x5C8): lean = +0x648; stack matrix `SetRotateX(|lean| * -0.05
+    /// (0x871290))`, `RotateY(lean)`; leanMatrix (+0x5CC) = matrix * that; its position +=
+    /// (colModel min.z * up) * (1 - cos(lean)), with the x87 order and f32 stores of the original.
+    #[hook(addr = 0x6B7150, conv = thiscall, name = "CBike::CalculateLeanMatrix", expect = "90 E9 A6 A8 D4 FF", this = "CBike")]
+    pub fn calculate_lean_matrix(self) {
+        if self.lean_matrix_calculated().read_raw() != 0 {
+            return;
+        }
+        let mut m = StackMatrix::new();
+        let mp = m.ptr();
+        let lean_bits = rd::<u32>(self.into(), 0x648);
+        let ang = x(f32::from_bits(lean_bits & 0x7FFF_FFFF)).fmul_m(MINUS_ZERO_POINT_05.get());
+        matrix_set_rotate_x(mp, f32_of(ang));
+        matrix_rotate_y(mp, rd::<f32>(self.into(), 0x648));
+        let lean_m = self.ptr().byte_add(0x5CC);
+        matrix_assign(lean_m, GPtr::<u8>::from(self.matrix().read()));
+        matrix_mul_assign(lean_m, mp);
+        let lean = rd::<f32>(self.into(), 0x648);
+        let col = entity_get_col_model(self.into());
+        let r = x(rd::<f32>(col, 8));
+        let mat: MatrixLink = self.matrix().get();
+        let rz = r.fmul_m(mat.up().z().read());
+        let ry = f32_of(r.fmul_m(mat.up().y().read()));
+        let rx = r.fmul_m(mat.up().x().read());
+        self.lean_matrix_calculated().write_raw(1);
+        let rx = f32_of(rx);
+        let k = f32_of(x(lean).fcos().fsubr_m(ONE.get()));
+        let vz = rz.fmul_m(k);
+        let vy = x(ry).fmul_m(k);
+        let vx = x(rx).fmul_m(k);
+        self.lean_matrix().pos().x().write(f32_of(vx.fadd_m(self.lean_matrix().pos().x().read())));
+        self.lean_matrix().pos().y().write(f32_of(vy.fadd_m(self.lean_matrix().pos().y().read())));
+        self.lean_matrix().pos().z().write(f32_of(vz.fadd_m(self.lean_matrix().pos().z().read())));
+        matrix_dtor(mp);
+    }
 }
 
-/// `blendAmount (+0x18) > 0.01 (0x858C58)` of an anim association (`fcomp; test ah, 41h; jne` not
-/// taken).
+/// Of an anim association (`fcomp; test ah, 41h; jne` not taken).
 fn blend_above(assoc: GPtr<u8>) -> bool {
-    !jne_mask(x(rd::<f32>(assoc, 0x18)), x(g::<f32>(0x858C58).read()), 0x41)
+    !jne_mask(x(rd::<f32>(assoc, 0x18)), x(ZERO_POINT_01.get()), 0x41)
 }
 
-/// `sin(currentTime (+0x20) / hierarchy length (+0x14 -> +0x10) * 2pi (0x858CBC) + phase) * blend`.
 fn anim_wave(assoc: GPtr<u8>, phase: f32) -> sa_math::x87::X87 {
     let hier = rd::<GPtr<u8>>(assoc, 0x14);
     x(rd::<f32>(assoc, 0x20))
         .fdiv_m(rd::<f32>(hier, 0x10))
-        .fmul_m(g::<f32>(0x858CBC).read())
+        .fmul_m(TWO_PI.get())
         .fadd_m(phase)
         .fsin()
         .fmul_m(rd::<f32>(assoc, 0x18))
 }
 
-/// `CBmx::ProcessControl()` (0x6BFA30): `CBike::ProcessControl`, then for a player-status BMX
-/// (entity flag bit 6 clear, +0x36 & 0xF8 == 0) with a driver: pedalling anim 0xD0 blended in ->
-/// +0x81C = wave(phase 0x8D328C) * (model 510 (Mountain Bike) ? 0x8D3298 : 0x8D3290); else the
-/// sprint anim 0xCF blended in adds wave(phase 0xC1C820) * (510 ? 0x8D329C : 0x8D3294) to the lean
-/// (+0x648), and +0x81C *= 0.95 (0x858EF0).
-#[hook(addr = 0x6BFA30, conv = thiscall, name = "CBmx::ProcessControl", expect = "51 56 8B F1 E8 17 98 FF FF", this = "CBmx")]
-pub fn bmx_process_control(bk: Bike) {
-    bike_process_control(bk);
-    if (rd::<u32>(bk, 0x1C) >> 6) & 1 != 0 || rd::<u8>(bk, 0x36) & 0xF8 != 0 {
-        return;
+#[hook]
+impl Bike {
+    #[hook(addr = 0x6BFA30, conv = thiscall, name = "CBmx::ProcessControl", expect = "51 56 8B F1 E8 17 98 FF FF", this = "CBmx")]
+    pub fn bmx_process_control(self) {
+        bike_process_control(self.into());
+        if Entity::from(self).flags().read().contains(EntityFlags::WAS_POSTPONED) || self.info().status().get() != 0 {
+            return;
+        }
+        let driver: Ped = self.driver().get();
+        if driver.is_null() {
+            return;
+        }
+        let assoc = clump_get_association(driver.rw_object().read(), 0xD0);
+        let mtb = self.model_index().read() == 0x1FE;
+        if !assoc.is_null() && blend_above(assoc) {
+            let s = g::<f32>(if mtb { 0x8D3298 } else { 0x8D3290 }).read();
+            let v = anim_wave(assoc, g::<f32>(0x8D328C).read()).fmul(x(s));
+            wr::<f32>(self.into(), 0x81C, f32_of(v));
+            return;
+        }
+        let s = g::<f32>(if mtb { 0x8D329C } else { 0x8D3294 }).read();
+        let driver: Ped = self.driver().get();
+        let assoc = clump_get_association(driver.rw_object().read(), 0xCF);
+        if !assoc.is_null() && blend_above(assoc) {
+            let v = anim_wave(assoc, g::<f32>(0xC1C820).read())
+                .fmul_m(s)
+                .fadd_m(rd::<f32>(self.into(), 0x648));
+            wr::<f32>(self.into(), 0x648, f32_of(v));
+        }
+        let v = x(rd::<f32>(self.into(), 0x81C)).fmul_m(ZERO_POINT_95.get());
+        wr::<f32>(self.into(), 0x81C, f32_of(v));
     }
-    let driver = rd::<GPtr<u8>>(bk, 0x460);
-    if driver.is_null() {
-        return;
-    }
-    let assoc = clump_get_association(rd::<GPtr<u8>>(driver, 0x18), 0xD0);
-    let mtb = rd::<u16>(bk, 0x22) == 0x1FE;
-    if !assoc.is_null() && blend_above(assoc) {
-        let s = g::<f32>(if mtb { 0x8D3298 } else { 0x8D3290 }).read();
-        let v = anim_wave(assoc, g::<f32>(0x8D328C).read()).fmul(x(s));
-        wr::<f32>(bk, 0x81C, f32_of(v));
-        return;
-    }
-    let s = g::<f32>(if mtb { 0x8D329C } else { 0x8D3294 }).read();
-    let driver = rd::<GPtr<u8>>(bk, 0x460);
-    let assoc = clump_get_association(rd::<GPtr<u8>>(driver, 0x18), 0xCF);
-    if !assoc.is_null() && blend_above(assoc) {
-        let v = anim_wave(assoc, g::<f32>(0xC1C820).read())
-            .fmul_m(s)
-            .fadd_m(rd::<f32>(bk, 0x648));
-        wr::<f32>(bk, 0x648, f32_of(v));
-    }
-    let v = x(rd::<f32>(bk, 0x81C)).fmul_m(g::<f32>(0x858EF0).read());
-    wr::<f32>(bk, 0x81C, f32_of(v));
 }
 
-/// The `ProcessControlCollisionCheck(bool applySpeed)` body shared by `CAutomobile` and `CBike`: copy
-/// the matrix; clear entity flag 0x10; `SkipPhysics`; physical flags (+0x40) &= 0xFFFF6FFF; +0xD4 = 0;
-/// the 4 wheel ratios at `ratios_off` = the constant at `ratio_src`. With applySpeed: apply move/turn
-/// speed and, while CheckCollision hits (5 retries at most), restore the matrix and apply again.
-/// Without: CheckCollision with the uses-collision bit (flag bit 0) cleared, then restored. Finally
-/// flag 0x10 cleared, 0x20 set; the copy's destructor.
+/// With applySpeed: apply move/turn speed and, while CheckCollision hits (5 retries at most),
+/// restore the matrix and apply again.
 pub(crate) fn control_collision_check(v: GPtr<u8>, apply_speed: u32, ratio_src: usize, ratios_off: isize) {
     let mut saved = StackMatrix::new();
     let sp = saved.ptr();
@@ -285,10 +265,12 @@ pub(crate) fn control_collision_check(v: GPtr<u8>, apply_speed: u32, ratio_src: 
     matrix_dtor(sp);
 }
 
-/// `CBike::ProcessControlCollisionCheck(bool)` (0x6B6620): wheel ratios +0x710 = 1.0 (0x871284).
-#[hook(addr = 0x6B6620, conv = thiscall, name = "CBike::ProcessControlCollisionCheck", expect = "6A FF 68 38 82 84 00", this = "CBike")]
-pub fn process_control_collision_check(bk: Bike, apply_speed: u32) {
-    control_collision_check(bk, apply_speed, 0x871284, 0x710);
+#[hook]
+impl Bike {
+    #[hook(addr = 0x6B6620, conv = thiscall, name = "CBike::ProcessControlCollisionCheck", expect = "6A FF 68 38 82 84 00", this = "CBike")]
+    pub fn process_control_collision_check(self, apply_speed: u32) {
+        control_collision_check(self.into(), apply_speed, 0x871284, 0x710);
+    }
 }
 
 /// The world-space RwMatrix of `frame` as the original builds it: a copy of the frame's matrix
@@ -307,49 +289,48 @@ fn frame_world_matrix(frame: GPtr<u8>, m: GPtr<u8>) {
     }
 }
 
-/// `CBmx::Constructor(int32 modelIndex, eVehicleCreatedBy)` (0x6BF820): `CBike::Constructor`, vtable
-/// 0x871528, subclass +0x594 = 10; ride-anim group (+0x640) = the group (0xB5D4BC + 32 * model
-/// virtual +0x38), 7 unless within 7..=9; +0x814..+0x828 and bytes +0x7B4/+0x7B5/+0x834 cleared. With
-/// the world positions of nodes +0x5B0 (P) and +0x5B4 (Q): +0x82C = P.y - Q.y and +0x830 =
-/// P.y / (P.y - Q.y) (x87 value, not the stored one). Returns `this`.
-#[hook(addr = 0x6BF820, conv = thiscall, name = "CBmx::Constructor", expect = "6A FF 68 A8 83 84 00", this = "CBmx")]
-pub fn bmx_constructor(bk: Bike, model: i32, created_by: u32) -> GPtr<u8> {
-    bike_constructor_call(bk, model, created_by);
-    wr::<u32>(bk, 0, 0x0087_1528);
-    let mi = sa_core::pools::MODEL_INFO_PTRS
-        .ptr()
-        .cast::<GPtr<u8>>()
-        .wrapping_index(model)
-        .read();
-    wr::<u32>(bk, 0x594, 0xA);
-    let idx = mi_vslot_38(mi);
-    let grp = g::<i32>(0xB5D4BC).byte_add((idx.wrapping_shl(5)) as isize).read();
-    wr::<i32>(bk, 0x640, grp);
-    if !(7..=9).contains(&grp) {
-        wr::<i32>(bk, 0x640, 7);
+#[hook]
+impl Bike {
+    /// With the world positions of nodes +0x5B0 (P) and +0x5B4 (Q): +0x82C = P.y - Q.y and +0x830 =
+    /// P.y / (P.y - Q.y) (x87 value, not the stored one).
+    #[hook(addr = 0x6BF820, conv = thiscall, name = "CBmx::Constructor", expect = "6A FF 68 A8 83 84 00", this = "CBmx")]
+    pub fn bmx_constructor(self, model: i32, created_by: u32) -> GPtr<u8> {
+        bike_constructor_call(self.into(), model, created_by);
+        self.vtable().write(0x0087_1528);
+        let mi = sa_core::pools::MODEL_INFO_PTRS
+            .ptr()
+            .cast::<GPtr<u8>>()
+            .wrapping_index(model)
+            .read();
+        self.sub_kind().write(VehicleKind::from_raw(0xA as i32));
+        let idx = mi_vslot_38(mi);
+        let grp = g::<i32>(0xB5D4BC).byte_add((idx.wrapping_shl(5)) as isize).read();
+        wr::<i32>(self.into(), 0x640, grp);
+        if !(7..=9).contains(&grp) {
+            wr::<i32>(self.into(), 0x640, 7);
+        }
+        for k in 0..6 {
+            wr::<u32>(self.into(), 0x814 + 4 * k, 0);
+        }
+        self.fix_left_hand().write(0);
+        self.fix_right_hand().write(0);
+        wr::<u8>(self.into(), 0x834, 0);
+        let mut m = [0u32; 16];
+        let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
+        frame_world_matrix(self.bike_nodes().at(4).read(), mp);
+        let py = rd::<f32>(mp, 0x34);
+        frame_world_matrix(self.bike_nodes().at(5).read(), mp);
+        let d = x(py).fsub_m(rd::<f32>(mp, 0x34));
+        wr::<f32>(self.into(), 0x82C, f32_of(d));
+        wr::<f32>(self.into(), 0x830, f32_of(x(py).fdiv(d)));
+        self.into()
     }
-    for k in 0..6 {
-        wr::<u32>(bk, 0x814 + 4 * k, 0);
-    }
-    wr::<u8>(bk, 0x7B4, 0);
-    wr::<u8>(bk, 0x7B5, 0);
-    wr::<u8>(bk, 0x834, 0);
-    let mut m = [0u32; 16];
-    let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
-    frame_world_matrix(rd::<GPtr<u8>>(bk, 0x5B0), mp);
-    let py = rd::<f32>(mp, 0x34);
-    frame_world_matrix(rd::<GPtr<u8>>(bk, 0x5B4), mp);
-    let d = x(py).fsub_m(rd::<f32>(mp, 0x34));
-    wr::<f32>(bk, 0x82C, f32_of(d));
-    wr::<f32>(bk, 0x830, f32_of(x(py).fdiv(d)));
-    bk
 }
 
-/// `CBike::GetCorrectedWorldDoorPosition(CVector& out, CVector a, CVector b)` (0x6BF230): with the
-/// matrix's forward F and up U, side = F x (0,0,1), side2 = side x F, D = side . U (y, z, x order),
-/// H = colModel max.z - max.x when greater, else 0: out = F * (b.y - a.y) + side * ((b.x - a.x) +
-/// H * D) + side2 * (b.z - a.z) + position (the matrix's, else the placeable's +4). The x87 stack
-/// order and the f32 temporaries of the original are kept. Returns `out` (EAX).
+/// With the matrix's forward F and up U, side = F x (0,0,1), side2 = side x F, D = side . U (y, z,
+/// x order), H = colModel max.z - max.x when greater, else 0: out = F * (b.y - a.y) + side * ((b.x
+/// - a.x) + H * D) + side2 * (b.z - a.z) + position (the matrix's, else the placeable's +4). The
+/// x87 stack order and the f32 temporaries of the original are kept. Returns `out` (EAX).
 #[hook(addr = 0x6BF230, conv = thiscall, name = "CBike::GetCorrectedWorldDoorPosition", expect = "83 EC 30 56 8B F1", this = "CBike")]
 #[allow(clippy::too_many_arguments)]
 pub fn get_corrected_world_door_position(
@@ -368,18 +349,18 @@ pub fn get_corrected_world_door_position(
     let v0p = GPtr::from_raw(v0.as_mut_ptr()).cast::<u8>();
     let sp = GPtr::from_raw(side.as_mut_ptr()).cast::<u8>();
     let s2p = GPtr::from_raw(side2.as_mut_ptr()).cast::<u8>();
-    cross_product(sp, rd::<GPtr<u8>>(bk, 0x14).byte_add(0x10), v0p);
-    cross_product(s2p, sp, rd::<GPtr<u8>>(bk, 0x14).byte_add(0x10));
+    cross_product(sp, GPtr::<u8>::from(bk.matrix().read()).byte_add(0x10), v0p);
+    cross_product(s2p, sp, GPtr::<u8>::from(bk.matrix().read()).byte_add(0x10));
     let (side, side2) = (sp.cast::<[f32; 3]>().read(), s2p.cast::<[f32; 3]>().read());
-    let mat = rd::<GPtr<u8>>(bk, 0x14);
+    let mat: MatrixLink = bk.matrix().get();
     let d = x(side[1])
-        .fmul_m(rd::<f32>(mat, 0x24))
-        .fadd(x(side[2]).fmul_m(rd::<f32>(mat, 0x28)))
-        .fadd(x(side[0]).fmul_m(rd::<f32>(mat, 0x20)));
+        .fmul_m(mat.up().y().read())
+        .fadd(x(side[2]).fmul_m(mat.up().z().read()))
+        .fadd(x(side[0]).fmul_m(mat.up().x().read()));
     let d = f32_of(d);
-    let col = entity_get_col_model(bk);
+    let col = entity_get_col_model(bk.into());
     let h = if jne_mask(x(rd::<f32>(col, 0x14)), x(rd::<f32>(col, 0xC)), 0x41) {
-        x(g::<f32>(0x858B50).read())
+        x(ZERO.get())
     } else {
         x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 0xC))
     };
@@ -387,10 +368,10 @@ pub fn get_corrected_world_door_position(
     for k in 0..3 {
         wr::<u32>(out, 4 * k, 0);
     }
-    let mat = rd::<GPtr<u8>>(bk, 0x14);
-    let fx = e.fmul_m(rd::<f32>(mat, 0x10));
-    let l20 = f32_of(e.fmul_m(rd::<f32>(mat, 0x14)));
-    let l24 = f32_of(e.fmul_m(rd::<f32>(mat, 0x18)));
+    let mat: MatrixLink = bk.matrix().get();
+    let fx = e.fmul_m(mat.forward().x().read());
+    let l20 = f32_of(e.fmul_m(mat.forward().y().read()));
+    let l24 = f32_of(e.fmul_m(mat.forward().z().read()));
     let v = fx.fadd_m(rd::<f32>(out, 0));
     let s38 = f32_of(v);
     wr::<f32>(out, 0, s38);
@@ -423,11 +404,11 @@ pub fn get_corrected_world_door_position(
     wr::<f32>(out, 4, f32_of(yy));
     let zz = x(s38).fadd_m(t44);
     wr::<f32>(out, 8, f32_of(zz));
-    let m = rd::<GPtr<u8>>(bk, 0x14);
+    let m: MatrixLink = bk.matrix().get();
     let pos = if m.is_null() {
-        bk.byte_add(4)
+        bk.ptr().byte_add(4)
     } else {
-        m.byte_add(0x30)
+        m.ptr().byte_add(0x30)
     };
     wr::<f32>(out, 0, f32_of(x(t48).fadd_m(rd::<f32>(pos, 0))));
     wr::<f32>(out, 4, f32_of(yy.fadd_m(rd::<f32>(pos, 4))));
@@ -435,131 +416,120 @@ pub fn get_corrected_world_door_position(
     out
 }
 
-/// `assoc.flags (+0x2E) |= 5; blendDelta (+0x1C) = -8.0`.
 fn fade_out(assoc: GPtr<u8>) {
     wr::<u8>(assoc, 0x2E, rd::<u8>(assoc, 0x2E) | 5);
     wr::<u32>(assoc, 0x1C, 0xC100_0000);
 }
 
-/// `CBmx::ProcessBunnyHop()` (0x6C0590). The hop anim 0xCE of the driver (association `a`):
-/// - not a player-driven player-status BMX: `a` fades out (flags |= 5, blendDelta -8);
-/// - pad +8 pressed while +0x38 and +0x10E are not, with timer +0x814 == 0.0: timer += time step,
-///   `a` = BlendAnimation(clump, group +0x640, 0xCE, 8.0), SetCurrentTime(0), flags bit 0 cleared;
-/// - timer > 0: pad +0x10E pressed -> timer = 0 (then fade out); else without `a` timer = 0 and
-///   return; with `a` (flags bit 0 clear): pad +8 held -> timer += step (clamped to 0x871514),
-///   SetCurrentTime(timer / 0x871514 * 0x871518); released -> when currentTime < 0x871518,
-///   SetCurrentTime((0x871518 - t) / 0x871518 * (length - 0x871518) + 0x871518), then speed
-///   (+0x24) = 0x871524, flags |= 1, finish callback LaunchBunnyHopCB(this);
-/// - timer <= 0: `a` fades out;
-/// then, with `a` blended above 0x858B8C: +0x49C = 0, the player's playerData +0x1C = 0, and unless
-/// +0x428 bit 5, +0x834 = 1 when any of the 4 wheel ratios (+0x710) is below 1.0.
-#[hook(addr = 0x6C0590, conv = thiscall, name = "CBmx::ProcessBunnyHop", expect = "53 55 56 57 8B F9", this = "CBmx")]
-pub fn bmx_process_bunny_hop(bk: Bike) {
-    let zero = g::<f32>(0x858B50).read();
-    let step = || g::<f32>(0xB7CB5C).read();
-    let mut assoc = GPtr::<u8>::NULL;
-    let driver = rd::<GPtr<u8>>(bk, 0x460);
-    if !driver.is_null() {
-        assoc = clump_get_association(rd::<GPtr<u8>>(driver, 0x18), 0xCE);
-    }
-    if rd::<u8>(bk, 0x36) & 0xF8 != 0
-        || rd::<GPtr<u8>>(bk, 0x460).is_null()
-        || ped_is_player(rd::<GPtr<u8>>(bk, 0x460)) == 0
-    {
-        if !assoc.is_null() {
-            fade_out(assoc);
+#[hook]
+impl Bike {
+    #[hook(addr = 0x6C0590, conv = thiscall, name = "CBmx::ProcessBunnyHop", expect = "53 55 56 57 8B F9", this = "CBmx")]
+    pub fn bmx_process_bunny_hop(self) {
+        let zero = ZERO.get();
+        let step = || g::<f32>(0xB7CB5C).read();
+        let mut assoc = GPtr::<u8>::NULL;
+        let driver: Ped = self.driver().get();
+        if !driver.is_null() {
+            assoc = clump_get_association(driver.rw_object().read(), 0xCE);
         }
-        return;
-    }
-    let pad = get_pad_from_player(rd::<GPtr<u8>>(bk, 0x460));
-    if rd::<u16>(pad, 8) != 0
-        && rd::<u16>(pad, 0x38) == 0
-        && rd::<u16>(pad, 0x10E) == 0
-        && !x(rd::<f32>(bk, 0x814)).fcom(x(zero)).test_parity(0x44)
-    {
-        let grp = rd::<u32>(bk, 0x640);
-        let drv = rd::<GPtr<u8>>(bk, 0x460);
-        wr::<f32>(bk, 0x814, f32_of(x(step()).fadd_m(rd::<f32>(bk, 0x814))));
-        assoc = blend_animation(rd::<GPtr<u8>>(drv, 0x18), grp, 0xCE, 8.0);
-        assoc_set_current_time(assoc, 0.0);
-        wr::<u8>(assoc, 0x2E, rd::<u8>(assoc, 0x2E) & 0xFE);
-    }
-    let mut fade = true;
-    if !jne_mask(x(rd::<f32>(bk, 0x814)), x(zero), 0x41) {
-        if rd::<u16>(pad, 0x10E) == 0 {
-            if assoc.is_null() {
-                wr::<u32>(bk, 0x814, 0);
-                return;
+        if self.info().status().get() != 0
+            || GPtr::<u8>::from(self.driver().read()).is_null()
+            || ped_is_player(GPtr::<u8>::from(self.driver().read())) == 0
+        {
+            if !assoc.is_null() {
+                fade_out(assoc);
             }
-            fade = false;
-            let flags = rd::<u8>(assoc, 0x2E);
-            if flags & 1 == 0 {
-                if rd::<u16>(pad, 8) != 0 {
-                    let max = g::<f32>(0x871514).read();
-                    let v = x(step()).fadd_m(rd::<f32>(bk, 0x814));
-                    wr::<f32>(bk, 0x814, f32_of(v));
-                    if !jne_mask(v, x(max), 0x41) {
-                        wr::<u32>(bk, 0x814, g::<u32>(0x871514).read());
-                    }
-                    let t = x(rd::<f32>(bk, 0x814))
-                        .fdiv_m(g::<f32>(0x871514).read())
-                        .fmul_m(g::<f32>(0x871518).read());
-                    assoc_set_current_time(assoc, f32_of(t));
-                } else {
-                    let c = g::<f32>(0x871518).read();
-                    if !x(rd::<f32>(assoc, 0x20)).fcom(x(c)).test_parity(0x05) {
-                        let hier = rd::<GPtr<u8>>(assoc, 0x14);
-                        let t = x(c).fsub_m(rd::<f32>(assoc, 0x20)).fdiv_m(c);
-                        let u = x(rd::<f32>(hier, 0x10)).fsub_m(c);
-                        let v = t.fmul(u).fadd_m(c);
-                        assoc_set_current_time(assoc, f32_of(v));
-                    }
-                    let speed = g::<u32>(0x871524).read();
-                    wr::<u8>(assoc, 0x2E, rd::<u8>(assoc, 0x2E) | 1);
-                    wr::<u32>(assoc, 0x24, speed);
-                    assoc_set_finish_callback(assoc, 0x6C_0390, bk.addr() as u32);
-                }
-            }
-        } else {
-            wr::<u32>(bk, 0x814, 0);
-        }
-    }
-    if fade {
-        if assoc.is_null() {
             return;
         }
-        fade_out(assoc);
-    }
-    if jne_mask(x(rd::<f32>(assoc, 0x18)), x(g::<f32>(0x858B8C).read()), 0x41) {
-        return;
-    }
-    wr::<u32>(bk, 0x49C, 0);
-    let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
-    wr::<u32>(pd, 0x1C, 0);
-    if rd::<u8>(bk, 0x428) & 0x20 != 0 {
-        return;
-    }
-    let one = g::<f32>(0x858624).read();
-    let below = |o: isize| !x(rd::<f32>(bk, o)).fcom(x(one)).test_parity(0x05);
-    if below(0x710) || below(0x714) || below(0x718) || below(0x71C) {
-        wr::<u8>(bk, 0x834, 1);
+        let pad = get_pad_from_player(GPtr::<u8>::from(self.driver().read()));
+        if rd::<u16>(pad, 8) != 0
+            && rd::<u16>(pad, 0x38) == 0
+            && rd::<u16>(pad, 0x10E) == 0
+            && !x(rd::<f32>(self.into(), 0x814)).fcom(x(zero)).test_parity(0x44)
+        {
+            let grp = rd::<u32>(self.into(), 0x640);
+            let drv: Ped = self.driver().get();
+            wr::<f32>(self.into(), 0x814, f32_of(x(step()).fadd_m(rd::<f32>(self.into(), 0x814))));
+            assoc = blend_animation(drv.rw_object().read(), grp, 0xCE, 8.0);
+            assoc_set_current_time(assoc, 0.0);
+            wr::<u8>(assoc, 0x2E, rd::<u8>(assoc, 0x2E) & 0xFE);
+        }
+        let mut fade = true;
+        if !jne_mask(x(rd::<f32>(self.into(), 0x814)), x(zero), 0x41) {
+            if rd::<u16>(pad, 0x10E) == 0 {
+                if assoc.is_null() {
+                    wr::<u32>(self.into(), 0x814, 0);
+                    return;
+                }
+                fade = false;
+                let flags = rd::<u8>(assoc, 0x2E);
+                if flags & 1 == 0 {
+                    if rd::<u16>(pad, 8) != 0 {
+                        let max = TWENTY_FIVE_871514.get();
+                        let v = x(step()).fadd_m(rd::<f32>(self.into(), 0x814));
+                        wr::<f32>(self.into(), 0x814, f32_of(v));
+                        if !jne_mask(v, x(max), 0x41) {
+                            wr::<u32>(self.into(), 0x814, g::<u32>(0x871514).read());
+                        }
+                        let t = x(rd::<f32>(self.into(), 0x814))
+                            .fdiv_m(TWENTY_FIVE_871514.get())
+                            .fmul_m(ZERO_POINT_2_871518.get());
+                        assoc_set_current_time(assoc, f32_of(t));
+                    } else {
+                        let c = ZERO_POINT_2_871518.get();
+                        if !x(rd::<f32>(assoc, 0x20)).fcom(x(c)).test_parity(0x05) {
+                            let hier = rd::<GPtr<u8>>(assoc, 0x14);
+                            let t = x(c).fsub_m(rd::<f32>(assoc, 0x20)).fdiv_m(c);
+                            let u = x(rd::<f32>(hier, 0x10)).fsub_m(c);
+                            let v = t.fmul(u).fadd_m(c);
+                            assoc_set_current_time(assoc, f32_of(v));
+                        }
+                        let speed = g::<u32>(0x871524).read();
+                        wr::<u8>(assoc, 0x2E, rd::<u8>(assoc, 0x2E) | 1);
+                        wr::<u32>(assoc, 0x24, speed);
+                        assoc_set_finish_callback(assoc, 0x6C_0390, self.ptr().addr() as u32);
+                    }
+                }
+            } else {
+                wr::<u32>(self.into(), 0x814, 0);
+            }
+        }
+        if fade {
+            if assoc.is_null() {
+                return;
+            }
+            fade_out(assoc);
+        }
+        if jne_mask(x(rd::<f32>(assoc, 0x18)), x(HALF.get()), 0x41) {
+            return;
+        }
+        self.gas_pedal().write(0.0);
+        let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
+        wr::<u32>(pd, 0x1C, 0);
+        if rd::<u8>(self.into(), 0x428) & 0x20 != 0 {
+            return;
+        }
+        let one = ONE.get();
+        let below = |o: isize| !x(rd::<f32>(self.into(), o)).fcom(x(one)).test_parity(0x05);
+        if below(0x710) || below(0x714) || below(0x718) || below(0x71C) {
+            wr::<u8>(self.into(), 0x834, 1);
+        }
     }
 }
 
 pub const HOOKS: &[HookReg] = &[
     HOOK_RIDE_ANIM_DATA_CONSTRUCTOR,
-    HOOK_SCALAR_DELETING_DESTRUCTOR,
-    HOOK_BMX_DESTRUCTOR,
-    HOOK_BMX_SCALAR_DELETING_DESTRUCTOR,
-    HOOK_PROCESS_DRIVING_ANIMS,
-    HOOK_RENDER,
-    HOOK_CALCULATE_LEAN_MATRIX,
-    HOOK_BMX_PROCESS_CONTROL,
-    HOOK_PROCESS_CONTROL_COLLISION_CHECK,
-    HOOK_BMX_CONSTRUCTOR,
+    HOOK_BIKE_SCALAR_DELETING_DESTRUCTOR,
+    HOOK_BIKE_BMX_DESTRUCTOR,
+    HOOK_BIKE_BMX_SCALAR_DELETING_DESTRUCTOR,
+    HOOK_BIKE_PROCESS_DRIVING_ANIMS,
+    HOOK_BIKE_RENDER,
+    HOOK_BIKE_CALCULATE_LEAN_MATRIX,
+    HOOK_BIKE_BMX_PROCESS_CONTROL,
+    HOOK_BIKE_PROCESS_CONTROL_COLLISION_CHECK,
+    HOOK_BIKE_BMX_CONSTRUCTOR,
     HOOK_GET_CORRECTED_WORLD_DOOR_POSITION,
-    HOOK_BMX_PROCESS_BUNNY_HOP,
+    HOOK_BIKE_BMX_PROCESS_BUNNY_HOP,
 ];
 
-/// This module's globals (replace with a `sa_core::globals! { list GLOBALS; ... }` block when it gets some).
 pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];

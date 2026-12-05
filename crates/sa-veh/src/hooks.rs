@@ -39,16 +39,13 @@ pub const MODULES: &[&[HookReg]] = &[
     handling2::HOOKS,
     enterexit2::HOOKS,
     checks2::HOOKS,
-    // WRITER-MVP-C (unverified batches)
     crate::mvpc_veh1::HOOKS,
-    // WRITER-MVP-E (unverified batches)
     crate::mvpe_veh1::HOOKS,
     mvpb_a1::HOOKS,
     mvpb_a2::HOOKS,
     mvpb_a3::HOOKS,
     mvpb_a4::HOOKS,
     mvpb_a5::HOOKS,
-    // WRITER-MVP-F (unverified batches)
     crate::vehicle_collision_anims::HOOKS,
     crate::vehicle_pre_collision::HOOKS,
     mvpd_v1::HOOKS,
@@ -59,10 +56,8 @@ pub const MODULES: &[&[HookReg]] = &[
     mvpd_v6::HOOKS,
     mvpd_v7::HOOKS,
     crate::heli_cone::HOOKS,
-    // WRITER-VEH-BIG (unverified batches)
     crate::automobile_control::HOOKS,
     crate::fire_truck::HOOKS,
-    // FRONTIER-2 lane B
     crate::frontier_b::HOOKS,
     crate::replay_vehicle::HOOKS,
     crate::automobile_wheels::HOOKS,
@@ -78,22 +73,17 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::bike_control::HOOKS,
     crate::bike_render::HOOKS,
     crate::generated::HOOKS,
-    // STD-12 (unverified batches)
     crate::automobile_random_damage::HOOKS,
     crate::bike_fix_hands::HOOKS,
     crate::vehicle_damage_react::HOOKS,
     crate::float_pow::HOOKS,
-    // STD-12 (unverified batches)
     crate::car_enter_quit::HOOKS,
     crate::bike_rider_anims::HOOKS,
-    // WRITER-NATIVE
     crate::vehicle_collision_particles::HOOKS,
-    // STD-14 (unverified batches)
     crate::car_door_positions::HOOKS,
     crate::vehicle_process_open_door::HOOKS,
     crate::bike_knock_off_rider::HOOKS,
     crate::car_enter_stealable::HOOKS,
-    // PORT-VEH-3 (unverified batches)
     crate::vehicle_suspension_nodes::HOOKS,
     crate::vehicle_part_damage::HOOKS,
     crate::train_stations::HOOKS,
@@ -105,7 +95,6 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::special_vehicle_control::HOOKS,
     crate::vehicle_kill_entering_peds::HOOKS,
     crate::vehicle_soft_ground::HOOKS,
-    // PORT-VEH-4
     crate::automobile_nitrous::HOOKS,
     crate::boat_pre_render::HOOKS,
     crate::heli_pre_render::HOOKS,
@@ -132,31 +121,25 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::stored_car_restore::HOOKS,
     crate::vehicle_can_ped_enter::HOOKS,
     crate::recording_start::HOOKS,
-    // FRONTIER-2
     crate::trailer_susp::HOOKS,
     crate::moving_collision::HOOKS,
     crate::bike_burst_tyre::HOOKS,
     crate::trailer_ai::HOOKS,
     crate::inflict_damage::HOOKS,
-    // FRONTIER-2 turn 2, lane B
     crate::frontier_b2::HOOKS,
     crate::frontier_b2_veh::HOOKS,
     crate::frontier_b2_veh2::HOOKS,
-    // FRONTIER-2 turn 3, lane B
     crate::frontier_b3_veh::HOOKS,
-    // FRONTIER-2 turn 4, lane B
     crate::frontier_b4_heli::HOOKS,
     crate::frontier_b4_veh::HOOKS,
     crate::flying_control::HOOKS,
     crate::plane_flying::HOOKS,
     crate::boat_control::HOOKS,
     crate::boat_physics::HOOKS,
-    // FRONTIER-2 turn 10, lane B
     crate::monster_truck::HOOKS,
     crate::vehicle_tow_link::HOOKS,
     crate::vehicle_guns::HOOKS,
     crate::tank_control::HOOKS,
-    // FRONTIER-2 turn 11, lane B
     crate::harvester::HOOKS,
     crate::rcbandit::HOOKS,
 ];
@@ -211,6 +194,8 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::train_control::GLOBALS,
     crate::bike_control::GLOBALS,
     crate::bike_render::GLOBALS,
+    damage::GLOBALS,
+    crate::rdata::GLOBALS,
 ];
 
 use sa_core::hooks::total;

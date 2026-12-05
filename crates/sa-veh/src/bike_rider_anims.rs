@@ -1,4 +1,4 @@
-//! `CBike::ProcessRiderAnims` (0x6B7280, batch `writerq-veh-1`): the rider's lean / pitch anims, the stop and
+//! `CBike::ProcessRiderAnims` (0x6B7280): the rider's lean / pitch anims, the stop and
 //! wheelie anims and the knock-off checks of a bike (or quad) rider. Not reversed in gta-reversed; ported from the
 //! 1.0 US bytes. Every x87 value kept on the register stack is an `X87`, every value stored to the frame an `f32`.
 //! Unverified (docs/verify/HOWTO.md).
@@ -9,6 +9,7 @@
     clippy::many_single_char_names
 )]
 
+use crate::rdata::{HALF, ONE, ONE_OVER_32767, SIX_871338, THREE_POINT_5, ZERO_POINT_02, ZERO_POINT_3_871358, ZERO_POINT_56, ZERO_POINT_6};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -27,11 +28,8 @@ use sa_core::bindings::clump_get_association;
 use sa_core::bindings::rt_quat_rotate;
 use sa_world::bindings::anim_blend_animation as blend_animation;
 
-/// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
-/// `CTimer::ms_fTimeStepNonClipped`
 const TIME_STEP_NC: usize = 0xB7CB58;
-/// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 
 use sa_core::field::rdf as rf;
@@ -40,17 +38,14 @@ fn z0() -> X87 {
     X87::zero()
 }
 
-/// `fld v; fcomp m; fnstsw; test ah, mask` then `jp` taken.
 fn jp(v: f32, m: f32, mask: u8) -> bool {
     x(v).fcom(x(m)).test_parity(mask)
 }
 
-/// `fld v; fcomp m; fnstsw; test ah, mask` then `jne` taken.
 fn jne(v: f32, m: f32, mask: u8) -> bool {
     x(v).fcom(x(m)).test_any(mask)
 }
 
-/// `_CIpow(base, exp)` (0x822130) with base in ST1 and the exponent in ST0.
 fn pow(base: f32, exp: f32) -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(
         0x822130,
@@ -59,9 +54,6 @@ fn pow(base: f32, exp: f32) -> X87 {
     ))
 }
 
-/// The knock-off events: one `CEventKnockOffBike` (impact (0, 0, 1), type 0x36, direction 2, "is rider" 1) for the
-/// rider, and when the vehicle's +0x464 is set and is not the rider, one ("is rider" 0) for that ped; each added to the
-/// ped's event group (intelligence +0x68) and destroyed.
 fn knock_off(rider: GPtr<u8>, veh: GPtr<u8>) {
     let mut ev = [0u32; 0x40 / 4];
     let mut impact = [0f32, 0.0, 1.0];
@@ -106,7 +98,6 @@ fn knock_off(rider: GPtr<u8>, veh: GPtr<u8>) {
     kob_dtor(evp);
 }
 
-/// `assoc` blended in with `delta` unless it is fully blended (amount not below 1) or already blending in (delta above 0).
 fn blend_in(assoc: GPtr<u8>, clump: GPtr<u8>, group: u32, id: u32, delta: f32) -> GPtr<u8> {
     if !assoc.is_null() && (jp(rf(assoc, 0x18), 1.0, 0x05) || jp(rf(assoc, 0x1C), 0.0, 0x41)) {
         return assoc;
@@ -114,11 +105,10 @@ fn blend_in(assoc: GPtr<u8>, clump: GPtr<u8>, group: u32, id: u32, delta: f32) -
     blend_animation(clump, group, id, f32::from_bits(delta.to_bits()))
 }
 
-/// `blend = f32(blend - min(timeStepNC * 0.02 * delta + amount, blend))` (the register value is replaced by `blend`
-/// when `blend` is below it).
+/// (the register value is replaced by `blend` when `blend` is below it).
 fn take_blend(assoc: GPtr<u8>, blend: f32) -> f32 {
     let mut v = x(g::<f32>(TIME_STEP_NC).read())
-        .fmul_m(0.02)
+        .fmul_m(ZERO_POINT_02.get())
         .fmul_m(rf(assoc, 0x1C))
         .fadd_m(rf(assoc, 0x18));
     if !x(blend).fcom(v).test_parity(0x05) {
@@ -127,8 +117,9 @@ fn take_blend(assoc: GPtr<u8>, blend: f32) -> f32 {
     x(blend).fsub(v).to_f32()
 }
 
-/// One lean / pitch anim pair: the positive anim gets `amount` and the time `len * v`, the other amount 0; for `v`
-/// below 0 (or unordered) the negative anim gets `amount` and the time `-(len * v)`. Both lose flag bit 0 of +0x2E.
+/// One lean / pitch anim pair: the positive anim gets `amount` and the time `len * v`, the other
+/// amount 0; for `v` below 0 (or unordered) the negative anim gets `amount` and the time `-(len *
+/// v)`.
 fn set_pair(pos: GPtr<u8>, neg: GPtr<u8>, v: f32, amount: f32) {
     let (on, off, t) = if jne(v, 0.0, 0x01) {
         (neg, pos, x(rf(rd::<GPtr<u8>>(neg, 0x14), 0x10)).fmul_m(v).fchs())
@@ -141,39 +132,21 @@ fn set_pair(pos: GPtr<u8>, neg: GPtr<u8>, v: f32, amount: f32) {
     wr::<u32>(off, 0x18, 0);
 }
 
-/// `CBike::ProcessRiderAnims(CPed* rider, CVehicle* vehicle, CRideAnimData* ride, tBikeHandlingData* handling,
-/// int16)` (0x6B7280, cdecl, SEH frame for the stack events). x87.
+/// x87.
 ///
-/// Vehicle type (+0x590) 9: bike = vehicle, wheelie state = byte +0x804; type 0: quad = vehicle, state = byte +0x960.
-/// Associations 0xC4/0xC5 (lean), 0xC3 (stop), 0xC7/0xC6 (pitch, player only), 0xC8 (back), the first of
-/// 0xCA/0xCB/0xCC (still). fwd = f32((ms.z*f.z + ms.y*f.y) + ms.x*f.x) (move speed · forward). Subtype (+0x594) 10 with
-/// the 0xC8 or the still anim: byte +0x7B5 = 0. Turn speed |w|² above ((skill + 1) * 0.3)² → knock off.
+/// Fwd = f32((ms.z*f.z + ms.y*f.y) + ms.x*f.x) (move speed · forward). Turn speed |w|² above
+/// ((skill + 1) * 0.3)² → knock off.
 ///
-/// No still anim and |fwd| below 0.02: the stop anim blended in (group `ride[0]`, delta 2). Else fwd below 0: with
-/// s = (skill + 1) * 3.5 (doubled for subtype 2) times handling +0x8C above fwd, a wheelie state above 0, or forward
-/// z (+0x28) below -0.5 within 100 ms of the vehicle's collision time (+0x3C) → knock off. Otherwise a negative steer
-/// (+0x49C) with 1.5 * handling +0x8C below fwd blends in the back anim (delta 4); else a player whose fwd is below
-/// that marks the lean control -1. Stop / back anims not already fading out get delta -4.
+/// No still anim and |fwd| below 0.02: the stop anim blended in (group `ride[0]`, delta 2).
+/// Otherwise a negative steer (+0x49C) with 1.5 * handling +0x8C below fwd blends in the back anim
+/// (delta 4); else a player whose fwd is below that marks the lean control -1. Stop / back anims
+/// not already fading out get delta -4.
 ///
-/// blend = 1 - min(1, timeStepNC*0.02*delta + amount of the stop anim), then less the same of the still and the back
-/// anims (each clamped to blend). Lean target = f32(ride[+8] / handling[+0x18]) clamped to [-1, 1], 0 under the -1
-/// control; ride[+0x14] = (1 - p)*target + p*ride[+0x14] with p = 0.86^timeStep (`_CIpow`).
+/// Blend = 1 - min(1, timeStepNC*0.02*delta + amount of the stop anim), then less the same of the
+/// still and the back anims (each clamped to blend).
 ///
-/// Pitch control (player with no vehicle +0x464, control not -1): starts at ride[+0x10]; the bike's +0x614 bit 7 is
-/// cleared, then set for a wheelie (front wheel ratios +0x730/+0x734 off the ground, forward z above 0, a rear ratio
-/// above 0: handling +0x2C - z below half of +0x2C) or a stoppie (rear off, forward z below 0, a front ratio above 0:
-/// +0x30 - z above 0.6 * +0x30, the bit only). A quad checks its +0x7F4..+0x800 ratios the same way (wheelie only).
-/// A wheelie with +0x2C - z below 0.15 raises the control to at least 0.25; else gas (+0x4A0) above 0.5 at fwd above
-/// 0.01 raises it to at least 0.1; else brake (+0x49C) above 0.5 with the control not above 0 and 0.3 * handling
-/// +0x88 above fwd lowers it to at most -0.3. With |target| above 0.3 the control is scaled by
-/// max(0, 1 - (|t| - 0.3) / (0.56 - 0.3)). ride[+0x18] = (1 - p)*control + p*ride[+0x18], p = 0.89^timeStep (0 for a
-/// non-player). Otherwise the control is 0 and the bike's bit 7 is cleared.
-///
-/// Anim weights: |ride+0x14| above 0.56 or a non-player: lean blend, pitch 0; |ride+0x18| above 0.56: pitch blend, lean
-/// 0; else the normalised (lean, pitch) magnitudes (when the length exceeds 0.01; else the raw magnitudes) times blend.
-/// Player: pitch anims 0xC7 (forward) / 0xC6 (backward) added when missing and set by `set_pair`; then the lean anims
-/// 0xC5 (right) / 0xC4 (left). fwd above 0.3: the rider's frame quaternion ([+0x490] -> +0x10) is rotated about x then
-/// y by `rand()`-picked angles in [-6 fwd, 6 fwd] (combine 2), and ped flag 0x4000 of +0x470 is set.
+/// With |target| above 0.3 the control is scaled by max(0, 1 - (|t| - 0.3) / (0.56 - 0.3)).
+/// Otherwise the control is 0 and the bike's bit 7 is cleared.
 #[hook(addr = 0x6B7280, conv = cdecl, name = "CBike::ProcessRiderAnims", expect = "6A FF 68 99 82 84 00",
        unverified = "writerq-veh-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "driving",
        note = "rand sites 0x6B7EDD / 0x6B7F28; `_CIpow` 0x822130 via x87_binary; knock-off events on the Rust stack")]
@@ -229,7 +202,7 @@ pub fn bike_process_rider_anims(
         wr::<u8>(veh, 0x7B5, 0);
     }
     let t = X87::from_f64_exact(ped_get_bike_riding_skill(rider))
-        .fadd_m(1.0)
+        .fadd_m(ONE.get())
         .fmul_m(0.3);
     let (wx, wy, wz) = (x(rf(veh, 0x50)), x(rf(veh, 0x54)), x(rf(veh, 0x58)));
     let w2 = wx.fmul(wx).fadd(wy.fmul(wy)).fadd(wz.fmul(wz));
@@ -244,8 +217,8 @@ pub fn bike_process_rider_anims(
         }
         if !jp(fwd, 0.0, 0x05) {
             let mut s = X87::from_f64_exact(ped_get_bike_riding_skill(rider))
-                .fadd_m(1.0)
-                .fmul_m(3.5);
+                .fadd_m(ONE.get())
+                .fmul_m(THREE_POINT_5.get());
             if rd::<u32>(veh, 0x594) == 2 {
                 s = s.fadd(s);
             }
@@ -276,7 +249,7 @@ pub fn bike_process_rider_anims(
 
     if !a_c3.is_null() {
         let mut v = x(g::<f32>(TIME_STEP_NC).read())
-            .fmul_m(0.02)
+            .fmul_m(ZERO_POINT_02.get())
             .fmul_m(rf(a_c3, 0x1C))
             .fadd_m(rf(a_c3, 0x18));
         if !X87::one().fcom(v).test_parity(0x05) {
@@ -323,7 +296,7 @@ pub fn bike_process_rider_anims(
                 && (pos(0x738) || !x(rf(bike, 0x73C)).fcom(X87::zero()).test_any(0x41))
             {
                 let a = x(rf(handling, 0x2C)).fsub_m(fz());
-                let half = x(rf(handling, 0x2C)).fmul_m(0.5);
+                let half = x(rf(handling, 0x2C)).fmul_m(HALF.get());
                 if !a.fcom(half).test_parity(0x05) {
                     cl |= 0x80;
                     wr::<u8>(bike, 0x614, cl);
@@ -335,7 +308,7 @@ pub fn bike_process_rider_anims(
                 && (pos(0x730) || pos(0x734))
             {
                 let a = x(rf(handling, 0x30)).fsub_m(fz());
-                let lim = x(rf(handling, 0x30)).fmul_m(0.6);
+                let lim = x(rf(handling, 0x30)).fmul_m(ZERO_POINT_6.get());
                 if !lim.fcom(a).test_parity(0x05) {
                     wr::<u8>(bike, 0x614, cl | 0x80);
                 }
@@ -370,7 +343,7 @@ pub fn bike_process_rider_anims(
         }
         let l = x(target).fabs();
         if !l.fcom(x(0.3)).test_any(0x41) {
-            let mut f = l.fsub_m(0.3).fdiv(x(0.56).fsub_m(0.3)).fsubr(X87::one());
+            let mut f = l.fsub_m(ZERO_POINT_3_871358.get()).fdiv(x(ZERO_POINT_56.get()).fsub_m(ZERO_POINT_3_871358.get())).fsubr(X87::one());
             if !z0().fcom(f).test_any(0x41) {
                 f = z0();
             }
@@ -394,9 +367,9 @@ pub fn bike_process_rider_anims(
 
     let (r14, r18) = (rf(ride, 0x14), rf(ride, 0x18));
     // (pitch weight, lean weight) before the blend.
-    let (wp, wl) = if !x(r14).fabs().fcom(x(0.56)).test_any(0x41) || !is_player {
+    let (wp, wl) = if !x(r14).fabs().fcom(x(ZERO_POINT_56.get())).test_any(0x41) || !is_player {
         (z0(), X87::one())
-    } else if !x(r18).fabs().fcom(x(0.56)).test_any(0x41) {
+    } else if !x(r18).fabs().fcom(x(ZERO_POINT_56.get())).test_any(0x41) {
         (X87::one(), z0())
     } else {
         let b = x(r18);
@@ -434,10 +407,10 @@ pub fn bike_process_rider_anims(
     if !jne(fwd, 0.3, 0x41) {
         let q = rd::<GPtr<u8>>(rd::<GPtr<u8>>(rider, 0x490), 0x10);
         for (site, axis) in [(0x6B_7EDD_u32, 0x8D232C_u32), (0x6B_7F28, 0x8D2338)] {
-            let hi = x(6.0).fmul_m(fwd);
+            let hi = x(SIX_871338.get()).fmul_m(fwd);
             let hi_f = hi.to_f32();
             let lo = hi.fchs().to_f32();
-            let r = xi(rand_at(site)).fmul_m(f32::from_bits(0x3800_0100));
+            let r = xi(rand_at(site)).fmul_m(ONE_OVER_32767.get());
             let angle = x(hi_f).fsub_m(lo).fmul(r).fadd_m(lo).to_f32();
             rt_quat_rotate(q, GPtr::from_addr(axis as usize), f32::from_bits(angle.to_bits()), 2);
         }

@@ -1,8 +1,14 @@
-//! FRONTIER-2 turn 6, lane B (batch `frontier2-b15`): the plane's per-frame flight and render bodies,
+//! The plane's per-frame flight and render bodies,
 //! `CPlane::ProcessFlyingCarStuff` (0x6CB7C0) and `CPlane::PreRender` (0x6C94A0). Ported from the 1.0 US bytes
 //! (gta-reversed only calls the original); docs/re/specs/VEH/CPlane.md was a reading aid (where it differs, the bytes
 //! win: the Hydra's hover call passes `-leftRight`, not `-upDown`). Unverified (docs/verify/HOWTO.md).
 
+use sa_core::views::{PhysicalFlags};
+use crate::rdata::{HALF, MINUS_ONE, ONE, ONE_THOUSAND, QUARTER, SIX_THOUSAND_FOUR_HUNDRED, TEN, THIRTY_TWO, THREE, THREE_QUARTERS, TWO_PI, ZERO, ZERO_POINT_001, ZERO_POINT_003, ZERO_POINT_02, ZERO_POINT_03_871928, ZERO_POINT_04, ZERO_POINT_1, ZERO_POINT_15, ZERO_POINT_20000005, ZERO_POINT_3_871924, ZERO_POINT_9, ZERO_POINT_95};
+use sa_core::views::{MatrixLink};
+use sa_core::view::View;
+use crate::views::{Plane};
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::field::v3_ptr as vp;
 use sa_core::mem::GPtr;
@@ -43,32 +49,27 @@ use sa_core::field::gf;
 use sa_pop::carctrl3::time_step as ts;
 
 orig! {
-    /// `CPlaceable::GetRoll()` (0x420B30; ST0)
     fn placeable_get_roll(p: GPtr<u8>) -> X87 = reg("args = ecx") 0x420B30 => sa_world::world::entity::get_roll;
-    /// virtual (vtable +0x114) of `CAutomobile`: `DoHoverSuspensionRatios`
     fn v_slot_114(v: GPtr<u8>) = thiscall vslot 0x114 => unported;
-    /// `CVehicleModelInfo::GetOriginalCompPosition(CVector& out, int32 component)` (0x4C7DD0, AL)
     fn get_original_comp_position(mi: GPtr<u8>, out: GPtr<u8>, comp: i32) -> u8 = thiscall 0x4C7DD0 => unported;
 }
 
-/// `fild dword` of a value the original then fixes up with `+ 4294967296.0` when negative: the u32 as a float.
+/// Of a value the original then fixes up with `+ 4294967296.0` when negative: the u32 as a float.
 fn xu(v: u32) -> X87 {
     X87::from_f64_exact(f64::from(v))
 }
-/// `((hi - lo) * r) + lo` with `lo` and `hi` as the f32 the original keeps in its locals.
+/// With `lo` and `hi` as the f32 the original keeps in its locals.
 fn lerp(hi: f32, lo: f32, r: X87) -> X87 {
     x(hi).fsub_m(lo).fmul(r).fadd_m(lo)
 }
 
-/// The damaged-surface step of one control value (rudder +0x988, elevators +0x98C, ailerons +0x990): the value is
-/// damped by `status * 0.2` and jittered by `R(hi) * status^2 * ts * SF`; the matching bouncing panel's y offset
-/// jitters by `R(hi2)` likewise and the copy passed to `FlyingControl` moves by `10 * panel.rot.y` (added for comp 19).
 struct Surface {
     field: isize,
     hi: usize,
     hi2: usize,
     ten: usize,
-    /// `fild` of the status rounded through the f32 slot first (rudder) or kept extended (elevators, ailerons)
+    /// Of the status rounded through the f32 slot first (rudder) or kept extended (elevators,
+    /// ailerons)
     rounded_damp: bool,
     site: u32,
     site2: u32,
@@ -78,9 +79,9 @@ struct Surface {
 fn surface(this: GPtr<u8>, s: &Surface, st: i32, comp: u32, pi: i32, sf: f32, copy: &mut f32) {
     let stf = xi(st);
     let damp = if s.rounded_damp {
-        x(1.0).fsub_m(f32_of(stf.fmul_m(f32::from_bits(0x3E4C_CCCD))))
+        x(ONE.get()).fsub_m(f32_of(stf.fmul_m(f32::from_bits(0x3E4C_CCCD))))
     } else {
-        stf.fmul_m(f32::from_bits(0x3E4C_CCCD)).fsubr_m(1.0)
+        stf.fmul_m(f32::from_bits(0x3E4C_CCCD)).fsubr_m(ONE.get())
     };
     wr::<f32>(this, s.field, f32_of(damp.fmul_m(rd::<f32>(this, s.field))));
     let hi = gf(s.hi);
@@ -110,9 +111,6 @@ const ELEVATOR: Surface =
 const AILERON: Surface =
     Surface { field: 0x990, hi: 0x8D_3428, hi2: 0x8D_3424, ten: 0x8D_3420, rounded_damp: false, site: 0x6C_BD37, site2: 0x6C_BDA5 };
 
-/// One smoke puff from damaged component `comp` (0x6CBE20-0x6CC0D4): not while drowning; below speed factor 0.3 only
-/// one frame in eight; beyond 80 m of the camera only for the player's plane; at the component frame's position, with
-/// the move speed * 12.5 jittered by 0.9..1.1 per axis, a random life and a position jitter of `R(smoke)`.
 fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
     if rd::<u8>(this, 0x42B) & 0x40 != 0 {
         return;
@@ -148,7 +146,7 @@ fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
         f32_of(x(f32_of(x(rd::<f32>(this, 0x4C)).fmul_m(q))).fmul_m(k50)),
     ];
     for (i, site) in [0x6C_BF80u32, 0x6C_BFA7, 0x6C_BFCE].into_iter().enumerate() {
-        let j = rand01(site).fmul_m(f32::from_bits(0x3E4C_CCD0)).fadd_m(f32::from_bits(0x3F66_6666));
+        let j = rand01(site).fmul_m(ZERO_POINT_20000005.get()).fadd_m(ZERO_POINT_9.get());
         vel[i] = f32_of(j.fmul_m(vel[i]));
     }
     wr::<f32>(mp, 0x18, f32_of(rand01(0x6C_BFF5)));
@@ -161,174 +159,171 @@ fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
     fx_add_particle(fx, vp(&mut p), vp(&mut vel), 0, mp, 0xBF80_0000, f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
 }
 
-/// `CPlane::ProcessFlyingCarStuff()` (0x6CB7C0, vtable +0x110). Nothing for a time step `<= 0`. The damage wave
-/// counter +0x9D0 advances by a random 0.25..1.75 (`PLANE_DAMAGE_WAVE_COUNTER_VAR`) times the frame's milliseconds;
-/// the speed factor is `min(|moveSpeed| * 3, 1)`. A player plane under 250 health loses both static propellers and
-/// skews its control copies by the roll. Except for the RC Baron (464) every damaged component 12..24 with a frame
-/// then disturbs its control (propellers: the throttle by a sine of the wave; rudder / elevators / ailerons: see
-/// [`surface`]) and may puff smoke ([`smoke_puff`]). Not driven (status other than 0 / 3 / 8): the propeller runs down
-/// (the engine is switched off when it stops). Driven: the propeller speed +0x9C4 approaches the target of the throttle
-/// (cut near the ceiling for the player / remote plane, which also pushes the throttle down), stops when drowning; then
-/// `FlyingControl` (RC Baron model 1; the Hydra in hover with the Hunter's flying handling: model 6; else model 3)
-/// while the engine runs and the plane turns its propeller or moves.
-#[hook(addr = 0x6CB7C0, conv = thiscall, name = "CPlane::ProcessFlyingCarStuff", this = "CPlane", expect = "D9 05 5C CB B7 00 81 EC 98 00 00 00",
-       route = "L2", hazards = "x87-transcendental,heap-writes",
-       note = "FSIN of the damage wave, FSQRT of the speed; rand at_site 0x6CB805 .. 0x6CC083 (16 sites); adds smoke particles")]
-pub fn plane_process_flying_car_stuff(this: GPtr<u8>) {
-    if le_or_nan(x(ts()), x(0.0)) && !x(ts()).is_nan() {
-        return;
-    }
-    // damage wave
-    let var = gf(0x8D_33E0);
-    let hi = f32_of(x(var).fadd(X87::from_f64_exact(1.0)));
-    let lo = f32_of(x(1.0).fsub_m(var));
-    let r = rand01(0x6C_B805);
-    let v = lerp(hi, lo, r);
-    let n = ftol32(x(ts()).fmul_m(f32::from_bits(0x3CA3_D70A)).fmul_m(1000.0));
-    let add = ftol32(v.fmul(xu(n as u32)));
-    wr::<i32>(this, 0x9D0, rd::<i32>(this, 0x9D0).wrapping_add(add));
-    // speed factor
-    let m3 = speed_sq(this).fsqrt().fmul_m(3.0);
-    let sf = if gt(m3, x(1.0)) { 1.0 } else { f32_of(speed_sq(this).fsqrt().fmul_m(3.0)) };
-    let mut c_skid = rd::<f32>(this, 0x988);
-    let mut c_ud = rd::<f32>(this, 0x98C);
-    let mut c_lr = rd::<f32>(this, 0x990);
-    if lt(x(rd::<f32>(this, 0x4C0)), x(250.0)) && rd::<u8>(this, 0x36) & 0xF8 == 0 {
-        let dm = this.byte_add(0x5A0);
-        set_aeroplane_comp_status(dm, 0xC, 2);
-        set_aeroplane_comp_status(dm, 0xD, 2);
-        c_skid = f32_of(x(c_skid).fadd_m(0.5));
-        if lt(placeable_get_roll(this).fabs(), x(f32::from_bits(0x4016_CBE4))) {
-            c_lr = f32_of(x(c_lr).fadd_m(0.75));
-        }
-        if gt(placeable_get_roll(this).fabs(), x(f32::from_bits(0x3FC9_0FDB))) {
-            c_ud = f32_of(x(c_ud).fadd_m(0.5));
-        }
-    }
-    if rd::<u16>(this, 0x22) != 0x1D0 {
-        for comp in 12u32..25 {
-            let st = get_aeroplane_comp_status(this.byte_add(0x5A0), comp) as i32;
-            if rd::<u32>(this, 0x648 + comp as isize * 4) == 0 || st <= 0 {
-                continue;
-            }
-            let pi = (0..4).find(|&i| i32::from(rd::<i16>(this, 0x6AC + i * 0x20)) == comp as i32).map_or(-1, |i| i as i32);
-            let smoke: X87 = match comp {
-                12..=15 => {
-                    if gt(x(rd::<f32>(this, 0x994)), x(0.0)) {
-                        let k = gf(0x8D_344C);
-                        let ahi = f32_of(x(k).fadd_m(1.0));
-                        let alo = f32_of(x(1.0).fsub_m(k));
-                        let r = rand01(0x6C_BA2D);
-                        let stf = xi(st);
-                        let ang = xu(rd::<u32>(this, 0x9D0)).fmul_m(f32::from_bits(0x40C9_0FDB)).fdiv(xu(g::<u32>(0x8D_3448).read()));
-                        let s = ang.fsin().fsub_m(1.0);
-                        let a = lerp(ahi, alo, r).fmul(s).fmul(stf).fmul(stf).fmul_m(ts()).fmul_m(gf(0x8D_3444));
-                        wr::<f32>(this, 0x994, f32_of(a.fadd_m(rd::<f32>(this, 0x994))));
-                    }
-                    xi(st).fmul_m(0.5)
-                }
-                16 => {
-                    surface(this, &RUDDER, st, comp, pi, sf, &mut c_skid);
-                    x(f32_of(xi(st).fmul_m(f32::from_bits(0x3E4C_CCCD))))
-                }
-                17 | 18 => {
-                    surface(this, &ELEVATOR, st, comp, pi, sf, &mut c_ud);
-                    x(f32_of(xi(st))).fmul_m(f32::from_bits(0x3E19_999A))
-                }
-                19 | 20 => {
-                    surface(this, &AILERON, st, comp, pi, sf, &mut c_lr);
-                    x(f32_of(xi(st))).fmul_m(0.25)
-                }
-                _ => continue,
-            };
-            if le_or_nan(smoke, x(0.0)) {
-                continue;
-            }
-            smoke_puff(this, comp, f32_of(smoke), sf);
-        }
-    }
-    let status = rd::<u8>(this, 0x36) >> 3;
-    if status != 0 && status != 8 && status != 3 {
-        let thr = f32_of(x(ts()).fmul_m(f32::from_bits(0x3A83_126F)));
-        if le_or_nan(x(rd::<f32>(this, 0x9C4)), x(thr)) {
-            wr::<u32>(this, 0x9C4, 0);
-            wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xEF);
+#[hook]
+impl Plane {
+    /// Nothing for a time step `<= 0`. Except for the RC Baron (464) every damaged component 12..24
+    /// with a frame then disturbs its control (propellers: the throttle by a sine of the wave;
+    /// rudder / elevators / ailerons: see [`surface`]) and may puff smoke ([`smoke_puff`]). Not
+    /// driven (status other than 0 / 3 / 8): the propeller runs down (the engine is switched off
+    /// when it stops).
+    #[hook(addr = 0x6CB7C0, conv = thiscall, name = "CPlane::ProcessFlyingCarStuff", this = "CPlane", expect = "D9 05 5C CB B7 00 81 EC 98 00 00 00",
+           route = "L2", hazards = "x87-transcendental,heap-writes",
+           note = "FSIN of the damage wave, FSQRT of the speed; rand at_site 0x6CB805 .. 0x6CC083 (16 sites); adds smoke particles")]
+    pub fn process_flying_car_stuff(self) {
+        if le_or_nan(x(ts()), x(ZERO.get())) && !x(ts()).is_nan() {
             return;
         }
-        let dec = if le_or_nan(x(rd::<f32>(this, 0x9C4)), x(gf(0x8D_33D0))) {
-            x(thr)
-        } else {
-            x(ts()).fmul_m(f32::from_bits(0x3B44_9BA6))
-        };
-        wr::<u8>(this, 0xB8, 0);
-        wr::<f32>(this, 0x9C4, f32_of(x(rd::<f32>(this, 0x9C4)).fsub(dec)));
-        return;
-    }
-    let std = gf(0x8D_33D0);
-    let mut target = std;
-    let accel = x(rd::<f32>(this, 0x994));
-    if gt(accel, x(0.0)) {
-        target = f32_of(x(gf(0x8D_33D4)).fsub_m(std).fmul_m(rd::<f32>(this, 0x994)).fadd_m(std));
-    } else if lt(accel, x(0.0)) {
-        target = f32_of(x(std).fsub_m(gf(0x8D_33CC)).fmul_m(rd::<f32>(this, 0x994)).fadd_m(std));
-    }
-    if status == 0 || status == 8 {
-        let fm = if rd::<u16>(this, 0x22) != 0x1D0 { 3 } else { 1 };
-        if gt(height_above_ceiling(this, pos_z(this), fm), x(0.0)) {
-            let mut h = height_above_ceiling(this, pos_z(this), fm).fmul_m(f32::from_bits(0x3CA3_D70A));
-            if !le_or_nan(x(0.0), h) {
-                h = x(0.0);
+        // damage wave
+        let var = gf(0x8D_33E0);
+        let hi = f32_of(x(var).fadd(X87::from_f64_exact(1.0)));
+        let lo = f32_of(x(ONE.get()).fsub_m(var));
+        let r = rand01(0x6C_B805);
+        let v = lerp(hi, lo, r);
+        let n = ftol32(x(ts()).fmul_m(ZERO_POINT_02.get()).fmul_m(ONE_THOUSAND.get()));
+        let add = ftol32(v.fmul(xu(n as u32)));
+        self.plane_damage_wave().write(self.plane_damage_wave().read().wrapping_add(add));
+        // speed factor
+        let m3 = speed_sq(self.into()).fsqrt().fmul_m(THREE.get());
+        let sf = if gt(m3, x(ONE.get())) { 1.0 } else { f32_of(speed_sq(self.into()).fsqrt().fmul_m(THREE.get())) };
+        let mut c_skid = self.left_right_skid().read();
+        let mut c_ud = self.steering_up_down().read();
+        let mut c_lr = self.steering_left_right().read();
+        if lt(x(self.health().read()), x(250.0)) && self.info().status().get() == 0 {
+            let dm = self.ptr().byte_add(0x5A0);
+            set_aeroplane_comp_status(dm, 0xC, 2);
+            set_aeroplane_comp_status(dm, 0xD, 2);
+            c_skid = f32_of(x(c_skid).fadd_m(HALF.get()));
+            if lt(placeable_get_roll(self.into()).fabs(), x(f32::from_bits(0x4016_CBE4))) {
+                c_lr = f32_of(x(c_lr).fadd_m(THREE_QUARTERS.get()));
             }
-            target = f32_of(h.fmul_m(target));
-            let mut a = height_above_ceiling(this, pos_z(this), fm).fmul_m(f32::from_bits(0x3D23_D70A)).fsubr_m(rd::<f32>(this, 0x994));
-            if !le_or_nan(x(-1.0), a) {
-                a = x(-1.0);
+            if gt(placeable_get_roll(self.into()).fabs(), x(f32::from_bits(0x3FC9_0FDB))) {
+                c_ud = f32_of(x(c_ud).fadd_m(HALF.get()));
             }
-            wr::<f32>(this, 0x994, f32_of(a));
         }
-    }
-    let prop = x(target).fsub_m(rd::<f32>(this, 0x9C4)).fmul_m(ts()).fmul_m(gf(0x8D_33D8)).fadd_m(rd::<f32>(this, 0x9C4));
-    wr::<f32>(this, 0x9C4, f32_of(prop));
-    let drowning = rd::<u8>(this, 0x42B) & 0x40 != 0;
-    if drowning {
-        wr::<u32>(this, 0x9C4, 0);
-        wr::<u32>(this, 0x994, 0);
-        wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xEF);
-    }
-    let model = rd::<u16>(this, 0x22);
-    let engine_on = || rd::<u8>(this, 0x428) & 0x10 != 0;
-    if model == 0x1D0 {
-        if !drowning && engine_on() {
-            flying_control(this, 1, c_skid, c_ud, c_lr, rd::<f32>(this, 0x994));
+        if self.model_index().read() != 0x1D0 {
+            for comp in 12u32..25 {
+                let st = get_aeroplane_comp_status(self.ptr().byte_add(0x5A0), comp) as i32;
+                if rd::<u32>(self.into(), 0x648 + comp as isize * 4) == 0 || st <= 0 {
+                    continue;
+                }
+                let pi = (0..4).find(|&i| i32::from(rd::<i16>(self.into(), 0x6AC + i * 0x20)) == comp as i32).map_or(-1, |i| i as i32);
+                let smoke: X87 = match comp {
+                    12..=15 => {
+                        if gt(x(self.acceleration_break_status().read()), x(ZERO.get())) {
+                            let k = gf(0x8D_344C);
+                            let ahi = f32_of(x(k).fadd_m(ONE.get()));
+                            let alo = f32_of(x(ONE.get()).fsub_m(k));
+                            let r = rand01(0x6C_BA2D);
+                            let stf = xi(st);
+                            let ang = xu(self.plane_damage_wave().read() as u32).fmul_m(TWO_PI.get()).fdiv(xu(g::<u32>(0x8D_3448).read()));
+                            let s = ang.fsin().fsub_m(ONE.get());
+                            let a = lerp(ahi, alo, r).fmul(s).fmul(stf).fmul(stf).fmul_m(ts()).fmul_m(gf(0x8D_3444));
+                            self.acceleration_break_status().write(f32_of(a.fadd_m(self.acceleration_break_status().read())));
+                        }
+                        xi(st).fmul_m(HALF.get())
+                    }
+                    16 => {
+                        surface(self.into(), &RUDDER, st, comp, pi, sf, &mut c_skid);
+                        x(f32_of(xi(st).fmul_m(f32::from_bits(0x3E4C_CCCD))))
+                    }
+                    17 | 18 => {
+                        surface(self.into(), &ELEVATOR, st, comp, pi, sf, &mut c_ud);
+                        x(f32_of(xi(st))).fmul_m(ZERO_POINT_15.get())
+                    }
+                    19 | 20 => {
+                        surface(self.into(), &AILERON, st, comp, pi, sf, &mut c_lr);
+                        x(f32_of(xi(st))).fmul_m(0.25)
+                    }
+                    _ => continue,
+                };
+                if le_or_nan(smoke, x(ZERO.get())) {
+                    continue;
+                }
+                smoke_puff(self.into(), comp, f32_of(smoke), sf);
+            }
         }
-        return;
-    }
-    if !engine_on() {
-        return;
-    }
-    if le_or_nan(x(rd::<f32>(this, 0x9C4)), x(gf(0x8D_33CC))) && le_or_nan(speed_sq(this), X87::from_f64_exact(0.05)) {
-        return;
-    }
-    if model == 0x208
-        && rd::<u8>(this, 0x36) & 0xF8 == 0
-        && i32::from(rd::<u16>(this, 0x86C)) >= i32::from(g::<i16>(0x8D_33C8).read())
-    {
-        let saved = rd::<u32>(this, 0x388);
-        let hunter = g::<GPtr<u8>>(0xA9_B76C).read();
-        let fh = get_flying_pointer(GPtr::from_addr(0xC2_B9C8), u32::from(rd::<u8>(hunter, 0x4A)));
-        wr::<GPtr<u8>>(this, 0x388, fh);
-        let up = gt(x(rd::<f32>(this, 0x994)), X87::from_f64_exact(0.0));
-        if up || (rd::<u8>(this, 0x960) < 4 && rd::<u32>(this, 0x40) & 0x800_0000 == 0) {
-            let a = f32_of(x(gf(0x8D_341C)).fmul_m(rd::<f32>(this, 0x994)));
-            flying_control(this, 6, c_skid, c_ud, f32_of(x(c_lr).fchs()), a);
+        let status = self.info().status().get();
+        if status != 0 && status != 8 && status != 3 {
+            let thr = f32_of(x(ts()).fmul_m(ZERO_POINT_001.get()));
+            if le_or_nan(x(self.prop_speed().read()), x(thr)) {
+                self.prop_speed().write(0.0);
+                wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
+                return;
+            }
+            let dec = if le_or_nan(x(self.prop_speed().read()), x(gf(0x8D_33D0))) {
+                x(thr)
+            } else {
+                x(ts()).fmul_m(ZERO_POINT_003.get())
+            };
+            self.fake_physics().write(0);
+            self.prop_speed().write(f32_of(x(self.prop_speed().read()).fsub(dec)));
+            return;
         }
-        wr::<u32>(this, 0x388, saved);
-        return;
+        let std = gf(0x8D_33D0);
+        let mut target = std;
+        let accel = x(self.acceleration_break_status().read());
+        if gt(accel, x(ZERO.get())) {
+            target = f32_of(x(gf(0x8D_33D4)).fsub_m(std).fmul_m(self.acceleration_break_status().read()).fadd_m(std));
+        } else if lt(accel, x(ZERO.get())) {
+            target = f32_of(x(std).fsub_m(gf(0x8D_33CC)).fmul_m(self.acceleration_break_status().read()).fadd_m(std));
+        }
+        if status == 0 || status == 8 {
+            let fm = if self.model_index().read() != 0x1D0 { 3 } else { 1 };
+            if gt(height_above_ceiling(self.into(), pos_z(self.into()), fm), x(ZERO.get())) {
+                let mut h = height_above_ceiling(self.into(), pos_z(self.into()), fm).fmul_m(ZERO_POINT_02.get());
+                if !le_or_nan(x(ZERO.get()), h) {
+                    h = x(ZERO.get());
+                }
+                target = f32_of(h.fmul_m(target));
+                let mut a = height_above_ceiling(self.into(), pos_z(self.into()), fm).fmul_m(ZERO_POINT_04.get()).fsubr_m(self.acceleration_break_status().read());
+                if !le_or_nan(x(MINUS_ONE.get()), a) {
+                    a = x(MINUS_ONE.get());
+                }
+                self.acceleration_break_status().write(f32_of(a));
+            }
+        }
+        let prop = x(target).fsub_m(self.prop_speed().read()).fmul_m(ts()).fmul_m(gf(0x8D_33D8)).fadd_m(self.prop_speed().read());
+        self.prop_speed().write(f32_of(prop));
+        let drowning = rd::<u8>(self.into(), 0x42B) & 0x40 != 0;
+        if drowning {
+            self.prop_speed().write(0.0);
+            self.acceleration_break_status().write(0.0);
+            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
+        }
+        let model = self.model_index().read();
+        let engine_on = || rd::<u8>(self.into(), 0x428) & 0x10 != 0;
+        if model == 0x1D0 {
+            if !drowning && engine_on() {
+                flying_control(self.into(), 1, c_skid, c_ud, c_lr, self.acceleration_break_status().read());
+            }
+            return;
+        }
+        if !engine_on() {
+            return;
+        }
+        if le_or_nan(x(self.prop_speed().read()), x(gf(0x8D_33CC))) && le_or_nan(speed_sq(self.into()), X87::from_f64_exact(0.05)) {
+            return;
+        }
+        if model == 0x208
+            && self.info().status().get() == 0
+            && i32::from(self.misc_component_angle().read()) >= i32::from(g::<i16>(0x8D_33C8).read())
+        {
+            let saved = rd::<u32>(self.into(), 0x388);
+            let hunter = g::<GPtr<u8>>(0xA9_B76C).read();
+            let fh = get_flying_pointer(GPtr::from_addr(0xC2_B9C8), u32::from(rd::<u8>(hunter, 0x4A)));
+            Vehicle::from(self).flying_handling_data().write(fh);
+            let up = gt(x(self.acceleration_break_status().read()), X87::from_f64_exact(0.0));
+            if up || (self.num_contact_wheels().read() < 4 && !self.physical_flags().read().contains(PhysicalFlags::TOUCHING_WATER)) {
+                let a = f32_of(x(gf(0x8D_341C)).fmul_m(self.acceleration_break_status().read()));
+                flying_control(self.into(), 6, c_skid, c_ud, f32_of(x(c_lr).fchs()), a);
+            }
+            wr::<u32>(self.into(), 0x388, saved);
+            return;
+        }
+        flying_control(self.into(), 3, c_skid, c_ud, c_lr, self.acceleration_break_status().read());
     }
-    flying_control(this, 3, c_skid, c_ud, c_lr, rd::<f32>(this, 0x994));
 }
 
-/// `CPlane::PreRender` constants of `.rdata` (degrees to radians, the control-surface ranges, the gear angles).
 mod k {
     pub const DEG: f32 = f32::from_bits(0x3C8E_FA35);
     pub const RUDDER: f32 = 40.0;
@@ -343,7 +338,6 @@ mod k {
     pub const HALF_PI: f32 = f32::from_bits(0x3FC9_0FDB);
 }
 
-/// The control-surface rotation through the shared `CMatrix` and `CQuaternion` of `CPlane::PreRender`.
 struct Surf {
     mi: GPtr<u8>,
     mat: GPtr<u8>,
@@ -352,17 +346,16 @@ struct Surf {
 }
 
 impl Surf {
-    /// `mat.Attach(&frame->modelling, false); mat.UpdateRW()`.
     fn attach(&self, node: GPtr<u8>) {
         matrix_attach(self.mat, node.byte_add(0x10), 0);
         matrix_update_rw(self.mat);
     }
-    /// The rotation axis from vehicle-struct dummy `dummy`: `def` set to 1.0 when the dummy is all zero, else the
-    /// dummy minus the attached frame's position, normalised.
+    /// The rotation axis from vehicle-struct dummy `dummy`: `def` set to 1.0 when the dummy is all
+    /// zero, else the dummy minus the attached frame's position, normalised.
     fn axis_from(&mut self, dummy: isize, def: usize) {
         let d = rd::<GPtr<u8>>(self.mi, 0x5C).byte_add(dummy * 0xC);
         self.axis = [rd::<f32>(d, 0), rd::<f32>(d, 4), rd::<f32>(d, 8)];
-        let zero = |v: f32| !x(v).fcom(x(0.0)).test_parity(0x44);
+        let zero = |v: f32| !x(v).fcom(x(ZERO.get())).test_parity(0x44);
         if zero(self.axis[0]) && zero(self.axis[1]) && zero(self.axis[2]) {
             self.axis[def] = 1.0;
             return;
@@ -372,15 +365,15 @@ impl Surf {
         }
         vector_normalise(GPtr::from_raw(&mut self.axis as *mut [f32; 3]));
     }
-    /// `q.Set(&axis, angle); q.Get(mat.m_pAttachMatrix)`.
     fn apply(&mut self, angle: f32) {
         quaternion_set(self.q, vp(&mut self.axis), angle);
         quat_get(self.q, rd::<GPtr<u8>>(self.mat, 0x40));
     }
-    /// The aileron's stretch with the landing gear out (`s > 1`): `forward.y *= s` when the axis is the default one,
-    /// else the frame moved by `(1 - s) * bbox.max.y * 0.03` along y from its original position.
+    /// The aileron's stretch with the landing gear out (`s > 1`): `forward.y *= s` when the axis is
+    /// the default one, else the frame moved by `(1 - s) * bbox.max.y * 0.03` along y from its
+    /// original position.
     fn stretch(&self, s: f32, unit: f32, comp: i32, col: GPtr<u8>) {
-        if le_or_nan(x(s), x(1.0)) {
+        if le_or_nan(x(s), x(ONE.get())) {
             return;
         }
         matrix_update(self.mat);
@@ -389,7 +382,7 @@ impl Surf {
         } else {
             let mut out = [0f32; 3];
             if get_original_comp_position(self.mi, vp(&mut out), comp) != 0 {
-                let y = x(1.0).fsub_m(s).fmul_m(rd::<f32>(col, 0x10)).fmul_m(f32::from_bits(0x3CF5_C28F)).fadd_m(out[1]);
+                let y = x(ONE.get()).fsub_m(s).fmul_m(rd::<f32>(col, 0x10)).fmul_m(ZERO_POINT_03_871928.get()).fadd_m(out[1]);
                 matrix_set_translate_only(self.mat, out[0], f32_of(y), out[2]);
             }
         }
@@ -397,14 +390,13 @@ impl Surf {
     }
 }
 
-/// `(a.z * b.z + a.y * b.y) + a.x * b.x`, `a` the move speed, `b` a matrix row: the inlined dot products.
 fn dot_speed(this: GPtr<u8>, row: GPtr<u8>) -> X87 {
     x(rd::<f32>(this, 0x4C))
         .fmul_m(rd::<f32>(row, 8))
         .fadd(x(rd::<f32>(this, 0x48)).fmul_m(rd::<f32>(row, 4)))
         .fadd(x(rd::<f32>(this, 0x44)).fmul_m(rd::<f32>(row, 0)))
 }
-/// `clamp(v, -lim, lim)` as the Vortex's tilt code tests it (upper bound first, NaN kept).
+/// As the Vortex's tilt code tests it (upper bound first, NaN kept).
 fn clamp_tilt(v: X87, lim: f32) -> f32 {
     let first = if gt(v, x(lim)) { x(lim) } else { v };
     let lo = f32_of(x(lim).fchs());
@@ -416,7 +408,6 @@ fn clamp_tilt(v: X87, lim: f32) -> f32 {
         f32_of(v)
     }
 }
-/// `a > hi -> hi; a < -hi -> -hi` with `-hi` rounded through the f32 slot.
 fn clamp_x87(a: X87, hi: f32) -> X87 {
     if gt(a, x(hi)) {
         return x(hi);
@@ -425,254 +416,255 @@ fn clamp_x87(a: X87, hi: f32) -> X87 {
     if lt(a, x(lo)) { x(lo) } else { a }
 }
 
-/// `CPlane::PreRender()` (0x6C94A0, vtable slot 17). See docs/re/specs/VEH/CPlane.md §A-L: the vehicle pre-render, the
-/// suspension (Andromada wheel tilt), wheel matrices, the propeller angle, the control surfaces (status 0..3), the
-/// propeller frames, the landing gear by model, the model specials (Andromada cargo door, Hydra nozzles / jet thrust /
-/// dust, Vortex skirt), the bouncing panels and the move / turn force copies, the shadow, the wing-tip streaks, the
-/// smoke ejector (Cropduster, Stuntplane) and the Skimmer's splashes.
-#[hook(addr = 0x6C94A0, conv = thiscall, name = "CPlane::PreRender", this = "CPlane", expect = "6A FF 68 AB 85 84 00",
-       route = "L2", hazards = "x87-transcendental,heap-writes",
-       note = "_CIasin / _CIpow via orig::x87_*; the stack CMatrix / CQuaternion live on the Rust stack; the SEH frame is not reproduced; RegisterStreak's alpha dword carries stack garbage above its low byte in the original (the callee reads the byte)")]
-pub fn plane_pre_render(this: GPtr<u8>) {
-    let mut mat_b = [0u32; 0x12];
-    let mat = buf(&mut mat_b);
-    let mut q_b = [0u32; 4];
-    let mi = model_info(i32::from(rd::<i16>(this, 0x22)));
-    let col = entity_get_col_model(this);
-    vehicle_pre_render(this);
-    let model = || rd::<u16>(this, 0x22);
-    if model() == 0x21B {
-        v_slot_114(this);
-    }
-    // B: suspension
-    if rd::<u8>(this, 0x42B) & 1 != 0 {
-        v_slot_d0(this);
-        for wheel in 0..4i32 {
-            let o = 4 * wheel as isize;
-            let r = x(rd::<f32>(this, 0x878 + o)).fdiv_m(rd::<f32>(this, 0x888 + o)).fsubr_m(1.0);
-            let c = f32_of(x(rd::<f32>(this, 0x7D4 + o)).fsub(r).fdiv(x(1.0).fsub(r)));
-            let mut pos = [0f32; 3];
-            get_wheel_posn(mi, wheel, vp(&mut pos), 1);
-            let mut z = x(pos[2]).fadd_m(rd::<f32>(rd::<GPtr<u8>>(this, 0x384), 0xB8));
-            if gt(x(c), x(0.0)) {
-                z = z.fsub(x(c).fmul_m(rd::<f32>(this, 0x878 + o)));
-            }
-            let cur = rd::<f32>(this, 0x838 + o);
-            if le_or_nan(z, x(cur)) && !(rd::<u32>(this, 0x40) & 0x400_0000 != 0 && rd::<u32>(this, 0x38C) & 0x2_0000 != 0) {
-                z = z.fsub_m(cur).fmul_m(0.75).fadd_m(cur);
-            }
-            wr::<f32>(this, 0x838 + o, f32_of(z));
-            if model() == 0x250 {
-                let rot = if lt(x(rd::<f32>(this, 0x7D4 + o)), x(1.0)) {
-                    let m = rd::<GPtr<u8>>(this, 0x14);
-                    let n = this.byte_add(0x734 + wheel as isize * 0x2C);
-                    let d = x(rd::<f32>(m, 0x18))
-                        .fmul_m(rd::<f32>(n, 8))
-                        .fadd(x(rd::<f32>(n, 0)).fmul_m(rd::<f32>(m, 0x10)))
-                        .fadd(x(rd::<f32>(m, 0x14)).fmul_m(rd::<f32>(n, 4)));
-                    let dd = if gt(x(-1.0), d) {
-                        -1.0
-                    } else if !ge_or_nan(x(1.0), d) {
-                        1.0
+#[hook]
+impl Plane {
+    /// See docs/re/specs/VEH/CPlane.md §A-L: the vehicle pre-render, the suspension (Andromada
+    /// wheel tilt), wheel matrices, the propeller angle, the control surfaces (status 0..3), the
+    /// propeller frames, the landing gear by model, the model specials (Andromada cargo door, Hydra
+    /// nozzles / jet thrust / dust, Vortex skirt), the bouncing panels and the move / turn force
+    /// copies, the shadow, the wing-tip streaks, the smoke ejector (Cropduster, Stuntplane) and the
+    /// Skimmer's splashes.
+    #[hook(addr = 0x6C94A0, conv = thiscall, name = "CPlane::PreRender", this = "CPlane", expect = "6A FF 68 AB 85 84 00",
+           route = "L2", hazards = "x87-transcendental,heap-writes",
+           note = "_CIasin / _CIpow via orig::x87_*; the stack CMatrix / CQuaternion live on the Rust stack; the SEH frame is not reproduced; RegisterStreak's alpha dword carries stack garbage above its low byte in the original (the callee reads the byte)")]
+    pub fn pre_render(self) {
+        let mut mat_b = [0u32; 0x12];
+        let mat = buf(&mut mat_b);
+        let mut q_b = [0u32; 4];
+        let mi = model_info(i32::from(self.model_index().read() as i16));
+        let col = entity_get_col_model(self.into());
+        vehicle_pre_render(self.into());
+        let model = || self.model_index().read();
+        if model() == 0x21B {
+            v_slot_114(self.into());
+        }
+        // B: suspension
+        if rd::<u8>(self.into(), 0x42B) & 1 != 0 {
+            v_slot_d0(self.into());
+            for wheel in 0..4i32 {
+                let o = 4 * wheel as isize;
+                let r = x(rd::<f32>(self.into(), 0x878 + o)).fdiv_m(rd::<f32>(self.into(), 0x888 + o)).fsubr_m(ONE.get());
+                let c = f32_of(x(rd::<f32>(self.into(), 0x7D4 + o)).fsub(r).fdiv(x(ONE.get()).fsub(r)));
+                let mut pos = [0f32; 3];
+                get_wheel_posn(mi, wheel, vp(&mut pos), 1);
+                let mut z = x(pos[2]).fadd_m(rd::<f32>(Vehicle::from(self).handling_data().read(), 0xB8));
+                if gt(x(c), x(ZERO.get())) {
+                    z = z.fsub(x(c).fmul_m(rd::<f32>(self.into(), 0x878 + o)));
+                }
+                let cur = rd::<f32>(self.into(), 0x838 + o);
+                if le_or_nan(z, x(cur)) && !(self.physical_flags().read().contains(PhysicalFlags::ADD_MOVING_COLLISION_SPEED) && (self.handling_flags_int_value().read() as u32) & 0x2_0000 != 0) {
+                    z = z.fsub_m(cur).fmul_m(THREE_QUARTERS.get()).fadd_m(cur);
+                }
+                wr::<f32>(self.into(), 0x838 + o, f32_of(z));
+                if model() == 0x250 {
+                    let rot = if lt(x(rd::<f32>(self.into(), 0x7D4 + o)), x(ONE.get())) {
+                        let m: MatrixLink = self.matrix().get();
+                        let n = self.ptr().byte_add(0x734 + wheel as isize * 0x2C);
+                        let d = x(m.forward().z().read())
+                            .fmul_m(rd::<f32>(n, 8))
+                            .fadd(x(rd::<f32>(n, 0)).fmul_m(m.forward().x().read()))
+                            .fadd(x(m.forward().y().read()).fmul_m(rd::<f32>(n, 4)));
+                        let dd = if gt(x(MINUS_ONE.get()), d) {
+                            -1.0
+                        } else if !ge_or_nan(x(ONE.get()), d) {
+                            1.0
+                        } else {
+                            f32_of(d)
+                        };
+                        asin(x(dd)).fchs()
                     } else {
-                        f32_of(d)
+                        x(rd::<f32>(self.into(), 0x828 + o)).fmul_m(ZERO_POINT_95.get())
                     };
-                    asin(x(dd)).fchs()
-                } else {
-                    x(rd::<f32>(this, 0x828 + o)).fmul_m(f32::from_bits(0x3F73_3333))
-                };
-                wr::<f32>(this, 0x828 + o, f32_of(rot));
+                    wr::<f32>(self.into(), 0x828 + o, f32_of(rot));
+                }
             }
         }
-    }
-    // C: wheel matrices
-    update_wheel_matrix(this, 4, 1);
-    update_wheel_matrix(this, 7, 1);
-    update_wheel_matrix(this, 2, 1);
-    update_wheel_matrix(this, 5, if model() == 0x208 { 3 } else { 1 });
-    // D: propeller angle
-    let a = x(ts()).fmul_m(rd::<f32>(this, 0x9C4)).fadd_m(rd::<f32>(this, 0x9C8));
-    wr::<f32>(this, 0x9C8, f32_of(a));
-    if gt(a, x(k::TWO_PI)) {
-        let mut v = x(rd::<f32>(this, 0x9C8));
-        loop {
-            v = v.fsub_m(k::TWO_PI);
-            if !gt(v, x(k::TWO_PI)) {
-                break;
+        // C: wheel matrices
+        update_wheel_matrix(self.into(), 4, 1);
+        update_wheel_matrix(self.into(), 7, 1);
+        update_wheel_matrix(self.into(), 2, 1);
+        update_wheel_matrix(self.into(), 5, if model() == 0x208 { 3 } else { 1 });
+        // D: propeller angle
+        let a = x(ts()).fmul_m(self.prop_speed().read()).fadd_m(self.field_9_c8().read());
+        self.field_9_c8().write(f32_of(a));
+        if gt(a, x(k::TWO_PI)) {
+            let mut v = x(self.field_9_c8().read());
+            loop {
+                v = v.fsub_m(k::TWO_PI);
+                if !gt(v, x(k::TWO_PI)) {
+                    break;
+                }
+            }
+            self.field_9_c8().write(f32_of(v));
+        }
+        let node = |i: isize| rd::<GPtr<u8>>(self.into(), 0x648 + i * 4);
+        let mut s = Surf { mi, mat, q: buf(&mut q_b), axis: [0.0; 3] };
+        // E: control surfaces
+        if rd::<u8>(self.into(), 0x36) & 0xF8 <= 0x18 {
+            if !node(16).is_null() {
+                s.attach(node(16));
+                s.axis_from(11, 2);
+                s.apply(f32_of(x(k::RUDDER).fmul_m(k::DEG).fmul_m(self.left_right_skid().read())));
+                if model() == 0x21B && !node(24).is_null() {
+                    s.attach(node(24));
+                    quat_get(s.q, rd::<GPtr<u8>>(mat, 0x40));
+                }
+            }
+            if !node(20).is_null() {
+                let mut sc = 1.0f32;
+                let mut off = 0.0f32;
+                let gear = || x(self.landing_gear_angle().read()).fabs();
+                if gt(x(rd::<f32>(Vehicle::from(self).flying_handling_data().read(), 0x34)), x(ONE.get()))
+                    && lt(gear(), x(ONE.get()))
+                    && (!node(21).is_null() || !node(22).is_null())
+                {
+                    sc = f32_of(gear().fsubr_m(ONE.get()).fmul_m(0.5).fadd_m(ONE.get()));
+                    off = f32_of(gear().fsubr_m(ONE.get()).fmul_m(ZERO_POINT_3_871924.get()));
+                }
+                s.attach(node(20));
+                s.axis_from(9, 0);
+                s.apply(f32_of(x(k::AILERON).fmul_m(k::DEG).fmul_m(self.steering_left_right().read()).fadd_m(off)));
+                s.stretch(sc, 1.0, 20, col);
+                if !node(19).is_null() {
+                    s.attach(node(19));
+                    s.axis[0] = f32_of(x(s.axis[0]).fmul_m(MINUS_ONE.get()));
+                    s.apply(f32_of(x(k::AILERON).fmul_m(k::DEG).fmul_m(self.steering_left_right().read()).fsub_m(off)));
+                    s.stretch(sc, -1.0, 19, col);
+                }
+            }
+            if !node(18).is_null() {
+                s.attach(node(18));
+                s.axis_from(10, 0);
+                s.apply(f32_of(x(k::ELEVATOR).fmul_m(k::DEG).fmul_m(self.steering_up_down().read()).fchs()));
+                if !node(17).is_null() {
+                    s.attach(node(17));
+                    let ang = f32_of(x(k::ELEVATOR).fmul_m(k::DEG).fmul_m(self.steering_up_down().read()));
+                    s.axis[0] = f32_of(x(s.axis[0]).fmul_m(MINUS_ONE.get()));
+                    s.apply(ang);
+                }
             }
         }
-        wr::<f32>(this, 0x9C8, f32_of(v));
-    }
-    let node = |i: isize| rd::<GPtr<u8>>(this, 0x648 + i * 4);
-    let mut s = Surf { mi, mat, q: buf(&mut q_b), axis: [0.0; 3] };
-    // E: control surfaces
-    if rd::<u8>(this, 0x36) & 0xF8 <= 0x18 {
-        if !node(16).is_null() {
-            s.attach(node(16));
-            s.axis_from(11, 2);
-            s.apply(f32_of(x(k::RUDDER).fmul_m(k::DEG).fmul_m(rd::<f32>(this, 0x988))));
-            if model() == 0x21B && !node(24).is_null() {
-                s.attach(node(24));
-                quat_get(s.q, rd::<GPtr<u8>>(mat, 0x40));
+        // F: propellers
+        for (st, mv, sign) in [(12isize, 13isize, 1.0f32), (14, 15, -1.0)] {
+            for (n, alpha) in [(st, 0xFFu32), (mv, 0)] {
+                let f = node(n);
+                if f.is_null() {
+                    continue;
+                }
+                let t = x(sign).fmul_m(self.field_9_c8().read());
+                let angle = if alpha != 0 { t.fadd(t) } else { t.fchs() };
+                set_component_rotation(self.into(), f, 1, f32_of(angle), 1);
+                let mut atomic = [0u32; 1];
+                frame_for_all_objects(node(n), 0x6A_0750, buf(&mut atomic).addr() as u32);
+                if atomic[0] != 0 {
+                    set_component_atomic_alpha(GPtr::from_addr(atomic[0] as usize), alpha);
+                }
             }
         }
-        if !node(20).is_null() {
-            let mut sc = 1.0f32;
-            let mut off = 0.0f32;
-            let gear = || x(rd::<f32>(this, 0x9CC)).fabs();
-            if gt(x(rd::<f32>(rd::<GPtr<u8>>(this, 0x388), 0x34)), x(1.0))
-                && lt(gear(), x(1.0))
-                && (!node(21).is_null() || !node(22).is_null())
-            {
-                sc = f32_of(gear().fsubr_m(1.0).fmul_m(0.5).fadd_m(1.0));
-                off = f32_of(gear().fsubr_m(1.0).fmul_m(f32::from_bits(0x3E99_999A)));
-            }
-            s.attach(node(20));
-            s.axis_from(9, 0);
-            s.apply(f32_of(x(k::AILERON).fmul_m(k::DEG).fmul_m(rd::<f32>(this, 0x990)).fadd_m(off)));
-            s.stretch(sc, 1.0, 20, col);
-            if !node(19).is_null() {
-                s.attach(node(19));
-                s.axis[0] = f32_of(x(s.axis[0]).fmul_m(-1.0));
-                s.apply(f32_of(x(k::AILERON).fmul_m(k::DEG).fmul_m(rd::<f32>(this, 0x990)).fsub_m(off)));
-                s.stretch(sc, -1.0, 19, col);
+        // G: landing gear (axis, misc axis or -1, k gear L / R, k misc A / B)
+        let gear_case = match model() {
+            476 => Some((1u32, -1i32, -k::GEAR_A, k::GEAR_A, 0.0f32, 0.0f32)),
+            519 | 577 => Some((1, 0, -k::GEAR_A, k::GEAR_A, k::GEAR_C, 0.0)),
+            520 => Some((0, 0, k::HALF_PI_NEG, k::HALF_PI_NEG, k::GEAR_B, k::GEAR_C)),
+            553 => Some((0, -1, k::GEAR_D, k::GEAR_D, 0.0, 0.0)),
+            592 => Some((0, 0, k::GEAR_C, k::GEAR_C, -k::GEAR_C, 0.0)),
+            _ => None,
+        };
+        if let Some((axis, misc_axis, kl, kr, ka, kb)) = gear_case {
+            let g = || x(self.landing_gear_angle().read()).fabs();
+            set_component_rotation(self.into(), node(21), axis, f32_of(g().fmul(x(kl))), 1);
+            set_component_rotation(self.into(), node(22), axis, f32_of(g().fmul_m(kr)), 1);
+            if misc_axis > -1 {
+                set_component_rotation(self.into(), node(23), misc_axis as u32, f32_of(g().fmul_m(ka)), 1);
+                if gt(x(kb), X87::from_f64_exact(0.0)) {
+                    set_component_rotation(self.into(), node(24), misc_axis as u32, f32_of(g().fmul_m(kb)), 1);
+                }
             }
         }
-        if !node(18).is_null() {
-            s.attach(node(18));
-            s.axis_from(10, 0);
-            s.apply(f32_of(x(k::ELEVATOR).fmul_m(k::DEG).fmul_m(rd::<f32>(this, 0x98C)).fchs()));
-            if !node(17).is_null() {
-                s.attach(node(17));
-                let ang = f32_of(x(k::ELEVATOR).fmul_m(k::DEG).fmul_m(rd::<f32>(this, 0x98C)));
-                s.axis[0] = f32_of(x(s.axis[0]).fmul_m(-1.0));
-                s.apply(ang);
-            }
+        // H: model specials
+        let m = model();
+        if m == 0x250 {
+            let a = xi(i32::from(self.misc_component_angle().read())).fmul_m(gf(0x8D_33C0));
+            set_component_rotation(self.into(), node(24), 0, f32_of(a), 1);
+        } else if m == 0x208 {
+            hydra(self.into());
+        } else if m == 0x21B && !node(23).is_null() {
+            vortex(self.into(), mi, mat, node(23));
         }
-    }
-    // F: propellers
-    for (st, mv, sign) in [(12isize, 13isize, 1.0f32), (14, 15, -1.0)] {
-        for (n, alpha) in [(st, 0xFFu32), (mv, 0)] {
-            let f = node(n);
-            if f.is_null() {
+        // I: panels, forces, shadow
+        for p in 0..3isize {
+            let panel = self.ptr().byte_add(0x6AC + p * 0x20);
+            let id = rd::<i16>(panel, 0);
+            if id <= -1 {
                 continue;
             }
-            let t = x(sign).fmul_m(rd::<f32>(this, 0x9C8));
-            let angle = if alpha != 0 { t.fadd(t) } else { t.fchs() };
-            set_component_rotation(this, f, 1, f32_of(angle), 1);
-            let mut atomic = [0u32; 1];
-            frame_for_all_objects(node(n), 0x6A_0750, buf(&mut atomic).addr() as u32);
-            if atomic[0] != 0 {
-                set_component_atomic_alpha(GPtr::from_addr(atomic[0] as usize), alpha);
+            let mf = [self.move_force().x().read().to_bits(), self.move_force().y().read().to_bits(), self.move_force().z().read().to_bits()];
+            let tf = [self.turn_force().x().read().to_bits(), self.turn_force().y().read().to_bits(), self.turn_force().z().read().to_bits()];
+            process_panel(panel, self.into(), node(isize::from(id)), mf[0], mf[1], mf[2], tf[0], tf[1], tf[2], g::<u32>(0x8D_33FC).read(), g::<u32>(0x8D_3400).read());
+        }
+        for (dst, a, b) in [(0x8B4isize, 0x44isize, 0x5Cisize), (0x8C0, 0x50, 0x68)] {
+            let v = [0isize, 4, 8].map(|i| f32_of(x(rd::<f32>(self.into(), a + i)).fadd_m(rd::<f32>(self.into(), b + i))));
+            for (i, val) in v.into_iter().enumerate() {
+                wr::<f32>(self.into(), dst + i as isize * 4, val);
             }
         }
-    }
-    // G: landing gear (axis, misc axis or -1, k gear L / R, k misc A / B)
-    let gear_case = match model() {
-        476 => Some((1u32, -1i32, -k::GEAR_A, k::GEAR_A, 0.0f32, 0.0f32)),
-        519 | 577 => Some((1, 0, -k::GEAR_A, k::GEAR_A, k::GEAR_C, 0.0)),
-        520 => Some((0, 0, k::HALF_PI_NEG, k::HALF_PI_NEG, k::GEAR_B, k::GEAR_C)),
-        553 => Some((0, -1, k::GEAR_D, k::GEAR_D, 0.0, 0.0)),
-        592 => Some((0, 0, k::GEAR_C, k::GEAR_C, -k::GEAR_C, 0.0)),
-        _ => None,
-    };
-    if let Some((axis, misc_axis, kl, kr, ka, kb)) = gear_case {
-        let g = || x(rd::<f32>(this, 0x9CC)).fabs();
-        set_component_rotation(this, node(21), axis, f32_of(g().fmul(x(kl))), 1);
-        set_component_rotation(this, node(22), axis, f32_of(g().fmul_m(kr)), 1);
-        if misc_axis > -1 {
-            set_component_rotation(this, node(23), misc_axis as u32, f32_of(g().fmul_m(ka)), 1);
-            if gt(x(kb), X87::from_f64_exact(0.0)) {
-                set_component_rotation(this, node(24), misc_axis as u32, f32_of(g().fmul_m(kb)), 1);
+        let m = model();
+        store_shadow_for_vehicle(self.into(), if m == 0x21B { 0 } else if m == 0x241 || m == 0x250 { 5 } else { 3 });
+        // J: wing-tip streaks
+        if rd::<u8>(self.into(), 0x42B) & 0x40 == 0 && m != 0x21B && m != 0x1D0 {
+            let up = GPtr::<u8>::from(self.matrix().read()).byte_add(0x20);
+            let mut v = dot_speed(self.into(), up).fmul_m(rd::<f32>(Vehicle::from(self).flying_handling_data().read(), 0x2C)).fmul_m(SIX_THOUSAND_FOUR_HUNDRED.get()).fabs().fsub_m(THIRTY_TWO.get());
+            if gt(x(ZERO.get()), v) {
+                v = x(ZERO.get());
+            }
+            let alpha = ftol32(v) as u8;
+            let d = rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x90);
+            let mut b = [rd::<f32>(d, 0), rd::<f32>(d, 4), rd::<f32>(d, 8)];
+            let mut a = [f32_of(x(b[0]).fsub_m(ZERO_POINT_1.get())), b[1], b[2]];
+            for side in 0..2u32 {
+                if side == 1 {
+                    b[0] = f32_of(x(b[0]).fchs());
+                    a[0] = f32_of(x(a[0]).fchs());
+                }
+                let mut o1 = [0f32; 3];
+                let r1 = matrix_mul_vec(vp(&mut o1), GPtr::<u8>::from(self.matrix().read()), vp(&mut b));
+                let l = [rd::<u32>(r1, 0), rd::<u32>(r1, 4), rd::<u32>(r1, 8)];
+                let mut o2 = [0f32; 3];
+                let r2 = matrix_mul_vec(vp(&mut o2), GPtr::<u8>::from(self.matrix().read()), vp(&mut a));
+                let r = [rd::<u32>(r2, 0), rd::<u32>(r2, 4), rd::<u32>(r2, 8)];
+                let id = (self.ptr().addr() as u32).wrapping_add(side);
+                register_streak(id, 0xFF, 0xFF, 0xFF, u32::from(alpha), l[0], l[1], l[2], r[0], r[1], r[2]);
             }
         }
-    }
-    // H: model specials
-    let m = model();
-    if m == 0x250 {
-        let a = xi(i32::from(rd::<u16>(this, 0x86C))).fmul_m(gf(0x8D_33C0));
-        set_component_rotation(this, node(24), 0, f32_of(a), 1);
-    } else if m == 0x208 {
-        hydra(this);
-    } else if m == 0x21B && !node(23).is_null() {
-        vortex(this, mi, mat, node(23));
-    }
-    // I: panels, forces, shadow
-    for p in 0..3isize {
-        let panel = this.byte_add(0x6AC + p * 0x20);
-        let id = rd::<i16>(panel, 0);
-        if id <= -1 {
-            continue;
+        // K: smoke ejector
+        if self.smoke_ejector_enabled().read_raw() != 0 && (m == 0x200 || m == 0x201) {
+            let mut mult = [0u32; 7];
+            let mp = buf(&mut mult);
+            let crop = m == 0x200;
+            let mut off = if crop {
+                fx_prt_mult_ctor(mp, 1.0, 1.0, 1.0, f32::from_bits(0x3ECC_CCCD), 1.0, 1.0, f32::from_bits(0x3E4C_CCCD));
+                [0.0f32, -0.5, -0.5]
+            } else {
+                fx_prt_mult_ctor(mp, 1.0, 0.0, 0.0, f32::from_bits(0x3ECC_CCCD), 1.0, 1.0, f32::from_bits(0x3E99_999A));
+                [0.0f32, -5.0, 0.0]
+            };
+            let mut out = [0f32; 3];
+            let r = matrix_mul_vec(vp(&mut out), GPtr::<u8>::from(self.matrix().read()), vp(&mut off));
+            let mut pos = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
+            let ten = |o: isize| x(rd::<f32>(self.into(), o)).fmul_m(TEN.get());
+            let z = if crop { ten(0x4C).fsub_m(THREE.get()) } else { ten(0x4C) };
+            let mut vel = [f32_of(ten(0x44)), f32_of(ten(0x48)), f32_of(z)];
+            let fx = g::<GPtr<u8>>(0xA9_AE20).read();
+            fx_add_particle(fx, vp(&mut pos), vp(&mut vel), 0, mp, 0xBF80_0000, f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
         }
-        let mf = [rd::<u32>(this, 0x8B4), rd::<u32>(this, 0x8B8), rd::<u32>(this, 0x8BC)];
-        let tf = [rd::<u32>(this, 0x8C0), rd::<u32>(this, 0x8C4), rd::<u32>(this, 0x8C8)];
-        process_panel(panel, this, node(isize::from(id)), mf[0], mf[1], mf[2], tf[0], tf[1], tf[2], g::<u32>(0x8D_33FC).read(), g::<u32>(0x8D_3400).read());
-    }
-    for (dst, a, b) in [(0x8B4isize, 0x44isize, 0x5Cisize), (0x8C0, 0x50, 0x68)] {
-        let v = [0isize, 4, 8].map(|i| f32_of(x(rd::<f32>(this, a + i)).fadd_m(rd::<f32>(this, b + i))));
-        for (i, val) in v.into_iter().enumerate() {
-            wr::<f32>(this, dst + i as isize * 4, val);
+        // L: skimmer splashes
+        if model() == 0x1CC && self.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
+            do_boat_splashes(self.into(), self.doom_horizontal_rotation().read());
         }
+        matrix_dtor(mat);
     }
-    let m = model();
-    store_shadow_for_vehicle(this, if m == 0x21B { 0 } else if m == 0x241 || m == 0x250 { 5 } else { 3 });
-    // J: wing-tip streaks
-    if rd::<u8>(this, 0x42B) & 0x40 == 0 && m != 0x21B && m != 0x1D0 {
-        let up = rd::<GPtr<u8>>(this, 0x14).byte_add(0x20);
-        let mut v = dot_speed(this, up).fmul_m(rd::<f32>(rd::<GPtr<u8>>(this, 0x388), 0x2C)).fmul_m(6400.0).fabs().fsub_m(32.0);
-        if gt(x(0.0), v) {
-            v = x(0.0);
-        }
-        let alpha = ftol32(v) as u8;
-        let d = rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x90);
-        let mut b = [rd::<f32>(d, 0), rd::<f32>(d, 4), rd::<f32>(d, 8)];
-        let mut a = [f32_of(x(b[0]).fsub_m(f32::from_bits(0x3DCC_CCCD))), b[1], b[2]];
-        for side in 0..2u32 {
-            if side == 1 {
-                b[0] = f32_of(x(b[0]).fchs());
-                a[0] = f32_of(x(a[0]).fchs());
-            }
-            let mut o1 = [0f32; 3];
-            let r1 = matrix_mul_vec(vp(&mut o1), rd::<GPtr<u8>>(this, 0x14), vp(&mut b));
-            let l = [rd::<u32>(r1, 0), rd::<u32>(r1, 4), rd::<u32>(r1, 8)];
-            let mut o2 = [0f32; 3];
-            let r2 = matrix_mul_vec(vp(&mut o2), rd::<GPtr<u8>>(this, 0x14), vp(&mut a));
-            let r = [rd::<u32>(r2, 0), rd::<u32>(r2, 4), rd::<u32>(r2, 8)];
-            let id = (this.addr() as u32).wrapping_add(side);
-            register_streak(id, 0xFF, 0xFF, 0xFF, u32::from(alpha), l[0], l[1], l[2], r[0], r[1], r[2]);
-        }
-    }
-    // K: smoke ejector
-    if rd::<u8>(this, 0xA00) != 0 && (m == 0x200 || m == 0x201) {
-        let mut mult = [0u32; 7];
-        let mp = buf(&mut mult);
-        let crop = m == 0x200;
-        let mut off = if crop {
-            fx_prt_mult_ctor(mp, 1.0, 1.0, 1.0, f32::from_bits(0x3ECC_CCCD), 1.0, 1.0, f32::from_bits(0x3E4C_CCCD));
-            [0.0f32, -0.5, -0.5]
-        } else {
-            fx_prt_mult_ctor(mp, 1.0, 0.0, 0.0, f32::from_bits(0x3ECC_CCCD), 1.0, 1.0, f32::from_bits(0x3E99_999A));
-            [0.0f32, -5.0, 0.0]
-        };
-        let mut out = [0f32; 3];
-        let r = matrix_mul_vec(vp(&mut out), rd::<GPtr<u8>>(this, 0x14), vp(&mut off));
-        let mut pos = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
-        let ten = |o: isize| x(rd::<f32>(this, o)).fmul_m(10.0);
-        let z = if crop { ten(0x4C).fsub_m(3.0) } else { ten(0x4C) };
-        let mut vel = [f32_of(ten(0x44)), f32_of(ten(0x48)), f32_of(z)];
-        let fx = g::<GPtr<u8>>(0xA9_AE20).read();
-        fx_add_particle(fx, vp(&mut pos), vp(&mut vel), 0, mp, 0xBF80_0000, f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
-    }
-    // L: skimmer splashes
-    if model() == 0x1CC && rd::<u32>(this, 0x40) & 0x100 != 0 {
-        do_boat_splashes(this, rd::<f32>(this, 0x950));
-    }
-    matrix_dtor(mat);
 }
 
-/// `CPlane::PreRender`'s Hydra block (0x6C9F26-0x6CA29B): the nozzle angle on both nozzle frames; engine off: the four
-/// jet-thrust systems and the dust killed; engine on: dust above the hover switch angle (else killed), the jet-thrust
-/// systems created on the vehicle's frame and placed on the nozzles with their offsets and the throttle's time.
 fn hydra(this: GPtr<u8>) {
     let ang = xi(i32::from(rd::<u16>(this, 0x86C))).fmul_m(k::HALF_PI).fdiv(xi(i32::from(g::<i16>(0x8D_33C4).read())));
     let a = f32_of(ang);
@@ -697,7 +689,7 @@ fn hydra(this: GPtr<u8>) {
         kill_dust();
         return;
     }
-    let t = f32_of(x(rd::<f32>(this, 0x994)).fadd_m(1.0).fmul_m(0.5));
+    let t = f32_of(x(rd::<f32>(this, 0x994)).fadd_m(ONE.get()).fmul_m(0.5));
     if i32::from(rd::<u16>(this, 0x86C)) >= i32::from(g::<i16>(0x8D_33C8).read()) {
         do_heli_dust_effect(this, t, 2.0);
     } else {
@@ -747,9 +739,6 @@ fn hydra(this: GPtr<u8>) {
     }
 }
 
-/// `CPlane::PreRender`'s Vortex block (0x6CA2F3-0x6CA633): the skirt frame (node 23) leans with the speed along the
-/// forward / right vectors (`up.y` / `up.x`, +-0.3) and eases (`pow(0.9, ts)`) its pitch / roll / height toward the
-/// suspension's.
 fn vortex(this: GPtr<u8>, mi: GPtr<u8>, mat: GPtr<u8>, n23: GPtr<u8>) {
     let cd = rd::<GPtr<u8>>(entity_get_col_model(this), 0x2C);
     let mut out = [0f32; 3];
@@ -761,7 +750,7 @@ fn vortex(this: GPtr<u8>, mi: GPtr<u8>, mat: GPtr<u8>, n23: GPtr<u8>) {
     wr::<f32>(mat, 0x24, clamp_tilt(dot_speed(this, mm.byte_add(0x10)).fmul_m(two), lim));
     wr::<f32>(mat, 0x20, clamp_tilt(dot_speed(this, mm).fmul_m(two), lim));
     let kk = pow(x(gf(0x8D_3410)), ts());
-    let one_k = f32_of(x(1.0).fsub(kk));
+    let one_k = f32_of(x(ONE.get()).fsub(kk));
     let ease = |o: isize, v: X87| wr::<f32>(mat, o, f32_of(x(rd::<f32>(mat, o)).fmul(kk).fadd(x(one_k).fmul(v))));
     let w = |i: isize| rd::<f32>(this, 0x838 + i * 4);
     let lines = rd::<GPtr<u8>>(cd, 0x10);
@@ -773,10 +762,10 @@ fn vortex(this: GPtr<u8>, mi: GPtr<u8>, mat: GPtr<u8>, n23: GPtr<u8>) {
         .fadd_m(w(1))
         .fadd_m(w(2))
         .fadd_m(w(0))
-        .fmul_m(0.25)
+        .fmul_m(QUARTER.get())
         .fsub_m(out[2])
         .fdiv(x(rd::<f32>(mi, 0x40)).fmul_m(0.5))
-        .fsubr_m(1.0);
+        .fsubr_m(ONE.get());
     let hi = gf(0x8D_3404);
     if gt(c, x(hi)) {
         c = x(hi);

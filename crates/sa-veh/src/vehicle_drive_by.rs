@@ -1,9 +1,13 @@
-//! PORT-VEH-4 (batch `veh4-3`): `CVehicle::DoDriveByShootings`. Ported from the 1.0 US bytes;
+//! `CVehicle::DoDriveByShootings`. Ported from the 1.0 US bytes;
 //! gta-reversed as a reading aid (the bytes win).
 //!
 //! The body's protection detour (`nop; jmp 0x402348` at 0x741FD7) is the relocated
 //! `mov esi, [edi + 0x460]` (the driver) and jumps straight back to 0x741FDD.
 
+use sa_core::view::View;
+use sa_world::views::{Ped};
+use sa_world::views::{Vehicle};
+use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -21,57 +25,49 @@ use sa_world::bindings::anim_blend_animation as blend_animation;
 use sa_world::bindings::ped_do_gun_flash;
 use sa_world::bindings::weapon_update;
 orig! {
-    /// virtual `CVehicle::GetRideAnimData()` (vtable +0xBC)
     fn v_get_ride_anim_data(v: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0xBC => unported;
-    /// `CWeapon::FireFromCar(CVehicle*, bool left, bool right)` (0x73FA20); the flags as the dwords
-    /// the original pushes
+    /// ; the flags as the dwords the original pushes
     fn weapon_fire_from_car(w: GPtr<u8>, v: GPtr<u8>, left: u32, right: u32) -> u8 = thiscall 0x73FA20 => unported;
 }
 
-/// `CVehicle::DoDriveByShootings()` (0x741FD0): a player driver allowed to drive-by (player info
-/// +0x153) with a pad and an instant-hit weapon (weapon info +0x14 == 4) fires on the car-gun button
-/// (state 1 on a BMX-type vehicle, +0x594 == 10, else any non-zero state). The drive-by anims are the
-/// ride-anim group's 0xCA/0xCB/0xCC (vehicles with ride-anim data) or 0x4C/0x4D (vehicle flag +0x429
-/// bit 3) / 0x4A/0x4B with 0xBF. The weapon is updated; the look direction comes from the pad's look
-/// buttons in camera modes 1 and 0x31 or while 0xB6F057 is set, else from the active camera's flags.
 /// When aiming (a direction, or fire on a ride-anim vehicle) with ammo the matching anim is kept or
-/// blended in at 16 (forward 0xCC for ride-anim vehicles), and it fires once that anim is fully blended
-/// (`> 0.99`, not finished) and the shot timer (+0x10) has passed: `FireFromCar(left, right)`, the next
-/// shot 70 ms later, a 250 ms gun flash. Otherwise the clip is refilled (`min(total, clip size)`) and
-/// the drive-by anims blend out at -8.
+/// blended in at 16 (forward 0xCC for ride-anim vehicles), and it fires once that anim is fully
+/// blended (`> 0.99`, not finished) and the shot timer (+0x10) has passed: `FireFromCar(left,
+/// right)`, the next shot 70 ms later, a 250 ms gun flash. Otherwise the clip is refilled
+/// (`min(total, clip size)`) and the drive-by anims blend out at -8.
 #[hook(addr = 0x741FD0, conv = thiscall, name = "CVehicle::DoDriveByShootings", this = "CVehicle",
        expect = "83 EC 24 56 57 8B F9",
        route = "L2", hazards = "uninit-locals,heap-writes",
        note = "the left/right flags reach FireFromCar as dwords whose upper three bytes are uninitialised stack in the original (zero here); blends ped anims")]
-pub fn vehicle_do_drive_by_shootings(this: GPtr<u8>) {
-    let driver = rd::<GPtr<u8>>(this, 0x460);
+pub fn vehicle_do_drive_by_shootings(this: Vehicle) {
+    let driver: Ped = this.driver().get();
     if driver.is_null() {
         return;
     }
-    let info = get_player_info(driver);
+    let info = get_player_info(driver.into());
     if info.is_null() || rd::<u8>(info, 0x153) == 0 {
         return;
     }
-    let pad = get_pad_from_player(driver);
+    let pad = get_pad_from_player(driver.into());
     if pad.is_null() {
         return;
     }
-    let slot = i32::from(rd::<i8>(driver, 0x718));
-    let weapon = driver.byte_add(0x5A0 + 0x1C * slot as isize);
+    let slot = i32::from(driver.active_weapon_slot().read() as i8);
+    let weapon = driver.ptr().byte_add(0x5A0 + 0x1C * slot as isize);
     if rd::<u32>(get_weapon_info(rd::<u32>(weapon, 0) as i32, 1), 0x14) != 4 {
         return;
     }
-    let fire = if rd::<u32>(this, 0x594) == 10 {
+    let fire = if (this.sub_kind().read().into_raw() as u32) == 10 {
         pad_get_car_gun_fired(pad) == 1
     } else {
         pad_get_car_gun_fired(pad) != 0
     };
     let mut group = 0u32;
-    let ride = !v_get_ride_anim_data(this).is_null();
+    let ride = !v_get_ride_anim_data(this.into()).is_null();
     let (a1, a2, a3) = if ride {
-        group = rd::<u32>(v_get_ride_anim_data(this), 0);
+        group = rd::<u32>(v_get_ride_anim_data(this.into()), 0);
         (0xCAu32, 0xCBu32, 0xCCu32)
-    } else if rd::<u8>(this, 0x429) & 8 != 0 {
+    } else if rd::<u8>(this.into(), 0x429) & 8 != 0 {
         (0x4C, 0x4D, 0xBF)
     } else {
         (0x4A, 0x4B, 0xBF)
@@ -86,7 +82,7 @@ pub fn vehicle_do_drive_by_shootings(this: GPtr<u8>) {
     } else {
         (g::<u8>(cam - 4).read() != 0, g::<u8>(cam - 3).read() != 0)
     };
-    let clump = || rd::<GPtr<u8>>(driver, 0x18);
+    let clump = || driver.rw_object().read();
     let aim = if ride { fire } else { left || right };
     let mut blended = false;
     if aim && rd::<i32>(weapon, 0xC) > 0 {
@@ -117,9 +113,9 @@ pub fn vehicle_do_drive_by_shootings(this: GPtr<u8>) {
         if !fire || now <= rd::<u32>(weapon, 0x10) {
             return;
         }
-        weapon_fire_from_car(weapon, this, u32::from(left), u32::from(right));
+        weapon_fire_from_car(weapon, this.into(), u32::from(left), u32::from(right));
         wr::<u32>(weapon, 0x10, g::<u32>(0xB7_CB84).read().wrapping_add(0x46));
-        ped_do_gun_flash(driver, 0xFA, 0);
+        ped_do_gun_flash(driver.into(), 0xFA, 0);
         return;
     }
     if rd::<u32>(weapon, 0xC) != 0 {

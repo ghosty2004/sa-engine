@@ -1,8 +1,9 @@
-//! WRITER-NATIVE (batch `native-8`): `CCarEnterExit::IsVehicleStealable` (0x6510D0) with
+//! `CCarEnterExit::IsVehicleStealable` (0x6510D0) with
 //! `CCarEnterExit::IsClearToDriveAway` (0x6509B0) and `CPedGroup::IsAnyoneUsingCar` (0x5F7DB0), reached when
 //! ambient peds look for a car to steal on the native walk. Ported from the 1.0 US bytes; gta-reversed
 //! (`CarEnterExit.cpp`, `PedGroup.cpp`) as a reading aid.
 
+use crate::rdata::{HALF, ONE_POINT_5_858CE8};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -21,19 +22,16 @@ use sa_world::bindings::vehicle_is_on_its_side;
 use crate::bindings::vehicle_is_upside_down;
 use sa_world::bindings::process_line_of_sight as world_process_line_of_sight;
 orig! {
-    /// `CPedGroup::IsAnyoneUsingCar(const CVehicle*)` (0x5F7DB0)
     fn group_is_anyone_using_car_c(g: GPtr<u8>, v: GPtr<u8>) -> u8 = thiscall 0x5F7DB0 => group_is_anyone_using_car;
-    /// `CCarEnterExit::IsClearToDriveAway(const CVehicle*)` (0x6509B0)
     fn is_clear_to_drive_away_c(v: GPtr<u8>) -> u8 = cdecl 0x6509B0 => is_clear_to_drive_away;
 }
 
-/// `CCarEnterExit::IsVehicleStealable(const CVehicle* vehicle, const CPed* ped)` (0x6510D0, cdecl, bool in AL).
-///
-/// False for vehicle classes +0x594 = 3 / 4, types other than automobile / bike, a vehicle in creation state
-/// +0x4A4 other than 1 / 3 that is not the ped's own, an upside-down car (`CUpsideDownCarCheck`, called on an
-/// uninitialised stack object), one that cannot be driven or a law vehicle; with a driver: a mission driver
-/// (+0x484 = 2), the player, a friend of the ped or a member of its group; when someone of the ped's group uses
-/// it; with +0x490 set; health +0x4C0 not above 600; upside down or on its side; not clear to drive away.
+/// False for vehicle classes +0x594 = 3 / 4, types other than automobile / bike, a vehicle in
+/// creation state +0x4A4 other than 1 / 3 that is not the ped's own, an upside-down car
+/// (`CUpsideDownCarCheck`, called on an uninitialised stack object), one that cannot be driven or a
+/// law vehicle; with a driver: a mission driver (+0x484 = 2), the player, a friend of the ped or a
+/// member of its group; when someone of the ped's group uses it; with +0x490 set; health +0x4C0 not
+/// above 600; upside down or on its side; not clear to drive away.
 #[hook(addr = 0x6510D0, conv = cdecl, name = "CCarEnterExit::IsVehicleStealable",
        expect = "83 EC 30 56 8B 74 24 38",
        route = "L2", hazards = "ax-al-return,uninit-locals", recs = "grove-walk,car-ai",
@@ -80,17 +78,15 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if x(rd::<f32>(veh, 0x4C0)).fcom(x(600.0)).test_any(0x41) {
         return 0;
     }
-    if vehicle_is_upside_down(veh) != 0 || vehicle_is_on_its_side(veh) != 0 {
+    if vehicle_is_upside_down(veh.into()) != 0 || vehicle_is_on_its_side(veh) != 0 {
         return 0;
     }
     u8::from(is_clear_to_drive_away_c(veh) != 0)
 }
 
-/// `CCarEnterExit::IsClearToDriveAway(const CVehicle*)` (0x6509B0, cdecl, bool in AL).
-///
-/// `len = (bbox.max.y - bbox.min.y) * 0.5 + 1.5` (model collision box); a line of sight (buildings and vehicles,
-/// see-through and camera-ignore) from `pos + forward * len` back to the position: true unless it hits
-/// something other than the vehicle. The original keeps the hit entity in its argument slot.
+/// (model collision box); a line of sight (buildings and vehicles, see-through and camera-ignore)
+/// from `pos + forward * len` back to the position: true unless it hits something other than the
+/// vehicle. The original keeps the hit entity in its argument slot.
 #[hook(addr = 0x6509B0, conv = cdecl, name = "CCarEnterExit::IsClearToDriveAway",
        expect = "83 EC 44 56 8B 74 24 4C",
        route = "L2", hazards = "ax-al-return,stack-residue", recs = "grove-walk,car-ai")]
@@ -101,8 +97,8 @@ pub fn is_clear_to_drive_away(veh: GPtr<u8>) -> u8 {
     let pos = if m.is_null() { veh.byte_add(4) } else { m.byte_add(0x30) };
     let len = x(rd::<f32>(col, 0x10))
         .fsub_m(rd::<f32>(col, 4))
-        .fmul_m(0.5)
-        .fadd_m(1.5);
+        .fmul_m(HALF.get())
+        .fadd_m(ONE_POINT_5_858CE8.get());
     // the original reads the forward row through `m + 0x10` (null matrix: address 0x10)
     let fwd = m.byte_add(0x10);
     let fy = x(rd::<f32>(fwd, 4)).fmul(len).to_f32();
@@ -131,8 +127,6 @@ pub fn is_clear_to_drive_away(veh: GPtr<u8>) -> u8 {
     u8::from(r == 0 || hit == veh)
 }
 
-/// `CPedGroup::IsAnyoneUsingCar(const CVehicle*)` (0x5F7DB0, `ret 4`, bool in AL): a member (+0xC, 8 slots)
-/// in the vehicle (+0x58C with in-vehicle flag +0x46C bit 8), or with a `0x2BD` / `0x2BC` task whose +0xC is it.
 #[hook(addr = 0x5F7DB0, conv = thiscall, name = "CPedGroup::IsAnyoneUsingCar",
        expect = "53 55 8B 6C 24 0C",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk,car-ai")]

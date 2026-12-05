@@ -1,27 +1,24 @@
-//! PORT-VEH-2 (docs/arch/veh-port.md, second pass): `CTrain` and `CTrainNode`. Ported from the 1.0 US
+//! `CTrain` and `CTrainNode`. Ported from the 1.0 US
 //! bytes; gta-reversed and docs/re/specs/VEH as reading aids.
 //!
 //! `CTrainNode` (0xA): +0/+2/+4 position x/y/z (i16, units of 1/8 m), +6 distance along the track (u16,
 //! units of 1/3 m), +8 lighting byte, +9 "lighting valid" bool.
 
+use crate::rdata::{HALF, ONE, ONE_EIGHTH, ONE_THIRD, ONE_THOUSAND_872364, SIXTY, ZERO_POINT_01, ZERO_POINT_02};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, jp5, rd, wr, x, xi};
 
-/// `CTrain*` / `CTrainNode*`.
+/// / `CTrainNode*`.
 type Ptr = GPtr<u8>;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `arrTotalTrackLength[4]`
     pub static TOTAL_TRACK_LENGTH @ 0xC37FEC: [f32; 4] = [0.0; 4];
-    /// `NumTrackNodes[4]`
     pub static NUM_TRACK_NODES @ 0xC38014: [i32; 4] = [0; 4];
-    /// `pTrackNodes[4]` (`CTrainNode*`)
     pub static TRACK_NODES @ 0xC38024: [GPtr<u8>; 4] = [GPtr::NULL; 4];
-    /// `StationDist[6]`
     pub static STATION_DIST @ 0xC38034: [f32; 6] = [0.0; 6];
 }
 
@@ -41,28 +38,23 @@ pub use sa_world::bindings::physical_add_to_moving_list as add_to_moving_list;
 pub use sa_world::bindings::world_process_vertical_line;
 pub use crate::bindings::do_vehicle_lights;
 orig! {
-    /// `CEntity` virtual slot 0x10 (`SetIsStatic(bool)`)
     pub fn entity_set_is_static(e: GPtr<u8>, v: u32) = thiscall vslot 0x10 => unported;
-    /// `CTrain::ReadAndInterpretTrackFile(const char*, CTrainNode**, int32*, float*, int32)` (0x6F55D0)
     pub fn read_and_interpret_track_file(name: u32, nodes: GPtr<u8>, num: GPtr<u8>, len: GPtr<u8>, track: i32) = cdecl 0x6F55D0 => unported;
-    /// `CTrain::TrainHitStuff(CPtrListSingleLink<CPhysical*>&, CEntity*)` (0x6F5CF0)
     pub fn train_hit_stuff_o(list: GPtr<GPtr<u8>>, train: GPtr<u8>) = cdecl 0x6F5CF0 => crate::train2::train_hit_stuff;
 }
 
-/// `0.125`: track node coordinates to metres.
 fn node_scale() -> f32 {
-    g::<f32>(0x858C48).read()
+    ONE_EIGHTH.get()
 }
 
-/// `CTrainNode::CTrainNode()` (0x6F5370): clears the "lighting valid" byte; returns `this`.
+/// Clears the "lighting valid" byte; returns `this`.
 #[hook(addr = 0x6F5370, conv = thiscall, name = "CTrainNode", expect = "8B C1 C6 40 09 00", this = "CTrainNode")]
 pub fn train_node_ctor(n: Ptr) -> Ptr {
     wr::<u8>(n, 9, 0);
     n
 }
 
-/// `CTrain::~CTrain()` (0x6F54D0): vtable 0x872370, `CAEVehicleAudioEntity::Terminate(+0x138)`, then
-/// `CVehicle::~CVehicle`. EAX is the base destructor's (void here).
+/// EAX is the base destructor's (void here).
 #[hook(addr = 0x6F54D0, conv = thiscall, name = "CTrain::~CTrain", expect = "6A FF 68 88 8A 84 00", this = "CTrain")]
 pub fn train_dtor(t: Ptr) {
     wr::<u32>(t, 0, 0x0087_2370);
@@ -71,12 +63,10 @@ pub fn train_dtor(t: Ptr) {
 }
 
 orig! {
-    /// `CTrain::~CTrain()` (0x6F54D0)
     pub fn train_dtor_o(t: GPtr<u8>) = thiscall 0x6F54D0 => crate::train2::train_dtor;
 }
 
-/// `CTrain::scalar deleting destructor(uint8)` (0x6F6300): `~CTrain`, `operator delete` when bit 0 of
-/// the flags is set; returns `this`.
+/// `~CTrain`, `operator delete` when bit 0 of the flags is set; returns `this`.
 #[hook(addr = 0x6F6300, conv = thiscall, name = "CTrain::`scalar deleting destructor'", expect = "56 8B F1 E8 C8 F1 FF FF", this = "CTrain")]
 pub fn train_scalar_deleting_dtor(t: Ptr, flags: u32) -> Ptr {
     train_dtor_o(t);
@@ -86,8 +76,6 @@ pub fn train_scalar_deleting_dtor(t: Ptr, flags: u32) -> Ptr {
     t
 }
 
-/// `CTrain::PreRender()` (0x6F5570): `CVehicle::PreRender`, then `DoVehicleLights(matrix, f)` with f =
-/// 5 (model 0x1C1) or 0x25 when train flag bit 3 is set, else 0x15 when bit 4 is set.
 #[hook(addr = 0x6F5570, conv = thiscall, name = "CTrain::PreRender", expect = "56 8B F1 E8 08 0F FE FF", this = "CTrain")]
 pub fn pre_render(t: Ptr) {
     vehicle_pre_render(t);
@@ -101,11 +89,6 @@ pub fn pre_render(t: Ptr) {
     }
 }
 
-/// `CTrain::TrainHitStuff(CPtrListSingleLink<CPhysical*>&, CEntity*)` (0x6F5CF0, the `or 0x800` in the
-/// .HOODLUM fragment 0x406E85): every entity of the list except `train` gets bit 11 of `+0x40`; objects
-/// (type 4) with flag bit 2 or bit 18 of `+0x1C` whose model is one of the three words at 0x8CD6C8 /
-/// 0x8CD6CC / 0x8CD6D0 are made non-static (vtable +0x10 with false), added to the moving list, and get
-/// `+0xB8 = 0`.
 #[hook(addr = 0x6F5CF0, conv = cdecl, name = "CTrain::TrainHitStuff<CPtrListSingleLink<CPhysical*>>", expect = "8B 44 24 04 57")]
 pub fn train_hit_stuff(list: GPtr<GPtr<u8>>, train: Ptr) {
     let mut node = list.read();
@@ -136,9 +119,9 @@ pub fn train_hit_stuff(list: GPtr<GPtr<u8>>, train: Ptr) {
     }
 }
 
-/// `CTrainNode::GetLightingFromCollision()` (0x6F5F80): the cached `+8` when `+9` is set; otherwise
-/// `CWorld::ProcessVerticalLine` from (x/8, y/8, z/8 + 1.0) down 1000 m against buildings: on a hit the
-/// colpoint's `+0x25` lighting byte is cached (and `+9` set) and returned, else 0x48. Only AL is defined.
+/// The cached `+8` when `+9` is set; otherwise `CWorld::ProcessVerticalLine` from (x/8, y/8, z/8 +
+/// 1.0) down 1000 m against buildings: on a hit the colpoint's `+0x25` lighting byte is cached (and
+/// `+9` set) and returned, else 0x48. Only AL is defined.
 #[hook(addr = 0x6F5F80, conv = thiscall, name = "CTrainNode::GetLightingFromCollision", expect = "83 EC 3C 56 8B F1", this = "CTrainNode")]
 pub fn get_lighting_from_collision(n: Ptr) -> u8 {
     if rd::<u8>(n, 9) != 0 {
@@ -150,7 +133,7 @@ pub fn get_lighting_from_collision(n: Ptr) -> u8 {
     origin[1] = xi(i32::from(rd::<i16>(n, 2))).fmul_m(k).to_f32();
     origin[2] = xi(i32::from(rd::<i16>(n, 4)))
         .fmul_m(k)
-        .fadd_m(g::<f32>(0x858624).read())
+        .fadd_m(ONE.get())
         .to_f32();
     let mut cp = [0u8; 0x2C];
     let mut ent = 0u32;
@@ -176,11 +159,10 @@ pub fn get_lighting_from_collision(n: Ptr) -> u8 {
     l
 }
 
-/// `CTrain::FindClosestTrackNode(CVector pos, int32* track)` (0x6F6BD0): over the four tracks, the node
-/// with the smallest 3D distance (`sqrt((dz² + dy²) + dx²)`, dx stored as f32, dy at register
-/// precision, the node z stored as f32) below 99999.9 (strict, the minimum is stored as f32); writes its
-/// track to `*track` and returns its index. Deviation: when no node is closer than 99999.9 the original
-/// returns an uninitialised stack slot; this returns 0.
+/// Over the four tracks, the node with the smallest 3D distance (`sqrt((dz² + dy²) + dx²)`, dx
+/// stored as f32, dy at register precision, the node z stored as f32) below 99999.9 (strict, the
+/// minimum is stored as f32); writes its track to `*track` and returns its index. Deviation: when
+/// no node is closer than 99999.9 the original returns an uninitialised stack slot; this returns 0.
 #[hook(addr = 0x6F6BD0, conv = cdecl, name = "CTrain::FindClosestTrackNode", expect = "83 EC 20 53 8B 5C 24 34")]
 pub fn find_closest_track_node(px: f32, py: f32, pz: f32, track: GPtr<i32>) -> i32 {
     let k = node_scale();
@@ -210,10 +192,6 @@ pub fn find_closest_track_node(px: f32, py: f32, pz: f32, track: GPtr<i32>) -> i
     best
 }
 
-/// `CTrain::InitTrains()` (0x6F7440): clears `bDisableRandomTrains` and the dword 0xC3800C; reads the
-/// four track files whose node pointer is still null (names 0x8724DC / 0x8724C4 / 0x8724AC / 0x872494);
-/// then for the six station positions (0x8D48F8, 12 bytes each) `StationDist[i]` = distance byte of the
-/// closest node, taken from track 0's node array whatever track it was found on, times 1/3 (0x859040).
 #[hook(addr = 0x6F7440, conv = cdecl, name = "CTrain::InitTrains", expect = "51 A1 24 80 C3 00")]
 pub fn init_trains() {
     crate::train::DISABLE_RANDOM_TRAINS.set(0);
@@ -249,22 +227,21 @@ pub fn init_trains() {
         );
         let d = rd::<u16>(n0, node as isize * 0xA + 6);
         dist.wrapping_index(i)
-            .write(xi(i32::from(d)).fmul_m(g::<f32>(0x859040).read()).to_f32());
+            .write(xi(i32::from(d)).fmul_m(ONE_THIRD.get()).to_f32());
     }
 }
 
-/// `_ftol(floor(v))` as the original computes a sector index (CRT floor of the register value).
+/// As the original computes a sector index (CRT floor of the register value).
 fn floor_ftol(v: sa_math::x87::X87) -> i32 {
     crate::common::ftol32(sa_math::x87::X87::from_f64_exact(floor(v.to_f64())))
 }
 
-/// `CTrain::MarkSurroundingEntitiesForCollisionWithTrain(CVector pos, float radius, CEntity* train,
-/// bool onlyFirstList)` (0x6F6640): the sector rectangle of `pos ± radius` (`v * [0x858B38] +
-/// [0x858B34]`; the min x from the register `x - r`, the others from f32 stores; each index is
-/// `_ftol(floor(...))`, computed again from the stored f32 when in range: min clamped to 0, max to
-/// 0x77); a new scan code (`ClearScanCodes` and 1 on wrap); then for every sector (y outer, x inner,
-/// `&0xF` repeat sectors at 0xB992B8, 12 bytes) `TrainHitStuff` on list 0, and unless the bool is set
-/// also on lists 1 and 2.
+/// The sector rectangle of `pos ± radius` (`v * [0x858B38] + [0x858B34]`; the min x from the
+/// register `x - r`, the others from f32 stores; each index is `_ftol(floor(...))`, computed again
+/// from the stored f32 when in range: min clamped to 0, max to 0x77); a new scan code
+/// (`ClearScanCodes` and 1 on wrap); then for every sector (y outer, x inner, `&0xF` repeat sectors
+/// at 0xB992B8, 12 bytes) `TrainHitStuff` on list 0, and unless the bool is set also on lists 1 and
+/// 2.
 #[hook(addr = 0x6F6640, conv = cdecl, name = "CTrain::MarkSurroundingEntitiesForCollisionWithTrain", expect = "83 EC 0C D9 44 24 10")]
 pub fn mark_surrounding_entities_for_collision_with_train(
     px: f32,
@@ -274,8 +251,8 @@ pub fn mark_surrounding_entities_for_collision_with_train(
     train: Ptr,
     only_first: u32,
 ) {
-    let m = g::<f32>(0x858B38).read();
-    let a = g::<f32>(0x858B34).read();
+    let m = ZERO_POINT_02.get();
+    let a = SIXTY.get();
     let xmin = x(px).fsub_m(radius);
     let xmax = x(px).fadd_m(radius).to_f32();
     let ymin = x(py).fsub_m(radius).to_f32();
@@ -324,14 +301,6 @@ pub fn mark_surrounding_entities_for_collision_with_train(
     }
 }
 
-/// `CTrain::CTrain(int32 modelIndex, eVehicleCreatedBy)` (0x6F6030): `CVehicle(createdBy)`, vtable
-/// 0x872370, `+0x5D8..+0x668` zeroed, type/subtype 6, handling `0xC2B9DC + 0xE0 * mi->+0x4A`
-/// (`+0x38C` = its flags `+0xD0`), `SetModelIndex`, the 17 frames `+0x668` filled from the clump, the
-/// two doors (model 0x23A: open 1.25 / 0.25, else -1.2566 / 1.2566, axis 2, dirn 0x14), train flags,
-/// two `rand()` nibbles of `+0x5CB` (`& 3`, `(& 3) + 1 << 4`), 5 passengers, colours
-/// (`ChooseVehicleColour(..., 1)`), mass / turn mass / centre of mass / elasticity 0.05 / buoyancy from
-/// the handling (`+0x98 = drag / [0x872364] * [0x858B8C]` when drag `>` [0x858C58], else drag), entity
-/// and physical flags, audio `Initialise`. Returns `this`.
 #[hook(addr = 0x6F6030, conv = thiscall, name = "CTrain::Constructor", expect = "6A FF 68 C8 8A 84 00", this = "CTrain")]
 pub fn train_ctor(t: Ptr, mi: u32, created_by: u32) -> Ptr {
     vehicle_ctor(t, created_by);
@@ -402,10 +371,10 @@ pub fn train_ctor(t: Ptr, mi: u32, created_by: u32) -> Ptr {
     let h = rd::<GPtr<u8>>(t, 0x384);
     wr::<u32>(t, 0x9C, 0x3D4C_CCCD);
     wr::<u32>(t, 0xA0, rd::<u32>(h, 0x24));
-    if !crate::common::jne_mask(x(rd::<f32>(h, 0x10)), x(g::<f32>(0x858C58).read()), 0x41) {
+    if !crate::common::jne_mask(x(rd::<f32>(h, 0x10)), x(ZERO_POINT_01.get()), 0x41) {
         let v = x(rd::<f32>(h, 0x10))
-            .fdiv_m(g::<f32>(0x872364).read())
-            .fmul_m(g::<f32>(0x858B8C).read());
+            .fdiv_m(ONE_THOUSAND_872364.get())
+            .fmul_m(HALF.get());
         wr::<f32>(t, 0x98, v.to_f32());
     } else {
         wr::<u32>(t, 0x98, rd::<u32>(h, 0x10));

@@ -1,4 +1,4 @@
-//! `CBike::FixHandsToBars(CPed* rider)` (0x6B7F90, batch `std12-veh-2`): moves the rider's hand bones onto the
+//! `CBike::FixHandsToBars(CPed* rider)` (0x6B7F90): moves the rider's hand bones onto the
 //! handlebars after the animation update (reached from the ped's after-pre-render step whenever someone rides a
 //! bike). Unreversed in gta-reversed; ported from the 1.0 US bytes. Unverified (docs/verify/HOWTO.md).
 
@@ -24,8 +24,8 @@ use sa_core::bindings::matrix_ctor_rw;
 
 use sa_core::field::gf as k;
 
-/// A local `CMatrix` (0x48 bytes) with its attach pointer and owner flag zeroed (as the original's constructor-less
-/// stack matrices start).
+/// A local `CMatrix` (0x48 bytes) with its attach pointer and owner flag zeroed (as the original's
+/// constructor-less stack matrices start).
 struct Mat([u32; 0x12]);
 
 impl Mat {
@@ -45,7 +45,7 @@ fn bone_pos(h: GPtr<u8>, id: i32) -> GPtr<u8> {
     rp_hanim_hierarchy_get_matrix_array(h).byte_add((i << 6) as isize + 0x30)
 }
 
-/// `pos += (dx, dy, dz)` with each sum stored as f32 (`dz` may be an unrounded register value).
+/// With each sum stored as f32 (`dz` may be an unrounded register value).
 fn shift(p: GPtr<u8>, dx: f32, dy: f32, dz: X87) {
     let (px, py, pz) = (rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8));
     let nz = dz.fadd_m(pz);
@@ -56,10 +56,10 @@ fn shift(p: GPtr<u8>, dx: f32, dy: f32, dz: X87) {
     wr::<f32>(p, 8, nz.to_f32());
 }
 
-/// One hand: `W = bars * P` (P the handlebar point), the hand bone `h` moved onto W by `d = W - pos(h)` (f32), then
-/// the two finger bones `f1`, `f2` by `d`, the forearm `a1` by `d * k1` and the upper arm `a2` by `d * k2` (x and y
-/// products stored as f32, z at register precision), and for the player the extra bone `extra` by `d * k2` (all
-/// f32).
+/// One hand: `W = bars * P` (P the handlebar point), the hand bone `h` moved onto W by `d = W -
+/// pos(h)` (f32), then the two finger bones `f1`, `f2` by `d`, the forearm `a1` by `d * k1` and the
+/// upper arm `a2` by `d * k2` (x and y products stored as f32, z at register precision), and for
+/// the player the extra bone `extra` by `d * k2` (all f32).
 #[allow(clippy::too_many_arguments)]
 fn hand(bars: GPtr<u8>, p: &mut [f32; 3], hier: GPtr<u8>, ped: GPtr<u8>, ids: [i32; 6], k1: f32, k2: f32) {
     let mut out = [0f32; 3];
@@ -89,13 +89,12 @@ fn hand(bars: GPtr<u8>, p: &mut [f32; 3], hier: GPtr<u8>, ped: GPtr<u8>, ids: [i
     }
 }
 
-/// `CBike::FixHandsToBars(CPed* rider)` (0x6B7F90, thiscall, `ret 4`). Only with the right (+0x7B5) or left (+0x7B4)
-/// hand flag. Without the handlebar frame (+0x5A4) nothing else happens. Otherwise `bars = bike matrix *
-/// handlebar frame matrix`; the grip point P is the vehicle structure's dummy +0x78, or when that is (0, 0, 0) the
-/// model's default (model 0x1FE: [0x8D3250], 0x1FD: [0x8D325C], else [0x8D3244]) plus `bars^T * (rightHand matrix *
-/// [0x8D3274])` (the rotation parts only). Right hand: bones 24 (hand), 25, 26, forearm 23 (×0.667), upper arm 22
-/// (×0.333), player bone 301. Left hand: P.x negated (stored), bones 34, 35, 36, 33 (×0.75), 32 (×0.4), player bone
-/// 302. Both flags are cleared afterwards.
+/// Otherwise `bars = bike matrix * handlebar frame matrix`; the grip point P is the vehicle
+/// structure's dummy +0x78, or when that is (0, 0, 0) the model's default (model 0x1FE: [0x8D3250],
+/// 0x1FD: [0x8D325C], else [0x8D3244]) plus `bars^T * (rightHand matrix * [0x8D3274])` (the
+/// rotation parts only). Right hand: bones 24 (hand), 25, 26, forearm 23 (×0.667), upper arm 22
+/// (×0.333), player bone 301. Left hand: P.x negated (stored), bones 34, 35, 36, 33 (×0.75), 32
+/// (×0.4), player bone 302.
 #[hook(addr = 0x6B7F90, conv = thiscall, name = "CBike::FixHandsToBars", expect = "64 A1 00 00 00 00 6A FF 68 CE 82 84 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk,driving")]
 pub fn fix_hands_to_bars(bike: GPtr<u8>, ped: GPtr<u8>) {

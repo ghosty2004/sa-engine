@@ -1,6 +1,11 @@
-//! PORT-VEH-4 (batch `veh4-3`): `CBike::ProcessControlInputs`. Ported from the 1.0 US bytes;
+//! `CBike::ProcessControlInputs`. Ported from the 1.0 US bytes;
 //! gta-reversed as a reading aid (the bytes win).
 
+use crate::rdata::{DEG_TO_RAD, MINUS_ONE, MINUS_ZERO_POINT_0035_871304, ONE, ONE_OVER_128, ONE_OVER_255, ZERO_POINT_03, ZERO_POINT_08, ZERO_POINT_28, ZERO_POINT_2_871300, ZERO_POINT_35, ZERO_POINT_98};
+use sa_core::views::{MatrixLink};
+use crate::views::{Bike};
+use sa_world::views::{Vehicle};
+use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -19,202 +24,193 @@ use sa_world::bindings::pad_get_steering_left_right;
 use sa_world::bindings::pad_get_steering_up_down;
 
 use sa_pop::carctrl3::time_step as ts;
-/// `pow(0.98, timeStep)` (`_CIpow`).
 fn decay() -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(
         0x822130,
-        x(g::<f32>(0x87_130C).read()).to_f64(),
+        x(ZERO_POINT_98.get()).to_f64(),
         x(ts()).to_f64(),
     ))
 }
 
 /// The [-1, 1] clamp of the original (`v <= -1` or NaN gives -1, `v >= 1` gives 1).
 fn clamp1(v: f32) -> f32 {
-    if jne_mask(x(v), x(-1.0), 0x41) {
+    if jne_mask(x(v), x(MINUS_ONE.get()), 0x41) {
         -1.0
-    } else if x(v).fcom(x(1.0)) == Cmp::Less {
+    } else if x(v).fcom(x(ONE.get())) == Cmp::Less {
         v
     } else {
         1.0
     }
 }
 
-/// `v + (-input / 128 - v) * step * k` for the control at `o`.
 fn ease(this: GPtr<u8>, o: isize, input: i16, step: f32, k: f32) {
     let v = rd::<f32>(this, o);
-    let t = xi(-i32::from(input)).fmul_m(f32::from_bits(0x3C00_0000));
+    let t = xi(-i32::from(input)).fmul_m(ONE_OVER_128.get());
     wr::<f32>(this, o, f32_of(t.fsub_m(v).fmul_m(step).fmul_m(k).fadd_m(v)));
 }
 
-/// `CBike::ProcessControlInputs(uint8 pedType)` (0x6BE310).
-///
-/// The handbrake (+0x428 bit 5) is forced on by the exit button, else follows the handbrake button.
-/// Steering (+0x58C) and lean (+0x650) ease toward `-leftright / 128` and `-updown / 128` (by
-/// `timeStep * 0.2`), or in mouse steering (0xB6EC2E and 0xC1CC02; the mouse moved, or still moving in
-/// mouse mode with the stick centred) take the mouse movement times -0.0035 (while the pad's +0x2C word is
-/// 0) and decay by `pow(0.98, timeStep)` below 0.35 or while that word is set; both clamped to [-1, 1].
-/// Nearly stopped (`|forward speed| < 0.01`) with both pedals above 150, except on a BMX (+0x594 == 10):
-/// both applied (+0x7A8 = 1); otherwise forward motion turns a positive pedal into gas and a negative one
-/// into brake, backward motion the reverse. Steer angle (+0x494) `maxSteer * deg2rad * steer * |steer|`
-/// (the squared value at 0xC1C804) unless the ped type (+0x424) has a 0x97D6C0 entry of 0. Flag +0x429
-/// bit 4: a timed full-gas / no-brake pattern and a +-0.08/-0.03 steer drift. Disabled controls (unless
-/// 0x96A8A0 is 2): handbrake, full brake, no gas, the area cleared, speed capped at 0.28.
-#[hook(addr = 0x6BE310, conv = thiscall, name = "CBike::ProcessControlInputs", this = "CBike",
-       expect = "83 EC 14 53 55 56 8B F1",
-       route = "L2", hazards = "x87-transcendental",
-       recs = "driving",
-       note = "pow(0.98, timeStep) through orig::x87_binary(0x822130), FSQRT of the speed; the pad pointer is re-fetched per use, as the original")]
-pub fn bike_process_control_inputs(this: GPtr<u8>, ped_type: u32) {
-    let id = i32::from(ped_type as u8);
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let fwd = f32_of(
-        x(rd::<f32>(this, 0x4C))
-            .fmul_m(rd::<f32>(m, 0x18))
-            .fadd(x(rd::<f32>(this, 0x48)).fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(x(rd::<f32>(this, 0x44)).fmul_m(rd::<f32>(m, 0x10))),
-    );
-    if pad_get_exit_vehicle(pad_get_pad((id as u32) as i32)) != 0 {
-        wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) | 0x20);
-    } else {
-        let hb = pad_get_hand_brake(pad_get_pad((id as u32) as i32)) != 0;
-        let f = rd::<u8>(this, 0x428);
-        wr::<u8>(this, 0x428, (f & !0x20) | if hb { 0x20 } else { 0 });
-    }
-    let k02 = f32::from_bits(0x3E4C_CCCD);
-    let stick = |this: GPtr<u8>| {
-        let t = ts();
-        let lr = pad_get_steering_left_right(pad_get_pad((id as u32) as i32));
-        ease(this, 0x58C, lr, t, g::<f32>(0x87_1300).read());
-        let t = ts();
-        let ud = pad_get_steering_up_down(pad_get_pad((id as u32) as i32));
-        ease(this, 0x650, ud, t, k02);
-    };
-    let state = g::<i32>(0xC1_CC04);
-    if g::<u8>(0xB6_EC2E).read() != 0 && g::<u8>(0xC1_CC02).read() != 0 {
-        pad_get_pad((id as u32) as i32);
-        let mut mouse = x(g::<f32>(0xB7_3424).read()).fcom(x(0.0)).test_parity(0x44);
-        if !mouse {
+#[hook]
+impl Bike {
+    /// Nearly stopped (`|forward speed| < 0.01`) with both pedals above 150, except on a BMX
+    /// (+0x594 == 10): both applied (+0x7A8 = 1); otherwise forward motion turns a positive pedal
+    /// into gas and a negative one into brake, backward motion the reverse.
+    #[hook(addr = 0x6BE310, conv = thiscall, name = "CBike::ProcessControlInputs", this = "CBike",
+           expect = "83 EC 14 53 55 56 8B F1",
+           route = "L2", hazards = "x87-transcendental",
+           recs = "driving",
+           note = "pow(0.98, timeStep) through orig::x87_binary(0x822130), FSQRT of the speed; the pad pointer is re-fetched per use, as the original")]
+    pub fn process_control_inputs(self, ped_type: u32) {
+        let id = i32::from(ped_type as u8);
+        let m: MatrixLink = self.matrix().get();
+        let fwd = f32_of(
+            x(self.move_speed().z().read())
+                .fmul_m(m.forward().z().read())
+                .fadd(x(self.move_speed().y().read()).fmul_m(m.forward().y().read()))
+                .fadd(x(self.move_speed().x().read()).fmul_m(m.forward().x().read())),
+        );
+        if pad_get_exit_vehicle(pad_get_pad((id as u32) as i32)) != 0 {
+            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+        } else {
+            let hb = pad_get_hand_brake(pad_get_pad((id as u32) as i32)) != 0;
+            let f = rd::<u8>(self.into(), 0x428);
+            wr::<u8>(self.into(), 0x428, (f & !0x20) | if hb { 0x20 } else { 0 });
+        }
+        let k02 = f32::from_bits(0x3E4C_CCCD);
+        let stick = || {
+            let t = ts();
+            let lr = pad_get_steering_left_right(pad_get_pad((id as u32) as i32));
+            ease(self.into(), 0x58C, lr, t, ZERO_POINT_2_871300.get());
+            let t = ts();
+            let ud = pad_get_steering_up_down(pad_get_pad((id as u32) as i32));
+            ease(self.into(), 0x650, ud, t, k02);
+        };
+        let state = g::<i32>(0xC1_CC04);
+        if g::<u8>(0xB6_EC2E).read() != 0 && g::<u8>(0xC1_CC02).read() != 0 {
             pad_get_pad((id as u32) as i32);
-            mouse = x(g::<f32>(0xB7_3428).read()).fcom(x(0.0)).test_parity(0x44);
-        }
-        if !mouse
-            && !jne_mask(x(rd::<f32>(this, 0x58C)).fabs(), x(0.0), 0x41)
-            && state.read() == 2
-            && pad_get_steering_left_right(pad_get_pad((id as u32) as i32)) == 0
-            && pad_get_steering_up_down(pad_get_pad((id as u32) as i32)) == 0
-        {
-            mouse = true;
-        }
-        if mouse {
-            state.write(2);
-            if rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) == 0 {
+            let mut mouse = x(g::<f32>(0xB7_3424).read()).fcom(x(0.0)).test_parity(0x44);
+            if !mouse {
                 pad_get_pad((id as u32) as i32);
-                let k = g::<f32>(0x87_1304).read();
-                wr::<f32>(this, 0x58C, f32_of(x(g::<f32>(0xB7_3424).read()).fmul_m(k).fadd_m(rd::<f32>(this, 0x58C))));
-                pad_get_pad((id as u32) as i32);
-                wr::<f32>(this, 0x650, f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(k).fadd_m(rd::<f32>(this, 0x650))));
+                mouse = x(g::<f32>(0xB7_3428).read()).fcom(x(0.0)).test_parity(0x44);
             }
-            let lim = x(g::<f32>(0x87_1308).read());
-            for o in [0x58Cisize, 0x650] {
-                if x(rd::<f32>(this, o)).fabs().fcom(lim) == Cmp::Less || rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) != 0 {
-                    wr::<f32>(this, o, f32_of(decay().fmul_m(rd::<f32>(this, o))));
+            if !mouse
+                && !jne_mask(x(self.raw_steer_angle().read()).fabs(), x(0.0), 0x41)
+                && state.read() == 2
+                && pad_get_steering_left_right(pad_get_pad((id as u32) as i32)) == 0
+                && pad_get_steering_up_down(pad_get_pad((id as u32) as i32)) == 0
+            {
+                mouse = true;
+            }
+            if mouse {
+                state.write(2);
+                if rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) == 0 {
+                    pad_get_pad((id as u32) as i32);
+                    let k = MINUS_ZERO_POINT_0035_871304.get();
+                    self.raw_steer_angle().write(f32_of(x(g::<f32>(0xB7_3424).read()).fmul_m(k).fadd_m(self.raw_steer_angle().read())));
+                    pad_get_pad((id as u32) as i32);
+                    wr::<f32>(self.into(), 0x650, f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(k).fadd_m(rd::<f32>(self.into(), 0x650))));
                 }
+                let lim = x(ZERO_POINT_35.get());
+                for o in [0x58Cisize, 0x650] {
+                    if x(rd::<f32>(self.into(), o)).fabs().fcom(lim) == Cmp::Less || rd::<u16>(pad_get_pad((id as u32) as i32), 0x2C) != 0 {
+                        wr::<f32>(self.into(), o, f32_of(decay().fmul_m(rd::<f32>(self.into(), o))));
+                    }
+                }
+            } else if pad_get_steering_left_right(pad_get_pad((id as u32) as i32)) != 0
+                || pad_get_steering_up_down(pad_get_pad((id as u32) as i32)) != 0
+                || state.read() != 2
+            {
+                state.write(0);
+                stick();
             }
-        } else if pad_get_steering_left_right(pad_get_pad((id as u32) as i32)) != 0
-            || pad_get_steering_up_down(pad_get_pad((id as u32) as i32)) != 0
-            || state.read() != 2
-        {
-            state.write(0);
-            stick(this);
-        }
-    } else {
-        stick(this);
-    }
-    wr::<f32>(this, 0x58C, clamp1(rd::<f32>(this, 0x58C)));
-    wr::<f32>(this, 0x650, clamp1(rd::<f32>(this, 0x650)));
-    let acc = i32::from(pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16);
-    let brk = i32::from(pad_get_brake(pad_get_pad((id as u32) as i32)) as i16);
-    let pedal = xi(acc - brk).fmul_m(f32::from_bits(0x3B80_8081));
-    let pedal_f = f32_of(pedal);
-    let mut a = x(fwd);
-    if a.fcom(x(0.0)) == Cmp::Less {
-        a = a.fchs();
-    }
-    if a.fcom(x(f32::from_bits(0x3C23_D70A))) == Cmp::Less {
-        let over = |v: i16| !jne_mask(xi(i32::from(v)), x(150.0), 0x41);
-        if over(pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16)
-            && over(pad_get_brake(pad_get_pad((id as u32) as i32)) as i16)
-            && rd::<u32>(this, 0x594) != 10
-        {
-            let g1 = i32::from(pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16);
-            wr::<f32>(this, 0x49C, f32_of(xi(g1).fmul_m(f32::from_bits(0x3B80_8081))));
-            let b1 = i32::from(pad_get_brake(pad_get_pad((id as u32) as i32)) as i16);
-            wr::<u16>(this, 0x7A8, 1);
-            wr::<f32>(this, 0x4A0, f32_of(xi(b1).fmul_m(f32::from_bits(0x3B80_8081))));
         } else {
-            wr::<f32>(this, 0x49C, pedal_f);
-            wr::<u32>(this, 0x4A0, 0);
+            stick();
         }
-    } else {
-        let fwd_neg = x(fwd).fcom(x(0.0)).c0();
-        let ped_neg = pedal.fcom(x(0.0)).c0();
-        if !fwd_neg {
-            if !ped_neg {
-                wr::<f32>(this, 0x49C, f32_of(pedal));
-                wr::<u32>(this, 0x4A0, 0);
+        self.raw_steer_angle().write(clamp1(self.raw_steer_angle().read()));
+        wr::<f32>(self.into(), 0x650, clamp1(rd::<f32>(self.into(), 0x650)));
+        let acc = i32::from(pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16);
+        let brk = i32::from(pad_get_brake(pad_get_pad((id as u32) as i32)) as i16);
+        let pedal = xi(acc - brk).fmul_m(ONE_OVER_255.get());
+        let pedal_f = f32_of(pedal);
+        let mut a = x(fwd);
+        if a.fcom(x(0.0)) == Cmp::Less {
+            a = a.fchs();
+        }
+        if a.fcom(x(f32::from_bits(0x3C23_D70A))) == Cmp::Less {
+            let over = |v: i16| !jne_mask(xi(i32::from(v)), x(150.0), 0x41);
+            if over(pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16)
+                && over(pad_get_brake(pad_get_pad((id as u32) as i32)) as i16)
+                && (self.sub_kind().read().into_raw() as u32) != 10
+            {
+                let g1 = i32::from(pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16);
+                self.gas_pedal().write(f32_of(xi(g1).fmul_m(ONE_OVER_255.get())));
+                let b1 = i32::from(pad_get_brake(pad_get_pad((id as u32) as i32)) as i16);
+                self.brakes_on().write(1);
+                self.brake_pedal().write(f32_of(xi(b1).fmul_m(ONE_OVER_255.get())));
             } else {
-                wr::<u32>(this, 0x49C, 0);
-                wr::<f32>(this, 0x4A0, f32_of(pedal.fchs()));
+                self.gas_pedal().write(pedal_f);
+                self.brake_pedal().write(0.0);
             }
-        } else if !ped_neg {
-            wr::<f32>(this, 0x4A0, f32_of(pedal));
-            wr::<u32>(this, 0x49C, 0);
         } else {
-            wr::<f32>(this, 0x49C, f32_of(pedal));
-            wr::<u32>(this, 0x4A0, 0);
+            let fwd_neg = x(fwd).fcom(x(0.0)).c0();
+            let ped_neg = pedal.fcom(x(0.0)).c0();
+            if !fwd_neg {
+                if !ped_neg {
+                    self.gas_pedal().write(f32_of(pedal));
+                    self.brake_pedal().write(0.0);
+                } else {
+                    self.gas_pedal().write(0.0);
+                    self.brake_pedal().write(f32_of(pedal.fchs()));
+                }
+            } else if !ped_neg {
+                self.brake_pedal().write(f32_of(pedal));
+                self.gas_pedal().write(0.0);
+            } else {
+                self.gas_pedal().write(f32_of(pedal));
+                self.brake_pedal().write(0.0);
+            }
         }
-    }
-    let s = x(rd::<f32>(this, 0x58C));
-    let mut sq = s.fmul(s);
-    if s.fcom(x(0.0)).c0() {
-        sq = sq.fchs();
-    }
-    g::<f32>(0xC1_C804).write(f32_of(sq));
-    let pt = rd::<i8>(this, 0x424);
-    if pt < 0 || g::<u8>((0x97_D6C0i64 + i64::from(pt)) as usize).read() != 0 {
-        let h = rd::<GPtr<u8>>(this, 0x384);
-        let a = x(rd::<f32>(h, 0xA0)).fmul_m(f32::from_bits(0x3C8E_FA35)).fmul_m(g::<f32>(0xC1_C804).read());
-        wr::<f32>(this, 0x494, f32_of(a));
-    }
-    if rd::<u8>(this, 0x429) & 0x10 != 0 {
-        let now = || g::<u32>(0xB7_CB84).read();
-        if now() & 0x3C00 < 0x3000 {
-            wr::<u32>(this, 0x49C, 0x3F80_0000);
+        let s = x(self.raw_steer_angle().read());
+        let mut sq = s.fmul(s);
+        if s.fcom(x(0.0)).c0() {
+            sq = sq.fchs();
         }
-        if ((now() >> 10).wrapping_add(6) & 0xF) < 12 {
-            wr::<u32>(this, 0x4A0, 0);
+        g::<f32>(0xC1_C804).write(f32_of(sq));
+        let pt = rd::<i8>(self.into(), 0x424);
+        if pt < 0 || g::<u8>((0x97_D6C0i64 + i64::from(pt)) as usize).read() != 0 {
+            let h = Vehicle::from(self).handling_data().read();
+            let a = x(rd::<f32>(h, 0xA0)).fmul_m(DEG_TO_RAD.get()).fmul_m(g::<f32>(0xC1_C804).read());
+            self.steer_angle().write(f32_of(a));
         }
-        let a = x(rd::<f32>(this, 0x494));
-        wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xDF);
-        let a = if now() & 0x800 != 0 { a.fadd_m(f32::from_bits(0x3DA3_D70A)) } else { a.fsub_m(f32::from_bits(0x3CF5_C28F)) };
-        wr::<f32>(this, 0x494, f32_of(a));
-    }
-    if rd::<u16>(pad_get_pad(0), 0x10E) != 0 && g::<i32>(0x96_A8A0).read() != 2 {
-        wr::<u32>(this, 0x4A0, 0x3F80_0000);
-        wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) | 0x20);
-        wr::<u32>(this, 0x49C, 0);
-        keep_area_around_player_clear(find_player_ped(-1));
-        let (mx, my, mz) = (x(rd::<f32>(this, 0x44)), x(rd::<f32>(this, 0x48)), x(rd::<f32>(this, 0x4C)));
-        let speed = mx.fmul(mx).fadd(my.fmul(my)).fadd(mz.fmul(mz)).fsqrt();
-        let cap = g::<f32>(0x87_1254).read();
-        if !jne_mask(speed, x(cap), 0x41) {
-            let f = speed.fdivr_m(cap);
-            let nx = f32_of(f.fmul_m(rd::<f32>(this, 0x44)));
-            let ny = f32_of(f.fmul_m(rd::<f32>(this, 0x48)));
-            let nz = f32_of(f.fmul_m(rd::<f32>(this, 0x4C)));
-            wr::<f32>(this, 0x44, nx);
-            wr::<f32>(this, 0x48, ny);
-            wr::<f32>(this, 0x4C, nz);
+        if rd::<u8>(self.into(), 0x429) & 0x10 != 0 {
+            let now = || g::<u32>(0xB7_CB84).read();
+            if now() & 0x3C00 < 0x3000 {
+                self.gas_pedal().write(1.0);
+            }
+            if ((now() >> 10).wrapping_add(6) & 0xF) < 12 {
+                self.brake_pedal().write(0.0);
+            }
+            let a = x(self.steer_angle().read());
+            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
+            let a = if now() & 0x800 != 0 { a.fadd_m(ZERO_POINT_08.get()) } else { a.fsub_m(ZERO_POINT_03.get()) };
+            self.steer_angle().write(f32_of(a));
+        }
+        if rd::<u16>(pad_get_pad(0), 0x10E) != 0 && g::<i32>(0x96_A8A0).read() != 2 {
+            self.brake_pedal().write(1.0);
+            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+            self.gas_pedal().write(0.0);
+            keep_area_around_player_clear(find_player_ped(-1));
+            let (mx, my, mz) = (x(self.move_speed().x().read()), x(self.move_speed().y().read()), x(self.move_speed().z().read()));
+            let speed = mx.fmul(mx).fadd(my.fmul(my)).fadd(mz.fmul(mz)).fsqrt();
+            let cap = ZERO_POINT_28.get();
+            if !jne_mask(speed, x(cap), 0x41) {
+                let f = speed.fdivr_m(cap);
+                let nx = f32_of(f.fmul_m(self.move_speed().x().read()));
+                let ny = f32_of(f.fmul_m(self.move_speed().y().read()));
+                let nz = f32_of(f.fmul_m(self.move_speed().z().read()));
+                self.move_speed().x().write(nx);
+                self.move_speed().y().write(ny);
+                self.move_speed().z().write(nz);
+            }
         }
     }
 }

@@ -1,4 +1,4 @@
-//! `CVehicle::ProcessOpenDoor` (0x6D56C0, batch `std14-veh-2`): the door angle following the enter / exit
+//! `CVehicle::ProcessOpenDoor` (0x6D56C0): the door angle following the enter / exit
 //! animations. Ported from the 1.0 US bytes (gta-reversed as a reading aid; its door enum default and the per-group
 //! tables differ, the bytes are followed). Unverified (docs/verify/HOWTO.md).
 
@@ -10,20 +10,14 @@ use sa_math::x87::X87;
 use crate::common::{rd, x};
 
 orig! {
-    /// `CVehicle::IsDoorMissing(eDoors)` (vtable +0x98)
     fn v_is_door_missing(v: GPtr<u8>, door: u32) -> u8 = thiscall vslot 0x98 => unported;
-    /// `CVehicle::GetDooorAngleOpenRatio(eDoors)` (vtable +0x78, ST0)
     fn v_door_angle_open_ratio(v: GPtr<u8>, door: u32) -> f64 = thiscall vslot 0x78 => unported;
-    /// `CVehicle::OpenDoor(CPed*, int component, eDoors, float ratio, bool playSound)` (vtable +0x6C)
     fn v_open_door(v: GPtr<u8>, ped: GPtr<u8>, component: u32, door: u32, ratio: u32, sound: u32) = thiscall vslot 0x6C => unported;
-    /// `CVehicleAnimGroupData::GetInOutTimings(AssocGroupId, eInOutTimingMode, float*, float*)` (0x645630)
     fn get_in_out_timings(group: u32, mode: u32, a: GPtr<u8>, b: GPtr<u8>) = cdecl 0x645630 => unported;
 }
 
 use sa_core::field::gf as kf;
 
-/// The animation-group cases that use the fixed timings (`group - 0x58` in the byte tables 0x6D5C8C / 0x6D5CB0 /
-/// 0x6D5CD4).
 fn fixed_group(group: u32, t1: bool) -> bool {
     let k = group.wrapping_sub(0x58);
     if t1 {
@@ -33,13 +27,10 @@ fn fixed_group(group: u32, t1: bool) -> bool {
     }
 }
 
-/// `CVehicle::ProcessOpenDoor(CPed*, uint32 component, uint32 animGroup, uint32 animId, float time)` (0x6D56C0,
-/// thiscall, `ret 0x14`). The door (components 8 / 9 / 10 / 11 → doors 3 / 5 / 2 / 4; any other component passes
-/// the time's bits, as the original) is left alone when missing. By the animation (0x163 + k):
-/// opening (k 0..=3, 18..=21, 23, 24, 29..=33) and closing (k 12..=15, 25..=28) cases: inside the window the ratio
-/// is interpolated (for opening only when larger than the current ratio, for closing only when smaller), before /
-/// after it the door is set shut or open. Locals the original reads without setting (the default animation groups
-/// of k 29..=31) are the pushed `this` (the first local) and the caller's argument slots.
+/// The door (components 8 / 9 / 10 / 11 → doors 3 / 5 / 2 / 4; any other component passes the
+/// time's bits, as the original) is left alone when missing. Locals the original reads without
+/// setting (the default animation groups of k 29..=31) are the pushed `this` (the first local) and
+/// the caller's argument slots.
 #[hook(addr = 0x6D56C0, conv = thiscall, name = "CVehicle::ProcessOpenDoor", expect = "51 53 8B 5C 24 10 56 8D 43 F8",
        unverified = "std14-veh-2", route = "L2", hazards = "stack-residue,uninit-locals", recs = "enter-car",
        note = "the interpolated ratio is stored over the time argument's slot; default groups of the last cases read the pushed `this` and argument slots as floats")]

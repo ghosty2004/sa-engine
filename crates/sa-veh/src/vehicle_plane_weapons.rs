@@ -1,6 +1,7 @@
-//! PORT-VEH-4 (batch `veh4-2`): `CVehicle::GetPlaneWeaponFiringStatus`. Ported from the 1.0 US bytes;
+//! `CVehicle::GetPlaneWeaponFiringStatus`. Ported from the 1.0 US bytes;
 //! gta-reversed as a reading aid (the bytes win).
 
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -17,14 +18,11 @@ use sa_world::bindings::weapon_effects_is_locked_on;
 use sa_pop::bindings::car_gun_just_down as pad_car_gun_just_down;
 use sa_world::bindings::add_projectile;
 orig! {
-    /// `CWorld::FindPlayerSlotWithVehiclePointer(CEntity*)` (0x564000)
     fn find_player_slot_with_vehicle(v: GPtr<u8>) -> i32 = cdecl 0x564000 => unported;
-    /// `CVehicle::ScanAndMarkTargetForHeatSeekingMissile(CEntity*)` (0x6E0400)
     fn scan_and_mark_target(v: GPtr<u8>, e: GPtr<u8>) -> GPtr<u8> = thiscall 0x6E0400 => crate::vehicle_guns::scan_and_mark_target_for_heat_seeking_missile;
 }
 
 use sa_pop::carctrl3::time_ms as now;
-/// The crosshair colour statics of `CWeaponEffects` 0 (0xC8A84C..4E RGB, 0xC8A85C size).
 fn crosshair(r: u8, gb: u8, size: u32) {
     g::<u8>(0xC8_A84C).write(r);
     g::<u8>(0xC8_A84D).write(gb);
@@ -32,21 +30,18 @@ fn crosshair(r: u8, gb: u8, size: u32) {
     g::<u32>(0xC8_A85C).write(size);
 }
 
-/// `CVehicle::GetPlaneWeaponFiringStatus(bool& isFiring, eOrdnanceType& ordnance)` (0x6E3440), by model
-/// (pad of the player slot driving it):
-/// - Hunter (425) / 576: gun fired (2) sets `isFiring` and returns; else a just-pressed gun (1) sets
-///   ordnance 1; else both are cleared.
-/// - 447/464/487/497/548: gun fired (2) sets `isFiring`; for the RC Baron (464), with 0xC1CC00 and
-///   0xB6EC2E set and the gun state 1, `isFiring` = 1 too; ordnance 0.
-/// - Rustler (476): gun fired (2) sets `isFiring`; ordnance 0.
-/// - Hydra (520): ordnance 0; a just-pressed gun (1) more than 2 s after the last one (+0x4D4) fires an
-///   unguided rocket (weapon 58) from `pos + up * -2.5 + at * -1` along the forward axis; a held secondary
-///   (just-down 2) with a heat-seeker lock (`IsLockedOn(0)`), a target time (+0x9DC) and the scanned target
-///   still the marked one (+0x9E0) for more than 1.5 s returns that target with ordnance 2 (red
-///   crosshair), else ordnance 1; otherwise the enter-targeting button restarts the lock timer, the
-///   target button scans and keeps the target (re-timing when it changes; red after 1.5 s, else white),
-///   and neither clears the lock.
-/// - Other models: both outputs cleared.
+/// , by model (pad of the player slot driving it): - Hunter (425) / 576: gun fired (2) sets
+/// `isFiring` and returns; else a just-pressed gun (1) sets ordnance 1; else both are cleared. -
+/// 447/464/487/497/548: gun fired (2) sets `isFiring`; for the RC Baron (464), with 0xC1CC00 and
+/// 0xB6EC2E set and the gun state 1, `isFiring` = 1 too; ordnance 0. - Rustler (476): gun fired (2)
+/// sets `isFiring`; ordnance 0. - Hydra (520): ordnance 0; a just-pressed gun (1) more than 2 s
+/// after the last one (+0x4D4) fires an unguided rocket (weapon 58) from `pos + up * -2.5 + at *
+/// -1` along the forward axis; a held secondary (just-down 2) with a heat-seeker lock
+/// (`IsLockedOn(0)`), a target time (+0x9DC) and the scanned target still the marked one (+0x9E0)
+/// for more than 1.5 s returns that target with ordnance 2 (red crosshair), else ordnance 1;
+/// otherwise the enter-targeting button restarts the lock timer, the target button scans and keeps
+/// the target (re-timing when it changes; red after 1.5 s, else white), and neither clears the
+/// lock.
 ///
 /// Kept as in the original: `isFiring` is not cleared on the paths that do not set it (only the
 /// default path clears it), and the Hydra reads its matrix's up/at vectors even without a matrix.
@@ -54,9 +49,9 @@ fn crosshair(r: u8, gb: u8, size: u32) {
        expect = "83 EC 30 53 55 56 8B F1",
        route = "L2", hazards = "heap-writes",
        note = "Hydra: AddProjectile (projectile pool) and the crosshair statics 0xC8A83C/0xC8A84C..4E/0xC8A85C; returns the locked target (EAX)")]
-pub fn vehicle_get_plane_weapon_firing_status(this: GPtr<u8>, is_firing: GPtr<u8>, ordnance: GPtr<u8>) -> GPtr<u8> {
-    let pad = pad_get_pad((find_player_slot_with_vehicle(this) as u32) as i32);
-    let model = i32::from(rd::<i16>(this, 0x22));
+pub fn vehicle_get_plane_weapon_firing_status(this: Vehicle, is_firing: GPtr<u8>, ordnance: GPtr<u8>) -> GPtr<u8> {
+    let pad = pad_get_pad((find_player_slot_with_vehicle(this.into()) as u32) as i32);
+    let model = i32::from(this.model_index().read() as i16);
     let case = match model {
         425 | 576 => 0,
         447 | 464 | 487 | 497 | 548 => 1,
@@ -96,7 +91,7 @@ pub fn vehicle_get_plane_weapon_firing_status(this: GPtr<u8>, is_firing: GPtr<u8
             wr::<u32>(ordnance, 0, 0);
             return GPtr::NULL;
         }
-        3 => return hydra(this, pad, ordnance),
+        3 => return hydra(this.into(), pad, ordnance),
         _ => {}
     }
     wr::<u8>(is_firing, 0, 0);
@@ -104,7 +99,6 @@ pub fn vehicle_get_plane_weapon_firing_status(this: GPtr<u8>, is_firing: GPtr<u8
     GPtr::NULL
 }
 
-/// The Hydra case (0x6E34ED).
 fn hydra(this: GPtr<u8>, pad: GPtr<u8>, ordnance: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(ordnance, 0, 0);
     let t0 = now();

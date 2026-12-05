@@ -1,8 +1,14 @@
-//! WRITER-VEH-BIG (batch `vehbig-1`): `CBike::PreRender`, the per-frame visual update of a bike
+//! `CBike::PreRender`, the per-frame visual update of a bike
 //! (suspension display, wheel particles, exhaust, the police bike's flashing lights, lights,
 //! shadow, wheel rotation and the fork / handlebar / swing arm / wheel / body frames). Ported from
 //! the 1.0 US bytes (gta-reversed has no body for it).
 
+use crate::views::{HandlingData, HandlingModelFlags};
+use sa_core::views::{PhysicalFlags};
+use crate::rdata::{DEG_TO_RAD, HALF, MINUS_ONE, MINUS_ZERO_POINT_05, MINUS_ZERO_POINT_05_8714C0, ONE, THREE_QUARTERS, TWENTY_FIVE_POINT_5, ZERO_POINT_02, ZERO_POINT_04, ZERO_POINT_05, ZERO_POINT_07, ZERO_POINT_8, ZERO_POINT_9};
+use sa_core::view::View;
+use crate::views::{Bike, Bmx};
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -39,13 +45,10 @@ use sa_world::bindings::multiply3x3;
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::physical_get_speed as get_speed;
 orig! {
-    /// `CQuaternion::Set(RwV3d*, float)` (0x59C600)
     pub(crate) fn quaternion_set(q: GPtr<u8>, axis: GPtr<u8>, angle: f32) = thiscall 0x59C600 => unported;
-    /// `CBike::DoBurstAndSoftGroundRatios()` (vtable +0xD0)
     fn v_do_burst_and_soft_ground_ratios(v: GPtr<u8>) = thiscall vslot 0xD0 => unported;
 }
 
-/// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7_CB5C;
 const F1: u32 = 0x3F80_0000;
 
@@ -93,8 +96,6 @@ impl StackMatrix {
     }
 }
 
-/// The displayed suspension height of a pair (line `line` start z minus the rescaled compression
-/// of the more compressed wheel of the pair), eased by 0.75 into `out`.
 #[allow(clippy::too_many_arguments)]
 fn suspension_display(
     this: GPtr<u8>,
@@ -106,7 +107,7 @@ fn suspension_display(
     line_z: isize,
     out: isize,
 ) {
-    let r = ld(this, spring).fdiv_m(rd::<f32>(this, line_len)).fsubr_m(1.0);
+    let r = ld(this, spring).fdiv_m(rd::<f32>(this, line_len)).fsubr_m(ONE.get());
     let cmin = if ge(ld(this, cb), ld(this, ca)) {
         ld(this, ca)
     } else {
@@ -120,82 +121,73 @@ fn suspension_display(
     }
     let v = v
         .fsub_m(rd::<f32>(this, out))
-        .fmul_m(0.75)
+        .fmul_m(THREE_QUARTERS.get())
         .fadd_m(rd::<f32>(this, out));
     wr::<f32>(this, out, v.to_f32());
 }
 
-/// `CBike::PreRender()` (0x6BD090).
-///
-/// `CVehicle::PreRender`; with +0x42B bit 0 the burst/soft-ground ratios and the eased front /
-/// rear suspension heights (+0x760 / +0x764). Driven bikes emit the particles of the more
-/// compressed wheel of each pair (from the contact point shifted by `sin(lean) * bboxMin.z * 0.8`
-/// along right); the lean matrix; exhaust (engine on, slower than 130); damage particles. The
-/// police bike (0x20B) with its siren alternates a red and a blue corona every 256 ms and adds a
-/// coloured point light above the front. Lights (with the lean matrix, flags 4), shadow (type 1),
-/// the front / rear wheel rotation from `ProcessWheelRotation`, then the frames: the fork
-/// (+0x5A8) rotated by the steer lean around the model's fork axis, the handlebars (+0x5BC),
-/// the swing arm (+0x5AC, `-asin((front - rear) / armLength)`), the front wheel (+0x5B0; burst:
-/// wobble `sin(rot) * 0.05`), the mudguard (+0x5B8), the rear wheel (+0x5B4; burst wobble 0.07)
-/// and the body (+0x5A4, rolled by the lean and lowered by `(1 - cos(lean)) * bboxMin.z * 0.9`).
-///
-/// Kept from the bytes: the rear wheel's contact point is lowered by the front wheel's radius
-/// (its rotation uses the rear radius); the light colour bytes come from a timer phase.
-#[hook(addr = 0x6bd090, conv = thiscall, name = "CBike::PreRender", this = "CBike",
-       expect = "6A FF 68 21 83 84 00",
-       route = "L2", hazards = "x87-transcendental,uninit-locals",
-       recs = "driving",
-       note = "fsin/fcos via X87, _CIasin via orig::x87_unary; stack CMatrix / RwMatrix locals zeroed")]
-pub fn bike_pre_render(this: GPtr<u8>) {
-    vehicle_pre_render(this);
-    // L114: the collision model, L13c: its data
-    let col = get_col_model(this);
-    let col_data = rd::<GPtr<u8>>(col, 0x2C);
-    if rd::<u8>(this, 0x42B) & 1 != 0 {
-        v_do_burst_and_soft_ground_ratios(this);
-        suspension_display(this, col_data, 0x770, 0x780, 0x710, 0x714, 8, 0x760);
-        suspension_display(this, col_data, 0x778, 0x788, 0x718, 0x71C, 0x48, 0x764);
-    }
-    let st = rd::<u8>(this, 0x36) >> 3;
-    if st <= 3 {
-        wheel_particles(this, false);
-    }
-    wr::<u8>(this, 0x5C8, 0);
-    calculate_lean_matrix(this);
-    let m = mat(this);
-    let fwd_speed = ld(m, 0x18)
-        .fmul_m(rd::<f32>(this, 0x4C))
-        .fadd(ld(m, 0x14).fmul_m(rd::<f32>(this, 0x48)))
-        .fadd(ld(m, 0x10).fmul_m(rd::<f32>(this, 0x44)))
-        .fdiv_m(g::<f32>(0xC1_C81C).read());
-    if rd::<u8>(this, 0x428) & 0x10 != 0
-        && (rd::<u32>(rd::<GPtr<u8>>(this, 0x384), 0xCC) >> 8) & 0x10 == 0
-        && !ge(fwd_speed, c(0x4302_0000))
-        && rd::<u8>(this, 0x42B) & 0x40 == 0
-    {
-        add_exhaust_particles(this);
-    }
-    add_damaged_vehicle_particles(this);
-    if rd::<u16>(this, 0x22) == 0x20B
-        && rd::<u8>(this, 0x42D) & 0x80 != 0
-        && rd::<u8>(this, 0x428) & 0x10 != 0
-        && rd::<u32>(this, 0x40) & 0x2000_0000 == 0
-    {
-        police_lights(this);
-    }
-    do_vehicle_lights(this, this.byte_add(0x5CC), 4);
-    store_shadow_for_vehicle(this, 1);
+#[hook]
+impl Bike {
+    /// Driven bikes emit the particles of the more compressed wheel of each pair (from the contact
+    /// point shifted by `sin(lean) * bboxMin.z * 0.8` along right); the lean matrix; exhaust
+    /// (engine on, slower than 130); damage particles.
+    ///
+    /// Kept from the bytes: the rear wheel's contact point is lowered by the front wheel's radius
+    /// (its rotation uses the rear radius); the light colour bytes come from a timer phase.
+    #[hook(addr = 0x6bd090, conv = thiscall, name = "CBike::PreRender", this = "CBike",
+           expect = "6A FF 68 21 83 84 00",
+           route = "L2", hazards = "x87-transcendental,uninit-locals",
+           recs = "driving",
+           note = "fsin/fcos via X87, _CIasin via orig::x87_unary; stack CMatrix / RwMatrix locals zeroed")]
+    pub fn pre_render(self) {
+        vehicle_pre_render(self.into());
+        // L114: the collision model, L13c: its data
+        let col = get_col_model(self.into());
+        let col_data = rd::<GPtr<u8>>(col, 0x2C);
+        if rd::<u8>(self.into(), 0x42B) & 1 != 0 {
+            v_do_burst_and_soft_ground_ratios(self.into());
+            suspension_display(self.into(), col_data, 0x770, 0x780, 0x710, 0x714, 8, 0x760);
+            suspension_display(self.into(), col_data, 0x778, 0x788, 0x718, 0x71C, 0x48, 0x764);
+        }
+        let st = self.info().status().get();
+        if st <= 3 {
+            wheel_particles(self.into(), false);
+        }
+        self.lean_matrix_calculated().write_raw(0);
+        calculate_lean_matrix(self.into());
+        let m = mat(self.into());
+        let fwd_speed = ld(m, 0x18)
+            .fmul_m(self.move_speed().z().read())
+            .fadd(ld(m, 0x14).fmul_m(self.move_speed().y().read()))
+            .fadd(ld(m, 0x10).fmul_m(self.move_speed().x().read()))
+            .fdiv_m(g::<f32>(0xC1_C81C).read());
+        if rd::<u8>(self.into(), 0x428) & 0x10 != 0
+            && !HandlingData::from(Vehicle::from(self).handling_data().read()).model_flags().read().contains(HandlingModelFlags::NO_EXHAUST)
+            && !ge(fwd_speed, c(0x4302_0000))
+            && rd::<u8>(self.into(), 0x42B) & 0x40 == 0
+        {
+            add_exhaust_particles(self.into());
+        }
+        add_damaged_vehicle_particles(self.into());
+        if self.model_index().read() == 0x20B
+            && rd::<u8>(self.into(), 0x42D) & 0x80 != 0
+            && rd::<u8>(self.into(), 0x428) & 0x10 != 0
+            && !self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED)
+        {
+            police_lights(self.into());
+        }
+        do_vehicle_lights(self.into(), self.ptr().byte_add(0x5CC), 4);
+        store_shadow_for_vehicle(self.into(), 1);
 
-    // L190: the frame matrix
-    let mut l190 = StackMatrix::new();
-    let mi = crate::common::model_info(i32::from(rd::<i16>(this, 0x22)));
-    wheel_rotations(this, col_data, mi);
-    frames(this, mi, col, &mut l190);
-    matrix_dtor(l190.ptr());
+        // L190: the frame matrix
+        let mut l190 = StackMatrix::new();
+        let mi = crate::common::model_info(i32::from(self.model_index().read() as i16));
+        wheel_rotations(self.into(), col_data, mi);
+        frames(self.into(), mi, col, &mut l190);
+        matrix_dtor(l190.ptr());
+    }
 }
 
-/// The front / rear wheel rotation speeds (+0x758 / +0x75C) and angles (+0x750 / +0x754) of the
-/// wheels with ground contact (`ProcessWheelRotation` at the contact point's speed).
 fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
     let steer = ld(this, 0x494);
     let mut d = CVector::new(steer.fsin().fchs().to_f32(), steer.fcos().to_f32(), 0.0);
@@ -205,10 +197,10 @@ fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
     let mut rear_dir = rv(mat(this), 0x10);
     let lines = rd::<GPtr<u8>>(col_data, 0x10);
     if !le(ld(this, 0x730), X87::zero()) || !le(ld(this, 0x734), X87::zero()) {
-        let p = wheel_point(this, lines, 0x24, 4, 8, 0x720, 0x724, 0x770, mi);
+        let p = wheel_point(this.into(), lines, 0x24, 4, 8, 0x720, 0x724, 0x770, mi);
         let mut tmp = CVector::default();
         let mut sp = rv(get_speed(this, GPtr::from_raw(&mut tmp), p).cast(), 0);
-        let r = ld(mi, 0x40).fmul_m(0.5).to_f32();
+        let r = ld(mi, 0x40).fmul_m(HALF.get()).to_f32();
         // `fst` keeps the unrounded ST0 for the rotation step
         let w = X87::from_f64_exact(process_wheel_rotation(
             this,
@@ -225,10 +217,10 @@ fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
         );
     }
     if !le(ld(this, 0x738), X87::zero()) || !le(ld(this, 0x73C), X87::zero()) {
-        let p = wheel_point(this, lines, 0x64, 0x44, 0x48, 0x728, 0x72C, 0x778, mi);
+        let p = wheel_point(this.into(), lines, 0x64, 0x44, 0x48, 0x728, 0x72C, 0x778, mi);
         let mut tmp = CVector::default();
         let mut sp = rv(get_speed(this, GPtr::from_raw(&mut tmp), p).cast(), 0);
-        let r = ld(mi, 0x44).fmul_m(0.5).to_f32();
+        let r = ld(mi, 0x44).fmul_m(HALF.get()).to_f32();
         let w = X87::from_f64_exact(process_wheel_rotation(
             this,
             rd::<u32>(this, 0x810),
@@ -249,7 +241,7 @@ fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
 /// minus the smaller of two previous compressions times the spring length and the front radius.
 #[allow(clippy::too_many_arguments)]
 fn wheel_point(
-    this: GPtr<u8>,
+    this: Bike,
     lines: GPtr<u8>,
     ya: isize,
     yb: isize,
@@ -259,21 +251,20 @@ fn wheel_point(
     spring: isize,
     mi: GPtr<u8>,
 ) -> CVector {
-    let y = ld(lines, ya).fadd_m(rd::<f32>(lines, yb)).fmul_m(0.5).to_f32();
-    let cmin = if ge(ld(this, pa), ld(this, pb)) {
-        ld(this, pb)
+    let y = ld(lines, ya).fadd_m(rd::<f32>(lines, yb)).fmul_m(HALF.get()).to_f32();
+    let cmin = if ge(ld(this.into(), pa), ld(this.into(), pb)) {
+        ld(this.into(), pb)
     } else {
-        ld(this, pa)
+        ld(this.into(), pa)
     };
     let zz = cmin
-        .fmul_m(rd::<f32>(this, spring))
+        .fmul_m(rd::<f32>(this.into(), spring))
         .fsubr_m(rd::<f32>(lines, z))
-        .fsub(ld(mi, 0x40).fmul_m(0.5))
+        .fsub(ld(mi, 0x40).fmul_m(HALF.get()))
         .to_f32();
     CVector::new(0.0, y, zz)
 }
 
-/// 0x6BD1FC..0x6BD395: the particles of the leading wheel of each pair.
 fn wheel_particles(this: GPtr<u8>, bmx: bool) {
     let spinning = rd::<u32>(this, 0x810) == 2;
     let (vx, vy, vz) = (ld(this, 0x44), ld(this, 0x48), ld(this, 0x4C));
@@ -306,7 +297,7 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
         let s = ld(this, 0x648)
             .fsin()
             .fmul_m(rd::<f32>(col, 8))
-            .fmul_m(f32::from_bits(0x3F4C_CCCD));
+            .fmul_m(ZERO_POINT_8.get());
         let cp = this.byte_add(0x660 + 0x2C * wheel);
         let m = mat(this);
         let mut from = CVector::new(
@@ -342,11 +333,10 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
     }
 }
 
-/// 0x6BD443..0x6BD64D: the police bike's alternating siren coronas and light.
 fn police_lights(this: GPtr<u8>) {
     let t = (g::<u32>(0xB7_CB84).read() & 0x1FF) as u8;
     let phase_low = g::<u32>(0xB7_CB84).read() & 0x1FF < 0x100;
-    let b = ftol32(x(g::<f32>(0xB7_C4E4).read()).fmul_m(f32::from_bits(0x41CC_0000))) as u32;
+    let b = ftol32(x(g::<f32>(0xB7_C4E4).read()).fmul_m(TWENTY_FIVE_POINT_5.get())) as u32;
     // L148: right lamp, L104: left lamp; L1a5 / bl: the two colour bytes
     let mut right_lamp = CVector::new(
         f32::from_bits(0x3E8F_5C29),
@@ -411,9 +401,9 @@ fn police_lights(this: GPtr<u8>) {
         (n, 0xFFu8.wrapping_sub(n))
     };
     let m = mat(this);
-    let uz = ld(m, 0x28).fmul_m(0.5);
-    let uy = ld(m, 0x24).fmul_m(0.5).to_f32();
-    let ux = ld(m, 0x20).fmul_m(0.5).to_f32();
+    let uz = ld(m, 0x28).fmul_m(HALF.get());
+    let uy = ld(m, 0x24).fmul_m(HALF.get()).to_f32();
+    let ux = ld(m, 0x20).fmul_m(HALF.get()).to_f32();
     let p = if m.is_null() {
         this.byte_add(4)
     } else {
@@ -441,7 +431,6 @@ fn police_lights(this: GPtr<u8>) {
     );
 }
 
-/// 0x6BD8EF..0x6BDDEC: the bike's moving frames.
 fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
     let mp = l190.ptr();
     let save = |mp: GPtr<u8>| rv(mp, 0x30);
@@ -461,7 +450,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
         let dp = ldc.ptr();
         matrix_set_unity(dp);
         matrix_update_rw(dp);
-        let a = ld(mi, 0x58).fmul_m(f32::from_bits(0x3C8E_FA35));
+        let a = ld(mi, 0x58).fmul_m(DEG_TO_RAD.get());
         let mut axis = CVector::new(0.0, a.fsin().to_f32(), a.fcos().fchs().to_f32());
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(gp(&mut axis)));
         let mut q = [0f32; 4];
@@ -497,7 +486,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
             .fsub_m(rd::<f32>(this, 0x76C))
             .fdiv_m(rd::<f32>(this, 0x798));
         let a = X87::from_f64_exact(sa_core::orig::x87_unary(0x82_1E70, v.to_f64()))
-            .fmul_m(-1.0)
+            .fmul_m(MINUS_ONE.get())
             .to_f32();
         matrix_attach(mp, arm.byte_add(0x10), 0);
         let s = save(mp);
@@ -510,7 +499,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
     let z = ld(this, 0x760).fsub_m(rd::<f32>(this, 0x7A0)).to_f32();
     let y = ld(lines, 0x24)
         .fadd_m(rd::<f32>(lines, 4))
-        .fmul_m(0.5)
+        .fmul_m(HALF.get())
         .fsub_m(rd::<f32>(this, 0x79C))
         .fsub(
             ld(this, 0x760)
@@ -525,7 +514,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
             mp,
             r,
             0.0,
-            x(r).fsin().fmul_m(f32::from_bits(0x3D4C_CCCD)).to_f32(),
+            x(r).fsin().fmul_m(ZERO_POINT_05.get()).to_f32(),
         );
     } else {
         matrix_set_rotate_x(mp, rd::<f32>(this, 0x750));
@@ -543,7 +532,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
             mp,
             r,
             0.0,
-            x(r).fsin().fmul_m(f32::from_bits(0x3D8F_5C29)).to_f32(),
+            x(r).fsin().fmul_m(ZERO_POINT_07.get()).to_f32(),
         );
     } else {
         matrix_set_rotate_x(mp, rd::<f32>(this, 0x754));
@@ -558,13 +547,13 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
         s.z = c(F1)
             .fsub(cl)
             .fmul_m(rd::<f32>(col, 8))
-            .fmul_m(f32::from_bits(0x3F66_6666))
+            .fmul_m(ZERO_POINT_9.get())
             .to_f32();
         matrix_set_rotate_x(
             mp,
             ld(this, 0x648)
                 .fabs()
-                .fmul_m(f32::from_bits(0xBD4C_CCCD))
+                .fmul_m(MINUS_ZERO_POINT_05.get())
                 .to_f32(),
         );
         matrix_rotate_y(mp, rd::<f32>(this, 0x648));
@@ -573,47 +562,38 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
     }
 }
 
-/// `CBmx::PreRender()` (0x6C0810).
-///
-/// The bike's pre-render without exhaust, damage particles, siren lights or vehicle lights:
-/// `CVehicle::PreRender`, the eased suspension heights, the wheel particles (the rear pair flagged
-/// only while +0x810 is 3), the lean matrix, the shadow, the wheel rotations, then the frames: the
-/// fork (+0x5A8) with the handlebars on +0x5B8, the swing arm (+0x5AC), the front / rear wheels
-/// (+0x5B0 / +0x5B4; burst wobble 0.02 / 0.04; their offsets follow the suspension only while
-/// 0xC1C83C is set, the rear one only without a swing arm), the body (+0x5A4; with 0xC1C83C clear
-/// raised by the suspension blend +0x830 and pitched by `atan2(front - rear, +0x82C)`, yawed by
-/// +0x81C) and the crank / pedal frames +0x5BC / +0x5C0 / +0x5C4 rotated by +0x820 / +0x824 /
-/// +0x828.
-#[hook(addr = 0x6c0810, conv = thiscall, name = "CBmx::PreRender", this = "CBmx",
-       expect = "6A FF 68 01 84 84 00",
-       route = "L2", hazards = "x87-transcendental,uninit-locals",
-       recs = "driving",
-       note = "fsin/fcos/fpatan via X87, _CIasin via orig::x87_unary; stack CMatrix / RwMatrix locals zeroed")]
-pub fn bmx_pre_render(this: GPtr<u8>) {
-    vehicle_pre_render(this);
-    // L108: the collision model, L170: its data
-    let col = get_col_model(this);
-    let col_data = rd::<GPtr<u8>>(col, 0x2C);
-    if rd::<u8>(this, 0x42B) & 1 != 0 {
-        v_do_burst_and_soft_ground_ratios(this);
-        suspension_display(this, col_data, 0x770, 0x780, 0x710, 0x714, 8, 0x760);
-        suspension_display(this, col_data, 0x778, 0x788, 0x718, 0x71C, 0x48, 0x764);
+#[hook]
+impl Bmx {
+    #[hook(addr = 0x6c0810, conv = thiscall, name = "CBmx::PreRender", this = "CBmx",
+           expect = "6A FF 68 01 84 84 00",
+           route = "L2", hazards = "x87-transcendental,uninit-locals",
+           recs = "driving",
+           note = "fsin/fcos/fpatan via X87, _CIasin via orig::x87_unary; stack CMatrix / RwMatrix locals zeroed")]
+    pub fn pre_render(self) {
+        vehicle_pre_render(self.into());
+        // L108: the collision model, L170: its data
+        let col = get_col_model(self.into());
+        let col_data = rd::<GPtr<u8>>(col, 0x2C);
+        if rd::<u8>(self.into(), 0x42B) & 1 != 0 {
+            v_do_burst_and_soft_ground_ratios(self.into());
+            suspension_display(self.into(), col_data, 0x770, 0x780, 0x710, 0x714, 8, 0x760);
+            suspension_display(self.into(), col_data, 0x778, 0x788, 0x718, 0x71C, 0x48, 0x764);
+        }
+        if self.info().status().get() <= 3 {
+            wheel_particles(self.into(), true);
+        }
+        self.lean_matrix_calculated().write_raw(0);
+        calculate_lean_matrix(self.into());
+        store_shadow_for_vehicle(self.into(), 1);
+        // L16c: the frame matrix
+        let mut l16c = StackMatrix::new();
+        let mi = crate::common::model_info(i32::from(self.model_index().read() as i16));
+        wheel_rotations(self.into(), col_data, mi);
+        bmx_frames(self.into(), mi, col, &mut l16c);
+        matrix_dtor(l16c.ptr());
     }
-    if rd::<u8>(this, 0x36) >> 3 <= 3 {
-        wheel_particles(this, true);
-    }
-    wr::<u8>(this, 0x5C8, 0);
-    calculate_lean_matrix(this);
-    store_shadow_for_vehicle(this, 1);
-    // L16c: the frame matrix
-    let mut l16c = StackMatrix::new();
-    let mi = crate::common::model_info(i32::from(rd::<i16>(this, 0x22)));
-    wheel_rotations(this, col_data, mi);
-    bmx_frames(this, mi, col, &mut l16c);
-    matrix_dtor(l16c.ptr());
 }
 
-/// 0x6C0DA1..0x6C143F: the BMX's moving frames.
 fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatrix) {
     let mp = l16c.ptr();
     let save = |mp: GPtr<u8>| rv(mp, 0x30);
@@ -633,7 +613,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
         let dp = ldc.ptr();
         matrix_set_unity(dp);
         matrix_update_rw(dp);
-        let a = ld(mi, 0x58).fmul_m(f32::from_bits(0x3C8E_FA35));
+        let a = ld(mi, 0x58).fmul_m(DEG_TO_RAD.get());
         let mut axis = CVector::new(0.0, a.fsin().to_f32(), a.fcos().fchs().to_f32());
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(gp(&mut axis)));
         let mut q = [0f32; 4];
@@ -669,7 +649,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
             .fsub_m(rd::<f32>(this, 0x76C))
             .fdiv_m(rd::<f32>(this, 0x798));
         let a = X87::from_f64_exact(sa_core::orig::x87_unary(0x82_1E70, v.to_f64()))
-            .fmul_m(-1.0)
+            .fmul_m(MINUS_ONE.get())
             .to_f32();
         matrix_attach(mp, arm.byte_add(0x10), 0);
         let s = save(mp);
@@ -684,7 +664,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
         s.z = ld(this, 0x760).fsub_m(rd::<f32>(this, 0x7A0)).to_f32();
         s.y = ld(lines, 0x24)
             .fadd_m(rd::<f32>(lines, 4))
-            .fmul_m(0.5)
+            .fmul_m(HALF.get())
             .fsub_m(rd::<f32>(this, 0x79C))
             .fsub(
                 ld(this, 0x760)
@@ -699,7 +679,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
             mp,
             r,
             0.0,
-            x(r).fsin().fmul_m(f32::from_bits(0x3CA3_D70A)).to_f32(),
+            x(r).fsin().fmul_m(ZERO_POINT_02.get()).to_f32(),
         );
     } else {
         matrix_set_rotate_x(mp, rd::<f32>(this, 0x750));
@@ -717,7 +697,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
             mp,
             r,
             0.0,
-            x(r).fsin().fmul_m(f32::from_bits(0x3D23_D70A)).to_f32(),
+            x(r).fsin().fmul_m(ZERO_POINT_04.get()).to_f32(),
         );
     } else {
         matrix_set_rotate_x(mp, rd::<f32>(this, 0x754));
@@ -745,14 +725,14 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
         s.z = c(F1)
             .fsub(cl)
             .fmul_m(rd::<f32>(col, 8))
-            .fmul_m(f32::from_bits(0x3F66_6666))
+            .fmul_m(ZERO_POINT_9.get())
             .fadd_m(lift)
             .to_f32();
         matrix_set_rotate_x(
             mp,
             ld(this, 0x648)
                 .fabs()
-                .fmul_m(f32::from_bits(0xBD4C_CCCD))
+                .fmul_m(MINUS_ZERO_POINT_05_8714C0.get())
                 .fadd_m(pitch)
                 .to_f32(),
         );

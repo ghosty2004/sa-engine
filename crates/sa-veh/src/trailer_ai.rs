@@ -1,4 +1,4 @@
-//! FRONTIER-2 (batch `frontier2-1`): `CTrailer::ProcessAI` (0x6CF590) and `CTrailer::ScanForTowLink` (0x6CF030), reached
+//! `CTrailer::ProcessAI` (0x6CF590) and `CTrailer::ScanForTowLink` (0x6CF030), reached
 //! by the crossing scenario's trailers. Ported from the 1.0 US bytes.
 
 use sa_core::abi::HookReg;
@@ -18,24 +18,14 @@ use sa_core::mem::GPtr;
 
 use crate::bindings::{set_component_rotation, automobile_process_suspension, is_playback_going_on_for_car, process_car_wheel_pair};
 orig! {
-    /// `CAutomobile::PreRender()` (0x6AAB50)
     pub(crate) fn automobile_pre_render(v: GPtr<u8>) = thiscall 0x6AAB50 => unported;
-    /// `CAutomobile::ProcessAI(uint32& extraHandlingFlags)` (0x6B4800)
     pub(crate) fn automobile_process_ai(v: GPtr<u8>, flags: GPtr<u8>) -> u8 = thiscall 0x6B4800 => unported;
-    /// `CTrailer::ScanForTowLink()` (0x6CF030)
     fn scan_for_tow_link_o(v: GPtr<u8>) = thiscall 0x6CF030 => scan_for_tow_link;
-    /// virtual `CVehicle::GetTowHitchPos(CVector&, bool, CVehicle*)` (vtable +0xEC)
     fn v_get_tow_hitch_pos(v: GPtr<u8>, out: GPtr<u8>, b: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xEC => unported;
-    /// virtual `CVehicle::GetTowBarPos(CVector&, bool, CVehicle*)` (vtable +0xF0)
     fn v_get_tow_bar_pos(v: GPtr<u8>, out: GPtr<u8>, b: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xF0 => unported;
-    /// virtual `CVehicle::SetTowLink(CVehicle*, bool)` (vtable +0xF4)
     fn v_set_tow_link(v: GPtr<u8>, tractor: GPtr<u8>, b: u32) -> u8 = thiscall vslot 0xF4 => unported;
 }
 
-/// `CTrailer::ProcessAI(uint32& flags)` (0x6CF590, `ret 4`): `CAutomobile::ProcessAI` first (its result is returned).
-/// Abandoned (status 4): a trailer with tow ratio (+0x9EC) above 0.5 or exactly -1000 scans for a tow link. Towed
-/// (status 10) by +0x4C4: a baggage trailer (-1000) takes the heading difference to its tractor, wrapped by 2pi once
-/// (+0x494); another copies the tractor's +0x4A0.
 #[hook(addr = 0x6CF590, conv = thiscall, name = "CTrailer::ProcessAI", expect = "8B 44 24 04 53 56 50 8B F1 E8",
        route = "L2", hazards = "x87-transcendental,heap-writes")]
 pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
@@ -67,9 +57,6 @@ pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
     r
 }
 
-/// `CTrailer::ScanForTowLink()` (0x6CF030): untowed, not in a recording playback, not model 0x262, with a tow hitch:
-/// among up to 16 vehicles within 10 of the hitch (2D), the first other one whose tow bar is within `[0x8D3470]` in 2D
-/// and `[0x8D3474]` in |z| becomes the tractor (`SetTowLink(it, false)`).
 #[hook(addr = 0x6CF030, conv = thiscall, name = "CTrailer::ScanForTowLink", expect = "83 EC 68 57 8B F9 8B 87",
        route = "L2", hazards = "heap-writes")]
 pub fn scan_for_tow_link(this: GPtr<u8>) {
@@ -104,9 +91,7 @@ pub fn scan_for_tow_link(this: GPtr<u8>) {
     }
 }
 
-/// `CTrailer::GetTowHitchPos(CVector& out, bool always, CVehicle* tractor)` (0x6CEEA0, `ret 0xC`): never for a
-/// tractor of model 0x20D. The model's hitch dummy (vehicle structure +0x6C) when not all zero, else (only when
-/// `always`) `(0, colModel.max.y + 1, 0.5 - +0x898)`; transformed by the trailer's matrix; true.
+/// Never for a tractor of model 0x20D.
 #[hook(addr = 0x6CEEA0, conv = thiscall, name = "CTrailer::GetTowHitchPos", expect = "0F BF 41 22 8B 14 85 C8 B0 A9 00",
        route = "L2", hazards = "none")]
 pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tractor: GPtr<u8>) -> u8 {
@@ -136,7 +121,7 @@ pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tra
     1
 }
 
-/// `-up` of the trailer's matrix (`up * [0x858C1C]`, z first as the original loads it).
+/// Of the trailer's matrix (`up * [0x858C1C]`, z first as the original loads it).
 fn down(this: GPtr<u8>) -> [f32; 3] {
     let m = rd::<GPtr<u8>>(this, 0x14);
     let k = gf(0x85_8C1C);
@@ -146,15 +131,6 @@ fn down(this: GPtr<u8>) -> [f32; 3] {
     [xx.to_f32(), y.to_f32(), z.to_f32()]
 }
 
-/// `CTrailer::ProcessSuspension()` (0x6CF6A0).
-///
-/// `CAutomobile::ProcessSuspension` first; a baggage trailer (+0x9EC == -1000) stops there. For each of the two
-/// supports whose ratio (+0x9E0) is below the towed ratio (+0x9F0) while that is above `[0x858B1C]`: a spring
-/// (`ApplySpringCollisionAlt([0x8D3464], -up, contact - pos, ratio / towed, 1, normal, impulse)`; the colpoints at
-/// +0x988, 0x2C each), then the contact speeds (`GetSpeed`), then the dampening (`[0x8D3468]`, along `-normal` when
-/// the normal's z is above `[0x858F9C]`, else `-up`). Not towed (status 10 / 11): both wheels' statuses are saved,
-/// set to 0 (contact, its speed again) or 2, `ProcessCarWheelPair(0, 1, 0, speeds, points, [0xC1CB28] * traction
-/// (handling +0x28) * [0x858C84], 0, 1000, true)`, and restored.
 #[hook(addr = 0x6CF6A0, conv = thiscall, name = "CTrailer::ProcessSuspension", expect = "83 EC 5C 53 55 56 57 8B",
        route = "L2", hazards = "heap-writes")]
 pub fn trailer_process_suspension(this: GPtr<u8>) {
@@ -238,14 +214,6 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
     dm_set_wheel_status(dm, 1, saved[1]);
 }
 
-/// `CTrailer::PreRender()` (0x6CFAC0).
-///
-/// `CAutomobile::PreRender` first. With the support node (+0x698), more than four col lines and the trailer moving
-/// (any move / turn speed component non-zero) or not on fake physics (+0xB8): the node's matrix is attached and its z
-/// set to `min(((s * (end.z - start.z)) + start.z) * vr - (1 - vr) * h, +0x9E8)` of support line 4, with `s =
-/// min((ratio1 + ratio0) * 0.5, +0x9EC)`, `vr = pos.y / start.y`, `h` = +0x898; `UpdateRW`. The farm trailer (0x262)
-/// turns its propeller (+0x958, less 2pi once when above 2pi) by `clamp(moveSpeed . forward, 0, 0.1) * timeStep`
-/// (`SetComponentRotation(+0x69C, x, angle, true)`). The temporary matrix is destroyed.
 #[hook(addr = 0x6CFAC0, conv = thiscall, name = "CTrailer::PreRender", expect = "6A FF 68 78 86 84 00 64",
        route = "L2", hazards = "heap-writes", note = "the SEH frame is not reproduced")]
 pub fn trailer_pre_render(this: GPtr<u8>) {

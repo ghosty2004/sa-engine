@@ -1,7 +1,8 @@
-//! PORT-VEH-3 (batch `veh3-3`, SA:MP-executed rows): `CCarEnterExit::IsPlayerToQuitCarEnter`, the
+//! `CCarEnterExit::IsPlayerToQuitCarEnter`, the
 //! test that lets the player abort getting into a car. Ported from the 1.0 US bytes; gta-reversed as
 //! a reading aid (the bytes win).
 
+use crate::rdata::{ONE_OVER_128, TWO_POW_32};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -15,7 +16,6 @@ use sa_world::bindings::pad_get_ped_walk_up_down;
 use sa_world::bindings::pad_melee_attack_just_down;
 use sa_core::bindings::general_get_radian_angle_between_points as get_radian_angle_between_points;
 orig! {
-    /// virtual `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
@@ -24,8 +24,8 @@ const TWO_PI: u32 = 0x40C9_0FDB;
 const HALF_PI: u32 = 0x3FC9_0FDB;
 
 use sa_math::fpu::fbits as f;
-/// The task kinds the test applies to: `Some(melee)` (melee = the attack button quits instead of the
-/// stick timeout), `None` for any other task.
+/// The task kinds the test applies to: `Some(melee)` (melee = the attack button quits instead of
+/// the stick timeout), `None` for any other task.
 fn kind(t: i32) -> Option<bool> {
     match t {
         203 | 208 | 0x321 | 0x325 | 0x327 | 0x328 | 0x32C | 0x330 | 0x33D => Some(false),
@@ -34,12 +34,6 @@ fn kind(t: i32) -> Option<bool> {
     }
 }
 
-/// `CCarEnterExit::IsPlayerToQuitCarEnter(CPed* ped, CVehicle* veh, int32 startTime, CTask* task)`
-/// (0x64F240): true when the vehicle is gone wrecked/locked (+0x490), else (player controls enabled)
-/// for the enter/open/align tasks: the melee button (melee kinds), or after 500 ms the walk stick
-/// pushed (|stick| / 128 > 0.75) more than 45 degrees (camera-relative) away from the direction to
-/// the car side the ped is on (the car heading ± 90 degrees, +180 upside down, wrapped to ±pi; the
-/// ped's +0x558 for other tasks).
 #[hook(addr = 0x64F240, conv = cdecl, name = "CCarEnterExit::IsPlayerToQuitCarEnter",
        expect = "83 EC 08 53 55",
        route = "L2", hazards = "x87-transcendental",
@@ -107,7 +101,7 @@ pub fn is_player_to_quit_car_enter(ped: GPtr<u8>, veh: GPtr<u8>, start: u32, tas
         let dt = g::<u32>(0xB7_CB84).read().wrapping_sub(start);
         let mut df = xi(dt as i32);
         if (dt as i32) < 0 {
-            df = df.fadd_m(4_294_967_296.0);
+            df = df.fadd_m(TWO_POW_32.get());
         }
         if df.fcom(x(500.0)).test_any(0x41) {
             return 0;
@@ -117,7 +111,7 @@ pub fn is_player_to_quit_car_enter(ped: GPtr<u8>, veh: GPtr<u8>, start: u32, tas
     let lr = xi(i32::from(pad_get_ped_walk_left_right(pad))).to_f32();
     let mut ang = X87::from_f64_exact(get_radian_angle_between_points(0.0, 0.0, x(lr).fchs().to_f32(), ud).to_f64())
         .fsub_m(g::<f32>(0xB6_F178).read());
-    let mag = x(ud).fmul_m(ud).fadd(x(lr).fmul_m(lr)).fsqrt().fmul_m(0.0078125);
+    let mag = x(ud).fmul_m(ud).fadd(x(lr).fmul_m(lr)).fsqrt().fmul_m(ONE_OVER_128.get());
     if !ang.fcom(x(a).fadd_m(f(PI))).test_any(0x41) {
         ang = ang.fsub_m(f(TWO_PI));
     } else if !ang.fcom(x(a).fsub_m(f(PI))).test_parity(0x05) {

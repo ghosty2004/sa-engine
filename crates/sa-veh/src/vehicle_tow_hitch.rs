@@ -1,7 +1,14 @@
-//! PORT-VEH-3 (batch `veh3-1`): tow hitch / tow bar positions, the trailer's tow link break and
+//! Tow hitch / tow bar positions, the trailer's tow link break and
 //! the trailer / monster truck constructors. Ported from the 1.0 US bytes; gta-reversed as a reading
 //! aid (the bytes win).
 
+use crate::rdata::{HALF, MINUS_ZERO_POINT_05_871C20};
+use sa_world::views::{Vehicle};
+use crate::views::{AutomobileFlags};
+use sa_core::view::View;
+use crate::views::{Automobile, MonsterTruck, Trailer};
+use sa_world::views::{VehicleKind};
+use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -13,18 +20,15 @@ use sa_core::bindings::matrix_mul_vec;
 use sa_world::bindings::audio_add_event;
 use crate::bindings::automobile_ctor;
 orig! {
-    /// `CMonsterTruck::SetupSuspensionLines()` (0x6C7FB0)
-    fn monster_truck_setup_suspension_lines(v: GPtr<u8>) = thiscall 0x6C7FB0 => crate::monster_truck::monster_truck_setup_suspension_lines;
-    /// `CTrailer::SetupSuspensionLines()` (0x6CF1A0)
+    fn monster_truck_setup_suspension_lines(v: GPtr<u8>) = thiscall 0x6C7FB0 => crate::views::MonsterTruck::setup_suspension_lines_port;
     fn trailer_setup_suspension_lines(v: GPtr<u8>) = thiscall 0x6CF1A0 => crate::trailer_susp::trailer_setup_suspension_lines;
 }
 
-/// `out = (0, y, 0.5 - +0x898)` transformed by the vehicle's matrix (`CMatrix * CVector` into a
-/// temporary, then copied).
+/// Transformed by the vehicle's matrix (`CMatrix * CVector` into a temporary, then copied).
 fn hitch(this: GPtr<u8>, out: GPtr<u8>, y: f32) {
     wr::<u32>(out, 0, 0);
     wr::<f32>(out, 4, y);
-    wr::<f32>(out, 8, x(0.5).fsub_m(rd::<f32>(this, 0x898)).to_f32());
+    wr::<f32>(out, 8, x(HALF.get()).fsub_m(rd::<f32>(this, 0x898)).to_f32());
     let mut tmp = [0u32; 3];
     let r = matrix_mul_vec(GPtr::from_raw(&mut tmp as *mut [u32; 3]).cast(), rd::<GPtr<u8>>(this, 0x14), out);
     for k in 0..3 {
@@ -32,114 +36,113 @@ fn hitch(this: GPtr<u8>, out: GPtr<u8>, y: f32) {
     }
 }
 
-/// The colmodel bounding box of the vehicle's model (`ms_modelInfoPtrs[mi] + 0x14`).
 fn col_box(this: GPtr<u8>) -> GPtr<u8> {
     rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(this, 0x22))), 0x14)
 }
 
-/// `CAutomobile::GetTowHitchPos(CVector&, bool, CVehicle*)` (0x6AF1D0): false without the flag;
-/// else the point `(0, bbox.max.y - 0.5, 0.5 - height above road)` in world space, true.
-#[hook(addr = 0x6AF1D0, conv = thiscall, name = "CAutomobile::GetTowHitchPos", this = "CAutomobile",
-       expect = "8A 44 24 08 83 EC 0C",
-       route = "L2", hazards = "none")]
-pub fn automobile_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, check: u8, _other: u32) -> u8 {
-    if check == 0 {
-        return 0;
-    }
-    let y = x(rd::<f32>(col_box(this), 0x10)).fsub_m(0.5).to_f32();
-    hitch(this, out, y);
-    1
-}
-
-/// `CTrailer::GetTowBarPos(CVector&, bool, CVehicle*)` (0x6CFD60): without the flag only models
-/// 606/607 (the baggage trailers); the point `(0, bbox.min.y + 0.05, 0.5 - height above road)` in
-/// world space, true.
-#[hook(addr = 0x6CFD60, conv = thiscall, name = "CTrailer::GetTowBarPos", this = "CTrailer",
-       expect = "8A 44 24 08 83 EC 0C",
-       route = "L2", hazards = "none")]
-pub fn trailer_get_tow_bar_pos(this: GPtr<u8>, out: GPtr<u8>, check: u8, _other: u32) -> u8 {
-    let mi = rd::<u16>(this, 0x22);
-    if check == 0 && mi != 0x25E && mi != 0x25F {
-        return 0;
-    }
-    let y = x(rd::<f32>(col_box(this), 0x4)).fsub_m(f32::from_bits(0xBD4C_CCCD)).to_f32();
-    hitch(this, out, y);
-    1
-}
-
-/// `CTrailer::BreakTowLink()` (0x6CEFB0): audio event 0x72 on the tractor, both references cleared
-/// (the tractor's +0x4C8 and this +0x4C4); a trailer in creation state 10/11 goes to 4 and returns
-/// true.
-#[hook(addr = 0x6CEFB0, conv = thiscall, name = "CTrailer::BreakTowLink", this = "CTrailer",
-       expect = "56 57 8B F9 8B 87 C4 04 00 00",
-       route = "L2", hazards = "heap-writes",
-       note = "CleanUpOldReference edits the entities' reference lists")]
-pub fn trailer_break_tow_link(this: GPtr<u8>) -> u8 {
-    let tractor = rd::<GPtr<u8>>(this, 0x4C4);
-    if !tractor.is_null() {
-        audio_add_event(tractor.byte_add(0x138), 0x72, 0.0);
-    }
-    let tractor = rd::<GPtr<u8>>(this, 0x4C4);
-    if !tractor.is_null() {
-        let t = rd::<GPtr<u8>>(tractor, 0x4C8);
-        if !t.is_null() {
-            clean_up_old_reference(t, tractor.byte_add(0x4C8));
-            wr::<u32>(rd::<GPtr<u8>>(this, 0x4C4), 0x4C8, 0);
+#[hook]
+impl Automobile {
+    /// False without the flag; else the point `(0, bbox.max.y - 0.5, 0.5 - height above road)` in
+    /// world space, true.
+    #[hook(addr = 0x6AF1D0, conv = thiscall, name = "CAutomobile::GetTowHitchPos", this = "CAutomobile",
+           expect = "8A 44 24 08 83 EC 0C",
+           route = "L2", hazards = "none")]
+    pub fn get_tow_hitch_pos(self, out: GPtr<u8>, check: u8, _other: u32) -> u8 {
+        if check == 0 {
+            return 0;
         }
-        clean_up_old_reference(rd::<GPtr<u8>>(this, 0x4C4), this.byte_add(0x4C4));
-        wr::<u32>(this, 0x4C4, 0);
+        let y = x(rd::<f32>(col_box(self.into()), 0x10)).fsub_m(HALF.get()).to_f32();
+        hitch(self.into(), out, y);
+        1
     }
-    let s = rd::<u8>(this, 0x36);
-    let st = s >> 3;
-    if st != 10 && st != 11 {
-        return 0;
-    }
-    wr::<u8>(this, 0x36, (s & 7) | 0x20);
-    1
 }
 
-/// `CMonsterTruck::CMonsterTruck(int32, eVehicleCreatedBy)` (0x6C8D60): the automobile constructor
-/// (no suspension setup), vtable 0x8717D8, the four +0x988 ratios 1.0, SetupSuspensionLines,
-/// +0x868 bit 7, vehicle sub-type +0x594 = 1.
-/// The entry is `push -1; jmp 0x401443` (a protection fragment that decodes and pushes the SEH handler);
-/// 0x409B96 and 0x1562E04 read the jmp bytes at 0x6C8D62 (keycells readers).
-#[hook(addr = 0x6C8D60, conv = thiscall, name = "CMonsterTruck::Constructor", this = "CMonsterTruck",
-       expect = "6A FF E9 DC 86 D3 FF",
-       route = "L2", hazards = "entry-protection-read,heap-writes",
-       note = "constructs into pool memory; the SEH frame and the entry's protection detour are not reproduced")]
-pub fn monster_truck_constructor(this: GPtr<u8>, mi: u32, created_by: u32) -> GPtr<u8> {
-    automobile_ctor(this, (mi as i32) as u32, created_by, 0);
-    wr::<u32>(this, 0, 0x0087_17D8);
-    for k in 0..4 {
-        wr::<u32>(this, 0x988 + 4 * k, 0x3F80_0000);
+#[hook]
+impl Trailer {
+    /// Without the flag only models 606/607 (the baggage trailers); the point `(0, bbox.min.y +
+    /// 0.05, 0.5 - height above road)` in world space, true.
+    #[hook(addr = 0x6CFD60, conv = thiscall, name = "CTrailer::GetTowBarPos", this = "CTrailer",
+           expect = "8A 44 24 08 83 EC 0C",
+           route = "L2", hazards = "none")]
+    pub fn get_tow_bar_pos(self, out: GPtr<u8>, check: u8, _other: u32) -> u8 {
+        let mi = self.model_index().read();
+        if check == 0 && mi != 0x25E && mi != 0x25F {
+            return 0;
+        }
+        let y = x(rd::<f32>(col_box(self.into()), 0x4)).fsub_m(MINUS_ZERO_POINT_05_871C20.get()).to_f32();
+        hitch(self.into(), out, y);
+        1
     }
-    monster_truck_setup_suspension_lines(this);
-    wr::<u8>(this, 0x868, rd::<u8>(this, 0x868) | 0x80);
-    wr::<u32>(this, 0x594, 1);
-    this
+
+    #[hook(addr = 0x6CEFB0, conv = thiscall, name = "CTrailer::BreakTowLink", this = "CTrailer",
+           expect = "56 57 8B F9 8B 87 C4 04 00 00",
+           route = "L2", hazards = "heap-writes",
+           note = "CleanUpOldReference edits the entities' reference lists")]
+    pub fn break_tow_link(self) -> u8 {
+        let tractor: Vehicle = self.towing_vehicle().get();
+        if !tractor.is_null() {
+            audio_add_event(tractor.ptr().byte_add(0x138), 0x72, 0.0);
+        }
+        let tractor: Vehicle = self.towing_vehicle().get();
+        if !tractor.is_null() {
+            let t = GPtr::<u8>::from(tractor.vehicle_being_towed().read());
+            if !t.is_null() {
+                clean_up_old_reference(t, tractor.ptr().byte_add(0x4C8));
+                wr::<u32>(self.towing_vehicle().get().into(), 0x4C8, 0);
+            }
+            clean_up_old_reference(GPtr::<u8>::from(self.towing_vehicle().read()), self.ptr().byte_add(0x4C4));
+            self.towing_vehicle().write(None);
+        }
+        let s = rd::<u8>(self.into(), 0x36);
+        let st = s >> 3;
+        if st != 10 && st != 11 {
+            return 0;
+        }
+        wr::<u8>(self.into(), 0x36, (s & 7) | 0x20);
+        1
+    }
 }
 
-/// `CTrailer::CTrailer(int32, eVehicleCreatedBy)` (0x6D03A0): the automobile constructor (no
-/// suspension setup), +0x9E0/+0x9E4/+0x9EC/+0x9F0 = 1.0, vtable 0x871C28, sub-type 11, the baggage
-/// trailers (606/607) +0x9EC = -1000, SetupSuspensionLines, creation state 4.
-#[hook(addr = 0x6D03A0, conv = thiscall, name = "CTrailer::Constructor", this = "CTrailer",
-       expect = "6A FF E9 59 10 D3 FF",
-       route = "L2", hazards = "heap-writes",
-       note = "constructs into pool memory; the SEH frame and the entry's protection detour are not reproduced")]
-pub fn trailer_constructor(this: GPtr<u8>, mi: u32, created_by: u32) -> GPtr<u8> {
-    automobile_ctor(this, (mi as i32) as u32, created_by, 0);
-    for o in [0x9E0, 0x9E4, 0x9EC, 0x9F0] {
-        wr::<u32>(this, o, 0x3F80_0000);
+#[hook]
+impl MonsterTruck {
+    #[hook(addr = 0x6C8D60, conv = thiscall, name = "CMonsterTruck::Constructor", this = "CMonsterTruck",
+           expect = "6A FF E9 DC 86 D3 FF",
+           route = "L2", hazards = "entry-protection-read,heap-writes",
+           note = "constructs into pool memory; the SEH frame and the entry's protection detour are not reproduced")]
+    pub fn constructor(self, mi: u32, created_by: u32) -> GPtr<u8> {
+        automobile_ctor(self.into(), (mi as i32) as u32, created_by, 0);
+        self.vtable().write(0x0087_17D8);
+        for k in 0..4 {
+            wr::<u32>(self.into(), 0x988 + 4 * k, 0x3F80_0000);
+        }
+        monster_truck_setup_suspension_lines(self.into());
+        self.automobile_flags().update(|f| f | AutomobileFlags::IS_MONSTER_TRUCK);
+        self.sub_kind().write(VehicleKind::from_raw(1 as i32));
+        self.into()
     }
-    wr::<u32>(this, 0, 0x0087_1C28);
-    wr::<u32>(this, 0x594, 0xB);
-    let m = rd::<u16>(this, 0x22);
-    if m == 0x25E || m == 0x25F {
-        wr::<u32>(this, 0x9EC, 0xC47A_0000);
+}
+
+#[hook]
+impl Trailer {
+    #[hook(addr = 0x6D03A0, conv = thiscall, name = "CTrailer::Constructor", this = "CTrailer",
+           expect = "6A FF E9 59 10 D3 FF",
+           route = "L2", hazards = "heap-writes",
+           note = "constructs into pool memory; the SEH frame and the entry's protection detour are not reproduced")]
+    pub fn constructor(self, mi: u32, created_by: u32) -> GPtr<u8> {
+        automobile_ctor(self.into(), (mi as i32) as u32, created_by, 0);
+        for o in [0x9E0, 0x9E4, 0x9EC, 0x9F0] {
+            wr::<u32>(self.into(), o, 0x3F80_0000);
+        }
+        self.vtable().write(0x0087_1C28);
+        self.sub_kind().write(VehicleKind::from_raw(0xB as i32));
+        let m = self.model_index().read();
+        if m == 0x25E || m == 0x25F {
+            self.trailer_towed_ratio().write(f32::from_bits(0xC47A_0000));
+        }
+        trailer_setup_suspension_lines(self.into());
+        self.info().status().set(4);
+        self.into()
     }
-    trailer_setup_suspension_lines(this);
-    wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 7) | 0x20);
-    this
 }
 
 /// This module's registrations.

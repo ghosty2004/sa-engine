@@ -1,4 +1,4 @@
-//! `CVehicleRecording::StartPlaybackRecordedCar` (INTRO-2: the intro's police-car ride, opcode 05EB). Ported from the
+//! `CVehicleRecording::StartPlaybackRecordedCar` (the intro's police-car ride, opcode 05EB). Ported from the
 //! 1.0 US bytes (stub 0x45A980 → `.HOODLUM` 0x1565F10); gta-reversed `VehicleRecording.cpp` as a reading aid.
 
 use sa_core::abi::HookReg;
@@ -15,24 +15,18 @@ use crate::common::{rd, wr};
 use sa_world::bindings::entity_register_reference;
 use crate::bindings::set_recording_to_point_closest_to_coors;
 
-/// The `ebx += 7` step of the unrolled free-slot search: the original adds the value of the no-CD VM 0xCB73E0
-/// (descriptor 0x155FF74, return 0x155FF74 pushed as its second argument). Evaluated on the exe image (unicorn, 464
-/// instructions from the entry to the trap-flag probe, no write outside the stack): 7; the probe after it
-/// (`push ss; pop ss; pushf`) adds 0x28 only under a single-step debugger.
+/// The `ebx += 7` step of the unrolled free-slot search: the original adds the value of the no-CD
+/// VM 0xCB73E0 (descriptor 0x155FF74, return 0x155FF74 pushed as its second argument). Evaluated on
+/// the exe image (unicorn, 464 instructions from the entry to the trap-flag probe, no write outside
+/// the stack): 7; the probe after it (`push ss; pop ss; pushf`) adds 0x28 only under a single-step
+/// debugger.
 const VM_SLOT_STEP_7: u32 = 7;
 
-/// `CVehicleRecording::StartPlaybackRecordedCar(CVehicle*, int32 fileNumber, bool useCarAI, bool looped)` (stub
-/// 0x45A980 → 0x1565F10, cdecl).
-///
-/// The streaming index is the first of `NumPlayBackFiles` entries of `StreamingArray` (stride 0x10, +0 file number)
-/// with the file number, else 0. The slot is the first index with `bPlaybackGoingOn` clear (unrolled by 8; the 8th
-/// step is the VM's 7), else 16 (written out of bounds as the original does). Then `pVehicleForPlayback[slot] =
-/// vehicle`, `vehicle->RegisterReference(&pVehicleForPlayback[slot])`, looped flag, streaming index, buffer (+4) and
-/// size (+8) of the streaming entry, its byte reference count (+0xC) incremented, `bUseCarAI`, index 0, running time 0,
-/// speed 1.0, going-on 1, paused 0. With car AI the (re-read) vehicle's autopilot mission byte +0x3BA becomes 0x22
-/// and `SetRecordingToPointClosestToCoors(slot, position)` follows (position = matrix +0x30 when the matrix +0x14 is
-/// set, else the placement +4); without, physical flags +0x40 get bit 2 and (re-read) lose bit 3. Finally the
-/// (re-read) vehicle's byte +0x424 = slot.
+/// The slot is the first index with `bPlaybackGoingOn` clear (unrolled by 8; the 8th step is the
+/// VM's 7), else 16 (written out of bounds as the original does). Then `pVehicleForPlayback[slot] =
+/// vehicle`, `vehicle->RegisterReference(&pVehicleForPlayback[slot])`, looped flag, streaming
+/// index, buffer (+4) and size (+8) of the streaming entry, its byte reference count (+0xC)
+/// incremented, `bUseCarAI`, index 0, running time 0, speed 1.0, going-on 1, paused 0.
 #[hook(addr = 0x45A980, conv = cdecl, name = "CVehicleRecording::StartPlaybackRecordedCar", expect = "E9 8B B5 10 01",
        route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the 8th step of the slot search adds the no-CD VM 0xCB73E0's value (evaluated: 7)")]

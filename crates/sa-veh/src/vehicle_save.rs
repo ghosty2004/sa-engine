@@ -1,6 +1,8 @@
-//! SAVE-1: `CAutomobile::Save` / `Load` and `CVehicleSaveStructure::Construct` / `Extract` (gta_sa.exe 1.0
+//! `CAutomobile::Save` / `Load` and `CVehicleSaveStructure::Construct` / `Extract` (gta_sa.exe 1.0
 //! US, from the bytes; docs/arch/save-port.md). `CVehicle::Save` / `Load` are in `vehicle2.rs`.
 
+use sa_core::view::View;
+use crate::views::{Automobile};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -12,29 +14,29 @@ use sa_world::bindings::placeable_set_matrix;
 use sa_core::bindings::load_data_from_work_buffer as load_data;
 use sa_core::bindings::save_data_to_work_buffer as save_data;
 orig! {
-    /// `CVehicle::Save()` (0x5D4760)
     fn vehicle_save(v: GPtr<u8>) -> u8 = thiscall 0x5D4760 => crate::vehicle2::save;
-    /// `CVehicle::Load()` (0x5D2900)
     fn vehicle_load(v: GPtr<u8>) -> u8 = thiscall 0x5D2900 => crate::vehicle2::load;
 }
 
-/// `CAutomobile::Save()` (0x5D47E0, thiscall): `CVehicle::Save()`, then the damage manager (0x18 bytes at
-/// +0x5A0). AL = 1.
-#[hook(addr = 0x5D47E0, conv = thiscall, name = "CAutomobile::Save", expect = "56 8B F1 E8 78 FF FF FF", this = "CAutomobile",
-       route = "split", hazards = "none", recs = "save-load")]
-pub fn automobile_save(this: GPtr<u8>) -> u8 {
-    vehicle_save(this);
-    save_data(this.byte_add(0x5A0), 0x18);
-    1
-}
+#[hook]
+impl Automobile {
+    /// AL = 1.
+    #[hook(addr = 0x5D47E0, conv = thiscall, name = "CAutomobile::Save", expect = "56 8B F1 E8 78 FF FF FF", this = "CAutomobile",
+           route = "split", hazards = "none", recs = "save-load")]
+    pub fn save(self) -> u8 {
+        vehicle_save(self.into());
+        save_data(self.ptr().byte_add(0x5A0), 0x18);
+        1
+    }
 
-/// `CAutomobile::Load()` (0x5D2980, thiscall): `CVehicle::Load()`, then the damage manager read back. AL = 1.
-#[hook(addr = 0x5D2980, conv = thiscall, name = "CAutomobile::Load", expect = "56 8B F1 E8 78 FF FF FF", this = "CAutomobile",
-       route = "split", hazards = "none", recs = "save-load")]
-pub fn automobile_load(this: GPtr<u8>) -> u8 {
-    vehicle_load(this);
-    load_data(this.byte_add(0x5A0), 0x18);
-    1
+    /// AL = 1.
+    #[hook(addr = 0x5D2980, conv = thiscall, name = "CAutomobile::Load", expect = "56 8B F1 E8 78 FF FF FF", this = "CAutomobile",
+           route = "split", hazards = "none", recs = "save-load")]
+    pub fn load(self) -> u8 {
+        vehicle_load(self.into());
+        load_data(self.ptr().byte_add(0x5A0), 0x18);
+        1
+    }
 }
 
 /// The (structure offset, vehicle offset, size) fields after the matrix, in the bytes' order.
@@ -60,9 +62,6 @@ fn copy(dst: GPtr<u8>, src: GPtr<u8>, n: u8) {
     }
 }
 
-/// `CVehicleSaveStructure::Construct(CVehicle*)` (0x5D2330, thiscall, `ret 4`): the matrix by `CMatrix::operator=`
-/// from the vehicle's matrix (+0x14), the colours (+0x434..+0x437), +0x45C word, +0x488 byte, the dwords +0x494,
-/// +0x49C, +0x4A0, +0x428, +0x42C.
 #[hook(addr = 0x5D2330, conv = thiscall, name = "CVehicleSaveStructure::Construct", expect = "56 57 8B 7C 24 0C 8B 47 14",
        route = "split", hazards = "none", recs = "save-load")]
 pub fn save_structure_construct(this: GPtr<u8>, v: GPtr<u8>) {
@@ -72,8 +71,6 @@ pub fn save_structure_construct(this: GPtr<u8>, v: GPtr<u8>) {
     }
 }
 
-/// `CVehicleSaveStructure::Extract(CVehicle*)` (0x5D23B0, thiscall, `ret 4`): `vehicle->SetMatrix(*this)`, then the
-/// fields of `Construct` copied back in the same order.
 #[hook(addr = 0x5D23B0, conv = thiscall, name = "CVehicleSaveStructure::Extract", expect = "56 57 8B 7C 24 0C 8B F1",
        route = "split", hazards = "none", recs = "save-load")]
 pub fn save_structure_extract(this: GPtr<u8>, v: GPtr<u8>) {

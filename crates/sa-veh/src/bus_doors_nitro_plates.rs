@@ -1,7 +1,9 @@
-//! PORT-VEH-3 (batch `veh3-3`): the bus door timer (`SetBusDoorTimer`, `ProcessAutoBusDoors`),
+//! The bus door timer (`SetBusDoorTimer`, `ProcessAutoBusDoors`),
 //! `StopNitroEffect`, the special plate handler list and `CBike::SetRemoveAnimFlags`. Ported from the
 //! 1.0 US bytes; gta-reversed as a reading aid (the bytes win).
 
+use crate::rdata::{ONE, TWO_POW_32, ZERO_POINT_002};
+use crate::views::{Automobile, Bike};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -12,33 +14,29 @@ use sa_world::bindings::clump_get_first_association_4d6a70 as clump_get_first_as
 use sa_world::bindings::fx_kill;
 use sa_world::bindings::get_next_association;
 orig! {
-    /// virtual `CVehicle::IsDoorMissing(eDoors)` (vtable +0x98)
     fn v_is_door_missing(v: GPtr<u8>, d: u32) -> u8 = thiscall vslot 0x98 => unported;
-    /// virtual `CVehicle::IsDoorClosed(eDoors)` (vtable +0x90)
     fn v_is_door_closed(v: GPtr<u8>, d: u32) -> u8 = thiscall vslot 0x90 => unported;
-    /// virtual `CVehicle::OpenDoor(CPed*, int32, eDoors, float, bool)` (vtable +0x6C)
     fn v_open_door(v: GPtr<u8>, ped: u32, comp: u32, door: u32, ratio: f32, sound: u32) = thiscall vslot 0x6C => unported;
 }
 
 use sa_pop::carctrl3::time_ms as now;
-/// `CAutomobile::SetBusDoorTimer(uint32 time, bool retain)` (0x6A3860): start = now (500 ms earlier
-/// with `retain`), end = start + max(time, 1000).
-#[hook(addr = 0x6A3860, conv = thiscall, name = "CAutomobile::SetBusDoorTimer", this = "CAutomobile",
-       expect = "8B 44 24 04 3D E8 03 00 00",
-       route = "L2", hazards = "none")]
-pub fn automobile_set_bus_door_timer(this: GPtr<u8>, time: u32, retain: u8) {
-    let t = if time < 1000 { 1000 } else { time };
-    let mut s = now();
-    if retain != 0 {
-        s = s.wrapping_sub(500);
+#[hook]
+impl Automobile {
+    /// Start = now (500 ms earlier with `retain`), end = start + max(time, 1000).
+    #[hook(addr = 0x6A3860, conv = thiscall, name = "CAutomobile::SetBusDoorTimer", this = "CAutomobile",
+           expect = "8B 44 24 04 3D E8 03 00 00",
+           route = "L2", hazards = "none")]
+    pub fn set_bus_door_timer(self, time: u32, retain: u8) {
+        let t = if time < 1000 { 1000 } else { time };
+        let mut s = now();
+        if retain != 0 {
+            s = s.wrapping_sub(500);
+        }
+        self.bus_door_timer_start().write(s);
+        self.bus_door_timer_end().write(s.wrapping_add(t));
     }
-    wr::<u32>(this, 0x874, s);
-    wr::<u32>(this, 0x870, s.wrapping_add(t));
 }
 
-/// One bus door (`door` 2/3, component 10/8, lock bit in +0x486): open by the remaining time
-/// (`1 - (now - end + 500) * 0.002`, unsigned) unless it is already closed (then the end time is
-/// restarted and the ratio is 0).
 fn bus_door(this: GPtr<u8>, door: u32, comp: u32, lock: u8) {
     if v_is_door_missing(this, door) != 0 || rd::<u8>(this, 0x486) & lock != 0 {
         return;
@@ -47,9 +45,9 @@ fn bus_door(this: GPtr<u8>, door: u32, comp: u32, lock: u8) {
         let d = now().wrapping_sub(rd::<u32>(this, 0x870)).wrapping_add(500);
         let mut f = xi(d as i32);
         if (d as i32) < 0 {
-            f = f.fadd_m(4_294_967_296.0);
+            f = f.fadd_m(TWO_POW_32.get());
         }
-        f.fmul_m(f32::from_bits(0x3B03_126F)).fsubr_m(1.0).to_f32()
+        f.fmul_m(ZERO_POINT_002.get()).fsubr_m(ONE.get()).to_f32()
     } else {
         wr::<u32>(this, 0x870, now());
         0.0
@@ -57,65 +55,61 @@ fn bus_door(this: GPtr<u8>, door: u32, comp: u32, lock: u8) {
     v_open_door(this, 0, comp, door, ratio, 1);
 }
 
-/// `CAutomobile::ProcessAutoBusDoors()` (0x6A38A0): during the last 500 ms before the end time
-/// (+0x870) both bus doors close progressively; after it, once, both are shut (ratio 0) and the
-/// timer cleared.
-#[hook(addr = 0x6A38A0, conv = thiscall, name = "CAutomobile::ProcessAutoBusDoors", this = "CAutomobile",
-       expect = "51 56 8B F1 8B 86 70 08 00 00",
-       route = "L2", hazards = "none")]
-pub fn automobile_process_auto_bus_doors(this: GPtr<u8>) {
-    let end = rd::<u32>(this, 0x870);
-    if end > now() {
-        if end == 0 || now() <= end.wrapping_sub(500) {
+#[hook]
+impl Automobile {
+    #[hook(addr = 0x6A38A0, conv = thiscall, name = "CAutomobile::ProcessAutoBusDoors", this = "CAutomobile",
+           expect = "51 56 8B F1 8B 86 70 08 00 00",
+           route = "L2", hazards = "none")]
+    pub fn process_auto_bus_doors(self) {
+        let end = self.bus_door_timer_end().read();
+        if end > now() {
+            if end == 0 || now() <= end.wrapping_sub(500) {
+                return;
+            }
+            bus_door(self.into(), 2, 0xA, 1);
+            bus_door(self.into(), 3, 0x8, 4);
             return;
         }
-        bus_door(this, 2, 0xA, 1);
-        bus_door(this, 3, 0x8, 4);
-        return;
+        if self.bus_door_timer_start().read() == 0 {
+            return;
+        }
+        if v_is_door_missing(self.into(), 2) == 0 && self.getting_in_flags().read() & 1 == 0 {
+            v_open_door(self.into(), 0, 0xA, 2, 0.0, 1);
+        }
+        if v_is_door_missing(self.into(), 3) == 0 && self.getting_in_flags().read() & 4 == 0 {
+            v_open_door(self.into(), 0, 0x8, 3, 0.0, 1);
+        }
+        self.bus_door_timer_start().write(0);
+        self.bus_door_timer_end().write(0);
     }
-    if rd::<u32>(this, 0x874) == 0 {
-        return;
-    }
-    if v_is_door_missing(this, 2) == 0 && rd::<u8>(this, 0x486) & 1 == 0 {
-        v_open_door(this, 0, 0xA, 2, 0.0, 1);
-    }
-    if v_is_door_missing(this, 3) == 0 && rd::<u8>(this, 0x486) & 4 == 0 {
-        v_open_door(this, 0, 0x8, 3, 0.0, 1);
-    }
-    wr::<u32>(this, 0x874, 0);
-    wr::<u32>(this, 0x870, 0);
-}
 
-/// `CAutomobile::StopNitroEffect()` (0x6A3E60): kills and clears both exhaust fx systems
-/// (+0x978, +0x97C).
-#[hook(addr = 0x6A3E60, conv = thiscall, name = "CAutomobile::StopNitroEffect", this = "CAutomobile",
-       expect = "56 8B F1 8B 8E 78 09 00 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn automobile_stop_nitro_effect(this: GPtr<u8>) {
-    for o in [0x978, 0x97C] {
-        let fx = rd::<GPtr<u8>>(this, o);
-        if !fx.is_null() {
-            fx_kill(fx);
-            wr::<u32>(this, o, 0);
+    #[hook(addr = 0x6A3E60, conv = thiscall, name = "CAutomobile::StopNitroEffect", this = "CAutomobile",
+           expect = "56 8B F1 8B 8E 78 09 00 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn stop_nitro_effect(self) {
+        for o in [0x978, 0x97C] {
+            let fx = rd::<GPtr<u8>>(self.into(), o);
+            if !fx.is_null() {
+                fx_kill(fx);
+                wr::<u32>(self.into(), o, 0);
+            }
         }
     }
 }
 
-/// `CSpecialPlateHandler::Init()` (0x6F2D10): count (+0xF0) 0, the 15 entries (0x10 each) get
-/// car id -1 and an empty text.
 #[hook(addr = 0x6F2D10, conv = thiscall, name = "CSpecialPlateHandler::Init", this = "CSpecialPlateHandler",
        expect = "8B C1 33 D2 89 90 F0 00 00 00",
        route = "L2", hazards = "none")]
-pub fn special_plate_handler_init(this: GPtr<u8>) {
-    wr::<u32>(this, 0xF0, 0);
+pub fn special_plate_handler_init(this: Automobile) {
+    this.last_collision_posn().y().write(0.0);
     for k in 0..15isize {
-        wr::<u32>(this, 0x10 * k, 0xFFFF_FFFF);
-        wr::<u8>(this, 0x10 * k + 4, 0);
+        wr::<u32>(this.into(), 0x10 * k, 0xFFFF_FFFF);
+        wr::<u8>(this.into(), 0x10 * k + 4, 0);
     }
 }
 
-/// `CSpecialPlateHandler::Remove(int32 index)` (0x6F2DD0): for a valid index with entries, the entry
-/// is cleared and, unless it is the last one, replaced by the last entry; the count drops.
+/// For a valid index with entries, the entry is cleared and, unless it is the last one, replaced by
+/// the last entry; the count drops.
 #[hook(addr = 0x6F2DD0, conv = thiscall, name = "CSpecialPlateHandler::Remove", this = "CSpecialPlateHandler",
        expect = "56 8B 74 24 08",
        route = "L2", hazards = "none")]
@@ -136,20 +130,21 @@ pub fn special_plate_handler_remove(this: GPtr<u8>, index: i32) {
     wr::<i32>(this, 0xF0, rd::<i32>(this, 0xF0).wrapping_sub(1));
 }
 
-/// `CBike::SetRemoveAnimFlags(CPed*)` (0x6B5F50): for a ped (entity type +0x36 & 7 == 3) every blend
-/// association with flag 0x1000 gets +0x2E bit 2 (delete when finished).
-#[hook(addr = 0x6B5F50, conv = thiscall, name = "CBike::SetRemoveAnimFlags", this = "CBike",
-       expect = "8B 44 24 04 8A 48 36",
-       route = "L2", hazards = "heap-writes",
-       note = "writes the ped's blend associations (heap)")]
-pub fn bike_set_remove_anim_flags(_this: GPtr<u8>, ped: GPtr<u8>) {
-    if rd::<u8>(ped, 0x36) & 7 != 3 {
-        return;
-    }
-    let mut a = clump_get_first_association(rd::<GPtr<u8>>(ped, 0x18), 0x1000);
-    while !a.is_null() {
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
-        a = get_next_association(a, 0x1000);
+#[hook]
+impl Bike {
+    #[hook(addr = 0x6B5F50, conv = thiscall, name = "CBike::SetRemoveAnimFlags", this = "CBike",
+           expect = "8B 44 24 04 8A 48 36",
+           route = "L2", hazards = "heap-writes",
+           note = "writes the ped's blend associations (heap)")]
+    pub fn set_remove_anim_flags(self, ped: GPtr<u8>) {
+        if rd::<u8>(ped, 0x36) & 7 != 3 {
+            return;
+        }
+        let mut a = clump_get_first_association(rd::<GPtr<u8>>(ped, 0x18), 0x1000);
+        while !a.is_null() {
+            wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
+            a = get_next_association(a, 0x1000);
+        }
     }
 }
 

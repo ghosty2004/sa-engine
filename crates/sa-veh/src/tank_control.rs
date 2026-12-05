@@ -1,8 +1,12 @@
-//! FRONTIER-2 turn 10, lane B (batch `frontier2-b23`): `CAutomobile::TankControl` (0x6AE850), the RC Tiger's gun
+//! `CAutomobile::TankControl` (0x6AE850), the RC Tiger's gun
 //! and the Rhino's turret / cannon. Ported from the 1.0 US bytes; gta-reversed is a reading aid only (where it
 //! differs, the bytes are followed: the on-a-string camera snaps the turret's heading to its target when within a
 //! step, and the shell's offsets keep the bytes' rounding).
 
+use crate::rdata::{ONE};
+use sa_core::view::View;
+use sa_world::views::{Ped};
+use crate::views::{Automobile};
 use sa_core::abi::HookReg;
 use sa_core::bindings::{get_pad, matrix_mul_vec};
 use sa_core::field::{gf, gr32, gr8, ptr_of as vp};
@@ -26,23 +30,16 @@ use sa_rwcore::bindings::frame_get_ltm;
 use sa_core::bindings::fire_instant_hit;
 
 orig! {
-    /// `FxManager_c::TriggerTankFire(CVector& pos, CVector& dir)` (0x4A0FA0, thiscall on `g_fx` 0xA9AE00)
     fn fx_trigger_tank_fire(fx: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>) = thiscall 0x4A0FA0 => unported;
 }
 
-/// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7_CB84;
-/// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7_CB5C;
-/// pi, 2 pi
 const PI: usize = 0x85_8CB8;
 const TWO_PI: usize = 0x85_8CBC;
 /// The turret's lowest elevation, -7 degrees.
 const H_MIN: usize = 0x87_1078;
 
-/// The RC Tiger (model 0x234) under remote control: a just-pressed car gun after `m_nGunFiringTime + [0x8D316C]`
-/// fires the minigun (`CWeapon(0x26, 5000)`) from `matrix * TIGER_GUN_POS (0x8D31A4) + timeStep * moveSpeed` (each
-/// product stored as an f32 first), a gun shell (direction (0, 0.1), size 0.025) and the weapon audio event.
 fn rc_tiger(this: GPtr<u8>) {
     if car_gun_just_down(get_pad(0)) == 0 {
         return;
@@ -65,9 +62,10 @@ fn rc_tiger(this: GPtr<u8>) {
     wr::<u32>(this, 0x4D4, gr32(TIME_MS));
 }
 
-/// The turret follows the on-a-string camera: the camera's front in the tank's space gives the target heading
-/// `atan2(-x, y)` (brought within pi of the current one) and elevation `atan2(z, |xy|) + 15 degrees` (stored f32);
-/// each moves by at most `timeStep * 0.015` / `timeStep * 0.005` and takes the target when within that step.
+/// The turret follows the on-a-string camera: the camera's front in the tank's space gives the
+/// target heading `atan2(-x, y)` (brought within pi of the current one) and elevation `atan2(z,
+/// |xy|) + 15 degrees` (stored f32); each moves by at most `timeStep * 0.015` / `timeStep * 0.005`
+/// and takes the target when within that step.
 fn follow_camera(this: GPtr<u8>, cam: usize) {
     let mut front = read_vec(GPtr::from_addr(cam + 0xB6_F32C));
     let mut out = CVector::default();
@@ -103,13 +101,14 @@ fn follow_camera(this: GPtr<u8>, cam: usize) {
     }
 }
 
-/// `pad input * timeStep * k * (1 / 128)` in the bytes' order (`fild`, three `fmul`).
+/// In the bytes' order (`fild`, three `fmul`).
 fn stick(v: i16, k: usize) -> X87 {
     xi(i32::from(v)).fmul_m(gf(TIME_STEP)).fmul_m(gf(k)).fmul_m(gf(0x85_8B88))
 }
 
-/// The heading wrap to (-pi, pi] and the elevation limits: at most 35 degrees; with the turret over the back
-/// (heading beyond +-90 degrees) at least `-7 - max(-1, cos(heading) * 1.3) * 4` degrees, else at least -7.
+/// The heading wrap to (-pi, pi] and the elevation limits: at most 35 degrees; with the turret over
+/// the back (heading beyond +-90 degrees) at least `-7 - max(-1, cos(heading) * 1.3) * 4` degrees,
+/// else at least -7.
 fn limit_turret(this: GPtr<u8>) {
     let f = x(rd::<f32>(this, 0x94C));
     if lt(f, x(gf(0x85_8CC0))) {
@@ -135,12 +134,13 @@ fn limit_turret(this: GPtr<u8>) {
     }
 }
 
-/// The Rhino's cannon: the barrel direction `matrix (rotation) * (sin(-heading), cos(heading), sin(elevation))`, the
-/// muzzle `T` at the turret node's (+0x6A0) position moved by `GetSpeed(T - position) * timeStep` (without the node
-/// the original computes `matrix * offset` into a temporary it never reads and uses an uninitialised `T`: zeros
-/// here, the Rhino always has the node), the recoil `ApplyForce(dir * (-0.1 * mass), T - position, true)`, the aim
-/// correction, the line of sight to `T + dir * 60` (ignoring the tank), the explosion (type 10, by the player) at the
-/// end or 4% back from the hit, and the tank fire effect.
+/// The Rhino's cannon: the barrel direction `matrix (rotation) * (sin(-heading), cos(heading),
+/// sin(elevation))`, the muzzle `T` at the turret node's (+0x6A0) position moved by `GetSpeed(T -
+/// position) * timeStep` (without the node the original computes `matrix * offset` into a temporary
+/// it never reads and uses an uninitialised `T`: zeros here, the Rhino always has the node), the
+/// recoil `ApplyForce(dir * (-0.1 * mass), T - position, true)`, the aim correction, the line of
+/// sight to `T + dir * 60` (ignoring the tank), the explosion (type 10, by the player) at the end
+/// or 4% back from the hit, and the tank fire effect.
 fn fire_cannon(this: GPtr<u8>) {
     let f = x(rd::<f32>(this, 0x94C));
     let mut pt = CVector::new(f32_of(f.fchs().fsin()), f32_of(f.fcos()), f32_of(x(rd::<f32>(this, 0x950)).fsin()));
@@ -154,7 +154,7 @@ fn fire_cannon(this: GPtr<u8>) {
         let (dx, dy, dz) = (gf(0xC1_C208), gf(0xC1_C20C), gf(0xC1_C210));
         let ox = f32_of(x(dx).fmul(c).fsub(s.fmul_m(dy)));
         let oy = c.fmul_m(dy).fadd(s.fmul_m(dx));
-        let oz = x(dz).fsub_m(1.0);
+        let oz = x(dz).fsub_m(ONE.get());
         let mut off = CVector::new(
             f32_of(x(ox).fadd_m(gf(0x8D_318C))),
             f32_of(x(gf(0x8D_3190)).fadd(oy)),
@@ -204,54 +204,56 @@ fn fire_cannon(this: GPtr<u8>) {
     fx_trigger_tank_fire(GPtr::from_addr(0xA9_AE00), vp(&mut t), vp(&mut d));
 }
 
-/// `CAutomobile::TankControl()` (0x6AE850, thiscall, plain `ret`).
-///
-/// The RC Tiger under remote control fires its minigun ([`rc_tiger`]). Otherwise only the player's Rhino (status 0,
-/// model 0x1B0) in game state 0 (0x96A8B0) with a player driver and a pad: the turret follows the on-a-string
-/// camera (mode 0x12, [`follow_camera`]) or the pad's car gun axes (heading -= left/right * timeStep * 0.015 / 128,
-/// elevation += up/down * timeStep * 0.005 / 128), is limited ([`limit_turret`]), and a just-pressed car gun more
-/// than 800 ms after the focused player's last big gun shot (CPlayerInfo +0x100) fires the cannon ([`fire_cannon`]).
-#[hook(addr = 0x6AE850, conv = thiscall, name = "CAutomobile::TankControl", this = "CAutomobile",
-       expect = "81 EC 8C 00 00 00 56", route = "L2", hazards = "heap-writes",
-       note = "explosions, fx and the weapon line of sight; the no-turret-node path's uninitialised muzzle reads 0")]
-pub fn tank_control(this: GPtr<u8>) {
-    let model = rd::<u16>(this, 0x22);
-    if model == 0x234 && rd::<u8>(this, 0x36) & 0xF8 == 0x40 {
-        rc_tiger(this);
-        return;
+#[hook]
+impl Automobile {
+    /// Otherwise only the player's Rhino (status 0, model 0x1B0) in game state 0 (0x96A8B0) with a
+    /// player driver and a pad: the turret follows the on-a-string camera (mode 0x12,
+    /// [`follow_camera`]) or the pad's car gun axes (heading -= left/right * timeStep * 0.015 /
+    /// 128, elevation += up/down * timeStep * 0.005 / 128), is limited ([`limit_turret`]), and a
+    /// just-pressed car gun more than 800 ms after the focused player's last big gun shot
+    /// (CPlayerInfo +0x100) fires the cannon ([`fire_cannon`]).
+    #[hook(addr = 0x6AE850, conv = thiscall, name = "CAutomobile::TankControl", this = "CAutomobile",
+           expect = "81 EC 8C 00 00 00 56", route = "L2", hazards = "heap-writes",
+           note = "explosions, fx and the weapon line of sight; the no-turret-node path's uninitialised muzzle reads 0")]
+    pub fn tank_control(self) {
+        let model = self.model_index().read();
+        if model == 0x234 && self.info().status().get() == 8 {
+            rc_tiger(self.into());
+            return;
+        }
+        if self.info().status().get() != 0 || model != 0x1B0 || gr8(0x96_A8B0) != 0 {
+            return;
+        }
+        let driver: Ped = self.driver().get();
+        if driver.is_null() || ped_is_player(driver.into()) == 0 {
+            return;
+        }
+        let pad = get_pad_from_player(GPtr::<u8>::from(self.driver().read()));
+        if pad.is_null() {
+            return;
+        }
+        let cam = usize::from(gr8(0xB6_F081)) * 0x238;
+        if GPtr::<u16>::from_addr(cam + 0xB6_F1A8).read() == 0x12 {
+            follow_camera(self.into(), cam);
+        } else {
+            let lr = get_car_gun_left_right(pad) as i16;
+            self.doom_vertical_rotation().write(f32_of(stick(lr, 0x87_106C).fsubr_m(self.doom_vertical_rotation().read())));
+            let ud = get_car_gun_up_down(pad);
+            self.doom_horizontal_rotation().write(f32_of(stick(ud, 0x87_1070).fadd_m(self.doom_horizontal_rotation().read())));
+        }
+        limit_turret(self.into());
+        if car_gun_just_down(pad) == 0 {
+            return;
+        }
+        let last = GPtr::<u32>::from_addr(0xB7_CE84 + usize::from(gr8(0xB7_CD74)) * 0x190);
+        let now = gr32(TIME_MS);
+        if now <= last.read().wrapping_add(0x320) {
+            return;
+        }
+        last.write(now);
+        fire_cannon(self.into());
     }
-    if rd::<u8>(this, 0x36) & 0xF8 != 0 || model != 0x1B0 || gr8(0x96_A8B0) != 0 {
-        return;
-    }
-    let driver = rd::<GPtr<u8>>(this, 0x460);
-    if driver.is_null() || ped_is_player(driver) == 0 {
-        return;
-    }
-    let pad = get_pad_from_player(rd::<GPtr<u8>>(this, 0x460));
-    if pad.is_null() {
-        return;
-    }
-    let cam = usize::from(gr8(0xB6_F081)) * 0x238;
-    if GPtr::<u16>::from_addr(cam + 0xB6_F1A8).read() == 0x12 {
-        follow_camera(this, cam);
-    } else {
-        let lr = get_car_gun_left_right(pad) as i16;
-        wr::<f32>(this, 0x94C, f32_of(stick(lr, 0x87_106C).fsubr_m(rd::<f32>(this, 0x94C))));
-        let ud = get_car_gun_up_down(pad);
-        wr::<f32>(this, 0x950, f32_of(stick(ud, 0x87_1070).fadd_m(rd::<f32>(this, 0x950))));
-    }
-    limit_turret(this);
-    if car_gun_just_down(pad) == 0 {
-        return;
-    }
-    let last = GPtr::<u32>::from_addr(0xB7_CE84 + usize::from(gr8(0xB7_CD74)) * 0x190);
-    let now = gr32(TIME_MS);
-    if now <= last.read().wrapping_add(0x320) {
-        return;
-    }
-    last.write(now);
-    fire_cannon(this);
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_TANK_CONTROL];
+pub const HOOKS: &[HookReg] = &[HOOK_AUTOMOBILE_TANK_CONTROL];

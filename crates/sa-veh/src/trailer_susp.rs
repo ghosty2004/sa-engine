@@ -1,4 +1,4 @@
-//! FRONTIER-2 (batch `frontier2-1`): `CTrailer::SetupSuspensionLines` (0x6CF1A0), user-hit at the level crossing.
+//! `CTrailer::SetupSuspensionLines` (0x6CF1A0), user-hit at the level crossing.
 //! Ported from the 1.0 US bytes; gta-reversed differs twice, the bytes are followed: the wheel-base average is
 //! `|y0 + y1| * 0.5` (not `(|y0| + |y1|) * 0.5`), and all four wheel positions get the support height.
 
@@ -14,16 +14,9 @@ use crate::common::*;
 use crate::mvpd_v2::magnitude;
 use sa_core::mem::GPtr;
 
-/// `CTrailer::SetupSuspensionLines()` (0x6CF1A0).
-///
-/// A baggage trailer (+0x9EC == -1000.0) uses `CAutomobile::SetupSuspensionLines`. Otherwise the collision data gets
-/// six lines (allocated once, `CMemoryMgr::Malloc(0xC0, 0)`). Per wheel: the wheel z (+0x838), the line from the
-/// wheel position raised by the upper limit (handling +0xB8) down by `(lower - upper) - wheelSize / 2`, the spring
-/// length (+0x878) and line length (+0x888). The box min z takes line 0's end when lower; the sphere radius the larger
-/// corner magnitude when larger. The node +0x698's frame, transformed up its parents, gives +0x9E8. Support lines 4 /
-/// 5 run from `(±min.x, max.y, max.z)` to `min.z`; with `ratio = |y4| / (|y0 + y1| * 0.5 + |y4|)` the ride height
-/// `spring0 * (1 - ratio / (force * 4)) + (wheelSize / 2 - z0)` goes to +0x898 / +0x89C, the support lines' end z to
-/// `z4 - (z4 + h) / (1 - (1 - ratio) / (2 * [0x8D3464]))`, and every wheel position to `wheelSize / 2 - h`.
+/// Otherwise the collision data gets six lines (allocated once, `CMemoryMgr::Malloc(0xC0, 0)`). The
+/// box min z takes line 0's end when lower; the sphere radius the larger corner magnitude when
+/// larger.
 #[hook(addr = 0x6CF1A0, conv = thiscall, name = "CTrailer::SetupSuspensionLines", expect = "83 EC 5C 53 8B D9 0F BF",
        route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_lines)]

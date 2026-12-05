@@ -1,6 +1,9 @@
-//! PORT-VEH-4 (batch `veh4-3`): `CVehicle::DoBladeCollision`. Ported from the 1.0 US bytes; gta-reversed
+//! `CVehicle::DoBladeCollision`. Ported from the 1.0 US bytes; gta-reversed
 //! as a reading aid (the bytes win).
 
+use crate::rdata::{SIXTY, ZERO_POINT_02};
+use sa_core::view::View;
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -27,30 +30,25 @@ use sa_world::bindings::col_sphere_set;
 use sa_world::bindings::sphere_set;
 use sa_world::bindings::world_clear_scan_codes as clear_scan_codes;
 orig! {
-    /// `CVehicle::BladeColSectorList(CPtrListSingleLink&, CColModel&, CMatrix&, int16 rotorType, float
-    /// damageMult)` (0x6DAF00, AL)
     fn blade_col_sector_list_call(v: GPtr<u8>, list: GPtr<u8>, col: GPtr<u8>, m: GPtr<u8>, rotor: u32, mult: u32) -> u8 = thiscall 0x6DAF00 => blade_col_sector_list;
 }
 
 use sa_math::fpu::floor_f64;
-/// `_ftol(floor((c +- r) * 0.02 + 60))` (the sector index the original computes).
+/// (the sector index the original computes).
 fn sector(c: f32, r: f32, plus: bool) -> i32 {
     let v = if plus { x(c).fadd_m(r) } else { x(c).fsub_m(r) };
-    let d = v.fmul_m(f32::from_bits(0x3CA3_D70A)).fadd_m(60.0).to_f64();
+    let d = v.fmul_m(ZERO_POINT_02.get()).fadd_m(SIXTY.get()).to_f64();
     ftol32(X87::from_f64_exact(floor_f64(d)))
 }
 
-/// The blade test model (0xC1CD38: its bounding box, sphere 0xC1CD50, col data 0xC1CD68 with the one
-/// col sphere 0xC1CD98).
 const MODEL: usize = 0xC1_CD38;
 
-/// `CVehicle::DoBladeCollision(CVector pos, CMatrix& matrix, int16 rotorType, float radius, float
-/// damageMult)` (0x6E2E50): a blade disc of `radius` at `pos` (its box flattened to the 0.05 thickness
-/// at 0x8D34EC along x for rotor types +-1, y for +-2, z for +-3) becomes the static test model's box,
-/// bounding sphere and single col sphere; every world sector within the disc's world-space bounds
-/// (clamped to 0..119; the start index forced to 0 unless positive, computed twice as the original
-/// does) is tested with `BladeColSectorList` (buildings, vehicles, peds without damage, objects) under
-/// a new scan code. The model's col data is cleared again. True when any list reported a hit.
+/// A blade disc of `radius` at `pos` (its box flattened to the 0.05 thickness at 0x8D34EC along x
+/// for rotor types +-1, y for +-2, z for +-3) becomes the static test model's box, bounding sphere
+/// and single col sphere; every world sector within the disc's world-space bounds (clamped to
+/// 0..119; the start index forced to 0 unless positive, computed twice as the original does) is
+/// tested with `BladeColSectorList` (buildings, vehicles, peds without damage, objects) under a new
+/// scan code. The model's col data is cleared again.
 ///
 /// Kept as in the original: the hit flag is kept in the low byte of the rotor-type argument and the
 /// sector bounds in the radius/matrix argument slots (locals here).
@@ -59,7 +57,7 @@ const MODEL: usize = 0xC1_CD38;
        route = "L2", hazards = "heap-writes",
        note = "writes the static blade col model 0xC1CD38..0xC1CDA8 and the scan code; BladeColSectorList damages and pushes what the blades hit")]
 #[allow(clippy::too_many_arguments)]
-pub fn vehicle_do_blade_collision(this: GPtr<u8>, px: f32, py: f32, pz: f32, matrix: GPtr<u8>, rotor: u32, radius: f32, mult: u32) -> u8 {
+pub fn vehicle_do_blade_collision(this: Vehicle, px: f32, py: f32, pz: f32, matrix: GPtr<u8>, rotor: u32, radius: f32, mult: u32) -> u8 {
     let r = radius;
     let nr = f32_of(x(r).fchs());
     let thick = g::<f32>(0x8D_34EC).read();
@@ -121,16 +119,16 @@ pub fn vehicle_do_blade_collision(this: GPtr<u8>, px: f32, py: f32, pz: f32, mat
             let sector = GPtr::<u8>::from_addr(0xB7_D0B8 + 8 * (sy * 0x78 + sx) as usize);
             let rep = ((xx & 0xF) + ((y & 0xF) << 4)) as usize;
             let rep = GPtr::<u8>::from_addr(0xB9_92B8 + 12 * rep);
-            if blade_col_sector_list_call(this, sector, model, matrix, rotor, mult) != 0 {
+            if blade_col_sector_list_call(this.into(), sector, model, matrix, rotor, mult) != 0 {
                 hit = true;
             }
-            if blade_col_sector_list_call(this, rep, model, matrix, rotor, mult) != 0 {
+            if blade_col_sector_list_call(this.into(), rep, model, matrix, rotor, mult) != 0 {
                 hit = true;
             }
-            if blade_col_sector_list_call(this, rep.byte_add(4), model, matrix, rotor, 0) != 0 {
+            if blade_col_sector_list_call(this.into(), rep.byte_add(4), model, matrix, rotor, 0) != 0 {
                 hit = true;
             }
-            if blade_col_sector_list_call(this, rep.byte_add(8), model, matrix, rotor, mult) != 0 {
+            if blade_col_sector_list_call(this.into(), rep.byte_add(8), model, matrix, rotor, mult) != 0 {
                 hit = true;
             }
             xx += 1;
@@ -143,8 +141,6 @@ pub fn vehicle_do_blade_collision(this: GPtr<u8>, px: f32, py: f32, pz: f32, mat
     u8::from(hit)
 }
 
-/// `CWorld::m_aTempColPts` (32 col points of 0x2C bytes), `g_fx`, `AudioEngine`, `CWorld::ms_nCurrentScanCode`,
-/// `CTimer::m_snTimeInMilliseconds`, the plane rotor damage time `0xC1CC1C`.
 const TEMP_COL_PTS: usize = 0xB9_ACD0;
 const G_FX: usize = 0xA9_AE00;
 const AUDIO_ENGINE: usize = 0xB6_BC90;
@@ -153,10 +149,6 @@ const TIME_MS: usize = 0xB7_CB84;
 const ROTOR_DMG_TIME: usize = 0xC1_CC1C;
 
 
-/// The blades against a ped: the 2D direction from the ped to this vehicle (normalised), its local direction; a ped
-/// not attached loses +0x46C bit 0 and gets `ApplyMoveForce(dir * -5.0, 5.0)`; the run-over damage event (weapon
-/// 0x32, 1000.0) and, with blood on and the ped on screen, `AddBlood(ped + dir * 0.35 (z + 0.6), dir * 0.01 (z 0.01),
-/// 16, ped brightness)`.
 fn hit_ped(this: GPtr<u8>, ped: GPtr<u8>) {
     let pe = entity_pos(ped);
     let pt = entity_pos(this);
@@ -193,28 +185,17 @@ fn hit_ped(this: GPtr<u8>, ped: GPtr<u8>) {
     });
 }
 
-/// `CVehicle::BladeColSectorList<CPtrListSingleLink<CEntity*>>(list, CColModel& colModel, CMatrix& matrix, int16
-/// rotorType, float damageMult)` (0x6DAF00, thiscall, `ret 0x14`, AL always 0; entry `push -1; jmp 0x401589`, the SEH
-/// frame not modelled).
-///
-/// The rotor's up `U` and thickness `T` by `rotorType` (jump table 0x6DBA0C: -3 / 3 the matrix up, -2 / 2 forward,
-/// -1 / 1 right, negated for the negative types; T the .data 0.2 at 0x871D9C on that axis, signed; type 0 leaves T zero
-/// and U unwritten: zero here, the original's stack is undefined); `R = Multiply3x3(matrix, T)`, `C = matrix * centre`.
-/// Every entity of the list but this one, with collision, not yet scanned (it gets the scan code): a ped's skinned col
-/// model (else `GetColModel`), temporary objects skipped; `ProcessColModels(matrix, colModel, M(e), cm, temp col
-/// points)`. A ped hit gets [`hit_ped`]. Anything else but a missile (345): with elasticity (+0x9C) set to 1.0 (.data
-/// 0x871DA4, restored after), each col point with `|d . U| <= 2 * 0.05` or `<= 0.3 * |d . normal|` (d = point - C;
-/// d.x through its f32, y / z unrounded in the dot) is moved onto the rotor plane `P -= U * dot`; `F = R x (P - C) +
-/// moveSpeed`, `AddSparks(P, normalised F, |F| * 15, 16, 0, 1, 0.2, 1.0)`; an automobile (+0x590 0) with the rotor
-/// (+0x84C) above 0.15 gets `ApplySoftCollision`, `ApplyTurnForce((R x (P - C)) * turnMass * -0.0005, P - C)` and the
-/// rotor at 0.15; one below 0.075 and above 0 turns round; then `SetDamagedPieceRecord(max(100 * mass / 3000,
-/// intensity) * damageMult, e, cp, 1.0)`. After any such point, unless now lies in `[t - 2000, t]` (t = 0xC1CC1C): the
-/// player's vehicle (status 0) reports the collision 4 m from the camera towards P, a remote-controlled one (8) at P
-/// (`ReportCollision(this, e, 0x40, 0x3F, .., 0.15, 1.0)`), and t = now + `GetRandomNumberInRange(150, 250)` (.data).
+/// The rotor's up `U` and thickness `T` by `rotorType` (jump table 0x6DBA0C: -3 / 3 the matrix up,
+/// -2 / 2 forward, -1 / 1 right, negated for the negative types; T the .data 0.2 at 0x871D9C on
+/// that axis, signed; type 0 leaves T zero and U unwritten: zero here, the original's stack is
+/// undefined); `R = Multiply3x3(matrix, T)`, `C = matrix * centre`. Every entity of the list but
+/// this one, with collision, not yet scanned (it gets the scan code): a ped's skinned col model
+/// (else `GetColModel`), temporary objects skipped; `ProcessColModels(matrix, colModel, M(e), cm,
+/// temp col points)`. U| <= 2 * 0.05` or `<= 0.3 * |d .
 #[hook(addr = 0x6DAF00, conv = thiscall, name = "CVehicle::BladeColSectorList<CPtrListSingleLink<CEntity*>>", this = "CVehicle",
        expect = "6A FF E9 82 66 D2 FF", route = "L2", hazards = "heap-writes",
        note = "damages, pushes and scans what the blades hit; the temp col points; the rotor damage time 0xC1CC1C")]
-pub fn blade_col_sector_list(this: GPtr<u8>, list: GPtr<u8>, col: GPtr<u8>, matrix: GPtr<u8>, rotor: u32, mult: u32) -> u8 {
+pub fn blade_col_sector_list(this: Vehicle, list: GPtr<u8>, col: GPtr<u8>, matrix: GPtr<u8>, rotor: u32, mult: u32) -> u8 {
     let mut node = rd::<GPtr<u8>>(list, 0);
     let th = gf(0x87_1D9C);
     let neg = |v: f32| f32_of(x(v).fchs());
@@ -256,7 +237,7 @@ pub fn blade_col_sector_list(this: GPtr<u8>, list: GPtr<u8>, col: GPtr<u8>, matr
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
         node = rd::<GPtr<u8>>(node, 4);
-        if e == this || rd::<u8>(e, 0x1C) & 1 == 0 {
+        if e == this.ptr() || rd::<u8>(e, 0x1C) & 1 == 0 {
             continue;
         }
         let scan = g::<u16>(SCAN_CODE).read();
@@ -283,18 +264,17 @@ pub fn blade_col_sector_list(this: GPtr<u8>, list: GPtr<u8>, col: GPtr<u8>, matr
             continue;
         }
         if ty(e) == 3 {
-            hit_ped(this, e);
+            hit_ped(this.into(), e);
             continue;
         }
         if rd::<i16>(e, 0x22) == 0x159 {
             continue;
         }
-        blade_hits(this, e, n, &r, &c, &u, mult);
+        blade_hits(this.into(), e, n, &r, &c, &u, mult);
     }
     0
 }
 
-/// The col points of one non-ped entity (see [`blade_col_sector_list`]).
 fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: &CVector, mult: u32) {
     let saved = rd::<u32>(this, 0x9C);
     wr::<u32>(this, 0x9C, g::<u32>(0x87_1DA4).read());

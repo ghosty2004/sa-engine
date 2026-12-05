@@ -1,7 +1,8 @@
-//! PORT-VEH-4 (batch `veh4-4`): `CBoat::Teleport`, `CBike::Teleport` and
+//! `CBoat::Teleport`, `CBike::Teleport` and
 //! `CVehicle::DestroyVehicleAndDriverAndPassengers`. Ported from the 1.0 US bytes; gta-reversed as a
 //! reading aid (the bytes win).
 
+use crate::views::{Bike, Boat};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -14,17 +15,15 @@ use sa_world::bindings::darkel_register_kill_by_player;
 use sa_world::bindings::is_coop_game_going_on;
 use sa_world::bindings::set_orientation as placeable_set_orientation;
 orig! {
-    /// `CBike::ResetSuspension()` (0x6B6740)
     fn bike_reset_suspension(b: GPtr<u8>) = thiscall 0x6B6740 => unported;
-    /// virtual (vtable +0x54) of `CPed`, removing it
     fn v_ped_slot_54(p: GPtr<u8>) = thiscall vslot 0x54 => unported;
-    /// virtual deleting destructor (vtable +0)
+    /// Virtual deleting destructor (vtable +0)
     fn v_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
 }
 
 /// The shared `Teleport` body: out of the world, the position set (matrix or placement), the
-/// orientation reset when asked, move and turn speeds cleared, `extra` (the bike's suspension reset),
-/// back into the world.
+/// orientation reset when asked, move and turn speeds cleared, `extra` (the bike's suspension
+/// reset), back into the world.
 fn teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32, extra: impl FnOnce(GPtr<u8>)) {
     world_remove(this);
     let m = rd::<GPtr<u8>>(this, 0x14);
@@ -47,26 +46,29 @@ fn teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32, extra: impl F
     world_add(this);
 }
 
-/// `CBoat::Teleport(CVector, bool resetRotation)` (0x6F20E0).
-#[hook(addr = 0x6F20E0, conv = thiscall, name = "CBoat::Teleport", this = "CBoat",
-       expect = "56 8B F1 56 E8 97 11 E7 FF",
-       route = "L2", hazards = "heap-writes",
-       note = "re-adds the boat to the world (sector lists)")]
-pub fn boat_teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32) {
-    teleport(this, px, py, pz, reset, |_| {});
+#[hook]
+impl Boat {
+    #[hook(addr = 0x6F20E0, conv = thiscall, name = "CBoat::Teleport", this = "CBoat",
+           expect = "56 8B F1 56 E8 97 11 E7 FF",
+           route = "L2", hazards = "heap-writes",
+           note = "re-adds the boat to the world (sector lists)")]
+    pub fn teleport(self, px: u32, py: u32, pz: u32, reset: u32) {
+        teleport(self.into(), px, py, pz, reset, |_| {});
+    }
 }
 
-/// `CBike::Teleport(CVector, bool resetRotation)` (0x6BCFC0): as the boat's, with the suspension reset.
-#[hook(addr = 0x6BCFC0, conv = thiscall, name = "CBike::Teleport", this = "CBike",
-       expect = "56 8B F1 56 E8 B7 62 EA FF",
-       route = "L2", hazards = "heap-writes",
-       note = "re-adds the bike to the world (sector lists)")]
-pub fn bike_teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32) {
-    teleport(this, px, py, pz, reset, bike_reset_suspension);
+#[hook]
+impl Bike {
+    /// As the boat's, with the suspension reset.
+    #[hook(addr = 0x6BCFC0, conv = thiscall, name = "CBike::Teleport", this = "CBike",
+           expect = "56 8B F1 56 E8 B7 62 EA FF",
+           route = "L2", hazards = "heap-writes",
+           note = "re-adds the bike to the world (sector lists)")]
+    pub fn teleport(self, px: u32, py: u32, pz: u32, reset: u32) {
+        teleport(self.into(), px, py, pz, reset, bike_reset_suspension);
+    }
 }
 
-/// Removes an occupant: a kill by the player (weapon 0x37) unless a co-op game is on, then the ped's
-/// slot-0x54 virtual.
 fn remove_occupant(ped: GPtr<u8>) {
     if is_coop_game_going_on() == 0 {
         darkel_register_kill_by_player(ped, 0x37, 0, 0);
@@ -74,9 +76,6 @@ fn remove_occupant(ped: GPtr<u8>) {
     v_ped_slot_54(ped);
 }
 
-/// `CVehicle::DestroyVehicleAndDriverAndPassengers(CVehicle*)` (0x6D2250): the driver and each passenger
-/// (+0x464, count +0x488 re-read per step) are removed, the vehicle taken out of the world and
-/// deleted.
 #[hook(addr = 0x6D2250, conv = cdecl, name = "CVehicle::DestroyVehicleAndDriverAndPassengers",
        expect = "53 57 8B 7C 24 0C",
        route = "L3-only", hazards = "heap-writes",

@@ -1,7 +1,11 @@
-//! WRITER-VEH-BIG (batch `vehbig-1`): `CVehicle::AddSingleWheelParticles`, a wheel's sparks, dirt /
+//! `CVehicle::AddSingleWheelParticles`, a wheel's sparks, dirt /
 //! water / smoke particles and skid marks. Ported from the 1.0 US bytes; gta-reversed as a
 //! structural guide only.
 
+use sa_core::views::{EntityFlags, PhysicalFlags};
+use crate::rdata::{HALF, ONE, THIRTY_TWO, TWO_POINT_5, ZERO_POINT_0001, ZERO_POINT_2, ZERO_POINT_3, ZERO_POINT_8};
+use sa_core::views::{Entity};
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -25,13 +29,9 @@ use sa_world::bindings::report_collision;
 use sa_core::bindings::random_float_in_range as random_in_range;
 use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
 orig! {
-    /// `CVehicle::MakeDirty(CColPoint&)` (0x6D2BF0)
     fn make_dirty(v: GPtr<u8>, cp: GPtr<u8>) = thiscall 0x6D2BF0 => crate::vehicle2::make_dirty;
-    /// `CVehicle::AddWheelDirtAndWater(CColPoint&, uint32, uint8, uint8)` (0x6D2D50)
     fn add_wheel_dirt_and_water(v: GPtr<u8>, cp: GPtr<u8>, below: u32, band: u32, in_water: u32) -> u32 = thiscall 0x6D2D50 => crate::vehicle2::add_wheel_dirt_and_water;
-    /// `CSkidmarks::RegisterOne(uint32, const CVector&, float, float, eSkidmarkType, bool*, float)` (0x720930)
     fn skidmarks_register_one(id: u32, pos: GPtr<u8>, dx: u32, dy: u32, kind: u32, blood: GPtr<u8>, length: f32) = cdecl 0x720930 => unported;
-    /// `CVehicle::FindWheelWidth(bool rear)` (vtable +0xFC), ST0
     fn v_find_wheel_width(v: GPtr<u8>, rear: u32) -> f64 = thiscall vslot 0xFC => unported;
 }
 
@@ -51,7 +51,6 @@ use sa_math::fpu::ge_or_nan as ge;
 
 use sa_world::world::common::entity_pos as pos_ptr;
 
-/// `FxPrtMult_c` (0x1C bytes: r, g, b, a, size, rotation, life), accessed through its pointer.
 fn pm(p: GPtr<u8>, k: isize) -> f32 {
     rd::<f32>(p, 4 * k)
 }
@@ -62,23 +61,11 @@ fn set_pm(p: GPtr<u8>, k: isize, v: f32) {
 
 const SURFACE_INFOS: usize = 0xB7_9538;
 
-/// `CVehicle::AddSingleWheelParticles(tWheelState state, uint32 status, float speedRatio, float
-/// skidRatio, CColPoint* colPoint, CVector* from, int32 id, int32 wheelId, eSkidmarkType skidType,
-/// bool* bloodState, uint32 flags)` (0x6DE880, `ret 0x2C`, always returns false).
-///
-/// Nothing for +0x1C bit 17, or farther than 25 m from the camera unless +0x42D bit 0. Particles
-/// are allowed (`Lc5`) within 8 m (or 8..20 m for the player's car), else every second / fourth
-/// frame by `(modelIndex low byte + frame)`. Nothing when `speedRatio >= 1`. In water (the surface
-/// or the touching-water flag with the water level above `from.z`) no skid mark is drawn. Status 1
+/// Particles are allowed (`Lc5`) within 8 m (or 8..20 m for the player's car), else every second /
+/// fourth frame by `(modelIndex low byte + frame)`. Nothing when `speedRatio >= 1`. Status 1
 /// (sparking rim) on a sparking surface with `skidRatio > 0.1` or a spinning wheel: sparks along
 /// `moveSpeed * -50 (+2.5 z)` (`skidRatio * 32` of them; spinning slowly: `forward * gas * -12`,
-/// 10) and a collision sound. `MakeDirty`; then per state: SPINNING (1): dirt/water and up to one
-/// smoke particle with random spray (`rand() % 10000` at 0x6DF294); SKIDDING (2, not with flag 4)
-/// and FIXED (3) above 0.03: dirt/water and `max(1, ftol(|moveSpeed * timeStep| * 2|3))` smoke
-/// particles along the travel; NORMAL: dirt/water above 0.03, and the skid mark only for
-/// sliding odd wheels of +0x42D-bit-0 cars, a bloody wheel or flag 2. Skid marks (not status 1):
-/// at `from` (0x1D7: shifted by `right * ±0.15`), id `this + wheelId`, the wheel width of the
-/// virtual `FindWheelWidth(wheelId & 1)`.
+/// 10) and a collision sound.
 #[hook(addr = 0x6de880, conv = thiscall, name = "CVehicle::AddSingleWheelParticles", this = "CVehicle",
        expect = "90 E9 F0 6F D2 FF",
        route = "split", hazards = "uninit-locals",
@@ -86,7 +73,7 @@ const SURFACE_INFOS: usize = 0xB7_9538;
        note = "entry is `nop; jmp 0x405876` (frame setup in a protection fragment); rand site 0x6DF299 plus GetRandomNumberInRange calls; the ReportCollision surface dwords keep the original's float residue above the byte; AddWheelDirtAndWater's in-water dword is zero-extended (stack residue above the byte in the original)")]
 #[allow(clippy::too_many_arguments)]
 pub fn vehicle_add_single_wheel_particles(
-    this: GPtr<u8>,
+    this: Vehicle,
     state: u32,
     status: u32,
     speed_ratio: f32,
@@ -100,21 +87,21 @@ pub fn vehicle_add_single_wheel_particles(
     flags: u32,
 ) -> u8 {
     let pv = find_player_vehicle(-1, 0);
-    if rd::<u32>(this, 0x1C) & 0x2_0000 != 0 {
+    if Entity::from(this).flags().read().contains(EntityFlags::OFFSCREEN) {
         return 0;
     }
-    let (cam, pos) = (cam_pos(), pos_ptr(this));
+    let (cam, pos) = (cam_pos(), pos_ptr(this.into()));
     let (dx, dy, dz) = (
         ld(cam, 0).fsub_m(rd::<f32>(pos, 0)),
         ld(cam, 4).fsub_m(rd::<f32>(pos, 4)),
         ld(cam, 8).fsub_m(rd::<f32>(pos, 8)),
     );
     let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-    if !le(d2, c(0x441C_4000)) && rd::<u8>(this, 0x42D) & 1 == 0 {
+    if !le(d2, c(0x441C_4000)) && rd::<u8>(this.into(), 0x42D) & 1 == 0 {
         return 0;
     }
     let fc = g::<u32>(0xB7_CB4C).read();
-    let mlow = u32::from(rd::<u8>(this, 0x22));
+    let mlow = u32::from(rd::<u8>(this.into(), 0x22));
     // Lc5: particles allowed this frame
     let particles = if !le(d2, c(0x43C8_0000)) {
         (mlow.wrapping_add(fc) as u8) & 3 == 0
@@ -129,7 +116,7 @@ pub fn vehicle_add_single_wheel_particles(
     let si = GPtr::from_addr(SURFACE_INFOS);
     // Lb0: in water
     let mut in_water = (is_water(si, u32::from(rd::<u8>(cp, 0x23))) as u32) as u8 != 0;
-    if !in_water && rd::<u32>(this, 0x40) & 0x800_0000 != 0 {
+    if !in_water && this.physical_flags().read().contains(PhysicalFlags::TOUCHING_WATER) {
         let mut level = 0f32;
         if get_water_level(
             rd::<f32>(from, 0),
@@ -149,9 +136,9 @@ pub fn vehicle_add_single_wheel_particles(
         && (!le(x(skid_ratio), c(0x3DCC_CCCD)) || state == 1)
         && get_friction_effect(si, u32::from(rd::<u8>(cp, 0x23))) == 1
     {
-        sparks(this, state, skid_ratio, cp, from);
+        sparks(this.into(), state, skid_ratio, cp, from);
     }
-    make_dirty(this, cp);
+    make_dirty(this.into(), cp);
     let ts = g::<f32>(0xB7_CB5C).read();
     let skid_section = |this: GPtr<u8>| {
         if status == 1 {
@@ -161,61 +148,60 @@ pub fn vehicle_add_single_wheel_particles(
     };
     match state {
         1 => {
-            if add_wheel_dirt_and_water(this, cp, u32::from(below), 1, u32::from(in_water)) != 0 && particles
+            if add_wheel_dirt_and_water(this.into(), cp, u32::from(below), 1, u32::from(in_water)) != 0 && particles
             {
-                spin_smoke(this, from);
+                spin_smoke(this.into(), from);
             }
-            skid_section(this);
+            skid_section(this.into());
         }
         2 => {
             if flags & 4 != 0 {
                 return 0;
             }
             if !le(x(skid_ratio), c(0x3CF5_C28F))
-                && add_wheel_dirt_and_water(this, cp, u32::from(below), 0, u32::from(in_water)) != 0
+                && add_wheel_dirt_and_water(this.into(), cp, u32::from(below), 0, u32::from(in_water)) != 0
                 && particles
             {
-                skid_smoke(this, from, ts);
+                skid_smoke(this.into(), from, ts);
             }
-            skid_section(this);
+            skid_section(this.into());
         }
         3 => {
             if !le(x(skid_ratio), c(0x3CF5_C28F))
-                && add_wheel_dirt_and_water(this, cp, u32::from(below), 0, u32::from(in_water)) != 0
+                && add_wheel_dirt_and_water(this.into(), cp, u32::from(below), 0, u32::from(in_water)) != 0
                 && particles
             {
-                skid_smoke(this, from, ts);
+                skid_smoke(this.into(), from, ts);
             }
-            skid_section(this);
+            skid_section(this.into());
         }
         _ => {
             if !le(x(skid_ratio), c(0x3CF5_C28F)) {
-                add_wheel_dirt_and_water(this, cp, u32::from(below), 0, u32::from(in_water));
+                add_wheel_dirt_and_water(this.into(), cp, u32::from(below), 0, u32::from(in_water));
             }
-            let sliding = rd::<u8>(this, 0x42D) & 1 != 0 && wheel_id & 1 != 0 && {
-                let (vx, vy) = (ld(this, 0x44), ld(this, 0x48));
+            let sliding = rd::<u8>(this.into(), 0x42D) & 1 != 0 && wheel_id & 1 != 0 && {
+                let (vx, vy) = (ld(this.into(), 0x44), ld(this.into(), 0x48));
                 !le(vx.fmul(vx).fadd(vy.fmul(vy)).fsqrt(), c(0x3D23_D70A))
             };
             if !sliding && blood.read() == 0 && flags & 2 == 0 {
                 return 0;
             }
-            skid_section(this);
+            skid_section(this.into());
         }
     }
     0
 }
 
 use sa_world::world::mvpd_w3::cam_position as cam_pos;
-/// 0x6DEA43..0x6DEB99: the sparks of a rim on a sparking surface and the scrape sound.
 fn sparks(this: GPtr<u8>, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<u8>) {
     let k = f32::from_bits(0xC248_0000);
     let mut d = CVector::new(
         ld(this, 0x44).fmul_m(k).to_f32(),
         ld(this, 0x48).fmul_m(k).to_f32(),
-        ld(this, 0x4C).fmul_m(k).fadd_m(2.5).to_f32(),
+        ld(this, 0x4C).fmul_m(k).fadd_m(TWO_POINT_5.get()).to_f32(),
     );
     // Lc4: the spark amount as a float
-    let mut amount = x(skid_ratio).fmul_m(32.0).to_f32();
+    let mut amount = x(skid_ratio).fmul_m(THIRTY_TWO.get()).to_f32();
     if state == 1 && !ge(x(skid_ratio), c(0x3E4C_CCCD)) {
         let m = rd::<GPtr<u8>>(this, 0x14);
         let mut t = CVector::default();
@@ -226,7 +212,7 @@ fn sparks(this: GPtr<u8>, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<
         );
         let mut t2 = CVector::default();
         let r = rv(vector_mul_scalar(GPtr::from_raw(&mut t2).cast(), tp, -12.0), 0);
-        d = CVector::new(r.x, r.y, x(r.z).fadd_m(2.5).to_f32());
+        d = CVector::new(r.x, r.y, x(r.z).fadd_m(TWO_POINT_5.get()).to_f32());
         amount = 10.0;
     }
     let force = st0(normalise_and_mag(GPtr::from_raw(&mut d).cast()).to_f64()).to_f32();
@@ -248,7 +234,6 @@ fn sparks(this: GPtr<u8>, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<
     report_collision(GPtr::from_addr(0xB6_BC90), this, ped, s1, s2, from, GPtr::NULL, 1.0, 1.0, 0, 1);
 }
 
-/// 0x6DF1BE..0x6DF303: the spinning wheel's smoke particle.
 fn spin_smoke(this: GPtr<u8>, from: GPtr<u8>) {
     let mut m = [0f32; 7];
     let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
@@ -267,8 +252,8 @@ fn spin_smoke(this: GPtr<u8>, from: GPtr<u8>) {
     .to_f32();
     let r = rand_at(0x6D_F299) % 10000;
     let vz = xi(r)
-        .fmul_m(f32::from_bits(0x38D1_B717))
-        .fmul_m(f32::from_bits(0x3F4C_CCCD))
+        .fmul_m(ZERO_POINT_0001.get())
+        .fmul_m(ZERO_POINT_8.get())
         .to_f32();
     let mut vel = CVector::new(vx, vy, vz);
     let b = st0(random_in_range(0.5, 1.0).to_f64());
@@ -293,24 +278,21 @@ fn k_09() -> f32 {
     f32::from_bits(0x3F66_6666)
 }
 
-/// The class scaling of the particle multiplier (+0x594 9/2: size * 0.5; 10: size * 0.2, life *
-/// 0.3). Returns true when the class branch was taken (the amount factor becomes 3).
 fn scale_by_class(this: GPtr<u8>, m: GPtr<u8>) -> bool {
     match rd::<u32>(this, 0x594) {
         9 | 2 => {
-            set_pm(m, 4, x(pm(m, 4)).fmul_m(0.5).to_f32());
+            set_pm(m, 4, x(pm(m, 4)).fmul_m(HALF.get()).to_f32());
             true
         }
         10 => {
-            set_pm(m, 4, x(pm(m, 4)).fmul_m(f32::from_bits(0x3E4C_CCCD)).to_f32());
-            set_pm(m, 6, x(pm(m, 6)).fmul_m(f32::from_bits(0x3E99_999A)).to_f32());
+            set_pm(m, 4, x(pm(m, 4)).fmul_m(ZERO_POINT_2.get()).to_f32());
+            set_pm(m, 6, x(pm(m, 6)).fmul_m(ZERO_POINT_3.get()).to_f32());
             true
         }
         _ => false,
     }
 }
 
-/// 0x6DED1A..0x6DEE8F (and the SKIDDING copy): smoke along the travel of this frame.
 fn skid_smoke(this: GPtr<u8>, from: GPtr<u8>, ts: f32) {
     let mut m = [0f32; 7];
     let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
@@ -337,7 +319,7 @@ fn skid_smoke(this: GPtr<u8>, from: GPtr<u8>, ts: f32) {
         let gg = b.fmul_m(k_09());
         set_pm(mp, 1, gg.to_f32());
         set_pm(mp, 0, gg.to_f32());
-        let t = xi(i).fdiv_m(nf).fsubr_m(1.0).to_f32();
+        let t = xi(i).fdiv_m(nf).fsubr_m(ONE.get()).to_f32();
         let mut s = CVector::default();
         let sp = vector_mul_scalar(GPtr::from_raw(&mut s).cast(), tp, t);
         let mut p = CVector::default();
@@ -357,7 +339,6 @@ fn skid_smoke(this: GPtr<u8>, from: GPtr<u8>, ts: f32) {
     }
 }
 
-/// 0x6DEC3C.. / 0x6DEE95.. / 0x6DF0D5.. / 0x6DF308..: the skid mark at the wheel.
 fn skid_mark(this: GPtr<u8>, from: GPtr<u8>, wheel_id: i32, skid_type: u32, blood: GPtr<u8>, in_water: bool) {
     let mut p = rv(from, 0);
     let pp = GPtr::from_raw(&mut p).cast::<u8>();

@@ -1,6 +1,7 @@
-//! PORT-VEH-2 (docs/arch/veh-port.md, second pass): `CCarEnterExit`. Ported from the 1.0 US bytes;
+//! `CCarEnterExit`. Ported from the 1.0 US bytes;
 //! gta-reversed and docs/re/specs/VEH as reading aids.
 
+use crate::views::{HandlingData, HandlingModelFlags};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -19,18 +20,11 @@ pub use sa_world::bindings::test_line_sphere;
 pub use sa_world::bindings::anim_blend_animation as blend_animation;
 pub use sa_world::bindings::compute_target_door_to_exit;
 orig! {
-    /// `CVehicle` virtual slot 0xBC (`GetRideAnimData()`)
     pub fn get_ride_anim_data(v: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0xBC => unported;
 }
 
-/// 1000.0f, the blend delta of every AddInCarAnim call.
 const BLEND_1000: u32 = 0x447A_0000;
 
-/// `CCarEnterExit::AddInCarAnim(const CVehicle*, CPed*, bool asDriver)` (0x64F720): the sitting
-/// animation blended on the ped's clump at delta 1000, then (tail jump) `CPed::StopNonPartialAnims`.
-/// With ride anim data (vtable +0xBC, called twice): its group, anim 0xC2. Driver: bikes (`+0x590 ==
-/// 5`) anim 0x3C when handling model flag 0x400 else 0x51; others 0x3D for `+0x429 & 8` (low car) else
-/// 0x3C. Passenger: 0x41 for a low car, else 0x40 (group 0).
 #[hook(addr = 0x64F720, conv = cdecl, name = "CCarEnterExit::AddInCarAnim", expect = "8A 44 24 0C 84 C0")]
 pub fn add_in_car_anim(veh: GPtr<u8>, ped: GPtr<u8>, as_driver: u32) {
     let (group, id) = if !get_ride_anim_data(veh).is_null() {
@@ -41,7 +35,7 @@ pub fn add_in_car_anim(veh: GPtr<u8>, ped: GPtr<u8>, as_driver: u32) {
             let h = rd::<GPtr<u8>>(veh, 0x384);
             (
                 0,
-                if rd::<u32>(h, 0xCC) & 0x400 != 0 {
+                if HandlingData::from(h).model_flags().read().contains(HandlingModelFlags::SIT_IN_BOAT) {
                     0x3C
                 } else {
                     0x51
@@ -57,9 +51,8 @@ pub fn add_in_car_anim(veh: GPtr<u8>, ped: GPtr<u8>, as_driver: u32) {
     stop_non_partial_anims(ped);
 }
 
-/// `CCarEnterExit::MakeUndraggedPassengerPedsLeaveCar(const CVehicle*, const CPed* dragged, const CPed*
-/// dragger)` (0x64F540): for every passenger slot below the passenger count (`+0x488`, re-read each
-/// step) holding a ped other than `dragged` without flag `+0x470 & 0x800000`: a stack event built by
+/// For every passenger slot below the passenger count (`+0x488`, re-read each step) holding a ped
+/// other than `dragged` without flag `+0x470 & 0x800000`: a stack event built by
 /// `FUN_004aeac0(dragger, vehicle, ComputeTargetDoorToExit(vehicle, ped))` is added to the ped's
 /// intelligence event group (`+0x47C` `+0x68`, `Add(event, false)`) and destroyed.
 #[hook(addr = 0x64F540, conv = cdecl, name = "CCarEnterExit::MakeUndraggedPassengerPedsLeaveCar", expect = "64 A1 00 00 00 00")]
@@ -80,12 +73,11 @@ pub fn make_undragged_passenger_peds_leave_car(veh: GPtr<u8>, dragged: GPtr<u8>,
     }
 }
 
-/// `CCarEnterExit::IsPathToDoorBlockedByVehicleCollisionModel(const CPed*, CVehicle*, const CVector&
-/// target)` (0x651210): false for model 0x241. Otherwise the ped position and the target are taken into
-/// the vehicle's space (`Invert` of its matrix into a stack CMatrix, `FromMultiply`); the line runs
-/// from the ped point to (target.x, target.y, ped z); every collision sphere, with its centre z replaced
-/// by the ped z, is tested with `TestLineSphere` until one hits. Returns whether one hit. Only AL is
-/// defined. The sphere's surface bytes (`+0x10`) are stale stack in the original, zero here.
+/// Otherwise the ped position and the target are taken into the vehicle's space (`Invert` of its
+/// matrix into a stack CMatrix, `FromMultiply`); the line runs from the ped point to (target.x,
+/// target.y, ped z); every collision sphere, with its centre z replaced by the ped z, is tested
+/// with `TestLineSphere` until one hits. Only AL is defined. The sphere's surface bytes (`+0x10`)
+/// are stale stack in the original, zero here.
 #[hook(addr = 0x651210, conv = cdecl, name = "CCarEnterExit::IsPathToDoorBlockedByVehicleCollisionModel", expect = "64 A1 00 00 00 00")]
 pub fn is_path_to_door_blocked_by_vehicle_collision_model(
     ped: GPtr<u8>,
@@ -132,5 +124,4 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_MAKE_UNDRAGGED_PASSENGER_PEDS_LEAVE_CAR,
 ];
 
-/// This module's globals (replace with a `sa_core::globals! { list GLOBALS; ... }` block when it gets some).
 pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];

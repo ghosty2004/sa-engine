@@ -1,7 +1,14 @@
-//! WRITER-VEH-BIG (batch `vehbig-1`): `CAutomobile::VehicleDamage`, the collision / weapon damage
+//! `CAutomobile::VehicleDamage`, the collision / weapon damage
 //! entry of every four-wheeled vehicle. Ported from the 1.0 US bytes; gta-reversed as a structural
 //! guide only. Where they differ, the bytes win (noted on the hook).
 
+use sa_core::views::{PhysicalFlags};
+use crate::rdata::{EIGHT_HUNDRED, FIFTEEN, FOUR, HALF, ONE_HUNDRED, ONE_OVER_1500, ONE_TWELFTH, QUARTER, SEVEN, THIRTY, TWENTY_FIVE, TWO_THIRDS, ZERO_POINT_333, ZERO_POINT_6};
+use sa_core::views::{MatrixLink};
+use crate::views::{AutomobileFlags};
+use sa_core::view::View;
+use crate::views::{Automobile};
+use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -37,15 +44,11 @@ use crate::bindings::set_engine_status;
 use sa_world::bindings::vector_scale as scalar_mul_vector;
 use sa_core::bindings::vector_dot_product as dot_product;
 orig! {
-    /// `CEventVehicleDamageCollision::CEventVehicleDamageCollision(CVehicle*, CVehicle*, eWeaponType)` (0x6A0620)
     fn event_vehicle_damage_collision_ctor(ev: GPtr<u8>, v: GPtr<u8>, other: GPtr<u8>, weapon: u32) -> GPtr<u8> = thiscall 0x6A0620 => unported;
-    /// `CVehicle::ReactToVehicleDamage(CPed*)` (0x6D5490)
     fn react_to_vehicle_damage(v: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x6D5490 => unported;
-    /// `CAutomobile::BlowUpCar(CEntity*, bool)` (vtable +0xA4)
     fn v_blow_up_car(v: GPtr<u8>, culprit: GPtr<u8>, in_cutscene: u32) = thiscall vslot 0xA4 => unported;
 }
 
-/// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7_CB5C;
 
 use sa_core::field::ldx as ld;
@@ -58,7 +61,7 @@ use sa_math::fpu::le_or_nan as le;
 
 use sa_math::fpu::ge_or_nan as ge;
 
-/// `(a.z*b.z + a.y*b.y) + a.x*b.x` with `a` at `p + off` (the inlined dot products).
+/// With `a` at `p + off` (the inlined dot products).
 fn dot_at(p: GPtr<u8>, off: isize, v: GPtr<u8>) -> X87 {
     ld(p, off + 8)
         .fmul_m(rd::<f32>(v, 8))
@@ -68,36 +71,13 @@ fn dot_at(p: GPtr<u8>, off: isize, v: GPtr<u8>) -> X87 {
 
 use sa_world::world::common::entity_type as etype;
 
-/// `CAutomobile::VehicleDamage(float damageIntensity, eVehicleCollisionComponent component,
-/// CEntity* damager, CVector* coors, CVector* dir, eWeaponType weapon)` (0x6A7650, `ret 0x18`).
-///
-/// Nothing unless +0x42A bit 5 (can be damaged). Intensity 0 means "the last collision": intensity,
-/// component, damager, point (+0xEC) and direction (+0xE0) come from the physical, the threshold is
-/// `(mass * (1/1500)) * 25` and the factor 1.0 (else 25 and 0.333). An upside-down collision of a
-/// car the player is not in: returns for +0x868 bit 3, status 8, submerged; else health -=
-/// `timeStep * 4` (not below 0) unless wrecked. Returns for intensity 0, +0x40 bit 20, or a bike
-/// rider knock-off. Head-on (forward . dir < -g 0x8D31C8) physics-status cars without +0x4A4 == 2
-/// and intensity / mass > g 0x8D31C4 get temp action 0x13 for 4000 ms; with the global 0xB72914 set
-/// and |forward . dir| > g, a vehicle damager scales by 0.333; a ped damager in a vehicle (+0x46C
-/// bit 0) driving into the car reduces it by `dot * mass` (not below 0). The explicit path asks
-/// `CanVehicleBeDamaged` instead. Then: buildings with `up . dir > 0.6` do nothing; non-player cars
-/// with +0x40 bit 22 take damage only from the player (ped or vehicle); the player's car takes half
-/// at 100% progress; the towing / towed vehicle does nothing. Above the threshold (not wrecked):
-/// law enforcers rammed by a faster player car (> 0.1) give wanted level 1, the player's car
-/// shakes the pad (`f = min((i / mass) * 800 + 100, 250)`, `40000 / f` ms), a vehicle damager is
-/// recorded (+0x508 = 0x31, +0x50C), the light statuses are snapshotted, the player's last-bump
-/// time is set, colliding particles above `|v|^2 > 0.0004`, and (upright or `|v|^2 > 0.3`) the
-/// component damage: components 1/2/5..10/19 damage panels / doors 5/6/7/8/9/0xA/0xB/0xC/0xF, the
-/// front bumper (3) adds bonnet / doors / windscreen by side offset, direction and mass ratios (one
-/// `rand()` at 0x6A7D76 for the windscreen), the rear bumper (4) the boot / rear doors for vans.
-/// Health then drops by `(i - threshold) * collisionDamageMultiplier * 0.6 * factor` (x7 for 0x1AC hit
-/// by the player, x30 for 0x1D1/0x1F5/0x234, x15 from a Rhino), scaled 0.5 / 0.1667 (player's car,
-/// +0x429 bit 7 = mission vehicle) or 0.0833 / 0.6667 (hit by the player) / 0.25, with the collision
-/// event, the drivers' and a random passenger's speech and the interesting event above 5; a car
-/// that drops to <= 0 from a positive health keeps 1.0 unless a Rhino (not the player's car) or
-/// the cheat 0x969164 with the player's car as damager blows it up. A light that broke plays audio
-/// event 0x5C; below 250 health the engine status rises to 225 (fire starter recorded at +0x928,
-/// a passenger says 0x21); model 0x1A8 gets engine status 200 below 400 or 100 below 600.
+/// The explicit path asks `CanVehicleBeDamaged` instead. Health then drops by `(i - threshold) *
+/// collisionDamageMultiplier * 0.6 * factor` (x7 for 0x1AC hit by the player, x30 for
+/// 0x1D1/0x1F5/0x234, x15 from a Rhino), scaled 0.5 / 0.1667 (player's car, +0x429 bit 7 = mission
+/// vehicle) or 0.0833 / 0.6667 (hit by the player) / 0.25, with the collision event, the drivers'
+/// and a random passenger's speech and the interesting event above 5; a car that drops to <= 0 from
+/// a positive health keeps 1.0 unless a Rhino (not the player's car) or the cheat 0x969164 with the
+/// player's car as damager blows it up.
 ///
 /// The original keeps scratch values in its own argument slots (intensity, component, damager,
 /// coors, dir); the port uses locals.
@@ -107,7 +87,7 @@ use sa_world::world::common::entity_type as etype;
        recs = "driving,car-ai",
        note = "rand site 0x6A7D76; own argument slots rewritten (damage, component, coors, dir, damager); StartShake's frequency dword carries the damager slot's upper bytes in the original (zero-extended here); the collision event lives on the Rust stack (0x28 bytes, as the original frame)")]
 pub fn automobile_vehicle_damage(
-    this: GPtr<u8>,
+    this: Automobile,
     damage: f32,
     component: u32,
     damager_in: GPtr<u8>,
@@ -115,7 +95,7 @@ pub fn automobile_vehicle_damage(
     dir_in: GPtr<u8>,
     weapon: u32,
 ) {
-    if rd::<u8>(this, 0x42A) & 0x20 == 0 {
+    if rd::<u8>(this.into(), 0x42A) & 0x20 == 0 {
         return;
     }
     let zero = X87::zero();
@@ -126,67 +106,67 @@ pub fn automobile_vehicle_damage(
     let (comp, damager, coors, dir);
     if !x(damage).fcom(zero).test_parity(0x44) {
         // collision path
-        threshold = ld(this, 0x8C)
-            .fmul_m(f32::from_bits(0x3A2E_C33E))
-            .fmul_m(25.0)
+        threshold = ld(this.into(), 0x8C)
+            .fmul_m(ONE_OVER_1500.get())
+            .fmul_m(TWENTY_FIVE.get())
             .to_f32();
-        dmg = rd::<f32>(this, 0xD8);
-        comp = u32::from(rd::<u16>(this, 0xF8));
-        damager = rd::<GPtr<u8>>(this, 0xDC);
-        coors = this.byte_add(0xEC);
-        dir = this.byte_add(0xE0);
+        dmg = this.damage_intensity().read();
+        comp = u32::from(this.piece_type().read());
+        damager = GPtr::<u8>::from(this.damage_entity().read());
+        coors = this.ptr().byte_add(0xEC);
+        dir = this.ptr().byte_add(0xE0);
         factor = 1.0;
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        if !ge(ld(m, 0x28), zero) && find_player_vehicle(-1, 0) != this {
-            if rd::<u8>(this, 0x868) & 8 != 0 {
+        let m: MatrixLink = this.matrix().get();
+        if !ge(ld(m.into(), 0x28), zero) && find_player_vehicle(-1, 0) != this.ptr() {
+            if this.automobile_flags().read().contains(AutomobileFlags::DOES_NOT_GET_DAMAGED_UPSIDE_DOWN) {
                 return;
             }
-            let st = rd::<u8>(this, 0x36) >> 3;
-            if st == 8 || rd::<u32>(this, 0x40) & 0x100 != 0 {
+            let st = this.info().status().get();
+            if st == 8 || this.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
                 return;
             }
             if st != 5 {
-                let mut h = ld(this, 0x4C0).fsub(gf(TIME_STEP).fmul_m(4.0));
+                let mut h = ld(this.into(), 0x4C0).fsub(gf(TIME_STEP).fmul_m(FOUR.get()));
                 if !le(zero, h) {
                     h = zero;
                 }
-                wr::<f32>(this, 0x4C0, h.to_f32());
+                this.health().write(h.to_f32());
             }
         }
         if !x(dmg).fcom(zero).test_parity(0x44) {
             return;
         }
-        if rd::<u32>(this, 0x40) & 0x10_0000 != 0 {
+        if this.physical_flags().read().contains(PhysicalFlags::COLLISION_PROOF) {
             return;
         }
-        if rd::<u32>(this, 0x594) == 2
-            && damage_knock_off_rider(this, dmg.to_bits(), comp, damager, coors, dir) != 0
+        if (this.sub_kind().read().into_raw() as u32) == 2
+            && damage_knock_off_rider(this.into(), dmg.to_bits(), comp, damager, coors, dir) != 0
         {
             return;
         }
         // 0x6A77D0: forward . dir (kept on the x87 stack)
-        let d = dot_at(m, 0x10, dir);
-        if rd::<u8>(this, 0x36) & 0xF8 == 0x18
-            && rd::<u8>(this, 0x4A4) != 2
+        let d = dot_at(m.into(), 0x10, dir);
+        if this.info().status().get() == 3
+            && this.created_by().read() != 2
             && !ge(d, gf(0x8D_31C8).fchs())
-            && !le(x(dmg).fdiv_m(rd::<f32>(this, 0x8C)), gf(0x8D_31C4))
+            && !le(x(dmg).fdiv_m(this.mass().read()), gf(0x8D_31C4))
         {
-            wr::<u8>(this, 0x3BB, 0x13);
-            wr::<u32>(this, 0x3BC, g::<u32>(0xB7_CB84).read().wrapping_add(4000));
+            wr::<u8>(this.into(), 0x3BB, 0x13);
+            wr::<u32>(this.into(), 0x3BC, g::<u32>(0xB7_CB84).read().wrapping_add(4000));
         }
         if g::<u32>(0xB7_2914).read() != 0 && !le(d.fabs(), gf(0x8D_31C8)) {
             if damager.is_null() {
                 return automobile_vehicle_damage_tail(
-                    this, dmg, comp, damager, coors, dir, weapon, threshold, factor,
+                    this.into(), dmg, comp, damager, coors, dir, weapon, threshold, factor,
                 );
             }
             if etype(damager) == 2 {
-                dmg = x(dmg).fmul_m(f32::from_bits(0x3EAA_7EFA)).to_f32();
+                dmg = x(dmg).fmul_m(ZERO_POINT_333.get()).to_f32();
             }
         }
         if damager.is_null() {
             return automobile_vehicle_damage_tail(
-                this, dmg, comp, damager, coors, dir, weapon, threshold, factor,
+                this.into(), dmg, comp, damager, coors, dir, weapon, threshold, factor,
             );
         }
         if etype(damager) == 3 && rd::<u8>(damager, 0x46C) & 1 != 0 {
@@ -206,28 +186,27 @@ pub fn automobile_vehicle_damage(
         comp = component;
         (damager, coors, dir) = (damager_in, coors_in, dir_in);
         let mut immune = 0u8;
-        if can_vehicle_be_damaged(this, damager, weapon, GPtr::from_raw(&mut immune)) == 0 {
+        if can_vehicle_be_damaged(this.into(), damager, weapon, GPtr::from_raw(&mut immune)) == 0 {
             return;
         }
     }
     // 0x6A78F0
     if !damager.is_null() && etype(damager) == 1 {
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        let up = ld(m, 0x28)
+        let m: MatrixLink = this.matrix().get();
+        let up = ld(m.into(), 0x28)
             .fmul_m(rd::<f32>(dir, 8))
-            .fadd(ld(m, 0x24).fmul_m(rd::<f32>(dir, 4)))
-            .fadd(ld(dir, 0).fmul_m(rd::<f32>(m, 0x20)));
+            .fadd(ld(m.into(), 0x24).fmul_m(rd::<f32>(dir, 4)))
+            .fadd(ld(dir, 0).fmul_m(m.up().x().read()));
         if !le(up, c(0x3F19_999A)) {
             return;
         }
     }
-    automobile_vehicle_damage_tail(this, dmg, comp, damager, coors, dir, weapon, threshold, factor)
+    automobile_vehicle_damage_tail(this.into(), dmg, comp, damager, coors, dir, weapon, threshold, factor)
 }
 
-/// 0x6A7927..: everything after the damager filters (see the hook's docs).
 #[allow(clippy::too_many_arguments)]
 fn automobile_vehicle_damage_tail(
-    this: GPtr<u8>,
+    this: Automobile,
     mut dmg: f32,
     comp: u32,
     damager: GPtr<u8>,
@@ -237,9 +216,9 @@ fn automobile_vehicle_damage_tail(
     threshold: f32,
     factor: f32,
 ) {
-    let player_status = rd::<u8>(this, 0x36) & 0xF8 == 0;
+    let player_status = rd::<u8>(this.into(), 0x36) & 0xF8 == 0;
     if !player_status {
-        if rd::<u32>(this, 0x40) & 0x40_0000 != 0
+        if this.physical_flags().read().contains(PhysicalFlags::INVULNERABLE)
             && !damager.is_null()
             && damager != find_player_ped(-1)
             && damager != find_player_vehicle(-1, 0)
@@ -250,45 +229,44 @@ fn automobile_vehicle_damage_tail(
         .fcom(c(0x42C8_0000))
         .test_any(1)
     {
-        dmg = x(dmg).fmul_m(0.5).to_f32();
+        dmg = x(dmg).fmul_m(HALF.get()).to_f32();
     }
     if !damager.is_null()
-        && (damager == rd::<GPtr<u8>>(this, 0x4C4) || damager == rd::<GPtr<u8>>(this, 0x4C8))
+        && (damager == GPtr::<u8>::from(this.towing_vehicle().read()) || damager == GPtr::<u8>::from(this.vehicle_being_towed().read()))
     {
         return;
     }
-    if !le(x(dmg), x(threshold)) && rd::<u8>(this, 0x36) & 0xF8 != 0x28 {
+    if !le(x(dmg), x(threshold)) && rd::<u8>(this.into(), 0x36) & 0xF8 != 0x28 {
         damage_effects(
-            this, &mut dmg, comp, damager, coors, dir, weapon, threshold, factor,
+            this.into(), &mut dmg, comp, damager, coors, dir, weapon, threshold, factor,
         );
     }
     // 0x6A83DF
-    let dm = this.byte_add(0x5A0);
-    if !ge(ld(this, 0x4C0), c(0x437A_0000)) {
-        if get_engine_status(dm) >= 0xE1 {
+    let dm = this.ptr().byte_add(0x5A0);
+    if !ge(ld(this.into(), 0x4C0), c(0x437A_0000)) {
+        if get_engine_status(dm.into()) >= 0xE1 {
             return;
         }
-        set_engine_status(dm, 0xE1);
-        let e = rd::<GPtr<u8>>(this, 0xDC);
-        wr::<u32>(this, 0x8E4, 0);
-        wr::<GPtr<u8>>(this, 0x928, e);
+        set_engine_status(dm.into(), 0xE1);
+        let e = GPtr::<u8>::from(this.damage_entity().read());
+        this.burn_timer().write(0.0);
+        wr::<GPtr<u8>>(this.into(), 0x928, e);
         if !e.is_null() {
-            register_reference(e, this.byte_add(0x928));
+            register_reference(e, this.ptr().byte_add(0x928));
         }
-        let p = pick_random_passenger(this);
+        let p = pick_random_passenger(this.into());
         if !p.is_null() {
             ped_say(p, 0x21, 0x5DC, f32::from_bits(0x3F80_0000), 0, 0, 0);
         }
-    } else if rd::<u16>(this, 0x22) == 0x1A8 {
-        if !ge(ld(this, 0x4C0), c(0x43C8_0000)) {
-            set_engine_status(dm, 0xC8);
-        } else if !ge(ld(this, 0x4C0), c(0x4416_0000)) {
-            set_engine_status(dm, 0x64);
+    } else if this.model_index().read() == 0x1A8 {
+        if !ge(ld(this.into(), 0x4C0), c(0x43C8_0000)) {
+            set_engine_status(dm.into(), 0xC8);
+        } else if !ge(ld(this.into(), 0x4C0), c(0x4416_0000)) {
+            set_engine_status(dm.into(), 0x64);
         }
     }
 }
 
-/// 0x6A79C0..0x6A83DF: above the threshold.
 #[allow(clippy::too_many_arguments)]
 fn damage_effects(
     this: GPtr<u8>,
@@ -324,7 +302,7 @@ fn damage_effects(
         }
     }
     if rd::<u8>(this, 0x36) & 0xF8 == 0 && !le(x(*dmg), c(0x4248_0000)) {
-        let mut f = x(*dmg).fdiv_m(rd::<f32>(this, 0x8C)).fmul_m(800.0).fadd_m(100.0);
+        let mut f = x(*dmg).fdiv_m(rd::<f32>(this, 0x8C)).fmul_m(EIGHT_HUNDRED.get()).fadd_m(ONE_HUNDRED.get());
         if !ge(c(0x437A_0000), f) {
             f = c(0x437A_0000);
         }
@@ -364,22 +342,22 @@ fn damage_effects(
     let mut d = x(*dmg)
         .fsub_m(threshold)
         .fmul_m(rd::<f32>(h, 0xC8))
-        .fmul_m(f32::from_bits(0x3F19_999A))
+        .fmul_m(ZERO_POINT_6.get())
         .fmul_m(factor)
         .to_f32();
     let model = rd::<u16>(this, 0x22);
     if model == 0x1AC {
         let e = rd::<GPtr<u8>>(this, 0xDC);
         if !e.is_null() && rd::<u8>(e, 0x36) & 0xF8 == 0 {
-            d = x(d).fmul_m(7.0).to_f32();
+            d = x(d).fmul_m(SEVEN.get()).to_f32();
         }
     }
     if model == 0x1D1 || model == 0x1F5 || model == 0x234 {
-        d = x(d).fmul_m(30.0).to_f32();
+        d = x(d).fmul_m(THIRTY.get()).to_f32();
     }
     let culprit = rd::<GPtr<u8>>(this, 0xDC);
     if !culprit.is_null() && rd::<u16>(culprit, 0x22) == 0x1B0 {
-        d = x(d).fmul_m(15.0).to_f32();
+        d = x(d).fmul_m(FIFTEEN.get()).to_f32();
     }
     *dmg = d;
     if !le(x(d), zero) {
@@ -393,7 +371,6 @@ fn damage_effects(
     }
 }
 
-/// 0x6A80E7..0x6A83AB: the collision event, speech and the health loss.
 fn health_damage(this: GPtr<u8>, d: f32, culprit: GPtr<u8>) {
     let five = c(0x40A0_0000);
     if !culprit.is_null()
@@ -441,7 +418,7 @@ fn health_damage(this: GPtr<u8>, d: f32, culprit: GPtr<u8>) {
             ped_say(rd::<GPtr<u8>>(this, 0x460), ctx, 0, f32::from_bits(0x3F28_F5C3), 0, 0, 0);
         }
         if find_player_vehicle(-1, 0) == this && !e.is_null() {
-            let p = pick_random_passenger(this);
+            let p = pick_random_passenger(this.into());
             if !p.is_null() {
                 let ctx = if etype(e) == 3 { 0x24 } else { 0x1D };
                 ped_say(p, ctx, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
@@ -455,13 +432,13 @@ fn health_damage(this: GPtr<u8>, d: f32, culprit: GPtr<u8>) {
     let loss = if find_player_vehicle(-1, 0) == this {
         x(d).fmul_m(if mission { f32::from_bits(0x3E2A_AAAB) } else { 0.5 })
     } else if mission {
-        x(d).fmul_m(f32::from_bits(0x3DAA_AAAB))
+        x(d).fmul_m(ONE_TWELFTH.get())
     } else {
         let e = rd::<GPtr<u8>>(this, 0xDC);
         if !e.is_null() && e == find_player_vehicle(-1, 0) {
-            x(d).fmul_m(f32::from_bits(0x3F2A_AAAB))
+            x(d).fmul_m(TWO_THIRDS.get())
         } else {
-            x(d).fmul_m(0.25)
+            x(d).fmul_m(QUARTER.get())
         }
     };
     wr::<f32>(this, 0x4C0, loss.fsubr_m(rd::<f32>(this, 0x4C0)).to_f32());
@@ -481,14 +458,13 @@ fn health_damage(this: GPtr<u8>, d: f32, culprit: GPtr<u8>) {
     }
 }
 
-/// 0x6A7BA9..0x6A8044: the per-component damage (`ebx` collects the extra parts).
 fn component_damage(this: GPtr<u8>, dmg: f32, comp: u32, coors: GPtr<u8>, dir: GPtr<u8>, weapon: u32) {
     let dm = this.byte_add(0x5A0);
     let mass = || rd::<f32>(this, 0x8C);
     let apply = |part: i32| {
         let h = rd::<GPtr<u8>>(this, 0x384);
         let mult = rd::<f32>(h, 0xC8);
-        apply_damage(dm, this, (part as u32) as i32, x(dmg).fmul_m(4.0).to_f32(), mult);
+        apply_damage(dm, this, (part as u32) as i32, x(dmg).fmul_m(FOUR.get()).to_f32(), mult);
     };
     // `g * mass < dmg` (the `fld g; fmul mass; fcomp dmg; test ah, 5; jnp` tests)
     let heavy = |g_addr: usize| !ge(gf(g_addr).fmul_m(mass()), x(dmg));

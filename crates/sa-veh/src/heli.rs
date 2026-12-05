@@ -1,5 +1,9 @@
-//! CHeli and CPlane (PORT-VEH). Ported from the 1.0 US bytes; gta-reversed as a reading aid.
+//! CHeli and CPlane. Ported from the 1.0 US bytes; gta-reversed as a reading aid.
 
+use crate::rdata::{HALF, ONE_THOUSAND_871900};
+use sa_core::view::View;
+use crate::views::{Heli, Plane};
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -8,29 +12,22 @@ use crate::common::{g, rd, wr, x};
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CHeli::pHelis[2]`
     pub static HELIS @ 0xC1C964: [GPtr<u8>; 2] = [GPtr::NULL; 2];
-    /// `CHeli::NumberOfSearchLights`
     pub static NUMBER_OF_SEARCH_LIGHTS @ 0xC1C96C: u32 = 0;
-    /// `CHeli::HeliSearchLights[4]` (`tHeliLight`, 0x4C bytes each)
     pub static HELI_SEARCH_LIGHTS @ 0xC1C990: [[u32; 0x13]; 4] = [[0; 0x13]; 4];
-    /// `CHeli::bPoliceHelisAllowed`
     pub static POLICE_HELIS_ALLOWED @ 0x8D338C: u8 = 1;
-    /// `CPlane::GenPlane_Status` 0xC1CADC, `CPlane::GenPlane_LastTimeGenerated` 0xC1CAE0
     pub static PLANE_GEN @ 0xC1CADC: [u32; 2] = [0; 2];
-    /// `CPlane::GenPlane_Active`
     pub static PLANE_GEN_ACTIVE @ 0x8D33BC: u8 = 1;
 }
 
 pub use crate::bindings::dm_reset_damage_status as reset_damage_status;
 orig! {
-    /// `RwRenderStateSet` (RwEngineInstance table slot 0x20)
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
-/// `CHeli::InitHelis()` (0x6C4560): pHelis cleared; origin and target of search lights 0 and 1 only
-/// (the loop bound 0xC1CA30 stops after two of the four entries; gta-reversed clears all four);
-/// NumberOfSearchLights 0; bPoliceHelisAllowed true.
+/// pHelis cleared; origin and target of search lights 0 and 1 only (the loop bound 0xC1CA30 stops
+/// after two of the four entries; gta-reversed clears all four); NumberOfSearchLights 0;
+/// bPoliceHelisAllowed true.
 #[hook(addr = 0x6C4560, conv = cdecl, name = "CHeli::InitHelis", expect = "33 C0 A3 64 C9 C1 00")]
 pub fn init_helis() {
     HELIS.set([GPtr::NULL; 2]);
@@ -44,10 +41,9 @@ pub fn init_helis() {
     POLICE_HELIS_ALLOWED.set(1);
 }
 
-/// `CHeli::AddHeliSearchLight(const CVector& origin, const CVector& target, float targetRadius,
-/// float power, uint32 coronaIndex, uint8 unknown, uint8 drawShadow)` (0x6C45B0): fills entry
-/// NumberOfSearchLights (no bound check) and increments it. x and the dwords are copied as integers,
-/// y/z go through the FPU (fld/fstp of f32: bit-exact except signalling NaNs, which fld quiets).
+/// Fills entry NumberOfSearchLights (no bound check) and increments it. x and the dwords are copied
+/// as integers, y/z go through the FPU (fld/fstp of f32: bit-exact except signalling NaNs, which
+/// fld quiets).
 #[hook(addr = 0x6C45B0, conv = cdecl, name = "CHeli::AddHeliSearchLight", expect = "8B 15 6C C9 C1 00")]
 pub fn add_heli_search_light(
     origin: GPtr<u8>,
@@ -81,7 +77,6 @@ pub fn add_heli_search_light(
     NUMBER_OF_SEARCH_LIGHTS.set(n.wrapping_add(1));
 }
 
-/// `CHeli::Pre_SearchLightCone()` (0x6C4650): ten `RwRenderStateSet` calls.
 #[hook(addr = 0x6C4650, conv = cdecl, name = "CHeli::Pre_SearchLightCone", expect = "A1 24 7B C9 00")]
 pub fn pre_search_light_cone() {
     for (s, v) in [
@@ -100,7 +95,6 @@ pub fn pre_search_light_cone() {
     }
 }
 
-/// `CHeli::Post_SearchLightCone()` (0x6C46E0): eight `RwRenderStateSet` calls.
 #[hook(addr = 0x6C46E0, conv = cdecl, name = "CHeli::Post_SearchLightCone", expect = "A1 24 7B C9 00")]
 pub fn post_search_light_cone() {
     for (s, v) in [
@@ -117,98 +111,93 @@ pub fn post_search_light_cone() {
     }
 }
 
-/// `CHeli::SwitchPoliceHelis(bool)` (0x6C4800).
 #[hook(addr = 0x6C4800, conv = cdecl, name = "CHeli::SwitchPoliceHelis", expect = "8A 44 24 04 A2 8C 33 8D 00")]
 pub fn switch_police_helis(enable: u32) {
     POLICE_HELIS_ALLOWED.set(enable as u8);
 }
 
-/// `CHeli::SetUpWheelColModel(CColModel*)` (0x6C4320): false (`xor al, al`; EAX's upper bytes are the
-/// caller's).
-#[hook(addr = 0x6C4320, conv = thiscall, name = "CHeli::SetUpWheelColModel", expect = "32 C0 C2 04 00", this = "CHeli")]
-pub fn heli_set_up_wheel_col_model(_h: GPtr<u8>, _col: GPtr<u8>) -> u8 {
-    0
+#[hook]
+impl Heli {
+    /// False (`xor al, al`; EAX's upper bytes are the caller's).
+    #[hook(addr = 0x6C4320, conv = thiscall, name = "CHeli::SetUpWheelColModel", expect = "32 C0 C2 04 00", this = "CHeli")]
+    pub fn set_up_wheel_col_model(self, _col: GPtr<u8>) -> u8 {
+        0
+    }
+
+    /// False (`xor al, al`).
+    #[hook(addr = 0x6C4330, conv = thiscall, name = "CHeli::BurstTyre", expect = "32 C0 C2 08 00", this = "CHeli")]
+    pub fn burst_tyre(self, _tyre: u32, _fx: u32) -> u8 {
+        0
+    }
+
+    #[hook(addr = 0x6C4550, conv = thiscall, name = "CHeli::SetupDamageAfterLoad", expect = "80 A1 2A 04 00 00 FE", this = "CHeli")]
+    pub fn setup_damage_after_load(self) {
+        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+    }
+
+    #[hook(addr = 0x6C4530, conv = thiscall, name = "CHeli::Fix", expect = "56 8B F1 8D 8E A0 05 00 00", this = "CHeli")]
+    pub fn fix(self) {
+        reset_damage_status(self.ptr().byte_add(0x5A0));
+        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+    }
 }
 
-/// `CHeli::BurstTyre(uint8, bool)` (0x6C4330): false (`xor al, al`).
-#[hook(addr = 0x6C4330, conv = thiscall, name = "CHeli::BurstTyre", expect = "32 C0 C2 08 00", this = "CHeli")]
-pub fn heli_burst_tyre(_h: GPtr<u8>, _tyre: u32, _fx: u32) -> u8 {
-    0
+#[hook]
+impl Plane {
+    /// False (`xor al, al`).
+    #[hook(addr = 0x6C9140, conv = thiscall, name = "CPlane::SetUpWheelColModel", expect = "32 C0 C2 04 00", this = "CPlane")]
+    pub fn set_up_wheel_col_model(self, _col: GPtr<u8>) -> u8 {
+        0
+    }
+
+    /// False (`xor al, al`).
+    #[hook(addr = 0x6C9150, conv = thiscall, name = "CPlane::BurstTyre", expect = "32 C0 C2 08 00", this = "CPlane")]
+    pub fn burst_tyre(self, _tyre: u32, _fx: u32) -> u8 {
+        0
+    }
+
+    #[hook(addr = 0x6CAC10, conv = thiscall, name = "CPlane::SetupDamageAfterLoad", expect = "80 A1 2A 04 00 00 FE", this = "CPlane")]
+    pub fn setup_damage_after_load(self) {
+        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+    }
+
+    #[hook(addr = 0x6CAB90, conv = thiscall, name = "CPlane::IsAlreadyFlying", expect = "A1 84 CB B7 00", this = "CPlane")]
+    pub fn is_already_flying(self) {
+        self.started_flying_time().write(g::<u32>(0xB7CB84).read().wrapping_sub(20000));
+    }
 }
 
-/// `CHeli::SetupDamageAfterLoad()` (0x6C4550): clears bit 0 of `+0x42A`.
-#[hook(addr = 0x6C4550, conv = thiscall, name = "CHeli::SetupDamageAfterLoad", expect = "80 A1 2A 04 00 00 FE", this = "CHeli")]
-pub fn heli_setup_damage_after_load(h: GPtr<u8>) {
-    wr::<u8>(h, 0x42A, rd::<u8>(h, 0x42A) & 0xFE);
-}
-
-/// `CHeli::Fix()` (0x6C4530): `CDamageManager::ResetDamageStatus` of `+0x5A0`, then clears bit 0 of
-/// `+0x42A`.
-#[hook(addr = 0x6C4530, conv = thiscall, name = "CHeli::Fix", expect = "56 8B F1 8D 8E A0 05 00 00", this = "CHeli")]
-pub fn heli_fix(h: GPtr<u8>) {
-    reset_damage_status(h.byte_add(0x5A0));
-    wr::<u8>(h, 0x42A, rd::<u8>(h, 0x42A) & 0xFE);
-}
-
-/// `CPlane::SetUpWheelColModel(CColModel*)` (0x6C9140): false (`xor al, al`).
-#[hook(addr = 0x6C9140, conv = thiscall, name = "CPlane::SetUpWheelColModel", expect = "32 C0 C2 04 00", this = "CPlane")]
-pub fn plane_set_up_wheel_col_model(_p: GPtr<u8>, _col: GPtr<u8>) -> u8 {
-    0
-}
-
-/// `CPlane::BurstTyre(uint8, bool)` (0x6C9150): false (`xor al, al`).
-#[hook(addr = 0x6C9150, conv = thiscall, name = "CPlane::BurstTyre", expect = "32 C0 C2 08 00", this = "CPlane")]
-pub fn plane_burst_tyre(_p: GPtr<u8>, _tyre: u32, _fx: u32) -> u8 {
-    0
-}
-
-/// `CPlane::SetupDamageAfterLoad()` (0x6CAC10): clears bit 0 of `+0x42A`.
-#[hook(addr = 0x6CAC10, conv = thiscall, name = "CPlane::SetupDamageAfterLoad", expect = "80 A1 2A 04 00 00 FE", this = "CPlane")]
-pub fn plane_setup_damage_after_load(p: GPtr<u8>) {
-    wr::<u8>(p, 0x42A, rd::<u8>(p, 0x42A) & 0xFE);
-}
-
-/// `CPlane::IsAlreadyFlying()` (0x6CAB90): `+0x9C0 = CTimer::m_snTimeInMilliseconds - 20000`.
-#[hook(addr = 0x6CAB90, conv = thiscall, name = "CPlane::IsAlreadyFlying", expect = "A1 84 CB B7 00", this = "CPlane")]
-pub fn is_already_flying(p: GPtr<u8>) {
-    wr::<u32>(p, 0x9C0, g::<u32>(0xB7CB84).read().wrapping_sub(20000));
-}
-
-/// `CPlane::InitPlaneGenerationAndRemoval()` (0x6CAD90).
 #[hook(addr = 0x6CAD90, conv = cdecl, name = "CPlane::InitPlaneGenerationAndRemoval", expect = "33 C0 A3 DC CA C1 00")]
 pub fn init_plane_generation_and_removal() {
     PLANE_GEN.set([0; 2]);
     PLANE_GEN_ACTIVE.set(1);
 }
 
-/// `fHandling->m_fMass / 1000.0 * 0.5` (the `+0x384` handling `+0x10`).
 fn gear_base(p: GPtr<u8>) -> sa_math::x87::X87 {
     let h = rd::<GPtr<u8>>(p, 0x384);
-    x(rd::<f32>(h, 0x10)).fdiv_m(1000.0).fmul_m(0.5)
+    x(rd::<f32>(h, 0x10)).fdiv_m(ONE_THOUSAND_871900.get()).fmul_m(HALF.get())
 }
 
-/// `CPlane::SetGearUp()` (0x6CAC20): landing gear ratio `+0x9CC = 1.0`; `+0x98 = mass / 1000 * 0.5 *
-/// flying handling (+0x388) +0x30`; the four wheel states `+0x5A5..` = 2.
-#[hook(addr = 0x6CAC20, conv = thiscall, name = "CPlane::SetGearUp", expect = "8B 81 84 03 00 00", this = "CPlane", preserve = "ecx")]
-pub fn set_gear_up(p: GPtr<u8>) {
-    wr::<u32>(p, 0x9CC, 0x3F80_0000);
-    let fh = rd::<GPtr<u8>>(p, 0x388);
-    let v = gear_base(p).fmul_m(rd::<f32>(fh, 0x30));
-    wr::<u32>(p, 0x5A5, 0x0202_0202);
-    wr::<f32>(p, 0x98, v.to_f32());
+#[hook]
+impl Plane {
+    #[hook(addr = 0x6CAC20, conv = thiscall, name = "CPlane::SetGearUp", expect = "8B 81 84 03 00 00", this = "CPlane", preserve = "ecx")]
+    pub fn set_gear_up(self) {
+        self.landing_gear_angle().write(1.0);
+        let fh = Vehicle::from(self).flying_handling_data().read();
+        let v = gear_base(self.into()).fmul_m(rd::<f32>(fh, 0x30));
+        wr::<u32>(self.into(), 0x5A5, 0x0202_0202);
+        self.air_resistance().write(v.to_f32());
+    }
+
+    #[hook(addr = 0x6CAC70, conv = thiscall, name = "CPlane::SetGearDown", expect = "8B 91 84 03 00 00", this = "CPlane")]
+    pub fn set_gear_down(self) {
+        self.landing_gear_angle().write(0.0);
+        let v = gear_base(self.into());
+        wr::<u32>(self.into(), 0x5A5, 0);
+        self.air_resistance().write(v.to_f32());
+    }
 }
 
-/// `CPlane::SetGearDown()` (0x6CAC70): `+0x9CC = 0`; `+0x98 = mass / 1000 * 0.5`; wheel states 0.
-#[hook(addr = 0x6CAC70, conv = thiscall, name = "CPlane::SetGearDown", expect = "8B 91 84 03 00 00", this = "CPlane")]
-pub fn set_gear_down(p: GPtr<u8>) {
-    wr::<u32>(p, 0x9CC, 0);
-    let v = gear_base(p);
-    wr::<u32>(p, 0x5A5, 0);
-    wr::<f32>(p, 0x98, v.to_f32());
-}
-
-/// `CPlane::CountPlanesAndHelis()` (0x6CCA50): vehicles of the pool (from the top) whose slot is used
-/// and whose `+0x594` (vehicle sub-type) is 3 (heli) or 4 (plane).
 #[hook(addr = 0x6CCA50, conv = cdecl, name = "CPlane::CountPlanesAndHelis", expect = "57 8B 3D 94 44 B7 00")]
 pub fn count_planes_and_helis() -> i32 {
     let pool = g::<GPtr<u8>>(0xB74494).read();
@@ -245,9 +234,9 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_PLANE_SET_UP_WHEEL_COL_MODEL,
     HOOK_PLANE_BURST_TYRE,
     HOOK_PLANE_SETUP_DAMAGE_AFTER_LOAD,
-    HOOK_IS_ALREADY_FLYING,
+    HOOK_PLANE_IS_ALREADY_FLYING,
     HOOK_INIT_PLANE_GENERATION_AND_REMOVAL,
-    HOOK_SET_GEAR_UP,
-    HOOK_SET_GEAR_DOWN,
+    HOOK_PLANE_SET_GEAR_UP,
+    HOOK_PLANE_SET_GEAR_DOWN,
     HOOK_COUNT_PLANES_AND_HELIS,
 ];

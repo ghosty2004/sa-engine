@@ -1,8 +1,9 @@
-//! WRITER-NATIVE (batch `native-4`): `CBike::DamageKnockOffRider` (0x6B5A10), reached from bike collisions
+//! `CBike::DamageKnockOffRider` (0x6B5A10), reached from bike collisions
 //! (police bikes, ambient bikers) on the native walk, and the `CEventKnockOffBike` destructor (0x4AFE70) it
 //! calls. Ported from the 1.0 US bytes; gta-reversed (`Bike.cpp`) as a reading aid. x87 arithmetic follows
 //! the original's instruction order on the `sa_math::x87::X87` model.
 
+use crate::rdata::{EIGHT_HUNDRED, HALF, MINUS_ONE, ONE, ONE_POINT_5_8712B8, SEVEN_8712A8, THREE_QUARTERS, TWO_8712D4, ZERO};
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
@@ -21,18 +22,15 @@ use sa_pop::bindings::cull_zones_find_zone_with_stairs_for_player;
 use crate::bindings::kob_dtor as event_knock_off_bike_dtor;
 use sa_world::bindings::kob_ctor as event_knock_off_bike_ctor;
 orig! {
-    /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
 use sa_math::fpu::fbits as c;
 
-/// `CPed::CantBeKnockedOffBike` (+0x474 bits 27..28).
 fn knock_off_class(p: GPtr<u8>) -> u32 {
     rd::<u32>(p, 0x474) & 0x1800_0000
 }
 
-/// `(m.a.y * v.y + m.a.z * v.z) + m.a.x * v.x` for the matrix row at `row`.
 fn dot_row(m: GPtr<u8>, row: isize, v: GPtr<u8>) -> X87 {
     x(rd::<f32>(m, row + 4))
         .fmul_m(rd::<f32>(v, 4))
@@ -40,19 +38,14 @@ fn dot_row(m: GPtr<u8>, row: isize, v: GPtr<u8>) -> X87 {
         .fadd(x(rd::<f32>(m, row)).fmul_m(rd::<f32>(v, 0)))
 }
 
-/// `CBike::DamageKnockOffRider(CVehicle* vehicle, float damageIntensity, uint16 pieceType, CEntity* damager,
-/// const CVector& collisionPos, const CVector& impactVelocity)` (0x6B5A10, cdecl, bool in AL, SEH frame).
-///
-/// `force = damage / mass * 800`; the player's bike x 0.75 and x `(1 - skill * 0.5)`, other drivers (unless
-/// "always normal") x `(1 - skill * 0.6)`. Nothing without a driving driver (state 50), with `force <= 10`,
-/// or when the driver's active task is `TASK_SIMPLE_BE_HIT` (0x3FE) and he is not a cop (+0x598 = 6).
-/// Weights from the matrix dots with the impact velocity: forward 0.6, or `7 t^2 + 0.6` above |0.85| (`t` =
-/// the impact z when >= 0.85 by the original's `((vy + vx) * 0 + vz)`), 5 when upside down; Sanchez (468) /
-/// quads (+0x594 = 2) scale them; a forward impact x `(1 - skill * 0.6)`. `force *= |fwd| * fw + max(up, 0) *
-/// uw + |right| * 0.45 - min(up, 0) * bw`; 0 for the player on stairs. Knocked off above 75 (20 for "always
-/// hard"), never for "never" drivers or passengers: a `CEventKnockOffBike` (type 0x31, height `force *
-/// 0.05`) to the driver's and the passenger's event groups, the direction from the driver
-/// (`GetLocalDirection(-impact.xy)`). Returns 1 then.
+/// ; the player's bike x 0.75 and x `(1 - skill * 0.5)`, other drivers (unless "always normal") x
+/// `(1 - skill * 0.6)`. Weights from the matrix dots with the impact velocity: forward 0.6, or `7
+/// t^2 + 0.6` above |0.85| (`t` = the impact z when >= 0.85 by the original's `((vy + vx) * 0 +
+/// vz)`), 5 when upside down; Sanchez (468) / quads (+0x594 = 2) scale them; a forward impact x `(1
+/// - skill * 0.6)`. `force *= |fwd| * fw + max(up, 0) * uw + |right| * 0.45 - min(up, 0) * bw`; 0
+/// for the player on stairs. Knocked off above 75 (20 for "always hard"), never for "never" drivers
+/// or passengers: a `CEventKnockOffBike` (type 0x31, height `force * 0.05`) to the driver's and the
+/// passenger's event groups, the direction from the driver (`GetLocalDirection(-impact.xy)`).
 #[hook(addr = 0x6B5A10, conv = cdecl, name = "CBike::DamageKnockOffRider",
        expect = "6A FF 68 D3 81 84 00",
        route = "L2", hazards = "heap-writes,ax-al-return",
@@ -66,17 +59,17 @@ pub fn damage_knock_off_rider(
     _pos: GPtr<u8>,
     impact: GPtr<u8>,
 ) -> u8 {
-    let mut force = x(damage).fdiv_m(rd::<f32>(veh, 0x8C)).fmul_m(800.0).to_f32();
+    let mut force = x(damage).fdiv_m(rd::<f32>(veh, 0x8C)).fmul_m(EIGHT_HUNDRED.get()).to_f32();
     let driver = rd::<GPtr<u8>>(veh, 0x460);
     if rd::<u8>(veh, 0x36) & 0xF8 == 0 {
-        force = x(force).fmul_m(0.75).to_f32();
+        force = x(force).fmul_m(THREE_QUARTERS.get()).to_f32();
         if !driver.is_null() {
             let s = X87::from_f64_exact(ped_get_bike_riding_skill(driver));
-            force = s.fmul_m(0.5).fsubr_m(1.0).fmul_m(force).to_f32();
+            force = s.fmul_m(HALF.get()).fsubr_m(ONE.get()).fmul_m(force).to_f32();
         }
     } else if !driver.is_null() && knock_off_class(driver) != 0x1000_0000 {
         let s = X87::from_f64_exact(ped_get_bike_riding_skill(driver));
-        force = s.fmul_m(c(0x3F19_999A)).fsubr_m(1.0).fmul_m(force).to_f32();
+        force = s.fmul_m(c(0x3F19_999A)).fsubr_m(ONE.get()).fmul_m(force).to_f32();
     }
     let driver = rd::<GPtr<u8>>(veh, 0x460);
     if driver.is_null() || rd::<u32>(driver, 0x530) != 0x32 {
@@ -98,17 +91,17 @@ pub fn damage_knock_off_rider(
     if !dot_row(m, 0x10, impact).fabs().fcom(x(c(0x3F59_999A))).test_any(0x41) {
         let mut t = x(rd::<f32>(impact, 4))
             .fadd_m(rd::<f32>(impact, 0))
-            .fmul_m(0.0)
+            .fmul_m(ZERO.get())
             .fadd_m(rd::<f32>(impact, 8));
-        if !x(0.0).fcom(t).test_any(0x41) || !t.fcom(x(c(0x3F59_999A))).test_parity(0x05) {
-            t = x(0.0);
+        if !x(ZERO.get()).fcom(t).test_any(0x41) || !t.fcom(x(c(0x3F59_999A))).test_parity(0x05) {
+            t = x(ZERO.get());
         }
-        fw = x(7.0).fmul(t).fmul(t).fadd_m(c(0x3F19_999A)).to_f32();
+        fw = x(SEVEN_8712A8.get()).fmul(t).fmul(t).fadd_m(c(0x3F19_999A)).to_f32();
     } else {
         fw = c(0x3F19_999A);
     }
     let mut bw: f32 = 1.5;
-    if !x(rd::<f32>(m, 0x28)).fcom(x(0.0)).test_parity(0x05) {
+    if !x(rd::<f32>(m, 0x28)).fcom(x(ZERO.get())).test_parity(0x05) {
         fw = 5.0;
     }
     let mut uw: f32 = c(0x3D4C_CCCD);
@@ -116,21 +109,21 @@ pub fn damage_knock_off_rider(
         fw = x(c(0x3F26_6666)).fmul_m(fw).to_f32();
         uw = x(0.75).fmul_m(c(0x3D4C_CCCD)).to_f32();
     } else if rd::<u32>(veh, 0x594) == 2 {
-        bw = x(2.0).fmul_m(1.5).to_f32();
+        bw = x(TWO_8712D4.get()).fmul_m(ONE_POINT_5_8712B8.get()).to_f32();
         fw = x(c(0x3F26_6666)).fmul_m(fw).to_f32();
         uw = x(0.75).fmul_m(c(0x3D4C_CCCD)).to_f32();
     }
     let driver = rd::<GPtr<u8>>(veh, 0x460);
-    if !driver.is_null() && !dot_row(m, 0x10, impact).fcom(x(0.0)).test_any(0x41) {
+    if !driver.is_null() && !dot_row(m, 0x10, impact).fcom(x(ZERO.get())).test_any(0x41) {
         let s = X87::from_f64_exact(ped_get_bike_riding_skill(driver));
-        fw = s.fmul_m(c(0x3F19_999A)).fsubr_m(1.0).fmul_m(fw).to_f32();
+        fw = s.fmul_m(c(0x3F19_999A)).fsubr_m(ONE.get()).fmul_m(fw).to_f32();
     }
     let m = rd::<GPtr<u8>>(veh, 0x14);
     let u = dot_row(m, 0x20, impact);
-    let max_u = if u.fcom(x(0.0)).test_parity(0x05) { u } else { x(0.0) };
+    let max_u = if u.fcom(x(ZERO.get())).test_parity(0x05) { u } else { x(ZERO.get()) };
     // the second dot multiplies `v.x * up.x` (same product)
     let u2 = dot_row(m, 0x20, impact);
-    let min_u = if u2.fcom(x(0.0)).test_any(0x41) { u2 } else { x(0.0) };
+    let min_u = if u2.fcom(x(ZERO.get())).test_any(0x41) { u2 } else { x(ZERO.get()) };
     let fd = dot_row(m, 0x10, impact);
     let rdot = dot_row(m, 0, impact);
     let rabs = rdot.fabs().to_f32();
@@ -159,8 +152,8 @@ pub fn damage_knock_off_rider(
         return 0;
     }
     let mut dir2 = [
-        x(rd::<f32>(impact, 0)).fmul_m(-1.0).to_f32(),
-        x(rd::<f32>(impact, 4)).fmul_m(-1.0).to_f32(),
+        x(rd::<f32>(impact, 0)).fmul_m(MINUS_ONE.get()).to_f32(),
+        x(rd::<f32>(impact, 4)).fmul_m(MINUS_ONE.get()).to_f32(),
     ];
     let dir2p: GPtr<u8> = GPtr::from_raw(&mut dir2 as *mut [f32; 2]).cast();
     let height = |f: f32| x(c(0x3D4C_CCCD)).fmul_m(f).to_f32();
@@ -189,8 +182,6 @@ pub fn damage_knock_off_rider(
     1
 }
 
-/// `CEventKnockOffBike::~CEventKnockOffBike()` (0x4AFE70, SEH frame): vtable 0x85B2E0, `CleanUpOldReference`
-/// on the ped (+0x38) and the vehicle (+0x30) references when set, then the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4AFE70, conv = thiscall, name = "FUN_004afe70",
        expect = "6A FF 68 68 9F 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]

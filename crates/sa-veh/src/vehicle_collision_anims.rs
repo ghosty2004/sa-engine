@@ -5,6 +5,7 @@
 //! through the [`Fpu`] model; gta-reversed was a reading aid only. Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal, clippy::needless_range_loop)]
 
+use crate::rdata::{HALF, ZERO};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -32,47 +33,36 @@ pub use crate::bindings::get_vehicle_appearance;
 pub use sa_world::bindings::ped_set_move_state;
 pub use sa_core::bindings::vector_normalise as normalise;
 orig! {
-    /// virtual `CVehicle::GetHeightAboveRoad()` (vtable +0xD4, ST0)
     pub fn get_height_above_road_v(v: Ent) -> f64 = thiscall vslot 0xD4 => unported;
 }
-/// `TheCamera.m_nActiveCam` (0xB6F081, byte)
 const CAM_ACTIVE: usize = 0xB6F081;
-/// `TheCamera.m_aCams[0].m_nMode` (0xB6F1A8, int16; stride 0x238)
 const CAM0_MODE: usize = 0xB6F1A8;
-/// `TheCamera.m_aCams[0].m_nDirectionWasLooking` (0xB6F1C4; stride 0x238)
 const CAM0_LOOKING: usize = 0xB6F1C4;
 
-/// The active camera is in mode 0x10 and looking in direction 1 (the first-person look-back test of
-/// the driving-anim functions).
 fn cam_looking_back() -> bool {
     let i = usize::from(GPtr::<u8>::from_addr(CAM_ACTIVE).read()) * 0x238;
     GPtr::<u16>::from_addr(CAM0_MODE + i).read() == 0x10 && GPtr::<u32>::from_addr(CAM0_LOOKING + i).read() == 1
 }
 
-/// `CAnimBlendAssociation::m_fBlendAmount` (+0x18)
 const BLEND_AMOUNT: isize = 0x18;
-/// `CAnimBlendAssociation::m_fBlendDelta` (+0x1C)
 const BLEND_DELTA: isize = 0x1C;
 
-/// `CVehicle::ProcessDrivingAnims(CPed* driver, bool blend)` (0x6DF4A0, `ret 8`): the player driver's
-/// sit / lean anims.
+/// The player driver's sit / lean anims.
 ///
-/// Nothing with entity flag 0x20000 or a non-player driver. The association 0xBD of the driver's clump
-/// (+0x18; with `blend` `BlendAnimation(clump, 0, 0xBD, 4.0)` instead) ends it when present. The move
-/// speed length `sqrt(x*x + y*y + z*z)` (x87, stored as f32 into the `blend` argument slot) picks the
-/// four-anim table: vehicle flag +0x429 bit 3 → 0x8D3514; vehicle type +0x590 == 5 and handling
-/// (+0x384) model flags (+0xCC) without 0x400 → 0x8D3524; the handling anim group (+0xDE) flags of
-/// 0xC1CDC8[g*0x94] bit 2 → 0x8D35A4, bit 3 → 0x8D3594; else stat 0xA0 (`GetStatValue` called twice)
-/// `>= 100` → 0x8D3574 / 0x8D3584 (speed > 0.4 / not), `< 50` → 0x8D3534 / 0x8D3544, else 0x8D3554 /
-/// 0x8D3564. Associations a0..a3 of the table's ids (a2 lives in the `driver` argument slot, a3 in
-/// the `blend` slot). No a0: with association 0x3C blend in t[0] (delta 4.0). a0's blend amount below
-/// 1.0 (not NaN) ends it. a3 with the look-back camera gets delta -1000. The first present of 0x4A..
-/// 0x4D is `lean`. Steer: vehicle flag bit 3 clear, +0x49C (steer angle) < 0, no lean, appearance not
-/// 3/5: look-back camera ends it; a3 with blend amount < 1 or delta > 0 (or NaN) ends it; else blend
-/// in t[3]. Otherwise +0x494 nonzero (or NaN) and no lean: `+0x494 * ±1.6393442` (0x871FD4 /
-/// 0x871FD0 by sign) clamped to [0, 1] on the x87 stack, the other side's anim zeroed, the matching
-/// side gets the value as blend amount (delta 0; missing → blend in t[1] / t[2]), a3 delta -4.
-/// Else a1..a3 delta -4.
+/// The association 0xBD of the driver's clump (+0x18; with `blend` `BlendAnimation(clump, 0, 0xBD,
+/// 4.0)` instead) ends it when present. The move speed length `sqrt(x*x + y*y + z*z)` (x87, stored
+/// as f32 into the `blend` argument slot) picks the four-anim table: vehicle flag +0x429 bit 3 →
+/// 0x8D3514; vehicle type +0x590 == 5 and handling (+0x384) model flags (+0xCC) without 0x400 →
+/// 0x8D3524; the handling anim group (+0xDE) flags of 0xC1CDC8[g*0x94] bit 2 → 0x8D35A4, bit 3 →
+/// 0x8D3594; else stat 0xA0 (`GetStatValue` called twice) `>= 100` → 0x8D3574 / 0x8D3584 (speed >
+/// 0.4 / not), `< 50` → 0x8D3534 / 0x8D3544, else 0x8D3554 / 0x8D3564. Associations a0..a3 of the
+/// table's ids (a2 lives in the `driver` argument slot, a3 in the `blend` slot). a0's blend amount
+/// below 1.0 (not NaN) ends it. Steer: vehicle flag bit 3 clear, +0x49C (steer angle) < 0, no lean,
+/// appearance not 3/5: look-back camera ends it; a3 with blend amount < 1 or delta > 0 (or NaN)
+/// ends it; else blend in t[3]. Otherwise +0x494 nonzero (or NaN) and no lean: `+0x494 *
+/// ±1.6393442` (0x871FD4 / 0x871FD0 by sign) clamped to [0, 1] on the x87 stack, the other side's
+/// anim zeroed, the matching side gets the value as blend amount (delta 0; missing → blend in t[1]
+/// / t[2]), a3 delta -4.
 #[hook(addr = 0x6df4a0, conv = thiscall, name = "CVehicle::ProcessDrivingAnims", expect = "51 57 8B F9 F7 47 1C 00 00 02 00",
        this = "CVehicle", route = "L2", hazards = "stack-residue", recs = "driving",
        note = "argument slots reused: S+4 (driver) holds the third association, S+8 (blend) the speed length, then the fourth association; S-4 (pushed ecx) holds this")]
@@ -174,11 +164,11 @@ pub fn vehicle_process_driving_anims(this: Ent, ped: Ent, blend: u8) {
     let mut steer_branch = false;
     if rb(this, 0x429) & 8 == 0 {
         f.fld(rf(this, 0x49C));
-        f.fcomp_m(0.0);
+        f.fcomp_m(ZERO.get());
         if !f.jp(5)
             && lean.is_null()
-            && get_vehicle_appearance(this) != 3
-            && get_vehicle_appearance(this) != 5
+            && get_vehicle_appearance(this.into()) != 3
+            && get_vehicle_appearance(this.into()) != 5
         {
             steer_branch = true;
         }
@@ -194,7 +184,7 @@ pub fn vehicle_process_driving_anims(this: Ent, ped: Ent, blend: u8) {
                 return;
             }
             f.fld(rf(a3, BLEND_DELTA));
-            f.fcomp_m(0.0);
+            f.fcomp_m(ZERO.get());
             if f.jp(0x41) {
                 return;
             }
@@ -203,7 +193,7 @@ pub fn vehicle_process_driving_anims(this: Ent, ped: Ent, blend: u8) {
         return;
     }
     f.fld(rf(this, 0x494));
-    f.fcomp_m(0.0);
+    f.fcomp_m(ZERO.get());
     if !f.jp(0x44) || !lean.is_null() {
         for x in [a1, a2, a3] {
             if !x.is_null() {
@@ -213,7 +203,7 @@ pub fn vehicle_process_driving_anims(this: Ent, ped: Ent, blend: u8) {
         return;
     }
     f.fld(rf(this, 0x494));
-    f.fcomp_m(0.0);
+    f.fcomp_m(ZERO.get());
     f.fld(rf(this, 0x494));
     let (on, off, id) = if !f.jne(0x41) {
         f.fmul_m(cf(0x3FD1_D608));
@@ -222,7 +212,7 @@ pub fn vehicle_process_driving_anims(this: Ent, ped: Ent, blend: u8) {
         f.fmul_m(cf(0xBFD1_D608));
         (a2, a1, t(2))
     };
-    f.fcom_m(0.0);
+    f.fcom_m(ZERO.get());
     if !f.jp(5) {
         f.fstp_st(0);
         f.fld(0.0);
@@ -249,11 +239,8 @@ pub fn vehicle_process_driving_anims(this: Ent, ped: Ent, blend: u8) {
     }
 }
 
-/// One `CWorld::ProcessVerticalLine` ground probe of the `PlaceOnRoadProperly` functions at `(x, y)`
-/// from `pos.z + 5` down to `pos.z - 5` (buildings only). A hit stores the col point's lighting byte
-/// (+0x25) as a dword at `light_off`, makes the entity the last ground entity (+0x48C) with its entity
-/// flag bits 30/31 passed on, and returns the point's z; no hit returns `pos.z`. The f32 `pos.z - 5`
-/// is computed first (x87 `fsub`, stored) and also used as the line's distance argument.
+/// The f32 `pos.z - 5` is computed first (x87 `fsub`, stored) and also used as the line's distance
+/// argument.
 fn ground_probe(this: Ent, x: u32, y: u32, light_off: isize) -> u32 {
     let mut f = Fpu::new();
     f.fld(rf(pos_ptr(this), 8));
@@ -279,17 +266,11 @@ fn ground_probe(this: Ent, x: u32, y: u32, light_off: isize) -> u32 {
     ru(cpp, 8)
 }
 
-/// `CBike::PlaceOnRoadProperly()` (0x6BEEB0, `ret`): places the bike on the ground between its front
-/// and rear contact points.
-///
-/// From the col model's bounding box: `rear = -min.y` (+4, f32), `front = max.y` (+0x10). With the
-/// matrix forward (+0x10) and the position: rear point `pos.xy - fwd.xy * rear`, front point `pos.xy +
-/// fwd.xy * front` (each f32). Ground probes (front first, lighting dword +0x544; rear +0x570). Then
-/// on the x87 stack `len = rear + front`, `a = atan(dz / len)` (`fpatan` with 1.0), right = `((fy -
-/// ry) / len, -(fx - rx) / len, 0)`, forward = `(-cos a * right.y, cos a * right.x, sin a)`, up =
-/// `CrossProduct(right, forward)`, position = the mean of the two points (x87 sums times 0.5) with z
-/// plus the virtual `GetHeightAboveRoad` (vtable +0xD4); without a matrix the placement position.
-/// A null matrix is dereferenced for the forward vector like the original (+0x10).
+/// Then on the x87 stack `len = rear + front`, `a = atan(dz / len)` (`fpatan` with 1.0), right =
+/// `((fy - ry) / len, -(fx - rx) / len, 0)`, forward = `(-cos a * right.y, cos a * right.x, sin
+/// a)`, up = `CrossProduct(right, forward)`, position = the mean of the two points (x87 sums times
+/// 0.5) with z plus the virtual `GetHeightAboveRoad` (vtable +0xD4); without a matrix the placement
+/// position. A null matrix is dereferenced for the forward vector like the original (+0x10).
 #[hook(addr = 0x6beeb0, conv = thiscall, name = "CBike::PlaceOnRoadProperly", expect = "83 EC 74 56 8B F1",
        this = "CBike", route = "L2", hazards = "x87-transcendental", recs = "driving")]
 pub fn bike_place_on_road_properly(this: Ent) {
@@ -368,12 +349,12 @@ pub fn bike_place_on_road_properly(this: Ent) {
     wu(matrix(this), 0x28, up[2]);
     let zs = f.fstp();
     f.fxch(1);
-    f.fmul_m(0.5);
+    f.fmul_m(HALF.get());
     let px = f.fstp();
-    f.fmul_m(0.5);
+    f.fmul_m(HALF.get());
     let py = f.fstp();
     f.fld(zs);
-    f.fmul_m(0.5);
+    f.fmul_m(HALF.get());
     let pz = f.fstp();
     f.push(X87::from_f64_exact(get_height_above_road_v(this)));
     f.fadd_m(pz);
@@ -391,11 +372,12 @@ pub fn bike_place_on_road_properly(this: Ent) {
 
 /// The two vertical-line probes of one axle of `CAutomobile::PlaceOnRoadProperly` at `(x, y)`: up
 /// from `pos.z` to `pos.z + 5`, then down from `pos.z` to `pos.z - 5` (buildings only), sharing one
-/// col point and one entity slot like the original's locals. The hit nearer to `pos.z` (the down hit
-/// only when strictly nearer, x87 `fabs` compare) gives the z and becomes the last ground entity
-/// (+0x48C, entity flag bits 30/31 passed on). With any hit the col point buffer's lighting byte
-/// (+0x25: the down probe's when it ran into something, even if the up hit won) is stored as a dword
-/// at `light_off` and `Some(z)` returned (as an x87 value: the rear axle keeps it on the stack).
+/// col point and one entity slot like the original's locals. The hit nearer to `pos.z` (the down
+/// hit only when strictly nearer, x87 `fabs` compare) gives the z and becomes the last ground
+/// entity (+0x48C, entity flag bits 30/31 passed on). With any hit the col point buffer's lighting
+/// byte (+0x25: the down probe's when it ran into something, even if the up hit won) is stored as a
+/// dword at `light_off` and `Some(z)` returned (as an x87 value: the rear axle keeps it on the
+/// stack).
 fn axle_probe(this: Ent, x: u32, y: u32, pz: u32, light_off: isize, rear: bool) -> Option<X87> {
     let mut origin = [x, y, pz];
     let mut cp = [0u32; 0x2C / 4];
@@ -460,18 +442,10 @@ fn axle_probe(this: Ent, x: u32, y: u32, pz: u32, light_off: isize, rear: bool) 
     Some(z)
 }
 
-/// `CAutomobile::PlaceOnRoadProperly()` (0x6AF420, `ret`; entry `nop; jmp` into the 0x401C57
-/// fragment holding `sub esp, 0x84`): places the car on the ground between its front and rear axle.
-///
-/// From the col data's lines (col model +0x2C → +0x10): `front = line[0].start.y` (+4), `rear =
-/// -line[3].start.y` (+0x64). Axle points `front = pos.xy + fwd.xy * front`, `rear = pos.xy - fwd.xy
-/// * rear` (f32, matrix forward +0x10). Each axle: [`axle_probe`] (front: lighting dword +0x544, rear
-/// +0x570); without a hit the z stays `pos.z`. Then `frontZ = GetHeightAboveRoad() (vtable +0xD4) +
-/// frontZ`, `rearZ = +0x89C + rearZ`, `len = rear + front` (f32). Right = `((fy - ry) / len, -(fx -
-/// rx) / len, 0)`, forward = `Normalise(front - rear)`, up = `CrossProduct(right, forward)`. The new
-/// position is `(front * rear + rearPoint * front) / len` (products and sums on the x87 stack as the
-/// original orders them, `1/len` stored as f32 and multiplied). Type +0x594 == 4: +0x9A4 =
-/// `GetATanOfXY(fwd.x, fwd.y)`.
+/// Right = `((fy - ry) / len, -(fx - rx) / len, 0)`, forward = `Normalise(front - rear)`, up =
+/// `CrossProduct(right, forward)`. The new position is `(front * rear + rearPoint * front) / len`
+/// (products and sums on the x87 stack as the original orders them, `1/len` stored as f32 and
+/// multiplied).
 #[hook(addr = 0x6af420, conv = thiscall, name = "CAutomobile::PlaceOnRoadProperly", expect = "90 E9 31 28 D5 FF",
        this = "CAutomobile", unverified = "mvpf-veh-1-r", route = "L2", hazards = "none", recs = "driving",
        note = "entry is `nop; jmp 0x401C57` (SecuROM fragment with the frame setup)")]
@@ -596,7 +570,6 @@ pub fn automobile_place_on_road_properly(this: Ent) {
 }
 
 use sa_world::physical::attach::ensure_matrix;
-/// `CModelInfo::ms_modelInfoPtrs[model]`.
 fn model_info(e: Ent) -> Ent {
     let model = rh(e, MODEL_INDEX) as i16 as i32;
     sa_core::pools::MODEL_INFO_PTRS.ptr().cast::<GPtr<u8>>().wrapping_index(model).read()
@@ -638,9 +611,6 @@ fn wheel_contact(this: Ent, e: Ent, i: isize, cp: Ent, ent_off: isize, ofs_off: 
     }
 }
 
-/// The common tail of the entity collision functions: with points or wheel contacts both record the
-/// collision (a building does not); with points a building or an object with physical flag 4 sets
-/// entity flag 0x1000. Returns `n`.
 fn collision_tail(this: Ent, e: Ent, n: i32, wheels: i32) -> i32 {
     if n > 0 || wheels > 0 {
         add_collision_record(this, e);
@@ -657,26 +627,16 @@ fn collision_tail(this: Ent, e: Ent, n: i32, wheels: i32) -> i32 {
     n
 }
 
-/// The function-local `static CColPoint aCollisionPoints[32]` of `CBike::ProcessEntityCollision`
-/// (0xC1C280, guard bit 0 of 0xC1C800).
 const BIKE_STATIC_CPS: usize = 0xC1C280;
 const BIKE_STATIC_CPS_GUARD: usize = 0xC1C800;
 
-/// `CBike::ProcessEntityCollision(CEntity* entity, CColPoint* colPoints)` (0x6BDEA0, `ret 8`, EAX =
-/// number of points).
-///
-/// Not simple (status != 2): `bVehicleColProcessed` (+0x42B bit 0). The four wheel ratios (+0x710..)
-/// are copied to a local array; physical flags 0x9000 or a ped zero the col data's line count (+6).
-/// `ProcessColModels(this, entity, colPoints, wheel col points +0x660, this+0x710, false)` (the
-/// ratios are written in place; the entity gets a matrix first). With a driver (+0x460) and byte
-/// +0x7B6 set: the static col point array is constructed once (`eh vector constructor iterator`
-/// with the trivial ctor 0x4217B0); unless the driver's col data has lines, a copy of the bike's
-/// matrix with its position moved by `Multiply3x3(matrix, vehicle struct +0x5C (+0x30 unless model
-/// info +0x3C == 5))` (x87 `fadd`, f32) collides the driver's col model against the entity into the
-/// static array; with hits: +0x7B6 == 1 is cleared to 0, otherwise the points with byte +0x21 != 0
-/// are appended to `colPoints` (`CColPoint::operator=`) while `n < 31`. Then (line count 0: restored
-/// to 4) each wheel whose new ratio is `< 1.0` and `<` its old value counts and does the ground
-/// bookkeeping (ground entities +0x7C0, offsets +0x7D0). Then the collision records.
+/// With a driver (+0x460) and byte +0x7B6 set: the static col point array is constructed once (`eh
+/// vector constructor iterator` with the trivial ctor 0x4217B0); unless the driver's col data has
+/// lines, a copy of the bike's matrix with its position moved by `Multiply3x3(matrix, vehicle
+/// struct +0x5C (+0x30 unless model info +0x3C == 5))` (x87 `fadd`, f32) collides the driver's col
+/// model against the entity into the static array; with hits: +0x7B6 == 1 is cleared to 0,
+/// otherwise the points with byte +0x21 != 0 are appended to `colPoints` (`CColPoint::operator=`)
+/// while `n < 31`.
 ///
 /// The C++ EH frame (state 0/1/-1 at S-0xC) is not reproduced; nothing in it can throw.
 #[hook(addr = 0x6bdea0, conv = thiscall, name = "CBike::ProcessEntityCollision", expect = "64 A1 00 00 00 00 6A FF",
@@ -772,34 +732,13 @@ pub fn bike_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     collision_tail(this, e, n, wheels)
 }
 
-/// The global line col point array `CAutomobile::ProcessEntityCollision` collides its suspension
-/// lines into (0xC1BFF8, 0x2C each).
 const AUTO_LINE_CPS: usize = 0xC1BFF8;
-/// `g_surfaceInfos` (0xB79538)
 const SURFACE_INFOS: usize = 0xB79538;
-/// The rhino's (model 0x1B0) eight extra line ratios (+0x618.., two of every three dwords).
 const RHINO_RATIOS: [isize; 8] = [0x618, 0x61C, 0x624, 0x628, 0x630, 0x634, 0x63C, 0x640];
 
-/// `CAutomobile::ProcessEntityCollision(CEntity* entity, CColPoint* colPoints)` (0x6ACE70, `ret 8`,
-/// EAX = number of points).
-///
-/// Not simple (status != 2): `bVehicleColProcessed`. The col data's line count (+6, i8) is saved;
-/// the line ratios are copied into a local array of 12 (wheel compressions +0x7D4.. and, for the
-/// rhino (model 0x1B0), the eight extra ratios), plus an untouched copy. Physical flags 0x9000, a
-/// ped, or model -2 against a vehicle zero the line count. Against the towing pair (+0x4C4 / +0x4C8
-/// == entity) both col datas' box counts (+4, i16) are zeroed over the call and restored. Status 12:
-/// no points; else `ProcessColModels(this, entity, colPoints, line col points 0xC1BFF8, ratios,
-/// false)`. A zero line count is restored to the saved one (no wheel pass). Otherwise each wheel
-/// with `ratio < 1.0` and `< +0x7D4[i]` takes the ratio, its col point is copied to +0x724
-/// (`CColPoint::operator=`) and the ground bookkeeping runs (ground entities +0x8E8, offsets +0x8F8);
-/// the rhino keeps the smaller of new and old for its extra ratios. The forklift (model 0x212) with
-/// points against an object, both fork words +0x86C/+0x86E zero: points with surface A 0x41 are
-/// removed (later points moved down). Then the collision records; with wheel contacts on a building
-/// and handling +0xB4 > 0, each wheel whose `(min(old, 1 - (1 - +0x878/+0x888) * (1 - +0x7E4)) -
-/// +0x7D4) * +0x888 > 0.1` (0x8D3200), not burst (`GetWheelStatus`), not on adhesion group 4 nor
-/// surface 0xB2 appends its col point (pieces 0xD/0xF/0xE/0x10, surfaces 0x3C) with depth `|normal .
-/// up| * min(|speed . fwd|, 0.3) * min(that - G_C1C214, 0.2) * 3.3333333 * +0xB4`; at 31 points the
-/// last slot is overwritten.
+/// Otherwise each wheel with `ratio < 1.0` and `< +0x7D4[i]` takes the ratio, its col point is
+/// copied to +0x724 (`CColPoint::operator=`) and the ground bookkeeping runs (ground entities
+/// +0x8E8, offsets +0x8F8); the rhino keeps the smaller of new and old for its extra ratios.
 #[hook(addr = 0x6ace70, conv = thiscall, name = "CAutomobile::ProcessEntityCollision", expect = "81 EC 88 00 00 00 53 55",
        this = "CAutomobile", route = "L2", hazards = "heap-writes", recs = "driving",
        note = "writes the global line col points 0xC1BFF8 (through ProcessColModels)")]
@@ -917,7 +856,7 @@ pub fn automobile_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     let h = rp(this, 0x384);
     let mut f = Fpu::new();
     f.fld(rf(h, 0xB4));
-    f.fcomp_m(0.0);
+    f.fcomp_m(ZERO.get());
     if f.jne(0x41) {
         return n;
     }
@@ -1020,8 +959,6 @@ pub fn automobile_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     n
 }
 
-/// The tail shared by every path of `CBmx::ProcessDrivingAnims` (0x6C0371): `+0x824 = -st0`,
-/// `+0x828 = -(+0x820)`.
 fn bmx_finish(this: Ent, f: &mut Fpu) {
     f.fchs();
     wf(this, 0x824, f.fstp());
@@ -1030,7 +967,7 @@ fn bmx_finish(this: Ent, f: &mut Fpu) {
     wf(this, 0x828, f.fstp());
 }
 
-/// `a` missing, or (blend amount < 1 and delta <= 0): the anim has to be blended in.
+/// Missing, or (blend amount < 1 and delta <= 0): the anim has to be blended in.
 fn bmx_needs_blend(a: Ent) -> bool {
     if a.is_null() {
         return true;
@@ -1042,11 +979,10 @@ fn bmx_needs_blend(a: Ent) -> bool {
         return false;
     }
     f.fld(rf(a, BLEND_DELTA));
-    f.fcomp_m(0.0);
+    f.fcomp_m(ZERO.get());
     !f.jp(0x41)
 }
 
-/// `BlendAnimation(clump, +0x640, id, 4.0)` for the bmx rider.
 fn bmx_blend(this: Ent, ped: Ent, id: u32) -> Ent {
     blend_animation(rp(ped, RW_OBJECT), ru(this, 0x640), id, 4.0)
 }
@@ -1067,7 +1003,6 @@ fn bmx_pick(assocs: [(Ent, usize); 3], min: u32) -> Option<usize> {
     None
 }
 
-/// `+0x820 = [0x871500] (0.0) - a.currentTime / a.hier.totalLength * 2pi` (0x858CBC).
 fn bmx_phase_from(this: Ent, a: Ent) {
     let mut f = Fpu::new();
     f.fld(rf(a, 0x20));
@@ -1077,7 +1012,6 @@ fn bmx_phase_from(this: Ent, a: Ent) {
     wf(this, 0x820, f.fstp());
 }
 
-/// `+0x654 *= 0.95; +0x658 *= 0.95` (0x8714E8).
 fn bmx_damp(this: Ent) {
     let k = cf(0x3F73_3333);
     let mut f = Fpu::new();
@@ -1089,50 +1023,27 @@ fn bmx_damp(this: Ent) {
     wf(this, 0x658, f.fstp());
 }
 
-/// `fld [this+off]; fcomp 0; test ah, 0x41; jp`: above zero or NaN.
+/// Above zero or NaN.
 fn above_zero(this: Ent, off: isize) -> bool {
     let mut f = Fpu::new();
     f.fld(rf(this, off));
-    f.fcomp_m(0.0);
+    f.fcomp_m(ZERO.get());
     f.jp(0x41)
 }
 
-/// `fld v; fcomp 0; test ah, 0x41; je`: strictly above zero.
 fn strictly_above_zero(v: f32) -> bool {
     let mut f = Fpu::new();
     f.fld(v);
-    f.fcomp_m(0.0);
+    f.fcomp_m(ZERO.get());
     !f.jne(0x41)
 }
 
-/// `CBmx::ProcessDrivingAnims(CPed* rider, bool)` (0x6BFB50, `ret 8`): the bmx rider's pedalling,
-/// sprint and coasting anims and the pedal phase (+0x820, mirrored negated into +0x824/+0x828).
+/// `V = speed . forward`; associations 0xCF (pedal), 0xD0 (sprint), 0xC4, 0xC5, 0xC7 and the first
+/// of 0xCA/0xCB/0xCC (lean, kept in the `rider` argument slot).
 ///
-/// Entity flag 0x20000 with no or a non-player rider: nothing. Flags +0x7B4/+0x7B5 = 1. The rider's
-/// association 0xCE: `+0x820 = (1 - b) * +0x820 + pi/2 * b`, done. A rider with +0x480 gets
-/// `SetMoveState(0)`. `V = speed . forward`; associations 0xCF (pedal), 0xD0 (sprint), 0xC4, 0xC5,
-/// 0xC7 and the first of 0xCA/0xCB/0xCC (lean, kept in the `rider` argument slot).
-///
-/// Pedalling (`|+0x648| < (+0x818 > 5 ? 0.7 : 0.4)`, that threshold `> +0x650`, `V > 0.01`, no lean):
-/// the pedal speed (model 0x1FE: `5V / (gear(+0x4B4) * handling +0x88 - 0.25)`, gear 0: 0 and 2.0;
-/// else `3V` and 2.5) in the argument slot. `+0x818 > 5` and speed below that limit: sprint (0xD0
-/// blended in when needed, flag bit 0 of +0x2E set on it and on the pedal anim, the speed into the
-/// pedal anim (else the sprint anim, which becomes the anim)). Else with steer +0x49C zero, +0x818
-/// <= 0 and status != 2: coast (0xCF blended in when needed, flag bit 0 cleared; unless +0x428 bit
-/// 5 a wheel ratio +0x720..+0x72C below 1 sets +0x834); else pedal (0xCF, flag bit 0 set, speed).
-/// No anim: `+0x820 *= 0.97^timeStep` (`_CIpow`). A freshly blended anim with one of 0xC4/0xC5/0xC7
-/// above 0.5 starts at that phase (pi, 0, pi/2; unless <= -1000): time = len * frac(-phase / 2pi
-/// (0.15915494)), `SetCurrentTime`, +0x820 = the fraction; otherwise +0x820 from the anim's current
-/// time. Then `|+0x654| > 0.05 || |+0x658| > 0.05` damps both by 0.95.
-///
-/// Not pedalling: pedal or sprint anim still fading in (delta >= 0, amount > 0) fades both out
-/// (delta -8, flag bit 0 cleared) and damps; else `CBike::ProcessRiderAnims(rider, this, +0x640,
-/// +0x63C, 0)`. +0x820 from the pedal (else sprint) anim's time or 0, then blended toward pi / 0 /
-/// pi/2 by the 0xC4/0xC5/0xC7 amount above 0.1 (the first two set +0x834), else `*= 0.97^timeStep`;
-/// a lean clears +0x7B5 and sets +0x834.
-///
-/// Player rider: +0x614 bit 7 recomputed from the wheel ratios +0x730..+0x73C, forward z and the
-/// bike handling (+0x63C) wheelie / stoppie heights (+0x2C * 0.5, +0x30 * 0.6).
+/// A freshly blended anim with one of 0xC4/0xC5/0xC7 above 0.5 starts at that phase (pi, 0, pi/2;
+/// unless <= -1000): time = len * frac(-phase / 2pi (0.15915494)), `SetCurrentTime`, +0x820 = the
+/// fraction; otherwise +0x820 from the anim's current time.
 #[hook(addr = 0x6bfb50, conv = thiscall, name = "CBmx::ProcessDrivingAnims", expect = "83 EC 10 55 8B 6C 24 18",
        this = "CBmx", route = "L2", hazards = "stack-residue", recs = "driving",
        note = "the rider argument slot (S+4) is reused: lean association, then the pedal speed / phase f32; `_CIpow` 0x822130 via x87_binary")]
@@ -1254,7 +1165,7 @@ pub fn bmx_process_driving_anims(this: Ent, ped: Ent, _b: u8) {
             }
         } else {
             f.fld(rf(this, 0x49C));
-            f.fcomp_m(0.0);
+            f.fcomp_m(ZERO.get());
             let coast = !f.jp(0x44) && !strictly_above_zero(rf(this, 0x818)) && rb(this, TYPE) & 0xF8 != 0x10;
             if coast {
                 if bmx_needs_blend(edi) {
@@ -1305,7 +1216,7 @@ pub fn bmx_process_driving_anims(this: Ent, ped: Ent, _b: u8) {
                     let mut t = f.fstp();
                     f.fstp_st(0);
                     f.fld(t);
-                    f.fcomp_m(0.0);
+                    f.fcomp_m(ZERO.get());
                     if !f.jp(5) {
                         f.fld(t);
                         f.fadd_m(cf(0x3F80_0000));
@@ -1341,12 +1252,12 @@ pub fn bmx_process_driving_anims(this: Ent, ped: Ent, _b: u8) {
             }
             let mut f = Fpu::new();
             f.fld(rf(a, BLEND_DELTA));
-            f.fcomp_m(0.0);
+            f.fcomp_m(ZERO.get());
             if f.jne(1) {
                 return false;
             }
             f.fld(rf(a, BLEND_AMOUNT));
-            f.fcomp_m(0.0);
+            f.fcomp_m(ZERO.get());
             !f.jne(0x41)
         };
         if fading(edi) || fading(ebx) {
@@ -1418,7 +1329,7 @@ pub fn bmx_process_driving_anims(this: Ent, ped: Ent, _b: u8) {
             !f.jne(0x41)
         } else if !above_zero(this, 0x738) && !above_zero(this, 0x73C) && {
             f.fld(fz);
-            f.fcomp_m(0.0);
+            f.fcomp_m(ZERO.get());
             !f.jp(5)
         } && (strictly_above_zero(rf(this, 0x730)) || strictly_above_zero(rf(this, 0x734)))
         {

@@ -2,7 +2,7 @@
 //! `sa-veh`; PORT-VEH, `docs/arch/veh-port.md`): vehicles of every class, the damage manager, handling,
 //! doors, enter/exit helpers, recordings and the small vehicle checks.
 //!
-//! Same rules as sa-core, sa-stream, sa-world and sa-pop (ADR-001): game state through
+//! Same rules as sa-core, sa-stream, sa-world and sa-pop: game state through
 //! `sa_core::globals!`/`GPtr`, calls to other catalogued functions through `sa_core::orig!` with the
 //! original address, every port registered with `#[hook]` and listed in its module's `HOOKS`
 //! ([`hooks::ALL`]). Ported from the 1.0 US bytes; gta-reversed and `docs/re/specs/VEH/*.md` are reading
@@ -19,6 +19,8 @@ extern crate std;
 pub use sa_core::hook;
 
 pub mod common;
+pub mod views;
+pub mod rdata;
 pub mod hooks;
 
 pub mod automobile;
@@ -35,7 +37,6 @@ pub mod statics;
 pub mod train;
 pub mod vehicle;
 
-// PORT-VEH-2
 pub mod air2;
 pub mod automobile2;
 pub mod bike2;
@@ -53,17 +54,14 @@ pub mod statics2;
 pub mod train2;
 pub mod transmission;
 pub mod vehicle2;
-// SAVE-1 (docs/arch/save-port.md)
 pub mod vehicle_save;
 
-// WRITER-MVP-B (helper A)
 pub mod mvpb_a1;
 pub mod mvpb_a2;
 pub mod mvpb_a3;
 pub mod mvpb_a4;
 pub mod mvpb_a5;
 
-// WRITER-MVP-D (helper VEH)
 pub mod mvpd_v1;
 pub mod mvpd_v2;
 pub mod mvpd_v3;
@@ -72,7 +70,6 @@ pub mod mvpd_v5;
 pub mod mvpd_v6;
 pub mod mvpd_v7;
 
-// WRITER-VEH-BIG (unverified batches)
 pub mod automobile_control;
 pub mod fire_truck;
 pub mod frontier_b;
@@ -112,7 +109,6 @@ pub mod vehicle_process_open_door;
 pub mod bike_knock_off_rider;
 pub mod car_enter_stealable;
 
-// PORT-VEH-3 (unverified batches veh3-*)
 pub mod vehicle_suspension_nodes;
 pub mod vehicle_part_damage;
 pub mod train_stations;
@@ -125,7 +121,6 @@ pub mod special_vehicle_control;
 pub mod vehicle_kill_entering_peds;
 pub mod vehicle_soft_ground;
 
-// PORT-VEH-4 (unverified batches veh4-*)
 pub mod automobile_nitrous;
 pub mod vehicle_plane_weapons;
 pub mod quad_bike_controls;

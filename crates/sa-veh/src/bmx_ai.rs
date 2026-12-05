@@ -1,7 +1,13 @@
-//! WRITER-VEH-BIG (batch `vehbig-1`): `CBmx::ProcessAI`, the BMX's per-status driver (rider input,
+//! `CBmx::ProcessAI`, the BMX's per-status driver (rider input,
 //! pedalling and sprint energy, simple / physical AI, abandoned, wrecked, disabled). Ported from
 //! the 1.0 US bytes (gta-reversed has no code for it).
 
+use crate::rdata::{HALF, ONE, ONE_OVER_128, ONE_OVER_255, ONE_POINT_25, ONE_POINT_5_858CE8, TWO_POINT_4, ZERO_POINT_002_8714C4, ZERO_POINT_008, ZERO_POINT_3_8714CC, ZERO_POINT_4_8714D0, ZERO_POINT_7};
+use sa_world::views::{Ped};
+use crate::views::{BikeFlags};
+use sa_core::view::View;
+use crate::views::{Bmx};
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -38,21 +44,15 @@ use sa_world::bindings::max_f;
 use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 orig! {
-    /// `CBmx::ProcessBunnyHop()` (0x6C0590)
-    fn process_bunny_hop(v: GPtr<u8>) = thiscall 0x6C0590 => crate::bike2::bmx_process_bunny_hop;
-    /// `CPad::GetAccelerateJustDown()` (0x540440): bool in AL
+    fn process_bunny_hop(v: GPtr<u8>) = thiscall 0x6C0590 => crate::views::Bike::bmx_process_bunny_hop_port;
+    /// Bool in AL
     fn get_accelerate_just_down(pad: GPtr<u8>) -> u32 = thiscall 0x540440 => unported;
-    /// `CStats::UpdateStatsWhenCycling(bool, CBmx*)` (0x55C780)
     fn update_stats_when_cycling(sprint: u32, v: GPtr<u8>) = cdecl 0x55C780 => unported;
-    /// `CBike::PlayHornIfNecessary()` (0x6B7130)
-    fn play_horn_if_necessary(v: GPtr<u8>) = thiscall 0x6B7130 => crate::bike::play_horn_if_necessary;
-    /// `CBike::ReduceHornCounter()` (0x6B5F90)
-    fn reduce_horn_counter(v: GPtr<u8>) = thiscall 0x6B5F90 => crate::bike::reduce_horn_counter;
-    /// `CBike::ProcessControlInputs(uint8)` (vtable +0x60)
+    fn play_horn_if_necessary(v: GPtr<u8>) = thiscall 0x6B7130 => crate::views::Bike::play_horn_if_necessary_port;
+    fn reduce_horn_counter(v: GPtr<u8>) = thiscall 0x6B5F90 => crate::views::Bike::reduce_horn_counter_port;
     fn v_process_control_inputs(v: GPtr<u8>, player: u32) = thiscall vslot 0x60 => unported;
 }
 
-/// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7_CB5C;
 const F1: u32 = 0x3F80_0000;
 
@@ -83,168 +83,153 @@ fn add_flags(flags: GPtr<u32>) {
     flags.write(flags.read().wrapping_add(2));
 }
 
-/// `CBmx::ProcessAI(uint32& extraHandlingFlags)` (0x6C1470, `ret 4`); always returns true.
-///
-/// Clears the horn bits of +0x3DB and the free-wheel flag +0x834. Per status: player: flags += 2,
-/// +0x614 bit 3 cleared; a player rider gets `ProcessControlInputs`, the centre-of-mass y from the
-/// lean +0x650 (`bmxHandling[+0xC or +4] * lean + com.y`), the pedal / brake lean torque around up
-/// at `com + forward` (`-(timeStep * k)`, k from the gas (0x1D4: `gas * 0.7 + 0.3`, else `(gas + 1)
-/// / 2`), the handling, turn mass, lean and `min(|v|, 0.1)`), references pruning, drive-bys, soft
-/// ground, the in-air steering roll (all four compressions exactly 1.0: `(lr / 128) * turnMass *
-/// timeStep * 0.002` along right at forward, when the up turn speed allows it), the bunny hop, and
-/// the sprint: a strong sprint (`ControlButtonSprint > 1.2`, or a sprint result > 1 with the
-/// pedalling association 0xD0 blended in) sets +0x614 bit 5 and copies the player's sprint value
-/// into +0x818; else `HandleSprintEnergy(false, max(0.5, 1 - accel / 255 / 2))` and +0x818 = 4.9
-/// while sprinting (gas forced to 1 when idle), or decays by 0.4 (4.9 on a fresh accelerate) while
-/// the player data +0x18 is negative, else 0; then the cycling stats and the bomb. Simple: car AI,
-/// physics, rails, gear, both wheel rotations (`ProcessWheelRotation`, radius = model wheel scale /
-/// 2), horn. Physics: car AI, steering, horn, flags += 2, the wait handbrake, +0x818 decay by
-/// `timeStep * 0.02` (above 5) or `* 0.01` (doubled for +0x42F bit 1). Abandoned / wrecked /
-/// disabled: brakes and inputs reset. Then, with a rider whose pedalling animations (0xC7/0xC6
-/// or 0xCA/0xCB/0xCC) are blended above 0.5: gas 0 and the free-wheel flag when a wheel touches;
-/// else above +0x818 = 5 with a rear wheel down the pedal push `((ts * mass * 0.3) * k) * 0.008 *
-/// forward`, k = clamp(2.4 - 1.5 * (v . forward) / handling+0x88, 0, 2), times the player's
-/// fat/muscle modifier or 1.25 for +0x42F bit 1.
-///
-/// The original reuses its argument slot (the flags pointer) as a float local once done with it.
-#[hook(addr = 0x6c1470, conv = thiscall, name = "CBmx::ProcessAI", this = "CBmx",
-       expect = "83 EC 44 53 55 56 8B F1",
-       route = "L2", hazards = "stack-residue",
-       recs = "driving",
-       note = "the original continues through the protection fragment 0x401797 (`mov eax, [esi+0x460]; jmp 0x6C1A04`); own argument slot rewritten")]
-pub fn bmx_process_ai(this: GPtr<u8>, flags: GPtr<u32>) -> u8 {
-    let mi = crate::common::model_info(i32::from(rd::<i16>(this, 0x22)));
-    wr::<u8>(this, 0x3DB, rd::<u8>(this, 0x3DB) & 0xFC);
-    wr::<u8>(this, 0x834, 0);
-    match rd::<u8>(this, 0x36) >> 3 {
-        0 => {
-            add_flags(flags);
-            wr::<u8>(this, 0x614, rd::<u8>(this, 0x614) & 0xF7);
-            let d = rd::<GPtr<u8>>(this, 0x460);
-            if !d.is_null() && ped_is_player(d) != 0 {
-                player(this, flags);
-            }
-        }
-        1 => add_flags(flags),
-        2 => {
-            update_car_ai(this);
-            physical_process_control(this);
-            update_car_on_rails(this);
-            let speed = ld(this, 0x3C8).fmul_m(f32::from_bits(0x3CA3_D70A)).to_f32();
-            let dl = rd::<u8>(this, 0x805);
-            wr::<u8>(this, 0x804, 2);
-            wr::<u8>(this, 0x806, dl);
-            wr::<u8>(this, 0x805, 2);
-            calculate_gear_for_simple_car(
-                rd::<GPtr<u8>>(this, 0x384).byte_add(0x2C),
-                speed,
-                this.byte_add(0x4B4),
-            );
-            for (k, off) in [(0x40isize, 0x750isize), (0x44, 0x754)] {
-                let r = ld(mi, k).fmul_m(0.5).to_f32();
-                let fwd = rd::<GPtr<u8>>(this, 0x14).byte_add(0x10);
-                let w = st0(process_wheel_rotation(this, 0, fwd, this.byte_add(0x44), r));
-                wr::<f32>(this, off, w.fadd_m(rd::<f32>(this, off)).to_f32());
-            }
-            play_horn_if_necessary(this);
-            reduce_horn_counter(this);
-            wr::<u8>(this, 0x42B, rd::<u8>(this, 0x42B) & 0xDE);
-            wr::<u8>(this, 0x614, rd::<u8>(this, 0x614) & 0x7F);
-            wr::<u32>(this, 0x818, 0);
-        }
-        3 => {
-            update_car_ai(this);
-            steer_ai_car_with_physics(this);
-            play_horn_if_necessary(this);
-            add_flags(flags);
-            let dl = rd::<u8>(this, 0x614) & 0x7F;
-            wr::<u8>(this, 0x614, dl);
-            if rd::<u8>(this, 0x42A) & 8 != 0 {
-                let al = rd::<u8>(this, 0x428) | 0x20;
-                wr::<u32>(this, 0x49C, 0);
-                wr::<u32>(this, 0x4A0, F1);
-                wr::<u8>(this, 0x428, al);
-            } else {
-                wr::<u8>(this, 0x614, dl & 0xF7);
-            }
-            if !le(ld(this, 0x818), X87::zero()) {
-                let d = if !le(ld(this, 0x818), c(0x40A0_0000)) {
-                    x(ts()).fmul_m(f32::from_bits(0x3CA3_D70A))
-                } else {
-                    let d = x(ts()).fmul_m(f32::from_bits(0x3C23_D70A));
-                    if rd::<u8>(this, 0x42F) & 2 != 0 {
-                        d.fadd(d)
-                    } else {
-                        d
-                    }
-                };
-                wr::<f32>(this, 0x818, d.fsubr_m(rd::<f32>(this, 0x818)).to_f32());
-                if !ge(ld(this, 0x818), X87::zero()) {
-                    wr::<u32>(this, 0x818, 0);
+#[hook]
+impl Bmx {
+    /// ; always returns true.
+    ///
+    /// Simple: car AI, physics, rails, gear, both wheel rotations (`ProcessWheelRotation`, radius =
+    /// model wheel scale / 2), horn. Abandoned / wrecked / disabled: brakes and inputs reset.
+    ///
+    /// The original reuses its argument slot (the flags pointer) as a float local once done with
+    /// it.
+    #[hook(addr = 0x6c1470, conv = thiscall, name = "CBmx::ProcessAI", this = "CBmx",
+           expect = "83 EC 44 53 55 56 8B F1",
+           route = "L2", hazards = "stack-residue",
+           recs = "driving",
+           note = "the original continues through the protection fragment 0x401797 (`mov eax, [esi+0x460]; jmp 0x6C1A04`); own argument slot rewritten")]
+    pub fn process_ai(self, flags: GPtr<u32>) -> u8 {
+        let mi = crate::common::model_info(i32::from(self.model_index().read() as i16));
+        wr::<u8>(self.into(), 0x3DB, rd::<u8>(self.into(), 0x3DB) & 0xFC);
+        self.is_freewheeling().write_raw(0);
+        match self.info().status().get() {
+            0 => {
+                add_flags(flags);
+                self.bike_flags().update(|f| f.difference(BikeFlags::GETTING_PICKED_UP));
+                let d: Ped = self.driver().get();
+                if !d.is_null() && ped_is_player(d.into()) != 0 {
+                    player(self.into(), flags);
                 }
             }
-        }
-        4 => {
-            wr::<u32>(this, 0x4A0, 0);
-            let slow = !ge(sq3(this, 0x44), c(0x3C23_D70A));
-            let on = slow || rd::<u8>(this, 0x614) & 0x10 != 0;
-            let al = rd::<u8>(this, 0x428);
-            wr::<u8>(this, 0x428, if on { al | 0x20 } else { al & 0xDF });
-            wr::<u32>(this, 0x49C, 0);
-            wr::<u32>(this, 0x514, 0);
-            let occupied =
-                rd::<u32>(this, 0x460) != 0 || rd::<u32>(this, 0x464) != 0 || rd::<u8>(this, 0x42A) & 8 != 0;
-            if occupied && rd::<u8>(this, 0x614) & 0x10 == 0 {
+            1 => add_flags(flags),
+            2 => {
+                update_car_ai(self.into());
+                physical_process_control(self.into());
+                update_car_on_rails(self.into());
+                let speed = ld(self.into(), 0x3C8).fmul_m(f32::from_bits(0x3CA3_D70A)).to_f32();
+                let dl = self.num_drive_wheels_on_ground().read();
+                self.no_of_contact_wheels().write(2);
+                self.num_drive_wheels_on_ground_last_frame().write(dl);
+                self.num_drive_wheels_on_ground().write(2);
+                calculate_gear_for_simple_car(
+                    Vehicle::from(self).handling_data().read().byte_add(0x2C),
+                    speed,
+                    self.ptr().byte_add(0x4B4),
+                );
+                for (k, off) in [(0x40isize, 0x750isize), (0x44, 0x754)] {
+                    let r = ld(mi, k).fmul_m(HALF.get()).to_f32();
+                    let fwd = GPtr::<u8>::from(self.matrix().read()).byte_add(0x10);
+                    let w = st0(process_wheel_rotation(self.into(), 0, fwd, self.ptr().byte_add(0x44), r));
+                    wr::<f32>(self.into(), off, w.fadd_m(rd::<f32>(self.into(), off)).to_f32());
+                }
+                play_horn_if_necessary(self.into());
+                reduce_horn_counter(self.into());
+                wr::<u8>(self.into(), 0x42B, rd::<u8>(self.into(), 0x42B) & 0xDE);
+                self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
+                self.control_pedaling().write(0.0);
+            }
+            3 => {
+                update_car_ai(self.into());
+                steer_ai_car_with_physics(self.into());
+                play_horn_if_necessary(self.into());
                 add_flags(flags);
+                let dl = rd::<u8>(self.into(), 0x614) & 0x7F;
+                wr::<u8>(self.into(), 0x614, dl);
+                if rd::<u8>(self.into(), 0x42A) & 8 != 0 {
+                    let al = rd::<u8>(self.into(), 0x428) | 0x20;
+                    self.gas_pedal().write(0.0);
+                    self.brake_pedal().write(f32::from_bits(F1));
+                    wr::<u8>(self.into(), 0x428, al);
+                } else {
+                    wr::<u8>(self.into(), 0x614, dl & 0xF7);
+                }
+                if !le(ld(self.into(), 0x818), X87::zero()) {
+                    let d = if !le(ld(self.into(), 0x818), c(0x40A0_0000)) {
+                        x(ts()).fmul_m(f32::from_bits(0x3CA3_D70A))
+                    } else {
+                        let d = x(ts()).fmul_m(f32::from_bits(0x3C23_D70A));
+                        if rd::<u8>(self.into(), 0x42F) & 2 != 0 {
+                            d.fadd(d)
+                        } else {
+                            d
+                        }
+                    };
+                    self.control_pedaling().write(d.fsubr_m(self.control_pedaling().read()).to_f32());
+                    if !ge(ld(self.into(), 0x818), X87::zero()) {
+                        self.control_pedaling().write(0.0);
+                    }
+                }
             }
-            let al = rd::<u8>(this, 0x42A);
-            wr::<u32>(this, 0x654, 0);
-            wr::<u32>(this, 0x658, 0);
-            wr::<u8>(this, 0x614, rd::<u8>(this, 0x614) & 0x7F);
-            wr::<u32>(this, 0x818, 0);
-            if al & 8 != 0 {
-                let a = rd::<u8>(this, 0x428) | 0x20;
-                wr::<u32>(this, 0x49C, 0);
-                wr::<u32>(this, 0x4A0, F1);
-                wr::<u8>(this, 0x428, a);
+            4 => {
+                self.brake_pedal().write(0.0);
+                let slow = !ge(sq3(self.into(), 0x44), c(0x3C23_D70A));
+                let on = slow || self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND);
+                let al = rd::<u8>(self.into(), 0x428);
+                wr::<u8>(self.into(), 0x428, if on { al | 0x20 } else { al & 0xDF });
+                self.gas_pedal().write(0.0);
+                self.horn_counter().write(0);
+                let occupied =
+                    rd::<u32>(self.into(), 0x460) != 0 || rd::<u32>(self.into(), 0x464) != 0 || rd::<u8>(self.into(), 0x42A) & 8 != 0;
+                if occupied && !self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) {
+                    add_flags(flags);
+                }
+                let al = rd::<u8>(self.into(), 0x42A);
+                wr::<u32>(self.into(), 0x654, 0);
+                wr::<u32>(self.into(), 0x658, 0);
+                self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
+                self.control_pedaling().write(0.0);
+                if al & 8 != 0 {
+                    let a = rd::<u8>(self.into(), 0x428) | 0x20;
+                    self.gas_pedal().write(0.0);
+                    self.brake_pedal().write(f32::from_bits(F1));
+                    wr::<u8>(self.into(), 0x428, a);
+                }
             }
-        }
-        5 => {
-            let cl = rd::<u8>(this, 0x428) | 0x20;
-            let al = rd::<u8>(this, 0x614) & 0x7F;
-            wr::<u32>(this, 0x4A0, 0x3D4C_CCCD);
-            wr::<u8>(this, 0x428, cl);
-            wr::<u32>(this, 0x494, 0);
-            wr::<u32>(this, 0x49C, 0);
-            wr::<u32>(this, 0x514, 0);
-            wr::<u8>(this, 0x614, al);
-            wr::<u32>(this, 0x818, 0);
-            wr::<u32>(this, 0x654, 0);
-            wr::<u32>(this, 0x658, 0);
-        }
-        9 => {
-            let al = rd::<u8>(this, 0x428);
-            if !ge(sq3(this, 0x44), c(0x3C23_D70A)) {
-                wr::<u32>(this, 0x4A0, F1);
-                wr::<u8>(this, 0x428, al | 0x20);
-            } else {
-                wr::<u32>(this, 0x4A0, 0);
-                wr::<u8>(this, 0x428, al & 0xDF);
+            5 => {
+                let cl = rd::<u8>(self.into(), 0x428) | 0x20;
+                let al = rd::<u8>(self.into(), 0x614) & 0x7F;
+                self.brake_pedal().write(f32::from_bits(0x3D4C_CCCD));
+                wr::<u8>(self.into(), 0x428, cl);
+                self.steer_angle().write(0.0);
+                self.gas_pedal().write(0.0);
+                self.horn_counter().write(0);
+                wr::<u8>(self.into(), 0x614, al);
+                self.control_pedaling().write(0.0);
+                wr::<u32>(self.into(), 0x654, 0);
+                wr::<u32>(self.into(), 0x658, 0);
             }
-            wr::<u32>(this, 0x494, 0);
-            wr::<u32>(this, 0x49C, 0);
-            wr::<u32>(this, 0x514, 0);
-            add_flags(flags);
-            wr::<u8>(this, 0x614, rd::<u8>(this, 0x614) & 0x7F);
-            wr::<u32>(this, 0x818, 0);
+            9 => {
+                let al = rd::<u8>(self.into(), 0x428);
+                if !ge(sq3(self.into(), 0x44), c(0x3C23_D70A)) {
+                    self.brake_pedal().write(f32::from_bits(F1));
+                    wr::<u8>(self.into(), 0x428, al | 0x20);
+                } else {
+                    self.brake_pedal().write(0.0);
+                    wr::<u8>(self.into(), 0x428, al & 0xDF);
+                }
+                self.steer_angle().write(0.0);
+                self.gas_pedal().write(0.0);
+                self.horn_counter().write(0);
+                add_flags(flags);
+                self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
+                self.control_pedaling().write(0.0);
+            }
+            _ => {}
         }
-        _ => {}
+        pedalling(self.into());
+        1
     }
-    pedalling(this);
-    1
 }
 
-/// 0x6C14DB..0x6C19FC: a player rider.
 fn player(this: GPtr<u8>, flags: GPtr<u32>) {
     let driver = rd::<GPtr<u8>>(this, 0x460);
     v_process_control_inputs(this, u32::from(rd::<u8>(driver, 0x598)));
@@ -275,10 +260,10 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
             let mv = min_speed(this);
             let f = if rd::<u16>(this, 0x22) == 0x1D4 {
                 ld(this, 0x49C)
-                    .fmul_m(f32::from_bits(0x3F33_3333))
+                    .fmul_m(ZERO_POINT_7.get())
                     .fadd_m(f32::from_bits(0x3E99_999A))
             } else {
-                ld(this, 0x49C).fadd_m(1.0).fmul_m(0.5)
+                ld(this, 0x49C).fadd_m(ONE.get()).fmul_m(HALF.get())
             };
             let bh = rd::<GPtr<u8>>(this, 0x63C);
             Some(
@@ -350,10 +335,10 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
             let t = ts();
             let lr = lr0();
             let s = xi(lr)
-                .fmul_m(f32::from_bits(0x3C00_0000))
+                .fmul_m(ONE_OVER_128.get())
                 .fmul_m(rd::<f32>(this, 0x90))
                 .fmul_m(t)
-                .fmul_m(f32::from_bits(0x3B03_126F))
+                .fmul_m(ZERO_POINT_002_8714C4.get())
                 .to_f32();
             let mut fc = CVector::default();
             let force = rv(scalar_mul_vector(GPtr::from_raw(&mut fc).cast(), s, m), 0);
@@ -373,9 +358,9 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
     } else {
         let acc = get_accelerate(pad) as u16 as i16;
         let r = xi(i32::from(acc))
-            .fmul_m(f32::from_bits(0x3B80_8081))
-            .fmul_m(0.5)
-            .fsubr_m(1.0)
+            .fmul_m(ONE_OVER_255.get())
+            .fmul_m(HALF.get())
+            .fsubr_m(ONE.get())
             .to_f32();
         let rate = st0(max_f(0.5, r).to_f64()).to_f32();
         handle_sprint_energy(ped, 0, rate);
@@ -391,7 +376,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         } else if get_accelerate_just_down(pad) as u8 != 0 {
             wr::<u32>(this, 0x818, 0x409C_CCCD);
         } else {
-            let v = ld(this, 0x818).fsub_m(f32::from_bits(0x3ECC_CCCD)).to_f32();
+            let v = ld(this, 0x818).fsub_m(ZERO_POINT_4_8714D0.get()).to_f32();
             wr::<f32>(this, 0x818, st0(max_f(0.0, v).to_f64()).to_f32());
         }
     }
@@ -401,7 +386,6 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
     }
 }
 
-/// 0x6C1A04..0x6C2007 (reached through the fragment 0x401797): pedalling animations and the push.
 fn pedalling(this: GPtr<u8>) {
     let d = rd::<GPtr<u8>>(this, 0x460);
     let half = c(0x3F00_0000);
@@ -444,8 +428,8 @@ fn pedalling(this: GPtr<u8>) {
         .fadd(ld(this, 0x48).fmul_m(rd::<f32>(m, 0x14)))
         .fadd(ld(this, 0x44).fmul_m(rd::<f32>(m, 0x10)))
         .fdiv_m(rd::<f32>(h, 0x88))
-        .fmul_m(1.5)
-        .fsubr_m(f32::from_bits(0x4019_999A));
+        .fmul_m(ONE_POINT_5_858CE8.get())
+        .fsubr_m(TWO_POINT_4.get());
     let two = c(0x4000_0000);
     // A4: the clamped push factor as stored
     let k = if !le(v, two) {
@@ -459,15 +443,15 @@ fn pedalling(this: GPtr<u8>) {
         let a4 = k.to_f32();
         st0(get_fat_and_muscle_modifier(5)).fmul_m(a4)
     } else if rd::<u8>(this, 0x42F) & 2 != 0 {
-        k.fmul_m(1.25)
+        k.fmul_m(ONE_POINT_25.get())
     } else {
         k
     };
     let f = x(ts())
         .fmul_m(rd::<f32>(this, 0x8C))
-        .fmul_m(f32::from_bits(0x3E99_999A))
+        .fmul_m(ZERO_POINT_3_8714CC.get())
         .fmul(k)
-        .fmul_m(f32::from_bits(0x3C03_126F));
+        .fmul_m(ZERO_POINT_008.get());
     let m = rd::<GPtr<u8>>(this, 0x14);
     let force = CVector::new(
         f.fmul_m(rd::<f32>(m, 0x10)).to_f32(),

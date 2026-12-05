@@ -1,4 +1,4 @@
-//! WRITER-MVP-E batch `mvpe-veh-1`: vehicle collision entry points of the physics pass
+//! Vehicle collision entry points of the physics pass
 //! (`CMonsterTruck::ProcessEntityCollision`, `CTrailer::ProcessEntityCollision`) and
 //! `CQuadBike::ProcessDrivingAnims`. Ported from the 1.0 US bytes (SecuROM fragments inlined), x87
 //! compares through the [`Fpu`] model; gta-reversed was a reading aid only. Unverified
@@ -12,6 +12,7 @@
 //! +6 i8 lines.
 #![allow(clippy::unreadable_literal, clippy::needless_range_loop)]
 
+use crate::rdata::{ONE_871C10};
 use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
@@ -23,14 +24,10 @@ pub use crate::bindings::process_rider_anims;
 pub use sa_world::bindings::add_collision_record;
 pub use sa_world::bindings::col_point_assign;
 orig! {
-    /// `CAutomobile::ProcessEntityCollision(CEntity*, CColPoint*)` (0x6ACE70, EAX count)
     pub fn automobile_process_entity_collision(v: Ent, e: Ent, cps: Ent) -> i32 = thiscall 0x6ACE70 => unported;
 }
 
 use sa_world::physical::attach::ensure_matrix;
-/// `CQuadBike::ProcessDrivingAnims(CPed* ped, bool)` (0x6CE280, `ret 8`): unless entity flag
-/// 0x20000, `CBike::ProcessRiderAnims(ped, this, &this->m_rideAnimData (+0x98C), this->+0x988,
-/// 0)`.
 #[hook(addr = 0x6CE280, conv = thiscall, name = "CQuadBike::ProcessDrivingAnims", expect = "F7 41 1C 00 00 02 00",
        this = "CQuadBike", route = "L2", hazards = "none", recs = "driving")]
 pub fn quad_bike_process_driving_anims(this: Ent, ped: Ent, _b: u32) {
@@ -43,9 +40,8 @@ pub fn quad_bike_process_driving_anims(this: Ent, ped: Ent, _b: u32) {
 /// The ground contact bookkeeping of one wheel (shared by the monster truck and trailer loops):
 /// lighting byte from the wheel col point (+0x25), a vehicle/object becomes the wheel's ground
 /// entity (reference registered) with the contact offset `cp.point - its position`; the contact
-/// surface (+0xBA) from surface B; a building becomes the last ground entity (+0x48C) and passes its
-/// entity flag bits 30 and 31 on. `copy_light` (monster truck): a vehicle also passes its wheel
-/// lighting byte.
+/// surface (+0xBA) from surface B; a building becomes the last ground entity (+0x48C) and passes
+/// its entity flag bits 30 and 31 on.
 fn wheel_contact(this: Ent, e: Ent, i: isize, copy_light: bool) {
     let cp = this.byte_add(0x724 + 0x2C * i);
     wb(this, 0x574 + i, rb(cp, 0x25));
@@ -77,8 +73,6 @@ fn wheel_contact(this: Ent, e: Ent, i: isize, copy_light: bool) {
     }
 }
 
-/// The common tail: with points or wheel contacts both record the collision (a building does not);
-/// with points a building or an object with physical flag 4 sets entity flag 0x1000. Returns `n`.
 fn collision_tail(this: Ent, e: Ent, n: i32, wheels: i32) -> i32 {
     if n > 0 || wheels > 0 {
         add_collision_record(this, e);
@@ -95,15 +89,8 @@ fn collision_tail(this: Ent, e: Ent, n: i32, wheels: i32) -> i32 {
     n
 }
 
-/// `CMonsterTruck::ProcessEntityCollision(CEntity* entity, CColPoint* colPoints)` (0x6C8AE0, `ret 8`,
-/// EAX = number of points).
-///
-/// Not simple (status != 2): `bVehicleColProcessed`. The compressions at +0x838..+0x844 are copied
-/// into the local ratio array; with physical flags 0x9000 or a ped the col data's line count is
-/// zeroed first. `ProcessColModels(this, entity, colPoints, wheel col points +0x724, ratios, false)`
-/// (the entity gets a matrix first). A zero line count is restored to 4 (no wheel pass). Otherwise
-/// each wheel with `ratio < +0x838[i]` (and `bUsesCollision` or no points) counts, clears +0x7D4[i],
-/// takes the ratio and does the ground contact bookkeeping. Then the collision records.
+/// Otherwise each wheel with `ratio < +0x838[i]` (and `bUsesCollision` or no points) counts, clears
+/// +0x7D4[i], takes the ratio and does the ground contact bookkeeping.
 ///
 /// Stack: the original stores the entity matrix into its `entity` argument slot (S+4) and the wheel
 /// offset pointer into the `colPoints` slot (S+8) (not reproduced).
@@ -149,18 +136,11 @@ pub fn monster_truck_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i3
     collision_tail(this, e, n, wheels)
 }
 
-/// `CTrailer::ProcessEntityCollision(CEntity* entity, CColPoint* colPoints)` (0x6CFFD0, `ret 8`, EAX
-/// = number of points).
-///
-/// Without legs (+0x9EC == -1000.0 as a dword compare) `CAutomobile::ProcessEntityCollision`.
 /// Otherwise: not simple → `bVehicleColProcessed`; the four wheel compressions (+0x7D4) and the two
-/// leg compressions (+0x9E0) copied into a local ratio array of 6; physical flags 0x9000, a ped or a
-/// vehicle zero the line count. Against the towing pair (+0x4C4 / +0x4C8 == entity) both col datas'
-/// box counts are zeroed over the call and restored. `ProcessColModels(this, entity, colPoints, local
-/// line col points[6], ratios, false)`. A zero line count is restored to 6. Otherwise each wheel with
-/// `ratio < 1.0` and `< +0x7D4[i]` counts, takes the ratio, its col point is copied (`CColPoint::
-/// operator=`) and the ground bookkeeping runs; each leg the same against +0x9E0 with the col point
-/// copied to +0x988. Then the collision records.
+/// leg compressions (+0x9E0) copied into a local ratio array of 6; physical flags 0x9000, a ped or
+/// a vehicle zero the line count. Otherwise each wheel with `ratio < 1.0` and `< +0x7D4[i]` counts,
+/// takes the ratio, its col point is copied (`CColPoint:: operator=`) and the ground bookkeeping
+/// runs; each leg the same against +0x9E0 with the col point copied to +0x988.
 #[hook(addr = 0x6CFFD0, conv = thiscall, name = "CTrailer::ProcessEntityCollision", expect = "81 EC 44 01 00 00 56",
        this = "CTrailer", route = "L2", hazards = "none", recs = "driving")]
 pub fn trailer_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
@@ -214,7 +194,7 @@ pub fn trailer_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     let below = |r: f32, field: f32| {
         let mut f = Fpu::new();
         f.fld(r);
-        f.fcomp_m(1.0);
+        f.fcomp_m(ONE_871C10.get());
         if f.jp(5) {
             return false;
         }

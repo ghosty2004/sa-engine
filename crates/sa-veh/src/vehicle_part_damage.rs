@@ -1,7 +1,12 @@
-//! PORT-VEH-3 (batch `veh3-1`): popping and fixing car parts (doors, panels, boot, bonnet) and the
+//! Popping and fixing car parts (doors, panels, boot, bonnet) and the
 //! plane / quad bike `Fix`. Ported from the 1.0 US bytes; gta-reversed as a reading aid (the bytes
 //! win).
 
+use crate::views::{HandlingData, HandlingModelFlags};
+use crate::rdata::{ZERO_POINT_4};
+use sa_core::view::View;
+use crate::views::{Automobile, Plane, QuadBike};
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -27,60 +32,57 @@ use crate::bindings::damage_get_door_status as dm_get_door_status;
 
 const DM: isize = 0x5A0;
 
-/// The node pointer `+0x648[node]` of a car.
 fn node(car: GPtr<u8>, n: i32) -> GPtr<u8> {
     rd::<GPtr<u8>>(car, 0x648 + (n as isize) * 4)
 }
 
-/// `CAutomobile::PopPanel(eCarNodes, ePanels, bool)` (0x6ADF80): nothing when the panel status is
-/// already 3; else, with the effect, a flying component (kind 0 for nodes 5 and 6, else 5), the
-/// panel status 3 and the node hidden.
-#[hook(addr = 0x6ADF80, conv = thiscall, name = "CAutomobile::PopPanel", this = "CAutomobile",
-       expect = "53 55 8B 6C 24 10",
-       route = "L2", hazards = "heap-writes",
-       note = "SpawnFlyingComponent creates an object (pool, world lists)")]
-pub fn automobile_pop_panel(this: GPtr<u8>, n: i32, panel: u32, effect: u8) {
-    let dm = this.byte_add(DM);
-    if dm_get_panel_status(dm, panel) as u8 == 3 {
-        return;
+#[hook]
+impl Automobile {
+    /// Nothing when the panel status is already 3; else, with the effect, a flying component (kind
+    /// 0 for nodes 5 and 6, else 5), the panel status 3 and the node hidden.
+    #[hook(addr = 0x6ADF80, conv = thiscall, name = "CAutomobile::PopPanel", this = "CAutomobile",
+           expect = "53 55 8B 6C 24 10",
+           route = "L2", hazards = "heap-writes",
+           note = "SpawnFlyingComponent creates an object (pool, world lists)")]
+    pub fn pop_panel(self, n: i32, panel: u32, effect: u8) {
+        let dm = self.ptr().byte_add(DM);
+        if dm_get_panel_status(dm, panel) as u8 == 3 {
+            return;
+        }
+        if effect != 0 {
+            let kind = if (5..=6).contains(&n) { 0 } else { 5 };
+            spawn_flying_component(self.into(), n, kind);
+        }
+        dm_set_panel_status(dm.into(), panel, 3);
+        set_component_visibility(self.into(), node(self.into(), n), 0);
     }
-    if effect != 0 {
-        let kind = if (5..=6).contains(&n) { 0 } else { 5 };
-        spawn_flying_component(this, n, kind);
-    }
-    dm_set_panel_status(dm, panel, 3);
-    set_component_visibility(this, node(this, n), 0);
-}
 
-/// `CAutomobile::PopDoor(eCarNodes, eDoors, bool)` (0x6ADEF0): nothing when the door status is
-/// already 4 (missing); else, with the effect, a flying component (node 0: kind 3 plus the audio
-/// event 0x5D with the object; node 1: node 1 kind 4; else the node, kind 2), the door status 4 and
-/// the node hidden.
-#[hook(addr = 0x6ADEF0, conv = thiscall, name = "CAutomobile::PopDoor", this = "CAutomobile",
-       expect = "53 55 8B 6C 24 10",
-       route = "L2", hazards = "heap-writes",
-       note = "SpawnFlyingComponent creates an object (pool, world lists)")]
-pub fn automobile_pop_door(this: GPtr<u8>, n: i32, door: i32, effect: u8) {
-    let dm = this.byte_add(DM);
-    if dm_get_door_status(dm, door) as u8 == 4 {
-        return;
-    }
-    if effect != 0 {
-        match n {
-            0 => {
-                let obj = spawn_flying_component(this, 0, 3);
-                audio_add_event_entity(this.byte_add(0x138), 0x5D, obj);
-            }
-            1 => {
-                spawn_flying_component(this, 1, 4);
-            }
-            _ => {
-                spawn_flying_component(this, n, 2);
+    #[hook(addr = 0x6ADEF0, conv = thiscall, name = "CAutomobile::PopDoor", this = "CAutomobile",
+           expect = "53 55 8B 6C 24 10",
+           route = "L2", hazards = "heap-writes",
+           note = "SpawnFlyingComponent creates an object (pool, world lists)")]
+    pub fn pop_door(self, n: i32, door: i32, effect: u8) {
+        let dm = self.ptr().byte_add(DM);
+        if dm_get_door_status(dm.into(), door) as u8 == 4 {
+            return;
+        }
+        if effect != 0 {
+            match n {
+                0 => {
+                    let obj = spawn_flying_component(self.into(), 0, 3);
+                    audio_add_event_entity(self.ptr().byte_add(0x138), 0x5D, obj);
+                }
+                1 => {
+                    spawn_flying_component(self.into(), 1, 4);
+                }
+                _ => {
+                    spawn_flying_component(self.into(), n, 2);
+                }
             }
         }
+        dm_set_door_status(dm, door as u32, 4);
+        set_component_visibility(self.into(), node(self.into(), n), 0);
     }
-    dm_set_door_status(dm, door as u32, 4);
-    set_component_visibility(this, node(this, n), 0);
 }
 
 /// Reset the rotation of a node's modelling matrix (a stack `CMatrix` attached to `frame + 0x10`,
@@ -94,48 +96,45 @@ fn reset_node_rotation(frame: GPtr<u8>) {
     matrix_dtor(m);
 }
 
-/// `CAutomobile::FixDoor(eCarNodes, eDoors)` (0x6A35A0): nothing for handling flag 0x100 (the
-/// model flag `+0xCC` bit 8); else `CDoor::Open(0)`, door status 0, and when the node exists it is
-/// shown and its rotation reset.
-#[hook(addr = 0x6A35A0, conv = thiscall, name = "CAutomobile::FixDoor", this = "CAutomobile",
-       expect = "64 A1 00 00 00 00",
-       route = "L2", hazards = "heap-writes",
-       note = "writes the node's RwFrame modelling matrix; the SEH frame is not reproduced")]
-pub fn automobile_fix_door(this: GPtr<u8>, n: i32, door: i32) {
-    if rd::<u32>(rd::<GPtr<u8>>(this, 0x384), 0xCC) & 0x100 != 0 {
-        return;
-    }
-    door_open(this.byte_add(0x5B8 + (door as isize) * 0x18), 0.0);
-    dm_set_door_status(this.byte_add(DM), door as u32, 0);
-    let f = node(this, n);
-    if f.is_null() {
-        return;
-    }
-    set_component_visibility(this, f, 1);
-    reset_node_rotation(node(this, n));
-}
-
-/// `CAutomobile::FixPanel(eCarNodes, ePanels)` (0x6A3670): panel status 0, every bouncing panel
-/// (+0x6AC, 4 x 0x20) on this node gets node id -1, and when the node exists it is shown and its
-/// rotation reset.
-#[hook(addr = 0x6A3670, conv = thiscall, name = "CAutomobile::FixPanel", this = "CAutomobile",
-       expect = "64 A1 00 00 00 00",
-       route = "L2", hazards = "heap-writes",
-       note = "writes the node's RwFrame modelling matrix; the SEH frame is not reproduced")]
-pub fn automobile_fix_panel(this: GPtr<u8>, n: i32, panel: u32) {
-    dm_set_panel_status(this.byte_add(DM), panel, 0);
-    for k in 0..4isize {
-        let o = 0x6AC + 0x20 * k;
-        if i32::from(rd::<i16>(this, o)) == n {
-            wr::<u16>(this, o, 0xFFFF);
+#[hook]
+impl Automobile {
+    #[hook(addr = 0x6A35A0, conv = thiscall, name = "CAutomobile::FixDoor", this = "CAutomobile",
+           expect = "64 A1 00 00 00 00",
+           route = "L2", hazards = "heap-writes",
+           note = "writes the node's RwFrame modelling matrix; the SEH frame is not reproduced")]
+    pub fn fix_door(self, n: i32, door: i32) {
+        if HandlingData::from(Vehicle::from(self).handling_data().read()).model_flags().read().contains(HandlingModelFlags::NO_DOORS) {
+            return;
         }
+        door_open(self.ptr().byte_add(0x5B8 + (door as isize) * 0x18), 0.0);
+        dm_set_door_status(self.ptr().byte_add(DM), door as u32, 0);
+        let f = node(self.into(), n);
+        if f.is_null() {
+            return;
+        }
+        set_component_visibility(self.into(), f, 1);
+        reset_node_rotation(node(self.into(), n));
     }
-    let f = node(this, n);
-    if f.is_null() {
-        return;
+
+    #[hook(addr = 0x6A3670, conv = thiscall, name = "CAutomobile::FixPanel", this = "CAutomobile",
+           expect = "64 A1 00 00 00 00",
+           route = "L2", hazards = "heap-writes",
+           note = "writes the node's RwFrame modelling matrix; the SEH frame is not reproduced")]
+    pub fn fix_panel(self, n: i32, panel: u32) {
+        dm_set_panel_status(self.ptr().byte_add(DM).into(), panel, 0);
+        for k in 0..4isize {
+            let o = 0x6AC + 0x20 * k;
+            if i32::from(rd::<i16>(self.into(), o)) == n {
+                wr::<u16>(self.into(), o, 0xFFFF);
+            }
+        }
+        let f = node(self.into(), n);
+        if f.is_null() {
+            return;
+        }
+        set_component_visibility(self.into(), f, 1);
+        reset_node_rotation(node(self.into(), n));
     }
-    set_component_visibility(this, f, 1);
-    reset_node_rotation(node(this, n));
 }
 
 /// Set door 1 (the boot, +0x5D0) to the angle at `this + angle_off` and rotate the boot node
@@ -164,89 +163,85 @@ fn set_boot_angle(this: GPtr<u8>, angle_off: isize) {
     matrix_dtor(m);
 }
 
-/// `CAutomobile::PopBoot()` (0x6AF910): with the boot (door 1) status 0 or 2, the boot angle
-/// becomes its open angle (+0x5D0) and the node is rotated to it.
-#[hook(addr = 0x6AF910, conv = thiscall, name = "CAutomobile::PopBoot", this = "CAutomobile",
-       expect = "64 A1 00 00 00 00",
-       route = "L2", hazards = "heap-writes",
-       note = "writes the boot node's RwFrame modelling matrix; the SEH frame is not reproduced")]
-pub fn automobile_pop_boot(this: GPtr<u8>) {
-    let s = dm_get_door_status(this.byte_add(DM), 1);
-    if s == 0 || s == 2 {
-        set_boot_angle(this, 0x5D0);
+#[hook]
+impl Automobile {
+    #[hook(addr = 0x6AF910, conv = thiscall, name = "CAutomobile::PopBoot", this = "CAutomobile",
+           expect = "64 A1 00 00 00 00",
+           route = "L2", hazards = "heap-writes",
+           note = "writes the boot node's RwFrame modelling matrix; the SEH frame is not reproduced")]
+    pub fn pop_boot(self) {
+        let s = dm_get_door_status(self.ptr().byte_add(DM).into(), 1);
+        if s == 0 || s == 2 {
+            set_boot_angle(self.into(), 0x5D0);
+        }
+    }
+
+    #[hook(addr = 0x6AFA20, conv = thiscall, name = "CAutomobile::CloseBoot", this = "CAutomobile",
+           expect = "6A FF 68 08 81 84 00",
+           route = "L2", hazards = "heap-writes",
+           note = "writes the boot node's RwFrame modelling matrix; the SEH frame is not reproduced")]
+    pub fn close_boot(self) {
+        set_boot_angle(self.into(), 0x5D4);
+    }
+
+    #[hook(addr = 0x6AA200, conv = thiscall, name = "CAutomobile::RemoveBonnetInPedCollision", this = "CAutomobile",
+           expect = "53 56 8B F1 8B 86 88 06 00 00",
+           route = "L2", hazards = "heap-writes",
+           note = "SpawnFlyingComponent creates an object (pool, world lists)")]
+    pub fn remove_bonnet_in_ped_collision(self) -> GPtr<u8> {
+        if rd::<u32>(self.into(), 0x688) == 0 {
+            return GPtr::from_addr(0);
+        }
+        let dm = self.ptr().byte_add(DM);
+        if dm_get_door_status(dm.into(), 0) != 1 && dm_get_door_status(dm.into(), 0) != 3 {
+            return GPtr::from_addr(0);
+        }
+        let lim = x(self.doors().at(0).open_angle().read()).fmul_m(ZERO_POINT_4.get());
+        if lim.fcom(x(self.doors().at(0).angle().read())).test_parity(0x05) {
+            return GPtr::from_addr(0);
+        }
+        let obj = spawn_flying_component(self.into(), 0x10, 2);
+        audio_add_event_entity(self.ptr().byte_add(0x138), 0x5D, obj);
+        set_component_visibility(self.into(), self.car_nodes().at(16).read(), 0);
+        dm_set_door_status(dm, 0, 4);
+        obj
     }
 }
 
-/// `CAutomobile::CloseBoot()` (0x6AFA20): the boot angle becomes its closed angle (+0x5D4) and the
-/// node is rotated to it.
-#[hook(addr = 0x6AFA20, conv = thiscall, name = "CAutomobile::CloseBoot", this = "CAutomobile",
-       expect = "6A FF 68 08 81 84 00",
-       route = "L2", hazards = "heap-writes",
-       note = "writes the boot node's RwFrame modelling matrix; the SEH frame is not reproduced")]
-pub fn automobile_close_boot(this: GPtr<u8>) {
-    set_boot_angle(this, 0x5D4);
+#[hook]
+impl Plane {
+    #[hook(addr = 0x6CABB0, conv = thiscall, name = "CPlane::Fix", this = "CPlane",
+           expect = "56 57 8B F9 8D B7 A0 05 00 00",
+           route = "L2", hazards = "none")]
+    pub fn fix(self) {
+        let dm = self.ptr().byte_add(DM);
+        dm_reset_damage_status(dm);
+        if HandlingData::from(Vehicle::from(self).handling_data().read()).model_flags().read().contains(HandlingModelFlags::NO_DOORS) {
+            for d in 2..6 {
+                dm_set_door_status(dm, d as u32, 4);
+            }
+        }
+        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+    }
 }
 
-/// `CAutomobile::RemoveBonnetInPedCollision()` (0x6AA200): with a bonnet node (+0x688) whose door 0
-/// status is 1 or 3 and whose angle (+0x5C4) exceeds 0.4 x the open angle (+0x5B8): a flying
-/// bonnet (node 16, kind 2) with audio event 0x5D, the node hidden, door status 4; returns the
-/// object, else null.
-#[hook(addr = 0x6AA200, conv = thiscall, name = "CAutomobile::RemoveBonnetInPedCollision", this = "CAutomobile",
-       expect = "53 56 8B F1 8B 86 88 06 00 00",
-       route = "L2", hazards = "heap-writes",
-       note = "SpawnFlyingComponent creates an object (pool, world lists)")]
-pub fn automobile_remove_bonnet_in_ped_collision(this: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(this, 0x688) == 0 {
-        return GPtr::from_addr(0);
-    }
-    let dm = this.byte_add(DM);
-    if dm_get_door_status(dm, 0) != 1 && dm_get_door_status(dm, 0) != 3 {
-        return GPtr::from_addr(0);
-    }
-    let lim = x(rd::<f32>(this, 0x5B8)).fmul_m(f32::from_bits(0x3ECC_CCCD));
-    if lim.fcom(x(rd::<f32>(this, 0x5C4))).test_parity(0x05) {
-        return GPtr::from_addr(0);
-    }
-    let obj = spawn_flying_component(this, 0x10, 2);
-    audio_add_event_entity(this.byte_add(0x138), 0x5D, obj);
-    set_component_visibility(this, rd::<GPtr<u8>>(this, 0x688), 0);
-    dm_set_door_status(dm, 0, 4);
-    obj
-}
-
-/// `CPlane::Fix()` (0x6CABB0): damage reset; with handling model flag 0x100 the doors 2..5 are set
-/// to 4 (missing); +0x42A bit 0 cleared.
-#[hook(addr = 0x6CABB0, conv = thiscall, name = "CPlane::Fix", this = "CPlane",
-       expect = "56 57 8B F9 8D B7 A0 05 00 00",
-       route = "L2", hazards = "none")]
-pub fn plane_fix(this: GPtr<u8>) {
-    let dm = this.byte_add(DM);
-    dm_reset_damage_status(dm);
-    if rd::<u32>(rd::<GPtr<u8>>(this, 0x384), 0xCC) & 0x100 != 0 {
+#[hook]
+impl QuadBike {
+    #[hook(addr = 0x6CE2B0, conv = thiscall, name = "CQuadBike::Fix", this = "CQuadBike",
+           expect = "56 57 8B F9 8D B7 A0 05 00 00",
+           route = "L2", hazards = "heap-writes",
+           note = "the atomic callback writes the RpAtomic flags")]
+    pub fn fix(self) {
+        let dm = self.ptr().byte_add(DM);
+        dm_reset_damage_status(dm);
         for d in 2..6 {
             dm_set_door_status(dm, d as u32, 4);
         }
-    }
-    wr::<u8>(this, 0x42A, rd::<u8>(this, 0x42A) & 0xFE);
-}
-
-/// `CQuadBike::Fix()` (0x6CE2B0): damage reset, doors 2..5 = 4 (missing), +0x42A bit 0 cleared,
-/// every atomic through `CVehicleModelInfo::HideAllComponentsAtomicCB` (0x4C7790) with flag 2, the
-/// four wheels status 0.
-#[hook(addr = 0x6CE2B0, conv = thiscall, name = "CQuadBike::Fix", this = "CQuadBike",
-       expect = "56 57 8B F9 8D B7 A0 05 00 00",
-       route = "L2", hazards = "heap-writes",
-       note = "the atomic callback writes the RpAtomic flags")]
-pub fn quad_bike_fix(this: GPtr<u8>) {
-    let dm = this.byte_add(DM);
-    dm_reset_damage_status(dm);
-    for d in 2..6 {
-        dm_set_door_status(dm, d as u32, 4);
-    }
-    wr::<u8>(this, 0x42A, rd::<u8>(this, 0x42A) & 0xFE);
-    rp_clump_for_all_atomics(rd::<GPtr<u8>>(this, 0x18), 0x004C_7790, GPtr::<u8>::addr(GPtr::from_addr(2)) as u32);
-    for w in 0..4 {
-        dm_set_wheel_status(dm, w, 0);
+        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+        rp_clump_for_all_atomics(self.rw_object().read(), 0x004C_7790, GPtr::<u8>::addr(GPtr::from_addr(2)) as u32);
+        for w in 0..4 {
+            dm_set_wheel_status(dm, w, 0);
+        }
     }
 }
 

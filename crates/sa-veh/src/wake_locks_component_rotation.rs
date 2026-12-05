@@ -1,7 +1,8 @@
-//! PORT-VEH-4 (batch `veh4-2`): `CBoat::PruneWakeTrail`, `CVehicle::CanPedOpenLocks` and
+//! `CBoat::PruneWakeTrail`, `CVehicle::CanPedOpenLocks` and
 //! `CVehicle::SetComponentRotation`. Ported from the 1.0 US bytes; gta-reversed as a reading aid (the
 //! bytes win).
 
+use sa_world::views::{Vehicle};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -19,13 +20,9 @@ use sa_core::bindings::matrix_update_rw;
 use sa_stream::bindings::ped_is_player;
 use sa_core::bindings::matrix_rotate_z;
 
-/// `CBoat::PruneWakeTrail()` (0x6F0E20): the wake points' remaining times (+0x748, 32 floats) count
-/// down by the time step; the first non-positive one, or one that would run out (set to 0 then), ends
-/// the trail and its index becomes the point count (+0x644, u16).
-///
-/// Kept as in the original: when all 32 points stay alive the count is not written.
-/// A phase B native: the loop branches back to 0x6F0E23, inside the 5 bytes a hook would patch (and a
-/// caller keeps ECX across the call).
+/// Kept as in the original: when all 32 points stay alive the count is not written. A phase B
+/// native: the loop branches back to 0x6F0E23, inside the 5 bytes a hook would patch (and a caller
+/// keeps ECX across the call).
 #[sa_core::native(addr = 0x6F0E20, conv = thiscall, name = "CBoat::PruneWakeTrail")]
 pub fn boat_prune_wake_trail(this: GPtr<u8>) {
     let ts = || g::<f32>(0xB7_CB5C).read();
@@ -49,33 +46,30 @@ pub fn boat_prune_wake_trail(this: GPtr<u8>) {
     wr::<u16>(this, 0x644, i);
 }
 
-/// `CVehicle::CanPedOpenLocks(const CPed* ped)` (0x6D1E20): false for the door lock states 2, 4, 5
-/// and 7 (+0x4F8), and for state 3 (locked for the player) when the ped is a player; else true.
 #[hook(addr = 0x6D1E20, conv = thiscall, name = "CVehicle::CanPedOpenLocks", this = "CVehicle",
        expect = "56 8B F1 90 E9 24 FC D2 FF",
        route = "L2", hazards = "none",
        note = "the body continues through `nop; jmp 0x401A4D` (a protection fragment that loads the lock state)")]
-pub fn vehicle_can_ped_open_locks(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let lock = rd::<u32>(this, 0x4F8);
+pub fn vehicle_can_ped_open_locks(this: Vehicle, ped: GPtr<u8>) -> u8 {
+    let lock = this.door_lock().read() as u32;
     if matches!(lock, 2 | 4 | 5 | 7) {
         return 0;
     }
-    if ped_is_player(ped) != 0 && rd::<u32>(this, 0x4F8) == 3 {
+    if ped_is_player(ped) != 0 && (this.door_lock().read() as u32) == 3 {
         return 0;
     }
     1
 }
 
-/// `CVehicle::SetComponentRotation(RwFrame* frame, eRotationAxis axis, float angle, bool setRotate)`
-/// (0x6DBA30): a `CMatrix` attached to the frame's matrix keeps its position aside; with `setRotate` the
-/// rotation is replaced (`SetRotateX/Y/Z` for axis 0/1/2), else the position is zeroed (`pos + -pos`)
-/// and the matrix rotated (`RotateX/Y/Z`); the position is added back and the RW matrix updated. A null
-/// frame does nothing.
+/// A `CMatrix` attached to the frame's matrix keeps its position aside; with `setRotate` the
+/// rotation is replaced (`SetRotateX/Y/Z` for axis 0/1/2), else the position is zeroed (`pos +
+/// -pos`) and the matrix rotated (`RotateX/Y/Z`); the position is added back and the RW matrix
+/// updated.
 #[hook(addr = 0x6DBA30, conv = thiscall, name = "CVehicle::SetComponentRotation", this = "CVehicle",
        expect = "90 E9 D1 7E D2 FF",
        route = "L2", hazards = "heap-writes",
        note = "entry is `nop; jmp 0x403907` (the SEH frame setup in a protection fragment, not reproduced); the CMatrix lives on the Rust stack; writes the frame's RwMatrix")]
-pub fn vehicle_set_component_rotation(_this: GPtr<u8>, frame: GPtr<u8>, axis: u32, angle: f32, set: u8) {
+pub fn vehicle_set_component_rotation(_this: Vehicle, frame: GPtr<u8>, axis: u32, angle: f32, set: u8) {
     if frame.is_null() {
         return;
     }

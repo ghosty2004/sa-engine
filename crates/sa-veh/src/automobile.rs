@@ -1,36 +1,24 @@
-//! `CAutomobile` (0x988 bytes), `CQuadBike`, `CMonsterTruck`: the leaf part (getters, door queries,
-//! taxi lights, horn counter, suspension reset, wheel width, Teleport). Ported from the 1.0 US bytes;
+//! Cars (`CAutomobile`), quad bikes and monster trucks: the leaf part (getters, door queries, taxi
+//! lights, horn counter, suspension reset, wheel width, Teleport). Ported from the 1.0 US bytes;
 //! gta-reversed `Automobile.cpp` as a reading aid.
 
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_world::views::HandlingFlags;
 
 use crate::bike2::StackMatrix;
-use crate::common::{b, entity_get_col_model, g, model_info, rd, wr, x};
+use crate::common::{b, entity_get_col_model, rd, vehicle_model_info, wr, x};
+use crate::rdata::{HALF, ONE_POINT_1, ONE_POINT_25, ONE_POINT_5, ZERO, ZERO_POINT_65, ZERO_POINT_8};
+use crate::views::{Automobile, AutomobileFlags, MonsterTruck, QuadBike};
 use sa_core::bindings::matrix_attach;
 use sa_world::bindings::{col_sphere_set, matrix_dtor};
 
-/// `CAutomobile*` (thiscall `this`).
-type Car = GPtr<u8>;
-
-/// `CAutomobile::m_doors[door]` (+0x5B8, `CDoor` 0x18 each): `this + (door * 3 + 0xB7) * 8`.
-fn door(car: Car, d: u32) -> GPtr<u8> {
-    car.byte_add((d.wrapping_mul(3).wrapping_add(0xB7)).wrapping_mul(8) as i32 as isize)
-}
-
 pub use sa_world::bindings::world_add;
 pub use sa_world::bindings::world_remove;
-pub use crate::bindings::damage_get_door_status as dm_get_door_status;
-pub use crate::bindings::door_is_closed;
-pub use sa_world::bindings::dm_set_wheel_status;
 pub use sa_world::bindings::set_orientation;
 orig! {
-    /// `CDoor::GetAngleOpenRatio()` (0x6F47E0), float in ST0
-    pub fn door_get_angle_open_ratio(d: GPtr<u8>) -> f64 = thiscall 0x6F47E0 => unported;
-    /// `CDoor::IsFullyOpen()` (0x6F4820)
-    pub fn door_is_fully_open(d: GPtr<u8>) -> u8 = thiscall 0x6F4820 => unported;
     /// virtual `CVehicle::IsDoorMissing(eDoors)` (vtable +0x98)
     pub fn v_is_door_missing(v: GPtr<u8>, d: u32) -> u8 = thiscall vslot 0x98 => unported;
     /// virtual `CVehicle::GetDooorAngleOpenRatio(eDoors)` (vtable +0x78), float in ST0
@@ -45,139 +33,40 @@ orig! {
     pub fn v_reset_suspension(v: GPtr<u8>) = thiscall vslot 0x10C => unported;
 }
 
-/// `CAutomobile::ClearHeliOrientation()` (0x6A2460): `m_fForcedOrientation` = -1.0.
-#[hook(addr = 0x6A2460, conv = thiscall, name = "CAutomobile::ClearHeliOrientation", expect = "C7 81 54 09 00 00 00 00 80 BF", this = "CAutomobile")]
-pub fn clear_heli_orientation(car: Car) {
-    wr::<u32>(car, 0x954, 0xBF80_0000);
+sa_core::globals! {
+    list GLOBALS;
+    pub static ALL_TAXI_LIGHTS @ 0xC1BFD0: u8 = 0;
+    /// A model's wheel width is this fraction of its wheel size.
+    pub static WHEEL_SIZE_TO_WIDTH @ 0x87111C: f32 = f32::from_bits(0x3EB6_DB6E);
 }
 
-/// `CAutomobile::SetHeliOrientation(float)` (0x6A2450, middle part at 0x40765C).
-#[hook(addr = 0x6A2450, conv = thiscall, name = "CAutomobile::SetHeliOrientation", expect = "8B 44 24 04 90", this = "CAutomobile")]
-pub fn set_heli_orientation(car: Car, angle: u32) {
-    wr::<u32>(car, 0x954, angle);
-}
+const DOOR_MISSING: u8 = 4;
+const MODEL_STALLION: u16 = 0x1B7;
+const MODEL_COMET: u16 = 0x1E0;
+const MODEL_TRACTOR: u16 = 0x213;
+const MODEL_COMBINE: u16 = 0x214;
+const MODEL_KART: u16 = 0x23B;
+const SURFACE_RUBBER: u32 = 0x43;
 
-/// `CAutomobile::IsRoomForPedToLeaveCar(uint32, CVector*)` (0x6A3850): true.
-#[hook(addr = 0x6A3850, conv = thiscall, name = "CAutomobile::IsRoomForPedToLeaveCar", expect = "B0 01 C2 08 00", this = "CAutomobile")]
-pub fn is_room_for_ped_to_leave_car(_car: Car, _door: u32, _offset: u32) -> u8 {
-    1
-}
+/// The wheel frames (`eCarNodes`).
+const CAR_WHEEL_RF: usize = 2;
+const CAR_WHEEL_RM: usize = 3;
+const CAR_WHEEL_RB: usize = 4;
+const CAR_WHEEL_LF: usize = 5;
+const CAR_WHEEL_LM: usize = 6;
+const CAR_WHEEL_LB: usize = 7;
 
-/// `CAutomobile::KnockPedOutCar(eWeaponType, uint16, CPed*)` (0x6A44C0): returns the ped (EAX).
-#[hook(addr = 0x6A44C0, conv = thiscall, name = "CAutomobile::KnockPedOutCar", expect = "8B 44 24 0C C2 0C 00", this = "CAutomobile")]
-pub fn knock_ped_out_car(_car: Car, _weapon: u32, _door: u32, ped: GPtr<u8>) -> GPtr<u8> {
-    ped
-}
+const FRONT_WHEEL_WIDTH: HandlingFlags = HandlingFlags::WHEEL_F_NARROW2
+    .union(HandlingFlags::WHEEL_F_NARROW)
+    .union(HandlingFlags::WHEEL_F_WIDE)
+    .union(HandlingFlags::WHEEL_F_WIDE2);
+const REAR_WHEEL_WIDTH: HandlingFlags = HandlingFlags::WHEEL_R_NARROW2
+    .union(HandlingFlags::WHEEL_R_NARROW)
+    .union(HandlingFlags::WHEEL_R_WIDE)
+    .union(HandlingFlags::WHEEL_R_WIDE2);
 
-/// `CAutomobile::GetNumContactWheels()` (0x6A62A0).
-#[hook(addr = 0x6A62A0, conv = thiscall, name = "CAutomobile::GetNumContactWheels", expect = "0F B6 81 60 09 00 00", this = "CAutomobile")]
-pub fn get_num_contact_wheels(car: Car) -> u32 {
-    u32::from(rd::<u8>(car, 0x960))
-}
-
-/// `CAutomobile::GetAllWheelsOffGround()` (0x6A2F70): `m_nWheelsOnGround == 0` (AL).
-#[hook(addr = 0x6A2F70, conv = thiscall, name = "CAutomobile::GetAllWheelsOffGround", expect = "8A 81 61 09 00 00", this = "CAutomobile")]
-pub fn get_all_wheels_off_ground(car: Car) -> u8 {
-    b(rd::<u8>(car, 0x961) == 0)
-}
-
-/// `CAutomobile::GetHeightAboveRoad()` (0x6A62B0): `m_fFrontHeightAboveRoad` (+0x898).
-#[hook(addr = 0x6A62B0, conv = thiscall, name = "CAutomobile::GetHeightAboveRoad", expect = "D9 81 98 08 00 00", this = "CAutomobile")]
-pub fn get_height_above_road(car: Car) -> f32 {
-    rd::<f32>(car, 0x898)
-}
-
-/// `CAutomobile::SetAllTaxiLights(bool)` (0x6A3760, static): `m_sAllTaxiLights` (0xC1BFD0).
-#[hook(addr = 0x6A3760, conv = cdecl, name = "CAutomobile::SetAllTaxiLights", expect = "8A 44 24 04 A2 D0 BF C1 00")]
-pub fn set_all_taxi_lights(on: u32) {
-    g::<u8>(0xC1BFD0).write(on as u8);
-}
-
-/// `CAutomobile::SetTaxiLight(bool)` (0x6A3740): bit 0 of +0x868.
-#[hook(addr = 0x6A3740, conv = thiscall, name = "CAutomobile::SetTaxiLight", expect = "8A 81 68 08 00 00", this = "CAutomobile")]
-pub fn set_taxi_light(car: Car, on: u32) {
-    let f = rd::<u8>(car, 0x868);
-    wr::<u8>(car, 0x868, f ^ ((f ^ on as u8) & 1));
-}
-
-/// `CAutomobile::IsComponentPresent(int32)` (0x6A2250): `m_aCarNodes[comp] != null` (no range check).
-#[hook(addr = 0x6A2250, conv = thiscall, name = "CAutomobile::IsComponentPresent", expect = "8B 44 24 04 8B 94 81 48 06 00 00", this = "CAutomobile")]
-pub fn is_component_present(car: Car, comp: i32) -> u8 {
-    b(rd::<u32>(car, (comp as isize).wrapping_mul(4).wrapping_add(0x648)) != 0)
-}
-
-/// `CAutomobile::ReduceHornCounter()` (0x6A29A0): `m_nHornCounter` (+0x514) decremented when > 0.
-#[hook(addr = 0x6A29A0, conv = thiscall, name = "CAutomobile::ReduceHornCounter", expect = "8B 81 14 05 00 00", this = "CAutomobile")]
-pub fn reduce_horn_counter(car: Car) {
-    let c = rd::<u32>(car, 0x514);
-    if c != 0 {
-        wr::<u32>(car, 0x514, c - 1);
-    }
-}
-
-/// `CAutomobile::RemoveRefsToVehicle(CEntity*)` (0x6A3030): clears the 4 wheel collision entities
-/// (+0x8E8) equal to the entity.
-#[hook(addr = 0x6A3030, conv = thiscall, name = "CAutomobile::RemoveRefsToVehicle", expect = "8B 54 24 04 8D 81 E8 08 00 00", this = "CAutomobile")]
-pub fn remove_refs_to_vehicle(car: Car, e: u32) {
-    for k in 0..4 {
-        if rd::<u32>(car, 0x8E8 + 4 * k) == e {
-            wr::<u32>(car, 0x8E8 + 4 * k, 0);
-        }
-    }
-}
-
-/// `CAutomobile::ResetSuspension()` (0x6A2AE0): per wheel k: +0x7D4 = 1.0, +0x7F4 = 0, +0x828 = 0,
-/// +0x968 = 0 (stores in that order).
-#[hook(addr = 0x6A2AE0, conv = thiscall, name = "CAutomobile::ResetSuspension", expect = "8D 81 F4 07 00 00", this = "CAutomobile")]
-pub fn reset_suspension(car: Car) {
-    for k in 0..4 {
-        let o = 0x7F4 + 4 * k;
-        wr::<u32>(car, o - 0x20, 0x3F80_0000);
-        wr::<u32>(car, o, 0);
-        wr::<u32>(car, o + 0x34, 0);
-        wr::<u32>(car, o + 0x174, 0);
-    }
-}
-
-/// `CAutomobile::GetDooorAngleOpenRatio(eDoors)` (0x6A2270): `CDoor::GetAngleOpenRatio` of the door
-/// (ST0 passed through).
-#[hook(addr = 0x6A2270, conv = thiscall, name = "CAutomobile::GetDooorAngleOpenRatio", expect = "8B 44 24 04 8D 84 40 B7 00 00 00", this = "CAutomobile")]
-pub fn get_door_angle_open_ratio(car: Car, d: u32) -> X87 {
-    X87::from_f64_exact(door_get_angle_open_ratio(door(car, d)))
-}
-
-/// `CAutomobile::IsDoorClosed(eDoors)` (0x6A2310): `CDoor::IsClosed` (`setne al`).
-#[hook(addr = 0x6A2310, conv = thiscall, name = "CAutomobile::IsDoorClosed", expect = "8B 44 24 04 8D 84 40 B7 00 00 00", this = "CAutomobile")]
-pub fn is_door_closed(car: Car, d: u32) -> u8 {
-    b(door_is_closed(door(car, d)) != 0)
-}
-
-/// `CAutomobile::IsDoorMissing(eDoors)` (0x6A2330): damage manager door status == 4 (AL compare).
-#[hook(addr = 0x6A2330, conv = thiscall, name = "CAutomobile::IsDoorMissing", expect = "8B 44 24 04 50", this = "CAutomobile")]
-pub fn is_door_missing(car: Car, d: u32) -> u8 {
-    b(dm_get_door_status(car.byte_add(0x5A0), d as i32) as u8 == 4)
-}
-
-/// `CAutomobile::IsDoorReady(eDoors)` (0x6A2290): closed, or (virtual) missing.
-#[hook(addr = 0x6A2290, conv = thiscall, name = "CAutomobile::IsDoorReady", expect = "56 57 8B 7C 24 0C", this = "CAutomobile")]
-pub fn is_door_ready(car: Car, d: u32) -> u8 {
-    if door_is_closed(door(car, d)) != 0 {
-        return 1;
-    }
-    if v_is_door_missing(car, d) != 0 { 1 } else { 0 }
-}
-
-/// `CAutomobile::IsDoorFullyOpen(eDoors)` (0x6A22D0): fully open, or (virtual) missing.
-#[hook(addr = 0x6A22D0, conv = thiscall, name = "CAutomobile::IsDoorFullyOpen", expect = "56 57 8B 7C 24 0C", this = "CAutomobile")]
-pub fn is_door_fully_open(car: Car, d: u32) -> u8 {
-    if door_is_fully_open(door(car, d)) != 0 {
-        return 1;
-    }
-    if v_is_door_missing(car, d) != 0 { 1 } else { 0 }
-}
-
-/// The `...U32` door-flag variants: component 8 -> door 3, 9 -> 5, 10 -> 2, 11 -> 4 (byte table
-/// 0x6A63CC and its copies), 18 -> the constant case, other -> the default.
+/// The `...U32` door-flag variants: components 8..11 are doors 3, 5, 2, 4 (byte table 0x6A63CC and its
+/// copies), 18 is the constant case, others the default.
 fn door_of_flag(flag: u32) -> Result<u32, bool> {
     match flag.wrapping_sub(8) {
         0 => Ok(3),
@@ -189,233 +78,351 @@ fn door_of_flag(flag: u32) -> Result<u32, bool> {
     }
 }
 
-/// `CAutomobile::IsDoorReadyU32(uint32)` (0x6A6350): tail call of the virtual IsDoorReady; flag 18
-/// true, others false.
-#[hook(addr = 0x6A6350, conv = thiscall, name = "CAutomobile::IsDoorReadyU32", expect = "8B 54 24 04 83 C2 F8", this = "CAutomobile")]
-pub fn is_door_ready_u32(car: Car, flag: u32) -> u8 {
-    match door_of_flag(flag) {
-        Ok(d) => v_is_door_ready(car, d),
-        Err(c) => b(c),
+#[hook]
+impl Automobile {
+    #[hook(addr = 0x6A2460, conv = thiscall, name = "CAutomobile::ClearHeliOrientation", expect = "C7 81 54 09 00 00 00 00 80 BF", this = "CAutomobile")]
+    pub fn clear_heli_orientation(self) {
+        self.forced_orientation().write(-1.0);
     }
-}
 
-/// `CAutomobile::IsDoorFullyOpenU32(uint32)` (0x6A63E0): flag 18 and others false.
-#[hook(addr = 0x6A63E0, conv = thiscall, name = "CAutomobile::IsDoorFullyOpenU32", expect = "8B 54 24 04 83 C2 F8", this = "CAutomobile")]
-pub fn is_door_fully_open_u32(car: Car, flag: u32) -> u8 {
-    match door_of_flag(flag) {
-        Ok(d) => v_is_door_fully_open(car, d),
-        Err(_) => 0,
+    /// The angle is copied as raw bits (the middle part is at 0x40765C).
+    #[hook(addr = 0x6A2450, conv = thiscall, name = "CAutomobile::SetHeliOrientation", expect = "8B 44 24 04 90", this = "CAutomobile")]
+    pub fn set_heli_orientation(self, angle: u32) {
+        self.forced_orientation().write(f32::from_bits(angle));
     }
-}
 
-/// `CAutomobile::IsDoorClosedU32(uint32)` (0x6A6470): flag 18 and others false.
-#[hook(addr = 0x6A6470, conv = thiscall, name = "CAutomobile::IsDoorClosedU32", expect = "8B 54 24 04 83 C2 F8", this = "CAutomobile")]
-pub fn is_door_closed_u32(car: Car, flag: u32) -> u8 {
-    match door_of_flag(flag) {
-        Ok(d) => v_is_door_closed(car, d),
-        Err(_) => 0,
+    #[hook(addr = 0x6A3850, conv = thiscall, name = "CAutomobile::IsRoomForPedToLeaveCar", expect = "B0 01 C2 08 00", this = "CAutomobile")]
+    pub fn is_room_for_ped_to_leave_car(self, _door: u32, _offset: u32) -> u8 {
+        1
     }
-}
 
-/// `CAutomobile::IsDoorMissingU32(uint32)` (0x6A6500): flag 18 true, others false.
-#[hook(addr = 0x6A6500, conv = thiscall, name = "CAutomobile::IsDoorMissingU32", expect = "8B 54 24 04 83 C2 F8", this = "CAutomobile")]
-pub fn is_door_missing_u32(car: Car, flag: u32) -> u8 {
-    match door_of_flag(flag) {
-        Ok(d) => v_is_door_missing(car, d),
-        Err(c) => b(c),
+    #[hook(addr = 0x6A44C0, conv = thiscall, name = "CAutomobile::KnockPedOutCar", expect = "8B 44 24 0C C2 0C 00", this = "CAutomobile")]
+    pub fn knock_ped_out_car(self, _weapon: u32, _door: u32, ped: GPtr<u8>) -> GPtr<u8> {
+        ped
     }
-}
 
-/// `CAutomobile::GetDooorAngleOpenRatioU32(uint32)` (0x6A62C0): the virtual ratio of the mapped door,
-/// else 0.0 (0x858B50).
-#[hook(addr = 0x6A62C0, conv = thiscall, name = "CAutomobile::GetDooorAngleOpenRatioU32", expect = "8B 44 24 04 D9 05 50 8B 85 00", this = "CAutomobile")]
-pub fn get_door_angle_open_ratio_u32(car: Car, flag: u32) -> X87 {
-    match door_of_flag(flag) {
-        Ok(d) => X87::from_f64_exact(v_get_door_angle_open_ratio(car, d)),
-        Err(_) => x(g::<f32>(0x858B50).read()),
+    #[hook(addr = 0x6A62A0, conv = thiscall, name = "CAutomobile::GetNumContactWheels", expect = "0F B6 81 60 09 00 00", this = "CAutomobile")]
+    pub fn get_num_contact_wheels(self) -> u32 {
+        u32::from(self.num_contact_wheels().read())
     }
-}
 
-/// `CAutomobile::IsOpenTopCar()` (0x6A2350): model 480 (Comet) or 439 (Stallion) with both
-/// +0x438 and +0x439 (extras) non-zero.
-#[hook(addr = 0x6A2350, conv = thiscall, name = "CAutomobile::IsOpenTopCar", expect = "66 8B 41 22 66 3D E0 01", this = "CAutomobile")]
-pub fn is_open_top_car(car: Car) -> u8 {
-    let m = rd::<u16>(car, 0x22);
-    let extras = rd::<u8>(car, 0x438) != 0 && rd::<u8>(car, 0x439) != 0;
-    b((m == 0x1E0 || m == 0x1B7) && extras)
-}
+    #[hook(addr = 0x6A2F70, conv = thiscall, name = "CAutomobile::GetAllWheelsOffGround", expect = "8A 81 61 09 00 00", this = "CAutomobile")]
+    pub fn get_all_wheels_off_ground(self) -> u8 {
+        b(self.num_drive_wheels_on_ground().read() == 0)
+    }
 
-/// `CAutomobile::FindWheelWidth(bool rear)` (0x6A6090): the model's front (+0x40) or rear (+0x44)
-/// wheel scale times 0.35714287 (0x87111C), times the handling's wheel-width flags (front: model
-/// flags bits 8..11 of +0x38C's second byte = 0.65 / 0.8 / 1.1 / 1.25; rear: bits 12..15, bit 15
-/// = 1.25), times 1.5 (0x8710CC) for model 571 (Kart). ST0, not stored.
-#[hook(addr = 0x6A6090, conv = thiscall, name = "CAutomobile::FindWheelWidth", expect = "8A 54 24 04 84 D2", this = "CAutomobile")]
-pub fn find_wheel_width(car: Car, rear: u32) -> X87 {
-    let rear = rear as u8 != 0;
-    let model = rd::<i16>(car, 0x22);
-    let mi = model_info(i32::from(model));
-    let mut v = x(rd::<f32>(mi, if rear { 0x44 } else { 0x40 })).fmul_m(g::<f32>(0x87111C).read());
-    let ch = (rd::<u32>(car, 0x38C) >> 8) as u8;
-    let f = |a: usize| g::<f32>(a).read();
-    if rear {
-        if ch & 0xF0 != 0 {
-            if ch & 0x10 != 0 {
-                v = v.fmul_m(f(0x858F50));
-            } else if ch & 0x20 != 0 {
-                v = v.fmul_m(f(0x858C98));
-            } else if ch & 0x40 != 0 {
-                v = v.fmul_m(f(0x858F14));
-            } else if ch & 0x80 != 0 {
-                v = v.fmul_m(f(0x8595F0));
+    #[hook(addr = 0x6A62B0, conv = thiscall, name = "CAutomobile::GetHeightAboveRoad", expect = "D9 81 98 08 00 00", this = "CAutomobile")]
+    pub fn get_height_above_road(self) -> f32 {
+        self.front_height_above_road().read()
+    }
+
+    #[hook(addr = 0x6A3760, conv = cdecl, name = "CAutomobile::SetAllTaxiLights", expect = "8A 44 24 04 A2 D0 BF C1 00")]
+    pub fn set_all_taxi_lights(on: u32) {
+        ALL_TAXI_LIGHTS.set(on as u8);
+    }
+
+    #[hook(addr = 0x6A3740, conv = thiscall, name = "CAutomobile::SetTaxiLight", expect = "8A 81 68 08 00 00", this = "CAutomobile")]
+    pub fn set_taxi_light(self, on: u32) {
+        let mut flags = self.automobile_flags().read();
+        flags.set(AutomobileFlags::TAXI_LIGHT, on as u8 & 1 != 0);
+        self.automobile_flags().write(flags);
+    }
+
+    /// No range check.
+    #[hook(addr = 0x6A2250, conv = thiscall, name = "CAutomobile::IsComponentPresent", expect = "8B 44 24 04 8B 94 81 48 06 00 00", this = "CAutomobile")]
+    pub fn is_component_present(self, component: i32) -> u8 {
+        b(!self.car_nodes().at(component as usize).read().is_null())
+    }
+
+    #[hook(addr = 0x6A29A0, conv = thiscall, name = "CAutomobile::ReduceHornCounter", expect = "8B 81 14 05 00 00", this = "CAutomobile")]
+    pub fn reduce_horn_counter(self) {
+        let count = self.horn_counter().read();
+        if count != 0 {
+            self.horn_counter().write(count - 1);
+        }
+    }
+
+    #[hook(addr = 0x6A3030, conv = thiscall, name = "CAutomobile::RemoveRefsToVehicle", expect = "8B 54 24 04 8D 81 E8 08 00 00", this = "CAutomobile")]
+    pub fn remove_refs_to_vehicle(self, entity: GPtr<u8>) {
+        for slot in self.wheel_collision_entity().iter() {
+            if slot.read() == entity {
+                slot.write(None);
             }
         }
-    } else if ch & 0x0F != 0 {
-        if ch & 0x01 != 0 {
-            v = v.fmul_m(f(0x858F50));
-        } else if ch & 0x02 != 0 {
-            v = v.fmul_m(f(0x858C98));
-        } else if ch & 0x04 != 0 {
-            v = v.fmul_m(f(0x858F14));
-        } else if ch & 0x08 != 0 {
-            v = v.fmul_m(f(0x8595F0));
+    }
+
+    /// The four stores per wheel in this order.
+    #[hook(addr = 0x6A2AE0, conv = thiscall, name = "CAutomobile::ResetSuspension", expect = "8D 81 F4 07 00 00", this = "CAutomobile")]
+    pub fn reset_suspension(self) {
+        for wheel in 0..4 {
+            self.wheels_suspension_compression().at(wheel).write(1.0);
+            self.wheel_counts().at(wheel).write(0.0);
+            self.wheel_rotation().at(wheel).write(0.0);
+            self.wheel_states().at(wheel).write(0);
         }
     }
-    if model == 0x23B {
-        v = v.fmul_m(f(0x8710CC));
+
+    /// ST0 passed through.
+    #[hook(addr = 0x6A2270, conv = thiscall, name = "CAutomobile::GetDooorAngleOpenRatio", expect = "8B 44 24 04 8D 84 40 B7 00 00 00", this = "CAutomobile")]
+    pub fn get_door_angle_open_ratio(self, door: u32) -> X87 {
+        self.doors().at(door as usize).get_angle_open_ratio()
     }
-    v
+
+    /// `setne al` over the door's answer.
+    #[hook(addr = 0x6A2310, conv = thiscall, name = "CAutomobile::IsDoorClosed", expect = "8B 44 24 04 8D 84 40 B7 00 00 00", this = "CAutomobile")]
+    pub fn is_door_closed(self, door: u32) -> u8 {
+        b(self.doors().at(door as usize).is_closed() != 0)
+    }
+
+    /// Compares AL only.
+    #[hook(addr = 0x6A2330, conv = thiscall, name = "CAutomobile::IsDoorMissing", expect = "8B 44 24 04 50", this = "CAutomobile")]
+    pub fn is_door_missing(self, door: u32) -> u8 {
+        b(self.damage_manager().get_door_status(door as i32) as u8 == DOOR_MISSING)
+    }
+
+    /// Closed, or missing (through the virtual call).
+    #[hook(addr = 0x6A2290, conv = thiscall, name = "CAutomobile::IsDoorReady", expect = "56 57 8B 7C 24 0C", this = "CAutomobile")]
+    pub fn is_door_ready(self, door: u32) -> u8 {
+        if self.doors().at(door as usize).is_closed() != 0 {
+            return 1;
+        }
+        if v_is_door_missing(self.into(), door) != 0 { 1 } else { 0 }
+    }
+
+    /// Fully open, or missing (through the virtual call).
+    #[hook(addr = 0x6A22D0, conv = thiscall, name = "CAutomobile::IsDoorFullyOpen", expect = "56 57 8B 7C 24 0C", this = "CAutomobile")]
+    pub fn is_door_fully_open(self, door: u32) -> u8 {
+        if self.doors().at(door as usize).is_fully_open() != 0 {
+            return 1;
+        }
+        if v_is_door_missing(self.into(), door) != 0 { 1 } else { 0 }
+    }
+
+    /// A tail call of the virtual `IsDoorReady`; flag 18 is true, others false.
+    #[hook(addr = 0x6A6350, conv = thiscall, name = "CAutomobile::IsDoorReadyU32", expect = "8B 54 24 04 83 C2 F8", this = "CAutomobile")]
+    pub fn is_door_ready_u32(self, flag: u32) -> u8 {
+        match door_of_flag(flag) {
+            Ok(door) => v_is_door_ready(self.into(), door),
+            Err(c) => b(c),
+        }
+    }
+
+    #[hook(addr = 0x6A63E0, conv = thiscall, name = "CAutomobile::IsDoorFullyOpenU32", expect = "8B 54 24 04 83 C2 F8", this = "CAutomobile")]
+    pub fn is_door_fully_open_u32(self, flag: u32) -> u8 {
+        match door_of_flag(flag) {
+            Ok(door) => v_is_door_fully_open(self.into(), door),
+            Err(_) => 0,
+        }
+    }
+
+    #[hook(addr = 0x6A6470, conv = thiscall, name = "CAutomobile::IsDoorClosedU32", expect = "8B 54 24 04 83 C2 F8", this = "CAutomobile")]
+    pub fn is_door_closed_u32(self, flag: u32) -> u8 {
+        match door_of_flag(flag) {
+            Ok(door) => v_is_door_closed(self.into(), door),
+            Err(_) => 0,
+        }
+    }
+
+    #[hook(addr = 0x6A6500, conv = thiscall, name = "CAutomobile::IsDoorMissingU32", expect = "8B 54 24 04 83 C2 F8", this = "CAutomobile")]
+    pub fn is_door_missing_u32(self, flag: u32) -> u8 {
+        match door_of_flag(flag) {
+            Ok(door) => v_is_door_missing(self.into(), door),
+            Err(c) => b(c),
+        }
+    }
+
+    #[hook(addr = 0x6A62C0, conv = thiscall, name = "CAutomobile::GetDooorAngleOpenRatioU32", expect = "8B 44 24 04 D9 05 50 8B 85 00", this = "CAutomobile")]
+    pub fn get_door_angle_open_ratio_u32(self, flag: u32) -> X87 {
+        match door_of_flag(flag) {
+            Ok(door) => X87::from_f64_exact(v_get_door_angle_open_ratio(self.into(), door)),
+            Err(_) => x(ZERO.get()),
+        }
+    }
+
+    /// A Comet or Stallion with both extras.
+    #[hook(addr = 0x6A2350, conv = thiscall, name = "CAutomobile::IsOpenTopCar", expect = "66 8B 41 22 66 3D E0 01", this = "CAutomobile")]
+    pub fn is_open_top_car(self) -> u8 {
+        let model = self.model_index().read();
+        let extras = self.extras().at(0).read() != 0 && self.extras().at(1).read() != 0;
+        b((model == MODEL_COMET || model == MODEL_STALLION) && extras)
+    }
+
+    /// The model's front or rear wheel size scaled to a width, then by the first narrow / wide wheel flag
+    /// of that axle and by 1.5 for the kart. Left in ST0.
+    #[hook(addr = 0x6A6090, conv = thiscall, name = "CAutomobile::FindWheelWidth", expect = "8A 54 24 04 84 D2", this = "CAutomobile")]
+    pub fn find_wheel_width(self, rear: u32) -> X87 {
+        let rear = rear as u8 != 0;
+        let model = self.model_index().read() as i16;
+        let info = vehicle_model_info(i32::from(model));
+        let size = if rear { info.wheel_size_rear() } else { info.wheel_size_front() };
+        let mut width = x(size.read()).fmul_m(WHEEL_SIZE_TO_WIDTH.get());
+        let flags = self.handling_flags().read();
+        let factor = |narrow2, narrow, wide, wide2| {
+            if flags.contains(narrow2) {
+                Some(ZERO_POINT_65.get())
+            } else if flags.contains(narrow) {
+                Some(ZERO_POINT_8.get())
+            } else if flags.contains(wide) {
+                Some(ONE_POINT_1.get())
+            } else if flags.contains(wide2) {
+                Some(ONE_POINT_25.get())
+            } else {
+                None
+            }
+        };
+        let f = if rear {
+            if flags.intersects(REAR_WHEEL_WIDTH) {
+                factor(HandlingFlags::WHEEL_R_NARROW2, HandlingFlags::WHEEL_R_NARROW, HandlingFlags::WHEEL_R_WIDE, HandlingFlags::WHEEL_R_WIDE2)
+            } else {
+                None
+            }
+        } else if flags.intersects(FRONT_WHEEL_WIDTH) {
+            factor(HandlingFlags::WHEEL_F_NARROW2, HandlingFlags::WHEEL_F_NARROW, HandlingFlags::WHEEL_F_WIDE, HandlingFlags::WHEEL_F_WIDE2)
+        } else {
+            None
+        };
+        if let Some(f) = f {
+            width = width.fmul_m(f);
+        }
+        if model as u16 == MODEL_KART {
+            width = width.fmul_m(ONE_POINT_5.get());
+        }
+        width
+    }
+
+    /// The middle part is at 0x40A498.
+    #[hook(addr = 0x6A3580, conv = thiscall, name = "CAutomobile::FixTyre", expect = "8B 44 24 04 6A 00", this = "CAutomobile")]
+    pub fn fix_tyre(self, wheel: u32) {
+        self.damage_manager().set_wheel_status(wheel as i32, 0);
+    }
+
+    /// The position is copied as raw bits. The original zeroes its own argument slots on the way;
+    /// callers do not reuse them.
+    #[hook(addr = 0x6A9CA0, conv = thiscall, name = "CAutomobile::Teleport", expect = "56 8B F1 56 E8 D7 95 EB FF", this = "CAutomobile")]
+    pub fn teleport(self, px: u32, py: u32, pz: u32, reset_rotation: u32) {
+        world_remove(self.into());
+        if let Some(matrix) = self.matrix().read() {
+            matrix.pos().x().write(f32::from_bits(px));
+            self.matrix().get().pos().y().write(f32::from_bits(py));
+            self.matrix().get().pos().z().write(f32::from_bits(pz));
+        } else {
+            let pos = self.placement().posn();
+            pos.x().write(f32::from_bits(px));
+            pos.y().write(f32::from_bits(py));
+            pos.z().write(f32::from_bits(pz));
+        }
+        if reset_rotation as u8 != 0 {
+            set_orientation(self.into(), 0.0, 0.0, 0.0);
+        }
+        for speed in [self.move_speed(), self.turn_speed()] {
+            speed.x().write(0.0);
+            speed.y().write(0.0);
+            speed.z().write(0.0);
+        }
+        v_reset_suspension(self.into());
+        world_add(self.into());
+    }
+
+    /// The tractor, combine and kart have none (false); otherwise the wheel model takes the car's bounding
+    /// sphere and box and one rubber sphere per wheel frame, centred on the frame, with half the model's
+    /// wheel size as radius (the middle pair only when both middle frames exist). `GetColModel` runs before
+    /// the model test, the collision data pointer is read before it, the sphere is copied before the box.
+    /// The collision model and data have no views yet.
+    #[hook(addr = 0x6A3060, conv = thiscall, name = "CAutomobile::SetUpWheelColModel", expect = "6A FF 68 E8 7E 84 00",
+           this = "CAutomobile", unverified = "frontier2-6-r", route = "L2", hazards = "heap-writes",
+           note = "pistol shot at a car (CWorld::ProcessLineOfSight with car tyres)")]
+    pub fn set_up_wheel_col_model(self, wheel_col: GPtr<u8>) -> u8 {
+        let info = vehicle_model_info(i32::from(self.model_index().read() as i16));
+        let col_model = entity_get_col_model(self.into());
+        let model = self.model_index().read();
+        let col_data = rd::<GPtr<u8>>(wheel_col, 0x2C);
+        if model == MODEL_TRACTOR || model == MODEL_COMBINE || model == MODEL_KART {
+            return 0;
+        }
+        for k in 0..4 {
+            wr::<u32>(wheel_col, 0x18 + 4 * k, rd::<u32>(col_model, 0x18 + 4 * k));
+        }
+        for k in 0..6 {
+            wr::<u32>(wheel_col, 4 * k, rd::<u32>(col_model, 4 * k));
+        }
+        let mut mat = StackMatrix::new();
+        let mp = mat.ptr();
+        let spheres = rd::<GPtr<u8>>(col_data, 8);
+        let nodes = self.car_nodes();
+        let wheel = |i: isize, node: usize, rear: bool, piece: u32| {
+            // the frame's modelling matrix
+            matrix_attach(mp, nodes.at(node).read().byte_add(0x10), 0);
+            let size = if rear { info.wheel_size_rear() } else { info.wheel_size_front() };
+            let radius = x(size.read()).fmul_m(HALF.get()).to_f32();
+            col_sphere_set(spheres.byte_add(0x14 * i), radius.to_bits(), mp.byte_add(0x30).cast(), SURFACE_RUBBER, piece, 0xFF);
+        };
+        wheel(0, CAR_WHEEL_LF, false, 0xD);
+        wheel(1, CAR_WHEEL_LB, true, 0xF);
+        wheel(2, CAR_WHEEL_RF, false, 0xE);
+        wheel(3, CAR_WHEEL_RB, true, 0x10);
+        if !nodes.at(CAR_WHEEL_LM).read().is_null() && !nodes.at(CAR_WHEEL_RM).read().is_null() {
+            wheel(4, CAR_WHEEL_LM, true, 0xF);
+            wheel(5, CAR_WHEEL_RM, true, 0x10);
+            wr::<u16>(col_data, 0, 6);
+        } else {
+            wr::<u16>(col_data, 0, 4);
+        }
+        matrix_dtor(mp);
+        1
+    }
 }
 
-/// `CAutomobile::FixTyre(eWheels)` (0x6A3580, middle part at 0x40A498): wheel status 0.
-#[hook(addr = 0x6A3580, conv = thiscall, name = "CAutomobile::FixTyre", expect = "8B 44 24 04 6A 00", this = "CAutomobile")]
-pub fn fix_tyre(car: Car, wheel: u32) {
-    dm_set_wheel_status(car.byte_add(0x5A0), wheel as i32, 0);
+#[hook]
+impl QuadBike {
+    #[hook(addr = 0x6CDC90, conv = thiscall, name = "CQuadBike::GetRideAnimData", expect = "8D 81 8C 09 00 00", this = "CQuadBike")]
+    pub fn get_ride_anim_data(self) -> GPtr<u8> {
+        self.ride_anim_data().ptr()
+    }
 }
 
-/// `CAutomobile::Teleport(CVector, bool resetRotation)` (0x6A9CA0): remove from the world, set the
-/// position (matrix +0x30 or the simple transform +4), optionally `SetOrientation(0, 0, 0)`, zero move
-/// and turn speed, the virtual ResetSuspension, add back. (The original zeroes its own argument slots
-/// on the way; callers do not reuse them.)
-#[hook(addr = 0x6A9CA0, conv = thiscall, name = "CAutomobile::Teleport", expect = "56 8B F1 56 E8 D7 95 EB FF", this = "CAutomobile")]
-pub fn teleport(car: Car, px: u32, py: u32, pz: u32, reset_rotation: u32) {
-    world_remove(car);
-    let m = rd::<GPtr<u8>>(car, 0x14);
-    if !m.is_null() {
-        wr::<u32>(m, 0x30, px);
-        wr::<u32>(rd::<GPtr<u8>>(car, 0x14), 0x34, py);
-        wr::<u32>(rd::<GPtr<u8>>(car, 0x14), 0x38, pz);
-    } else {
-        wr::<u32>(car, 4, px);
-        wr::<u32>(car, 8, py);
-        wr::<u32>(car, 0xC, pz);
+#[hook]
+impl MonsterTruck {
+    #[hook(addr = 0x6C7D20, conv = thiscall, name = "CMonsterTruck::SetUpWheelColModel", expect = "32 C0 C2 04 00", this = "CMonsterTruck")]
+    pub fn set_up_wheel_col_model(self, _col: u32) -> u8 {
+        0
     }
-    if reset_rotation as u8 != 0 {
-        set_orientation(car, 0.0, 0.0, 0.0);
-    }
-    for o in [0x44, 0x48, 0x4C, 0x50, 0x54, 0x58] {
-        wr::<u32>(car, o, 0);
-    }
-    v_reset_suspension(car);
-    world_add(car);
-}
 
-/// `CQuadBike::GetRideAnimData()` (0x6CDC90): `&m_rideAnimData` (+0x98C).
-#[hook(addr = 0x6CDC90, conv = thiscall, name = "CQuadBike::GetRideAnimData", expect = "8D 81 8C 09 00 00", this = "CQuadBike")]
-pub fn quad_get_ride_anim_data(q: GPtr<u8>) -> GPtr<u8> {
-    q.byte_add(0x98C)
-}
-
-/// `CAutomobile::SetUpWheelColModel(CColModel*)` (0x6A3060): the tractor (0x213), combine (0x214) and kart (0x23B) have
-/// none (false); otherwise the wheel model takes the car's bounding sphere and box and one rubber sphere (surface 0x43,
-/// lighting 0xFF) per wheel frame, radius half the model info's front (+0x40) / rear (+0x44) wheel size, centred on the
-/// frame's position: LF +0x65C piece 0xD, LB +0x664 0xF, RF +0x650 0xE, RB +0x658 0x10, then, when both middle frames
-/// exist, LM +0x660 0xF and RM +0x654 0x10 (6 spheres, else 4). `GetColModel` runs before the model test, the col data
-/// pointer is read before it, the sphere is copied before the box (as the bytes do).
-#[hook(addr = 0x6A3060, conv = thiscall, name = "CAutomobile::SetUpWheelColModel", expect = "6A FF 68 E8 7E 84 00",
-       this = "CAutomobile", unverified = "frontier2-6-r", route = "L2", hazards = "heap-writes",
-       note = "pistol shot at a car (CWorld::ProcessLineOfSight with car tyres)")]
-pub fn set_up_wheel_col_model(car: Car, wheel_col: GPtr<u8>) -> u8 {
-    let mi = model_info(i32::from(rd::<i16>(car, 0x22)));
-    let cm = entity_get_col_model(car);
-    let model = rd::<u16>(car, 0x22);
-    let cd = rd::<GPtr<u8>>(wheel_col, 0x2C);
-    if model == 0x213 || model == 0x214 || model == 0x23B {
-        return 0;
+    #[hook(addr = 0x6C7D30, conv = thiscall, name = "CMonsterTruck::BurstTyre", expect = "32 C0 C2 08 00", this = "CMonsterTruck")]
+    pub fn burst_tyre(self, _tyre: u32, _effects: u32) -> u8 {
+        0
     }
-    for k in 0..4 {
-        wr::<u32>(wheel_col, 0x18 + 4 * k, rd::<u32>(cm, 0x18 + 4 * k));
-    }
-    for k in 0..6 {
-        wr::<u32>(wheel_col, 4 * k, rd::<u32>(cm, 4 * k));
-    }
-    let mut mat = StackMatrix::new();
-    let mp = mat.ptr();
-    let spheres = rd::<GPtr<u8>>(cd, 8);
-    let wheel = |i: isize, node: isize, size: isize, piece: u32| {
-        matrix_attach(mp, rd::<GPtr<u8>>(car, node).byte_add(0x10), 0);
-        let r = x(rd::<f32>(mi, size)).fmul_m(g::<f32>(0x858B8C).read()).to_f32();
-        col_sphere_set(spheres.byte_add(0x14 * i), r.to_bits(), mp.byte_add(0x30).cast(), 0x43, piece, 0xFF);
-    };
-    wheel(0, 0x65C, 0x40, 0xD);
-    wheel(1, 0x664, 0x44, 0xF);
-    wheel(2, 0x650, 0x40, 0xE);
-    wheel(3, 0x658, 0x44, 0x10);
-    if !rd::<GPtr<u8>>(car, 0x660).is_null() && !rd::<GPtr<u8>>(car, 0x654).is_null() {
-        wheel(4, 0x660, 0x44, 0xF);
-        wheel(5, 0x654, 0x44, 0x10);
-        wr::<u16>(cd, 0, 6);
-    } else {
-        wr::<u16>(cd, 0, 4);
-    }
-    matrix_dtor(mp);
-    1
-}
-
-/// `CMonsterTruck::SetUpWheelColModel(CColModel*)` (0x6C7D20): false.
-#[hook(addr = 0x6C7D20, conv = thiscall, name = "CMonsterTruck::SetUpWheelColModel", expect = "32 C0 C2 04 00", this = "CMonsterTruck")]
-pub fn monster_set_up_wheel_col_model(_m: GPtr<u8>, _col: u32) -> u8 {
-    0
-}
-
-/// `CMonsterTruck::BurstTyre(uint8, bool)` (0x6C7D30): false.
-#[hook(addr = 0x6C7D30, conv = thiscall, name = "CMonsterTruck::BurstTyre", expect = "32 C0 C2 08 00", this = "CMonsterTruck")]
-pub fn monster_burst_tyre(_m: GPtr<u8>, _tyre: u32, _effects: u32) -> u8 {
-    0
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_SET_UP_WHEEL_COL_MODEL,
-    HOOK_CLEAR_HELI_ORIENTATION,
-    HOOK_SET_HELI_ORIENTATION,
-    HOOK_IS_ROOM_FOR_PED_TO_LEAVE_CAR,
-    HOOK_KNOCK_PED_OUT_CAR,
-    HOOK_GET_NUM_CONTACT_WHEELS,
-    HOOK_GET_ALL_WHEELS_OFF_GROUND,
-    HOOK_GET_HEIGHT_ABOVE_ROAD,
-    HOOK_SET_ALL_TAXI_LIGHTS,
-    HOOK_SET_TAXI_LIGHT,
-    HOOK_IS_COMPONENT_PRESENT,
-    HOOK_REDUCE_HORN_COUNTER,
-    HOOK_REMOVE_REFS_TO_VEHICLE,
-    HOOK_RESET_SUSPENSION,
-    HOOK_GET_DOOR_ANGLE_OPEN_RATIO,
-    HOOK_IS_DOOR_CLOSED,
-    HOOK_IS_DOOR_MISSING,
-    HOOK_IS_DOOR_READY,
-    HOOK_IS_DOOR_FULLY_OPEN,
-    HOOK_IS_DOOR_READY_U32,
-    HOOK_IS_DOOR_FULLY_OPEN_U32,
-    HOOK_IS_DOOR_CLOSED_U32,
-    HOOK_IS_DOOR_MISSING_U32,
-    HOOK_GET_DOOR_ANGLE_OPEN_RATIO_U32,
-    HOOK_IS_OPEN_TOP_CAR,
-    HOOK_FIND_WHEEL_WIDTH,
-    HOOK_FIX_TYRE,
-    HOOK_TELEPORT,
-    HOOK_QUAD_GET_RIDE_ANIM_DATA,
-    HOOK_MONSTER_SET_UP_WHEEL_COL_MODEL,
-    HOOK_MONSTER_BURST_TYRE,
+    HOOK_AUTOMOBILE_SET_UP_WHEEL_COL_MODEL,
+    HOOK_AUTOMOBILE_CLEAR_HELI_ORIENTATION,
+    HOOK_AUTOMOBILE_SET_HELI_ORIENTATION,
+    HOOK_AUTOMOBILE_IS_ROOM_FOR_PED_TO_LEAVE_CAR,
+    HOOK_AUTOMOBILE_KNOCK_PED_OUT_CAR,
+    HOOK_AUTOMOBILE_GET_NUM_CONTACT_WHEELS,
+    HOOK_AUTOMOBILE_GET_ALL_WHEELS_OFF_GROUND,
+    HOOK_AUTOMOBILE_GET_HEIGHT_ABOVE_ROAD,
+    HOOK_AUTOMOBILE_SET_ALL_TAXI_LIGHTS,
+    HOOK_AUTOMOBILE_SET_TAXI_LIGHT,
+    HOOK_AUTOMOBILE_IS_COMPONENT_PRESENT,
+    HOOK_AUTOMOBILE_REDUCE_HORN_COUNTER,
+    HOOK_AUTOMOBILE_REMOVE_REFS_TO_VEHICLE,
+    HOOK_AUTOMOBILE_RESET_SUSPENSION,
+    HOOK_AUTOMOBILE_GET_DOOR_ANGLE_OPEN_RATIO,
+    HOOK_AUTOMOBILE_IS_DOOR_CLOSED,
+    HOOK_AUTOMOBILE_IS_DOOR_MISSING,
+    HOOK_AUTOMOBILE_IS_DOOR_READY,
+    HOOK_AUTOMOBILE_IS_DOOR_FULLY_OPEN,
+    HOOK_AUTOMOBILE_IS_DOOR_READY_U32,
+    HOOK_AUTOMOBILE_IS_DOOR_FULLY_OPEN_U32,
+    HOOK_AUTOMOBILE_IS_DOOR_CLOSED_U32,
+    HOOK_AUTOMOBILE_IS_DOOR_MISSING_U32,
+    HOOK_AUTOMOBILE_GET_DOOR_ANGLE_OPEN_RATIO_U32,
+    HOOK_AUTOMOBILE_IS_OPEN_TOP_CAR,
+    HOOK_AUTOMOBILE_FIND_WHEEL_WIDTH,
+    HOOK_AUTOMOBILE_FIX_TYRE,
+    HOOK_AUTOMOBILE_TELEPORT,
+    HOOK_QUAD_BIKE_GET_RIDE_ANIM_DATA,
+    HOOK_MONSTER_TRUCK_SET_UP_WHEEL_COL_MODEL,
+    HOOK_MONSTER_TRUCK_BURST_TYRE,
 ];
-
-/// This module's globals (replace with a `sa_core::globals! { list GLOBALS; ... }` block when it gets some).
-pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];

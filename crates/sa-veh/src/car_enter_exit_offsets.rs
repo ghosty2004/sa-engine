@@ -1,4 +1,4 @@
-//! `CCarEnterExit::SetAnimOffsetForEnterOrExitVehicle` (STD-6, batch `std6-veh-1`). Ported from the
+//! `CCarEnterExit::SetAnimOffsetForEnterOrExitVehicle`. Ported from the
 //! 1.0 US bytes (0x64F860); gta-reversed `CarEnterExit.cpp` as reading aid (it zeroes the offsets of
 //! empty sequences; the bytes leave them unchanged).
 
@@ -14,8 +14,6 @@ use sa_core::bindings::get_animation_block_index;
 use sa_core::bindings::anim_get_anim_association as get_anim_association;
 use sa_stream::bindings::streaming_request_model as request_model;
 
-/// `CCarEnterExit::ms_bPedOffsetsCalculated` and the offset vectors: get-up, quick dragged out, bed L,
-/// bed R, desk, chair.
 const CALCULATED: usize = 0xC18C20;
 const GET_UP: usize = 0xC18C3C;
 const QUICK_DRAGGED: usize = 0xC18C48;
@@ -32,13 +30,6 @@ fn first_sequence(group: i32, anim: i32) -> GPtr<u8> {
     seq
 }
 
-/// `CCarEnterExit::SetAnimOffsetForEnterOrExitVehicle()` (0x64F860): once. With the "int_house" and
-/// "int_office" anim blocks streamed in (model ids block + 0x63E7, flags 8) and referenced: the get-up
-/// offset (group 0, anim 0x70) = the first sequence's first key frame translation (+0x14) when it has
-/// frames; the quick-dragged-out offset (-1.841797, -0.3261719, -0.01269531); the bed L / bed R / desk /
-/// chair offsets ((0x54, 0x151), (0x54, 0x154), (0x55, 0x148), (0x54, 0x157)) = last minus first key
-/// frame translation (frame stride 32 with translation, else 20) when there are frames. Then the block
-/// references are released and the flag set.
 #[hook(addr = 0x64F860, conv = cdecl, name = "CCarEnterExit::SetAnimOffsetForEnterOrExitVehicle", expect = "A0 20 8C C1 00 83 EC 0C",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn set_anim_offset_for_enter_or_exit_vehicle() {
@@ -87,5 +78,4 @@ pub fn set_anim_offset_for_enter_or_exit_vehicle() {
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[HOOK_SET_ANIM_OFFSET_FOR_ENTER_OR_EXIT_VEHICLE];
 
-/// No globals.
 pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];

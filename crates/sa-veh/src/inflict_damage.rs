@@ -1,4 +1,4 @@
-//! FRONTIER-2 (batch `frontier2-1`): `CVehicle::InflictDamage` (0x6D7C90), the frontier's most-called direct callee
+//! `CVehicle::InflictDamage` (0x6D7C90), the frontier's most-called direct callee
 //! (17 callers), reached by the crossing scenario. Ported from the 1.0 US bytes; gta-reversed differs, the bytes are
 //! followed: the tyre-burst chance table has no entry for the sawn-off and SPAS (0), a bike rider's chance is capped
 //! at 1 only when it is above 1, and the copbike exception applies to non-bike riders.
@@ -25,31 +25,20 @@ use crate::common::*;
 use sa_core::mem::GPtr;
 
 orig! {
-    /// virtual `CVehicle::BurstTyre(uint8 piece, bool)` (vtable +0xB0)
     fn v_burst_tyre(v: GPtr<u8>, piece: u32, b: u32) -> u8 = thiscall vslot 0xB0 => unported;
-    /// virtual `CVehicle::BlowUpCar(CEntity*, bool)` (vtable +0xA4)
     fn v_blow_up_car(v: GPtr<u8>, damager: GPtr<u8>, b: u32) = thiscall vslot 0xA4 => unported;
 }
 
-/// The player info of the current player (`CWorld::Players[CWorld::PlayerInFocus]`, 0x190 each).
 fn player_info() -> GPtr<u8> {
     g::<u8>(0xB7_CD98 + 0x190 * usize::from(g::<u8>(0xB7_CD74).read()))
 }
 
-/// `CVehicle::InflictDamage(CEntity* damager, eWeaponType weapon, float intensity, CVector coords)` (0x6D7C90,
-/// `ret 0x18`; its SEH handler push runs in the no-CD chunk 0x404CDC).
-///
-/// See the module docs and gta-reversed's reading. The bytes' order: `CanVehicleBeDamaged`; the player's vehicle
-/// takes half the intensity at 100% progress; above 10 against the player (ped or vehicle) on a non-wrecked vehicle
-/// the havoc (+2) and chase value (+1) grow and stat 0x7D by `rand() % 20 + 5`; a non-player ped shooting an
-/// automobile / bike may burst the tyre nearest to `coords` (`rand() & 0x7F < chance`); a player hitting a weak petrol
-/// tank within 0.25 of the gas cap makes the intensity `min(health, 1100)`; helis and planes (not RC) take 0.4 of
-/// non-explosive damage. With health left: the weapon (+0x508) and damager (+0x50C, referenced); a fatal hit zeroes
-/// the health, reports the crime (0xC heli / 0x10 plane / 0x14) for the player and either arms the bomb timer
-/// (explosion: `(rand() & 0x7FF) + 1000`, +0x4E0 = damager) or blows the vehicle up; otherwise the health drops, the
-/// occupants of a player / simple / physics vehicle get `CEventVehicleDamageWeapon` from a ped damager, and an
-/// automobile crossing 250 gets engine status 225 and +0x928 = damager. A law enforcer hit by the player gives wanted
-/// level 1 (no drop).
+/// See the module docs and gta-reversed's reading. With health left: the weapon (+0x508) and
+/// damager (+0x50C, referenced); a fatal hit zeroes the health, reports the crime (0xC heli / 0x10
+/// plane / 0x14) for the player and either arms the bomb timer (explosion: `(rand() & 0x7FF) +
+/// 1000`, +0x4E0 = damager) or blows the vehicle up; otherwise the health drops, the occupants of a
+/// player / simple / physics vehicle get `CEventVehicleDamageWeapon` from a ped damager, and an
+/// automobile crossing 250 gets engine status 225 and +0x928 = damager.
 #[hook(addr = 0x6D7C90, conv = thiscall, name = "CVehicle::InflictDamage", expect = "6A FF E9 45 D0 D2 FF",
        route = "L2", hazards = "heap-writes,stack-residue,entry-protection-read",
        note = "rand at_site 0x6D7D68/0x6D7E3F/0x6D824B; the original reuses its damager / coords argument slots as temporaries; the SEH frame is not reproduced")]

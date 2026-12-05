@@ -1,8 +1,9 @@
-//! WRITER-MVP-C batch `mvpc-veh-1`: vehicle file loaders on the boot/loading path
+//! Vehicle file loaders on the boot/loading path
 //! (`CTrain::ReadAndInterpretTrackFile`). Ported from the 1.0 US bytes (gta-reversed a reading aid
 //! only). Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
+use crate::rdata::{EIGHT, ONE_EIGHTH, THREE, ZERO};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -10,18 +11,14 @@ use sa_math::x87::X87;
 
 use crate::common::{g, rd, wr};
 
-/// the static line buffer the track reader fills (0xB71670)
 const LINE: usize = 0xB71670;
 
 use sa_core::bindings::crt_free;
 use sa_core::bindings::crt_new_821195 as crt_new;
 use sa_world::bindings::vector_ctor_iterator;
 orig! {
-    /// `CFileMgr::LoadFile(const char* path, uint8* buf, int32 size, const char* mode)` (0x538890)
     fn file_load(path: GPtr<u8>, buf: GPtr<u8>, size: i32, mode: u32) -> i32 = cdecl 0x538890 => unported;
-    /// CRT `sscanf` (0x8220AD) with one target
     fn sscanf1(s: u32, fmt: u32, a: GPtr<u8>) -> i32 = cdecl 0x8220AD => unported;
-    /// CRT `sscanf` (0x8220AD) with four targets
     fn sscanf4(s: u32, fmt: u32, a: GPtr<u8>, b: GPtr<u8>, c: GPtr<u8>, d: GPtr<u8>) -> i32 = cdecl 0x8220AD => unported;
 }
 
@@ -43,24 +40,13 @@ fn read_line(buf: GPtr<u8>, mut pos: i32) -> (i32, i32) {
     (pos + 1, n)
 }
 
-/// `_ftol(v * 8.0f)`, low 16 bits.
 fn coord16(v: f32) -> i16 {
-    X87::from_f32(v).fmul_m(g::<f32>(0x859000).read()).ftol() as u32 as i16
+    X87::from_f32(v).fmul_m(EIGHT.get()).ftol() as u32 as i16
 }
 
-/// `CTrain::ReadAndInterpretTrackFile(const char* filename, CTrainNode** nodes, int32* numNodes,
-/// float* totalLength, int32 skipStations)` (0x6F55D0; SEH frame). When `*nodes` is null: a 0xB530-byte
-/// buffer (`operator new`), `CFileMgr::LoadFile(filename, buf, 0xB530, "rb")`; the first line is copied
-/// into the static line buffer 0xB71670 and terminated; when its first 10 bytes equal `"processed\0"`
-/// (`repe cmpsb`) the next line replaces it. `sscanf("%d", numNodes)`, `operator new(n * 10)` and the
-/// `CTrainNode` constructor (0x6F5370) through the vector-constructor iterator (null when the allocation
-/// fails) into `*nodes`. Each of the `*numNodes` (re-read per iteration) lines is copied into the line
-/// buffer without a terminator (the tail of a longer previous line stays) and parsed with
-/// `"%f %f %f %d"`; x, y, z are stored as `_ftol(v * 8)` (i16 +0, +2, +4); unless `skipStations`, a
-/// non-zero station flag appends the float position to the station array starting at 0x8D48F8 (per
-/// call). The buffer is freed. Always: the total length from 0.0: for each node `+6 = _ftol(total * 3)`
-/// (i16), then `total += sqrt(dx*dx + dy*dy)` with `d = node - next` (`next = (i + 1) % n`, coordinates
-/// `i16 * 0.125`, x87); `*totalLength = total` (0.0 without nodes).
+/// Always: the total length from 0.0: for each node `+6 = _ftol(total * 3)` (i16), then `total +=
+/// sqrt(dx*dx + dy*dy)` with `d = node - next` (`next = (i + 1) % n`, coordinates `i16 * 0.125`,
+/// x87); `*totalLength = total` (0.0 without nodes).
 #[hook(addr = 0x6F55D0, conv = cdecl, name = "CTrain::ReadAndInterpretTrackFile", expect = "64 A1 00 00 00 00 6A FF",
        route = "split", hazards = "heap-writes,uninit-locals", recs = "grove-walk",
        note = "file read (tracks*.dat); the station flag local is uninitialised when sscanf matches fewer than 4 fields")]
@@ -107,11 +93,11 @@ pub fn read_and_interpret_track_file(filename: GPtr<u8>, nodes: GPtr<u8>, count:
         }
         crt_free(buf);
     }
-    let mut total = X87::from_f32(g::<f32>(0x858B50).read());
+    let mut total = X87::from_f32(ZERO.get());
     let n = rd::<i32>(count, 0);
     if n > 0 {
-        let k3 = g::<f32>(0x858B3C).read();
-        let k8 = g::<f32>(0x858C48).read();
+        let k3 = THREE.get();
+        let k8 = ONE_EIGHTH.get();
         let mut i = 0i32;
         loop {
             let arr = rd::<GPtr<u8>>(nodes, 0);

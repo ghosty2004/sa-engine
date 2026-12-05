@@ -2,6 +2,7 @@
 //! the ground shadow. Ported from the 1.0 US bytes (not reversed in gta-reversed); every x87 sequence in
 //! the original order, values the original keeps on the FPU stack kept as full-width [`X87`]s.
 
+use crate::rdata::{FIVE, HALF, ONE, ONE_HUNDRED, ONE_HUNDRED_TWENTY_EIGHT, THREE, TWENTY, TWO_HUNDRED, TWO_HUNDRED_FIFTY_FIVE, ZERO, ZERO_POINT_04, ZERO_POINT_1, ZERO_POINT_15};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -19,10 +20,10 @@ use sa_world::bindings::rw_im3d_transform;
 use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise as normalise;
 
-/// `TempBufferVerticesStored` / `TempBufferIndicesStored`.
+/// / `TempBufferIndicesStored`.
 const NUM_VERTS: usize = 0xC4B950;
 const NUM_IDX: usize = 0xC4B954;
-/// `TempBufferRenderIndexList` (u16) / `TempVertexBuffer` (36-byte `RxObjSpace3DVertex`).
+/// (u16) / `TempVertexBuffer` (36-byte `RxObjSpace3DVertex`).
 const IDX_BUF: usize = 0xC4B958;
 const VERT_BUF: usize = 0xC4D958;
 
@@ -32,29 +33,20 @@ fn v3(p: &mut [f32; 3]) -> GPtr<CVector> {
 
 use sa_core::field::ptr_of as p8;
 
-/// `TheCamera.GetPosition()`.
 fn cam_pos() -> GPtr<f32> {
     let m = g::<GPtr<u8>>(0xB6F03C).read();
     if m.is_null() { GPtr::from_addr(0xB6F02C) } else { m.byte_add(0x30).cast() }
 }
 
-/// `CHeli::SearchLightCone(int32 id, CVector origin, CVector target, float targetRadius, float power,
-/// uint8, bool drawShadow, CVector* outTarget, CVector* outSide1, CVector* outSide2, bool, float
-/// baseRadius, float, float, float)` (0x6C58E0).
-///
-/// `dir = normalised(target - origin)`; a line-of-sight test from origin to `target + dir*3` (buildings
-/// only) moves the target to the hit point. The corona at `origin` uses `d = max(dir . normalised(cam -
-/// origin), 0)`: size `20 d^6`, alpha `ftol(255 d^6)`. Then 41 steps `i = 0..=40` (angle `i * pi/20`):
-/// the near vertex `P = origin + (R sin + U cos) * baseRadius` and the far ray end `E = origin + dir*100
-/// + (R sin + U cos) * targetRadius` (`R = norm(dir x Z)`, `U = norm(R x dir)`), the far vertex the
-/// point of `P->E` at `target.z` clamped to 100 from `P`; hit points 20 / 30 kept unclamped. Per vertex
-/// `w = (|normalised(P - origin) . camdir|)^2` (the maximum tracked), alpha `0.15 * 0x8D12C0 + 0.1` near
-/// and 0 far; indices `(n, n+3, n+1)` and, when `baseRadius > 0`, `(n, n+2, n+3)` (not on the last
-/// step). Colours `v = w * alpha / max`: `(r << 16) | (r << 8) | a`, `r = ftol(200 v)`, `a = ftol(255 v)`
-/// (low bytes; the original's byte order kept). Outputs `*outTarget = target`, `*outSide1 = hit20 -
-/// target`, `*outSide2 = hit30 - target`. With `drawShadow`: when both side vectors (x1.2, xy) are
-/// shorter than 100 and the target lies within 25 (xy) of the camera, a type-2 shadow (texture
-/// 0xC403F4) at `target + (0, 0, 5)`.
+/// ; a line-of-sight test from origin to `target + dir*3` (buildings only) moves the target to the
+/// hit point. The corona at `origin` uses `d = max(dir . normalised(cam - origin), 0)`: size `20
+/// d^6`, alpha `ftol(255 d^6)`. Then 41 steps `i = 0..=40` (angle `i * pi/20`): the near vertex `P
+/// = origin + (R sin + U cos) * baseRadius` and the far ray end `E = origin + dir*100 + (R sin + U
+/// cos) * targetRadius` (`R = norm(dir x Z)`, `U = norm(R x dir)`), the far vertex the point of
+/// `P->E` at `target.z` clamped to 100 from `P`; hit points 20 / 30 kept unclamped. Colours `v = w
+/// * alpha / max`: `(r << 16) | (r << 8) | a`, `r = ftol(200 v)`, `a = ftol(255 v)` (low bytes; the
+/// original's byte order kept). Outputs `*outTarget = target`, `*outSide1 = hit20 - target`,
+/// `*outSide2 = hit30 - target`.
 #[hook(addr = 0x6C58E0, conv = cdecl, name = "CHeli::SearchLightCone", expect = "81 EC 24 04 00 00",
        route = "L2", hazards = "x87-transcendental",
        note = "fsin/fcos per step and fsqrt; writes TempBufferVertices/Indices (0xC4D958/0xC4B958)")]
@@ -67,9 +59,9 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
     // dir = normalised(target - origin)
     let mut dir = [f32_of(x(tx).fsub_m(ox)), f32_of(x(ty).fsub_m(oy)), f32_of(x(tz).fsub_m(oz))];
     normalise(GPtr::<sa_math::vector::CVector>::cast::<[f32;3]>(v3(&mut dir)));
-    let a = x(dir[0]).fmul_m(3.0);
-    let b = x(dir[1]).fmul_m(3.0);
-    let c = f32_of(x(dir[2]).fmul_m(3.0));
+    let a = x(dir[0]).fmul_m(THREE.get());
+    let b = x(dir[1]).fmul_m(THREE.get());
+    let c = f32_of(x(dir[2]).fmul_m(THREE.get()));
     t[0] = f32_of(a.fadd_m(t[0]));
     t[1] = f32_of(b.fadd_m(t[1]));
     t[2] = f32_of(x(c).fadd_m(t[2]));
@@ -80,9 +72,9 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
         t = [f32::from_bits(cp[0]), f32::from_bits(cp[1]), f32::from_bits(cp[2])];
     }
     // far centre: origin + dir * 100
-    let a = x(dir[0]).fmul_m(100.0);
-    let b = x(dir[1]).fmul_m(100.0);
-    let c = f32_of(x(dir[2]).fmul_m(100.0));
+    let a = x(dir[0]).fmul_m(ONE_HUNDRED.get());
+    let b = x(dir[1]).fmul_m(ONE_HUNDRED.get());
+    let c = f32_of(x(dir[2]).fmul_m(ONE_HUNDRED.get()));
     let far = [f32_of(a.fadd_m(o[0])), f32_of(b.fadd_m(o[1])), f32_of(x(c).fadd_m(o[2]))];
     let cam = cam_pos();
     let mut cd = [
@@ -92,16 +84,16 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
     ];
     normalise(GPtr::<sa_math::vector::CVector>::cast::<[f32;3]>(v3(&mut cd)));
     let mut dot = x(cd[0]).fmul_m(dir[0]).fadd(x(cd[1]).fmul_m(dir[1])).fadd(x(cd[2]).fmul_m(dir[2]));
-    if !dot.fcom(x(0.0)).test_parity(0x05) {
-        dot = x(0.0);
+    if !dot.fcom(x(ZERO.get())).test_parity(0x05) {
+        dot = x(ZERO.get());
     }
     let d2 = dot.fmul(dot);
     let d3 = d2.fmul(dot);
     let d4 = d3.fmul(dot);
     let d5 = d4.fmul(dot);
     let d6 = dot.fmul(d5);
-    let size = f32_of(x(20.0).fmul(d6));
-    let alpha = ftol32(d6.fmul_m(255.0)) as u32;
+    let size = f32_of(x(TWENTY.get()).fmul(d6));
+    let alpha = ftol32(d6.fmul_m(TWO_HUNDRED_FIFTY_FIVE.get())) as u32;
     register_corona(id, GPtr::NULL, 0xC8, 0xC8, 0xFF, alpha, p8(&mut o), f32::from_bits(size.to_bits()).to_bits(), f32::from_bits(100f32.to_bits()).to_bits(), 0, 0, 1, 0, 0, f32::from_bits(0).to_bits(),
                     0, f32::from_bits(1.5f32.to_bits()).to_bits(), 0, f32::from_bits(15f32.to_bits()).to_bits(), 0, 0);
 
@@ -115,7 +107,7 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
     let mut h20 = [0f32; 3];
     let mut h30 = [0f32; 3];
     let pi20 = f32::from_bits(0x3E20_D97C);
-    let base_pos = x(base_radius).fcom(x(0.0));
+    let base_pos = x(base_radius).fcom(x(ZERO.get()));
     for i in 0..=40i32 {
         let mut z = [0f32, 0.0, 1.0];
         let mut r = [0f32; 3];
@@ -184,13 +176,13 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
         if !len.fcom(x(100.0)).test_any(0x41) {
             let mut n = [f32_of(dx), f32_of(dy), f32_of(dz)];
             normalise(GPtr::<sa_math::vector::CVector>::cast::<[f32;3]>(v3(&mut n)));
-            let a = x(n[0]).fmul_m(100.0);
-            let b = x(n[1]).fmul_m(100.0);
-            let c = f32_of(x(n[2]).fmul_m(100.0));
+            let a = x(n[0]).fmul_m(ONE_HUNDRED.get());
+            let b = x(n[1]).fmul_m(ONE_HUNDRED.get());
+            let c = f32_of(x(n[2]).fmul_m(ONE_HUNDRED.get()));
             h = [f32_of(a.fadd_m(px)), f32_of(b.fadd_m(py)), f32_of(x(c).fadd_m(pz))];
         }
-        let near_alpha = f32_of(x(g::<f32>(0x8D12C0).read()).fmul_m(f32::from_bits(0x3E19_999A))
-            .fadd_m(f32::from_bits(0x3DCC_CCCD)));
+        let near_alpha = f32_of(x(g::<f32>(0x8D12C0).read()).fmul_m(ZERO_POINT_15.get())
+            .fadd_m(ZERO_POINT_1.get()));
         let nv = nv_g.read() as usize;
         let vb = GPtr::<f32>::from_addr(VERT_BUF + nv * 0x24);
         vb.write(px);
@@ -202,7 +194,7 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
         let mut v = [f32_of(x(px).fsub_m(o[0])), f32_of(x(py).fsub_m(o[1])), f32_of(x(pz).fsub_m(o[2]))];
         normalise(GPtr::<sa_math::vector::CVector>::cast::<[f32;3]>(v3(&mut v)));
         let mut d = x(v[0]).fmul_m(cd[0]).fadd(x(v[2]).fmul_m(cd[2])).fadd(x(v[1]).fmul_m(cd[1]));
-        if !d.fcom(x(0.0)).test_parity(0x05) {
+        if !d.fcom(x(ZERO.get())).test_parity(0x05) {
             d = d.fchs();
         }
         let w = d.fmul(d);
@@ -236,8 +228,8 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
         let inv = x(1.0).fdiv_m(maxv);
         for j in 0..nv {
             let v = x(wv[j]).fmul_m(av[j]).fmul(inv);
-            let r = (ftol32(x(200.0).fmul(v)) as u32) & 0xFF;
-            let a = (ftol32(v.fmul_m(255.0)) as u32) & 0xFF;
+            let r = (ftol32(x(TWO_HUNDRED.get()).fmul(v)) as u32) & 0xFF;
+            let a = (ftol32(v.fmul_m(TWO_HUNDRED_FIFTY_FIVE.get())) as u32) & 0xFF;
             GPtr::<u32>::from_addr(VERT_BUF + j * 0x24 + 0x18).write((((r << 8) | r) << 8) | a);
         }
     }
@@ -262,9 +254,8 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
     shadow_part(t, s1, s2, power);
 }
 
-/// The `drawShadow` tail of `SearchLightCone`.
 fn shadow_part(t: [f32; 3], s1: [f32; 3], s2: [f32; 3], power: f32) {
-    let mut pos = [t[0], t[1], f32_of(x(t[2]).fadd_m(5.0))];
+    let mut pos = [t[0], t[1], f32_of(x(t[2]).fadd_m(FIVE.get()))];
     let k = f32::from_bits(0x3F99_999A);
     let bx = f32_of(x(s1[0]).fmul_m(k));
     let by = f32_of(x(s1[1]).fmul_m(k));
@@ -283,13 +274,12 @@ fn shadow_part(t: [f32; 3], s1: [f32; 3], s2: [f32; 3], power: f32) {
     if !len.fcom(x(25.0)).test_any(0x41) {
         return;
     }
-    let v: X87 = len.fmul_m(f32::from_bits(0x3D23_D70A)).fsubr_m(1.0).fmul_m(power).fmul_m(0.5);
-    let r = (ftol32(x(200.0).fmul(v)) as u32) & 0xFF;
-    let blue = ftol32(x(255.0).fmul(v)) as u32;
-    let intensity = ftol32(v.fmul_m(128.0)) as u32;
+    let v: X87 = len.fmul_m(ZERO_POINT_04.get()).fsubr_m(ONE.get()).fmul_m(power).fmul_m(HALF.get());
+    let r = (ftol32(x(TWO_HUNDRED.get()).fmul(v)) as u32) & 0xFF;
+    let blue = ftol32(x(TWO_HUNDRED_FIFTY_FIVE.get()).fmul(v)) as u32;
+    let intensity = ftol32(v.fmul_m(ONE_HUNDRED_TWENTY_EIGHT.get())) as u32;
     store_shadow_to_be_rendered(2, GPtr::from_addr((g::<u32>(0xC403F4).read()) as usize), p8(&mut pos), bx.to_bits(), by.to_bits(), cx.to_bits(),
                                 cy.to_bits(), intensity, r, r, blue, 15f32.to_bits(), 1, 1f32.to_bits(), GPtr::NULL, 0);
 }
 
-/// Hooks of this module.
 pub const HOOKS: &[HookReg] = &[HOOK_SEARCH_LIGHT_CONE];

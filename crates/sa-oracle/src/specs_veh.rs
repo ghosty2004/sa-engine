@@ -22,7 +22,7 @@ use crate::mspec::*;
 use crate::specs::{ExpRet, RetKind::*, Spec};
 use sa_core::abi::{PRESERVE_ECX, PRESERVE_EDX};
 use sa_core::mem::GPtr;
-use sa_veh::{enterexit, heli, vehicle_misc_queries};
+use sa_veh::{enterexit, vehicle_misc_queries};
 
 /// Guest address of region `r` of a spec with regions of `words` dwords (the `B::layout` rule).
 fn g_addr(words: &[usize], r: usize) -> u32 {
@@ -101,7 +101,7 @@ fn gear_rust(c: &mut Ctx) -> ExpRet {
         img.add(field).cast::<u64>().write_unaligned(h);
         img.add(field + 4).cast::<u64>().write_unaligned(f);
         let this = img.wrapping_sub(GEAR_BASE as usize).add(0x10);
-        heli::set_gear_up(GPtr::from_raw(this));
+        sa_veh::views::Plane::set_gear_up_port(GPtr::<u8>::from_raw(this).into());
         let mut out = [0u8; SCRATCH_LEN];
         core::ptr::copy_nonoverlapping(img, out.as_mut_ptr(), SCRATCH_LEN);
         out[field..field + 12].copy_from_slice(&c.mem[field..field + 12]);
@@ -132,7 +132,7 @@ fn tyre_rust(c: &mut Ctx) -> ExpRet {
     }
     veh[0x14..0x1C].copy_from_slice(&(mat.as_mut_ptr().addr() as u64).to_le_bytes());
     veh[0x590..0x594].copy_from_slice(&c.u(0, 6).to_le_bytes());
-    let r = vehicle_misc_queries::vehicle_find_tyre_nearest_point(GPtr::from_raw(veh.as_mut_ptr()), c.f(1), c.f(2));
+    let r = vehicle_misc_queries::vehicle_find_tyre_nearest_point(GPtr::<u8>::from_raw(veh.as_mut_ptr()).into(), c.f(1), c.f(2));
     ExpRet::Eax(r as u32)
 }
 

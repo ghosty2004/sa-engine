@@ -1,9 +1,12 @@
-//! FRONTIER-2 (batch `frontier2-1`): `CAutomobile::UpdateMovingCollision` (0x6A1460, user-hit at the level crossing),
+//! `CAutomobile::UpdateMovingCollision` (0x6A1460, user-hit at the level crossing),
 //! `CVehicle::GetSpecialColModel` (0x6DF3D0) and the vertex compression it uses (0x536E90). Ported from the 1.0 US
-//! bytes; FRONTIER-2 turn 9 (batch `frontier2-b21`): `CAutomobile::AddMovingCollisionSpeed` (0x6A1ED0). gta-reversed
+//! bytes; `CAutomobile::AddMovingCollisionSpeed` (0x6A1ED0). gta-reversed
 //! differs in the dumper test (the bytes check the vehicle subclass +0x594 == 1) and reads
 //! the pad's up/down only once per step; the bytes call `GetCarGunUpDown` again for the clamp and are followed.
 
+use crate::rdata::{ZERO_POINT_0006};
+use sa_core::views::{MatrixLink};
+use crate::views::{Automobile};
 use sa_core::abi::HookReg;
 use sa_core::bindings::cross_product;
 use sa_core::field::ptr_of as vp;
@@ -23,22 +26,16 @@ use sa_core::mem::GPtr;
 use sa_stream::bindings::ped_is_player;
 
 orig! {
-    /// `CCollision::RemoveTrianglePlanes(CColModel*)` (0x4185A0)
     fn remove_triangle_planes(cm: GPtr<u8>) = cdecl 0x4185A0 => unported;
-    /// `CColModel::AllocateData()` (0x40F810)
     fn col_model_allocate_data(cm: GPtr<u8>) = thiscall 0x40F810 => unported;
-    /// `CColModel::operator=(const CColModel&)` (0x40F7C0)
     fn col_model_assign(cm: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> = thiscall 0x40F7C0 => unported;
-    /// the vertex compression 0x536E90 (`CompressedVector = CVector * 128`, `_ftol` each)
     fn compress_vector_o(dst: GPtr<u8>, src: GPtr<u8>) = cdecl 0x536E90 => compress_vector;
 }
 
-/// `CVehicle::m_aSpecialColVehicle[4]`, `m_aSpecialColModel[4]` (0x30 each), the per-slot hydraulic data (0x28 each).
 const SPECIAL_VEHICLES: usize = 0xC1_CC08;
 const SPECIAL_MODELS: usize = 0xC1_CC78;
 const SPECIAL_HYDRAULICS: usize = 0xC1_CB68;
 
-/// 0x536E90 (cdecl): `dst[k] = (int16)ftol(src[k] * [0x858BF4])` for x, y, z.
 #[hook(addr = 0x536E90, conv = cdecl, name = "FUN_00536e90", expect = "56 8B 74 24 0C D9 06 57",
        route = "L2", hazards = "none")]
 pub fn compress_vector(dst: GPtr<u8>, src: GPtr<u8>) {
@@ -47,11 +44,10 @@ pub fn compress_vector(dst: GPtr<u8>, src: GPtr<u8>) {
     }
 }
 
-/// `CVehicle::GetSpecialColModel()` (0x6DF3D0; its first read runs in the no-CD chunk 0x40A411). The vehicle's slot
-/// (+0x48B, signed) when it still holds the vehicle: true. Else the first free of the four slots: the vehicle takes
-/// it (flag 0x4000000 at +0x40, a registered reference), the slot's col model loses its triangle planes, gets its data
-/// allocated once and becomes a copy of the model's; the slot's hydraulic data is reset (100.0, then four zeros).
-/// No free slot: false.
+/// Else the first free of the four slots: the vehicle takes it (flag 0x4000000 at +0x40, a
+/// registered reference), the slot's col model loses its triangle planes, gets its data allocated
+/// once and becomes a copy of the model's; the slot's hydraulic data is reset (100.0, then four
+/// zeros).
 #[hook(addr = 0x6DF3D0, conv = thiscall, name = "CVehicle::GetSpecialColModel", expect = "56 8B F1 90 E9 38 B0 D2 FF",
        route = "L2", hazards = "heap-writes")]
 pub fn get_special_col_model(this: GPtr<u8>) -> u8 {
@@ -82,27 +78,18 @@ pub fn get_special_col_model(this: GPtr<u8>) -> u8 {
     1
 }
 
-/// `float(v) * ts * mult * [0x858B88]`, `_ftol`, as int16 (the pad step of the moving part).
 fn pad_step(v: i16, ts: f32, mult: f32) -> i16 {
     ftol32(xi(i32::from(v)).fmul_m(ts).fmul_m(mult).fmul_m(gf(0x85_8B88))) as i16
 }
 
-/// The models with a moving part: packer 0x1BB, dozer 0x1E6, dumper 0x196, cement truck 0x20C, andromada 0x250,
-/// fire-truck ladder 0x220 (status test only), forklift 0x212.
 fn has_misc(m: u16) -> bool {
     matches!(m, 0x1BB | 0x1E6 | 0x196 | 0x20C | 0x250 | 0x212)
 }
 
-/// `CAutomobile::UpdateMovingCollision(float angle)` (0x6A1460, `ret 4`).
-///
-/// See the module docs and gta-reversed's reading; the bytes' order: the previous angle (+0x86E) is copied for the
-/// moving-part models; a non-player vehicle needs to be a mission vehicle with `angle >= 0` and a moving-part model, a
-/// player's needs its driver to be the player outside the game-state hold (its pad is used). The cement truck and the
-/// ladder only step their angle (+0x86C) and return false. The others need a special col model (0x6DF3D0); a negative
-/// angle without a pad push beyond 10 returns false; the angle comes from `angle * [0x8D314C]` or the pad (clamped to
-/// 0 below and to `[0x8D314C]` above); the part's rotation (or the forklift's translation) moves every triangle vertex
-/// and sphere of surface 0x41 of the model's col data into the special one, the triangle planes are rebuilt, the
-/// special box grows in z to the moved part; true.
+/// See the module docs and gta-reversed's reading; the bytes' order: the previous angle (+0x86E) is
+/// copied for the moving-part models; a non-player vehicle needs to be a mission vehicle with
+/// `angle >= 0` and a moving-part model, a player's needs its driver to be the player outside the
+/// game-state hold (its pad is used).
 #[hook(addr = 0x6A1460, conv = thiscall, name = "CAutomobile::UpdateMovingCollision", expect = "6A FF 68 A8 7E 84 00 64",
        route = "L2", hazards = "heap-writes,uninit-locals",
        note = "the component position of a model without a moving part is the original's uninitialised local (zero here); the SEH frame is not reproduced")]
@@ -315,87 +302,86 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
     1
 }
 
-/// `CAutomobile::AddMovingCollisionSpeed(CVector& point)` (0x6A1ED0, thiscall, `ret 8`, the result
-/// in the hidden return slot, EAX = it): the speed a moving part adds at `point`. Zero unless the
-/// vehicle is the player's (status 0), status 9, or a mission vehicle (+0x4A4 == 2) whose part angle
-/// (u16 +0x86C) or previous angle (+0x86E) is non-zero, and zero when the angle moved more than 100
-/// in one frame. The forklift (530) lifts along its up axis at `(a - b) / ts * 0.0006 * 2`; the
-/// Dumper (406) / Dozer (486) / Andromada (592) with their part frame turn about the right axis at
-/// `(a - b) / ts * k` (k = 0.0002 / 0.0002 / 0.00015) around the frame position, the Packer (443)
-/// at -0.0001 around (0, 0, 2): `CrossProduct(M * (w, 0, 0), point - M * centre)`.
-#[hook(addr = 0x6A1ED0, conv = thiscall, name = "CAutomobile::AddMovingCollisionSpeed", expect = "83 EC 44 56 8B F1",
-       this = "CAutomobile", route = "L2", hazards = "none")]
-pub fn automobile_add_moving_collision_speed(this: GPtr<u8>, out: GPtr<u8>, point: GPtr<u8>) -> GPtr<u8> {
-    let zero = |out: GPtr<u8>| {
+#[hook]
+impl Automobile {
+    /// The forklift (530) lifts along its up axis at `(a - b) / ts * 0.0006 * 2`; the Dumper (406)
+    /// / Dozer (486) / Andromada (592) with their part frame turn about the right axis at `(a - b)
+    /// / ts * k` (k = 0.0002 / 0.0002 / 0.00015) around the frame position, the Packer (443) at
+    /// -0.0001 around (0, 0, 2): `CrossProduct(M * (w, 0, 0), point - M * centre)`.
+    #[hook(addr = 0x6A1ED0, conv = thiscall, name = "CAutomobile::AddMovingCollisionSpeed", expect = "83 EC 44 56 8B F1",
+           this = "CAutomobile", route = "L2", hazards = "none")]
+    pub fn add_moving_collision_speed(self, out: GPtr<u8>, point: GPtr<u8>) -> GPtr<u8> {
+        let zero = |out: GPtr<u8>| {
+            for o in [0isize, 4, 8] {
+                wr::<u32>(out, o, 0);
+            }
+            out
+        };
+        let status = self.info().status().get();
+        if status != 0 && status != 9 {
+            if self.created_by().read() != 2 {
+                return zero(out);
+            }
+            if self.misc_component_angle().read() == 0 && self.misc_component_angle_prev().read() == 0 {
+                return zero(out);
+            }
+        }
+        let a = i32::from(self.misc_component_angle().read());
+        let b = i32::from(self.misc_component_angle_prev().read());
+        let d = a - b;
+        if !(-100..=100).contains(&d) {
+            return zero(out);
+        }
+        let model = self.model_index().read() as i16;
+        let mut speed = 0u32;
+        let mut centre = [0u32; 3];
+        let frame_pos = |fr: GPtr<u8>| [rd::<u32>(fr, 0x40), rd::<u32>(fr, 0x44), rd::<u32>(fr, 0x48)];
+        if model == 0x196 && !self.car_nodes().at(22).read().is_null() {
+            speed = 0x3951_B717;
+            centre = frame_pos(self.car_nodes().at(22).read());
+        } else if model == 0x1BB {
+            speed = 0xB8D1_B717;
+            centre = [g::<u32>(0x8D3174).read(), g::<u32>(0x8D3178).read(), g::<u32>(0x8D317C).read()];
+        } else if model == 0x1E6 && !self.car_nodes().at(20).read().is_null() {
+            speed = 0x3951_B717;
+            centre = frame_pos(self.car_nodes().at(20).read());
+        } else if model == 0x250 && !self.car_nodes().at(24).read().is_null() {
+            speed = 0x391D_4952;
+            centre = frame_pos(self.car_nodes().at(24).read());
+        }
+        // fild a; fisub b; fdiv ts
+        let rate = || X87::from_i32(a).fsub(X87::from_i32(b)).fdiv_m(TIME_STEP.get());
+        if model == 0x212 {
+            let up = GPtr::<u8>::from(self.matrix().read()).byte_add(0x20);
+            let t = rate().fmul_m(ZERO_POINT_0006.get()).fmul_m(g::<f32>(0x8D31C0).read());
+            for o in [0isize, 4, 8] {
+                wr::<f32>(out, o, f32_of(t.fmul_m(rd::<f32>(up, o))));
+            }
+            return out;
+        }
+        if speed == 0 {
+            return zero(out);
+        }
+        let m: MatrixLink = self.matrix().get();
+        let mut w = [f32_of(rate().fmul_m(f32::from_bits(speed))), 0.0f32, 0.0f32];
+        let mut tmp = [0f32; 3];
+        let r = multiply3x3(vp(&mut tmp), m.into(), vp(&mut w));
+        let rot = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
+        let mut rot = rot;
+        let mut c = centre.map(f32::from_bits);
+        let mut tmp2 = [0f32; 3];
+        let rc = multiply3x3(vp(&mut tmp2), m.into(), vp(&mut c));
+        let mut d = [0f32; 3];
+        for (i, o) in [0isize, 4, 8].into_iter().enumerate() {
+            d[i] = f32_of(x(rd::<f32>(point, o)).fsub_m(rd::<f32>(rc, o)));
+        }
+        let mut tmp3 = [0f32; 3];
+        let res = cross_product(vp(&mut tmp3), vp(&mut rot), vp(&mut d));
         for o in [0isize, 4, 8] {
-            wr::<u32>(out, o, 0);
+            wr::<u32>(out, o, rd::<u32>(res, o));
         }
         out
-    };
-    let status = rd::<u8>(this, 0x36) >> 3;
-    if status != 0 && status != 9 {
-        if rd::<u8>(this, 0x4A4) != 2 {
-            return zero(out);
-        }
-        if rd::<u16>(this, 0x86C) == 0 && rd::<u16>(this, 0x86E) == 0 {
-            return zero(out);
-        }
     }
-    let a = i32::from(rd::<u16>(this, 0x86C));
-    let b = i32::from(rd::<u16>(this, 0x86E));
-    let d = a - b;
-    if !(-100..=100).contains(&d) {
-        return zero(out);
-    }
-    let model = rd::<i16>(this, 0x22);
-    let mut speed = 0u32;
-    let mut centre = [0u32; 3];
-    let frame_pos = |fr: GPtr<u8>| [rd::<u32>(fr, 0x40), rd::<u32>(fr, 0x44), rd::<u32>(fr, 0x48)];
-    if model == 0x196 && !rd::<GPtr<u8>>(this, 0x6A0).is_null() {
-        speed = 0x3951_B717;
-        centre = frame_pos(rd::<GPtr<u8>>(this, 0x6A0));
-    } else if model == 0x1BB {
-        speed = 0xB8D1_B717;
-        centre = [g::<u32>(0x8D3174).read(), g::<u32>(0x8D3178).read(), g::<u32>(0x8D317C).read()];
-    } else if model == 0x1E6 && !rd::<GPtr<u8>>(this, 0x698).is_null() {
-        speed = 0x3951_B717;
-        centre = frame_pos(rd::<GPtr<u8>>(this, 0x698));
-    } else if model == 0x250 && !rd::<GPtr<u8>>(this, 0x6A8).is_null() {
-        speed = 0x391D_4952;
-        centre = frame_pos(rd::<GPtr<u8>>(this, 0x6A8));
-    }
-    // fild a; fisub b; fdiv ts
-    let rate = || X87::from_i32(a).fsub(X87::from_i32(b)).fdiv_m(TIME_STEP.get());
-    if model == 0x212 {
-        let up = rd::<GPtr<u8>>(this, 0x14).byte_add(0x20);
-        let t = rate().fmul_m(f32::from_bits(0x3A1D_4952)).fmul_m(g::<f32>(0x8D31C0).read());
-        for o in [0isize, 4, 8] {
-            wr::<f32>(out, o, f32_of(t.fmul_m(rd::<f32>(up, o))));
-        }
-        return out;
-    }
-    if speed == 0 {
-        return zero(out);
-    }
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let mut w = [f32_of(rate().fmul_m(f32::from_bits(speed))), 0.0f32, 0.0f32];
-    let mut tmp = [0f32; 3];
-    let r = multiply3x3(vp(&mut tmp), m, vp(&mut w));
-    let rot = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
-    let mut rot = rot;
-    let mut c = centre.map(f32::from_bits);
-    let mut tmp2 = [0f32; 3];
-    let rc = multiply3x3(vp(&mut tmp2), m, vp(&mut c));
-    let mut d = [0f32; 3];
-    for (i, o) in [0isize, 4, 8].into_iter().enumerate() {
-        d[i] = f32_of(x(rd::<f32>(point, o)).fsub_m(rd::<f32>(rc, o)));
-    }
-    let mut tmp3 = [0f32; 3];
-    let res = cross_product(vp(&mut tmp3), vp(&mut rot), vp(&mut d));
-    for o in [0isize, 4, 8] {
-        wr::<u32>(out, o, rd::<u32>(res, o));
-    }
-    out
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_COMPRESS_VECTOR, HOOK_GET_SPECIAL_COL_MODEL, HOOK_UPDATE_MOVING_COLLISION,

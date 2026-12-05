@@ -1,6 +1,7 @@
 //! Train passengers: a random ped near a stopped carriage is sent to board it.
 #![allow(clippy::unreadable_literal)]
 
+use crate::rdata::{ZERO};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -14,25 +15,20 @@ use sa_world::world::common::entity_pos;
 use sa_world::world::cworld::in_vehicle;
 
 orig! {
-    /// `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
-/// `CPools::ms_pPedPool`.
 const PED_POOL: usize = 0xB7_4490;
-/// The task types `ENTER_CAR_AS_DRIVER` (700), `ENTER_CAR_AS_PASSENGER` (701) and the one that keeps a passenger
-/// seated (0x2C3).
+/// The task types `ENTER_CAR_AS_DRIVER` (700), `ENTER_CAR_AS_PASSENGER` (701) and the one that
+/// keeps a passenger seated (0x2C3).
 const ENTER_CAR_AS_DRIVER: i32 = 0x2BC;
 const ENTER_CAR_AS_PASSENGER: i32 = 0x2BD;
 const STAY_IN_TRAIN: i32 = 0x2C3;
 
-/// The ped flag +0x478 bit 18.
 fn flag_478_bit18(ped: GPtr<u8>) -> bool {
     rd::<u32>(ped, 0x478) & 0x4_0000 != 0
 }
 
-/// A pool ped that may become a passenger: a random ped (created by 1) in no group, with no +0x480 owner, not a
-/// cop type (6), on foot, without flag +0x478 bit 18, not in states 0x36..0x38 and not already entering a car as driver.
 fn eligible(ped: GPtr<u8>) -> bool {
     rd::<u8>(ped, 0x484) == 1
         && ped_groups_get_peds_group(ped.addr() as u32) == 0
@@ -44,15 +40,9 @@ fn eligible(ped: GPtr<u8>) -> bool {
         && intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), ENTER_CAR_AS_DRIVER).is_null()
 }
 
-/// `CTrain::AddNearbyPedAsRandomPassenger()` (0x6F8170, thiscall). Nothing while the player is in this carriage or
-/// its primary task (+0x10 of its intelligence) enters it, or when the passenger count (+0x5CB low nibble) has reached
-/// the maximum (high nibble). A passenger still boarding (+0x5CC) stays while its +0x478 bit 18 equals its in-vehicle
-/// bit or it has the 0x2C3 task; otherwise the reference is dropped (a seated random ped of this
-/// carriage removed from the population). Then the nearest eligible ped (by squared horizontal distance below 625;
-/// the pool walked from the last slot) on the carriage's boarding side (+0x5B8 bit 6: the side where `pos . right +
-/// d` is not positive, else not negative, `d = -(carriage pos . right)`) gets a sequence: seek the carriage to the
-/// nearest door's offset in carriage space moved by `-right` (`+right` on the other side), then enter it as driver
-/// (as passenger on the other side); it becomes the boarding passenger and the count goes up.
+/// A passenger still boarding (+0x5CC) stays while its +0x478 bit 18 equals its in-vehicle bit or
+/// it has the 0x2C3 task; otherwise the reference is dropped (a seated random ped of this carriage
+/// removed from the population).
 #[hook(addr = 0x6F8170, conv = thiscall, name = "CTrain::AddNearbyPedAsRandomPassenger", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes")]
 pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
@@ -119,7 +109,7 @@ pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
             continue;
         }
         let side = vector_dot_product(entity_pos(ped), rd::<GPtr<u8>>(this, 0x14)).fadd_m(plane);
-        let zero = x(g::<f32>(0x85_8B50).read());
+        let zero = x(ZERO.get());
         let wrong_side = match other_side {
             0 => gt(side, zero),
             _ => lt(side, zero),

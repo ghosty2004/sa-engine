@@ -1,19 +1,19 @@
-//! PORT-VEH-2 (docs/arch/veh-port.md, second pass): `CHeli` and `CPlane`. Ported from the 1.0 US bytes;
+//! `CHeli` and `CPlane`. Ported from the 1.0 US bytes;
 //! gta-reversed and docs/re/specs/VEH as reading aids.
 
+use crate::rdata::{FIVE, MINUS_ONE_THOUSAND, ONE_HUNDRED_SEVENTY, ONE_OVER_32767, SIX, TWO, ZERO_POINT_02};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr, x, xi};
 
-/// `CHeli*` / `CPlane*`.
+/// / `CPlane*`.
 type Ptr = GPtr<u8>;
 
 use sa_pop::carctrl3::time_ms as now;
 sa_core::globals! {
     list GLOBALS;
-    /// `CHeli::TestForNewRandomHelisTimer`
     pub static TEST_FOR_NEW_RANDOM_HELIS_TIMER @ 0xC1C960: u32 = 0;
 }
 
@@ -53,22 +53,15 @@ pub use crate::bindings::set_component_atomic_alpha;
 pub use sa_world::bindings::fx_get_composite_matrix;
 pub use sa_world::bindings::fx_prt_mult_ctor;
 orig! {
-    /// `CHeli::GenerateHeli(CPed*, bool)` (0x6C6520)
     pub fn generate_heli(ped: GPtr<u8>, police: u32) -> GPtr<u8> = cdecl 0x6C6520 => crate::frontier_b3_veh::heli_generate_heli;
-    /// Virtual slot 0 (`scalar deleting destructor`)
     pub fn entity_vdelete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
-    /// `CAutomobile::OpenDoor(CPed*, int32, eDoors, float, bool)` (0x6A6AE0)
     pub fn automobile_open_door(v: GPtr<u8>, ped: GPtr<u8>, comp: i32, door: i32, ratio: f32, sound: u32) = thiscall 0x6A6AE0 => unported;
-    /// `CVehicle::ProcessWeapons()` (0x6E3950)
     pub fn process_weapons(v: GPtr<u8>) = thiscall 0x6E3950 => crate::vehicle2::process_weapons;
 }
 
-/// `GetCurrentAtomicObjectCB` (0x6A0750), passed to `RwFrameForAllObjects` by address.
 const GET_CURRENT_ATOMIC_OBJECT_CB: u32 = 0x6A_0750;
-/// `g_fxMan`.
 const FX_MAN: usize = 0xA9AE80;
 
-/// `CPlane::Render()` (0x6CAB70): `+0x4D0 = now + 3000`, then (tail jump) `CVehicle::Render`.
 #[hook(addr = 0x6CAB70, conv = thiscall, name = "CPlane::Render", expect = "A1 84 CB B7 00", this = "CPlane")]
 pub fn plane_render(p: Ptr) {
     wr::<u32>(p, 0x4D0, now().wrapping_add(3000));
@@ -100,7 +93,6 @@ fn kill_gun_fx(v: Ptr, off: isize) {
     wr::<u32>(v, off, 0);
 }
 
-/// `FxSystem_c::Kill` of the pointer at `off` when not null, then the pointer is cleared.
 fn kill_fx_at(v: Ptr, off: isize) {
     let fx = rd::<GPtr<u8>>(v, off);
     if !fx.is_null() {
@@ -109,8 +101,6 @@ fn kill_fx_at(v: Ptr, off: isize) {
     }
 }
 
-/// `CHeli::~CHeli()` (0x6C4340): vtable 0x871680; the gun-flash array `+0xA0C` (see `kill_gun_fx`);
-/// `CAEVehicleAudioEntity::Terminate(+0x138)`; `CAutomobile::~CAutomobile`.
 #[hook(addr = 0x6C4340, conv = thiscall, name = "CHeli::~CHeli", expect = "6A FF 68 38 84 84 00", this = "CHeli")]
 pub fn heli_dtor(h: Ptr) {
     wr::<u32>(h, 0, 0x0087_1680);
@@ -119,8 +109,6 @@ pub fn heli_dtor(h: Ptr) {
     automobile_destructor(h);
 }
 
-/// `CPlane::~CPlane()` (0x6C9160): vtable 0x871948; the gun-flash array `+0x9D4`; the four fx systems
-/// `+0x9E8..+0x9F4` and `+0x9F8` killed and cleared; audio Terminate; `CAutomobile::~CAutomobile`.
 #[hook(addr = 0x6C9160, conv = thiscall, name = "CPlane::~CPlane", expect = "6A FF 68 68 85 84 00", this = "CPlane")]
 pub fn plane_dtor(p: Ptr) {
     wr::<u32>(p, 0, 0x0087_1948);
@@ -134,13 +122,10 @@ pub fn plane_dtor(p: Ptr) {
 }
 
 orig! {
-    /// `CHeli::~CHeli()` (0x6C4340)
     pub fn heli_dtor_o(h: GPtr<u8>) = thiscall 0x6C4340 => crate::air2::heli_dtor;
-    /// `CPlane::~CPlane()` (0x6C9160)
     pub fn plane_dtor_o(p: GPtr<u8>) = thiscall 0x6C9160 => crate::air2::plane_dtor;
 }
 
-/// `CHeli::scalar deleting destructor(uint8)` (0x6C4810).
 #[hook(addr = 0x6C4810, conv = thiscall, name = "CHeli::`scalar deleting destructor'", expect = "56 8B F1 E8 28 FB FF FF", this = "CHeli")]
 pub fn heli_scalar_deleting_dtor(h: Ptr, flags: u32) -> Ptr {
     heli_dtor_o(h);
@@ -150,7 +135,6 @@ pub fn heli_scalar_deleting_dtor(h: Ptr, flags: u32) -> Ptr {
     h
 }
 
-/// `CPlane::scalar deleting destructor(uint8)` (0x6CADB0).
 #[hook(addr = 0x6CADB0, conv = thiscall, name = "CPlane::`scalar deleting destructor'", expect = "56 8B F1 E8 A8 E3 FF FF", this = "CPlane")]
 pub fn plane_scalar_deleting_dtor(p: Ptr, flags: u32) -> Ptr {
     plane_dtor_o(p);
@@ -160,10 +144,9 @@ pub fn plane_scalar_deleting_dtor(p: Ptr, flags: u32) -> Ptr {
     p
 }
 
-/// `CHeli::RenderAllHeliSearchLights()` (0x6C7C50): `SearchLightCone` for every registered light (8-bit
-/// counter compared unsigned with `NumberOfSearchLights`): corona, origin and target by value, radius,
-/// power, the two flag bytes zero-extended, pointers to the entry's `+0x28/+0x34/+0x40`, then 0, 0.05, 0,
-/// 0, 1.0.
+/// `SearchLightCone` for every registered light (8-bit counter compared unsigned with
+/// `NumberOfSearchLights`): corona, origin and target by value, radius, power, the two flag bytes
+/// zero-extended, pointers to the entry's `+0x28/+0x34/+0x40`, then 0, 0.05, 0, 0, 1.0.
 #[hook(addr = 0x6C7C50, conv = cdecl, name = "CHeli::RenderAllHeliSearchLights", expect = "A1 6C C9 C1 00")]
 pub fn render_all_heli_search_lights() {
     let n = crate::heli::NUMBER_OF_SEARCH_LIGHTS.get();
@@ -202,11 +185,6 @@ pub fn render_all_heli_search_lights() {
     }
 }
 
-/// `CPlane::OpenDoor(CPed*, int32 component, eDoors door, float ratio, bool playSound)` (0x6CACB0):
-/// `CAutomobile::OpenDoor`; then for model 0x201 with the byte 0xC1CAFC set, the component frame's
-/// matrix (`+0x648 + 4 * component`, RwFrame `+0x10`) is wrapped in a temporary CMatrix whose position y
-/// becomes `(door angle - previous angle) + y` (door `+0x5B8 + 0x18 * door`), and written back
-/// (`UpdateRW`).
 #[hook(addr = 0x6CACB0, conv = thiscall, name = "CPlane::OpenDoor", expect = "64 A1 00 00 00 00", this = "CPlane")]
 pub fn plane_open_door(p: Ptr, ped: GPtr<u8>, comp: i32, door: i32, ratio: f32, sound: u32) {
     automobile_open_door(p, ped, comp, door, ratio, sound);
@@ -227,10 +205,6 @@ pub fn plane_open_door(p: Ptr, ped: GPtr<u8>, comp: i32, door: i32, ratio: f32, 
     matrix_dtor(mp);
 }
 
-/// `CHeli::Render()` (0x6C4400): `+0x4D0 = now + 3000`; the model's `SetVehicleColour` with the four
-/// colour bytes `+0x434..+0x437`; the first atomic of the frames `+0x678` and `+0x680` gets alpha 255,
-/// of `+0x67C` and `+0x684` alpha 0 (frames that are null or without atomic are skipped);
-/// `CEntity::Render`.
 #[hook(addr = 0x6C4400, conv = thiscall, name = "CHeli::Render", expect = "51 8B 15 84 CB B7 00", this = "CHeli")]
 pub fn heli_render(h: Ptr) {
     let t = now();
@@ -261,14 +235,9 @@ pub fn heli_render(h: Ptr) {
     entity_render(h);
 }
 
-/// `CHeli::CHeli(int32 modelIndex, eVehicleCreatedBy)` (0x6C4190, the SEH prologue through the .HOODLUM
-/// fragment 0x403C98): `CAutomobile(mi, createdBy, true)`, then the heli fields (vtable 0x871680,
-/// subtype 3, rotor speeds, search light state, ...). For the Hunter (0x1A9) door 2 is set to status 0
-/// and the door `+0x5E0` gets open angle 0.9425 (0x3F71463B), closed 0, axis 1 / dirn 0x13. The rotor
-/// phase `+0xA14 = rand() * [0x858C7C] * [0x858B44] + [0x858CA0]`. Returns `this`.
 #[hook(addr = 0x6C4190, conv = thiscall, name = "CHeli", expect = "6A FF E9 01 FB D3 FF", this = "CHeli")]
 pub fn heli_ctor(h: Ptr, mi: i32, created_by: u32) -> Ptr {
-    automobile_ctor(h, mi as u32, created_by, 1);
+    automobile_ctor(h.into(), mi as u32, created_by, 1);
     let b988 = rd::<u8>(h, 0x988) & 0xFC;
     let f40 = rd::<u32>(h, 0x40) | 0x0100_0000;
     wr::<u32>(h, 0, 0x0087_1680);
@@ -308,23 +277,16 @@ pub fn heli_ctor(h: Ptr, mi: i32, created_by: u32) -> Ptr {
     wr::<u8>(h, 0xA11, 0);
     let r = crate::common::rand_at(0x6C42E8);
     let v = xi(r)
-        .fmul_m(g::<f32>(0x858C7C).read())
-        .fmul_m(g::<f32>(0x858B44).read())
-        .fadd_m(g::<f32>(0x858CA0).read());
+        .fmul_m(ONE_OVER_32767.get())
+        .fmul_m(SIX.get())
+        .fadd_m(TWO.get());
     wr::<f32>(h, 0xA14, v.to_f32());
     h
 }
 
-/// `CPlane::CPlane(int32 modelIndex, eVehicleCreatedBy)` (0x6C8E20, catalogue `CPlane::Constructor`):
-/// `CAutomobile(mi, createdBy, true)`, vtable 0x871948, subtype 4, the plane fields; flag 0x1000000 of
-/// `+0x40` except for model 0x21B; per model the door 2 setup (0x208 / 0x1DC / 0x200 / 0x201 / 0x207 /
-/// 0x229; 0x207 and 0x201 also clear the flags byte of the first object of frames `+0x65C` resp.
-/// `+0x664`, `+0x658`) or, for 0x21B with an unset panel, `SetPanel(0x15, 1, -0.25)` on `+0x6AC`; the
-/// four suspension values `+0x838 = (v - wheel.z) + localWheel.z` (`GetWheelPosn` world / local); model
-/// 0x208 copies the word 0x8D33C4 to `+0x86C`. Returns `this`.
 #[hook(addr = 0x6C8E20, conv = thiscall, name = "CPlane::Constructor", expect = "6A FF 68 48 85 84 00", this = "CPlane")]
 pub fn plane_ctor(p: Ptr, mi: i32, created_by: u32) -> Ptr {
-    automobile_ctor(p, mi as u32, created_by, 1);
+    automobile_ctor(p.into(), mi as u32, created_by, 1);
     let mip = crate::common::model_info(mi);
     wr::<u32>(p, 0, 0x0087_1948);
     wr::<u32>(p, 0x594, 4);
@@ -397,15 +359,6 @@ pub fn plane_ctor(p: Ptr, mi: i32, created_by: u32) -> Ptr {
     p
 }
 
-/// `CPlane::ProcessControl()` (0x6C9260): for a player-controlled (status 0) model 0x200/0x201 the
-/// smoke toggle `+0xA00` flips when the pad (`GetPad(driver ped type +0x598 == 1)`) has `+0x26` set and
-/// `+0x56` clear; the toggle is cleared unless the engine is on (`+0x428 & 0x10`), flag `+0x42B & 0x40`
-/// is clear and there is a driver. Model 0x1CC bursts its four wheels (status 2). Then
-/// `CAutomobile::ProcessControl`; `+0x1B4` (u16) = `+0x9A0`, which is cleared; `ProcessWeapons`; model
-/// 0x21B clears `+0x968..+0x974`. With a smoke fx `+0x9F8`: `+0x9FC += _ftol(timeStep * [0x858B38] *
-/// [0x859948])`, two particles of `[0xA9AE20]` at the fx's composite matrix position with velocity
-/// `-moveSpeed * [0x858C80]` (z through an f32 store), times 0 and 0.05; the fx is killed and cleared
-/// when `+0x9FC <= 0` or `+0x42B & 0x40`.
 #[hook(addr = 0x6C9260, conv = thiscall, name = "CPlane::ProcessControl", expect = "83 EC 74 56 8B F1", this = "CPlane")]
 pub fn plane_process_control(p: Ptr) {
     if rd::<u8>(p, 0x36) & 0xF8 == 0 && matches!(rd::<u16>(p, 0x22), 0x200 | 0x201) {
@@ -444,14 +397,14 @@ pub fn plane_process_control(p: Ptr) {
     }
     let add = crate::common::ftol32(
         x(g::<f32>(0xB7CB5C).read())
-            .fmul_m(g::<f32>(0x858B38).read())
-            .fmul_m(g::<f32>(0x859948).read()),
+            .fmul_m(ZERO_POINT_02.get())
+            .fmul_m(MINUS_ONE_THOUSAND.get()),
     );
     wr::<i32>(p, 0x9FC, rd::<i32>(p, 0x9FC).wrapping_add(add));
     let mut m = [0u32; 0x10];
     let mp = GPtr::from_raw(&raw mut m).cast::<u8>();
     fx_get_composite_matrix(fx, mp);
-    let k = g::<f32>(0x858C80).read();
+    let k = FIVE.get();
     let nz = x(rd::<f32>(p, 0x4C)).fchs().to_f32();
     let mut vel = [
         x(rd::<f32>(p, 0x44)).fchs().fmul_m(k).to_f32(),
@@ -481,17 +434,9 @@ pub fn plane_process_control(p: Ptr) {
     }
 }
 
-/// `CHeli::UpdateHelis()` (0x6C79A0): search lights reset; `n = NumOfHelisRequired()` of the player's
-/// wanted, 0 under a no-rain zone or interior (`currArea != 0`), when police helis are off or when one
-/// of the words 0xC81320 / 0xC8131C is 0x13. A police Maverick (0x1F1) slot that is not wrecked
-/// (`+0x40` bit 29, `+0x42B & 0x40`) makes the new heli a police one, a news chopper (0x1E8) undoes
-/// that; the flag is also cleared unless the byte 0xB7CB8C is set (then the 0x8E73A4 test is skipped
-/// for a police heli when 0x8E72F0 == 1). When generation is allowed (0x8E73A4 == 1), `now >` the
-/// timer (then timer = now + 15000) and fewer helis exist than required, `GenerateHeli(player ped,
-/// flag)` fills the first free slot (`RegisterReference`). Then each slot: a wrecked heli gets mission
-/// 0x2A and the slot is cleared (not removed); one already on mission 0x2A farther than [0x858F98]
-/// from the player is removed from the world and deleted. Finally helis above the required count are
-/// sent away (mission 0x2A, `+0x9B0 = +0x9A8 = 100.0`).
+/// When generation is allowed (0x8E73A4 == 1), `now >` the timer (then timer = now + 15000) and
+/// fewer helis exist than required, `GenerateHeli(player ped, flag)` fills the first free slot
+/// (`RegisterReference`).
 #[hook(addr = 0x6C79A0, conv = cdecl, name = "CHeli::UpdateHelis", expect = "83 EC 10 53 55 56")]
 pub fn update_helis() {
     use crate::heli::{HELIS, NUMBER_OF_SEARCH_LIGHTS, POLICE_HELIS_ALLOWED};
@@ -581,7 +526,7 @@ pub fn update_helis() {
         let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(hp, 8));
         let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
         let d = sa_math::x87::X87::from_f64_exact(f64::from_bits(d.to_f64().to_bits() & !(1 << 63)));
-        if crate::common::jne_mask(d, x(g::<f32>(0x858F98).read()), 0x41) {
+        if crate::common::jne_mask(d, x(ONE_HUNDRED_SEVENTY.get()), 0x41) {
             continue;
         }
         world_remove(slot.read());

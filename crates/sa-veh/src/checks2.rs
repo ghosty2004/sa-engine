@@ -1,7 +1,8 @@
-//! PORT-VEH-2 (docs/arch/veh-port.md, second pass): `CVehicleRecording` playback, `CAutoPilot`,
+//! `CVehicleRecording` playback, `CAutoPilot`,
 //! `CStuckCarCheck` and other small checks. Ported from the 1.0 US bytes; gta-reversed and
 //! docs/re/specs/VEH as reading aids.
 
+use crate::rdata::{F32_38800100, FIVE_HUNDRED, HALF, ONE, TWO_POW_32, ZERO, ZERO_POINT_007874016};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -12,19 +13,12 @@ use crate::common::{g, jne_mask, jp5, rd, wr, x, xi};
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CVehicleRecording::bUseCarAI[16]`
     pub static USE_CAR_AI @ 0x97D6C0: [u8; 16] = [0; 16];
-    /// `CVehicleRecording::bPlaybackLooped[16]`
     pub static PLAYBACK_LOOPED @ 0x97D6E0: [u8; 16] = [0; 16];
-    /// `CVehicleRecording::PlaybackSpeed[16]`
     pub static PLAYBACK_SPEED @ 0x97D700: [f32; 16] = [0.0; 16];
-    /// `CVehicleRecording::PlaybackRunningTime[16]`
     pub static PLAYBACK_RUNNING_TIME @ 0x97D740: [f32; 16] = [0.0; 16];
-    /// `CVehicleRecording::PlaybackBufferSize[16]` (bytes)
     pub static PLAYBACK_BUFFER_SIZE @ 0x97D780: [u32; 16] = [0; 16];
-    /// `CVehicleRecording::PlayBackStreamingIndex[16]` (StreamingArray index of each playback)
     pub static PLAYBACK_STREAMING_INDEX @ 0x97D670: [u32; 16] = [0; 16];
-    /// `CVehicleRecording::PlaybackIndex[16]` (byte offset of the current frame)
     pub static PLAYBACK_INDEX @ 0x97D7C0: [u32; 16] = [0; 16];
 }
 
@@ -57,34 +51,23 @@ pub use sa_world::bindings::rw_im3d_render_indexed_primitive;
 pub use sa_world::bindings::rw_im3d_transform;
 pub use crate::bindings::stop_playback_recorded_car as stop_playback_recorded_car_o;
 orig! {
-    /// CRT `sscanf` with one output (0x8220AD)
     pub fn sscanf(s: GPtr<u8>, fmt: u32, out: GPtr<u8>) -> i32 = cdecl 0x8220AD => unported;
-    /// `CVehicleRecording::SmoothRecording(int32)` (0x45A0F0)
     pub fn smooth_recording_o(idx: i32) = cdecl 0x45A0F0 => crate::checks2::smooth_recording;
-    /// `CVehicleRecording::RestoreInfoForMatrix(CMatrix&, CVehicleStateEachFrame*)` (0x459960)
     pub fn restore_info_for_matrix_o(m: GPtr<u8>, f: GPtr<u8>) = cdecl 0x459960 => crate::checks2::restore_info_for_matrix;
-    /// `operator+(const CMatrix&, const CMatrix&)` (0x59BFA0), hidden return pointer first
     pub fn matrix_add(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) -> GPtr<u8> = cdecl 0x59BFA0 => unported;
-    /// `CStuckCarCheck::ResetArrayElement(uint16)` (0x463970)
     pub fn stuck_reset_array_element(c: GPtr<u8>, i: u32) = thiscall 0x463970 => unported;
-    /// `CStuckCarCheck::AttemptToWarpVehicle(CVehicle*, CVector*, float)` (0x463A60)
     pub fn stuck_attempt_to_warp_vehicle(c: GPtr<u8>, v: GPtr<u8>, pos: GPtr<u8>, angle: f32) -> u8 = thiscall 0x463A60 => unported;
-    /// `CPathFind::FindNodeCoorsForScript(CNodeAddress, CNodeAddress, float*, bool*)` (0x450780)
     pub fn find_node_coors_two(pf: GPtr<u8>, out: GPtr<u8>, a: u32, b: u32, angle: GPtr<u8>, found: GPtr<u8>) -> GPtr<u8> = thiscall 0x450780 => unported;
-    /// `CVehicleRecording::RestoreInfoForCar(CVehicle*, CVehicleStateEachFrame*, bool)` (0x459A30)
     pub fn restore_info_for_car_o(v: GPtr<u8>, f: GPtr<u8>, force: u32) = cdecl 0x459A30 => crate::checks2::restore_info_for_car;
-    /// `CVehicleRecording::InterpolateInfoForCar(CVehicle*, CVehicleStateEachFrame*, float)` (0x459B30)
     pub fn interpolate_info_for_car_o(v: GPtr<u8>, f: GPtr<u8>, t: f32) = cdecl 0x459B30 => crate::checks2::interpolate_info_for_car;
-    /// `CPhysical` virtual slot 0x5C (`ProcessControlCollisionCheck(bool)`)
     pub fn process_control_collision_check(v: GPtr<u8>, b: u32) = thiscall vslot 0x5C => unported;
 }
 
 use sa_pop::carctrl3::time_ms as now;
-/// `fild dword` of an unsigned value as MSVC converts it: negative as i32 -> `+ 2^32` (0x858C54).
 fn fild_u(v: u32) -> X87 {
     let r = xi(v as i32);
     if (v as i32) < 0 {
-        r.fadd_m(g::<f32>(0x858C54).read())
+        r.fadd_m(TWO_POW_32.get())
     } else {
         r
     }
@@ -93,8 +76,7 @@ fn fild_u(v: u32) -> X87 {
 // ---------------------------------------------------------------------------------------------
 // CAutoPilot
 
-/// `CAutoPilot::CAutoPilot()` (0x6D5E20): node addresses -1, timers = now, cruise speed 10, ... The
-/// two flag bytes keep `+0x4B & 4` and `+0x4C & 0xFC`; `+0x50 = (rand() & 7) + 2`. Returns `this`.
+/// Node addresses -1, timers = now, cruise speed 10, ...
 #[hook(addr = 0x6D5E20, conv = thiscall, name = "CAutoPilot::CAutoPilot", expect = "BA FF FF 00 00", this = "CAutoPilot")]
 pub fn auto_pilot_ctor(a: GPtr<u8>) -> GPtr<u8> {
     for off in [0, 4, 8, 0x14, 0x16, 0x18] {
@@ -144,16 +126,12 @@ pub fn auto_pilot_ctor(a: GPtr<u8>) -> GPtr<u8> {
 // ---------------------------------------------------------------------------------------------
 // CVehicleRecording
 
-/// `CVehicleRecording::SaveOrRetrieveDataForThisFrame()` (0x45A610): nothing in replay playback
-/// (0xA43088 == 1). For every playback going on: a missing or scorched (`+0x40` bit 29) vehicle stops
-/// it (`StopPlaybackWithIndex`); `bUseCarAI` skips it; unless paused the running time advances by
-/// `(now - previous ms) * speed * 0.25` (a step above [0x858B58] also `printf`s 0x859BE8). The frame
-/// index moves forward while the next frame's time `<` the running time (the bound is checked before
-/// each step, the time read after it, so the frame at the buffer end is read), then back while the
-/// current frame's time `>` it and the frame is above the buffer start (gta-reversed bounds it by the
-/// old index instead). At the end: looped -> time and index 0, else `StopPlaybackRecordedCar`. Otherwise
-/// `RestoreInfoForCar(cur, false)`, `InterpolateInfoForCar(next, (t - cur) / (next - cur))`, trains
-/// `FindPositionOnTrackFromCoors`, vtable +0x5C(false), RemoveAndAdd, UpdateRwMatrix, UpdateRwFrame and
+/// The frame index moves forward while the next frame's time `<` the running time (the bound is
+/// checked before each step, the time read after it, so the frame at the buffer end is read), then
+/// back while the current frame's time `>` it and the frame is above the buffer start (gta-reversed
+/// bounds it by the old index instead). Otherwise `RestoreInfoForCar(cur, false)`,
+/// `InterpolateInfoForCar(next, (t - cur) / (next - cur))`, trains `FindPositionOnTrackFromCoors`,
+/// vtable +0x5C(false), RemoveAndAdd, UpdateRwMatrix, UpdateRwFrame and
 /// `MarkSurroundingEntitiesForCollisionWithTrain(pos, 5.0, vehicle, true)`.
 #[hook(addr = 0x45A610, conv = cdecl, name = "CVehicleRecording::SaveOrRetrieveDataForThisFrame", expect = "51 80 3D 88 30 A4 00 01")]
 pub fn save_or_retrieve_data_for_this_frame() {
@@ -187,7 +165,7 @@ pub fn save_or_retrieve_data_for_this_frame() {
         if paused.wrapping_index(i).read() == 0 {
             let dt = now().wrapping_sub(g::<u32>(0xB7CB6C).read());
             let step = fild_u(dt).fmul_m(speed.wrapping_index(i).read()).fmul_m(q.read());
-            if !jne_mask(step, x(g::<f32>(0x858B58).read()), 0x41) {
+            if !jne_mask(step, x(FIVE_HUNDRED.get()), 0x41) {
                 printf(0x0085_9BE8);
             }
             let dt = now().wrapping_sub(g::<u32>(0xB7CB6C).read());
@@ -283,7 +261,6 @@ fn find_playback(v: GPtr<u8>) -> i32 {
     16
 }
 
-/// The streaming release shared by StopPlaybackWithIndex and SkipToEndAndStopPlaybackRecordedCar.
 fn release_streamed_recording(i: i32) {
     let si = PLAYBACK_STREAMING_INDEX
         .ptr()
@@ -303,10 +280,6 @@ fn release_streamed_recording(i: i32) {
     }
 }
 
-/// `CVehicleRecording::StopPlaybackWithIndex(int32)` (0x459440): the vehicle (if any) gets `+0x424 =
-/// 0xFF` and loses `+0x40` bit 2; vehicle, buffer, size and the going-on flag are cleared; the
-/// streamed file's reference count drops and at 0 its data is freed (`CMemoryMgr::Free`) and the
-/// model `0x649B + index` removed.
 #[hook(addr = 0x459440, conv = cdecl, name = "CVehicleRecording::StopPlaybackWithIndex", expect = "8B 44 24 04 8B 0C 85 40 D8 97 00")]
 pub fn stop_playback_with_index(i: i32) {
     let veh = VEHICLE_FOR_PLAYBACK.ptr().cast::<GPtr<u8>>().wrapping_index(i);
@@ -331,8 +304,7 @@ pub fn stop_playback_with_index(i: i32) {
     release_streamed_recording(i);
 }
 
-/// `CVehicleRecording::StopPlaybackRecordedCar(CVehicle*)` (0x45A280): StopPlaybackWithIndex of the
-/// vehicle's playback (tail jump), nothing when it has none.
+/// StopPlaybackWithIndex of the vehicle's playback (tail jump), nothing when it has none.
 #[hook(addr = 0x45A280, conv = cdecl, name = "CVehicleRecording::StopPlaybackRecordedCar", expect = "8B 4C 24 04 33 C0")]
 pub fn stop_playback_recorded_car(v: GPtr<u8>) {
     let i = find_playback(v);
@@ -341,7 +313,6 @@ pub fn stop_playback_recorded_car(v: GPtr<u8>) {
     }
 }
 
-/// `CVehicleRecording::SetPlaybackSpeed(CVehicle*, float)` (0x459660).
 #[hook(addr = 0x459660, conv = cdecl, name = "CVehicleRecording::SetPlaybackSpeed", expect = "8B 4C 24 04 33 C0")]
 pub fn set_playback_speed(v: GPtr<u8>, speed: f32) {
     let i = find_playback(v);
@@ -354,34 +325,29 @@ pub fn set_playback_speed(v: GPtr<u8>, speed: f32) {
     }
 }
 
-/// `CVehicleRecording::IsPlaybackGoingOnForCar(CVehicle*)` (0x4594C0, body in .HOODLUM 0x1561F20).
 #[hook(addr = 0x4594C0, conv = cdecl, name = "CVehicleRecording::IsPlaybackGoingOnForCar", expect = "E9 5B 8A 10 01")]
 pub fn is_playback_going_on_for_car(v: GPtr<u8>) -> u8 {
     u8::from(find_playback(v) < 16)
 }
 
-/// `CVehicleRecording::PausePlaybackRecordedCar(CVehicle*)` (0x459740, body 0x1565B90): `bPlaybackPaused
-/// [i] = 1`; without a playback index 16 is written, i.e. `bPlaybackLooped[0]` (kept).
+/// `bPlaybackPaused [i] = 1`; without a playback index 16 is written, i.e. `bPlaybackLooped[0]`
+/// (kept).
 #[hook(addr = 0x459740, conv = cdecl, name = "CVehicleRecording::PausePlaybackRecordedCar", expect = "E9 4B C4 10 01")]
 pub fn pause_playback_recorded_car(v: GPtr<u8>) {
     let i = find_playback(v);
     PLAYBACK_PAUSED.ptr().cast::<u8>().wrapping_index(i).write(1);
 }
 
-/// `CVehicleRecording::UnpausePlaybackRecordedCar(CVehicle*)` (0x459850, body 0x156BA60): as Pause with 0
-/// (index 16 clears `bPlaybackLooped[0]`, kept).
+/// As Pause with 0 (index 16 clears `bPlaybackLooped[0]`, kept).
 #[hook(addr = 0x459850, conv = cdecl, name = "CVehicleRecording::UnpausePlaybackRecordedCar", expect = "E9 0B 22 11 01")]
 pub fn unpause_playback_recorded_car(v: GPtr<u8>) {
     let i = find_playback(v);
     PLAYBACK_PAUSED.ptr().cast::<u8>().wrapping_index(i).write(0);
 }
 
-/// `CVehicleRecording::RestoreInfoForMatrix(CMatrix&, CVehicleStateEachFrame*)` (0x459960): right and
-/// forward from the six i8 at frame `+0xA..+0xF` times [0x859BCC], up = `CrossProduct(right, forward)`,
-/// position = frame `+0x14..+0x1C`.
 #[hook(addr = 0x459960, conv = cdecl, name = "CVehicleRecording::RestoreInfoForMatrix", expect = "83 EC 18 56 8B 74 24 20")]
 pub fn restore_info_for_matrix(m: GPtr<u8>, f: GPtr<u8>) {
-    let k = g::<f32>(0x859BCC).read();
+    let k = ZERO_POINT_007874016.get();
     for (j, off) in [0, 4, 8, 0x10, 0x14, 0x18].into_iter().enumerate() {
         let b = rd::<i8>(f, 0xA + j as isize);
         wr::<f32>(m, off, xi(i32::from(b)).fmul_m(k).to_f32());
@@ -396,15 +362,10 @@ pub fn restore_info_for_matrix(m: GPtr<u8>, f: GPtr<u8>) {
     }
 }
 
-/// `CVehicleRecording::RestoreInfoForCar(CVehicle*, CVehicleStateEachFrame*, bool force)` (0x459A30):
-/// matrix from the frame; move speed = the i16 at `+4/+6/+8` times [0x858EAC], turn speed 0; steer
-/// `+0x494` = i8 `+0x10` * [0x858C28], gas `+0x49C` / brake `+0x4A0` = i8 `+0x11` / `+0x12` *
-/// [0x858C58]; horn bit `+0x428 & 0x20` from `+0x13`. `force` zeroes gas, brake, move speed and the
-/// horn bit. Type 9 clears bits 3/4 of `+0x614`.
 #[hook(addr = 0x459A30, conv = cdecl, name = "CVehicleRecording::RestoreInfoForCar", expect = "56 8B 74 24 08")]
 pub fn restore_info_for_car(v: GPtr<u8>, f: GPtr<u8>, force: u32) {
     restore_info_for_matrix_o(rd::<GPtr<u8>>(v, 0x14), f);
-    let k = g::<f32>(0x858EAC).read();
+    let k = F32_38800100.get();
     let sp = |o: isize| xi(i32::from(rd::<i16>(f, o))).fmul_m(k).to_f32();
     wr::<f32>(v, 0x44, sp(4));
     wr::<f32>(v, 0x48, sp(6));
@@ -438,10 +399,6 @@ pub fn restore_info_for_car(v: GPtr<u8>, f: GPtr<u8>, force: u32) {
     }
 }
 
-/// `CVehicleRecording::InterpolateInfoForCar(CVehicle*, CVehicleStateEachFrame*, float t)` (0x459B30):
-/// `matrix = Scale(frame matrix, t) + Scale(copy of the vehicle matrix, 1 - t)` (positions scaled
-/// separately, `1 - t` stored as f32), assigned through a temporary (`operator+`, `operator=`); move
-/// speed = `frame * [0x858EAC] * t + (1 - t) * old`.
 #[hook(addr = 0x459B30, conv = cdecl, name = "CVehicleRecording::InterpolateInfoForCar", expect = "6A FF 68 DE 79 83 00")]
 pub fn interpolate_info_for_car(v: GPtr<u8>, f: GPtr<u8>, t: f32) {
     let mut m1 = [0u32; 0x12];
@@ -456,7 +413,7 @@ pub fn interpolate_info_for_car(v: GPtr<u8>, f: GPtr<u8>, t: f32) {
     for off in [0x30, 0x34, 0x38] {
         wr::<f32>(p1, off, x(rd::<f32>(p1, off)).fmul_m(t).to_f32());
     }
-    let u = x(g::<f32>(0x858624).read()).fsub_m(t).to_f32();
+    let u = x(ONE.get()).fsub_m(t).to_f32();
     matrix_scale(p2, u.to_bits());
     for off in [0x30, 0x34, 0x38] {
         wr::<f32>(p2, off, x(u).fmul_m(rd::<f32>(p2, off)).to_f32());
@@ -464,7 +421,7 @@ pub fn interpolate_info_for_car(v: GPtr<u8>, f: GPtr<u8>, t: f32) {
     let r = matrix_add(p3, p1, p2);
     matrix_assign(rd::<GPtr<u8>>(v, 0x14), r);
     matrix_dtor(p3);
-    let k = g::<f32>(0x858EAC).read();
+    let k = F32_38800100.get();
     for (fo, vo) in [(4, 0x44), (6, 0x48), (8, 0x4C)] {
         let a = xi(i32::from(rd::<i16>(f, fo))).fmul_m(k).fmul_m(t);
         let b = x(u).fmul_m(rd::<f32>(v, vo));
@@ -474,10 +431,10 @@ pub fn interpolate_info_for_car(v: GPtr<u8>, f: GPtr<u8>, t: f32) {
     matrix_dtor(p1);
 }
 
-/// `CVehicleRecording::ChangeCarPlaybackToUseAI(CVehicle*)` (0x45A360): `bUseCarAI[i] = 1` (index 16
-/// when the car has no playback, i.e. `bPlaybackPaused[0]`; kept); autopilot mission 0x22; the
-/// recording index set to the frame closest to the car (`SetRecordingToPointClosestToCoors`); `+0x40`
-/// bit 2 cleared; vtable +0x5C(false); status 3 (`+0x36` high bits 0x18).
+/// `bUseCarAI[i] = 1` (index 16 when the car has no playback, i.e. `bPlaybackPaused[0]`; kept);
+/// autopilot mission 0x22; the recording index set to the frame closest to the car
+/// (`SetRecordingToPointClosestToCoors`); `+0x40` bit 2 cleared; vtable +0x5C(false); status 3
+/// (`+0x36` high bits 0x18).
 #[hook(addr = 0x45A360, conv = cdecl, name = "CVehicleRecording::ChangeCarPlaybackToUseAI", expect = "56 8B 74 24 08")]
 pub fn change_car_playback_to_use_ai(v: GPtr<u8>) {
     let i = find_playback(v);
@@ -495,9 +452,6 @@ pub fn change_car_playback_to_use_ai(v: GPtr<u8>) {
     wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
 }
 
-/// `CVehicleRecording::SkipToEndAndStopPlaybackRecordedCar(CVehicle*)` (0x45A4A0): with a playback: bit
-/// 2 of `+0x40` cleared, `RestoreInfoForCar(last frame, false)`, vtable +0x5C(false), the playback
-/// slots cleared, `+0x424 = 0xFF` on the argument, the streamed file released (as StopPlaybackWithIndex).
 #[hook(addr = 0x45A4A0, conv = cdecl, name = "CVehicleRecording::SkipToEndAndStopPlaybackRecordedCar", expect = "53 56 57 8B 7C 24 10")]
 pub fn skip_to_end_and_stop_playback_recorded_car(v: GPtr<u8>) {
     let i = find_playback(v);
@@ -536,8 +490,8 @@ fn path_entry(k: i32) -> GPtr<u8> {
         .byte_add(16 * k as isize)
 }
 
-/// `CVehicleRecording::RequestRecordingFile(int32 file)` (0x45A020, body 0x156D110): `RequestModel(0x649B
-/// + index, 0xC)` of the file's StreamingArray index (0 when it is not registered).
+/// `RequestModel(0x649B + index, 0xC)` of the file's StreamingArray index (0 when it is not
+/// registered).
 #[hook(addr = 0x45A020, conv = cdecl, name = "CVehicleRecording::RequestRecordingFile", expect = "E9 EB 30 11 01")]
 pub fn request_recording_file(file: i32) {
     let n = crate::checks::NUM_PLAYBACK_FILES.get();
@@ -554,8 +508,6 @@ pub fn request_recording_file(file: i32) {
     streaming_request_model(i + 0x649B, 0xC);
 }
 
-/// Frees the data of every StreamingArray entry with data that `keep` does not keep, then
-/// `RemoveModel(0x649B + k)` (the data pointer is cleared between the two calls).
 fn free_recordings(keep: impl Fn(GPtr<u8>) -> bool) {
     for k in 0..475 {
         let e = path_entry(k);
@@ -569,30 +521,21 @@ fn free_recordings(keep: impl Fn(GPtr<u8>) -> bool) {
     }
 }
 
-/// `CVehicleRecording::ShutDown()` (0x459400, body 0x156E770): every loaded recording freed and its
-/// streaming model removed.
 #[hook(addr = 0x459400, conv = cdecl, name = "CVehicleRecording::ShutDown", expect = "E9 6B 53 11 01")]
 pub fn recording_shut_down() {
     free_recordings(|_| false);
 }
 
-/// `CVehicleRecording::RemoveAllRecordingsThatArentUsed()` (0x45A160, body 0x15688F0): as ShutDown for
-/// the entries whose reference count (`+0xC`) is 0.
 #[hook(addr = 0x45A160, conv = cdecl, name = "CVehicleRecording::RemoveAllRecordingsThatArentUsed", expect = "E9 8B E7 10 01")]
 pub fn remove_all_recordings_that_arent_used() {
     free_recordings(|e| rd::<u8>(e, 0xC) != 0);
 }
 
-/// `CVehicleRecording::RemoveRecordingFile(int32 file)` (0x45A0A0, body 0x15640F0): as
-/// RemoveAllRecordingsThatArentUsed for the entries of that file number.
 #[hook(addr = 0x45A0A0, conv = cdecl, name = "CVehicleRecording::RemoveRecordingFile", expect = "E9 4B A0 10 01")]
 pub fn remove_recording_file(file: i32) {
     free_recordings(|e| rd::<i32>(e, 0) != file || rd::<u8>(e, 0xC) != 0);
 }
 
-/// `CVehicleRecording::RegisterRecordingFile(const char* name)` (0x459F80, body 0x156F110): the file
-/// number from `sscanf(name, [0x859BDC], &n)`, else `sscanf(name, [0x859BD0], &n)` (default 850), stored
-/// in a new StreamingArray entry (data cleared); returns the entry's index.
 #[hook(addr = 0x459F80, conv = cdecl, name = "CVehicleRecording::RegisterRecordingFile", expect = "E9 8B 51 11 01")]
 pub fn register_recording_file(name: GPtr<u8>) -> i32 {
     let mut num = 0x352i32;
@@ -608,9 +551,6 @@ pub fn register_recording_file(name: GPtr<u8>) -> i32 {
     n
 }
 
-/// `CVehicleRecording::SmoothRecording(int32 index)` (0x45A0F0): every inner frame's time (u32 at
-/// `+0`) becomes `_ftol((prev + next) * [0x858B8C])`, the sum wrapping and converted as unsigned; the
-/// size is re-read each step.
 #[hook(addr = 0x45A0F0, conv = cdecl, name = "CVehicleRecording::SmoothRecording", expect = "57 8B 7C 24 08")]
 pub fn smooth_recording(idx: i32) {
     let e = path_entry(idx);
@@ -622,7 +562,7 @@ pub fn smooth_recording(idx: i32) {
     loop {
         let f = GPtr::<u8>::from_addr(data.wrapping_add(m) as usize);
         let s = rd::<u32>(f, -0x20).wrapping_add(rd::<u32>(f, 0x20));
-        let t = crate::common::ftol32(fild_u(s).fmul_m(g::<f32>(0x858B8C).read()));
+        let t = crate::common::ftol32(fild_u(s).fmul_m(HALF.get()));
         wr::<i32>(f, 0, t);
         m = m.wrapping_add(0x20);
         if m >= rd::<u32>(e, 8).wrapping_sub(0x20) {
@@ -631,10 +571,6 @@ pub fn smooth_recording(idx: i32) {
     }
 }
 
-/// `CVehicleRecording::Load(RwStream*, int32 index, int32 size)` (0x45A8F0, body 0x156F510): the data
-/// is `CMemoryMgr::Malloc(size)`, filled by `RwStreamRead(stream, data, 9999999)` (the read size is the
-/// recording size), the stream closed; the size is cut at the first frame after the first whose time
-/// is 0; `SmoothRecording`.
 #[hook(addr = 0x45A8F0, conv = cdecl, name = "CVehicleRecording::Load", expect = "E9 1B 4C 11 01")]
 pub fn recording_load(stream: GPtr<u8>, idx: i32, size: i32) {
     let data = memory_malloc(size as u32, 0);
@@ -659,9 +595,8 @@ pub fn recording_load(stream: GPtr<u8>, idx: i32, size: i32) {
     smooth_recording_o(idx);
 }
 
-/// `CVehicleRecording::SetRecordingToPointClosestToCoors(int32 index, CVector pos)` (0x45A1E0): the
-/// playback index of the frame whose position is closest (`sqrt((dz² + dy²) + dx²)`, dx stored as f32,
-/// minimum stored as f32, strictly below 999999.9).
+/// The playback index of the frame whose position is closest (`sqrt((dz² + dy²) + dx²)`, dx stored
+/// as f32, minimum stored as f32, strictly below 999999.9).
 #[hook(addr = 0x45A1E0, conv = cdecl, name = "CVehicleRecording::SetRecordingToPointClosestToCoors", expect = "83 EC 1C 56 57")]
 pub fn set_recording_to_point_closest_to_coors(idx: i32, px: f32, py: f32, pz: f32) {
     let size = PLAYBACK_BUFFER_SIZE
@@ -690,12 +625,10 @@ pub fn set_recording_to_point_closest_to_coors(idx: i32, px: f32, py: f32, pz: f
     }
 }
 
-/// `CVehicleRecording::SkipForwardInRecording(CVehicle*, float distance)` (0x459D10): while the
-/// remaining distance is `> 0` (or NaN) the index steps forward (bounded by size - 0x20) and the 2D
-/// frame-to-frame distance (`sqrt(dx² + dy²)`) is subtracted; when it is not, the index steps back
-/// (above frame 1) and the distance is added while it stays negative. The running time becomes the
-/// reached frame's time (unsigned); with `bUseCarAI` the car is restored to that frame and vtable
-/// +0x5C(false). A car without playback works on index 16 (kept).
+/// While the remaining distance is `> 0` (or NaN) the index steps forward (bounded by size - 0x20)
+/// and the 2D frame-to-frame distance (`sqrt(dx² + dy²)`) is subtracted; when it is not, the index
+/// steps back (above frame 1) and the distance is added while it stays negative. A car without
+/// playback works on index 16 (kept).
 #[hook(addr = 0x459D10, conv = cdecl, name = "CVehicleRecording::SkipForwardInRecording", expect = "51 8B 44 24 08")]
 pub fn skip_forward_in_recording(v: GPtr<u8>, distance: f32) {
     let i = find_playback(v);
@@ -703,7 +636,7 @@ pub fn skip_forward_in_recording(v: GPtr<u8>, distance: f32) {
     let buf = PLAYBACK_BUFFER.ptr().cast::<u32>().wrapping_index(i).read();
     let at = |o: u32| GPtr::<u8>::from_addr(buf.wrapping_add(o) as usize);
     let mut cur = at(pidx.read());
-    let zero = x(g::<f32>(0x858B50).read());
+    let zero = x(ZERO.get());
     let mut d = x(distance);
     loop {
         let off = pidx.read();
@@ -751,10 +684,6 @@ pub fn skip_forward_in_recording(v: GPtr<u8>, distance: f32) {
     }
 }
 
-/// `CVehicleRecording::RenderLineSegment(int32& numVertices)` (0x459F00): with more than one vertex,
-/// the line-list indices `(k, k + 1)` at 0xC4B958, `RwIm3DTransform(0xC4D958, n, 0, 0)` and, when it
-/// succeeds, `RwIm3DRenderIndexedPrimitive(line list, indices, 2n - 2)` and `RwIm3DEnd`; the count is
-/// reset to 0.
 #[hook(addr = 0x459F00, conv = cdecl, name = "CVehicleRecording::RenderLineSegment", expect = "56 8B 74 24 08")]
 pub fn render_line_segment(n: GPtr<i32>) {
     if n.read() > 1 {
@@ -780,18 +709,10 @@ pub fn render_line_segment(n: GPtr<i32>) {
 // ---------------------------------------------------------------------------------------------
 // CStuckCarCheck
 
-/// `ThePaths`.
 const THE_PATHS: usize = 0x96F050;
 
-/// `CStuckCarCheck::Process()` (0x465680): for the 16 entries (0x24 bytes: handle, last position, last
-/// time, radius, interval, stuck byte, warp / stuck / upside-down / in-water flags, i8 node count):
-/// an invalid handle or a freed slot resets the entry (`ResetArrayElement`); a vehicle without driver
-/// just refreshes position and time. Otherwise, when `now > lastTime + interval` (unsigned), stuck =
-/// moved distance (`sqrt((dz² + dy²) + dx²)`) `<` radius, position and time refreshed. With the warp
-/// flag, a vehicle that is (stuck and flagged) or (upside down and flagged) or (in water, `+0x40 &
-/// 0x100`, and flagged), and whose bounding sphere the camera cannot see, is warped: node count `< 0`
-/// -> to the car's own two path nodes (`FindNodeCoorsForScript(+0x390, +0x394)`); else the n-th
-/// closest car nodes (n from 0 below the count) are tried until `AttemptToWarpVehicle` succeeds.
+/// Otherwise, when `now > lastTime + interval` (unsigned), stuck = moved distance (`sqrt((dz² +
+/// dy²) + dx²)`) `<` radius, position and time refreshed.
 #[hook(addr = 0x465680, conv = thiscall, name = "CStuckCarCheck::Process", expect = "83 EC 4C 53 55", this = "CStuckCarCheck")]
 pub fn stuck_car_check_process(c: GPtr<u8>) {
     let now = now();

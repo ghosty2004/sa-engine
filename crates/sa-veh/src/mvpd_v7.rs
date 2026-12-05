@@ -1,7 +1,14 @@
-//! WRITER-MVP-D (helper VEH-2, batch `mvpd-veh-7`): random train and plane generation, vehicle
+//! Random train and plane generation, vehicle
 //! lights, the `CAutomobile` constructor and wheel particles. Ported from the 1.0 US bytes;
 //! gta-reversed as a reading aid. Where they differ, the bytes win.
 
+use crate::views::{HandlingData, HandlingModelFlags};
+use crate::rdata::{DEG_TO_RAD, HALF, MINUS_ONE_THOUSAND_SEVEN_HUNDRED_FIFTY, ONE_EIGHTH, ONE_OVER_32767, ONE_THOUSAND_870FCC, SIX, TWENTY, TWO_THOUSAND_TWO_HUNDRED_TWENTY_TWO, ZERO_POINT_01, ZERO_POINT_1, ZERO_POINT_15_870FD8};
+use sa_core::view::View;
+use crate::views::{Automobile};
+use sa_core::views::{PhysicalFlags};
+use sa_world::views::{Vehicle, VehicleKind};
+use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -60,22 +67,15 @@ use crate::bindings::vehicle_new;
 use sa_world::bindings::vehicle_pool_get_at;
 use sa_core::bindings::find_player_ped;
 orig! {
-    /// Virtual slot 0 (`scalar deleting destructor`)
     fn entity_vdelete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
-    /// `CPlane::CountPlanesAndHelis()` (0x6CCA50)
     fn count_planes_and_helis() -> i32 = cdecl 0x6CCA50 => crate::heli::count_planes_and_helis;
-    /// `CPlane::AreWeInNoPlaneZone()` (0x6CCAA0)
     fn are_we_in_no_plane_zone() -> u8 = cdecl 0x6CCAA0 => unported;
-    /// `CPlane::AreWeInNoBigPlaneZone()` (0x6CCBB0)
     fn are_we_in_no_big_plane_zone() -> u8 = cdecl 0x6CCBB0 => unported;
-    /// `CPlane::FindPlaneCreationCoors(CVector*, CVector*, float*, float*, bool)` (0x6CD090); the bool
-    /// is pushed as a whole stack dword
+    /// ; the bool is pushed as a whole stack dword
     fn find_plane_creation_coors(coors: GPtr<f32>, target: GPtr<f32>, orientation: GPtr<f32>, height: GPtr<f32>, big: u32) = cdecl 0x6CD090 => find_plane_creation_coors_port;
-    /// `0x6C4130`: the matrix of a heading (`sin`/`cos` of the argument, no roll or pitch)
+    /// The matrix of a heading (`sin`/`cos` of the argument, no roll or pitch)
     fn set_heading_matrix(v: GPtr<u8>, heading: f32) = thiscall 0x6C4130 => unported;
-    /// `CWorld::FindUnsuspectingTargetPed(CVector, CVector)` (0x566DA0)
     fn find_unsuspecting_target_ped(px: f32, py: f32, pz: f32, qx: f32, qy: f32, qz: f32) -> GPtr<u8> = cdecl 0x566DA0 => unported;
-    /// `CWorld::FindUnsuspectingTargetCar(CVector, CVector)` (0x566C90)
     fn find_unsuspecting_target_car(px: f32, py: f32, pz: f32, qx: f32, qy: f32, qz: f32) -> GPtr<u8> = cdecl 0x566C90 => sa_world::world::cworld2::find_unsuspecting_target_car;
 }
 use crate::bindings::automobile_setup_suspension_lines as setup_suspension_lines;
@@ -94,9 +94,7 @@ const NUM_TRACK_NODES: usize = 0xC3_8014;
 const TRACK_NODES: usize = 0xC3_8024;
 const GEN_CONFIG_COUNTER: usize = 0xC3_8064;
 const STATION_NEARBY: usize = 0xC3_8068;
-/// `CTrain::aStationCoors[6]` (stride 0xC).
 const STATION_COORS: usize = 0x8D_48F8;
-/// The train configurations (stride 0x40, zero-terminated model ids).
 const TRAIN_CONFIGS: usize = 0x8D_44F8;
 
 fn track_nodes(track: i32) -> GPtr<u8> {
@@ -107,9 +105,9 @@ fn num_track_nodes(track: i32) -> i32 {
     g::<i32>((NUM_TRACK_NODES as i32 + 4 * track) as u32 as usize).read()
 }
 
-/// Steps the generation node one place in the direction `dir` (wrapping) and returns the new
-/// node's 2D distance from `(cx, cy)` (stored f32 `dx`, x87 `dy`), as the two search loops at
-/// 0x6F7EF3 / 0x6F80A6 do.
+/// Steps the generation node one place in the direction `dir` (wrapping) and returns the new node's
+/// 2D distance from `(cx, cy)` (stored f32 `dx`, x87 `dy`), as the two search loops at 0x6F7EF3 /
+/// 0x6F80A6 do.
 fn step_node(track: i32, nodes: GPtr<u8>, dir: bool, cx: f32, cy: f32) -> X87 {
     let mut n = g::<i32>(GEN_NODE).read();
     if dir {
@@ -124,42 +122,23 @@ fn step_node(track: i32, nodes: GPtr<u8>, dir: bool, cx: f32, cy: f32) -> X87 {
         g::<i32>(GEN_NODE).write(n);
     }
     let node = nodes.byte_add(10 * n as isize);
-    let px = xi(i32::from(rd::<i16>(node, 0))).fmul_m(0.125);
-    let py = xi(i32::from(rd::<i16>(node, 2))).fmul_m(0.125);
+    let px = xi(i32::from(rd::<i16>(node, 0))).fmul_m(ONE_EIGHTH.get());
+    let py = xi(i32::from(rd::<i16>(node, 2))).fmul_m(ONE_EIGHTH.get());
     let dx = f32_of(px.fsub_m(cx));
     let dy = py.fsub_m(cy);
     hyp(x(dx), dy)
 }
 
-/// `CTrain::DoTrainGenerationAndRemoval()` (0x6F7900).
+/// Then once per `time / 1` (station nearby: generation radius 100) or `time / 950` (radius 70)
+/// period:
 ///
-/// Every 3000 ms (`time / 3000` changed, unsigned) the station flag 0xC38068 is recomputed: any of
-/// the six station coordinates closer than 60 (2D) to `FindPlayerCoors(-1)`. Then once per
-/// `time / 1` (station nearby: generation radius 100) or `time / 950` (radius 70) period:
-///
-/// * every non-mission front carriage (vehicle type 6, +0x5B8 bit 3 set, bit 5 clear) whose
-///   carriages are all at least 220 (2D) from the camera and none of them the player's vehicle
-///   (`FindPlayerVehicle(-1, false)`, called for every carriage after its distance operands) is
-///   removed and deleted (`CWorld::Remove` + virtual destructor, carriage by carriage); the vehicle
-///   pool is walked from the top, its pointer cached;
-/// * nothing more when 0xC38010 (`bDisableRandomTrains`) is set; status 0xC3800C:
-/// * status 1: the configuration's models are requested (flag 8) until all are loaded; then, when
-///   the generation node is more than 60 from the camera, `CreateMissionTrain(0, direction,
-///   config, &first, 0, node, track, false)`. Track 0: speed `rand() % 30 + 15`, halved when the
-///   node is closer than 300 to (2222, -1750); other tracks `rand() % 7 + 7`; capped by
-///   `FindMaximumSpeedToStopAtStations` (`fild` compared with the f32 it wrote), `SetTrainSpeed`,
-///   the integer speed's low byte into +0x3D0. Either way the models are made deletable and the
-///   status reset to 0;
-/// * status 0 (and no front carriage met in the pool walk): track 0 at a random node; within the
-///   radius it is taken when its z + 6 is above the player's, or the player's tunnel attributes
-///   have 0x880, or the node's lack 0x800. `rand() & 1` is the direction; a node closer than 170 is
-///   stepped until it is not (the node before the last step is kept); config = counter =
-///   `(counter + 1) % 8`, status 1, and the kept node is written back only when the final distance
-///   is above 220. When the first node is already at least 170 away the "kept node" is the stale
-///   z integer the original left in that stack slot (kept: original bug). Otherwise, with status
-///   0 and weather region 2 (0xC81314): track 1 at a random node within the radius, the same
-///   direction/step search (the stepped node stays), and status 1 with config `8 + rand() % 2` when
-///   the final distance is below 220.
+/// `rand() & 1` is the direction; a node closer than 170 is stepped until it is not (the node
+/// before the last step is kept); config = counter = `(counter + 1) % 8`, status 1, and the kept
+/// node is written back only when the final distance is above 220. When the first node is already
+/// at least 170 away the "kept node" is the stale z integer the original left in that stack slot
+/// (kept: original bug). Otherwise, with status 0 and weather region 2 (0xC81314): track 1 at a
+/// random node within the radius, the same direction/step search (the stepped node stays), and
+/// status 1 with config `8 + rand() % 2` when the final distance is below 220.
 #[hook(addr = 0x6F7900, conv = cdecl, name = "CTrain::DoTrainGenerationAndRemoval", expect = "B8 F1 19 76 05",
        route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "driving",
@@ -237,7 +216,6 @@ pub fn train_do_generation_and_removal() {
     }
 }
 
-/// Status 1 of 0x6F7900 (0x6F7B0A).
 fn gen_status_1() {
     let models = |cfg: i32| g::<i32>((TRAIN_CONFIGS as i32 + 64 * cfg) as u32 as usize);
     let mut cfg = g::<i32>(GEN_CONFIG).read();
@@ -262,8 +240,8 @@ fn gen_status_1() {
     let track = g::<i32>(GEN_TRACK).read();
     let node_idx = g::<i32>(GEN_NODE).read();
     let node = track_nodes(track).byte_add(10 * node_idx as isize);
-    let px = xi(i32::from(rd::<i16>(node, 0))).fmul_m(0.125);
-    let py = xi(i32::from(rd::<i16>(node, 2))).fmul_m(0.125);
+    let px = xi(i32::from(rd::<i16>(node, 0))).fmul_m(ONE_EIGHTH.get());
+    let py = xi(i32::from(rd::<i16>(node, 2))).fmul_m(ONE_EIGHTH.get());
     let dx = f32_of(px.fsub_m(cx));
     let dy = py.fsub_m(cy);
     if !le(dy.fmul(dy).fadd(x(dx).fmul_m(dx)).fsqrt(), x(60.0)) {
@@ -273,11 +251,11 @@ fn gen_status_1() {
         let speed = if g::<i32>(GEN_TRACK).read() == 0 {
             let mut s = rand_at(0x6F_7C46) % 30;
             let n = track_nodes(g::<i32>(GEN_TRACK).read()).byte_add(10 * g::<i32>(GEN_NODE).read() as isize);
-            let px = xi(i32::from(rd::<i16>(n, 0))).fmul_m(0.125);
-            let py = xi(i32::from(rd::<i16>(n, 2))).fmul_m(0.125);
+            let px = xi(i32::from(rd::<i16>(n, 0))).fmul_m(ONE_EIGHTH.get());
+            let py = xi(i32::from(rd::<i16>(n, 2))).fmul_m(ONE_EIGHTH.get());
             s += 15;
-            let dx = f32_of(px.fsub_m(2222.0));
-            let dy = py.fsub_m(-1750.0);
+            let dx = f32_of(px.fsub_m(TWO_THOUSAND_TWO_HUNDRED_TWENTY_TWO.get()));
+            let dy = py.fsub_m(MINUS_ONE_THOUSAND_SEVEN_HUNDRED_FIFTY.get());
             if !jp5(dy.fmul(dy).fadd(x(dx).fmul_m(dx)).fsqrt(), x(300.0)) {
                 s /= 2;
             }
@@ -305,7 +283,6 @@ fn gen_status_1() {
     g::<u32>(GEN_STATUS).write(0);
 }
 
-/// Status 0 of 0x6F7900 (0x6F7D6D).
 fn gen_status_0(radius: f32) {
     let cam = cam_pos();
     let (cx, cy) = (cam.read(), cam.byte_add(4).read());
@@ -314,16 +291,16 @@ fn gen_status_0(radius: f32) {
     g::<i32>(GEN_NODE).write(n);
     let node = track_nodes(0).byte_add(10 * n as isize);
     let zi = i32::from(rd::<i16>(node, 4));
-    let nx = f32_of(xi(i32::from(rd::<i16>(node, 0))).fmul_m(0.125));
-    let ny = f32_of(xi(i32::from(rd::<i16>(node, 2))).fmul_m(0.125));
-    let nz = f32_of(xi(zi).fmul_m(0.125));
+    let nx = f32_of(xi(i32::from(rd::<i16>(node, 0))).fmul_m(ONE_EIGHTH.get()));
+    let ny = f32_of(xi(i32::from(rd::<i16>(node, 2))).fmul_m(ONE_EIGHTH.get()));
+    let nz = f32_of(xi(zi).fmul_m(ONE_EIGHTH.get()));
     let d = hyp(x(nx).fsub_m(cx), x(ny).fsub_m(cy));
     let mut dist = f32_of(d);
     let mut take = false;
     if !jp5(d, x(radius)) {
         let mut buf = [0f32; 3];
         let p = find_player_coors(GPtr::from_raw(buf.as_mut_ptr()), -1);
-        take = !le(x(nz).fadd_m(6.0), x(p.byte_add(8).read()));
+        take = !le(x(nz).fadd_m(SIX.get()), x(p.byte_add(8).read()));
         if !take {
             let mut buf2 = [0f32; 3];
             let p = find_player_coors(GPtr::from_raw(buf2.as_mut_ptr()), -1);
@@ -365,8 +342,8 @@ fn gen_status_0(radius: f32) {
     let n = rand_at(0x6F_7FFE) % num_track_nodes(1);
     g::<i32>(GEN_NODE).write(n);
     let node = track_nodes(1).byte_add(10 * n as isize);
-    let px = xi(i32::from(rd::<i16>(node, 0))).fmul_m(0.125);
-    let py = xi(i32::from(rd::<i16>(node, 2))).fmul_m(0.125);
+    let px = xi(i32::from(rd::<i16>(node, 0))).fmul_m(ONE_EIGHTH.get());
+    let py = xi(i32::from(rd::<i16>(node, 2))).fmul_m(ONE_EIGHTH.get());
     let dx = f32_of(px.fsub_m(cx));
     let dy = py.fsub_m(cy);
     let d = hyp(x(dx), dy);
@@ -398,7 +375,7 @@ fn gen_status_0(radius: f32) {
 const PLANE_GEN_MODEL: usize = 0xC1_CAD8;
 const PLANE_GEN_STATUS: usize = 0xC1_CADC;
 const PLANE_GEN_TIME: usize = 0xC1_CAE0;
-/// `CWeather::WeatherRegion` and the two weather type words (19 = sandstorm).
+/// And the two weather type words (19 = sandstorm).
 const WEATHER_REGION: usize = 0xC8_1314;
 const WEATHER_A: usize = 0xC8_1320;
 const WEATHER_B: usize = 0xC8_131C;
@@ -415,42 +392,27 @@ fn player_in_air_appearance() -> bool {
     if find_player_vehicle(-1, 0).is_null() {
         return false;
     }
-    get_vehicle_appearance(find_player_vehicle(-1, 0)) == 3 || get_vehicle_appearance(find_player_vehicle(-1, 0)) == 5
+    get_vehicle_appearance(find_player_vehicle(-1, 0).into()) == 3 || get_vehicle_appearance(find_player_vehicle(-1, 0).into()) == 5
 }
 
 use sa_world::world::common::entity_pos as ent_pos;
 
-/// `CPlane::DoPlaneGenerationAndRemoval()` (0x6CD2F0).
-///
-/// Runs when `(frameCounter & 0x1F) == 0x1E` (byte compare) and 0x8D33BC is set; `CountPlanesAndHelis`
-/// first. Status 0xC1CADC:
-///
-/// * 1: the model 0xC1CAD8 is requested (flag 8) and nothing else until loaded. Model 497 (police
-///   Maverick): `FindPlaneCreationCoors(&pos, &target, &heading, &height, false)`, a `CHeli(model,
-///   1)` (operator new 0xA18; a null result is used as is), `SetPosn`, the heading matrix
-///   (0x6C4130), `JoinCarWithRoadSystem`, status 3 (+0x36 low bits kept), +0x84C = 0.22,
-///   `CWorld::Add`; then +0x9B0 = height, mission 0x26, +0x9B4 = heading, +0x9A8 = height, velocity
-///   `(cos, sin, 0) * 2/3`, +0x42C |= 0x40, +0x4A6 = 255, +0x3D0 = 50, engine on; `rand() % 2`:
-///   1 = `FindUnsuspectingTargetPed(pos, player)`: target +0x41C (mission 0x27 first),
-///   `RegisterReference`, +0x988 |= 2, +0x3DB |= 0xA0, and a `CEventDanger(heli, 200)` (+0xE = 1505)
-///   to the ped's group intelligence when it has a group whose +0x2D0 != 1, else (+0xE = 911) to
-///   the ped's event group (`Add(ev, false)`) unless the ped is a player, +0x484 == 2 or +0x598 ==
-///   6; 0 = `FindUnsuspectingTargetCar` likewise (target written before the mission) without event.
-///   Other models (577/592 are big; the bool is pushed as the dword whose low byte replaced the
-///   plane count's): a `CPlane` (0xA04), +0x9A4 = heading, the same set-up without +0x84C,
-///   +0x9B4/+0x9B8 = heading, +0x9B0/+0x9A8 = height, mission 0x24, velocity `(cos, sin, 0) * 2/3`,
-///   +0x42C |= 0x40, +0x4A6 = 150 (small and not 520) else 360 (big: +0x1C bit 0 cleared); 520
-///   (Hydra): mission 0x3B, +0x86C = 0; `SetGearUp`, engine on (the original passes the `this` ECX
-///   SetGearUp preserved), the model made deletable. Either way the time is stamped into 0xC1CAE0
-///   and the status reset.
-/// * 0: outside interiors, below 5 planes/helis, not in a no-plane zone and with 0xB5F852 clear
-///   (else only the time is stamped): wanted level > 3 in a heli/plane (sub-type 4 or 3, not
-///   577/592, 60 s since the stamp) sends a Hydra when no vehicle has mission 0x3B, or one has and
-///   the level is > 4. Then, with no plane/heli at all and status still 0: weather region 0 or 4
-///   without sandstorm, not flying (appearance 3/5), 120 s: `rand() & 7` picks 476 / 512 / 511
-///   (table 0x6CDC0C). Then police Maverick when 0xC0BC5C is set, not on a mission and 350 s
-///   passed, or in LA riots; then (region not 0/4, 0xC0BC5C clear, no sandstorm, 200 s, not in a
-///   no-big-plane zone, not flying) `rand() & 1` picks 592 / 577.
+/// Model 497 (police Maverick): `FindPlaneCreationCoors(&pos, &target, &heading, &height, false)`,
+/// a `CHeli(model, 1)` (operator new 0xA18; a null result is used as is), `SetPosn`, the heading
+/// matrix (0x6C4130), `JoinCarWithRoadSystem`, status 3 (+0x36 low bits kept), +0x84C = 0.22,
+/// `CWorld::Add`; then +0x9B0 = height, mission 0x26, +0x9B4 = heading, +0x9A8 = height, velocity
+/// `(cos, sin, 0) * 2/3`, +0x42C |= 0x40, +0x4A6 = 255, +0x3D0 = 50, engine on; `rand() % 2`: 1 =
+/// `FindUnsuspectingTargetPed(pos, player)`: target +0x41C (mission 0x27 first),
+/// `RegisterReference`, +0x988 |= 2, +0x3DB |= 0xA0, and a `CEventDanger(heli, 200)` (+0xE = 1505)
+/// to the ped's group intelligence when it has a group whose +0x2D0 != 1, else (+0xE = 911) to the
+/// ped's event group (`Add(ev, false)`) unless the ped is a player, +0x484 == 2 or +0x598 == 6; 0 =
+/// `FindUnsuspectingTargetCar` likewise (target written before the mission) without event. Other
+/// models (577/592 are big; the bool is pushed as the dword whose low byte replaced the plane
+/// count's): a `CPlane` (0xA04), +0x9A4 = heading, the same set-up without +0x84C, +0x9B4/+0x9B8 =
+/// heading, +0x9B0/+0x9A8 = height, mission 0x24, velocity `(cos, sin, 0) * 2/3`, +0x42C |= 0x40,
+/// +0x4A6 = 150 (small and not 520) else 360 (big: +0x1C bit 0 cleared); 520 (Hydra): mission 0x3B,
+/// +0x86C = 0; `SetGearUp`, engine on (the original passes the `this` ECX SetGearUp preserved), the
+/// model made deletable.
 #[hook(addr = 0x6CD2F0, conv = cdecl, name = "CPlane::DoPlaneGenerationAndRemoval", expect = "64 A1 00 00 00 00",
        route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "driving",
@@ -467,7 +429,6 @@ pub fn plane_do_generation_and_removal() {
     }
 }
 
-/// Status 1 of 0x6CD2F0 (0x6CD34A).
 fn plane_gen_status_1(count: i32) {
     let model = g::<i32>(PLANE_GEN_MODEL).read();
     if g::<u8>((0x8E_4CD0 + 20 * model) as u32 as usize).read() != 1 {
@@ -586,7 +547,7 @@ fn plane_gen_status_1(count: i32) {
             wr::<u8>(p, 0x3BA, 0x3B);
             wr::<u16>(p, 0x86C, 0);
         }
-        set_gear_up(p);
+        set_gear_up(p.into());
         set_engine_on(p, 1);
         set_model_is_deletable(g::<i32>(PLANE_GEN_MODEL).read());
         set_model_txd_is_deletable(g::<i32>(PLANE_GEN_MODEL).read());
@@ -595,7 +556,6 @@ fn plane_gen_status_1(count: i32) {
     g::<u32>(PLANE_GEN_STATUS).write(0);
 }
 
-/// Status 0 of 0x6CD2F0 (0x6CD81D).
 fn plane_gen_status_0(count: i32) {
     if g::<u32>(0xB7_2914).read() != 0 || count >= 5 || are_we_in_no_plane_zone() != 0 || g::<u8>(0xB5_F852).read() != 0 {
         g::<u32>(PLANE_GEN_TIME).write(time_ms());
@@ -667,307 +627,286 @@ fn plane_gen_status_0(count: i32) {
     plane_gen_set(if rand_at(0x6C_DB9C) & 1 != 0 { 0x250 } else { 0x241 });
 }
 
-/// `CAutomobile::CAutomobile(int32 modelIndex, eVehicleCreatedBy, bool setupSuspensionLines)`
-/// (0x6B0A90, catalogue `CAutomobile::Constructor`, `ret 0xC`; the SEH prologue through the .HOODLUM
-/// fragment 0x407DED).
-///
-/// `CVehicle(createdBy)`, vtable 0x871120, the damage manager (+0x5A0) reset with wheel damage 0.5,
-/// the six doors (+0x5B8, 0x90 bytes) zeroed, the three bouncing panels' frame words (+0x6AC, stride
-/// 0x20) = -1, +0x70C..+0x720 zeroed. Types +0x594/+0x590 = 0, +0x8E4 = 0, word +0x86A = 0, +0x868 =
-/// bit 0 from 0xC1BFD0 (written once with the old bits) then `| 0x30` alone; `SetModelIndex`, the 25
-/// frames (+0x648) cleared and filled. Handling 0xC2B9DC + 0xE0 * (low byte of the model's handling
-/// id) (+0x384), flags +0x38C (+0xD0); flag 0x10000: `rand() & 3 == 0` adds upgrade word 0x8CD76C.
-/// Flying pointer (+0x388, the full id), +0x804 = 20.0 (0x870FD4), +0x964/+0x808/+0x80C = 0,
-/// colours. +0x429 low nibble from model flags (+0xCC bits 0/3/1/2 -> 1/4/2/8). Doors: front
-/// (+0x5E8/+0x600 open angles -pi/2,pi/2 with +0x429 bit 1 else -/+0.4*pi, axis words 20), rear
-/// (RHINO: all angles 1.0 and the two frames' first objects' flag byte +2 cleared; else by +0x429 bit
-/// 0), bonnet (+0x5B8 = -/+0.3*pi by flag 0x10, axis 0x24/0x21), boot (+0x5D0 by flags 0x20/0x40);
-/// flag 0x100 sets door status 4 on doors 2..5. The six +0x8CC values are `(c - -c) * rand() *
-/// 3.0518509e-05 + -c` with c = 0.15 (the full `rand()`), towtruck/tractor bouncing panels, the
-/// hydraulics/firetruck nozzle fields (+0x70C..+0x717), zero vectors +0x8B4/+0x8C0, mass, turn mass,
-/// centre of mass, +0x9C = 0.05, elasticity, buoyancy (`percentSubmerged / 1000 * 0.5` when > 0.01,
-/// else copied), the zeroed state fields, the four wheels' fields, +0x8A0/+0x8A4 = 1.0, then
-/// `SetupSuspensionLines` when asked. Status (+0x36 bits 3..7) = 2, +0x484 = 0, police
-/// (`IsLawEnforcementVehicle` with +0x4F8 == 1) -> +0x4F8 = 5, the nitro/gun fields. Model -2: the
-/// frame +0x65C's first object's flag byte cleared and the frame +0x650 matrix translated to (x + 0.1,
-/// 0, z) of the frame +0x65C matrix (two stack `CMatrix`es; the y the original stores is never used);
-/// RHINO: +0x40 |= 0x840000. Audio `Initialise`; +0x984 = 0, +0x981 = 0. Returns `this`.
-#[hook(addr = 0x6B0A90, conv = thiscall, name = "CAutomobile::Constructor", this = "CAutomobile", expect = "6A FF E9 56 73 D5 FF",
-       route = "L2", hazards = "heap-writes",
-       recs = "driving",
-       note = "constructs into pool memory (operator new by the caller); SEH frame not reproduced")]
-pub fn automobile_constructor(this: GPtr<u8>, mi: u32, created_by: u32, setup_susp: u8) -> GPtr<u8> {
-    vehicle_ctor(this, created_by);
-    wr::<u32>(this, 0, 0x0087_1120);
-    reset_damage_status(this.byte_add(0x5A0));
-    wr::<u32>(this, 0x5A0, 0x3F00_0000);
-    for k in 0..0x24isize {
-        wr::<u32>(this, 0x5B8 + 4 * k, 0);
-    }
-    for k in 0..3isize {
-        wr::<u16>(this, 0x6AC + 0x20 * k, 0xFFFF);
-    }
-    for k in 0..6isize {
-        wr::<u32>(this, 0x70C + 4 * k, 0);
-    }
-    let mip = crate::common::model_info(mi as i32);
-    let hid = i32::from(rd::<i16>(mip, 0x4A));
-    wr::<u32>(this, 0x594, 0);
-    wr::<u32>(this, 0x590, 0);
-    wr::<u32>(this, 0x8E4, 0);
-    wr::<u16>(this, 0x86A, 0);
-    let mut c = rd::<u8>(this, 0x868);
-    c = if g::<u8>(0xC1_BFD0).read() != 0 { c | 1 } else { c & 0xFE };
-    wr::<u8>(this, 0x868, c);
-    wr::<u8>(this, 0x868, (c & 1) | 0x30);
-    vehicle_set_model_index(this, mi);
-    for k in 0..0x19isize {
-        wr::<u32>(this, 0x648 + 4 * k, 0);
-    }
-    fill_frame_array(rd::<GPtr<u8>>(this, 0x18), this.byte_add(0x648));
-    let hd = GPtr::<u8>::from_addr(0xC2_B9DC + 0xE0 * (hid as u32 & 0xFF) as usize);
-    wr::<GPtr<u8>>(this, 0x384, hd);
-    let hf = rd::<u32>(hd, 0xD0);
-    wr::<u32>(this, 0x38C, hf);
-    if hf & 0x1_0000 != 0 && rand_at(0x6B_0BC9) & 3 == 0 {
-        add_vehicle_upgrade(this, u32::from(g::<u16>(0x8C_D76C).read()) as i32);
-    }
-    let fp = get_flying_pointer(GPtr::from_addr(0xC2_B9C8), hid as u32);
-    wr::<GPtr<u8>>(this, 0x388, fp);
-    wr::<u32>(this, 0x804, g::<u32>(0x87_0FD4).read());
-    wr::<u32>(this, 0x964, 0);
-    wr::<u32>(this, 0x808, 0);
-    wr::<u32>(this, 0x80C, 0);
-    choose_vehicle_colour(mip, this.byte_add(0x434), this.byte_add(0x435), this.byte_add(0x436), this.byte_add(0x437), 1);
-    let f = rd::<u8>(this, 0x429) & 0xF0;
-    wr::<u8>(this, 0x429, f);
-    let hd = rd::<GPtr<u8>>(this, 0x384);
-    if rd::<u8>(hd, 0xCC) & 1 != 0 {
-        wr::<u8>(this, 0x429, f | 1);
-    }
-    if rd::<u8>(hd, 0xCC) & 8 != 0 {
-        wr::<u8>(this, 0x429, rd::<u8>(this, 0x429) | 4);
-    }
-    if rd::<u8>(hd, 0xCC) & 2 != 0 {
-        wr::<u8>(this, 0x429, rd::<u8>(this, 0x429) | 2);
-    }
-    if rd::<u8>(hd, 0xCC) & 4 != 0 {
-        wr::<u8>(this, 0x429, rd::<u8>(this, 0x429) | 8);
-    }
-    const NEG_04PI: u32 = 0xBFA0_D97C;
-    const POS_04PI: u32 = 0x3FA0_D97C;
-    const NEG_HALF_PI: u32 = 0xBFC9_0FDB;
-    const POS_HALF_PI: u32 = 0x3FC9_0FDB;
-    let wide = rd::<u8>(this, 0x429) & 2 != 0;
-    wr::<u8>(this, 0x5F2, 2);
-    wr::<u32>(this, 0x5EC, 0);
-    wr::<u16>(this, 0x5F0, 0x14);
-    if wide {
-        wr::<u32>(this, 0x5E8, NEG_HALF_PI);
-        wr::<u32>(this, 0x600, POS_HALF_PI);
-    } else {
-        wr::<u32>(this, 0x5E8, NEG_04PI);
-        wr::<u32>(this, 0x600, POS_04PI);
-    }
-    wr::<u32>(this, 0x604, 0);
-    wr::<u8>(this, 0x60A, 2);
-    wr::<u16>(this, 0x608, 0x14);
-    if rd::<u16>(this, 0x22) == 0x1B0 {
-        for off in [0x618isize, 0x61C, 0x624, 0x628, 0x630, 0x634, 0x63C, 0x640] {
-            wr::<u32>(this, off, 0x3F80_0000);
+#[hook]
+impl Automobile {
+    /// Model -2: the frame +0x65C's first object's flag byte cleared and the frame +0x650 matrix
+    /// translated to (x + 0.1, 0, z) of the frame +0x65C matrix (two stack `CMatrix`es; the y the
+    /// original stores is never used); RHINO: +0x40 |= 0x840000.
+    #[hook(addr = 0x6B0A90, conv = thiscall, name = "CAutomobile::Constructor", this = "CAutomobile", expect = "6A FF E9 56 73 D5 FF",
+           route = "L2", hazards = "heap-writes",
+           recs = "driving",
+           note = "constructs into pool memory (operator new by the caller); SEH frame not reproduced")]
+    pub fn constructor(self, mi: u32, created_by: u32, setup_susp: u8) -> GPtr<u8> {
+        vehicle_ctor(self.into(), created_by);
+        self.vtable().write(0x0087_1120);
+        reset_damage_status(self.ptr().byte_add(0x5A0));
+        self.damage_manager().wheel_damage_effect().write(f32::from_bits(0x3F00_0000));
+        for k in 0..0x24isize {
+            wr::<u32>(self.into(), 0x5B8 + 4 * k, 0);
         }
-        wr::<u8>(get_first_object(rd::<GPtr<u8>>(this, 0x660)), 2, 0);
-        wr::<u8>(get_first_object(rd::<GPtr<u8>>(this, 0x654)), 2, 0);
-    } else {
-        let wide = rd::<u8>(this, 0x429) & 1 != 0;
-        wr::<u8>(this, 0x622, 2);
-        wr::<u32>(this, 0x61C, 0);
-        if wide {
-            wr::<u32>(this, 0x618, NEG_HALF_PI);
-            wr::<u16>(this, 0x620, 0x10);
-            wr::<u32>(this, 0x630, POS_HALF_PI);
-            wr::<u16>(this, 0x638, 0x13);
-        } else {
-            wr::<u32>(this, 0x618, NEG_04PI);
-            wr::<u16>(this, 0x620, 0x14);
-            wr::<u32>(this, 0x630, POS_04PI);
-            wr::<u16>(this, 0x638, 0x14);
-        }
-        wr::<u32>(this, 0x634, 0);
-        wr::<u8>(this, 0x63A, 2);
-    }
-    let hd = rd::<GPtr<u8>>(this, 0x384);
-    let bonnet_up = rd::<u8>(hd, 0xCC) & 0x10 != 0;
-    wr::<u8>(this, 0x5C2, 0);
-    wr::<u32>(this, 0x5BC, 0);
-    if bonnet_up {
-        wr::<u32>(this, 0x5B8, 0xBF71_463B);
-        wr::<u16>(this, 0x5C0, 0x24);
-    } else {
-        wr::<u32>(this, 0x5B8, 0x3F71_463B);
-        wr::<u16>(this, 0x5C0, 0x21);
-    }
-    let mf = rd::<u32>(rd::<GPtr<u8>>(this, 0x384), 0xCC);
-    if mf & 0x20 != 0 {
-        wr::<u32>(this, 0x5D0, NEG_04PI);
-        wr::<u16>(this, 0x5D8, 0x15);
-    } else if mf & 0x40 != 0 {
-        wr::<u32>(this, 0x5D0, POS_HALF_PI);
-        wr::<u16>(this, 0x5D8, 0x12);
-    } else {
-        wr::<u32>(this, 0x5D0, 0xBF71_463B);
-        wr::<u16>(this, 0x5D8, 0x14);
-    }
-    wr::<u32>(this, 0x5D4, 0);
-    wr::<u8>(this, 0x5DA, 0);
-    if rd::<u32>(rd::<GPtr<u8>>(this, 0x384), 0xCC) & 0x100 != 0 {
-        let dm = this.byte_add(0x5A0);
-        for door in 2..6 {
-            set_door_status(dm, door as u32, 4);
-        }
-    }
-    for k in 0..6isize {
-        let cst = g::<f32>(0x87_0FD8).read();
-        let neg = f32_of(x(cst).fchs());
-        let r = rand_at(0x6B_0EBB);
-        let t = xi(r).fmul_m(f32::from_bits(0x3800_0100));
-        let v = x(cst).fsub_m(neg).fmul(t).fadd_m(neg);
-        wr::<f32>(this, 0x8CC + 4 * k, f32_of(v));
-    }
-    let model = rd::<u16>(this, 0x22);
-    if model == 0x20D && rd::<u32>(this, 0x69C) != 0 && rd::<i16>(this, 0x6AC) == -1 {
-        bouncing_panel_set_panel(this.byte_add(0x6AC), 0x15, 2, 0x3F80_0000);
-    } else if model == 0x213 && rd::<u32>(this, 0x68C) != 0 && rd::<i16>(this, 0x6AC) == -1 {
-        bouncing_panel_set_panel(this.byte_add(0x6AC), 0x11, 1, 0x3F80_0000);
-    }
-    if rd::<u32>(this, 0x38C) & 0x1000_0000 != 0 {
-        let model = rd::<u16>(this, 0x22);
-        wr::<u8>(this, 0x717, 1);
-        let v = g::<f32>(match model {
-            0x256 | 0x1A3 => 0x85_8B10,
-            0x199 => 0x85_8C58,
-            _ => 0x85_8B38,
-        })
-        .read();
-        wr::<u8>(this, 0x716, 2);
-        let a = x(core::f32::consts::PI).fmul(x(v));
-        wr::<u16>(this, 0x714, 0xC4);
-        wr::<f32>(this, 0x70C, f32_of(a));
-        wr::<f32>(this, 0x710, f32_of(x(v).fmul_m(-core::f32::consts::PI)));
-    } else if rd::<u16>(this, 0x22) == 0x220 {
-        wr::<u32>(this, 0x70C, 0x3EA0_D97C);
-        wr::<u32>(this, 0x710, 0xBEA0_D97C);
-        wr::<u8>(this, 0x716, 2);
-        wr::<u16>(this, 0x714, 0x184);
-        wr::<u8>(this, 0x717, 1);
-    }
-    for k in 0..3isize {
-        wr::<u32>(this, 0x8B4 + 4 * k, 0);
-    }
-    for k in 0..3isize {
-        wr::<u32>(this, 0x8C0 + 4 * k, 0);
-    }
-    let hd = rd::<GPtr<u8>>(this, 0x384);
-    wr::<u32>(this, 0x8C, rd::<u32>(hd, 4));
-    wr::<u32>(this, 0x90, rd::<u32>(hd, 0xC));
-    for k in 0..3isize {
-        wr::<u32>(this, 0xA4 + 4 * k, rd::<u32>(hd, 0x14 + 4 * k));
-    }
-    wr::<u32>(this, 0x9C, 0x3D4C_CCCD);
-    wr::<u32>(this, 0xA0, rd::<u32>(hd, 0x24));
-    let sub = rd::<f32>(hd, 0x10);
-    if !x(sub).fcom(x(0.01)).test_any(0x41) {
-        wr::<f32>(this, 0x98, f32_of(x(sub).fdiv_m(1000.0).fmul_m(0.5)));
-    } else {
-        wr::<u32>(this, 0x98, rd::<u32>(hd, 0x10));
-    }
-    for off in [0x8ACisize, 0x8A8, 0x870, 0x874, 0x494, 0x49C, 0x4A0, 0x928, 0x964, 0x8B0] {
-        wr::<u32>(this, off, 0);
-    }
-    wr::<u16>(this, 0x86C, 0);
-    wr::<u16>(this, 0x86E, 0);
-    for i in 0..4isize {
         for k in 0..3isize {
-            wr::<u32>(this, 0x8F8 + 12 * i + 4 * k, 0);
+            wr::<u16>(self.into(), 0x6AC + 0x20 * k, 0xFFFF);
         }
-        let w = 4 * i;
-        wr::<u32>(this, 0x8E8 + w, 0);
-        wr::<u32>(this, 0x7D4 + w, 0x3F80_0000);
-        wr::<u32>(this, 0x7E4 + w, 0x3F80_0000);
-        wr::<u32>(this, 0x7F4 + w, 0);
-        wr::<u32>(this, 0x828 + w, 0);
-        wr::<u32>(this, 0x848 + w, 0);
-        wr::<u32>(this, 0x858 + w, 0);
-        wr::<u32>(this, 0x968 + w, 0);
-        wr::<u32>(this, 0x810 + w, 0);
-        wr::<u8>(this, 0x820 + i, 0);
-    }
-    wr::<u8>(this, 0x960, 0);
-    wr::<u8>(this, 0x961, 0);
-    wr::<u8>(this, 0x962, 0);
-    wr::<u32>(this, 0x898, 0);
-    wr::<u32>(this, 0x89C, 0);
-    wr::<u32>(this, 0x8A0, 0x3F80_0000);
-    wr::<u32>(this, 0x8A4, 0x3F80_0000);
-    if setup_susp != 0 {
-        setup_suspension_lines(this);
-    }
-    wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 7) | 0x10);
-    wr::<u8>(this, 0x484, 0);
-    if rd::<u32>(this, 0x4F8) == 1 && is_law_enforcement_vehicle(this) != 0 {
-        wr::<u32>(this, 0x4F8, 5);
-    }
-    let model = rd::<u16>(this, 0x22);
-    wr::<u32>(this, 0x94C, 0);
-    wr::<u32>(this, 0x950, 0x3D4C_CCCD);
-    wr::<u32>(this, 0x958, 0);
-    wr::<u32>(this, 0x954, 0xBF80_0000);
-    wr::<u8>(this, 0x980, 0);
-    wr::<u32>(this, 0x948, 0);
-    wr::<u32>(this, 0x944, 0);
-    if model == 0xFFFE {
-        wr::<u8>(get_first_object(rd::<GPtr<u8>>(this, 0x65C)), 2, 0);
-        if rd::<u16>(this, 0x22) == 0xFFFE {
-            let mut m1 = [0u32; 18];
-            let mut m2 = [0u32; 18];
-            let p1 = GPtr::<u32>::from_raw(m1.as_mut_ptr()).cast::<u8>();
-            let p2 = GPtr::<u32>::from_raw(m2.as_mut_ptr()).cast::<u8>();
-            wr::<u32>(p1, 0x40, 0);
-            wr::<u32>(p1, 0x44, 0);
-            matrix_attach(p1, rd::<GPtr<u8>>(this, 0x650).byte_add(0x10), 0);
-            matrix_ctor_rw(p2, rd::<GPtr<u8>>(this, 0x65C).byte_add(0x10), 0);
-            let px = f32_of(x(rd::<f32>(p2, 0x30)).fadd_m(0.1));
-            matrix_set_translate(p1, f32::from_bits(px.to_bits()), f32::from_bits(0), f32::from_bits(rd::<u32>(p2, 0x38)));
-            matrix_update_rw(p1);
-            matrix_dtor(p2);
-            matrix_dtor(p1);
+        for k in 0..6isize {
+            wr::<u32>(self.into(), 0x70C + 4 * k, 0);
         }
-    } else if model == 0x1B0 {
-        wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) | 0x84_0000);
+        let mip = crate::common::model_info(mi as i32);
+        let hid = i32::from(rd::<i16>(mip, 0x4A));
+        self.sub_kind().write(VehicleKind::from_raw(0 as i32));
+        self.kind().write(VehicleKind::from_raw(0 as i32));
+        self.burn_timer().write(0.0);
+        wr::<u16>(self.into(), 0x86A, 0);
+        let mut c = rd::<u8>(self.into(), 0x868);
+        c = if g::<u8>(0xC1_BFD0).read() != 0 { c | 1 } else { c & 0xFE };
+        wr::<u8>(self.into(), 0x868, c);
+        wr::<u8>(self.into(), 0x868, (c & 1) | 0x30);
+        vehicle_set_model_index(self.into(), mi);
+        for k in 0..0x19isize {
+            wr::<u32>(self.into(), 0x648 + 4 * k, 0);
+        }
+        fill_frame_array(self.rw_object().read(), self.ptr().byte_add(0x648));
+        let hd = GPtr::<u8>::from_addr(0xC2_B9DC + 0xE0 * (hid as u32 & 0xFF) as usize);
+        Vehicle::from(self).handling_data().write(hd);
+        let hf = rd::<u32>(hd, 0xD0);
+        self.handling_flags_int_value().write((hf) as i32);
+        if hf & 0x1_0000 != 0 && rand_at(0x6B_0BC9) & 3 == 0 {
+            add_vehicle_upgrade(self.into(), u32::from(g::<u16>(0x8C_D76C).read()) as i32);
+        }
+        let fp = get_flying_pointer(GPtr::from_addr(0xC2_B9C8), hid as u32);
+        Vehicle::from(self).flying_handling_data().write(fp);
+        self.brake_count().write(f32::from_bits(g::<u32>(0x87_0FD4).read()));
+        self.gas_pedal_audio_revs().write(0.0);
+        self.intertia_value1().write(0.0);
+        self.intertia_value2().write(0.0);
+        choose_vehicle_colour(mip, self.ptr().byte_add(0x434), self.ptr().byte_add(0x435), self.ptr().byte_add(0x436), self.ptr().byte_add(0x437), 1);
+        let f = rd::<u8>(self.into(), 0x429) & 0xF0;
+        wr::<u8>(self.into(), 0x429, f);
+        let hd = Vehicle::from(self).handling_data().read();
+        if rd::<u8>(hd, 0xCC) & 1 != 0 {
+            wr::<u8>(self.into(), 0x429, f | 1);
+        }
+        if rd::<u8>(hd, 0xCC) & 8 != 0 {
+            wr::<u8>(self.into(), 0x429, rd::<u8>(self.into(), 0x429) | 4);
+        }
+        if rd::<u8>(hd, 0xCC) & 2 != 0 {
+            wr::<u8>(self.into(), 0x429, rd::<u8>(self.into(), 0x429) | 2);
+        }
+        if rd::<u8>(hd, 0xCC) & 4 != 0 {
+            wr::<u8>(self.into(), 0x429, rd::<u8>(self.into(), 0x429) | 8);
+        }
+        const NEG_04PI: u32 = 0xBFA0_D97C;
+        const POS_04PI: u32 = 0x3FA0_D97C;
+        const NEG_HALF_PI: u32 = 0xBFC9_0FDB;
+        const POS_HALF_PI: u32 = 0x3FC9_0FDB;
+        let wide = rd::<u8>(self.into(), 0x429) & 2 != 0;
+        self.doors().at(2).axis().write(2);
+        self.doors().at(2).closed_angle().write(0.0);
+        self.doors().at(2).dirn().write(0x14);
+        if wide {
+            self.doors().at(2).open_angle().write(f32::from_bits(NEG_HALF_PI));
+            self.doors().at(3).open_angle().write(f32::from_bits(POS_HALF_PI));
+        } else {
+            self.doors().at(2).open_angle().write(f32::from_bits(NEG_04PI));
+            self.doors().at(3).open_angle().write(f32::from_bits(POS_04PI));
+        }
+        self.doors().at(3).closed_angle().write(0.0);
+        self.doors().at(3).axis().write(2);
+        self.doors().at(3).dirn().write(0x14);
+        if self.model_index().read() == 0x1B0 {
+            for off in [0x618isize, 0x61C, 0x624, 0x628, 0x630, 0x634, 0x63C, 0x640] {
+                wr::<u32>(self.into(), off, 0x3F80_0000);
+            }
+            wr::<u8>(get_first_object(self.car_nodes().at(6).read()), 2, 0);
+            wr::<u8>(get_first_object(self.car_nodes().at(3).read()), 2, 0);
+        } else {
+            let wide = rd::<u8>(self.into(), 0x429) & 1 != 0;
+            self.doors().at(4).axis().write(2);
+            self.doors().at(4).closed_angle().write(0.0);
+            if wide {
+                self.doors().at(4).open_angle().write(f32::from_bits(NEG_HALF_PI));
+                self.doors().at(4).dirn().write(0x10);
+                self.doors().at(5).open_angle().write(f32::from_bits(POS_HALF_PI));
+                self.doors().at(5).dirn().write(0x13);
+            } else {
+                self.doors().at(4).open_angle().write(f32::from_bits(NEG_04PI));
+                self.doors().at(4).dirn().write(0x14);
+                self.doors().at(5).open_angle().write(f32::from_bits(POS_04PI));
+                self.doors().at(5).dirn().write(0x14);
+            }
+            self.doors().at(5).closed_angle().write(0.0);
+            self.doors().at(5).axis().write(2);
+        }
+        let hd = Vehicle::from(self).handling_data().read();
+        let bonnet_up = rd::<u8>(hd, 0xCC) & 0x10 != 0;
+        self.doors().at(0).axis().write(0);
+        self.doors().at(0).closed_angle().write(0.0);
+        if bonnet_up {
+            self.doors().at(0).open_angle().write(f32::from_bits(0xBF71_463B));
+            self.doors().at(0).dirn().write(0x24);
+        } else {
+            self.doors().at(0).open_angle().write(f32::from_bits(0x3F71_463B));
+            self.doors().at(0).dirn().write(0x21);
+        }
+        let mf = rd::<u32>(Vehicle::from(self).handling_data().read(), 0xCC);
+        if mf & 0x20 != 0 {
+            self.doors().at(1).open_angle().write(f32::from_bits(NEG_04PI));
+            self.doors().at(1).dirn().write(0x15);
+        } else if mf & 0x40 != 0 {
+            self.doors().at(1).open_angle().write(f32::from_bits(POS_HALF_PI));
+            self.doors().at(1).dirn().write(0x12);
+        } else {
+            self.doors().at(1).open_angle().write(f32::from_bits(0xBF71_463B));
+            self.doors().at(1).dirn().write(0x14);
+        }
+        self.doors().at(1).closed_angle().write(0.0);
+        self.doors().at(1).axis().write(0);
+        if HandlingData::from(Vehicle::from(self).handling_data().read()).model_flags().read().contains(HandlingModelFlags::NO_DOORS) {
+            let dm = self.ptr().byte_add(0x5A0);
+            for door in 2..6 {
+                set_door_status(dm, door as u32, 4);
+            }
+        }
+        for k in 0..6isize {
+            let cst = ZERO_POINT_15_870FD8.get();
+            let neg = f32_of(x(cst).fchs());
+            let r = rand_at(0x6B_0EBB);
+            let t = xi(r).fmul_m(ONE_OVER_32767.get());
+            let v = x(cst).fsub_m(neg).fmul(t).fadd_m(neg);
+            wr::<f32>(self.into(), 0x8CC + 4 * k, f32_of(v));
+        }
+        let model = self.model_index().read();
+        if model == 0x20D && rd::<u32>(self.into(), 0x69C) != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
+            bouncing_panel_set_panel(self.ptr().byte_add(0x6AC), 0x15, 2, 0x3F80_0000);
+        } else if model == 0x213 && rd::<u32>(self.into(), 0x68C) != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
+            bouncing_panel_set_panel(self.ptr().byte_add(0x6AC), 0x11, 1, 0x3F80_0000);
+        }
+        if (self.handling_flags_int_value().read() as u32) & 0x1000_0000 != 0 {
+            let model = self.model_index().read();
+            self.swinging_chassis().door_state().write(1);
+            let v = g::<f32>(match model {
+                0x256 | 0x1A3 => 0x85_8B10,
+                0x199 => 0x85_8C58,
+                _ => 0x85_8B38,
+            })
+            .read();
+            self.swinging_chassis().axis().write(2);
+            let a = x(core::f32::consts::PI).fmul(x(v));
+            self.swinging_chassis().dirn().write(0xC4);
+            self.swinging_chassis().open_angle().write(f32_of(a));
+            self.swinging_chassis().closed_angle().write(f32_of(x(v).fmul_m(-core::f32::consts::PI)));
+        } else if self.model_index().read() == 0x220 {
+            self.swinging_chassis().open_angle().write(f32::from_bits(0x3EA0_D97C));
+            self.swinging_chassis().closed_angle().write(f32::from_bits(0xBEA0_D97C));
+            self.swinging_chassis().axis().write(2);
+            self.swinging_chassis().dirn().write(0x184);
+            self.swinging_chassis().door_state().write(1);
+        }
+        for k in 0..3isize {
+            wr::<u32>(self.into(), 0x8B4 + 4 * k, 0);
+        }
+        for k in 0..3isize {
+            wr::<u32>(self.into(), 0x8C0 + 4 * k, 0);
+        }
+        let hd = Vehicle::from(self).handling_data().read();
+        self.mass().write(f32::from_bits(rd::<u32>(hd, 4)));
+        self.turn_mass().write(f32::from_bits(rd::<u32>(hd, 0xC)));
+        for k in 0..3isize {
+            wr::<u32>(self.into(), 0xA4 + 4 * k, rd::<u32>(hd, 0x14 + 4 * k));
+        }
+        self.elasticity().write(f32::from_bits(0x3D4C_CCCD));
+        self.buoyancy_constant().write(f32::from_bits(rd::<u32>(hd, 0x24)));
+        let sub = rd::<f32>(hd, 0x10);
+        if !x(sub).fcom(x(ZERO_POINT_01.get())).test_any(0x41) {
+            self.air_resistance().write(f32_of(x(sub).fdiv_m(ONE_THOUSAND_870FCC.get()).fmul_m(HALF.get())));
+        } else {
+            self.air_resistance().write(f32::from_bits(rd::<u32>(hd, 0x10)));
+        }
+        for off in [0x8ACisize, 0x8A8, 0x870, 0x874, 0x494, 0x49C, 0x4A0, 0x928, 0x964, 0x8B0] {
+            wr::<u32>(self.into(), off, 0);
+        }
+        self.misc_component_angle().write(0);
+        self.misc_component_angle_prev().write(0);
+        for i in 0..4isize {
+            for k in 0..3isize {
+                wr::<u32>(self.into(), 0x8F8 + 12 * i + 4 * k, 0);
+            }
+            let w = 4 * i;
+            wr::<u32>(self.into(), 0x8E8 + w, 0);
+            wr::<u32>(self.into(), 0x7D4 + w, 0x3F80_0000);
+            wr::<u32>(self.into(), 0x7E4 + w, 0x3F80_0000);
+            wr::<u32>(self.into(), 0x7F4 + w, 0);
+            wr::<u32>(self.into(), 0x828 + w, 0);
+            wr::<u32>(self.into(), 0x848 + w, 0);
+            wr::<u32>(self.into(), 0x858 + w, 0);
+            wr::<u32>(self.into(), 0x968 + w, 0);
+            wr::<u32>(self.into(), 0x810 + w, 0);
+            wr::<u8>(self.into(), 0x820 + i, 0);
+        }
+        self.num_contact_wheels().write(0);
+        self.num_drive_wheels_on_ground().write(0);
+        self.num_drive_wheels_on_ground_last_frame().write(0);
+        self.front_height_above_road().write(0.0);
+        self.rear_height_above_road().write(0.0);
+        self.car_traction().write(1.0);
+        self.tire_temperature().write(1.0);
+        if setup_susp != 0 {
+            setup_suspension_lines(self.into());
+        }
+        self.info().status().set(2);
+        self.num_passengers().write(0);
+        if (self.door_lock().read() as u32) == 1 && is_law_enforcement_vehicle(self.into()) != 0 {
+            self.door_lock().write((5) as i32);
+        }
+        let model = self.model_index().read();
+        self.doom_vertical_rotation().write(0.0);
+        self.doom_horizontal_rotation().write(f32::from_bits(0x3D4C_CCCD));
+        self.prop_rotate().write(0.0);
+        self.forced_orientation().write(f32::from_bits(0xBF80_0000));
+        self.harvester_particle_counter().write(0);
+        self.right_door_open_for_drive_bys().write(0.0);
+        self.left_door_open_for_drive_bys().write(0.0);
+        if model == 0xFFFE {
+            wr::<u8>(get_first_object(self.car_nodes().at(5).read()), 2, 0);
+            if self.model_index().read() == 0xFFFE {
+                let mut m1 = [0u32; 18];
+                let mut m2 = [0u32; 18];
+                let p1 = GPtr::<u32>::from_raw(m1.as_mut_ptr()).cast::<u8>();
+                let p2 = GPtr::<u32>::from_raw(m2.as_mut_ptr()).cast::<u8>();
+                wr::<u32>(p1, 0x40, 0);
+                wr::<u32>(p1, 0x44, 0);
+                matrix_attach(p1, self.car_nodes().at(2).read().byte_add(0x10), 0);
+                matrix_ctor_rw(p2, self.car_nodes().at(5).read().byte_add(0x10), 0);
+                let px = f32_of(x(rd::<f32>(p2, 0x30)).fadd_m(ZERO_POINT_1.get()));
+                matrix_set_translate(p1, f32::from_bits(px.to_bits()), f32::from_bits(0), f32::from_bits(rd::<u32>(p2, 0x38)));
+                matrix_update_rw(p1);
+                matrix_dtor(p2);
+                matrix_dtor(p1);
+            }
+        } else if model == 0x1B0 {
+            self.physical_flags().update(|f| f | PhysicalFlags::BULLET_PROOF | PhysicalFlags::EXPLOSION_PROOF);
+        }
+        wr::<u32>(self.into(), 0x978, 0);
+        wr::<u32>(self.into(), 0x97C, 0);
+        audio_initialise(self.ptr().byte_add(0x138), self.into());
+        self.heli_dust_fx_time_const().write(0.0);
+        self.fire_particle_counter().write(0);
+        self.into()
     }
-    wr::<u32>(this, 0x978, 0);
-    wr::<u32>(this, 0x97C, 0);
-    audio_initialise(this.byte_add(0x138), this);
-    wr::<u32>(this, 0x984, 0);
-    wr::<u8>(this, 0x981, 0);
-    this
 }
 
-/// `CWorld::ms_nCurrentScanCode` (u16)
 const SCAN_CODE: usize = 0xB7CD78;
-/// `TheCamera.m_mCameraMatrix` forward row
 const CAM_FWD: usize = 0xB6F9AC;
 
-/// `CPlane::FindPlaneCreationCoors(CVector* coors, CVector* target, float* orientation, float* height, bool big)`
-/// (0x6CD090, cdecl; user-hit in free roam, FRONTIER-2 part 3). Distance / height 340 / 200 for a big plane, else
-/// 140 / 25. Up to 50 tries (a counter stepping 10 up to 500): a random angle `(rand() % 360) * 0.017453292` puts
-/// the start `dist` away from the player (`FindPlayerCoors`), at height `(rand() & 15) + counter + height` (written
-/// to `*height` and added to the start's z); the target is the player's position plus the camera's forward row times
-/// `(rand() & 31) + 20`, raised by `*height`; the orientation is `GetATanOfXY(target - start)` (from the unrounded x87
-/// sums). The try is kept when the line from the start to `2 * target - start` hits a building, or when it is clear
-/// and `CheckCameraCollisionBuildings(start.x, start.y, …)` with a radius-15 sphere at the start finds nothing. A new
-/// scan code is taken first each try. At the end `*height` and the target's z get 20 more. The box argument of
-/// CheckCameraCollisionBuildings is an uninitialised local the callee never reads (zero here).
+/// Distance / height 340 / 200 for a big plane, else 140 / 25. Up to 50 tries (a counter stepping
+/// 10 up to 500): a random angle `(rand() % 360) * 0.017453292` puts the start `dist` away from the
+/// player (`FindPlayerCoors`), at height `(rand() & 15) + counter + height` (written to `*height`
+/// and added to the start's z); the target is the player's position plus the camera's forward row
+/// times `(rand() & 31) + 20`, raised by `*height`; the orientation is `GetATanOfXY(target -
+/// start)` (from the unrounded x87 sums). The try is kept when the line from the start to `2 *
+/// target - start` hits a building, or when it is clear and `CheckCameraCollisionBuildings(start.x,
+/// start.y, …)` with a radius-15 sphere at the start finds nothing. At the end `*height` and the
+/// target's z get 20 more. The box argument of CheckCameraCollisionBuildings is an uninitialised
+/// local the callee never reads (zero here).
 #[hook(addr = 0x6CD090, conv = cdecl, name = "CPlane::FindPlaneCreationCoors", expect = "81 EC 80 00 00 00",
        route = "L2", hazards = "x87-transcendental",
        note = "rand sites 0x6CD103 / 0x6CD140 / 0x6CD19E; FCOS / FSIN of the angle")]
@@ -985,7 +924,7 @@ pub fn find_plane_creation_coors_port(coors: GPtr<f32>, target: GPtr<f32>, orien
     let mut counter = 0i32;
     while counter < 500 {
         let r = rand_at(0x6CD103) % 360;
-        let angle = f32_of(xi(r).fmul_m(g::<f32>(0x8595EC).read()));
+        let angle = f32_of(xi(r).fmul_m(DEG_TO_RAD.get()));
         player(coors);
         let h = rand_at(0x6CD140) & 0xF;
         put(height, 0, f32_of(xi(h).fadd(xi(counter)).fadd_m(base_height)));
@@ -993,7 +932,7 @@ pub fn find_plane_creation_coors_port(coors: GPtr<f32>, target: GPtr<f32>, orien
         put(coors, 1, f32_of(x(angle).fsin().fmul_m(dist).fadd_m(at(coors, 1))));
         put(coors, 2, f32_of(x(at(coors, 2)).fadd_m(at(height, 0))));
         player(target);
-        let k = xi(rand_at(0x6CD19E) & 0x1F).fadd_m(20.0);
+        let k = xi(rand_at(0x6CD19E) & 0x1F).fadd_m(TWENTY.get());
         let fwd = g::<f32>(CAM_FWD);
         let fx = x(fwd.read()).fmul(k);
         let ty = f32_of(x(fwd.byte_add(4).read()).fmul(k));
@@ -1036,8 +975,8 @@ pub fn find_plane_creation_coors_port(coors: GPtr<f32>, target: GPtr<f32>, orien
         }
         counter += 10;
     }
-    put(height, 0, f32_of(x(at(height, 0)).fadd_m(20.0)));
-    put(target, 2, f32_of(x(at(target, 2)).fadd_m(20.0)));
+    put(height, 0, f32_of(x(at(height, 0)).fadd_m(TWENTY.get())));
+    put(target, 2, f32_of(x(at(target, 2)).fadd_m(TWENTY.get())));
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_FIND_PLANE_CREATION_COORS_PORT, HOOK_TRAIN_DO_GENERATION_AND_REMOVAL, HOOK_PLANE_DO_GENERATION_AND_REMOVAL, HOOK_AUTOMOBILE_CONSTRUCTOR];
