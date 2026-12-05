@@ -76,6 +76,9 @@ esac
 TAG=""
 [ "$RUSTSET" = none ] || TAG="rust-$(printf '%s' "$RUSTSET" | tr -c 'A-Za-z0-9\n' '-')-"
 KEY="$TAG$NAME"
+# the mode list over every port exceeds one argument (MAX_ARG_STRLEN): l3.sh --probe reads it from @FILE
+printf '%s' "$MODES" > "$OUT/modes-$KEY.txt"
+MODES="@$OUT/modes-$KEY.txt"
 export L3_REC="$REC"
 COV="$OUT/cov-$KEY.trace"
 L3_COV_POINTS="$OUT/points.txt" L3_COV_CAP="$CAP" "$HERE/l3.sh" --probe "cov-$KEY" "$END" "$MODES" "$COV"

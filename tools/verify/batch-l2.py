@@ -34,7 +34,9 @@ L1-pure rows run as l2 too: an L2 result is evidence, `sa-oracle l1` stays the r
 
 A hook has evidence when one recording gave port-l2's `(a)` PASS (>= L2_MAX cases or every call, 0 mismatches,
 0 undeclared writes) or a split PASS / PASS-FP with 0 undeclared, and no recording gave a mismatch. A hook that
-got no call on any of the 13 recordings needs none (HOWTO §4.6: "every row that has calls").
+got no call on any of the 13 recordings needs none (HOWTO §4.6: "every row that has calls"). A recording whose INF-10
+coverage (`tools/e2e/inf10-coverage.sh --name REC --no-blocks`: catalog/raw/coverage-REC.csv of this checkout or
+of the data checkout) shows no call of a hook is not run for it and counts as NOCALLS for it.
 Env: SA_ROOT (data checkout), L2_MAX (default 200, as VERIFIER-11), L2_PER_FRAME (2), SPLIT_PER_FRAME (20), RUN_TIMEOUT
 (default 3000 s: an L2 run snapshots the static window for every case).
 """
@@ -63,6 +65,8 @@ DESTROY = re.compile(r"Destructor|Destroy|Delete|Remove|Shutdown|~|deleting|oper
                      re.I)
 ALLOC = re.compile(r"operator new|::New\b|Alloc|Create|Constructor|Initialise|Init\b|Load", re.I)
 GOOD = ("PASS", "PASS-FP", "HOOKOFF-PASS")
+# no verdict from that run (spool quota reached before the hook was sampled, no split report): run it again
+RETRY = ("QUOTA", "NOREPORT")
 
 
 def sa_root():
@@ -76,6 +80,26 @@ def recordings():
     for p in sorted((root / "target/e2e/corpus").glob("*.sarec")):
         out[p.stem] = p
     return out
+
+
+def uncalled():
+    """addr -> recordings whose INF-10 coverage (catalog/raw/coverage-NAME.csv of this checkout or the data
+    checkout; ports on the original) shows no call of it: those recordings are not run for the hook."""
+    files = {}
+    for raw in (sa_root() / "catalog/raw", ROOT / "catalog/raw"):
+        for p in raw.glob("coverage-*.csv"):
+            files[p.name] = p
+    out = {}
+    recs = recordings()
+    for name, p in files.items():
+        rec = name[len("coverage-"):-len(".csv")]
+        if rec not in recs:
+            continue
+        # only armed entries have a row: a function without one has no coverage verdict
+        for r in csv.DictReader(p.open()):
+            if int(r.get("hits") or 0) == 0:
+                out.setdefault(int(r["address"], 16), set()).add(rec)
+    return lambda a: out.get(a, set())
 
 
 def kind_of(r):
@@ -136,8 +160,9 @@ def verdicts():
     return out
 
 
-def summary(per_rec, nrecs):
-    """(verdict, evidence) of one hook from its per-recording results."""
+def summary(per_rec, nrecs, nocall=()):
+    """(verdict, evidence) of one hook from its per-recording results; `nocall`: recordings whose coverage
+    shows no call of the hook (not run, they count as NOCALLS)."""
     rs = list(per_rec.values())
     bad = [r for r in rs if r["verdict"] in ("MISMATCH", "FAIL")]
     if bad:
@@ -160,14 +185,15 @@ def summary(per_rec, nrecs):
     if few and sum(int(r["cases"] or 0) for r in few) >= int(os.environ.get("L2_MAX", "200")):
         return "L2", "; ".join(f"{r['tag']} ({r['rec']}) {r['cases']} cases" for r in few) + \
             " (L2 0 mismatches 0 undeclared, together >= L2_MAX cases)"
-    if len(per_rec) >= nrecs and all(r["verdict"] in ("NOCALLS", "NOCASES") for r in rs):
-        return "NOCALLS", f"no call on any of the {nrecs} recordings"
+    if len(set(per_rec) | set(nocall)) >= nrecs and all(r["verdict"] in ("NOCALLS", "NOCASES") for r in rs):
+        return "NOCALLS", f"no call on any of the {nrecs} recordings" + (
+            f" ({len(set(nocall) - set(per_rec))} by their INF-10 coverage)" if set(nocall) - set(per_rec) else "")
     # an L3-only hook's calls are known only from the INF-10 coverage files (pause-restart, grove walk): a
     # hook that is called in none of them and matched with hook-off there has no call to compare
     if rs and all(r["kind"] == "l3" and r["verdict"] == "NOCALLS" for r in rs):
         return "NOCALLS", f"{rs[0]['tag']}: hook-off MATCH; no call in the INF-10 coverage of any covered recording"
     opens = sorted({r["verdict"] for r in rs if r["verdict"] not in ("NOCALLS", "NOCASES")})
-    return "open", ",".join(opens) or f"run on {len(per_rec)} of {nrecs} recordings"
+    return "open", ",".join(opens) or f"run on {len(set(per_rec) | set(nocall))} of {nrecs} recordings"
 
 
 def parse_run(outdir, kind, tag, rec, hooks):
@@ -178,6 +204,8 @@ def parse_run(outdir, kind, tag, rec, hooks):
                and "PASS splito reached the end frame" in log}
     reached["heap"] = reached["l2"] and "PASS l2all reached the end frame" in log
     ok = reached["split" if kind == "split" else kind]
+    # past the spool quota nothing is sampled: a hook without cases then has no verdict on this recording
+    quota = "spool quota reached" in log
     split = {}
     rep = outdir / "split-report.txt"
     if rep.exists():
@@ -202,6 +230,12 @@ def parse_run(outdir, kind, tag, rec, hooks):
             elif v == "FAIL":
                 v = "MISMATCH"
             row["verdict"] = v if ok or v == "MISMATCH" else "CRASH"
+            if quota and v in ("NOCASES", "COUNT"):
+                # the two runs stop sampling at different calls: their case counts differ for that reason
+                row["verdict"] = "QUOTA"
+            elif ok and not split:
+                # split-report produced nothing (killed, e.g. by the memory cap on large spools)
+                row["verdict"] = "NOREPORT"
         else:
             v = r.get("l2", "norun")
             if v == "FAIL":
@@ -272,14 +306,13 @@ def l3_hookoff(hooks, recname, recpath, lane, tag):
     for m in re.finditer(r"^HOOKOFF (.*) back on the original, rest on Rust: (MATCH|DIVERGED)", text, re.M):
         off[m.group(1)] = m.group(2)
     culprits = re.findall(r"^CULPRIT (.*)$", text, re.M)
-    cov = vqueue.coverage(sa_root())
-    has_cov = (sa_root() / f"catalog/raw/coverage-{recname}.csv").exists()
+    nocall = uncalled()
     rows = []
     for h in hooks:
         a = int(h["address"], 16)
         v = off.get(h["name"])
         if v == "MATCH":
-            v = "HOOKOFF-PASS" if not has_cov or recname in cov.get(a, []) else "NOCALLS"
+            v = "NOCALLS" if recname in nocall(a) else "HOOKOFF-PASS"
         elif v == "DIVERGED":
             v = "MISMATCH"
         else:
@@ -289,12 +322,34 @@ def l3_hookoff(hooks, recname, recpath, lane, tag):
     return bool(off), rows
 
 
+def nested(hooks, depth=3):
+    """addr -> the other hooks of the list it reaches within `depth` calls (catalog/callgraph.csv). A hook
+    called from another one in the same split list sees the outer Rust port's stack layout in splitr only:
+    its inputs differ (DIVERGED) or its call count does (COUNT), so such pairs go to different lists."""
+    edges = {}
+    for r in csv.DictReader((ROOT / "catalog/callgraph.csv").open()):
+        if r["kind"] in ("call", "tailcall"):
+            edges.setdefault(int(r["caller"], 16), set()).add(int(r["callee"], 16))
+    mine = {int(h["address"], 16) for h in hooks}
+    out = {}
+    for a in mine:
+        seen, front = set(), {a}
+        for _ in range(depth):
+            front = {c for f in front for c in edges.get(f, ())} - seen
+            seen |= front
+        out[a] = (seen & mine) - {a}
+    return out
+
+
 def chunks(hooks, n):
-    """Lists of at most n hooks, no name twice in one list."""
+    """Lists of at most n hooks, no name twice in one list, no hook together with one it calls (nested())."""
+    reach = nested(hooks)
     out = []
     for h in hooks:
+        a = int(h["address"], 16)
         for c in out:
-            if len(c) < n and all(x["name"] != h["name"] for x in c):
+            if len(c) < n and all(x["name"] != h["name"] for x in c) and \
+                    not any(int(x["address"], 16) in reach[a] or a in reach[int(x["address"], 16)] for x in c):
                 c.append(h)
                 break
         else:
@@ -317,6 +372,7 @@ def run(args):
     if rec not in recs:
         sys.exit(f"batch-l2: unknown recording {o.rec} (one of {', '.join(recs)})")
     v = verdicts()
+    nocall = uncalled()
     only = {int(x, 16) for x in o.only.split(",") if x}
     todo = []
     for h in read_tsv(PLAN):
@@ -326,9 +382,11 @@ def run(args):
         if h["kind"] != o.kind:
             continue
         per = v.get(h["address"].upper(), {})
-        if not only and summary(per, len(recs))[0] in ("L2", "L3", "MISMATCH"):
+        if not only and summary(per, len(recs), nocall(a))[0] in ("L2", "L3", "MISMATCH"):
             continue
-        if rec in per and per[rec]["kind"] == o.kind and not o.rerun:
+        if rec in per and per[rec]["kind"] == o.kind and per[rec]["verdict"] not in RETRY and not o.rerun:
+            continue
+        if rec in nocall(a) and not only:
             continue
         todo.append(h)
     print(f"batch-l2: {len(todo)} {o.kind} hooks on {rec}, lane {o.lane}", flush=True)
@@ -358,15 +416,20 @@ def run(args):
             queue_[:0] = [x for x in (rest[:k], rest[k:]) if x]
             continue
         write_tsv(RESULTS, rows, RFIELDS, append=True)
+        # the hooks the spool quota cut off go again in a list of their own (shorter: the run made progress)
+        cut = [h for h, r in zip(c, rows) if r["verdict"] == "QUOTA"]
+        if cut and len(cut) < len(c):
+            queue_.append(cut)
 
 
 def report(args):
     recs = recordings()
     v = verdicts()
+    nocall = uncalled()
     plan_ = read_tsv(PLAN)
     rows = []
     for h in plan_:
-        verdict, ev = summary(v.get(h["address"].upper(), {}), len(recs))
+        verdict, ev = summary(v.get(h["address"].upper(), {}), len(recs), nocall(int(h["address"], 16)))
         rows.append(dict(h, verdict=verdict, evidence=ev,
                          recs=" ".join(sorted(k for k, r in v.get(h["address"].upper(), {}).items()
                                               if r["verdict"] not in ("NOCALLS", "NOCASES")))))

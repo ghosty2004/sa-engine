@@ -248,6 +248,10 @@ halved down to the hook that stops it; `l3` = `l3.sh --rust LIST --fixed verifie
 when every row has L2/split PASS, L3 hook-off MATCH or no call on any of the 13 recordings, and no recording
 showed a mismatch or an undeclared write), `promote BATCH...` (removes `unverified` / updates the generator lists,
 `progress.py set` L2/L3), `record` (queue statuses), `setkind`, `forget` (after a port fix), `reparse`.
+`run` skips a recording whose INF-10 coverage shows no call of the hook, and `report` counts it as NOCALLS
+there; make the coverage of every corpus recording first (`LANE=N tools/e2e/inf10-coverage.sh --rec REC
+--name NAME --no-blocks`, ~1 min each, into this checkout's catalog/raw): 2,051 of the 3,377 queued hooks get no
+call on any recording (2026-12-05), so the sweep runs only the ~1,300 that do, each on one recording that calls it.
 
 ### `tools/verify/queue.py`
 
