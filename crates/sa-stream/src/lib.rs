@@ -28,6 +28,7 @@ pub use sa_core::hook;
 
 pub mod hooks;
 pub mod shared;
+pub mod views;
 
 // --- owner M (main agent)
 pub mod cdstream;

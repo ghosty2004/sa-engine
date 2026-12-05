@@ -220,6 +220,52 @@ pub fn cell(addr: u32) -> GPtr<u16> {
     }
 }
 
+/// One `MI_*` cell, named after the model whose index `MatchAllModelStrings` stores in it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ModelIndex(u32);
+
+impl ModelIndex {
+    #[inline]
+    pub fn get(self) -> u16 {
+        cell(self.0).read()
+    }
+}
+
+macro_rules! model_indices {
+    ($($name:ident = $addr:literal, $model:literal;)*) => {$(
+        #[doc = concat!("`", $model, "`")]
+        pub const $name: ModelIndex = ModelIndex($addr);
+    )*};
+}
+
+model_indices! {
+    MI_PICKUP_ADRENALINE = 0x8CD5BC, "adrenaline";
+    MI_PICKUP_BODYARMOUR = 0x8CD5C0, "bodyarmour";
+    MI_PICKUP_HEALTH = 0x8CD5C8, "health";
+    MI_PICKUP_BONUS = 0x8CD5CC, "bonus";
+    MI_PICKUP_KILLFRENZY = 0x8CD5D4, "killfrenzy";
+    MI_PICKUP_CLOTHES = 0x8CD5F0, "clothesp";
+    MI_PICKUP_2P_KILLFRENZY = 0x8CD5F4, "killfrenzy2plyr";
+    MI_OYSTER = 0x8CD750, "CJ_OYSTER";
+    MI_TRAFFICLIGHTS_MIAMI = 0x8CD4FC, "MTraffic1";
+    MI_TRAFFICLIGHTS_VEGAS = 0x8CD500, "vgsstriptlights1";
+    MI_TRAFFICLIGHTS_TWOVERTICAL = 0x8CD504, "MTraffic2";
+    MI_SINGLESTREETLIGHTS1 = 0x8CD518, "lamppost1";
+    MI_SINGLESTREETLIGHTS2 = 0x8CD51C, "lamppost2";
+    MI_SINGLESTREETLIGHTS3 = 0x8CD520, "lamppost3";
+    MI_DOUBLESTREETLIGHTS = 0x8CD524, "doublestreetlght1";
+    MI_FIRE_HYDRANT = 0x8CD594, "fire_hydrant";
+    MI_BUOY = 0x8CD608, "bouy";
+    MI_MLAMPPOST = 0x8CD614, "mlamppost";
+    MI_SAMSITE = 0x8CD6AC, "mil_samsite";
+    MI_SAMSITE2 = 0x8CD6B0, "samsite_SFXRF";
+    MI_TRAINCROSSING = 0x8CD6B4, "traincross2";
+    MI_TRAINCROSSING1 = 0x8CD6B8, "traincross1";
+    MI_MAGNOCRANE = 0x8CD6BC, "MagnoCrane_03";
+    MI_CRANETROLLEY = 0x8CD6C0, "TwrCrane_M_02";
+    MI_QUARRYCRANE_ARM = 0x8CD6C4, "quarry_cranearm";
+}
+
 /// `ModelIndices::InitModelIndices` (0x5BCA10): 0xFFFF into every cell of [`RESET`].
 #[hook(addr = 0x5BCA10, conv = cdecl, name = "ModelIndices::InitModelIndices", expect = "B8 FF FF 00 00")]
 pub fn init_model_indices() {

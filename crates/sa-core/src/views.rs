@@ -517,3 +517,46 @@ impl Physical {
         self.field(0x134)
     }
 }
+
+sa_core::view!(pub struct FixedVector8, size 0x6);
+
+impl FixedVector8 {
+    #[inline(always)]
+    pub fn x(self) -> Field<i16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn y(self) -> Field<i16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn z(self) -> Field<i16> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct Rect, size 0x10);
+
+impl Rect {
+    #[inline(always)]
+    pub fn left(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn top(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn right(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn bottom(self) -> Field<f32> {
+        self.field(0xc)
+    }
+}

@@ -7,6 +7,9 @@
 use sa_core::layouts::size;
 use sa_core::mem::{GPtr, GameData};
 use sa_core::pool::CPool;
+use sa_core::view::{Array, Field};
+
+use crate::views::BaseModelInfo;
 
 // ------------------------------------------------------------------ resource ids (Streaming.h) ---
 
@@ -278,6 +281,19 @@ pub fn model_info(id: i32) -> GPtr<CBaseModelInfo> {
         .cast::<GPtr<CBaseModelInfo>>()
         .wrapping_index(id)
         .read()
+}
+
+/// `CModelInfo::ms_modelInfoPtrs`, typed: `model_infos().at(id).get()` reads a slot without a null test, as
+/// the original's `mov reg, [id*4 + 0xA9B0C8]`.
+#[inline(always)]
+pub fn model_infos() -> Array<Field<Option<BaseModelInfo>>, 20000> {
+    MODEL_INFO_PTRS.place()
+}
+
+/// `CStreaming::ms_aInfoForModel[id].m_LoadState` as the byte the original loads (no bounds check).
+#[inline(always)]
+pub fn model_load_state(id: i32) -> Field<u8> {
+    Field::at(field::<u8, _>(info(id), 0x10))
 }
 
 /// `&CModelInfo::ms_modelInfoPtrs[id]` (the slot itself).

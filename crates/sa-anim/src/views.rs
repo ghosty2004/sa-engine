@@ -5,7 +5,9 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, Matrix, MatrixLink, Physical, Placeable, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
+use sa_input::views::{Pad};
 
 sa_core::view!(pub struct AnimBlock, size 0x20);
 

@@ -5,8 +5,8 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, Matrix, MatrixLink, Physical, Placeable, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
-use sa_world::views::{Ped, Vehicle, Weapon, WeaponInfo};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_world::views::{BoundingBox, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, MinMaxBox, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
 use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
 
 sa_core::view!(pub struct Task, size 0x8);

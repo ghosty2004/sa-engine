@@ -29,6 +29,8 @@ pub mod ccm;
 pub mod common;
 pub mod hooks;
 pub mod pad;
+pub mod views;
+pub mod byte_views;
 pub mod statics;
 
 pub mod std6_natives;

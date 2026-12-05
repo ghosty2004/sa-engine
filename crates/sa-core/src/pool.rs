@@ -180,6 +180,73 @@ pub fn pool_delete<T: 'static>(pool: GPtr<CPool<T>>, obj: GPtr<T>) {
     crate::pools::pool_delete_exact(pool, obj)
 }
 
+/// A pool seen through a view of its objects: the header's fields one load at a time, as the original's loops
+/// read them (`V` the class the code treats a slot as, `SLOT` the slot size).
+pub struct Pool<V, const SLOT: usize>(GPtr<u8>, core::marker::PhantomData<V>);
+
+impl<V, const SLOT: usize> Clone for Pool<V, SLOT> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<V, const SLOT: usize> Copy for Pool<V, SLOT> {}
+
+impl<V: crate::view::View, const SLOT: usize> Pool<V, SLOT> {
+    #[inline(always)]
+    pub fn at<T>(pool: GPtr<T>) -> Self {
+        Pool(pool.cast(), core::marker::PhantomData)
+    }
+
+    #[inline(always)]
+    pub fn ptr(self) -> GPtr<u8> {
+        self.0
+    }
+
+    #[inline(always)]
+    pub fn objects(self) -> crate::view::Field<GPtr<u8>> {
+        crate::view::Field::at(self.0)
+    }
+
+    #[inline(always)]
+    pub fn byte_map(self) -> crate::view::Field<GPtr<u8>> {
+        crate::view::Field::at(self.0.byte_add(4))
+    }
+
+    #[inline(always)]
+    pub fn size(self) -> crate::view::Field<i32> {
+        crate::view::Field::at(self.0.byte_add(8))
+    }
+
+    #[inline(always)]
+    pub fn first_free(self) -> crate::view::Field<i32> {
+        crate::view::Field::at(self.0.byte_add(0xC))
+    }
+
+    /// Set around a `New` whose failure the caller handles itself.
+    #[inline(always)]
+    pub fn is_locked(self) -> crate::view::Field<u8> {
+        crate::view::Field::at(self.0.byte_add(0x11))
+    }
+
+    /// Slot `i`'s byte-map entry (the map pointer, then the byte).
+    #[inline(always)]
+    pub fn flags(self, i: i32) -> u8 {
+        self.byte_map().read().byte_add(i as isize).read()
+    }
+
+    /// Whether slot `i` is free (bit 7 of its byte-map entry).
+    #[inline(always)]
+    pub fn is_free(self, i: i32) -> bool {
+        self.flags(i) & FREE != 0
+    }
+
+    /// The object in slot `i` (the objects pointer, then `i * SLOT` bytes on; null when the pool has no storage).
+    #[inline(always)]
+    pub fn slot(self, i: i32) -> V {
+        V::from_ptr(self.objects().read().byte_add((i as isize).wrapping_mul(SLOT as isize)))
+    }
+}
+
 globals! {
     list POOL_GLOBALS;
     /// `CPools::ms_pPedPool`

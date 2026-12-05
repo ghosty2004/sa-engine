@@ -5,133 +5,11 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, Matrix, MatrixLink, Physical, Placeable, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
+use sa_input::views::{Pad};
 use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
-use sa_world::views::{HandlingFlags, Ped, Vehicle, Weapon, WeaponInfo};
-
-bitflags! {
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct BaseModelInfoFlags: u16 {
-        const HAS_BEEN_PRE_RENDERED = 1 << 0;
-        const DRAW_LAST = 1 << 1;
-        const ADDITIVE_RENDER = 1 << 2;
-        const DONT_WRITE_Z_BUFFER = 1 << 3;
-        const DONT_CAST_SHADOWS_ON = 1 << 4;
-        const DO_WE_OWN_THE_COL_MODEL = 1 << 5;
-        const IS_BACKFACE_CULLED = 1 << 6;
-        const IS_LOD = 1 << 7;
-        const HAS_ANIM_BLEND = 1 << 8;
-        const IS_ROAD = 1 << 8;
-        const USES_VEH_DUMMY = 1 << 8;
-        const ATOMIC_FLAG0X200 = 1 << 9;
-        const HAS_COMPLEX_HIERARCHY = 1 << 9;
-        const ANIM_SOMETHING = 1 << 10;
-        const DONT_COLLIDE_WITH_FLYER = 1 << 10;
-        const OWNS_COLLISION_MODEL = 1 << 11;
-        const TAG_DISABLED = 1 << 15;
-        const USE_COMMON_VEHICLE_DICTIONARY = 1 << 15;
-        const WET_ROAD_REFLECTION = 1 << 15;
-    }
-}
-sa_core::flags_value!(BaseModelInfoFlags);
-
-sa_core::view!(pub struct BaseModelInfo, size 0x20);
-
-impl BaseModelInfo {
-    #[inline(always)]
-    pub fn vtable(self) -> Field<u32> {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn key(self) -> Field<u32> {
-        self.field(0x4)
-    }
-
-    #[inline(always)]
-    pub fn ref_count(self) -> Field<u16> {
-        self.field(0x8)
-    }
-
-    #[inline(always)]
-    pub fn txd_index(self) -> Field<i16> {
-        self.field(0xa)
-    }
-
-    #[inline(always)]
-    pub fn alpha(self) -> Field<u8> {
-        self.field(0xc)
-    }
-
-    #[inline(always)]
-    pub fn n2dfx_count(self) -> Field<u8> {
-        self.field(0xd)
-    }
-
-    #[inline(always)]
-    pub fn n2d_effect_index(self) -> Field<i16> {
-        self.field(0xe)
-    }
-
-    #[inline(always)]
-    pub fn object_info_index(self) -> Field<i16> {
-        self.field(0x10)
-    }
-
-    #[inline(always)]
-    pub fn flags(self) -> Field<BaseModelInfoFlags> {
-        self.field(0x12)
-    }
-
-    #[inline(always)]
-    pub fn flags_upper_byte(self) -> Field<u8> {
-        self.field(0x12)
-    }
-
-    #[inline(always)]
-    pub fn flags_lower_byte(self) -> Field<u8> {
-        self.field(0x13)
-    }
-
-    #[inline(always)]
-    pub fn col_model(self) -> Field<GPtr<u8>> {
-        self.field(0x14)
-    }
-
-    #[inline(always)]
-    pub fn draw_distance(self) -> Field<f32> {
-        self.field(0x18)
-    }
-
-    #[inline(always)]
-    pub fn rw_object(self) -> Field<GPtr<u8>> {
-        self.field(0x1c)
-    }
-
-    #[inline(always)]
-    pub fn car_mod(self) -> Bits<u16, 10, 5> {
-        self.field(0x12)
-    }
-
-    #[inline(always)]
-    pub fn special_type(self) -> Bits<u16, 11, 4> {
-        self.field(0x12)
-    }
-}
-
-sa_core::view!(pub struct ClumpModelInfo: BaseModelInfo, size 0x24);
-
-impl ClumpModelInfo {
-    #[inline(always)]
-    pub fn file_name(self) -> Field<GPtr<u8>> {
-        self.field(0x20)
-    }
-
-    #[inline(always)]
-    pub fn anim_file_index(self) -> Field<u32> {
-        self.field(0x20)
-    }
-}
+use sa_world::views::{BoundingBox, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, HandlingFlags, MinMaxBox, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
 
 sa_core::view!(pub struct VehicleModelInfo: ClumpModelInfo, size 0x308);
 sa_core::view_upcasts!(VehicleModelInfo => BaseModelInfo);
@@ -316,69 +194,10 @@ impl VehicleModelInfo {
     pub fn anim_block_index(self) -> Field<u32> {
         self.field(0x304)
     }
-}
-
-sa_core::view!(pub struct ColPoint, size 0x2c);
-
-impl ColPoint {
-    #[inline(always)]
-    pub fn point(self) -> Vector {
-        self.field(0x0)
-    }
 
     #[inline(always)]
-    pub fn field_c(self) -> Field<f32> {
-        self.field(0xc)
-    }
-
-    #[inline(always)]
-    pub fn normal(self) -> Vector {
-        self.field(0x10)
-    }
-
-    #[inline(always)]
-    pub fn field_1_c(self) -> Field<f32> {
-        self.field(0x1c)
-    }
-
-    #[inline(always)]
-    pub fn surface_type_a(self) -> Field<u8> {
-        self.field(0x20)
-    }
-
-    #[inline(always)]
-    pub fn piece_type_a(self) -> Field<u8> {
-        self.field(0x21)
-    }
-
-    #[inline(always)]
-    pub fn lighting_a(self) -> Field<[u8; 1]> {
-        self.field(0x22)
-    }
-
-    #[inline(always)]
-    pub fn surface_type_b(self) -> Field<u8> {
-        self.field(0x23)
-    }
-
-    #[inline(always)]
-    pub fn piece_type_b(self) -> Field<u8> {
-        self.field(0x24)
-    }
-
-    #[inline(always)]
-    pub fn lighting_b(self) -> Field<[u8; 1]> {
-        self.field(0x25)
-    }
-
-    #[inline(always)]
-    pub fn align0x26(self) -> Field<[u8; 2]> {
-        self.field(0x26)
-    }
-
-    #[inline(always)]
-    pub fn depth(self) -> Field<f32> {
-        self.field(0x28)
+    pub fn col_model(self) -> Field<Option<ColModel>> {
+        self.field(0x14)
     }
 }
 

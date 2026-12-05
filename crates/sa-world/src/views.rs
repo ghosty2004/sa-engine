@@ -5,7 +5,9 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, Matrix, MatrixLink, Physical, Placeable, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
+use sa_input::views::{Pad};
 use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
 
 sa_core::view!(pub struct Weapon, size 0x1c);
@@ -1516,5 +1518,1214 @@ impl Vehicle {
     #[inline(always)]
     pub fn ordnance_cycle_index(self) -> Bits<u8, 2, 2> {
         self.field(0x4a9)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct ObjectFlags: u32 {
+        const IS_PICKUP = 1 << 0;
+        const IS_EMPTY_PICKUP = 1 << 1;
+        const PICKUP_PROPERTY_FOR_SALE = 1 << 2;
+        const PICKUP_IN_SHOP_OUT_OF_STOCK = 1 << 3;
+        const HAS_BROKEN_GLASS = 1 << 4;
+        const GLASS_BROKEN_ALTOGETHER = 1 << 5;
+        const IS_EXPLODED = 1 << 6;
+        const CHANGES_VEH_COLOR = 1 << 7;
+        const IS_LAMP_POST = 1 << 8;
+        const IS_TARGETABLE = 1 << 9;
+        const IS_BROKEN = 1 << 10;
+        const TRAIN_CROSS_ENABLED = 1 << 11;
+        const IS_PHOTOGRAPHED = 1 << 12;
+        const IS_LIFTABLE = 1 << 13;
+        const IS_DOOR_MOVING = 1 << 14;
+        const IS_DOOR_OPEN = 1 << 15;
+        const HAS_NO_MODEL = 1 << 16;
+        const IS_SCALED = 1 << 17;
+        const CAN_BE_ATTACHED_TO_MAGNET = 1 << 18;
+        const DAMAGED = 1 << 19;
+        const FADING_IN = 1 << 22;
+        const AFFECTED_BY_COL_BRIGHTNESS = 1 << 23;
+        const ENABLE_DISABLED_ATTRACTORS = 1 << 24;
+        const DO_NOT_RENDER = 1 << 25;
+        const FADING_IN2 = 1 << 26;
+        const B0X08000000 = 1 << 27;
+        const B0X10000000 = 1 << 28;
+        const B0X20000000 = 1 << 29;
+        const B0X40000000 = 1 << 30;
+        const B0X80000000 = 1 << 31;
+    }
+}
+sa_core::flags_value!(ObjectFlags);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ObjectType {
+    Unclassified,
+    Game,
+    Mission,
+    Temporary,
+    Cutscene,
+    Decoration,
+    Mission2,
+    Unknown(u8),
+}
+
+impl Value for ObjectType {
+    type Raw = u8;
+    #[inline(always)]
+    fn from_raw(raw: u8) -> Self {
+        match raw {
+            0 => Self::Unclassified,
+            1 => Self::Game,
+            2 => Self::Mission,
+            3 => Self::Temporary,
+            4 => Self::Cutscene,
+            5 => Self::Decoration,
+            6 => Self::Mission2,
+            n => Self::Unknown(n),
+        }
+    }
+    #[inline(always)]
+    fn into_raw(self) -> u8 {
+        match self {
+            Self::Unclassified => 0,
+            Self::Game => 1,
+            Self::Mission => 2,
+            Self::Temporary => 3,
+            Self::Cutscene => 4,
+            Self::Decoration => 5,
+            Self::Mission2 => 6,
+            Self::Unknown(n) => n,
+        }
+    }
+}
+
+sa_core::view!(pub struct Object: Physical, size 0x17c);
+sa_core::view_upcasts!(Object => Entity, Placeable);
+
+impl Object {
+    #[inline(always)]
+    pub fn control_code_list(self) -> Field<GPtr<u8>> {
+        self.field(0x138)
+    }
+
+    #[inline(always)]
+    pub fn object_type(self) -> Field<ObjectType> {
+        self.field(0x13c)
+    }
+
+    #[inline(always)]
+    pub fn bonus_value(self) -> Field<u8> {
+        self.field(0x13d)
+    }
+
+    #[inline(always)]
+    pub fn cost_value(self) -> Field<u16> {
+        self.field(0x13e)
+    }
+
+    #[inline(always)]
+    pub fn object_flags(self) -> Field<ObjectFlags> {
+        self.field(0x140)
+    }
+
+    #[inline(always)]
+    pub fn col_damage_effect(self) -> Field<u8> {
+        self.field(0x144)
+    }
+
+    #[inline(always)]
+    pub fn special_col_response_case(self) -> Field<u8> {
+        self.field(0x145)
+    }
+
+    #[inline(always)]
+    pub fn field_146(self) -> Field<i8> {
+        self.field(0x146)
+    }
+
+    #[inline(always)]
+    pub fn garage_door_garage_index(self) -> Field<i8> {
+        self.field(0x147)
+    }
+
+    #[inline(always)]
+    pub fn last_weapon_damage(self) -> Field<u8> {
+        self.field(0x148)
+    }
+
+    #[inline(always)]
+    pub fn col_lighting(self) -> Field<[u8; 1]> {
+        self.field(0x149)
+    }
+
+    #[inline(always)]
+    pub fn ref_model_index(self) -> Field<i16> {
+        self.field(0x14a)
+    }
+
+    #[inline(always)]
+    pub fn car_color(self) -> Field<[u8; 4]> {
+        self.field(0x14c)
+    }
+
+    #[inline(always)]
+    pub fn removal_time(self) -> Field<u32> {
+        self.field(0x150)
+    }
+
+    #[inline(always)]
+    pub fn health(self) -> Field<f32> {
+        self.field(0x154)
+    }
+
+    #[inline(always)]
+    pub fn door_start_angle(self) -> Field<f32> {
+        self.field(0x158)
+    }
+
+    #[inline(always)]
+    pub fn scale(self) -> Field<f32> {
+        self.field(0x15c)
+    }
+
+    #[inline(always)]
+    pub fn object_info(self) -> Field<Option<ObjectData>> {
+        self.field(0x160)
+    }
+
+    #[inline(always)]
+    pub fn fire(self) -> Field<GPtr<u8>> {
+        self.field(0x164)
+    }
+
+    #[inline(always)]
+    pub fn streamed_script_brain_to_load(self) -> Field<i16> {
+        self.field(0x168)
+    }
+
+    #[inline(always)]
+    pub fn remap_txd(self) -> Field<i16> {
+        self.field(0x16a)
+    }
+
+    #[inline(always)]
+    pub fn remap_texture(self) -> Field<GPtr<u8>> {
+        self.field(0x16c)
+    }
+
+    #[inline(always)]
+    pub fn dummy_object(self) -> Field<Option<DummyObject>> {
+        self.field(0x170)
+    }
+
+    #[inline(always)]
+    pub fn burn_time(self) -> Field<u32> {
+        self.field(0x174)
+    }
+
+    #[inline(always)]
+    pub fn burn_damage(self) -> Field<f32> {
+        self.field(0x178)
+    }
+
+    #[inline(always)]
+    pub fn script_brain_status(self) -> Bits<u32, 20, 2> {
+        self.field(0x140)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct PickupFlags: u8 {
+        const DISABLED = 1 << 0;
+        const EMPTY = 1 << 1;
+        const HELP_MESSAGE_DISPLAYED = 1 << 2;
+        const VISIBLE = 1 << 3;
+    }
+}
+sa_core::flags_value!(PickupFlags);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PickupType {
+    None,
+    InShop,
+    OnStreet,
+    Once,
+    OnceTimeout,
+    OnceTimeoutSlow,
+    Collectable,
+    InShopOutOfStock,
+    Money,
+    MineInactive,
+    MineArmed,
+    NauticalMineInactive,
+    NauticalMineArmed,
+    FloatingPackage,
+    FloatingPackageFloating,
+    OnStreetSlow,
+    AssetRevenue,
+    PropertyLocked,
+    PropertyForSale,
+    MoneyDoesntDisappear,
+    Snapshot,
+    TwoPlayer,
+    OnceForMission,
+    Unknown(u8),
+}
+
+impl Value for PickupType {
+    type Raw = u8;
+    #[inline(always)]
+    fn from_raw(raw: u8) -> Self {
+        match raw {
+            0 => Self::None,
+            1 => Self::InShop,
+            2 => Self::OnStreet,
+            3 => Self::Once,
+            4 => Self::OnceTimeout,
+            5 => Self::OnceTimeoutSlow,
+            6 => Self::Collectable,
+            7 => Self::InShopOutOfStock,
+            8 => Self::Money,
+            9 => Self::MineInactive,
+            10 => Self::MineArmed,
+            11 => Self::NauticalMineInactive,
+            12 => Self::NauticalMineArmed,
+            13 => Self::FloatingPackage,
+            14 => Self::FloatingPackageFloating,
+            15 => Self::OnStreetSlow,
+            16 => Self::AssetRevenue,
+            17 => Self::PropertyLocked,
+            18 => Self::PropertyForSale,
+            19 => Self::MoneyDoesntDisappear,
+            20 => Self::Snapshot,
+            21 => Self::TwoPlayer,
+            22 => Self::OnceForMission,
+            n => Self::Unknown(n),
+        }
+    }
+    #[inline(always)]
+    fn into_raw(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::InShop => 1,
+            Self::OnStreet => 2,
+            Self::Once => 3,
+            Self::OnceTimeout => 4,
+            Self::OnceTimeoutSlow => 5,
+            Self::Collectable => 6,
+            Self::InShopOutOfStock => 7,
+            Self::Money => 8,
+            Self::MineInactive => 9,
+            Self::MineArmed => 10,
+            Self::NauticalMineInactive => 11,
+            Self::NauticalMineArmed => 12,
+            Self::FloatingPackage => 13,
+            Self::FloatingPackageFloating => 14,
+            Self::OnStreetSlow => 15,
+            Self::AssetRevenue => 16,
+            Self::PropertyLocked => 17,
+            Self::PropertyForSale => 18,
+            Self::MoneyDoesntDisappear => 19,
+            Self::Snapshot => 20,
+            Self::TwoPlayer => 21,
+            Self::OnceForMission => 22,
+            Self::Unknown(n) => n,
+        }
+    }
+}
+
+sa_core::view!(pub struct Pickup, size 0x20);
+
+impl Pickup {
+    #[inline(always)]
+    pub fn revenue_value(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn object(self) -> Field<Option<Object>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn ammo(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn regeneration_time(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn position(self) -> FixedVector8 {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn money_per_day(self) -> Field<u16> {
+        self.field(0x16)
+    }
+
+    #[inline(always)]
+    pub fn model_index(self) -> Field<u16> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn reference_index(self) -> Field<u16> {
+        self.field(0x1a)
+    }
+
+    #[inline(always)]
+    pub fn kind(self) -> Field<PickupType> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<PickupFlags> {
+        self.field(0x1d)
+    }
+
+    #[inline(always)]
+    pub fn property_text_index(self) -> Bits<u8, 4, 3> {
+        self.field(0x1d)
+    }
+}
+
+sa_core::view!(pub struct MinMaxBox, size 0x18);
+
+impl MinMaxBox {
+    #[inline(always)]
+    pub fn min(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn max(self) -> Vector {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct BoundingBox: MinMaxBox, size 0x18);
+
+impl BoundingBox {
+
+}
+
+sa_core::view!(pub struct Sphere, size 0x10);
+
+impl Sphere {
+    #[inline(always)]
+    pub fn center(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct ColSurface, size 0x4);
+
+impl ColSurface {
+    #[inline(always)]
+    pub fn material(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn piece(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn lighting(self) -> Field<[u8; 1]> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn light(self) -> Field<u8> {
+        self.field(0x3)
+    }
+}
+
+sa_core::view!(pub struct ColSphere: Sphere, size 0x14);
+
+impl ColSphere {
+    #[inline(always)]
+    pub fn surface(self) -> ColSurface {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct ColBox: MinMaxBox, size 0x1c);
+
+impl ColBox {
+    #[inline(always)]
+    pub fn surface(self) -> ColSurface {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct ColLine, size 0x20);
+
+impl ColLine {
+    #[inline(always)]
+    pub fn start(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn start_size(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn end(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn end_size(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct ColTriangle, size 0x8);
+
+impl ColTriangle {
+    #[inline(always)]
+    pub fn a(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn b(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn c(self) -> Field<u16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn vert_indices(self) -> Array<Field<u16>, 3> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn material(self) -> Field<u8> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn light(self) -> Field<[u8; 1]> {
+        self.field(0x7)
+    }
+}
+
+sa_core::view!(pub struct ColPoint, size 0x2c);
+
+impl ColPoint {
+    #[inline(always)]
+    pub fn point(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn field_c(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn normal(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn field_1_c(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn surface_type_a(self) -> Field<u8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn piece_type_a(self) -> Field<u8> {
+        self.field(0x21)
+    }
+
+    #[inline(always)]
+    pub fn lighting_a(self) -> Field<[u8; 1]> {
+        self.field(0x22)
+    }
+
+    #[inline(always)]
+    pub fn surface_type_b(self) -> Field<u8> {
+        self.field(0x23)
+    }
+
+    #[inline(always)]
+    pub fn piece_type_b(self) -> Field<u8> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn lighting_b(self) -> Field<[u8; 1]> {
+        self.field(0x25)
+    }
+
+    #[inline(always)]
+    pub fn align0x26(self) -> Field<[u8; 2]> {
+        self.field(0x26)
+    }
+
+    #[inline(always)]
+    pub fn depth(self) -> Field<f32> {
+        self.field(0x28)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct CollisionDataFlags: u8 {
+        const USES_DISKS = 1 << 0;
+        const HAS_FACE_GROUPS = 1 << 1;
+        const HAS_SHADOW_INFO = 1 << 2;
+    }
+}
+sa_core::flags_value!(CollisionDataFlags);
+
+sa_core::view!(pub struct CollisionData, size 0x30);
+
+impl CollisionData {
+    #[inline(always)]
+    pub fn num_spheres(self) -> Field<i16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_boxes(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn num_triangles(self) -> Field<u16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn num_lines(self) -> Field<u8> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn spheres(self) -> Field<Option<ColSphere>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn boxes(self) -> Field<Option<ColBox>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn lines(self) -> Field<Option<ColLine>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn disks(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn vertices(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn triangles(self) -> Field<Option<ColTriangle>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn triangle_planes(self) -> Field<GPtr<u8>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn num_shadow_triangles(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn num_shadow_vertices(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn shadow_vertices(self) -> Field<GPtr<u8>> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn shadow_triangles(self) -> Field<Option<ColTriangle>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn flags_7(self) -> Field<CollisionDataFlags> {
+        self.field(0x7)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct ColModelFlags: u8 {
+        const HAS_COLLISION_VOLUMES = 1 << 0;
+        const IS_SINGLE_COL_DATA_ALLOC = 1 << 1;
+        const IS_ACTIVE = 1 << 2;
+    }
+}
+sa_core::flags_value!(ColModelFlags);
+
+sa_core::view!(pub struct ColModel, size 0x30);
+
+impl ColModel {
+    #[inline(always)]
+    pub fn bound_box(self) -> BoundingBox {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn bound_sphere(self) -> Sphere {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn col_slot(self) -> Field<u8> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<ColModelFlags> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn col_data(self) -> Field<Option<CollisionData>> {
+        self.field(0x2c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct GarageFlags: u8 {
+        const CLOSING_WITHOUT_TARGET_CAR = 1 << 0;
+        const INACTIVE = 1 << 1;
+        const USED_RESPRAY = 1 << 2;
+        const DOOR_OPENS_UP = 1 << 3;
+        const DOOR_GOES_IN = 1 << 4;
+        const CAMERA_FOLLOWS_PLAYER = 1 << 5;
+        const DOOR_CLOSED = 1 << 6;
+        const RESPRAYS_ALWAYS_FREE = 1 << 7;
+    }
+}
+sa_core::flags_value!(GarageFlags);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DoorState {
+    Closed,
+    Open,
+    Closing,
+    Opening,
+    WaitingForPlayerToExit,
+    ClosedDroppedCar,
+    Unknown(u8),
+}
+
+impl Value for DoorState {
+    type Raw = u8;
+    #[inline(always)]
+    fn from_raw(raw: u8) -> Self {
+        match raw {
+            0 => Self::Closed,
+            1 => Self::Open,
+            2 => Self::Closing,
+            3 => Self::Opening,
+            4 => Self::WaitingForPlayerToExit,
+            5 => Self::ClosedDroppedCar,
+            n => Self::Unknown(n),
+        }
+    }
+    #[inline(always)]
+    fn into_raw(self) -> u8 {
+        match self {
+            Self::Closed => 0,
+            Self::Open => 1,
+            Self::Closing => 2,
+            Self::Opening => 3,
+            Self::WaitingForPlayerToExit => 4,
+            Self::ClosedDroppedCar => 5,
+            Self::Unknown(n) => n,
+        }
+    }
+}
+
+sa_core::view!(pub struct Garage, size 0xd8);
+
+impl Garage {
+    #[inline(always)]
+    pub fn base(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn front(self) -> Vector2D {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn side(self) -> Vector2D {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn top_z(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn front_length(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn side_length(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn min_x(self) -> Field<f32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn max_x(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn min_y(self) -> Field<f32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn max_y(self) -> Field<f32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn door_position(self) -> Field<f32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn time_to_open(self) -> Field<u32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn target_car(self) -> Field<Option<Vehicle>> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 8]> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn kind(self) -> Field<u8> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn door_state(self) -> Field<DoorState> {
+        self.field(0x4d)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<GarageFlags> {
+        self.field(0x4e)
+    }
+
+    #[inline(always)]
+    pub fn original_kind(self) -> Field<u8> {
+        self.field(0x4f)
+    }
+
+    #[inline(always)]
+    pub fn door_audio(self) -> Field<[u8; 136]> {
+        self.field(0x50)
+    }
+}
+
+sa_core::view!(pub struct StoredCar, size 0x40);
+
+impl StoredCar {
+    #[inline(always)]
+    pub fn posn(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn handling_flags(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn stored_car_flags(self) -> Field<u8> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pad0(self) -> Field<u8> {
+        self.field(0x11)
+    }
+
+    #[inline(always)]
+    pub fn model_index(self) -> Field<u16> {
+        self.field(0x12)
+    }
+
+    #[inline(always)]
+    pub fn car_mods(self) -> Array<Field<i16>, 15> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn primary_color(self) -> Field<u8> {
+        self.field(0x32)
+    }
+
+    #[inline(always)]
+    pub fn secondary_color(self) -> Field<u8> {
+        self.field(0x33)
+    }
+
+    #[inline(always)]
+    pub fn tertiary_color(self) -> Field<u8> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn quaternary_color(self) -> Field<u8> {
+        self.field(0x35)
+    }
+
+    #[inline(always)]
+    pub fn radio_station(self) -> Field<u8> {
+        self.field(0x36)
+    }
+
+    #[inline(always)]
+    pub fn comps_to_use(self) -> Field<[u8; 2]> {
+        self.field(0x37)
+    }
+
+    #[inline(always)]
+    pub fn bomb_type(self) -> Field<u8> {
+        self.field(0x39)
+    }
+
+    #[inline(always)]
+    pub fn paint_job(self) -> Field<u8> {
+        self.field(0x3a)
+    }
+
+    #[inline(always)]
+    pub fn nitro_boosts(self) -> Field<u8> {
+        self.field(0x3b)
+    }
+
+    #[inline(always)]
+    pub fn packed_forward_x(self) -> Field<u8> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn packed_forward_y(self) -> Field<u8> {
+        self.field(0x3d)
+    }
+
+    #[inline(always)]
+    pub fn packed_forward_z(self) -> Field<u8> {
+        self.field(0x3e)
+    }
+
+    #[inline(always)]
+    pub fn pad1(self) -> Field<u8> {
+        self.field(0x3f)
+    }
+}
+
+sa_core::view!(pub struct HandObject: Object, size 0x18c);
+sa_core::view_upcasts!(HandObject => Physical, Entity, Placeable);
+
+impl HandObject {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x17c)
+    }
+
+    #[inline(always)]
+    pub fn bone_index(self) -> Field<u32> {
+        self.field(0x180)
+    }
+
+    #[inline(always)]
+    pub fn texture(self) -> Field<GPtr<u8>> {
+        self.field(0x184)
+    }
+
+    #[inline(always)]
+    pub fn updated_matrices_array(self) -> Field<bool> {
+        self.field(0x188)
+    }
+
+    #[inline(always)]
+    pub fn pad(self) -> Field<[u8; 3]> {
+        self.field(0x189)
+    }
+}
+
+sa_core::view!(pub struct CutsceneObject: Object, size 0x19c);
+sa_core::view_upcasts!(CutsceneObject => Physical, Entity, Placeable);
+
+impl CutsceneObject {
+    #[inline(always)]
+    pub fn attach_to_frame(self) -> Field<GPtr<u8>> {
+        self.field(0x17c)
+    }
+
+    #[inline(always)]
+    pub fn attach_bone(self) -> Field<u32> {
+        self.field(0x17c)
+    }
+
+    #[inline(always)]
+    pub fn attachment_object(self) -> Field<Option<Object>> {
+        self.field(0x180)
+    }
+
+    #[inline(always)]
+    pub fn world_position(self) -> Vector {
+        self.field(0x184)
+    }
+
+    #[inline(always)]
+    pub fn force(self) -> Vector {
+        self.field(0x190)
+    }
+}
+
+sa_core::view!(pub struct Dummy: Entity, size 0x38);
+sa_core::view_upcasts!(Dummy => Placeable);
+
+impl Dummy {
+
+}
+
+sa_core::view!(pub struct DummyObject: Dummy, size 0x38);
+sa_core::view_upcasts!(DummyObject => Entity, Placeable);
+
+impl DummyObject {
+
+}
+
+sa_core::view!(pub struct ObjectData, size 0x50);
+
+impl ObjectData {
+    #[inline(always)]
+    pub fn mass(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn turn_mass(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn air_resistance(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn elasticity(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn buoyancy_constant(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn uproot_limit(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn col_damage_multiplier(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn col_damage_effect(self) -> Field<u8> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn special_col_response_case(self) -> Field<u8> {
+        self.field(0x1d)
+    }
+
+    #[inline(always)]
+    pub fn camera_avoid_object(self) -> Field<u8> {
+        self.field(0x1e)
+    }
+
+    #[inline(always)]
+    pub fn causes_explosion(self) -> Field<u8> {
+        self.field(0x1f)
+    }
+
+    #[inline(always)]
+    pub fn fx_type(self) -> Field<u8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn fx_offset(self) -> Vector {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn fx_system_bp(self) -> Field<GPtr<u8>> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn smash_multiplier(self) -> Field<f32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn break_velocity(self) -> Vector {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn break_velocity_rand(self) -> Field<f32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn gun_break_mode(self) -> Field<u32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn sparks_on_impact(self) -> Field<u32> {
+        self.field(0x4c)
+    }
+}
+
+sa_core::view!(pub struct Rope, size 0x328);
+
+impl Rope {
+    #[inline(always)]
+    pub fn segments(self) -> Array<Vector, 32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Array<Vector, 32> {
+        self.field(0x180)
+    }
+
+    #[inline(always)]
+    pub fn id(self) -> Field<[u8; 4]> {
+        self.field(0x300)
+    }
+
+    #[inline(always)]
+    pub fn ground_z(self) -> Field<f32> {
+        self.field(0x304)
+    }
+
+    #[inline(always)]
+    pub fn mass(self) -> Field<f32> {
+        self.field(0x308)
+    }
+
+    #[inline(always)]
+    pub fn total_length(self) -> Field<f32> {
+        self.field(0x30c)
+    }
+
+    #[inline(always)]
+    pub fn rope_holder(self) -> Field<Option<Entity>> {
+        self.field(0x310)
+    }
+
+    #[inline(always)]
+    pub fn attached_entity(self) -> Field<Option<Entity>> {
+        self.field(0x314)
+    }
+
+    #[inline(always)]
+    pub fn rope_attach_object(self) -> Field<Option<Entity>> {
+        self.field(0x318)
+    }
+
+    #[inline(always)]
+    pub fn segment_length(self) -> Field<f32> {
+        self.field(0x31c)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<u32> {
+        self.field(0x320)
+    }
+
+    #[inline(always)]
+    pub fn num_segments(self) -> Field<u8> {
+        self.field(0x324)
+    }
+
+    #[inline(always)]
+    pub fn kind(self) -> Field<u8> {
+        self.field(0x325)
+    }
+
+    #[inline(always)]
+    pub fn flags1(self) -> Field<u8> {
+        self.field(0x326)
+    }
+
+    #[inline(always)]
+    pub fn flags2(self) -> Field<u8> {
+        self.field(0x327)
     }
 }

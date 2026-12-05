@@ -109,6 +109,7 @@ pub const NATIVES: &[crate::abi::NativeReg] = &[
 pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::timer::TIMER_GLOBALS,
     crate::pool::POOL_GLOBALS,
+    crate::rdata::GLOBALS,
     crate::pools::GLOBALS,
     crate::quadtree::GLOBALS,
     crate::rdata::GLOBALS,

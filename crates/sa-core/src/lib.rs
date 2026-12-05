@@ -81,6 +81,7 @@ pub mod orig;
 pub mod platform;
 pub mod psinit;
 pub mod pool;
+pub mod rdata;
 pub mod pool_ctors;
 pub mod pools;
 pub mod quadtree;
