@@ -58,3 +58,10 @@ CMeleeInfo,m_wFlags,flags,flags,"MeleeFlags:#UNKNOWN_BIT_10=10","FUN_0061c7f0 te
 CEventDamage,m_nAnimGroup,anim_group,type,u32,"CEventDamage::ComputeDamageAnim 0x4B3FC0 stores a combo's anim group dword at +0x28"
 CEventDamage,m_nAnimID,anim_id,type,u32,"CEventDamage::ComputeDamageAnim 0x4B3FC0 stores anim ids (0xBF, 0xDC, 0x1C + direction) as the dword at +0x2C"
 CTaskSimpleUseGun,m_LastCmd,last_cmd,type,u8,"CEventDamage::ComputeDamageAnim 0x4B3FC0 compares the byte at +0x10 of the attacker's gun task with 5"
+CAutomobile,@0x868,automobile_flags,flags,AutomobileFlags,"CDamageManager::ApplyDamage 0x6C24B0 tests bit 4 (can be visibly damaged) of the byte at +0x868; CAutomobile::SetTaxiLight 0x6A3740 sets bit 0"
+cTransmission,,Transmission,,,the gear box of a handling entry (tHandlingData +0x2C)
+CAutomobile,m_WheelStates,,type,i32,"CAutomobile::ResetSuspension 0x6A2AE0 stores a dword 0 per wheel at +0x968"
+tHandlingData,@0xcc,model_flags,flags,HandlingModelFlags,"the bitfields over m_nModelFlags (an eVehicleHandlingModelFlags word, gta-reversed tHandlingData.h)"
+tHandlingData,@0xd0,handling_flags,flags,HandlingFlags,"the bitfields over m_nHandlingFlags (eVehicleHandlingFlags, gta-reversed tHandlingData.h); the same word CVehicle copies to +0x38C"
+tHandlingData,m_nModelFlags,model_flags_int_value,,,"the whole word under the model flag bitfields at +0xCC (a union in gta-reversed tHandlingData.h)"
+tHandlingData,m_nHandlingFlags,handling_flags_int_value,,,"the whole word under the handling flag bitfields at +0xD0 (a union in gta-reversed tHandlingData.h), as CVehicle +0x38C"

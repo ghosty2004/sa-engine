@@ -44,14 +44,24 @@ CRATES = {
               'CEventDamage', 'CMeleeInfo', 'CTaskSimpleBeHit', 'CTaskSimpleBeHitWhileMoving', 'CTaskComplexHitPedWithCar',
               'CTaskSimpleHurtPedWithCar', 'CTaskSimpleGoTo', 'CEventScriptCommand', 'CTaskSimpleFight', 'CTaskSimpleClimb',
               'CTaskSimpleUseGun'],
+    'sa-veh': ['CBaseModelInfo', 'CClumpModelInfo', 'CVehicleModelInfo', 'CColPoint', 'tTransmissionGear', 'cTransmission', 'tHandlingData', 'tBikeHandlingData',
+               'tBoatHandlingData', 'tFlyingHandlingData', 'CDoor', 'CBouncingPanel', 'CDamageManager', 'CAutomobile',
+               'CHeli', 'CPlane', 'CMonsterTruck', 'CQuadBike', 'CTrailer', 'CBike', 'CBmx', 'CBoat', 'CTrain'],
 }
-LAYER_ORDER = ['sa-core', 'sa-anim', 'sa-world', 'sa-ped', 'sa-ai']
+LAYER_ORDER = ['sa-core', 'sa-anim', 'sa-world', 'sa-ped', 'sa-veh', 'sa-ai']
 # the crates of LAYER_ORDER a crate depends on, where not every crate before it (sa-ai and sa-ped are siblings)
 DEPS = {'sa-ai': ['sa-core', 'sa-world', 'sa-anim']}
 # C++ enums the code compares with plain integers (a virtual's result, a constructor argument): a module of
 # constants per enum in the owning crate's views (module, C++ enum, prefix left out, Rust type)
 CONST_ENUMS = {'sa-anim': [('anim_id', 'AnimationId', 'ANIM_ID_', 'u32')],
                'sa-ai': [('task_type', 'eTaskType', 'TASK_', 'i32'), ('event_type', 'eEventType', 'EVENT_', 'i32')]}
+
+
+def crate_deps(crate):
+    """The workspace crates `crate` depends on (its Cargo.toml's `path = "../x"` entries)."""
+    text = (ROOT / 'crates' / crate / 'Cargo.toml').read_text()
+    return set(re.findall(r'path\s*=\s*"\.\./([\w-]+)"', text))
+
 
 PRIM = {'uint8': 'u8', 'unsigned char': 'u8', 'RwUInt8': 'u8', 'int8': 'i8', 'signed char': 'i8', 'char': 'i8',
         'RwInt8': 'i8', 'uint16': 'u16', 'unsigned short': 'u16', 'RwUInt16': 'u16', 'int16': 'i16', 'short': 'i16',
@@ -261,9 +271,7 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
         raw = {1: 'u8', 2: 'u16', 4: 'u32'}[g['size']]
         flag_types[st] = tname
         g['acc'] = acc
-        extra.append('bitflags! {')
-        extra.append('    #[derive(Clone, Copy, PartialEq, Eq, Debug)]')
-        extra.append(f'    pub struct {tname}: {raw} {{')
+        consts = []
         seen = set()
         for b, fname, r in sorted(g['flags']):
             fo = over.get((c, r['field']), {})
@@ -271,6 +279,19 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
             if fname in seen:
                 fname = f'{fname}_{b}'
             seen.add(fname)
+            consts.append((fname, b))
+        # the same flag word already generated in a crate this one depends on: use that type
+        prev = FLAG_TYPES.get(tname)
+        if prev is not None:
+            if prev[0] not in CUR['lower'] or prev[1:] != (raw, tuple(consts)):
+                sys.exit(f'views_rs: flag type {tname} of {c} differs from the one in {prev[0]}')
+            CUR['imports'].setdefault(prev[0], set()).add(tname)
+            continue
+        FLAG_TYPES[tname] = (CUR['crate'], raw, tuple(consts))
+        extra.append('bitflags! {')
+        extra.append('    #[derive(Clone, Copy, PartialEq, Eq, Debug)]')
+        extra.append(f'    pub struct {tname}: {raw} {{')
+        for fname, b in consts:
             extra.append(f'        const {fname} = 1 << {b};')
         extra.append('    }')
         extra.append('}')
@@ -377,29 +398,39 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
     return extra + out
 
 
+FLAG_TYPES = {}
+CUR = {}
+
+
 def generate():
     by_class, over = load()
     files, notes, all_names = {}, [], []
-    rust_names, visible_at, crate_of = {}, {}, {}
+    names_of, visible_at, crate_of = {}, {}, {}
     for crate in LAYER_ORDER:
         for c in CRATES[crate]:
             crate_of[c] = crate
         for c in CRATES[crate]:
             if c not in by_class:
                 sys.exit(f'views_rs: {c} is not in catalog/fields.csv')
-            rust_names[c] = rust_class(by_class, over, c)
-        lower = DEPS.get(crate) or LAYER_ORDER[:LAYER_ORDER.index(crate)]
-        visible = {c: n for c, n in rust_names.items() if crate_of[c] in lower or crate_of[c] == crate}
+            names_of[c] = rust_class(by_class, over, c)
         body = [HEADER, 'use sa_core::mem::GPtr;', 'use sa_core::view::bitflags::bitflags;',
                 'use sa_core::view::{Array, Bits, Field, Value, View};']
-        for lc in lower:
-            names = sorted(visible[c] for c in CRATES[lc])
-            body.append(f'use {lc.replace("-", "_")}::views::{{{", ".join(names)}}};')
+        # only the crates this one depends on: siblings (sa-ped, sa-veh) do not see each other's views
+        deps = crate_deps(crate)
+        lower = DEPS.get(crate) or [x for x in LAYER_ORDER[:LAYER_ORDER.index(crate)] if x in deps]
+        visible = {c: n for c, n in names_of.items() if crate_of[c] in lower or crate_of[c] == crate}
+        CUR.update(crate=crate, lower=lower, imports={})
+        at = len(body)
         body.append('')
         visible_at[crate] = set(visible)
         for c in CRATES[crate]:
             body += gen_class(c, by_class, over, visible, notes, crate_of, visible_at)
             all_names.append(visible[c])
+        uses = []
+        for lc in lower:
+            names = sorted({visible[c] for c in CRATES[lc]} | CUR['imports'].get(lc, set()))
+            uses.append(f'use {lc.replace("-", "_")}::views::{{{", ".join(names)}}};')
+        body[at:at] = uses
         for mod, cpp, prefix, ty in CONST_ENUMS.get(crate, []):
             body.append(f'pub mod {mod} {{')
             for k, v in cpp_enum(cpp):

@@ -18,7 +18,7 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 BASELINE = os.path.join(ROOT, 'tools', 'verify', 'rawoffsets-baseline.txt')
 # the crates whose ports have started to move to typed views (the READ-1 pilot)
-MOVED = ['sa-ped', 'sa-world', 'sa-hud', 'sa-ai']
+MOVED = ['sa-ped', 'sa-world', 'sa-hud', 'sa-ai', 'sa-veh']
 NUM = r'(?:0x[0-9A-Fa-f_]+|\d[\d_]*)'
 FIELD = re.compile(r'\b(?:rd|wr|at|rdp|rdf|rd8|rd32|wr32|ldx)\s*(?:::\s*<[^()]*?>)?\s*\(\s*[^,()]+(?:\([^()]*\))?\s*,\s*'
                    + NUM + r'\s*[,)]')
