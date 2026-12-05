@@ -188,7 +188,7 @@ pub fn get_animation_block_index(name: GPtr<u8>) -> i32 {
     if b.is_null() {
         return -1;
     }
-    ((b.addr() as u32).wrapping_sub(ANIM_BLOCKS as u32) as i32) >> 5
+    crate::views::AnimBlock::from(b).index()
 }
 
 /// `CAnimManager::GetFirstAssocGroup(const char* blockName)` (0x4D39B0): the first of the 118 fixed
@@ -437,7 +437,7 @@ pub fn register_anim_block(name: GPtr<u8>) -> i32 {
         let gi = call_get_first_assoc_group(b);
         wr::<i32>(b, 0x1C, gi);
     }
-    ((b.addr() as u32).wrapping_sub(ANIM_BLOCKS as u32) as i32) >> 5
+    crate::views::AnimBlock::from(b).index()
 }
 
 /// `CAnimManager::RemoveLastAnimFile()` (0x4D3ED0): drops the last block and its animations.

@@ -12,37 +12,22 @@
 //! time, +0x58 time step, +0x5C fx system, +0x60 water splash triggered.
 #![allow(clippy::unreadable_literal)]
 
-use sa_core::mem::GPtr;
+use sa_core::mem::{GPtr, Global};
+use sa_core::rdata;
+use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_math::x87::Cmp;
 
-/// `CTimer::ms_fTimeStep`
-const TIME_STEP: usize = 0xB7CB5C;
-/// `CTimer::m_snTimeInMilliseconds`
-const TIME_MS: usize = 0xB7CB84;
-/// 0.0f
-const K_ZERO: usize = 0x858B50;
-/// 1.0f
-const K_ONE: usize = 0x858624;
-/// -1.0f
-const K_MINUS_ONE: usize = 0x858C1C;
-/// 0.5f
-const K_HALF: usize = 0x858B8C;
-/// pi (f32)
-const K_PI: usize = 0x858CB8;
-/// 2 pi (f32)
-const K_TWO_PI: usize = 0x858CBC;
-/// -pi (f32)
-const K_MINUS_PI: usize = 0x858CC0;
-/// 10.0f
-const K_TEN: usize = 0x85862C;
-/// 0.01f
-const K_SMALL: usize = 0x858C58;
-/// -0.01f
-const K_MINUS_SMALL: usize = 0x86C310;
+sa_core::globals! {
+    list GLOBALS;
+    pub static SWIM_DECAY_DEAD_ZONE_LOW @ 0x86C310: f32 = -0.01;
+}
+
+const TURN_INPUT_SCALE: Global<f32> = rdata::TEN;
+const SWIM_DECAY_DEAD_ZONE_HIGH: Global<f32> = rdata::ONE_HUNDREDTH;
 /// `_CIasin`
 const CI_ASIN: usize = 0x821E70;
 /// `_CIpow`
@@ -170,10 +155,10 @@ fn clamp_reg(v: X87, lo: f32, hi: f32) -> X87 {
 /// The angle wrap after `fcom pi`: above pi (`test ah, 0x41; je`) subtracts 2 pi; else below -pi (`test ah, 5;
 /// jp` not taken) adds 2 pi. `None` when unchanged (the original pops it then).
 fn wrap_pi(v: X87) -> Option<X87> {
-    if !v.fcom(x(k(K_PI))).test_any(0x41) {
-        Some(v.fsub_m(k(K_TWO_PI)))
-    } else if !v.fcom(x(k(K_MINUS_PI))).test_parity(0x05) {
-        Some(v.fadd_m(k(K_TWO_PI)))
+    if !v.fcom(x(rdata::PI.get())).test_any(0x41) {
+        Some(v.fsub_m(rdata::TWO_PI.get()))
+    } else if !v.fcom(x(rdata::MINUS_PI.get())).test_parity(0x05) {
+        Some(v.fadd_m(rdata::TWO_PI.get()))
     } else {
         None
     }
@@ -191,7 +176,7 @@ fn store_wrapped(p: GPtr<u8>, off: isize, v: X87) {
 /// `FUN_00404330(1.0, .)` (both through the stack as f32).
 fn turn_input(rot: f32, cur: f32) -> X87 {
     let d = x(rot).fsub_m(cur).fchs();
-    let d = wrap_pi(d).unwrap_or(d).fmul_m(k(K_TEN));
+    let d = wrap_pi(d).unwrap_or(d).fmul_m(TURN_INPUT_SCALE.get());
     let r1 = X87::from_f64_exact(max_f(f32::from_bits(0xBF80_0000), f32::from_bits(bits(d))).to_f64());
     X87::from_f64_exact(min_f(0x3F80_0000, bits(r1)).to_f64())
 }
@@ -199,7 +184,7 @@ fn turn_input(rot: f32, cur: f32) -> X87 {
 /// `this +0x24 / +0x28 / +0x30 / +0x2C` decay of the tail of `ProcessControlInput`: a value inside
 /// [-0.01, 0.01] (`> 0.01` and `< -0.01` both fail; a NaN too) is zeroed, else multiplied by `pw`.
 fn outside_small(v: f32) -> bool {
-    x(v).fcom(x(k(K_SMALL))) == Cmp::Greater || x(v).fcom(x(k(K_MINUS_SMALL))) == Cmp::Less
+    x(v).fcom(x(SWIM_DECAY_DEAD_ZONE_HIGH.get())) == Cmp::Greater || x(v).fcom(x(SWIM_DECAY_DEAD_ZONE_LOW.get())) == Cmp::Less
 }
 
 /// `CTaskSimpleSwim::ProcessPed(CPed*)` (0x68B1C0, `ret 4`). With a climb entity (+0x38): blends the ped's anim 3
@@ -263,7 +248,7 @@ pub fn swim_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if ped_is_player(ped) != 0 {
         if rd::<u32>(this, 0x58) != 0 && rd::<u16>(this, 0xA) != 4 {
             o_swim_process_control_ai(this, ped);
-            let st = ftol32(x(k(TIME_STEP)).fmul_m(k(0x858B38)).fmul_m(k(0x858C4C)));
+            let st = ftol32(x(TIME_STEP.get()).fmul_m(k(0x858B38)).fmul_m(k(0x858C4C)));
             let t = rd::<u32>(this, 0x58);
             wr::<u32>(this, 0x58, t.saturating_sub(st as u32));
             let mut d = [0u32; 3];
@@ -293,13 +278,13 @@ pub fn swim_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             under = 1;
             let a = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x13A);
             if !a.is_null() {
-                rate = f32_of(x(rd::<f32>(a, 0x24)).fmul_m(rd::<f32>(a, 0x18)).fadd_m(k(K_ONE)));
+                rate = f32_of(x(rd::<f32>(a, 0x24)).fmul_m(rd::<f32>(a, 0x18)).fadd_m(rdata::ONE.get()));
             }
         }
         player_handle_player_breath(ped, under, rate.to_bits());
         if rd::<u8>(this, 8) != 0 && rd::<u16>(this, 0xA) != 4 {
             let pd = rd::<GPtr<u8>>(ped, 0x480);
-            let m = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(8)).fmul_m(k(K_HALF));
+            let m = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(8)).fmul_m(rdata::HALF.get());
             if !m.fcom(x(rd::<f32>(pd, 0x44))).test_any(0x41) {
                 ped_say(ped, 0x164, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }
@@ -309,10 +294,10 @@ pub fn swim_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         o_swim_process_control_ai(this, ped);
         if rd::<u16>(this, 0xA) == 4 {
             let mut calc = [0u32; 5];
-            calc_ctor(local(&mut calc), GPtr::<u8>::addr(GPtr::NULL) as u32, f32::from_bits(g::<u32>(TIME_STEP).read()).to_bits(), 0x35, 3, 0);
+            calc_ctor(local(&mut calc), GPtr::<u8>::addr(GPtr::NULL) as u32, f32::from_bits(TIME_STEP.get().to_bits()).to_bits(), 0x35, 3, 0);
             let in_veh = (rd::<u32>(ped, 0x46C) >> 8) & 0xFFFF_FF01;
             let mut ev = [0u32; 0x11];
-            damage_ctor(local(&mut ev), GPtr::NULL, g::<u32>(TIME_MS).read(), 0x35, 3, 0, 0, in_veh);
+            damage_ctor(local(&mut ev), GPtr::NULL, TIME_MS.get(), 0x35, 3, 0, 0, in_veh);
             if damage_affects_ped(local(&mut ev), ped) != 0 {
                 calc_compute_damage_response(local(&mut calc), ped, local(&mut ev).byte_add(0x38), 1);
             } else {
@@ -360,7 +345,7 @@ pub fn swim_process_control_input(this: GPtr<u8>, ped: GPtr<u8>) {
         wr::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x14, 0);
         return;
     }
-    let ts = || k(TIME_STEP);
+    let ts = || TIME_STEP.get();
     let pad = player_get_pad(ped);
     let ud_raw = f32_of(xi(i32::from(pad_walk_up_down(pad))));
     let mut lr = f32_of(xi(i32::from(pad_walk_left_right(pad))).fmul_m(k(0x858B88)));
@@ -378,7 +363,7 @@ pub fn swim_process_control_input(this: GPtr<u8>, ped: GPtr<u8>) {
     let st = rd::<i16>(this, 0xA) as i32;
     match st {
         3 => {
-            if !x(rd::<f32>(this, 0x34)).fcom(x(k(K_ZERO))).test_any(0x41) {
+            if !x(rd::<f32>(this, 0x34)).fcom(x(rdata::ZERO.get())).test_any(0x41) {
                 wr::<u32>(this, 0x34, 0);
             }
         }
@@ -389,28 +374,28 @@ pub fn swim_process_control_input(this: GPtr<u8>, ped: GPtr<u8>) {
                 let mut fz = cam[2];
                 let (sx, sy) = if camera_get_look_direction(g(THE_CAMERA)) != 3 {
                     fz = 0.0;
-                    (x(fx).fmul_m(k(K_MINUS_ONE)), x(fy).fmul_m(k(K_MINUS_ONE)))
+                    (x(fx).fmul_m(rdata::MINUS_ONE.get()), x(fy).fmul_m(rdata::MINUS_ONE.get()))
                 } else {
                     (x(fx), x(fy))
                 };
                 let aim = sx.fchs().fpatan(sy);
                 wr::<f32>(ped, 0x55C, f32_of(aim));
                 let d = aim.fsub_m(rd::<f32>(ped, 0x558)).fchs();
-                let d = wrap_pi(d).unwrap_or(d).fmul_m(k(K_TEN));
+                let d = wrap_pi(d).unwrap_or(d).fmul_m(TURN_INPUT_SCALE.get());
                 let r1 = X87::from_f64_exact(max_f(f32::from_bits(0xBF80_0000), f32::from_bits(bits(d))).to_f64());
                 lr = f32_of(X87::from_f64_exact(min_f(0x3F80_0000, bits(r1)).to_f64()));
                 add_f(this, 0x28, x(ts()).fmul_m(k(0x870888)).fmul_m(lr));
                 add_f(this, 0x30, x(ts()).fmul_m(k(0x87088C)).fmul_m(lr));
                 let a = X87::from_f64_exact(sa_core::orig::x87_unary(CI_ASIN, f64::from(fz)));
-                let v = a.fsub_m(rd::<f32>(this, 0x24)).fmul_m(k(K_TEN));
+                let v = a.fsub_m(rd::<f32>(this, 0x24)).fmul_m(TURN_INPUT_SCALE.get());
                 let r1 = X87::from_f64_exact(max_f(f32::from_bits(0xBF80_0000), f32::from_bits(bits(v))).to_f64());
                 X87::from_f64_exact(min_f(0x3F80_0000, bits(r1)).to_f64())
             } else {
-                if x(mag).fcom(x(k(K_ZERO))).test_any(0x41) {
+                if x(mag).fcom(x(rdata::ZERO.get())).test_any(0x41) {
                     swim_pitch_tail(this, ped);
                     return swim_control_tail(this, ped);
                 }
-                let inv = x(k(K_ONE)).fdiv_m(mag);
+                let inv = x(rdata::ONE.get()).fdiv_m(mag);
                 lr = f32_of(x(lr).fmul(inv));
                 let u = inv.fmul_m(ud);
                 let rot = x(ts()).fmul_m(k(0x87087C)).fmul_m(lr).fadd_m(rd::<f32>(ped, 0x55C));
@@ -419,11 +404,11 @@ pub fn swim_process_control_input(this: GPtr<u8>, ped: GPtr<u8>) {
                 add_f(this, 0x30, x(ts()).fmul_m(k(0x87088C)).fmul_m(lr));
                 u
             };
-            if x(rd::<f32>(this, 0x34)).fcom(x(k(K_ZERO))) == Cmp::Equal || !p.fcom(x(k(K_ZERO))).test_any(0x41) {
+            if x(rd::<f32>(this, 0x34)).fcom(x(rdata::ZERO.get())) == Cmp::Equal || !p.fcom(x(rdata::ZERO.get())).test_any(0x41) {
                 add_f(this, 0x24, x(ts()).fmul_m(k(0x870884)).fmul(p));
             }
-            let t = clamp_reg(x(rd::<f32>(this, 0x28)).fdiv_m(k(0x8708A4)), k(K_MINUS_ONE), k(K_ONE));
-            let q = clamp_reg(p.fadd(t.fmul_m(k(0x870890)).fmul_m(lr)), k(K_MINUS_ONE), k(K_ONE));
+            let t = clamp_reg(x(rd::<f32>(this, 0x28)).fdiv_m(k(0x8708A4)), rdata::MINUS_ONE.get(), rdata::ONE.get());
+            let q = clamp_reg(p.fadd(t.fmul_m(k(0x870890)).fmul_m(lr)), rdata::MINUS_ONE.get(), rdata::ONE.get());
             add_f(this, 0x2C, x(ts()).fmul_m(k(0x870890)).fmul(q));
             swim_pitch_tail(this, ped);
         }
@@ -447,11 +432,11 @@ fn add_f(p: GPtr<u8>, off: isize, v: X87) {
 /// State 4's end (0x688EE0): +0x24 + step * 0.001 clamped to [-1.396, 1.396]; a breath rate (player data +0x18)
 /// at or below 0.0 becomes 0.1; `ControlButtonSprint(3)` (its ST0 result dropped).
 fn swim_pitch_tail(this: GPtr<u8>, ped: GPtr<u8>) {
-    let r = x(k(TIME_STEP)).fmul_m(k(0x8708B4)).fadd_m(rd::<f32>(this, 0x24));
+    let r = x(TIME_STEP.get()).fmul_m(k(0x8708B4)).fadd_m(rd::<f32>(this, 0x24));
     wr::<f32>(this, 0x24, f32_of(r));
     wr::<f32>(this, 0x24, f32_of(clamp_reg(r, k(0x870944), k(0x870948))));
     let pd = rd::<GPtr<u8>>(ped, 0x480);
-    if !x(rd::<f32>(pd, 0x18)).fcom(x(k(K_ZERO))).test_parity(0x41) {
+    if !x(rd::<f32>(pd, 0x18)).fcom(x(rdata::ZERO.get())).test_parity(0x41) {
         wr::<u32>(pd, 0x18, 0x3DCC_CCCD);
     }
     player_control_button_sprint(ped, 3);
@@ -459,28 +444,28 @@ fn swim_pitch_tail(this: GPtr<u8>, ped: GPtr<u8>) {
 
 /// States 0..2 of `ProcessControlInput` (0x688F65..0x689497).
 fn swim_surface_input(this: GPtr<u8>, ped: GPtr<u8>, lr: &mut f32, ud: &mut f32, mag: &mut f32) {
-    let ts = || k(TIME_STEP);
+    let ts = || TIME_STEP.get();
     let two = game_logic_use_2player_controls(ped) != 0;
     let mut s;
     if two {
         s = x(*lr);
-        if !x(*mag).fcom(x(k(K_ZERO))).test_any(0x41) {
+        if !x(*mag).fcom(x(rdata::ZERO.get())).test_any(0x41) {
             let a0 = X87::from_f64_exact(general_radian_angle_between_points(f32::from_bits(0), f32::from_bits(0), f32::from_bits(bits(x(*lr).fchs())), f32::from_bits(ud.to_bits())).to_f64());
             let a1 = f32_of(a0.fsub_m(k(0xB6F178)));
             let ang = X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(a1.to_bits())));
             let dir = [f32_of(ang.fsin().fchs()), f32_of(ang.fcos()), 0.0f32];
             let cur = rd::<f32>(ped, 0x558);
             let mut a = ang;
-            if !a.fcom(x(cur).fadd_m(k(K_PI))).test_any(0x41) {
-                a = a.fsub_m(k(K_TWO_PI));
-            } else if !a.fcom(x(cur).fsub_m(k(K_PI))).test_parity(0x05) {
-                a = a.fadd_m(k(K_TWO_PI));
+            if !a.fcom(x(cur).fadd_m(rdata::PI.get())).test_any(0x41) {
+                a = a.fsub_m(rdata::TWO_PI.get());
+            } else if !a.fcom(x(cur).fsub_m(rdata::PI.get())).test_parity(0x05) {
+                a = a.fadd_m(rdata::TWO_PI.get());
             }
             let mut d = a.fsub_m(rd::<f32>(ped, 0x558));
-            if !d.fcom(x(k(K_ONE))).test_any(0x41) {
-                d = x(k(K_ONE));
-            } else if !d.fcom(x(k(K_MINUS_ONE))).test_parity(0x05) {
-                d = x(k(K_MINUS_ONE));
+            if !d.fcom(x(rdata::ONE.get())).test_any(0x41) {
+                d = x(rdata::ONE.get());
+            } else if !d.fcom(x(rdata::MINUS_ONE.get())).test_parity(0x05) {
+                d = x(rdata::MINUS_ONE.get());
             }
             let rot = d.fmul(x(ts()).fmul_m(k(0x870880))).fadd_m(rd::<f32>(ped, 0x558));
             store_wrapped(ped, 0x55C, rot);
@@ -489,18 +474,18 @@ fn swim_surface_input(this: GPtr<u8>, ped: GPtr<u8>, lr: &mut f32, ud: &mut f32,
                 let a1 = x(dir[1])
                     .fmul_m(rd::<f32>(m, 4))
                     .fadd(x(dir[0]).fmul_m(rd::<f32>(m, 0)))
-                    .fadd(x(rd::<f32>(m, 8)).fmul_m(k(K_ZERO)))
+                    .fadd(x(rd::<f32>(m, 8)).fmul_m(rdata::ZERO.get()))
                     .fmul_m(*mag);
                 let b = x(dir[1])
                     .fmul_m(rd::<f32>(m, 0x14))
-                    .fadd(x(rd::<f32>(m, 0x18)).fmul_m(k(K_ZERO)))
+                    .fadd(x(rd::<f32>(m, 0x18)).fmul_m(rdata::ZERO.get()))
                     .fadd(x(dir[0]).fmul_m(rd::<f32>(m, 0x10)))
                     .fmul_m(*mag)
                     .fchs();
                 *ud = f32_of(b);
                 s = a1;
             } else {
-                s = x(k(K_ZERO));
+                s = x(rdata::ZERO.get());
                 *mag = 0.0;
                 *ud = 0.0;
             }
@@ -514,10 +499,10 @@ fn swim_surface_input(this: GPtr<u8>, ped: GPtr<u8>, lr: &mut f32, ud: &mut f32,
         let aim = x(c[0]).fchs().fpatan(x(c[1]));
         wr::<f32>(ped, 0x55C, f32_of(aim));
         if camera_get_look_direction(g(THE_CAMERA)) != 3 {
-            let r = x(rd::<f32>(ped, 0x55C)).fadd_m(k(K_PI));
+            let r = x(rd::<f32>(ped, 0x55C)).fadd_m(rdata::PI.get());
             wr::<f32>(ped, 0x55C, f32_of(r));
-            if !r.fcom(x(k(K_PI))).test_any(0x41) {
-                wr::<f32>(ped, 0x55C, f32_of(r.fsub_m(k(K_TWO_PI))));
+            if !r.fcom(x(rdata::PI.get())).test_any(0x41) {
+                wr::<f32>(ped, 0x55C, f32_of(r.fsub_m(rdata::TWO_PI.get())));
             }
         }
         let w = x(*ud).fchs();
@@ -527,16 +512,16 @@ fn swim_surface_input(this: GPtr<u8>, ped: GPtr<u8>, lr: &mut f32, ud: &mut f32,
         let w = if !w.fsub_m(rd::<f32>(p, 0x14)).fcom(x(lim)).test_any(0x41) { x(lim).fadd_m(rd::<f32>(p, 0x14)) } else { w };
         wr::<f32>(p, 0x14, f32_of(w));
         s = turn_input(rd::<f32>(ped, 0x55C), rd::<f32>(ped, 0x558));
-    } else if !x(*mag).fcom(x(k(K_ZERO))).test_any(0x41) {
+    } else if !x(*mag).fcom(x(rdata::ZERO.get())).test_any(0x41) {
         if !two {
             let rot = x(ts()).fmul_m(k(0x87087C)).fmul(s).fadd_m(rd::<f32>(ped, 0x55C));
             store_wrapped(ped, 0x55C, rot);
             if rd::<u16>(this, 0xA) == 0 {
                 *mag = f32_of(x(*ud).fchs());
-            } else if !x(*ud).fcom(x(k(K_ZERO))).test_any(0x41) {
+            } else if !x(*ud).fcom(x(rdata::ZERO.get())).test_any(0x41) {
                 *mag = f32_of(x(*mag).fsub_m(*ud));
             }
-            if !x(*mag).fcom(x(k(K_ZERO))).test_parity(0x05) {
+            if !x(*mag).fcom(x(rdata::ZERO.get())).test_parity(0x05) {
                 *mag = 0.0;
             }
         }
@@ -549,9 +534,9 @@ fn swim_surface_input(this: GPtr<u8>, ped: GPtr<u8>, lr: &mut f32, ud: &mut f32,
         }
     } else {
         let p = pd();
-        if !x(rd::<f32>(p, 0x14)).fcom(x(k(K_ZERO))).test_any(0x41) {
+        if !x(rd::<f32>(p, 0x14)).fcom(x(rdata::ZERO.get())).test_any(0x41) {
             let v = x(ts()).fmul_m(k(0x858C28)).fsubr_m(rd::<f32>(p, 0x14));
-            let v = if !x(k(K_ZERO)).fcom(v).test_any(0x41) { x(k(K_ZERO)) } else { v };
+            let v = if !x(rdata::ZERO.get()).fcom(v).test_any(0x41) { x(rdata::ZERO.get()) } else { v };
             wr::<f32>(p, 0x14, f32_of(v));
         }
     }
@@ -582,9 +567,9 @@ fn swim_surface_input(this: GPtr<u8>, ped: GPtr<u8>, lr: &mut f32, ud: &mut f32,
         }
     }
     let sp = X87::from_f64_exact(player_control_button_sprint(ped, 2));
-    if !sp.fcom(x(k(K_ONE))).test_any(0x01) {
+    if !sp.fcom(x(rdata::ONE.get())).test_any(0x01) {
         wr::<u16>(this, 0xA, 2);
-    } else if !x(rd::<f32>(pd(), 0x14)).fcom(x(k(K_HALF))).test_any(0x41) {
+    } else if !x(rd::<f32>(pd(), 0x14)).fcom(x(rdata::HALF.get())).test_any(0x41) {
         wr::<u16>(this, 0xA, 1);
     } else {
         wr::<u16>(this, 0xA, 0);
@@ -594,7 +579,7 @@ fn swim_surface_input(this: GPtr<u8>, ped: GPtr<u8>, lr: &mut f32, ud: &mut f32,
 /// The common end of `ProcessControlInput` (0x6894A0): the decays and the sprint energy.
 fn swim_control_tail(this: GPtr<u8>, ped: GPtr<u8>) {
     let st = rd::<u16>(this, 0xA);
-    let ts = f64::from(k(TIME_STEP));
+    let ts = f64::from(TIME_STEP.get());
     let f1 = if st == 4 || st == 2 { k(0x8708A8) } else { k(0x8708B0) };
     let pw = |f: f32| X87::from_f64_exact(sa_core::orig::x87_binary(CI_POW, f64::from(f), ts));
     if outside_small(rd::<f32>(this, 0x28)) {
@@ -648,7 +633,7 @@ pub fn swim_process_swim_anims(this: GPtr<u8>, ped: GPtr<u8>) {
         if a.is_null() {
             a = anim_blend_animation(GPtr::from_addr(clump() as usize), 0, 0xE, f32::from_bits(0x4100_0000));
         }
-        if !a.is_null() && !x(rd::<f32>(a, 0x18)).fcom(x(k(K_ONE))).test_any(0x01) {
+        if !a.is_null() && !x(rd::<f32>(a, 0x18)).fcom(x(rdata::ONE.get())).test_any(0x01) {
             wr::<u8>(this, 8, 1);
         }
         clump_set_blend_deltas(clump(), 0x10, 0xC100_0000);
@@ -668,8 +653,8 @@ pub fn swim_process_swim_anims(this: GPtr<u8>, ped: GPtr<u8>) {
             }
         }
     } else if !a.is_null()
-        && !x(rd::<f32>(a, 0x18)).fcom(x(k(K_ONE))).test_parity(0x05)
-        && !x(rd::<f32>(a, 0x1C)).fcom(x(k(K_ZERO))).test_parity(0x41)
+        && !x(rd::<f32>(a, 0x18)).fcom(x(rdata::ONE.get())).test_parity(0x05)
+        && !x(rd::<f32>(a, 0x1C)).fcom(x(rdata::ZERO.get())).test_parity(0x41)
     {
         anim_blend_animation(GPtr::from_addr(clump() as usize), 0, 0xE, f32::from_bits(0x4100_0000));
     }
@@ -713,7 +698,7 @@ pub fn swim_process_swim_anims(this: GPtr<u8>, ped: GPtr<u8>) {
                     let mut w = [0u32; 1];
                     let p = pos_of(ped);
                     if water_get_water_level(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8)), local(&mut w), 1, GPtr::NULL) != 0
-                        && !x(rd::<f32>(pos_of(ped), 8)).fadd_m(k(K_HALF)).fcom(x(f32::from_bits(w[0]))).test_parity(0x05)
+                        && !x(rd::<f32>(pos_of(ped), 8)).fadd_m(rdata::HALF.get()).fcom(x(f32::from_bits(w[0]))).test_parity(0x05)
                     {
                         wr::<u16>(this, 0xA, 0);
                     }
@@ -753,8 +738,8 @@ pub fn swim_process_swim_anims(this: GPtr<u8>, ped: GPtr<u8>) {
                     wr::<u16>(this, 0xA, 0);
                 } else if ped_is_player(ped) != 0 {
                     wr::<f32>(a, 0x24, f32_of(x(rd::<f32>(rd::<GPtr<u8>>(ped, 0x480), 0x14))));
-                } else if !x(rd::<f32>(this, 0x10)).fcom(x(k(K_ZERO))).test_any(0x41)
-                    && !x(rd::<f32>(this, 0x10)).fcom(x(k(K_ONE))).test_parity(0x41)
+                } else if !x(rd::<f32>(this, 0x10)).fcom(x(rdata::ZERO.get())).test_any(0x41)
+                    && !x(rd::<f32>(this, 0x10)).fcom(x(rdata::ONE.get())).test_parity(0x41)
                 {
                     wr::<u32>(a, 0x24, rd::<u32>(this, 0x10));
                 }
@@ -771,8 +756,8 @@ pub fn swim_process_swim_anims(this: GPtr<u8>, ped: GPtr<u8>) {
                 } else if !rd::<GPtr<u8>>(ped, 0x480).is_null() {
                     let r = X87::from_f64_exact(player_get_button_sprint_results(ped, 2));
                     wr::<f32>(a, 0x24, f32_of(X87::from_f64_exact(max_f(f32::from_bits(0x3F80_0000), f32::from_bits(bits(r))).to_f64())));
-                } else if !x(rd::<f32>(this, 0x10)).fcom(x(k(K_ONE))).test_any(0x41) {
-                    let v = x(rd::<f32>(this, 0x10)).fsub_m(k(K_ONE));
+                } else if !x(rd::<f32>(this, 0x10)).fcom(x(rdata::ONE.get())).test_any(0x41) {
+                    let v = x(rd::<f32>(this, 0x10)).fsub_m(rdata::ONE.get());
                     wr::<f32>(a, 0x24, f32_of(X87::from_f64_exact(min_f(0x3FC0_0000, bits(v)).to_f64())));
                 }
             }
@@ -801,7 +786,7 @@ pub fn swim_process_swim_anims(this: GPtr<u8>, ped: GPtr<u8>) {
         return;
     }
     let st = rd::<u16>(this, 0xA);
-    if !x(rd::<f32>(pd, 0x14)).fcom(x(k(K_HALF))).test_any(0x41) || st == 4 {
+    if !x(rd::<f32>(pd, 0x14)).fcom(x(rdata::HALF.get())).test_any(0x41) || st == 4 {
         stats_update_stats_when_swimming(u32::from(st == 4), u32::from(st == 2));
     }
 }
@@ -812,7 +797,7 @@ fn swim_anims_under_water(this: GPtr<u8>, ped: GPtr<u8>) {
     let total = |a: GPtr<u8>| rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10);
     let anim = rd::<u32>(this, 0xC);
     let sprint = (anim == 0x13A || anim == 0x13B)
-        && x(rd::<f32>(this, 0x34)).fcom(x(k(K_ZERO))).test_parity(0x05);
+        && x(rd::<f32>(this, 0x34)).fcom(x(rdata::ZERO.get())).test_parity(0x05);
     if !sprint {
         let a = clump_get_association(GPtr::from_addr(clump() as usize), 0x13A);
         if a.is_null() {
@@ -822,7 +807,7 @@ fn swim_anims_under_water(this: GPtr<u8>, ped: GPtr<u8>) {
             wr::<u32>(this, 0xC, 0x13A);
             return;
         }
-        if x(rd::<f32>(this, 0x34)).fcom(x(k(K_ZERO))).test_parity(0x05)
+        if x(rd::<f32>(this, 0x34)).fcom(x(rdata::ZERO.get())).test_parity(0x05)
             || x(rd::<f32>(a, 0x18)).fcom(x(k(0x862CD0))).test_any(0x01)
         {
             return;
@@ -837,11 +822,11 @@ fn swim_anims_under_water(this: GPtr<u8>, ped: GPtr<u8>) {
     }
     let faded = |a: GPtr<u8>| {
         a.is_null()
-            || !x(rd::<f32>(a, 0x1C)).fcom(x(k(K_ZERO))).test_parity(0x05)
-            || !x(rd::<f32>(a, 0x18)).fcom(x(k(K_ZERO))).test_parity(0x44)
+            || !x(rd::<f32>(a, 0x1C)).fcom(x(rdata::ZERO.get())).test_parity(0x05)
+            || !x(rd::<f32>(a, 0x18)).fcom(x(rdata::ZERO.get())).test_parity(0x44)
     };
     if !rd::<GPtr<u8>>(ped, 0x480).is_null()
-        && !X87::from_f64_exact(player_get_button_sprint_results(ped, 3)).fcom(x(k(K_ONE))).test_any(0x01)
+        && !X87::from_f64_exact(player_get_button_sprint_results(ped, 3)).fcom(x(rdata::ONE.get())).test_any(0x01)
     {
         let mut a = clump_get_association(GPtr::from_addr(clump() as usize), 0x13A);
         if faded(a) {
@@ -875,7 +860,7 @@ fn swim_anims_under_water(this: GPtr<u8>, ped: GPtr<u8>) {
 #[hook(addr = 0x68A1D0, conv = thiscall, name = "CTaskSimpleSwim::ProcessSwimmingResistance", expect = "83 EC 2C 56 8B 74 24 34",
        route = "L2", hazards = "x87-transcendental,heap-writes", recs = "air-water")]
 pub fn swim_process_swimming_resistance(this: GPtr<u8>, ped: GPtr<u8>) {
-    let ts = || k(TIME_STEP);
+    let ts = || TIME_STEP.get();
     let mut res = [0f32; 3];
     let mut buoy = -1.0f32;
     let st = rd::<i16>(this, 0xA);
@@ -914,16 +899,16 @@ pub fn swim_process_swimming_resistance(this: GPtr<u8>, ped: GPtr<u8>) {
             let a1 = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x137);
             let a2 = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x138);
             let (mut s0, mut s1) = if a1.is_null() {
-                (x(1.0), x(k(K_ZERO)))
+                (x(1.0), x(rdata::ZERO.get()))
             } else {
-                (x(k(K_ONE)).fsub_m(rd::<f32>(a1, 0x18)), x(k(0x8708C4)).fmul_m(rd::<f32>(a1, 0x18)))
+                (x(rdata::ONE.get()).fsub_m(rd::<f32>(a1, 0x18)), x(k(0x8708C4)).fmul_m(rd::<f32>(a1, 0x18)))
             };
             if !a2.is_null() {
                 s1 = s1.fadd(x(k(0x8708C8)).fmul_m(rd::<f32>(a2, 0x18)));
                 s0 = s0.fsub_m(rd::<f32>(a2, 0x18));
             }
-            if !x(k(K_ZERO)).fcom(s0).test_any(0x41) {
-                s0 = x(k(K_ZERO));
+            if !x(rdata::ZERO.get()).fcom(s0).test_any(0x41) {
+                s0 = x(rdata::ZERO.get());
             }
             buoy = f32_of(s0.fmul_m(k(0x8708C0)).fadd(s1));
             let (rz, gz) = shift(&mut res, None);
@@ -941,8 +926,8 @@ pub fn swim_process_swimming_resistance(this: GPtr<u8>, ped: GPtr<u8>) {
             if x(total).fcom(x(rd::<f32>(a, 0x20))).test_any(0x41) {
                 return;
             }
-            if x(rd::<f32>(a, 0x18)).fcom(x(k(K_ONE))).test_any(0x01)
-                && x(rd::<f32>(a, 0x1C)).fcom(x(k(K_ZERO))).test_any(0x41)
+            if x(rd::<f32>(a, 0x18)).fcom(x(rdata::ONE.get())).test_any(0x01)
+                && x(rd::<f32>(a, 0x1C)).fcom(x(rdata::ZERO.get())).test_any(0x41)
             {
                 return;
             }
@@ -968,7 +953,7 @@ pub fn swim_process_swimming_resistance(this: GPtr<u8>, ped: GPtr<u8>) {
         _ => {}
     }
     let p = X87::from_f64_exact(sa_core::orig::x87_binary(CI_POW, f64::from(k(0x8708D0)), f64::from(ts())));
-    let q = x(k(K_ONE)).fsub(p);
+    let q = x(rdata::ONE.get()).fsub(p);
     let qx = f32_of(x(res[0]).fmul(q));
     let qy = f32_of(x(res[1]).fmul(q));
     let qz = q.fmul_m(res[2]);
@@ -986,10 +971,10 @@ pub fn swim_process_swimming_resistance(this: GPtr<u8>, ped: GPtr<u8>) {
     let mut w = [0u32; 1];
     if water_get_water_level(f32::from_bits(nx.to_bits()), f32::from_bits(ny.to_bits()), f32::from_bits(rd::<u32>(pos_of(ped), 8)), local(&mut w), 1, GPtr::NULL) != 0 {
         let level = f32::from_bits(w[0]);
-        if rd::<u16>(this, 0xA) == 4 && x(rd::<f32>(this, 0x34)).fcom(x(k(K_ZERO))).test_parity(0x05) {
+        if rd::<u16>(this, 0xA) == 4 && x(rd::<f32>(this, 0x34)).fcom(x(rdata::ZERO.get())).test_parity(0x05) {
             buoy = swim_under_water_pitch(this, ped, level, buoy);
         }
-        if !x(buoy).fcom(x(k(K_ZERO))).test_any(0x41) {
+        if !x(buoy).fcom(x(rdata::ZERO.get())).test_any(0x41) {
             let d = x(level).fsub(x(buoy).fadd_m(rd::<f32>(pos_of(ped), 8)));
             let v = d.fdiv_m(ts());
             let lim = f32_of(x(ts()).fmul_m(k(0x8708D4)));
@@ -1004,7 +989,7 @@ pub fn swim_process_swimming_resistance(this: GPtr<u8>, ped: GPtr<u8>) {
     if !x(rd::<f32>(p, 8)).fcom(x(k(0x87094C))).test_parity(0x05) {
         wr::<u32>(pos_of(ped), 8, 0xC28A_0000);
         let mz = x(rd::<f32>(ped, 0x4C));
-        let mz = if !x(k(K_ZERO)).fcom(mz).test_any(0x41) { x(k(K_ZERO)) } else { mz };
+        let mz = if !x(rdata::ZERO.get()).fcom(mz).test_any(0x41) { x(rdata::ZERO.get()) } else { mz };
         wr::<f32>(ped, 0x4C, f32_of(mz));
     }
 }
@@ -1019,7 +1004,7 @@ fn clamp_fcom(v: X87, lim: f32) -> X87 {
 /// Under water with a non-negative pitch rate (`ProcessSwimmingResistance` 0x68A5D1..0x68A7C9): steers the pitch
 /// rate +0x34 and the pitch +0x24 by the water level; may end the dive (state 0) or return a new buoyancy.
 fn swim_under_water_pitch(this: GPtr<u8>, ped: GPtr<u8>, level: f32, buoy: f32) -> f32 {
-    let ts = || k(TIME_STEP);
+    let ts = || TIME_STEP.get();
     let z = || rd::<f32>(pos_of(ped), 8);
     let above = |v: X87| !v.fcom(x(level)).test_any(0x41);
     let step_pitch = |this: GPtr<u8>| {
@@ -1032,7 +1017,7 @@ fn swim_under_water_pitch(this: GPtr<u8>, ped: GPtr<u8>, level: f32, buoy: f32) 
         wr::<u32>(this, 0x34, 0);
         return buoy;
     }
-    if !x(rd::<f32>(this, 0x24)).fcom(x(k(K_ZERO))).test_parity(0x05) {
+    if !x(rd::<f32>(this, 0x24)).fcom(x(rdata::ZERO.get())).test_parity(0x05) {
         // pitched down
         let tip = x(rd::<f32>(this, 0x24)).fsin().fsubr_m(z()).fadd_m(k(0x8708E8));
         if above(tip) {
@@ -1050,7 +1035,7 @@ fn swim_under_water_pitch(this: GPtr<u8>, ped: GPtr<u8>, level: f32, buoy: f32) 
         return buoy;
     }
     if above(x(k(0x8708E8)).fadd_m(z())) {
-        let h = f32_of(x(k(0x8708E4)).fmul_m(k(K_HALF)));
+        let h = f32_of(x(k(0x8708E4)).fmul_m(rdata::HALF.get()));
         if !x(rd::<f32>(this, 0x34)).fcom(x(h)).test_any(0x41) {
             wr::<f32>(this, 0x34, f32_of(x(rd::<f32>(this, 0x34)).fmul_m(k(0x858EF0))));
         }
@@ -1087,7 +1072,7 @@ pub fn swim_process_effects(this: GPtr<u8>, ped: GPtr<u8>) {
     } else {
         let h = x(rd::<f32>(ped, 0x10));
         let s = f32_of(h.fsin());
-        (f32_of(x(s).fchs()), f32_of(h.fcos()), x(k(K_ZERO)))
+        (f32_of(x(s).fchs()), f32_of(h.fcos()), x(rdata::ZERO.get()))
     };
     let z = fz.fmul_m(k(0x858EE8));
     let sy = f32_of(x(fy).fmul_m(k(0x858EE8)));
@@ -1097,7 +1082,7 @@ pub fn swim_process_effects(this: GPtr<u8>, ped: GPtr<u8>) {
     let py = f32_of(x(sy).fadd_m(rd::<f32>(p, 4)));
     let px = f32_of(x(sx).fadd_m(rd::<f32>(p, 0)));
     let pd = rd::<GPtr<u8>>(ped, 0x480);
-    let pz = if !pd.is_null() { rd::<f32>(pd, 0x90) } else { f32_of(z.fadd_m(k(K_HALF))) };
+    let pz = if !pd.is_null() { rd::<f32>(pd, 0x90) } else { f32_of(z.fadd_m(rdata::HALF.get())) };
     let mut pos = [px.to_bits(), py.to_bits(), pz.to_bits()];
     if rd::<u16>(this, 0xA) == 0 {
         let rm = rw_matrix_create();

@@ -8,6 +8,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::view::View;
 
 /// `CAnimBlendAssociation` finish/delete callback that does nothing (`CDefaultAnimCallback::DefaultAnimCB`).
 const DEFAULT_ANIM_CB: u32 = 0x4D1390;
@@ -57,6 +58,8 @@ use sa_world::bindings::anim_get_anim_block_name;
 use sa_world::bindings::vector_add_assign;
 use sa_world::bindings::vector_mul_scalar as vector_mul_float;
 use crate::views::TaskManager;
+use crate::be_hit::{melee_combos, melee_hit_offsets};
+use sa_anim::manager::assoc_group;
 orig! {
     // ---- virtual slots ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -677,19 +680,14 @@ pub fn fight_control_fight(this: GPtr<u8>, target: GPtr<u8>, command: u32) -> u8
     1
 }
 
-/// `CMeleeInfo` table (`CTaskSimpleFight::m_aComboData`, 0x88 bytes per combo, combo ids start at 4).
-const MELEE_INFO: u32 = 0xC170D0;
-/// `CTaskSimpleFight::m_aHitOffset` (CVector per hit level, at 0xC177D0).
-const MELEE_HIT_OFFSETS: u32 = 0xC177D0;
-/// `CAnimManager::ms_aAnimAssocGroups` (pointer to the 0x14-byte groups; dword 0 is the anim block).
-const ANIM_ASSOC_GROUPS: usize = 0xB4EA34;
-/// `CAnimManager::ms_aAnimBlocks` (0x20 bytes per block)
-const ANIM_BLOCKS: u32 = 0xB5D4A0;
-
 /// The melee info of a (signed byte) combo id.
 fn melee_info(combo: u8) -> GPtr<u8> {
-    let i = i32::from(combo as i8).wrapping_sub(4).wrapping_mul(0x88);
-    GPtr::from_addr(MELEE_INFO.wrapping_add(i as u32) as usize)
+    melee_combos().at(i32::from(combo as i8).wrapping_sub(4) as usize).ptr()
+}
+
+/// The address of the melee combo table, which `LoadMeleeData` fills by offset.
+fn melee_table() -> u32 {
+    melee_combos().ptr().addr() as u32
 }
 
 /// The ped's current weapon type (`m_aWeapons[m_nActiveWeaponSlot].m_eWeaponType`).
@@ -828,11 +826,8 @@ fn fight_start_idle(this: GPtr<u8>, ped: GPtr<u8>) {
         let load = if rd::<u32>(m, 0) != rd::<u32>(this, 0xC) {
             if rd::<u8>(this, 0xA) != 0 {
                 let grp = rd::<u32>(this, 0xC);
-                let block = rd::<u32>(
-                    g::<GPtr<u8>>(ANIM_ASSOC_GROUPS).read(),
-                    grp.wrapping_mul(0x14) as i32 as isize,
-                );
-                anim_remove_block_ref(((block.wrapping_sub(ANIM_BLOCKS) as i32) >> 5) as u32);
+                let block = assoc_group(grp as i32).anim_block().get();
+                anim_remove_block_ref(block.index() as u32);
                 wr::<u8>(this, 0xA, 0);
             }
             wr::<u32>(this, 0xC, rd::<u32>(m, 0));
@@ -844,15 +839,10 @@ fn fight_start_idle(this: GPtr<u8>, ped: GPtr<u8>) {
             set
         } else {
             let grp = rd::<u32>(this, 0xC);
-            let mut block = rd::<GPtr<u8>>(
-                g::<GPtr<u8>>(ANIM_ASSOC_GROUPS).read(),
-                grp.wrapping_mul(0x14) as i32 as isize,
-            );
-            if block.is_null() {
-                block = anim_get_animation_block(anim_get_anim_block_name(grp));
-            }
-            let idx = ((block.addr() as u32).wrapping_sub(ANIM_BLOCKS) as i32) >> 5;
-            if rd::<u8>(block, 0x10) != 0 {
+            let block = assoc_group(grp as i32).anim_block().read();
+            let block = block.unwrap_or_else(|| anim_get_animation_block(anim_get_anim_block_name(grp)).into());
+            let idx = block.index();
+            if block.is_loaded().read_raw() != 0 {
                 anim_add_block_ref(idx);
                 wr::<u8>(this, 0xA, 1);
                 set
@@ -987,7 +977,7 @@ fn fight_attack(this: GPtr<u8>, ped: GPtr<u8>) {
         // Stack CVectors of the original: the hit position (esp+0x10) and the speed term (esp+0x1C).
         let mut pos = [0u32; 3];
         let pp: GPtr<u8> = GPtr::from_raw(&mut pos as *mut [u32; 3]).cast();
-        let off = GPtr::from_addr(MELEE_HIT_OFFSETS.wrapping_add(u32::from(lvl) * 0xC) as usize);
+        let off = melee_hit_offsets().at(usize::from(lvl)).ptr();
         matrix_mul_vec(pp.cast::<u8>(), rd::<GPtr<u8>>(ped, 0x14), off);
         if rd::<u8>(this, 0x25) == 4 {
             let mut tmp = [0u32; 3];
@@ -1063,7 +1053,7 @@ fn fight_chain(this: GPtr<u8>, ped: GPtr<u8>, r: u8) {
 #[hook(addr = 0x5BEDC0, conv = cdecl, name = "CTaskSimpleFight::LoadMeleeData", expect = "81 EC 80 00 00 00")]
 pub fn fight_load_melee_data() {
     // ---- defaults ----
-    let mut m = MELEE_INFO + 4;
+    let mut m = melee_table() + 4;
     while m < 0xC177BC {
         let p = |o: u32| GPtr::<u8>::from_addr(m.wrapping_add(o) as usize);
         wr::<u32>(p(0), (-4i32) as isize, 0x21);
@@ -1155,10 +1145,10 @@ fn load_melee_line(
         return;
     }
     let base = *ofs;
-    let melee = |o: u32| GPtr::<u8>::from_addr(MELEE_INFO.wrapping_add(base).wrapping_add(o) as usize);
+    let melee = |o: u32| GPtr::<u8>::from_addr(melee_table().wrapping_add(base).wrapping_add(o) as usize);
     if rd::<u8>(fr, 0x13) != 0 {
         crt_sscanf4(line, 0x86AA70, slot(0x50), slot(0x44), slot(0x48), slot(0x4C));
-        let v = GPtr::<u8>::from_addr(n.wrapping_mul(0xC).wrapping_add(MELEE_HIT_OFFSETS) as usize);
+        let v = melee_hit_offsets().at(*n as usize).ptr();
         wr::<u32>(v, 0, rd::<u32>(fr, 0x44));
         wr::<u32>(v, 4, rd::<u32>(fr, 0x48));
         wr::<u32>(v, 8, rd::<u32>(fr, 0x4C));
@@ -1219,7 +1209,7 @@ fn load_melee_line(
                     rd::<u32>(fr, 0x18)
                         .wrapping_add(idx)
                         .wrapping_mul(4)
-                        .wrapping_add(MELEE_INFO + o) as usize,
+                        .wrapping_add(melee_table() + o) as usize,
                 )
             };
             wr::<f32>(e(8), 0, f32_of(x(rd::<f32>(fr, 0x20)).fmul_m(k())));

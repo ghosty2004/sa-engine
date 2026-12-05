@@ -104,11 +104,6 @@ orig! {
 }
 
 orig! {
-    /// `CTaskSimpleFight::IsComboSet` (0x4ABDC0)
-    pub fn fight_is_combo_set(t: GPtr<u8>) -> u8 = thiscall 0x4ABDC0 => crate::event_damage_anim::fight_is_combo_set;
-}
-
-orig! {
     /// `CPedIntelligence::GetPedFOVRange` (0x4ABEA0)
     pub fn intel_get_ped_fov_range(intel: GPtr<u8>) -> f64 = thiscall 0x4ABEA0 => unported;
 }
@@ -1521,11 +1516,6 @@ orig! {
 orig! {
     /// `CTaskSimpleClimb::Constructor` (0x67A110)
     pub fn climb_ctor(t: GPtr<u8>, e: GPtr<u8>, pos: GPtr<u8>, heading: u32, surf: u32, height: u32, force: u32) -> GPtr<u8> = thiscall 0x67A110 => crate::jump_sub_tasks::simple_climb_ctor;
-}
-
-orig! {
-    /// `CTaskSimpleClimb::ScanToGrab` (0x67FD30)
-    pub fn climb_scan_to_grab(ped: GPtr<u8>, pos: GPtr<u8>, angle: GPtr<u8>, surface: GPtr<u8>, launch: u32, stand_up: u32, vault: u32, over: GPtr<u8>) -> GPtr<u8> = cdecl 0x67FD30 => crate::climb_scan::climb_scan_to_grab;
 }
 
 orig! {

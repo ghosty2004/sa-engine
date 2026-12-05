@@ -9,7 +9,9 @@ use sa_core::{hook, orig};
 use sa_core::orig::at_site;
 use sa_world::world::common::entity_pos;
 
+use crate::be_hit::melee_combos;
 use crate::common::*;
+use sa_core::view::View;
 
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::stats_get_fat_and_muscle_modifier;
@@ -63,9 +65,9 @@ orig! {
     fn compute_ped_shot_side(ped: GPtr<u8>, pos: GPtr<u8>) -> i32 = cdecl 0x5F13F0 => crate::ped_geometry::compute_ped_shot_side;
 }
 
-/// The fight move table entry of the task's combo (+0x24): `0xC170D0 + (combo - 4) * 0x88`.
+/// The melee combo of the task's combo set (+0x24).
 fn move_entry(this: GPtr<u8>) -> GPtr<u8> {
-    g::<u8>((0xC1_70D0i32 + (i32::from(rd::<i8>(this, 0x24)) - 4) * 0x88) as u32 as usize)
+    melee_combos().at((i32::from(rd::<i8>(this, 0x24)) - 4) as usize).ptr()
 }
 
 /// `CTaskSimpleFight::BeHitWhileBlocking` (0x61C650, `bool (CPed* victim, CPed* attacker, int8 combo, int8 hitLevel)`, `ret 0x10`, the

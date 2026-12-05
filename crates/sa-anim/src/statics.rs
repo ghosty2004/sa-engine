@@ -21,10 +21,7 @@ sa_core::globals! {
     list GLOBALS;
 }
 
-/// `CAnimManager::ms_aAnimations` (2500 × `CAnimBlendHierarchy`, 0x18 each; owned by CAnimManager).
-const ANIMATIONS: usize = 0xB4EA40;
-/// `CAnimManager::ms_aAnimBlocks` (180 × `CAnimBlock`, 0x20 each; owned by CAnimManager).
-const ANIM_BLOCKS: usize = 0xB5D4A0;
+use crate::manager::{ANIMATIONS, ANIM_BLOCKS};
 
 pub use sa_core::bindings::atexit;
 orig! {

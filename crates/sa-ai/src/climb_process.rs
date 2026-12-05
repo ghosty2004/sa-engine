@@ -7,7 +7,7 @@ use sa_anim::views::{anim_id, AnimBlendAssociation, AnimFlags};
 use sa_core::abi::HookReg;
 use sa_core::bindings::{matrix_mul_vec, vector_magnitude};
 use sa_core::field::copy3;
-use sa_core::mem::GPtr;
+use sa_core::mem::{GPtr, Global};
 use sa_core::rdata;
 use sa_core::timer::TIME_STEP;
 use sa_core::view::View;
@@ -37,13 +37,19 @@ sa_core::globals! {
     pub static VAULT_FINISH_FALL_SPEED @ 0x8D2F8C: f32 = -0.05;
 }
 
+const MAX_TRAIN_SPEED: Global<f32> = rdata::ONE_TENTH;
+const MOVE_SNAP_DISTANCE_SQ: Global<f32> = rdata::ONE_TENTH;
+const APPROACH_FRACTION: Global<f32> = rdata::QUARTER;
+const MAX_APPROACH_SPEED: Global<f32> = rdata::ONE_FIFTH;
+const SECONDS_PER_STEP: Global<f32> = rdata::ONE_FIFTIETH;
+const MS_PER_SECOND: Global<f32> = rdata::THOUSAND;
+const STUCK_PUSH_BACK: Global<f32> = rdata::MINUS_ONE_TENTH;
+const FINISH_FORWARD_SPEED: Global<f32> = rdata::ONE_TWENTIETH;
+const FINISH_FALL_SPEED: Global<f32> = rdata::ONE_HUNDREDTH;
+
 orig! {
     /// `CTaskSimpleClimb::StartSpeech(CPed*)`
     fn climb_start_speech(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x67A320 => unported;
-    /// `CTaskSimpleClimb::TestForVault(CPed*, const CVector&, float)`
-    fn climb_test_for_vault(t: GPtr<u8>, ped: GPtr<u8>, p: GPtr<u8>, a: f32) -> u8 = thiscall 0x6804D0 => crate::climb_scan::climb_test_for_vault;
-    /// `CTaskSimpleClimb::TestForStandUp(CPed*, const CVector&, float)`
-    fn climb_test_for_stand_up(t: GPtr<u8>, ped: GPtr<u8>, p: GPtr<u8>, a: f32) -> u8 = thiscall 0x680570 => crate::climb_scan::climb_test_for_stand_up;
     /// `CPad::GetJump()`
     fn pad_get_jump(pad: GPtr<u8>) -> u8 = thiscall 0x540750 => unported;
 }
@@ -122,7 +128,7 @@ impl TaskSimpleClimb {
             let speed = entity.downcast::<Physical>().move_speed();
             let (vx, vy, vz) = (x(speed.x().read()), x(speed.y().read()), x(speed.z().read()));
             let magnitude = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt();
-            if !magnitude.fcom(x(rdata::POINT_ONE.get())).test_any(0x41) {
+            if !magnitude.fcom(x(MAX_TRAIN_SPEED.get())).test_any(0x41) {
                 self.abort(ped);
                 return 1;
             }
@@ -204,7 +210,7 @@ impl TaskSimpleClimb {
             if new_height {
                 placeable_set_posn(ped.ptr(), target_ptr.cast());
                 copy3(move_speed.ptr(), buf(&mut carried));
-            } else if !x(distance_sq).fcom(x(rdata::POINT_ONE.get())).test_parity(0x05) {
+            } else if !x(distance_sq).fcom(x(MOVE_SNAP_DISTANCE_SQ.get())).test_parity(0x05) {
                 ped.flags().update(|f| f - PedFlags::IS_STANDING);
                 let mut out = [0f32; 3];
                 let r = vector_div(buf(&mut out), buf(&mut delta), TIME_STEP.get());
@@ -214,7 +220,7 @@ impl TaskSimpleClimb {
                 if !anim.flags().byte_intersects(AnimFlags::IS_PLAYING)
                     && self.height_for_anim().read() == CLIMB_HEIGHT_STAND_UP
                 {
-                    if climb_test_for_vault(self.ptr(), ped.ptr(), hand_ptr, heading) != 0 {
+                    if self.test_for_vault(ped, hand_ptr.into(), heading) != 0 {
                         self.height_for_anim().write(CLIMB_HEIGHT_VAULT);
                         self.has_to_change_animation().write(true);
                     } else {
@@ -224,29 +230,29 @@ impl TaskSimpleClimb {
             } else {
                 ped.flags().update(|f| f - PedFlags::IS_STANDING);
                 let mut quarter = [
-                    x(dx).fmul_m(rdata::QUARTER.get()).to_f32(),
-                    x(dy).fmul_m(rdata::QUARTER.get()).to_f32(),
-                    x(dz).fmul_m(rdata::QUARTER.get()).to_f32(),
+                    x(dx).fmul_m(APPROACH_FRACTION.get()).to_f32(),
+                    x(dy).fmul_m(APPROACH_FRACTION.get()).to_f32(),
+                    x(dz).fmul_m(APPROACH_FRACTION.get()).to_f32(),
                 ];
                 let mut out = [0f32; 3];
                 let r = vector_div(buf(&mut out), buf(&mut quarter), TIME_STEP.get());
                 copy3(move_speed.ptr(), r);
                 let speed = X87::from_f64_exact(vector_magnitude(move_speed.ptr().cast()));
-                if !speed.fcom(x(rdata::POINT_TWO.get())).test_any(0x41) {
-                    vec_mul_assign(move_speed.ptr(), x(rdata::POINT_TWO.get()).fdiv(speed).to_f32());
+                if !speed.fcom(x(MAX_APPROACH_SPEED.get())).test_any(0x41) {
+                    vec_mul_assign(move_speed.ptr(), x(MAX_APPROACH_SPEED.get()).fdiv(speed).to_f32());
                 }
                 vector_add_assign(move_speed.ptr(), buf(&mut carried));
                 let anim = self.anim().get();
                 if !anim.flags().byte_intersects(AnimFlags::IS_PLAYING) || anim.anim_id().read() as u32 == anim_id::CLIMB_IDLE {
                     let step_ms =
-                        ftol32(x(TIME_STEP.get()).fmul_m(rdata::POINT_ZERO_TWO.get()).fmul_m(rdata::THOUSAND.get())) as u16;
+                        ftol32(x(TIME_STEP.get()).fmul_m(SECONDS_PER_STEP.get()).fmul_m(MS_PER_SECOND.get())) as u16;
                     let counter = self.get_to_pos_counter().read().wrapping_add(step_ms);
                     self.get_to_pos_counter().write(counter);
                     let counter = counter as i16;
                     if counter > STUCK_MS || (anim.anim_id().read() as u32 == anim_id::CLIMB_IDLE && counter > STUCK_HANGING_MS) {
                         self.is_invalid_climb().write(true);
                         self.make_abortable(ped, ABORT_PRIORITY_URGENT, None);
-                        let push = x(ped.mass().read()).fmul_m(rdata::MINUS_POINT_ONE.get()).to_f32();
+                        let push = x(ped.mass().read()).fmul_m(STUCK_PUSH_BACK.get()).to_f32();
                         let mut out = [0f32; 3];
                         let r = Vector::from(vector_scale(buf(&mut out), push, ped.matrix().get().forward().ptr()));
                         physical_apply_move_force_5429f0(ped.ptr(), CVector::new(r.x().read(), r.y().read(), r.z().read()));
@@ -270,9 +276,9 @@ impl TaskSimpleClimb {
                 move_speed.z().write(z);
                 flags = (flags - PedFlags::IS_STANDING) | PedFlags::WAS_STANDING;
             } else {
-                let z = x(forward.z().read()).fmul_m(rdata::POINT_ZERO_FIVE.get()).fsub_m(rdata::POINT_ZERO_ONE.get()).to_f32();
-                let y = x(forward.y().read()).fmul_m(rdata::POINT_ZERO_FIVE.get()).to_f32();
-                let x_speed = x(forward.x().read()).fmul_m(rdata::POINT_ZERO_FIVE.get()).to_f32();
+                let z = x(forward.z().read()).fmul_m(FINISH_FORWARD_SPEED.get()).fsub_m(FINISH_FALL_SPEED.get()).to_f32();
+                let y = x(forward.y().read()).fmul_m(FINISH_FORWARD_SPEED.get()).to_f32();
+                let x_speed = x(forward.x().read()).fmul_m(FINISH_FORWARD_SPEED.get()).to_f32();
                 flags |= PedFlags::IS_STANDING | PedFlags::WAS_STANDING;
                 move_speed.x().write(x_speed);
                 move_speed.y().write(y);
@@ -344,12 +350,12 @@ impl TaskSimpleClimb {
             if (pos_height == CLIMB_HEIGHT_STAND_UP || pos_height == CLIMB_HEIGHT_VAULT)
                 && anim.is_some_and(|a| a.flags().byte_intersects(AnimFlags::IS_PLAYING))
             {
-                if climb_test_for_stand_up(self.ptr(), ped.ptr(), hand_ptr, heading) == 0 {
+                if self.test_for_stand_up(ped, hand_ptr.into(), heading) == 0 {
                     self.abort(ped);
                 }
             } else if self.height_for_anim().read() == CLIMB_HEIGHT_STAND_UP
                 && pos_height < CLIMB_HEIGHT_STAND_UP
-                && climb_test_for_vault(self.ptr(), ped.ptr(), hand_ptr, heading) != 0
+                && self.test_for_vault(ped, hand_ptr.into(), heading) != 0
             {
                 self.height_for_anim().write(CLIMB_HEIGHT_VAULT);
             }

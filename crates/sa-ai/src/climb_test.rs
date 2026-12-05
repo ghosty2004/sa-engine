@@ -11,7 +11,6 @@ use sa_stream::bindings::simple_transform_update_matrix;
 use sa_world::bindings::placeable_allocate_matrix;
 use sa_world::views::Ped;
 
-use crate::bindings::climb_scan_to_grab;
 use crate::common::*;
 use crate::views::TaskSimpleClimb;
 
@@ -44,7 +43,7 @@ impl TaskSimpleClimb {
            route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
            note = "fsin / fcos / fpatan")]
     pub fn test_for_climb(ped: Ped, pos: Vector, angle: GPtr<f32>, surface: GPtr<u8>, launch: u32) -> Option<Entity> {
-        let found = climb_scan_to_grab(ped.ptr(), pos.ptr(), angle.cast(), surface, launch, 0, 0, GPtr::NULL);
+        let found = Self::scan_to_grab(ped, pos, angle, surface, launch, 0, 0, GPtr::NULL);
         let Some(entity) = Option::<Entity>::from(found) else {
             return None;
         };
@@ -78,10 +77,10 @@ impl TaskSimpleClimb {
         ];
         let mut scratch_pos = [0u32; 3];
         let mut scratch_surface: u32 = 0;
-        let blocker = climb_scan_to_grab(
-            ped.ptr(),
-            GPtr::from_raw(scratch_pos.as_mut_ptr()).cast(),
-            GPtr::from_raw(&mut local_angle as *mut f32).cast(),
+        let blocker = Self::scan_to_grab(
+            ped,
+            GPtr::from_raw(scratch_pos.as_mut_ptr()).into(),
+            GPtr::from_raw(&mut local_angle as *mut f32),
             GPtr::from_raw(&mut scratch_surface as *mut u32).cast(),
             0,
             1,

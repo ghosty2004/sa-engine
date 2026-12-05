@@ -33,6 +33,11 @@ sa_core::globals! {
     pub static STICK_BETA_OUTER @ 0x8705C0: f32 = f32::from_bits(0x3FE2_A975);
 }
 
+const VAULT_PROBE_DEPTH: Global<f32> = rdata::THREE;
+const VAULT_LANDING_CLEARANCE: Global<f32> = rdata::ONE;
+const FALL_HEIGHT_UNITS_PER_METRE: Global<f32> = rdata::TEN;
+const STICK_BETA_INNER_MARGIN: Global<f32> = rdata::ONE_FIFTH;
+
 const ENTITY_TYPE_VEHICLE: u8 = 2;
 const ENTITY_TYPE_OBJECT: u8 = 4;
 /// The vault drop measured when the vertical line finds nothing.
@@ -168,19 +173,19 @@ impl TaskSimpleClimb {
                 pos[0] = x(pos[0]).fsub(heading.fsin().fmul_m(horz)).to_f32();
                 pos[1] = heading.fcos().fmul_m(horz).fadd_m(pos[1]).to_f32();
                 pos[2] = x(VAULT.1.get()).fadd_m(pos[2]).to_f32();
-                let z_min = x(pos[2]).fsub_m(rdata::THREE.get()).to_f32();
+                let z_min = x(pos[2]).fsub_m(VAULT_PROBE_DEPTH.get()).to_f32();
                 let mut col_point = [0f32; 11];
                 let mut hit_entity = [0u32; 1];
                 let hit = world_process_vertical_line(
                     buf(&mut pos), z_min, buf(&mut col_point), buf(&mut hit_entity), 1, 1, 0, 1, 0, 0, GPtr::NULL,
                 );
                 if hit != 0 {
-                    let mut drop = x(pos[2]).fsub_m(col_point[2]).fsub_m(rdata::ONE.get());
+                    let mut drop = x(pos[2]).fsub_m(col_point[2]).fsub_m(VAULT_LANDING_CLEARANCE.get());
                     let zero = x(rdata::ZERO.get());
                     if !zero.fcom(drop).test_any(0x41) {
                         drop = zero;
                     }
-                    self.fall_after_vault().write(ftol32(drop.fmul_m(rdata::TEN.get())) as i8);
+                    self.fall_after_vault().write(ftol32(drop.fmul_m(FALL_HEIGHT_UNITS_PER_METRE.get())) as i8);
                 } else {
                     self.fall_after_vault().write(FALL_HEIGHT_UNKNOWN as i8);
                 }
@@ -224,7 +229,7 @@ impl TaskSimpleClimb {
             return;
         }
         let inner = beta().fsub_m(half_pi);
-        if !heading.fcom(inner.fsub(x(rdata::POINT_TWO.get()))).test_parity(0x05) {
+        if !heading.fcom(inner.fsub(x(STICK_BETA_INNER_MARGIN.get()))).test_parity(0x05) {
             stick_beta.write(x(STICK_BETA_STEP.get()).fchs().to_f32());
             return;
         }

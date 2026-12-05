@@ -55,3 +55,6 @@ CTaskSimpleClimb,m_HeightForPos,height_for_pos,type,i8,"CTaskSimpleClimb::StartA
 CTaskSimpleClimb,m_ClimbEntity,climb_entity,type,Option<Entity>,"the entity pointer at +0x24 (gta-reversed wraps it in an EntityRef, which registers the reference)"
 CPed,m_nAnimGroup,anim_group,type,u32,"CTaskSimpleClimb::StartAnim 0x67DBE0 passes the dword at +0x4D4 as BlendAnimation's group"
 CMeleeInfo,m_wFlags,flags,flags,"MeleeFlags:#UNKNOWN_BIT_10=10","FUN_0061c7f0 tests bit 2 of the byte at +0x85 (bit 10 of the word): without it a command-0 strike falls back to the unarmed style"
+CEventDamage,m_nAnimGroup,anim_group,type,u32,"CEventDamage::ComputeDamageAnim 0x4B3FC0 stores a combo's anim group dword at +0x28"
+CEventDamage,m_nAnimID,anim_id,type,u32,"CEventDamage::ComputeDamageAnim 0x4B3FC0 stores anim ids (0xBF, 0xDC, 0x1C + direction) as the dword at +0x2C"
+CTaskSimpleUseGun,m_LastCmd,last_cmd,type,u8,"CEventDamage::ComputeDamageAnim 0x4B3FC0 compares the byte at +0x10 of the attacker's gun task with 5"

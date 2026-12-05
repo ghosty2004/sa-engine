@@ -17,20 +17,17 @@ use sa_core::abi::HookReg;
 use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
+use crate::be_hit::melee_combos;
 use crate::common::*;
+use sa_core::view::View;
+use sa_anim::manager::assoc_group;
 
-/// `CTaskSimpleFight::m_aComboData` (0xC170D0, stride 0x88).
-const COMBO_DATA: u32 = 0xC170D0;
 /// The fight anim callback (`FUN_0061dae0`), passed as the original address.
 const FIGHT_ANIM_CB: u32 = 0x61DAE0;
 /// `CDefaultAnimCallback::DefaultAnimCB`.
 const DEFAULT_ANIM_CB: u32 = 0x4D1390;
 /// `CModelInfo::ms_modelInfoPtrs`.
 const MODEL_INFO_PTRS: u32 = 0xA9B0C8;
-/// `CAnimManager::ms_aAnimAssocGroups` (pointer, stride 0x14).
-const ANIM_ASSOC_GROUPS: usize = 0xB4EA34;
-/// `CAnimManager::ms_aAnimBlocks` (stride 0x20).
-const ANIM_BLOCKS: u32 = 0xB5D4A0;
 /// `CWorld::m_aTempColPts` (CColPoint[], +0 position, +0x10 normal, +0x23 / +0x24 surface bytes).
 const TEMP_COL_PTS: u32 = 0xB9ACD0;
 /// The `CColModel` the fight collision is set up in (`FightSetUpCol` 0x61D5F0).
@@ -46,14 +43,12 @@ use sa_math::fpu::fabs;
 
 /// Address of `m_aComboData[set - 4] + off` (`movsx; sub 4; imul 0x88`, 32-bit wrapping).
 fn combo(set: i8, off: u32) -> usize {
-    (i32::from(set) - 4)
-        .wrapping_mul(0x88)
-        .wrapping_add((COMBO_DATA + off) as i32) as u32 as usize
+    melee_combos().at((i32::from(set) - 4) as usize).ptr().byte_add(off as isize).addr()
 }
 
 /// Anim group of a combo set (`m_aComboData[set - 4]` +0).
 fn combo_group(set: i8) -> u32 {
-    g::<u32>(combo(set, 0)).read()
+    melee_combos().at((i32::from(set) - 4) as usize).anim_group().read()
 }
 
 /// The combo flags of the current set (+0x84), masked with the ped's style flags (+0x72E) for sets 5..7.
@@ -268,9 +263,8 @@ fn start_anim_idle(this: GPtr<u8>, ped: GPtr<u8>) {
             let cur = rd::<u32>(this, 0xC);
             if grp != cur {
                 if rd::<u8>(this, 0xA) != 0 {
-                    let groups = g::<u32>(ANIM_ASSOC_GROUPS).read();
-                    let blk = g::<u32>(groups.wrapping_add(cur.wrapping_mul(0x14)) as usize).read();
-                    anim_remove_block_ref(((blk.wrapping_sub(ANIM_BLOCKS) as i32) >> 5) as u32);
+                    let blk = assoc_group(cur as i32).anim_block().get();
+                    anim_remove_block_ref(blk.index() as u32);
                     wr::<u8>(this, 0xA, 0);
                 }
                 wr::<u32>(this, 0xC, combo_group(k));
@@ -282,13 +276,10 @@ fn start_anim_idle(this: GPtr<u8>, ped: GPtr<u8>) {
         if load {
             // LOAD (0x623CEC)
             let grp = rd::<u32>(this, 0xC);
-            let groups = g::<u32>(ANIM_ASSOC_GROUPS).read();
-            let mut b = g::<GPtr<u8>>(groups.wrapping_add(grp.wrapping_mul(0x14)) as usize).read();
-            if b.is_null() {
-                b = anim_get_animation_block(GPtr::from_addr((GPtr::<u8>::addr(anim_get_anim_block_name(grp)) as u32) as usize));
-            }
-            let loaded = rd::<u8>(b, 0x10);
-            let idx = ((b.addr() as u32).wrapping_sub(ANIM_BLOCKS) as i32) >> 5;
+            let b = assoc_group(grp as i32).anim_block().read();
+            let b = b.unwrap_or_else(|| anim_get_animation_block(anim_get_anim_block_name(grp)).into());
+            let loaded = b.is_loaded().read_raw();
+            let idx = b.index();
             if loaded != 0 {
                 anim_add_block_ref(idx);
                 wr::<u8>(this, 0xA, 1);

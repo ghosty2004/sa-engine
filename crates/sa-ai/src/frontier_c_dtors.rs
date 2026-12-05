@@ -9,6 +9,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_anim::manager::assoc_group;
 
 use crate::bindings::{dtor_669d20, simple_anim_dtor, stand_still_dtor, task_complex_dtor, task_simple_dtor};
 use crate::dtors::dtor_460d80;
@@ -29,15 +30,10 @@ orig! {
 
 /// `CAnimBlendAssociation`'s default callback (`CDefaultAnimCallback::DefaultAnimCB`).
 const DEFAULT_ANIM_CB: u32 = 0x4D1390;
-/// `CAnimManager::ms_aAnimBlocks`
-const ANIM_BLOCKS: u32 = 0xB5D4A0;
 
-/// The anim block reference a task holds for an anim group: `RemoveAnimBlockRef((ms_aAnimAssocGroups[group].m_pAnimBlock
-/// - ms_aAnimBlocks) >> 5)` (groups at `[0xB4EA34]`, 0x14 bytes each; arithmetic shift).
+/// The anim block reference a task holds for an anim group (the group's block, no null test).
 fn release_group_block(group: u32) {
-    let groups = g::<GPtr<u8>>(0xB4EA34).read();
-    let block = rd::<u32>(groups, group.wrapping_mul(5).wrapping_mul(4) as i32 as isize);
-    anim_remove_block_ref(((block.wrapping_sub(ANIM_BLOCKS) as i32) >> 5) as u32);
+    anim_remove_block_ref(assoc_group(group as i32).anim_block().get().index() as u32);
 }
 
 /// `CEntity::CleanUpOldReference` on the entity pointer at `this + off`, when it is set.

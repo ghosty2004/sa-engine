@@ -45,6 +45,7 @@ pub const VIEW_TYPES: &[&str] = &[
     "TaskSimpleFight",
     "TaskSimpleGoTo",
     "TaskSimpleHurtPedWithCar",
+    "TaskSimpleUseGun",
     "TaskTimer",
     "Vector",
     "Vector2D",

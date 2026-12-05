@@ -9,15 +9,13 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::rdata;
+use sa_core::timer::TIME_MS;
 
-/// `CTimer::m_snTimeInMilliseconds`
-const TIME_MS: usize = 0xB7CB84;
 /// `CVehicleAnimGroupData::m_vehicleAnimGroups` (0x94 bytes each)
 const VEH_ANIM_GROUPS: u32 = 0xC1CDC0;
 /// `CTaskSimplePickUpBike::FinishAnimPickUpBikeCB`
 const PICK_UP_BIKE_CB: u32 = 0x6462F0;
-/// 0.0f
-const K_ZERO: usize = 0x858B50;
 
 use sa_world::bindings::anim_blend_animation;
 use sa_anim::bindings::assoc_set_finish_callback;
@@ -71,7 +69,7 @@ orig! {
 pub fn pick_up_bike_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let door = rd::<u32>(this, 0x14);
     let veh = rd::<GPtr<u8>>(this, 0x10);
-    let rz = x(rd::<f32>(rd::<GPtr<u8>>(veh, 0x14), 8)).fcom(x(g::<f32>(K_ZERO).read()));
+    let rz = x(rd::<f32>(rd::<GPtr<u8>>(veh, 0x14), 8)).fcom(x(rdata::ZERO.get()));
     let anim = if door == 0xA || door == 0xB {
         if rz.test_any(0x41) { 0x161 } else { 0x15F }
     } else if rz.test_parity(0x05) {
@@ -125,11 +123,11 @@ pub fn goto_door_and_open_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> u32
     let mut stop = false;
     if rd::<u8>(this, 0x30) != 0 {
         if rd::<u8>(this, 0x31) != 0 {
-            wr::<u32>(this, 0x28, g::<u32>(TIME_MS).read());
+            wr::<u32>(this, 0x28, TIME_MS.get());
             wr::<u8>(this, 0x31, 0);
         }
         let end = rd::<u32>(this, 0x2C).wrapping_add(rd::<u32>(this, 0x28));
-        stop = g::<u32>(TIME_MS).read() >= end;
+        stop = TIME_MS.get() >= end;
     }
     if !stop {
         stop = rd::<u32>(this, 0xC) == 0 && rd::<u8>(this, 0x34) & 1 != 0;
@@ -303,7 +301,7 @@ pub fn ik_look_at_update_look_at_info(this: GPtr<u8>, _name: u32, _ped: u32, tar
     wr::<u32>(this, 8, time);
     wr::<u32>(this, 0x3C, speed);
     wr::<u32>(this, 0xC, blend);
-    let now = g::<u32>(TIME_MS).read();
+    let now = TIME_MS.get();
     wr::<u32>(this, 0x48, time.wrapping_add(now));
     wr::<u32>(this, 0x4C, 0x3F80_0000);
     wr::<u32>(this, 0x50, now.wrapping_add(blend));
@@ -345,7 +343,7 @@ pub fn ik_point_arm_update_point_arm_info(this: GPtr<u8>, _name: u32, target: GP
     wr::<u32>(this, 0x38, oz);
     wr::<u32>(this, 0x3C, speed);
     wr::<u32>(this, 0xC, blend);
-    let now = g::<u32>(TIME_MS).read();
+    let now = TIME_MS.get();
     wr::<u32>(this, 0x48, now.wrapping_add(0xF423F));
     wr::<u32>(this, 0x4C, 0x3F80_0000);
     wr::<u32>(this, 0x50, now.wrapping_add(blend));

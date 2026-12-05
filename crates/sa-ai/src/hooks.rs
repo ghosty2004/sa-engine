@@ -260,6 +260,9 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::climb_test::GLOBALS,
     crate::climb_camera::GLOBALS,
     crate::climb_process::GLOBALS,
+    crate::swim_task_process::GLOBALS,
+    crate::climb_scan::GLOBALS,
+    crate::event_damage_anim::GLOBALS,
     crate::conversation::GLOBALS,
     crate::collscan::GLOBALS,
 ];

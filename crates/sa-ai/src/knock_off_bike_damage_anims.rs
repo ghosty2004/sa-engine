@@ -38,7 +38,8 @@ use sa_world::bindings::clump_get_first_association_4d6a70 as clump_get_first_as
 use sa_world::bindings::stats_get_fat_and_muscle_modifier;
 use sa_core::bindings::world_get_is_line_of_sight_clear as world_los_clear;
 use sa_core::bindings::random_float_in_range as general_random_float_in_range;
-use crate::bindings::{fight_get_combo_anim_group_id, fight_is_combo_set};
+use crate::bindings::fight_get_combo_anim_group_id;
+use crate::views::TaskSimpleFight;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18, `ret 0xC`)
     fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
@@ -273,7 +274,7 @@ pub fn damage_compute_death_anim(this: GPtr<u8>, ped: GPtr<u8>, make_abortable: 
     let dir = rd::<u8>(this, 0x24);
     let combo = dir == 0
         && !fight.is_null()
-        && fight_is_combo_set(fight) != 0
+        && TaskSimpleFight::from(fight).is_combo_set() != 0
         && rd::<i8>(fight, 0x24) >= 4
         && rd::<i8>(fight, 0x25) <= 2;
     if combo {

@@ -14,7 +14,9 @@ use sa_core::abi::HookReg;
 use sa_anim::bindings::{pedik_point_gun_at_position as ug_pedik_point_gun_at_position, pedik_point_gun_in_direction as ug_pedik_point_gun_in_direction};
 use sa_core::{hook, orig};
 
+use crate::be_hit::melee_hit_offsets;
 use crate::common::*;
+use sa_core::view::View;
 
 /// `g_ikChainMan` (IKChainManager_c)
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -1599,7 +1601,7 @@ pub fn use_gun_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
                     ug_matrix_mul_vector(
                         vp.cast::<u8>(),
                         rd::<GPtr<u8>>(ped, 0x14),
-                        GPtr::from_addr(0xC177D0 + 12 * idx),
+                        melee_hit_offsets().at(idx).ptr(),
                     );
                     let mut fight = [0u32; 10];
                     let fp: GPtr<u8> = GPtr::from_raw(&mut fight as *mut [u32; 10]).cast();

@@ -431,12 +431,12 @@ impl EventDamage {
     }
 
     #[inline(always)]
-    pub fn anim_group(self) -> Field<[u8; 4]> {
+    pub fn anim_group(self) -> Field<u32> {
         self.field(0x28)
     }
 
     #[inline(always)]
-    pub fn anim_id(self) -> Field<[u8; 4]> {
+    pub fn anim_id(self) -> Field<u32> {
         self.field(0x2c)
     }
 
@@ -878,6 +878,120 @@ impl TaskSimpleClimb {
     #[inline(always)]
     pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
         self.field(0x2c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleUseGunFlags: u8 {
+        const IS_FIRING_GUN_RIGHT_HAND_THIS_FRAME = 1 << 0;
+        const IS_FIRING_GUN_LEFT_HAND_THIS_FRAME = 1 << 1;
+    }
+}
+sa_core::flags_value!(TaskSimpleUseGunFlags);
+
+sa_core::view!(pub struct TaskSimpleUseGun: TaskSimple, size 0x3c);
+sa_core::view_upcasts!(TaskSimpleUseGun => Task);
+
+impl TaskSimpleUseGun {
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn is_in_control(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn has_move_control(self) -> Field<bool> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn has_fired_gun(self) -> Field<bool> {
+        self.field(0xb)
+    }
+
+    #[inline(always)]
+    pub fn is_los_blocked(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn skip_aim(self) -> Field<bool> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn next_cmd(self) -> Field<u8> {
+        self.field(0xf)
+    }
+
+    #[inline(always)]
+    pub fn last_cmd(self) -> Field<u8> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn move_cmd(self) -> Vector2D {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn target_entity(self) -> Field<[u8; 4]> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn target_pos(self) -> Vector {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn weapon_info(self) -> Field<Option<WeaponInfo>> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn burst_length(self) -> Field<u16> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn burst_shots(self) -> Field<u16> {
+        self.field(0x36)
+    }
+
+    #[inline(always)]
+    pub fn count_down_frames(self) -> Field<u8> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn is_arm_ik_in_use(self) -> Field<bool> {
+        self.field(0x39)
+    }
+
+    #[inline(always)]
+    pub fn is_look_ik_in_use(self) -> Field<bool> {
+        self.field(0x3a)
+    }
+
+    #[inline(always)]
+    pub fn is_aim_immediate(self) -> Field<bool> {
+        self.field(0x3b)
+    }
+
+    #[inline(always)]
+    pub fn flags_d(self) -> Field<TaskSimpleUseGunFlags> {
+        self.field(0xd)
     }
 }
 

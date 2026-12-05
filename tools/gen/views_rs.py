@@ -42,7 +42,8 @@ CRATES = {
     'sa-ai': ['CTask', 'CTaskSimple', 'CTaskComplex', 'CTaskTimer', 'CEvent', 'CEventEditableResponse', 'CEventGroup',
               'CEventHandlerHistory', 'CEventHandler', 'CTaskManager', 'CPedIntelligence', 'CPedDamageResponse',
               'CEventDamage', 'CMeleeInfo', 'CTaskSimpleBeHit', 'CTaskSimpleBeHitWhileMoving', 'CTaskComplexHitPedWithCar',
-              'CTaskSimpleHurtPedWithCar', 'CTaskSimpleGoTo', 'CEventScriptCommand', 'CTaskSimpleFight', 'CTaskSimpleClimb'],
+              'CTaskSimpleHurtPedWithCar', 'CTaskSimpleGoTo', 'CEventScriptCommand', 'CTaskSimpleFight', 'CTaskSimpleClimb',
+              'CTaskSimpleUseGun'],
 }
 LAYER_ORDER = ['sa-core', 'sa-anim', 'sa-world', 'sa-ped', 'sa-ai']
 # the crates of LAYER_ORDER a crate depends on, where not every crate before it (sa-ai and sa-ped are siblings)

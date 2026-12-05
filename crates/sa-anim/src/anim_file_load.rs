@@ -10,6 +10,9 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
+use sa_core::view::View;
+
+use crate::manager::{NUM_ANIMATIONS, NUM_ANIM_BLOCKS};
 use sa_core::{hook, orig};
 
 use sa_core::bindings::crt_strncpy;
@@ -33,15 +36,9 @@ orig! {
     fn seq_set_num_frames(s: GPtr<u8>, n: i32, trans: u8, compressed: u8, data: GPtr<u8>) = thiscall 0x4D0CD0 => crate::sequence::set_num_frames;
 }
 
-/// `CAnimManager::ms_numAnimBlocks`, `ms_numAnimations`, `ms_aAnimBlocks`, `ms_aAnimations`.
-const NUM_ANIM_BLOCKS: usize = 0xB4EA30;
-const NUM_ANIMATIONS: usize = 0xB4EA2C;
-const ANIM_BLOCKS: u32 = 0xB5D4A0;
-const ANIMATIONS: u32 = 0xB4EA40;
+/// `CAnimManager::ms_aAnimations`.
+const ANIMATIONS: u32 = crate::manager::ANIMATIONS as u32;
 
-fn g32(a: usize) -> GPtr<i32> {
-    GPtr::from_addr(a)
-}
 
 use sa_core::field::rd;
 
@@ -87,20 +84,20 @@ pub fn load_anim_file(s: GPtr<u8>, load_compressed: u32, uncompressed: GPtr<u8>)
     let n_anims = read_i32(s);
     let mut blk = get_animation_block(np);
     if blk.is_null() {
-        let i = g32(NUM_ANIM_BLOCKS).read();
-        blk = GPtr::from_addr((ANIM_BLOCKS as i32).wrapping_add(i << 5) as u32 as usize);
-        g32(NUM_ANIM_BLOCKS).write(i + 1);
+        let i = NUM_ANIM_BLOCKS.get();
+        blk = crate::manager::anim_blocks().at(i as usize).ptr();
+        NUM_ANIM_BLOCKS.set(i + 1);
         crt_strncpy(blk, np, 0x10);
         wr::<i32>(blk, 0x18, n_anims);
-        wr::<i32>(blk, 0x14, g32(NUM_ANIMATIONS).read());
+        wr::<i32>(blk, 0x14, NUM_ANIMATIONS.get());
         wr::<i32>(blk, 0x1C, get_first_assoc_group(blk));
     } else if rd::<i32>(blk, 0x18) == 0 {
         wr::<i32>(blk, 0x18, n_anims);
-        wr::<i32>(blk, 0x14, g32(NUM_ANIMATIONS).read());
+        wr::<i32>(blk, 0x14, NUM_ANIMATIONS.get());
     }
     let mut index = rd::<i32>(blk, 0x14);
     wr::<u8>(blk, 0x10, 1);
-    let blk_idx = ((blk.addr() as u32).wrapping_sub(ANIM_BLOCKS) as i32) >> 5;
+    let blk_idx = crate::views::AnimBlock::from(blk).index();
     let mut hier_addr = ANIMATIONS.wrapping_add((index as u32).wrapping_mul(0x18));
     let mut a = 0;
     while a < n_anims {
@@ -169,8 +166,8 @@ pub fn load_anim_file(s: GPtr<u8>, load_compressed: u32, uncompressed: GPtr<u8>)
         }
         a += 1;
     }
-    if index > g32(NUM_ANIMATIONS).read() {
-        g32(NUM_ANIMATIONS).write(index);
+    if index > NUM_ANIMATIONS.get() {
+        NUM_ANIMATIONS.set(index);
     }
 }
 
@@ -217,21 +214,21 @@ fn load_anim_file_anpk(s: GPtr<u8>, load_compressed: u32, uncompressed: GPtr<u8>
     let np = bp.byte_add(4);
     let mut blk = get_animation_block(np);
     if blk.is_null() {
-        let i = g32(NUM_ANIM_BLOCKS).read();
-        blk = GPtr::from_addr((ANIM_BLOCKS as i32).wrapping_add(i << 5) as u32 as usize);
-        g32(NUM_ANIM_BLOCKS).write(i + 1);
+        let i = NUM_ANIM_BLOCKS.get();
+        blk = crate::manager::anim_blocks().at(i as usize).ptr();
+        NUM_ANIM_BLOCKS.set(i + 1);
         crt_strncpy(blk, np, 0x10);
         wr::<i32>(blk, 0x18, n_anims);
-        wr::<i32>(blk, 0x14, g32(NUM_ANIMATIONS).read());
+        wr::<i32>(blk, 0x14, NUM_ANIMATIONS.get());
         wr::<i32>(blk, 0x1C, get_first_assoc_group(blk));
     } else if rd::<i32>(blk, 0x18) == 0 {
         wr::<i32>(blk, 0x18, n_anims);
-        wr::<i32>(blk, 0x14, g32(NUM_ANIMATIONS).read());
+        wr::<i32>(blk, 0x14, NUM_ANIMATIONS.get());
     }
     let mut index = rd::<i32>(blk, 0x14);
     wr::<u8>(blk, 0x10, 1);
     if rd::<i32>(blk, 0x18) > 0 {
-        let blk_idx = ((blk.addr() as u32).wrapping_sub(ANIM_BLOCKS) as i32) >> 5;
+        let blk_idx = crate::views::AnimBlock::from(blk).index();
         let mut hier_addr = ANIMATIONS.wrapping_add((index as u32).wrapping_mul(0x18));
         let mut a = 0;
         loop {
@@ -362,8 +359,8 @@ fn load_anim_file_anpk(s: GPtr<u8>, load_compressed: u32, uncompressed: GPtr<u8>
             }
         }
     }
-    if index > g32(NUM_ANIMATIONS).read() {
-        g32(NUM_ANIMATIONS).write(index);
+    if index > NUM_ANIMATIONS.get() {
+        NUM_ANIMATIONS.set(index);
     }
 }
 

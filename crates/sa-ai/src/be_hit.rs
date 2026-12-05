@@ -5,7 +5,7 @@ use sa_anim::bindings::{assoc_set_current_time, assoc_set_finish_callback};
 use sa_anim::views::{anim_id, AnimBlendAssociation, AnimFlags};
 use sa_core::abi::HookReg;
 use sa_core::bindings::{clump_get_association, general_random_int_in_range, task_new, vector_normalise};
-use sa_core::mem::GPtr;
+use sa_core::mem::{GPtr, Global};
 use sa_core::rdata;
 use sa_core::timer::{fild_u32, FRAME_COUNTER, TIME_MS};
 use sa_core::view::{Array, OrNull, View};
@@ -31,6 +31,9 @@ sa_core::globals! {
     /// `CTaskSimpleFight::m_aComboData`: one entry per combo of `melee.dat`, the first one the first unarmed
     /// combo ([`melee_combos`]).
     pub static MELEE_COMBO_TABLE @ 0xC170D0: [u32; 0x1BA] = [0; 0x1BA];
+    /// `CTaskSimpleFight::m_aHitOffset`: where a blow of each hit level lands, in the striker's frame
+    /// ([`melee_hit_offsets`]).
+    pub static MELEE_HIT_OFFSET_TABLE @ 0xC177D0: [f32; 21] = [0.0; 21];
     pub static PLAYER_HURT_SPEED @ 0x86F124: f32 = 10.0;
     pub static PED_HURT_SPEED @ 0x86F11C: f32 = 6.0;
     pub static RAMMED_BY_CAR_DAMAGE @ 0x86F134: f32 = 30.0;
@@ -38,9 +41,21 @@ sa_core::globals! {
     pub static CAR_PUSH_BACK @ 0x86EBC4: f32 = -60.0;
 }
 
+const MS_PER_SECOND: Global<f32> = rdata::THOUSAND;
+const UNCONSCIOUS_EXTRA_MS: Global<f32> = rdata::FIVE_HUNDRED;
+const ROLLOUT_EXTRA_MS: Global<f32> = rdata::HUNDRED;
+const HARD_LANDING_SPEED: Global<f32> = rdata::MINUS_FOUR_FIFTHS;
+const HARD_LANDING_IMPULSE: Global<f32> = rdata::THREE;
+const CAR_SPEED_TRANSFER: Global<f32> = rdata::THREE_QUARTERS;
+
 /// The melee combos, indexed by combo set minus the first unarmed one.
 pub fn melee_combos() -> Array<MeleeInfo, 13> {
     MELEE_COMBO_TABLE.place()
+}
+
+/// The melee hit offsets, indexed by hit level.
+pub fn melee_hit_offsets() -> Array<Vector, 7> {
+    MELEE_HIT_OFFSET_TABLE.place()
 }
 
 const MELEE_COMBO_UNARMED_1: i8 = 4;
@@ -208,19 +223,19 @@ impl TaskSimpleBeHitWhileMoving {
                             ped.unconscious_timer().write(timer);
                         }
                         Some(a) => {
-                            let length_ms = x(a.hierarchy().get().total_time().read()).fmul_m(rdata::THOUSAND.get());
+                            let length_ms = x(a.hierarchy().get().total_time().read()).fmul_m(MS_PER_SECOND.get());
                             let timer = if ped_is_player(ped.ptr()) == 0 {
-                                xi(frame_jitter(ped) as i32).fadd(length_ms).fadd(fild_u32(TIME_MS.get())).fadd_m(rdata::FIVE_HUNDRED.get())
+                                xi(frame_jitter(ped) as i32).fadd(length_ms).fadd(fild_u32(TIME_MS.get())).fadd_m(UNCONSCIOUS_EXTRA_MS.get())
                             } else if matches!(
                                 a.anim_id().read() as u32,
                                 anim_id::DEFAULT_CAR_ROLLOUT_LHS | anim_id::DEFAULT_CAR_ROLLOUT_RHS
                             ) {
                                 length_ms
                                     .fadd(fild_u32(TIME_MS.get()))
-                                    .fsub(x(a.current_time().read()).fmul_m(rdata::THOUSAND.get()))
-                                    .fadd_m(rdata::HUNDRED.get())
+                                    .fsub(x(a.current_time().read()).fmul_m(MS_PER_SECOND.get()))
+                                    .fadd_m(ROLLOUT_EXTRA_MS.get())
                             } else {
-                                length_ms.fadd(fild_u32(TIME_MS.get())).fadd_m(rdata::FIVE_HUNDRED.get())
+                                length_ms.fadd(fild_u32(TIME_MS.get())).fadd_m(UNCONSCIOUS_EXTRA_MS.get())
                             };
                             ped.unconscious_timer().write(ftol32(timer) as u32);
                         }
@@ -265,8 +280,8 @@ impl TaskComplexHitPedWithCar {
         if lt(x(threshold), x(impulse)) {
             return 1;
         }
-        if lt(x(ped.last_collision_impact_velocity().z().read()), x(rdata::MINUS_POINT_EIGHT.get()))
-            && gt(x(impulse), x(rdata::THREE.get())) {
+        if lt(x(ped.last_collision_impact_velocity().z().read()), x(HARD_LANDING_SPEED.get()))
+            && gt(x(impulse), x(HARD_LANDING_IMPULSE.get())) {
             return 1;
         }
         0
@@ -377,9 +392,9 @@ impl TaskSimpleHurtPedWithCar {
         ped.flags2().update(|f| f - PedFlags2::KNOCKED_UP_INTO_AIR);
         ped.flags().write(flags - PedFlags::IS_STANDING);
         let car = self.car().get();
-        let speed_z = x(car.move_speed().z().read()).fmul_m(rdata::THREE_QUARTERS.get());
-        let speed_y = x(car.move_speed().y().read()).fmul_m(rdata::THREE_QUARTERS.get());
-        let speed_x = x(car.move_speed().x().read()).fmul_m(rdata::THREE_QUARTERS.get());
+        let speed_z = x(car.move_speed().z().read()).fmul_m(CAR_SPEED_TRANSFER.get());
+        let speed_y = x(car.move_speed().y().read()).fmul_m(CAR_SPEED_TRANSFER.get());
+        let speed_x = x(car.move_speed().x().read()).fmul_m(CAR_SPEED_TRANSFER.get());
         ped.move_speed().x().write(speed_x.to_f32());
         ped.move_speed().y().write(speed_y.to_f32());
         ped.move_speed().z().write(speed_z.to_f32());

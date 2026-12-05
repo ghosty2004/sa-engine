@@ -14,6 +14,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_anim::manager::{anim_blocks, assoc_group};
+use sa_core::view::View;
 use crate::bindings::intel_clear_task_duck_secondary;
 
 /// `CTimer::m_FrameCounter` (0xB7CB4C)
@@ -36,12 +38,8 @@ const CAMERA_CAM0_MODE: usize = 0xB6F1A8;
 const PLAYER1_PED: usize = 0xB7CD98;
 /// `CWorld::Players[1].m_pPed` (0xB7CF28)
 const PLAYER2_PED: usize = 0xB7CF28;
-/// `CAnimManager::ms_aAnimAssocGroups` (0xB4EA34, a pointer; 0x14 bytes per group)
-const ANIM_ASSOC_GROUPS: usize = 0xB4EA34;
 /// `CAnimManager::ms_aAnimations` (0xB4EA40, 0x18 bytes each)
 const ANIMATIONS: usize = 0xB4EA40;
-/// `CAnimManager::ms_aAnimBlocks` (0xB5D4A0, 0x20 bytes each: +0x10 loaded, +0x14 first anim, +0x18 count)
-const ANIM_BLOCKS: usize = 0xB5D4A0;
 /// `g_surfaceInfos` (0xB79538)
 const SURFACE_INFOS: usize = 0xB79538;
 /// `gLastTouchTimeDelta` (0xC19664)
@@ -325,7 +323,7 @@ pub fn on_foot_player_control_zelda(this: GPtr<u8>, ped: GPtr<u8>, no_jump_duck:
             && !intel_get_task_hold(intel(ped), 0).is_null()
             && rd::<u32>(intel_get_task_hold(intel(ped), 0), 0x38) != 0;
         if !blocked_by_contact && !holding {
-            let group = g::<GPtr<u8>>(ANIM_ASSOC_GROUPS).read().byte_add(rd::<i32>(ped, 0x4D4) as isize * 0x14);
+            let group = assoc_group(rd::<i32>(ped, 0x4D4)).ptr();
             let mut use_pad_sprint = rd::<u8>(pd, 0x84) != 0
                 || surface_cant_sprint_on(g::<u8>(SURFACE_INFOS), u32::from(rd::<u8>(ped, 0xBA))) != 0;
             if !use_pad_sprint {
@@ -409,7 +407,7 @@ pub fn on_foot_play_idle_animations(this: GPtr<u8>, ped: GPtr<u8>) {
     }
     let table: [(u32, u32); 4] = [(0x105, 0x31), (0x106, 0x31), (0x107, 0x31), (0x108, 0x31)];
     let block_idx = rd::<i32>(this, 8);
-    let block = g::<u8>(ANIM_BLOCKS).byte_add(block_idx as isize * 0x20);
+    let block = anim_blocks().at(block_idx as usize).ptr();
     let dt = pad_get_touched_time_delta(pad) as i32;
     let clump = rd::<u32>(ped, 0x18);
     if dt > 10000 {
@@ -1110,9 +1108,8 @@ fn ppw_melee(this: GPtr<u8>, ped: GPtr<u8>, pad: GPtr<u8>, wi: GPtr<u8>) {
         && tm_secondary(ped, 0).is_null()
         && rd::<u32>(wi, 0x1C) != 0
         && {
-            let groups = g::<GPtr<u8>>(ANIM_ASSOC_GROUPS).read();
-            let block = rd::<GPtr<u8>>(groups, rd::<i32>(wi, 0x1C) as isize * 0x14);
-            !block.is_null() && rd::<u8>(block, 0x10) != 0
+            let block = assoc_group(rd::<i32>(wi, 0x1C)).anim_block().read();
+            block.is_some_and(|b| b.is_loaded().read_raw() != 0)
         }
         && intel_test_for_stealth_kill(intel(ped), victim, 0) != 0;
     let assoc = if stealth_ready {
