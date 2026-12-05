@@ -16,7 +16,6 @@ use crate::common::{ftol32, g, rd};
 /// `Pads[0].NewState.RightStickX` / `RightStickY`, the invert-look flag.
 const RIGHT_STICK_X: usize = 0xB7345C;
 const RIGHT_STICK_Y: usize = 0xB7345E;
-const INVERT_LOOK: usize = 0xB73402;
 /// `TheCamera.m_aCams[0]`.
 const CAM0: usize = 0xB6F19C;
 /// The floats 100.0 (0x858628), 50.0 (0x858B40), 0.5 (0x858B8C).
@@ -30,10 +29,12 @@ fn r3_look(pad: GPtr<u8>) -> bool {
 }
 
 fn mouse_cam() -> bool {
-    crate::camproc::using_3rd_person_mouse_cam(GPtr::from_addr(CAM0)) != 0
+    Cam::from(GPtr::<u8>::from_addr(CAM0)).using_3rd_person_mouse_cam() != 0
 }
 
 use sa_core::field::gf;
+use crate::views::Cam;
+use sa_input::pad::INVERT_LOOK_4_PAD;
 
 /// `FUN_00540E80`: the look left/right value (float compares, as the original).
 pub fn pad_look_x(pad: GPtr<u8>) -> i16 {
@@ -57,7 +58,7 @@ pub fn pad_look_x(pad: GPtr<u8>) -> i16 {
 /// `FUN_00540F80`: the look up/down value (integer compares, as the original).
 pub fn pad_look_y(pad: GPtr<u8>) -> i16 {
     let mut di = g::<i16>(RIGHT_STICK_Y).read();
-    if g::<u8>(INVERT_LOOK).read() != 0 {
+    if INVERT_LOOK_4_PAD.get() != 0 {
         di = di.wrapping_neg();
     }
     let esi = i32::from(di);

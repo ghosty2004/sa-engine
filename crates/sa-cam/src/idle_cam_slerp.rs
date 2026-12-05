@@ -9,13 +9,10 @@ use sa_core::hook;
 use sa_math::x87::X87;
 
 use crate::common::{g, rd, wr, x};
-
-use crate::bindings::get_look_at_position_on_target;
 use sa_core::bindings::cross_product;
 use sa_core::bindings::get_atan_of_xy as general_get_atan_of_xy;
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::multiply3x3_vm;
-use crate::bindings::hand_shaker_process;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 
 const PI: u32 = 0x4049_0FDB;
@@ -46,63 +43,64 @@ fn unwrap(to: X87, from: f32) -> X87 {
     }
 }
 
-/// `float CIdleCam::ProcessSlerp(float& outX, float& outZ)` (0x5179E0, `ret 8`, ST0).
-///
-/// `GetLookAtPositionOnTarget(target +0, &lookAt)`, replaced by the last idle position (+0x18) once the LOS
-/// counter (+0x54) reaches its limit (+0x50). Heading / pitch of `slerpFrom (+4) - camSource` and `lookAt -
-/// camSource` (camera +0x98, source +0x19C); the target angles are unwrapped by 2 pi towards the start ones.
-/// `t = (time - slerpStart (+0x34)) / duration (+0x14)`, at most 1 (ordered); `s = (sin((270 - 180 t) deg) + 1)
-/// / 2`; `outX = pitch0 + (pitch1 - pitch0) s`, `outZ = heading0 + (heading1 - heading0) s`. Returns `t` (the
-/// f32 the original keeps in its local).
-#[hook(addr = 0x5179E0, conv = thiscall, name = "CIdleCam::ProcessSlerp", this = "CIdleCam",
-       expect = "A1 84 CB B7 00 DB 05 84 CB B7 00",
-       route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
-       note = "fsin, fsqrt; GetATanOfXY x4")]
-pub fn idle_cam_process_slerp(this: GPtr<u8>, out_x: GPtr<f32>, out_z: GPtr<f32>) -> X87 {
-    let now = g::<u32>(0xB7_CB84).read();
-    let mut tf = X87::from_i32(now as i32);
-    if (now as i32) < 0 {
-        tf = tf.fadd_m(f32::from_bits(0x4F80_0000));
+#[hook]
+impl IdleCam {
+    /// `GetLookAtPositionOnTarget(target +0, &lookAt)`, replaced by the last idle position (+0x18) once the
+    /// LOS counter (+0x54) reaches its limit (+0x50). Heading / pitch of `slerpFrom (+4) - camSource` and
+    /// `lookAt - camSource` (camera +0x98, source +0x19C); the target angles are unwrapped by 2 pi towards
+    /// the start ones. `t = (time - slerpStart (+0x34)) / duration (+0x14)`, at most 1 (ordered); `s =
+    /// (sin((270 - 180 t) deg) + 1) / 2`; `outX = pitch0 + (pitch1 - pitch0) s`, `outZ = heading0 +
+    /// (heading1 - heading0) s`. Returns `t` (the f32 the original keeps in its local).
+    #[hook(addr = 0x5179E0, conv = thiscall, name = "CIdleCam::ProcessSlerp", this = "CIdleCam",
+           expect = "A1 84 CB B7 00 DB 05 84 CB B7 00",
+           route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
+           note = "fsin, fsqrt; GetATanOfXY x4")]
+    pub fn process_slerp(self, out_x: GPtr<f32>, out_z: GPtr<f32>) -> X87 {
+        let now = TIME_MS.get();
+        let mut tf = X87::from_i32(now as i32);
+        if (now as i32) < 0 {
+            tf = tf.fadd_m(f32::from_bits(0x4F80_0000));
+        }
+        let begin = tf.to_f32();
+        let mut look = [0f32; 3];
+        self.get_look_at_position_on_target(self.target().get().ptr(), GPtr::from_raw(look.as_mut_ptr()).cast());
+        if self.target_los_counter().read() >= self.target_los_framesto_reject().read() {
+            look = [self.last_idle_pos().x().read(), self.last_idle_pos().y().read(), self.last_idle_pos().z().read()];
+        }
+        let cam = self.cam().get();
+        let src = [cam.source().x().read(), cam.source().y().read(), cam.source().z().read()];
+        let v1 = [
+            x(self.position_to_slerp_from().x().read()).fsub_m(src[0]).to_f32(),
+            x(self.position_to_slerp_from().y().read()).fsub_m(src[1]).to_f32(),
+            x(self.position_to_slerp_from().z().read()).fsub_m(src[2]).to_f32(),
+        ];
+        let v2 = [
+            x(look[0]).fsub_m(src[0]).to_f32(),
+            x(look[1]).fsub_m(src[1]).to_f32(),
+            x(look[2]).fsub_m(src[2]).to_f32(),
+        ];
+        let (a1, b1) = angles(v1);
+        let b1 = b1.to_f32();
+        let a2 = atan(v2[0], v2[1]).fadd_m(f32::from_bits(PI)).to_f32();
+        let r2 = x(v2[1]).fmul_m(v2[1]).fadd(x(v2[0]).fmul_m(v2[0])).fsqrt().to_f32();
+        let b2 = unwrap(atan(r2, v2[2]), b1);
+        let a2 = unwrap(x(a2), a1);
+        let tx = x(begin).fsub_m(self.time_last_target_selected().read()).fdiv_m(self.slerp_duration().read());
+        let mut t = tx.to_f32();
+        if !tx.fcom(x(1.0)).test_any(0x41) {
+            t = 1.0;
+        }
+        let s = x(t)
+            .fmul_m(180.0)
+            .fsubr_m(270.0)
+            .fmul_m(f32::from_bits(0x3C8E_FA35))
+            .fsin()
+            .fadd_m(1.0)
+            .fmul_m(0.5);
+        out_x.write(b2.fsub_m(b1).fmul(s).fadd_m(b1).to_f32());
+        out_z.write(a2.fsub_m(a1).fmul(s).fadd_m(a1).to_f32());
+        x(t)
     }
-    let begin = tf.to_f32();
-    let mut look = [0f32; 3];
-    get_look_at_position_on_target(this, rd::<GPtr<u8>>(this, 0), GPtr::from_raw(look.as_mut_ptr()).cast());
-    if rd::<i32>(this, 0x54) >= rd::<i32>(this, 0x50) {
-        look = [rd::<f32>(this, 0x18), rd::<f32>(this, 0x1C), rd::<f32>(this, 0x20)];
-    }
-    let cam = rd::<GPtr<u8>>(this, 0x98);
-    let src = [rd::<f32>(cam, 0x19C), rd::<f32>(cam, 0x1A0), rd::<f32>(cam, 0x1A4)];
-    let v1 = [
-        x(rd::<f32>(this, 4)).fsub_m(src[0]).to_f32(),
-        x(rd::<f32>(this, 8)).fsub_m(src[1]).to_f32(),
-        x(rd::<f32>(this, 0xC)).fsub_m(src[2]).to_f32(),
-    ];
-    let v2 = [
-        x(look[0]).fsub_m(src[0]).to_f32(),
-        x(look[1]).fsub_m(src[1]).to_f32(),
-        x(look[2]).fsub_m(src[2]).to_f32(),
-    ];
-    let (a1, b1) = angles(v1);
-    let b1 = b1.to_f32();
-    let a2 = atan(v2[0], v2[1]).fadd_m(f32::from_bits(PI)).to_f32();
-    let r2 = x(v2[1]).fmul_m(v2[1]).fadd(x(v2[0]).fmul_m(v2[0])).fsqrt().to_f32();
-    let b2 = unwrap(atan(r2, v2[2]), b1);
-    let a2 = unwrap(x(a2), a1);
-    let tx = x(begin).fsub_m(rd::<f32>(this, 0x34)).fdiv_m(rd::<f32>(this, 0x14));
-    let mut t = tx.to_f32();
-    if !tx.fcom(x(1.0)).test_any(0x41) {
-        t = 1.0;
-    }
-    let s = x(t)
-        .fmul_m(180.0)
-        .fsubr_m(270.0)
-        .fmul_m(f32::from_bits(0x3C8E_FA35))
-        .fsin()
-        .fadd_m(1.0)
-        .fmul_m(0.5);
-    out_x.write(b2.fsub_m(b1).fmul(s).fadd_m(b1).to_f32());
-    out_z.write(a2.fsub_m(a1).fmul(s).fadd_m(a1).to_f32());
-    x(t)
 }
 
 /// `void CIdleCam::ProcessFOVZoom(float slerpTime)` (0x517BF0, `ret 4`).
@@ -122,7 +120,7 @@ pub fn idle_cam_process_slerp(this: GPtr<u8>, out_x: GPtr<f32>, out_z: GPtr<f32>
        route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
        note = "fsin, fsqrt; reached after ~2 minutes of standing still")]
 pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
-    let now = g::<u32>(0xB7_CB84).read();
+    let now = TIME_MS.get();
     let mut tf = X87::from_i32(now as i32);
     if (now as i32) < 0 {
         tf = tf.fadd_m(f32::from_bits(0x4F80_0000));
@@ -134,7 +132,7 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
     let mut look = [0f32; 3];
     let lookp: GPtr<u8> = GPtr::from_raw(look.as_mut_ptr()).cast();
     if !target.is_null() {
-        get_look_at_position_on_target(this, target, lookp);
+        IdleCam::from(this).get_look_at_position_on_target(target, lookp);
         let src = rd::<GPtr<u8>>(this, 0x98).byte_add(0x19C);
         let dx = x(rd::<f32>(src, 0)).fsub_m(rd::<f32>(lookp, 0));
         let dy = x(rd::<f32>(src, 4)).fsub_m(rd::<f32>(lookp, 4));
@@ -164,7 +162,7 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
                 if !t.is_null() {
                     let saved = g::<u32>(0xB7_CD68).read();
                     g::<u32>(0xB7_CD68).write(t.addr() as u32);
-                    get_look_at_position_on_target(this, rd::<GPtr<u8>>(this, 0), lookp);
+                    IdleCam::from(this).get_look_at_position_on_target(rd::<GPtr<u8>>(this, 0), lookp);
                     let src = rd::<GPtr<u8>>(this, 0x98).byte_add(0x19C);
                     clear = world_get_is_line_of_sight_clear(src, lookp, 1, 0, 0, 1, 0, 0, 1);
                     g::<u32>(0xB7_CD68).write(saved);
@@ -240,6 +238,10 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
 }
 
 use sa_core::field::copy3;
+use crate::views::{HandShaker, IdleCam};
+use sa_core::view::View;
+use crate::data::UNKNOWN_B6ECA8;
+use sa_core::timer::TIME_MS;
 
 /// `front.x = front.y = 0.0001` when both are exactly 0 (`fcomp 0; test ah, 0x44; jp`).
 fn nudge_vertical_front(front: GPtr<u8>) {
@@ -256,55 +258,56 @@ fn reorthogonalise(front: GPtr<u8>, up: GPtr<u8>, right: GPtr<u8>, tmp: GPtr<u8>
     copy3(up, cross_product(tmp, right, front));
 }
 
-/// `void CIdleCam::FinaliseIdleCamera(float angleX, float angleY, float shake)` (0x50E760, `ret 0xC`).
-///
-/// The camera (+0x98) front +0x190 = `(-(cos y cos x), -(sin y cos x), sin x)` normalised; the last idle position
-/// +0x18 = front + source (+0x19C). `gHandShaker[0].Process(shake * +0x88)`; the front goes through its result
-/// matrix (`Multiply3x3`), up +0x1B4 = `(sin a, 0, cos a)` with `a = shaker angle z * +0x88 * shake`; right =
-/// normalise(front x up), up = right x front; a front with x and y exactly 0 gets 0.0001 each; right / up again.
-/// Then up is reset to (0, 0, 1), the front normalised, and the nudge and the right / up pass repeated. The
-/// original keeps `a` in its angleY argument slot.
-#[hook(addr = 0x50E760, conv = thiscall, name = "CIdleCam::FinaliseIdleCamera", this = "CIdleCam",
-       expect = "83 EC 24 D9 44 24 28",
-       route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
-       note = "fsin / fcos; reached once the idle camera runs")]
-pub fn idle_cam_finalise(this: GPtr<u8>, ax: f32, ay: f32, shake: f32) {
-    let cam = rd::<GPtr<u8>>(this, 0x98);
-    let front = cam.byte_add(0x190);
-    let up = cam.byte_add(0x1B4);
-    let cx = x(ax).fcos();
-    wr::<f32>(front, 0, x(ay).fcos().fmul(cx).fchs().to_f32());
-    wr::<f32>(front, 4, x(ay).fsin().fmul(cx).fchs().to_f32());
-    wr::<f32>(front, 8, x(ax).fsin().to_f32());
-    vector_normalise(front.cast::<[f32;3]>());
-    let cam = rd::<GPtr<u8>>(this, 0x98);
-    let f = |o: isize| rd::<f32>(cam, o);
-    wr::<f32>(this, 0x18, x(f(0x190)).fadd_m(f(0x19C)).to_f32());
-    wr::<f32>(this, 0x1C, x(f(0x1A0)).fadd_m(f(0x194)).to_f32());
-    wr::<f32>(this, 0x20, x(f(0x1A4)).fadd_m(f(0x198)).to_f32());
-    hand_shaker_process(GPtr::from_addr(0xB6_ECA0), x(shake).fmul_m(rd::<f32>(this, 0x88)).to_f32());
-    let a = x(g::<f32>(0xB6_ECA8).read()).fmul_m(rd::<f32>(this, 0x88)).fmul_m(shake).to_f32();
-    let mut buf = [0u32; 9];
-    let right: GPtr<u8> = GPtr::from_raw(buf.as_mut_ptr()).cast();
-    let tmp = right.byte_add(12);
-    let out = right.byte_add(24);
-    let r = multiply3x3_vm(out, front, GPtr::from_addr(0xB6_ECDC));
-    copy3(front, r);
-    wr::<f32>(up, 0, x(a).fsin().to_f32());
-    wr::<u32>(up, 4, 0);
-    wr::<f32>(up, 8, x(a).fcos().to_f32());
-    copy3(right, cross_product(tmp, front, up));
-    vector_normalise(right.cast::<[f32;3]>());
-    copy3(up, cross_product(tmp, right, front));
-    nudge_vertical_front(front);
-    reorthogonalise(front, up, right, tmp);
-    wr::<u32>(up, 0, 0);
-    wr::<u32>(up, 4, 0);
-    wr::<u32>(up, 8, 0x3F80_0000);
-    vector_normalise(front.cast::<[f32;3]>());
-    nudge_vertical_front(front);
-    reorthogonalise(front, up, right, tmp);
+#[hook]
+impl IdleCam {
+    /// The camera (+0x98) front +0x190 = `(-(cos y cos x), -(sin y cos x), sin x)` normalised; the last
+    /// idle position +0x18 = front + source (+0x19C). `gHandShaker[0].Process(shake * +0x88)`; the front
+    /// goes through its result matrix (`Multiply3x3`), up +0x1B4 = `(sin a, 0, cos a)` with `a = shaker
+    /// angle z * +0x88 * shake`; right = normalise(front x up), up = right x front; a front with x and y
+    /// exactly 0 gets 0.0001 each; right / up again. Then up is reset to (0, 0, 1), the front normalised,
+    /// and the nudge and the right / up pass repeated. The original keeps `a` in its angleY argument slot.
+    #[hook(addr = 0x50E760, conv = thiscall, name = "CIdleCam::FinaliseIdleCamera", this = "CIdleCam",
+           expect = "83 EC 24 D9 44 24 28",
+           route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
+           note = "fsin / fcos; reached once the idle camera runs")]
+    pub fn finalise_idle_camera(self, ax: f32, ay: f32, shake: f32) {
+        let cam = self.cam().get();
+        let front = cam.front();
+        let up = cam.up();
+        let cx = x(ax).fcos();
+        front.x().write(x(ay).fcos().fmul(cx).fchs().to_f32());
+        front.y().write(x(ay).fsin().fmul(cx).fchs().to_f32());
+        front.z().write(x(ax).fsin().to_f32());
+        vector_normalise(front.ptr().cast::<[f32;3]>());
+        let cam = self.cam().get();
+        let f = |o: isize| rd::<f32>(cam.ptr(), o);
+        self.last_idle_pos().x().write(x(f(0x190)).fadd_m(f(0x19C)).to_f32());
+        self.last_idle_pos().y().write(x(f(0x1A0)).fadd_m(f(0x194)).to_f32());
+        self.last_idle_pos().z().write(x(f(0x1A4)).fadd_m(f(0x198)).to_f32());
+        crate::handshaker::G_HAND_SHAKER.place::<HandShaker>().process(x(shake).fmul_m(self.degree_shake_idle_cam().read()).to_f32());
+        let a = x(UNKNOWN_B6ECA8.get()).fmul_m(self.degree_shake_idle_cam().read()).fmul_m(shake).to_f32();
+        let mut buf = [0u32; 9];
+        let right: GPtr<u8> = GPtr::from_raw(buf.as_mut_ptr()).cast();
+        let tmp = right.byte_add(12);
+        let out = right.byte_add(24);
+        let r = multiply3x3_vm(out, front.ptr(), GPtr::from_addr(0xB6_ECDC));
+        copy3(front.ptr(), r);
+        up.x().write(x(a).fsin().to_f32());
+        up.y().write(0.0);
+        up.z().write(x(a).fcos().to_f32());
+        copy3(right, cross_product(tmp, front.into(), up.into()));
+        vector_normalise(right.cast::<[f32;3]>());
+        copy3(up.ptr(), cross_product(tmp, right, front.ptr()));
+        nudge_vertical_front(front.ptr());
+        reorthogonalise(front.into(), up.into(), right, tmp);
+        up.x().write(0.0);
+        up.y().write(0.0);
+        up.z().write(f32::from_bits(0x3F80_0000));
+        vector_normalise(front.ptr().cast::<[f32;3]>());
+        nudge_vertical_front(front.ptr());
+        reorthogonalise(front.into(), up.into(), right, tmp);
+    }
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_IDLE_CAM_PROCESS_SLERP, HOOK_IDLE_CAM_PROCESS_FOV_ZOOM, HOOK_IDLE_CAM_FINALISE];
+pub const HOOKS: &[HookReg] = &[HOOK_IDLE_CAM_PROCESS_SLERP, HOOK_IDLE_CAM_PROCESS_FOV_ZOOM, HOOK_IDLE_CAM_FINALISE_IDLE_CAMERA];

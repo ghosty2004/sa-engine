@@ -4,16 +4,15 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
-use sa_core::{hook, orig};
+use sa_core::hook;
 
 use crate::common::{f32_of, g, k, the_camera, x};
 use crate::handshaker::{G_HAND_SHAKER, HAND_SHAKER_CTOR, HAND_SHAKER_DTOR};
+use crate::camfx::CUR_CAM_COL_VARS;
+use crate::data::CAM_COL_VARS;
 
 /// `gpCamColVars` (Camera.cpp, float*)
 const GP_CAM_COL_VARS: usize = 0xB6FE88;
-/// `gCamColVars` (Camera.cpp, 0x18-byte rows) and `gCurCamColVars` (u8)
-const G_CAM_COL_VARS: usize = 0x8CC8E0;
-const G_CUR_CAM_COL_VARS: usize = 0x8CCB80;
 
 /// The `_atexit` destructors (`__dtor_*`).
 const DTOR_G_HAND_SHAKER: u32 = 0x8563B0;
@@ -27,11 +26,6 @@ const B6FEC0_DTOR: u32 = 0x50E080;
 
 pub use sa_core::bindings::atexit;
 pub use sa_core::bindings::eh_vector_ctor;
-pub use crate::bindings::idle_cam_init_call;
-orig! {
-    /// `CCamera::Constructor()` (0x51A450)
-    pub fn camera_constructor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x51A450 => unported;
-}
 
 /// `__init_gHandShaker` (0x84D6D0): `eh vector constructor iterator(gHandShaker, 0x94, 6,
 /// CHandShaker::CHandShaker, CHandShaker::~CHandShaker)`, `_atexit(__dtor_gHandShaker)`.
@@ -50,14 +44,14 @@ pub fn init_g_hand_shaker() {
 /// `__init_TheCamera` (0x84D700): `TheCamera.CCamera()`, `_atexit(__dtor_TheCamera)`.
 #[hook(addr = 0x84D700, conv = cdecl, name = "__init_TheCamera", expect = "B9 28 F0 B6 00")]
 pub fn init_the_camera() {
-    camera_constructor(the_camera());
+    the_camera().constructor();
     atexit(DTOR_THE_CAMERA);
 }
 
 /// `__init_gIdleCam` (0x84D720): `gIdleCam.Init()` (the constructor inlined), `_atexit(__dtor_gIdleCam)`.
 #[hook(addr = 0x84D720, conv = cdecl, name = "__init_gIdleCam", expect = "B9 A0 FD B6 00")]
 pub fn init_g_idle_cam() {
-    idle_cam_init_call(crate::idlecam::G_IDLE_CAM.ptr().cast());
+    crate::idlecam::idle_cam().init();
     atexit(DTOR_G_IDLE_CAM);
 }
 
@@ -70,8 +64,8 @@ pub fn init_pre_mirror_mat() {
 /// `__init_gpCamColVars` (0x84D750): `gpCamColVars = &gCamColVars[gCurCamColVars]` (0x18-byte rows).
 #[hook(addr = 0x84D750, conv = cdecl, name = "__init_gpCamColVars", expect = "0F B6 05 80 CB 8C 00")]
 pub fn init_gp_cam_col_vars() {
-    let i = g::<u8>(G_CUR_CAM_COL_VARS).read();
-    let p = g::<u8>(G_CAM_COL_VARS).byte_add(isize::from(i) * 0x18);
+    let i = CUR_CAM_COL_VARS.get();
+    let p = CAM_COL_VARS.ptr().byte_add(isize::from(i) * 0x18);
     g::<GPtr<u8>>(GP_CAM_COL_VARS).write(p);
 }
 

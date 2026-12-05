@@ -13,21 +13,26 @@
 //! Also here: `CCamera::Find3rdPersonQuickAimPitch` (0x50AD40) and `Find3rdPersonCamTargetVector`
 //! (0x514970), both with FPTAN (sa-math's 64-bit model).
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
-use sa_core::{hook, orig};
+use sa_core::hook;
 
 use crate::camcol::{get_task_jet_pack, vector_magnitude, vector_sub};
 use crate::cammodes::{get_weapon_info, ped_get_bone_position, placeable_set_heading, update_rw_matrix};
-use crate::camproc::{
-    cross_product, get_pad, get_task_fighting, get_vectors_ready_for_rw, max_f, vec_add, vec_s_mul,
-};
+use crate::camproc::{cross_product, get_pad, get_task_fighting, max_f, vec_add, vec_s_mul};
 use crate::common::{Fpu, ftol32, g, k, rd, the_camera, wr};
-use crate::followped::{
-    camera_col_det_and_react, camera_generic_mode_special_cases, ci_asin, ci_pow, clamped_asin_of_dot,
-    clip_beta, copy3, d, entity_pos, fcos, fpatan, fsin, get_task_use_gun, improve_near_clip, ped_is_player,
-    push_st0, reset_ducking_system,
+use crate::followped::{ci_asin, ci_pow, clamped_asin_of_dot, copy3, d, entity_pos, fcos, fpatan, fsin, get_task_use_gun, ped_is_player, push_st0};
+use crate::views::{Cam, Camera};
+use sa_world::views::Ped;
+use sa_core::view::View;
+use crate::data::{
+    CAMERA_DIRECTION, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, GUARD_B70110, IDLE_AUTO, IDLE_SOFT,
+    SIDE_FROM_CAMERA, S_A, S_AUTO_AIM, S_B, S_C, S_HEADING, S_IDLE_MS, S_LOCK, S_LOS_TIMER, S_TARGET_MS,
+    UNKNOWN_8CC4B0, UNKNOWN_8CC4B4, UNKNOWN_8CC4B8, UNKNOWN_8CCE58, UNKNOWN_8CCE5C,
 };
+use sa_core::timer::TIME_MS;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
 
 pub use sa_core::bindings::entity_update_rp_hanim as update_rp_h_anim;
 pub use sa_world::bindings::pad_get_enter_targeting;
@@ -36,36 +41,9 @@ pub use sa_world::bindings::weapon_is_type_melee;
 pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
 pub use sa_world::bindings::clothes_has_visible_new_hair_cut as has_visible_new_hair_cut;
 pub use sa_world::bindings::vec_mul_assign as vector_scale_assign;
-orig! {
-    /// `CCamera::HandleCameraMotionForDuckingDuringAim(CPed*, CVector*, CVector*, bool)` (0x50D090)
-    pub fn handle_camera_motion_for_ducking_during_aim(cam: GPtr<u8>, ped: GPtr<u8>, src: GPtr<u8>, targ: GPtr<u8>, instant: u32) = thiscall 0x50D090 => crate::camfx::handle_camera_motion_for_ducking_during_aim;
-    /// `CCamera::SetColVarsAimWeapon(int32)` (0x50CBF0, cdecl)
-    pub fn set_col_vars_aim_weapon(mode: i32) = cdecl 0x50CBF0 => crate::camfx::set_col_vars_aim_weapon;
-    /// `CCamera::CameraPedAimModeSpecialCases(CPed*)` (0x50CDA0)
-    pub fn camera_ped_aim_mode_special_cases(cam: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x50CDA0 => crate::camera::camera_ped_aim_mode_special_cases;
-    /// `CCamera::Find3rdPersonQuickAimPitch()` (0x50AD40, ST0)
-    pub fn find_3rd_person_quick_aim_pitch(cam: GPtr<u8>) -> f64 = thiscall 0x50AD40 => unported;
-}
 
 /// CRT `_CIacos` (0x822380): operand and result in ST0.
 const CI_ACOS: usize = 0x822380;
-
-/// Statics: the init guard (0xB70110), the lock-on point (0xB70104), the melee pitch / yaw offsets
-/// (0xB70100 / 0xB700FC), the lock-on blend (0xB700F4), the line-of-sight timer (0xB700F8).
-const GUARD: usize = 0xB70110;
-const S_LOCK: usize = 0xB70104;
-const S_A: usize = 0xB70100;
-const S_B: usize = 0xB700FC;
-const S_C: usize = 0xB700F4;
-const S_LOS_TIMER: usize = 0xB700F8;
-/// Auto-aim flag (u8 0xB6EC44), idle time (i32 0xB6EC48), the passenger targeting time (u32 0xB6EC4C),
-/// the remembered heading (0x8CC530) and its two thresholds (i32 0x8CC534 / 0x8CC538).
-const S_AUTO_AIM: usize = 0xB6EC44;
-const S_IDLE_MS: usize = 0xB6EC48;
-const S_TARGET_MS: usize = 0xB6EC4C;
-const S_HEADING: usize = 0x8CC530;
-const IDLE_AUTO: usize = 0x8CC534;
-const IDLE_SOFT: usize = 0x8CC538;
 /// The aim type table (7 f32 per row, `.data`): +0 baseDist, +4 distScale, +8 alphaDistMul,
 /// +0xC alphaDefault, +0x10 zOffset, +0x14 alphaMax, +0x18 alphaMin.
 const AT: usize = 0x8CC4C0;
@@ -74,10 +52,7 @@ const SCRIPT_STEP: usize = 0xA44498;
 const SCRIPT_HEADING: usize = 0xA4449C;
 /// `TheCamera` fields and other globals.
 const TRANSITION_STATE: usize = 0xB6F080;
-const CAM_DIRECTLY_BEHIND: usize = 0xB6F042;
-const CAM_DIRECTLY_IN_FRONT: usize = 0xB6F043;
 const CAMERA_TARGET: usize = 0xB6F980;
-const USE_MOUSE_3RD_PERSON: usize = 0xB6EC2E;
 const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
 const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 const MOUSE_X: usize = 0xB73424;
@@ -85,45 +60,41 @@ const MOUSE_Y: usize = 0xB73428;
 const CHAIR_MULT_X: usize = 0xB6EC14;
 const CHAIR_MULT_Y: usize = 0xB6EC10;
 const ASPECT_RATIO: usize = 0xC3EFA4;
-const G_CAMERA_DIRECTION: usize = 0x8CC384;
 const TIME_STEP: usize = 0xB7CB5C;
-const TIME_MS: usize = 0xB7CB84;
 /// `CWeapon::ms_fExtinguisherAimAngle` (0x8D610C)
 const EXTINGUISHER_AIM_ANGLE: usize = 0x8D610C;
-/// The side-offset switch (u8 0x8CCE64).
-const SIDE_FROM_CAMERA: usize = 0x8CCE64;
 
 /// `.rdata` constants (bits; the address in the comment).
 const K_1: u32 = 0x3F80_0000; // [0x858624], [0x862F1C]
 const K_0: u32 = 0; // [0x858B50], qword 0.0 [0x859EF8]
-const K_M1: u32 = 0xBF80_0000; // [0x858C1C]
-const K_0_1: u32 = 0x3DCC_CCCD; // [0x858B1C]
-const K_0_02: u32 = 0x3CA3_D70A; // [0x858B38]
-const K_0_5: u32 = 0x3F00_0000; // [0x858B8C]
-const K_4: u32 = 0x4080_0000; // [0x858B90]
-const K_1000: u32 = 0x447A_0000; // [0x858C4C]
-const K_2P32: u32 = 0x4F80_0000; // [0x858C54]
-const K_2: u32 = 0x4000_0000; // [0x858CA0]
-const K_PI: u32 = 0x4049_0FDB; // [0x858CB8]
-const K_2PI: u32 = 0x40C9_0FDB; // [0x858CBC]
-const K_MPI: u32 = 0xC049_0FDB; // [0x858CC0]
-const K_0_2: u32 = 0x3E4C_CCCD; // [0x858CC4]
+const K_M1: Global<f32> = crate::rdata::MINUS_ONE;
+const K_0_1: Global<f32> = crate::rdata::ONE_TENTH;
+const K_0_02: Global<f32> = crate::rdata::ONE_FIFTIETH;
+const K_0_5: Global<f32> = crate::rdata::HALF;
+const K_4: Global<f32> = crate::rdata::FOUR;
+const K_1000: Global<f32> = crate::rdata::ONE_THOUSAND;
+const K_2P32: Global<f32> = crate::rdata::FOUR_BILLION_TWO_HUNDRED_NINETY_FOUR_MILLION_NINE_HUNDRED_SIXTY_SEVEN_THOUSAND_TWO_HUNDRED_NINETY_SIX;
+const K_2: Global<f32> = crate::rdata::TWO;
+const K_PI: Global<f32> = crate::rdata::PI;
+const K_2PI: Global<f32> = crate::rdata::TWO_PI;
+const K_MPI: Global<f32> = crate::rdata::MINUS_PI;
+const K_0_2: Global<f32> = crate::rdata::ONE_FIFTH;
 const K_70: u32 = 0x428C_0000; // [0x858CE0], [0x862F2C]
-const K_30DEG: u32 = 0x3F06_0A92; // [0x858F20]
+const K_30DEG: Global<f32> = crate::rdata::SIXTH_PI;
 const K_2_PI: u32 = 0x3F22_F983; // 2/pi [0x858FB8]
-const K_HALF_PI: u32 = 0x3FC9_0FDB; // [0x858FE4]
-const K_M100: u32 = 0xC2C8_0000; // [0x859014]
-const K_DEG2RAD: u32 = 0x3C8E_FA35; // [0x8595EC]
-const K_M1000: u32 = 0xC47A_0000; // [0x859948]
-const K_1_14: u32 = 0x3D92_4925; // [0x859B50]
-const K_0_0125: u32 = 0x3C4C_CCCD; // [0x85A5C4]
-const K_M0_05: u32 = 0xBD4C_CCCD; // [0x862F18]
-const K_3: u32 = 0x4040_0000; // [0x862F20]
-const K_20: u32 = 0x41A0_0000; // [0x862F24]
-const K_0_96: u32 = 0x3F75_C28F; // [0x862F30]
-const K_3_70: u32 = 0x3D2F_8AF9; // [0x8631AC]
-const K_M2_5: u32 = 0xC020_0000; // [0x8631B0]
-const K_M2PI: u32 = 0xC0C9_0FDB; // [0x863234]
+const K_HALF_PI: Global<f32> = crate::rdata::HALF_PI;
+const K_M100: Global<f32> = crate::rdata::MINUS_ONE_HUNDRED;
+const K_DEG2RAD: Global<f32> = crate::rdata::DEG_TO_RAD;
+const K_M1000: Global<f32> = crate::rdata::MINUS_ONE_THOUSAND;
+const K_1_14: Global<f32> = crate::rdata::ONE_FOURTEENTH;
+const K_0_0125: Global<f32> = crate::rdata::ONE_EIGHTIETH;
+const K_M0_05: Global<f32> = crate::data::MINUS_ONE_TWENTIETH;
+const K_3: Global<f32> = crate::data::THREE;
+const K_20: Global<f32> = crate::data::TWENTY;
+const K_0_96: Global<f32> = crate::data::ZERO_POINT_NINE_SIX;
+const K_3_70: Global<f32> = crate::data::F32_3D2F8AF9;
+const K_M2_5: Global<f32> = crate::data::MINUS_TWO_AND_A_HALF;
+const K_M2PI: Global<f32> = crate::data::MINUS_TWO_PI;
 const K_0_7: u32 = 0x3F33_3333; // the pushed 0.7f
 const K_100: u32 = 0x42C8_0000;
 const K_M100_TIMER: u32 = 0xC2C8_0000;
@@ -141,13 +112,13 @@ fn clamped_asin_of_mem(f: &mut Fpu, b: GPtr<u8>, slot: isize, v: GPtr<u8>) {
     f.fcomp_m(rd(v, 0));
     let lo = f.jp(0x5) && {
         f.fld(rd(v, 0));
-        f.fld(k(K_M1));
+        f.fld(K_M1.get());
         f.fcomp_st(1);
         f.fstp_st(0);
         !f.jne(0x41)
     };
     if lo {
-        wr::<u32>(b, slot, K_M1);
+        wr::<u32>(b, slot, K_M1.get().to_bits());
     } else {
         f.fld(k(K_1));
         f.fcomp_m(rd(v, 0));
@@ -163,14 +134,14 @@ fn clamped_asin_of_mem(f: &mut Fpu, b: GPtr<u8>, slot: isize, v: GPtr<u8>) {
 fn wrap_around(f: &mut Fpu, a: f32) {
     f.fld_st(0);
     f.fsub_m(a);
-    f.fcom_m(k(K_PI));
+    f.fcom_m(K_PI.get());
     if !f.jne(0x41) {
         f.fstp_st(0);
-        f.fsub_m(k(K_2PI));
+        f.fsub_m(K_2PI.get());
     } else {
-        f.fcomp_m(k(K_MPI));
+        f.fcomp_m(K_MPI.get());
         if !f.jp(0x5) {
-            f.fadd_m(k(K_2PI));
+            f.fadd_m(K_2PI.get());
         }
     }
 }
@@ -195,176 +166,144 @@ fn dead_zone(f: &mut Fpu, b: GPtr<u8>) {
     }
 }
 
-/// `CCam::Process_AimWeapon(const CVector& target, float, float, float)` (0x521500, thiscall,
-/// `ret 0x10`). See `docs/re/specs/CAM/CCam.md` (0x521500); the order of calls, re-reads and x87
-/// operations follows the bytes. Details the bytes have and the spec simplifies:
-/// - the mouse step uses `m_fMouseAccelVertical` for alpha and `m_fMouseAccelHorzntl` for beta, and
-///   calls `CPad::GetPad(0)` before each of its three tests;
-/// - the non-melee offsets compute `tan(FOV * 0.5 * 0.017453292)` with FPTAN and both angles with
-///   `fld1; fpatan`;
-/// - the driver's auto-aim alpha step has no "dead > 0" test (its dead zone is always 10 degrees),
-///   while the beta step tests it;
-/// - the ped heading step is skipped when the weapon flag bit 1 is set and the ped is not ducking
-///   (`+0x46C & 0x4000000`).
-#[hook(addr = 0x521500, conv = thiscall, name = "CCam::Process_AimWeapon", expect = "A0 10 01 B7 00", this = "CCam")]
-pub fn process_aim_weapon(
-    this: GPtr<u8>,
-    target: GPtr<u8>,
-    _orientation: u32,
-    _speed_var: u32,
-    _speed_var_wanted: u32,
-) {
-    let mut fr = [0u32; 0x1C];
-    let b = GPtr::<u32>::from_raw(fr.as_mut_ptr()).cast::<u8>();
-    let mut f = Fpu::new();
-    let f = &mut f;
-    let ts = || d(TIME_STEP);
-    let guard = g::<u32>(GUARD);
-    if guard.read() & 1 == 0 {
-        guard.write(guard.read() | 1);
-        for o in [0, 4, 8] {
-            g::<u32>(S_LOCK + o).write(0);
+#[hook]
+impl Cam {
+    /// Thiscall, `ret 0x10`. See `docs/re/specs/CAM/CCam.md` (0x521500); the order of calls, re-reads and
+    /// x87 operations follows the bytes. Details the bytes have and the spec simplifies:
+    /// - the mouse step uses `m_fMouseAccelVertical` for alpha and `m_fMouseAccelHorzntl` for beta, and
+    ///   calls `CPad::GetPad(0)` before each of its three tests;
+    /// - the non-melee offsets compute `tan(FOV * 0.5 * 0.017453292)` with FPTAN and both angles with
+    ///   `fld1; fpatan`;
+    /// - the driver's auto-aim alpha step has no "dead > 0" test (its dead zone is always 10 degrees),
+    ///   while the beta step tests it;
+    /// - the ped heading step is skipped when the weapon flag bit 1 is set and the ped is not ducking
+    ///   (`+0x46C & 0x4000000`).
+    #[hook(addr = 0x521500, conv = thiscall, name = "CCam::Process_AimWeapon", expect = "A0 10 01 B7 00", this = "CCam")]
+    pub fn process_aim_weapon(self, target: GPtr<u8>, _orientation: u32, _speed_var: u32, _speed_var_wanted: u32) {
+        let mut fr = [0u32; 0x1C];
+        let b = GPtr::<u32>::from_raw(fr.as_mut_ptr()).cast::<u8>();
+        let mut f = Fpu::new();
+        let f = &mut f;
+        let ts = || d(TIME_STEP);
+        let guard = GUARD_B70110.ptr();
+        if guard.read() & 1 == 0 {
+            guard.write(guard.read() | 1);
+            for o in [0, 4, 8] {
+                g::<u32>((S_LOCK.addr() as usize) + o).write(0);
+            }
         }
-    }
-    let t0 = rd::<GPtr<u8>>(this, 0x21C);
-    if rd::<u8>(t0, 0x36) & 7 != 3 || ped_is_player(t0) == 0 {
-        return;
-    }
-    let ped = rd::<GPtr<u8>>(this, 0x21C);
-    let intel = || rd::<GPtr<u8>>(ped, 0x47C);
-    // weapon info and aim type
-    let wi = if !get_task_use_gun(intel()).is_null() {
-        rd::<GPtr<u8>>(get_task_use_gun(intel()), 0x30)
-    } else {
-        get_weapon_info(rd::<u32>(active_weapon(ped), 0) as i32, 1)
-    };
-    wr(b, 0x1C, wi);
-    wr::<i32>(b, 0x18, 0);
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-        let v = rd::<GPtr<u8>>(ped, 0x58C);
-        let ty = if !v.is_null() && (rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2) {
-            1
+        let t0 = self.cam_target_entity().get();
+        if rd::<u8>(t0.ptr(), 0x36) & 7 != 3 || ped_is_player(t0.ptr()) == 0 {
+            return;
+        }
+        let ped = Ped::from(self.cam_target_entity().get().ptr());
+        let intel = || ped.intelligence().read();
+        // weapon info and aim type
+        let wi = if !get_task_use_gun(intel()).is_null() {
+            rd::<GPtr<u8>>(get_task_use_gun(intel()), 0x30)
         } else {
-            2
+            get_weapon_info(rd::<u32>(active_weapon(ped.ptr()), 0) as i32, 1)
         };
-        wr::<i32>(b, 0x18, ty);
-    } else if !get_task_jet_pack(intel()).is_null() {
-        wr::<i32>(b, 0x18, 1);
-    } else if weapon_is_type_melee(active_weapon(ped)) != 0 {
-        wr::<i32>(b, 0x18, 3);
-    }
-    let wtype = rd::<i32>(active_weapon(ped), 0);
-    wr::<u32>(b, 0x14, K_70);
-    if wtype == 0x1E || wtype == 0x1F {
-        wr::<u32>(b, 0x14, g::<u32>(0x8CC4B4).read());
-    } else if wtype == 0x21 {
-        wr::<u32>(b, 0x14, g::<u32>(0x8CC4B8).read());
-    }
-    // 0x521658: FOV toward the weapon's FOV
-    if g::<u8>(TRANSITION_STATE).read() == 0 {
-        if rd::<u8>(this, 0xA) != 0 && wtype != 0x21 {
-            wr::<u32>(this, 0xB4, rd::<u32>(b, 0x14));
-        } else {
-            f.fld(ts());
-            f.fmul_m(k(K_1));
-            wr::<f32>(b, 0x28, f.fst());
-            f.fadd_m(rd(this, 0xB4));
-            f.fld(rd(b, 0x14));
-            f.fcomp_st(1);
-            if !f.jne(0x41) {
-                wr::<f32>(this, 0xB4, f.fstp());
+        wr(b, 0x1C, wi);
+        wr::<i32>(b, 0x18, 0);
+        if ped.flags().read().bits() & 0x100 != 0 {
+            let v = ped.vehicle().get();
+            let ty = if !v.is_null() && (rd::<i32>(v.ptr(), 0x590) == 9 || rd::<i32>(v.ptr(), 0x594) == 2) {
+                1
             } else {
-                f.fstp_st(0);
-                f.fld(rd(this, 0xB4));
-                f.fsub_m(rd(b, 0x28));
+                2
+            };
+            wr::<i32>(b, 0x18, ty);
+        } else if !get_task_jet_pack(intel()).is_null() {
+            wr::<i32>(b, 0x18, 1);
+        } else if weapon_is_type_melee(active_weapon(ped.ptr())) != 0 {
+            wr::<i32>(b, 0x18, 3);
+        }
+        let wtype = rd::<i32>(active_weapon(ped.ptr()), 0);
+        wr::<u32>(b, 0x14, K_70);
+        if wtype == 0x1E || wtype == 0x1F {
+            wr::<u32>(b, 0x14, UNKNOWN_8CC4B4.get());
+        } else if wtype == 0x21 {
+            wr::<u32>(b, 0x14, UNKNOWN_8CC4B8.get());
+        }
+        // 0x521658: FOV toward the weapon's FOV
+        if g::<u8>(TRANSITION_STATE).read() == 0 {
+            if self.reset_statics().read() && wtype != 0x21 {
+                self.fov().write(f32::from_bits(rd::<u32>(b, 0x14)));
+            } else {
+                f.fld(ts());
+                f.fmul_m(k(K_1));
+                wr::<f32>(b, 0x28, f.fst());
+                f.fadd_m(self.fov().read());
                 f.fld(rd(b, 0x14));
                 f.fcomp_st(1);
-                if !f.jp(0x5) {
-                    wr::<f32>(this, 0xB4, f.fstp());
+                if !f.jne(0x41) {
+                    self.fov().write(f.fstp());
                 } else {
-                    let v = rd::<u32>(b, 0x14);
                     f.fstp_st(0);
-                    wr::<u32>(this, 0xB4, v);
+                    f.fld(self.fov().read());
+                    f.fsub_m(rd(b, 0x28));
+                    f.fld(rd(b, 0x14));
+                    f.fcomp_st(1);
+                    if !f.jp(0x5) {
+                        self.fov().write(f.fstp());
+                    } else {
+                        let v = rd::<u32>(b, 0x14);
+                        f.fstp_st(0);
+                        self.fov().write(f32::from_bits(v));
+                    }
                 }
             }
         }
-    }
-    // 0x5216D2: yaw / pitch offsets (B+0x10 / B+0x20)
-    if rd::<i32>(wi, 0) == 0 {
-        melee_offsets(this, b, ped, f);
-    } else {
-        f.fld(rd(this, 0xB4));
-        g::<u32>(S_C).write(0);
-        f.fmul_m(k(K_0_5));
-        f.fmul_m(k(K_DEG2RAD));
-        f.fptan();
-        f.fstp_st(0);
-        f.fld(d(CHAIR_MULT_X));
-        f.fsub_m(k(K_0_5));
-        f.fadd_st(0);
-        f.fmul_st(1);
-        f.fld1();
-        fpatan(f);
-        wr::<f32>(b, 0x10, f.fstp());
-        f.fld(k(K_0_5));
-        f.fsub_m(d(CHAIR_MULT_Y));
-        f.fadd_st(0);
-        f.fld(k(K_1));
-        f.fdiv_m(d(ASPECT_RATIO));
-        f.fmulp(1);
-        f.fmulp(1);
-        f.fld1();
-        fpatan(f);
-    }
-    let reset = rd::<u8>(this, 0xA) != 0;
-    wr::<f32>(b, 0x20, f.fstp());
-    if reset {
-        reset_block(this, b, ped, f);
-    }
-    script_heading_step(this, b, f);
-    // 0x521C65: target point
-    copy3(b.byte_add(0x38), target);
-    wr::<u32>(b, 0x24, rd::<u32>(b, 0x40));
-    update_rp_h_anim(ped);
-    let pos = entity_pos(ped);
-    let at = AT + 0x1C * rd::<i32>(b, 0x18) as usize;
-    f.fld(rd(pos, 8));
-    f.fadd_m(k(K_0_5));
-    f.fadd_m(d(at + 0x10));
-    f.fld(rd(this, 0xB4));
-    f.fcomp_m(k(K_70));
-    if !f.jp(0x5) {
-        f.fld(k(K_70));
-        f.fsub_m(rd(this, 0xB4));
-        f.fld(k(K_70));
-        f.fsub_m(d(0x8CC4B4));
-        f.fdivp(1);
-        f.fld(k(K_1));
-        f.fcomp_st(1);
-        if !f.jp(0x5) {
+        // 0x5216D2: yaw / pitch offsets (B+0x10 / B+0x20)
+        if rd::<i32>(wi, 0) == 0 {
+            melee_offsets(self.ptr(), b, ped, f);
+        } else {
+            f.fld(self.fov().read());
+            S_C.set(0);
+            f.fmul_m(K_0_5.get());
+            f.fmul_m(K_DEG2RAD.get());
+            f.fptan();
             f.fstp_st(0);
+            f.fld(d(CHAIR_MULT_X));
+            f.fsub_m(K_0_5.get());
+            f.fadd_st(0);
+            f.fmul_st(1);
+            f.fld1();
+            fpatan(f);
+            wr::<f32>(b, 0x10, f.fstp());
+            f.fld(K_0_5.get());
+            f.fsub_m(d(CHAIR_MULT_Y));
+            f.fadd_st(0);
             f.fld(k(K_1));
+            f.fdiv_m(d(ASPECT_RATIO));
+            f.fmulp(1);
+            f.fmulp(1);
+            f.fld1();
+            fpatan(f);
         }
-        f.fmul_m(k(K_0_1));
-        f.faddp(1);
-    }
-    wr::<f32>(b, 0x40, f.fst());
-    let wflags = rd::<u32>(wi, 0x18);
-    f.fsub_m(rd(b, 0x24));
-    wr::<f32>(b, 0x24, f.fstp());
-    wr::<u32>(b, 0x6C, K_0_2);
-    let hair = (wflags >> 1) & 1 == 0
-        && has_visible_new_hair_cut(rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x480), 4), 1) != 0;
-    if hair {
-        wr::<u32>(b, 0x6C, 0x3E99_999A);
-    } else {
-        f.fld(rd(this, 0xB4));
+        let reset = self.reset_statics().read();
+        wr::<f32>(b, 0x20, f.fstp());
+        if reset {
+            reset_block(self.ptr(), b, ped.ptr(), f);
+        }
+        script_heading_step(self.ptr(), b, f);
+        // 0x521C65: target point
+        copy3(b.byte_add(0x38), target);
+        wr::<u32>(b, 0x24, rd::<u32>(b, 0x40));
+        update_rp_h_anim(ped.ptr());
+        let pos = entity_pos(ped.ptr());
+        let at = AT + 0x1C * rd::<i32>(b, 0x18) as usize;
+        f.fld(rd(pos, 8));
+        f.fadd_m(K_0_5.get());
+        f.fadd_m(d(at + 0x10));
+        f.fld(self.fov().read());
         f.fcomp_m(k(K_70));
         if !f.jp(0x5) {
             f.fld(k(K_70));
-            f.fsub_m(rd(this, 0xB4));
+            f.fsub_m(self.fov().read());
             f.fld(k(K_70));
-            f.fsub_m(d(0x8CC4B8));
+            f.fsub_m(d(0x8CC4B4));
             f.fdivp(1);
             f.fld(k(K_1));
             f.fcomp_st(1);
@@ -372,115 +311,143 @@ pub fn process_aim_weapon(
                 f.fstp_st(0);
                 f.fld(k(K_1));
             }
-            f.fmul_m(k(K_0_1));
-            f.fadd_m(k(K_0_2));
-            wr::<f32>(b, 0x6C, f.fstp());
+            f.fmul_m(K_0_1.get());
+            f.faddp(1);
         }
+        wr::<f32>(b, 0x40, f.fst());
+        let wflags = rd::<u32>(wi, 0x18);
+        f.fsub_m(rd(b, 0x24));
+        wr::<f32>(b, 0x24, f.fstp());
+        wr::<u32>(b, 0x6C, K_0_2.get().to_bits());
+        let hair = (wflags >> 1) & 1 == 0
+            && has_visible_new_hair_cut(rd::<GPtr<u8>>(ped.player_data().read(), 4), 1) != 0;
+        if hair {
+            wr::<u32>(b, 0x6C, 0x3E99_999A);
+        } else {
+            f.fld(self.fov().read());
+            f.fcomp_m(k(K_70));
+            if !f.jp(0x5) {
+                f.fld(k(K_70));
+                f.fsub_m(self.fov().read());
+                f.fld(k(K_70));
+                f.fsub_m(d(0x8CC4B8));
+                f.fdivp(1);
+                f.fld(k(K_1));
+                f.fcomp_st(1);
+                if !f.jp(0x5) {
+                    f.fstp_st(0);
+                    f.fld(k(K_1));
+                }
+                f.fmul_m(K_0_1.get());
+                f.fadd_m(K_0_2.get());
+                wr::<f32>(b, 0x6C, f.fstp());
+            }
+        }
+        side_offset(self.ptr(), b, ped, f);
+        lock_on_point(self.ptr(), b, ped, wi, f);
+        if !ped.targeted_object().get().is_null() {
+            lock_on_orientation(self, b, wi, at, f);
+        } else {
+            free_orientation(self.ptr(), b, ped, wi, at, f);
+        }
+        clip_and_output(self.ptr(), b, ped, wi, at, f);
     }
-    side_offset(this, b, ped, f);
-    lock_on_point(this, b, ped, wi, f);
-    if !rd::<GPtr<u8>>(ped, 0x71C).is_null() {
-        lock_on_orientation(this, b, wi, at, f);
-    } else {
-        free_orientation(this, b, ped, wi, at, f);
-    }
-    clip_and_output(this, b, ped, wi, at, f);
 }
 
 /// 0x5216DB: the melee offsets (`a` B+0x20, `b` B+0x14, `c` B+0x28), the line-of-sight timer and the
 /// smoothing of the statics; leaves `sA * deg2rad` in ST0 and stores `sB * deg2rad` in B+0x10.
-fn melee_offsets(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
+fn melee_offsets(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, f: &mut Fpu) {
     let ts = || d(TIME_STEP);
-    let guard = g::<u32>(GUARD);
+    let guard = GUARD_B70110.ptr();
     let mut gv = guard.read();
     if gv & 2 == 0 {
         gv |= 2;
         guard.write(gv);
-        g::<u32>(S_A).write(K_3);
+        S_A.set(K_3.get().to_bits());
     }
     if gv & 4 == 0 {
         gv |= 4;
         guard.write(gv);
-        g::<u32>(S_B).write(K_20);
+        S_B.set(K_20.get().to_bits());
     }
-    wr::<u32>(b, 0x20, K_3);
-    wr::<u32>(b, 0x14, K_20);
+    wr::<u32>(b, 0x20, K_3.get().to_bits());
+    wr::<u32>(b, 0x14, K_20.get().to_bits());
     wr::<u32>(b, 0x28, 0);
     let set_abc = |b: GPtr<u8>| {
         wr::<u32>(b, 0x20, 0);
         wr::<u32>(b, 0x14, K_70);
         wr::<u32>(b, 0x28, K_1);
     };
-    if !get_task_fighting(rd::<GPtr<u8>>(ped, 0x47C)).is_null() && rd::<i32>(ped, 0x534) < 4 && {
-        let o = rd::<GPtr<u8>>(ped, 0x71C);
+    if !get_task_fighting(ped.intelligence().read()).is_null() && ped.move_state().read() < 4 && {
+        let o = ped.targeted_object().get();
         !o.is_null()
     } {
-        let o = rd::<GPtr<u8>>(ped, 0x71C);
-        f.fld(d(S_LOS_TIMER));
+        let o = ped.targeted_object().get();
+        f.fld(d(S_LOS_TIMER.addr() as usize));
         f.fcomp_m(ts());
         let step = if !f.jne(0x41) {
-            f.fld(d(S_LOS_TIMER));
+            f.fld(d(S_LOS_TIMER.addr() as usize));
             f.fsub_m(ts());
             true
         } else {
             f.fld(ts());
             f.fchs();
-            f.fcomp_m(d(S_LOS_TIMER));
+            f.fcomp_m(d(S_LOS_TIMER.addr() as usize));
             if !f.jne(0x41) {
                 f.fld(ts());
-                f.fadd_m(d(S_LOS_TIMER));
+                f.fadd_m(d(S_LOS_TIMER.addr() as usize));
                 true
             } else {
                 false
             }
         };
         if step {
-            g::<f32>(S_LOS_TIMER).write(f.fst());
+            S_LOS_TIMER.ptr().cast::<f32>().write(f.fst());
             f.fcomp_m(k(K_0));
             if !f.jne(0x1) {
                 set_abc(b);
             }
-        } else if los_test(b, ped, o) {
-            g::<u32>(S_LOS_TIMER).write(K_100);
+        } else if los_test(b, ped.into(), o.into()) {
+            S_LOS_TIMER.set(K_100);
             set_abc(b);
         } else {
-            g::<u32>(S_LOS_TIMER).write(K_M100_TIMER);
+            S_LOS_TIMER.set(K_M100_TIMER);
         }
     }
     if rd::<u8>(this, 0xA) != 0 {
-        g::<u32>(S_A).write(rd::<u32>(b, 0x20));
-        g::<u32>(S_B).write(rd::<u32>(b, 0x14));
-        g::<u32>(S_C).write(0);
+        S_A.set(rd::<u32>(b, 0x20));
+        S_B.set(rd::<u32>(b, 0x14));
+        S_C.set(0);
     } else if g::<u8>(TRANSITION_STATE).read() == 0 {
-        f.fld(k(K_0_96));
+        f.fld(K_0_96.get());
         f.fld(ts());
         ci_pow(f);
         f.fld(k(K_1));
         f.fsub_st(1);
         f.fld(rd(b, 0x20));
         f.fmul_st(1);
-        f.fld(d(S_A));
+        f.fld(d(S_A.addr() as usize));
         f.fmul_st(3);
         f.faddp(1);
-        g::<f32>(S_A).write(f.fstp());
+        S_A.ptr().cast::<f32>().write(f.fstp());
         f.fld(rd(b, 0x14));
         f.fmul_st(1);
-        f.fld(d(S_B));
+        f.fld(d(S_B.addr() as usize));
         f.fmul_st(3);
         f.faddp(1);
-        g::<f32>(S_B).write(f.fstp());
+        S_B.ptr().cast::<f32>().write(f.fstp());
         f.fmul_m(rd(b, 0x28));
-        f.fld(d(S_C));
+        f.fld(d(S_C.addr() as usize));
         f.fmul_st(2);
         f.faddp(1);
-        g::<f32>(S_C).write(f.fstp());
+        S_C.ptr().cast::<f32>().write(f.fstp());
         f.fstp_st(0);
     }
-    f.fld(d(S_B));
-    f.fmul_m(k(K_DEG2RAD));
+    f.fld(d(S_B.addr() as usize));
+    f.fmul_m(K_DEG2RAD.get());
     wr::<f32>(b, 0x10, f.fstp());
-    f.fld(d(S_A));
-    f.fmul_m(k(K_DEG2RAD));
+    f.fld(d(S_A.addr() as usize));
+    f.fmul_m(K_DEG2RAD.get());
 }
 
 /// 0x5217EF: `P0 = pos(ped) + (0, 0, 0.75)` (B+0x44), `R = cross(pos(o) - pos(ped), (0, 0, 1))`
@@ -511,7 +478,7 @@ fn los_test(b: GPtr<u8>, ped: GPtr<u8>, o: GPtr<u8>) -> bool {
     push_st0(&mut f, vector_magnitude(GPtr::<u8>::cast::<u32>(b.byte_add(0x2C))));
     let mag = f.fstp().to_bits();
     push_st0(&mut f, max_f(f32::from_bits(K_0_7), f32::from_bits(mag)).to_f64());
-    f.fdivr_m(k(K_2));
+    f.fdivr_m(K_2.get());
     vector_scale_assign(b.byte_add(0x2C), f32::from_bits(f.fstp().to_bits()));
     for i in 0..3 {
         f.fld(rd(b, 0x2C + 4 * i));
@@ -523,16 +490,16 @@ fn los_test(b: GPtr<u8>, ped: GPtr<u8>, o: GPtr<u8>) -> bool {
 
 /// 0x5219F7: the statics reset (`m_bResetStatics`).
 fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
-    reset_ducking_system(the_camera(), ped);
+    the_camera().reset_ducking_system(ped);
     wr::<u8>(this, 0xB, 0);
     wr::<u8>(this, 0x3, 1);
     wr::<u32>(this, 0xB0, 0);
     wr::<u32>(this, 0xC0, 0);
-    let mouse = g::<u8>(USE_MOUSE_3RD_PERSON).read();
-    g::<u8>(S_AUTO_AIM).write(1);
-    g::<u32>(S_IDLE_MS).write(60000);
-    g::<u32>(S_HEADING).write(0xC47A_4000);
-    g::<u32>(S_TARGET_MS).write(0);
+    let mouse = USE_MOUSE_3RD_PERSON.get();
+    S_AUTO_AIM.set(1);
+    S_IDLE_MS.set(60000);
+    S_HEADING.set(0xC47A_4000);
+    S_TARGET_MS.set(0);
     if mouse != 0 && rd::<GPtr<u8>>(ped, 0x71C).is_null() {
         return;
     }
@@ -540,7 +507,7 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     wr::<u32>(this, 0xAC, g::<u32>(at + 0xC).read());
     if rd::<u32>(ped, 0x46C) & 0x100 != 0 && !rd::<GPtr<u8>>(ped, 0x58C).is_null() {
         f.fld(rd(ped, 0x558));
-        f.fsub_m(k(K_HALF_PI));
+        f.fsub_m(K_HALF_PI.get());
         f.fsub_m(rd(b, 0x10));
         wr::<f32>(this, 0xBC, f.fstp());
         let vm = rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x58C), 0x14);
@@ -549,7 +516,7 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         wr::<f32>(this, 0xAC, f.fstp());
     } else if rd::<GPtr<u8>>(ped, 0x71C).is_null() {
         f.fld(rd(ped, 0x558));
-        f.fsub_m(k(K_HALF_PI));
+        f.fsub_m(K_HALF_PI.get());
         f.fadd_m(rd(b, 0x10));
         wr::<f32>(this, 0xBC, f.fstp());
         if rd::<u8>(ped, 0x46C) & 1 != 0 {
@@ -577,9 +544,9 @@ fn script_heading_step(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fsub_m(d(SCRIPT_HEADING));
     f.fcom_m(k(K_0));
     if !f.jp(0x5) {
-        f.fadd_m(k(K_2PI));
+        f.fadd_m(K_2PI.get());
     }
-    f.fld(k(K_2PI));
+    f.fld(K_2PI.get());
     f.fsub_st(1);
     wr::<f32>(b, 0x28, f.fstp());
     f.fcom_m(d(SCRIPT_STEP));
@@ -609,15 +576,15 @@ fn script_heading_step(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
 /// 0x521D8F: the sideways shift of T (B+0x38..0x40) by `sideOff` (B+0x6C): along the camera's right
 /// vector scaled by `1 - acos(clamp(R . pedRight, 0, 1)) * 2/pi` (switch 0x8CCE64 set), else along the
 /// ped's right vector.
-fn side_offset(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
-    if g::<u8>(SIDE_FROM_CAMERA).read() == 0 {
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+fn side_offset(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, f: &mut Fpu) {
+    if SIDE_FROM_CAMERA.get() == 0 {
+        let m = ped.matrix().get();
         f.fld(rd(b, 0x6C));
-        f.fmul_m(rd(m, 0));
+        f.fmul_m(m.right().x().read());
         f.fld(rd(b, 0x6C));
-        f.fmul_m(rd(m, 4));
+        f.fmul_m(m.right().y().read());
         f.fld(rd(b, 0x6C));
-        f.fmul_m(rd(m, 8));
+        f.fmul_m(m.right().z().read());
         wr::<f32>(b, 0x64, f.fstp());
         f.fxch(1);
         f.fadd_m(rd(b, 0x38));
@@ -628,13 +595,13 @@ fn side_offset(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     } else {
         cross_product(b.byte_add(0x2C), this.byte_add(0x190), this.byte_add(0x1B4));
         f.fld(rd(b, 0x30));
-        let m = rd::<GPtr<u8>>(ped, 0x14);
-        f.fmul_m(rd(m, 4));
+        let m = ped.matrix().get();
+        f.fmul_m(m.right().y().read());
         f.fld(rd(b, 0x34));
-        f.fmul_m(rd(m, 8));
+        f.fmul_m(m.right().z().read());
         f.faddp(1);
         f.fld(rd(b, 0x2C));
-        f.fmul_m(rd(m, 0));
+        f.fmul_m(m.right().x().read());
         f.faddp(1);
         wr::<f32>(b, 0x14, f.fstp());
         f.fld(k(K_1));
@@ -680,18 +647,18 @@ fn side_offset(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
 }
 
 /// 0x521E9A: the lock-on point L (B+0x2C..0x34) and its smoothed static `sLock`.
-fn lock_on_point(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, f: &mut Fpu) {
-    let o = rd::<GPtr<u8>>(ped, 0x71C);
+fn lock_on_point(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, f: &mut Fpu) {
+    let o = ped.targeted_object().get();
     if o.is_null() {
         return;
     }
     wr::<u32>(b, 0x2C, 0);
     wr::<u32>(b, 0x30, 0);
     wr::<u32>(b, 0x34, 0);
-    if rd::<u8>(o, 0x36) & 7 == 3 && rd::<i32>(wi, 0) != 0 {
-        ped_get_bone_position(o, b.byte_add(0x2C), 3, 1);
+    if rd::<u8>(o.ptr(), 0x36) & 7 == 3 && rd::<i32>(wi, 0) != 0 {
+        ped_get_bone_position(o.ptr(), b.byte_add(0x2C), 3, 1);
     } else {
-        copy3(b.byte_add(0x2C), entity_pos(o));
+        copy3(b.byte_add(0x2C), entity_pos(o.ptr()));
     }
     if rd::<i32>(wi, 0) == 0 {
         f.fld(rd(b, 0x24));
@@ -699,7 +666,7 @@ fn lock_on_point(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, f: &m
         f.fadd_m(rd(b, 0x34));
         wr::<f32>(b, 0x34, f.fstp());
     }
-    if rd::<u8>(this, 0xA) == 0 && !get_task_fighting(rd::<GPtr<u8>>(ped, 0x47C)).is_null() {
+    if rd::<u8>(this, 0xA) == 0 && !get_task_fighting(ped.intelligence().read()).is_null() {
         f.fld(d(0x8CC39C));
         f.fld(d(TIME_STEP));
         ci_pow(f);
@@ -709,18 +676,18 @@ fn lock_on_point(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, f: &m
         let q = f.fstp().to_bits();
         let r1 = vec_s_mul(b.byte_add(0x5C), f32::from_bits(q), b.byte_add(0x2C));
         let p = rd::<u32>(b, 0x6C);
-        let r2 = vec_s_mul(b.byte_add(0x50), f32::from_bits(p), g::<u8>(S_LOCK));
+        let r2 = vec_s_mul(b.byte_add(0x50), f32::from_bits(p), S_LOCK.ptr());
         let r = vec_add(b.byte_add(0x44), r2, r1);
-        copy3(g::<u8>(S_LOCK), r);
+        copy3(S_LOCK.ptr(), r);
     } else {
-        copy3(g::<u8>(S_LOCK), b.byte_add(0x2C));
+        copy3(S_LOCK.ptr(), b.byte_add(0x2C));
     }
 }
 
 /// 0x521FD4: orientation toward the lock-on point: yaw / pitch of `sLock - T`, the melee pitch
 /// `cos(yawOff) * pitch` or the distance ratio on both offsets, then the clamped steps of alpha and beta.
-fn lock_on_orientation(this: GPtr<u8>, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: &mut Fpu) {
-    let lock = |i: usize| d(S_LOCK + 4 * i);
+fn lock_on_orientation(this: Cam, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: &mut Fpu) {
+    let lock = |i: usize| d((S_LOCK.addr() as usize) + 4 * i);
     f.fld(lock(0));
     f.fsub_m(rd(b, 0x38));
     let fire = rd::<i32>(wi, 0);
@@ -733,7 +700,7 @@ fn lock_on_orientation(this: GPtr<u8>, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: 
     f.fchs();
     f.fld_st(1);
     fpatan(f);
-    f.fsub_m(k(K_HALF_PI));
+    f.fsub_m(K_HALF_PI.get());
     wr::<f32>(b, 0x2C, f.fstp());
     f.fld_st(1);
     f.fmul_st(2);
@@ -756,13 +723,13 @@ fn lock_on_orientation(this: GPtr<u8>, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: 
         f.fmul_m(rd(b, 0x6C));
         wr::<f32>(b, 0x6C, f.fstp());
     } else {
-        let src = this.byte_add(0x19C);
+        let src = this.source();
         f.fld(rd(b, 0x38));
-        f.fsub_m(rd(src, 0));
+        f.fsub_m(src.x().read());
         f.fld(rd(b, 0x3C));
-        f.fsub_m(rd(src, 4));
+        f.fsub_m(src.y().read());
         f.fld(rd(b, 0x40));
-        f.fsub_m(rd(src, 8));
+        f.fsub_m(src.z().read());
         f.fld_st(0);
         f.fmul_st(1);
         f.fld_st(2);
@@ -779,7 +746,7 @@ fn lock_on_orientation(this: GPtr<u8>, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: 
         if !f.jp(0x5) {
             push_st0(
                 f,
-                vector_magnitude(GPtr::<u8>::cast::<u32>(vector_sub(b.byte_add(0x5C), b.byte_add(0x38), src))),
+                vector_magnitude(GPtr::<u8>::cast::<u32>(vector_sub(b.byte_add(0x5C), b.byte_add(0x38), src.ptr()))),
             );
         } else {
             f.fld(d(at));
@@ -802,24 +769,24 @@ fn lock_on_orientation(this: GPtr<u8>, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: 
     f.fadd_m(rd(b, 0x10));
     f.fld(rd(b, 0x6C));
     f.fsub_m(rd(b, 0x20));
-    f.fcom_m(k(K_MPI));
+    f.fcom_m(K_MPI.get());
     if !f.jp(0x5) {
-        f.fadd_m(k(K_2PI));
+        f.fadd_m(K_2PI.get());
     } else {
-        f.fcom_m(k(K_PI));
+        f.fcom_m(K_PI.get());
         if !f.jne(0x41) {
-            f.fsub_m(k(K_2PI));
+            f.fsub_m(K_2PI.get());
         }
     }
     f.fld(d(TIME_STEP));
-    let reset = rd::<u8>(this, 0xA) != 0;
+    let reset = this.reset_statics().read();
     f.fmul_m(d(0x8CC4A4));
     wr::<f32>(b, 0x6C, f.fstp());
     if reset {
-        wr::<u32>(b, 0x6C, K_1000);
+        wr::<u32>(b, 0x6C, K_1000.get().to_bits());
     }
-    let alpha = this.byte_add(0xAC);
-    let beta = this.byte_add(0xBC);
+    let alpha = this.vertical_angle().ptr();
+    let beta = this.horizontal_angle().ptr();
     // alpha toward tA
     f.fld_st(0);
     f.fsub_m(rd(alpha, 0));
@@ -859,16 +826,16 @@ fn lock_on_orientation(this: GPtr<u8>, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: 
         }
     }
     wr::<f32>(beta, 0, f.fstp());
-    wr::<u32>(this, 0xB0, 0);
-    wr::<u32>(this, 0xC0, 0);
+    this.alpha_speed().write(0.0);
+    this.beta_speed().write(0.0);
 }
 
 /// 0x5221FC: no lock-on: the mouse step, or the pad step with the passenger / driver auto-aim.
-fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize, f: &mut Fpu) {
+fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usize, f: &mut Fpu) {
     let ts = || d(TIME_STEP);
     let alpha = this.byte_add(0xAC);
     let beta = this.byte_add(0xBC);
-    if g::<u8>(USE_MOUSE_3RD_PERSON).read() != 0 && rd::<u16>(get_pad(0), 0x10E) == 0 && {
+    if USE_MOUSE_3RD_PERSON.get() != 0 && rd::<u16>(get_pad(0), 0x10E) == 0 && {
         let _ = get_pad(0);
         f.fld(d(MOUSE_X));
         f.fcomp_m(k(K_0));
@@ -881,15 +848,15 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at
     } {
         let _ = get_pad(0);
         f.fld(rd(this, 0xB4));
-        f.fmul_m(k(K_0_0125));
+        f.fmul_m(K_0_0125.get());
         wr::<u32>(b, 0x30, g::<u32>(MOUSE_Y).read());
         f.fld(rd(b, 0x30));
-        f.fmul_m(k(K_4));
+        f.fmul_m(K_4.get());
         wr::<u32>(b, 0x2C, g::<u32>(MOUSE_X).read());
         f.fmul_st(1);
         f.fmul_m(d(MOUSE_ACCEL_VERTICAL));
         f.fld(rd(b, 0x2C));
-        f.fmul_m(k(K_M2_5));
+        f.fmul_m(K_M2_5.get());
         f.fmul_st(2);
         f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
         wr::<u32>(this, 0xC0, 0);
@@ -902,20 +869,20 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at
         return;
     }
     // 0x5222CF: pad
-    let h = i32::from(crate::camproc::aim_weapon_left_right(get_pad(0), ped)).wrapping_neg();
+    let h = i32::from(crate::camproc::aim_weapon_left_right(get_pad(0), ped.ptr())).wrapping_neg();
     wr::<i32>(b, 0x6C, h);
     f.fild(rd(b, 0x6C));
     wr::<f32>(b, 0x24, f.fstp());
-    let v = i32::from(crate::camproc::aim_weapon_up_down(get_pad(0), ped));
+    let v = i32::from(crate::camproc::aim_weapon_up_down(get_pad(0), ped.ptr()));
     wr::<i32>(b, 0x6C, v);
     f.fild(rd(b, 0x6C));
-    wr::<u32>(b, 0x6C, g::<u32>(0x8CCE5C).read());
+    wr::<u32>(b, 0x6C, UNKNOWN_8CCE5C.get());
     wr::<f32>(b, 0x28, f.fstp());
     f.fld(rd(b, 0x24));
     f.fabs();
     f.fld(rd(this, 0xB4));
-    f.fmul_m(k(K_0_0125));
-    f.fld(k(K_1_14));
+    f.fmul_m(K_0_0125.get());
+    f.fld(K_1_14.get());
     f.fmul_st(1);
     f.fmul_st(2);
     f.fmul_m(rd(b, 0x24));
@@ -926,20 +893,20 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at
     f.fld(rd(b, 0x28));
     f.fabs();
     wr::<f32>(b, 0x2C, f.fstp());
-    f.fmul_m(k(K_3_70));
+    f.fmul_m(K_3_70.get());
     f.fmul_m(rd(b, 0x2C));
     f.fmul_m(rd(b, 0x28));
     f.fmul_m(ts());
     f.fmul_m(d(0x8CC4A0));
     f.fmul_m(d(0x8CC4A0));
     wr::<f32>(b, 0x20, f.fstp());
-    f.fcomp_m(k(K_2));
+    f.fcomp_m(K_2.get());
     if !f.jp(0x5) && {
         f.fld(rd(b, 0x2C));
-        f.fcomp_m(k(K_2));
+        f.fcomp_m(K_2.get());
         !f.jp(0x5)
     } {
-        wr::<u32>(b, 0x6C, g::<u32>(0x8CCE58).read());
+        wr::<u32>(b, 0x6C, UNKNOWN_8CCE58.get());
     }
     f.fld(rd(b, 0x6C));
     f.fld(ts());
@@ -960,42 +927,42 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at
     f.fmul_m(rd(this, 0xB0));
     f.faddp(1);
     wr::<f32>(this, 0xB0, f.fst());
-    let in_veh = (rd::<u32>(ped, 0x46C) >> 8) & 1;
+    let in_veh = (ped.flags().read().bits() >> 8) & 1;
     f.fxch(1);
     wr::<f32>(b, 0x14, f.fstp());
     wr::<f32>(b, 0x20, f.fstp());
-    let v = rd::<GPtr<u8>>(ped, 0x58C);
-    let auto_path = if in_veh != 0 && !v.is_null() && rd::<GPtr<u8>>(v, 0x460) != ped {
+    let v = ped.vehicle().get();
+    let auto_path = if in_veh != 0 && !v.is_null() && v.driver().get() != ped {
         // passenger: a quick look back on "enter targeting"
         if pad_get_enter_targeting(get_pad(0)) != 0 {
-            let now = g::<u32>(TIME_MS).read();
-            let dt = now.wrapping_sub(g::<u32>(S_TARGET_MS).read());
+            let now = TIME_MS.get();
+            let dt = now.wrapping_sub(S_TARGET_MS.get());
             wr::<u32>(b, 0x6C, dt);
             f.fild(dt as i32);
             if (dt as i32) < 0 {
-                f.fadd_m(k(K_2P32));
+                f.fadd_m(K_2P32.get());
             }
             f.fcomp_m(d(0x8CCE54));
             if !f.jp(0x5) {
-                wr::<u32>(b, 0x14, K_PI);
+                wr::<u32>(b, 0x14, K_PI.get().to_bits());
                 wr::<u32>(b, 0x20, 0);
             } else {
-                g::<u32>(S_TARGET_MS).write(now);
+                S_TARGET_MS.set(now);
             }
         }
-        g::<u8>(S_AUTO_AIM).read() == 0
+        S_AUTO_AIM.get() == 0
     } else if in_veh != 0 && {
-        let v = rd::<GPtr<u8>>(ped, 0x58C);
-        !v.is_null() && rd::<GPtr<u8>>(v, 0x460) == ped
+        let v = ped.vehicle().get();
+        !v.is_null() && v.driver().get() == ped
     } {
-        driver_idle(this, b, ped, f)
+        driver_idle(this, b, ped.ptr(), f)
     } else {
-        g::<u8>(S_AUTO_AIM).read() == 0
+        S_AUTO_AIM.get() == 0
     };
     if !auto_path {
         // 0x5225B9: apply the pad step
         f.fld(rd(b, 0x14));
-        g::<u32>(S_HEADING).write(0xC47A_4000);
+        S_HEADING.set(0xC47A_4000);
         f.fadd_m(rd(beta, 0));
         wr::<f32>(beta, 0, f.fstp());
         f.fld(rd(b, 0x20));
@@ -1003,7 +970,7 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at
         wr::<f32>(alpha, 0, f.fstp());
         return;
     }
-    auto_aim(this, b, ped, wi, at, f);
+    auto_aim(this, b, ped.ptr(), wi, at, f);
 }
 
 /// 0x5224AD: the driver's idle time; returns true for the automatic heading (0x522641), false for the
@@ -1017,57 +984,57 @@ fn driver_idle(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) -> bool 
         f.jp(0x44)
     };
     if moved {
-        g::<u32>(S_IDLE_MS).write(0);
+        S_IDLE_MS.set(0);
     } else if pad_get_weapon(get_pad(0), ped) == 0 {
         f.fld(d(TIME_STEP));
-        f.fmul_m(k(K_0_02));
-        f.fmul_m(k(K_1000));
+        f.fmul_m(K_0_02.get());
+        f.fmul_m(K_1000.get());
         let n = ftol32(f.pop());
-        let p = g::<i32>(S_IDLE_MS);
+        let p = S_IDLE_MS.ptr().cast::<i32>();
         p.write(p.read().wrapping_add(n));
     }
-    let lim = g::<i32>(IDLE_AUTO).read();
-    let idle = g::<i32>(S_IDLE_MS).read();
+    let lim = IDLE_AUTO.get();
+    let idle = S_IDLE_MS.ptr().cast::<i32>().read();
     if idle > lim {
         f.fld(rd(ped, 0x558));
-        g::<u8>(S_AUTO_AIM).write(0);
-        f.fsub_m(k(K_HALF_PI));
+        S_AUTO_AIM.set(0);
+        f.fsub_m(K_HALF_PI.get());
         f.fadd_m(rd(b, 0x10));
-        g::<f32>(S_HEADING).write(f.fstp());
+        S_HEADING.ptr().cast::<f32>().write(f.fstp());
         return true;
     }
-    if idle > g::<i32>(IDLE_SOFT).read() {
+    if idle > IDLE_SOFT.get() {
         f.fld(rd(ped, 0x558));
-        f.fsub_m(k(K_HALF_PI));
+        f.fsub_m(K_HALF_PI.get());
         f.fld(rd(b, 0x10));
         f.fsubr_st(1);
         f.fsub_m(rd(this, 0xBC));
-        f.fcom_m(k(K_2PI));
+        f.fcom_m(K_2PI.get());
         if !f.jne(0x41) {
-            f.fsub_m(k(K_2PI));
+            f.fsub_m(K_2PI.get());
         } else {
-            f.fcom_m(k(K_M2PI));
+            f.fcom_m(K_M2PI.get());
             if !f.jp(0x5) {
-                f.fadd_m(k(K_2PI));
+                f.fadd_m(K_2PI.get());
             }
         }
-        f.fcomp_m(k(K_30DEG));
+        f.fcomp_m(K_30DEG.get());
         if !f.jp(0x5) {
             f.fadd_m(rd(b, 0x10));
-            g::<u8>(S_AUTO_AIM).write(0);
-            g::<i32>(S_IDLE_MS).write(lim.wrapping_add(1));
-            g::<f32>(S_HEADING).write(f.fstp());
+            S_AUTO_AIM.set(0);
+            S_IDLE_MS.ptr().cast::<i32>().write(lim.wrapping_add(1));
+            S_HEADING.ptr().cast::<f32>().write(f.fstp());
             return true;
         }
         f.fstp_st(0);
-        g::<u8>(S_AUTO_AIM).write(1);
+        S_AUTO_AIM.set(1);
         return false;
     }
-    g::<u8>(S_AUTO_AIM).write(1);
+    S_AUTO_AIM.set(1);
     if pad_get_weapon(get_pad(0), ped) != 0 {
-        g::<u32>(S_IDLE_MS).write(0);
+        S_IDLE_MS.set(0);
     }
-    g::<u8>(S_AUTO_AIM).read() == 0
+    S_AUTO_AIM.get() == 0
 }
 
 /// 0x522641: the automatic heading: the remembered heading (`sHeading`, set from the ped when below
@@ -1077,18 +1044,18 @@ fn driver_idle(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) -> bool 
 fn auto_aim(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize, f: &mut Fpu) {
     let beta = this.byte_add(0xBC);
     f.fld(rd(ped, 0x558));
-    f.fsub_m(k(K_HALF_PI));
+    f.fsub_m(K_HALF_PI.get());
     wr::<f32>(b, 0x6C, f.fstp());
-    f.fld(d(S_HEADING));
-    f.fcomp_m(k(K_M1000));
+    f.fld(d(S_HEADING.addr() as usize));
+    f.fcomp_m(K_M1000.get());
     if !f.jp(0x5) {
-        g::<u32>(S_HEADING).write(rd::<u32>(b, 0x6C));
+        S_HEADING.set(rd::<u32>(b, 0x6C));
     } else {
-        wr::<u32>(b, 0x6C, g::<u32>(S_HEADING).read());
+        wr::<u32>(b, 0x6C, S_HEADING.get());
     }
     if (rd::<u32>(wi, 0x18) >> 1) & 1 == 0 && rd::<i32>(wi, 0) != 0 {
-        f.fld(d(S_HEADING));
-        f.fadd_m(k(K_HALF_PI));
+        f.fld(d(S_HEADING.addr() as usize));
+        f.fadd_m(K_HALF_PI.get());
         wr::<f32>(b, 0x2C, f.fst());
         let hb = rd::<u32>(b, 0x2C);
         wr::<f32>(ped, 0x55C, f.fst());
@@ -1109,7 +1076,7 @@ fn auto_aim(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize,
     };
     if flags & 0x100 != 0 && driver(ped) {
         f.fld(rd(b, 0x14));
-        let dz = g::<u32>(0x8CC4B0).read();
+        let dz = UNKNOWN_8CC4B0.get();
         f.fmul_m(d(0x8CC4AC));
         wr::<u32>(b, 0x6C, dz);
         wr::<f32>(b, 0x14, f.fstp());
@@ -1125,7 +1092,7 @@ fn auto_aim(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize,
     f.fabs();
     f.fcomp_m(rd(b, 0x14));
     if !f.jp(0x5) {
-        g::<u8>(S_AUTO_AIM).write(1);
+        S_AUTO_AIM.set(1);
     } else {
         f.fcomp_m(k(K_0));
         if f.jp(0x5) {
@@ -1134,27 +1101,27 @@ fn auto_aim(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize,
             f.fld(rd(beta, 0));
             f.fsub_m(rd(b, 0x14));
             wr::<f32>(beta, 0, f.fstp());
-            return driver_alpha_or_step(this, b, ped, at, f);
+            return driver_alpha_or_step(this, b, Ped::from(ped).into(), at, f);
         }
     }
     f.fadd_m(rd(beta, 0));
     wr::<f32>(beta, 0, f.fstp());
-    driver_alpha_or_step(this, b, ped, at, f);
+    driver_alpha_or_step(this, b, Ped::from(ped).into(), at, f);
 }
 
 /// 0x5227CD: the driver's alpha toward `asin(clamp(vehicle forward.z)) + alphaDefault` (wrapped around
 /// alpha, dead zone `B+0x6C`, rate `B+0x14`); anyone else adds the pad step `B+0x20`.
-fn driver_alpha_or_step(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, at: usize, f: &mut Fpu) {
+fn driver_alpha_or_step(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, at: usize, f: &mut Fpu) {
     let alpha = this.byte_add(0xAC);
-    let v = rd::<GPtr<u8>>(ped, 0x58C);
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0 || v.is_null() || rd::<GPtr<u8>>(v, 0x460) != ped {
+    let v = ped.vehicle().get();
+    if ped.flags().read().bits() & 0x100 == 0 || v.is_null() || v.driver().get() != ped {
         f.fld(rd(b, 0x20));
         f.fadd_m(rd(alpha, 0));
         wr::<f32>(alpha, 0, f.fstp());
         return;
     }
-    let vm = rd::<GPtr<u8>>(v, 0x14);
-    clamped_asin_of_mem(f, b, 0x28, vm.byte_add(0x18));
+    let vm = v.matrix().get();
+    clamped_asin_of_mem(f, b, 0x28, vm.forward().z().ptr());
     f.fadd_m(d(at + 0xC));
     wrap_around(f, rd(alpha, 0));
     f.fsub_m(rd(alpha, 0));
@@ -1178,10 +1145,10 @@ fn driver_alpha_or_step(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, at: usize, f
 
 /// 0x5225E3 to the end: `ClipBeta`, the alpha clamp, distance and front from alpha / beta, the source,
 /// ducking, collision, the lock-on blend of front, the ped heading and the quick-aim pitch.
-fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize, f: &mut Fpu) {
+fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usize, f: &mut Fpu) {
     let alpha = this.byte_add(0xAC);
     let beta = this.byte_add(0xBC);
-    clip_beta(this);
+    Cam::from(this).clip_beta();
     f.fld(rd(alpha, 0));
     f.fcomp_m(d(at + 0x14));
     if !f.jne(0x41) {
@@ -1203,11 +1170,11 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at:
     if !f.jne(0x41) {
         f.fld(d(at + 8));
         f.fmul_m(rd(alpha, 0));
-        f.fld(k(K_HALF_PI));
+        f.fld(K_HALF_PI.get());
         f.fcomp_st(1);
         if !f.jp(0x5) {
             f.fstp_st(0);
-            f.fld(k(K_HALF_PI));
+            f.fld(K_HALF_PI.get());
         }
         fcos(f);
     } else {
@@ -1260,31 +1227,31 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at:
     wr::<f32>(b, 0x34, f.fstp());
     wr::<u32>(src, 8, rd::<u32>(b, 0x34));
     let tp = b.byte_add(0x38);
-    handle_camera_motion_for_ducking_during_aim(the_camera(), ped, src, tp, 0);
+    the_camera().handle_camera_motion_for_ducking_during_aim(ped.ptr(), src, tp, 0);
     copy3(this.byte_add(0x148), tp);
-    set_col_vars_aim_weapon(rd::<i32>(b, 0x18));
-    if g::<i32>(G_CAMERA_DIRECTION).read() == 3 {
-        camera_generic_mode_special_cases(the_camera(), ped);
-        camera_ped_aim_mode_special_cases(the_camera(), ped);
-        camera_col_det_and_react(src, tp);
-        improve_near_clip(the_camera(), GPtr::NULL, ped, src, tp);
+    Camera::set_col_vars_aim_weapon(rd::<i32>(b, 0x18));
+    if CAMERA_DIRECTION.get() == 3 {
+        the_camera().camera_generic_mode_special_cases(ped.ptr());
+        the_camera().camera_ped_aim_mode_special_cases(ped);
+        Camera::camera_col_det_and_react(src, tp);
+        the_camera().improve_near_clip(GPtr::NULL, ped.ptr(), src, tp);
     }
     // 0x522A8A: the lock-on blend of front
-    f.fld(d(S_C));
-    g::<u8>(CAM_DIRECTLY_BEHIND).write(0);
+    f.fld(d(S_C.addr() as usize));
+    CAM_DIRECTLY_BEHIND.set(0);
     f.fcomp_m(k(K_0));
-    g::<u8>(CAM_DIRECTLY_IN_FRONT).write(0);
-    if !f.jne(0x41) && !rd::<GPtr<u8>>(ped, 0x71C).is_null() {
-        f.fld(d(S_C));
-        f.fmul_m(k(K_0_5));
+    CAM_DIRECTLY_IN_FRONT.set(0);
+    if !f.jne(0x41) && !ped.targeted_object().get().is_null() {
+        f.fld(d(S_C.addr() as usize));
+        f.fmul_m(K_0_5.get());
         f.fld_st(0);
-        f.fld(d(S_LOCK));
+        f.fld(d(S_LOCK.addr() as usize));
         f.fmul_st(1);
         wr::<f32>(b, 0x50, f.fstp());
-        f.fld(d(S_LOCK + 4));
+        f.fld(d((S_LOCK.addr() as usize) + 4));
         f.fmul_st(1);
         wr::<f32>(b, 0x54, f.fstp());
-        f.fmul_m(d(S_LOCK + 8));
+        f.fmul_m(d((S_LOCK.addr() as usize) + 8));
         f.fld(k(K_1));
         f.fsub_st(2);
         f.fld(rd(b, 0x38));
@@ -1317,14 +1284,14 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at:
         wr::<u32>(front, 8, rd::<u32>(b, 0x34));
         crate::camproc::vector_normalise(front.cast::<[f32;3]>());
     }
-    get_vectors_ready_for_rw(this);
+    Cam::from(this).get_vectors_ready_for_rw();
     // 0x522B69: the ped heading and the quick-aim pitch
     let wflags = rd::<u32>(wi, 0x18);
-    if (wflags >> 1) & 1 != 0 && rd::<u32>(ped, 0x46C) & 0x0400_0000 == 0 {
+    if (wflags >> 1) & 1 != 0 && ped.flags().read().bits() & 0x0400_0000 == 0 {
         wr::<u8>(this, 0xA, 0);
         return;
     }
-    if rd::<i32>(wi, 0) == 0 || rd::<u32>(ped, 0x46C) & 0x100 != 0 {
+    if rd::<i32>(wi, 0) == 0 || ped.flags().read().bits() & 0x100 != 0 {
         wr::<u8>(this, 0xA, 0);
         return;
     }
@@ -1335,25 +1302,25 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at:
         fpatan(f);
         f.fsub_m(rd(b, 0x10));
     };
-    let have = if rd::<i32>(active_weapon(ped), 0) == 0x29 {
+    let have = if rd::<i32>(active_weapon(ped.ptr()), 0) == 0x29 {
         from_front(f);
         true
     } else {
-        let o = rd::<GPtr<u8>>(ped, 0x71C);
+        let o = ped.targeted_object().get();
         if !o.is_null() {
-            let m = rd::<GPtr<u8>>(ped, 0x14);
+            let m = ped.matrix().get();
             let pp = if m.is_null() {
-                ped.byte_add(4)
+                ped.placement().ptr()
             } else {
-                m.byte_add(0x30)
+                m.pos().ptr()
             };
-            let r = vector_sub(b.byte_add(0x5C), entity_pos(o), pp);
+            let r = vector_sub(b.byte_add(0x5C), entity_pos(o.ptr()), pp);
             f.fld(rd(r, 0));
             f.fchs();
             f.fld(rd(b, 0x60));
             fpatan(f);
             true
-        } else if g::<u8>(S_AUTO_AIM).read() != 0 {
+        } else if S_AUTO_AIM.get() != 0 {
             from_front(f);
             true
         } else {
@@ -1363,20 +1330,20 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at:
     if have {
         wr::<f32>(b, 0x6C, f.fstp());
         f.fld(rd(b, 0x6C));
-        f.fcomp_m(k(K_M100));
+        f.fcomp_m(K_M100.get());
         if !f.jne(0x41) {
             f.fld(rd(b, 0x6C));
             let hb = rd::<u32>(b, 0x6C);
-            f.fadd_m(k(K_M0_05));
-            wr::<f32>(ped, 0x558, f.fst());
-            wr::<f32>(ped, 0x55C, f.fstp());
-            placeable_set_heading(ped, f32::from_bits(hb));
-            update_rw_matrix(ped);
+            f.fadd_m(K_M0_05.get());
+            ped.current_rotation().write(f.fst());
+            ped.aiming_rotation().write(f.fstp());
+            placeable_set_heading(ped.ptr(), f32::from_bits(hb));
+            update_rw_matrix(ped.ptr());
         }
     }
-    let pitch = find_3rd_person_quick_aim_pitch(the_camera());
+    let pitch = the_camera().find_3rd_person_quick_aim_pitch();
     let mut f2 = Fpu::new();
-    push_st0(&mut f2, pitch);
+    push_st0(&mut f2, pitch.to_f64());
     let pd = rd::<GPtr<u8>>(g::<GPtr<u8>>(CAMERA_TARGET).read(), 0x480);
     wr::<f32>(pd, 0x54, f2.fstp());
     wr::<u8>(this, 0xA, 0);
@@ -1384,9 +1351,9 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at:
 
 /// Registrations of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_PROCESS_AIM_WEAPON,
-    HOOK_FIND_3RD_PERSON_QUICK_AIM_PITCH_PORT,
-    HOOK_FIND_3RD_PERSON_CAM_TARGET_VECTOR,
+    HOOK_CAM_PROCESS_AIM_WEAPON,
+    HOOK_CAMERA_FIND_3RD_PERSON_QUICK_AIM_PITCH,
+    HOOK_CAMERA_FIND_3RD_PERSON_CAM_TARGET_VECTOR,
 ];
 
 /// Globals of this module (none: the statics are accessed by address).
@@ -1398,173 +1365,167 @@ pub use sa_world::bindings::cam_get_two_player_aim_vector;
 /// fmul 0.5; fmul deg2rad; fptan; fstp st(0)`.
 fn tan_half_fov(f: &mut Fpu, cam: GPtr<u8>) {
     f.fld(rd(cam, 0xB4));
-    f.fmul_m(k(K_0_5));
-    f.fmul_m(k(K_DEG2RAD));
+    f.fmul_m(K_0_5.get());
+    f.fmul_m(K_DEG2RAD.get());
     f.fptan();
     f.fstp_st(0);
 }
 
-/// `CCamera::Find3rdPersonQuickAimPitch()` (0x50AD40, ST0): `-(atan(((0.5 - CHairMultY) * 2 * tan(FOV/2))
-/// * (1 / aspect)) + alpha)` of the active cam. FPTAN (sa-math's 64-bit model) stays on the stack; the
-/// FPATAN result (f64 model) is rounded by the following `fadd`, so the returned ST0 holds 24 bits.
-#[hook(addr = 0x50AD40, conv = thiscall, name = "CCamera::Find3rdPersonQuickAimPitch", expect = "0F B6 41 59 69 C0 38 02 00 00", this = "CCamera")]
-pub fn find_3rd_person_quick_aim_pitch_port(this: GPtr<u8>) -> sa_math::x87::X87 {
-    let cam = crate::common::active_cam(this);
-    let mut f = Fpu::new();
-    tan_half_fov(&mut f, cam);
-    f.fld(k(K_0_5));
-    f.fsub_m(d(CHAIR_MULT_Y));
-    f.fadd_st(0);
-    f.fmulp(1);
-    f.fld(k(K_1));
-    f.fdiv_m(d(ASPECT_RATIO));
-    f.fmulp(1);
-    f.fld1();
-    fpatan(&mut f);
-    f.fadd_m(rd(cam, 0xAC));
-    f.fchs();
-    f.pop()
-}
-
-/// `CCamera::Find3rdPersonCamTargetVector(float range, CVector muzzle, CVector& outSource,
-/// CVector& outTarget)` (0x514970, `ret 0x18`, AL = 1). The entry `jmp 0x408345` (`.text` protection
-/// chunk) does the `imul eax, eax, 0x238` of the active cam index. outSource = cam source;
-/// outTarget = dir = cam front (mode 0x31: `Get_TwoPlayer_AimVector`), else `front + up * (t * ((0.5 -
-/// CHairMultY) * 2 * (1 / aspect))) + (front x up) * (((CHairMultX - 0.5) * 2) * t)` normalised (each
-/// sum stored per component; `t = tan(FOV/2)` by FPTAN); then `p = ((m - s).x*d.x + (m - s).z*d.z) +
-/// (m - s).y*d.y`, `outSource += d * p` (z through the stored f32 of the argument slot), `outTarget =
-/// outSource + d * range`. EAX keeps the upper bytes of the last dword moved (outTarget.x's bits).
-#[hook(addr = 0x514970, conv = thiscall, name = "CCamera::Find3rdPersonCamTargetVector", expect = "83 EC 10 0F B6 41 59 90", this = "CCamera")]
-pub fn find_3rd_person_cam_target_vector(
-    this: GPtr<u8>,
-    range: u32,
-    mx: u32,
-    my: u32,
-    mz: u32,
-    out_source: GPtr<u8>,
-    out_target: GPtr<u8>,
-) -> u32 {
-    // frame: B+0x0C x-scale, B+0x10..0x18 cross product, B+0x18 temp, B+0x20.. the arguments
-    let mut fr = [0u32; 0xE];
-    let b = GPtr::<u32>::from_raw(fr.as_mut_ptr()).cast::<u8>();
-    wr::<u32>(b, 0x20, range);
-    wr::<u32>(b, 0x24, mx);
-    wr::<u32>(b, 0x28, my);
-    wr::<u32>(b, 0x2C, mz);
-    let mut f = Fpu::new();
-    let f = &mut f;
-    let cam = crate::common::active_cam(this);
-    tan_half_fov(f, cam);
-    f.fld(d(CHAIR_MULT_X));
-    f.fsub_m(k(K_0_5));
-    f.fadd_st(0);
-    f.fmul_st(1);
-    wr::<f32>(b, 0xC, f.fstp());
-    f.fld(k(K_0_5));
-    f.fsub_m(d(CHAIR_MULT_Y));
-    f.fadd_st(0);
-    f.fld(k(K_1));
-    f.fdiv_m(d(ASPECT_RATIO));
-    let src = out_source;
-    let dir = out_target;
-    copy3(src, cam.byte_add(0x19C));
-    let cam = crate::common::active_cam(this);
-    copy3(dir, cam.byte_add(0x190));
-    let cam = crate::common::active_cam(this);
-    f.fmulp(1);
-    f.fmulp(1);
-    if rd::<i16>(cam, 0xC) == 0x31 {
-        f.fstp_st(0);
-        cam_get_two_player_aim_vector(cam, dir);
-    } else {
-        f.fld_st(0);
-        f.fmul_m(rd(cam, 0x1B4));
-        f.fld_st(1);
-        f.fmul_m(rd(cam, 0x1B8));
-        f.fxch(2);
-        f.fmul_m(rd(cam, 0x1BC));
-        wr::<f32>(b, 0x18, f.fstp());
-        f.fadd_m(rd(dir, 0));
-        wr::<f32>(dir, 0, f.fstp());
-        f.fadd_m(rd(dir, 4));
-        wr::<f32>(dir, 4, f.fstp());
-        f.fld(rd(b, 0x18));
-        f.fadd_m(rd(dir, 8));
-        wr::<f32>(dir, 8, f.fstp());
-        let cam = crate::common::active_cam(this);
-        let r = cross_product(b.byte_add(0x10), cam.byte_add(0x190), cam.byte_add(0x1B4));
-        f.fld(rd(b, 0xC));
-        f.fmul_m(rd(r, 0));
-        f.fld(rd(b, 0xC));
-        f.fmul_m(rd(r, 4));
-        f.fld(rd(b, 0xC));
-        f.fmul_m(rd(r, 8));
-        wr::<f32>(b, 0x18, f.fstp());
-        f.fxch(1);
-        f.fadd_m(rd(dir, 0));
-        wr::<f32>(dir, 0, f.fstp());
-        f.fadd_m(rd(dir, 4));
-        wr::<f32>(dir, 4, f.fstp());
-        f.fld(rd(b, 0x18));
-        f.fadd_m(rd(dir, 8));
-        wr::<f32>(dir, 8, f.fstp());
-        crate::camproc::vector_normalise(dir.cast::<[f32;3]>());
+#[hook]
+impl Camera {
+    /// `-(atan(((0.5 - CHairMultY) * 2 * tan(FOV/2)) * (1 / aspect)) + alpha)` of the active cam. FPTAN
+    /// (sa-math's 64-bit model) stays on the stack; the FPATAN result (f64 model) is rounded by the
+    /// following `fadd`, so the returned ST0 holds 24 bits.
+    #[hook(addr = 0x50AD40, conv = thiscall, name = "CCamera::Find3rdPersonQuickAimPitch", expect = "0F B6 41 59 69 C0 38 02 00 00", this = "CCamera")]
+    pub fn find_3rd_person_quick_aim_pitch(self) -> sa_math::x87::X87 {
+        let cam = crate::common::active_cam(self);
+        let mut f = Fpu::new();
+        tan_half_fov(&mut f, cam.ptr());
+        f.fld(K_0_5.get());
+        f.fsub_m(d(CHAIR_MULT_Y));
+        f.fadd_st(0);
+        f.fmulp(1);
+        f.fld(k(K_1));
+        f.fdiv_m(d(ASPECT_RATIO));
+        f.fmulp(1);
+        f.fld1();
+        fpatan(&mut f);
+        f.fadd_m(rd(cam.ptr(), 0xAC));
+        f.fchs();
+        f.pop()
     }
-    // 0x514AC3: project the muzzle onto the aim line
-    f.fld(rd(b, 0x24));
-    f.fsub_m(rd(src, 0));
-    f.fld(rd(b, 0x28));
-    f.fsub_m(rd(src, 4));
-    f.fld(rd(b, 0x2C));
-    f.fsub_m(rd(src, 8));
-    f.fxch(2);
-    f.fmul_m(rd(dir, 0));
-    f.fld_st(2);
-    f.fmul_m(rd(dir, 8));
-    f.faddp(1);
-    f.fxch(1);
-    f.fmul_m(rd(dir, 4));
-    f.faddp(1);
-    f.fxch(1);
-    f.fstp_st(0);
-    f.fld_st(0);
-    f.fmul_m(rd(dir, 0));
-    f.fld_st(1);
-    f.fmul_m(rd(dir, 4));
-    wr::<f32>(b, 0x28, f.fstp());
-    f.fxch(1);
-    f.fmul_m(rd(dir, 8));
-    wr::<f32>(b, 0x2C, f.fstp());
-    f.fadd_m(rd(src, 0));
-    wr::<f32>(src, 0, f.fst());
-    f.fld(rd(b, 0x28));
-    f.fadd_m(rd(src, 4));
-    wr::<f32>(src, 4, f.fst());
-    f.fld(rd(b, 0x2C));
-    f.fadd_m(rd(src, 8));
-    wr::<f32>(b, 0x30, f.fst());
-    wr::<f32>(src, 8, f.fstp());
-    // pop edi: [esp+X] = B+X+4 from here
-    f.fld(rd(b, 0x20));
-    f.fmul_m(rd(dir, 0));
-    f.fld(rd(b, 0x20));
-    f.fmul_m(rd(dir, 4));
-    wr::<f32>(b, 0x14, f.fstp());
-    f.fld(rd(b, 0x20));
-    f.fmul_m(rd(dir, 8));
-    wr::<f32>(b, 0x18, f.fstp());
-    f.fxch(2);
-    f.fadd_st(2);
-    wr::<f32>(b, 0x24, f.fstp());
-    let xb = rd::<u32>(b, 0x24);
-    wr::<u32>(dir, 0, xb);
-    f.fstp_st(1);
-    f.fadd_m(rd(b, 0x14));
-    wr::<f32>(b, 0x28, f.fstp());
-    f.fld(rd(b, 0x30));
-    f.fadd_m(rd(b, 0x18));
-    wr::<u32>(dir, 4, rd::<u32>(b, 0x28));
-    wr::<f32>(b, 0x2C, f.fstp());
-    wr::<u32>(dir, 8, rd::<u32>(b, 0x2C));
-    (xb & !0xFF) | 1
+
+    /// `ret 0x18`, AL = 1. The entry `jmp 0x408345` (`.text` protection chunk) does the `imul eax, eax,
+    /// 0x238` of the active cam index. outSource = cam source; outTarget = dir = cam front (mode 0x31:
+    /// `Get_TwoPlayer_AimVector`), else `front + up * (t * ((0.5 - CHairMultY) * 2 * (1 / aspect))) +
+    /// (front x up) * (((CHairMultX - 0.5) * 2) * t)` normalised (each sum stored per component; `t =
+    /// tan(FOV/2)` by FPTAN); then `p = ((m - s).x*d.x + (m - s).z*d.z) + (m - s).y*d.y`, `outSource += d *
+    /// p` (z through the stored f32 of the argument slot), `outTarget = outSource + d * range`. EAX keeps
+    /// the upper bytes of the last dword moved (outTarget.x's bits).
+    #[hook(addr = 0x514970, conv = thiscall, name = "CCamera::Find3rdPersonCamTargetVector", expect = "83 EC 10 0F B6 41 59 90", this = "CCamera")]
+    pub fn find_3rd_person_cam_target_vector(self, range: u32, mx: u32, my: u32, mz: u32, out_source: GPtr<u8>, out_target: GPtr<u8>) -> u32 {
+        // frame: B+0x0C x-scale, B+0x10..0x18 cross product, B+0x18 temp, B+0x20.. the arguments
+        let mut fr = [0u32; 0xE];
+        let b = GPtr::<u32>::from_raw(fr.as_mut_ptr()).cast::<u8>();
+        wr::<u32>(b, 0x20, range);
+        wr::<u32>(b, 0x24, mx);
+        wr::<u32>(b, 0x28, my);
+        wr::<u32>(b, 0x2C, mz);
+        let mut f = Fpu::new();
+        let f = &mut f;
+        let cam = crate::common::active_cam(self);
+        tan_half_fov(f, cam.ptr());
+        f.fld(d(CHAIR_MULT_X));
+        f.fsub_m(K_0_5.get());
+        f.fadd_st(0);
+        f.fmul_st(1);
+        wr::<f32>(b, 0xC, f.fstp());
+        f.fld(K_0_5.get());
+        f.fsub_m(d(CHAIR_MULT_Y));
+        f.fadd_st(0);
+        f.fld(k(K_1));
+        f.fdiv_m(d(ASPECT_RATIO));
+        let src = out_source;
+        let dir = out_target;
+        copy3(src, cam.ptr().byte_add(0x19C));
+        let cam = crate::common::active_cam(self);
+        copy3(dir, cam.ptr().byte_add(0x190));
+        let cam = crate::common::active_cam(self);
+        f.fmulp(1);
+        f.fmulp(1);
+        if rd::<i16>(cam.ptr(), 0xC) == 0x31 {
+            f.fstp_st(0);
+            cam_get_two_player_aim_vector(cam.ptr(), dir);
+        } else {
+            f.fld_st(0);
+            f.fmul_m(rd(cam.ptr(), 0x1B4));
+            f.fld_st(1);
+            f.fmul_m(rd(cam.ptr(), 0x1B8));
+            f.fxch(2);
+            f.fmul_m(rd(cam.ptr(), 0x1BC));
+            wr::<f32>(b, 0x18, f.fstp());
+            f.fadd_m(rd(dir, 0));
+            wr::<f32>(dir, 0, f.fstp());
+            f.fadd_m(rd(dir, 4));
+            wr::<f32>(dir, 4, f.fstp());
+            f.fld(rd(b, 0x18));
+            f.fadd_m(rd(dir, 8));
+            wr::<f32>(dir, 8, f.fstp());
+            let cam = crate::common::active_cam(self);
+            let r = cross_product(b.byte_add(0x10), cam.ptr().byte_add(0x190), cam.ptr().byte_add(0x1B4));
+            f.fld(rd(b, 0xC));
+            f.fmul_m(rd(r, 0));
+            f.fld(rd(b, 0xC));
+            f.fmul_m(rd(r, 4));
+            f.fld(rd(b, 0xC));
+            f.fmul_m(rd(r, 8));
+            wr::<f32>(b, 0x18, f.fstp());
+            f.fxch(1);
+            f.fadd_m(rd(dir, 0));
+            wr::<f32>(dir, 0, f.fstp());
+            f.fadd_m(rd(dir, 4));
+            wr::<f32>(dir, 4, f.fstp());
+            f.fld(rd(b, 0x18));
+            f.fadd_m(rd(dir, 8));
+            wr::<f32>(dir, 8, f.fstp());
+            crate::camproc::vector_normalise(dir.cast::<[f32;3]>());
+        }
+        // 0x514AC3: project the muzzle onto the aim line
+        f.fld(rd(b, 0x24));
+        f.fsub_m(rd(src, 0));
+        f.fld(rd(b, 0x28));
+        f.fsub_m(rd(src, 4));
+        f.fld(rd(b, 0x2C));
+        f.fsub_m(rd(src, 8));
+        f.fxch(2);
+        f.fmul_m(rd(dir, 0));
+        f.fld_st(2);
+        f.fmul_m(rd(dir, 8));
+        f.faddp(1);
+        f.fxch(1);
+        f.fmul_m(rd(dir, 4));
+        f.faddp(1);
+        f.fxch(1);
+        f.fstp_st(0);
+        f.fld_st(0);
+        f.fmul_m(rd(dir, 0));
+        f.fld_st(1);
+        f.fmul_m(rd(dir, 4));
+        wr::<f32>(b, 0x28, f.fstp());
+        f.fxch(1);
+        f.fmul_m(rd(dir, 8));
+        wr::<f32>(b, 0x2C, f.fstp());
+        f.fadd_m(rd(src, 0));
+        wr::<f32>(src, 0, f.fst());
+        f.fld(rd(b, 0x28));
+        f.fadd_m(rd(src, 4));
+        wr::<f32>(src, 4, f.fst());
+        f.fld(rd(b, 0x2C));
+        f.fadd_m(rd(src, 8));
+        wr::<f32>(b, 0x30, f.fst());
+        wr::<f32>(src, 8, f.fstp());
+        // pop edi: [esp+X] = B+X+4 from here
+        f.fld(rd(b, 0x20));
+        f.fmul_m(rd(dir, 0));
+        f.fld(rd(b, 0x20));
+        f.fmul_m(rd(dir, 4));
+        wr::<f32>(b, 0x14, f.fstp());
+        f.fld(rd(b, 0x20));
+        f.fmul_m(rd(dir, 8));
+        wr::<f32>(b, 0x18, f.fstp());
+        f.fxch(2);
+        f.fadd_st(2);
+        wr::<f32>(b, 0x24, f.fstp());
+        let xb = rd::<u32>(b, 0x24);
+        wr::<u32>(dir, 0, xb);
+        f.fstp_st(1);
+        f.fadd_m(rd(b, 0x14));
+        wr::<f32>(b, 0x28, f.fstp());
+        f.fld(rd(b, 0x30));
+        f.fadd_m(rd(b, 0x18));
+        wr::<u32>(dir, 4, rd::<u32>(b, 0x28));
+        wr::<f32>(b, 0x2C, f.fstp());
+        wr::<u32>(dir, 8, rd::<u32>(b, 0x2C));
+        (xb & !0xFF) | 1
+    }
 }

@@ -1051,7 +1051,7 @@ pub fn process_commands_800_to_899(s: Scr, command: u32) -> i8 {
             set_velocity(obj, x, y, z);
         }
         // 0373 SET_CAMERA_BEHIND_PLAYER (0x48331B)
-        0x0373 => set_camera_directly_behind_for_follow_ped_cam_on_a_string(GPtr::from_addr(THE_CAMERA)),
+        0x0373 => set_camera_directly_behind_for_follow_ped_cam_on_a_string(GPtr::<u8>::from_addr(THE_CAMERA).into()),
         _ => {
             common_tail();
             return -1;

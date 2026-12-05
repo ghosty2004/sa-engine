@@ -5,7 +5,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GlobalDesc;
 
 use crate::{
-    cam, camcol, camctl, camera, camfx, cammodes, camproc, camtarget, camtrans, curves, handshaker, idlecam,
+    cam, common, data, rdata, camcol, camctl, camera, camfx, cammodes, camproc, camtarget, camtrans, curves, handshaker, idlecam,
     splines, statics,
 };
 
@@ -51,6 +51,9 @@ pub const MODULES: &[&[HookReg]] = &[
 
 /// Every module's globals (initial values checked against the exe image by a test).
 pub const GLOBALS: &[&[GlobalDesc]] = &[
+    common::GLOBALS,
+    data::GLOBALS,
+    rdata::GLOBALS,
     camera::GLOBALS,
     camctl::GLOBALS,
     camfx::GLOBALS,

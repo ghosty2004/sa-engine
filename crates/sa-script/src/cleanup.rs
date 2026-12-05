@@ -399,7 +399,7 @@ pub fn mission_cleanup_process(this: GPtr<u8>) {
     if keep_player == 0 {
         let focus = usize::from(r8(0xB7CD74));
         if GPtr::<u32>::from_addr(PLAYERS + focus * 0x190 + 0xB0).read() == 0 {
-            camera_restore(GPtr::from_addr(THE_CAMERA));
+            camera_restore(GPtr::<u8>::from_addr(THE_CAMERA).into());
         }
         for mask in [0xFEu8, 0xFB] {
             let d = player_data();

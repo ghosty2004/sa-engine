@@ -6,24 +6,22 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{ACTIVE_CAM, CAMS, CCAM_SIZE, g, rd, wr};
+use crate::common::{g, rd, wr};
+use crate::views::Camera;
+use sa_core::view::View;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use crate::data::{BYTE_B6EC34, STEP};
+use sa_core::timer::TIME_MS;
 
 pub use sa_core::bindings::text_get;
 pub use sa_core::bindings::hud_set_help_message;
 orig! {
-    /// `CCamera::IsItTimeForNewcam(int32 seq, int32 startTimeMs)` (0x51D770, AL)
-    pub fn is_it_time_for_newcam(this: GPtr<u8>, seq: i32, start: u32) -> u8 = thiscall 0x51D770 => crate::newcam::is_it_time_for_newcam;
-    /// `CCamera::TryToStartNewCamMode(int32 seq)` (0x51E560, AL)
-    pub fn try_to_start_new_cam_mode(this: GPtr<u8>, seq: i32) -> u8 = thiscall 0x51E560 => crate::newcam::try_to_start_new_cam_mode;
     /// "active camera under water" (0x50B830, cdecl, AL)
     pub fn active_cam_under_water() -> u8 = cdecl 0x50B830 => active_cam_under_water_port;
 }
 
 const DID_CINEMA: usize = 0xB6EC2D;
-const BYTE_B6EC34: usize = 0xB6EC34;
 const MESSAGE_COUNT: usize = 0x8CC381;
-const STEP: usize = 0x8CC471;
-const TIME_MS: usize = 0xB7CB84;
 
 /// One selector's parameters (spec table).
 struct Row {
@@ -83,7 +81,7 @@ fn seq(r: &Row, i: i32) -> i32 {
 
 /// `idx = (idx + step) % N` (signed `idiv`), `< 0` -> N - 1, `> N - 1` -> 0 (dead).
 fn next(r: &Row) -> i32 {
-    let s = i32::from(g::<i8>(STEP).read());
+    let s = i32::from(STEP.get());
     let v = s.wrapping_add(g::<i32>(r.idx).read()) % r.n;
     g::<i32>(r.idx).write(v);
     let v = if v < 0 {
@@ -103,7 +101,7 @@ fn finish(this: GPtr<u8>, idx: i32) {
 }
 
 fn obbe(this: GPtr<u8>, r: &Row) {
-    let now = || g::<u32>(TIME_MS).read();
+    let now = || TIME_MS.get();
     let mut new_cam = false;
     if g::<u8>(DID_CINEMA).read() == 0 {
         g::<i32>(r.idx).write(-1);
@@ -113,14 +111,14 @@ fn obbe(this: GPtr<u8>, r: &Row) {
             let t = text_get(GPtr::from_addr(0xC1B340), GPtr::from_addr(0x863248));
             hud_set_help_message(t, 1, 0, 0);
         }
-        g::<u8>(BYTE_B6EC34).write(1);
+        BYTE_B6EC34.set(1);
         if g::<u8>(DID_CINEMA).read() == 0 {
             new_cam = true;
         }
     }
     if !new_cam {
         new_cam = (r.under_water && active_cam_under_water() != 0)
-            || is_it_time_for_newcam(this, seq(r, g::<i32>(r.idx).read()), g::<u32>(r.last).read()) != 0;
+            || Camera::from(this).is_it_time_for_newcam(seq(r, g::<i32>(r.idx).read()), g::<u32>(r.last).read()) != 0;
     }
     if !new_cam {
         finish(this, g::<i32>(r.idx).read());
@@ -128,7 +126,7 @@ fn obbe(this: GPtr<u8>, r: &Row) {
     }
     let i = next(r);
     let mut tries = 0;
-    let mut ok = try_to_start_new_cam_mode(this, seq(r, i)) != 0;
+    let mut ok = Camera::from(this).try_to_start_new_cam_mode(seq(r, i)) != 0;
     let first = ok;
     while !ok {
         if tries > r.n {
@@ -136,13 +134,13 @@ fn obbe(this: GPtr<u8>, r: &Row) {
         }
         let i = next(r);
         tries += 1;
-        ok = try_to_start_new_cam_mode(this, seq(r, i)) != 0;
+        ok = Camera::from(this).try_to_start_new_cam_mode(seq(r, i)) != 0;
     }
     if r.car_like {
         g::<u32>(r.last).write(now());
         if tries >= r.n {
             g::<i32>(r.idx).write(r.n);
-            try_to_start_new_cam_mode(this, seq(r, r.n));
+            Camera::from(this).try_to_start_new_cam_mode(seq(r, r.n));
         }
         finish(this, g::<i32>(r.idx).read());
         return;
@@ -154,45 +152,42 @@ fn obbe(this: GPtr<u8>, r: &Row) {
         return;
     }
     g::<i32>(r.idx).write(r.n);
-    let i = isize::from(rd::<u8>(this, ACTIVE_CAM));
-    if rd::<u16>(this, CAMS + i * CCAM_SIZE + 0xC) == 0x12 {
+    if crate::common::active_cam(Camera::from(this)).mode().read() == 0x12 {
         finish(this, r.n);
         return;
     }
-    try_to_start_new_cam_mode(this, 0x1D);
+    Camera::from(this).try_to_start_new_cam_mode(0x1D);
     g::<u32>(r.last).write(now());
     finish(this, g::<i32>(r.idx).read());
 }
 
-/// `CCamera::ProcessObbeCinemaCameraCar()` (0x5267C0)
-#[hook(addr = 0x5267C0, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraCar", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
-pub fn obbe_car(this: GPtr<u8>) {
-    obbe(this, &CAR)
-}
+#[hook]
+impl Camera {
+    #[hook(addr = 0x5267C0, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraCar", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
+    pub fn process_obbe_cinema_camera_car(self) {
+        obbe(self.ptr(), &CAR)
+    }
 
-/// `CCamera::ProcessObbeCinemaCameraTrain()` (0x526950)
-#[hook(addr = 0x526950, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraTrain", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
-pub fn obbe_train(this: GPtr<u8>) {
-    obbe(this, &TRAIN)
-}
+    #[hook(addr = 0x526950, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraTrain", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
+    pub fn process_obbe_cinema_camera_train(self) {
+        obbe(self.ptr(), &TRAIN)
+    }
 
-/// `CCamera::ProcessObbeCinemaCameraHeli()` (0x526AE0)
-#[hook(addr = 0x526AE0, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraHeli", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
-pub fn obbe_heli(this: GPtr<u8>) {
-    obbe(this, &HELI)
-}
+    #[hook(addr = 0x526AE0, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraHeli", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
+    pub fn process_obbe_cinema_camera_heli(self) {
+        obbe(self.ptr(), &HELI)
+    }
 
-/// `CCamera::ProcessObbeCinemaCameraPlane()` (0x526C80; byte 0xB6EC34 is set before the message test
-/// in this copy, the same effect)
-#[hook(addr = 0x526C80, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraPlane", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
-pub fn obbe_plane(this: GPtr<u8>) {
-    obbe(this, &PLANE)
-}
+    /// Byte 0xB6EC34 is set before the message test in this copy, the same effect.
+    #[hook(addr = 0x526C80, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraPlane", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
+    pub fn process_obbe_cinema_camera_plane(self) {
+        obbe(self.ptr(), &PLANE)
+    }
 
-/// `CCamera::ProcessObbeCinemaCameraBoat()` (0x526E20)
-#[hook(addr = 0x526E20, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraBoat", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
-pub fn obbe_boat(this: GPtr<u8>) {
-    obbe(this, &BOAT)
+    #[hook(addr = 0x526E20, conv = thiscall, name = "CCamera::ProcessObbeCinemaCameraBoat", expect = "A0 2D EC B6 00 53 56 57 33 FF", this = "CCamera")]
+    pub fn process_obbe_cinema_camera_boat(self) {
+        obbe(self.ptr(), &BOAT)
+    }
 }
 
 /// This module's registrations.
@@ -203,7 +198,7 @@ pub fn obbe_boat(this: GPtr<u8>) {
        route = "L2", hazards = "uninit-locals", recs = "grove-walk",
        note = "the level local is the pushed ECX until GetWaterLevel writes it")]
 pub fn active_cam_under_water_port() -> u8 {
-    let idx = g::<u8>(0xB6F081).read();
+    let idx = CAMERA_ACTIVE_CAM.get();
     let src = GPtr::<u8>::from_addr(0xB6F338 + usize::from(idx) * 0x238);
     let z = rd::<f32>(src, 8);
     let mut level = 0f32;
@@ -216,11 +211,11 @@ pub fn active_cam_under_water_port() -> u8 {
 
 pub const HOOKS: &[HookReg] = &[
     HOOK_ACTIVE_CAM_UNDER_WATER_PORT,
-    HOOK_OBBE_CAR,
-    HOOK_OBBE_TRAIN,
-    HOOK_OBBE_HELI,
-    HOOK_OBBE_PLANE,
-    HOOK_OBBE_BOAT,
+    HOOK_CAMERA_PROCESS_OBBE_CINEMA_CAMERA_CAR,
+    HOOK_CAMERA_PROCESS_OBBE_CINEMA_CAMERA_TRAIN,
+    HOOK_CAMERA_PROCESS_OBBE_CINEMA_CAMERA_HELI,
+    HOOK_CAMERA_PROCESS_OBBE_CINEMA_CAMERA_PLANE,
+    HOOK_CAMERA_PROCESS_OBBE_CINEMA_CAMERA_BOAT,
 ];
 
 /// This module's globals (none).

@@ -395,7 +395,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
         // 02EA CLEAR_CUTSCENE (0x48078A): CCutsceneMgr::DeleteCutsceneData().
         0x02EA => delete_cutscene_data(),
         // 02EB RESTORE_CAMERA_JUMPCUT (0x48079E)
-        0x02EB => restore_with_jump_cut(GPtr::from_addr(THE_CAMERA)),
+        0x02EB => restore_with_jump_cut(GPtr::<u8>::from_addr(THE_CAMERA).into()),
         // 02EC CREATE_COLLECTABLE1 (0x4807B7): operands read only.
         0x02EC => collect(s, 3),
         // 02ED SET_COLLECTABLE1_TOTAL (0x4807CF): CWorld::Players[PlayerInFocus (u8)].m_nTotalPackages

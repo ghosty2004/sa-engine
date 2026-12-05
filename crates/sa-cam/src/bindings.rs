@@ -10,7 +10,7 @@ use sa_core::orig;
 
 orig! {
     /// `CCamera::IsSphereVisible-` (0x420C40)
-    pub fn camera_is_sphere_visible_m(cam: GPtr<u8>, c: GPtr<u8>, r: f32, m: GPtr<u8>) -> u8 = thiscall 0x420C40 => crate::camctl::is_sphere_visible_with_matrix;
+    pub fn camera_is_sphere_visible_m(this: GPtr<u8>, c: sa_core::views::Vector, r: f32, m: GPtr<u8>) -> u8 = thiscall 0x420C40 => crate::camctl::is_sphere_visible_with_matrix;
 }
 
 orig! {
@@ -25,22 +25,22 @@ orig! {
 
 orig! {
     /// `CCam::WellBufferMe` (0x509AE0)
-    pub fn cc_well_buffer_me(target: f32, value: GPtr<f32>, speed: GPtr<f32>, top: f32, step: f32, angle: u8) = cdecl 0x509AE0 => crate::cam::well_buffer_me;
+    pub fn cc_well_buffer_me(target: f32, value: GPtr<f32>, speed: GPtr<f32>, top: f32, step: f32, angle: u8) = cdecl 0x509AE0 => crate::views::Cam::well_buffer_me_port;
 }
 
 orig! {
     /// `CCam::ClipBeta` (0x509C50)
-    pub fn clip_beta(cam: GPtr<u8>) = thiscall 0x509C50 => crate::cam::clip_beta;
+    pub fn clip_beta(cam: GPtr<u8>) = thiscall 0x509C50 => crate::views::Cam::clip_beta_port;
 }
 
 orig! {
     /// `CCam::GetVectorsReadyForRW` (0x509CE0)
-    pub fn get_vectors_ready_for_rw(cam: GPtr<u8>) = thiscall 0x509CE0 => crate::cam::get_vectors_ready_for_rw;
+    pub fn get_vectors_ready_for_rw(cam: GPtr<u8>) = thiscall 0x509CE0 => crate::views::Cam::get_vectors_ready_for_rw_port;
 }
 
 orig! {
     /// `CCam::KeepTrackOfTheSpeed` (0x509DF0)
-    pub fn keep_track_of_the_speed(cam: GPtr<u8>, s: GPtr<u8>, t: GPtr<u8>, u: GPtr<u8>, a: GPtr<f32>, b: GPtr<f32>, f: GPtr<f32>) = thiscall 0x509DF0 => crate::cam::keep_track_of_the_speed;
+    pub fn keep_track_of_the_speed(cam: GPtr<u8>, s: GPtr<u8>, t: GPtr<u8>, u: GPtr<u8>, a: GPtr<f32>, b: GPtr<f32>, f: GPtr<f32>) = thiscall 0x509DF0 => crate::views::Cam::keep_track_of_the_speed_port;
 }
 
 orig! {
@@ -50,7 +50,7 @@ orig! {
 
 orig! {
     /// `CIdleCam::Reset` (0x50A160)
-    pub fn idle_cam_reset_call(this: GPtr<u8>, reset_controls: u8) = thiscall 0x50A160 => crate::idlecam::reset;
+    pub fn idle_cam_reset_call(this: GPtr<u8>, reset_controls: u8) = thiscall 0x50A160 => crate::views::IdleCam::reset_port;
 }
 
 orig! {
@@ -60,72 +60,72 @@ orig! {
 
 orig! {
     /// `CCam::Using3rdPersonMouseCam` (0x50A850)
-    pub fn cam_using_3rd_person_mouse_cam(cam: GPtr<u8>) -> u8 = thiscall 0x50A850 => crate::cam::using_3rd_person_mouse_cam;
+    pub fn cam_using_3rd_person_mouse_cam(this: crate::views::Cam) -> u8 = thiscall 0x50A850 => crate::views::Cam::using_3rd_person_mouse_cam_port;
 }
 
 orig! {
     /// `CCamera::ClearPlayerWeaponMode` (0x50AB10)
-    pub fn camera_clear_player_weapon_mode(c: GPtr<u8>) = thiscall 0x50AB10 => crate::camera::clear_player_weapon_mode;
+    pub fn camera_clear_player_weapon_mode(this: crate::views::Camera) = thiscall 0x50AB10 => crate::views::Camera::clear_player_weapon_mode_port;
 }
 
 orig! {
     /// `CCamera::FindCamFOV` (0x50AD20)
-    pub fn camera_find_cam_fov(cam: GPtr<u8>) -> sa_math::x87::X87 = reg("args = ecx") 0x50AD20 => crate::camera::find_cam_fov;
+    pub fn camera_find_cam_fov(cam: GPtr<u8>) -> sa_math::x87::X87 = reg("args = ecx") 0x50AD20 => crate::views::Camera::find_cam_fov_port;
 }
 
 orig! {
     /// `CCamera::GetArrPosForVehicleType` (0x50AF00)
-    pub fn cc_get_arr_pos(this: GPtr<u8>, kind: i32, out: GPtr<i32>) -> u8 = thiscall 0x50AF00 => crate::camctl::get_arr_pos_for_vehicle_type;
+    pub fn cc_get_arr_pos(this: GPtr<u8>, kind: i32, out: GPtr<i32>) -> u8 = thiscall 0x50AF00 => crate::views::Camera::get_arr_pos_for_vehicle_type_port;
 }
 
 orig! {
     /// `CCamera::CopyCameraMatrixToRWCam` (0x50AFA0)
-    pub fn copy_camera_matrix_to_rw_cam(this: GPtr<u8>, update: u8) = thiscall 0x50AFA0 => crate::camctl::copy_camera_matrix_to_rw_cam_port;
+    pub fn copy_camera_matrix_to_rw_cam(this: GPtr<u8>, update: u8) = thiscall 0x50AFA0 => crate::views::Camera::copy_camera_matrix_to_rw_cam_port;
 }
 
 orig! {
     /// `CCamera::Restore` (0x50B930)
-    pub fn camera_restore(cam: GPtr<u8>) = thiscall 0x50B930 => crate::camctl::restore;
+    pub fn camera_restore(this: crate::views::Camera) = thiscall 0x50B930 => crate::views::Camera::restore_port;
 }
 
 orig! {
     /// `CCamera::RestoreWithJumpCut` (0x50BAB0)
-    pub fn camera_restore_with_jump_cut(c: GPtr<u8>) = thiscall 0x50BAB0 => crate::camctl::restore_with_jump_cut;
+    pub fn camera_restore_with_jump_cut(this: crate::views::Camera) = thiscall 0x50BAB0 => crate::views::Camera::restore_with_jump_cut_port;
 }
 
 orig! {
     /// `CCamera::SetCameraDirectlyBehindForFollowPed_CamOnAString` (0x50BD40)
-    pub fn camera_set_directly_behind(cam: GPtr<u8>) = thiscall 0x50BD40 => crate::camctl::set_camera_directly_behind_for_follow_ped_cam_on_a_string;
+    pub fn camera_set_directly_behind(this: crate::views::Camera) = thiscall 0x50BD40 => crate::views::Camera::set_camera_directly_behind_for_follow_ped_cam_on_a_string_port;
 }
 
 orig! {
     /// `CCamera::SetMotionBlur` (0x50BF40)
-    pub fn camera_set_motion_blur(this: GPtr<u8>, r: i32, gr: i32, b: i32, a: i32, kind: i32) = thiscall 0x50BF40 => crate::camera::set_motion_blur;
+    pub fn camera_set_motion_blur(this: crate::views::Camera, r: i32, g: i32, b: i32, a: i32, kind: i32) = thiscall 0x50BF40 => crate::views::Camera::set_motion_blur_port;
 }
 
 orig! {
     /// `CCamera::SetZoomValueFollowPedScript` (0x50C160)
-    pub fn set_zoom_value_follow_ped_script(this: GPtr<u8>, zoom: u16) = thiscall 0x50C160 => crate::camera::set_zoom_value_follow_ped_script;
+    pub fn set_zoom_value_follow_ped_script(this: GPtr<u8>, zoom: u16) = thiscall 0x50C160 => crate::views::Camera::set_zoom_value_follow_ped_script_port;
 }
 
 orig! {
     /// `CCamera::ResetDuckingSystem` (0x50CEF0)
-    pub fn camera_reset_ducking_system(cam: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x50CEF0 => crate::camfx::reset_ducking_system;
+    pub fn camera_reset_ducking_system(cam: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x50CEF0 => crate::views::Camera::reset_ducking_system_port;
 }
 
 orig! {
     /// `CCamera::HandleCameraMotionForDucking` (0x50CFA0)
-    pub fn handle_camera_motion_for_ducking(cam: GPtr<u8>, ped: GPtr<u8>, src: GPtr<u8>, targ: GPtr<u8>, instant: u32) = thiscall 0x50CFA0 => crate::camfx::handle_camera_motion_for_ducking;
+    pub fn handle_camera_motion_for_ducking(cam: GPtr<u8>, ped: GPtr<u8>, src: GPtr<u8>, targ: GPtr<u8>, instant: u32) = thiscall 0x50CFA0 => crate::views::Camera::handle_camera_motion_for_ducking_port;
 }
 
 orig! {
     /// `CCamera::InitialiseScriptableComponents` (0x50D2D0)
-    pub fn camera_initialise_scriptable_components(cam: GPtr<u8>) = thiscall 0x50D2D0 => crate::camfx::initialise_scriptable_components;
+    pub fn camera_initialise_scriptable_components(cam: GPtr<u8>) = thiscall 0x50D2D0 => crate::views::Camera::initialise_scriptable_components_port;
 }
 
 orig! {
     /// `CHandShaker::Reset` (0x50D860)
-    pub fn hand_shaker_reset(hs: GPtr<u8>) = thiscall 0x50D860 => crate::handshaker::hand_shaker_reset;
+    pub fn hand_shaker_reset(hs: GPtr<u8>) = thiscall 0x50D860 => crate::views::HandShaker::reset_port;
 }
 
 orig! {
@@ -140,27 +140,27 @@ orig! {
 
 orig! {
     /// `CCam::Init` (0x50E490)
-    pub fn cam_init(this: GPtr<u8>) = thiscall 0x50E490 => crate::cam::cam_init;
+    pub fn cam_init(this: GPtr<u8>) = thiscall 0x50E490 => crate::views::Cam::init_port;
 }
 
 orig! {
     /// `CIdleCam::Init` (0x50E6D0)
-    pub fn idle_cam_init_call(this: GPtr<u8>) = thiscall 0x50E6D0 => crate::idlecam::idle_cam_init;
+    pub fn idle_cam_init_call(this: GPtr<u8>) = thiscall 0x50E6D0 => crate::views::IdleCam::init_port;
 }
 
 orig! {
     /// `CIdleCam::GetLookAtPositionOnTarget` (0x50EAE0)
-    pub fn get_look_at_position_on_target(this: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) = thiscall 0x50EAE0 => crate::idlecam::get_look_at_position_on_target;
+    pub fn get_look_at_position_on_target(this: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) = thiscall 0x50EAE0 => crate::views::IdleCam::get_look_at_position_on_target_port;
 }
 
 orig! {
     /// `CCam::Process_WheelCam` (0x512110)
-    pub fn cam_process_wheel_cam(c: GPtr<u8>, t: GPtr<u8>, o: u32, sv: u32, svw: u32) -> u8 = thiscall 0x512110 => crate::cammodes::process_wheel_cam;
+    pub fn cam_process_wheel_cam(c: GPtr<u8>, t: GPtr<u8>, o: u32, sv: u32, svw: u32) -> u8 = thiscall 0x512110 => crate::views::Cam::process_wheel_cam_port;
 }
 
 orig! {
     /// `CCamera::CalculateGroundHeight` (0x514B80)
-    pub fn calculate_ground_height(cam: GPtr<u8>, ty: i32) -> sa_math::x87::X87 = reg("args = ecx stack; pop") 0x514B80 => crate::camctl::calculate_ground_height_port;
+    pub fn calculate_ground_height(cam: GPtr<u8>, ty: i32) -> sa_math::x87::X87 = reg("args = ecx stack; pop") 0x514B80 => crate::views::Camera::calculate_ground_height_port;
 }
 
 orig! {
@@ -200,7 +200,7 @@ orig! {
 
 orig! {
     /// `CCamera::ImproveNearClip` (0x516B20)
-    pub fn improve_near_clip(cam: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPtr<u8>) = thiscall 0x516B20 => crate::camcol::improve_near_clip;
+    pub fn improve_near_clip(cam: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPtr<u8>) = thiscall 0x516B20 => crate::views::Camera::improve_near_clip_port;
 }
 
 orig! {
@@ -210,7 +210,7 @@ orig! {
 
 orig! {
     /// `CCamera::CameraColDetAndReact` (0x520190)
-    pub fn camera_col_det_and_react(source: GPtr<u8>, target: GPtr<u8>) -> u8 = stdcall 0x520190 => crate::camcol::camera_col_det_and_react;
+    pub fn camera_col_det_and_react(source: GPtr<u8>, target: GPtr<u8>) -> u8 = stdcall 0x520190 => crate::views::Camera::camera_col_det_and_react_port;
 }
 
 orig! {
@@ -230,7 +230,7 @@ orig! {
 
 orig! {
     /// `CCamera::DeleteCutSceneCamDataMemory` (0x5B24A0)
-    pub fn camera_delete_cut_scene_cam_data_memory(c: GPtr<u8>) = thiscall 0x5B24A0 => crate::camctl::delete_cut_scene_cam_data_memory;
+    pub fn camera_delete_cut_scene_cam_data_memory(this: crate::views::Camera) = thiscall 0x5B24A0 => crate::views::Camera::delete_cut_scene_cam_data_memory_port;
 }
 
 orig! {

@@ -25,20 +25,12 @@ use sa_world::world::common::entity_pos;
 use sa_world::world::garage_update::player_vehicle;
 use sa_world::world::ground_z_for_coord::find_roof_z_for_3d_coord;
 use sa_world::world::mvpa2::find_ground_z_for_3d_coord;
-
-use crate::camproc::{
-    cam_dw_birdy, cam_dw_cam_man, cam_dw_heli_chase, cam_dw_plane_cam1, cam_dw_plane_cam2, cam_dw_plane_cam3,
-    cam_dw_plane_spotter,
+use crate::views::{Cam, Camera};
+use sa_core::view::View;
+use crate::data::{
+    ABS_MAX_SHOT_TIME, MAX_SHOT_TIME, STEP, STICK_LATCH, THE_CAMERA_USE_NEAR_CLIP_SCRIPT, WATER_OFFSET,
+    WATER_OFFSET_BOAT,
 };
-
-/// .data: the longest shot (15000.0) and the absolute maximum (20000.0) in ms.
-const MAX_SHOT_TIME: usize = 0x8C_CDF0;
-const ABS_MAX_SHOT_TIME: usize = 0x8C_CDF8;
-/// The right-stick "released" latch (u8) and the sequence step (i8, +1 / -1) the selectors add.
-const STICK_LATCH: usize = 0x8C_CDF4;
-const STEP: usize = 0x8C_C471;
-/// `TheCamera.m_bUseNearClipScript`, written through its absolute address.
-const THE_CAMERA_USE_NEAR_CLIP_SCRIPT: usize = 0xB6_F059;
 /// `Scene.m_pRwCamera`
 const SCENE_CAMERA: usize = 0xC1_703C;
 /// `m_vecFixedModeSource` / `m_pTargetEntity` / `m_bUseNearClipScript` / `m_fNearClipScript`
@@ -51,7 +43,6 @@ const MI_SKIMMER: i16 = 0x1CC;
 const MI_RHINO: i16 = 0x1B0;
 /// `CVehicle::m_nVehicleType` (+0x590): 5 = boat.
 const VEHICLE_TYPE: isize = 0x590;
-
 
 /// `GetIsLineOfSightClear(a, b, buildings only)`.
 fn los(a: GPtr<u8>, b: GPtr<u8>) -> bool {
@@ -68,7 +59,7 @@ fn los_player_fixed(this: GPtr<u8>) -> bool {
 /// `LOS(target position, active camera source)` (cases 0 and 8).
 fn los_target_cam(this: GPtr<u8>) -> bool {
     let t = entity_pos(rd::<GPtr<u8>>(this, TARGET));
-    los(t, active_cam(this).byte_add(0x19C))
+    los(t, active_cam(Camera::from(this)).ptr().byte_add(0x19C))
 }
 
 /// `V = VectorSub(FindPlayerCoors(-1), m_vecFixedModeSource)`, with `V.z = 0` unless `keep_z`.
@@ -115,15 +106,18 @@ fn after(start: u32, ms: u32) -> bool {
     TIME_MS.get() > start.wrapping_add(ms)
 }
 
-/// `CCamera::IsItTimeForNewcam(int32 seq, uint32 startTimeMs)` (0x51D770, thiscall `ret 8`, AL = 1 to switch).
-/// The elapsed time is `fild now (unsigned fix-up) - fisub start`, compared with 20000 in the register and stored
-/// f32 for the 15000 tests. A right-stick push past 96 after a release (|x| <= 32 sets the latch) sets the step
-/// to +1 / -1 and switches. Then `switch (seq)` (table 0x51E4E8; 9..14 and > 29 keep the camera).
-#[hook(addr = 0x51D770, conv = thiscall, name = "CCamera::IsItTimeForNewcam", expect = "90 E9 EB C3 EE FF",
-       this = "CCamera", route = "L2", hazards = "none",
-       note = "CVector::Magnitude's ST0 read as f64; the right-stick test of a NaN cannot happen (an int16)")]
-pub fn is_it_time_for_newcam(this: GPtr<u8>, seq: i32, start: u32) -> u8 {
-    u8::from(time_for_newcam(this, seq, start))
+#[hook]
+impl Camera {
+    /// Thiscall `ret 8`, AL = 1 to switch. The elapsed time is `fild now (unsigned fix-up) - fisub start`,
+    /// compared with 20000 in the register and stored f32 for the 15000 tests. A right-stick push past 96
+    /// after a release (|x| <= 32 sets the latch) sets the step to +1 / -1 and switches. Then `switch
+    /// (seq)` (table 0x51E4E8; 9..14 and > 29 keep the camera).
+    #[hook(addr = 0x51D770, conv = thiscall, name = "CCamera::IsItTimeForNewcam", expect = "90 E9 EB C3 EE FF",
+           this = "CCamera", route = "L2", hazards = "none",
+           note = "CVector::Magnitude's ST0 read as f64; the right-stick test of a NaN cannot happen (an int16)")]
+    pub fn is_it_time_for_newcam(self, seq: i32, start: u32) -> u8 {
+        u8::from(time_for_newcam(self.ptr(), seq, start))
+    }
 }
 
 fn time_for_newcam(this: GPtr<u8>, seq: i32, start: u32) -> bool {
@@ -132,19 +126,19 @@ fn time_for_newcam(this: GPtr<u8>, seq: i32, start: u32) -> bool {
     }
     let el = fild_u32(TIME_MS.get()).fsub(xi(start as i32));
     let el_f = f32_of(el);
-    if gt(el, x(g::<f32>(ABS_MAX_SHOT_TIME).read())) {
+    if gt(el, x(ABS_MAX_SHOT_TIME.get())) {
         return true;
     }
     let s = f32::from(rd::<i16>(get_pad(0), 4));
     let a = x(s).fabs();
     if le_or_nan(a, x(32.0)) {
-        g::<u8>(STICK_LATCH).write(1);
-    } else if !le_or_nan(a, x(96.0)) && g::<u8>(STICK_LATCH).read() != 0 {
-        g::<i8>(STEP).write(if gt(x(s), x(0.0)) { 1 } else { -1 });
-        g::<u8>(STICK_LATCH).write(0);
+        STICK_LATCH.set(1);
+    } else if !le_or_nan(a, x(96.0)) && STICK_LATCH.get() != 0 {
+        STEP.set(if gt(x(s), x(0.0)) { 1 } else { -1 });
+        STICK_LATCH.set(0);
         return true;
     }
-    let long = || gt(x(el_f), x(g::<f32>(MAX_SHOT_TIME).read()));
+    let long = || gt(x(el_f), x(MAX_SHOT_TIME.get()));
     match seq {
         0 => {
             let v = player_vehicle();
@@ -254,7 +248,7 @@ fn time_for_newcam(this: GPtr<u8>, seq: i32, start: u32) -> bool {
         }
         20..=23 | 26..=28 => !dw_cam(this, seq),
         24 | 25 => {
-            g::<u8>(THE_CAMERA_USE_NEAR_CLIP_SCRIPT).write(0);
+            THE_CAMERA_USE_NEAR_CLIP_SCRIPT.set(0);
             true
         }
         29 => after(start, 5000),
@@ -264,23 +258,18 @@ fn time_for_newcam(this: GPtr<u8>, seq: i32, start: u32) -> bool {
 
 /// `m_aCams[m_nActiveCam].Process_DW_X(true)` for the DW sequence ids 20..23, 26..28.
 fn dw_cam(this: GPtr<u8>, seq: i32) -> bool {
-    let c = active_cam(this);
-    let f: fn(GPtr<u8>, u32) -> u8 = match seq {
-        20 => cam_dw_heli_chase,
-        21 => cam_dw_cam_man,
-        22 => cam_dw_birdy,
-        23 => cam_dw_plane_spotter,
-        26 => cam_dw_plane_cam1,
-        27 => cam_dw_plane_cam2,
-        _ => cam_dw_plane_cam3,
+    let c = active_cam(Camera::from(this));
+    let f: fn(Cam, u32) -> u8 = match seq {
+        20 => Cam::process_dw_heli_chase_cam,
+        21 => Cam::process_dw_cam_man_cam,
+        22 => Cam::process_dw_birdy_cam,
+        23 => Cam::process_dw_plane_spotter_cam,
+        26 => Cam::process_dw_plane_cam1,
+        27 => Cam::process_dw_plane_cam2,
+        _ => Cam::process_dw_plane_cam3,
     };
     f(c, 1) != 0
 }
-
-/// .data water offsets of the angled cameras: 1.0 (0x8CC8C0, copied to a local first) and -2.0 for boats
-/// (0x8CC8C4, read in place).
-const WATER_OFFSET: usize = 0x8C_C8C0;
-const WATER_OFFSET_BOAT: usize = 0x8C_C8C4;
 /// `CPools::ms_pVehiclePool`
 const VEHICLE_POOL: usize = 0xB7_4494;
 /// The wheel camera's offset in the car's frame (-1.4, -2.3, 0.3).
@@ -361,9 +350,9 @@ fn water_fix(c: &mut [f32; 3]) {
     if hit == 0 {
         return;
     }
-    let local = g::<f32>(WATER_OFFSET).read();
+    let local = WATER_OFFSET.get();
     let base = if !player_vehicle().is_null() && is_boat(player_vehicle()) {
-        g::<f32>(WATER_OFFSET_BOAT).read()
+        WATER_OFFSET_BOAT.get()
     } else {
         local
     };
@@ -553,16 +542,19 @@ fn wheel_point(v: GPtr<u8>) -> [f32; 3] {
     w
 }
 
-/// `CCamera::TryToStartNewCamMode(int32 seq)` (0x51E560, thiscall `ret 4`, AL = 1 when a camera was started).
-/// `switch (seq)` (table 0x520110; 4, 9..14 and > 29 refuse). The fixed-camera cases place the camera from the
-/// player's position and direction (with the bytes' x87 orders), check the line of sight and distances, then
-/// take control in MODE_FIXED and refuse when the camera is under water; 0 / 8 are wheel cameras, 7 a police
-/// car on a string, 20..28 the DW cameras. Case 1 computes its position before the boat test (case 2 after).
-#[hook(addr = 0x51E560, conv = thiscall, name = "CCamera::TryToStartNewCamMode", expect = "90 E9 7C 2F EE FF",
-       this = "CCamera", route = "L2", hazards = "x87-transcendental",
-       note = "FSIN / FCOS of the angled cameras; CVector::Magnitude's ST0 read as f64; FindGroundZ / FindRoofZ called as ports (ST0 kept); their found flag starts at 0 (uninitialised in the original before the first call, which always writes it)")]
-pub fn try_to_start_new_cam_mode(this: GPtr<u8>, seq: i32) -> u8 {
-    u8::from(try_start(this, seq))
+#[hook]
+impl Camera {
+    /// Thiscall `ret 4`, AL = 1 when a camera was started. `switch (seq)` (table 0x520110; 4, 9..14 and >
+    /// 29 refuse). The fixed-camera cases place the camera from the player's position and direction (with
+    /// the bytes' x87 orders), check the line of sight and distances, then take control in MODE_FIXED and
+    /// refuse when the camera is under water; 0 / 8 are wheel cameras, 7 a police car on a string, 20..28
+    /// the DW cameras. Case 1 computes its position before the boat test (case 2 after).
+    #[hook(addr = 0x51E560, conv = thiscall, name = "CCamera::TryToStartNewCamMode", expect = "90 E9 7C 2F EE FF",
+           this = "CCamera", route = "L2", hazards = "x87-transcendental",
+           note = "FSIN / FCOS of the angled cameras; CVector::Magnitude's ST0 read as f64; FindGroundZ / FindRoofZ called as ports (ST0 kept); their found flag starts at 0 (uninitialised in the original before the first call, which always writes it)")]
+    pub fn try_to_start_new_cam_mode(self, seq: i32) -> u8 {
+        u8::from(try_start(self.ptr(), seq))
+    }
 }
 
 fn try_start(this: GPtr<u8>, seq: i32) -> bool {
@@ -682,7 +674,7 @@ fn try_start(this: GPtr<u8>, seq: i32) -> bool {
             not_under_water()
         }
         24 | 25 => {
-            g::<u8>(THE_CAMERA_USE_NEAR_CLIP_SCRIPT).write(0);
+            THE_CAMERA_USE_NEAR_CLIP_SCRIPT.set(0);
             false
         }
         29 => {
@@ -729,4 +721,4 @@ fn police_cam(this: GPtr<u8>, string: bool) -> bool {
 }
 
 /// Every `#[hook]` of this module.
-pub const HOOKS: &[HookReg] = &[HOOK_IS_IT_TIME_FOR_NEWCAM, HOOK_TRY_TO_START_NEW_CAM_MODE];
+pub const HOOKS: &[HookReg] = &[HOOK_CAMERA_IS_IT_TIME_FOR_NEWCAM, HOOK_CAMERA_TRY_TO_START_NEW_CAM_MODE];

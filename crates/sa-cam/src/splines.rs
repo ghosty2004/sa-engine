@@ -50,11 +50,6 @@ const K_HALF_PI: u32 = 0x3FC9_0FDB;
 
 /// `TheCamera.m_vecCutSceneOffset`-area vector (TheCamera +0x884) the vector evaluator adds.
 const CUTSCENE_OFFSET: usize = 0xB6F8AC;
-/// `TheCamera` +0x1D (cut scene finished) / +0x33 (fly-by started) bytes `Process_FlyBy` tests.
-const CAMERA_CUTSCENE_FINISHED: usize = 0xB6F045;
-const CAMERA_FLYBY_STARTED: usize = 0xB6F05B;
-/// `TheCamera` +0x140 (position along the cut scene, 0..1).
-const CAMERA_POSITION_ALONG_SPLINE: usize = 0xB6F168;
 /// `TheCamera` +0x960..: the four spline buffers (0 FOV, 1 roll, 2 position, 3 look-at).
 const SPLINE_FOV: usize = 0xB6F988;
 const SPLINE_ROLL: usize = 0xB6F98C;
@@ -68,7 +63,6 @@ pub use sa_core::bindings::atof;
 pub use sa_core::bindings::cross_product;
 pub use sa_core::bindings::strtok;
 pub use sa_core::bindings::vector_normalise;
-pub use crate::bindings::camera_delete_cut_scene_cam_data_memory as delete_cut_scene_cam_data_memory_call;
 pub use sa_stream::bindings::load_line;
 pub use sa_core::bindings::crt_new as operator_new;
 orig! {
@@ -333,65 +327,68 @@ pub fn spline_scalar(out: GPtr<f32>, spline: GPtr<u8>, time: f32, index: GPtr<i3
     }
 }
 
-/// `CCamera::LoadPathSplines(FILESTREAM)` (0x5B24D0, thiscall, `ret 4`): frees the old buffers
-/// (`DeleteCutSceneCamDataMemory`), then reads lines with `CFileLoader::LoadLine`, skipping those starting
-/// with `#` or empty. Outside a spline (`expect header` flag, initially set) a line is a point count
-/// (`sscanf "%d"`): the next of the four buffers (+0x960..; more than four headers end the load) gets
-/// `operator new(count*16+4)` (splines 0 and 1) or `count*40+4` (2 and 3), float 0 = `(float)count`.
-/// While the count is not zero each line decrements it and every `strtok(", \t")` token is stored as
-/// `(f32)atof(token)` at the running write pointer: the token count is not checked against the
-/// allocation (original bug, kept). A line starting with `;` (count zero) arms the next header.
-#[hook(addr = 0x5B24D0, conv = thiscall, name = "CCamera::LoadPathSplines", expect = "51 53 55 56 8B F1", this = "CCamera")]
-pub fn load_path_splines(this: GPtr<u8>, file: GPtr<u8>) {
-    delete_cut_scene_cam_data_memory_call(this);
-    let mut spline_no: i32 = -1;
-    let mut expect_header = true;
-    let mut count: i32 = 0;
-    let count_ptr = GPtr::<i32>::from_raw(&mut count);
-    let mut line = load_line(file);
-    if line.is_null() {
-        return;
-    }
-    let mut slot = this.byte_add(0x95C);
-    // The original's write pointer starts as the file argument (ESI); it is only used once a header set
-    // the count, which also sets the pointer.
-    let mut wp: GPtr<u8> = GPtr::NULL;
-    loop {
-        let c = line.read();
-        if c != b'#' && c != 0 {
-            if count_ptr.read() != 0 {
-                count_ptr.write(count_ptr.read().wrapping_sub(1));
-                let mut tok = strtok(line, GPtr::from_addr(DELIMS));
-                while !tok.is_null() {
-                    wp.cast::<f32>().write(atof(tok) as f32);
-                    wp = wp.byte_add(4);
-                    tok = strtok(GPtr::NULL, GPtr::from_addr(DELIMS));
-                }
-            } else if expect_header {
-                spline_no += 1;
-                slot = slot.byte_add(4);
-                if spline_no > 3 {
-                    return;
-                }
-                sscanf_int(line, GPtr::from_addr(FMT_INT), count_ptr);
-                let n = count_ptr.read() as u32;
-                let size = if spline_no == 0 || spline_no == 1 {
-                    n.wrapping_shl(4).wrapping_add(4)
-                } else {
-                    n.wrapping_mul(40).wrapping_add(4)
-                };
-                let p = operator_new(size);
-                slot.cast::<GPtr<u8>>().write(p);
-                p.cast::<f32>().write(X87::from_i32(count_ptr.read()).to_f32());
-                wp = slot.cast::<GPtr<u8>>().read().byte_add(4);
-                expect_header = false;
-            } else if c == b';' {
-                expect_header = true;
-            }
-        }
-        line = load_line(file);
+#[hook]
+impl Camera {
+    /// Frees the old buffers (`DeleteCutSceneCamDataMemory`), then reads lines with
+    /// `CFileLoader::LoadLine`, skipping those starting with `#` or empty. Outside a spline (`expect
+    /// header` flag, initially set) a line is a point count (`sscanf "%d"`): the next of the four buffers
+    /// (+0x960..; more than four headers end the load) gets `operator new(count*16+4)` (splines 0 and 1) or
+    /// `count*40+4` (2 and 3), float 0 = `(float)count`. While the count is not zero each line decrements
+    /// it and every `strtok(", \t")` token is stored as `(f32)atof(token)` at the running write pointer:
+    /// the token count is not checked against the allocation (original bug, kept). A line starting with `;`
+    /// (count zero) arms the next header.
+    #[hook(addr = 0x5B24D0, conv = thiscall, name = "CCamera::LoadPathSplines", expect = "51 53 55 56 8B F1", this = "CCamera")]
+    pub fn load_path_splines(self, file: GPtr<u8>) {
+        self.delete_cut_scene_cam_data_memory();
+        let mut spline_no: i32 = -1;
+        let mut expect_header = true;
+        let mut count: i32 = 0;
+        let count_ptr = GPtr::<i32>::from_raw(&mut count);
+        let mut line = load_line(file);
         if line.is_null() {
             return;
+        }
+        let mut slot = self.attached_entity().ptr();
+        // The original's write pointer starts as the file argument (ESI); it is only used once a header set
+        // the count, which also sets the pointer.
+        let mut wp: GPtr<u8> = GPtr::NULL;
+        loop {
+            let c = line.read();
+            if c != b'#' && c != 0 {
+                if count_ptr.read() != 0 {
+                    count_ptr.write(count_ptr.read().wrapping_sub(1));
+                    let mut tok = strtok(line, GPtr::from_addr(DELIMS));
+                    while !tok.is_null() {
+                        wp.cast::<f32>().write(atof(tok) as f32);
+                        wp = wp.byte_add(4);
+                        tok = strtok(GPtr::NULL, GPtr::from_addr(DELIMS));
+                    }
+                } else if expect_header {
+                    spline_no += 1;
+                    slot = slot.byte_add(4);
+                    if spline_no > 3 {
+                        return;
+                    }
+                    sscanf_int(line, GPtr::from_addr(FMT_INT), count_ptr);
+                    let n = count_ptr.read() as u32;
+                    let size = if spline_no == 0 || spline_no == 1 {
+                        n.wrapping_shl(4).wrapping_add(4)
+                    } else {
+                        n.wrapping_mul(40).wrapping_add(4)
+                    };
+                    let p = operator_new(size);
+                    slot.cast::<GPtr<u8>>().write(p);
+                    p.cast::<f32>().write(X87::from_i32(count_ptr.read()).to_f32());
+                    wp = slot.cast::<GPtr<u8>>().read().byte_add(4);
+                    expect_header = false;
+                } else if c == b';' {
+                    expect_header = true;
+                }
+            }
+            line = load_line(file);
+            if line.is_null() {
+                return;
+            }
         }
     }
 }
@@ -427,142 +424,137 @@ fn roll_up(this: GPtr<u8>, roll: f32) {
 }
 
 use sa_core::field::grp as spline_at;
+use crate::views::{Cam, Camera};
+use sa_core::view::View;
+use crate::data::{CAMERA_CUTSCENE_FINISHED, CAMERA_FLYBY_STARTED, CAMERA_POSITION_ALONG_SPLINE};
 
-/// `CCam::Process_FlyBy(const CVector&, float, float, float)` (0x5B25F0, thiscall, `ret 0x10`; the
-/// arguments are unused). Nothing when the cut scene finished (TheCamera +0x1D). Up = (0, 0, 1). The
-/// first frame (TheCamera +0x33 clear) zeroes the timer +0x90, sets the finish time +0x10 =
-/// `_ftol2(pos[10n-9] * 1000)`, the indices (roll / FOV 5, position / look-at 11), the flag, and both
-/// FOV statics from `fov[2]`; later frames add `TimeStepNonClipped * 0.02 * 1000` to +0x90. With
-/// `t = (f32)(u32)_ftol2(+0x90)` against `(u32)+0x10` (`fild` + 2^32 fix-ups): before the end,
-/// TheCamera +0x140 = `t / finish`, each spline's index advances ([`advance`]) and the evaluators give
-/// the source (+0x19C), the look-at point (into +0x190), the roll and the FOV static; at or after the
-/// end the indices are set to the last segment, the same four calls run, +0x140 = 1.0 and the indices
-/// are zeroed. Then +0x148 = look-at point, front (+0x190) = normalised `look-at - source`, up =
-/// normalised `front x (up x front)` (`CrossProduct` into a stack temporary), FOV +0xB4 = the static.
-#[hook(addr = 0x5B25F0, conv = thiscall, name = "CCam::Process_FlyBy", expect = "83 EC 24 A0 45 F0 B6 00", this = "CCam")]
-pub fn process_fly_by(
-    this: GPtr<u8>,
-    _target: GPtr<u8>,
-    _orientation: f32,
-    _speed_var: f32,
-    _target_speed_var: f32,
-) {
-    if g::<u8>(CAMERA_CUTSCENE_FINISHED).read() != 0 {
-        return;
-    }
-    let up = this.byte_add(0x1B4);
-    wr::<u32>(up, 0, 0);
-    wr::<u32>(up, 4, 0);
-    wr::<u32>(up, 8, 0x3F80_0000);
-    let pos_idx = if g::<u8>(CAMERA_FLYBY_STARTED).read() == 0 {
-        wr::<u32>(this, 0x90, 0);
-        let sp = spline_at(SPLINE_POS);
-        let n = ftol32(x(el(sp, 0)));
-        wr::<i32>(
-            this,
-            0x10,
-            ftol32(x(el(sp, n.wrapping_mul(10).wrapping_sub(9))).fmul_m(k(K_1000))),
-        );
-        FLYBY_IDX_ROLL.set(5);
-        FLYBY_IDX_FOV.set(5);
-        let fov = spline_at(SPLINE_FOV);
-        g::<u8>(CAMERA_FLYBY_STARTED).write(1);
-        FLYBY_IDX_POS.set(11);
-        FLYBY_IDX_LOOK.set(11);
-        let v = q(el(fov, 2));
-        FLYBY_FOV2.set(v);
-        FLYBY_FOV.set(v);
-        11
-    } else {
-        let t = x(TIME_STEP_NON_CLIPPED.get())
-            .fmul_m(k(K_0_02))
-            .fmul_m(k(K_1000))
-            .fadd_m(rd::<f32>(this, 0x90));
-        wr::<f32>(this, 0x90, t.to_f32());
-        FLYBY_IDX_POS.get()
-    };
-    let ti = ftol32(x(rd::<f32>(this, 0x90)));
-    let mut tv = X87::from_i32(ti);
-    if ti < 0 {
-        tv = tv.fadd_m(k(K_2P32));
-    }
-    let t = tv.to_f32();
-    let fi = rd::<i32>(this, 0x10);
-    let mut finish = X87::from_i32(fi);
-    if fi < 0 {
-        finish = finish.fadd_m(k(K_2P32));
-    }
-    let source = this.byte_add(0x19C);
-    let front = this.byte_add(0x190);
-    let mut roll: f32 = 0.0;
-    let roll_ptr = GPtr::<f32>::from_raw(&mut roll);
-    if !jp(x(t), finish, 0x05) {
-        let sp = spline_at(SPLINE_POS);
-        g::<f32>(CAMERA_POSITION_ALONG_SPLINE).write(x(t).fdiv(finish).to_f32());
-        advance(sp, &FLYBY_IDX_POS, pos_idx, 10, t);
-        spline_vector_call(source, sp, t, FLYBY_IDX_POS.ptr());
-        let sl = spline_at(SPLINE_LOOK);
-        advance(sl, &FLYBY_IDX_LOOK, FLYBY_IDX_LOOK.get(), 10, t);
-        spline_vector_call(front, sl, t, FLYBY_IDX_LOOK.ptr());
-        let sr = spline_at(SPLINE_ROLL);
-        advance(sr, &FLYBY_IDX_ROLL, FLYBY_IDX_ROLL.get(), 4, t);
-        spline_scalar_call(roll_ptr, sr, t, FLYBY_IDX_ROLL.ptr());
-        roll_up(this, roll_ptr.read());
-        let sf = spline_at(SPLINE_FOV);
-        advance(sf, &FLYBY_IDX_FOV, FLYBY_IDX_FOV.get(), 4, t);
-        spline_scalar_call(FLYBY_FOV.ptr(), sf, t, FLYBY_IDX_FOV.ptr());
-    } else {
-        let sp = spline_at(SPLINE_POS);
-        let last10 = |s: GPtr<u8>| {
-            ftol32(x(el(s, 0)))
-                .wrapping_sub(1)
-                .wrapping_mul(10)
-                .wrapping_add(1)
+#[hook]
+impl Cam {
+    /// Thiscall, `ret 0x10`; the arguments are unused. Nothing when the cut scene finished (TheCamera
+    /// +0x1D). Up = (0, 0, 1). The first frame (TheCamera +0x33 clear) zeroes the timer +0x90, sets the
+    /// finish time +0x10 = `_ftol2(pos[10n-9] * 1000)`, the indices (roll / FOV 5, position / look-at 11),
+    /// the flag, and both FOV statics from `fov[2]`; later frames add `TimeStepNonClipped * 0.02 * 1000` to
+    /// +0x90. With `t = (f32)(u32)_ftol2(+0x90)` against `(u32)+0x10` (`fild` + 2^32 fix-ups): before the
+    /// end, TheCamera +0x140 = `t / finish`, each spline's index advances ([`advance`]) and the evaluators
+    /// give the source (+0x19C), the look-at point (into +0x190), the roll and the FOV static; at or after
+    /// the end the indices are set to the last segment, the same four calls run, +0x140 = 1.0 and the
+    /// indices are zeroed. Then +0x148 = look-at point, front (+0x190) = normalised `look-at - source`, up
+    /// = normalised `front x (up x front)` (`CrossProduct` into a stack temporary), FOV +0xB4 = the static.
+    #[hook(addr = 0x5B25F0, conv = thiscall, name = "CCam::Process_FlyBy", expect = "83 EC 24 A0 45 F0 B6 00", this = "CCam")]
+    pub fn process_fly_by(self, _target: GPtr<u8>, _orientation: f32, _speed_var: f32, _target_speed_var: f32) {
+        if CAMERA_CUTSCENE_FINISHED.get() != 0 {
+            return;
+        }
+        let up = self.up();
+        up.x().write(0.0);
+        up.y().write(0.0);
+        up.z().write(f32::from_bits(0x3F80_0000));
+        let pos_idx = if CAMERA_FLYBY_STARTED.get() == 0 {
+            self.time_elapsed_float().write(0.0);
+            let sp = spline_at(SPLINE_POS);
+            let n = ftol32(x(el(sp, 0)));
+            self.finish_time().write(ftol32(x(el(sp, n.wrapping_mul(10).wrapping_sub(9))).fmul_m(k(K_1000))) as u32);
+            FLYBY_IDX_ROLL.set(5);
+            FLYBY_IDX_FOV.set(5);
+            let fov = spline_at(SPLINE_FOV);
+            CAMERA_FLYBY_STARTED.set(1);
+            FLYBY_IDX_POS.set(11);
+            FLYBY_IDX_LOOK.set(11);
+            let v = q(el(fov, 2));
+            FLYBY_FOV2.set(v);
+            FLYBY_FOV.set(v);
+            11
+        } else {
+            let t = x(TIME_STEP_NON_CLIPPED.get())
+                .fmul_m(k(K_0_02))
+                .fmul_m(k(K_1000))
+                .fadd_m(self.time_elapsed_float().read());
+            self.time_elapsed_float().write(t.to_f32());
+            FLYBY_IDX_POS.get()
         };
-        let last4 = |s: GPtr<u8>| ftol32(x(el(s, 0))).wrapping_mul(4).wrapping_sub(3);
-        FLYBY_IDX_POS.set(last10(sp));
-        FLYBY_IDX_LOOK.set(last10(spline_at(SPLINE_LOOK)));
-        FLYBY_IDX_ROLL.set(last4(spline_at(SPLINE_ROLL)));
-        FLYBY_IDX_FOV.set(last4(spline_at(SPLINE_FOV)));
-        spline_vector_call(source, sp, t, FLYBY_IDX_POS.ptr());
-        spline_vector_call(front, spline_at(SPLINE_LOOK), t, FLYBY_IDX_LOOK.ptr());
-        spline_scalar_call(roll_ptr, spline_at(SPLINE_ROLL), t, FLYBY_IDX_ROLL.ptr());
-        roll_up(this, roll_ptr.read());
-        spline_scalar_call(FLYBY_FOV.ptr(), spline_at(SPLINE_FOV), t, FLYBY_IDX_FOV.ptr());
-        g::<u32>(CAMERA_POSITION_ALONG_SPLINE).write(0x3F80_0000);
-        FLYBY_IDX_POS.set(0);
-        FLYBY_IDX_LOOK.set(0);
-        FLYBY_IDX_ROLL.set(0);
-        FLYBY_IDX_FOV.set(0);
+        let ti = ftol32(x(self.time_elapsed_float().read()));
+        let mut tv = X87::from_i32(ti);
+        if ti < 0 {
+            tv = tv.fadd_m(k(K_2P32));
+        }
+        let t = tv.to_f32();
+        let fi = self.finish_time().read() as i32;
+        let mut finish = X87::from_i32(fi);
+        if fi < 0 {
+            finish = finish.fadd_m(k(K_2P32));
+        }
+        let source = self.source();
+        let front = self.front();
+        let mut roll: f32 = 0.0;
+        let roll_ptr = GPtr::<f32>::from_raw(&mut roll);
+        if !jp(x(t), finish, 0x05) {
+            let sp = spline_at(SPLINE_POS);
+            CAMERA_POSITION_ALONG_SPLINE.set(x(t).fdiv(finish).to_f32());
+            advance(sp, &FLYBY_IDX_POS, pos_idx, 10, t);
+            spline_vector_call(source.ptr(), sp, t, FLYBY_IDX_POS.ptr());
+            let sl = spline_at(SPLINE_LOOK);
+            advance(sl, &FLYBY_IDX_LOOK, FLYBY_IDX_LOOK.get(), 10, t);
+            spline_vector_call(front.ptr(), sl, t, FLYBY_IDX_LOOK.ptr());
+            let sr = spline_at(SPLINE_ROLL);
+            advance(sr, &FLYBY_IDX_ROLL, FLYBY_IDX_ROLL.get(), 4, t);
+            spline_scalar_call(roll_ptr, sr, t, FLYBY_IDX_ROLL.ptr());
+            roll_up(self.ptr(), roll_ptr.read());
+            let sf = spline_at(SPLINE_FOV);
+            advance(sf, &FLYBY_IDX_FOV, FLYBY_IDX_FOV.get(), 4, t);
+            spline_scalar_call(FLYBY_FOV.ptr(), sf, t, FLYBY_IDX_FOV.ptr());
+        } else {
+            let sp = spline_at(SPLINE_POS);
+            let last10 = |s: GPtr<u8>| {
+                ftol32(x(el(s, 0)))
+                    .wrapping_sub(1)
+                    .wrapping_mul(10)
+                    .wrapping_add(1)
+            };
+            let last4 = |s: GPtr<u8>| ftol32(x(el(s, 0))).wrapping_mul(4).wrapping_sub(3);
+            FLYBY_IDX_POS.set(last10(sp));
+            FLYBY_IDX_LOOK.set(last10(spline_at(SPLINE_LOOK)));
+            FLYBY_IDX_ROLL.set(last4(spline_at(SPLINE_ROLL)));
+            FLYBY_IDX_FOV.set(last4(spline_at(SPLINE_FOV)));
+            spline_vector_call(source.ptr(), sp, t, FLYBY_IDX_POS.ptr());
+            spline_vector_call(front.ptr(), spline_at(SPLINE_LOOK), t, FLYBY_IDX_LOOK.ptr());
+            spline_scalar_call(roll_ptr, spline_at(SPLINE_ROLL), t, FLYBY_IDX_ROLL.ptr());
+            roll_up(self.ptr(), roll_ptr.read());
+            spline_scalar_call(FLYBY_FOV.ptr(), spline_at(SPLINE_FOV), t, FLYBY_IDX_FOV.ptr());
+            CAMERA_POSITION_ALONG_SPLINE.ptr().cast::<u32>().write(0x3F80_0000);
+            FLYBY_IDX_POS.set(0);
+            FLYBY_IDX_LOOK.set(0);
+            FLYBY_IDX_ROLL.set(0);
+            FLYBY_IDX_FOV.set(0);
+        }
+        for o in [0, 4, 8] {
+            wr::<u32>(self.ptr(), 0x148 + o, rd::<u32>(front.ptr(), o));
+        }
+        let d = [0, 4, 8].map(|o| x(rd::<f32>(front.ptr(), o)).fsub_m(rd::<f32>(source.ptr(), o)).to_f32());
+        for (j, v) in d.iter().enumerate() {
+            wr::<f32>(front.ptr(), j as isize * 4, *v);
+        }
+        vector_normalise(front.ptr().cast::<[f32;3]>());
+        let mut tmp = [0u32; 3];
+        let mut right = [0u32; 3];
+        let tp = GPtr::<u32>::from_raw(tmp.as_mut_ptr()).cast::<u8>();
+        let rp = GPtr::<u32>::from_raw(right.as_mut_ptr()).cast::<u8>();
+        let r = cross_product(tp, up.into(), front.into());
+        for o in [0, 4, 8] {
+            wr::<u32>(rp, o, rd::<u32>(r, o));
+        }
+        let r = cross_product(tp, front.ptr(), rp);
+        for o in [0, 4, 8] {
+            wr::<u32>(up.ptr(), o, rd::<u32>(r, o));
+        }
+        vector_normalise(up.ptr().cast::<[f32;3]>());
+        self.fov().write(f32::from_bits(FLYBY_FOV.ptr().cast::<u32>().read()));
     }
-    for o in [0, 4, 8] {
-        wr::<u32>(this, 0x148 + o, rd::<u32>(front, o));
-    }
-    let d = [0, 4, 8].map(|o| x(rd::<f32>(front, o)).fsub_m(rd::<f32>(source, o)).to_f32());
-    for (j, v) in d.iter().enumerate() {
-        wr::<f32>(front, j as isize * 4, *v);
-    }
-    vector_normalise(front.cast::<[f32;3]>());
-    let mut tmp = [0u32; 3];
-    let mut right = [0u32; 3];
-    let tp = GPtr::<u32>::from_raw(tmp.as_mut_ptr()).cast::<u8>();
-    let rp = GPtr::<u32>::from_raw(right.as_mut_ptr()).cast::<u8>();
-    let r = cross_product(tp, up, front);
-    for o in [0, 4, 8] {
-        wr::<u32>(rp, o, rd::<u32>(r, o));
-    }
-    let r = cross_product(tp, front, rp);
-    for o in [0, 4, 8] {
-        wr::<u32>(up, o, rd::<u32>(r, o));
-    }
-    vector_normalise(up.cast::<[f32;3]>());
-    wr::<u32>(this, 0xB4, FLYBY_FOV.ptr().cast::<u32>().read());
 }
 
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[
     HOOK_SPLINE_VECTOR,
     HOOK_SPLINE_SCALAR,
-    HOOK_LOAD_PATH_SPLINES,
-    HOOK_PROCESS_FLY_BY,
+    HOOK_CAMERA_LOAD_PATH_SPLINES,
+    HOOK_CAM_PROCESS_FLY_BY,
 ];

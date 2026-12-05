@@ -33,7 +33,6 @@ sa_core::globals! {
 
 /// `TheCamera.m_pTargetEntity`; the start time 0xB6EC60 (f32, catalogue "s_ExitCam+4").
 const CAMERA_TARGET_ENTITY: usize = 0xB6F980;
-const ARREST_START_TIME: usize = 0xB6EC60;
 /// 1/32767 (0x858C7C), 0.65 (0x858F50), 1.0, 0.0, 2^32 (0x858C54), -0.7071 (0x8631E8), 1.4142271
 /// (0x8631E4), 5.0 (0x858C80).
 const K_RAND: u32 = 0x3800_0100;
@@ -70,141 +69,148 @@ use sa_core::field::rd32 as mu;
 use sa_core::field::wr32 as stu;
 
 use sa_world::world::common::entity_pos as pos_of;
+use crate::views::Cam;
+use sa_core::views::Vector;
+use sa_core::view::View;
+use crate::data::{MINUS_ZERO_POINT_ZERO_SIX, ONE_THOUSAND, START_TIME};
 
-/// `FUN_00512ef0(CPed* ped, bool check)` (0x512EF0, thiscall on a CCam, `ret 8`, AL): the arrest
-/// camera looking from the target ped's position at the cop's head (bone 5) lowered by `0.5 * t`.
-/// With `check`, a random `rand() / 32767 > 0.65` (site 0x512F04) fails first. The target must be a
-/// ped and `ped` set. `t = (((float)(uint32)now - [0xB6EC60]) - [0xB70024]) / [0x8CCCB0]` clamped to
-/// [0, 1] with the toggle byte 0xB70020 (1 below 1.0, flipped at 1.0 and above, 1 below 0). Source =
-/// target position + (0, 0, -0.5), FOV 100, front / up from the source to the head point; with
-/// `check` the line of sight must be clear (buildings, vehicles, objects, camera-ignore) or it fails
-/// with everything already written, and a blocked second test (buildings, objects) restores the old
-/// source. Clears the target's visible flag (+0x1C bit 0x80); returns 1.
-#[hook(addr = 0x512EF0, conv = thiscall, name = "FUN_00512ef0", expect = "8A 44 24 08 83 EC 34", this = "CCam")]
-pub fn arrest_cam_head_view(this: GPtr<u8>, ped: GPtr<u8>, check: u32) -> u8 {
-    let check = check as u8 != 0;
-    if check {
-        let r = sa_core::orig::at_site(0x512F04, sa_core::crt::rand);
-        let v = X87::from_i32(r).fmul_m(k(K_RAND));
-        if !v.fcom(x(k(K_0_65))).test_any(0x41) {
-            return 0;
-        }
-    }
-    let tgt = g::<GPtr<u8>>(CAMERA_TARGET_ENTITY).read();
-    if rd::<u8>(tgt, 0x36) & 7 != 3 || ped.is_null() {
-        return 0;
-    }
-    let mut f = Fpu::new();
-    let now = TIME_MS.get();
-    f.fild(now as i32);
-    if (now as i32) < 0 {
-        f.fadd_m(k(K_2P32));
-    }
-    f.fsub_m(g::<f32>(ARREST_START_TIME).read());
-    f.fsub_m(ARREST_HEAD_T0.get());
-    f.fdiv_m(g::<f32>(0x8CCCB0).read());
-    let mut t = f.fst();
-    f.fcomp_m(k(K_ONE));
-    let toggle = if !f.jne(0x41) {
-        t = k(K_ONE);
-        true
-    } else {
-        f.fld(t);
-        f.fcomp_m(k(K_ZERO));
-        if !f.jp(0x05) {
-            t = 0.0;
-            false
-        } else {
-            f.fld(t);
-            f.fcomp_m(k(K_ONE));
-            !f.jne(0x01)
-        }
-    };
-    if toggle {
-        let was = ARREST_HEAD_TOGGLE.get();
-        ARREST_HEAD_TOGGLE.set(0);
-        if was == 0 {
-            ARREST_HEAD_TOGGLE.set(1);
-        }
-    } else {
-        ARREST_HEAD_TOGGLE.set(1);
-    }
-    let mut guard = ARREST_HEAD_GUARD.get();
-    if guard & 1 == 0 {
-        guard |= 1;
-        ARREST_HEAD_GUARD.set(guard);
-        ARREST_HEAD_ZERO.set([0; 3]);
-    }
-    if guard & 2 == 0 {
-        ARREST_HEAD_GUARD.set(guard | 2);
-        ARREST_HEAD_OFFSET.set([0, 0, 0xBF00_0000]);
-    }
-    let mut fr = Frame([0; 0x20]);
-    let b = fr.b();
-    let src = this.byte_add(0x19C);
-    stu(b, 0x2C, rd::<u32>(src, 0));
-    stu(b, 0x34, rd::<u32>(src, 8));
-    stu(b, 0x30, rd::<u32>(src, 4));
-    let p = pos_of(tgt);
-    for o in [0, 4, 8] {
-        wr::<u32>(src, o, rd::<u32>(p, o));
-    }
-    wr::<u32>(this, 0xB4, 0x42C8_0000);
-    let h = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(ped, 0x18));
-    let idx = rp_hanim_id_get_index(h, 5);
-    let head = rp_hanim_hierarchy_get_matrix_array(h)
-        .byte_add(((idx as u32) << 6).wrapping_add(0x30) as i32 as isize);
-    f.fld(g::<f32>(0x8CCCAC).read());
-    stu(b, 0x14, rd::<u32>(head, 0));
-    stu(b, 0x18, rd::<u32>(head, 4));
-    stu(b, 0x1C, rd::<u32>(head, 8));
-    f.fadd_m(m(b, 0x1C));
-    f.fld(g::<f32>(0x8CCCA8).read());
-    f.fmul_m(t);
-    f.fsubp(1);
-    st(b, 0x1C, f.fstp());
-    let off = ARREST_HEAD_OFFSET.ptr().cast::<u8>();
-    for o in [0, 4, 8] {
-        f.fld(rd::<f32>(off, o));
-        f.fadd_m(rd::<f32>(src, o));
-        wr::<f32>(src, o, f.fstp());
-    }
-    let front = this.byte_add(0x190);
-    for (i, o) in [0x20, 0x24, 0x28].into_iter().enumerate() {
-        f.fld(m(b, 0x14 + 4 * i as isize));
-        f.fsub_m(rd::<f32>(src, 4 * i as isize));
-        st(b, o, f.fstp());
-    }
-    for (i, o) in [0x20, 0x24, 0x28].into_iter().enumerate() {
-        wr::<u32>(front, 4 * i as isize, mu(b, o));
-    }
-    vector_normalise(front.cast::<[f32;3]>());
-    let up = this.byte_add(0x1B4);
-    stu(b, 0x20, 0);
-    wr::<u32>(up, 0, 0);
-    stu(b, 0x24, 0);
-    wr::<u32>(up, 4, 0);
-    stu(b, 0x28, K_ONE);
-    wr::<u32>(up, 8, K_ONE);
-    cross_product(b.byte_add(0x38), front, up);
-    vector_normalise(GPtr::<u8>::cast::<[f32;3]>(b.byte_add(0x38)));
-    let o = cross_product(b.byte_add(0x20), b.byte_add(0x38), front);
-    for i in [0, 4, 8] {
-        wr::<u32>(up, i, rd::<u32>(o, i));
-    }
-    if check {
-        if get_is_line_of_sight_clear(src, b.byte_add(0x14), 1, 1, 0, 1, 0, 0, 1) == 0 {
-            return 0;
-        }
-        if get_is_line_of_sight_clear(src, b.byte_add(0x14), 1, 0, 0, 1, 0, 0, 0) == 0 {
-            for (i, o) in [0x2C, 0x30, 0x34].into_iter().enumerate() {
-                wr::<u32>(src, 4 * i as isize, mu(b, o));
+#[hook]
+impl Cam {
+    /// Thiscall on a CCam, `ret 8`, AL. The arrest camera looking from the target ped's position at the
+    /// cop's head (bone 5) lowered by `0.5 * t`. With `check`, a random `rand() / 32767 > 0.65` (site
+    /// 0x512F04) fails first. The target must be a ped and `ped` set. `t = (((float)(uint32)now -
+    /// [0xB6EC60]) - [0xB70024]) / [0x8CCCB0]` clamped to [0, 1] with the toggle byte 0xB70020 (1 below
+    /// 1.0, flipped at 1.0 and above, 1 below 0). Source = target position + (0, 0, -0.5), FOV 100, front /
+    /// up from the source to the head point; with `check` the line of sight must be clear (buildings,
+    /// vehicles, objects, camera-ignore) or it fails with everything already written, and a blocked second
+    /// test (buildings, objects) restores the old source. Clears the target's visible flag (+0x1C bit
+    /// 0x80); returns 1.
+    #[hook(addr = 0x512EF0, conv = thiscall, name = "FUN_00512ef0", expect = "8A 44 24 08 83 EC 34", this = "CCam")]
+    pub fn arrest_cam_head_view(self, ped: GPtr<u8>, check: u32) -> u8 {
+        let check = check as u8 != 0;
+        if check {
+            let r = sa_core::orig::at_site(0x512F04, sa_core::crt::rand);
+            let v = X87::from_i32(r).fmul_m(k(K_RAND));
+            if !v.fcom(x(k(K_0_65))).test_any(0x41) {
+                return 0;
             }
         }
+        let tgt = g::<GPtr<u8>>(CAMERA_TARGET_ENTITY).read();
+        if rd::<u8>(tgt, 0x36) & 7 != 3 || ped.is_null() {
+            return 0;
+        }
+        let mut f = Fpu::new();
+        let now = TIME_MS.get();
+        f.fild(now as i32);
+        if (now as i32) < 0 {
+            f.fadd_m(k(K_2P32));
+        }
+        f.fsub_m(START_TIME.get());
+        f.fsub_m(ARREST_HEAD_T0.get());
+        f.fdiv_m(ONE_THOUSAND.get());
+        let mut t = f.fst();
+        f.fcomp_m(k(K_ONE));
+        let toggle = if !f.jne(0x41) {
+            t = k(K_ONE);
+            true
+        } else {
+            f.fld(t);
+            f.fcomp_m(k(K_ZERO));
+            if !f.jp(0x05) {
+                t = 0.0;
+                false
+            } else {
+                f.fld(t);
+                f.fcomp_m(k(K_ONE));
+                !f.jne(0x01)
+            }
+        };
+        if toggle {
+            let was = ARREST_HEAD_TOGGLE.get();
+            ARREST_HEAD_TOGGLE.set(0);
+            if was == 0 {
+                ARREST_HEAD_TOGGLE.set(1);
+            }
+        } else {
+            ARREST_HEAD_TOGGLE.set(1);
+        }
+        let mut guard = ARREST_HEAD_GUARD.get();
+        if guard & 1 == 0 {
+            guard |= 1;
+            ARREST_HEAD_GUARD.set(guard);
+            ARREST_HEAD_ZERO.set([0; 3]);
+        }
+        if guard & 2 == 0 {
+            ARREST_HEAD_GUARD.set(guard | 2);
+            ARREST_HEAD_OFFSET.set([0, 0, 0xBF00_0000]);
+        }
+        let mut fr = Frame([0; 0x20]);
+        let b = fr.b();
+        let src = self.source();
+        stu(b, 0x2C, src.x().read().to_bits());
+        stu(b, 0x34, src.z().read().to_bits());
+        stu(b, 0x30, src.y().read().to_bits());
+        let p = pos_of(tgt);
+        for o in [0, 4, 8] {
+            wr::<u32>(src.ptr(), o, rd::<u32>(p, o));
+        }
+        self.fov().write(f32::from_bits(0x42C8_0000));
+        let h = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(ped, 0x18));
+        let idx = rp_hanim_id_get_index(h, 5);
+        let head = rp_hanim_hierarchy_get_matrix_array(h)
+            .byte_add(((idx as u32) << 6).wrapping_add(0x30) as i32 as isize);
+        f.fld(MINUS_ZERO_POINT_ZERO_SIX.get());
+        stu(b, 0x14, rd::<u32>(head, 0));
+        stu(b, 0x18, rd::<u32>(head, 4));
+        stu(b, 0x1C, rd::<u32>(head, 8));
+        f.fadd_m(m(b, 0x1C));
+        f.fld(g::<f32>(0x8CCCA8).read());
+        f.fmul_m(t);
+        f.fsubp(1);
+        st(b, 0x1C, f.fstp());
+        let off = ARREST_HEAD_OFFSET.ptr().cast::<u8>();
+        for o in [0, 4, 8] {
+            f.fld(rd::<f32>(off, o));
+            f.fadd_m(rd::<f32>(src.ptr(), o));
+            wr::<f32>(src.ptr(), o, f.fstp());
+        }
+        let front = self.front();
+        for (i, o) in [0x20, 0x24, 0x28].into_iter().enumerate() {
+            f.fld(m(b, 0x14 + 4 * i as isize));
+            f.fsub_m(rd::<f32>(src.ptr(), 4 * i as isize));
+            st(b, o, f.fstp());
+        }
+        for (i, o) in [0x20, 0x24, 0x28].into_iter().enumerate() {
+            wr::<u32>(front.ptr(), 4 * i as isize, mu(b, o));
+        }
+        vector_normalise(front.ptr().cast::<[f32;3]>());
+        let up = self.up();
+        stu(b, 0x20, 0);
+        up.x().write(0.0);
+        stu(b, 0x24, 0);
+        up.y().write(0.0);
+        stu(b, 0x28, K_ONE);
+        up.z().write(f32::from_bits(K_ONE));
+        cross_product(b.byte_add(0x38), front.into(), up.into());
+        vector_normalise(GPtr::<u8>::cast::<[f32;3]>(b.byte_add(0x38)));
+        let o = cross_product(b.byte_add(0x20), b.byte_add(0x38), front.ptr());
+        for i in [0, 4, 8] {
+            wr::<u32>(up.ptr(), i, rd::<u32>(o, i));
+        }
+        if check {
+            if get_is_line_of_sight_clear(src.ptr(), b.byte_add(0x14), 1, 1, 0, 1, 0, 0, 1) == 0 {
+                return 0;
+            }
+            if get_is_line_of_sight_clear(src.ptr(), b.byte_add(0x14), 1, 0, 0, 1, 0, 0, 0) == 0 {
+                for (i, o) in [0x2C, 0x30, 0x34].into_iter().enumerate() {
+                    wr::<u32>(src.ptr(), 4 * i as isize, mu(b, o));
+                }
+            }
+        }
+        let tgt = g::<GPtr<u8>>(CAMERA_TARGET_ENTITY).read();
+        wr::<u32>(tgt, 0x1C, rd::<u32>(tgt, 0x1C) & 0xFFFF_FF7F);
+        1
     }
-    let tgt = g::<GPtr<u8>>(CAMERA_TARGET_ENTITY).read();
-    wr::<u32>(tgt, 0x1C, rd::<u32>(tgt, 0x1C) & 0xFFFF_FF7F);
-    1
 }
 
 /// `FUN_00515d80(void* guard, CEntity* ent, const CVector* target, CVector* out)` (0x515D80, `ret
@@ -219,7 +225,7 @@ pub fn arrest_cam_source_from(
     guard: GPtr<u8>,
     ent: GPtr<u8>,
     target: GPtr<u8>,
-    out: GPtr<u8>,
+    out: Vector,
 ) -> u8 {
     if guard.is_null() || ent.is_null() {
         return 0;
@@ -227,8 +233,8 @@ pub fn arrest_cam_source_from(
     let mut fr = Frame([0; 0x20]);
     let b = fr.b();
     let kd = |a: usize| g::<f32>(a).read();
-    let p = pos_of(ent);
-    let (px, py, pz) = (rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8));
+    let p = Vector::from(pos_of(ent));
+    let (px, py, pz) = (p.x().read().to_bits(), p.y().read().to_bits(), p.z().read().to_bits());
     let mut f = Fpu::new();
     f.fld(rd::<f32>(target, 0));
     stu(b, 0x10, px);
@@ -368,11 +374,11 @@ pub fn arrest_cam_source_from(
     st(b, 0x14, f.fstp());
     f.fld(rd::<f32>(target, 8));
     f.fsub_st(1);
-    wr::<u32>(out, 0, mu(b, 0x10));
-    wr::<u32>(out, 4, mu(b, 0x14));
+    out.x().write(f32::from_bits(mu(b, 0x10)));
+    out.y().write(f32::from_bits(mu(b, 0x14)));
     st(b, 0x18, f.fstp());
     f.fstp_st(0);
-    wr::<u32>(out, 8, mu(b, 0x18));
+    out.z().write(f32::from_bits(mu(b, 0x18)));
     1
 }
 
@@ -386,7 +392,7 @@ pub fn arrest_cam_side_pos(
     guard: GPtr<u8>,
     ent: GPtr<u8>,
     target: GPtr<u8>,
-    out: GPtr<u8>,
+    out: Vector,
 ) -> u8 {
     if guard.is_null() || ent.is_null() {
         return 0;
@@ -394,8 +400,8 @@ pub fn arrest_cam_side_pos(
     let mut fr = Frame([0; 0x20]);
     let b = fr.b();
     let kd = |a: usize| g::<f32>(a).read();
-    let p = pos_of(ent);
-    let (px, py, pz) = (rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8));
+    let p = Vector::from(pos_of(ent));
+    let (px, py, pz) = (p.x().read().to_bits(), p.y().read().to_bits(), p.z().read().to_bits());
     let mut f = Fpu::new();
     f.fld(rd::<f32>(target, 0));
     stu(b, 0x14, px);
@@ -424,35 +430,35 @@ pub fn arrest_cam_side_pos(
     st(b, 0x18, f.fstp());
     f.fld(m(b, 0x28));
     f.fadd_m(rd::<f32>(target, 8));
-    wr::<u32>(out, 0, ox);
-    wr::<u32>(out, 4, mu(b, 0x18));
+    out.x().write(f32::from_bits(ox));
+    out.y().write(f32::from_bits(mu(b, 0x18)));
     st(b, 0x1C, f.fstp());
-    wr::<u32>(out, 8, mu(b, 0x1C));
+    out.z().write(f32::from_bits(mu(b, 0x1C)));
     stu(b, 0x18, 0);
     stu(b, 0x1C, K_ONE);
-    let c = cross_product(b.byte_add(0x20), b.byte_add(8), b.byte_add(0x14));
+    let c = Vector::from(cross_product(b.byte_add(0x20), b.byte_add(8), b.byte_add(0x14)));
     f.fld(kd(0x8CC7F4));
-    f.fmul_m(rd::<f32>(c, 0));
+    f.fmul_m(c.x().read());
     f.fld(kd(0x8CC7F4));
-    f.fmul_m(rd::<f32>(c, 4));
+    f.fmul_m(c.y().read());
     f.fld(kd(0x8CC7F4));
-    f.fmul_m(rd::<f32>(c, 8));
+    f.fmul_m(c.z().read());
     let mut found: [u32; 1] = [0];
     st(b, 0x28, f.fstp());
     f.fxch(1);
-    f.fadd_m(rd::<f32>(out, 0));
+    f.fadd_m(out.x().read());
     let qx = f.fst();
-    wr::<f32>(out, 0, f.fstp());
-    f.fadd_m(rd::<f32>(out, 4));
+    out.x().write(f.fstp());
+    f.fadd_m(out.y().read());
     let qy = f.fst();
-    wr::<f32>(out, 4, f.fstp());
+    out.y().write(f.fstp());
     f.fld(m(b, 0x28));
-    f.fadd_m(rd::<f32>(out, 8));
-    wr::<f32>(out, 8, f.fstp());
+    f.fadd_m(out.z().read());
+    out.z().write(f.fstp());
     f.fld(rd::<f32>(target, 8));
     f.fadd_m(k(K_5));
     let qz = f.fst();
-    wr::<f32>(out, 8, f.fstp());
+    out.z().write(f.fstp());
     let gz = find_ground_z_for_3d_coord(
         f32::from_bits(qx.to_bits()),
         f32::from_bits(qy.to_bits()),
@@ -464,14 +470,14 @@ pub fn arrest_cam_side_pos(
     if found[0] as u8 != 0 {
         f.fld(kd(0x8CC7F8));
         f.fadd_st(1);
-        wr::<f32>(out, 8, f.fstp());
+        out.z().write(f.fstp());
     }
     f.fstp_st(0);
     1
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_ARREST_CAM_HEAD_VIEW,
+    HOOK_CAM_ARREST_CAM_HEAD_VIEW,
     HOOK_ARREST_CAM_SOURCE_FROM,
     HOOK_ARREST_CAM_SIDE_POS,
 ];

@@ -207,7 +207,7 @@ pub fn process_commands_300_to_399(s: Scr, command: u32) -> i8 {
             }
         }
         // 015A RESTORE_CAMERA (0x47C4C7)
-        0x015A => camera_restore(GPtr::from_addr(THE_CAMERA)),
+        0x015A => camera_restore(GPtr::<u8>::from_addr(THE_CAMERA).into()),
         // 015B SHAKE_PAD (0x47C4DB): CPad::GetPad(P0)->StartShake((u16)P1, (u8)P2, 0) (the narrow values
         // zero-extended; GetPad's `add esp,4` leaves the other three pushes as StartShake's arguments).
         0x015B => {

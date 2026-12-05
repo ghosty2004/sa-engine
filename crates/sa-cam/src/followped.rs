@@ -10,26 +10,33 @@
 //! the stack, operand order, compare masks). FSIN / FCOS / FPATAN use sa-math's 64-bit models; `_CIasin`
 //! and `_CIpow` run the original CRT code (`orig::x87_unary` / `x87_binary`), as in `CCam::Process`.
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::camcol::{get_task_jet_pack, get_task_swim, get_using_parachute, vector_magnitude, vector_sub};
-use crate::camproc::{
-    aim_weapon_left_right, aim_weapon_up_down, find_player_ped, get_pad, get_task_climb,
-    get_vectors_ready_for_rw, max_f, round_decimals_call, vec_add, vec_mul_s, vec_s_mul, vector_normalise,
-};
+use crate::camproc::{aim_weapon_left_right, aim_weapon_up_down, find_player_ped, get_pad, get_task_climb, max_f, round_decimals_call, vec_add, vec_mul_s, vec_s_mul, vector_normalise};
 use crate::common::{Fpu, g, k, rd, the_camera, wr};
+use crate::views::{Cam, Camera};
+use sa_world::views::Ped;
+use sa_core::view::View;
+use crate::data::{
+    CAMERA_DIRECTION, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, F32_0_34906587, F32_2_9670599, FORCE_BEHIND,
+    FOUR, FOV_LERP_PROCESSED, HALF_8CCE98, HALF_PI, IDLE_TICKER, JUST_CAME_OUT_OF_GARAGE, LAST_ALPHA,
+    LAST_BETA, ONE_8CCE84, ONE_HUNDREDTH, ONE_TEN_THOUSANDTH, ONE_TEN_THOUSANDTH_8CCE70,
+    ONE_TEN_THOUSANDTH_8CCE78, ONE_TEN_THOUSANDTH_8CCE7C, PED_ZOOM_BASE, PED_ZOOM_SMOOTHED, PED_ZOOM_TOTAL,
+    PREV_Z, S_PED_POS, S_PED_VEL, TWO_8CCE94, VEC_MOVE_LINEAR_PROCESSED, VEC_TRACK_LINEAR_PROCESSED,
+    ZERO_POINT_NINE,
+};
+use crate::followcar::CAR_STICK_SCALE;
+use sa_core::timer::{TIME_MS, TIME_STEP};
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
 
 /// CRT `_CIasin` (0x821E70) and `_CIpow` (0x822130): operands and result on the x87 stack.
 pub(crate) const CI_ASIN: usize = 0x821E70;
 pub(crate) const CI_POW: usize = 0x822130;
-
-pub use crate::bindings::camera_col_det_and_react;
-pub use crate::bindings::clip_beta;
-pub use crate::bindings::handle_camera_motion_for_ducking;
-pub use crate::bindings::improve_near_clip;
 pub use sa_core::bindings::intel_get_task_use_gun as get_task_use_gun;
 pub use sa_core::bindings::tm_get_active_task;
 pub use sa_core::bindings::vector_dot_product as dot_product;
@@ -41,7 +48,6 @@ pub use sa_world::bindings::pad_get_ped_walk_left_right;
 pub use sa_world::bindings::pad_get_ped_walk_up_down;
 pub use sa_world::bindings::placeable_get_top_direction;
 pub use sa_world::bindings::vector_magnitude_sqr as magnitude_sqr;
-pub use crate::bindings::camera_reset_ducking_system as reset_ducking_system;
 pub use sa_world::bindings::ik_look_at;
 pub use sa_world::bindings::vector_add_assign;
 orig! {
@@ -52,16 +58,8 @@ orig! {
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
     /// `FUN_0063a380` (the enter-car stick modifier, `this` = CTaskComplexEnterCarAsDriver)
     pub fn enter_car_stick_modifier(t: GPtr<u8>, ped: GPtr<u8>, dist: f32, a: GPtr<f32>, b: GPtr<f32>, sa: GPtr<f32>, sb: GPtr<f32>) = thiscall 0x63A380 => crate::camproc::enter_car_camera_stick_modifier;
-    /// `CCamera::GetFadingDirection()` (0x50ADF0)
-    pub fn get_fading_direction(cam: GPtr<u8>) -> i32 = thiscall 0x50ADF0 => crate::camera::get_fading_direction;
-    /// `CCamera::SetColVarsPed(int32 type, int32 zoom)` (0x50CC50, cdecl)
-    pub fn set_col_vars_ped(ty: i32, zoom: i32) = cdecl 0x50CC50 => crate::camfx::set_col_vars_ped;
-    /// `CCamera::CameraGenericModeSpecialCases(CPed*)` (0x50CD30)
-    pub fn camera_generic_mode_special_cases(cam: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x50CD30 => crate::camera::camera_generic_mode_special_cases;
     /// `FUN_0050a120(CVector*, int32)` (0x50A120): each component rounded to n decimals
     pub fn round_vector_decimals(v: GPtr<u8>, n: i32) = cdecl 0x50A120 => crate::camproc::round_vector_decimals;
-    /// `CIdleCam::Process()` (0x522C80, AL)
-    pub fn idle_cam_process(ic: GPtr<u8>) -> u8 = thiscall 0x522C80 => crate::camproc::idle_cam_process;
 }
 
 /// `CGame::currArea` (0xB72914).
@@ -72,47 +70,19 @@ const CURR_AREA: usize = 0xB72914;
 /// `m_nWhoIsInControlOfTheCamera` (+0xB0), `m_bFOVLerpProcessed` (+0xCB5),
 /// `m_bVecMoveLinearProcessed` (+0xCEC), `m_bVecTrackLinearProcessed` (+0xC8C).
 const PED_ZOOM: usize = 0xB6F0F0;
-const PED_ZOOM_BASE: usize = 0xB6F0F4;
-const PED_ZOOM_TOTAL: usize = 0xB6F0F8;
-const PED_ZOOM_SMOOTHED: usize = 0xB6F0FC;
 const TRANSITION_STATE: usize = 0xB6F080;
-const CAM_DIRECTLY_BEHIND: usize = 0xB6F042;
-const CAM_DIRECTLY_IN_FRONT: usize = 0xB6F043;
-const JUST_CAME_OUT_OF_GARAGE: usize = 0xB6F050;
 const FADING: usize = 0xB6F079;
 const WHO_IS_IN_CONTROL: usize = 0xB6F0D8;
-const FOV_LERP_PROCESSED: usize = 0xB6FCDD;
-const VEC_MOVE_LINEAR_PROCESSED: usize = 0xB6FD14;
-const VEC_TRACK_LINEAR_PROCESSED: usize = 0xB6FCB4;
 /// `CDraw::FadeValue` (u8, 0xC3EFAB)
 const FADE_VALUE: usize = 0xC3EFAB;
-/// The previous distance (0xB6EC50) and the force-behind latch (u8 0xB6EC54).
-const PREV_Z: usize = 0xB6EC50;
-const FORCE_BEHIND: usize = 0xB6EC54;
-/// `CCam::m_bUseMouse3rdPerson` (static, 0xB6EC2E), `CCamera::m_fMouseAccelHorzntl` (0xB6EC1C).
-const USE_MOUSE_3RD_PERSON: usize = 0xB6EC2E;
 const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 /// `CPad::NewMouseControllerState` x / y (0xB73424 / 0xB73428).
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
-/// `CTimer::ms_fTimeStep`, `m_snTimeInMilliseconds`.
-const TIME_STEP: usize = 0xB7CB5C;
-const TIME_MS: usize = 0xB7CB84;
-/// The ped position statics `CCam::Process` smooths (0x8CCC3C) and its velocity (0xB6EC7C).
-const S_PED_POS: usize = 0x8CCC3C;
-const S_PED_VEL: usize = 0xB6EC7C;
-/// The previous alpha / beta of the jitter filter (0x8CCE74 / 0x8CCE6C) and their thresholds.
-const LAST_ALPHA: usize = 0x8CCE74;
-const LAST_BETA: usize = 0x8CCE6C;
 /// `CCollision::bCamCollideWithVehicles` / `...Objects` / `...Peds` (0x8A5B14 / 0x8A5B15 / 0x8A5B17).
 const CAM_COLLIDE_VEHICLES: usize = 0x8A5B14;
 const CAM_COLLIDE_OBJECTS: usize = 0x8A5B15;
 const CAM_COLLIDE_PEDS: usize = 0x8A5B17;
-/// `gCameraDirection` (0x8CC384), the idle counter (0xB6FE34), `gIdleCam` (0xB6FDA0),
-/// `g_ikChainMan` (0xC15448) and its "FollowPedSA" purpose string (0x863238).
-const G_CAMERA_DIRECTION: usize = 0x8CC384;
-const IDLE_COUNTER: usize = 0xB6FE34;
-const G_IDLE_CAM: usize = 0xB6FDA0;
 const IK_CHAIN_MAN: usize = 0xC15448;
 const IK_PURPOSE: u32 = 0x863238;
 /// The ped camera table `0x8CC548 + interior * 0x3C` (15 f32 per row, `.data`).
@@ -127,25 +97,24 @@ const K_0_3: u32 = 0x3E99_999A; // 0.3 [0x858C24]
 const K_0_05: u32 = 0x3D4C_CCCD; // 0.05 [0x858C28]
 const K_0_01: u32 = 0x3C23_D70A; // 0.01 [0x858C58]
 const K_5: u32 = 0x40A0_0000; // 5.0 [0x858C80]
-const K_PI: u32 = 0x4049_0FDB; // [0x858CB8]
-const K_2PI: u32 = 0x40C9_0FDB; // [0x858CBC]
-const K_MPI: u32 = 0xC049_0FDB; // [0x858CC0]
-const K_0_001: u32 = 0x3A83_126F; // [0x858CDC]
-const K_70: u32 = 0x428C_0000; // [0x858CE0]
-const K_1_2: u32 = 0x3F99_999A; // [0x858F08]
-const K_0_002: u32 = 0x3B03_126F; // [0x858F44]
-const K_2_5: u32 = 0x4020_0000; // [0x858FA0]
-const K_0_0001: u32 = 0x38D1_B717; // [0x858FC4]
-const K_HALF_PI: u32 = 0x3FC9_0FDB; // [0x858FE4]
+const K_PI: Global<f32> = crate::rdata::PI;
+const K_2PI: Global<f32> = crate::rdata::TWO_PI;
+const K_MPI: Global<f32> = crate::rdata::MINUS_PI;
+const K_0_001: Global<f32> = crate::rdata::ONE_THOUSANDTH;
+const K_70: Global<f32> = crate::rdata::SEVENTY;
+const K_1_2: Global<f32> = crate::rdata::ONE_POINT_TWO;
+const K_0_002: Global<f32> = crate::rdata::ONE_FIVE_HUNDREDTH;
+const K_2_5: Global<f32> = crate::rdata::TWO_AND_A_HALF;
+const K_0_0001: Global<f32> = crate::rdata::ONE_TEN_THOUSANDTH;
+const K_HALF_PI: Global<f32> = crate::rdata::HALF_PI;
 const K_1_14: u32 = 0x3D92_4925; // 1/14 [0x859B50]
-const K_0_0125: u32 = 0x3C4C_CCCD; // [0x85A5C4]
-const K_0_5: u32 = 0x3F00_0000; // [0x862F34]
+const K_0_0125: Global<f32> = crate::rdata::ONE_EIGHTIETH;
+const K_0_5: Global<f32> = crate::data::HALF_862F34;
 const K_SWIM_PITCH: u32 = 0xBE86_0A92; // -0.2617994 [0x862F38]
-const K_3: u32 = 0x4040_0000; // [0x862F3C]
+const K_3: Global<f32> = crate::data::THREE_862F3C;
 const K_JETPACK_PITCH: u32 = 0xBEB2_B8C3; // -0.34906587 [0x862F40]
 const K_3_70: u32 = 0x3D2F_8AF9; // 3/70 [0x8631AC]
-const K_M2_5: u32 = 0xC020_0000; // [0x8631B0]
-
+const K_M2_5: Global<f32> = crate::data::MINUS_TWO_AND_A_HALF;
 pub(crate) use sa_core::field::gf as d;
 
 /// `fsin` / `fcos` / `fpatan` on the machine (sa-math's f64 models).
@@ -269,185 +238,179 @@ fn round_source(src: GPtr<u8>) {
     }
 }
 
-/// `CCam::Process_FollowPed_SA(const CVector& target, float, float, float, bool resetFromScript)`
-/// (0x522D40, thiscall, `ret 0x14`). See `docs/re/specs/CAM/CCam.md` (0x522D40) for the block
-/// structure; the order of calls, re-reads and x87 operations follows the bytes. Details the bytes
-/// have and the spec simplifies:
-/// - the entry `jmp 0x406AFC` (`.text` protection chunk) loads `ecx = this->m_pCamTargetEntity`;
-/// - the IK look-at runs when the aim stick is **not** centred (`UD != 0 || LR != 0`) and both walk
-///   axes are 0 (`test ah, 0x44; jp` on UD, then `jnp` on LR);
-/// - the turn rate's speed `w` slot (`B+0x38`) and the stick slot `B+0x44` are reused as temporaries,
-///   the zoom row `B+0x48` becomes `1 - pow(C8, ts)` before the alpha update reads it;
-/// - `alphaSpeed = (1-p)*alphaSpeed + UD*p` (p / q swapped against beta);
-/// - the mouse pitch uses `m_fMouseAccelHorzntl`, and the auto-pitch target is `-pitchBase`;
-/// - the idle camera test is `(x*x + y*y) + z*z` of the move speed against 0.0001 with
-///   `test ah, 0x41; jp` (NaN skips it).
-///
-/// PORT-CAM-3 left it unhooked: with sa-math's former 53-bit FPATAN, car-ai diverged at frame 4981 on the
-/// beta at cam+0xBC / `0x8CCE6C` (orig 0xA6F72C00 = -1.7e-15, Rust 0xA6E00000): `atan2(-front.x,
-/// front.y) - pi/2` cancels, so bits of FPATAN's 64-bit result reach the f32. X87-2 replaced the model
-/// with the 64-bit FPATAN / FSIN / FCOS models (`sa_math::x87`).
-#[hook(addr = 0x522D40, conv = thiscall, name = "CCam::Process_FollowPed_SA", expect = "83 EC 7C 57 8B F9", this = "CCam")]
-pub fn process_follow_ped_sa(
-    this: GPtr<u8>,
-    target: GPtr<u8>,
-    _orientation: u32,
-    _speed_var: u32,
-    _speed_var_wanted: u32,
-    reset_from_script: u32,
-) {
-    let mut fr = [0u32; 0x24];
-    let b = GPtr::<u32>::from_raw(fr.as_mut_ptr()).cast::<u8>();
-    let mut f = Fpu::new();
-    let ts = || d(TIME_STEP);
-    let row = || rd::<u32>(b, 0x48) as usize;
-    let tbl = |r: usize, i: usize| d(PED_CAM_TABLE + r + 4 * i);
-    let arg5 = reset_from_script as u8;
+#[hook]
+impl Cam {
+    /// See `docs/re/specs/CAM/CCam.md` (0x522D40) for the block structure; the order of calls, re-reads and
+    /// x87 operations follows the bytes. Details the bytes have and the spec simplifies:
+    /// - the entry `jmp 0x406AFC` (`.text` protection chunk) loads `ecx = this->m_pCamTargetEntity`;
+    /// - the IK look-at runs when the aim stick is **not** centred (`UD != 0 || LR != 0`) and both walk
+    ///   axes are 0 (`test ah, 0x44; jp` on UD, then `jnp` on LR);
+    /// - the turn rate's speed `w` slot (`B+0x38`) and the stick slot `B+0x44` are reused as temporaries,
+    ///   the zoom row `B+0x48` becomes `1 - pow(C8, ts)` before the alpha update reads it;
+    /// - `alphaSpeed = (1-p)*alphaSpeed + UD*p` (p / q swapped against beta);
+    /// - the mouse pitch uses `m_fMouseAccelHorzntl`, and the auto-pitch target is `-pitchBase`;
+    /// - the idle camera test is `(x*x + y*y) + z*z` of the move speed against 0.0001 with `test ah, 0x41;
+    ///   jp` (NaN skips it).
+    ///
+    /// PORT-CAM-3 left it unhooked: with sa-math's former 53-bit FPATAN, car-ai diverged at frame 4981 on
+    /// the beta at cam+0xBC / `0x8CCE6C` (orig 0xA6F72C00 = -1.7e-15, Rust 0xA6E00000): `atan2(-front.x,
+    /// front.y) - pi/2` cancels, so bits of FPATAN's 64-bit result reach the f32. X87-2 replaced the model
+    /// with the 64-bit FPATAN / FSIN / FCOS models (`sa_math::x87`).
+    #[hook(addr = 0x522D40, conv = thiscall, name = "CCam::Process_FollowPed_SA", expect = "83 EC 7C 57 8B F9", this = "CCam")]
+    pub fn process_follow_ped_sa(self, target: GPtr<u8>, _orientation: u32, _speed_var: u32, _speed_var_wanted: u32, reset_from_script: u32) {
+        let mut fr = [0u32; 0x24];
+        let b = GPtr::<u32>::from_raw(fr.as_mut_ptr()).cast::<u8>();
+        let mut f = Fpu::new();
+        let ts = || TIME_STEP.get();
+        let row = || rd::<u32>(b, 0x48) as usize;
+        let tbl = |r: usize, i: usize| d(PED_CAM_TABLE + r + 4 * i);
+        let arg5 = reset_from_script as u8;
 
-    // 0x522D4C: target type and IsPlayer
-    let t0 = rd::<GPtr<u8>>(this, 0x21C);
-    if rd::<u8>(t0, 0x36) & 7 != 3 || ped_is_player(t0) == 0 {
-        return;
-    }
-    let ped = rd::<GPtr<u8>>(this, 0x21C);
-    let intel = || rd::<GPtr<u8>>(ped, 0x47C);
-    wr(b, 0x2C, get_pad(0));
-    if rd::<i32>(ped, 0x598) == 1 {
-        wr(b, 0x2C, get_pad(1));
-    }
-    copy3(b.byte_add(0x5C), target);
-    let interior = u32::from(g::<u32>(CURR_AREA).read() != 0);
-    wr::<u32>(b, 0x54, interior);
-    let r0 = (interior * 0x3C) as usize;
-    wr::<u32>(b, 0x48, r0 as u32);
-    wr::<f32>(b, 0x4C, tbl(r0, 1));
-    if rd::<u8>(ped, 0x46C) & 1 == 0 && g::<i32>(PED_ZOOM).read() == 3 && get_using_parachute(intel()) != 0 {
-        f.fld(rd(b, 0x4C));
-        f.fadd_st(0);
-        wr::<f32>(b, 0x4C, f.fstp());
-    }
-    // 0x522E10: distance z = smoothed zoom + C1
-    let zoom = g::<i32>(PED_ZOOM).read();
-    f.fld(d(PED_ZOOM_SMOOTHED));
-    f.fadd_m(rd(b, 0x4C));
-    wr::<f32>(b, 0x34, tbl(r0, 3));
-    f.fcom_m(d(PREV_Z));
-    wr::<f32>(b, 0x4C, tbl(r0, 13));
-    wr::<f32>(b, 0x3C, tbl(r0, 4));
-    wr::<f32>(b, 0x1C, f.fst());
-    wr::<f32>(b, 0x50, tbl(r0, 14));
-    if !f.jne(0x41) {
-        wr::<f32>(b, 0x34, f.fst());
-    }
-    g::<f32>(PREV_Z).write(f.fstp());
-    wr::<f32>(b, 0x28, tbl(r0, 2));
-    let extra = match zoom {
-        1 => Some(0xE8),
-        2 => Some(if interior == 1 { 0xF0 } else { 0xEC }),
-        3 => Some(0xF4),
-        _ => None,
-    };
-    if let Some(o) = extra {
-        f.fld(rd(b, 0x28));
-        f.fadd_m(rd(this, o));
-        wr::<f32>(b, 0x28, f.fstp());
-    }
-    // 0x522EA9: swim / jetpack weights w (B+0x38) and w2 (B+0x44)
-    wr::<u32>(b, 0x44, 0);
-    wr::<u32>(b, 0x38, 0);
-    if !get_task_swim(intel()).is_null() {
-        wr::<u32>(b, 0x38, K_1);
-        if rd::<u16>(get_task_swim(intel()), 0xA) != 4 {
-            wr::<u32>(b, 0x44, K_0_5);
+        // 0x522D4C: target type and IsPlayer
+        let t0 = self.cam_target_entity().get();
+        if rd::<u8>(t0.ptr(), 0x36) & 7 != 3 || ped_is_player(t0.ptr()) == 0 {
+            return;
         }
-    } else if !get_task_jet_pack(intel()).is_null() {
-        wr::<u32>(b, 0x38, 0x3F00_0000);
-        if rd::<u8>(ped, 0x46C) & 1 == 0 {
-            wr::<u32>(b, 0x44, K_3);
+        let ped = self.cam_target_entity().get();
+        let intel = || rd::<GPtr<u8>>(ped.ptr(), 0x47C);
+        wr(b, 0x2C, get_pad(0));
+        if rd::<i32>(ped.ptr(), 0x598) == 1 {
+            wr(b, 0x2C, get_pad(1));
         }
-    }
-    // 0x522F12: FOV toward 70
-    if g::<u8>(TRANSITION_STATE).read() == 0 {
-        if rd::<u8>(this, 0xA) != 0 {
-            wr::<u32>(this, 0xB4, K_70);
-        } else {
-            f.fld(ts());
-            f.fmul_m(k(K_1));
-            wr::<f32>(b, 0x40, f.fst());
-            f.fadd_m(rd(this, 0xB4));
-            f.fld(k(K_70));
-            f.fcomp_st(1);
-            if !f.jne(0x41) {
-                wr::<f32>(this, 0xB4, f.fstp());
+        copy3(b.byte_add(0x5C), target);
+        let interior = u32::from(g::<u32>(CURR_AREA).read() != 0);
+        wr::<u32>(b, 0x54, interior);
+        let r0 = (interior * 0x3C) as usize;
+        wr::<u32>(b, 0x48, r0 as u32);
+        wr::<f32>(b, 0x4C, tbl(r0, 1));
+        if rd::<u8>(ped.ptr(), 0x46C) & 1 == 0 && g::<i32>(PED_ZOOM).read() == 3 && get_using_parachute(intel()) != 0 {
+            f.fld(rd(b, 0x4C));
+            f.fadd_st(0);
+            wr::<f32>(b, 0x4C, f.fstp());
+        }
+        // 0x522E10: distance z = smoothed zoom + C1
+        let zoom = g::<i32>(PED_ZOOM).read();
+        f.fld(PED_ZOOM_SMOOTHED.get());
+        f.fadd_m(rd(b, 0x4C));
+        wr::<f32>(b, 0x34, tbl(r0, 3));
+        f.fcom_m(PREV_Z.get());
+        wr::<f32>(b, 0x4C, tbl(r0, 13));
+        wr::<f32>(b, 0x3C, tbl(r0, 4));
+        wr::<f32>(b, 0x1C, f.fst());
+        wr::<f32>(b, 0x50, tbl(r0, 14));
+        if !f.jne(0x41) {
+            wr::<f32>(b, 0x34, f.fst());
+        }
+        PREV_Z.set(f.fstp());
+        wr::<f32>(b, 0x28, tbl(r0, 2));
+        let extra = match zoom {
+            1 => Some(0xE8),
+            2 => Some(if interior == 1 { 0xF0 } else { 0xEC }),
+            3 => Some(0xF4),
+            _ => None,
+        };
+        if let Some(o) = extra {
+            f.fld(rd(b, 0x28));
+            f.fadd_m(rd(self.ptr(), o));
+            wr::<f32>(b, 0x28, f.fstp());
+        }
+        // 0x522EA9: swim / jetpack weights w (B+0x38) and w2 (B+0x44)
+        wr::<u32>(b, 0x44, 0);
+        wr::<u32>(b, 0x38, 0);
+        if !get_task_swim(intel()).is_null() {
+            wr::<u32>(b, 0x38, K_1);
+            if rd::<u16>(get_task_swim(intel()), 0xA) != 4 {
+                wr::<u32>(b, 0x44, K_0_5.get().to_bits());
+            }
+        } else if !get_task_jet_pack(intel()).is_null() {
+            wr::<u32>(b, 0x38, 0x3F00_0000);
+            if rd::<u8>(ped.ptr(), 0x46C) & 1 == 0 {
+                wr::<u32>(b, 0x44, K_3.get().to_bits());
+            }
+        }
+        // 0x522F12: FOV toward 70
+        if g::<u8>(TRANSITION_STATE).read() == 0 {
+            if self.reset_statics().read() {
+                self.fov().write(K_70.get());
             } else {
-                f.fstp_st(0);
-                f.fld(rd(this, 0xB4));
-                f.fsub_m(rd(b, 0x40));
-                f.fld(k(K_70));
+                f.fld(ts());
+                f.fmul_m(k(K_1));
+                wr::<f32>(b, 0x40, f.fst());
+                f.fadd_m(self.fov().read());
+                f.fld(K_70.get());
                 f.fcomp_st(1);
-                if !f.jp(0x5) {
-                    wr::<f32>(this, 0xB4, f.fstp());
+                if !f.jne(0x41) {
+                    self.fov().write(f.fstp());
                 } else {
                     f.fstp_st(0);
-                    wr::<u32>(this, 0xB4, K_70);
+                    f.fld(self.fov().read());
+                    f.fsub_m(rd(b, 0x40));
+                    f.fld(K_70.get());
+                    f.fcomp_st(1);
+                    if !f.jp(0x5) {
+                        self.fov().write(f.fstp());
+                    } else {
+                        f.fstp_st(0);
+                        self.fov().write(K_70.get());
+                    }
                 }
             }
         }
+        // 0x522F7E: T.z += C0; Lmin = max-ish(z, C4)
+        f.fld(rd(b, 0x64));
+        f.fadd_m(tbl(row(), 0));
+        wr::<f32>(b, 0x64, f.fstp());
+        f.fld(rd(b, 0x1C));
+        f.fcomp_m(rd(b, 0x3C));
+        if !f.jne(0x41) {
+            wr::<u32>(b, 0x40, rd::<u32>(b, 0x1C));
+        } else {
+            wr::<u32>(b, 0x40, rd::<u32>(b, 0x3C));
+        }
+        let reset = self.reset_statics().read()
+            || CAM_DIRECTLY_BEHIND.get() != 0
+            || CAM_DIRECTLY_IN_FRONT.get() != 0
+            || arg5 != 0;
+        if !reset {
+            train_follow(self.ptr(), b, Ped::from(ped.ptr()), &mut f);
+        } else {
+            reset_block(self.into(), b, ped.into(), arg5, &mut f);
+        }
+        main_block(self.into(), b, ped.into(), &mut f);
     }
-    // 0x522F7E: T.z += C0; Lmin = max-ish(z, C4)
-    f.fld(rd(b, 0x64));
-    f.fadd_m(tbl(row(), 0));
-    wr::<f32>(b, 0x64, f.fstp());
-    f.fld(rd(b, 0x1C));
-    f.fcomp_m(rd(b, 0x3C));
-    if !f.jne(0x41) {
-        wr::<u32>(b, 0x40, rd::<u32>(b, 0x1C));
-    } else {
-        wr::<u32>(b, 0x40, rd::<u32>(b, 0x3C));
-    }
-    let reset = rd::<u8>(this, 0xA) != 0
-        || g::<u8>(CAM_DIRECTLY_BEHIND).read() != 0
-        || g::<u8>(CAM_DIRECTLY_IN_FRONT).read() != 0
-        || arg5 != 0;
-    if !reset {
-        train_follow(this, b, ped, &mut f);
-    } else {
-        reset_block(this, b, ped, arg5, &mut f);
-    }
-    main_block(this, b, ped, &mut f);
 }
 
 /// 0x522FE1: a ped standing on a train (sub-type 6), or on something attached to one, drags the target
 /// history along: `k = max(0, |mv| - 0.01) / max(0.01, |mv|)`, `hist[i] += ts * (k * mv)`.
-fn train_follow(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
-    let e = rd::<GPtr<u8>>(ped, 0x568);
+fn train_follow(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, f: &mut Fpu) {
+    let e = ped.standing_on_entity().get();
     if e.is_null() {
         return;
     }
     let is_train = |v: GPtr<u8>| rd::<u8>(v, 0x36) & 7 == 2 && rd::<i32>(v, 0x594) == 6;
-    if !is_train(e) {
-        let a = rd::<GPtr<u8>>(e, 0xFC);
+    if !is_train(e.ptr()) {
+        let a = rd::<GPtr<u8>>(e.ptr(), 0xFC);
         if a.is_null() || !is_train(a) {
             return;
         }
     }
-    let mv = e.byte_add(0x44);
+    let mv = e.ptr().byte_add(0x44);
     push_st0(f, vector_magnitude(mv.cast::<u32>()));
     wr::<f32>(b, 0x3C, f.fst());
-    f.fsub_m(d(0x8CCEA0));
+    f.fsub_m(ONE_HUNDREDTH.get());
     let a = f.fstp().to_bits();
     push_st0(f, max_f(f32::from_bits(0), f32::from_bits(a)).to_f64());
     wr::<f32>(b, 0x20, f.fstp());
     push_st0(f, max_f(f32::from_bits(g::<u32>(0x8CCEA0).read()), f32::from_bits(rd::<u32>(b, 0x3C))).to_f64());
     f.fdivr_m(rd(b, 0x20));
-    let tsb = g::<u32>(TIME_STEP).read();
+    let tsb = TIME_STEP.ptr().cast::<u32>().read();
     wr::<f32>(b, 0x3C, f.fstp());
     let kk = rd::<u32>(b, 0x3C);
     let o = vec_s_mul(b.byte_add(0x74), f32::from_bits(kk), mv);
     let o = vec_mul_s(b.byte_add(0x68), o, f32::from_bits(tsb));
     vector_add_assign(this.byte_add(0x1D8), o);
-    let tsb = g::<u32>(TIME_STEP).read();
-    let mv = rd::<GPtr<u8>>(ped, 0x568).byte_add(0x44);
+    let tsb = TIME_STEP.ptr().cast::<u32>().read();
+    let mv = ped.standing_on_entity().get().ptr().byte_add(0x44);
     let o = vec_s_mul(b.byte_add(0x74), f32::from_bits(kk), mv);
     let o = vec_mul_s(b.byte_add(0x80), o, f32::from_bits(tsb));
     vector_add_assign(this.byte_add(0x1E4), o);
@@ -457,27 +420,27 @@ fn train_follow(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
 fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu) {
     let intel = || rd::<GPtr<u8>>(ped, 0x47C);
     if arg5 != 0 {
-        copy3(g::<u8>(S_PED_POS), entity_pos(ped));
+        copy3(S_PED_POS.ptr(), entity_pos(ped));
         for o in [0x68, 0x6C, 0x70] {
             wr::<u32>(b, o, 0);
         }
-        copy3(g::<u8>(S_PED_VEL), b.byte_add(0x68));
+        copy3(S_PED_VEL.ptr(), b.byte_add(0x68));
         copy3(b.byte_add(0x5C), entity_pos(ped));
         f.fld(rd(b, 0x64));
         f.fadd_m(d(PED_CAM_TABLE + rd::<u32>(b, 0x48) as usize));
         wr::<f32>(b, 0x64, f.fstp());
     }
-    reset_ducking_system(the_camera(), ped);
+    the_camera().reset_ducking_system(ped);
     wr::<u8>(this, 0xB, 0);
-    g::<u8>(FORCE_BEHIND).write(0);
+    FORCE_BEHIND.set(0);
     wr::<u8>(this, 0x3, 1);
-    let keep_angles = || g::<u8>(JUST_CAME_OUT_OF_GARAGE).read() != 0 || arg5 != 0;
+    let keep_angles = || JUST_CAME_OUT_OF_GARAGE.get() != 0 || arg5 != 0;
     if !keep_angles() {
         heading(f, ped);
-        f.fsub_m(k(K_HALF_PI));
+        f.fsub_m(K_HALF_PI.get());
         wr::<f32>(this, 0xBC, f.fst());
-        if g::<u8>(CAM_DIRECTLY_IN_FRONT).read() != 0 {
-            f.fadd_m(k(K_PI));
+        if CAM_DIRECTLY_IN_FRONT.get() != 0 {
+            f.fadd_m(K_PI.get());
             wr::<f32>(this, 0xBC, f.fstp());
         } else {
             f.fstp_st(0);
@@ -488,10 +451,10 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
     wr::<u32>(this, 0xC0, 0);
     wr::<u32>(this, 0xB0, 0);
     wr::<u32>(this, 0xC4, 0x447A_0000);
-    f.fcomp_m(d(PED_ZOOM_BASE));
+    f.fcomp_m(PED_ZOOM_BASE.get());
     if !f.jp(0x44) {
-        let v = g::<u32>(PED_ZOOM_TOTAL).read();
-        g::<u32>(PED_ZOOM_SMOOTHED).write(v);
+        let v = PED_ZOOM_TOTAL.get();
+        PED_ZOOM_SMOOTHED.ptr().cast::<u32>().write(v);
         wr::<u32>(b, 0x1C, v);
     }
     if !keep_angles() {
@@ -525,7 +488,7 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
     f.fld(rd(b, 0x40));
     wr::<u32>(front, 8, rd::<u32>(b, 0x70));
     hist_point(this, b, front, 0x40, 0x1D8, f, true);
-    wr::<u32>(this, 0x208, g::<u32>(TIME_MS).read());
+    wr::<u32>(this, 0x208, TIME_MS.get());
     hist_point(this, b, front, 0x1C, 0x1E4, f, false);
     wr::<u32>(this, 0x218, 0);
     if !keep_angles() {
@@ -586,7 +549,7 @@ fn hist_point(
 
 /// 0x523426 to the end.
 fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
-    let ts = || d(TIME_STEP);
+    let ts = || TIME_STEP.get();
     let intel = || rd::<GPtr<u8>>(ped, 0x47C);
     let pad = || rd::<GPtr<u8>>(b, 0x2C);
     let front = this.byte_add(0x190);
@@ -644,39 +607,39 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(this, 0x194));
     fpatan(f);
     wr::<u32>(b, 0x10, 0);
-    f.fsub_m(k(K_HALF_PI));
+    f.fsub_m(K_HALF_PI.get());
     wr::<f32>(b, 0x20, f.fst());
-    f.fcomp_m(k(K_MPI));
+    f.fcomp_m(K_MPI.get());
     if !f.jp(0x5) {
         f.fld(rd(b, 0x20));
-        f.fadd_m(k(K_2PI));
+        f.fadd_m(K_2PI.get());
         wr::<f32>(b, 0x20, f.fstp());
     }
     // H = heading(ped) - pi/2, wrapped around a
     heading(f, ped);
-    f.fsub_m(k(K_HALF_PI));
+    f.fsub_m(K_HALF_PI.get());
     wr::<f32>(b, 0x34, f.fst());
     f.fsub_m(rd(b, 0x20));
-    f.fcom_m(k(K_PI));
+    f.fcom_m(K_PI.get());
     if !f.jne(0x41) {
         f.fstp_st(0);
         f.fld(rd(b, 0x34));
-        f.fsub_m(k(K_2PI));
+        f.fsub_m(K_2PI.get());
         wr::<f32>(b, 0x34, f.fstp());
     } else {
-        f.fcomp_m(k(K_MPI));
+        f.fcomp_m(K_MPI.get());
         if !f.jp(0x5) {
             f.fld(rd(b, 0x34));
-            f.fadd_m(k(K_2PI));
+            f.fadd_m(K_2PI.get());
             wr::<f32>(b, 0x34, f.fstp());
         }
     }
     // 0x52358F: force-behind latch
     let pad0 = pad();
     if pad_get_force_camera_behind_player(pad0) != 0 {
-        g::<u8>(FORCE_BEHIND).write(1);
-    } else if g::<u8>(FORCE_BEHIND).read() != 0 {
-        speed_sq_cmp(f, ped.byte_add(0x44), k(K_0_001));
+        FORCE_BEHIND.set(1);
+    } else if FORCE_BEHIND.get() != 0 {
+        speed_sq_cmp(f, ped.byte_add(0x44), K_0_001.get());
         let clear = if !f.jne(0x41) {
             true
         } else {
@@ -687,7 +650,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
             !f.jp(0x5) || aim_weapon_left_right(pad0, ped) != 0 || aim_weapon_up_down(pad0, ped) != 0
         };
         if clear {
-            g::<u8>(FORCE_BEHIND).write(0);
+            FORCE_BEHIND.set(0);
         }
     }
     // 0x523614: the turn toward the ped's heading
@@ -695,8 +658,8 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fsub_m(rd(b, 0x20));
     wr::<f32>(b, 0x18, f.fst());
     f.fabs();
-    f.fcomp_m(d(0x8CCE9C));
-    let turn = !f.jp(0x5) || g::<u8>(FORCE_BEHIND).read() != 0 || {
+    f.fcomp_m(F32_2_9670599.get());
+    let turn = !f.jp(0x5) || FORCE_BEHIND.get() != 0 || {
         f.fld(rd(b, 0x38));
         f.fcomp_m(k(K_0));
         !f.jnp_eq()
@@ -704,7 +667,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     if turn {
         let r = rd::<u32>(b, 0x48) as usize;
         f.fld(ts());
-        let force = g::<u8>(FORCE_BEHIND).read();
+        let force = FORCE_BEHIND.get();
         f.fmul_m(d(PED_CAM_TABLE + r + 0x28));
         wr::<f32>(b, 0x14, f.fstp());
         f.fld(ts());
@@ -736,7 +699,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
             }
         } else {
             f.fld(rd(b, 0x14));
-            f.fmul_m(d(0x8CCE98));
+            f.fmul_m(HALF_8CCE98.get());
             f.fld(k(K_1));
             f.fcomp_st(1);
             if f.jp(0x5) {
@@ -745,7 +708,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
                 f.fstp_st(0);
                 wr::<u32>(b, 0x14, K_1);
             }
-            f.fld(d(0x8CCE94));
+            f.fld(TWO_8CCE94.get());
             f.fmul_m(rd(b, 0x10));
             wr::<f32>(b, 0x10, f.fstp());
             f.fld(rd(b, 0x38));
@@ -772,19 +735,19 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     wr::<f32>(b, 0x20, f.fstp());
     f.fstp_st(0);
     f.fld(rd(beta, 0));
-    f.fadd_m(k(K_PI));
+    f.fadd_m(K_PI.get());
     f.fcomp_m(rd(b, 0x20));
     if !f.jp(0x5) {
         f.fld(rd(b, 0x20));
-        f.fsub_m(k(K_2PI));
+        f.fsub_m(K_2PI.get());
         wr::<f32>(b, 0x20, f.fstp());
     } else {
         f.fld(rd(beta, 0));
-        f.fsub_m(k(K_PI));
+        f.fsub_m(K_PI.get());
         f.fcomp_m(rd(b, 0x20));
         if !f.jne(0x41) {
             f.fld(rd(b, 0x20));
-            f.fadd_m(k(K_2PI));
+            f.fadd_m(K_2PI.get());
             wr::<f32>(b, 0x20, f.fstp());
         }
     }
@@ -826,16 +789,16 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fsub_m(rd(b, 0x20));
     f.fabs();
     wr::<f32>(b, 0x3C, f.fst());
-    f.fcomp_m(d(0x8CCE90));
+    f.fcomp_m(HALF_PI.get());
     if !f.jne(0x41) && {
-        speed_sq_cmp(f, ped.byte_add(0x44), k(K_0_002));
+        speed_sq_cmp(f, ped.byte_add(0x44), K_0_002.get());
         !f.jne(0x41)
     } {
         f.fld(rd(b, 0x3C));
-        f.fsub_m(d(0x8CCE90));
-        f.fmul_m(k(K_1_2));
-        f.fld(k(K_PI));
-        f.fsub_m(d(0x8CCE90));
+        f.fsub_m(HALF_PI.get());
+        f.fmul_m(K_1_2.get());
+        f.fld(K_PI.get());
+        f.fsub_m(HALF_PI.get());
         f.fdivp(1);
         f.fld(k(K_1));
         f.fcomp_st(1);
@@ -843,13 +806,13 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
             f.fstp_st(0);
             f.fld(k(K_1));
         }
-        f.fld(k(K_HALF_PI));
-        f.fsub_m(d(0x8CCE8C));
+        f.fld(K_HALF_PI.get());
+        f.fsub_m(F32_0_34906587.get());
         f.fmul_st(1);
-        f.fsubr_m(k(K_HALF_PI));
+        f.fsubr_m(K_HALF_PI.get());
         wr::<f32>(b, 0x3C, f.fstp());
         f.fstp_st(0);
-        f.fld(d(0x8CCE88));
+        f.fld(ZERO_POINT_NINE.get());
         f.fld(ts());
         ci_pow(f);
         f.fld(rd(b, 0x18));
@@ -882,7 +845,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fld(k(K_0));
     f.fld(rd(b, 0x44));
     f.fcomp_m(k(K_0));
-    let pitch_turn = f.jp(0x44) || (g::<u8>(FORCE_BEHIND).read() != 0 && rd::<u8>(ped, 0x46C) & 1 != 0);
+    let pitch_turn = f.jp(0x44) || (FORCE_BEHIND.get() != 0 && rd::<u8>(ped, 0x46C) & 1 != 0);
     if pitch_turn {
         f.fstp_st(0);
         wr::<u32>(b, 0x3C, 0);
@@ -896,7 +859,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         } else {
             f.fld(rd(b, 0x3C));
         }
-        f.fld(d(0x8CCE84));
+        f.fld(ONE_8CCE84.get());
         f.fmul_m(rd(b, 0x14));
         f.fld(k(K_1));
         f.fcomp_st(1);
@@ -904,7 +867,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
             f.fstp_st(0);
             f.fld(k(K_1));
         }
-        f.fld(d(0x8CCE80));
+        f.fld(FOUR.get());
         f.fmul_m(rd(b, 0x10));
         wr::<f32>(b, 0x10, f.fstp());
         f.fld(rd(b, 0x44));
@@ -1013,14 +976,14 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     }
     // 0x523DD9: stick scaling
     f.fld(rd(this, 0xB4));
-    f.fmul_m(k(K_0_0125));
+    f.fmul_m(K_0_0125.get());
     f.fld(rd(b, 0x30));
     f.fabs();
     f.fld_st(1);
     f.fmul_m(k(K_1_14));
     f.fmulp(1);
-    f.fmul_m(d(0x8CC4A0));
-    f.fmul_m(d(0x8CC4A0));
+    f.fmul_m(CAR_STICK_SCALE.get());
+    f.fmul_m(CAR_STICK_SCALE.get());
     f.fmul_m(rd(b, 0x30));
     wr::<f32>(b, 0x30, f.fstp());
     f.fld(rd(b, 0x24));
@@ -1028,8 +991,8 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fxch(1);
     f.fmul_m(k(K_3_70));
     f.fmulp(1);
-    f.fmul_m(d(0x8CC4A0));
-    f.fmul_m(d(0x8CC4A0));
+    f.fmul_m(CAR_STICK_SCALE.get());
+    f.fmul_m(CAR_STICK_SCALE.get());
     f.fmul_m(rd(b, 0x24));
     wr::<f32>(b, 0x24, f.fstp());
     // 0x523E2D: climb / enter-car stick modifiers
@@ -1071,16 +1034,16 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fstp_st(1);
     wr::<f32>(this, 0xC0, f.fst());
     f.fabs();
-    f.fcomp_m(d(0x8CCE7C));
+    f.fcomp_m(ONE_TEN_THOUSANDTH_8CCE7C.get());
     if !f.jp(0x5) {
         wr::<u32>(this, 0xC0, 0);
     }
-    let mouse = || g::<u8>(USE_MOUSE_3RD_PERSON).read() != 0 && rd::<u16>(pad(), 0x10E) == 0;
+    let mouse = || USE_MOUSE_3RD_PERSON.get() != 0 && rd::<u16>(pad(), 0x10E) == 0;
     if mouse() {
         f.fld(d(MOUSE_X));
-        f.fmul_m(k(K_M2_5));
+        f.fmul_m(K_M2_5.get());
         f.fld(rd(this, 0xB4));
-        f.fmul_m(k(K_0_0125));
+        f.fmul_m(K_0_0125.get());
         f.fmulp(1);
         f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
         wr::<u32>(this, 0xC0, 0);
@@ -1091,7 +1054,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     }
     f.fadd_m(rd(beta, 0));
     wr::<f32>(beta, 0, f.fstp());
-    clip_beta(this);
+    Cam::from(this).clip_beta();
     // 0x523F9C: alpha speed (p / q swapped against beta)
     f.fld(rd(b, 0x48));
     f.fmul_m(rd(this, 0xB0));
@@ -1116,7 +1079,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     }
     f.fld(rd(this, 0xB0));
     f.fabs();
-    f.fcomp_m(d(0x8CCE78));
+    f.fcomp_m(ONE_TEN_THOUSANDTH_8CCE78.get());
     if !f.jp(0x5) {
         wr::<u32>(this, 0xB0, 0);
     }
@@ -1127,14 +1090,14 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     if mouse() {
         f.fld(d(MOUSE_Y));
         let fading = g::<u8>(FADING).read();
-        f.fmul_m(k(K_2_5));
+        f.fmul_m(K_2_5.get());
         f.fld(rd(this, 0xB4));
         let fade = g::<u8>(FADE_VALUE).read();
-        f.fmul_m(k(K_0_0125));
+        f.fmul_m(K_0_0125.get());
         f.fmulp(1);
         f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
         wr::<f32>(b, 0x24, f.fstp());
-        let auto = (fading != 0 && get_fading_direction(the_camera()) == 1 && fade > 0x2D) || fade > 0xC8;
+        let auto = (fading != 0 && the_camera().get_fading_direction() == 1 && fade > 0x2D) || fade > 0xC8;
         if auto {
             auto_pitch(this, b, f);
         } else {
@@ -1164,27 +1127,27 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         }
     }
     // 0x524187: jitter filter
-    f.fld(d(LAST_ALPHA));
+    f.fld(d(LAST_ALPHA.addr() as usize));
     f.fsub_m(rd(alpha, 0));
     f.fabs();
-    f.fcomp_m(d(0x8CCE70));
+    f.fcomp_m(ONE_TEN_THOUSANDTH_8CCE70.get());
     if !f.jp(0x5) {
-        wr::<u32>(alpha, 0, g::<u32>(LAST_ALPHA).read());
+        wr::<u32>(alpha, 0, LAST_ALPHA.get());
     }
-    f.fld(d(LAST_BETA));
+    f.fld(d(LAST_BETA.addr() as usize));
     let a = rd::<u32>(alpha, 0);
     f.fsub_m(rd(beta, 0));
-    g::<u32>(LAST_ALPHA).write(a);
+    LAST_ALPHA.set(a);
     f.fabs();
-    f.fcomp_m(d(0x8CCE68));
+    f.fcomp_m(ONE_TEN_THOUSANDTH.get());
     if !f.jp(0x5) {
-        wr::<u32>(beta, 0, g::<u32>(LAST_BETA).read());
+        wr::<u32>(beta, 0, LAST_BETA.get());
     }
     // 0x5241CC: front from alpha / beta
     f.fld(rd(alpha, 0));
     let bb = rd::<u32>(beta, 0);
     fcos(f);
-    g::<u32>(LAST_BETA).write(bb);
+    LAST_BETA.set(bb);
     f.fld(rd(beta, 0));
     fcos(f);
     f.fmul_st(1);
@@ -1202,12 +1165,12 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     fsin(f);
     wr::<f32>(b, 0x7C, f.fstp());
     wr::<u32>(front, 8, rd::<u32>(b, 0x7C));
-    get_vectors_ready_for_rw(this);
+    Cam::from(this).get_vectors_ready_for_rw();
     // 0x52421A: source = T - front * z (esp = B-4 from the pushed 4 on)
     let src = this.byte_add(0x19C);
     f.fld(rd(b, 0x1C));
-    g::<u8>(CAM_DIRECTLY_BEHIND).write(0);
-    g::<u8>(CAM_DIRECTLY_IN_FRONT).write(0);
+    CAM_DIRECTLY_BEHIND.set(0);
+    CAM_DIRECTLY_IN_FRONT.set(0);
     f.fmul_m(rd(front, 0));
     f.fld(rd(b, 0x1C));
     f.fmul_m(rd(front, 4));
@@ -1271,15 +1234,15 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     let pad0 = pad();
     if pad_get_force_camera_behind_player(pad0) != 0 && aim_weapon_left_right(pad(), GPtr::NULL) != 0 {
         f.fld(rd(ped, 0x558));
-        f.fsub_m(k(K_HALF_PI));
+        f.fsub_m(K_HALF_PI.get());
         f.fsubr_m(rd(beta, 0));
-        f.fcom_m(k(K_PI));
+        f.fcom_m(K_PI.get());
         if !f.jne(0x41) {
-            f.fsub_m(k(K_2PI));
+            f.fsub_m(K_2PI.get());
         } else {
-            f.fcom_m(k(K_MPI));
+            f.fcom_m(K_MPI.get());
             if !f.jp(0x5) {
-                f.fadd_m(k(K_2PI));
+                f.fadd_m(K_2PI.get());
             }
         }
         f.fabs();
@@ -1288,50 +1251,50 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         f.fcompp();
         if !f.jne(0x41) {
             f.fld(rd(beta, 0));
-            f.fadd_m(k(K_HALF_PI));
+            f.fadd_m(K_HALF_PI.get());
             wr::<f32>(ped, 0x55C, f.fstp());
         }
     }
     // 0x52442B: ducking, fudge point, collision
     let tp = b.byte_add(0x5C);
-    handle_camera_motion_for_ducking(the_camera(), ped, src, tp, 0);
+    the_camera().handle_camera_motion_for_ducking(ped, src, tp, 0);
     copy3(this.byte_add(0x148), tp);
     round_source(src);
     let interior = rd::<i32>(b, 0x54);
-    set_col_vars_ped(interior, g::<i32>(PED_ZOOM).read());
-    if g::<i32>(G_CAMERA_DIRECTION).read() == 3 {
-        camera_generic_mode_special_cases(the_camera(), ped);
+    Camera::set_col_vars_ped(interior, g::<i32>(PED_ZOOM).read());
+    if CAMERA_DIRECTION.get() == 3 {
+        the_camera().camera_generic_mode_special_cases(ped);
         g::<u8>(CAM_COLLIDE_VEHICLES).write(1);
         g::<u8>(CAM_COLLIDE_OBJECTS).write(1);
         g::<u8>(CAM_COLLIDE_PEDS).write(1);
-        camera_col_det_and_react(src, tp);
-        improve_near_clip(the_camera(), GPtr::NULL, ped, src, tp);
+        Camera::camera_col_det_and_react(src, tp);
+        the_camera().improve_near_clip(GPtr::NULL, ped, src, tp);
         round_vector_decimals(src, 4);
     }
-    g::<u8>(CAM_DIRECTLY_BEHIND).write(0);
-    g::<u8>(CAM_DIRECTLY_IN_FRONT).write(0);
+    CAM_DIRECTLY_BEHIND.set(0);
+    CAM_DIRECTLY_IN_FRONT.set(0);
     round_source(src);
-    get_vectors_ready_for_rw(this);
+    Cam::from(this).get_vectors_ready_for_rw();
     // 0x52452D: the idle camera
     let idle = interior == 0
         && g::<i32>(WHO_IS_IN_CONTROL).read() != 1
         && rd::<u8>(ped, 0x46C) & 1 != 0
         && is_coop_game_going_on() == 0
-        && g::<u8>(FOV_LERP_PROCESSED).read() == 0
-        && g::<u8>(VEC_MOVE_LINEAR_PROCESSED).read() == 0
-        && g::<u8>(VEC_TRACK_LINEAR_PROCESSED).read() == 0
+        && FOV_LERP_PROCESSED.get() == 0
+        && VEC_MOVE_LINEAR_PROCESSED.get() == 0
+        && VEC_TRACK_LINEAR_PROCESSED.get() == 0
         && {
             push_st0(f, magnitude_sqr(ped.byte_add(0x44)).to_f64());
-            f.fcomp_m(k(K_0_0001));
+            f.fcomp_m(K_0_0001.get());
             !f.jp(0x41)
         };
     if idle {
         // samp mode NOPs only this call.
         if sa_core::options::enabled(sa_core::options::Feature::IdleCamera) {
-            idle_cam_process(g::<u8>(G_IDLE_CAM));
+            crate::idlecam::idle_cam().process();
         }
     } else {
-        g::<u32>(IDLE_COUNTER).write(0);
+        IDLE_TICKER.set(0);
     }
     wr::<u8>(this, 0xA, 0);
 }
@@ -1362,7 +1325,7 @@ fn look_at_camera_top(b: GPtr<u8>, f: &mut Fpu) {
     let p0 = find_player_ped(0);
     wr(b, 0x44, p0);
     copy3(b.byte_add(0x74), rd::<GPtr<u8>>(p0, 0x14).byte_add(0x10));
-    placeable_get_top_direction(the_camera(), GPtr::<u8>::cast::<f32>(b.byte_add(0x68)));
+    placeable_get_top_direction((the_camera()).ptr(), GPtr::<u8>::cast::<f32>(b.byte_add(0x68)));
     f.fld(rd(b, 0x68));
     f.fmul_m(rd(b, 0x74));
     f.fld(rd(b, 0x70));
@@ -1448,7 +1411,7 @@ fn auto_pitch(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
 }
 
 /// Registrations of this module.
-pub const HOOKS: &[HookReg] = &[HOOK_PROCESS_FOLLOW_PED_SA];
+pub const HOOKS: &[HookReg] = &[HOOK_CAM_PROCESS_FOLLOW_PED_SA];
 
 /// Globals of this module (none: the statics are accessed by address).
 pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];

@@ -315,7 +315,7 @@ orig! {
 
 orig! {
     /// `CCamera::SetZoomValueCamStringScript` (0x50C1B0)
-    pub fn set_zoom_value_cam_string_script(this: GPtr<u8>, zoom: u16) = thiscall 0x50C1B0 => sa_cam::camctl::set_zoom_value_cam_string_script;
+    pub fn set_zoom_value_cam_string_script(this: GPtr<u8>, zoom: u16) = thiscall 0x50C1B0 => sa_cam::views::Camera::set_zoom_value_cam_string_script_port;
 }
 
 orig! {

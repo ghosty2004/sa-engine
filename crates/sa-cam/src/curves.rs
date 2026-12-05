@@ -7,6 +7,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{Fpu, k, rd, wr};
+use sa_core::views::Vector;
 
 /// 0.0 (0x858B50), -1.0 (0x858C1C), 1/3 (0x8594EC), 0.7 (0x858CB0), 1/0.7 (0x8594E8), 1.0 (0x858624),
 /// 5.0 (0x858C80), 1e-5 (0x858C14), pi (0x858CB8), 2 pi (0x858CBC), 0.5 (0x858B8C), 1/(2 pi) (0x8594F0)
@@ -310,7 +311,7 @@ pub fn calc_curve_point(
     ed: GPtr<u8>,
     time: f32,
     traversal_ms: i32,
-    out: GPtr<u8>,
+    out: Vector,
     speed: GPtr<u8>,
 ) {
     let v = |p: GPtr<u8>, i: isize| rd::<f32>(p, 4 * i);
@@ -493,9 +494,9 @@ pub fn calc_curve_point(
         f.fstp_st(0);
         f.fstp_st(0);
         f.fld(k(ZERO));
-        wr::<f32>(out, 0, rx);
-        wr::<f32>(out, 4, ry);
-        wr::<f32>(out, 8, rz);
+        out.x().write(rx);
+        out.y().write(ry);
+        out.z().write(rz);
     } else {
         // m = min(d1, d2) (`test ah, 5; jp`: d1 >= d2 or unordered takes d2), then min(5, m)
         f.fld(s50);
@@ -536,9 +537,9 @@ pub fn calc_curve_point(
             f.fld(s34);
             f.fadd_m(v(start, 2));
             let rz = f.fstp();
-            wr::<f32>(out, 0, rx);
-            wr::<f32>(out, 4, ry);
-            wr::<f32>(out, 8, rz);
+            out.x().write(rx);
+            out.y().write(ry);
+            out.z().write(rz);
         } else {
             f.fld(s48);
             f.fadd_m(s50);
@@ -563,9 +564,9 @@ pub fn calc_curve_point(
                 f.fld(s34);
                 f.fadd_m(v(end, 2));
                 let rz = f.fstp();
-                wr::<f32>(out, 0, rx);
-                wr::<f32>(out, 4, ry);
-                wr::<f32>(out, 8, rz);
+                out.x().write(rx);
+                out.y().write(ry);
+                out.z().write(rz);
             } else {
                 // in the bend
                 f.fsub_m(s50);
@@ -672,15 +673,15 @@ pub fn calc_curve_point(
                 f.fxch(1);
                 f.fadd_m(s14);
                 let rx = f.fstp();
-                wr::<f32>(out, 0, rx);
+                out.x().write(rx);
                 f.fadd_m(s18);
                 let ry = f.fstp();
                 f.fld(s40);
-                wr::<f32>(out, 4, ry);
+                out.y().write(ry);
                 f.fadd_st(1);
                 let rz = f.fstp();
                 f.fstp_st(0);
-                wr::<f32>(out, 8, rz);
+                out.z().write(rz);
                 f.fstp_st(0);
             }
         }

@@ -12,10 +12,12 @@ use sa_core::pools::MODEL_INFO_PTRS;
 use sa_core::timer::TIME_STEP;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
-
-use crate::camctl::calculate_ground_height;
 use crate::camfx::{CAM_COL_VARS_PTR, CUR_CAM_COL_VARS, CUR_DIST_FOR_CAM};
 use crate::common::{active_cam, ftol32, g, jne, jp, k, rd, the_camera, wr, x, xi};
+use crate::views::Camera;
+use sa_core::views::Matrix;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
@@ -99,8 +101,6 @@ pub use sa_world::bindings::get_task_jet_pack;
 pub use sa_world::bindings::get_task_swim;
 pub use sa_world::bindings::get_using_parachute;
 pub use sa_world::bindings::vector_sub;
-pub use crate::bindings::cone_cast_collision_resolve as cone_cast_collision_resolve_raw;
-pub use crate::bindings::get_rough_distance_to_ground;
 pub use sa_world::bindings::get_water_level as get_water_level_raw;
 pub use sa_world::bindings::min_f;
 orig! {
@@ -110,7 +110,7 @@ orig! {
 
 /// Phase B path of `get_rough_distance_to_ground` (ST0 as f64).
 pub fn get_rough_distance_to_ground_st0(this: GPtr<u8>) -> f64 {
-    crate::camctl::get_rough_distance_to_ground(this).to_f64()
+    Camera::from(this).get_rough_distance_to_ground_port().to_f64()
 }
 
 /// Phase B path of `cone_cast_collision_resolve_raw`.
@@ -123,15 +123,7 @@ pub fn cone_cast_collision_resolve_bits(
     angle: u32,
     dist: GPtr<u8>,
 ) -> u8 {
-    crate::camctl::cone_cast_collision_resolve(
-        this,
-        source,
-        target,
-        out,
-        f32::from_bits(radius),
-        f32::from_bits(angle),
-        dist,
-    )
+    Camera::from(this).cone_cast_collision_resolve_port(source, target, sa_core::views::Vector::from(out), f32::from_bits(radius), f32::from_bits(angle), dist)
 }
 
 /// The dword of an f32 global (an integer move in the original).
@@ -154,83 +146,84 @@ fn dist_x87(a: GPtr<u8>, b: GPtr<u8>) -> X87 {
     dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt()
 }
 
-/// `CCamera::ImproveNearClip(CVehicle* veh, CPed* ped, CVector* source, CVector* target)` (0x516B20,
-/// thiscall, `ret 0x10`). `near` = `Scene.camera->nearPlane`, read afresh at each use; `SetNear` =
-/// `RwCameraSetNearClipPlane(Scene.camera, v)`.
-/// 1. `|source - target| > INC_FAR_DIST` (`test ah,0x41`): `L = INC_FAR_NEAR_SCALE * gCurDistForCam`,
-///    `SetNear(L)` when `L > near` (compared unrounded, passed as the f32 store).
-/// 2. `veh` with `+0x594` 4 (plane) or 3 (heli): `gCurDistForCam > 0.3` -> when the active cam's
-///    source z minus `CalculateGroundHeight(0)` is > 10: `L = (f32)(5 * gCurDistForCam)`, replaced by
-///    `(f32)(|s - t| * 0.1)` when that is smaller; `SetNear(L)` when `L > near` (near read before the
-///    distance). Otherwise (`<= 0.3` or NaN) a heli sets `SetNear(0.1)`. Other vehicles: nothing.
-/// 3. `ped` (when `veh` is null), not standing (`+0x46C` bit 0 clear): `GetUsingParachute`, then with a
-///    swim task: `GetWaterLevel(source, &lvl = 0, false, null)`; found and `|lvl - source.z| < 0.3`
-///    (`fabs`, NaN no) -> `SetNear(0.1)`, else swim state (`task +0xA`, u16) 4 and `m_nPedZoom` == 1 ->
-///    `SetNear(0.1)`. Without one, a parachute or a jet-pack task: when `GetRoughDistanceToGround() > 10`,
-///    `L = min((f32)(Magnitude(s - t) * 0.3), (f32)(2 * gCurDistForCam))`, `SetNear(L)` when `L > near`.
-///    Standing: `a = (f32)(sin((90 - fov * 0.5) * 0.017453292) * gLastRadius...)` (FSIN: sa-math's f64
-///    model); `AnimatePedColModelSkinnedWorld`; over the first 12 spheres of the ped col model
-///    `v = (c . F) - (f32)(F . S) - r` (`- 1.0 * r` again for piece 9), minimum kept on the x87 stack
-///    (replaced by the f32 store of `v` when `v < min`, start 999999.0); then `min > a` -> `a`, else
-///    `min < 0.02` -> 0.02; `min > 0.3` -> 0.3; `SetNear((f32)(_ftol(min * 100) * 0.01))`.
-/// 4. Always: `CheckPeds(source, &activeCam.front, &t = 999999.0)`, result unused.
-///
-/// The FOV index comes from the absolute `TheCamera.m_nActiveCam` (0xB6F081) and the sphere loop's
-/// camera from `this`'s index applied to the absolute `TheCamera` (0xB6F19C), as in the bytes.
-#[hook(addr = 0x516B20, conv = thiscall, name = "CCamera::ImproveNearClip", expect = "83 EC 10 53 55 8B 6C 24 24", this = "CCamera")]
-pub fn improve_near_clip(this: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPtr<u8>) {
-    // 1. far from the target
-    if !jne(dist_x87(source, target), x(INC_FAR_DIST.get()), 0x41) {
-        let l = x(INC_FAR_NEAR_SCALE.get()).fmul_m(CUR_DIST_FOR_CAM.get());
-        let l32 = l.to_f32(); // fst [esp+0x28]
-        let cam = SCENE_CAMERA.get();
-        let near = x(rd::<f32>(cam, RW_CAM_NEAR));
-        if !jne(l, near, 0x41) {
-            set_near_clip_raw(cam, f32::from_bits(l32.to_bits()));
-        }
-    }
-    if !veh.is_null() {
-        let kind = rd::<u32>(veh, 0x594);
-        if kind == 4 || kind == 3 {
-            if !jne(x(CUR_DIST_FOR_CAM.get()), x(INC_AIR_MIN_CUR_DIST.get()), 0x41) {
-                let gh = X87::from_f64_exact(calculate_ground_height(this, 0).to_f64());
-                let above = x(rd::<f32>(active_cam(this), 0x1A4)).fsub(gh);
-                if !jne(above, x(INC_HIGH_ABOVE_GROUND.get()), 0x41) {
-                    let cam = SCENE_CAMERA.get();
-                    let near = x(rd::<f32>(cam, RW_CAM_NEAR));
-                    let mut l = x(INC_AIR_CUR_DIST_SCALE.get())
-                        .fmul_m(CUR_DIST_FOR_CAM.get())
-                        .to_f32();
-                    let m = dist_x87(source, target).fmul_m(INC_AIR_DIST_SCALE.get());
-                    if !jp(m, x(l), 0x05) {
-                        l = m.to_f32();
-                    }
-                    if !jne(x(l), near, 0x41) {
-                        set_near_clip_raw(cam, f32::from_bits(l.to_bits()));
-                    }
-                }
-            } else if kind == 3 {
-                let v = bits(&INC_HELI_NEAR);
-                set_near_clip_raw(SCENE_CAMERA.get(), f32::from_bits(v));
+#[hook]
+impl Camera {
+    /// thiscall, `ret 0x10`. `near` = `Scene.camera->nearPlane`, read afresh at each use; `SetNear` =
+    /// `RwCameraSetNearClipPlane(Scene.camera, v)`. 1. `|source - target| > INC_FAR_DIST` (`test ah,0x41`):
+    /// `L = INC_FAR_NEAR_SCALE * gCurDistForCam`, `SetNear(L)` when `L > near` (compared unrounded, passed
+    /// as the f32 store). 2. `veh` with `+0x594` 4 (plane) or 3 (heli): `gCurDistForCam > 0.3` -> when the
+    /// active cam's source z minus `CalculateGroundHeight(0)` is > 10: `L = (f32)(5 * gCurDistForCam)`,
+    /// replaced by `(f32)(|s - t| * 0.1)` when that is smaller; `SetNear(L)` when `L > near` (near read
+    /// before the distance). Otherwise (`<= 0.3` or NaN) a heli sets `SetNear(0.1)`. Other vehicles:
+    /// nothing. 3. `ped` (when `veh` is null), not standing (`+0x46C` bit 0 clear): `GetUsingParachute`,
+    /// then with a swim task: `GetWaterLevel(source, &lvl = 0, false, null)`; found and `|lvl - source.z| <
+    /// 0.3` (`fabs`, NaN no) -> `SetNear(0.1)`, else swim state (`task +0xA`, u16) 4 and `m_nPedZoom` == 1
+    /// -> `SetNear(0.1)`. Without one, a parachute or a jet-pack task: when `GetRoughDistanceToGround() >
+    /// 10`, `L = min((f32)(Magnitude(s - t) * 0.3), (f32)(2 * gCurDistForCam))`, `SetNear(L)` when `L >
+    /// near`. Standing: `a = (f32)(sin((90 - fov * 0.5) * 0.017453292) * gLastRadius...)` (FSIN: sa-math's
+    /// f64 model); `AnimatePedColModelSkinnedWorld`; over the first 12 spheres of the ped col model `v = (c
+    /// . F) - (f32)(F . S) - r` (`- 1.0 * r` again for piece 9), minimum kept on the x87 stack (replaced by
+    /// the f32 store of `v` when `v < min`, start 999999.0); then `min > a` -> `a`, else `min < 0.02` ->
+    /// 0.02; `min > 0.3` -> 0.3; `SetNear((f32)(_ftol(min * 100) * 0.01))`. 4. Always: `CheckPeds(source,
+    /// &activeCam.front, &t = 999999.0)`, result unused.
+    ///
+    /// The FOV index comes from the absolute `TheCamera.m_nActiveCam` (0xB6F081) and the sphere loop's
+    /// camera from `this`'s index applied to the absolute `TheCamera` (0xB6F19C), as in the bytes.
+    #[hook(addr = 0x516B20, conv = thiscall, name = "CCamera::ImproveNearClip", expect = "83 EC 10 53 55 8B 6C 24 24", this = "CCamera")]
+    pub fn improve_near_clip(self, veh: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPtr<u8>) {
+        // 1. far from the target
+        if !jne(dist_x87(source, target), x(INC_FAR_DIST.get()), 0x41) {
+            let l = x(INC_FAR_NEAR_SCALE.get()).fmul_m(CUR_DIST_FOR_CAM.get());
+            let l32 = l.to_f32(); // fst [esp+0x28]
+            let cam = SCENE_CAMERA.get();
+            let near = x(rd::<f32>(cam, RW_CAM_NEAR));
+            if !jne(l, near, 0x41) {
+                set_near_clip_raw(cam, f32::from_bits(l32.to_bits()));
             }
         }
-    } else if !ped.is_null() {
-        if rd::<u8>(ped, 0x46C) & 1 == 0 {
-            ped_not_standing(this, ped, source, target);
-        } else {
-            ped_standing(this, ped);
+        if !veh.is_null() {
+            let kind = rd::<u32>(veh, 0x594);
+            if kind == 4 || kind == 3 {
+                if !jne(x(CUR_DIST_FOR_CAM.get()), x(INC_AIR_MIN_CUR_DIST.get()), 0x41) {
+                    let gh = X87::from_f64_exact(self.calculate_ground_height(0).to_f64());
+                    let above = x(active_cam(self).source().z().read()).fsub(gh);
+                    if !jne(above, x(INC_HIGH_ABOVE_GROUND.get()), 0x41) {
+                        let cam = SCENE_CAMERA.get();
+                        let near = x(rd::<f32>(cam, RW_CAM_NEAR));
+                        let mut l = x(INC_AIR_CUR_DIST_SCALE.get())
+                            .fmul_m(CUR_DIST_FOR_CAM.get())
+                            .to_f32();
+                        let m = dist_x87(source, target).fmul_m(INC_AIR_DIST_SCALE.get());
+                        if !jp(m, x(l), 0x05) {
+                            l = m.to_f32();
+                        }
+                        if !jne(x(l), near, 0x41) {
+                            set_near_clip_raw(cam, f32::from_bits(l.to_bits()));
+                        }
+                    }
+                } else if kind == 3 {
+                    let v = bits(&INC_HELI_NEAR);
+                    set_near_clip_raw(SCENE_CAMERA.get(), f32::from_bits(v));
+                }
+            }
+        } else if !ped.is_null() {
+            if rd::<u8>(ped, 0x46C) & 1 == 0 {
+                ped_not_standing(self.ptr(), Ped::from(ped).into(), source, target);
+            } else {
+                ped_standing(self.ptr(), Ped::from(ped).into());
+            }
         }
+        // 4. CheckPeds, result discarded (its distance lives in the source argument slot)
+        let mut t = [999_999.0f32];
+        let front = active_cam(self).ptr().byte_add(0x190);
+        check_peds(source.cast(), front.cast(), GPtr::from_raw(t.as_mut_ptr()));
     }
-    // 4. CheckPeds, result discarded (its distance lives in the source argument slot)
-    let mut t = [999_999.0f32];
-    let front = active_cam(this).byte_add(0x190);
-    check_peds(source.cast(), front.cast(), GPtr::from_raw(t.as_mut_ptr()));
 }
 
 /// `ImproveNearClip`'s ped-in-the-air / in-water branch (0x516CC6..0x516DF8).
-fn ped_not_standing(this: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPtr<u8>) {
-    let para = get_using_parachute(rd::<GPtr<u8>>(ped, 0x47C));
-    let swim = get_task_swim(rd::<GPtr<u8>>(ped, 0x47C));
+fn ped_not_standing(this: GPtr<u8>, ped: Ped, source: GPtr<u8>, target: GPtr<u8>) {
+    let para = get_using_parachute(ped.intelligence().read());
+    let swim = get_task_swim(ped.intelligence().read());
     if !swim.is_null() {
         let deep = rd::<u16>(swim, 0xA) == 4;
         let mut lvl = [0.0f32];
@@ -251,16 +244,16 @@ fn ped_not_standing(this: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPt
         if found != 0 && close {
             let v = bits(&INC_SWIM_SURFACE_NEAR);
             set_near_clip_raw(SCENE_CAMERA.get(), f32::from_bits(v));
-        } else if deep && rd::<i32>(the_camera(), PED_ZOOM) == 1 {
+        } else if deep && rd::<i32>((the_camera()).ptr(), PED_ZOOM) == 1 {
             let v = bits(&INC_SWIM_DEEP_NEAR);
             set_near_clip_raw(SCENE_CAMERA.get(), f32::from_bits(v));
         }
         return;
     }
-    if para == 0 && get_task_jet_pack(rd::<GPtr<u8>>(ped, 0x47C)).is_null() {
+    if para == 0 && get_task_jet_pack(ped.intelligence().read()).is_null() {
         return;
     }
-    let h = X87::from_f64_exact(get_rough_distance_to_ground(this));
+    let h = Camera::from(this).get_rough_distance_to_ground();
     if jne(h, x(INC_HIGH_ABOVE_GROUND.get()), 0x41) {
         return;
     }
@@ -282,17 +275,17 @@ fn ped_not_standing(this: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPt
 }
 
 /// `ImproveNearClip`'s standing-ped branch (0x516DFD..0x5170ED).
-fn ped_standing(this: GPtr<u8>, ped: GPtr<u8>) {
+fn ped_standing(this: GPtr<u8>, ped: Ped) {
     let tc = the_camera();
-    let ac = isize::from(rd::<u8>(tc, 0x59)); // absolute 0xB6F081
-    let model = i32::from(rd::<i16>(ped, 0x22));
-    let fov = x(rd::<f32>(tc, 0x174 + ac * 0x238 + 0xB4)); // 0xB6F250 + i*0x238
+    let ac = isize::from(tc.active_cam().read()); // absolute 0xB6F081
+    let model = i32::from(ped.model_index().read() as i16);
+    let fov = x(rd::<f32>(tc.ptr(), 0x174 + ac * 0x238 + 0xB4)); // 0xB6F250 + i*0x238
     let mi = MODEL_INFO_PTRS
         .ptr()
         .cast::<GPtr<u8>>()
         .wrapping_index(model)
         .read();
-    let clump = rd::<GPtr<u8>>(ped, 0x18);
+    let clump = ped.rw_object().read();
     let a = fov
         .fmul_m(k(0x3F00_0000)) // 0.5 [0x858B8C]
         .fsubr_m(k(0x42B4_0000)) // 90.0 [0x85991C]
@@ -303,7 +296,7 @@ fn ped_standing(this: GPtr<u8>, ped: GPtr<u8>) {
     animate_ped_col_model_skinned_world(mi, clump);
 
     let ai = isize::from(rd::<u8>(this, 0x59));
-    let cam = tc.byte_add(0x174 + ai * 0x238); // absolute 0xB6F19C + i*0x238
+    let cam = tc.ptr().byte_add(0x174 + ai * 0x238); // absolute 0xB6F19C + i*0x238
     let f = |o: isize| rd::<f32>(cam, 0x190 + o);
     let s = |o: isize| rd::<f32>(cam, 0x19C + o);
     let spheres = rd::<GPtr<u8>>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(mi, 0x34), 0x2C), 8);
@@ -357,287 +350,280 @@ fn ped_standing(this: GPtr<u8>, ped: GPtr<u8>) {
     set_near_clip_raw(SCENE_CAMERA.get(), f32::from_bits(v.to_bits()));
 }
 
-/// `CCamera::CameraColDetAndReact(CVector* source, const CVector* target)` (0x520190, `ret 8`, AL).
-/// ECX is never read (the Process_AimWeapon call site 0x52102D does not even load it): a stdcall
-/// function. `cv` = `gpCamColVars`, `ccv` = `gCurCamColVars` (u8), `ign` = `CWorld::pIgnoreEntity`.
-/// 1. `D = source - target` (each stored f32; z also kept unrounded for its square),
-///    `R = (f32)(sqrt((dz*Dz + Dy*Dy) + Dx*Dx) * cv[0] * 0.2939)`.
-/// 2. `ccv >= 10` and `ign`: an automobile (`(+0x36 & 7) == 2`, `+0x594 == 0`) caches the lowest sphere
-///    bottom of its col model per model index (statics 0xB700EC / 0xB700F0), ensures its matrix and
-///    takes `h = ((target - pos) . at) - bottom`, at least 0.2 (NaN kept); anything else takes the
-///    smallest half extent of its model's bounding box. `h > cv[1]` -> `R = cv[1]` when `cv[1] < R`;
-///    else `R = (f32)h` when `h < R`.
-/// 3. `R > cv[1]` -> `cv[1]`; `R < 0.65` -> 0.65. Angle `A = cv[2]`; `ccv <= 9`: `A = (ccv > 3 ? 0.3 :
-///    0.18) / |source - target|`; `ccv >= 10` and `ign` a bike (`+0x590 == 9`): `A = 0.05`, bike flag.
-/// 4. `gLastRadius... = R`; `TheCamera.ConeCastCollisionResolve(source, target, &tmp, R, A, &dist)`:
-///    hit -> result 1, `dist <= cv[3]` (`test ah,0x41; jp`) sets the near clip to `cv[4]`.
-/// 5. `dist < gCurDistForCam` -> `gCurDistForCam = dist`; else, when the source moved
-///    (`0.01*0.01 < |source - prev|^2`): `gCurDistForCam += min(ts * cv[5] * (dist - cur), 0.05)`, and
-///    `prev = source` either way. Then at most 1.0; `source = target + D * gCurDistForCam` (z product
-///    stored f32 first); bike and `gCurDistForCam < 0.5` -> near clip 0.05.
-///
-/// Uninitialised `dist` (PORT-CAM-3): when `*source == *target` exactly, `ConeCastCollisionResolve`
-/// returns 0 without writing `dist`, and step 5 reads the local `[esp+0x10]` = [S-0x20] (S = entry
-/// ESP) into `gCurDistForCam` and `source`. No code of this function writes that slot before (its own
-/// callees run below S-0x34), so the original reads what its caller left there: the port takes that
-/// word from the footprint wrapper's entry snapshot (`sa_core::abi::entry_residue(-0x20)`), and 1.0
-/// (the cone cast's miss value) only outside the wrapper (direct Rust calls: a Rust caller's residue
-/// differs from the original caller's, see cam-port.md PORT-CAM-3).
-///
-/// Stack footprint (`footprint`, ADR-001 §5b), from the disassembly, final values: [S+4] low byte =
-/// the bike flag (`mov byte [esp+0x34]`, on the `source` argument slot); [S+8] = the radius R (stored
-/// over the `target` argument slot and updated in place); [S-4..S-0xC] = the new source z / y / x,
-/// [S-0x10] = (f32)(Dz * gCurDistForCam), [S-0x14] / [S-0x18] = Dy / Dx, [S-0x1C] = the angle,
-/// [S-0x20] = `dist`, byte [S-0x21] = 0; EBX / EBP / EDI pushed at [S-0x28] / [S-0x2C] / [S-0x30]; the
-/// cone cast's arguments [S-0x34] (&dist) .. [S-0x48] (source) and return address [S-0x4C] = 0x5204C9.
-/// The `RwCameraSetNearClipPlane` calls after it (close hit: 0x5204F3; bike: 0x520681) overwrite
-/// [S-0x34] .. [S-0x3C] with their arguments and return address; their own frames, the cone cast's
-/// frame and the ESI push / calls of the automobile path ([S-0x34] .. [S-0x3C], overwritten later) are
-/// not reproduced below that (the window keeps the pre-call bytes); when a near-clip call ran, the cone
-/// arguments [S-0x40] .. [S-0x4C] are left to the window too (the original has the callee's frame there).
-#[hook(
-    addr = 0x520190,
-    conv = stdcall,
-    name = "CCamera::CameraColDetAndReact",
-    expect = "83 EC 24 53 55 8B 6C 24 30",
-    footprint = 0x1000
-)]
-pub fn camera_col_det_and_react(source: GPtr<u8>, target: GPtr<u8>) -> u8 {
-    let mut cv = CAM_COL_VARS_PTR.get();
-    let mut ccv = CUR_CAM_COL_VARS.get();
-    let sv = |p: GPtr<u8>, i: isize| rd::<f32>(p, 4 * i);
-    let ddx = x(sv(source, 0)).fsub_m(sv(target, 0)).to_f32();
-    let ddy = x(sv(source, 1)).fsub_m(sv(target, 1)).to_f32();
-    let dzv = x(sv(source, 2)).fsub_m(sv(target, 2));
-    let ddz = dzv.to_f32();
-    let mut r = dzv
-        .fmul_m(ddz)
-        .fadd(x(ddy).fmul_m(ddy))
-        .fadd(x(ddx).fmul_m(ddx))
-        .fsqrt()
-        .fmul_m(rd::<f32>(cv, 0))
-        .fmul_m(CCDR_RADIUS_SCALE.get())
-        .to_f32()
-        .to_bits();
+#[hook]
+impl Camera {
+    /// ECX is never read (the Process_AimWeapon call site 0x52102D does not even load it): a stdcall
+    /// function. `cv` = `gpCamColVars`, `ccv` = `gCurCamColVars` (u8), `ign` = `CWorld::pIgnoreEntity`. 1.
+    /// `D = source - target` (each stored f32; z also kept unrounded for its square), `R =
+    /// (f32)(sqrt((dz*Dz + Dy*Dy) + Dx*Dx) * cv[0] * 0.2939)`. 2. `ccv >= 10` and `ign`: an automobile
+    /// (`(+0x36 & 7) == 2`, `+0x594 == 0`) caches the lowest sphere bottom of its col model per model index
+    /// (statics 0xB700EC / 0xB700F0), ensures its matrix and takes `h = ((target - pos) . at) - bottom`, at
+    /// least 0.2 (NaN kept); anything else takes the smallest half extent of its model's bounding box. `h >
+    /// cv[1]` -> `R = cv[1]` when `cv[1] < R`; else `R = (f32)h` when `h < R`. 3. `R > cv[1]` -> `cv[1]`;
+    /// `R < 0.65` -> 0.65. Angle `A = cv[2]`; `ccv <= 9`: `A = (ccv > 3 ? 0.3 : 0.18) / |source - target|`;
+    /// `ccv >= 10` and `ign` a bike (`+0x590 == 9`): `A = 0.05`, bike flag. 4. `gLastRadius... = R`;
+    /// `TheCamera.ConeCastCollisionResolve(source, target, &tmp, R, A, &dist)`: hit -> result 1, `dist <=
+    /// cv[3]` (`test ah,0x41; jp`) sets the near clip to `cv[4]`. 5. `dist < gCurDistForCam` ->
+    /// `gCurDistForCam = dist`; else, when the source moved (`0.01*0.01 < |source - prev|^2`):
+    /// `gCurDistForCam += min(ts * cv[5] * (dist - cur), 0.05)`, and `prev = source` either way. Then at
+    /// most 1.0; `source = target + D * gCurDistForCam` (z product stored f32 first); bike and
+    /// `gCurDistForCam < 0.5` -> near clip 0.05.
+    ///
+    /// Uninitialised `dist` (PORT-CAM-3): when `*source == *target` exactly, `ConeCastCollisionResolve`
+    /// returns 0 without writing `dist`, and step 5 reads the local `[esp+0x10]` = [S-0x20] (S = entry ESP)
+    /// into `gCurDistForCam` and `source`. No code of this function writes that slot before (its own
+    /// callees run below S-0x34), so the original reads what its caller left there: the port takes that
+    /// word from the footprint wrapper's entry snapshot (`sa_core::abi::entry_residue(-0x20)`), and 1.0
+    /// (the cone cast's miss value) only outside the wrapper (direct Rust calls: a Rust caller's residue
+    /// differs from the original caller's, see cam-port.md PORT-CAM-3).
+    ///
+    /// Stack footprint (`footprint`, ADR-001 §5b), from the disassembly, final values: [S+4] low byte = the
+    /// bike flag (`mov byte [esp+0x34]`, on the `source` argument slot); [S+8] = the radius R (stored over
+    /// the `target` argument slot and updated in place); [S-4..S-0xC] = the new source z / y / x, [S-0x10]
+    /// = (f32)(Dz * gCurDistForCam), [S-0x14] / [S-0x18] = Dy / Dx, [S-0x1C] = the angle, [S-0x20] =
+    /// `dist`, byte [S-0x21] = 0; EBX / EBP / EDI pushed at [S-0x28] / [S-0x2C] / [S-0x30]; the cone cast's
+    /// arguments [S-0x34] (&dist) .. [S-0x48] (source) and return address [S-0x4C] = 0x5204C9. The
+    /// `RwCameraSetNearClipPlane` calls after it (close hit: 0x5204F3; bike: 0x520681) overwrite [S-0x34]
+    /// .. [S-0x3C] with their arguments and return address; their own frames, the cone cast's frame and the
+    /// ESI push / calls of the automobile path ([S-0x34] .. [S-0x3C], overwritten later) are not reproduced
+    /// below that (the window keeps the pre-call bytes); when a near-clip call ran, the cone arguments
+    /// [S-0x40] .. [S-0x4C] are left to the window too (the original has the callee's frame there).
+    #[hook(
+        addr = 0x520190,
+        conv = stdcall,
+        name = "CCamera::CameraColDetAndReact",
+        expect = "83 EC 24 53 55 8B 6C 24 30",
+        footprint = 0x1000
+    )]
+    pub fn camera_col_det_and_react(source: GPtr<u8>, target: GPtr<u8>) -> u8 {
+        let mut cv = CAM_COL_VARS_PTR.get();
+        let mut ccv = CUR_CAM_COL_VARS.get();
+        let sv = |p: GPtr<u8>, i: isize| rd::<f32>(p, 4 * i);
+        let ddx = x(sv(source, 0)).fsub_m(sv(target, 0)).to_f32();
+        let ddy = x(sv(source, 1)).fsub_m(sv(target, 1)).to_f32();
+        let dzv = x(sv(source, 2)).fsub_m(sv(target, 2));
+        let ddz = dzv.to_f32();
+        let mut r = dzv
+            .fmul_m(ddz)
+            .fadd(x(ddy).fmul_m(ddy))
+            .fadd(x(ddx).fmul_m(ddx))
+            .fsqrt()
+            .fmul_m(rd::<f32>(cv, 0))
+            .fmul_m(CCDR_RADIUS_SCALE.get())
+            .to_f32()
+            .to_bits();
 
-    if ccv >= 10 {
-        let ign = g::<GPtr<u8>>(IGNORE_ENTITY).read();
-        if !ign.is_null() {
-            let h = if rd::<u8>(ign, 0x36) & 7 == 2 && rd::<u32>(ign, 0x594) == 0 {
-                if i32::from(rd::<i16>(ign, 0x22)) != COL_DET_CACHED_MODEL.get() {
-                    let cd = rd::<GPtr<u8>>(get_col_model(ign), 0x2C);
-                    COL_DET_MIN_SPHERE_BOTTOM.ptr().cast::<u32>().write(0x42C8_0000); // 100.0
-                    if !cd.is_null() {
-                        let n = i32::from(rd::<i16>(cd, 0));
-                        let mut sp = rd::<GPtr<u8>>(cd, 8);
-                        for _ in 0..n.max(0) {
-                            let v = x(rd::<f32>(sp, 8)).fsub_m(rd::<f32>(sp, 0xC));
-                            if !jp(v, x(COL_DET_MIN_SPHERE_BOTTOM.get()), 0x05) {
-                                COL_DET_MIN_SPHERE_BOTTOM.set(v.to_f32());
+        if ccv >= 10 {
+            let ign = g::<GPtr<u8>>(IGNORE_ENTITY).read();
+            if !ign.is_null() {
+                let h = if rd::<u8>(ign, 0x36) & 7 == 2 && rd::<u32>(ign, 0x594) == 0 {
+                    if i32::from(rd::<i16>(ign, 0x22)) != COL_DET_CACHED_MODEL.get() {
+                        let cd = rd::<GPtr<u8>>(get_col_model(ign), 0x2C);
+                        COL_DET_MIN_SPHERE_BOTTOM.ptr().cast::<u32>().write(0x42C8_0000); // 100.0
+                        if !cd.is_null() {
+                            let n = i32::from(rd::<i16>(cd, 0));
+                            let mut sp = rd::<GPtr<u8>>(cd, 8);
+                            for _ in 0..n.max(0) {
+                                let v = x(rd::<f32>(sp, 8)).fsub_m(rd::<f32>(sp, 0xC));
+                                if !jp(v, x(COL_DET_MIN_SPHERE_BOTTOM.get()), 0x05) {
+                                    COL_DET_MIN_SPHERE_BOTTOM.set(v.to_f32());
+                                }
+                                sp = sp.byte_add(0x14);
                             }
-                            sp = sp.byte_add(0x14);
                         }
+                        COL_DET_CACHED_MODEL.set(i32::from(rd::<i16>(ign, 0x22)));
+                        ccv = CUR_CAM_COL_VARS.get();
+                        cv = CAM_COL_VARS_PTR.get();
                     }
-                    COL_DET_CACHED_MODEL.set(i32::from(rd::<i16>(ign, 0x22)));
-                    ccv = CUR_CAM_COL_VARS.get();
-                    cv = CAM_COL_VARS_PTR.get();
-                }
-                if rd::<GPtr<u8>>(ign, 0x14).is_null() {
-                    allocate_matrix(ign);
-                    simple_transform_update_matrix(ign.byte_add(4), rd::<GPtr<u8>>(ign, 0x14));
-                    cv = CAM_COL_VARS_PTR.get();
-                    ccv = CUR_CAM_COL_VARS.get();
-                }
-                let m = rd::<GPtr<u8>>(ign, 0x14);
-                let pos = if m.is_null() {
-                    ign.byte_add(4)
+                    if rd::<GPtr<u8>>(ign, 0x14).is_null() {
+                        allocate_matrix(ign);
+                        simple_transform_update_matrix(ign.byte_add(4), rd::<GPtr<u8>>(ign, 0x14));
+                        cv = CAM_COL_VARS_PTR.get();
+                        ccv = CUR_CAM_COL_VARS.get();
+                    }
+                    let m = Matrix::from(rd::<GPtr<u8>>(ign, 0x14));
+                    let pos = if m.is_null() {
+                        ign.byte_add(4)
+                    } else {
+                        m.pos().ptr()
+                    };
+                    let px = x(sv(target, 0)).fsub_m(sv(pos, 0));
+                    let py = x(sv(target, 1)).fsub_m(sv(pos, 1));
+                    let pz = x(sv(target, 2)).fsub_m(sv(pos, 2));
+                    let mut h = pz
+                        .fmul_m(m.up().z().read())
+                        .fadd(py.fmul_m(m.up().y().read()))
+                        .fadd(px.fmul_m(m.up().x().read()))
+                        .fsub_m(COL_DET_MIN_SPHERE_BOTTOM.get());
+                    let lo = x(k(0x3E4C_CCCD)); // 0.2 [0x858CC4]
+                    if !jne(lo, h, 0x41) {
+                        h = lo;
+                    }
+                    h
                 } else {
-                    m.byte_add(0x30)
+                    let model = i32::from(rd::<i16>(ign, 0x22));
+                    let mi = MODEL_INFO_PTRS
+                        .ptr()
+                        .cast::<GPtr<u8>>()
+                        .wrapping_index(model)
+                        .read();
+                    let bb = rd::<GPtr<u8>>(mi, 0x14);
+                    let half = k(0x3F00_0000); // 0.5 [0x858B8C]
+                    let ex = x(sv(bb, 3)).fsub_m(sv(bb, 0));
+                    let ey = x(sv(bb, 4)).fsub_m(sv(bb, 1));
+                    let ez = x(sv(bb, 5)).fsub_m(sv(bb, 2)).to_f32();
+                    let hx = ex.fmul_m(half).to_f32();
+                    let hy = ey.fmul_m(half).to_f32();
+                    let hz = x(ez).fmul_m(half);
+                    if !jp(x(hx), x(hy), 0x05) {
+                        if !jp(x(hx), hz, 0x05) { x(hx) } else { hz }
+                    } else if !jp(x(hy), hz, 0x05) {
+                        x(hy)
+                    } else {
+                        hz
+                    }
                 };
-                let px = x(sv(target, 0)).fsub_m(sv(pos, 0));
-                let py = x(sv(target, 1)).fsub_m(sv(pos, 1));
-                let pz = x(sv(target, 2)).fsub_m(sv(pos, 2));
-                let mut h = pz
-                    .fmul_m(rd::<f32>(m, 0x28))
-                    .fadd(py.fmul_m(rd::<f32>(m, 0x24)))
-                    .fadd(px.fmul_m(rd::<f32>(m, 0x20)))
-                    .fsub_m(COL_DET_MIN_SPHERE_BOTTOM.get());
-                let lo = x(k(0x3E4C_CCCD)); // 0.2 [0x858CC4]
-                if !jne(lo, h, 0x41) {
-                    h = lo;
+                let cv1 = rd::<f32>(cv, 4);
+                if !jne(h, x(cv1), 0x41) {
+                    if !jp(x(cv1), xb(r), 0x05) {
+                        r = rd::<u32>(cv, 4);
+                    }
+                } else if !jp(h, xb(r), 0x05) {
+                    r = h.to_f32().to_bits();
                 }
-                h
+            }
+        }
+        if !jne(xb(r), x(rd::<f32>(cv, 4)), 0x41) {
+            r = rd::<u32>(cv, 4);
+        }
+        if !jp(xb(r), x(CCDR_MIN_RADIUS.get()), 0x05) {
+            r = bits(&CCDR_MIN_RADIUS);
+        }
+        let mut angle = rd::<u32>(cv, 8);
+        if ccv <= 9 {
+            let num = if ccv > 3 {
+                x(CCDR_ANGLE_FAR.get())
             } else {
-                let model = i32::from(rd::<i16>(ign, 0x22));
-                let mi = MODEL_INFO_PTRS
-                    .ptr()
-                    .cast::<GPtr<u8>>()
-                    .wrapping_index(model)
-                    .read();
-                let bb = rd::<GPtr<u8>>(mi, 0x14);
-                let half = k(0x3F00_0000); // 0.5 [0x858B8C]
-                let ex = x(sv(bb, 3)).fsub_m(sv(bb, 0));
-                let ey = x(sv(bb, 4)).fsub_m(sv(bb, 1));
-                let ez = x(sv(bb, 5)).fsub_m(sv(bb, 2)).to_f32();
-                let hx = ex.fmul_m(half).to_f32();
-                let hy = ey.fmul_m(half).to_f32();
-                let hz = x(ez).fmul_m(half);
-                if !jp(x(hx), x(hy), 0x05) {
-                    if !jp(x(hx), hz, 0x05) { x(hx) } else { hz }
-                } else if !jp(x(hy), hz, 0x05) {
-                    x(hy)
-                } else {
-                    hz
-                }
+                x(CCDR_ANGLE_NEAR.get())
             };
-            let cv1 = rd::<f32>(cv, 4);
-            if !jne(h, x(cv1), 0x41) {
-                if !jp(x(cv1), xb(r), 0x05) {
-                    r = rd::<u32>(cv, 4);
-                }
-            } else if !jp(h, xb(r), 0x05) {
-                r = h.to_f32().to_bits();
+            angle = dist_x87(source, target).fdivr(num).to_f32().to_bits();
+        }
+        let mut bike = false;
+        if ccv >= 10 {
+            let ign = g::<GPtr<u8>>(IGNORE_ENTITY).read();
+            if !ign.is_null() && rd::<u8>(ign, 0x36) & 7 == 2 && rd::<u32>(ign, 0x590) == 9 {
+                angle = bits(&CCDR_BIKE_ANGLE);
+                bike = true;
             }
         }
-    }
-    if !jne(xb(r), x(rd::<f32>(cv, 4)), 0x41) {
-        r = rd::<u32>(cv, 4);
-    }
-    if !jp(xb(r), x(CCDR_MIN_RADIUS.get()), 0x05) {
-        r = bits(&CCDR_MIN_RADIUS);
-    }
-    let mut angle = rd::<u32>(cv, 8);
-    if ccv <= 9 {
-        let num = if ccv > 3 {
-            x(CCDR_ANGLE_FAR.get())
-        } else {
-            x(CCDR_ANGLE_NEAR.get())
-        };
-        angle = dist_x87(source, target).fdivr(num).to_f32().to_bits();
-    }
-    let mut bike = false;
-    if ccv >= 10 {
-        let ign = g::<GPtr<u8>>(IGNORE_ENTITY).read();
-        if !ign.is_null() && rd::<u8>(ign, 0x36) & 7 == 2 && rd::<u32>(ign, 0x590) == 9 {
-            angle = bits(&CCDR_BIKE_ANGLE);
-            bike = true;
-        }
-    }
 
-    // `dist` ([esp+0x10] = [S-0x20]) is not written by the cone cast when source == target (see above)
-    let mut dist = [entry_residue(-0x20).unwrap_or(0x3F80_0000)];
-    let mut tmp = [0u32; 3];
-    let dist_p = GPtr::from_raw(dist.as_mut_ptr()).cast::<u8>();
-    LAST_RADIUS_USED_IN_COLLISION_PREVENTION
-        .ptr()
-        .cast::<u32>()
-        .write(r);
-    let hit = cone_cast_collision_resolve_raw(
-        the_camera(),
-        source,
-        target,
-        GPtr::from_raw(tmp.as_mut_ptr()).cast(),
-        r,
-        angle,
-        dist_p,
-    );
-    let mut near_clip: Option<(u32, u32, u32)> = None; // (near, camera, return address)
-    let ret = if hit != 0 {
-        let cvn = CAM_COL_VARS_PTR.get();
-        if !jp(xb(dist[0]), x(rd::<f32>(cvn, 0xC)), 0x41) {
-            let (near, cam) = (rd::<u32>(cvn, 0x10), SCENE_CAMERA.get());
-            near_clip = Some((near, cam.addr() as u32, 0x5204F3));
-            set_near_clip_raw(cam, f32::from_bits(near));
-        }
-        1
-    } else {
-        0
-    };
-    let d = dist[0];
-
-    let cur = CUR_DIST_FOR_CAM.ptr().cast::<u32>();
-    if !jp(xb(d), x(CUR_DIST_FOR_CAM.get()), 0x05) {
-        cur.write(d);
-    } else {
-        if COL_DET_PREV_SOURCE_GUARD.get() & 1 == 0 {
-            COL_DET_PREV_SOURCE_GUARD.set(COL_DET_PREV_SOURCE_GUARD.get() | 1);
-            COL_DET_PREV_SOURCE.set([0; 3]);
-        }
-        let prev = COL_DET_PREV_SOURCE.ptr().cast::<u8>();
-        let mx = x(sv(source, 0)).fsub_m(sv(prev, 0));
-        let my = x(sv(source, 1)).fsub_m(sv(prev, 1));
-        let mz = x(sv(source, 2)).fsub_m(sv(prev, 2));
-        let moved = mz.fmul(mz).fadd(my.fmul(my)).fadd(mx.fmul(mx));
-        let eps = x(CCDR_MOVE_EPS.get()).fmul_m(CCDR_MOVE_EPS.get());
-        if !jp(eps, moved, 0x05) {
+        // `dist` ([esp+0x10] = [S-0x20]) is not written by the cone cast when source == target (see above)
+        let mut dist = [entry_residue(-0x20).unwrap_or(0x3F80_0000)];
+        let mut tmp = [0u32; 3];
+        let dist_p = GPtr::from_raw(dist.as_mut_ptr()).cast::<u8>();
+        LAST_RADIUS_USED_IN_COLLISION_PREVENTION
+            .ptr()
+            .cast::<u32>()
+            .write(r);
+        let hit = the_camera().cone_cast_collision_resolve(source, target, sa_core::views::Vector::from(GPtr::from_raw(tmp.as_mut_ptr()).cast::<u8>()), f32::from_bits(r), f32::from_bits(angle), dist_p);
+        let mut near_clip: Option<(u32, u32, u32)> = None; // (near, camera, return address)
+        let ret = if hit != 0 {
             let cvn = CAM_COL_VARS_PTR.get();
-            let t = x(TIME_STEP.get()).fmul_m(rd::<f32>(cvn, 0x14));
-            let mut inc = t.fmul(xb(d).fsub_m(CUR_DIST_FOR_CAM.get()));
-            if !jne(inc, x(CCDR_MAX_DIST_STEP.get()), 0x41) {
-                inc = x(CCDR_MAX_DIST_STEP.get());
+            if !jp(xb(dist[0]), x(rd::<f32>(cvn, 0xC)), 0x41) {
+                let (near, cam) = (rd::<u32>(cvn, 0x10), SCENE_CAMERA.get());
+                near_clip = Some((near, cam.addr() as u32, 0x5204F3));
+                set_near_clip_raw(cam, f32::from_bits(near));
             }
-            CUR_DIST_FOR_CAM.set(inc.fadd_m(CUR_DIST_FOR_CAM.get()).to_f32());
+            1
+        } else {
+            0
+        };
+        let d = dist[0];
+
+        let cur = CUR_DIST_FOR_CAM.ptr().cast::<u32>();
+        if !jp(xb(d), x(CUR_DIST_FOR_CAM.get()), 0x05) {
+            cur.write(d);
+        } else {
+            if COL_DET_PREV_SOURCE_GUARD.get() & 1 == 0 {
+                COL_DET_PREV_SOURCE_GUARD.set(COL_DET_PREV_SOURCE_GUARD.get() | 1);
+                COL_DET_PREV_SOURCE.set([0; 3]);
+            }
+            let prev = COL_DET_PREV_SOURCE.ptr().cast::<u8>();
+            let mx = x(sv(source, 0)).fsub_m(sv(prev, 0));
+            let my = x(sv(source, 1)).fsub_m(sv(prev, 1));
+            let mz = x(sv(source, 2)).fsub_m(sv(prev, 2));
+            let moved = mz.fmul(mz).fadd(my.fmul(my)).fadd(mx.fmul(mx));
+            let eps = x(CCDR_MOVE_EPS.get()).fmul_m(CCDR_MOVE_EPS.get());
+            if !jp(eps, moved, 0x05) {
+                let cvn = CAM_COL_VARS_PTR.get();
+                let t = x(TIME_STEP.get()).fmul_m(rd::<f32>(cvn, 0x14));
+                let mut inc = t.fmul(xb(d).fsub_m(CUR_DIST_FOR_CAM.get()));
+                if !jne(inc, x(CCDR_MAX_DIST_STEP.get()), 0x41) {
+                    inc = x(CCDR_MAX_DIST_STEP.get());
+                }
+                CUR_DIST_FOR_CAM.set(inc.fadd_m(CUR_DIST_FOR_CAM.get()).to_f32());
+            }
+            for i in 0..3 {
+                wr::<u32>(prev, 4 * i, rd::<u32>(source, 4 * i));
+            }
         }
-        for i in 0..3 {
-            wr::<u32>(prev, 4 * i, rd::<u32>(source, 4 * i));
+        if !jne(x(CUR_DIST_FOR_CAM.get()), x(k(0x3F80_0000)), 0x41) {
+            // 1.0 [0x858624]
+            cur.write(0x3F80_0000);
         }
+        let px = x(ddx).fmul_m(CUR_DIST_FOR_CAM.get());
+        let py = x(ddy).fmul_m(CUR_DIST_FOR_CAM.get());
+        let pz = x(ddz).fmul_m(CUR_DIST_FOR_CAM.get()).to_f32();
+        let nx = px.fadd_m(sv(target, 0)).to_f32();
+        let ny = py.fadd_m(sv(target, 1)).to_f32();
+        let nz = x(pz).fadd_m(sv(target, 2)).to_f32();
+        wr::<u32>(source, 0, nx.to_bits());
+        wr::<u32>(source, 4, ny.to_bits());
+        wr::<u32>(source, 8, nz.to_bits());
+        if bike && !jp(x(CUR_DIST_FOR_CAM.get()), x(CCDR_BIKE_CLOSE_DIST.get()), 0x05) {
+            let v = bits(&CCDR_BIKE_NEAR);
+            let cam = SCENE_CAMERA.get();
+            near_clip = Some((v, cam.addr() as u32, 0x520681));
+            set_near_clip_raw(cam, f32::from_bits(v));
+        }
+        let src_slot = (source.addr() as u32 & !0xFF) | u32::from(bike);
+        stack_footprint(&[
+            (4, Fp::Val(src_slot)),
+            (8, Fp::Val(r)),
+            (-4, Fp::Val(nz.to_bits())),
+            (-8, Fp::Val(ny.to_bits())),
+            (-0xC, Fp::Val(nx.to_bits())),
+            (-0x10, Fp::Val(pz.to_bits())),
+            (-0x14, Fp::Val(ddy.to_bits())),
+            (-0x18, Fp::Val(ddx.to_bits())),
+            (-0x1C, Fp::Val(angle)),
+            (-0x20, Fp::Val(dist[0])),
+            (-0x28, Fp::Ebx),
+            (-0x2C, Fp::Ebp),
+            (-0x30, Fp::Edi),
+        ]);
+        if let Some(w) = entry_residue(-0x24) {
+            stack_footprint(&[(-0x24, Fp::Val(w & 0x00FF_FFFF))]);
+        }
+        match near_clip {
+            Some((near, cam, ra)) => stack_footprint(&[
+                (-0x34, Fp::Val(near)),
+                (-0x38, Fp::Val(cam)),
+                (-0x3C, Fp::Val(ra)),
+            ]),
+            None => stack_footprint(&[
+                (-0x34, Fp::Addr(-0x20)),
+                (-0x38, Fp::Val(angle)),
+                (-0x3C, Fp::Val(r)),
+                (-0x40, Fp::Addr(-0xC)),
+                (-0x44, Fp::Val(target.addr() as u32)),
+                (-0x48, Fp::Val(source.addr() as u32)),
+                (-0x4C, Fp::Val(0x5204C9)),
+            ]),
+        }
+        ret
     }
-    if !jne(x(CUR_DIST_FOR_CAM.get()), x(k(0x3F80_0000)), 0x41) {
-        // 1.0 [0x858624]
-        cur.write(0x3F80_0000);
-    }
-    let px = x(ddx).fmul_m(CUR_DIST_FOR_CAM.get());
-    let py = x(ddy).fmul_m(CUR_DIST_FOR_CAM.get());
-    let pz = x(ddz).fmul_m(CUR_DIST_FOR_CAM.get()).to_f32();
-    let nx = px.fadd_m(sv(target, 0)).to_f32();
-    let ny = py.fadd_m(sv(target, 1)).to_f32();
-    let nz = x(pz).fadd_m(sv(target, 2)).to_f32();
-    wr::<u32>(source, 0, nx.to_bits());
-    wr::<u32>(source, 4, ny.to_bits());
-    wr::<u32>(source, 8, nz.to_bits());
-    if bike && !jp(x(CUR_DIST_FOR_CAM.get()), x(CCDR_BIKE_CLOSE_DIST.get()), 0x05) {
-        let v = bits(&CCDR_BIKE_NEAR);
-        let cam = SCENE_CAMERA.get();
-        near_clip = Some((v, cam.addr() as u32, 0x520681));
-        set_near_clip_raw(cam, f32::from_bits(v));
-    }
-    let src_slot = (source.addr() as u32 & !0xFF) | u32::from(bike);
-    stack_footprint(&[
-        (4, Fp::Val(src_slot)),
-        (8, Fp::Val(r)),
-        (-4, Fp::Val(nz.to_bits())),
-        (-8, Fp::Val(ny.to_bits())),
-        (-0xC, Fp::Val(nx.to_bits())),
-        (-0x10, Fp::Val(pz.to_bits())),
-        (-0x14, Fp::Val(ddy.to_bits())),
-        (-0x18, Fp::Val(ddx.to_bits())),
-        (-0x1C, Fp::Val(angle)),
-        (-0x20, Fp::Val(dist[0])),
-        (-0x28, Fp::Ebx),
-        (-0x2C, Fp::Ebp),
-        (-0x30, Fp::Edi),
-    ]);
-    if let Some(w) = entry_residue(-0x24) {
-        stack_footprint(&[(-0x24, Fp::Val(w & 0x00FF_FFFF))]);
-    }
-    match near_clip {
-        Some((near, cam, ra)) => stack_footprint(&[
-            (-0x34, Fp::Val(near)),
-            (-0x38, Fp::Val(cam)),
-            (-0x3C, Fp::Val(ra)),
-        ]),
-        None => stack_footprint(&[
-            (-0x34, Fp::Addr(-0x20)),
-            (-0x38, Fp::Val(angle)),
-            (-0x3C, Fp::Val(r)),
-            (-0x40, Fp::Addr(-0xC)),
-            (-0x44, Fp::Val(target.addr() as u32)),
-            (-0x48, Fp::Val(source.addr() as u32)),
-            (-0x4C, Fp::Val(0x5204C9)),
-        ]),
-    }
-    ret
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_IMPROVE_NEAR_CLIP, HOOK_CAMERA_COL_DET_AND_REACT];
+pub const HOOKS: &[HookReg] = &[HOOK_CAMERA_IMPROVE_NEAR_CLIP, HOOK_CAMERA_CAMERA_COL_DET_AND_REACT];

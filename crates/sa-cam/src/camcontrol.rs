@@ -8,6 +8,7 @@
 //! Results of callees returned in ST0 (`GetATanOfXY`, `GetHeading`, `CVector::Magnitude`) come through an
 //! f64 (the documented approximation of the earlier CAM passes).
 
+use sa_core::mem::Global;
 use sa_core::abi::{Fp, HookReg, entry_residue, stack_footprint};
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -16,11 +17,8 @@ use sa_world::world::common::{find_player_ped, find_player_vehicle};
 use sa_world::world::cworld::{PLAYER_IN_FOCUS, PLAYER_INFO_SIZE, PLAYERS};
 
 use crate::camctl::{clean_up_old_reference, register_reference};
-use crate::common::{ACTIVE_CAM, CAMS, CCAM_SIZE, g, k, rd, wr, x, xi};
-
-pub use crate::bindings::cc_well_buffer_me;
+use crate::common::{g, k, rd, wr, x, xi};
 pub use crate::bindings::pad_540e80;
-pub use crate::bindings::cam_using_3rd_person_mouse_cam as cc_using_3rd_person_mouse_cam;
 pub use sa_input::bindings::get_pad as cc_get_pad;
 pub use sa_core::bindings::tm_get_task_secondary as cc_task_secondary;
 pub use sa_core::bindings::vector_magnitude as cc_magnitude;
@@ -44,16 +42,10 @@ pub use sa_world::bindings::tm_find_active_task_by_type as cc_find_active_task_b
 pub use sa_world::bindings::vector_add as cc_vec_add;
 pub use sa_world::bindings::vector_sub as cc_vec_sub;
 pub use sa_core::bindings::world_get_is_line_of_sight_clear as cc_los;
-pub use crate::bindings::cc_get_arr_pos;
-pub use crate::bindings::cc_start_transition;
 pub use crate::bindings::pad_540f80;
 pub use sa_core::bindings::audio_report_frontend_event as cc_report_frontend_audio;
-pub use crate::bindings::camera_restore_with_jump_cut as cc_restore_with_jump_cut;
 pub use sa_core::bindings::get_atan_of_xy as cc_atan_xy;
 pub use sa_pop::bindings::cull_zones_find_zone_with_stairs_for_player as find_zone_with_stairs_for_player;
-pub use crate::bindings::camera_clear_player_weapon_mode as cc_clear_weapon_mode;
-pub use crate::bindings::camera_restore as cc_restore;
-pub use crate::bindings::camera_set_directly_behind as cc_set_behind;
 pub use sa_world::bindings::find_ground_z_for_3d_coord as cc_find_ground_z;
 pub use sa_world::bindings::intel_get_task_hold as cc_task_hold;
 pub use sa_world::bindings::vector_mul_scalar as cc_vec_mul_s;
@@ -69,12 +61,6 @@ orig! {
     pub fn cam_close_in_for_player() -> u8 = cdecl 0x72DD20 => unported;
     /// the cull zone's centre (0x72D6D0, thiscall, `ret 4`, returns `out`)
     pub fn zone_centre(zone: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> = thiscall 0x72D6D0 => crate::camproc::cull_zone_centre;
-    /// `CCamera::ProcessObbeCinemaCamera{Car,Train,Heli,Plane,Boat}()`
-    pub fn obbe_car(this: GPtr<u8>) = thiscall 0x5267C0 => crate::obbe::obbe_car;
-    pub fn obbe_train(this: GPtr<u8>) = thiscall 0x526950 => crate::obbe::obbe_train;
-    pub fn obbe_heli(this: GPtr<u8>) = thiscall 0x526AE0 => crate::obbe::obbe_heli;
-    pub fn obbe_plane(this: GPtr<u8>) = thiscall 0x526C80 => crate::obbe::obbe_plane;
-    pub fn obbe_boat(this: GPtr<u8>) = thiscall 0x526E20 => crate::obbe::obbe_boat;
     /// `CGarages::IsPointInAGarageCameraZone(CVector)` (0x449BA0, the vector by value; AL)
     pub fn is_point_in_garage_camera_zone(px: u32, py: u32, pz: u32) -> u8 = cdecl 0x449BA0 => unported;
     /// `CGarages::CameraShouldBeOutside()` (0x448650, AL)
@@ -82,27 +68,14 @@ orig! {
     /// `CPed::CanWeRunAndFireWithWeapon()` (0x5E88E0, AL)
     pub fn cc_can_run_and_fire(ped: GPtr<u8>) -> u8 = thiscall 0x5E88E0 => unported;
 }
-
-/// The static int16 mode request (`REQ`, persists across frames).
-const REQ: usize = 0xB70140;
-/// int32 forced car mode (consumed when > 0)
-const FORCED_CAR_MODE: usize = 0x8CC824;
-const BYTE_B6EC34: usize = 0xB6EC34;
-const ARREST_LATCH: usize = 0xB7013C;
-const PREV_PED_STATE: usize = 0xB70138;
 const ARREST_MODE: usize = 0xB70134;
-const SYPHON_LATCH: usize = 0xB7013D;
 const USER_PAUSE: usize = 0xB7CB49;
 const CODE_PAUSE: usize = 0xB7CB48;
-const TIME_STEP: usize = 0xB7CB5C;
-const TIME_MS: usize = 0xB7CB84;
 const REPLAY_MODE: usize = 0xA43088;
 const MODEL_VIEWER: usize = 0xBA6728;
-const USE_MOUSE_3RD: usize = 0xB6EC2E;
 const DID_CINEMA: usize = 0xB6EC2D;
 const SPEED_FX_USER: usize = 0x8D5109;
 const PLAYER_PED_VISIBLE: usize = 0x8CC380;
-const PED_ZOOM_SMOOTHED_GLOBAL: usize = 0xB6F0FC;
 const AUDIO_ENGINE: usize = 0xB6BC90;
 const PLAYER1_PED: usize = 0xB7CF28;
 
@@ -112,10 +85,9 @@ const K_ZERO: u32 = 0; // [0x858B50]
 const K_HALF: u32 = 0x3F00_0000; // 0.5 [0x858B8C]
 const K_ONE: u32 = 0x3F80_0000; // 1.0 [0x858624]
 const K_2P32: u32 = 0x4F80_0000; // 2^32 [0x858C54]
-const K_PI: u32 = 0x4049_0FDB; // [0x858CB8]
-const K_2PI: u32 = 0x40C9_0FDB; // [0x858CBC]
-const K_HALF_PI: u32 = 0x3FC9_0FDB; // [0x858FE4]
-
+const K_PI: Global<f32> = crate::rdata::PI;
+const K_2PI: Global<f32> = crate::rdata::TWO_PI;
+const K_HALF_PI: Global<f32> = crate::rdata::HALF_PI;
 use sa_core::field::gf as kd;
 
 use sa_world::world::common::entity_pos as pos;
@@ -123,27 +95,26 @@ use sa_world::world::common::entity_pos as pos;
 use sa_world::world::common::entity_type as etype;
 
 /// `m_aCams[m_nActiveCam]` (index re-read at every use).
-fn cam(this: GPtr<u8>) -> GPtr<u8> {
-    let i = isize::from(rd::<u8>(this, ACTIVE_CAM));
-    this.byte_add(CAMS + i * CCAM_SIZE)
+fn cam(this: GPtr<u8>) -> Cam {
+    crate::common::active_cam(Camera::from(this))
 }
 
 /// `m_aCams[(m_nActiveCam + 1) signed-mod 2]`
-fn other_cam(this: GPtr<u8>) -> GPtr<u8> {
-    let i = (i32::from(rd::<u8>(this, ACTIVE_CAM)) + 1) % 2;
-    this.byte_add(CAMS + i as isize * CCAM_SIZE)
+fn other_cam(this: GPtr<u8>) -> Cam {
+    let camera = Camera::from(this);
+    crate::common::cam_of(camera, (i32::from(camera.active_cam().read()) + 1) % 2)
 }
 
 fn cam_mode(this: GPtr<u8>) -> u16 {
-    rd::<u16>(cam(this), 0xC)
+    cam(this).mode().read()
 }
 
 fn req() -> u16 {
-    g::<u16>(REQ).read()
+    REQ.get()
 }
 
 fn set_req(v: u16) {
-    g::<u16>(REQ).write(v)
+    REQ.set(v)
 }
 
 fn pad() -> GPtr<u8> {
@@ -186,7 +157,7 @@ fn fild_u32(v: u32) -> X87 {
 fn smooth_toward(s_p: GPtr<u8>, vr: impl Fn() -> f32) {
     let s = x(rd::<f32>(s_p, 0));
     let lt = !tjp(s, x(vr()), 0x05);
-    let step = x(kd(TIME_STEP)).fmul_m(k(K_012));
+    let step = x(TIME_STEP.get()).fmul_m(k(K_012));
     let r = if lt {
         let n = step.fadd_m(rd::<f32>(s_p, 0));
         if tjne(n, x(vr()), 0x41) { n } else { x(vr()) }
@@ -202,7 +173,7 @@ fn smooth_toward(s_p: GPtr<u8>, vr: impl Fn() -> f32) {
 fn smooth_toward_const(s_p: GPtr<u8>, b: f32) {
     let s = x(rd::<f32>(s_p, 0));
     let lt = !tjp(s, x(b), 0x05);
-    let step = x(kd(TIME_STEP)).fmul_m(k(K_012));
+    let step = x(TIME_STEP.get()).fmul_m(k(K_012));
     let r = if lt {
         let n = step.fadd_m(rd::<f32>(s_p, 0));
         if tjp(x(b), n, 0x05) { n } else { x(b) }
@@ -283,6 +254,18 @@ fn door_mid(a: [u32; 3], b: [u32; 3]) -> [u32; 3] {
 }
 
 use sa_core::field::rd3u as read3;
+use crate::views::{Cam, Camera};
+use sa_core::views::Vector;
+use sa_world::views::Vehicle;
+use sa_core::view::View;
+use crate::data::{
+    ARREST_LATCH, ARREST_MODE_B70134, BYTE_B6EC34, FORCED_CAR_MODE, FOUR_8CCF04, HALF_8CCF14,
+    MINUS_ZERO_POINT_SIX_FIVE, ONE_POINT_ONE_FIVE, PED_ZOOM_SMOOTHED, PREV_PED_STATE, REQ,
+    SEVENTEEN_POINT_FIVE, SYPHON_LATCH, THIRTY, THREE_POINT_ONE, THREE_POINT_SEVEN_FIVE,
+    TWO_THOUSAND_EIGHT_HUNDRED_FIFTY, UNKNOWN_8CCF08,
+};
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_core::timer::{TIME_MS, TIME_STEP};
 
 /// The fixed camera from the garage doors (2d 0x528800 / 3d 0x52990C): `first` / `second` door
 /// objects; `l88` = pos(T) as captured; `l50` the base used for the no-door direction; `back` the
@@ -336,91 +319,95 @@ fn doors_fixed_cam(
 /// The jump-cut field copies shared by 4e, 6j and 7 (fixed-mode vector, target reference, fixed
 /// source, up offset, last-above-water position from the other cam).
 fn jump_cut_copies(this: GPtr<u8>, looking_at_vector: Option<u8>) {
-    copy3(cam(this).byte_add(0x154), this.byte_add(0x860));
-    let slot = cam(this).byte_add(0x21C);
+    copy3(cam(this).ptr().byte_add(0x154), this.byte_add(0x860));
+    let slot = cam(this).ptr().byte_add(0x21C);
     let old = rd::<GPtr<u8>>(slot, 0);
     if !old.is_null() {
         clean_up_old_reference(old, slot.cast::<u8>());
     }
-    wr::<GPtr<u8>>(cam(this), 0x21C, tgt(this));
-    let slot = cam(this).byte_add(0x21C);
+    cam(this).cam_target_entity().set(tgt(this).into());
+    let slot = cam(this).ptr().byte_add(0x21C);
     register_reference(rd::<GPtr<u8>>(slot, 0), slot);
-    copy3(cam(this).byte_add(0x160), this.byte_add(0x86C));
-    copy3(cam(this).byte_add(0x16C), this.byte_add(0x878));
-    wr::<u8>(cam(this), 2, looking_at_vector.unwrap_or(0));
-    let dst = cam(this).byte_add(0x178);
-    copy3(dst, other_cam(this).byte_add(0x178));
+    copy3(cam(this).ptr().byte_add(0x160), this.byte_add(0x86C));
+    copy3(cam(this).ptr().byte_add(0x16C), this.byte_add(0x878));
+    cam(this).cam_looking_at_vector().write_raw(looking_at_vector.unwrap_or(0));
+    let dst = cam(this).ptr().byte_add(0x178);
+    copy3(dst, other_cam(this).ptr().byte_add(0x178));
 }
 
 /// The heading test of 6b / 6f: `a` (already `- pi/2`) wrapped against `h = cam.m_fHorizontalAngle`
 /// (+0xBC), then `30deg [.data 0x8CC46C] * 0.017453292 < |a - h|`.
 fn heading_off(a: X87, h_cam: GPtr<u8>) -> bool {
     let h = || rd::<f32>(h_cam, 0xBC);
-    let hp = x(h()).fadd_m(k(K_PI));
+    let hp = x(h()).fadd_m(K_PI.get());
     let a = if !tjne(a, hp, 0x41) {
-        a.fsub_m(k(K_2PI))
+        a.fsub_m(K_2PI.get())
     } else {
-        let hm = x(h()).fsub_m(k(K_PI));
-        if tjp(a, hm, 0x05) { a } else { a.fadd_m(k(K_2PI)) }
+        let hm = x(h()).fsub_m(K_PI.get());
+        if tjp(a, hm, 0x05) { a } else { a.fadd_m(K_2PI.get()) }
     };
     let d = a.fsub_m(h()).fabs();
-    let thr = x(kd(0x8CC46C)).fmul_m(kd(0x8595EC));
+    let thr = x(THIRTY.get()).fmul_m(kd(0x8595EC));
     tjnp(thr, d, 0x05)
 }
 
-/// `CCamera::CamControl()` (0x527FA0): see the module docs and the spec's blocks 1-8.
-///
-/// Stack (`footprint`, ADR-001 §5b): on the vehicle stairs path without a garage the door pointers L74 /
-/// L78 ([S-0x50] / [S-0x4C], S = entry ESP) are read without being written in this function (spec open
-/// question 1): the port reads the caller's residue there (`entry_residue`), as the original does.
-/// Footprint: the pushed EBX / EBP / ESI / EDI ([S-0xB8] .. [S-0xC4]) and the initial mode L90 ([S-0x34]).
-/// Not reproduced: the other locals and the callees' frames (the window keeps the pre-call bytes).
-#[hook(
-    addr = 0x527FA0,
-    conv = thiscall,
-    name = "CCamera::CamControl",
-    expect = "81 EC B4 00 00 00 53 55 56",
-    this = "CCamera",
-    footprint = 0x1000
-)]
-pub fn cam_control(this: GPtr<u8>) {
-    let l90 = i32::from(cam_mode(this) as i16);
-    stack_footprint(&[
-        (-0xB8, Fp::Ebx),
-        (-0xBC, Fp::Ebp),
-        (-0xC0, Fp::Esi),
-        (-0xC4, Fp::Edi),
-        (-0x34, Fp::Val(l90 as u32)),
-    ]);
-    cam_control_in(this, l90);
+#[hook]
+impl Camera {
+    /// See the module docs and the spec's blocks 1-8.
+    ///
+    /// Stack (`footprint`, ADR-001 §5b): on the vehicle stairs path without a garage the door pointers L74
+    /// / L78 ([S-0x50] / [S-0x4C], S = entry ESP) are read without being written in this function (spec
+    /// open question 1): the port reads the caller's residue there (`entry_residue`), as the original does.
+    /// Footprint: the pushed EBX / EBP / ESI / EDI ([S-0xB8] .. [S-0xC4]) and the initial mode L90
+    /// ([S-0x34]). Not reproduced: the other locals and the callees' frames (the window keeps the pre-call
+    /// bytes).
+    #[hook(
+        addr = 0x527FA0,
+        conv = thiscall,
+        name = "CCamera::CamControl",
+        expect = "81 EC B4 00 00 00 53 55 56",
+        this = "CCamera",
+        footprint = 0x1000
+    )]
+    pub fn cam_control(self) {
+        let l90 = i32::from(cam_mode(self.ptr()) as i16);
+        stack_footprint(&[
+            (-0xB8, Fp::Ebx),
+            (-0xBC, Fp::Ebp),
+            (-0xC0, Fp::Esi),
+            (-0xC4, Fp::Edi),
+            (-0x34, Fp::Val(l90 as u32)),
+        ]);
+        cam_control_in(self, l90);
+    }
 }
 
 /// [`cam_control`] without the stack bookkeeping.
-pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
+pub fn cam_control_in(this: Camera, l90: i32) {
     // 1. prologue
     for o in [0x2E, 0x2F, 0x37, 0x36, 0x28, 0x35, 0x22, 0x20] {
-        wr::<u8>(this, o, 0);
+        wr::<u8>(this.ptr(), o, 0);
     }
     let mut l10 = false; // switch now
     let mut l11 = false; // on stairs
-    g::<u8>(BYTE_B6EC34).write(0);
-    if rd::<GPtr<u8>>(cam(this), 0x21C).is_null() && tgt(this).is_null() {
-        let slot = this.byte_add(0x958);
-        wr::<GPtr<u8>>(this, 0x958, focus_ped());
+    BYTE_B6EC34.set(0);
+    if cam(this.ptr()).cam_target_entity().get().is_null() && tgt(this.ptr()).is_null() {
+        let slot = this.target_entity().ptr();
+        this.target_entity().set(focus_ped().into());
         register_reference(rd::<GPtr<u8>>(slot, 0), slot);
     }
-    let n = rd::<i32>(this, 0xAC).wrapping_add(1);
-    let lim = rd::<i32>(this, 0xA8);
-    wr::<i32>(this, 0xAC, n);
+    let n = (this.zone_cull_frame_num_were_at().read() as i32).wrapping_add(1);
+    let lim = this.check_cull_zone_this_num_frames().read() as i32;
+    this.zone_cull_frame_num_were_at().write(n as u32);
     if n > lim {
-        wr::<i32>(this, 0xAC, 1);
+        this.zone_cull_frame_num_were_at().write(1);
     }
-    wr::<u8>(this, 0x1E, u8::from(rd::<i32>(this, 0xAC) == lim));
-    if rd::<u8>(this, 0x1E) == 1 {
+    this.cull_zone_checks_on().write_raw(u8::from(this.zone_cull_frame_num_were_at().read() as i32 == lim));
+    if this.cull_zone_checks_on().read_raw() == 1 {
         let r = cam_close_in_for_player();
-        wr::<u8>(this, 0x54, u8::from(r != 0));
+        this.failed_cull_zone_test_previously().write_raw(u8::from(r != 0));
     }
-    if rd::<u8>(this, 0x2B) == 1 {
+    if this.looking_at_player().read_raw() == 1 {
         let p = pad();
         wr::<u8>(p, 0x10E, rd::<u8>(p, 0x10E) & 0xFE);
         let q = ped0();
@@ -429,7 +416,7 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
     let mut l12 = false;
     let mut di: u16;
     let paused =
-        g::<u8>(USER_PAUSE).read() != 0 || g::<u8>(CODE_PAUSE).read() != 0 || rd::<u8>(this, 0x21) != 0;
+        g::<u8>(USER_PAUSE).read() != 0 || g::<u8>(CODE_PAUSE).read() != 0 || this.idle_on().read();
     'common: {
         if paused {
             di = req();
@@ -437,17 +424,17 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
         }
         let mut l20: u32 = 0;
         let mut l3c: u32 = 0;
-        if rd::<u8>(this, 0x34) == 1 {
-            let t = tgt(this);
+        if this.target_just_been_on_train().read_raw() == 1 {
+            let t = tgt(this.ptr());
             if !(etype(t) == 2 && rd::<i32>(t, 0x590) == 6) {
-                cc_restore(this);
-                let w = rd::<u8>(this, 0x3D) == 1;
-                wr::<u8>(this, 0x35, 1);
-                wr::<u8>(this, 0x34, 0);
-                wr::<u8>(this, 0x3C, u8::from(w));
+                this.restore();
+                let w = this.wide_screen_on().read_raw() == 1;
+                this.target_just_came_off_train().write(true);
+                this.target_just_been_on_train().write(false);
+                this.wants_to_switch_widescreen_off().write_raw(u8::from(w));
             }
         }
-        let t = tgt(this);
+        let t = tgt(this.ptr());
         let ty = etype(t);
         if ty == 2 {
             di = vehicle_target(this, &mut l11, &mut l20);
@@ -463,7 +450,7 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
         }
     }
     // 4b. co-op
-    if rd::<u8>(this, 0x43) != 0 {
+    if this.cooperative_cam_mode().read() {
         let p0 = g::<GPtr<u8>>(PLAYERS).read();
         if !p0.is_null() {
             let p1 = g::<GPtr<u8>>(PLAYER1_PED).read();
@@ -476,18 +463,18 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
                 };
                 if ok {
                     let v1 = rd::<GPtr<u8>>(p1, 0x58C);
-                    wr::<GPtr<u8>>(this, 0x958, v0);
+                    this.target_entity().set(v0.into());
                     di = if v0 == v1 {
-                        if rd::<u8>(this, 0x44) != 0 {
-                            rd::<u16>(this, 0x48)
+                        if this.allow_shooting_with2_players_in_car().read() {
+                            this.mode_for_two_players_same_car_shooting_allowed().read()
                         } else {
-                            rd::<u16>(this, 0x4A)
+                            this.mode_for_two_players_same_car_shooting_not_allowed().read()
                         }
                     } else {
-                        rd::<u16>(this, 0x46)
+                        this.mode_for_two_players_separate_cars().read()
                     };
                 } else {
-                    di = rd::<u16>(this, 0x4C);
+                    di = this.mode_for_two_players_not_both_in_car().read();
                 }
                 set_req(di);
             }
@@ -497,21 +484,21 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
     let st = rd::<i32>(focus_ped(), 0x530);
     let mut l13 = false;
     if st == 0x3F {
-        g::<u8>(ARREST_LATCH).write(1);
-    } else if g::<u8>(ARREST_LATCH).read() != 0 {
+        ARREST_LATCH.set(1);
+    } else if ARREST_LATCH.get() != 0 {
         l13 = true;
-        g::<u8>(ARREST_LATCH).write(0);
+        ARREST_LATCH.set(0);
     }
-    let go = if g::<i32>(PREV_PED_STATE).read() != 0x3F && st == 0x3F {
-        !(rd::<i32>(this, 0xB4) == 0 && etype(tgt(this)) == 2)
+    let go = if PREV_PED_STATE.get() != 0x3F && st == 0x3F {
+        !(this.car_zoom().read() as i32 == 0 && etype(tgt(this.ptr())) == 2)
     } else {
         false
     };
-    g::<i32>(PREV_PED_STATE).write(st);
+    PREV_PED_STATE.set(st);
     if go {
         di = 0x20;
-        g::<i32>(ARREST_MODE).write(0x20);
-        wr::<u8>(cam(this), 0xA, 1);
+        ARREST_MODE_B70134.set(0x20);
+        cam(this.ptr()).reset_statics().write(true);
         set_req(di);
     } else if st == 0x3F {
         di = g::<u16>(ARREST_MODE).read();
@@ -519,36 +506,36 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
     }
     // 4d. dead player
     if rd::<i32>(focus_ped(), 0x530) == 0x37 {
-        wr::<u8>(this, 0x2F, 0);
-        let cm = cam_mode(this);
+        this.obbe_cinematic_car_cam_on().write(false);
+        let cm = cam_mode(this.ptr());
         if cm == 0x1D {
             di = 0x1D;
         } else if cm == 0x20 {
             di = cm;
         } else {
-            di = dead_player_mode(this);
+            di = dead_player_mode(this.ptr());
         }
         set_req(di);
     }
     // 4e. restore by jump cut
-    if rd::<u8>(this, 0x30) == 1 {
+    if this.restore_by_jump_cut().read_raw() == 1 {
         if ![4, 0x22, 7, 8, 0x33, 0x2E, 0xB, 0x1C, 0x23, 0x12, 3].contains(&di)
-            && g::<u8>(USE_MOUSE_3RD).read() == 0
+            && USE_MOUSE_3RD_PERSON.get() == 0
         {
-            cc_set_behind(this);
+            this.set_camera_directly_behind_for_follow_ped_cam_on_a_string();
         }
-        let m = rd::<u16>(this, 0xC38);
-        wr::<u16>(cam(this), 0xC, m);
+        let m = this.mode_to_go_to().read();
+        cam(this.ptr()).mode().write(m);
         set_req(m);
-        wr::<u8>(this, 0x2A, 1);
-        wr::<u8>(cam(this), 0xA, 1);
-        jump_cut_copies(this, None);
-        wr::<u8>(this, 0x30, 0);
-        wr::<u8>(cam(this), 0xA, 1);
-        wr::<u32>(this, 0xC0, rd::<u32>(this, 0xB8));
-        wr::<u32>(this, 0xD4, rd::<u32>(this, 0xCC));
-        wr::<u8>(this, 0x58, 0);
-        wr::<u8>(this, 0x4F, 0);
+        this.just_switched().write(true);
+        cam(this.ptr()).reset_statics().write(true);
+        jump_cut_copies(this.ptr(), None);
+        this.restore_by_jump_cut().write(false);
+        cam(this.ptr()).reset_statics().write(true);
+        this.car_zoom_smoothed().write(this.car_zoom_base().read());
+        this.ped_zoom_smoothed().write(this.ped_zoom_base().read());
+        this.transition_state().write(false);
+        this.doing_special_interp().write(false);
     }
     // 4f.
     if g::<u8>(MODEL_VIEWER).read() != 0 {
@@ -556,27 +543,27 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
     }
     // 5. cinema cameras
     l12 = true;
-    let t = tgt(this);
+    let t = tgt(this.ptr());
     if !t.is_null() {
         if etype(t) == 2 {
-            if rd::<i32>(this, 0xB4) == 5 {
-                wr::<u8>(this, 0x2F, 1);
+            if (this.car_zoom().read() as i32) == 5 {
+                this.obbe_cinematic_car_cam_on().write(true);
             }
-        } else if rd::<i32>(this, 0xC8) == 5 {
-            wr::<u8>(this, 0x2E, 1);
+        } else if (this.ped_zoom().read() as i32) == 5 {
+            this.obbe_cinematic_ped_cam_on().write(true);
         }
     }
     if !find_player_vehicle(-1, 0).is_null() && rd::<i32>(find_player_vehicle(-1, 0), 0x590) == 6 {
-        wr::<u8>(this, 0x2F, 1);
+        this.obbe_cinematic_car_cam_on().write(true);
     }
     let mut dx: u16 = 'dx: {
-        let t = tgt(this);
+        let t = tgt(this.ptr());
         if !t.is_null() && etype(t) == 2 {
             let p = ped0();
             if !p.is_null() {
                 let s = rd::<i32>(p, 0x530);
                 if s == 0x3F || s == 0x37 {
-                    wr::<u8>(this, 0x2E, 0);
+                    this.obbe_cinematic_ped_cam_on().write(false);
                     let s = rd::<i32>(p, 0x530);
                     l12 = false;
                     if s == 0x3F {
@@ -596,48 +583,48 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
         0x1D, 0x17, 0x1C, 0xB, 7, 0x23, 8, 0x33, 0x20, 0x21, 0x22, 0x24, 0x27, 0x28, 0x34, 0x2A, 0x2B, 0x29,
         0x2D, 0x2E,
     ];
-    if rd::<u8>(this, 0x34) == 1
+    if this.target_just_been_on_train().read_raw() == 1
         || NO_CINEMA.contains(&dx)
-        || rd::<i32>(this, 0xB0) == 1
-        || rd::<u8>(this, 0x28) != 0
-        || rd::<u8>(this, 0x26) != 0
-        || cam_mode(this) == 0x1D
+        || (this.who_is_in_control_of_the_camera().read() as i32) == 1
+        || this.just_came_out_of_garage().read()
+        || this.player_is_in_garage().read()
+        || cam_mode(this.ptr()) == 0x1D
     {
         l12 = false;
     }
-    if rd::<u8>(this, 0xCF0) != 0 {
-        wr::<u8>(this, 0x2F, 1);
+    if this.cinema_camera().read() {
+        this.obbe_cinematic_car_cam_on().write(true);
         l12 = true;
     }
-    if rd::<u8>(this, 0x2E) != 0 && l12 {
+    if this.obbe_cinematic_ped_cam_on().read() && l12 {
         // straight to block 6
-    } else if rd::<u8>(this, 0x2F) != 0 && l12 {
+    } else if this.obbe_cinematic_car_cam_on().read() && l12 {
         g::<u8>(SPEED_FX_USER).write(0);
-        let t = tgt(this);
+        let t = tgt(this.ptr());
         if etype(t) == 2 {
             let sub = rd::<i32>(t, 0x594);
             if sub == 4 {
-                obbe_plane(this);
+                this.process_obbe_cinema_camera_plane();
             } else if cc_vehicle_appearance(t) as i32 == 3 {
-                obbe_heli(this);
+                this.process_obbe_cinema_camera_heli();
             } else if sub == 5 {
-                obbe_boat(this);
+                this.process_obbe_cinema_camera_boat();
             } else if sub == 6 {
-                obbe_train(this);
+                this.process_obbe_cinema_camera_train();
             } else {
-                obbe_car(this);
+                this.process_obbe_cinema_camera_car();
             }
             dx = req();
         }
     } else {
-        if rd::<u8>(this, 0x26) != 0 && rd::<u8>(this, 0x2F) != 0 {
+        if this.player_is_in_garage().read() && this.obbe_cinematic_car_cam_on().read() {
             l10 = true;
         }
         l12 = false;
         g::<u8>(DID_CINEMA).write(0);
     }
     // 6 / 7. mode decision
-    if rd::<u8>(this, 0x2B) == 1 {
+    if this.looking_at_player().read_raw() == 1 {
         looking_at_player(this, dx, l10, l11, l13);
     } else {
         not_looking_at_player(this, dx);
@@ -646,13 +633,13 @@ pub fn cam_control_in(this: GPtr<u8>, l90: i32) {
 }
 
 /// Block 2 (0x52812F-0x528D0C): vehicle target. Returns DI for the common part.
-fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
-    let forced = g::<i32>(FORCED_CAR_MODE).read();
+fn vehicle_target(this: Camera, l11: &mut bool, l20: &mut u32) -> u16 {
+    let forced = FORCED_CAR_MODE.get();
     if forced > 0 {
         set_req(forced as u16);
-        g::<i32>(FORCED_CAR_MODE).write(-1);
+        FORCED_CAR_MODE.set(-1);
     }
-    if rd::<i32>(tgt(this), 0x590) == 6 {
+    if rd::<i32>(tgt(this.ptr()), 0x590) == 6 {
         set_req(3);
         return 3;
     }
@@ -661,48 +648,48 @@ fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
         if !(pad_cycle_camera_down(pad()) != 0 || pad_5404f0(pad()) != 0) {
             break 'b;
         }
-        if g::<u8>(REPLAY_MODE).read() == 1 || rd::<u8>(this, 0x3D) != 0 {
+        if g::<u8>(REPLAY_MODE).read() == 1 || this.wide_screen_on().read() {
             break 'b;
         }
-        if rd::<u8>(this, 0x54) != 0 {
+        if this.failed_cull_zone_test_previously().read() {
             break 'b;
         }
-        if !(rd::<u8>(this, 0x2B) == 1 || rd::<i32>(this, 0xB0) == 2) {
+        if !(this.looking_at_player().read_raw() == 1 || (this.who_is_in_control_of_the_camera().read() as i32) == 2) {
             break 'b;
         }
         if cc_is_coop() != 0 {
             break 'b;
         }
         let down = pad_cycle_camera_down(pad()) != 0;
-        let z = rd::<i32>(this, 0xB4) + if down { -1 } else { 1 };
-        wr::<i32>(this, 0xB4, z);
+        let z = this.car_zoom().read() as i32 + if down { -1 } else { 1 };
+        this.car_zoom().write(z as u32);
         if z > 5 {
-            wr::<i32>(this, 0xB4, 0);
+            this.car_zoom().write(0);
         } else if z < 0 {
-            wr::<i32>(this, 0xB4, 5);
+            this.car_zoom().write(5);
         }
-        let z = rd::<i32>(this, 0xB4);
+        let z = this.car_zoom().read() as i32;
         if z == 4 {
             let v = if pad_cycle_camera_down(pad()) != 0 { 3 } else { 5 };
-            wr::<i32>(this, 0xB4, v);
-        } else if z == 0 && rd::<u8>(this, 0x45) != 0 {
+            this.car_zoom().write(v as u32);
+        } else if z == 0 && this.disable_first_person_in_car().read() {
             let v = if pad_cycle_camera_down(pad()) != 0 { 5 } else { 1 };
-            wr::<i32>(this, 0xB4, v);
+            this.car_zoom().write(v as u32);
         }
     }
     // c.
-    if rd::<u8>(this, 0x54) != 0 {
-        let z = rd::<i32>(this, 0xB4);
+    if this.failed_cull_zone_test_previously().read() {
+        let z = this.car_zoom().read() as i32;
         if z != 4 && z != 0 {
             set_req(18);
         }
     }
     // d. boats, garages and stairs
     'd: {
-        let t = tgt(this);
-        let mut vt = rd::<i32>(t, 0x590);
+        let t = Vehicle::from(tgt(this.ptr()));
+        let mut vt = rd::<i32>(t.ptr(), 0x590);
         if vt == 5 {
-            if rd::<u16>(t, 0x22) != 0x1CC {
+            if t.model_index().read() != 0x1CC {
                 set_req(0x16);
                 break 'd;
             }
@@ -717,26 +704,26 @@ fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
                 *l11 = true;
             }
         }
-        let p = read3(pos(tgt(this)));
+        let p = read3(pos(tgt(this.ptr())));
         if is_point_in_garage_camera_zone(p[0], p[1], p[2]) == 0 && !*l11 {
-            if rd::<u8>(this, 0x26) != 0 {
-                wr::<u8>(this, 0x28, 1);
-                wr::<u8>(this, 0x26, 0);
+            if this.player_is_in_garage().read() {
+                this.just_came_out_of_garage().write(true);
+                this.player_is_in_garage().write(false);
             }
-            wr::<u8>(this, 0x4E, 0);
+            this.garage_fixed_cam_position_set().write(false);
             set_req(18);
             break 'd;
         }
         'set: {
-            if !((rd::<u8>(this, 0x4E) == 0 && rd::<u8>(this, 0x2B) == 1) || rd::<i32>(this, 0xB0) == 2) {
+            if !((!this.garage_fixed_cam_position_set().read() && this.looking_at_player().read_raw() == 1) || (this.who_is_in_control_of_the_camera().read() as i32) == 2) {
                 break 'set;
             }
-            let gar = rd::<GPtr<u8>>(this, 0x81C);
+            let gar = this.to_garage_we_are_in().read();
             if gar.is_null() && stairs.is_null() {
                 break 'set;
             }
-            let t = tgt(this);
-            let pt = read3(pos(t)); // the pointer taken at 0x528363 (pos(T))
+            let t = Vehicle::from(tgt(this.ptr()));
+            let pt = read3(pos(t.ptr())); // the pointer taken at 0x528363 (pos(T))
             let mut l30 = [0u32; 3];
             let mut l40 = [0u32; 3];
             let mut l50 = [0u32; 3];
@@ -756,14 +743,14 @@ fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
                     sel = 2;
                 } else {
                     sel = 1;
-                    let tp = pos(tgt(this));
+                    let tp = pos(tgt(this.ptr()));
                     l30[0] = rd::<u32>(tp, 0);
                     l30[1] = rd::<u32>(tp, 4);
                     l40[2] = 0;
                 }
             } else {
                 // stairs, no garage (0x528445)
-                l30 = read3(cam(this).byte_add(0x19C));
+                l30 = read3(cam(this.ptr()).ptr().byte_add(0x19C));
                 l50 = pt;
                 sel = 1;
                 let f = f32::from_bits;
@@ -771,14 +758,14 @@ fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
                 let ddy = x(f(l50[1])).fsub_m(f(l30[1]));
                 let dist = ddy.fmul(ddy).fadd(ddx.fmul(ddx)).fsqrt();
                 if !tjne(dist, x(kd(0x858B48)), 0x41) {
-                    let t = tgt(this);
-                    cc_vec_sub(vbuf(&mut l40), pos(t), vbuf(&mut l50));
+                    let t = Vehicle::from(tgt(this.ptr()));
+                    cc_vec_sub(vbuf(&mut l40), pos(t.ptr()), vbuf(&mut l50));
                     l40[2] = 0;
                     cc_normalise(GPtr::<u8>::cast::<[f32;3]>(vbuf(&mut l40)));
                     let mut l64 = [0u32; 3];
                     let mut l14 = [0u32; 3];
                     stairs_push_out(
-                        this,
+                        this.ptr(),
                         stairs,
                         vbuf(&mut l40),
                         vbuf(&mut l30),
@@ -791,7 +778,7 @@ fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
                 doors[1] = entry_residue(-0x4C).unwrap_or(0);
             }
             // stub 0x401B3B: the garage centre or the target's position
-            let gar = rd::<GPtr<u8>>(this, 0x81C);
+            let gar = this.to_garage_we_are_in().read();
             if !gar.is_null() {
                 let gx = x(rd::<f32>(gar, 0x2C))
                     .fadd_m(rd::<f32>(gar, 0x28))
@@ -805,16 +792,16 @@ fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
             } else {
                 l30[2] = 0;
                 if stairs.is_null() {
-                    let t = tgt(this);
-                    let a = pos(t);
-                    let b = pos(t);
+                    let t = Vehicle::from(tgt(this.ptr()));
+                    let a = pos(t.ptr());
+                    let b = pos(t.ptr());
                     l50 = [rd::<u32>(b, 0), x(rd::<f32>(a, 4)).to_f32().to_bits(), 0];
                 }
             }
             // D = (sel == 1 ? L30 : L40) - L50 is dead (normalised into L7C, never read)
             let mut found = [0u8; 4];
-            let t = tgt(this);
-            let pt = read3(pos(t));
+            let t = Vehicle::from(tgt(this.ptr()));
+            let pt = read3(pos(t.ptr()));
             let _ = cc_find_ground_z(f32::from_bits(pt[0]), f32::from_bits(pt[1]), f32::from_bits(pt[2]), GPtr::from_raw(found.as_mut_ptr()), GPtr::NULL);
             let l88 = pt;
             let mut d = [0u32; 3];
@@ -826,33 +813,33 @@ fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
             cc_normalise(GPtr::<u8>::cast::<[f32;3]>(vbuf(&mut d)));
             let first = GPtr::<u8>::from_addr(doors[0] as usize);
             let second = GPtr::<u8>::from_addr(doors[1] as usize);
-            doors_fixed_cam(this, first, second, l88, l50, 0x8CCF1C, 0x8CCF18);
+            doors_fixed_cam(this.ptr(), first, second, l88, l50, 0x8CCF1C, 0x8CCF18);
         }
         // d-tail (0x528A6E)
         let stairs_set = !stairs.is_null();
         if (camera_should_be_outside() != 0 || *l11)
-            && rd::<u8>(this, 0x4E) == 1
-            && (rd::<u8>(this, 0x2B) == 1 || rd::<i32>(this, 0xB0) == 2)
-            && (!rd::<GPtr<u8>>(this, 0x81C).is_null() || stairs_set)
+            && this.garage_fixed_cam_position_set().read_raw() == 1
+            && (this.looking_at_player().read_raw() == 1 || (this.who_is_in_control_of_the_camera().read() as i32) == 2)
+            && (!this.to_garage_we_are_in().read().is_null() || stairs_set)
         {
             set_req(15);
-            wr::<u8>(this, 0x26, 1);
+            this.player_is_in_garage().write(true);
         } else {
-            if rd::<u8>(this, 0x26) != 0 {
-                wr::<u8>(this, 0x28, 1);
-                wr::<u8>(this, 0x26, 0);
+            if this.player_is_in_garage().read() {
+                this.just_came_out_of_garage().write(true);
+                this.player_is_in_garage().write(false);
             }
             set_req(18);
         }
     }
     // e. car zoom
     let mut l5c = [0u32; 1];
-    let app = cc_vehicle_appearance(tgt(this)) as i32;
-    cc_get_arr_pos(this, app, GPtr::<u8>::cast::<i32>(vbuf(&mut l5c)));
-    let z = rd::<i32>(this, 0xB4);
+    let app = cc_vehicle_appearance(tgt(this.ptr())) as i32;
+    this.get_arr_pos_for_vehicle_type(app, GPtr::<u8>::cast::<i32>(vbuf(&mut l5c)));
+    let z = this.car_zoom().read() as i32;
     let di: u16;
-    if z == 0 && rd::<u8>(this, 0x26) == 0 {
-        wr::<i32>(this, 0xB8, 0);
+    if z == 0 && !this.player_is_in_garage().read() {
+        this.car_zoom_base().write(0.0);
         di = 16;
         set_req(di);
     } else {
@@ -863,68 +850,61 @@ fn vehicle_target(this: GPtr<u8>, l11: &mut bool, l20: &mut u32) -> u16 {
             _ => None,
         };
         if let Some(t) = tbl {
-            wr::<u32>(this, 0xB8, g::<u32>(t + 4 * l5c[0] as usize).read());
+            this.car_zoom_base().write(f32::from_bits(g::<u32>(t + 4 * l5c[0] as usize).read()));
         }
         di = req();
     }
-    if z == 4 && rd::<u8>(this, 0x26) == 0 {
-        wr::<u32>(this, 0xB8, K_ONE);
+    if z == 4 && !this.player_is_in_garage().read() {
+        this.car_zoom_base().write(f32::from_bits(K_ONE));
     }
-    if eq0(rd::<f32>(this, 0xBC)) {
-        wr::<u32>(this, 0xBC, rd::<u32>(this, 0xB8));
+    if eq0(this.car_zoom_total().read()) {
+        this.car_zoom_total().write(this.car_zoom_base().read());
     }
-    let s_p = this.byte_add(0xC0);
-    if rd::<u8>(this, 0x39) == 1 {
-        smooth_toward(s_p, || rd::<f32>(this, 0xC4));
-    } else if rd::<u8>(this, 0x54) != 0 {
+    let s_p = this.car_zoom_smoothed().ptr();
+    if this.use_script_zoom_value_car().read_raw() == 1 {
+        smooth_toward(s_p, || this.car_zoom_value_script().read());
+    } else if this.failed_cull_zone_test_previously().read() {
         *l20 = 0x3F26_6666;
-        smooth_toward_const(s_p, kd(0x863274));
+        smooth_toward_const(s_p, MINUS_ZERO_POINT_SIX_FIVE.get());
     } else {
-        smooth_toward(s_p, || rd::<f32>(this, 0xB8));
-        if z == 3 && eq0(rd::<f32>(this, 0xB8)) {
-            wr::<u32>(this, 0xC0, rd::<u32>(this, 0xB8));
+        smooth_toward(s_p, || this.car_zoom_base().read());
+        if z == 3 && eq0(this.car_zoom_base().read()) {
+            this.car_zoom_smoothed().write(this.car_zoom_base().read());
         }
     }
-    let c = cam(this);
-    cc_well_buffer_me(
-        f32::from_bits(*l20),
-        GPtr::<u8>::cast::<f32>(c.byte_add(0x64)),
-        GPtr::<u8>::cast::<f32>(c.byte_add(0x68)),
-        f32::from_bits(0x3DCC_CCCD),
-        f32::from_bits(0x3E80_0000),
-        0,
-    );
+    let c = cam(this.ptr());
+    Cam::well_buffer_me(f32::from_bits(*l20), GPtr::<u8>::cast::<f32>(c.close_in_car_height_offset().ptr()), GPtr::<u8>::cast::<f32>(c.close_in_car_height_offset_speed().ptr()), f32::from_bits(0x3DCC_CCCD), f32::from_bits(0x3E80_0000), 0);
     di
 }
 
 /// Block 3 (0x528D19-0x529FF4): ped target. `Some(di)` continues at 0x52A002 with that DI, `None` at
-/// 0x529FFB (`di = REQ`).
-fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> Option<u16> {
+/// 0x529FFB (`di = (REQ.addr() as usize)`).
+fn ped_target(this: Camera, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> Option<u16> {
     // a. zoom cycling
     'a: {
         if !(pad_cycle_camera_down(pad()) != 0 || pad_5404f0(pad()) != 0) {
             break 'a;
         }
         if g::<u8>(REPLAY_MODE).read() == 1
-            || rd::<u8>(this, 0x3D) != 0
-            || rd::<u8>(this, 0x54) != 0
-            || rd::<u8>(this, 0x1F) != 0
+            || this.wide_screen_on().read()
+            || this.failed_cull_zone_test_previously().read()
+            || this.first_person_being_used().read()
         {
             break 'a;
         }
-        if !(rd::<u8>(this, 0x2B) == 1 || rd::<i32>(this, 0xB0) == 2) {
+        if !(this.looking_at_player().read_raw() == 1 || (this.who_is_in_control_of_the_camera().read() as i32) == 2) {
             break 'a;
         }
         if cc_is_coop() != 0 {
             break 'a;
         }
         let down = pad_cycle_camera_down(pad()) != 0;
-        let z = rd::<i32>(this, 0xC8) + if down { -1 } else { 1 };
-        wr::<i32>(this, 0xC8, z);
+        let z = this.ped_zoom().read() as i32 + if down { -1 } else { 1 };
+        this.ped_zoom().write(z as u32);
         if z > 3 {
-            wr::<i32>(this, 0xC8, 1);
+            this.ped_zoom().write(1);
         } else if z < 1 {
-            wr::<i32>(this, 0xC8, 3);
+            this.ped_zoom().write(3);
         }
     }
     set_req(4);
@@ -932,23 +912,23 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
     let mut clear = true;
     let mut skip_clear = false;
     'b: {
-        if !(rd::<u8>(this, 0x2B) == 1 || rd::<u8>(this, 0x41) != 0) {
+        if !(this.looking_at_player().read_raw() == 1 || this.enable1rst_person_cam_cntrls_script().read()) {
             break 'b;
         }
-        if etype(tgt(this)) != 3 {
+        if etype(tgt(this.ptr())) != 3 {
             break 'b;
         }
-        if rd::<u8>(this, 0x3D) != 0 && rd::<u8>(this, 0x41) == 0 {
+        if this.wide_screen_on().read() && !this.enable1rst_person_cam_cntrls_script().read() {
             break 'b;
         }
-        if cc_using_3rd_person_mouse_cam(this.byte_add(0x174)) != 0 {
+        if this.cams().at(0).using_3rd_person_mouse_cam() != 0 {
             break 'b;
         }
         let intel = rd::<GPtr<u8>>(ped0(), 0x47C);
         if cc_task_secondary(intel.byte_add(4), 0).is_null() && pad_540e80(pad()) == 0 {
             pad_540f80(pad());
         }
-        if rd::<u8>(this, 0x1F) == 0 {
+        if !this.first_person_being_used().read() {
             skip_clear = true;
             clear = false;
             break 'b;
@@ -962,61 +942,54 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
         {
             break 'b;
         }
-        let dt = g::<u32>(TIME_MS).read().wrapping_sub(rd::<u32>(this, 0x60));
-        if !tjne(fild_u32(dt), x(kd(0x863270)), 0x41) {
+        let dt = TIME_MS.get().wrapping_sub(this.first_person_cam_last_input_time().read());
+        if !tjne(fild_u32(dt), x(TWO_THOUSAND_EIGHT_HUNDRED_FIFTY.get()), 0x41) {
             break 'b;
         }
         if cc_pad_enter_targeting(pad()) != 0 {
-            wr::<u8>(this, 0x20, 1);
+            this.just_jumped_out_of1st_person_because_of_target().write(true);
             break 'b;
         }
         skip_clear = true;
         clear = false;
     }
     if clear && !skip_clear {
-        wr::<u8>(this, 0x1F, 0);
+        this.first_person_being_used().write(false);
     }
     let p = ped0();
     if cc_is_ped_in_control(p) == 0 || {
         let pd = rd::<GPtr<u8>>(ped0(), 0x480);
         !tjne(x(rd::<f32>(pd, 0x14)), x(k(K_ZERO)), 0x41)
     } {
-        wr::<u8>(this, 0x1F, 0);
+        this.first_person_being_used().write(false);
     }
-    if rd::<u8>(this, 0x1F) != 0 {
+    if this.first_person_being_used().read() {
         set_req(0x10);
         let pp = pad();
         wr::<u8>(pp, 0x10E, rd::<u8>(pp, 0x10E) | 1);
     }
     // c. zoom smoothing
-    let zoom = rd::<i32>(this, 0xC8);
+    let zoom = this.ped_zoom().read() as i32;
     let base_off = match zoom {
         1 => 0xDC,
         3 => 0xE4,
         _ => 0xE0,
     };
-    let c = cam(this);
-    wr::<u32>(this, 0xCC, rd::<u32>(c, base_off));
-    let s_p = this.byte_add(0xD4);
-    if rd::<u8>(this, 0x38) == 1 {
-        smooth_toward(s_p, || rd::<f32>(this, 0xD8));
-    } else if rd::<u8>(this, 0x54) != 0 {
+    let c = cam(this.ptr());
+    this.ped_zoom_base().write(f32::from_bits(rd::<u32>(c.ptr(), base_off)));
+    let s_p = this.ped_zoom_smoothed().ptr();
+    if this.use_script_zoom_value_ped().read_raw() == 1 {
+        smooth_toward(s_p, || this.ped_zoom_value_script().read());
+    } else if this.failed_cull_zone_test_previously().read() {
         *l3c = 0x3F33_3333;
-        smooth_toward_const(s_p, kd(0x8CCF14));
+        smooth_toward_const(s_p, HALF_8CCF14.get());
     } else {
-        smooth_toward(s_p, || rd::<f32>(this, 0xCC));
-        if zoom == 3 && eq0(rd::<f32>(this, 0xCC)) {
-            wr::<u32>(this, 0xD4, rd::<u32>(this, 0xCC));
+        smooth_toward(s_p, || this.ped_zoom_base().read());
+        if zoom == 3 && eq0(this.ped_zoom_base().read()) {
+            this.ped_zoom_smoothed().write(this.ped_zoom_base().read());
         }
     }
-    cc_well_buffer_me(
-        f32::from_bits(*l3c),
-        GPtr::<u8>::cast::<f32>(c.byte_add(0x5C)),
-        GPtr::<u8>::cast::<f32>(c.byte_add(0x60)),
-        f32::from_bits(0x3DCC_CCCD),
-        f32::from_bits(0x3CCC_CCCD),
-        0,
-    );
+    Cam::well_buffer_me(f32::from_bits(*l3c), GPtr::<u8>::cast::<f32>(c.close_in_ped_height_offset().ptr()), GPtr::<u8>::cast::<f32>(c.close_in_ped_height_offset_speed().ptr()), f32::from_bits(0x3DCC_CCCD), f32::from_bits(0x3CCC_CCCD), 0);
     // d. garage / stairs
     let mut stairs = GPtr::<u8>::from_addr(0);
     if cam_stairs_for_player() != 0 {
@@ -1025,43 +998,43 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
             *l11 = true;
         }
     }
-    let p = read3(pos(tgt(this)));
+    let p = read3(pos(tgt(this.ptr())));
     let skip_to_e = if is_point_in_garage_camera_zone(p[0], p[1], p[2]) == 0 && !*l11 {
-        if rd::<u8>(this, 0x26) != 0 {
-            wr::<u8>(this, 0x28, 1);
-            wr::<u8>(this, 0x26, 0);
+        if this.player_is_in_garage().read() {
+            this.just_came_out_of_garage().write(true);
+            this.player_is_in_garage().write(false);
         }
-        wr::<u8>(this, 0x4E, 0);
+        this.garage_fixed_cam_position_set().write(false);
         true
     } else {
         false
     };
     if !skip_to_e {
-        if rd::<u8>(this, 0x4E) == 0 && rd::<u8>(this, 0x2B) == 1 {
-            let gar = rd::<GPtr<u8>>(this, 0x81C);
+        if !this.garage_fixed_cam_position_set().read() && this.looking_at_player().read_raw() == 1 {
+            let gar = this.to_garage_we_are_in().read();
             if !gar.is_null() || *l11 {
                 ped_fixed_from_stairs_or_garage(this, stairs, *l11);
             }
-            ped_doors(this);
+            ped_doors(this.ptr());
         }
         // d-tail (0x529B9E)
         if (camera_should_be_outside() != 0 || *l11)
-            && rd::<u8>(this, 0x2B) == 1
-            && rd::<u8>(this, 0x4E) == 1
-            && (!rd::<GPtr<u8>>(this, 0x81C).is_null() || *l11)
+            && this.looking_at_player().read_raw() == 1
+            && this.garage_fixed_cam_position_set().read_raw() == 1
+            && (!this.to_garage_we_are_in().read().is_null() || *l11)
         {
             set_req(15);
-            wr::<u8>(this, 0x26, 1);
+            this.player_is_in_garage().write(true);
         } else {
-            if rd::<u8>(this, 0x26) != 0 {
-                wr::<u8>(this, 0x28, 1);
-                wr::<u8>(this, 0x26, 0);
+            if this.player_is_in_garage().read() {
+                this.just_came_out_of_garage().write(true);
+                this.player_is_in_garage().write(false);
             }
             set_req(4);
         }
     }
     // e. weapon modes (0x529BF4)
-    let wm = rd::<u16>(this, 0x830);
+    let wm = this.player_weapon_mode().mode().read();
     if pad_get_target(pad()) == 0
         && wm != 0
         && wm != 0x2D
@@ -1069,23 +1042,23 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
         && wm != 0x41
         && !(wm == 0x2E && !rd::<GPtr<u8>>(ped0(), 0xFC).is_null())
     {
-        cc_clear_weapon_mode(this);
+        this.clear_player_weapon_mode();
     }
-    let mut di = rd::<u16>(this, 0x824);
+    let mut di = this.player_mode().mode().read();
     if di != 0 {
         set_req(di);
     } else {
         di = req();
     }
-    let bp = rd::<u16>(this, 0x830);
+    let bp = this.player_weapon_mode().mode().read();
     if bp == 0 || *l11 {
         return Some(di);
     }
-    if [7, 8, 0x33, 0x22, 0x2D, 0x2E].contains(&bp) || cc_weapon_first_person_on(cam(this)) != 0 {
+    if [7, 8, 0x33, 0x22, 0x2D, 0x2E].contains(&bp) || cc_weapon_first_person_on(cam(this.ptr()).into()) != 0 {
         // f. first-person weapon (0x52A086)
         let d = if rd::<i32>(focus_ped(), 0x530) == 0x18
             && di != 0x25
-            && cc_weapon_first_person_on(cam(this)) == 0
+            && cc_weapon_first_person_on(cam(this.ptr()).into()) == 0
         {
             4
         } else {
@@ -1098,12 +1071,12 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
         return Some(di);
     }
     *l12 = false;
-    let c = cam(this);
-    let mut l24 = read3(pos(tgt(this)));
+    let c = cam(this.ptr());
+    let mut l24 = read3(pos(tgt(this.ptr())));
     let mut l14 = [0u32; 3];
     let mut l40 = [0u32; 3];
-    cc_vec_sub(vbuf(&mut l14), this.byte_add(0x854), vbuf(&mut l24));
-    cc_vec_sub(vbuf(&mut l40), c.byte_add(0x19C), vbuf(&mut l24));
+    cc_vec_sub(vbuf(&mut l14), this.aiming_target_coors().ptr(), vbuf(&mut l24));
+    cc_vec_sub(vbuf(&mut l40), c.source().ptr(), vbuf(&mut l24));
     let mut l20: u32 = 0;
     if rd::<GPtr<u8>>(ped0(), 0x71C).is_null() && rd::<u8>(rd::<GPtr<u8>>(ped0(), 0x480), 0x34) & 8 == 0 {
         return None;
@@ -1113,7 +1086,7 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
             || rd::<i32>(rd::<GPtr<u8>>(ped0(), 0x71C), 0x530) == 0x36
     } {
         *l12 = true;
-        l20 = g::<u32>(0x8CCF08).read();
+        l20 = UNKNOWN_8CCF08.get();
     }
     let f = f32::from_bits;
     let l78 = x(f(l14[1]))
@@ -1123,12 +1096,12 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
         .to_f32();
     let l3c_angle = cc_atan_xy(f32::from_bits(l40[0]), f32::from_bits(l40[1])) as f32;
     let _ = cc_atan_xy(f32::from_bits(l14[0]), f32::from_bits(l14[1]));
-    let mut di = rd::<u16>(this, 0x830);
+    let mut di = this.player_weapon_mode().mode().read();
     set_req(di);
     let mut l74: u32 = 0;
     if di == 0x35 {
         if !*l12 {
-            g::<u8>(SYPHON_LATCH).write(0);
+            SYPHON_LATCH.set(0);
             return Some(di);
         }
         'aim: {
@@ -1136,13 +1109,13 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
                 di = req();
                 break 'aim;
             }
-            if rd::<u8>(this, 0x58) != 0 && cam_mode(this) != 0x23 {
+            if this.transition_state().read() && cam_mode(this.ptr()) != 0x23 {
                 di = req();
                 break 'aim;
             }
             di = 0x23;
-            let thr = if cam_mode(this) == 0x23 && etype(rd::<GPtr<u8>>(ped0(), 0x71C)) == 3 {
-                kd(0x8CCF04)
+            let thr = if cam_mode(this.ptr()) == 0x23 && etype(rd::<GPtr<u8>>(ped0(), 0x71C)) == 3 {
+                FOUR_8CCF04.get()
             } else {
                 f(l20)
             };
@@ -1155,42 +1128,42 @@ fn ped_target(this: GPtr<u8>, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> 
         }
     }
     if di != 0x23 {
-        g::<u8>(SYPHON_LATCH).write(0);
+        SYPHON_LATCH.set(0);
         return Some(di);
     }
     // 0x529EFA
-    if g::<u8>(SYPHON_LATCH).read() != 0 {
+    if SYPHON_LATCH.get() != 0 {
         return Some(di);
     }
-    let t = tgt(this);
+    let t = tgt(this.ptr());
     let mut l20e = [0u32; 1];
     let pt = read3(pos(t));
     let a = x(l3c_angle);
     let cx = a.fcos().fmul_m(f(l74)).fadd_m(f(pt[0])).to_f32();
     let cy = a.fsin().fmul_m(f(l74)).fadd_m(f(pt[1])).to_f32();
-    let cz = x(f(pt[2])).fadd_m(kd(0x863264)).to_f32();
+    let cz = x(f(pt[2])).fadd_m(ONE_POINT_ONE_FIVE.get()).to_f32();
     let mut cpos = [cx.to_bits(), cy.to_bits(), cz.to_bits()];
     let mut cp = [0u32; 0x2C / 4];
     let hit = cc_process_los(pos(t), vbuf(&mut cpos), vbuf(&mut cp), vbuf(&mut l20e), 1, 0, 0, 1, 0, 1, 1, 0);
     let mut zero = [0u32; 3];
     if hit != 0 {
-        cc_set_fixed(this, vbuf(&mut cp), vbuf(&mut zero));
+        cc_set_fixed(this.ptr(), vbuf(&mut cp), vbuf(&mut zero));
     } else {
-        cc_set_fixed(this, vbuf(&mut cpos), vbuf(&mut zero));
+        cc_set_fixed(this.ptr(), vbuf(&mut cpos), vbuf(&mut zero));
     }
-    g::<u8>(SYPHON_LATCH).write(1);
+    SYPHON_LATCH.set(1);
     None
 }
 
 /// Block 3d, the fixed position from the garage or the stairs (0x529209-0x529908).
-fn ped_fixed_from_stairs_or_garage(this: GPtr<u8>, stairs: GPtr<u8>, l11: bool) {
-    let gar = rd::<GPtr<u8>>(this, 0x81C);
+fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
+    let gar = this.to_garage_we_are_in().read();
     let mut l30 = [0u32; 3];
     let mut l40 = [0u32; 3];
     let mut l50 = [0u32; 3];
     let mut sel: u32 = 2;
     if !gar.is_null() {
-        let mut doors = [tgt(this).addr() as u32, 0u32]; // L20 = T, L3C
+        let mut doors = [tgt(this.ptr()).addr() as u32, 0u32]; // L20 = T, L3C
         let d = GPtr::from_raw(doors.as_mut_ptr()).cast::<u8>();
         find_doors_with_garage(gar, d, d.byte_add(4));
         let first = GPtr::<u8>::from_addr(doors[0] as usize);
@@ -1200,27 +1173,27 @@ fn ped_fixed_from_stairs_or_garage(this: GPtr<u8>, stairs: GPtr<u8>, l11: bool) 
             l30 = [rd::<u32>(fp, 0), rd::<u32>(fp, 4), 0];
         } else if doors[1] == 0 {
             sel = 1;
-            let tp = pos(tgt(this));
+            let tp = pos(tgt(this.ptr()));
             l30[0] = rd::<u32>(tp, 0);
             l30[1] = rd::<u32>(tp, 4);
             l40[2] = 0;
         }
     } else {
         // stairs, no garage (0x5292D5)
-        l30 = read3(cam(this).byte_add(0x19C));
+        l30 = read3(cam(this.ptr()).ptr().byte_add(0x19C));
         sel = 1;
         if !stairs.is_null() {
             let mut c = [0u32; 3];
             let r = zone_centre(stairs, vbuf(&mut c));
             l50 = read3(r);
-            let t = tgt(this);
+            let t = tgt(this.ptr());
             cc_vec_sub(vbuf(&mut l40), pos(t), vbuf(&mut l50));
             l40[2] = 0;
             cc_normalise(GPtr::<u8>::cast::<[f32;3]>(vbuf(&mut l40)));
             let mut l64 = [0u32; 3];
             let mut l24 = [0u32; 3];
             stairs_push_out(
-                this,
+                this.ptr(),
                 stairs,
                 vbuf(&mut l40),
                 vbuf(&mut l30),
@@ -1230,7 +1203,7 @@ fn ped_fixed_from_stairs_or_garage(this: GPtr<u8>, stairs: GPtr<u8>, l11: bool) 
         }
     }
     // 0x529507
-    let gar = rd::<GPtr<u8>>(this, 0x81C);
+    let gar = this.to_garage_we_are_in().read();
     if !gar.is_null() {
         let gx = x(rd::<f32>(gar, 0x2C))
             .fadd_m(rd::<f32>(gar, 0x28))
@@ -1244,7 +1217,7 @@ fn ped_fixed_from_stairs_or_garage(this: GPtr<u8>, stairs: GPtr<u8>, l11: bool) 
     } else {
         l30[2] = 0;
         if stairs.is_null() {
-            let t = tgt(this);
+            let t = tgt(this.ptr());
             let a = pos(t);
             let b = pos(t);
             l50 = [rd::<u32>(b, 0), x(rd::<f32>(a, 4)).to_f32().to_bits(), 0];
@@ -1257,7 +1230,7 @@ fn ped_fixed_from_stairs_or_garage(this: GPtr<u8>, stairs: GPtr<u8>, l11: bool) 
         x(f(src[1])).fsub_m(f(l50[1])).to_f32().to_bits(),
         x(f(src[2])).fsub_m(f(l50[2])).to_f32().to_bits(),
     ];
-    let t = tgt(this);
+    let t = tgt(this.ptr());
     let pt = read3(pos(t));
     let mut found = [0u8; 4];
     let gz = cc_find_ground_z(f32::from_bits(pt[0]), f32::from_bits(pt[1]), f32::from_bits(pt[2]), GPtr::from_raw(found.as_mut_ptr()), GPtr::NULL);
@@ -1269,11 +1242,11 @@ fn ped_fixed_from_stairs_or_garage(this: GPtr<u8>, stairs: GPtr<u8>, l11: bool) 
     let mut l24 = [0u32; 3];
     let dvp = vbuf(&mut dv);
     if sel == 1 {
-        if rd::<GPtr<u8>>(this, 0x81C).is_null() && l11 {
+        if this.to_garage_we_are_in().read().is_null() && l11 {
             cc_normalise(dvp.cast::<[f32;3]>());
             if !stairs.is_null() {
                 let n = zone_extent(stairs);
-                let k2 = xi(n).fmul_m(kd(0x858CB0)).fadd_m(kd(0x86326C)).to_f32().to_bits();
+                let k2 = xi(n).fmul_m(kd(0x858CB0)).fadd_m(THREE_POINT_SEVEN_FIVE.get()).to_f32().to_bits();
                 cc_vec_s_mul(vbuf(&mut l24), f32::from_bits(k2), dvp);
                 let mut r = [0u32; 3];
                 cc_vec_add(vbuf(&mut r), vbuf(&mut l50), vbuf(&mut l24));
@@ -1298,21 +1271,21 @@ fn ped_fixed_from_stairs_or_garage(this: GPtr<u8>, stairs: GPtr<u8>, l11: bool) 
         cc_vec_add(vbuf(&mut r), vbuf(&mut l40), vbuf(&mut l24));
         l30 = r;
     }
-    if rd::<i32>(this, 0xC8) == 4 && !l11 {
+    if (this.ped_zoom().read() as i32) == 4 && !l11 {
         l30 = l50;
         let pz = rd::<f32>(pos(ped0()), 8);
         let mut z = x(f(l50[2])).fadd_m(pz).fadd_m(kd(0x859974)).to_f32().to_bits();
-        let gar = rd::<GPtr<u8>>(this, 0x81C);
+        let gar = this.to_garage_we_are_in().read();
         if !gar.is_null() && !tjne(x(f(z)), x(rd::<f32>(gar, 0x2C)), 0x41) {
             z = rd::<u32>(gar, 0x2C);
         }
         l30[2] = z;
     } else {
-        l30[2] = x(f(l3c)).fadd_m(kd(0x863268)).to_f32().to_bits();
+        l30[2] = x(f(l3c)).fadd_m(THREE_POINT_ONE.get()).to_f32().to_bits();
     }
     let mut zero = [0u32; 3];
-    cc_set_fixed(this, vbuf(&mut l30), vbuf(&mut zero));
-    wr::<u8>(this, 0x4E, 1);
+    cc_set_fixed(this.ptr(), vbuf(&mut l30), vbuf(&mut zero));
+    this.garage_fixed_cam_position_set().write(true);
 }
 
 /// Block 3d doors (0x52990C): the door-based fixed camera when a garage is set.
@@ -1363,17 +1336,17 @@ fn dead_player_mode(this: GPtr<u8>) -> u16 {
             let r = cc_vec_sub(vbuf(&mut d), pos(e), pos(t));
             let m = st0(cc_magnitude(r.cast::<u32>()));
             if tjnp(m, x(kd(0x858B90)), 0x05) {
-                wr::<u8>(cam(this), 0xA, 1);
+                cam(this).reset_statics().write(true);
                 return 0x20;
             }
         }
     }
-    wr::<u8>(cam(this), 0xA, 1);
+    cam(this).reset_statics().write(true);
     0x1D
 }
 
 /// Block 6 (0x52A757-0x52B210): the mode decision while looking at the player.
-fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: bool) {
+fn looking_at_player(this: Camera, dx_in: u16, l10_in: bool, l11: bool, l13: bool) {
     let mut dx = dx_in;
     let mut l10 = l10_in;
     let ax_at = |this: GPtr<u8>| cam_mode(this);
@@ -1382,12 +1355,12 @@ fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: b
     if dx == 1 || dx == 0x10 || dx == 0x25 {
         l10 = true;
     } else if dx == 0x12 || dx == 0x16 {
-        let m = cam_mode(this);
+        let m = cam_mode(this.ptr());
         if m == 1 || m == 0x10 || m == 0x25 {
             l10 = true;
         }
     } else if dx == 0xF {
-        if cam_mode(this) == 1 {
+        if cam_mode(this.ptr()) == 1 {
             l10 = true;
         }
         goto_c = true;
@@ -1396,12 +1369,12 @@ fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: b
         // b.
         let mut b_done = false;
         if dx == 0x35 || dx == 0x37 || dx == 0x41 {
-            let t = tgt(this);
+            let t = tgt(this.ptr());
             if !t.is_null() && etype(t) == 3 {
                 let jet = !cc_task_jet_pack(rd::<GPtr<u8>>(t, 0x47C)).is_null();
-                if req() == 0x35 && cam_mode(this) == 4 && !jet {
-                    let c = cam(this);
-                    let t = tgt(this);
+                if req() == 0x35 && cam_mode(this.ptr()) == 4 && !jet {
+                    let c = cam(this.ptr());
+                    let t = tgt(this.ptr());
                     let tgo = rd::<GPtr<u8>>(t, 0x71C);
                     let a = if !tgo.is_null() {
                         let mut d = [0u32; 3];
@@ -1411,21 +1384,21 @@ fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: b
                     } else {
                         st0(cc_get_heading(t))
                     };
-                    let a = a.fsub_m(k(K_HALF_PI));
-                    if heading_off(a, c) {
+                    let a = a.fsub_m(K_HALF_PI.get());
+                    if heading_off(a, c.ptr()) {
                         l10 = true;
                     } else {
                         let mut d = [0u32; 3];
-                        let r = cc_vec_sub(vbuf(&mut d), pos(t), this.byte_add(0x9A4));
+                        let r = cc_vec_sub(vbuf(&mut d), pos(t), this.camera_matrix().pos().ptr());
                         let m = st0(cc_magnitude(r.cast::<u32>()));
-                        let q = x(kd(PED_ZOOM_SMOOTHED_GLOBAL))
+                        let q = x(PED_ZOOM_SMOOTHED.get())
                             .fadd_m(kd(0x858CA0))
                             .fmul_m(kd(0x858CE8));
                         if !tjp(q, m, 0x05) {
                             l10 = true;
                         }
                     }
-                    if g::<u8>(USE_MOUSE_3RD).read() != 0 {
+                    if USE_MOUSE_3RD_PERSON.get() != 0 {
                         l10 = false;
                     }
                     b_done = true;
@@ -1437,16 +1410,16 @@ fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: b
         }
         if !b_done {
             if dx == 0x30 {
-                if cam_mode(this) != 0x31 {
+                if cam_mode(this.ptr()) != 0x31 {
                     l10 = true;
                 }
-            } else if dx == 0x31 && cam_mode(this) != 0x30 {
+            } else if dx == 0x31 && cam_mode(this.ptr()) != 0x30 {
                 l10 = true;
             }
         }
     }
     // c. (0x52A994)
-    let ax = ax_at(this);
+    let ax = ax_at(this.ptr());
     dx = req();
     if (ax == 0x30 && dx != 0x31) || (ax == 0x31 && dx != 0x30) {
         l10 = true;
@@ -1466,19 +1439,19 @@ fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: b
         0x10, 7, 0x22, 8, 0x33, 0x27, 0x28, 0x34, 0x2A, 0x2B, 0x29, 0x2D, 0x20, 0x21, 0x2E,
     ]
     .contains(&dx)
-        && etype(tgt(this)) == 3
+        && etype(tgt(this.ptr())) == 3
     {
         l10 = true;
         goto_h = true;
     } else if dx == 0xF {
-        if rd::<u8>(this, 0x26) != 1 {
+        if this.player_is_in_garage().read_raw() != 1 {
             goto_g = true;
         } else {
             if ([7, 0x2D, 8, 0x33, 0x22, 0x25].contains(&ax)
                 || l11
                 || [0x10, 0x27, 0x28, 0x34, 0x2A, 0x2B, 0x29, 0x2E].contains(&ax))
-                && !tgt(this).is_null()
-                && etype(tgt(this)) == 2
+                && !tgt(this.ptr()).is_null()
+                && etype(tgt(this.ptr())) == 2
             {
                 l10 = true;
             }
@@ -1487,54 +1460,54 @@ fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: b
     } else if dx == 4 {
         let mut bl = false;
         if ax == 0x35 {
-            let t = tgt(this);
-            if cc_can_run_and_fire(t) != 0 && rd::<u32>(tgt(this), 0x46C) & 0x0400_0000 == 0 {
-                let t = tgt(this);
-                let a = st0(cc_get_heading(t)).fsub_m(k(K_HALF_PI));
-                if heading_off(a, cam(this)) || rd::<u8>(t, 0x46C) & 1 == 0 {
+            let t = tgt(this.ptr());
+            if cc_can_run_and_fire(t) != 0 && rd::<u32>(tgt(this.ptr()), 0x46C) & 0x0400_0000 == 0 {
+                let t = tgt(this.ptr());
+                let a = st0(cc_get_heading(t)).fsub_m(K_HALF_PI.get());
+                if heading_off(a, cam(this.ptr()).into()) || rd::<u8>(t, 0x46C) & 1 == 0 {
                     bl = true;
                 }
                 dx = req();
-                if g::<u8>(USE_MOUSE_3RD).read() != 0 {
+                if USE_MOUSE_3RD_PERSON.get() != 0 {
                     bl = false;
-                    wr::<u8>(this, 0x28, 1);
+                    this.just_came_out_of_garage().write(true);
                 }
             } else {
                 dx = req();
             }
         }
-        let c = cam(this);
-        let m = rd::<u16>(c, 0xC);
+        let c = cam(this.ptr());
+        let m = c.mode().read();
         const A: [u16; 19] = [
             0x10, 7, 0x22, 8, 0x33, 0x1D, 0x20, 0x21, 0x1E, 0x27, 0x28, 0x34, 0x2A, 0x2B, 0x29, 0x2D, 1,
             0x25, 0x2E,
         ];
-        if (A.contains(&m) || bl || l13) && rd::<u8>(this, 0x28) == 0 {
+        if (A.contains(&m) || bl || l13) && !this.just_came_out_of_garage().read() {
             if [
                 7, 8, 0x33, 0x22, 0x10, 0x27, 0x28, 0x34, 0x2A, 0x2B, 0x29, 0x2D, 0x2E,
             ]
             .contains(&m)
             {
-                let b = st0(cc_atan_xy(f32::from_bits(rd::<u32>(c, 0x190)), f32::from_bits(rd::<u32>(c, 0x194)))).fsub_m(k(K_HALF_PI));
-                wr::<f32>(tgt(this), 0x558, b.to_f32());
-                wr::<f32>(tgt(this), 0x55C, b.to_f32());
+                let b = st0(cc_atan_xy(c.front().x().read(), c.front().y().read())).fsub_m(K_HALF_PI.get());
+                wr::<f32>(tgt(this.ptr()), 0x558, b.to_f32());
+                wr::<f32>(tgt(this.ptr()), 0x55C, b.to_f32());
             }
-            let c = cam(this);
-            wr::<u8>(this, 0x37, 1);
+            let c = cam(this.ptr());
+            this.use_transition_beta().write(true);
             l10 = true;
-            let v = if rd::<u16>(c, 0xC) == 0x25 {
+            let v = if c.mode().read() == 0x25 {
                 let mut l14 = [0u32; 3];
-                cc_vec_sub(vbuf(&mut l14), cam(this).byte_add(0x19C), pos(ped0()));
+                cc_vec_sub(vbuf(&mut l14), cam(this.ptr()).ptr().byte_add(0x19C), pos(ped0()));
                 l14[2] = 0;
                 cc_normalise(GPtr::<u8>::cast::<[f32;3]>(vbuf(&mut l14)));
                 cc_atan_xy(f32::from_bits(0x3A83_126F), f32::from_bits(0x3F80_0000)) as f32
             } else {
-                st0(cc_atan_xy(f32::from_bits(rd::<u32>(c, 0x190)), f32::from_bits(rd::<u32>(c, 0x194))))
-                    .fadd_m(k(K_PI))
+                st0(cc_atan_xy(c.front().x().read(), c.front().y().read()))
+                    .fadd_m(K_PI.get())
                     .to_f32()
             };
             dx = req();
-            wr::<f32>(cam(this), 0x9C, v);
+            cam(this.ptr()).transition_beta().write(v);
         }
         goto_h = true;
     } else if [0x26, 0x20, 0x21, 0x1D].contains(&dx) {
@@ -1547,33 +1520,33 @@ fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: b
         l10 = true;
     }
     // h. (0x52ADD6)
-    let c = cam(this);
-    let bp = rd::<u16>(c, 0xC);
-    if dx != bp && rd::<GPtr<u8>>(c, 0x21C).is_null() {
+    let c = cam(this.ptr());
+    let bp = c.mode().read();
+    if dx != bp && c.cam_target_entity().get().is_null() {
         l10 = true;
     }
-    let bl = rd::<u8>(this, 0x26) != 0;
+    let bl = this.player_is_in_garage().read();
     if bl {
-        let gar = rd::<GPtr<u8>>(this, 0x81C);
+        let gar = this.to_garage_we_are_in().read();
         if !gar.is_null() {
             let ty = rd::<u8>(gar, 0x4C);
             if (ty == 2 || ty == 3 || ty == 4) && {
-                let t = tgt(this);
+                let t = tgt(this.ptr());
                 etype(t) == 2 && rd::<u16>(t, 0x22) == 0x1A7 && dx != bp
             } {
                 l10 = true;
             }
         }
-        let e = rd::<GPtr<u8>>(c, 0x21C);
+        let e = c.cam_target_entity().get();
         if !e.is_null() {
-            let p = pos(e);
-            let ax_ = x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(this, 0x86C));
-            let ay = x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(this, 0x870));
-            let az = x(rd::<f32>(p, 8)).fsub_m(rd::<f32>(this, 0x874));
-            let p = pos(e);
-            let bx = x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(c, 0x19C));
-            let by = x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(c, 0x1A0));
-            let bz = x(rd::<f32>(p, 8)).fsub_m(rd::<f32>(c, 0x1A4));
+            let p = Vector::from(pos(e.ptr()));
+            let ax_ = x(p.x().read()).fsub_m(this.fixed_mode_source().x().read());
+            let ay = x(p.y().read()).fsub_m(this.fixed_mode_source().y().read());
+            let az = x(p.z().read()).fsub_m(this.fixed_mode_source().z().read());
+            let p = Vector::from(pos(e.ptr()));
+            let bx = x(p.x().read()).fsub_m(c.source().x().read());
+            let by = x(p.y().read()).fsub_m(c.source().y().read());
+            let bz = x(p.z().read()).fsub_m(c.source().z().read());
             let s = bx.fmul(ax_).fadd(bz.fmul(az)).fadd(by.fmul(ay));
             if !tjp(s, x(k(K_ZERO)), 0x05) {
                 l10 = true;
@@ -1581,145 +1554,145 @@ fn looking_at_player(this: GPtr<u8>, dx_in: u16, l10_in: bool, l11: bool, l13: b
         }
     }
     // i. switch (0x52AEC8)
-    let trans = rd::<u8>(this, 0x58) != 0;
+    let trans = this.transition_state().read();
     if dx != bp && (l10 || !trans) {
         if l10 {
             jump_cut_6j(this, bl, dx);
-        } else if rd::<u8>(this, 0x3A) == 0 {
-            cc_start_transition(this, u32::from(dx));
+        } else if !this.wait_for_interpol_to_finish().read() {
+            this.start_transition(u32::from(dx));
         }
         return;
     }
     if trans && dx != bp {
         let mut dxe = u32::from(dx);
-        if !(rd::<u8>(this, 0x3A) != 0 || rd::<u8>(this, 0x2B) == 0) {
+        if !(this.wait_for_interpol_to_finish().read() || !this.looking_at_player().read()) {
             let f = |o: isize, m: isize| {
                 x(rd::<f32>(pos(ped0()), o))
-                    .fsub_m(rd::<f32>(this, m))
+                    .fsub_m(rd::<f32>(this.ptr(), m))
                     .to_f32()
                     .to_bits()
             };
             let mut d = [f(0, 0x9A4), f(4, 0x9A8), f(8, 0x9AC)];
-            let t = tgt(this);
+            let t = tgt(this.ptr());
             let far = !t.is_null() && etype(t) == 3 && {
                 let m = st0(cc_magnitude(GPtr::<u8>::cast::<u32>(vbuf(&mut d))));
-                !tjne(m, x(kd(0x863260)), 0x41)
+                !tjne(m, x(SEVENTEEN_POINT_FIVE.get()), 0x41)
             };
             dxe = u32::from(req());
             if far && (dxe as u16 == 0xB || dxe as u16 == 0x1C) {
-                wr::<u8>(this, 0x3A, 1);
+                this.wait_for_interpol_to_finish().write(true);
             }
         }
-        if rd::<u8>(this, 0x3A) != 1 {
-            wr::<u8>(this, 0x4F, 1);
-            cc_start_transition(this, dxe);
+        if this.wait_for_interpol_to_finish().read_raw() != 1 {
+            this.doing_special_interp().write(true);
+            this.start_transition(dxe);
         }
         return;
     }
-    if dx == 0xF && tgt(this) != rd::<GPtr<u8>>(cam(this), 0x21C) && bl {
+    if dx == 0xF && tgt(this.ptr()) != cam(this.ptr()).cam_target_entity().get().ptr() && bl {
         if trans {
-            wr::<u8>(this, 0x4F, 1);
+            this.doing_special_interp().write(true);
         }
-        cc_start_transition(this, 0xF);
+        this.start_transition(0xF);
     }
 }
 
 /// Block 6j, the jump cut (0x52AF2B).
-fn jump_cut_6j(this: GPtr<u8>, bl: bool, dx: u16) {
-    let dx = jump_cut_dx(this, bl, dx);
-    wr::<u16>(cam(this), 0xC, dx);
-    wr::<u8>(this, 0x2A, 1);
-    let lav = rd::<u8>(this, 0x2C);
-    jump_cut_copies(this, Some(lav));
-    wr::<u32>(this, 0xC0, rd::<u32>(this, 0xB8));
-    wr::<u32>(this, 0xD4, rd::<u32>(this, 0xCC));
-    wr::<u8>(this, 0x58, 0);
-    wr::<u8>(this, 0x4F, 0);
-    wr::<u8>(this, 0x32, 0);
-    wr::<u8>(cam(this), 0xA, 1);
+fn jump_cut_6j(this: Camera, bl: bool, dx: u16) {
+    let dx = jump_cut_dx(this.ptr(), bl, dx);
+    cam(this.ptr()).mode().write(dx);
+    this.just_switched().write(true);
+    let lav = this.looking_at_vector().read_raw();
+    jump_cut_copies(this.ptr(), Some(lav));
+    this.car_zoom_smoothed().write(this.car_zoom_base().read());
+    this.ped_zoom_smoothed().write(this.ped_zoom_base().read());
+    this.transition_state().write(false);
+    this.doing_special_interp().write(false);
+    this.start_inter_script().write(false);
+    cam(this.ptr()).reset_statics().write(true);
 }
 
 fn jump_cut_dx(this: GPtr<u8>, bl: bool, dx: u16) -> u16 {
     if !(bl && rd::<u8>(this, 0x28) == 0)
         && ![4, 0x22, 7, 8, 0x33, 0x2E, 0xB, 0x10, 0x1C, 0x23].contains(&dx)
-        && g::<u8>(USE_MOUSE_3RD).read() == 0
+        && USE_MOUSE_3RD_PERSON.get() == 0
     {
-        cc_set_behind(this);
+        Camera::from(this).set_camera_directly_behind_for_follow_ped_cam_on_a_string();
         return req();
     }
     dx
 }
 
 /// Block 7 (0x52B215-0x52B4F5): not looking at the player.
-fn not_looking_at_player(this: GPtr<u8>, dx_in: u16) {
+fn not_looking_at_player(this: Camera, dx_in: u16) {
     let mut dx = dx_in;
     let mut bl = false;
     let mut l13 = false;
-    if rd::<u8>(this, 0x41) == 1 || rd::<u8>(this, 0x42) == 1 {
+    if this.enable1rst_person_cam_cntrls_script().read_raw() == 1 || this.allow1rst_person_weapons_camera().read_raw() == 1 {
         if dx == 0x10 {
-            if cam_mode(this) != dx {
+            if cam_mode(this.ptr()) != dx {
                 bl = true;
             }
         } else {
-            let wm = rd::<u16>(this, 0x830);
+            let wm = this.player_weapon_mode().mode().read();
             if (wm == 7 || wm == 0x10 || wm == 8 || wm == 0x33)
                 && pad_get_target(pad()) != 0
-                && rd::<u8>(this, 0x42) != 0
+                && this.allow1rst_person_weapons_camera().read()
             {
                 bl = true;
                 l13 = true;
-            } else if cam_mode(this) != rd::<u16>(this, 0xC38) {
-                wr::<u8>(this, 0x32, 1);
-                wr::<u16>(this, 0xC3C, 2);
+            } else if cam_mode(this.ptr()) != this.mode_to_go_to().read() {
+                this.start_inter_script().write(true);
+                this.type_of_switch().write(2);
                 let p = pad();
                 wr::<u8>(p, 0x10E, rd::<u8>(p, 0x10E) & 0xFE);
             }
             dx = req();
         }
     }
-    let trans = rd::<u8>(this, 0x58) != 0;
-    let scr = rd::<u8>(this, 0x32) == 1;
-    if scr && rd::<u16>(this, 0xC3C) == 1 {
-        let m = rd::<u16>(this, 0xC38);
+    let trans = this.transition_state().read();
+    let scr = this.start_inter_script().read_raw() == 1;
+    if scr && this.type_of_switch().read() == 1 {
+        let m = this.mode_to_go_to().read();
         set_req(m);
         if trans {
-            wr::<u8>(this, 0x4F, 1);
+            this.doing_special_interp().write(true);
         }
-        cc_start_transition(this, u32::from(m));
+        this.start_transition(u32::from(m));
         return;
     }
-    if !((scr && rd::<u16>(this, 0xC3C) == 2) || bl) {
+    if !((scr && this.type_of_switch().read() == 2) || bl) {
         return;
     }
-    wr::<u8>(this, 0x58, 0);
-    wr::<u8>(this, 0x4F, 0);
-    let m = if rd::<u8>(this, 0x41) == 1 && dx == 0x10 {
+    this.transition_state().write(false);
+    this.doing_special_interp().write(false);
+    let m = if this.enable1rst_person_cam_cntrls_script().read_raw() == 1 && dx == 0x10 {
         dx
     } else if l13 {
-        rd::<u16>(this, 0x830)
+        this.player_weapon_mode().mode().read()
     } else {
-        rd::<u16>(this, 0xC38)
+        this.mode_to_go_to().read()
     };
-    wr::<u16>(cam(this), 0xC, m);
-    wr::<u8>(this, 0x2A, 1);
-    wr::<u8>(cam(this), 0xA, 1);
-    let lav = rd::<u8>(this, 0x2C);
-    jump_cut_copies(this, Some(lav));
-    wr::<u8>(this, 0x2A, 1);
-    wr::<u32>(this, 0xC0, rd::<u32>(this, 0xB8));
-    wr::<u32>(this, 0xD4, rd::<u32>(this, 0xCC));
+    cam(this.ptr()).mode().write(m);
+    this.just_switched().write(true);
+    cam(this.ptr()).reset_statics().write(true);
+    let lav = this.looking_at_vector().read_raw();
+    jump_cut_copies(this.ptr(), Some(lav));
+    this.just_switched().write(true);
+    this.car_zoom_smoothed().write(this.car_zoom_base().read());
+    this.ped_zoom_smoothed().write(this.ped_zoom_base().read());
 }
 
 /// Block 8 (0x52B4FB-0x52B725).
-fn tail(this: GPtr<u8>, l12: bool, l90: i32) {
-    wr::<u8>(this, 0x32, 0);
-    if rd::<GPtr<u8>>(cam(this), 0x21C).is_null() {
-        wr::<GPtr<u8>>(cam(this), 0x21C, tgt(this));
-        let slot = cam(this).byte_add(0x21C);
+fn tail(this: Camera, l12: bool, l90: i32) {
+    this.start_inter_script().write(false);
+    if cam(this.ptr()).cam_target_entity().get().is_null() {
+        cam(this.ptr()).cam_target_entity().set(tgt(this.ptr()).into());
+        let slot = cam(this.ptr()).ptr().byte_add(0x21C);
         register_reference(rd::<GPtr<u8>>(slot, 0), slot);
     }
-    let m = cam_mode(this);
-    let vis_path = m == 0x11 || (etype(tgt(this)) == 3 && [0x10, 7, 0x22, 0x2E, 0x2D, 8, 0x33].contains(&m));
+    let m = cam_mode(this.ptr());
+    let vis_path = m == 0x11 || (etype(tgt(this.ptr())) == 3 && [0x10, 7, 0x22, 0x2E, 0x2D, 8, 0x33].contains(&m));
     if vis_path {
         if rd::<u8>(ped0(), 0x1C) & 0x80 != 0 {
             let p = ped0();
@@ -1736,38 +1709,38 @@ fn tail(this: GPtr<u8>, l12: bool, l90: i32) {
         let p = ped0();
         wr::<u32>(p, 0x1C, rd::<u32>(p, 0x1C) | 0x80);
     }
-    if cam_mode(this) == 0xF {
+    if cam_mode(this.ptr()) == 0xF {
         let p = ped0();
         let f = rd::<u32>(p, 0x1C);
         let v = u32::from(g::<u8>(PLAYER_PED_VISIBLE).read()) << 7;
         wr::<u32>(p, 0x1C, f ^ ((v ^ f) & 0x80));
     }
     let mut bl = false;
-    if !l12 && rd::<i32>(this, 0xB0) == 2 {
-        cc_restore_with_jump_cut(this);
+    if !l12 && (this.who_is_in_control_of_the_camera().read() as i32) == 2 {
+        this.restore_with_jump_cut();
         bl = true;
-        wr::<u8>(this, 0x1A, 1);
+        this.cam_directly_behind().write(true);
         let p = ped0();
         if !p.is_null() {
             let m = rd::<GPtr<u8>>(p, 0x14);
             let a = cc_atan_xy(f32::from_bits(rd::<u32>(m, 0x10)), f32::from_bits(rd::<u32>(m, 0x14)));
-            wr::<f32>(this, 0x120, a as f32);
+            this.ped_orient_for_behind_or_in_front().write(a as f32);
         }
     }
-    let m = cam_mode(this);
+    let m = cam_mode(this.ptr());
     if (l90 != i32::from(m as i16) || bl || m == 4 || m == 0x12)
         && pad_540530(pad()) != 0
         && g::<u8>(REPLAY_MODE).read() != 1
-        && (rd::<u8>(this, 0x2B) == 1 || rd::<i32>(this, 0xB0) == 2)
-        && rd::<u8>(this, 0x3D) == 0
-        && (rd::<i32>(this, 0xB0) != 2 || (g::<u8>(BYTE_B6EC34).read() == 1 && rd::<u16>(pad(), 0x10E) == 0))
+        && (this.looking_at_player().read_raw() == 1 || (this.who_is_in_control_of_the_camera().read() as i32) == 2)
+        && !this.wide_screen_on().read()
+        && (this.who_is_in_control_of_the_camera().read() as i32 != 2 || (BYTE_B6EC34.get() == 1 && rd::<u16>(pad(), 0x10E) == 0))
     {
         cc_report_frontend_audio(GPtr::from_addr(AUDIO_ENGINE), 0x20, f32::from_bits(0), f32::from_bits(K_ONE));
     }
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_CAM_CONTROL];
+pub const HOOKS: &[HookReg] = &[HOOK_CAMERA_CAM_CONTROL];
 
 /// This module's globals (none: all through `g`).
 pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];
