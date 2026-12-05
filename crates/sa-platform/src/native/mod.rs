@@ -26,10 +26,21 @@ pub use winit::dpi::PhysicalSize;
 /// The per-user folder that stands in for `My Documents` (`SHGetFolderPathA(CSIDL_PERSONAL)`):
 /// `$XDG_DATA_HOME/sa-engine/documents`, else `~/.local/share/sa-engine/documents`.
 pub fn documents_dir() -> std::path::PathBuf {
-    let base = std::env::var_os("XDG_DATA_HOME")
+    xdg_dir("XDG_DATA_HOME", ".local/share").join("documents")
+}
+
+/// The engine's cache folder: `$XDG_CACHE_HOME/sa-engine`, else `~/.cache/sa-engine` (the packed executable's
+/// libraries, `sa_platform::pack`).
+pub fn cache_dir() -> std::path::PathBuf {
+    xdg_dir("XDG_CACHE_HOME", ".cache")
+}
+
+/// `$VAR/sa-engine`, else `~/HOME_REL/sa-engine` (the temporary folder without a home).
+fn xdg_dir(var: &str, home_rel: &str) -> std::path::PathBuf {
+    let base = std::env::var_os(var)
         .filter(|v| !v.is_empty())
         .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share")))
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(home_rel)))
         .unwrap_or_else(std::env::temp_dir);
-    base.join("sa-engine").join("documents")
+    base.join("sa-engine")
 }

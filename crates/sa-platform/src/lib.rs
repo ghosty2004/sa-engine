@@ -12,6 +12,8 @@
 //!   mouse/joystick records `CPad` reads;
 //! * [`win32`]: the Win32 semantics the ported code relies on (window messages, virtual keys,
 //!   `MapVirtualKeyA`, `GetKeyState`, `QueryPerformanceCounter`/`timeGetTime`);
+//! * [`pack`]: a game folder packed into one container file after the engine executable
+//!   (`sa-pack`): the format, its writer and the read-only [`pack::PackFs`];
 //! * [`clock`]: a monotonic clock;
 //! * [`perf`]: per-frame phase timers and counters (PERF-0);
 //! * [`kernel`]: kernel32 objects (semaphores, threads, `LocalAlloc`) for `CdStream`;
@@ -31,6 +33,7 @@ pub mod fs;
 pub mod gpu;
 pub mod input;
 pub mod kernel;
+pub mod pack;
 pub mod perf;
 pub mod vfs;
 pub mod win32;
