@@ -897,13 +897,14 @@ fn build_regions(f: &Frame, i: usize, sig: &fmt::Sig, args: &[u32]) -> Vec<Regio
         }
     }
     let regs_in = [f.eax, f.ecx, f.edx, f.ebx, f.esi, f.edi, f.ebp];
+    let argp = Some(f as *const Frame as usize as u32 + std::mem::size_of::<Frame>() as u32);
     for e in c
         .extra
         .iter()
         .filter(|e| e.hook.is_none_or(|h| h == i) && !e.post)
     {
         if let Some(p) = e.os {
-            let a = e.addr.eval(&regs_in, args, &rd32).unwrap_or(0);
+            let a = e.addr.eval(&regs_in, argp, args, &rd32).unwrap_or(0);
             regions.push(Region {
                 addr: a,
                 kind: RegionKind::Os(p),
@@ -916,8 +917,8 @@ fn build_regions(f: &Frame, i: usize, sig: &fmt::Sig, args: &[u32]) -> Vec<Regio
             continue;
         }
         match (
-            e.addr.eval(&regs_in, args, &rd32),
-            e.len.eval(&regs_in, args, &rd32),
+            e.addr.eval(&regs_in, argp, args, &rd32),
+            e.len.eval(&regs_in, argp, args, &rd32),
         ) {
             // declared write range: no bytes recorded
             (Some(a), Some(l)) if e.acc == crate::l2::ACC_DECL => regions.push(Region {
@@ -990,7 +991,7 @@ fn capture_post(regions: &mut Vec<Region>, i: usize, regs_out: &[u32; 7], args: 
     }
     if first {
         for e in posts {
-            let a = e.addr.eval(regs_out, args, &rd32);
+            let a = e.addr.eval(regs_out, None, args, &rd32);
             if let Some(p) = e.os {
                 let a = a.unwrap_or(0);
                 regions.push(Region {
@@ -1004,7 +1005,7 @@ fn capture_post(regions: &mut Vec<Region>, i: usize, regs_out: &[u32; 7], args: 
                 });
                 continue;
             }
-            let l = e.len.eval(regs_out, args, &rd32);
+            let l = e.len.eval(regs_out, None, args, &rd32);
             let b = match (a, l) {
                 (Some(a), Some(l)) if l > 0 => mem_read(a, l.min(1 << 24) as usize),
                 _ => None,

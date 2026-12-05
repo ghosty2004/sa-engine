@@ -77,8 +77,9 @@ unbounded (base/index) catalogue entry are marked as such.
 `[HOOK@]ADDR:LEN[:R|W|RW|D]` (comma list). Without `HOOK@` an entry applies to every enabled hook,
 with it only to that hook (name or address). ADDR and LEN are numbers or expressions evaluated when
 the case starts, before the original runs: registers at entry (`eax ecx edx ebx esi edi ebp`; `ecx` =
-`this` for thiscall), stack arguments `arg0`, `arg1`, …, `[EXPR]` = the dword at EXPR, joined with `+`
-and `-`. Examples: the ped pool's header `[0xB74490]:0x14`, its byte map `[[0xB74490]+4]:[[0xB74490]+8]`,
+`this` for thiscall), stack arguments `arg0`, `arg1`, …, the addresses of their stack slots `slot0`, `slot1`,
+… (a function that reuses its argument slots as locals writes there; not with `post:`), `[EXPR]` = the dword at
+EXPR, joined with `+` and `-`. Examples: the ped pool's header `[0xB74490]:0x14`, its byte map `[[0xB74490]+4]:[[0xB74490]+8]`,
 a thiscall pool method's byte map `[ecx+4]:[ecx+8]`. An extra region is snapshotted, restored between
 the original and the Rust run (so a function that changes heap memory starts both runs from the same
 state), compared after both runs, and counts as declared for the undeclared-write check when it has

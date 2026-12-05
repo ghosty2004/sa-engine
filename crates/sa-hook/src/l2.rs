@@ -295,6 +295,9 @@ pub enum Expr {
     /// Index in `regs_in` order: eax, ecx, edx, ebx, esi, edi, ebp.
     Reg(u8),
     Arg(u8),
+    /// The address of stack argument N's slot at entry (`slotN`): a function that reuses its own
+    /// argument slots as locals writes there.
+    Slot(u8),
     Deref(Box<Expr>),
     /// Terms with their sign (`true` = subtract).
     Sum(Vec<(bool, Expr)>),
@@ -348,22 +351,33 @@ impl Expr {
         if let Some(n) = w.strip_prefix("arg").and_then(|n| n.parse::<u8>().ok()) {
             return Ok(Expr::Arg(n));
         }
+        if let Some(n) = w.strip_prefix("slot").and_then(|n| n.parse::<u8>().ok()) {
+            return Ok(Expr::Slot(n));
+        }
         num(&w)
             .map(Expr::Num)
             .ok_or_else(|| format!("expression: bad term {w:?}"))
     }
 
-    /// `None` when a dereference cannot be read or an argument is missing.
-    pub fn eval(&self, regs: &[u32; 7], args: &[u32], read: &dyn Fn(u32) -> Option<u32>) -> Option<u32> {
+    /// `None` when a dereference cannot be read, an argument is missing or a slot address is unknown
+    /// (`argp`: the address of argument 0's slot, `None` after the call).
+    pub fn eval(
+        &self,
+        regs: &[u32; 7],
+        argp: Option<u32>,
+        args: &[u32],
+        read: &dyn Fn(u32) -> Option<u32>,
+    ) -> Option<u32> {
         Some(match self {
             Expr::Num(n) => *n,
             Expr::Reg(r) => regs[*r as usize],
             Expr::Arg(a) => *args.get(*a as usize)?,
-            Expr::Deref(e) => read(e.eval(regs, args, read)?)?,
+            Expr::Slot(a) => argp?.wrapping_add(4 * *a as u32),
+            Expr::Deref(e) => read(e.eval(regs, argp, args, read)?)?,
             Expr::Sum(t) => {
                 let mut v = 0u32;
                 for (neg, e) in t {
-                    let x = e.eval(regs, args, read)?;
+                    let x = e.eval(regs, argp, args, read)?;
                     v = if *neg {
                         v.wrapping_sub(x)
                     } else {
@@ -797,14 +811,17 @@ mod tests {
             _ => None,
         };
         let regs = [0, 0x1000, 0, 0, 0, 0, 0];
-        assert_eq!(e.addr.eval(&regs, &[], &mem), Some(0x2000));
-        assert_eq!(e.len.eval(&regs, &[], &mem), Some(140));
+        assert_eq!(e.addr.eval(&regs, None, &[], &mem), Some(0x2000));
+        assert_eq!(e.len.eval(&regs, None, &[], &mem), Some(140));
         let t = Extra::parse("[ecx+4]-arg1+0x10:8").unwrap();
         assert_eq!(t.hook, None);
-        assert_eq!(t.addr.eval(&regs, &[0, 0x20], &mem), Some(0x2000 - 0x20 + 0x10));
-        assert_eq!(t.addr.eval(&regs, &[0], &mem), None, "missing argument");
+        assert_eq!(t.addr.eval(&regs, None, &[0, 0x20], &mem), Some(0x2000 - 0x20 + 0x10));
+        assert_eq!(t.addr.eval(&regs, None, &[0], &mem), None, "missing argument");
+        let s = Extra::parse("slot2:8:D").unwrap();
+        assert_eq!(s.addr.eval(&regs, Some(0x36F000), &[], &mem), Some(0x36F008));
+        assert_eq!(s.addr.eval(&regs, None, &[], &mem), None, "no slot address after the call");
         assert_eq!(
-            Expr::parse("[0x5]").unwrap().eval(&regs, &[], &mem),
+            Expr::parse("[0x5]").unwrap().eval(&regs, None, &[], &mem),
             None,
             "unreadable"
         );
