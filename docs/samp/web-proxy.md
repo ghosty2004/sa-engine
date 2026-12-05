@@ -2,7 +2,10 @@
 
 Status: proxy, client transports and tests done (2026-11-12). User decision of 2026-11-12 (ROADMAP decisions,
 item 3): the browser (wasm32) build of sa-game + samp-rs reaches **unmodified** SA:MP 0.3.7-R4 / open.mp
-servers through a separate Rust proxy that the user runs, WebSocket (WebTransport later) ↔ UDP.
+servers through a separate Rust proxy that the user runs, WebSocket (WebTransport later) ↔ UDP. Since 2026-11-18
+SA:MP is the samp mod: its sockets are mod API sockets, which `sa-mod-host` opens through `sa-net`'s
+`WebSocketTransport` in the browser (the page's `?proxy=`, default `ws://127.0.0.1:7781`, so start the proxy with
+`--bind 127.0.0.1:7781`); the proxy and the wire protocol below are unchanged.
 
 ```
 browser: sa-game + samp-rs (wasm32)                      user's machine / host          any SA:MP server
@@ -148,7 +151,7 @@ run needs the WEB-1 build). It is the same protocol `NativeWsTransport` passes a
 
 ## 6. Integration notes: samp-rs's RakNet layer on wasm (for the samp-rs side; nothing changed there)
 
-samp-rs's network core is `crates/samp-client/src/netclient.rs` (920 lines, `NetClient` + `Core`). What it
+samp-rs's network core is `samp-rs/crates/samp-client/src/netclient.rs` (920 lines then, `NetClient` + `Core`). What it
 needs to run on wasm32 over `sa-net`:
 
 1. **Socket → transport.** `Core.sock: Option<UdpSocket>` becomes `Option<Box<dyn DatagramTransport>>` (or a

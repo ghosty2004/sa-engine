@@ -1,5 +1,11 @@
 # SAMP-3: native sa-game joins SA:MP / open.mp servers (plan and first slice)
 
+> **Superseded (2026-11-18, ADR-004 §4.1d):** the engine no longer has SA:MP code. `crates/sa-samp`, sa-game's
+> `samp` feature and `--samp`, `sa_core::samp` and "samp mode" were removed; SA:MP runs as the samp mod
+> (`mods/samp`, [README.md](README.md)), and what samp.dll patches is switched through game options and the mod
+> API ([patch-parity.md](patch-parity.md)). `sa-samp-api` now lives in `samp-rs/crates/sa-samp-api`. This page
+> stays as the record of the first native SA:MP host (2026-11-12).
+
 Status: plan + first working slice (2026-11-12). User priority of 2026-11-12 (ROADMAP decisions): native
 Linux sa-game joins SA:MP 0.3.7-R4 / open.mp 1.6.7 servers through samp-rs; then wasm32; browser networking
 later through a separate WebSocket/WebTransport ↔ UDP proxy.

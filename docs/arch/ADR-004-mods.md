@@ -2,7 +2,8 @@
 
 Status: **accepted** (user, 2026-11-17).
 ROADMAP task: MOD-2. Related: ADR-001 (globals, `orig!`, `#[hook]`), ADR-003 (architecture), MOD-1 (`.asi` compatibility),
-PERF-1 / RENDER-2, `crates/sa-samp-api` (the SA:MP game adapter), `docs/samp/game-adapter.md`.
+PERF-1 / RENDER-2, `samp-rs/crates/sa-samp-api` (the SA:MP game adapter; in `crates/` until M5),
+`docs/samp/game-adapter.md`.
 
 ## 1. Context and decisions
 

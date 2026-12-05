@@ -10,7 +10,8 @@ Build the game with mods and the first-party mods:
     cargo build --release -p sa-game --features mods --target i686-unknown-linux-gnu
     mods/build.sh                       # target/mods/{resolution,samp}
 
-Natively (multiplayer; single player stays `play.sh` without the samp mod):
+Natively (multiplayer; single player is the same game without the samp mod, `make run`; `make run-samp` builds and
+runs the line below):
 
     sa-game --game GAME_DIR --start-in-world --mods target/mods/resolution,target/mods/samp
 

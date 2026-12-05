@@ -1,9 +1,11 @@
 # SAMP-UI: the SA:MP overlay drawn by the engine
 
 Status (2026-11-14, SAMP-UI-DEDUP, §10): there is one SA:MP UI, samp-rs's own (samp-ui + samp-client `ui::render` /
-`ui::session` / `ui::host`), drawn through `sa_samp_api::ui::UiBackend`; the engine backend is `sa-samp/src/overlay`. The
-engine-only UI crate `sa-samp-ui` described in §1–§9 is gone; those sections stay as the history of the first slice
-(2026-11-12) and of what was measured with it. Evidence: `sa-game --samp-ui-demo` (offscreen PNGs, §6) and §10.5.
+`ui::session` / `ui::host`), drawn through `sa_samp_api::ui::UiBackend`. The engine-only UI crate `sa-samp-ui`
+described in §1–§9 is gone; those sections stay as the history of the first slice (2026-11-12) and of what was measured
+with it. Since 2026-11-18 (ADR-004 §4.1d) the engine backend `sa-samp/src/overlay` and `sa-game --samp-ui-demo` are gone
+too: the samp mod draws the same UI through the mod API's overlay (`samp-rs/crates/samp-overlay`,
+[README.md](README.md)).
 
 Inputs: `docs/samp/game-adapter.md` §4.10 (overlay surface), `docs/samp/native-plan.md` §3 (dispatch points),
 samp-rs's `samp-ui` crate (`samp-rs/crates/samp-ui`: its specification of samp.dll's UI

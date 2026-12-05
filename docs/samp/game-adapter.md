@@ -1,6 +1,13 @@
 # SAMP-API: the game adapter between samp-rs and the game
 
-Status: design (ROADMAP SAMP-API, 2026-11-11). Types and traits: `crates/sa-samp-api` (no implementation).
+> **Superseded (2026-11-18, ADR-004 §4.1d):** the engine no longer has SA:MP code. `crates/sa-samp`, sa-game's
+> `samp` feature and `--samp`, `sa_core::samp` and "samp mode" were removed; SA:MP runs as the samp mod
+> (`mods/samp`, [README.md](README.md)), and what samp.dll patches is switched through game options and the mod
+> API ([patch-parity.md](patch-parity.md)). `sa-samp-api` now lives in `samp-rs/crates/sa-samp-api`. This page
+> stays as the record of the adapter's design; the traits are still the ones samp-rs's client is written against.
+
+Status: design (ROADMAP SAMP-API, 2026-11-11). Types and traits: `samp-rs/crates/sa-samp-api` (then
+`crates/sa-samp-api`; no implementation).
 samp-rs lives in this repository in `samp-rs/` (moved in on 2026-11-12). Every samp-rs file name below is relative
 to `samp-rs/crates/samp-client/src/`.
 
