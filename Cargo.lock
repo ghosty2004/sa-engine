@@ -2917,6 +2917,13 @@ name = "sa-oracle-format"
 version = "0.1.0"
 
 [[package]]
+name = "sa-pack"
+version = "0.1.0"
+dependencies = [
+ "sa-platform",
+]
+
+[[package]]
 name = "sa-ped"
 version = "0.1.0"
 dependencies = [

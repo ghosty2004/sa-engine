@@ -168,6 +168,12 @@ target/play/play.sh
 Enter through the menus. `--start-in-world` (on in the package) skips the intro mission; F enters/leaves cars;
 `README.txt` next to it lists what works and what doesn't.
 
+### 5.1b One executable (sa-pack)
+
+`make pack GAME=/path/to/gta-sa` writes `target/pack/sa-gta`: the engine with your game folder appended, which runs
+without `--game` (`--window --persistent-documents` when started without arguments). It holds Rockstar's files: your
+own use only, never share it. Details: [tools/sa-pack.md](tools/sa-pack.md).
+
 ### 5.2 Native, offscreen (development)
 
 ```sh

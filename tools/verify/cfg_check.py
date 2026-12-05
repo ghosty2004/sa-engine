@@ -31,7 +31,7 @@ BACKENDS = [
     'crates/sa-core/src/orig.rs', 'crates/sa-core/src/mem.rs', 'crates/sa-core/src/abi.rs',
     'crates/sa-core/src/regconv.rs', 'crates/sa-core/src/regconv_tests.rs', 'crates/sa-core/src/wabi.rs',
     'crates/sa-core/src/hooks.rs', 'crates/sa-macros/', 'crates/sa-hook/', 'crates/sa-launcher/',
-    'crates/sa-platform/', 'crates/sa-net/', 'crates/sa-rw-wgpu/', 'crates/sa-udp-proxy/', 'crates/sa-oracle/',
+    'crates/sa-platform/', 'crates/sa-net/', 'crates/sa-rw-wgpu/', 'crates/sa-udp-proxy/', 'crates/sa-pack/', 'crates/sa-oracle/',
     'crates/sa-oracle-format/', 'crates/phase_a_build.rs',
     'crates/sa-game/src/game_window.rs', 'crates/sa-game/src/web.rs', 'crates/sa-game/src/webfs.rs',
     'crates/sa-game/src/platform/',

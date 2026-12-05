@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use sa_platform::native::{NativeFs, documents_dir};
+use sa_platform::fs::GameFs;
+use sa_platform::native::{NativeFs, cache_dir, documents_dir};
+use sa_platform::pack::PackFs;
 
 use crate::app::{
     Args, INIT_FAILED, Session, TEMP_DOCS, boot_with, frame_intervals, frame_time_summary, synthetic_input,
@@ -28,7 +30,16 @@ pub fn parse_args() -> Result<Args, String> {
     let mut system_heap = false;
     // `SA_GAME_PERF=FILE` is `--perf FILE`
     let mut perf: Option<PathBuf> = std::env::var_os("SA_GAME_PERF").filter(|v| !v.is_empty()).map(PathBuf::from);
-    let mut it = std::env::args().skip(1);
+    // an executable made by sa-pack carries the game folder and, for a start without arguments, its own
+    // default arguments (docs/tools/sa-pack.md)
+    let packed = PackFs::from_current_exe().map_err(|e| format!("the packed game folder: {e}"))?;
+    let mut cli: Vec<String> = std::env::args().skip(1).collect();
+    if cli.is_empty()
+        && let Some(p) = &packed
+    {
+        cli = p.args().to_vec();
+    }
+    let mut it = cli.into_iter();
     while let Some(k) = it.next() {
         let mut val = || it.next().ok_or(format!("{k} needs a value"));
         match k.as_str() {
@@ -51,7 +62,10 @@ pub fn parse_args() -> Result<Args, String> {
             "--fixed-step" => det::set_fixed_step(val()?.parse().map_err(|e| format!("--fixed-step: {e}"))?),
             "-h" | "--help" => {
                 println!(
-                    "sa-game --game DIR [--frames N] [--report FILE] [--present-dir DIR] [--documents DIR | --persistent-documents] [--start-in-world] [--fixed-step MS] [--frame-times FILE] [--perf FILE] [--mods DIR[,DIR...]] [--image exe|builtin|check] [--window [--exit-after SECONDS] [--auto-input] | --screenshot OUT.png]\n\
+                    "sa-game [--game DIR] [--frames N] [--report FILE] [--present-dir DIR] [--documents DIR | --persistent-documents] [--start-in-world] [--fixed-step MS] [--frame-times FILE] [--perf FILE] [--mods DIR[,DIR...]] [--image exe|builtin|check] [--window [--exit-after SECONDS] [--auto-input] | --screenshot OUT.png]\n\
+                     --game DIR is required unless the executable carries a packed game folder (sa-pack), which a\n\
+                     start without arguments runs with the pack's default arguments; without --mods it then loads the\n\
+                     mods in ./mods, else in the mods folder beside the executable (builds with --features mods).\n\
                      The user documents folder (settings, saves) is a fresh temporary folder per run unless\n\
                      --documents DIR or --persistent-documents ($XDG_DATA_HOME/sa-engine/documents) is given.\n\
                      --window runs the game in a native window with the window's keyboard and mouse; --auto-input adds\n\
@@ -75,8 +89,12 @@ pub fn parse_args() -> Result<Args, String> {
             _ => return Err(format!("unknown option {k}")),
         }
     }
-    if a.game.as_os_str().is_empty() {
+    if a.game.as_os_str().is_empty() && packed.is_none() {
         return Err("--game DIR is required (the GTA San Andreas install)".into());
+    }
+    // a packed executable loads its mods the way the original loads its plug-ins: from a folder beside it
+    if packed.is_some() && a.mods.is_none() && cfg!(feature = "mods") {
+        a.mods = packed_mods_dir();
     }
     // decided before the first game allocation: a block must be freed by the allocator that made it. Every run (window
     // or offscreen) takes the fixed-address region, which keeps the game heap in the original's address range
@@ -93,14 +111,31 @@ pub fn parse_args() -> Result<Args, String> {
     Ok(a)
 }
 
+/// The mods folder of a packed executable without `--mods`: `mods` in the current folder, else `mods` beside the
+/// executable (docs/tools/sa-pack.md). The mods are never packed: they stay files the player adds and removes.
+fn packed_mods_dir() -> Option<String> {
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("mods")));
+    let dir = [Some(PathBuf::from("mods")), beside].into_iter().flatten().find(|d| d.is_dir())?;
+    let dir = std::path::absolute(&dir).unwrap_or(dir);
+    println!("sa-game: mods from {}", dir.display());
+    Some(dir.display().to_string())
+}
+
 /// The platform setup and the boot (WinMain up to its main loop).
 pub fn boot(args: &Args) -> Result<Session, String> {
-    let game = NativeFs::new(&args.game).map_err(|e| format!("--game {}: {e}", args.game.display()))?;
-    if !sa_platform::fs::GameFs::exists(&game, "models/gta3.img") {
-        return Err(format!(
-            "{} does not look like a GTA San Andreas folder (no models/gta3.img)",
-            args.game.display()
-        ));
+    // --game DIR, else the game folder packed into this executable (parse_args requires one of them)
+    let (game, game_label): (Box<dyn GameFs>, String) = if args.game.as_os_str().is_empty() {
+        let exe = std::env::current_exe().map_err(|e| format!("the running executable: {e}"))?;
+        let pack = PackFs::from_file(&exe)
+            .map_err(|e| format!("{}: {e}", exe.display()))?
+            .ok_or_else(|| format!("{} carries no packed game folder: pass --game DIR", exe.display()))?;
+        (Box::new(pack), format!("{} (packed)", exe.display()))
+    } else {
+        let fs = NativeFs::new(&args.game).map_err(|e| format!("--game {}: {e}", args.game.display()))?;
+        (Box::new(fs), args.game.display().to_string())
+    };
+    if !game.exists("models/gta3.img") {
+        return Err(format!("{game_label} does not look like a GTA San Andreas folder (no models/gta3.img)"));
     }
     let docs = match &args.documents {
         Some(d) => d.clone(),
@@ -113,16 +148,19 @@ pub fn boot(args: &Args) -> Result<Session, String> {
     };
     std::fs::create_dir_all(&docs).map_err(|e| format!("{}: {e}", docs.display()))?;
     let docs_fs = NativeFs::new(&docs).map_err(|e| e.to_string())?;
-    let exe_path = args.game.join("gta_sa.exe");
-    let default = if exe_path.is_file() { crate::arena::ImageKind::Exe } else { crate::arena::ImageKind::Builtin };
+    let default = if game.exists("gta_sa.exe") && !game.is_dir("gta_sa.exe") {
+        crate::arena::ImageKind::Exe
+    } else {
+        crate::arena::ImageKind::Builtin
+    };
     let image = args.image.unwrap_or(default).image(|| {
-        std::fs::read(&exe_path).map_err(|e| format!("{}: {e} (--image builtin runs without it)", exe_path.display()))
+        game.read("gta_sa.exe").map_err(|e| format!("{game_label}/gta_sa.exe: {e} (--image builtin runs without it)"))
     })?;
     boot_with(
-        Box::new(game),
+        game,
         Box::new(docs_fs),
         image,
-        &args.game.display().to_string(),
+        &game_label,
         &docs.display().to_string(),
         args.mods.as_deref(),
     )
@@ -145,7 +183,41 @@ pub fn run_offscreen(args: &Args) -> Result<Session, String> {
     Ok(s)
 }
 
+/// Set (to the library folder) in the environment of the restart below, so it happens once.
+const PACK_LIBS_ENV: &str = "SA_PACK_LIBS";
+
+/// When this executable carries shared libraries (sa-pack `--libs`, e.g. 32-bit libxkbcommon for the window),
+/// extracts them to the cache folder and restarts itself with that folder first on `LD_LIBRARY_PATH`: the dynamic
+/// loader reads the variable only when a process starts. Returns when there is nothing to do; on a failure the run
+/// goes on without them.
+fn restart_with_packed_libs() {
+    if std::env::var_os(PACK_LIBS_ENV).is_some() {
+        return;
+    }
+    let Ok(Some(pack)) = PackFs::from_current_exe() else { return };
+    let dir = match pack.extract_libs(&cache_dir().join("pack-libs")) {
+        Ok(Some(d)) => d,
+        Ok(None) => return,
+        Err(e) => {
+            eprintln!("sa-game: the packed libraries: {e} (going on without them)");
+            return;
+        }
+    };
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut paths = vec![dir.clone()];
+    paths.extend(std::env::var_os("LD_LIBRARY_PATH").iter().flat_map(std::env::split_paths));
+    let Ok(lib_path) = std::env::join_paths(paths) else { return };
+    use std::os::unix::process::CommandExt;
+    let e = std::process::Command::new(exe)
+        .args(std::env::args_os().skip(1))
+        .env("LD_LIBRARY_PATH", lib_path)
+        .env(PACK_LIBS_ENV, &dir)
+        .exec();
+    eprintln!("sa-game: restart with the packed libraries: {e} (going on without them)");
+}
+
 pub fn main() {
+    restart_with_packed_libs();
     let args = match parse_args() {
         Ok(a) => a,
         Err(e) => {

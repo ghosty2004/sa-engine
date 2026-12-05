@@ -1,0 +1,18 @@
+[package]
+name = "sa-pack"
+version = "0.1.0"
+description = "Packs sa-game and a game folder into one executable (docs/tools/sa-pack.md): builds the engine, appends the folder and default arguments in the sa-platform pack format; the packed sa-game boots from its own file"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sa-pack"
+path = "src/main.rs"
+
+[dependencies]
+sa-platform = { path = "../sa-platform", default-features = false }
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"

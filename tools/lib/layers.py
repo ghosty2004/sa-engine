@@ -23,6 +23,8 @@ LAYERS = [
     ['sa-ports', 'sa-mod-host'],
     ['sa-rw-wgpu', 'sa-hook'],
     ['sa-game', 'sa-oracle'],
+    # tools over the finished engine: sa-pack (the engine and a game folder in one executable, sa-platform's pack format)
+    ['sa-pack'],
 ]
 RANK = {c: i for i, layer in enumerate(LAYERS) for c in layer}
 

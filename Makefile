@@ -12,7 +12,7 @@ TAG    ?= local
 LANES  ?= 1,2,3
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-mods run run-world run-samp web web-mods serve check test clippy verify frontier dupes structure bindings queue catalog progress
+.PHONY: help build build-mods pack run run-world run-samp web web-mods serve check test clippy verify frontier dupes structure bindings queue catalog progress
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -22,6 +22,9 @@ build: ## Native sa-game (32-bit Linux, release)
 
 build-mods: ## Native sa-game with WebAssembly mods (SA:MP is the samp mod: docs/samp/README.md)
 	cargo build --release --target $(TARGET) -p sa-game --features mods
+
+pack: ## One executable with the engine (mods on) and the game folder: target/pack/sa-gta, mods from target/pack/mods (GAME=..., PACK_ARGS=...; private use only)
+	cargo run --release -p sa-pack -- build --game $(GAME) -o target/pack/sa-gta $(PACK_ARGS)
 
 run: build ## Run natively in a window (GAME=/path/to/gta-sa, ARGS=...)
 	$(RUN_ENV) $(BIN) --game $(GAME) --window $(ARGS)
