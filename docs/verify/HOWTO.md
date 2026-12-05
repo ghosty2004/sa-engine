@@ -84,9 +84,15 @@ Steps (each a PASS/FAIL line in `target/writer-gate/summary.txt`, logs next to i
 |---|---|
 | hooks | `queue.py gate BASE`: every hook added since BASE is unverified with batch, route, hazards; batch ≤ 60 hooks; notes when a batch spans subsystems or joins an existing batch; lists promotions |
 | queue | `queue.py --check`: `catalog/verify-queue.csv`, `docs/verify/QUEUE.md` regenerated |
+| bindings | `tools/gen/bindings.py --check`: the generated `orig!` bindings match `catalog/bindings.csv`; no bound address declared again, no address declared in two modules without a binding |
+| conv | `tools/verify/convcheck.py`: every `orig!` declaration of a registered address passes its argument words where the port reads them |
+| state | `tools/verify/state_check.py`: `catalog/state.csv` claims implemented/L1/L2/L3 only for registered or documented ports, and lowers no state of BASE |
+| dupes / cfg / layers | ADR-003: no cross-crate copies beyond `dupes-allow.txt` (`dupes.py --check`), platform cfgs only in backends beyond `cfg-baseline.txt` (`cfg_check.py`), crate dependencies in layer order (`crate_layers.py`) |
+| gen | `tools/gen/{patterns,ai_patterns,audio_patterns,image_rs}.py --check`: generated ports and the `sa-image` crate match the exe and the catalogue |
+| commits | `tools/verify/commit_lint.py`: commit messages since BASE follow Conventional Commits |
 | clippy | `cargo clippy --workspace --all-targets -- -D warnings` (host build of everything) |
 | i686 / i686clip | release build of `sa-launcher` + `sa-hook` for i686-pc-windows-gnu (every naked entry) and clippy of sa-hook (all port crates) for that target |
-| wasm32 | `cargo build --target wasm32-unknown-unknown -p sa-ports` (every port crate) |
+| wasm32 | `cargo build --target wasm32-unknown-unknown -p sa-ports` (every port crate) and the mod crates (`sa-mod-api`, `sa-mod`, `sa-mod-host`, the example mods, the resolution and samp mods) |
 | hooktest | `cargo test -p sa-hook --lib`: table vs exe and catalogue, callers, patch_refs, keycells, INF-20 data reads; unverified hooks are checked like any other |
 | l1test | `cargo test --release -p sa-oracle --test l1` |
 | l1 | `sa-oracle l1 0xADDR --backend native --cases 1000000` for each new `L1-pure` hook; FAIL without a spec |

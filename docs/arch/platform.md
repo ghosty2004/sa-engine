@@ -42,8 +42,8 @@ dispatches to the port without per-declaration wiring.
 cells of the arena (the shipped IAT is pre-bound by the packer) and registers one native
 implementation per import at its trap (`imports.rs`: 65 so far, most wrapping `bind.rs`). A
 `site`/`cell` declaration of that import in any module reaches it; an unimplemented import fails
-as `… (0x20b90 = USER32.dll!PeekMessageA)`. `site` declarations are resolved by reading the
-`call dword ptr [cell]` bytes from a copy of the exe's `.text` kept in memory (not mapped).
+as `… (0x20b90 = USER32.dll!PeekMessageA)`. `site` declarations resolve through the call-site table of
+`sa-image` (the `call dword ptr [cell]` sites of the exe's `.text`, generated; section 6), so no exe is read.
 
 **COM.** The DirectInput objects (`IDirectInput8A`, the mouse and two pads) live on a page sa-game
 maps at 0x30000 (the pseudo addresses `bind.rs` already used); their vtables hold trap addresses

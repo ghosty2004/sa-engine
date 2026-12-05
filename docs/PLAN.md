@@ -52,7 +52,7 @@ approval.
   RW D3D9 driver layer is replaced by a wgpu driver behind the same RW device interface.
 - **Phase C, browser.** `sa-platform` web implementation: a game worker plus OffscreenCanvas, WebGPU/WebGL2
   via wgpu, AudioWorklet over a SharedArrayBuffer, OPFS for BYO assets, COOP/COEP isolation. Networking via
-  a WebSocket/WebTransport gateway (for samp-rs later).
+  a WebSocket ↔ UDP relay (`sa-udp-proxy`, used by the mods' sockets, e.g. the SA:MP mod).
 
 Crates (created when their milestone starts; names are fixed now):
 
@@ -80,6 +80,12 @@ Crates (created when their milestone starts; names are fixed now):
 | `sa-launcher` | starts gta_sa.exe suspended under Wine and injects `sa-hook` | i686-windows |
 | `sa-oracle` | L1 Unicorn runner, snapshot/normalise/diff, frame hasher, recording format, fixture store | host |
 | `sa-game` | phase B/C entry point | native, wasm |
+
+As built, the crate list differs (the README's repository layout has the current one): `sa-formats` and `sa-rw`
+were retired (DEDUP-1; the ported loaders and `sa-rwcore` replace them); there is no `sa-rw-d3d9` (phase A keeps the
+original D3D9 driver), `sa-save` or `sa-gameplay` (save code is in `sa-core`); added since are `sa-image` (the
+built-in image, ADR-005), `sa-pack`, `sa-types`, `sa-access`, `sa-mod-api` / `sa-mod` / `sa-mod-host` (ADR-004),
+`sa-net` / `sa-udp-proxy`, `sa-ports`, `sa-macros`, `sa-testkit` and `sa-oracle-format`.
 
 ---
 
@@ -254,7 +260,7 @@ The goal text states only the end condition. The next action is derived from the
   annotate in REA (a cancelled request re-imports the program and drops every session's annotations); names go
   to the catalogue. objdump and `catalog/raw/` remain fine alternatives.
 - Port crates are registered in ONE place: `crates/sa-ports` (Cargo.toml dependency + one `CRATES` line, appended at the end). sa-hook's table, its callers test, sa-oracle's hook_preserve and the L1 preserve test read `sa_ports::ALL`; do not chain crates anywhere else.
-- Shared crates (`sa-core`, `sa-math`, `sa-rw`, `sa-oracle`) must keep `cargo build --workspace` green after
+- Shared crates (`sa-core`, `sa-math`, `sa-types`, `sa-oracle`) must keep `cargo build --workspace` green after
   every edit.
 - Git: only the main session commits, after a green build and tests, with plain English messages and no
   trailers. Agents work in worktrees and never commit. Push only when the user asks.
