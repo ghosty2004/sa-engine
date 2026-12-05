@@ -587,12 +587,16 @@ def port_signature(port, views):
         ret = re.sub(r'\bSelf\b', owner, ret)
     typed = False
 
-    def spell(t):
+    def spell(t, arg=False):
         nonlocal typed
         t = norm_type(t)
         inner = re.match(r'^Option<(\w+)>$', t)
         if inner and inner.group(1) in views:
             typed = True
+            if arg:
+                # an `Option` argument would not pass as the pointer word through `orig!`'s plain forms: the
+                # binding takes the raw pointer, `orig::pass` makes it the port's `Option`
+                return 'GPtr<u8>'
             return 'Option<%s::views::%s>' % (crate_mod(views[inner.group(1)]), inner.group(1))
         if t in views:
             typed = True
@@ -604,7 +608,7 @@ def port_signature(port, views):
         if ':' not in a:
             return None
         n, t = a.split(':', 1)
-        st = spell(t)
+        st = spell(t, arg=True)
         if st is None:
             return None
         args.append('%s:%s' % (re.sub(r'^mut\s+', '', n.strip()), st))

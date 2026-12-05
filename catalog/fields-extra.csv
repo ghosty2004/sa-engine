@@ -1,0 +1,19 @@
+# Classes gta-reversed does not declare, laid out from the original's code (tools/gen/views_rs.py reads them beside
+# catalog/fields.csv; ADR-006 §3.1). Same columns as fields.csv; `source` gives the evidence: the original function
+# that shows the class's size or the field's offset and use.
+class,field,rust,offset,size,type,bits,array,base,source
+CTaskSimpleBeHitWhileMoving,,TaskSimpleBeHitWhileMoving,0x0,24,class,,,CTaskSimple,"task type 1009, vtable 0x86D7FC; its Clone 0x623190 allocates 0x18 bytes"
+CTaskSimpleBeHitWhileMoving,m_bIsFinished,is_finished,0x8,1,_Bool,,,CTaskSimple,"its finish callback 0x61FF30 sets the byte at +8; Clone 0x623190 clears it"
+CTaskSimpleBeHitWhileMoving,m_nHitType,hit_type,0xc,4,uint32,,,CTaskSimple,"StartAnim 0x61FF40 compares the dword at +0xC with 2 and 4; Clone 0x623190 copies it"
+CTaskSimpleBeHitWhileMoving,m_nDirection,direction,0x10,4,uint32,,,CTaskSimple,"StartAnim 0x61FF40 picks the anim by the dword at +0x10 (1, 2, 3); Clone 0x623190 copies it"
+CTaskSimpleBeHitWhileMoving,m_pAnim,anim,0x14,4,CAnimBlendAssociation *,,,CTaskSimple,"StartAnim 0x61FF40 stores the association at +0x14; the finish callback 0x61FF30 clears it"
+CTaskComplexHitPedWithCar,,TaskComplexHitPedWithCar,0x0,40,class,,,CTaskComplex,"gta-reversed TaskComplexHitPedWithCar.h:43 (no VALIDATE_SIZE); CreateSubTask 0x6560E0 passes this + 0x1C (the move direction) to CTaskComplexEvasiveStep"
+CTaskComplexHitPedWithCar,m_Veh,vehicle,0xc,4,CVehicle *,,,CTaskComplex,"CreateSubTask 0x6560E0 passes the dword at +0xC to CTaskComplexEvasiveStep and CTaskSimpleKillPedWithCar"
+CTaskComplexHitPedWithCar,m_ImpulseMag,impulse,0x10,4,float,,,CTaskComplex,"HitHurtsPed 0x653AE0 compares the float at +0x10 with the speed thresholds"
+CTaskComplexHitPedWithCar,m_PedHitSide,hit_side,0x14,4,uint32,,,CTaskComplex,"CreateSubTask 0x6560E0 picks the fall anim by the dword at +0x14 (0..3)"
+CTaskComplexHitPedWithCar,m_DownTime,down_time,0x18,4,uint32,,,CTaskComplex,"CreateSubTask 0x6560E0 passes the dword at +0x18 as CTaskComplexFallAndGetUp's time"
+CTaskComplexHitPedWithCar,m_MoveDir,move_dir,0x1c,12,class CVector,,,CTaskComplex,"CreateSubTask 0x6560E0 passes this + 0x1C as CTaskComplexEvasiveStep's direction"
+CTaskSimpleHurtPedWithCar,,TaskSimpleHurtPedWithCar,0x0,20,class,,,CTaskSimple,"gta-reversed TaskSimpleHurtPedWithCar.h:38 (no VALIDATE_SIZE); CTaskComplexHitPedWithCar::CreateSubTask 0x6560E0 allocates 0x14 bytes"
+CTaskSimpleHurtPedWithCar,m_Car,car,0x8,4,CVehicle *,,,CTaskSimple,"ProcessPed 0x653F90 reads the car at +8 three times"
+CTaskSimpleHurtPedWithCar,m_ImpulseMag,impulse,0xc,4,float,,,CTaskSimple,"the constructor 0x653EA0 stores its float argument at +0xC"
+CTaskSimpleHurtPedWithCar,m_bWillKillPed,will_kill_ped,0x10,1,_Bool,,,CTaskSimple,"ProcessPed 0x653F90 stores the damage response's health-zero byte at +0x10"

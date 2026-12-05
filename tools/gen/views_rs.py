@@ -23,6 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FIELDS = ROOT / 'catalog' / 'fields.csv'
 NAMES = ROOT / 'catalog' / 'field-names.csv'
+# classes gta-reversed does not declare (so fields.py cannot compile them), laid out by hand from the original's code
+EXTRA = ROOT / 'catalog' / 'fields-extra.csv'
 GR = ROOT / 're' / 'gta-reversed' / 'source'
 if not GR.exists():
     GR = Path(str(ROOT).split('/.claude/worktrees/')[0]) / 're' / 'gta-reversed' / 'source'
@@ -33,11 +35,22 @@ if not GR.exists():
 CRATES = {
     'sa-core': ['RwV2d', 'CVector2D', 'RwV3d', 'CVector', 'CSimpleTransform', 'CMatrix', 'CMatrixLink', 'CPlaceable', 'CEntity::CEntityInfo',
                 'CEntity', 'CPhysical'],
-    'sa-world': ['CPed', 'CVehicle'],
+    'sa-world': ['CWeapon', 'CWeaponInfo', 'CPed', 'CVehicle'],
+    'sa-anim': ['CAnimBlock', 'CAnimBlendHierarchy', 'CAnimBlendAssociation', 'CAnimBlendAssocGroup'],
     'sa-ped': ['CAESound', 'CAEAudioEntity', 'CAEPoliceScannerAudioEntity', 'CCopPed', 'CPlayerPed', 'CPlayerInfo',
                'CPlayerPedData', 'CWanted', 'CCrimeBeingQd'],
+    'sa-ai': ['CTask', 'CTaskSimple', 'CTaskComplex', 'CTaskTimer', 'CEvent', 'CEventEditableResponse', 'CEventGroup',
+              'CEventHandlerHistory', 'CEventHandler', 'CTaskManager', 'CPedIntelligence', 'CPedDamageResponse',
+              'CEventDamage', 'CMeleeInfo', 'CTaskSimpleBeHit', 'CTaskSimpleBeHitWhileMoving', 'CTaskComplexHitPedWithCar',
+              'CTaskSimpleHurtPedWithCar', 'CTaskSimpleGoTo', 'CEventScriptCommand', 'CTaskSimpleFight', 'CTaskSimpleClimb'],
 }
-LAYER_ORDER = ['sa-core', 'sa-world', 'sa-ped']
+LAYER_ORDER = ['sa-core', 'sa-anim', 'sa-world', 'sa-ped', 'sa-ai']
+# the crates of LAYER_ORDER a crate depends on, where not every crate before it (sa-ai and sa-ped are siblings)
+DEPS = {'sa-ai': ['sa-core', 'sa-world', 'sa-anim']}
+# C++ enums the code compares with plain integers (a virtual's result, a constructor argument): a module of
+# constants per enum in the owning crate's views (module, C++ enum, prefix left out, Rust type)
+CONST_ENUMS = {'sa-anim': [('anim_id', 'AnimationId', 'ANIM_ID_', 'u32')],
+               'sa-ai': [('task_type', 'eTaskType', 'TASK_', 'i32'), ('event_type', 'eEventType', 'EVENT_', 'i32')]}
 
 PRIM = {'uint8': 'u8', 'unsigned char': 'u8', 'RwUInt8': 'u8', 'int8': 'i8', 'signed char': 'i8', 'char': 'i8',
         'RwInt8': 'i8', 'uint16': 'u16', 'unsigned short': 'u16', 'RwUInt16': 'u16', 'int16': 'i16', 'short': 'i16',
@@ -58,6 +71,12 @@ def load():
     by_class = {}
     for r in rows:
         by_class.setdefault(r['class'], []).append(r)
+    if EXTRA.exists():
+        with open(EXTRA, newline='') as f:
+            for r in csv.DictReader(x for x in f if not x.startswith('#')):
+                if r['class'] in by_class and not r['field']:
+                    sys.exit(f'views_rs: {r["class"]} of {EXTRA.name} is also in {FIELDS.name}')
+                by_class.setdefault(r['class'], []).append(r)
     over = {}
     if NAMES.exists():
         with open(NAMES, newline='') as f:
@@ -106,7 +125,8 @@ def cpp_enum(name):
             k, _, v = item.partition('=')
             k, v = k.strip(), v.strip()
             if v:
-                nxt = int(v, 0)
+                sh = re.fullmatch(r'(\w+)\s*<<\s*(\w+)', v)
+                nxt = int(sh.group(1), 0) << int(sh.group(2), 0) if sh else int(v, 0)
             out.append((k, nxt))
             nxt += 1
         return out
@@ -134,6 +154,33 @@ def enum_code(rust, cpp, raw):
               f'    fn into_raw(self) -> {raw} {{', '        match self {']
     lines += [f'            Self::{n} => {v},' for n, v in variants]
     lines += ['            Self::Unknown(n) => n,', '        }', '    }', '}', '']
+    return lines
+
+
+def enum_flags_code(rust, cpp, raw):
+    """A `bitflags` type from a C++ enum of single-bit masks (the zero member left out), or, for `#NAME=bit,...`,
+    from the listed bits (a word gta-reversed leaves unnamed; the names carry the evidence's meaning)."""
+    if cpp.startswith('#'):
+        items = [(k, 1 << int(v)) for k, v in (i.split('=') for i in cpp[1:].split(','))]
+    else:
+        items = [(k, v) for k, v in cpp_enum(cpp) if v]
+    if cpp.startswith('#'):
+        lines = ['bitflags! {', '    #[derive(Clone, Copy, PartialEq, Eq, Debug)]', f'    pub struct {rust}: {raw} {{']
+        lines += [f'        const {k} = 1 << {v.bit_length() - 1};' for k, v in items]
+        return lines + ['    }', '}', f'sa_core::flags_value!({rust});', '']
+    keys = [k for k, _ in items]
+    common = keys[0]
+    for k in keys[1:]:
+        while not k.startswith(common):
+            common = common[:-1]
+    prefix = common[:common.rfind('_') + 1] if '_' in common else ''
+    lines = ['bitflags! {', '    #[derive(Clone, Copy, PartialEq, Eq, Debug)]', f'    pub struct {rust}: {raw} {{']
+    for k, v in items:
+        n = k[len(prefix):].upper()
+        if not n[:1].isalpha():
+            n = f'BIT_{v.bit_length() - 1}'
+        lines.append(f'        const {n} = 1 << {v.bit_length() - 1};')
+    lines += ['    }', '}', f'sa_core::flags_value!({rust});', '']
     return lines
 
 
@@ -287,6 +334,13 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
         if r['field'] == 'vtable':
             emit('vtable', 'Field<u32>', off)
             continue
+        if o.get('kind') == 'flags' and ':' in o['value']:
+            rust_flags, cpp = o['value'].split(':')
+            if rust_flags not in EMITTED_ENUMS:
+                EMITTED_ENUMS.add(rust_flags)
+                extra += enum_flags_code(rust_flags, cpp, {1: 'u8', 2: 'u16', 4: 'u32'}[int(r['size'])])
+            emit(acc, f'Field<{rust_flags}>', off)
+            continue
         if o.get('kind') == 'enum':
             rust_enum, cpp = o['value'].split(':')
             raw = INT_BY_SIZE[int(r['size'])]
@@ -325,17 +379,18 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
 def generate():
     by_class, over = load()
     files, notes, all_names = {}, [], []
-    visible, visible_at, crate_of = {}, {}, {}
+    rust_names, visible_at, crate_of = {}, {}, {}
     for crate in LAYER_ORDER:
         for c in CRATES[crate]:
             crate_of[c] = crate
         for c in CRATES[crate]:
             if c not in by_class:
                 sys.exit(f'views_rs: {c} is not in catalog/fields.csv')
-            visible[c] = rust_class(by_class, over, c)
+            rust_names[c] = rust_class(by_class, over, c)
+        lower = DEPS.get(crate) or LAYER_ORDER[:LAYER_ORDER.index(crate)]
+        visible = {c: n for c, n in rust_names.items() if crate_of[c] in lower or crate_of[c] == crate}
         body = [HEADER, 'use sa_core::mem::GPtr;', 'use sa_core::view::bitflags::bitflags;',
                 'use sa_core::view::{Array, Bits, Field, Value, View};']
-        lower = [x for x in LAYER_ORDER[:LAYER_ORDER.index(crate)]]
         for lc in lower:
             names = sorted(visible[c] for c in CRATES[lc])
             body.append(f'use {lc.replace("-", "_")}::views::{{{", ".join(names)}}};')
@@ -344,6 +399,14 @@ def generate():
         for c in CRATES[crate]:
             body += gen_class(c, by_class, over, visible, notes, crate_of, visible_at)
             all_names.append(visible[c])
+        for mod, cpp, prefix, ty in CONST_ENUMS.get(crate, []):
+            body.append(f'pub mod {mod} {{')
+            for k, v in cpp_enum(cpp):
+                n = k[len(prefix):] if k.startswith(prefix) else k
+                if ty.startswith('u') and v < 0:
+                    v = f'{v & 0xFFFFFFFF:#X}'.replace('0X', '0x')
+                body.append(f'    pub const {n}: {ty} = {v};')
+            body += ['}', '']
         files[ROOT / 'crates' / crate / 'src' / 'views.rs'] = '\n'.join(body).rstrip() + '\n'
     macro = ['//! Generated by `tools/gen/views_rs.py`: the names of the typed views (ADR-006), which `#[hook]` counts',
              '//! as one i686 stack word each, like the pointers they are. Do not edit by hand.', '',
