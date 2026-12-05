@@ -4,7 +4,7 @@
 //! Ported from the 1.0 US bytes (gta-reversed as a reading aid; the bytes win). Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
-use sa_core::abi::HookReg;
+use sa_core::abi::{Ax, HookReg};
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
@@ -36,7 +36,7 @@ const VT_TRIGGER_LOOK_AT: u32 = 0x86E3CC;
 /// has nothing to unwind; its handler push sits behind a `jmp` into the 0x40384F thunk area, whose rel32 the
 /// protection reads at 0x401D0A (sa-hook keycells).
 #[hook(addr = 0x634440, conv = thiscall, name = "FUN_00634440", expect = "6A FF E9 08 F4 DC FF",
-       this = "CTaskSimpleTriggerLookAt", unverified = "script5-4", route = "L2", hazards = "none", recs = "grove-walk",
+       this = "CTaskSimpleTriggerLookAt", route = "L2", hazards = "none", recs = "grove-walk",
        note = "SEH frame not reproduced (no unwind action)")]
 #[allow(clippy::too_many_arguments)]
 pub fn task_simple_trigger_look_at_ctor(
@@ -79,7 +79,7 @@ pub fn task_simple_trigger_look_at_ctor(
 /// With fewer than 8 points (dword +0) the vector is copied to `+4 + 12 * count`, the count incremented and AL = 1;
 /// otherwise AL = 0.
 #[hook(addr = 0x48e180, conv = thiscall, name = "thunk_FUN_01569990", expect = "E9 0B B8 0D 01",
-       this = "CPointRoute", unverified = "script5-3", route = "L2", hazards = "none", recs = "grove-walk",
+       this = "CPointRoute", route = "L2", hazards = "none", recs = "grove-walk",
        note = "AL only; the original's upper EAX is the copied z or the count")]
 pub fn point_route_add_route_point(this: GPtr<u8>, p: GPtr<u32>) -> u8 {
     let n = this.cast::<i32>().read();
@@ -100,7 +100,7 @@ const VT_ENTER_CAR_AS_PASSENGER: u32 = 0x86EADC;
 /// `CTaskComplexEnterCarAsPassenger::~CTaskComplexEnterCarAsPassenger()` (0x640380, thiscall): the vtable, then a
 /// tail jump to `CTaskComplexEnterCar::~CTaskComplexEnterCar()` (0x63DFA0).
 #[hook(addr = 0x640380, conv = thiscall, name = "FUN_00640380",
-       expect = "C7 01 DC EA 86 00", this = "CTaskComplexEnterCarAsPassenger", unverified = "script5-3", route = "L2",
+       expect = "C7 01 DC EA 86 00", this = "CTaskComplexEnterCarAsPassenger", route = "L2",
        hazards = "none", recs = "grove-walk")]
 pub fn task_enter_car_as_passenger_dtor(this: GPtr<u8>) {
     this.cast::<u32>().write(VT_ENTER_CAR_AS_PASSENGER);
@@ -111,18 +111,19 @@ pub fn task_enter_car_as_passenger_dtor(this: GPtr<u8>) {
 ///
 /// `CPad::GetPad(pad)` (zero-extended), then by `button` (zero-extended, jump table 0x485BC4): 0..19 → the word at
 /// `+2 * button` of the pad (the `CControllerState` words), anything else 0 (`xor ax, ax`). AX only: the original's
-/// upper EAX half is the pad pointer's (or GetPad's for the default).
+/// upper EAX half is the pad pointer's (or GetPad's for the default); its callers (0x4696D6 `test ax, ax`,
+/// 0x469733 `movsx edx, ax`) read AX.
 #[hook(addr = 0x485b10, conv = thiscall, name = "CRunningScript::GetPadState", expect = "0F B7 44 24 04 50",
-       this = "CRunningScript", unverified = "script5-2", route = "L2", hazards = "none", recs = "grove-walk",
+       this = "CRunningScript", route = "L2", hazards = "none", recs = "grove-walk",
        note = "AX only; the original's upper EAX half is the pad pointer's")]
-pub fn running_script_get_pad_state(this: Scr, pad: u32, button: u32) -> u16 {
+pub fn running_script_get_pad_state(this: Scr, pad: u32, button: u32) -> Ax {
     let _ = this;
     let p = get_pad((i32::from(pad as u16) as u32) as i32);
     let b = button as u16;
     if b > 0x13 {
-        return 0;
+        return Ax(0);
     }
-    p.byte_add(2 * b as isize).cast::<u16>().read()
+    Ax(p.byte_add(2 * b as isize).cast::<u16>().read())
 }
 
 /// `CTaskSequences::ms_bIsOpened` (0xC17898, 64 bytes)
@@ -135,7 +136,7 @@ const SEQ_TASKS: usize = 0xC17900;
 /// The byte argument selects slots 32..63 (set) or 0..31; the first slot that is not opened (byte 0xC17898 + i) and
 /// whose sequence's first dword (0xC17900 + 0x40 * i, the first task) is 0 is returned, else -1.
 #[hook(addr = 0x632e00, conv = cdecl, name = "CTaskSequences::GetAvailableSlot", expect = "8A 4C 24 04 53",
-       unverified = "script5-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn task_sequences_get_available_slot(second: u32) -> i32 {
     let (lo, hi) = if second as u8 != 0 { (0x20, 0x40) } else { (0, 0x20) };
     let mut i = lo;
@@ -154,7 +155,7 @@ const PED_DM_NAMES: usize = 0x8D2364;
 /// `CDecisionMakerTypesFileLoader::GetPedDMName(int32 index, char* out)` (0x600860, cdecl): `sprintf(out,
 /// ms_PedDMNames[index])` (the name is the format; no bounds check).
 #[hook(addr = 0x600860, conv = cdecl, name = "CDecisionMakerTypesFileLoader::GetPedDMName", expect = "8B 44 24 04 8B 0C 85 64 23 8D 00",
-       unverified = "script5-2", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "EAX = sprintf's result (the original returns it unchanged)")]
 pub fn decision_maker_get_ped_dm_name(index: i32, out: GPtr<u8>) -> i32 {
     let name = GPtr::<u32>::from_addr(PED_DM_NAMES).byte_add(4 * index as isize).read();
@@ -175,7 +176,7 @@ const TXD_POOL: usize = 0xC8800C;
 /// `CTxdStore::RemoveTxd(slot)`. The sprite loop's start (`mov esi, 0xA94B68`) sits behind a `jmp` into the
 /// 0x401554 thunk area and back.
 #[hook(addr = 0x465a40, conv = cdecl, name = "CTheScripts::RemoveScriptTextureDictionary", expect = "56 57 E9 0D BB F9 FF",
-       unverified = "script5-2", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "the original jumps through 0x401554 to load the sprite array address")]
 pub fn the_scripts_remove_script_texture_dictionary() {
     for i in 0..0x80 {
@@ -230,7 +231,7 @@ orig! {
 /// TASK_USE_MOBILE_PHONE with "off"). Once only (byte +0x1D): the byte is set, then `MakeAbortable(ped, 0, NULL)`
 /// (vtable +0x18) and its AL is returned; a second call returns the byte (AL, nonzero) without calling.
 #[hook(addr = 0x634a40, conv = thiscall, name = "FUN_00634a40", expect = "8A 41 1D 84 C0 75 12",
-       this = "CTaskComplexUseMobilePhone", unverified = "script5-3", route = "L2", hazards = "none", recs = "grove-walk",
+       this = "CTaskComplexUseMobilePhone", route = "L2", hazards = "none", recs = "grove-walk",
        note = "name from its use by 0729; AL only (the original's upper EAX is stale)")]
 pub fn task_use_mobile_phone_stop(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let b = this.byte_add(0x1D).read();
@@ -249,7 +250,7 @@ const SUPPRESSED_MODELS: usize = 0xA44940;
 /// SUPPRESS_CAR_MODEL). Nothing when the model is already listed (byte index loop over 40). Else the first -1 slot
 /// takes it; with none the index ends at 40 and the original writes one past the array (0xA449E0), as here.
 #[hook(addr = 0x46b1a0, conv = cdecl, name = "FUN_0046b1a0", expect = "56 8B 74 24 08 32 C0",
-       unverified = "script5-3", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "name from its use by 0732; a full array writes slot 40 (one past the end), as the original")]
 pub fn suppress_vehicle_model(model: i32) {
     let slot = |i: usize| GPtr::<i32>::from_addr(SUPPRESSED_MODELS + 4 * i);
@@ -268,7 +269,7 @@ pub fn suppress_vehicle_model(model: i32) {
 /// Remove a model from `CTheScripts::SuppressedVehicleModels` (stub 0x46A7E0 → 0x15624A0, cdecl; unnamed in the
 /// catalogue, 0733 DONT_SUPPRESS_CAR_MODEL): every one of the 40 slots holding it becomes -1.
 #[hook(addr = 0x46a7e0, conv = cdecl, name = "thunk_FUN_015624a0", expect = "E9 BB 7C 0F 01",
-       unverified = "script5-3", route = "L2", hazards = "none", recs = "grove-walk", note = "name from its use by 0733")]
+       route = "L2", hazards = "none", recs = "grove-walk", note = "name from its use by 0733")]
 pub fn dont_suppress_vehicle_model(model: i32) {
     for i in 0..0x28 {
         let s = GPtr::<i32>::from_addr(SUPPRESSED_MODELS + 4 * i);
@@ -285,7 +286,7 @@ use sa_ai::bindings::go_to_point_aiming_ctor;
 /// catalogue, reached by 00AF SET_CAR_MISSION): byte +0x2A takes the argument's low byte unless it is 0x39 or 0x3A.
 /// AL: the new byte, or the kept one.
 #[hook(addr = 0x463490, conv = thiscall, name = "thunk_FUN_01565620", expect = "E9 8B 21 10 01",
-       this = "CAutoPilot", unverified = "script5-6", route = "L2", hazards = "none", recs = "grove-walk",
+       this = "CAutoPilot", route = "L2", hazards = "none", recs = "grove-walk",
        note = "AL only; the original's upper EAX is stale")]
 pub fn autopilot_set_car_mission_byte(this: GPtr<u8>, mission: u32) -> u8 {
     let b = this.byte_add(0x2A);
@@ -300,7 +301,7 @@ pub fn autopilot_set_car_mission_byte(this: GPtr<u8>, mission: u32) -> u8 {
 /// The object flag query at stub 0x46A2F0 (→ 0x1569D20, thiscall on a `CObject`; unnamed in the catalogue, reached
 /// by 0366): AL = 1 when the flags dword +0x1C has bit 9 set or bit 7 clear, else 0.
 #[hook(addr = 0x46a2f0, conv = thiscall, name = "thunk_FUN_01569d20", expect = "E9 2B FA 0F 01",
-       this = "CObject", unverified = "script5-6", route = "L2", hazards = "none", recs = "grove-walk",
+       this = "CObject", route = "L2", hazards = "none", recs = "grove-walk",
        note = "AL only; the original's upper EAX holds the flags' upper bytes")]
 pub fn object_damage_flag_query(this: GPtr<u8>) -> u8 {
     let f = this.byte_add(0x1C).cast::<u32>().read();
@@ -310,7 +311,7 @@ pub fn object_damage_flag_query(this: GPtr<u8>) -> u8 {
 /// `CPool<CVehicle>::GetAt(int32 index)` at stub 0x41CC10 (→ 0x15638F0, thiscall on the pool, `ret 4`): NULL when the
 /// slot's flags byte (+4) is negative (free), else `objects + 0xA18 * index`.
 #[hook(addr = 0x41cc10, conv = thiscall, name = "thunk_FUN_015638f0", expect = "E9 DB 6C 14 01",
-       unverified = "script5-6", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn vehicle_pool_get_at(this: GPtr<u8>, index: i32) -> GPtr<u8> {
     let flags = this.byte_add(4).cast::<GPtr<u8>>().read();
     if (flags.byte_add(index as isize).read() as i8) < 0 {
@@ -322,7 +323,7 @@ pub fn vehicle_pool_get_at(this: GPtr<u8>, index: i32) -> GPtr<u8> {
 /// The task destructor at 0x62F5D0 (thiscall; unnamed in the catalogue, vtable 0x86DD50, reached by 0638): the vtable,
 /// then a tail jump to `CTask::~CTask()` (0x61A3A0).
 #[hook(addr = 0x62f5d0, conv = thiscall, name = "FUN_0062f5d0", expect = "C7 01 50 DD 86 00",
-       this = "CTask", unverified = "script5-6", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CTask", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn task_62f5d0_dtor(this: GPtr<u8>) {
     this.cast::<u32>().write(0x86DD50);
     task_dtor(this);
@@ -332,7 +333,7 @@ pub fn task_62f5d0_dtor(this: GPtr<u8>) {
 /// argument dwords passed unchanged (the point re-pushed by value) to `CTaskComplexGoToPointAiming`'s constructor,
 /// then the vtable 0x86FE2C; returns `this`.
 #[hook(addr = 0x668c70, conv = thiscall, name = "CTaskComplexGoToPointShooting::Constructor", expect = "8B 44 24 20 56 50",
-       unverified = "script5-6", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 #[allow(clippy::too_many_arguments)]
 pub fn go_to_point_shooting_ctor(this: GPtr<u8>, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32) -> GPtr<u8> {
     go_to_point_aiming_ctor(this, a1, GPtr::from_addr(a2 as usize), GPtr::from_addr(a3 as usize), a4, a5, a6, a7, a8);
@@ -350,7 +351,7 @@ orig! {
 /// (0x6044C0, thiscall, `ret 0x14`): `CDecision::Add(taskId, chances, flags)` on the decision at `this + 4 + 0x3C *
 /// (dword [this + 0xC034 + 4 * eventType] + 0x29 * dm)`.
 #[hook(addr = 0x6044c0, conv = thiscall, name = "CDecisionMakerTypes::AddEventResponse", expect = "8B 44 24 14 8B 54 24 10",
-       unverified = "script5-7", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn decision_maker_types_add_event_response(this: GPtr<u8>, dm: i32, event: i32, task: u32, chances: u32, flags: u32) {
     let k = this.byte_add(0xC034 + 4 * event as isize).cast::<i32>().read();
     let idx = k.wrapping_add(dm.wrapping_mul(0x29)).wrapping_mul(0x3C);
@@ -367,7 +368,7 @@ const SCRIPT_FX: usize = 0xA44110;
 /// original). The slot is marked used, takes the effect system, and `GetNewUniqueScriptThingIndex(slot, 1)` is
 /// returned.
 #[hook(addr = 0x492f90, conv = cdecl, name = "CTheScripts::AddScriptEffectSystem", expect = "E9 1B 8A 0D 01",
-       unverified = "script5-7", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn the_scripts_add_script_effect_system(fx: u32) -> i32 {
     let used = |i: u32| GPtr::<u8>::from_addr(SCRIPT_FX + 8 * i as usize);
     let mut i = 0u32;
@@ -404,7 +405,7 @@ const CARS_IN_SAFE_HOUSE: usize = 0x96ABD8;
 /// above 0) is the target slot; when all three are used, slots 1 and 2 move down (64-byte copies) and slot 2 is
 /// used. `CStoredCar::StoreCar(vehicle)` on that slot.
 #[hook(addr = 0x44a3c0, conv = cdecl, name = "CGarages::StoreCarInNearestImpoundingGarage", expect = "83 EC 10 56 57 8B 3D",
-       unverified = "script5-11", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn garages_store_car_in_nearest_impounding_garage(v: GPtr<u8>) {
     let n = GPtr::<u32>::from_addr(NUM_GARAGES).read();
     let mut best: i32 = -1;
@@ -469,7 +470,7 @@ const WC_COUNT: usize = 0xBB4A70;
 /// `CWorld::Remove(object)`, the object (re-read, if non-null) deleted (vtable slot 0, flag 1), +8 cleared and the
 /// creature count decremented; the walk stops once `max` were freed. Returns the number freed.
 #[hook(addr = 0x6e40e0, conv = thiscall, name = "WaterCreatureManager_c::TryToFreeUpWaterCreatures", expect = "53 56 8B B1 0C 1A 00 00",
-       unverified = "script5-12", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn water_creature_manager_try_to_free_up(this: GPtr<u8>, max: i32) -> i32 {
     let mut freed = 0;
     let mut node = this.byte_add(0x1A0C).cast::<GPtr<u8>>().read();
@@ -500,7 +501,7 @@ pub fn water_creature_manager_try_to_free_up(this: GPtr<u8>, max: i32) -> i32 {
 /// The constructor at 0x492F60 (thiscall; unnamed in the catalogue, reached by 06A8): `*this = 0x859DC4` (vtable).
 /// EAX is not set by the original (left as the caller's value).
 #[hook(addr = 0x492f60, conv = thiscall, name = "FUN_00492f60", expect = "C7 01 C4 9D 85 00 C3",
-       unverified = "script5-13", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "the original leaves EAX untouched")]
 pub fn ctor_492f60(this: GPtr<u8>) {
     this.cast::<u32>().write(0x859DC4);
@@ -520,7 +521,7 @@ const NUM_SEARCH_LIGHTS: usize = 0xA90830;
 /// dwords +0x08..+0x40 0, and each entity reference in the order +0x48, +0x44, +0x4C, +0x50, +0x54 is released
 /// (`CleanUpOldReference(&slot)` when non-null) and cleared; then `NumberOfScriptSearchLights--`.
 #[hook(addr = 0x493160, conv = cdecl, name = "CTheScripts::RemoveScriptSearchLight", expect = "8B 44 24 04 6A 02 50",
-       unverified = "script5-8", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn the_scripts_remove_script_search_light(handle: i32) {
     let idx = get_actual_script_thing_index(handle as u32, 2);
     if idx == -1 {

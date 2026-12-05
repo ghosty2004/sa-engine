@@ -740,10 +740,11 @@ use crate::bindings::conv_is_player_in_position as conv_is_player_in_position_ea
 
 /// `CConversations::IsPlayerInPositionForConversation(CPed*, bool)` (stub 0x43B0B0 → 0x1563250, cdecl): the
 /// `CConversationForPed` of `m_aPedsTalking` whose ped (+8) is this one (first of 14), else a null `this`
-/// (original bug, kept), then its `IsPlayerInPositionForConversation(bool)`; that EAX is returned.
+/// (original bug, kept), then its `IsPlayerInPositionForConversation(bool)`; its AL is the result (the one caller,
+/// 0x47499C, stores AL into a dword whose upper bytes it does not take from EAX).
 #[hook(addr = 0x43b0b0, conv = cdecl, name = "CConversations::IsPlayerInPositionForConversation", expect = "E9 9B 81 12 01",
-       unverified = "mvpj-ai-4", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn conversations_is_player_in_position(ped: GPtr<u8>, random: u32) -> u32 {
+       route = "L2", hazards = "none", recs = "grove-walk")]
+pub fn conversations_is_player_in_position(ped: GPtr<u8>, random: u32) -> u8 {
     let mut c = GPtr::<u8>::NULL;
     for i in 0..14 {
         let e = g::<u8>(PEDS_TALKING).byte_add(i * 0x1C);
@@ -752,7 +753,7 @@ pub fn conversations_is_player_in_position(ped: GPtr<u8>, random: u32) -> u32 {
             break;
         }
     }
-    conv_is_player_in_position_eax(c, random) as u32
+    conv_is_player_in_position_eax(c, random)
 }
 
 /// `CConversations::SetUpConversationNode(const char* name, const char* yes, const char* no, int32 speech,
@@ -763,7 +764,7 @@ pub fn conversations_is_player_in_position(ped: GPtr<u8>, random: u32) -> u32 {
 /// count is incremented. N is produced by the no-CD VM (0xCB73E0, descriptor 0x155FFF8, not evaluated); it is
 /// taken to be 6 like the other two copies.
 #[hook(addr = 0x43a870, conv = cdecl, name = "CConversations::SetUpConversationNode", expect = "E9 4B FF 12 01",
-       unverified = "mvpj-ai-4", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "the third strncpy count comes from the no-CD VM 0xCB73E0 (assumed 6)")]
 pub fn conversations_set_up_conversation_node(name: GPtr<u8>, yes: GPtr<u8>, no: GPtr<u8>, speech: u32, speech_yes: u32, speech_no: u32) {
     let node = || g::<u8>(TEMP_NODES).byte_add(g::<i32>(SETUP_NUM_NODES).read() as isize * 0x2C);
@@ -795,7 +796,7 @@ pub fn conversations_set_up_conversation_node(name: GPtr<u8>, yes: GPtr<u8>, no:
 /// VM (0xCB73E0, descriptor 0x155FF98): `tools/re/vm_eval.py 1566FBB 156704F --call` evaluates its pointer
 /// (`~[0x1560530] ^ [0x72D9F4]` = 0x9691C0, read again), the time (0xFA) and the computed call (AbortLookAt 0x618280).
 #[hook(addr = 0x43AB10, conv = cdecl, name = "CPedToPlayerConversations::EndConversation", expect = "E9 3B C4 12 01",
-       unverified = "frontier2-a7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn end_conversation() {
     let player = find_player_ped(-1);
     P2P_STATE.set(0);

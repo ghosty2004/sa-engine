@@ -27,11 +27,12 @@ orig! {
 /// `CTaskSimpleIKLookAt::CreateIKChain(CPed*)` (0x633FC0, thiscall, `ret 4`). Part (+0x16) = 4; chain (+0x10) =
 /// `g_ikChainMan.AddIKChain("", 0, ped, bone +0x18, offset +0x1C, 4, entity +0x28, bone +0x2C, offset +0x30,
 /// speed +0x3C, priority +0x59)`; none → EAX = 0; else `ClampLimits(5, false, true, false, true)` on it and
-/// AL = 1 with the chain pointer's upper bytes in EAX (reproduced).
+/// `mov al, 1`: the result is AL (a C++ `bool`; the virtual's callers test AL), the upper bytes are whatever
+/// `ClampLimits` left in EAX.
 #[hook(addr = 0x633fc0, conv = thiscall, name = "CTaskSimpleIKLookAt::CreateIKChain", expect = "56 8B F1 0F BE 46 59",
-       unverified = "mvpj-ai-4", route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
        note = "the IK chain pool is heap memory")]
-pub fn ik_look_at_create_ik_chain(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
+pub fn ik_look_at_create_ik_chain(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     wr::<u16>(this, 0x16, 4);
     let c = ik_manager_add_ik_chain(
         g::<u8>(IK_CHAIN_MAN),
@@ -56,7 +57,7 @@ pub fn ik_look_at_create_ik_chain(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
         return 0;
     }
     ik_chain_clamp_limits(c, 5, 0, 1, 0, 1);
-    (c.addr() as u32 & 0xFFFF_FF00) | 1
+    1
 }
 
 /// `CTaskSimpleIKPointArm::CreateIKChain(CPed*)` (0x6342F0, thiscall, `ret 4`; FRONTIER-2 batch `frontier2-5`, user-hit
@@ -64,7 +65,7 @@ pub fn ik_look_at_create_ik_chain(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
 /// +0x18, offset +0x1C, 4, entity +0x28, bone +0x2C, offset +0x30, speed +0x3C, priority 3)`; AL = chain != null
 /// with the chain pointer's upper bytes in EAX (reproduced; null → 0).
 #[hook(addr = 0x6342F0, conv = thiscall, name = "CTaskSimpleIKPointArm::CreateIKChain", expect = "56 8B F1 8B 56 58",
-       unverified = "frontier2-5", route = "L2", hazards = "ax-al-return,heap-writes",
+       route = "L2", hazards = "ax-al-return,heap-writes",
        note = "the IK chain pool is heap memory")]
 pub fn ik_point_arm_create_ik_chain(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let idx = u32::from(rd::<u32>(this, 0x58) != 0) + 1;
@@ -99,7 +100,7 @@ pub fn ik_point_arm_create_ik_chain(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
 /// when this task has a chain (+0x10) the clone takes its +0x44..+0x50 dwords and part (+0x16 word). A failed
 /// allocation with a chain writes through null, as the original does.
 #[hook(addr = 0x633F00, conv = thiscall, name = "CTaskSimpleIKLookAt::Clone", expect = "6A FF 68 FB 07 84 00",
-       unverified = "frontier2-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ik_look_at_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new(0x5C);
     let t = if t.is_null() {
@@ -122,7 +123,7 @@ pub fn ik_look_at_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// +0x28, bone +0x2C, offset +0x30, speed +0x3C and blend time +0xC; with a chain (+0x10) the clone takes the
 /// +0x44..+0x50 dwords (not the part word, unlike the look-at clone).
 #[hook(addr = 0x634250, conv = thiscall, name = "CTaskSimpleIKPointArm::Clone", expect = "6A FF 68 3B 08 84 00",
-       unverified = "frontier2-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ik_point_arm_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new(0x5C);
     let t = if t.is_null() {
@@ -168,7 +169,7 @@ const TIMER_TIME_MS: usize = 0xB7CB84;
 /// The original keeps the divisor in its own `ped` argument slot (popped by `ret 4`); not reproduced. EAX's
 /// upper bytes are `SetBlend`'s / the chain manager's leftovers in the original.
 #[hook(addr = 0x633c80, conv = thiscall, name = "CTaskSimpleIKChain::ProcessPed", expect = "51 D9 05 5C CB B7 00",
-       unverified = "mvpj-ai-6", route = "L2", hazards = "ax-al-return,stack-residue", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return,stack-residue", recs = "grove-walk")]
 pub fn ik_chain_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let step = x(g::<f32>(TIMER_TIME_STEP).read()).fmul_m(0.02).fmul_m(1000.0).ftol() as u32 as i32;
     let now = g::<i32>(TIMER_TIME_MS).read();
@@ -231,7 +232,7 @@ pub const HOOKS: &[HookReg] = &[HOOK_IK_LOOK_AT_CREATE_IK_CHAIN, HOOK_IK_CHAIN_P
 /// +0x2C, offset +0x30, speed +0x3C, priority 3)`; AL = chain != null with the chain pointer's upper bytes in EAX
 /// (`setne al`; null → 0). Unlike the look-at / point-arm overrides it neither sets the part nor clamps limits.
 #[hook(addr = 0x633BD0, conv = thiscall, name = "CTaskSimpleIKChain::CreateIKChain", expect = "56 8B F1 8B 46 3C",
-       unverified = "frontier2-a8", route = "L2", hazards = "ax-al-return,heap-writes",
+       route = "L2", hazards = "ax-al-return,heap-writes",
        note = "the IK chain pool is heap memory")]
 pub fn ik_chain_create_ik_chain(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let c = ik_manager_add_ik_chain(

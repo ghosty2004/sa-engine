@@ -1,7 +1,7 @@
 //! PORT-AUDIO-2 hand ports, helper B (see `docs/arch/audio-port.md`, PORT-AUDIO-2).
 //! Ported from the 1.0 US bytes; gta-reversed and `docs/re/specs/AUDIO/*.md` are reading aids (the exe wins).
 
-use sa_core::abi::HookReg;
+use sa_core::abi::{Ax, HookReg};
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
@@ -945,7 +945,7 @@ pub fn fire_update_parameters(this: GPtr<u8>, sound: u32, pos: u32) {
 /// goes to +0xA0: created -> its speech slot's sound (+8) and status 5; else the slot is cleared, +0x98 = 0 (ped type 2:
 /// `s_bAPlayerSpeaking` = 0), +0xA8 = -1.
 #[hook(addr = 0x4E6380, conv = thiscall, name = "CAEPedlessSpeechAudioEntity::PlayLoadedSound", expect = "83 EC 0C 53 55 56",
-       unverified = "frontier2-c11", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pedless_play_loaded_sound(this: GPtr<u8>) {
     let ent = rd::<u32>(this, 0x114);
     if ent == 0 {
@@ -1004,9 +1004,10 @@ pub fn pedless_play_loaded_sound(this: GPtr<u8>) {
 /// (`RegisterReference`), `SetNextPlayTime`, +0xAC = event volume 0x34, +0x9B = isFrontEnd, +0x9C = isForceAudible,
 /// +0xA8 = slot, +0x98 = 1, +0xB0 = context and `LoadAndPlaySpeech(delay)` (no [0xB61C10] added, unlike the ped one).
 /// The original keeps the slot in its context argument slot and passes the `overrideSilence` slot as the
-/// `GetSoundAndBankIDs` out word: locals here.
+/// `GetSoundAndBankIDs` out word: locals here. AX is the result (the upper EAX is the caller's leftover): its only
+/// caller, `CAudioEngine::SayPedless` 0x5073C0, jumps here and both of its callers discard EAX.
 #[hook(addr = 0x4E60D0, conv = thiscall, name = "CAEPedlessSpeechAudioEntity::AddSayEvent", expect = "83 EC 18 53 56 8B F1",
-       unverified = "frontier2-c12", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn pedless_add_say_event(
     this: GPtr<u8>,
@@ -1018,8 +1019,8 @@ pub fn pedless_add_say_event(
     override_silence: u32,
     force_audible: u32,
     front_end: u32,
-) -> u16 {
-    const NONE: u16 = 0xFFFF;
+) -> Ax {
+    const NONE: Ax = Ax(0xFFFF);
     if rd::<u8>(this, 0x90) == 0 || attach_to == 0 || g::<u8>(0xB613E6).read() != 0 || rd::<u8>(this, 0x9A) != 0 {
         return NONE;
     }
@@ -1083,7 +1084,7 @@ pub fn pedless_add_say_event(
     wr::<u8>(this, 0x98, 1);
     wr::<u16>(this, 0xB0, ctx as u16);
     speech_load_and_play_speech(this, delay);
-    r as u16
+    Ax(r as u16)
 }
 
 use crate::bindings::hw_is_sound_bank_loaded;

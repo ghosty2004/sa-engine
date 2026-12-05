@@ -2,7 +2,7 @@
 //! (0x624B50), the AI ped's fight loop the melee scenario reaches once a victim fights back. Ported from the 1.0 US
 //! bytes (gta-reversed has not reversed either).
 
-use sa_core::abi::HookReg;
+use sa_core::abi::{Ax, HookReg};
 use sa_core::field::gf;
 use sa_core::bindings::{
     general_random_int_in_range, random_float_in_range, task_new, tm_get_task_secondary, tm_set_task_secondary,
@@ -25,7 +25,7 @@ orig! {
     /// `CPed::GiveWeaponAtStartOfFight()` (0x5E8AB0)
     fn give_weapon_at_start_of_fight(p: GPtr<u8>) = thiscall 0x5E8AB0 => unported;
     /// `CTaskSimpleFightingControl::CalcMoveCommand(CPed*)` (0x624B50, int16 in AX)
-    fn calc_move_command_o(t: GPtr<u8>, ped: GPtr<u8>) -> i16 = thiscall 0x624B50 => calc_move_command;
+    fn calc_move_command_o(t: GPtr<u8>, ped: GPtr<u8>) -> i16 = thiscall 0x624B50 => move_command;
     /// virtual `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
     /// virtual `CTask::MakeAbortable(CPed*, int32, const CEvent*)` (vtable +0x18)
@@ -50,9 +50,14 @@ fn step_ms() -> i32 {
 /// A vehicle target: 3 when the ped is outside the box plane of its hit side by more than `[0x858CB0]`. Anything
 /// else: 3 when `dist - range > [0x858C24]`.
 #[hook(addr = 0x624B50, conv = thiscall, name = "CTaskSimpleFightingControl::CalcMoveCommand", expect = "83 EC 40 57 8B F9 8B 57",
-       unverified = "frontier2-1", route = "L2", hazards = "x87-transcendental,stack-residue",
+       route = "L2", hazards = "x87-transcendental,stack-residue",
        note = "rand at_site 0x624C30/0x624CA8/0x624CBD; the distance is kept in the argument slot; AX only (EAX's high half is not reproduced)")]
-pub fn calc_move_command(this: GPtr<u8>, ped: GPtr<u8>) -> i16 {
+pub fn calc_move_command(this: GPtr<u8>, ped: GPtr<u8>) -> Ax {
+    // the one caller (0x62A346) reads AX only: `cmp ax, -1; movsx eax, ax`
+    Ax(move_command(this, ped) as u16)
+}
+
+fn move_command(this: GPtr<u8>, ped: GPtr<u8>) -> i16 {
     let target = rd::<GPtr<u8>>(this, 0xC);
     if target.is_null() {
         return -1;
@@ -131,7 +136,7 @@ pub fn calc_move_command(this: GPtr<u8>, ped: GPtr<u8>) -> i16 {
 /// ftol((rand * [0x858C7C] + [0x858C84]) / (skill * +0x18 * [0x859038] * [0x858CB0] + [0x858C24]) * (u32)[0x8D2E4C])`.
 /// Combo sets 0 / 1 (signed) take `CalcMoveCommand` when it is not negative. `ControlFight(target, command)`; false.
 #[hook(addr = 0x62A0A0, conv = thiscall, name = "CTaskSimpleFightingControl::ProcessPed", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "rand at_site 0x62A2E1; the skill float is kept in the argument slot; the SEH frame is not reproduced")]
 #[allow(clippy::too_many_lines)]
 pub fn fighting_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
@@ -232,7 +237,7 @@ pub fn fighting_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// ped-to-target direction (`-(n.y d.y + n.z d.z + n.x d.x) < [0x863C1C]`), and accepted without a target. Otherwise
 /// a ped without a fight task gives true; else the secondary task's `MakeAbortable(ped, priority, event)`.
 #[hook(addr = 0x61DD00, conv = thiscall, name = "CTaskSimpleFightingControl::MakeAbortable", expect = "83 EC 0C 55 8B 6C 24 18",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fighting_control_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
     if priority == 0 {
         return 0;
