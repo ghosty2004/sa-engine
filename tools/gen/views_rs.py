@@ -346,6 +346,7 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
             notes.append(f'{c}: two fields named {acc}; the one at {off:#x} is {acc}_{off:x}')
             acc = f'{acc}_{off:x}'
         used.add(acc)
+        ACCESSORS.setdefault(c, {})[acc] = off
         accessors.append(f'    #[inline(always)]\n    pub fn {acc}(self) -> {ty} {{\n        self.field({off:#x})\n    }}')
 
     def place(t, size, r):
@@ -442,6 +443,8 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
 
 
 FLAG_TYPES = {}
+# class -> {accessor: offset}, to report a derived field that hides a base's accessor of the same name
+ACCESSORS = {}
 CUR = {}
 
 
@@ -505,6 +508,15 @@ def main():
             p.write_text(text)
     for n in notes:
         print('note:', n)
+    by_class, _ = load()
+    for c, accs in sorted(ACCESSORS.items()):
+        b = by_class[c][0]['base']
+        while b:
+            for acc, off in sorted(ACCESSORS.get(b, {}).items()):
+                if acc in accs and accs[acc] != off:
+                    print(f'shadow: {c}::{acc} (+{accs[acc]:#x}) hides {b}::{acc} (+{off:#x}); '
+                          f'name the base one through its view ({b} view)')
+            b = by_class[b][0]['base'] if b in by_class else ''
     print(f'views_rs: {sum(len(v) for v in CRATES.values())} views in {len(CRATES)} crates'
           f'{"; " + str(bad) + " files differ" if bad else ""}')
     sys.exit(1 if bad else 0)
