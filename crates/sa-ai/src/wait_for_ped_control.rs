@@ -19,7 +19,7 @@ use sa_core::bindings::general_get_radian_angle_between_points as radian_angle_b
 use sa_core::bindings::general_limit_radian_angle as limit_radian_angle;
 use sa_core::bindings::matrix_mul_vec;
 use sa_core::bindings::ped_is_alive;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::vector_sub;
 

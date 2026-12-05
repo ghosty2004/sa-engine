@@ -1,210 +1,244 @@
-//! WRITER-CLIMB (batch `climb-4`): the climb task's camera hooks, `CTaskSimpleClimb::GetCameraTargetPos`
-//! (0x67A390) and `GetCameraStickModifier` (0x67A5D0). Ported from the 1.0 US bytes; gta-reversed
-//! (`TaskSimpleClimb.cpp`) as a reading aid (its stick modifier reads the climb entity where the original reads the
-//! entity argument). x87 values stay in registers where the original keeps them there.
+//! The climb task's camera hooks, `CTaskSimpleClimb::GetCameraTargetPos` and `GetCameraStickModifier`. Ported
+//! from the 1.0 US bytes; gta-reversed (`TaskSimpleClimb.cpp`) as a reading aid (its stick modifier reads the
+//! climb entity where the original reads the entity argument). x87 values stay in registers where the original
+//! keeps them there.
 
-use sa_core::mem::GPtr;
+use sa_anim::views::anim_id;
 use sa_core::abi::HookReg;
-use sa_core::hook;
-
-use crate::common::*;
-
 use sa_core::bindings::matrix_mul_vec;
-use sa_world::bindings::placeable_allocate_matrix;
+use sa_core::hook;
+use sa_core::mem::{GPtr, Global};
+use sa_core::rdata;
+use sa_core::view::View;
+use sa_core::views::{Entity, Vector};
 use sa_stream::bindings::simple_transform_update_matrix;
-use sa_world::bindings::placeable_get_matrix;
-use sa_world::bindings::world_process_vertical_line;
+use sa_world::bindings::{placeable_allocate_matrix, placeable_get_matrix, world_process_vertical_line};
+use sa_world::views::Ped;
 
-use sa_core::field::gf as c;
+use crate::climb_test::{
+    AT_EDGE_OFFSET_HORZ, AT_EDGE_OFFSET_VERT, HANGING_OFFSET_HORZ, HANGING_OFFSET_VERT, STAND_UP_OFFSET_HORZ,
+    STAND_UP_OFFSET_VERT, VAULT_OFFSET_HORZ, VAULT_OFFSET_VERT,
+};
+use crate::common::*;
+use crate::views::TaskSimpleClimb;
 
-fn buf(v: &mut [u32]) -> GPtr<u8> {
+sa_core::globals! {
+    list GLOBALS;
+    pub static STICK_ALPHA_HIGH_FALL_LIMIT @ 0x8703C8: f32 = -0.6;
+    pub static STICK_ALPHA_LOW_FALL_LIMIT @ 0x8703C4: f32 = -0.1;
+    pub static STICK_ALPHA_SCALE @ 0x8703CC: f32 = -0.05;
+    pub static STICK_ALPHA_MIN @ 0x8703D0: f32 = -0.05;
+    pub static STICK_BETA_STEP @ 0x8703D4: f32 = 0.02;
+    /// pi/2 + 0.2, the far edge of the idle's free look.
+    pub static STICK_BETA_OUTER @ 0x8705C0: f32 = f32::from_bits(0x3FE2_A975);
+}
+
+const ENTITY_TYPE_VEHICLE: u8 = 2;
+const ENTITY_TYPE_OBJECT: u8 = 4;
+/// The vault drop measured when the vertical line finds nothing.
+const FALL_HEIGHT_UNKNOWN: u8 = 20;
+const FALL_HEIGHT_HIGH: i8 = 8;
+
+type Offset = (Global<f32>, Global<f32>);
+const HANGING: Offset = (HANGING_OFFSET_HORZ, HANGING_OFFSET_VERT);
+const AT_EDGE: Offset = (AT_EDGE_OFFSET_HORZ, AT_EDGE_OFFSET_VERT);
+const STAND_UP: Offset = (STAND_UP_OFFSET_HORZ, STAND_UP_OFFSET_VERT);
+const VAULT: Offset = (VAULT_OFFSET_HORZ, VAULT_OFFSET_VERT);
+
+fn buf<T>(v: &mut [T]) -> GPtr<u8> {
     GPtr::from_raw(v.as_mut_ptr()).cast()
 }
 
-/// `ms_fHangingOffsetHorz/Vert` (0x8D2F1C / 0x8D2F20), `ms_fAtEdgeOffsetHorz/Vert` (0x8D2F24 / 0xC18F78),
-/// `ms_fStandUpOffsetHorz/Vert` (0x8D2F28 / 0x8D2F2C), `ms_fVaultOffsetHorz/Vert` (0x8D2F30 / 0xC18F7C)
-const HANG: (usize, usize) = (0x8D_2F1C, 0x8D_2F20);
-const EDGE: (usize, usize) = (0x8D_2F24, 0xC1_8F78);
-const STAND: (usize, usize) = (0x8D_2F28, 0x8D_2F2C);
-const VAULT: (usize, usize) = (0x8D_2F30, 0xC1_8F7C);
-
 /// `from * (1 - p) + to * p` per axis, as the original's register order (`to * p` loaded first).
-fn lerp(from: (usize, usize), to: (usize, usize), p: f32) -> (f32, f32) {
-    let th = x(c(to.0)).fmul_m(p);
-    let tv = x(c(to.1)).fmul_m(p);
-    let q = x(c(0x85_8624)).fsub_m(p);
-    (x(c(from.0)).fmul(q).fadd(th).to_f32(), q.fmul_m(c(from.1)).fadd(tv).to_f32())
+fn lerp(from: Offset, to: Offset, p: f32) -> (f32, f32) {
+    let to_horz = x(to.0.get()).fmul_m(p);
+    let to_vert = x(to.1.get()).fmul_m(p);
+    let q = x(rdata::ONE.get()).fsub_m(p);
+    (x(from.0.get()).fmul(q).fadd(to_horz).to_f32(), q.fmul_m(from.1.get()).fadd(to_vert).to_f32())
 }
 
-/// The handhold in world space with its heading kept in ST0: a physical entity's matrix (allocated when missing)
-/// moves the position and adds `atan2(-fwd.x, fwd.y)` (else nothing changes).
-fn handhold(this: GPtr<u8>) -> ([u32; 3], X87) {
-    let mut pos = [rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C), rd::<u32>(this, 0x20)];
-    let stored = rd::<f32>(this, 0x14);
-    let e = rd::<GPtr<u8>>(this, 0x24);
-    let ty = rd::<u8>(e, 0x36) & 7;
-    if ty <= 1 || ty >= 5 {
-        return (pos, x(stored));
+/// `atan2(-forward.x, forward.y)` of a matrix, else the placement's heading.
+fn heading_of(entity: Entity) -> X87 {
+    match entity.matrix().read() {
+        Some(m) => x(m.forward().x().read()).fchs().fpatan(x(m.forward().y().read())),
+        None => x(entity.placement().heading().read()),
     }
-    if rd::<u32>(e, 0x14) == 0 {
-        placeable_allocate_matrix(e);
-        simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
-    }
-    let mut out = [0u32; 3];
-    let r = matrix_mul_vec(buf(&mut out), rd::<GPtr<u8>>(e, 0x14), buf(&mut pos));
-    pos = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
-    let e = rd::<GPtr<u8>>(this, 0x24);
-    let m = rd::<GPtr<u8>>(e, 0x14);
-    let h = if m.is_null() { x(rd::<f32>(e, 0x10)) } else { x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14))) };
-    (pos, h.fadd_m(stored))
 }
 
-/// `void CTaskSimpleClimb::GetCameraTargetPos(CPed* ped, CVector& out)` (0x67A390, `ret 8`).
-///
-/// `out` = the ped's position. With an anim (+0x2C) whose id is 0x79 / 0x86 (vault offsets), 0x82 (hanging to edge
-/// by the anim progress `time / total`), 0x83 (edge to stand-up), 0x84 (stand-up) or 0x85 (edge to vault): `out` =
-/// the handhold plus `(-sin(h) horz, cos(h) horz, vert)`, the heading unrounded.
-#[hook(addr = 0x67A390, conv = thiscall, name = "CTaskSimpleClimb::GetCameraTargetPos",
-       expect = "83 EC 24 53 56 8B F1 8B",
-       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
-       note = "fsin / fcos / fpatan on an unrounded heading")]
-pub fn climb_get_camera_target_pos(this: GPtr<u8>, ped: GPtr<u8>, out: GPtr<u8>) {
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let p = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
-    for k in 0..3 {
-        wr::<u32>(out, 4 * k, rd::<u32>(p, 4 * k));
-    }
-    let a = rd::<GPtr<u8>>(this, 0x2C);
-    if a.is_null() {
-        return;
-    }
-    let prog = x(rd::<f32>(a, 0x20)).fdiv_m(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10)).to_f32();
-    let (horz, vert) = match i32::from(rd::<i16>(a, 0x2C)) {
-        0x79 | 0x86 => (c(VAULT.0), c(VAULT.1)),
-        0x82 => lerp(HANG, EDGE, prog),
-        0x83 => lerp(EDGE, STAND, prog),
-        0x84 => (c(STAND.0), c(STAND.1)),
-        0x85 => lerp(EDGE, VAULT, prog),
-        _ => return,
-    };
-    let (pos, h) = handhold(this);
-    for (k, w) in pos.iter().enumerate() {
-        wr::<u32>(out, 4 * k as isize, *w);
-    }
-    wr::<f32>(out, 0, x(rd::<f32>(out, 0)).fsub(h.fsin().fmul_m(horz)).to_f32());
-    wr::<f32>(out, 4, h.fcos().fmul_m(horz).fadd_m(rd::<f32>(out, 4)).to_f32());
-    wr::<f32>(out, 8, x(vert).fadd_m(rd::<f32>(out, 8)).to_f32());
+fn is_physical(entity: Entity) -> bool {
+    let kind = entity.info().kind().get();
+    kind >= ENTITY_TYPE_VEHICLE && kind <= ENTITY_TYPE_OBJECT
 }
 
-/// `void CTaskSimpleClimb::GetCameraStickModifier(CEntity* entity, float& alpha, float& beta, float& stickAlpha,
-/// float& stickBeta)` (0x67A5D0, `ret 0x14`).
-///
-/// `CLIMB_JUMP_B` (0x85): the fall height +0x10 (signed byte) is measured once (while negative): a vertical line
-/// from the vault point (handhold + vault offset) 3 down; a hit gives `ftol(max(z - hit.z - 1, 0) * 10)`, else 20.
-/// Then with `d` = -0.6 above 8, else -0.1: `alpha > d` sets `stickAlpha = max((alpha - d) * -0.05, -0.05)`.
-/// `CLIMB_IDLE` (0x81): the ENTITY ARGUMENT's heading minus pi/2, wrapped to within pi of `beta`, steers the stick
-/// beta: 0.02 beyond `beta + pi/2 + 0.2`, 0 (from negative) beyond `beta + pi/2`, -0.02 below `beta - pi/2 - 0.2`,
-/// 0 (from positive) below `beta - pi/2`.
-#[hook(addr = 0x67A5D0, conv = thiscall, name = "CTaskSimpleClimb::GetCameraStickModifier",
-       expect = "83 EC 44 56 8B F1 8B 46",
-       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
-       note = "fsin / fcos / fpatan; the idle branch reads the entity argument")]
-pub fn climb_get_camera_stick_modifier(this: GPtr<u8>, entity: GPtr<u8>, alpha: GPtr<u8>, beta: GPtr<u8>, stick_alpha: GPtr<u8>, stick_beta: GPtr<u8>) {
-    let a = rd::<GPtr<u8>>(this, 0x2C);
-    if a.is_null() {
-        return;
-    }
-    let id = rd::<u16>(a, 0x2C);
-    if id == 0x85 {
-        if rd::<i8>(this, 0x10) < 0 {
-            let (mut pos, h) = handhold_for_vault(this);
-            let horz = c(VAULT.0);
-            pos[0] = x(f32::from_bits(pos[0])).fsub(h.fsin().fmul_m(horz)).to_f32().to_bits();
-            pos[1] = h.fcos().fmul_m(horz).fadd_m(f32::from_bits(pos[1])).to_f32().to_bits();
-            pos[2] = x(c(VAULT.1)).fadd_m(f32::from_bits(pos[2])).to_f32().to_bits();
-            let zmin = x(f32::from_bits(pos[2])).fsub_m(c(0x85_8B3C)).to_f32();
-            let mut cp = [0u32; 11];
-            let mut hit_entity = [0u32; 1];
-            let hit = world_process_vertical_line(buf(&mut pos), zmin, buf(&mut cp), buf(&mut hit_entity), 1, 1, 0, 1, 0, 0, GPtr::NULL);
-            if hit != 0 {
-                let mut v = x(f32::from_bits(pos[2])).fsub_m(f32::from_bits(cp[2])).fsub_m(c(0x85_8624));
-                let zero = x(c(0x85_8B50));
-                if !zero.fcom(v).test_any(0x41) {
-                    v = zero;
-                }
-                wr::<u8>(this, 0x10, ftol32(v.fmul_m(c(0x85_862C))) as u8);
-            } else {
-                wr::<u8>(this, 0x10, 0x14);
-            }
+impl TaskSimpleClimb {
+    /// The handhold in world space with its heading kept in ST0: a physical entity's matrix (allocated when
+    /// missing) moves the position and adds its heading (else nothing changes).
+    fn handhold(self) -> ([f32; 3], X87) {
+        let hold = self.handhold_pos();
+        let mut pos = [hold.x().read(), hold.y().read(), hold.z().read()];
+        let stored = self.handhold_heading().read();
+        let entity = self.climb_entity().get();
+        if !is_physical(entity) {
+            return (pos, x(stored));
         }
-        let d = if rd::<i8>(this, 0x10) > 8 { x(c(0x87_03C8)) } else { x(c(0x87_03C4)) };
-        let al = rd::<f32>(alpha, 0);
-        if d.fcom(x(al)).test_parity(0x05) {
+        if entity.matrix().read().is_none() {
+            placeable_allocate_matrix(entity.ptr());
+            simple_transform_update_matrix(entity.placement().ptr(), entity.matrix().read().into());
+        }
+        let mut out = [0f32; 3];
+        let moved = Vector::from(matrix_mul_vec(buf(&mut out), entity.matrix().read().into(), buf(&mut pos)));
+        pos = [moved.x().read(), moved.y().read(), moved.z().read()];
+        (pos, heading_of(self.climb_entity().get()).fadd_m(stored))
+    }
+
+    /// The stick modifier's handhold: like `handhold` but through `GetMatrix()` (no explicit allocation), the
+    /// heading added to the stored one rounded to f32 (the original stores it in an argument slot first).
+    fn handhold_for_vault(self) -> ([f32; 3], X87) {
+        let hold = self.handhold_pos();
+        let mut pos = [hold.x().read(), hold.y().read(), hold.z().read()];
+        let stored = self.handhold_heading().read();
+        let entity = self.climb_entity().get();
+        if !is_physical(entity) {
+            return (pos, x(stored));
+        }
+        let matrix = placeable_get_matrix(entity.ptr());
+        let mut out = [0f32; 3];
+        let moved = Vector::from(matrix_mul_vec(buf(&mut out), matrix, buf(&mut pos)));
+        pos = [moved.x().read(), moved.y().read(), moved.z().read()];
+        (pos, heading_of(self.climb_entity().get()).fadd_m(stored))
+    }
+}
+
+#[hook]
+impl TaskSimpleClimb {
+    /// The ped's position, or, during the climb's anims, the point the camera follows: the handhold plus the
+    /// stage's offset along the heading and up, blended by the anim's progress between stages.
+    #[hook(addr = 0x67A390, conv = thiscall, name = "CTaskSimpleClimb::GetCameraTargetPos",
+           expect = "83 EC 24 53 56 8B F1 8B",
+           route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+           note = "fsin / fcos / fpatan on an unrounded heading")]
+    pub fn get_camera_target_pos(self, ped: Ped, out: Vector) {
+        out.copy_from(ped.position());
+        let Some(anim) = self.anim().read() else {
+            return;
+        };
+        let progress =
+            x(anim.current_time().read()).fdiv_m(anim.hierarchy().get().total_time().read()).to_f32();
+        let (horz, vert) = match anim.anim_id().read() as u32 {
+            anim_id::FALL_GLIDE | anim_id::CLIMB_JUMP2FALL => (VAULT.0.get(), VAULT.1.get()),
+            anim_id::CLIMB_PULL => lerp(HANGING, AT_EDGE, progress),
+            anim_id::CLIMB_STAND => lerp(AT_EDGE, STAND_UP, progress),
+            anim_id::CLIMB_STAND_FINISH => (STAND_UP.0.get(), STAND_UP.1.get()),
+            anim_id::CLIMB_JUMP_B => lerp(AT_EDGE, VAULT, progress),
+            _ => return,
+        };
+        let (pos, heading) = self.handhold();
+        out.x().write(pos[0]);
+        out.y().write(pos[1]);
+        out.z().write(pos[2]);
+        out.x().write(x(out.x().read()).fsub(heading.fsin().fmul_m(horz)).to_f32());
+        out.y().write(heading.fcos().fmul_m(horz).fadd_m(out.y().read()).to_f32());
+        out.z().write(x(vert).fadd_m(out.z().read()).to_f32());
+    }
+
+    /// During the vault, the drop behind the wall is measured once (a vertical line from the vault point
+    /// 3 down; nothing found counts as 20) and a camera looking down too far is pulled up, more for a high
+    /// drop. Hanging idle, the stick's beta is steered to keep the camera within a quarter turn of the wall,
+    /// the wall's heading taken from the entity argument (not the climb entity).
+    #[hook(addr = 0x67A5D0, conv = thiscall, name = "CTaskSimpleClimb::GetCameraStickModifier",
+           expect = "83 EC 44 56 8B F1 8B 46",
+           route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+           note = "fsin / fcos / fpatan; the idle branch reads the entity argument")]
+    pub fn get_camera_stick_modifier(
+        self,
+        entity: Entity,
+        alpha: GPtr<f32>,
+        beta: GPtr<f32>,
+        stick_alpha: GPtr<f32>,
+        stick_beta: GPtr<f32>,
+    ) {
+        let Some(anim) = self.anim().read() else {
+            return;
+        };
+        let id = anim.anim_id().read() as u16 as u32;
+        if id == anim_id::CLIMB_JUMP_B {
+            if self.fall_after_vault().read() < 0 {
+                let (mut pos, heading) = self.handhold_for_vault();
+                let horz = VAULT.0.get();
+                pos[0] = x(pos[0]).fsub(heading.fsin().fmul_m(horz)).to_f32();
+                pos[1] = heading.fcos().fmul_m(horz).fadd_m(pos[1]).to_f32();
+                pos[2] = x(VAULT.1.get()).fadd_m(pos[2]).to_f32();
+                let z_min = x(pos[2]).fsub_m(rdata::THREE.get()).to_f32();
+                let mut col_point = [0f32; 11];
+                let mut hit_entity = [0u32; 1];
+                let hit = world_process_vertical_line(
+                    buf(&mut pos), z_min, buf(&mut col_point), buf(&mut hit_entity), 1, 1, 0, 1, 0, 0, GPtr::NULL,
+                );
+                if hit != 0 {
+                    let mut drop = x(pos[2]).fsub_m(col_point[2]).fsub_m(rdata::ONE.get());
+                    let zero = x(rdata::ZERO.get());
+                    if !zero.fcom(drop).test_any(0x41) {
+                        drop = zero;
+                    }
+                    self.fall_after_vault().write(ftol32(drop.fmul_m(rdata::TEN.get())) as i8);
+                } else {
+                    self.fall_after_vault().write(FALL_HEIGHT_UNKNOWN as i8);
+                }
+            }
+            let limit = if self.fall_after_vault().read() > FALL_HEIGHT_HIGH {
+                x(STICK_ALPHA_HIGH_FALL_LIMIT.get())
+            } else {
+                x(STICK_ALPHA_LOW_FALL_LIMIT.get())
+            };
+            let alpha = alpha.read();
+            if limit.fcom(x(alpha)).test_parity(0x05) {
+                return;
+            }
+            let mut v = x(alpha).fsub(limit).fmul_m(STICK_ALPHA_SCALE.get());
+            let min = x(STICK_ALPHA_MIN.get());
+            if !min.fcom(v).test_any(0x41) {
+                v = min;
+            }
+            stick_alpha.write(v.to_f32());
             return;
         }
-        let mut v = x(al).fsub(d).fmul_m(c(0x87_03CC));
-        let lim = x(c(0x87_03D0));
-        if !lim.fcom(v).test_any(0x41) {
-            v = lim;
+        if id != anim_id::CLIMB_IDLE {
+            return;
         }
-        wr::<f32>(stick_alpha, 0, v.to_f32());
-        return;
+        let half_pi = rdata::HALF_PI.get();
+        let pi = rdata::PI.get();
+        let mut heading = heading_of(entity).fsub_m(half_pi);
+        let beta = || x(beta.read());
+        if !heading.fcom(beta().fadd_m(pi)).test_any(0x41) {
+            heading = heading.fsub_m(rdata::TWO_PI.get());
+        } else if !heading.fcom(beta().fsub_m(pi)).test_parity(0x05) {
+            heading = heading.fadd_m(rdata::TWO_PI.get());
+        }
+        if !heading.fcom(beta().fadd_m(STICK_BETA_OUTER.get())).test_any(0x41) {
+            stick_beta.write(STICK_BETA_STEP.get());
+            return;
+        }
+        let zero = rdata::ZERO.get();
+        if !heading.fcom(beta().fadd_m(half_pi)).test_any(0x41) && !x(stick_beta.read()).fcom(x(zero)).test_parity(0x05) {
+            stick_beta.cast::<u32>().write(0);
+            return;
+        }
+        let inner = beta().fsub_m(half_pi);
+        if !heading.fcom(inner.fsub(x(rdata::POINT_TWO.get()))).test_parity(0x05) {
+            stick_beta.write(x(STICK_BETA_STEP.get()).fchs().to_f32());
+            return;
+        }
+        if heading.fcom(inner).test_parity(0x05) {
+            return;
+        }
+        if x(stick_beta.read()).fcom(x(zero)).test_any(0x41) {
+            return;
+        }
+        stick_beta.cast::<u32>().write(0);
     }
-    if id != 0x81 {
-        return;
-    }
-    let m = rd::<GPtr<u8>>(entity, 0x14);
-    let h0 = if m.is_null() { x(rd::<f32>(entity, 0x10)) } else { x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14))) };
-    let half_pi = c(0x85_8FE4);
-    let pi = c(0x85_8CB8);
-    let mut h = h0.fsub_m(half_pi);
-    let b = || x(rd::<f32>(beta, 0));
-    if !h.fcom(b().fadd_m(pi)).test_any(0x41) {
-        h = h.fsub_m(c(0x85_8CBC));
-    } else if !h.fcom(b().fsub_m(pi)).test_parity(0x05) {
-        h = h.fadd_m(c(0x85_8CBC));
-    }
-    if !h.fcom(b().fadd_m(c(0x87_05C0))).test_any(0x41) {
-        wr::<f32>(stick_beta, 0, c(0x87_03D4));
-        return;
-    }
-    let zero = c(0x85_8B50);
-    if !h.fcom(b().fadd_m(half_pi)).test_any(0x41) && !x(rd::<f32>(stick_beta, 0)).fcom(x(zero)).test_parity(0x05) {
-        wr::<u32>(stick_beta, 0, 0);
-        return;
-    }
-    let t = b().fsub_m(half_pi);
-    if !h.fcom(t.fsub(x(c(0x85_8CC4)))).test_parity(0x05) {
-        wr::<f32>(stick_beta, 0, x(c(0x87_03D4)).fchs().to_f32());
-        return;
-    }
-    if h.fcom(t).test_parity(0x05) {
-        return;
-    }
-    if x(rd::<f32>(stick_beta, 0)).fcom(x(zero)).test_any(0x41) {
-        return;
-    }
-    wr::<u32>(stick_beta, 0, 0);
 }
 
-/// The stick modifier's handhold: like [`handhold`] but through `GetMatrix()` (no explicit allocation), the
-/// heading added to the stored one rounded to f32 (the original stores it in an argument slot first).
-fn handhold_for_vault(this: GPtr<u8>) -> ([u32; 3], X87) {
-    let mut pos = [rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C), rd::<u32>(this, 0x20)];
-    let stored = rd::<f32>(this, 0x14);
-    let e = rd::<GPtr<u8>>(this, 0x24);
-    let ty = rd::<u8>(e, 0x36) & 7;
-    if ty <= 1 || ty >= 5 {
-        return (pos, x(stored));
-    }
-    let gm = placeable_get_matrix(e);
-    let mut out = [0u32; 3];
-    let r = matrix_mul_vec(buf(&mut out), gm, buf(&mut pos));
-    pos = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
-    let e = rd::<GPtr<u8>>(this, 0x24);
-    let m = rd::<GPtr<u8>>(e, 0x14);
-    let h = if m.is_null() { x(rd::<f32>(e, 0x10)) } else { x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14))) };
-    (pos, h.fadd_m(stored))
-}
-
-pub const HOOKS: &[HookReg] = &[HOOK_CLIMB_GET_CAMERA_TARGET_POS, HOOK_CLIMB_GET_CAMERA_STICK_MODIFIER];
+pub const HOOKS: &[HookReg] = &[
+    HOOK_TASK_SIMPLE_CLIMB_GET_CAMERA_TARGET_POS,
+    HOOK_TASK_SIMPLE_CLIMB_GET_CAMERA_STICK_MODIFIER,
+];

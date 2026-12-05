@@ -78,7 +78,7 @@ use sa_world::bindings::clear_small_messages_only;
 use sa_world::bindings::count_members_excluding_leader as membership_count_excluding_leader;
 use sa_world::bindings::disable_ped_speech as ped_disable_ped_speech;
 use sa_world::bindings::enable_ped_speech as ped_enable_ped_speech;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_script_command_ctor;
 use sa_world::bindings::event_script_command_dtor;
 use sa_world::bindings::get_stat_value as stats_get_stat_value;

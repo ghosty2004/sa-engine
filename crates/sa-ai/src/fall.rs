@@ -35,7 +35,7 @@ use sa_world::bindings::damage_calc_dtor;
 use sa_world::bindings::event_damage_affects_ped;
 use sa_world::bindings::event_damage_ctor;
 use sa_world::bindings::event_damage_dtor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use crate::bindings::event_sound_quiet_dtor as sound_quiet_dtor;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::get_pad_from_player as player_get_pad;

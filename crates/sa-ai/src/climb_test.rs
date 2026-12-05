@@ -1,86 +1,99 @@
-//! WRITER-NATIVE (batch `native-29`): `CTaskSimpleClimb::TestForClimb` (0x6803A0), called by every player jump.
-//! Ported from the 1.0 US bytes; gta-reversed (`TaskSimpleClimb.cpp`) as a reading aid. x87 arithmetic follows the
-//! original's instruction order. `ScanToGrab` (0x67FD30) and the rest of the climb task are WRITER-CLIMB's.
+//! `CTaskSimpleClimb::TestForClimb`, called by every player jump. Ported from the 1.0 US bytes; gta-reversed
+//! (`TaskSimpleClimb.cpp`) as a reading aid. x87 arithmetic follows the original's instruction order.
 
-use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
-use sa_core::hook;
-
-use crate::common::*;
-
 use sa_core::bindings::matrix_mul_vec;
-use sa_world::bindings::placeable_allocate_matrix;
+use sa_core::hook;
+use sa_core::mem::GPtr;
+use sa_core::view::View;
+use sa_core::views::{Entity, Vector};
 use sa_stream::bindings::simple_transform_update_matrix;
+use sa_world::bindings::placeable_allocate_matrix;
+use sa_world::views::Ped;
+
 use crate::bindings::climb_scan_to_grab;
+use crate::common::*;
+use crate::views::TaskSimpleClimb;
 
-/// `CTaskSimpleClimb::ms_fAtEdgeOffsetHorz` (0x8D2F24), `ms_fAtEdgeOffsetVert` (0xC18F78)
-const EDGE_HORZ: usize = 0x8D_2F24;
-const EDGE_VERT: usize = 0xC1_8F78;
-
-/// `CEntity* CTaskSimpleClimb::TestForClimb(CPed* ped, CVector& climbPos, float& climbAngle, uint8& surfaceType,
-/// bool launch)` (0x6803A0, cdecl).
-///
-/// `ScanToGrab(ped, climbPos, climbAngle, surfaceType, launch, false, false, null)`; nothing found: null. The
-/// handhold (a vehicle, ped or object's local position and angle turned into world space through its matrix,
-/// allocating one when missing; the angle plus `atan2(-forward.x, forward.y)`, else plus its heading) is moved to
-/// the edge (`x - sin(a) * [0x8D2F24]`, `y + cos(a) * [0x8D2F24]`, `z + [0xC18F78]`) and scanned again
-/// (`ScanToGrab(ped, &tmp, &angle, &surface, false, true, false, &edge)`): something there means the edge is
-/// blocked, `climbAngle = -9999.9` and null; otherwise the first entity.
-#[hook(addr = 0x6803A0, conv = cdecl, name = "CTaskSimpleClimb::TestForClimb",
-       expect = "8B 44 24 14 8B 4C 24 10",
-       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
-       note = "fsin / fcos / fpatan")]
-pub fn climb_test_for_climb(ped: GPtr<u8>, pos: GPtr<u8>, angle: GPtr<u8>, surface: GPtr<u8>, launch: u32) -> GPtr<u8> {
-    let e = climb_scan_to_grab(ped, pos, angle, surface, launch, 0, 0, GPtr::NULL);
-    if e.is_null() {
-        return e;
-    }
-    let mut a_local: f32 = rd::<f32>(angle, 0);
-    let mut wp = [rd::<u32>(pos, 0), rd::<u32>(pos, 4), rd::<u32>(pos, 8)];
-    let wpp: GPtr<u8> = GPtr::from_raw(wp.as_mut_ptr()).cast();
-    let ty = rd::<u8>(e, 0x36) & 7;
-    let a = if ty > 1 && ty < 5 {
-        if rd::<u32>(e, 0x14) == 0 {
-            placeable_allocate_matrix(e);
-            simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
-        }
-        let mut out = [0u32; 3];
-        matrix_mul_vec(GPtr::from_raw(out.as_mut_ptr()).cast(), rd::<GPtr<u8>>(e, 0x14), wpp);
-        wp = out;
-        let m = rd::<GPtr<u8>>(e, 0x14);
-        let h = if !m.is_null() {
-            x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)))
-        } else {
-            x(rd::<f32>(e, 0x10))
-        };
-        h.fadd_m(a_local)
-    } else {
-        x(a_local)
-    };
-    let horz = g::<f32>(EDGE_HORZ).read();
-    let mut edge = [
-        a.fsin().fmul_m(horz).fsubr_m(f32::from_bits(wp[0])).to_f32(),
-        a.fcos().fmul_m(horz).fadd_m(f32::from_bits(wp[1])).to_f32(),
-        x(g::<f32>(EDGE_VERT).read()).fadd_m(f32::from_bits(wp[2])).to_f32(),
-    ];
-    let mut tmp = [0u32; 3];
-    let mut surf: u32 = 0;
-    let hit = climb_scan_to_grab(
-        ped,
-        GPtr::from_raw(tmp.as_mut_ptr()).cast(),
-        GPtr::from_raw(&mut a_local as *mut f32).cast(),
-        GPtr::from_raw(&mut surf as *mut u32).cast(),
-        0,
-        1,
-        0,
-        GPtr::from_raw(edge.as_mut_ptr()).cast(),
-    );
-    if hit.is_null() {
-        return e;
-    }
-    wr::<u32>(angle, 0, 0xC61C_3F9A);
-    GPtr::NULL
+sa_core::globals! {
+    list GLOBALS;
+    /// `CTaskSimpleClimb`'s offsets of the ped from the handhold, along its heading and up, at each stage.
+    pub static HANGING_OFFSET_HORZ @ 0x8D2F1C: f32 = -0.4;
+    pub static HANGING_OFFSET_VERT @ 0x8D2F20: f32 = -1.1;
+    pub static AT_EDGE_OFFSET_HORZ @ 0x8D2F24: f32 = -0.4;
+    pub static AT_EDGE_OFFSET_VERT @ 0xC18F78: f32 = 0.0;
+    pub static STAND_UP_OFFSET_HORZ @ 0x8D2F28: f32 = 0.15;
+    pub static STAND_UP_OFFSET_VERT @ 0x8D2F2C: f32 = 1.0;
+    pub static VAULT_OFFSET_HORZ @ 0x8D2F30: f32 = 0.5;
+    pub static VAULT_OFFSET_VERT @ 0xC18F7C: f32 = 0.0;
 }
 
-/// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_CLIMB_TEST_FOR_CLIMB];
+const ENTITY_TYPE_VEHICLE: u8 = 2;
+const ENTITY_TYPE_OBJECT: u8 = 4;
+/// What `climbAngle` is set to when the edge above the handhold is blocked.
+const BLOCKED_ANGLE: u32 = 0xC61C_3F9A;
+
+#[hook]
+impl TaskSimpleClimb {
+    /// Scans for a handhold; nothing found gives null. The handhold of a vehicle, ped or object is local to it
+    /// and is turned into world space through its matrix (allocated when missing), its angle plus the entity's
+    /// heading. The point at the edge above it is scanned again: something there blocks the climb (the angle
+    /// set to -9999.9 and null), else the handhold's entity.
+    #[hook(addr = 0x6803A0, conv = cdecl, name = "CTaskSimpleClimb::TestForClimb",
+           expect = "8B 44 24 14 8B 4C 24 10",
+           route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+           note = "fsin / fcos / fpatan")]
+    pub fn test_for_climb(ped: Ped, pos: Vector, angle: GPtr<f32>, surface: GPtr<u8>, launch: u32) -> Option<Entity> {
+        let found = climb_scan_to_grab(ped.ptr(), pos.ptr(), angle.cast(), surface, launch, 0, 0, GPtr::NULL);
+        let Some(entity) = Option::<Entity>::from(found) else {
+            return None;
+        };
+        let mut local_angle: f32 = angle.read();
+        let mut world = [pos.x().read(), pos.y().read(), pos.z().read()];
+        let kind = entity.info().kind().get();
+        let heading = if kind >= ENTITY_TYPE_VEHICLE && kind <= ENTITY_TYPE_OBJECT {
+            if entity.matrix().read().is_none() {
+                placeable_allocate_matrix(entity.ptr());
+                simple_transform_update_matrix(entity.placement().ptr(), entity.matrix().read().into());
+            }
+            let mut out = [0f32; 3];
+            matrix_mul_vec(
+                GPtr::from_raw(out.as_mut_ptr()).cast(),
+                entity.matrix().read().into(),
+                GPtr::from_raw(world.as_mut_ptr()).cast(),
+            );
+            world = out;
+            let heading = match entity.matrix().read() {
+                Some(m) => x(m.forward().x().read()).fchs().fpatan(x(m.forward().y().read())),
+                None => x(entity.placement().heading().read()),
+            };
+            heading.fadd_m(local_angle)
+        } else {
+            x(local_angle)
+        };
+        let mut edge = [
+            heading.fsin().fmul_m(AT_EDGE_OFFSET_HORZ.get()).fsubr_m(world[0]).to_f32(),
+            heading.fcos().fmul_m(AT_EDGE_OFFSET_HORZ.get()).fadd_m(world[1]).to_f32(),
+            x(AT_EDGE_OFFSET_VERT.get()).fadd_m(world[2]).to_f32(),
+        ];
+        let mut scratch_pos = [0u32; 3];
+        let mut scratch_surface: u32 = 0;
+        let blocker = climb_scan_to_grab(
+            ped.ptr(),
+            GPtr::from_raw(scratch_pos.as_mut_ptr()).cast(),
+            GPtr::from_raw(&mut local_angle as *mut f32).cast(),
+            GPtr::from_raw(&mut scratch_surface as *mut u32).cast(),
+            0,
+            1,
+            0,
+            GPtr::from_raw(edge.as_mut_ptr()).cast(),
+        );
+        if blocker.is_null() {
+            return Some(entity);
+        }
+        angle.cast::<u32>().write(BLOCKED_ANGLE);
+        None
+    }
+}
+
+pub const HOOKS: &[HookReg] = &[HOOK_TASK_SIMPLE_CLIMB_TEST_FOR_CLIMB];

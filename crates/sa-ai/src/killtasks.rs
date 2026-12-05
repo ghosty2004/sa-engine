@@ -30,7 +30,7 @@ use sa_core::bindings::find_player_ped as world_find_player_ped;
 use sa_core::bindings::general_random_int_in_range;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::event_acquaintance_ped_dtor as event_base_dtor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::ped_set_current_weapon;
 use sa_world::bindings::set_ped_decision_maker_type as intel_set_ped_decision_maker_type;

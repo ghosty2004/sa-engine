@@ -28,7 +28,7 @@ use sa_world::bindings::weapon_is_type_melee;
 use crate::bindings::create_sub_task_o_63e040 as enter_car_create_sub_task;
 use sa_world::bindings::ped_set_current_weapon_slot;
 use sa_world::bindings::simple_car_drive_ctor as car_drive_ctor;
-use crate::bindings::tm_set_task as task_manager_set_task;
+use sa_world::bindings::tm_set_task as task_manager_set_task;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;

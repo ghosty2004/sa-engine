@@ -7,7 +7,8 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::bindings::{get_group_id, go_to_point_fine_base_ratio, group_intel_flush_tasks, task_simple_ctor, task_simple_dtor, tm_find_active_task_by_type};
+use crate::bindings::{get_group_id, go_to_point_fine_base_ratio, group_intel_flush_tasks, task_simple_ctor, task_simple_dtor};
+use sa_world::bindings::tm_find_active_task_by_type;
 use sa_core::bindings::{general_random_int_in_range, task_new};
 use sa_world::bindings::{crt_printf, dtor_6389f0 as sequence_dtor};
 use sa_world::bindings::{

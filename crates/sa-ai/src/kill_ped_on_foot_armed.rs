@@ -27,7 +27,8 @@ use sa_core::bindings::vector_normalise;
 use sa_core::bindings::{intel_get_task_use_gun, vector_difference, vector_dot_product, vector_magnitude};
 use crate::bindings::{duck_control_duck_move, use_gun_control_gun_move};
 use sa_world::bindings::{membership_get_leader, vec_mul_assign, vector_add_assign, vector_magnitude_sqr, vector_mul_scalar, vector_sub};
-use crate::bindings::{intel_clear_task_duck_secondary, tm_get_task_secondary};
+use crate::bindings::intel_clear_task_duck_secondary;
+use sa_core::bindings::tm_get_task_secondary;
 use sa_math::x87::X87;
 use sa_world::bindings::{
     duck_ctor, go_to_point_and_stand_still_ctor, pause_ctor, ped_get_weapon_skill,

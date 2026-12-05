@@ -32,7 +32,7 @@ use sa_world::bindings::look_about_ctor;
 use sa_world::bindings::stand_still_ctor;
 use crate::bindings::task_simple_ctor;
 use crate::bindings::task_simple_dtor;
-use crate::bindings::tm_find_active_task_by_type as task_manager_find_active_task_by_type;
+use sa_world::bindings::tm_find_active_task_by_type as task_manager_find_active_task_by_type;
 use sa_world::bindings::vector_magnitude_sqr as vector_magnitude;
 use sa_world::bindings::vector_sub;
 use crate::bindings::bbox_planes_uncached;

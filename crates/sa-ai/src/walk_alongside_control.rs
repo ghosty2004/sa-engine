@@ -26,7 +26,7 @@ use sa_world::bindings::vector_sub;
 use crate::bindings::approx_equal;
 use crate::bindings::go_to_point_update_point;
 use crate::bindings::intel_get_move_state_from_go_to_task;
-use crate::bindings::tm_find_active_task_by_type;
+use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::vector_add_assign;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)

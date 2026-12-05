@@ -16,7 +16,7 @@ use sa_core::bindings::tm_get_simplest_active_task;
 use sa_core::bindings::vector_difference;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::entity_get_bound_centre;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::vector_magnitude_sqr;
 use sa_world::bindings::vector_sub;
 orig! {

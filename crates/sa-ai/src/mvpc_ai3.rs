@@ -29,10 +29,10 @@ use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
 use crate::bindings::task_new as task_new_o;
 use sa_world::bindings::ctor_4aedf0 as event_sexy_ped_ctor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
-use crate::bindings::tm_find_active_task_by_type;
+use sa_world::bindings::tm_find_active_task_by_type;
 use sa_core::bindings::world_get_is_line_of_sight_clear as world_los_clear;
 use sa_core::bindings::random_float_in_range;
 orig! {

@@ -7,10 +7,9 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, new_task, rd, task_create_next_sub_task, task_get_type, task_make_abortable, wr, x, xi, X87};
-use crate::bindings::{
-    fight_ctor, fight_dtor_orig, gang_hassle_ped_ctor, ped_is_playing_hand_signal, play_hand_signal_anim_ctor_61b2b0,
-    should_load_gang_anims, tm_get_task_secondary, tm_set_task_secondary,
-};
+use crate::bindings::{fight_ctor, fight_dtor_orig, gang_hassle_ped_ctor, ped_is_playing_hand_signal, play_hand_signal_anim_ctor_61b2b0, should_load_gang_anims};
+use sa_core::bindings::tm_get_task_secondary;
+use sa_core::bindings::tm_set_task_secondary;
 use crate::cover_update::speed as magnitude;
 use crate::fighthelp::{fight_hit_car, fight_set_up_col};
 use sa_anim::bindings::{anim_add_block_ref, anim_set_delete_callback, assoc_set_finish_callback};

@@ -12,7 +12,7 @@ use crate::common::*;
 use sa_core::bindings::tm_get_active_task;
 use sa_world::bindings::event_attractor_ctor;
 use sa_world::bindings::event_attractor_dtor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use crate::bindings::add_effect;
 use crate::bindings::attractor_scanner_clear;
 orig! {

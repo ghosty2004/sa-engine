@@ -84,6 +84,7 @@ pub mod pool;
 pub mod pool_ctors;
 pub mod pools;
 pub mod quadtree;
+pub mod rdata;
 pub mod references;
 pub mod save;
 pub mod object_save;

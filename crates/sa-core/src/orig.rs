@@ -1030,7 +1030,8 @@ pub mod raw {
 macro_rules! orig {
     () => {};
     // `impl View { pub fn name(self, ...) = thiscall ADDR => unported; }`: an original method of a class
-    // whose view this crate holds, called as a method (`self` is `this`).
+    // whose view this crate holds, called as a method (`self` is `this`). Arguments and the result cross as
+    // their ABI words, so `Option<View>` passes and returns as the nullable pointer it is.
     (
         impl $ty:ty { $($body:tt)* }
         $($rest:tt)*
@@ -1271,10 +1272,40 @@ macro_rules! __orig_methods {
         $($rest:tt)*
     ) => {
         $(#[$m])*
-        #[allow(clippy::not_unsafe_ptr_arg_deref, clippy::too_many_arguments)]
+        #[allow(clippy::not_unsafe_ptr_arg_deref, clippy::too_many_arguments, clippy::unused_unit)]
         $vis fn $name(self $(, $a: $t)*) $(-> $r)? {
-            let this = self;
-            $crate::__orig_body!(unported $name, $conv, ($addr as usize), (this: Self $(, $a: $t)*) $(-> $r)?)
+            let this = $crate::view::View::ptr(self);
+            $( let $a = <$t as $crate::abi::IntoAbi>::into_abi($a); )*
+            #[allow(clippy::redundant_closure_call)]
+            let r = (|| {
+                $crate::__orig_body!(unported $name, $conv, ($addr as usize),
+                    (this: $crate::mem::GPtr<u8> $(, $a: <$t as $crate::abi::IntoAbi>::Abi)*)
+                    -> <$crate::__orig_ret_ty!($($r)?) as $crate::abi::IntoAbi>::Abi)
+            })();
+            <$crate::__orig_ret_ty!($($r)?) as $crate::abi::FromAbi>::from_abi(r)
+        }
+        $crate::__orig_methods!($($rest)*);
+    };
+    // a virtual method: slot OFF (bytes) of the object's vtable; arguments and result cross as their ABI words
+    // (an `Option<View>` is a nullable pointer there)
+    (
+        $(#[$m:meta])*
+        $vis:vis fn $name:ident(self $(, $a:ident : $t:ty)* $(,)?) $(-> $r:ty)? = $conv:ident vslot $off:literal => unported;
+        $($rest:tt)*
+    ) => {
+        $(#[$m])*
+        #[allow(clippy::not_unsafe_ptr_arg_deref, clippy::too_many_arguments, clippy::unused_unit)]
+        $vis fn $name(self $(, $a: $t)*) $(-> $r)? {
+            let this = $crate::view::View::ptr(self);
+            $( let $a = <$t as $crate::abi::IntoAbi>::into_abi($a); )*
+            #[allow(clippy::redundant_closure_call)]
+            let r = (|| {
+                $crate::__orig_body!(unported $name, $conv,
+                    ($crate::orig::vtable_slot(this.addr(), $off)),
+                    (this: $crate::mem::GPtr<u8> $(, $a: <$t as $crate::abi::IntoAbi>::Abi)*)
+                    -> <$crate::__orig_ret_ty!($($r)?) as $crate::abi::IntoAbi>::Abi)
+            })();
+            <$crate::__orig_ret_ty!($($r)?) as $crate::abi::FromAbi>::from_abi(r)
         }
         $crate::__orig_methods!($($rest)*);
     };

@@ -111,6 +111,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::pool::POOL_GLOBALS,
     crate::pools::GLOBALS,
     crate::quadtree::GLOBALS,
+    crate::rdata::GLOBALS,
     crate::references::GLOBALS,
     crate::directory::GLOBALS,
     crate::keygen::GLOBALS,

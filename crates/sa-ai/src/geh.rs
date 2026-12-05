@@ -56,7 +56,7 @@ use sa_world::bindings::vector_sub;
 use sa_stream::bindings::ped_is_player;
 use crate::bindings::intel_respects;
 use sa_world::bindings::dtor_6389f0 as seq_dtor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::fx_get_play_status;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::intel_find_task_by_type as intel_find_task;
@@ -77,7 +77,7 @@ use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
 use crate::bindings::task_simple_dtor;
 use sa_world::bindings::task_walk_alongside_ctor as walk_alongside_ctor;
-use crate::bindings::tm_find_active_task_by_type as task_manager_find_active;
+use sa_world::bindings::tm_find_active_task_by_type as task_manager_find_active;
 use sa_world::bindings::use_sequence_ctor;
 use sa_world::bindings::weapon_is_type_melee as weapon_is_melee;
 orig! {

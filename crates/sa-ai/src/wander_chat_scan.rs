@@ -14,7 +14,7 @@ use crate::bindings::wander_set_next_min_scan_time;
 use sa_core::bindings::tm_get_active_task;
 use sa_core::bindings::vector_difference;
 use sa_stream::bindings::streaming_is_very_busy;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_get_event_of_type;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::la_riots_active_here;

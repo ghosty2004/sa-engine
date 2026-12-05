@@ -24,7 +24,8 @@ use sa_core::bindings::general_random_int_in_range;
 use sa_world::bindings::{
     get_vehicle_appearance, is_sunbather, pause_ctor, ped_set_ped_state, switch_vehicle_to_real_physics,
 };
-use crate::bindings::{can_sunbathe, event_group_add, history_get_current_event, task_timer_is_out_of_time};
+use crate::bindings::{can_sunbathe, history_get_current_event, task_timer_is_out_of_time};
+use sa_world::bindings::event_group_add;
 use sa_math::fpu::{ftol32, le_or_nan};
 use crate::bindings::{stand_still_dtor, stand_still_process_ped};
 use sa_world::bindings::{enter_car_as_passenger_ctor, ped_groups_get_peds_group};
@@ -356,8 +357,9 @@ pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> 
 pub fn go_pick_up_entity_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let grp = rd::<u32>(this, 0x2C);
     if grp != 0 && rd::<u8>(this, 0x30) == 0 {
-        let b = crate::fight_combo_style::group_block(grp);
-        let i = crate::fight_combo_style::block_index(b);
+        let block = crate::fight_combo_style::group_block(grp);
+        let b = sa_core::view::View::ptr(block);
+        let i = block.index();
         if rd::<u8>(b, 0x10) != 0 {
             anim_add_block_ref(i);
             wr::<u8>(this, 0x30, 1);

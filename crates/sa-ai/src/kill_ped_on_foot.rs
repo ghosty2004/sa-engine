@@ -46,7 +46,7 @@ use crate::bindings::drag_ped_from_car_ctor;
 use crate::bindings::is_gang_ped_type;
 use sa_world::bindings::car_enter_exit_is_room_for_ped_to_leave_car as is_room_for_ped_to_leave_car;
 use sa_world::bindings::destroy_car_ctor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::pause_ctor;
 use sa_world::bindings::ped_set_current_weapon as ped_set_current_weapon_type;

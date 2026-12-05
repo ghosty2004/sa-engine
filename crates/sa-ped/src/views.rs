@@ -6,7 +6,8 @@ use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
 use sa_core::views::{Entity, EntityInfo, Matrix, MatrixLink, Physical, Placeable, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
-use sa_world::views::{Ped, Vehicle};
+use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
+use sa_world::views::{Ped, Vehicle, Weapon, WeaponInfo};
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -700,7 +700,7 @@ pub fn event_group_event_base_takes_priority_4ae100(this: GPtr<u8>, other: GPtr<
 
 use crate::bindings::ik_get_look_at_entity;
 use sa_world::bindings::ik_is_looking;
-use crate::bindings::tm_find_active_task_by_type;
+use sa_world::bindings::tm_find_active_task_by_type;
 use crate::bindings::gang_hassle_ped_ctor;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)

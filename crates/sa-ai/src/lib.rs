@@ -15,6 +15,9 @@
 
 /// The `orig!` bindings this crate declares for the whole workspace (generated, ADR-003 §3.2).
 pub mod bindings;
+pub mod event;
+pub mod task;
+pub mod views;
 #[cfg(test)]
 extern crate std;
 

@@ -35,7 +35,7 @@ use sa_core::bindings::ped_is_alive;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::compute_target_door_to_exit;
 use sa_world::bindings::enter_car_dtor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor;
 use sa_world::bindings::event_group_event_dtor;
 use sa_world::bindings::event_leader_entered_car_as_driver_ctor;

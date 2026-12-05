@@ -36,7 +36,7 @@ use sa_world::bindings::damage_calc_dtor as calc_dtor;
 use sa_world::bindings::die_ctor;
 use sa_world::bindings::event_damage_affects_ped as damage_affects_ped;
 use sa_world::bindings::event_damage_dtor as damage_dtor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor as group_event_ctor;
 use sa_world::bindings::event_group_event_dtor as group_event_dtor;
 use sa_world::bindings::event_group_get_event_of_type;
@@ -48,7 +48,7 @@ use sa_world::bindings::membership_is_leader;
 use crate::bindings::ped_groups_get_peds_group;
 use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::sequence_ctor;
-use crate::bindings::tm_find_active_task_by_type;
+use sa_world::bindings::tm_find_active_task_by_type;
 use crate::bindings::dragged_out_car_ctor;
 use crate::bindings::handler_is_temporary_event;
 use sa_anim::bindings::assoc_set_current_time as anim_set_current_time;
@@ -977,9 +977,9 @@ use crate::bindings::event_group_reorganise as he_group_reorganise;
 use crate::bindings::handler_compute_event_response_task as he_compute_event_response_task;
 orig! {
     /// `CEventGroup::GetHighestPriorityEvent` (0x4AB7C0)
-    fn he_group_get_highest_priority_event(g: GPtr<u8>) -> GPtr<u8> = thiscall 0x4AB7C0 => crate::group::event_group_get_highest_priority_event;
+    fn he_group_get_highest_priority_event(g: GPtr<u8>) -> GPtr<u8> = thiscall 0x4AB7C0 => crate::views::EventGroup::get_highest_priority_event_port;
     /// `CEventGroup::TickEvents` (0x4AB6D0)
-    fn he_group_tick_events(g: GPtr<u8>) = thiscall 0x4AB6D0 => crate::group::event_group_tick_events;
+    fn he_group_tick_events(g: GPtr<u8>) = thiscall 0x4AB6D0 => crate::views::EventGroup::tick_events_port;
     /// `CEventGroup::Remove(CEvent*)` (0x4AB5A0, `ret 4`)
     fn he_group_remove(g: GPtr<u8>, e: GPtr<u8>) = thiscall 0x4AB5A0 => unported;
     /// `CTaskManager::StopTimers(const CEvent*)` (0x6819A0, `ret 4`)
@@ -1133,7 +1133,7 @@ use sa_world::bindings::ik_is_looking;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::intel_find_task_by_type;
 use crate::bindings::climb_ctor;
-use crate::bindings::tm_get_task_secondary;
+use sa_core::bindings::tm_get_task_secondary;
 orig! {
     /// `CEventBuildingCollision::IsHeadOnCollision(CPed*)` (0x4AD1E0, `ret 4`)
     fn building_collision_is_head_on(e: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x4AD1E0 => unported;

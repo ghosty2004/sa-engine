@@ -55,7 +55,7 @@ use sa_world::bindings::seek_entity_aiming_ctor;
 use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::sequence_ctor;
 use sa_world::bindings::smart_flee_entity_ctor;
-use crate::bindings::tm_find_active_task_by_type;
+use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::use_sequence_ctor;
 use sa_world::bindings::vector_magnitude_sqr;
 use sa_world::bindings::vector_sub;

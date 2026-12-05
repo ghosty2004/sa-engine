@@ -13,7 +13,7 @@ use sa_core::bindings::clump_get_association;
 use crate::bindings::event_handler_current_type;
 use sa_core::bindings::matrix_mul_vec;
 use sa_stream::bindings::ped_is_player;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use crate::bindings::event_sound_quiet_dtor;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::is_steep_slope as surface_is_steep_slope;

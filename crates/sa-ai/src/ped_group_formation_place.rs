@@ -11,7 +11,8 @@ use sa_math::fpu::{fld_fst, ge_or_nan, gt, le_or_nan};
 use sa_world::world::common::entity_pos as pos_of;
 use sa_world::world::common::find_player_ped;
 
-use crate::bindings::{group_intel_process, group_intel_set_default_task_allocator, membership_process, tm_set_task};
+use crate::bindings::{group_intel_process, group_intel_set_default_task_allocator, membership_process};
+use sa_world::bindings::tm_set_task;
 use crate::common::*;
 use sa_core::bindings::{general_get_radian_angle_between_points, membership_set_leader, world_get_is_line_of_sight_clear};
 use sa_core::crt::rand_at;

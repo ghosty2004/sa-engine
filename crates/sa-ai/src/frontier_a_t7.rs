@@ -6,13 +6,11 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::bindings::{
-    compute_closest_surface_point_ped, ped_groups_get_peds_group, ped_replace_weapon_when_exiting_vehicle,
-    bbox_planes, compute_entity_hit_side_ped, event_group_add, go_to_point_ctor, history_get_current_event,
-    scripted_2d_effects_get_index,
-    task_timer_is_out_of_time, tm_find_active_task_by_type, tm_get_task_secondary, tm_set_task_secondary,
-    throw_projectile_ctor, use_gun_clear_anim, use_gun_control_gun, use_gun_ctor,
-};
+use crate::bindings::{compute_closest_surface_point_ped, ped_groups_get_peds_group, ped_replace_weapon_when_exiting_vehicle, bbox_planes, compute_entity_hit_side_ped, go_to_point_ctor, history_get_current_event, scripted_2d_effects_get_index, task_timer_is_out_of_time, throw_projectile_ctor, use_gun_clear_anim, use_gun_control_gun, use_gun_ctor};
+use sa_world::bindings::event_group_add;
+use sa_world::bindings::tm_find_active_task_by_type;
+use sa_core::bindings::tm_get_task_secondary;
+use sa_core::bindings::tm_set_task_secondary;
 use sa_core::bindings::{
     get_weapon_info, intel_get_task_use_gun, matrix_set_rotate_z_only, ped_is_alive, tm_get_simplest_active_task,
     vector_difference, vector_magnitude_sqr, vector_normalise, vector_sub,

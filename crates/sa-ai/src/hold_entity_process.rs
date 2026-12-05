@@ -16,9 +16,9 @@ use crate::common::*;
 
 use sa_world::bindings::entity_register_reference;
 use sa_core::bindings::matrix_mul_vec;
-use crate::bindings::tm_get_task_secondary;
+use sa_core::bindings::tm_get_task_secondary;
 use sa_stream::bindings::ped_is_player;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_script_command_dtor;
 use sa_world::bindings::get_pad_from_player as player_get_pad;
 use sa_world::bindings::hold_entity_drop_entity as hold_drop_entity;

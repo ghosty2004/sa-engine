@@ -1,127 +1,138 @@
-//! WRITER-CLIMB (batch `climb-2`): the climb task's animation side, `CTaskSimpleClimb::StartAnim` (0x67DBE0).
-//! Ported from the 1.0 US bytes; gta-reversed (`TaskSimpleClimb.cpp`) as a reading aid.
-//!
-//! Task fields: +9 change-anim flag, +0xA change-position flag, +0xD height for the anim, +0xE height for the
-//! position, +0x2C the current anim.
+//! The climb task's animation side, `CTaskSimpleClimb::StartAnim`. Ported from the 1.0 US bytes;
+//! gta-reversed (`TaskSimpleClimb.cpp`) as a reading aid.
 
-use sa_core::mem::GPtr;
+use sa_anim::bindings::anim_set_delete_callback;
+use sa_anim::views::{anim_id, AnimBlendAssociation, AnimFlags};
 use sa_core::abi::HookReg;
-use sa_core::{hook, orig};
+use sa_core::field::wr;
+use sa_core::hook;
+use sa_core::mem::GPtr;
+use sa_core::view::View;
+use sa_world::bindings::{anim_blend_animation, ped_set_move_state, stats_get_fat_and_muscle_modifier};
+use sa_world::views::Ped;
 
-use crate::common::*;
+use crate::common::{ped_set_move_anim, X87};
+use crate::views::TaskSimpleClimb;
 
-use sa_world::bindings::ped_set_move_state;
-use sa_world::bindings::stats_get_fat_and_muscle_modifier;
-use sa_anim::bindings::anim_set_delete_callback as assoc_set_delete_callback;
-use sa_world::bindings::anim_blend_animation;
-orig! {
-    /// `CPed::SetMoveAnim()` (vtable slot 0x5C)
-    fn ped_set_move_anim(p: GPtr<u8>) = thiscall vslot 0x5C => unported;
-}
-
-/// `CDefaultAnimCallback::DefaultAnimCB` (0x4D1390) and `CTaskSimpleClimb::DeleteAnimCB` (0x67A380), passed as
-/// the original addresses.
+/// `CDefaultAnimCallback::DefaultAnimCB` and `CTaskSimpleClimb::DeleteAnimCB`, passed as the original addresses.
 const DEFAULT_ANIM_CB: u32 = 0x4D_1390;
 const DELETE_ANIM_CB: u32 = 0x67_A380;
+const ANIM_GROUP_DEFAULT: u32 = 0;
+const PEDMOVE_STILL: i32 = 1;
+const STAT_PLAYER_MUSCLE: u32 = 1;
 
-/// Detaches the current anim (+0x2C) with the default delete callback.
-fn release(this: GPtr<u8>) {
-    let a = rd::<GPtr<u8>>(this, 0x2C);
-    if !a.is_null() {
-        assoc_set_delete_callback(a, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+const CLIMB_HEIGHT_NONE: i8 = 0;
+const CLIMB_HEIGHT_GRAB: i8 = 1;
+const CLIMB_HEIGHT_PULL_UP: i8 = 2;
+const CLIMB_HEIGHT_STAND_UP: i8 = 3;
+const CLIMB_HEIGHT_FINISHED: i8 = 4;
+const CLIMB_HEIGHT_VAULT: i8 = 5;
+const CLIMB_HEIGHT_FINISHED_VAULT: i8 = 6;
+
+impl TaskSimpleClimb {
+    /// Detaches the current anim with the default delete callback.
+    fn release_anim(self) {
+        if let Some(anim) = self.anim().read() {
+            anim_set_delete_callback(anim.ptr(), DEFAULT_ANIM_CB, 0);
+        }
+    }
+
+    fn set_anim(self, anim: GPtr<u8>, change_position: bool) {
+        self.anim().write(anim.into());
+        self.has_to_change_position().write(change_position);
+        self.has_to_change_animation().write(false);
     }
 }
 
-/// `void CTaskSimpleClimb::StartAnim(CPed* ped)` (0x67DBE0, `ret 4`).
-///
-/// By the anim height +0xD: 1 (grab) `CLIMB_IDLE` 0x81 at 4 after an anim, else `CLIMB_JUMP` 0x80 at 8, position
-/// height 1; 2 (pull-up) from position height 0: heights 3 and `CLIMB_STAND` 0x83 at 4, paused (+0x2E bit 0
-/// cleared), else `CLIMB_PULL` 0x82 at 1000 and position height 2; 3 (stand-up) 0x83 at 1000; 4 / 6 (finished)
-/// the idle anim 3 of the ped's group (+0x4D4), move state still, `SetMoveAnim`, the player's move blend ratio
-/// (+0x14) zeroed, then 0x86 (6) or `CLIMB_STAND_FINISH` 0x84 at 1000; 5 (vault) `CLIMB_JUMP_B` 0x85 at 16 after
-/// 0x83, else at 1000. Grab and pull-up clear +0xA, the rest set it; +9 is cleared. Then the anim gets
-/// `DeleteAnimCB(this)` and, for the player while it plays, 0x82 / 0x83 / 0x85 run at
-/// `GetFatAndMuscleModifier(1)`.
-#[hook(addr = 0x67DBE0, conv = thiscall, name = "CTaskSimpleClimb::StartAnim",
-       expect = "53 56 8B F1 0F BE 46 0D",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn climb_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
-    let clump = rd::<u32>(ped, 0x18);
-    let h = rd::<i8>(this, 0xD);
-    let set = |a: GPtr<u8>, change_pos: u8| {
-        wr::<GPtr<u8>>(this, 0x2C, a);
-        wr::<u8>(this, 0xA, change_pos);
-        wr::<u8>(this, 9, 0);
-    };
-    match h {
-        1 => {
-            let a = if rd::<u32>(this, 0x2C) != 0 {
-                release(this);
-                anim_blend_animation(GPtr::from_addr(clump as usize), 0, 0x81, 4.0)
-            } else {
-                anim_blend_animation(GPtr::from_addr(clump as usize), 0, 0x80, 8.0)
-            };
-            wr::<u8>(this, 0xE, 1);
-            set(a, 0);
-        }
-        2 => {
-            if rd::<u8>(this, 0xE) == 0 {
-                wr::<u8>(this, 0xD, 3);
-                wr::<u8>(this, 0xE, 3);
-                let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 0x83, 4.0);
-                wr::<GPtr<u8>>(this, 0x2C, a);
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFE);
-                wr::<u8>(this, 0xA, 0);
-                wr::<u8>(this, 9, 0);
-            } else {
-                release(this);
-                let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 0x82, 1000.0);
-                wr::<GPtr<u8>>(this, 0x2C, a);
-                wr::<u8>(this, 0xE, 2);
-                wr::<u8>(this, 0xA, 0);
-                wr::<u8>(this, 9, 0);
+#[hook]
+impl TaskSimpleClimb {
+    /// By the anim height: grab (the idle hang after an anim, else the jump to the handhold), pull up (from the
+    /// grab: straight to standing, paused; else the pull), stand up, vault (quickly after standing), finished
+    /// (the ped's idle anim, standing still, the player's move blend ratio cleared, then the finishing anim).
+    /// Grab and pull-up keep the position, the rest change it. Then the anim calls back when deleted and, for
+    /// the player while it plays, the pull, stand and vault run at the player's muscle modifier.
+    #[hook(addr = 0x67DBE0, conv = thiscall, name = "CTaskSimpleClimb::StartAnim",
+           expect = "53 56 8B F1 0F BE 46 0D",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn start_anim(self, ped: Ped) {
+        let clump = ped.rw_object().read();
+        match self.height_for_anim().read() {
+            CLIMB_HEIGHT_GRAB => {
+                let anim = if self.anim().read().is_some() {
+                    self.release_anim();
+                    anim_blend_animation(clump, ANIM_GROUP_DEFAULT, anim_id::CLIMB_IDLE, 4.0)
+                } else {
+                    anim_blend_animation(clump, ANIM_GROUP_DEFAULT, anim_id::CLIMB_JUMP, 8.0)
+                };
+                self.height_for_pos().write(CLIMB_HEIGHT_GRAB);
+                self.set_anim(anim, false);
             }
-        }
-        3 => {
-            release(this);
-            set(anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 0x83, 1000.0), 1);
-        }
-        5 => {
-            release(this);
-            let a = rd::<GPtr<u8>>(this, 0x2C);
-            let delta = if !a.is_null() && rd::<u16>(a, 0x2C) == 0x83 { 16.0 } else { 1000.0 };
-            set(anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 0x85, delta), 1);
-        }
-        4 | 6 => {
-            anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), rd::<u32>(ped, 0x4D4), 3, 1000.0);
-            ped_set_move_state(ped, 1);
-            ped_set_move_anim(ped);
-            let pd = rd::<GPtr<u8>>(ped, 0x480);
-            if !pd.is_null() {
-                wr::<u32>(pd, 0x14, 0);
+            CLIMB_HEIGHT_PULL_UP => {
+                if self.height_for_pos().read() == CLIMB_HEIGHT_NONE {
+                    self.height_for_anim().write(CLIMB_HEIGHT_STAND_UP);
+                    self.height_for_pos().write(CLIMB_HEIGHT_STAND_UP);
+                    let anim = anim_blend_animation(ped.rw_object().read(), ANIM_GROUP_DEFAULT, anim_id::CLIMB_STAND, 4.0);
+                    self.anim().write(anim.into());
+                    AnimBlendAssociation::from(anim).flags().byte_remove(AnimFlags::IS_PLAYING);
+                    self.has_to_change_position().write(false);
+                    self.has_to_change_animation().write(false);
+                } else {
+                    self.release_anim();
+                    let anim = anim_blend_animation(ped.rw_object().read(), ANIM_GROUP_DEFAULT, anim_id::CLIMB_PULL, 1000.0);
+                    self.anim().write(anim.into());
+                    self.height_for_pos().write(CLIMB_HEIGHT_PULL_UP);
+                    self.has_to_change_position().write(false);
+                    self.has_to_change_animation().write(false);
+                }
             }
-            release(this);
-            let id = if rd::<u8>(this, 0xD) == 6 { 0x86 } else { 0x84 };
-            set(anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, id, 1000.0), 1);
+            CLIMB_HEIGHT_STAND_UP => {
+                self.release_anim();
+                self.set_anim(
+                    anim_blend_animation(ped.rw_object().read(), ANIM_GROUP_DEFAULT, anim_id::CLIMB_STAND, 1000.0),
+                    true,
+                );
+            }
+            CLIMB_HEIGHT_VAULT => {
+                self.release_anim();
+                let anim = self.anim().read();
+                let delta = if anim.is_some_and(|a| a.anim_id().read() as u32 == anim_id::CLIMB_STAND) { 16.0 } else { 1000.0 };
+                self.set_anim(anim_blend_animation(ped.rw_object().read(), ANIM_GROUP_DEFAULT, anim_id::CLIMB_JUMP_B, delta), true);
+            }
+            CLIMB_HEIGHT_FINISHED | CLIMB_HEIGHT_FINISHED_VAULT => {
+                anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), anim_id::IDLE, 1000.0);
+                ped_set_move_state(ped.ptr(), PEDMOVE_STILL);
+                ped_set_move_anim(ped.ptr());
+                let player_data = ped.player_data().read();
+                if !player_data.is_null() {
+                    // CPlayerPedData's view is in sa-ped, which this crate does not depend on: its move blend ratio
+                    wr::<f32>(player_data, 0x14, 0.0);
+                }
+                self.release_anim();
+                let id = if self.height_for_anim().read() == CLIMB_HEIGHT_FINISHED_VAULT {
+                    anim_id::CLIMB_JUMP2FALL
+                } else {
+                    anim_id::CLIMB_STAND_FINISH
+                };
+                self.set_anim(anim_blend_animation(ped.rw_object().read(), ANIM_GROUP_DEFAULT, id, 1000.0), true);
+            }
+            _ => {}
         }
-        _ => {}
-    }
-    let a = rd::<GPtr<u8>>(this, 0x2C);
-    if a.is_null() {
-        return;
-    }
-    assoc_set_delete_callback(a, DELETE_ANIM_CB, this.addr() as u32);
-    if rd::<u32>(ped, 0x480) == 0 {
-        return;
-    }
-    let a = rd::<GPtr<u8>>(this, 0x2C);
-    if rd::<u8>(a, 0x2E) & 1 == 0 {
-        return;
-    }
-    if matches!(rd::<u16>(a, 0x2C), 0x82 | 0x83 | 0x85) {
-        let s = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(1)).to_f32();
-        wr::<f32>(rd::<GPtr<u8>>(this, 0x2C), 0x24, s);
+        let Some(anim) = self.anim().read() else {
+            return;
+        };
+        anim_set_delete_callback(anim.ptr(), DELETE_ANIM_CB, self.ptr().addr() as u32);
+        if ped.player_data().read().is_null() {
+            return;
+        }
+        let anim = self.anim().get();
+        if !anim.flags().byte_intersects(AnimFlags::IS_PLAYING) {
+            return;
+        }
+        if matches!(anim.anim_id().read() as u32, anim_id::CLIMB_PULL | anim_id::CLIMB_STAND | anim_id::CLIMB_JUMP_B) {
+            let speed = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(STAT_PLAYER_MUSCLE)).to_f32();
+            self.anim().get().speed().write(speed);
+        }
     }
 }
 
-pub const HOOKS: &[HookReg] = &[HOOK_CLIMB_START_ANIM];
+pub const HOOKS: &[HookReg] = &[HOOK_TASK_SIMPLE_CLIMB_START_ANIM];

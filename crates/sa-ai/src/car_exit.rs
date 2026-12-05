@@ -51,7 +51,7 @@ use sa_world::bindings::world_process_vertical_line;
 use crate::bindings::car_set_ped_out_position_ped_out_of_collision;
 use crate::bindings::close_door_from_outside_ctor;
 use sa_core::bindings::car_set_ped_out_ctor;
-use crate::bindings::tm_set_task as task_manager_set_task;
+use sa_world::bindings::tm_set_task as task_manager_set_task;
 orig! {
     // ---- virtual slots ----
     /// `CTask::GetTaskType` (vtable +0x10)

@@ -10,11 +10,8 @@ use sa_core::{hook, orig};
 use sa_math::fpu::{fcom_ne, lt, st0};
 use sa_world::bindings::seek_entity_xy_offset_ctor;
 
-use crate::bindings::{
-    climb_test_for_climb, membership_count_members, ped_groups_get_peds_group, stand_still_dtor,
-    stand_still_process_ped,
-    event_base_dtor, event_group_add, use_gun_ctor,
-};
+use crate::bindings::{climb_test_for_climb, membership_count_members, ped_groups_get_peds_group, stand_still_dtor, stand_still_process_ped, event_base_dtor, use_gun_ctor};
+use sa_world::bindings::event_group_add;
 use sa_core::bindings::{
     get_weapon_info, matrix_set_scale, tm_get_task_secondary, tm_set_task_secondary, world_get_is_line_of_sight_clear,
 };

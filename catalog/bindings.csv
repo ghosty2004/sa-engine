@@ -341,7 +341,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x4AA910,sa-world,fx_set_local_particles,thiscall,,f:GPtr<u8>;b:u32,,unported,FxSystem_c::SetLocalParticles,
 0x4AB290,sa-world,fx_prt_mult_ctor,thiscall,,p:GPtr<u8>;r:f32;g:f32;b:f32;a:f32;size:f32;spin:f32;life:f32,GPtr<u8>,unported,FxPrtMult_c,
 0x4AB370,sa-world,eg_flush,thiscall,,eg:GPtr<u8>;b:u32,u32,unported,CEventGroup::Flush,
-0x4AB420,sa-world,event_group_add,thiscall,,g:GPtr<u8>;e:GPtr<u8>;b:u8,GPtr<u8>,unported,CEventGroup::Add-,sa_ai::group::event_group_add
+0x4AB420,sa-world,event_group_add,thiscall,,g:GPtr<u8>;e:GPtr<u8>;b:u8,GPtr<u8>,unported,CEventGroup::Add-,sa_ai::group::EventGroup::add_port
 0x4AB650,sa-world,event_group_get_event_of_type,thiscall,,g:GPtr<u8>;ty:u32,GPtr<u8>,unported,CEventGroup::GetEventOfType,
 0x4ABA50,sa-world,get_event_global_group,cdecl,,,GPtr<u8>,unported,RwHelper::GetEventGlobalGroup,
 0x4ABBA0,sa-world,physical_apply_move_force,thiscall,,p:GPtr<u8>;x:f32;y:f32;z:f32,,unported,CPhysical::ApplyMoveForce,
@@ -870,9 +870,9 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x678700,sa-world,fall_and_get_up_ctor2,thiscall,,t:GPtr<u8>;dir:u32;time:u32,GPtr<u8>,unported,CTaskComplexFallAndGetUp::Constructor2,
 0x67A030,sa-world,complex_jump_ctor,thiscall,,t:GPtr<u8>;climb:u32,GPtr<u8>,unported,CTaskComplexJump::Constructor,
 0x67B4E0,sa-world,task_jetpack_ctor,thiscall,,t:GPtr<u8>;pos:u32;h:u32;a:u32;e:u32,GPtr<u8>,unported,CTaskSimpleJetPack::Constructor,
-0x681740,sa-world,tm_find_active_task_by_type,thiscall,,tm:GPtr<u8>;ty:i32,GPtr<u8>,unported,CTaskManager::FindActiveTaskByType,sa_ai::tasks::task_manager_find_active_task_by_type
+0x681740,sa-world,tm_find_active_task_by_type,thiscall,,tm:GPtr<u8>;ty:i32,GPtr<u8>,unported,CTaskManager::FindActiveTaskByType,sa_ai::taskmgr::TaskManager::find_active_task_by_type_port
 0x6817D0,sa-world,tm_find_task_by_type,thiscall,,tm:GPtr<u8>;slot:u32;t:u32,GPtr<u8>,unported,CTaskManager::FindTaskByType,
-0x681AF0,sa-world,tm_set_task,thiscall,,tm:GPtr<u8>;t:GPtr<u8>;slot:i32;b:u8,,unported,CTaskManager::SetTask,sa_ai::taskmgr::task_manager_set_task
+0x681AF0,sa-world,tm_set_task,thiscall,,tm:GPtr<u8>;t:GPtr<u8>;slot:i32;b:u8,,unported,CTaskManager::SetTask,sa_ai::taskmgr::TaskManager::set_task_port
 0x683240,sa-world,task_walk_alongside_ctor,thiscall,,t:GPtr<u8>;p:GPtr<u8>;f:u32,GPtr<u8>,unported,CTaskComplexWalkAlongsidePed::Constructor,
 0x684210,sa-world,partner_greet_ctor,thiscall,,t:GPtr<u8>;tag:GPtr<u8>;partner:GPtr<u8>;lead:u32;dist:u32;kind:u32;vx:u32;vy:u32;vz:u32,GPtr<u8>,unported,CTaskComplexPartnerGreet::Constructor,
 0x684290,sa-world,partner_chat_ctor,thiscall,,t:GPtr<u8>;tag:GPtr<u8>;partner:GPtr<u8>;lead:u32;dist:u32;a:i32;b:u32;c:u32;vx:u32;vy:u32;vz:u32,GPtr<u8>,unported,CTaskComplexPartnerChat::Constructor,
@@ -1438,9 +1438,9 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x647950,sa-core,car_set_ped_out_dtor,thiscall,,t:GPtr<u8>,,unported,FUN_00647950,
 0x647D10,sa-core,car_set_ped_out_process_ped,thiscall,,t:GPtr<u8>;ped:GPtr<u8>,u8,unported,CTaskSimpleCarSetPedOut::ProcessPed,
 0x681720,sa-core,tm_get_active_task,thiscall,,tm:GPtr<u8>,GPtr<u8>,unported,CTaskManager::GetActiveTask,
-0x681810,sa-core,tm_get_task_secondary,thiscall,,tm:GPtr<u8>;i:i32,GPtr<u8>,unported,CTaskManager::GetTaskSecondary,sa_ai::tasks::task_manager_get_task_secondary
+0x681810,sa-core,tm_get_task_secondary,thiscall,,tm:GPtr<u8>;i:i32,GPtr<u8>,unported,CTaskManager::GetTaskSecondary,sa_ai::taskmgr::TaskManager::get_task_secondary_port
 0x6819D0,sa-core,tm_get_simplest_active_task,thiscall,,tm:GPtr<u8>,GPtr<u8>,unported,CTaskManager::GetSimplestActiveTask,
-0x681B60,sa-core,tm_set_task_secondary,thiscall,,tm:GPtr<u8>;t:GPtr<u8>;i:i32,,unported,CTaskManager::SetTaskSecondary,sa_ai::taskmgr::task_manager_set_task_secondary
+0x681B60,sa-core,tm_set_task_secondary,thiscall,,tm:GPtr<u8>;t:GPtr<u8>;i:i32,,unported,CTaskManager::SetTaskSecondary,sa_ai::taskmgr::TaskManager::set_task_secondary_port
 0x698710,sa-core,cover_init,cdecl,,,,sa_core::gameinit::cover_init,CCover::Init,
 0x69DB50,sa-core,get_string_length_call,cdecl,,s:GPtr<u8>,u32,unported,CMessages::GetStringLength,
 0x69DB70,sa-core,messages_string_copy,cdecl,,dst:GPtr<u8>;src:GPtr<u8>;len:u32,,unported,CMessages::StringCopy,sa_hud::messages::string_copy

@@ -13,7 +13,7 @@ use crate::common::*;
 use sa_world::bindings::entity_register_reference;
 use crate::bindings::task_complex_ctor;
 use sa_world::bindings::wander_get_wander_task_by_ped_type;
-use crate::bindings::tm_set_task as task_manager_set_task;
+use sa_world::bindings::tm_set_task as task_manager_set_task;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;

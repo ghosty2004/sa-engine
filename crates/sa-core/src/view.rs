@@ -38,6 +38,13 @@ pub trait View: Copy {
         self.ptr().is_null()
     }
 
+    /// The same object as a derived class (the original's `static_cast` down the hierarchy, unchecked: the
+    /// caller knows the class, e.g. from `GetTaskType` or `IsSimple`).
+    #[inline(always)]
+    fn downcast<D: View>(self) -> D {
+        D::from_ptr(self.ptr())
+    }
+
     /// The object `count` places further in an array of this class (wrapping, as the original's pointer
     /// arithmetic).
     #[inline(always)]
@@ -153,6 +160,15 @@ impl<V: View> crate::regconv::RegReturn for Option<V> {
     }
 }
 
+/// A nullable pointer as the view it points to (null: `None`), as `orig!` passes a raw pointer argument to a port
+/// that takes an `Option`.
+impl<V: View, T> From<GPtr<T>> for Option<V> {
+    #[inline(always)]
+    fn from(p: GPtr<T>) -> Option<V> {
+        if p.is_null() { None } else { Some(V::from_ptr(p.cast())) }
+    }
+}
+
 impl<V: View, T> From<Option<V>> for GPtr<T> {
     #[inline(always)]
     fn from(v: Option<V>) -> GPtr<T> {
@@ -215,6 +231,44 @@ impl<T: Value> Field<T> {
     #[inline(always)]
     pub fn update(self, f: impl FnOnce(T) -> T) {
         self.write(f(self.read()))
+    }
+}
+
+/// A flag word where the original loads or stores only the byte that holds the flags it touches (`test byte`,
+/// `or byte`, `and byte`): the same width, named by the word's flags. The flags must lie in one byte.
+impl<F> Field<F>
+where
+    F: Value + bitflags::Flags,
+    F::Bits: Into<u64>,
+{
+    #[inline(always)]
+    fn flag_byte(self, f: F) -> (Field<u8>, u8) {
+        let bits: u64 = f.bits().into();
+        let byte = bits.trailing_zeros() / 8;
+        let mask = bits >> (byte * 8);
+        assert!(mask != 0 && mask <= 0xFF, "flags in more than one byte");
+        (Field::at(self.0.byte_add(byte as isize)), mask as u8)
+    }
+
+    /// Whether any of `f` is set, reading only its byte.
+    #[inline(always)]
+    pub fn byte_intersects(self, f: F) -> bool {
+        let (b, m) = self.flag_byte(f);
+        b.read() & m != 0
+    }
+
+    /// Sets `f`: a read-modify-write of its byte.
+    #[inline(always)]
+    pub fn byte_insert(self, f: F) {
+        let (b, m) = self.flag_byte(f);
+        b.update(|v| v | m)
+    }
+
+    /// Clears `f`: a read-modify-write of its byte.
+    #[inline(always)]
+    pub fn byte_remove(self, f: F) {
+        let (b, m) = self.flag_byte(f);
+        b.update(|v| v & !m)
     }
 }
 

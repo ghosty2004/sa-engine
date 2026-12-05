@@ -9,6 +9,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::climb_test::{AT_EDGE_OFFSET_HORZ, AT_EDGE_OFFSET_VERT};
 
 use sa_core::bindings::atexit as crt_atexit;
 use sa_world::bindings::matrix_dtor;
@@ -422,14 +423,13 @@ pub fn climb_scan_to_grab(ped: GPtr<u8>, pos: GPtr<u8>, angle: GPtr<u8>, surface
     collided
 }
 
-/// The edge point for a stand-up / vault test: `(x - sin(a) [0x8D2F24], y + cos(a) [0x8D2F24], z + [0xC18F78])`
-/// (`ms_fAtEdgeOffsetHorz` / `ms_fAtEdgeOffsetVert`), each stored as f32.
+/// The edge point for a stand-up / vault test: the point moved by the at-edge offsets along the angle and up,
+/// each stored as f32 (the horizontal offset loaded for each axis, as the original does).
 fn edge_point(point: GPtr<u8>, a: f32) -> [f32; 3] {
-    let horz = c(0x8D_2F24);
     [
-        x(rd::<f32>(point, 0)).fsub(x(a).fsin().fmul_m(horz)).to_f32(),
-        x(a).fcos().fmul_m(horz).fadd_m(rd::<f32>(point, 4)).to_f32(),
-        x(c(0xC1_8F78)).fadd_m(rd::<f32>(point, 8)).to_f32(),
+        x(rd::<f32>(point, 0)).fsub(x(a).fsin().fmul_m(AT_EDGE_OFFSET_HORZ.get())).to_f32(),
+        x(a).fcos().fmul_m(AT_EDGE_OFFSET_HORZ.get()).fadd_m(rd::<f32>(point, 4)).to_f32(),
+        x(AT_EDGE_OFFSET_VERT.get()).fadd_m(rd::<f32>(point, 8)).to_f32(),
     ]
 }
 

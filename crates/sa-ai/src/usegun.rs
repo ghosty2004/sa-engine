@@ -52,7 +52,7 @@ use sa_core::bindings::intel_get_task_use_gun as ug_get_task_use_gun;
 use sa_core::bindings::matrix_mul_vec as ug_matrix_mul_vector;
 use sa_core::bindings::ped_is_alive as ug_ped_is_alive;
 use sa_core::bindings::tm_get_simplest_active_task as ug_get_simplest_active_task;
-use crate::bindings::tm_get_task_secondary as ug_task_manager_get_task_secondary;
+use sa_core::bindings::tm_get_task_secondary as ug_task_manager_get_task_secondary;
 use sa_core::bindings::vector_normalise as ug_vector_normalise;
 use sa_stream::bindings::ped_is_player as ug_ped_is_player;
 use sa_world::bindings::get_pad_from_player as ug_player_get_pad;

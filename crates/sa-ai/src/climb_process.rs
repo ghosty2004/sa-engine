@@ -1,362 +1,364 @@
-//! WRITER-CLIMB (batch `climb-3`): `CTaskSimpleClimb::ProcessPed` (0x680DC0), the per-frame climb: the ped is
-//! pulled to the handhold offset of its height, the anim heights advance on the pad's jump input, and the task
-//! finishes (stand-up / vault) or aborts. Ported from the 1.0 US bytes; gta-reversed (`TaskSimpleClimb.cpp`) as a
-//! reading aid (its frame-rate speed fix is NOTSA and not ported). x87 arithmetic follows the original's
-//! instruction order.
-//!
-//! Task fields: +8 finished, +9 change anim, +0xA change position, +0xB force climb, +0xC invalid climb, +0xD
-//! height for the anim, +0xE height for the position, +0x14 handhold heading, +0x18 handhold position, +0x24
-//! climb entity, +0x28 get-to-position counter (word), +0x2C anim.
+//! `CTaskSimpleClimb::ProcessPed`, the per-frame climb: the ped is pulled to the handhold offset of its height,
+//! the anim heights advance on the pad's jump input, and the task finishes (stand-up / vault) or aborts. Ported
+//! from the 1.0 US bytes; gta-reversed (`TaskSimpleClimb.cpp`) as a reading aid (its frame-rate speed fix is
+//! NOTSA and not ported). x87 arithmetic follows the original's instruction order.
 
-use sa_core::mem::GPtr;
+use sa_anim::views::{anim_id, AnimBlendAssociation, AnimFlags};
 use sa_core::abi::HookReg;
+use sa_core::bindings::{matrix_mul_vec, vector_magnitude};
+use sa_core::field::copy3;
+use sa_core::mem::GPtr;
+use sa_core::rdata;
+use sa_core::timer::TIME_STEP;
+use sa_core::view::View;
+use sa_core::views::{EntityFlags, Physical, PhysicalFlags, Vector};
 use sa_core::{hook, orig};
+use sa_math::vector::CVector;
+use sa_stream::bindings::{ped_is_player, simple_transform_update_matrix};
+use sa_world::bindings::{
+    event_group_add, event_sound_quiet_ctor, get_event_global_group, get_pad_from_player, pad_get_exit_vehicle,
+    physical_apply_move_force_5429f0, physical_get_speed, placeable_allocate_matrix, placeable_set_posn,
+    set_orientation, vec_mul_assign, vector_add_assign, vector_div, vector_scale, vector_sub,
+};
+use sa_world::views::{Ped, PedFlags, Vehicle, VehicleKind};
 
+use crate::bindings::{event_sound_quiet_dtor, pad_jump_just_down};
+use crate::climb_test::{
+    AT_EDGE_OFFSET_HORZ, AT_EDGE_OFFSET_VERT, HANGING_OFFSET_HORZ, HANGING_OFFSET_VERT, STAND_UP_OFFSET_HORZ,
+    STAND_UP_OFFSET_VERT, VAULT_OFFSET_HORZ, VAULT_OFFSET_VERT,
+};
 use crate::common::*;
+use crate::views::TaskSimpleClimb;
 
-use crate::bindings::pad_jump_just_down;
-use sa_core::bindings::matrix_mul_vec;
-use sa_core::bindings::vector_magnitude;
-use sa_stream::bindings::ped_is_player;
-use sa_world::bindings::placeable_allocate_matrix;
-use sa_stream::bindings::simple_transform_update_matrix;
-use crate::bindings::event_group_add;
-use sa_world::bindings::event_sound_quiet_ctor;
-use crate::bindings::event_sound_quiet_dtor;
-use sa_world::bindings::get_event_global_group;
-use sa_world::bindings::get_pad_from_player as player_get_pad;
-use sa_world::bindings::pad_get_exit_vehicle;
-use sa_world::bindings::physical_apply_move_force_5429f0 as physical_apply_move_force;
-use sa_world::bindings::physical_get_speed;
-use sa_world::bindings::placeable_set_posn;
-use sa_world::bindings::vec_mul_assign as vector_scale_assign;
-use sa_world::bindings::vector_add_assign;
-use sa_world::bindings::vector_div as vector_div_scalar;
-use sa_world::bindings::vector_scale as scalar_mul_vector;
-use sa_world::bindings::vector_sub;
-use sa_world::bindings::set_orientation as placeable_set_orientation;
+sa_core::globals! {
+    list GLOBALS;
+    /// The vaulting ped's speed when the climb ends: its forward axis times this, plus this down.
+    pub static VAULT_FINISH_FORWARD_SPEED @ 0x8D2F90: f32 = 0.02;
+    pub static VAULT_FINISH_FALL_SPEED @ 0x8D2F8C: f32 = -0.05;
+}
+
 orig! {
-    /// `CTask::MakeAbortable(CPed*, eAbortPriority, const CEvent*)` (vtable slot 0x18)
-    fn task_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: u32, ev: u32) -> u8 = thiscall vslot 0x18 => unported;
-    /// `CTaskSimpleClimb::StartAnim(CPed*)` (0x67DBE0)
-    fn climb_start_anim_c(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x67DBE0 => crate::climb_anim::climb_start_anim;
-    /// `CTaskSimpleClimb::StartSpeech(CPed*)` (0x67A320)
+    /// `CTaskSimpleClimb::StartSpeech(CPed*)`
     fn climb_start_speech(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x67A320 => unported;
-    /// `CTaskSimpleClimb::TestForVault(CPed*, const CVector&, float)` (0x6804D0)
-    fn climb_test_for_vault_c(t: GPtr<u8>, ped: GPtr<u8>, p: GPtr<u8>, a: f32) -> u8 = thiscall 0x6804D0 => crate::climb_scan::climb_test_for_vault;
-    /// `CTaskSimpleClimb::TestForStandUp(CPed*, const CVector&, float)` (0x680570)
-    fn climb_test_for_stand_up_c(t: GPtr<u8>, ped: GPtr<u8>, p: GPtr<u8>, a: f32) -> u8 = thiscall 0x680570 => crate::climb_scan::climb_test_for_stand_up;
-    /// `CPad::GetJump()` (0x540750), `JumpJustDown()` (0x540770), `GetExitVehicle()` (0x5400D0)
+    /// `CTaskSimpleClimb::TestForVault(CPed*, const CVector&, float)`
+    fn climb_test_for_vault(t: GPtr<u8>, ped: GPtr<u8>, p: GPtr<u8>, a: f32) -> u8 = thiscall 0x6804D0 => crate::climb_scan::climb_test_for_vault;
+    /// `CTaskSimpleClimb::TestForStandUp(CPed*, const CVector&, float)`
+    fn climb_test_for_stand_up(t: GPtr<u8>, ped: GPtr<u8>, p: GPtr<u8>, a: f32) -> u8 = thiscall 0x680570 => crate::climb_scan::climb_test_for_stand_up;
+    /// `CPad::GetJump()`
     fn pad_get_jump(pad: GPtr<u8>) -> u8 = thiscall 0x540750 => unported;
 }
 
-/// `CTimer::ms_fTimeStep` (0xB7CB5C)
-const TIME_STEP: usize = 0xB7_CB5C;
+const ENTITY_TYPE_VEHICLE: u8 = 2;
+const ENTITY_TYPE_OBJECT: u8 = 4;
+const ABORT_PRIORITY_URGENT: i32 = 1;
+const CLIMB_HEIGHT_GRAB: i8 = 1;
+const CLIMB_HEIGHT_PULL_UP: i8 = 2;
+const CLIMB_HEIGHT_STAND_UP: i8 = 3;
+const CLIMB_HEIGHT_FINISHED: u8 = 4;
+const CLIMB_HEIGHT_VAULT: i8 = 5;
+const CLIMB_HEIGHT_FINISHED_VAULT: i8 = 6;
+const STUCK_MS: i16 = 1000;
+const STUCK_HANGING_MS: i16 = 500;
+const QUIET_SOUND_VOLUME: f32 = 50.0;
+const FADE_OUT_DELTA: f32 = -8.0;
 
-use sa_core::field::gf as c;
-
-fn buf(v: &mut [u32]) -> GPtr<u8> {
+fn buf<T>(v: &mut [T]) -> GPtr<u8> {
     GPtr::from_raw(v.as_mut_ptr()).cast()
 }
 
-use sa_core::field::copy3;
-
 /// `blend == 1.0` as `test ah, 0x44; jp`: equal only.
-fn blend_is_one(a: GPtr<u8>) -> bool {
-    !x(rd::<f32>(a, 0x18)).fcom(x(c(0x85_8624))).test_parity(0x44)
+fn blend_is_one(anim: AnimBlendAssociation) -> bool {
+    !x(anim.blend_amount().read()).fcom(x(rdata::ONE.get())).test_parity(0x44)
 }
 
-/// Clears the ped's ignored-collision entity (+0x128) when it is the climb entity.
-fn release_ignored(this: GPtr<u8>, ped: GPtr<u8>) {
-    if rd::<u32>(ped, 0x128) == rd::<u32>(this, 0x24) {
-        wr::<u32>(ped, 0x128, 0);
+impl TaskSimpleClimb {
+    /// Clears the ped's ignored-collision entity when it is the climb entity.
+    fn release_ignored(self, ped: Ped) {
+        if ped.entity_ignored_collision().read() == GPtr::<u8>::from(self.climb_entity().read()) {
+            ped.entity_ignored_collision().write(None);
+        }
+    }
+
+    fn abort(self, ped: Ped) {
+        self.make_abortable(ped, ABORT_PRIORITY_URGENT, None);
     }
 }
 
-fn make_abortable(this: GPtr<u8>, ped: GPtr<u8>) {
-    task_make_abortable(this, ped, 1, 0);
-}
-
-/// `bool CTaskSimpleClimb::ProcessPed(CPed* ped)` (0x680DC0, `ret 4`, SEH frame).
-///
-/// Finished (+8): releases the ped's ignored-collision entity, true. No climb entity, an object that is neither
-/// static (+0x1C bit 2 / bit 18) nor collision-force free (+0x40 bit 2), or a train (+0x594 == 6) faster than
-/// 0.1: `MakeAbortable(ped, 1, null)`, true. A vehicle becomes the ped's ignored-collision entity. Without an anim
-/// or on +9: `StartAnim`, `StartSpeech`. The handhold (a physical entity's local position and heading through its
-/// matrix, allocated when missing) and, once the anim with +0xA reaches blend 1, the position height takes the anim
-/// height. With a position height (1 / 2 hanging, 3 / 5 at the edge, 4 stand-up, 6 vault offsets) the target is
-/// `hand + (-sin(a) h, cos(a) h, v)`; a moving physical entity contributes `GetSpeed(target - its position)`. A new
-/// height snaps the ped there with that speed; otherwise the ped is pulled (`|d|^2 < 0.1`: `d / step`; else `d /
-/// 4 / step` capped at 0.2) plus the entity speed: a paused stand anim at height 3 vaults (5) when `TestForVault`
-/// passes, else plays; a slow pull past 1000 ms (500 on the idle anim) marks the climb invalid (+0xC), aborts and
-/// pushes the ped back (`forward * mass * -0.1`). A new height 4 / 6 finishes: in-air / landing flags cleared,
-/// speed `forward * 0.05 - (0, 0, 0.01)` standing (4) or `0.02 forward - (0, 0, 0.05)` not standing (6), the
-/// player's quiet sound event (50), the anim fading at -8, true. At blend 1 the anim heights advance by anim id
-/// (jump: at its end on force / jump, restarting the anim; idle: force, no pad or jump; pull / stand: at the end;
-/// jump-b: at its end; others: at the end on jump-just-down or force). Exit-vehicle aborts; at heights 3 / 5 with
-/// the anim playing a failed `TestForStandUp` aborts; else anim height 3 below position height 3 vaults when
-/// `TestForVault` passes. Rotation +0x558 / +0x55C and the orientation take the handhold heading; false.
-#[hook(addr = 0x680DC0, conv = thiscall, name = "CTaskSimpleClimb::ProcessPed",
-       expect = "6A FF 64 A1 00 00 00 00",
-       route = "L2", hazards = "x87-transcendental,heap-writes,ax-al-return,uninit-locals",
-       recs = "grove-walk",
-       note = "fsin / fcos / fpatan; a position height outside 1..6 reads uninitialised offsets (0 here)")]
-pub fn climb_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    if rd::<u8>(this, 8) != 0 {
-        release_ignored(this, ped);
-        return 1;
-    }
-    let e = rd::<GPtr<u8>>(this, 0x24);
-    if e.is_null() {
-        make_abortable(this, ped);
-        return 1;
-    }
-    let ty = rd::<u8>(e, 0x36) & 7;
-    if ty == 4 {
-        let f = rd::<u32>(e, 0x1C);
-        if f & 4 == 0 && f & 0x4_0000 == 0 && rd::<u8>(e, 0x40) & 4 == 0 {
-            make_abortable(this, ped);
+#[hook]
+impl TaskSimpleClimb {
+    /// Finished: the ped stops ignoring the climb entity. A missing entity, a movable object or a moving train
+    /// aborts. The ped is pulled to the handhold offset of the position height (snapped when the height just
+    /// changed), carried along by a moving entity; a pull that takes too long marks the climb invalid, aborts and
+    /// pushes the ped back. Reaching the stand-up or vault height ends the climb with a step forward (and a
+    /// quiet sound for the player). Otherwise the anim height advances at the anim's end (by its kind, on the
+    /// pad's jump), exit-vehicle aborts, a blocked stand-up aborts, a free vault is taken; the ped faces the
+    /// handhold.
+    #[hook(addr = 0x680DC0, conv = thiscall, name = "CTaskSimpleClimb::ProcessPed",
+           expect = "6A FF 64 A1 00 00 00 00",
+           route = "L2", hazards = "x87-transcendental,heap-writes,ax-al-return,uninit-locals",
+           recs = "grove-walk",
+           note = "fsin / fcos / fpatan; a position height outside 1..6 reads uninitialised offsets (0 here)")]
+    pub fn process_ped(self, ped: Ped) -> u8 {
+        if self.has_finished().read() {
+            self.release_ignored(ped);
             return 1;
         }
-    }
-    if ty == 2 && rd::<u32>(e, 0x594) == 6 {
-        let (vx, vy, vz) = (x(rd::<f32>(e, 0x44)), x(rd::<f32>(e, 0x48)), x(rd::<f32>(e, 0x4C)));
-        let m = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt();
-        if !m.fcom(x(c(0x85_8B1C))).test_any(0x41) {
-            make_abortable(this, ped);
+        let Some(entity) = self.climb_entity().read() else {
+            self.abort(ped);
             return 1;
-        }
-    }
-    if ty == 2 {
-        wr::<GPtr<u8>>(ped, 0x128, e);
-    }
-    if rd::<u32>(this, 0x2C) == 0 || rd::<u8>(this, 9) != 0 {
-        climb_start_anim_c(this, ped);
-        climb_start_speech(this, ped);
-    }
-    // the handhold
-    let mut heading = rd::<f32>(this, 0x14);
-    let mut hand = [rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C), rd::<u32>(this, 0x20)];
-    let e = rd::<GPtr<u8>>(this, 0x24);
-    let ety = rd::<u8>(e, 0x36) & 7;
-    if ety > 1 && ety < 5 {
-        if rd::<u32>(e, 0x14) == 0 {
-            placeable_allocate_matrix(e);
-            simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
-        }
-        let mut out = [0u32; 3];
-        let r = matrix_mul_vec(buf(&mut out), rd::<GPtr<u8>>(e, 0x14), buf(&mut hand));
-        hand = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
-        let e = rd::<GPtr<u8>>(this, 0x24);
-        let m = rd::<GPtr<u8>>(e, 0x14);
-        let h = if m.is_null() {
-            x(rd::<f32>(e, 0x10))
-        } else {
-            x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)))
         };
-        heading = h.fadd_m(heading).to_f32();
-    }
-    let hand_p = buf(&mut hand);
-    let mut new_height = false;
-    if rd::<u8>(this, 0xA) != 0 {
-        let a = rd::<GPtr<u8>>(this, 0x2C);
-        if !a.is_null() && blend_is_one(a) {
+        let kind = entity.info().kind().get();
+        if kind == ENTITY_TYPE_OBJECT {
+            let flags = entity.flags().read();
+            if !flags.contains(EntityFlags::IS_STATIC)
+                && !flags.contains(EntityFlags::IS_STATIC_WAITING_FOR_COLLISION)
+                && !entity.downcast::<Physical>().physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE)
+            {
+                self.abort(ped);
+                return 1;
+            }
+        }
+        if kind == ENTITY_TYPE_VEHICLE && entity.downcast::<Vehicle>().sub_kind().read() == VehicleKind::Train {
+            let speed = entity.downcast::<Physical>().move_speed();
+            let (vx, vy, vz) = (x(speed.x().read()), x(speed.y().read()), x(speed.z().read()));
+            let magnitude = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt();
+            if !magnitude.fcom(x(rdata::POINT_ONE.get())).test_any(0x41) {
+                self.abort(ped);
+                return 1;
+            }
+        }
+        if kind == ENTITY_TYPE_VEHICLE {
+            ped.entity_ignored_collision().write(Some(entity));
+        }
+        if self.anim().read().is_none() || self.has_to_change_animation().read() {
+            self.start_anim(ped);
+            climb_start_speech(self.ptr(), ped.ptr());
+        }
+
+        let mut heading = self.handhold_heading().read();
+        let hold = self.handhold_pos();
+        let mut hand = [hold.x().read(), hold.y().read(), hold.z().read()];
+        let entity = self.climb_entity().get();
+        let entity_kind = entity.info().kind().get();
+        let physical = entity_kind > 1 && entity_kind < 5;
+        if physical {
+            if entity.matrix().read().is_none() {
+                placeable_allocate_matrix(entity.ptr());
+                simple_transform_update_matrix(entity.placement().ptr(), entity.matrix().read().into());
+            }
+            let mut out = [0f32; 3];
+            let moved = Vector::from(matrix_mul_vec(buf(&mut out), entity.matrix().read().into(), buf(&mut hand)));
+            hand = [moved.x().read(), moved.y().read(), moved.z().read()];
+            let holder = self.climb_entity().get();
+            let entity_heading = match holder.matrix().read() {
+                Some(m) => x(m.forward().x().read()).fchs().fpatan(x(m.forward().y().read())),
+                None => x(holder.placement().heading().read()),
+            };
+            heading = entity_heading.fadd_m(heading).to_f32();
+        }
+        let hand_ptr = buf(&mut hand);
+        let mut new_height = false;
+        if self.has_to_change_position().read()
+            && let Some(anim) = self.anim().read()
+            && blend_is_one(anim)
+        {
             new_height = true;
-            wr::<u8>(this, 0xA, 0);
-            wr::<u8>(this, 0xE, rd::<u8>(this, 0xD));
+            self.has_to_change_position().write(false);
+            self.height_for_pos().write(self.height_for_anim().read());
         }
-    }
-    let hp = rd::<i8>(this, 0xE);
-    if hp > 0 {
-        let (horz, vert) = match hp {
-            1 | 2 => (c(0x8D_2F1C), c(0x8D_2F20)),
-            3 | 5 => (c(0x8D_2F24), c(0xC1_8F78)),
-            4 => (c(0x8D_2F28), c(0x8D_2F2C)),
-            6 => (c(0x8D_2F30), c(0xC1_8F7C)),
-            _ => (0.0, 0.0),
-        };
-        let (hx, hy, hz) = (f32::from_bits(hand[0]), f32::from_bits(hand[1]), f32::from_bits(hand[2]));
-        let mut target = [
-            x(hx).fsub(x(heading).fsin().fmul_m(horz)).to_f32(),
-            x(heading).fcos().fmul_m(horz).fadd_m(hy).to_f32(),
-            x(hz).fadd(x(vert)).to_f32(),
-        ];
-        let target_p: GPtr<u8> = GPtr::from_raw(target.as_mut_ptr()).cast();
-        let pm = rd::<GPtr<u8>>(ped, 0x14);
-        let pp = if pm.is_null() { ped.byte_add(4) } else { pm.byte_add(0x30) };
-        let mut speed = [0u32; 3];
-        let dz = x(target[2]).fsub_m(rd::<f32>(pp, 8)).to_f32();
-        let dy = x(target[1]).fsub_m(rd::<f32>(pp, 4)).to_f32();
-        let dx = x(target[0]).fsub_m(rd::<f32>(pp, 0)).to_f32();
-        let mut d = [dx.to_bits(), dy.to_bits(), dz.to_bits()];
-        let sq = x(dx).fmul_m(dx).fadd(x(dy).fmul_m(dy)).fadd(x(dz).fmul_m(dz)).to_f32();
-        let ef = rd::<u32>(e, 0x1C);
-        if ef & 4 == 0 && ef & 0x4_0000 == 0 && ety > 1 && ety < 5 {
-            let em = rd::<GPtr<u8>>(e, 0x14);
-            let ep = if em.is_null() { e.byte_add(4) } else { em.byte_add(0x30) };
-            let mut rel = [0u32; 3];
-            let r = vector_sub(buf(&mut rel), target_p, ep);
-            let (rx, ry, rz) = (rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8));
-            let mut out = [0u32; 3];
-            let s = GPtr::<sa_math::vector::CVector>::cast::<u8>(physical_get_speed(e, GPtr::<u8>::cast::<sa_math::vector::CVector>(buf(&mut out)), sa_math::vector::CVector::new(f32::from_bits(rx), f32::from_bits(ry), f32::from_bits(rz))));
-            speed = [rd::<u32>(s, 0), rd::<u32>(s, 4), rd::<u32>(s, 8)];
-        }
-        let move_speed = ped.byte_add(0x44);
-        if new_height {
-            placeable_set_posn(ped, target_p.cast::<f32>());
-            copy3(move_speed, buf(&mut speed));
-        } else if !x(sq).fcom(x(c(0x85_8B1C))).test_parity(0x05) {
-            // close: settle at the target
-            wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & !1);
-            let mut out = [0u32; 3];
-            let r = vector_div_scalar(buf(&mut out), buf(&mut d), c(TIME_STEP));
-            copy3(move_speed, r);
-            vector_add_assign(move_speed, buf(&mut speed));
-            let a = rd::<GPtr<u8>>(this, 0x2C);
-            if rd::<u8>(a, 0x2E) & 1 == 0 && rd::<u8>(this, 0xD) == 3 {
-                if climb_test_for_vault_c(this, ped, hand_p, heading) != 0 {
-                    wr::<u8>(this, 0xD, 5);
-                    wr::<u8>(this, 9, 1);
-                } else {
-                    let a = rd::<GPtr<u8>>(this, 0x2C);
-                    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
-                }
-            }
-        } else {
-            // far: a quarter of the way per step, capped at 0.2
-            wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & !1);
-            let q = c(0x85_8C84);
-            let mut dq = [
-                x(dx).fmul_m(q).to_f32().to_bits(),
-                x(dy).fmul_m(q).to_f32().to_bits(),
-                x(dz).fmul_m(q).to_f32().to_bits(),
+        let pos_height = self.height_for_pos().read();
+        if pos_height > 0 {
+            let (horz, vert) = match pos_height {
+                CLIMB_HEIGHT_GRAB | CLIMB_HEIGHT_PULL_UP => (HANGING_OFFSET_HORZ.get(), HANGING_OFFSET_VERT.get()),
+                CLIMB_HEIGHT_STAND_UP | CLIMB_HEIGHT_VAULT => (AT_EDGE_OFFSET_HORZ.get(), AT_EDGE_OFFSET_VERT.get()),
+                4 => (STAND_UP_OFFSET_HORZ.get(), STAND_UP_OFFSET_VERT.get()),
+                CLIMB_HEIGHT_FINISHED_VAULT => (VAULT_OFFSET_HORZ.get(), VAULT_OFFSET_VERT.get()),
+                _ => (0.0, 0.0),
+            };
+            let mut target = [
+                x(hand[0]).fsub(x(heading).fsin().fmul_m(horz)).to_f32(),
+                x(heading).fcos().fmul_m(horz).fadd_m(hand[1]).to_f32(),
+                x(hand[2]).fadd(x(vert)).to_f32(),
             ];
-            let mut out = [0u32; 3];
-            let r = vector_div_scalar(buf(&mut out), buf(&mut dq), c(TIME_STEP));
-            copy3(move_speed, r);
-            let mag = X87::from_f64_exact(vector_magnitude(move_speed.cast::<u32>()));
-            let cap = c(0x85_8CC4);
-            if !mag.fcom(x(cap)).test_any(0x41) {
-                vector_scale_assign(move_speed, x(cap).fdiv(mag).to_f32());
+            let target_ptr = buf(&mut target);
+            let ped_pos = ped.position();
+            let mut carried = [0f32; 3];
+            let dz = x(target[2]).fsub_m(ped_pos.z().read()).to_f32();
+            let dy = x(target[1]).fsub_m(ped_pos.y().read()).to_f32();
+            let dx = x(target[0]).fsub_m(ped_pos.x().read()).to_f32();
+            let mut delta = [dx, dy, dz];
+            let distance_sq = x(dx).fmul_m(dx).fadd(x(dy).fmul_m(dy)).fadd(x(dz).fmul_m(dz)).to_f32();
+            let entity_flags = entity.flags().read();
+            if !entity_flags.contains(EntityFlags::IS_STATIC)
+                && !entity_flags.contains(EntityFlags::IS_STATIC_WAITING_FOR_COLLISION)
+                && physical
+            {
+                let mut rel = [0f32; 3];
+                let r = Vector::from(vector_sub(buf(&mut rel), target_ptr, entity.position().ptr()));
+                let point = CVector::new(r.x().read(), r.y().read(), r.z().read());
+                let mut out = [0f32; 3];
+                let s = Vector::from(physical_get_speed(entity.ptr(), buf(&mut out).cast(), point).cast::<u8>());
+                carried = [s.x().read(), s.y().read(), s.z().read()];
             }
-            vector_add_assign(move_speed, buf(&mut speed));
-            let a = rd::<GPtr<u8>>(this, 0x2C);
-            if rd::<u8>(a, 0x2E) & 1 == 0 || rd::<u16>(a, 0x2C) == 0x81 {
-                let step = c(TIME_STEP);
-                let ms = ftol32(x(step).fmul_m(c(0x85_8B38)).fmul_m(c(0x85_8C4C))) as u16;
-                let n = rd::<u16>(this, 0x28).wrapping_add(ms);
-                wr::<u16>(this, 0x28, n);
-                let n = n as i16;
-                if n > 1000 || (rd::<u16>(a, 0x2C) == 0x81 && n > 500) {
-                    wr::<u8>(this, 0xC, 1);
-                    task_make_abortable(this, ped, 1, 0);
-                    let f = x(rd::<f32>(ped, 0x8C)).fmul_m(c(0x85_8EF4)).to_f32();
-                    let mut out = [0u32; 3];
-                    let r = scalar_mul_vector(buf(&mut out), f, rd::<GPtr<u8>>(ped, 0x14).byte_add(0x10));
-                    physical_apply_move_force(ped, sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(r, 0)), f32::from_bits(rd::<u32>(r, 4)), f32::from_bits(rd::<u32>(r, 8))));
+            let move_speed = ped.move_speed();
+            if new_height {
+                placeable_set_posn(ped.ptr(), target_ptr.cast());
+                copy3(move_speed.ptr(), buf(&mut carried));
+            } else if !x(distance_sq).fcom(x(rdata::POINT_ONE.get())).test_parity(0x05) {
+                ped.flags().update(|f| f - PedFlags::IS_STANDING);
+                let mut out = [0f32; 3];
+                let r = vector_div(buf(&mut out), buf(&mut delta), TIME_STEP.get());
+                copy3(move_speed.ptr(), r);
+                vector_add_assign(move_speed.ptr(), buf(&mut carried));
+                let anim = self.anim().get();
+                if !anim.flags().byte_intersects(AnimFlags::IS_PLAYING)
+                    && self.height_for_anim().read() == CLIMB_HEIGHT_STAND_UP
+                {
+                    if climb_test_for_vault(self.ptr(), ped.ptr(), hand_ptr, heading) != 0 {
+                        self.height_for_anim().write(CLIMB_HEIGHT_VAULT);
+                        self.has_to_change_animation().write(true);
+                    } else {
+                        self.anim().get().flags().byte_insert(AnimFlags::IS_PLAYING);
+                    }
+                }
+            } else {
+                ped.flags().update(|f| f - PedFlags::IS_STANDING);
+                let mut quarter = [
+                    x(dx).fmul_m(rdata::QUARTER.get()).to_f32(),
+                    x(dy).fmul_m(rdata::QUARTER.get()).to_f32(),
+                    x(dz).fmul_m(rdata::QUARTER.get()).to_f32(),
+                ];
+                let mut out = [0f32; 3];
+                let r = vector_div(buf(&mut out), buf(&mut quarter), TIME_STEP.get());
+                copy3(move_speed.ptr(), r);
+                let speed = X87::from_f64_exact(vector_magnitude(move_speed.ptr().cast()));
+                if !speed.fcom(x(rdata::POINT_TWO.get())).test_any(0x41) {
+                    vec_mul_assign(move_speed.ptr(), x(rdata::POINT_TWO.get()).fdiv(speed).to_f32());
+                }
+                vector_add_assign(move_speed.ptr(), buf(&mut carried));
+                let anim = self.anim().get();
+                if !anim.flags().byte_intersects(AnimFlags::IS_PLAYING) || anim.anim_id().read() as u32 == anim_id::CLIMB_IDLE {
+                    let step_ms =
+                        ftol32(x(TIME_STEP.get()).fmul_m(rdata::POINT_ZERO_TWO.get()).fmul_m(rdata::THOUSAND.get())) as u16;
+                    let counter = self.get_to_pos_counter().read().wrapping_add(step_ms);
+                    self.get_to_pos_counter().write(counter);
+                    let counter = counter as i16;
+                    if counter > STUCK_MS || (anim.anim_id().read() as u32 == anim_id::CLIMB_IDLE && counter > STUCK_HANGING_MS) {
+                        self.is_invalid_climb().write(true);
+                        self.make_abortable(ped, ABORT_PRIORITY_URGENT, None);
+                        let push = x(ped.mass().read()).fmul_m(rdata::MINUS_POINT_ONE.get()).to_f32();
+                        let mut out = [0f32; 3];
+                        let r = Vector::from(vector_scale(buf(&mut out), push, ped.matrix().get().forward().ptr()));
+                        physical_apply_move_force_5429f0(ped.ptr(), CVector::new(r.x().read(), r.y().read(), r.z().read()));
+                    }
                 }
             }
         }
-    }
-    if new_height && matches!(rd::<u8>(this, 0xE), 4 | 6) {
-        wr::<u8>(this, 8, 1);
-        let mut flags = rd::<u32>(ped, 0x46C) & 0xFFFF_F9FF;
-        wr::<u32>(ped, 0x46C, flags);
-        let fwd = rd::<GPtr<u8>>(ped, 0x14).byte_add(0x10);
-        let ms = ped.byte_add(0x44);
-        if rd::<u8>(this, 0xE) == 6 {
-            let mut out = [0u32; 3];
-            let r = scalar_mul_vector(buf(&mut out), c(0x8D_2F90), fwd);
-            let z = x(c(0x8D_2F8C)).fadd_m(rd::<f32>(r, 8)).to_f32();
-            let (rx, ry) = (rd::<u32>(r, 0), rd::<u32>(r, 4));
-            wr::<u32>(ms, 0, rx);
-            wr::<u32>(ms, 4, ry);
-            wr::<f32>(ms, 8, z);
-            flags = (flags & !1) | 2;
-        } else {
-            let k = c(0x85_8C28);
-            let z = x(rd::<f32>(fwd, 8)).fmul_m(k).fsub_m(c(0x85_8C58)).to_f32();
-            let y = x(rd::<f32>(fwd, 4)).fmul_m(k).to_f32();
-            let xx = x(rd::<f32>(fwd, 0)).fmul_m(k).to_f32();
-            flags |= 3;
-            wr::<f32>(ms, 0, xx);
-            wr::<f32>(ms, 4, y);
-            wr::<f32>(ms, 8, z);
+        if new_height && matches!(self.height_for_pos().read() as u8, CLIMB_HEIGHT_FINISHED | 6) {
+            self.has_finished().write(true);
+            let mut flags = ped.flags().read() - (PedFlags::IS_IN_THE_AIR | PedFlags::IS_LANDING);
+            ped.flags().write(flags);
+            let forward = ped.matrix().get().forward();
+            let move_speed = ped.move_speed();
+            if self.height_for_pos().read() == CLIMB_HEIGHT_FINISHED_VAULT {
+                let mut out = [0f32; 3];
+                let r = Vector::from(vector_scale(buf(&mut out), VAULT_FINISH_FORWARD_SPEED.get(), forward.ptr()));
+                let z = x(VAULT_FINISH_FALL_SPEED.get()).fadd_m(r.z().read()).to_f32();
+                let (rx, ry) = (r.x().read(), r.y().read());
+                move_speed.x().write(rx);
+                move_speed.y().write(ry);
+                move_speed.z().write(z);
+                flags = (flags - PedFlags::IS_STANDING) | PedFlags::WAS_STANDING;
+            } else {
+                let z = x(forward.z().read()).fmul_m(rdata::POINT_ZERO_FIVE.get()).fsub_m(rdata::POINT_ZERO_ONE.get()).to_f32();
+                let y = x(forward.y().read()).fmul_m(rdata::POINT_ZERO_FIVE.get()).to_f32();
+                let x_speed = x(forward.x().read()).fmul_m(rdata::POINT_ZERO_FIVE.get()).to_f32();
+                flags |= PedFlags::IS_STANDING | PedFlags::WAS_STANDING;
+                move_speed.x().write(x_speed);
+                move_speed.y().write(y);
+                move_speed.z().write(z);
+            }
+            ped.flags().write(flags);
+            if ped_is_player(ped.ptr()) != 0 {
+                let mut pos = [0f32; 3];
+                let mut event = [0u32; 16];
+                let event = buf(&mut event);
+                event_sound_quiet_ctor(event, ped.ptr(), QUIET_SOUND_VOLUME, u32::MAX, buf(&mut pos));
+                event_group_add(get_event_global_group(), event, 0);
+                event_sound_quiet_dtor(event);
+            }
+            if let Some(anim) = self.anim().read() {
+                anim.blend_delta().write(FADE_OUT_DELTA);
+            }
+            self.release_ignored(ped);
+            return 1;
         }
-        wr::<u32>(ped, 0x46C, flags);
-        if ped_is_player(ped) != 0 {
-            let mut pos = [0u32; 3];
-            let mut ev = [0u32; 16];
-            let evp = buf(&mut ev);
-            event_sound_quiet_ctor(evp, ped, 50.0, 0xFFFF_FFFF, buf(&mut pos));
-            event_group_add(get_event_global_group(), evp, 0);
-            event_sound_quiet_dtor(evp);
-        }
-        let a = rd::<GPtr<u8>>(this, 0x2C);
-        if !a.is_null() {
-            wr::<u32>(a, 0x1C, 0xC100_0000);
-        }
-        release_ignored(this, ped);
-        return 1;
-    }
-    let pad = if ped_is_player(ped) != 0 { player_get_pad(ped) } else { GPtr::NULL };
-    let a = rd::<GPtr<u8>>(this, 0x2C);
-    if !a.is_null() && blend_is_one(a) {
-        let total = || x(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
-        let at_end = || !total().fcom(x(rd::<f32>(a, 0x20))).test_parity(0x44);
-        let past_end = || !total().fcom(x(rd::<f32>(a, 0x28)).fadd_m(rd::<f32>(a, 0x20))).test_parity(0x41);
-        let advance = || {
-            wr::<u8>(this, 0xD, rd::<u8>(this, 0xD).wrapping_add(1));
-            wr::<u8>(this, 9, 1);
-        };
-        match i32::from(rd::<i16>(a, 0x2C)) - 0x80 {
-            0 => {
-                if past_end() {
-                    if rd::<u8>(this, 0xB) != 0 || (!pad.is_null() && pad_get_jump(pad) != 0) {
+        let pad = if ped_is_player(ped.ptr()) != 0 { get_pad_from_player(ped.ptr()) } else { GPtr::NULL };
+        let anim = self.anim().read();
+        if let Some(anim) = anim
+            && blend_is_one(anim)
+        {
+            let total = || x(anim.hierarchy().get().total_time().read());
+            let at_end = || !total().fcom(x(anim.current_time().read())).test_parity(0x44);
+            let past_end = || !total().fcom(x(anim.time_step().read()).fadd_m(anim.current_time().read())).test_parity(0x41);
+            let advance = || {
+                self.height_for_anim().update(|h| h.wrapping_add(1));
+                self.has_to_change_animation().write(true);
+            };
+            match anim.anim_id().read() as i32 as u32 {
+                anim_id::CLIMB_JUMP => {
+                    if past_end() {
+                        if self.has_to_force_climb().read() || (!pad.is_null() && pad_get_jump(pad) != 0) {
+                            advance();
+                        }
+                        self.start_anim(ped);
+                    }
+                }
+                anim_id::CLIMB_IDLE => {
+                    if self.has_to_force_climb().read() || pad.is_null() || pad_get_jump(pad) != 0 {
                         advance();
                     }
-                    climb_start_anim_c(this, ped);
                 }
-            }
-            1 => {
-                if rd::<u8>(this, 0xB) != 0 || pad.is_null() || pad_get_jump(pad) != 0 {
-                    advance();
+                anim_id::CLIMB_PULL | anim_id::CLIMB_STAND => {
+                    if at_end() {
+                        advance();
+                    }
                 }
-            }
-            2 | 3 => {
-                if at_end() {
-                    advance();
+                anim_id::CLIMB_JUMP_B => {
+                    if past_end() {
+                        advance();
+                    }
                 }
-            }
-            5 => {
-                if past_end() {
-                    advance();
-                }
-            }
-            _ => {
-                if at_end() && ((!pad.is_null() && pad_jump_just_down(pad) != 0) || rd::<u8>(this, 0xB) != 0) {
-                    advance();
+                _ => {
+                    if at_end() && ((!pad.is_null() && pad_jump_just_down(pad) != 0) || self.has_to_force_climb().read()) {
+                        advance();
+                    }
                 }
             }
         }
-    }
-    if !pad.is_null() && pad_get_exit_vehicle(pad) != 0 {
-        make_abortable(this, ped);
-    } else {
-        let hp = rd::<i8>(this, 0xE);
-        let a = rd::<GPtr<u8>>(this, 0x2C);
-        if (hp == 3 || hp == 5) && !a.is_null() && rd::<u8>(a, 0x2E) & 1 != 0 {
-            if climb_test_for_stand_up_c(this, ped, hand_p, heading) == 0 {
-                make_abortable(this, ped);
+        if !pad.is_null() && pad_get_exit_vehicle(pad) != 0 {
+            self.abort(ped);
+        } else {
+            let pos_height = self.height_for_pos().read();
+            let anim = self.anim().read();
+            if (pos_height == CLIMB_HEIGHT_STAND_UP || pos_height == CLIMB_HEIGHT_VAULT)
+                && anim.is_some_and(|a| a.flags().byte_intersects(AnimFlags::IS_PLAYING))
+            {
+                if climb_test_for_stand_up(self.ptr(), ped.ptr(), hand_ptr, heading) == 0 {
+                    self.abort(ped);
+                }
+            } else if self.height_for_anim().read() == CLIMB_HEIGHT_STAND_UP
+                && pos_height < CLIMB_HEIGHT_STAND_UP
+                && climb_test_for_vault(self.ptr(), ped.ptr(), hand_ptr, heading) != 0
+            {
+                self.height_for_anim().write(CLIMB_HEIGHT_VAULT);
             }
-        } else if rd::<u8>(this, 0xD) == 3 && hp < 3 && climb_test_for_vault_c(this, ped, hand_p, heading) != 0 {
-            wr::<u8>(this, 0xD, 5);
         }
+        ped.aiming_rotation().write(heading);
+        ped.current_rotation().write(heading);
+        set_orientation(ped.ptr(), 0.0, 0.0, heading);
+        0
     }
-    wr::<f32>(ped, 0x55C, heading);
-    wr::<f32>(ped, 0x558, heading);
-    placeable_set_orientation(ped, 0.0, 0.0, heading);
-    0
 }
 
-pub const HOOKS: &[HookReg] = &[HOOK_CLIMB_PROCESS_PED];
+pub const HOOKS: &[HookReg] = &[HOOK_TASK_SIMPLE_CLIMB_PROCESS_PED];

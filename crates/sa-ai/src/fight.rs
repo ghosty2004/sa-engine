@@ -36,7 +36,7 @@ use sa_core::bindings::intel_get_task_use_gun as ped_intelligence_get_task_use_g
 use sa_core::bindings::matrix_mul_vec;
 use sa_stream::bindings::streaming_request_model;
 use sa_core::bindings::tm_get_simplest_active_task as task_manager_get_simplest_active_task;
-use crate::bindings::tm_get_task_secondary as task_manager_get_task_secondary;
+use sa_core::bindings::tm_get_task_secondary as task_manager_get_task_secondary;
 use sa_anim::bindings::anim_add_block_ref;
 use sa_stream::bindings::anim_remove_block_ref;
 use sa_stream::bindings::get_anim_group_name as anim_get_anim_group_name;

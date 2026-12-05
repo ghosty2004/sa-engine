@@ -45,6 +45,14 @@ sa_core::globals! {
     pub static ANIM_ASSOC_GROUPS @ 0xB4EA34: GPtr<u8> = GPtr::NULL;
     /// `CAnimManager::ms_AnimCache` (the list heads and the link array pointer at +0x30)
     pub static ANIM_CACHE_LIST @ 0xB5EB20: [u32; 13] = [0; 13];
+    /// `CAnimManager::ms_aAnimBlocks`, 180 `CAnimBlock`s ([`anim_blocks`])
+    pub static ANIM_BLOCK_TABLE @ 0xB5D4A0: [u32; 0x5A0] = [0; 0x5A0];
+}
+
+/// `CAnimManager::ms_aAnimBlocks` as its 180 blocks.
+#[inline(always)]
+pub fn anim_blocks() -> sa_core::view::Array<crate::views::AnimBlock, 180> {
+    ANIM_BLOCK_TABLE.place()
 }
 
 pub use sa_core::bindings::load_anim_file;
@@ -847,3 +855,18 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_READ_ANIM_ASSOCIATION_DEFINITIONS,
     HOOK_INITIALISE,
 ];
+
+/// `CAnimManager::ms_aAnimAssocGroups[group]`, through the table's pointer.
+#[inline(always)]
+pub fn assoc_group(group: i32) -> crate::views::AnimBlendAssocGroup {
+    ANIM_ASSOC_GROUPS.get().byte_add(group as isize * 0x14).into()
+}
+
+impl crate::views::AnimBlock {
+    /// The block's index in `ms_aAnimBlocks`, as the original computes it from the address (`sar 5`).
+    #[inline(always)]
+    pub fn index(self) -> i32 {
+        use sa_core::view::View;
+        (self.ptr().addr() as u32).wrapping_sub(ANIM_BLOCK_TABLE.ptr().addr() as u32) as i32 >> 5
+    }
+}

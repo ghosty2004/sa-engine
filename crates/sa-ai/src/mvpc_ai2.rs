@@ -22,7 +22,7 @@ use crate::bindings::acquaintance_get;
 use crate::bindings::acquaintance_ped_ctor as event_acquaintance_ped_ctor;
 use crate::bindings::can_ped_target_ped;
 use crate::bindings::decision_maker_types_get_instance;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_ped_flag as ped_type_get_ped_flag;
 use crate::bindings::group_intelligence_add_event as pgi_add_event;
 use sa_world::bindings::la_riots_active_here;

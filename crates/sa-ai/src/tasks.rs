@@ -62,7 +62,7 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::are_friends as ped_intelligence_are_friends;
 use sa_world::bindings::compute_target_door_to_exit as car_enter_exit_compute_target_door_to_exit;
 use sa_world::bindings::crt_printf as crt_debug_printf;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor;
 use sa_world::bindings::event_group_event_dtor;
 use sa_world::bindings::get_pad_from_player as player_get_pad_from_player;
@@ -210,12 +210,6 @@ pub fn be_in_couple_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
 #[hook(addr = 0x4211B0, conv = thiscall, name = "CTaskComplex::MakeAbortable", expect = "8B 49 08 8B 01")]
 pub fn task_complex_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
     v_make_abortable(rd::<GPtr<u8>>(this, 8), ped, priority, event)
-}
-
-/// `CTaskManager::GetTaskSecondary(int32)` (0x681810): `m_aSecondaryTasks[i]` (+0x14 + 4i).
-#[hook(addr = 0x681810, conv = thiscall, name = "CTaskManager::GetTaskSecondary", expect = "8B 44 24 04 8B 44 81 14")]
-pub fn task_manager_get_task_secondary(this: GPtr<u8>, i: i32) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, (i as isize).wrapping_mul(4).wrapping_add(0x14))
 }
 
 /// `CTaskSimpleAnim::FinishRunAnimCB(CAnimBlendAssociation*, void* task)` (0x61A8A0, cdecl): sets bit 0 of
@@ -1345,33 +1339,6 @@ pub fn wander_standard_set_next_min_scan_time(this: GPtr<u8>, ped: GPtr<u8>) {
     wr::<u32>(t, 0x34, g::<u32>(0xB7CB84).read().wrapping_add(0x186A0));
 }
 
-/// `CTaskManager::FindActiveTaskByType(int32 type)` (0x681740): walks the chain (`GetSubTask`) of the first
-/// non-null primary task only (slots 0..5), then, if nothing matched, the chains of the six secondary tasks
-/// (+0x14..); returns the first task whose `GetTaskType()` equals `type`, else null. After a match the
-/// original still calls `GetSubTask` once on the matched task before leaving the chain (kept).
-#[hook(addr = 0x681740, conv = thiscall, name = "CTaskManager::FindActiveTaskByType", expect = "53 56 57 33 DB")]
-pub fn task_manager_find_active_task_by_type(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
-    let mut found = GPtr::<u8>::NULL;
-    let walk = |mut t: GPtr<u8>, found: &mut GPtr<u8>| {
-        while !t.is_null() && found.is_null() {
-            if v_get_task_type(t) == ty {
-                *found = t;
-            }
-            t = v_get_sub_task(t);
-        }
-    };
-    if let Some(i) = (0..5).find(|&i| !rd::<GPtr<u8>>(this, i * 4).is_null()) {
-        walk(rd::<GPtr<u8>>(this, i * 4), &mut found);
-        if !found.is_null() {
-            return found;
-        }
-    }
-    for j in 0..6 {
-        walk(rd::<GPtr<u8>>(this, 0x14 + j * 4), &mut found);
-    }
-    found
-}
-
 /// `CTaskSimpleStandStill::Clone` (0x635CF0): a 0x20-byte task with the inlined constructor: `CTaskSimple`
 /// base, +8 = duration, vtable 0x86DD2C, timer (+0xC, +0x10, bytes +0x14/+0x15) cleared, bytes +0x18/+0x19
 /// and +0x1C copied; null when the pool is full.
@@ -2037,7 +2004,6 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_EVASIVE_STEP_CREATE_FIRST_SUB_TASK,
     HOOK_BE_IN_COUPLE_CREATE_FIRST_SUB_TASK,
     HOOK_TASK_COMPLEX_MAKE_ABORTABLE,
-    HOOK_TASK_MANAGER_GET_TASK_SECONDARY,
     HOOK_TASK_SIMPLE_ANIM_FINISH_RUN_ANIM_CB,
     HOOK_CAR_DRIVE_WANDER_CREATE_SUB_TASK_CANNOT_GET_IN_CAR,
     HOOK_TASK_CATEGORIES_IS_FOLLOW_PED_TASK,
@@ -2112,7 +2078,6 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_EVASIVE_STEP_COMPLEX_CTOR,
     HOOK_BE_IN_COUPLE_CTOR,
     HOOK_WANDER_STANDARD_SET_NEXT_MIN_SCAN_TIME,
-    HOOK_TASK_MANAGER_FIND_ACTIVE_TASK_BY_TYPE,
     HOOK_STAND_STILL_CLONE,
     HOOK_RUN_NAMED_ANIM_CLONE,
     HOOK_RUN_NAMED_ANIM_START_ANIM,

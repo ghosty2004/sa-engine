@@ -17,7 +17,7 @@ use sa_core::bindings::ped_is_alive;
 use sa_core::bindings::tm_get_simplest_active_task;
 use sa_core::bindings::vector_difference;
 use sa_core::bindings::vector_dot_product;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::vector_magnitude_sqr;
 use crate::bindings::approx_equal;
 use crate::bindings::walk_into_ped_ctor;

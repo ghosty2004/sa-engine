@@ -901,7 +901,7 @@ use sa_world::bindings::entity_register_reference;
 use sa_core::bindings::ped_is_alive;
 use sa_stream::bindings::anim_remove_block_ref as remove_anim_block_ref;
 use crate::bindings::task_simple_dtor;
-use crate::bindings::tm_find_active_task_by_type as task_manager_find_active_task_by_type;
+use sa_world::bindings::tm_find_active_task_by_type as task_manager_find_active_task_by_type;
 use crate::bindings::entity_scanner_scan as entity_scanner_scan_in_range;
 
 /// `(missed by ghidra: cat7-call)` (0x6822B0; the body continues through the straight protection stub

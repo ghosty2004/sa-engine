@@ -15,7 +15,7 @@ use crate::bindings::intel_get_move_state_from_go_to_task;
 use crate::bindings::task_is_go_to_task;
 use sa_core::bindings::tm_get_simplest_active_task;
 use sa_world::bindings::entity_get_col_model;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::vector_magnitude_sqr as vector_squared_magnitude;
 use crate::bindings::event_walk_into_vehicle_ctor;
 use sa_core::bindings::vector_from_multiply;

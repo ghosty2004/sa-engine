@@ -22,7 +22,7 @@ use sa_core::bindings::general_get_radian_angle_between_points;
 use sa_core::bindings::general_limit_radian_angle;
 use sa_core::bindings::vector_normalise;
 use sa_stream::bindings::ped_is_player;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_get_event_of_type;
 use sa_world::bindings::get_task_climb as intel_get_task_climb;
 use sa_world::bindings::get_task_jet_pack as intel_get_task_jet_pack;

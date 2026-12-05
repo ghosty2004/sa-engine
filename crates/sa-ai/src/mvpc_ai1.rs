@@ -37,15 +37,15 @@ use sa_core::bindings::find_player_ped;
 use sa_rwcore::bindings::rp_atomic_destroy;
 use sa_core::bindings::rw_frame_destroy;
 use crate::bindings::task_new as task_new_o;
-use crate::bindings::tm_get_task_secondary;
-use crate::bindings::tm_set_task_secondary;
+use sa_core::bindings::tm_get_task_secondary;
+use sa_core::bindings::tm_set_task_secondary;
 use sa_stream::bindings::anim_remove_block_ref as remove_anim_block_ref;
 use crate::bindings::compute_response_task_type_group as editable_compute_response_task_type_group;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use crate::bindings::facial_set_request;
 use crate::bindings::membership_is_member;
 use crate::bindings::ped_groups_get_peds_group as get_peds_group;
-use crate::bindings::tm_set_task;
+use sa_world::bindings::tm_set_task;
 use sa_core::bindings::mem_free_align as free_align;
 orig! {
     /// `CEventHandler::ComputeVehicleCollisionResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BD6A0, `ret 0xC`)
@@ -165,7 +165,7 @@ orig! {
     /// `CEventHandler::ComputeDontJoinGroupResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BC1D0, `ret 0xC`)
     fn r_dont_join_group(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BC1D0 => unported;
     /// `CTaskManager::ClearTaskEventResponse` (0x681BD0)
-    fn tm_clear_task_event_response(tm: GPtr<u8>) = thiscall 0x681BD0 => crate::taskmgr::task_manager_clear_task_event_response;
+    fn tm_clear_task_event_response(tm: GPtr<u8>) = thiscall 0x681BD0 => crate::views::TaskManager::clear_task_event_response_port;
     /// `CEvent::GetEventType` (vtable +4)
     fn v_get_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
     /// `CEvent` vtable +0x24 (`HasEditableResponse`, AL)
@@ -177,9 +177,9 @@ orig! {
     /// `CTaskComplexStuckInAir::CTaskComplexStuckInAir` (0x67BA40)
     fn stuck_in_air_ctor(t: u32) -> u32 = thiscall 0x67BA40 => crate::gen_ctors::g_ctask_complex_stuck_in_air_67ba40;
     /// `CPedIntelligence::AddTaskEventResponseTemp(CTask*, bool)` (0x600DE0, `ret 8`)
-    fn intel_add_task_event_response_temp(i: GPtr<u8>, t: GPtr<u8>, b: u32) = thiscall 0x600DE0 => crate::intel::intel_add_task_event_response_temp;
+    fn intel_add_task_event_response_temp(i: GPtr<u8>, t: GPtr<u8>, b: u32) = thiscall 0x600DE0 => crate::views::PedIntelligence::add_task_event_response_temp_port;
     /// `CPedIntelligence::AddTaskEventResponseNonTemp(CTask*, bool)` (0x600E00, `ret 8`)
-    fn intel_add_task_event_response_non_temp(i: GPtr<u8>, t: GPtr<u8>, b: u32) = thiscall 0x600E00 => crate::intel::intel_add_task_event_response_non_temp;
+    fn intel_add_task_event_response_non_temp(i: GPtr<u8>, t: GPtr<u8>, b: u32) = thiscall 0x600E00 => crate::views::PedIntelligence::add_task_event_response_non_temp_port;
     /// `CPedScriptedTaskRecord::GetRecordAssociatedWithEvent(CEvent*)` (0x608580, cdecl)
     fn record_associated_with_event(e: u32) -> GPtr<u8> = cdecl 0x608580 => crate::small::scripted_task_record_get_record_associated_with_event;
     /// `CPedScriptedTaskRecordData::AssociateWithEvent(CEvent*)` (0x608500, `ret 4`)

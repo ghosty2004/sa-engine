@@ -75,7 +75,7 @@ orig! {
 
 orig! {
     /// `CEventGroup::Add-` (0x4AB420)
-    pub fn event_group_add(g: GPtr<u8>, e: GPtr<u8>, b: u8) -> GPtr<u8> = thiscall 0x4AB420 => crate::group::event_group_add;
+    pub fn event_group_add(this: crate::views::EventGroup, event: crate::views::Event, valid: u8) -> Option<crate::views::Event> = thiscall 0x4AB420 => crate::views::EventGroup::add_port;
 }
 
 orig! {
@@ -1535,22 +1535,22 @@ orig! {
 
 orig! {
     /// `CTaskManager::FindActiveTaskByType` (0x681740)
-    pub fn tm_find_active_task_by_type(tm: GPtr<u8>, ty: i32) -> GPtr<u8> = thiscall 0x681740 => crate::tasks::task_manager_find_active_task_by_type;
+    pub fn tm_find_active_task_by_type(this: crate::views::TaskManager, ty: i32) -> Option<crate::views::Task> = thiscall 0x681740 => crate::views::TaskManager::find_active_task_by_type_port;
 }
 
 orig! {
     /// `CTaskManager::GetTaskSecondary` (0x681810)
-    pub fn tm_get_task_secondary(tm: GPtr<u8>, i: i32) -> GPtr<u8> = thiscall 0x681810 => crate::tasks::task_manager_get_task_secondary;
+    pub fn tm_get_task_secondary(this: crate::views::TaskManager, slot: i32) -> Option<crate::views::Task> = thiscall 0x681810 => crate::views::TaskManager::get_task_secondary_port;
 }
 
 orig! {
     /// `CTaskManager::SetTask` (0x681AF0)
-    pub fn tm_set_task(tm: GPtr<u8>, t: GPtr<u8>, slot: i32, b: u8) = thiscall 0x681AF0 => crate::taskmgr::task_manager_set_task;
+    pub fn tm_set_task(this: crate::views::TaskManager, task: GPtr<u8>, slot: i32, _unused: u8) = thiscall 0x681AF0 => crate::views::TaskManager::set_task_port;
 }
 
 orig! {
     /// `CTaskManager::SetTaskSecondary` (0x681B60)
-    pub fn tm_set_task_secondary(tm: GPtr<u8>, t: GPtr<u8>, i: i32) = thiscall 0x681B60 => crate::taskmgr::task_manager_set_task_secondary;
+    pub fn tm_set_task_secondary(this: crate::views::TaskManager, task: GPtr<u8>, slot: i32) = thiscall 0x681B60 => crate::views::TaskManager::set_task_secondary_port;
 }
 
 orig! {

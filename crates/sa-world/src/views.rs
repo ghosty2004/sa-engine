@@ -6,6 +6,225 @@ use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
 use sa_core::views::{Entity, EntityInfo, Matrix, MatrixLink, Physical, Placeable, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
+
+sa_core::view!(pub struct Weapon, size 0x1c);
+
+impl Weapon {
+    #[inline(always)]
+    pub fn weapon_type(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn state(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn ammo_in_clip(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn total_ammo(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn time_for_next_shot_ms(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_first_person_weapon_mode_selected(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn dont_place_in_hand(self) -> Field<bool> {
+        self.field(0x15)
+    }
+
+    #[inline(always)]
+    pub fn fx_system(self) -> Field<GPtr<u8>> {
+        self.field(0x18)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct WeaponInfoFlags: u32 {
+        const CAN_AIM = 1 << 0;
+        const AIM_WITH_ARM = 1 << 1;
+        const B1ST_PERSON = 1 << 2;
+        const ONLY_FREE_AIM = 1 << 3;
+        const MOVE_AIM = 1 << 4;
+        const MOVE_FIRE = 1 << 5;
+        const THROW = 1 << 8;
+        const HEAVY = 1 << 9;
+        const CONTINUOS_FIRE = 1 << 10;
+        const TWIN_PISTOL = 1 << 11;
+        const RELOAD = 1 << 12;
+        const CROUCH_FIRE = 1 << 13;
+        const RELOAD2_START = 1 << 14;
+        const LONG_RELOAD = 1 << 15;
+        const SLOWDOWN = 1 << 16;
+        const RAND_SPEED = 1 << 17;
+        const EXPANDS = 1 << 18;
+        const RANGE_INCREASES_OVER_TIME = 1 << 19;
+    }
+}
+sa_core::flags_value!(WeaponInfoFlags);
+
+sa_core::view!(pub struct WeaponInfo, size 0x70);
+
+impl WeaponInfo {
+    #[inline(always)]
+    pub fn weapon_fire(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn target_range(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn weapon_range(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn model_id1(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn model_id2(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn slot(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<WeaponInfoFlags> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn anim_group(self) -> Field<[u8; 4]> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn ammo_clip(self) -> Field<u16> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn damage(self) -> Field<u16> {
+        self.field(0x22)
+    }
+
+    #[inline(always)]
+    pub fn fire_offset(self) -> Vector {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn skill_level(self) -> Field<i32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn req_stat_level(self) -> Field<u32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn accuracy(self) -> Field<f32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn move_speed(self) -> Field<f32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn anim_loop_start(self) -> Field<f32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn anim_loop_end(self) -> Field<f32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn anim_loop_fire(self) -> Field<f32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn anim_loop2_start(self) -> Field<f32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn anim_loop2_end(self) -> Field<f32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn anim_loop2_fire(self) -> Field<f32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn breakout_time(self) -> Field<f32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Field<f32> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn lifespan(self) -> Field<f32> {
+        self.field(0x64)
+    }
+
+    #[inline(always)]
+    pub fn spread(self) -> Field<f32> {
+        self.field(0x68)
+    }
+
+    #[inline(always)]
+    pub fn aim_offset_index(self) -> Field<u16> {
+        self.field(0x6c)
+    }
+
+    #[inline(always)]
+    pub fn base_combo(self) -> Field<u8> {
+        self.field(0x6e)
+    }
+
+    #[inline(always)]
+    pub fn num_combos(self) -> Field<u8> {
+        self.field(0x6f)
+    }
+}
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -225,7 +444,7 @@ impl Ped {
     }
 
     #[inline(always)]
-    pub fn anim_group(self) -> Field<[u8; 4]> {
+    pub fn anim_group(self) -> Field<u32> {
         self.field(0x4d4)
     }
 
@@ -405,7 +624,7 @@ impl Ped {
     }
 
     #[inline(always)]
-    pub fn weapons(self) -> Array<Field<[u8; 28]>, 13> {
+    pub fn weapons(self) -> Array<Weapon, 13> {
         self.field(0x5a0)
     }
 
@@ -425,7 +644,7 @@ impl Ped {
     }
 
     #[inline(always)]
-    pub fn active_weapon_slot(self) -> Field<u8> {
+    pub fn active_weapon_slot(self) -> Field<i8> {
         self.field(0x718)
     }
 

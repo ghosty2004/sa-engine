@@ -56,7 +56,7 @@ use crate::bindings::get_nearest_car_passenger_door;
 use sa_core::bindings::general_get_radian_angle_between_points;
 use sa_core::bindings::general_limit_radian_angle;
 use sa_anim::bindings::ik_abort_look_at;
-use crate::bindings::tm_get_task_secondary;
+use sa_core::bindings::tm_get_task_secondary;
 use sa_world::bindings::anim_blend_animation;
 use sa_world::bindings::car_enter_exit_compute_passenger_index_from_car_door as compute_passenger_index_from_car_door;
 use sa_world::bindings::car_enter_exit_get_position_to_open_car_door as get_position_to_open_car_door;

@@ -23,7 +23,7 @@ use sa_anim::bindings::assoc_set_finish_callback;
 use crate::bindings::death_dtor as event_death_dtor;
 use crate::bindings::simple_die_ctor;
 use sa_stream::bindings::ped_is_player;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::intel_clear_tasks;
 use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::ped_set_ped_state;

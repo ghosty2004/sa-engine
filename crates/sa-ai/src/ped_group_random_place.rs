@@ -20,7 +20,7 @@ use sa_world::bindings::choose_gang_occupation as population_choose_gang_occupat
 use sa_world::bindings::membership_add_follower;
 use sa_world::bindings::ped_groups_add_group;
 use sa_pop::bindings::population_remove_ped;
-use crate::bindings::tm_set_task;
+use sa_world::bindings::tm_set_task;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 use crate::bindings::group_intel_set_default_task_allocator;
 use sa_core::bindings::general_get_radian_angle_between_points;

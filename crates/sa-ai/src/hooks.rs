@@ -255,6 +255,11 @@ pub const MODULES: &[&[HookReg]] = &[
 /// Every module's globals (initial values checked against the exe image by a test).
 pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::misc::GLOBALS,
+    crate::intel::GLOBALS,
+    crate::be_hit::GLOBALS,
+    crate::climb_test::GLOBALS,
+    crate::climb_camera::GLOBALS,
+    crate::climb_process::GLOBALS,
     crate::conversation::GLOBALS,
     crate::collscan::GLOBALS,
 ];

@@ -63,7 +63,7 @@ use sa_world::bindings::event_acquaintance_ped_dtor as acquaintance_dtor;
 use sa_world::bindings::event_damage_affects_ped as damage_affects_ped;
 use sa_world::bindings::event_damage_ctor as damage_ctor;
 use sa_world::bindings::event_damage_dtor as damage_dtor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use crate::bindings::event_sound_quiet_dtor as sound_quiet_dtor;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::get_ped_flag as ped_type_get_ped_flag;

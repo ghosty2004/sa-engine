@@ -43,11 +43,11 @@ use sa_core::bindings::ped_is_alive;
 use sa_core::bindings::rw_matrix_update;
 use sa_core::bindings::tm_get_active_task;
 use sa_core::bindings::tm_get_simplest_active_task;
-use crate::bindings::tm_get_task_secondary;
-use crate::bindings::tm_set_task_secondary;
+use sa_core::bindings::tm_get_task_secondary;
+use sa_core::bindings::tm_set_task_secondary;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::eg_flush;
-use crate::bindings::event_group_add as eg_add;
+use sa_world::bindings::event_group_add as eg_add;
 use sa_world::bindings::event_script_command_ctor as script_command_ctor;
 use sa_world::bindings::event_script_command_dtor as script_command_dtor;
 use sa_world::bindings::fx_system_set_matrix;
@@ -60,7 +60,7 @@ use sa_world::bindings::player_on_foot_ctor;
 use sa_world::bindings::simple_car_drive_ctor as car_drive_ctor;
 use sa_world::bindings::simple_transform_update_rw_matrix;
 use sa_world::bindings::stand_still_ctor;
-use crate::bindings::tm_set_task;
+use sa_world::bindings::tm_set_task;
 use sa_world::bindings::wander_get_wander_task_by_ped_type as wander_task_by_ped_type;
 use crate::bindings::car_drive_timed_ctor;
 use sa_core::bindings::get_anim_hierarchy_from_skin_clump;
@@ -1009,7 +1009,7 @@ pub fn scripted_task_record_process_port() {
             wr::<u32>(r, 0x10, 2);
             continue;
         }
-        if crate::taskmgr::task_manager_has_task_secondary(intel.byte_add(4), GPtr::from_addr(task as usize)) != 0 {
+        if crate::taskmgr::has_task_secondary(intel.byte_add(4).into(), GPtr::<u8>::from_addr(task as usize).into()) != 0 {
             wr::<u32>(r, 0x10, 6);
         } else {
             task_record_data_flush(r);

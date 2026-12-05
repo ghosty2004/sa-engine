@@ -36,7 +36,7 @@ use sa_stream::bindings::find_player_wanted;
 use sa_world::bindings::arrest_ped_ctor;
 use sa_world::bindings::ctor_48df30 as task_1a5_ctor;
 use sa_world::bindings::cull_zones_no_police;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::stand_still_ctor;
 use sa_world::bindings::vector_magnitude_sqr;
 use sa_world::bindings::wanted_remove_cop as wanted_remove_pursuit_cop;

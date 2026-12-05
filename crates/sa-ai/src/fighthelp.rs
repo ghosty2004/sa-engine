@@ -89,7 +89,7 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::placeable_allocate_matrix;
 use sa_stream::bindings::simple_transform_update_matrix;
 use sa_world::bindings::entity_get_bound_centre;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use crate::bindings::event_sound_quiet_dtor;
 use sa_world::bindings::find_objects_in_range as world_find_objects_in_range;
 use sa_world::bindings::get_event_global_group;

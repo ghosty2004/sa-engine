@@ -81,7 +81,7 @@ use sa_world::bindings::damage_calc_compute_damage_response as calc_compute_dama
 use sa_world::bindings::damage_calc_dtor as calc_dtor;
 use sa_world::bindings::event_damage_affects_ped as damage_affects_ped;
 use sa_world::bindings::event_damage_dtor as damage_dtor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::fx_add_particle as fx_system_add_particle;
 use sa_world::bindings::fx_kill as fx_system_kill;
 use sa_world::bindings::fx_play_and_kill as fx_system_play_and_kill;

@@ -15,7 +15,7 @@ use crate::bindings::bbox_centre_uncached;
 use crate::bindings::bbox_corners_uncached;
 use crate::bindings::car_drive_dtor_63ca40 as task_complex_car_drive_dtor;
 use sa_world::bindings::entity_clean_up_old_reference;
-use crate::bindings::tm_get_task_secondary as task_manager_get_task_secondary;
+use sa_core::bindings::tm_get_task_secondary as task_manager_get_task_secondary;
 use sa_core::bindings::vector_normalise;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::event_acquaintance_ped_dtor;

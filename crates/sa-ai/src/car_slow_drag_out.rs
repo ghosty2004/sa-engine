@@ -56,7 +56,7 @@ use sa_world::bindings::wander_get_wander_task_by_ped_type;
 use crate::bindings::say_jacking_o;
 use crate::bindings::slow_drag_ped_out_compute_anim_id as slow_drag_ped_out_compute_anim_id_o;
 use sa_core::bindings::car_set_ped_out_ctor;
-use crate::bindings::tm_set_task as task_manager_set_task;
+use sa_world::bindings::tm_set_task as task_manager_set_task;
 use sa_core::bindings::crt_new as operator_new;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18)

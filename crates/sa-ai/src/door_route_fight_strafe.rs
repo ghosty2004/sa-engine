@@ -24,7 +24,7 @@ use sa_input::bindings::get_pad as pad_get_pad;
 use crate::bindings::task_new as task_new_o;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::area_codes_ctor as event_area_codes_ctor;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_event_global_group;
 use crate::bindings::bbox_planes as geom_compute_entity_bbox_planes;
 use crate::bindings::compute_entity_hit_side as geom_compute_entity_hit_side;

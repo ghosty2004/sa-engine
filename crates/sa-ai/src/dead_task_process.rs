@@ -33,7 +33,7 @@ use sa_core::bindings::find_player_ped;
 use sa_core::bindings::get_weapon_info as weapon_info_get;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::accident_manager_get_instance;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::get_water_level_no_waves as water_get_water_level_no_waves;
 use crate::bindings::localisation_blood;

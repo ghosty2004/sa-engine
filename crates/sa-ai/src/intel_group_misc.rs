@@ -25,14 +25,14 @@ use crate::bindings::membership_remove_member;
 use crate::bindings::pgi_flush;
 use sa_world::bindings::entity_clean_up_old_reference;
 use sa_stream::bindings::ped_is_player;
-use crate::bindings::event_group_add;
+use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_script_command_dtor;
 use sa_world::bindings::get_ped_flag as ped_type_get_ped_flag;
 use sa_world::bindings::group_intel_set_script_command_task as pgi_set_script_command_task;
 use sa_world::bindings::intel_find_task_by_type;
 use crate::bindings::ped_groups_get_peds_group as groups_get_peds_group;
-use crate::bindings::tm_find_active_task_by_type;
-use crate::bindings::tm_set_task;
+use sa_world::bindings::tm_find_active_task_by_type;
+use sa_world::bindings::tm_set_task;
 use sa_world::bindings::event_script_command_ctor;
 orig! {
     /// Virtual slot +0 (scalar deleting destructor, `ret 4`).
