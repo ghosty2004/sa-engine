@@ -4,6 +4,7 @@
 use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::GPtr;
+use sa_core::view::Field;
 
 use super::common::{g, rd, wr};
 use crate::views::{Ped, PedFlags};
@@ -37,6 +38,21 @@ pub const SECTORS: usize = 0xB7D0B8;
 pub const REPEAT_SECTORS: usize = 0xB992B8;
 /// `CWorld::ms_aLodPtrLists` (`CPtrListSingleLink[30][30]`)
 pub const LOD_PTR_LISTS: usize = 0xB99EB8;
+
+/// `CWorld::Players[i]`'s ped and money, for the ports below sa-ped (whose `PlayerInfo` is the view of the
+/// whole slot).
+pub fn player_ped(i: usize) -> Field<Option<Ped>> {
+    Field::at(PLAYER_SLOTS.ptr().cast::<u8>().byte_add((i * PLAYER_INFO_SIZE) as isize))
+}
+
+pub fn player_money(i: usize) -> Field<i32> {
+    Field::at(PLAYER_SLOTS.ptr().cast::<u8>().byte_add((i * PLAYER_INFO_SIZE) as isize + 0xB8))
+}
+
+/// `&CWorld::Players[i]`, the `this` of the `CPlayerInfo` methods.
+pub fn player_info(i: usize) -> GPtr<u8> {
+    PLAYER_SLOTS.ptr().cast::<u8>().byte_add((i * PLAYER_INFO_SIZE) as isize)
+}
 
 pub fn in_vehicle(ped: impl Into<Ped>) -> bool {
     ped.into().flags().read().contains(PedFlags::IN_VEHICLE)

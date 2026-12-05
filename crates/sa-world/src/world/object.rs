@@ -1,55 +1,110 @@
 //! CObject / CDummyObject / CHandObject / CCutsceneObject / CObjectData / pool new-delete leaves
 //! (PORT-WORLD-2, helper A). Ported from the 1.0 US bytes (gta-reversed `Object.cpp`,
 //! `CutsceneObject.cpp` as reading aids).
-//!
-//! `CObject` (pool slot 0x19C, the size of `CCutsceneObject`): `CEntity` +0x1C flags (bit 8
-//! `bIsBIGBuilding`, bit 28 `bLightObject`), `CPhysical` +0x40 physical flags (bit 5, bit 29
-//! `bRenderScorched`, bit 30), +0xB0 the entry-info list `IsObjectPointerValid` tests, +0x13C object
-//! type (`eObjectType`), +0x140 object flags (bit 9 `bCanBeTargetted`), +0x14A ref model index,
-//! +0x158 door start angle, +0x16A remap txd, +0x16C remap texture.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::GPtr;
+use sa_core::game::{SCENE_WORLD, THE_PATHS};
+use sa_core::mem::{GPtr, Global};
+use sa_core::pool::OBJECT_POOL as OBJECT_POOL_PTR;
+use sa_core::rdata::{self, F32_0};
+use sa_core::view::{Array, Field, Place, View};
+use sa_core::views::{Entity, EntityFlags, Matrix, PhysicalFlags, Vector};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_stream::modelinfo::model_indices::{
+    MI_BUOY, MI_CRANETROLLEY, MI_DOUBLESTREETLIGHTS, MI_FIRE_HYDRANT, MI_MAGNOCRANE, MI_MLAMPPOST,
+    MI_QUARRYCRANE_ARM, MI_SAMSITE, MI_SAMSITE2, MI_SINGLESTREETLIGHTS1, MI_SINGLESTREETLIGHTS2,
+    MI_SINGLESTREETLIGHTS3, MI_TRAFFICLIGHTS_MIAMI, MI_TRAFFICLIGHTS_TWOVERTICAL, MI_TRAFFICLIGHTS_VEGAS,
+    MI_TRAINCROSSING, MI_TRAINCROSSING1, ModelIndex,
+};
+use sa_stream::shared::{model_infos, IPL_POOL};
+use sa_stream::views::{BaseModelInfo, IplDef};
 
-use super::common::{g, rd, wr, x};
+use super::common::{object_pool, x, ANIM_BLEND_CLUMP_OFFSET, SCRIPTS_FOR_BRAINS, WATER_CREATURE_MANAGER};
 use super::entity::{
     deactivate_directional, matrix_heading, pool_index, remove_lights_affecting_object, set_ambient_colours,
-    MODEL_INFO_PTRS, OBJECT_POOL,
+    OBJECT_POOL,
+};
+use crate::views::{
+    ColModel, ColModelFlags, ColPoint, CutsceneObject, DummyObject, HandObject, Object, ObjectData, ObjectFlags,
+    ObjectType, Rope,
 };
 
 sa_core::globals! {
     list GLOBALS;
+    /// `CRopes::ms_aRopes`
+    pub static ROPES @ 0xB768B8: [u8; 8 * 0x328] = [0; 8 * 0x328];
+    /// `CWorld::ms_listObjectsWithControlCode` (the list head)
+    pub static OBJECTS_WITH_CONTROL_CODE @ 0xB9ACCC: GPtr<u8> = GPtr::NULL;
+    /// `CObjectData::ms_aObjectInfo` (entry 0 is the default)
+    pub static OBJECT_INFOS @ 0xBB4A90: [u8; 160 * 0x50] = [0; 160 * 0x50];
+    /// `CObject::nNoTempObjects`
+    pub static NO_TEMP_OBJECTS @ 0xBB4A70: u16 = 0;
+    /// The keys of [`CAR_PIPE_MODEL_NAMES`], computed on first use
+    pub static CAR_PIPE_MODEL_KEYS @ 0xBC4040: [u32; 6] = [0; 6];
+    /// Whether [`CAR_PIPE_MODEL_KEYS`] holds the keys yet
+    pub static CAR_PIPE_MODEL_KEYS_DONE @ 0xBC4058: u8 = 0;
+    /// The names of the cutscene models that are cars (their atomics get the car pipe)
+    pub static CAR_PIPE_MODEL_NAMES @ 0x8D0F68: [u32; 6] = [0x868AFC, 0x868AF0, 0x868AE4, 0x868AD8, 0x868AC8, 0x868ABC];
 }
 
 /// `CObject` pool slot size
 const OBJECT_SLOT: i32 = 0x19C;
-/// `Scene.m_pRpWorld`
-const SCENE_WORLD: usize = 0xC17038;
-/// 0x859948: -1000.0
-const FM1000: f32 = -1000.0;
-/// 0x858B50: 0.0
-const F0: f32 = 0.0;
-/// 0x8595F0: 1.25; 0x858F34: 0.75; 0x858C20: 0.9
-const F1_25: f32 = 1.25;
-const F0_75: f32 = 0.75;
-const F0_9: f32 = f32::from_bits(0x3F66_6666);
-/// `CRopes::ms_aRopes` (`CRope[8]`, 0x328 each): +0x318 carried entity, +0x31C height
-const ROPES: usize = 0xB768B8;
-/// `CWorld::ms_listObjectsWithControlCode` (`CPtrListDoubleLink` head)
-const CONTROL_CODE_LIST: usize = 0xB9ACCC;
-/// `CObjectData::ms_aObjectInfo` (0x50 each; slot 0 is the default)
-const OBJECT_INFO: usize = 0xBB4A90;
-/// 0x863C08: 99999.0; 0x858C98: 0.8
-const F99999: f32 = 99999.0;
-const F0_8: f32 = f32::from_bits(0x3F4C_CCCD);
-/// 0x858CC4: 0.2
-const F0_2: f32 = f32::from_bits(0x3E4C_CCCD);
-/// `ClumpOffset`: the anim blend clump plugin's offset in `RpClump`
-const CLUMP_ANIM_OFFSET: usize = 0xB5F878;
-/// `ModelIndices::MI_FIRE_HYDRANT`
-const MI_FIRE_HYDRANT: usize = 0x8CD594;
+const OBJECT_VTABLE: u32 = 0x866F60;
+const DUMMY_OBJECT_VTABLE: u32 = 0x866E78;
+/// The door start angle of a door that has none yet.
+const DOOR_ANGLE_UNSET: Global<f32> = rdata::F32_MINUS_1000;
+/// The height range and uprightness of an object to take cover behind.
+const COVER_MAX_HEIGHT: Global<f32> = rdata::F32_1_25;
+const COVER_MIN_HEIGHT: Global<f32> = rdata::F32_0_75;
+const COVER_MIN_UP_Z: Global<f32> = rdata::F32_0_9;
+/// Object data with at least this mass makes the object immovable.
+const IMMOVABLE_MASS: Global<f32> = rdata::F32_99998;
+/// The centre of mass height of special response 8, of the bounding box's bottom.
+const SWINGING_CENTRE_OF_MASS_SCALE: Global<f32> = rdata::F32_0_8;
+/// The centre of mass height of special types 1 / 2, of the bounding box's height.
+const LOW_CENTRE_OF_MASS_SCALE: Global<f32> = rdata::F32_0_2;
+/// The half extent of the path links a train crossing lights around itself.
+const TRAIN_CROSSING_LIGHTS_RANGE: Global<f32> = rdata::F32_12;
+/// `eModelInfoSpecialType` / `ModelInfoType` values the ports test.
+const SPECIAL_TYPE_GLASS_TYPE_1: u16 = 1;
+const SPECIAL_TYPE_GLASS_TYPE_2: u16 = 2;
+const SPECIAL_TYPE_TAG: u16 = 11;
+const MODEL_INFO_TYPE_TIME: u8 = 4;
+const ENTITY_TYPE_OBJECT: u8 = 4;
+/// `eObjectData` special collision responses.
+const COL_RESPONSE_SWINGING_DOOR: u8 = 6;
+const COL_RESPONSE_SLIDING_DOOR: u8 = 7;
+const COL_RESPONSE_SWINGING: u8 = 8;
+const COL_RESPONSE_INFINITE_MASS_NO_GRAVITY: u8 = 9;
+/// The streamed scripts' model indices start here.
+const STREAMED_SCRIPT_MODEL_BASE: i32 = 0x6676;
+/// The object flags `CObject::Init` keeps.
+const KEPT_ON_INIT: ObjectFlags = ObjectFlags::CAN_BE_ATTACHED_TO_MAGNET
+    .union(ObjectFlags::FADING_IN2)
+    .union(ObjectFlags::B0X08000000)
+    .union(ObjectFlags::B0X10000000)
+    .union(ObjectFlags::B0X20000000)
+    .union(ObjectFlags::B0X40000000)
+    .union(ObjectFlags::B0X80000000);
+/// Both bits of [`Object::script_brain_status`].
+const SCRIPT_BRAIN_BITS: ObjectFlags = ObjectFlags::from_bits_retain(0x30_0000);
+/// The models `CObject::Init` marks as lamp posts.
+const LAMP_POST_MODELS: [ModelIndex; 8] = [
+    MI_TRAFFICLIGHTS_MIAMI,
+    MI_MLAMPPOST,
+    MI_SINGLESTREETLIGHTS1,
+    MI_SINGLESTREETLIGHTS2,
+    MI_SINGLESTREETLIGHTS3,
+    MI_DOUBLESTREETLIGHTS,
+    MI_TRAFFICLIGHTS_TWOVERTICAL,
+    MI_TRAFFICLIGHTS_VEGAS,
+];
+/// The models `CObject::Init` puts on the control-code list (besides the garage doors).
+const CONTROL_CODE_MODELS: [ModelIndex; 7] =
+    [MI_SAMSITE, MI_SAMSITE2, MI_TRAINCROSSING, MI_TRAINCROSSING1, MI_MAGNOCRANE, MI_CRANETROLLEY, MI_QUARRYCRANE_ARM];
+/// The car pipe callback `SetupCarPipeAtomicsForClump` runs on every atomic.
+const SET_CAR_PIPE_CB: u32 = 0x5B1A90;
 
 pub use crate::bindings::clear_blip_for_entity as radar_clear_blip_for_entity;
 pub use crate::bindings::entity_attach_to_rw_object;
@@ -90,12 +145,8 @@ pub use sa_stream::bindings::is_cbpc_pipeline_attached;
 orig! {
     /// `CColStore::RemoveRef(int32)` (0x4107D0)
     pub fn col_store_remove_ref(i: i32) = cdecl 0x4107D0 => unported;
-    /// `CObject::RemoveFromControlCodeList()` (0x59F450)
-    pub fn remove_from_control_code_list_call(o: GPtr<u8>) = thiscall 0x59F450 => remove_from_control_code_list;
     /// `CColStore::AddRef(int32)` (0x4107A0)
     pub fn col_store_add_ref(i: i32) = cdecl 0x4107A0 => unported;
-    /// `CObject::CObject(CDummyObject*)` (0x5A1DF0)
-    pub fn object_ctor_dummy(o: GPtr<u8>, d: GPtr<u8>) -> GPtr<u8> = thiscall 0x5A1DF0 => unported;
     /// `WaterCreatureManager_c::TryToFreeUpWaterCreatures(int32)` (0x6E40E0)
     pub fn water_creatures_try_to_free_up(m: GPtr<u8>, n: i32) = thiscall 0x6E40E0 => unported;
     /// `CRopes::FindPickupHeight(CEntity*)` (0x556760, ST0)
@@ -104,14 +155,8 @@ orig! {
     pub fn entity_vdelete(e: GPtr<u8>, flag: i32) = thiscall vslot 0x0 => unported;
     /// `CEntity::SetIsStatic(bool)` (vtable slot 0x10)
     pub fn entity_vset_is_static(e: GPtr<u8>, v: u8) = thiscall vslot 0x10 => unported;
-    /// `CObject::Init()` (0x59F840)
-    pub fn object_init(o: GPtr<u8>) = thiscall 0x59F840 => unported;
     /// `CObject::Explode()` (0x5A1340)
     pub fn object_explode(o: GPtr<u8>) = thiscall 0x5A1340 => crate::world::object_sam_site::object_explode;
-    /// `CObject::~CObject` (0x59F660)
-    pub fn object_dtor(o: GPtr<u8>) = thiscall 0x59F660 => unported;
-    /// `CObject::ResetDoorAngle()` (0x59F4B0)
-    pub fn object_reset_door_angle(o: GPtr<u8>) = thiscall 0x59F4B0 => unported;
     /// `CPool<CObject>::CreateAtRef(int32 handle)` (0x59F610)
     pub fn object_pool_create_at_ref(pool: GPtr<u8>, handle: i32) = thiscall 0x59F610 => unported;
     /// `CBaseModelInfo::AsAtomicModelInfoPtr` (vtable slot 4)
@@ -122,376 +167,45 @@ orig! {
     pub fn object_pool_new(pool: GPtr<u8>) -> GPtr<u8> = thiscall 0x5A1C20 => unported;
 }
 
-/// `CObject::operator new(uint32)` (0x5A1EE0): `ms_pObjectPool->New()` (tail jump, size ignored).
-#[hook(addr = 0x5A1EE0, conv = cdecl, name = "new", expect = "8B 0D 9C 44 B7 00")]
-pub fn object_new(_size: u32) -> GPtr<u8> {
-    object_pool_new(g::<GPtr<u8>>(OBJECT_POOL).read())
-}
-
-/// `CObject::operator delete(void*)` (0x5A1F20): `ms_pObjectPool->Delete`.
-#[hook(addr = 0x5A1F20, conv = cdecl, name = "delete", expect = "8B 4C 24 04 56")]
-pub fn object_delete(p: GPtr<u8>) {
-    super::entity::pool_delete(g::<GPtr<u8>>(OBJECT_POOL).read(), p, OBJECT_SLOT);
-}
-
-/// `CObject::CanBeDeleted` (0x59F120): false for object types 2, 4, 5, 6 (jump table at 0x59F13C).
-#[hook(addr = 0x59F120, conv = thiscall, name = "CObject::CanBeDeleted", expect = "0F B6 81 3C 01 00 00", this = "CObject")]
-pub fn can_be_deleted(this: GPtr<u8>) -> u8 {
-    u8::from(!matches!(rd::<u8>(this, 0x13C), 2 | 4 | 5 | 6))
-}
-
-/// `CObject::SetIsStatic(bool)` (0x5A0760, `ret 4`): `bIsStatic`; when cleared on an object with
-/// physical flag bit 5 whose door start angle is below -1000, the angle becomes the current heading.
-/// Always clears physical flag bit 30.
-#[hook(addr = 0x5A0760, conv = thiscall, name = "CObject::SetIsStatic", expect = "8A 44 24 04 0F B6 D0", this = "CObject")]
-pub fn set_is_static(this: GPtr<u8>, v: u8) {
-    let f = rd::<u32>(this, 0x1C);
-    wr::<u32>(this, 0x1C, f ^ (((u32::from(v) << 2) ^ f) & 4));
-    // fcomp -1000; test ah,5; jp: only Less goes on
-    if v == 0 && rd::<u8>(this, 0x40) & 0x20 != 0 && !x(rd(this, 0x158)).fcom(x(FM1000)).test_parity(0x05) {
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        let h = if m.is_null() { x(rd(this, 0x10)) } else { matrix_heading(m) };
-        wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xBFFF_FFFF);
-        wr::<f32>(this, 0x158, h.to_f32());
-        return;
-    }
-    wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xBFFF_FFFF);
-}
-
-/// `CObject::SetupLighting` (0x554FA0): scorched objects replace the world lights (0.18) and return
-/// true; `bLightObject` ones activate the directional light and return
-/// `CRenderer::SetupLightingForEntity`; else false.
-#[hook(addr = 0x554FA0, conv = thiscall, name = "CObject::SetupLighting", expect = "56 8B F1 F7 46 40 00 00 00 20", this = "CObject")]
-pub fn setup_lighting(this: GPtr<u8>) -> u8 {
-    if rd::<u32>(this, 0x40) & 0x2000_0000 != 0 {
-        world_replace_normal_lights_with_scorched(g::<GPtr<u8>>(SCENE_WORLD).read(), f32::from_bits(0x3E38_51EC));
-        return 1;
-    }
-    if rd::<u32>(this, 0x1C) & 0x1000_0000 != 0 {
-        activate_directional();
-        return setup_lighting_for_entity(this) as u8;
-    }
-    0
-}
-
-/// `CCutsceneObject::SetupLighting` (0x553F40): `ActivateDirectional()` then
-/// `CRenderer::SetupLightingForEntity(this)`.
-#[hook(addr = 0x553F40, conv = thiscall, name = "CCutsceneObject::SetupLighting", expect = "56 8B F1 E8 38 1D 1E 00", this = "CCutsceneObject")]
-pub fn cutscene_setup_lighting(this: GPtr<u8>) -> u8 {
-    activate_directional();
-    setup_lighting_for_entity(this) as u8
-}
-
-/// `CObject::RefModelInfo(int32)` (0x59F330, `ret 4`): stores the index (int16) and adds a reference
-/// to that model info.
-#[hook(addr = 0x59F330, conv = thiscall, name = "CObject::RefModelInfo", expect = "8B 44 24 04 66 89 81 4A 01 00 00", this = "CObject")]
-pub fn ref_model_info(this: GPtr<u8>, idx: i32) {
-    wr::<u16>(this, 0x14A, idx as u16);
-    model_info_add_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(idx).read()));
-}
-
-/// `CObject::SetRemapTexture(RwTexture*, int16 txd)` (0x59F350, `ret 8`): the whole argument dword is
-/// compared with -1 (original) before `CTxdStore::AddRef`.
-#[hook(addr = 0x59F350, conv = thiscall, name = "CObject::SetRemapTexture", expect = "8B 44 24 04 89 81 6C 01 00 00", this = "CObject")]
-pub fn set_remap_texture(this: GPtr<u8>, tex: GPtr<u8>, txd: i32) {
-    wr::<GPtr<u8>>(this, 0x16C, tex);
-    wr::<u16>(this, 0x16A, txd as u16);
-    if txd != -1 {
-        txd_store_add_ref(txd);
-    }
-}
-
-/// `CObject::CanBeTargetted` (0x59F320): object flag bit 9.
-#[hook(addr = 0x59F320, conv = thiscall, name = "CObject::CanBeTargetted", expect = "8B 81 40 01 00 00", this = "CObject")]
-pub fn can_be_targetted(this: GPtr<u8>) -> u8 {
-    ((rd::<u32>(this, 0x140) >> 9) & 1) as u8
-}
-
-/// `CObject::SetObjectTargettable(bool)` (0x59F300, `ret 4`): object flag bit 9.
-#[hook(addr = 0x59F300, conv = thiscall, name = "CObject::SetObjectTargettable", expect = "0F B6 44 24 04", this = "CObject")]
-pub fn set_object_targettable(this: GPtr<u8>, v: u8) {
-    let f = rd::<u32>(this, 0x140);
-    wr::<u32>(this, 0x140, f ^ (((u32::from(v) << 9) ^ f) & 0x200));
-}
-
-/// `CObject::IsObjectPointerValid_NotInWorld(CObject*)` (0x5A2B90, cdecl): slot in range and used
-/// (no null test).
-#[hook(addr = 0x5A2B90, conv = cdecl, name = "CObject::IsObjectPointerValid_NotInWorld", expect = "8B 4C 24 04 56")]
-pub fn is_object_pointer_valid_not_in_world(p: GPtr<u8>) -> u8 {
-    let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
-    let i = pool_index(pool, p, OBJECT_SLOT);
-    if i < 0 || i >= rd::<i32>(pool, 8) {
-        return 0;
-    }
-    !(rd::<GPtr<u8>>(pool, 4).wrapping_index(i).read() >> 7) & 1
-}
-
-/// `CObject::IsObjectPointerValid(CObject*)` (0x5A2C20, cdecl): slot in range and used, and
-/// `bIsBIGBuilding` or a non-null +0xB0.
-#[hook(addr = 0x5A2C20, conv = cdecl, name = "CObject::IsObjectPointerValid", expect = "56 8B 35 9C 44 B7 00")]
-pub fn is_object_pointer_valid(p: GPtr<u8>) -> u8 {
-    let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
-    let i = pool_index(pool, p, OBJECT_SLOT);
-    if i < 0 || i >= rd::<i32>(pool, 8) || (rd::<GPtr<u8>>(pool, 4).wrapping_index(i).read() as i8) < 0 {
-        return 0;
-    }
-    if rd::<u32>(p, 0x1C) & 0x100 != 0 {
-        return 1;
-    }
-    u8::from(rd::<u32>(p, 0xB0) != 0)
-}
-
-/// `CObject::SetMatrixForTrainCrossing(CMatrix*, float angle)` (0x59F200, cdecl): `r = (0,0,1) x
-/// right`; forward = `r * cos + (0*sin, 0*sin, sin)` (x87 order and f32 temporaries kept); up =
-/// `right x forward`.
-#[hook(addr = 0x59F200, conv = cdecl, name = "CObject::SetMatrixForTrainCrossing", expect = "83 EC 3C 56 8B 74 24 44")]
-pub fn set_matrix_for_train_crossing(m: GPtr<u8>, angle: f32) {
-    let mut up = [0.0f32, 0.0, 1.0];
-    let mut r = [0.0f32; 3];
-    let mut v = [0.0f32; 3];
-    let mut w = [0.0f32; 3];
-    let upp = GPtr::from_raw(up.as_mut_ptr()).cast::<u8>();
-    let rp = GPtr::from_raw(r.as_mut_ptr()).cast::<u8>();
-    let vp = GPtr::from_raw(v.as_mut_ptr()).cast::<u8>();
-    let wp = GPtr::from_raw(w.as_mut_ptr()).cast::<u8>();
-    cross_product(rp, upp, m);
-    let c = x(angle).fcos();
-    let rx = x(rd(rp, 0)).fmul(c).to_f32();
-    let ry = x(rd(rp, 4)).fmul(c).to_f32();
-    let crz = c.fmul_m(rd(rp, 8));
-    let s = x(angle).fsin();
-    let zs = x(F0).fmul(s);
-    let zs32 = zs.to_f32();
-    let s32 = s.to_f32();
-    wr::<f32>(vp, 0, x(zs32).fadd_m(rx).to_f32());
-    wr::<f32>(vp, 4, zs.fadd_m(ry).to_f32());
-    wr::<f32>(vp, 8, x(s32).fadd(crz).to_f32());
-    cross_product(wp, m, vp);
-    for k in [0, 4, 8] {
-        wr::<u32>(m, 0x20 + k, rd::<u32>(wp, k));
-    }
-    for k in [0, 4, 8] {
-        wr::<u32>(m, 0x10 + k, rd::<u32>(vp, k));
-    }
-}
-
-/// `CObject::SetRelatedDummy(CDummyObject*)` (0x59F160, `ret 4`): stores it (+0x170) and tail-calls
-/// `dummy->RegisterReference(&m_pRelatedDummy)`.
-#[hook(addr = 0x59F160, conv = thiscall, name = "CObject::SetRelatedDummy", expect = "8D 81 70 01 00 00", this = "CObject")]
-pub fn set_related_dummy(this: GPtr<u8>, dummy: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x170, dummy);
-    super::entity::register_reference(dummy, this.byte_add(0x170));
-}
-
-/// `CObject::RemoveLighting(bool reset)` (0x553E10, `ret 4`): when set, point lights removed (unless
-/// scorched), ambient colours, directional light off.
-#[hook(addr = 0x553E10, conv = thiscall, name = "CObject::RemoveLighting", expect = "8A 44 24 04 84 C0", this = "CObject")]
-pub fn remove_lighting(this: GPtr<u8>, reset: u8) {
-    if reset == 0 {
-        return;
-    }
-    if rd::<u32>(this, 0x40) & 0x2000_0000 == 0 {
-        remove_lights_affecting_object();
-    }
-    set_ambient_colours();
-    deactivate_directional();
-}
-
-/// `CCutsceneObject::RemoveLighting(bool)` (0x5533F0, `ret 4`; the argument is not tested): point
-/// lights removed (unless scorched), ambient colours, directional light off.
-#[hook(addr = 0x5533F0, conv = thiscall, name = "CCutsceneObject::RemoveLighting", expect = "F7 41 40 00 00 00 20", this = "CCutsceneObject")]
-pub fn cutscene_remove_lighting(this: GPtr<u8>, _reset: u8) {
-    if rd::<u32>(this, 0x40) & 0x2000_0000 == 0 {
-        remove_lights_affecting_object();
-    }
-    set_ambient_colours();
-    deactivate_directional();
-}
-
-/// `CObject::TryToExplode` (0x59F2D0): when the object info (+0x160) causes an explosion (+0x1F) and
-/// `bHasExploded` (flag 0x40 at +0x140) is clear: sets it, `Explode()`, true.
-#[hook(addr = 0x59F2D0, conv = thiscall, name = "CObject::TryToExplode", expect = "8B 81 60 01 00 00", this = "CObject")]
-pub fn try_to_explode(this: GPtr<u8>) -> u8 {
-    if rd::<u8>(rd::<GPtr<u8>>(this, 0x160), 0x1F) == 0 {
-        return 0;
-    }
-    let f = rd::<u32>(this, 0x140);
-    if f & 0x40 != 0 {
-        return 0;
-    }
-    wr::<u32>(this, 0x140, f | 0x40);
-    object_explode(this);
-    1
-}
-
-/// `CObject::AddToControlCodeList` (0x59F400): a new double-link node for `this` (+0x138) at the head
-/// of `CWorld::ms_listObjectsWithControlCode` (0xB9ACCC). Returns the node.
-#[hook(addr = 0x59F400, conv = thiscall, name = "CObject::AddToControlCodeList", expect = "56 6A 0C 8B F1", this = "CObject")]
-pub fn add_to_control_code_list(this: GPtr<u8>) -> GPtr<u8> {
-    let n = super::entity::double_node_new(0xC);
-    if !n.is_null() {
-        wr::<GPtr<u8>>(n, 0, this);
-    }
-    wr::<GPtr<u8>>(this, 0x138, n);
-    super::entity::link_double_head(g(CONTROL_CODE_LIST), n);
-    n
-}
-
-/// `CObject::RemoveFromControlCodeList` (0x59F450): unlinks and frees the node (+0x138), then clears it.
-#[hook(addr = 0x59F450, conv = thiscall, name = "CObject::RemoveFromControlCodeList", expect = "56 8B F1 8B 86 38 01 00 00", this = "CObject")]
-pub fn remove_from_control_code_list(this: GPtr<u8>) {
-    let n = rd::<GPtr<u8>>(this, 0x138);
-    if n.is_null() {
-        return;
-    }
-    super::entity::unlink_double(g(CONTROL_CODE_LIST), n);
-    super::entity::double_node_delete(rd(this, 0x138));
-    wr::<u32>(this, 0x138, 0);
-}
-
-/// `CObject` scalar deleting destructor (0x5A2BD0, `ret 4`): `~CObject`, then the object pool slot.
-#[hook(addr = 0x5A2BD0, conv = thiscall, name = "CObject::`scalar deleting destructor'", expect = "56 57 8B F9 E8 87 CA FF FF", this = "CObject")]
-pub fn object_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
-    object_dtor(this);
-    super::entity::scalar_delete(this, flags, OBJECT_POOL, OBJECT_SLOT)
-}
-
-/// `CHandObject::~CHandObject` (0x59F000, `jmp ~CObject`; non-HOODLUM jump, expect + 1 byte).
-#[hook(addr = 0x59F000, conv = thiscall, name = "thunk_FUN_0059f660", expect = "E9 5B 06 00 00 90", this = "CHandObject")]
-pub fn hand_object_dtor(this: GPtr<u8>) {
-    object_dtor(this);
-}
-
-/// `CHandObject` scalar deleting destructor (0x59EFE0, `ret 4`).
-#[hook(addr = 0x59EFE0, conv = thiscall, name = "CHandObject::`scalar deleting destructor'", expect = "56 8B F1 E8 18 00 00 00", this = "CHandObject")]
-pub fn hand_object_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
-    hand_object_dtor(this);
-    if flags & 1 != 0 {
-        object_delete(this);
-    }
-    this
-}
-
-/// `CDummyObject::~CDummyObject` (0x59EAB0): vtable 0x866E78, then `CDummy::~CDummy`.
-#[hook(addr = 0x59EAB0, conv = thiscall, name = "CDummyObject::~CDummyObject", expect = "C7 01 78 6E 86 00", this = "CDummyObject")]
-pub fn dummy_object_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x866E78);
-    super::entity::dummy_dtor(this);
-}
-
-/// `CDummyObject` scalar deleting destructor (0x59EB50, `ret 4`).
-#[hook(addr = 0x59EB50, conv = thiscall, name = "CDummyObject::`scalar deleting destructor'", expect = "56 8B F1 E8 58 FF FF FF", this = "CDummyObject")]
-pub fn dummy_object_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
-    dummy_object_dtor(this);
-    if flags & 1 != 0 {
-        super::entity::dummy_delete(this);
-    }
-    this
+/// The object pool's header pointer, as the calls on the pool take it.
+fn object_pool_ptr() -> GPtr<u8> {
+    OBJECT_POOL_PTR.get().cast()
 }
 
 /// The `CRopes::ms_aRopes` slot of `FindRope(this)` (no -1 test, original).
-fn rope_of(this: GPtr<u8>) -> GPtr<u8> {
-    let i = find_rope(GPtr::from_addr((this.addr() as u32) as usize));
-    g::<u8>(ROPES.wrapping_add(i.wrapping_mul(0x328) as u32 as usize))
+fn rope_of(object: Object) -> Rope {
+    let i = find_rope(GPtr::from_addr((object.ptr().addr() as u32) as usize));
+    Rope::from(ROPES.ptr()).offset(i as isize)
 }
 
-/// `CObject::GetRopeHeight` (0x59F380): the rope's +0x31C height (ST0).
-#[hook(addr = 0x59F380, conv = thiscall, name = "CObject::GetRopeHeight", expect = "51 E8 7A 6C FB FF", this = "CObject")]
-pub fn get_rope_height(this: GPtr<u8>) -> X87 {
-    x(rd(rope_of(this), 0x31C))
-}
-
-/// `CObject::SetRopeHeight(float)` (0x59F3A0, `ret 4`).
-#[hook(addr = 0x59F3A0, conv = thiscall, name = "CObject::SetRopeHeight", expect = "51 E8 5A 6C FB FF", this = "CObject")]
-pub fn set_rope_height(this: GPtr<u8>, h: u32) {
-    wr::<u32>(rope_of(this), 0x31C, h);
-}
-
-/// `CObject::GetObjectCarriedWithRope` (0x59F3C0): the rope's +0x318 entity.
-#[hook(addr = 0x59F3C0, conv = thiscall, name = "CObject::GetObjectCarriedWithRope", expect = "51 E8 3A 6C FB FF", this = "CObject")]
-pub fn get_object_carried_with_rope(this: GPtr<u8>) -> GPtr<u8> {
-    rd(rope_of(this), 0x318)
-}
-
-/// `CObject::ReleaseObjectCarriedWithRope` (0x59F3E0): `CRope::ReleasePickedUpObject` (tail jump).
-#[hook(addr = 0x59F3E0, conv = thiscall, name = "CObject::ReleaseObjectCarriedWithRope", expect = "51 E8 1A 6C FB FF", this = "CObject")]
-pub fn release_object_carried_with_rope(this: GPtr<u8>) {
-    rope_release_picked_up_object(rope_of(this));
-}
-
-/// `CObject::LockDoor` (0x59F5C0): physical flags |= 0xC, object flag 0x8000 cleared, then
-/// `ResetDoorAngle` (tail jump).
-#[hook(addr = 0x59F5C0, conv = thiscall, name = "CObject::LockDoor", expect = "8B 51 40 8B 81 40 01 00 00", this = "CObject")]
-pub fn lock_door(this: GPtr<u8>) {
-    let f = rd::<u32>(this, 0x40) | 0xC;
-    let o = rd::<u32>(this, 0x140) & 0xFFFF_7FFF;
-    wr::<u32>(this, 0x40, f);
-    wr::<u32>(this, 0x140, o);
-    object_reset_door_angle(this);
-}
-
-/// `CObject::operator new(uint32, int32 handle)` (0x5A1EF0): the slot `handle >> 8` of the object
-/// pool, claimed with the pool's `CreateAtRef(handle)` (0x59F610). Returns the slot.
-#[hook(addr = 0x5A1EF0, conv = cdecl, name = "new", expect = "8B 44 24 08 8B 0D 9C 44 B7 00")]
-pub fn object_new_at(_size: u32, handle: i32) -> GPtr<u8> {
-    let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
-    let slot = rd::<GPtr<u8>>(pool, 0).byte_add((handle >> 8).wrapping_mul(OBJECT_SLOT) as isize);
-    object_pool_create_at_ref(pool, handle);
-    slot
-}
-
-/// `CObject::CanBeUsedToTakeCoverBehind` (0x5A1B60): not for object type 2; always for the fire
-/// hydrant; not for atomic models of special type 11 (0x5800); else when the col model height is in
-/// (0.75, 1.25) and the matrix up.z > 0.9 (no matrix null test, original).
-#[hook(addr = 0x5A1B60, conv = thiscall, name = "CObject::CanBeUsedToTakeCoverBehind", expect = "57 8B F9 80 BF 3C 01 00 00 02", this = "CObject")]
-pub fn can_be_used_to_take_cover_behind(this: GPtr<u8>) -> u8 {
-    if rd::<u8>(this, 0x13C) == 2 {
-        return 0;
+/// The RW frame's modelling matrix from the matrix (`CMatrix::UpdateRW`) or the placement
+/// (`CSimpleTransform::UpdateRwMatrix`), when there is an RwObject.
+fn update_rw_matrix(entity: Entity) {
+    let rw = entity.rw_object().read();
+    if rw.is_null() {
+        return;
     }
-    let model = i32::from(rd::<i16>(this, 0x22));
-    if model == i32::from(g::<u16>(MI_FIRE_HYDRANT).read()) {
-        return 1;
-    }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(model).read();
-    if !model_info_as_atomic(mi).is_null() {
-        let a = model_info_as_atomic(mi);
-        if rd::<u16>(a, 0x12) & 0x7800 == 0x5800 {
-            return 0;
+    // the RwObject's parent frame and its modelling matrix (RenderWare's structures)
+    let mat = sa_core::field::rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
+    match entity.matrix().read() {
+        None => {
+            simple_transform_update_rw_matrix(entity.placement().into(), mat);
+        }
+        Some(m) => {
+            matrix_update_rw(m.into(), mat);
         }
     }
-    let col = rd::<GPtr<u8>>(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(model).read(), 0x14);
-    let h = x(rd(col, 0x14)).fsub_m(rd(col, 8));
-    // fcom 1.25; test ah,5; jp: only Less goes on
-    if h.fcom(x(F1_25)).test_parity(0x05) {
-        return 0;
-    }
-    // fcomp 0.75; test ah,0x41; jne: only Greater goes on
-    if h.fcom(x(F0_75)).test_any(0x41) {
-        return 0;
-    }
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    if x(rd(m, 0x28)).fcom(x(F0_9)).test_any(0x41) {
-        return 0;
-    }
-    1
-}
-
-/// `CObject::CreateRwObject` (0x59F110, `jmp CEntity::CreateRwObject`; non-HOODLUM jump, expect + 1
-/// byte).
-#[hook(addr = 0x59F110, conv = thiscall, name = "CObject::CreateRwObject", expect = "E9 1B 4C F9 FF 90", this = "CObject")]
-pub fn object_create_rw_object(this: GPtr<u8>) {
-    entity_create_rw_object(this);
 }
 
 /// The used, non-null object pool slots in index order over the pool and size read at entry (the
 /// originals keep both in locals), with `f` deciding per object.
-fn for_each_object(mut f: impl FnMut(GPtr<u8>)) {
-    let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
-    let n = rd::<i32>(pool, 8);
+fn for_each_object(mut f: impl FnMut(Object)) {
+    let pool = object_pool();
+    let n = pool.size().read();
     let mut i = 0;
     while i < n {
-        if (rd::<GPtr<u8>>(pool, 4).wrapping_index(i).read() as i8) >= 0 {
-            let o = GPtr::<u8>::from_addr(rd::<u32>(pool, 0).wrapping_add((i as u32).wrapping_mul(OBJECT_SLOT as u32)) as usize);
+        if !pool.is_free(i) {
+            let o = pool.slot(i);
             if !o.is_null() {
                 f(o);
             }
@@ -506,723 +220,1064 @@ pub fn remove_and_delete(o: GPtr<u8>) {
     entity_vdelete(o, 1);
 }
 
-/// `CObject::DeleteAllTempObjects` (0x5A18B0): removes and deletes every temp object (type 3).
-#[hook(addr = 0x5A18B0, conv = cdecl, name = "CObject::DeleteAllTempObjects", expect = "51 55 8B 2D 9C 44 B7 00")]
-pub fn delete_all_temp_objects() {
-    for_each_object(|o| {
-        if rd::<u8>(o, 0x13C) == 3 {
-            remove_and_delete(o);
-        }
-    });
+/// `CObject::CObject(model, false)` as inlined in `CObject::Create(int32, bool)`.
+fn construct_inline(object: Object, model: u32) -> GPtr<u8> {
+    physical_ctor(object.into());
+    object.vtable().write(OBJECT_VTABLE);
+    object.dummy_object().write(None);
+    super::entity::set_model_index_no_create(object.into(), model);
+    object.init();
+    object.into()
 }
 
-/// `CObject::DeleteAllMissionObjects` (0x5A1910): removes and deletes every mission object (types 2, 6).
-#[hook(addr = 0x5A1910, conv = cdecl, name = "CObject::DeleteAllMissionObjects", expect = "51 53 8B 1D 9C 44 B7 00")]
-pub fn delete_all_mission_objects() {
-    for_each_object(|o| {
-        if matches!(rd::<u8>(o, 0x13C), 2 | 6) {
-            remove_and_delete(o);
-        }
-    });
-}
-
-/// `CObject::DeleteAllTempObjectsInArea(CVector point, float radius)` (0x5A1980, cdecl): temp objects
-/// with `r^2 > (dz^2 + dy^2) + dx^2`.
-#[hook(addr = 0x5A1980, conv = cdecl, name = "CObject::DeleteAllTempObjectsInArea", expect = "83 EC 10 A1 9C 44 B7 00")]
-pub fn delete_all_temp_objects_in_area(px: f32, py: f32, pz: f32, radius: f32) {
-    for_each_object(|o| {
-        if rd::<u8>(o, 0x13C) != 3 {
-            return;
-        }
-        let p = super::entity::pos_ptr(o);
-        let dz = x(pz).fsub_m(rd(p, 8));
-        let dy = x(py).fsub_m(rd(p, 4));
-        let dx = x(px).fsub_m(rd(p, 0));
-        let s = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-        if !x(radius).fmul_m(radius).fcom(s).test_any(0x41) {
-            remove_and_delete(o);
-        }
-    });
-}
-
-/// `CObject::TryToFreeUpTempObjects(int32 n)` (0x5A1840): from the last slot down, removes and
-/// deletes up to `n` temp objects that are not visible (`CEntity::IsVisible`).
-#[hook(addr = 0x5A1840, conv = cdecl, name = "CObject::TryToFreeUpTempObjects", expect = "51 A1 9C 44 B7 00")]
-pub fn try_to_free_up_temp_objects(n: i32) {
-    let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
-    let mut i = rd::<i32>(pool, 8);
-    if i == 0 {
-        return;
+#[hook]
+impl Object {
+    /// `CObject::operator new(uint32)`: `ms_pObjectPool->New()` (tail jump, size ignored).
+    #[hook(addr = 0x5A1EE0, conv = cdecl, name = "new", expect = "8B 0D 9C 44 B7 00")]
+    pub fn operator_new(_size: u32) -> GPtr<u8> {
+        object_pool_new(object_pool_ptr())
     }
-    let mut n = n;
-    loop {
-        i -= 1;
-        if n <= 0 {
+
+    /// `CObject::operator delete(void*)`: `ms_pObjectPool->Delete`.
+    #[hook(addr = 0x5A1F20, conv = cdecl, name = "delete", expect = "8B 4C 24 04 56")]
+    pub fn operator_delete(p: GPtr<u8>) {
+        super::entity::pool_delete(object_pool_ptr(), p, OBJECT_SLOT);
+    }
+
+    /// `CObject::operator new(uint32, int32 handle)`: the slot `handle >> 8` of the object pool, claimed with the
+    /// pool's `CreateAtRef(handle)`. Returns the slot.
+    #[hook(addr = 0x5A1EF0, conv = cdecl, name = "new", expect = "8B 44 24 08 8B 0D 9C 44 B7 00")]
+    pub fn operator_new_at(_size: u32, handle: i32) -> GPtr<u8> {
+        let pool = object_pool();
+        let slot = pool.slot(handle >> 8);
+        object_pool_create_at_ref(pool.ptr(), handle);
+        slot.into()
+    }
+
+    /// `CObject::CanBeDeleted`: false for mission, cutscene and decoration objects.
+    #[hook(addr = 0x59F120, conv = thiscall, name = "CObject::CanBeDeleted", expect = "0F B6 81 3C 01 00 00", this = "CObject")]
+    pub fn can_be_deleted(self) -> u8 {
+        u8::from(!matches!(
+            self.object_type().read(),
+            ObjectType::Mission | ObjectType::Cutscene | ObjectType::Decoration | ObjectType::Mission2
+        ))
+    }
+
+    /// `CObject::SetIsStatic(bool)`: `bIsStatic`; when cleared on a door whose start angle is below -1000, the
+    /// angle becomes the current heading. Always clears `bDoorHitEndStop`.
+    #[hook(addr = 0x5A0760, conv = thiscall, name = "CObject::SetIsStatic", expect = "8A 44 24 04 0F B6 D0", this = "CObject")]
+    pub fn set_is_static(self, v: u8) {
+        let mut f = self.flags().read();
+        f.set(EntityFlags::IS_STATIC, v & 1 != 0);
+        self.flags().write(f);
+        // fcomp -1000; test ah,5; jp: only Less goes on
+        if v == 0
+            && self.disable_move_force().get() != 0
+            && !x(self.door_start_angle().read()).fcom(x(DOOR_ANGLE_UNSET.get())).test_parity(0x05)
+        {
+            let h = match self.matrix().read() {
+                None => x(self.placement().heading().read()),
+                Some(m) => matrix_heading(m.into()),
+            };
+            self.physical_flags().update(|f| f - PhysicalFlags::DOOR_HIT_END_STOP);
+            self.door_start_angle().write(h.to_f32());
             return;
         }
-        if (rd::<GPtr<u8>>(pool, 4).wrapping_index(i).read() as i8) >= 0 {
-            let o = GPtr::<u8>::from_addr(rd::<u32>(pool, 0).wrapping_add((i as u32).wrapping_mul(OBJECT_SLOT as u32)) as usize);
-            if !o.is_null() && rd::<u8>(o, 0x13C) == 3 && super::entity::is_visible(o) == 0 {
-                remove_and_delete(o);
-                n -= 1;
+        self.physical_flags().update(|f| f - PhysicalFlags::DOOR_HIT_END_STOP);
+    }
+
+    /// `CObject::SetupLighting`: scorched objects replace the world lights (0.18) and return true; light objects
+    /// activate the directional light and return `CRenderer::SetupLightingForEntity`; else false.
+    #[hook(addr = 0x554FA0, conv = thiscall, name = "CObject::SetupLighting", expect = "56 8B F1 F7 46 40 00 00 00 20", this = "CObject")]
+    pub fn setup_lighting(self) -> u8 {
+        if self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
+            world_replace_normal_lights_with_scorched(SCENE_WORLD.get(), f32::from_bits(0x3E38_51EC));
+            return 1;
+        }
+        if self.flags().read().contains(EntityFlags::LIGHT_OBJECT) {
+            activate_directional();
+            return setup_lighting_for_entity(self.into()) as u8;
+        }
+        0
+    }
+
+    /// `CObject::RefModelInfo(int32)`: stores the index and adds a reference to that model info.
+    #[hook(addr = 0x59F330, conv = thiscall, name = "CObject::RefModelInfo", expect = "8B 44 24 04 66 89 81 4A 01 00 00", this = "CObject")]
+    pub fn ref_model_info(self, idx: i32) {
+        self.ref_model_index().write(idx as i16);
+        model_info_add_ref(model_infos().at(idx as usize).get().ptr().cast());
+    }
+
+    /// `CObject::SetRemapTexture(RwTexture*, int16 txd)`: the whole argument dword is compared with -1
+    /// (original) before `CTxdStore::AddRef`.
+    #[hook(addr = 0x59F350, conv = thiscall, name = "CObject::SetRemapTexture", expect = "8B 44 24 04 89 81 6C 01 00 00", this = "CObject")]
+    pub fn set_remap_texture(self, tex: GPtr<u8>, txd: i32) {
+        self.remap_texture().write(tex);
+        self.remap_txd().write(txd as i16);
+        if txd != -1 {
+            txd_store_add_ref(txd);
+        }
+    }
+
+    #[hook(addr = 0x59F320, conv = thiscall, name = "CObject::CanBeTargetted", expect = "8B 81 40 01 00 00", this = "CObject")]
+    pub fn can_be_targetted(self) -> u8 {
+        u8::from(self.object_flags().read().contains(ObjectFlags::IS_TARGETABLE))
+    }
+
+    #[hook(addr = 0x59F300, conv = thiscall, name = "CObject::SetObjectTargettable", expect = "0F B6 44 24 04", this = "CObject")]
+    pub fn set_object_targettable(self, v: u8) {
+        let mut f = self.object_flags().read();
+        f.set(ObjectFlags::IS_TARGETABLE, v & 1 != 0);
+        self.object_flags().write(f);
+    }
+
+    /// `CObject::IsObjectPointerValid_NotInWorld(CObject*)`: slot in range and used (no null test).
+    #[hook(addr = 0x5A2B90, conv = cdecl, name = "CObject::IsObjectPointerValid_NotInWorld", expect = "8B 4C 24 04 56")]
+    pub fn is_object_pointer_valid_not_in_world(p: GPtr<u8>) -> u8 {
+        let pool = object_pool();
+        let i = pool_index(pool.ptr(), p, OBJECT_SLOT);
+        if i < 0 || i >= pool.size().read() {
+            return 0;
+        }
+        u8::from(!pool.is_free(i))
+    }
+
+    /// `CObject::IsObjectPointerValid(CObject*)`: slot in range and used, and a big building or in the world
+    /// (a collision list).
+    #[hook(addr = 0x5A2C20, conv = cdecl, name = "CObject::IsObjectPointerValid", expect = "56 8B 35 9C 44 B7 00")]
+    pub fn is_object_pointer_valid(p: GPtr<u8>) -> u8 {
+        let pool = object_pool();
+        let i = pool_index(pool.ptr(), p, OBJECT_SLOT);
+        if i < 0 || i >= pool.size().read() || pool.is_free(i) {
+            return 0;
+        }
+        let object = Object::from(p);
+        if object.flags().read().contains(EntityFlags::IS_BIG_BUILDING) {
+            return 1;
+        }
+        u8::from(u32::from_le_bytes(object.collision_list().read()) != 0)
+    }
+
+    /// `CObject::SetMatrixForTrainCrossing(CMatrix*, float angle)`: `r = (0,0,1) x right`; forward =
+    /// `r * cos + (0*sin, 0*sin, sin)` (x87 order and f32 temporaries kept); up = `right x forward`.
+    #[hook(addr = 0x59F200, conv = cdecl, name = "CObject::SetMatrixForTrainCrossing", expect = "83 EC 3C 56 8B 74 24 44")]
+    pub fn set_matrix_for_train_crossing(m: GPtr<u8>, angle: f32) {
+        let mut up = [0.0f32, 0.0, 1.0];
+        let mut r = [0.0f32; 3];
+        let mut v = [0.0f32; 3];
+        let mut w = [0.0f32; 3];
+        let upp = GPtr::from_raw(up.as_mut_ptr()).cast::<u8>();
+        let rp = GPtr::from_raw(r.as_mut_ptr()).cast::<u8>();
+        let vp = GPtr::from_raw(v.as_mut_ptr()).cast::<u8>();
+        let wp = GPtr::from_raw(w.as_mut_ptr()).cast::<u8>();
+        cross_product(rp, upp, m);
+        let (r, v, w) = (Vector::from(rp), Vector::from(vp), Vector::from(wp));
+        let c = x(angle).fcos();
+        let rx = x(r.x().read()).fmul(c).to_f32();
+        let ry = x(r.y().read()).fmul(c).to_f32();
+        let crz = c.fmul_m(r.z().read());
+        let s = x(angle).fsin();
+        let zs = x(F32_0.get()).fmul(s);
+        let zs32 = zs.to_f32();
+        let s32 = s.to_f32();
+        v.x().write(x(zs32).fadd_m(rx).to_f32());
+        v.y().write(zs.fadd_m(ry).to_f32());
+        v.z().write(x(s32).fadd(crz).to_f32());
+        cross_product(wp, m, vp);
+        let m = Matrix::from(m);
+        m.up().x().write(w.x().read());
+        m.up().y().write(w.y().read());
+        m.up().z().write(w.z().read());
+        m.forward().x().write(v.x().read());
+        m.forward().y().write(v.y().read());
+        m.forward().z().write(v.z().read());
+    }
+
+    /// `CObject::SetRelatedDummy(CDummyObject*)`: stores it and tail-calls `dummy->RegisterReference`.
+    #[hook(addr = 0x59F160, conv = thiscall, name = "CObject::SetRelatedDummy", expect = "8D 81 70 01 00 00", this = "CObject")]
+    pub fn set_related_dummy(self, dummy: GPtr<u8>) {
+        self.dummy_object().write(Some(DummyObject::from(dummy)));
+        super::entity::register_reference(dummy, self.dummy_object().ptr());
+    }
+
+    /// `CObject::RemoveLighting(bool reset)`: when set, point lights removed (unless scorched), ambient colours,
+    /// directional light off.
+    #[hook(addr = 0x553E10, conv = thiscall, name = "CObject::RemoveLighting", expect = "8A 44 24 04 84 C0", this = "CObject")]
+    pub fn remove_lighting(self, reset: u8) {
+        if reset == 0 {
+            return;
+        }
+        if !self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
+            remove_lights_affecting_object();
+        }
+        set_ambient_colours();
+        deactivate_directional();
+    }
+
+    /// `CObject::TryToExplode`: when the object data causes an explosion and the object has not exploded: marks
+    /// it, `Explode()`, true.
+    #[hook(addr = 0x59F2D0, conv = thiscall, name = "CObject::TryToExplode", expect = "8B 81 60 01 00 00", this = "CObject")]
+    pub fn try_to_explode(self) -> u8 {
+        if self.object_info().get().causes_explosion().read() == 0 {
+            return 0;
+        }
+        let f = self.object_flags().read();
+        if f.contains(ObjectFlags::IS_EXPLODED) {
+            return 0;
+        }
+        self.object_flags().write(f | ObjectFlags::IS_EXPLODED);
+        object_explode(self.into());
+        1
+    }
+
+    /// `CObject::AddToControlCodeList`: a new double-link node for `this` at the head of
+    /// `CWorld::ms_listObjectsWithControlCode`. Returns the node.
+    #[hook(addr = 0x59F400, conv = thiscall, name = "CObject::AddToControlCodeList", expect = "56 6A 0C 8B F1", this = "CObject")]
+    pub fn add_to_control_code_list(self) -> GPtr<u8> {
+        let n = super::entity::double_node_new(0xC);
+        if !n.is_null() {
+            // the node's item (the double-link list helpers own the node layout)
+            Field::<GPtr<u8>>::at(n).write(self.into());
+        }
+        self.control_code_list().write(n);
+        super::entity::link_double_head(OBJECTS_WITH_CONTROL_CODE.ptr().cast(), n);
+        n
+    }
+
+    /// `CObject::RemoveFromControlCodeList`: unlinks and frees the node, then clears it.
+    #[hook(addr = 0x59F450, conv = thiscall, name = "CObject::RemoveFromControlCodeList", expect = "56 8B F1 8B 86 38 01 00 00", this = "CObject")]
+    pub fn remove_from_control_code_list(self) {
+        let n = self.control_code_list().read();
+        if n.is_null() {
+            return;
+        }
+        super::entity::unlink_double(OBJECTS_WITH_CONTROL_CODE.ptr().cast(), n);
+        super::entity::double_node_delete(self.control_code_list().read());
+        self.control_code_list().write(GPtr::NULL);
+    }
+
+    /// The scalar deleting destructor: `~CObject`, then the object pool slot.
+    #[hook(addr = 0x5A2BD0, conv = thiscall, name = "CObject::`scalar deleting destructor'", expect = "56 57 8B F9 E8 87 CA FF FF", this = "CObject")]
+    pub fn scalar_deleting_destructor(self, flags: u32) -> GPtr<u8> {
+        self.destructor();
+        super::entity::scalar_delete(self.into(), flags, OBJECT_POOL, OBJECT_SLOT)
+    }
+
+    /// `CObject::GetRopeHeight`: the rope's segment length (ST0).
+    #[hook(addr = 0x59F380, conv = thiscall, name = "CObject::GetRopeHeight", expect = "51 E8 7A 6C FB FF", this = "CObject")]
+    pub fn get_rope_height(self) -> X87 {
+        x(rope_of(self).segment_length().read())
+    }
+
+    /// `CObject::SetRopeHeight(float)` (the argument dword copied).
+    #[hook(addr = 0x59F3A0, conv = thiscall, name = "CObject::SetRopeHeight", expect = "51 E8 5A 6C FB FF", this = "CObject")]
+    pub fn set_rope_height(self, h: u32) {
+        rope_of(self).segment_length().write(f32::from_bits(h));
+    }
+
+    #[hook(addr = 0x59F3C0, conv = thiscall, name = "CObject::GetObjectCarriedWithRope", expect = "51 E8 3A 6C FB FF", this = "CObject")]
+    pub fn get_object_carried_with_rope(self) -> GPtr<u8> {
+        rope_of(self).rope_attach_object().read().map_or(GPtr::NULL, Into::into)
+    }
+
+    /// `CObject::ReleaseObjectCarriedWithRope`: `CRope::ReleasePickedUpObject` (tail jump).
+    #[hook(addr = 0x59F3E0, conv = thiscall, name = "CObject::ReleaseObjectCarriedWithRope", expect = "51 E8 1A 6C FB FF", this = "CObject")]
+    pub fn release_object_carried_with_rope(self) {
+        rope_release_picked_up_object(rope_of(self).into());
+    }
+
+    /// `CObject::LockDoor`: collidable without collision force, door closed, then `ResetDoorAngle` (tail jump).
+    #[hook(addr = 0x59F5C0, conv = thiscall, name = "CObject::LockDoor", expect = "8B 51 40 8B 81 40 01 00 00", this = "CObject")]
+    pub fn lock_door(self) {
+        let f = self.physical_flags().read() | PhysicalFlags::DISABLE_COLLISION_FORCE | PhysicalFlags::COLLIDABLE;
+        let o = self.object_flags().read() - ObjectFlags::IS_DOOR_OPEN;
+        self.physical_flags().write(f);
+        self.object_flags().write(o);
+        self.reset_door_angle();
+    }
+
+    /// `CObject::CanBeUsedToTakeCoverBehind`: not for mission objects; always for the fire hydrant; not for tag
+    /// models; else when the col model height is in (0.75, 1.25) and the matrix up.z > 0.9 (no matrix null test,
+    /// original).
+    #[hook(addr = 0x5A1B60, conv = thiscall, name = "CObject::CanBeUsedToTakeCoverBehind", expect = "57 8B F9 80 BF 3C 01 00 00 02", this = "CObject")]
+    pub fn can_be_used_to_take_cover_behind(self) -> u8 {
+        if self.object_type().read() == ObjectType::Mission {
+            return 0;
+        }
+        let model = i32::from(self.model_index().read() as i16);
+        if model == i32::from(MI_FIRE_HYDRANT.get()) {
+            return 1;
+        }
+        let info = model_infos().at(model as usize).get();
+        if !model_info_as_atomic(info.into()).is_null() {
+            let atomic = BaseModelInfo::from(model_info_as_atomic(info.into()));
+            if atomic.special_type().get() == SPECIAL_TYPE_TAG {
+                return 0;
             }
         }
+        let col = ColModel::from(model_infos().at(model as usize).get().col_model().read());
+        let h = x(col.bound_box().max().z().read()).fsub_m(col.bound_box().min().z().read());
+        // fcom 1.25; test ah,5; jp: only Less goes on
+        if h.fcom(x(COVER_MAX_HEIGHT.get())).test_parity(0x05) {
+            return 0;
+        }
+        // fcomp 0.75; test ah,0x41; jne: only Greater goes on
+        if h.fcom(x(COVER_MIN_HEIGHT.get())).test_any(0x41) {
+            return 0;
+        }
+        let m = self.matrix().get();
+        if x(m.up().z().read()).fcom(x(COVER_MIN_UP_Z.get())).test_any(0x41) {
+            return 0;
+        }
+        1
+    }
+
+    /// `CObject::CreateRwObject` (`jmp CEntity::CreateRwObject`; non-HOODLUM jump, expect + 1 byte).
+    #[hook(addr = 0x59F110, conv = thiscall, name = "CObject::CreateRwObject", expect = "E9 1B 4C F9 FF 90", this = "CObject")]
+    pub fn create_rw_object(self) {
+        entity_create_rw_object(self.into());
+    }
+
+    /// `CObject::DeleteAllTempObjects`: removes and deletes every temporary object.
+    #[hook(addr = 0x5A18B0, conv = cdecl, name = "CObject::DeleteAllTempObjects", expect = "51 55 8B 2D 9C 44 B7 00")]
+    pub fn delete_all_temp_objects() {
+        for_each_object(|o| {
+            if o.object_type().read() == ObjectType::Temporary {
+                remove_and_delete(o.into());
+            }
+        });
+    }
+
+    /// `CObject::DeleteAllMissionObjects`: removes and deletes every mission object.
+    #[hook(addr = 0x5A1910, conv = cdecl, name = "CObject::DeleteAllMissionObjects", expect = "51 53 8B 1D 9C 44 B7 00")]
+    pub fn delete_all_mission_objects() {
+        for_each_object(|o| {
+            if matches!(o.object_type().read(), ObjectType::Mission | ObjectType::Mission2) {
+                remove_and_delete(o.into());
+            }
+        });
+    }
+
+    /// `CObject::DeleteAllTempObjectsInArea(CVector point, float radius)`: temporary objects with
+    /// `r^2 > (dz^2 + dy^2) + dx^2`.
+    #[hook(addr = 0x5A1980, conv = cdecl, name = "CObject::DeleteAllTempObjectsInArea", expect = "83 EC 10 A1 9C 44 B7 00")]
+    pub fn delete_all_temp_objects_in_area(px: f32, py: f32, pz: f32, radius: f32) {
+        for_each_object(|o| {
+            if o.object_type().read() != ObjectType::Temporary {
+                return;
+            }
+            let p = o.position();
+            let dz = x(pz).fsub_m(p.z().read());
+            let dy = x(py).fsub_m(p.y().read());
+            let dx = x(px).fsub_m(p.x().read());
+            let s = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
+            if !x(radius).fmul_m(radius).fcom(s).test_any(0x41) {
+                remove_and_delete(o.into());
+            }
+        });
+    }
+
+    /// `CObject::TryToFreeUpTempObjects(int32 n)`: from the last slot down, removes and deletes up to `n`
+    /// temporary objects that are not visible (`CEntity::IsVisible`).
+    #[hook(addr = 0x5A1840, conv = cdecl, name = "CObject::TryToFreeUpTempObjects", expect = "51 A1 9C 44 B7 00")]
+    pub fn try_to_free_up_temp_objects(n: i32) {
+        let pool = object_pool();
+        let mut i = pool.size().read();
         if i == 0 {
             return;
         }
-    }
-}
-
-/// `CObject::ResetDoorAngle` (0x59F4B0): for door objects (physical flag 0x20) whose start angle is
-/// not below-or-equal -1000 (NaN included): heading = start angle, `SetIsStatic(true)` (vtable 0x10),
-/// move/turn speeds and their friction vectors zero, RW matrix and frame updated.
-#[hook(addr = 0x59F4B0, conv = thiscall, name = "CObject::ResetDoorAngle", expect = "83 EC 10 56 8B F1", this = "CObject")]
-pub fn reset_door_angle(this: GPtr<u8>) {
-    if rd::<u8>(this, 0x40) & 0x20 == 0 {
-        return;
-    }
-    // fcomp -1000; test ah,0x41; jnp: Less / Equal leave
-    if !x(rd(this, 0x158)).fcom(x(FM1000)).test_parity(0x41) {
-        return;
-    }
-    let a = rd::<f32>(this, 0x158);
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    if m.is_null() {
-        wr::<f32>(this, 0x10, a);
-    } else {
-        super::entity::matrix_set_rotate_z_only(m, a);
-    }
-    entity_vset_is_static(this, 1);
-    for o in [0x44, 0x48, 0x4C, 0x5C, 0x60, 0x64, 0x50, 0x54, 0x58, 0x68, 0x6C, 0x70] {
-        wr::<u32>(this, o, 0);
-    }
-    let rw = rd::<GPtr<u8>>(this, 0x18);
-    if !rw.is_null() {
-        let mat = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        if m.is_null() {
-            simple_transform_update_rw_matrix(this.byte_add(4), mat);
-        } else {
-            matrix_update_rw(m, mat);
-        }
-    }
-    super::entity::update_rw_frame(this);
-}
-
-/// `CObject::GetLightingFromCollisionBelow` (0x59FD00): `CWorld::ProcessVerticalLine(pos, -1000, ...,
-/// buildings + dummies)`; on a hit the col point's lighting byte (+0x25) goes to +0x149.
-#[hook(addr = 0x59FD00, conv = thiscall, name = "CObject::GetLightingFromCollisionBelow", expect = "83 EC 30 56 8B F1", this = "CObject")]
-pub fn get_lighting_from_collision_below(this: GPtr<u8>) {
-    let mut cp = [0u32; 11];
-    let mut ent = [0u32; 1];
-    let cpp = GPtr::from_raw(cp.as_mut_ptr()).cast::<u8>();
-    let entp = GPtr::from_raw(ent.as_mut_ptr()).cast::<u8>();
-    if world_process_vertical_line(super::entity::pos_ptr(this), FM1000, cpp, entp, 1, 0, 0, 0, 1, 0, GPtr::NULL) != 0 {
-        wr::<u8>(this, 0x149, rd::<u8>(cpp, 0x25));
-    }
-}
-
-/// `CObject::CObject` (0x5A1D10): `CPhysical` base, vtable 0x866F60, related dummy null, `Init()`, type
-/// 0. Returns `this`. (The SEH frame around the base constructor is not built: stack only.)
-#[hook(addr = 0x5A1D10, conv = thiscall, name = "CObject", expect = "6A FF 68 A8 D2 83 00", this = "CObject")]
-pub fn object_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    physical_ctor(this);
-    wr::<u32>(this, 0, 0x866F60);
-    wr::<u32>(this, 0x170, 0);
-    object_init(this);
-    wr::<u8>(this, 0x13C, 0);
-    this
-}
-
-/// `CObjectData::SetObjectData(int32 modelIndex, CObject& obj)` (0x5A2D00, cdecl): the object info of
-/// the model (+0x10, 0x50 each at 0xBB4A90; -1 → the default with mass 99999) and the physical flags
-/// that follow from it (fstp copies, original order).
-#[hook(addr = 0x5A2D00, conv = cdecl, name = "CObjectData::SetObjectData", expect = "53 56 8B 74 24 0C")]
-pub fn set_object_data(model: i32, obj: GPtr<u8>) {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(model).read();
-    let idx = rd::<i16>(mi, 0x10);
-    if idx == -1 {
-        wr::<u32>(obj, 0x8C, 0x47C3_4F80);
-        wr::<u32>(obj, 0x90, 0x47C3_4F80);
-        let f = (rd::<u32>(obj, 0x40) & !2) | 0x80_000C;
-        wr::<u32>(obj, 0x160, OBJECT_INFO as u32);
-        wr::<u32>(obj, 0x40, f);
-        return;
-    }
-    let d = g::<u8>(OBJECT_INFO.wrapping_add((i32::from(idx) * 0x50) as usize));
-    wr::<GPtr<u8>>(obj, 0x160, d);
-    wr::<u32>(obj, 0x8C, rd::<u32>(d, 0));
-    wr::<f32>(obj, 0x90, x(rd(d, 4)).to_f32());
-    wr::<f32>(obj, 0x98, x(rd(d, 8)).to_f32());
-    wr::<f32>(obj, 0x9C, x(rd(d, 0xC)).to_f32());
-    wr::<f32>(obj, 0xA0, x(rd(d, 0x10)).to_f32());
-    wr::<u8>(obj, 0x144, rd::<u8>(d, 0x1C));
-    // fcomp 99999; test ah,1; jne: Less / NaN skip
-    if !x(rd(d, 0)).fcom(x(F99999)).test_any(0x01) {
-        let f = (rd::<u32>(obj, 0x40) & !2) | 0xC;
-        wr::<u32>(obj, 0x40, f);
-        if rd::<u8>(d, 0x1C) == 0 {
-            wr::<u32>(obj, 0x40, f | 0x80_0000);
-        }
-    }
-    match rd::<u8>(d, 0x1D) {
-        6 => {
-            let f = rd::<u32>(obj, 0x40) | 0x20;
-            let o = rd::<u32>(obj, 0x140) & 0xFFFF_3FFF;
-            wr::<u32>(obj, 0x40, f);
-            wr::<u32>(obj, 0x140, o);
-        }
-        7 => {
-            let o = (rd::<u32>(obj, 0x140) & 0xFFFF_7FFF) | 0x4000;
-            let f = rd::<u32>(obj, 0x40) | 0x2C;
-            wr::<u32>(obj, 0x40, f);
-            wr::<u32>(obj, 0x140, o);
-        }
-        8 => {
-            wr::<u32>(obj, 0x40, rd::<u32>(obj, 0x40) | 0x40);
-            let col = rd::<GPtr<u8>>(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(model).read(), 0x14);
-            let z = x(rd(col, 8)).fmul_m(F0_8).to_f32();
-            object_set_centre_of_mass(obj, f32::from_bits(0), f32::from_bits(0), z);
-        }
-        9 => {
-            wr::<u32>(obj, 0x40, (rd::<u32>(obj, 0x40) & !2) | 0x80);
-        }
-        _ => {}
-    }
-}
-
-/// `CObject::Save()` (0x5D2830): a `CObjectSaveStructure` (0x30) written after its size. True.
-#[hook(addr = 0x5D2830, conv = thiscall, name = "CObject::Save", expect = "83 EC 34 51 8D 4C 24 08", this = "CObject")]
-pub fn save(this: GPtr<u8>) -> u8 {
-    let mut size = [0x30u32];
-    let mut s = [0u32; 0xC];
-    let sp = GPtr::from_raw(s.as_mut_ptr()).cast::<u8>();
-    save_structure_construct(sp, this);
-    super::common::save_data_to_work_buffer(GPtr::from_raw(size.as_mut_ptr()).cast(), 4);
-    super::common::save_data_to_work_buffer(sp, 0x30);
-    1
-}
-
-/// `CObject::Load()` (0x5D2870): the size and the `CObjectSaveStructure`, then `Extract(this)`. True.
-#[hook(addr = 0x5D2870, conv = thiscall, name = "CObject::Load", expect = "83 EC 34 56 8D 44 24 04", this = "CObject")]
-pub fn load(this: GPtr<u8>) -> u8 {
-    let mut size = [0u32];
-    let mut s = [0u32; 0xC];
-    let sp = GPtr::from_raw(s.as_mut_ptr()).cast::<u8>();
-    super::common::load_data_from_work_buffer(GPtr::from_raw(size.as_mut_ptr()).cast(), 4);
-    super::common::load_data_from_work_buffer(sp, 0x30);
-    save_structure_extract(sp, this);
-    1
-}
-
-/// `CObject::Teleport(CVector pos, bool)` (0x5A17B0, `ret 0x10`): out of the world, new position
-/// (dword copies), RW matrix and frame updated, back into the world.
-#[hook(addr = 0x5A17B0, conv = thiscall, name = "CObject::Teleport", expect = "56 8B F1 56 E8 C7 1A FC FF", this = "CObject")]
-pub fn teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, _reset: u32) {
-    world_remove(this);
-    let d = super::entity::pos_ptr(this);
-    wr::<u32>(d, 0, px);
-    wr::<u32>(d, 4, py);
-    wr::<u32>(d, 8, pz);
-    update_rw_matrix_from(this);
-    super::entity::update_rw_frame(this);
-    world_add(this);
-}
-
-/// The RW frame's modelling matrix from the matrix (`CMatrix::UpdateRW`) or the placement
-/// (`CSimpleTransform::UpdateRwMatrix`), when there is an RwObject.
-fn update_rw_matrix_from(this: GPtr<u8>) {
-    let rw = rd::<GPtr<u8>>(this, 0x18);
-    if rw.is_null() {
-        return;
-    }
-    let mat = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    if m.is_null() {
-        simple_transform_update_rw_matrix(this.byte_add(4), mat);
-    } else {
-        matrix_update_rw(m, mat);
-    }
-}
-
-/// `CDummyObject::UpdateFromObject(CObject*)` (0x59EB70, `ret 4`): takes over the object's RwObject
-/// (`bUsesCollision | bIsVisible`), detaches it from the object; for objects in an interior whose
-/// interior slot (+0x2E, pool 0x8E3FB0, 0x34 each) has +0x2F set, copies the flags 0x200, 0x80 and 1;
-/// moves the IPL dword (+0x30).
-#[hook(addr = 0x59EB70, conv = thiscall, name = "CDummyObject::UpdateFromObject", expect = "56 8B F1 8B 4E 1C", this = "CDummyObject")]
-pub fn update_from_object(this: GPtr<u8>, obj: GPtr<u8>) {
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x81);
-    wr::<u32>(obj, 0x1C, rd::<u32>(obj, 0x1C) | 0x2000);
-    entity_attach_to_rw_object(this, rd(obj, 0x18), 0);
-    wr::<u32>(obj, 0x1C, rd::<u32>(obj, 0x1C) & 0xFFFF_DFFF);
-    update_rw_matrix_from(this);
-    super::entity::detach_from_rw_object(obj);
-    let area = rd::<u8>(obj, 0x2E);
-    if area != 0 {
-        let pool = g::<GPtr<u8>>(0x8E3FB0).read();
-        let slot = if (rd::<GPtr<u8>>(pool, 4).wrapping_index(i32::from(area)).read() as i8) < 0 {
-            GPtr::<u8>::NULL
-        } else {
-            rd::<GPtr<u8>>(pool, 0).byte_add(isize::from(area) * 0x34)
-        };
-        if rd::<u8>(slot, 0x2F) != 0 {
-            let mut t = rd::<u32>(this, 0x1C);
-            for bit in [0x200u32, 0x80, 1] {
-                t ^= (rd::<u32>(obj, 0x1C) ^ t) & bit;
-                wr::<u32>(this, 0x1C, t);
+        let mut n = n;
+        loop {
+            i -= 1;
+            if n <= 0 {
+                return;
+            }
+            if !pool.is_free(i) {
+                let o = pool.slot(i);
+                if !o.is_null()
+                    && o.object_type().read() == ObjectType::Temporary
+                    && super::entity::is_visible(o.into()) == 0
+                {
+                    remove_and_delete(o.into());
+                    n -= 1;
+                }
+            }
+            if i == 0 {
+                return;
             }
         }
     }
-    wr::<u32>(this, 0x30, rd::<u32>(obj, 0x30));
-    wr::<u32>(obj, 0x30, 0);
-}
 
-/// `CObject::CObject(int32 model, bool create)` (0x5A1D70, `ret 8`): `CPhysical` base, vtable
-/// 0x866F60, related dummy null, `SetModelIndex` or `SetModelIndexNoCreate`, `Init()`. Returns `this`.
-/// (The SEH frame is not built: stack only.)
-#[hook(addr = 0x5A1D70, conv = thiscall, name = "CObject", expect = "6A FF 68 C8 D2 83 00", this = "CObject")]
-pub fn object_ctor_model(this: GPtr<u8>, model: u32, create: u8) -> GPtr<u8> {
-    physical_ctor(this);
-    wr::<u32>(this, 0, 0x866F60);
-    wr::<u32>(this, 0x170, 0);
-    if create != 0 {
-        super::entity::set_model_index(this, model);
-    } else {
-        super::entity::set_model_index_no_create(this, model);
-    }
-    object_init(this);
-    this
-}
-
-/// `CObject::Create(CDummyObject*)` (0x5A2070, cdecl): a pool slot (with the pool's +0x11 flag set
-/// around the first try) constructed from the dummy; when full, frees up 5 temp objects and 5 water
-/// creatures and tries once more. Null on failure. (The SEH frame is not built: stack only.)
-#[hook(addr = 0x5A2070, conv = cdecl, name = "CObject::Create-dummy", expect = "6A FF 68 46 D3 83 00", this = "CObject")]
-pub fn create_from_dummy(dummy: GPtr<u8>) -> GPtr<u8> {
-    wr::<u8>(g::<GPtr<u8>>(OBJECT_POOL).read(), 0x11, 1);
-    let p = object_pool_new(g::<GPtr<u8>>(OBJECT_POOL).read());
-    let o = if p.is_null() { GPtr::NULL } else { object_ctor_dummy(p, dummy) };
-    wr::<u8>(g::<GPtr<u8>>(OBJECT_POOL).read(), 0x11, 0);
-    if !o.is_null() {
-        return o;
-    }
-    try_to_free_up_temp_objects(5);
-    water_creatures_try_to_free_up(g(0xC1DF30), 5);
-    let p = object_pool_new(g::<GPtr<u8>>(OBJECT_POOL).read());
-    if p.is_null() {
-        return GPtr::NULL;
-    }
-    object_ctor_dummy(p, dummy)
-}
-
-/// `CObject::GrabObjectToCarryWithRope(CPhysical*)` (0x5A1AB0, `ret 4`): the rope of `this` releases
-/// its load, takes `obj` (registered reference), and its attached entity (+0x314) is moved to
-/// `obj.matrix * (0, 0, FindPickupHeight(obj))` (x87 loads before the stores) and loses
-/// `bUsesCollision`.
-#[hook(addr = 0x5A1AB0, conv = thiscall, name = "CObject::GrabObjectToCarryWithRope", expect = "83 EC 18 53 56 57", this = "CObject")]
-pub fn grab_object_to_carry_with_rope(this: GPtr<u8>, obj: GPtr<u8>) {
-    let rope = rope_of(this);
-    rope_release_picked_up_object(rope);
-    wr::<GPtr<u8>>(rope, 0x318, obj);
-    super::entity::register_reference(obj, rope.byte_add(0x318));
-    let h = X87::from_f64_exact(ropes_find_pickup_height(obj)).to_f32();
-    let mut v = [0u32, 0, h.to_bits()];
-    let mut r = [0u32; 3];
-    let res = super::entity::matrix_mul_vec(
-        GPtr::from_raw(r.as_mut_ptr()).cast(),
-        rd(rd::<GPtr<u8>>(rope, 0x318), 0x14),
-        GPtr::from_raw(v.as_mut_ptr()).cast(),
-    );
-    let z = x(rd(res, 8));
-    let y = x(rd(res, 4));
-    let xx = x(rd(res, 0));
-    let e = rd::<GPtr<u8>>(rope, 0x314);
-    let d = super::entity::pos_ptr(e);
-    wr::<f32>(d, 0, xx.to_f32());
-    wr::<f32>(d, 4, y.to_f32());
-    wr::<f32>(d, 8, z.to_f32());
-    let e = rd::<GPtr<u8>>(rope, 0x314);
-    wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & !1);
-}
-
-/// `CDummyObject::CDummyObject(CObject*)` (0x59EA20, `ret 4`): `CDummy` base, vtable 0x866E78, the
-/// object's model (no create), its RwObject taken over (`AttachToRwObject(.., true)`) and detached
-/// from it, area/IPL bytes (+0x2E, +0x2F) copied, `CIplStore::IncludeEntity(area, this)`. Returns
-/// `this`. (The SEH frame is not built: stack only.)
-#[hook(addr = 0x59EA20, conv = thiscall, name = "CDummyObject::CDummyObject", expect = "6A FF 68 A8 D1 83 00", this = "CDummyObject")]
-pub fn dummy_object_ctor(this: GPtr<u8>, obj: GPtr<u8>) -> GPtr<u8> {
-    super::entity::dummy_ctor(this);
-    wr::<u32>(this, 0, 0x866E78);
-    super::entity::set_model_index_no_create(this, i32::from(rd::<i16>(obj, 0x22)) as u32);
-    let rw = rd::<GPtr<u8>>(obj, 0x18);
-    if !rw.is_null() {
-        super::entity::attach_to_rw_object(this, rw, 1);
-    }
-    super::entity::detach_from_rw_object(obj);
-    let area = rd::<u8>(obj, 0x2E);
-    wr::<u8>(this, 0x2E, area);
-    wr::<u8>(this, 0x2F, rd::<u8>(obj, 0x2F));
-    ipl_store_include_entity(i32::from(area), this);
-    this
-}
-
-/// `CCutsceneObject::SetupCarPipeAtomicsForClump(uint32 model, RpClump*)` (0x5B1AB0, cdecl): the six
-/// car-model keys (0x8D0F68, through 0x53CF30) are computed once (0xBC4058); a clump of one of those
-/// models gets the car pipe on every atomic (callback 0x5B1A90).
-#[hook(addr = 0x5B1AB0, conv = cdecl, name = "CCutsceneObject::SetupCarPipeAtomicsForClump", expect = "A0 58 40 BC 00", this = "CCutsceneObject")]
-pub fn setup_car_pipe_atomics_for_clump(model: u32, clump: GPtr<u8>) {
-    if g::<u8>(0xBC4058).read() == 0 {
-        g::<u8>(0xBC4058).write(1);
-        for i in 0..6usize {
-            let k = key_gen_get_uppercase_key(g::<GPtr<u8>>(0x8D0F68 + i * 4).read());
-            g::<u32>(0xBC4040 + i * 4).write(k);
-        }
-    }
-    let key = rd::<u32>(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(model as i32).read(), 4);
-    for i in 0..6usize {
-        if g::<u32>(0xBC4040 + i * 4).read() == key {
-            super::entity::rp_clump_for_all_atomics(clump, 0x5B1A90, GPtr::<u8>::addr(GPtr::NULL) as u32);
+    /// `CObject::ResetDoorAngle`: for doors whose start angle is not below-or-equal -1000 (NaN included):
+    /// heading = start angle, `SetIsStatic(true)` (vtable), move/turn speeds and their friction vectors zero,
+    /// RW matrix and frame updated.
+    #[hook(addr = 0x59F4B0, conv = thiscall, name = "CObject::ResetDoorAngle", expect = "83 EC 10 56 8B F1", this = "CObject")]
+    pub fn reset_door_angle(self) {
+        if self.disable_move_force().get() == 0 {
             return;
         }
-    }
-}
-
-/// `CCutsceneObject::SetModelIndex(uint32)` (0x5B1B20, `ret 4`): `CEntity::SetModelIndex`; clumps get
-/// their anim blend data (velocity pointer = +0x44, first frame flag 0x10) and the car pipe; the
-/// model's +0xC byte becomes 0xFF.
-#[hook(addr = 0x5B1B20, conv = thiscall, name = "CCutsceneObject::SetModelIndex", expect = "56 57 8B 7C 24 0C", this = "CCutsceneObject")]
-pub fn cutscene_set_model_index(this: GPtr<u8>, model: u32) {
-    super::entity::set_model_index(this, model);
-    let rw = rd::<GPtr<u8>>(this, 0x18);
-    if rd::<u8>(rw, 0) == 2 {
-        rp_anim_blend_clump_init(rw);
-        let off = g::<u32>(CLUMP_ANIM_OFFSET).read();
-        let data = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x18), off as isize);
-        wr::<GPtr<u8>>(data, 0xC, this.byte_add(0x44));
-        let data = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x18), g::<u32>(CLUMP_ANIM_OFFSET).read() as isize);
-        let fr = rd::<GPtr<u8>>(data, 0x10);
-        wr::<u8>(fr, 0, rd::<u8>(fr, 0) | 0x10);
-        setup_car_pipe_atomics_for_clump(model, rd(this, 0x18));
-    }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(model as i32).read();
-    wr::<u8>(mi, 0xC, 0xFF);
-}
-
-/// `CObject::CObject(model, false)` as inlined in `CObject::Create(int32, bool)`.
-fn object_ctor_inline(p: GPtr<u8>, model: u32) -> GPtr<u8> {
-    physical_ctor(p);
-    wr::<u32>(p, 0, 0x866F60);
-    wr::<u32>(p, 0x170, 0);
-    super::entity::set_model_index_no_create(p, model);
-    object_init(p);
-    p
-}
-
-/// `CObject::Create(int32 model, bool)` (0x5A1F60, cdecl; the bool is not used): a pool slot (pool
-/// flag +0x11 set around the first try) constructed without RwObject; when full, frees up 5 temp
-/// objects and 5 water creatures and tries once more. Null on failure. (SEH frame not built.)
-#[hook(addr = 0x5A1F60, conv = cdecl, name = "CObject::Create-intbool", expect = "6A FF 68 26 D3 83 00")]
-pub fn create_from_model(model: u32, _create: u8) -> GPtr<u8> {
-    wr::<u8>(g::<GPtr<u8>>(OBJECT_POOL).read(), 0x11, 1);
-    let p = object_pool_new(g::<GPtr<u8>>(OBJECT_POOL).read());
-    let o = if p.is_null() { GPtr::NULL } else { object_ctor_inline(p, model) };
-    wr::<u8>(g::<GPtr<u8>>(OBJECT_POOL).read(), 0x11, 0);
-    if !o.is_null() {
-        return o;
-    }
-    try_to_free_up_temp_objects(5);
-    water_creatures_try_to_free_up(g(0xC1DF30), 5);
-    let p = object_pool_new(g::<GPtr<u8>>(OBJECT_POOL).read());
-    if p.is_null() {
-        return GPtr::NULL;
-    }
-    object_ctor_inline(p, model)
-}
-
-/// The `ModelIndices` `CObject::Init` tests for object flag 0x100 and for the control-code list.
-const INIT_MI_FLAG_100: [usize; 8] = [0x8CD4FC, 0x8CD614, 0x8CD518, 0x8CD51C, 0x8CD520, 0x8CD524, 0x8CD504, 0x8CD500];
-const INIT_MI_CONTROL: [usize; 7] = [0x8CD6AC, 0x8CD6B0, 0x8CD6B4, 0x8CD6B8, 0x8CD6BC, 0x8CD6C0, 0x8CD6C4];
-
-/// `CObject::Init` (0x59F840): type 4, object info default, `SetIsStatic(true)` (vtable 0x10), object
-/// flags (kept bits 0xFC040000, then 0x40000), object data of the model (col store ref and flag
-/// 0x10000 for col models with +0x29 bit 0; a centre-of-mass z for special types 1/2 without physical
-/// flag 4), door col data reset, many defaults, the model-specific flags and the control-code list.
-#[hook(addr = 0x59F840, conv = thiscall, name = "CObject::Init", expect = "53 56 8B F1 8A 46 36", this = "CObject")]
-pub fn object_init_port(this: GPtr<u8>) {
-    wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 0xFC) | 4);
-    wr::<u32>(this, 0x160, OBJECT_INFO as u32);
-    wr::<u8>(this, 0x144, 0);
-    wr::<u8>(this, 0x145, 0);
-    wr::<u8>(this, 0x13C, 1);
-    entity_vset_is_static(this, 1);
-    let f = (rd::<u32>(this, 0x140) & 0xFC04_0000) | 0x4_0000;
-    let model = rd::<i16>(this, 0x22);
-    if model == -1 {
-        wr::<u32>(this, 0x140, f & 0xFFFE_FFFF);
-    } else {
-        wr::<u32>(this, 0x140, f);
-        set_object_data(i32::from(model), this);
-        let m = i32::from(rd::<i16>(this, 0x22));
-        let col = rd::<GPtr<u8>>(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(m).read(), 0x14);
-        if rd::<u8>(col, 0x29) & 1 != 0 {
-            col_store_add_ref(i32::from(rd::<u8>(col, 0x28)));
-            wr::<u32>(this, 0x140, rd::<u32>(this, 0x140) | 0x1_0000);
+        // fcomp -1000; test ah,0x41; jnp: Less / Equal leave
+        if !x(self.door_start_angle().read()).fcom(x(DOOR_ANGLE_UNSET.get())).test_parity(0x41) {
+            return;
         }
-        let m = i32::from(rd::<i16>(this, 0x22));
-        let a = model_info_as_atomic(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(m).read());
-        if !a.is_null() {
-            let t = rd::<u16>(a, 0x12) & 0x7800;
-            if (t == 0x800 || t == 0x1000) && rd::<u8>(this, 0x40) & 4 == 0 {
-                let v = x(rd(col, 0x14)).fsub_m(rd(col, 8)).fmul_m(F0_2).fadd_m(rd(col, 8));
-                wr::<f32>(this, 0xAC, v.to_f32());
+        let a = self.door_start_angle().read();
+        match self.matrix().read() {
+            None => self.placement().heading().write(a),
+            Some(m) => super::entity::matrix_set_rotate_z_only(m.into(), a),
+        }
+        entity_vset_is_static(self.into(), 1);
+        for v in [self.move_speed(), self.friction_move_speed(), self.turn_speed(), self.friction_turn_speed()] {
+            v.x().write(0.0);
+            v.y().write(0.0);
+            v.z().write(0.0);
+        }
+        update_rw_matrix(self.into());
+        super::entity::update_rw_frame(self.into());
+    }
+
+    /// `CObject::GetLightingFromCollisionBelow`: `CWorld::ProcessVerticalLine(pos, -1000, ..., buildings +
+    /// dummies)`; on a hit the col point's lighting becomes the object's.
+    #[hook(addr = 0x59FD00, conv = thiscall, name = "CObject::GetLightingFromCollisionBelow", expect = "83 EC 30 56 8B F1", this = "CObject")]
+    pub fn get_lighting_from_collision_below(self) {
+        let mut cp = [0u32; 11];
+        let mut ent = [0u32; 1];
+        let cpp = GPtr::from_raw(cp.as_mut_ptr()).cast::<u8>();
+        let entp = GPtr::from_raw(ent.as_mut_ptr()).cast::<u8>();
+        if world_process_vertical_line(self.position().ptr(), -1000.0, cpp, entp, 1, 0, 0, 0, 1, 0, GPtr::NULL) != 0 {
+            self.col_lighting().write(ColPoint::from(cpp).lighting_b().read());
+        }
+    }
+
+    /// `CObject::CObject()`: `CPhysical` base, the vtable, related dummy null, `Init()`, type 0. Returns `this`.
+    /// (The SEH frame around the base constructor is not built: stack only.)
+    #[hook(addr = 0x5A1D10, conv = thiscall, name = "CObject", expect = "6A FF 68 A8 D2 83 00", this = "CObject")]
+    pub fn constructor(self) -> GPtr<u8> {
+        physical_ctor(self.into());
+        self.vtable().write(OBJECT_VTABLE);
+        self.dummy_object().write(None);
+        self.init();
+        self.object_type().write(ObjectType::Unclassified);
+        self.into()
+    }
+
+    /// `CObject::CObject(int32 model, bool create)`: `CPhysical` base, the vtable, related dummy null,
+    /// `SetModelIndex` or `SetModelIndexNoCreate`, `Init()`. Returns `this`. (The SEH frame is not built.)
+    #[hook(addr = 0x5A1D70, conv = thiscall, name = "CObject", expect = "6A FF 68 C8 D2 83 00", this = "CObject")]
+    pub fn constructor_with_model(self, model: u32, create: u8) -> GPtr<u8> {
+        physical_ctor(self.into());
+        self.vtable().write(OBJECT_VTABLE);
+        self.dummy_object().write(None);
+        if create != 0 {
+            super::entity::set_model_index(self.into(), model);
+        } else {
+            super::entity::set_model_index_no_create(self.into(), model);
+        }
+        self.init();
+        self.into()
+    }
+
+    /// `CObject::CObject(CDummyObject*)`: `CPhysical` base, the vtable, the dummy's model (no create); its
+    /// RwObject taken over (`AttachToRwObject(.., true)`) or its matrix copied (`SetMatrix(dummy.GetMatrix())`);
+    /// dummy detached; `Init()`; IPL / area bytes and `bRenderDamaged` copied; `bLightObject` when the atomic
+    /// has no CBPC pipeline. Returns `this`. (SEH frame not built; the related dummy is not written here,
+    /// original.)
+    #[hook(addr = 0x5A1DF0, conv = thiscall, name = "CObject", expect = "6A FF 68 E8 D2 83 00", this = "CObject")]
+    pub fn constructor_from_dummy(self, dummy: GPtr<u8>) -> GPtr<u8> {
+        let d = DummyObject::from(dummy);
+        physical_ctor(self.into());
+        self.vtable().write(OBJECT_VTABLE);
+        super::entity::set_model_index_no_create(self.into(), i32::from(d.model_index().read() as i16) as u32);
+        let rw = d.rw_object().read();
+        if !rw.is_null() {
+            super::entity::attach_to_rw_object(self.into(), rw, 1);
+        } else {
+            let m = super::entity::get_matrix(dummy);
+            placeable_set_matrix(self.into(), m);
+        }
+        super::entity::detach_from_rw_object(dummy);
+        self.init();
+        self.ipl_index().write(d.ipl_index().read());
+        self.area_code().write(d.area_code().read());
+        let rw = self.rw_object().read();
+        let mut t = self.flags().read();
+        t.set(EntityFlags::RENDER_DAMAGED, d.flags().read().contains(EntityFlags::RENDER_DAMAGED));
+        self.flags().write(t);
+        if !rw.is_null() {
+            // the RwObject's type byte (RenderWare's): 1 is an atomic
+            let a = if sa_core::field::rd::<u8>(rw, 0) == 1 { rw } else { super::entity::rw_get_first_atomic(rw) };
+            if is_cbpc_pipeline_attached(a) == 0 {
+                self.flags().update(|f| f | EntityFlags::LIGHT_OBJECT);
+            }
+        }
+        self.into()
+    }
+
+    /// `CObject::Create(CDummyObject*)`: a pool slot (the pool locked around the first try) constructed from
+    /// the dummy; when full, frees up 5 temporary objects and 5 water creatures and tries once more. Null on
+    /// failure. (The SEH frame is not built.)
+    #[hook(addr = 0x5A2070, conv = cdecl, name = "CObject::Create-dummy", expect = "6A FF 68 46 D3 83 00", this = "CObject")]
+    pub fn create_from_dummy(dummy: GPtr<u8>) -> GPtr<u8> {
+        object_pool().is_locked().write(1);
+        let p = object_pool_new(object_pool_ptr());
+        let o = if p.is_null() { GPtr::NULL } else { Object::from(p).constructor_from_dummy(dummy) };
+        object_pool().is_locked().write(0);
+        if !o.is_null() {
+            return o;
+        }
+        Object::try_to_free_up_temp_objects(5);
+        water_creatures_try_to_free_up(WATER_CREATURE_MANAGER.ptr().cast(), 5);
+        let p = object_pool_new(object_pool_ptr());
+        if p.is_null() {
+            return GPtr::NULL;
+        }
+        Object::from(p).constructor_from_dummy(dummy)
+    }
+
+    /// `CObject::Create(int32 model, bool)` (the bool is not used): a pool slot (the pool locked around the
+    /// first try) constructed without RwObject; when full, frees up 5 temporary objects and 5 water creatures
+    /// and tries once more. Null on failure. (SEH frame not built.)
+    #[hook(addr = 0x5A1F60, conv = cdecl, name = "CObject::Create-intbool", expect = "6A FF 68 26 D3 83 00")]
+    pub fn create_from_model(model: u32, _create: u8) -> GPtr<u8> {
+        object_pool().is_locked().write(1);
+        let p = object_pool_new(object_pool_ptr());
+        let o = if p.is_null() { GPtr::NULL } else { construct_inline(Object::from(p), model) };
+        object_pool().is_locked().write(0);
+        if !o.is_null() {
+            return o;
+        }
+        Object::try_to_free_up_temp_objects(5);
+        water_creatures_try_to_free_up(WATER_CREATURE_MANAGER.ptr().cast(), 5);
+        let p = object_pool_new(object_pool_ptr());
+        if p.is_null() {
+            return GPtr::NULL;
+        }
+        construct_inline(Object::from(p), model)
+    }
+
+    /// `CObject::GrabObjectToCarryWithRope(CPhysical*)`: the rope of `this` releases its load, takes `obj`
+    /// (registered reference), and its attached entity is moved to `obj.matrix * (0, 0, FindPickupHeight(obj))`
+    /// (x87 loads before the stores) and loses `bUsesCollision`.
+    #[hook(addr = 0x5A1AB0, conv = thiscall, name = "CObject::GrabObjectToCarryWithRope", expect = "83 EC 18 53 56 57", this = "CObject")]
+    pub fn grab_object_to_carry_with_rope(self, obj: GPtr<u8>) {
+        let rope = rope_of(self);
+        rope_release_picked_up_object(rope.into());
+        rope.rope_attach_object().write(Some(Entity::from(obj)));
+        super::entity::register_reference(obj, rope.rope_attach_object().ptr());
+        let h = X87::from_f64_exact(ropes_find_pickup_height(obj)).to_f32();
+        let mut v = [0u32, 0, h.to_bits()];
+        let mut r = [0u32; 3];
+        let carried = rope.rope_attach_object().get().matrix().read().map_or(GPtr::NULL, Into::into);
+        let res = Vector::from(super::entity::matrix_mul_vec(
+            GPtr::from_raw(r.as_mut_ptr()).cast(),
+            carried,
+            GPtr::from_raw(v.as_mut_ptr()).cast(),
+        ));
+        let z = x(res.z().read());
+        let y = x(res.y().read());
+        let xx = x(res.x().read());
+        let d = rope.attached_entity().get().position();
+        d.x().write(xx.to_f32());
+        d.y().write(y.to_f32());
+        d.z().write(z.to_f32());
+        rope.attached_entity().get().flags().update(|f| f - EntityFlags::USES_COLLISION);
+    }
+
+    /// `CObject::Save()`: a `CObjectSaveStructure` (0x30) written after its size. True.
+    #[hook(addr = 0x5D2830, conv = thiscall, name = "CObject::Save", expect = "83 EC 34 51 8D 4C 24 08", this = "CObject")]
+    pub fn save(self) -> u8 {
+        let mut size = [0x30u32];
+        let mut s = [0u32; 0xC];
+        let sp = GPtr::from_raw(s.as_mut_ptr()).cast::<u8>();
+        save_structure_construct(sp, self.into());
+        super::common::save_data_to_work_buffer(GPtr::from_raw(size.as_mut_ptr()).cast(), 4);
+        super::common::save_data_to_work_buffer(sp, 0x30);
+        1
+    }
+
+    /// `CObject::Load()`: the size and the `CObjectSaveStructure`, then `Extract(this)`. True.
+    #[hook(addr = 0x5D2870, conv = thiscall, name = "CObject::Load", expect = "83 EC 34 56 8D 44 24 04", this = "CObject")]
+    pub fn load(self) -> u8 {
+        let mut size = [0u32];
+        let mut s = [0u32; 0xC];
+        let sp = GPtr::from_raw(s.as_mut_ptr()).cast::<u8>();
+        super::common::load_data_from_work_buffer(GPtr::from_raw(size.as_mut_ptr()).cast(), 4);
+        super::common::load_data_from_work_buffer(sp, 0x30);
+        save_structure_extract(sp, self.into());
+        1
+    }
+
+    /// `CObject::Teleport(CVector pos, bool)`: out of the world, new position (dword copies), RW matrix and
+    /// frame updated, back into the world.
+    #[hook(addr = 0x5A17B0, conv = thiscall, name = "CObject::Teleport", expect = "56 8B F1 56 E8 C7 1A FC FF", this = "CObject")]
+    pub fn teleport(self, px: u32, py: u32, pz: u32, _reset: u32) {
+        world_remove(self.into());
+        let d = self.position();
+        d.x().write(f32::from_bits(px));
+        d.y().write(f32::from_bits(py));
+        d.z().write(f32::from_bits(pz));
+        update_rw_matrix(self.into());
+        super::entity::update_rw_frame(self.into());
+        world_add(self.into());
+    }
+
+    /// `CObject::Init`: an object entity, the default object data, `SetIsStatic(true)` (vtable), the object
+    /// flags (some kept, then attachable to magnets), the model's object data (a col store reference for col
+    /// models with collision volumes; a low centre of mass for special types 1 / 2 that have collision force),
+    /// door col data reset, the defaults, the model-specific flags and the control-code list.
+    #[hook(addr = 0x59F840, conv = thiscall, name = "CObject::Init", expect = "53 56 8B F1 8A 46 36", this = "CObject")]
+    pub fn init(self) {
+        self.info().kind().set(ENTITY_TYPE_OBJECT);
+        self.object_info().write(Some(ObjectData::from(OBJECT_INFOS.ptr())));
+        self.col_damage_effect().write(0);
+        self.special_col_response_case().write(0);
+        self.object_type().write(ObjectType::Game);
+        entity_vset_is_static(self.into(), 1);
+        let f = (self.object_flags().read() & KEPT_ON_INIT) | ObjectFlags::CAN_BE_ATTACHED_TO_MAGNET;
+        let model = self.model_index().read() as i16;
+        if model == -1 {
+            self.object_flags().write(f - ObjectFlags::HAS_NO_MODEL);
+        } else {
+            self.object_flags().write(f);
+            ObjectData::set_object_data(i32::from(model), self.into());
+            let m = i32::from(self.model_index().read() as i16);
+            let col = ColModel::from(model_infos().at(m as usize).get().col_model().read());
+            if col.flags().read().contains(ColModelFlags::HAS_COLLISION_VOLUMES) {
+                col_store_add_ref(i32::from(col.col_slot().read()));
+                self.object_flags().update(|f| f | ObjectFlags::HAS_NO_MODEL);
+            }
+            let m = i32::from(self.model_index().read() as i16);
+            let a = model_info_as_atomic(model_infos().at(m as usize).get().into());
+            if !a.is_null() {
+                let t = BaseModelInfo::from(a).special_type().get();
+                if (t == SPECIAL_TYPE_GLASS_TYPE_1 || t == SPECIAL_TYPE_GLASS_TYPE_2)
+                    && self.disable_collision_force().get() == 0
+                {
+                    let b = col.bound_box();
+                    let v = x(b.max().z().read())
+                        .fsub_m(b.min().z().read())
+                        .fmul_m(LOW_CENTRE_OF_MASS_SCALE.get())
+                        .fadd_m(b.min().z().read());
+                    self.centre_of_mass().z().write(v.to_f32());
+                }
+            }
+        }
+        if self.disable_move_force().get() != 0 {
+            let col = ColModel::from(super::entity::col_model_of(self.into()));
+            if let Some(d) = col.col_data().read() {
+                d.num_spheres().write(0);
+            }
+        }
+        let model = self.model_index().read() as i16;
+        self.health().write(1000.0);
+        self.door_start_angle().write(-1001.0);
+        self.removal_time().write(0);
+        self.bonus_value().write(0);
+        self.cost_value().write(0);
+        let car_color = <Array<Field<u8>, 4> as Place>::at(self.car_color().ptr());
+        car_color.at(1).write(0);
+        car_color.at(0).write(0);
+        self.ref_model_index().write(-1);
+        self.garage_door_garage_index().write(-1);
+        self.last_weapon_damage().write(0xFF);
+        self.fire().write(GPtr::NULL);
+        let m = i32::from(model);
+        if m == i32::from(MI_BUOY.get()) {
+            self.physical_flags().update(|f| f | PhysicalFlags::TOUCHING_WATER);
+        }
+        if model != -1 && super::entity::model_info_get_type(model_infos().at(m as usize).get().into()) == MODEL_INFO_TYPE_TIME {
+            self.flags().update(|f| f | EntityFlags::LIGHT_OBJECT);
+        }
+        let model = self.model_index().read() as i16;
+        let m = i32::from(model);
+        let is = |mi: &ModelIndex| m == i32::from(mi.get());
+        let lamp_post = LAMP_POST_MODELS.iter().any(is)
+            || (model != -1 && {
+                let info = model_infos().at(m as usize).get();
+                !model_info_as_atomic(info.into()).is_null() && {
+                    let info = model_infos().at(self.model_index().read() as i16 as usize).get();
+                    model_info_sways_in_wind(model_info_as_atomic(info.into())) != 0
+                }
+            });
+        let f = if lamp_post {
+            self.object_flags().read() | ObjectFlags::IS_LAMP_POST
+        } else {
+            self.object_flags().read() - ObjectFlags::IS_LAMP_POST
+        };
+        let pf = self.physical_flags().read() - PhysicalFlags::ATTACHED_TO_ENTITY;
+        self.object_flags().write(f);
+        self.object_flags().write(f - ObjectFlags::IS_TARGETABLE);
+        self.area_code().write(0xD);
+        self.remap_txd().write(-1);
+        self.remap_texture().write(GPtr::NULL);
+        self.physical_flags().write(pf);
+        self.control_code_list().write(GPtr::NULL);
+        let m = i32::from(self.model_index().read() as i16);
+        let is = |mi: &ModelIndex| m == i32::from(mi.get());
+        if CONTROL_CODE_MODELS.iter().any(is) || garages_is_model_index_a_door(m) != 0 {
+            self.add_to_control_code_list();
+        }
+        self.burn_time().write(0);
+        self.scale().write(1.0);
+        self.col_lighting().write([0x48]);
+        self.streamed_script_brain_to_load().write(-1);
+    }
+
+    /// `CObject::~CObject()` (catalogue name `CObject`, `FUN_0059f660`): the vtable. A script-brain object:
+    /// `SetMissionDoesntRequireModel(streamed script model of its brain)`, the brain bits cleared (re-read after
+    /// the call), `RemoveFromWaitingForScriptBrainArray`, no brain. A col store reference released. The radar
+    /// blip of its pool handle cleared; the ref model's and the remap txd's references released; a temporary
+    /// object leaves the count; off the control-code list. Train crossing 1 relights the path links in a square
+    /// of half extent 12 around its related dummy (x87 `fadd`/`fsub`, stored as f32):
+    /// `ThePaths.SetLinksBridgeLights(x - h, x + h, y - h, y + h, false)`. A fire is extinguished. Then
+    /// `CPhysical::~CPhysical()`, whose EAX is returned.
+    #[hook(addr = 0x59f660, conv = thiscall, name = "CObject", expect = "6A FF 68 28 D2 83 00",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk",
+           note = "the CObject destructor: releases model/txd/col refs, frees the physical's lists")]
+    pub fn destructor(self) -> u32 {
+        self.vtable().write(OBJECT_VTABLE);
+        if self.script_brain_status().get() != 0 {
+            let b = i32::from(self.streamed_script_brain_to_load().read());
+            let brain = SCRIPTS_FOR_BRAINS.ptr().byte_add((b as u32).wrapping_mul(0x14) as i32 as isize);
+            // the brain's streamed script index (`CScriptsForBrains` is sa-script's)
+            let script = Field::<i16>::at(brain.cast()).read();
+            set_mission_doesnt_require_model(i32::from(script) + STREAMED_SCRIPT_MODEL_BASE);
+            let f = self.object_flags().read() - SCRIPT_BRAIN_BITS;
+            let i = u32::from(self.streamed_script_brain_to_load().read() as u16);
+            self.object_flags().write(f);
+            remove_from_waiting_for_script_brain_array(self.into(), i);
+            self.streamed_script_brain_to_load().write(-1);
+        }
+        if self.has_no_model().get() != 0 {
+            let info = model_infos().at(self.model_index().read() as i16 as usize).get();
+            let col = ColModel::from(info.col_model().read());
+            col_store_remove_ref(i32::from(col.col_slot().read()));
+        }
+        let pool = object_pool();
+        let i = pool_index(pool.ptr(), self.into(), OBJECT_SLOT);
+        let h = i32::from(pool.flags(i)).wrapping_add(i << 8);
+        radar_clear_blip_for_entity(3, h);
+        let r = self.ref_model_index().read();
+        if r != -1 {
+            model_info_remove_ref(model_infos().at(r as usize).get().ptr().cast());
+        }
+        let t = self.remap_txd().read();
+        if t != -1 {
+            txd_store_remove_ref(i32::from(t));
+        }
+        if self.object_type().read() == ObjectType::Temporary && NO_TEMP_OBJECTS.get() > 0 {
+            NO_TEMP_OBJECTS.set(NO_TEMP_OBJECTS.get() - 1);
+        }
+        self.remove_from_control_code_list();
+        if i32::from(self.model_index().read() as i16) == i32::from(MI_TRAINCROSSING1.get()) {
+            let p = self.dummy_object().get().position();
+            let (px, py) = (p.x().read(), p.y().read());
+            let y1 = x(py).fadd_m(TRAIN_CROSSING_LIGHTS_RANGE.get()).to_f32();
+            let y0 = x(py).fsub_m(TRAIN_CROSSING_LIGHTS_RANGE.get()).to_f32();
+            let x1 = x(px).fadd_m(TRAIN_CROSSING_LIGHTS_RANGE.get()).to_f32();
+            let x0 = x(px).fsub_m(TRAIN_CROSSING_LIGHTS_RANGE.get()).to_f32();
+            path_set_links_bridge_lights(GPtr::from_addr(THE_PATHS as usize), x0, x1, y0, y1, 0);
+        }
+        let fire = self.fire().read();
+        if !fire.is_null() {
+            fire_extinguish(fire);
+        }
+        physical_destructor(self.into())
+    }
+}
+
+#[hook]
+impl ObjectData {
+    /// `CObjectData::SetObjectData(int32 modelIndex, CObject& obj)`: the object data of the model (the default,
+    /// immovable with mass 99999, for none) and the physical flags that follow from it (fstp copies, original
+    /// order).
+    #[hook(addr = 0x5A2D00, conv = cdecl, name = "CObjectData::SetObjectData", expect = "53 56 8B 74 24 0C")]
+    pub fn set_object_data(model: i32, obj: GPtr<u8>) {
+        let obj = Object::from(obj);
+        let idx = model_infos().at(model as usize).get().object_info_index().read();
+        if idx == -1 {
+            obj.mass().write(99999.0);
+            obj.turn_mass().write(99999.0);
+            let f = (obj.physical_flags().read() - PhysicalFlags::APPLY_GRAVITY)
+                | PhysicalFlags::DISABLE_COLLISION_FORCE
+                | PhysicalFlags::COLLIDABLE
+                | PhysicalFlags::EXPLOSION_PROOF;
+            obj.object_info().write(Some(ObjectData::from(OBJECT_INFOS.ptr())));
+            obj.physical_flags().write(f);
+            return;
+        }
+        let d = ObjectData::from(OBJECT_INFOS.ptr()).offset(isize::from(idx));
+        obj.object_info().write(Some(d));
+        obj.mass().write(d.mass().read());
+        obj.turn_mass().write(x(d.turn_mass().read()).to_f32());
+        obj.air_resistance().write(x(d.air_resistance().read()).to_f32());
+        obj.elasticity().write(x(d.elasticity().read()).to_f32());
+        obj.buoyancy_constant().write(x(d.buoyancy_constant().read()).to_f32());
+        obj.col_damage_effect().write(d.col_damage_effect().read());
+        // fcomp 99998; test ah,1; jne: Less / NaN skip
+        if !x(d.mass().read()).fcom(x(IMMOVABLE_MASS.get())).test_any(0x01) {
+            let f = (obj.physical_flags().read() - PhysicalFlags::APPLY_GRAVITY)
+                | PhysicalFlags::DISABLE_COLLISION_FORCE
+                | PhysicalFlags::COLLIDABLE;
+            obj.physical_flags().write(f);
+            if d.col_damage_effect().read() == 0 {
+                obj.physical_flags().write(f | PhysicalFlags::EXPLOSION_PROOF);
+            }
+        }
+        match d.special_col_response_case().read() {
+            COL_RESPONSE_SWINGING_DOOR => {
+                let f = obj.physical_flags().read() | PhysicalFlags::DISABLE_MOVE_FORCE;
+                let o = obj.object_flags().read() - ObjectFlags::IS_DOOR_MOVING - ObjectFlags::IS_DOOR_OPEN;
+                obj.physical_flags().write(f);
+                obj.object_flags().write(o);
+            }
+            COL_RESPONSE_SLIDING_DOOR => {
+                let o = (obj.object_flags().read() - ObjectFlags::IS_DOOR_OPEN) | ObjectFlags::IS_DOOR_MOVING;
+                let f = obj.physical_flags().read()
+                    | PhysicalFlags::DISABLE_COLLISION_FORCE
+                    | PhysicalFlags::COLLIDABLE
+                    | PhysicalFlags::DISABLE_MOVE_FORCE;
+                obj.physical_flags().write(f);
+                obj.object_flags().write(o);
+            }
+            COL_RESPONSE_SWINGING => {
+                obj.physical_flags().update(|f| f | PhysicalFlags::INFINITE_MASS);
+                let col = ColModel::from(model_infos().at(model as usize).get().col_model().read());
+                let z = x(col.bound_box().min().z().read()).fmul_m(SWINGING_CENTRE_OF_MASS_SCALE.get()).to_f32();
+                object_set_centre_of_mass(obj.into(), 0.0, 0.0, z);
+            }
+            COL_RESPONSE_INFINITE_MASS_NO_GRAVITY => {
+                obj.physical_flags().update(|f| (f - PhysicalFlags::APPLY_GRAVITY) | PhysicalFlags::DISABLE_Z);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[hook]
+impl CutsceneObject {
+    /// `CCutsceneObject::SetupLighting`: `ActivateDirectional()` then `CRenderer::SetupLightingForEntity(this)`.
+    #[hook(addr = 0x553F40, conv = thiscall, name = "CCutsceneObject::SetupLighting", expect = "56 8B F1 E8 38 1D 1E 00", this = "CCutsceneObject")]
+    pub fn setup_lighting(self) -> u8 {
+        activate_directional();
+        setup_lighting_for_entity(self.into()) as u8
+    }
+
+    /// `CCutsceneObject::RemoveLighting(bool)` (the argument is not tested): point lights removed (unless
+    /// scorched), ambient colours, directional light off.
+    #[hook(addr = 0x5533F0, conv = thiscall, name = "CCutsceneObject::RemoveLighting", expect = "F7 41 40 00 00 00 20", this = "CCutsceneObject")]
+    pub fn remove_lighting(self, _reset: u8) {
+        if !self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
+            remove_lights_affecting_object();
+        }
+        set_ambient_colours();
+        deactivate_directional();
+    }
+
+    /// `CCutsceneObject::SetupCarPipeAtomicsForClump(uint32 model, RpClump*)`: the keys of the six car model
+    /// names are computed once; a clump of one of those models gets the car pipe on every atomic.
+    #[hook(addr = 0x5B1AB0, conv = cdecl, name = "CCutsceneObject::SetupCarPipeAtomicsForClump", expect = "A0 58 40 BC 00", this = "CCutsceneObject")]
+    pub fn setup_car_pipe_atomics_for_clump(model: u32, clump: GPtr<u8>) {
+        let names = CAR_PIPE_MODEL_NAMES.place::<Array<Field<u32>, 6>>();
+        let keys = CAR_PIPE_MODEL_KEYS.place::<Array<Field<u32>, 6>>();
+        if CAR_PIPE_MODEL_KEYS_DONE.get() == 0 {
+            CAR_PIPE_MODEL_KEYS_DONE.set(1);
+            for i in 0..6usize {
+                let k = key_gen_get_uppercase_key(GPtr::from_addr(names.at(i).read() as usize));
+                keys.at(i).write(k);
+            }
+        }
+        let key = model_infos().at(model as i32 as usize).get().key().read();
+        for i in 0..6usize {
+            if keys.at(i).read() == key {
+                super::entity::rp_clump_for_all_atomics(clump, SET_CAR_PIPE_CB, 0);
+                return;
             }
         }
     }
-    if rd::<u8>(this, 0x40) & 0x20 != 0 {
-        let d = rd::<GPtr<u8>>(super::entity::col_model_of(this), 0x2C);
-        if !d.is_null() {
-            wr::<u16>(d, 0, 0);
+
+    /// `CCutsceneObject::SetModelIndex(uint32)`: `CEntity::SetModelIndex`; clumps get their anim blend data
+    /// (velocity pointer = the move speed, first frame flag 0x10) and the car pipe; the model's alpha becomes 0xFF.
+    #[hook(addr = 0x5B1B20, conv = thiscall, name = "CCutsceneObject::SetModelIndex", expect = "56 57 8B 7C 24 0C", this = "CCutsceneObject")]
+    pub fn set_model_index(self, model: u32) {
+        use sa_core::field::{rd, wr};
+        super::entity::set_model_index(self.into(), model);
+        let rw = self.rw_object().read();
+        // the RwObject's type byte (RenderWare's): 2 is a clump
+        if rd::<u8>(rw, 0) == 2 {
+            rp_anim_blend_clump_init(rw);
+            // the clump's anim blend data (`CAnimBlendClumpData` is sa-anim's): +0xC the velocity pointer,
+            // +0x10 the frames, whose first flag byte gets 0x10
+            let off = ANIM_BLEND_CLUMP_OFFSET.get();
+            let data = rd::<GPtr<u8>>(self.rw_object().read(), off as isize);
+            wr::<GPtr<u8>>(data, 0xC, self.move_speed().ptr());
+            let data = rd::<GPtr<u8>>(self.rw_object().read(), ANIM_BLEND_CLUMP_OFFSET.get() as isize);
+            let fr = rd::<GPtr<u8>>(data, 0x10);
+            wr::<u8>(fr, 0, rd::<u8>(fr, 0) | 0x10);
+            CutsceneObject::setup_car_pipe_atomics_for_clump(model, self.rw_object().read());
         }
+        model_infos().at(model as i32 as usize).get().alpha().write(0xFF);
     }
-    let model = rd::<i16>(this, 0x22);
-    wr::<u32>(this, 0x154, 0x447A_0000);
-    wr::<u32>(this, 0x158, 0xC47A_4000);
-    wr::<u32>(this, 0x150, 0);
-    wr::<u8>(this, 0x13D, 0);
-    wr::<u16>(this, 0x13E, 0);
-    wr::<u8>(this, 0x14D, 0);
-    wr::<u8>(this, 0x14C, 0);
-    wr::<i16>(this, 0x14A, -1);
-    wr::<u8>(this, 0x147, 0xFF);
-    wr::<u8>(this, 0x148, 0xFF);
-    wr::<u32>(this, 0x164, 0);
-    let m = i32::from(model);
-    if m == i32::from(g::<u16>(0x8CD608).read()) {
-        wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) | 0x800_0000);
+}
+
+#[hook]
+impl HandObject {
+    /// `CHandObject::~CHandObject` (`jmp ~CObject`; non-HOODLUM jump, expect + 1 byte).
+    #[hook(addr = 0x59F000, conv = thiscall, name = "thunk_FUN_0059f660", expect = "E9 5B 06 00 00 90", this = "CHandObject")]
+    pub fn destructor(self) {
+        let object: Object = *self;
+        object.destructor();
     }
-    if model != -1 && super::entity::model_info_get_type(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(m).read()) == 4 {
-        wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x1000_0000);
+
+    #[hook(addr = 0x59EFE0, conv = thiscall, name = "CHandObject::`scalar deleting destructor'", expect = "56 8B F1 E8 18 00 00 00", this = "CHandObject")]
+    pub fn scalar_deleting_destructor(self, flags: u32) -> GPtr<u8> {
+        self.destructor();
+        if flags & 1 != 0 {
+            Object::operator_delete(self.into());
+        }
+        self.into()
     }
-    let model = rd::<i16>(this, 0x22);
-    let m = i32::from(model);
-    let is = |a: usize| m == i32::from(g::<u16>(a).read());
-    let set = INIT_MI_FLAG_100.iter().any(|&a| is(a))
-        || (model != -1 && {
-            let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(m).read();
-            !model_info_as_atomic(mi).is_null() && {
-                let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
-                model_info_sways_in_wind(model_info_as_atomic(mi)) != 0
+
+    /// `CHandObject::ProcessControl`: the matrix follows the ped's bone matrix of its skin hierarchy (a
+    /// temporary `CMatrix` attached to it, assigned); then `bIsInSafePosition` and `CPhysical::RemoveAndAdd`.
+    /// (SEH frame not built.)
+    #[hook(addr = 0x59EC40, conv = thiscall, name = "CHandObject::ProcessControl", expect = "6A FF 68 C8 D1 83 00", this = "CHandObject")]
+    pub fn process_control(self) {
+        let ped = self.ped().get();
+        let h = super::entity::rw_get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
+        let mats = rp_h_anim_hierarchy_get_matrix_array(h);
+        let bone = mats.byte_add((self.bone_index().read() << 6) as i32 as isize);
+        let mut tmp = [0u32; 0x12];
+        let tp = GPtr::from_raw(tmp.as_mut_ptr()).cast::<u8>();
+        super::entity::matrix_ctor_attach(tp, bone, 0);
+        matrix_assign(self.matrix().read().map_or(GPtr::NULL, Into::into), tp);
+        super::entity::matrix_dtor(tp);
+        self.flags().update(|f| f | EntityFlags::IS_IN_SAFE_POSITION);
+        physical_remove_and_add(self.into());
+    }
+}
+
+#[hook]
+impl DummyObject {
+    /// `CDummyObject::~CDummyObject`: the vtable, then `CDummy::~CDummy`.
+    #[hook(addr = 0x59EAB0, conv = thiscall, name = "CDummyObject::~CDummyObject", expect = "C7 01 78 6E 86 00", this = "CDummyObject")]
+    pub fn destructor(self) {
+        self.vtable().write(DUMMY_OBJECT_VTABLE);
+        super::entity::dummy_dtor(self.into());
+    }
+
+    #[hook(addr = 0x59EB50, conv = thiscall, name = "CDummyObject::`scalar deleting destructor'", expect = "56 8B F1 E8 58 FF FF FF", this = "CDummyObject")]
+    pub fn scalar_deleting_destructor(self, flags: u32) -> GPtr<u8> {
+        self.destructor();
+        if flags & 1 != 0 {
+            super::entity::dummy_delete(self.into());
+        }
+        self.into()
+    }
+
+    /// `CDummyObject::CDummyObject(CObject*)`: `CDummy` base, the vtable, the object's model (no create), its
+    /// RwObject taken over (`AttachToRwObject(.., true)`) and detached from it, IPL / area bytes copied,
+    /// `CIplStore::IncludeEntity(ipl, this)`. Returns `this`. (The SEH frame is not built.)
+    #[hook(addr = 0x59EA20, conv = thiscall, name = "CDummyObject::CDummyObject", expect = "6A FF 68 A8 D1 83 00", this = "CDummyObject")]
+    pub fn constructor(self, obj: GPtr<u8>) -> GPtr<u8> {
+        let object = Object::from(obj);
+        super::entity::dummy_ctor(self.into());
+        self.vtable().write(DUMMY_OBJECT_VTABLE);
+        super::entity::set_model_index_no_create(self.into(), i32::from(object.model_index().read() as i16) as u32);
+        let rw = object.rw_object().read();
+        if !rw.is_null() {
+            super::entity::attach_to_rw_object(self.into(), rw, 1);
+        }
+        super::entity::detach_from_rw_object(obj);
+        let ipl = object.ipl_index().read();
+        self.ipl_index().write(ipl);
+        self.area_code().write(object.area_code().read());
+        ipl_store_include_entity(i32::from(ipl), self.into());
+        self.into()
+    }
+
+    /// `CDummyObject::UpdateFromObject(CObject*)`: takes over the object's RwObject (`bUsesCollision |
+    /// bIsVisible`), detaches it from the object; for objects of an IPL whose entry has dynamic streaming
+    /// disabled, copies `bRenderDamaged`, `bIsVisible` and `bUsesCollision`; moves the LOD index.
+    #[hook(addr = 0x59EB70, conv = thiscall, name = "CDummyObject::UpdateFromObject", expect = "56 8B F1 8B 4E 1C", this = "CDummyObject")]
+    pub fn update_from_object(self, obj: GPtr<u8>) {
+        let object = Object::from(obj);
+        self.flags().update(|f| f | EntityFlags::USES_COLLISION | EntityFlags::IS_VISIBLE);
+        object.flags().update(|f| f | EntityFlags::IM_BEING_RENDERED);
+        entity_attach_to_rw_object(self.into(), object.rw_object().read(), 0);
+        object.flags().update(|f| f - EntityFlags::IM_BEING_RENDERED);
+        update_rw_matrix(self.into());
+        super::entity::detach_from_rw_object(obj);
+        let ipl = object.ipl_index().read();
+        if ipl != 0 {
+            let pool = sa_core::pool::Pool::<IplDef, 0x34>::at(IPL_POOL.get());
+            let def = if pool.is_free(i32::from(ipl)) { IplDef::from(GPtr::<u8>::NULL) } else { pool.slot(i32::from(ipl)) };
+            if def.disable_dynamic_streaming().read() {
+                let mut t = self.flags().read();
+                for bit in [EntityFlags::RENDER_DAMAGED, EntityFlags::IS_VISIBLE, EntityFlags::USES_COLLISION] {
+                    t.set(bit, object.flags().read().contains(bit));
+                    self.flags().write(t);
+                }
             }
-        });
-    let f = if set { rd::<u32>(this, 0x140) | 0x100 } else { rd::<u32>(this, 0x140) & 0xFFFF_FEFF };
-    let pf = rd::<u32>(this, 0x40) & 0xFDFF_FFFF;
-    wr::<u32>(this, 0x140, f);
-    wr::<u32>(this, 0x140, f & 0xFFFF_FDFF);
-    wr::<u8>(this, 0x2F, 0xD);
-    wr::<i16>(this, 0x16A, -1);
-    wr::<u32>(this, 0x16C, 0);
-    wr::<u32>(this, 0x40, pf);
-    wr::<u32>(this, 0x138, 0);
-    let m = i32::from(rd::<i16>(this, 0x22));
-    let is = |a: usize| m == i32::from(g::<u16>(a).read());
-    if INIT_MI_CONTROL.iter().any(|&a| is(a)) || garages_is_model_index_a_door(m) != 0 {
-        add_to_control_code_list(this);
-    }
-    wr::<u32>(this, 0x174, 0);
-    wr::<u32>(this, 0x15C, 0x3F80_0000);
-    wr::<u8>(this, 0x149, 0x48);
-    wr::<i16>(this, 0x168, -1);
-}
-
-/// `CObject::CObject(CDummyObject*)` (0x5A1DF0, `ret 4`): `CPhysical` base, vtable 0x866F60, the
-/// dummy's model (no create); its RwObject taken over (`AttachToRwObject(.., true)`) or its matrix
-/// copied (`SetMatrix(dummy.GetMatrix())`); dummy detached; `Init()`; area/IPL bytes and flag 0x200
-/// copied; flag 0x10000000 when the atomic has no CBPC pipeline. Returns `this`. (SEH frame not built;
-/// the related-dummy field +0x170 is not written here, original.)
-#[hook(addr = 0x5A1DF0, conv = thiscall, name = "CObject", expect = "6A FF 68 E8 D2 83 00", this = "CObject")]
-pub fn object_ctor_from_dummy(this: GPtr<u8>, dummy: GPtr<u8>) -> GPtr<u8> {
-    physical_ctor(this);
-    wr::<u32>(this, 0, 0x866F60);
-    super::entity::set_model_index_no_create(this, i32::from(rd::<i16>(dummy, 0x22)) as u32);
-    let rw = rd::<GPtr<u8>>(dummy, 0x18);
-    if !rw.is_null() {
-        super::entity::attach_to_rw_object(this, rw, 1);
-    } else {
-        let m = super::entity::get_matrix(dummy);
-        placeable_set_matrix(this, m);
-    }
-    super::entity::detach_from_rw_object(dummy);
-    object_init_port(this);
-    wr::<u8>(this, 0x2E, rd::<u8>(dummy, 0x2E));
-    wr::<u8>(this, 0x2F, rd::<u8>(dummy, 0x2F));
-    let rw = rd::<GPtr<u8>>(this, 0x18);
-    let t = rd::<u32>(this, 0x1C);
-    wr::<u32>(this, 0x1C, t ^ ((rd::<u32>(dummy, 0x1C) ^ t) & 0x200));
-    if !rw.is_null() {
-        let a = if rd::<u8>(rw, 0) == 1 { rw } else { super::entity::rw_get_first_atomic(rw) };
-        if is_cbpc_pipeline_attached(a) == 0 {
-            wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x1000_0000);
         }
+        self.lod_index().write(object.lod_index().read());
+        object.lod_index().write(0);
     }
-    this
-}
-
-/// `CHandObject::ProcessControl` (0x59EC40): the matrix follows the ped's bone (+0x180) matrix of its
-/// skin hierarchy (temporary `CMatrix` attached to it, assigned); then flag 0x20 and
-/// `CPhysical::RemoveAndAdd`. (SEH frame not built.)
-#[hook(addr = 0x59EC40, conv = thiscall, name = "CHandObject::ProcessControl", expect = "6A FF 68 C8 D1 83 00", this = "CHandObject")]
-pub fn hand_object_process_control(this: GPtr<u8>) {
-    let ped = rd::<GPtr<u8>>(this, 0x17C);
-    let h = super::entity::rw_get_anim_hierarchy_from_skin_clump(rd(ped, 0x18));
-    let mats = rp_h_anim_hierarchy_get_matrix_array(h);
-    let bone = mats.byte_add((rd::<u32>(this, 0x180) << 6) as i32 as isize);
-    let mut tmp = [0u32; 0x12];
-    let tp = GPtr::from_raw(tmp.as_mut_ptr()).cast::<u8>();
-    super::entity::matrix_ctor_attach(tp, bone, 0);
-    matrix_assign(rd(this, 0x14), tp);
-    super::entity::matrix_dtor(tp);
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x20);
-    physical_remove_and_add(this);
-}
-
-/// Registrations of this module.
-/// `CObject` vtable (0x866F60).
-const OBJECT_VTABLE: u32 = 0x866F60;
-/// `CTheScripts::ScriptsForBrains` (0xA90CF0, 0x14-byte brains: streamed script index int16 +0)
-const SCRIPTS_FOR_BRAINS: usize = 0xA90CF0;
-/// `CObject::nNoTempObjects` (int16)
-const NO_TEMP_OBJECTS: usize = 0xBB4A70;
-/// `ModelIndices` entry 0x8CD6B8: the bridge whose removal relights the bridge path links
-const MI_BRIDGE_LIGHTS: usize = 0x8CD6B8;
-/// `ThePaths` (`CPathFind`)
-const THE_PATHS: usize = 0x96F050;
-/// 0x858CCC: the half extent of the bridge-lights rectangle
-const BRIDGE_HALF: usize = 0x858CCC;
-
-/// `CObject::~CObject()` (0x59F660, thiscall; catalogue name `CObject`, `FUN_0059f660`): vtable
-/// 0x866F60. A script-brain object (flags 0x300000, +0x140): `SetMissionDoesntRequireModel(0x6676 +
-/// ScriptsForBrains[+0x168].scriptIndex)`, flags &= !0x300000 (re-read after the call),
-/// `RemoveFromWaitingForScriptBrainArray(this, +0x168)`, +0x168 = -1. Flag byte +0x142 bit 0:
-/// `CColStore::RemoveRef(colModel->colSlot)` (model info +0x14, byte +0x28). `CRadar::ClearBlipForEntity(3,
-/// pool handle)`; ref model +0x14A ≠ -1 → its model info's `RemoveRef`; remap txd +0x16A ≠ -1 →
-/// `CTxdStore::RemoveRef`; a temporary object (+0x13C = 3) decrements `nNoTempObjects` when above 0;
-/// `RemoveFromControlCodeList`. The bridge model (`[0x8CD6B8]`) relights the path links in the rectangle
-/// of half extent `[0x858CCC]` around the position of the entity at +0x170 (matrix position or placement;
-/// x87 `fadd`/`fsub`, stored as f32): `ThePaths.SetLinksBridgeLights(x - h, x + h, y - h, y + h, false)`.
-/// A fire (+0x164) is extinguished. Then `CPhysical::~CPhysical()`, whose EAX is returned.
-#[hook(addr = 0x59f660, conv = thiscall, name = "CObject", expect = "6A FF 68 28 D2 83 00",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk",
-       note = "the CObject destructor: releases model/txd/col refs, frees the physical's lists")]
-pub fn object_destructor(this: GPtr<u8>) -> u32 {
-    wr::<u32>(this, 0, OBJECT_VTABLE);
-    if rd::<u32>(this, 0x140) & 0x30_0000 != 0 {
-        let b = i32::from(rd::<i16>(this, 0x168));
-        let slot = g::<i16>((SCRIPTS_FOR_BRAINS as u32).wrapping_add((b as u32).wrapping_mul(0x14)) as usize).read();
-        set_mission_doesnt_require_model(i32::from(slot) + 0x6676);
-        let f = rd::<u32>(this, 0x140) & 0xFFCF_FFFF;
-        let i = u32::from(rd::<u16>(this, 0x168));
-        wr::<u32>(this, 0x140, f);
-        remove_from_waiting_for_script_brain_array(this, i);
-        wr::<u16>(this, 0x168, 0xFFFF);
-    }
-    if rd::<u8>(this, 0x142) & 1 != 0 {
-        let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).byte_add(isize::from(rd::<i16>(this, 0x22)) * 4).read();
-        let col = rd::<GPtr<u8>>(mi, 0x14);
-        col_store_remove_ref(i32::from(rd::<u8>(col, 0x28)));
-    }
-    let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
-    let i = pool_index(pool, this, OBJECT_SLOT);
-    let flags = rd::<u32>(pool, 4);
-    let h = i32::from(GPtr::<u8>::from_addr(flags.wrapping_add(i as u32) as usize).read()).wrapping_add(i << 8);
-    radar_clear_blip_for_entity(3, h);
-    let r = rd::<i16>(this, 0x14A);
-    if r != -1 {
-        model_info_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(g::<GPtr<u8>>(MODEL_INFO_PTRS).byte_add(isize::from(r) * 4).read()));
-    }
-    let t = rd::<i16>(this, 0x16A);
-    if t != -1 {
-        txd_store_remove_ref(i32::from(t));
-    }
-    if rd::<u8>(this, 0x13C) == 3 {
-        let n = g::<u16>(NO_TEMP_OBJECTS);
-        if n.read() > 0 {
-            n.write(n.read() - 1);
-        }
-    }
-    remove_from_control_code_list_call(this);
-    if i32::from(rd::<i16>(this, 0x22)) == i32::from(g::<u16>(MI_BRIDGE_LIGHTS).read()) {
-        let e = rd::<GPtr<u8>>(this, 0x170);
-        let m = rd::<GPtr<u8>>(e, 0x14);
-        let p: GPtr<f32> = if m.is_null() { e.byte_add(4).cast() } else { m.byte_add(0x30).cast() };
-        let (px, py) = (p.read(), p.wrapping_index(1).read());
-        let h = g::<f32>(BRIDGE_HALF).read();
-        let y1 = x(py).fadd_m(h).to_f32();
-        let y0 = x(py).fsub_m(h).to_f32();
-        let x1 = x(px).fadd_m(h).to_f32();
-        let x0 = x(px).fsub_m(h).to_f32();
-        path_set_links_bridge_lights(GPtr::from_addr(THE_PATHS), x0, x1, y0, y1, 0);
-    }
-    let fire = rd::<GPtr<u8>>(this, 0x164);
-    if !fire.is_null() {
-        fire_extinguish(fire);
-    }
-    physical_destructor(this)
 }
 
 pub const HOOKS: &[HookReg] = &[
     HOOK_OBJECT_DESTRUCTOR,
-    HOOK_OBJECT_NEW,
-    HOOK_OBJECT_DELETE,
-    HOOK_CAN_BE_DELETED,
-    HOOK_SET_IS_STATIC,
-    HOOK_SETUP_LIGHTING,
-    HOOK_CUTSCENE_SETUP_LIGHTING,
-    HOOK_REF_MODEL_INFO,
-    HOOK_SET_REMAP_TEXTURE,
-    HOOK_CAN_BE_TARGETTED,
-    HOOK_SET_OBJECT_TARGETTABLE,
-    HOOK_IS_OBJECT_POINTER_VALID_NOT_IN_WORLD,
-    HOOK_IS_OBJECT_POINTER_VALID,
-    HOOK_SET_MATRIX_FOR_TRAIN_CROSSING,
-    HOOK_SET_RELATED_DUMMY,
-    HOOK_REMOVE_LIGHTING,
-    HOOK_CUTSCENE_REMOVE_LIGHTING,
-    HOOK_TRY_TO_EXPLODE,
-    HOOK_ADD_TO_CONTROL_CODE_LIST,
-    HOOK_REMOVE_FROM_CONTROL_CODE_LIST,
-    HOOK_OBJECT_SCALAR_DTOR,
-    HOOK_HAND_OBJECT_DTOR,
-    HOOK_HAND_OBJECT_SCALAR_DTOR,
-    HOOK_DUMMY_OBJECT_DTOR,
-    HOOK_DUMMY_OBJECT_SCALAR_DTOR,
-    HOOK_GET_ROPE_HEIGHT,
-    HOOK_SET_ROPE_HEIGHT,
-    HOOK_GET_OBJECT_CARRIED_WITH_ROPE,
-    HOOK_RELEASE_OBJECT_CARRIED_WITH_ROPE,
-    HOOK_LOCK_DOOR,
-    HOOK_OBJECT_NEW_AT,
-    HOOK_CAN_BE_USED_TO_TAKE_COVER_BEHIND,
+    HOOK_OBJECT_OPERATOR_NEW,
+    HOOK_OBJECT_OPERATOR_DELETE,
+    HOOK_OBJECT_CAN_BE_DELETED,
+    HOOK_OBJECT_SET_IS_STATIC,
+    HOOK_OBJECT_SETUP_LIGHTING,
+    HOOK_CUTSCENE_OBJECT_SETUP_LIGHTING,
+    HOOK_OBJECT_REF_MODEL_INFO,
+    HOOK_OBJECT_SET_REMAP_TEXTURE,
+    HOOK_OBJECT_CAN_BE_TARGETTED,
+    HOOK_OBJECT_SET_OBJECT_TARGETTABLE,
+    HOOK_OBJECT_IS_OBJECT_POINTER_VALID_NOT_IN_WORLD,
+    HOOK_OBJECT_IS_OBJECT_POINTER_VALID,
+    HOOK_OBJECT_SET_MATRIX_FOR_TRAIN_CROSSING,
+    HOOK_OBJECT_SET_RELATED_DUMMY,
+    HOOK_OBJECT_REMOVE_LIGHTING,
+    HOOK_CUTSCENE_OBJECT_REMOVE_LIGHTING,
+    HOOK_OBJECT_TRY_TO_EXPLODE,
+    HOOK_OBJECT_ADD_TO_CONTROL_CODE_LIST,
+    HOOK_OBJECT_REMOVE_FROM_CONTROL_CODE_LIST,
+    HOOK_OBJECT_SCALAR_DELETING_DESTRUCTOR,
+    HOOK_HAND_OBJECT_DESTRUCTOR,
+    HOOK_HAND_OBJECT_SCALAR_DELETING_DESTRUCTOR,
+    HOOK_DUMMY_OBJECT_DESTRUCTOR,
+    HOOK_DUMMY_OBJECT_SCALAR_DELETING_DESTRUCTOR,
+    HOOK_OBJECT_GET_ROPE_HEIGHT,
+    HOOK_OBJECT_SET_ROPE_HEIGHT,
+    HOOK_OBJECT_GET_OBJECT_CARRIED_WITH_ROPE,
+    HOOK_OBJECT_RELEASE_OBJECT_CARRIED_WITH_ROPE,
+    HOOK_OBJECT_LOCK_DOOR,
+    HOOK_OBJECT_OPERATOR_NEW_AT,
+    HOOK_OBJECT_CAN_BE_USED_TO_TAKE_COVER_BEHIND,
     HOOK_OBJECT_CREATE_RW_OBJECT,
-    HOOK_DELETE_ALL_TEMP_OBJECTS,
-    HOOK_DELETE_ALL_MISSION_OBJECTS,
-    HOOK_DELETE_ALL_TEMP_OBJECTS_IN_AREA,
-    HOOK_TRY_TO_FREE_UP_TEMP_OBJECTS,
-    HOOK_RESET_DOOR_ANGLE,
-    HOOK_GET_LIGHTING_FROM_COLLISION_BELOW,
-    HOOK_OBJECT_CTOR,
-    HOOK_SET_OBJECT_DATA,
-    HOOK_SAVE,
-    HOOK_LOAD,
-    HOOK_TELEPORT,
-    HOOK_UPDATE_FROM_OBJECT,
-    HOOK_OBJECT_CTOR_MODEL,
-    HOOK_CREATE_FROM_DUMMY,
-    HOOK_GRAB_OBJECT_TO_CARRY_WITH_ROPE,
-    HOOK_DUMMY_OBJECT_CTOR,
-    HOOK_SETUP_CAR_PIPE_ATOMICS_FOR_CLUMP,
-    HOOK_CUTSCENE_SET_MODEL_INDEX,
-    HOOK_CREATE_FROM_MODEL,
-    HOOK_OBJECT_INIT_PORT,
-    HOOK_OBJECT_CTOR_FROM_DUMMY,
+    HOOK_OBJECT_DELETE_ALL_TEMP_OBJECTS,
+    HOOK_OBJECT_DELETE_ALL_MISSION_OBJECTS,
+    HOOK_OBJECT_DELETE_ALL_TEMP_OBJECTS_IN_AREA,
+    HOOK_OBJECT_TRY_TO_FREE_UP_TEMP_OBJECTS,
+    HOOK_OBJECT_RESET_DOOR_ANGLE,
+    HOOK_OBJECT_GET_LIGHTING_FROM_COLLISION_BELOW,
+    HOOK_OBJECT_CONSTRUCTOR,
+    HOOK_OBJECT_DATA_SET_OBJECT_DATA,
+    HOOK_OBJECT_SAVE,
+    HOOK_OBJECT_LOAD,
+    HOOK_OBJECT_TELEPORT,
+    HOOK_DUMMY_OBJECT_UPDATE_FROM_OBJECT,
+    HOOK_OBJECT_CONSTRUCTOR_WITH_MODEL,
+    HOOK_OBJECT_CREATE_FROM_DUMMY,
+    HOOK_OBJECT_GRAB_OBJECT_TO_CARRY_WITH_ROPE,
+    HOOK_DUMMY_OBJECT_CONSTRUCTOR,
+    HOOK_CUTSCENE_OBJECT_SETUP_CAR_PIPE_ATOMICS_FOR_CLUMP,
+    HOOK_CUTSCENE_OBJECT_SET_MODEL_INDEX,
+    HOOK_OBJECT_CREATE_FROM_MODEL,
+    HOOK_OBJECT_INIT,
+    HOOK_OBJECT_CONSTRUCTOR_FROM_DUMMY,
     HOOK_HAND_OBJECT_PROCESS_CONTROL,
 ];

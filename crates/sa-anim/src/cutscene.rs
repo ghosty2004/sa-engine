@@ -21,6 +21,8 @@ sa_core::globals! {
     list GLOBALS;
     /// `CCutsceneMgr::ms_cutsceneAssociations` (`CAnimBlendAssocGroup`, 0x14)
     pub static CUTSCENE_ASSOCIATIONS @ 0xBC4020: [u8; 0x14] = [0; 0x14];
+    pub static CUTSCENE_LOAD_STATUS @ 0xB5F84C: i32 = 0;
+    pub static CUTSCENE_RUNNING @ 0xB5F851: u8 = 0;
 }
 
 /// `CCutsceneMgr::ms_cutsceneAssociations` (0xBC4020).

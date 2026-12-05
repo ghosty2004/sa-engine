@@ -9,11 +9,12 @@ use sa_math::x87::X87;
 
 use super::common::{find_player_coors, find_player_ped, find_player_vehicle, ftol32, g, rd, wr, x, xi};
 use super::pickups::{
-    frenzy_on_going, get_pad, get_task_jet_pack, get_weapon_info, give_us_a_pick_up_object, is_player_on_a_mission,
+    frenzy_on_going, get_pad, get_task_jet_pack, get_weapon_info, is_player_on_a_mission,
     localisation_kill_frenzy, pad_get_target, world_add, DISPLAY_HELP_MESSAGE,
 };
 
 use crate::bindings::find_player_speed;
+use crate::bindings::give_us_a_pick_up_object;
 use crate::bindings::go_to_point_and_stand_still_ctor;
 use crate::bindings::player_get_wanted_level as player_ped_get_wanted_level;
 use sa_core::bindings::task_new;
@@ -320,7 +321,7 @@ orig! {
     /// `CPickups::ModifyStringLabelForControlSetting(char*)` (0x454B70, cdecl)
     fn pickups_modify_string_label_for_control_setting(s: GPtr<u8>) = cdecl 0x454B70 => unported;
     /// `CPickup::GetRidOfObjects()` (0x454CF0)
-    fn pickup_get_rid_of_objects(pk: GPtr<u8>) = thiscall 0x454CF0 => crate::world::pickups::get_rid_of_objects;
+    fn pickup_get_rid_of_objects(pk: GPtr<u8>) = thiscall 0x454CF0 => crate::views::Pickup::get_rid_of_objects_port;
 }
 
 /// `TheText` (0xC1B340)

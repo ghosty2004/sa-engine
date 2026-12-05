@@ -214,6 +214,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     world::object::GLOBALS,
     world::cworld2::GLOBALS,
     world::misc2::GLOBALS,
+    world::replay_playback::GLOBALS,
 ];
 
 use sa_core::hooks::total;

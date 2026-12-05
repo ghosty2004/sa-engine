@@ -3,42 +3,50 @@
 //! the original's instruction order.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::GPtr;
 use sa_core::hook;
+use sa_core::mem::GPtr;
+use sa_core::rdata::F32_0;
+use sa_core::timer::TIME_STEP;
+use sa_core::view::{Field, View};
 
-use super::common::{g, rd, wr, x};
-
+use super::common::x;
+use super::garage_slide_door::{DOOR_EVENT_CLOSED, DOOR_EVENT_CLOSING};
+use super::garages::{DOOR_CLOSE_SPEED, GARAGE_HANGAR_ABANDONED_AIRPORT, GARAGE_HANGAR_AT400, HANGAR_DOOR_CLOSE_SPEED};
 use crate::bindings::door_audio_add_event;
 use crate::bindings::find_doors_with_garage;
+use crate::views::{Garage, Object};
 
-/// `bool CGarage::SlideDoorClosed()` (0x44A750).
-///
-/// The door position +0x38 falls by `timestep * [0x8599B4]` for the garage types 0x2C / 0x2D, else `[0x8599B0]`
-/// (as `pos - step * k`). At 0 or below (ordered): set to 0, the door-close-finished sound (0xA2) at the first door
-/// of `FindDoorsWithGarage`, true. Otherwise the door-moving sound (0xA1) there, false.
-#[hook(addr = 0x44A750, conv = thiscall, name = "FUN_0044a750",
-       expect = "D9 05 5C CB B7 00 83 EC 08",
-       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
-pub fn slide_door_closed(this: GPtr<u8>) -> u8 {
-    let ts = x(g::<f32>(0xB7_CB5C).read());
-    let ty = rd::<u8>(this, 0x4C);
-    let k = if ty == 0x2C || ty == 0x2D { g::<f32>(0x85_99B4).read() } else { g::<f32>(0x85_99B0).read() };
-    wr::<f32>(this, 0x38, x(rd::<f32>(this, 0x38)).fsub(ts.fmul_m(k)).to_f32());
-    let mut doors = [0u32; 2];
-    let d1: GPtr<u8> = GPtr::from_raw(doors.as_mut_ptr()).cast();
-    let closed = !x(rd::<f32>(this, 0x38)).fcom(x(g::<f32>(0x85_8B50).read())).test_parity(0x41);
-    if closed {
-        wr::<u32>(this, 0x38, 0);
+#[hook]
+impl Garage {
+    /// The door position falls by `timestep * speed` (slower for the hangars, as `pos - step * k`). At 0 or below
+    /// (ordered): set to 0, the door-close-finished sound at the first door of `FindDoorsWithGarage`, true.
+    /// Otherwise the door-moving sound there, false.
+    #[hook(addr = 0x44A750, conv = thiscall, name = "FUN_0044a750", this = "CGarage",
+           expect = "D9 05 5C CB B7 00 83 EC 08",
+           route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
+    pub fn slide_door_closed(self) -> u8 {
+        let ts = x(TIME_STEP.get());
+        let kind = self.kind().read();
+        let k = if kind == GARAGE_HANGAR_AT400 || kind == GARAGE_HANGAR_ABANDONED_AIRPORT {
+            HANGAR_DOOR_CLOSE_SPEED.get()
+        } else {
+            DOOR_CLOSE_SPEED.get()
+        };
+        self.door_position().write(x(self.door_position().read()).fsub(ts.fmul_m(k)).to_f32());
+        let mut doors = [0u32; 2];
+        let d1: GPtr<u8> = GPtr::from_raw(doors.as_mut_ptr()).cast();
+        let closed = !x(self.door_position().read()).fcom(x(F32_0.get())).test_parity(0x41);
+        if closed {
+            self.door_position().write(0.0);
+        }
+        find_doors_with_garage(self.into(), d1, d1.byte_add(4));
+        if let Some(door) = Field::<Option<Object>>::at(d1).read() {
+            let event = if closed { DOOR_EVENT_CLOSED } else { DOOR_EVENT_CLOSING };
+            door_audio_add_event(self.door_audio().ptr(), event, door.position().ptr(), 0.0, 1.0);
+        }
+        u8::from(closed)
     }
-    find_doors_with_garage(this, d1, d1.byte_add(4));
-    let door = rd::<GPtr<u8>>(d1, 0);
-    if !door.is_null() {
-        let m = rd::<GPtr<u8>>(door, 0x14);
-        let p = if m.is_null() { door.byte_add(4) } else { m.byte_add(0x30) };
-        door_audio_add_event(this.byte_add(0x50), if closed { 0xA2 } else { 0xA1 }, p, 0.0, 1.0);
-    }
-    u8::from(closed)
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_SLIDE_DOOR_CLOSED];
+pub const HOOKS: &[HookReg] = &[HOOK_GARAGE_SLIDE_DOOR_CLOSED];

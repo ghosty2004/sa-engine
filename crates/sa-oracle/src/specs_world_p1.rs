@@ -11,7 +11,7 @@ use crate::mspec::*;
 use crate::specs::{ExpRet, RetKind::*, Spec};
 use sa_core::abi::{PRESERVE_ECX, PRESERVE_EDX};
 use sa_core::mem::GPtr;
-use sa_world::world::{common, cworld, entryexit, gamelogic, garages, misc, pickups, stats, zones};
+use sa_world::world::{common, cworld, entryexit, gamelogic, misc, pickups, stats, zones};
 
 fn tp<T>(c: &mut Ctx, r: usize) -> GPtr<T> {
     GPtr::from_raw(c.mem.as_mut_ptr().wrapping_add(c.lay.off[r]).cast())
@@ -229,7 +229,7 @@ pub fn all() -> Vec<Spec> {
             .regions(vec![raw(8), raw(3)])
             .args(vec![A::P(0), A::P(1)])
             .rust(|c| {
-                pickups::get_posn(tp(c, 0), tp(c, 1));
+                sa_world::views::Pickup::get_posn_port(tp::<u8>(c, 0).into(), tp::<u8>(c, 1).into());
                 ExpRet::Eax(c.addr(1))
             }),
         b("PickupSetPosn", "CPickup::SetPosn", 0x454960, Thiscall, Void)
@@ -239,7 +239,7 @@ pub fn all() -> Vec<Spec> {
             .fix(|v, l| map_coords(v, l))
             .rust(|c| {
                 let (x, y, z) = (c.f(1), c.f(2), c.f(3));
-                pickups::set_posn(tp(c, 0), x, y, z);
+                sa_world::views::Pickup::set_posn_port(tp::<u8>(c, 0).into(), x, y, z);
                 ExpRet::Void
             }),
         b(
@@ -271,7 +271,7 @@ pub fn all() -> Vec<Spec> {
         .fix(|v, l| floats_small(v, l))
         .rust(|c| {
             let (x, y, z) = (c.f(1), c.f(2), c.f(3));
-            ExpRet::Al(garages::is_point_inside_garage(tp(c, 0), x, y, z))
+            ExpRet::Al(sa_world::views::Garage::is_point_inside_garage_port(tp::<u8>(c, 0).into(), x, y, z))
         }),
         b(
             "GarageIsPointInsideGarageMargin",
@@ -286,7 +286,7 @@ pub fn all() -> Vec<Spec> {
         .fix(|v, l| floats_small(v, l))
         .rust(|c| {
             let (x, y, z, m) = (c.f(1), c.f(2), c.f(3), c.f(4));
-            ExpRet::Al(garages::is_point_inside_garage_margin(tp(c, 0), x, y, z, m))
+            ExpRet::Al(sa_world::views::Garage::is_point_inside_garage_margin_port(tp::<u8>(c, 0).into(), x, y, z, m))
         }),
         // `FindPlayerWanted`: `PlayerInFocus` (0xB7CD74) and `Players[i].m_pWanted` (0xB7CD9C + i*0x190)
         // read through patched operands from scratch: region 0 = the focus byte (0 or 1), region 1 =
@@ -341,7 +341,7 @@ pub fn all() -> Vec<Spec> {
                 let _g = crate::host_globals();
                 common::CAM_ENTITY.set(GPtr::NULL);
                 common::CAM_VECTOR.set([c.fl(1, 0), c.fl(1, 1), c.fl(1, 2)]);
-                ExpRet::Eax(pickups::is_visible(tp(c, 0)))
+                ExpRet::Eax(sa_world::views::Pickup::is_visible_port(tp::<u8>(c, 0).into()))
             }),
         b(
             "GaragePlayerArrestedOrDied",
@@ -362,7 +362,7 @@ pub fn all() -> Vec<Spec> {
         })
         .preserve(PRESERVE_ECX | PRESERVE_EDX)
         .rust(|c| {
-            garages::player_arrested_or_died(tp(c, 0));
+            sa_world::views::Garage::player_arrested_or_died_port(tp::<u8>(c, 0).into());
             ExpRet::Void
         }),
         // `CEntryExit::GetPositionRelativeToOutsideWorld`: no link (+0x38 = 0; the following word too,

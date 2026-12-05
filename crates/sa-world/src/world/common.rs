@@ -25,6 +25,28 @@ sa_core::globals! {
     pub static CAM_ENTITY @ 0xB6F03C: GPtr<u8> = GPtr::NULL;
     /// `CWeather::WeatherRegion`, which `CWanted::Update` reads too
     pub static WEATHER_REGION @ 0xC81314: i16 = 0;
+    /// `TheCamera`, the object the camera methods take as `this`: its address, with the fields sa-world reads
+    /// declared one by one (the camera's view is sa-cam's)
+    pub static THE_CAMERA @ 0xB6F028: [u8; 4] = [0; 4];
+    /// `AudioEngine`, the object the audio engine's methods take as `this` (its view is sa-audio's)
+    pub static AUDIO_ENGINE @ 0xB6BC90: [u8; 4] = [0; 4];
+    pub static CAMERA_GARAGE_WE_ARE_IN @ 0xB6F844: GPtr<u8> = GPtr::NULL;
+    pub static CAMERA_GARAGE_WE_ARE_IN_FOR_FIRST_PERSON @ 0xB6F848: GPtr<u8> = GPtr::NULL;
+    pub static CAMERA_WIDE_SCREEN_ON @ 0xB6F065: u8 = 0;
+    pub static CAMERA_MIRROR_ACTIVE @ 0xB6F998: u8 = 0;
+    pub static CAMERA_VIEW_MATRIX @ 0xB6FA74: [u8; 0x48] = [0; 0x48];
+    pub static CAMERA_MIRROR_VIEW_MATRIX @ 0xB6FABC: [u8; 0x48] = [0; 0x48];
+    /// `TheText`, the object `CText::Get` takes as `this` (its view is sa-hud's)
+    pub static THE_TEXT @ 0xC1B340: [u8; 4] = [0; 4];
+    /// `CTheScripts::ScriptsForBrains` (`CScriptsForBrains` is sa-script's; its 0x14-byte entries start with the
+    /// streamed script index)
+    pub static SCRIPTS_FOR_BRAINS @ 0xA90CF0: [u8; 4] = [0; 4];
+    /// `ClumpOffset`: the anim blend plugin's offset in an `RpClump` (sa-anim's)
+    pub static ANIM_BLEND_CLUMP_OFFSET @ 0xB5F878: u32 = 0;
+    /// `g_waterCreatureMan` (`WaterCreatureManager_c` is sa-render's)
+    pub static WATER_CREATURE_MANAGER @ 0xC1DF30: [u8; 4] = [0; 4];
+    /// `g_fx.m_SmokeHuge` (`Fx_c` is sa-render's)
+    pub static FX_SMOKE_HUGE @ 0xA9AE20: GPtr<u8> = GPtr::NULL;
 }
 
 /// An entity's position as the original reads it inline: `m_matrix ? &m_matrix->pos : &m_placement.pos`
@@ -56,6 +78,9 @@ pub fn ped_active_weapon(p: GPtr<u8>) -> GPtr<u8> {
     p.byte_add(0x5A0 + rd::<i8>(p, 0x718) as isize * 0x1C)
 }
 
+/// The entity status of a wrecked vehicle.
+pub const STATUS_WRECKED: u8 = 5;
+
 /// `CEntity::m_nType` (the low 3 bits of +0x36).
 pub fn entity_type(e: GPtr<u8>) -> u8 {
     rd::<u8>(e, 0x36) & 7
@@ -83,3 +108,16 @@ pub use sa_core::bindings::save_data_to_work_buffer;
 pub use sa_core::bindings::find_player_coors;
 pub use sa_core::bindings::find_player_ped;
 pub use sa_core::bindings::find_player_vehicle;
+
+/// The ped, vehicle and object pools as views of their objects (each call reads the `CPools` pointer once).
+pub fn ped_pool() -> sa_core::pool::Pool<crate::views::Ped, { sa_core::layouts::size::CCopPed }> {
+    sa_core::pool::Pool::at(sa_core::pool::PED_POOL.get())
+}
+
+pub fn vehicle_pool() -> sa_core::pool::Pool<crate::views::Vehicle, { sa_core::layouts::size::CHeli }> {
+    sa_core::pool::Pool::at(sa_core::pool::VEHICLE_POOL.get())
+}
+
+pub fn object_pool() -> sa_core::pool::Pool<crate::views::Object, { sa_core::layouts::size::CCutsceneObject }> {
+    sa_core::pool::Pool::at(sa_core::pool::OBJECT_POOL.get())
+}

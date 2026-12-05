@@ -260,7 +260,7 @@ pub fn garage_is_any_other_car_touching(this: GPtr<u8>, except: GPtr<u8>) -> u8 
 #[hook(addr = 0x449A50, conv = thiscall, name = "FUN_00449a50", expect = "83 EC 0C 8B 54 24 10 53",
        this = "CGarage", route = "L2", hazards = "heap-writes")]
 pub fn garage_store_and_remove_cars_copy(this: GPtr<u8>, stored: GPtr<u8>, max_slot: i32) {
-    super::garage_store_cars::store_and_remove_cars_for_this_hide_out(this, stored, max_slot);
+    crate::views::Garage::from(this).store_and_remove_cars_for_this_hide_out_port(stored, max_slot);
 }
 
 /// `CCheat::EverybodyAttacksPlayerCheat()` (0x439C70, cdecl, SEH frame not reproduced): the toggle byte 0x96913F

@@ -113,7 +113,7 @@ orig! {
     /// `CEntity::SetIsStatic(bool)` (vtable slot 0x10)
     pub fn entity_vset_is_static(e: GPtr<u8>, v: u8) = thiscall vslot 0x10 => unported;
     /// `CObject::IsObjectPointerValid(CObject*)` (0x5A2C20)
-    pub fn object_is_object_pointer_valid(e: GPtr<u8>) -> u8 = cdecl 0x5A2C20 => crate::world::object::is_object_pointer_valid;
+    pub fn object_is_object_pointer_valid(e: GPtr<u8>) -> u8 = cdecl 0x5A2C20 => crate::views::Object::is_object_pointer_valid_port;
     /// `CStreaming::RemoveEntity(CLink<CEntity*>*)` (0x409710)
     pub fn streaming_remove_entity(l: GPtr<u8>) = cdecl 0x409710 => unported;
     /// `CBaseModelInfo::GetModelType` (vtable slot 0x10)

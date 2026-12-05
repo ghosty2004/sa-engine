@@ -4,13 +4,17 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
+use sa_core::mem::Global;
+use sa_core::rdata::{self, F32_0, F32_0_5};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use super::common::{find_player_coors, ftol32, g, rd, wr, x, xi};
 use super::entryexit::POOL_ENTRY_EXITS;
-use super::garages::{self, NUM_GARAGES};
+use super::garages::{self, GARAGE_NONE, NUM_GARAGES};
 use super::pickups;
+use crate::views::PickupType;
+use sa_core::view::Value;
 
 sa_core::globals! {
     list GLOBALS;
@@ -28,8 +32,6 @@ sa_core::globals! {
 const VISIBLE_ENTITY_LIST: usize = 0x96A738;
 /// `CGame::currArea`
 const CURR_AREA: usize = 0xB72914;
-/// end of `CGarages::aGarages`
-const GARAGES_END: usize = 0x96EA78;
 
 pub use crate::bindings::get_engine_status;
 pub use crate::bindings::get_task_jet_pack;
@@ -89,9 +91,8 @@ orig! {
 /// contains the point with margin 0.5.
 #[hook(addr = 0x449BA0, conv = cdecl, name = "CGarages::IsPointInAGarageCameraZone", expect = "8B 54 24 0C 56 8B 74 24")]
 pub fn is_point_in_a_garage_camera_zone(px: f32, py: f32, pz: f32) -> u8 {
-    for i in 0..garages::MAX_GARAGES as i32 {
-        let gp = garages::garage(i);
-        if rd::<u8>(gp, 0x4C) != 0 && garages::is_point_inside_garage_margin(gp, px, py, pz, 0.5) != 0 {
+    for garage in garages::garages().iter() {
+        if garage.kind().read() != GARAGE_NONE && garage.is_point_inside_garage_margin(px, py, pz, 0.5) != 0 {
             return 1;
         }
     }
@@ -102,15 +103,12 @@ pub fn is_point_in_a_garage_camera_zone(px: f32, py: f32, pz: f32) -> u8 {
 /// garages with a type that contains the point.
 #[hook(addr = 0x448990, conv = cdecl, name = "CGarages::IsPointWithinAnyGarage", expect = "E9 FB 65 12 01")]
 pub fn is_point_within_any_garage(p: GPtr<f32>) -> u8 {
-    let mut a = garages::GARAGES;
-    while a < GARAGES_END {
-        let gp = g::<u8>(a);
-        if rd::<u8>(gp, 0x4C) != 0
-            && garages::is_point_inside_garage(gp, p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()) != 0
+    for garage in garages::garages().iter() {
+        if garage.kind().read() != GARAGE_NONE
+            && garage.is_point_inside_garage(p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()) != 0
         {
             return 1;
         }
-        a += garages::GARAGE_SIZE;
     }
     0
 }
@@ -122,36 +120,27 @@ pub fn is_point_within_any_garage(p: GPtr<f32>) -> u8 {
 pub fn init_after_restart() {
     let mut i = 0u32;
     while i < NUM_GARAGES.get() {
-        let gp = garages::garage(i as i32);
-        wr::<u8>(gp, 0x4C, rd::<u8>(gp, 0x4F));
-        garages::init_doors_at_start(gp);
-        garages::door_audio_reset(gp.byte_add(0x50));
+        let garage = garages::garage(i as i32);
+        garage.kind().write(garage.original_kind().read());
+        garage.init_doors_at_start();
+        garages::door_audio_reset(garage.door_audio().ptr());
         i += 1;
     }
-    g::<u8>(0x96C008).write(0);
-    let mut e = 0x96ABEA;
-    while e < 0x96ACEA {
-        for k in 0..20 {
-            g::<u16>(e + 0x100 * k).write(0);
-        }
-        e += 0x40;
-    }
+    garages::NO_RESPRAYS.set(0);
+    garages::clear_stored_car_models();
 }
 
 /// `CGarages::PlayerArrestedOrDied` (stub 0x449E60 → 0x1569150): `CGarage::PlayerArrestedOrDied` of
 /// every garage with a type, then the two words 0x96C01C / 0x96C020 = 0.
 #[hook(addr = 0x449E60, conv = cdecl, name = "CGarages::PlayerArrestedOrDied", expect = "E9 EB F2 11 01")]
 pub fn garages_player_arrested_or_died() {
-    let mut a = garages::GARAGES;
-    while a < GARAGES_END {
-        let gp = g::<u8>(a);
-        if rd::<u8>(gp, 0x4C) != 0 {
-            garages::player_arrested_or_died(gp);
+    for garage in garages::garages().iter() {
+        if garage.kind().read() != GARAGE_NONE {
+            garage.player_arrested_or_died();
         }
-        a += garages::GARAGE_SIZE;
     }
-    g::<u32>(0x96C01C).write(0);
-    g::<u32>(0x96C020).write(0);
+    garages::MESSAGE_END_TIME.set(0);
+    garages::MESSAGE_START_TIME.set(0);
 }
 
 /// `CGarages::FindGarageForObject(CObject*)` (0x44A240): of the garages (`NumGarages`) containing the
@@ -166,21 +155,20 @@ pub fn find_garage_for_object(obj: GPtr<u8>) -> i32 {
     let pos = if m.is_null() { obj.byte_add(4) } else { m.byte_add(0x30) };
     let mut i = 0u32;
     while i < NUM_GARAGES.get() {
-        let gp = garages::garage(i as i32);
+        let garage = garages::garage(i as i32);
         let (px, py, pz) = (rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8));
-        if garages::is_point_inside_garage_margin(gp, px, py, pz, 7.0) != 0 {
-            let f = |o: isize| rd::<f32>(gp, o);
-            let hw = x(f(0x20)).fmul_m(0.5).to_f32();
-            let axhw = x(f(0xC)).fmul_m(hw).to_f32();
-            let ayhw = x(f(0x10)).fmul_m(hw);
-            let hw0 = x(hw).fmul_m(0.0).to_f32();
-            let cx1 = x(axhw).fadd(x(f(0))).to_f32();
-            let y1 = ayhw.fadd(x(f(4)));
-            let z1 = x(hw0).fadd_m(f(8));
-            let hd = x(f(0x24)).fmul_m(0.5).to_f32();
-            let bxhd = x(f(0x14)).fmul_m(hd).to_f32();
-            let byhd = x(f(0x18)).fmul_m(hd);
-            let hd0 = x(hd).fmul_m(0.0).to_f32();
+        if garage.is_point_inside_garage_margin(px, py, pz, 7.0) != 0 {
+            let hw = x(garage.front_length().read()).fmul_m(F32_0_5.get()).to_f32();
+            let axhw = x(garage.front().x().read()).fmul_m(hw).to_f32();
+            let ayhw = x(garage.front().y().read()).fmul_m(hw);
+            let hw0 = x(hw).fmul_m(F32_0.get()).to_f32();
+            let cx1 = x(axhw).fadd(x(garage.base().x().read())).to_f32();
+            let y1 = ayhw.fadd(x(garage.base().y().read()));
+            let z1 = x(hw0).fadd_m(garage.base().z().read());
+            let hd = x(garage.side_length().read()).fmul_m(F32_0_5.get()).to_f32();
+            let bxhd = x(garage.side().x().read()).fmul_m(hd).to_f32();
+            let byhd = x(garage.side().y().read()).fmul_m(hd);
+            let hd0 = x(hd).fmul_m(F32_0.get()).to_f32();
             let cx = x(bxhd).fadd_m(cx1).to_f32();
             let cy = byhd.fadd(y1).to_f32();
             let cz = x(hd0).fadd(z1).to_f32();
@@ -304,16 +292,14 @@ pub fn interior_set_entry_exit_ptr(this: GPtr<u8>, ee: GPtr<u8>) {
 /// whose position (packed int16 / 8) is within `radius` (3D, `fsqrt`) of `pos` is removed.
 #[hook(addr = 0x4563A0, conv = cdecl, name = "CPickups::RemoveUnnecessaryPickups", expect = "83 EC 1C 56 57 8B 7C 24")]
 pub fn remove_unnecessary_pickups(pos: GPtr<f32>, radius: f32) {
-    let k = f32::from_bits(0x3E00_0000);
-    for i in 0..pickups::NUM_PICKUPS as u32 {
-        let p = pickups::pickup(i);
-        let ty = rd::<u8>(p, 0x1C);
-        if ty != 4 && ty != 8 {
+    for p in pickups::pickups().iter() {
+        let kind = p.kind().read();
+        if kind != PickupType::OnceTimeout && kind != PickupType::Money {
             continue;
         }
-        let px = xi(i32::from(rd::<i16>(p, 0x10))).fmul_m(k);
-        let py = xi(i32::from(rd::<i16>(p, 0x12))).fmul_m(k);
-        let pz = xi(i32::from(rd::<i16>(p, 0x14))).fmul_m(k).to_f32();
+        let px = xi(i32::from(p.position().x().read())).fmul_m(pickups::POSITION_UNIT.get());
+        let py = xi(i32::from(p.position().y().read())).fmul_m(pickups::POSITION_UNIT.get());
+        let pz = xi(i32::from(p.position().z().read())).fmul_m(pickups::POSITION_UNIT.get()).to_f32();
         let dx = px.fsub_m(pos.read()).to_f32();
         let dy = py.fsub_m(pos.wrapping_index(1).read());
         let dz = x(pz).fsub_m(pos.wrapping_index(2).read());
@@ -321,7 +307,7 @@ pub fn remove_unnecessary_pickups(pos: GPtr<f32>, radius: f32) {
         if d.fcom(x(radius)).test_parity(0x05) {
             continue;
         }
-        pickups::remove(p);
+        p.remove();
     }
 }
 
@@ -584,16 +570,13 @@ pub fn stop_car_from_blowing_up(veh: GPtr<u8>) {
 /// (16..18, 24..32, 39..42, 45: the byte table at 0x44896C) that contains the point.
 #[hook(addr = 0x448900, conv = cdecl, name = "CGarages::IsPointWithinHideOutGarage", expect = "56 8B 74 24 08")]
 pub fn is_point_within_hide_out_garage(p: GPtr<f32>) -> u8 {
-    let mut a = garages::GARAGES;
-    while a < GARAGES_END {
-        let gp = g::<u8>(a);
-        let t = u32::from(rd::<u8>(gp, 0x4C)).wrapping_sub(16);
+    for garage in garages::garages().iter() {
+        let t = u32::from(garage.kind().read()).wrapping_sub(16);
         if matches!(t, 0..=2 | 8..=16 | 23..=26 | 29)
-            && garages::is_point_inside_garage(gp, p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()) != 0
+            && garage.is_point_inside_garage(p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()) != 0
         {
             return 1;
         }
-        a += garages::GARAGE_SIZE;
     }
     0
 }
@@ -1389,20 +1372,19 @@ pub fn find_max_number_of_group_members() -> i32 {
 /// removed.
 #[hook(addr = 0x456D30, conv = cdecl, name = "CPickups::RemovePickUpsInArea", expect = "51 56 BE D0 88 97 00")]
 pub fn remove_pick_ups_in_area(x1: f32, x2: f32, y1: f32, y2: f32, z1: f32, z2: f32) {
-    let k = f32::from_bits(0x3E00_0000);
     // `test ah,1 / jne` skips Less / Unordered against the low bound; `test ah,0x41 / jp` skips Greater /
     // Unordered against the high bound.
     let inside = |c: i16, lo: f32, hi: f32| {
-        let v = xi(i32::from(c)).fmul_m(k);
+        let v = xi(i32::from(c)).fmul_m(pickups::POSITION_UNIT.get());
         !v.fcom(x(lo)).test_any(0x01) && !v.fcom(x(hi)).test_parity(0x41)
     };
-    for i in 0..pickups::NUM_PICKUPS as u32 {
-        let p = pickups::pickup(i);
-        if rd::<u8>(p, 0x1C) == 0 {
+    for p in pickups::pickups().iter() {
+        if p.kind().read() == PickupType::None {
             continue;
         }
-        if inside(rd::<i16>(p, 0x10), x1, x2) && inside(rd::<i16>(p, 0x12), y1, y2) && inside(rd::<i16>(p, 0x14), z1, z2) {
-            pickups::remove(p);
+        let pos = p.position();
+        if inside(pos.x().read(), x1, x2) && inside(pos.y().read(), y1, y2) && inside(pos.z().read(), z1, z2) {
+            p.remove();
         }
     }
 }
@@ -1452,28 +1434,29 @@ pub fn copy_garage_out_of_save_garage(this: GPtr<u8>, gp: GPtr<u8>) {
 
 // ---- batch 20 ----
 
+/// How near a dropped weapon pickup merges into an existing one.
+const MERGE_RANGE: Global<f32> = rdata::F32_5_5;
+
 /// `CPickups::TryToMerge_WeaponType(CVector pos, eWeaponType, ePickupType, uint32 ammo, ...)` (0x4555A0):
 /// the first pickup of the type whose model (+0x18) is the weapon's model (`GetWeaponInfo(w, 1)` +0xC)
 /// within 5.5 (3D, the `RemoveUnnecessaryPickups` x87 order) gets the ammo added (+8); true then.
 #[hook(addr = 0x4555A0, conv = cdecl, name = "CPickups::TryToMerge_WeaponType", expect = "8B 44 24 10 83 EC 1C")]
 pub fn try_to_merge_weapon_type(px: f32, py: f32, pz: f32, weapon: i32, ty: u8, ammo: u32) -> u8 {
     let model = rd::<u32>(get_weapon_info(weapon, 1), 0xC);
-    let k = f32::from_bits(0x3E00_0000);
-    for i in 0..pickups::NUM_PICKUPS as u32 {
-        let p = pickups::pickup(i);
-        if rd::<u8>(p, 0x1C) != ty || u32::from(rd::<u16>(p, 0x18)) != model {
+    for p in pickups::pickups().iter() {
+        if p.kind().read().into_raw() != ty || u32::from(p.model_index().read()) != model {
             continue;
         }
-        let qx = xi(i32::from(rd::<i16>(p, 0x10))).fmul_m(k);
-        let qy = xi(i32::from(rd::<i16>(p, 0x12))).fmul_m(k);
-        let qz = xi(i32::from(rd::<i16>(p, 0x14))).fmul_m(k).to_f32();
+        let qx = xi(i32::from(p.position().x().read())).fmul_m(pickups::POSITION_UNIT.get());
+        let qy = xi(i32::from(p.position().y().read())).fmul_m(pickups::POSITION_UNIT.get());
+        let qz = xi(i32::from(p.position().z().read())).fmul_m(pickups::POSITION_UNIT.get()).to_f32();
         let dx = qx.fsub_m(px).to_f32();
         let dy = qy.fsub_m(py);
         let dz = x(qz).fsub_m(pz);
         let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(x(dx).fmul_m(dx)).fsqrt();
         // test ah,5 / jnp: merged when Less
-        if !d.fcom(x(5.5)).test_parity(0x05) {
-            wr::<u32>(p, 8, rd::<u32>(p, 8).wrapping_add(ammo));
+        if !d.fcom(x(MERGE_RANGE.get())).test_parity(0x05) {
+            p.ammo().update(|a| a.wrapping_add(ammo));
             return 1;
         }
     }

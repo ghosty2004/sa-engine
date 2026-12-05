@@ -8,8 +8,14 @@ use sa_core::{hook, orig};
 
 use super::common::{find_player_vehicle, g, rd};
 
-/// `CReplay::Mode` (u8; 1 = playback)
-const MODE: usize = 0xA43088;
+sa_core::globals! {
+    list GLOBALS;
+    /// `CReplay::Mode`: [`MODE_RECORD`] or [`MODE_PLAYBACK`]
+    pub static REPLAY_MODE @ 0xA43088: u8 = 0;
+}
+
+pub const MODE_RECORD: u8 = 0;
+pub const MODE_PLAYBACK: u8 = 1;
 /// `CReplay::bDoLoadSceneWhenDone` (u8) and the three dwords of the load-scene position (0x97FAC0..)
 const DO_LOAD_SCENE_WHEN_DONE: usize = 0x97FACC;
 /// The byte that asks for `Init` + `MarkEverythingAsNew` after playback (0x97FAE1)
@@ -88,12 +94,12 @@ const CAMERA_DWORDS: usize = 0x35E;
 #[hook(addr = 0x45f050, conv = cdecl, name = "CReplay::FinishPlayback", expect = "A0 88 30 A4 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn finish_playback() {
-    if g::<u8>(MODE).read() != 1 {
+    if REPLAY_MODE.get() != MODE_PLAYBACK {
         return;
     }
     restore_stuff_from_mem();
     let load = g::<u8>(DO_LOAD_SCENE_WHEN_DONE).read();
-    g::<u8>(MODE).write(0);
+    REPLAY_MODE.set(MODE_RECORD);
     if load != 0 {
         let mut v = [g::<u32>(0x97FAC8).read(), g::<u32>(0x97FAC4).read(), g::<u32>(0x97FAC0).read()];
         let p = GPtr::from_raw(v.as_mut_ptr());
@@ -249,12 +255,12 @@ pub fn trigger_playback(mode: u32, x: f32, y: f32, z: f32, keep_scene: u32) {
     };
     use sa_core::bindings::{draw_set_fov, skidmarks_clear};
 
-    if g::<u8>(MODE).read() != 0 {
+    if REPLAY_MODE.get() != MODE_RECORD {
         return;
     }
     special_fx_replay_started();
     g::<u8>(0x97_FB30).write(mode as u8);
-    g::<u8>(MODE).write(1);
+    REPLAY_MODE.set(MODE_PLAYBACK);
     g::<f32>(0x97_FB2C).write(x);
     g::<f32>(0x97_FB28).write(y);
     g::<f32>(0x97_FB24).write(z);

@@ -615,7 +615,7 @@ orig! {
 
 orig! {
     /// `CGarage::IsEntityTouching3D` (0x448EE0)
-    pub fn garage_is_entity_touching_3d(gr: GPtr<u8>, e: GPtr<u8>) -> u8 = thiscall 0x448EE0 => crate::world::garage_car_blocking::garage_is_entity_touching_3d_port;
+    pub fn garage_is_entity_touching_3d(gr: GPtr<u8>, e: GPtr<u8>) -> u8 = thiscall 0x448EE0 => crate::views::Garage::is_entity_touching_3d_port;
 }
 
 orig! {
@@ -625,17 +625,17 @@ orig! {
 
 orig! {
     /// `CStoredCar::StoreCar` (0x449760)
-    pub fn stored_car_store(this: GPtr<u8>, v: GPtr<u8>) = thiscall 0x449760 => crate::world::garage_store_cars::store_car;
+    pub fn stored_car_store(this: GPtr<u8>, v: GPtr<u8>) = thiscall 0x449760 => crate::views::StoredCar::store_car_port;
 }
 
 orig! {
     /// `CGarage::StoreAndRemoveCarsForThisHideOut` (0x449900)
-    pub fn store_and_remove_cars(gp: GPtr<u8>, stored: GPtr<u8>, max: i32) = thiscall 0x449900 => crate::world::garage_store_cars::store_and_remove_cars_for_this_hide_out;
+    pub fn store_and_remove_cars(gp: GPtr<u8>, stored: GPtr<u8>, max: i32) = thiscall 0x449900 => crate::views::Garage::store_and_remove_cars_for_this_hide_out_port;
 }
 
 orig! {
     /// `FUN_00449ff0` (0x449FF0)
-    pub fn find_doors_with_garage(gar: GPtr<u8>, first: GPtr<u8>, second: GPtr<u8>) = thiscall 0x449FF0 => crate::world::garage_slide_door::find_doors_with_garage;
+    pub fn find_doors_with_garage(gar: GPtr<u8>, first: GPtr<u8>, second: GPtr<u8>) = thiscall 0x449FF0 => crate::views::Garage::find_doors_with_garage_port;
 }
 
 orig! {
@@ -675,7 +675,7 @@ orig! {
 
 orig! {
     /// `CPickup::GetPosn` (0x4549A0)
-    pub fn pickup_get_posn(this: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> = thiscall 0x4549A0 => crate::world::pickups::get_posn;
+    pub fn pickup_get_posn(this: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> = thiscall 0x4549A0 => crate::views::Pickup::get_posn_port;
 }
 
 orig! {
@@ -685,12 +685,12 @@ orig! {
 
 orig! {
     /// `CPickup::IsVisible` (0x454C70)
-    pub fn is_visible(p: GPtr<u8>) -> u32 = thiscall 0x454C70 => crate::world::pickups::is_visible;
+    pub fn is_visible(p: GPtr<u8>) -> u32 = thiscall 0x454C70 => crate::views::Pickup::is_visible_port;
 }
 
 orig! {
     /// `CPickup::PickUpShouldBeInvisible` (0x454D20)
-    pub fn pick_up_should_be_invisible(p: GPtr<u8>) -> u8 = thiscall 0x454D20 => crate::world::pickups::pick_up_should_be_invisible;
+    pub fn pick_up_should_be_invisible(p: GPtr<u8>) -> u8 = thiscall 0x454D20 => crate::views::Pickup::pick_up_should_be_invisible_port;
 }
 
 orig! {
@@ -700,17 +700,17 @@ orig! {
 
 orig! {
     /// `CPickup::FindTextIndexForString` (0x455500)
-    pub fn find_text_index_for_string(s: GPtr<u8>) -> i32 = cdecl 0x455500 => crate::world::pickups::find_text_index_for_string;
+    pub fn find_text_index_for_string(s: GPtr<u8>) -> i32 = cdecl 0x455500 => crate::views::Pickup::find_text_index_for_string_port;
 }
 
 orig! {
     /// `CPickup::FindStringForTextIndex` (0x455540)
-    pub fn find_string_for_text_index(i: i32) -> GPtr<u8> = cdecl 0x455540 => crate::world::pickups::find_string_for_text_index;
+    pub fn find_string_for_text_index(i: i32) -> GPtr<u8> = cdecl 0x455540 => crate::views::Pickup::find_string_for_text_index_port;
 }
 
 orig! {
     /// `CPickup::Remove` (0x4556C0)
-    pub fn pickup_remove(pk: GPtr<u8>) = thiscall 0x4556C0 => crate::world::pickups::remove;
+    pub fn pickup_remove(pk: GPtr<u8>) = thiscall 0x4556C0 => crate::views::Pickup::remove_port;
 }
 
 orig! {
@@ -720,7 +720,7 @@ orig! {
 
 orig! {
     /// `CPickup::GiveUsAPickUpObject` (0x4567E0)
-    pub fn give_us_a_pick_up_object(this: GPtr<u8>, out: GPtr<GPtr<u8>>, slot: i32) = thiscall 0x4567E0 => crate::world::pickups::give_us_a_pick_up_object_port;
+    pub fn give_us_a_pick_up_object(this: GPtr<u8>, out: GPtr<GPtr<u8>>, slot: i32) = thiscall 0x4567E0 => crate::views::Pickup::give_us_a_pick_up_object_port;
 }
 
 orig! {
@@ -2790,7 +2790,7 @@ orig! {
 
 orig! {
     /// `CObject::SetMatrixForTrainCrossing` (0x59F200)
-    pub fn set_matrix_for_train_crossing(m: GPtr<u8>, angle: f32) = cdecl 0x59F200 => crate::world::object::set_matrix_for_train_crossing;
+    pub fn set_matrix_for_train_crossing(m: GPtr<u8>, angle: f32) = cdecl 0x59F200 => crate::views::Object::set_matrix_for_train_crossing_port;
 }
 
 orig! {
@@ -2800,7 +2800,7 @@ orig! {
 
 orig! {
     /// `CObject::LockDoor` (0x59F5C0)
-    pub fn object_lock_door(o: GPtr<u8>) = thiscall 0x59F5C0 => crate::world::object::lock_door;
+    pub fn object_lock_door(o: GPtr<u8>) = thiscall 0x59F5C0 => crate::views::Object::lock_door_port;
 }
 
 orig! {
@@ -2810,12 +2810,12 @@ orig! {
 
 orig! {
     /// `CObject::DeleteAllTempObjectsInArea` (0x5A1980)
-    pub fn object_delete_all_temp_objects_in_area(x: f32, y: f32, z: f32, r: f32) = cdecl 0x5A1980 => crate::world::object::delete_all_temp_objects_in_area;
+    pub fn object_delete_all_temp_objects_in_area(x: f32, y: f32, z: f32, r: f32) = cdecl 0x5A1980 => crate::views::Object::delete_all_temp_objects_in_area_port;
 }
 
 orig! {
     /// `CObject::CanBeUsedToTakeCoverBehind` (0x5A1B60)
-    pub fn object_can_be_used_to_take_cover_behind(o: GPtr<u8>) -> u8 = thiscall 0x5A1B60 => crate::world::object::can_be_used_to_take_cover_behind;
+    pub fn object_can_be_used_to_take_cover_behind(o: GPtr<u8>) -> u8 = thiscall 0x5A1B60 => crate::views::Object::can_be_used_to_take_cover_behind_port;
 }
 
 orig! {

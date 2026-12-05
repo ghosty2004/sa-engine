@@ -10,7 +10,6 @@ use sa_core::{hook, orig};
 use super::common::{ftol32, g, rd, wr, x, xi};
 use super::misc2::interior_manager_find_stealable_object_id2 as find_stealable;
 use super::misc2::interior_manager_has_interior_had_steal_data_setup as has_steal_data;
-use super::object::{object_ctor_model, object_new};
 use crate::bindings::world_remove;
 use sa_core::bindings::list_remove_item;
 
@@ -249,8 +248,8 @@ pub fn place_object(this: GPtr<u8>, stealable: u32, f: GPtr<u8>, ox: f32, oy: f3
         dtors(&mut mc, &mut mb, &mut ma);
         return GPtr::NULL;
     }
-    let mem = object_new(0x17C);
-    let obj = if mem.is_null() { GPtr::NULL } else { object_ctor_model(mem, u32::from(rd::<u16>(f, 8)), 0) };
+    let mem = crate::views::Object::operator_new(0x17C);
+    let obj = if mem.is_null() { GPtr::NULL } else { crate::views::Object::from(mem).constructor_with_model(u32::from(rd::<u16>(f, 8)), 0) };
     wr::<GPtr<u8>>(item, 8, obj);
     set_matrix(obj, m(&mut mc));
     wr::<u8>(rd::<GPtr<u8>>(item, 8), 0x2F, rd::<u8>(this, 0x10));

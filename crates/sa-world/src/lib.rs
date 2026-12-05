@@ -24,6 +24,7 @@ pub mod hooks;
 pub mod world;
 pub mod physical;
 pub mod views;
+pub mod byte_views;
 
 pub mod std6_natives;
 pub mod std7_natives;
