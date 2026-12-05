@@ -14,7 +14,8 @@ use crate::call::SCRATCH;
 use crate::math_specs::FSIN_REASON;
 use crate::mspec::*;
 use crate::specs::{ExpRet, RetKind::*, Route, Spec};
-use sa_cam::{cam, camctl, camera, camfx, curves};
+use sa_cam::views::{Cam, Camera};
+use sa_cam::curves;
 use sa_core::abi::{PRESERVE_ECX, PRESERVE_EDX};
 use sa_core::mem::GPtr;
 
@@ -151,9 +152,9 @@ fn lin_spec(
             sa_core::timer::TIME_MS.set(c.u(1, 0));
             let this = this_at(c, LIN_BASE);
             if addr == 0x516440 {
-                camfx::process_vector_track_linear(this);
+                Camera::from(this).process_vector_track_linear();
             } else {
-                camfx::process_vector_move_linear(this);
+                Camera::from(this).process_vector_move_linear();
             }
             ExpRet::Void
         })
@@ -181,7 +182,7 @@ fn cam_specs() -> Vec<Spec> {
             cam[0x51] = c.byte(0, 1);
             cam[0xC30..0xC32].copy_from_slice(&c.u(0, 4).to_le_bytes()[..2]);
             let this = GPtr::from_raw(cam.as_mut_ptr());
-            ExpRet::Eax(camera::get_fading_direction(this) as u32)
+            ExpRet::Eax(Camera::from(this).get_fading_direction() as u32)
         }),
         b(
             "CameraGetScreenRect",
@@ -222,7 +223,7 @@ fn cam_specs() -> Vec<Spec> {
                 rs.add(0x48).cast::<u32>().write(c.u(2, 1));
             }
             let (this, rect) = (this_at(c, RECT_BASE), tp::<u8>(c, 1));
-            camctl::get_screen_rect(this, rect);
+            Camera::from(this).get_screen_rect(rect);
             ExpRet::Void
         }),
         lin_spec(
@@ -268,7 +269,7 @@ fn cam_specs() -> Vec<Spec> {
         .args(vec![k_this(TWEAK_BASE)])
         .preserve(PRESERVE_ECX)
         .rust(|c| {
-            camfx::init_camera_vehicle_tweaks(this_at(c, TWEAK_BASE));
+            Camera::from(this_at(c, TWEAK_BASE)).init_camera_vehicle_tweaks();
             ExpRet::Void
         }),
     ]
@@ -287,7 +288,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![mat(), raw(16)])
         .args(vec![A::K(0), A::F, A::F, A::F, A::F, A::P(0), A::P(1)])
         .rust(|c| {
-            camctl::calculate_mirrored_matrix(GPtr::NULL, c.f(1), c.f(2), c.f(3), c.f(4), tp(c, 0), tp(c, 1));
+            Camera::from(GPtr::<u8>::NULL).calculate_mirrored_matrix(c.f(1), c.f(2), c.f(3), c.f(4), tp(c, 0), tp(c, 1));
             ExpRet::Void
         }),
         b("CamWrapAngle", "CCam::WrapAngle", 0x509BE0, Cdecl, Void)
@@ -297,7 +298,7 @@ pub fn all() -> Vec<Spec> {
             // the callers keep EDX across the call (VER-2)
             .preserve(sa_core::abi::PRESERVE_EDX)
             .rust(|c| {
-                cam::wrap_angle(tp(c, 0));
+                Cam::wrap_angle(tp(c, 0));
                 ExpRet::Void
             }),
         b(
