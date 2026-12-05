@@ -5124,3 +5124,42 @@
   1920x1080 (frame 1920x1080, pixels up to 255); `cfg_check`, `crate_layers` clean. Left as it was: with an unlisted
   size, a later antialiasing change or "restore defaults" in the display menu still calls `SetVideoMode` with the
   menu's mode (the placeholder, or 0 without one).
+
+## 2026-12-05 — FRONTIER-2: the MatFX bump-map render, fixed-function texture coordinate generation (agent, worktree)
+- Ported from the 1.0 US bytes (batch `frontier2-bump`, `crates/sa-rwcore/src/matfx_bump.rs`): the bump render
+  `_rpMatFXD3D9RenderBumpMap` 0x814460 (default render without a bump texture with alpha; the bump vertices into
+  the dynamic vertex buffer as XYZ | NORMAL | DIFFUSE | TEX2; the bump / bump-env pixel shaders, else two blended
+  fixed-function passes; the mesh's streams and declaration restored; a bump-env material the shaders cannot do gets
+  the env render as pass 1) and its vertex builder 0x8149E0 (light from the bump frame's first light or the frame,
+  into object space through the inverse world transform; the declaration's streams locked for reading; per vertex
+  with tangents, else per triangle of an indexed list / strip with a done array or of the non-indexed mesh; x87 in
+  the bytes' operand order and with their f32 stores). matfx_env's pixel / vertex shader caches and env-stage reset
+  and the skin node's element search are shared. frontier.py --no-branches: direct 0 (only the partial script switch
+  0x47A760 is left).
+- Finding: the stock data never reaches the path. The only bump materials (gta3.img tikitorch01_lvs, BUMPENVMAP;
+  gta_int.img kit_cab_frdg, BUMPMAP; none in player / cutscene / SA:MP images) carry night colours, so
+  CCustomBuildingRenderer::IsCBPCPipelineAttached 0x5D7F40 gives them a building pipeline (natively: 70k pipeline
+  executions at the torches, none with the MatFX atomic pipeline). Neither material has a bump texture, and the
+  torch texture has no alpha, so even under MatFX 0x814460 falls back to the default render.
+- Scenario `frontier.sh bump` (+ `bump-counts.gdb`): both building pipeline globals (0xC02C1C, 0xC02C68) pointed at the
+  MatFX pipeline before the world loads, CJ at the Las Venturas torches (the streamed vegase_stream7 instances; the
+  vegaxref.ipl one is not loaded), the torch texture's raster given the alpha flag. `SA_GAME_POKE` addresses and
+  values are now sums of nested `[EXPR]` terms. Natively (default fixed-function caps): 0x814460 1061 calls,
+  0x8149E0 1047, the env pass 1047, 0 blocked. With `SA_GAME_SHADERS=1` the run blocks on
+  `_rxD3D9VertexShaderDefaultLightingCallBack` 0x761170 (called through the vertex-shader pipeline's callback
+  table, not on the frontier).
+- The same set-up on the original (Wine lane 5, determinism mode): a program with byte pokes for the pipeline
+  globals, CJ's matrix / heading / move speed and the raster flag (addresses read with `peek` in a probe run of the
+  same program; target/bump, not committed). L2 / split (port-l2.sh): 0x8149E0 492/492 cases, 0 mismatches,
+  0 undeclared (l2); 0x814460 split PASS, in-process l2 1000 cases with one mismatch (RwD3D9SetTransform's heap
+  slot for D3DTS_TEXTURE2 on the first bump-env draw; ledger), rust traces IDENTICAL over 1700 frames. l2-extras:
+  0x814460 writes the RW D3D9 statics block (render-state caches) through its callees.
+- Screenshots: the original draws the torches with the bump-env pixel shaders, the native build with the
+  fixed-function passes and the env pass; both show the same white bump-lit torches (target/bump/compare.png).
+- sa-rw-wgpu: the fixed-function vertex stage now computes the coordinates of texture stages 0..2: TEXCOORDINDEX's
+  set or camera-space normal / position / reflection vector, through D3DTS_TEXTURE0..2 with TEXTURETRANSFORMFLAGS'
+  count (a passed-through 2D set as (u, v, 1, 0), as D3D9), PROJECTED divided in the pixel stage; pixel shaders get
+  stage 2's coordinates (the bump-env shader's env map). Before, texture transforms were ignored (also the env maps'
+  and RW's UV-transform animations). Tests `texture_transform_translates_a_2d_set`, `camera_space_normal_in_stage_2`.
+- verify-all (Wine lane 5, `SA_UNVERIFIED=frontier2-bump`, DLL sha256 a389cb00…): tag `frontier2-bump` IDENTICAL 13/13
+  (save-load: save files identical except the SAVE-1 residue). Queue status: 0x8149E0 L2, 0x814460 L2 (split).

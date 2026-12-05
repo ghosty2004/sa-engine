@@ -227,6 +227,18 @@ Function counts come from `catalog/subsystems.md` (regenerate with `tools/catalo
 Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accepted (user-approved)*.
 
 *pending*
+- RW (FRONTIER-2, MatFX bump): `_rpMatFXD3D9RenderBumpMap` 0x814460 keeps the dynamic vertex buffer, the base
+  vertex index and the saved alpha-blend / alpha-test / blend states in its own argument slots; the port keeps them in
+  locals (caller stack only). The bump-vertex builder 0x8149E0 reads the vertex declaration into a 65-entry buffer
+  (the original's holds 18 before its matrices; GetDeclaration never writes more for RW's declarations). In-process
+  L2 of 0x814460 shows one mismatch on the first bump-env draw: RwD3D9SetTransform allocates the D3DTS_TEXTURE2
+  cache slot from the heap, which the double run does not restore (split run PASS). The stock data never reaches the
+  path: both bump materials (tikitorch01_lvs, kit_cab_frdg) come with night colours, so CCustomBuildingRenderer gives
+  them a building pipeline (scenario `frontier.sh bump` forces it; WORKLOG 2026-12-05).
+- sa-rw-wgpu fixed-function texture coordinates (FRONTIER-2, MatFX bump-env): TEXCOORDINDEX texture generation
+  (camera-space normal / position / reflection vector) and D3DTS_TEXTURE0..2 transforms are emulated for stages 0..2;
+  the camera-space normal comes from world * view without the inverse transpose and is always normalised, PROJECTED
+  divides in the pixel stage, stages 3..7 keep their raw sets.
 - MOD-2 M1 (mods build with the resolution mod only): a video mode the original's menu list leaves out (16:9 and other
   aspects than 4:3, 5:4, 5:3, 16:10) is selected through psSelectDevice's first-run path (`IsVMNotSelected` 0x8D6218
   cleared, `gCurrentVideoMode` 0x8D6220 set before rsRWINITIALIZE); the menu's video mode (0xBA681C / 0xBA6820) then
