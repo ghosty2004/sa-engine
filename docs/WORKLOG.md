@@ -5209,3 +5209,16 @@
   batches writerq-ai-3, std13-ai-1, frontier2-c1, frontier2-a9 that now share `sa_core::msvc_vector`): tag
   `pure1f-final` IDENTICAL 13/13 (save-load: save files identical except the SAVE-1 residue). Writer gate (base
   1a7d621b): 17 of 18 steps PASS; queue regenerated after its run (`queue.py --check` up to date).
+## 2026-12-05 — PURE-1 follow-up: the User Track Player's silence compared with the original (agent, worktree)
+- Original under Wine (LANE=6, determinism mode, `tools/e2e/programs/usertracks.txt`: the grove-walk start, the pause
+  menu's scan poked, a cheat Rancher, nine next-station presses to the User Track Player; `TONES="440 480"` put in the
+  lane prefix's User Tracks and removed after) with the new `tools/e2e/scenarios/stream-channel-poll.py` reading the
+  streaming channel through the hook's control channel: the first WAV plays (state -3, status 5, CAEWaveDecoder with
+  the other WAV queued), and at the switch to the other sample rate (frame 3262) the channel goes to state -1 with
+  status 0 and stays there to the end (frame 4500). Native `frontier.sh usertracks` with the same tones: the 48 kHz
+  track plays, the next stays silent, the same state. So the silence is the original's behaviour under the oracle;
+  recorded in the ledger, nothing changed in the ports.
+- Not observed: a real-time original (no scripted input outside determinism mode). Recording the original's audio
+  from a private null sink was refused by the session's permission system (twice); the control-channel route above
+  (no gdb needed) was used instead. A native real-time run (no `--fixed-step`) did not reach the player with
+  iteration-timed keys and was not pursued.

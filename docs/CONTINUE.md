@@ -11,8 +11,8 @@ Open (docs/ROADMAP.md, MOD-2 row and divergence ledger): remote peds' aim pose a
 change, textdraw model previews, audio streams, material text and colour slots, object editor, respawn fade time,
 the remaining C-bug pace gap, landing after SetPlayerPos, the 66 / 130 vehicles case, the 66 patches still to switch,
 web build tests of the new features; engine: `_rxD3D9VertexShaderDefaultLightingCallBack` 0x761170
-(reached only through a callback table; blocks SA_GAME_SHADERS=1), the User Track Player falling silent after a
-sample-rate switch (PURE-1 ledger), the browser photo read-back, verification promotion, READ-1 + PURE-2.
+(reached only through a callback table; blocks SA_GAME_SHADERS=1), the browser photo read-back, verification promotion,
+READ-1 + PURE-2.
 
 ---
 
