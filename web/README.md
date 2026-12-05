@@ -21,8 +21,9 @@ Development shortcut: `tools/web/serve.sh --game ~/sa-engine/wine/gta-sa` also s
 only (ranged reads), and <http://localhost:8642/?autostart=1> starts with it without the picker.
 
 URL options: `?inworld=0` plays the intro mission; `?auto=1` adds the native offscreen mode's synthetic input
-(Enter through the menus, `SA_GAME_WALK`); any `SA_*` development variable (`SA_GAME_STUB=...`,
-`SA_GAME_WALK=40:200`, `SA_GAME_SCRIPT_SKIP=1`, ...) is passed to the game as natively.
+(Enter through the menus, `SA_GAME_WALK`); `?mods=NAME,...` loads WebAssembly mods (below); `?cache_mb=N` sizes the
+worker's block cache, `?download=1` downloads the whole folder into the persistent cache; any `SA_*` development
+variable (`SA_GAME_STUB=...`, `SA_GAME_WALK=40:200`, `SA_GAME_SCRIPT_SKIP=1`, ...) is passed to the game as natively.
 
 Status (2026-11-12, WEB-2): headless Chromium on WebGL2 boots to the world and CJ walks and looks around with real
 keys and mouse, on WebGL2 and on WebGPU (an AMD GPU). An unported callee ends only its main-loop iteration (a
@@ -44,7 +45,7 @@ Needs a browser with WebGPU (Chromium 113+, Firefox 141+ on supported systems) o
 |---|---|
 | legacy arena mapped with `mmap(MAP_FIXED)` at 0x401000..0xCB1000, `.HOODLUM`, COM pages at 0x30000 | the same addresses in linear memory: the module is linked with `--global-base=0x1600000 --no-stack-first`, so everything below 0x1600000 is free for the arena (`tools/web/check_layout.mjs` checks it) |
 | registry entries with the original calling convention | type-erased entries (`sa_core::wabi`): arguments as the original's stack words, results as EAX:EDX or ST0 |
-| game folder through `std::fs` | `webfs.rs`: the page's `File`s (`FileReaderSync`) or the localhost server (ranged synchronous requests), 256 KiB block cache |
+| game folder through `std::fs` | `platform/webfs.rs`: the page's `File`s (`FileReaderSync`) or the served folder: `loader.js` fetches 256 KiB blocks with ranged requests into the browser's persistent cache (OPFS, else IndexedDB) and the worker's block cache; streaming reads wait for their blocks without blocking (a synchronous request only for bytes not cached yet) |
 | `CdStream` streaming thread, audio threads | no threads: the streaming thread's loop body runs at each release of its semaphore; the audio threads (smooth fades, stream decoder) run one pass after each main-loop iteration (the stream thread every 100 ms) |
 | frame limiter `sleep`, `Sleep()` | no sleeping; the worker runs main-loop iterations for up to 12 ms per task and yields after a `Present` |
 | winit keyboard / mouse | DOM `KeyboardEvent.code` / pointer-lock motion, posted to the worker, the same `InputState` (window messages + DirectInput state) |
@@ -88,6 +89,8 @@ before the mod reaches a server. The headless join test: `WEB=1 tools/e2e/samp/m
 
 * `index.html`, `main.js`: the page (folder picker, input forwarding, status line, log panel)
 * `worker.js`: the worker (module loader, synchronous file reads, main loop scheduling, the audio ring's writer)
+* `loader.js`: the game folder's loader (ranged block fetches, the persistent cache)
+* `mods.js`: the mod host's browser glue (`sa-mod-host`'s web backend; build with `FEATURES=mods`)
 * `audio-worklet.js`: the AudioWorklet processor that plays the game's mix
 * `pkg/`: build output of `tools/web/build.sh` (not committed)
 * `../tools/web/headless.mjs`: unattended evidence runs in headless Chromium over the DevTools protocol

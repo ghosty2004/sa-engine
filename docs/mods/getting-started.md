@@ -11,7 +11,9 @@ drawing), filled rectangles and text in the 2D overlay, and a log. API 1.1 adds 
 adds read-only game state (`state = "read"`), game events, key state (`input = "read"`) and before / after hooks on
 game functions (`hooks = [...]`). API 1.3 (level 3) adds game changes, entities, script commands, sounds and hook
 decisions; API 1.4 (level 4) UDP sockets (`net = [...]`), persistent storage (`storage = true`) and the host's clock.
-The reference of every function is `docs/mods/api.md`.
+Later minor versions (up to 1.16) add more on the same levels (input capture, the game's font and textures, HTTP GET,
+pickups and markers, game options and limits, ...). The reference of every function, with the version that added it,
+is `docs/mods/api.md`.
 
 ## Call points
 
