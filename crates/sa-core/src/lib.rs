@@ -90,6 +90,10 @@ pub mod frontier_b2;
 pub mod regconv;
 pub mod timer;
 pub mod video;
+pub mod view;
+pub mod placeable;
+pub mod vector;
+pub mod views;
 
 pub use sa_macros::{hook, native};
 

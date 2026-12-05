@@ -1029,6 +1029,49 @@ pub mod raw {
 #[macro_export]
 macro_rules! orig {
     () => {};
+    // `impl View { pub fn name(self, ...) = thiscall ADDR => unported; }`: an original method of a class
+    // whose view this crate holds, called as a method (`self` is `this`).
+    (
+        impl $ty:ty { $($body:tt)* }
+        $($rest:tt)*
+    ) => {
+        impl $ty {
+            $crate::__orig_methods!($($body)*);
+        }
+        $crate::orig!($($rest)*);
+    };
+    // `-> Option<View>`: the original returns a pointer in EAX (null: `None`); the call goes through the
+    // pointer and converts it (`FromAbi`), since an `Option` is not returned like a pointer.
+    (
+        $(#[$m:meta])*
+        $vis:vis fn $name:ident($($a:ident : $t:ty),* $(,)?) -> Option<$v:ty> = $conv:ident $addr:literal => unported;
+        $($rest:tt)*
+    ) => {
+        $(#[$m])*
+        #[allow(clippy::not_unsafe_ptr_arg_deref, clippy::too_many_arguments)]
+        $vis fn $name($($a: $t),*) -> Option<$v> {
+            #[allow(clippy::redundant_closure_call)]
+            let p: $crate::mem::GPtr<u8> = (|| {
+                $crate::__orig_body!(unported $name, $conv, ($addr as usize), ($($a: $t),*) -> $crate::mem::GPtr<u8>)
+            })();
+            <Option<$v> as $crate::abi::FromAbi>::from_abi(p)
+        }
+        $crate::orig!($($rest)*);
+    };
+    (
+        $(#[$m:meta])*
+        $vis:vis fn $name:ident($($a:ident : $t:ty),* $(,)?) -> Option<$v:ty> = $conv:ident $addr:literal => $imp:path;
+        $($rest:tt)*
+    ) => {
+        $(#[$m])*
+        #[allow(clippy::not_unsafe_ptr_arg_deref, clippy::too_many_arguments)]
+        $vis fn $name($($a: $t),*) -> Option<$v> {
+            let p: $crate::mem::GPtr<u8> =
+                $crate::__orig_body!(ported_at $imp, $conv, ($addr as usize), ($($a: $t),*) -> $crate::mem::GPtr<u8>);
+            <Option<$v> as $crate::abi::FromAbi>::from_abi(p)
+        }
+        $crate::orig!($($rest)*);
+    };
     // `reg("spec") ADDR` (HARNESS-5, [`crate::regconv`]): a register convention.
     (
         $(#[$m:meta])*
@@ -1214,6 +1257,26 @@ macro_rules! orig {
             $crate::__orig_body!(ported_at $imp, $conv, ($addr as usize), ($($a: $t),*) $(-> $r)?)
         }
         $crate::orig!($($rest)*);
+    };
+}
+
+/// The methods of an `orig! { impl View { ... } }` block.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __orig_methods {
+    () => {};
+    (
+        $(#[$m:meta])*
+        $vis:vis fn $name:ident(self $(, $a:ident : $t:ty)* $(,)?) $(-> $r:ty)? = $conv:ident $addr:literal => unported;
+        $($rest:tt)*
+    ) => {
+        $(#[$m])*
+        #[allow(clippy::not_unsafe_ptr_arg_deref, clippy::too_many_arguments)]
+        $vis fn $name(self $(, $a: $t)*) $(-> $r)? {
+            let this = self;
+            $crate::__orig_body!(unported $name, $conv, ($addr as usize), (this: Self $(, $a: $t)*) $(-> $r)?)
+        }
+        $crate::__orig_methods!($($rest)*);
     };
 }
 
@@ -1454,6 +1517,14 @@ macro_rules! __orig_observed {
     }};
 }
 
+/// A value crossing between an `orig!` declaration and the port it calls in phases B/C, where one side
+/// spells a pointer as a typed view (`Wanted`) and the other as the raw `GPtr<u8>`: converted with
+/// `From` (the same bits), the identity otherwise.
+#[inline(always)]
+pub fn pass<A: Into<B>, B>(a: A) -> B {
+    a.into()
+}
+
 /// Phases B/C: call the Rust implementation, or fail loudly for an unported function (unless a host
 /// stand-in is registered, see [`host`]).
 #[cfg(not(sa_phase_a))]
@@ -1470,13 +1541,13 @@ macro_rules! __orig_body {
         $crate::__orig_body!(unported $name, cdecl, ($addr), ($($a: $t),*) $(-> $r)?)
     }};
     (ported $imp:path, $conv:ident, ($addr:expr), ($($a:ident : $t:ty),*) $(-> $r:ty)?) => {
-        $imp($($a),*)
+        $crate::orig::pass($imp($($crate::orig::pass($a)),*))
     };
     (ported_at $imp:path, $conv:ident, ($addr:expr), ($($a:ident : $t:ty),*) $(-> $r:ty)?) => {
         if let Some(e) = $crate::orig::observe::watched_at($addr) {
-            $crate::__orig_observed!(e, ($($a: $t),*), $imp($($a),*))
+            $crate::__orig_observed!(e, ($($a: $t),*), $crate::orig::pass($imp($($crate::orig::pass($a)),*)))
         } else {
-            $imp($($a),*)
+            $crate::orig::pass($imp($($crate::orig::pass($a)),*))
         }
     };
     (unported $name:path, $conv:ident, ($addr:expr), ($($a:ident : $t:ty),*) $(-> $r:ty)?) => {{

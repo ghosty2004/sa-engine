@@ -245,7 +245,9 @@ macro_rules! globals {
     ) => {
         $(
             $(#[$m])*
-            $vis static $name: $crate::mem::Global<$ty> =
+            // a `const`, not a `static`: every crate that names the global then sees its address as a
+            // constant, as the original's code does, instead of loading it from the descriptor at run time
+            $vis const $name: $crate::mem::Global<$ty> =
                 $crate::mem::Global::new($addr, stringify!($name), $crate::__global_store!($ty, $init));
         )*
         #[allow(dead_code)]

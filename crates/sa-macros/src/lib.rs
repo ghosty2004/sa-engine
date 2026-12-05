@@ -68,10 +68,12 @@
 //! Generated paths start with `::sa_core`, so the crate that uses `#[hook]` must have `sa_core` in
 //! scope (sa-core itself declares `extern crate self as sa_core`).
 
+mod view_types;
+
 use proc_macro::TokenStream;
 use proc_macro2::Span;
 use quote::{format_ident, quote};
-use syn::{FnArg, Ident, ItemFn, LitInt, LitStr, Pat, ReturnType, parse_macro_input};
+use syn::{FnArg, Ident, ImplItem, ItemFn, ItemImpl, LitInt, LitStr, Pat, ReturnType, parse_macro_input};
 
 #[derive(Clone, Copy)]
 enum Conv {
@@ -132,8 +134,52 @@ fn parse_expect(l: &LitStr) -> syn::Result<Vec<u8>> {
     Ok(out)
 }
 
+/// The arguments of one `#[hook(...)]`.
+#[derive(Default)]
+struct HookArgs {
+    addr: Option<u32>,
+    conv: Option<Conv>,
+    name: Option<LitStr>,
+    expect: Option<Vec<u8>>,
+    this: Option<LitStr>,
+    preserve: Option<LitStr>,
+    entry_eax: bool,
+    fallback: bool,
+    footprint: Option<u32>,
+    peek: Option<u32>,
+    reg: Option<(LitStr, RegSpec)>,
+    hints: Hints,
+}
+
 #[proc_macro_attribute]
 pub fn hook(attr: TokenStream, item: TokenStream) -> TokenStream {
+    if attr.is_empty()
+        && let Ok(imp) = syn::parse::<ItemImpl>(item.clone())
+    {
+        return match expand_impl(imp) {
+            Ok(t) => t.into(),
+            Err(e) => e.to_compile_error().into(),
+        };
+    }
+    let args = match parse_hook_args(attr.into()) {
+        Ok(a) => a,
+        Err(e) => return e.to_compile_error().into(),
+    };
+    let f = parse_macro_input!(item as ItemFn);
+    if let Some(FnArg::Receiver(r)) = f.sig.inputs.first() {
+        return syn::Error::new_spanned(r, "a method's #[hook] needs `#[hook]` on its `impl` block too")
+            .to_compile_error()
+            .into();
+    }
+    let a = args;
+    match expand(f, None, a.addr, a.conv, a.name, a.expect, a.this, a.preserve, a.entry_eax, a.fallback, a.footprint, a.peek, a.reg, &a.hints) {
+        Ok(t) => t.into(),
+        Err(e) => e.to_compile_error().into(),
+    }
+}
+
+fn parse_hook_args(attr: proc_macro2::TokenStream) -> syn::Result<HookArgs> {
+    use syn::parse::Parser;
     let mut addr: Option<u32> = None;
     let mut conv: Option<Conv> = None;
     let mut name: Option<LitStr> = None;
@@ -215,20 +261,216 @@ pub fn hook(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
         Ok(())
     });
-    parse_macro_input!(attr with parser);
-    let f = parse_macro_input!(item as ItemFn);
-    if let Err(e) = hints.check() {
-        return e.to_compile_error().into();
+    parser.parse2(attr)?;
+    hints.check()?;
+    Ok(HookArgs { addr, conv, name, expect, this, preserve, entry_eax, fallback, footprint, peek, reg, hints })
+}
+
+/// `Self` in a method's signature, spelled as the `impl` block's type for the items outside it.
+fn replace_self(t: proc_macro2::TokenStream, ty: &syn::Type) -> proc_macro2::TokenStream {
+    use proc_macro2::{Group, TokenTree};
+    t.into_iter()
+        .flat_map(|tt| -> proc_macro2::TokenStream {
+            match tt {
+                TokenTree::Ident(i) if i == "Self" => quote!(#ty),
+                TokenTree::Group(g) => {
+                    let mut n = Group::new(g.delimiter(), replace_self(g.stream(), ty));
+                    n.set_span(g.span());
+                    TokenTree::Group(n).into()
+                }
+                other => other.into(),
+            }
+        })
+        .collect()
+}
+
+fn snake_case(s: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if c.is_ascii_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
     }
-    match expand(f, addr, conv, name, expect, this, preserve, entry_eax, fallback, footprint, peek, reg, &hints) {
-        Ok(t) => t.into(),
-        Err(e) => e.to_compile_error().into(),
+    out
+}
+
+/// `#[hook] impl View { #[hook(...)] pub fn method(self, ...) { ... } }`: each hooked method or associated
+/// function keeps its name as the call of the original function (phase A: the original address, which the
+/// installed hook may route to the port; phases B/C: the port, as an `orig!` binding does), and its body
+/// becomes `<name>_port`, which the hook registration `HOOK_<TYPE>_<NAME>` runs. `self` is `this` (ECX
+/// for thiscall), one word like the pointer it is.
+fn expand_impl(mut imp: ItemImpl) -> syn::Result<proc_macro2::TokenStream> {
+    let self_ty = (*imp.self_ty).clone();
+    let type_name = match &self_ty {
+        syn::Type::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()),
+        _ => None,
     }
+    .ok_or_else(|| syn::Error::new_spanned(&self_ty, "#[hook] impl: the type must be a named view"))?;
+    let mut items = Vec::new();
+    let mut outside = Vec::new();
+    for item in std::mem::take(&mut imp.items) {
+        let ImplItem::Fn(mut m) = item else {
+            items.push(item);
+            continue;
+        };
+        let Some(pos) = m.attrs.iter().position(|a| a.path().segments.last().is_some_and(|s| s.ident == "hook")) else {
+            items.push(ImplItem::Fn(m));
+            continue;
+        };
+        let attr = m.attrs.remove(pos);
+        let a = parse_hook_args(match &attr.meta {
+            syn::Meta::List(l) => l.tokens.clone(),
+            _ => return Err(syn::Error::new_spanned(&attr, "#[hook(...)] needs its arguments")),
+        })?;
+        let method = m.sig.ident.clone();
+        let port = format_ident!("{}_port", method);
+        let has_self = matches!(m.sig.inputs.first(), Some(FnArg::Receiver(_)));
+        if let Some(FnArg::Receiver(r)) = m.sig.inputs.first()
+            && (r.reference.is_some() || r.colon_token.is_some())
+        {
+            return Err(syn::Error::new_spanned(r, "a hooked method takes `self` by value (views are Copy)"));
+        }
+        let mut args: Vec<Ident> = Vec::new();
+        let mut tys: Vec<proc_macro2::TokenStream> = Vec::new();
+        if has_self {
+            args.push(format_ident!("this"));
+            tys.push(quote!(#self_ty));
+        }
+        for p in m.sig.inputs.iter().skip(usize::from(has_self)) {
+            let FnArg::Typed(t) = p else { unreachable!() };
+            let Pat::Ident(pi) = &*t.pat else {
+                return Err(syn::Error::new_spanned(&t.pat, "#[hook] arguments must be plain identifiers"));
+            };
+            args.push(pi.ident.clone());
+            let ty = &t.ty;
+            tys.push(replace_self(quote!(#ty), &self_ty));
+        }
+        let ret_tokens = match &m.sig.output {
+            ReturnType::Default => quote!(()),
+            ReturnType::Type(_, t) => replace_self(quote!(#t), &self_ty),
+        };
+        let ret_ty: syn::Type = syn::parse2(ret_tokens.clone())?;
+        // the registration's view of the port: a free function `<type>_<method>(this, args...)`
+        let reg_ident = format_ident!("{}_{}", snake_case(&type_name), method);
+        let reg_fn: ItemFn = syn::parse2(quote! {
+            fn #reg_ident(#(#args: #tys),*) -> #ret_ty {}
+        })?;
+        let call = quote!(<#self_ty>::#port);
+        let addr = a.addr;
+        let conv = a.conv;
+        let reg = a.reg.as_ref().map(|(l, _)| l.clone());
+        let name = a.name.clone();
+        outside.push(expand(
+            reg_fn, Some(call), a.addr, a.conv, a.name, a.expect, a.this, a.preserve, a.entry_eax, a.fallback,
+            a.footprint, a.peek, a.reg, &a.hints,
+        )?);
+        // the body, renamed
+        let mut body = m.clone();
+        body.sig.ident = port.clone();
+        let vis = &m.vis;
+        // the dispatcher: the method's own name and signature
+        let (Some(addr), Some(conv), Some(name)) = (addr, conv, name) else {
+            return Err(syn::Error::new_spanned(&m.sig.ident, "#[hook] needs addr, conv and name"));
+        };
+        let sig = &m.sig;
+        let bind_this = if has_self { quote!(let this = self;) } else { quote!() };
+        let conv_id = Ident::new(
+            match conv {
+                Conv::Cdecl => "cdecl",
+                Conv::Stdcall => "stdcall",
+                Conv::Thiscall => "thiscall",
+                Conv::Fastcall => "fastcall",
+            },
+            Span::call_site(),
+        );
+        // an `X87` result keeps its 80 bits only through the register convention (the plain conventions
+        // round ST0 to an f64): the same arguments and stack cleanup, spelled as `reg(...)`
+        let x87_ret = ret_tokens.to_string().replace(' ', "").rsplit("::").next() == Some("X87");
+        let reg = match reg {
+            None if x87_ret => {
+                let in_regs = match conv {
+                    Conv::Thiscall => 1,
+                    Conv::Fastcall => 2,
+                    _ => 0,
+                }
+                .min(args.len());
+                let stack = args.len() - in_regs;
+                let mut words: Vec<&str> = ["ecx", "edx"][..in_regs].to_vec();
+                words.extend(std::iter::repeat_n("stack", stack));
+                let pop = !matches!(conv, Conv::Cdecl) && stack > 0;
+                let spec = if words.is_empty() {
+                    "args = stack".to_string()
+                } else {
+                    format!("args = {}{}", words.join(" "), if pop { "; pop" } else { "" })
+                };
+                Some(LitStr::new(&spec, Span::call_site()))
+            }
+            r => r,
+        };
+        let phase_a = match &reg {
+            Some(lit) => quote! {
+                ::sa_core::__orig_body!(ported_at Self::#port, reg(#lit), (#addr as usize), (#(#args: #tys),*) -> #ret_ty)
+            },
+            None => {
+                let abi = conv.abi();
+                quote! {{
+                    #[allow(unsafe_code)]
+                    let f = unsafe {
+                        ::core::mem::transmute::<usize, unsafe extern #abi fn(#(<#tys as ::sa_core::abi::IntoAbi>::Abi),*)
+                            -> <#ret_ty as ::sa_core::abi::IntoAbi>::Abi>(#addr as usize)
+                    };
+                    #(let #args = ::sa_core::abi::IntoAbi::into_abi(#args);)*
+                    #[allow(unsafe_code)]
+                    let r = ::sa_core::abi::call_original(|| unsafe { f(#(#args),*) });
+                    <#ret_ty as ::sa_core::abi::FromAbi>::from_abi(r)
+                }}
+            }
+        };
+        let phase_b_kind = if reg.is_some() { quote!(ported) } else { quote!(ported_at) };
+        let call_conv = match &reg {
+            Some(lit) => quote!(reg(#lit)),
+            None => quote!(#conv_id),
+        };
+        let ddoc = format!(
+            "Calls `{}` ({addr:#x}) as the game does: the original entry in phase A (which an installed hook \
+             routes to [`Self::{port}`]), the port in phases B/C.",
+            name.value()
+        );
+        let dispatcher = quote! {
+            #[doc = #ddoc]
+            #[inline]
+            #[allow(clippy::too_many_arguments, clippy::unused_unit)]
+            #vis #sig {
+                #bind_this
+                #[cfg(sa_phase_a)]
+                {
+                    #phase_a
+                }
+                #[cfg(not(sa_phase_a))]
+                {
+                    ::sa_core::__orig_body!(#phase_b_kind Self::#port, #call_conv, (#addr as usize), (#(#args: #tys),*) -> #ret_ty)
+                }
+            }
+        };
+        items.push(ImplItem::Verbatim(dispatcher));
+        items.push(ImplItem::Fn(body));
+    }
+    imp.items = items;
+    Ok(quote! {
+        #imp
+        #(#outside)*
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
 fn expand(
     f: ItemFn,
+    call: Option<proc_macro2::TokenStream>,
     addr: Option<u32>,
     conv: Option<Conv>,
     name: Option<LitStr>,
@@ -330,6 +572,8 @@ fn expand(
         ReturnType::Type(_, t) => quote!(#t),
     };
     let fname = &sig.ident;
+    let callee = call.clone().unwrap_or_else(|| quote!(#fname));
+    let item = if call.is_some() { quote!() } else { quote!(#f) };
     let upper = fname.to_string().to_uppercase();
     let shim = format_ident!("__sa_hook_shim_{}", fname);
     let calls = format_ident!("__SA_HOOK_CALLS_{}", upper);
@@ -408,9 +652,11 @@ fn expand(
         .iter()
         .map(|t| {
             let s = quote!(#t).to_string().replace(' ', "");
+            let last = s.rsplit("::").next().unwrap_or(&s);
             let ptr = ["GPtr<", "*", "&", "fn(", "Option<fn", "extern", "usize", "isize"]
                 .iter()
-                .any(|p| s.starts_with(p));
+                .any(|p| s.starts_with(p))
+                || view_types::VIEW_TYPES.contains(&last);
             if ptr {
                 quote!(1u8)
             } else {
@@ -446,6 +692,7 @@ fn expand(
     let regparts = match &regconv {
         Some((lit, spec)) => Some(reg_codegen(&RegIn {
             fname,
+            callee: &callee,
             args: &args,
             tys: &tys,
             ret: &ret,
@@ -789,7 +1036,7 @@ fn expand(
                     #calls.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);
                     let _fpu = ::sa_core::abi::FpuGuard::enter();
                     #[allow(unused_unsafe)]
-                    let r = unsafe { #fname(#(#args),*) };
+                    let r = unsafe { #callee(#(#args),*) };
                     ::sa_core::abi::IntoAbi::into_abi(r)
                 }
             },
@@ -799,7 +1046,7 @@ fn expand(
         ),
     };
     Ok(quote! {
-        #f
+        #item
 
         #fallback_items
 
@@ -819,7 +1066,7 @@ fn expand(
         extern #abi_unwind fn #native(#(#args: #tys),*) -> <#ret as ::sa_core::abi::IntoAbi>::Abi {
             #calls.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);
             #[allow(unused_unsafe)]
-            let r = unsafe { #fname(#(#args),*) };
+            let r = unsafe { #callee(#(#args),*) };
             ::sa_core::abi::IntoAbi::into_abi(r)
         }
 
@@ -833,7 +1080,7 @@ fn expand(
             let mut __sa_rd = unsafe { ::sa_core::wabi::Reader::new(__sa_a) };
             #(let #args: #tys = __sa_rd.take();)*
             #[allow(unused_unsafe)]
-            let r = unsafe { #fname(#(#args),*) };
+            let r = unsafe { #callee(#(#args),*) };
             ::sa_core::wabi::put_ret(::sa_core::abi::IntoAbi::into_abi(r), unsafe { &mut *__sa_ret });
         }
 
@@ -1179,6 +1426,7 @@ impl RegSpec {
 
 struct RegIn<'a> {
     fname: &'a Ident,
+    callee: &'a proc_macro2::TokenStream,
     args: &'a [Ident],
     tys: &'a [syn::Type],
     ret: &'a proc_macro2::TokenStream,
@@ -1217,7 +1465,7 @@ struct RegParts {
 /// ret / ret 4*W                         ; `pop`
 /// ```
 fn reg_codegen(r: &RegIn) -> syn::Result<RegParts> {
-    let RegIn { fname, args, tys, ret, lit, spec, calls, shim, spec_const } = *r;
+    let RegIn { fname, callee, args, tys, ret, lit, spec, calls, shim, spec_const } = *r;
     let mut reg_idx = Vec::new(); // (arg index, loc code)
     let mut stack_idx = Vec::new();
     for i in 0..args.len() {
@@ -1277,7 +1525,7 @@ fn reg_codegen(r: &RegIn) -> syn::Result<RegParts> {
             #calls.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);
             let _fpu = ::sa_core::abi::FpuGuard::enter();
             #[allow(unused_unsafe)]
-            let r = unsafe { #fname(#(#call_args),*) };
+            let r = unsafe { #callee(#(#call_args),*) };
             // SAFETY: the naked entry passes its RegOut slot.
             ::sa_core::regconv::RegReturn::put(r, unsafe { &mut *__sa_out }, #spec_const.ret_low_bytes());
         }

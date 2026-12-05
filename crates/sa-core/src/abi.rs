@@ -420,6 +420,12 @@ pub trait IntoAbi {
     fn into_abi(self) -> Self::Abi;
 }
 
+/// The other way: what a call of the original returned in registers, as the port's type (a method's
+/// call of the original, `#[hook] impl`).
+pub trait FromAbi: IntoAbi {
+    fn from_abi(abi: Self::Abi) -> Self;
+}
+
 macro_rules! identity_abi {
     ($($t:ty => $r:ident),*) => {$(
         impl IntoAbi for $t {
@@ -428,6 +434,13 @@ macro_rules! identity_abi {
             #[inline(always)]
             fn into_abi(self) -> $t {
                 self
+            }
+        }
+
+        impl FromAbi for $t {
+            #[inline(always)]
+            fn from_abi(abi: $t) -> $t {
+                abi
             }
         }
     )*};
@@ -459,6 +472,13 @@ impl<T> IntoAbi for crate::mem::GPtr<T> {
     #[inline(always)]
     fn into_abi(self) -> Self {
         self
+    }
+}
+
+impl<T> FromAbi for crate::mem::GPtr<T> {
+    #[inline(always)]
+    fn from_abi(abi: Self) -> Self {
+        abi
     }
 }
 
