@@ -386,6 +386,13 @@ impl IntoAbi for Ax {
     }
 }
 
+impl FromAbi for Ax {
+    #[inline(always)]
+    fn from_abi(abi: u32) -> Ax {
+        Ax(abi as u16)
+    }
+}
+
 /// 32-bit stack words an argument of type `T` occupies.
 pub const fn stack_words<T>() -> u8 {
     core::mem::size_of::<T>().div_ceil(4) as u8

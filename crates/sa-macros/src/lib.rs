@@ -420,14 +420,14 @@ fn expand_impl(mut imp: ItemImpl) -> syn::Result<proc_macro2::TokenStream> {
                 let abi = conv.abi();
                 quote! {{
                     #[allow(unsafe_code)]
-                    let f = unsafe {
+                    let __original = unsafe {
                         ::core::mem::transmute::<usize, unsafe extern #abi fn(#(<#tys as ::sa_core::abi::IntoAbi>::Abi),*)
                             -> <#ret_ty as ::sa_core::abi::IntoAbi>::Abi>(#addr as usize)
                     };
                     #(let #args = ::sa_core::abi::IntoAbi::into_abi(#args);)*
                     #[allow(unsafe_code)]
-                    let r = ::sa_core::abi::call_original(|| unsafe { f(#(#args),*) });
-                    <#ret_ty as ::sa_core::abi::FromAbi>::from_abi(r)
+                    let __result = ::sa_core::abi::call_original(|| unsafe { __original(#(#args),*) });
+                    <#ret_ty as ::sa_core::abi::FromAbi>::from_abi(__result)
                 }}
             }
         };
