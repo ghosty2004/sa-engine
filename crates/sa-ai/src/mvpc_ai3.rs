@@ -29,10 +29,8 @@ use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
 use crate::bindings::task_new as task_new_o;
 use sa_world::bindings::ctor_4aedf0 as event_sexy_ped_ctor;
-use sa_world::bindings::event_group_add;
 use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_core::bindings::world_get_is_line_of_sight_clear as world_los_clear;
 use sa_core::bindings::random_float_in_range;
 orig! {
@@ -214,7 +212,7 @@ pub fn car_drive_start_bopping(this: GPtr<u8>, ped: GPtr<u8>) {
     let mut period = this.addr() as u32 as i32;
     let drv = rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x58C), 0x460);
     if !drv.is_null() && drv != ped {
-        let t = tm_find_active_task_by_type(rd::<GPtr<u8>>(drv, 0x47C).byte_add(4), 0x2C5);
+        let t = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(drv, 0x47C).byte_add(4)).find_active_task_by_type(0x2C5));
         if !t.is_null() {
             start = rd::<i32>(t, 0x20);
             period = rd::<i32>(t, 0x28);
@@ -226,7 +224,7 @@ pub fn car_drive_start_bopping(this: GPtr<u8>, ped: GPtr<u8>) {
             if p.is_null() || p == ped {
                 continue;
             }
-            let t = tm_find_active_task_by_type(rd::<GPtr<u8>>(p, 0x47C).byte_add(4), 0x2C5);
+            let t = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(p, 0x47C).byte_add(4)).find_active_task_by_type(0x2C5));
             if !t.is_null() {
                 period = rd::<i32>(t, 0x28);
                 start = rd::<i32>(t, 0x20);
@@ -264,6 +262,7 @@ pub fn car_drive_start_bopping(this: GPtr<u8>, ped: GPtr<u8>) {
 use sa_core::field::ptr_of as local;
 
 use sa_world::world::common::entity_pos as pos;
+use crate::views::{EventGroup, TaskManager};
 
 /// `CPedGeometryAnalyser::ComputeEntityBoundingSphere(const CPed&, CEntity&, CColSphere&)` (0x5F3C20, cdecl): the
 /// entity's box corners at the ped's z (computed twice: once from the f32-reloaded z, once from the z dword, which
@@ -478,7 +477,7 @@ pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i
     let mut ev = [0u32; 8];
     let e = local(&mut ev);
     event_sexy_ped_ctor(e, best);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
     wr::<u32>(this, 0, g::<u32>(TIME_MS).read());
     wr::<u32>(this, 4, 3000);
     wr::<u8>(this, 8, 1);

@@ -22,7 +22,7 @@ use crate::bindings::task_simple_ctor;
 use crate::bindings::event_get_sound_level;
 use crate::bindings::slow_drag_ped_out_compute_anim_id;
 use sa_world::bindings::entity_register_reference;
-use sa_world::bindings::tm_find_active_task_by_type;
+use crate::views::TaskManager;
 orig! {
     /// the scalar deleting destructor (vtable +0, `ret 4`)
     fn v_delete(t: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -61,7 +61,7 @@ pub fn leader_entered_car_as_driver_affects_ped_group(this: GPtr<u8>, group: GPt
         if rd::<u32>(p, 0x46C) & 0x100 == 0 || rd::<u32>(p, 0x58C) != rd::<u32>(this, 0x14) {
             return 1;
         }
-        if GPtr::<u8>::addr(tm_find_active_task_by_type(rd::<GPtr<u8>>(p, 0x47C).byte_add(4), 0x2C0)) as u32 != 0 {
+        if GPtr::<u8>::addr(GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(p, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0))) as u32 != 0 {
             return 1;
         }
     }

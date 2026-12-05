@@ -5,8 +5,7 @@
 use sa_core::abi::{Ax, HookReg};
 use sa_core::field::gf;
 use sa_core::bindings::{
-    general_random_int_in_range, random_float_in_range, task_new, tm_get_task_secondary, tm_set_task_secondary,
-};
+    general_random_int_in_range, random_float_in_range, task_new, };
 use sa_core::crt::rand_at;
 use sa_core::{hook, orig};
 use sa_math::fpu::{fabs, gt, le_or_nan, lt};
@@ -16,6 +15,7 @@ use sa_world::world::common::entity_pos;
 
 use crate::bindings::{bbox_planes, compute_entity_hit_side, fight_ctor, task_fight_control_fight};
 use crate::common::*;
+use crate::views::TaskManager;
 
 /// `CTimer::m_snTimeInMilliseconds`, `CTimer::ms_fTimeStep`.
 const TIME_MS: usize = 0xB7_CB84;
@@ -151,7 +151,7 @@ pub fn fighting_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     give_weapon_at_start_of_fight(ped);
     let tm = || rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
     let mut cmd: i32 = 0;
-    if tm_get_task_secondary(tm(), 0).is_null() {
+    if TaskManager::from(tm()).get_task_secondary(0).is_none() {
         let t = task_new(0x28);
         let f = if t.is_null() {
             GPtr::NULL
@@ -159,11 +159,11 @@ pub fn fighting_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             let idle = ftol32(x(gf(0x8D_2E50)));
             fight_ctor(t, rd::<GPtr<u8>>(this, 0xC), 0, idle as u32)
         };
-        tm_set_task_secondary(tm(), f, 0);
+        TaskManager::from(tm()).set_task_secondary(f.into(), 0);
         wr::<u32>(this, 0x1C, 0);
     } else {
-        if v_task_type(tm_get_task_secondary(tm(), 0)) != 0x3F8 {
-            v_make_abortable(tm_get_task_secondary(tm(), 0), ped, 1, GPtr::NULL);
+        if v_task_type(GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0))) != 0x3F8 {
+            v_make_abortable(GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0)), ped, 1, GPtr::NULL);
             return 0;
         }
         if rd::<u32>(this, 0x1C) <= g::<u32>(TIME_MS).read() {
@@ -199,7 +199,7 @@ pub fn fighting_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             }
         }
     }
-    let fight = tm_get_task_secondary(tm(), 0);
+    let fight = GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0));
     let c = i32::from(rd::<i8>(fight, 0x24)) - 4;
     let row = (if c < 0 { 0 } else { c } as usize) * 0x88;
     wr(this, 0x14, x(g::<f32>(0xC1_70D4 + row).read()).to_f32());
@@ -274,7 +274,7 @@ pub fn fighting_control_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: 
     if intel_get_task_fighting(rd::<GPtr<u8>>(ped, 0x47C)).is_null() {
         return 1;
     }
-    let sec = tm_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0);
+    let sec = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(0));
     v_make_abortable(sec, ped, priority, event)
 }
 

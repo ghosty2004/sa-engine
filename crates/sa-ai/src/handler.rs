@@ -36,7 +36,6 @@ use sa_world::bindings::damage_calc_dtor as calc_dtor;
 use sa_world::bindings::die_ctor;
 use sa_world::bindings::event_damage_affects_ped as damage_affects_ped;
 use sa_world::bindings::event_damage_dtor as damage_dtor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor as group_event_ctor;
 use sa_world::bindings::event_group_event_dtor as group_event_dtor;
 use sa_world::bindings::event_group_get_event_of_type;
@@ -48,7 +47,6 @@ use sa_world::bindings::membership_is_leader;
 use crate::bindings::ped_groups_get_peds_group;
 use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::sequence_ctor;
-use sa_world::bindings::tm_find_active_task_by_type;
 use crate::bindings::dragged_out_car_ctor;
 use crate::bindings::handler_is_temporary_event;
 use sa_anim::bindings::assoc_set_current_time as anim_set_current_time;
@@ -184,7 +182,7 @@ pub fn event_handler_compute_damage_response(
     };
     if rd::<u8>(ev, 0xC) == 0 {
         let same = same_as_current(this, ev);
-        if tm_find_active_task_by_type(intel(ped).byte_add(4), 0x3EE).is_null()
+        if TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x3EE).is_none()
             && ped_is_player(ped) == 0
             && !same
         {
@@ -315,7 +313,7 @@ pub fn event_handler_compute_damage_response(
         let mut e = [0u32; 8];
         let ep: GPtr<u8> = GPtr::from_raw(&mut e as *mut [u32; 8]).cast();
         knocked_over_by_car_ctor(ep, veh);
-        event_group_add(intel(ped).byte_add(0x68), ep, 0);
+        EventGroup::from(intel(ped).byte_add(0x68)).add(ep.into(), 0);
         knocked_over_by_car_dtor(ep);
         return;
     }
@@ -324,7 +322,7 @@ pub fn event_handler_compute_damage_response(
     }
     // 0x4C062D
     let same = same_as_current(this, ev);
-    if !tm_find_active_task_by_type(intel(ped).byte_add(4), 0x3EE).is_null()
+    if TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x3EE).is_some()
         || ped_is_player(ped) != 0
         || same
     {
@@ -820,7 +818,7 @@ fn kob_respond(this: GPtr<u8>, kob: GPtr<u8>) {
     let mut dr = [0u32; 0x10];
     let dp: GPtr<u8> = GPtr::from_raw(&mut dr as *mut [u32; 0x10]).cast();
     dragged_out_car_ctor(dp, veh, GPtr::from_addr(dragger as usize), (rd::<u8>(kob, 0x35) & 1) as u32);
-    event_group_add(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(0x68), dp, 1);
+    EventGroup::from(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(0x68)).add(dp.into(), 1);
     bike_flag(true);
     dragged_out_car_dtor(dp);
 }
@@ -1133,7 +1131,6 @@ use sa_world::bindings::ik_is_looking;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::intel_find_task_by_type;
 use crate::bindings::climb_ctor;
-use sa_core::bindings::tm_get_task_secondary;
 orig! {
     /// `CEventBuildingCollision::IsHeadOnCollision(CPed*)` (0x4AD1E0, `ret 4`)
     fn building_collision_is_head_on(e: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x4AD1E0 => unported;
@@ -1166,6 +1163,7 @@ const CLIMB_MIN_FOR_STRETCH_GRAB: usize = 0x8D2F34;
 const GANG_FOLLOWER_USE_CLIMBING: usize = 0x8D2EDC;
 
 use sa_world::world::common::entity_pos as entity_pos_ptr;
+use crate::views::{EventGroup, TaskManager};
 
 /// `CEventHandler::ComputeBuildingCollisionResponse(CEventBuildingCollision*, CTask* active, CTask* simplest)` (0x4BF2B0,
 /// thiscall, `ret 0xC`). Writes the response task to this +0x24 only where stated.
@@ -1354,7 +1352,7 @@ pub fn event_handler_compute_building_collision_response(this: GPtr<u8>, e: GPtr
             ik_look_at(GPtr::from_addr(IK_CHAIN_MANAGER), GPtr::from_addr(S_COMP_BLDG_COLL_RESP as usize), rd::<GPtr<u8>>(this, 0), ent, 3000, 5, GPtr::NULL, 1,
                        f32::from_bits(0x3E80_0000), 500, 3, 0);
         }
-        tm_get_task_secondary(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4), 2);
+        TaskManager::from(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4)).get_task_secondary(2);
     }
     set(walk_round_entity(ent, hon));
 }

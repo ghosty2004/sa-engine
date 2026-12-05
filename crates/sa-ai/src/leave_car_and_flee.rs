@@ -13,7 +13,7 @@ use crate::common::*;
 use sa_world::bindings::entity_register_reference;
 use crate::bindings::task_complex_ctor;
 use sa_world::bindings::wander_get_wander_task_by_ped_type;
-use sa_world::bindings::tm_set_task as task_manager_set_task;
+use crate::views::TaskManager;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -83,7 +83,7 @@ pub fn leave_car_and_flee_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
             let r = leave_car_and_flee_create_sub_task(this, 0x516);
             let intel = rd::<GPtr<u8>>(ped, 0x47C);
             let w = wander_get_wander_task_by_ped_type(ped);
-            task_manager_set_task(intel.byte_add(4), w, 4, 0);
+            TaskManager::from(intel.byte_add(4)).set_task(w.into(), 4, 0);
             r
         }
         _ => GPtr::NULL,

@@ -24,7 +24,6 @@ use sa_anim::bindings::anim_add_block_ref as add_anim_block_ref;
 use sa_stream::bindings::anim_remove_block_ref as remove_anim_block_ref;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::entity_get_col_model;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor;
 use sa_world::bindings::event_group_event_dtor;
 use sa_anim::bindings::get_animation_block;
@@ -49,6 +48,7 @@ use sa_world::bindings::event_sound_quiet_ctor;
 use crate::bindings::event_sound_quiet_dtor;
 use crate::bindings::group_intelligence_add_event as pgi_add_event;
 use sa_world::bindings::placeable_set_posn;
+use crate::views::EventGroup;
 orig! {
     /// `CTaskSimpleFacial::CTaskSimpleFacial(int32 type, int32 duration)` (0x690C70, `ret 8`)
     fn task_simple_facial_ctor(t: GPtr<u8>, ty: i32, ms: i32) -> GPtr<u8> = thiscall 0x690C70 => unported;
@@ -385,7 +385,7 @@ pub fn hold_entity_drop_entity(this: GPtr<u8>, ped: GPtr<u8>, add_event: u8) {
             let evp: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr().cast());
             event_sound_quiet_ctor(evp, ped, 60.0, 0xFFFF_FFFF, GPtr::<f32>::cast::<u8>(GPtr::from_raw(v.as_mut_ptr())));
             let g = get_event_global_group();
-            event_group_add(g, evp, 0);
+            EventGroup::from(g).add(evp.into(), 0);
             event_sound_quiet_dtor(evp);
         }
         if put_back {
@@ -600,7 +600,7 @@ pub fn inform_friends_event_queue_process() {
                 continue;
             }
             let g = rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68);
-            event_group_add(g, rd::<GPtr<u8>>(e, 4), 0);
+            EventGroup::from(g).add(rd::<GPtr<u8>>(e, 4).into(), 0);
             let p = rd::<GPtr<u8>>(e, 0);
             if !p.is_null() {
                 clean_up_old_reference(p, e.cast::<u8>());

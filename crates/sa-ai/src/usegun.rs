@@ -52,7 +52,6 @@ use sa_core::bindings::intel_get_task_use_gun as ug_get_task_use_gun;
 use sa_core::bindings::matrix_mul_vec as ug_matrix_mul_vector;
 use sa_core::bindings::ped_is_alive as ug_ped_is_alive;
 use sa_core::bindings::tm_get_simplest_active_task as ug_get_simplest_active_task;
-use sa_core::bindings::tm_get_task_secondary as ug_task_manager_get_task_secondary;
 use sa_core::bindings::vector_normalise as ug_vector_normalise;
 use sa_stream::bindings::ped_is_player as ug_ped_is_player;
 use sa_world::bindings::get_pad_from_player as ug_player_get_pad;
@@ -117,6 +116,7 @@ fn ik() -> GPtr<u8> {
 use sa_core::field::gx as cf;
 
 use sa_world::world::common::entity_pos as ent_pos;
+use crate::views::TaskManager;
 
 /// Bit 26 of `ped+0x46C` (`bIsDucking`) as 0/1.
 fn ducking(ped: GPtr<u8>) -> u32 {
@@ -1203,14 +1203,14 @@ pub fn use_gun_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 #[hook(addr = 0x600F70, conv = thiscall, name = "CPedIntelligence::GetTaskUseGun", expect = "56 8D 71 04 6A 00")]
 pub fn ped_intelligence_get_task_use_gun(this: GPtr<u8>) -> GPtr<u8> {
     let tm = this.byte_add(4);
-    if ug_task_manager_get_task_secondary(tm, 0).is_null() {
+    if TaskManager::from(tm).get_task_secondary(0).is_none() {
         return GPtr::NULL;
     }
-    let t = ug_task_manager_get_task_secondary(tm, 0);
+    let t = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0));
     if ug_v_get_task_type(t) != 0x3F9 {
         return GPtr::NULL;
     }
-    ug_task_manager_get_task_secondary(tm, 0)
+    GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0))
 }
 
 /// ProcessPed tail 12a: `RemoveStanceAnims(ped, -4)` then 12b.

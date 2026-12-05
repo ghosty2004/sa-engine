@@ -6,8 +6,7 @@
 use sa_core::abi::HookReg;
 use sa_core::bindings::{
     clump_get_association, general_random_int_in_range, get_weapon_info, intel_get_task_use_gun, task_new,
-    tm_get_task_secondary, tm_set_task_secondary,
-};
+    };
 use sa_core::crt::rand_at;
 use sa_core::field::gf;
 use sa_core::{hook, orig};
@@ -19,6 +18,7 @@ use crate::bindings::{
     duck_force_stop_move, use_gun_control_gun, use_gun_control_gun_move, use_gun_ctor, use_gun_require_pistol_whip,
 };
 use crate::common::*;
+use crate::views::TaskManager;
 
 /// `CTimer::m_snTimeInMilliseconds`, `CTimer::ms_fTimeStep`.
 const TIME_MS: usize = 0xB7_CB84;
@@ -68,7 +68,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mut dont_check = false;
     let target_pos = || (rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), rd::<u32>(this, 0x18));
     if rd::<i8>(this, 0x2E) < 6 {
-        if tm_get_task_secondary(tm(), 0).is_null() {
+        if TaskManager::from(tm()).get_task_secondary(0).is_none() {
             let t = task_new(0x3C);
             let t = if t.is_null() {
                 GPtr::NULL
@@ -77,17 +77,17 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
                 use_gun_ctor(t, rd::<GPtr<u8>>(this, 0xC), px, py, pz, 1, u32::from(rd::<u16>(this, 0x2C)),
                              u32::from(rd::<u8>(this, 0x3A)))
             };
-            tm_set_task_secondary(tm(), t, 0);
+            TaskManager::from(tm()).set_task_secondary(t.into(), 0);
             wr::<u32>(this, 0x34, 0);
             wr::<u8>(this, 0x38, 0);
             wr::<u8>(this, 0x3A, 0);
-        } else if v_task_type(tm_get_task_secondary(tm(), 0)) != 0x3F9 {
-            v_make_abortable(tm_get_task_secondary(tm(), 0), ped, 1, GPtr::NULL);
+        } else if v_task_type(GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0))) != 0x3F9 {
+            v_make_abortable(GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0)), ped, 1, GPtr::NULL);
             return 0;
         } else if rd::<u8>(this, 0x38) != 0 {
             wr::<u32>(this, 0x34, 0);
             wr::<u8>(this, 0x38, 0);
-            let sec = tm_get_task_secondary(tm(), 0);
+            let sec = GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0));
             let (px, py, pz) = target_pos();
             use_gun_reset(sec, ped, rd::<GPtr<u8>>(this, 0xC), px, py, pz, 1, u32::from(rd::<u16>(this, 0x2C)));
         }

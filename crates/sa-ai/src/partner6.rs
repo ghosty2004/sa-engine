@@ -50,7 +50,6 @@ use sa_stream::bindings::anim_remove_block_ref;
 use sa_core::bindings::get_animation_block_index as anim_get_block_index;
 use sa_world::bindings::attractor_manager_get_ped_using_effect;
 use sa_world::bindings::event_acquaintance_ped_dtor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_ped_attractor_manager;
 use sa_world::bindings::go_to_point_and_stand_still_ctor;
 use sa_world::bindings::ik_is_looking;
@@ -61,8 +60,6 @@ use sa_world::bindings::run_anim_ctor;
 use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::sequence_ctor;
 use crate::bindings::task_complex_ctor;
-use sa_world::bindings::tm_find_active_task_by_type;
-use sa_world::bindings::tm_set_task;
 use sa_world::bindings::turn_to_face_entity_ctor;
 use sa_world::bindings::vector_add;
 use sa_world::bindings::wander_standard_ctor;
@@ -126,6 +123,7 @@ fn ik_man() -> GPtr<u8> {
 use sa_core::field::ptr_of as slot;
 
 use sa_world::world::common::entity_pos as ent_pos;
+use crate::views::{EventGroup, TaskManager};
 
 /// The ped's `CTaskManager` (`m_pIntelligence` +4).
 fn task_mgr(ped: GPtr<u8>) -> GPtr<u8> {
@@ -306,12 +304,12 @@ pub fn partner_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if partner.is_null() {
         return GPtr::NULL;
     }
-    let t = tm_find_active_task_by_type(task_mgr(partner), (rd::<i32>(this, 0x34) as u32) as i32);
+    let t = GPtr::<u8>::from(TaskManager::from(task_mgr(partner)).find_active_task_by_type((rd::<i32>(this, 0x34) as u32) as i32));
     if t.is_null() || rd::<GPtr<u8>>(t, 0x38) != ped {
         return GPtr::NULL;
     }
     let find_partner_task =
-        || tm_find_active_task_by_type(task_mgr(rd::<GPtr<u8>>(this, 0x38)), (rd::<i32>(this, 0x34) as u32) as i32);
+        || GPtr::<u8>::from(TaskManager::from(task_mgr(rd::<GPtr<u8>>(this, 0x38))).find_active_task_by_type((rd::<i32>(this, 0x34) as u32) as i32));
     match rd::<u8>(this, 0x59) {
         6 => {
             if rd::<u8>(this, 0x6E) == 0 {
@@ -339,7 +337,7 @@ pub fn partner_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
                         let p = task_new(0x38);
                         let wt = if p.is_null() { GPtr::NULL } else { wander_standard_ctor(p, 4, dir, 1) };
                         wander_set_next_scan_time(wt, now().wrapping_add(d(0x86FCDC)));
-                        tm_set_task(task_mgr(ped), wt, 4, 0);
+                        TaskManager::from(task_mgr(ped)).set_task(wt.into(), 4, 0);
                     }
                     wr::<u8>(this, 0x59, 6);
                 }
@@ -472,8 +470,8 @@ pub fn be_in_couple_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
     if !role_ok || rd::<GPtr<u8>>(t, 0x10) != ped {
         return couple_fail(this, ped);
     }
-    let mine = tm_find_active_task_by_type(task_mgr(ped), 0x4BF);
-    let theirs = tm_find_active_task_by_type(task_mgr(partner()), 0x4BF);
+    let mine = GPtr::<u8>::from(TaskManager::from(task_mgr(ped)).find_active_task_by_type(0x4BF));
+    let theirs = GPtr::<u8>::from(TaskManager::from(task_mgr(partner())).find_active_task_by_type(0x4BF));
     let side = be_in_couple_get_side(this, ped);
     if rd::<u8>(this, 0x14) == 0 {
         let w = intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 0x4B8);
@@ -910,7 +908,7 @@ pub fn paired_attractor_seek_partnership(this: GPtr<u8>, ped: GPtr<u8>) {
         if other.is_null() {
             continue;
         }
-        let t = tm_find_active_task_by_type(task_mgr(other), 0xF6);
+        let t = GPtr::<u8>::from(TaskManager::from(task_mgr(other)).find_active_task_by_type(0xF6));
         if t.is_null() || !rd::<GPtr<u8>>(t, 0x10).is_null() || !rd::<GPtr<u8>>(this, 0x10).is_null() {
             continue;
         }
@@ -1084,7 +1082,7 @@ pub fn wander_criminal_look_for_cars_to_steal_port(this: GPtr<u8>, ped: GPtr<u8>
     let mut ev = [0u32; 8];
     let ep = slot(&mut ev);
     event_vehicle_to_steal_ctor(ep, best);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ep, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ep.into(), 0);
     event_vehicle_to_steal_dtor(ep);
 }
 
@@ -1176,7 +1174,7 @@ pub fn wander_prostitute_scan_for_stuff(this: GPtr<u8>, ped: GPtr<u8>) {
         event_acquaintance_ped_ctor(ep.addr() as u32, e.addr() as u32);
         wr::<u32>(ep, 0, 0x86CA38);
         wr::<u16>(ep, 0xE, 0x51D);
-        event_group_add(intel.byte_add(0x68), ep, 0);
+        EventGroup::from(intel.byte_add(0x68)).add(ep.into(), 0);
         wr::<u32>(ep, 0, 0x86CA38);
         event_acquaintance_ped_dtor(ep.cast::<u32>());
     }

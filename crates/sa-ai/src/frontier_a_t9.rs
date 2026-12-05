@@ -8,8 +8,6 @@ use sa_core::{hook, orig};
 
 use crate::common::{g, new_task, rd, task_create_next_sub_task, task_get_type, task_make_abortable, wr, x, xi, X87};
 use crate::bindings::{fight_ctor, fight_dtor_orig, gang_hassle_ped_ctor, ped_is_playing_hand_signal, play_hand_signal_anim_ctor_61b2b0, should_load_gang_anims};
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use crate::cover_update::speed as magnitude;
 use crate::fighthelp::{fight_hit_car, fight_set_up_col};
 use sa_anim::bindings::{anim_add_block_ref, anim_set_delete_callback, assoc_set_finish_callback};
@@ -32,13 +30,14 @@ use sa_core::crt::rand_at;
 use sa_math::fpu::{ftol32, ge_or_nan, gt, le_or_nan};
 use sa_math::vector::CVector;
 use sa_pop::bindings::{automobile_remove_bonnet_in_ped_collision, localisation_knock_down_peds};
-use sa_world::bindings::{audio_add_event, damage_calc_compute_damage_response, damage_calc_ctor, damage_calc_dtor, event_damage_affects_ped, event_damage_ctor, event_damage_dtor, event_group_add, get_event_global_group, pad_start_shake, physical_apply_move_force_5429f0, physical_apply_turn_force};
+use sa_world::bindings::{audio_add_event, damage_calc_compute_damage_response, damage_calc_ctor, damage_calc_dtor, event_damage_affects_ped, event_damage_ctor, event_damage_dtor, get_event_global_group, pad_start_shake, physical_apply_move_force_5429f0, physical_apply_turn_force};
 use sa_core::bindings::find_player_vehicle;
 use sa_input::bindings::get_pad;
 use crate::bindings::compute_ped_hit_side;
 use sa_world::bindings::{ped_placement_find_z_coor_for_ped, ped_say, placeable_set_posn};
 use sa_world::world::common::entity_pos;
 use sa_world::world::hand_object::model_info;
+use crate::views::{EventGroup, TaskManager};
 
 /// `CTimer::m_snTimeInMilliseconds`.
 const TIME_MS: usize = 0xB7CB84;
@@ -223,7 +222,7 @@ pub fn kill_ped_with_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mut hr = [0u32; 5];
     let hrp: GPtr<u8> = GPtr::from_raw(hr.as_mut_ptr()).cast();
     hit_and_run_ctor(hrp.addr() as u32, ped.addr() as u32, rd::<u32>(this, 8));
-    event_group_add(get_event_global_group(), hrp, 0);
+    EventGroup::from(get_event_global_group()).add(hrp.into(), 0);
     let mut calc = [0u32; 5];
     let cp_: GPtr<u8> = GPtr::from_raw(calc.as_mut_ptr()).cast();
     damage_calc_ctor(cp_, rd::<u32>(this, 8), g::<u32>(0x86F130).read(), weapon, 9, 0);
@@ -243,7 +242,7 @@ pub fn kill_ped_with_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     } else {
         wr::<u8>(ep, 0x42, 1);
     }
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ep, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ep.into(), 0);
     kill_ped_with_car_shake_pad(this);
     let f470 = rd::<u32>(ped, 0x470);
     wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & !1);
@@ -435,9 +434,9 @@ pub fn gang_hassle_vehicle_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GP
     let tm = || rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
     match rd::<u8>(this, 0x31) {
         0 => {
-            if tm_get_task_secondary(tm(), 4).is_null() && general_random_int_in_range(0, 100) > 60 {
+            if TaskManager::from(tm()).get_task_secondary(4).is_none() && general_random_int_in_range(0, 100) > 60 {
                 let t = new_task(0x10, shake_fist_ctor);
-                tm_set_task_secondary(tm(), t, 4);
+                TaskManager::from(tm()).set_task_secondary(t.into(), 4);
             }
             if range_at_most(this, range) {
                 wr::<u8>(this, 0x31, 1);
@@ -475,7 +474,7 @@ pub fn gang_hassle_vehicle_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GP
             if rd::<u8>(this, 0x30) == 0 || rd::<i32>(ped, 0x534) >= 6 {
                 return sub();
             }
-            if tm_get_task_secondary(tm(), 4).is_null() {
+            if TaskManager::from(tm()).get_task_secondary(4).is_none() {
                 gang_hassle_pick_anim(this, ped);
             } else {
                 gang_hassle_hit_car(this, ped, range);
@@ -516,7 +515,7 @@ fn gang_hassle_pick_anim(this: GPtr<u8>, ped: GPtr<u8>) {
         }
         return;
     };
-    tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+    TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
 }
 
 /// 0x663ECB: a secondary task plays. Out of range the sub-task is asked to abort (result unused). The first of the

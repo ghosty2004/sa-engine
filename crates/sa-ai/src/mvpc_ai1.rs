@@ -37,15 +37,11 @@ use sa_core::bindings::find_player_ped;
 use sa_rwcore::bindings::rp_atomic_destroy;
 use sa_core::bindings::rw_frame_destroy;
 use crate::bindings::task_new as task_new_o;
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_stream::bindings::anim_remove_block_ref as remove_anim_block_ref;
 use crate::bindings::compute_response_task_type_group as editable_compute_response_task_type_group;
-use sa_world::bindings::event_group_add;
 use crate::bindings::facial_set_request;
 use crate::bindings::membership_is_member;
 use crate::bindings::ped_groups_get_peds_group as get_peds_group;
-use sa_world::bindings::tm_set_task;
 use sa_core::bindings::mem_free_align as free_align;
 orig! {
     /// `CEventHandler::ComputeVehicleCollisionResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BD6A0, `ret 0xC`)
@@ -203,6 +199,7 @@ orig! {
 const TIME_MS: usize = 0xB7CB84;
 
 use sa_core::field::ptr_of as local;
+use crate::views::{EventGroup, TaskManager};
 
 /// `CEventHandler::ComputeEventResponseTask(CEvent*, CTask*)` (0x4C3870, `ret 8`; the entry is `nop` + a protection
 /// fragment that loads the SEH head): the five response slots +0x20..+0x30 are cleared; `active` = the task manager's
@@ -330,27 +327,27 @@ pub fn event_handler_set_event_response_task(this: GPtr<u8>, ev: GPtr<u8>) {
     }
     if !rd::<GPtr<u8>>(this, 0x28).is_null() {
         let tm = intel.byte_add(4);
-        if !tm_get_task_secondary(tm, 0).is_null() {
-            let t = tm_get_task_secondary(tm, 0);
+        if TaskManager::from(tm).get_task_secondary(0).is_some() {
+            let t = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0));
             v_make_abortable(t, rd::<GPtr<u8>>(this, 0), 1, GPtr::NULL);
         }
-        tm_set_task_secondary(tm, rd::<GPtr<u8>>(this, 0x28), 0);
+        TaskManager::from(tm).set_task_secondary(rd::<GPtr<u8>>(this, 0x28).into(), 0);
     }
     let t = rd::<GPtr<u8>>(this, 0x2C);
     if !t.is_null() {
-        tm_set_task_secondary(intel.byte_add(4), t, 2);
+        TaskManager::from(intel.byte_add(4)).set_task_secondary(t.into(), 2);
     }
     let t = rd::<GPtr<u8>>(this, 0x30);
     if !t.is_null() {
-        tm_set_task_secondary(intel.byte_add(4), t, 4);
+        TaskManager::from(intel.byte_add(4)).set_task_secondary(t.into(), 4);
     }
     if v_has_editable_response(ev) != 0 {
         let tm = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4);
-        if !tm_get_task_secondary(tm, 3).is_null() {
+        if TaskManager::from(tm).get_task_secondary(3).is_some() {
             let expr = rd::<i16>(ev, 0x10) as i32;
             if expr != -1 {
                 let tm = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4);
-                let facial = tm_get_task_secondary(tm, 3);
+                let facial = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(3));
                 facial_set_request(GPtr::<u8>::addr(GPtr::from_addr((facial.addr() as u32) as usize)) as u32, expr as u32, 10000, 0xFFFF_FFFF, 0);
             }
         }
@@ -405,7 +402,7 @@ pub fn event_handler_compute_script_command_response(this: GPtr<u8>, ev: GPtr<u8
     if !cur.is_null() && v_make_abortable(cur, ped, 1, ev) == 0 {
         v_make_abortable(cur, rd::<GPtr<u8>>(this, 0), 0, ev);
         let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C);
-        let added = event_group_add(intel.byte_add(0x68), ev, 0);
+        let added = GPtr::<u8>::from(EventGroup::from(intel.byte_add(0x68)).add(ev.into(), 0));
         let rec = record_associated_with_event(ev.addr() as u32);
         if !rec.is_null() {
             record_associate_with_event(rec.addr() as u32, added.addr() as u32);
@@ -414,7 +411,7 @@ pub fn event_handler_compute_script_command_response(this: GPtr<u8>, ev: GPtr<u8
     }
     let task = v_clone_script_task(ev);
     tm_clear_task_event_response(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4));
-    tm_set_task(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4), task, (slot as u32) as i32, 1);
+    TaskManager::from(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4)).set_task(task.into(), (slot as u32) as i32, 1);
     let rec = record_associated_with_event(ev.addr() as u32);
     if !rec.is_null() {
         record_associate_with_task(rec, task.addr() as u32);

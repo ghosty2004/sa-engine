@@ -14,7 +14,6 @@ const IK_CHAIN_MAN: usize = 0xC15448;
 use sa_world::bindings::smart_flee_point_ctor as flee_point_ctor;
 use crate::bindings::task_timer_is_out_of_time;
 use sa_core::bindings::general_random_int_in_range as general_get_random_number_in_range;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::ik_is_looking;
 use crate::bindings::interesting_events_add;
@@ -33,8 +32,6 @@ use sa_world::bindings::ik_look_at;
 use crate::bindings::{go_to_point_shooting_ctor, steal_car_ctor};
 use crate::bindings::{car_enter_exit_is_vehicle_stealable, event_vehicle_damage_dtor, scanner_closest_vehicle};
 use crate::bindings::{use_gun_control_gun, use_gun_ctor};
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_core::bindings::get_weapon_info;
 use sa_world::bindings::ped_get_weapon_skill;
 use sa_core::bindings::vector_normalise;
@@ -83,6 +80,7 @@ fn ik() -> GPtr<u8> {
 }
 
 use sa_world::world::garage_update::now as time_ms;
+use crate::views::{EventGroup, TaskManager};
 /// `(dz·dz + dy·dy) + dx·dx` of `a - p` as the original's x87 sequence computes it (unrounded differences).
 pub(crate) fn dist2(a: GPtr<u8>, p: GPtr<u8>) -> X87 {
     let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(p, 0));
@@ -334,7 +332,7 @@ pub(crate) fn broadcast_seen_panicked_ped(ped: GPtr<u8>) {
     let mut ev = [0u32; 0x11];
     let ep = buf(&mut ev);
     seen_panicked_ped_ctor(ep, ped);
-    event_group_add(get_event_global_group(), ep, 0);
+    EventGroup::from(get_event_global_group()).add(ep.into(), 0);
     seen_panicked_ped_dtor(ep);
 }
 
@@ -403,7 +401,7 @@ fn flee_vehicle_damage_event(to: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>) {
     let ep: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     event_vehicle_damage_weapon_ctor(ep, veh, ped, 0x16);
     wr::<u16>(ep, 0xE, 0x2C2);
-    event_group_add(rd::<GPtr<u8>>(to, 0x47C).byte_add(0x68), ep, 0);
+    EventGroup::from(rd::<GPtr<u8>>(to, 0x47C).byte_add(0x68)).add(ep.into(), 0);
     wr::<u32>(ep, 0, 0x86_D640);
     event_vehicle_damage_dtor(ep);
 }
@@ -540,7 +538,7 @@ fn flee_gun_timer_out(this: GPtr<u8>) -> bool {
        route = "L2", hazards = "heap-writes")]
 pub fn flee_shooting_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let tm = rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
-    let attack = tm_get_task_secondary(tm, 0);
+    let attack = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0));
     if attack.is_null() {
         wr::<u32>(this, 0x30, 7);
         if flee_gun_timer_out(this) {
@@ -553,7 +551,7 @@ pub fn flee_shooting_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
                 wr::<u8>(this, 0x50, 1);
                 let t = task_new(0x3C);
                 let t = if t.is_null() { GPtr::NULL } else { use_gun_ctor(t, rd::<GPtr<u8>>(this, 0xC), 0, 0, 0, 3, 3, 0) };
-                tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 0);
+                TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 0);
             }
         }
     } else {

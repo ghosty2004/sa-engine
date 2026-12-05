@@ -9,6 +9,7 @@ use sa_core::hook;
 use sa_core::orig::at_site;
 
 use crate::common::*;
+use crate::views::EventGroup;
 
 /// `CTaskSimpleBikeJacked::CTaskSimpleBikeJacked(CVehicle*, int32 door, int32 time, CPed* jacker, bool isVictimDriver)`
 /// (0x648B90, `ret 0x14`; entry `push -1; jmp 0x40681E`, a protection fragment that only pushes the SEH handler).
@@ -84,7 +85,7 @@ pub fn bike_jacked_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             1,
         );
         wr::<u8>(e, 0x35, rd::<u8>(e, 0x35) | 2);
-        event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 1);
+        EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 1);
         wr::<u32>(this, 0x10, 0xBF);
         event_knock_off_bike_dtor_o(e);
         return 0;

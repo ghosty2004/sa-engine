@@ -13,7 +13,6 @@ use sa_core::bindings::clump_get_association;
 use crate::bindings::event_handler_current_type;
 use sa_core::bindings::matrix_mul_vec;
 use sa_stream::bindings::ped_is_player;
-use sa_world::bindings::event_group_add;
 use crate::bindings::event_sound_quiet_dtor;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::is_steep_slope as surface_is_steep_slope;
@@ -153,13 +152,14 @@ pub fn simple_jump_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         let mut ev = [0u32; 16];
         let evp: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
         event_sound_quiet_ctor(evp, ped, 45.0, 0xFFFF_FFFF, GPtr::from_raw(pos.as_mut_ptr()).cast());
-        event_group_add(get_event_global_group(), evp, 0);
+        EventGroup::from(get_event_global_group()).add(evp.into(), 0);
         event_sound_quiet_dtor(evp);
     }
     1
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use crate::views::EventGroup;
 
 /// Sets every collision sphere radius (+0xC of the 0x14-byte spheres at `colData +8`, count word +0).
 fn set_sphere_radii(col: GPtr<u8>, r: u32) {

@@ -16,9 +16,7 @@ use crate::common::*;
 
 use sa_world::bindings::entity_register_reference;
 use sa_core::bindings::matrix_mul_vec;
-use sa_core::bindings::tm_get_task_secondary;
 use sa_stream::bindings::ped_is_player;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_script_command_dtor;
 use sa_world::bindings::get_pad_from_player as player_get_pad;
 use sa_world::bindings::hold_entity_drop_entity as hold_drop_entity;
@@ -52,8 +50,9 @@ const K_TENTH: usize = 0x870A64;
 const K_ZERO: usize = 0x858B50;
 
 use sa_world::world::common::entity_pos;
+use crate::views::{EventGroup, TaskManager};
 fn secondary(ped: GPtr<u8>) -> GPtr<u8> {
-    tm_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 4)
+    GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(4))
 }
 
 /// `CTaskSimpleHoldEntity::ProcessPed(CPed*)` (0x693C40, thiscall, `ret 4`), AL.
@@ -167,7 +166,7 @@ pub fn hold_entity_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
                 let mut ev = [0u32; 8];
                 let e: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
                 event_script_command_ctor(e, 3, task, 0);
-                event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+                EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
                 event_script_command_dtor(e.cast::<u32>());
             }
         }

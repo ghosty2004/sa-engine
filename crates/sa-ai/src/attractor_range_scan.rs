@@ -12,7 +12,6 @@ use crate::common::*;
 use sa_core::bindings::tm_get_active_task;
 use sa_world::bindings::event_attractor_ctor;
 use sa_world::bindings::event_attractor_dtor;
-use sa_world::bindings::event_group_add;
 use crate::bindings::add_effect;
 use crate::bindings::attractor_scanner_clear;
 orig! {
@@ -176,7 +175,7 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: GPtr<u8>) {
     if scripted {
         wr::<u32>(ev_p, 0, SCRIPTED_ATTRACTOR_VTABLE);
     }
-    if !event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ev_p, 0).is_null() {
+    if EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0).is_some() {
         wr::<GPtr<u8>>(this, 0x14, entity);
         wr::<GPtr<u8>>(this, 0x10, effect);
     }
@@ -194,6 +193,7 @@ use sa_world::bindings::attractor_manager_has_empty_slot;
 use sa_world::bindings::get_ped_attractor_manager;
 use sa_world::bindings::placeable_get_matrix;
 use sa_world::bindings::transform_from_object_space as entity_transform_from_object_space;
+use crate::views::EventGroup;
 orig! {
     /// `CPedAttractorManager::IsApproachable(C2dEffect*, const CMatrix&, int32, CPed*)` (0x5EA220)
     pub(crate) fn attractor_manager_is_approachable(effect: GPtr<u8>, m: GPtr<u8>, unused: u32, ped: GPtr<u8>) -> u8 = cdecl 0x5EA220 => unported;

@@ -29,8 +29,6 @@ use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
 use sa_core::bindings::fx_play as fx_system_play;
 use sa_input::bindings::get_pad as pad_get_pad;
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_stream::bindings::anim_remove_block_ref as anim_remove_anim_block_ref;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::fx_copy_parent_matrix as fx_system_copy_parent_matrix;
@@ -46,6 +44,7 @@ use sa_world::bindings::fx_create_system as fx_manager_create_fx_system;
 use sa_world::bindings::is_sunbather as population_is_sunbather;
 use sa_world::bindings::swim_ctor;
 use sa_world::bindings::die_ctor as complex_die_ctor;
+use crate::views::TaskManager;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18, `ret 0xC`)
     fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: u32) -> u8 = thiscall vslot 0x18 => unported;
@@ -263,10 +262,10 @@ pub fn goto_door_and_open_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
         }
         return GPtr::NULL;
     }
-    if tm_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 4).is_null() {
+    if TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(4).is_none() {
         let t = task_new(0x20);
         let r = if t.is_null() { t } else { run_anim_ctor(t, 0, 0x99, f32::from_bits(0x4100_0000), 0) };
-        tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), r, 4);
+        TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(r.into(), 4);
     }
     let t = task_new(0x30);
     let r = if t.is_null() { t } else { go_to_point_ctor(t, 4, this.byte_add(0x1C), 0x3E4C_CCCD, 0, 0) };

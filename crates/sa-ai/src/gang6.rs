@@ -88,8 +88,6 @@ use sa_core::bindings::general_limit_radian_angle;
 use sa_core::bindings::general_random_int_in_range;
 use sa_core::bindings::ped_group_process;
 use sa_stream::bindings::streaming_request_model;
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_core::bindings::vector_dot_product;
 use sa_anim::bindings::anim_add_block_ref;
 use sa_stream::bindings::anim_remove_block_ref;
@@ -97,7 +95,6 @@ use sa_stream::bindings::entity_is_visible;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::be_in_group_ctor;
 use sa_world::bindings::count_members_excluding_leader as membership_count_members_excluding_leader;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor;
 use sa_world::bindings::event_group_event_dtor;
 use sa_world::bindings::event_script_command_dtor;
@@ -119,8 +116,6 @@ use sa_world::bindings::ped_say;
 use sa_world::bindings::smart_flee_entity_ctor;
 use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
-use sa_world::bindings::tm_find_active_task_by_type;
-use sa_world::bindings::tm_set_task;
 use sa_world::bindings::turn_to_face_entity_ctor;
 use sa_world::bindings::vector_add_assign;
 use sa_world::bindings::vector_magnitude_sqr as vector_squared_magnitude;
@@ -145,6 +140,7 @@ use sa_world::bindings::vector_add;
 use sa_world::bindings::vector_mul_scalar as vector_scale;
 use sa_world::bindings::max_f as float_max;
 use crate::bindings::track_entity_ctor;
+use crate::views::{EventGroup, TaskManager};
 orig! {
     // ---- virtual slots ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -254,7 +250,7 @@ fn held_anims_playing(this: GPtr<u8>, ped: GPtr<u8>, a: &[GPtr<u8>; 4], toff: is
 /// `PlayAnim(GetRandomGangAmbientAnim(ped, held), 0x34)`.
 fn play_random_hold_anim(ped: GPtr<u8>, held: GPtr<u8>) {
     if general_random_int_in_range(0, 0x64) == 0x32 {
-        let h = tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x133);
+        let h = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x133));
         if !h.is_null() {
             let anim = get_random_gang_ambient_anim(ped, held);
             hold_entity_play_anim(h, anim as u32, 0x34);
@@ -268,7 +264,7 @@ fn pass_object_to(ped: GPtr<u8>, to: GPtr<u8>) -> GPtr<u8> {
     let mut ev = [0u32; 5];
     let evp = slot(&mut ev);
     event_pass_object_ctor(evp, ped, 0);
-    event_group_add(rd::<GPtr<u8>>(to, 0x47C).byte_add(0x68), evp, 0);
+    EventGroup::from(rd::<GPtr<u8>>(to, 0x47C).byte_add(0x68)).add(evp.into(), 0);
     let mem = task_new(0x30);
     let t = if mem.is_null() {
         GPtr::NULL
@@ -389,7 +385,7 @@ pub fn gang_leader_scan_for_stuff(this: GPtr<u8>, ped: GPtr<u8>) {
         if membership_is_member(pm, s) as u8 != 0 {
             continue;
         }
-        let w = tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x390);
+        let w = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x390));
         if !w.is_null() && v_wander_type(w) == 4 && wander_gang_can_join_gang(w) == 0 {
             continue;
         }
@@ -405,7 +401,7 @@ pub fn gang_leader_scan_for_stuff(this: GPtr<u8>, ped: GPtr<u8>) {
                 let mut sc = [0u32; 6];
                 let scp = slot(&mut sc);
                 event_script_command_ctor(scp, 3, t, 0);
-                event_group_add(rd::<GPtr<u8>>(s, 0x47C).byte_add(0x68), scp, 0);
+                EventGroup::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(0x68)).add(scp.into(), 0);
                 membership_add_follower(rd::<GPtr<u8>>(this, 0xC).byte_add(8), s);
                 ped_group_process(rd::<GPtr<u8>>(this, 0xC));
                 event_script_command_dtor(scp.cast::<u32>());
@@ -435,11 +431,11 @@ pub fn gang_leader_scan_for_stuff(this: GPtr<u8>, ped: GPtr<u8>) {
             let mut e1 = [0u32; 7];
             let e1p = slot(&mut e1);
             event_create_partner_task_ctor(e1p, ty, closest, 1, 0x3F00_0000);
-            event_group_add(rd::<GPtr<u8>>(s, 0x47C).byte_add(0x68), e1p, 0);
+            EventGroup::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(0x68)).add(e1p.into(), 0);
             let mut e2 = [0u32; 7];
             let e2p = slot(&mut e2);
             event_create_partner_task_ctor(e2p, ty, s, 0, 0x3F00_0000);
-            event_group_add(rd::<GPtr<u8>>(closest, 0x47C).byte_add(0x68), e2p, 0);
+            EventGroup::from(rd::<GPtr<u8>>(closest, 0x47C).byte_add(0x68)).add(e2p.into(), 0);
             event_create_partner_task_dtor(e2p);
             event_create_partner_task_dtor(e1p);
         }
@@ -518,7 +514,7 @@ pub fn gang_leader_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let held = ped_get_held_entity(ped);
     if held.is_null() {
         if ped_is_playing_hand_signal(ped) != 0
-            || !tm_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 4).is_null()
+            || TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(4).is_some()
         {
             return sub();
         }
@@ -541,7 +537,7 @@ pub fn gang_leader_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
         } else {
             return sub();
         };
-        tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+        TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
         return sub();
     }
     let a = held_anims(ped);
@@ -555,7 +551,7 @@ pub fn gang_leader_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     } else if mi == i32::from(g::<u16>(MI_GANG_SMOKE).read()) {
         ped_say(ped, 0xC8, 0, f32::from_bits(0x3E4C_CCCD), 0, 0, 0);
     }
-    if !tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x4BB).is_null() {
+    if TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x4BB).is_some() {
         return sub();
     }
     if general_random_int_in_range(0, 0x1F4) != 0xC8 {
@@ -650,8 +646,8 @@ pub fn gang_follower_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
             wr::<u32>(s, 0x48, rd::<u32>(off, 4));
             wr::<u32>(s, 0x4C, rd::<u32>(off, 8));
             wr::<u32>(s, 0x20, 0x4000_0000);
-            let t384 = tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x384);
-            let t38a = tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x38A);
+            let t384 = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x384));
+            let t38a = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x38A));
             if !t384.is_null() && t38a.is_null() {
                 let mut target = [0u32; 3];
                 let tp = slot(&mut target);
@@ -766,7 +762,7 @@ pub fn gang_follower_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
     let held = ped_get_held_entity(ped);
     if held.is_null() {
         if ped_is_playing_hand_signal(ped) != 0
-            || !tm_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 4).is_null()
+            || TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(4).is_some()
         {
             return sub();
         }
@@ -779,7 +775,7 @@ pub fn gang_follower_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
                 let i = rand_scaled(0x66333C, 0x859000);
                 run_anim_ctor(mem, 0x34, i.wrapping_add(0x117) as u32, f32::from_bits(0x4080_0000), 0)
             };
-            tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+            TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
             if rd::<i32>(ped, 0x534) == 1 {
                 follower_chatter(ped);
             }
@@ -790,7 +786,7 @@ pub fn gang_follower_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
             } else {
                 play_hand_signal_anim_ctor(mem, -1i32 as u32, f32::from_bits(0x4080_0000))
             };
-            tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+            TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
             follower_chatter(ped);
         }
         return sub();
@@ -800,7 +796,7 @@ pub fn gang_follower_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
     if any {
         held_anims_playing(this, ped, &a, 0x40);
     }
-    if !tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x4BB).is_null() {
+    if TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x4BB).is_some() {
         return sub();
     }
     if general_random_int_in_range(0, 0x1F4) != 0xC8 {
@@ -864,7 +860,7 @@ pub fn gang_follower_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
             let dir = general_random_int_in_range(0, 8);
             wander_gang_ctor(mem, 4, dir, 0x7530, 1, f)
         };
-        tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4, 0);
+        TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(t.into(), 4, 0);
         wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) & 0xFFFE_FFFF);
         return GPtr::NULL;
     }
@@ -1318,7 +1314,7 @@ pub fn leave_car_and_wander_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) 
         return r;
     }
     let w = wander_task_by_ped_type(ped);
-    tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), w, 4, 0);
+    TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(w.into(), 4, 0);
     r
 }
 

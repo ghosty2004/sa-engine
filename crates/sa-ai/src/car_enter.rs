@@ -39,7 +39,6 @@ use sa_input::bindings::get_pad as pad_get_pad;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::add_passenger_auto as vehicle_add_passenger_auto;
 use sa_world::bindings::compute_target_door_to_exit as car_enter_exit_compute_target_door_to_exit;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor;
 use sa_world::bindings::event_group_event_dtor;
 use sa_world::bindings::event_leader_entered_car_as_driver_ctor;
@@ -57,8 +56,6 @@ use sa_world::bindings::placeable_get_top_direction;
 use sa_world::bindings::player_ped_clear_adrenaline;
 use sa_world::bindings::report_crime as crime_report_crime;
 use sa_world::bindings::simple_car_drive_ctor as car_drive_simple_ctor;
-use sa_world::bindings::tm_find_active_task_by_type;
-use sa_world::bindings::tm_set_task;
 use sa_world::bindings::vector_scale;
 use crate::bindings::car_enter_exit_car_has_openable_door;
 use sa_core::bindings::general_get_radian_angle_between_points;
@@ -119,6 +116,7 @@ fn veh_anim_group(veh: GPtr<u8>) -> GPtr<u8> {
 }
 
 use sa_core::field::ptr_of as slot;
+use crate::views::{EventGroup, TaskManager};
 
 /// The shared `ComputeAnimID` body: `*anim` by door (+0x14) 8/9/10/11 (other doors leave `*anim`),
 /// `*group = vehicle anim group.GetGroup(*anim)`.
@@ -811,7 +809,7 @@ fn throw_out_occupant(this: GPtr<u8>, ped: GPtr<u8>, occ: impl Fn() -> GPtr<u8>)
         return;
     }
     for ty in [0x2C0, 0x338, 0x2C1, 0x33A] {
-        if !tm_find_active_task_by_type(rd::<GPtr<u8>>(occ(), 0x47C).byte_add(4), (ty as u32) as i32).is_null() {
+        if TaskManager::from(rd::<GPtr<u8>>(occ(), 0x47C).byte_add(4)).find_active_task_by_type((ty as u32) as i32).is_some() {
             return;
         }
     }
@@ -965,7 +963,7 @@ pub fn set_ped_in_as_driver_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     } else {
         car_drive_simple_ctor(t, rd::<GPtr<u8>>(this, 0x10), GPtr::NULL, 0)
     };
-    tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4, 0);
+    TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(t.into(), 4, 0);
     if ped_is_player(ped) != 0 {
         let v = rd::<GPtr<u8>>(this, 0x10);
         if !v.is_null() && vehicle_is_law_enforcement(v) != 0 {
@@ -973,7 +971,7 @@ pub fn set_ped_in_as_driver_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             let ep = slot(&mut ev);
             event_cop_car_being_stolen_ctor(ep, ped, rd::<GPtr<u8>>(this, 0x10));
             let g = get_event_global_group();
-            event_group_add(g, ep, 0);
+            EventGroup::from(g).add(ep.into(), 0);
             event_cop_car_being_stolen_dtor(ep);
         }
     }
@@ -1054,7 +1052,7 @@ pub fn set_ped_in_as_passenger_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 
     } else {
         car_drive_simple_ctor(t, rd::<GPtr<u8>>(this, 0x10), GPtr::from_addr(rd::<u32>(this, 0x18) as usize), 0)
     };
-    tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4, 0);
+    TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(t.into(), 4, 0);
     1
 }
 

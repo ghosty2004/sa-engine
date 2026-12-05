@@ -15,7 +15,6 @@ use crate::bindings::intel_get_move_state_from_go_to_task;
 use crate::bindings::task_is_go_to_task;
 use sa_core::bindings::tm_get_simplest_active_task;
 use sa_world::bindings::entity_get_col_model;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::vector_magnitude_sqr as vector_squared_magnitude;
 use crate::bindings::event_walk_into_vehicle_ctor;
 use sa_core::bindings::vector_from_multiply;
@@ -25,6 +24,7 @@ const TIMER_TIME_MS: usize = 0xB7CB84;
 
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
+use crate::views::EventGroup;
 
 /// `CVehiclePotentialCollisionScanner::ScanForVehiclePotentialCollisionEvents(const CPed&, CEntity**, int32)` (0x603720,
 /// thiscall, `ret 0xC`; only the ped is used). x87 compares. The task timer (+0 start, +4 period, +8 set, +9 reset):
@@ -113,7 +113,7 @@ pub fn vehicle_scanner_scan_for_potential_collision_events(this: GPtr<u8>, ped: 
     let mut ev = [0u32; 0x10];
     let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     event_walk_into_vehicle_ctor(ev_p, veh, ms);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ev_p, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0);
     event_walk_into_vehicle_dtor(ev_p);
 }
 

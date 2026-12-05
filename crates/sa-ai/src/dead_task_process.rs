@@ -33,7 +33,6 @@ use sa_core::bindings::find_player_ped;
 use sa_core::bindings::get_weapon_info as weapon_info_get;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::accident_manager_get_instance;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::get_water_level_no_waves as water_get_water_level_no_waves;
 use crate::bindings::localisation_blood;
@@ -59,6 +58,7 @@ use sa_core::field::ptr_of as local;
 use sa_core::field::gf as k;
 
 use sa_world::world::common::entity_pos as pos_of;
+use crate::views::EventGroup;
 
 /// MSVC's u32 → x87: `fild dword` and + 2^32 (0x858C54) when the sign bit is set.
 fn x_of_u32(v: u32) -> X87 {
@@ -143,7 +143,7 @@ pub fn dead_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         let drown = u32::from(rd::<u8>(this, 0xC) >> 1) & 0xFFFF_FF01;
         let mut ev = [0u32; 10];
         event_dead_ped_ctor(local(&mut ev), ped, drown, rd::<u32>(this, 8));
-        event_group_add(get_event_global_group(), local(&mut ev), 0);
+        EventGroup::from(get_event_global_group()).add(local(&mut ev).into(), 0);
         accident_manager_report_accident(accident_manager_get_instance(), ped);
         event_dead_ped_dtor(local(&mut ev));
     }

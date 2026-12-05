@@ -20,7 +20,6 @@ use sa_world::bindings::choose_gang_occupation as population_choose_gang_occupat
 use sa_world::bindings::membership_add_follower;
 use sa_world::bindings::ped_groups_add_group;
 use sa_pop::bindings::population_remove_ped;
-use sa_world::bindings::tm_set_task;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 use crate::bindings::group_intel_set_default_task_allocator;
 use sa_core::bindings::general_get_radian_angle_between_points;
@@ -53,6 +52,7 @@ const RANDOM_ALLOCATOR: u32 = 0xC09918;
 
 use sa_core::field::gf as kf;
 use sa_core::field::ptr_of as vp;
+use crate::views::TaskManager;
 
 /// `CPedGroupPlacer::PlaceRandomGroup(ePedType, uint32 numOfPeds, const CVector& origin, ePedGroupDefaultTaskAllocatorType)`
 /// (0x5FD330, thiscall, `ret 0x10`; `this` unused), AL.
@@ -186,10 +186,10 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
             let dir = X87::from_i32(r).fmul_m(kf(K_DIR1)).fmul_m(kf(K_DIR2)).ftol() as u32 as i32;
             wander_gang_ctor(mem, 4, dir, 0x1388, 1, g::<u32>(WANDER_ARG).read())
         };
-        tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), task, 4, 0);
+        TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(task.into(), 4, 0);
         let mem = task_new(0x28);
         let task = if mem.is_null() { GPtr::NULL } else { be_in_group_ctor(mem, group as u32, 0) };
-        tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), task, 3, 0);
+        TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(task.into(), 3, 0);
     }
     1
 }

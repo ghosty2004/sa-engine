@@ -12,13 +12,13 @@ use sa_world::world::common::entity_pos as pos_of;
 use sa_world::world::common::find_player_ped;
 
 use crate::bindings::{group_intel_process, group_intel_set_default_task_allocator, membership_process};
-use sa_world::bindings::tm_set_task;
 use crate::common::*;
 use sa_core::bindings::{general_get_radian_angle_between_points, membership_set_leader, world_get_is_line_of_sight_clear};
 use sa_core::crt::rand_at;
 use sa_pop::bindings::add_ped as population_add_ped;
 use sa_pop::bindings::pdm_call as population_ped_creation_dist_multiplier;
 use sa_pop::bindings::population_remove_ped;
+use crate::views::TaskManager;
 use sa_world::bindings::{
     be_in_group_ctor, camera_is_sphere_visible, choose_gang_occupation, find_ground_z_for_3d_coord,
     is_position_clear_for_ped, membership_add_follower, ped_groups_add_group, placeable_set_posn, set_clump_alpha,
@@ -81,7 +81,7 @@ fn build_group(group: i32, peds: &[GPtr<u8>], allocator: usize) {
         group_intel_process(intel);
         let mem = task_new(0x28);
         let task = if mem.is_null() { GPtr::NULL } else { be_in_group_ctor(mem, group as u32, u32::from(k == 0)) };
-        tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), task, 3, 0);
+        TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(task.into(), 3, 0);
     }
 }
 

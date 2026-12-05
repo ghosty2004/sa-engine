@@ -35,7 +35,6 @@ use sa_world::bindings::damage_calc_dtor;
 use sa_world::bindings::event_damage_affects_ped;
 use sa_world::bindings::event_damage_ctor;
 use sa_world::bindings::event_damage_dtor;
-use sa_world::bindings::event_group_add;
 use crate::bindings::event_sound_quiet_dtor as sound_quiet_dtor;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::get_pad_from_player as player_get_pad;
@@ -89,6 +88,7 @@ fn gf(addr: usize) -> X87 {
 }
 
 use sa_core::field::gf as gm;
+use crate::views::EventGroup;
 
 // ---- constructors and leaves ----------------------------------------------------------------------------
 
@@ -212,7 +212,7 @@ fn landing_noise(ped: GPtr<u8>, event: u32, quiet: u32, loud: u32) {
     let mut ev = [0u32; 0x12];
     let ep = buf(&mut ev);
     sound_quiet_ctor(ep, ped, f32::from_bits(vol), 0xFFFF_FFFF, buf(&mut v));
-    event_group_add(get_event_global_group(), ep, 0);
+    EventGroup::from(get_event_global_group()).add(ep.into(), 0);
     sound_quiet_dtor(ep);
 }
 
@@ -973,7 +973,7 @@ fn get_up_damage(ped: GPtr<u8>, veh: GPtr<u8>) -> u8 {
     } else {
         wr::<u8>(ep, 0x42, 1);
     }
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ep, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ep.into(), 0);
     event_damage_dtor(ep);
     damage_calc_dtor(cp);
     0

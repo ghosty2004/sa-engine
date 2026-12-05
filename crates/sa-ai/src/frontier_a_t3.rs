@@ -8,7 +8,6 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::bindings::{get_group_id, go_to_point_fine_base_ratio, group_intel_flush_tasks, task_simple_ctor, task_simple_dtor};
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_core::bindings::{general_random_int_in_range, task_new};
 use sa_world::bindings::{crt_printf, dtor_6389f0 as sequence_dtor};
 use sa_world::bindings::{
@@ -33,6 +32,7 @@ use crate::bindings::kill_ped_group_on_foot_dtor;
 use crate::bindings::ped_do_we_have_weapon_available;
 use crate::bindings::fpr_get_last_waypoint;
 use sa_world::bindings::can_ped_open_locks as vehicle_can_ped_open_locks;
+use crate::views::TaskManager;
 orig! {
     /// virtual `CTask::CreateFirstSubTask(CPed*)` of a complex task (vtable +0x24)
     fn v_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -65,7 +65,7 @@ const TASK_NONE: i32 = 0xC8;
 /// first, discarded unless needed): within 5 m of a leaving suspect in a vehicle, wait until it is out (0x33D); out
 /// of its vehicle, kill it on foot (0x3E8). `None`: the suspect is still in its vehicle.
 fn arrest_door_wait(suspect: GPtr<u8>, ped: GPtr<u8>) -> Option<i32> {
-    let leave = tm_find_active_task_by_type(rd::<GPtr<u8>>(suspect, 0x47C).byte_add(4), 0x2C0);
+    let leave = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(suspect, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0));
     let mut d = [0f32; 3];
     let r = vector_sub(vec3f_ptr(&mut d), entity_pos(suspect), entity_pos(ped));
     let sq = vector_magnitude_sqr(r);
@@ -178,7 +178,7 @@ fn arrest_choose(this: GPtr<u8>, ped: GPtr<u8>, suspect: GPtr<u8>, sub: GPtr<u8>
         }
         0x3E8 => {
             let s = rd::<GPtr<u8>>(this, 0x10);
-            let fall = tm_find_active_task_by_type(rd::<GPtr<u8>>(s, 0x47C).byte_add(4), 0xD0);
+            let fall = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0xD0));
             if !fall.is_null() && fall_and_get_up_is_falling(fall) != 0 {
                 let s = rd::<GPtr<u8>>(this, 0x10);
                 if !suspect_within_reach(entity_pos(ped), entity_pos(s)) {
@@ -205,7 +205,7 @@ fn arrest_choose(this: GPtr<u8>, ped: GPtr<u8>, suspect: GPtr<u8>, sub: GPtr<u8>
             }
             let s = rd::<GPtr<u8>>(this, 0x10);
             if rd::<GPtr<u8>>(this, 0x20) == rd::<GPtr<u8>>(s, 0x58C)
-                || !tm_find_active_task_by_type(rd::<GPtr<u8>>(s, 0x47C).byte_add(4), 0x2C0).is_null()
+                || TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0).is_some()
             {
                 return TASK_NONE;
             }
@@ -483,7 +483,7 @@ pub fn arrest_ped_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
     }
     let fall_task = || {
         let s = rd::<GPtr<u8>>(this, 0x10);
-        let f = tm_find_active_task_by_type(rd::<GPtr<u8>>(s, 0x47C).byte_add(4), 0xD0);
+        let f = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0xD0));
         if !f.is_null() && fall_and_get_up_is_falling(f) != 0 { f } else { GPtr::NULL }
     };
     let ty = match task_get_type(sub()) {
@@ -499,7 +499,7 @@ pub fn arrest_ped_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
                 0x44C
             } else if rd::<u32>(s, 0x46C) & 0x100 == 0
                 || rd::<u8>(sub(), 0x10) & 2 != 0
-                || !tm_find_active_task_by_type(rd::<GPtr<u8>>(s, 0x47C).byte_add(4), 0x2C0).is_null()
+                || TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0).is_some()
             {
                 0x3E8
             } else {

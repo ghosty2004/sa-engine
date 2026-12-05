@@ -12,7 +12,6 @@ use crate::common::*;
 use crate::bindings::task_is_go_to_task;
 use sa_core::bindings::tm_get_active_task;
 use sa_core::bindings::tm_get_simplest_active_task;
-use sa_world::bindings::event_group_add;
 use crate::bindings::event_fire_nearby_dtor;
 use crate::bindings::dtor_4b1f00 as event_walk_into_fire_dtor;
 use sa_world::bindings::fire_find_nearest_fire;
@@ -32,6 +31,7 @@ const TIMER_TIME_MS: usize = 0xB7CB84;
 
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
+use crate::views::EventGroup;
 
 /// `FUN_00603E70` (thiscall, `ret 4`; the nearby-fire scanner of `CEventScanner`, timer +0 start, +4 period, +8 set, +9
 /// reset): unset → (now, 0), set; reset → start = now; not `now >= start + period` (unsigned) → nothing; else (now, 100).
@@ -82,7 +82,7 @@ pub fn nearby_fire_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>) {
             let mut ev = [0u32; 0x10];
             let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
             event_fire_nearby_ctor(ev_p, fp);
-            event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ev_p, 0);
+            EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0);
             event_fire_nearby_dtor(ev_p);
         }
     }
@@ -103,7 +103,7 @@ pub fn nearby_fire_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>) {
     let mut ev = [0u32; 0x10];
     let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     event_walk_into_fire_ctor(ev_p, fire.byte_add(4), rd::<u32>(fire, 0x1C), ms);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ev_p, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0);
     event_walk_into_fire_dtor(ev_p);
 }
 

@@ -28,7 +28,6 @@ use sa_core::bindings::{intel_get_task_use_gun, vector_difference, vector_dot_pr
 use crate::bindings::{duck_control_duck_move, use_gun_control_gun_move};
 use sa_world::bindings::{membership_get_leader, vec_mul_assign, vector_add_assign, vector_magnitude_sqr, vector_mul_scalar, vector_sub};
 use crate::bindings::intel_clear_task_duck_secondary;
-use sa_core::bindings::tm_get_task_secondary;
 use sa_math::x87::X87;
 use sa_world::bindings::{
     duck_ctor, go_to_point_and_stand_still_ctor, pause_ctor, ped_get_weapon_skill,
@@ -38,6 +37,7 @@ use sa_core::bindings::ped_get_transformed_bone_position;
 use sa_core::field::gf as fc;
 use sa_world::world::common::{entity_pos, entity_pos3 as pos3};
 use sa_world::world::garage_update::now;
+use crate::views::TaskManager;
 
 orig! {
     /// `CPed::ReleaseCoverPoint()` (0x5E0270)
@@ -786,7 +786,7 @@ fn attack_next(this: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, range: f32, dist: f3
                 if !lt(x(dist), x(fc(0x858CCC))) || rd::<u8>(ped, 0x46F) & 1 != 0 || rand_at(0x62C6F6) & 3 != 0 {
                     break 'pick GPtr::NULL;
                 }
-                if !tm_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 1).is_null() {
+                if TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(1).is_some() {
                     break 'pick GPtr::NULL;
                 }
                 say(ped, 0x55, 0);

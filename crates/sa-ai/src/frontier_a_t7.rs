@@ -7,10 +7,6 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::bindings::{compute_closest_surface_point_ped, ped_groups_get_peds_group, ped_replace_weapon_when_exiting_vehicle, bbox_planes, compute_entity_hit_side_ped, go_to_point_ctor, history_get_current_event, scripted_2d_effects_get_index, task_timer_is_out_of_time, throw_projectile_ctor, use_gun_clear_anim, use_gun_control_gun, use_gun_ctor};
-use sa_world::bindings::event_group_add;
-use sa_world::bindings::tm_find_active_task_by_type;
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_core::bindings::{
     get_weapon_info, intel_get_task_use_gun, matrix_set_rotate_z_only, ped_is_alive, tm_get_simplest_active_task,
     vector_difference, vector_magnitude_sqr, vector_normalise, vector_sub,
@@ -701,11 +697,11 @@ pub fn enter_car_as_passenger_wait_control_sub_task(this: GPtr<u8>, ped: GPtr<u8
         let wait_for = rd::<GPtr<u8>>(this, 0x10);
         let tm = || rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
         let say = if !wait_for.is_null() && ped_is_player(wait_for) != 0 {
-            (!tm_find_active_task_by_type(tm(), 0x327).is_null()).then_some(0x23)
+            (TaskManager::from(tm()).find_active_task_by_type(0x327).is_some()).then_some(0x23)
         } else if rd::<u8>(this, 0x20) == 0 && rd::<u32>(this, 0x10) == 0 {
             let group = GPtr::<u8>::from_addr(ped_groups_get_peds_group(ped.addr() as u32) as usize);
             let leader = if group.is_null() { GPtr::NULL } else { membership_get_leader(group.byte_add(8)) };
-            (!leader.is_null() && ped_is_player(leader) != 0 && !tm_find_active_task_by_type(tm(), 0x327).is_null())
+            (!leader.is_null() && ped_is_player(leader) != 0 && TaskManager::from(tm()).find_active_task_by_type(0x327).is_some())
                 .then_some(0x28)
         } else {
             None
@@ -839,7 +835,7 @@ pub fn seek_entity_aiming_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
     let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(tp, 0));
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(tp, 4));
     let d2 = dy.fmul(dy).fadd(dx.fmul(dx)).to_f32();
-    let gun = tm_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0);
+    let gun = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(0));
     let is_gun = |t: GPtr<u8>| !t.is_null() && crate::common::task_get_type(t) == 0x3F9;
     match crate::common::task_get_type(rd::<GPtr<u8>>(this, 8)) {
         0x38B => {
@@ -852,7 +848,7 @@ pub fn seek_entity_aiming_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
                     } else {
                         use_gun_ctor(mem, rd::<GPtr<u8>>(this, 0xC), 0, 0, 0, 1, 1, 0)
                     };
-                    tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 0);
+                    TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 0);
                 } else if is_gun(gun) {
                     use_gun_control_gun(gun, ped, rd::<GPtr<u8>>(this, 0xC), 1);
                 }
@@ -985,6 +981,7 @@ pub fn flee_point_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 }
 
 use sa_pop::bindings::audio_say_pedless;
+use crate::views::{EventGroup, TaskManager};
 orig! {
     /// `CLocalisation::PedsOnFire()` (0x56D2D0)
     fn localisation_peds_on_fire() -> u8 = cdecl 0x56D2D0 => unported;
@@ -1110,7 +1107,7 @@ pub fn player_on_fire_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     for k in 0..3 {
         wr::<u32>(ep, 0x38 + k * 4, rd::<u32>(rp, k * 4));
     }
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ep, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ep.into(), 0);
     wr::<u8>(this, 0x14, 1);
     event_damage_dtor(ep);
     0
@@ -1240,7 +1237,7 @@ pub fn interior_go_to_info_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) 
 fn duck_toggle_start_duck(ped: GPtr<u8>) {
     let mem = crate::common::task_new(0x28);
     let t = if mem.is_null() { GPtr::NULL } else { duck_ctor(mem, 4, 0, u32::MAX) };
-    tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 1);
+    TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 1);
 }
 
 /// `CTaskSimpleDuckToggle::ProcessPed(CPed*)` (0x62F6E0, `ret 4`, AL = 1). Mode +8 0 or -1 with a secondary duck
@@ -1311,7 +1308,7 @@ pub fn throw_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     }
     sa_world::bindings::ped_set_move_state(ped, 1);
     let tm = || rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
-    if tm_get_task_secondary(tm(), 0).is_null() {
+    if TaskManager::from(tm()).get_task_secondary(0).is_none() {
         if rd::<u8>(this, 9) != 0 {
             return 1;
         }
@@ -1322,10 +1319,10 @@ pub fn throw_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             throw_projectile_ctor(mem, rd::<GPtr<u8>>(this, 0xC), rd::<u32>(this, 0x10), rd::<u32>(this, 0x14),
                                   rd::<u32>(this, 0x18))
         };
-        tm_set_task_secondary(tm(), t, 0);
+        TaskManager::from(tm()).set_task_secondary(t.into(), 0);
         wr::<u8>(this, 9, 1);
-    } else if crate::common::task_get_type(tm_get_task_secondary(tm(), 0)) != 0x3FA {
-        crate::common::task_make_abortable(tm_get_task_secondary(tm(), 0), ped, 1, GPtr::NULL);
+    } else if crate::common::task_get_type(GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0))) != 0x3FA {
+        crate::common::task_make_abortable(GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0)), ped, 1, GPtr::NULL);
         return 0;
     }
     let throw = intel_get_task_throw(rd::<GPtr<u8>>(ped, 0x47C));

@@ -36,7 +36,6 @@ use sa_stream::bindings::find_player_wanted;
 use sa_world::bindings::arrest_ped_ctor;
 use sa_world::bindings::ctor_48df30 as task_1a5_ctor;
 use sa_world::bindings::cull_zones_no_police;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::stand_still_ctor;
 use sa_world::bindings::vector_magnitude_sqr;
 use sa_world::bindings::wanted_remove_cop as wanted_remove_pursuit_cop;
@@ -66,6 +65,7 @@ orig! {
 }
 
 use sa_world::world::common::entity_pos;
+use crate::views::EventGroup;
 
 /// The weapon type of the ped's current weapon slot (`m_aWeapons[m_nActiveWeaponSlot].m_eWeaponType`).
 fn current_weapon_type(ped: GPtr<u8>) -> u32 {
@@ -344,7 +344,7 @@ pub fn police_pursuit_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
     let mut ev = [0u32; 8];
     let e: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     event_vehicle_to_steal_ctor(e, rd::<GPtr<u8>>(ped, 0x58C));
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
     let t = task_new(0x20);
     let r = if t.is_null() { t } else { task_1a5_ctor(t) };
     event_vehicle_to_steal_dtor(e);

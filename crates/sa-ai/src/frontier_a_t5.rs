@@ -11,9 +11,8 @@ use sa_math::fpu::{fcom_ne, lt, st0};
 use sa_world::bindings::seek_entity_xy_offset_ctor;
 
 use crate::bindings::{climb_test_for_climb, membership_count_members, ped_groups_get_peds_group, stand_still_dtor, stand_still_process_ped, event_base_dtor, use_gun_ctor};
-use sa_world::bindings::event_group_add;
 use sa_core::bindings::{
-    get_weapon_info, matrix_set_scale, tm_get_task_secondary, tm_set_task_secondary, world_get_is_line_of_sight_clear,
+    get_weapon_info, matrix_set_scale, world_get_is_line_of_sight_clear,
 };
 use sa_core::crt::rand_at;
 use crate::bindings::task_complex_ctor;
@@ -46,6 +45,7 @@ use sa_world::bindings::{ped_set_ped_state, stats_increment_stat};
 use sa_core::bindings::find_player_ped;
 use crate::bindings::event_death_ctor;
 use crate::bindings::geom_compute_route_round_sphere;
+use crate::views::{EventGroup, TaskManager};
 orig! {
     /// `CCarEnterExit::ComputeOppositeDoorFlag(const CVehicle*, int32 door, bool)` (0x64E610, AL)
     fn compute_opposite_door_flag(v: GPtr<u8>, door: i32, b: u32) -> u8 = cdecl 0x64E610 => unported;
@@ -273,7 +273,7 @@ pub fn go_to_point_aiming_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -
     let info = get_weapon_info(wtype, ped_get_weapon_skill(ped));
     let tm = || rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
     if (rd::<u32>(info, 0x18) >> 1) & 1 != 0 {
-        if tm_get_task_secondary(tm(), 0).is_null() {
+        if TaskManager::from(tm()).get_task_secondary(0).is_none() {
             let n = if task_get_type(this) == 0x385 { 3 } else { 1 };
             let t = task_new(0x3C);
             let gun = if t.is_null() {
@@ -282,9 +282,9 @@ pub fn go_to_point_aiming_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -
                 let (px, py, pz) = (rd::<u32>(this, 0x14), rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C));
                 use_gun_ctor(t, rd::<GPtr<u8>>(this, 0x10), px, py, pz, n, n, 0)
             };
-            tm_set_task_secondary(tm(), gun, 0);
+            TaskManager::from(tm()).set_task_secondary(gun.into(), 0);
         } else {
-            task_make_abortable(tm_get_task_secondary(tm(), 0), ped, 1, GPtr::NULL);
+            task_make_abortable(GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0)), ped, 1, GPtr::NULL);
         }
     } else if rd::<u32>(info, 0x18) & 1 != 0 && matches!(rd::<u32>(info, 0), 1 | 3) {
         return go_to_point_aiming_create_sub_task(this, 0x3FC);
@@ -347,7 +347,7 @@ fn raise_use_info_event(ped: GPtr<u8>, info: GPtr<u8>, interior: GPtr<u8>) {
     let mut ev = [0u32; 8];
     let e = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
     event_interior_use_info_ctor(e, info, interior, 0, 0);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
     wr::<u32>(e, 0, 0x8701A8);
     event_base_dtor(e);
 }
@@ -878,7 +878,7 @@ pub fn seek_entity_any_means_xy_offset_create_first_sub_task(this: GPtr<u8>, ped
        route = "L2", hazards = "ax-al-return,heap-writes")]
 pub fn affect_secondary_behaviour_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let tm = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C).byte_add(4);
-    let cur = tm_get_task_secondary(tm(ped), rd::<i32>(this, 0xC));
+    let cur = GPtr::<u8>::from(TaskManager::from(tm(ped)).get_task_secondary(rd::<i32>(this, 0xC)));
     if rd::<u8>(this, 8) == 0 {
         if cur.is_null() {
             return 1;
@@ -890,7 +890,7 @@ pub fn affect_secondary_behaviour_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> 
         return 0;
     }
     let (t, slot) = (tm(ped), rd::<i32>(this, 0xC));
-    tm_set_task_secondary(t, v_clone(rd::<GPtr<u8>>(this, 0x10)), slot);
+    TaskManager::from(t).set_task_secondary(v_clone(rd::<GPtr<u8>>(this, 0x10)).into(), slot);
     1
 }
 
@@ -912,7 +912,7 @@ pub fn drown_in_car_process_ped(_this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mut ev = [0u32; 5];
     let e = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
     event_death_ctor(e, 1);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
     death_dtor(e);
     1
 }

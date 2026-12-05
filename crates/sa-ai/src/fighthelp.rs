@@ -89,7 +89,6 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::placeable_allocate_matrix;
 use sa_stream::bindings::simple_transform_update_matrix;
 use sa_world::bindings::entity_get_bound_centre;
-use sa_world::bindings::event_group_add;
 use crate::bindings::event_sound_quiet_dtor;
 use sa_world::bindings::find_objects_in_range as world_find_objects_in_range;
 use sa_world::bindings::get_event_global_group;
@@ -103,6 +102,7 @@ use sa_stream::bindings::animate_ped_col_model_skinned_world as ped_mi_animate_c
 use sa_world::bindings::entity_get_col_model;
 use sa_world::bindings::event_sound_quiet_ctor;
 use sa_world::bindings::process_col_models as collision_process_col_models;
+use crate::views::EventGroup;
 orig! {
     // ---- CTaskSimpleFight (unnamed) ----
     /// `FUN_0061d6f0(CPed*)` (0x61D6F0, `ret 4`; target on the ground test)
@@ -496,7 +496,7 @@ pub fn fight_strike(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u8 {
         let mut ev = [0u32; 16];
         event_sound_quiet_ctor(buf(&mut ev), ped, f32::from_bits(0x4220_0000), -1i32 as u32, buf(&mut d));
         let grp = get_event_global_group();
-        event_group_add(grp, buf(&mut ev), 0);
+        EventGroup::from(grp).add(buf(&mut ev).into(), 0);
         event_sound_quiet_dtor(buf(&mut ev));
     }
     if rd::<u8>(this, 0x24) == 7

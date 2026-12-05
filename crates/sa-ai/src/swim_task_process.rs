@@ -81,7 +81,6 @@ use sa_world::bindings::damage_calc_compute_damage_response as calc_compute_dama
 use sa_world::bindings::damage_calc_dtor as calc_dtor;
 use sa_world::bindings::event_damage_affects_ped as damage_affects_ped;
 use sa_world::bindings::event_damage_dtor as damage_dtor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::fx_add_particle as fx_system_add_particle;
 use sa_world::bindings::fx_kill as fx_system_kill;
 use sa_world::bindings::fx_play_and_kill as fx_system_play_and_kill;
@@ -154,6 +153,7 @@ fn bits(v: X87) -> u32 {
 }
 
 use sa_world::world::common::entity_pos as pos_of;
+use crate::views::EventGroup;
 
 /// MSVC's clamp of a register value: `fld hi; fcomp st(1)` taken (`hi < v`) gives `hi`, else `fld lo; fcomp
 /// st(1)` with `lo > v` gives `lo`, else `v` (a NaN stays).
@@ -318,7 +318,7 @@ pub fn swim_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             } else {
                 wr::<u8>(local(&mut ev), 0x42, 1);
             }
-            event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), local(&mut ev), 0);
+            EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(local(&mut ev).into(), 0);
             damage_dtor(local(&mut ev));
             calc_dtor(local(&mut calc));
         }

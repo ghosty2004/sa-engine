@@ -23,7 +23,6 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::ped_say;
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::vector_sub;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -57,6 +56,7 @@ fn intel(p: GPtr<u8>) -> GPtr<u8> {
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use crate::views::TaskManager;
 
 fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     let t = task_new(size);
@@ -180,7 +180,7 @@ pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPt
         group_no_target: false,
         player_moving: pms == 4 || pms == 6 || pms == 7,
     };
-    tasks.avoid = tm_find_active_task_by_type(intel(ped(this)).byte_add(4), 0x395);
+    tasks.avoid = GPtr::<u8>::from(TaskManager::from(intel(ped(this)).byte_add(4)).find_active_task_by_type(0x395));
     tasks.t384 = intel_find_task_by_type(intel(ped(this)), 0x384);
     tasks.seek = intel_find_task_by_type(intel(ped(this)), 0x38B);
     let mut big_group = false;

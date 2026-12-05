@@ -25,7 +25,6 @@ use sa_world::bindings::{
     get_vehicle_appearance, is_sunbather, pause_ctor, ped_set_ped_state, switch_vehicle_to_real_physics,
 };
 use crate::bindings::{can_sunbathe, history_get_current_event, task_timer_is_out_of_time};
-use sa_world::bindings::event_group_add;
 use sa_math::fpu::{ftol32, le_or_nan};
 use crate::bindings::{stand_still_dtor, stand_still_process_ped};
 use sa_world::bindings::{enter_car_as_passenger_ctor, ped_groups_get_peds_group};
@@ -47,8 +46,7 @@ use sa_input::bindings::pad_sprint_just_down;
 use crate::common::{task_create_next_sub_task, task_make_abortable, task_new, xi};
 use sa_anim::bindings::anim_add_block_ref;
 use sa_core::bindings::{
-    general_get_radian_angle_between_points, matrix_mul_vec, tm_get_task_secondary, tm_set_task_secondary,
-};
+    general_get_radian_angle_between_points, matrix_mul_vec, };
 use sa_stream::bindings::streaming_request_model;
 use sa_world::bindings::{
     achieve_heading_ctor, entity_get_col_model, get_pad_from_player, go_to_point_and_stand_still_ctor, hold_entity_ctor,
@@ -65,6 +63,7 @@ orig! {
 }
 
 use sa_world::world::cworld::in_vehicle;
+use crate::views::{EventGroup, TaskManager};
 
 // ------------------------------------------------------------------------------------------- medic
 
@@ -328,14 +327,14 @@ pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> 
         0x134 => {
             wr::<u32>(this, 0x28, g::<u32>(TIME_MS).read());
             let tm = rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
-            if tm_get_task_secondary(tm, 4).is_null() {
+            if TaskManager::from(tm).get_task_secondary(4).is_none() {
                 let m = task_new(0x3C);
                 let t = if m.is_null() {
                     GPtr::NULL
                 } else {
                     hold_entity_ctor(m, rd::<GPtr<u8>>(this, 0xC), this.byte_add(0x10), 6, 1, 0x13E, 0x51, 0)
                 };
-                tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+                TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
             }
             GPtr::NULL
         }
@@ -534,7 +533,7 @@ pub fn go_to_point_aiming_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
         return v_create_first_sub_task(this, ped);
     }
     let intel = || rd::<GPtr<u8>>(ped, 0x47C);
-    let attack = || tm_get_task_secondary(intel().byte_add(4), 0);
+    let attack = || GPtr::<u8>::from(TaskManager::from(intel().byte_add(4)).get_task_secondary(0));
     match task_get_type(rd::<GPtr<u8>>(this, 8)) {
         0x3FC => {
             if intel_get_task_use_gun(intel()).is_null() {
@@ -571,7 +570,7 @@ pub fn go_to_point_aiming_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
                     use_gun_ctor(m, rd::<GPtr<u8>>(this, 0x10), rd::<u32>(this, 0x14), rd::<u32>(this, 0x18),
                         rd::<u32>(this, 0x1C), 1, 1, 0)
                 };
-                tm_set_task_secondary(intel().byte_add(4), t, 0);
+                TaskManager::from(intel().byte_add(4)).set_task_secondary(t.into(), 0);
             } else if !intel_get_task_use_gun(intel()).is_null() {
                 let cmd = if v_task_type(this) == 0x385 && rand_at(0x668BF5) & 0x3F == 0 { 2 } else { 1 };
                 use_gun_control_gun(attack(), ped, rd::<GPtr<u8>>(this, 0x10), cmd);
@@ -1035,7 +1034,7 @@ pub fn die_in_car_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u
             if !other.is_null() && other != ped {
                 let c = v_event_clone(ev);
                 wr::<u8>(c, 0xC, 0);
-                event_group_add(rd::<GPtr<u8>>(other, 0x47C).byte_add(0x68), c, 0);
+                EventGroup::from(rd::<GPtr<u8>>(other, 0x47C).byte_add(0x68)).add(c.into(), 0);
                 v_delete(c, 1);
             }
         };

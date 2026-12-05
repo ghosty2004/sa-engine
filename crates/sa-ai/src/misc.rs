@@ -901,7 +901,6 @@ use sa_world::bindings::entity_register_reference;
 use sa_core::bindings::ped_is_alive;
 use sa_stream::bindings::anim_remove_block_ref as remove_anim_block_ref;
 use crate::bindings::task_simple_dtor;
-use sa_world::bindings::tm_find_active_task_by_type as task_manager_find_active_task_by_type;
 use crate::bindings::entity_scanner_scan as entity_scanner_scan_in_range;
 
 /// `(missed by ghidra: cat7-call)` (0x6822B0; the body continues through the straight protection stub
@@ -910,7 +909,7 @@ use crate::bindings::entity_scanner_scan as entity_scanner_scan_in_range;
 #[hook(addr = 0x6822B0, conv = thiscall, name = "(missed by ghidra: cat7-call)", expect = "8B 41 38 8B 49 34")]
 pub fn active_task_byte_59_6822b0(this: GPtr<u8>) -> i32 {
     let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x38), 0x47C);
-    let t = task_manager_find_active_task_by_type(intel.byte_add(4), (rd::<i32>(this, 0x34) as u32) as i32);
+    let t = GPtr::<u8>::from(TaskManager::from(intel.byte_add(4)).find_active_task_by_type((rd::<i32>(this, 0x34) as u32) as i32));
     if t.is_null() {
         0
     } else {
@@ -1390,6 +1389,7 @@ pub fn interesting_events_ctor_6023a0(this: GPtr<u8>) -> GPtr<u8> {
 }
 
 use crate::bindings::attractor_get_head_of_queue as ped_attractor_get_head_of_queue;
+use crate::views::TaskManager;
 orig! {
     /// `CPedAttractor::GetTailOfQueue` (0x5EB5B0)
     fn ped_attractor_get_tail_of_queue(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x5EB5B0 => unported;
@@ -1431,9 +1431,9 @@ pub fn ped_attractor_manager_has_queue_tail_arrived_at_slot_5ebba0(
     let head = ped_attractor_get_head_of_queue(a);
     let tm = rd::<GPtr<u8>>(tail, 0x47C).byte_add(4);
     if tail.addr() == head.addr() {
-        return u8::from(!task_manager_find_active_task_by_type(tm, 0xEB).is_null());
+        return u8::from(TaskManager::from(tm).find_active_task_by_type(0xEB).is_some());
     }
-    let t = task_manager_find_active_task_by_type(tm, 0xEA);
+    let t = GPtr::<u8>::from(TaskManager::from(tm).find_active_task_by_type(0xEA));
     u8::from(!t.is_null() && rd::<i32>(t, 0x10) == n.wrapping_sub(1))
 }
 

@@ -16,7 +16,7 @@ use sa_core::{hook, orig};
 use sa_math::vector::CVector;
 use sa_stream::bindings::{ped_is_player, simple_transform_update_matrix};
 use sa_world::bindings::{
-    event_group_add, event_sound_quiet_ctor, get_event_global_group, get_pad_from_player, pad_get_exit_vehicle,
+    event_sound_quiet_ctor, get_event_global_group, get_pad_from_player, pad_get_exit_vehicle,
     physical_apply_move_force_5429f0, physical_get_speed, placeable_allocate_matrix, placeable_set_posn,
     set_orientation, vec_mul_assign, vector_add_assign, vector_div, vector_scale, vector_sub,
 };
@@ -28,7 +28,7 @@ use crate::climb_test::{
     STAND_UP_OFFSET_VERT, VAULT_OFFSET_HORZ, VAULT_OFFSET_VERT,
 };
 use crate::common::*;
-use crate::views::TaskSimpleClimb;
+use crate::views::{EventGroup, TaskSimpleClimb};
 
 sa_core::globals! {
     list GLOBALS;
@@ -284,7 +284,7 @@ impl TaskSimpleClimb {
                 let mut event = [0u32; 16];
                 let event = buf(&mut event);
                 event_sound_quiet_ctor(event, ped.ptr(), QUIET_SOUND_VOLUME, u32::MAX, buf(&mut pos));
-                event_group_add(get_event_global_group(), event, 0);
+                EventGroup::from(get_event_global_group()).add(event.into(), 0);
                 event_sound_quiet_dtor(event);
             }
             if let Some(anim) = self.anim().read() {

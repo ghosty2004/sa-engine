@@ -18,6 +18,7 @@ use crate::bindings::fx_add_punch_impact;
 use sa_core::bindings::{get_anim_hierarchy_from_skin_clump, rp_hanim_hierarchy_get_matrix_array,
                         rp_hanim_id_get_index};
 use sa_world::bindings::{event_vehicle_damage_dtor, fx_add_sparks, report_crime};
+use crate::views::EventGroup;
 orig! {
     /// `CEntity::SetIsStatic(bool)` (vtable slot 0x10)
     fn entity_set_is_static(e: GPtr<u8>, b: u32) = thiscall vslot 0x10 => unported;
@@ -100,7 +101,7 @@ fn hit_car_event(to: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>) {
     let ep: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     event_vehicle_damage_ctor(ep, veh, ped, 5);
     wr::<u32>(ep, 0, 0x86_D640);
-    event_group_add(rd::<GPtr<u8>>(to, 0x47C).byte_add(0x68), ep, 0);
+    EventGroup::from(rd::<GPtr<u8>>(to, 0x47C).byte_add(0x68)).add(ep.into(), 0);
     wr::<u32>(ep, 0, 0x86_D640);
     event_vehicle_damage_dtor(ep);
 }

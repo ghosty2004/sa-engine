@@ -15,8 +15,6 @@ use crate::bindings::task_complex_dtor;
 use sa_world::bindings::entity_clean_up_old_reference;
 use sa_core::bindings::general_random_int_in_range;
 use sa_stream::bindings::streaming_request_model;
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_anim::bindings::anim_add_block_ref;
 use sa_stream::bindings::anim_remove_block_ref;
 use sa_core::bindings::get_animation_block_index as anim_get_block_index;
@@ -28,6 +26,7 @@ use crate::bindings::ik_get_look_at_entity;
 use crate::bindings::task_new as task_new_c;
 use sa_world::bindings::run_anim_ctor;
 use sa_world::bindings::ik_look_at;
+use crate::views::TaskManager;
 
 /// `"gangs"` (0x86F92C)
 const GANGS: usize = 0x86_F92C;
@@ -134,7 +133,7 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
         return fail();
     }
     let tasks = rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
-    if tm_get_task_secondary(tasks, 4).is_null() {
+    if TaskManager::from(tasks).get_task_secondary(4).is_none() {
         let r = general_random_int_in_range(0, 0x64);
         if !xi(r).fcom(x(50.0)).test_parity(0x44) {
             let t = task_new_c(0x20);
@@ -145,7 +144,7 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
                 let a = ftol32(xi(r2).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(8.0));
                 run_anim_ctor(t, 0x34, (a + 0x117) as u32, 4.0, 0)
             };
-            tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+            TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
         }
     }
     rd::<GPtr<u8>>(this, 8)

@@ -15,7 +15,6 @@ use crate::bindings::bbox_centre_uncached;
 use crate::bindings::bbox_corners_uncached;
 use crate::bindings::car_drive_dtor_63ca40 as task_complex_car_drive_dtor;
 use sa_world::bindings::entity_clean_up_old_reference;
-use sa_core::bindings::tm_get_task_secondary as task_manager_get_task_secondary;
 use sa_core::bindings::vector_normalise;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::event_acquaintance_ped_dtor;
@@ -52,6 +51,7 @@ use sa_core::field::gx as cf;
 use sa_core::field::ptr_of as local;
 
 use sa_world::world::common::entity_pos as pos;
+use crate::views::TaskManager;
 
 /// `CPedIntelligence::SetPedDecisionMakerType(int32)` (0x600B50, `ret 4`): with no current type (+0xB4 == 0) the
 /// argument goes to the saved type (+0xB8); else a non-zero argument replaces +0xB4 and 0 moves +0xB4 to +0xB8 and
@@ -614,7 +614,7 @@ pub fn can_ped_target_ped(ped: GPtr<u8>, target: GPtr<u8>, check: u32) -> u8 {
     wr::<u32>(pp, 4, rd::<u32>(p, 4));
     wr::<f32>(pp, 8, z);
     let tm = rd::<GPtr<u8>>(target, 0x47C).byte_add(4);
-    if !task_manager_get_task_secondary(tm, 1).is_null() {
+    if TaskManager::from(tm).get_task_secondary(1).is_some() {
         wr::<f32>(pp, 8, f32_of(x(rd::<f32>(pp, 8)).fsub(cf(0x858624))));
     }
     can_ped_target_point_o(ped, pp, check)

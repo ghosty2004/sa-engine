@@ -46,7 +46,6 @@ use crate::bindings::drag_ped_from_car_ctor;
 use crate::bindings::is_gang_ped_type;
 use sa_world::bindings::car_enter_exit_is_room_for_ped_to_leave_car as is_room_for_ped_to_leave_car;
 use sa_world::bindings::destroy_car_ctor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::pause_ctor;
 use sa_world::bindings::ped_set_current_weapon as ped_set_current_weapon_type;
@@ -88,6 +87,7 @@ fn sub(this: GPtr<u8>) -> GPtr<u8> {
 }
 
 use sa_world::world::cworld::in_vehicle;
+use crate::views::EventGroup;
 /// The ped's current weapon (`ped + 0x5A0 + slot (+0x718, signed byte) * 0x1C`) is a melee one.
 fn current_weapon_melee(ped: GPtr<u8>) -> bool {
     let slot = isize::from(rd::<i8>(ped, 0x718));
@@ -506,7 +506,7 @@ pub fn kill_ped_on_foot_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<
                 let mut ev = [0u32; 8];
                 let e = buf(&mut ev);
                 area_codes_ctor(e, t);
-                event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+                EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
                 area_codes_dtor(e);
             }
         }

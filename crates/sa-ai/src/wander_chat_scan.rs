@@ -14,7 +14,6 @@ use crate::bindings::wander_set_next_min_scan_time;
 use sa_core::bindings::tm_get_active_task;
 use sa_core::bindings::vector_difference;
 use sa_stream::bindings::streaming_is_very_busy;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_get_event_of_type;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::la_riots_active_here;
@@ -44,6 +43,7 @@ const K_ZERO: usize = 0x858B50;
 
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
+use crate::views::EventGroup;
 /// `(d.y*F.y + d.z*F.z) + d.x*F.x` with `F` = the matrix forward row (+0x10).
 fn forward_dot(d: GPtr<u8>, m: GPtr<u8>) -> X87 {
     x(rd::<f32>(d, 4))
@@ -146,9 +146,9 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let e1: GPtr<u8> = GPtr::from_raw(ev1.as_mut_ptr()).cast();
     let e2: GPtr<u8> = GPtr::from_raw(ev2.as_mut_ptr()).cast();
     event_chat_partner_ctor(e1, 1, other);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e1, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e1.into(), 0);
     event_chat_partner_ctor(e2, 0, ped);
-    event_group_add(rd::<GPtr<u8>>(other, 0x47C).byte_add(0x68), e2, 0);
+    EventGroup::from(rd::<GPtr<u8>>(other, 0x47C).byte_add(0x68)).add(e2.into(), 0);
     wander_set_next_min_scan_time(this, ped);
     wander_set_next_min_scan_time(this, other);
     event_chat_partner_dtor(e2);

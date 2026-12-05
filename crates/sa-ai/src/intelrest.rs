@@ -43,11 +43,8 @@ use sa_core::bindings::ped_is_alive;
 use sa_core::bindings::rw_matrix_update;
 use sa_core::bindings::tm_get_active_task;
 use sa_core::bindings::tm_get_simplest_active_task;
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::eg_flush;
-use sa_world::bindings::event_group_add as eg_add;
 use sa_world::bindings::event_script_command_ctor as script_command_ctor;
 use sa_world::bindings::event_script_command_dtor as script_command_dtor;
 use sa_world::bindings::fx_system_set_matrix;
@@ -60,7 +57,6 @@ use sa_world::bindings::player_on_foot_ctor;
 use sa_world::bindings::simple_car_drive_ctor as car_drive_ctor;
 use sa_world::bindings::simple_transform_update_rw_matrix;
 use sa_world::bindings::stand_still_ctor;
-use sa_world::bindings::tm_set_task;
 use sa_world::bindings::wander_get_wander_task_by_ped_type as wander_task_by_ped_type;
 use crate::bindings::car_drive_timed_ctor;
 use sa_core::bindings::get_anim_hierarchy_from_skin_clump;
@@ -166,6 +162,7 @@ fn lm() -> GPtr<u8> {
 }
 
 use sa_world::world::common::entity_pos;
+use crate::views::{EventGroup, TaskManager};
 
 /// `CPedIntelligence::operator new(uint32)` (0x6074A0): `CPedIntelligencePool::New` on `CPools::ms_pPedIntelligencePool`
 /// (0xB744C0; tail jump, the size is not used).
@@ -319,7 +316,7 @@ fn add_script_command(this: GPtr<u8>, task: GPtr<u8>) {
     let mut ev = [0u32; 6];
     let e: GPtr<u8> = GPtr::from_raw(&mut ev as *mut [u32; 6]).cast();
     script_command_ctor(e, 3, task, 0);
-    eg_add(this.byte_add(0x68), e, 0);
+    EventGroup::from(this.byte_add(0x68)).add(e.into(), 0);
     script_command_dtor(e.cast::<u32>());
 }
 
@@ -373,12 +370,12 @@ pub fn intel_clear_tasks(this: GPtr<u8>, primary: u8, secondary: u8) {
             if i == 3 {
                 continue;
             }
-            let t = tm_get_task_secondary(tm(this), (i as u32) as i32);
+            let t = GPtr::<u8>::from(TaskManager::from(tm(this)).get_task_secondary((i as u32) as i32));
             if t.is_null() {
                 continue;
             }
             if v_make_abortable(t, ped(this), 1, 0) != 0 {
-                tm_set_task_secondary(tm(this), GPtr::NULL, (i as u32) as i32);
+                TaskManager::from(tm(this)).set_task_secondary(None, (i as u32) as i32);
             } else {
                 v_make_abortable(t, ped(this), 0, 0);
             }
@@ -402,8 +399,8 @@ pub fn intel_flush_immediately(this: GPtr<u8>, set_default: u8) {
         d = v_clone(t);
     }
     let tmp = tm(this);
-    let hold = if !tm_get_task_secondary(tmp, 4).is_null() && v_task_type(tm_get_task_secondary(tmp, 4)) == 0x133 {
-        tm_get_task_secondary(tmp, 4)
+    let hold = if TaskManager::from(tmp).get_task_secondary(4).is_some() && v_task_type(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(4))) == 0x133 {
+        GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(4))
     } else {
         GPtr::NULL
     };
@@ -421,7 +418,7 @@ pub fn intel_flush_immediately(this: GPtr<u8>, set_default: u8) {
         }
     }
     let mut sec3 = GPtr::<u8>::NULL;
-    let t = tm_get_task_secondary(tmp, 3);
+    let t = GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(3));
     if !t.is_null() && v_task_type(t) == 0x131 {
         sec3 = v_clone(t);
     }
@@ -433,7 +430,7 @@ pub fn intel_flush_immediately(this: GPtr<u8>, set_default: u8) {
         let grp = GPtr::from_addr(ped_groups_get_peds_group(GPtr::<u8>::addr(ped(this)) as u32) as usize);
         if !grp.is_null() && ped_is_player(ped(this)) == 0 {
             pgi_compute_default_tasks(grp.byte_add(0x30), ped(this));
-            tm_set_task(tmp, d, 3, 0);
+            TaskManager::from(tmp).set_task(d.into(), 3, 0);
         } else {
             v_delete(d, 1);
         }
@@ -445,11 +442,11 @@ pub fn intel_flush_immediately(this: GPtr<u8>, set_default: u8) {
             let f = rd::<u32>(o, 0x1C);
             wr::<u32>(o, 0x1C, f ^ (((saved_bit as u32) << 7 ^ f) & 0x80));
         }
-        tm_set_task_secondary(tmp, hold_clone, 4);
+        TaskManager::from(tmp).set_task_secondary(hold_clone.into(), 4);
         v_process_ped(hold_clone, ped(this));
     }
     if !sec3.is_null() {
-        tm_set_task_secondary(tmp, sec3, 3);
+        TaskManager::from(tmp).set_task_secondary(sec3.into(), 3);
     }
     if set_default != 0 {
         let p = ped(this);
@@ -462,7 +459,7 @@ pub fn intel_flush_immediately(this: GPtr<u8>, set_default: u8) {
         } else {
             wander_task_by_ped_type(ped(this))
         };
-        tm_set_task(tmp, task, 4, 0);
+        TaskManager::from(tmp).set_task(task.into(), 4, 0);
     }
 }
 
@@ -510,20 +507,20 @@ pub fn intel_process_after_proc_col(this: GPtr<u8>) {
 pub fn intel_process_after_pre_render(this: GPtr<u8>) {
     load_monitor_start(lm(), 0);
     let tmp = tm(this);
-    if !tm_get_task_secondary(tmp, 4).is_null()
-        && v_is_simple(tm_get_task_secondary(tmp, 4)) != 0
-        && v_set_ped_position(tm_get_task_secondary(tmp, 4), ped(this)) != 0
-        && !tm_get_task_secondary(tmp, 0).is_null()
-        && v_task_type(tm_get_task_secondary(tmp, 0)) == 0x133
+    if TaskManager::from(tmp).get_task_secondary(4).is_some()
+        && v_is_simple(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(4))) != 0
+        && v_set_ped_position(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(4)), ped(this)) != 0
+        && TaskManager::from(tmp).get_task_secondary(0).is_some()
+        && v_task_type(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(0))) == 0x133
     {
-        v_set_ped_position(tm_get_task_secondary(tmp, 0), ped(this));
+        v_set_ped_position(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(0)), ped(this));
     }
-    if !tm_get_task_secondary(tmp, 0).is_null()
-        && v_task_type(tm_get_task_secondary(tmp, 0)) == 0x3F9
-        && !tm_get_task_secondary(tmp, 0).is_null()
+    if TaskManager::from(tmp).get_task_secondary(0).is_some()
+        && v_task_type(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(0))) == 0x3F9
+        && TaskManager::from(tmp).get_task_secondary(0).is_some()
     {
-        let t = if !tm_get_task_secondary(tmp, 0).is_null() && v_task_type(tm_get_task_secondary(tmp, 0)) == 0x3F9 {
-            tm_get_task_secondary(tmp, 0)
+        let t = if TaskManager::from(tmp).get_task_secondary(0).is_some() && v_task_type(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(0))) == 0x3F9 {
+            GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(0))
         } else {
             GPtr::NULL
         };
@@ -868,8 +865,8 @@ pub fn intel_can_see_entity_with_lights(this: GPtr<u8>, e: GPtr<u8>, _b: u32) ->
 /// The inlined "secondary task `slot` if it has type `ty`" selection with every `GetTaskSecondary` call of the
 /// original (null test, type, result).
 fn secondary_if(tmp: GPtr<u8>, slot: i32, ty: i32) -> GPtr<u8> {
-    if !tm_get_task_secondary(tmp, (slot as u32) as i32).is_null() && v_task_type(tm_get_task_secondary(tmp, (slot as u32) as i32)) == ty {
-        tm_get_task_secondary(tmp, (slot as u32) as i32)
+    if TaskManager::from(tmp).get_task_secondary((slot as u32) as i32).is_some() && v_task_type(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary((slot as u32) as i32))) == ty {
+        GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary((slot as u32) as i32))
     } else {
         GPtr::NULL
     }
@@ -882,9 +879,9 @@ fn secondary_if(tmp: GPtr<u8>, slot: i32, ty: i32) -> GPtr<u8> {
 #[hook(addr = 0x601230, conv = thiscall, name = "CPedIntelligence::SetTaskDuckSecondary", expect = "6A FF 68 AB E7 83 00")]
 pub fn intel_set_task_duck_secondary(this: GPtr<u8>, len: u32) {
     let tmp = tm(this);
-    if !tm_get_task_secondary(tmp, 1).is_null()
-        && v_task_type(tm_get_task_secondary(tmp, 1)) == 0x19F
-        && !tm_get_task_secondary(tmp, 1).is_null()
+    if TaskManager::from(tmp).get_task_secondary(1).is_some()
+        && v_task_type(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(1))) == 0x19F
+        && TaskManager::from(tmp).get_task_secondary(1).is_some()
     {
         let t = secondary_if(tmp, 1, 0x19F);
         if rd::<u8>(t, 0x24) == 4 {
@@ -893,15 +890,15 @@ pub fn intel_set_task_duck_secondary(this: GPtr<u8>, len: u32) {
     }
     let t = task_new(0x28);
     let task = if t.is_null() { GPtr::NULL } else { duck_ctor(t, 2, len, 0xFFFF_FFFF) };
-    tm_set_task_secondary(tmp, task, 1);
-    if !tm_get_task_secondary(tmp, 0).is_null()
-        && v_task_type(tm_get_task_secondary(tmp, 0)) == 0x3F9
-        && !tm_get_task_secondary(tmp, 0).is_null()
+    TaskManager::from(tmp).set_task_secondary(task.into(), 1);
+    if TaskManager::from(tmp).get_task_secondary(0).is_some()
+        && v_task_type(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(0))) == 0x3F9
+        && TaskManager::from(tmp).get_task_secondary(0).is_some()
     {
         let gun = secondary_if(tmp, 0, 0x3F9);
         use_gun_clear_anim(gun, ped(this));
     }
-    let d = tm_get_task_secondary(tmp, 1);
+    let d = GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(1));
     v_process_ped(d, ped(this));
 }
 
@@ -912,10 +909,10 @@ pub fn intel_set_task_duck_secondary(this: GPtr<u8>, len: u32) {
 #[hook(addr = 0x601390, conv = thiscall, name = "CPedIntelligence::ClearTaskDuckSecondary", expect = "56 57 8B F9 8D 77 04")]
 pub fn intel_clear_task_duck_secondary(this: GPtr<u8>) {
     let tmp = tm(this);
-    if tm_get_task_secondary(tmp, 1).is_null() {
+    if TaskManager::from(tmp).get_task_secondary(1).is_none() {
         return;
     }
-    let t = tm_get_task_secondary(tmp, 1);
+    let t = GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(1));
     v_make_abortable(t, ped(this), 0, 0);
     let p = ped(this);
     let pd = rd::<GPtr<u8>>(p, 0x480);
@@ -924,9 +921,9 @@ pub fn intel_clear_task_duck_secondary(this: GPtr<u8>) {
     } else {
         ped_set_move_state(p, 1);
     }
-    if !tm_get_task_secondary(tmp, 0).is_null()
-        && v_task_type(tm_get_task_secondary(tmp, 0)) == 0x3F9
-        && !tm_get_task_secondary(tmp, 0).is_null()
+    if TaskManager::from(tmp).get_task_secondary(0).is_some()
+        && v_task_type(GPtr::<u8>::from(TaskManager::from(tmp).get_task_secondary(0))) == 0x3F9
+        && TaskManager::from(tmp).get_task_secondary(0).is_some()
     {
         let p = ped(this);
         let gun = intel_get_task_use_gun(this);

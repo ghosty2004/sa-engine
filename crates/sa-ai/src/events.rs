@@ -700,7 +700,6 @@ pub fn event_group_event_base_takes_priority_4ae100(this: GPtr<u8>, other: GPtr<
 
 use crate::bindings::ik_get_look_at_entity;
 use sa_world::bindings::ik_is_looking;
-use sa_world::bindings::tm_find_active_task_by_type;
 use crate::bindings::gang_hassle_ped_ctor;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -779,7 +778,7 @@ use sa_world::bindings::entity_register_reference as entity_register_reference_e
 fn find_chat_task(ped: GPtr<u8>) -> GPtr<u8> {
     for t in [0x4B2, 0x4BF, 0x4B3] {
         let intel = rd::<GPtr<u8>>(ped, 0x47C);
-        let r = tm_find_active_task_by_type(intel.byte_add(4), (t as u32) as i32);
+        let r = GPtr::<u8>::from(TaskManager::from(intel.byte_add(4)).find_active_task_by_type((t as u32) as i32));
         if !r.is_null() {
             return r;
         }
@@ -790,6 +789,7 @@ fn find_chat_task(ped: GPtr<u8>) -> GPtr<u8> {
 // ---- FRONTIER-1 (batch frontier-1-1): the walk-into-fire events and the player-ped collision event --------------
 
 use crate::bindings::dtor_4b1f00;
+use crate::views::TaskManager;
 
 /// `CEventPotentialWalkIntoFire::Destructor` (0x4B1F00, folded: the CEvent part only): `vtbl = 0x85AB38` (CEvent), nothing else.
 #[hook(addr = 0x4B1F00, conv = thiscall, name = "CEventPotentialWalkIntoFire::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",

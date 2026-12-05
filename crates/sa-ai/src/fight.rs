@@ -36,7 +36,6 @@ use sa_core::bindings::intel_get_task_use_gun as ped_intelligence_get_task_use_g
 use sa_core::bindings::matrix_mul_vec;
 use sa_stream::bindings::streaming_request_model;
 use sa_core::bindings::tm_get_simplest_active_task as task_manager_get_simplest_active_task;
-use sa_core::bindings::tm_get_task_secondary as task_manager_get_task_secondary;
 use sa_anim::bindings::anim_add_block_ref;
 use sa_stream::bindings::anim_remove_block_ref;
 use sa_stream::bindings::get_anim_group_name as anim_get_anim_group_name;
@@ -57,6 +56,7 @@ use sa_core::bindings::strncmp as crt_strncmp;
 use sa_world::bindings::anim_get_anim_block_name;
 use sa_world::bindings::vector_add_assign;
 use sa_world::bindings::vector_mul_scalar as vector_mul_float;
+use crate::views::TaskManager;
 orig! {
     // ---- virtual slots ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -493,7 +493,7 @@ pub fn duck_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         if !primary.is_null() && v_get_task_type(primary) != 0x19F {
             primary = GPtr::NULL;
         }
-        let mut secondary = task_manager_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 1);
+        let mut secondary = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(1));
         if !secondary.is_null() && v_get_task_type(secondary) != 0x19F {
             secondary = GPtr::NULL;
         }

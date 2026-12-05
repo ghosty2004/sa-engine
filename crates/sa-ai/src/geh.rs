@@ -56,7 +56,6 @@ use sa_world::bindings::vector_sub;
 use sa_stream::bindings::ped_is_player;
 use crate::bindings::intel_respects;
 use sa_world::bindings::dtor_6389f0 as seq_dtor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::fx_get_play_status;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::intel_find_task_by_type as intel_find_task;
@@ -77,9 +76,9 @@ use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
 use crate::bindings::task_simple_dtor;
 use sa_world::bindings::task_walk_alongside_ctor as walk_alongside_ctor;
-use sa_world::bindings::tm_find_active_task_by_type as task_manager_find_active;
 use sa_world::bindings::use_sequence_ctor;
 use sa_world::bindings::weapon_is_type_melee as weapon_is_melee;
+use crate::views::{EventGroup, TaskManager};
 orig! {
     /// `CTask::operator delete`-style virtual destructor (vtable +0, `ret 4`)
     fn v_delete(o: P, flags: u32) -> P = thiscall vslot 0x0 => unported;
@@ -791,7 +790,7 @@ fn closest_partner(pg: P, ped: P) -> P {
 /// The common gate of `ComputeDoDealResponse` / `ComputeGreetResponse`: the ped has an active task 0x390, the leader
 /// exists and stands still (+0x534 == 1), and the ped's +0x598 is neither 0 nor 1.
 fn partner_gate(pg: P, ped: P) -> bool {
-    if task_manager_find_active(p(ped, 0x47C).byte_add(4), 0x390).is_null() {
+    if TaskManager::from(p(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x390).is_none() {
         return false;
     }
     let leader = p(pg, 0x28);
@@ -807,7 +806,7 @@ fn partner_gate(pg: P, ped: P) -> bool {
 /// `g_ikChainMan.LookAt(tag, member, closest, time, 5, null, true, 0.25f, 500, 3, false)`), `pg+0 = ped`.
 fn partner_finish(pg: P, ped: P, closest: P, ty: i32, tag: u32, ev: P) {
     create_partner_event_ctor(ev, ty, closest, 0, 0);
-    event_group_add(p(ped, 0x47C).byte_add(0x68), ev, 0);
+    EventGroup::from(p(ped, 0x47C).byte_add(0x68)).add(ev.into(), 0);
     for k in 0..8 {
         let m = member(pg, k);
         if m.is_null() || m == closest {

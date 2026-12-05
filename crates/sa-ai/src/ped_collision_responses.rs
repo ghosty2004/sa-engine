@@ -55,7 +55,6 @@ use sa_world::bindings::seek_entity_aiming_ctor;
 use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::sequence_ctor;
 use sa_world::bindings::smart_flee_entity_ctor;
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::use_sequence_ctor;
 use sa_world::bindings::vector_magnitude_sqr;
 use sa_world::bindings::vector_sub;
@@ -115,6 +114,7 @@ use sa_core::field::gr32 as gu;
 use sa_core::field::gf;
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use crate::views::TaskManager;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
     rd::<GPtr<u8>>(this, 0)
@@ -270,7 +270,7 @@ pub fn event_handler_compute_ped_collision_with_ped_response(this: GPtr<u8>, e: 
                 }
             }
             let follower = intel_find_task_by_type(intel(ped(this)), 0x4B7);
-            let avoid = tm_find_active_task_by_type(intel(ped(this)).byte_add(4), 0x395);
+            let avoid = GPtr::<u8>::from(TaskManager::from(intel(ped(this)).byte_add(4)).find_active_task_by_type(0x395));
             let t384 = intel_find_task_by_type(intel(ped(this)), 0x384);
             let seek = intel_find_task_by_type(intel(ped(this)), 0x38B);
             if flag_a && !follower.is_null() {
@@ -429,7 +429,7 @@ pub fn event_handler_compute_potential_ped_collide_response(this: GPtr<u8>, e: G
             wr::<GPtr<u8>>(this, 0x24, t);
         }
         0x395 => {
-            let follower = tm_find_active_task_by_type(intel(ped(this)).byte_add(4), 0x4B7);
+            let follower = GPtr::<u8>::from(TaskManager::from(intel(ped(this)).byte_add(4)).find_active_task_by_type(0x4B7));
             if ms > 4 && !follower.is_null() {
                 let leader = rd::<GPtr<u8>>(follower, 0x10);
                 if !leader.is_null() {
@@ -438,7 +438,7 @@ pub fn event_handler_compute_potential_ped_collide_response(this: GPtr<u8>, e: G
                     } else {
                         intel_get_move_state_from_go_to_task(intel(leader))
                     };
-                    let seek = tm_find_active_task_by_type(intel(ped(this)).byte_add(4), 0x38B);
+                    let seek = GPtr::<u8>::from(TaskManager::from(intel(ped(this)).byte_add(4)).find_active_task_by_type(0x38B));
                     if !seek.is_null() && leader_ms < 6 {
                         let mut v = [0u32; 3];
                         let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
@@ -630,7 +630,7 @@ pub fn event_handler_compute_ped_threat_response(this: GPtr<u8>, e: GPtr<u8>, _a
             if veh.is_null() || rd::<GPtr<u8>>(veh, 0x460) == pd {
                 return;
             }
-            if tm_find_active_task_by_type(intel(pd).byte_add(4), 0x2C5).is_null() {
+            if TaskManager::from(intel(pd).byte_add(4)).find_active_task_by_type(0x2C5).is_none() {
                 return;
             }
             let weapon_type = || {

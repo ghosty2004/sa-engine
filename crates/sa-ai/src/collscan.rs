@@ -63,7 +63,6 @@ use sa_world::bindings::event_acquaintance_ped_dtor as acquaintance_dtor;
 use sa_world::bindings::event_damage_affects_ped as damage_affects_ped;
 use sa_world::bindings::event_damage_ctor as damage_ctor;
 use sa_world::bindings::event_damage_dtor as damage_dtor;
-use sa_world::bindings::event_group_add;
 use crate::bindings::event_sound_quiet_dtor as sound_quiet_dtor;
 use sa_world::bindings::get_event_global_group;
 use sa_world::bindings::get_ped_flag as ped_type_get_ped_flag;
@@ -114,6 +113,7 @@ fn piece(v: GPtr<u8>) -> u32 {
 }
 
 use sa_world::world::common::entity_type as etype;
+use crate::views::EventGroup;
 
 /// `t = impactVel.x * v550 + impactVel.y * v554` (0x60464A / 0x604F90); `Some(t * mass + d)` when `t < 0`.
 fn standing_push(v: GPtr<u8>, d: f32) -> Option<X87> {
@@ -258,7 +258,7 @@ fn vehicle_collision(this: GPtr<u8>, v: GPtr<u8>, other: GPtr<u8>, group: GPtr<u
     let ms = intel_get_move_state_from_go_to_task(rd::<GPtr<u8>>(v, 0x47C)) as u32;
     let mut ev = [0u32; 0xD];
     vehicle_collision_ctor(local(&mut ev), piece(v), rd::<u32>(v, 0xD8), rd::<GPtr<u8>>(v, 0xDC), v.byte_add(0xE0), v.byte_add(0xEC), ms, 0);
-    event_group_add(group, local(&mut ev), 0);
+    EventGroup::from(group).add(local(&mut ev).into(), 0);
     vehicle_collision_dtor(local(&mut ev));
 }
 
@@ -280,7 +280,7 @@ fn ped_event(kind: PedEv, group: GPtr<u8>, pc: u32, dmg: u32, ped: GPtr<u8>, vel
         PedEv::PedWithPlayer => ped_collision_with_player_ctor(e, pc, dmg, ped, vel, cpos, ms, oms),
         PedEv::PedWithPed => ped_collision_with_ped_ctor(e, pc, dmg, ped, vel, cpos, ms as u16, oms as u16),
     };
-    event_group_add(group, e, 0);
+    EventGroup::from(group).add(e.into(), 0);
     ev
 }
 
@@ -302,7 +302,7 @@ fn hate_if_hated(hater: GPtr<u8>, target: GPtr<u8>, group_of: impl Fn() -> GPtr<
     }
     let mut ev = [0u32; 6];
     acquaintance_ped_hate_ctor(GPtr::<u8>::addr(local(&mut ev)) as u32, target.addr() as u32);
-    event_group_add(group_of(), local(&mut ev), 0);
+    EventGroup::from(group_of()).add(local(&mut ev).into(), 0);
     ev[0] = 0x858E68;
     acquaintance_dtor(GPtr::<u8>::cast::<u32>(local(&mut ev)));
 }
@@ -389,7 +389,7 @@ fn object_collision(v: GPtr<u8>, other: GPtr<u8>, group: GPtr<u8>, ms: u32) {
     }
     let mut ev = [0u32; 0xC];
     object_collision_ctor(local(&mut ev), piece(v), rd::<u32>(v, 0xD8), other, v.byte_add(0xE0), v.byte_add(0xEC), ms as u16);
-    event_group_add(group, local(&mut ev), 0);
+    EventGroup::from(group).add(local(&mut ev).into(), 0);
     object_collision_dtor(local(&mut ev));
 }
 
@@ -443,7 +443,7 @@ fn balaclava_sound(v: GPtr<u8>) {
     let mut zero = [0u32; 3];
     let mut ev = [0u32; 0xB];
     sound_quiet_ctor(local(&mut ev), v, f32::from_bits(range), 0xFFFF_FFFF, local(&mut zero));
-    event_group_add(get_event_global_group(), local(&mut ev), 0);
+    EventGroup::from(get_event_global_group()).add(local(&mut ev).into(), 0);
     sound_quiet_dtor(local(&mut ev));
 }
 
@@ -475,7 +475,7 @@ pub fn scan_for_collision_events(this: GPtr<u8>, v: GPtr<u8>, group: GPtr<u8>) {
             1 => {
                 let mut ev = [0u32; 0xC];
                 building_collision_ctor(local(&mut ev), piece(v), rd::<u32>(v, 0xD8), other, v.byte_add(0xE0), v.byte_add(0xEC), ms as u16);
-                event_group_add(group, local(&mut ev), 0);
+                EventGroup::from(group).add(local(&mut ev).into(), 0);
                 building_collision_dtor(local(&mut ev));
             }
             2 => vehicle_collision(this, v, other, group),

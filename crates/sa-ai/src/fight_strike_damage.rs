@@ -55,6 +55,7 @@ use sa_world::bindings::ped_weapon_audio_add_audio_event;
 use sa_world::bindings::event_sound_quiet_ctor;
 use sa_world::bindings::generate_damage_event as weapon_generate_damage_event;
 use crate::bindings::fight_strike_damage_c as fight_strike_damage_o;
+use crate::views::EventGroup;
 orig! {
     /// `FUN_0061c650` (0x61C650): the victim's fight task blocks the hit
     fn fight_block_hit_o(t: GPtr<u8>, victim: GPtr<u8>, attacker: GPtr<u8>, combo: u32, level: u32) -> u8 = thiscall 0x61C650 => fight_block_hit;
@@ -203,7 +204,7 @@ pub fn fight_hit_ped(this: GPtr<u8>, attacker: GPtr<u8>, victim: GPtr<u8>, pos: 
     let mut ev = [0u32; 12];
     let ep: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     event_sound_quiet_ctor(ep, attacker, 55.0, -1i32 as u32, GPtr::from_raw(zero.as_mut_ptr()).cast());
-    event_group_add(get_event_global_group(), ep, 0);
+    EventGroup::from(get_event_global_group()).add(ep.into(), 0);
     let combo = rd::<u8>(this, 0x24);
     let kick = (8..=12).contains(&combo);
     let limit = if kick {

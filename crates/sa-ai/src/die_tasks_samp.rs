@@ -23,7 +23,6 @@ use sa_anim::bindings::assoc_set_finish_callback;
 use crate::bindings::death_dtor as event_death_dtor;
 use crate::bindings::simple_die_ctor;
 use sa_stream::bindings::ped_is_player;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::intel_clear_tasks;
 use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::ped_set_ped_state;
@@ -31,6 +30,7 @@ use sa_world::bindings::ped_stop_non_partial_anims;
 use crate::bindings::task_complex_ctor;
 use sa_world::bindings::vector_mul_scalar as vector_mul;
 use crate::bindings::event_death_ctor;
+use crate::views::EventGroup;
 orig! {
     /// `CTask::GetSubTask` (vtable +8)
     fn v_sub_task(t: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x8 => unported;
@@ -111,7 +111,7 @@ pub fn die_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         let mut ev = [0u32; 8];
         let e: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
         event_death_ctor(e, u32::from(rd::<u32>(this, 0xC) == 0x8C));
-        event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+        EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
         wr::<u8>(this, 0x20, rd::<u8>(this, 0x20) | 2);
         wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) & 0xFFFF_FFDF);
         event_death_dtor(e);

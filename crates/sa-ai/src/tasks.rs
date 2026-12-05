@@ -62,7 +62,6 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::are_friends as ped_intelligence_are_friends;
 use sa_world::bindings::compute_target_door_to_exit as car_enter_exit_compute_target_door_to_exit;
 use sa_world::bindings::crt_printf as crt_debug_printf;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor;
 use sa_world::bindings::event_group_event_dtor;
 use sa_world::bindings::get_pad_from_player as player_get_pad_from_player;
@@ -102,6 +101,7 @@ use sa_world::bindings::simple_car_drive_ctor as car_drive_simple_ctor;
 use sa_world::bindings::stand_still_ctor;
 use crate::bindings::gang_follower_ctor;
 use crate::bindings::should_load_gang_anims;
+use crate::views::EventGroup;
 orig! {
     // ---- virtual slots (CTask / CTaskComplex vtable layout) ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -1085,7 +1085,7 @@ pub fn be_in_couple_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, _priority: i32
         wr::<u8>(event, 0xC, 0);
         if v_event_get_type(event) == 9 || v_event_get_type(event) == 0x1F || v_event_get_type(event) == 0xF {
             let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x10), 0x47C);
-            event_group_add(intel.byte_add(0x68), event, 0);
+            EventGroup::from(intel.byte_add(0x68)).add(event.into(), 0);
         }
         wr::<u8>(event, 0xC, bl);
     }

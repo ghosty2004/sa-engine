@@ -78,7 +78,6 @@ use sa_world::bindings::clear_small_messages_only;
 use sa_world::bindings::count_members_excluding_leader as membership_count_excluding_leader;
 use sa_world::bindings::disable_ped_speech as ped_disable_ped_speech;
 use sa_world::bindings::enable_ped_speech as ped_enable_ped_speech;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_script_command_ctor;
 use sa_world::bindings::event_script_command_dtor;
 use sa_world::bindings::get_stat_value as stats_get_stat_value;
@@ -348,7 +347,7 @@ fn p2p_aggro(player: GPtr<u8>) {
     let mut ev = [0u32; 6];
     event_script_command_ctor(local(&mut ev), 3, seq, 0);
     let group = rd::<GPtr<u8>>(P2P_PED.get(), 0x47C).byte_add(0x68);
-    event_group_add(group, local(&mut ev), 0);
+    EventGroup::from(group).add(local(&mut ev).into(), 0);
     event_script_command_dtor(GPtr::<u8>::cast::<u32>(local(&mut ev)));
 }
 
@@ -737,6 +736,7 @@ const TEMP_NODES: usize = 0x969360;
 use sa_core::bindings::crt_strncpy;
 use sa_core::bindings::make_upper_case;
 use crate::bindings::conv_is_player_in_position as conv_is_player_in_position_eax;
+use crate::views::EventGroup;
 
 /// `CConversations::IsPlayerInPositionForConversation(CPed*, bool)` (stub 0x43B0B0 → 0x1563250, cdecl): the
 /// `CConversationForPed` of `m_aPedsTalking` whose ped (+8) is this one (first of 14), else a null `this`

@@ -28,7 +28,7 @@ use sa_world::bindings::weapon_is_type_melee;
 use crate::bindings::create_sub_task_o_63e040 as enter_car_create_sub_task;
 use sa_world::bindings::ped_set_current_weapon_slot;
 use sa_world::bindings::simple_car_drive_ctor as car_drive_ctor;
-use sa_world::bindings::tm_set_task as task_manager_set_task;
+use crate::views::TaskManager;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -209,7 +209,7 @@ pub fn scream_in_car_then_leave_create_sub_task(this: GPtr<u8>, ty: u32, ped: GP
         0x516 => {
             let intel = rd::<GPtr<u8>>(ped, 0x47C);
             let w = wander_get_wander_task_by_ped_type(ped);
-            task_manager_set_task(intel.byte_add(4), w, 4, 0);
+            TaskManager::from(intel.byte_add(4)).set_task(w.into(), 4, 0);
             GPtr::NULL
         }
         _ => GPtr::NULL,

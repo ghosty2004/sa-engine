@@ -22,7 +22,6 @@ use sa_core::bindings::general_get_radian_angle_between_points;
 use sa_core::bindings::general_limit_radian_angle;
 use sa_core::bindings::vector_normalise;
 use sa_stream::bindings::ped_is_player;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_get_event_of_type;
 use sa_world::bindings::get_task_climb as intel_get_task_climb;
 use sa_world::bindings::get_task_jet_pack as intel_get_task_jet_pack;
@@ -48,6 +47,7 @@ use sa_core::field::rdata_one as one;
 use sa_world::world::common::entity_pos as pos;
 
 use sa_core::field::ptr_of as local;
+use crate::views::EventGroup;
 
 fn fv(b: &[u32], i: usize) -> f32 {
     f32::from_bits(b[i])
@@ -295,7 +295,7 @@ pub fn test_ped_stuck(this: GPtr<u8>, ped: GPtr<u8>, events: GPtr<u8>) -> u8 {
     }
     let mut ev = [0u32; 4];
     stuck_in_air_ctor(local(&mut ev), ped);
-    event_group_add(events, local(&mut ev), 0);
+    EventGroup::from(events).add(local(&mut ev).into(), 0);
     stuck_in_air_dtor(local(&mut ev));
     1
 }

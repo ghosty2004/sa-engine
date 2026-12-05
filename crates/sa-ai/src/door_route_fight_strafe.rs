@@ -24,7 +24,6 @@ use sa_input::bindings::get_pad as pad_get_pad;
 use crate::bindings::task_new as task_new_o;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::area_codes_ctor as event_area_codes_ctor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_event_global_group;
 use crate::bindings::bbox_planes as geom_compute_entity_bbox_planes;
 use crate::bindings::compute_entity_hit_side as geom_compute_entity_hit_side;
@@ -36,6 +35,7 @@ use sa_core::field::ptr_of as local;
 use sa_core::field::gf as k;
 
 use sa_world::world::common::entity_pos as pos_of;
+use crate::views::EventGroup;
 
 /// `CTaskComplexGotoDoorAndOpen::CreateFirstSubTask(CPed*)` (0x66BD40, `ret 4`): a player's pad 0 gets bit 3 of
 /// +0x10E and the task flag byte +0x34 bit 3; an area-codes event for the ped (a stack `CEventAreaCodes`) is added
@@ -56,7 +56,7 @@ pub fn goto_door_and_open_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -
     }
     let mut ev = [0u32; 8];
     event_area_codes_ctor(local(&mut ev), ped);
-    event_group_add(get_event_global_group(), local(&mut ev), 0);
+    EventGroup::from(get_event_global_group()).add(local(&mut ev).into(), 0);
     wr::<u32>(this, 0x28, g::<u32>(TIME_MS).read());
     wr::<u32>(this, 0x2C, 1000);
     wr::<u8>(this, 0x30, 1);

@@ -51,7 +51,6 @@ use sa_world::bindings::world_process_vertical_line;
 use crate::bindings::car_set_ped_out_position_ped_out_of_collision;
 use crate::bindings::close_door_from_outside_ctor;
 use sa_core::bindings::car_set_ped_out_ctor;
-use sa_world::bindings::tm_set_task as task_manager_set_task;
 orig! {
     // ---- virtual slots ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -411,7 +410,7 @@ pub fn car_set_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         } else {
             player_on_foot_ctor(t)
         };
-        task_manager_set_task(tm(ped), t, 4, 0);
+        TaskManager::from(tm(ped)).set_task(t.into(), 4, 0);
     } else if rd::<u8>(ped, 0x484) == 2 {
         let t = task_new(0x20);
         let t = if t.is_null() {
@@ -419,11 +418,11 @@ pub fn car_set_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         } else {
             stand_still_ctor(t, 0xF423F, 1, 0, f32::from_bits(0x4100_0000))
         };
-        task_manager_set_task(tm(ped), t, 4, 0);
+        TaskManager::from(tm(ped)).set_task(t.into(), 4, 0);
     } else {
         let m = tm(ped);
         let t = wander_get_wander_task_by_ped_type(ped);
-        task_manager_set_task(m, t, 4, 0);
+        TaskManager::from(m).set_task(t.into(), 4, 0);
     }
     ped_replace_weapon_when_exiting_vehicle(ped);
     wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 8);
@@ -908,6 +907,7 @@ use crate::bindings::leave_car_create_sub_task as leave_car_create_sub_task_orig
 use sa_pop::bindings::vehicle_is_driver;
 use crate::bindings::vehicle_is_passenger;
 use sa_world::bindings::ped_set_ped_state;
+use crate::views::TaskManager;
 orig! {
     /// 0x646CF0 (cdecl `(CVehicle*, int32 door, bool* in, bool* out)`: the door-in-use check of the leave-car task)
     fn car_door_in_use_646cf0(v: GPtr<u8>, door: u32, a: GPtr<u8>, b: GPtr<u8>) = cdecl 0x646CF0 => unported;

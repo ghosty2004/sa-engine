@@ -30,7 +30,6 @@ use sa_core::bindings::find_player_ped as world_find_player_ped;
 use sa_core::bindings::general_random_int_in_range;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::event_acquaintance_ped_dtor as event_base_dtor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::ped_set_current_weapon;
 use sa_world::bindings::set_ped_decision_maker_type as intel_set_ped_decision_maker_type;
@@ -80,7 +79,7 @@ fn send_hate(about: GPtr<u8>, target_intel: impl FnOnce() -> GPtr<u8>, task: u16
     event_ped_hate_ctor(e.addr() as u32, about.addr() as u32);
     wr::<u16>(e, 0xE, task);
     let intel = target_intel();
-    event_group_add(intel.byte_add(0x68), e, 0);
+    EventGroup::from(intel.byte_add(0x68)).add(e.into(), 0);
     wr::<u32>(e, 0, EVENT_BASE_VTBL);
     event_base_dtor(e.cast::<u32>());
 }
@@ -394,11 +393,12 @@ fn tail(this: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) -> GPtr<u8> {
 // differ: see the docs below).
 
 use sa_core::bindings::{entity_clean_up_old_reference, vector_magnitude, vector_magnitude_sqr};
-use sa_world::bindings::{enter_car_as_driver_ctor, enter_car_as_passenger_ctor, gang_drive_by_ctor, tm_set_task, vector_sub, wanted_can_cop_join_pursuit};
+use sa_world::bindings::{enter_car_as_driver_ctor, enter_car_as_passenger_ctor, gang_drive_by_ctor, vector_sub, wanted_can_cop_join_pursuit};
 use sa_stream::bindings::find_player_wanted;
 use crate::bindings::event_handler_current_type;
 use sa_world::world::common::entity_pos;
 use sa_math::fpu::{gt, lt};
+use crate::views::{EventGroup, TaskManager};
 
 orig! {
     /// virtual `CTask::MakeAbortable(CPed*, eAbortPriority, const CEvent*)` (vtable +0x18)
@@ -741,13 +741,13 @@ fn hate_event(this: GPtr<u8>, ped: GPtr<u8>) {
         if slot != 0 { 0x406 } else { 0x38F }
     };
     wr::<u16>(e, 0xE, task);
-    event_group_add(rd::<GPtr<u8>>(c, 0x47C).byte_add(0x68), e, 0);
+    EventGroup::from(rd::<GPtr<u8>>(c, 0x47C).byte_add(0x68)).add(e.into(), 0);
     set_ped_default_decision_maker(criminal(this));
     let c = criminal(this);
     let drv = rd::<GPtr<u8>>(veh_of(c), 0x460);
     if c != drv && !drv.is_null() && ped_is_player(drv) == 0 {
         let drv = rd::<GPtr<u8>>(veh_of(criminal(this)), 0x460);
-        event_group_add(rd::<GPtr<u8>>(drv, 0x47C).byte_add(0x68), e, 0);
+        EventGroup::from(rd::<GPtr<u8>>(drv, 0x47C).byte_add(0x68)).add(e.into(), 0);
     }
     if rd::<u8>(veh_of(criminal(this)), 0x488) != 0 {
         let mut i = 0i32;
@@ -755,7 +755,7 @@ fn hate_event(this: GPtr<u8>, ped: GPtr<u8>) {
             let c = criminal(this);
             let p = rd::<GPtr<u8>>(veh_of(c), (0x464 + i * 4) as isize);
             if !p.is_null() && p != c && ped_is_player(p) == 0 {
-                event_group_add(rd::<GPtr<u8>>(p, 0x47C).byte_add(0x68), e, 0);
+                EventGroup::from(rd::<GPtr<u8>>(p, 0x47C).byte_add(0x68)).add(e.into(), 0);
                 set_ped_default_decision_maker(p);
             }
             i += 1;
@@ -866,7 +866,7 @@ fn drive_bys_at_cop(this: GPtr<u8>, ped: GPtr<u8>) {
             } else {
                 gang_drive_by_ctor(mem, ped, GPtr::NULL, 0x428C_0000, 0x46, 8, 0)
             };
-            tm_set_task(rd::<GPtr<u8>>(p, 0x47C).byte_add(4), t, 3, 0);
+            TaskManager::from(rd::<GPtr<u8>>(p, 0x47C).byte_add(4)).set_task(t.into(), 3, 0);
         }
         i += 1;
         if i >= i32::from(rd::<u8>(veh_of(criminal(this)), 0x488)) {

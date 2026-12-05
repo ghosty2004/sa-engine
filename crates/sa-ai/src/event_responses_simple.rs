@@ -33,7 +33,6 @@ use sa_core::bindings::find_player_ped;
 use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::general_random_int_in_range;
 use sa_world::bindings::stats_increment_stat;
-use sa_core::bindings::tm_get_task_secondary;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::attractor_manager_has_empty_slot;
 use sa_world::bindings::darkel_register_kill_by_player;
@@ -50,7 +49,6 @@ use sa_world::bindings::ped_say;
 use sa_world::bindings::seek_entity_standard_ctor;
 use sa_world::bindings::smart_flee_entity_ctor;
 use crate::bindings::task_simple_ctor;
-use sa_world::bindings::tm_set_task;
 use sa_world::bindings::wander_get_wander_task_by_ped_type;
 use sa_world::bindings::weapon_is_type_melee;
 use crate::bindings::gang_join_respond_ctor;
@@ -138,6 +136,7 @@ fn task_type(e: GPtr<u8>) -> i32 {
 }
 
 use sa_world::world::cworld::in_vehicle;
+use crate::views::TaskManager;
 fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     let t = task_new(size);
     if t.is_null() { t } else { ctor(t) }
@@ -250,7 +249,7 @@ pub fn handler_compute_revive_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GP
     let i = intel(p);
     if rd::<u32>(i, 0x10) == 0 && rd::<u32>(i, 0x14) == 0 {
         let w = wander_get_wander_task_by_ped_type(p);
-        tm_set_task(i.byte_add(4), w, 4, 0);
+        TaskManager::from(i.byte_add(4)).set_task(w.into(), 4, 0);
     }
 }
 
@@ -474,7 +473,7 @@ pub fn handler_compute_high_anger_at_player_response(this: GPtr<u8>, e: GPtr<u8>
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_on_fire_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     if ped_is_player(ped(this)) != 0 {
-        if !tm_get_task_secondary(intel(ped(this)).byte_add(4), 4).is_null() {
+        if TaskManager::from(intel(ped(this)).byte_add(4)).get_task_secondary(4).is_some() {
             return;
         }
         wr::<GPtr<u8>>(this, 0x30, new_task(0x18, player_on_fire_ctor));

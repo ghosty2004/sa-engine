@@ -50,7 +50,6 @@ use sa_stream::bindings::find_player_wanted;
 use sa_world::bindings::count_members_excluding_leader as membership_count_members_excluding_leader;
 use sa_world::bindings::ctor_48df30 as scratch_head_ctor_48df30;
 use sa_world::bindings::event_acquaintance_ped_dtor as acquaintance_ped_dtor;
-use sa_world::bindings::event_group_add as event_group_add_ws;
 use sa_world::bindings::go_to_point_and_stand_still_ctor;
 use sa_world::bindings::ik_is_looking;
 use sa_world::bindings::ped_groups_are_in_same_group;
@@ -74,7 +73,6 @@ use sa_core::bindings::world_get_is_line_of_sight_clear as world_los_clear;
 use crate::bindings::ctor_4af010 as sexy_vehicle_ctor;
 use crate::bindings::is_wander_path_clear;
 use sa_anim::bindings::ik_abort_look_at;
-use sa_core::bindings::tm_get_task_secondary as tm_get_task_secondary_ws;
 use sa_world::bindings::ik_look_at as ik_look_at_ws;
 use sa_world::bindings::intel_find_task_by_type as intel_find_task_by_type_ws;
 use sa_world::bindings::leave_car_ctor;
@@ -1981,7 +1979,7 @@ pub fn ws_look_for_sexy_cars_port(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         let mut ev = [0u32; 6];
         let ep = buf(&mut ev);
         sexy_vehicle_ctor(ep, v);
-        event_group_add_ws(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ep, 0);
+        EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ep.into(), 0);
         ws_set_next_min_scan_time(this, ped);
         sexy_vehicle_dtor(ep);
         return 1;
@@ -2036,7 +2034,7 @@ pub fn ws_look_for_gang_members_port(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         acquaintance_ped_ctor(evp.addr() as u32, e.addr() as u32);
         wr::<u32>(evp, 0, 0x86CAC8);
         wr::<u16>(evp, 0xE, 0x3AC);
-        event_group_add_ws(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp, 0);
+        EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(evp.into(), 0);
         ws_set_next_min_scan_time(this, ped);
         wr::<u32>(evp, 0, 0x86CAC8);
         acquaintance_ped_dtor(evp.cast::<u32>());
@@ -2094,9 +2092,9 @@ pub fn cop_look_for_criminals(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         let mut flee = [0u32; 6];
         let (cp, fp) = (buf(&mut chase), buf(&mut flee));
         ped_to_chase_ctor(cp, e);
-        event_group_add_ws(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), cp, 0);
+        EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(cp.into(), 0);
         ped_to_flee_ctor(fp, ped);
-        event_group_add_ws(rd::<GPtr<u8>>(e, 0x47C).byte_add(0x68), fp, 0);
+        EventGroup::from(rd::<GPtr<u8>>(e, 0x47C).byte_add(0x68)).add(fp.into(), 0);
         wr::<u32>(this, 0x38, g::<u32>(0xB7CB84).read().wrapping_add(0x7530));
         wr::<GPtr<u8>>(this, 0x40, e);
         ped_to_flee_dtor(fp);
@@ -2124,7 +2122,7 @@ pub fn aop_set_up_ik(this: GPtr<u8>, ped: GPtr<u8>) {
     if GPtr::<u8>::addr(ik_get_look_at_entity_ws(ik, ped)) as u32 != 0 {
         return;
     }
-    if !tm_get_task_secondary_ws(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 5).is_null() {
+    if TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(5).is_some() {
         return;
     }
     let parent = rd::<GPtr<u8>>(this, 4);
@@ -2343,6 +2341,7 @@ use sa_core::bindings::vector_magnitude;
 use sa_world::bindings::find_ground_z_for_3d_coord as world_find_ground_z_for_3d_coord;
 use sa_world::bindings::get_peds_interior_group as interior_get_peds_interior_group;
 use sa_pop::bindings::path_find_these_2_nodes_are_adjacent;
+use crate::views::{EventGroup, TaskManager};
 orig! {
     /// `CTaskComplexFollowNodeRoute::CanGoStraightThere(CPed*, const CVector& from, const CVector& to, float maxDist)`
     /// (0x66EF20, `ret 0x10`; the distance as raw bits)

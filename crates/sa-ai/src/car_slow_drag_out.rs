@@ -56,7 +56,6 @@ use sa_world::bindings::wander_get_wander_task_by_ped_type;
 use crate::bindings::say_jacking_o;
 use crate::bindings::slow_drag_ped_out_compute_anim_id as slow_drag_ped_out_compute_anim_id_o;
 use sa_core::bindings::car_set_ped_out_ctor;
-use sa_world::bindings::tm_set_task as task_manager_set_task;
 use sa_core::bindings::crt_new as operator_new;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18)
@@ -99,6 +98,7 @@ const DOOR_DRIVER: u32 = 10;
 const DOOR_FRONT_RIGHT: u32 = 8;
 
 use sa_core::field::ptr_of as buf;
+use crate::views::TaskManager;
 
 /// The vehicle's anim group byte: handling (+0x384) +0xDE.
 fn anim_group_byte(veh: GPtr<u8>) -> u32 {
@@ -350,7 +350,7 @@ pub fn set_ped_slow_dragged_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8
         let intel = rd::<GPtr<u8>>(ped, 0x47C);
         (wander_get_wander_task_by_ped_type(ped), intel)
     };
-    task_manager_set_task(intel.byte_add(4), task, 4, 0);
+    TaskManager::from(intel.byte_add(4)).set_task(task.into(), 4, 0);
     ped_restart_non_partial_anims(ped);
     wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 1);
     ped_update_stat_leaving_vehicle(ped);

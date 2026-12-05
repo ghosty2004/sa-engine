@@ -187,7 +187,6 @@ use sa_core::bindings::find_player_ped as world_find_player_ped;
 use sa_world::bindings::car_drive_wander_ctor;
 use sa_world::bindings::damage_get_door_status;
 use sa_world::bindings::door_is_closed;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_script_command_ctor;
 use sa_world::bindings::event_script_command_dtor;
 use sa_world::bindings::get_event_global_group;
@@ -202,12 +201,12 @@ use crate::bindings::ped_groups_get_peds_group;
 use sa_world::bindings::ped_say;
 use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::sequence_ctor;
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::upside_down_car_check_is_car_upside_down as upside_down_is_car_upside_down;
 use crate::bindings::hold_entity_play_anim;
 use sa_world::bindings::pad_get_accelerate;
 use sa_world::bindings::pad_get_brake;
 use sa_world::bindings::pad_get_steering_left_right;
+use crate::views::{EventGroup, TaskManager};
 orig! {
     /// `CAudioEngine::HasRadioRetuneJustStarted()` (0x506FE0)
     fn audio_has_radio_retune_just_started(ae: GPtr<u8>) -> u8 = thiscall 0x506FE0 => unported;
@@ -345,7 +344,7 @@ pub fn car_drive_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             wr::<u32>(this, 0x4C, t);
             if t > 2000 {
                 event_car_upside_down_ctor(ev_p, rd::<GPtr<u8>>(this, 8));
-                event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ev_p, 0);
+                EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0);
                 event_car_upside_down_dtor(ev_p);
             }
         }
@@ -359,7 +358,7 @@ pub fn car_drive_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         wr::<u32>(this, 0x54, 2000);
         wr::<u8>(this, 0x58, 1);
         event_cop_car_being_stolen_ctor(ev_p, ped, rd::<GPtr<u8>>(this, 8));
-        event_group_add(get_event_global_group(), ev_p, 0);
+        EventGroup::from(get_event_global_group()).add(ev_p.into(), 0);
         event_cop_car_being_stolen_dtor(ev_p);
     }
     let v = rd::<GPtr<u8>>(this, 8);
@@ -372,7 +371,7 @@ pub fn car_drive_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         let mut e = [0u32; 0x10];
         let e_p: GPtr<u8> = GPtr::from_raw(e.as_mut_ptr()).cast();
         event_script_command_ctor(e_p, 3, t, 0);
-        event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e_p, 0);
+        EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e_p.into(), 0);
         event_script_command_dtor(e_p.cast::<u32>());
     };
     let can_drive_by = || {
@@ -445,7 +444,7 @@ pub fn car_drive_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         && ik_is_looking(ik, ped) == 0
         && general_random_int_in_range(0, 60) == 15
     {
-        let t = tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x133);
+        let t = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x133));
         if !t.is_null() {
             let anim = if vehicle_is_passenger(rd::<GPtr<u8>>(this, 8), ped) != 0 { 0xAA } else { 0xA9 };
             hold_entity_play_anim(t, anim, 0);
@@ -481,7 +480,7 @@ pub fn car_drive_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
                 let mut e = [0u32; 0x10];
                 let e_p: GPtr<u8> = GPtr::from_raw(e.as_mut_ptr()).cast();
                 event_script_command_ctor(e_p, 3, seq, 0);
-                event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e_p, 0);
+                EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e_p.into(), 0);
                 event_script_command_dtor(e_p.cast::<u32>());
             }
         } else {

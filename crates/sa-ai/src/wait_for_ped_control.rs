@@ -19,11 +19,11 @@ use sa_core::bindings::general_get_radian_angle_between_points as radian_angle_b
 use sa_core::bindings::general_limit_radian_angle as limit_radian_angle;
 use sa_core::bindings::matrix_mul_vec;
 use sa_core::bindings::ped_is_alive;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::vector_sub;
 
 use sa_world::world::common::entity_pos as pos;
+use crate::views::EventGroup;
 
 /// `CTaskComplexWaitForPed::ControlSubTask(CPed* ped)` (0x6834E0, thiscall, `ret 4`):
 /// - no ped to wait for → null;
@@ -49,7 +49,7 @@ pub fn wait_for_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
         event_dead_ped_ctor(e, rd::<GPtr<u8>>(this, 0xC), 0, now);
         let intel = rd::<GPtr<u8>>(ped, 0x47C);
         wr::<u16>(e, 0xE, 600);
-        event_group_add(intel.byte_add(0x68), e, 0);
+        EventGroup::from(intel.byte_add(0x68)).add(e.into(), 0);
         event_dead_ped_dtor(e);
         return GPtr::NULL;
     }

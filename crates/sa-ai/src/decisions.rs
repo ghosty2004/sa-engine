@@ -18,7 +18,6 @@ use crate::bindings::editable_response_ctor;
 use crate::bindings::editable_response_dtor;
 use sa_world::bindings::decision_maker_types_add;
 use crate::bindings::decision_maker_types_get_instance;
-use sa_world::bindings::event_group_add as eg_add;
 orig! {
     /// `CDecision::SetDefault` (0x600530)
     fn decision_set_default(d: GPtr<u8>) = thiscall 0x600530 => unported;
@@ -103,7 +102,7 @@ fn add_event(ped: GPtr<u8>, vtbl: u32) {
     let e: GPtr<u8> = GPtr::from_raw(&mut ev as *mut [u32; 8]).cast();
     editable_response_ctor(e);
     wr::<u32>(e, 0, vtbl);
-    eg_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
     wr::<u32>(e, 0, vtbl);
     editable_response_dtor(e);
 }
@@ -172,6 +171,7 @@ use sa_core::bindings::file_close as dm_close_file;
 use sa_core::bindings::file_set_dir as dm_set_dir;
 use sa_core::bindings::open_file as dm_open_file;
 use sa_core::bindings::read_line as dm_read_line;
+use crate::views::EventGroup;
 orig! {
     /// CRT `sscanf(line, [0x86CDA0], 80 pointers)` (0x8220AD)
     fn dm_sscanf(line: GPtr<u8>, fmt: GPtr<u8>, a0: u32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32, a9: u32, a10: u32, a11: u32, a12: u32, a13: u32, a14: u32, a15: u32, a16: u32, a17: u32, a18: u32, a19: u32, a20: u32, a21: u32, a22: u32, a23: u32, a24: u32, a25: u32, a26: u32, a27: u32, a28: u32, a29: u32, a30: u32, a31: u32, a32: u32, a33: u32, a34: u32, a35: u32, a36: u32, a37: u32, a38: u32, a39: u32, a40: u32, a41: u32, a42: u32, a43: u32, a44: u32, a45: u32, a46: u32, a47: u32, a48: u32, a49: u32, a50: u32, a51: u32, a52: u32, a53: u32, a54: u32, a55: u32, a56: u32, a57: u32, a58: u32, a59: u32, a60: u32, a61: u32, a62: u32, a63: u32, a64: u32, a65: u32, a66: u32, a67: u32, a68: u32, a69: u32, a70: u32, a71: u32, a72: u32, a73: u32, a74: u32, a75: u32, a76: u32, a77: u32, a78: u32, a79: u32) -> i32 = cdecl 0x8220AD => unported;

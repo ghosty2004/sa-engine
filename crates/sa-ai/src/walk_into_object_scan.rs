@@ -16,7 +16,6 @@ use sa_core::bindings::tm_get_simplest_active_task;
 use sa_core::bindings::vector_difference;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::entity_get_bound_centre;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::vector_magnitude_sqr;
 use sa_world::bindings::vector_sub;
 orig! {
@@ -47,6 +46,7 @@ const K_ONE: usize = 0x858624;
 
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
+use crate::views::EventGroup;
 
 /// `FUN_00606890(CPed* ped)` (thiscall, `ret 4`; `this` = a task timer: +0 start, +4 period, +8 set, +9 reset): unset →
 /// start = now, set, period 500 (the set byte is re-read: 0 → nothing); reset → start = now, cleared; not `now >= start +
@@ -159,7 +159,7 @@ fn test_object(ped: GPtr<u8>, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
     let mut ev = [0u32; 7];
     let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     walk_into_object_ctor(ev_p, obj, ms);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ev_p, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0);
     walk_into_object_dtor(ev_p);
 }
 

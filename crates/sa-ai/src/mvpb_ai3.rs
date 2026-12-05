@@ -22,8 +22,6 @@ use sa_world::bindings::leave_car_ctor;
 use crate::bindings::play_hand_signal_anim_ctor_61b2b0 as play_hand_signal_anim_ctor;
 use sa_world::bindings::seek_entity_xy_offset_ctor;
 use sa_stream::bindings::streaming_request_model as request_model;
-use sa_core::bindings::tm_get_task_secondary as task_manager_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary as task_manager_set_task_secondary;
 use sa_core::bindings::get_animation_block_index;
 use sa_world::bindings::go_to_point_and_stand_still_ctor;
 use sa_world::bindings::physical_get_speed;
@@ -99,12 +97,12 @@ pub fn do_hand_signal_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if entity_get_is_on_screen(ped) == 0 {
         return 1;
     }
-    let t = task_manager_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 4);
+    let t = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(4));
     if rd::<u8>(this, 8) == 0 {
         if t.is_null() {
             let n = task_new(0x18);
             let n = if n.is_null() { GPtr::NULL } else { play_hand_signal_anim_ctor(n, 0xFFFF_FFFF, 4.0) };
-            task_manager_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), n, 4);
+            TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(n.into(), 4);
             wr::<u8>(this, 8, 1);
             return 0;
         }
@@ -178,7 +176,7 @@ pub fn be_in_group_monitor_secondary(this: GPtr<u8>, ped: GPtr<u8>) {
     let task = pgi_get_task_secondary(g, ped);
     let slot = pgi_get_task_secondary_slot(g, ped);
     let tm = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C).byte_add(4);
-    let cur = task_manager_get_task_secondary(tm(ped), slot as i32);
+    let cur = GPtr::<u8>::from(TaskManager::from(tm(ped)).get_task_secondary(slot as i32));
     let stored = rd::<u32>(this, 0x20);
     if stored != 0 && task.addr() as u32 == stored {
         if cur.is_null() {
@@ -191,8 +189,8 @@ pub fn be_in_group_monitor_secondary(this: GPtr<u8>, ped: GPtr<u8>) {
     if task.addr() as u32 == stored {
         return;
     }
-    if !task_manager_get_task_secondary(tm(ped), rd::<u32>(this, 0x24) as i32).is_null() {
-        let o = task_manager_get_task_secondary(tm(ped), rd::<u32>(this, 0x24) as i32);
+    if TaskManager::from(tm(ped)).get_task_secondary(rd::<u32>(this, 0x24) as i32).is_some() {
+        let o = GPtr::<u8>::from(TaskManager::from(tm(ped)).get_task_secondary(rd::<u32>(this, 0x24) as i32));
         v_make_abortable(o, ped, 0, 0);
     }
     if !cur.is_null() && v_make_abortable(cur, ped, 1, 0) == 0 {
@@ -202,7 +200,7 @@ pub fn be_in_group_monitor_secondary(this: GPtr<u8>, ped: GPtr<u8>) {
     wr::<u32>(this, 0x24, slot);
     if !task.is_null() {
         let c = v_task_clone(task);
-        task_manager_set_task_secondary(tm(ped), c, slot as i32);
+        TaskManager::from(tm(ped)).set_task_secondary(c.into(), slot as i32);
     }
 }
 
@@ -346,6 +344,7 @@ pub fn walk_alongside_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GP
 }
 
 use sa_world::world::common::entity_pos;
+use crate::views::TaskManager;
 
 /// `CTaskGoToVehicleAndLean::CreateFirstSubTask(CPed*)` (0x664D40, `ret 4`): with a vehicle (+0xC) not yet leaned on
 /// (flag 1 of +0x42E, set now; an already set flag is cleared and nothing created), stores the lean target (+0x18)

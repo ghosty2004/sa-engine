@@ -26,7 +26,6 @@ use sa_world::bindings::vector_sub;
 use crate::bindings::approx_equal;
 use crate::bindings::go_to_point_update_point;
 use crate::bindings::intel_get_move_state_from_go_to_task;
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::vector_add_assign;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -52,6 +51,7 @@ const MOVE_ANIM_SPEED_SET: u32 = 0x10000;
 
 use sa_core::field::gf as kf;
 use sa_world::world::common::entity_pos;
+use crate::views::TaskManager;
 fn set_move_anim_speed_flag(ped: GPtr<u8>, on: bool) {
     let f = rd::<u32>(ped, 0x478);
     wr::<u32>(ped, 0x478, (f & !MOVE_ANIM_SPEED_SET) | if on { MOVE_ANIM_SPEED_SET } else { 0 });
@@ -132,8 +132,8 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
             wr::<u32>(seek, 0x44 + 4 * k as isize, *v);
         }
         wr::<f32>(seek, 0x20, 3.0);
-        let route = tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x38A);
-        let go_to = tm_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x384);
+        let route = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x38A));
+        let go_to = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x384));
         if !go_to.is_null() && route.is_null() {
             // The original's frame: point at +0, the 2D difference at +0xC, the `2 * forward` temporary at +8.
             let mut buf = [0u32; 6];

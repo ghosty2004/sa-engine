@@ -53,7 +53,6 @@ use crate::bindings::decision_maker_types_get_instance;
 use sa_world::bindings::event_ctor_4aeac0 as fun_004aeac0;
 use sa_world::bindings::event_damage_dtor as damage_dtor;
 use sa_world::bindings::event_dtor_4aeb90 as fun_004aeb90;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_ped_flag as ped_type_get_ped_flag;
 use sa_world::bindings::get_task_jet_pack as intel_get_task_jet_pack;
 use crate::bindings::group_intelligence_add_event as pgi_add_event;
@@ -66,7 +65,6 @@ use crate::bindings::membership_is_member;
 use sa_world::bindings::ped_groups_are_in_same_group;
 use crate::bindings::ped_groups_get_peds_group;
 use sa_world::bindings::report_crime as crime_report_crime;
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::tm_find_task_by_type;
 use sa_world::bindings::vector_magnitude_sqr as vector_magnitude_sqr_st0;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
@@ -167,6 +165,7 @@ fn intel(ped: GPtr<u8>) -> GPtr<u8> {
 use sa_world::world::common::entity_pos as ent_pos;
 
 use sa_core::field::copy3 as copy_vec;
+use crate::views::{EventGroup, TaskManager};
 
 // ---- informers ----------------------------------------------------------------------------------
 
@@ -194,7 +193,7 @@ pub fn event_global_group_add_events_to_ped_4ab9c0(this: GPtr<u8>, ped: GPtr<u8>
     let mut i = 0i32;
     loop {
         let c = ev_clone(rd::<GPtr<u8>>(this, 0xC + 4 * i as isize));
-        event_group_add(grp, c, 0);
+        EventGroup::from(grp).add(c.into(), 0);
         if !c.is_null() {
             ev_delete(c, 1);
         }
@@ -211,7 +210,7 @@ fn inform_occupant(this: GPtr<u8>, p: GPtr<u8>) {
     let c = ev_clone(this);
     wr::<u16>(c, 0xE, 200);
     wr::<u8>(c, 0xC, 0);
-    event_group_add(intel(p).byte_add(0x68), c, 0);
+    EventGroup::from(intel(p).byte_add(0x68)).add(c.into(), 0);
     ev_delete(c, 1);
 }
 
@@ -576,15 +575,15 @@ pub fn event_ped_collision_with_ped_affects_ped_4acb10(this: GPtr<u8>, ped: GPtr
     if !d.fcom(gf(0x858F40)).test_any(0x41) {
         return 0;
     }
-    let mut t = tm_find_active_task_by_type(intel(ped).byte_add(4), 0x4B2);
+    let mut t = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x4B2));
     if t.is_null() {
-        t = tm_find_active_task_by_type(intel(ped).byte_add(4), 0x4B3);
+        t = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x4B3));
     }
     if !t.is_null() {
         let oi = intel(rd::<GPtr<u8>>(this, 0x14)).byte_add(4);
-        let mut ot = tm_find_active_task_by_type(oi, 0x4B2);
+        let mut ot = GPtr::<u8>::from(TaskManager::from(oi).find_active_task_by_type(0x4B2));
         if ot.is_null() {
-            ot = tm_find_active_task_by_type(intel(rd::<GPtr<u8>>(this, 0x14)).byte_add(4), 0x4B3);
+            ot = GPtr::<u8>::from(TaskManager::from(intel(rd::<GPtr<u8>>(this, 0x14)).byte_add(4)).find_active_task_by_type(0x4B3));
         }
         if !ot.is_null() {
             let oty = task_get_task_type(ot);
@@ -599,10 +598,10 @@ pub fn event_ped_collision_with_ped_affects_ped_4acb10(this: GPtr<u8>, ped: GPtr
     {
         return 0;
     }
-    let t = tm_find_active_task_by_type(intel(ped).byte_add(4), 0x3E8);
+    let t = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x3E8));
     if !t.is_null()
         && rd::<GPtr<u8>>(t, 0x10) == rd::<GPtr<u8>>(this, 0x14)
-        && !tm_find_active_task_by_type(intel(ped).byte_add(4), 0x3FB).is_null()
+        && TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x3FB).is_some()
     {
         return 0;
     }
@@ -647,7 +646,7 @@ pub fn event_building_collision_affects_ped_4ad070(this: GPtr<u8>, ped: GPtr<u8>
             }
         }
     }
-    if !tm_find_active_task_by_type(intel(ped).byte_add(4), 0x10B).is_null() {
+    if TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x10B).is_some() {
         return 0;
     }
     u8::from(handler_get_current_event_type(intel(ped).byte_add(0x34)) != 0x1F)
@@ -1144,11 +1143,11 @@ pub fn event_area_codes_affects_ped_4b2270(this: GPtr<u8>, ped: GPtr<u8>) -> u8 
         return 0;
     }
     let mut tgt = 0u32;
-    let t = tm_find_active_task_by_type(intel(ped).byte_add(4), 0x3E8);
+    let t = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x3E8));
     if !t.is_null() {
         tgt = rd::<u32>(t, 0x10);
         if tgt != rd::<u32>(this, 0xC) {
-            let t2 = tm_find_active_task_by_type(intel(ped).byte_add(4), 0x44D);
+            let t2 = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x44D));
             if !t2.is_null() {
                 tgt = rd::<u32>(t2, 0x10);
             }
@@ -1304,7 +1303,7 @@ pub fn event_damage_affects_ped_4b35a0(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if ped == find_player_ped(-1) {
         let s = rd::<GPtr<u8>>(this, 0x14);
         if !s.is_null() && rd::<u8>(s, 0x36) & 7 == 3 && rd::<u32>(s, 0x598) == 8 && rd::<i32>(this, 0x1C) >= 0x10 {
-            let t = tm_find_active_task_by_type(intel(s).byte_add(4), 0x3E8);
+            let t = GPtr::<u8>::from(TaskManager::from(intel(s).byte_add(4)).find_active_task_by_type(0x3E8));
             if t.is_null() || rd::<GPtr<u8>>(t, 0x10) != ped {
                 return 0;
             }
@@ -1744,7 +1743,7 @@ pub fn event_building_collision_is_head_on_collision_4ad1e0(this: GPtr<u8>, ped:
 /// side. Stack vectors: target and surface point (zeroed here).
 #[hook(addr = 0x4AE420, conv = thiscall, name = "CEventPotentialWalkIntoVehicle::AffectsPed", expect = "83 EC 18 53 55 56")]
 pub fn event_potential_walk_into_vehicle_affects_ped_4ae420(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let enter = tm_find_active_task_by_type(intel(ped).byte_add(4), 0x2BD);
+    let enter = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x2BD));
     let simplest = tm_get_simplest_active_task(intel(ped).byte_add(4));
     if ped_is_player(ped) != 0 && enter.is_null() && task_is_go_to_task(simplest) == 0 {
         return 0;
@@ -1752,7 +1751,7 @@ pub fn event_potential_walk_into_vehicle_affects_ped_4ae420(this: GPtr<u8>, ped:
     if ped_is_alive(ped) as u8 == 0 || rd::<u32>(ped, 0x46C) & 0x100 != 0 || rd::<u32>(this, 0x18) == 1 {
         return 0;
     }
-    let w = tm_find_active_task_by_type(intel(ped).byte_add(4), 0x1FC);
+    let w = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x1FC));
     if !w.is_null() {
         let c = rd::<u32>(w, 0x1C);
         let v = rd::<GPtr<u8>>(this, 0x14);
@@ -1808,7 +1807,7 @@ pub fn event_potential_walk_into_vehicle_affects_ped_4ae420(this: GPtr<u8>, ped:
 /// The first active task of types 0x4B2, 0x4BF, 0x4B3 of a ped (intelligence re-read per lookup).
 fn find_walk_task(ped: impl Fn() -> GPtr<u8>) -> GPtr<u8> {
     for ty in [0x4B2, 0x4BF, 0x4B3] {
-        let t = tm_find_active_task_by_type(intel(ped()).byte_add(4), (ty as u32) as i32);
+        let t = GPtr::<u8>::from(TaskManager::from(intel(ped()).byte_add(4)).find_active_task_by_type((ty as u32) as i32));
         if !t.is_null() {
             return t;
         }
@@ -1835,7 +1834,7 @@ pub fn event_potential_walk_into_ped_affects_ped_4ae800(this: GPtr<u8>, ped: GPt
             }
         }
     }
-    let a = tm_find_active_task_by_type(intel(ped).byte_add(4), 0x3A8);
+    let a = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x3A8));
     if !a.is_null() && rd::<u32>(a, 0xC) == rd::<u32>(this, 0x20) {
         return 0;
     }
@@ -1966,7 +1965,7 @@ pub fn event_scanner_scan_for_events_607e30(this: GPtr<u8>, ped: GPtr<u8>) {
         && (rd::<u32>(ped, 0x46C) & 0x200 != 0 || geom_is_in_air(ped) != 0);
     if in_air {
         in_air_ctor(e1);
-        event_group_add(it.byte_add(0x68), e1, 0);
+        EventGroup::from(it.byte_add(0x68)).add(e1.into(), 0);
         in_air_dtor(e1);
     } else if rd::<u32>(ped, 0x46C) & 0x200 != 0 {
         let keep = !history_get_current_event(it.byte_add(0x38)).is_null()
@@ -1989,7 +1988,7 @@ pub fn event_scanner_scan_for_events_607e30(this: GPtr<u8>, ped: GPtr<u8>) {
             }
         }
         if add {
-            event_group_add(it.byte_add(0x68), e1, 0);
+            EventGroup::from(it.byte_add(0x68)).add(e1.into(), 0);
         }
         wr::<u32>(e1, 0, 0x86CCC0);
         event_base_dtor(e1);
@@ -2012,7 +2011,7 @@ pub fn event_scanner_scan_for_events_607e30(this: GPtr<u8>, ped: GPtr<u8>) {
             let b = rd::<GPtr<u8>>(ped, 0x584);
             if !a.is_null() && !b.is_null() && rd::<u8>(a, 0x2F) != rd::<u8>(b, 0x2F) {
                 area_codes_ctor(e1, tgt);
-                event_group_add(intel(ped).byte_add(0x68), e1, 0);
+                EventGroup::from(intel(ped).byte_add(0x68)).add(e1.into(), 0);
                 area_codes_dtor(e1);
             }
         }
@@ -2024,7 +2023,7 @@ pub fn event_scanner_scan_for_events_607e30(this: GPtr<u8>, ped: GPtr<u8>) {
         if u32::from(g::<u16>(0x8CD674).read()) == id || u32::from(g::<u16>(0x8CD678).read()) == id {
             event_ctor(e1);
             wr::<u32>(e1, 0, 0x86CD00);
-            event_group_add(intel(ped).byte_add(0x68), e1, 0);
+            EventGroup::from(intel(ped).byte_add(0x68)).add(e1.into(), 0);
             event_base_dtor(e1);
         }
     }
@@ -2038,7 +2037,7 @@ pub fn event_scanner_scan_for_events_607e30(this: GPtr<u8>, ped: GPtr<u8>) {
                 fun_004aeac0(e1, p, v, 0xA);
                 let grp = intel(ped).byte_add(0x68);
                 wr::<u16>(e1, 0xE, 0x2C2);
-                event_group_add(grp, e1, 0);
+                EventGroup::from(grp).add(e1.into(), 0);
                 fun_004aeb90(e1);
             }
         }

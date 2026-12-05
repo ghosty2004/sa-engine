@@ -13,11 +13,9 @@ use crate::bindings::ik_abort_point_arm;
 use crate::bindings::ik_is_arm_pointing;
 use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::hold_entity_drop_entity;
 use sa_world::bindings::ped_get_held_entity as ped_get_entity_held;
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::turn_to_face_entity_ctor;
 use crate::bindings::task_new as task_new_c;
 use sa_world::bindings::hold_entity_ctor;
@@ -41,6 +39,7 @@ pub fn event_pass_object_dtor(this: GPtr<u8>) {
 }
 
 use sa_world::world::common::entity_pos as pos;
+use crate::views::TaskManager;
 
 /// `CTaskComplexPassObject::CreateFirstSubTask(CPed* ped)` (0x6613A0, `ret 4`, SEH frame).
 ///
@@ -131,7 +130,7 @@ pub fn pass_object_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     }
     if rd::<u8>(this, 0x10) == 0 && rd::<u32>(this, 0x2C) != 0 {
         let partner = rd::<GPtr<u8>>(this, 0xC);
-        let hold = tm_find_active_task_by_type(rd::<GPtr<u8>>(partner, 0x47C).byte_add(4), 0x133);
+        let hold = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(partner, 0x47C).byte_add(4)).find_active_task_by_type(0x133));
         if !hold.is_null() {
             let entity = rd::<GPtr<u8>>(hold, 8);
             hold_entity_drop_entity(hold, rd::<GPtr<u8>>(this, 0xC), 0);
@@ -142,7 +141,7 @@ pub fn pass_object_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
             } else {
                 hold_entity_ctor(t, entity, GPtr::from_raw(zero.as_mut_ptr()).cast(), 6, 0x10, 0xBF, 0, 1)
             };
-            tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+            TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
         }
     }
     pass_object_abort_ik(this, ped);

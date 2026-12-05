@@ -22,7 +22,6 @@ use crate::bindings::acquaintance_get;
 use crate::bindings::acquaintance_ped_ctor as event_acquaintance_ped_ctor;
 use crate::bindings::can_ped_target_ped;
 use crate::bindings::decision_maker_types_get_instance;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::get_ped_flag as ped_type_get_ped_flag;
 use crate::bindings::group_intelligence_add_event as pgi_add_event;
 use sa_world::bindings::la_riots_active_here;
@@ -45,6 +44,7 @@ const TIME_MS: usize = 0xB7CB84;
 use sa_core::field::ptr_of as local;
 
 use sa_world::world::common::entity_pos as pos;
+use crate::views::EventGroup;
 
 /// `FUN_00607a90` (0x607A90, `ret 0x18`): the acquaintance scan of `ped` over `count` nearby entities, called as
 /// `(ped, type, entities, count, &outPed, &outType)` (type -1 = every acquaintance type). `*outPed` = 0 first.
@@ -205,7 +205,7 @@ pub fn acq_scanner_probe(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, best: i32, othe
 fn raise_acquaintance(ev: GPtr<u8>, ped: GPtr<u8>, other: GPtr<u8>, vtable: u32) -> u8 {
     event_acquaintance_ped_ctor(GPtr::<u8>::addr(GPtr::from_addr((ev.addr() as u32) as usize)) as u32, GPtr::<u8>::addr(GPtr::from_addr((other.addr() as u32) as usize)) as u32);
     wr::<u32>(ev, 0, vtable);
-    let r = event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ev, 0);
+    let r = GPtr::<u8>::from(EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev.into(), 0));
     wr::<u32>(ev, 0, vtable);
     event_acquaintance_ped_dtor(ev.cast::<u32>());
     !r.is_null() as u8
@@ -242,7 +242,7 @@ pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GP
                     || (la_riots_active_here() != 0 && riot_peds_test(ped, other) != 0);
                 event_acquaintance_ped_hate_ctor(ea.addr() as u32, other.addr() as u32);
                 let r = if !riot {
-                    let r = event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ea, 0);
+                    let r = GPtr::<u8>::from(EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ea.into(), 0));
                     !r.is_null() as u8
                 } else {
                     let grp = GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::from_addr((ped.addr() as u32) as usize)) as u32) as usize)) as u32;
@@ -251,7 +251,7 @@ pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GP
                         GPtr::<u8>::addr(GPtr::from_addr(pgi_add_event(GPtr::from_addr(grp as usize + 0x30), ea) as usize)) as u8
                     } else {
                         wr::<u16>(ea, 0xE, 0x3E8);
-                        let r = event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ea, 0);
+                        let r = GPtr::<u8>::from(EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ea.into(), 0));
                         !r.is_null() as u8
                     }
                 };
@@ -271,7 +271,7 @@ pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GP
             wr::<u32>(eb, 0x1C, rd::<u32>(p, 0));
             wr::<u32>(eb, 0x20, rd::<u32>(p, 4));
             wr::<u32>(eb, 0x24, rd::<u32>(p, 8));
-            let r = event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), eb, 0);
+            let r = GPtr::<u8>::from(EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(eb.into(), 0));
             wr::<u32>(eb, 0, 0x86CB10);
             event_acquaintance_ped_dtor(eb.cast::<u32>());
             !r.is_null() as u8

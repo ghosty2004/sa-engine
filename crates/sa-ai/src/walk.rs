@@ -56,7 +56,6 @@ use crate::bindings::get_nearest_car_passenger_door;
 use sa_core::bindings::general_get_radian_angle_between_points;
 use sa_core::bindings::general_limit_radian_angle;
 use sa_anim::bindings::ik_abort_look_at;
-use sa_core::bindings::tm_get_task_secondary;
 use sa_world::bindings::anim_blend_animation;
 use sa_world::bindings::car_enter_exit_compute_passenger_index_from_car_door as compute_passenger_index_from_car_door;
 use sa_world::bindings::car_enter_exit_get_position_to_open_car_door as get_position_to_open_car_door;
@@ -104,6 +103,7 @@ use sa_world::world::garage_update::now as time_ms;
 use sa_core::field::gx as gf;
 
 use sa_math::fpu::fabs;
+use crate::views::TaskManager;
 
 fn ped_intel(ped: GPtr<u8>) -> GPtr<u8> {
     rd::<GPtr<u8>>(ped, 0x47C)
@@ -291,7 +291,7 @@ pub fn goto_set_up_ik_port(this: GPtr<u8>, ped: GPtr<u8>) {
     if GPtr::<u8>::addr(ik_get_look_at_entity(ik(), ped)) as u32 != 0 {
         return;
     }
-    if !tm_get_task_secondary(ped_intel(ped).byte_add(4), 5).is_null() {
+    if TaskManager::from(ped_intel(ped).byte_add(4)).get_task_secondary(5).is_some() {
         return;
     }
     if ped == find_player_ped(-1) && rd::<u16>(pad, 0x10E) == 0 {
@@ -320,7 +320,7 @@ pub fn avoid_entity_set_up_ik(this: GPtr<u8>, ped: GPtr<u8>) {
     if GPtr::<u8>::addr(ik_get_look_at_entity(ik(), ped)) as u32 != 0 {
         return;
     }
-    if !tm_get_task_secondary(ped_intel(ped).byte_add(4), 5).is_null() {
+    if TaskManager::from(ped_intel(ped).byte_add(4)).get_task_secondary(5).is_some() {
         return;
     }
     if ik_parent_blocks(this) || !look_at_walk_direction(ped, this.byte_add(0x20), 0x86FF2C) {
@@ -599,7 +599,7 @@ pub fn achieve_heading_set_up_ik_port(this: GPtr<u8>, ped: GPtr<u8>) {
     if entity_get_is_on_screen(ped) == 0 || rd::<u8>(this, 0x14) & 1 != 0 {
         return;
     }
-    if GPtr::<u8>::addr(ik_get_look_at_entity(ik(), ped)) as u32 != 0 || !tm_get_task_secondary(ped_intel(ped).byte_add(4), 5).is_null() {
+    if GPtr::<u8>::addr(ik_get_look_at_entity(ik(), ped)) as u32 != 0 || TaskManager::from(ped_intel(ped).byte_add(4)).get_task_secondary(5).is_some() {
         return;
     }
     let parent = rd::<GPtr<u8>>(this, 4);

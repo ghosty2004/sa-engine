@@ -49,8 +49,6 @@ use sa_core::bindings::general_get_radian_angle_between_points as general_radian
 use sa_core::bindings::general_limit_radian_angle;
 use sa_core::bindings::general_random_int_in_range;
 use sa_stream::bindings::streaming_request_model;
-use sa_core::bindings::tm_get_task_secondary;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_core::bindings::vector_from_multiply3x3 as vector_from_multiply_3x3;
 use sa_anim::bindings::anim_add_block_ref;
 use sa_stream::bindings::anim_remove_block_ref;
@@ -65,7 +63,6 @@ use sa_world::bindings::simple_car_drive_ctor;
 use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
 use sa_world::bindings::task_walk_alongside_ctor as walk_alongside_ped_ctor;
-use sa_world::bindings::tm_find_active_task_by_type;
 use sa_world::bindings::turn_to_face_entity_ctor;
 use sa_core::bindings::get_animation_block_index as anim_get_block_index;
 use sa_world::bindings::kill_ped_on_foot_ctor;
@@ -74,6 +71,7 @@ use sa_world::bindings::run_anim_ctor;
 use sa_world::bindings::seek_entity_standard_ctor;
 use sa_world::bindings::stand_still_ctor;
 use sa_world::bindings::wander_standard_ctor;
+use crate::views::TaskManager;
 orig! {
     // ---- virtual slots ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -321,7 +319,7 @@ pub fn gang_hassle_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u
     gang_anims_stream(this, 0x1C);
     if rd::<u8>(this, 0x1C) != 0
         && ped_is_playing_hand_signal(ped) == 0
-        && tm_get_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 4).is_null()
+        && TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(4).is_none()
     {
         let r = general_random_int_in_range(0, 0xC8);
         let task = if r > 0x32 && r < 0x38 {
@@ -343,7 +341,7 @@ pub fn gang_hassle_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u
             None
         };
         if let Some(t) = task {
-            tm_set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+            TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
         }
     }
     match rd::<i32>(this, 0x10) {
@@ -762,7 +760,7 @@ pub fn partner_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
             true
         } else {
             let tm = rd::<GPtr<u8>>(partner, 0x47C).byte_add(4);
-            let t = tm_find_active_task_by_type(tm, (rd::<i32>(this, 0x34) as u32) as i32);
+            let t = GPtr::<u8>::from(TaskManager::from(tm).find_active_task_by_type((rd::<i32>(this, 0x34) as u32) as i32));
             t.is_null() || rd::<GPtr<u8>>(t, 0x38) != ped || rd::<u8>(this, 0x5C) != 0
         }
     };

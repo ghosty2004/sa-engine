@@ -17,7 +17,6 @@ use sa_core::bindings::ped_is_alive;
 use sa_core::bindings::tm_get_simplest_active_task;
 use sa_core::bindings::vector_difference;
 use sa_core::bindings::vector_dot_product;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::vector_magnitude_sqr;
 use crate::bindings::approx_equal;
 use crate::bindings::walk_into_ped_ctor;
@@ -29,6 +28,7 @@ orig! {
 
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
+use crate::views::EventGroup;
 
 /// `FUN_00606580(CPed* ped, int32 enabled)` (thiscall, `ret 8`; `this` unused). Nothing when `enabled` is 0, the ped
 /// lacks flag +0x1C bit 0, its simplest active task is no go-to task, or the go-to move state is 1. `target` = that
@@ -125,7 +125,7 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: GPtr<u8>, enabled: u32) 
     let mut ev = [0u32; 0x10];
     let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     walk_into_ped_ctor(ev_p, closest, target, ms);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ev_p, 0);
+    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0);
     walk_into_ped_dtor(ev_p);
 }
 

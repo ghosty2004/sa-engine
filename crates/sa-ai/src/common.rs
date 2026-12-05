@@ -34,7 +34,6 @@ pub use sa_stream::bindings::ped_is_player;
 pub use sa_stream::bindings::rand;
 pub use sa_world::bindings::add_animation as anim_add_animation;
 pub use sa_world::bindings::add_message_q as messages_add_message_q;
-pub use sa_world::bindings::event_group_add;
 pub use sa_world::bindings::event_new;
 pub use sa_world::bindings::intel_get_task_duck;
 pub use sa_world::bindings::kob_dtor as event_knock_off_bike_dtor_o;

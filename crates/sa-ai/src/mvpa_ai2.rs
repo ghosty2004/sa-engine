@@ -32,7 +32,6 @@ use sa_world::bindings::look_about_ctor;
 use sa_world::bindings::stand_still_ctor;
 use crate::bindings::task_simple_ctor;
 use crate::bindings::task_simple_dtor;
-use sa_world::bindings::tm_find_active_task_by_type as task_manager_find_active_task_by_type;
 use sa_world::bindings::vector_magnitude_sqr as vector_magnitude;
 use sa_world::bindings::vector_sub;
 use crate::bindings::bbox_planes_uncached;
@@ -72,6 +71,7 @@ use sa_core::field::gx as cf;
 use sa_core::field::ptr_of as local;
 
 use sa_world::world::common::entity_pos as pos;
+use crate::views::TaskManager;
 
 /// The f32 an `fstp dword` stores of an ST0 result.
 fn st0_f32(v: f64) -> f32 {
@@ -314,7 +314,7 @@ pub fn car_drive_process_bopping(this: GPtr<u8>, ped: GPtr<u8>, flag: u32) {
         return;
     }
     let tm = rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
-    if !task_manager_find_active_task_by_type(tm, 0x338).is_null() {
+    if TaskManager::from(tm).find_active_task_by_type(0x338).is_some() {
         return;
     }
     let veh = rd::<GPtr<u8>>(ped, 0x58C);

@@ -35,7 +35,6 @@ use sa_core::bindings::ped_is_alive;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::compute_target_door_to_exit;
 use sa_world::bindings::enter_car_dtor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor;
 use sa_world::bindings::event_group_event_dtor;
 use sa_world::bindings::event_leader_entered_car_as_driver_ctor;
@@ -135,6 +134,7 @@ fn lu(t: GPtr<u8>) -> u32 {
 }
 use sa_core::field::gf as kf;
 use sa_world::world::cworld::in_vehicle;
+use crate::views::EventGroup;
 fn sub(t: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
     create_sub_task_o(t, ty, ped)
 }
@@ -463,7 +463,7 @@ fn finished_side_effects(this: GPtr<u8>, ped: GPtr<u8>) {
         let mut local = [0u32; 16];
         let lp = GPtr::from_raw(local.as_mut_ptr()).cast::<u8>();
         event_cop_car_being_stolen_ctor(lp, ped, veh(this));
-        event_group_add(get_event_global_group(), lp, 0);
+        EventGroup::from(get_event_global_group()).add(lp.into(), 0);
         event_cop_car_being_stolen_dtor(lp);
     }
     if !in_vehicle(ped) && driver_no_quit(this) {
@@ -507,7 +507,7 @@ fn drag_driver_out(this: GPtr<u8>, ped: GPtr<u8>, alive_long: impl FnOnce(GPtr<u
     let lp = GPtr::from_raw(local.as_mut_ptr()).cast::<u8>();
     event_dragged_out_car_ctor(lp, v, ped, 1);
     let drv = rd::<GPtr<u8>>(veh(this), 0x460);
-    event_group_add(rd::<GPtr<u8>>(drv, 0x47C).byte_add(0x68), lp, 1);
+    EventGroup::from(rd::<GPtr<u8>>(drv, 0x47C).byte_add(0x68)).add(lp.into(), 1);
     let drv = rd::<GPtr<u8>>(veh(this), 0x460);
     let long = alive_long(drv);
     let t = task_new(0x34);
@@ -612,7 +612,7 @@ fn drag_event(this: GPtr<u8>, ped: GPtr<u8>) {
     let mut local = [0u32; 16];
     let lp = GPtr::from_raw(local.as_mut_ptr()).cast::<u8>();
     event_dragged_out_car_ctor(lp, v, ped, u32::from(rd::<GPtr<u8>>(v, 0x460) == j));
-    event_group_add(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x40), 0x47C).byte_add(0x68), lp, 1);
+    EventGroup::from(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x40), 0x47C).byte_add(0x68)).add(lp.into(), 1);
     let j = rd::<GPtr<u8>>(this, 0x40);
     if rd::<GPtr<u8>>(veh(this), 0x460) == j {
         leader_event(j, 0x14, event_leader_exited_car_ctor);

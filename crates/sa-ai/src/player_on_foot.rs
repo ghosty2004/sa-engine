@@ -83,13 +83,11 @@ use sa_world::bindings::surface_cant_sprint_on;
 use sa_core::bindings::clump_get_first_association;
 use sa_core::bindings::general_get_radian_angle_between_points;
 use sa_core::bindings::general_limit_radian_angle;
-use sa_core::bindings::tm_get_task_secondary;
 use sa_world::bindings::clear_cross_hair as weapon_effects_clear_cross_hair;
 use sa_world::bindings::game_logic_allowed_direction as game_logic_is_player_allowed_to_go_in_this_direction;
 use sa_world::bindings::pad_get_ped_walk_left_right;
 use sa_world::bindings::pad_get_ped_walk_up_down;
 use sa_world::bindings::pad_get_touched_time_delta;
-use sa_world::bindings::tm_set_task;
 use crate::bindings::intel_set_task_duck_secondary;
 orig! {
     /// `CTaskSimplePlayerOnFoot::PlayerControlDucked(CPlayerPed*)` (0x687F30, `ret 4`)
@@ -196,17 +194,17 @@ pub fn on_foot_make_abortable(_this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPt
         r = 1;
     } else if prio == 1 {
         let tm = task_manager(ped);
-        if tm_get_task_secondary(tm, 0).is_null() {
+        if TaskManager::from(tm).get_task_secondary(0).is_none() {
             r = 1;
         } else if !ev.is_null() && v_event_priority(ev) < 0x3D {
             return 0;
         } else if !ev.is_null() && v_event_type(ev) == 9 {
-            if v_task_type(tm_get_task_secondary(tm, 0)) == 0x3FA || rd::<u8>(ev, 0x25) & 2 != 0 {
-                v_task_make_abortable(tm_get_task_secondary(tm, 0), ped, 1, ev);
+            if v_task_type(GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0))) == 0x3FA || rd::<u8>(ev, 0x25) & 2 != 0 {
+                v_task_make_abortable(GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0)), ped, 1, ev);
             }
             r = 1;
         } else {
-            let s = tm_get_task_secondary(tm, 0);
+            let s = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0));
             if s.is_null() {
                 r = 1;
             } else {
@@ -358,7 +356,7 @@ pub fn on_foot_player_control_zelda(this: GPtr<u8>, ped: GPtr<u8>, no_jump_duck:
             if !t.is_null() {
                 t = complex_jump_ctor(t, 0);
             }
-            tm_set_task(tm, t, 3, 0);
+            TaskManager::from(tm).set_task(t.into(), 3, 0);
         }
     }
     on_foot_play_idle_animations(this, ped);
@@ -516,7 +514,7 @@ use sa_world::world::common::entity_pos;
        route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "FSIN/FCOS/FSQRT/FPATAN of the duck move direction; argument slot overwritten (see doc)")]
 pub fn on_foot_player_control_ducked_port(_this: GPtr<u8>, ped: GPtr<u8>) {
-    let duck = tm_get_task_secondary(task_manager(ped), 1);
+    let duck = GPtr::<u8>::from(TaskManager::from(task_manager(ped)).get_task_secondary(1));
     if duck.is_null() {
         return;
     }
@@ -943,7 +941,6 @@ use sa_world::bindings::damage_calc_dtor;
 use sa_world::bindings::event_damage_affects_ped;
 use sa_world::bindings::event_damage_ctor;
 use sa_world::bindings::event_damage_dtor;
-use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_group_event_ctor;
 use sa_world::bindings::event_group_event_dtor;
 use sa_world::bindings::event_gun_aimed_at_ctor;
@@ -967,7 +964,6 @@ use sa_world::bindings::report_crime as crime_report_crime;
 use sa_world::bindings::task_use_goggles_ctor as use_goggles_ctor;
 use crate::bindings::ik_get_look_at_entity;
 use crate::bindings::weapon_fire;
-use sa_core::bindings::tm_set_task_secondary;
 use sa_world::bindings::aim_weapon_left_right as pad_aim_weapon_left_right;
 use sa_world::bindings::aim_weapon_up_down as pad_aim_weapon_up_down;
 use sa_world::bindings::does_target_have_to_be_broken_call as player_does_target_have_to_be_broken;
@@ -979,6 +975,7 @@ use crate::bindings::use_gun_ctor;
 use crate::bindings::use_gun_control_gun;
 use crate::bindings::use_gun_require_pistol_whip;
 use crate::bindings::throw_projectile_ctor;
+use crate::views::{EventGroup, TaskManager};
 orig! {
     /// `CPlayerPed::PlayerHasJustAttackedSomeone()` (0x60D5A0)
     fn player_has_just_attacked_someone(p: GPtr<u8>) = thiscall 0x60D5A0 => unported;
@@ -1033,7 +1030,7 @@ const S_PROC_PLYR_WEAPON: u32 = 0x870910;
 const IK_CHAIN_MAN: usize = 0xC15448;
 
 fn tm_secondary(ped: GPtr<u8>, i: u32) -> GPtr<u8> {
-    tm_get_task_secondary(task_manager(ped), i as i32)
+    GPtr::<u8>::from(TaskManager::from(task_manager(ped)).get_task_secondary(i as i32))
 }
 fn is_ped(e: GPtr<u8>) -> bool {
     rd::<u8>(e, 0x36) & 7 == 3
@@ -1061,7 +1058,7 @@ fn ppw_use_gun(ped: GPtr<u8>, cmd: u32) -> bool {
     if tm_secondary(ped, 0).is_null() {
         let t = task_new(0x3C);
         let t = if t.is_null() { t } else { use_gun_ctor(t, rd::<GPtr<u8>>(ped, 0x71C), 0, 0, 0, cmd, 1, 0) };
-        tm_set_task_secondary(task_manager(ped), t, 0);
+        TaskManager::from(task_manager(ped)).set_task_secondary(t.into(), 0);
         return true;
     }
     if v_task_type(tm_secondary(ped, 0)) != 0x3F9 {
@@ -1187,7 +1184,7 @@ fn ppw_start_fight(ped: GPtr<u8>, bl: u8, s20: u8) {
     if tm_secondary(ped, 0).is_null() {
         let t = task_new(0x28);
         let t = if t.is_null() { t } else { fight_ctor(t, rd::<GPtr<u8>>(ped, 0x71C), bl as i8 as i32 as u32, 2000) };
-        tm_set_task_secondary(task_manager(ped), t, 0);
+        TaskManager::from(task_manager(ped)).set_task_secondary(t.into(), 0);
     } else if !intel_get_task_fighting(intel(ped)).is_null() {
         fight_control_fight(tm_secondary(ped, 0), rd::<GPtr<u8>>(ped, 0x71C), u32::from(s20));
     }
@@ -1216,7 +1213,7 @@ fn ppw_fight_task(ped: GPtr<u8>, pad: GPtr<u8>) {
 fn ppw_stealth_kill(ped: GPtr<u8>, wi: GPtr<u8>, victim: GPtr<u8>) {
     let t = task_new(0x20);
     let t = if t.is_null() { t } else { stealth_kill_ctor(t, 1, victim, rd::<u32>(wi, 0x1C)) };
-    tm_set_task(task_manager(ped), t, 3, 0);
+    TaskManager::from(task_manager(ped)).set_task(t.into(), 3, 0);
     let mut calc = [0u32; 9];
     let mut ev = [0u32; 0x11];
     let calc_p: GPtr<u8> = GPtr::from_raw(calc.as_mut_ptr()).cast();
@@ -1226,7 +1223,7 @@ fn ppw_stealth_kill(ped: GPtr<u8>, wi: GPtr<u8>, victim: GPtr<u8>) {
     event_damage_ctor(ev_p, ped, g::<u32>(TIMER_TIME_MS).read(), rd::<u32>(weapon_slot(ped), 0), 3, 0, 0, flags);
     if event_damage_affects_ped(ev_p, victim) != 0 {
         damage_calc_compute_damage_response(calc_p, victim, ev_p.byte_add(0x38), 0);
-        event_group_add(intel(victim).byte_add(0x68), ev_p, 0);
+        EventGroup::from(intel(victim).byte_add(0x68)).add(ev_p.into(), 0);
         crime_report_crime(0x12, victim, ped);
         ped_weapon_audio_add_audio_event(ped.byte_add(0x394), 0x9C);
     }
@@ -1279,7 +1276,7 @@ fn ppw_gun(ped: GPtr<u8>, pad: GPtr<u8>, wi: GPtr<u8>) {
             if tm_secondary(ped, 0).is_null() && pad_weapon_just_down(pad, ped) as u8 != 0 {
                 let t = task_new(0x24);
                 let t = if t.is_null() { t } else { throw_projectile_ctor(t, GPtr::NULL, 0, 0, 0) };
-                tm_set_task_secondary(task_manager(ped), t, 0);
+                TaskManager::from(task_manager(ped)).set_task_secondary(t.into(), 0);
                 return;
             }
             if !tm_secondary(ped, 0).is_null() && v_task_type(tm_secondary(ped, 0)) != 0x3FA {
@@ -1325,7 +1322,7 @@ fn ppw_use(ped: GPtr<u8>, pad: GPtr<u8>) {
     } else if ty > 0x2B && ty <= 0x2D && rd::<u32>(intel(ped), 0x10) == 0 {
         let t = task_new(0xC);
         let t = if t.is_null() { t } else { use_goggles_ctor(t) };
-        tm_set_task(task_manager(ped), t, 3, 0);
+        TaskManager::from(task_manager(ped)).set_task(t.into(), 3, 0);
         wr::<u8>(player_data(ped), 0x85, 1);
     }
 }
@@ -1445,7 +1442,7 @@ fn ppw_aim(this: GPtr<u8>, ped: GPtr<u8>, pad: GPtr<u8>, wi: GPtr<u8>) {
                     let mut ev = [0u32; 0x10];
                     let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
                     event_gun_aimed_at_ctor(ev_p, ped);
-                    event_group_add(intel(victim).byte_add(0x68), ev_p, 0);
+                    EventGroup::from(intel(victim).byte_add(0x68)).add(ev_p.into(), 0);
                     event_gun_aimed_at_dtor(ev_p);
                 }
             }
@@ -1503,7 +1500,7 @@ fn ppw_use_gun_aim(ped: GPtr<u8>) {
     if tm_secondary(ped, 0).is_null() {
         let t = task_new(0x3C);
         let t = if t.is_null() { t } else { use_gun_ctor(t, rd::<GPtr<u8>>(ped, 0x71C), 0, 0, 0, 1, 1, 0) };
-        tm_set_task_secondary(task_manager(ped), t, 0);
+        TaskManager::from(task_manager(ped)).set_task_secondary(t.into(), 0);
     } else if !intel_get_task_use_gun(intel(ped)).is_null() {
         use_gun_control_gun(tm_secondary(ped, 0), ped, rd::<GPtr<u8>>(ped, 0x71C), 1);
     }
