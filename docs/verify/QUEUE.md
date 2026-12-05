@@ -35,6 +35,8 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-c2-r | 2 | AI, MATH | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
 | frontier2-c24 | 3 | RENDER | d2a69cfa | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | frontier2-c27 | 1 | RW | 315e3940 | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
+| frontier2-data-1 | 20 | AI, RW, UNK-game | db4658ed | worktree-agent-a68b96ec4c15e8b53 | 20 | 0 | 0 | 0 | 0 | L2 20 |
+| frontier2-data-2 | 21 | AI, RENDER, SCRIPT, UNK-game, WORLD | db4658ed | worktree-agent-a68b96ec4c15e8b53 | 21 | 0 | 0 | 0 | 0 | L3-only 21 |
 | intro-ai-1 | 1 | AI | 0657df0a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | intro2-1-r | 4 | RW | db7aa84f | master | 4 | 0 | 0 | 0 | 0 | L2 4 |
 | intro3-11-r | 1 | WORLD | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -601,6 +603,75 @@ SA_UNVERIFIED=frontier2-c27 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-c27 
 | address | name | status | route | hazards |
 |---|---|---|---|---|
 | 0x7C8060 | `(missed by ghidra: cat7-call)` | written | L2 | heap-writes,stack-residue |
+
+## frontier2-data-1
+
+20 hooks in sa-ai, sa-rwcore; hazards: heap-writes (12), x87-transcendental (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-data-1 $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-data-1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-data-1 $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag frontier2-data-1
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x61FD10 | `(missed by ghidra: data-fnptr-table-unreferenced)` | written | L2 | heap-writes |
+| 0x61FF30 | `(missed by ghidra: data-fnptr-table-unreferenced)` | written | L2 | heap-writes |
+| 0x620480 | `(missed by ghidra: data-code-immediate)` | written | L2 | heap-writes |
+| 0x621BE0 | `(missed by ghidra: data-code-immediate)` | written | L2 | heap-writes |
+| 0x631D60 | `(missed by ghidra: data-fnptr-table-unreferenced)` | written | L2 | heap-writes |
+| 0x658990 | `CTaskSimpleGiveCPR::FinishGiveCPRAnimCB` | written | L2 | heap-writes |
+| 0x675DD0 | `(missed by ghidra: data-code-immediate)` | written | L2 | heap-writes |
+| 0x761170 | `_rxD3D9VertexShaderDefaultLightingCallBack` | written | L2 | heap-writes,x87-transcendental |
+| 0x7CF940 | `_rtPNGMalloc` | written | L2 | heap-writes |
+| 0x7CF960 | `_rtPNGFree` | written | L2 | heap-writes |
+| 0x7F3490 | `(missed by ghidra: data-code-immediate)` | written | L2 | heap-writes |
+| 0x7F34B0 | `(missed by ghidra: data-code-immediate)` | written | L2 | heap-writes |
+| 0x800960 | `FUN_00800960` | written | L2 | none |
+| 0x800990 | `FUN_00800990` | written | L2 | none |
+| 0x8009D0 | `FUN_008009d0` | written | L2 | none |
+| 0x800A10 | `FUN_00800a10` | written | L2 | none |
+| 0x800A40 | `FUN_00800a40` | written | L2 | none |
+| 0x800B00 | `FUN_00800b00` | written | L2 | none |
+| 0x800B30 | `FUN_00800b30` | written | L2 | none |
+| 0x800B70 | `FUN_00800b70` | written | L2 | none |
+
+## frontier2-data-2
+
+21 hooks in sa-ai, sa-core; hazards: heap-writes (21); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-data-2 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-data-2 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-data-2 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-data-2
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x4B2950 | `FUN_004b2950` | written | L3-only | heap-writes |
+| 0x4B29A0 | `CInformGroupEvent::Destructor` | written | L3-only | heap-writes |
+| 0x6F9E60 | `(missed by ghidra: data-code-immediate)` | written | L3-only | heap-writes |
+| 0x856040 | `__dtor_CTempColModels__ms_colModelCutObj` | written | L3-only | heap-writes |
+| 0x856170 | `__dtor_CTheScripts__ScriptSprites` | written | L3-only | heap-writes |
+| 0x856190 | `__dtor_CTheScripts__IntroTextLines` | written | L3-only | heap-writes |
+| 0x8561B0 | `__dtor_CTheScripts__IntroRectangles` | written | L3-only | heap-writes |
+| 0x8561F0 | `__dtor_CInformFriendsEventQueue__ms_informFriendsEvents` | written | L3-only | heap-writes |
+| 0x856210 | `__dtor_CInformGroupEventQueue__ms_informGroupEvents` | written | L3-only | heap-writes |
+| 0x856600 | `__dtor_FurnitureManager_c__g_subGroupStore` | written | L3-only | heap-writes |
+| 0x856620 | `__dtor_g_bae1f8` | written | L3-only | heap-writes |
+| 0x8566A0 | `__dtor_COctTree__ms_octTreePool` | written | L3-only | heap-writes |
+| 0x856720 | `__dtor_CPlantMgr__m_LocTrisTab` | written | L3-only | heap-writes |
+| 0x856740 | `__dtor_CPlantMgr__m_ColEntCacheTab` | written | L3-only | heap-writes |
+| 0x856780 | `__dtor_g_c09860` | written | L3-only | heap-writes |
+| 0x856860 | `__dtor_CPedGroups__ms_groups` | written | L3-only | heap-writes |
+| 0x8568B0 | `__dtor_CPedScriptedTaskRecord__ms_scriptedTasks` | written | L3-only | heap-writes |
+| 0x856900 | `__dtor_CScriptedBrainTaskStore__ms_entries` | written | L3-only | heap-writes |
+| 0x856920 | `__dtor_CTaskSequences__ms_taskSequence` | written | L3-only | heap-writes |
+| 0x856A90 | `__dtor_CScripted2dEffects__ms_userLists` | written | L3-only | heap-writes |
+| 0x856AB0 | `__dtor_CScripted2dEffects__ms_effectPairs` | written | L3-only | heap-writes |
 
 ## intro-ai-1
 
