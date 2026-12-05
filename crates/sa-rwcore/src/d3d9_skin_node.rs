@@ -142,7 +142,7 @@ fn use_res_entry(e: GPtr<u8>) {
 /// `_rpD3D9IndexRangeMinMax(indices, count, &numVertices, &minVertex)` (0x756710, cdecl): over `count` u16 indices
 /// the minimum and `max - min + 1`; both 0 for an empty list.
 #[hook(addr = 0x756710, conv = cdecl, name = "FUN_00756710", expect = "57 8B 7C 24 0C 85 FF 74 36 56",
-       unverified = "std10-skin-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn index_range(indices: GPtr<u8>, n: u32, num_out: GPtr<u32>, min_out: GPtr<u32>) {
     if n == 0 {
         num_out.write(0);
@@ -166,7 +166,7 @@ pub fn index_range(indices: GPtr<u8>, n: u32, num_out: GPtr<u32>, min_out: GPtr<
 /// `_rpD3D9SortTriangles(indices, count)` (0x756770, cdecl): `qsort` of the `count / 3` triangles (6 bytes each)
 /// with the triangle comparator 0x7567A0.
 #[hook(addr = 0x756770, conv = cdecl, name = "FUN_00756770", expect = "B8 AB AA AA AA 68 A0 67 75 00",
-       unverified = "std10-skin-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn sort_triangles(indices: GPtr<u8>, n: u32) {
     qsort(indices, n / 3, 6, TRIANGLE_COMPARE);
 }
@@ -196,7 +196,7 @@ fn primitive_count(prim: u32, n: u32) -> u32 {
 /// coordinate set (0x10 << i), less the geometry flags already in a non-managed stream 0. Returns the entry (NULL when
 /// the allocation fails: the original then dereferences it, not reproduced here: the caller never sees NULL).
 #[hook(addr = 0x7C8D60, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "83 EC 10 53 55 56 8B 74 24 2C",
-       unverified = "std10-skin-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the original does not check the entry allocation; the port returns NULL like _rxD3D9Instance")]
 pub fn skin_instance_meshes(atomic: GPtr<u8>, owner: GPtr<u8>, entry_ref: GPtr<u32>, mesh: GPtr<u8>) -> GPtr<u8> {
     let num_meshes = u32::from(rd::<u16>(mesh, 4));
@@ -332,7 +332,7 @@ fn stream_for(usage: u32, bit: u32, last: u32) -> u32 {
 /// dynamic lock flag, or `RwD3D9DynamicVertexBufferCreate`. Base indices: with one stream `offset / stride + minVert`
 /// and no offsets, else the minimum vertex. Returns 0 when a buffer cannot be created.
 #[hook(addr = 0x7C9680, conv = cdecl, name = "FUN_007c9680", expect = "81 EC AC 00 00 00 53 55 56 57",
-       unverified = "std10-skin-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn skin_geometry_instance(atomic: GPtr<u8>, header: GPtr<u8>, has_hierarchy: u32) -> u32 {
     let caps = p8(GPtr::<u8>::addr(GPtr::from_addr(get_caps() as usize)) as u32);
     let geo = p8(rd::<u32>(atomic, 0x18));
@@ -575,7 +575,7 @@ pub(crate) fn find_element(els: GPtr<u8>, usage: u8, index: u8) -> GPtr<u8> {
 /// used-bone list), normals (4), tangents (usage 0x10000 with 0xFF2), texture coordinates (0x10 << i) and prelit
 /// colours (8, per mesh: the material's vertex alpha) are written; the locked streams are unlocked.
 #[hook(addr = 0x7C90D0, conv = cdecl, name = "FUN_007c90d0", expect = "55 8B EC 83 E4 F8 81 EC BC 01",
-       unverified = "std10-skin-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the element buffer is larger than the original's 18 entries (GetDeclaration never writes more here)")]
 pub fn skin_reinstance(atomic: GPtr<u8>, header: GPtr<u8>, hierarchy: GPtr<u8>, flags_in: u32) {
     let mut flags = flags_in;
@@ -733,7 +733,7 @@ fn row_normalised(m: GPtr<u8>, off: isize) -> bool {
 /// orthonormal with a row not of unit length), then the render callback (`cbs` +0) with type 1. The original keeps the
 /// LIGHTING value in its atomic argument slot (not reproduced).
 #[hook(addr = 0x7C85B0, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "83 EC 08 53 8B 5C 24 10 56 57",
-       unverified = "std10-skin-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn skin_render_software(cbs: GPtr<u8>, entry: GPtr<u8>, atomic: GPtr<u8>, flags: u32) {
     let light_cb = rd::<u32>(cbs, 4);
     if light_cb != 0 {
@@ -766,7 +766,7 @@ pub fn skin_render_software(cbs: GPtr<u8>, entry: GPtr<u8>, atomic: GPtr<u8>, fl
 /// data. The atomic's interpolator dirty bit (+0x4C bit 0) is cleared; render through the vertex-shader step (hardware
 /// skin) or `skin_render_software`. Returns 1.
 #[hook(addr = 0x7C7B90, conv = cdecl, name = "_rpD3D9SkinAllInOneNode", expect = "83 EC 20 8B 54 24 28 8B 44 24",
-       unverified = "std10-skin-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       unverified = "std10-skin-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the original keeps the morph target's vertex / normal pointers in its argument slots (locals here)")]
 pub fn skin_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
     let cbs = p8(rd::<u32>(node, 0x14));

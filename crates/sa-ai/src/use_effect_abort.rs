@@ -32,7 +32,7 @@ use crate::bindings::car_drive_dtor_63ca40 as car_drive_dtor;
 /// vtable 0x86E9DC (`CTaskComplexDriveToPoint`'s base, reached from its destructor 0x643280): the vtable stored,
 /// then the tail jump into `CTaskComplexCarDrive`'s destructor (0x63CA40).
 #[hook(addr = 0x63CE70, conv = thiscall, name = "FUN_0063ce70", expect = "C7 01 DC E9 86 00 E9",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "reached when the intro's police car drive task ends")]
 pub fn car_drive_subclass_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x0086_E9DC);
@@ -51,7 +51,7 @@ use sa_world::world::common::entity_pos;
 /// ped (+0x14) is set: `v = victimPos - subTask+0x10` with z = 0; `|v| < 2.25` and the victim's +0x534 == 1 -> +0x20
 /// = 1. Returns 1.
 #[hook(addr = 0x6322F0, conv = thiscall, name = "CTaskComplexUseEffect::MakeAbortable", expect = "8B 54 24 08 83 EC 0C",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "intro")]
+       route = "L2", hazards = "heap-writes", recs = "intro")]
 pub fn use_effect_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: u32, event: GPtr<u8>) -> u8 {
     if v_make_abortable(rd::<GPtr<u8>>(this, 8), ped, prio, event) == 0 {
         return 0;

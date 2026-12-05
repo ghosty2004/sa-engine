@@ -129,7 +129,7 @@ struct Fc {
 /// multiplier +0x38; no wind for mission vehicles, +0x4A4 == 2); the centre of mass +0xA4 is turned into world
 /// orientation. Then the model's block and the resistance tail; models above 8 run only the tail.
 #[hook(addr = 0x6D85F0, conv = thiscall, name = "CVehicle::FlyingControl", this = "CVehicle", expect = "90 E9 F2 B6 D2 FF 53 55 56",
-       unverified = "frontier2-b14", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "entry `nop; jmp 0x403CE8` (the frame's sub esp, 0x250 in a protection fragment); _CIpow / _CIasin / _CIacos through orig::x87_*; FPATAN / FCOS / FSIN / FSQRT via X87; ftol of the stall time")]
 pub fn vehicle_flying_control(this: GPtr<u8>, model: u32, skid: f32, ud: f32, lr: f32, accel: f32) {
     let fh = rd::<GPtr<u8>>(this, 0x388);

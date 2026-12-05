@@ -55,7 +55,7 @@ const NO_HEADING: u32 = 0xC61C_3FF6;
 /// burns within 200 m of the camera (below 250: the `fire_car` system, the on-fire event, and the blow-up after five
 /// seconds). Then the physics, `ProcessBoatControl`, the Skimmer's (or the flying-boats cheat's) flight and the anchor.
 #[hook(addr = 0x6F1770, conv = thiscall, name = "CBoat::ProcessControl", this = "CBoat", expect = "64 A1 00 00 00 00 6A FF 68 38 89 84 00",
-       unverified = "frontier2-b15", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FSQRT of the player distance, FPATAN of the anchor heading; rand at_site 0x6F1849; the on-fire event lives on the Rust stack; the SEH frame is not reproduced; ProcessBoatControl's bool dwords carry stack garbage above their low byte in the original")]
 pub fn boat_process_control(this: GPtr<u8>) {
     audio_service(this.byte_add(0x138));

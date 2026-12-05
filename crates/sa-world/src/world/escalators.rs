@@ -137,7 +137,7 @@ pub fn init() {
 /// sphere (+0x90) centre `(start + end) / 2`, radius the distance to start; +0xA4 = entity, whose
 /// `RegisterReference(&+0xA4)` is called (on a null entity as well).
 #[hook(addr = 0x717970, conv = thiscall, name = "CEscalator::AddThisOne", this = "CEscalator",
-       expect = "83 EC 24 8B 44 24 28 53", unverified = "frontier2-a19", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 24 8B 44 24 28 53", route = "L2", hazards = "heap-writes",
        note = "IPL / script escalators (CEscalators::AddOne)")]
 #[allow(clippy::too_many_arguments)]
 pub fn escalator_add_this_one(this: GPtr<u8>, start: GPtr<u8>, bottom: GPtr<u8>, top: GPtr<u8>, end: GPtr<u8>,
@@ -231,7 +231,7 @@ fn step_direction(this: GPtr<u8>, from: isize, to: isize) -> ([f32; 3], [f32; 3]
 /// offsets stay extended, the y / z ones are rounded to floats first, as the bytes. Beyond the radius + 23 the
 /// escalator switches off.
 #[hook(addr = 0x717D30, conv = thiscall, name = "CEscalator::Update", this = "CEscalator",
-       expect = "6A FF 64 A1 00 00 00 00", unverified = "frontier2-a29", route = "L2", hazards = "heap-writes",
+       expect = "6A FF 64 A1 00 00 00 00", route = "L2", hazards = "heap-writes",
        note = "creates / moves the step objects (object pool, world sectors)")]
 pub fn escalator_update(this: GPtr<u8>) {
     let slot = |i: i32| this.byte_add(0xA8 + 4 * i as isize).cast::<GPtr<u8>>();

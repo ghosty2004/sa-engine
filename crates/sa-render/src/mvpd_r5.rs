@@ -106,7 +106,7 @@ pub(crate) fn buffer_sprite(xs: &[f32; 4], ys: &[f32; 4], pz: f32, r: u32, gg: u
 /// (height); otherwise the buffered sprite as `RenderBufferedOneXLUSprite_Rotate_Dimension`'s.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x70E780, conv = cdecl, name = "CSprite::RenderBufferedOneXLUSprite_Rotate_Aspect", expect = "83 EC 28 D9 44 24 54",
-       unverified = "frontier2-c20", route = "L2", hazards = "x87-transcendental,stack-residue",
+       route = "L2", hazards = "x87-transcendental,stack-residue",
        note = "FSIN/FCOS; temporaries written into its own argument slots (angle, w, the w slot's byte 2)")]
 pub fn render_buffered_one_xlu_sprite_rotate_aspect(px: u32, py: u32, pz: u32, w: u32, h: u32, r: u32, gg: u32, b: u32, intensity: u32, recip_z: u32, angle: u32, alpha: u32) {
     let (px, py, w, h) = (f32::from_bits(px), f32::from_bits(py), f32::from_bits(w), f32::from_bits(h));
@@ -169,7 +169,7 @@ orig! {
 /// +0x1A) whose box, transformed by the entity matrix (allocated when missing), touches the 100-unit
 /// sphere around `center` gets `_AddLocTris(…, first, last)`. Returns true.
 #[hook(addr = 0x5DCD80, conv = cdecl, name = "CPlantMgr::_ProcessEntryCollisionDataSections", expect = "83 EC 60 53 56",
-       unverified = "mvpd-render-5", route = "L2", hazards = "heap-writes,ax-al-return",
+       route = "L2", hazards = "heap-writes,ax-al-return",
        recs = "grove-walk", note = "may allocate the entity matrix; bool in AL")]
 pub fn plant_process_entry_collision_data_sections(entry: GPtr<u8>, center: GPtr<u8>, max: u32) -> u8 {
     let e = rd::<GPtr<u8>>(entry, 0);
@@ -229,7 +229,7 @@ fn len2_zyx(v: [X87; 3]) -> X87 {
 /// (`(dA + dB) * 0.5` of the differences to `center`) are all at least 100 away (squared distance
 /// `(z² + y²) + x²` not below 10000) is `Release`d and its slot cleared.
 #[hook(addr = 0x5DBF20, conv = cdecl, name = "CPlantMgr::_ProcessEntryCollisionDataSections_RemoveLocTris", expect = "83 EC 6C 53 8B 5C 24 74",
-       unverified = "mvpd-render-5", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "releases plant loc tris (pool) and sets their flags")]
 pub fn plant_remove_loc_tris_port(entry: GPtr<u8>, center: GPtr<u8>, max: u32, first: i32, last: i32) {
     get_col_model(rd::<GPtr<u8>>(entry, 0));

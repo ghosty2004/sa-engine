@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `GetMillisecondTime` (0x5617C0, CORE): thunk, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x5617C0, conv = cdecl, name = "GetMillisecondTime", expect = "E8 4B 7C 0B 00", unverified = "gen2-core-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5617C0, conv = cdecl, name = "GetMillisecondTime", expect = "E8 4B 7C 0B 00", route = "L2", hazards = "none")]
 pub fn g_get_millisecond_time_5617c0() -> u32 {
     let v1 = c_619410_c0();
     v1

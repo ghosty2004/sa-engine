@@ -75,7 +75,7 @@ use sa_world::world::common::entity_pos as pos_of;
 /// frame): vtable 0x86DF60; when +0x12 is set, `RemoveAnimBlockRef(GetAnimationBlockIndex("attractors"))` and +0x12 =
 /// 0; then `CTaskComplex::~CTaskComplex`.
 #[hook(addr = 0x6314A0, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::Destructor",
-       expect = "6A FF 68 C8 04 84 00", unverified = "attr-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "6A FF 68 C8 04 84 00", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_complex_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86DF60);
     if rd::<u8>(this, 0x12) != 0 {
@@ -89,7 +89,7 @@ pub fn sit_complex_dtor(this: GPtr<u8>) {
 /// priority 2 (immediate) tail-jumps to the sub-task's `MakeAbortable(ped, 2, event)`; otherwise the duration (+0xC) =
 /// 0 and the sub-task's `MakeAbortable(ped, 0, event)` (priority 0, not the caller's), result false.
 #[hook(addr = 0x631510, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::MakeAbortable",
-       expect = "83 7C 24 08 02 75 10", unverified = "attr-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "83 7C 24 08 02 75 10", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_complex_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 {
     if prio == 2 {
         return task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 2, ev);
@@ -103,7 +103,7 @@ pub fn sit_complex_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: 
 /// `CTaskSimpleSitDown(+0x10)` (0x10 bytes), 0xDD a `CTaskSimpleSitIdle(+0xC, +0x10)` (0x20), 0xDE a
 /// `CTaskSimpleStandUp(+0x10)` (0x10, constructor inlined: vtable 0x86DF3C, +9 = 0, +0xC = 0); anything else null.
 #[hook(addr = 0x631550, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::CreateSubTask",
-       expect = "64 A1 00 00 00 00 6A FF", unverified = "attr-1", route = "L2", hazards = "heap-writes",
+       expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn sit_create_sub_task(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
     match ty {
@@ -139,7 +139,7 @@ pub fn sit_create_sub_task(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
 /// `CTaskComplexSitDownThenIdleThenStandUp::Clone()` (0x636390, thiscall): a new 0x14-byte task with the same
 /// duration and flags, +0x12 = 0.
 #[hook(addr = 0x636390, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::Clone",
-       expect = "6A FF 68 5B 0C 84 00", unverified = "attr-1", route = "L2", hazards = "heap-writes",
+       expect = "6A FF 68 5B 0C 84 00", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn sit_complex_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new(0x14);
@@ -163,7 +163,7 @@ pub fn sit_complex_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// `CTaskSimpleStandStill(100, 0, 0, 8.0)`; else a sit idle (instant) or `CreateSubTask(0xDC)`; sit down (0xDC) → a
 /// `CTaskSimpleSitIdle(+0xC, +0x10)`; sit idle (0xDD) → `CreateSubTask(0xDE)`; anything else null.
 #[hook(addr = 0x637DB0, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::CreateNextSubTask",
-       expect = "6A FF 68 9C 10 84 00", unverified = "attr-1", route = "L2", hazards = "heap-writes",
+       expect = "6A FF 68 9C 10 84 00", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn sit_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     let new_sit_idle = |this: GPtr<u8>| {
@@ -192,7 +192,7 @@ pub fn sit_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
 /// without the "attractors" block reference: when the block is loaded, `AddAnimBlockRef` and +0x12 = 1, else
 /// `CStreaming::RequestModel(index + 0x63E7, 8)`. Returns the sub-task.
 #[hook(addr = 0x631730, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::ControlSubTask",
-       expect = "56 8B F1 8A 46 12 84 C0", unverified = "attr-1", route = "L2", hazards = "none",
+       expect = "56 8B F1 8A 46 12 84 C0", route = "L2", hazards = "none",
        recs = "grove-walk")]
 pub fn sit_control_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u8>(this, 0x12) == 0 && rd::<u8>(this, 0x10) != 0 {
@@ -225,7 +225,7 @@ fn blend_with_callback(this: GPtr<u8>, ped: GPtr<u8>, step_anim: u32, seat_anim:
 /// `CTaskSimpleSitDown::StartAnim(CPed*)` (0x6379F0, thiscall, `ret 4`): blends (0x35, 0x134) on a step, else (0,
 /// 0x94), delta 4.0, into +0xC; finish callback 0x631150 with the task (no null check).
 #[hook(addr = 0x6379F0, conv = thiscall, name = "CTaskSimpleSitDown::StartAnim", expect = "56 8B F1 8A 46 08 84 C0",
-       unverified = "attr-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_down_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     blend_with_callback(this, ped, 0x134, 0x94, 0x631150);
 }
@@ -233,7 +233,7 @@ pub fn sit_down_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `CTaskSimpleStandUp::StartAnim(CPed*)` (0x631410, thiscall, `ret 4`): as the sit-down one with (0x35, 0x135) /
 /// (0, 0x95) and callback 0x631400.
 #[hook(addr = 0x631410, conv = thiscall, name = "CTaskSimpleStandUp::StartAnim", expect = "56 8B F1 8A 46 08 84 C0",
-       unverified = "attr-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn stand_up_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     blend_with_callback(this, ped, 0x135, 0x95, 0x631400);
 }
@@ -241,7 +241,7 @@ pub fn stand_up_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `CTaskSimpleSitDown::ProcessPed(CPed*)` (0x639960, thiscall, `ret 4`): true once the anim finished (+9); starts
 /// the anim when there is none.
 #[hook(addr = 0x639960, conv = thiscall, name = "CTaskSimpleSitDown::ProcessPed", expect = "8A 41 09 84 C0 74 05 B0",
-       unverified = "attr-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_down_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 9) != 0 {
         return 1;
@@ -254,7 +254,7 @@ pub fn sit_down_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 
 /// `CTaskSimpleStandUp::ProcessPed(CPed*)` (0x637D60, thiscall, `ret 4`): as the sit-down one.
 #[hook(addr = 0x637D60, conv = thiscall, name = "CTaskSimpleStandUp::ProcessPed", expect = "8A 41 09 84 C0 74 05 B0",
-       unverified = "attr-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn stand_up_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 9) != 0 {
         return 1;
@@ -281,14 +281,14 @@ fn clone_sit_or_stand(this: GPtr<u8>, vtable: u32) -> GPtr<u8> {
 
 /// `CTaskSimpleSitDown::Clone()` (0x636200, thiscall): a new 0x10-byte sit-down task with the same flag.
 #[hook(addr = 0x636200, conv = thiscall, name = "CTaskSimpleSitDown::Clone", expect = "6A FF 68 FB 0B 84 00",
-       unverified = "attr-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn sit_down_clone(this: GPtr<u8>) -> GPtr<u8> {
     clone_sit_or_stand(this, 0x86DEF4)
 }
 
 /// `CTaskSimpleStandUp::Clone()` (0x636310, thiscall): a new 0x10-byte stand-up task with the same flag.
 #[hook(addr = 0x636310, conv = thiscall, name = "CTaskSimpleStandUp::Clone", expect = "6A FF 68 3B 0C 84 00",
-       unverified = "attr-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn stand_up_clone(this: GPtr<u8>) -> GPtr<u8> {
     clone_sit_or_stand(this, 0x86DF3C)
 }
@@ -299,7 +299,7 @@ pub fn stand_up_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// `CTaskSimpleSitIdle::Clone()` (0x636280, thiscall): a new 0x20-byte task with the same flag (+8) and duration
 /// (+0xC), no anim, a cleared timer.
 #[hook(addr = 0x636280, conv = thiscall, name = "CTaskSimpleSitIdle::Clone", expect = "6A FF 68 1B 0C 84 00",
-       unverified = "attr-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn sit_idle_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new(0x20);
     if t.is_null() {
@@ -324,7 +324,7 @@ pub fn sit_idle_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// the ped is looking; true. Otherwise the duration (+0xC) and the timer interval (+0x18) become -1 (the original
 /// overwrites the duration too), the timer starts now; false.
 #[hook(addr = 0x6311E0, conv = thiscall, name = "CTaskSimpleSitIdle::MakeAbortable", expect = "83 7C 24 08 02 56 8B F1",
-       unverified = "attr-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_idle_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, _ev: GPtr<u8>) -> u8 {
     if prio != 2 {
         wr::<i32>(this, 0xC, -1);
@@ -354,7 +354,7 @@ pub fn sit_idle_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, _ev: GP
 /// speed 0.25, blend 750, priority 3. Then, when the timer runs (+0x1C) and is out of time, the look-at is aborted
 /// (750) when looking and the task ends (true).
 #[hook(addr = 0x637A60, conv = thiscall, name = "CTaskSimpleSitIdle::ProcessPed", expect = "83 EC 1C 53 8B D9 8B 43",
-       unverified = "attr-1", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "rand() at 0x637A91, 0x637AD0, 0x637BCF, 0x637C38; GetRandomNumberInRange at 0x637B76")]
 pub fn sit_idle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u32>(this, 0x10) == 0 {

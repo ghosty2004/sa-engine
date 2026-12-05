@@ -35,7 +35,7 @@ fn model_info_ptr(model: i32) -> GPtr<u8> {
 /// 1.0, `CAutomobile::SetupSuspensionLines`, bit 0 of +0x9B8 cleared, +0x494 = 0. Returns `this`. (SEH frame not
 /// reproduced.)
 #[hook(addr = 0x6CE370, conv = thiscall, name = "CQuadBike::Constructor", expect = "6A FF E9 B1 9C D3 FF",
-       this = "CQuadBike", unverified = "frontier2-b3", route = "L2", hazards = "heap-writes")]
+       this = "CQuadBike", route = "L2", hazards = "heap-writes")]
 pub fn quad_bike_constructor(this: GPtr<u8>, mi: i32, created_by: u32) -> GPtr<u8> {
     automobile_ctor(this, mi as u32, created_by, 0);
     wr::<u32>(this, 0, 0x87_1AE8);
@@ -58,7 +58,7 @@ pub fn quad_bike_constructor(this: GPtr<u8>, mi: i32, created_by: u32) -> GPtr<u
 /// (`flying` false): bumpers 5 (+0x678) and 6 (+0x67C), doors 0..5 (+0x688, +0x68C, +0x670, +0x668, +0x674,
 /// +0x66C, interleaved as the original orders them), panels 0 (+0x684) and 1 (+0x680).
 #[hook(addr = 0x6B3E90, conv = thiscall, name = "CAutomobile::SetupDamageAfterLoad", expect = "56 8B F1 8B 86 78 06 00 00",
-       this = "CAutomobile", unverified = "frontier2-b3", route = "L2", hazards = "heap-writes")]
+       this = "CAutomobile", route = "L2", hazards = "heap-writes")]
 pub fn automobile_setup_damage_after_load(this: GPtr<u8>) {
     let has = |o: isize| rd::<u32>(this, o) != 0;
     if has(0x678) {
@@ -88,7 +88,7 @@ pub fn automobile_setup_damage_after_load(this: GPtr<u8>) {
 /// (+0x460) the status becomes 0 for a player and 3 otherwise; without one 5 (wrecked) when the health (+0x4C0) is
 /// below 1.0, else 4 (abandoned); AL = 1. Other statuses: AL = 0.
 #[hook(addr = 0x6A4400, conv = thiscall, name = "CAutomobile::BreakTowLink", expect = "56 8B F1 8B 86 C4 04 00 00",
-       this = "CAutomobile", unverified = "frontier2-b3", route = "L2", hazards = "none")]
+       this = "CAutomobile", route = "L2", hazards = "none")]
 pub fn automobile_break_tow_link(this: GPtr<u8>) -> u8 {
     let link = this.byte_add(0x4C4);
     let tractor: GPtr<u8> = rd(link, 0);
@@ -123,7 +123,7 @@ pub fn automobile_break_tow_link(this: GPtr<u8>) -> u8 {
 /// `CTrain::GetDooorAngleOpenRatioU32(uint32 door)` (0x6F5930, virtual, ST0): the door numbers 8, 9, 10, 11 map to
 /// the doors 3, 5, 2, 4 of `GetDooorAngleOpenRatio(eDoors)` (virtual +0x78, a tail jump); anything else gives 0.0.
 #[hook(addr = 0x6F5930, conv = thiscall, name = "CTrain::GetDooorAngleOpenRatioU32", expect = "8B 44 24 04 D9 05 50 8B 85 00",
-       this = "CTrain", unverified = "frontier2-b3", route = "L2", hazards = "none")]
+       this = "CTrain", route = "L2", hazards = "none")]
 pub fn train_get_door_angle_open_ratio_u32(this: GPtr<u8>, door: u32) -> f64 {
     let d = match door {
         8 => 3,
@@ -142,7 +142,7 @@ pub fn train_get_door_angle_open_ratio_u32(this: GPtr<u8>, door: u32) -> f64 {
 /// pulling 611 and models 485, 583, 606, 607 pulling 606, 607 or 608: the position of the tow hitch frame (+0x698)
 /// when present. Otherwise, with `always`: `(0, -0.5 + min.y, 0.5 - [+0x898])` through the matrix; else false.
 #[hook(addr = 0x6AF250, conv = thiscall, name = "CAutomobile::GetTowBarPos", expect = "66 8B 41 22 83 EC 0C",
-       this = "CAutomobile", unverified = "frontier2-b3", route = "L2", hazards = "none")]
+       this = "CAutomobile", route = "L2", hazards = "none")]
 pub fn automobile_get_tow_bar_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, trailer: GPtr<u8>) -> u8 {
     let model = rd::<i16>(this, 0x22);
     let min_y = || {
@@ -209,7 +209,7 @@ pub fn automobile_get_tow_bar_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tr
 /// shot line is hit: +0x8AC = `(rand() < 0x3FFF) * 0.1 - 0.05`, `BlowUpCar(FindPlayerPed(-1), false)`, +0x9B9 = 0;
 /// AL = 1 when any was hit. The original keeps the rand flag in its `end` argument slot.
 #[hook(addr = 0x6C6890, conv = cdecl, name = "CHeli::TestSniperCollision", expect = "83 EC 18 53 55",
-       unverified = "frontier2-b3", route = "L2", hazards = "heap-writes,stack-residue,x87-transcendental",
+       route = "L2", hazards = "heap-writes,stack-residue,x87-transcendental",
        note = "rand site 0x6C6953; the rand flag goes to its own end argument slot")]
 pub fn heli_test_sniper_collision(start: GPtr<u8>, end: GPtr<u8>) -> u8 {
     let dx = x(rd(end, 0)).fsub_m(rd(start, 0)).to_f32();

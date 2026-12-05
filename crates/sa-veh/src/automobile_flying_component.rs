@@ -65,7 +65,7 @@ use sa_world::world::common::entity_pos as pos_ptr;
 /// added to the world.
 #[hook(addr = 0x6A8580, conv = thiscall, name = "CAutomobile::SpawnFlyingComponent", this = "CAutomobile",
        expect = "6A FF 90 E9 BC DA D5 FF",
-       unverified = "veh4-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "driving",
        note = "entry is `push -1; nop; jmp 0x406044` (the SEH frame setup in a protection fragment, not reproduced); creates a CObject, an RW frame and an atomic clone, adds it to the world")]
 pub fn automobile_spawn_flying_component(this: GPtr<u8>, node: i32, kind: u32) -> GPtr<u8> {

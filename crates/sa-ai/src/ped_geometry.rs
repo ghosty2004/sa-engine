@@ -39,7 +39,7 @@ orig! {
 /// Stack: the original keeps "falling" in the low byte of its own `ped` argument slot (S+4); not
 /// reproduced. Its colpoint and entity outputs are stack locals (zero-initialised here).
 #[hook(addr = 0x5f1cb0, conv = cdecl, name = "CPedGeometryAnalyser::IsInAir", expect = "83 EC 40 53 56",
-       unverified = "mvpi-ai-1", route = "L2", hazards = "stack-residue,uninit-locals", recs = "grove-walk")]
+       route = "L2", hazards = "stack-residue,uninit-locals", recs = "grove-walk")]
 pub fn is_in_air(ped: GPtr<u8>) -> u32 {
     let fl = rd::<u32>(ped, 0x46C);
     if fl & 0x100 != 0 {
@@ -103,7 +103,7 @@ use sa_world::world::common::entity_pos_f as ent_pos;
 /// `n.x*p.x + n.z*p.z + p.y*n.y + d` below 0, else 0. AH holds the FPU status word in the original
 /// (`fnstsw ax`).
 #[hook(addr = 0x5f3880, conv = cdecl, name = "CPedGeometryAnalyser::LiesInsideBoundingBox", expect = "8B 4C 24 0C 8B 41 14",
-       unverified = "mvpi-ai-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn lies_inside_bounding_box(ped: GPtr<u8>, pos: GPtr<f32>, e: GPtr<u8>) -> u8 {
     let ep = ent_pos(e);
     let c = |i: i32| x(pos.wrapping_index(i).read()).fsub_m(ep.wrapping_index(i).read());
@@ -166,7 +166,7 @@ use sa_core::field::ptr_of as fp;
 /// corners in order: |c - p|² below best → best = its f32, out = c. Returns AL = found (EAX's upper bytes
 /// are left from the FPU status / index arithmetic in the original).
 #[hook(addr = 0x5f2c10, conv = cdecl, name = "CPedGeometryAnalyser::ComputeClosestSurfacePoint-rect",
-       expect = "D9 05 3C 3A 86 00", unverified = "mvpj-ai-2", route = "L2", hazards = "x87-transcendental,ax-al-return",
+       expect = "D9 05 3C 3A 86 00", unverified = "mvpj-ai-2-r", route = "L2", hazards = "x87-transcendental,ax-al-return",
        recs = "grove-walk")]
 pub fn compute_closest_surface_point_rect(pos: GPtr<f32>, corners: GPtr<f32>, out: GPtr<f32>) -> u8 {
     let p = |i: i32| pos.wrapping_index(i).read();
@@ -242,7 +242,7 @@ pub fn compute_closest_surface_point_rect(pos: GPtr<f32>, corners: GPtr<f32>, ou
 /// f32(f32(d.y*j) + a.y), h) down to f32(h - 2) must hit with |hit z - h| not above 1, else 3 (this
 /// loop's entity output is not re-zeroed); h = f32(hit z + 0.5). → 4.
 #[hook(addr = 0x5f2f70, conv = cdecl, name = "CPedGeometryAnalyser::IsWanderPathClear", expect = "81 EC 98 00 00 00",
-       unverified = "mvpj-ai-2", route = "L2", hazards = "x87-transcendental", recs = "grove-walk")]
+       route = "L2", hazards = "x87-transcendental", recs = "grove-walk")]
 pub fn is_wander_path_clear(a: GPtr<f32>, b: GPtr<f32>, max_height_diff: f32, max_steps: i32) -> u32 {
     let av = |i: i32| a.wrapping_index(i).read();
     let bv = |i: i32| b.wrapping_index(i).read();
@@ -322,7 +322,7 @@ pub fn is_wander_path_clear(a: GPtr<f32>, b: GPtr<f32>, max_height_diff: f32, ma
 /// EAX's upper bytes are the original's leftovers (`IntersectRay`'s on the miss path, else the FPU status and
 /// the `dist` pointer); not reproduced.
 #[hook(addr = 0x5f5a30, conv = cdecl, name = "CPedGeometryAnalyser::GetIsLineOfSightClear-ped",
-       expect = "90 E9 E0 47 E1 FF", unverified = "mvpj-ai-2", route = "L2", hazards = "x87-transcendental,ax-al-return",
+       expect = "90 E9 E0 47 E1 FF", route = "L2", hazards = "x87-transcendental,ax-al-return",
        recs = "grove-walk")]
 pub fn get_is_line_of_sight_clear_ped(ped: GPtr<u8>, target: GPtr<f32>, e: GPtr<u8>, dist: GPtr<f32>) -> u8 {
     let pp = ent_pos(ped);
@@ -464,7 +464,7 @@ fn clear_target_pass(ped: GPtr<u8>, pp: GPtr<f32>, list: GPtr<GPtr<u8>>, out: GP
 /// `((n.x p.x + n.z p.z) + p.y n.y) + D + radius * [0x858B8C] > 0`; else true.
 #[hook(addr = 0x5F3970, conv = cdecl, name = "CPedGeometryAnalyser::IsEntityBlockingTarget",
        expect = "83 EC 78 56 90 90 E9",
-       unverified = "frontier-1-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "entry jumps into the protection fragment 0x4096F8 (mov esi, [esp+0x80]; jmp back)")]
 pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32) -> u8 {
     let p = entity_pos(entity);
@@ -511,7 +511,7 @@ pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32)
 
 /// entity output in its `ped` argument slot (and the vehicle list pointer in the `target` slot); not reproduced.
 #[hook(addr = 0x5f5d80, conv = cdecl, name = "CPedGeometryAnalyser::ComputeClearTarget", expect = "8B 44 24 08 8B 10 83 EC 44",
-       unverified = "mvpj-ai-2", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
+       unverified = "mvpj-ai-2-r", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "the original overwrites its own argument slots (see doc)")]
 pub fn compute_clear_target(ped: GPtr<u8>, target: GPtr<f32>, out: GPtr<f32>) {
     for i in 0..3 {
@@ -565,7 +565,7 @@ pub fn compute_clear_target(ped: GPtr<u8>, target: GPtr<f32>, out: GPtr<f32>) {
 /// when below 0) * [0x858FB8])` (the side 0..3 the shot comes from; x87 FPATAN, the tail call into `_ftol`).
 #[hook(addr = 0x5F13F0, conv = cdecl, name = "CPedGeometryAnalyser::ComputePedShotSide",
        expect = "8B 54 24 04 8B 42 14",
-       unverified = "frontier-1-2", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "FPATAN modelled (sa_math::x87)")]
 pub fn compute_ped_shot_side(ped: GPtr<u8>, pos: GPtr<u8>) -> i32 {
     let p = entity_pos(ped);
@@ -585,7 +585,7 @@ pub fn compute_ped_shot_side(ped: GPtr<u8>, pos: GPtr<u8>) -> i32 {
 /// FRONTIER-2): the argument slot is replaced by `&physical.m_vecMoveSpeed` (+0x44) and the call tail-jumps into
 /// the vector form (0x5F1E70).
 #[hook(addr = 0x5F3640, conv = cdecl, name = "CPedGeometryAnalyser::ComputePedHitSide-physical", expect = "8B 44 24 08 83 C0 44",
-       unverified = "frontier2-1", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "the original rewrites its caller's argument slot (physical + 0x44); not reproduced")]
 pub fn compute_ped_hit_side_physical(ped: GPtr<u8>, physical: GPtr<u8>) -> i32 {
     crate::bindings::compute_ped_hit_side_pos(ped, physical.byte_add(0x44))

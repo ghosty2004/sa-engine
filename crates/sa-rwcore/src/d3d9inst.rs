@@ -398,7 +398,7 @@ pub fn inst_v3d(ty: u32, dst: u32, src: u32, n: i32, stride: u32) -> u32 {
 /// three s8 components used): each component is `f32(fild(s8) * 1/128)` (exact), then encoded as by
 /// `InstV3d` (no FLOAT3 block-copy case here). Returns the element size of `type`.
 #[hook(addr = 0x7531B0, conv = cdecl, name = "_rpD3D9VertexDeclarationInstV3dComp", expect = "83 EC 0C 53 55 8B 6C 24 18",
-       unverified = "rw5-inst-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes into a locked vertex buffer; reuses its argument slots as temporaries")]
 pub fn inst_v3d_comp(ty: u32, dst: u32, src: u32, n: i32, stride: u32) -> u32 {
     if ty <= 0xE {
@@ -426,7 +426,7 @@ pub fn inst_v3d_comp(ty: u32, dst: u32, src: u32, n: i32, stride: u32) -> u32 {
 /// convert `v = fist(f32(k0*a + k1*b))` (the bytes add in either order per case; x87 addition is
 /// commutative, NaNs end as 0x80000000). Same element layouts as `InstV3d`. Returns the element size.
 #[hook(addr = 0x753B60, conv = cdecl, name = "_rpD3D9VertexDeclarationInstV3dMorph", expect = "51 8B 44 24 08 53 55 56",
-       unverified = "rw5-inst-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes into a locked vertex buffer; overwrites its t argument slot with t*S (not reproduced)")]
 pub fn inst_v3d_morph(ty: u32, dst: u32, a: u32, b: u32, t: f32, n: i32, stride: u32) -> u32 {
     if ty > 0xE {
@@ -559,7 +559,7 @@ pub fn inst_color(dst: u32, src: u32, n: i32, stride: u32) -> u32 {
 /// as `type` (4..=7 only): D3DCOLOR {s2, s1, s0, s3}; UBYTE4 {s0..s3}; SHORT2 u16 {s0, s1}; SHORT4 u16
 /// {s0..s3}. Returns the element size of `type`.
 #[hook(addr = 0x754B40, conv = cdecl, name = "_rpD3D9VertexDeclarationInstIndices", expect = "8B 44 24 0C 55 8B 6C 24 08",
-       unverified = "rw5-inst-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes into a locked vertex buffer")]
 pub fn inst_indices(ty: u32, dst: u32, src: u32, n: i32, stride: u32) -> u32 {
     inst_indices_impl(ty, dst, src, n, stride, |v| v);
@@ -626,7 +626,7 @@ pub fn inst_indices_remap(ty: u32, dst: u32, src: u32, remap: u32, n: i32, strid
 /// 4. Unlock; normalise every tangent with `_rwInvSqrt(f32(y*y + x*x + z*z))` (no zero guard).
 /// 5. `res = InstV3d(...)`, `rwfree(T)`, return `res`.
 #[hook(addr = 0x754E20, conv = cdecl, name = "_rpD3D9VertexDeclarationInstTangent", expect = "83 EC 50 53 55 8B 6C 24 6C",
-       unverified = "rw5-inst-1", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "locks/unlocks the header's index buffer; rwmalloc/rwfree of the tangent array; a failed Lock reads an uninitialised pointer in the original (port: NULL)")]
 pub fn inst_tangent(ty: u32, dst: u32, pos: u32, uv: u32, hdr: u32, stride: u32) -> u32 {
     let nv = r32(hdr + 0x3C);
@@ -765,7 +765,7 @@ fn tangent_triangle(t: u32, pos: u32, uv: u32, a: u32, b: u32, c: u32) {
 /// SIGNED (`movsx`, kept) * 1/65535; UDEC3 the three 10-bit fields; DEC3N the fields sign-extended from
 /// bit 9 * 1/511; other types (0, 0, 0). Every product is `fild; fmul dword; fstp dword`.
 #[hook(addr = 0x7551F0, conv = cdecl, name = "_rpD3D9VertexDeclarationUnInstV3d", expect = "8B 44 24 04 83 EC 08",
-       unverified = "rw5-inst-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "reads a locked vertex buffer, writes an RwV3d")]
 pub fn uninst_v3d(ty: u32, dst: u32, src: u32) {
     let sc = |v: i32, k: u32| X87::from_i32(v).fmul_m(kf(k)).to_f32();
@@ -858,7 +858,7 @@ fn sext10(v: u32) -> i32 {
 /// SHORT4 i16; UBYTE4N (s[0], s[1]) * 1/255; SHORT*N i16 * 1/32767; USHORT*N signed (`movsx`, kept) *
 /// 1/65535; UDEC3 the low two 10-bit fields; DEC3N sign-extended * 1/511; other types (0, 0).
 #[hook(addr = 0x7555E0, conv = cdecl, name = "_rpD3D9VertexDeclarationUnInstV2d", expect = "8B 44 24 04 83 EC 08",
-       unverified = "rw5-inst-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "reads a locked vertex buffer, writes an RwV2d")]
 pub fn uninst_v2d(ty: u32, dst: u32, src: u32) {
     let sc = |v: i32, k: u32| X87::from_i32(v).fmul_m(kf(k)).to_f32();
@@ -948,7 +948,7 @@ fn min_max(v: GPtr<u8>, n: i32, min: GPtr<u8>, max: GPtr<u8>, dims: isize) {
 /// original bug kept, the spec's "i = 1..n-1" is wrong), per axis x, y, z: a value that lowers `min` is
 /// not tested against `max`; NaNs never update.
 #[hook(addr = 0x755830, conv = cdecl, name = "_rpD3D9GetMinMaxValuesV3d", expect = "8B 4C 24 04 8B 54 24 0C",
-       unverified = "rw5-inst-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn get_min_max_values_v3d(v: GPtr<u8>, n: i32, min: GPtr<u8>, max: GPtr<u8>) {
     min_max(v, n, min, max, 3);
 }
@@ -978,7 +978,7 @@ fn lt_or_nan(v: u32, k: u32) -> bool {
 /// DeclTypes (`[0xC9BFEC]` low byte) bit 7 (DEC3N) -> 0xE, else bit 5 (USHORT4N) -> 0xC, else 2; else all
 /// `min.k >= -1` (not NaN): DEC3N -> 0xE, else bit 3 (SHORT4N) -> 0xA, else 2; else 2.
 #[hook(addr = 0x755980, conv = cdecl, name = "_rpD3D9FindFormatV3d", expect = "8B 54 24 08 83 EC 18",
-       unverified = "rw5-inst-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn find_format_v3d(v: GPtr<u8>, n: i32) -> u32 {
     let mut min = [0u32; 3];
     let mut max = [0u32; 3];

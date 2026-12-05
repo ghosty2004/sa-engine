@@ -160,7 +160,7 @@ fn u32_x87(n: u32) -> X87 {
 /// random rotation `(r_b, r_a, r_c) * 0.002` (a, b, c in call order), the creation time (type 0 / 2:
 /// now; 1: as above; others: unchanged), ground z, shatter, size (sizeY), `b` and exists = 1.
 #[hook(addr = 0x71B620, conv = cdecl, name = "CGlass::GeneratePanesForWindow", expect = "90 E9 5F 83 CE FF",
-       unverified = "frontier2-c16", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand() at 0x71B9BB / 0x71B9DB / 0x71BAF5 / 0x71BAFC / 0x71BB31")]
 #[allow(clippy::too_many_arguments)]
 pub fn generate_panes_for_window(ty: u32, px: f32, py: f32, pz: f32, fx: f32, fy: f32, fz: f32, rx: f32, ry: f32, rz: f32,
@@ -605,7 +605,7 @@ fn dot_x87(a: &[f32; 3], b: &[f32; 3]) -> X87 {
 /// right * extR, move speed, corner + fwd * extF / 2 + right * extR / 2 (x87 order of the bytes), 0.1, false,
 /// false, 2, true)`.
 #[hook(addr = 0x71C2B0, conv = cdecl, name = "CGlass::CarWindscreenShatters", expect = "81 EC BC 00 00 00",
-       unverified = "frontier2-c22", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "GeneratePanesForWindow draws rand()")]
 pub fn car_windscreen_shatters(v: GPtr<u8>, _explode: u32) {
     let cm = entity_get_col_model(v);
@@ -745,7 +745,7 @@ pub fn dtor_glass_panes() {
 /// `AudioEngine.ReportGlassCollisionEvent(0x7F, (x, y, ground))` and, unless a car pane, four `Fx_c::AddGlass` there
 /// (colour 255 255 255 32, size `rand() / 32767 * 0.04 + 0.02`, 1 particle).
 #[hook(addr = 0x71AA10, conv = thiscall, name = "CFallingGlassPane::Update", this = "CFallingGlassPane",
-       expect = "A1 84 CB B7 00 83 EC 20", unverified = "frontier2-c20", route = "L2", hazards = "heap-writes",
+       expect = "A1 84 CB B7 00 83 EC 20", route = "L2", hazards = "heap-writes",
        note = "rand sites 0x71ABB7 / 0x71ABF0 / 0x71AC29 / 0x71AC62")]
 pub fn pane_update_port(this: GPtr<u8>) {
     if g::<u32>(0xB7_CB84).read() < rd::<u32>(this, 0x60) {
@@ -796,7 +796,7 @@ pub fn pane_update_port(this: GPtr<u8>) {
 /// 0x5FC), alpha 140 or `ftol((1 - (dist - 30) * 0.1) * 140)` beyond 30, uv = corner * size (+0x68) * 4, indices
 /// relative to vertex 0x400.
 #[hook(addr = 0x71B100, conv = thiscall, name = "CFallingGlassPane::Render", this = "CFallingGlassPane",
-       expect = "83 EC 50 A1 3C F0 B6 00", unverified = "frontier2-c20", route = "L2", hazards = "none")]
+       expect = "83 EC 50 A1 3C F0 B6 00", route = "L2", hazards = "none")]
 pub fn pane_render_port(this: GPtr<u8>) {
     let (px, py, pz) = (rd::<f32>(this, 0x30), rd::<f32>(this, 0x34), rd::<f32>(this, 0x38));
     let cm = g::<GPtr<u8>>(0xB6_F03C).read();

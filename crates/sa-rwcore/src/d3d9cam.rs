@@ -583,7 +583,7 @@ fn main_window_ready() -> Option<()> {
 /// in-scene flag and returns 0. Otherwise `BeginScene` unless already in a scene; returns the
 /// in-scene flag.
 #[hook(addr = 0x7F8F20, conv = cdecl, name = "WindowedModeHooks::RenderWare::_rwD3D9CameraBeginUpdate", expect = "83 EC 50 53 55 56 57",
-       unverified = "std4-d3d9-2", route = "L2", hazards = "none", recs = "boot,menus-hud",
+       route = "L2", hazards = "none", recs = "boot,menus-hud",
        note = "x87 control word; device reset / window paths need OS effects (L3)")]
 pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
     use sa_math::x87::X87;
@@ -688,7 +688,7 @@ pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
 /// in its extension, and becomes the frame buffer; a Z raster `RwRasterCreate(w, h, 0, 1)` the Z
 /// buffer when created. The surface is released; returns 1.
 #[hook(addr = 0x7F8D70, conv = cdecl, name = "RwD3D9CameraAttachWindow", expect = "8B 0D 60 C0 C9 00",
-       unverified = "frontier2-c14", route = "L3-only", hazards = "heap-writes",
+       route = "L3-only", hazards = "heap-writes",
        note = "creates a D3D9 swap chain for another window (OS effects)")]
 pub fn camera_attach_window(camera: GPtr<u8>, hwnd: u32) -> u32 {
     if g::<u32>(PRESENT_PARAMS as usize + 0x20).read() == 0 || g::<u32>(WINDOW).read() == hwnd {
@@ -751,7 +751,7 @@ pub fn camera_attach_window(camera: GPtr<u8>, hwnd: u32) -> u32 {
 /// clears the in-scene flag and returns 0. Otherwise `BeginScene` unless already in a scene (a failed
 /// `BeginScene` leaves the flag); returns the in-scene flag.
 #[hook(addr = 0x7F8300, conv = cdecl, name = "_rwD3D9TestState", expect = "A1 28 7C C9 00 83 EC 10",
-       unverified = "frontier2-c14", route = "L3-only", hazards = "none", recs = "boot,menus-hud",
+       route = "L3-only", hazards = "none", recs = "boot,menus-hud",
        note = "device reset path needs a lost device (OS effects)")]
 pub fn test_state() -> u32 {
     let mut hr = dev_test_cooperative_level(device());
@@ -900,7 +900,7 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
 /// `TestCooperativeLevel` says DEVICENOTRESET, reset and post-reset sequence. The dynamic vertex
 /// buffers advance (0x7F5800). Returns `hr >= 0` of the last of Present / TestCooperativeLevel.
 #[hook(addr = 0x7F99B0, conv = cdecl, name = "_rwD3D9RasterShowRaster", expect = "A1 54 7C C9 00 85 C0",
-       unverified = "std4-d3d9-2", route = "L3-only", hazards = "none", recs = "boot,menus-hud",
+       unverified = "std4-d3d9-2-r", route = "L3-only", hazards = "none", recs = "boot,menus-hud",
        note = "presents the frame (OS effect)")]
 pub fn raster_show_raster(raster: GPtr<u8>, _dev: u32, flags: u32) -> u32 {
     if g::<u32>(IN_SCENE).read() != 0 {

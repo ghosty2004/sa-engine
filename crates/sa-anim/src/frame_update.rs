@@ -334,7 +334,7 @@ pub fn frame_update_skinned_with_velocity(data: GPtr<u8>, fd: GPtr<u8>) {
 /// into `loop`. Unless flag bit 1 the normalised quaternion; unless bit 2: the ped position (+0xC of
 /// `gpAnimBlendClump`) = `delta - curr` (+ `loop` when any looped), key frame `t = T - delta + bonePos`.
 #[hook(addr = 0x4D1A50, conv = reg("args = eax stack"), name = "RpAnimBlend::FrameUpdateCallBackSkinnedWith3dVelocityExtraction", expect = "83 EC 64 53 55 56 57 8B F8",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "intro",
+       unverified = "intro2-1-r", route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the intro cutscene's actors")]
 pub fn frame_update_skinned_with_3d_velocity(data: GPtr<u8>, fd: GPtr<u8>) {
     velocity_3d(data, fd, false);
@@ -345,7 +345,7 @@ pub fn frame_update_skinned_with_3d_velocity(data: GPtr<u8>, fd: GPtr<u8>) {
 /// (`GetCurrentTranslationCompressed` 0x4CFE60, `UpdateCompressed` 0x4D08D0, `GetEndTranslationCompressed`
 /// 0x4D0000); its partial sum takes every association with the partial flag (+0x2E bit 4, the 0x400 ones too).
 #[hook(addr = 0x4D1DB0, conv = reg("args = eax stack"), name = "RpAnimBlend::FrameUpdateCallBackWithVelocityExtractionCompressedSkinned", expect = "83 EC 64 53 55 56 8B F0",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "intro",
+       unverified = "intro2-1-r", route = "L2", hazards = "heap-writes", recs = "intro",
        note = "compressed animations with velocity extraction (the intro's peds)")]
 pub fn frame_update_compressed_with_velocity(data: GPtr<u8>, fd: GPtr<u8>) {
     velocity_3d(data, fd, true);
@@ -488,7 +488,7 @@ fn velocity_3d(data: GPtr<u8>, fd: GPtr<u8>, compressed: bool) {
 /// the association's blend; `Q += q` or `Q -= q` by the sign of the dot product; each node pointer advances by one
 /// node. Unless flag bit 1 the normalised quaternion; unless bit 2 key frame `t = T·blendT + (1 - blendT)·bonePos`.
 #[hook(addr = 0x4D2E40, conv = cdecl, name = "RpAnimBlend::FrameUpdateCallBackCompressedSkinned", expect = "83 EC 3C 55 8B 6C 24 44 F6 45 00 08",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "intro",
+       unverified = "intro2-1-r", route = "L2", hazards = "heap-writes", recs = "intro",
        note = "compressed animations (the intro's peds)")]
 pub fn frame_update_compressed_skinned(fd: GPtr<u8>, data: GPtr<u8>) {
     if wants_velocity(fd) {

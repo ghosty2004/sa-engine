@@ -53,7 +53,6 @@ pub fn get_random_number_in_range_f32(min: f32, max: f32) -> X87 {
     conv = cdecl,
     name = "CGeneral::GetAngleBetweenPoints",
     expect = "8B 44 24 10 8B 4C 24 0C",
-    unverified = "frontier2-b1",
     route = "L1-pure",
     hazards = "x87-transcendental"
 )]

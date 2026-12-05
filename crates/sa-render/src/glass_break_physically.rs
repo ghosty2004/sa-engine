@@ -48,7 +48,7 @@ use sa_world::world::misc2::above as gt;
 /// maxZ - minZ), p1 - p0, 0, point, 0.1, +0x140 bit 4, false, 1, false)`, then +0x140 |= 0x20 and +0x1C
 /// &= ~0x81. The scan continues after every hit.
 #[hook(addr = 0x71CF50, conv = cdecl, name = "CGlass::BreakGlassPhysically", expect = "81 EC BC 00 00 00",
-       unverified = "samp2-render-1", route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 pub fn break_glass_physically(px: f32, py: f32, pz: f32, radius: f32) {
     let now = sa_core::timer::TIME_MS.get();
     let last = g::<u32>(LAST_COL_CHECK).read();

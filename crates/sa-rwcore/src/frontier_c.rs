@@ -29,7 +29,7 @@ const NIBBLE: u32 = 0xF00;
 /// `RpMaterialDestroy(old)`, the list slot and the mesh get `new`, `new`'s reference count (word +0x18) incremented;
 /// AL = 1 when any mesh matched, else 0.
 #[hook(addr = 0x734DE0, conv = cdecl, name = "RpGeometryReplaceOldMaterialWithNewMaterial", expect = "51 8B 44 24 08 53",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_geometry_replace_old_material_with_new_material(geometry: GPtr<u8>, old: GPtr<u8>, new: GPtr<u8>) -> u8 {
     let header = rd::<GPtr<u8>>(geometry, 0x54);
     let mut n = i32::from(rd::<u16>(header, 4));
@@ -64,7 +64,7 @@ pub fn rp_geometry_replace_old_material_with_new_material(geometry: GPtr<u8>, ol
 /// with `_rwD3D9CheckValidCameraTextureFormat`. Type 2 (Z-buffer) without a nibble takes the word at 0xB4E7E2 +
 /// [0xC9C048] * 4, type 1 (camera) 0x700 / 0x900 for a 16 / 32-bit Z-buffer. Other types return the input bits.
 #[hook(addr = 0x4CC1D0, conv = cdecl, name = "FUN_004cc1d0", expect = "8B 44 24 04 56 8B 74 24 0C",
-       unverified = "frontier2-c13", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn raster_resolve_format(ty: u32, format: u32) -> u32 {
     let mut f = format & 0xFF00;
     match ty {
@@ -198,7 +198,7 @@ fn resolve_texture(mut f: u32) -> u32 {
 /// type byte +0x20 = format & 7, flag byte +0x21 = format & 0xF8; `FUN_004cc1d0(type, format) >> 8` → format byte +0x23
 /// and, through its low nibble, the depth +0x14 = the byte table 0x85C674[nibble * 8]. Returns 1.
 #[hook(addr = 0x4CC580, conv = cdecl, name = "FUN_004cc580", expect = "8B 4C 24 08 8A C1",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn raster_set_format(raster: GPtr<u8>, format: u32) -> u32 {
     let ty = format as u8 & 7;
     wr::<u8>(raster, 0x20, ty);
@@ -214,7 +214,7 @@ pub fn raster_set_format(raster: GPtr<u8>, format: u32) -> u32 {
 /// → `CheckDeviceFormat(usage 0, cube ? CUBETEXTURE : TEXTURE, format) >= 0`; 5 (camera texture) →
 /// `_rwD3D9CheckValidCamera[Cube]TextureFormat(format)`; any other type → 0.
 #[hook(addr = 0x4CC0C0, conv = reg("args = eax ecx edx"), name = "FUN_004cc0c0", expect = "56 8B F0 33 C0",
-       unverified = "frontier2-c7", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn raster_check_format_by_type(cube: u32, ty: u32, format: u32) -> u32 {
     match ty & 7 {
         0 | 4 => u32::from(crate::raster::check_format(0, if cube != 0 { 5 } else { 3 }, format) >= 0),
@@ -232,7 +232,7 @@ pub fn raster_check_format_by_type(cube: u32, ty: u32, format: u32) -> u32 {
 /// is valid, else 1555 (0x100); only alphas 0..0xF besides 0xFF give 8888 (above 16 bits, A8R8G8B8 valid) or 1555.
 /// The original keeps its row counter in its own argument slot.
 #[hook(addr = 0x7FFFF0, conv = cdecl, name = "FUN_007ffff0", expect = "83 EC 0C 53 8B 5C 24 14",
-       unverified = "frontier2-c23", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "the 32-bit path writes its row counter into its image argument slot")]
 pub fn d3d9_image_find_format(img: GPtr<u8>) -> u32 {
     let depth: i32 = rd(img, 0xC);

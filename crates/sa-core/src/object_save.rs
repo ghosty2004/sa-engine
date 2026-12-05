@@ -17,7 +17,7 @@ const FLAG_BITS: [(u32, u8); 7] =
 /// byte +0x13C, +0x2D = byte +0x144, +0x2E = byte +0x145; the flag byte +0x2F from the object flags +0x40 (bit 4 sets
 /// it to 1, the others OR in 2..0x40).
 #[hook(addr = 0x5D2160, conv = thiscall, name = "CObjectSaveStructure::Construct", expect = "56 57 8B 7C 24 0C",
-       unverified = "frontier2-b4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn object_save_construct(this: GPtr<u8>, obj: GPtr<u8>) {
     compress_from_full_matrix(this, rd(obj, 0x14));
     wr::<u8>(this, 0x18, rd(obj, 0x13D));
@@ -44,7 +44,7 @@ pub fn object_save_construct(this: GPtr<u8>, obj: GPtr<u8>) {
 /// object's (+0x14) and the fields copied back as `Construct` wrote them; each flag bit of the object (+0x40) set or
 /// cleared from the flag byte +0x2F.
 #[hook(addr = 0x5D2220, conv = thiscall, name = "CObjectSaveStructure::Extract", expect = "56 8B 74 24 08",
-       unverified = "frontier2-b4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn object_save_extract(this: GPtr<u8>, obj: GPtr<u8>) {
     decompress_into_full_matrix(this, rd(obj, 0x14));
     wr::<u8>(obj, 0x13D, rd(this, 0x18));

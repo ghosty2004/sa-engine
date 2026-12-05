@@ -40,7 +40,7 @@ const SPECIAL_HYDRAULICS: usize = 0xC1_CB68;
 
 /// 0x536E90 (cdecl): `dst[k] = (int16)ftol(src[k] * [0x858BF4])` for x, y, z.
 #[hook(addr = 0x536E90, conv = cdecl, name = "FUN_00536e90", expect = "56 8B 74 24 0C D9 06 57",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn compress_vector(dst: GPtr<u8>, src: GPtr<u8>) {
     for k in 0..3isize {
         wr(dst, 2 * k, ftol32(x(rd::<f32>(src, 4 * k)).fmul_m(gf(0x85_8BF4))) as u16);
@@ -53,7 +53,7 @@ pub fn compress_vector(dst: GPtr<u8>, src: GPtr<u8>) {
 /// allocated once and becomes a copy of the model's; the slot's hydraulic data is reset (100.0, then four zeros).
 /// No free slot: false.
 #[hook(addr = 0x6DF3D0, conv = thiscall, name = "CVehicle::GetSpecialColModel", expect = "56 8B F1 90 E9 38 B0 D2 FF",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn get_special_col_model(this: GPtr<u8>) -> u8 {
     let idx = rd::<i8>(this, 0x48B);
     if idx > -1 && g::<GPtr<u8>>(SPECIAL_VEHICLES + 4 * idx as usize).read() == this {
@@ -104,7 +104,7 @@ fn has_misc(m: u16) -> bool {
 /// and sphere of surface 0x41 of the model's col data into the special one, the triangle planes are rebuilt, the
 /// special box grows in z to the moved part; true.
 #[hook(addr = 0x6A1460, conv = thiscall, name = "CAutomobile::UpdateMovingCollision", expect = "6A FF 68 A8 7E 84 00 64",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "the component position of a model without a moving part is the original's uninitialised local (zero here); the SEH frame is not reproduced")]
 #[allow(clippy::too_many_lines)]
 pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
@@ -324,7 +324,7 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
 /// `(a - b) / ts * k` (k = 0.0002 / 0.0002 / 0.00015) around the frame position, the Packer (443)
 /// at -0.0001 around (0, 0, 2): `CrossProduct(M * (w, 0, 0), point - M * centre)`.
 #[hook(addr = 0x6A1ED0, conv = thiscall, name = "CAutomobile::AddMovingCollisionSpeed", expect = "83 EC 44 56 8B F1",
-       this = "CAutomobile", unverified = "frontier2-b21", route = "L2", hazards = "none")]
+       this = "CAutomobile", route = "L2", hazards = "none")]
 pub fn automobile_add_moving_collision_speed(this: GPtr<u8>, out: GPtr<u8>, point: GPtr<u8>) -> GPtr<u8> {
     let zero = |out: GPtr<u8>| {
         for o in [0isize, 4, 8] {

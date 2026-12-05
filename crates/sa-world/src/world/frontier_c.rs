@@ -7,7 +7,7 @@ use sa_core::hook;
 /// The female ped-type test (stub 0x43A6A0 → .HOODLUM 0x15697D0, cdecl; unnamed): EAX = 1 for ped types 22
 /// (prostitute) and 5 (civilian female), else 0.
 #[hook(addr = 0x43A6A0, conv = cdecl, name = "thunk_FUN_015697d0", expect = "E9 2B F1 12 01",
-       unverified = "frontier2-c2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn is_female_ped_type(ty: u32) -> u32 {
     u32::from(ty == 0x16 || ty == 5)
 }
@@ -16,7 +16,7 @@ pub fn is_female_ped_type(ty: u32) -> u32 {
 /// `List_c`s at +0x1A0C and +0x1A00 (0x4A8DE0), then the 0x80 creatures of 0x34 (0x6E3E50) through
 /// `eh_vector_destructor_iterator`. The SEH frame is not modelled (FRONTIER-2 turn 2).
 #[hook(addr = 0x6E3F20, conv = thiscall, name = "WaterCreatureManager_c::~WaterCreatureManager_c",
-       expect = "6A FF 68 84 88 84 00", unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       expect = "6A FF 68 84 88 84 00", route = "L2", hazards = "heap-writes")]
 pub fn water_creature_manager_dtor(this: GPtr<u8>) {
     list_dtor(this.byte_add(0x1A0C));
     list_dtor(this.byte_add(0x1A00));
@@ -27,7 +27,7 @@ pub fn water_creature_manager_dtor(this: GPtr<u8>) {
 /// `CMatrix` destructors (0x59ACD0), +0x1A4, +0x150, +0xFC, +0xA8, +0x54, +0 in that order. The SEH frame is not
 /// modelled (FRONTIER-2 turn 2).
 #[hook(addr = 0x54EB70, conv = thiscall, name = "CMatrixLinkList::~CMatrixLinkList", expect = "6A FF 68 FD CA 83 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn matrix_link_list_dtor(this: GPtr<u8>) {
     for off in [0x1A4, 0x150, 0xFC, 0xA8, 0x54, 0] {
         matrix_dtor(this.byte_add(off));
@@ -54,7 +54,7 @@ orig! {
 /// (vtable +0xC8, tail call); other vehicle types stop after the health. Not in the catalogue (the tail of
 /// `CCheat::MoneyArmourHealthCheat`'s extent, CAT-12): a phase B native in turn 1, a hook since it is a catalogue row.
 #[hook(addr = 0x438D60, conv = cdecl, name = "CCheat::HealthCheat", expect = "51 0F B6 05 E7 CE B7 00",
-       unverified = "frontier2-c8", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn health_cheat() {
     let h = xi(i32::from(g::<u8>(0xB7CEE7).read())).to_f32();
@@ -118,7 +118,7 @@ fn copy_fields(dst: GPtr<u8>, src: GPtr<u8>, runs: &[(isize, isize, u8)]) {
 /// step reads the caller's ESI: `+0x34 = ((+0x34 ^ esi) & 0x200) ^ esi`, then bits 0x400 / 0x800 / 0x1000 come from the
 /// source one at a time. +0xA0 is stored twice (bits 0..30 first, then the whole source word). EAX = `this`.
 #[hook(addr = 0x45C4B0, conv = reg("args = ecx stack esi; pop"), name = "thunk_FUN_01561cf0", expect = "E9 3B 58 10 01",
-       unverified = "frontier2-c12", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the +0x34 bit-field step reads the caller's ESI (NOPed source load in the no-CD body 0x1561D4C)")]
 pub fn player_data_assign(this: GPtr<u8>, src: GPtr<u8>, esi: u32) -> GPtr<u8> {
     copy_fields(this, src, &[(0, 0x1C, 4), (0x20, 0x21, 1), (0x24, 0x30, 4)]);
@@ -156,7 +156,7 @@ pub fn player_data_assign(this: GPtr<u8>, src: GPtr<u8>, esi: u32) -> GPtr<u8> {
 /// `this`), then the remaining fields of the 0x190-byte block one by one (the 32 bytes at +0x164 by a byte loop).
 /// EAX = `this`.
 #[hook(addr = 0x45DEF0, conv = thiscall, name = "thunk_FUN_0156ae50", expect = "E9 5B CF 10 01",
-       unverified = "frontier2-c12", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn player_info_assign(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0, rd::<u32>(src, 0));
     player_data_assign_call(this.byte_add(4), src.byte_add(4), this.addr() as u32);

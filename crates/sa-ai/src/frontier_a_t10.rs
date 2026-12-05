@@ -42,7 +42,7 @@ const PI: f32 = f32::from_bits(0x4049_0FDB);
 /// stand-up; else the one-off timer out → `rand() < 0x3FFF` a one-off, else a loop (4); sitting down steps towards
 /// the interior info. 0.
 #[hook(addr = 0x677920, conv = thiscall, name = "CTaskInteriorSitAtDesk::ProcessPed", expect = "83 EC 24 53 55 56 8B F1",
-       unverified = "frontier2-a15", route = "L2", hazards = "heap-writes,ax-al-return,stack-residue",
+       route = "L2", hazards = "heap-writes,ax-al-return,stack-residue",
        note = "the original stores floats over its own ped argument slot; AL result")]
 pub fn interior_sit_at_desk_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let anim = rd::<GPtr<u8>>(this, 0x14);
@@ -143,7 +143,7 @@ pub fn interior_sit_at_desk_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `GetAnimation(animName, block)`, and the block gets a reference (`AddAnimBlockRef(block index)`). Returns this.
 #[hook(addr = 0x691470, conv = thiscall, name = "CTaskSimpleHoldEntity::Constructor-2", this = "CTaskSimpleHoldEntity",
        expect = "6A FF 68 68 72 84 00",
-       unverified = "frontier2-a15", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn hold_entity_ctor_named(
     this: GPtr<u8>,

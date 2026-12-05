@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FUN_004c9f70` (0x4C9F70, RW): getter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x4C9F70, conv = cdecl, name = "FUN_004c9f70", expect = "8B 44 24 04 8B 0D E0 E9 B4 00", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x4C9F70, conv = cdecl, name = "FUN_004c9f70", expect = "8B 44 24 04 8B 0D E0 E9 B4 00", route = "L2", hazards = "none")]
 pub fn g_fun_004c9f70_4c9f70(a0: u32) -> u32 {
     let v1 = g::<u32>(0xB4_E9E0).read();
     let v2 = u32::from(rd::<u8>(p(v1.wrapping_add(a0)), 9));
@@ -27,14 +27,14 @@ pub fn g_rp_atomic_validate_plugins_74bf00() -> u32 {
 }
 
 /// `(missed by ghidra: cat7-call)` (0x74BFD0, RW): getter, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x74BFD0, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "A1 9C 62 8D 00", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x74BFD0, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "A1 9C 62 8D 00", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_cat7_call_74bfd0() -> u32 {
     let v1 = g::<u32>(0x8D_629C).read();
     v1
 }
 
 /// `RpHAnimKeyFrameStreamGetSize` (0x7C65B0, RW): getter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x7C65B0, conv = cdecl, name = "RpHAnimKeyFrameStreamGetSize", expect = "8B 44 24 04 8B 40 04", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x7C65B0, conv = cdecl, name = "RpHAnimKeyFrameStreamGetSize", expect = "8B 44 24 04 8B 40 04", route = "L2", hazards = "none")]
 pub fn g_rp_hanim_key_frame_stream_get_size_7c65b0(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 4);
     let v2 = ((v1.wrapping_add((v1.wrapping_mul(8)))) << 2);
@@ -67,7 +67,7 @@ pub fn g_rp_uvanim_custom_data_stream_get_size_7cc010() -> u32 {
 }
 
 /// `RpUVAnimGetName` (0x7CC3A0, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x7CC3A0, conv = cdecl, name = "RpUVAnimGetName", expect = "8B 44 24 04 8B 40 14", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x7CC3A0, conv = cdecl, name = "RpUVAnimGetName", expect = "8B 44 24 04 8B 40 14", route = "L2", hazards = "none")]
 pub fn g_rp_uvanim_get_name_7cc3a0(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x14);
     v1
@@ -89,7 +89,7 @@ pub fn g_rp_uvanim_param_key_frame_add_7cc750() {}
 pub fn g_missed_by_ghidra_data_code_immediate_7cf9a0() {}
 
 /// `RwIm3DGetTransformPipeline` (0x7EF9D0, RW): getter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x7EF9D0, conv = cdecl, name = "RwIm3DGetTransformPipeline", expect = "A1 24 7B C9 00", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x7EF9D0, conv = cdecl, name = "RwIm3DGetTransformPipeline", expect = "A1 24 7B C9 00", route = "L2", hazards = "none")]
 pub fn g_rw_im3_dget_transform_pipeline_7ef9d0() -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     let v2 = g::<u32>(0xC9_C078).read();
@@ -98,7 +98,7 @@ pub fn g_rw_im3_dget_transform_pipeline_7ef9d0() -> u32 {
 }
 
 /// `_rwIm3DGetPool` (0x7EFDD0, RW): getter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x7EFDD0, conv = cdecl, name = "_rwIm3DGetPool", expect = "A1 24 7B C9 00", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x7EFDD0, conv = cdecl, name = "_rwIm3DGetPool", expect = "A1 24 7B C9 00", route = "L2", hazards = "none")]
 pub fn g_rw_im3_dget_pool_7efdd0() -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     let v2 = g::<u32>(0xC9_C078).read();
@@ -106,7 +106,7 @@ pub fn g_rw_im3_dget_pool_7efdd0() -> u32 {
 }
 
 /// `FUN_00800aa0` (0x800AA0, RW): getter, cdecl, `ret`; 13 instruction(s) matched.
-#[hook(addr = 0x800AA0, conv = cdecl, name = "FUN_00800aa0", expect = "8B 4C 24 04 33 C0", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x800AA0, conv = cdecl, name = "FUN_00800aa0", expect = "8B 4C 24 04 33 C0", route = "L2", hazards = "none")]
 pub fn g_fun_00800aa0_800aa0(a0: u32) -> u32 {
     let v1 = u32::from(rd::<u8>(p(a0), 0));
     let v2 = u32::from(rd::<u8>(p(a0), 1));
@@ -118,7 +118,7 @@ pub fn g_fun_00800aa0_800aa0(a0: u32) -> u32 {
 }
 
 /// `FUN_00800ad0` (0x800AD0, RW): getter, cdecl, `ret`; 13 instruction(s) matched.
-#[hook(addr = 0x800AD0, conv = cdecl, name = "FUN_00800ad0", expect = "8B 4C 24 04 33 C0", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x800AD0, conv = cdecl, name = "FUN_00800ad0", expect = "8B 4C 24 04 33 C0", route = "L2", hazards = "none")]
 pub fn g_fun_00800ad0_800ad0(a0: u32) -> u32 {
     let v1 = u32::from(rd::<u8>(p(a0), 2));
     let v2 = u32::from(rd::<u8>(p(a0), 1));
@@ -154,21 +154,21 @@ pub fn g_fun_00800c20_800c20(a0: u32) -> u32 {
 }
 
 /// `RwFreeListGetFlags` (0x801C20, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x801C20, conv = cdecl, name = "RwFreeListGetFlags", expect = "8B 44 24 04 8B 40 18", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x801C20, conv = cdecl, name = "RwFreeListGetFlags", expect = "8B 44 24 04 8B 40 18", route = "L2", hazards = "none")]
 pub fn g_rw_free_list_get_flags_801c20(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x18);
     v1
 }
 
 /// `RwOsGetMemoryInterface` (0x802230, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x802230, conv = cdecl, name = "RwOsGetMemoryInterface", expect = "A1 24 7B C9 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x802230, conv = cdecl, name = "RwOsGetMemoryInterface", expect = "A1 24 7B C9 00", route = "L2", hazards = "none")]
 pub fn g_rw_os_get_memory_interface_802230() -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     v1.wrapping_add(0x134)
 }
 
 /// `(missed by ghidra: cat7-call)` (0x802F60, RW): getter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x802F60, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "A1 24 7B C9 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x802F60, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "A1 24 7B C9 00", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_cat7_call_802f60() -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     let v2 = g::<u32>(0xC9_A65C).read();
@@ -184,7 +184,7 @@ pub fn g_rx_heap_get_global_heap_8052f0() -> u32 {
 }
 
 /// `RwResourcesGetArenaSize` (0x8081B0, RW): getter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x8081B0, conv = cdecl, name = "RwResourcesGetArenaSize", expect = "A1 24 7B C9 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x8081B0, conv = cdecl, name = "RwResourcesGetArenaSize", expect = "A1 24 7B C9 00", route = "L2", hazards = "none")]
 pub fn g_rw_resources_get_arena_size_8081b0() -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     let v2 = g::<u32>(0xC9_BC58).read();
@@ -193,14 +193,14 @@ pub fn g_rw_resources_get_arena_size_8081b0() -> u32 {
 }
 
 /// `_rwSListGetNumEntries` (0x8094B0, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x8094B0, conv = cdecl, name = "_rwSListGetNumEntries", expect = "8B 44 24 04 8B 40 04", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x8094B0, conv = cdecl, name = "_rwSListGetNumEntries", expect = "8B 44 24 04 8B 40 04", route = "L2", hazards = "none")]
 pub fn g_rw_slist_get_num_entries_8094b0(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 4);
     v1
 }
 
 /// `_rwSListGetEntry` (0x809510, RW): getter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x809510, conv = cdecl, name = "_rwSListGetEntry", expect = "8B 4C 24 04 8B 41 0C", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x809510, conv = cdecl, name = "_rwSListGetEntry", expect = "8B 4C 24 04 8B 41 0C", route = "L2", hazards = "none")]
 pub fn g_rw_slist_get_entry_809510(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0xC);
     let v2 = rd::<u32>(p(a0), 0);
@@ -209,14 +209,14 @@ pub fn g_rw_slist_get_entry_809510(a0: u32, a1: u32) -> u32 {
 }
 
 /// `_rwSListGetBegin` (0x809530, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x809530, conv = cdecl, name = "_rwSListGetBegin", expect = "8B 44 24 04 8B 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x809530, conv = cdecl, name = "_rwSListGetBegin", expect = "8B 44 24 04 8B 00", route = "L2", hazards = "none")]
 pub fn g_rw_slist_get_begin_809530(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0);
     v1
 }
 
 /// `_rwSListGetEnd` (0x809540, RW): getter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x809540, conv = cdecl, name = "_rwSListGetEnd", expect = "8B 4C 24 04 8B 41 0C", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x809540, conv = cdecl, name = "_rwSListGetEnd", expect = "8B 4C 24 04 8B 41 0C", route = "L2", hazards = "none")]
 pub fn g_rw_slist_get_end_809540(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0xC);
     let v2 = rd::<u32>(p(a0), 0);

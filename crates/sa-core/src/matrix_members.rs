@@ -16,7 +16,7 @@ use crate::bindings::rw_matrix_destroy as mm_rw_matrix_destroy;
 /// `CMatrix::Detach()` (0x59ACF0, thiscall): when `m_pAttachMatrix` and `m_bOwnsAttachedMatrix` are both
 /// non-zero, `RwMatrixDestroy(m_pAttachMatrix)`; then `m_pAttachMatrix = 0` (the flag is kept).
 #[hook(addr = 0x59ACF0, conv = thiscall, name = "CMatrix::Detach", expect = "56 8B F1 8B 46 40 85 C0",
-       unverified = "std7-math-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn detach(this: GPtr<u8>) {
     let m = this.byte_add(0x40).cast::<u32>().read();
     if m != 0 && this.byte_add(0x44).cast::<u32>().read() != 0 {

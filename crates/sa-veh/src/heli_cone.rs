@@ -56,7 +56,7 @@ fn cam_pos() -> GPtr<f32> {
 /// shorter than 100 and the target lies within 25 (xy) of the camera, a type-2 shadow (texture
 /// 0xC403F4) at `target + (0, 0, 5)`.
 #[hook(addr = 0x6C58E0, conv = cdecl, name = "CHeli::SearchLightCone", expect = "81 EC 24 04 00 00",
-       unverified = "samp-heli-1", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "fsin/fcos per step and fsqrt; writes TempBufferVertices/Indices (0xC4D958/0xC4B958)")]
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, tz: f32, target_radius: f32,

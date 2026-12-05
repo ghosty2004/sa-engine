@@ -66,7 +66,7 @@ fn row_dot(m: GPtr<u8>, row: isize, dx: f32, dy: f32, dz: X87) -> X87 {
 /// Without one: true when +0x568 is an automobile. The original keeps the best ped in the ped argument slot.
 #[hook(addr = 0x61D6F0, conv = thiscall, name = "FUN_0061d6f0",
        expect = "83 EC 2C 57 8B F9",
-       unverified = "native-22", route = "L2", hazards = "x87-transcendental,ax-al-return,stack-residue",
+       route = "L2", hazards = "x87-transcendental,ax-al-return,stack-residue",
        recs = "weapon-combat,grove-walk",
        note = "fpatan; the ped argument slot holds the best target in the player loop")]
 pub fn fight_ground_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {

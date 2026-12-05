@@ -22,7 +22,7 @@ const VTABLE: u32 = 0x86_EEB8;
 /// `RegisterReference(&+8)` on the vehicle when set. Returns `this`.
 #[hook(addr = 0x6478B0, conv = thiscall, name = "CTaskSimpleCarSetPedOut",
        expect = "6A FF E9 4B A4 DB FF",
-       unverified = "native-7", route = "L2", hazards = "heap-writes", recs = "driving,grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "driving,grove-walk",
        note = "entry jmp to the protection chunk 0x401D02 (SEH handler push)")]
 pub fn car_set_ped_out_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: i32, switch_off_engine: u8) -> GPtr<u8> {
     task_simple_ctor(this);
@@ -43,7 +43,7 @@ pub fn car_set_ped_out_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: i32, switch_off
 /// `CleanUpOldReference(&+8)` when the vehicle is set, then the `CTaskSimple` destructor.
 #[hook(addr = 0x647950, conv = thiscall, name = "FUN_00647950",
        expect = "6A FF 68 E8 27 84 00",
-       unverified = "native-7", route = "L2", hazards = "heap-writes", recs = "driving,grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "driving,grove-walk")]
 pub fn car_set_ped_out_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, VTABLE);
     let v = rd::<GPtr<u8>>(this, 8);

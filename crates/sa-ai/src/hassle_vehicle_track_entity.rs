@@ -58,7 +58,7 @@ pub fn gang_hassle_vehicle_dtor(this: GPtr<u8>) {
 /// below 0.0 it becomes 0 / 1 / 2 / 3 for the ped's move state (+0x534) 1 / 4 / 6 / other. Then the tail call of
 /// vtable slot +0x20 (`CreateNextSubTask`) with the ped.
 #[hook(addr = 0x65F700, conv = thiscall, name = "CTaskComplexTrackEntity::CreateFirstSubTask", expect = "D9 41 3C 8B 54 24 04",
-       unverified = "intro3-13", route = "L2", hazards = "heap-writes", recs = "intro")]
+       route = "L2", hazards = "heap-writes", recs = "intro")]
 pub fn track_entity_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if !x(rd::<f32>(this, 0x3C)).fcom(x(0.0)).test_parity(0x05) {
         let v: u32 = match rd::<i32>(ped, 0x534) {

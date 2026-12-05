@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `FUN_005b1a90` (0x5B1A90, ANIM): small, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x5B1A90, conv = cdecl, name = "FUN_005b1a90", expect = "56 8B 74 24 08", unverified = "gen2-anim-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5B1A90, conv = cdecl, name = "FUN_005b1a90", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
 pub fn g_fun_005b1a90_5b1a90(a0: u32) -> u32 {
     c_5d5b20_c1(a0);
     a0

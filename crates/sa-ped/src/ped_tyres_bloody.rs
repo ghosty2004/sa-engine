@@ -79,7 +79,7 @@ fn push_vehicle(v: GPtr<u8>, w: [f32; 3], up: f32, turn: impl FnOnce() -> f32) {
 /// (original behaviour) while its own speed is tested.
 #[hook(addr = 0x6AE0D0, conv = thiscall, name = "CPed::MakeTyresMuddySectorList<CPtrListSingleLink<CPhysical*>>", this = "CPed",
        expect = "81 EC 84 00 00 00 8B 84 24 88 00 00 00",
-       unverified = "pedhit-1", route = "L2", hazards = "heap-writes", recs = "driving",
+       route = "L2", hazards = "heap-writes", recs = "driving",
        note = "vehicles of a class other than 0 / 9 reuse the previous car / bike (original behaviour)")]
 pub fn ped_make_tyres_muddy_sector_list(this: GPtr<u8>, list: GPtr<u8>) {
     let mut node = rd::<GPtr<u8>>(list, 0);

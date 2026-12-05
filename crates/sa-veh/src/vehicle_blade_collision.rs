@@ -56,7 +56,7 @@ const MODEL: usize = 0xC1_CD38;
 /// sector bounds in the radius/matrix argument slots (locals here).
 #[hook(addr = 0x6E2E50, conv = thiscall, name = "CVehicle::DoBladeCollision", this = "CVehicle",
        expect = "83 EC 38 8B 44 24 50",
-       unverified = "veh4-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the static blade col model 0xC1CD38..0xC1CDA8 and the scan code; BladeColSectorList damages and pushes what the blades hit")]
 #[allow(clippy::too_many_arguments)]
 pub fn vehicle_do_blade_collision(this: GPtr<u8>, px: f32, py: f32, pz: f32, matrix: GPtr<u8>, rotor: u32, radius: f32, mult: u32) -> u8 {
@@ -212,7 +212,7 @@ fn hit_ped(this: GPtr<u8>, ped: GPtr<u8>) {
 /// player's vehicle (status 0) reports the collision 4 m from the camera towards P, a remote-controlled one (8) at P
 /// (`ReportCollision(this, e, 0x40, 0x3F, .., 0.15, 1.0)`), and t = now + `GetRandomNumberInRange(150, 250)` (.data).
 #[hook(addr = 0x6DAF00, conv = thiscall, name = "CVehicle::BladeColSectorList<CPtrListSingleLink<CEntity*>>", this = "CVehicle",
-       expect = "6A FF E9 82 66 D2 FF", unverified = "frontier2-b26", route = "L2", hazards = "heap-writes",
+       expect = "6A FF E9 82 66 D2 FF", route = "L2", hazards = "heap-writes",
        note = "damages, pushes and scans what the blades hit; the temp col points; the rotor damage time 0xC1CC1C")]
 pub fn blade_col_sector_list(this: GPtr<u8>, list: GPtr<u8>, col: GPtr<u8>, matrix: GPtr<u8>, rotor: u32, mult: u32) -> u8 {
     let mut node = rd::<GPtr<u8>>(list, 0);

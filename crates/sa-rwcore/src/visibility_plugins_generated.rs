@@ -70,14 +70,14 @@ pub fn g_cvisibility_plugins_render_atomic_with_alpha_cb_732660(a0: u32, a1: u32
 }
 
 /// `CVisibilityPlugins::SetTextureCB` (0x732850, RW): small, cdecl, `ret`; 10 instruction(s) matched.
-#[hook(addr = 0x732850, conv = cdecl, name = "CVisibilityPlugins::SetTextureCB", expect = "8B 44 24 08 56", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x732850, conv = cdecl, name = "CVisibilityPlugins::SetTextureCB", expect = "8B 44 24 08 56", route = "L2", hazards = "none")]
 pub fn g_cvisibility_plugins_set_texture_cb_732850(a0: u32, a1: u32) -> u32 {
     c_74dbc0_c2(a0, a1);
     a0
 }
 
 /// `CVisibilityPlugins::RenderPlayerCB` (0x732870, RW): small, cdecl, `ret`; 17 instruction(s) matched.
-#[hook(addr = 0x732870, conv = cdecl, name = "CVisibilityPlugins::RenderPlayerCB", expect = "A1 1C CF B7 00", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x732870, conv = cdecl, name = "CVisibilityPlugins::RenderPlayerCB", expect = "A1 1C CF B7 00", route = "L2", hazards = "none")]
 pub fn g_cvisibility_plugins_render_player_cb_732870(a0: u32) -> u32 {
     let v1 = g::<u32>(0xB7_CF1C).read();
     if v1 == 0 {

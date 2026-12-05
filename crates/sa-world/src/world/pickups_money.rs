@@ -29,7 +29,7 @@ use sa_core::crt::rand_at;
 /// written over the low byte of the amount slot, already read); when found, `GenerateNewOne((x, y, z), MI_MONEY,
 /// 8, amount / n + (rand() & 3), 0, false, null)`.
 #[hook(addr = 0x458970, conv = cdecl, name = "CPickups::CreateSomeMoney", expect = "83 EC 08 53 55 56 8B 74 24 24",
-       unverified = "intro3-11", route = "L2", hazards = "heap-writes", recs = "intro",
+       unverified = "intro3-11-r", route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the position offsets accumulate in the argument slots as in the original")]
 pub fn create_some_money(px: f32, py: f32, pz: f32, amount: i32) {
     let mut n = amount / 20 + 1;

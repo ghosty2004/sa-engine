@@ -50,7 +50,7 @@ fn dot_row(car: GPtr<u8>, off: isize, d: [f32; 3]) -> X87 {
 /// plus `(d . at) * (doors 0x300 ? 0.25 : 2.5)`. Doors: the second dot `d . up` (negated for the rear door 0x100) is
 /// added when both have the same sign (both below zero, then both above).
 #[hook(addr = 0x7326D0, conv = cdecl, name = "CVisibilityPlugins::GetDotProductWithCameraVector", expect = "83 EC 0C 8B 44 24 10 D9 40 30",
-       unverified = "std10-render-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn dot_with_camera(m: GPtr<u8>, car: GPtr<u8>, id: u32) -> X87 {
     let c = g::<GPtr<u8>>(CAMERA_POSN).read();
     let d = [
@@ -121,7 +121,7 @@ fn set_unique_materials_by_lod1(atomic: GPtr<u8>) {
 /// (not below), the unique-materials flag set and the atomic rendered (`RenderAtomicWithAlpha` unless the clump's
 /// alpha is 255). Returns the atomic.
 #[hook(addr = 0x7331E0, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleReallyLowDetailCB", expect = "D9 05 24 80 C8 00 56",
-       unverified = "std10-render-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_vehicle_really_low_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     if dist().fcom(x(k(LOD0_DIST))).c0() {
         return atomic;
@@ -162,7 +162,7 @@ fn hidden_from_camera(id: u32, dot: X87, dot32: f32) -> bool {
 /// unique-materials flag by `ms_vehicleLod1Dist`; unless hidden from the camera (the dot product of the atomic's LTM
 /// with its clump frame's, `hidden_from_camera`), `AtomicDefaultRenderCallBack`. Returns the atomic.
 #[hook(addr = 0x733240, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailCB", expect = "51 D9 05 24 80 C8 00 53",
-       unverified = "std10-render-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_vehicle_hi_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     if dist().fcom(x(k(LOD0_DIST))).test_parity(5) {
         return atomic;
@@ -190,7 +190,7 @@ pub fn render_vehicle_hi_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
 /// from the camera, the atomic goes to the sorted alpha-atomic list (`RenderAtomic` 0x732B30, key distance - 0.0001
 /// for flag 0x40, else distance + dot), rendered at once when the list is full. Returns the atomic.
 #[hook(addr = 0x733F80, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailAlphaCB", expect = "D9 05 24 80 C8 00 83 EC 10",
-       unverified = "std10-render-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_vehicle_hi_detail_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     if dist().fcom(x(k(LOD0_DIST))).test_parity(5) {
         return atomic;

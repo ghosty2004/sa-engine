@@ -647,7 +647,7 @@ pub fn skin_engine_open(instance: u32, _offset: u32, _size: u32) -> u32 {
 /// pipelines, the matrix freelist (0xC978B8 = NULL) and the 0x400F-byte block (0xC978B0 = NULL) are
 /// released. Returns the instance.
 #[hook(addr = 0x7C69A0, conv = cdecl, name = "cb_SKINPLUGIN_RwEngine_Close", expect = "A1 C0 78 C9 00 48 A3",
-       unverified = "std4-rxpipe-2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn skin_engine_close(instance: u32, _offset: u32, _size: u32) -> u32 {
     let n = g::<u32>(SKIN_OPEN_COUNT).read().wrapping_sub(1);
     g::<u32>(SKIN_OPEN_COUNT).write(n);

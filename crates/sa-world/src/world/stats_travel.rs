@@ -55,7 +55,7 @@ fn add_scaled(counter: usize, counter_f: f32, factor: f32) {
 /// state (+0x804 < 2 and speed > 0.05), 1.5/1.0 (pedalling or not) above speed 0.2, nothing below.
 #[hook(addr = 0x55C780, conv = cdecl, name = "CStats::UpdateStatsWhenCycling",
        expect = "53 8A 5C 24 08",
-       unverified = "world3-1", route = "L2", hazards = "none", recs = "driving")]
+       route = "L2", hazards = "none", recs = "driving")]
 pub fn update_stats_when_cycling(pedalling: u8, bmx: GPtr<u8>) {
     // `test ah, 0x41; je` taken: |pedal| > 0
     let still = x(rd::<f32>(bmx, 0x49C)).fabs().fcom(x(0.0)).test_any(0x41);
@@ -106,7 +106,7 @@ pub fn update_stats_when_cycling(pedalling: u8, bmx: GPtr<u8>) {
 /// first flag counter 0xB794E8 -> stat 225 (0xB78FC0, amount 0xB78F38) else `+= frame_ms`.
 #[hook(addr = 0x55C990, conv = cdecl, name = "CStats::UpdateStatsWhenSwimming",
        expect = "51 8A 44 24 08",
-       unverified = "world3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn update_stats_when_swimming(underwater: u8, fast: u8) {
     let s = if underwater != 0 || fast != 0 { 0xB7_8F84 } else { 0xB7_8F80 };
     update_fat_and_muscle_stats(ftol32(x(g::<f32>(s).read())));
@@ -151,7 +151,7 @@ pub fn above(s: X87, c: f32) -> bool {
 /// +frame x 0.5.
 #[hook(addr = 0x55CAC0, conv = cdecl, name = "CStats::UpdateStatsWhenDriving",
        expect = "51 8B 54 24 08",
-       unverified = "world3-1", route = "L2", hazards = "x87-transcendental", recs = "driving",
+       route = "L2", hazards = "x87-transcendental", recs = "driving",
        note = "the counter float is kept in the argument slot")]
 pub fn update_stats_when_driving(v: GPtr<u8>) {
     let car = rd::<u32>(v, 0x590) == 0;
@@ -178,7 +178,7 @@ pub fn update_stats_when_driving(v: GPtr<u8>) {
 /// upside down (up.z < 0): +frame x 1.5; speed > 0.5: +frame x 0.5.
 #[hook(addr = 0x55CC00, conv = cdecl, name = "CStats::UpdateStatsWhenFlying",
        expect = "51 8B 4C 24 08",
-       unverified = "world3-1", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "the counter float is kept in the argument slot")]
 pub fn update_stats_when_flying(v: GPtr<u8>) {
     if rd::<u32>(v, 0x590) != 0 {
@@ -209,7 +209,7 @@ pub fn update_stats_when_flying(v: GPtr<u8>) {
 /// +frame x 1.5; speed > 0.2: +frame x 0.5.
 #[hook(addr = 0x55CD60, conv = cdecl, name = "CStats::UpdateStatsWhenOnMotorBike",
        expect = "A1 F8 94 B7 00",
-       unverified = "world3-1", route = "L2", hazards = "x87-transcendental", recs = "driving")]
+       route = "L2", hazards = "x87-transcendental", recs = "driving")]
 pub fn update_stats_when_on_motor_bike(v: GPtr<u8>) {
     vehicle_counter(
         0xB7_94F8,

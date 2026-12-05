@@ -64,7 +64,7 @@ fn rand_times(site: u32, n: i32) -> i32 {
 /// next try only through the argument slots (each try redraws them).
 #[hook(addr = 0x593120, conv = thiscall, name = "Interior_c::PlaceFurnitureOnWall", this = "Interior_c",
        expect = "83 EC 10 8B 54 24 1C",
-       unverified = "world6-1", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "PlaceFurniture's two outputs are uninitialised stack words in the original (0 here); body continues in protection chunk 0x4015B9 (mov ecx, 0xBAB380); rand at_site 0x5931AE, 0x5931FB, 0x59325B")]
 #[allow(clippy::too_many_arguments)]
 pub fn place_furniture_on_wall(this: GPtr<u8>, group: i32, sub: i32, id: i32, height: u32, a5: i32, wall: i32, offset: i32,
@@ -149,7 +149,7 @@ pub fn place_furniture_on_wall(this: GPtr<u8>, group: i32, sub: i32, id: i32, he
 /// (original bug kept), and its first output is the result.
 #[hook(addr = 0x599210, conv = thiscall, name = "Interior_c::Office_PlaceEdgeFillers", this = "Interior_c",
        expect = "83 EC 0C 53 55 56 57 8B F9",
-       unverified = "world6-1", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "the result is PlaceFurniture's first output, an uninitialised stack word when it does not write it (0 here); body continues in protection chunk 0x405BEF (and eax, 0xFFFF); rand at_site 0x59921E; the protection reads 0x59921E (the jmp after the rand call) as a key: the expect stops before it")]
 pub fn office_place_edge_fillers(this: GPtr<u8>, furniture_id: i32, tx: i32, ty: i32, dir: i32, _a4: i32) -> i32 {
     let r = rand_scaled(0x59_921E, 100.0);
@@ -197,7 +197,7 @@ pub fn office_place_edge_fillers(this: GPtr<u8>, furniture_id: i32, tx: i32, ty:
 /// block index itself; true when that block's loaded byte is 1.
 #[hook(addr = 0x5980F0, conv = stdcall, name = "InteriorManager_c::AreAnimsLoaded",
        expect = "8B 44 24 04 85 C0 75 1F",
-       unverified = "world6-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the case-0 name is pushed by protection chunk 0x4045B5 (decoded 0x866D40); AL result over (index << 5) in EAX")]
 pub fn are_anims_loaded(block: i32) -> u8 {
     let idx = match block {
@@ -216,7 +216,7 @@ pub fn are_anims_loaded(block: i32) -> u8 {
 /// stack arrays overflow above 64 matches (not modelled).
 #[hook(addr = 0x594970, conv = thiscall, name = "InteriorGroup_c::FindInteriorInfo", this = "InteriorGroup_c",
        expect = "90 E9 2F 2C E7 FF",
-       unverified = "world6-1", route = "L2", hazards = "entry-protection-read",
+       route = "L2", hazards = "entry-protection-read",
        note = "entry nop; jmp 0x4075A5 (sub esp, 0x208 and a return into 0x594976); keycells reader 0x401249 reads the entry rel32; rand at_site 0x5949DB; false leaves EAX's upper bytes = outInterior")]
 pub fn find_interior_info(this: GPtr<u8>, ty: i32, out_info: GPtr<GPtr<u8>>, out_interior: GPtr<GPtr<u8>>) -> u8 {
     // 8 interiors of at most 127 infos each; the original's arrays hold 64

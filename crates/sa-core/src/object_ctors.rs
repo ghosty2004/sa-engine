@@ -140,7 +140,7 @@ pub fn ptr_list_single_ctor(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `IKChain_c::IKChain_c()` (0x617850): its `ListItem_c` base.
 #[hook(addr = 0x617850, conv = thiscall, name = "FUN_00617850", expect = "56 8B F1 E8 58 15 E9 FF",
-       unverified = "std5-ctor-1", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn ik_chain_ctor(this: GPtr<u8>) -> GPtr<u8> {
     list_item_ctor_call(this);
     this
@@ -149,7 +149,7 @@ pub fn ik_chain_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// `CColModel::CColModel()` (stub 0x40FB60 → .HOODLUM 0x156C690): the bounding box, byte +0x28 = 0,
 /// +0x2C = 0, then byte +0x29 = (+0x29 & 0xFC) | 4.
 #[hook(addr = 0x40FB60, conv = thiscall, name = "CColModel", expect = "E9 2B CB 15 01",
-       unverified = "std5-ctor-1", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn col_model_ctor(this: GPtr<u8>) -> GPtr<u8> {
     bounding_box_ctor_call(this);
     wr::<u8>(this, 0x28, 0);
@@ -161,7 +161,7 @@ pub fn col_model_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// `CBoundingBox::CBoundingBox()` (stub 0x40FAF0 → .HOODLUM 0x1566620): min = (1, 1, 1), max =
 /// (-1, -1, -1) (each through a stack temporary, not reproduced).
 #[hook(addr = 0x40FAF0, conv = thiscall, name = "CBoundingBox", expect = "E9 2B 6B 15 01",
-       unverified = "std5-ctor-1", route = "L2", hazards = "none", recs = "boot")]
+       unverified = "std5-ctor-1-r", route = "L2", hazards = "none", recs = "boot")]
 pub fn bounding_box_ctor(this: GPtr<u8>) -> GPtr<u8> {
     for i in 0..3 {
         wr::<u32>(this, 4 * i, 0x3F80_0000);
@@ -242,7 +242,7 @@ pub fn formation_offsets_ctor(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `CGlass` pane constructor (0x71A8B0): +0x40 = +0x44 = 0.
 #[hook(addr = 0x71A8B0, conv = thiscall, name = "CFallingGlassPane::CFallingGlassPane", expect = "8B C1 33 C9 89 48 40",
-       unverified = "std5-ctor-1", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn glass_pane_ctor(this: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0x40, 0);
     wr::<u32>(this, 0x44, 0);
@@ -308,7 +308,7 @@ pub fn path_element_ctor(this: GPtr<u8>) -> GPtr<u8> {
 
 /// The element constructor of a `ListItem_c` base.
 #[hook(addr = 0x5A3070, conv = thiscall, name = "FUN_005a3070", expect = "56 8B F1 E8 38 5D F0 FF",
-       unverified = "std5-ctor-1", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn proc_object_ctor(this: GPtr<u8>) -> GPtr<u8> {
     list_item_ctor_call(this);
     this
@@ -334,7 +334,7 @@ pub fn script_element_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// The 2D-effect element constructor 0x6FA770: +0, +4, +0xC, +0x10, +8, +0x14, +0x1C = -1 (in that
 /// order), byte +0x20 = 0.
 #[hook(addr = 0x6FA770, conv = thiscall, name = "(missed by ghidra: data-code-immediate)", expect = "8B C1 83 C9 FF 89 08 89",
-       unverified = "std5-ctor-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn effect_slot_ctor(this: GPtr<u8>) -> GPtr<u8> {
     for o in [0, 4, 0xC, 0x10, 8, 0x14, 0x1C] {
         wr::<u32>(this, o, u32::MAX);
@@ -345,7 +345,7 @@ pub fn effect_slot_ctor(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `ProcSurfaceInfo_c` constructor (0x5A2E90): the `List_c` at +0x3C.
 #[hook(addr = 0x5A2E90, conv = thiscall, name = "ProcSurfaceInfo_c::ProcSurfaceInfo_c", expect = "56 8B F1 8D 4E 3C",
-       unverified = "std5-ctor-1", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn proc_surface_info_ctor(this: GPtr<u8>) -> GPtr<u8> {
     list_ctor_call(this.byte_add(0x3C));
     this
@@ -367,7 +367,7 @@ pub fn furniture_manager_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// +0x428C and +0x4298, then the bounds at +0x4740 = 1e6, +0x4744 = -1e6, +0x4748 = -1e6, +0x474C = 1e6
 /// (f32 bit patterns 0x49742400 / 0xC9742400, stored in that order: +0x4740, +0x474C, +0x4748, +0x4744).
 #[hook(addr = 0x5984C0, conv = thiscall, name = "InteriorManager_c::InteriorManager_c", expect = "6A FF 68 2D D1 83 00",
-       unverified = "std5-ctor-1", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn interior_manager_ctor(this: GPtr<u8>) -> GPtr<u8> {
     eh_vector_ctor(this, 0x794, 8, 0x5921D0, 0x591360);
     list_ctor_call(this.byte_add(0x3CA0));
@@ -398,7 +398,7 @@ pub fn proc_object_man_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// +0x206C (0x4A8DE0), the 0x200 items of 0x10 at +0x6C (0x590E10), the 9 groups of 0xC (0x590DF0), each through
 /// `eh_vector_destructor_iterator`. The SEH frame is not modelled.
 #[hook(addr = 0x5912E0, conv = thiscall, name = "FurnitureManager_c::~FurnitureManager_c", expect = "6A FF 68 2C CF 83 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn furniture_manager_dtor(this: GPtr<u8>) {
     list_dtor(this.byte_add(0x206C));
     eh_vector_dtor(this.byte_add(0x6C), 0x10, 0x200, 0x590E10);
@@ -408,7 +408,7 @@ pub fn furniture_manager_dtor(this: GPtr<u8>) {
 /// `ProcObjectMan_c::~ProcObjectMan_c()` (0x5A3090, thiscall): the `List_c` at +0x4C08, the 0x200 objects of 0x14 at
 /// +0x2408 (0x5A3080), the 0x80 surface infos of 0x48 at +8 (0x5A2EA0). The SEH frame is not modelled.
 #[hook(addr = 0x5A3090, conv = thiscall, name = "ProcObjectMan_c::~ProcObjectMan_c", expect = "6A FF 68 84 D3 83 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn proc_object_man_dtor(this: GPtr<u8>) {
     list_dtor(this.byte_add(0x4C08));
     eh_vector_dtor(this.byte_add(0x2408), 0x14, 0x200, 0x5A3080);
@@ -419,7 +419,7 @@ pub fn proc_object_man_dtor(this: GPtr<u8>) {
 /// (+4) or, with `fromHead` 0 (AL), from the tail (+4) following `prev` (+0), `n` steps; a NULL reached before the
 /// last step gives NULL. `n <= 0` returns the head / tail itself.
 #[hook(addr = 0x4A9010, conv = thiscall, name = "List_c::GetItemOffset", expect = "8A 44 24 04 84 C0",
-       unverified = "frontier2-c5", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn list_get_item_offset(this: GPtr<u8>, from_head: u32, n: i32) -> GPtr<u8> {
     let (mut p, link) = if from_head as u8 != 0 { (rd::<GPtr<u8>>(this, 0), 4) } else { (rd::<GPtr<u8>>(this, 4), 0) };
     let mut i = 0;
@@ -437,7 +437,7 @@ pub fn list_get_item_offset(this: GPtr<u8>, from_head: u32, n: i32) -> GPtr<u8> 
 /// tail-target split): the 64 break objects of 0x20 (`BreakObject_c::~BreakObject_c` 0x59D180) through
 /// `eh_vector_destructor_iterator`.
 #[hook(addr = 0x59E640, conv = thiscall, name = "BreakManager_c::~BreakManager_c", expect = "68 80 D1 59 00",
-       unverified = "frontier2-c6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn break_manager_dtor(this: GPtr<u8>) {
     eh_vector_dtor(this, 0x20, 0x40, 0x59D180);
 }

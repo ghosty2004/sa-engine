@@ -117,7 +117,7 @@ fn blow_up_tail(this: GPtr<u8>, damager: GPtr<u8>, plane: bool, ty: i32) {
 /// 464 get the body damage (the atomic search only with a bonnet frame); the tail with +0xA00 cleared and explosion
 /// type 12 for model 464, else 7. The hide flag is never used.
 #[hook(addr = 0x6CCCF0, conv = thiscall, name = "CPlane::BlowUpCar", this = "CPlane", expect = "53 55 56 8B F1 F6 86 2A 04 00 00 20",
-       unverified = "frontier2-b10", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "rand at_site 0x6CCD82; the original keeps the stat value and the bonnet atomic in its own argument slots (not modelled); spawns the bonnet, starts a fire and an explosion")]
 pub fn plane_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, _hide: u32) {
     if rd::<u8>(this, 0x42A) & 0x20 == 0 {
@@ -153,7 +153,7 @@ pub fn plane_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, _hide: u32) {
 /// 501 get the body damage (the atomic search without a frame check); the tail and explosion type 12 for the RC
 /// models, else 7. The hide flag is never used.
 #[hook(addr = 0x6C6D30, conv = thiscall, name = "CHeli::BlowUpCar", this = "CHeli", expect = "53 56 8B F1 F6 86 2A 04 00 00 20",
-       unverified = "frontier2-b10", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "rand at_site 0x6C6DC8; the original keeps the stat value and the bonnet atomic in its own argument slots (not modelled); spawns the bonnet, starts a fire and an explosion")]
 pub fn heli_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, _hide: u32) {
     if rd::<u8>(this, 0x42A) & 0x20 == 0 {
@@ -191,7 +191,7 @@ pub fn heli_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, _hide: u32) {
 /// upright, else 0), turn speed (0.5, 2 y, 2 z), moves by the normalised offset from the boat (plus the boat's up axis
 /// when upright), is added to the world, and the boat's part atomic is hidden.
 #[hook(addr = 0x6F21B0, conv = thiscall, name = "CBoat::BlowUpCar", this = "CBoat", expect = "6A FF 64 A1 00 00 00 00 68 5B 89 84 00",
-       unverified = "frontier2-b10", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "the original keeps the atomic, frame and clone in its own argument slots (not modelled); creates a CObject, an RW frame and an atomic clone, adds it to the world")]
 pub fn boat_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, hide: u32) {
     if rd::<u8>(this, 0x42A) & 0x20 == 0 {
@@ -301,7 +301,7 @@ pub fn boat_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, hide: u32) {
 /// added to the world with a random driver (`SetUpDriver(-1, 0, 0)`). The free helicopter slot scan of the bytes
 /// (0xC1C964, two entries) has no effect and is not repeated.
 #[hook(addr = 0x6C6520, conv = cdecl, name = "CHeli::GenerateHeli", expect = "64 A1 00 00 00 00 6A FF 68 B6 84 84 00",
-       unverified = "frontier2-b10", route = "L2", hazards = "heap-writes,x87-transcendental,stack-residue",
+       route = "L2", hazards = "heap-writes,x87-transcendental,stack-residue",
        note = "rand at_site 0x6C65D0; FSIN / FCOS through sa_math::x87; the original keeps the angle in its own argument slots (not modelled); creates a heli and its driver")]
 pub fn heli_generate_heli(target: GPtr<u8>, news: u32) -> GPtr<u8> {
     use sa_core::bindings::{heli_ctor, matrix_set_translate};

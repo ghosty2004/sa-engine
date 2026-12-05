@@ -38,7 +38,7 @@ use sa_world::world::common::entity_pos as pos;
 /// climb's stage and force flag through its argument slots (the force byte over the ped pointer's upper bytes).
 #[hook(addr = 0x67D980, conv = thiscall, name = "CTaskComplexJump::CreateSubTask",
        expect = "6A FF 68 37 64 84 00",
-       unverified = "native-23", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "the climb constructor's stage / force arguments are the type / ped argument slots with a byte replaced")]
 pub fn jump_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     match ty {
@@ -117,7 +117,7 @@ pub fn jump_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> 
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x67A110, conv = thiscall, name = "CTaskSimpleClimb::Constructor",
        expect = "6A FF E9 9B 98 D8 FF",
-       unverified = "native-23", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "entry jmp to the protection chunk 0x4039B2 (SEH handler push)")]
 pub fn simple_climb_ctor(this: GPtr<u8>, e: GPtr<u8>, p: GPtr<u8>, heading: u32, surface: u32, stage: u32, force: u32) -> GPtr<u8> {
     task_simple_ctor(this);
@@ -147,7 +147,7 @@ pub fn simple_climb_ctor(this: GPtr<u8>, e: GPtr<u8>, p: GPtr<u8>, heading: u32,
 /// destructor body 0x61A3D0.
 #[hook(addr = 0x67A060, conv = thiscall, name = "FUN_0067a060",
        expect = "C7 01 70 05 87 00 E9",
-       unverified = "native-23", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn jump_task_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x87_0570);
     task_complex_dtor(this);

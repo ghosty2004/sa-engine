@@ -51,7 +51,7 @@ const ZERO: usize = 0x858B50;
 /// first slot with ammo becomes current, none → slot 0 and 0x3EC. A switch replaces an urgently aborted sub-task
 /// through `CreateSubTask(type, ped)`; otherwise the sub-task stays.
 #[hook(addr = 0x6288C0, conv = thiscall, name = "CTaskComplexDestroyCar::ControlSubTask", expect = "53 8B D9 8B 43 10",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn destroy_car_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let v = rd::<GPtr<u8>>(this, 0x10);
     if v.is_null() || matches!(x(rd::<f32>(v, 0x4C0)).fcom(x(g::<f32>(ZERO).read())), Cmp::Less | Cmp::Equal) {
@@ -98,7 +98,7 @@ pub fn destroy_car_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// handling flags (+0x384 → +0xCC) have bit 0x200 or the dragged ped's vehicle is class 9 / type 2 (then 0); then
 /// `CTaskComplexEnterCar::CreateFirstSubTask(ped)`.
 #[hook(addr = 0x643D00, conv = thiscall, name = "CTaskComplexDragPedFromCar::CreateFirstSubTask", expect = "56 8B F1 8B 46 50",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn drag_ped_from_car_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let p = rd::<GPtr<u8>>(this, 0x50);
     let ok = !p.is_null()
@@ -148,7 +148,7 @@ static STALE_REF_CELL: core::sync::atomic::AtomicU32 = core::sync::atomic::Atomi
 /// the stale write the world later makes through it lands there instead of in a dead stack slot (+0x10 itself is never
 /// cleared, as in the original). Nothing reads the cell, so one shared static serves every call.
 #[hook(addr = 0x621F50, conv = thiscall, name = "CTaskComplexDestroyCarArmed::Constructor", expect = "6A FF 68 C8 F7 83 00",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack",
+       route = "L2", hazards = "heap-writes", recs = "carjack",
        note = "the original registers the vehicle reference at its argument slot; the port at a static cell")]
 pub fn destroy_car_armed_ctor(this: GPtr<u8>, veh: GPtr<u8>, a: u32, b: u32, c: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
@@ -179,7 +179,7 @@ pub fn destroy_car_armed_ctor(this: GPtr<u8>, veh: GPtr<u8>, a: u32, b: u32, c: 
 /// 0, 0)`; 0x516 → the ped's primary default task becomes `GetWanderTaskByPedType(ped)` (the intelligence read first),
 /// NULL; others NULL.
 #[hook(addr = 0x642510, conv = thiscall, name = "CTaskComplexScreamInCarThenLeave::CreateSubTask", expect = "90 E9 76 FD DB FF",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn scream_in_car_then_leave_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
     let flee = |this: GPtr<u8>, wait: u32| {
         let t = task_new(0x28);
@@ -222,7 +222,7 @@ pub fn scream_in_car_then_leave_create_sub_task(this: GPtr<u8>, ty: u32, ped: GP
 /// [0x858B8C]` stored in +0x38, +0x40 = `max(r (x87) * [0x858C20], [0x858C98])` (`fcomp`, the constant wins only
 /// when strictly above), then +0x38 = `+0x38 * [0x858F14]`.
 #[hook(addr = 0x628C80, conv = thiscall, name = "CTaskComplexDestroyCarArmed::CalculateSearchPositionAndRanges",
-       expect = "83 EC 0C 56 8B F1", unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       expect = "83 EC 0C 56 8B F1", route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn destroy_car_armed_calculate_search_position_and_ranges(this: GPtr<u8>, ped: GPtr<u8>) {
     let pos = |e: GPtr<u8>| {
         let m = rd::<GPtr<u8>>(e, 0x14);

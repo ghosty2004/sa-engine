@@ -447,7 +447,7 @@ pub fn stunt_plane_cheat() {
 /// a `CTrailer(0x248, RANDOM_VEHICLE)` (`CVehicle::operator new(0x9F4)`) is put at the vehicle's position, oriented
 /// (0, 0, 3.4906585), set abandoned (status 4), added to the world and towed (`SetTowLink(vehicle, true)`).
 #[hook(addr = 0x43A570, conv = cdecl, name = "CCheat::TankerCheat", expect = "6A FF 68 0B 76 83 00",
-       unverified = "frontier2-b23", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "creates a CTrailer (vehicle pool) and adds it to the world")]
 pub fn tanker_cheat() {
     let v = vehicle_cheat(0x202);
@@ -547,7 +547,7 @@ pub fn gangs_cheat() {
 /// position, heading `player.+0x558 + pi/2`, status 4 (abandoned), +0x4F8 = 1, added to the world, the space cleared
 /// for it, placed on the road (bike: `CBike::PlaceOnRoadProperly`; boat: nothing; otherwise the automobile one).
 #[hook(addr = 0x43A0B0, conv = cdecl, name = "CCheat::VehicleCheat", expect = "90 E9 9B D7 FC FF",
-       unverified = "frontier2-b10", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "creates a vehicle (pool allocation) and loads models; the null-new bike path faults in the original")]
 pub fn vehicle_cheat_port(model: i32) -> GPtr<u8> {
     use crate::bindings::{

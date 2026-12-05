@@ -27,7 +27,7 @@ const SPEEDS: usize = 0x8A_E58C;
 /// distance 12) at (-1, 0, 0) and (1, 0, 0); one of them (by `ResolveProbability(0.5)`) plays at `speed *
 /// [0x85F0F8]`. A stack `CAESound` (only +8 cleared, destroyed on every path).
 #[hook(addr = 0x4DCBE0, conv = thiscall, name = "CAEExplosionAudioEntity::AddAudioEvent", expect = "6A FF E9 7E D6 F2 FF",
-       unverified = "frontier2-1", route = "L2", hazards = "uninit-locals,entry-protection-read")]
+       route = "L2", hazards = "uninit-locals,entry-protection-read")]
 pub fn explosion_audio_add_event(this: GPtr<u8>, event: i32, pos: GPtr<u8>, volume: f32) {
     let left = [0xBF80_0000u32, 0, 0];
     let right = [0x3F80_0000u32, 0, 0];

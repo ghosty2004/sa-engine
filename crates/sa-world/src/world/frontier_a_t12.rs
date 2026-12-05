@@ -24,7 +24,7 @@ const WIND_DIR: usize = 0xC8_13E0;
 /// `forward x right`; the nine axis floats are written through their own inlined `GetMatrix()`, then the inlined
 /// `UpdateRwMatrix` / `UpdateRwFrame`.
 #[hook(addr = 0x532DB0, conv = thiscall, name = "CEntity::BuildWindSockMatrix", this = "CEntity",
-       expect = "83 EC 30 A1 E0 13 C8 00", unverified = "frontier2-a19", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 30 A1 E0 13 C8 00", route = "L2", hazards = "heap-writes",
        note = "wind sock objects (CEntity::PreRender)")]
 pub fn entity_build_wind_sock_matrix(this: GPtr<u8>) {
     let w = g::<[f32; 3]>(WIND_DIR).read();
@@ -86,7 +86,7 @@ fn ground_hit(point: [f32; 3]) -> Option<f32> {
 /// - then for the buoy: a vertical line from `pos + (0, 0, 2)` whose result is unused, and `z = (6 - H / 2) + H / 5`
 ///   with the unrounded box height H.
 #[hook(addr = 0x569850, conv = cdecl, name = "CWorld::RepositionOneObject", expect = "0F B7 05 48 D5 8C 00 83",
-       unverified = "frontier2-a19", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "IPL object placement (CWorld::RepositionCertainDynamicObjects, CObject::Init of map objects)")]
 pub fn world_reposition_one_object(obj: GPtr<u8>) {
     let model = i32::from(rd::<i16>(obj, 0x22));

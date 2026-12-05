@@ -80,7 +80,7 @@ fn read_f32(s: GPtr<u8>) -> Option<f32> {
 
 /// `_rpMatFXSetupDualRenderState(slot, state)` (0x816280): returns 1 (the D3D9 build does nothing).
 #[hook(addr = 0x816280, conv = cdecl, name = "FUN_00816280", expect = "B8 01 00 00 00 C3",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn matfx_setup_dual_render_state(_slot: GPtr<u8>, _state: u32) -> u32 {
     1
 }
@@ -99,7 +99,7 @@ pub fn matfx_setup_dual_render_state(_slot: GPtr<u8>, _state: u32) -> u32 {
 /// `RpMatFXMaterialSetDualBlendModes`. Any other type is skipped. Every failed read returns NULL; a
 /// NULL stream after a texture read also returns NULL (the original's check).
 #[hook(addr = 0x811410, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamRead", expect = "83 EC 60 A1 74 AB C9 00",
-       unverified = "std6-rw-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn matfx_material_stream_read(s: GPtr<u8>, _len: i32, m: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     let mut d = data_of(m);
     if d.is_null() {

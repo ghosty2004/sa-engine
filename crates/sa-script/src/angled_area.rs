@@ -166,7 +166,7 @@ fn side_ok(side: &mut [f32; 2], len2: f32, rx: f32, ry: f32) -> bool {
 /// or NaN: x = `1/sqrt(sq) * dx`, y = `f32(1/sqrt(sq)) * dy` (both on the x87), else (1.0, dy); then the two range
 /// tests (`in_range`, `side_ok`). The debug square when the flag byte 0x859CF8 is set; no highlight.
 #[hook(addr = 0x477DA0, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 44 24 08 83 EC 24",
-       unverified = "frontier2-c13", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn position_in_angled_area(pos: GPtr<u8>, x1: u32, y1: u32, x2: u32, y2: u32, width: u32) -> u8 {
     let (fx1, fy1, fx2, fy2) = (f(x1), f(y1), f(x2), f(y2));
     let (x3, y3, x4, y4) = corners(x1, y1, x2, y2, width);
@@ -229,7 +229,7 @@ fn highlight(this: GPtr<u8>, ar: &Quad, on: u32, z: Option<(f32, f32)>) {
 /// z range) the result is `(command - 0x5F6) % 3`: 0 any, 1 on foot only, 2 in a car only. `UpdateCompareFlag`, then
 /// the highlight and debug tails.
 #[hook(addr = 0x487F60, conv = thiscall, name = "CRunningScript::CharInAngledAreaCheckCommand", expect = "83 EC 6C 53 55",
-       unverified = "frontier2-c7", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn char_in_angled_area_check_command(this: GPtr<u8>, command: i32) {
     let is3d = (0x5FC..=0x601).contains(&command);
     collect_parameters_call(this, if is3d { 9 } else { 7 });
@@ -266,7 +266,7 @@ pub fn char_in_angled_area_check_command(this: GPtr<u8>, command: i32) {
 /// [`build_area_x87`]; inside it (and the z range) the result is 1. `UpdateCompareFlag`, then the highlight and debug
 /// tails.
 #[hook(addr = 0x4883F0, conv = thiscall, name = "CRunningScript::ObjectInAngledAreaCheckCommand", expect = "8B 44 24 04 83 EC 68",
-       unverified = "frontier2-c9", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn object_in_angled_area_check_command(this: GPtr<u8>, command: i32) {
     let is3d = command == 0x8E4;
     collect_parameters_call(this, if is3d { 9 } else { 7 });
@@ -302,7 +302,7 @@ fn normalise_inline(v: &mut [f32; 2]) {
 /// projections tested against [0, len1] / [0, len2], then the z range. `UpdateCompareFlag(found)`, then the
 /// highlight and debug tails.
 #[hook(addr = 0x488780, conv = thiscall, name = "CRunningScript::FlameInAngledAreaCheckCommand", expect = "83 EC 5C 8B 44 24 60",
-       unverified = "frontier2-c9", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn flame_in_angled_area_check_command(this: GPtr<u8>, command: i32) {
     let is3d = command == 0x72E;
     collect_parameters_call(this, if is3d { 8 } else { 6 });
@@ -351,7 +351,7 @@ pub fn flame_in_angled_area_check_command(this: GPtr<u8>, command: i32) {
 /// lines the FINAL build compiled out are never read; the entity pointer goes into the original's first argument
 /// slot, which no caller reads after the call (here a local).
 #[hook(addr = 0x486990, conv = cdecl, name = "CTheScripts::DrawDebugAngledSquare", expect = "83 EC 5C 8B 44 24 60",
-       unverified = "frontier2-c9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 #[allow(clippy::too_many_arguments)]
 pub fn the_scripts_draw_debug_angled_square(x1: u32, y1: u32, x2: u32, y2: u32, x3: u32, y3: u32, x4: u32, y4: u32) {
     let mut col_point = [0u8; 0x2C];

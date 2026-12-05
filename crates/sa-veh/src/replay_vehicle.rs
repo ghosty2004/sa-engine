@@ -30,7 +30,7 @@ const CURR_AREA: usize = 0xB72914;
 /// 1 and 4 then call `SetPanelDamage(i, flag)` (0x6B1480), panels 5 and 6 `SetBumperDamage(i, flag)` (0x6B1350),
 /// panels 2 and 3 nothing.
 #[hook(addr = 0x59CA10, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "53 8B 5C 24 10 56",
-       unverified = "frontier2-c12", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn apply_panel_damage_to_car(panels: u32, car: GPtr<u8>, flag: u32) {
     for i in 0..7u32 {
         let mask = 0xFu32 << (4 * i);
@@ -72,7 +72,7 @@ fn scaled(b: i8, c: usize) -> u32 {
 /// 0x45BA91 as a key (0x401831, 0x40A486, 0x156A03F, 0x156D5E5); sa-hook's keycells redirect those four reads to a copy
 /// of the original dword.
 #[hook(addr = 0x45BA90, conv = thiscall, name = "tReplayVehicleBlock::ExtractVehicleUpdateData", expect = "90 E9 CC 62 FA FF",
-       unverified = "frontier2-c13", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn extract_vehicle_update_data(this: GPtr<u8>, veh: GPtr<u8>, t: u32) {
     if veh.is_null() {
         return;
@@ -156,7 +156,7 @@ fn apply_vehicle_update(this: GPtr<u8>, veh: GPtr<u8>) {
 /// dropping the old reference first and registering the new one when the slot holds a vehicle. The train itself is
 /// not null-checked.
 #[hook(addr = 0x45CDB0, conv = thiscall, name = "tReplayTrainBlock::ExtractTrainUpdateData", expect = "8B 44 24 08 53 56 57",
-       unverified = "frontier2-b32", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn extract_train_update_data(this: GPtr<u8>, train: GPtr<u8>, t: u32) {
     extract_vehicle_update_data(this, train, t);
     wr::<u32>(train, 0x5A4, rd::<u32>(this, 0x34));

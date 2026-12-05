@@ -20,7 +20,7 @@ use sa_core::bindings::rw_stream_find_chunk_call;
 /// Else a skin from the skin free list (0xC978B8, `memoryAlloc` hint 0x30116) zeroed (0x40 bytes), its first int32
 /// read, `RpSkinGeometrySetSkin(geometry, skin)`; returns the stream.
 #[hook(addr = 0x7C88B0, conv = cdecl, name = "FUN_007c88b0", expect = "83 EC 10 8D 44 24 14",
-       unverified = "frontier2-b8", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "the chunk version is written into the caller's stream argument slot")]
 pub fn skin_geometry_native_read(stream: GPtr<u8>, object: GPtr<u8>) -> GPtr<u8> {
     let mut l = [0u32, 0u32];
@@ -59,7 +59,7 @@ pub fn skin_geometry_native_read(stream: GPtr<u8>, object: GPtr<u8>) -> GPtr<u8>
 /// flushed; `DrawIndexedPrimitive(header +0xC, mesh +0x14, 0, +0x18, +0x1C, +0x20)` with an index buffer (header
 /// +8), else `DrawPrimitive(header +0xC, mesh +0x14, +0x20)`. Returns the draw's result.
 #[hook(addr = 0x812C90, conv = cdecl, name = "FUN_00812c90", expect = "A1 4C 24 8E 00 85 C0",
-       unverified = "frontier2-b8", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn matfx_d3d9_draw_mesh(header: GPtr<u8>, mesh: GPtr<u8>) -> i32 {
     if g::<u32>(0x8E_244C).read() != 0 {
         let dev = device();
@@ -95,7 +95,7 @@ fn mulf(a: f32, b: f32) -> X87 {
 /// m28`, z = `(m36*vy + m32*vx) + vz*m40 + m44`, byte offsets), the outputs `stride` bytes apart; with `outNormals` the
 /// normals rotated (`(ny*m4 + m0*nx) + m8*nz`, `(m24*nz + ny*m20) + m16*nx`, `(m36*ny + m32*nx) + m40*nz`).
 #[hook(addr = 0x7CA330, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 44 24 08 8B 54 24 18",
-       unverified = "frontier2-b8", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn skin_blend_positions_rigid(count: u32, m: GPtr<u8>, out: GPtr<u8>, inp: GPtr<u8>, out_n: GPtr<u8>, in_n: GPtr<u8>, stride: u32) {
     let f = |p: GPtr<u8>, o: isize| rd::<f32>(p, o);
     let (mut o, mut v, mut on, mut n) = (out, inp, out_n, in_n);
@@ -133,7 +133,7 @@ pub fn skin_blend_positions_rigid(count: u32, m: GPtr<u8>, out: GPtr<u8>, inp: G
 /// m28`, z = `(vz*m40 + m36*vy) + vx*m32 + m44`; normals `(ny*m4 + m0*nx) + m8*nz`, `(ny*m20 + nx*m16) + nz*m24`,
 /// `(m32*nx + m40*nz) + m36*ny`). The count is decremented in the caller's argument slot.
 #[hook(addr = 0x7CA240, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 4C 24 14 8B 54 24 10",
-       unverified = "frontier2-b8", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "decrements its count in the caller's argument slot")]
 #[allow(clippy::too_many_arguments)]
 pub fn skin_blend_positions_1_weight(count: u32, idx: GPtr<u8>, mats: GPtr<u8>, out: GPtr<u8>, inp: GPtr<u8>, out_n: GPtr<u8>, in_n: GPtr<u8>, stride: u32) {
@@ -175,7 +175,7 @@ pub fn skin_blend_positions_1_weight(count: u32, idx: GPtr<u8>, mats: GPtr<u8>, 
 /// image's stride (+0x10), the pixels at +0x14, the size +4 / +8 of `dst`. Anything else sets the error {1,
 /// `_rwerror(0x80000009)`} and returns 0; else 1. The width is kept in the caller's `dst` argument slot.
 #[hook(addr = 0x803840, conv = cdecl, name = "FUN_00803840", expect = "83 EC 08 8B 4C 24 10",
-       unverified = "frontier2-b8", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "the width is kept in the caller's dst argument slot")]
 pub fn image_copy_depth(dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
     let width = rd::<i32>(dst, 4);

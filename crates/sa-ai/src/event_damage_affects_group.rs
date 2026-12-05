@@ -28,7 +28,7 @@ use sa_world::world::common::entity_pos;
 /// fwd.x` (the member's matrix forward, +0x10, not null-checked) is above [0xC0B034] (both strict), true. Else false.
 #[hook(addr = 0x4B38D0, conv = thiscall, name = "CEventDamage::AffectsPedGroup", this = "CEventDamage",
        expect = "83 EC 10 57 8B F9 83 7F 1C 17",
-       unverified = "intro3-6", route = "L2", hazards = "none", recs = "intro")]
+       route = "L2", hazards = "none", recs = "intro")]
 pub fn event_damage_affects_ped_group(this: GPtr<u8>, group: GPtr<u8>) -> u8 {
     if rd::<i32>(this, 0x1C) == 0x17 {
         return 0;

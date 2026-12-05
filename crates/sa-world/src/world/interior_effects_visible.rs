@@ -52,7 +52,7 @@ fn ped_pos(ped: GPtr<u8>) -> [f32; 3] {
 /// low bytes of the box's min x (reproduced).
 #[hook(addr = 0x598690, conv = thiscall, name = "InteriorManager_c::IsInteriorEffectVisible", this = "InteriorManager_c",
        expect = "81 EC 88 00 00 00",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "may allocate the entity's matrix; EAX = bl | dword[esp+0x12] | dword[esp+0x13] (flags and min.x bytes)")]
 pub fn is_interior_effect_visible(_this: GPtr<u8>, _effect: GPtr<u8>, e: GPtr<u8>) -> u32 {
     let col = rd::<GPtr<u8>>(model_info(e), 0x14);
@@ -111,7 +111,7 @@ pub fn is_interior_effect_visible(_this: GPtr<u8>, _effect: GPtr<u8>, e: GPtr<u8
 /// Then `AddSameGroupEffectInfos(entry, max)` for each entry. Returns the entry count.
 #[hook(addr = 0x598D80, conv = thiscall, name = "InteriorManager_c::GetVisibleEffects", this = "InteriorManager_c",
        expect = "B8 1C 20 00 00",
-       unverified = "world6-2", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "0x2000-byte stack array (_chkstk 0x822070); the found count starts at -1")]
 pub fn get_visible_effects(this: GPtr<u8>, out: GPtr<u8>, max: i32) -> i32 {
     let mut list = [GPtr::<u8>::NULL; 0x800];

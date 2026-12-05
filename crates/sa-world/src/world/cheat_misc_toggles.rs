@@ -39,7 +39,7 @@ fn toggle(addr: usize) -> bool {
 /// and rebuilds the player unless driving.
 #[hook(addr = 0x4393F0, conv = cdecl, name = "CCheat::LoveConquersAllCheat",
        expect = "8A 15 5D 91 96 00",
-       unverified = "world6-4", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "world-cheats")]
 pub fn love_conquers_all_cheat() {
     if !toggle(0x96_915D) {
@@ -58,7 +58,7 @@ pub fn love_conquers_all_cheat() {
 /// damage calculator and a `CEventDamage` (no source, now) added to the player's event group.
 #[hook(addr = 0x438FF0, conv = cdecl, name = "CCheat::SuicideCheat",
        expect = "6A FF 68 20 75 83 00",
-       unverified = "world6-4", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "world-cheats")]
 pub fn suicide_cheat() {
     let mut calc = [0u32; 8];
@@ -84,7 +84,7 @@ pub fn suicide_cheat() {
 /// as the current weapon; off: clears 0x969151.
 #[hook(addr = 0x439E50, conv = cdecl, name = "CCheat::NinjaCheat",
        expect = "8A 15 5C 91 96 00",
-       unverified = "world6-4", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "world-cheats")]
 pub fn ninja_cheat() {
     if !toggle(0x96_915C) {

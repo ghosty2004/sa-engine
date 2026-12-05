@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `FUN_005a40e0` (0x5A40E0, WEAPON): dtor, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x5A40E0, conv = thiscall, name = "FUN_005a40e0", expect = "C7 01 30 70 86 00", unverified = "gen2-weapon-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5A40E0, conv = thiscall, name = "FUN_005a40e0", expect = "C7 01 30 70 86 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_005a40e0_5a40e0(this: u32) {
     wr::<u32>(p(this), 0, 0x86_7030);
     let _v1 = c_59f660_t0(this);

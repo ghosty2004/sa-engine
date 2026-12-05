@@ -47,7 +47,7 @@ fn behind(a: GPtr<u8>, b: GPtr<u8>, d: u32) -> bool {
 /// (+0x4C8) or that tows it (+0x4C4) → `SetNewVehicle(vehicle, signed bits 2..5 of +0xD)`; a hit-ped-with-car
 /// (0x1F9) with this vehicle (+0xC) → false. Otherwise true.
 #[hook(addr = 0x4B2EE0, conv = thiscall, name = "CEventVehicleCollision::AffectsPed", expect = "83 EC 48 53 8B 5C 24 50",
-       unverified = "carjack-1", route = "L2", hazards = "ax-al-return,uninit-locals", recs = "carjack")]
+       route = "L2", hazards = "ax-al-return,uninit-locals", recs = "carjack")]
 pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if ped_is_alive(ped) as u8 == 0 {
         return 0;

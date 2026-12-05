@@ -788,7 +788,7 @@ fn ped_search(rope: GPtr<u8>, fr: &mut Frame) {
 /// stopping at the first segment already within length; then forwards from `count + 1` to 30), then a backward pass
 /// that stops at the first segment within length; FALSE.
 #[hook(addr = 0x5561B0, conv = thiscall, name = "CRope::UpdateWeightInRope", expect = "81 EC 80 00 00 00 53 56",
-       unverified = "std9-render-2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the float argument (0.1 from CRope::Update) is unused")]
 pub fn rope_update_weight(rope: GPtr<u8>, px: u32, py: u32, pz: u32, _a5: u32, out: GPtr<u8>) -> u8 {
     let n = usize::from(rd::<u8>(rope, 0x324));

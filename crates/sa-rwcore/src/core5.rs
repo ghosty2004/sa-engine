@@ -67,7 +67,7 @@ orig! {
 /// 12-byte header `{type, size, libraryID}` with `libraryID = (((version + 0x10000) << 14) &
 /// 0xFFC00000) | ((version & 0x3F) << 16) | (build & 0xFFFF)`; returns `RwStreamWrite`'s result.
 #[hook(addr = 0x7ED270, conv = cdecl, name = "_rwStreamWriteVersionedChunkHeader", expect = "83 EC 0C 8B 44 24 14",
-       unverified = "rw5-core-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn stream_write_versioned_chunk_header(s: GPtr<u8>, ty: u32, size: u32, version: u32, build: u32) -> GPtr<u8> {
     let lib = ((version.wrapping_add(0x10000) << 14) & 0xFFC0_0000) | ((version & 0x3F) << 16) | (build & 0xFFFF);
@@ -78,7 +78,7 @@ pub fn stream_write_versioned_chunk_header(s: GPtr<u8>, ty: u32, size: u32, vers
 /// `RpAtomicStreamGetSize(atomic)` (0x74A5B0): `RpGeometryStreamGetSize(geometry) + 0x28 +
 /// pluginSize + 0xC`.
 #[hook(addr = 0x74A5B0, conv = cdecl, name = "RpAtomicStreamGetSize", expect = "56 57 8B 7C 24 0C",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn atomic_stream_get_size(a: GPtr<u8>) -> u32 {
     let s = geometry_stream_get_size(p8(rd::<u32>(a, 0x18))).wrapping_add(0x28);
     ((plugin_get_size(GPtr::from_addr(ATOMIC_TK_LIST as usize), a) as i32) as u32).wrapping_add(s).wrapping_add(0xC)
@@ -88,7 +88,7 @@ pub fn atomic_stream_get_size(a: GPtr<u8>) -> u32 {
 /// stack info `{stream, ?, 0, ?, 0, 1}`; the original leaves the words at +4 and +0xC uninitialised
 /// (port: 0).
 #[hook(addr = 0x74A850, conv = cdecl, name = "RpAtomicStreamWrite", expect = "83 EC 18 8B 44 24 20",
-       unverified = "rw5-core-1", route = "split", hazards = "uninit-locals", recs = "grove-walk",
+       route = "split", hazards = "uninit-locals", recs = "grove-walk",
        note = "stream write (file effects); info +4 / +0xC uninitialised in the original")]
 pub fn atomic_stream_write(a: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     let mut info = [s.addr() as u32, 0, 0, 0, 0, 1];
@@ -98,7 +98,7 @@ pub fn atomic_stream_write(a: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
 /// `_rpClumpGeometryListDestroy(list)` (0x74AE50): `RpGeometryDestroy` of each of `count` (+4, signed,
 /// re-read) geometries, then frees the array (+0) when set and clears it. Returns the list.
 #[hook(addr = 0x74AE50, conv = cdecl, name = "_rpClumpGeometryListDestroy", expect = "56 8B 74 24 08 57",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn clump_geometry_list_destroy(l: GPtr<u8>) -> GPtr<u8> {
     let mut i: i32 = 0;
     while i < rd::<i32>(l, 4) {
@@ -116,7 +116,7 @@ pub fn clump_geometry_list_destroy(l: GPtr<u8>) -> GPtr<u8> {
 /// `_rpClumpLightStreamGetSizeCB(light, size)` (0x74AFA0): `*size += 0x10`, then `*size +=
 /// RpLightStreamGetSize(light) + 0xC`; returns the light.
 #[hook(addr = 0x74AFA0, conv = cdecl, name = "_rpClumpLightStreamGetSizeCB", expect = "56 8B 74 24 0C 57",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "adds to the caller's size (stack)")]
 pub fn clump_light_stream_get_size_cb(light: GPtr<u8>, size: GPtr<u32>) -> GPtr<u8> {
     size.write(size.read().wrapping_add(0x10));
@@ -128,7 +128,7 @@ pub fn clump_light_stream_get_size_cb(light: GPtr<u8>, size: GPtr<u32>) -> GPtr<
 /// `_rpClumpCameraStreamGetSizeCB(camera, size)` (0x74AFD0): `*size += 0x10`, then `*size +=
 /// RwCameraStreamGetSize(camera) + 0xC`; returns the camera.
 #[hook(addr = 0x74AFD0, conv = cdecl, name = "_rpClumpCameraStreamGetSizeCB", expect = "56 8B 74 24 0C 57",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "adds to the caller's size (stack)")]
 pub fn clump_camera_stream_get_size_cb(camera: GPtr<u8>, size: GPtr<u32>) -> GPtr<u8> {
     size.write(size.read().wrapping_add(0x10));
@@ -140,7 +140,7 @@ pub fn clump_camera_stream_get_size_cb(camera: GPtr<u8>, size: GPtr<u32>) -> GPt
 /// `_rpClumpAtomicStreamGetSizeCB(atomic, size)` (0x74B000): `*size += 0x28`, then `*size +=
 /// pluginSize(atomic) + 0xC`; returns the atomic.
 #[hook(addr = 0x74B000, conv = cdecl, name = "_rpClumpAtomicStreamGetSizeCB", expect = "56 8B 74 24 0C 57",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "adds to the caller's size (stack)")]
 pub fn clump_atomic_stream_get_size_cb(a: GPtr<u8>, size: GPtr<u32>) -> GPtr<u8> {
     size.write(size.read().wrapping_add(0x28));
@@ -153,7 +153,7 @@ pub fn clump_atomic_stream_get_size_cb(a: GPtr<u8>, size: GPtr<u32>) -> GPtr<u8>
 /// &frameList)` with two stack lists whose counts (+4) are 0 and whose array words the original leaves
 /// uninitialised (port: 0).
 #[hook(addr = 0x74B030, conv = cdecl, name = "RpAtomicStreamRead", expect = "83 EC 10 8B 54 24 14",
-       unverified = "rw5-core-1", route = "split", hazards = "uninit-locals", recs = "grove-walk",
+       route = "split", hazards = "uninit-locals", recs = "grove-walk",
        note = "stream read (file effects)")]
 pub fn atomic_stream_read(s: GPtr<u8>) -> GPtr<u8> {
     let mut lists = [0u32; 4];
@@ -165,7 +165,7 @@ pub fn atomic_stream_read(s: GPtr<u8>) -> GPtr<u8> {
 /// goes to the original's `stream` argument slot; a local here), then 12 bytes into `info`; on success
 /// `*lengthOut = length + 0xC` and returns `info`; 0 when the chunk is not found or the read is short.
 #[hook(addr = 0x74BD40, conv = cdecl, name = "_rpClumpChunkInfoRead", expect = "51 56 8D 44 24 04",
-       unverified = "rw5-core-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "stream read (file effects)")]
 pub fn clump_chunk_info_read(s: GPtr<u8>, info: GPtr<u8>, len_out: GPtr<u32>) -> GPtr<u8> {
     let mut len: u32 = s.addr() as u32;
@@ -183,7 +183,7 @@ pub fn clump_chunk_info_read(s: GPtr<u8>, info: GPtr<u8>, len_out: GPtr<u32>) ->
 /// `RpGeometryStreamGetSize(geometry)` (0x74CE20): struct size (0x74CE60) + 0xC, material list size +
 /// 0xC, plugin size + 0xC.
 #[hook(addr = 0x74CE20, conv = cdecl, name = "RpGeometryStreamGetSize", expect = "56 57 8B 7C 24 0C",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn geometry_stream_get_size_port(g: GPtr<u8>) -> u32 {
     let s = geometry_struct_get_size(g).wrapping_add(0xC);
     let s = material_list_stream_get_size(g.byte_add(0x20)).wrapping_add(s).wrapping_add(0xC);
@@ -193,7 +193,7 @@ pub fn geometry_stream_get_size_port(g: GPtr<u8>) -> u32 {
 /// `cb_RIGHTTORENDER_RpAtomic_StreamWrite(stream, length, atomic, offset, size)` (0x749160): the two
 /// dwords at `[atomic + 0x6C] + 0x2C` / `+ 0x30` (the pointer is re-read for the second).
 #[hook(addr = 0x749160, conv = cdecl, name = "cb_RIGHTTORENDER_RpAtomic_StreamWrite", expect = "56 8B 74 24 08 57",
-       unverified = "rw5-core-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn right_to_render_atomic_stream_write(s: GPtr<u8>, _len: u32, a: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
     if stream_write_int32(s, p8(rd::<u32>(a, 0x6C).wrapping_add(0x2C)), 4).is_null() {
@@ -210,7 +210,7 @@ fn rights_to_render_tail(s: GPtr<u8>, data: u32) -> GPtr<u8> {
 /// `cb_RIGHTTORENDER_RpMaterial_StreamWrite(stream, length, material, offset, size)` (0x74D810): the
 /// two dwords at `[material + 8] + 0x2C` / `+ 0x30` (the pointer is re-read for the second).
 #[hook(addr = 0x74D810, conv = cdecl, name = "cb_RIGHTTORENDER_RpMaterial_StreamWrite", expect = "56 8B 74 24 08 57",
-       unverified = "rw5-core-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn right_to_render_material_stream_write(s: GPtr<u8>, _len: u32, m: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
     if stream_write_int32(s, p8(rd::<u32>(m, 8).wrapping_add(0x2C)), 4).is_null() {
@@ -221,7 +221,7 @@ pub fn right_to_render_material_stream_write(s: GPtr<u8>, _len: u32, m: GPtr<u8>
 
 /// `_rpMaterialListAlloc(count)` (0x74E1C0): `rwmalloc(4 * count, 0x1030008)`.
 #[hook(addr = 0x74E1C0, conv = cdecl, name = "_rpMaterialListAlloc", expect = "8B 44 24 04 8B 15 24 7B C9 00",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn material_list_alloc(count: u32) -> GPtr<u8> {
     rw_malloc(count.wrapping_mul(4), 0x103_0008)
 }
@@ -229,7 +229,7 @@ pub fn material_list_alloc(count: u32) -> GPtr<u8> {
 /// `_rpMaterialListStreamGetSize(list)` (0x74E450): `4 * count + 0x10`, plus `RpMaterialStreamGetSize +
 /// 0xC` for every material that does not appear earlier in the list (count +4 re-read).
 #[hook(addr = 0x74E450, conv = cdecl, name = "_rpMaterialListStreamGetSize", expect = "53 56 57 8B 7C 24 10",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn material_list_stream_get_size_port(l: GPtr<u8>) -> u32 {
     let mut size = (rd::<u32>(l, 4)).wrapping_mul(4).wrapping_add(0x10);
     let mut i: i32 = 0;
@@ -249,7 +249,7 @@ pub fn material_list_stream_get_size_port(l: GPtr<u8>) -> u32 {
 /// `RwTexDictionaryForAllTextures(dict, _rwTexDictionaryTextureGetSizeCB)`; 0 when a texture failed,
 /// else `size + pluginSize + 0xC`.
 #[hook(addr = 0x804930, conv = cdecl, name = "RwTexDictionaryStreamGetSize", expect = "83 EC 08 8D 44 24 00",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn tex_dictionary_stream_get_size(d: GPtr<u8>) -> u32 {
     let mut acc = [0x10u32, 1];
     tex_dictionary_for_all_textures(d, 0x80_4990, GPtr::from_raw(acc.as_mut_ptr()).cast());
@@ -264,7 +264,7 @@ pub fn tex_dictionary_stream_get_size(d: GPtr<u8>) -> u32 {
 /// failure clears `acc.ok` (+4) and returns 0; otherwise `acc.size += size + 0xC`, then `+= pluginSize
 /// + 0xC`, and returns the texture.
 #[hook(addr = 0x804990, conv = cdecl, name = "_rwTexDictionaryTextureGetSizeCB", expect = "8B 0D 24 7B C9 00",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the caller's accumulator (stack)")]
 pub fn tex_dictionary_texture_get_size_cb(t: GPtr<u8>, acc: GPtr<u32>) -> GPtr<u8> {
     let mut size: u32 = t.addr() as u32;
@@ -282,7 +282,7 @@ pub fn tex_dictionary_texture_get_size_cb(t: GPtr<u8>, acc: GPtr<u32>) -> GPtr<u
 /// `_rwFrameListFlattenRecurse(cursor, frame)` (0x8076A0): for a non-NULL frame stores it at `*cursor`,
 /// advances the cursor by 4, then recurses into the child (+0x9C) and the next sibling (+0x98). Returns 1.
 #[hook(addr = 0x8076A0, conv = cdecl, name = "_rwFrameListFlattenRecurse", expect = "57 8B 7C 24 0C",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn frame_list_flatten_recurse(cursor: GPtr<u32>, f: GPtr<u8>) -> u32 {
     if !f.is_null() {
         wr::<u32>(p8(cursor.read()), 0, f.addr() as u32);
@@ -296,7 +296,7 @@ pub fn frame_list_flatten_recurse(cursor: GPtr<u32>, f: GPtr<u8>) -> u32 {
 /// `_rwFrameListFindFrame(list, frame, indexOut)` (0x8076E0): the first index (of `count` +4, signed)
 /// whose entry equals `frame`: stores it and returns 1; else 0.
 #[hook(addr = 0x8076E0, conv = cdecl, name = "_rwFrameListFindFrame", expect = "8B 4C 24 04 33 C0",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn frame_list_find_frame(l: GPtr<u8>, f: GPtr<u8>, out: GPtr<i32>) -> u32 {
     let n = rd::<i32>(l, 4);
     let arr = p8(rd::<u32>(l, 0));
@@ -314,7 +314,7 @@ pub fn frame_list_find_frame(l: GPtr<u8>, f: GPtr<u8>, out: GPtr<i32>) -> u32 {
 /// `_rwFrameListStreamGetSize(list)` (0x807750): `0x38 * count + 0x10` plus `pluginSize + 0xC` per frame
 /// (count +4 re-read).
 #[hook(addr = 0x807750, conv = cdecl, name = "_rwFrameListStreamGetSize", expect = "53 8B 5C 24 08",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn frame_list_stream_get_size(l: GPtr<u8>) -> u32 {
     let mut size = rd::<u32>(l, 4).wrapping_mul(0x38).wrapping_add(0x10);
     let mut i: i32 = 0;
@@ -334,7 +334,7 @@ fn lower(c: u8) -> u8 {
 /// `_rwStringCompareNoCase(a, b)` (0x80A350): 0 when either is NULL; otherwise compares lower-cased
 /// bytes up to the first difference (returns `(i8)a - (i8)b` of the lower-cased bytes) or the end (0).
 #[hook(addr = 0x80A350, conv = cdecl, name = "_rwStringCompareNoCase", expect = "56 8B 74 24 08",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn string_compare_no_case(a: GPtr<u8>, b: GPtr<u8>) -> i32 {
     if a.is_null() || b.is_null() {
         return 0;
@@ -355,7 +355,7 @@ pub fn string_compare_no_case(a: GPtr<u8>, b: GPtr<u8>) -> i32 {
 
 /// `_rwStringToUpper(s)` (0x80A3A0): 'a'..='z' minus 0x20 in place (NULL / empty untouched); returns `s`.
 #[hook(addr = 0x80A3A0, conv = cdecl, name = "_rwStringToUpper", expect = "8B 44 24 04 85 C0",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn string_to_upper(s: GPtr<u8>) -> GPtr<u8> {
     if s.is_null() {
         return s;
@@ -373,7 +373,7 @@ pub fn string_to_upper(s: GPtr<u8>) -> GPtr<u8> {
 
 /// `_rwStringToLower(s)` (0x80A3D0): 'A'..='Z' plus 0x20 in place (NULL / empty untouched); returns `s`.
 #[hook(addr = 0x80A3D0, conv = cdecl, name = "_rwStringToLower", expect = "8B 44 24 04 85 C0",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn string_to_lower(s: GPtr<u8>) -> GPtr<u8> {
     if s.is_null() {
         return s;
@@ -392,7 +392,7 @@ pub fn string_to_lower(s: GPtr<u8>) -> GPtr<u8> {
 /// `_rwStringFindChar(s, c)` (0x80A400): the first byte equal to `c` (the terminator matches `c` = 0),
 /// else NULL.
 #[hook(addr = 0x80A400, conv = cdecl, name = "_rwStringFindChar", expect = "8A 54 24 08 8B 44 24 04",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn string_find_char(s: GPtr<u8>, c: u32) -> GPtr<u8> {
     let c = c as u8;
     let mut k: isize = 0;
@@ -411,7 +411,7 @@ pub fn string_find_char(s: GPtr<u8>, c: u32) -> GPtr<u8> {
 /// `_rwStringFindCharReverse(s, c)` (0x80A420): the last byte equal to `c` up to and including the
 /// terminator, else NULL.
 #[hook(addr = 0x80A420, conv = cdecl, name = "_rwStringFindCharReverse", expect = "8B 4C 24 04 53",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn string_find_char_reverse(s: GPtr<u8>, c: u32) -> GPtr<u8> {
     let c = c as u8;
     let mut found = GPtr::NULL;
@@ -430,7 +430,7 @@ pub fn string_find_char_reverse(s: GPtr<u8>, c: u32) -> GPtr<u8> {
 
 /// `_rwStringDestroy(s)` (0x80A450): `rwfree(s)`; returns 1.
 #[hook(addr = 0x80A450, conv = cdecl, name = "_rwStringDestroy", expect = "8B 44 24 04 8B 0D 24 7B C9 00",
-       unverified = "rw5-core-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn string_destroy(s: GPtr<u8>) -> u32 {
     rw_free(s);
     1
@@ -462,7 +462,7 @@ fn gu(addr: usize) -> u32 {
 /// count and destroys the MatFX pipelines when it reaches 0; destroys the effects freelist when set and
 /// clears it. Returns the instance.
 #[hook(addr = 0x810BB0, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RwEngine_Close", expect = "A1 7C AB C9 00",
-       unverified = "rw5-core-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "engine shutdown only (one-time)")]
 pub fn matfx_engine_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
     let n = gu(MATFX_OPEN_COUNT).wrapping_sub(1);
@@ -520,7 +520,7 @@ fn matfx_flag_read(s: GPtr<u8>, len: u32, obj: GPtr<u8>, offset_global: usize, s
 /// `cb_MATERIALEFFECTSPLUGIN_RpAtomic_StreamWrite(stream, length, atomic, offset, size)` (0x811A60): the
 /// atomic's MatFX flag as an int32; returns `RwStreamWriteInt32`'s result.
 #[hook(addr = 0x811A60, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpAtomic_StreamWrite", expect = "8B 44 24 0C 8B 0D 84 AB C9 00",
-       unverified = "rw5-core-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn matfx_atomic_stream_write(s: GPtr<u8>, _len: u32, a: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
     matfx_flag_write(s, a, MATFX_ATOMIC_OFFSET)
@@ -538,7 +538,7 @@ pub fn matfx_atomic_stream_read(s: GPtr<u8>, len: u32, a: GPtr<u8>, _off: u32, _
 /// `cb_MATERIALEFFECTSPLUGIN_RpAtomic_StreamGetSize(atomic, offset, size)` (0x811AE0): 4 when the
 /// atomic's MatFX flag is set, else 0.
 #[hook(addr = 0x811AE0, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpAtomic_StreamGetSize", expect = "8B 44 24 04 8B 0D 84 AB C9 00",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn matfx_atomic_stream_get_size(a: GPtr<u8>, _off: u32, _size: u32) -> u32 {
     if rd::<u32>(a, gu(MATFX_ATOMIC_OFFSET) as i32 as isize) != 0 { 4 } else { 0 }
 }
@@ -546,7 +546,7 @@ pub fn matfx_atomic_stream_get_size(a: GPtr<u8>, _off: u32, _size: u32) -> u32 {
 /// `cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamWrite(stream, length, sector, offset, size)` (0x811B60):
 /// the sector's MatFX flag as an int32.
 #[hook(addr = 0x811B60, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamWrite", expect = "8B 44 24 0C 8B 0D 88 AB C9 00",
-       unverified = "rw5-core-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn matfx_sector_stream_write(s: GPtr<u8>, _len: u32, sector: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
     matfx_flag_write(s, sector, MATFX_SECTOR_OFFSET)
@@ -555,7 +555,7 @@ pub fn matfx_sector_stream_write(s: GPtr<u8>, _len: u32, sector: GPtr<u8>, _off:
 /// `cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamRead(stream, length, sector, offset, size)` (0x811B90):
 /// the flag; non-zero enables the MatFX sector pipeline (`_rpMatFXWorldSectorSetPipeline`, 0x816270).
 #[hook(addr = 0x811B90, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamRead", expect = "57 8B 7C 24 08",
-       unverified = "rw5-core-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "stream read (file effects)")]
 pub fn matfx_sector_stream_read(s: GPtr<u8>, len: u32, sector: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
     matfx_flag_read(s, len, sector, MATFX_SECTOR_OFFSET, matfx_world_sector_set_pipeline)
@@ -564,7 +564,7 @@ pub fn matfx_sector_stream_read(s: GPtr<u8>, len: u32, sector: GPtr<u8>, _off: u
 /// `cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamGetSize(sector, offset, size)` (0x811BE0): 4 when the
 /// sector's MatFX flag is set, else 0.
 #[hook(addr = 0x811BE0, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamGetSize", expect = "8B 44 24 04 8B 0D 88 AB C9 00",
-       unverified = "rw5-core-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn matfx_sector_stream_get_size(sector: GPtr<u8>, _off: u32, _size: u32) -> u32 {
     if rd::<u32>(sector, gu(MATFX_SECTOR_OFFSET) as i32 as isize) != 0 { 4 } else { 0 }
 }
@@ -830,7 +830,7 @@ pub fn memory_default_calloc(n: u32, size: u32) -> u32 {
 /// geometries are listed; the plugin chunks. A frame not in a non-empty frame list or a geometry not in the list
 /// fails. Returns the atomic, or NULL.
 #[hook(addr = 0x74A880, conv = cdecl, name = "_rpClumpAtomicStreamWrite", expect = "83 EC 10 53 55 8B 5C 24 1C",
-       peek = 0x10, unverified = "frontier2-c28", route = "split", hazards = "uninit-locals",
+       peek = 0x10, route = "split", hazards = "uninit-locals",
        note = "stream write (file effects); with an empty frame / geometry list the written index is stack residue")]
 pub fn clump_atomic_stream_write(a: GPtr<u8>, info: GPtr<u8>) -> GPtr<u8> {
     let residue = |off: i32| sa_core::abi::peek_stack(0x74A880, off).unwrap_or(0);
@@ -887,7 +887,7 @@ pub fn clump_atomic_stream_write(a: GPtr<u8>, info: GPtr<u8>) -> GPtr<u8> {
 /// when native), then those arrays (12 bytes per vertex); the material list; the plugin chunks. Returns the
 /// geometry, or NULL.
 #[hook(addr = 0x74CED0, conv = cdecl, name = "RpGeometryStreamWrite", expect = "83 EC 30 53 55 56 8B 74 24 40",
-       unverified = "frontier2-c28", route = "split", hazards = "none",
+       route = "split", hazards = "none",
        note = "stream write (file effects); keeps the texture coordinate byte count in its own geometry argument slot")]
 pub fn geometry_stream_write(g: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     let st = geometry_struct_get_size(g).wrapping_add(0xC);
@@ -975,7 +975,7 @@ fn material_list_first_use(l: GPtr<u8>, i: i32) -> i32 {
 /// entry the index of an earlier entry with the same material (or -1); then each material at its first use.
 /// Returns the list, or NULL.
 #[hook(addr = 0x74E4B0, conv = cdecl, name = "_rpMaterialListStreamWrite", expect = "53 8B 5C 24 08 55 56",
-       unverified = "frontier2-c28", route = "split", hazards = "none",
+       route = "split", hazards = "none",
        note = "stream write (file effects); keeps each written index in its own list argument slot")]
 pub fn material_list_stream_write(l: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     let mat = |i: i32| p8(rd::<u32>(p8(rd::<u32>(l, 0)), i as isize * 4));
@@ -1018,7 +1018,7 @@ pub fn material_list_stream_write(l: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
 /// 0x34` with a texture, else 0x28, plus plugins + 0xC), its struct (1, 0x1C): flags 0, colour, an unused word,
 /// textured, ambient, specular, diffuse; the texture; the plugin chunks. Returns the material, or NULL.
 #[hook(addr = 0x74E050, conv = cdecl, name = "RpMaterialStreamWrite", expect = "83 EC 1C 56 8B 74 24 24",
-       peek = 0x14, unverified = "frontier2-c28", route = "split", hazards = "uninit-locals",
+       peek = 0x14, route = "split", hazards = "uninit-locals",
        note = "stream write (file effects); the struct's unused word is stack residue")]
 pub fn material_stream_write(m: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     let tex = p8(rd::<u32>(m, 0));

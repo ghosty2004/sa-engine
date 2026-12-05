@@ -35,7 +35,7 @@ use sa_world::world::common::entity_pos as pos;
 /// - else, facing (+0x18) on the counter's first pass: `ped+0x55C = LimitRadianAngle(GetRadianAngleBetweenPoints(
 ///   (target - ped).xy, 0, 0))`; the counter (+0x28) increments and wraps to 0 above 10; the sub task (+8).
 #[hook(addr = 0x6834E0, conv = thiscall, name = "vt_8706f8::ControlSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "newgame-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "pause-restart",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "pause-restart",
        note = "reached after New Game from the pause menu (--start-in-world run, frame 484); the dead-ped event is a stack local")]
 pub fn wait_for_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let target = rd::<GPtr<u8>>(this, 0xC);

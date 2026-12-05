@@ -38,7 +38,7 @@ orig! {
 /// speed; for anyone else the handling's +0x88 * 54 and, in a vehicle, mission 4 when `rand() & 3` (return address
 /// 0x68CC57) is below 2 else 2, on foot 0x37; the speed goes through `_ftol`, the radius is 10. Anything else: null.
 #[hook(addr = 0x68C9E0, conv = thiscall, name = "CTaskComplexCopInCar::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn cop_in_car_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let veh = || rd::<GPtr<u8>>(this, 0xC);
     let dm = |t: i32| set_ped_decision_maker_type(rd::<GPtr<u8>>(ped, 0x47C), t);
@@ -99,7 +99,7 @@ pub fn cop_in_car_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPt
 /// and stand still (move state 6, the radii at 0x86F444 / 0x86FC88); 0x390 `CTaskComplexWanderMedic(4,
 /// GetRandomNumberInRange(0, 8), true)`; anything else null.
 #[hook(addr = 0x658DB0, conv = thiscall, name = "CTaskComplexMedicTreatInjuredPed::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn medic_treat_injured_ped_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
     let veh = || rd::<GPtr<u8>>(this, 0xC);
     match ty {
@@ -129,7 +129,7 @@ pub fn medic_treat_injured_ped_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<
 /// The swat rope's anim task constructor (0x6586A0): `CTaskSimpleRunAnim(group 0, anim 0x98, 4.0, task 0x1A7, the
 /// name at 0x86F484, false)`, vtable 0x86F45C.
 #[hook(addr = 0x6586A0, conv = thiscall, name = "FUN_006586a0", expect = "56 6A 00 68 84 F4 86 00",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn swat_rope_anim_task_ctor(this: GPtr<u8>) -> GPtr<u8> {
     run_anim_ctor2(this, 0, 0x98, 0x40800000, 0x1A7, 0x86F484, 0);
     wr::<u32>(this, 0, 0x86F45C);
@@ -166,7 +166,7 @@ pub fn use_swat_rope_create_sub_task(_this: GPtr<u8>, ty: i32, ped: GPtr<u8>) ->
 /// 0x19C: `CTaskSimpleRunAnim(0, 0x8F, 4.0, 0x19C, the name at 0x85A0F8, false)` with vtable 0x85A0D0; anything else
 /// null.
 #[hook(addr = 0x655570, conv = thiscall, name = "CTaskComplexEvasiveCower::CreateSubTask", expect = "6A FF E9 4E E7 DA FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn evasive_cower_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
     match ty {
         0x386 => new_task(0x18, |m| {
@@ -206,7 +206,7 @@ use sa_world::world::common::entity_pos;
 /// vehicle marks the vehicle (+0x428 bit 0x20, +0x36 status 9 keeping the type bits), then `CTaskSimpleArrestPed`;
 /// anything else null.
 #[hook(addr = 0x68CF80, conv = thiscall, name = "CTaskComplexArrestPed::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn arrest_ped_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let suspect = || rd::<GPtr<u8>>(this, 0x10);
     let sveh = || rd::<GPtr<u8>>(suspect(), 0x58C);
@@ -249,7 +249,7 @@ pub fn arrest_ped_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPt
 /// ped's +0x55C, then achieve it (the floats at 0x86FC7C / 0x86FC80); 0x3FC `CTaskSimpleGunControl(other, null, null,
 /// 1, 100, 2000)`; 0x516 and anything else null.
 #[hook(addr = 0x6973B0, conv = thiscall, name = "CTaskComplexWaitForBackup::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn wait_for_backup_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     match ty {
         0x2C0 => new_task(0x34, |m| leave_car_ctor(m, rd::<GPtr<u8>>(ped, 0x58C), 0, 0, 1, 0)),
@@ -292,7 +292,7 @@ use sa_world::bindings::{
 /// through `ComputeTargetDoorToExit`, switching the engine off; 0x516: a ped not in a vehicle gets +0x1C bit 0, null;
 /// anything else null.
 #[hook(addr = 0x63D240, conv = thiscall, name = "CTaskComplexShuffleSeats::CreateSubTask", expect = "90 E9 6A 4E DC FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn shuffle_seats_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let veh = || rd::<GPtr<u8>>(this, 0xC);
     match ty {
@@ -328,7 +328,7 @@ pub fn shuffle_seats_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> 
 /// door) - ped position` (each component stored as f32) and `new` (CRT 0x82119A, 0x1C bytes)
 /// `CTaskUtilityLineUpPedWithCar(&offset, 600, 0, door)` into +0x24 (null when the allocation fails).
 #[hook(addr = 0x63D610, conv = thiscall, name = "CTaskComplexShuffleSeats::CreateTaskUtilityLineUpPedWithCar", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn shuffle_seats_create_task_utility_line_up_ped_with_car(this: GPtr<u8>, ped: GPtr<u8>) {
     let v = rd::<GPtr<u8>>(this, 0xC);
     let door = if rd::<GPtr<u8>>(v, 0x460) == ped {
@@ -367,7 +367,7 @@ pub fn shuffle_seats_create_task_utility_line_up_ped_with_car(this: GPtr<u8>, pe
 /// or, without one, to its position (radius: its col model's bounding radius + 1.5, f32), the second radius at
 /// 0x86FC88; 0x516 and anything else null.
 #[hook(addr = 0x6408D0, conv = thiscall, name = "CTaskComplexEnterCarAsPassengerWait::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn enter_car_as_passenger_wait_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let veh = || rd::<GPtr<u8>>(this, 0xC);
     match ty {
@@ -440,7 +440,7 @@ fn heading_to(ped: GPtr<u8>, other: GPtr<u8>) -> f32 {
 /// low byte of the ped argument slot and that whole dword passed, as the original), then +0x10 = now, +0x14 = 10000,
 /// +0x18 = 1; 0x516 and anything else null.
 #[hook(addr = 0x697B70, conv = thiscall, name = "CTaskComplexReactToGunAimedAt::CreateSubTask", expect = "90 E9 B1 28 D7 FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn react_to_gun_aimed_at_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let aimer = || rd::<GPtr<u8>>(this, 0xC);
     match ty {
@@ -495,7 +495,7 @@ orig! {
 /// above 0, not `ped`, not in `ped`'s group, and not a wanted player while `ped` is not a cop and has +0x484 == 1 (the
 /// player's `CWanted` read through its player data, as the original, without a null test); none: the excluded one.
 #[hook(addr = 0x622450, conv = thiscall, name = "CTaskComplexKillPedGroupOnFoot::ComputeNearestLivingGroupPed", expect = "83 EC 08 8A 44 24 10",
-       unverified = "frontier2-a2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn kill_ped_group_on_foot_compute_nearest_living_group_ped(this: GPtr<u8>, ped: GPtr<u8>, recursed: u8) -> GPtr<u8> {
     let group = GPtr::<u8>::from_addr(0xC09928 + rd::<u32>(this, 0xC).wrapping_mul(0x2D4) as usize);
     let mut excluded = GPtr::NULL;
@@ -589,7 +589,7 @@ fn with_target_in_vehicle_bit(this: GPtr<u8>, f: u8) -> u8 {
 /// vehicle within 4 of the ped (squared distance stored as f32, below 16): enter as driver (0x2BD). Every switch needs
 /// the sub-task's `MakeAbortable(ped, 1, null)`; otherwise the sub-task stays.
 #[hook(addr = 0x68FD50, conv = thiscall, name = "CTaskComplexCopInCar::ControlSubTask", expect = "83 EC 1C 53 56 8B F1",
-       unverified = "frontier2-a4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn cop_in_car_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
     let target = rd::<GPtr<u8>>(this, 0x14);

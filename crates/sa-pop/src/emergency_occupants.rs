@@ -51,7 +51,7 @@ fn add_crew(veh: GPtr<u8>, seat: i32, size: u32, ctor: TaskCtor) {
 /// `CCarAI::AddAmbulanceOccupants(CVehicle*)` (stub 0x41C4A0 → 0x1563CE0): driver and front passenger (seat 1) with
 /// `CTaskComplexMedicTreatInjuredPed` (0x2C bytes).
 #[hook(addr = 0x41C4A0, conv = cdecl, name = "CCarAI::AddAmbulanceOccupants", expect = "E9 3B 78 14 01",
-       unverified = "frontier2-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the last SetTask's bool comes from no-CD code (0xCB73E0), taken as 0")]
 pub fn add_ambulance_occupants(veh: GPtr<u8>) {
     add_crew(veh, 1, 0x2C, medic_treat_injured_ped_ctor);
@@ -60,7 +60,7 @@ pub fn add_ambulance_occupants(veh: GPtr<u8>) {
 /// `CCarAI::AddFiretruckOccupants(CVehicle*)` (stub 0x41C600 → 0x1568C10): driver and passenger (seat 0) with
 /// `CTaskComplexDriveFireTruck` (0x1C bytes).
 #[hook(addr = 0x41C600, conv = cdecl, name = "CCarAI::AddFiretruckOccupants", expect = "E9 0B C6 14 01",
-       unverified = "frontier2-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the last SetTask's bool comes from no-CD code (0xCB73E0), taken as 0")]
 pub fn add_firetruck_occupants(veh: GPtr<u8>) {
     add_crew(veh, 0, 0x1C, drive_fire_truck_ctor);

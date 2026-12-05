@@ -222,7 +222,7 @@ pub fn handler_compute_death_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr
 /// vtable 0x85A1DC, +8 = 0xB3, +0xC = -1, +0x10 / +0x14 = 0, bytes +0x18 / +0x19 = 0). With no primary tasks in
 /// slots 3 and 4 (intelligence +0x10 / +0x14): `SetTask(GetWanderTaskByPedType(ped), 4, false)`.
 #[hook(addr = 0x4b97b0, conv = thiscall, name = "CEventHandler::ComputeReviveResponse", expect = "6A FF 68 C6 A9 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_revive_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     wr::<u32>(ped(this), 0x540, 0x42C8_0000);
     let p = ped(this);
@@ -258,7 +258,7 @@ pub fn handler_compute_revive_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GP
 /// vehicle)`, +0x24 = `CTaskSimpleStandStill(5000, false, false, 8.0)`, `LookAt(0x85BA14, ped, vehicle, 5000, -1,
 /// NULL, true, 0.25, 500, 3, false)`.
 #[hook(addr = 0x4b9aa0, conv = thiscall, name = "CEventHandler::ComputeSexyVehicleResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_sexy_vehicle_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let veh = rd::<GPtr<u8>>(e, 0xC);
     if veh.is_null() {
@@ -310,7 +310,7 @@ pub fn handler_compute_attractor_response(this: GPtr<u8>, e: GPtr<u8>, _active: 
 /// `CEventHandler::ComputePedThreatBadlyLitResponse` (0x4B9C90): with the ped (+0x14): task 200 → NULL; 0x3A7 →
 /// `CTaskComplexInvestigateDisturbance(&event +0x1C, ped)`; others: nothing.
 #[hook(addr = 0x4b9c90, conv = thiscall, name = "CEventHandler::ComputePedThreatBadlyLitResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_ped_threat_badly_lit_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let other = rd::<GPtr<u8>>(e, 0x14);
     if other.is_null() {
@@ -326,7 +326,7 @@ pub fn handler_compute_ped_threat_badly_lit_response(this: GPtr<u8>, e: GPtr<u8>
 /// `CEventHandler::ComputePedSoundQuietResponse` (0x4B9D40): with a source entity (vtable +0x28): task 200 → NULL;
 /// 0x3A7 → `CTaskComplexInvestigateDisturbance(&event +0x20, source)` (the source read again); others: nothing.
 #[hook(addr = 0x4b9d40, conv = thiscall, name = "CEventHandler::ComputePedSoundQuietResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_ped_sound_quiet_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     if v_event_source(e).is_null() {
         return;
@@ -357,7 +357,7 @@ fn use_attractor(vt: Option<(u32, u32)>) -> GPtr<u8> {
 /// closest-free-scripted-attractor task (walk / run (move state 6) / sprint (7)); 0x51D → unless the ped has a task
 /// 0x51D or is in a vehicle, `CTaskComplexProstituteSolicit(event +0x14)`; others: nothing.
 #[hook(addr = 0x4b9dd0, conv = thiscall, name = "CEventHandler::ComputePedFriendResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_ped_friend_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     match task_type(e) {
         200 => set(this, GPtr::NULL),
@@ -378,7 +378,7 @@ pub fn handler_compute_ped_friend_response(this: GPtr<u8>, e: GPtr<u8>, _active:
 /// `CEventHandler::ComputeVehicleToStealResponse` (0x4B9F80): on foot with the vehicle (+0xC):
 /// `CTaskComplexStealCar(vehicle)`.
 #[hook(addr = 0x4b9f80, conv = thiscall, name = "CEventHandler::ComputeVehicleToStealResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_vehicle_to_steal_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     if in_vehicle(ped(this)) {
         return;
@@ -394,7 +394,7 @@ pub fn handler_compute_vehicle_to_steal_response(this: GPtr<u8>, e: GPtr<u8>, _a
 /// health (+0x540) = 0. In a bike-like vehicle (+0x590 == 9 or +0x594 == 2) → `ComputeKnockOffBikeResponse(event,
 /// active, simplest)`; else +0x24 = `CTaskComplexDie(0x33, 0, 0xF, 4.0, 0, 0, 0, 0, 0)`.
 #[hook(addr = 0x4ba8b0, conv = thiscall, name = "CEventHandler::ComputeVehicleDiedResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_vehicle_died_response(this: GPtr<u8>, e: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) {
     if rd::<GPtr<u8>>(e, 0xC).is_null() {
         return;
@@ -423,14 +423,14 @@ fn health_response(this: GPtr<u8>, e: GPtr<u8>) {
 /// `CEventHandler::ComputeLowHealthResponse` (0x4BA990): task 200 → NULL; 0x201 →
 /// `CTaskComplexDiveFromAttachedEntityAndGetUp(0)`; others: nothing.
 #[hook(addr = 0x4ba990, conv = thiscall, name = "CEventHandler::ComputeLowHealthResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_low_health_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     health_response(this, e);
 }
 
 /// `CEventHandler::ComputeReallyLowHealthResponse` (0x4BAA30): the same code as `ComputeLowHealthResponse`.
 #[hook(addr = 0x4baa30, conv = thiscall, name = "CEventHandler::ComputeReallyLowHealthResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_really_low_health_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     health_response(this, e);
 }
@@ -455,14 +455,14 @@ fn anger_response(this: GPtr<u8>, e: GPtr<u8>) {
 /// -1)`; 0x38F → smart flee from `FindPlayerPed(-1)` (defaults); 0x3E8 → `CTaskComplexKillPedOnFoot(player, -1, 0, 0,
 /// 0, true)` (the player looked up after the allocation); others: nothing.
 #[hook(addr = 0x4baad0, conv = thiscall, name = "CEventHandler::ComputeLowAngerAtPlayerResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_low_anger_at_player_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     anger_response(this, e);
 }
 
 /// `CEventHandler::ComputeHighAngerAtPlayerResponse` (0x4BAC10): the same code as the low-anger response.
 #[hook(addr = 0x4bac10, conv = thiscall, name = "CEventHandler::ComputeHighAngerAtPlayerResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_high_anger_at_player_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     anger_response(this, e);
 }
@@ -471,7 +471,7 @@ pub fn handler_compute_high_anger_at_player_response(this: GPtr<u8>, e: GPtr<u8>
 /// physical response) = `CTaskSimplePlayerOnFire`; a player with one: nothing; another ped → +0x24 =
 /// `CTaskComplexOnFire`.
 #[hook(addr = 0x4bad50, conv = thiscall, name = "CEventHandler::ComputeOnFireResponse", expect = "6A FF 68 96 AC 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_on_fire_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     if ped_is_player(ped(this)) != 0 {
         if !tm_get_task_secondary(intel(ped(this)).byte_add(4), 4).is_null() {
@@ -488,7 +488,7 @@ pub fn handler_compute_on_fire_response(this: GPtr<u8>, _e: GPtr<u8>, _active: G
 /// speed x / y = `(event +0x18 / +0x1C * k + speed) * 0.5` (x87, stored f32); the 2D speed (`fsqrt`) above the cap
 /// scales both by `cap / length`.
 #[hook(addr = 0x4bae30, conv = thiscall, name = "CEventHandler::ComputeWaterCannonResponse", expect = "6A FF 68 AB AC 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "x87-transcendental", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "x87-transcendental", recs = "grove-walk")]
 pub fn handler_compute_water_cannon_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let dir = e.byte_add(0x18);
     ped_say(ped(this), 0x158, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
@@ -518,7 +518,7 @@ pub fn handler_compute_water_cannon_response(this: GPtr<u8>, e: GPtr<u8>, _activ
 
 /// `CEventHandler::ComputeInWaterResponse` (0x4BAF80): +0x24 = `CTaskComplexInWater`.
 #[hook(addr = 0x4baf80, conv = thiscall, name = "CEventHandler::ComputeInWaterResponse", expect = "6A FF 68 CB AC 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_in_water_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     set(this, new_task(0xC, in_water_ctor));
 }
@@ -526,7 +526,7 @@ pub fn handler_compute_in_water_response(this: GPtr<u8>, _e: GPtr<u8>, _active: 
 /// `CEventHandler::ComputeInteriorUseInfoResponse` (0x4BAFE0): +0x24 = `CTaskInteriorUseInfo(event +0xC, +0x10,
 /// +0x14, byte +0x18)`.
 #[hook(addr = 0x4bafe0, conv = thiscall, name = "CEventHandler::ComputeInteriorUseInfoResponse", expect = "6A FF 68 EB AC 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_interior_use_info_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     set(this, new_task(0x1C, |t| {
         interior_use_info_ctor(t, rd::<u32>(e, 0xC), rd::<u32>(e, 0x10), rd::<u32>(e, 0x14), u32::from(rd::<u8>(e, 0x18)))
@@ -535,14 +535,14 @@ pub fn handler_compute_interior_use_info_response(this: GPtr<u8>, e: GPtr<u8>, _
 
 /// `CEventHandler::ComputePassObjectResponse` (0x4BB0C0): +0x24 = `CTaskComplexPassObject(event +0xC, byte +0x10)`.
 #[hook(addr = 0x4bb0c0, conv = thiscall, name = "CEventHandler::ComputePassObjectResponse", expect = "6A FF 68 2B AD 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_pass_object_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     set(this, new_task(0x30, |t| pass_object_ctor(t, GPtr::from_addr(rd::<u32>(e, 0xC) as usize), u32::from(rd::<u8>(e, 0x10)))));
 }
 
 /// `CEventHandler::ComputePlayerWantedLevelResponse` (0x4BB280): +0x24 = `CTaskComplexPolicePursuit`.
 #[hook(addr = 0x4bb280, conv = thiscall, name = "CEventHandler::ComputePlayerWantedLevelResponse", expect = "6A FF 68 6B AD 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_player_wanted_level_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     set(this, new_task(0x18, police_pursuit_ctor));
 }
@@ -551,7 +551,7 @@ pub fn handler_compute_player_wanted_level_response(this: GPtr<u8>, _e: GPtr<u8>
 /// the ped in that vehicle: +0x24 = `CTaskComplexLeaveCar(vehicle, 0, 0, true, false)`; a player thief gets
 /// `SetWantedLevelNoDrop(1)` on its wanted record (player data +0x480, `+0`; NULL without player data).
 #[hook(addr = 0x4bb740, conv = thiscall, name = "CEventHandler::ComputeCopCarBeingStolenResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_cop_car_being_stolen_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let veh = rd::<GPtr<u8>>(e, 0x10);
     let thief = rd::<GPtr<u8>>(e, 0xC);
@@ -590,7 +590,7 @@ pub fn handler_compute_object_collision_passive_response(this: GPtr<u8>, e: GPtr
 /// `CTaskComplexLeaveCar(vehicle, 0, GetRandomNumberInRange(100, 400), true, false)` (the delay drawn after the
 /// allocation).
 #[hook(addr = 0x4bbc30, conv = thiscall, name = "CEventHandler::ComputeCarUpsideDownResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_car_upside_down_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let ev_veh = rd::<GPtr<u8>>(e, 0xC);
     let p = ped(this);
@@ -612,7 +612,7 @@ pub fn handler_compute_car_upside_down_response(this: GPtr<u8>, e: GPtr<u8>, _ac
 /// `CTaskComplexWalkRoundFire(ms, &pos, radius, &target)`; 0x38C → `CTaskComplexFleePoint(&pos, false, <defaults>)`;
 /// 0x38E → `CTaskComplexSmartFleePoint(&pos, false, <defaults>)`; others: nothing.
 #[hook(addr = 0x4bbcd0, conv = thiscall, name = "CEventHandler::ComputePotentialWalkIntoFireResponse", expect = "6A FF 68 21 AF 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_potential_walk_into_fire_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
     let radius = rd::<u32>(e, 0x24);
     let pos = e.byte_add(0x14);
@@ -635,7 +635,7 @@ pub fn handler_compute_potential_walk_into_fire_response(this: GPtr<u8>, e: GPtr
 /// (`GetTaskDuck(true)`, read up to three times, +0xE above -1) is restarted (`RestartTask(ped)`) and +0x24 = NULL;
 /// otherwise +0x24 = `CTaskSimpleDuck(1, GetRandomNumberInRange(3000, 5000), 1000)`. Others: nothing.
 #[hook(addr = 0x4bbe30, conv = thiscall, name = "CEventHandler::ComputeShotFiredWhizzedByResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_shot_fired_whizzed_by_response(this: GPtr<u8>, e: GPtr<u8>, active: GPtr<u8>, _simplest: GPtr<u8>) {
     let ty = task_type(e);
     if v_event_source(e).is_null() {
@@ -670,7 +670,7 @@ pub fn handler_compute_shot_fired_whizzed_by_response(this: GPtr<u8>, e: GPtr<u8
 /// `CEventHandler::ComputeAreaCodesResponse` (0x4BBF50): with the ped (+0xC): +0x24 =
 /// `CTaskSimpleWaitUntilAreaCodesMatch(ped)`.
 #[hook(addr = 0x4bbf50, conv = thiscall, name = "CEventHandler::ComputeAreaCodesResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_area_codes_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let other = rd::<GPtr<u8>>(e, 0xC);
     if other.is_null() {
@@ -682,7 +682,7 @@ pub fn handler_compute_area_codes_response(this: GPtr<u8>, e: GPtr<u8>, _active:
 /// `CEventHandler::ComputeFireNearbyResponse` (0x4BBFB0): task 200 → NULL; 0x25C → `CTaskComplexExtinguishFires`;
 /// others: nothing.
 #[hook(addr = 0x4bbfb0, conv = thiscall, name = "CEventHandler::ComputeFireNearbyResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_fire_nearby_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     match task_type(e) {
         200 => set(this, GPtr::NULL),
@@ -694,7 +694,7 @@ pub fn handler_compute_fire_nearby_response(this: GPtr<u8>, e: GPtr<u8>, _active
 /// `CEventHandler::ComputeSeenCopResponse` (0x4BC050): with the cop (+0x14): task 200 → NULL; 0x38F → smart flee
 /// (defaults); 0x3E8 → `CTaskComplexKillPedOnFoot(cop, -1, 0, 0, 0, true)`; others: nothing.
 #[hook(addr = 0x4bc050, conv = thiscall, name = "CEventHandler::ComputeSeenCopResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_seen_cop_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let cop = rd::<GPtr<u8>>(e, 0x14);
     if cop.is_null() {
@@ -711,7 +711,7 @@ pub fn handler_compute_seen_cop_response(this: GPtr<u8>, e: GPtr<u8>, _active: G
 /// `CEventHandler::ComputeOnEscalatorResponse` (0x4BC150): +0x24 = an inlined stand-still task
 /// (`CTaskSimpleStandStill(0, true, false, 8.0)`, then vtable 0x85B8DC).
 #[hook(addr = 0x4bc150, conv = thiscall, name = "CEventHandler::ComputeOnEscalatorResponse", expect = "6A FF 68 BB AF 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_on_escalator_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let t = task_new(0x20);
     if !t.is_null() {
@@ -723,7 +723,7 @@ pub fn handler_compute_on_escalator_response(this: GPtr<u8>, _e: GPtr<u8>, _acti
 
 /// `CEventHandler::ComputeDontJoinGroupResponse` (0x4BC1D0): +0x24 = `CTaskComplexGangJoinRespond(false)`.
 #[hook(addr = 0x4bc1d0, conv = thiscall, name = "CEventHandler::ComputeDontJoinGroupResponse", expect = "6A FF 68 DB AF 83 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_dont_join_group_response(this: GPtr<u8>, _e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     set(this, new_task(0x14, |t| gang_join_respond_ctor(t, 0)));
 }
@@ -732,7 +732,7 @@ pub fn handler_compute_dont_join_group_response(this: GPtr<u8>, _e: GPtr<u8>, _a
 /// driver `CTaskComplexCarDriveMissionFleeScene(vehicle)`, else NULL; on foot (and task 0x38F) → smart flee `(source,
 /// true, 100000.0, <time>, <period>, <shift>)`; others: nothing.
 #[hook(addr = 0x4bc230, conv = thiscall, name = "CEventHandler::ComputeDangerResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_danger_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let src = rd::<GPtr<u8>>(e, 0x14);
     if src.is_null() {
@@ -784,7 +784,7 @@ pub fn handler_is_kill_task_appropriate(p: GPtr<u8>, other: GPtr<u8>, _e: GPtr<u
 /// `CEventHandler::ComputePedToChaseResponse` (0x4C1910): with the ped (+0xC): +0x24 =
 /// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorStandard>(ped, 30000, 1000, <defaults>, true, true)`.
 #[hook(addr = 0x4c1910, conv = thiscall, name = "CEventHandler::ComputePedToChaseResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_ped_to_chase_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let other = rd::<GPtr<u8>>(e, 0xC);
     if other.is_null() {

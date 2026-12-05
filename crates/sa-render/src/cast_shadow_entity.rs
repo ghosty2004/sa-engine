@@ -67,7 +67,7 @@ fn entity_rw_matrix(e: GPtr<u8>, out: GPtr<u8>) {
 /// normal (`n = plane * 1/4096`, stored f32; offset `n * 0.028`, x / y unrounded, z stored) and passed
 /// to `ShadowRenderTriangleCB`; the triangle count (+4, i16) is re-read per iteration.
 #[hook(addr = 0x70A040, conv = cdecl, name = "CShadows::CastShadowEntityXYZ", expect = "8B 4C 24 38 81 EC DC 01 00 00",
-       unverified = "regconv-render-1", route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
        note = "calls ShadowRenderTriangleCB (EAX/EBX/EDI) through orig! reg; the projection param's numIm3DBatch dword (+0x54) and bytes +0x4D..+0x4F stay uninitialised in the original (not read by the callback)")]
 #[allow(clippy::too_many_arguments)]
 pub fn cast_shadow_entity_xyz(

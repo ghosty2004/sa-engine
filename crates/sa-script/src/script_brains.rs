@@ -155,7 +155,7 @@ pub fn get_proper_index_from_index_used_by_script(this: GPtr<u8>, index: u32) ->
 /// data, +0xC7 (streamed) = 1, the entry's status byte (+4) incremented and
 /// `SetMissionDoesntRequireModel(index + 0x6676)`; returns the script.
 #[hook(addr = 0x470890, conv = thiscall, name = "CStreamedScripts::StartNewStreamedScript", expect = "E9 1B B7 0F 01",
-       this = "CStreamedScripts", unverified = "mvph-script-1", route = "L2", hazards = "none",
+       this = "CStreamedScripts", route = "L2", hazards = "none",
        recs = "grove-walk", note = "StartNewScript moves a CRunningScript between the script lists")]
 pub fn start_new_streamed_script(this: GPtr<u8>, index: i32) -> GPtr<u8> {
     let e = this.byte_add((index << 5) as isize);

@@ -32,7 +32,7 @@ const GUNSMOKE: u32 = 0x85_A71C;
 /// (`CreateFxSystem(name, &point, parent, false)`), each, when created, `CopyParentMatrix()` (no entity only) and
 /// `PlayAndKill()`. The created matrix is destroyed at the end.
 #[hook(addr = 0x4A0DE0, conv = thiscall, name = "Fx_c::TriggerGunshot", expect = "A1 3C F0 B6 00",
-       unverified = "samp-render-3", route = "L2", hazards = "heap-writes", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "creates FX systems from the FX pools")]
 pub fn fx_trigger_gunshot(this: GPtr<u8>, entity: GPtr<u8>, origin: GPtr<u8>, target: GPtr<u8>, gunflash: u32) {
     let m = g::<u32>(0xB6_F03C).read();

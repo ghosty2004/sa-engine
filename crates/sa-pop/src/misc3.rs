@@ -62,7 +62,7 @@ fn frame_counter() -> u32 {
 /// runs, or on a mission, or above z 950, the time till the next attack is raised to 30000 when not above it; then
 /// the defensive war ([`gang_war_defensive`]), the war blip and the gang streaming ([`gang_war_blip_and_streaming`]).
 #[hook(addr = 0x446610, conv = cdecl, name = "CGangWars::Update", expect = "83 EC 34 53 E8 37 E7 01 00",
-       unverified = "frontier2-a7", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the war paths run only with gang wars on (0x96AB90); no corpus recording has one")]
 pub fn gang_wars_update() {
     if is_player_on_a_mission() != 0 && g::<u8>(0x96ABA0).read() == 0 && g::<u32>(0x96AB94).read() == 0 {
@@ -1058,7 +1058,7 @@ fn add_hotdog_vendor(veh: GPtr<u8>) {
 /// static offset (0, 0, 0.6) (guard 0xC2B974 bit 0), direction 3, then `CScriptsForBrains::
 /// CheckIfNewEntityNeedsScript(ped, 0, 0)`.
 #[hook(addr = 0x6F34D0, conv = thiscall, name = "CCarGenerator::DoInternalProcessing", expect = "6A FF 68 14 8A 84 00", this = "CCarGenerator",
-       unverified = "frontier2-a16", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "was a partial port: the hotdog van path (vendor ped) is new; the rest was verified")]
 pub fn do_internal_processing(this: GPtr<u8>) {
     let hours = g::<u8>(0xB70153).read();

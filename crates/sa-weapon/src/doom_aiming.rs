@@ -30,7 +30,7 @@ const K_LIFT: usize = 0x85_8C24;
 /// is below the closest so far (10000). With one closer than 9000, `end.z = (|end - start|2D / |T - start|2D) *
 /// ((T.z + 0.3) - s.z) + s.z` (T its position; the only write).
 #[hook(addr = 0x73D1E0, conv = cdecl, name = "CWeapon::DoTankDoomAiming", expect = "90 E9 9B CF CC FF",
-       unverified = "frontier2-b24", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "may allocate the vehicle's / candidates' matrices (inlined GetMatrix)")]
 pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
     let (sx, sy, sz) = (rd::<f32>(start, 0), rd::<f32>(start, 4), rd::<f32>(start, 8));

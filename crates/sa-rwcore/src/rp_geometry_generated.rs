@@ -20,14 +20,14 @@ orig! {
 }
 
 /// `RpGeometrySetStreamAlwaysCallBack` (0x74CDD0, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x74CDD0, conv = cdecl, name = "RpGeometrySetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74CDD0, conv = cdecl, name = "RpGeometrySetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_geometry_set_stream_always_call_back_74cdd0(a0: u32, a1: u32) -> u32 {
     let v1 = c_808920_c3(0x8D_628C, a0, a1);
     v1
 }
 
 /// `RpGeometryGetPluginOffset` (0x74CDF0, RW): thunk, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x74CDF0, conv = cdecl, name = "RpGeometryGetPluginOffset", expect = "8B 44 24 04 50", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74CDF0, conv = cdecl, name = "RpGeometryGetPluginOffset", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rp_geometry_get_plugin_offset_74cdf0(a0: u32) -> u32 {
     let v1 = c_808470_c2(0x8D_628C, a0);
     v1

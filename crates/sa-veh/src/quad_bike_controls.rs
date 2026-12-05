@@ -37,7 +37,7 @@ fn mouse_state() -> GPtr<i32> {
 /// player's controls are disabled (pad +0x10E).
 #[hook(addr = 0x6CE020, conv = thiscall, name = "CQuadBike::ProcessControlInputs", this = "CQuadBike",
        expect = "51 53 8B 5C 24 0C",
-       unverified = "veh4-2", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        recs = "driving",
        note = "pow(0.98, timeStep) through orig::x87_binary(0x822130); the pad pointer is re-fetched per use, as the original")]
 pub fn quad_bike_process_control_inputs(this: GPtr<u8>, ped_type: u32) {
@@ -126,7 +126,7 @@ pub fn quad_bike_process_control_inputs(this: GPtr<u8>, ped_type: u32) {
 /// `d1 = t.x * q1' - t.x`, `d2 = t.y * q2' - t.y`. Turn force `-up * d2 * turnMass` at `right + M * centreOfMass`, then
 /// `up * d1 * turnMass` at `forward + M * centreOfMass` (the f32 stores between the products as the bytes do).
 #[hook(addr = 0x6CDCC0, conv = thiscall, name = "CQuadBike::ProcessControl", this = "CQuadBike", expect = "83 EC 38 53 56 8B F1",
-       unverified = "frontier2-b11", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "user-hit (SA:MP web build); two pow(x, timeStep) through orig::x87_binary(0x822130); then CAutomobile::ProcessControl")]
 pub fn quad_bike_process_control(this: GPtr<u8>) {
     use sa_math::fpu::{ge_or_nan, le_or_nan};
@@ -249,7 +249,7 @@ fn quad_speed_capped(this: GPtr<u8>) -> X87 {
 /// +0x994 = `p * +0x994 - (1 - p) * handling +0x18 * steer / (lock * pi/180)`, `p = pow(handling +0x1C, timeStep)`;
 /// `DoDriveByShootings`; with cheat 0x969152 vtable +0x114. Returns false.
 #[hook(addr = 0x6CE460, conv = thiscall, name = "CQuadBike::ProcessAI", this = "CQuadBike", expect = "83 EC 1C 53 55 56 8B F1",
-       unverified = "frontier2-b11", route = "L2", hazards = "x87-transcendental,stack-residue",
+       route = "L2", hazards = "x87-transcendental,stack-residue",
        note = "pow(handling+0x1C, timeStep) through orig::x87_binary(0x822130); the original keeps the lean force and the steer value in its own flags-pointer argument slot (not modelled)")]
 pub fn quad_bike_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
     use crate::common::entity_get_col_model;
@@ -368,7 +368,7 @@ pub fn quad_bike_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
 /// through a stack `CMatrix`: frame +0x684 turned about y by `atan2(+0x838 - w.z, |w.x|)`, frame +0x680 by
 /// `-atan2(+0x840 - w.z, |w.x|)` (FPATAN), the handlebars (+0x68C) about z by `0x8D3454 * steer (+0x9A0)`.
 #[hook(addr = 0x6CEAD0, conv = thiscall, name = "CQuadBike::PreRender", this = "CQuadBike", expect = "6A FF 68 58 86 84 00",
-       unverified = "frontier2-b11", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FPATAN through sa_math::x87; the CMatrix lives on the Rust stack; writes the frames' RwMatrix; the SEH frame is not reproduced")]
 pub fn quad_bike_pre_render(this: GPtr<u8>) {
     use crate::automobile_render::set_transmission_rotation;

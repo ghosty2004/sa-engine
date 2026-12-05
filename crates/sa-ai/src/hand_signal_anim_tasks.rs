@@ -65,7 +65,7 @@ const GHANDS: usize = 0x86D608;
 /// `CTaskSimplePlayHandSignalAnim(+0xC, +0x10, fat, 0)` with fat = bit 3 of +0x14 sign-extended into a byte (0xFF or
 /// 0); `AddTask` runs on a null sequence too, as in the original. Anything else null.
 #[hook(addr = 0x61B2F0, conv = thiscall, name = "CTaskComplexPlayHandSignalAnim::CreateSubTask",
-       expect = "64 A1 00 00 00 00 6A FF", unverified = "attr-7", route = "L2", hazards = "heap-writes",
+       expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn hand_signal_create_sub_task(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
     match ty {
@@ -117,7 +117,7 @@ fn hand_model(this: GPtr<u8>, id: usize, mi_slot: usize, bit: u8, flags_at_entry
 /// otherwise the sub-task read on entry. The left hand's check tests the flags read on entry, the right hand's the
 /// current ones, as in the original.
 #[hook(addr = 0x61B580, conv = thiscall, name = "CTaskComplexPlayHandSignalAnim::ControlSubTask",
-       expect = "56 8B F1 8A 46 14 A8 08", unverified = "attr-7", route = "L2", hazards = "none",
+       expect = "56 8B F1 8A 46 14 A8 08", route = "L2", hazards = "none",
        recs = "grove-walk")]
 pub fn hand_signal_control_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     let entry_flags = rd::<u8>(this, 0x14);
@@ -157,7 +157,7 @@ pub fn hand_signal_control_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> 
 /// has no references left (model info +8) and the block index is known with no references (`ms_aAnimBlocks[i]`
 /// +0x12), its IFP (`index + 0x63E7`) is removed from the streaming. Then `CTaskComplex::~CTaskComplex`.
 #[hook(addr = 0x61BDF0, conv = thiscall, name = "CTaskComplexPlayHandSignalAnim::Destructor",
-       expect = "6A FF 68 D8 F2 83 00", unverified = "attr-7", route = "L2", hazards = "heap-writes",
+       expect = "6A FF 68 D8 F2 83 00", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn hand_signal_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86D5DC);
@@ -211,7 +211,7 @@ fn hand_object(this: GPtr<u8>, ped: GPtr<u8>, model: u32, left: u32, group: u32,
 /// (group 0x4F); otherwise group 0x4D, a left hand (0x4F; on failure the right one is still tried) and a right hand
 /// (0x50). Finish callback `CTaskSimpleAnim::FinishRunAnimCB`. No hands while the hand anim id is -1.
 #[hook(addr = 0x61AF60, conv = thiscall, name = "CTaskSimplePlayHandSignalAnim::StartAnim",
-       expect = "6A FF 68 C2 F1 83 00", unverified = "attr-7", route = "L2", hazards = "heap-writes",
+       expect = "6A FF 68 C2 F1 83 00", route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "rand() at 0x61AF80")]
 pub fn play_hand_signal_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let r = sa_core::orig::at_site(0x61AF80, rand) & 0xFFFF;

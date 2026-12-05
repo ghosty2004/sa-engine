@@ -17,7 +17,7 @@ const TIME_MS: usize = 0xB7CB84;
 /// `now >= start + interval` (unsigned): start = now, interval 3000 ms, started, and the anger byte (+0x174) grows
 /// by the argument's low byte.
 #[hook(addr = 0x421050, conv = thiscall, name = "CMentalState::IncrementAnger", expect = "E9 CB EB 14 01",
-       unverified = "std12-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn increment_anger(this: GPtr<u8>, anger: u32) {
     if rd::<u8>(this, 0x180) == 0 {
         return;

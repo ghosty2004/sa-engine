@@ -90,7 +90,7 @@ pub fn heli_find_swat_position_native(_h: GPtr<u8>, out: GPtr<u8>, i: u32) -> GP
 /// - the swat ropes (mission 0x28: `SendDownSwat`), the four rope timers +0x9BA.. and their top-node speeds, the
 ///   winch, the weapons and a random interesting event 0x15 (twice the chance while shooting).
 #[hook(addr = 0x6C7050, conv = thiscall, name = "CHeli::ProcessControl", this = "CHeli", expect = "83 EC 54 53 55 56 57 8B F1",
-       unverified = "frontier2-b12", route = "L2", hazards = "heap-writes,x87-transcendental",
+       unverified = "frontier2-b12-r", route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "rand at_site 0x6C748E / 0x6C764D / 0x6C7672 / 0x6C7952; FSQRT of the light distance; reads an unwritten local only on a path that never uses it; fires a round, registers ropes")]
 pub fn heli_process_control(this: GPtr<u8>) {
     automobile_process_control(this);
@@ -346,7 +346,7 @@ pub fn heli_process_control(this: GPtr<u8>) {
 /// primary task, its +0x1C bit 0 cleared, count - 1, the rope timer +0x9BA[count] = 0xAA and anim 0x98 of group 0
 /// blended at 4.0. Returns 1 when one went down.
 #[hook(addr = 0x6C69C0, conv = thiscall, name = "CHeli::SendDownSwat", this = "CHeli", expect = "6A FF 64 A1 00 00 00 00 68 F2 84 84 00",
-       unverified = "frontier2-b12", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "rand at_site 0x6C6A36; FSQRT distance; Magnitude / FindGroundZFor3DCoord ST0 read as f64; creates a ped, tasks and a rope")]
 pub fn heli_send_down_swat(this: GPtr<u8>) -> u8 {
     let tp = entity_pos(rd::<GPtr<u8>>(this, 0x41C));
@@ -431,7 +431,7 @@ pub fn heli_send_down_swat(this: GPtr<u8>) -> u8 {
 /// the last chop (+0x958 vs +0x82C): when the rotor's right vector faces the camera (|dot| > 0.95) the chop sound 0x5E
 /// plays and +0x958 = +0x82C.
 #[hook(addr = 0x6C4E60, conv = thiscall, name = "CHeli::ProcessFlyingCarStuff", this = "CHeli", expect = "64 A1 00 00 00 00 6A FF 68 6E 84 84 00",
-       unverified = "frontier2-b12", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FSQRT of the camera distance; the stack CMatrix copies live on the Rust stack; the SEH frame is not reproduced")]
 pub fn heli_process_flying_car_stuff(this: GPtr<u8>) {
     use crate::mvpb_a1::flying_control;

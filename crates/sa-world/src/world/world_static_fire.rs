@@ -32,7 +32,7 @@ fn within(v: f32, c: f32, limit: f32) -> bool {
 /// fire (size 0.8, 7000 ms, 100 generations) by `creator`.
 #[hook(addr = 0x5659F0, conv = cdecl, name = "CWorld::SetCarsOnFire",
        expect = "53 8B 1D 94 44 B7 00",
-       unverified = "world6-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn set_cars_on_fire(px: f32, py: f32, pz: f32, radius: f32, creator: GPtr<u8>) {
     let pool = GPtr::<GPtr<u8>>::from_addr(0xB7_4494).read();
     let mut i = rd::<i32>(pool, 8);
@@ -83,7 +83,7 @@ fn remove_all(list: GPtr<u8>) {
 /// sectors (third list, 0xB992C0 + 12k) is removed from the world and deleted.
 #[hook(addr = 0x563840, conv = cdecl, name = "CWorld::RemoveStaticObjects",
        expect = "51 53 55 56 BE B8 D0 B7 00",
-       unverified = "world6-4", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "deletes every static entity (level teardown)")]
 pub fn remove_static_objects() {
     let mut s = 0xB7_D0B8usize;

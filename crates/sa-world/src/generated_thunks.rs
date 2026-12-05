@@ -35,25 +35,25 @@ pub fn g_fun_00542080_542080(this: u32) {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x855FF0, COLL): thunk, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x855FF0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 60 59 96 00", unverified = "gen2-coll-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x855FF0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 60 59 96 00", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_855ff0() {
     let _v1 = c_59acd0_t0(0x96_5960);
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x856000, COLL): thunk, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856000, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 B0 59 96 00", unverified = "gen2-coll-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x856000, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 B0 59 96 00", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_856000() {
     let _v1 = c_59acd0_t0(0x96_59B0);
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x856010, COLL): thunk, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856010, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 40 89 96 00", unverified = "gen2-coll-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x856010, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 40 89 96 00", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_856010() {
     let _v1 = c_59acd0_t0(0x96_8940);
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x856020, COLL): thunk, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856020, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 88 89 96 00", unverified = "gen2-coll-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x856020, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 88 89 96 00", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_856020() {
     let _v1 = c_59acd0_t0(0x96_8988);
 }

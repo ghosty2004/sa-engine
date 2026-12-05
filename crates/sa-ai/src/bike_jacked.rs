@@ -16,7 +16,7 @@ use crate::common::*;
 /// jacker's references (each when non-null).
 #[hook(addr = 0x648B90, conv = thiscall, name = "CTaskSimpleBikeJacked::Constructor",
        expect = "6A FF E9 87 DC DB FF",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the SEH frame (protection fragment 0x40681E) is not reproduced")]
 pub fn bike_jacked_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32, time: u32, jacker: GPtr<u8>, victim_driver: u8) -> GPtr<u8> {
     task_simple_ctor(this);
@@ -51,7 +51,7 @@ pub fn bike_jacked_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32, time: u32, jac
 /// ped audio event 0x48; finally the line-up utility (0x1C bytes, zero offset, the door) is created once.
 #[hook(addr = 0x64C970, conv = thiscall, name = "CTaskSimpleBikeJacked::ProcessPed",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x64CB2C; the event is a stack local (0x3C bytes, zero-initialised here); the SEH frame is not reproduced")]
 pub fn bike_jacked_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<GPtr<u8>>(this, 0x14).is_null() {

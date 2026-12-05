@@ -22,7 +22,7 @@ orig! {
 }
 
 /// `RwCameraGetWorld` (0x750F80, RW): getter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x750F80, conv = cdecl, name = "RwCameraGetWorld", expect = "8B 44 24 04 8B 0D A4 25 C9 00", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x750F80, conv = cdecl, name = "RwCameraGetWorld", expect = "8B 44 24 04 8B 0D A4 25 C9 00", route = "L2", hazards = "none")]
 pub fn g_rw_camera_get_world_750f80(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_25A4).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0xC);
@@ -30,7 +30,7 @@ pub fn g_rw_camera_get_world_750f80(a0: u32) -> u32 {
 }
 
 /// `RwCameraSetFreeListCreateParams` (0x7EE0F0, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x7EE0F0, conv = cdecl, name = "RwCameraSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7EE0F0, conv = cdecl, name = "RwCameraSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_camera_set_free_list_create_params_7ee0f0(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8E_2244).write(a0);
     g::<u32>(0x8E_2248).write(a1);
@@ -44,21 +44,21 @@ pub fn g_rw_camera_validate_plugins_7ee4a0() -> u32 {
 }
 
 /// `RwCameraRegisterPluginStream` (0x808C90, RW): thunk, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x808C90, conv = cdecl, name = "RwCameraRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x808C90, conv = cdecl, name = "RwCameraRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C", route = "L2", hazards = "none")]
 pub fn g_rw_camera_register_plugin_stream_808c90(a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
     let v1 = c_8088e0_c5(0x8E_222C, a0, a1, a2, a3);
     v1
 }
 
 /// `RwCameraSetStreamAlwaysCallBack` (0x808CC0, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x808CC0, conv = cdecl, name = "RwCameraSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x808CC0, conv = cdecl, name = "RwCameraSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rw_camera_set_stream_always_call_back_808cc0(a0: u32, a1: u32) -> u32 {
     let v1 = c_808920_c3(0x8E_222C, a0, a1);
     v1
 }
 
 /// `RwCameraStreamGetSize` (0x808CE0, RW): small, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x808CE0, conv = cdecl, name = "RwCameraStreamGetSize", expect = "8B 44 24 04 50", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x808CE0, conv = cdecl, name = "RwCameraStreamGetSize", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rw_camera_stream_get_size_808ce0(a0: u32) -> u32 {
     let v1 = c_808b00_c2(0x8E_222C, a0);
     v1.wrapping_add(0x38)

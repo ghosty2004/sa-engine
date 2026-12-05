@@ -95,7 +95,7 @@ const ONE: u32 = 0x3F80_0000;
 /// its destructor 0x59ACD0). A line of vehicles across `a`..`b` (see [`line_slots`]), then for a police block (gang
 /// 0) the cones of [`cones`]. The flag is tested as the whole dword.
 #[hook(addr = 0x4619C0, conv = cdecl, name = "CRoadBlocks::CreateRoadBlockBetween2Points", expect = "6A FF E9 9E 5A FA FF",
-       unverified = "frontier2-a7", route = "split", hazards = "heap-writes,uninit-locals", recs = "police-gang",
+       route = "split", hazards = "heap-writes,uninit-locals", recs = "police-gang",
        note = "the first slot's RotateZ reads the matrix local's uninitialised position (overwritten right after)")]
 pub fn create_road_block_between_2_points(ax: u32, ay: u32, az: u32, bx: u32, by: u32, bz: u32, gang: u32) {
     let mut mat = [0u32; 0x12];

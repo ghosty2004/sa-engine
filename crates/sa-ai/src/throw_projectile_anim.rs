@@ -46,7 +46,7 @@ fn far(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 /// association is kept (+0xC) with `FinishAnimThrowProjectileCB`. The zero vector compared with the point is a
 /// stack local in the original; a Rust local here.
 #[hook(addr = 0x6259E0, conv = thiscall, name = "CTaskSimpleThrowProjectile::StartAnim", expect = "83 EC 0C 55 56",
-       unverified = "ai7-12", route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 pub fn throw_projectile_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let cur = |p: GPtr<u8>| rd::<u32>(p, rd::<u8>(p, 0x718) as i8 as isize * 0x1C + 0x5A0);
     let info = weapon_info_get(cur(ped) as i32, 1);
@@ -85,7 +85,7 @@ pub fn throw_projectile_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// the target point (+0x14) when it is not the zero vector, else with no target. AL = 0. The two vectors are
 /// stack locals in the original; Rust locals here.
 #[hook(addr = 0x62AF50, conv = thiscall, name = "CTaskSimpleThrowProjectile::ProcessPed", expect = "83 EC 18 53 56",
-       unverified = "ai7-12", route = "L2", hazards = "ax-al-return,heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "weapon-combat")]
 pub fn throw_projectile_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let slot = rd::<u8>(ped, 0x718) as i8 as isize * 0x1C + 0x5A0;
     let info = weapon_info_get(rd::<u32>(ped, slot) as i32, 1);

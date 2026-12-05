@@ -211,7 +211,7 @@ pub fn car_env_map_create_pipe() -> u32 {
 
 /// `CCarFXRenderer::Initialise()` (0x5D5AC0): `CCustomCarEnvMapPipeline::CreatePipe() != 0`.
 #[hook(addr = 0x5D5AC0, conv = cdecl, name = "CCarFXRenderer::Initialise", expect = "E8 5B 45 00 00 F7 D8",
-       unverified = "std4-rxpipe-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn car_fx_renderer_initialise() -> u32 {
     (car_create_pipe_call() != 0) as u32
 }
@@ -275,7 +275,7 @@ pub fn building_dn_create_custom_obj_pipe() -> u32 {
 
 /// `CCustomBuildingPipeline::CreatePipe()` (0x5D7D90): the pipeline -> 0xC02C68; returns it != NULL.
 #[hook(addr = 0x5D7D90, conv = cdecl, name = "CCustomBuildingPipeline::CreatePipe", expect = "E8 0B FD FF FF 33 C9",
-       unverified = "std4-rxpipe-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn building_create_pipe() -> u32 {
     let p = building_create_custom_obj_pipe_call();
     BUILDING_PIPE.set(p);
@@ -284,7 +284,7 @@ pub fn building_create_pipe() -> u32 {
 
 /// `CCustomBuildingDNPipeline::CreatePipe()` (0x5D7100): the pipeline -> 0xC02C1C; returns it != NULL.
 #[hook(addr = 0x5D7100, conv = cdecl, name = "CCustomBuildingDNPipeline::CreatePipe", expect = "E8 4B F6 FF FF 33 C9",
-       unverified = "std4-rxpipe-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn building_dn_create_pipe() -> u32 {
     let p = building_dn_create_custom_obj_pipe_call();
     BUILDING_DN_PIPE.set(p);
@@ -294,7 +294,7 @@ pub fn building_dn_create_pipe() -> u32 {
 /// `CCustomBuildingRenderer::Initialise()` (0x5D7EC0): the building pipeline (0 -> 0), then
 /// `CCustomBuildingDNPipeline::CreatePipe() != 0`.
 #[hook(addr = 0x5D7EC0, conv = cdecl, name = "CCustomBuildingRenderer::Initialise", expect = "E8 CB FE FF FF 85 C0",
-       unverified = "std4-rxpipe-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn custom_building_renderer_initialise() -> u32 {
     let r = building_create_pipe_call();
     if r == 0 {

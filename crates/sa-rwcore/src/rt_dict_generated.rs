@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `RtDictSchemaAddDict` (0x7CEE50, RW): small, cdecl, `ret`; 18 instruction(s) matched.
-#[hook(addr = 0x7CEE50, conv = cdecl, name = "RtDictSchemaAddDict", expect = "56 8B 74 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CEE50, conv = cdecl, name = "RtDictSchemaAddDict", expect = "56 8B 74 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rt_dict_schema_add_dict_7cee50(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 4);
     let v2 = rd::<u32>(p(a0), 0x10);
@@ -32,14 +32,14 @@ pub fn g_rt_dict_schema_add_dict_7cee50(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RtDictSchemaGetCurrentDict` (0x7CEEE0, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x7CEEE0, conv = cdecl, name = "RtDictSchemaGetCurrentDict", expect = "8B 44 24 04 8B 40 14", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7CEEE0, conv = cdecl, name = "RtDictSchemaGetCurrentDict", expect = "8B 44 24 04 8B 40 14", route = "L2", hazards = "none")]
 pub fn g_rt_dict_schema_get_current_dict_7ceee0(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x14);
     v1
 }
 
 /// `RtDictSchemaSetCurrentDict` (0x7CEEF0, RW): setter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x7CEEF0, conv = cdecl, name = "RtDictSchemaSetCurrentDict", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CEEF0, conv = cdecl, name = "RtDictSchemaSetCurrentDict", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rt_dict_schema_set_current_dict_7ceef0(a0: u32, a1: u32) -> u32 {
     wr::<u32>(p(a0), 0x14, a1);
     a0

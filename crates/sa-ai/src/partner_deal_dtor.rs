@@ -12,7 +12,7 @@ use crate::bindings::partner_dtor;
 /// `CTaskComplexPartnerDeal::~CTaskComplexPartnerDeal()` (0x684200, catalogue `FUN_00684200`, thiscall): vtable 0x870754, then a tail jump to
 /// `CTaskComplexPartner::~CTaskComplexPartner`.
 #[hook(addr = 0x684200, conv = thiscall, name = "FUN_00684200", expect = "C7 01 54 07 87 00",
-       unverified = "attr-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn partner_deal_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x870754);
     partner_dtor(this);

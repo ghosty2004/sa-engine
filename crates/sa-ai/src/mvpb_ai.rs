@@ -191,7 +191,7 @@ pub fn event_dtor_4af890(this: GPtr<u8>) {
 /// `CEventVehicleToSteal::~CEventVehicleToSteal` (0x4AF700, the non-deleting body): vtable 0x85B210, releases the vehicle at +0xC, base
 /// vtable 0x85AB38 (reached when a ped's car-steal event is deleted, e.g. near parked cars at Grove Street).
 #[hook(addr = 0x4AF700, conv = thiscall, name = "FUN_004af700", expect = "6A FF 68 A8 9E 83 00",
-       unverified = "framelimit-ai", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_vehicle_to_steal_dtor(this: GPtr<u8>) {
     ref_dtor(this, 0x85B210, 0xC, 0x85AB38);
 }
@@ -200,7 +200,7 @@ pub fn event_vehicle_to_steal_dtor(this: GPtr<u8>) {
 /// releases the vehicle at +0x14, base vtable 0x85AB38. The CARJACK branch ports the same body (jack_events.rs); keep
 /// one registration when integrating.
 #[hook(addr = 0x4AC920, conv = thiscall, name = "FUN_004ac920", expect = "6A FF 68 A8 99 83 00",
-       unverified = "framelimit-ai", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_vehicle_collision_dtor(this: GPtr<u8>) {
     ref_dtor(this, 0x85AC28, 0x14, 0x85AB38);
 }
@@ -243,7 +243,7 @@ pub fn event_dtor_4aeea0(this: GPtr<u8>) {
 /// `FUN_004aecd0(uint8, CEntity*)` (0x4AECD0, `ret 8`): event constructor: +4 = 0, +8 = 0 (byte), +0xC = the
 /// byte argument, vtable 0x85B070, +0x10 = entity (registered when non-null). Returns this.
 #[hook(addr = 0x4AECD0, conv = thiscall, name = "FUN_004aecd0", expect = "6A FF 68 08 9D 83 00",
-       unverified = "mvpb-ai-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_ctor_4aecd0(this: GPtr<u8>, a: u8, e: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 4, 0);
     wr::<u8>(this, 8, 0);
@@ -259,7 +259,7 @@ pub fn event_ctor_4aecd0(this: GPtr<u8>, a: u8, e: GPtr<u8>) -> GPtr<u8> {
 /// `FUN_004aed60` (0x4AED60): destructor of the 0x4AECD0 event: vtable 0x85B070, releases +0x10, base vtable
 /// 0x85AB38.
 #[hook(addr = 0x4AED60, conv = thiscall, name = "FUN_004aed60", expect = "6A FF 68 28 9D 83 00",
-       unverified = "mvpb-ai-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_dtor_4aed60(this: GPtr<u8>) {
     ref_dtor(this, 0x85B070, 0x10, 0x85AB38);
 }
@@ -522,7 +522,7 @@ pub fn ped_intelligence_delete(p: GPtr<u8>) {
 /// dot is `(Ry*Py + Rz*Pz) + Rx*Px`, unordered also gives 2), else 1. Positions come from the matrix (+0x30) when
 /// one exists, else from the placement (+4).
 #[hook(addr = 0x683840, conv = thiscall, name = "FUN_00683840", expect = "83 EC 0C 8B 49 10",
-       unverified = "mvpb-ai-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn be_in_couple_side(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
     let ped = rd::<GPtr<u8>>(this, 0x10);
     let m = rd::<GPtr<u8>>(ped, 0x14);

@@ -42,7 +42,7 @@ fn kind(t: i32) -> Option<bool> {
 /// ped's +0x558 for other tasks).
 #[hook(addr = 0x64F240, conv = cdecl, name = "CCarEnterExit::IsPlayerToQuitCarEnter",
        expect = "83 EC 08 53 55",
-       unverified = "veh3-3", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "fpatan/fsqrt; the original keeps the angle and the stick values in its argument slots")]
 pub fn is_player_to_quit_car_enter(ped: GPtr<u8>, veh: GPtr<u8>, start: u32, task: GPtr<u8>) -> u8 {
     let pad = get_pad_from_player(ped);

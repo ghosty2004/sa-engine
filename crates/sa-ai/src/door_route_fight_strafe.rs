@@ -47,7 +47,7 @@ use sa_world::world::common::entity_pos as pos_of;
 /// at 1000.0; the result is a new `CTaskSimpleGoToPoint(4, +0x10, 0.35)`. Without a door: null when +0x34 bit 0 is
 /// set, else +0x34 bit 1 and `CTaskSimpleGoToPoint(4, +0x1C, 0.5)`. The event is destroyed before returning.
 #[hook(addr = 0x66BD40, conv = thiscall, name = "CTaskComplexGotoDoorAndOpen::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "ai8-2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn goto_door_and_open_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if ped_is_player(ped) != 0 {
         let pad = pad_get_pad(0);
@@ -148,7 +148,7 @@ pub(crate) fn route_add(route: GPtr<u8>, v: [u32; 3]) {
 /// the two projections is computed into a stack `CPointRoute`, and the route becomes start projection, that route's
 /// points, target projection (each only while fewer than 8 points).
 #[hook(addr = 0x645910, conv = thiscall, name = "CTaskComplexGoToCarDoorAndStandStill::ComputeRouteToDoor", expect = "81 EC CC 00 00 00 57",
-       unverified = "ai8-2", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn go_to_car_door_compute_route_to_door(this: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u32>(this, 0x4C) == 0 {
         let r = point_route_new(0x64);
@@ -216,7 +216,7 @@ pub fn go_to_car_door_compute_route_to_door(this: GPtr<u8>, ped: GPtr<u8>) {
 /// amounts directly (x > 0: 0x2C = x, 0x2A = 0; x < 0: 0x2A = -x, 0x2C = 0; y < 0: 0x29 = -y, 0x2B = 0; y > 0:
 /// 0x2B = y, 0x29 = 0; missing anims are added with `AddAnimation`), +0x24 = 1, +0x27 = the old +0x26, +0x26 = 0.
 #[hook(addr = 0x61C9B0, conv = thiscall, name = "FUN_0061c9b0", expect = "83 EC 08 53 55 56",
-       unverified = "ai8-2", route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 pub fn fight_blend_strafe_anims(this: GPtr<u8>, ped: GPtr<u8>) {
     let clump = || rd::<u32>(ped, 0x18);
     let mut a29 = clump_get_association(GPtr::from_addr(clump() as usize), 0x29);

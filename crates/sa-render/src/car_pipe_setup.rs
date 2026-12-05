@@ -214,7 +214,7 @@ pub fn custom_car_pipe_clump_setup(clump: GPtr<u8>) -> GPtr<u8> {
 
 /// `CCarFXRenderer::SetCustomFXAtomicRenderPipelinesVMICB(atomic, data)` (0x5D5B60). Returns the atomic.
 #[hook(addr = 0x5D5B60, conv = cdecl, name = "CCarFXRenderer::SetCustomFXAtomicRenderPipelinesVMICB", expect = "56 8B 74 24 08 56 E8 A5 4A 00 00",
-       unverified = "std6-render-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn set_custom_fx_atomic_render_pipelines_vmi_cb(atomic: GPtr<u8>, _data: u32) -> GPtr<u8> {
     custom_pipe_atomic_setup_call(atomic);
     atomic
@@ -224,7 +224,7 @@ pub fn set_custom_fx_atomic_render_pipelines_vmi_cb(atomic: GPtr<u8>, _data: u32
 /// a slot still on the shared default record (0xC02D18) gets its own pool entry, a copy of the default
 /// (NULL when the pool is full). Returns the slot's record.
 #[hook(addr = 0x5D9570, conv = cdecl, name = "CCustomBuildingDNPipeline::SetFxEnvTexture", expect = "56 8B 74 24 08 8B 06 3D 18 2D C0 00",
-       unverified = "std6-render-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn env_record_own(slot: GPtr<u32>) -> u32 {
     let e = slot.read();
     if e != FAKE_ENV {
@@ -278,7 +278,7 @@ pub fn building_dn_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
 
 /// `CCustomBuildingPipeline::CustomPipeMaterialSetup(material, data)` (0x5D7DB0).
 #[hook(addr = 0x5D7DB0, conv = cdecl, name = "CCustomBuildingPipeline::CustomPipeMaterialSetup", expect = "56 8B 74 24 08 56 C7 46 10 00 00 00 00 E8 7E A3 23 00",
-       unverified = "std6-render-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_plain_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
     building_material_setup(m)
 }
@@ -299,7 +299,7 @@ pub fn building_dn_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
 /// `CCustomBuildingPipeline::CustomPipeAtomicSetup(atomic)` (0x5D7E50): materials set up, the building
 /// pipeline (`[0xC02C68]`), pipeline id 0x53F2009C. Returns the atomic.
 #[hook(addr = 0x5D7E50, conv = cdecl, name = "CCustomBuildingPipeline::CustomPipeAtomicSetup", expect = "56 8B 74 24 08 8B 46 18 6A 00",
-       unverified = "std6-render-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     geometry_for_all_materials(GPtr::from_addr(rd::<u32>(atomic, 0x18) as usize), 0x5D7DB0, GPtr::NULL);
     wr::<u32>(atomic, 0x6C, g::<u32>(0xC02C68).read());

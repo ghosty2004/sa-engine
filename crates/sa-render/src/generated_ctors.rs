@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `FxEmitter_c::FxEmitter_c` (0x4A1920, RENDER): ctor, thiscall, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x4A1920, conv = thiscall, name = "FxEmitter_c::FxEmitter_c", expect = "56 8B F1 E8 F8 85 00 00", unverified = "gen2-render-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4A1920, conv = thiscall, name = "FxEmitter_c::FxEmitter_c", expect = "56 8B F1 E8 F8 85 00 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fx_emitter_c_fx_emitter_c_4a1920(this: u32) -> u32 {
     c_4a9f20_t0(this);
     wr::<u32>(p(this), 0, 0x85_A7A4);
@@ -26,7 +26,7 @@ pub fn g_fx_emitter_c_fx_emitter_c_4a1920(this: u32) -> u32 {
 }
 
 /// `CRealTimeShadow::Constructor` (0x706410, RENDER): ctor, thiscall, `ret`; 15 instruction(s) matched.
-#[hook(addr = 0x706410, conv = thiscall, name = "CRealTimeShadow::Constructor", expect = "8B C1 33 C9 89 48 08", unverified = "gen2-render-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x706410, conv = thiscall, name = "CRealTimeShadow::Constructor", expect = "8B C1 33 C9 89 48 08", route = "L2", hazards = "heap-writes")]
 pub fn g_creal_time_shadow_constructor_706410(this: u32) -> u32 {
     wr::<u32>(p(this), 8, 0);
     wr::<u32>(p(this), 0xC, 0);

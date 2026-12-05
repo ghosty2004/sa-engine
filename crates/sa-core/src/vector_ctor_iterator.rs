@@ -19,7 +19,7 @@ orig! {
 /// reached through a no-CD disguised jump (0x403D7B → 0x4020DA: `ror [0x156071C], [0x422761] & 31` = 0x403D80,
 /// decoded from the exe image); the port does not depend on it.
 #[hook(addr = 0x403D60, conv = stdcall, name = "FUN_00403d60", expect = "8B 44 24 0C 48 78 26",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes", recs = "anim-input",
+       route = "L2", hazards = "heap-writes", recs = "anim-input",
        note = "the element constructors write the array")]
 pub fn vector_constructor_iterator(array: GPtr<u8>, size: u32, count: i32, ctor: u32) {
     if count.wrapping_sub(1) < 0 {
@@ -36,7 +36,7 @@ pub fn vector_constructor_iterator(array: GPtr<u8>, size: u32, count: i32, ctor:
 /// `ret 4`; callers the script command handler 0x46D050 and `CAutomobile::SpawnFlyingComponent`): position +0x30,
 /// +0x34, +0x38 each `+= v` on the x87 stack, rounded to f32 by `fstp`.
 #[hook(addr = 0x46AE00, conv = thiscall, name = "FUN_0046ae00", expect = "8B 44 24 04 D9 40 08",
-       unverified = "samp-unk-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn matrix_translate(m: GPtr<u8>, v: GPtr<f32>) {
     let (vx, vy, vz) = (v.read(), v.wrapping_index(1).read(), v.wrapping_index(2).read());
     for (off, d) in [(0x30, vx), (0x34, vy), (0x38, vz)] {

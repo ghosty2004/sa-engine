@@ -37,7 +37,7 @@ fn register_min(id: u16, value: i32) {
 /// `CStats::RegisterFastestTime(eStats id, int32 time)` (0x55A0B0): see [`register_min`].
 #[hook(addr = 0x55A0B0, conv = cdecl, name = "CStats::RegisterFastestTime",
        expect = "8B 4C 24 04 66 83 F9 52",
-       unverified = "world6-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the min path overwrites the id argument slot with (float)time before the tail call (no arguments read)")]
 pub fn register_fastest_time(id: u32, time: i32) {
     register_min(id as u16, time);
@@ -46,7 +46,7 @@ pub fn register_fastest_time(id: u32, time: i32) {
 /// `CStats::RegisterBestPosition(eStats id, int32 position)` (0x55A160): see [`register_min`].
 #[hook(addr = 0x55A160, conv = cdecl, name = "CStats::RegisterBestPosition",
        expect = "8B 4C 24 04 66 83 F9 52",
-       unverified = "world6-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn register_best_position(id: u32, position: i32) {
     register_min(id as u16, position);
 }

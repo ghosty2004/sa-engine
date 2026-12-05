@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FxMemoryPool_c::Reset` (0x4A9C90, RENDER): setter, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x4A9C90, conv = thiscall, name = "FxMemoryPool_c::Reset", expect = "C7 41 08 00 00 00 00", unverified = "gen2-render-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4A9C90, conv = thiscall, name = "FxMemoryPool_c::Reset", expect = "C7 41 08 00 00 00 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fx_memory_pool_c_reset_4a9c90(this: u32) {
     wr::<u32>(p(this), 8, 0);
 }
@@ -54,13 +54,13 @@ pub fn g_fx_prt_mult_c_4ab290(
 }
 
 /// `CShinyTexts::Init` (0x7221B0, RENDER): setter, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x7221B0, conv = thiscall, name = "CShinyTexts::Init", expect = "C7 05 F8 C6 C7 00 00 00 00 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x7221B0, conv = thiscall, name = "CShinyTexts::Init", expect = "C7 05 F8 C6 C7 00 00 00 00 00", route = "L2", hazards = "none")]
 pub fn g_cshiny_texts_init_7221b0(_this: u32) {
     g::<u32>(0xC7_C6F8).write(0);
 }
 
 /// `CSprite2d::OffsetTexCoordForBilinearFiltering` (0x728150, RENDER): setter, cdecl, `ret`; 30 instruction(s) matched.
-#[hook(addr = 0x728150, conv = cdecl, name = "CSprite2d::OffsetTexCoordForBilinearFiltering", expect = "D9 44 24 04 DC C0", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x728150, conv = cdecl, name = "CSprite2d::OffsetTexCoordForBilinearFiltering", expect = "D9 44 24 04 DC C0", route = "L2", hazards = "none")]
 pub fn g_csprite2d_offset_tex_coord_for_bilinear_filtering_728150(a0: u32, a1: u32) {
     let v1 = g::<u32>(0x85_8624).read();
     let v2 = g::<u32>(0xC8_047C).read();

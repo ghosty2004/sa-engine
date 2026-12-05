@@ -19,7 +19,7 @@ use crate::bindings::task_simple_dtor;
 /// then `RegisterReference(&this->vehicle)` when the vehicle is set. Returns `this`. Callers:
 /// `CTaskComplexLeaveCar::CreateSubTask` and its `Clone`.
 #[hook(addr = 0x647710, conv = thiscall, name = "FUN_00647710", expect = "6A FF 68 88 27 84 00",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes", recs = "driving")]
+       route = "L2", hazards = "heap-writes", recs = "driving")]
 pub fn task_simple_car_force_ped_out_ctor_647710(this: GPtr<u8>, veh: GPtr<u8>, door: u32) -> GPtr<u8> {
     task_simple_ctor(this);
     wr::<u32>(this, 0, 0x86_EE94);
@@ -45,7 +45,7 @@ fn car_task_dtor(this: GPtr<u8>, vt: u32) {
 /// `FUN_00647790` (0x647790), proposed `CTaskSimpleCarForcePedOut::~CTaskSimpleCarForcePedOut` (thiscall):
 /// vtable 0x86EE94, releases the vehicle at +8, then `CTaskSimple`'s destructor 0x61A3A0.
 #[hook(addr = 0x647790, conv = thiscall, name = "FUN_00647790", expect = "6A FF 68 A8 27 84 00",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes", recs = "driving")]
+       route = "L2", hazards = "heap-writes", recs = "driving")]
 pub fn task_simple_car_force_ped_out_dtor_647790(this: GPtr<u8>) {
     car_task_dtor(this, 0x86_EE94);
 }

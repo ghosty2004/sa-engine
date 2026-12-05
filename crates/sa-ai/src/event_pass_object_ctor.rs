@@ -14,7 +14,7 @@ use sa_world::bindings::entity_register_reference;
 /// with `RegisterReference(&+0xC)` when set, +0x10 = the byte. Returns `this`.
 #[hook(addr = 0x65DC70, conv = thiscall, name = "CEventPassObject::Constructor",
        expect = "6A FF E9 61 35 DA FF",
-       unverified = "native-19", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "entry jmp to the protection chunk 0x4011D8 (SEH handler push)")]
 pub fn event_pass_object_ctor(this: GPtr<u8>, giver: GPtr<u8>, dont_pass: u32) -> GPtr<u8> {
     event_ctor(this);

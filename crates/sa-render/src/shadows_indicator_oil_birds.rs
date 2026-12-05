@@ -23,7 +23,7 @@ use sa_core::field::g as gp;
 /// size, 0xFF, 0, 0, 0xFF, 0x800, 0.2f, 0)` with size `f32(m * 0.8f)`, `f32(m * 0.9f)` and `m`. The type, texture,
 /// frontY, sideX and intensity are unused.
 #[hook(addr = 0x70CCB0, conv = cdecl, name = "CShadows::RenderIndicatorShadow", expect = "83 EC 0C D9 44 24 2C",
-       unverified = "samp-render-3", route = "L2", hazards = "none", recs = "world-cheats")]
+       route = "L2", hazards = "none", recs = "world-cheats")]
 pub fn shadows_render_indicator_shadow(id: u32, _ty: u32, _tex: u32, pos: GPtr<u32>, front_x: f32, _front_y: u32,
     _side_x: u32, side_y: f32, _intensity: u32) {
     let mut c = [pos.read(), pos.wrapping_index(1).read(), pos.wrapping_index(2).read()];
@@ -51,7 +51,7 @@ const Z_SCALE: u32 = 0x3E8A_3D71;
 /// (`CCollision::DistToLine`, strictly below the best so far, starting at 1.0f; ties keep the earlier one) becomes
 /// type 5 and `gFireManager.StartFire(its position, 1.8f, 0, nullptr, 2000, 0, 1)` starts a fire there.
 #[hook(addr = 0x707550, conv = cdecl, name = "CShadows::GunShotSetsOilOnFire", expect = "83 EC 28 8B 44 24 2C",
-       unverified = "samp-render-3", route = "L2", hazards = "none", recs = "weapon-combat")]
+       route = "L2", hazards = "none", recs = "weapon-combat")]
 pub fn shadows_gun_shot_sets_oil_on_fire(start: GPtr<f32>, end: GPtr<f32>) {
     let scale = |v: f32| X87::from_f32(v).fmul_m(f32::from_bits(Z_SCALE)).to_f32();
     let mut s = [start.read(), start.wrapping_index(1).read(), scale(start.wrapping_index(2).read())];
@@ -92,7 +92,7 @@ const BIRDS: usize = 0xC6_A8B0;
 /// shot: `vecBirdShotAt` = its position, `bHasBirdBeenShot` = 1, inactive, `NumberOfBirds - 1`. The entry jumps to the
 /// no-CD chunk 0x40126F, which only loads EDI = 0xC6A8EF (the first bird's active byte) and returns to 0x712E54.
 #[hook(addr = 0x712E40, conv = cdecl, name = "CBirds::HandleGunShot", expect = "83 EC 34 53 8B 5C 24 3C 55",
-       unverified = "samp-render-3", route = "L2", hazards = "uninit-locals", recs = "weapon-combat",
+       route = "L2", hazards = "uninit-locals", recs = "weapon-combat",
        note = "the sphere's bytes after the radius (+0x10..+0x13) are left unwritten, as in the original")]
 pub fn birds_handle_gun_shot(start: GPtr<u8>, end: GPtr<u8>) {
     for i in 0..6 {
@@ -121,7 +121,7 @@ pub fn birds_handle_gun_shot(start: GPtr<u8>, end: GPtr<u8>) {
 /// shadow (0x38 bytes from 0xC4AC08; type byte +0x2E) of type 8 or 4 whose position (+0x28, +0x2C) lies strictly
 /// inside `(x1, x2) × (y1, y2)` (NaN outside) gets type 0.
 #[hook(addr = 0x7074F0, conv = cdecl, name = "CShadows::RemoveOilInArea", expect = "B9 34 AC C4 00",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn shadows_remove_oil_in_area(x1: f32, x2: f32, y1: f32, y2: f32) {
     use sa_math::fpu::x as xf;
     let mut p = 0xC4_AC34usize;

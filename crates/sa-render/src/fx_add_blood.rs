@@ -33,7 +33,7 @@ fn frac(site: u32) -> sa_math::x87::X87 {
 /// Stack: the original stores two rand temporaries into the caller's `pos` argument slot; not reproduced.
 #[hook(addr = 0x49EB00, conv = thiscall, name = "Fx_c::AddBlood", this = "Fx_c",
        expect = "83 EC 38 55 8B E9",
-       unverified = "frontier-1-2", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "rand at_site 0x49EBA5/0x49EBF6/0x49EC21/0x49EC4C per particle, 0x49ECDF/0x49ED0E, 0x49ED63 or 0x49EDBB; the pos argument slot holds rand temporaries in the original")]
 pub fn fx_add_blood(this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, amount: i32, light: f32) {
     if localisation_blood() == 0 {

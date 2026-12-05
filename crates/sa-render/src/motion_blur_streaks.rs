@@ -47,7 +47,7 @@ fn fill(s: GPtr<u8>, rgba: [u8; 4], start: [u32; 3], end: [u32; 3]) {
 /// valid[0] = 1; otherwise the first record with id 0 gets the id, the same fields and valid[1] = valid[2] = 0;
 /// with neither, nothing.
 #[hook(addr = 0x721DC0, conv = cdecl, name = "CMotionBlurStreaks::RegisterStreak", expect = "8B 54 24 04 33 C9 E9 AE FE CD FF",
-       unverified = "samp-render-2", route = "L2", hazards = "none", recs = "driving")]
+       route = "L2", hazards = "none", recs = "driving")]
 pub fn motion_blur_streaks_register_streak(id: u32, r: u32, g: u32, b: u32, a: u32, sx: u32, sy: u32, sz: u32, ex: u32,
     ey: u32, ez: u32) {
     let rgba = [r as u8, g as u8, b as u8, a as u8];
@@ -75,7 +75,7 @@ pub fn motion_blur_streaks_register_streak(id: u32, r: u32, g: u32, b: u32, a: u
 /// `CRegisteredMotionBlurStreak::Update()` (0x721EE0, thiscall): the history moves one step older (start, end and
 /// valid flag of entry 1 to 2, then 0 to 1); valid[0] := 0; when neither moved flag was set the id := 0.
 #[hook(addr = 0x721EE0, conv = thiscall, name = "CRegisteredMotionBlurStreak::Update", expect = "83 EC 08 53 55",
-       unverified = "samp-render-2", route = "L2", hazards = "none", recs = "driving")]
+       route = "L2", hazards = "none", recs = "driving")]
 pub fn registered_motion_blur_streak_update(this: GPtr<u8>) {
     let mut any = false;
     for i in [2isize, 1] {
@@ -104,7 +104,7 @@ pub fn registered_motion_blur_streak_update(this: GPtr<u8>) {
 /// `RwIm3DTransform(verts, 4, nullptr, 1)`; when it succeeds `RwIm3DRenderIndexedPrimitive(3, indices, 12)` and
 /// `RwIm3DEnd()`.
 #[hook(addr = 0x721F70, conv = thiscall, name = "CRegisteredMotionBlurStreak::Render", expect = "83 EC 0C 53 55 56",
-       unverified = "samp-render-2", route = "L2", hazards = "none", recs = "driving")]
+       route = "L2", hazards = "none", recs = "driving")]
 pub fn registered_motion_blur_streak_render(this: GPtr<u8>) {
     let mut e = 0xAAi32;
     let mut i = 0isize;

@@ -207,7 +207,7 @@ pub fn decision_from(this: GPtr<u8>, src: GPtr<u8>) {
 /// conversions `sscanf` does not perform leave the previous line's values in place, as in the original (the
 /// frame starts zeroed here, uninitialised there).
 #[hook(addr = 0x6076B0, conv = cdecl, name = "CDecisionMakerTypesFileLoader::LoadDecisionMaker-ptr", expect = "81 EC 7C 03 00 00 53",
-       unverified = "std4-data-1", route = "L2", hazards = "uninit-locals", recs = "boot")]
+       unverified = "std4-data-1-r", route = "L2", hazards = "uninit-locals", recs = "boot")]
 pub fn file_loader_load_decision_maker_ptr_port(name: u32, dm: GPtr<u8>) -> bool {
     // ESP-relative frame of the loop (ESP at 0x607730): locals F+0x10 .. F+0x38C
     let mut frame = [0u8; 0x390];
@@ -333,7 +333,7 @@ orig! {
 /// with n counting those lines. The line buffer and the `%d` local persist across lines (as the original's stack
 /// slots; zero before the first line here).
 #[hook(addr = 0x5BB9F0, conv = stdcall, name = "FUN_005bb9f0", expect = "81 EC 04 02 00 00 53",
-       unverified = "std4-data-1", route = "L2", hazards = "uninit-locals", recs = "boot")]
+       route = "L2", hazards = "uninit-locals", recs = "boot")]
 pub fn load_event_index_file(indices: GPtr<u8>, file: u32) {
     for i in 0..0x60isize {
         wr::<u32>(indices, 4 * i, 0);

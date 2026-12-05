@@ -58,7 +58,7 @@ fn brain(this: GPtr<u8>, i: u8) -> GPtr<u8> {
 /// `AddToWaitingForScriptBrainArray(entity, index)` (the pushed dword's upper half is
 /// `RequestModel`'s EAX upper half).
 #[hook(addr = 0x46cd80, conv = thiscall, name = "CScriptsForBrains::StartOrRequestNewStreamedScriptBrain",
-       expect = "53 8B 5C 24 08", unverified = "mvpi-script-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "53 8B 5C 24 08", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn start_or_request_new_streamed_script_brain(this: GPtr<u8>, index: u32, e: GPtr<u8>, attach: u32, add: u32) {
     let idx = index as u8;
     let add = add as u8 != 0;
@@ -166,7 +166,7 @@ fn pool_ref(pool_cell: usize, e: GPtr<u8>, magic: i32, shift: u32) -> i32 {
 /// +0x794)` and +0x794 = -1; types 1 / 4 (objects): script +0x3C = the object's pool handle, object
 /// flags |= 0x300000 (+0x140).
 #[hook(addr = 0x46b270, conv = thiscall, name = "CScriptsForBrains::StartNewStreamedScriptBrain",
-       expect = "0F B6 44 24 04", unverified = "mvpi-script-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "0F B6 44 24 04", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn start_new_streamed_script_brain_port(this: GPtr<u8>, index: u32, e: GPtr<u8>, has_brain: u32) {
     let b = brain(this, index as u8);
     let s = start_new_streamed_script(GPtr::from_addr(STREAMED_SCRIPTS), i32::from(at::<i16>(b, 0).read()));
@@ -263,7 +263,7 @@ pub fn shutdown_this_script(this: GPtr<u8>) {
 /// pass it on): the index zero-extended when found; otherwise `or ax, 0xFFFF` over the last EAX of the loop (the
 /// entry address when the last type test failed, else the last `_stricmp` result).
 #[hook(addr = 0x46AA30, conv = thiscall, name = "CScriptsForBrains::GetIndexOfScriptBrainWithThisName",
-       expect = "E9 CB E6 0F 01", unverified = "frontier2-c2", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "E9 CB E6 0F 01", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn get_index_of_script_brain_with_this_name(this: GPtr<u8>, name: GPtr<u8>, ty: u32) -> u32 {
     let mut eax = 0u32;
     for i in 0..0x46u32 {
@@ -294,7 +294,7 @@ fn attractor_brain(this: GPtr<u8>, name: GPtr<u8>) -> Option<i32> {
 /// decoded in line) unless loaded (load state 1), and the streamed script's use count (byte +4 of its 0x20-byte entry
 /// at 0xA47B60) incremented.
 #[hook(addr = 0x46AA80, conv = thiscall, name = "CScriptsForBrains::RequestAttractorScriptBrainWithThisName",
-       expect = "E9 FB 2E 10 01", unverified = "frontier2-c2", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "E9 FB 2E 10 01", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn request_attractor_script_brain_with_this_name(this: GPtr<u8>, name: GPtr<u8>) {
     if let Some(script) = attractor_brain(this, name) {
         if GPtr::<u8>::from_addr(SCRIPT_LOAD_STATE + (script as usize).wrapping_mul(0x14)).read() != 1 {
@@ -310,7 +310,7 @@ pub fn request_attractor_script_brain_with_this_name(this: GPtr<u8>, name: GPtr<
 /// decremented when above 0 (unsigned).
 #[hook(addr = 0x46AAE0, conv = thiscall,
        name = "CScriptsForBrains::MarkAttractorScriptBrainWithThisNameAsNoLongerNeeded", expect = "E9 5B 2E 10 01",
-       unverified = "frontier2-c2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn mark_attractor_script_brain_with_this_name_as_no_longer_needed(this: GPtr<u8>, name: GPtr<u8>) {
     if let Some(script) = attractor_brain(this, name) {
         let users = GPtr::<u8>::from_addr(STREAMED_SCRIPTS + 4 + (script as usize).wrapping_mul(0x20));
@@ -326,7 +326,7 @@ pub fn mark_attractor_script_brain_with_this_name_as_no_longer_needed(this: GPtr
 /// 0x1800000 of +0x474); else for a type-5 brain of that name `StartNewStreamedScriptBrain(index, ped, hasBrain)`
 /// (0x46B270, reached through an obfuscated call; the index is pushed as the whole EAX of the lookup).
 #[hook(addr = 0x46B390, conv = thiscall, name = "CScriptsForBrains::StartAttractorScriptBrainWithThisName",
-       expect = "E9 AB EF 0F 01", unverified = "frontier2-c2", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "E9 AB EF 0F 01", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn start_attractor_script_brain_with_this_name(this: GPtr<u8>, name: GPtr<u8>, ped: GPtr<u8>, has_brain: u32) {
     if at::<u32>(ped, 0x474).read() & 0x0180_0000 != 0 {
         return;
@@ -343,7 +343,7 @@ pub fn start_attractor_script_brain_with_this_name(this: GPtr<u8>, name: GPtr<u8
 /// (x2, y1), (x2, y2), (x1, y2) (buildings and dummies only), into one colpoint and entity slot on the stack; the
 /// heights the original derives from them (z + 2) are not used.
 #[hook(addr = 0x486840, conv = cdecl, name = "CTheScripts::DrawDebugSquare-", expect = "83 EC 60 8B 44 24 64",
-       unverified = "frontier2-c2", route = "L2", hazards = "uninit-locals", recs = "grove-walk",
+       route = "L2", hazards = "uninit-locals", recs = "grove-walk",
        note = "the colpoint and entity locals are never initialised (only ProcessVerticalLine writes them)")]
 pub fn draw_debug_square(x1: u32, y1: u32, x2: u32, y2: u32) {
     let mut col_point = [0u32; 11];

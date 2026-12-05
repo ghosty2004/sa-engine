@@ -22,7 +22,7 @@ orig! {
 }
 
 /// `CScriptsForBrains::HasAttractorScriptBrainWithThisNameLoaded` (0x46AB20, stub to .HOODLUM 0x1561650, SCRIPT): small, thiscall, `ret 4`; 19 instruction(s) matched.
-#[hook(addr = 0x46AB20, conv = thiscall, name = "CScriptsForBrains::HasAttractorScriptBrainWithThisNameLoaded", expect = "E9 2B 6B 0F 01", unverified = "gen2-script-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x46AB20, conv = thiscall, name = "CScriptsForBrains::HasAttractorScriptBrainWithThisNameLoaded", expect = "E9 2B 6B 0F 01", route = "L2", hazards = "none")]
 pub fn g_cscripts_for_brains_has_attractor_script_brain_with_this_name_loaded_46ab20(
     this: u32,
     a0: u32,
@@ -58,7 +58,7 @@ pub fn g_cscripts_for_brains_has_attractor_script_brain_with_this_name_loaded_46
 }
 
 /// `CScriptsForBrains::StartOrRequestNewStreamedScriptBrainWithThisName` (0x46CED0, stub to .HOODLUM 0x1562360, SCRIPT): small, thiscall, `ret 12`; 20 instruction(s) matched.
-#[hook(addr = 0x46CED0, conv = thiscall, name = "CScriptsForBrains::StartOrRequestNewStreamedScriptBrainWithThisName", expect = "E9 8B 54 0F 01", unverified = "gen2-script-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x46CED0, conv = thiscall, name = "CScriptsForBrains::StartOrRequestNewStreamedScriptBrainWithThisName", expect = "E9 8B 54 0F 01", route = "L2", hazards = "none")]
 pub fn g_cscripts_for_brains_start_or_request_new_streamed_script_brain_with_this_name_46ced0(
     this: u32,
     a0: u32,
@@ -75,7 +75,7 @@ pub fn g_cscripts_for_brains_start_or_request_new_streamed_script_brain_with_thi
 }
 
 /// `thunk_FUN_015689b0` (0x47C0E0, stub to .HOODLUM 0x15689B0, SCRIPT): small, thiscall, `ret 4`; 7 instruction(s) matched.
-#[hook(addr = 0x47C0E0, conv = thiscall, name = "thunk_FUN_015689b0", expect = "E9 CB C8 0E 01", unverified = "gen2-script-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x47C0E0, conv = thiscall, name = "thunk_FUN_015689b0", expect = "E9 CB C8 0E 01", route = "L2", hazards = "heap-writes")]
 pub fn g_thunk_fun_015689b0_47c0e0(this: u32, a0: u32) -> u32 {
     let v1 = c_6f32c0_t0(this);
     let v2 = (((v1 & 0xFFFF_0000_u32) | ((a0 & 0xFFFF) & 0xFFFF)) & 0xFFFF);

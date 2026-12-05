@@ -49,7 +49,7 @@ fn eval(this: GPtr<u8>, t: u32, get: fn(GPtr<u8>, GPtr<u8>, u32)) -> [f32; 16] {
 /// the original uses `key[0]`, not `key[3]`, as gta-reversed also has it), `out.vel.x += v.x * s` (unrounded
 /// product), `out.vel.y += f32(v.y * s)`, `out.vel.z += f32(v.z * s)`.
 #[hook(addr = 0x4A56E0, conv = thiscall, name = "FxInfoAttractPt_c::GetValue", expect = "8A 41 06 83 EC 4C",
-       unverified = "samp-render-1", route = "L2", hazards = "heap-writes", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "writes the particle movement info")]
 pub fn fx_info_attract_pt_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -78,7 +78,7 @@ pub fn fx_info_attract_pt_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: 
 /// `FxInfoSpriteRect_c::GetValue` (0x4A6140): `key = FxInterpInfo255_c::GetVal(t)`; render info +0x1C = key[0]
 /// (`fld`/`fstp`), +0x20, +0x24, +0x28 = key[1..3] (dword copies).
 #[hook(addr = 0x4A6140, conv = thiscall, name = "FxInfoSpriteRect_c::GetValue", expect = "8A 41 06 83 EC 40",
-       unverified = "samp-render-1", route = "L2", hazards = "heap-writes", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "writes the particle render info")]
 pub fn fx_info_sprite_rect_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -93,7 +93,7 @@ pub fn fx_info_sprite_rect_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step
 /// right (+0x38..+0x40) = key[0..2], up (+0x48..+0x50) = key[3..5], at (+0x58..+0x60) = key[6..8] (dword copies),
 /// flag byte +0x78 = 1; then `RwMatrixUpdate(&out->matrix)`.
 #[hook(addr = 0x4A63B0, conv = thiscall, name = "FxInfoFlat_c::GetValue", expect = "8A 41 06 83 EC 40",
-       unverified = "samp-render-1", route = "L2", hazards = "heap-writes", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "writes the particle render info")]
 pub fn fx_info_flat_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -122,7 +122,7 @@ fn rand_comp(ret: u32) -> f32 {
 /// (f32 each); `len = f32(RwV3dLength(&o))`; `o += r`; `RwV3dNormalize(&o, &o)`; `out.pos.z = cp.z`;
 /// `out.vel.x = k1 * (len * o.x)`, `.y = k1 * (len * o.y)` (unrounded products), `.z = k1 * f32(len * o.z)`.
 #[hook(addr = 0x4A7100, conv = thiscall, name = "FxInfoGroundCollide_c::GetValue", expect = "81 EC AC 00 00 00",
-       unverified = "samp-render-1", route = "L2", hazards = "heap-writes", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "writes the particle movement info; the body after the hit tests is dead for ordered values")]
 pub fn fx_info_ground_collide_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -185,7 +185,7 @@ pub fn fx_info_ground_collide_get_value(this: GPtr<u8>, curr: u32, mult: u32, st
 /// `FxInterpInfo32_c::GetVal` (0x4A89C0) with the key scale `1/128` (0x858B88) instead of 0.001: signed short keys,
 /// key times `u16 / 256`; the shared body is `mvpc_fx1`'s `interp_short_get_val`.
 #[hook(addr = 0x4A8B80, conv = thiscall, name = "FxInterpInfo255_c::GetVal", expect = "51 53 56 8B F1",
-       unverified = "samp-render-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "weapon-combat",
+       unverified = "samp-render-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "weapon-combat",
        note = "writes the caller's key buffer; uses its own argument slot t (+8) and the pushed-ECX slot as scratch (no footprint recorded)")]
 pub fn interp_255_get_val(this: GPtr<u8>, out: GPtr<u8>, t: u32) {
     crate::mvpc_fx1::interp_short_get_val(this, out, t, true, 0x3C00_0000);
@@ -202,7 +202,7 @@ orig! {
 /// (`< 0` → 0; `> 1` → 1; NaN kept); `out = a + d t` component by component (x with the f32 `d.x`), each written
 /// before the next is read. The original stores `f32(d.x)` into its own argument slot `b` (not modelled).
 #[hook(addr = 0x4A4880, conv = cdecl, name = "FindClosestPtOnLine", expect = "8B 54 24 0C 8B 4C 24 08",
-       unverified = "frontier2-c7", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "overwrites its own argument slot b (+0xC) with f32(b.x - a.x); not modelled")]
 pub fn find_closest_pt_on_line_port(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>, p: GPtr<u8>) {
     let r = |v: GPtr<u8>, k: isize| sa_core::field::rd::<f32>(v, 4 * k);
@@ -230,7 +230,7 @@ pub fn find_closest_pt_on_line_port(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>, p: 
 /// when the unrounded length is > 0, and when `len > 0.1f`: `s = key[6] * timeStep` (x87), `out.vel.x += v.x * s`
 /// (unrounded product), `out.vel.y += f32(v.y * s)`, `out.vel.z += f32(v.z * s)`.
 #[hook(addr = 0x4A5850, conv = thiscall, name = "FxInfoAttractLine_c::GetValue", expect = "8A 41 06 83 EC 74",
-       unverified = "frontier2-c6", route = "L2", hazards = "heap-writes", note = "writes the particle movement info")]
+       route = "L2", hazards = "heap-writes", note = "writes the particle movement info")]
 pub fn fx_info_attract_line_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
     let mut b = eval(this, t, interp_32_get_val);

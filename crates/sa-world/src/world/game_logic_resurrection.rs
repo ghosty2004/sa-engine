@@ -71,7 +71,7 @@ const CAMERA: usize = 0xB6_F028;
 /// stat/shop/hud/time-cycle state reset, clothes rebuilt, audio zones updated at `pos`.
 #[hook(addr = 0x442060, conv = cdecl, name = "CGameLogic::RestorePlayerStuffDuringResurrection",
        expect = "A1 A0 A8 96 00",
-       unverified = "world3-3", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "streams zone models and removes buildings (file I/O, pools); the original keeps the heading in its first argument slot")]
 pub fn restore_player_stuff_during_resurrection(player: GPtr<u8>, px: u32, py: u32, pz: u32, heading: f32) {
     let cam: GPtr<u8> = GPtr::from_addr(CAMERA);

@@ -41,7 +41,7 @@ const RAD_TO_DEG: u32 = 0x4265_2EE0;
 /// torso key frame's quaternion (`ped.bones(+0x48C)->+0x10`) is rotated about that axis by `pitch * 57.2958f` and
 /// then about `XaxisIK` by `yaw * 57.2958f` (`RtQuatRotate(..., rwCOMBINEPOSTCONCAT)`); ped flags +0x470 |= 0x4000.
 #[hook(addr = 0x5FDC00, conv = thiscall, name = "CPedIK::PointGunInDirection", expect = "83 EC 10 53 55 8B E9",
-       unverified = "samp-anim-1", route = "L2", hazards = "x87-transcendental", recs = "weapon-combat",
+       route = "L2", hazards = "x87-transcendental", recs = "weapon-combat",
        note = "FPATAN, FSIN, FCOS; AL result; the original stores the limited angles into its zAngle argument slot")]
 pub fn ped_ik_point_gun_in_direction(this: GPtr<u8>, z_angle: f32, distance: u32, flag: u32, normalize: f32) -> u8 {
     let ped = rd::<GPtr<u8>>(this, 0);

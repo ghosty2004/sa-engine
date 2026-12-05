@@ -538,7 +538,7 @@ fn add_scaled(v: GPtr<u8>, a: GPtr<u8>, k_: f32) {
 ///   sin(a)` (x and y through f32 stores, z's R term unrounded), up and front normalised; `pIgnoreEntity = e` around
 ///   `ProcessLineOfSight(source, pos(e), .., buildings, objects, camera-ignore)`; 1 when clear.
 #[hook(addr = 0x512110, conv = thiscall, name = "CCam::Process_WheelCam", expect = "81 EC 80 00 00 00 53", this = "CCam",
-       unverified = "frontier2-b27", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn process_wheel_cam(this: GPtr<u8>, _target: GPtr<u8>, _orientation: u32, _speed: u32, _speed_wanted: u32) -> u8 {
     let ent = || rd::<GPtr<u8>>(this, 0x21C);
     let src = this.byte_add(0x19C);
@@ -745,7 +745,7 @@ fn editor_wrap(p: GPtr<u8>) {
 /// 0xB7295A is set), and the three debug lines `sprintf`'d to a stack buffer when 0xBAA45D is set.
 #[hook(addr = 0x50F3F0, conv = thiscall, name = "CCam::Process_Editor", this = "CCam",
        expect = "55 8B EC 83 E4 F8 81 EC 20 01 00 00",
-       unverified = "frontier2-b29", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn process_editor(this: GPtr<u8>, _target: GPtr<u8>, _orientation: u32, _speed: u32, _speed_wanted: u32) {
     use sa_core::bindings::{entity_clean_up_old_reference, get_pad, rw_camera_set_near_clip_plane};
     use sa_world::bindings::{find_player_vehicle, store_shadow_to_be_rendered};

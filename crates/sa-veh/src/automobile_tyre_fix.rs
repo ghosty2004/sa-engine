@@ -43,7 +43,7 @@ fn kick(this: GPtr<u8>, mass_off: isize) -> CVector {
 /// forward point). True when it burst.
 #[hook(addr = 0x6A32B0, conv = thiscall, name = "CAutomobile::BurstTyre", this = "CAutomobile",
        expect = "83 EC 0C 53 56",
-       unverified = "veh3-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        recs = "driving", note = "GetRandomNumberInRange consumes rand() (its own call site)")]
 pub fn automobile_burst_tyre(this: GPtr<u8>, comp: u8, apply_forces: u8) -> u8 {
     if rd::<u16>(this, 0x22) == 0x1B0 || (rd::<u8>(this, 0x42B) as i8) < 0 || rd::<u32>(this, 0x40) & 0x2000_0000 != 0 {
@@ -84,7 +84,7 @@ pub fn automobile_burst_tyre(this: GPtr<u8>, comp: u8, apply_forces: u8) -> u8 {
 /// bouncing panels (+0x6AC, 0x20 each) node id -1.
 #[hook(addr = 0x6A3440, conv = thiscall, name = "CAutomobile::Fix", this = "CAutomobile",
        expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "veh3-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the RwFrame modelling matrices and the atomic flags; the SEH frame is not reproduced")]
 pub fn automobile_fix(this: GPtr<u8>) {
     let dm = this.byte_add(0x5A0);

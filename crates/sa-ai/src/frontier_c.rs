@@ -30,7 +30,7 @@ fn event_base(this: GPtr<u8>) {
 /// `CEventSexyVehicle::Constructor(CVehicle*)` (0x4AF010, thiscall, `ret 4`; vtable 0x85B0F8, `GetEventType` 21): the
 /// vehicle at +0xC, its reference registered when set. Returns `this`.
 #[hook(addr = 0x4AF010, conv = thiscall, name = "CEventSexyVehicle::Constructor", expect = "6A FF 68 88 9D 83 00",
-       unverified = "frontier2-c2", route = "L2", hazards = "heap-writes")]
+       unverified = "frontier2-c2-r", route = "L2", hazards = "heap-writes")]
 pub fn sexy_vehicle_ctor(this: GPtr<u8>, vehicle: GPtr<u8>) -> GPtr<u8> {
     event_base(this);
     wr::<u32>(this, 0, 0x85B0F8);
@@ -45,7 +45,7 @@ pub fn sexy_vehicle_ctor(this: GPtr<u8>, vehicle: GPtr<u8>) -> GPtr<u8> {
 /// editable-response fields (+0xC = 1, +0xE = 200, +0x10 = -1), the vehicle at +0x14, its reference registered when
 /// set. Returns `this`.
 #[hook(addr = 0x4AFB50, conv = thiscall, name = "CEventVehicleThreat::Constructor", expect = "6A FF 68 08 9F 83 00",
-       unverified = "frontier2-c2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn vehicle_threat_ctor(this: GPtr<u8>, vehicle: GPtr<u8>) -> GPtr<u8> {
     event_base(this);
     wr::<u8>(this, 0xC, 1);
@@ -62,7 +62,7 @@ pub fn vehicle_threat_ctor(this: GPtr<u8>, vehicle: GPtr<u8>) -> GPtr<u8> {
 /// `CEventKnockOffBike::operator=(const CEventKnockOffBike&)` (0x4B4AA0, thiscall, `ret 4`): `From(other)` (0x4AFDD0);
 /// returns `this`.
 #[hook(addr = 0x4B4AA0, conv = thiscall, name = "CEventKnockOffBike::operator=", expect = "8B 44 24 04 56 50 8B F1",
-       unverified = "frontier2-c2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn knock_off_bike_assign(this: GPtr<u8>, other: GPtr<u8>) -> GPtr<u8> {
     knock_off_bike_from(this, other);
     this
@@ -71,7 +71,7 @@ pub fn knock_off_bike_assign(this: GPtr<u8>, other: GPtr<u8>) -> GPtr<u8> {
 /// `CTaskComplexPresentIDToCop::Constructor(CPed* cop)` (0x6591D0, thiscall, `ret 4`): the `CTaskComplex` part, vtable
 /// 0x86F544, the cop at +0xC with its reference registered (no null test). Returns `this`.
 #[hook(addr = 0x6591D0, conv = thiscall, name = "CTaskComplexPresentIDToCop::Constructor", expect = "6A FF 68 08 3C 84 00",
-       unverified = "frontier2-c2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn present_id_to_cop_ctor(this: GPtr<u8>, cop: GPtr<u8>) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0, 0x86F544);
@@ -84,7 +84,7 @@ pub fn present_id_to_cop_ctor(this: GPtr<u8>, cop: GPtr<u8>) -> GPtr<u8> {
 /// the `CTaskSimple` part, vtable 0x870314; `+8 = duration`, `+0xC = info`, `+0x10 = flag` (byte), `+0x18 = -1`, the
 /// anim (+0x14), +0x1C, +0x20 and the bytes +0x24, +0x25, +0x28..+0x2A cleared. Returns `this`.
 #[hook(addr = 0x675C30, conv = thiscall, name = "CTaskInteriorSitOnChair::Constructor", expect = "56 8B F1 E8 58 47 FA FF",
-       unverified = "frontier2-c2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_sit_on_chair_ctor(this: GPtr<u8>, duration: u32, info: u32, flag: u32) -> GPtr<u8> {
     task_simple_ctor(this);
     wr::<u32>(this, 0, 0x870314);
@@ -108,7 +108,7 @@ pub fn interior_sit_on_chair_ctor(this: GPtr<u8>, duration: u32, info: u32, flag
 /// 0xFF, the anims +0x10 / +0x14 cleared, the start time +8 = `CTimer::m_snTimeInMilliseconds`, the duration word +0xC,
 /// +0xE = 0xFFFF), then vtable 0x870BEC. Returns `this`.
 #[hook(addr = 0x692680, conv = thiscall, name = "CTaskSimpleDuckWhileShotsWhizzing::Constructor",
-       expect = "56 8B F1 E8 08 7D F8 FF", unverified = "frontier2-c2", route = "L2", hazards = "heap-writes")]
+       expect = "56 8B F1 E8 08 7D F8 FF", route = "L2", hazards = "heap-writes")]
 pub fn duck_while_shots_whizzing_ctor(this: GPtr<u8>, duration: u32) -> GPtr<u8> {
     task_simple_ctor(this);
     wr::<u32>(this, 0, 0x870BC4);
@@ -134,7 +134,7 @@ pub fn duck_while_shots_whizzing_ctor(this: GPtr<u8>, duration: u32) -> GPtr<u8>
 /// 0x492CB0): without the restriction flag (+0x20) true; else true when one of the four slots (+0) holds -2 with
 /// ped type (+0x10 + 4i) equal to the argument. AL.
 #[hook(addr = 0x5FE960, conv = thiscall, name = "FUN_005fe960", expect = "8A 41 20 84 C0 75 05",
-       unverified = "frontier2-c3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn script_attractor_accepts_ped_type(this: GPtr<u8>, ped_type: u32) -> u8 {
     if rd::<u8>(this, 0x20) == 0 {
         return 1;
@@ -151,7 +151,7 @@ pub fn script_attractor_accepts_ped_type(this: GPtr<u8>, ped_type: u32) -> u8 {
 /// `CTaskComplex` part, vtable 0x870B98, the entity (+0xC; its reference registered when set), -999.0 at +0x10 and +0x1C,
 /// +0x14 / +0x18 / +0x20 / +0x24 / +0x28 = 0, the anim group +0x2C, the block-held byte +0x30 = 0. Returns `this`.
 #[hook(addr = 0x6919C0, conv = thiscall, name = "CTaskComplexGoPickUpEntity::Constructor", expect = "6A FF 68 C8 72 84 00",
-       unverified = "frontier2-c3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn go_pick_up_entity_ctor(this: GPtr<u8>, entity: GPtr<u8>, anim_group: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<GPtr<u8>>(this, 0xC, entity);
@@ -175,7 +175,7 @@ pub fn go_pick_up_entity_ctor(this: GPtr<u8>, entity: GPtr<u8>, anim_group: u32)
 /// `CTaskComplex` part, vtable 0x86D868, `+0x10 = a`, `+0x18 = b`, `+0x1C = c`, `+0x20 = d`, the bytes +0xC / +0xD = 0,
 /// the attacker at +0x14 with its reference registered when set. Returns `this`.
 #[hook(addr = 0x620B00, conv = thiscall, name = "CTaskComplexReactToAttack::Constructor", expect = "6A FF 68 B8 F5 83 00",
-       unverified = "frontier2-c3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn react_to_attack_ctor(this: GPtr<u8>, a: u32, attacker: GPtr<u8>, b: u32, c: u32, d: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0x18, b);
@@ -195,7 +195,7 @@ pub fn react_to_attack_ctor(this: GPtr<u8>, a: u32, attacker: GPtr<u8>, b: u32, 
 /// `CPointRoute::Reverse()` (0x667720, thiscall; unnamed): the `+0` count of 12-byte points (+4) reversed in place
 /// (pairs swapped from both ends while the front index is below the back one).
 #[hook(addr = 0x667720, conv = thiscall, name = "CPointRoute::Reverse", expect = "8B 01 83 EC 0C 56 33 F6",
-       unverified = "frontier2-c3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn point_route_reverse(this: GPtr<u8>) {
     let mut j = rd::<i32>(this, 0).wrapping_sub(1);
     let mut i = 0i32;
@@ -225,7 +225,7 @@ pub fn point_route_reverse(this: GPtr<u8>) {
 /// the position copied to +0x20 and +0x2C, +0x44 / +0x48 = 0, the bytes +0x4C / +0x4D = 0 and bit 0 of +0x50 cleared.
 /// Returns `this`.
 #[hook(addr = 0x66AA20, conv = thiscall, name = "FUN_0066aa20", expect = "6A FF 68 78 50 84 00",
-       unverified = "frontier2-c4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn avoid_entity_ctor(this: GPtr<u8>, move_state: u32, entity: GPtr<u8>, pos: GPtr<u8>) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0x10, move_state);
@@ -253,7 +253,7 @@ pub fn avoid_entity_ctor(this: GPtr<u8>, move_state: u32, entity: GPtr<u8>, pos:
 /// +0x10 taken from this task's +0xC / +0x10 (read before the constructor), +0x18 / +0x1C = 99999999, +8 = 0, +0x14 = 0.
 /// Any other type → NULL.
 #[hook(addr = 0x678BD0, conv = thiscall, name = "FUN_00678bd0", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-c4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fall_and_stay_down_create_sub_task(this: GPtr<u8>, task_type: i32) -> GPtr<u8> {
     if task_type != 0xCF {
         return GPtr::NULL;
@@ -278,7 +278,7 @@ pub fn fall_and_stay_down_create_sub_task(this: GPtr<u8>, task_type: i32) -> GPt
 /// false, true)` (gFireManager 0xB71F80) from the ped's position; a fire whose squared distance (x87: `dz² + dx²` then
 /// `+ dy²`) is below 100 is returned, else NULL (NaN → NULL).
 #[hook(addr = 0x659990, conv = thiscall, name = "FUN_00659990", expect = "56 8B 74 24 08 8B 46 14",
-       unverified = "frontier2-c4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn extinguish_fire_find_fire(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let fire = find_nearest_fire(GPtr::from_addr(0xB71F80), sa_world::world::common::entity_pos(ped), 0, 1);
     if fire.is_null() {
@@ -311,7 +311,7 @@ orig! {
 /// to the NUL) from `other`. The SecuROM fragment 0x401764 only zeroes the loop counter, which lives in the argument's
 /// stack slot. EAX: `other` when the count is not positive, else the final counter.
 #[hook(addr = 0x66D4B0, conv = thiscall, name = "FUN_0066d4b0", expect = "83 EC 08 8B 44 24 0C",
-       unverified = "frontier2-c10", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn patrol_route_assign_port(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
     let n = rd::<i32>(other, 0);
     wr::<i32>(this, 0, n);
@@ -349,7 +349,7 @@ pub fn patrol_route_assign_port(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
 /// [0x86FCB0])`, +0x2C / +0x30 = 0, the bytes +0x34 / +0x35 = 0, +0x38..+0x48 = 0, the bytes +0x4C / +0x4D = 0, the
 /// task at +0x28, vtable 0x85A428 (`GetTaskType` 0x450 TASK_COMPLEX_BE_COP). Returns `this`.
 #[hook(addr = 0x4993D0, conv = thiscall, name = "CTaskComplexBeCop::Constructor", expect = "E9 5B 55 0D 01",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn be_cop_ctor(this: GPtr<u8>, move_state: u32, dir: u32, task: GPtr<u8>) -> GPtr<u8> {
     wander_ctor(this, move_state, dir, 1, g::<u32>(0x86FCB0).read());
     wr::<u32>(this, 0x2C, 0);
@@ -373,7 +373,7 @@ pub fn be_cop_ctor(this: GPtr<u8>, move_state: u32, dir: u32, task: GPtr<u8>) ->
 /// +0x18 = the two floats, bit 0 of +0x20 set, the words +0x12 / +0xE = 0. Returns `this`. The SEH frame is not
 /// modelled.
 #[hook(addr = 0x674930, conv = thiscall, name = "CTaskComplexFollowPatrolRoute::Constructor", expect = "6A FF 68 E3 5A 84 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn follow_patrol_route_ctor(this: GPtr<u8>, move_state: u32, route: GPtr<u8>, mode: u32, radius: u32, slow: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u16>(this, 0x10, move_state as u16);
@@ -398,7 +398,7 @@ pub fn follow_patrol_route_ctor(this: GPtr<u8>, move_state: u32, route: GPtr<u8>
 /// The avoid-entity task's look-at release (0x66AD10, thiscall, `ret 4`; unnamed, called from its `ControlSubTask`):
 /// with bit 0 of +0x50 set and `IKChainManager_c::IsLooking(ped)` (g_ikChainMan 0xC15448), `AbortLookAt(ped, 250)`.
 #[hook(addr = 0x66AD10, conv = thiscall, name = "FUN_0066ad10", expect = "F6 41 50 01 74 25",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn avoid_entity_release_look(this: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u8>(this, 0x50) & 1 == 0 {
         return;
@@ -424,7 +424,7 @@ fn looped_anim_flags(this: GPtr<u8>, hold: u32) -> u8 {
 /// +0x68 / +0x69 = 0, `GetTaskType` word +0x6C = 0x1A8 (TASK_SIMPLE_ANIM_LOOPED_MIDDLE). Returns `this`. Caller: its
 /// `Clone` 0x61B890.
 #[hook(addr = 0x61AC90, conv = thiscall, name = "FUN_0061ac90", expect = "56 8B F1 E8 F8 F6 FF FF",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn looped_anim_ctor_ids(this: GPtr<u8>, group: u32, anim: u32, blend: u32, a3: u32, a4: u32, a5: u32, hold: u32) -> GPtr<u8> {
     let f = looped_anim_flags(this, hold);
@@ -453,7 +453,7 @@ pub fn looped_anim_ctor_ids(this: GPtr<u8>, group: u32, anim: u32, blend: u32, a
 /// `CAnimManager::GetAnimation(+0x1C, GetAnimationBlock(+0x34))` at +0x44 (no NULL test of the block); +0x10 = 0,
 /// +0x14 = 0xBF. Returns `this`. The SEH frame is not modelled.
 #[hook(addr = 0x61AD10, conv = thiscall, name = "FUN_0061ad10", expect = "6A FF 68 48 F1 83 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn looped_anim_ctor_names(this: GPtr<u8>, name: GPtr<u8>, group: GPtr<u8>, flags: u32, blend: u32, a4: u32, a5: u32,
                               a6: u32, hold: u32) -> GPtr<u8> {
@@ -498,7 +498,7 @@ fn copy_cstr(dst: GPtr<u8>, src: GPtr<u8>) {
 /// `BlendAnimation(ped clump, group +0x10, anim +0x14, blendDelta)`; the association at +8 gets the finish callback
 /// 0x61A8A0 (`CTaskSimpleAnim::FinishRunAnimCB`) with `this`.
 #[hook(addr = 0x61ADF0, conv = thiscall, name = "FUN_0061adf0", expect = "56 8B F1 8B 46 44",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn looped_anim_start(this: GPtr<u8>, ped: GPtr<u8>) {
     let hier = rd::<GPtr<u8>>(this, 0x44);
     let blend = rd::<f32>(this, 0x48);
@@ -519,7 +519,7 @@ pub fn looped_anim_start(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `KickingWhenDown()` (asked again) the matrix of the ped's bone (`+0x490 → +0x14`) in the skin hierarchy transforms a
 /// local zero vector (`RwV3dTransformPoints`, result unused). Then the finish callback 0x61FD10 with `this`.
 #[hook(addr = 0x61FD20, conv = thiscall, name = "FUN_0061fd20", expect = "83 EC 0C 57 8B F9",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn kicked_on_ground_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     if localisation_kicking_when_down() == 0 {
         wr::<u8>(this, 8, 1);
@@ -550,7 +550,7 @@ pub fn kicked_on_ground_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// +8 / +9 = 0, byte +0xC = 1, bytes +0xD / +0xE = 0) runs `FUN_00607a90(ped, 4, ped intelligence + 0x130, 16, &result,
 /// &ped)` (the original's own argument slot as the last out parameter); returns the result.
 #[hook(addr = 0x6221D0, conv = thiscall, name = "FUN_006221d0", expect = "83 EC 14 33 C0",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes,uninit-locals,stack-residue",
+       route = "L2", hazards = "heap-writes,uninit-locals,stack-residue",
        note = "the scanner state has uninitialised bytes (+0xA, +0xB, +0xF); the argument slot is an out parameter")]
 pub fn kill_all_threats_scan(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut l = [0u32; 5];
@@ -570,7 +570,7 @@ pub fn kill_all_threats_scan(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// `a6 & 1`, bit 1 = `a7 & 1`, bits 2-3 cleared; +0x50 = 6; the entity's reference registered when set. Returns `this`.
 /// The SEH frame is not modelled.
 #[hook(addr = 0x66CA40, conv = thiscall, name = "FUN_0066ca40", expect = "6A FF 68 F3 52 84 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn seek_entity_ctor(this: GPtr<u8>, entity: GPtr<u8>, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32)
                         -> GPtr<u8> {
@@ -614,42 +614,42 @@ fn allocator_dtor(this: GPtr<u8>) {
 
 /// `CPedGroupDefaultTaskAllocatorFollowAnyMeans::~CPedGroupDefaultTaskAllocatorFollowAnyMeans()` (0x5F6460).
 #[hook(addr = 0x5F6460, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorFollowAnyMeans::~CPedGroupDefaultTaskAllocatorFollowAnyMeans",
-       expect = "C7 01 54 C7 86 00", unverified = "frontier2-c6", route = "L2", hazards = "none")]
+       expect = "C7 01 54 C7 86 00", route = "L2", hazards = "none")]
 pub fn allocator_follow_any_means_dtor(this: GPtr<u8>) {
     allocator_dtor(this);
 }
 
 /// `CPedGroupDefaultTaskAllocatorFollowLimited::~CPedGroupDefaultTaskAllocatorFollowLimited()` (0x5F6490).
 #[hook(addr = 0x5F6490, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorFollowLimited::~CPedGroupDefaultTaskAllocatorFollowLimited",
-       expect = "C7 01 54 C7 86 00", unverified = "frontier2-c6", route = "L2", hazards = "none")]
+       expect = "C7 01 54 C7 86 00", route = "L2", hazards = "none")]
 pub fn allocator_follow_limited_dtor(this: GPtr<u8>) {
     allocator_dtor(this);
 }
 
 /// `CPedGroupDefaultTaskAllocatorStandStill::~CPedGroupDefaultTaskAllocatorStandStill()` (0x5F64C0).
 #[hook(addr = 0x5F64C0, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorStandStill::~CPedGroupDefaultTaskAllocatorStandStill",
-       expect = "C7 01 54 C7 86 00", unverified = "frontier2-c6", route = "L2", hazards = "none")]
+       expect = "C7 01 54 C7 86 00", route = "L2", hazards = "none")]
 pub fn allocator_stand_still_dtor(this: GPtr<u8>) {
     allocator_dtor(this);
 }
 
 /// `CPedGroupDefaultTaskAllocatorChat::~CPedGroupDefaultTaskAllocatorChat()` (0x5F64F0).
 #[hook(addr = 0x5F64F0, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorChat::~CPedGroupDefaultTaskAllocatorChat",
-       expect = "C7 01 54 C7 86 00", unverified = "frontier2-c6", route = "L2", hazards = "none")]
+       expect = "C7 01 54 C7 86 00", route = "L2", hazards = "none")]
 pub fn allocator_chat_dtor(this: GPtr<u8>) {
     allocator_dtor(this);
 }
 
 /// `CPedGroupDefaultTaskAllocatorRandom::~CPedGroupDefaultTaskAllocatorRandom()` (0x5F6520).
 #[hook(addr = 0x5F6520, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorRandom::~CPedGroupDefaultTaskAllocatorRandom",
-       expect = "C7 01 54 C7 86 00", unverified = "frontier2-c6", route = "L2", hazards = "none")]
+       expect = "C7 01 54 C7 86 00", route = "L2", hazards = "none")]
 pub fn allocator_random_dtor(this: GPtr<u8>) {
     allocator_dtor(this);
 }
 
 /// `CPedGroupDefaultTaskAllocatorSitInLeaderCar::~CPedGroupDefaultTaskAllocatorSitInLeaderCar()` (0x5F6550).
 #[hook(addr = 0x5F6550, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorSitInLeaderCar::~CPedGroupDefaultTaskAllocatorSitInLeaderCar",
-       expect = "C7 01 54 C7 86 00", unverified = "frontier2-c6", route = "L2", hazards = "none")]
+       expect = "C7 01 54 C7 86 00", route = "L2", hazards = "none")]
 pub fn allocator_sit_in_leader_car_dtor(this: GPtr<u8>) {
     allocator_dtor(this);
 }
@@ -706,7 +706,7 @@ pub fn react_to_attack_create_sub_task(this: GPtr<u8>, task_type: i32) -> GPtr<u
 /// and `CPedAttractorManager::IsApproachable(effect, matrix, 0, ped)` decides: approachable → new best. Returns the best
 /// ped or NULL. The SEH frame is not modelled.
 #[hook(addr = 0x603570, conv = cdecl, name = "FUN_00603570", expect = "6A FF 68 78 E8 83 00",
-       unverified = "frontier2-c6", route = "L2", hazards = "uninit-locals",
+       route = "L2", hazards = "uninit-locals",
        note = "the local CMatrix is SetScale'd; its flags word is not written by the original")]
 pub fn scripted_effect_nearest_ped(effect: GPtr<u8>) -> GPtr<u8> {
     let pool = g::<GPtr<u8>>(0xB74490).read();
@@ -824,7 +824,7 @@ use sa_world::bindings::fire_find_nearest_fire as find_nearest_fire;
 /// `CPedGeometryAnalyser::ComputeRouteRoundSphere(ped, &sphere, this+0x14, this+0x20, this+0x38, this+0x2c)`, whose
 /// EAX is returned.
 #[hook(addr = 0x66FD30, conv = thiscall, name = "FUN_0066fd30", expect = "83 EC 54 56 8B F1",
-       unverified = "frontier2-c7", route = "L2", hazards = "uninit-locals,ax-al-return",
+       route = "L2", hazards = "uninit-locals,ax-al-return",
        note = "the sphere's last dword (+0x10 of CColSphere) is whatever FUN_0066f6c0 leaves; EAX = ComputeRouteRoundSphere's")]
 pub fn route_round_group(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let mut list = [0u32; 16];
@@ -852,7 +852,7 @@ use crate::bindings::group_member_bounding_sphere;
 /// ped's model's collision bounding radius, colModel +0x24; the distances from the 80-bit differences, a new maximum
 /// kept as its f32 store); `CColSphere::Set(sphere, sqrt(max) + 0.7f, &centre, 0, 0, 0xFF)`.
 #[hook(addr = 0x66F6C0, conv = thiscall, name = "FUN_0066f6c0", expect = "83 EC 1C 53 56 57",
-       unverified = "frontier2-c9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn bounding_sphere_of_peds(_this: GPtr<u8>, sphere: GPtr<u8>, peds: GPtr<u8>) {
     let ped = |i: isize| rd::<GPtr<u8>>(peds, 4 * i);
     let mut c = [0f32; 3];
@@ -897,7 +897,7 @@ use sa_core::bindings::col_sphere_set;
 /// `this + 0xC` (positions from the matrix when there is one, else the placement); the f32 is stored into the ped
 /// argument's slot, which no caller reads.
 #[hook(addr = 0x6592A0, conv = thiscall, name = "FUN_006592a0", expect = "8B 54 24 04 8B 42 14",
-       unverified = "frontier2-c10", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn heading_from_task_entity_to_ped(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
     let p = sa_world::world::common::entity_pos(ped);
     let e = sa_world::world::common::entity_pos(rd::<GPtr<u8>>(this, 0xC));
@@ -913,7 +913,7 @@ pub fn heading_from_task_entity_to_ped(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
 /// 4` leaves them as the constructor's arguments), its constructor's EAX returned; a failed allocation and every
 /// other type (0x516 included) return null.
 #[hook(addr = 0x65A110, conv = thiscall, name = "FUN_0065a110", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-c10", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn create_sub_task_65a110(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     match ty {
         0x19D => {
@@ -984,7 +984,7 @@ pub const HOOKS: &[HookReg] = &[
 /// leader (membership +8, `GetLeader` called up to three times) is a player: the same with the leader. Else EAX = 0 when
 /// both types are gang types (0x5FE9C0) and equal, 1 otherwise.
 #[hook(addr = 0x603AF0, conv = cdecl, name = "FUN_00603af0", expect = "53 8B 5C 24 08 55 90 E9",
-       unverified = "frontier2-c12", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn may_react_against(ped: GPtr<u8>, other: GPtr<u8>) -> u8 {
     let pt = rd::<u32>(ped, 0x598);
     if pt == 6 || pt == 0x12 || pt == 0x13 || ped_is_player(ped) != 0 || rd::<u8>(ped, 0x484) == 2 {

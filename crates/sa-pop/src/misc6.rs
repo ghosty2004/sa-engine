@@ -106,7 +106,7 @@ fn mid(a: f32, b: f32) -> f32 {
 ///   0xA9ADE0); the state inlined from `LightForPeds` (`(ms >> 1) & 0x3FFF`: < 0x2EE0 red, < 0x3C18 green,
 ///   else flashing on bit 8 of the time); the half of the sprite as `CShinyTexts::RegisterOne` quads.
 #[hook(addr = 0x49DAB0, conv = cdecl, name = "CTrafficLights::DisplayActualLight", expect = "81 EC 9C 00 00 00 53 55",
-       unverified = "popw4-frame-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "driving,car-ai,grove-walk,police-gang",
        note = "every frame per visible traffic light; writes coronas / bright lights / point lights / static shadows / shiny texts tables and may allocate the entity matrix")]
 pub fn display_actual_light(e: GPtr<u8>) {

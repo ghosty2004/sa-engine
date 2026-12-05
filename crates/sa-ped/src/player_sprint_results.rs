@@ -13,7 +13,7 @@ use crate::common::*;
 /// 0) * [0x8D247C + type * 32] + 1`; otherwise 1 when `v > 0`, else 0.
 #[hook(addr = 0x60A820, conv = thiscall, name = "CPlayerPed::GetButtonSprintResults", this = "CPlayerPed",
        expect = "8B 89 80 04 00 00 D9 41 1C",
-       unverified = "native-21", route = "L2", hazards = "preserved-regs", preserve = "edx", recs = "grove-walk",
+       route = "L2", hazards = "preserved-regs", preserve = "edx", recs = "grove-walk",
        note = "ST0 result; the caller at 0x60B44C keeps EDX across the call")]
 pub fn get_button_sprint_results(this: GPtr<u8>, ty: i32) -> X87 {
     let pd = rd::<GPtr<u8>>(this, 0x480);

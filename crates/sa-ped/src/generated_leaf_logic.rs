@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FUN_005e47a0` (0x5E47A0, PED): leaf, cdecl, `ret`; 18 instruction(s) matched.
-#[hook(addr = 0x5E47A0, conv = cdecl, name = "FUN_005e47a0", expect = "8B 4C 24 04 56", unverified = "gen2-ped-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5E47A0, conv = cdecl, name = "FUN_005e47a0", expect = "8B 4C 24 04 56", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_005e47a0_5e47a0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xB7_4490).read();
     let v2 = rd::<u32>(p(v1), 0);

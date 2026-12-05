@@ -26,7 +26,7 @@ orig! {
 }
 
 /// `RpMaterialSetFreeListCreateParams` (0x74D8C0, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x74D8C0, conv = cdecl, name = "RpMaterialSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74D8C0, conv = cdecl, name = "RpMaterialSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rp_material_set_free_list_create_params_74d8c0(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8D_62C8).write(a0);
     g::<u32>(0x8D_62CC).write(a1);
@@ -34,21 +34,21 @@ pub fn g_rp_material_set_free_list_create_params_74d8c0(a0: u32, a1: u32) -> u32
 }
 
 /// `RpMaterialSetStreamAlwaysCallBack` (0x74DC50, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x74DC50, conv = cdecl, name = "RpMaterialSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74DC50, conv = cdecl, name = "RpMaterialSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_material_set_stream_always_call_back_74dc50(a0: u32, a1: u32) -> u32 {
     let v1 = c_808920_c3(0x8D_62A4, a0, a1);
     v1
 }
 
 /// `RpMaterialSetStreamRightsCallBack` (0x74DC70, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x74DC70, conv = cdecl, name = "RpMaterialSetStreamRightsCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74DC70, conv = cdecl, name = "RpMaterialSetStreamRightsCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_material_set_stream_rights_call_back_74dc70(a0: u32, a1: u32) -> u32 {
     let v1 = c_808950_c3(0x8D_62A4, a0, a1);
     v1
 }
 
 /// `RpMaterialGetPluginOffset` (0x74DC90, RW): thunk, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x74DC90, conv = cdecl, name = "RpMaterialGetPluginOffset", expect = "8B 44 24 04 50", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74DC90, conv = cdecl, name = "RpMaterialGetPluginOffset", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rp_material_get_plugin_offset_74dc90(a0: u32) -> u32 {
     let v1 = c_808470_c2(0x8D_62A4, a0);
     v1
@@ -61,7 +61,7 @@ pub fn g_rp_material_validate_plugins_74dcb0() -> u32 {
 }
 
 /// `RpMaterialStreamGetSize` (0x74E010, RW): small, cdecl, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x74E010, conv = cdecl, name = "RpMaterialStreamGetSize", expect = "56 57 8B 7C 24 0C", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74E010, conv = cdecl, name = "RpMaterialStreamGetSize", expect = "56 57 8B 7C 24 0C", route = "L2", hazards = "none")]
 pub fn g_rp_material_stream_get_size_74e010(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0);
     if v1 == 0 {
@@ -75,7 +75,7 @@ pub fn g_rp_material_stream_get_size_74e010(a0: u32) -> u32 {
 }
 
 /// `RpMaterialSetDefaultPipeline` (0x75E2D0, RW): leaf, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x75E2D0, conv = cdecl, name = "RpMaterialSetDefaultPipeline", expect = "8B 44 24 04 85 C0", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x75E2D0, conv = cdecl, name = "RpMaterialSetDefaultPipeline", expect = "8B 44 24 04 85 C0", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_material_set_default_pipeline_75e2d0(a0: u32) -> u32 {
     if a0 != 0 {
         let v1 = g::<u32>(0xC9_7B24).read();
@@ -92,7 +92,7 @@ pub fn g_rp_material_set_default_pipeline_75e2d0(a0: u32) -> u32 {
 }
 
 /// `RpMaterialUVAnimGetInterpolator` (0x7CC430, RW): getter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x7CC430, conv = cdecl, name = "RpMaterialUVAnimGetInterpolator", expect = "8B 44 24 08 8B 0D D0 B8 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x7CC430, conv = cdecl, name = "RpMaterialUVAnimGetInterpolator", expect = "8B 44 24 08 8B 0D D0 B8 C9 00", route = "L2", hazards = "none")]
 pub fn g_rp_material_uvanim_get_interpolator_7cc430(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC9_B8D0).read();
     let v2 = rd::<u32>(
@@ -103,7 +103,7 @@ pub fn g_rp_material_uvanim_get_interpolator_7cc430(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpMaterialUVAnimSetInterpolator` (0x7CC450, RW): setter, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x7CC450, conv = cdecl, name = "RpMaterialUVAnimSetInterpolator", expect = "8B 44 24 0C 8B 0D D0 B8 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CC450, conv = cdecl, name = "RpMaterialUVAnimSetInterpolator", expect = "8B 44 24 0C 8B 0D D0 B8 C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_material_uvanim_set_interpolator_7cc450(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = g::<u32>(0xC9_B8D0).read();
     wr::<u32>(

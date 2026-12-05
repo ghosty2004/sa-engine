@@ -20,7 +20,7 @@ fn len2(p: GPtr<u8>, off: isize) -> X87 {
 /// below -0.1. Then false when the move speed (+0x44) or the turn speed (+0x50) squared is above 0.04 (ordered).
 #[hook(addr = 0x6D1E80, conv = thiscall, name = "CVehicle::CanPedEnterCar", this = "CVehicle",
        expect = "83 EC 0C 8B 41 14 83 C0 20",
-       unverified = "native-33", route = "L2", hazards = "ax-al-return", recs = "grove-walk,driving")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk,driving")]
 pub fn vehicle_can_ped_enter_car(this: GPtr<u8>) -> u8 {
     let up_z = rd::<f32>(rd::<GPtr<u8>>(this, 0x14), 0x28);
     if rd::<u32>(this, 0x590) != 9

@@ -22,7 +22,7 @@ orig! {
 /// "AUDIO\STREAMS\" (0x85F1BC) and of the current stream name +0x10) and opened (`CFileMgr::OpenFile(path, "rb")`); a
 /// handle above 0 → +0x14 = 1 and the file closed, else +0x14 = 0. AL = +0x14.
 #[hook(addr = 0x4E0BD0, conv = thiscall, name = "CAEMP3TrackLoader::IsCurrentAudioStreamAvailable",
-       expect = "81 EC 04 01 00 00 56", unverified = "frontier2-c4", route = "split", hazards = "uninit-locals",
+       expect = "81 EC 04 01 00 00 56", route = "split", hazards = "uninit-locals",
        note = "opens a file of the install (OS state)")]
 pub fn is_current_audio_stream_available(this: GPtr<u8>) -> u8 {
     let dvd = get_dvd_game_path();
@@ -53,7 +53,7 @@ pub const HOOKS: &[HookReg] = &[HOOK_IS_CURRENT_AUDIO_STREAM_AVAILABLE, HOOK_SOU
 /// CAT-12 tail-target split): the 300 sounds of 0x74 at +4 (`CAESound::~CAESound` 0x4EF660) through
 /// `eh_vector_destructor_iterator` (FRONTIER-2 turn 2).
 #[hook(addr = 0x4EFD60, conv = thiscall, name = "CAESoundManager::~CAESoundManager", expect = "68 60 F6 4E 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn sound_manager_dtor(this: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(this.byte_add(4), 0x74, 0x12C, 0x4EF660);
 }
@@ -68,7 +68,7 @@ orig! {
 /// split made 0x4EE9E0 a catalogue function of its own; AUDIO-GEN does not take a tail call to a caller-cleaned callee
 /// that does not read ECX, so it is written by hand again (FRONTIER-2 turn 2).
 #[hook(addr = 0x856300, conv = cdecl, name = "__dtor_AESmoothFadeThread", expect = "B9 D0 08 B6 00",
-       unverified = "frontier2-c5", route = "split", hazards = "none", note = "one-time atexit destructor")]
+       route = "split", hazards = "none", note = "one-time atexit destructor")]
 pub fn dtor_ae_smooth_fade_thread() {
     smooth_fade_thread_dtor(GPtr::from_addr(0xB608D0));
 }

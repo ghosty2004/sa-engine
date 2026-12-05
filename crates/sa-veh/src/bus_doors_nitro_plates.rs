@@ -25,7 +25,7 @@ use sa_pop::carctrl3::time_ms as now;
 /// with `retain`), end = start + max(time, 1000).
 #[hook(addr = 0x6A3860, conv = thiscall, name = "CAutomobile::SetBusDoorTimer", this = "CAutomobile",
        expect = "8B 44 24 04 3D E8 03 00 00",
-       unverified = "veh3-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn automobile_set_bus_door_timer(this: GPtr<u8>, time: u32, retain: u8) {
     let t = if time < 1000 { 1000 } else { time };
     let mut s = now();
@@ -62,7 +62,7 @@ fn bus_door(this: GPtr<u8>, door: u32, comp: u32, lock: u8) {
 /// timer cleared.
 #[hook(addr = 0x6A38A0, conv = thiscall, name = "CAutomobile::ProcessAutoBusDoors", this = "CAutomobile",
        expect = "51 56 8B F1 8B 86 70 08 00 00",
-       unverified = "veh3-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn automobile_process_auto_bus_doors(this: GPtr<u8>) {
     let end = rd::<u32>(this, 0x870);
     if end > now() {
@@ -90,7 +90,7 @@ pub fn automobile_process_auto_bus_doors(this: GPtr<u8>) {
 /// (+0x978, +0x97C).
 #[hook(addr = 0x6A3E60, conv = thiscall, name = "CAutomobile::StopNitroEffect", this = "CAutomobile",
        expect = "56 8B F1 8B 8E 78 09 00 00",
-       unverified = "veh3-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn automobile_stop_nitro_effect(this: GPtr<u8>) {
     for o in [0x978, 0x97C] {
         let fx = rd::<GPtr<u8>>(this, o);
@@ -105,7 +105,7 @@ pub fn automobile_stop_nitro_effect(this: GPtr<u8>) {
 /// car id -1 and an empty text.
 #[hook(addr = 0x6F2D10, conv = thiscall, name = "CSpecialPlateHandler::Init", this = "CSpecialPlateHandler",
        expect = "8B C1 33 D2 89 90 F0 00 00 00",
-       unverified = "veh3-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn special_plate_handler_init(this: GPtr<u8>) {
     wr::<u32>(this, 0xF0, 0);
     for k in 0..15isize {
@@ -118,7 +118,7 @@ pub fn special_plate_handler_init(this: GPtr<u8>) {
 /// is cleared and, unless it is the last one, replaced by the last entry; the count drops.
 #[hook(addr = 0x6F2DD0, conv = thiscall, name = "CSpecialPlateHandler::Remove", this = "CSpecialPlateHandler",
        expect = "56 8B 74 24 08",
-       unverified = "veh3-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn special_plate_handler_remove(this: GPtr<u8>, index: i32) {
     if index < 0 || rd::<u32>(this, 0xF0) == 0 {
         return;
@@ -140,7 +140,7 @@ pub fn special_plate_handler_remove(this: GPtr<u8>, index: i32) {
 /// association with flag 0x1000 gets +0x2E bit 2 (delete when finished).
 #[hook(addr = 0x6B5F50, conv = thiscall, name = "CBike::SetRemoveAnimFlags", this = "CBike",
        expect = "8B 44 24 04 8A 48 36",
-       unverified = "veh3-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the ped's blend associations (heap)")]
 pub fn bike_set_remove_anim_flags(_this: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u8>(ped, 0x36) & 7 != 3 {

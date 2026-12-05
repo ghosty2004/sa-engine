@@ -80,7 +80,7 @@ pub fn fx_info_force_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, 
 /// helper 0x822130, run on the original's code); the three velocity components (+0xC, +0x10, +0x14)
 /// are multiplied by p.
 #[hook(addr = 0x4A55E0, conv = thiscall, name = "FxInfoFriction_c::GetValue", expect = "8A 41 06 83 EC 40",
-       unverified = "mvpa-fx-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "pow through the CRT helper; writes the particle movement info")]
 pub fn fx_info_friction_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -96,7 +96,7 @@ pub fn fx_info_friction_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u3
 /// (kept on the x87 stack); velocity component i += `s * windDir[i]` (`[0xA9AEAC]`, re-read per
 /// component).
 #[hook(addr = 0x4A5AA0, conv = thiscall, name = "FxInfoWind_c::GetValue", expect = "8A 41 06 83 EC 40",
-       unverified = "mvpa-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the particle movement info")]
 pub fn fx_info_wind_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -127,7 +127,7 @@ pub fn fx_info_rot_speed_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: 
 /// `FxInfoColour_c::GetValue` (0x4A5F30): `FxInterpInfoU255_c::GetVal`; the four colour bytes of `out`
 /// are `_ftol(key[i])` (low byte).
 #[hook(addr = 0x4A5F30, conv = thiscall, name = "FxInfoColour_c::GetValue", expect = "8A 41 06 83 EC 40",
-       unverified = "mvpa-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the particle render info")]
 pub fn fx_info_colour_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -158,7 +158,7 @@ orig! {
 /// `FxInfoSize_c::GetValue` (0x4A6030): `FxInterpInfo32_c::GetVal`; `out +0xC = key[0]` (fld/fstp),
 /// +0x10 = key[1]; with 4 keys (+0xE) +0x14/+0x18 = key[2]/key[3], else 0.
 #[hook(addr = 0x4A6030, conv = thiscall, name = "FxInfoSize_c::GetValue", expect = "83 EC 40 56 8B F1",
-       unverified = "mvpa-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the particle render info")]
 pub fn fx_info_size_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -181,7 +181,7 @@ pub fn fx_info_size_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, 
 /// timeStep)`; otherwise (wrapping the loop start) `*out = GetVal2(0, totalTime, -prev)` then `*out =
 /// GetVal2(0, currTime, prev + timeStep) + *out`.
 #[hook(addr = 0x4A4B60, conv = thiscall, name = "FxInfoEmRate_c::GetValue", expect = "83 EC 44 D9 44 24 48",
-       unverified = "mvpa-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the caller's emission count")]
 pub fn fx_info_em_rate_get_value(this: GPtr<u8>, curr: u32, _mult: u32, step: u32, total: u32, use_const: u32, out: GPtr<u8>) {
     let interp = this.byte_add(8);
@@ -300,7 +300,7 @@ pub fn interp_float_get_val(this: GPtr<u8>, out: GPtr<u8>, t: u32) {
 /// `FxInfoAnimTexture_c::GetValue` (0x4A65E0): `FxInterpInfo32_c::GetVal`; `out +0x34 = 1`, then `out +0x35 =
 /// _ftol(key[0])` (low byte).
 #[hook(addr = 0x4A65E0, conv = thiscall, name = "FxInfoAnimTexture_c::GetValue", expect = "8A 41 06 83 EC 40",
-       unverified = "frontier2-c2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the particle render info")]
 pub fn fx_info_anim_texture_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, total: u32, _use_const: u32,
                                       out: GPtr<u8>) {
@@ -313,7 +313,7 @@ pub fn fx_info_anim_texture_get_value(this: GPtr<u8>, curr: u32, mult: u32, _ste
 /// `FxInfoColourRange_c::GetValue` (0x4A66C0): `FxInterpInfoU255_c::GetVal`; the bytes `out[0..7]` are `_ftol` of the
 /// keys 0, 2, 4, 6 (the first colour) then 1, 3, 5 (the second colour's r, g, b), in that order; `out +8 = 1` (dword).
 #[hook(addr = 0x4A66C0, conv = thiscall, name = "FxInfoColourRange_c::GetValue", expect = "8A 41 06 83 EC 40",
-       unverified = "frontier2-c2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the particle render info")]
 pub fn fx_info_colour_range_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, total: u32, _use_const: u32,
                                       out: GPtr<u8>) {
@@ -329,7 +329,7 @@ pub fn fx_info_colour_range_get_value(this: GPtr<u8>, curr: u32, mult: u32, _ste
 /// `FxInfoSmoke_c::GetValue` (0x4A6970): `FxInterpInfoU255_c::GetVal`; `out +0x7B = _ftol(key[0])` (low byte), then
 /// the keys 1..7 copied as dwords to `out +0x88..+0xA0`.
 #[hook(addr = 0x4A6970, conv = thiscall, name = "FxInfoSmoke_c::GetValue", expect = "8A 41 06 83 EC 40",
-       unverified = "frontier2-c2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the particle render info")]
 pub fn fx_info_smoke_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, total: u32, _use_const: u32,
                                out: GPtr<u8>) {

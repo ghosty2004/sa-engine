@@ -57,7 +57,7 @@ fn rand_times(site: u32, n: i32) -> i32 {
 /// 2 lounge, 3 bedroom, 4 kitchen (tail calls), anything else nothing.
 #[hook(addr = 0x591590, conv = thiscall, name = "Interior_c::Furnish", this = "Interior_c",
        expect = "8B 41 14 0F B6 00",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn furnish(this: GPtr<u8>) {
     match rd::<u8>(rd::<GPtr<u8>>(this, 0x14), 0) {
         0 => furnish_shop(this, 0),
@@ -76,7 +76,7 @@ pub fn furnish(this: GPtr<u8>) {
 /// list (0xBAD3EC).
 #[hook(addr = 0x5915D0, conv = thiscall, name = "Interior_c::Unfurnish", this = "Interior_c",
        expect = "55 8D 69 5C 56",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn unfurnish(this: GPtr<u8>) {
     let list = this.byte_add(0x5C);
     let mut item = rd::<GPtr<u8>>(list, 0);
@@ -111,7 +111,7 @@ pub fn unfurnish(this: GPtr<u8>) {
 /// (+0x48) on every axis, then tail-calls `Unfurnish`.
 #[hook(addr = 0x592230, conv = thiscall, name = "Interior_c::Exit", this = "Interior_c",
        expect = "83 EC 0C 56 8B F1",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_exit(this: GPtr<u8>) {
     let (px, py, pz) = (rd::<f32>(this, 0x48), rd::<f32>(this, 0x4C), rd::<f32>(this, 0x50));
     let k = 50.0;
@@ -147,7 +147,7 @@ fn each_interior<T>(this: GPtr<u8>, mut f: impl FnMut(GPtr<u8>) -> Option<T>) ->
 /// false (`xor al, al`).
 #[hook(addr = 0x598090, conv = thiscall, name = "InteriorManager_c::GetBoundingBox", this = "InteriorManager_c",
        expect = "53 8B 99 8C 42 00 00",
-       unverified = "world6-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "AL result; the not-found path leaves EAX's upper bytes from the last lookup (or the caller's EAX)")]
 pub fn manager_get_bounding_box(this: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) -> u8 {
     each_interior(this, |it| {
@@ -161,7 +161,7 @@ pub fn manager_get_bounding_box(this: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) -> u
 /// group containing `pt` (`IsPtInside` with no margins), else null.
 #[hook(addr = 0x5983D0, conv = thiscall, name = "InteriorManager_c::GetVectorsInterior", this = "InteriorManager_c",
        expect = "53 8B 99 8C 42 00 00",
-       unverified = "world6-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn get_vectors_interior(this: GPtr<u8>, pt: GPtr<f32>) -> GPtr<u8> {
     each_interior(this, |it| if is_pt_inside(it, pt, 0.0, 0.0, 0.0) != 0 { Some(it) } else { None })
         .unwrap_or(GPtr::NULL)
@@ -171,7 +171,7 @@ pub fn get_vectors_interior(this: GPtr<u8>, pt: GPtr<f32>) -> GPtr<u8> {
 /// (`GetPedsInteriorGroup`) containing the ped's position, else null.
 #[hook(addr = 0x598620, conv = thiscall, name = "InteriorManager_c::GetPedsInterior", this = "InteriorManager_c",
        expect = "53 8B 5C 24 08",
-       unverified = "world6-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn get_peds_interior(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let grp = get_peds_interior_group(this, ped);
     if grp.is_null() {
@@ -196,7 +196,7 @@ pub fn get_peds_interior(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// furnishes the edges and the centre and tail-calls `Shop_FurnishCeiling`.
 #[hook(addr = 0x599AF0, conv = thiscall, name = "Interior_c::FurnishOffice", this = "Interior_c",
        expect = "56 6A 00 6A 02",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn furnish_office_port(this: GPtr<u8>) {
     let info = || rd::<GPtr<u8>>(this, 0x14);
     set_tiles_status(this, 0, 0, 2, 2, 2, 0);
@@ -218,7 +218,7 @@ pub fn furnish_office_port(this: GPtr<u8>) {
 /// `CheckTilesEmpty(x, y, w, d, true)`; found: the outputs and true, else false.
 #[hook(addr = 0x591C50, conv = thiscall, name = "Interior_c::FindEmptyTiles", this = "Interior_c",
        expect = "83 EC 08 53 55",
-       unverified = "world6-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "rand at_site 0x591C79, 0x591CA9 per try; false leaves EAX's upper bytes from CheckTilesEmpty")]
 pub fn find_empty_tiles(this: GPtr<u8>, w: i32, d: i32, out_x: GPtr<i32>, out_y: GPtr<i32>) -> u8 {
     for _ in 0..100 {
@@ -241,7 +241,7 @@ pub fn find_empty_tiles(this: GPtr<u8>, w: i32, d: i32, out_x: GPtr<i32>, out_y:
 /// columns x - 3 and x + 2 from y - 2, four deep; status 3). Returns 6.
 #[hook(addr = 0x599960, conv = thiscall, name = "Interior_c::Office_PlaceDeskQuad", this = "Interior_c",
        expect = "8B 44 24 10 53 55",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn office_place_desk_quad(this: GPtr<u8>, _a0: i32, tx: i32, ty: i32, id: i32) -> i32 {
     office_place_desk(this, tx, ty - 2, 2, 0x46, 0, id);
     office_place_desk(this, tx, ty, 0, 0x46, 0, id);
@@ -259,7 +259,7 @@ pub fn office_place_desk_quad(this: GPtr<u8>, _a0: i32, tx: i32, ty: i32, id: i3
 /// C division, + 6), each with the office desk id (+0x791).
 #[hook(addr = 0x599A30, conv = thiscall, name = "Interior_c::Office_FurnishCenter", this = "Interior_c",
        expect = "83 EC 0C 53 55",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn office_furnish_center_port(this: GPtr<u8>) {
     let info = rd::<GPtr<u8>>(this, 0x14);
     let w = i32::from(rd::<u8>(info, 2)) - 6;

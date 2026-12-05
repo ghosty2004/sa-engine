@@ -49,7 +49,7 @@ fn door_pos(this: GPtr<u8>) -> [u32; 3] {
 /// radius 0); none: drivers stand still, passengers try `GetNearestCarPassengerDoor(1, 0, 1)` and wait for the door
 /// (0x33C) or stand still; these 0x384 results set ped +0x474 bit 31. Other sub-tasks give null.
 #[hook(addr = 0x64A820, conv = thiscall, name = "CTaskComplexGoToCarDoorAndStandStill::ControlSubTask", expect = "83 EC 48 56 8B F1 8B 46 0C",
-       unverified = "std14-ai-2", route = "L2", hazards = "uninit-locals", recs = "enter-car",
+       unverified = "std14-ai-2-r", route = "L2", hazards = "uninit-locals", recs = "enter-car",
        note = "the failed nearest-door searches leave the door position in the output local, as the original's stack slot holds it")]
 pub fn control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let v = rd::<GPtr<u8>>(this, 0xC);

@@ -40,7 +40,7 @@ orig! {
 /// and deleted.
 #[hook(addr = 0x563A10, conv = cdecl, name = "CWorld::RemoveEntityInsteadOfProcessingIt",
        expect = "56 8B 74 24 08",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn remove_entity_instead_of_processing_it(e: GPtr<u8>) {
     let moving = |e: GPtr<u8>| {
         let t = rd::<u8>(e, 0x36) & 7;
@@ -67,7 +67,7 @@ pub fn remove_entity_instead_of_processing_it(e: GPtr<u8>) {
 /// 0..119).
 #[hook(addr = 0x5664A0, conv = cdecl, name = "CWorld::TestForBuildingsOnTopOfEachOther-Void",
        expect = "53 55 56 57 33 ED",
-       unverified = "world6-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn test_for_buildings_on_top_of_each_other() {
     for sx in 0..0x78usize {
         for sy in 0..0x78usize {
@@ -83,7 +83,7 @@ pub fn test_for_buildings_on_top_of_each_other() {
 /// the entity's matrix or placement, and `UpdateRwFrame`.
 #[hook(addr = 0x5633D0, conv = cdecl, name = "CWorld::ProcessForAnimViewer",
        expect = "57 8B 3D C8 AC B9 00",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn process_for_anim_viewer() {
     let mut node = g::<GPtr<u8>>(0xB9_ACC8).read();
     while !node.is_null() {
@@ -135,7 +135,7 @@ fn each_slot(pool_ptr: usize, stride: isize, mut f: impl FnMut(GPtr<u8>)) {
 /// `CProjectileInfo::RemoveDetonatorProjectiles`.
 #[hook(addr = 0x5660B0, conv = cdecl, name = "CWorld::UseDetonator",
        expect = "55 8B 2D 94 44 B7 00",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_detonator(creator: GPtr<u8>) {
     each_slot(VEHICLE_POOL, 0xA18, |veh| {
         let b = rd::<u8>(veh, 0x4A8);
@@ -156,7 +156,7 @@ pub fn use_detonator(creator: GPtr<u8>) {
 /// there (size 0.8, 7000 ms, 100 generations, no creator: the last argument is unused).
 #[hook(addr = 0x56B910, conv = cdecl, name = "CWorld::SetWorldOnFire",
        expect = "83 EC 0C 8B 44 24 10",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn set_world_on_fire(px: f32, py: f32, pz: f32, radius: f32, _creator: GPtr<u8>) {
     let c = CVector::new(px, py, pz);
     if test_sphere_against_world(c, radius, 0, 1, 0, 0, 1, 0, 0).is_null() {
@@ -173,7 +173,7 @@ pub fn set_world_on_fire(px: f32, py: f32, pz: f32, radius: f32, _creator: GPtr<
 /// the dummy pool (highest slot first).
 #[hook(addr = 0x56B9C0, conv = cdecl, name = "CWorld::RepositionCertainDynamicObjects",
        expect = "53 8B 1D A0 44 B7 00",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn reposition_certain_dynamic_objects() {
     each_slot(DUMMY_POOL, 0x38, reposition_one_object);
 }

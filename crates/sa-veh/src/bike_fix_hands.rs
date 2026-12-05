@@ -97,7 +97,7 @@ fn hand(bars: GPtr<u8>, p: &mut [f32; 3], hier: GPtr<u8>, ped: GPtr<u8>, ids: [i
 /// (×0.333), player bone 301. Left hand: P.x negated (stored), bones 34, 35, 36, 33 (×0.75), 32 (×0.4), player bone
 /// 302. Both flags are cleared afterwards.
 #[hook(addr = 0x6B7F90, conv = thiscall, name = "CBike::FixHandsToBars", expect = "64 A1 00 00 00 00 6A FF 68 CE 82 84 00",
-       unverified = "std12-veh-2", route = "L2", hazards = "heap-writes", recs = "grove-walk,driving")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,driving")]
 pub fn fix_hands_to_bars(bike: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u8>(bike, 0x7B5) == 0 && rd::<u8>(bike, 0x7B4) == 0 {
         return;

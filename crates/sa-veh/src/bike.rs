@@ -160,7 +160,7 @@ pub fn remove_refs_to_vehicle(bk: Bike, e: u32) {
 /// the frame at +0x5A4 (read once, at entry) or the root; 2 spheres; true. The model info pointer is written over the
 /// argument's stack slot (not reproduced: never read).
 #[hook(addr = 0x6B67E0, conv = thiscall, name = "CBike::SetUpWheelColModel", expect = "83 EC 50 53 8B D9",
-       this = "CBike", unverified = "frontier2-6", route = "L2", hazards = "heap-writes",
+       this = "CBike", route = "L2", hazards = "heap-writes",
        note = "shootcar scenario: a bike next to the shot line")]
 pub fn bike_set_up_wheel_col_model(bike: GPtr<u8>, wheel_col: GPtr<u8>) -> u8 {
     let mi = crate::common::model_info(i32::from(rd::<i16>(bike, 0x22)));

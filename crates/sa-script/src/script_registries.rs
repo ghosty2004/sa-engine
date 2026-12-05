@@ -68,7 +68,7 @@ pub fn add_to_switch_jump_table(value: i32, offset: i32) {
 ///
 /// Stack: the original keeps lo in the low byte of its own argument slot; not reproduced.
 #[hook(addr = 0x4703c0, conv = cdecl, name = "CTheScripts::UseSwitchJumpTable", expect = "E9 BB 17 0F 01",
-       unverified = "mvpj-script-1", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "writes a byte into its own argument slot")]
 pub fn use_switch_jump_table(offset: GPtr<i32>) {
     offset.write(0);
@@ -119,7 +119,7 @@ pub fn streamed_script_doesnt_require(index: i32) {
 /// group one (+0xE824); otherwise entry `index` (+4 + index*0x99C); tail call `AddDecisionMaker(that, group,
 /// mission)` (EAX passed through).
 #[hook(addr = 0x6070f0, conv = thiscall, name = "FUN_006070f0", expect = "8B 44 24 04 83 F8 FF",
-       unverified = "mvpj-script-1", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "tail call with the first argument slot rewritten")]
 pub fn decision_maker_types_add_by_index(this: GPtr<u8>, index: i32, group: u32, mission: u32) -> u32 {
     let dm = if index == -1 {
@@ -195,7 +195,7 @@ pub fn add_to_list_of_connected_lod_objects(a: GPtr<u8>, b: GPtr<u8>) {
 /// LAST free entry (model -1; entries of this model with another name are not free) gets the model and the
 /// name (`strcpy` inlined).
 #[hook(addr = 0x474750, conv = cdecl, name = "CTheScripts::AddToListOfSpecialAnimGroupsAttachedToCharModels",
-       expect = "E9 1B 16 0F 01", unverified = "mvpj-script-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "E9 1B 16 0F 01", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn add_to_list_of_special_anim_groups_attached_to_char_models(model: i32, name: GPtr<u8>) {
     let mut free = -1i32;
     for i in 0..8 {
@@ -320,7 +320,7 @@ pub fn scripts_for_brains_add_new_script_brain(this: GPtr<u8>, script: u32, mode
 /// The brain index and type are passed as dwords whose upper bytes are stale stack in the original
 /// (zero-extended here).
 #[hook(addr = 0x46cf00, conv = cdecl, name = "CTheScripts::ProcessWaitingForScriptBrainArray", expect = "0F B6 05 74 CD B7 00",
-       unverified = "mvpj-script-1", route = "L2", hazards = "uninit-locals", recs = "grove-walk",
+       route = "L2", hazards = "uninit-locals", recs = "grove-walk",
        note = "byte arguments pushed as dwords with stale upper bytes")]
 pub fn process_waiting_for_script_brain_array() {
     let focus = ga::<u8>(PLAYER_IN_FOCUS).read();
@@ -443,7 +443,7 @@ orig! {
 ///
 /// The original keeps z in its own argument slot (popped by `ret 0x18`).
 #[hook(addr = 0x464dc0, conv = thiscall, name = "CRunningScript::SetCharCoordinates", expect = "83 EC 0C 56 57 8B 7C 24 18",
-       unverified = "mvpj-script-2", route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk",
        note = "teleports peds/vehicles (world lists)")]
 pub fn running_script_set_char_coordinates(_this: GPtr<u8>, ped: GPtr<u8>, px: f32, py: f32, pz: f32, warp_gang: u8, offset: u8) {
     use sa_math::x87::X87;
@@ -497,7 +497,7 @@ fn pool_at(pool: usize, size: isize, handle: i32) -> GPtr<u8> {
 /// the moving list unless static; vehicles of type 0 or 11 (+0x590) then `CAutomobile::PlaceOnRoadProperly`, type
 /// 9 `CBike::PlaceOnRoadProperly`.
 #[hook(addr = 0x4652d0, conv = thiscall, name = "CMissionCleanup::CheckIfCollisionHasLoadedForMissionObjects",
-       expect = "E9 6B 4A 10 01", unverified = "mvpj-script-2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       expect = "E9 6B 4A 10 01", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "moving-list and entity flag writes")]
 pub fn mission_cleanup_check_if_collision_has_loaded(this: GPtr<u8>) {
     for i in 0..0x4Bisize {

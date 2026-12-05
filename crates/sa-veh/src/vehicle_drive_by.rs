@@ -41,7 +41,7 @@ orig! {
 /// the drive-by anims blend out at -8.
 #[hook(addr = 0x741FD0, conv = thiscall, name = "CVehicle::DoDriveByShootings", this = "CVehicle",
        expect = "83 EC 24 56 57 8B F9",
-       unverified = "veh4-3", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "the left/right flags reach FireFromCar as dwords whose upper three bytes are uninitialised stack in the original (zero here); blends ped anims")]
 pub fn vehicle_do_drive_by_shootings(this: GPtr<u8>) {
     let driver = rd::<GPtr<u8>>(this, 0x460);

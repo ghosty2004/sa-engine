@@ -129,7 +129,7 @@ fn wrap_up(mut d: X87) -> X87 {
 /// The bytes match `docs/re/specs/POP/CCarCtrl.p2.md` (gta-reversed: `plugin::Call`). Every comparison is
 /// the bytes' `fcomp`/`test ah` with its NaN direction.
 #[hook(addr = 0x429A70, conv = cdecl, name = "CCarCtrl::FlyAIHeliInCertainDirection", expect = "81 EC 90 00 00 00 53 56",
-       unverified = "popw4-drive-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "police-gang,air-water")]
 pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: f32, approach: u8) {
     let mut heading = heading;
@@ -442,7 +442,7 @@ fn clamp_unit(v: X87, lo_bits: u32, hi_bits: u32) -> X87 {
 /// `sR` go to the `heli` slot, `lat` to `orientation`, `sF` to `target.x`. Both callers (0x42A66E,
 /// 0x42A994) only pop them (`add esp, 0x18`), so the port keeps them local.
 #[hook(addr = 0x423940, conv = cdecl, name = "CCarCtrl::FlyAIHeliToTarget_FixedOrientation", expect = "A1 78 CB B7 00 83 EC 60",
-       unverified = "popw4-drive-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "police-gang,air-water")]
 pub fn fly_ai_heli_to_target_fixed_orientation(heli: GPtr<u8>, orientation: f32, tx: f32, ty: f32, _tz: f32) {
     let prev = prev_time_ms();
@@ -664,7 +664,7 @@ fn dist_2d_to(tx: f32, ty: f32, p: GPtr<f32>) -> X87 {
 /// The SEH frame only frees the task when its constructor throws (no behaviour). The original stores the
 /// node addresses into its `veh` argument slot; the only caller (0x43798E) pops it unread.
 #[hook(addr = 0x433BA0, conv = cdecl, name = "CCarCtrl::SteerAICarParkParallel", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "popw4-drive-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "allocates CTaskComplexLeaveAnyCar for every occupant at the stop")]
 pub fn steer_ai_car_park_parallel(
     veh: GPtr<u8>,
@@ -729,7 +729,7 @@ pub fn steer_ai_car_park_parallel(
 /// 0xB and every occupant leaves the car ([`occupants_leave_car`]). The node addresses and the node y
 /// values pass through the `veh` argument slot in the original; the only caller (0x43795A) pops it unread.
 #[hook(addr = 0x433EA0, conv = cdecl, name = "CCarCtrl::SteerAICarParkPerpendicular", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "popw4-drive-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "allocates CTaskComplexLeaveAnyCar for every occupant at the stop")]
 pub fn steer_ai_car_park_perpendicular(
     veh: GPtr<u8>,
@@ -825,7 +825,7 @@ fn rec_pos(f: GPtr<u8>) -> [f32; 3] {
 /// The original keeps rid, the heading and the steer in its `veh` argument slot; the only caller
 /// (0x437540) pops it unread.
 #[hook(addr = 0x432DD0, conv = cdecl, name = "CCarCtrl::SteerAICarWithPhysicsFollowPreRecordedPath", expect = "83 EC 1C 56 8B 74 24 24",
-       unverified = "popw4-drive-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "writes CVehicleRecording::PlaybackIndex[rid] (0x97D7C0)")]
 pub fn steer_ai_car_with_physics_follow_pre_recorded_path(
     veh: GPtr<u8>,
@@ -1010,7 +1010,7 @@ fn drag_ground_probe(
 ///    `UpdateLightingFromStoredPolys`; into the matrix or the placement.
 /// 6. `+0x494 = clamp((newFwd x F).z * -10, -0.5, 0.5)` (NaN → 0.5).
 #[hook(addr = 0x42EC90, conv = cdecl, name = "CCarCtrl::DragCarToPoint", expect = "81 EC 10 01 00 00 56 8B",
-       unverified = "popw4-drive-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       unverified = "popw4-drive-1-r", route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "writes the vehicle matrix (heap) and the stored coll polys +0x51C/+0x548")]
 pub fn drag_car_to_point(veh: GPtr<u8>, target: GPtr<f32>) {
     let cm = rd::<GPtr<u8>>(crate::common::model_info(i32::from(rd::<i16>(veh, 0x22))), 0x14);
@@ -1179,7 +1179,7 @@ pub fn ci_asin(v: f32) -> X87 {
 ///
 /// The tunables 0x8A5B44..0x8A5B54 are .data and read at run time. `_CIasin` runs the original CRT code.
 #[hook(addr = 0x423000, conv = cdecl, name = "CCarCtrl::FlyAIPlaneInCertainDirection", expect = "E9 5C E9 FD FF 83 EC 18",
-       unverified = "popw4-drive-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "air-water", note = "entry is a no-CD fragment jump that only loads CTimer::m_snPreviousTimeInMilliseconds")]
 pub fn fly_ai_plane_in_certain_direction(plane: GPtr<u8>) {
     let tun = |a: usize| crate::common::g::<f32>(a).read();
@@ -1499,7 +1499,7 @@ fn link_edges(
 /// only caller (0x435E05) pops them. After FindIntersection2Lines it reads `outPos` from EDX, which that
 /// callee preserves (its port is `preserve = "edx"`); the port uses the argument.
 #[hook(addr = 0x428040, conv = cdecl, name = "CCarCtrl::DealWithBend_Racing", expect = "8B 44 24 08 83 EC 40 66",
-       unverified = "popw4-drive-1", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        recs = "car-ai,driving", note = "writes only through its five out-pointers (outPos: 8 bytes)")]
 #[allow(clippy::too_many_arguments)]
 pub fn deal_with_bend_racing(
@@ -1704,7 +1704,7 @@ fn mix_coord(la: u16, wa: X87, lb: u16, wb: X87, o: isize) -> X87 {
 /// `FindLinkBetweenNodes` read one: not reproduced). The `CCarPathLinkAddress` / `CNodeAddress` vector
 /// constructors (0x403D60) are replaced by their writes.
 #[hook(addr = 0x435830, conv = cdecl, name = "CCarCtrl::SteerAICarWithPhysicsFollowPath_Racing", expect = "83 EC 68 53 55 56 8B 74",
-       unverified = "popw4-drive-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "path search regions as UpdateCarOnRails (ThePaths, aNodesToBeCleared)")]
 pub fn steer_ai_car_with_physics_follow_path_racing(
     veh: GPtr<u8>,

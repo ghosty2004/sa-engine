@@ -480,7 +480,7 @@ pub const HOOKS: &[HookReg] = &[
 /// the CAT-12 tail-target split made it a catalogue row): `eh_vector_destructor_iterator(this, 4, 15, nullsub
 /// 0x43CE70)`.
 #[hook(addr = 0x58FD90, conv = thiscall, name = "CHudColours::~CHudColours", expect = "68 70 CE 43 00",
-       unverified = "frontier2-c10", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 4: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn hud_colours_dtor_native(this: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(this, 4, 0xF, 0x43CE70);

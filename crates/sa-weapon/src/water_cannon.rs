@@ -213,7 +213,7 @@ pub fn destructor(this: GPtr<u8>) {
 /// at its position with `FxPrtMult_c(1, 1, 1, 0.6, 0.75, 0, 0.2)`, velocities `0.3 * move` and `-0.3 * move + (0, 0,
 /// 0.5)`, (-1, 1.2, 0.6, 0). Only one section per ped (the loop index is set to 32).
 #[hook(addr = 0x7295E0, conv = thiscall, name = "CWaterCannon::PushPeds", expect = "6A FF 68 58 8D 84 00", this = "CWaterCannon",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn push_peds(this: GPtr<u8>) {
     let (mut min, mut max) = ([10000.0f32; 3], [-10000.0f32; 3]);
     for k in 0..32isize {
@@ -346,7 +346,7 @@ fn wc_strip(base: usize, a: GPtr<u8>, b: GPtr<u8>, d0: X87, d1: X87, d2: f32) {
 /// (`RwIm3DTransform(.., 12, null, 0x10)`, `RwIm3DRenderIndexedPrimitive(3, 0xC80700, 18)`, `RwIm3DEnd`). Afterwards
 /// z-write on, vertex alpha off, fog off.
 #[hook(addr = 0x728DA0, conv = thiscall, name = "CWaterCannon::Render", expect = "81 EC D0 00 00 00 A1 24 7B C9 00", this = "CWaterCannon",
-       unverified = "frontier2-8", route = "L3-only", hazards = "heap-writes",
+       route = "L3-only", hazards = "heap-writes",
        note = "rand sites 0x728E2D, 0x728FD7, 0x728FEE, 0x729005, 0x72904F, 0x729066, 0x72907D, 0x729391, 0x7293B8, 0x7293DF; render only")]
 pub fn render(this: GPtr<u8>) {
     for (s, v) in [(8, 0), (6, 1), (0xC, 1), (0xA, 5), (0xB, 6), (0xE, 1), (1, 0), (0x1D, 5), (0x1E, 0)] {

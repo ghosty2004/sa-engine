@@ -15,7 +15,7 @@ use sa_core::bindings::rp_hanim_id_get_index;
 /// `FxSystem_c::AttachToBone(CEntity* e, ePedBones bone)` (0x4AA400, thiscall, `ret 8`): the system's parent matrix
 /// (+0xC) becomes the bone's matrix in the entity clump's skin hierarchy.
 #[hook(addr = 0x4AA400, conv = thiscall, name = "FxSystem_c::AttachToBone", expect = "8B 44 24 04 53 56 8B D9",
-       unverified = "std12-render-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn fx_system_attach_to_bone(this: GPtr<u8>, e: GPtr<u8>, bone: i32) {
     let h = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(e, 0x18));
     let i = rp_hanim_id_get_index(h, bone as u32);

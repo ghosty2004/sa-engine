@@ -143,7 +143,7 @@ fn add_crossings() {
 /// (clamped) and its repeat sector through `ProcessVerticalLineSector`.
 /// Stack: the clamped x is stored into the `origin` argument slot (S+4).
 #[hook(addr = 0x5674E0, conv = cdecl, name = "CWorld::ProcessVerticalLine", expect = "83 EC 2C 90 90 90 90",
-       unverified = "mvpc-world-1", route = "L2", hazards = "stack-residue", recs = "grove-walk,driving",
+       unverified = "mvpc-world-1-r", route = "L2", hazards = "stack-residue", recs = "grove-walk,driving",
        note = "stores the clamped sector x into its origin argument slot (S+4)")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_vertical_line(origin: GPtr<u8>, distance: f32, cp: GPtr<u8>, out: GPtr<u8>, b: u8, v: u8, p: u8,
@@ -166,7 +166,7 @@ pub fn process_vertical_line(origin: GPtr<u8>, distance: f32, cp: GPtr<u8>, out:
 /// (sector +0), vehicles / peds / objects (repeat +0 / +4 / +8), dummies (sector +4) through
 /// `ProcessVerticalLineSectorList`; true when the minimum dropped below 1.0.
 #[hook(addr = 0x564500, conv = cdecl, name = "CWorld::ProcessVerticalLineSector", expect = "51 8A 44 24 1C 84 C0 53",
-       unverified = "mvpc-world-1", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       route = "L2", hazards = "none", recs = "grove-walk,driving")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_vertical_line_sector(s: GPtr<u8>, r: GPtr<u8>, line: GPtr<u8>, cp: GPtr<u8>, out: GPtr<u8>, b: u8,
     v: u8, p: u8, o: u8, d: u8, see: u8, poly: GPtr<u8>) -> u8 {
@@ -201,7 +201,7 @@ pub fn process_vertical_line_sector(s: GPtr<u8>, r: GPtr<u8>, line: GPtr<u8>, cp
 /// a hit stores the entity and adds `ms_iProcessLineNumCrossings` to the total. True (and
 /// `*minDist` updated) when the local minimum ends below `*minDist`.
 #[hook(addr = 0x5632B0, conv = cdecl, name = "CWorld::ProcessVerticalLineSectorList<CPtrListDoubleLink<CPhysical*>>",
-       expect = "51 8B 54 24 08 8B 4C 24", unverified = "mvpc-world-1", route = "L2", hazards = "none",
+       expect = "51 8B 54 24 08 8B 4C 24", route = "L2", hazards = "none",
        recs = "grove-walk,driving")]
 pub fn process_vertical_line_sector_list(list: GPtr<u8>, line: GPtr<u8>, cp: GPtr<u8>, min: GPtr<u8>, out: GPtr<u8>,
     see: u8, poly: GPtr<u8>) -> u8 {
@@ -237,7 +237,7 @@ pub fn process_vertical_line_sector_list(list: GPtr<u8>, line: GPtr<u8>, cp: GPt
 /// (repeat +4), objects (repeat +8, with the camera-ignore flag), dummies (sector +4) through
 /// `GetIsLineOfSightSectorListClear`; false at the first blocked list.
 #[hook(addr = 0x568AD0, conv = cdecl, name = "CWorld::GetIsLineOfSightSectorClear", expect = "8A 44 24 10 84 C0 55 8B",
-       unverified = "mvpc-world-1", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       route = "L2", hazards = "none", recs = "grove-walk,driving")]
 #[allow(clippy::too_many_arguments)]
 pub fn get_is_line_of_sight_sector_clear(s: GPtr<u8>, r: GPtr<u8>, line: GPtr<u8>, b: u8, v: u8, p: u8, o: u8, d: u8,
     see: u8, cam: u8) -> u8 {
@@ -265,7 +265,7 @@ pub fn get_is_line_of_sight_sector_clear(s: GPtr<u8>, r: GPtr<u8>, line: GPtr<u8
 /// the `pIgnoreEntity` and camera-ignore tests), a matrix if it has none, and
 /// `CCollision::TestLineOfSight(line, matrix, colModel, see, false)`; a hit → false.
 #[hook(addr = 0x564970, conv = cdecl, name = "CWorld::GetIsLineOfSightSectorListClear<CPtrListDoubleLink<CPhysical*>>",
-       expect = "8B 44 24 04 53 55 8B 28", unverified = "mvpc-world-1", route = "L2", hazards = "none",
+       expect = "8B 44 24 04 53 55 8B 28", route = "L2", hazards = "none",
        recs = "grove-walk,driving")]
 pub fn get_is_line_of_sight_sector_list_clear(list: GPtr<u8>, line: GPtr<u8>, see: u8, cam: u8) -> u8 {
     let mut n = rd::<GPtr<u8>>(list, 0);
@@ -303,7 +303,7 @@ pub fn get_is_line_of_sight_sector_list_clear(list: GPtr<u8>, line: GPtr<u8>, se
 /// `ProcessLineOfSightSectorList(list, line, colPoint, localMin, outEntity, see, cam-or-false, shoot)`.
 /// The two flags are restored; true (and `*minDist` updated) when the local minimum is below it.
 #[hook(addr = 0x56B5E0, conv = cdecl, name = "CWorld::ProcessLineOfSightSector", expect = "83 EC 0C 8B 44 24 20 8B",
-       unverified = "mvpc-world-1", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       route = "L2", hazards = "none", recs = "grove-walk,driving")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_line_of_sight_sector(s: GPtr<u8>, r: GPtr<u8>, line: GPtr<u8>, cp: GPtr<u8>, min: GPtr<u8>, out: GPtr<u8>,
     b: u8, v: u8, p: u8, o: u8, d: u8, see: u8, cam: u8, shoot: u8) -> u8 {
@@ -637,7 +637,7 @@ pub fn get_is_line_of_sight_clear(o: GPtr<u8>, t: GPtr<u8>, b: u8, v: u8, p: u8,
 /// argument slot), every sector of [`walk_sectors`] through `ProcessLineOfSightSector` (results
 /// ignored). One sector: that call's AL is returned; else EAX = `touch < 1.0`.
 #[hook(addr = 0x56BA00, conv = cdecl, name = "CWorld::ProcessLineOfSight", expect = "83 EC 60 66 81 3D 78 CD B7 00 FF FF",
-       unverified = "mvpc-world-1", route = "L2", hazards = "stack-residue", recs = "grove-walk,driving",
+       route = "L2", hazards = "stack-residue", recs = "grove-walk,driving",
        note = "touch distance kept in the outEntity argument slot, sector values in the origin/target slots; one-sector path returns the callee's AL")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_line_of_sight(o: GPtr<u8>, t: GPtr<u8>, cp: GPtr<u8>, out: GPtr<u8>, b: u8, v: u8, p: u8, ob: u8, d: u8,
@@ -670,7 +670,7 @@ pub fn process_line_of_sight(o: GPtr<u8>, t: GPtr<u8>, cp: GPtr<u8>, out: GPtr<u
 /// repeat sector: buildings, vehicles, peds, objects, dummies through
 /// `FindObjectsKindaCollidingSectorList`.
 #[hook(addr = 0x568B80, conv = cdecl, name = "CWorld::FindObjectsKindaColliding", expect = "83 EC 18 53 55 56 57",
-       unverified = "mvpc-world-1", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       unverified = "mvpc-world-1-r", route = "L2", hazards = "none", recs = "grove-walk,driving")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_objects_kinda_colliding(c: GPtr<u8>, radius: f32, two_d: u8, count: GPtr<u8>, max: i16, out: GPtr<u8>, b: u8,
     v: u8, p: u8, o: u8, d: u8) {
@@ -777,7 +777,7 @@ pub fn find_objects_kinda_colliding_sector_list(list: GPtr<u8>, c: GPtr<u8>, rad
 /// `ms_aLodPtrLists[y * 30 + x]` for x0..=x1 through `FindObjectsOfTypeInRangeSectorList`.
 /// Stack: x0 is stored into the `point` argument slot (S+8).
 #[hook(addr = 0x564ED0, conv = cdecl, name = "CWorld::FindLodOfTypeInRange", expect = "83 EC 0C 53 8B 5C 24 18",
-       unverified = "mvpc-world-1", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       unverified = "mvpc-world-1-r", route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "stores the first LOD-list x into its point argument slot (S+8)")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_lod_of_type_in_range(model: i32, pt: GPtr<u8>, radius: f32, two_d: u8, count: GPtr<u8>, max: i16, out: GPtr<u8>) {

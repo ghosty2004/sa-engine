@@ -13,7 +13,7 @@ use crate::bindings::garage_is_point_inside as is_point_inside_garage;
 /// the pool (from the last slot down, free slots skipped) other than `except` whose position (matrix or placement)
 /// `IsPointInsideGarage` accepts.
 #[hook(addr = 0x4495F0, conv = thiscall, name = "thunk_FUN_01561400", expect = "E9 0B 7E 11 01",
-       unverified = "pedhit-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn garage_count_cars_inside(this: GPtr<u8>, except: GPtr<u8>) -> i32 {
     let pool = g::<GPtr<u8>>(0xB7_4494).read();
     let mut n = 0;

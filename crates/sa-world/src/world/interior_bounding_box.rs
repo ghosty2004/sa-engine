@@ -25,7 +25,7 @@ fn p(v: &mut i32) -> GPtr<u8> {
 /// maxY), (minX, minY), (maxX, minY), (maxX, maxY). Returns true.
 #[hook(addr = 0x593DB0, conv = thiscall, name = "Interior_c::GetBoundingBox", this = "Interior_c",
        expect = "55 8B EC 83 E4 F8",
-       unverified = "world6-4", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "0x3840-byte visited grid on the stack")]
 pub fn get_bounding_box(this: GPtr<u8>, item: GPtr<u8>, corners: GPtr<u8>) -> u8 {
     let ty = rd::<u8>(rd::<GPtr<u8>>(this, 0x14), 0);

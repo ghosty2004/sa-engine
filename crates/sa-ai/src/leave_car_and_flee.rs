@@ -31,7 +31,7 @@ const BEHIND_SCALE: usize = 0x858B18;
 /// `CTaskComplex()`, +0x10 door, vtable 0x86E8AC, +0xC vehicle, +0x14 the point, +0x20 delay, +0x24 the flag's low
 /// byte; the vehicle, when set, a registered reference.
 #[hook(addr = 0x63BF90, conv = thiscall, name = "CTaskComplexLeaveCarAndFlee::Constructor", expect = "6A FF E9 8E 7A DC FF",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack",
+       route = "L2", hazards = "heap-writes", recs = "carjack",
        note = "entry `push -1; jmp` into the protection fragment 0x403A25")]
 pub fn leave_car_and_flee_ctor(this: GPtr<u8>, veh: GPtr<u8>, point: GPtr<u8>, door: u32, delay: u32, wait: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
@@ -55,7 +55,7 @@ pub fn leave_car_and_flee_ctor(this: GPtr<u8>, veh: GPtr<u8>, point: GPtr<u8>, d
 /// sub-task 0x384; otherwise 0x38E. 0x384 → 0x38E. 0x38E → `CreateSubTask(0x516)`, and the ped's primary default
 /// task (slot 4) becomes `GetWanderTaskByPedType(ped)` (the intelligence read first). Any other type: NULL.
 #[hook(addr = 0x642390, conv = thiscall, name = "CTaskComplexLeaveCarAndFlee::CreateNextSubTask", expect = "83 EC 0C 56 8B F1",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn leave_car_and_flee_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     match v_get_task_type(rd::<GPtr<u8>>(this, 8)) {
         0x2C0 => {

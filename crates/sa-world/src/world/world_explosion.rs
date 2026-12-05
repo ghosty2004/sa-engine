@@ -27,7 +27,7 @@ pub fn sector(v: X87) -> i32 {
 /// peds, objects) get `TriggerExplosionSectorList` with the same arguments.
 #[hook(addr = 0x56B790, conv = cdecl, name = "CWorld::TriggerExplosion",
        expect = "83 EC 10 53 56",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the sector lists damage and push entities; the original keeps the x end in its first argument slot")]
 #[allow(clippy::too_many_arguments)]
 pub fn trigger_explosion(point: GPtr<u8>, radius: u32, vis: u32, victim: u32, creator: u32, bomb: u32, damage: u32) {

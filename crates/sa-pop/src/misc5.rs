@@ -95,7 +95,7 @@ use sa_math::fpu::hypot_x87 as dist2d;
 /// that point; otherwise it goes on searching with the globals left written (as the original). Callers
 /// test only AL (the one caller, StartDefensiveGangWar, `test al, al`).
 #[hook(addr = 0x443B00, conv = cdecl, name = "CGangWars::PickZoneToAttack", expect = "83 EC 28 0F B7 05 94 37 BA 00",
-       unverified = "popw4-gang-1", route = "L2", hazards = "x87-transcendental", recs = "grove,police-gang")]
+       route = "L2", hazards = "x87-transcendental", recs = "grove,police-gang")]
 pub fn pick_zone_to_attack() -> u8 {
     let count = || i32::from(g::<u16>(NUM_NAV_ZONES).read());
     init_sequence(count());
@@ -172,7 +172,7 @@ const CHEER_LABELS: [usize; 12] = [
 /// match) equal to `pZoneToFightOver`'s label: `Say(0xD0 + k, 0, 1.0, false, false, false)`. Nothing without
 /// a member.
 #[hook(addr = 0x444040, conv = cdecl, name = "CGangWars::CheerVictory", expect = "51 6A FF C7 44 24 04 00 00 00 00",
-       unverified = "popw4-gang-1", route = "L2", hazards = "heap-writes", recs = "grove,police-gang")]
+       route = "L2", hazards = "heap-writes", recs = "grove,police-gang")]
 pub fn cheer_victory() {
     let mut nearest = GPtr::<u8>::NULL;
     let pd = rd::<GPtr<u8>>(crate::common::find_player_ped(-1), 0x480);
@@ -199,7 +199,7 @@ pub fn cheer_victory() {
 /// flags +0xF (bit 5 cleared, bit 6 set) and colour (+0xB..+0xE = FF 00 00 A0). Otherwise a new
 /// `TimeTillNextAttack` (rand site 0x444453).
 #[hook(addr = 0x444300, conv = cdecl, name = "CGangWars::StartDefensiveGangWar", expect = "83 EC 10 E8 F8 F7 FF FF",
-       unverified = "popw4-gang-1", route = "L2", hazards = "x87-transcendental", recs = "grove,police-gang")]
+       route = "L2", hazards = "x87-transcendental", recs = "grove,police-gang")]
 pub fn start_defensive_gang_war() {
     if pick_zone_to_attack_o() == 0 {
         store_time_till_next_attack(rand_at(0x444453));
@@ -265,7 +265,7 @@ fn mark_zone_info_under_attack() {
 /// 0 with 0x96AB91 set; `Gang2 = Gang1` when the strongest density > runner-up / 3 (signed division);
 /// `TellGangMembersTo(false)`; the zone info marked as in StartDefensiveGangWar; 0x96AB28 = 0.
 #[hook(addr = 0x446050, conv = cdecl, name = "CGangWars::StartOffensiveGangWar", expect = "83 EC 0C 53 55 56 57 8D",
-       unverified = "popw4-gang-1", route = "L2", hazards = "none", recs = "grove,police-gang")]
+       route = "L2", hazards = "none", recs = "grove,police-gang")]
 pub fn start_offensive_gang_war() {
     let mut out = [0u32; 3];
     let p = find_player_coors(GPtr::from_raw(out.as_mut_ptr()).cast(), -1).cast::<u32>();
@@ -401,7 +401,7 @@ fn gang1_colour() -> u32 {
 /// model `rand() & 1` ? 0x8CD5C8 : 0x8CD5C0; rand sites 0x445A52 / 0x445A79 / 0x445ACE) at
 /// node ± 2 (rand frac * 4 - 2), z = ground below (z + 1) + 0.75; 1.
 #[hook(addr = 0x4453D0, conv = cdecl, name = "CGangWars::CreateDefendingGroup", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "popw4-gang-1", route = "split", hazards = "heap-writes,x87-transcendental", recs = "grove,police-gang")]
+       route = "split", hazards = "heap-writes,x87-transcendental", recs = "grove,police-gang")]
 pub fn create_defending_group(_unused: i32) -> u8 {
     let gang = g::<i32>(GANG1).read();
     if ped_streamed_in_for_this_gang(gang) == 0 {
@@ -662,7 +662,7 @@ fn path_nodes(area: u32) -> u32 {
 /// temporary (left holding the first navi node's y); its callers never read it again, the port does not
 /// write it. Callers test AL only.
 #[hook(addr = 0x460EE0, conv = cdecl, name = "CRoadBlocks::GetRoadBlockNodeInfo", expect = "8B 44 24 04 0F B7 4C 24 04",
-       unverified = "popw4-gang-1", route = "L2", hazards = "none", recs = "police-gang")]
+       route = "L2", hazards = "none", recs = "police-gang")]
 pub fn get_road_block_node_info(node: u32, width: GPtr<f32>, dir: GPtr<f32>) -> u8 {
     let area = node & 0xFFFF;
     let id = node >> 16;
@@ -704,7 +704,7 @@ pub fn get_road_block_node_info(node: u32, width: GPtr<f32>, dir: GPtr<f32>) -> 
 /// ped, object with +0x13C == 1, other types) returns 0 at once (entities removed before stay removed).
 /// Removal: `CWorld::Remove` + virtual scalar deleting destructor (1). Then 1. Callers test AL only.
 #[hook(addr = 0x461020, conv = cdecl, name = "CRoadBlocks::ClearSpaceForRoadBlockObject", expect = "83 EC 0C 6A 00 6A 01 6A",
-       unverified = "popw4-gang-1", route = "split", hazards = "heap-writes", recs = "police-gang")]
+       route = "split", hazards = "heap-writes", recs = "police-gang")]
 pub fn clear_space_for_road_block_object(ax: u32, ay: u32, az: u32, bx: u32, by: u32, bz: u32) -> u8 {
     let mut a = [ax, ay, az];
     let mut b = [bx, by, bz];
@@ -821,7 +821,7 @@ fn road_block_cop_case(model: i32) -> (u32, i32, bool) {
 /// unreachable, the only writers of the vehicle's pair +0x4AD / count +0x4AE, 0x4623A7..0x462489 in the road
 /// block generators that also set the road block flag the one caller tests, store pair 0..2 and count 1..2).
 #[hook(addr = 0x461170, conv = cdecl, name = "CRoadBlocks::GenerateRoadBlockPedsForCar", expect = "6A FF 68 07 7C 83 00 64",
-       unverified = "frontier2-a16", route = "split", hazards = "heap-writes", recs = "police-gang",
+       route = "split", hazards = "heap-writes", recs = "police-gang",
        note = "was a partial port (popw4-gang-1): the out-of-table offsets no longer run the original")]
 pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32) -> u8 {
     let set_b = ped_type == 6 && road_block_cop_case(i32::from(rd::<i16>(veh, 0x22))).2;
@@ -1042,7 +1042,7 @@ fn cur_weapon(ped: GPtr<u8>) -> GPtr<u8> {
 /// then `ClearWeaponTarget` (a tail jump in the original).
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x43D3B0, conv = cdecl, name = "CDarkel::StartFrenzy", expect = "56 57 6A 00 E8 A7 41 00 00",
-       unverified = "popw4-gang-1", route = "L2", hazards = "heap-writes", recs = "grove")]
+       route = "L2", hazards = "heap-writes", recs = "grove")]
 pub fn start_frenzy(
     weapon_type: i32,
     time: i32,
@@ -1134,7 +1134,7 @@ pub fn start_frenzy(
 /// `playerData+0x20` = 0 when the ped's +0x610 is 0, else 4, `SetCurrentWeapon(slot)` and
 /// `MakeChangesForNewWeapon(active weapon type)`.
 #[hook(addr = 0x43D7A0, conv = cdecl, name = "CDarkel::DealWithWeaponChangeAtEndOfFrenzy", expect = "53 57 90 E9 E2 62 FC FF",
-       unverified = "popw4-gang-1", route = "L2", hazards = "heap-writes", recs = "grove")]
+       route = "L2", hazards = "heap-writes", recs = "grove")]
 pub fn deal_with_weapon_change_at_end_of_frenzy() {
     let mut w = g::<i32>(0x96A700).read();
     if w == 0x34 {
@@ -1253,7 +1253,7 @@ fn gang_colour(gang: i32) -> u32 {
 /// redirected by sa-hook's keycells `READERS`.
 #[hook(addr = 0x444810, conv = cdecl, name = "CGangWars::CreateAttackWave", expect = "6A FF E9 C2 22 FC FF",
        footprint = 0x1000,
-       unverified = "popw4-gang-1", route = "split",
+       route = "split",
        hazards = "heap-writes,uninit-locals,stack-residue,x87-transcendental,entry-protection-read",
        recs = "grove,police-gang",
        note = "gang war attack waves; creates peds, a pickup and a drive-by car (split); weapon locals are residue for ferocity > 5 (unreachable from the three callers, which clamp it); entry dword is a keycell (0x403A92)")]

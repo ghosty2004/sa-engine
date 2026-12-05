@@ -52,7 +52,7 @@ use crate::world::common::entity_pos as ped_pos;
 /// its direction from the ped's offset to the point.
 #[hook(addr = 0x565800, conv = cdecl, name = "CWorld::SetPedsChoking",
        expect = "83 EC 24 8B 15 90 44 B7 00",
-       unverified = "world6-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn set_peds_choking(px: f32, py: f32, pz: f32, radius: f32, creator: GPtr<u8>) {
     each_area_ped(|ped| {
         if rd::<u8>(ped, 0x484) == 2 {
@@ -88,7 +88,7 @@ fn abs_diff(v: f32, c: f32) -> sa_math::x87::X87 {
 /// by `creator`; peds with +0x40 bit 22 only by a player ped (or a null creator).
 #[hook(addr = 0x565610, conv = cdecl, name = "CWorld::SetPedsOnFire",
        expect = "83 EC 0C A1 90 44 B7 00",
-       unverified = "world6-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn set_peds_on_fire(px: f32, py: f32, pz: f32, radius: f32, creator: GPtr<u8>) {
     each_area_ped(|ped| {
         let f40 = rd::<u32>(ped, 0x40);
@@ -119,7 +119,7 @@ pub fn set_peds_on_fire(px: f32, py: f32, pz: f32, radius: f32, creator: GPtr<u8
 /// pos) . forward > 0`, summed z, y, x); null when none.
 #[hook(addr = 0x566DA0, conv = cdecl, name = "CWorld::FindUnsuspectingTargetPed",
        expect = "83 EC 08 55 8B 2D 90 44 B7 00",
-       unverified = "world6-5", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_unsuspecting_target_ped(px: f32, py: f32, _pz: f32, tx: f32, ty: f32, tz: f32) -> GPtr<u8> {
     let mut best = f32::from_bits(0x461C_3F9A);

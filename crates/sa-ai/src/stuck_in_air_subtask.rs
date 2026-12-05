@@ -34,7 +34,7 @@ orig! {
 /// 0x406A96, which builds the SEH frame and returns to 0x4ACDD7): vtable 0x85ACA8; with the object (+0x14) set,
 /// `object->CleanUpOldReference(&this->object)`; then the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4ACDD0, conv = thiscall, name = "FUN_004acdd0", expect = "6A FF E9 BF 9C F5 FF",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_object_collision_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85ACA8);
     let o = rd::<GPtr<u8>>(this, 0x14);
@@ -53,7 +53,7 @@ pub fn event_object_collision_dtor(this: GPtr<u8>) {
 ///
 /// Stack: the original keeps forward.y * k in its own `ped` argument slot (not reproduced: the slot is dead after it).
 #[hook(addr = 0x67BA80, conv = thiscall, name = "CTaskComplexStuckInAir::CreateSubTask", expect = "64 A1 00 00 00 00 8B 4C 24 04",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk")]
 pub fn task_complex_stuck_in_air_create_sub_task(_this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let clear_words = || {
         let intel = rd::<GPtr<u8>>(ped, 0x47C);
@@ -124,7 +124,7 @@ pub fn task_complex_stuck_in_air_create_sub_task(_this: GPtr<u8>, ty: i32, ped: 
 ///
 /// Stack: the original keeps the up/down float and the angle in its own `ped` argument slot (dead afterwards).
 #[hook(addr = 0x67BE50, conv = thiscall, name = "CTaskComplexStuckInAir::ControlSubTask", expect = "51 55 56 57 8B F9 8B 6F 08",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk")]
 pub fn task_complex_stuck_in_air_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
     let word = || rd::<u16>(rd::<GPtr<u8>>(ped, 0x47C), 0x272) != 0;
@@ -206,7 +206,7 @@ pub fn task_complex_stuck_in_air_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>)
 /// abort: 0 when the sub-task is of type 0xCF, else +0x14 = 0, the sub-task asked (`MakeAbortable(ped, prio, event)`,
 /// answer ignored) and 0.
 #[hook(addr = 0x6787F0, conv = thiscall, name = "CTaskComplexFallAndGetUp::MakeAbortable", expect = "53 8B 5C 24 0C 83 FB 02",
-       unverified = "std11-ai-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn task_complex_fall_and_get_up_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, event: u32) -> u8 {
     let sub = || rd::<GPtr<u8>>(this, 8);
     if prio == 2 {

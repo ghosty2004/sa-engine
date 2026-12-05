@@ -31,7 +31,7 @@ orig! {
 /// the gear goes up by one, capped at the gear count (+0x4A); below its change-down velocity (+8) it
 /// goes down by one, floored at 0.
 #[hook(addr = 0x6D0530, conv = thiscall, name = "cTransmission::CalculateGearForSimpleCar", this = "cTransmission", expect = "8B 44 24 04 D9 44 24 04",
-       unverified = "mvpb-veh-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn calculate_gear_for_simple_car(this: GPtr<u8>, speed: f32, gear: GPtr<u8>) {
     wr::<f32>(this, 0x64, speed);
     let g = u32::from(gear.read());
@@ -48,7 +48,7 @@ pub fn calculate_gear_for_simple_car(this: GPtr<u8>, speed: f32, gear: GPtr<u8>)
 /// `CTrain::Render()` (0x6F55C0): a tail `jmp` to `CVehicle::Render` (0x6D0E60). `expect` takes the
 /// following `nop` too so the 5-byte `jmp` is not mistaken for a `.HOODLUM` stub.
 #[hook(addr = 0x6F55C0, conv = thiscall, name = "CTrain::Render", this = "CTrain", expect = "E9 9B B8 FD FF 90",
-       unverified = "mvpb-veh-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn train_render(this: GPtr<u8>) {
     vehicle_render(this);
 }
@@ -117,7 +117,7 @@ fn inv_len_xy(xm: f32, y: X87) -> X87 {
 /// `CShadows::StoreCarLightShadow(this, this + 0x16, [0xC403FC], &pos, b * f.x, f.y * b, a * f.y, -(a * f.x), 45, 45,
 /// 45, 7.0)`.
 #[hook(addr = 0x6E1440, conv = thiscall, name = "CVehicle::DoHeadLightReflectionSingle", this = "CVehicle", expect = "83 EC 20 56 66 8B 71 22",
-       unverified = "veh-lights-1", route = "L2", hazards = "x87-transcendental", recs = "driving",
+       route = "L2", hazards = "x87-transcendental", recs = "driving",
        note = "the original stores f.x / r.x into its own argument slots (entry esp+8 / esp+4); the port does not")]
 pub fn do_head_light_reflection_single(this: GPtr<u8>, mat: GPtr<u8>, right: u8) {
     let model = rd::<i16>(this, 0x22);
@@ -176,7 +176,7 @@ pub fn do_head_light_reflection_single(this: GPtr<u8>, mat: GPtr<u8>, right: u8)
 /// (+0x45C not 0/0xFFFF) and not wrecked (+0x36 & 0xF8 != 0x28), and its squared distance to this car
 /// (`(dz² + dx²) + dy²`, x87) is below 400: `Players[PlayerInFocus].m_pPed->SetWantedLevelNoDrop(1)`.
 #[hook(addr = 0x6ADFF0, conv = thiscall, name = "CAutomobile::ScanForCrimes", this = "CAutomobile", expect = "56 6A 00 6A FF 8B F1",
-       unverified = "mvpb-veh-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn scan_for_crimes(this: GPtr<u8>) {
     let fpv = || sa_world::world::common::find_player_vehicle(-1, 0);
     if fpv().is_null() || rd::<u32>(fpv(), 0x590) != 0 {
@@ -208,7 +208,7 @@ pub fn scan_for_crimes(this: GPtr<u8>) {
 /// as f32 into the original's L/R argument slots; `SetRotateX(rx)`, `RotateY(ry)`, position += saved,
 /// `UpdateRW`, destructor.
 #[hook(addr = 0x6DBBB0, conv = thiscall, name = "CVehicle::SetTransmissionRotation", this = "CVehicle", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "mvpb-veh-2", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "the original keeps rx/ry in its own angle argument slots (entry esp+8/+0xC); the port uses locals")]
 #[allow(clippy::too_many_arguments)]
 pub fn set_transmission_rotation(_this: GPtr<u8>, frame: GPtr<u8>, l: f32, r: f32, wx: f32, wy: f32, wz: f32, front: u8) {

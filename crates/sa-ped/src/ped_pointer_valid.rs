@@ -22,7 +22,7 @@ const PED_POOL: usize = 0xB7_4490;
 /// jump). Otherwise true with a collision list (+0xB0) or for the player ped, else false.
 #[hook(addr = 0x5E8A30, conv = cdecl, name = "IsPedPointerValid",
        expect = "56 8B 74 24 08 57 8B 3D 90 44 B7 00",
-       unverified = "native-16", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn is_ped_pointer_valid(ped: GPtr<u8>) -> u8 {
     let pool = g::<GPtr<u8>>(PED_POOL).read();
     let diff = (ped.addr() as u32).wrapping_sub(rd::<u32>(pool, 0)) as i32;

@@ -39,7 +39,7 @@ fn setup_nodes(this: GPtr<u8>, off: isize, n: isize) {
 /// with `CClumpModelInfo::FillFrameArray`.
 #[hook(addr = 0x6A0770, conv = thiscall, name = "CAutomobile::SetupModelNodes", this = "CAutomobile",
        expect = "8B D1 56 57 8D B2 48 06 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "FillFrameArray writes the node array through the clump's frame plugin")]
 pub fn automobile_setup_model_nodes(this: GPtr<u8>) {
     setup_nodes(this, 0x648, 0x19);
@@ -48,7 +48,7 @@ pub fn automobile_setup_model_nodes(this: GPtr<u8>) {
 /// `CBoat::SetupModelNodes()` (0x6F01A0): clears the 12 node pointers at +0x5B0 and fills them.
 #[hook(addr = 0x6F01A0, conv = thiscall, name = "CBoat::SetupModelNodes", this = "CBoat",
        expect = "8B D1 56 57 8D B2 B0 05 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn boat_setup_model_nodes(this: GPtr<u8>) {
     setup_nodes(this, 0x5B0, 0xC);
 }
@@ -57,7 +57,7 @@ pub fn boat_setup_model_nodes(this: GPtr<u8>) {
 /// SetupModelNodes (25 nodes at +0x648).
 #[hook(addr = 0x6A6590, conv = thiscall, name = "CAutomobile::SetModelIndex", this = "CAutomobile",
        expect = "8B 44 24 04 56",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes", recs = "driving")]
+       route = "L2", hazards = "heap-writes", recs = "driving")]
 pub fn automobile_set_model_index(this: GPtr<u8>, mi: u32) {
     vehicle_set_model_index(this, mi);
     setup_nodes(this, 0x648, 0x19);
@@ -66,7 +66,7 @@ pub fn automobile_set_model_index(this: GPtr<u8>, mi: u32) {
 /// `CBike::SetModelIndex(uint32)` (0x6B8970): 10 nodes at +0x5A0.
 #[hook(addr = 0x6B8970, conv = thiscall, name = "CBike::SetModelIndex", this = "CBike",
        expect = "8B 44 24 04 56",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes", recs = "driving")]
+       route = "L2", hazards = "heap-writes", recs = "driving")]
 pub fn bike_set_model_index(this: GPtr<u8>, mi: u32) {
     vehicle_set_model_index(this, mi);
     setup_nodes(this, 0x5A0, 0xA);
@@ -75,7 +75,7 @@ pub fn bike_set_model_index(this: GPtr<u8>, mi: u32) {
 /// `CBoat::SetModelIndex(uint32)` (0x6F1140): 12 nodes at +0x5B0.
 #[hook(addr = 0x6F1140, conv = thiscall, name = "CBoat::SetModelIndex", this = "CBoat",
        expect = "8B 44 24 04 56",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn boat_set_model_index(this: GPtr<u8>, mi: u32) {
     vehicle_set_model_index(this, mi);
     setup_nodes(this, 0x5B0, 0xC);
@@ -84,7 +84,7 @@ pub fn boat_set_model_index(this: GPtr<u8>, mi: u32) {
 /// `CTrain::SetModelIndex(uint32)` (0x6F5530): 17 nodes at +0x668.
 #[hook(addr = 0x6F5530, conv = thiscall, name = "CTrain::SetModelIndex", this = "CTrain",
        expect = "8B 44 24 04 56",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes", recs = "driving")]
+       route = "L2", hazards = "heap-writes", recs = "driving")]
 pub fn train_set_model_index(this: GPtr<u8>, mi: u32) {
     vehicle_set_model_index(this, mi);
     setup_nodes(this, 0x668, 0x11);
@@ -102,7 +102,7 @@ fn copy_ltm_pos(node: GPtr<u8>, out: GPtr<u8>) {
 /// `+0x5B0[comp]`. No null check and no range check (as the original).
 #[hook(addr = 0x6F01D0, conv = thiscall, name = "CBoat::GetComponentWorldPosition", this = "CBoat",
        expect = "8B 44 24 04 8B 8C 81 B0 05 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn boat_get_component_world_position(this: GPtr<u8>, comp: i32, out: GPtr<u8>) {
     let node = rd::<GPtr<u8>>(this, 0x5B0 + (comp as isize) * 4);
     copy_ltm_pos(node, out);
@@ -113,7 +113,7 @@ pub fn boat_get_component_world_position(this: GPtr<u8>, comp: i32, out: GPtr<u8
 /// leaves `out` untouched.
 #[hook(addr = 0x6B5990, conv = thiscall, name = "CBike::GetComponentWorldPosition", this = "CBike",
        expect = "8B 54 24 04 8B 84 91 A0 05 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn bike_get_component_world_position(this: GPtr<u8>, comp: i32, out: GPtr<u8>) {
     let node = rd::<GPtr<u8>>(this, 0x5A0 + (comp as isize) * 4);
     if node.is_null() {
@@ -127,7 +127,7 @@ pub fn bike_get_component_world_position(this: GPtr<u8>, comp: i32, out: GPtr<u8
 /// +0x838 = +0x888 (the fully extended length) and +0x988 = 1.0.
 #[hook(addr = 0x6C7D40, conv = thiscall, name = "CMonsterTruck::ResetSuspension", this = "CMonsterTruck",
        expect = "56 8B F1 E8 98 AD FD FF",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn monster_truck_reset_suspension(this: GPtr<u8>) {
     automobile_reset_suspension(this);
     for k in 0..4 {
@@ -140,7 +140,7 @@ pub fn monster_truck_reset_suspension(this: GPtr<u8>) {
 /// suspension lines +0x710 = 1.0 and +0x730 = 0.
 #[hook(addr = 0x6B6740, conv = thiscall, name = "CBike::ResetSuspension", this = "CBike",
        expect = "8D 81 0C 08 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "none", recs = "driving")]
+       route = "L2", hazards = "none", recs = "driving")]
 pub fn bike_reset_suspension(this: GPtr<u8>) {
     for k in 0..2 {
         wr::<u32>(this, 0x750 + 4 * k, 0);
@@ -157,7 +157,7 @@ pub fn bike_reset_suspension(this: GPtr<u8>) {
 /// else 1.0.
 #[hook(addr = 0x6CEE50, conv = thiscall, name = "CTrailer::ResetSuspension", this = "CTrailer",
        expect = "56 8B F1 E8 88 3C FD FF",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn trailer_reset_suspension(this: GPtr<u8>) {
     automobile_reset_suspension(this);
     wr::<u32>(this, 0x9E0, 0x3F80_0000);
@@ -193,7 +193,7 @@ pub fn monster_truck_extend_suspension_port(this: GPtr<u8>) {
 /// Hook of [`monster_truck_extend_suspension_port`].
 #[hook(addr = 0x6C7D80, conv = thiscall, name = "CMonsterTruck::ExtendSuspension", this = "CMonsterTruck",
        expect = "51 56 8D 91 38 08 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn monster_truck_extend_suspension(this: GPtr<u8>) {
     monster_truck_extend_suspension_port(this);
 }
@@ -203,7 +203,7 @@ pub fn monster_truck_extend_suspension(this: GPtr<u8>) {
 /// else 1.0.
 #[hook(addr = 0x6C8330, conv = thiscall, name = "CMonsterTruck::ProcessControlCollisionCheck", this = "CMonsterTruck",
        expect = "56 8B F1 E8 48 FA FF FF",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the automobile collision check processes the world's collisions")]
 pub fn monster_truck_process_control_collision_check(this: GPtr<u8>, apply_speed: u32) {
     call_extend_suspension(this);
@@ -237,7 +237,7 @@ fn tilt(this: GPtr<u8>, a: isize, c: isize, z: isize) -> X87 {
 /// negative horizontal length when the car is upside down (up.z < 0).
 #[hook(addr = 0x6A6050, conv = thiscall, name = "CAutomobile::GetCarPitch", this = "CAutomobile",
        expect = "8B 49 14 D9 41 14",
-       unverified = "veh3-1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn automobile_get_car_pitch(this: GPtr<u8>) -> X87 {
     tilt(this, 0x10, 0x14, 0x18)
 }
@@ -246,7 +246,7 @@ pub fn automobile_get_car_pitch(this: GPtr<u8>) -> X87 {
 /// (ST0).
 #[hook(addr = 0x6A6010, conv = thiscall, name = "CAutomobile::GetCarRoll", this = "CAutomobile",
        expect = "8B 49 14 D9 41 04",
-       unverified = "veh3-1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn automobile_get_car_roll(this: GPtr<u8>) -> X87 {
     tilt(this, 0x0, 0x4, 0x8).fmul_m(f32::from_bits(0x4265_2EE0))
 }
@@ -256,7 +256,7 @@ pub fn automobile_get_car_roll(this: GPtr<u8>) -> X87 {
 /// position untouched).
 #[hook(addr = 0x6C4130, conv = thiscall, name = "FUN_006c4130", this = "CPlaceable",
        expect = "D9 44 24 04 8B 41 14",
-       unverified = "veh3-1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn set_heading_matrix(this: GPtr<u8>, heading: f32) {
     let m = rd::<GPtr<u8>>(this, 0x14);
     let s = x(heading).fsin();
@@ -276,7 +276,7 @@ pub fn set_heading_matrix(this: GPtr<u8>, heading: f32) {
 /// non-zero (or NaN).
 #[hook(addr = 0x6A6140, conv = thiscall, name = "CAutomobile::IsInAir", this = "CAutomobile",
        expect = "8B 41 40 F6 C4 20",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn automobile_is_in_air(this: GPtr<u8>) -> u8 {
     let f = rd::<u32>(this, 0x40);
     if f & 0x2000 != 0 {

@@ -32,7 +32,7 @@ pub fn g_rw_helper_remove_refs_cb_7226d0(a0: u32) -> u32 {
 }
 
 /// `RwHelper::forceLinearFilteringAtomicsCB` (0x734DA0, RW): small, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x734DA0, conv = cdecl, name = "RwHelper::forceLinearFilteringAtomicsCB", expect = "8B 44 24 08 56", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x734DA0, conv = cdecl, name = "RwHelper::forceLinearFilteringAtomicsCB", expect = "8B 44 24 08 56", route = "L2", hazards = "none")]
 pub fn g_rw_helper_force_linear_filtering_atomics_cb_734da0(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x18);
     c_74c790_c3(v1, 0x73_4D60, a1);
@@ -40,7 +40,7 @@ pub fn g_rw_helper_force_linear_filtering_atomics_cb_734da0(a0: u32, a1: u32) ->
 }
 
 /// `RwHelper::SetFilterModeOnClumpsTextures` (0x734DC0, RW): small, cdecl, `ret`; 9 instruction(s) matched.
-#[hook(addr = 0x734DC0, conv = cdecl, name = "RwHelper::SetFilterModeOnClumpsTextures", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x734DC0, conv = cdecl, name = "RwHelper::SetFilterModeOnClumpsTextures", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rw_helper_set_filter_mode_on_clumps_textures_734dc0(a0: u32, a1: u32) -> u32 {
     let v1 = c_749b70_c3(a0, 0x73_4DA0, a1);
     ((v1 & 0xFFFF_FF00_u32) | 1)

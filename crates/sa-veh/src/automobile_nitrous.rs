@@ -62,7 +62,7 @@ fn set_count_and_stop(this: GPtr<u8>, count: u8) {
 /// burn compares the unrounded ST0 against -1.0 after storing it.
 #[hook(addr = 0x6A3EA0, conv = thiscall, name = "CAutomobile::NitrousControl", this = "CAutomobile",
        expect = "56 8B F1 8A 46 36",
-       unverified = "veh4-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "driving",
        note = "kills the exhaust FxSystems (+0x978/+0x97C) and may remove upgrade slot 15; the body's `nop; jmp 0x401CCB` detour is a relocated `mov ecx, [esi+0x460]`")]
 pub fn automobile_nitrous_control(this: GPtr<u8>, boosts: u32) {
@@ -192,7 +192,7 @@ fn exhaust_fx(this: GPtr<u8>, slot: isize, create: bool, e: &mut CVector, rwm: G
 /// first fx system (+0x978) follows the first exhaust; the second (+0x97C) is created only when the first exhaust
 /// is dry (the bytes test the first flag) and then follows the second.
 #[hook(addr = 0x6A3BD0, conv = thiscall, name = "CAutomobile::DoNitroEffect", this = "CAutomobile",
-       expect = "83 EC 2C 53 56 8B F1", unverified = "frontier2-b25", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 2C 53 56 8B F1", route = "L2", hazards = "heap-writes",
        note = "creates / plays / stops the exhaust fx systems")]
 pub fn do_nitro_effect(this: GPtr<u8>, power: f32) {
     let e1p = rd::<GPtr<u8>>(model_info(rd::<i16>(this, 0x22) as i32), 0x5C).byte_add(0x48);

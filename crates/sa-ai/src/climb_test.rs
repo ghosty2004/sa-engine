@@ -28,7 +28,7 @@ const EDGE_VERT: usize = 0xC1_8F78;
 /// blocked, `climbAngle = -9999.9` and null; otherwise the first entity.
 #[hook(addr = 0x6803A0, conv = cdecl, name = "CTaskSimpleClimb::TestForClimb",
        expect = "8B 44 24 14 8B 4C 24 10",
-       unverified = "native-29", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "fsin / fcos / fpatan")]
 pub fn climb_test_for_climb(ped: GPtr<u8>, pos: GPtr<u8>, angle: GPtr<u8>, surface: GPtr<u8>, launch: u32) -> GPtr<u8> {
     let e = climb_scan_to_grab(ped, pos, angle, surface, launch, 0, 0, GPtr::NULL);

@@ -27,7 +27,7 @@ use sa_world::bindings::can_physical_be_damaged as physical_can_be_damaged;
 /// return left a stale ECX there and BurstTyre crashed in the weapon-combat recording).
 #[hook(addr = 0x6D7BC0, conv = thiscall, name = "CVehicle::FindTyreNearestPoint", this = "CVehicle",
        expect = "8B 41 14 83 EC 0C", preserve = "ecx",
-       unverified = "veh4-4", route = "L2", hazards = "preserved-regs",
+       route = "L2", hazards = "preserved-regs",
        note = "stores the right component into its own argument slot")]
 pub fn vehicle_find_tyre_nearest_point(this: GPtr<u8>, px: f32, py: f32) -> i32 {
     let m = rd::<GPtr<u8>>(this, 0x14);
@@ -62,7 +62,7 @@ pub fn vehicle_find_tyre_nearest_point(this: GPtr<u8>, px: f32, py: f32) -> i32 
 /// Andromada (592, +0x6A8) and Forklift (530), else 0 (also when +0x86C is 0). ST0.
 #[hook(addr = 0x6A2150, conv = thiscall, name = "CAutomobile::GetMovingCollisionOffset", this = "CAutomobile",
        expect = "51 66 8B 91 6C 08 00 00",
-       unverified = "veh4-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn automobile_get_moving_collision_offset(this: GPtr<u8>) -> X87 {
     let v = rd::<u16>(this, 0x86C);
     if v == 0 {
@@ -95,7 +95,7 @@ pub fn automobile_get_moving_collision_offset(this: GPtr<u8>) -> X87 {
 /// below 250 health is not damaged further by fire/explosions.
 #[hook(addr = 0x6D1280, conv = thiscall, name = "CVehicle::CanVehicleBeDamaged", this = "CVehicle",
        expect = "56 8B F1 F6 86 2A 04 00 00 20",
-       unverified = "veh4-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn vehicle_can_vehicle_be_damaged(this: GPtr<u8>, damager: GPtr<u8>, weapon: u32, out: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 0x42A) & 0x20 == 0 {
         return 0;
@@ -133,7 +133,7 @@ pub fn vehicle_can_vehicle_be_damaged(this: GPtr<u8>, damager: GPtr<u8>, weapon:
 /// from the matrix even when the position fell back to the placement (kept).
 #[hook(addr = 0x6D84D0, conv = thiscall, name = "CVehicle::IsSphereTouchingVehicle", this = "CVehicle",
        expect = "83 EC 0C 56 8B F1",
-       unverified = "frontier-1-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn vehicle_is_sphere_touching_vehicle(this: GPtr<u8>, sx: f32, sy: f32, sz: f32, radius: f32) -> u8 {
     let p = entity_pos(this);
     let d = [

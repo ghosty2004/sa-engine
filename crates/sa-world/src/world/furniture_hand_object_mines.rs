@@ -19,7 +19,7 @@ orig! {
 /// (tail jump).
 #[hook(addr = 0x5910B0, conv = thiscall, name = "FurnitureGroup_c::Exit", this = "FurnitureGroup_c",
        expect = "56 57 8B F9 8B 37",
-       unverified = "world5-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "unlinks list items (heap)")]
 pub fn furniture_group_exit(this: GPtr<u8>) {
     let mut sg = rd::<GPtr<u8>>(this, 0);
@@ -34,7 +34,7 @@ pub fn furniture_group_exit(this: GPtr<u8>) {
 /// `aPickUps` (0x9788C0..0x97D640, 0x20 bytes each) of type 12 (mine) processes the shot.
 #[hook(addr = 0x4590C0, conv = cdecl, name = "CPickups::DetonateMinesHitByGunShot",
        expect = "55 8B 6C 24 08",
-       unverified = "world5-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "a hit mine explodes (explosion list, pickup removal)")]
 pub fn detonate_mines_hit_by_gun_shot(start: GPtr<u8>, end: GPtr<u8>) {
     let mut p = 0x97_88C0usize;

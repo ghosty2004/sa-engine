@@ -71,7 +71,7 @@ fn group(this: GPtr<u8>, i: i32) -> GPtr<u8> {
 /// that side). With a NaN side no type is set.
 #[hook(addr = 0x59D190, conv = thiscall, name = "BreakObject_c::CalcGroupCenter", this = "BreakObject_c",
        expect = "83 EC 34 D9 05 60 6E 86 00",
-       unverified = "world4-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the group's render infos (heap) and stores the width into its own argument slot")]
 pub fn break_object_calc_group_center(_this: GPtr<u8>, grp: GPtr<u8>) {
     let big = f32::from_bits(0x4B18_967F);
@@ -153,7 +153,7 @@ pub fn break_object_calc_group_center(_this: GPtr<u8>, grp: GPtr<u8>) {
 /// `u * 3 + 3`, a random axis `u * 2 - 1` normalised, not stopped.
 #[hook(addr = 0x59D570, conv = thiscall, name = "BreakObject_c::SetGroupData", this = "BreakObject_c",
        expect = "83 EC 20 53 55 8B E9",
-       unverified = "world4-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x59D5CC/0x59D5FE/0x59D630 (no velocity), 0x59D693/0x59D6C9/0x59D6FF (velocity), 0x59D72D, 0x59D753/0x59D775/0x59D797")]
 pub fn break_object_set_group_data(this: GPtr<u8>, matrix: GPtr<u8>, vel: GPtr<u8>, vel_rand: f32) {
     let mut i = 0;
@@ -206,7 +206,7 @@ pub fn break_object_set_group_data(this: GPtr<u8>, matrix: GPtr<u8>, vel: GPtr<u
 /// triangle unless the vision FX are active; finally each group's texture gets a reference.
 #[hook(addr = 0x59D7F0, conv = thiscall, name = "BreakObject_c::SetBreakInfo", this = "BreakObject_c",
        expect = "8B 44 24 08 83 EC 20",
-       unverified = "world4-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "allocates the group and render-info arrays (operator new); rand at_site 0x59D89D; writes the ambient colour statics 0x8D0A04..0x8D0A0C and the textures' ref counts")]
 pub fn break_object_set_break_info(this: GPtr<u8>, info: GPtr<u8>, just_faces: i32) {
     let faces = just_faces == 1;
@@ -297,7 +297,7 @@ pub fn break_object_set_break_info(this: GPtr<u8>, info: GPtr<u8>, just_faces: i
 /// four `SmokeII3expand` puffs around it, and sparks (`|v| * 100` of them) when the object makes sparks.
 #[hook(addr = 0x59DE40, conv = thiscall, name = "BreakObject_c::DoCollisionResponse", this = "BreakObject_c",
        expect = "83 EC 58 53 55 56",
-       unverified = "world4-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x59DEAE/0x59DECD/0x59DEEC, 0x59E001, 0x59E07F/0x59E0A0/0x59E0C1/0x59E0E4 (per puff); adds particles and sparks (fx heap); stores the reflection factor and the speed into its own group-argument slot")]
 pub fn break_object_do_collision_response(this: GPtr<u8>, grp: GPtr<u8>, ts: f32, normal: GPtr<u8>, ground_z: f32) {
     let (nx, ny, nz) = (rd::<f32>(normal, 0), rd::<f32>(normal, 4), rd::<f32>(normal, 8));
@@ -387,7 +387,7 @@ pub fn break_object_do_collision_response(this: GPtr<u8>, grp: GPtr<u8>, ts: f32
 /// when not below or unordered). Taken from WRITER-WORLD-2 (batch world5-1) at integration.
 #[hook(addr = 0x59E1F0, conv = thiscall, name = "BreakObject_c::DoCollision", this = "BreakObject_c",
        expect = "8B 54 24 04 D9 42 38",
-       unverified = "world5-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn break_object_do_collision(this: GPtr<u8>, grp: GPtr<u8>, ts: f32) {
     let below = x(rd::<f32>(grp, 0x38)).fsub_m(rd::<f32>(grp, 0x5C)).fcom(x(rd::<f32>(this, 0x10)));
     if !below.test_parity(0x05) {
@@ -407,7 +407,7 @@ pub fn break_object_do_collision(this: GPtr<u8>, grp: GPtr<u8>, ts: f32) {
 /// group's would be a null pointer).
 #[hook(addr = 0x59E220, conv = thiscall, name = "BreakObject_c::Update", this = "BreakObject_c",
        expect = "55 8B EC 83 E4 F8",
-       unverified = "world4-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "CRT acos (0x822394) of the facing dot product")]
 pub fn break_object_update(this: GPtr<u8>, ts: f32) {
     if rd::<i32>(this, 4) <= 0 {
@@ -492,7 +492,7 @@ pub fn break_object_update(this: GPtr<u8>, ts: f32) {
 /// the batch is ended after the last group. With no groups nothing is begun or ended.
 #[hook(addr = 0x59E480, conv = thiscall, name = "BreakObject_c::Render", this = "BreakObject_c",
        expect = "8A 44 24 04 83 EC 2C",
-       unverified = "world4-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "Fx_c render batch (RenderBegin/AddTri/End: the fx vertex buffer)")]
 pub fn break_object_render(this: GPtr<u8>, draw_last: u8) {
     if draw_last != rd::<u8>(this, 3) {
@@ -551,7 +551,7 @@ pub fn break_object_render(this: GPtr<u8>, draw_last: u8) {
 /// a miss gives -1000 and (0, 0, 1). True.
 #[hook(addr = 0x59E750, conv = thiscall, name = "BreakObject_c::Init", this = "BreakObject_c",
        expect = "83 EC 50 53 55 56 57",
-       unverified = "world4-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the CEntity* out-parameter of ProcessVerticalLine is the original's object-argument slot (a local here)")]
 pub fn break_object_init(this: GPtr<u8>, obj: GPtr<u8>, vel: GPtr<u8>, vel_rand: f32, just_faces: i32) -> u8 {
     let rw = rd::<GPtr<u8>>(obj, 0x18);

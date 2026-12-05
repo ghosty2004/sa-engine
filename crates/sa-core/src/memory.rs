@@ -211,7 +211,7 @@ fn link_free_after(b: GPtr<u8>, after: GPtr<u8>) {
 /// absorbed; the previous block (+0xC) when set and free is unlinked and becomes the result; the result's size spans to
 /// the block after, whose previous pointer becomes the result.
 #[hook(addr = 0x72E870, conv = thiscall, name = "FUN_0072e870", expect = "8B 44 24 04 8B 08",
-       unverified = "frontier2-c10", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn heap_combine_free_blocks_port(_heap: GPtr<u8>, block: GPtr<u8>) -> GPtr<u8> {
     let mut r = block.addr() as u32;
     let mut end = r.wrapping_add(crate::field::rd32(block, 0)).wrapping_add(0x10);
@@ -239,7 +239,7 @@ pub fn heap_combine_free_blocks_port(_heap: GPtr<u8>, block: GPtr<u8>) -> GPtr<u
 /// common-size list `size / 16 - 1` (0x3C each, count +0x38 += 1, at the head) when the heap has the cache (+0x38) and
 /// its size is at most 0x400, else into the free list from +0x18 before the first block not smaller than it.
 #[hook(addr = 0x72EC80, conv = thiscall, name = "CMemoryHeap::FillInBlockData", expect = "8B 54 24 08 53 56 57",
-       unverified = "frontier2-c10", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn heap_fill_in_block_data_port(heap: GPtr<u8>, block: GPtr<u8>, next: GPtr<u8>, size: u32) {
     let b = block.addr() as u32;
     let n = next.addr() as u32;
@@ -302,7 +302,7 @@ fn hp(p: GPtr<u8>, off: isize) -> GPtr<u8> {
 /// from +0x18 up to its end +0x20: the first block of at least `size` is unlinked and `FillInBlockData(block, block +
 /// block size + 0x10, size)` splits it; returns the block + 0x10. None: NULL.
 #[hook(addr = 0x72ED80, conv = thiscall, name = "CMemoryHeap::Malloc", expect = "53 8B 5C 24 08 F6 C3 0F",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn heap_malloc_port(heap: GPtr<u8>, size: u32) -> GPtr<u8> {
     let mut n = size;
     if n & 0xF != 0 {

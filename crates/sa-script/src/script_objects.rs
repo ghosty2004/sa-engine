@@ -63,7 +63,7 @@ pub(crate) fn object_at(pool: GPtr<u8>, flags: GPtr<u8>, h: i32) -> GPtr<u8> {
 /// child count (+0x34) incremented, then `CWorld::Remove(lod)`, `lod->SetupBigBuilding()`,
 /// `CWorld::Add(lod)`.
 #[hook(addr = 0x470a20, conv = cdecl, name = "CTheScripts::ScriptConnectLodsFunction", expect = "E9 CB CF 0F 01",
-       unverified = "mvpi-script-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn script_connect_lods_function(h_object: i32, h_lod: i32) {
     let pool = ga::<GPtr<u8>>(OBJECT_POOL).read();
     let flags = at::<GPtr<u8>>(pool, 4).read();

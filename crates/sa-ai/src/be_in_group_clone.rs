@@ -14,7 +14,7 @@ use crate::bindings::task_new as task_new_c;
 /// (`CTaskComplex` base, +0x10 = this +0x10 byte, +0xC = this +0xC, +0x14 / +0x18 / +0x20 = 0, vtable
 /// 0x86E22C, +0x1C = 200, +0x24 = -1). Null when the pool is full.
 #[hook(addr = 0x636BE0, conv = thiscall, name = "CTaskComplexBeInGroup::Clone", expect = "6A FF 68 7B 0E 84 00",
-       unverified = "ai8g-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn be_in_group_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new_c(0x28);
     if t.is_null() {

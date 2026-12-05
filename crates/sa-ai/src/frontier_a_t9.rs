@@ -74,7 +74,7 @@ fn dot_zyx(a: [f32; 3], bp: GPtr<u8>) -> X87 {
 /// speed is the **ped's** speed (gta-reversed adds to the bonnet's own) `± right * 0.1 + up * 0.5`, with the original's
 /// f32 stack slots (the right x / z sums and up.z rounded, the y sum not); then `ApplyTurnForce(up * 10, forward)`.
 #[hook(addr = 0x653CF0, conv = thiscall, name = "CTaskSimpleKillPedWithCar::DamageCarBonnet", expect = "83 EC 34 56 57 8B F9",
-       unverified = "frontier2-a12", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the bonnet object comes from SpawnFlyingComponent (pool, world lists)")]
 pub fn kill_ped_with_car_damage_car_bonnet(this: GPtr<u8>, ped: GPtr<u8>) {
     let car = rd::<GPtr<u8>>(this, 8);
@@ -116,7 +116,7 @@ pub fn kill_ped_with_car_damage_car_bonnet(this: GPtr<u8>, ped: GPtr<u8>) {
 /// are the f32 `1 / mass` stack slot it was stored over (the callee reads the low byte); `f = 0` divides by zero
 /// as the original does.
 #[hook(addr = 0x6563D0, conv = thiscall, name = "FUN_006563d0", expect = "51 56 8B 71 08 6A 00 6A FF",
-       unverified = "frontier2-a12", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn kill_ped_with_car_shake_pad(this: GPtr<u8>) {
     let car = rd::<GPtr<u8>>(this, 8);
     if find_player_vehicle(-1, 0) != car {
@@ -149,7 +149,7 @@ pub fn kill_ped_with_car_shake_pad(this: GPtr<u8>) {
 /// the pad shake 0x6563D0; the ped's standing flag cleared, +0x470 bit 4 = direction 4; the car pushed with
 /// `normalise(d) * min(1, mass * 0x864F98) * -100`.
 #[hook(addr = 0x6564A0, conv = thiscall, name = "CTaskSimpleKillPedWithCar::ProcessPed", expect = "6A FF 64 A1 00 00 00 00 68 08 3A 84 00",
-       unverified = "frontier2-a12", route = "L2", hazards = "heap-writes,ax-al-return",
+       route = "L2", hazards = "heap-writes,ax-al-return",
        note = "the three events live on the Rust stack; SEH frame not modelled; EAX's upper bytes come from the last dtor")]
 pub fn kill_ped_with_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let car = rd::<GPtr<u8>>(this, 8);
@@ -277,7 +277,7 @@ pub fn kill_ped_with_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// * 0.05`, z speed -0.03, `Say(0xB1)`; when the rope is not found the abort path runs (gta-reversed keeps the
 /// sub-task). Otherwise the sub-task.
 #[hook(addr = 0x65A460, conv = thiscall, name = "CTaskComplexUseSwatRope::ControlSubTask", expect = "83 EC 18 56 8B 74 24 20 57 8B",
-       unverified = "frontier2-a12", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_swat_rope_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = || rd::<GPtr<u8>>(this, 8);
     if rd::<u8>(this, 0x14) & 1 != 0 {
@@ -356,7 +356,7 @@ fn range_at_most(this: GPtr<u8>, range: f32) -> bool {
 /// a random 0..200 picks a gang anim, a hand signal or state 0 (0x663CD9); a playing gang anim at its hit time →
 /// the car is hit (0x663ECB). Returns the sub-task (+8).
 #[hook(addr = 0x6637C0, conv = thiscall, name = "CTaskGangHassleVehicle::ControlSubTask", expect = "6A FF 64 A1 00 00 00 00 68 8E 4B 84 00",
-       unverified = "frontier2-a12", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the fight task and matrix live on the Rust stack; SEH frame not modelled; FightHitCar's int16 piece argument has stale upper bytes in the original (movzx cx)")]
 pub fn gang_hassle_vehicle_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = || rd::<GPtr<u8>>(this, 8);
@@ -678,7 +678,7 @@ const LIE_IN_BED_FINISH_CB: u32 = 0x675FC0;
 /// (`LimitRadianAngle`, the matrix's Z rotation or +0x10); the timer out → get-out; in get-in the step towards the
 /// interior info. 0.
 #[hook(addr = 0x6772E0, conv = thiscall, name = "CTaskInteriorLieInBed::ProcessPed", expect = "83 EC 18 53 55 56 8B F1 8B 46 14",
-       unverified = "frontier2-a13", route = "L2", hazards = "heap-writes,ax-al-return,stack-residue",
+       route = "L2", hazards = "heap-writes,ax-al-return,stack-residue",
        note = "the original stores floats over its own ped argument slot; AL result")]
 pub fn interior_lie_in_bed_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let anim = rd::<GPtr<u8>>(this, 0x14);
@@ -785,7 +785,7 @@ const SIT_IN_CHAIR_FINISH_CB: u32 = 0x675DD0;
 /// loop a ped not already looking (2 % per frame, `rand(0, 1000) > 980`) looks at the closest interior info of its
 /// group within 10 for 10..20 s; otherwise a running look-at is aborted (250 ms). 0.
 #[hook(addr = 0x676D30, conv = thiscall, name = "vt_870314::ProcessPed", expect = "83 EC 20 53 55 56 8B F1 8B 46 14",
-       unverified = "frontier2-a13", route = "L2", hazards = "heap-writes,ax-al-return,stack-residue",
+       route = "L2", hazards = "heap-writes,ax-al-return,stack-residue",
        note = "the original stores floats and a null info pointer over its own ped argument slot; AL result; the 0x6771B2 island compares the anim id")]
 pub fn interior_sit_in_chair_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let anim = rd::<GPtr<u8>>(this, 0x14);
@@ -891,7 +891,7 @@ pub fn interior_sit_in_chair_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `CTaskComplexUseSwatRope::CTaskComplexUseSwatRope(uint32 ropeId)` (0x659410, `ret 4`; catalogue `FUN_00659410`):
 /// `CTaskComplex` base, +0xC = the rope id, +0x10 = +0x18 = 0, +0x14 bit 0 cleared, vtable 0x86F59C.
 #[hook(addr = 0x659410, conv = thiscall, name = "FUN_00659410", expect = "56 8B F1 E8 98 0F FC FF",
-       unverified = "frontier2-a18", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_swat_rope_ctor(this: GPtr<u8>, rope: u32) -> GPtr<u8> {
     crate::bindings::task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0xC, rope);

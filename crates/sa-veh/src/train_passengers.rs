@@ -58,7 +58,7 @@ fn eligible(ped: GPtr<u8>) -> bool {
 /// nearest door's offset in carriage space moved by `-right` (`+right` on the other side), then enter it as driver
 /// (as passenger on the other side); it becomes the boarding passenger and the count goes up.
 #[hook(addr = 0x6F8170, conv = thiscall, name = "CTrain::AddNearbyPedAsRandomPassenger", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-b33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
     let player = find_player_ped(-1);
     if rd::<GPtr<u8>>(player, 0x58C) == this {

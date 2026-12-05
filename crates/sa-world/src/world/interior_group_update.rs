@@ -54,7 +54,7 @@ orig! {
 /// `ReferenceAnims` (a tail call).
 #[hook(addr = 0x5968E0, conv = thiscall, name = "InteriorGroup_c::Update", this = "InteriorGroup_c",
        expect = "56 8B F1 E8 18 E9 FF FF",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the path/ped setup creates peds and path nodes")]
 pub fn interior_group_update(this: GPtr<u8>) {
     ig_calc_is_visible(this);
@@ -78,7 +78,7 @@ pub fn interior_group_update(this: GPtr<u8>) {
 /// type 0 or 6, else 2 with a type 1, else -1; then `ReferenceAnims` (a tail call).
 #[hook(addr = 0x595320, conv = thiscall, name = "InteriorGroup_c::Setup", this = "InteriorGroup_c",
        expect = "56 6A 02 8B F1",
-       unverified = "world3-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn interior_group_setup(this: GPtr<u8>) {
     let t = if ig_contains_interior_type(this, 2) != 0 {
         0
@@ -98,7 +98,7 @@ pub fn interior_group_setup(this: GPtr<u8>) {
 /// then updates its office peds (a tail call).
 #[hook(addr = 0x596830, conv = thiscall, name = "InteriorGroup_c::UpdatePeds", this = "InteriorGroup_c",
        expect = "57 8B F9 8B 47 30",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_group_update_peds(this: GPtr<u8>) {
     if rd::<u32>(this, 0x30) == 0 || g::<u8>(0xBB_3DC2).read() == 0 {
         return;
@@ -125,7 +125,7 @@ pub fn interior_group_update_peds(this: GPtr<u8>) {
 /// interior's paths removed (`ThePaths`, id +0xC); then `DereferenceAnims` (a tail call).
 #[hook(addr = 0x595290, conv = thiscall, name = "InteriorGroup_c::Exit", this = "InteriorGroup_c",
        expect = "53 55 56 8B E9",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "removes peds (pools) and path nodes")]
 pub fn interior_group_exit(this: GPtr<u8>) {
     for k in 0..8isize {
@@ -162,7 +162,7 @@ pub fn interior_group_exit(this: GPtr<u8>) {
 /// the active byte +1 cleared in every case.
 #[hook(addr = 0x59DDD0, conv = thiscall, name = "BreakObject_c::Exit", this = "BreakObject_c",
        expect = "53 56 8B F1 8B 46 08",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "frees heap memory and RW textures")]
 pub fn break_object_exit(this: GPtr<u8>) {
     if rd::<u32>(this, 8) != 0 {
@@ -190,7 +190,7 @@ pub fn break_object_exit(this: GPtr<u8>) {
 /// interior info 8 at (x, y) and resets the counter to 1; otherwise the counter is incremented.
 #[hook(addr = 0x59A140, conv = thiscall, name = "Interior_c::Shop_AddShelfInfo", this = "Interior_c",
        expect = "51 83 3D 48 09 8D 00 01",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand site 0x59A152; AddInteriorInfo writes the interior's info list")]
 pub fn interior_shop_add_shelf_info(this: GPtr<u8>, px: i32, py: i32, dir: u32) {
     let cnt = g::<i32>(0x8D_0948);
@@ -210,7 +210,7 @@ pub fn interior_shop_add_shelf_info(this: GPtr<u8>, px: i32, py: i32, dir: u32) 
 /// registered with `atexit` (0x856160).
 #[hook(addr = 0x84A540, conv = cdecl, name = "__init_CReplay__PlayerInfo",
        expect = "B9 B0 30 A4 00",
-       unverified = "world3-2", route = "split", hazards = "none",
+       route = "split", hazards = "none",
        note = "one-time static initialiser")]
 pub fn init_replay_player_info() {
     player_info_ctor(GPtr::from_addr(0xA4_30B0));
@@ -221,7 +221,7 @@ pub fn init_replay_player_info() {
 /// registered with `atexit` (0x856490).
 #[hook(addr = 0x84E300, conv = cdecl, name = "__init_gMatrixList",
        expect = "B9 88 42 B7 00",
-       unverified = "world3-2", route = "split", hazards = "none",
+       route = "split", hazards = "none",
        note = "one-time static initialiser")]
 pub fn init_matrix_list() {
     matrix_link_list_ctor(GPtr::from_addr(0xB7_4288));
@@ -233,7 +233,7 @@ pub fn init_matrix_list() {
 /// (0x856600).
 #[hook(addr = 0x84F320, conv = cdecl, name = "__init_FurnitureManager_c__g_subGroupStore",
        expect = "68 70 0E 59 00",
-       unverified = "world3-2", route = "split", hazards = "none",
+       route = "split", hazards = "none",
        note = "one-time static initialiser")]
 pub fn init_furniture_sub_group_store() {
     eh_vector_ctor(GPtr::from_addr(0xBA_D3F8), 0x1C, 0x80, 0x0059_0E20, 0x0059_0E70);

@@ -28,7 +28,7 @@ orig! {
 }
 
 /// `RpWorldRender` (0x74F570, RW): small, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x74F570, conv = cdecl, name = "RpWorldRender", expect = "A1 24 7B C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74F570, conv = cdecl, name = "RpWorldRender", expect = "A1 24 7B C9 00", route = "L2", hazards = "none")]
 pub fn g_rp_world_render_74f570(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     let v2 = rd::<u32>(p(v1), 0);
@@ -37,7 +37,7 @@ pub fn g_rp_world_render_74f570(a0: u32) -> u32 {
 }
 
 /// `RpWorldSetSectorRenderCallBack` (0x74F730, RW): leaf, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x74F730, conv = cdecl, name = "RpWorldSetSectorRenderCallBack", expect = "8B 4C 24 08 8B 44 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x74F730, conv = cdecl, name = "RpWorldSetSectorRenderCallBack", expect = "8B 4C 24 08 8B 44 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_world_set_sector_render_call_back_74f730(a0: u32, a1: u32) -> u32 {
     if a1 != 0 {
         wr::<u32>(p(a0), 0x68, a1);
@@ -49,28 +49,28 @@ pub fn g_rp_world_set_sector_render_call_back_74f730(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpWorldGetSectorRenderCallBack` (0x74F750, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x74F750, conv = cdecl, name = "RpWorldGetSectorRenderCallBack", expect = "8B 44 24 04 8B 40 68", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74F750, conv = cdecl, name = "RpWorldGetSectorRenderCallBack", expect = "8B 44 24 04 8B 40 68", route = "L2", hazards = "none")]
 pub fn g_rp_world_get_sector_render_call_back_74f750(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x68);
     v1
 }
 
 /// `RpWorldSetStreamAlwaysCallBack` (0x74FD30, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x74FD30, conv = cdecl, name = "RpWorldSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74FD30, conv = cdecl, name = "RpWorldSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_world_set_stream_always_call_back_74fd30(a0: u32, a1: u32) -> u32 {
     let v1 = c_808920_c3(0x8D_62D0, a0, a1);
     v1
 }
 
 /// `RpWorldSetStreamRightsCallBack` (0x74FD50, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x74FD50, conv = cdecl, name = "RpWorldSetStreamRightsCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74FD50, conv = cdecl, name = "RpWorldSetStreamRightsCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_world_set_stream_rights_call_back_74fd50(a0: u32, a1: u32) -> u32 {
     let v1 = c_808950_c3(0x8D_62D0, a0, a1);
     v1
 }
 
 /// `RpWorldGetPluginOffset` (0x74FD70, RW): thunk, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x74FD70, conv = cdecl, name = "RpWorldGetPluginOffset", expect = "8B 44 24 04 50", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74FD70, conv = cdecl, name = "RpWorldGetPluginOffset", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rp_world_get_plugin_offset_74fd70(a0: u32) -> u32 {
     let v1 = c_808470_c2(0x8D_62D0, a0);
     v1
@@ -83,7 +83,7 @@ pub fn g_rp_world_validate_plugins_74fd90() -> u32 {
 }
 
 /// `RpWorldAddAtomic` (0x750F90, RW): small, cdecl, `ret`; 14 instruction(s) matched.
-#[hook(addr = 0x750F90, conv = cdecl, name = "RpWorldAddAtomic", expect = "8B 44 24 08 8B 0D A8 25 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x750F90, conv = cdecl, name = "RpWorldAddAtomic", expect = "8B 44 24 08 8B 0D A8 25 C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_world_add_atomic_750f90(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC9_25A8).read();
     let v2 = rd::<u32>(p(a1), 4);
@@ -98,7 +98,7 @@ pub fn g_rp_world_add_atomic_750f90(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpWorldSectorForAllMeshes` (0x761C60, RW): small, cdecl, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x761C60, conv = cdecl, name = "RpWorldSectorForAllMeshes", expect = "56 8B 74 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x761C60, conv = cdecl, name = "RpWorldSectorForAllMeshes", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
 pub fn g_rp_world_sector_for_all_meshes_761c60(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x78);
     if v1 == 0 {
@@ -114,21 +114,21 @@ pub fn g_rp_world_sector_for_all_meshes_761c60(a0: u32, a1: u32, a2: u32) -> u32
 }
 
 /// `RpWorldSectorSetStreamAlwaysCallBack` (0x761CF0, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x761CF0, conv = cdecl, name = "RpWorldSectorSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x761CF0, conv = cdecl, name = "RpWorldSectorSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_world_sector_set_stream_always_call_back_761cf0(a0: u32, a1: u32) -> u32 {
     let v1 = c_808920_c3(0x8D_736C, a0, a1);
     v1
 }
 
 /// `RpWorldSectorSetStreamRightsCallBack` (0x761D10, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x761D10, conv = cdecl, name = "RpWorldSectorSetStreamRightsCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x761D10, conv = cdecl, name = "RpWorldSectorSetStreamRightsCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_world_sector_set_stream_rights_call_back_761d10(a0: u32, a1: u32) -> u32 {
     let v1 = c_808950_c3(0x8D_736C, a0, a1);
     v1
 }
 
 /// `RpWorldSectorGetPluginOffset` (0x761D30, RW): thunk, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x761D30, conv = cdecl, name = "RpWorldSectorGetPluginOffset", expect = "8B 44 24 04 50", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x761D30, conv = cdecl, name = "RpWorldSectorGetPluginOffset", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rp_world_sector_get_plugin_offset_761d30(a0: u32) -> u32 {
     let v1 = c_808470_c2(0x8D_736C, a0);
     v1

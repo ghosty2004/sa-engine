@@ -37,7 +37,7 @@ fn node(car: GPtr<u8>, n: i32) -> GPtr<u8> {
 /// panel status 3 and the node hidden.
 #[hook(addr = 0x6ADF80, conv = thiscall, name = "CAutomobile::PopPanel", this = "CAutomobile",
        expect = "53 55 8B 6C 24 10",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "SpawnFlyingComponent creates an object (pool, world lists)")]
 pub fn automobile_pop_panel(this: GPtr<u8>, n: i32, panel: u32, effect: u8) {
     let dm = this.byte_add(DM);
@@ -58,7 +58,7 @@ pub fn automobile_pop_panel(this: GPtr<u8>, n: i32, panel: u32, effect: u8) {
 /// the node hidden.
 #[hook(addr = 0x6ADEF0, conv = thiscall, name = "CAutomobile::PopDoor", this = "CAutomobile",
        expect = "53 55 8B 6C 24 10",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "SpawnFlyingComponent creates an object (pool, world lists)")]
 pub fn automobile_pop_door(this: GPtr<u8>, n: i32, door: i32, effect: u8) {
     let dm = this.byte_add(DM);
@@ -99,7 +99,7 @@ fn reset_node_rotation(frame: GPtr<u8>) {
 /// shown and its rotation reset.
 #[hook(addr = 0x6A35A0, conv = thiscall, name = "CAutomobile::FixDoor", this = "CAutomobile",
        expect = "64 A1 00 00 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the node's RwFrame modelling matrix; the SEH frame is not reproduced")]
 pub fn automobile_fix_door(this: GPtr<u8>, n: i32, door: i32) {
     if rd::<u32>(rd::<GPtr<u8>>(this, 0x384), 0xCC) & 0x100 != 0 {
@@ -120,7 +120,7 @@ pub fn automobile_fix_door(this: GPtr<u8>, n: i32, door: i32) {
 /// rotation reset.
 #[hook(addr = 0x6A3670, conv = thiscall, name = "CAutomobile::FixPanel", this = "CAutomobile",
        expect = "64 A1 00 00 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the node's RwFrame modelling matrix; the SEH frame is not reproduced")]
 pub fn automobile_fix_panel(this: GPtr<u8>, n: i32, panel: u32) {
     dm_set_panel_status(this.byte_add(DM), panel, 0);
@@ -168,7 +168,7 @@ fn set_boot_angle(this: GPtr<u8>, angle_off: isize) {
 /// becomes its open angle (+0x5D0) and the node is rotated to it.
 #[hook(addr = 0x6AF910, conv = thiscall, name = "CAutomobile::PopBoot", this = "CAutomobile",
        expect = "64 A1 00 00 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the boot node's RwFrame modelling matrix; the SEH frame is not reproduced")]
 pub fn automobile_pop_boot(this: GPtr<u8>) {
     let s = dm_get_door_status(this.byte_add(DM), 1);
@@ -181,7 +181,7 @@ pub fn automobile_pop_boot(this: GPtr<u8>) {
 /// node is rotated to it.
 #[hook(addr = 0x6AFA20, conv = thiscall, name = "CAutomobile::CloseBoot", this = "CAutomobile",
        expect = "6A FF 68 08 81 84 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the boot node's RwFrame modelling matrix; the SEH frame is not reproduced")]
 pub fn automobile_close_boot(this: GPtr<u8>) {
     set_boot_angle(this, 0x5D4);
@@ -193,7 +193,7 @@ pub fn automobile_close_boot(this: GPtr<u8>) {
 /// object, else null.
 #[hook(addr = 0x6AA200, conv = thiscall, name = "CAutomobile::RemoveBonnetInPedCollision", this = "CAutomobile",
        expect = "53 56 8B F1 8B 86 88 06 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "SpawnFlyingComponent creates an object (pool, world lists)")]
 pub fn automobile_remove_bonnet_in_ped_collision(this: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0x688) == 0 {
@@ -218,7 +218,7 @@ pub fn automobile_remove_bonnet_in_ped_collision(this: GPtr<u8>) -> GPtr<u8> {
 /// to 4 (missing); +0x42A bit 0 cleared.
 #[hook(addr = 0x6CABB0, conv = thiscall, name = "CPlane::Fix", this = "CPlane",
        expect = "56 57 8B F9 8D B7 A0 05 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn plane_fix(this: GPtr<u8>) {
     let dm = this.byte_add(DM);
     dm_reset_damage_status(dm);
@@ -235,7 +235,7 @@ pub fn plane_fix(this: GPtr<u8>) {
 /// four wheels status 0.
 #[hook(addr = 0x6CE2B0, conv = thiscall, name = "CQuadBike::Fix", this = "CQuadBike",
        expect = "56 57 8B F9 8D B7 A0 05 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the atomic callback writes the RpAtomic flags")]
 pub fn quad_bike_fix(this: GPtr<u8>) {
     let dm = this.byte_add(DM);

@@ -17,7 +17,7 @@ use sa_core::field::gf;
 /// Otherwise, with the third-person mouse camera and |v| > 50: `_ftol((v - 50) * 0.5)` / `_ftol((v + 50) * 0.5)`;
 /// else 0 (the exe clears AX only).
 #[hook(addr = 0x540E80, conv = thiscall, name = "FUN_00540e80", expect = "51 0F BF 05 5C 34 B7 00",
-       unverified = "std15-input-1", route = "L2", hazards = "ax-al-return", recs = "car-enter",
+       route = "L2", hazards = "ax-al-return", recs = "car-enter",
        note = "the zero paths clear AX only (the upper EAX half is left from the previous instruction); 0 here")]
 pub fn pad_mouse_steer_540e80(pad: GPtr<u8>) -> u32 {
     let v = X87::from_i32(i32::from(GPtr::<i16>::from_addr(0xB7345C).read())).to_f32();
@@ -62,7 +62,7 @@ pub fn pad_mouse_steer_540e80(pad: GPtr<u8>) -> u32 {
 /// 32-bit EAX). Otherwise, with the third-person mouse camera and |v| > 50: `_ftol((float)(v - 50) * 0.5)` /
 /// `_ftol((float)(v + 50) * 0.5)`; else 0 (AX).
 #[hook(addr = 0x540F80, conv = thiscall, name = "FUN_00540f80", expect = "51 A0 02 34 B7 00",
-       unverified = "std15-input-1", route = "L2", hazards = "ax-al-return", recs = "car-enter",
+       route = "L2", hazards = "ax-al-return", recs = "car-enter",
        note = "the zero paths clear AX only; 0 here")]
 pub fn pad_mouse_steer_540f80(pad: GPtr<u8>) -> u32 {
     let mut v = GPtr::<i16>::from_addr(0xB7345E).read();

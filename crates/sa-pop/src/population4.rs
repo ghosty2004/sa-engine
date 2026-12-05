@@ -836,7 +836,7 @@ fn find_anim_group(name: usize) -> (i32, bool) {
 /// previous try's, or the stack residue on the first (`[entry ESP - 0x14]` / `- 0x18`, footprint snapshot).
 #[hook(addr = 0x616470, conv = cdecl, name = "CPopulation::PopulateInterior", expect = "D9 44 24 10 83 EC 24 D8",
        footprint = 0x1000,
-       unverified = "popw4-pop-1", route = "split", hazards = "heap-writes,uninit-locals,stack-residue",
+       route = "split", hazards = "heap-writes,uninit-locals,stack-residue",
        note = "on entering interiors (script / entry-exit); creates peds; type/model locals can be residue")]
 pub fn populate_interior(num_peds: i32, px: f32, py: f32, pz: f32) {
     if jnp(x(pz), x(900.0), 5) {
@@ -1032,7 +1032,7 @@ fn create_waiting_cop_cars(mut n: i32, px: f32, py: f32, pz: f32) {
 /// through a `CEventScriptCommand(3)` and `CPedIntelligence::Process`.
 #[hook(addr = 0x6133F0, conv = cdecl, name = "CPopulation::CreateWaitingCoppers", expect = "64 A1 00 00 00 00 D9 44",
        footprint = 0x1000,
-       unverified = "popw4-pop-1", route = "split", hazards = "heap-writes,x87-transcendental,stack-residue",
+       route = "split", hazards = "heap-writes,x87-transcendental,stack-residue",
        note = "script / road-block entry; creates cop peds and police cars; writes its own z argument slot")]
 pub fn create_waiting_coppers(px: f32, py: f32, pz: f32, angle: f32) {
     let za = x(pz).fadd_m(1.0).to_f32();
@@ -1173,7 +1173,7 @@ fn spawn_waiting_cop(p: &[f32; 3], px: f32, py: f32, pz: f32) {
 /// 5)`, walk speeds, the `CTaskComplexBeInCouple` pair, the wife's offset position, removal on a missing ground or
 /// a third entity, clump alphas).
 #[hook(addr = 0x613D60, conv = cdecl, name = "CPopulation::PlaceCouple", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "popw4-pop-1", route = "split", hazards = "heap-writes,x87-transcendental",
+       route = "split", hazards = "heap-writes,x87-transcendental",
        note = "script command; creates two peds and their tasks; fsqrt distance")]
 pub fn place_couple(t1: i32, m1: i32, t2: i32, m2: i32, px: f32, py: f32, pz: f32) {
     if t1 == 4 && t2 == 5 {
@@ -1202,7 +1202,7 @@ orig! {
 /// removes the ped (NULL). Then a collision of the vehicle's and the ped's col models (32 points on the stack)
 /// deletes the ped (`CWorld::Remove`, deleting destructor; NULL); else its clump alpha 0 and the ped.
 #[hook(addr = 0x612CD0, conv = cdecl, name = "CPopulation::AddDeadPedInFrontOfCar", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "popw4-pop-1", route = "split", hazards = "heap-writes,x87-transcendental",
+       route = "split", hazards = "heap-writes,x87-transcendental",
        note = "car-crash accidents (CAccidentManager); creates a dead ped; fsqrt distance")]
 pub fn add_dead_ped_in_front_of_car(pos: GPtr<f32>, vehicle: GPtr<u8>) -> GPtr<u8> {
     let cam = g::<u8>(THE_CAMERA);

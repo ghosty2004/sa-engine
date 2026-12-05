@@ -40,7 +40,7 @@ use sa_world::world::common::entity_pos as pos_of;
 /// the slot = (type, now, entity) with a reference registered, and +0xB8[type] = now (+ half the duration with +0x12C
 /// bit 3).
 #[hook(addr = 0x602590, conv = thiscall, name = "CInterestingEvents::Add", expect = "83 EC 2C 56 8B F1",
-       unverified = "writerq-ai-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        recs = "grove-walk", note = "the first test (+0x12C bit 0) is in the protection fragment 0x401F31")]
 pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
     if rd::<u8>(this, 0x12C) & 1 == 0 || entity.is_null() {

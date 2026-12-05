@@ -47,7 +47,7 @@ orig! {
 /// +0x484 = 0, +0x429 low nibble cleared, +0x5C8 = 0, the lean matrix +0x5CC = the matrix, +0x630..
 /// = 0, audio `Initialise`. Returns `this`.
 #[hook(addr = 0x6BF430, conv = thiscall, name = "CBike::Constructor", this = "CBike", expect = "6A FF E9 5E 64 D4 FF",
-       unverified = "mvpd-veh-2", route = "L2", hazards = "stack-residue,x87-transcendental,heap-writes",
+       route = "L2", hazards = "stack-residue,x87-transcendental,heap-writes",
        recs = "driving",
        note = "the original uses its modelIndex slot as the suspension loop counter (ends 0) and stores the handling id into its createdBy slot; FPTAN result stored to f32; writes the shared col model's line array (malloc)")]
 pub fn bike_constructor(this: GPtr<u8>, mi: u32, created_by: u32) -> GPtr<u8> {
@@ -214,7 +214,7 @@ pub(crate) fn magnitude(p: GPtr<u8>) -> X87 {
 /// 0x40000000 on the first setup the col spheres reaching below `0.25 - +0x790` are shrunk (radius
 /// = max(0.4, centre.z - t) for radius > 0.4) and lifted to `t + radius`.
 #[hook(addr = 0x6B89B0, conv = thiscall, name = "CBike::SetupSuspensionLines", this = "CBike", expect = "83 EC 68 53 8B D9",
-       unverified = "mvpd-veh-2", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "driving",
        note = "writes the shared col model (lines, bounding box/sphere, spheres); fsqrt results stored")]
 pub fn bike_setup_suspension_lines(this: GPtr<u8>) {

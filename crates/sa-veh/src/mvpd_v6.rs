@@ -123,7 +123,7 @@ fn hyd_toggle(this: GPtr<u8>, mi: GPtr<u8>, cd: GPtr<u8>, raise: bool, len: f32,
 /// and whether the compressions are rescaled (`(c - t) / (1 - t)` into +0x7E4..). The slot's
 /// factors are cleared at the end.
 #[hook(addr = 0x6A07A0, conv = thiscall, name = "CAutomobile::HydraulicControl", this = "CAutomobile", expect = "83 EC 60 55 8B E9",
-       unverified = "mvpd-veh-6", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "driving",
        note = "fpatan/fsin/fcos/fsqrt on the gun stick; writes the special col model's lines (heap) and the hydraulic data table 0xC1CB60")]
 pub fn automobile_hydraulic_control(this: GPtr<u8>) {

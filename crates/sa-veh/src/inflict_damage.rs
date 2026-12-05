@@ -51,7 +51,7 @@ fn player_info() -> GPtr<u8> {
 /// automobile crossing 250 gets engine status 225 and +0x928 = damager. A law enforcer hit by the player gives wanted
 /// level 1 (no drop).
 #[hook(addr = 0x6D7C90, conv = thiscall, name = "CVehicle::InflictDamage", expect = "6A FF E9 45 D0 D2 FF",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes,stack-residue,entry-protection-read",
+       route = "L2", hazards = "heap-writes,stack-residue,entry-protection-read",
        note = "rand at_site 0x6D7D68/0x6D7E3F/0x6D824B; the original reuses its damager / coords argument slots as temporaries; the SEH frame is not reproduced")]
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, intensity: f32, cx: f32, cy: f32, cz: f32) {

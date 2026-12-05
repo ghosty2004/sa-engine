@@ -13,7 +13,7 @@
 use super::*;
 
 /// `cb_RIGHTTORENDER_RpAtomic_StreamGetSize` (0x7491A0, RW): leaf, cdecl, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x7491A0, conv = cdecl, name = "cb_RIGHTTORENDER_RpAtomic_StreamGetSize", expect = "8B 44 24 04 8B 40 6C", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x7491A0, conv = cdecl, name = "cb_RIGHTTORENDER_RpAtomic_StreamGetSize", expect = "8B 44 24 04 8B 40 6C", route = "L2", hazards = "none")]
 pub fn g_cb_righttorender_rp_atomic_stream_get_size_7491a0(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x6C);
     if v1 == 0 {
@@ -29,7 +29,7 @@ pub fn g_cb_righttorender_rp_atomic_stream_get_size_7491a0(a0: u32) -> u32 {
 }
 
 /// `cb_RIGHTTORENDER_RpMaterial_StreamGetSize` (0x74D850, RW): leaf, cdecl, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x74D850, conv = cdecl, name = "cb_RIGHTTORENDER_RpMaterial_StreamGetSize", expect = "8B 44 24 04 8B 40 08", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x74D850, conv = cdecl, name = "cb_RIGHTTORENDER_RpMaterial_StreamGetSize", expect = "8B 44 24 04 8B 40 08", route = "L2", hazards = "none")]
 pub fn g_cb_righttorender_rp_material_stream_get_size_74d850(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 8);
     if v1 == 0 {
@@ -45,7 +45,7 @@ pub fn g_cb_righttorender_rp_material_stream_get_size_74d850(a0: u32) -> u32 {
 }
 
 /// `_rpMaterialSetDefaultSurfaceProperties` (0x74D870, RW): leaf, cdecl, `ret`; 14 instruction(s) matched.
-#[hook(addr = 0x74D870, conv = cdecl, name = "_rpMaterialSetDefaultSurfaceProperties", expect = "8B 44 24 04 85 C0", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x74D870, conv = cdecl, name = "_rpMaterialSetDefaultSurfaceProperties", expect = "8B 44 24 04 85 C0", route = "L2", hazards = "none")]
 pub fn g_rp_material_set_default_surface_properties_74d870(a0: u32) -> u32 {
     if a0 != 0 {
         let v1 = rd::<u32>(p(a0), 0);
@@ -64,7 +64,7 @@ pub fn g_rp_material_set_default_surface_properties_74d870(a0: u32) -> u32 {
 }
 
 /// `_rpWorldRemoveCameraCB` (0x751630, RW): leaf, cdecl, `ret`; 19 instruction(s) matched.
-#[hook(addr = 0x751630, conv = cdecl, name = "_rpWorldRemoveCameraCB", expect = "8B 44 24 04 8B 0D A4 25 C9 00", unverified = "gen2-rw-2", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x751630, conv = cdecl, name = "_rpWorldRemoveCameraCB", expect = "8B 44 24 04 8B 0D A4 25 C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_world_remove_camera_cb_751630(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC9_25A4).read();
     if v1.wrapping_add(a0) == 0 {
@@ -103,7 +103,7 @@ pub fn g_missed_by_ghidra_data_code_immediate_758240(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpMeshSetTriStripMethod` (0x75D4C0, RW): leaf, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x75D4C0, conv = cdecl, name = "RpMeshSetTriStripMethod", expect = "8B 44 24 04 85 C0", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x75D4C0, conv = cdecl, name = "RpMeshSetTriStripMethod", expect = "8B 44 24 04 85 C0", route = "L2", hazards = "none")]
 pub fn g_rp_mesh_set_tri_strip_method_75d4c0(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         g::<u32>(0x8D_6388).write(0x75_91B0);
@@ -117,7 +117,7 @@ pub fn g_rp_mesh_set_tri_strip_method_75d4c0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpMeshGetTriStripMethod` (0x75D500, RW): leaf, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x75D500, conv = cdecl, name = "RpMeshGetTriStripMethod", expect = "8B 44 24 04 85 C0", unverified = "gen2-rw-2", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x75D500, conv = cdecl, name = "RpMeshGetTriStripMethod", expect = "8B 44 24 04 85 C0", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_mesh_get_tri_strip_method_75d500(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         if a1 == 0 {
@@ -141,7 +141,7 @@ pub fn g_rp_mesh_get_tri_strip_method_75d500(a0: u32, a1: u32) -> u32 {
 }
 
 /// `cb_RIGHTTORENDER_RpWorld_StreamGetSize` (0x761DE0, RW): leaf, cdecl, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x761DE0, conv = cdecl, name = "cb_RIGHTTORENDER_RpWorld_StreamGetSize", expect = "8B 44 24 04 8B 40 6C", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x761DE0, conv = cdecl, name = "cb_RIGHTTORENDER_RpWorld_StreamGetSize", expect = "8B 44 24 04 8B 40 6C", route = "L2", hazards = "none")]
 pub fn g_cb_righttorender_rp_world_stream_get_size_761de0(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x6C);
     if v1 == 0 {
@@ -157,7 +157,7 @@ pub fn g_cb_righttorender_rp_world_stream_get_size_761de0(a0: u32) -> u32 {
 }
 
 /// `cb_RIGHTTORENDER_RpWorldSector_StreamGetSize` (0x761E80, RW): leaf, cdecl, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x761E80, conv = cdecl, name = "cb_RIGHTTORENDER_RpWorldSector_StreamGetSize", expect = "8B 44 24 04 8B 40 7C", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x761E80, conv = cdecl, name = "cb_RIGHTTORENDER_RpWorldSector_StreamGetSize", expect = "8B 44 24 04 8B 40 7C", route = "L2", hazards = "none")]
 pub fn g_cb_righttorender_rp_world_sector_stream_get_size_761e80(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x7C);
     if v1 == 0 {
@@ -173,7 +173,7 @@ pub fn g_cb_righttorender_rp_world_sector_stream_get_size_761e80(a0: u32) -> u32
 }
 
 /// `cb_HANIMPLUGIN_RwFrame_StreamGetSize` (0x7C4BF0, RW): leaf, cdecl, `ret`; 19 instruction(s) matched.
-#[hook(addr = 0x7C4BF0, conv = cdecl, name = "cb_HANIMPLUGIN_RwFrame_StreamGetSize", expect = "8B 0D C8 B8 C9 00", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x7C4BF0, conv = cdecl, name = "cb_HANIMPLUGIN_RwFrame_StreamGetSize", expect = "8B 0D C8 B8 C9 00", route = "L2", hazards = "none")]
 pub fn g_cb_hanimplugin_rw_frame_stream_get_size_7c4bf0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_B8C8).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -225,7 +225,7 @@ pub fn g_cb_skinplugin_rp_atomic_dtor_7c6aa0(a0: u32) -> u32 {
 }
 
 /// `FUN_007c89c0` (0x7C89C0, RW): leaf, cdecl, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x7C89C0, conv = cdecl, name = "FUN_007c89c0", expect = "A1 E0 78 C9 00", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x7C89C0, conv = cdecl, name = "FUN_007c89c0", expect = "A1 E0 78 C9 00", route = "L2", hazards = "none")]
 pub fn g_fun_007c89c0_7c89c0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_78E0).read();
     if v1 == 0 {
@@ -283,7 +283,7 @@ pub fn g_fun_007c8a00_7c8a00(a0: u32) -> u32 {
 }
 
 /// `_rwV3dNormalize` (0x7ED910, RW): leaf, cdecl, `ret`; 47 instruction(s) matched.
-#[hook(addr = 0x7ED910, conv = cdecl, name = "_rwV3dNormalize", expect = "8B 44 24 08 D9 40 04", unverified = "gen2-rw-2", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7ED910, conv = cdecl, name = "_rwV3dNormalize", expect = "8B 44 24 08 D9 40 04", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_v3d_normalize_7ed910(a0: u32, a1: u32) -> X87 {
     let v1 = rd::<u32>(p(a1), 4);
     let v2 = rd::<u32>(p(a1), 0);
@@ -399,7 +399,7 @@ pub fn g_rw_v3d_normalize_7ed910(a0: u32, a1: u32) -> X87 {
 }
 
 /// `RwV2dLength` (0x7EDBF0, RW): leaf, cdecl, `ret`; 31 instruction(s) matched.
-#[hook(addr = 0x7EDBF0, conv = cdecl, name = "RwV2dLength", expect = "8B 44 24 04 D9 40 04", unverified = "gen2-rw-2", route = "L2", hazards = "none")]
+#[hook(addr = 0x7EDBF0, conv = cdecl, name = "RwV2dLength", expect = "8B 44 24 04 D9 40 04", route = "L2", hazards = "none")]
 pub fn g_rw_v2d_length_7edbf0(a0: u32) -> X87 {
     let v1 = rd::<u32>(p(a0), 4);
     let v2 = rd::<u32>(p(a0), 0);
@@ -435,7 +435,7 @@ pub fn g_rw_v2d_length_7edbf0(a0: u32) -> X87 {
 }
 
 /// `_rwPluginRegistrySetStaticPluginsSize` (0x808430, RW): leaf, cdecl, `ret`; 23 instruction(s) matched.
-#[hook(addr = 0x808430, conv = cdecl, name = "_rwPluginRegistrySetStaticPluginsSize", expect = "8B 44 24 04 8B 08", unverified = "gen2-rw-2", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x808430, conv = cdecl, name = "_rwPluginRegistrySetStaticPluginsSize", expect = "8B 44 24 04 8B 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_plugin_registry_set_static_plugins_size_808430(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0);
     let v2 = rd::<u32>(p(a0), 4);
@@ -461,7 +461,7 @@ pub fn g_rw_plugin_registry_set_static_plugins_size_808430(a0: u32, a1: u32) -> 
 }
 
 /// `(missed by ghidra: cat7-call)` (0x809C70, RW): leaf, cdecl, `ret`; 53 instruction(s) matched.
-#[hook(addr = 0x809C70, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 54 24 08 56", unverified = "gen2-rw-2", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x809C70, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 54 24 08 56", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_cat7_call_809c70(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 0);
     if (v1.wrapping_sub(a2) as u32) >= (0x100 as u32) {
@@ -530,7 +530,7 @@ pub fn g_cb_materialeffectsplugin_rp_atomic_copy_811a40(a0: u32, a1: u32) -> u32
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpWorldSector_Copy` (0x811B40, RW): leaf, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x811B40, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpWorldSector_Copy", expect = "8B 0D 88 AB C9 00", unverified = "gen2-rw-2", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x811B40, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpWorldSector_Copy", expect = "8B 0D 88 AB C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_cb_materialeffectsplugin_rp_world_sector_copy_811b40(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC9_AB88).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a1)), 0);

@@ -73,7 +73,7 @@ fn mud_drag(this: GPtr<u8>) {
 /// `h * -(F * timestep * mass)` and flag 8 in `flags`. Otherwise on surface 178 the mud drag.
 #[hook(addr = 0x6A4AF0, conv = thiscall, name = "CAutomobile::DoSoftGroundResistance", this = "CAutomobile",
        expect = "83 EC 28 56 8B F1",
-       unverified = "veh3-3", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        recs = "driving", note = "fsqrt; the mud path keeps its factor in the argument slot")]
 pub fn automobile_do_soft_ground_resistance(this: GPtr<u8>, flags: GPtr<u32>) {
     if !any_wheel(this, 0x7D4, 0x747, is_sand) {
@@ -150,7 +150,7 @@ fn bike_mud(this: GPtr<u8>) {
 /// the argument slot). Otherwise on surface 178 the mud drag.
 #[hook(addr = 0x6B6D40, conv = thiscall, name = "CBike::DoSoftGroundResistance", this = "CBike",
        expect = "83 EC 18 56 8B F1",
-       unverified = "veh3-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        recs = "driving", note = "the factor is kept in the argument slot")]
 pub fn bike_do_soft_ground_resistance(this: GPtr<u8>, flags: GPtr<u32>) {
     if !any_wheel(this, 0x710, 0x683, is_sand) {

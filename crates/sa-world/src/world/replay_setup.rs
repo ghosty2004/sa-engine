@@ -62,7 +62,7 @@ pub fn pool_slot(pool_cell: usize, stride: u32, slot: i32) -> GPtr<u8> {
 /// `CReplay::IsThisPedUsedInRecording(int32 index)` (stub 0x45DDE0 → 0x1565580, cdecl, AL): a ped header packet
 /// (type 3) whose pool byte (+1, unsigned) equals `index`.
 #[hook(addr = 0x45DDE0, conv = cdecl, name = "CReplay::IsThisPedUsedInRecording", expect = "E9 9B 77 10 01",
-       unverified = "frontier2-b30", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn is_this_ped_used_in_recording(index: i32) -> u8 {
     u8::from(scan_replay_packets(|p, ty| ty == 3 && i32::from(rd::<u8>(p, 1)) == index))
 }
@@ -71,7 +71,7 @@ pub fn is_this_ped_used_in_recording(index: i32) -> u8 {
 /// takes the pool byte (+1, unsigned) of types 1, 2 and 15..18 (the vehicle packets), and for a ped update (type 4)
 /// its vehicle byte (+3) minus 1 when non-zero.
 #[hook(addr = 0x45DE40, conv = cdecl, name = "CReplay::IsThisVehicleUsedInRecording", expect = "53 55 56 57 8B 7C 24 14",
-       unverified = "frontier2-b30", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn is_this_vehicle_used_in_recording(index: i32) -> u8 {
     u8::from(scan_replay_packets(|p, ty| match ty {
         1 | 2 | 15..=18 => i32::from(rd::<u8>(p, 1)) == index,
@@ -86,7 +86,7 @@ pub fn is_this_vehicle_used_in_recording(index: i32) -> u8 {
 /// `CReplay::FindFirstFocusCoordinate(CVector& out)` (stub 0x45D6C0 → 0x156F180, cdecl): `out = (0, 0, 0)`, then the
 /// first general packet's (type 5) focus position (+0x4C).
 #[hook(addr = 0x45D6C0, conv = cdecl, name = "CReplay::FindFirstFocusCoordinate", expect = "E9 BB 1A 11 01",
-       unverified = "frontier2-b30", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn find_first_focus_coordinate(out: GPtr<u8>) {
     for o in [0, 4, 8] {
         wr::<u32>(out, o, 0);
@@ -139,7 +139,7 @@ fn init_conversion_table(pool: usize, table: usize, n: u32, stride: u32, used: f
 /// `CReplay::InitialisePedPoolConversionTable()` (stub 0x45EF20 → 0x156B3A0, cdecl): [`init_conversion_table`] over
 /// the ped pool's 140 slots (stride 0x7C4) with [`is_this_ped_used_in_recording`].
 #[hook(addr = 0x45EF20, conv = cdecl, name = "CReplay::InitialisePedPoolConversionTable", expect = "E9 7B C4 10 01",
-       unverified = "frontier2-b30", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn initialise_ped_pool_conversion_table() {
     init_conversion_table(PED_POOL, PED_POOL_CONVERSION, 0x8C, 0x7C4, is_this_ped_used_in_recording, false);
 }
@@ -147,7 +147,7 @@ pub fn initialise_ped_pool_conversion_table() {
 /// `CReplay::InitialiseVehiclePoolConversionTable()` (0x45EFA0, cdecl): [`init_conversion_table`] over the vehicle
 /// pool's 110 slots (stride 0xA18) with [`is_this_vehicle_used_in_recording`].
 #[hook(addr = 0x45EFA0, conv = cdecl, name = "CReplay::InitialiseVehiclePoolConversionTable", expect = "51 53 55 8B 2D 94 44 B7 00",
-       unverified = "frontier2-b30", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn initialise_vehicle_pool_conversion_table() {
     init_conversion_table(VEHICLE_POOL, VEHICLE_POOL_CONVERSION, 0x6E, 0xA18, is_this_vehicle_used_in_recording, true);
 }
@@ -155,7 +155,7 @@ pub fn initialise_vehicle_pool_conversion_table() {
 /// `CReplay::InitialisePoolConversionTables()` (0x45F370, cdecl): the ped table, then the vehicle table (gta-reversed
 /// has them the other way round).
 #[hook(addr = 0x45F370, conv = cdecl, name = "CReplay::InitialisePoolConversionTables", expect = "E8 AB FB FF FF",
-       unverified = "frontier2-b30", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn initialise_pool_conversion_tables() {
     initialise_ped_pool_conversion_table();
     initialise_vehicle_pool_conversion_table();
@@ -180,7 +180,7 @@ fn for_each_live_desc(pool: usize, stride: u32, mut f: impl FnMut(GPtr<u8>)) {
 /// `CWorld::Remove`d, then every live ped removed and its real-time shadow (+0x134) returned to
 /// `g_realTimeShadowMan` (0xC40350).
 #[hook(addr = 0x45D390, conv = cdecl, name = "CReplay::EmptyPedsAndVehiclePools_NoDestructors", expect = "53 55 8B 2D 90 44 B7 00",
-       unverified = "frontier2-b30", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn empty_peds_and_vehicle_pools_no_destructors() {
     use crate::bindings::world_remove;
     use crate::physical::base::return_real_time_shadow;
@@ -197,7 +197,7 @@ pub fn empty_peds_and_vehicle_pools_no_destructors() {
 /// `CSpecialFX::ReplayStarted()` (0x721D30, cdecl): when `bSnapShotActive` (0xC7C714) is set it is cleared and
 /// `CTimer::ms_fTimeScale` (0xB7CB64) goes back to 1.0.
 #[hook(addr = 0x721D30, conv = cdecl, name = "CSpecialFX::ReplayStarted", expect = "A0 14 C7 C7 00",
-       unverified = "frontier2-b30", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn special_fx_replay_started() {
     if g::<u8>(0xC7_C714).read() != 0 {
         g::<u8>(0xC7_C714).write(0);

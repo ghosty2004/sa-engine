@@ -78,7 +78,7 @@ fn upgrade_atomic_rendering(atomic: GPtr<u8>, mi: GPtr<u8>, flag_alpha: bool) {
 /// (damaged) or 1, the render callback by alpha (no 0x40 flag), `FUN_004c88f0(atomic, 0)`; 0xA9B0B0 cleared. Returns
 /// the atomic.
 #[hook(addr = 0x6D3700, conv = thiscall, name = "CVehicle::CreateReplacementAtomic", expect = "8A 44 24 10 53 55",
-       this = "CVehicle", unverified = "frontier2-b28", route = "L2", hazards = "heap-writes,stack-residue",
+       this = "CVehicle", route = "L2", hazards = "heap-writes,stack-residue",
        note = "the alpha flag lives in the low byte of the caller's model-info argument slot")]
 pub fn vehicle_create_replacement_atomic(this: GPtr<u8>, mi: GPtr<u8>, frame: GPtr<u8>, id: u32, damaged: u32, wheel: u32) -> GPtr<u8> {
     let damaged = damaged as u8 != 0;
@@ -125,7 +125,7 @@ pub fn vehicle_create_replacement_atomic(this: GPtr<u8>, mi: GPtr<u8>, frame: GP
 /// damaged version (`CreateReplacementAtomic(.., true, false)`) and, with a frame, hides it
 /// (`SetVehicleAtomicVisibilityCB` 0x6D2690 / 0x6D26D0, 1).
 #[hook(addr = 0x6D3830, conv = thiscall, name = "CVehicle::AddReplacementUpgrade", expect = "83 EC 0C 8B 44 24 14",
-       this = "CVehicle", unverified = "frontier2-b28", route = "L2", hazards = "heap-writes,stack-residue",
+       this = "CVehicle", route = "L2", hazards = "heap-writes,stack-residue",
        note = "the alpha flag lives in the low byte of the caller's modelIndex argument slot")]
 pub fn vehicle_add_replacement_upgrade(this: GPtr<u8>, model: i32, node: u32) {
     let frame = get_frame_from_id(rd(this, 0x18), node as i32);
@@ -173,7 +173,7 @@ pub fn vehicle_add_replacement_upgrade(this: GPtr<u8>, model: i32, node: u32) {
 /// caller's model-info argument slot) render callback 0x733F80 and flag 0x40, else 0x733240; `FUN_004c88f0(atomic,
 /// 0)`; 0xA9B0B0 cleared. Returns the atomic.
 #[hook(addr = 0x6D3510, conv = thiscall, name = "CVehicle::CreateUpgradeAtomic", expect = "83 EC 08 8A 44 24 18",
-       this = "CVehicle", unverified = "frontier2-b6", route = "L2", hazards = "heap-writes,stack-residue",
+       this = "CVehicle", route = "L2", hazards = "heap-writes,stack-residue",
        note = "the alpha flag lives in the low byte of the caller's model-info argument slot")]
 pub fn vehicle_create_upgrade_atomic(this: GPtr<u8>, mi: GPtr<u8>, desc: GPtr<u8>, parent: GPtr<u8>, damaged: u32) -> GPtr<u8> {
     if damaged as u8 != 0 {
@@ -207,7 +207,7 @@ pub fn vehicle_create_upgrade_atomic(this: GPtr<u8>, mi: GPtr<u8>, desc: GPtr<u8
 /// (`SetVehicleAtomicVisibilityCB` 0x6D2690 / 0x6D26D0, 1); `SetupClumpAfterVehicleUpgrade(clump, +0x24, +0x31)` of the
 /// vehicle's model info. The parent frame is kept in the caller's `modelIndex` argument slot (not modelled).
 #[hook(addr = 0x6DFA20, conv = thiscall, name = "CVehicle::AddUpgrade", expect = "51 53 8B 5C 24 10",
-       this = "CVehicle", unverified = "frontier2-b6", route = "L2", hazards = "heap-writes",
+       this = "CVehicle", route = "L2", hazards = "heap-writes",
        note = "the parent frame is kept in the caller's modelIndex argument slot")]
 pub fn vehicle_add_upgrade(this: GPtr<u8>, model: i32, index: i32) {
     let vmi = model_info(i32::from(rd::<i16>(this, 0x22)));
@@ -247,7 +247,7 @@ pub fn vehicle_add_upgrade(this: GPtr<u8>, model: i32, index: i32) {
 /// the bytes do): `ApplyMoveForce(mass (+0x8C) * [0x858FCC] * (0, 0, 1))`, then `ApplyTurnForce(up * (turn mass (+0x90)
 /// * [0x858C58]), forward * 1.0)` (the vector products through `operator*(float, const CVector&)` 0x40FE90).
 #[hook(addr = 0x6A3A60, conv = thiscall, name = "CAutomobile::BoostJumpControl", expect = "83 EC 24 53 56 8B F1",
-       this = "CAutomobile", unverified = "frontier2-b6", route = "L2", hazards = "none")]
+       this = "CAutomobile", route = "L2", hazards = "none")]
 pub fn automobile_boost_jump_control(this: GPtr<u8>) {
     let driver = rd::<GPtr<u8>>(this, 0x460);
     if driver.is_null() || ped_is_player(driver) == 0 {
@@ -289,7 +289,7 @@ pub fn automobile_boost_jump_control(this: GPtr<u8>) {
 /// car (`AddPedInCar(this, !direction, type, 0, 0, 0)`); it gets +0x478 |= 0x40000, the count nibble decremented, the
 /// reference (`RegisterReference`) and a `CTaskComplexLeaveCarAndWander(this, 0, 0, 1)` as its primary task (slot 3).
 #[hook(addr = 0x6F6850, conv = thiscall, name = "CTrain::RemoveRandomPassenger", expect = "6A FF 68 1B 8B 84 00",
-       this = "CTrain", unverified = "frontier2-b6", route = "L2", hazards = "heap-writes", note = "rand site 0x6F6969")]
+       this = "CTrain", route = "L2", hazards = "heap-writes", note = "rand site 0x6F6969")]
 pub fn train_remove_random_passenger(this: GPtr<u8>) {
     if g::<u8>(0xA4_3088).read() == 1 {
         return;
@@ -378,7 +378,7 @@ fn copy_heading(this: GPtr<u8>, tractor: GPtr<u8>) {
 /// asked (false when either fails); the position becomes `bar - (hitch - pos)` (`operator-=` 0x406D70) and the car is
 /// placed on the road. True.
 #[hook(addr = 0x6B4410, conv = thiscall, name = "CAutomobile::SetTowLink", expect = "83 EC 24 53 8B 5C 24 2C",
-       this = "CAutomobile", unverified = "frontier2-b6", route = "L2", hazards = "heap-writes,x87-transcendental",
+       this = "CAutomobile", route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "FPATAN heading kept in the caller's placeOnRoad argument slot")]
 pub fn automobile_set_tow_link(this: GPtr<u8>, tractor: GPtr<u8>, place: u32) -> u8 {
     if tractor.is_null() || !rd::<GPtr<u8>>(this, 0x4C4).is_null() {
@@ -424,7 +424,7 @@ pub fn automobile_set_tow_link(this: GPtr<u8>, tractor: GPtr<u8>, place: u32) ->
 /// pos)` (inline x87), the move speed (+0x44) copied from the tractor, placed on the road. Then the tractor's audio
 /// (+0x138) gets event 0x71; true.
 #[hook(addr = 0x6CFDF0, conv = thiscall, name = "CTrailer::SetTowLink", expect = "83 EC 24 56 57 8B 7C 24 30",
-       this = "CTrailer", unverified = "frontier2-b6", route = "L2", hazards = "heap-writes,x87-transcendental",
+       this = "CTrailer", route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "FPATAN heading kept in the caller's placeOnRoad argument slot")]
 pub fn trailer_set_tow_link(this: GPtr<u8>, tractor: GPtr<u8>, place: u32) -> u8 {
     if tractor.is_null() || !matches!(rd::<u8>(this, 0x36) >> 3, 3 | 0xA | 4) {

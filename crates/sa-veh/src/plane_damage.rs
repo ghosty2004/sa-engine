@@ -61,7 +61,7 @@ use sa_core::field::ptr_of as buf;
 /// overwritten with.
 #[hook(addr = 0x6CC4B0, conv = thiscall, name = "CPlane::VehicleDamage", this = "CPlane",
        expect = "83 EC 48 A1 E4 33 8D 00",
-       unverified = "veh4-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x6CC85A/0x6CC86D (node 16); may blow the plane up, damages components, starts a smoke FxSystem; the original keeps several values in its argument slots")]
 #[allow(clippy::too_many_arguments)]
 pub fn plane_vehicle_damage(this: GPtr<u8>, intensity: f32, comp: u32, damager: u32, coors: u32, dir: u32, weapon: u32) {

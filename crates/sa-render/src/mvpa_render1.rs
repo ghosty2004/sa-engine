@@ -404,7 +404,7 @@ pub fn ropes_init() {
 /// 0 of +0x1C and `m_nFlagsCounter? (+0x326) = 60`; then a holder (+0x314) is removed from the world,
 /// deleted through its vtable (scalar deleting destructor, flag 1) and +0x314 = NULL.
 #[hook(addr = 0x556780, conv = thiscall, name = "CRope::Remove", expect = "56 8B F1 8B 86 18 03 00 00",
-       unverified = "mvpa-render-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes the rope's entity (heap)")]
 pub fn rope_remove(this: GPtr<u8>) {
     let att = rd::<GPtr<u8>>(this, 0x318);
@@ -433,7 +433,7 @@ pub fn rope_remove(this: GPtr<u8>) {
 /// whose `m_bExists (+0x325)` is set. The entry runs through the protection chunk 0x409AA0 (ESI =
 /// 0xB768B8).
 #[hook(addr = 0x556B10, conv = cdecl, name = "CRopes::Shutdown", expect = "56 E9 8A 2F EB FF",
-       unverified = "mvpa-render-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "CRope::Remove deletes rope entities")]
 pub fn ropes_shutdown() {
     let mut a = 0xB768B8usize;
@@ -519,7 +519,7 @@ pub fn skidmarks_clear() {
 /// `RwTextureDestroy`) and the two rasters (0xC7C71C, 0xC7C720, `RwRasterDestroy`) are destroyed when
 /// set and cleared; 0xC7C724 and 0xC7C618 = 0.
 #[hook(addr = 0x723390, conv = cdecl, name = "CSpecialFX::Shutdown", expect = "56 E8 7A F3 FF FF",
-       unverified = "mvpa-render-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "destroys a texture and two rasters (one-time)")]
 pub fn special_fx_shutdown() {
     markers_shutdown();
@@ -576,7 +576,7 @@ pub fn proc_object_man_init(this: GPtr<u8>) -> u8 {
 /// `m_numSurfaceInfos (+4, re-read per iteration, signed)` infos (0x48 bytes at +8), then (tail call)
 /// `List_c::RemoveAll()` of the unused list (+0x4C08).
 #[hook(addr = 0x5A3EE0, conv = thiscall, name = "ProcObjectMan_c::Exit", expect = "53 8B D9 8B 43 04",
-       unverified = "mvpa-render-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes procedural objects")]
 pub fn proc_object_man_exit(this: GPtr<u8>) {
     let mut i = 0;
@@ -684,7 +684,7 @@ pub fn proc_surface_info_exit(this: GPtr<u8>) {
 /// `FxManager_c::DestroyAllFxSystems()` (0x4A98B0, thiscall): `DestroyFxSystem` for every system of the
 /// active list (head +0xC, next at +4 read before the call).
 #[hook(addr = 0x4A98B0, conv = thiscall, name = "FxManager_c::DestroyAllFxSystems", expect = "57 8B F9 8B 47 0C",
-       unverified = "mvpa-render-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "frees FX systems")]
 pub fn fx_manager_destroy_all_fx_systems(this: GPtr<u8>) {
     let mut p = rd::<GPtr<u8>>(this, 0xC);
@@ -699,7 +699,7 @@ pub fn fx_manager_destroy_all_fx_systems(this: GPtr<u8>) {
 /// shadows (+4) is destroyed (`~CRealTimeShadow` + `free`) when set and its slot cleared; the two shadow
 /// cameras (+0x44, +0x4C) `Destroy()`; +0 = 0.
 #[hook(addr = 0x706A60, conv = thiscall, name = "CRealTimeShadowManager::Exit", expect = "55 8B E9 80 7D 00 00",
-       unverified = "mvpa-render-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "frees the shadows and destroys rasters (one-time)")]
 pub fn real_time_shadow_manager_exit(this: GPtr<u8>) {
     if rd::<u8>(this, 0) == 0 {

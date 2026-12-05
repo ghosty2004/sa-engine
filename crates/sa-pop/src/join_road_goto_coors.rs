@@ -81,7 +81,7 @@ fn remove_bad_start_node(this: GPtr<u8>, px: f32, py: f32, nodes: GPtr<u32>, cou
 /// `RemoveOnePathNode`, `FindLinksToGoWithTheseNodes`, +0x3B7 = +0x3B8 = 0, false. Else `JoinCarWithRoadSystem`,
 /// count 0, true.
 #[hook(addr = 0x42F870, conv = cdecl, name = "CCarCtrl::JoinCarWithRoadSystemGotoCoors", expect = "E9 2B AC 13 01",
-       unverified = "intro3-5", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "RemoveBadStartNode (0x44E4F0, not catalogued) is ported inline; its this comes from the no-CD VM (evaluated: 0x96F050)")]
 pub fn join_car_with_road_system_goto_coors(veh: GPtr<u8>, coors: GPtr<u32>, _unused: u32, for_boats: u32) -> u8 {
     for i in 0..3 {

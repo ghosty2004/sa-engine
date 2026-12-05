@@ -153,7 +153,7 @@ pub fn is_room_for_ped_to_leave_car(_t: Train, _door: u32, _offset: GPtr<u8>) ->
 /// +4` with the saved x / z; other models rotate about the door axis (+0xA, unchecked: the original indexes its
 /// stack, where the matrix follows the rotation vector) and add the saved position. `UpdateRW`.
 #[hook(addr = 0x6F6370, conv = thiscall, name = "CTrain::OpenDoor", expect = "64 A1 00 00 00 00 6A FF 68 F8 8A 84 00",
-       this = "CTrain", unverified = "frontier2-b21", route = "L2", hazards = "heap-writes",
+       this = "CTrain", route = "L2", hazards = "heap-writes",
        note = "writes the door frame's RwMatrix; the SEH frame is not reproduced")]
 pub fn train_open_door(t: Train, ped: GPtr<u8>, _node: i32, door: u32, ratio: f32, _play_sound: u32) {
     use crate::automobile2::{

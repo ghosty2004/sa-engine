@@ -50,7 +50,7 @@ pub fn release_scratch_pad_port() {}
 /// (`SetColModel(cm, true)`) whose +0x13 gets bit 3. Returns the stream. (The original's SEH frame only
 /// guards the constructor.)
 #[hook(addr = 0x41B1D0, conv = cdecl, name = "cb_RSCOLLISION_RpClump_StreamRead", expect = "64 A1 00 00 00 00 6A FF 68 3B 72 83 00",
-       unverified = "std6-render-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn collision_clump_stream_read(s: GPtr<u8>, len: u32, _clump: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     lock_scratch_pad();
     let buf = GPtr::<u8>::from_addr(COL_BUFFER);

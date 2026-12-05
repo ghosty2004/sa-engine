@@ -215,7 +215,7 @@ pub fn set_player_has_bought(key: u32) {
 /// "end" lowers the depth; below 0 → AL = 0. End of file → EAX = 0. The "end" exit leaves the
 /// `strncmp` result in EAX's upper bytes (reproduced).
 #[hook(addr = 0x49ae70, conv = cdecl, name = "CShopping::FindSection", expect = "E9 6B AB 0C 01",
-       unverified = "mvpj-world-1", route = "split", hazards = "ax-al-return", recs = "grove-walk",
+       route = "split", hazards = "ax-al-return", recs = "grove-walk",
        note = "reads the shop data file (file position effects)")]
 pub fn find_section(file: GPtr<u8>, name: GPtr<u8>) -> u32 {
     let mut depth: i32 = 0;
@@ -249,7 +249,7 @@ pub fn find_section(file: GPtr<u8>, name: GPtr<u8>) -> u32 {
 /// the file → NULL. D is pushed by a no-CD VM call (0xCB73E0, descriptor 0x1560034, not evaluated); it
 /// is taken to be `" \t"` (0x85A510), the delimiter of the second call and of `FindSection`.
 #[hook(addr = 0x49af10, conv = cdecl, name = "CShopping::GetNextSection", expect = "E9 0B 0A 0D 01",
-       unverified = "mvpj-world-1", route = "split", hazards = "none", recs = "grove-walk",
+       route = "split", hazards = "none", recs = "grove-walk",
        note = "the first strtok delimiter comes from the no-CD VM 0xCB73E0 (assumed 0x85A510)")]
 pub fn get_next_section(file: GPtr<u8>) -> GPtr<u8> {
     let mut line = load_line(file);
@@ -280,7 +280,7 @@ pub fn get_next_section(file: GPtr<u8>) -> GPtr<u8> {
 /// for 9); tokens a, b, c, d: `ms_statModifiers[n]` = { `GetChangingStatIndex(a)`, `atol(b)`,
 /// `GetChangingStatIndex(c)`, `atol(d)` } as bytes; n += 1. Closes the file.
 #[hook(addr = 0x49b6a0, conv = cdecl, name = "CShopping::LoadStats", expect = "83 EC 10 53 57",
-       unverified = "mvpj-world-1", route = "split", hazards = "uninit-locals", recs = "grove-walk",
+       route = "split", hazards = "uninit-locals", recs = "grove-walk",
        note = "file I/O; one-time loader")]
 pub fn load_stats() {
     let f = open_file(g::<u8>(STR_SHOPPING_DAT), g::<u8>(STR_MODE_R));
@@ -381,7 +381,7 @@ use sa_core::bindings::{crt_strncpy, streaming_request_model, timer_resume, time
 /// jump, `[0x1560480] - [0x4D9E12] - 1` = 0x743D10); 2 the section itself; else the model index of
 /// `CModelInfo::GetModelInfo(name, &slot)` with the section slot preset to -1.
 #[hook(addr = 0x49AB30, conv = cdecl, name = "CShopping::GetKey", expect = "E9 DB 6E 0C 01",
-       unverified = "frontier2-a27", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn get_key(name: GPtr<u8>, section: i32) -> u32 {
     match section {
         4..=6 => get_uppercase_key(name),
@@ -402,7 +402,7 @@ pub fn get_key(name: GPtr<u8>, section: i32) -> u32 {
 /// Without the flag a 0x4400 kind is valid when +0x1D3 is clear and (+0x1BE != 1 or +0x42E bit 0x10); any other kind
 /// by the upgrade list.
 #[hook(addr = 0x49B010, conv = cdecl, name = "IsValidModForVehicle", expect = "E9 BB E1 0C 01",
-       unverified = "frontier2-a27", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn is_valid_mod_for_vehicle(key: u32, veh: GPtr<u8>) -> u8 {
     let mi = |i: i32| g::<GPtr<u8>>(MODEL_INFOS).wrapping_index(i).read();
     let vmi = mi(i32::from(rd::<i16>(veh, 0x22)));
@@ -449,7 +449,7 @@ pub fn is_valid_mod_for_vehicle(key: u32, veh: GPtr<u8>) -> u8 {
 /// at the first); comment lines do not count (gta-reversed counts them). Then the section's animation block
 /// requested (flags 0x1A) and loaded, and `CTimer::Resume` (tail call).
 #[hook(addr = 0x49B8D0, conv = cdecl, name = "CShopping::LoadPrices", expect = "56 57 8B 7C 24 0C 57",
-       unverified = "frontier2-a27", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "file I/O (shopping.dat), streams the section's animation block")]
 pub fn load_prices(name: GPtr<u8>) {
     let sec = get_price_section_from_name(name);
@@ -541,7 +541,7 @@ fn bytes_eq5(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 /// (`LoadPrices` of the token copied to a local), an `item` line adds `GetKey(token, section)` unless the section is
 /// car mods (1) and `IsValidModForVehicle(key, FindPlayerVehicle(-1, false))` fails; then `CTimer::Resume`.
 #[hook(addr = 0x49BBE0, conv = cdecl, name = "CShopping::LoadShop", expect = "83 EC 20 56 8B 74 24 28",
-       unverified = "frontier2-a27", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "file I/O (shopping.dat); the bought path leaves CTimer suspended (original)")]
 pub fn load_shop(name: GPtr<u8>) {
     let shop = g::<u8>(SHOP_LOADED_NAME);
@@ -627,7 +627,7 @@ fn stat_modifier(index: i32, k: isize) -> i32 {
 /// `CShopping::UpdateStats(int32 index, bool increment)` (stub 0x49BEF0 -> 0x156B6F0, cdecl): both stat modifiers of
 /// the item through `IncrementStat`, their changes negated when `increment` is false.
 #[hook(addr = 0x49BEF0, conv = cdecl, name = "CShopping::UpdateStats", expect = "E9 FB F7 0C 01",
-       unverified = "frontier2-a28", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn update_stats(index: i32, increment: u8) {
     let change = |k| if increment != 0 { stat_modifier(index, k) } else { stat_modifier(index, k).wrapping_neg() };
     super::misc2::shopping_increment_stat(stat_modifier(index, 0), change(1));
@@ -641,7 +641,7 @@ pub fn update_stats(index: i32, increment: u8) {
 /// tyres 0, 2, 1, 3 in that order; gta-reversed fixes 0, 1, 2, 3), 12 / 13 the front / rear bumper panel, 16 / 17
 /// the bonnet / boot door. Both model infos are read before the upgrade is added.
 #[hook(addr = 0x49B0E0, conv = reg("args = edi"), name = "FUN_0049b0e0", expect = "53 55 56 6A 00 6A FF",
-       unverified = "frontier2-a28", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "adds the upgrade's RW clump to the vehicle")]
 pub fn buy_car_mod(key: u32) {
     let veh = find_player_vehicle(-1, 0);
@@ -685,7 +685,7 @@ pub fn buy_car_mod(key: u32) {
 /// ped's armour to the player's maximum, any other weapon is given with the item's ammo and made current through its
 /// slot. `extraInfo` is not read.
 #[hook(addr = 0x49BF70, conv = cdecl, name = "CShopping::Buy", expect = "8B 15 CC A7 A9 00 83 EC 08",
-       unverified = "frontier2-a28", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "clothes / weapons / vehicle upgrades of the player")]
 pub fn buy(key: u32, _extra_info: i32) {
     let it = find_item_index(key);

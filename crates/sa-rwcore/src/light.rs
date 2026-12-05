@@ -133,7 +133,7 @@ pub fn rp_light_set_color(l: GPtr<u8>, c: GPtr<u8>) -> GPtr<u8> {
 /// left full width in ST0 ([`crate::rt_quat::acosf_inline`]; its constants 0 / pi / pi/2 from
 /// 0x858B50 / 0x858CB8 / 0x858FE4 here).
 #[hook(addr = 0x751AE0, conv = cdecl, name = "RpLightGetConeAngle", expect = "51 8B 44 24 08 D9 40 28",
-       unverified = "frontier2-c14", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_light_get_cone_angle(l: GPtr<u8>) -> X87 {
     crate::rt_quat::acosf_inline(x(rd::<f32>(l, 0x28)).fchs().to_f32())
 }

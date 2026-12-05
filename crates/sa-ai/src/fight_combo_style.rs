@@ -47,7 +47,7 @@ pub(crate) fn block_index(b: GPtr<u8>) -> i32 {
 /// `AddAnimBlockRef`, +0xA = 1, the style; not loaded → `CStreaming::RequestModel(block + 0x63E7, 8)`, a +0x26
 /// command in 11..14 reset to 11, and 4.
 #[hook(addr = 0x61C7F0, conv = thiscall, name = "FUN_0061c7f0", expect = "53 8A 5C 24 0C 84 DB 57",
-       unverified = "std8-ai-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk",
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk",
        note = "AL result; the original leaves EAX's upper bytes from the weapon-info pointer or the callee")]
 pub fn fight_choose_combo_style(this: GPtr<u8>, ped: GPtr<u8>, command: u32) -> u8 {
     let cmd = command as u8 as i8;

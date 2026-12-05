@@ -19,7 +19,7 @@ use crate::bindings::are_nodes_loaded_for_area;
 /// `ThePaths.AreNodesLoadedForArea(minX, maxX, minY, maxY)`, whose EAX is returned unchanged.
 #[hook(addr = 0x595380, conv = thiscall, name = "InteriorGroup_c::ArePathsLoaded", this = "InteriorGroup_c",
        expect = "81 EC 84 00 00 00 53 8B D9",
-       unverified = "world4-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "may allocate the entity's matrix (matrix pool)")]
 pub fn interior_group_are_paths_loaded(this: GPtr<u8>) -> u32 {
     let ent = rd::<GPtr<u8>>(this, 8);

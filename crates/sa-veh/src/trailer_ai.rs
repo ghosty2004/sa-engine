@@ -37,7 +37,7 @@ orig! {
 /// (status 10) by +0x4C4: a baggage trailer (-1000) takes the heading difference to its tractor, wrapped by 2pi once
 /// (+0x494); another copies the tractor's +0x4A0.
 #[hook(addr = 0x6CF590, conv = thiscall, name = "CTrailer::ProcessAI", expect = "8B 44 24 04 53 56 50 8B F1 E8",
-       unverified = "frontier2-1", route = "L2", hazards = "x87-transcendental,heap-writes")]
+       route = "L2", hazards = "x87-transcendental,heap-writes")]
 pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
     let r = automobile_process_ai(this, flags);
     let status = rd::<u8>(this, 0x36) >> 3;
@@ -71,7 +71,7 @@ pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
 /// among up to 16 vehicles within 10 of the hitch (2D), the first other one whose tow bar is within `[0x8D3470]` in 2D
 /// and `[0x8D3474]` in |z| becomes the tractor (`SetTowLink(it, false)`).
 #[hook(addr = 0x6CF030, conv = thiscall, name = "CTrailer::ScanForTowLink", expect = "83 EC 68 57 8B F9 8B 87",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn scan_for_tow_link(this: GPtr<u8>) {
     if rd::<u32>(this, 0x4C4) != 0 || is_playback_going_on_for_car(this) != 0 || rd::<u16>(this, 0x22) == 0x262 {
         return;
@@ -108,7 +108,7 @@ pub fn scan_for_tow_link(this: GPtr<u8>) {
 /// tractor of model 0x20D. The model's hitch dummy (vehicle structure +0x6C) when not all zero, else (only when
 /// `always`) `(0, colModel.max.y + 1, 0.5 - +0x898)`; transformed by the trailer's matrix; true.
 #[hook(addr = 0x6CEEA0, conv = thiscall, name = "CTrailer::GetTowHitchPos", expect = "0F BF 41 22 8B 14 85 C8 B0 A9 00",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tractor: GPtr<u8>) -> u8 {
     let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(this, 0x22) as usize).read();
     let d = rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x6C);
@@ -156,7 +156,7 @@ fn down(this: GPtr<u8>) -> [f32; 3] {
 /// set to 0 (contact, its speed again) or 2, `ProcessCarWheelPair(0, 1, 0, speeds, points, [0xC1CB28] * traction
 /// (handling +0x28) * [0x858C84], 0, 1000, true)`, and restored.
 #[hook(addr = 0x6CF6A0, conv = thiscall, name = "CTrailer::ProcessSuspension", expect = "83 EC 5C 53 55 56 57 8B",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn trailer_process_suspension(this: GPtr<u8>) {
     automobile_process_suspension(this);
     if rd::<u32>(this, 0x9EC) == 0xC47A_0000 {
@@ -247,7 +247,7 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
 /// turns its propeller (+0x958, less 2pi once when above 2pi) by `clamp(moveSpeed . forward, 0, 0.1) * timeStep`
 /// (`SetComponentRotation(+0x69C, x, angle, true)`). The temporary matrix is destroyed.
 #[hook(addr = 0x6CFAC0, conv = thiscall, name = "CTrailer::PreRender", expect = "6A FF 68 78 86 84 00 64",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes", note = "the SEH frame is not reproduced")]
+       route = "L2", hazards = "heap-writes", note = "the SEH frame is not reproduced")]
 pub fn trailer_pre_render(this: GPtr<u8>) {
     automobile_pre_render(this);
     let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(this, 0x22) as usize).read();

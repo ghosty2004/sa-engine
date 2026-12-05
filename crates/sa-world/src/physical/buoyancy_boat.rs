@@ -55,7 +55,7 @@ fn vp(v: &mut CVector) -> GPtr<u8> {
 /// boat (+0xBA), else the in-water flag (+0x98).
 #[hook(addr = 0x6C3030, conv = thiscall, name = "cBuoyancy::ProcessBuoyancyBoat", this = "cBuoyancy",
        expect = "81 EC 94 00 00 00",
-       unverified = "samp2-phys-1", route = "L2", hazards = "heap-writes", recs = "boat",
+       route = "L2", hazards = "heap-writes", recs = "boat",
        note = "writes fPointVolMultiplier (0x8D32C8) per point")]
 pub fn process_buoyancy_boat(this: GPtr<u8>, veh: GPtr<u8>, buoyancy: f32, turn_point: GPtr<u8>, force: GPtr<u8>,
     underwater: u32) -> u8 {

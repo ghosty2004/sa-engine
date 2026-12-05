@@ -16,7 +16,7 @@ use crate::bindings::task_new as task_new_c;
 /// Null when the pool is full.
 #[hook(addr = 0x66CC60, conv = thiscall, name = "CTaskSimpleGoToPoint::Clone", this = "CTaskSimpleGoToPoint",
        expect = "6A FF 68 2B 53 84 00",
-       unverified = "native-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn goto_point_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new_c(0x30);
     if t.is_null() {
@@ -31,7 +31,7 @@ pub fn goto_point_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// when the pool returned null (`[0x1A]`, kept).
 #[hook(addr = 0x682DA0, conv = thiscall, name = "CTaskComplexChat::Clone", this = "CTaskComplexChat",
        expect = "6A FF 68 AB 66 84 00",
-       unverified = "native-2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "null-pool path writes address 0x1A (original bug)")]
 pub fn chat_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new_c(0x20);

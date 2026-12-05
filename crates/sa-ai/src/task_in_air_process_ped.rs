@@ -56,7 +56,7 @@ use sa_math::fpu::lt;
 /// depend on it: standing returns true either way). Returns AL; EAX's upper bytes (status word / callee residue) are
 /// not reproduced.
 #[hook(addr = 0x680600, conv = thiscall, name = "CTaskSimpleInAir::ProcessPed", expect = "83 EC 4C 53 55 56 57 8B 7C 24 60",
-       unverified = "std11-ai-1", route = "L2", hazards = "ax-al-return,stack-residue,uninit-locals", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return,stack-residue,uninit-locals", recs = "grove-walk")]
 pub fn task_simple_in_air_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mat = rd::<GPtr<u8>>(ped, 0x14);
     let mut p = [rd::<u32>(mat, 0x30), f32_of(x(rd::<f32>(mat, 0x34))).to_bits(), f32_of(x(rd::<f32>(mat, 0x38))).to_bits()];
@@ -292,7 +292,7 @@ fn climb_test(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `CTaskSimpleInAir::DeleteAnimCB(CAnimBlendAssociation* anim, void* task)` (0x678E60, cdecl): with both set and the
 /// task's anim (+0x1C) being `anim`, the task's anim cleared.
 #[hook(addr = 0x678E60, conv = cdecl, name = "CTaskSimpleInAir::DeleteAnimCB", expect = "8B 44 24 08 85 C0 74 14",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_simple_in_air_delete_anim_cb(anim: GPtr<u8>, task: GPtr<u8>) {
     if !task.is_null() && !anim.is_null() && rd::<GPtr<u8>>(task, 0x1C) == anim {
         wr::<u32>(task, 0x1C, 0);

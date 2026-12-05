@@ -15,7 +15,7 @@ orig! {
 /// `CEventHandlerHistory::StoreActiveEvent()` (0x4B8BF0, thiscall): the stored event (+0xC) deleted; the active
 /// event (+4) becomes the stored one and the store timer (+0x10 start = now, +0x14 = 2000 ms, +0x18 started) starts.
 #[hook(addr = 0x4B8BF0, conv = thiscall, name = "CEventHandlerHistory::StoreActiveEvent", expect = "56 8B F1 8B 4E 0C",
-       unverified = "std12-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_history_store_active_event(this: GPtr<u8>) {
     let stored = rd::<GPtr<u8>>(this, 0xC);
     if !stored.is_null() {

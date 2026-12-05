@@ -72,7 +72,7 @@ fn fire_gun(this: GPtr<u8>, offset: [f32; 3], end_xy: impl Fn(CVector) -> (f32, 
 /// `CWeapon::DoTankDoomAiming(this, driver, start, end)` and `FireOneInstantHitRound(start, end, 15)`. Then
 /// `ReportWeaponEvent(0x95, 31, this)`; the clip (+0x4AB) empties after 20 shots: 20 again and a 1400 ms pause.
 #[hook(addr = 0x73DF00, conv = thiscall, name = "CVehicle::FireFixedMachineGuns", this = "CVehicle",
-       expect = "8B 15 84 CB B7 00", unverified = "frontier2-b23", route = "L2", hazards = "none",
+       expect = "8B 15 84 CB B7 00", route = "L2", hazards = "none",
        note = "consumes six rand() values")]
 pub fn fire_fixed_machine_guns(this: GPtr<u8>) {
     let now = gr32(TIME_MS);
@@ -127,7 +127,7 @@ pub fn fire_fixed_machine_guns(this: GPtr<u8>) {
 /// player (status +0x36 & 0xF8 not 0) clears crosshair 0 and returns null (gta-reversed returns the target for a
 /// non-player); else `CWeaponEffects::MarkTarget(0, target position, 255, 255, 255, 100, 1.3, true)` and the target.
 #[hook(addr = 0x6E0400, conv = thiscall, name = "CVehicle::ScanAndMarkTargetForHeatSeekingMissile", this = "CVehicle",
-       expect = "53 55 56 8B F1", unverified = "frontier2-b23", route = "L2", hazards = "heap-writes",
+       expect = "53 55 56 8B F1", route = "L2", hazards = "heap-writes",
        note = "the crosshair statics of CWeaponEffects 0")]
 pub fn scan_and_mark_target_for_heat_seeking_missile(this: GPtr<u8>, preferred: GPtr<u8>) -> GPtr<u8> {
     let p = read_vec(entity_pos(this));
@@ -172,7 +172,7 @@ pub fn scan_and_mark_target_for_heat_seeking_missile(this: GPtr<u8>, preferred: 
 /// time step, the sums kept in x87 as the bytes order them); `AddProjectile(this, WEAPON_ROCKET_HS, position, 0,
 /// &forward, target)`; then the pad shake and the shot time as for the free-fall bomb.
 #[hook(addr = 0x6E05C0, conv = thiscall, name = "CVehicle::FireHeatSeakingMissile", this = "CVehicle",
-       expect = "83 EC 24 53 8B 5C 24 30", unverified = "frontier2-b23", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 24 53 8B 5C 24 30", route = "L2", hazards = "heap-writes",
        note = "AddProjectile (projectile pool)")]
 pub fn fire_heat_seaking_missile(this: GPtr<u8>, target: GPtr<u8>, ty: u32, use_rate: u32) {
     let last = if ty == 1 { rd::<u32>(this, 0x4FC) } else { rd::<u32>(this, 0x500) };
@@ -239,7 +239,7 @@ fn fire_rocket(this: GPtr<u8>, weapon: GPtr<u8>, pos: &mut CVector) {
 /// and this frame's forward travel ([`forward_travel`], computed for each). Then the pad shake and the shot time as
 /// for the free-fall bomb. The weapon is not destroyed (the bytes call no destructor).
 #[hook(addr = 0x6D5110, conv = thiscall, name = "CVehicle::FireUnguidedMissile", this = "CVehicle",
-       expect = "83 EC 4C 53 8B 5C 24 54", unverified = "frontier2-b25", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 4C 53 8B 5C 24 54", route = "L2", hazards = "heap-writes",
        note = "FireProjectile (projectile pool)")]
 pub fn fire_unguided_missile(this: GPtr<u8>, ty: u32, use_rate: u32) {
     let last = if ty == 1 { rd::<u32>(this, 0x4FC) } else { rd::<u32>(this, 0x500) };
@@ -278,7 +278,7 @@ orig! {
 /// 576 the static 0xC1CC2C, any other model 0. The Rustler (476, the `cmp dx, 0x1DC` of the fragment 0x407A15) then
 /// adds `(gunId - 1) * (0.2, 0, 0)` (0x8D361C): x through the unrounded product, y / z through their f32 stores.
 #[hook(addr = 0x6D4290, conv = thiscall, name = "CVehicle::GetPlaneGunsPosition", this = "CVehicle",
-       expect = "83 EC 18 66 8B 51 22", unverified = "frontier2-b26", route = "L2", hazards = "none")]
+       expect = "83 EC 18 66 8B 51 22", route = "L2", hazards = "none")]
 pub fn get_plane_guns_position(this: GPtr<u8>, out: GPtr<u8>, gun: i32) -> GPtr<u8> {
     let model = rd::<i16>(this, 0x22);
     let (mut v, set) = gun_dummy_position(this);
@@ -325,7 +325,7 @@ pub fn get_plane_guns_position(this: GPtr<u8>, out: GPtr<u8>, gun: i32) -> GPtr<
 /// `s_bPlaneGunsEjectShellCasings` (0xC1CC19): `weapon.AddGunshell(this, gunshellPos, (0, 0.1), 0.5)`, and
 /// `CPointLights::AddLight(0, gunshellPos, 0, 3.0, 0.5, 0.4, 0, 0, 0, null)`.
 #[hook(addr = 0x6D4AD0, conv = thiscall, name = "CVehicle::DoPlaneGunFireFX", this = "CVehicle",
-       expect = "83 EC 18 56 8B F1", unverified = "frontier2-b26", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 18 56 8B F1", route = "L2", hazards = "heap-writes",
        note = "the gun flash fx systems (fx manager pool)")]
 pub fn do_plane_gun_fire_fx(this: GPtr<u8>, weapon: GPtr<u8>, particle: GPtr<u8>, shell: GPtr<u8>, idx: i32) {
     let slot = match rd::<u32>(this, 0x594) {
@@ -384,7 +384,7 @@ fn gun_shell(this: GPtr<u8>, pos: &mut CVector) -> CVector {
 /// vehicle (status 8) shakes pad 0, else a player driver's pad (0 / 1) shakes (240, frequency, 0). Then
 /// `ReportWeaponEvent(0x95, minigun -> 31 else the type, this)` and the firing time = now.
 #[hook(addr = 0x6D4D30, conv = thiscall, name = "CVehicle::FirePlaneGuns", this = "CVehicle",
-       expect = "83 EC 5C 56 8B F1", unverified = "frontier2-b26", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 5C 56 8B F1", route = "L2", hazards = "heap-writes",
        note = "FireInstantHit (bullets, damage), the gun flash fx systems")]
 pub fn fire_plane_guns(this: GPtr<u8>) {
     if get_plane_num_guns(this) == 0 {

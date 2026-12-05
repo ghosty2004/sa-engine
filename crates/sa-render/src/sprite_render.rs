@@ -92,7 +92,7 @@ pub fn render_one_xlu_sprite(px: f32, py: f32, pz: f32, w: f32, h: f32, r: u8, g
 /// `RwIm2DRenderPrimitive(TRILIST, maVertices, 3)`.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x70d320, conv = cdecl, name = "CSprite::RenderOneXLUSprite_Triangle", expect = "D9 44 24 1C 53 D8 1D 54 8F 85 00",
-       unverified = "renderbig2-5", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_one_xlu_sprite_triangle(x1: u32, y1: u32, x2: u32, y2: u32, x3: u32, y3: u32, pz: f32, r: u8, gg: u8, b: u8, intensity: u32, recip_z: u32, alpha: u8) {
     let (mut rr, mut gv, mut bv, mut iv) = (i32::from(r), i32::from(gg), i32::from(b), intensity as i32);
     // 2.3 (0x858F54), 1.3 (0x859918), 255 (0x859AAC)

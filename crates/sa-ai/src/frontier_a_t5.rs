@@ -85,7 +85,7 @@ orig! {
 /// else: null.
 #[hook(addr = 0x6962A0, conv = thiscall, name = "thunk_FUN_00401913",
        expect = "90 E9 6D B6 D6 FF", this = "CTaskComplexFollowLeaderInFormation",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn follow_leader_in_formation_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let veh = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x58C);
     match ty {
@@ -153,7 +153,7 @@ fn follow_leader_turn_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// not a melee weapon; the squared distance `(dz^2 + dx^2) + dy^2` (ped - member, on the x87 stack) must be below the
 /// best so far (from FLT_MAX, stored as an f32). Null without a group.
 #[hook(addr = 0x622D50, conv = thiscall, name = "CTaskComplexSeekCoverUntilTargetDead::GetCoverPed", expect = "83 EC 08 53 8B 5C 24 10",
-       unverified = "frontier2-a8", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn seek_cover_get_cover_ped(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut best = f32::from_bits(0x7F7F_FFFF);
     let mut found = GPtr::NULL;
@@ -188,7 +188,7 @@ pub fn seek_cover_get_cover_ped(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// at 0x86FC7C / 0x86FC80)`, `CTaskSimpleStandStill(2000, 0, 0, 8.0)`; `AddTask` runs on a null sequence and with
 /// null tasks too. The bytes also build the calculator as a stack temporary (vtable 0x85A384) that nothing reads.
 #[hook(addr = 0x62E6C0, conv = thiscall, name = "CTaskComplexSeekCoverUntilTargetDead::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF 68 A4 01 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn seek_cover_until_target_dead_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let (target_slot, cover_slot) = (this.byte_add(0x10), this.byte_add(0x14));
     for slot in [target_slot, cover_slot] {
@@ -240,7 +240,7 @@ pub(crate) fn seek_cover_sequence(this: GPtr<u8>) -> GPtr<u8> {
 /// `LimitRadianAngle(GetRadianAngleBetweenPoints(+0x10, +0x14, 0, 0))` (both through f32 stores). AL = the waited-for
 /// ped is not in a vehicle (+0x46C bit 8 clear), with `flags >> 8`'s upper bits in EAX.
 #[hook(addr = 0x649550, conv = thiscall, name = "CTaskSimpleWaitUntilPedIsOutCar::ProcessPed", expect = "64 A1 00 00 00 00 6A FF 68 78 2B 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn wait_until_ped_is_out_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     if rd::<u32>(this, 8) == 0 {
         return 1;
@@ -268,7 +268,7 @@ pub fn wait_until_ped_is_out_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u
 /// `CTaskComplexGoToPointAndStandStill(move state +0xC, the point +0x20, radius +0x2C, +0x30, false, false)`, null
 /// when `new` fails.
 #[hook(addr = 0x66DDB0, conv = thiscall, name = "CTaskComplexGoToPointAiming::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF 68 0C 55 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn go_to_point_aiming_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     wr::<u8>(this, 0x34, rd::<u8>(this, 0x34) & 0xFE);
     let wtype = rd::<i32>(ped_active_weapon(ped), 0);
@@ -305,7 +305,7 @@ pub fn go_to_point_aiming_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -
 /// true, 0.25, 500, 3, false)`, the name at 0x870280); type 9 with `> 80` stops scanning (+0x30 = 0) and raises the
 /// event.
 #[hook(addr = 0x6754D0, conv = thiscall, name = "CTaskInteriorBeInShop::ScanForStuff", expect = "6A FF 68 00 5C 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::collapsible_match)]
 pub fn be_in_shop_scan_for_stuff(this: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u8>(this, 0x30) == 0 {
@@ -363,7 +363,7 @@ fn raise_use_info_event(ped: GPtr<u8>, info: GPtr<u8>, interior: GPtr<u8>) {
 /// slot and must be below the best (from FLT_MAX). A closer candidate also builds a stack `CMatrix` (attach matrix
 /// and ownership cleared, `SetScale(1.0)`), destroyed after the slot test, as the bytes do.
 #[hook(addr = 0x634740, conv = thiscall, name = "CTaskComplexUseClosestFreeScriptedAttractor::ComputeClosestFreeScriptedEffect",
-       expect = "6A FF 68 B8 08 84 00", unverified = "frontier2-a8", route = "L2", hazards = "none")]
+       expect = "6A FF 68 B8 08 84 00", route = "L2", hazards = "none")]
 pub fn use_closest_free_scripted_attractor_compute_closest_free_scripted_effect(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut best = f32::from_bits(0x7F7F_FFFF);
     let mut found = GPtr::NULL;
@@ -417,7 +417,7 @@ fn fall_probe_clear(a: &mut [f32; 3], b: &mut [f32; 3]) -> u8 {
 /// objects); then `fallToDeath` = the line from `pos - (0, 0, 0.5)` (0x8D2F0C) to `pos + v * 1.5 - (0, 0, 0.5) + v *
 /// 0.7` is blocked and AL = 1. Otherwise AL = 0.
 #[hook(addr = 0x6796C0, conv = cdecl, name = "CTaskComplexFallToDeath::CalcFall", expect = "81 EC 94 00 00 00 53 8B 9C 24 9C 00 00 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn fall_to_death_calc_fall(ped: GPtr<u8>, dir: GPtr<i32>, fall_to_death: GPtr<u8>) -> u8 {
     if rd::<u32>(ped, 0x46C) & 0x100 != 0 || rd::<u32>(ped, 0x40) & 0x100 != 0 {
         return 0;
@@ -509,7 +509,7 @@ fn swim_target_dist_2d(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
 /// bit 8 (read through the pointer even when null, as the bytes) and the target within 1.0. +0x2C / +0x30 cleared;
 /// unless led or the player, a negative speed halves the ped's +0x4D8 / +0x4DC (0x8D2FF4).
 #[hook(addr = 0x689640, conv = thiscall, name = "CTaskSimpleSwim::ProcessControlAI", expect = "83 EC 28 56 8B F1 8B 46 20",
-       unverified = "frontier2-a8", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn swim_process_control_ai(this: GPtr<u8>, ped: GPtr<u8>) {
     wr::<u16>(this, 0xA, 0);
     let follow = rd::<GPtr<u8>>(this, 0x20);
@@ -604,7 +604,7 @@ fn vec_at(t: GPtr<u8>, o: isize) -> (u32, u32, u32) {
 /// `CTaskSimpleUseGun::Clone()` (0x622F20): `new CTaskSimpleUseGun(target +0x1C, the target position +0x20, command
 /// +0x10, burst length +0x34 (u16), aim-flag +0x3B)`.
 #[hook(addr = 0x622F20, conv = thiscall, name = "CTaskSimpleUseGun::Clone", expect = "6A FF 68 1B FA 83 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_gun_clone(this: GPtr<u8>) -> GPtr<u8> {
     new_task(0x3C, |m| {
         let (vx, vy, vz) = vec_at(this, 0x20);
@@ -615,7 +615,7 @@ pub fn use_gun_clone(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `CTaskSimpleThrowProjectile::Clone()` (0x623030): `new CTaskSimpleThrowProjectile(target +0x10, position +0x14)`.
 #[hook(addr = 0x623030, conv = thiscall, name = "CTaskSimpleThrowProjectile::Clone", expect = "6A FF 68 5B FA 83 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn throw_projectile_clone(this: GPtr<u8>) -> GPtr<u8> {
     new_task(0x24, |m| {
         let (vx, vy, vz) = vec_at(this, 0x14);
@@ -626,7 +626,7 @@ pub fn throw_projectile_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// `CTaskComplexGoToPointAiming::Clone()` (0x66CD80): `new CTaskComplexGoToPointAiming(move state +0xC, &point +0x20,
 /// aim entity +0x10, aim position +0x14, radius +0x2C, slow-down distance +0x30)`.
 #[hook(addr = 0x66CD80, conv = thiscall, name = "CTaskComplexGoToPointAiming::Clone", expect = "6A FF 68 6B 53 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn go_to_point_aiming_clone(this: GPtr<u8>) -> GPtr<u8> {
     new_task(0x38, |m| {
         let (vx, vy, vz) = vec_at(this, 0x14);
@@ -638,7 +638,7 @@ pub fn go_to_point_aiming_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// `CTaskComplexGoToPointShooting::Clone()` (0x66CE10): the go-to-point-aiming constructor with the same arguments
 /// (radius and distance through `fld` / `fstp`), then the vtable 0x86FE2C.
 #[hook(addr = 0x66CE10, conv = thiscall, name = "CTaskComplexGoToPointShooting::Clone", expect = "6A FF 68 8B 53 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn go_to_point_shooting_clone(this: GPtr<u8>) -> GPtr<u8> {
     new_task(0x38, |m| {
         let d = x(rd::<f32>(this, 0x30)).to_f32().to_bits();
@@ -654,7 +654,7 @@ pub fn go_to_point_shooting_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// +8, time +0xC, bone +0x10, offset +0x14, flag +0x20, speed +0x24, blend +0x28, priority +0x2D (sign-extended); with
 /// a bone (+0x10 > -1) but no entity the bone becomes -1 and the time 100.
 #[hook(addr = 0x634560, conv = thiscall, name = "vt_86e3cc::Clone", expect = "6A FF 68 9B 08 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn trigger_look_at_clone(this: GPtr<u8>) -> GPtr<u8> {
     let (mut time, mut bone) = (rd::<u32>(this, 0xC), rd::<i32>(this, 0x10));
     if bone > -1 && rd::<u32>(this, 8) == 0 {
@@ -672,7 +672,7 @@ pub fn trigger_look_at_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// `new CTaskComplexTrackEntity(entity +0xC, offset +0x10, move state +0x1C, time, +0x24, +0x28, +0x2C)`; +0x3C copied
 /// to the result (through it even when `new` failed, as the bytes).
 #[hook(addr = 0x65F4E0, conv = thiscall, name = "CTaskComplexTrackEntity::Clone", expect = "6A FF 68 8B 44 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn track_entity_clone(this: GPtr<u8>) -> GPtr<u8> {
     let time = if rd::<u8>(this, 0x38) != 0 {
         rd::<u32>(this, 0x34).wrapping_sub(g::<u32>(0xB7CB84).read()).wrapping_add(rd::<u32>(this, 0x30))
@@ -692,7 +692,7 @@ pub fn track_entity_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// +0x28, bone +0x2C, offset +0x30, speed +0x3C, time +8, blend +0xC)` (the bone tags sign-extended); with a chain
 /// (+0x10) the four dwords +0x44..+0x50 are copied to the result (through it even when `new` failed).
 #[hook(addr = 0x633B00, conv = thiscall, name = "CTaskSimpleIKChain::Clone", expect = "6A FF 68 BB 07 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ik_chain_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = new_task(0x58, |m| {
         let (ox, oy, oz) = vec_at(this, 0x1C);
@@ -716,7 +716,7 @@ pub fn ik_chain_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// (`*time = 5000 - rand scaled to 25000`, 0x6751B8); then type 1 and type 2 (`*time = -1` each). Every lookup is
 /// `FindInteriorInfo(type, &+0x14, &+0x10)` on the interior group (+0xC).
 #[hook(addr = 0x6750A0, conv = thiscall, name = "CTaskInteriorBeInHouse::GetInfoForPedToUse", expect = "8B 44 24 04 8B 80 98 05 00 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_be_in_house_get_info_for_ped_to_use(this: GPtr<u8>, ped: GPtr<u8>, time: GPtr<i32>) {
     let pt = rd::<i32>(ped, 0x598);
     let (a, b) = if (7..=0x10).contains(&pt) { (0, 0x64) } else { (0x5A, 0xA) };
@@ -766,7 +766,7 @@ fn new_go_to_info(info: u32, interior: u32, time: u32, flag: u8) -> GPtr<u8> {
 /// `CTaskInteriorBeInHouse::CreateFirstSubTask(CPed* ped)` (0x6762B0, `ret 4`): `GetInfoForPedToUse(ped, &time)` (the
 /// time kept in the argument slot), then the go-to-info task (info +0x14, interior +0x10, time, flag 1).
 #[hook(addr = 0x6762B0, conv = thiscall, name = "CTaskInteriorBeInHouse::CreateFirstSubTask", expect = "6A FF 68 BB 5D 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_be_in_house_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut time = ped.addr() as i32;
     be_in_house_get_info_o(this, ped, GPtr::from_raw(&mut time));
@@ -776,7 +776,7 @@ pub fn interior_be_in_house_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>)
 /// `CTaskInteriorBeInHouse::CreateNextSubTask(CPed* ped)` (0x676200, `ret 4`): ped +0x474 bit 7 set, then as
 /// [`interior_be_in_house_create_first_sub_task`] with flag 0.
 #[hook(addr = 0x676200, conv = thiscall, name = "CTaskInteriorBeInHouse::CreateNextSubTask", expect = "6A FF 68 9B 5D 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_be_in_house_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x80);
     let mut time = ped.addr() as i32;
@@ -788,7 +788,7 @@ pub fn interior_be_in_house_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) 
 /// `GetInfoForPedToUse(&time)` (0x675300; the time in the argument slot), then the go-to-info task (info +0x14,
 /// interior +0x10, time, flag 0).
 #[hook(addr = 0x676350, conv = thiscall, name = "CTaskInteriorBeInOffice::CreateNextSubTask", expect = "6A FF 68 DB 5D 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_be_in_office_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x80);
     let mut time = ped.addr() as i32;
@@ -799,7 +799,7 @@ pub fn interior_be_in_office_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>)
 /// `CTaskInteriorShopKeeper::ControlSubTask(CPed*)` (0x675740, `ret 4`): once (+0xC, cleared) a
 /// `CTaskSimpleRunAnim(group 0x56, anim 0x147, 4.0, false)`; otherwise the current sub-task (+8).
 #[hook(addr = 0x675740, conv = thiscall, name = "CTaskInteriorShopKeeper::ControlSubTask", expect = "6A FF 68 3B 5C 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_shop_keeper_control_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u8>(this, 0xC) == 0 {
         return rd::<GPtr<u8>>(this, 8);
@@ -812,7 +812,7 @@ pub fn interior_shop_keeper_control_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> 
 /// (+0x10) looks one of type 10 up (`FindInteriorInfo(10, &+0x18, &+0x1C)`); the info is marked used (+1 = 1); the
 /// go-to-info task (info +0x18, interior +0x1C, time 0) with flag 0 when +0x14 was set, else +0x14 = 1 and flag 1.
 #[hook(addr = 0x676550, conv = thiscall, name = "CTaskInteriorShopKeeper::CreateFirstSubTask", expect = "6A FF 68 46 5E 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_shop_keeper_create_first_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0x18) == 0 {
         find_interior_info(rd::<GPtr<u8>>(this, 0x10), 0xA, this.byte_add(0x18), this.byte_add(0x1C));
@@ -842,7 +842,7 @@ pub fn interior_shop_keeper_create_first_sub_task(this: GPtr<u8>, _ped: GPtr<u8>
 /// passed on to the sub-task (+8, a tail call); otherwise the sub-task is told the same unless it is a 0xCF task;
 /// AL = its answer for priority 1 (0 for a 0xCF sub-task), 0 for any other priority.
 #[hook(addr = 0x678AA0, conv = thiscall, name = "vt_870480::MakeAbortable", expect = "56 57 8B 7C 24 10",
-       unverified = "frontier2-a8", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn vt_870480_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, event: GPtr<u8>) -> u8 {
     let sub = || rd::<GPtr<u8>>(this, 8);
     if prio == 2 {
@@ -859,7 +859,7 @@ pub fn vt_870480_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, event:
 /// the calculator at +0x24 (`ComputeEntitySeekPos(ped, entity +0xC, &pos)`); +0x18 = now, +0x1C = +0x10, +0x20 = 1;
 /// then `CTaskComplexDriveToPoint(null, &pos, 30.0, 0, -1, +0x14, 0)` (the radius kept in the argument slot).
 #[hook(addr = 0x6960B0, conv = thiscall, name = "CTaskComplexSeekEntityAnyMeansXYOffset::CreateFirstSubTask", expect = "6A FF 68 BB 77 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "the position stays uninitialised when the calculator writes nothing")]
 pub fn seek_entity_any_means_xy_offset_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut pos = [0u32; 3];
@@ -877,7 +877,7 @@ pub fn seek_entity_any_means_xy_offset_create_first_sub_task(this: GPtr<u8>, ped
 /// becomes the slot's task and AL = 1. Removing: a current one gets `MakeAbortable(ped, 0, null)` and AL = 0; none:
 /// AL = 1.
 #[hook(addr = 0x691320, conv = thiscall, name = "CTaskSimpleAffectSecondaryBehaviour::ProcessPed", expect = "53 56 57 8B 7C 24 10",
-       unverified = "frontier2-a8", route = "L2", hazards = "ax-al-return,heap-writes")]
+       route = "L2", hazards = "ax-al-return,heap-writes")]
 pub fn affect_secondary_behaviour_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let tm = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C).byte_add(4);
     let cur = tm_get_task_secondary(tm(ped), rd::<i32>(this, 0xC));
@@ -900,7 +900,7 @@ pub fn affect_secondary_behaviour_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> 
 /// 9 cleared; for the player the stat 0xAA is incremented by 1.0 and the vehicle's +0x36 byte becomes `(b & 7) |
 /// 0x48`; a stack `CEventDeath(true)` is added to the ped's event group (`Add(event, false)`) and destroyed. AL = 1.
 #[hook(addr = 0x62FF70, conv = thiscall, name = "CTaskSimpleDrownInCar::ProcessPed", expect = "64 A1 00 00 00 00 6A FF 68 D8 03 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn drown_in_car_process_ped(_this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     ped_set_ped_state(ped, 0x36);
     wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFFFF_FDFF);
@@ -924,7 +924,7 @@ pub fn drown_in_car_process_ped(_this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// new 0x1C-byte complex task (vtable 0x86E518; +0xC id, +0x10 0, +0x14 -1, +0x18 0) and the effect pair's user count
 /// (0xC178F0 + 0x40 * id + 0x3C) is incremented when `new` succeeds.
 #[hook(addr = 0x6390C0, conv = thiscall, name = "CTaskComplexUseScriptedAttractor::CreateFirstSubTask", expect = "6A FF 68 8B 12 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_scripted_attractor_create_first_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     let effect = rd::<u32>(rd::<GPtr<u8>>(this, 0xC), 4);
     let Some(i) = (0..0x40u32).find(|&i| 0xC3AB00 + i * 0x40 == effect) else {
@@ -951,7 +951,7 @@ pub fn use_scripted_attractor_create_first_sub_task(this: GPtr<u8>, _ped: GPtr<u
 /// given) gets a new 0xC-byte complex task with vtable 0x86C7BC in its default-task slot (+4; null when `new` fails;
 /// the old one is not deleted).
 #[hook(addr = 0x5F6DA0, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorStandStill::AllocateDefaultTasks", expect = "6A FF 68 66 DF 83 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn default_task_allocator_stand_still_allocate_default_tasks(_this: GPtr<u8>, group: GPtr<u8>, ped: GPtr<u8>) {
     let alloc = || {
         new_task(0xC, |m| {
@@ -979,7 +979,7 @@ pub fn default_task_allocator_stand_still_allocate_default_tasks(_this: GPtr<u8>
 /// into the low byte of the argument slot (the ped pointer's upper bytes stay, as the bytes pass the whole dword).
 /// Otherwise null.
 #[hook(addr = 0x635110, conv = thiscall, name = "CTaskComplexInWater::CreateNextSubTask", expect = "6A FF 68 6B 09 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn in_water_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if task_get_type(rd::<GPtr<u8>>(this, 8)) != 0x518 {
         return GPtr::NULL;
@@ -1002,7 +1002,7 @@ pub fn in_water_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
 /// `ComputeRouteRoundSphere(ped, sphere, start, target +0x20, &newTarget, &detour)`; then
 /// `CTaskSimpleGoToPoint(move state +0xC, &detour, the radius at 0x86FC78, false, false)`.
 #[hook(addr = 0x6584E0, conv = thiscall, name = "CTaskComplexWalkRoundFire::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF 68 AB 3A 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "the detour local stays uninitialised when the route test leaves it untouched")]
 pub fn walk_round_fire_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let p = entity_pos(ped);
@@ -1024,7 +1024,7 @@ pub fn walk_round_fire_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> G
 /// +0x1C (unsigned) it restarts with the period +0x10 and the sub-task's target (+0x24) gets the calculator's (+0x24)
 /// `ComputeEntitySeekPos(ped, entity, &pos)`. The sub-task (+8) stays.
 #[hook(addr = 0x696160, conv = thiscall, name = "CTaskComplexSeekEntityAnyMeansXYOffset::ControlSubTask", expect = "64 A1 00 00 00 00 6A FF 68 DB 77 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "the position stays uninitialised when the calculator writes nothing")]
 pub fn seek_entity_any_means_xy_offset_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0xC) == 0 {
@@ -1067,7 +1067,7 @@ pub fn seek_entity_any_means_xy_offset_control_sub_task(this: GPtr<u8>, ped: GPt
 /// `ComputePassengerIndexFromCarDoor(vehicle, door)` slots +0x464): `PositionPedOutOfCollision(door, vehicle, true)`
 /// and AL = 1; otherwise AL = 0.
 #[hook(addr = 0x6477F0, conv = thiscall, name = "vt_86ee94::ProcessPed", expect = "56 8B F1 8B 4E 08",
-       unverified = "frontier2-a8", route = "L2", hazards = "ax-al-return,heap-writes")]
+       route = "L2", hazards = "ax-al-return,heap-writes")]
 pub fn vt_86ee94_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let veh = rd::<GPtr<u8>>(this, 8);
     if veh.is_null() {
@@ -1101,7 +1101,7 @@ pub fn vt_86ee94_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// stack `CTaskSimpleStandStill(0, false, false, 8.0)` (built inline: vtable 0x86DD2C) processed once and destroyed;
 /// the result `CTaskSimpleRunAnim(group 0, anim 0x91, 4.0, task 0x642, the name at 0x86E498, false)`.
 #[hook(addr = 0x634C10, conv = thiscall, name = "CTaskComplexUseMobilePhone::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF 68 13 09 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_mobile_phone_create_first_sub_task(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let (f478, f474) = (rd::<u32>(ped, 0x478), rd::<u32>(ped, 0x474));
     wr::<u32>(ped, 0x478, f478 | 2);
@@ -1143,7 +1143,7 @@ pub fn use_mobile_phone_create_first_sub_task(_this: GPtr<u8>, ped: GPtr<u8>) ->
 /// bit 0 (`ApplyMoveForce`); the fall anim (+0x18) chosen by direction (+0x20: 0x1A / 0x1B / 0x18 / 0x19) and, when
 /// 0..3, blended (`BlendAnimation(clump, 0, anim, 1000.0)`); then `CTaskSimpleInAir(false, true, false)`.
 #[hook(addr = 0x679120, conv = thiscall, name = "CTaskComplexFallToDeath::CreateFirstSubTask", expect = "6A FF 68 2B 60 84 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fall_to_death_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let k = || g::<f32>(0x8D2F18).read();
     let fx = x(k()).fmul_m(rd::<f32>(this, 0xC)).to_f32();

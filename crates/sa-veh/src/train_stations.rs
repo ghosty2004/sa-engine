@@ -60,7 +60,7 @@ fn for_each_vehicle_rev(mut f: impl FnMut(GPtr<u8>)) {
 /// the pointers.
 #[hook(addr = 0x6F58D0, conv = cdecl, name = "CTrain::Shutdown",
        expect = "56 BE 24 80 C3 00",
-       unverified = "veh3-1", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "frees heap memory (one-time shutdown)")]
 pub fn train_shutdown() {
     for k in 0..4usize {
@@ -137,7 +137,7 @@ fn station_allowed(idx: i32) -> bool {
 /// track position +0x5A8, direction bit) is in a level the player has unlocked (stat 181 + 1).
 #[hook(addr = 0x6F7260, conv = cdecl, name = "CTrain::IsNextStationAllowed",
        expect = "51 8B 44 24 08",
-       unverified = "veh3-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the original keeps the station distance and the level float in its own argument slot")]
 pub fn is_next_station_allowed(train: GPtr<u8>) -> u8 {
     let t = last_carriage(train);
@@ -154,7 +154,7 @@ pub fn is_next_station_allowed(train: GPtr<u8>) -> u8 {
 /// minutes of game time.
 #[hook(addr = 0x6F72F0, conv = cdecl, name = "CTrain::SkipToNextAllowedStation",
        expect = "83 EC 08 56 8B 74 24 10",
-       unverified = "veh3-1", route = "split", hazards = "x87-transcendental,heap-writes",
+       route = "split", hazards = "x87-transcendental,heap-writes",
        note = "fsqrt distance; LoadScene / LoadAllRequestedModels stream synchronously (file I/O)")]
 pub fn skip_to_next_allowed_station(train: GPtr<u8>) {
     let t = last_carriage(train);
@@ -191,7 +191,7 @@ pub fn skip_to_next_allowed_station(train: GPtr<u8>) {
 /// flag (+0x5B8 bit 5) that is not the player's vehicle.
 #[hook(addr = 0x6F6A20, conv = cdecl, name = "CTrain::RemoveMissionTrains",
        expect = "53 8B 1D 94 44 B7 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "deletes vehicles (pool, world lists)")]
 pub fn remove_mission_trains() {
     for_each_vehicle_rev(|v| {
@@ -207,7 +207,7 @@ pub fn remove_mission_trains() {
 /// +0x5D4, from the carriage itself) do not contain the player's vehicle.
 #[hook(addr = 0x6F6AA0, conv = cdecl, name = "CTrain::RemoveAllTrains",
        expect = "83 EC 08 8B 0D 94 44 B7 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "deletes vehicles (pool, world lists)")]
 pub fn remove_all_trains() {
     for_each_vehicle_rev(|v| {
@@ -235,7 +235,7 @@ pub fn remove_all_trains() {
 /// distance (below 9999999.0); with the flag only carriages with +0x5B8 bit 3 (engines) count.
 #[hook(addr = 0x6F7090, conv = cdecl, name = "CTrain::FindNearestTrain",
        expect = "51 53 57 8B 3D 94 44 B7 00",
-       unverified = "veh3-1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn find_nearest_train(px: f32, py: f32, _pz: f32, engines_only: u8) -> GPtr<u8> {
     let mut best = f32::from_bits(0x4B18_9680);
     let mut res = GPtr::from_addr(0);
@@ -263,7 +263,7 @@ pub fn find_nearest_train(px: f32, py: f32, _pz: f32, engines_only: u8) -> GPtr<
 /// buildings (`ProcessVerticalLine` with only the building flag).
 #[hook(addr = 0x6F6320, conv = thiscall, name = "CTrain::IsInTunnel", this = "CTrain",
        expect = "8B 41 14 83 EC 30",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn train_is_in_tunnel(this: GPtr<u8>) -> u8 {
     let p = pos_ptr(this);
     let mut ent = 0u32;
@@ -289,7 +289,7 @@ pub fn train_is_in_tunnel(this: GPtr<u8>) -> u8 {
 /// orientation (0, 0, 0), move and turn speeds cleared, back into the world.
 #[hook(addr = 0x6F7190, conv = thiscall, name = "CTrain::Teleport", this = "CTrain",
        expect = "56 8B F1 56 E8 E7 C0 E6 FF",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "world remove/add (sector lists); the original zeroes its own argument slots")]
 pub fn train_teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset_rot: u8) {
     world_remove(this);

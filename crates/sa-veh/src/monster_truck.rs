@@ -46,7 +46,7 @@ const ONE: f32 = 1.0;
 /// size * 0.5 - front height`. The box min z takes `front height - radius` when lower; the sphere radius
 /// the larger corner magnitude when larger.
 #[hook(addr = 0x6C7FB0, conv = thiscall, name = "CMonsterTruck::SetupSuspensionLines", this = "CMonsterTruck",
-       expect = "83 EC 28 53 55 56 8B F1", unverified = "frontier2-b22", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 28 53 55 56 8B F1", route = "L2", hazards = "heap-writes",
        note = "allocates the col model's disk array once")]
 pub fn monster_truck_setup_suspension_lines(this: GPtr<u8>) {
     let mi = model_info(i32::from(rd::<i16>(this, 0x22)));
@@ -148,7 +148,7 @@ fn sub(a: GPtr<u8>, b: GPtr<u8>) -> CVector {
 /// position, true)` where `n' = (n.x * 0.25 * -0.05, n.y * 0.25 * -0.05, n.z * -0.05)` (no 0.25 on z,
 /// as compiled). Every wheel's collision entity +0x8E8 is cleared (no reference clean-up).
 #[hook(addr = 0x6C83A0, conv = thiscall, name = "CMonsterTruck::ProcessSuspension", this = "CMonsterTruck",
-       expect = "81 EC E8 00 00 00 53 55", unverified = "frontier2-b22", route = "L2", hazards = "none",
+       expect = "81 EC E8 00 00 00 53 55", route = "L2", hazards = "none",
        note = "the damage component's upper 16 bits are the point address's, as compiled")]
 #[allow(clippy::too_many_lines)]
 pub fn monster_truck_process_suspension(this: GPtr<u8>) {

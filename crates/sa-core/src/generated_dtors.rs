@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `COctTree::~COctTree` (0x5A7490, CORE): dtor, thiscall, `ret 4`; 26 instruction(s) matched.
-#[hook(addr = 0x5A7490, conv = thiscall, name = "COctTree::~COctTree", expect = "56 8B F1 C7 06 70 71 86 00", unverified = "gen2-core-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5A7490, conv = thiscall, name = "COctTree::~COctTree", expect = "56 8B F1 C7 06 70 71 86 00", route = "L2", hazards = "heap-writes")]
 pub fn g_coct_tree_coct_tree_5a7490(this: u32, a0: u32) -> u32 {
     wr::<u32>(p(this), 0, 0x86_7170);
     c_5a6fc0_t0(this);

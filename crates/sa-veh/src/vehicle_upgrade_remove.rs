@@ -52,7 +52,7 @@ fn remove_parts(this: GPtr<u8>, t: u32, replacement: bool) -> bool {
 /// holding the model becomes -1.
 #[hook(addr = 0x6DF930, conv = thiscall, name = "CVehicle::RemoveVehicleUpgrade", this = "CVehicle",
        expect = "55 8B 6C 24 08",
-       unverified = "veh3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "destroys RW atomics/frames of the clump")]
 pub fn remove_vehicle_upgrade(this: GPtr<u8>, model: i32) {
     let mi = model_info(model);
@@ -86,7 +86,7 @@ pub fn remove_vehicle_upgrade(this: GPtr<u8>, model: i32) {
 /// reference dropped. Returns the atomic.
 #[hook(addr = 0x6D3300, conv = cdecl, name = "CVehicle::RemoveUpgradeCB",
        expect = "56 8B 74 24 08",
-       unverified = "veh3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "destroys RW atomics/frames")]
 pub fn remove_upgrade_cb(atomic: GPtr<u8>, ty: u32) -> GPtr<u8> {
     if vis_get_atomic_id(atomic) & 0x800 == 0 {

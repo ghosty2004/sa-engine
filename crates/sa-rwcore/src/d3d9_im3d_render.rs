@@ -94,7 +94,7 @@ fn copy_vertex(dst: GPtr<u8>, src: GPtr<u8>, uv: bool) {
 /// Unindexed: the vertices in the dynamic buffer and `DrawPrimitive`. Any failure falls back to the user-pointer draws
 /// of the full 0x24-byte vertices. Returns 1.
 #[hook(addr = 0x80E270, conv = cdecl, name = "_rwD3D9ImmRenderPrimitiveNode", expect = "83 EC 1C A1 30 AB C9 00 53 55",
-       unverified = "std10-rw-1", route = "L2", hazards = "heap-writes, uninit-locals", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes, uninit-locals", recs = "grove-walk",
        note = "the primitive count of a type outside 2..6 is the original's uninitialised local (0 here)")]
 pub fn imm_render_primitive_node(_node: GPtr<u8>, _params: GPtr<u8>) -> u32 {
     let pool = p8(gu(STATE));

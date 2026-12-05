@@ -1915,7 +1915,7 @@ pub fn draw_subtitles() {
 /// 0x58B040 draws with the alpha local never written: the dword `push ecx` reserved, i.e. the caller's ECX. The
 /// port draws with alpha 0 there (divergence ledger; no writer stores such a state).
 #[hook(addr = 0x58AEA0, conv = cdecl, name = "CHud::DrawVehicleName", expect = "51 8B 15 58 A4 BA 00",
-       unverified = "frontier2-a17", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "was a partial port: a state outside 0..=4 no longer runs the original")]
 pub fn draw_vehicle_name() {
     use crate::hud::{VEHICLE_FADE_TIMER, VEHICLE_NAME, VEHICLE_NAME_TIMER, VEHICLE_NAME_TO_PRINT, VEHICLE_STATE};

@@ -67,7 +67,7 @@ fn m(v: &mut Mat) -> GPtr<u8> {
 /// footprint size in the outputs.
 #[hook(addr = 0x592AA0, conv = thiscall, name = "Interior_c::PlaceFurniture", this = "Interior_c",
        expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "creates a CBuilding (world, building pool); eight stack CMatrix objects handled through the original matrix functions")]
 #[allow(clippy::too_many_arguments)]
 pub fn place_furniture(this: GPtr<u8>, f: GPtr<u8>, tx: i32, ty: i32, height: f32, mode: i32, rot: i32,
@@ -212,7 +212,7 @@ const STEAL_RECORDS: usize = 0xBB_3A1C;
 /// {object, model, interior id, point, 0} is appended. Returns the object.
 #[hook(addr = 0x5934E0, conv = thiscall, name = "Interior_c::PlaceObject", this = "Interior_c",
        expect = "6A FF 68 47 D0 83 00",
-       unverified = "frontier2-c15", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "creates a CObject (world, object pool); three stack CMatrix objects through the original matrix functions")]
 #[allow(clippy::too_many_arguments)]
 pub fn place_object(this: GPtr<u8>, stealable: u32, f: GPtr<u8>, ox: f32, oy: f32, oz: f32, rot: f32) -> GPtr<u8> {

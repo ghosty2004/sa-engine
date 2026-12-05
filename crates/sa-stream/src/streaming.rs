@@ -2645,7 +2645,7 @@ pub fn process_entities_in_sector_list(list: GPtr<u8>, flags_arg: i32) {
 /// Stack: the original stores the min-x sector value (f32, then the sector index) in its own `pos`
 /// argument slot; not reproduced.
 #[hook(addr = 0x40d3f0, conv = cdecl, name = "CStreaming::AddModelsToRequestList", expect = "83 EC 44 E9 1B 4F FF FF",
-       unverified = "mvpj-stream-1", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "overwrites its own pos argument slot")]
 pub fn add_models_to_request_list(pos: GPtr<f32>, flags_arg: i32) {
     let r = if curr_area() != 0 { k(F_40) } else { k(F_80) };
@@ -4413,7 +4413,7 @@ fn sweep_sectors(along_x: bool, start: i32, end: i32, step: i32, lo: i32, hi: i3
 /// comes after `RemoveReferencedTxds` and reuses the second's scan code. Each sweep stops the whole function once
 /// enough memory is free; at the end the least used models go until it is.
 #[hook(addr = 0x40D7C0, conv = cdecl, name = "CStreaming::DeleteRwObjectsBehindCamera", expect = "A1 B4 4C 8E 00 8B 4C 24 04",
-       unverified = "frontier2-b36", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn delete_rw_objects_behind_camera(memory: i32) {
     let behind: fn(GPtr<u8>, i32) -> bool = call_delete_rw_objects_behind_camera_in_sector_list;
     let not_in_frustum: fn(GPtr<u8>, i32) -> bool = call_delete_rw_objects_not_in_frustum_in_sector_list;

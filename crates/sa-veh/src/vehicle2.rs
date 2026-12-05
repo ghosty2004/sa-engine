@@ -2633,7 +2633,7 @@ fn save_buffer() -> [u32; 0x1B] {
 /// residue. SAVE-1 registers the port with a footprint window and takes them from its snapshot (ADR-001
 /// §5b): the original's residue whenever the caller is original code (docs/arch/save-port.md).
 #[hook(addr = 0x5D4760, conv = thiscall, name = "CVehicle::Save", expect = "6A FF 68 F8 D6 83 00", this = "CVehicle",
-       unverified = "save-veh-1", route = "L2", hazards = "uninit-locals", recs = "save-load", footprint = 0x1000,
+       route = "L2", hazards = "uninit-locals", recs = "save-load", footprint = 0x1000,
        note = "no vehicle of the corpus is saved (+0x4A4 == 2 only)")]
 pub fn save(v: Veh) -> u8 {
     let mut b = save_buffer();

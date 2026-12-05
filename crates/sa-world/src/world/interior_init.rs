@@ -40,7 +40,7 @@ orig! {
 /// get pickups. Returns true.
 #[hook(addr = 0x593BF0, conv = thiscall, name = "Interior_c::Init", this = "Interior_c",
        expect = "64 A1 00 00 00 00",
-       unverified = "world3-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "direct srand at 0x593CDB (return 0x593CE0); furnishing creates objects; the SEH frame is not reproduced")]
 pub fn interior_init(this: GPtr<u8>, pos: GPtr<u8>) -> u32 {
     interior_calc_matrix(this, pos);

@@ -23,7 +23,7 @@ use sa_world::world::common::entity_pos as pos;
 /// vehicle matrix times that point (`CMatrix * CVector` on +0x14, null without a matrix as in the original).
 #[hook(addr = 0x664770, conv = thiscall, name = "FUN_00664770",
        expect = "83 EC 30 8B 51 0C 0F BF 42 22",
-       unverified = "native-13", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "returns the CVector through the hidden pointer (first stack argument)")]
 pub fn go_to_vehicle_and_lean_point(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let veh = rd::<GPtr<u8>>(this, 0xC);

@@ -603,7 +603,7 @@ pub fn manager_constructor(this: GPtr<u8>) -> GPtr<u8> {
 /// +0xB0C and +0xB00 (0x4A8DE0), then the 32 chains of 0x58 (0x617860) through `eh_vector_destructor_iterator`. The
 /// SEH frame is not modelled (FRONTIER-2 turn 2).
 #[hook(addr = 0x618030, conv = thiscall, name = "IKChainManager_c::~IKChainManager_c", expect = "6A FF 68 91 F0 83 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn manager_destructor(this: GPtr<u8>) {
     sa_core::bindings::list_dtor(this.byte_add(0xB0C));
     sa_core::bindings::list_dtor(this.byte_add(0xB00));

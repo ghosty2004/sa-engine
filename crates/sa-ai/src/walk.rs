@@ -308,7 +308,7 @@ pub fn goto_set_up_ik_port(this: GPtr<u8>, ped: GPtr<u8>) {
 /// player with pad word +0x10E = 0, on screen, no look-at yet (+0x50 bit 0), no look-at entity, no secondary task 5,
 /// the parent (+4) neither 0x395 nor 0x3AB; then `look_at_walk_direction` to +0x20 (purpose 0x86FF2C) and +0x50 |= 1.
 #[hook(addr = 0x66AB40, conv = thiscall, name = "FUN_0066ab40", expect = "83 EC 24 53 56 57 6A 00",
-       unverified = "frontier2-c13", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn avoid_entity_set_up_ik(this: GPtr<u8>, ped: GPtr<u8>) {
     let pad = pad_get_pad(0);
     if ped == find_player_ped(-1) && rd::<u16>(pad, 0x10E) == 0 {

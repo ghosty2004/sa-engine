@@ -219,7 +219,7 @@ fn outside_small(v: f32) -> bool {
 /// computed when it affects the ped, else byte +0x42 = 1) to its event group (+0x47C +0x68). Finally the anims,
 /// resistance and effects are processed and AL = 0.
 #[hook(addr = 0x68B1C0, conv = thiscall, name = "CTaskSimpleSwim::ProcessPed", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "ai8-1", route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals",
+       route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals",
        recs = "air-water", note = "the original overwrites its own CPed* argument slot with the breath rate")]
 pub fn swim_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u32>(this, 0x38) != 0 {
@@ -354,7 +354,7 @@ fn kill_fx(this: GPtr<u8>) {
 /// outside state 2. The original keeps its locals in its argument slot and the left/right slot (overwritten with
 /// the clamped turn input); the port keeps them in Rust locals.
 #[hook(addr = 0x688A90, conv = thiscall, name = "CTaskSimpleSwim::ProcessControlInput", expect = "83 EC 1C 53 55 56",
-       unverified = "ai8-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "air-water")]
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "air-water")]
 pub fn swim_process_control_input(this: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u8>(this, 8) == 0 || rd::<u8>(this, 9) == 0 {
         wr::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x14, 0);
@@ -639,7 +639,7 @@ fn swim_control_tail(this: GPtr<u8>, ped: GPtr<u8>) {
 /// - 1.0)), 0 (blend out 0x137..0x13C, 0x80 at -1 / -4 / -2 and anim 0xE). A player with move speed above 0.5 or
 /// in state 4 updates the swimming stats (`UpdateStatsWhenSwimming(state == 4, state == 2)`).
 #[hook(addr = 0x6899F0, conv = thiscall, name = "CTaskSimpleSwim::ProcessSwimAnims", expect = "53 55 56 8B 74 24 10",
-       unverified = "ai8-1", route = "L2", hazards = "heap-writes", recs = "air-water",
+       route = "L2", hazards = "heap-writes", recs = "air-water",
        note = "the original passes the sete results with the upper EAX/ECX bytes of fnstsw/earlier values")]
 pub fn swim_process_swim_anims(this: GPtr<u8>, ped: GPtr<u8>) {
     let clump = || rd::<u32>(ped, 0x18);
@@ -873,7 +873,7 @@ fn swim_anims_under_water(this: GPtr<u8>, ped: GPtr<u8>) {
 /// (buoyancy + z)` per step, each limited to step * 0.1 and step * 0.02. Below z = -69.0 the ped is put back at
 /// -69.0 with a non-negative move speed z.
 #[hook(addr = 0x68A1D0, conv = thiscall, name = "CTaskSimpleSwim::ProcessSwimmingResistance", expect = "83 EC 2C 56 8B 74 24 34",
-       unverified = "ai8-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "air-water")]
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "air-water")]
 pub fn swim_process_swimming_resistance(this: GPtr<u8>, ped: GPtr<u8>) {
     let ts = || k(TIME_STEP);
     let mut res = [0f32; 3];
@@ -1079,7 +1079,7 @@ fn swim_under_water_pitch(this: GPtr<u8>, ped: GPtr<u8>, level: f32, buoy: f32) 
 /// the ped's heading + 180 with audio event 0x4C, and sprinting (2) plays a `water_swim` splash with audio event
 /// 0x4A at each of bones 0x18, 0x22, 0x35, 0x2B within 0.05 of the ped's z.
 #[hook(addr = 0x68AA70, conv = thiscall, name = "CTaskSimpleSwim::ProcessEffects", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "ai8-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "air-water")]
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "air-water")]
 pub fn swim_process_effects(this: GPtr<u8>, ped: GPtr<u8>) {
     let m = rd::<GPtr<u8>>(ped, 0x14);
     let (fx, fy, fz) = if !m.is_null() {
@@ -1200,7 +1200,7 @@ fn swim_sprint_splashes(ped: GPtr<u8>, audio: GPtr<u8>) {
 /// its attach fields are initialised before, the rest is written by `SetTranslate`), updates the RW matrix and
 /// the ped's RwFrame, and destroys both matrices.
 #[hook(addr = 0x68A8E0, conv = thiscall, name = "CTaskSimpleSwim::ApplyRollAndPitch", expect = "6A FF 68 53 6C 84 00",
-       unverified = "ai8-1", route = "L2", hazards = "heap-writes", recs = "air-water")]
+       route = "L2", hazards = "heap-writes", recs = "air-water")]
 pub fn swim_apply_roll_and_pitch(this: GPtr<u8>, ped: GPtr<u8>) {
     let mut orient = [rd::<u32>(this, 0x30), rd::<u32>(this, 0x2C)];
     ped_ik_rotate_torso(ped.byte_add(0x50C), rd::<u32>(ped, 0x48C), local(&mut orient), 0);

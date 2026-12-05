@@ -40,14 +40,14 @@ orig! {
 }
 
 /// `FxEmitterBP_c::~FxEmitterBP_c` (0x4A18F0, RENDER): dtor, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x4A18F0, conv = thiscall, name = "FxEmitterBP_c::~FxEmitterBP_c", expect = "C7 01 88 A7 85 00", unverified = "gen2-render-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4A18F0, conv = thiscall, name = "FxEmitterBP_c::~FxEmitterBP_c", expect = "C7 01 88 A7 85 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fx_emitter_bp_c_fx_emitter_bp_c_4a18f0(this: u32) {
     wr::<u32>(p(this), 0, 0x85_A788);
     let _v1 = c_4a9d20_t0(this);
 }
 
 /// `FxInfo_c::~FxInfo_c` (0x4A4940, RENDER): dtor, thiscall, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x4A4940, conv = thiscall, name = "FxInfo_c::~FxInfo_c", expect = "90 E9 5A EF F5 FF", unverified = "gen2-render-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4A4940, conv = thiscall, name = "FxInfo_c::~FxInfo_c", expect = "90 E9 5A EF F5 FF", route = "L2", hazards = "heap-writes")]
 pub fn g_fx_info_c_fx_info_c_4a4940(this: u32) {
     wr::<u32>(p(this), 0, 0x85_A7DC);
 }
@@ -63,7 +63,7 @@ pub fn g_fx_info_manager_c_fx_info_manager_c_4a4950(_this: u32) {}
 pub fn g_fx_memory_pool_c_fx_memory_pool_c_4a9c20(_this: u32) {}
 
 /// `FxPrimBP_c::~FxPrimBP_c` (0x4A9D20, RENDER): dtor, thiscall, `ret`; 52 instruction(s) matched.
-#[hook(addr = 0x4A9D20, conv = thiscall, name = "FxPrimBP_c::~FxPrimBP_c", expect = "6A FF 68 0B 99 83 00", unverified = "gen2-render-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4A9D20, conv = thiscall, name = "FxPrimBP_c::~FxPrimBP_c", expect = "6A FF 68 0B 99 83 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fx_prim_bp_c_fx_prim_bp_c_4a9d20(this: u32) {
     wr::<u32>(p(this), 0, 0x85_A9C4);
     let v1 = rd::<u32>(p(this), 0xC);
@@ -227,7 +227,7 @@ pub fn g_cfalling_glass_pane_cfalling_glass_pane_71a8c0(this: u32) {
 }
 
 /// `CSprite2d::Destructor` (0x7281E0, RENDER): dtor, thiscall, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x7281E0, conv = thiscall, name = "CSprite2d::Destructor", expect = "56 8B F1 8B 06", unverified = "gen2-render-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7281E0, conv = thiscall, name = "CSprite2d::Destructor", expect = "56 8B F1 8B 06", route = "L2", hazards = "heap-writes")]
 pub fn g_csprite2d_destructor_7281e0(this: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0);
     if v1 == 0 {
@@ -240,13 +240,13 @@ pub fn g_csprite2d_destructor_7281e0(this: u32) -> u32 {
 }
 
 /// `__dtor_g_fx` (0x8561D0, RENDER): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8561D0, conv = cdecl, name = "__dtor_g_fx", expect = "B9 00 AE A9 00", unverified = "gen2-render-1", route = "split", hazards = "none")]
+#[hook(addr = 0x8561D0, conv = cdecl, name = "__dtor_g_fx", expect = "B9 00 AE A9 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_fx_8561d0() {
     let _v1 = c_49e630_t0(0xA9_AE00);
 }
 
 /// `__dtor_g_fxMan` (0x8561E0, RENDER): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8561E0, conv = cdecl, name = "__dtor_g_fxMan", expect = "B9 80 AE A9 00", unverified = "gen2-render-1", route = "split", hazards = "none")]
+#[hook(addr = 0x8561E0, conv = cdecl, name = "__dtor_g_fxMan", expect = "B9 80 AE A9 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_fx_man_8561e0() {
     let _v1 = c_4a90a0_t0(0xA9_AE80);
 }
@@ -257,7 +257,7 @@ pub fn g_dtor_g_fx_man_8561e0() {
 pub fn g_dtor_84e6e0_8564a0() {}
 
 /// `__dtor_gOctTreeBase` (0x856690, RENDER): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856690, conv = cdecl, name = "__dtor_gOctTreeBase", expect = "B9 90 12 BC 00", unverified = "gen2-render-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856690, conv = cdecl, name = "__dtor_gOctTreeBase", expect = "B9 90 12 BC 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_oct_tree_base_856690() {
     let _v1 = c_5a4140_t0(0xBC_1290);
 }
@@ -273,13 +273,13 @@ pub fn g_dtor_g_c03970_856700() {}
 pub fn g_dtor_cplant_mgr_m_ambient_color_856710() {}
 
 /// `__dtor_g_realTimeShadowMan` (0x856AD0, RENDER): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856AD0, conv = cdecl, name = "__dtor_g_realTimeShadowMan", expect = "B9 50 03 C4 00", unverified = "gen2-render-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856AD0, conv = cdecl, name = "__dtor_g_realTimeShadowMan", expect = "B9 50 03 C4 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_real_time_shadow_man_856ad0() {
     let _v1 = c_7067a0_t0(0xC4_0350);
 }
 
 /// `__dtor_CWeather__m_WeatherAudioEntity` (0x856C10, RENDER): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856C10, conv = cdecl, name = "__dtor_CWeather__m_WeatherAudioEntity", expect = "B9 60 13 C8 00", unverified = "gen2-render-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856C10, conv = cdecl, name = "__dtor_CWeather__m_WeatherAudioEntity", expect = "B9 60 13 C8 00", route = "split", hazards = "none")]
 pub fn g_dtor_cweather_m_weather_audio_entity_856c10() {
     let _v1 = c_72a400_t0(0xC8_1360);
 }

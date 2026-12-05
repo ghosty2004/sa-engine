@@ -29,7 +29,7 @@ fn sector_floor(v: X87) -> X87 {
 /// top, right, bottom); the calls are kept.
 #[hook(addr = 0x533050, conv = thiscall, name = "CEntity::LivesInThisNonOverlapSector", this = "CEntity",
        expect = "55 8B EC 83 E4 F8",
-       unverified = "world6-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn lives_in_this_non_overlap_sector(this: GPtr<u8>, sx: i32, sy: i32) -> u32 {
     let mut r = [0f32; 4]; // left, bottom, right, top
     v_get_bound_rect(this, GPtr::from_raw(&mut r as *mut [f32; 4]).cast());

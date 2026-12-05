@@ -60,7 +60,7 @@ const F_MINUS_8: u32 = 0xC100_0000;
 /// A failed allocation returns NULL.
 #[hook(addr = 0x664590, conv = thiscall, name = "CTaskGoToVehicleAndLean::CreateNextSubTask", this = "CTaskGoToVehicleAndLean",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "framelimit-ai", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn go_to_vehicle_and_lean_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
     if rd::<u32>(this, 0xC) == 0 {
@@ -117,7 +117,7 @@ pub fn go_to_vehicle_and_lean_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>
 /// `FinishAnimCB(this)` as its finish callback. Returns 0.
 #[hook(addr = 0x6648C0, conv = thiscall, name = "CTaskLeanOnVehicle::ProcessPed", this = "CTaskLeanOnVehicle",
        expect = "55 56 8B F1 8B 46 08",
-       unverified = "framelimit-ai", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn lean_on_vehicle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let veh = rd::<u32>(this, 8);
     if veh == 0 {

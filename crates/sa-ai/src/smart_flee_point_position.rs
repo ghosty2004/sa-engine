@@ -13,7 +13,7 @@ use crate::common::*;
 /// a NaN counts as different): position and distance stored, the new-flee-point flag (+0x41) set and the scream
 /// byte (+0x24) stored.
 #[hook(addr = 0x65C3C0, conv = thiscall, name = "CTaskComplexSmartFleePoint::SetFleePosition", expect = "D9 41 18 8B 54 24 04",
-       unverified = "std12-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn smart_flee_point_set_flee_position(this: GPtr<u8>, pos: GPtr<u8>, dist: f32, scream: u32) {
     let ne = |a: f32, b: f32| x(a).fcom(x(b)).test_parity(0x44);
     let changed = ne(rd::<f32>(this, 0x18), rd::<f32>(pos, 0))
@@ -34,7 +34,7 @@ pub fn smart_flee_point_set_flee_position(this: GPtr<u8>, pos: GPtr<u8>, dist: f
 /// `CTaskComplexSmartFleePoint::ComputeFleeDir(CPed* ped)` (0x65BE40, thiscall, `ret 4`):
 /// `GetNodeHeadingFromVector(f32(ped.x - flee.x), f32(ped.y - flee.y))` (flee point +0x18), its EAX returned.
 #[hook(addr = 0x65BE40, conv = thiscall, name = "CTaskComplexSmartFleePoint::ComputeFleeDir", expect = "8B 54 24 04 8B 42 14",
-       unverified = "std12-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn smart_flee_point_compute_flee_dir(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let m = rd::<GPtr<u8>>(ped, 0x14);
     let p = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };

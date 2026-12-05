@@ -19,7 +19,7 @@ use sa_world::bindings::entity_register_reference;
 /// part inlined: +4 = 0, +8 = 0, +0xC = 1, +0xE = 200, +0x10 = -1; vtable 0x85B588; +0x14 vehicle, +0x18 attacker
 /// (each a registered reference when non-null), +0x1C weapon type.
 #[hook(addr = 0x4B18D0, conv = thiscall, name = "CEventVehicleDamage::Constructor", expect = "6A FF E9 6E 61 F5 FF",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "entry `push -1; jmp` into the protection fragment 0x407A45")]
 pub fn event_vehicle_damage_ctor(this: GPtr<u8>, vehicle: GPtr<u8>, attacker: GPtr<u8>, weapon: u32) -> GPtr<u8> {
     wr::<u32>(this, 4, 0);
@@ -45,7 +45,7 @@ pub fn event_vehicle_damage_ctor(this: GPtr<u8>, vehicle: GPtr<u8>, attacker: GP
 /// entity (a registered reference when non-null), +0x14 = the third argument's low byte, +0x18 = the fourth; vtable
 /// 0x86C6D0.
 #[hook(addr = 0x5F6190, conv = thiscall, name = "FUN_005f6190", expect = "6A FF 68 18 DE 83 00",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_5f6190_ctor(this: GPtr<u8>, a: u32, entity: GPtr<u8>, flag: u32, d: u32) -> GPtr<u8> {
     event_ctor(this);
     wr::<u32>(this, 0xC, a);
@@ -62,7 +62,7 @@ pub fn event_5f6190_ctor(this: GPtr<u8>, a: u32, entity: GPtr<u8>, flag: u32, d:
 /// `FUN_005f6200` (0x5F6200, thiscall, SEH frame): the destructor of the 0x86C6D0 event: vtable,
 /// `CleanUpOldReference(+0x10)` on the entity when there is one, `CEvent::~CEvent`.
 #[hook(addr = 0x5F6200, conv = thiscall, name = "FUN_005f6200", expect = "6A FF 68 38 DE 83 00",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_5f6190_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86C6D0);
     let e = rd::<GPtr<u8>>(this, 0x10);

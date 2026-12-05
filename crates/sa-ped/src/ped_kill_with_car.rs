@@ -102,7 +102,7 @@ enum Hit {
 /// bump, the ped pushed with the car). Both end with a force on the car (`ApplyForce` on the vehicle).
 #[hook(addr = 0x5F0360, conv = thiscall, name = "CPed::KillPedWithCar", this = "CPed",
        expect = "6A FF 64 A1 00 00 00 00 68 00 DE 83 00",
-       unverified = "pedhit-1", route = "L2", hazards = "heap-writes,uninit-locals", recs = "driving",
+       route = "L2", hazards = "heap-writes,uninit-locals", recs = "driving",
        note = "StartShake's frequency dword carries stale upper stack bytes in the original (the callee reads the low byte); the CEventDamage local's unwritten bytes are 0 here; the SEH frame is not reproduced")]
 pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play_dead_anim: u32) {
     let intel = || rd::<GPtr<u8>>(this, 0x47C);

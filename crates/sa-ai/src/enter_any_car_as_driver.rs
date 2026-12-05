@@ -39,7 +39,7 @@ fn enter_as_driver(v: GPtr<u8>) -> GPtr<u8> {
 /// allocation fails).
 #[hook(addr = 0x643510, conv = thiscall, name = "CTaskComplexEnterAnyCarAsDriver::CreateFirstSubTask",
        expect = "64 A1 00 00 00 00 6A FF 68 31 22 84 00",
-       unverified = "pedhit-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the SEH frame is not reproduced")]
 pub fn enter_any_car_as_driver_create_first_sub_task(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let intel = rd::<GPtr<u8>>(ped, 0x47C);

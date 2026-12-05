@@ -58,7 +58,7 @@ fn copy_matrix(dst: GPtr<u8>, src: GPtr<u8>) {
 /// the left hand (bone 0x22), `RwMatrixRotate(0x8D60A4, 180)`, `RwMatrixTranslate(0x8D6098)` and
 /// `SetGunFlashAlpha(true)`; then `ResetGunFlashAlpha`.
 #[hook(addr = 0x732F30, conv = cdecl, name = "CVisibilityPlugins::RenderWeaponPedsForPC", expect = "83 EC 0C A1 24 7B C9 00",
-       unverified = "std12-render-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn render_weapon_peds_for_pc() {
     let mut link = g::<GPtr<u8>>(WEAPON_PEDS_TAIL_PREV).read();
     for (state, value) in [(6, 1), (8, 1), (0xE, 1), (0xA, 5), (0xB, 6), (0x1E, 0x14)] {
@@ -114,7 +114,7 @@ const FRAME_PLUGIN_OFFSET: usize = 0x8D6090;
 /// when `r * r > (dz*dz + dx*dx) + dy*dy` for the frame's LTM position relative to the camera (all on the x87
 /// stack). Returns the atomic.
 #[hook(addr = 0x733670, conv = cdecl, name = "CVisibilityPlugins::RenderWeaponCB", expect = "8B 0D 90 60 8D 00 56 57 8B 7C",
-       unverified = "std10-render-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_weapon_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     let frame = rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x3C), 4);
     let mi = rd::<GPtr<u8>>(frame, g::<i32>(FRAME_PLUGIN_OFFSET).read() as isize);

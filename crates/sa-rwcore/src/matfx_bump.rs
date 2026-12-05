@@ -255,7 +255,7 @@ fn triangle_of(prim: u32, k: i32) -> Option<(i32, i32)> {
 /// tangent space; without, each vertex's tangent comes from the first triangle using it (indexed meshes
 /// mark the vertices done in a scratch array; non-indexed meshes take every vertex in order). Returns 1.
 #[hook(addr = 0x8149E0, conv = cdecl, name = "FUN_008149e0", expect = "81 EC F0 01 00 00 8B 84 24 F8 01 00 00",
-       unverified = "frontier2-bump", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "reads the locked vertex / index buffers, writes the locked dynamic vertex buffer; the element buffer is larger than the original's 18 entries")]
 pub fn matfx_bump_vertices(header: GPtr<u8>, mesh: GPtr<u8>, out: GPtr<u8>) -> u32 {
     let fx = p8(rd::<u32>(p8(rd::<u32>(mesh, 8)), g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize));
@@ -440,7 +440,7 @@ fn fixed_function_pass(header: GPtr<u8>, mesh: GPtr<u8>, base: u32) {
 /// has them, else in two fixed-function passes; the mesh's streams and declaration are restored after.
 /// A BUMPENVMAP material the shaders cannot do in one pass gets the env map as a second render pass.
 #[hook(addr = 0x814460, conv = cdecl, name = "FUN_00814460", expect = "83 EC 20 53 8B 5C 24 38",
-       unverified = "frontier2-bump", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "keeps the vertex buffer, base index and saved render states in its own argument slots (not reproduced)")]
 pub fn matfx_render_bump(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, tex: GPtr<u8>, bumped: GPtr<u8>, env: GPtr<u8>) {
     let mut bump = bumped;

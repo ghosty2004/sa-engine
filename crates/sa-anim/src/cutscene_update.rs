@@ -118,7 +118,7 @@ use sa_core::field::pa as gu8;
 /// GetCutSceneFinishTime()` (unsigned) the camera fades (`Fade(1.0, 0)`, once, flag 0xBC1CF8); the skip button
 /// clears 0xBAAD40, sets 0xB5F854 and finishes the cutscene.
 #[hook(addr = 0x5b1720, conv = cdecl, name = "CCutsceneMgr::Update_overlay", expect = "68 34 40 BC 00",
-       unverified = "mvpm-anim-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn cutscene_update_overlay() {
     ipl_store_add_ipls_needed_at_posn(GPtr::from_addr(OFFSET));
     match gu32(LOAD_STATUS).read() {
@@ -231,7 +231,7 @@ use sa_core::field::wr32 as wu;
 /// world and a clump object (RW type byte 2) updates its hierarchy (`UpdateRpHAnim`). Then `CTimer::Update()` twice,
 /// timer 0, running = 1.
 #[hook(addr = 0x5b14d0, conv = cdecl, name = "CCutsceneMgr::SetupCutsceneToStart", expect = "D9 05 3C 40 BC 00",
-       unverified = "mvpm-anim-2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the cutscene objects (object pool) and their animation associations")]
 pub fn cutscene_setup_cutscene_to_start() {
     let off = GPtr::<u8>::from_addr(OFFSET);
@@ -343,7 +343,7 @@ const FX_ENTRIES: u32 = 0xBC1D70;
 /// `system = CreateFxSystem(name, matrix, attach, true)`. Each attachment: child +0x180 = parent object, +0x17C = the
 /// parent's bone index (`RpHAnimIDGetIndex`).
 #[hook(addr = 0x5b11c0, conv = cdecl, name = "CCutsceneMgr::LoadCutsceneData_loading", expect = "8B 15 E8 3F BC 00",
-       unverified = "mvpm-anim-2", route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk",
        note = "the current object starts as an uninitialised local in the original (NULL here); the effect matrix lives on the Rust stack")]
 pub fn cutscene_load_cutscene_data_loading() {
     let n = gu32(MODEL_COUNT).read() as i32;

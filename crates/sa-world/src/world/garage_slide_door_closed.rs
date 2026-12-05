@@ -18,7 +18,7 @@ use crate::bindings::find_doors_with_garage;
 /// of `FindDoorsWithGarage`, true. Otherwise the door-moving sound (0xA1) there, false.
 #[hook(addr = 0x44A750, conv = thiscall, name = "FUN_0044a750",
        expect = "D9 05 5C CB B7 00 83 EC 08",
-       unverified = "climb-6", route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
 pub fn slide_door_closed(this: GPtr<u8>) -> u8 {
     let ts = x(g::<f32>(0xB7_CB5C).read());
     let ty = rd::<u8>(this, 0x4C);

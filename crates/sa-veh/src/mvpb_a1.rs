@@ -72,7 +72,7 @@ fn set_respect(of: GPtr<u8>, with: GPtr<u8>) {
 /// mutual respect acquaintance with the driver (+0x460) and with the passengers +0x464[0..index]
 /// (each direction skipped for mission peds); the stack task is destroyed last. Returns true.
 #[hook(addr = 0x650280, conv = cdecl, name = "CCarEnterExit::SetPedInCarDirect", expect = "90 E9 6C 65 DB FF",
-       unverified = "mvpb-veh-1", route = "L2", hazards = "heap-writes,entry-protection-read",
+       route = "L2", hazards = "heap-writes,entry-protection-read",
        note = "the original stores the cruise speed into its own bool argument slot (esp+0x10) before the fild; the port does not")]
 pub fn set_ped_in_car_direct(ped: GPtr<u8>, veh: GPtr<u8>, door: i32, as_driver: u8) -> u8 {
     if as_driver != 0 {
@@ -146,7 +146,7 @@ pub fn physical_apply_turn_force_copy(this: GPtr<u8>, force: CVector, point: CVe
 /// (non-null, not the ped) with the same model removes the new ped the same way (the scan goes on
 /// with a null ped). Returns the ped (or null).
 #[hook(addr = 0x6D1AA0, conv = thiscall, name = "CVehicle::SetupPassenger", this = "CVehicle", expect = "55 8B 6C 24 08 56 57",
-       unverified = "mvpb-veh-1", route = "L2", hazards = "heap-writes",
+       unverified = "mvpb-veh-1-r", route = "L2", hazards = "heap-writes",
        note = "the original stores the new ped's model index into its own seat argument slot (entry esp+4); the port does not")]
 pub fn setup_passenger(this: GPtr<u8>, seat: i32, gang: i32, male: u8, criminal: u8) -> GPtr<u8> {
     let existing = rd::<GPtr<u8>>(this, 0x464 + 4 * seat as isize);
@@ -188,7 +188,7 @@ pub fn setup_passenger(this: GPtr<u8>, seat: i32, gang: i32, male: u8, criminal:
 /// and the first match's text is copied (byte loop, terminator included). EAX = the entry index, or
 /// -1 when the count is 0 or nothing matches.
 #[hook(addr = 0x6F2D30, conv = thiscall, name = "CSpecialPlateHandler::Find", this = "CSpecialPlateHandler", expect = "56 8B 74 24 0C C6 06 00",
-       unverified = "mvpb-veh-1", route = "L2", hazards = "none")]
+       unverified = "mvpb-veh-1-r", route = "L2", hazards = "none")]
 pub fn special_plate_find(this: GPtr<u8>, id: i32, out: GPtr<u8>) -> i32 {
     out.write(0);
     if rd::<u32>(this, 0xF0) == 0 {
@@ -300,7 +300,7 @@ pub fn add_vehicle_upgrade(this: GPtr<u8>, model: i32) -> i32 {
 /// was set; returns whether the own vehicle struct's upgrade 15 parent (+0x2B0) is negative.
 /// Otherwise false.
 #[hook(addr = 0x6D30E0, conv = thiscall, name = "CVehicle::SetVehicleUpgradeFlags", this = "CVehicle", expect = "8B 44 24 08 83 F8 10 56",
-       unverified = "mvpb-veh-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "node 15: the original writes the nitro amount byte into its own node argument slot (entry esp+8); the port does not")]
 pub fn set_vehicle_upgrade_flags(this: GPtr<u8>, model: i32, node: u32, out: GPtr<i32>) -> u8 {
     match node {
@@ -390,7 +390,7 @@ pub fn can_be_deleted(this: GPtr<u8>) -> u8 {
 /// taken when ahead (> 0 forward; < 0 backward, negated) and below the minimum. Then `*out` = `(1 -
 /// (500 - min) * 0.002) * 50` when min < 500, else 100000; returns min < 5.
 #[hook(addr = 0x6F5BA0, conv = thiscall, name = "CTrain::FindMaximumSpeedToStopAtStations", this = "CTrain", expect = "51 57 8B 7C 24 0C",
-       unverified = "mvpb-veh-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn find_maximum_speed_to_stop_at_stations(this: GPtr<u8>, out: GPtr<f32>) -> u8 {
     out.write(50.0);
     let mut min = 10000.0f32;
@@ -440,7 +440,7 @@ pub fn find_maximum_speed_to_stop_at_stations(this: GPtr<u8>, out: GPtr<f32>) ->
 /// 0xB6F02C) copied; true when `sqrt(dz² + dy² + dx²)` (that order, x87) to (-1073, -675, 50) is < 200,
 /// or it lies strictly inside x (-2743, -2626) y (1300, 2200) or x (-1668, -1122) y (541, 1118).
 #[hook(addr = 0x6CCAA0, conv = cdecl, name = "CPlane::AreWeInNoPlaneZone", expect = "A1 3C F0 B6 00 83 EC 0C",
-       unverified = "mvpb-veh-1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn are_we_in_no_plane_zone() -> u8 {
     let cam = sa_world::world::common::cam_pos();
     let (px, py, pz) = (cam.read(), cam.wrapping_index(1).read(), cam.wrapping_index(2).read());

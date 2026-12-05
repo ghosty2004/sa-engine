@@ -101,7 +101,7 @@ fn arrest_destroy_car(ped: GPtr<u8>) -> i32 {
 /// with one cop in pursuit (`FindPlayerWanted` +0x18; called again otherwise), and the new sub task when one was
 /// chosen and the current one aborts (`CreateSubTask` 0x68CF80).
 #[hook(addr = 0x68D350, conv = thiscall, name = "CTaskComplexArrestPed::ControlSubTask", expect = "83 EC 2C 55 8B 6C 24 34",
-       unverified = "frontier2-a6", route = "L2", hazards = "heap-writes", recs = "police-gang")]
+       route = "L2", hazards = "heap-writes", recs = "police-gang")]
 pub fn arrest_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let suspect = rd::<GPtr<u8>>(this, 0x10);
     let sub = rd::<GPtr<u8>>(this, 8);
@@ -227,7 +227,7 @@ fn arrest_choose(this: GPtr<u8>, ped: GPtr<u8>, suspect: GPtr<u8>, sub: GPtr<u8>
 /// `level2` when `level1` is ±0, else `10 * log10((10^(level2/10) + a) / a)` with `a = f32(10^(level1/10))` (`_CIpow`
 /// 0x822130, FYL2X with FLDLG2); the original stores `a` into its `level1` argument slot.
 #[hook(addr = 0x4AC050, conv = cdecl, name = "CEvent::CalcSoundLevelIncrement", expect = "D9 44 24 08 D8 1D 50 8B 85 00",
-       unverified = "frontier2-a6", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "pure, but _CIpow (orig::x87_binary) is the CRT's only in-process; FYL2X; writes its first argument's stack slot")]
 pub fn calc_sound_level_increment(level1: f32, level2: f32) -> X87 {
     if !x(level2).fcom(X87::zero()).test_parity(0x44) {
@@ -291,7 +291,7 @@ fn seeks_cover(m: GPtr<u8>, threat: GPtr<u8>) -> bool {
 /// threat: the kill-on-foot / look-about sequence, event 0x17), except that a member with a melee weapon against a
 /// threat without one gets `CTaskComplexSeekCoverUntilTargetDead` (the threat group's id, or the lone threat).
 #[hook(addr = 0x69D460, conv = thiscall, name = "CTaskAllocatorKillThreatsBasicRandomGroup::AllocateTasks",
-       expect = "55 8B EC 83 E4 F8 6A FF", unverified = "frontier2-a6", route = "L2", hazards = "heap-writes,stack-residue",
+       expect = "55 8B EC 83 E4 F8 6A FF", route = "L2", hazards = "heap-writes,stack-residue",
        recs = "police-gang", note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
 pub fn kill_threats_random_group_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
     group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
@@ -356,7 +356,7 @@ pub fn kill_threats_random_group_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>)
 /// `m = f32((cos(t * pi) * 0.5 + 0.5) * (+0x34 slowing / +0x38))` (stored over the ped argument); the result is
 /// `BaseRatio(4)` when it exceeds `v = f32(BaseRatio(move state +0x14) - m)` (stored over `slowing`), else `v`.
 #[hook(addr = 0x66E710, conv = thiscall, name = "CTaskComplexFollowPointRoute::CalcBlendRatio", expect = "83 EC 0C 53 8A 5C 24 18",
-       unverified = "frontier2-a6", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "FCOS; writes both argument slots")]
 pub fn follow_point_route_calc_blend_ratio(this: GPtr<u8>, ped: GPtr<u8>, slowing: u8) -> X87 {
     let sqd = |a: GPtr<u8>, b: GPtr<u8>| {
@@ -414,7 +414,7 @@ fn suspect_within_reach(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 /// the vehicle is within the weapon's target range (info +4, `range^2 > |vehicle - ped|^2`), else 0xCA again.
 /// Finished (0x516) and other types: null.
 #[hook(addr = 0x62DF20, conv = thiscall, name = "CTaskComplexDestroyCarArmed::CreateNextSubTask", expect = "83 EC 0C 57 8B F9 8B 47",
-       unverified = "frontier2-a6", route = "L2", hazards = "heap-writes", recs = "police-gang")]
+       route = "L2", hazards = "heap-writes", recs = "police-gang")]
 pub fn destroy_car_armed_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0x10) == 0 {
         return GPtr::NULL;
@@ -465,7 +465,7 @@ pub fn destroy_car_armed_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> 
 /// != 6), the suspect is a player and its wanted (player data +0x480 -> +0 -> +0x18) is set (finished); destroy car
 /// (0x3EB) and arrest (0x44C): finished; others: null.
 #[hook(addr = 0x690220, conv = thiscall, name = "CTaskComplexArrestPed::CreateNextSubTask", expect = "83 EC 0C 56 8B F1 8B 46",
-       unverified = "frontier2-a6", route = "L2", hazards = "heap-writes", recs = "police-gang",
+       route = "L2", hazards = "heap-writes", recs = "police-gang",
        note = "a player suspect without player data reads address 0x18, as the original")]
 pub fn arrest_ped_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let suspect = rd::<GPtr<u8>>(this, 0x10);
@@ -552,7 +552,7 @@ fn arrest_reach(this: GPtr<u8>, ped: GPtr<u8>, fall: GPtr<u8>, far: i32) -> i32 
 /// +0x20 through the x87, false, false), then the time +0x28 copied, vtable 0x86FDD4 and the timer +0x2C..+0x35
 /// cleared; null when the pool is full.
 #[hook(addr = 0x66CF30, conv = thiscall, name = "CTaskComplexGoToPointAndStandStillTimed::Clone", expect = "6A FF 68 CB 53 84 00 64",
-       unverified = "frontier2-a6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn go_to_point_and_stand_still_timed_clone(this: GPtr<u8>) -> GPtr<u8> {
     new_task(0x38, |t| {
         let time = rd::<u32>(this, 0x28);
@@ -581,7 +581,7 @@ pub fn go_to_point_and_stand_still_timed_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// to the ped (`GetRadianAngleBetweenPoints`) as the ped's current / aimed rotation (+0x55C / +0x558) and its
 /// orientation (0, 0, angle), and the gun pointed at the bone with the anim's blend amount.
 #[hook(addr = 0x68B8A0, conv = thiscall, name = "CTaskSimpleArrestPed::ProcessPed", expect = "83 EC 0C 57 8B F9 8A 47",
-       unverified = "frontier2-a6", route = "L2", hazards = "heap-writes,uninit-locals,ax-al-return", recs = "police-gang",
+       route = "L2", hazards = "heap-writes,uninit-locals,ax-al-return", recs = "police-gang",
        note = "the bone position is an uninitialised local when the suspect is null (zero here)")]
 pub fn arrest_ped_simple_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 0xC) != 0 {

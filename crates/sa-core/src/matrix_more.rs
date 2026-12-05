@@ -88,21 +88,21 @@ fn zero_pos(this: GPtr<u8>) {
 
 /// `CMatrix::SetRotateXOnly(float angle)` (0x59AFA0): right (1, 0, 0), forward (0, c, s), up (0, -s, c).
 #[hook(addr = 0x59AFA0, conv = thiscall, name = "CMatrix::SetRotateXOnly", expect = "D9 44 24 04 33 C0 D9 FF C7 01",
-       unverified = "std6-math-2", route = "L2", hazards = "x87-transcendental", recs = "new-game")]
+       route = "L2", hazards = "x87-transcendental", recs = "new-game")]
 pub fn set_rotate_x_only(this: GPtr<u8>, angle: f32) {
     rot_x(this, angle);
 }
 
 /// `CMatrix::SetRotateYOnly(float angle)` (0x59AFE0): right (c, 0, -s), forward (0, 1, 0), up (s, 0, c).
 #[hook(addr = 0x59AFE0, conv = thiscall, name = "CMatrix::SetRotateYOnly", expect = "D9 44 24 04 33 C0 D9 FF 89 41 04",
-       unverified = "std6-math-2", route = "L2", hazards = "x87-transcendental", recs = "new-game")]
+       route = "L2", hazards = "x87-transcendental", recs = "new-game")]
 pub fn set_rotate_y_only(this: GPtr<u8>, angle: f32) {
     rot_y(this, angle);
 }
 
 /// `CMatrix::SetRotateX(float angle)` (0x59B060): `SetRotateXOnly` and the position cleared.
 #[hook(addr = 0x59B060, conv = thiscall, name = "CMatrix::SetRotateX", expect = "D9 44 24 04 33 C0 D9 FF C7 01",
-       unverified = "std6-math-2", route = "L2", hazards = "x87-transcendental", recs = "new-game")]
+       route = "L2", hazards = "x87-transcendental", recs = "new-game")]
 pub fn set_rotate_x(this: GPtr<u8>, angle: f32) {
     zero_pos(this);
     rot_x(this, angle);

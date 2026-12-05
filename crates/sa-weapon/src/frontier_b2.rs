@@ -66,7 +66,7 @@ fn scan(pool: GPtr<u8>, stride: u32, ok: &dyn Fn(GPtr<u8>) -> bool, sx: f32, sy:
 /// (+0x46C bit 0x100), `CDarkel::ThisPedShouldBeKilledForFrenzy`) then the vehicles (not the player's,
 /// `ThisVehicleShouldBeKilledForFrenzy`) are searched ([`scan`]). Returns the best entity or null.
 #[hook(addr = 0x73E240, conv = cdecl, name = "CWeapon::FindNearestTargetEntityWithScreenCoors", expect = "83 EC 1C DB 05 44 70 C1 00",
-       unverified = "frontier2-b8", route = "L2", hazards = "x87-transcendental,stack-residue",
+       route = "L2", hazards = "x87-transcendental,stack-residue",
        note = "FSQRT screen distance; the pixel coordinates are written over the caller's screenX / screenY slots")]
 #[allow(clippy::too_many_arguments)]
 pub fn weapon_find_nearest_target_entity_with_screen_coors(sx: f32, sy: f32, range: f32, px: f32, py: f32, pz: f32, out_x: GPtr<f32>, out_y: GPtr<f32>) -> GPtr<u8> {

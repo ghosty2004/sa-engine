@@ -18,7 +18,7 @@ use sa_world::bindings::entity_register_reference;
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x4AC840, conv = thiscall, name = "CEventVehicleCollision::Constructor",
        expect = "6A FF 68 88 99 83 00",
-       unverified = "native-25", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "raised from the ped collision scan when the player runs into a car")]
 pub fn event_vehicle_collision_ctor(
     this: GPtr<u8>,
@@ -56,7 +56,7 @@ pub fn event_vehicle_collision_ctor(
 /// 0x85AB38.
 #[hook(addr = 0x4AE270, conv = thiscall, name = "FUN_004ae270",
        expect = "6A FF 68 A8 9B 83 00",
-       unverified = "native-25", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_vehicle_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AE88);
     let v = rd::<GPtr<u8>>(this, 0x14);

@@ -16,7 +16,7 @@ use sa_world::world::common::entity_pos as pos;
 /// receives the best, 1e8 when nobody qualified. Returns the member or null.
 #[hook(addr = 0x5FACD0, conv = thiscall, name = "CPedGroup::GetClosestGroupPed", this = "CPedGroup",
        expect = "8B 51 0C D9 05 48 C8 86 00",
-       unverified = "native-11", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       unverified = "native-11-r", route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "the original keeps the f32 distance in the ped argument slot")]
 pub fn group_get_closest_group_ped(this: GPtr<u8>, ped: GPtr<u8>, out: GPtr<f32>) -> GPtr<u8> {
     let mut best = x(f32::from_bits(0x4CBE_BC20));

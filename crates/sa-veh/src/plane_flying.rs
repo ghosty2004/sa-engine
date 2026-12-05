@@ -172,7 +172,7 @@ fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
 /// `FlyingControl` (RC Baron model 1; the Hydra in hover with the Hunter's flying handling: model 6; else model 3)
 /// while the engine runs and the plane turns its propeller or moves.
 #[hook(addr = 0x6CB7C0, conv = thiscall, name = "CPlane::ProcessFlyingCarStuff", this = "CPlane", expect = "D9 05 5C CB B7 00 81 EC 98 00 00 00",
-       unverified = "frontier2-b15", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FSIN of the damage wave, FSQRT of the speed; rand at_site 0x6CB805 .. 0x6CC083 (16 sites); adds smoke particles")]
 pub fn plane_process_flying_car_stuff(this: GPtr<u8>) {
     if le_or_nan(x(ts()), x(0.0)) && !x(ts()).is_nan() {
@@ -431,7 +431,7 @@ fn clamp_x87(a: X87, hi: f32) -> X87 {
 /// dust, Vortex skirt), the bouncing panels and the move / turn force copies, the shadow, the wing-tip streaks, the
 /// smoke ejector (Cropduster, Stuntplane) and the Skimmer's splashes.
 #[hook(addr = 0x6C94A0, conv = thiscall, name = "CPlane::PreRender", this = "CPlane", expect = "6A FF 68 AB 85 84 00",
-       unverified = "frontier2-b15", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "_CIasin / _CIpow via orig::x87_*; the stack CMatrix / CQuaternion live on the Rust stack; the SEH frame is not reproduced; RegisterStreak's alpha dword carries stack garbage above its low byte in the original (the callee reads the byte)")]
 pub fn plane_pre_render(this: GPtr<u8>) {
     let mut mat_b = [0u32; 0x12];

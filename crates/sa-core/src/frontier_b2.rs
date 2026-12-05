@@ -16,7 +16,7 @@ use crate::hook;
 /// forward)` (0x59C730 into a stack temporary), the position (+0x30) = the dwords +0..+8, then `Reorthogonalise`.
 #[hook(addr = 0x59B9F0, conv = thiscall, name = "CCompressedMatrixNotAligned::DecompressIntoFullMatrix",
        expect = "83 EC 1C 56 8B 74 24 24", this = "CCompressedMatrixNotAligned",
-       unverified = "frontier2-b5", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn decompress_into_full_matrix(this: GPtr<u8>, m: GPtr<u8>) {
     let k = GPtr::<f32>::from_addr(0x85_9BCC).read();
     for (i, o) in [0isize, 4, 8, 0x10, 0x14, 0x18].into_iter().enumerate() {

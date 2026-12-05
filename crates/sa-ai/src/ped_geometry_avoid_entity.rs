@@ -17,7 +17,7 @@ use crate::bindings::bbox_corners_uncached;
 /// `CPedGeometryAnalyser::ComputeEntityBoundingBoxPlanesUncachedAll(float z, CEntity&, CVector* normals, float* ds)`
 /// (0x5F2B80, cdecl): the four corners on the stack (0x30 bytes), then the planes through them.
 #[hook(addr = 0x5F2B80, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingBoxPlanesUncachedAll",
-       expect = "8B 4C 24 08 83 EC 30", unverified = "std15-ai-2", route = "L2", hazards = "none", recs = "car-enter")]
+       expect = "8B 4C 24 08 83 EC 30", route = "L2", hazards = "none", recs = "car-enter")]
 pub fn bbox_planes_uncached_all(z: u32, e: GPtr<u8>, normals: GPtr<u8>, ds: GPtr<u8>) {
     let mut corners = [0u32; 12];
     let cp: GPtr<u8> = GPtr::from_raw(corners.as_mut_ptr()).cast();
@@ -28,7 +28,7 @@ pub fn bbox_planes_uncached_all(z: u32, e: GPtr<u8>, normals: GPtr<u8>, ds: GPtr
 /// `CPedGeometryAnalyser::ComputeEntityBoundingBoxCentreUncachedAll(float z, CEntity&, CVector& out)` (0x5F3B40,
 /// cdecl): the four corners on the stack, then their centre.
 #[hook(addr = 0x5F3B40, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingBoxCentreUncachedAll",
-       expect = "8B 4C 24 08 83 EC 30", unverified = "std15-ai-2", route = "L2", hazards = "none", recs = "car-enter")]
+       expect = "8B 4C 24 08 83 EC 30", route = "L2", hazards = "none", recs = "car-enter")]
 pub fn bbox_centre_uncached_all(z: u32, e: GPtr<u8>, out: GPtr<u8>) {
     let mut corners = [0u32; 12];
     let cp: GPtr<u8> = GPtr::from_raw(corners.as_mut_ptr()).cast();
@@ -42,7 +42,7 @@ pub fn bbox_centre_uncached_all(z: u32, e: GPtr<u8>, out: GPtr<u8>) {
 /// a > 0, else normal 3 when b > 0, else normal 3 when a <= b and normal 1 otherwise (gta-reversed has the last
 /// choice the other way round; the bytes pick normal 3 for a <= b).
 #[hook(addr = 0x5F3730, conv = cdecl, name = "CPedGeometryAnalyser::ComputeMoveDirToAvoidEntity-OG",
-       expect = "83 EC 74 56 8B 74 24 7C", unverified = "std15-ai-2", route = "L2", hazards = "none", recs = "car-enter",
+       expect = "83 EC 74 56 8B 74 24 7C", route = "L2", hazards = "none", recs = "car-enter",
        note = "a <= b picks normal 3 (gta-reversed: normal 1)")]
 pub fn compute_move_dir_to_avoid_entity(ped: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) {
     let pos = || {

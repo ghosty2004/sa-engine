@@ -29,7 +29,7 @@ orig! {
 /// vehicle (+0x428 bit 3) and can be deleted, is removed from the world and deleted.
 #[hook(addr = 0x449690, conv = thiscall, name = "CGarage::RemoveCarsBlockingDoorNotInside", this = "CGarage",
        expect = "51 53 55 8B 2D 94 44 B7 00",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn remove_cars_blocking_door_not_inside(this: GPtr<u8>) {
     let pool = GPtr::<GPtr<u8>>::from_addr(0xB7_4494).read();
     let mut i = rd::<i32>(pool, 8);
@@ -59,7 +59,7 @@ pub fn remove_cars_blocking_door_not_inside(this: GPtr<u8>) {
 /// lies outside the garage by more than `margin + radius`.
 #[hook(addr = 0x449050, conv = thiscall, name = "CGarage::EntityHasASphereWayOutsideGarage", this = "CGarage",
        expect = "83 EC 10 53 8B 5C 24 18",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "may allocate the entity's matrix")]
 pub fn entity_has_a_sphere_way_outside_garage(this: GPtr<u8>, e: GPtr<u8>, margin: f32) -> u8 {
     let data = rd::<GPtr<u8>>(get_col_model(e), 0x2C);
@@ -87,7 +87,7 @@ pub fn entity_has_a_sphere_way_outside_garage(this: GPtr<u8>, e: GPtr<u8>, margi
 /// garage in 3D, else true.
 #[hook(addr = 0x44A9C0, conv = thiscall, name = "CGarage::IsGarageEmpty", this = "CGarage",
        expect = "83 EC 5C 56 57",
-       unverified = "world6-3", route = "L2", hazards = "uninit-locals",
+       route = "L2", hazards = "uninit-locals",
        note = "the found count is an uninitialised stack word until FindObjectsIntersectingCube writes it (0 here)")]
 pub fn is_garage_empty(this: GPtr<u8>) -> u8 {
     let mut mn = [

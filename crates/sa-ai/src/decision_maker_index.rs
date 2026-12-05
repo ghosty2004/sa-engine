@@ -12,7 +12,7 @@ use crate::bindings::decision_make_decision;
 /// argument copy).
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x606060, conv = thiscall, name = "FUN_00606060", this = "CDecisionMaker", expect = "8B 54 24 20 8B C1",
-       unverified = "intro3-8", route = "L2", hazards = "none", recs = "intro")]
+       route = "L2", hazards = "none", recs = "intro")]
 pub fn decision_maker_make_decision_at(this: GPtr<u8>, index: i32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32) {
     decision_make_decision(this.byte_add(index.wrapping_mul(0x3C) as isize), a1, a2, a3, a4, a5, a6, a7, a8);
 }

@@ -122,7 +122,7 @@ fn vm_list_push(r: GPtr<u8>) {
 /// (caps2 bit 30), `CheckDeviceFormat(adapter, type, display format, AUTOGENMIPMAP, TEXTURE, fmt)`
 /// == D3D_OK; else 0.
 #[hook(addr = 0x4CBF80, conv = cdecl, name = "thunk_FUN_004cbf8a", expect = "90 90 90 90 90",
-       unverified = "std4-d3d9-2", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn check_auto_mipmap_texture_format(f: u32) -> u32 {
     if u(CAPS2) & 0x4000_0000 == 0 {
         return 0;
@@ -142,7 +142,7 @@ pub fn check_auto_mipmap_texture_format(f: u32) -> u32 {
 /// 16 bits, else 888 when valid (else 565); an explicit one must pass the camera-texture check;
 /// auto-mipmap through 0x4CBFD0. Other types: 0.
 #[hook(addr = 0x4CC5C0, conv = reg("args = eax edi"), name = "FUN_004cc5c0", expect = "53 8B D8 8A C3",
-       unverified = "regconv-rw-1", route = "L2", hazards = "heap-writes", recs = "boot",
+       route = "L2", hazards = "heap-writes", recs = "boot",
        note = "register convention, EAX = flags, EDI = raster -> EAX (HARNESS-5; was a phase B #[native])")]
 pub fn check_raster_format(flags: u32, r: GPtr<u8>) -> u32 {
     let ty = flags & 7;
@@ -267,7 +267,7 @@ pub fn check_raster_format(flags: u32, r: GPtr<u8>) -> u32 {
 /// failure frees the palette (index released) and returns 0; a palettised success joins the
 /// video-memory list.
 #[hook(addr = 0x4CB7C0, conv = reg("args = stack edi"), name = "FUN_004cb7c0", expect = "8B 4C 24 04 33 C0",
-       unverified = "regconv-rw-1", route = "L2", hazards = "heap-writes", recs = "boot",
+       unverified = "regconv-rw-1-r", route = "L2", hazards = "heap-writes", recs = "boot",
        note = "register convention, raster on the stack (caller pops), EDI = extension (HARNESS-5; was a phase B #[native])")]
 pub fn create_texture_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
     let fmt = (rd::<u8>(r, 0x23) as u32) << 8;
@@ -337,7 +337,7 @@ pub fn create_texture_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
 /// RENDERTARGET (the extension keeps the first format) and on success takes that format's RW
 /// format byte and the mode depth.
 #[hook(addr = 0x4CB9C0, conv = reg("args = stack esi"), name = "FUN_004cb9c0", expect = "8B 4C 24 04 33 C0",
-       unverified = "regconv-rw-1", route = "L2", hazards = "heap-writes", recs = "boot",
+       route = "L2", hazards = "heap-writes", recs = "boot",
        note = "register convention, raster on the stack (caller pops), ESI = extension (HARNESS-5; was a phase B #[native])")]
 pub fn create_camera_texture_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
     let fmt = (rd::<u8>(r, 0x23) as u32) << 8;
@@ -380,7 +380,7 @@ pub fn create_camera_texture_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
 /// reference added); otherwise `EvictManagedResources` and `CreateDepthStencilSurface(w, h, format,
 /// the present parameters' multisampling, no discard)`. 0 on failure.
 #[hook(addr = 0x4CCD70, conv = reg("args = edi esi"), name = "FUN_004ccd70", expect = "A1 FC BE C9 00",
-       unverified = "regconv-rw-1", route = "L2", hazards = "heap-writes", recs = "boot",
+       route = "L2", hazards = "heap-writes", recs = "boot",
        note = "register convention, EDI = raster, ESI = extension (HARNESS-5; was a phase B #[native])")]
 pub fn create_zbuffer_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
     match u(Z_DEPTH) {
@@ -514,7 +514,7 @@ pub fn raster_create(_out: u32, r: GPtr<u8>, flags: u32) -> u32 {
 /// `_rxD3D9VideoMemoryRasterListRemove()` (0x4CB560; ESI = raster): unlinks the raster's node from
 /// the video-memory list and frees it (nothing when absent).
 #[hook(addr = 0x4CB560, conv = reg("args = esi"), name = "_rxD3D9VideoMemoryRasterListRemove", expect = "8B 15 FC E9 B4 00",
-       unverified = "regconv-rw-1", route = "L2", hazards = "heap-writes", recs = "boot",
+       route = "L2", hazards = "heap-writes", recs = "boot",
        note = "register convention, ESI = raster; mov edi, edi at 0x4CB56E is an alignment no-op (HARNESS-5; was a phase B #[native])")]
 pub fn vm_list_remove(r: GPtr<u8>) {
     let head = u(VM_LIST);
@@ -675,7 +675,7 @@ orig! {
 /// when A4R4G4B4 (0x1A) is valid, else 1555 (0x100); without alpha, 888 (0x600) when deeper than
 /// 16 bits and X8R8G8B8 (0x16) is valid, else 565 (0x200).
 #[hook(addr = 0x4CD250, conv = cdecl, name = "_rwD3D9RasterConvertToNonPalettized", expect = "53 57 8B 7C 24 0C",
-       unverified = "regconv-rw-1", route = "L2", hazards = "heap-writes", recs = "boot",
+       route = "L2", hazards = "heap-writes", recs = "boot",
        note = "calls the register-convention format check 0x4CC0C0 (EAX/ECX/EDX)")]
 pub fn raster_convert_to_non_palettized(r: GPtr<u8>) {
     let img = image_create(rd::<i32>(r, 0xC), rd::<i32>(r, 0x10), 0x20);

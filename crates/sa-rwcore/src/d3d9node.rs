@@ -88,7 +88,7 @@ pub fn node_def_atomic_all_in_one() -> u32 {
 /// Returns 1. The original keeps the callbacks and the mesh header in its argument slots (not
 /// reproduced; the callers pop them).
 #[hook(addr = 0x75E3F0, conv = cdecl, name = "_rwD3D9WorldSectorAllInOneNode", expect = "8B 44 24 08 8B 4C 24 04",
-       unverified = "rw5-node-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the sector's resource entry and the resources used list")]
 pub fn world_sector_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
     let cbs = p8(rd::<u32>(node, 0x14));
@@ -173,7 +173,7 @@ fn row_off_unit(m: GPtr<u8>, off: isize) -> bool {
 /// 0x1C) is on, the FOGTYPE from `RwRenderStateGet` (into the original's `desc` argument slot; a local
 /// here) sets byte 3 bits 0-1: linear 1 (bit 1 cleared), exponential 2 (bit 0 cleared), exponential² 3.
 #[hook(addr = 0x760DF0, conv = cdecl, name = "_rxD3D9VertexShaderDefaultBeginCallBack", expect = "51 8B 4C 24 0C",
-       unverified = "rw5-node-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the caller's descriptor; the original's RwRenderStateGet writes its own desc argument slot")]
 pub fn vs_default_begin_callback(object: GPtr<u8>, ty: u32, desc: GPtr<u8>) {
     wr::<u32>(desc, 0, 0);
@@ -314,7 +314,7 @@ fn vs_entry(i: i32) -> GPtr<u8> {
 /// up one entry (CRT `memmove`) and the new entry inserted at its sorted position and the count
 /// incremented. Either way the new entry becomes the last hit and its +0xC / +0x10 take `out[0..2]`.
 #[hook(addr = 0x75EED0, conv = cdecl, name = "_rpD3D9GetVertexShader", expect = "A1 FC 4B C9 00",
-       unverified = "rw5-node-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the vertex-shader cache 0xC926F8..0xC94BFC and the caller's out pair")]
 pub fn get_vertex_shader(desc: GPtr<u32>, out: GPtr<u32>) -> u32 {
     let key = desc.read();
@@ -412,7 +412,7 @@ pub fn get_vertex_shader(desc: GPtr<u32>, out: GPtr<u32>) -> u32 {
 /// on the stack) uploaded with `SetVertexShaderConstantF(register = offsets byte +2, data, 2)`.
 /// Returns the HRESULT.
 #[hook(addr = 0x7619A0, conv = cdecl, name = "_rpD3DVertexShaderSetUVAnimMatrix", expect = "83 EC 20 8B 44 24 24",
-       unverified = "rw5-node-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn vs_set_uv_anim_matrix(m: GPtr<u8>, offsets: GPtr<u8>) -> i32 {
     let mut c = [0u32; 8];
     for (k, off) in [0, 0x10, 0x20, 0x30, 4, 0x14, 0x24, 0x34].into_iter().enumerate() {

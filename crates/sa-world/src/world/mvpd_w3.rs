@@ -617,7 +617,7 @@ const IEI: isize = 0x50;
 /// effect +0x10 at +0x14, area, group; then `Setup` and the time stamp +0x4754. Returns whether any interior was
 /// created, after updating every active group.
 #[hook(addr = 0x598F50, conv = thiscall, name = "InteriorManager_c::Update", this = "InteriorManager_c", expect = "81 EC 24 0A 00 00",
-       unverified = "mvpd-world-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_manager_update(this: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 0x4750) != 0 {
         return 0;
@@ -800,7 +800,7 @@ fn rand_signed(site: u32) -> f32 {
 /// global manager's active list (0xC1F93C) to its free list (0xC1F930), their object is removed from the world
 /// and deleted, and the counter 0xBB4A70 decremented.
 #[hook(addr = 0x6E4F10, conv = thiscall, name = "WaterCreatureManager_c::Update",
-       expect = "83 EC 48 53 55 56 57", unverified = "mvpd-world-3", route = "L2", hazards = "heap-writes")]
+       expect = "83 EC 48 53 55 56 57", route = "L2", hazards = "heap-writes")]
 pub fn water_creature_manager_update(this: GPtr<u8>, dt: f32) {
     let free = this.byte_add(0x1A00);
     let stat = rd::<u8>(rd::<GPtr<u8>>(find_player_ped(0), 0x480), 0x8E);
@@ -931,7 +931,7 @@ fn cutscene_object_attach_matrix(this: GPtr<u8>, with_anim_update: bool) {
 /// `+0x40` has bit 0x2000 or 0x20, else integrate the offset +0x190 by `timestep * speed` and place the matrix at
 /// `+0x190 + +0x184`.
 #[hook(addr = 0x5B1B90, conv = thiscall, name = "CCutsceneObject::ProcessControl", this = "CCutsceneObject",
-       expect = "64 A1 00 00 00 00", unverified = "mvpd-world-3", route = "L2", hazards = "heap-writes")]
+       expect = "64 A1 00 00 00 00", route = "L2", hazards = "heap-writes")]
 pub fn cutscene_object_process_control(this: GPtr<u8>) {
     if rd::<u32>(this, 0x17C) != 0 && rd::<u32>(this, 0x180) != 0 {
         let f = rd::<u32>(this, 0x1C);
@@ -991,7 +991,7 @@ pub fn cutscene_object_process_control(this: GPtr<u8>) {
 /// building-only vertical line from `pos + 0.5` down to `pos.z + 0.5 - 0x858C80` blends the hit's lighting
 /// (DN balance 0x8D12C0, factor `timestep * 0x858B1C`) into +0x12C.
 #[hook(addr = 0x5B1E00, conv = thiscall, name = "CCutsceneObject::PreRender", this = "CCutsceneObject",
-       expect = "64 A1 00 00 00 00", unverified = "mvpd-world-3", route = "L2", hazards = "heap-writes")]
+       expect = "64 A1 00 00 00 00", route = "L2", hazards = "heap-writes")]
 pub fn cutscene_object_pre_render(this: GPtr<u8>) {
     if rd::<u32>(this, 0x17C) != 0 {
         cutscene_object_attach_matrix(this, false);

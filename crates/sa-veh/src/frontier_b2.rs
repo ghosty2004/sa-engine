@@ -20,7 +20,7 @@ use sa_world::world::common::entity_pos;
 /// 0x7172D2 + 1 = 0xB7CB84), the radius (+0x14), the time (+0x18), the flags (+0x1D warp, +0x1E stuck, +0x1F flipped,
 /// +0x20 in water), the node count (+0x21) and stuck = 0 (+0x1C). A full table is left as it is.
 #[hook(addr = 0x465970, conv = thiscall, name = "CStuckCarCheck::AddCarToCheck", expect = "E9 2B CE 0F 01",
-       this = "CStuckCarCheck", unverified = "frontier2-b5", route = "L2", hazards = "none")]
+       this = "CStuckCarCheck", route = "L2", hazards = "none")]
 #[allow(clippy::too_many_arguments)]
 pub fn stuck_add_car_to_check(this: GPtr<u8>, handle: i32, radius: u32, time: u32, warp: u32, stuck: u32, flipped: u32, water: u32, nodes: u32) {
     let v: GPtr<u8> = sa_core::pool::get_vehicle(handle).cast();
@@ -53,7 +53,7 @@ pub fn stuck_add_car_to_check(this: GPtr<u8>, handle: i32, radius: u32, time: u3
 /// `CStuckCarCheck::RemoveCarFromCheck(int32 handle)` (stub 0x463B80 → .HOODLUM 0x156DC70, thiscall, `ret 4`): every
 /// entry with the handle is reset as `ResetArrayElement` does (inlined: handle and time -1, position -5000, the rest 0).
 #[hook(addr = 0x463B80, conv = thiscall, name = "CStuckCarCheck::RemoveCarFromCheck", expect = "E9 EB A0 10 01",
-       this = "CStuckCarCheck", unverified = "frontier2-b5", route = "L2", hazards = "none")]
+       this = "CStuckCarCheck", route = "L2", hazards = "none")]
 pub fn stuck_remove_car_from_check(this: GPtr<u8>, handle: i32) {
     for k in 0..16isize {
         let e = this.byte_add(0x24 * k);
@@ -71,7 +71,7 @@ pub fn stuck_remove_car_from_check(this: GPtr<u8>, handle: i32) {
 /// (`CMatrix::SetRotateZOnly` with a matrix, else the placement heading +0x10) and true. The original keeps the count in
 /// its own `origin` argument slot (stack residue; the word written over the pointer's low half).
 #[hook(addr = 0x463A60, conv = thiscall, name = "CStuckCarCheck::AttemptToWarpVehicle", expect = "83 EC 18 56 8B 74 24 24",
-       this = "CStuckCarCheck", unverified = "frontier2-b5", route = "L2", hazards = "stack-residue",
+       this = "CStuckCarCheck", route = "L2", hazards = "stack-residue",
        note = "the entity count lives in the origin argument slot")]
 pub fn stuck_attempt_to_warp_vehicle(_this: GPtr<u8>, v: GPtr<u8>, origin: GPtr<u8>, heading: f32) -> u8 {
     let cam = GPtr::<u8>::from_addr(0xB6_F028);

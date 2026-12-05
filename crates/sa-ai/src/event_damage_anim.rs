@@ -43,7 +43,7 @@ fn combo_row(t: GPtr<u8>) -> usize {
 
 /// `CTaskSimpleFight::IsComboSet` (0x4ABDC0): bit `4 + move (+0x25)` of the combo row's word at 0xC17154.
 #[hook(addr = 0x4ABDC0, conv = thiscall, name = "CTaskSimpleFight::IsComboSet", expect = "0F BE 41 24 8A 49 25",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fight_is_combo_set(this: GPtr<u8>) -> u8 {
     let w = u32::from(g::<u16>(0xC1_7154 + combo_row(this)).read());
     u8::from(w & 0x10u32.wrapping_shl(u32::from(rd::<u8>(this, 0x25))) != 0)
@@ -51,7 +51,7 @@ pub fn fight_is_combo_set(this: GPtr<u8>) -> u8 {
 
 /// `CTaskSimpleFight::IsHitComboSet` (0x4ABDF0): moves 0..=2 only (signed), bit `12 + move` of the same word.
 #[hook(addr = 0x4ABDF0, conv = thiscall, name = "CTaskSimpleFight::IsHitComboSet", expect = "8B C1 8A 48 25 80 F9 02",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fight_is_hit_combo_set(this: GPtr<u8>) -> u8 {
     let m = rd::<u8>(this, 0x25);
     if m as i8 > 2 {
@@ -79,7 +79,7 @@ fn time_plus(t: u32, c: f32) -> u32 {
 /// (`CVector2D::Normalise`), clears the standing bits and applies `(-x f, -y f, 5)`; the torso tests run in the
 /// original's order (weapon < 9 with health below the threshold, the fall from an object, the fight-idle move).
 #[hook(addr = 0x4B3FC0, conv = thiscall, name = "CEventDamage::ComputeDamageAnim", expect = "83 EC 34 53 8B 5C 24 3C",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x4B4528; the entry 0x4B4704 jumps through the protection thunk 0x405B96 (EAX = ped +0x47C) and back")]
 #[allow(clippy::too_many_lines, clippy::cognitive_complexity)]
 pub fn compute_damage_anim(this: GPtr<u8>, ped: GPtr<u8>, abortable: u32) {

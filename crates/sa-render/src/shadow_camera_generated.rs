@@ -20,7 +20,7 @@ orig! {
 }
 
 /// `CShadowCamera::Constructor` (0x7053F0, RENDER): ctor, thiscall, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x7053F0, conv = thiscall, name = "CShadowCamera::Constructor", expect = "8B C1 C7 00 00 00 00 00", unverified = "gen2-render-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7053F0, conv = thiscall, name = "CShadowCamera::Constructor", expect = "8B C1 C7 00 00 00 00 00", route = "L2", hazards = "heap-writes")]
 pub fn g_cshadow_camera_constructor_7053f0(this: u32) -> u32 {
     wr::<u32>(p(this), 0, 0);
     wr::<u32>(p(this), 4, 0);
@@ -55,7 +55,7 @@ pub fn g_cshadow_camera_atomic_quick_render_705620(a0: u32) -> u32 {
 }
 
 /// `CShadowCamera::GetRwRenderRaster` (0x705770, RENDER): getter, thiscall, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x705770, conv = thiscall, name = "CShadowCamera::GetRwRenderRaster", expect = "8B 01 8B 40 60", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x705770, conv = thiscall, name = "CShadowCamera::GetRwRenderRaster", expect = "8B 01 8B 40 60", route = "L2", hazards = "none")]
 pub fn g_cshadow_camera_get_rw_render_raster_705770(this: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0);
     let v2 = rd::<u32>(p(v1), 0x60);

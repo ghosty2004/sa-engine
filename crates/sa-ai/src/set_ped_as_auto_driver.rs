@@ -15,7 +15,7 @@ use sa_pop::bindings::join_car_with_road_system;
 /// cruise speed +0x3D0 = 10; vehicle flag +0x428 bit 0x10 (engine on) = !(+0x42D bit 0x2 (engine broken)).
 /// Returns 1 (AL; the rest of EAX holds the vehicle pointer's upper bytes in the original).
 #[hook(addr = 0x649020, conv = thiscall, name = "CTaskSimpleSetPedAsAutoDriver::ProcessPed", expect = "56 8B F1 8B 46 08",
-       unverified = "framelimit-ai", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn set_ped_as_auto_driver_process_ped(this: GPtr<u8>, _ped: GPtr<u8>) -> u8 {
     join_car_with_road_system(rd::<GPtr<u8>>(this, 8));
     let veh = rd::<GPtr<u8>>(this, 8);

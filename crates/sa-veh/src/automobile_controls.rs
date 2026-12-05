@@ -46,7 +46,7 @@ use sa_pop::carctrl3::time_step as ts;
 /// 0.05, no gas, handbrake off.
 #[hook(addr = 0x6AD690, conv = thiscall, name = "CAutomobile::ProcessControlInputs", this = "CAutomobile",
        expect = "83 EC 18 53 8A 5C 24 20",
-       unverified = "veh4-3", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        recs = "driving",
        note = "pow(0.975, timeStep) through orig::x87_binary(0x822130), FSQRT of the speed; rand at_site 0x6ADD79 (wobble); the pad pointer is re-fetched per use, as the original")]
 pub fn automobile_process_control_inputs(this: GPtr<u8>, ped_type: u32) {

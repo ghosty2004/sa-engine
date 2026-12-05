@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FUN_005329a0` (0x5329A0, WORLD): leaf, thiscall, `ret 4`; 10 instruction(s) matched.
-#[hook(addr = 0x5329A0, conv = thiscall, name = "FUN_005329a0", expect = "8B 44 24 04 C7 41 08 00 00 00 00", unverified = "gen2-world-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5329A0, conv = thiscall, name = "FUN_005329a0", expect = "8B 44 24 04 C7 41 08 00 00 00 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_005329a0_5329a0(this: u32, a0: u32) -> u32 {
     wr::<u32>(p(this), 8, 0);
     let v1 = rd::<u32>(p(a0), 0);
@@ -30,7 +30,7 @@ pub fn g_fun_005329a0_5329a0(this: u32, a0: u32) -> u32 {
 }
 
 /// `FUN_0059f050` (0x59F050, WORLD): leaf, cdecl, `ret`; 17 instruction(s) matched.
-#[hook(addr = 0x59F050, conv = cdecl, name = "FUN_0059f050", expect = "0F B7 0D 00 D7 8C 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x59F050, conv = cdecl, name = "FUN_0059f050", expect = "0F B7 0D 00 D7 8C 00", route = "L2", hazards = "none")]
 pub fn g_fun_0059f050_59f050(a0: u32) -> u32 {
     let v1 = u32::from(g::<u16>(0x8C_D700).read());
     if a0 == v1 {

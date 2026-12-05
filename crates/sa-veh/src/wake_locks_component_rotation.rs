@@ -53,7 +53,7 @@ pub fn boat_prune_wake_trail(this: GPtr<u8>) {
 /// and 7 (+0x4F8), and for state 3 (locked for the player) when the ped is a player; else true.
 #[hook(addr = 0x6D1E20, conv = thiscall, name = "CVehicle::CanPedOpenLocks", this = "CVehicle",
        expect = "56 8B F1 90 E9 24 FC D2 FF",
-       unverified = "veh4-2", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the body continues through `nop; jmp 0x401A4D` (a protection fragment that loads the lock state)")]
 pub fn vehicle_can_ped_open_locks(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let lock = rd::<u32>(this, 0x4F8);
@@ -73,7 +73,7 @@ pub fn vehicle_can_ped_open_locks(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// frame does nothing.
 #[hook(addr = 0x6DBA30, conv = thiscall, name = "CVehicle::SetComponentRotation", this = "CVehicle",
        expect = "90 E9 D1 7E D2 FF",
-       unverified = "veh4-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "entry is `nop; jmp 0x403907` (the SEH frame setup in a protection fragment, not reproduced); the CMatrix lives on the Rust stack; writes the frame's RwMatrix")]
 pub fn vehicle_set_component_rotation(_this: GPtr<u8>, frame: GPtr<u8>, axis: u32, angle: f32, set: u8) {
     if frame.is_null() {

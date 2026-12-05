@@ -15,7 +15,7 @@ use sa_core::field::gf as k;
 /// y, 0, 0)`; below 0 → a + T (T = [0x858CBC]); a = T - a + [0x859F50]; not below T → a - T; then `_ftol(floor(double(a
 /// * [0x8594F0] * [0x859000])))` in EAX (`_ftol`'s EDX is not reproduced).
 #[hook(addr = 0x53CDC0, conv = cdecl, name = "CGeneral::GetNodeHeadingFromVector", expect = "8B 44 24 08 8B 4C 24 04 6A 00",
-       unverified = "std11-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn general_get_node_heading_from_vector(x_: u32, y_: u32) -> u32 {
     let t = k(0x858CBC);
     let mut a = X87::from_f64_exact(general_get_radian_angle_between_points(f32::from_bits(x_), f32::from_bits(y_), f32::from_bits(0), f32::from_bits(0)).to_f64());

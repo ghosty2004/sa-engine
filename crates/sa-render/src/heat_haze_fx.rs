@@ -101,7 +101,7 @@ fn quad_indices(i: i32, b: i32) {
 /// speed)` and below 0 it respawns at a random x, the bottom, and a random speed in `[0x8D50EC, 0x8D50F0)`. Then the
 /// indexed triangle list with the haze raster and the states reset.
 #[hook(addr = 0x701780, conv = cdecl, name = "CPostEffects::HeatHazeFX", expect = "83 EC 34 A1 3C 70 C1 00",
-       unverified = "std12-render-2", route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk",
        note = "writes its own argument slots (the clear colour, the clamped intensity)")]
 pub fn heat_haze_fx(intensity: f32, always_on: u32) {
     let cam = g::<GPtr<u8>>(CAMERA).read();

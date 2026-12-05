@@ -56,7 +56,7 @@ fn unwrap(to: X87, from: f32) -> X87 {
 /// f32 the original keeps in its local).
 #[hook(addr = 0x5179E0, conv = thiscall, name = "CIdleCam::ProcessSlerp", this = "CIdleCam",
        expect = "A1 84 CB B7 00 DB 05 84 CB B7 00",
-       unverified = "native-18", route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
        note = "fsin, fsqrt; GetATanOfXY x4")]
 pub fn idle_cam_process_slerp(this: GPtr<u8>, out_x: GPtr<f32>, out_z: GPtr<f32>) -> X87 {
     let now = g::<u32>(0xB7_CB84).read();
@@ -119,7 +119,7 @@ pub fn idle_cam_process_slerp(this: GPtr<u8>, out_x: GPtr<f32>, out_z: GPtr<f32>
 /// farthest zoom. The camera's FOV (+0x98 -> +0xB4) = +0x70.
 #[hook(addr = 0x517BF0, conv = thiscall, name = "CIdleCam::ProcessFOVZoom", this = "CIdleCam",
        expect = "A1 84 CB B7 00 DB 05 84 CB B7 00",
-       unverified = "native-18", route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
        note = "fsin, fsqrt; reached after ~2 minutes of standing still")]
 pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
     let now = g::<u32>(0xB7_CB84).read();
@@ -266,7 +266,7 @@ fn reorthogonalise(front: GPtr<u8>, up: GPtr<u8>, right: GPtr<u8>, tmp: GPtr<u8>
 /// original keeps `a` in its angleY argument slot.
 #[hook(addr = 0x50E760, conv = thiscall, name = "CIdleCam::FinaliseIdleCamera", this = "CIdleCam",
        expect = "83 EC 24 D9 44 24 28",
-       unverified = "native-18", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "fsin / fcos; reached once the idle camera runs")]
 pub fn idle_cam_finalise(this: GPtr<u8>, ax: f32, ay: f32, shake: f32) {
     let cam = rd::<GPtr<u8>>(this, 0x98);

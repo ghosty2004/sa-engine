@@ -191,7 +191,7 @@ pub fn handler_compute_seen_panicked_ped_response(this: GPtr<u8>, e: GPtr<u8>, _
 /// order, the tasks at +0x20, +0x24, +0x28, +0x2C, +0x30 and the history's events at +0xC, +8, +0x10 (+0x10 is only
 /// written when it was set).
 #[hook(addr = 0x4c3790, conv = thiscall, name = "CEventHandler::Flush", expect = "56 8B F1 8B 4E 20",
-       this = "CEventHandler", unverified = "intro-ai-3", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_flush(this: GPtr<u8>) {
     for o in [0x20isize, 0x24, 0x28, 0x2C, 0x30, 0xC, 8] {
         let t = rd::<GPtr<u8>>(this, o);
@@ -212,7 +212,7 @@ pub fn handler_flush(this: GPtr<u8>) {
 /// (+0x24) is taken (and cleared); `Flush`; the history's +0xC, +8, +0x10 are deleted when still set (the inlined
 /// destructor). Returns the response.
 #[hook(addr = 0x4c4220, conv = cdecl, name = "CEventHandler::ComputeEventResponseTask-Ped", expect = "6A FF 68 08 BC 83 00",
-       unverified = "intro-ai-3", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_event_response_task_for_ped(p: GPtr<u8>, e: GPtr<u8>) -> GPtr<u8> {
     let mut h = [0u32; 13];
     let hp: GPtr<u8> = GPtr::from_raw(h.as_mut_ptr()).cast();

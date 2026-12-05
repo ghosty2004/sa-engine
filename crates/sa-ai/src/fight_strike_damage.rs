@@ -21,7 +21,7 @@ use sa_world::bindings::stats_get_fat_and_muscle_modifier;
 /// (+0x5A0 + slot +0x718 * 0x1C): brass knuckles (1) `d * 1.5`, fists (0) `d * pedStats(+0x59C) +0x28`, else `d`.
 #[hook(addr = 0x61C740, conv = thiscall, name = "FUN_0061c740",
        expect = "51 0F BE 41 24 0F BE 49 25",
-       unverified = "native-24", route = "L2", hazards = "none", recs = "weapon-combat",
+       route = "L2", hazards = "none", recs = "weapon-combat",
        note = "ST0 result")]
 pub fn fight_strike_damage(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
     let i = (i32::from(rd::<i8>(this, 0x24)) - 4).wrapping_mul(0x88) + i32::from(rd::<i8>(this, 0x25));
@@ -74,7 +74,7 @@ fn move_entry(this: GPtr<u8>) -> GPtr<u8> {
 /// `[0x858C24]`. Kicks (combo 8, 10, 11, 12) are blocked only by the block combos 8..12 but 9; combo 9 by 8..12;
 /// combo 7 at hit level 1 never. Blocked: the anim is flagged, true.
 #[hook(addr = 0x61C650, conv = thiscall, name = "CTaskSimpleFight::BeHitWhileBlocking", expect = "80 79 27 02 53 55",
-       unverified = "frontier-1-2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fight_block_hit(this: GPtr<u8>, victim: GPtr<u8>, attacker: GPtr<u8>, combo: u32, level: u32) -> u8 {
     if rd::<u8>(this, 0x27) != 2 {
         return 0;
@@ -131,7 +131,7 @@ pub fn fight_block_hit(this: GPtr<u8>, victim: GPtr<u8>, attacker: GPtr<u8>, com
 /// Stack: the original reuses its own argument slots for the damage, the side, the "generated" flag and a sound
 /// temporary; not reproduced.
 #[hook(addr = 0x61CBA0, conv = thiscall, name = "CTaskSimpleFight::FightHitPed", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier-1-2", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "rand at_site 0x61CF57; the argument slots hold temporaries in the original; the SEH frame is not reproduced")]
 #[allow(clippy::too_many_lines)]
 pub fn fight_hit_ped(this: GPtr<u8>, attacker: GPtr<u8>, victim: GPtr<u8>, pos: GPtr<u8>, _dir: GPtr<u8>, piece: i32) -> GPtr<u8> {

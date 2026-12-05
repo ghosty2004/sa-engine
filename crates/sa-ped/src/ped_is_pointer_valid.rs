@@ -16,7 +16,7 @@ const PED_POOL: usize = 0xB7_4490;
 /// the pool pointer `[ [0x60E533] ^ [0x15606F4] ]` = `[0xB74490]` (decoded from the exe image) and returns to
 /// 0x5E4228.
 #[hook(addr = 0x5E4220, conv = thiscall, name = "CPed::IsPointerValid", expect = "56 57 90 E9 2C DC E1 FF",
-       unverified = "samp-ped-1", route = "L2", hazards = "entry-protection-read", recs = "weapon-combat",
+       route = "L2", hazards = "entry-protection-read", recs = "weapon-combat",
        note = "AL result (the upper EAX bits are internal values in the original); 0x403968 reads the entry's rel32 0x5E4224 as a key (keycells reader)")]
 pub fn ped_is_pointer_valid(this: GPtr<u8>) -> u8 {
     let pool = GPtr::<GPtr<u8>>::from_addr(PED_POOL).read();

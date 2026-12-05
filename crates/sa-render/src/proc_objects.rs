@@ -63,7 +63,7 @@ orig! {
 /// `ProcObjectMan_c::ProcessTriangleAdded(CPlantLocTri*)` (0x5A3F20, `ret 4`): every surface info whose surface id
 /// (+0) is the triangle's (+0x46) adds its objects (0x5A3850); the sum, returned in AL.
 #[hook(addr = 0x5A3F20, conv = thiscall, name = "ProcObjectMan_c::ProcessTriangleAdded", expect = "51 55 57 8B F9 8B 4F 04",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn process_triangle_added(this: GPtr<u8>, tri: GPtr<u8>) -> u8 {
     let mut total: i32 = 0;
     let mut i = 0;
@@ -82,7 +82,7 @@ pub fn process_triangle_added(this: GPtr<u8>, tri: GPtr<u8>) -> u8 {
 /// info's list for the free list; `DeleteRwObject`, `CWorld::Remove`, the deleting destructor; a matrix it allocated
 /// (+0x10) decrements the manager's count.
 #[hook(addr = 0x5A3F70, conv = thiscall, name = "ProcObjectMan_c::ProcessTriangleRemoved", expect = "51 53 8B D9 8B 43 04 85",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn process_triangle_removed(this: GPtr<u8>, tri: GPtr<u8>) {
     let mut i = 0;
     while i < rd::<i32>(this, 4) {
@@ -119,7 +119,7 @@ pub fn process_triangle_removed(this: GPtr<u8>, tri: GPtr<u8>) {
 
 /// The 0x5A2E60 row scale (`ret 0xC`): the right, forward and up rows' x / y / z times `sx` / `sy` / `sz`.
 #[hook(addr = 0x5A2E60, conv = thiscall, name = "FUN_005a2e60", expect = "8D 41 08 B9 03 00 00 00",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn matrix_scale_xyz(m: GPtr<u8>, sx: f32, sy: f32, sz: f32) {
     for r in 0..3isize {
         let o = 0x10 * r;
@@ -133,7 +133,7 @@ pub fn matrix_scale_xyz(m: GPtr<u8>, sx: f32, sy: f32, sz: f32) {
 /// float* z)` (0x5A2F80, the arguments by value on the stack, ECX unread, `ret 0x3C`): false when any edge
 /// function is positive or unordered; else `*z` is the plane's height at (x, y), true.
 #[hook(addr = 0x5A2F80, conv = stdcall, name = "ProcSurfaceInfo_c::IsPtInTriangle2D", expect = "D9 44 24 0C D8 64 24 18",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 #[allow(clippy::too_many_arguments)]
 pub fn is_pt_in_triangle_2d(px: f32, py: f32, ax: f32, ay: f32, az: f32, bx: f32, by: f32, _bz: f32, cx: f32, cy: f32,
                             _cz: f32, nx: f32, ny: f32, nz: f32, z: GPtr<f32>) -> u8 {
@@ -177,7 +177,7 @@ use sa_core::field::v3_ptr as vp;
 /// and the z rotation. Area, static, RW object, RW matrix and frame, `CWorld::Add`, the surface's list. A building
 /// whose xy or z scale is not 1 gets its modelling matrix scaled and lowered by `min.z * zs - min.z`.
 #[hook(addr = 0x5A32D0, conv = thiscall, name = "ProcSurfaceInfo_c::AddObject", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "rand at_site 0x5A347B/0x5A34B0/0x5A34E5/0x5A351A; the SEH frame is not reproduced")]
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn add_object(this: GPtr<u8>, px: f32, py: f32, pz: f32, nx: f32, ny: f32, nz: f32, _lighting: u32) -> GPtr<u8> {
@@ -325,7 +325,7 @@ pub fn add_object(this: GPtr<u8>, px: f32, py: f32, pz: f32, nx: f32, ny: f32, n
 /// each at `v1 + (v2 - v1) r1 + (v3 - v2) r1 r2`, the normal normalised again each time, under `srand(ftol(sum of
 /// the nine coordinates + model))`, `rand`'s previous draw restored with `srand` at the end.
 #[hook(addr = 0x5A3850, conv = thiscall, name = "ProcSurfaceInfo_c::AddObjects", expect = "83 EC 7C 53 55 56 8B B4",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x5A3C7A/0x5A3CBE/0x5A3CE0/0x5A3CF7; srand at_site 0x5A3C82/0x5A3E00")]
 #[allow(clippy::too_many_lines)]
 pub fn add_objects(this: GPtr<u8>, tri: GPtr<u8>) -> i32 {

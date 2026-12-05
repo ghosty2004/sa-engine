@@ -133,7 +133,7 @@ fn thunder_volume() -> f32 {
 /// executable `.data` (`fmul qword ptr [ebx + 0x506805]`, catalog/code-data-reads.csv) reads from 0x506805, past the
 /// 5-byte `jmp` sa-hook writes (the rest of the relocated `push 0x83C548` keeps its bytes).
 #[hook(addr = 0x506800, conv = thiscall, name = "CAEWeatherAudioEntity::AddAudioEvent", expect = "6A FF 68 48 C5 83 00",
-       unverified = "frontier2-c13", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn weather_add_audio_event(this: GPtr<u8>, event: i32) {
     let mut local = StackSound::new();
     if event == 0x8D
@@ -436,7 +436,7 @@ fn wind(sound: GPtr<u8>) {
 /// `CAEWeatherAudioEntity::UpdateParameters(CAESound* sound, int16 curPlayPos)` (0x505A00, `ret 8`): nothing for a
 /// play position `<= 0`; by the sound's event (+0xC): 1 thunder, 3 city noise, 4 / 5 wind, anything else nothing.
 #[hook(addr = 0x505A00, conv = thiscall, name = "CAEWeatherAudioEntity::UpdateParameters", expect = "81 EC 94 00 00 00 57",
-       unverified = "std9-audio-1", route = "L2", hazards = "uninit-locals", recs = "grove-walk",
+       route = "L2", hazards = "uninit-locals", recs = "grove-walk",
        note = "the line of sight's CColPoint is an uninitialised stack local in the original (zero here); \
                _CIpow through orig::x87_binary (libm in phases B/C)")]
 pub fn weather_update_parameters(_this: GPtr<u8>, sound: GPtr<u8>, cur_play_pos: u32) {

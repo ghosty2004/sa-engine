@@ -18,7 +18,7 @@ use sa_core::field::g as ga;
 /// `CStreamedScripts::RemoveStreamedScriptFromMemory(int32 index)` (stub 0x4708E0 → 0x156F710, `ret 4`):
 /// `free(m_aScripts[index].data)` (entry `index << 5`, data +0), then the pointer is cleared.
 #[hook(addr = 0x4708e0, conv = thiscall, name = "CStreamedScripts::RemoveStreamedScriptFromMemory", expect = "E9 2B EE 0F 01",
-       this = "CStreamedScripts", unverified = "mvpf-script-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CStreamedScripts", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn remove_streamed_script_from_memory(this: GPtr<u8>, index: i32) {
     let e = this.byte_add(index.wrapping_shl(5) as isize);
     crt_free(at::<GPtr<u8>>(e, 0).read());

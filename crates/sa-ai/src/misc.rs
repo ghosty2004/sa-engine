@@ -511,7 +511,7 @@ pub fn fun_00665dc0(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 
 /// `FUN_00673ba0` (0x673BA0, vt_87004c's copy, byte-identical to 0x665DC0): see [`seek_pos`].
 #[hook(addr = 0x673BA0, conv = thiscall, name = "FUN_00673ba0", expect = "83 EC 0C 56 8B C1",
-       unverified = "frontier2-a11", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fun_00673ba0(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     seek_pos(this, out, ped)
 }

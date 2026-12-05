@@ -12,7 +12,7 @@ use sa_core::mem::GPtr;
 /// → `gang`, 20 / 22 → `criminal` (each as a whole dword, non-zero → 1); every other type, and anything outside 4..22
 /// → 0. AL.
 #[hook(addr = 0x489490, conv = thiscall, name = "CRunningScript::ThisIsAValidRandomPed", expect = "8B 44 24 04 83 C0 FC",
-       unverified = "frontier2-c2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn this_is_a_valid_random_ped(_this: GPtr<u8>, ty: u32, civilian: u32, gang: u32, criminal: u32) -> u8 {
     let t = ty.wrapping_sub(4);
     if t > 0x12 {
@@ -32,7 +32,7 @@ pub fn this_is_a_valid_random_ped(_this: GPtr<u8>, ty: u32, civilian: u32, gang:
 /// thiscall, `ret 8`): for a non-negative id, every one of the 0x46 brains whose id byte (+3) equals it gets its
 /// active byte (+4) = `on`.
 #[hook(addr = 0x46A900, conv = thiscall, name = "CScriptsForBrains::SwitchAllObjectBrainsWithThisID",
-       expect = "E9 4B 51 10 01", unverified = "frontier2-c2", route = "L2", hazards = "none")]
+       expect = "E9 4B 51 10 01", route = "L2", hazards = "none")]
 pub fn switch_all_object_brains_with_this_id(this: GPtr<u8>, id: u32, on: u32) {
     let id = id as u8;
     if (id as i8) < 0 {
@@ -50,7 +50,7 @@ pub fn switch_all_object_brains_with_this_id(this: GPtr<u8>, id: u32, on: u32) {
 /// gta-reversed): `+0x20 = 1`; the first of the four handle slots (+0) holding -1 becomes -2 and its ped type (+0x10
 /// + 4i) the argument; the others are left alone.
 #[hook(addr = 0x492CB0, conv = thiscall, name = "thunk_FUN_0156e990", expect = "E9 DB BC 0D 01",
-       unverified = "frontier2-c2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn script_attractor_add_ped_type(this: GPtr<u8>, ped_type: u32) {
     at::<u8>(this, 0x20).write(1);
     for i in 0..4isize {
@@ -65,7 +65,7 @@ pub fn script_attractor_add_ped_type(this: GPtr<u8>, ped_type: u32) {
 /// `CStreamedScripts::FindStreamedScriptQuiet(const char* name)` (0x4706F0, thiscall, `ret 4`): the index of the first
 /// of the `+0xA44` (word) streamed scripts whose name (`+8 + 0x20 i`) `_stricmp`s equal, else -1.
 #[hook(addr = 0x4706F0, conv = thiscall, name = "CStreamedScripts::FindStreamedScriptQuiet", expect = "53 55 56 8B D9 33 F6",
-       unverified = "frontier2-c3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn find_streamed_script_quiet(this: GPtr<u8>, name: GPtr<u8>) -> i32 {
     let mut i = 0i32;
     while i < i32::from(at::<u16>(this, 0xA44).read()) {
@@ -82,7 +82,7 @@ pub fn find_streamed_script_quiet(this: GPtr<u8>, name: GPtr<u8>) -> i32 {
 /// + 36i gets its eight dwords = -1 and +0x20 = 0, the effect pair 0xC3BB00 + 0x94 i is reset (0x6F9EB0), the byte
 /// 0xC39FE0 + i = 0 and the radius (fld / fstp) at 0xC39EE0 + 4i; returns the slot. No free slot → -1.
 #[hook(addr = 0x6FA7C0, conv = cdecl, name = "CScripted2dEffects::AddScripted2DEffect", expect = "83 CA FF 56 8B C2",
-       unverified = "frontier2-c3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn add_scripted_2d_effect(radius: u32) -> i32 {
     for i in 0..0x40usize {
         let used = GPtr::<u8>::from_addr(0xC3A1A0 + i);
@@ -108,7 +108,7 @@ pub fn add_scripted_2d_effect(radius: u32) -> i32 {
 /// `CScripted2dEffects::GetEffectPairs(const C2dEffect* effect)` (0x6FA840, cdecl): the effect's index among the 64
 /// 0x40-byte effects at 0xC3AB00 selects the pair `0xC3BB00 + 0x94 i`; an unknown effect gives index -1 (0xC3BA6C).
 #[hook(addr = 0x6FA840, conv = cdecl, name = "CScripted2dEffects::GetEffectPairs", expect = "56 8B 74 24 08 83 C8 FF",
-       unverified = "frontier2-c3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn get_effect_pairs(effect: GPtr<u8>) -> GPtr<u8> {
     let i = (0..0x40u32).find(|i| effect.addr() as u32 == 0xC3AB00 + 0x40 * i).map_or(-1, |i| i as i32);
     GPtr::from_addr((i as u32).wrapping_mul(0x94).wrapping_add(0xC3BB00) as usize)
@@ -119,7 +119,7 @@ pub fn get_effect_pairs(effect: GPtr<u8>) -> GPtr<u8> {
 /// array ends on index 16, as the original) gets used = 1, id (+4) = `id + index`, the position (+8) and radius
 /// (+0x14) as raw dwords; returns `GetNewUniqueScriptThingIndex(index, 0)`.
 #[hook(addr = 0x483B30, conv = cdecl, name = "CTheScripts::AddScriptSphere", expect = "E9 1B A5 0E 01",
-       unverified = "frontier2-c3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn add_script_sphere(id: u32, x: u32, y: u32, z: u32, radius: u32) -> i32 {
     const SPHERES: usize = 0xA91268;
     let mut index = 0u32;
@@ -151,7 +151,7 @@ pub fn add_script_sphere(id: u32, x: u32, y: u32, z: u32, radius: u32) -> i32 {
 /// the search light's index (`GetActualScriptThingIndex(handle, 2)`); a valid one → `IsPointWithinSearchLight(&pos,
 /// index)` on the entity's position (a copy on the stack). AL.
 #[hook(addr = 0x493900, conv = cdecl, name = "CTheScripts::IsEntityWithinSearchLight", expect = "E9 FB 86 0D 01",
-       unverified = "frontier2-c3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn is_entity_within_search_light(handle: u32, entity: GPtr<u8>) -> u8 {
     let index = get_actual_script_thing_index(handle, 2);
     if index < 0 {
@@ -174,7 +174,7 @@ sa_core::orig! {
 /// The patrol-point anim record constructor (stub 0x46A340 → .HOODLUM 0x156E1D0, thiscall, `ret 8`; unnamed): `strcpy`
 /// of the anim name to +0 and of the block name to +0x18 (byte loops, the terminator included).
 #[hook(addr = 0x46A340, conv = thiscall, name = "thunk_FUN_0156e1d0", expect = "E9 8B 3E 10 01",
-       unverified = "frontier2-c3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn patrol_anim_record_ctor(this: GPtr<u8>, anim: GPtr<u8>, block: GPtr<u8>) {
     for (dst, src) in [(this, anim), (this.byte_add(0x18), block)] {
         let mut k = 0isize;
@@ -200,7 +200,7 @@ fn focus_player() -> GPtr<u8> {
 /// (1)`) and leaves the mission cleanup list (`RemoveEntityFromList(handle, 1)`, the handle from the vehicle pool inline);
 /// then the car's flag bit 3 of +0x428 is cleared and the player's +0xE0 = now, +0xDD = 1, +0xDE = `blowUp`, +0xDF = 1.
 #[hook(addr = 0x45AE80, conv = cdecl, name = "CRemote::TakeRemoteControlledCarFromPlayer", expect = "E9 DB 72 10 01",
-       unverified = "frontier2-c4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn take_remote_controlled_car_from_player(blow_up: u32) {
     let veh = at::<GPtr<u8>>(focus_player(), 0xB0).read();
     if at::<u8>(veh, 0x4A4).read() == 2 {
@@ -230,7 +230,7 @@ pub fn take_remote_controlled_car_from_player(blow_up: u32) {
 /// the focus player's `m_pRemoteVehicle` (+0xB0) = the car and registers the reference; the camera takes control
 /// (mode 0x12, jump cut, script) and `SetZoomValueCamStringScript(1)`.
 #[hook(addr = 0x45AB10, conv = cdecl, name = "CRemote::GivePlayerRemoteControlledCar", expect = "6A FF 68 11 7A 83 00",
-       unverified = "frontier2-c11", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn give_player_remote_controlled_car(x: f32, y: f32, z: f32, angle: f32, model: u32) {
     let mut model_slot = model;
     let mi = (model & 0xFFFF) as i32;
@@ -309,7 +309,7 @@ fn remote_car_camera(veh: GPtr<u8>, switch: u32) {
 /// old reference is cleaned up (`CleanUpOldReference`), +0xB0 = `veh` registered; the camera takes control with the
 /// switch (else 1: the value the no-CD VM 0xCB73E0 pushes for descriptor 0x1560094, evaluated on the exe image).
 #[hook(addr = 0x45AD40, conv = cdecl, name = "thunk_FUN_0156e620", expect = "E9 DB 38 11 01",
-       unverified = "frontier2-c11", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn take_remote_control_of_car(veh: GPtr<u8>) {
     let mut other = false;
     let old = at::<GPtr<u8>>(focus_player(), 0xB0).read();
@@ -339,7 +339,7 @@ pub fn take_remote_control_of_car(veh: GPtr<u8>) {
 /// and block name (+0x18) `strcpy`d into the 0x28-byte record at `+4 + 0x28n`, the count incremented; AL = 1. A full
 /// route → AL = 0.
 #[hook(addr = 0x46AE80, conv = thiscall, name = "thunk_FUN_015622e0", expect = "E9 5B 74 0F 01",
-       unverified = "frontier2-c4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn patrol_route_add_point(this: GPtr<u8>, pos: GPtr<u8>, rec: GPtr<u8>) -> u8 {
     let n = at::<i32>(this, 0).read();
     if n >= 8 {
@@ -372,7 +372,7 @@ use sa_world::bindings::vehicle_set_created_by;
 /// of the 8 search lights (0x7C bytes from 0xA94D68) in use (byte +0) whose cone holds the entity's position (a stack
 /// copy; `IsPointWithinSearchLight(&pos, i)`) gives `*out = (id word +4 << 16) | i` and AL = 1; none → AL = 0.
 #[hook(addr = 0x493960, conv = cdecl, name = "CTheScripts::IsEntityWithinAnySearchLight", expect = "8B 4C 24 04 83 EC 0C",
-       unverified = "frontier2-c4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn is_entity_within_any_search_light(entity: GPtr<u8>, out: GPtr<u32>) -> u8 {
     out.write(0xFFFF_FFFF);
     let p = sa_world::world::common::entity_pos(entity);
@@ -395,7 +395,7 @@ pub fn is_entity_within_any_search_light(entity: GPtr<u8>, out: GPtr<u32>) -> u8
 /// next; the next's previous takes its previous), `Init()`ed, its IP (+0x14) set, linked in front of the active list
 /// (`pActiveScripts` 0xA8B42C) and marked active (+0xC4 = 1). Returns it.
 #[hook(addr = 0x464C90, conv = cdecl, name = "CTheScripts::StartNewScript-indexed", expect = "E9 7B 95 10 01",
-       unverified = "frontier2-c4", route = "L2", hazards = "heap-writes", recs = "save-load")]
+       route = "L2", hazards = "heap-writes", recs = "save-load")]
 pub fn start_new_script_indexed(ip: u32, index: u32) -> GPtr<u8> {
     let script = GPtr::<u8>::from_addr(0xA8B430 + 0xE0 * (index & 0xFFFF) as usize);
     let idle = GPtr::<GPtr<u8>>::from_addr(0xA8B428);
@@ -436,7 +436,7 @@ use crate::bindings::running_script_init;
 /// `CStreaming::RemoveModel(index + 0x6676)` (the streamed scripts' model ids start at 26230). The original adds into
 /// its own argument slot and tail-jumps (FRONTIER-2 turn 2).
 #[hook(addr = 0x40C1C0, conv = cdecl, name = "FUN_0040c1c0", expect = "8B 44 24 04 05 76 66 00 00",
-       unverified = "frontier2-c5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn remove_streamed_script(index: i32) {
     sa_core::bindings::streaming_remove_model(index.wrapping_add(0x6676));
 }
@@ -447,7 +447,7 @@ pub fn remove_streamed_script(index: i32) {
 /// stack); with `d = point - position` (x87), `a = (d.z*A.z + d.y*A.y + d.x*A.x) / |A|` (stored f32) and `b = (d.z*B.z +
 /// d.y*B.y + d.x*B.x) / |B|`; AL = 1 when `b*b + a*a <= 1.0` (`test ah, 0x41` / `jnp`), else 0 (NaN → 0).
 #[hook(addr = 0x493280, conv = cdecl, name = "CTheScripts::IsPointWithinSearchLight", expect = "83 EC 18 53 56",
-       unverified = "frontier2-c5", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn is_point_within_search_light_port(point: GPtr<u8>, index: i32) -> u8 {
     let sl = GPtr::<u8>::from_addr(0xA94DC0).byte_add(index.wrapping_mul(0x7C) as isize);
     let mut a: [u32; 3] = core::array::from_fn(|k| at::<u32>(sl, 0xC + 4 * k as isize).read());

@@ -183,7 +183,7 @@ fn side(group: GPtr<u8>, it: GPtr<u8>, inner: isize, links: isize, first: i32, s
 /// `AddPed` still overwrites the slot with null.
 #[hook(addr = 0x594C10, conv = thiscall, name = "InteriorGroup_c::SetupShopPeds", this = "InteriorGroup_c",
        expect = "6A FF 68 96 D0 83 00",
-       unverified = "world6-2", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "rand at_site 0x594C45, 0x594CA1; the tile x / y are uninitialised stack words (kept across peds) when GetRandomTile does not write them (0 here)")]
 pub fn setup_shop_peds(this: GPtr<u8>) {
     stream_peds_for_interior(1);
@@ -237,7 +237,7 @@ pub fn setup_shop_peds(this: GPtr<u8>) {
 /// `CompleteNewInterior(null)` and +0xB8 = 1.
 #[hook(addr = 0x595590, conv = thiscall, name = "InteriorGroup_c::SetupPaths", this = "InteriorGroup_c",
        expect = "81 EC 50 02 00 00",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "grove-walk",
        note = "builds ThePaths' new interior (heap); the original's door arrays overflow its frame above 12 unconnected doors; first-node slots of empty interior slots stay unwritten (never read)")]
 #[allow(clippy::needless_range_loop)]
@@ -384,7 +384,7 @@ use sa_stream::bindings::clock_get_is_time_in_range;
 /// set: every valid ped of the 16 slots is removed from the population, the slots and the count cleared.
 #[hook(addr = 0x594E90, conv = thiscall, name = "InteriorGroup_c::UpdateOfficePeds", this = "InteriorGroup_c",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a25", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "creates / removes peds (pools); rand site 0x594F9C")]
 pub fn interior_group_update_office_peds(this: GPtr<u8>) {
     if rd::<u8>(this, 0x34) == 0 {
@@ -463,7 +463,7 @@ use crate::bindings::{choose_gang_occupation, pick_gang_to_create_members_of};
 /// clear, `RemovePed(slot)` (the slot's ped, null included).
 #[hook(addr = 0x5965E0, conv = thiscall, name = "InteriorGroup_c::SetupHousePeds", this = "InteriorGroup_c",
        expect = "6A FF 68 CB D0 83 00",
-       unverified = "frontier2-a25", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "creates peds (pools); rand sites 0x59666A, 0x5966CC, 0x5966FA, 0x596742")]
 pub fn interior_group_setup_house_peds(this: GPtr<u8>) {
     stream_peds_for_interior(0);

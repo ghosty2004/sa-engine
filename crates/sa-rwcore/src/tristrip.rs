@@ -101,7 +101,7 @@ pub fn generate_tristrip(bm: GPtr<u8>, winding: u32, join_parity: u32) -> GPtr<u
 /// The exhaustive tri-strip generator (0x75A960, cdecl `(buildMesh, data, joinParity)`): every
 /// strip starts from the best-scoring triangle and rotation (see [`strip_material_exhaustive`]).
 #[hook(addr = 0x75A960, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "83 EC 6C 53 8B 0D 24 7B C9 00",
-       unverified = "frontier2-c37", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "keeps the strip list in its buildMesh argument slot (not reproduced)")]
 pub fn generate_tristrip_exhaustive(bm: GPtr<u8>, _data: u32, join_parity: u32) -> GPtr<u8> {
     generate_strips(bm, HINT_STRIP, join_parity, &|tris, n, list| strip_material_exhaustive(tris, n, list))

@@ -265,7 +265,7 @@ pub fn store_shadow_for_vehicle(veh: GPtr<u8>, ty: u32) {
 /// above 6 store nothing. `StoreShadowToBeRendered(type, tex, pos, front, side, intensity, r, g, b, 15.0, false,
 /// 1.0, NULL, false)`.
 #[hook(addr = 0x707930, conv = cdecl, name = "CShadows::StoreShadowToBeRendered-Type",
-       expect = "0F B6 44 24 04 83 F8 06", unverified = "frontier2-c20", route = "L2", hazards = "none")]
+       expect = "0F B6 44 24 04 83 F8 06", route = "L2", hazards = "none")]
 #[allow(clippy::too_many_arguments)]
 pub fn store_shadow_to_be_rendered_type(ty: u32, pos: GPtr<u32>, fx: u32, fy: u32, sx: u32, sy: u32, intensity: u32,
                                         r: u32, gg: u32, b: u32) {

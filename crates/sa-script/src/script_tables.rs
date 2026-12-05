@@ -63,7 +63,7 @@ pub fn get_unique_script_thing_index(index: i32, ty: u32) -> i32 {
 /// `CStreamedScripts::ReInitialise()` (stub 0x4706A0 → 0x1565AD0, thiscall): the status byte (+4) of
 /// each of the 0x52 streamed scripts = 0.
 #[hook(addr = 0x4706a0, conv = thiscall, name = "CStreamedScripts::ReInitialise", expect = "E9 2B 54 0F 01",
-       unverified = "mvpi-script-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn streamed_scripts_reinitialise(this: GPtr<u8>) {
     for i in 0..0x52isize {
         this.byte_add(4 + i * 0x20).write(0);
@@ -112,7 +112,7 @@ pub fn initialise_special_anim_groups_attached_to_char_models() {
 /// (building +0) gets `building->ReplaceWithNewModel(old model +8)`, then building 0 and both models
 /// -1.
 #[hook(addr = 0x481290, conv = cdecl, name = "CTheScripts::UndoBuildingSwaps", expect = "53 56 57 BE 30 4A A4 00",
-       unverified = "mvpi-script-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn undo_building_swaps() {
     for i in 0..0x19usize {
         let e = BUILDING_SWAPS + i * 0xC;
@@ -129,7 +129,7 @@ pub fn undo_building_swaps() {
 /// `CTheScripts::UndoEntityInvisibilitySettings()` (stub 0x4812D0 → 0x15652D0, cdecl): every set entry
 /// of the 0x14 at 0xA449E0: entity flags (+0x1C) |= 0x80, then |= 1 (re-read), entry = 0.
 #[hook(addr = 0x4812d0, conv = cdecl, name = "CTheScripts::UndoEntityInvisibilitySettings", expect = "E9 FB 3F 0E 01",
-       unverified = "mvpi-script-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn undo_entity_invisibility_settings() {
     for i in 0..0x14usize {
         let c = ga::<GPtr<u8>>(INVISIBILITY_SETTINGS + i * 4);
@@ -190,7 +190,7 @@ pub fn is_object_within_brain_activation_range(this: GPtr<u8>, obj: GPtr<u8>, po
 /// `new`. Not held: the first empty entry gets the building, old model `old` and new model `new`; none free: nothing.
 /// Both searches count in 16 bits, as the bytes.
 #[hook(addr = 0x481140, conv = cdecl, name = "CTheScripts::AddToBuildingSwapArray", expect = "E9 FB 86 0E 01",
-       unverified = "frontier2-c11", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn add_to_building_swap_array(building: GPtr<u8>, old: i32, new: i32) {
     if building.byte_add(0x2E).cast::<u8>().read() != 0 {
         return;

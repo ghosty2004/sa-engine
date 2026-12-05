@@ -70,7 +70,7 @@ fn read_i32(s: GPtr<u8>) -> i32 {
 /// `ms_numAnimations = max(ms_numAnimations, last index + 1)`.
 /// Other headers: the ANPK branch ([`load_anim_file_anpk`], INTRO-1: the intro's cutscene animations).
 #[hook(addr = 0x4D47F0, conv = cdecl, name = "CAnimManager::LoadAnimFile", expect = "55 8B EC 83 E4 F8 6A FF 68 9C BD 83 00",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "new-game,intro",
+       route = "L2", hazards = "heap-writes", recs = "new-game,intro",
        note = "ANP2 / ANP3 (std6-anim-1) and ANPK (intro2-1, the cutscene IFPs)")]
 pub fn load_anim_file(s: GPtr<u8>, load_compressed: u32, uncompressed: GPtr<u8>) {
     let mut hdr = [0u8; 8];

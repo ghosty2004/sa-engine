@@ -60,7 +60,7 @@ fn damageable(car: GPtr<u8>, node: i32) -> bool {
 /// the n-th unpicked panel of 7 (`rand * (4 - j)`), panels 2, 3 and 4 pre-marked; an undamaged damageable panel
 /// gets status 1 and visibility 2.
 #[hook(addr = 0x6A2530, conv = thiscall, name = "CAutomobile::SetRandomDamage", expect = "83 EC 1C 53 55 33 C0",
-       unverified = "std12-veh-1", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       route = "L2", hazards = "none", recs = "grove-walk,driving")]
 pub fn set_random_damage(car: GPtr<u8>, remove_stuff: u32) {
     let mut doors = [0u8; 8];
     let mut panels = [0u8; 8];

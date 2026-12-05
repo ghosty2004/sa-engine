@@ -16,7 +16,7 @@ const ONE: u32 = 0x3F80_0000;
 
 /// `CMatrix::SetTranslate(float x, float y, float z)` (0x59AF40): identity rotation, position (x, y, z).
 #[hook(addr = 0x59AF40, conv = thiscall, name = "CMatrix::SetTranslate", expect = "33 C0 BA 00 00 80 3F 89 41 04",
-       unverified = "std5-math-2", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn set_translate(this: GPtr<u8>, x: u32, y: u32, z: u32) {
     for o in [4, 8, 0x10, 0x18, 0x20, 0x24] {
         w(this, o, 0);
@@ -43,7 +43,7 @@ pub fn set_unity(this: GPtr<u8>) {
 
 /// `CMatrix::SetScale(float x, float y, float z)` (0x59AF00): diagonal (x, y, z), position 0.
 #[hook(addr = 0x59AF00, conv = thiscall, name = "CMatrix::SetScale-fff", expect = "8B 44 24 04 8B 54 24 08 89 01",
-       unverified = "std5-math-2", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn set_scale(this: GPtr<u8>, x: u32, y: u32, z: u32) {
     for o in VEC_WORDS {
         w(this, o, 0);
@@ -55,7 +55,7 @@ pub fn set_scale(this: GPtr<u8>, x: u32, y: u32, z: u32) {
 
 /// `CMatrix::CopyOnlyMatrix(const CMatrix&)` (0x59ADD0): the first 0x40 bytes.
 #[hook(addr = 0x59ADD0, conv = thiscall, name = "CMatrix::CopyOnlyMatrix", expect = "56 8B 74 24 08 57 8B F9 B9 10",
-       unverified = "std5-math-2", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn copy_only_matrix(this: GPtr<u8>, src: GPtr<u8>) {
     for k in 0..0x10isize {
         w(this, 4 * k, r(src, 4 * k));
@@ -79,7 +79,7 @@ pub fn assign(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
 /// `CMatrix::CopyToRwMatrix(RwMatrix*)` (0x59B8B0): the four vectors, then `RwMatrixUpdate`; returns
 /// the `RwMatrix`.
 #[hook(addr = 0x59B8B0, conv = thiscall, name = "CMatrix::CopyToRwMatrix", expect = "8B C1 56 8B 74 24 08 57 8B 38",
-       unverified = "std5-math-2", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn copy_to_rw_matrix(this: GPtr<u8>, rw: GPtr<u8>) -> GPtr<u8> {
     for o in VEC_WORDS {
         w(rw, o, r(this, o));
@@ -90,7 +90,7 @@ pub fn copy_to_rw_matrix(this: GPtr<u8>, rw: GPtr<u8>) -> GPtr<u8> {
 
 /// `CMatrix::UpdateMatrix(RwMatrix*)` (0x59AD20): the four vectors from the `RwMatrix`.
 #[hook(addr = 0x59AD20, conv = thiscall, name = "CMatrix::UpdateMatrix", expect = "8B 44 24 04 8B 10 89 11 8B 50",
-       unverified = "std5-math-2", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn update_matrix(this: GPtr<u8>, rw: GPtr<u8>) {
     for o in VEC_WORDS {
         w(this, o, r(rw, o));
@@ -100,7 +100,7 @@ pub fn update_matrix(this: GPtr<u8>, rw: GPtr<u8>) {
 /// `CMatrix::UpdateRwMatrix(RwMatrix*)` (0x59AD70): the four vectors into the `RwMatrix`, then
 /// `RwMatrixUpdate` (its result returned).
 #[hook(addr = 0x59AD70, conv = thiscall, name = "CMatrix::UpdateRwMatrix", expect = "8B 11 8B 44 24 04 89 10 8B 51",
-       unverified = "std5-math-2", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn update_rw_matrix(this: GPtr<u8>, rw: GPtr<u8>) -> GPtr<u8> {
     for o in VEC_WORDS {
         w(rw, o, r(this, o));
@@ -110,7 +110,7 @@ pub fn update_rw_matrix(this: GPtr<u8>, rw: GPtr<u8>) -> GPtr<u8> {
 
 /// `CMatrix::Update()` (0x59BB60): the four vectors from the attached `RwMatrix`.
 #[hook(addr = 0x59BB60, conv = thiscall, name = "CMatrix::Update", expect = "8B 41 40 8B 10 89 11 8B 50 04",
-       unverified = "std5-math-2", route = "L2", hazards = "none", recs = "new-game")]
+       unverified = "std5-math-2-r", route = "L2", hazards = "none", recs = "new-game")]
 pub fn update(this: GPtr<u8>) {
     let rw = GPtr::<u8>::from_addr(r(this, 0x40) as usize);
     for o in VEC_WORDS {
@@ -120,7 +120,7 @@ pub fn update(this: GPtr<u8>) {
 
 /// `CMatrix::UpdateRW()` (0x59BBB0): `UpdateRwMatrix(attached)` when there is one.
 #[hook(addr = 0x59BBB0, conv = thiscall, name = "CMatrix::UpdateRW", expect = "8B 41 40 85 C0 74 06 50 E8",
-       unverified = "std5-math-2", route = "L2", hazards = "none", recs = "new-game")]
+       unverified = "std5-math-2-r", route = "L2", hazards = "none", recs = "new-game")]
 pub fn update_rw(this: GPtr<u8>) {
     let a = r(this, 0x40);
     if a != 0 {

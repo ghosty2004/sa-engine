@@ -60,7 +60,7 @@ fn sq_cmp(k: f32, v: X87) -> sa_math::x87::Cmp {
 /// 6; a sub-task of type 0x384 takes it at +8. Otherwise, a 0xCB sub-task with more than one route point → 0x384.
 /// The sub-task is returned unless a new one was made.
 #[hook(addr = 0x695090, conv = thiscall, name = "CTaskComplexFollowPedFootsteps::ControlSubTask", expect = "83 EC 48 53 55 56",
-       unverified = "intro3-15", route = "L2", hazards = "heap-writes", recs = "intro")]
+       route = "L2", hazards = "heap-writes", recs = "intro")]
 pub fn follow_ped_footsteps_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
     let switch_to = |ty: i32| -> GPtr<u8> {

@@ -77,7 +77,7 @@ fn stabiliser(this: GPtr<u8>, a: &[u32; 3], k: isize) -> f32 {
 /// health it sinks (throttle -0.1, roll +0.5).
 #[hook(addr = 0x6C4830, conv = thiscall, name = "CHeli::ProcessControlInputs", this = "CHeli",
        expect = "83 EC 24 53 55 56 57",
-       unverified = "veh4-3", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "pow(0.98, timeStep) through orig::x87_binary(0x822130), FSQRT of the speed; the pad pointer is re-fetched per use, as the original")]
 pub fn heli_process_control_inputs(this: GPtr<u8>, ped_type: u32) {
     let id = i32::from(ped_type as u8);

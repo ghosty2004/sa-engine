@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `CCustomCarEnvMapPipeline::GetFxEnvScaleX` (0x5D6F90, RW): leaf, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x5D6F90, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvScaleX", expect = "8B 44 24 04 8B 0D C4 12 8D 00", unverified = "gen2-rw-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D6F90, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvScaleX", expect = "8B 44 24 04 8B 0D C4 12 8D 00", route = "L2", hazards = "none")]
 pub fn g_ccustom_car_env_map_pipeline_get_fx_env_scale_x_5d6f90(a0: u32) -> X87 {
     let v1 = g::<u32>(0x8D_12C4).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -33,7 +33,7 @@ pub fn g_ccustom_car_env_map_pipeline_get_fx_env_scale_x_5d6f90(a0: u32) -> X87 
 }
 
 /// `CCustomCarEnvMapPipeline::GetFxEnvScaleY` (0x5D6FC0, RW): leaf, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x5D6FC0, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvScaleY", expect = "8B 44 24 04 8B 0D C4 12 8D 00", unverified = "gen2-rw-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D6FC0, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvScaleY", expect = "8B 44 24 04 8B 0D C4 12 8D 00", route = "L2", hazards = "none")]
 pub fn g_ccustom_car_env_map_pipeline_get_fx_env_scale_y_5d6fc0(a0: u32) -> X87 {
     let v1 = g::<u32>(0x8D_12C4).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -48,7 +48,7 @@ pub fn g_ccustom_car_env_map_pipeline_get_fx_env_scale_y_5d6fc0(a0: u32) -> X87 
 }
 
 /// `CCustomCarEnvMapPipeline::GetFxEnvTransSclX` (0x5D7040, RW): leaf, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x5D7040, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvTransSclX", expect = "8B 44 24 04 8B 0D C4 12 8D 00", unverified = "gen2-rw-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D7040, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvTransSclX", expect = "8B 44 24 04 8B 0D C4 12 8D 00", route = "L2", hazards = "none")]
 pub fn g_ccustom_car_env_map_pipeline_get_fx_env_trans_scl_x_5d7040(a0: u32) -> X87 {
     let v1 = g::<u32>(0x8D_12C4).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -63,7 +63,7 @@ pub fn g_ccustom_car_env_map_pipeline_get_fx_env_trans_scl_x_5d7040(a0: u32) -> 
 }
 
 /// `CCustomCarEnvMapPipeline::GetFxEnvTransSclY` (0x5D7070, RW): leaf, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x5D7070, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvTransSclY", expect = "8B 44 24 04 8B 0D C4 12 8D 00", unverified = "gen2-rw-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D7070, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvTransSclY", expect = "8B 44 24 04 8B 0D C4 12 8D 00", route = "L2", hazards = "none")]
 pub fn g_ccustom_car_env_map_pipeline_get_fx_env_trans_scl_y_5d7070(a0: u32) -> X87 {
     let v1 = g::<u32>(0x8D_12C4).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -78,7 +78,7 @@ pub fn g_ccustom_car_env_map_pipeline_get_fx_env_trans_scl_y_5d7070(a0: u32) -> 
 }
 
 /// `CCustomCarEnvMapPipeline::GetFxEnvShininess` (0x5D8AD0, RW): leaf, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x5D8AD0, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvShininess", expect = "8B 44 24 04 8B 0D C4 12 8D 00", unverified = "gen2-rw-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D8AD0, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxEnvShininess", expect = "8B 44 24 04 8B 0D C4 12 8D 00", route = "L2", hazards = "none")]
 pub fn g_ccustom_car_env_map_pipeline_get_fx_env_shininess_5d8ad0(a0: u32) -> X87 {
     let v1 = g::<u32>(0x8D_12C4).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -93,7 +93,7 @@ pub fn g_ccustom_car_env_map_pipeline_get_fx_env_shininess_5d8ad0(a0: u32) -> X8
 }
 
 /// `CCustomCarEnvMapPipeline::GetFxSpecTexture` (0x5D8B50, RW): leaf, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x5D8B50, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxSpecTexture", expect = "8B 44 24 04 8B 0D CC 12 8D 00", unverified = "gen2-rw-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D8B50, conv = cdecl, name = "CCustomCarEnvMapPipeline::GetFxSpecTexture", expect = "8B 44 24 04 8B 0D CC 12 8D 00", route = "L2", hazards = "none")]
 pub fn g_ccustom_car_env_map_pipeline_get_fx_spec_texture_5d8b50(a0: u32) -> u32 {
     let v1 = g::<u32>(0x8D_12CC).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -121,7 +121,7 @@ pub fn g_ccustom_car_env_map_pipeline_get_fx_spec_specularity_5d8b90(a0: u32) ->
 }
 
 /// `CCustomCarEnvMapPipeline::AllocEnvMapPipeAtomicData` (0x5D96F0, RW): small, cdecl, `ret`; 19 instruction(s) matched.
-#[hook(addr = 0x5D96F0, conv = cdecl, name = "CCustomCarEnvMapPipeline::AllocEnvMapPipeAtomicData", expect = "8B 44 24 04 8B 0D C8 12 8D 00", unverified = "gen2-rw-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5D96F0, conv = cdecl, name = "CCustomCarEnvMapPipeline::AllocEnvMapPipeAtomicData", expect = "8B 44 24 04 8B 0D C8 12 8D 00", route = "L2", hazards = "heap-writes")]
 pub fn g_ccustom_car_env_map_pipeline_alloc_env_map_pipe_atomic_data_5d96f0(a0: u32) -> u32 {
     let v1 = g::<u32>(0x8D_12C8).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);

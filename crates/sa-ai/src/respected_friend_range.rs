@@ -20,7 +20,7 @@ use sa_world::world::common::entity_pos as pos_of;
 /// first with `GetPedFlag(its type +0x598) & mask` and a squared distance below the inform range (+0xC8) squared
 /// (x87: `range * range > dx*dx + dz*dz + dy*dy`, the sum in that order) gives AL = 1; else AL = 0.
 #[hook(addr = 0x600CF0, conv = thiscall, name = "CPedIntelligence::FindRespectedFriendInInformRange",
-       expect = "53 55 56 57 8B F9 8B 0F", unverified = "std13-ai-1", route = "L2", hazards = "ax-al-return",
+       expect = "53 55 56 57 8B F9 8B 0F", route = "L2", hazards = "ax-al-return",
        recs = "grove-walk", note = "EAX's upper bytes: the FPU status word on the hit path")]
 pub fn find_respected_friend_in_inform_range(this: GPtr<u8>) -> u8 {
     let ped = rd::<GPtr<u8>>(this, 0);
@@ -53,7 +53,7 @@ pub fn find_respected_friend_in_inform_range(this: GPtr<u8>) -> u8 {
 
 /// `FUN_00420f30` (0x420F30, thiscall): the complete destructor of the event class with vtable 0x858E68 (vtable,
 /// then the base destructor 0x4AF890 as a tail jump).
-#[hook(addr = 0x420F30, conv = thiscall, name = "FUN_00420f30", expect = "C7 01 68 8E 85 00", unverified = "std13-ai-1",
+#[hook(addr = 0x420F30, conv = thiscall, name = "FUN_00420f30", expect = "C7 01 68 8E 85 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_dtor_420f30(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x858E68);
@@ -64,7 +64,7 @@ pub fn event_dtor_420f30(this: GPtr<u8>) {
 /// `FUN_004ae670`): vtable 0x85AF18, `CleanUpOldReference(+0x14)` on the object when there is one, then the `CEvent`
 /// vtable 0x85AB38 (the base destructor inlined).
 #[hook(addr = 0x4AE670, conv = thiscall, name = "FUN_004ae670", expect = "6A FF 68 28 9C 83 00",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn walk_into_object_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85AF18);
     let e = rd::<GPtr<u8>>(this, 0x14);

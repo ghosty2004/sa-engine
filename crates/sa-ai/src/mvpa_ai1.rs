@@ -157,7 +157,7 @@ pub fn task_sequences_init() {
 /// (+0x47C) restores its decision maker type; when the leader slot (+0x20) is set and the leader has player data
 /// (+0x480), ped flag 0x100000 at +0x470 is set. The slot becomes 0 in every case.
 #[hook(addr = 0x5F80D0, conv = thiscall, name = "CPedGroupMembership::RemoveMember-ByMemIdx", expect = "8B 44 24 04 56 57 8B F9",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn membership_remove_member(this: GPtr<u8>, idx: i32) {
     let slot = this.byte_add(4 + 4 * idx as isize);
     let p = rd::<GPtr<u8>>(slot, 0);
@@ -233,7 +233,7 @@ pub fn pgi_flush(this: GPtr<u8>) {
 /// the chunk clears the ped (+0 = 0, a plain store, no reference release), then the task (+4) is deleted when
 /// set, +4 = 0 and +8 (slot) = -1.
 #[hook(addr = 0x5E95B0, conv = thiscall, name = "CPedTaskPair::Flush", expect = "56 8B F1 8B 4E 04",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn ped_task_pair_flush(this: GPtr<u8>) {
     let t = rd::<GPtr<u8>>(this, 4);
     wr::<u32>(this, 0, 0);
@@ -268,7 +268,7 @@ pub fn inform_friends_event_queue_flush() {
 /// `CTask::operator new(uint32 size)` (0x61A5A0, cdecl): `CTaskPool::New` on `CPools::ms_pTaskPool` (the size is
 /// ignored).
 #[hook(addr = 0x61A5A0, conv = cdecl, name = "CTask::operator new", expect = "8B 0D A8 44 B7 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_operator_new(_size: u32) -> GPtr<u8> {
     task_pool_new_o(g::<GPtr<u8>>(TASK_POOL).read())
 }
@@ -277,7 +277,7 @@ pub fn task_operator_new(_size: u32) -> GPtr<u8> {
 /// Advances +0xC to the next slot whose flag has bit 0x80 (free), wrapping once to 0 (a second wrap returns null
 /// with +0xC = 0); the flag's free bit is cleared and its 7-bit id incremented (bit 7 kept). Returns the slot.
 #[hook(addr = 0x61A500, conv = thiscall, name = "CTaskPool::New", expect = "8B 51 08 56 32 C0",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_pool_new(this: GPtr<u8>) -> GPtr<u8> {
     let size = rd::<i32>(this, 8);
     let mut wrapped = false;
@@ -310,7 +310,7 @@ pub fn task_pool_new(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `CTaskSimple::CTaskSimple` (0x61A390): `m_pParentTask` (+4) = 0, vtable 0x86D4A8. Returns this.
 #[hook(addr = 0x61A390, conv = thiscall, name = "FUN_0061a390", expect = "8B C1 C7 40 04 00 00 00 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes,preserved-regs", preserve = "ecx", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,preserved-regs", preserve = "ecx", recs = "grove-walk")]
 pub fn task_simple_ctor(this: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 4, 0);
     wr::<u32>(this, 0, 0x86D4A8);
@@ -347,7 +347,7 @@ pub fn event_script_command_dtor(this: GPtr<u8>) {
 /// `CEventAcquaintancePedRespect::~CEventAcquaintancePedRespect` (0x5FF030): vtable 0x86CA38, then
 /// `CEventAcquaintancePed::~CEventAcquaintancePed` (0x4AF890, tail jump).
 #[hook(addr = 0x5FF030, conv = thiscall, name = "FUN_005ff030", expect = "C7 01 38 CA 86 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_acq_ped_respect_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86CA38);
     event_acquaintance_ped_dtor(this.cast::<u32>());
@@ -365,7 +365,7 @@ pub fn event_acq_ped_like_dtor(this: GPtr<u8>) {
 /// `CEventSeenCop::~CEventSeenCop` (0x5FF3A0): vtable 0x86CB58, then `CEventAcquaintancePed::~CEventAcquaintancePed`
 /// (0x4AF890, tail jump).
 #[hook(addr = 0x5FF3A0, conv = thiscall, name = "FUN_005ff3a0", expect = "C7 01 58 CB 86 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_seen_cop_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86CB58);
     event_acquaintance_ped_dtor(this.cast::<u32>());
@@ -374,7 +374,7 @@ pub fn event_seen_cop_dtor(this: GPtr<u8>) {
 /// `CEventAcquaintancePedDislike::~CEventAcquaintancePedDislike` (0x5FF1B0): vtable 0x86CAC8, then
 /// `CEventAcquaintancePed::~CEventAcquaintancePed` (0x4AF890, tail jump).
 #[hook(addr = 0x5FF1B0, conv = thiscall, name = "FUN_005ff1b0", expect = "C7 01 C8 CA 86 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_acq_ped_dislike_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86CAC8);
     event_acquaintance_ped_dtor(this.cast::<u32>());
@@ -382,7 +382,7 @@ pub fn event_acq_ped_dislike_dtor(this: GPtr<u8>) {
 
 /// `CEventInAir::~CEventInAir` (0x4B0D00): only the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4B0D00, conv = thiscall, name = "FUN_004b0d00", expect = "C7 01 38 AB 85 00 C3",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes,preserved-regs", preserve = "ecx", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,preserved-regs", preserve = "ecx", recs = "grove-walk")]
 pub fn event_in_air_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85AB38);
 }
@@ -397,7 +397,7 @@ pub fn event_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleStandStill::~CTaskSimpleStandStill` (0x62F360): vtable 0x86DD2C, then `CTaskSimple::~CTaskSimple`
 /// (0x61A3A0, tail jump).
 #[hook(addr = 0x62F360, conv = thiscall, name = "FUN_0062f360", expect = "C7 01 2C DD 86 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_simple_stand_still_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86DD2C);
     task_simple_dtor(this);
@@ -415,7 +415,7 @@ pub fn task_simple_go_to_dtor(this: GPtr<u8>) {
 /// `CTaskComplexCarDriveWander::~CTaskComplexCarDriveWander` (0x63CB50): vtable 0x86E96C, then
 /// `CTaskComplexCarDrive::~CTaskComplexCarDrive` (0x63CA40, tail jump).
 #[hook(addr = 0x63CB50, conv = thiscall, name = "FUN_0063cb50", expect = "C7 01 6C E9 86 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk,driving")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,driving")]
 pub fn task_complex_car_drive_wander_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86E96C);
     task_complex_car_drive_dtor(this);
@@ -424,7 +424,7 @@ pub fn task_complex_car_drive_wander_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleIKLookAt::~CTaskSimpleIKLookAt` (0x633EF0): vtable 0x86E37C, then
 /// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90, tail jump).
 #[hook(addr = 0x633EF0, conv = thiscall, name = "CTaskSimpleIKLookAt::Destructor-", expect = "C7 01 7C E3 86 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       unverified = "mvpa-ai-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_simple_ik_look_at_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86E37C);
     task_simple_ik_chain_dtor(this);
@@ -433,7 +433,7 @@ pub fn task_simple_ik_look_at_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleIKPointArm::~CTaskSimpleIKPointArm` (0x634240): vtable 0x86E3A4, then
 /// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90, tail jump). User-hit in free roam (FRONTIER-2 part 3).
 #[hook(addr = 0x634240, conv = thiscall, name = "CTaskSimpleIKPointArm::Destructor", expect = "C7 01 A4 E3 86 00",
-       unverified = "frontier2-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn task_simple_ik_point_arm_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86E3A4);
     task_simple_ik_chain_dtor(this);
@@ -547,7 +547,7 @@ pub fn compute_entity_bounding_box_planes_uncached(_z: u32, corners: GPtr<u8>, n
 /// CVector* normals, float* distances)` (0x5F1750, cdecl): for each corner i: normal i = (-(c.y - ctr.y),
 /// c.x - ctr.x, 0) (not normalised), distance i = `-((c.z*n.z + n.y*c.y) + n.x*c.x)` with the normal re-read.
 #[hook(addr = 0x5F1750, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingBoxSegmentPlanesUncached", expect = "83 EC 0C 8B 44 24 10",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_entity_bounding_box_segment_planes_uncached(corners: GPtr<u8>, centre: GPtr<u8>, normals: GPtr<u8>, dist: GPtr<u8>) {
     for i in 0..4isize {
         let c = corners.byte_add(0xC * i);
@@ -570,7 +570,7 @@ pub fn compute_entity_bounding_box_segment_planes_uncached(corners: GPtr<u8>, ce
 /// entity's box at `pos.z`, their centre, the segment planes, then `ComputeEntityHitSide(pos, normals, distances)`
 /// (EAX passed on).
 #[hook(addr = 0x5F3AC0, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityHitSide-3", expect = "81 EC 80 00 00 00",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_entity_hit_side_3(p: GPtr<u8>, e: GPtr<u8>) -> u32 {
     let z = rd::<u32>(p, 8);
     let mut frame = [0u32; 0x20];
@@ -586,7 +586,7 @@ pub fn compute_entity_hit_side_3(p: GPtr<u8>, e: GPtr<u8>) -> u32 {
 /// `ComputeEntityHitSide(pedPos, entity)` with the ped's position (matrix, else placement). The original overwrites
 /// its first argument slot with that pointer; callers do not read it back.
 #[hook(addr = 0x5F3BC0, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityHitSide-1", expect = "8B 4C 24 04 8B 41 14",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_entity_hit_side_1(ped: GPtr<u8>, e: GPtr<u8>) -> u32 {
     entity_hit_side_3(pos(ped), e)
 }
@@ -594,7 +594,7 @@ pub fn compute_entity_hit_side_1(ped: GPtr<u8>, e: GPtr<u8>) -> u32 {
 /// `CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox(const CPed&, CEntity&, const CVector&, CPointRoute&,
 /// int32)` (0x5F6110, cdecl): the 6-argument overload with the ped's position inserted second (EAX passed on).
 #[hook(addr = 0x5F6110, conv = cdecl, name = "CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox-Entity", expect = "8B 4C 24 04 8B 41 14",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       unverified = "mvpa-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_route_round_entity_bounding_box_entity(ped: GPtr<u8>, e: GPtr<u8>, target: u32, route: u32, flag: u32) -> u32 {
     route_round_entity_bbox_2(ped, pos(ped), e, GPtr::from_addr(target as usize), GPtr::from_addr(route as usize), flag)
 }
@@ -604,7 +604,7 @@ pub fn compute_route_round_entity_bounding_box_entity(ped: GPtr<u8>, e: GPtr<u8>
 /// secondary task in slot 1 (ducking), z -= [0x858624]. Returns `CanPedTargetPoint(ped, point, check)` (AL: every
 /// caller tests AL only; the upper bytes are whatever the line-of-sight test left).
 #[hook(addr = 0x5F1C40, conv = cdecl, name = "CPedGeometryAnalyser::CanPedTargetPed", expect = "8B 4C 24 08 8B 41 14",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn can_ped_target_ped(ped: GPtr<u8>, target: GPtr<u8>, check: u32) -> u8 {
     let p = pos(target);
     let mut pt = [0u32; 3];
@@ -627,7 +627,7 @@ pub fn can_ped_target_ped(ped: GPtr<u8>, target: GPtr<u8>, check: u32) -> u8 {
 /// 0). The false paths leave the FPU status word in AH and the position pointer's upper half in EAX; the only
 /// caller (CanPedTargetPed, whose callers test AL) uses AL.
 #[hook(addr = 0x5F1B70, conv = cdecl, name = "CPedGeometryAnalyser::CanPedTargetPoint", expect = "83 EC 0C 56 8B 74 24 14",
-       unverified = "mvpa-ai-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn can_ped_target_point(ped: GPtr<u8>, point: GPtr<u8>, check: u32) -> u8 {
     let m = rd::<GPtr<u8>>(ped, 0x14);
     let p = pos(ped);

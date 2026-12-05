@@ -23,7 +23,7 @@ use sa_world::world::mvpd_w3::ensure_matrix as matrix_of;
 /// first), the move speed, the point as centre, drag 0.1, shatter `(+0x140 >> 4) & 0xFFFFFF01`, `max1`, one section.
 /// Always: no collision, not visible (+0x1C `&= !0x81`), broken altogether (+0x140 bit 5).
 #[hook(addr = 0x71BC40, conv = cdecl, name = "CGlass::WindowRespondsToCollision", expect = "83 EC 68 56 8B 74 24 70",
-       unverified = "frontier2-b10", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "the original keeps minZ in its own (caller-owned) entity argument slot (not modelled); generates panes")]
 #[allow(clippy::too_many_arguments)]
 pub fn glass_window_responds_to_collision(e: GPtr<u8>, damage: f32, sx: f32, sy: f32, sz: f32, px: f32, py: f32, pz: f32, max1: u32) {

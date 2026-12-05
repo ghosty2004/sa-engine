@@ -16,7 +16,7 @@ orig! {
 /// started). Then the sub-task's (+8) `MakeAbortable(ped, priority, event)`, whose EAX is returned unchanged (a tail
 /// call in effect).
 #[hook(addr = 0x65BDC0, conv = thiscall, name = "CTaskComplexSmartFleePoint::MakeAbortable", expect = "8B 44 24 08 85 C0 56",
-       unverified = "std12-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn smart_flee_point_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: u32, ev: GPtr<u8>) -> u32 {
     if prio == 0 {
         wr::<i32>(this, 0x28, -1);

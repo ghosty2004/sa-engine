@@ -472,7 +472,7 @@ pub fn rt_dict_schema_destruct(schema: GPtr<u8>) -> i32 {
 /// (+0x14) reference count (+0x40) drops; at 0 the custom data goes back to the freelist `[0xC978F4]` and the
 /// animation is destroyed (`RtAnimAnimationDestroy`). Returns 1.
 #[hook(addr = 0x7CC0C0, conv = cdecl, name = "RpUVAnimDestroy", expect = "56 8B 74 24 08 8B 46 14",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn uv_anim_destroy(anim: GPtr<u8>) -> u32 {
     let data = p8(rd::<u32>(anim, 0x14));
     let rc = rd::<i32>(data, 0x40).wrapping_sub(1);
@@ -493,7 +493,7 @@ pub fn uv_anim_destroy(anim: GPtr<u8>) -> u32 {
 /// +4)` with the animation set current; either failing releases the animation (`RpUVAnimDestroy`, inlined; the
 /// interpolator is kept) and gives 0. Then the two UV matrices (0x7CBD80): the stream when they are made, else 0.
 #[hook(addr = 0x7CBC20, conv = cdecl, name = "cb_UVANIMPLUGIN_RpMaterial_StreamRead", expect = "83 EC 24 8B 44 24 30",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn uvanim_material_stream_read(stream: GPtr<u8>, _len: i32, m: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     let ext = uv_ext(m);
     if sa_core::bindings::rw_stream_find_chunk_call(stream, 1, GPtr::NULL, GPtr::NULL) == 0 {
@@ -547,7 +547,7 @@ pub fn uvanim_material_stream_read(stream: GPtr<u8>, _len: i32, m: GPtr<u8>, _of
 /// animation's custom data, +0x20 + node * 4, equal to the matrix index): a used matrix is made when missing
 /// (`RwMatrixCreate`; null → 0), an unused one destroyed (`RwMatrixDestroy`) and cleared. Returns the extension.
 #[hook(addr = 0x7CBD80, conv = cdecl, name = "FUN_007cbd80", expect = "53 55 56 57 8B 7C 24 14",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn uv_matrices_update(ext: GPtr<u8>) -> GPtr<u8> {
     for j in 0..2u32 {
         let used = (0..8isize).any(|k| {
@@ -583,7 +583,7 @@ pub fn uv_matrices_update(ext: GPtr<u8>) -> GPtr<u8> {
 /// at 1.0 after the first. The original's identity matrix leaves its flags word (`garbage | 0x20003`) and pads
 /// unset; the key frame set reads neither (only right / up / pos x, y), so the port writes 0x20003 and zeros.
 #[hook(addr = 0x7CBE00, conv = cdecl, name = "FUN_007cbe00", expect = "A1 84 ED 8D 00",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn uv_anim_create_dummy(name: GPtr<u8>) -> GPtr<u8> {
     let anim = animation_create(GPtr::<u32>::from_addr(UV_SCHEME_A as usize).read(), 2, 0, 1.0);
     if anim.is_null() {
@@ -616,7 +616,7 @@ pub fn uv_anim_create_dummy(name: GPtr<u8>) -> GPtr<u8> {
 /// int32 node-to-UV-channel entries at +0x20 (`RwStreamReadInt32`, 0x20 bytes); either read failing returns null
 /// (the entry is not freed); +0x40 reference count 1. Returns the custom data.
 #[hook(addr = 0x7CBF70, conv = cdecl, name = "_rpUVAnimCustomDataStreamRead", expect = "A1 F4 78 C9 00",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn uv_anim_custom_data_stream_read(stream: GPtr<u8>) -> GPtr<u8> {
     let data = crate::common::rw_memory_alloc(p8(UVANIM_FREELIST.get()), 0x30135);
     if data.is_null() {
@@ -637,7 +637,7 @@ pub fn uv_anim_custom_data_stream_read(stream: GPtr<u8>) -> GPtr<u8> {
 /// its time and data (`RwStreamReadReal`, 0x1C bytes at +4) and the previous frame's index (int32; +0 = frames +
 /// index * 0x20). Any failure returns null; else the animation.
 #[hook(addr = 0x7CC870, conv = cdecl, name = "RpUVAnimKeyFrameStreamRead", expect = "83 EC 08 8D 44 24 04",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn uv_anim_key_frame_stream_read(stream: GPtr<u8>, anim: GPtr<u8>) -> GPtr<u8> {
     let mut unused = 0u32;
     if crate::bindings::read_int32(stream, GPtr::from_raw(&mut unused).cast(), 4).is_null() {

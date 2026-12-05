@@ -37,7 +37,7 @@ fn ref_event_dtor(this: GPtr<u8>, vt: u32, offs: &[isize]) {
 /// (`CEventGunShot`), releases the firing entity at +0x14, then `CEvent`'s vtable 0x85AB38. Also the tail of
 /// `CEventGunShotWhizzedBy`'s destructor 0x4B2070.
 #[hook(addr = 0x4AC720, conv = thiscall, name = "FUN_004ac720", expect = "6A FF 68 68 99 83 00",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes", recs = "anim-input")]
+       route = "L2", hazards = "heap-writes", recs = "anim-input")]
 pub fn event_gun_shot_dtor_4ac720(this: GPtr<u8>) {
     ref_event_dtor(this, 0x85_ABE0, &[0x14]);
 }
@@ -45,7 +45,7 @@ pub fn event_gun_shot_dtor_4ac720(this: GPtr<u8>) {
 /// `FUN_004b13c0` (0x4B13C0), proposed `CEventInWater::~CEventInWater` (thiscall): only stores `CEvent`'s
 /// vtable; called by the deleting destructor of vtable 0x85B4C8 and by `CPed::ProcessBuoyancy`'s stack event.
 #[hook(addr = 0x4B13C0, conv = thiscall, name = "FUN_004b13c0", expect = "C7 01 38 AB 85 00 C3",
-       unverified = "samp-unk-1", route = "L2", hazards = "preserved-regs", preserve = "ecx")]
+       route = "L2", hazards = "preserved-regs", preserve = "ecx")]
 pub fn event_in_water_dtor_4b13c0(this: GPtr<u8>) {
     wr::<u32>(this, 0, CEVENT_VTABLE);
 }
@@ -53,7 +53,7 @@ pub fn event_in_water_dtor_4b13c0(this: GPtr<u8>) {
 /// `FUN_004b17f0` (0x4B17F0), proposed `CEventCopCarBeingStolen::~CEventCopCarBeingStolen` (thiscall): vtable
 /// 0x85B548, releases +0x0C (the thief) then +0x10 (the vehicle), then `CEvent`'s vtable.
 #[hook(addr = 0x4B17F0, conv = thiscall, name = "FUN_004b17f0", expect = "6A FF 68 18 A1 83 00",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_cop_car_being_stolen_dtor_4b17f0(this: GPtr<u8>) {
     ref_event_dtor(this, 0x85_B548, &[0x0C, 0x10]);
 }
@@ -62,7 +62,7 @@ pub fn event_cop_car_being_stolen_dtor_4b17f0(this: GPtr<u8>) {
 /// `ret 4`): the `CEventEditableResponse` base fields (+4 = 0, byte +8 = 0, byte +0xC = 1, word +0xE = 200,
 /// word +0x10 = -1), vtable 0x85B6E8, the position copied to +0x14..+0x1C. Returns `this`.
 #[hook(addr = 0x4B1F10, conv = thiscall, name = "FUN_004b1f10", expect = "8B 54 24 04 8B C1",
-       unverified = "samp-unk-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn event_fire_nearby_ctor_4b1f10(this: GPtr<u8>, pos: GPtr<u32>) -> GPtr<u8> {
     wr::<u32>(this, 4, 0);
     wr::<u8>(this, 8, 0);
@@ -79,7 +79,7 @@ pub fn event_fire_nearby_ctor_4b1f10(this: GPtr<u8>, pos: GPtr<u32>) -> GPtr<u8>
 /// `FUN_004b2070` (0x4B2070), proposed `CEventGunShotWhizzedBy::~CEventGunShotWhizzedBy` (thiscall): vtable
 /// 0x85B730, then tail-jumps to `CEventGunShot`'s destructor 0x4AC720.
 #[hook(addr = 0x4B2070, conv = thiscall, name = "FUN_004b2070", expect = "C7 01 30 B7 85 00",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_gun_shot_whizzed_by_dtor_4b2070(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_B730);
     event_gun_shot_dtor(this);
@@ -88,7 +88,7 @@ pub fn event_gun_shot_whizzed_by_dtor_4b2070(this: GPtr<u8>) {
 /// `FUN_004b2210` (0x4B2210), proposed `CEventAreaCodes::~CEventAreaCodes` (thiscall): vtable 0x85B7C0,
 /// releases the ped at +0x0C, then `CEvent`'s vtable.
 #[hook(addr = 0x4B2210, conv = thiscall, name = "FUN_004b2210", expect = "6A FF 68 58 A2 83 00",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_area_codes_dtor_4b2210(this: GPtr<u8>) {
     ref_event_dtor(this, 0x85_B7C0, &[0x0C]);
 }
@@ -96,7 +96,7 @@ pub fn event_area_codes_dtor_4b2210(this: GPtr<u8>) {
 /// `FUN_004b26a0` (0x4B26A0), proposed `CEventDanger::~CEventDanger` (thiscall): vtable 0x85B848, releases the
 /// entity at +0x14, then `CEvent`'s vtable.
 #[hook(addr = 0x4B26A0, conv = thiscall, name = "FUN_004b26a0", expect = "6A FF 68 D8 A2 83 00",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_danger_dtor_4b26a0(this: GPtr<u8>) {
     ref_event_dtor(this, 0x85_B848, &[0x14]);
 }

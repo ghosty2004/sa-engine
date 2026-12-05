@@ -41,7 +41,7 @@ fn camera_pos() -> GPtr<f32> {
 /// 0x858BA4 + 2)`, enables the primitives 0..3 off and the current one (0xA9ADE4) on, and is added to the debris
 /// system (0xA9AE0C) at `pos` (time 0, rotation -1, brightness 1.2, camera 0.6); the current primitive cycles 0..3.
 #[hook(addr = 0x49F750, conv = thiscall, name = "Fx_c::AddDebris", this = "Fx_c",
-       expect = "A1 3C F0 B6 00 83 EC 28", unverified = "std15-render-2", route = "L2",
+       expect = "A1 3C F0 B6 00 83 EC 28", route = "L2",
        hazards = "heap-writes,stack-residue", recs = "car-drive",
        note = "the caller's pos / scale argument slots hold rand temporaries in the original")]
 pub fn fx_add_debris(_this: GPtr<u8>, pos: GPtr<f32>, colour: GPtr<u8>, scale: f32, amount: i32) {
@@ -129,7 +129,7 @@ pub fn fx_add_debris(_this: GPtr<u8>, pos: GPtr<f32>, colour: GPtr<u8>, scale: f
 /// `(rand * k * move.x * 0x85A704, rand * k * move.y * 0x85A704, rand * k * 0x858CE8 + 2)`, position `pos` with
 /// x / y moved by `rand * k * 0x858EE8 - 0.2`.
 #[hook(addr = 0x49FF20, conv = thiscall, name = "Fx_c::AddWheelGrass", this = "Fx_c",
-       expect = "83 EC 34 56 8B 74 24 3C 6A 00", unverified = "std15-render-2", route = "L2",
+       expect = "83 EC 34 56 8B 74 24 3C 6A 00", route = "L2",
        hazards = "heap-writes,stack-residue", recs = "car-drive",
        note = "the caller's vehicle / brightness argument slots hold rand temporaries in the original")]
 #[allow(clippy::too_many_arguments)]
@@ -253,7 +253,7 @@ fn wheel_bits(veh: GPtr<u8>, p: [f32; 3], bright: f32, rgb: [u32; 3], site: u32)
 /// / n) * i * time step` (z + 0x858C84), velocity z plus `(rand * k + 1) * F`, into the spray system 0xA9AE04 (time
 /// 0, rotation -1, `brightness`, 0.6).
 #[hook(addr = 0x49FB30, conv = thiscall, name = "Fx_c::AddWheelSpray", this = "Fx_c",
-       expect = "81 EC 8C 00 00 00 6A 00", unverified = "frontier2-c22", route = "L2",
+       expect = "81 EC 8C 00 00 00 6A 00", route = "L2",
        hazards = "heap-writes", recs = "car-drive",
        note = "rand() at 0x49FD25 / 0x49FEA5")]
 #[allow(clippy::too_many_arguments)]
@@ -339,7 +339,7 @@ pub fn fx_add_wheel_spray(_this: GPtr<u8>, veh: GPtr<u8>, px: f32, py: f32, pz: 
 /// `Fx_c::AddWheelGravel(CVehicle*, CVector pos, bool spinning, float brightness)` (0x4A0170, thiscall, `ret 0x18`;
 /// FRONTIER-2 batch `frontier2-5`, user-hit driving): [`fx_add_wheel_grass`]'s code with the colour (0.25, 0.25, 0.25).
 #[hook(addr = 0x4A0170, conv = thiscall, name = "Fx_c::AddWheelGravel", this = "Fx_c",
-       expect = "83 EC 34 56 8B 74 24 3C 6A 00", unverified = "frontier2-5", route = "L2",
+       expect = "83 EC 34 56 8B 74 24 3C 6A 00", route = "L2",
        hazards = "heap-writes,stack-residue", recs = "car-drive",
        note = "the caller's vehicle / brightness argument slots hold rand temporaries in the original")]
 #[allow(clippy::too_many_arguments)]
@@ -350,7 +350,7 @@ pub fn fx_add_wheel_gravel(_this: GPtr<u8>, veh: GPtr<u8>, px: f32, py: f32, pz:
 /// `Fx_c::AddWheelMud(CVehicle*, CVector pos, bool spinning, float brightness)` (0x4A03C0, thiscall, `ret 0x18`;
 /// FRONTIER-2 batch `frontier2-5`): [`fx_add_wheel_grass`]'s code with the colour (0.25, 0.12, 0.06).
 #[hook(addr = 0x4A03C0, conv = thiscall, name = "Fx_c::AddWheelMud", this = "Fx_c",
-       expect = "83 EC 34 56 8B 74 24 3C 6A 00", unverified = "frontier2-5", route = "L2",
+       expect = "83 EC 34 56 8B 74 24 3C 6A 00", route = "L2",
        hazards = "heap-writes,stack-residue", recs = "car-drive",
        note = "the caller's vehicle / brightness argument slots hold rand temporaries in the original")]
 #[allow(clippy::too_many_arguments)]
@@ -361,7 +361,7 @@ pub fn fx_add_wheel_mud(_this: GPtr<u8>, veh: GPtr<u8>, px: f32, py: f32, pz: f3
 /// `Fx_c::AddWheelSand(CVehicle*, CVector pos, bool spinning, float brightness)` (0x4A0610, thiscall, `ret 0x18`;
 /// FRONTIER-2 batch `frontier2-5`): [`wheel_cloud`] with the sand colour and life `(1 + F) * 0.1`.
 #[hook(addr = 0x4A0610, conv = thiscall, name = "Fx_c::AddWheelSand", this = "Fx_c",
-       expect = "83 EC 58 56 6A 00 6A FF", unverified = "frontier2-5", route = "L2",
+       expect = "83 EC 58 56 6A 00 6A FF", route = "L2",
        hazards = "heap-writes,stack-residue", recs = "car-drive",
        note = "the original keeps temporaries in its vehicle / spinning / brightness argument slots")]
 #[allow(clippy::too_many_arguments)]
@@ -372,7 +372,7 @@ pub fn fx_add_wheel_sand(this: GPtr<u8>, veh: GPtr<u8>, px: f32, py: f32, pz: f3
 /// `Fx_c::AddWheelDust(CVehicle*, CVector pos, bool spinning, float brightness)` (0x4A09C0, thiscall, `ret 0x18`;
 /// FRONTIER-2 batch `frontier2-5`, user-hit driving): [`wheel_cloud`] with the dust colour and life `0.05 * F + 0.1`.
 #[hook(addr = 0x4A09C0, conv = thiscall, name = "Fx_c::AddWheelDust", this = "Fx_c",
-       expect = "83 EC 58 56 6A 00 6A FF", unverified = "frontier2-5", route = "L2",
+       expect = "83 EC 58 56 6A 00 6A FF", route = "L2",
        hazards = "heap-writes,stack-residue", recs = "car-drive",
        note = "the original keeps temporaries in its vehicle / spinning / brightness argument slots")]
 #[allow(clippy::too_many_arguments)]
@@ -496,7 +496,7 @@ fn wheel_cloud(this: GPtr<u8>, veh: GPtr<u8>, p: [f32; 3], spin: u8, bright: f32
 /// The stunt-jump pool's `GetAt(int32 i)` (0x49C3B0, thiscall, `ret 4`; a stub into `.HOODLUM` 0x156ACC0): null
 /// when the slot's flag byte (`+4`)[i] is negative (free), else `objects + i * 0x44`.
 #[hook(addr = 0x49C3B0, conv = thiscall, name = "thunk_FUN_0156acc0", expect = "E9 0B E9 0C 01",
-       unverified = "std15-render-2", route = "L2", hazards = "none", recs = "car-drive")]
+       route = "L2", hazards = "none", recs = "car-drive")]
 pub fn stunt_jump_pool_get_at(pool: GPtr<u8>, i: i32) -> GPtr<u8> {
     let flags = pool.byte_add(4).cast::<GPtr<u8>>().read();
     if (flags.byte_add(i as isize).read() as i8) < 0 {

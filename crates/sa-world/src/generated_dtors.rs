@@ -99,147 +99,147 @@ pub fn g_t_replay_train_block_make_train_update_data_45cd10(this: u32, a0: u32, 
 }
 
 /// `FurnitureSubGroup_c::~FurnitureSubGroup_c` (0x590E70, WORLD): dtor, thiscall, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x590E70, conv = thiscall, name = "FurnitureSubGroup_c::~FurnitureSubGroup_c", expect = "6A FF 68 A8 CE 83 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x590E70, conv = thiscall, name = "FurnitureSubGroup_c::~FurnitureSubGroup_c", expect = "6A FF 68 A8 CE 83 00", route = "L2", hazards = "none")]
 pub fn g_furniture_sub_group_c_furniture_sub_group_c_590e70(this: u32) {
     c_4a8de0_t0(this.wrapping_add(0xC));
     let _v2 = c_4a8dc0_c0();
 }
 
 /// `Interior_c::Destructor` (0x591360, WORLD): dtor, thiscall, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x591360, conv = thiscall, name = "Interior_c::Destructor", expect = "6A FF 68 48 CF 83 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x591360, conv = thiscall, name = "Interior_c::Destructor", expect = "6A FF 68 48 CF 83 00", route = "L2", hazards = "none")]
 pub fn g_interior_c_destructor_591360(this: u32) {
     c_4a8de0_t0(this.wrapping_add(0x5C));
     let _v2 = c_4a8dc0_c0();
 }
 
 /// `cBuoyancy::~cBuoyancy` (0x6C2B80, PHYS): dtor, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x6C2B80, conv = thiscall, name = "cBuoyancy::~cBuoyancy", expect = "83 C1 0C E9 48 81 ED FF", unverified = "gen2-phys-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x6C2B80, conv = thiscall, name = "cBuoyancy::~cBuoyancy", expect = "83 C1 0C E9 48 81 ED FF", route = "L2", hazards = "none")]
 pub fn g_c_buoyancy_c_buoyancy_6c2b80(this: u32) {
     let _v1 = c_59acd0_t0(this.wrapping_add(0xC));
 }
 
 /// `__dtor_CTempColModels__ms_colModelBBox` (0x856030, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856030, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBBox", expect = "B9 00 8A 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856030, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBBox", expect = "B9 00 8A 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_bbox_856030() {
     let _v1 = c_40f700_t0(0x96_8A00);
 }
 
 /// `__dtor_CTempColModels__ms_colModelPed1` (0x856060, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856060, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelPed1", expect = "B9 F0 8D 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856060, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelPed1", expect = "B9 F0 8D 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_ped1_856060() {
     let _v1 = c_40f700_t0(0x96_8DF0);
 }
 
 /// `__dtor_CTempColModels__ms_colModelPed2` (0x856070, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856070, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelPed2", expect = "B9 20 8E 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856070, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelPed2", expect = "B9 20 8E 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_ped2_856070() {
     let _v1 = c_40f700_t0(0x96_8E20);
 }
 
 /// `__dtor_CTempColModels__ms_colModelDoor1` (0x856080, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856080, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelDoor1", expect = "B9 50 8E 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856080, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelDoor1", expect = "B9 50 8E 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_door1_856080() {
     let _v1 = c_40f700_t0(0x96_8E50);
 }
 
 /// `__dtor_CTempColModels__ms_colModelBumper1` (0x856090, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856090, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBumper1", expect = "B9 80 8E 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856090, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBumper1", expect = "B9 80 8E 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_bumper1_856090() {
     let _v1 = c_40f700_t0(0x96_8E80);
 }
 
 /// `__dtor_CTempColModels__ms_colModelPanel1` (0x8560A0, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8560A0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelPanel1", expect = "B9 B0 8E 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x8560A0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelPanel1", expect = "B9 B0 8E 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_panel1_8560a0() {
     let _v1 = c_40f700_t0(0x96_8EB0);
 }
 
 /// `__dtor_CTempColModels__ms_colModelBonnet1` (0x8560B0, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8560B0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBonnet1", expect = "B9 E0 8E 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x8560B0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBonnet1", expect = "B9 E0 8E 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_bonnet1_8560b0() {
     let _v1 = c_40f700_t0(0x96_8EE0);
 }
 
 /// `__dtor_CTempColModels__ms_colModelBoot1` (0x8560C0, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8560C0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBoot1", expect = "B9 10 8F 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x8560C0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBoot1", expect = "B9 10 8F 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_boot1_8560c0() {
     let _v1 = c_40f700_t0(0x96_8F10);
 }
 
 /// `__dtor_CTempColModels__ms_colModelWheel1` (0x8560D0, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8560D0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelWheel1", expect = "B9 40 8F 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x8560D0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelWheel1", expect = "B9 40 8F 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_wheel1_8560d0() {
     let _v1 = c_40f700_t0(0x96_8F40);
 }
 
 /// `__dtor_CTempColModels__ms_colModelBodyPart1` (0x8560E0, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8560E0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBodyPart1", expect = "B9 70 8F 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x8560E0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBodyPart1", expect = "B9 70 8F 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_body_part1_8560e0() {
     let _v1 = c_40f700_t0(0x96_8F70);
 }
 
 /// `__dtor_CTempColModels__ms_colModelBodyPart2` (0x8560F0, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8560F0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBodyPart2", expect = "B9 A0 8F 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x8560F0, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelBodyPart2", expect = "B9 A0 8F 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_body_part2_8560f0() {
     let _v1 = c_40f700_t0(0x96_8FA0);
 }
 
 /// `__dtor_CTempColModels__ms_colModelWeapon` (0x856100, COLL): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856100, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelWeapon", expect = "B9 D0 8F 96 00", unverified = "gen2-coll-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856100, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelWeapon", expect = "B9 D0 8F 96 00", route = "split", hazards = "none")]
 pub fn g_dtor_ctemp_col_models_ms_col_model_weapon_856100() {
     let _v1 = c_40f700_t0(0x96_8FD0);
 }
 
 /// `__dtor_CReplay__PlayerInfo` (0x856160, WORLD): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856160, conv = cdecl, name = "__dtor_CReplay__PlayerInfo", expect = "B9 B0 30 A4 00", unverified = "gen2-world-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856160, conv = cdecl, name = "__dtor_CReplay__PlayerInfo", expect = "B9 B0 30 A4 00", route = "split", hazards = "none")]
 pub fn g_dtor_creplay_player_info_856160() {
     let _v1 = c_45b110_t0(0xA4_30B0);
 }
 
 /// `__dtor_gDummyMatrix` (0x856480, WORLD): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856480, conv = cdecl, name = "__dtor_gDummyMatrix", expect = "B9 40 42 B7 00", unverified = "gen2-world-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856480, conv = cdecl, name = "__dtor_gDummyMatrix", expect = "B9 40 42 B7 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_dummy_matrix_856480() {
     let _v1 = c_59acd0_t0(0xB7_4240);
 }
 
 /// `__dtor_gMatrixList` (0x856490, WORLD): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856490, conv = cdecl, name = "__dtor_gMatrixList", expect = "B9 88 42 B7 00", unverified = "gen2-world-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856490, conv = cdecl, name = "__dtor_gMatrixList", expect = "B9 88 42 B7 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_matrix_list_856490() {
     let _v1 = c_54eb70_t0(0xB7_4288);
 }
 
 /// `__dtor_g_furnitureMan` (0x856640, WORLD): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856640, conv = cdecl, name = "__dtor_g_furnitureMan", expect = "B9 80 B3 BA 00", unverified = "gen2-world-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856640, conv = cdecl, name = "__dtor_g_furnitureMan", expect = "B9 80 B3 BA 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_furniture_man_856640() {
     let _v1 = c_5912e0_t0(0xBA_B380);
 }
 
 /// `__dtor_g_interiorMan` (0x856650, WORLD): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856650, conv = cdecl, name = "__dtor_g_interiorMan", expect = "B9 70 F6 BA 00", unverified = "gen2-world-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856650, conv = cdecl, name = "__dtor_g_interiorMan", expect = "B9 70 F6 BA 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_interior_man_856650() {
     let _v1 = c_598580_t0(0xBA_F670);
 }
 
 /// `__dtor_g_breakMan` (0x856660, WORLD): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856660, conv = cdecl, name = "__dtor_g_breakMan", expect = "B9 40 42 BB 00", unverified = "gen2-world-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856660, conv = cdecl, name = "__dtor_g_breakMan", expect = "B9 40 42 BB 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_break_man_856660() {
     let _v1 = c_59e640_t0(0xBB_4240);
 }
 
 /// `__dtor_g_procObjMan` (0x856670, WORLD): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856670, conv = cdecl, name = "__dtor_g_procObjMan", expect = "B9 B0 7C BB 00", unverified = "gen2-world-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856670, conv = cdecl, name = "__dtor_g_procObjMan", expect = "B9 B0 7C BB 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_proc_obj_man_856670() {
     let _v1 = c_5a3090_t0(0xBB_7CB0);
 }
 
 /// `__dtor_mod_Buoyancy` (0x856A20, PHYS): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856A20, conv = cdecl, name = "__dtor_mod_Buoyancy", expect = "B9 90 C8 C1 00", unverified = "gen2-phys-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856A20, conv = cdecl, name = "__dtor_mod_Buoyancy", expect = "B9 90 C8 C1 00", route = "split", hazards = "none")]
 pub fn g_dtor_mod_buoyancy_856a20() {
     let _v1 = c_6c2b80_t0(0xC1_C890);
 }
 
 /// `__dtor_g_waterCreatureMan` (0x856A80, WORLD): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856A80, conv = cdecl, name = "__dtor_g_waterCreatureMan", expect = "B9 30 DF C1 00", unverified = "gen2-world-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856A80, conv = cdecl, name = "__dtor_g_waterCreatureMan", expect = "B9 30 DF C1 00", route = "split", hazards = "none")]
 pub fn g_dtor_g_water_creature_man_856a80() {
     let _v1 = c_6e3f20_t0(0xC1_DF30);
 }

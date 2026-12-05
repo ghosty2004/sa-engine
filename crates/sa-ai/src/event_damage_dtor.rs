@@ -13,7 +13,7 @@ use sa_world::bindings::entity_clean_up_old_reference;
 /// on the source entity (+0x14) when set, then the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4AD960, conv = thiscall, name = "FUN_004ad960",
        expect = "6A FF 68 E8 9A 83 00",
-       unverified = "native-6", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_damage_destructor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AD78);
     let src = rd::<GPtr<u8>>(this, 0x14);

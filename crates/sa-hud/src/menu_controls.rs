@@ -313,7 +313,7 @@ fn bound_action(this: GPtr<u8>, row: usize) -> Option<i32> {
 /// wrote and its row count is the `onlyCheck` byte; the port uses row height 0 there (not reachable:
 /// +0xB7 is only ever 0 or 1).
 #[hook(addr = 0x57E6E0, conv = thiscall, name = "CMenuManager::DrawControllerBound", expect = "83 EC 54 53 55",
-       unverified = "menu-3", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        recs = "menus-map-controls",
        note = "controller setup screen; draws through CFont / CSprite2d")]
 pub fn draw_controller_bound(this: GPtr<u8>, y: u32, only_check: u32) {
@@ -437,7 +437,7 @@ pub fn draw_controller_bound(this: GPtr<u8>, y: u32, only_check: u32) {
 /// as row height and has no rows; its combo x is then a stack dword it never wrote, which the port
 /// replaces by 0.
 #[hook(addr = 0x57D8D0, conv = thiscall, name = "CMenuManager::DrawControllerScreenExtraText", expect = "83 EC 14 8B 44 24 18",
-       unverified = "menu-3", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        recs = "menus-map-controls",
        note = "controller screen text; draws through CFont")]
 pub fn draw_controller_screen_extra_text(this: GPtr<u8>, y: i32) {
@@ -507,7 +507,7 @@ pub fn draw_controller_screen_extra_text(this: GPtr<u8>, y: i32) {
 /// Differences from gta-reversed (the bytes win): the row count of step 1 off screen 0x26; the latch
 /// clear of step 4 also clears +0x1AF0 / +0x1AF1; step 7's error values.
 #[hook(addr = 0x57EF50, conv = thiscall, name = "CMenuManager::RedefineScreenUserInput", expect = "56 8B F1 8A 86 09 1B 00 00",
-       unverified = "menu-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        recs = "menus-map-controls",
        note = "redefine-controls screen input")]
 pub fn redefine_screen_user_input(this: GPtr<u8>, accept: GPtr<u8>, back: GPtr<u8>) {
@@ -701,7 +701,7 @@ const SETUP_VEHICLE_KEYS: [usize; 3] = [0x866570, 0x866568, 0x866560];
 /// Uninitialised stack: on a page other than 0 / 1 (not reachable) the original's row height is a byte
 /// it never wrote and its row count the bits of a float local; the port uses 0 rows there.
 #[hook(addr = 0x57F300, conv = thiscall, name = "CMenuManager::DrawControllerSetupScreen", expect = "81 EC D8 00 00 00",
-       unverified = "menu-3", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        recs = "menus-map-controls",
        note = "controller setup screen; draws through CFont / CSprite2d")]
 pub fn draw_controller_setup_screen(this: GPtr<u8>) {

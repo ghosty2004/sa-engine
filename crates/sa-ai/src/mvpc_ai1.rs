@@ -212,7 +212,7 @@ use sa_core::field::ptr_of as local;
 /// argument; 33 creates `CTaskComplexInAirAndLand(false, false)` into +0x24 unless ped flag 1 at +0x46C is set; 93
 /// creates `CTaskComplexStuckInAir` into +0x24 (null when the pool is full). Unlisted types do nothing.
 #[hook(addr = 0x4C3870, conv = thiscall, name = "CEventHandler::ComputeEventResponseTask-0", expect = "90 E9 00 E1 F3 FF",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_handler_compute_event_response_task(this: GPtr<u8>, ev: GPtr<u8>, extra: GPtr<u8>) {
     for off in [0x20isize, 0x24, 0x28, 0x2C, 0x30] {
         wr::<u32>(this, off, 0);
@@ -313,7 +313,7 @@ pub fn event_handler_compute_event_response_task(this: GPtr<u8>, ev: GPtr<u8>, e
 /// secondary slot 2 and +0x30 to slot 4. Last, for an event with an editable response, a facial task in secondary
 /// slot 3 and a facial expression (i16 +0x10) other than -1: `SetRequest(expr, 10000, -1, 0)`.
 #[hook(addr = 0x4BC600, conv = thiscall, name = "CEventHandler::SetEventResponseTask", expect = "53 55 56 8B F1 8B 06",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_handler_set_event_response_task(this: GPtr<u8>, ev: GPtr<u8>) {
     let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C);
     let phys = rd::<GPtr<u8>>(this, 0x20);
@@ -364,7 +364,7 @@ pub fn event_handler_set_event_response_task(this: GPtr<u8>, ev: GPtr<u8>) {
 /// (null when the pool is full). The original stores `IsPedGoingForCarDoor`'s AL into the low byte of its first
 /// argument slot and passes that whole dword as the `bool`; the pool slot pointer goes to its second argument slot.
 #[hook(addr = 0x4B96D0, conv = thiscall, name = "CEventHandler::ComputeVehiclePotentialPassiveCollisionResponse", expect = "6A FF 68 9B A9 83 00",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       unverified = "mvpc-ai-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "writes into its own argument slots 1 (AL of IsPedGoingForCarDoor) and 2 (the new task)")]
 pub fn event_handler_compute_vehicle_potential_passive_collision_response(this: GPtr<u8>, ev: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
     let veh = rd::<GPtr<u8>>(ev, 0x14);
@@ -396,7 +396,7 @@ pub fn event_handler_compute_vehicle_potential_passive_collision_response(this: 
 /// record, if any. Otherwise the task gets `MakeAbortable(ped, 0, event)`, the event is re-added to the ped's event
 /// group (`Add(event, false)`) and the record, if any, is associated with the added copy.
 #[hook(addr = 0x4BA7C0, conv = thiscall, name = "CEventHandler::ComputeScriptCommandResponse", expect = "53 56 8B 74 24 0C",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_handler_compute_script_command_response(this: GPtr<u8>, ev: GPtr<u8>, _a: GPtr<u8>, _b: GPtr<u8>) {
     let ped = rd::<GPtr<u8>>(this, 0);
     let intel = rd::<GPtr<u8>>(ped, 0x47C);
@@ -430,7 +430,7 @@ pub fn event_handler_compute_script_command_response(this: GPtr<u8>, ev: GPtr<u8
 /// +0x46C and the event's response (u16 +0xE) is not 200; else 0. The slot gets the entity (with a reference
 /// registered when non-null), the event, the group and `now + delay`. True.
 #[hook(addr = 0x4B7CD0, conv = cdecl, name = "CInformGroupEventQueue::Add", expect = "51 53 55 56 57 8B 7C 24",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>) -> u8 {
     let mut free = -1i32;
     for i in 0..8i32 {
@@ -477,7 +477,7 @@ pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>
 /// `m_pSettingUpConversationPed` (0x9691CC) = ped with a reference registered (no null test),
 /// `m_SettingUpConversationNumNodes` (0x9691C8) = 0, `m_bSettingUpConversation` (0x9691D0) = 1.
 #[hook(addr = 0x43A840, conv = cdecl, name = "CConversations::StartSettingUpConversation", expect = "E9 0B AD 12 01",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       unverified = "mvpc-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn conversations_start_setting_up_conversation(ped: GPtr<u8>) {
     g::<GPtr<u8>>(0x9691CC).write(ped);
     entity_register_reference(ped, g::<u8>(0x9691CC));
@@ -504,7 +504,7 @@ pub fn conversations_enable_conversation(ped: GPtr<u8>, enable: u8) {
 /// `CPedGeometryAnalyser::ComputeEntityBoundingBoxCorners(float z, CEntity&, CVector*)` (0x5F3650, cdecl): a tail
 /// jump to the uncached version.
 #[hook(addr = 0x5F3650, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingBoxCorners", expect = "E9 4B E9 FF FF 90 90 90",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       unverified = "mvpc-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_entity_bounding_box_corners(z: u32, e: GPtr<u8>, corners: GPtr<u8>) {
     bbox_corners_uncached(f32::from_bits(z), e, corners);
 }
@@ -514,7 +514,7 @@ pub fn compute_entity_bounding_box_corners(z: u32, e: GPtr<u8>, corners: GPtr<u8
 /// clears both links; when flag 0x4000 of u16 +0x2E is set, releases the anim block of the hierarchy (+0x14, block
 /// index +0xC).
 #[hook(addr = 0x4CECF0, conv = thiscall, name = "CAnimBlendAssociation", expect = "56 8B F1 8B 46 10 85 C0",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn anim_blend_association_dtor(this: GPtr<u8>) {
     let nodes = rd::<GPtr<u8>>(this, 0x10);
     wr::<u32>(this, 0, 0x85C6D0);
@@ -539,7 +539,7 @@ pub fn anim_blend_association_dtor(this: GPtr<u8>) {
 /// `CAnimBlendAssociation` scalar deleting destructor (0x4CEFA0, `ret 4`): destructor, then CRT `free` when bit 0
 /// of the flags is set; returns `this`.
 #[hook(addr = 0x4CEFA0, conv = thiscall, name = "CAnimBlendAssociation", expect = "56 8B F1 E8 48 FD FF FF",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn anim_blend_association_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     anim_assoc_dtor(this);
     if flags & 1 != 0 {
@@ -551,7 +551,7 @@ pub fn anim_blend_association_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<
 /// 0x48DF30 (, a `.HOODLUM` stub; body 0x1562470): the `CTaskSimpleScratchHead` constructor:
 /// `CTaskSimpleRunAnim(group 0, anim 0x87, 4.0, type 0x1A5, "ScratchHead" (0x85A128), false)`, vtable 0x85A100.
 #[hook(addr = 0x48DF30, conv = thiscall, name = "thunk_FUN_01562470", expect = "E9 3B 45 0D 01",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_simple_scratch_head_ctor(this: GPtr<u8>) -> GPtr<u8> {
     run_anim_ctor2(this, 0, 0x87, 0x4080_0000, 0x1A5, 0x85A128, 0);
     wr::<u32>(this, 0, 0x85A100);
@@ -560,7 +560,7 @@ pub fn task_simple_scratch_head_ctor(this: GPtr<u8>) -> GPtr<u8> {
 
 /// 0x48E930: the `CTaskSimpleScratchHead` destructor, a tail jump to `~CTaskSimpleAnim`.
 #[hook(addr = 0x48E930, conv = thiscall, name = "thunk_FUN_0061a6f0", expect = "E9 BB BD 18 00 90 90 90",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_simple_scratch_head_dtor(this: GPtr<u8>) {
     simple_anim_dtor(this);
 }
@@ -590,7 +590,7 @@ pub fn vehicle_model_info_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// `CTaskPool::New`: advance the cursor (+0xC) to the next free slot (flag bit 0x80), wrapping once to 0 (a second
 /// wrap returns null); the slot's flag byte is then marked used and its 7-bit ID incremented. Returns the slot.
 #[hook(addr = 0x4C94C0, conv = thiscall, name = "FUN_004c94c0", expect = "8B 51 08 56 32 C0",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn vehicle_structure_pool_new(this: GPtr<u8>) -> GPtr<u8> {
     let size = rd::<i32>(this, 8);
     let mut wrapped = false;
@@ -625,7 +625,7 @@ pub fn vehicle_structure_pool_new(this: GPtr<u8>) -> GPtr<u8> {
 /// pass) extra atomics (+0x2F4): `RpAtomicDestroy(atomic)` then `RwFrameDestroy` of its frame (read first); then the
 /// 0x12 sub-objects at +0xB4 (0x20 each) through the CRT vector destructor with the empty 0x4C7400.
 #[hook(addr = 0x4C7410, conv = thiscall, name = "FUN_004c7410", expect = "55 8B E9 8A 85 0C 03 00 00",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn vehicle_structure_dtor(this: GPtr<u8>) {
     let mut i = 0isize;
     while (i as i32) < rd::<i8>(this, 0x30C) as i32 {
@@ -730,7 +730,7 @@ pub fn init_c18db8_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// `FUN_00603a30(ped)` allows, scan with `FUN_00607a90(ped, -1, entities, count, &0, &-1)`. The two out
 /// parameters are the original's scratch slot (0) and its own first argument slot (overwritten with -1).
 #[hook(addr = 0x607D80, conv = thiscall, name = "FUN_00607d80", expect = "51 56 8B F1 8A 46 08",
-       unverified = "mvpc-ai-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "overwrites its own first argument slot with -1 and passes its address on")]
 pub fn acq_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i32) {
     if rd::<u8>(this, 8) == 0 {

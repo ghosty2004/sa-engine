@@ -46,7 +46,7 @@ fn toggle(addr: usize) -> u8 {
 /// not the focus slot), then the health cheat (tail jump to 0x438D60).
 #[hook(addr = 0x438E40, conv = cdecl, name = "CCheat::MoneyArmourHealthCheat",
        expect = "51 0F B6 05 74 CD B7 00",
-       unverified = "world5-2", route = "L2", hazards = "none", recs = "world-cheats")]
+       route = "L2", hazards = "none", recs = "world-cheats")]
 pub fn money_armour_health_cheat() {
     let slot = usize::from(g::<u8>(0xB7_CD74).read());
     let money = g::<i32>(0xB7_CE50 + slot * 0x190);
@@ -60,7 +60,7 @@ pub fn money_armour_health_cheat() {
 /// gives the player a parachute (weapon 46, no ammo, "like unlimited") and selects it.
 #[hook(addr = 0x4395B0, conv = cdecl, name = "CCheat::ParachuteCheat",
        expect = "6A 02 68 73 01 00 00",
-       unverified = "world5-2", route = "split", hazards = "heap-writes", recs = "world-cheats",
+       route = "split", hazards = "heap-writes", recs = "world-cheats",
        note = "loads a model synchronously (streaming file I/O)")]
 pub fn parachute_cheat() {
     request_model(0x173, 2);
@@ -73,7 +73,7 @@ pub fn parachute_cheat() {
 /// adrenaline pickup's effect (`GivePlayerGoodiesWithPickUpMI(MI_PICKUP_ADRENALINE, 0)`).
 #[hook(addr = 0x439880, conv = cdecl, name = "CCheat::AdrenalineCheat",
        expect = "8A 15 77 91 96 00",
-       unverified = "world5-2", route = "L2", hazards = "none", recs = "world-cheats")]
+       route = "L2", hazards = "none", recs = "world-cheats")]
 pub fn adrenaline_cheat() {
     if toggle(0x96_9177) != 0 {
         give_player_goodies(u32::from(g::<u16>(0x8C_D5BC).read()), 0);
@@ -84,7 +84,7 @@ pub fn adrenaline_cheat() {
 /// 0xA18 bytes each, free slots skipped) gets `BlowUpCar(nullptr, false)`.
 #[hook(addr = 0x439D80, conv = cdecl, name = "CCheat::BlowUpCarsCheat",
        expect = "53 8B 1D 94 44 B7 00",
-       unverified = "world5-2", route = "L2", hazards = "heap-writes", recs = "world-cheats",
+       route = "L2", hazards = "heap-writes", recs = "world-cheats",
        note = "blows up every vehicle (explosions, fires, damage events)")]
 pub fn blow_up_cars_cheat() {
     let pool = g::<GPtr<u8>>(0xB7_4494).read();
@@ -105,7 +105,7 @@ pub fn blow_up_cars_cheat() {
 /// three Elvis ped models (0x52, 0x53, 0x54; the other five slots -2) into random ped slots.
 #[hook(addr = 0x4391D0, conv = cdecl, name = "CCheat::ElvisLivesCheat",
        expect = "8A 15 57 91 96 00",
-       unverified = "world5-2", route = "split", hazards = "none", recs = "world-cheats",
+       route = "split", hazards = "none", recs = "world-cheats",
        note = "streams models (file I/O)")]
 pub fn elvis_lives_cheat() {
     if toggle(0x96_9157) != 0 {
@@ -118,7 +118,7 @@ pub fn elvis_lives_cheat() {
 /// pointer +0x610 is null, gives a delayed micro SMG (weapon 28, 150 rounds) and selects it.
 #[hook(addr = 0x4398D0, conv = cdecl, name = "CCheat::DrivebyCheat",
        expect = "8A 15 79 91 96 00",
-       unverified = "world5-2", route = "L2", hazards = "none", recs = "world-cheats")]
+       route = "L2", hazards = "none", recs = "world-cheats")]
 pub fn driveby_cheat() {
     if toggle(0x96_9179) != 0 && rd::<u32>(find_player_ped(-1), 0x610) == 0 {
         ped_give_delayed_weapon(find_player_ped(-1), 0x1C, 0x96);
@@ -132,7 +132,7 @@ pub fn driveby_cheat() {
 /// countryside invasion (0x96917B) unless 75 (by calling their toggles).
 #[hook(addr = 0x439A10, conv = cdecl, name = "CCheat::HandleSpecialCheats",
        expect = "A0 59 91 96 00",
-       unverified = "world5-2", route = "L2", hazards = "none", recs = "world-cheats")]
+       route = "L2", hazards = "none", recs = "world-cheats")]
 pub fn handle_special_cheats(cheat: i32) {
     if g::<u8>(0x96_9159).read() != 0 && cheat != 0x29 {
         beach_party_cheat();
@@ -156,7 +156,7 @@ pub fn handle_special_cheats(cheat: i32) {
 /// "everybody attacks the player" (its toggle) and sets the cheat-active flag 0x969140.
 #[hook(addr = 0x439DD0, conv = cdecl, name = "CCheat::VillagePeopleCheat",
        expect = "8A 15 58 91 96 00",
-       unverified = "world5-2", route = "split", hazards = "none", recs = "world-cheats",
+       route = "split", hazards = "none", recs = "world-cheats",
        note = "streams models (file I/O)")]
 pub fn village_people_cheat() {
     if toggle(0x96_9158) != 0 {
@@ -172,7 +172,7 @@ pub fn village_people_cheat() {
 /// player's event group as a script-command event (index 3), built and destroyed on the stack.
 #[hook(addr = 0x439600, conv = cdecl, name = "CCheat::JetpackCheat",
        expect = "64 A1 00 00 00 00",
-       unverified = "world5-2", route = "L2", hazards = "heap-writes", recs = "world-cheats",
+       route = "L2", hazards = "heap-writes", recs = "world-cheats",
        note = "allocates a task (task pool) and an event copy in the event group")]
 pub fn jetpack_cheat() {
     if !intelligence_get_task_jet_pack(rd::<GPtr<u8>>(find_player_ped(-1), 0x47C)).is_null() {

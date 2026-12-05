@@ -501,7 +501,7 @@ pub fn reset_transform_cache() {
 /// until it returns 0) and frees its element copy, frees the table, closes the raster, vertex-buffer
 /// and Im2D sub-systems and releases the device. Returns 1.
 #[hook(addr = 0x7F7100, conv = cdecl, name = "FUN_007f7100", expect = "51 A1 48 7C C9 00 53",
-       unverified = "std4-d3d9-1", route = "L3-only", hazards = "heap-writes", recs = "boot",
+       route = "L3-only", hazards = "heap-writes", recs = "boot",
        note = "runs at shutdown only; releases the device")]
 pub fn device_stop() -> u32 {
     set(STARTED, 0);
@@ -656,7 +656,7 @@ fn count_modes() {
 ///   with SSE, the x87 matrix multiply, the SSE2 / SSE / x87 vector transforms), 0x13
 ///   GETMAXTEXTURESIZE, 0x16 (`*(u16*)out = 2`). Every other request returns 0.
 #[hook(addr = 0x7F5F70, conv = cdecl, name = "D3D9System", expect = "8B 44 24 04 81 EC 70 04 00 00",
-       unverified = "std4-d3d9-1", route = "L3-only", hazards = "heap-writes", recs = "boot",
+       unverified = "std4-d3d9-1-r", route = "L3-only", hazards = "heap-writes", recs = "boot",
        note = "device creation and window calls (OS effects); boot-time only")]
 pub fn d3d9_system(request: u32, out: GPtr<u8>, inout: GPtr<u8>, n: i32) -> u32 {
     let o = |i: i32| out.cast::<u32>().wrapping_index(i);
@@ -935,7 +935,7 @@ pub fn amd_3dnow_supported() -> u32 {
 /// saved to 0xCAF004, then `(dword & ~0x300) | 0x3F` (24-bit precision, exceptions masked) stored and
 /// loaded with `fldcw`. EAX is preserved.
 #[hook(addr = 0x857404, conv = cdecl, name = "_rwProcessorInitialize", expect = "50 9B D9 3D 00 F0 CA 00",
-       unverified = "std4-d3d9-1", route = "L2", hazards = "none", recs = "boot",
+       route = "L2", hazards = "none", recs = "boot",
        note = "writes the x87 control word")]
 pub fn processor_initialize() {
     g::<u16>(FPU_CW).write(game_fpu::fnstcw());
@@ -948,7 +948,7 @@ pub fn processor_initialize() {
 
 /// `_rwProcessorRelease()` (0x85742B): `fldcw word [0xCAF004]`.
 #[hook(addr = 0x85742B, conv = cdecl, name = "_rwProcessorRelease", expect = "D9 2D 04 F0 CA 00 C3",
-       unverified = "std4-d3d9-1", route = "L2", hazards = "none", recs = "boot",
+       unverified = "std4-d3d9-1-r", route = "L2", hazards = "none", recs = "boot",
        note = "writes the x87 control word")]
 pub fn processor_release() {
     game_fpu::fldcw(g::<u16>(FPU_CW_SAVED).read());
@@ -957,7 +957,7 @@ pub fn processor_release() {
 /// `_rwProcessorForceSinglePrecision()` (0x857432): `fnstcw` into the low word of 0xCAF000, the
 /// dword `& ~0x300 | 0x3F`, `fldcw` of the low word.
 #[hook(addr = 0x857432, conv = cdecl, name = "_rwProcessorForceSinglePrecision", expect = "9B D9 3D 00 F0 CA 00",
-       unverified = "std4-d3d9-1", route = "L2", hazards = "none", recs = "boot",
+       route = "L2", hazards = "none", recs = "boot",
        note = "writes the x87 control word")]
 pub fn processor_force_single_precision() {
     g::<u16>(FPU_CW).write(game_fpu::fnstcw());
@@ -975,7 +975,7 @@ pub const X87_MATRIX_MULTIPLY: u32 = 0x8572A0;
 /// previous row's last element is stored; `b` is read per element), so aliasing behaves the same.
 /// EAX, EBX and ECX are preserved.
 #[hook(addr = 0x8572A0, conv = cdecl, name = "_rwX87MatrixMultiply", expect = "55 8B EC 50 53 51",
-       unverified = "std4-d3d9-1", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn x87_matrix_multiply(dst: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) {
     let ld = |p: GPtr<u8>, o: isize| x(rd::<f32>(p, o));
     let st = |o: isize, v: sa_math::x87::X87| wr::<f32>(dst, o, f32_of(v));

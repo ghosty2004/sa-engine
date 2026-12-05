@@ -479,7 +479,7 @@ pub fn track_loader_get_data_stream(this: GPtr<u8>, track: u32) -> GPtr<u8> {
 /// vtable 0x85F0BC, track +0x1C, encrypted +0x20 (the byte), reference count +0x24 = 1; returns `this`. The file
 /// handle (+4) is left as it was.
 #[hook(addr = 0x4dc620, conv = thiscall, name = "CAEDataStream::Constructor", expect = "8B 54 24 0C 8B C1",
-       unverified = "stream-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "constructs a heap stream")]
 pub fn data_stream_constructor(this: GPtr<u8>, track: i32, name: GPtr<u8>, start: u32, length: u32, encrypted: u32) -> GPtr<u8> {
     wr::<GPtr<u8>>(this, 8, name);
@@ -497,7 +497,7 @@ pub fn data_stream_constructor(this: GPtr<u8>, track: i32, name: GPtr<u8>, start
 /// `CAEDataStream::Read(void* pv, ULONG cb, ULONG* read)` (0x4DC320, IStream, stdcall `ret 0x10`): `*read =
 /// FillBuffer(pv, cb)` (no NULL check, as the original); `S_OK`.
 #[hook(addr = 0x4dc320, conv = stdcall, name = "CAEDataStream::Read", expect = "8B 44 24 0C 8B 4C 24 08",
-       unverified = "stream-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "reads the track file through FillBuffer")]
 pub fn data_stream_read(this: GPtr<u8>, pv: GPtr<u8>, cb: u32, read: GPtr<u32>) -> u32 {
     let n = data_stream_fill_buffer_call(this, pv, cb);
@@ -510,7 +510,7 @@ pub fn data_stream_read(this: GPtr<u8>, pv: GPtr<u8>, cb: u32, read: GPtr<u32>) 
 /// `move.lo` with method `origin` (the high dword is ignored). `cur = SetFilePointer(handle, that, NULL, method)`; a
 /// `pos` gets `(cur - start, 0)`; `S_OK`.
 #[hook(addr = 0x4dc340, conv = stdcall, name = "CAEDataStream::Seek-istream", expect = "8B 4C 24 10 56",
-       unverified = "stream-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "moves the OS file position")]
 pub fn data_stream_seek_istream(this: GPtr<u8>, move_lo: u32, _move_hi: u32, origin: u32, pos: GPtr<u32>) -> u32 {
     let (to, method) = match origin {
@@ -534,7 +534,7 @@ pub fn data_stream_seek_istream(this: GPtr<u8>, move_lo: u32, _move_hi: u32, ori
 /// read twice: a value ≤ 0 → the second read itself, else `HRESULT_FROM_WIN32` of a third read. Else the 0x48 bytes
 /// zeroed, type `STGTY_STREAM` (+4), `cbSize.lo` (+8) = the file size; `S_OK`.
 #[hook(addr = 0x4dc3a0, conv = stdcall, name = "CAEDataStream::Stat", expect = "56 8B 74 24 0C 85 F6",
-       unverified = "stream-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "queries the OS file size")]
 pub fn data_stream_stat(this: GPtr<u8>, stat: GPtr<u32>, flags: u32) -> u32 {
     if stat.is_null() || flags != 1 {
@@ -559,7 +559,7 @@ pub fn data_stream_stat(this: GPtr<u8>, stat: GPtr<u32>, flags: u32) -> u32 {
 /// the IID at 0x887BBC or the one at 0x887A4C → `*out = this`, `AddRef` through the vtable, `S_OK`; else
 /// `E_NOINTERFACE` (`*out` untouched).
 #[hook(addr = 0x4dc410, conv = stdcall, name = "CAEDataStream::QueryInterface", expect = "8B 44 24 08 56 57",
-       unverified = "stream-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn data_stream_query_interface(this: GPtr<u8>, riid: GPtr<u32>, out: GPtr<u32>) -> u32 {
     let eq = |iid: usize| (0..4).all(|i| riid.wrapping_index(i).read() == g::<u32>(iid + 4 * i as usize).read());
     if !eq(0x887BBC) && !eq(0x887A4C) {
@@ -572,7 +572,7 @@ pub fn data_stream_query_interface(this: GPtr<u8>, riid: GPtr<u32>, out: GPtr<u3
 
 /// `CAEDataStream::AddRef()` (0x4DC460, stdcall): the tail jump into `InterlockedIncrement(&refs)` (+0x24).
 #[hook(addr = 0x4dc460, conv = stdcall, name = "CAEDataStream::AddRef", expect = "8B 44 24 04 83 C0 24",
-       unverified = "stream-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn data_stream_add_ref(this: GPtr<u8>) -> u32 {
     interlocked_increment(this.byte_add(0x24).cast())
 }
@@ -581,7 +581,7 @@ pub fn data_stream_add_ref(this: GPtr<u8>) -> u32 {
 /// non-NULL `this`) the destructor inlined (vtable 0x85F0BC, an open handle closed, the name freed) and `free(this)`;
 /// 0.
 #[hook(addr = 0x4dc5b0, conv = stdcall, name = "CAEDataStream::Release", expect = "56 8B 74 24 08 8D 46 24",
-       unverified = "stream-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "closes the OS file handle and frees the stream")]
 pub fn data_stream_release(this: GPtr<u8>) -> u32 {
     if interlocked_decrement(this.byte_add(0x24).cast()) != 0 {
@@ -596,7 +596,7 @@ pub fn data_stream_release(this: GPtr<u8>) -> u32 {
 
 /// `CAEVorbisDecoder::GetStreamID()` (0x502460, thiscall): the data source's (+0x20) track id (+0x1C).
 #[hook(addr = 0x502460, conv = thiscall, name = "CAEVorbisDecoder::GetStreamID", expect = "8B 41 20 8B 40 1C",
-       unverified = "stream-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn vorbis_get_stream_id(this: GPtr<u8>) -> i32 {
     rd::<i32>(rd::<GPtr<u8>>(this, 0x20), 0x1C)
 }
@@ -604,7 +604,7 @@ pub fn vorbis_get_stream_id(this: GPtr<u8>) -> i32 {
 /// `CAEStreamingDecoder::CAEStreamingDecoder(CAEDataStream* stream)` (0x4F2810, thiscall, `ret 4`): vtable 0x85F418,
 /// the stream (+4); a stream → `CAEDataStream::Initialise` (result ignored); returns `this`.
 #[hook(addr = 0x4f2810, conv = thiscall, name = "CAEStreamingDecoder::Constructor", expect = "56 8B F1 8B 4C 24 08",
-       unverified = "stream-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "opens the track file (CreateFileA)")]
 pub fn streaming_decoder_constructor(this: GPtr<u8>, stream: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0, 0x85F418);
@@ -645,7 +645,7 @@ fn wave_ms(this: GPtr<u8>, bytes: u32) -> i32 {
 /// channels, +0x28 sample rate, +0x32 bits per sample, +0x38 the data chunk's size). The `CAEStreamingDecoder` part,
 /// +0xC = the stream, vtable 0x862DE8, not initialised; returns `this`.
 #[hook(addr = 0x503250, conv = thiscall, name = "CAEWaveDecoder::Constructor", expect = "56 57 8B 7C 24 0C",
-       unverified = "pure1f-2", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "the CAEStreamingDecoder part opens the track file")]
 pub fn wave_decoder_constructor(this: GPtr<u8>, stream: GPtr<u8>) -> GPtr<u8> {
     streaming_decoder_ctor(this, stream);
@@ -657,7 +657,7 @@ pub fn wave_decoder_constructor(this: GPtr<u8>, stream: GPtr<u8>) -> GPtr<u8> {
 
 /// `CAEWaveDecoder::GetStreamID()` (0x503280, thiscall): the stream's (+0xC) track id (+0x1C).
 #[hook(addr = 0x503280, conv = thiscall, name = "CAEWaveDecoder::GetStreamID", expect = "8B 41 0C 8B 40 1C C3",
-       unverified = "pure1f-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn wave_decoder_get_stream_id(this: GPtr<u8>) -> i32 {
     rd::<i32>(rd::<GPtr<u8>>(this, 0xC), 0x1C)
 }
@@ -665,7 +665,7 @@ pub fn wave_decoder_get_stream_id(this: GPtr<u8>) -> i32 {
 /// `CAEWaveDecoder::~CAEWaveDecoder()` (0x503290, thiscall): vtable 0x862DE8, then the `CAEStreamingDecoder` part
 /// (0x4F2830, a tail jump).
 #[hook(addr = 0x503290, conv = thiscall, name = "CAEWaveDecoder::Destructor", expect = "C7 01 E8 2D 86 00",
-       unverified = "pure1f-2", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "closes the stream's file handle")]
 pub fn wave_decoder_destructor(this: GPtr<u8>) {
     wr::<u32>(this, 0, WAVE_DECODER_VTABLE);
@@ -675,7 +675,7 @@ pub fn wave_decoder_destructor(this: GPtr<u8>) {
 /// `CAEWaveDecoder::FillBuffer(void* dest, uint32 size)` (0x5032A0, thiscall, `ret 8`): a tail jump to
 /// `CAEDataStream::FillBuffer` on the stream (+0xC); the PCM is passed through as stored (any channel count).
 #[hook(addr = 0x5032A0, conv = thiscall, name = "CAEWaveDecoder::FillBuffer", expect = "8B 49 0C E9 18 8F FD FF",
-       unverified = "pure1f-2", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "reads the track file into the caller's buffer")]
 pub fn wave_decoder_fill_buffer(this: GPtr<u8>, dest: GPtr<u8>, size: u32) -> u32 {
     data_stream_fill_buffer_call(rd::<GPtr<u8>>(this, 0xC), dest, size)
@@ -686,7 +686,7 @@ pub fn wave_decoder_fill_buffer(this: GPtr<u8>, dest: GPtr<u8>, size: u32) -> u3
 /// 7000 ms (virtual `GetStreamLengthMs`) clears again. No chunk is searched for: the data chunk's size is the header's
 /// dword at 0x28. Returns initialised; the upper EAX bytes are the last call's.
 #[hook(addr = 0x5032B0, conv = thiscall, name = "CAEWaveDecoder::Initialise", expect = "56 8B F1 8B 4E 0C 6A 2C",
-       unverified = "pure1f-2", route = "split", hazards = "ax-al-return,heap-writes",
+       route = "split", hazards = "ax-al-return,heap-writes",
        note = "reads the track file's header (file position)")]
 pub fn wave_decoder_initialise(this: GPtr<u8>) -> u8 {
     wr::<u8>(this, 8, 0);
@@ -704,7 +704,7 @@ pub fn wave_decoder_initialise(this: GPtr<u8>) -> u8 {
 
 /// `CAEWaveDecoder::GetSampleRate()` (0x503300, thiscall): initialised → the header's rate (+0x28), else -1.
 #[hook(addr = 0x503300, conv = thiscall, name = "CAEWaveDecoder::GetSampleRate", expect = "8A 41 08 84 C0 74 04",
-       unverified = "pure1f-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn wave_decoder_get_sample_rate(this: GPtr<u8>) -> i32 {
     if rd::<u8>(this, 8) == 0 {
         return -1;
@@ -715,7 +715,7 @@ pub fn wave_decoder_get_sample_rate(this: GPtr<u8>) -> i32 {
 /// `CAEWaveDecoder::GetStreamLengthMs()` (0x503310, thiscall): initialised → the data chunk's size (+0x38) in
 /// milliseconds (`wave_ms`), else -1.
 #[hook(addr = 0x503310, conv = thiscall, name = "CAEWaveDecoder::GetStreamLengthMs", expect = "51 8A 41 08 84 C0",
-       unverified = "pure1f-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn wave_decoder_get_stream_length_ms(this: GPtr<u8>) -> i32 {
     if rd::<u8>(this, 8) == 0 {
         return -1;
@@ -726,7 +726,7 @@ pub fn wave_decoder_get_stream_length_ms(this: GPtr<u8>) -> i32 {
 /// `CAEWaveDecoder::GetStreamPlayTimeMs()` (0x503360, thiscall): initialised → the stream position less the 0x2C
 /// header bytes, in milliseconds (`wave_ms`), else -1.
 #[hook(addr = 0x503360, conv = thiscall, name = "CAEWaveDecoder::GetStreamPlayTimeMs", expect = "51 56 8B F1 8A 46 08",
-       unverified = "pure1f-2", route = "split", hazards = "none",
+       route = "split", hazards = "none",
        note = "queries the OS file position")]
 pub fn wave_decoder_get_stream_play_time_ms(this: GPtr<u8>) -> i32 {
     if rd::<u8>(this, 8) == 0 {
@@ -740,7 +740,7 @@ pub fn wave_decoder_get_stream_play_time_ms(this: GPtr<u8>) -> i32 {
 /// 4) + 44.0)` (x87, both loaded unsigned), rounded up to even for a positive odd `n` (`n + n % 2`, the signed
 /// remainder), then `Seek(n, SEEK_SET)` on the stream.
 #[hook(addr = 0x5033C0, conv = thiscall, name = "CAEWaveDecoder::SetCursor", expect = "56 8B F1 8A 46 08 84 C0",
-       unverified = "pure1f-2", route = "split", hazards = "none",
+       route = "split", hazards = "none",
        note = "moves the OS file position")]
 pub fn wave_decoder_set_cursor(this: GPtr<u8>, ms: u32) {
     if rd::<u8>(this, 8) == 0 {
@@ -754,7 +754,7 @@ pub fn wave_decoder_set_cursor(this: GPtr<u8>, ms: u32) {
 /// `CAEWaveDecoder` scalar deleting destructor (0x503430, thiscall, `ret 4`): the destructor, `free(this)` when
 /// `flags & 1`; returns `this`.
 #[hook(addr = 0x503430, conv = thiscall, name = "CAEWaveDecoder::~CAEWaveDecoder", expect = "56 8B F1 E8 58 FE FF FF",
-       unverified = "pure1f-2", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "frees the decoder")]
 pub fn wave_decoder_deleting_destructor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     wave_destructor_call(this);

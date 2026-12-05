@@ -58,7 +58,7 @@ pub(crate) fn spin(m: GPtr<u8>, frame: GPtr<u8>, angle: f32, rotate: fn(GPtr<u8>
 /// +0x680/+0x684 tail) are set to them; the vehicle shadow (type 2) is stored.
 #[hook(addr = 0x6C5420, conv = thiscall, name = "CHeli::PreRender", this = "CHeli",
        expect = "6A FF 68 88 84 84 00",
-       unverified = "veh4-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "driving",
        note = "the rotor CMatrix lives on the Rust stack; writes the rotor frames' RwMatrix and the shadow list; the corona index passed to AddHeliSearchLight is `this + 0xB` as the original computes it; the SEH frame is not reproduced")]
 pub fn heli_pre_render(this: GPtr<u8>) {

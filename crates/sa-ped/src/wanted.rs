@@ -41,7 +41,7 @@ const COPS: isize = 0x1F4;
 /// (--count)` (only the first dword of each 0x1C-byte entry; a count of 0 wraps to 2^32 entries). Plain
 /// `ret`, nothing returned (EAX ends one past the last entry, ECX 0).
 #[hook(addr = 0x561FF0, conv = reg("args = eax ecx"), name = "FUN_00561ff0", expect = "C7 00 00 00 00 00 83 C0 1C",
-       unverified = "regconv-ped-1", route = "L2", hazards = "none", recs = "police-gang",
+       unverified = "regconv-ped-1-r", route = "L2", hazards = "none", recs = "police-gang",
        note = "register convention EAX/ECX (HARNESS-5); its entry is also the loop head (`jne 0x561FF0`)")]
 pub fn clear_crimes_being_qd(first: GPtr<u8>, count: u32) {
     let mut p = first;

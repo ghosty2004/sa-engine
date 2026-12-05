@@ -14,7 +14,7 @@ use crate::bindings::membership_remove_member as remove_member_by_idx;
 /// eight member slots (+4); when found, a tail jump to `RemoveMember(index)` with the argument slot replaced by the
 /// index. Not found: nothing (EAX = 8, unread by the callers).
 #[hook(addr = 0x5FB210, conv = thiscall, name = "CPedGroupMembership::RemoveMember-ByPed", expect = "56 8B 74 24 08 33 C0",
-       unverified = "std12-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn remove_member(this: GPtr<u8>, ped: GPtr<u8>) {
     if let Some(i) = (0..8).find(|&i| rd::<GPtr<u8>>(this, 4 + 4 * i) == ped) {
         remove_member_by_idx(this, i as i32);

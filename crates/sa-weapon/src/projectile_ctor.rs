@@ -17,7 +17,7 @@ use sa_world::bindings::entity_set_model_index;
 /// object type +0x13C = 5. Returns `this`. The entry `push -1; jmp 0x4037B3` is a no-CD chunk that pushes the SEH
 /// handler 0x83D418 and returns to 0x5A4037 (decoded from the exe image).
 #[hook(addr = 0x5A4030, conv = thiscall, name = "CProjectile", expect = "6A FF E9 7C F7 E5 FF",
-       unverified = "samp-unk-1", route = "L2", hazards = "heap-writes,entry-protection-read", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes,entry-protection-read", recs = "weapon-combat",
        note = "the .HOODLUM code at 0x1561116 reads the entry dword 0x5A4032 as a key (keycells reader)")]
 pub fn projectile_ctor(this: Ent, model: i32) -> Ent {
     object_ctor(this);

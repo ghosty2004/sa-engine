@@ -82,7 +82,7 @@ fn vacant_record() -> GPtr<u8> {
 /// +0x68); a stored copy records `Set(ped, opcode, copy)` in the vacant record; the stack event is
 /// destroyed.
 #[hook(addr = 0x465c20, conv = thiscall, name = "CRunningScript::GivePedScriptedTask-OG", expect = "64 A1 00 00 00 00",
-       unverified = "mvpi-script-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes the task or stores it in the task / event pools")]
 pub fn give_ped_scripted_task(this: GPtr<u8>, ped_handle: i32, task: GPtr<u8>, opcode: u32) {
     if ped_handle == -1 {
@@ -163,7 +163,7 @@ const OBJECT_POOL: usize = 0xB7449C;
 /// [0x6A9663] - 1`; else 0 from the VM 0xCB73E0, descriptor 0x1560028) and the vacant scripted-task record `Set(ped,
 /// opcode, task)`.
 #[hook(addr = 0x46AF50, conv = thiscall, name = "CRunningScript::ScriptTaskPickUpObject", expect = "E9 EB 04 10 01",
-       unverified = "frontier2-c12", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "the bone bytes are pushed as stack dwords with uninitialised upper bytes; allocates tasks; the three protection pushes and the AddTask trampoline evaluated on the exe image")]
 pub fn script_task_pick_up_object(this: GPtr<u8>, opcode: u32) {
     crate::vm::collect_parameters_call(this, 7);
@@ -227,7 +227,7 @@ const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// of the original, not modelled).
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x6002F0, conv = cdecl, name = "FUN_006002f0", expect = "B8 1C 10 00 00 E8 76 1D 22 00",
-       unverified = "frontier2-c12", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "a 0x1000-byte entity list on the stack (_alloca_probe)")]
 pub fn find_closest_attractor(
     pos: GPtr<u8>,

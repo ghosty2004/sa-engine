@@ -154,7 +154,7 @@ fn give_up_chase(veh: GPtr<u8>) {
 /// ([`mission_switch`]), status 4 / 5 sets cruise speed 0 and mission 0. Law enforcers with wanted level >= 1 give up
 /// where `CCullZones::PoliceAbandonCars()`. Then [`tail`].
 #[hook(addr = 0x41DA30, conv = cdecl, name = "CCarAI::UpdateCarAI", expect = "90 E9 12 62 FE FF",
-       unverified = "frontier2-3", route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
        note = "whole port (was the std12-pop-1 partial port); the police path is new; TellOccupantsToLeaveCar 0x41C760 is ported with it")]
 pub fn update_car_ai(veh: GPtr<u8>) {
     let rec = rd::<i8>(veh, 0x424);
@@ -919,7 +919,7 @@ fn police_gang_area_cruise_speed(veh: GPtr<u8>) {
 /// size and its `true` come through no-CD code ([0x1560550] - [0x609143] = 0x34; the bool from the decoder at
 /// 0xCB73E0, taken as the passengers' constant 1, as gta-reversed has it).
 #[hook(addr = 0x41C760, conv = cdecl, name = "CCarAI::TellOccupantsToLeaveCar", expect = "E9 CB D2 14 01",
-       unverified = "frontier2-3", route = "L2", hazards = "heap-writes", recs = "driving")]
+       route = "L2", hazards = "heap-writes", recs = "driving")]
 pub fn tell_occupants_to_leave_car(veh: GPtr<u8>) {
     let order = |ped: GPtr<u8>| -> bool {
         let cop = intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 0x452);

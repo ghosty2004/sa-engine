@@ -30,7 +30,7 @@ pub fn g_ctrain_process_train_announcements_6f5910(_this: u32) {}
 pub fn g_ctrain_play_announcement_6f5920(_this: u32) {}
 
 /// `CTrain::GetDooorAngleOpenRatio` (0x6F59C0, VEH): thunk, thiscall, `ret 4`; 5 instruction(s) matched.
-#[hook(addr = 0x6F59C0, conv = thiscall, name = "CTrain::GetDooorAngleOpenRatio", expect = "8B 44 24 04 8D 04 40", unverified = "gen2-veh-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x6F59C0, conv = thiscall, name = "CTrain::GetDooorAngleOpenRatio", expect = "8B 44 24 04 8D 04 40", route = "L2", hazards = "none")]
 pub fn g_ctrain_get_dooor_angle_open_ratio_6f59c0(this: u32, a0: u32) -> u32 {
     let v1 = c_6f47e0_t0(
         (this.wrapping_add(((a0.wrapping_add((a0.wrapping_mul(2)))).wrapping_mul(8)))).wrapping_add(0x5D8),
@@ -39,7 +39,7 @@ pub fn g_ctrain_get_dooor_angle_open_ratio_6f59c0(this: u32, a0: u32) -> u32 {
 }
 
 /// `CTrain::SetNewTrainPosition` (0x6F7140, VEH): small, cdecl, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x6F7140, conv = cdecl, name = "CTrain::SetNewTrainPosition", expect = "8B 4C 24 04 8B 41 14", unverified = "gen2-veh-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x6F7140, conv = cdecl, name = "CTrain::SetNewTrainPosition", expect = "8B 4C 24 04 8B 41 14", route = "L2", hazards = "heap-writes")]
 pub fn g_ctrain_set_new_train_position_6f7140(a0: u32, a1: u32, a2: u32, a3: u32) {
     let v1 = rd::<u32>(p(a0), 0x14);
     if v1 == 0 {

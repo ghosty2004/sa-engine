@@ -78,7 +78,7 @@ fn within(d: X87) -> (bool, bool) {
 /// within 340, it takes an unused entry (`AddEntry`); running out of unused entries returns 0. 1.
 /// The original stores the sector temporaries in its own `fast` argument slot (0x5DC5FD..).
 #[hook(addr = 0x5DC510, conv = cdecl, name = "CPlantMgr::_ColEntityCache_Update", expect = "8A 44 24 08 83 EC 20",
-       unverified = "regconv-render-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk,driving",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk,driving",
        note = "calls _CalcDistanceSqrToEntity (EBX/ESI -> 80-bit ST0) through orig! reg; writes the scan codes and the entry lists; the sector temporaries go into its own argument slot")]
 pub fn col_entity_cache_update(cam: GPtr<u8>, fast: u8) -> u8 {
     if fast != 0 {

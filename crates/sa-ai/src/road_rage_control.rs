@@ -28,7 +28,7 @@ use sa_world::world::common::entity_pos as pos;
 /// distance (`(dx^2 + dz^2) + dy^2`). Otherwise the sub-task.
 #[hook(addr = 0x62E3F0, conv = thiscall, name = "CTaskComplexRoadRage::ControlSubTask",
        expect = "53 56 8B F1 8B 46 0C",
-       unverified = "native-11", route = "L2", hazards = "none", recs = "grove-walk,car-ai")]
+       route = "L2", hazards = "none", recs = "grove-walk,car-ai")]
 pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
     if rd::<u32>(this, 0xC) == 0 {
@@ -82,7 +82,7 @@ pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// +0x11 = the two bytes. Returns `this`.
 #[hook(addr = 0x421150, conv = thiscall, name = "CTaskComplexLeaveAnyCar::Constructor",
        expect = "E9 6B 56 14 01",
-       unverified = "native-11", route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
 pub fn leave_any_car_ctor(this: GPtr<u8>, delay: u32, sensible: u32, force: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0xC, delay);

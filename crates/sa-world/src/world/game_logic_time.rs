@@ -37,7 +37,7 @@ orig! {
 /// sets the clock, then `CPickups::PassTime(minutes * 1000)` (a tail call).
 #[hook(addr = 0x4414C0, conv = cdecl, name = "CGameLogic::PassTime",
        expect = "8B 4C 24 04 55",
-       unverified = "world3-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the original stores minutes*1000 into its own argument slot for the tail call")]
 pub fn pass_time(minutes: u32) {
     let mut h = i32::from(g::<u8>(0xB7_0153).read());
@@ -70,7 +70,7 @@ pub fn pass_time(minutes: u32) {
 /// `CTimer::Update` (a tail call).
 #[hook(addr = 0x441440, conv = cdecl, name = "CGameLogic::SortOutStreamingAndMemory",
        expect = "51 56 E8 59 06 12 00",
-       unverified = "world3-1", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "loads models synchronously (file I/O) and frees memory; restarts the timer")]
 pub fn sort_out_streaming_and_memory(pos: GPtr<u8>, angle: u32) {
     timer_stop();

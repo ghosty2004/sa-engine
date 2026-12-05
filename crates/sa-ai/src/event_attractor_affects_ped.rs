@@ -42,7 +42,7 @@ const IK_CHAIN_MAN: usize = 0xC15448;
 ///
 /// Returns AL; EAX's upper bytes are callee residue in the original (not reproduced).
 #[hook(addr = 0x4AF4B0, conv = thiscall, name = "CEventAttractor::AffectsPed", expect = "83 EC 0C 53 8B 5C 24 14",
-       unverified = "std11-ai-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if ped_is_alive(ped) as u8 == 0 {
         return 0;
@@ -102,7 +102,7 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `fx` is one of the entity model's 2d effects (`Get2dEffect(i)` for i below the count byte +0xD) and its type byte
 /// +0xC is 3, else 0 (EAX's upper bytes: `Get2dEffect`'s residue in the original, not reproduced).
 #[hook(addr = 0x4AF460, conv = cdecl, name = "CEventAttractor::IsEffectActive", expect = "8B 4C 24 04 0F BF 51 22",
-       unverified = "std11-ai-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn is_effect_active(entity: GPtr<u8>, fx: GPtr<u8>) -> u8 {
     let mi = g::<GPtr<u8>>(0xA9B0C8 + (i32::from(rd::<i16>(entity, 0x22)) as isize * 4) as usize).read();
     let mut i = 0;

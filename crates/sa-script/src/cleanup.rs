@@ -254,7 +254,7 @@ fn pool_at(cell: usize, size: i32, handle: i32) -> GPtr<u8> {
 /// - `ClearPedTypeAsAcquaintance(a, t, GetPedFlag(f))` for t 0..23, f 24..31, a 0..4 (`GetPedFlag` once per call);
 ///   `ClearPedTypeAcquaintances(a, t)` for t 24..31, a 0..4.
 #[hook(addr = 0x468560, conv = thiscall, name = "CMissionCleanup::Process", expect = "51 A0 8A 44 A4 00",
-       this = "CMissionCleanup", unverified = "mvpk-script-1", route = "L2", hazards = "heap-writes",
+       this = "CMissionCleanup", route = "L2", hazards = "heap-writes",
        note = "the end-of-mission reset: many globals plus the player ped, its data, wanted, group and pad 0; runs only when a mission ends")]
 pub fn mission_cleanup_process(this: GPtr<u8>) {
     if r8(0xA4448A) != 0 {

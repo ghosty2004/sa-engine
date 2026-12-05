@@ -37,7 +37,7 @@ orig! {
 /// `CPedIntelligence::ProcessEventHandler()` (0x601BB0, thiscall): `m_eventHandler.HandleEvents()` (this + 0x34, tail
 /// jump).
 #[hook(addr = 0x601BB0, conv = thiscall, name = "CPedIntelligence::ProcessEventHandler", expect = "83 C1 34 E9 58 23 EC FF",
-       unverified = "std11-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn intel_process_event_handler(this: GPtr<u8>) {
     eh_handle_events(this.byte_add(0x34));
 }
@@ -45,7 +45,7 @@ pub fn intel_process_event_handler(this: GPtr<u8>) {
 /// `CEventAttractor::~CEventAttractor` (0x4AF400, thiscall): vtable 0x85B1B8; with the entity (+0x18) set,
 /// `entity->CleanUpOldReference(&this->entity)`; then the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4AF400, conv = thiscall, name = "FUN_004af400", expect = "6A FF 68 68 9E 83 00",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_attractor_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85B1B8);
     let e = rd::<GPtr<u8>>(this, 0x18);
@@ -61,7 +61,7 @@ pub fn event_attractor_dtor(this: GPtr<u8>) {
 /// fx, entity, move state +0x1C)`. With an attractor: its `GetTaskForPed(ped)`; else a new 8-byte `CTaskSimpleNone`
 /// (vtable 0x859CFC), or 0 when the allocation fails.
 #[hook(addr = 0x632460, conv = thiscall, name = "CTaskComplexUseEffect::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_complex_use_effect_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let slot = this.byte_add(0x18);
     let old = rd::<GPtr<u8>>(this, 0x18);
@@ -97,7 +97,7 @@ pub fn task_complex_use_effect_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u
 /// the ped attractor (+0x14) set, `GetPedAttractorManager()->DeRegisterPed(ped, attractor)`; the entity reference
 /// (+0x10) cleaned up; then the `CTaskComplex` base destructor (0x61A3D0).
 #[hook(addr = 0x632270, conv = thiscall, name = "CTaskComplexUseEffect::Destructor", expect = "6A FF 68 58 06 84 00",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_complex_use_effect_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86E0D8);
     let ped = rd::<GPtr<u8>>(this, 0x18);
@@ -119,7 +119,7 @@ pub fn task_complex_use_effect_dtor(this: GPtr<u8>) {
 /// null)`): the ped deregistered from its attractor (+0x14), 0. Otherwise the attractor's `GetTaskForPed(ped)`, or
 /// without one the virtual `CreateFirstSubTask(ped)`.
 #[hook(addr = 0x632570, conv = thiscall, name = "CTaskComplexUseEffect::ControlSubTask", expect = "56 57 8B 7C 24 0C 83 BF 98 05 00 00 06",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_complex_use_effect_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(ped, 0x598) == 6
         && rd::<u32>(find_player_wanted(-1), 0x2C) != 0
@@ -136,7 +136,7 @@ pub fn task_complex_use_effect_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -
 /// `CTaskComplexUseEffect::CreateNextSubTask(CPed* ped)` (0x632420, thiscall, `ret 4`): with a ped attractor (+0x14)
 /// that the manager still finds for (ped, fx +0xC, entity +0x10) (0x5EBF50), its `GetTaskForPed(ped)`; else 0.
 #[hook(addr = 0x632420, conv = thiscall, name = "CTaskComplexUseEffect::CreateNextSubTask", expect = "8B 41 14 85 C0 56 57",
-       unverified = "std11-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn task_complex_use_effect_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let a = rd::<GPtr<u8>>(this, 0x14);
     if a.is_null() {

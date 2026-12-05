@@ -35,7 +35,7 @@ use sa_math::fpu::x as xf;
 /// otherwise null. The fields are filled (type from the possibly changed argument, active = 1), the direction
 /// becomes `dir - pos` (f32 each) and is normalised (`CVector::Normalise`). Returns the checkpoint.
 #[hook(addr = 0x722C40, conv = cdecl, name = "CCheckpoints::PlaceMarker", expect = "83 EC 3C 53 55 56 57",
-       unverified = "samp-render-3", route = "L2", hazards = "x87-transcendental", recs = "world-cheats",
+       route = "L2", hazards = "x87-transcendental", recs = "world-cheats",
        note = "FSQRT; the original keeps dist and the changed type in its own argument slots")]
 pub fn checkpoints_place_marker(id: u32, ty: u32, pos: GPtr<f32>, dir: GPtr<f32>, size: u32, r: u32, g: u32, b: u32,
     a: u32, period: u32, fraction: u32, rotate: u32) -> GPtr<u8> {
@@ -139,7 +139,7 @@ fn find_checkpoint(id: u32) -> Option<GPtr<u8>> {
 /// +0x14) = `pos`; its z (+0x18) = `pos.z` plus the stored +0x34 (f32 sum) for type 7, unchanged for type 8, else
 /// `pos.z`.
 #[hook(addr = 0x722900, conv = cdecl, name = "CCheckpoints::UpdatePos", expect = "8B 54 24 04 33 C0",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn checkpoints_update_pos(id: u32, pos: GPtr<u8>) {
     let Some(c) = find_checkpoint(id) else { return };
     wr::<u32>(c, 0x10, rd(pos, 0));
@@ -156,7 +156,7 @@ pub fn checkpoints_update_pos(id: u32, pos: GPtr<u8>) {
 /// = `(cos a, sin a)` of `a = heading * 0.017453292` (x87 `fcos` / `fsin`), then `CVector::Normalise` of it (a tail
 /// jump).
 #[hook(addr = 0x722970, conv = cdecl, name = "CCheckpoints::SetHeading", expect = "8B 54 24 04 33 C9",
-       unverified = "frontier2-b1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn checkpoints_set_heading(id: u32, heading: f32) {
     let Some(c) = find_checkpoint(id) else { return };
     let a = xf(heading).fmul_m(f32::from_bits(sa_core::field::gu::<u32>(0x8595EC).read()));

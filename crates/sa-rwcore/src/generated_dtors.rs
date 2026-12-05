@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `__dtor_playerImg` (0x856680, RW): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856680, conv = cdecl, name = "__dtor_playerImg", expect = "B9 C0 12 BC 00", unverified = "gen2-rw-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856680, conv = cdecl, name = "__dtor_playerImg", expect = "B9 C0 12 BC 00", route = "split", hazards = "none")]
 pub fn g_dtor_player_img_856680() {
     let _v1 = c_5322d0_t0(0xBC_12C0);
 }

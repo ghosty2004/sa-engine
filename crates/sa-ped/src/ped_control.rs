@@ -1076,7 +1076,7 @@ fn rand_scaled(site: u32, k: f32) -> X87 {
 /// `count` times `p = pos` with x/y jittered by `rand()/32767*0.2 - 0.1` (two rand() in that order), two `m_Splash`
 /// (`g_fx` +0x30, 0xA9AE30, re-read per call) particles, velocity (0,0,0) then `forward * 1.5f`.
 #[hook(addr = 0x5E3630, conv = reg("args = ebx edi eax stack"), name = "FUN_005e3630", expect = "83 EC 44 56 8B CB",
-       unverified = "regconv-ped-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "register convention EBX/EDI/EAX + an unread stack word; two rand() per particle pair")]
 pub fn foot_splash_particles(ped: GPtr<u8>, pos: GPtr<f32>, count: i32, _unused: u32) {
     if !foot_fx_visible(ped, pos) {
@@ -1115,7 +1115,7 @@ pub fn foot_splash_particles(ped: GPtr<u8>, pos: GPtr<f32>, count: i32, _unused:
 /// as above, velocity x/y `rand()/32767*0.3 - 0.15`, z 0 (four rand() always), one `m_SmokeII3expand` (0xA9AE24)
 /// particle unless the byte 0xB72C70 is set.
 #[hook(addr = 0x5E37C0, conv = reg("args = esi ebx eax stack"), name = "FUN_005e37c0", expect = "83 EC 38 57 8B CE",
-       unverified = "regconv-ped-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       unverified = "regconv-ped-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "register convention ESI/EBX/EAX + an unread stack word; four rand() per particle")]
 pub fn foot_dust_particles(ped: GPtr<u8>, pos: GPtr<f32>, count: i32, _unused: u32) {
     if !foot_fx_visible(ped, pos) {

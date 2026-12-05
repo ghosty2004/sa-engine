@@ -356,7 +356,7 @@ fn window_collision(this: Ent, e: Ent, damage: f32, cp: Ent) {
 /// the player's vehicle (either way); `ApplyForce` for both (4 excluded). Every true exit reports
 /// `d1/mT` for this and (except the first) `d2/mE` for the entity.
 #[hook(addr = 0x548680, conv = thiscall, name = "CPhysical::ApplyCollision-2", expect = "81 EC 90 00 00 00",
-       this = "CPhysical", unverified = "mvph-phys-1", route = "L2", hazards = "none", recs = "grove-walk,driving",
+       this = "CPhysical", route = "L2", hazards = "none", recs = "grove-walk,driving",
        note = "rand at 0x548A50 / 0x548C7F (return 0x548A55 / 0x548C84) and 0x548FB3 (0x548FB8); calls ApplyCollision-1 with values left on the x87 stack (depth only)")]
 pub fn apply_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>) -> u8 {
     let pf_e = pflags(ent);
@@ -1059,7 +1059,7 @@ const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// an entity in a safe position runs `ApplySpeed` with its speeds negated around it (then clears
 /// 0x20) before its `ApplyForce`.
 #[hook(addr = 0x54a2c0, conv = thiscall, name = "CPhysical::ApplySoftCollision-2", expect = "90 E9 89 F4 EB FF",
-       this = "CPhysical", unverified = "mvph-phys-1", route = "L2", hazards = "entry-protection-read",
+       this = "CPhysical", route = "L2", hazards = "entry-protection-read",
        recs = "grove-walk,driving",
        note = "entry `nop; jmp` into a no-CD fragment (0x40974F); rand at return 0x54A5C7 and 0x54A95E")]
 pub fn apply_soft_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>) -> u8 {

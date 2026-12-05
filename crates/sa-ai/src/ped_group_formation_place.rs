@@ -100,7 +100,7 @@ fn build_group(group: i32, peds: &[GPtr<u8>], allocator: usize) {
 /// leader?)` in slot 3 (task pool, NULL when that fails). Returns 1. The original's "no ped placed" path (remove the
 /// placed peds, 0) cannot be reached: the leader always counts.
 #[hook(addr = 0x5FC9B0, conv = thiscall, name = "CPedGroupPlacer::PlaceFormationGroup", expect = "6A FF 68 E6 E4 83 00",
-       unverified = "frontier2-a9", route = "L2", hazards = "ax-al-return,heap-writes",
+       route = "L2", hazards = "ax-al-return,heap-writes",
        note = "the ground flags live on the Rust stack; SEH frame not modelled")]
 pub fn place_formation_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u8>, _alloc: u32) -> u8 {
     let group = ped_groups_add_group() as i32;

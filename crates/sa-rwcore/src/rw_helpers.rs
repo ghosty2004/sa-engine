@@ -25,7 +25,7 @@ const EFFECT_2D_OFFSET: usize = 0xC3A1E0;
 /// 2D-effect block with a non-zero count is stored in `*data` and stops the iteration (NULL); else
 /// the atomic.
 #[hook(addr = 0x734850, conv = cdecl, name = "RwHelper::Get2DEffectAtomicCallback", expect = "8B 44 24 04 8B 48 18",
-       unverified = "std6-rw-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn get_2d_effect_atomic_callback(atomic: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     let geom = rd::<u32>(atomic, 0x18);
     let fx = g::<u32>((g::<u32>(EFFECT_2D_OFFSET).read().wrapping_add(geom)) as usize).read();
@@ -47,7 +47,7 @@ pub fn get_2d_effect_atomic(clump: GPtr<u8>) -> GPtr<u8> {
 
 /// `RwHelper::GetFirstObjectCallback(object, data)` (0x7348B0): `*data = object`, stops (NULL).
 #[hook(addr = 0x7348B0, conv = cdecl, name = "RwHelper::GetFirstObjectCallback", expect = "8B 44 24 08 8B 4C 24 04 89 08",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn get_first_object_callback(object: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     data.write(object.addr() as u32);
     GPtr::NULL
@@ -64,7 +64,7 @@ pub fn get_first_object(frame: GPtr<u8>) -> GPtr<u8> {
 
 /// `RwHelper::GetFirstFrameCallback(frame, data)` (0x7348F0): `*data = frame`, stops (NULL).
 #[hook(addr = 0x7348F0, conv = cdecl, name = "RwHelper::GetFirstFrameCallback", expect = "8B 44 24 08 8B 4C 24 04 89 08",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn get_first_frame_callback(frame: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     data.write(frame.addr() as u32);
     GPtr::NULL
@@ -82,7 +82,7 @@ pub fn get_first_child(frame: GPtr<u8>) -> GPtr<u8> {
 /// `RwHelper::SkinAtomicGetHAnimHierarchCB(atomic, data)` (0x734A20): `*data =
 /// RpSkinAtomicGetHAnimHierarchy(atomic)`, stops (NULL).
 #[hook(addr = 0x734A20, conv = cdecl, name = "RwHelper::SkinAtomicGetHAnimHierarchCB", expect = "8B 44 24 04 50 E8 16 2B 09 00",
-       unverified = "std6-rw-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn skin_atomic_get_hanim_hierarchy_cb(atomic: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     data.write(GPtr::<u8>::addr(GPtr::from_addr(skin_atomic_get_hierarchy(atomic) as usize)) as u32);
     GPtr::NULL
@@ -100,7 +100,7 @@ pub fn get_anim_hierarchy_from_skin_clump(clump: GPtr<u8>) -> u32 {
 /// The `GetAnimHierarchyFromFrame` child callback (0x734A70): a frame with a hierarchy stores it and
 /// stops (NULL); otherwise its children are searched (the same callback) and the frame returned.
 #[hook(addr = 0x734A70, conv = cdecl, name = "FUN_00734a70", expect = "56 8B 74 24 08 56 E8",
-       unverified = "std6-rw-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn anim_hierarchy_from_frame_cb(frame: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     let h = frame_get_hierarchy(frame);
     if h == 0 {
@@ -114,7 +114,7 @@ pub fn anim_hierarchy_from_frame_cb(frame: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8
 /// `RwHelper::GetAnimHierarchyFromFrame(frame)` (0x734AB0): the frame's hierarchy, else the first in
 /// its descendants (searched twice when the first search finds none, as the original does).
 #[hook(addr = 0x734AB0, conv = cdecl, name = "RwHelper::GetAnimHierarchyFromFrame", expect = "51 56 8B 74 24 0C 56",
-       unverified = "std6-rw-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn get_anim_hierarchy_from_frame(frame: GPtr<u8>) -> u32 {
     let mut out = frame_get_hierarchy(frame);
     if out == 0 {

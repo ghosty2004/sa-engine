@@ -26,7 +26,7 @@ const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
 /// `0x1FE` with it at +0x1C; else true.
 #[hook(addr = 0x4B4950, conv = thiscall, name = "CEventPotentialWalkIntoObject::AffectsPed",
        expect = "56 8B 74 24 08 57 8B F9",
-       unverified = "native-6", route = "L2", hazards = "ax-al-return", recs = "grove-walk",
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk",
        note = "the false paths leave EAX's upper bytes from the last call or load")]
 pub fn walk_into_object_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if ped_is_player(ped) != 0 || ped_is_alive(ped) as u8 == 0 {

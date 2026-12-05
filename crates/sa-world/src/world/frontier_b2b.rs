@@ -26,7 +26,7 @@ fn rand_frac(site: u32) -> X87 {
 /// 0.5 higher a weapon pickup (type 3, ammo `3 - ftol(r * [0x866D14])`) of weapon 5 (`r * 100` below 40), 22 (below
 /// 80), 4 (below 90) or 25. Rand sites 0x591FCF, 0x592002, 0x59208C, 0x5920B4, 0x592123, 0x59216F.
 #[hook(addr = 0x591F90, conv = thiscall, name = "Interior_c::AddPickups", expect = "A1 84 CB B7 00 8B 15 C4 3D BB 00",
-       this = "Interior_c", unverified = "frontier2-b7", route = "L2", hazards = "heap-writes",
+       this = "Interior_c", route = "L2", hazards = "heap-writes",
        note = "rand sites 0x591FCF 0x592002 0x59208C 0x5920B4 0x592123 0x59216F")]
 pub fn interior_add_pickups(this: GPtr<u8>) {
     if g::<u32>(0xB7_CB84).read().wrapping_sub(g::<u32>(0xBB_3DC4).read()) < 0x2_BF20 {
@@ -83,7 +83,7 @@ pub fn interior_add_pickups(this: GPtr<u8>) {
 /// recurse, the last continues in place (the compiler's tail loop). A negative y after the third neighbour's bounds
 /// ends the call. Kept original detail: `y + 1` lives in the caller's `y` argument slot (not modelled).
 #[hook(addr = 0x5922C0, conv = thiscall, name = "Interior_c::FindBoundingBox", expect = "53 8B 5C 24 08 55 8B 6C 24 24",
-       this = "Interior_c", unverified = "frontier2-b7", route = "L2", hazards = "none",
+       this = "Interior_c", route = "L2", hazards = "none",
        note = "y + 1 is kept in the caller's y argument slot")]
 #[allow(clippy::too_many_arguments, clippy::int_plus_one)] // the bytes test both bounds
 pub fn interior_find_bounding_box(this: GPtr<u8>, tx: i32, ty: i32, min_x: GPtr<i32>, max_x: GPtr<i32>, min_y: GPtr<i32>, max_y: GPtr<i32>, visited: GPtr<i32>) {

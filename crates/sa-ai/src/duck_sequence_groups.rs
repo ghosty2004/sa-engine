@@ -43,7 +43,7 @@ const DEFAULT_ANIM_CB: u32 = 0x4D1390;
 /// `CTaskSimpleDuck::SetDuckTimer(uint16)` (0x692530, `ret 4`): unless the control type (+0x24) is 4, restarts the
 /// timer (+8 = now) with the new duration word (+0xC).
 #[hook(addr = 0x692530, conv = thiscall, name = "CTaskSimpleDuck::SetDuckTimer", expect = "80 79 24 04 74 11",
-       unverified = "ai7-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn duck_set_duck_timer(this: GPtr<u8>, ms: u32) {
     if rd::<u8>(this, 0x24) != 4 {
         wr::<u32>(this, 8, g::<u32>(TIME_MS).read());
@@ -55,7 +55,7 @@ pub fn duck_set_duck_timer(this: GPtr<u8>, ms: u32) {
 /// (+0x19); otherwise type 4 clears the duration word, the type is stored (+0x24), the timer restarts and +0x1B is
 /// set; AL = 1. The upper EAX bytes stay the caller's on both paths.
 #[hook(addr = 0x6924F0, conv = thiscall, name = "CTaskSimpleDuck::SetControlType", expect = "8A 41 18 84 C0",
-       unverified = "ai7-6", route = "L2", hazards = "ax-al-return,heap-writes")]
+       route = "L2", hazards = "ax-al-return,heap-writes")]
 pub fn duck_set_control_type(this: GPtr<u8>, ty: u32) -> u8 {
     if rd::<u8>(this, 0x18) != 0 || rd::<u8>(this, 0x19) != 0 {
         return 0;
@@ -75,7 +75,7 @@ pub fn duck_set_control_type(this: GPtr<u8>, ty: u32) -> u8 {
 /// (+0x10) gets the default finish callback and is dropped; the up association (+0x14) blends out (delta -8.0)
 /// with the default callback and is dropped; +0x1A and +0x18 are set.
 #[hook(addr = 0x692340, conv = thiscall, name = "CTaskSimpleDuck::AbortBecauseOfOtherDuck", expect = "56 8B F1 8B 4E 10",
-       unverified = "ai7-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn duck_abort_because_of_other_duck(this: GPtr<u8>, _ped: GPtr<u8>) {
     let down = rd::<GPtr<u8>>(this, 0x10);
     if !down.is_null() {
@@ -96,7 +96,7 @@ pub fn duck_abort_because_of_other_duck(this: GPtr<u8>, _ped: GPtr<u8>) {
 /// 0x4000000 (+0x46C) is set and +0x1A cleared; the timer restarts (+8 = now), and when the length word (+0xE, i16)
 /// is not negative it becomes `1000 - _ftol((rand() & 0xFFFF) · [0x858B14] · [0x870BE8])` (rand at 0x6923C0).
 #[hook(addr = 0x692390, conv = thiscall, name = "CTaskSimpleDuck::RestartTask", expect = "56 8B F1 8A 46 1A",
-       unverified = "ai7-6", route = "L2", hazards = "heap-writes", note = "draws one rand (site 0x6923C0)")]
+       route = "L2", hazards = "heap-writes", note = "draws one rand (site 0x6923C0)")]
 pub fn duck_restart_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u8>(this, 0x1A) != 0 {
         wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) | 0x400_0000);
@@ -116,7 +116,7 @@ pub fn duck_restart_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// 0.0 (or unordered), there is no down association (+0x10), its blend amount (+0x18) is not below [0x858624]
 /// (`test ah, 5; jnp`), +0x19 is set or the length word (+0xE) is positive; else 0.
 #[hook(addr = 0x61C3D0, conv = thiscall, name = "CTaskSimpleDuck::IsTaskInUseByOtherTasks", expect = "D9 41 1C D8 1D 50 8B 85 00",
-       unverified = "ai7-6", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn duck_is_task_in_use_by_other_tasks(this: GPtr<u8>) -> u32 {
     let zero = x(g::<f32>(K_ZERO).read());
     if x(rd::<f32>(this, 0x1C)).fcom(zero).test_parity(0x44) || x(rd::<f32>(this, 0x20)).fcom(zero).test_parity(0x44) {
@@ -139,7 +139,7 @@ fn duck_in_use_tail(this: GPtr<u8>) -> u32 {
 
 /// `CTaskSimpleDuck::StopFireGun` (0x61C420): as `IsTaskInUseByOtherTasks` without the +0x20 move-command test.
 #[hook(addr = 0x61C420, conv = thiscall, name = "CTaskSimpleDuck::StopFireGun", expect = "D9 41 1C D8 1D 50 8B 85 00",
-       unverified = "ai7-6", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn duck_stop_fire_gun(this: GPtr<u8>) -> u32 {
     if x(rd::<f32>(this, 0x1C)).fcom(x(g::<f32>(K_ZERO).read())).test_parity(0x44) {
         return 1;
@@ -152,7 +152,7 @@ pub fn duck_stop_fire_gun(this: GPtr<u8>) -> u32 {
 /// `CTaskComplexSequence::DeRegister` (0x636BC0): decrements the reference count (+0x3C); when it reaches 0 with
 /// the can-be-emptied flag (+0x38) set, clears the flag and flushes (tail jump).
 #[hook(addr = 0x636BC0, conv = thiscall, name = "CTaskComplexSequence::DeRegister", expect = "FF 49 3C 75 10",
-       unverified = "ai7-6", route = "L2", hazards = "heap-writes", note = "Flush frees the sequence's tasks")]
+       route = "L2", hazards = "heap-writes", note = "Flush frees the sequence's tasks")]
 pub fn sequence_de_register(this: GPtr<u8>) {
     let n = rd::<u32>(this, 0x3C).wrapping_sub(1);
     wr::<u32>(this, 0x3C, n);
@@ -165,7 +165,7 @@ pub fn sequence_de_register(this: GPtr<u8>) {
 /// `CTaskComplexSequence::AddTask(int32 index, CTask*)` (0x632D50, `ret 8`): for an index below 8 (signed) the old
 /// task there is deleted and the new one stored; otherwise the new task is deleted.
 #[hook(addr = 0x632D50, conv = thiscall, name = "CTaskComplexSequence::AddTask-1", expect = "56 57 8B 7C 24 0C",
-       unverified = "ai7-6", route = "L2", hazards = "heap-writes", note = "frees tasks (task pool)")]
+       route = "L2", hazards = "heap-writes", note = "frees tasks (task pool)")]
 pub fn sequence_add_task_at(this: GPtr<u8>, index: i32, task: GPtr<u8>) {
     if index < 8 {
         let off = 0x10 + index as isize * 4;
@@ -182,7 +182,7 @@ pub fn sequence_add_task_at(this: GPtr<u8>, index: i32, task: GPtr<u8>) {
 /// `CTaskComplexSequence::Contains(eTaskType)` (0x41BF10, `ret 4`): AL = 1 when one of the 8 tasks has the type
 /// (one `GetTaskType` call per non-null task, in order).
 #[hook(addr = 0x41BF10, conv = thiscall, name = "CTaskComplexSequence::Contains", expect = "53 8B 5C 24 08",
-       unverified = "ai7-6", route = "L2", hazards = "ax-al-return",
+       route = "L2", hazards = "ax-al-return",
        note = "the original's upper EAX bytes are the last GetTaskType result's (callers test AL)")]
 pub fn sequence_contains(this: GPtr<u8>, ty: i32) -> u8 {
     for k in 0..8 {
@@ -198,7 +198,7 @@ pub fn sequence_contains(this: GPtr<u8>, ty: i32) -> u8 {
 
 /// `CPedGroups::RegisterKillByPlayer` (0x5F7E30): increments the kill counter 0xC098EC when the byte 0xC098E8 is set.
 #[hook(addr = 0x5F7E30, conv = cdecl, name = "CPedGroups::RegisterKillByPlayer", expect = "A0 E8 98 C0 00",
-       unverified = "ai7-6", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn groups_register_kill_by_player() {
     if g::<u8>(0xC098E8).read() != 0 {
         let c = g::<u32>(0xC098EC);
@@ -210,7 +210,7 @@ pub fn groups_register_kill_by_player() {
 /// EAX is returned whole: the loop pointer's upper bytes (`&ms_groups[i].leader` of the match, or the end pointer
 /// 0xC0AFE8 when none matches) with AL = 1 / 0.
 #[hook(addr = 0x5F7E40, conv = cdecl, name = "CPedGroups::IsGroupLeader", expect = "8B 54 24 04 33 C9",
-       unverified = "ai7-6", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn groups_is_group_leader(ped: GPtr<u8>) -> u32 {
     for i in 0..8u32 {
         let leader = GROUPS + 0x28 + i * GROUP_SIZE;
@@ -224,7 +224,7 @@ pub fn groups_is_group_leader(ped: GPtr<u8>) -> u32 {
 /// `CPedGroups::RemoveAllFollowersFromGroup(int32)` (0x5FB8A0, cdecl): `ms_groups[id].RemoveAllFollowers()` for an
 /// active group (tail jump).
 #[hook(addr = 0x5FB8A0, conv = cdecl, name = "CPedGroups::RemoveAllFollowersFromGroup", expect = "8B 4C 24 04 8A 81 E0 98 C0 00",
-       unverified = "ai7-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn groups_remove_all_followers_from_group(id: i32) {
     if g::<u8>((ACTIVE as i32 + id) as u32 as usize).read() != 0 {
         let grp = (id as u32).wrapping_mul(GROUP_SIZE).wrapping_add(GROUPS);

@@ -39,7 +39,7 @@ orig! {
 /// non-null), angle +0x10, range +0x14, +0x1C = +0x20 = 0, +0x18 = 1.0.
 #[hook(addr = 0x61DC10, conv = thiscall, name = "CTaskSimpleFightingControl::Constructor",
        expect = "6A FF E9 2B 8C DE FF",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the SEH frame (protection fragment 0x406842) is not reproduced")]
 pub fn fighting_control_ctor_61dc10(this: GPtr<u8>, target: GPtr<u8>, angle: u32, range: u32) -> GPtr<u8> {
     task_simple_ctor(this);
@@ -71,7 +71,7 @@ pub fn fighting_control_ctor_61dc10(this: GPtr<u8>, target: GPtr<u8>, angle: u32
 /// - 0x516: the timer = -1, null; anything else (or a failed allocation): null.
 #[hook(addr = 0x626AC0, conv = thiscall, name = "CTaskComplexKillPedOnFootMelee::CreateSubTask",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the stack CTaskSimpleStandStill is zero-initialised before its constructor; the SEH frame is not reproduced")]
 pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
     let target = || rd::<GPtr<u8>>(this, 0xC);
@@ -167,7 +167,7 @@ fn range_vs_distance(this: GPtr<u8>, ped: GPtr<u8>, range_off: isize) -> sa_math
 /// Stack: the original stores the range into its own `ped` argument slot; not reproduced.
 #[hook(addr = 0x626D90, conv = thiscall, name = "CTaskComplexKillPedOnFootMelee::ControlSubTask",
        expect = "83 EC 18 53 56 57",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the range is stored into the ped argument slot by the original")]
 pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
@@ -226,7 +226,7 @@ pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
 /// `arrive range² < (dz² + dx²) + dy²` (inline, x87), else a pause; 0x516 and anything else → null.
 #[hook(addr = 0x62BC10, conv = thiscall, name = "CTaskComplexKillPedOnFootMelee::CreateNextSubTask",
        expect = "83 EC 0C 56 8B F1",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the arrive range is stored into the ped argument slot by the original (pause case)")]
 pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<GPtr<u8>>(this, 0xC).is_null() {

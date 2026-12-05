@@ -25,7 +25,7 @@ const CHECKPOINTS: usize = 0xC7_F158;
 /// `CCheckpoints::DeleteCP(uint32 id, uint16 type)` (0x722FC0, cdecl): every active checkpoint with this id and
 /// type (16-bit compare) is cleared: active := 0, the type word := 0x101, id := 0.
 #[hook(addr = 0x722FC0, conv = cdecl, name = "CCheckpoints::DeleteCP", expect = "66 8B 54 24 08",
-       unverified = "samp-render-2", route = "L2", hazards = "none", recs = "world-cheats")]
+       route = "L2", hazards = "none", recs = "world-cheats")]
 pub fn checkpoints_delete_cp(id: u32, ty: u32) {
     for i in 0..32 {
         let c = gp::<u8>(CHECKPOINTS + 0x38 * i);
@@ -46,7 +46,7 @@ const WIND_ARRAY: usize = 0xC8_1458;
 /// registered, the distance from the camera (`sqrt(dz*dz + dy*dy + dx*dx)` on the x87 stack, `fsqrt`) is compared with
 /// 200.0f (0x858A48); only when it is below (ordered) the entry is appended.
 #[hook(addr = 0x72C8B0, conv = cdecl, name = "CWindModifiers::RegisterOne", expect = "8B 0D 50 14 C8 00",
-       unverified = "samp-render-2", route = "L2", hazards = "x87-transcendental", recs = "air-water",
+       route = "L2", hazards = "x87-transcendental", recs = "air-water",
        note = "FSQRT")]
 pub fn wind_modifiers_register_one(px: f32, py: f32, pz: f32, ty: u32, power: u32) {
     let n = gp::<i32>(WIND_NUMBER).read();
@@ -76,7 +76,7 @@ pub fn wind_modifiers_register_one(px: f32, py: f32, pz: f32, ty: u32, power: u3
 /// count, re-read per step) are copied; the ones from `size` to `count` are `Release`d; the old array is freed and
 /// replaced; capacity := `size` (the count is left as it was).
 #[hook(addr = 0x730330, conv = thiscall, name = "D3DIndexDataBuffer::Resize", expect = "53 8B 5C 24 08",
-       unverified = "samp-render-2", route = "L2", hazards = "heap-writes", recs = "driving",
+       route = "L2", hazards = "heap-writes", recs = "driving",
        note = "allocates and frees the CRT heap; releases COM index buffers")]
 pub fn d3d_index_data_buffer_resize(this: GPtr<u8>, size: i32) {
     if size == rd::<i32>(this, 8) {

@@ -28,7 +28,7 @@ orig! {
 /// scaled by its lighting (+0x12C), `ftol(force) / 100 + 1` pieces.
 #[hook(addr = 0x6A6DC0, conv = thiscall, name = "CAutomobile::dmgDrawCarCollidingParticles", this = "CAutomobile",
        expect = "83 EC 4C 53 55",
-       unverified = "veh3-3", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "driving",
        note = "fsqrt; creates particles (fx pools); the original keeps the spark force and the debris colour in its argument slots")]
 pub fn automobile_dmg_draw_car_colliding_particles(this: GPtr<u8>, pos: GPtr<u8>, force: f32, weapon: u32) {

@@ -97,7 +97,7 @@ fn scaled_move_speed(ped: GPtr<u8>, vms: GPtr<u8>, s: f32) {
 /// 0.3 (anim 0x19), else its speed with 4 up + 8 right (0x16); back (3) the same with -6 / -8 right (0x1B / 0x17);
 /// other directions anim 0xF without changes.
 #[hook(addr = 0x4B0020, conv = thiscall, name = "CEventKnockOffBike::CalcForcesAndAnims", expect = "83 EC 28 53 55 56 57",
-       unverified = "ai8-3", route = "L2", hazards = "heap-writes", recs = "driving,car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "driving,car-ai")]
 pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let veh = rd::<GPtr<u8>>(this, 0x38);
     let ratio = f32_of(x(rd::<f32>(ped, 0x8C)).fdiv_m(rd::<f32>(veh, 0x8C)));
@@ -234,7 +234,7 @@ const DEATH_ANIM_WEAPON_CLASS: [u8; 0x37] = [
 /// pushes the ped away from the source in the ground plane by `-5.0 * force` with 5.0 up and clears its standing
 /// flags (+0x46C bits 0..1).
 #[hook(addr = 0x4B3A60, conv = thiscall, name = "CEventDamage::ComputeDeathAnim", expect = "83 EC 24 53 55 8B 6C 24 30",
-       unverified = "ai8-3", route = "L2", hazards = "heap-writes", recs = "weapon-combat,police-gang")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat,police-gang")]
 pub fn damage_compute_death_anim(this: GPtr<u8>, ped: GPtr<u8>, make_abortable: u8) {
     wr::<u32>(this, 0x28, 0);
     wr::<u32>(this, 0x2C, 0xF);
@@ -384,7 +384,7 @@ pub fn damage_compute_death_anim(this: GPtr<u8>, ped: GPtr<u8>, make_abortable: 
 /// Success sets flag 0x80000000 of +0x470, drops the attach reference +0x568, clears +0x46C bits 0..1 and returns
 /// 1. The ignored entity is reset to null.
 #[hook(addr = 0x4B4AC0, conv = thiscall, name = "CEventKnockOffBike::SetPedSafePosition", expect = "83 EC 1C 53 56 8B 74 24 28",
-       unverified = "ai8-3", route = "L2", hazards = "ax-al-return,heap-writes,x87-transcendental,uninit-locals",
+       route = "L2", hazards = "ax-al-return,heap-writes,x87-transcendental,uninit-locals",
        recs = "driving,car-ai", note = "the original pushes the whole dword of a stack byte as the bool of PositionPedOutOfCollision")]
 pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let veh = || rd::<GPtr<u8>>(this, 0x38);

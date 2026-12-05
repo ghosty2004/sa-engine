@@ -60,7 +60,7 @@ fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
 /// The corona id is the original's stack address of its argument slot minus 3 (`lea eax, [esp+0x85]`); the port uses
 /// the same expression on its own copy of the argument (`stack-residue`).
 #[hook(addr = 0x455720, conv = cdecl, name = "CPickups::DoPickUpEffects", expect = "83 EC 28 53 55 56 8B 74 24 38",
-       unverified = "std12-world-1", route = "split", hazards = "x87-transcendental,stack-residue,heap-writes",
+       route = "split", hazards = "x87-transcendental,stack-residue,heap-writes",
        recs = "grove-walk", note = "corona id is a stack address; the weapon-type slot keeps the entity pointer for five models")]
 pub fn do_pick_up_effects(e: GPtr<u8>) {
     let slot: [u32; 1] = [e.addr() as u32];

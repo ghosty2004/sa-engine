@@ -56,21 +56,21 @@ orig! {
 }
 
 /// `CClothesBuilder::LoadCdDirectory` (0x5A4190, RW): small, thiscall, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x5A4190, conv = thiscall, name = "CClothesBuilder::LoadCdDirectory", expect = "68 C8 CD BB 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x5A4190, conv = thiscall, name = "CClothesBuilder::LoadCdDirectory", expect = "68 C8 CD BB 00", route = "L2", hazards = "none")]
 pub fn g_cclothes_builder_load_cd_directory_5a4190(_this: u32) {
     c_5322f0_t2(0xBC_12C0, 0x226, 0xBB_CDC8);
     let _v2 = c_532350_t1(0xBC_12C0, 0x86_713C);
 }
 
 /// `CClothesBuilder::nullptr` (0x5A4380, RW): small, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x5A4380, conv = cdecl, name = "CClothesBuilder::nullptr", expect = "56 8B 74 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x5A4380, conv = cdecl, name = "CClothesBuilder::nullptr", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
 pub fn g_cclothes_builder_nullptr_5a4380(a0: u32) -> u32 {
     c_74bf40_c1(a0);
     a0
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x5D0440, RW): small, cdecl, `ret`; 13 instruction(s) matched.
-#[hook(addr = 0x5D0440, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 8B 48 18", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D0440, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 8B 48 18", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_5d0440(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x18);
     let v2 = rd::<u32>(p(v1), 0);
@@ -84,7 +84,7 @@ pub fn g_missed_by_ghidra_data_code_immediate_5d0440(a0: u32) -> u32 {
 }
 
 /// `CCustomBuildingDNPipeline::DestroyPipe` (0x5D5FA0, RW): small, thiscall, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x5D5FA0, conv = thiscall, name = "CCustomBuildingDNPipeline::DestroyPipe", expect = "A1 1C 2C C0 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D5FA0, conv = thiscall, name = "CCustomBuildingDNPipeline::DestroyPipe", expect = "A1 1C 2C C0 00", route = "L2", hazards = "none")]
 pub fn g_ccustom_building_dnpipeline_destroy_pipe_5d5fa0(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC0_2C1C).read();
     if v1 == 0 {
@@ -97,7 +97,7 @@ pub fn g_ccustom_building_dnpipeline_destroy_pipe_5d5fa0(_this: u32) -> u32 {
 }
 
 /// `CCustomBuildingPipeline::DestroyPipe` (0x5D7380, RW): small, thiscall, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x5D7380, conv = thiscall, name = "CCustomBuildingPipeline::DestroyPipe", expect = "A1 68 2C C0 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x5D7380, conv = thiscall, name = "CCustomBuildingPipeline::DestroyPipe", expect = "A1 68 2C C0 00", route = "L2", hazards = "none")]
 pub fn g_ccustom_building_pipeline_destroy_pipe_5d7380(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC0_2C68).read();
     if v1 == 0 {
@@ -110,7 +110,7 @@ pub fn g_ccustom_building_pipeline_destroy_pipe_5d7380(_this: u32) -> u32 {
 }
 
 /// `RenderBuffer::RenderStuffInBuffer` (0x707800, RW): small, thiscall, `ret`; 24 instruction(s) matched.
-#[hook(addr = 0x707800, conv = thiscall, name = "RenderBuffer::RenderStuffInBuffer", expect = "A1 50 B9 C4 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x707800, conv = thiscall, name = "RenderBuffer::RenderStuffInBuffer", expect = "A1 50 B9 C4 00", route = "L2", hazards = "none")]
 pub fn g_render_buffer_render_stuff_in_buffer_707800(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC4_B950).read();
     if v1 == 0 {
@@ -135,7 +135,7 @@ pub fn g_render_buffer_render_stuff_in_buffer_707800(_this: u32) -> u32 {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x730E50, RW): small, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x730E50, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 50", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x730E50, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_730e50(a0: u32) -> u32 {
     c_7f3820_c1(a0);
     0
@@ -167,7 +167,7 @@ pub fn g_rp_anisot_plugin_attach_748f70() -> u32 {
 }
 
 /// `cb_RIGHTTORENDER_RpMaterial_StreamRead` (0x74D7D0, RW): small, cdecl, `ret`; 25 instruction(s) matched.
-#[hook(addr = 0x74D7D0, conv = cdecl, name = "cb_RIGHTTORENDER_RpMaterial_StreamRead", expect = "56 8B 74 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74D7D0, conv = cdecl, name = "cb_RIGHTTORENDER_RpMaterial_StreamRead", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
 pub fn g_cb_righttorender_rp_material_stream_read_74d7d0(a0: u32, a1: u32) -> u32 {
     let v1 = c_7ed540_c3(a0, 0xC9_2510, 4);
     if v1 != 0 {
@@ -187,7 +187,7 @@ pub fn g_cb_righttorender_rp_material_stream_read_74d7d0(a0: u32, a1: u32) -> u3
 }
 
 /// `_rpWorldAddLightCB` (0x7513D0, RW): small, cdecl, `ret`; 29 instruction(s) matched.
-#[hook(addr = 0x7513D0, conv = cdecl, name = "_rpWorldAddLightCB", expect = "A1 B0 25 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7513D0, conv = cdecl, name = "_rpWorldAddLightCB", expect = "A1 B0 25 C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_world_add_light_cb_7513d0(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC9_25B0).read();
     wr::<u32>(p(v1.wrapping_add(a0)), 0, a1);
@@ -224,7 +224,7 @@ pub fn g_rp_world_add_light_cb_7513d0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `cb_RIGHTTORENDER_RpWorld_StreamRead` (0x761D60, RW): small, cdecl, `ret`; 25 instruction(s) matched.
-#[hook(addr = 0x761D60, conv = cdecl, name = "cb_RIGHTTORENDER_RpWorld_StreamRead", expect = "56 8B 74 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x761D60, conv = cdecl, name = "cb_RIGHTTORENDER_RpWorld_StreamRead", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
 pub fn g_cb_righttorender_rp_world_stream_read_761d60(a0: u32, a1: u32) -> u32 {
     let v1 = c_7ed540_c3(a0, 0xC9_4C18, 4);
     if v1 != 0 {
@@ -244,7 +244,7 @@ pub fn g_cb_righttorender_rp_world_stream_read_761d60(a0: u32, a1: u32) -> u32 {
 }
 
 /// `cb_RIGHTTORENDER_RpWorldSector_StreamRead` (0x761E00, RW): small, cdecl, `ret`; 25 instruction(s) matched.
-#[hook(addr = 0x761E00, conv = cdecl, name = "cb_RIGHTTORENDER_RpWorldSector_StreamRead", expect = "56 8B 74 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x761E00, conv = cdecl, name = "cb_RIGHTTORENDER_RpWorldSector_StreamRead", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
 pub fn g_cb_righttorender_rp_world_sector_stream_read_761e00(a0: u32, a1: u32) -> u32 {
     let v1 = c_7ed540_c3(a0, 0xC9_4C1C, 4);
     if v1 != 0 {
@@ -264,7 +264,7 @@ pub fn g_cb_righttorender_rp_world_sector_stream_read_761e00(a0: u32, a1: u32) -
 }
 
 /// `cb_SKINPLUGIN_RpGeometry_StreamGetSize` (0x7C6BE0, RW): small, cdecl, `ret`; 27 instruction(s) matched.
-#[hook(addr = 0x7C6BE0, conv = cdecl, name = "cb_SKINPLUGIN_RpGeometry_StreamGetSize", expect = "8B 54 24 04 8B 0D A8 78 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x7C6BE0, conv = cdecl, name = "cb_SKINPLUGIN_RpGeometry_StreamGetSize", expect = "8B 54 24 04 8B 0D A8 78 C9 00", route = "L2", hazards = "none")]
 pub fn g_cb_skinplugin_rp_geometry_stream_get_size_7c6be0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_78A8).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -290,7 +290,7 @@ pub fn g_cb_skinplugin_rp_geometry_stream_get_size_7c6be0(a0: u32) -> u32 {
 }
 
 /// `FUN_007cc810` (0x7CC810, RW): small, cdecl, `ret`; 37 instruction(s) matched.
-#[hook(addr = 0x7CC810, conv = cdecl, name = "FUN_007cc810", expect = "8B 44 24 0C 8B 4C 24 10", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CC810, conv = cdecl, name = "FUN_007cc810", expect = "8B 44 24 0C 8B 4C 24 10", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_007cc810_7cc810(a0: u32, a1: u32, a2: u32, a3: u32, a4: u32) -> u32 {
     wr::<u32>(p(a1), 0, a2);
     wr::<u32>(p(a1), 4, a3);
@@ -326,7 +326,7 @@ pub fn g_fun_007cc810_7cc810(a0: u32, a1: u32, a2: u32, a3: u32, a4: u32) -> u32
 }
 
 /// `RpUVAnimLinearKeyFrameApply` (0x7CC9F0, RW): small, cdecl, `ret`; 27 instruction(s) matched.
-#[hook(addr = 0x7CC9F0, conv = cdecl, name = "RpUVAnimLinearKeyFrameApply", expect = "8B 4C 24 08 8B 44 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CC9F0, conv = cdecl, name = "RpUVAnimLinearKeyFrameApply", expect = "8B 4C 24 08 8B 44 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_uvanim_linear_key_frame_apply_7cc9f0(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 8);
     wr::<u32>(p(a0), 0, v1);
@@ -351,7 +351,7 @@ pub fn g_rp_uvanim_linear_key_frame_apply_7cc9f0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `_rwTexDictionaryDestroyTextureCB` (0x804E40, RW): small, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x804E40, conv = cdecl, name = "_rwTexDictionaryDestroyTextureCB", expect = "56 8B 74 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x804E40, conv = cdecl, name = "_rwTexDictionaryDestroyTextureCB", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_tex_dictionary_destroy_texture_cb_804e40(a0: u32) -> u32 {
     c_7f3820_c1(a0);
     a0

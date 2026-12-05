@@ -52,7 +52,7 @@ fn release_reference(slot: GPtr<u8>) {
 
 /// `CPedIntelligence::AddTaskPhysResponse(CTask*, bool)` (0x600DC0, `ret 8`): `SetTask(task, 0, b)`.
 #[hook(addr = 0x600DC0, conv = thiscall, name = "CPedIntelligence::AddTaskPhysResponse", expect = "8B 44 24 08 8B 54 24 04",
-       unverified = "ai7-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn intel_add_task_phys_response(this: GPtr<u8>, task: GPtr<u8>, b: u32) {
     tm_set_task(this.byte_add(4), task, 0, b as u8);
 }
@@ -60,7 +60,7 @@ pub fn intel_add_task_phys_response(this: GPtr<u8>, task: GPtr<u8>, b: u32) {
 /// `CPedIntelligence::Respects(CPed*)` (0x601C90, `ret 4`): the ped's acquaintance set 0 (respect, ped +0x4E0) has
 /// the other ped type's flag. EAX is `GetPedFlag`'s with AL = the `setne` result.
 #[hook(addr = 0x601C90, conv = thiscall, name = "CPedIntelligence::Respects", expect = "8B 09 56 6A 00",
-       unverified = "ai7-8", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn intel_respects(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
     let acq = acquaintance_get(GPtr::<u8>::addr(rd::<GPtr<u8>>(this, 0).byte_add(0x4E0)) as u32, 0);
     let flag = ped_type_get_ped_flag(rd::<u32>(other, 0x598) as i32);
@@ -70,7 +70,7 @@ pub fn intel_respects(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
 /// `CPedIntelligence::IsInACarOrEnteringOne` (0x601CC0): the vehicle of an active enter-car-as-driver (0x2BD) or
 /// -as-passenger (0x2BC) task (+0xC), else of an active 0x2C5 task (+8), else null.
 #[hook(addr = 0x601CC0, conv = thiscall, name = "CPedIntelligence::IsInACarOrEnteringOne", expect = "56 8D 71 04 68 BD 02 00 00",
-       unverified = "ai7-8", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn intel_is_in_a_car_or_entering_one(this: GPtr<u8>) -> u32 {
     let tm = this.byte_add(4);
     let mut t = tm_find_active_task_by_type(tm, 0x2BD);
@@ -87,7 +87,7 @@ pub fn intel_is_in_a_car_or_entering_one(this: GPtr<u8>) -> u32 {
 /// `CPedIntelligence::IsInterestingEntity(CEntity*)` (0x6020A0, `ret 4`): 1 when one of the three interesting
 /// entities (+0x288) is `e`, else 0 (EAX whole: the loop index's upper bytes are 0).
 #[hook(addr = 0x6020A0, conv = thiscall, name = "CPedIntelligence::IsInterestingEntity", expect = "8B 54 24 04 33 C0",
-       unverified = "ai7-8", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn intel_is_interesting_entity(this: GPtr<u8>, e: GPtr<u8>) -> u32 {
     u32::from((0..3).any(|k| rd::<GPtr<u8>>(this, 0x288 + k * 4) == e))
 }
@@ -95,7 +95,7 @@ pub fn intel_is_interesting_entity(this: GPtr<u8>, e: GPtr<u8>) -> u32 {
 /// `CPedIntelligence::RemoveAllInterestingEntities` (0x602320): every interesting entity reference is dropped and
 /// cleared.
 #[hook(addr = 0x602320, conv = thiscall, name = "CPedIntelligence::RemoveAllInterestingEntities",
-       expect = "56 57 8D B1 88 02 00 00", unverified = "ai7-8", route = "L2", hazards = "heap-writes")]
+       expect = "56 57 8D B1 88 02 00 00", route = "L2", hazards = "heap-writes")]
 pub fn intel_remove_all_interesting_entities(this: GPtr<u8>) {
     for k in 0..3 {
         let slot = this.byte_add(0x288 + k * 4);
@@ -111,7 +111,7 @@ pub fn intel_remove_all_interesting_entities(this: GPtr<u8>) {
 /// hands the task to the group as its script command task and deletes it (when non-null); otherwise a stack
 /// `CEventScriptCommand(3, task, b)` (Rust local) is added to the ped's event group.
 #[hook(addr = 0x600E20, conv = thiscall, name = "CPedIntelligence::AddTaskPrimaryMaybeInGroup", expect = "64 A1 00 00 00 00",
-       unverified = "ai7-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn intel_add_task_primary_maybe_in_group(this: GPtr<u8>, task: GPtr<u8>, b: u32) {
     let grp = GPtr::from_addr(groups_get_peds_group(GPtr::<u8>::addr(rd::<GPtr<u8>>(this, 0)) as u32) as usize);
     if ped_is_player(rd::<GPtr<u8>>(this, 0)) == 0 && !grp.is_null() {
@@ -161,7 +161,7 @@ pub fn group_is_anyone_using_car(this: GPtr<u8>, veh: GPtr<u8>) -> u8 {
 
 /// `CPedGroup::RemoveAllFollowers` (0x5FB7D0): `RemoveMember(i)` for every present member except the leader (7).
 #[hook(addr = 0x5FB7D0, conv = thiscall, name = "CPedGroup::RemoveAllFollowers", expect = "53 56 8D 59 08",
-       unverified = "ai7-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn group_remove_all_followers(this: GPtr<u8>) {
     let ms = this.byte_add(8);
     for i in 0..8 {
@@ -173,7 +173,7 @@ pub fn group_remove_all_followers(this: GPtr<u8>) {
 
 /// `CPedGroup::~CPedGroup` (0x5FC190): flushes the group intelligence, then removes every present member.
 #[hook(addr = 0x5FC190, conv = thiscall, name = "CPedGroup::Destructor", expect = "6A FF 68 BB E4 83 00",
-       unverified = "ai7-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn group_destructor(this: GPtr<u8>) {
     pgi_flush(this.byte_add(0x30));
     let ms = this.byte_add(8);
@@ -187,7 +187,7 @@ pub fn group_destructor(this: GPtr<u8>) {
 /// `CPedGroups::CleanUpForShutDown` (0x5FB930): every group removes all members, flushes its intelligence and
 /// clears its +0x2D0 flag.
 #[hook(addr = 0x5FB930, conv = cdecl, name = "CPedGroups::CleanUpForShutDown", expect = "51 55 56 57 BF 28 99 C0 00",
-       unverified = "ai7-8", route = "split", hazards = "heap-writes", note = "shutdown code")]
+       route = "split", hazards = "heap-writes", note = "shutdown code")]
 pub fn groups_clean_up_for_shut_down() {
     for gi in 0..8 {
         let grp: GPtr<u8> = GPtr::from_addr(GROUPS + gi * GROUP_SIZE);
@@ -207,7 +207,7 @@ pub fn groups_clean_up_for_shut_down() {
 /// `CTaskSimpleHoldEntity::CanThrowEntity` (0x691700): AL = 1 with an entity (+8) held with bone frame 0x10 (+0x19)
 /// and hold type 6 (+0x18). EAX whole: the entity pointer's upper bytes (0 without an entity).
 #[hook(addr = 0x691700, conv = thiscall, name = "CTaskSimpleHoldEntity::CanThrowEntity", expect = "8B 41 08 85 C0",
-       unverified = "ai7-8", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn hold_entity_can_throw_entity(this: GPtr<u8>) -> u32 {
     let e = rd::<u32>(this, 8);
     if e == 0 {
@@ -218,7 +218,7 @@ pub fn hold_entity_can_throw_entity(this: GPtr<u8>) -> u32 {
 
 /// `CTaskSimpleHoldEntity::ReleaseEntity` (0x6916E0): drops the held entity's reference (+8) and clears it.
 #[hook(addr = 0x6916E0, conv = thiscall, name = "CTaskSimpleHoldEntity::ReleaseEntity", expect = "56 8D 71 08 8B 0E",
-       unverified = "ai7-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn hold_entity_release_entity(this: GPtr<u8>) {
     release_reference(this.byte_add(8));
 }

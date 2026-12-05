@@ -49,7 +49,7 @@ fn node_light(node: GPtr<u8>) -> X87 {
 /// nodes' lighting.
 #[hook(addr = 0x6F6CC0, conv = thiscall, name = "CTrain::FindPositionOnTrackFromCoors", this = "CTrain",
        expect = "83 EC 50 53 56 8B F1",
-       unverified = "veh4-3", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "FSQRT of the segment lengths; the body's `nop; nop; jmp 0x403C30` detour is a relocated movzx; the lighting query may run a vertical line test and cache it in the node")]
 pub fn train_find_position_on_track_from_coors(this: GPtr<u8>) {
     let track = rd::<u8>(this, 0x5C0) as usize;

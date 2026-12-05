@@ -291,7 +291,7 @@ fn ground_probe(this: Ent, x: u32, y: u32, light_off: isize) -> u32 {
 /// plus the virtual `GetHeightAboveRoad` (vtable +0xD4); without a matrix the placement position.
 /// A null matrix is dereferenced for the forward vector like the original (+0x10).
 #[hook(addr = 0x6beeb0, conv = thiscall, name = "CBike::PlaceOnRoadProperly", expect = "83 EC 74 56 8B F1",
-       this = "CBike", unverified = "mvpf-veh-1", route = "L2", hazards = "x87-transcendental", recs = "driving")]
+       this = "CBike", route = "L2", hazards = "x87-transcendental", recs = "driving")]
 pub fn bike_place_on_road_properly(this: Ent) {
     let front = rf(get_col_model(this), 0x10);
     let mut f = Fpu::new();
@@ -473,7 +473,7 @@ fn axle_probe(this: Ent, x: u32, y: u32, pz: u32, light_off: isize, rear: bool) 
 /// original orders them, `1/len` stored as f32 and multiplied). Type +0x594 == 4: +0x9A4 =
 /// `GetATanOfXY(fwd.x, fwd.y)`.
 #[hook(addr = 0x6af420, conv = thiscall, name = "CAutomobile::PlaceOnRoadProperly", expect = "90 E9 31 28 D5 FF",
-       this = "CAutomobile", unverified = "mvpf-veh-1", route = "L2", hazards = "none", recs = "driving",
+       this = "CAutomobile", unverified = "mvpf-veh-1-r", route = "L2", hazards = "none", recs = "driving",
        note = "entry is `nop; jmp 0x401C57` (SecuROM fragment with the frame setup)")]
 pub fn automobile_place_on_road_properly(this: Ent) {
     let lines = rp(rp(get_col_model(this), 0x2C), 0x10);
@@ -680,7 +680,7 @@ const BIKE_STATIC_CPS_GUARD: usize = 0xC1C800;
 ///
 /// The C++ EH frame (state 0/1/-1 at S-0xC) is not reproduced; nothing in it can throw.
 #[hook(addr = 0x6bdea0, conv = thiscall, name = "CBike::ProcessEntityCollision", expect = "64 A1 00 00 00 00 6A FF",
-       this = "CBike", unverified = "mvpf-veh-1", route = "L2", hazards = "heap-writes", recs = "driving",
+       this = "CBike", route = "L2", hazards = "heap-writes", recs = "driving",
        note = "constructs and writes the function-local static CColPoint[32] at 0xC1C280 (guard 0xC1C800) when the rider collides")]
 pub fn bike_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     if rb(this, TYPE) & 0xF8 != 0x10 {
@@ -801,7 +801,7 @@ const RHINO_RATIOS: [isize; 8] = [0x618, 0x61C, 0x624, 0x628, 0x630, 0x634, 0x63
 /// up| * min(|speed . fwd|, 0.3) * min(that - G_C1C214, 0.2) * 3.3333333 * +0xB4`; at 31 points the
 /// last slot is overwritten.
 #[hook(addr = 0x6ace70, conv = thiscall, name = "CAutomobile::ProcessEntityCollision", expect = "81 EC 88 00 00 00 53 55",
-       this = "CAutomobile", unverified = "mvpf-veh-1", route = "L2", hazards = "heap-writes", recs = "driving",
+       this = "CAutomobile", route = "L2", hazards = "heap-writes", recs = "driving",
        note = "writes the global line col points 0xC1BFF8 (through ProcessColModels)")]
 pub fn automobile_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     if rb(this, TYPE) & 0xF8 != 0x10 {
@@ -1134,7 +1134,7 @@ fn strictly_above_zero(v: f32) -> bool {
 /// Player rider: +0x614 bit 7 recomputed from the wheel ratios +0x730..+0x73C, forward z and the
 /// bike handling (+0x63C) wheelie / stoppie heights (+0x2C * 0.5, +0x30 * 0.6).
 #[hook(addr = 0x6bfb50, conv = thiscall, name = "CBmx::ProcessDrivingAnims", expect = "83 EC 10 55 8B 6C 24 18",
-       this = "CBmx", unverified = "mvpf-veh-1", route = "L2", hazards = "stack-residue", recs = "driving",
+       this = "CBmx", route = "L2", hazards = "stack-residue", recs = "driving",
        note = "the rider argument slot (S+4) is reused: lean association, then the pedal speed / phase f32; `_CIpow` 0x822130 via x87_binary")]
 pub fn bmx_process_driving_anims(this: Ent, ped: Ent, _b: u8) {
     if ru(this, EFLAGS) & 0x20000 != 0 && (ped.is_null() || ped_is_player(ped) == 0) {

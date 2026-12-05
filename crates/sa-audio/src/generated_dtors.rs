@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `CAEWeatherAudioEntity::~CAEWeatherAudioEntity` (0x72A400, AUDIO): dtor, thiscall, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x72A400, conv = thiscall, name = "CAEWeatherAudioEntity::~CAEWeatherAudioEntity", expect = "C7 01 88 99 85 00", unverified = "gen2-audio-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x72A400, conv = thiscall, name = "CAEWeatherAudioEntity::~CAEWeatherAudioEntity", expect = "C7 01 88 99 85 00", route = "L2", hazards = "heap-writes")]
 pub fn g_caeweather_audio_entity_caeweather_audio_entity_72a400(this: u32) {
     wr::<u32>(p(this), 0, 0x85_9988);
     let _v1 = c_4ef660_t0(this.wrapping_add(8));

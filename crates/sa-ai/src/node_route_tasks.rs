@@ -42,7 +42,7 @@ pub fn node_route_new_host(size: u32) -> GPtr<u8> {
 /// `CNodeRoute::operator new(0x24)` (count 0, the eight int16 node addresses at +4 step 4 = -1, when
 /// non-null) → +0x2C, word +0x34 = -1 again, dword +0x28 = [0x8A5F44]. Returns `this`.
 #[hook(addr = 0x66ea30, conv = thiscall, name = "CTaskComplexFollowNodeRoute::Constructor",
-       expect = "6A FF E9 0A 8A D9 FF", unverified = "mvpi-ai-1", route = "L2", hazards = "heap-writes",
+       expect = "6A FF E9 0A 8A D9 FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "allocates a CPointRoute and a CNodeRoute from their pools")]
 #[allow(clippy::too_many_arguments)]
 pub fn follow_node_route_ctor(

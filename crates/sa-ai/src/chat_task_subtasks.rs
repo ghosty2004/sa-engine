@@ -34,7 +34,7 @@ const INTERESTING_EVENTS: usize = 0xC0B058;
 /// 0..2 a `CTaskSimpleRunAnim(0, 0xA6 + n, 4.0, 0)`, else (unreachable) `CTaskSimpleChat(4000)`; any other context
 /// `CTaskSimpleChat(999999)`.
 #[hook(addr = 0x682E20, conv = thiscall, name = "CTaskComplexChat::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "attr-6", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn chat_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let partner = rd::<u32>(this, 0x10);
     if partner == 0 {
@@ -69,7 +69,7 @@ pub fn chat_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// not talking: a non-chatter partner task that is not finished finishes both; the no-chat counter (+0x1C) counts
 /// up and above 50 finishes this one and the partner's. Returns the sub-task.
 #[hook(addr = 0x683060, conv = thiscall, name = "CTaskComplexChat::ControlSubTask", expect = "56 8B F1 8B 46 10 85 C0",
-       unverified = "attr-6", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn chat_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0x10) == 0 {
         return GPtr::NULL;

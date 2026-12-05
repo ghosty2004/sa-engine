@@ -50,7 +50,7 @@ use crate::world::common::entity_pos as ent_pos;
 /// appended to `out` (when not null) and the count incremented.
 #[hook(addr = 0x565200, conv = cdecl, name = "CWorld::FindObjectsIntersectingAngledCollisionBoxSectorList<CPtrListDoubleLink<CPhysical*>>",
        expect = "8B 44 24 04 83 EC 20",
-       unverified = "world6-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the scan code is loaded in protection chunk 0x407507; the sphere's material bytes are not written (TestSphereBox does not read them)")]
 pub fn find_objects_intersecting_angled_collision_box_sector_list(list: GPtr<u8>, bx: GPtr<u8>, transform: GPtr<u8>,
                                                                    point: GPtr<u8>, count: GPtr<i16>, max: i16,
@@ -96,7 +96,7 @@ pub fn find_objects_intersecting_angled_collision_box_sector_list(list: GPtr<u8>
 /// Returns the cop, or null when the spot is taken.
 #[hook(addr = 0x499690, conv = thiscall, name = "CSetPiece::TryToGenerateCopPed", this = "CSetPiece",
        expect = "6A FF E9 A8 82 F6 FF",
-       unverified = "world6-1", route = "L2", hazards = "entry-protection-read,heap-writes",
+       route = "L2", hazards = "entry-protection-read,heap-writes",
        note = "entry push -1; jmp 0x40193F (SEH handler decoded in the chunk); keycells reader 0x4015AA reads the entry dword 0x499692; the count is kept in the x argument slot (initial value: the x bits)")]
 pub fn try_to_generate_cop_ped(_this: GPtr<u8>, px: f32, py: f32) -> GPtr<u8> {
     let mut pos = [px, py, 1000.0];
@@ -127,7 +127,7 @@ pub fn try_to_generate_cop_ped(_this: GPtr<u8>, px: f32, py: f32) -> GPtr<u8> {
 /// vehicle.
 #[hook(addr = 0x449220, conv = thiscall, name = "FUN_00449220", this = "CGarage",
        expect = "83 EC 48 53 55",
-       unverified = "world6-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "world-cheats",
        note = "the vehicle pool pointer is decoded in protection chunk 0x40209A (0xB74494)")]
 pub fn garage_push_vehicles_out(this: GPtr<u8>, except: GPtr<u8>) {

@@ -84,7 +84,7 @@ fn sam_set_heading(this: GPtr<u8>, h: sa_math::x87::X87) {
 /// space along forward + up. Otherwise the site turns by `timestep / 200`.
 #[hook(addr = 0x5A07D0, conv = thiscall, name = "CObject::ProcessSamSiteBehaviour", this = "CObject",
        expect = "83 EC 34 53 56 57",
-       unverified = "frontier2-a14", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "atan through GetATanOfXY (ST0 kept extended); SAM sites at Area 51 and the carrier")]
 pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
     if rd::<u32>(this, 0x140) & 0x400 != 0 {
@@ -192,7 +192,7 @@ pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
 /// rotated offset (+0x24) plus the position.
 #[hook(addr = 0x5A1340, conv = thiscall, name = "CObject::Explode", this = "CObject",
        expect = "64 A1 00 00 00 00",
-       unverified = "frontier2-a14", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the damage point is (x, z - 1, z) as the bytes (gta-reversed: z - 0.5)")]
 pub fn object_explode(this: GPtr<u8>) {
     let pp = pos(this);

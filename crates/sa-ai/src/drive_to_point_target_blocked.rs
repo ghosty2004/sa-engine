@@ -42,7 +42,7 @@ fn dist2_zyx(this: GPtr<u8>, p: GPtr<u8>) -> X87 {
 /// `test ah, 0x41; jne` skips) and `(r + R)² * 1.5 > D` (strict), true. Else false.
 #[hook(addr = 0x6432A0, conv = thiscall, name = "CTaskComplexDriveToPoint::IsTargetBlocked", this = "CTaskComplexDriveToPoint", preserve = "ecx",
        expect = "8B 44 24 04 83 EC 08 57",
-       unverified = "intro3-2", route = "L2", hazards = "none", recs = "intro")]
+       route = "L2", hazards = "none", recs = "intro")]
 pub fn is_target_blocked_by(this: GPtr<u8>, ped: GPtr<u8>, list: GPtr<u8>, n: i32) -> u8 {
     let veh = rd::<GPtr<u8>>(ped, 0x58C);
     if veh.is_null() {
@@ -76,7 +76,7 @@ pub fn is_target_blocked_by(this: GPtr<u8>, ped: GPtr<u8>, list: GPtr<u8>, n: i3
 /// (when that is false) over its ped scanner entities (+0xE0, 16).
 #[hook(addr = 0x6452C0, conv = thiscall, name = "CTaskComplexDriveToPoint::IsTargetBlocked", this = "CTaskComplexDriveToPoint", preserve = "ecx",
        expect = "56 8B 74 24 08 8B 46 14",
-       unverified = "intro3-2", route = "L2", hazards = "none", recs = "intro")]
+       route = "L2", hazards = "none", recs = "intro")]
 pub fn is_target_blocked(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let p = entity_pos(ped);
     let dx = x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(this, 0x24));

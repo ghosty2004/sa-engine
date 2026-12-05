@@ -114,7 +114,7 @@ pub fn building_dn_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
 /// cdecl): [`building_dn_render_cb`]'s body with this pipeline's transform cells and stage-1 COLORARG2 TFACTOR. (The
 /// original keeps temporaries and the mesh counter in its own argument slots; the port uses locals.)
 #[hook(addr = 0x5D77D0, conv = cdecl, name = "CCustomBuildingPipeline::CustomPipeRenderCB", expect = "51 0F B6 44 24 10 8B 4C",
-       unverified = "frontier2-c18", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn building_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: u32) {
     building_render(&BUILDING_STAGE1, entry, object, ty, flags);
 }

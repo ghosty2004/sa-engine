@@ -1187,7 +1187,7 @@ pub fn wander_prostitute_scan_for_stuff(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `time`, +0xC = `ped`, byte +0x18 = `b` (the bytes' store order), then `ped->RegisterReference(&+0xC)` (no null check,
 /// as the original). Returns `this`. The SEH frame of the original is not needed.
 #[hook(addr = 0x683340, conv = thiscall, name = "FUN_00683340", expect = "6A FF 68 98 67 84 00",
-       unverified = "newgame-1", route = "L2", hazards = "heap-writes", recs = "pause-restart",
+       route = "L2", hazards = "heap-writes", recs = "pause-restart",
        note = "reached after New Game from the pause menu (--start-in-world run, frame 483)")]
 pub fn wait_for_ped_ctor_port(this: GPtr<u8>, ped: GPtr<u8>, f: u32, time: u32, b: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);

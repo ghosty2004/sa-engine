@@ -49,7 +49,7 @@ fn take_scan_code(e: GPtr<u8>) -> bool {
 /// original rectangle, the speed toward the rectangle's centre is cut: `ms.x` = 0 when the car is right of the
 /// centre and moving left (or left and moving right), likewise `ms.y`.
 #[hook(addr = 0x563A80, conv = cdecl, name = "CWorld::CallOffChaseForAreaSectorListVehicles", expect = "8B 44 24 04 8B 00 83 EC 1C",
-       unverified = "frontier2-b10", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the original keeps its sphere-hit bool in its own (caller-owned) list argument slot (not modelled)")]
 #[allow(clippy::too_many_arguments)]
 pub fn call_off_chase_sector_list_vehicles(list: GPtr<u8>, x1: f32, y1: f32, x2: f32, y2: f32, a: f32, b: f32, c: f32, d: f32) {
@@ -103,7 +103,7 @@ pub fn call_off_chase_sector_list_vehicles(list: GPtr<u8>, x1: f32, y1: f32, x2:
 /// ped) or chasing the player's vehicle (task 0x3EB's target), and alive: a cop (type 6) leaves the player's pursuit,
 /// and it gets a script-command event (priority 3) with a stand-still task (0 ms, looped, blend 8.0).
 #[hook(addr = 0x563D00, conv = cdecl, name = "CWorld::CallOffChaseForAreaSectorListPeds", expect = "64 A1 00 00 00 00 6A FF 68 D3 CC 83 00",
-       unverified = "frontier2-b10", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the original keeps the next node in its own (caller-owned) list argument slot (not modelled); adds an event to the ped's event group")]
 #[allow(clippy::too_many_arguments)]
 pub fn call_off_chase_sector_list_peds(list: GPtr<u8>, x1: f32, y1: f32, x2: f32, y2: f32, _a: f32, _b: f32, _c: f32, _d: f32) {
@@ -151,7 +151,7 @@ pub fn call_off_chase_sector_list_peds(list: GPtr<u8>, x1: f32, y1: f32, x2: f32
 /// the repeat sector's vehicle / ped / object lists through `FindObjectsIntersectingAngledCollisionBoxSectorList`.
 /// Kept original detail: the last x index and the loop index live in the caller's y1 / x2 argument slots (not modelled).
 #[hook(addr = 0x568FF0, conv = cdecl, name = "CWorld::FindObjectsIntersectingAngledCollisionBox", expect = "83 EC 10 D9 44 24 20 53",
-       unverified = "frontier2-b10", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) argument slots with loop indices")]
 #[allow(clippy::too_many_arguments)]
 pub fn world_find_objects_intersecting_angled_collision_box(bx: GPtr<u8>, transform: GPtr<u8>, point: GPtr<u8>, x1: f32, y1: f32,
@@ -190,7 +190,7 @@ pub fn world_find_objects_intersecting_angled_collision_box(bx: GPtr<u8>, transf
 /// model (flags 0): type 1 (vehicle) and 2 (ped) the word at +0x1A, type 3 the word at +2; then
 /// `LoadAllRequestedModels(false)`.
 #[hook(addr = 0x45D4B0, conv = cdecl, name = "CReplay::StreamAllNecessaryCarsAndPeds", expect = "E9 0B D4 10 01",
-       unverified = "frontier2-b10", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "requests and loads models (streaming state)")]
 pub fn replay_stream_all_necessary_cars_and_peds() {
     use sa_core::bindings::{load_all_requested_models, streaming_request_model};

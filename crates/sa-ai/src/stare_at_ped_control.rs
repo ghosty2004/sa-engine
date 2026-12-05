@@ -39,7 +39,7 @@ const IK_MAN: usize = 0xC1_5448;
 /// then the `CTaskComplex` destructor body.
 #[hook(addr = 0x660310, conv = thiscall, name = "CTaskComplexStareAtPed::Destructor",
        expect = "6A FF 68 E8 45 84 00",
-       unverified = "native-22", route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk")]
+       unverified = "native-22-r", route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk")]
 pub fn stare_at_ped_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_FA2C);
     let t = rd::<GPtr<u8>>(this, 0x10);
@@ -65,7 +65,7 @@ pub fn stare_at_ped_dtor(this: GPtr<u8>) {
 /// becomes secondary task 4. Returns the sub-task.
 #[hook(addr = 0x6605C0, conv = thiscall, name = "CTaskComplexStareAtPed::ControlSubTask",
        expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "native-22", route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk",
        note = "rand() at site 0x6607F4")]
 pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut done = false;

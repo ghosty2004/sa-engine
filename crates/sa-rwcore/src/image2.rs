@@ -161,7 +161,7 @@ fn strncpy_checked(dst: GPtr<u8>, src: GPtr<u8>, n: u32) {
 /// mask name the same way (even when empty), a NULL one goes through `RwTextureSetMaskName(texture,
 /// (char*)0xC97904)`. Returns the texture.
 #[hook(addr = 0x7F40F0, conv = cdecl, name = "_rwTextureDefaultReadCallBack", expect = "A1 24 7B C9 00",
-       unverified = "rw5-image-1", route = "split", hazards = "heap-writes,uninit-locals",
+       route = "split", hazards = "heap-writes,uninit-locals",
        recs = "grove-walk",
        note = "file reads (RwImageRead via 0x7F4690); the 1 KB stack palette may be partly unwritten by 0x7F44C0 before RwRasterSetFromImage reads it (port: zeros)")]
 pub fn rw_texture_default_read_callback(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
@@ -271,7 +271,7 @@ fn new_named_texture(raster: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
 /// depths). The locks this function took are released, palette first. Original quirk kept: every path
 /// after the compressed check returns 1, the two format errors included.
 #[hook(addr = 0x7FF270, conv = cdecl, name = "_rwD3D9ImageGetRaster", expect = "83 EC 14 A1 E0 E9 B4 00",
-       unverified = "rw5-image-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "locks/unlocks the raster (D3D9 LockRect stream); writes the image pixels and palette")]
 pub fn d3d9_image_get_raster(img: GPtr<u8>, r: GPtr<u8>, _flags: u32) -> u32 {
     let ext = r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize);
@@ -373,7 +373,7 @@ fn convert_rows(r: GPtr<u8>, img: GPtr<u8>, mut f: impl FnMut(GPtr<u8>) -> u16) 
 /// a 4-bit image whose pixel bytes exceed 15 reads lookup entries the original never wrote (stack
 /// garbage); the port's lookup is zero-filled.
 #[hook(addr = 0x8001E0, conv = cdecl, name = "_rwD3D9RasterSetImage", expect = "81 EC 20 02 00 00",
-       unverified = "rw5-image-1", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "locks/unlocks the raster (D3D9 LockRect stream) and writes its pixels; may create and destroy a resampled image")]
 pub fn d3d9_raster_set_image(r: GPtr<u8>, image: GPtr<u8>, _flags: u32) -> u32 {
     let ext = r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize);
@@ -527,7 +527,7 @@ fn copy_gamma_flag(dst: GPtr<u8>, src: GPtr<u8>) {
 /// kept: a failing fill (0 from 0x803790/0x803840) makes the gamma-bit store write through NULL (crash).
 /// Not reproduced: the original keeps `image.width` and row pointers in its `image` argument slot.
 #[hook(addr = 0x802AF0, conv = cdecl, name = "RwImageApplyMask", expect = "83 EC 10 53 8B 5C 24 18",
-       unverified = "rw5-image-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "palettised images are converted to 32 bits in place (pixels freed and re-allocated)")]
 pub fn rw_image_apply_mask(img: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
     let w = rd::<i32>(img, 4);
@@ -674,7 +674,7 @@ use crate::image::IMAGE_MODULE;
 /// one (hint 0x1040018); a failure sets `_rwerror(E_RW_NOMEM, size)` and returns null, the old buffer kept. Returns
 /// the buffer.
 #[hook(addr = 0x803210, conv = cdecl, name = "FUN_00803210", expect = "8B 0D 5C A6 C9 00",
-       unverified = "frontier2-c23", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn image_grow_scratch_buffer(size: i32) -> GPtr<u8> {
     if size > rd::<i32>(module(IMAGE_MODULE), 0x214) {
         let old: GPtr<u8> = rd(module(IMAGE_MODULE), 0x210);
@@ -699,7 +699,7 @@ pub fn image_grow_scratch_buffer(size: i32) -> GPtr<u8> {
 /// built in the scratch buffer, grown to `strlen(name) (+ entry length) + extra`; a failed growth returns null.
 /// Returns `name`. (`strchr(entry, ';')` runs twice per entry, as in the original.)
 #[hook(addr = 0x8030C0, conv = cdecl, name = "FUN_008030c0", expect = "51 A1 24 7B C9 00",
-       unverified = "frontier2-c23", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn image_find_file_and_call_port(name: GPtr<u8>, extra: u32, cb: u32, data: GPtr<u8>) -> GPtr<u8> {
     let paths: GPtr<u8> = rd(module(IMAGE_MODULE), 4);
     if path_is_absolute(name) != 0 || paths.is_null() || paths.read() == 0 {
@@ -740,7 +740,7 @@ pub fn image_find_file_and_call_port(name: GPtr<u8>, extra: u32, cb: u32, data: 
 /// `G->rwfexist(path)`, `data->image = data->reader(path)`; a read image stops the search (returns 0), anything
 /// else returns `path` (go on).
 #[hook(addr = 0x8032D0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "A1 24 7B C9 00 57",
-       unverified = "frontier2-c23", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn image_read_file_cb(path: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
     if rw_fexist(path) != 0 {
         let img = call_image_reader(rd(data, 0), path);
@@ -756,7 +756,7 @@ pub fn image_read_file_cb(path: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
 /// [`find_image_reader`]; none -> NULL) and returns the image `_rwImageFindFileAndCall(name, 5,
 /// _rwImageReadFileCB (0x8032D0), &{reader, NULL})` (0x8030C0) leaves in the block.
 #[hook(addr = 0x802FD0, conv = cdecl, name = "RwImageRead", expect = "A1 24 7B C9 00",
-       unverified = "rw5-image-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "opens and reads the image file (through the image path search 0x8030C0)")]
 pub fn rw_image_read(name: GPtr<u8>) -> GPtr<u8> {
     let reader = find_image_reader(name);
@@ -774,7 +774,7 @@ pub fn rw_image_read(name: GPtr<u8>) -> GPtr<u8> {
 /// succeeding destroy the mask and return the image, else image and mask are destroyed (inline
 /// `RwImageDestroy`, image first) and NULL is returned.
 #[hook(addr = 0x8035C0, conv = cdecl, name = "RwImageReadMaskedImage", expect = "8B 44 24 04 53 56 57",
-       unverified = "rw5-image-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "reads the image and mask files")]
 pub fn rw_image_read_masked_image(name: GPtr<u8>, mask_name: GPtr<u8>) -> GPtr<u8> {
     let img = rw_image_read_call(name);
@@ -833,7 +833,7 @@ const F_HALF: u32 = 0x3F00_0000;
 /// `chop(f32(c * 255 + 0.5))` (low byte). All x87 operations follow the bytes under PC=24 ([`X87`]).
 /// Returns `dst`.
 #[hook(addr = 0x80C600, conv = cdecl, name = "RwImageResample", expect = "83 EC 70 8B 44 24 78",
-       unverified = "rw5-image-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "x87 (PC=24) arithmetic without transcendentals; writes the dst pixels")]
 pub fn rw_image_resample(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     let dw = rd::<i32>(dst, 4);
@@ -941,7 +941,7 @@ const F_INV_255: u32 = 0x3B80_8081;
 /// width (`k = 1 / width`, as an f32). x87 under PC=24: r / g of the middle and last columns stay register
 /// values, b / a are stored first, as the bytes order them.
 #[hook(addr = 0x80CA20, conv = cdecl, name = "FUN_0080ca20", expect = "83 EC 10 8B 4C 24 20 8B 54 24 1C",
-       unverified = "frontier2-c28", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "keeps temporaries in its own argument slots (x0, x1, acc); the caller is RwImageResample")]
 pub fn image_resample_accumulate(src: GPtr<u8>, x0: i32, x1: i32, y: i32, acc: GPtr<f32>) -> u32 {
     let inv = f32::from_bits(F_INV_65536);
@@ -1010,7 +1010,7 @@ pub fn image_resample_accumulate(src: GPtr<u8>, x0: i32, x1: i32, y: i32, acc: G
 /// c3 makes the result 1. Each of the four index bytes (+4..+7) gives one pixel row, two bits per pixel
 /// from the low bits up. Returns 1 when a transparent pixel was decoded, else 0.
 #[hook(addr = 0x81E720, conv = cdecl, name = "_rwD3D9DecompressDXT1", expect = "83 EC 34 56 8B 74 24 3C",
-       unverified = "rw5-image-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "pure integer decoder (no game state); writes the dst pixel buffer")]
 pub fn d3d9_decompress_dxt1(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
     let bw = width / 4;
@@ -1093,7 +1093,7 @@ pub fn d3d9_decompress_dxt1(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8
 /// the 256-byte buffer (a longer path entry + name overflows the original's frame into its saved
 /// registers and return address; the port's buffer is the same size and overflows its own stack).
 #[hook(addr = 0x820A10, conv = cdecl, name = "RwD3D9DDSTextureRead", expect = "81 EC 08 01 00 00",
-       unverified = "rw5-image-1", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "file system probes (rwfexist) and a file stream; creates raster and texture")]
 pub fn rw_d3d9_dds_texture_read(name: GPtr<u8>, _mask: GPtr<u8>) -> GPtr<u8> {
     let path = rw_image_get_path();
@@ -1174,7 +1174,7 @@ fn dds_not_found(name: GPtr<u8>) -> GPtr<u8> {
 /// the bump's) and the bump's names a character each, at most 31 characters. Both images are destroyed. The
 /// original keeps the new texture in the caller's `base` argument slot.
 #[hook(addr = 0x810830, conv = cdecl, name = "FUN_00810830", expect = "83 EC 38 8B 44 24 40",
-       unverified = "frontier2-c26", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "keeps the new texture in the caller's base argument slot")]
 pub fn matfx_bump_map_create_raster(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> {
     let bump_raster = p8(rd::<u32>(bump, 0));
@@ -1252,7 +1252,7 @@ pub fn matfx_bump_map_create_raster(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> 
 /// then upper-case extension appended until such a file exists; that extension goes to `*data` and the
 /// search stops (0). Returns `path` (go on) when none exists.
 #[hook(addr = 0x803340, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "A1 24 7B C9 00",
-       unverified = "frontier2-c34", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "probes the file system (rwfexist)")]
 pub fn image_find_file_type_cb(path: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     let end = path.byte_add(rw_strlen(path) as isize);
@@ -1273,7 +1273,7 @@ pub fn image_find_file_type_cb(path: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
 /// `_rwImageFindFileType(name)` (0x803310): the extension of the first registered image format whose
 /// file exists along the image path, or NULL.
 #[hook(addr = 0x803310, conv = cdecl, name = "FUN_00803310", expect = "51 8B 4C 24 08",
-       unverified = "frontier2-c34", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "probes the file system (rwfexist)")]
 pub fn image_find_file_type(name: GPtr<u8>) -> GPtr<u8> {
     let mut ext = 0u32;
@@ -1295,7 +1295,7 @@ fn copy_with_extension(buf: GPtr<u8>, name: GPtr<u8>) {
 /// originals destroyed except `keep`). Images that already share one palette keep their pixels and give
 /// it out. Returns 0 when the quantiser or an image cannot be created.
 #[hook(addr = 0x7F44C0, conv = cdecl, name = "FUN_007f44c0", expect = "B8 10 40 00 00",
-       unverified = "frontier2-c34", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the quantiser is a zeroed local in the port; the original's (0x4008 bytes of stack) is only read past its last split box")]
 pub fn images_make_shared_palette(pal: GPtr<u8>, keep: u32, images: GPtr<u32>, count: i32, bits: u32) -> u32 {
     let image = |i: i32| p8(rd::<u32>(images.cast(), i as isize * 4));
@@ -1358,7 +1358,7 @@ pub fn images_make_shared_palette(pal: GPtr<u8>, keep: u32, images: GPtr<u32>, c
 /// the image resampled to `*w` x `*h` (32-bit); a 4/8-bit source comes back palettised again with a
 /// palette of its own.
 #[hook(addr = 0x7F4690, conv = cdecl, name = "FUN_007f4690", expect = "B8 10 46 00 00",
-       unverified = "frontier2-c34", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "reads the image files; the quantiser is a zeroed local in the port")]
 pub fn texture_image_read_and_mask(
     name: GPtr<u8>,
@@ -1454,7 +1454,7 @@ pub fn texture_image_read_and_mask(
 /// callback telling each level's name) into a raster of the found format; palettised rasters share one
 /// palette over all levels. The texture is built inline and named like the default read callback's.
 #[hook(addr = 0x7F4AE0, conv = cdecl, name = "FUN_007f4ae0", expect = "81 EC 68 06 00 00",
-       unverified = "frontier2-c34", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "reads the image files")]
 pub fn texture_read_auto_mipmap(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
     let mut name_buf = [0u8; 0x100];

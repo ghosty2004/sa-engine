@@ -131,7 +131,7 @@ fn drive_wander(v: GPtr<u8>) {
 /// gets police occupants, a wander task, an acquaintance event (vtable 0x858E68, type word 0x451) about the
 /// target's driver, +0x4A6 = 0xFF, +0x42C |= 0x40; 1.
 #[hook(addr = 0x42C2B0, conv = cdecl, name = "CCarCtrl::CreatePoliceChase", expect = "64 A1 00 00 00 00 D9 05",
-       unverified = "popw4-pop-1", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "script command; creates a police car and its crew")]
 pub fn create_police_chase(target: GPtr<u8>, ped_type: i32, node: u32) -> u8 {
     let nonzero = x(g::<f32>(0xC0BC38).read()).fcom(X87::zero()).test_parity(0x44);
@@ -248,7 +248,7 @@ pub fn create_police_chase(target: GPtr<u8>, ped_type: i32, node: u32) -> u8 {
 /// (0 when negative, `jp` test), and +0x41C = the previous car (registered reference). Returns whether one was
 /// made.
 #[hook(addr = 0x42C740, conv = cdecl, name = "CCarCtrl::CreateConvoy", expect = "6A FF 68 9E 74 83 00 64",
-       unverified = "popw4-pop-1", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "script command; creates 2-3 cars with drivers")]
 pub fn create_convoy(lead: GPtr<u8>, ped_type: i32) -> u8 {
     let mut made = 0u8;

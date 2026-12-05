@@ -44,7 +44,7 @@ use sa_core::field::p8 as ga;
 /// `CloseFile`. Cutscene status 0xB5F84C = 2, 0xBC3F08 = 0, and `FindPlayerPed(-1)`'s player data (+0x480; NULL
 /// gives a NULL `CWanted`, as the original) `->m_pWanted->ClearQdCrimes()`.
 #[hook(addr = 0x5afbc0, conv = cdecl, name = "CCutsceneMgr::LoadCutsceneData_postload", expect = "83 EC 08 56 6A 00",
-       unverified = "mvpl-anim-2", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "reads anim\\cuts.img through RwStream and CFileMgr (file I/O): one run per OS state")]
 pub fn cutscene_load_data_postload() {
     messages_clear_this_print_big_now(0);

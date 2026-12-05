@@ -118,7 +118,7 @@ pub fn plant_mgr_pre_update_once_for_new_camera_pos(cam: GPtr<u8>) -> u8 {
 /// (0x5D8BE0, cdecl): bytes 0..3 = `_ftol(src[i] * 8.0f)`, byte 4 = `_ftol(src[4] * 255.0f)`, +8 =
 /// src[5] (dword, also returned in EAX), u16 +6 = 0.
 #[hook(addr = 0x5D8BE0, conv = cdecl, name = "CustomEnvMapPipeMaterialData::FromBuffer", expect = "56 57 8B 7C 24 0C",
-       unverified = "mvpa-render-3", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the material plugin data")]
 pub fn env_map_material_data_from_buffer(src: GPtr<u8>, dst: GPtr<u8>) -> u32 {
     for i in 0..4isize {
@@ -138,7 +138,7 @@ pub fn env_map_material_data_from_buffer(src: GPtr<u8>, dst: GPtr<u8>) -> u32 {
 /// [0xA9AE60])`, and on success `RwIm3DRenderPrimitive(TRILIST)` + `RwIm3DEnd()`; then the counters
 /// 0xA9AE5C / 0xA9AE58 = 0 and the write pointer 0xA9AE6C = 0xC4D958.
 #[hook(addr = 0x4A1600, conv = cdecl, name = "Fx_c::RenderEnd", expect = "E9 D2 43 F6 FF 85 C0",
-       unverified = "mvpa-render-3", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn fx_render_end() {
     let n = g::<u32>(0xA9AE5C).read();
     if n == 0 {

@@ -20,35 +20,35 @@ orig! {
 }
 
 /// `RpBuildMeshGenerateDefaultIgnoreWindingTriStrip` (0x75A8E0, RW): thunk, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x75A8E0, conv = cdecl, name = "RpBuildMeshGenerateDefaultIgnoreWindingTriStrip", expect = "8B 44 24 04 6A 00", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x75A8E0, conv = cdecl, name = "RpBuildMeshGenerateDefaultIgnoreWindingTriStrip", expect = "8B 44 24 04 6A 00", route = "L2", hazards = "none")]
 pub fn g_rp_build_mesh_generate_default_ignore_winding_tri_strip_75a8e0(a0: u32) -> u32 {
     let v1 = c_7591d0_c3(a0, 0, 0);
     v1
 }
 
 /// `RpBuildMeshGeneratePreprocessTriStrip` (0x75A900, RW): thunk, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x75A900, conv = cdecl, name = "RpBuildMeshGeneratePreprocessTriStrip", expect = "8B 44 24 04 6A 01", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x75A900, conv = cdecl, name = "RpBuildMeshGeneratePreprocessTriStrip", expect = "8B 44 24 04 6A 01", route = "L2", hazards = "none")]
 pub fn g_rp_build_mesh_generate_preprocess_tri_strip_75a900(a0: u32) -> u32 {
     let v1 = c_7591d0_c3(a0, 1, 1);
     v1
 }
 
 /// `RpBuildMeshGeneratePreprocessIgnoreWindingTriStrip` (0x75A920, RW): thunk, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x75A920, conv = cdecl, name = "RpBuildMeshGeneratePreprocessIgnoreWindingTriStrip", expect = "8B 44 24 04 6A 00", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x75A920, conv = cdecl, name = "RpBuildMeshGeneratePreprocessIgnoreWindingTriStrip", expect = "8B 44 24 04 6A 00", route = "L2", hazards = "none")]
 pub fn g_rp_build_mesh_generate_preprocess_ignore_winding_tri_strip_75a920(a0: u32) -> u32 {
     let v1 = c_7591d0_c3(a0, 1, 0);
     v1
 }
 
 /// `RpBuildMeshGenerateExhaustiveTriStrip` (0x75A940, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x75A940, conv = cdecl, name = "RpBuildMeshGenerateExhaustiveTriStrip", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x75A940, conv = cdecl, name = "RpBuildMeshGenerateExhaustiveTriStrip", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_build_mesh_generate_exhaustive_tri_strip_75a940(a0: u32, a1: u32) -> u32 {
     let v1 = c_75a960_c3(a0, a1, 1);
     v1
 }
 
 /// `RpBuildMeshGenerateExhaustiveIgnoreWindingTriStrip` (0x75B4E0, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x75B4E0, conv = cdecl, name = "RpBuildMeshGenerateExhaustiveIgnoreWindingTriStrip", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x75B4E0, conv = cdecl, name = "RpBuildMeshGenerateExhaustiveIgnoreWindingTriStrip", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_build_mesh_generate_exhaustive_ignore_winding_tri_strip_75b4e0(a0: u32, a1: u32) -> u32 {
     let v1 = c_75a960_c3(a0, a1, 0);
     v1

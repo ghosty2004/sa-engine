@@ -52,7 +52,7 @@ fn crosshair(r: u8, gb: u8, size: u32) {
 /// default path clears it), and the Hydra reads its matrix's up/at vectors even without a matrix.
 #[hook(addr = 0x6E3440, conv = thiscall, name = "CVehicle::GetPlaneWeaponFiringStatus", this = "CVehicle",
        expect = "83 EC 30 53 55 56 8B F1",
-       unverified = "veh4-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "Hydra: AddProjectile (projectile pool) and the crosshair statics 0xC8A83C/0xC8A84C..4E/0xC8A85C; returns the locked target (EAX)")]
 pub fn vehicle_get_plane_weapon_firing_status(this: GPtr<u8>, is_firing: GPtr<u8>, ordnance: GPtr<u8>) -> GPtr<u8> {
     let pad = pad_get_pad((find_player_slot_with_vehicle(this) as u32) as i32);

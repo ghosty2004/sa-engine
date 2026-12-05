@@ -159,7 +159,7 @@ fn ped_damage_events(ped: GPtr<u8>, creator: GPtr<u8>, amount: f32, dir: i32) {
 ///    sphere's radius up; then `ObjectDamage(fraction * 300)`.
 #[hook(addr = 0x567750, conv = cdecl, name = "CWorld::TriggerExplosionSectorList<CPtrListDoubleLink<CPhysical*>>",
        expect = "64 A1 00 00 00 00",
-       unverified = "world6-1", route = "L2", hazards = "x87-transcendental,uninit-locals,heap-writes",
+       route = "L2", hazards = "x87-transcendental,uninit-locals,heap-writes",
        recs = "weapon-combat,police-gang",
        note = "events on the stack (knock-off, damage); the ATM path and the plane miss path read stack words this call may not have written (modelled as 0.0 / zero CColPoint on the first entity)")]
 #[allow(clippy::too_many_arguments)]

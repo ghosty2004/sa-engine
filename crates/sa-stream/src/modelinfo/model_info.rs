@@ -819,7 +819,7 @@ pub const HOOKS: &[HookReg] = &[
 /// The `atomic` model-info store destructor body (0x4C5840, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x20, 0x36B0, 0x4C5590)`.
 #[hook(addr = 0x4C5840, conv = thiscall, name = "CModelInfo::ms_atomicModelInfoStore::~CStore", expect = "68 90 55 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn atomic_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x20, 0x36B0, 0x4C5590);
@@ -828,7 +828,7 @@ pub fn atomic_store_dtor_native(s: GPtr<u8>) {
 /// The `damage_atomic` model-info store destructor body (0x4C5860, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x24, 0x46, 0x4C55D0)`.
 #[hook(addr = 0x4C5860, conv = thiscall, name = "CModelInfo::ms_damageAtomicModelInfoStore::~CStore", expect = "68 D0 55 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn damage_atomic_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x24, 0x46, 0x4C55D0);
@@ -837,7 +837,7 @@ pub fn damage_atomic_store_dtor_native(s: GPtr<u8>) {
 /// The `lod_atomic` model-info store destructor body (0x4C5880, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x24, 0x1, 0x4C5620)`.
 #[hook(addr = 0x4C5880, conv = thiscall, name = "CModelInfo::ms_lodAtomicModelInfoStore::~CStore", expect = "68 20 56 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn lod_atomic_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x24, 0x1, 0x4C5620);
@@ -846,7 +846,7 @@ pub fn lod_atomic_store_dtor_native(s: GPtr<u8>) {
 /// The `time` model-info store destructor body (0x4C58A0, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x24, 0xA9, 0x4C5680)`.
 #[hook(addr = 0x4C58A0, conv = thiscall, name = "CModelInfo::ms_timeModelInfoStore::~CStore", expect = "68 80 56 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn time_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x24, 0xA9, 0x4C5680);
@@ -855,7 +855,7 @@ pub fn time_store_dtor_native(s: GPtr<u8>) {
 /// The `lod_time` model-info store destructor body (0x4C58C0, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x28, 0x1, 0x4C56E0)`.
 #[hook(addr = 0x4C58C0, conv = thiscall, name = "CModelInfo::ms_lodTimeModelInfoStore::~CStore", expect = "68 E0 56 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn lod_time_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x28, 0x1, 0x4C56E0);
@@ -864,7 +864,7 @@ pub fn lod_time_store_dtor_native(s: GPtr<u8>) {
 /// The `weapon` model-info store destructor body (0x4C58E0, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x28, 0x33, 0x4C5790)`.
 #[hook(addr = 0x4C58E0, conv = thiscall, name = "CModelInfo::ms_weaponModelInfoStore::~CStore", expect = "68 90 57 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn weapon_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x28, 0x33, 0x4C5790);
@@ -873,7 +873,7 @@ pub fn weapon_store_dtor_native(s: GPtr<u8>) {
 /// The `clump` model-info store destructor body (0x4C5900, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x24, 0x5C, 0x4C5750)`.
 #[hook(addr = 0x4C5900, conv = thiscall, name = "CModelInfo::ms_clumpModelInfoStore::~CStore", expect = "68 50 57 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn clump_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x24, 0x5C, 0x4C5750);
@@ -882,7 +882,7 @@ pub fn clump_store_dtor_native(s: GPtr<u8>) {
 /// The `vehicle` model-info store destructor body (0x4C6370, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x308, 0xD4, 0x4C5920)`.
 #[hook(addr = 0x4C6370, conv = thiscall, name = "CModelInfo::ms_vehicleModelInfoStore::~CStore", expect = "68 20 59 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn vehicle_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x308, 0xD4, 0x4C5920);
@@ -891,7 +891,7 @@ pub fn vehicle_store_dtor_native(s: GPtr<u8>) {
 /// The `ped` model-info store destructor body (0x4C6390, thiscall; reached by `jmp` from its `__dtor_` stub):
 /// `eh_vector_destructor_iterator(this + 4, 0x44, 0x116, 0x4C62F0)`.
 #[hook(addr = 0x4C6390, conv = thiscall, name = "CModelInfo::ms_pedModelInfoStore::~CStore", expect = "68 F0 62 4C 00",
-       unverified = "frontier2-c8", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 3: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn ped_store_dtor_native(s: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(s.byte_add(4), 0x44, 0x116, 0x4C62F0);

@@ -13,7 +13,7 @@ use crate::common::{g, rd, wr};
 /// each of the `NumNodesGiven` (0x96EF80) given nodes, the six link bytes (6 per node; gta-reversed declares 8): all set
 /// to -1 for the node itself, else each that names the node (signed byte compare).
 #[hook(addr = 0x44DF60, conv = thiscall, name = "CPathFind::RemoveInteriorLinks", expect = "E9 2B 44 11 01",
-       this = "CPathFind", unverified = "frontier2-b5", route = "L2", hazards = "none",
+       this = "CPathFind", route = "L2", hazards = "none",
        note = "VM 0xCB73E0 (descriptor 0x155FF20) evaluated: 0x96EAC0")]
 pub fn path_find_remove_interior_links(_this: GPtr<u8>, node: i32) {
     let n = g::<i32>(0x96_EF80).read();
@@ -33,7 +33,7 @@ pub fn path_find_remove_interior_links(_this: GPtr<u8>, node: i32) {
 /// (searched 8 at a time; the 8th index of a group is the protection VM's value, descriptor 0x1560010, evaluated: 7)
 /// becomes active (+0x18 = +0x19 = 1) with the two corners (+0, +0xC) and the type (+0x1A); none when all are active.
 #[hook(addr = 0x460DF0, conv = cdecl, name = "CRoadBlocks::RegisterScriptRoadBlock", expect = "E9 7B 9D 10 01",
-       unverified = "frontier2-b5", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "VM 0xCB73E0 (descriptor 0x1560010) evaluated: 7")]
 #[allow(clippy::too_many_arguments)]
 pub fn road_blocks_register_script_road_block(ax: u32, ay: u32, az: u32, bx: u32, by: u32, bz: u32, ty: u32) {

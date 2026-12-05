@@ -156,7 +156,7 @@ fn set_bits(e: GPtr<u8>, off: isize, mask: u32, on: bool) {
 /// `CRunningScript::ProcessCommands1200To1299(int32 command)` (0x48B590, thiscall, `ret 4`): AL = 0
 /// continue, -1 unknown.
 #[hook(addr = 0x48B590, conv = thiscall, name = "CRunningScript::ProcessCommands1200To1299", expect = "6A FF 68 BA 84 83 00", this = "CRunningScript",
-       unverified = "frontier2-a18", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "was a partial port: 0503 CREATE_SWAT_ROPE is new (the rest was verified); every opcode is a case now")]
 pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
     match command {

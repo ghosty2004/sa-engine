@@ -74,7 +74,7 @@ use sa_core::field::ptr_of as vp;
 /// * k1 * k2), 5000, true, [0x86FCB0])` in slot 4 and a `CTaskComplexBeInGroup(id, false)` in slot 3 (task pool, NULL
 /// when that fails). Returns 1.
 #[hook(addr = 0x5fd330, conv = thiscall, name = "CPedGroupPlacer::PlaceRandomGroup", expect = "64 A1 00 00 00 00",
-       unverified = "mvpm-ai-3", route = "L2", hazards = "x87-transcendental,ax-al-return,heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,ax-al-return,heap-writes,stack-residue", recs = "grove-walk",
        note = "FCOS/FSIN through sa_math::x87; rand() through at_site (0x5FD436, 0x5FD45D, 0x5FD73E); the entity list and the ground flag live on the Rust stack; RemovePed(NULL) after a failed AddPed is the original's")]
 pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u8>, _alloc: u32) -> u8 {
     if n < 2 {

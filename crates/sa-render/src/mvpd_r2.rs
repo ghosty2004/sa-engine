@@ -39,7 +39,7 @@ use sa_core::crt::rand_at;
 /// wing speed from further `rand()` calls; `NumberOfBirds + 1` (also for unknown types).
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x711EF0, conv = cdecl, name = "CBirds::CreateNumberOfBirds", expect = "8B 44 24 20 83 EC 5C",
-       unverified = "mvpd-render-2", route = "L2", hazards = "x87-transcendental,stack-residue",
+       route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "grove-walk", note = "FPATAN angle; writes the scaled target into its own argument slots; rand sites")]
 pub fn create_number_of_birds(sx: u32, sy: u32, sz: u32, tx: u32, ty: u32, tz: u32, count: i32, kind: i32, check: u32) {
     let max_dist = match kind {
@@ -449,7 +449,7 @@ fn deal(active: u32) {
 /// buffers restored and `TheCamera.RestoreCameraAfterMirror()` — the restore is skipped when the
 /// begin fails (original behaviour).
 #[hook(addr = 0x727140, conv = cdecl, name = "CMirrors::BeforeMainRender", expect = "51 A1 24 C7 C7 00",
-       unverified = "mvpd-render-2", route = "L3-only", hazards = "none",
+       unverified = "mvpd-render-2-r", route = "L3-only", hazards = "none",
        recs = "grove-walk", note = "renders the whole scene into the mirror buffer (nested RenderScene)")]
 pub fn mirrors_before_main_render() {
     if g::<u32>(M_TYPE).read() == 0 {
@@ -507,7 +507,7 @@ const RAIN: usize = 0xC81324;
 /// to 0..1 (times 1.0) and drives the alpha of one drizzle particle near the camera (front * 10,
 /// jittered by ±20 / ±20 / 7 - 2) moving with the wind (0xC813E0) * 15.
 #[hook(addr = 0x72A9A0, conv = cdecl, name = "CWeather::AddRain", expect = "81 EC 84 00 00 00",
-       unverified = "mvpd-render-2", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "grove-walk",
        note = "FSIN/FCOS; particles go into the Fx systems' heap; rand sites 0x72ABD5, 0x72ABDE, 0x72ACDD, 0x72AD04, 0x72AD2B, 0x72AE79, 0x72AEA0, 0x72AEC7")]
 pub fn add_rain() {
@@ -654,7 +654,7 @@ fn add_wind_particle(prt: GPtr<u8>, sites: [u32; 3], wind: f32) {
 /// `CWeather::AddSandStormParticles()` (0x72A820): a `FxPrtMult_c(0.67, 0.65, 0.55, 0.25, 1.0, 0, 0.2)` and the
 /// wind particle 10 units ahead of the camera (the wind times 25), as `AddRain`'s.
 #[hook(addr = 0x72A820, conv = cdecl, name = "CWeather::AddSandStormParticles", expect = "83 EC 44 68 CD CC 4C 3E",
-       unverified = "frontier2-c20", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand sites 0x72A8AB / 0x72A8D2 / 0x72A8F9; adds a particle to the sand storm system")]
 pub fn add_sand_storm_particles() {
     let mut prt = [0u8; 0x40];

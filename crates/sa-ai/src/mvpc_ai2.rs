@@ -58,7 +58,7 @@ use sa_world::world::common::entity_pos as pos;
 /// other, 0x100 | check)` (check = neither ped has flag 0x100; the original pushes the whole EAX) then `best =
 /// FUN_00607560(ped, type, best, other, outPed, outType)`.
 #[hook(addr = 0x607A90, conv = thiscall, name = "FUN_00607a90", expect = "83 EC 6C 8B 84 24 80 00 00 00",
-       unverified = "mvpc-ai-2", route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk",
+       unverified = "mvpc-ai-2-r", route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk",
        note = "the fifth event type passed to FUN_006042b0 is an uninitialised stack local (modelled as 0)")]
 #[allow(clippy::too_many_arguments)]
 pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: GPtr<u8>, n: i32, out_ped: GPtr<u8>, out_ty: GPtr<u8>) {
@@ -145,7 +145,7 @@ pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: G
 /// (`FUN_00606ba0(ped, t, other)`), the scanner timer restarts (interval [0x8D2360] for type 4 with light <
 /// [0x859EF8] (f64), else [0x8D235C]) and, when the event was added, `*outType` is returned.
 #[hook(addr = 0x607560, conv = thiscall, name = "FUN_00607560", expect = "8B 44 24 04 53 8B 5C 24 14",
-       unverified = "mvpc-ai-2", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "overwrites its own fourth argument slot with the f32 light value")]
 #[allow(clippy::too_many_arguments)]
 pub fn acq_scanner_probe(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, best: i32, other: GPtr<u8>, out_ped: GPtr<u8>, out_ty: GPtr<u8>) -> i32 {
@@ -220,7 +220,7 @@ fn raise_acquaintance(ev: GPtr<u8>, ped: GPtr<u8>, other: GPtr<u8>, vtable: u32)
 /// 0x3E8 to the ped's events. Light below: a `CEventAcquaintancePedHateBadlyLit` (vtable 0x86CB10, time
 /// now, position of `other`) goes to the ped's events; equal or unordered: nothing. Other types: false.
 #[hook(addr = 0x606BA0, conv = thiscall, name = "FUN_00606ba0", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "mvpc-ai-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GPtr<u8>) -> u8 {
     let mut a = [0u32; 6];
     let ea = local(&mut a);
@@ -287,7 +287,7 @@ pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GP
 /// when `scripted`, is offered with `FUN_005fffd0(effect, entity, ped)`. The next-node pointer is kept in the
 /// original's own first argument slot.
 #[hook(addr = 0x6034B0, conv = thiscall, name = "FUN_006034b0", expect = "51 8B 44 24 08 8B 00",
-       unverified = "mvpc-ai-2", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "keeps the list cursor in its own first argument slot")]
 pub fn attractor_scanner_scan_list(this: GPtr<u8>, list: GPtr<u8>, ped: GPtr<u8>) {
     let mut node = rd::<GPtr<u8>>(list, 0);

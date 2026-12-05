@@ -96,7 +96,7 @@ fn flush() {
 /// coloured (limit, limit, limit, 0x80). Each render pass then draws the last copy over the screen
 /// with alpha `intensity` (white in debug mode unless the strip copy mode is on).
 #[hook(addr = 0x702080, conv = cdecl, name = "CPostEffects::Radiosity", expect = "83 EC 14 A1 18 03 C4 00",
-       unverified = "frontier2-c36", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn post_radiosity(limit: u32, filter_passes: u32, render_passes: u32, intensity: u32) {
     let (filter_passes, render_passes) = (filter_passes as i32, render_passes as i32);
     let mut w = gi(PIXELS_X);

@@ -123,7 +123,7 @@ fn clamp_byte(v: X87) -> u32 {
 /// (f32) from bytes +2 / +3; the position is the clump frame's LTM position (the atomic's frame without a clump);
 /// per axis `inv = 1 / s` (kept on the stack), `n = _ftol(p * inv)`, `out = -((p - n * s) * inv)` (f32). Returns 1.
 #[hook(addr = 0x5D84C0, conv = reg("args = eax ecx esi"), name = "FUN_005d84c0", expect = "83 EC 18 0F BE 50 02",
-       unverified = "boot-render-2", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "register arguments EAX (env material data), ECX (atomic), ESI (out vec2); called only from CustomPipeRenderCB")]
 pub fn env_cam_uv(env: GPtr<u8>, atomic: GPtr<u8>, out: GPtr<u8>) -> u32 {
     let sx = scaled_i8(env, 2);
@@ -162,7 +162,7 @@ fn wave_coord(n: i32, s: f32, p: X87, inv: f32) -> X87 {
 /// included) and to 0 from below (any value not above 0), and mirrored to `1 - v` when `at.z < 0`.
 /// `out = (-u, v)` (f32). Returns the out pointer with its low byte replaced by 1 (`mov eax, [out]; mov al, 1`).
 #[hook(addr = 0x5D8590, conv = reg("args = ecx esi edi stack"), name = "FUN_005d8590", expect = "8B 41 3C 83 EC 44",
-       unverified = "boot-render-2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "register arguments ECX (atomic), ESI (env material data), EDI (env atomic data) + the out pointer on the stack; writes the material data's frame word and the atomic data (pool memory)")]
 pub fn env_wave_uv(atomic: GPtr<u8>, env: GPtr<u8>, atm: GPtr<u8>, out: GPtr<u8>) -> u32 {
     let ltm = atomic_or_clump_ltm(atomic);
@@ -347,7 +347,7 @@ const PLACEHOLDER_COLOURS: [u32; 8] = [0xAF00FF, 0xFF3C, 0x3CFF, 0xAFFF, 0xFFB9,
 /// Afterwards 0x5DAAC0 and stage 1 reset (COLOROP / ALPHAOP disabled, TEXCOORDINDEX 1, transform flags 0). The
 /// original reuses its `resEntry` and `type` argument slots for per-mesh temporaries (the caller does not read them).
 #[hook(addr = 0x5D9900, conv = cdecl, name = "CCustomCarEnvMapPipeline::CustomPipeRenderCB", expect = "83 EC 3C D9 05 D0 12 8D 00",
-       unverified = "boot-render-2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       unverified = "boot-render-2-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "allocates environment-map atomic data from its pool (0xC02D2C) and writes it and the material data's frame word; global transform matrices 0xC02D38 / 0xC02D78; argument slots reused by the original")]
 pub fn car_env_map_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: u32) {
     let spec_intensity = kx(SPEC_BASE).fmul_m(k(K_SPEC_SCALE)).to_f32();

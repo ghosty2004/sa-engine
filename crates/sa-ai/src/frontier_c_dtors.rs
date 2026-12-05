@@ -60,7 +60,7 @@ fn blend_out_hit_anim(this: GPtr<u8>, off: isize) {
 
 /// `CTaskSimpleTogglePedThreatScanner::Destructor` (0x492D40): vtable 0x85A334, then `~CTaskSimple`.
 #[hook(addr = 0x492D40, conv = thiscall, name = "CTaskSimpleTogglePedThreatScanner::Destructor", expect = "C7 01 34 A3 85 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn toggle_ped_threat_scanner_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85A334);
     task_simple_dtor(this);
@@ -76,7 +76,7 @@ pub fn be_cop_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleOnEscalator::Destructor` (0x4B8750): vtable 0x85B8DC, then the `CTaskSimpleStandStill` destructor
 /// 0x62F360.
 #[hook(addr = 0x4B8750, conv = thiscall, name = "CTaskSimpleOnEscalator::Destructor", expect = "C7 01 DC B8 85 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn on_escalator_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85B8DC);
     stand_still_dtor(this);
@@ -85,7 +85,7 @@ pub fn on_escalator_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleWaitUntilLeaderAreaCodesMatch::Destructor` (0x5F67E0): vtable 0x86C7E8, then the
 /// `CTaskSimpleWaitUntilAreaCodesMatch` destructor 0x6355E0.
 #[hook(addr = 0x5F67E0, conv = thiscall, name = "CTaskSimpleWaitUntilLeaderAreaCodesMatch::Destructor", expect = "C7 01 E8 C7 86 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn wait_until_leader_area_codes_match_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86C7E8);
     wait_area_dtor(this);
@@ -101,7 +101,7 @@ pub fn anim_86d594_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleBeKickedOnGround::Destructor` (0x61FC50): vtable 0x86D7D8; the anim (+0xC) blends out (delta -4) with
 /// the default finish callback; then `~CTaskSimple`.
 #[hook(addr = 0x61FC50, conv = thiscall, name = "CTaskSimpleBeKickedOnGround::Destructor", expect = "6A FF 68 F8 F4 83 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn be_kicked_on_ground_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86D7D8);
     blend_out_hit_anim(this, 0xC);
@@ -111,7 +111,7 @@ pub fn be_kicked_on_ground_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleBeHitWhileMoving::Destructor` (0x61FE70): vtable 0x86D7FC; the anim (+0x14) blends out (delta -4) with
 /// the default finish callback; then `~CTaskSimple`.
 #[hook(addr = 0x61FE70, conv = thiscall, name = "CTaskSimpleBeHitWhileMoving::Destructor", expect = "6A FF 68 18 F5 83 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn be_hit_while_moving_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86D7FC);
     blend_out_hit_anim(this, 0x14);
@@ -121,7 +121,7 @@ pub fn be_hit_while_moving_dtor(this: GPtr<u8>) {
 /// `CTaskComplexReactToAttack::Destructor` (0x620B90): vtable 0x86D868; the attacker reference (+0x14) cleaned up;
 /// then `~CTaskComplex`.
 #[hook(addr = 0x620B90, conv = thiscall, name = "CTaskComplexReactToAttack::Destructor", expect = "6A FF 68 D8 F5 83 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn react_to_attack_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86D868);
     clean_ref(this, 0x14);
@@ -132,7 +132,7 @@ pub fn react_to_attack_dtor(this: GPtr<u8>) {
 /// block reference is released (the flag is not cleared); the drive-by anim (+0x2C) gets the default delete callback;
 /// the target reference (+0x34) is cleaned up; then `~CTaskSimple`.
 #[hook(addr = 0x6218C0, conv = thiscall, name = "CTaskSimpleGangDriveBy::Destructor", expect = "6A FF 68 28 F7 83 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       unverified = "frontier2-c1-r", route = "L2", hazards = "heap-writes")]
 pub fn gang_drive_by_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86D944);
     if rd::<u8>(this, 9) != 0 {
@@ -148,7 +148,7 @@ pub fn gang_drive_by_dtor(this: GPtr<u8>) {
 
 /// `CTaskComplexKillAllThreats::Destructor` (0x6221C0): vtable 0x86DA1C, then `~CTaskComplex`.
 #[hook(addr = 0x6221C0, conv = thiscall, name = "CTaskComplexKillAllThreats::Destructor", expect = "C7 01 1C DA 86 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn kill_all_threats_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86DA1C);
     task_complex_dtor(this);
@@ -156,7 +156,7 @@ pub fn kill_all_threats_dtor(this: GPtr<u8>) {
 
 /// `CTaskSimpleDieInCar::Destructor` (0x62FC70): vtable 0x86DDE0, then the `CTaskSimpleDie` destructor 0x62FB40.
 #[hook(addr = 0x62FC70, conv = thiscall, name = "CTaskSimpleDieInCar::Destructor", expect = "C7 01 E0 DD 86 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn die_in_car_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86DDE0);
     die_dtor(this);
@@ -164,7 +164,7 @@ pub fn die_in_car_dtor(this: GPtr<u8>) {
 
 /// `CTaskSimpleWaitForPizza::Destructor` (0x632B70): vtable 0x86E1DC, then `~CTaskSimple`.
 #[hook(addr = 0x632B70, conv = thiscall, name = "CTaskSimpleWaitForPizza::Destructor", expect = "C7 01 DC E1 86 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn wait_for_pizza_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86E1DC);
     task_simple_dtor(this);
@@ -173,7 +173,7 @@ pub fn wait_for_pizza_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleTriggerLookAt::Destructor` (0x634500): vtable 0x86E3CC; the look-at entity reference (+8) cleaned up;
 /// then `~CTaskSimple`.
 #[hook(addr = 0x634500, conv = thiscall, name = "CTaskSimpleTriggerLookAt::Destructor", expect = "6A FF 68 78 08 84 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn trigger_look_at_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86E3CC);
     clean_ref(this, 8);
@@ -182,7 +182,7 @@ pub fn trigger_look_at_dtor(this: GPtr<u8>) {
 
 /// `CTaskComplexUseMobilePhone::Destructor` (0x6348E0): vtable 0x86E454, then `~CTaskComplex`.
 #[hook(addr = 0x6348E0, conv = thiscall, name = "CTaskComplexUseMobilePhone::Destructor", expect = "C7 01 54 E4 86 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_mobile_phone_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86E454);
     task_complex_dtor(this);
@@ -191,7 +191,7 @@ pub fn use_mobile_phone_dtor(this: GPtr<u8>) {
 /// `CTaskComplexOpenDriverDoor::Destructor` (0x6403D0): vtable 0x86EB0C, then `CTaskComplexEnterCar::Destructor`
 /// 0x63DFA0.
 #[hook(addr = 0x6403D0, conv = thiscall, name = "CTaskComplexOpenDriverDoor::Destructor", expect = "C7 01 0C EB 86 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn open_driver_door_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86EB0C);
     enter_car_dtor(this);
@@ -199,7 +199,7 @@ pub fn open_driver_door_dtor(this: GPtr<u8>) {
 
 /// `CTaskComplexWanderMedic::Destructor` (0x658850): vtable 0x86F48C, then the `CTaskComplexWander` destructor 0x669D20.
 #[hook(addr = 0x658850, conv = thiscall, name = "CTaskComplexWanderMedic::Destructor", expect = "C7 01 8C F4 86 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn wander_medic_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86F48C);
     dtor_669d20(this);
@@ -208,7 +208,7 @@ pub fn wander_medic_dtor(this: GPtr<u8>) {
 /// `CTaskComplexPresentIDToCop::Destructor` (0x659240): vtable 0x86F544; the cop reference (+0xC) cleaned up; then
 /// `~CTaskComplex`.
 #[hook(addr = 0x659240, conv = thiscall, name = "CTaskComplexPresentIDToCop::Destructor", expect = "6A FF 68 28 3C 84 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn present_id_to_cop_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86F544);
     clean_ref(this, 0xC);
@@ -217,7 +217,7 @@ pub fn present_id_to_cop_dtor(this: GPtr<u8>) {
 
 /// `CTaskComplexExtinguishFireOnFoot::Destructor` (0x6598B0): vtable 0x86F5FC, then `~CTaskComplex`.
 #[hook(addr = 0x6598B0, conv = thiscall, name = "CTaskComplexExtinguishFireOnFoot::Destructor", expect = "C7 01 FC F5 86 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn extinguish_fire_on_foot_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86F5FC);
     task_complex_dtor(this);
@@ -232,7 +232,7 @@ pub fn anim_86f45c_dtor(this: GPtr<u8>) {
 /// `CTaskComplexAvoidEntity::Destructor` (0x66AAE0): vtable 0x86FF00; the entity reference (+0xC) cleaned up; then
 /// `~CTaskComplex`.
 #[hook(addr = 0x66AAE0, conv = thiscall, name = "CTaskComplexAvoidEntity::Destructor", expect = "6A FF 68 98 50 84 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn avoid_entity_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86FF00);
     clean_ref(this, 0xC);
@@ -243,7 +243,7 @@ pub fn avoid_entity_dtor(this: GPtr<u8>) {
 /// investigate-disturbance task creates): the target reference (+0xC) cleaned up, the position calculator member
 /// (+0x40) gets vtable 0x859DC4 back, then `~CTaskComplex` (as 0x46AD70).
 #[hook(addr = 0x66CBB0, conv = thiscall, name = "FUN_0066cbb0", expect = "6A FF 68 13 53 84 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn seek_entity_87004c_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x87004C);
     clean_ref(this, 0xC);
@@ -255,7 +255,7 @@ pub fn seek_entity_87004c_dtor(this: GPtr<u8>) {
 /// 0x28-byte anim records (+4) destroyed (`eh_vector_destructor_iterator` with the empty destructor 0x46A380) and goes
 /// back to the patrol route pool (0x41B820); then `~CTaskComplex`.
 #[hook(addr = 0x6709F0, conv = thiscall, name = "CTaskComplexFollowPatrolRoute::Destructor", expect = "6A FF 68 78 56 84 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn follow_patrol_route_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x870114);
     let r = rd::<GPtr<u8>>(this, 0x1C);
@@ -269,7 +269,7 @@ pub fn follow_patrol_route_dtor(this: GPtr<u8>) {
 /// `CTaskInteriorSitOnChair::Destructor` (0x675C90): vtable 0x870314; the anim (+0x14) gets the default delete
 /// callback; then `~CTaskSimple`.
 #[hook(addr = 0x675C90, conv = thiscall, name = "CTaskInteriorSitOnChair::Destructor", expect = "6A FF 68 D8 5C 84 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_sit_on_chair_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x870314);
     let a = rd::<GPtr<u8>>(this, 0x14);
@@ -281,7 +281,7 @@ pub fn interior_sit_on_chair_dtor(this: GPtr<u8>) {
 
 /// `CTaskComplexFallAndStayDown::Destructor` (0x678A90): vtable 0x870480, then `~CTaskComplex`.
 #[hook(addr = 0x678A90, conv = thiscall, name = "CTaskComplexFallAndStayDown::Destructor", expect = "C7 01 80 04 87 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fall_and_stay_down_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x870480);
     task_complex_dtor(this);
@@ -291,7 +291,7 @@ pub fn fall_and_stay_down_dtor(this: GPtr<u8>) {
 /// an anim block held (+0x30) the group's (+0x2C) block reference is released and the flag cleared; then
 /// `~CTaskComplex`.
 #[hook(addr = 0x691A50, conv = thiscall, name = "CTaskComplexGoPickUpEntity::Destructor", expect = "6A FF 68 E8 72 84 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn go_pick_up_entity_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x870B98);
     clean_ref(this, 0xC);
@@ -305,7 +305,7 @@ pub fn go_pick_up_entity_dtor(this: GPtr<u8>) {
 /// `CTaskSimpleDuckWhileShotsWhizzing::Destructor` (0x6926F0): vtable 0x870BEC, then `CTaskSimpleDuck::Destructor`
 /// 0x692030.
 #[hook(addr = 0x6926F0, conv = thiscall, name = "CTaskSimpleDuckWhileShotsWhizzing::Destructor", expect = "C7 01 EC 0B 87 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn duck_while_shots_whizzing_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x870BEC);
     duck_dtor_orig(this);

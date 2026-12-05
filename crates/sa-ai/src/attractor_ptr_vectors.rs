@@ -138,14 +138,14 @@ fn size_v(v: GPtr<u8>) -> u32 {
 
 /// `std::vector<CPedAttractor*>::push_back(const T&)` (0x5EE400, thiscall, `ret 4`): see `push_back`.
 #[hook(addr = 0x5EE400, conv = thiscall, name = "FUN_005ee400", expect = "56 8B F1 8B 56 04",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn push_back_a(v: GPtr<u8>, val: GPtr<u8>) {
     push_back(&ATTRACTORS, v, val);
 }
 
 /// `std::vector<CPed*>::push_back(const T&)` (0x5EE200, thiscall, `ret 4`): see `push_back`.
 #[hook(addr = 0x5EE200, conv = thiscall, name = "FUN_005ee200", expect = "56 8B F1 8B 56 04",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn push_back_p(v: GPtr<u8>, val: GPtr<u8>) {
     push_back(&PEDS, v, val);
 }
@@ -153,7 +153,7 @@ pub fn push_back_p(v: GPtr<u8>, val: GPtr<u8>) {
 /// `std::vector<CPedAttractor*>::_Insert_n(iterator, size_t, const T&)` (0x5EDA50, thiscall, `ret 0xC`, SEH frame):
 /// see `insert_n`.
 #[hook(addr = 0x5EDA50, conv = thiscall, name = "FUN_005eda50", expect = "55 8B EC 6A FF",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "the original copies the value into its own argument slot")]
 pub fn insert_n_a(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
     insert_n(&ATTRACTORS, v, at, n, val);
@@ -162,7 +162,7 @@ pub fn insert_n_a(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
 /// `std::vector<CPed*>::_Insert_n(iterator, size_t, const T&)` (0x5ECF10, thiscall, `ret 0xC`, SEH frame): see
 /// `insert_n`.
 #[hook(addr = 0x5ECF10, conv = thiscall, name = "FUN_005ecf10", expect = "55 8B EC 6A FF",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "the original copies the value into its own argument slot")]
 pub fn insert_n_p(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
     insert_n(&PEDS, v, at, n, val);
@@ -170,28 +170,28 @@ pub fn insert_n_p(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
 
 /// `uninitialized_fill_n<CPedAttractor**>` (0x5EB390, cdecl): see `fill_n`.
 #[hook(addr = 0x5EB390, conv = cdecl, name = "FUN_005eb390", expect = "8B 44 24 08 85 C0",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn fill_n_a(dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     fill_n(dest, n, val)
 }
 
 /// `uninitialized_fill_n<CPed**>` (0x5EB2A0, cdecl): see `fill_n`.
 #[hook(addr = 0x5EB2A0, conv = cdecl, name = "FUN_005eb2a0", expect = "8B 44 24 08 85 C0",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn fill_n_p(dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     fill_n(dest, n, val)
 }
 
 /// `uninitialized_copy<CPedAttractor**>` (0x5EAEE0, cdecl): see `copy`.
 #[hook(addr = 0x5EAEE0, conv = cdecl, name = "FUN_005eaee0", expect = "8B 4C 24 04 8B 54 24 08",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn copy_a(first: u32, last: u32, dest: u32) -> u32 {
     copy(first, last, dest)
 }
 
 /// `uninitialized_copy<CPed**>` (0x5EAE10, cdecl): see `copy`.
 #[hook(addr = 0x5EAE10, conv = cdecl, name = "FUN_005eae10", expect = "8B 4C 24 04 8B 54 24 08",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn copy_p(first: u32, last: u32, dest: u32) -> u32 {
     copy(first, last, dest)
 }
@@ -199,7 +199,7 @@ pub fn copy_p(first: u32, last: u32, dest: u32) -> u32 {
 /// `std::vector<CTask*>::push_back(const T&)` (0x5EE300, thiscall, `ret 4`; `CPedAttractor::ms_tasks`): see
 /// `push_back`.
 #[hook(addr = 0x5EE300, conv = thiscall, name = "FUN_005ee300", expect = "56 8B F1 8B 56 04 85 D2",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn push_back_t(v: GPtr<u8>, val: GPtr<u8>) {
     push_back(&TASKS, v, val);
 }
@@ -207,7 +207,7 @@ pub fn push_back_t(v: GPtr<u8>, val: GPtr<u8>) {
 /// `std::vector<CTask*>::_Insert_n(iterator, size_t, const T&)` (0x5ED4B0, thiscall, `ret 0xC`, SEH frame whose
 /// handler push is in the protection fragment 0x4019E5): see `insert_n`.
 #[hook(addr = 0x5ED4B0, conv = thiscall, name = "FUN_005ed4b0", expect = "55 8B EC 6A FF",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "the original copies the value into its own argument slot")]
 pub fn insert_n_t(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
     insert_n(&TASKS, v, at, n, val);
@@ -215,14 +215,14 @@ pub fn insert_n_t(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
 
 /// `uninitialized_fill_n<CTask**>` (0x5EB310, cdecl): see `fill_n`.
 #[hook(addr = 0x5EB310, conv = cdecl, name = "FUN_005eb310", expect = "8B 44 24 08 85 C0",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn fill_n_t(dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     fill_n(dest, n, val)
 }
 
 /// `uninitialized_copy<CTask**>` (0x5EAE70, cdecl): see `copy`.
 #[hook(addr = 0x5EAE70, conv = cdecl, name = "FUN_005eae70", expect = "8B 4C 24 04 8B 54 24 08",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn copy_t(first: u32, last: u32, dest: u32) -> u32 {
     copy(first, last, dest)
 }
@@ -231,42 +231,42 @@ pub fn copy_t(first: u32, last: u32, dest: u32) -> u32 {
 
 /// `std::fill<CPed**>` (0x5EAAA0, cdecl): see `fill_ptrs`.
 #[hook(addr = 0x5EAAA0, conv = cdecl, name = "FUN_005eaaa0", expect = "8B 44 24 04 8B 4C 24 08 3B C1",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn fill_p_port(first: u32, last: u32, val: GPtr<u8>) {
     fill_ptrs(first, last, val);
 }
 
 /// `std::fill<CTask**>` (0x5EAAF0, cdecl): see `fill_ptrs`.
 #[hook(addr = 0x5EAAF0, conv = cdecl, name = "FUN_005eaaf0", expect = "8B 44 24 04 8B 4C 24 08 3B C1",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn fill_t_port(first: u32, last: u32, val: GPtr<u8>) {
     fill_ptrs(first, last, val);
 }
 
 /// `std::fill<CPedAttractor**>` (0x5EAB10, cdecl): see `fill_ptrs`.
 #[hook(addr = 0x5EAB10, conv = cdecl, name = "FUN_005eab10", expect = "8B 44 24 04 8B 4C 24 08 3B C1",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn fill_a_port(first: u32, last: u32, val: GPtr<u8>) {
     fill_ptrs(first, last, val);
 }
 
 /// `std::copy_backward<CPed**>` (0x5EB140, cdecl): see `copy_backward_ptrs`.
 #[hook(addr = 0x5EB140, conv = cdecl, name = "FUN_005eb140", expect = "8B 54 24 08 8B 44 24 0C 3B D0",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn copy_backward_p_port(out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> GPtr<u8> {
     copy_backward_ptrs(out, first, last, dest_last)
 }
 
 /// `std::copy_backward<CTask**>` (0x5EB1B0, cdecl): see `copy_backward_ptrs`.
 #[hook(addr = 0x5EB1B0, conv = cdecl, name = "FUN_005eb1b0", expect = "8B 54 24 08 8B 44 24 0C 3B D0",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn copy_backward_t_port(out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> GPtr<u8> {
     copy_backward_ptrs(out, first, last, dest_last)
 }
 
 /// `std::copy_backward<CPedAttractor**>` (0x5EB260, cdecl): see `copy_backward_ptrs`.
 #[hook(addr = 0x5EB260, conv = cdecl, name = "FUN_005eb260", expect = "8B 54 24 08 8B 44 24 0C 3B D0",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn copy_backward_a_port(out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> GPtr<u8> {
     copy_backward_ptrs(out, first, last, dest_last)
 }
@@ -274,14 +274,14 @@ pub fn copy_backward_a_port(out: GPtr<u8>, first: u32, last: u32, dest_last: u32
 /// `vector<CPed*>::_Ucopy(first, last, dest)` (0x5EB930, thiscall, `ret 0xC`): `uninitialized_copy` 0x5EAE10 (the
 /// allocator and the destination are pushed again after the three arguments, unread); its result.
 #[hook(addr = 0x5EB930, conv = thiscall, name = "FUN_005eb930", expect = "8B 44 24 0C 8B 54 24 08 50 51",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn ucopy_p_port(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 {
     copy_p_o(first, last, dest)
 }
 
 /// `vector<CTask*>::_Ucopy(first, last, dest)` (0x5EB990, thiscall, `ret 0xC`): `uninitialized_copy` 0x5EAE70.
 #[hook(addr = 0x5EB990, conv = thiscall, name = "FUN_005eb990", expect = "8B 44 24 0C 8B 54 24 08 50 51",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn ucopy_t_port(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 {
     copy_t_o(first, last, dest)
 }
@@ -289,7 +289,7 @@ pub fn ucopy_t_port(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 {
 /// `vector<CPedAttractor*>::_Ucopy(first, last, dest)` (0x5EBA00, thiscall, `ret 0xC`): `uninitialized_copy`
 /// 0x5EAEE0.
 #[hook(addr = 0x5EBA00, conv = thiscall, name = "FUN_005eba00", expect = "8B 44 24 0C 8B 54 24 08 50 51",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn ucopy_a_port(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 {
     copy_a_o(first, last, dest)
 }
@@ -297,7 +297,7 @@ pub fn ucopy_a_port(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 {
 /// `vector<CPed*>::_Ufill(dest, count, const T&)` (0x5EC070, thiscall, `ret 0xC`): `uninitialized_fill_n` 0x5EB2A0
 /// (its result unused), then `dest + count * 4`.
 #[hook(addr = 0x5EC070, conv = thiscall, name = "FUN_005ec070", expect = "8B 44 24 0C 56 8B 74 24 0C 57",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn ufill_p_port(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     fill_n_p_o(dest, n, val);
     dest.wrapping_add(n.wrapping_mul(4))
@@ -306,7 +306,7 @@ pub fn ufill_p_port(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
 /// `vector<CTask*>::_Ufill(dest, count, const T&)` (0x5EC110, thiscall, `ret 0xC`): `uninitialized_fill_n` 0x5EB310,
 /// then `dest + count * 4`.
 #[hook(addr = 0x5EC110, conv = thiscall, name = "FUN_005ec110", expect = "8B 44 24 0C 56 8B 74 24 0C 57",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn ufill_t_port(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     fill_n_t_o(dest, n, val);
     dest.wrapping_add(n.wrapping_mul(4))
@@ -315,7 +315,7 @@ pub fn ufill_t_port(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
 /// `vector<CPedAttractor*>::_Ufill(dest, count, const T&)` (0x5EC1B0, thiscall, `ret 0xC`): `uninitialized_fill_n`
 /// 0x5EB390, then `dest + count * 4`.
 #[hook(addr = 0x5EC1B0, conv = thiscall, name = "FUN_005ec1b0", expect = "8B 44 24 0C 56 8B 74 24 0C 57",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn ufill_a_port(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     fill_n_a_o(dest, n, val);
     dest.wrapping_add(n.wrapping_mul(4))
@@ -327,7 +327,7 @@ pub fn ufill_a_port(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
 /// SEH; the catch funclet 0x5ED92A, an excluded `X-eh-funclet` row, frees the new block and rethrows, so the body is
 /// the two ranges 0x5ED750-0x5ED92A and 0x5ED93F-0x5EDA4B): see `insert_n`.
 #[hook(addr = 0x5ED750, conv = thiscall, name = "FUN_005ed750", expect = "55 8B EC 6A FF 68 90 DB 83 00",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "SEH frame / catch funclet not modelled (operator new does not throw in the game)")]
 pub fn insert_n_v(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
     insert_n(&VECTORS, v, at, n, val);
@@ -335,14 +335,14 @@ pub fn insert_n_v(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
 
 /// `uninitialized_fill_n<CVector*>` (0x5EB340, cdecl; callers push two more dwords, unread): see `fill_n_w`.
 #[hook(addr = 0x5EB340, conv = cdecl, name = "FUN_005eb340", expect = "8B 44 24 08 85 C0 76 2E",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fill_n_v(dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     fill_n_w(3, dest, n, val)
 }
 
 /// `uninitialized_copy<CVector*>` (0x5EAEA0, cdecl; two more dwords pushed, unread): see `copy_w`.
 #[hook(addr = 0x5EAEA0, conv = cdecl, name = "FUN_005eaea0", expect = "8B 4C 24 04 8B 54 24 08 3B CA",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn copy_v(first: u32, last: u32, dest: u32) -> u32 {
     copy_w(3, first, last, dest)
 }
@@ -350,7 +350,7 @@ pub fn copy_v(first: u32, last: u32, dest: u32) -> u32 {
 /// `vector<CVector>::_Ucopy(first, last, dest)` (0x5EB9D0, thiscall, `ret 0xC`): `uninitialized_copy` 0x5EAEA0; its
 /// result.
 #[hook(addr = 0x5EB9D0, conv = thiscall, name = "FUN_005eb9d0", expect = "8B 44 24 0C 8B 54 24 08 50 51",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ucopy_v(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 {
     copy_v_o(first, last, dest)
 }
@@ -358,7 +358,7 @@ pub fn ucopy_v(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 {
 /// `vector<CVector>::_Ufill(dest, count, const T&)` (0x5EC140, thiscall, `ret 0xC`): `uninitialized_fill_n`
 /// 0x5EB340, then `dest + count * 12`.
 #[hook(addr = 0x5EC140, conv = thiscall, name = "FUN_005ec140", expect = "8B 44 24 0C 56 8B 74 24 0C 57",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ufill_v(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     vector3_fill_n(dest, n, val);
     dest.wrapping_add(n.wrapping_mul(0xC))
@@ -366,7 +366,7 @@ pub fn ufill_v(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
 
 /// `std::_Copy_backward_opt<CVector*>` (0x5EACC0, cdecl; a fifth dword pushed, unread): see `copy_backward_w`.
 #[hook(addr = 0x5EACC0, conv = cdecl, name = "FUN_005eacc0", expect = "8B 54 24 08 8B 44 24 0C 3B D0",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn copy_backward_opt_v(out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> GPtr<u8> {
     copy_backward_w(3, out, first, last, dest_last)
 }
@@ -374,7 +374,7 @@ pub fn copy_backward_opt_v(out: GPtr<u8>, first: u32, last: u32, dest_last: u32)
 /// `std::copy_backward<CVector*>` (0x5EB220, cdecl): passes its four arguments (and `dest_last` again) to
 /// 0x5EACC0; returns `out`.
 #[hook(addr = 0x5EB220, conv = cdecl, name = "FUN_005eb220", expect = "8B 44 24 10 8B 54 24 0C 56",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn copy_backward_v(out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> GPtr<u8> {
     copy_backward_opt_v_o(out, first, last, dest_last);
     out
@@ -382,7 +382,7 @@ pub fn copy_backward_v(out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> 
 
 /// `std::fill<CVector*>` (0x5EB1E0, cdecl): see `fill_w`.
 #[hook(addr = 0x5EB1E0, conv = cdecl, name = "FUN_005eb1e0", expect = "8B 44 24 04 8B 4C 24 08 3B C1",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fill_v(first: u32, last: u32, val: GPtr<u8>) {
     fill_w(3, first, last, val);
 }

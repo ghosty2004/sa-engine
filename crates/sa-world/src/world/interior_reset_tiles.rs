@@ -38,7 +38,7 @@ fn mark(this: GPtr<u8>, x: i32, y: i32, w: i32, d: i32, status: u8) {
 /// (an x or y of -1 skips it).
 #[hook(addr = 0x593910, conv = thiscall, name = "Interior_c::ResetTiles", this = "Interior_c",
        expect = "83 EC 08 53 8B D9",
-       unverified = "world6-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn reset_tiles(this: GPtr<u8>) {
     for k in 0..0xE1 {
         wr::<u32>(this, 0x68 + 4 * k, 0);

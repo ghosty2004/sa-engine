@@ -37,7 +37,7 @@ fn clear_from(stored: GPtr<u8>, from: i32) {
 /// entering (`CancelPlayerEnteringCars`), removed from the world and deleted. The slots left are cleared again.
 #[hook(addr = 0x449900, conv = thiscall, name = "CGarage::StoreAndRemoveCarsForThisHideOut",
        expect = "83 EC 0C 8B 54 24 10 53",
-       unverified = "climb-8", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn store_and_remove_cars_for_this_hide_out(this: GPtr<u8>, stored: GPtr<u8>, max_slot: i32) {
     clear_from(stored, 0);
     let pool = g::<GPtr<u8>>(VEHICLE_POOL).read();
@@ -84,7 +84,7 @@ pub fn store_and_remove_cars_for_this_hide_out(this: GPtr<u8>, stored: GPtr<u8>,
 /// 0 or 9 the byte +0x39 = `+0x4A8 & 7` (else untouched); the 15 upgrade words +0x43A to +0x14; +0x3A =
 /// `GetRemapIndex()`, +0x3B = +0x48A.
 #[hook(addr = 0x449760, conv = thiscall, name = "CStoredCar::StoreCar", expect = "53 56 8B 74 24 0C",
-       unverified = "frontier2-c11", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn store_car(this: GPtr<u8>, v: GPtr<u8>) {
     wr::<u16>(this, 0x12, rd::<u16>(v, 0x22));
     let pos = || {

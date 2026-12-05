@@ -47,7 +47,7 @@ fn force_stop_ducking_move(ped: GPtr<u8>) {
 /// command (int8), +0x30 attack interval multiplier, +0x34 next attack time, +0x38 first time, +0x39 LOS blocked,
 /// +0x3A aim immediately. See the module docs for where the bytes differ from gta-reversed's reading.
 #[hook(addr = 0x625270, conv = thiscall, name = "CTaskSimpleGunControl::ProcessPed", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "frontier2-1", route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
+       route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
        note = "rand at_site 0x62573E; the leisure flag and two temporaries live in the argument slot; the SEH frame is not reproduced")]
 #[allow(clippy::too_many_lines, clippy::cognitive_complexity)]
 pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {

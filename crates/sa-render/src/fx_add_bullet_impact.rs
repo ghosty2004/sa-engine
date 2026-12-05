@@ -35,7 +35,7 @@ const SYS_DUST: usize = 0xA9_AE18;
 /// argument slot (stack only).
 #[hook(addr = 0x49F3D0, conv = thiscall, name = "Fx_c::AddBulletImpact", this = "Fx_c",
        expect = "8B 44 24 0C 83 EC 28",
-       unverified = "samp2-fx-1", route = "L2", hazards = "heap-writes", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "particles go to the FX pools; writes its own argument slot")]
 pub fn fx_add_bullet_impact(_this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, surface: u32, amount: i32, lighting: f32) {
     let fx = surface_get_bullet_fx(g(0xB7_9538), surface);

@@ -478,7 +478,7 @@ const AUDIO_ENGINE: usize = 0xB6_BC90;
 /// 100000), the frontend event 13, stat 0xE7 + 1. When stat 0xE7 then equals stat 0xE8: "SN_ALL" (0x859B7C)
 /// and + 100000 to the player in focus; else "SN_ONE" (0x859B74) with `ftol(0xE7)`, 5000, `ftol(0xE8)`.
 #[hook(addr = 0x456A70, conv = cdecl, name = "CPickups::PictureTaken", expect = "83 EC 30 55 56 57",
-       unverified = "frontier2-a27", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "removes the photographed snapshot pickup (object deleted), money and stats")]
 pub fn picture_taken() {
     let mut best_d = f32::from_bits(0x4974_23FE);
@@ -691,7 +691,7 @@ fn find_slot(mut range: impl Iterator<Item = usize>, f: impl Fn(u8) -> bool) -> 
 /// and `CWorld::Add(object)` when one was made. The reference +0x1A goes up by one (restarts at 1 from
 /// 0xFFFE); returns `reference << 16 | index`.
 #[hook(addr = 0x456f20, conv = cdecl, name = "CPickups::GenerateNewOne", expect = "8A 4C 24 14 80 F9 0D",
-       unverified = "mvpi-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "creates the pickup's CObject (object pool) when visible")]
 #[allow(clippy::too_many_arguments)]
 pub fn generate_new_one(
@@ -803,7 +803,7 @@ const MI_8CD5F0: usize = 0x8CD5F0;
 /// Pickup type 7: object bit 3 and physical bit 29; type 0x12: object bit 2 and +0x13E = ammo / 5
 /// (signed). Every object access re-reads `*obj`.
 #[hook(addr = 0x4567e0, conv = thiscall, name = "CPickup::GiveUsAPickUpObject", expect = "83 EC 0C 56 8B 74 24 14",
-       unverified = "mvpi-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "creates a CObject (object pool, RW clump)")]
 pub fn give_us_a_pick_up_object_port(this: GPtr<u8>, obj: GPtr<GPtr<u8>>, slot: i32) {
     obj.write(GPtr::NULL);

@@ -20,7 +20,7 @@ use sa_world::bindings::fx_prt_mult_ctor;
 /// of the system at 0xA9AE24 at `pos` with `velocity`, times 0 and 0.05 (rotation -1, brightness 1.2, camera 0.6).
 #[hook(addr = 0x49F670, conv = thiscall, name = "Fx_c::AddPunchImpact", this = "Fx_c",
        expect = "A1 3C F0 B6 00",
-       unverified = "native-24", route = "L2", hazards = "heap-writes", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "particles go to the FX pools")]
 pub fn fx_add_punch_impact(_this: GPtr<u8>, pos: GPtr<f32>, vel: GPtr<f32>, _num: i32) {
     let m = g::<u32>(0xB6_F03C).read();

@@ -39,7 +39,7 @@ const K_ZERO: u32 = 0;
 /// The original overwrites its own `idx`, `dt` and (last segment) `t` argument slots with `Tp`, `Tn` and
 /// `times[n-1]`; they are dead once it returns (`ret 0xC` pops them).
 #[hook(addr = 0x4a85c0, conv = thiscall, name = "FxInterpInfoFloat_c::GetVal",
-       expect = "8A 41 05 D9 05 50 8B 85 00", unverified = "mvpl-fx-1", route = "L2", hazards = "none",
+       expect = "8A 41 05 D9 05 50 8B 85 00", route = "L2", hazards = "none",
        recs = "grove-walk",
        note = "x87: the accumulator, the current value and the window start stay in registers across keys; writes only its own argument slots")]
 pub fn interp_float_get_val_range(this: GPtr<u8>, idx: i32, t: u32, dt: u32) -> X87 {

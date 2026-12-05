@@ -46,7 +46,7 @@ fn quad_hit(p: GPtr<f32>, dir: GPtr<f32>, corners: &[[f32; 2]; 4]) -> bool {
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x421A50, conv = cdecl, name = "FUN_00421a50",
        expect = "83 EC 3C D9 44 24 40",
-       unverified = "native-15", route = "L2", hazards = "x87-transcendental,stack-residue,ax-al-return",
+       route = "L2", hazards = "x87-transcendental,stack-residue,ax-al-return",
        recs = "grove-walk,car-ai",
        note = "fsin/fcos; rewrites its argument slots (swap case and edge deltas)")]
 pub fn weave_heading_blocked(

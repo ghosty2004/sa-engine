@@ -96,7 +96,7 @@ pub fn pre_render_update_atomic(atomic: GPtr<u8>, force: u32) {
 
 /// The clump variant's atomic callback (0x5D72A0): `PreRenderUpdate(atomic, *data)`. Returns the atomic.
 #[hook(addr = 0x5D72A0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 08 56",
-       unverified = "std6-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn pre_render_update_atomic_cb(atomic: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     pre_render_update_call(atomic, data.read());
     atomic
@@ -104,7 +104,7 @@ pub fn pre_render_update_atomic_cb(atomic: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8
 
 /// `CCustomBuildingDNPipeline::PreRenderUpdate(clump, force)` (0x5D72C0): every atomic.
 #[hook(addr = 0x5D72C0, conv = cdecl, name = "CCustomBuildingDNPipeline::PreRenderUpdate-Clump", expect = "8B 4C 24 04 8D 44 24 08",
-       unverified = "std6-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn pre_render_update_clump(clump: GPtr<u8>, mut force: u32) {
     clump_for_all_atomics(clump, 0x5D72A0, GPtr::<u8>::addr(GPtr::from_addr((GPtr::from_raw(&mut force as *mut u32).addr() as u32) as usize)) as u32);
 }

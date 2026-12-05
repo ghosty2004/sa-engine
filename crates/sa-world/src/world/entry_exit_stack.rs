@@ -33,7 +33,7 @@ fn stack_at(k: i32) -> GPtr<GPtr<u8>> {
 /// in area 0 (+0x32) empties the stack, any other pushes the argument (not the link).
 #[hook(addr = 0x43E410, conv = cdecl, name = "CEntryExitManager::AddEntryExitToStack",
        expect = "E9 7B 5C 12 01",
-       unverified = "world3-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the pop stores through rol([0x15604E0], [0x4F748A]) = 0x96A7C4 (protection-obfuscated address)")]
 pub fn add_entry_exit_to_stack(ee: GPtr<u8>) {
     let link = rd::<GPtr<u8>>(ee, 0x38);
@@ -56,7 +56,7 @@ pub fn add_entry_exit_to_stack(ee: GPtr<u8>) {
 /// at most one entry or the top is not the spawn point; else the entry below the top.
 #[hook(addr = 0x43E650, conv = thiscall, name = "CEntryExit::GetEntryExitToDisplayNameOf", this = "CEntryExit",
        expect = "E9 2B B1 12 01",
-       unverified = "world3-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the stack count is read through [0x547B21] ^ [0x156054C] = 0x96A7C4 (protection-obfuscated address)")]
 pub fn get_entry_exit_to_display_name_of(this: GPtr<u8>) -> GPtr<u8> {
     let sp = g::<GPtr<u8>>(SPAWN_POINT).read();
@@ -78,7 +78,7 @@ pub fn get_entry_exit_to_display_name_of(this: GPtr<u8>) -> GPtr<u8> {
 /// physical flag byte +0x40 bit 5 (a door), else null.
 #[hook(addr = 0x43F630, conv = cdecl, name = "CEntryExitManager::FindNearestDoor",
        expect = "81 EC A4 01 00 00",
-       unverified = "world3-1", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "the object count word's upper half is uninitialised stack; only DX is used")]
 pub fn find_nearest_door(ee: GPtr<u8>, radius: f32) -> GPtr<u8> {
     let mut best = radius;
@@ -130,7 +130,7 @@ pub fn find_nearest_door(ee: GPtr<u8>, radius: f32) -> GPtr<u8> {
 /// and "TRICAS" (case-insensitive) it streams their 8 ped models into the random slots.
 #[hook(addr = 0x43E6D0, conv = thiscall, name = "CEntryExit::RequestAmbientPeds", this = "CEntryExit",
        expect = "A1 14 29 B7 00",
-       unverified = "world3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "StreamPedsIntoRandomSlots requests models (streaming lists)")]
 pub fn request_ambient_peds(this: GPtr<u8>) {
     if g::<u32>(0xB7_2914).read() == 0 {

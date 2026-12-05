@@ -42,7 +42,7 @@ fn collected(have: u32, total: u32, key: u32, all_key: u32) {
 /// 0x859B14).
 #[hook(addr = 0x4552D0, conv = cdecl, name = "CPickups::PickedUpOyster",
        expect = "51 68 00 00 80 3F",
-       unverified = "world6-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn picked_up_oyster() {
     report_frontend_audio_event(GPtr::from_addr(0xB6_BC90), 0xD, 0.0, 1.0);
     increment_stat(0xF3, 1.0);
@@ -54,7 +54,7 @@ pub fn picked_up_oyster() {
 /// horseshoes" 0x859B2C, progress 0x859B24).
 #[hook(addr = 0x455390, conv = cdecl, name = "CPickups::PickedUpHorseShoe",
        expect = "51 68 00 00 80 3F",
-       unverified = "world6-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn picked_up_horse_shoe() {
     report_frontend_audio_event(GPtr::from_addr(0xB6_BC90), 0xD, 0.0, 1.0);
     increment_stat(0xF1, 1.0);

@@ -56,7 +56,7 @@ const OBJECTS_ONLY_HEAD: usize = 0xc0_3994;
 /// `this + 0x24`.
 #[hook(addr = 0x5DC290, conv = thiscall, name = "CPlantLocTri::Add", expect = "83 EC 24 8B 44 24 28",
        this = "CPlantLocTri",
-       unverified = "regconv-render-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk,driving",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk,driving",
        note = "calls GetPlantDensity (this in EAX, 80-bit ST0) through orig! reg; three direct rand() calls (at_site)")]
 #[allow(clippy::too_many_arguments)]
 pub fn plant_loc_tri_add(

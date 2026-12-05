@@ -27,7 +27,7 @@ const COL_SPHERE: usize = 0xC1_7884;
 /// `radius`, the box from `-radius` (`fchs`, stored by `fst`) to `radius` on all three axes. The stores follow the
 /// original's order. EAX ends as the radius bits; no caller reads it.
 #[hook(addr = 0x61D5F0, conv = thiscall, name = "FUN_0061d5f0", expect = "A1 50 78 C1 00",
-       unverified = "samp-unk-1", route = "L2", hazards = "none", recs = "weapon-combat")]
+       route = "L2", hazards = "none", recs = "weapon-combat")]
 pub fn set_up_sphere_col_model(_this: GPtr<u8>, radius: u32) {
     if g::<u32>(COL_DATA_PTR).read() == 0 {
         g::<u32>(COL_DATA_PTR).write(COL_DATA as u32);
@@ -64,7 +64,7 @@ pub fn set_up_sphere_col_model(_this: GPtr<u8>, radius: u32) {
 /// (+0x2C word) of 0x2F sets the finished flag (task +8); then, when task +0x20 is null and the combo state byte
 /// +0x27 is 0x10, 0x11, 0x0F or 1, the finished flag is set too.
 #[hook(addr = 0x61DAE0, conv = cdecl, name = "(missed by ghidra: data-fnptr-table-unreferenced)",
-       expect = "8B 44 24 08 8B 4C 24 04", unverified = "samp-unk-1", route = "L2", hazards = "none",
+       expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none",
        recs = "weapon-combat")]
 pub fn fight_finish_melee_anim_cb(anim: GPtr<u8>, task: GPtr<u8>) {
     let a = anim.addr() as u32;

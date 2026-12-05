@@ -237,7 +237,7 @@ pub fn break_manager_reset_all(this: GPtr<u8>) {
 /// of the 9 groups (0xC bytes from `this`): `RemoveAll` on the list at +0xC of every subgroup in the
 /// group's list (head at +0, next at +4), then on the group's list itself.
 #[hook(addr = 0x5911A0, conv = thiscall, name = "FurnitureManager_c::Exit", expect = "53 56 57 8B F9",
-       this = "FurnitureManager_c", unverified = "mvpa-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       this = "FurnitureManager_c", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn furniture_manager_exit_port(this: GPtr<u8>) {
     list_remove_all(this.byte_add(0x206C));
     let mut grp = this;
@@ -256,7 +256,7 @@ pub fn furniture_manager_exit_port(this: GPtr<u8>) {
 /// at +0x428C (head, next at +4), `RemoveAll` on the lists at +0x428C, +0x3CA0 and +0x4298, then a tail
 /// call of `g_furnitureMan.Exit()` (0xBAB380).
 #[hook(addr = 0x598010, conv = thiscall, name = "InteriorManager_c::Exit", expect = "53 56 57 8B F9",
-       this = "InteriorManager_c", unverified = "mvpa-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       this = "InteriorManager_c", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn interior_manager_exit(this: GPtr<u8>) {
     let mut s = rd::<GPtr<u8>>(this, 0x428C);
     while !s.is_null() {
@@ -352,7 +352,7 @@ pub fn extinguish_all_car_fires_in_area(px: f32, py: f32, pz: f32, radius: f32) 
 /// the dummy loses flag bits 0 and 7 (`& 0xFFFFFF7E`), its interior/area word +0x30 moves to the object
 /// and becomes 0. Returns the object (or null).
 #[hook(addr = 0x59EAC0, conv = thiscall, name = "CDummyObject::CreateObject", expect = "56 8B F1 8B 46 1C",
-       this = "CDummyObject", unverified = "mvpa-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       this = "CDummyObject", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn dummy_create_object(this: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x2000);
     let obj = object_create_from_dummy(this);
@@ -372,7 +372,7 @@ pub fn dummy_create_object(this: GPtr<u8>) -> GPtr<u8> {
 /// `CVehicleModelInfo::ms_pRemapTexture` (0xB4E47C) = +0x16C and the remap model's
 /// `SetVehicleColour(+0x14C, +0x14D, +0x14E, +0x14F)`; then a tail call of `CEntity::Render`.
 #[hook(addr = 0x59F180, conv = thiscall, name = "CObject::Render", expect = "56 8B F1 8B 8E 40 01 00 00",
-       this = "CObject", unverified = "mvpa-world-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CObject", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn object_render(this: GPtr<u8>) {
     let flags = rd::<u32>(this, 0x140);
     if flags & 0x0200_0000 != 0 {
@@ -443,7 +443,7 @@ pub fn ceil_f(v: f32) -> X87 {
 /// (flag 1) when non-null, entity = null and `ms_numCreatures` (0xBB4A70, i16) - 1; then a tail call of
 /// `RemoveAll` on the list at +0x1A00.
 #[hook(addr = 0x6E3FD0, conv = thiscall, name = "WaterCreatureManager_c::Exit", expect = "55 8B E9 56 8B B5 0C 1A 00 00",
-       unverified = "mvpa-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn water_creature_manager_exit(this: GPtr<u8>) {
     let mut c = rd::<GPtr<u8>>(this, 0x1A0C);
     while !c.is_null() {
@@ -475,7 +475,7 @@ pub fn water_creature_manager_exit(this: GPtr<u8>) {
 /// `CreateEffects`, and flag bit 28 when the first atomic (the atomic itself for atomics) has no
 /// CBPC pipeline.
 #[hook(addr = 0x533D30, conv = thiscall, name = "CEntity::CreateRwObject", expect = "56 8B F1 8B 46 1C",
-       this = "CEntity", unverified = "mvpa-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       this = "CEntity", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "allocates RW objects (CreateInstance) and a list link: compare structurally")]
 pub fn entity_create_rw_object(this: GPtr<u8>) {
     let flags = rd::<u32>(this, 0x1C);
@@ -594,7 +594,7 @@ pub fn post_entry_exits_creation() {
 /// index 1 and object null, the 0x14 dwords at 0x978628 (`aPickUpsCollected`) are zeroed,
 /// `CollectedPickUpIndex`... word 0x978624 = 0 and byte 0x8A5F48 (`DisplayHelpMessage`) = 10.
 #[hook(addr = 0x456E60, conv = cdecl, name = "CPickups::ReInit", expect = "53 56 33 DB 57",
-       unverified = "mvpa-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes pickup objects (pool frees)")]
 pub fn pickups_re_init() {
     g::<u16>(0x978678).write(0);
@@ -896,7 +896,7 @@ pub fn entry_exit_shutdown_for_restart() {
 /// `Remove()`d (vtable +0xC), physicals (type 2..4) leave the moving list, and the entity (re-read from
 /// the node) is deleted; `CPickups::ReInit()` and a tail call of `CPools::CheckPoolsEmpty()`.
 #[hook(addr = 0x564360, conv = cdecl, name = "CWorld::ClearForRestart", expect = "83 3D 4C F8 B5 00 02",
-       unverified = "mvpa-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes every repeat-sector entity (pool frees); restart path")]
 pub fn world_clear_for_restart() {
     if g::<u32>(0xB5F84C).read() == 2 {

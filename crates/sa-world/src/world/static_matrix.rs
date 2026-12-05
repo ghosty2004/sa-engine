@@ -39,7 +39,7 @@ const STATIC_HEAD: u32 = 0xB74330;
 /// no free link the last used link's owner loses its matrix (`RemoveMatrix`) and `AddToList2` provides
 /// one.
 #[hook(addr = 0x54F4C0, conv = thiscall, name = "CPlaceable::AllocateStaticMatrix", expect = "56 8B F1 8B 46 14 85 C0 74 32",
-       unverified = "std5-world-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn allocate_static_matrix(this: GPtr<u8>) {
     let m = rd(this, 0x14);
     if m != 0 {
@@ -62,7 +62,7 @@ pub fn allocate_static_matrix(this: GPtr<u8>) {
 /// `CMatrixLinkList::AddToList2()` (0x54EA10): the first free link (`this + 0x1A0`, unless it is the end
 /// `this + 0x1A4`: NULL) moves to the front of the static list (`this + 0xA8`) and is returned.
 #[hook(addr = 0x54EA10, conv = thiscall, name = "CMatrixLinkList::AddToList2", expect = "8B 81 A0 01 00 00 8D 91 A4 01",
-       unverified = "std5-world-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn add_to_list2(this: GPtr<u8>) -> GPtr<u8> {
     let node = rd(this, 0x1A0);
     if node == addr(this) + 0x1A4 {

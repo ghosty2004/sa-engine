@@ -160,7 +160,7 @@ fn process_control_or_remove(e: GPtr<u8>) {
 ///    players' `CPlayerInfo::Process`, scripted task records, ped groups, and on frame `& 7` == 1 / 5
 ///    `RemoveFallenPeds` / `RemoveFallenCars` (tail calls).
 #[hook(addr = 0x5684A0, conv = cdecl, name = "CWorld::Process", expect = "56 8B 35 C8 AC B9 00",
-       unverified = "mvpd-world-1", route = "L3-only", hazards = "heap-writes",
+       unverified = "mvpd-world-1-r", route = "L3-only", hazards = "heap-writes",
        recs = "grove-walk", note = "drives the whole frame: every call is a nested catalogued function")]
 pub fn world_process() {
     walk(MOVING_LIST, |e| {
@@ -379,7 +379,7 @@ const CONTROLS_MANAGER: usize = 0xB70198;
 /// with 0xC3EFAB clear and the debug flag 0x8A6160 set, the keyboard keys 0x3E9/0x3EA/0x3EB trigger
 /// playback / save to HD / play from HD while recording, and 0x3E9 or 0x3EB finish playback (all tail calls).
 #[hook(addr = 0x460500, conv = cdecl, name = "CReplay::Update", expect = "A0 52 F8 B5 00",
-       unverified = "mvpd-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn replay_update() {
     if g::<u8>(0xB5F852).read() != 0
         || rd::<u16>(pad_get_pad(0), 0x10E) != 0
@@ -505,7 +505,7 @@ fn pool_live(pool: GPtr<u8>, i: i32, size: isize) -> Option<GPtr<u8>> {
 /// with the other bits of the buffer byte kept, +0xC from 0xB72914), the end block 8 and a zero byte after it.
 /// The vehicle count is read once for the size pass and on every iteration of the record passes.
 #[hook(addr = 0x45E300, conv = cdecl, name = "CReplay::RecordThisFrame", expect = "83 EC 14 53 8B 1D 90 44 B7 00",
-       unverified = "mvpd-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the replay buffers 0x97FB88.. (8 x 0x186A0 bytes)")]
 pub fn replay_record_this_frame() {
     let peds = g::<GPtr<u8>>(0xB74490).read();
@@ -723,7 +723,7 @@ fn pack(v: f32, lo: f32, hi: f32, k: f32) -> u8 {
 /// detail: the second association's blend amount is returned into the caller-owned argument slot of `ped`
 /// (modelled with a local; the slot is not written).
 #[hook(addr = 0x45B170, conv = cdecl, name = "CReplay::StorePedAnimation", expect = "51 53 55 8B 6C 24 10",
-       unverified = "mvpd-world-1", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "RpAnimBlendClumpGetMainAssociation writes the blend amount into the ped argument slot")]
 pub fn replay_store_ped_animation(ped: GPtr<u8>, st: GPtr<u8>) {
     let mut second = GPtr::<u8>::NULL;
@@ -895,7 +895,7 @@ fn double_list(t: u8, xs: i32, ys: i32, stale: GPtr<u8>) -> GPtr<u8> {
 /// adds to the list register left by the previous cell, initially the x0 index used as a pointer. The original
 /// stores x1 (LOD path) / x0 (sector path) into the caller-owned rect argument slot (not modelled).
 #[hook(addr = 0x5347D0, conv = thiscall, name = "CEntity::Add-rect", this = "CEntity", expect = "83 EC 18 8B 44 24 1C",
-       unverified = "mvpd-world-1", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "writes its own (caller-owned) rect argument slot with a sector index")]
 pub fn entity_add_rect(this: GPtr<u8>, rect: GPtr<u8>) {
     let mut r = [rd::<f32>(rect, 0), rd::<f32>(rect, 4), rd::<f32>(rect, 8), rd::<f32>(rect, 0xC)];

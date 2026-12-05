@@ -122,7 +122,7 @@ fn after(start: u32, ms: u32) -> bool {
 /// f32 for the 15000 tests. A right-stick push past 96 after a release (|x| <= 32 sets the latch) sets the step
 /// to +1 / -1 and switches. Then `switch (seq)` (table 0x51E4E8; 9..14 and > 29 keep the camera).
 #[hook(addr = 0x51D770, conv = thiscall, name = "CCamera::IsItTimeForNewcam", expect = "90 E9 EB C3 EE FF",
-       this = "CCamera", unverified = "frontier2-b18", route = "L2", hazards = "none",
+       this = "CCamera", route = "L2", hazards = "none",
        note = "CVector::Magnitude's ST0 read as f64; the right-stick test of a NaN cannot happen (an int16)")]
 pub fn is_it_time_for_newcam(this: GPtr<u8>, seq: i32, start: u32) -> u8 {
     u8::from(time_for_newcam(this, seq, start))
@@ -561,7 +561,7 @@ fn wheel_point(v: GPtr<u8>) -> [f32; 3] {
 /// take control in MODE_FIXED and refuse when the camera is under water; 0 / 8 are wheel cameras, 7 a police
 /// car on a string, 20..28 the DW cameras. Case 1 computes its position before the boat test (case 2 after).
 #[hook(addr = 0x51E560, conv = thiscall, name = "CCamera::TryToStartNewCamMode", expect = "90 E9 7C 2F EE FF",
-       this = "CCamera", unverified = "frontier2-b18", route = "L2", hazards = "x87-transcendental",
+       this = "CCamera", route = "L2", hazards = "x87-transcendental",
        note = "FSIN / FCOS of the angled cameras; CVector::Magnitude's ST0 read as f64; FindGroundZ / FindRoofZ called as ports (ST0 kept); their found flag starts at 0 (uninitialised in the original before the first call, which always writes it)")]
 pub fn try_to_start_new_cam_mode(this: GPtr<u8>, seq: i32) -> u8 {
     u8::from(try_start(this, seq))

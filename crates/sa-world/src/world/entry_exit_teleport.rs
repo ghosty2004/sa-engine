@@ -25,7 +25,7 @@ fn blocked(p: [u32; 3]) -> bool {
 /// one with a clear line of sight from `out` (buildings, vehicles, objects, dummies) replaces it.
 #[hook(addr = 0x43EAF0, conv = thiscall, name = "CEntryExit::FindValidTeleportPoint", this = "CEntryExit",
        expect = "83 EC 0C A1 C0 A7 96 00",
-       unverified = "world3-2", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "fsin/fcos of the angles; the original keeps the loop index in its argument slot")]
 pub fn find_valid_teleport_point(_this: GPtr<u8>, out: GPtr<u8>) {
     let sp = g::<GPtr<u8>>(0x96_A7C0).read();

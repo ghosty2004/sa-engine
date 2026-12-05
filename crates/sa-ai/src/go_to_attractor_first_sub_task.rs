@@ -33,7 +33,7 @@ const MS_RADIUS: usize = 0x86FC88;
 /// of `CTaskComplexGoToPointAndStandStill(moveState, target, [0x86FC84], [0x86FC88], 0, 0)` (0x28) and the 0x66C3E0
 /// task (0x80; target, heading, 0.5); `AddTask` runs on a null sequence too, as in the original.
 #[hook(addr = 0x670420, conv = thiscall, name = "CTaskComplexGoToAttractor::CreateFirstSubTask",
-       expect = "64 A1 00 00 00 00 6A FF", unverified = "std13-ai-1", route = "L2", hazards = "heap-writes",
+       expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "FindZCoorForPed writes the task's own target z")]
 pub fn create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut ms = rd::<u32>(this, 0x28);

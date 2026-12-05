@@ -41,7 +41,7 @@ use crate::bindings::vehicle_setup_upgrades_after_load;
 /// when the pool is full.
 #[hook(addr = 0x447E40, conv = thiscall, name = "CStoredCar::RestoreCar",
        expect = "6A FF 68 93 79 83 00",
-       unverified = "native-28", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "creates a vehicle (pools)")]
 pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
     let mi = u32::from(rd::<u16>(this, 0x12));
@@ -172,7 +172,7 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
 /// +0x42D bit 5 cleared, is added to the world and the slot's model cleared. True when all four slots are empty.
 #[hook(addr = 0x448550, conv = thiscall, name = "thunk_FUN_0156d8d0",
        expect = "E9 7B 53 12 01",
-       unverified = "native-28", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the entry is a jmp to the .HOODLUM body 0x156D8D0")]
 pub fn restore_cars_for_this_hideout(_this: GPtr<u8>, cars: GPtr<u8>) -> u8 {
     for i in 0..4 {

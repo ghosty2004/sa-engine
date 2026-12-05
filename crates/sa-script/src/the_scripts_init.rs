@@ -89,7 +89,7 @@ fn rgba(a: usize, c: [u8; 4]) {
 /// anim groups, effect systems, search lights, checkpoints and sequences; then the 2D effects, task
 /// sequences, ped groups, the inform-event queues and `CDecisionMakerTypes::GetInstance()` (tail).
 #[hook(addr = 0x468D50, conv = cdecl, name = "CTheScripts::Init", expect = "83 EC 18 53 56 57 33 C0 E9 9B 8F F9 FF",
-       unverified = "std6-script-1", route = "L2", hazards = "heap-writes,entry-protection-read", recs = "new-game")]
+       route = "L2", hazards = "heap-writes,entry-protection-read", recs = "new-game")]
 pub fn the_scripts_init() {
     zero_dwords(SCRIPT_SPACE, 0x106B2);
     zero_dwords(0xA48960, 0x400);
@@ -332,7 +332,7 @@ pub fn the_scripts_init() {
 /// 0. (The body's destination pointer comes from a protection call; gta-reversed and the table layout
 /// put it at the array's first entry.)
 #[hook(addr = 0x486720, conv = cdecl, name = "CTheScripts::ReadObjectNamesFromScript", expect = "E9 7B 8E 0E 01",
-       unverified = "std6-script-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn read_object_names_from_script() {
     let off = g::<u32>(SCRIPT_SPACE + 3).read() as usize;
     let count = g::<u16>(SCRIPT_SPACE + off + 8).read();
@@ -435,7 +435,7 @@ use crate::bindings::start_new_script;
 
 /// `CTheScripts::StartTestScript()` (stub 0x464D40, body 0x1565610): `StartNewScript(ScriptSpace)`.
 #[hook(addr = 0x464D40, conv = cdecl, name = "CTheScripts::StartTestScript", expect = "E9 CB 08 10 01",
-       unverified = "std6-script-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn start_test_script() -> GPtr<u8> {
     start_new_script(g(SCRIPT_SPACE))
 }
@@ -443,7 +443,7 @@ pub fn start_test_script() -> GPtr<u8> {
 /// `CTheScripts::IsPlayerOnAMission()` (stub 0x464D50, body 0x156AA10): `OnAMissionFlag` set and the
 /// script-space dword it indexes 1. AL only; the upper bytes of EAX keep the flag's value.
 #[hook(addr = 0x464D50, conv = cdecl, name = "CTheScripts::IsPlayerOnAMission", expect = "E9 BB 5C 10 01",
-       unverified = "std6-script-1", route = "L1-pure", hazards = "ax-al-return")]
+       route = "L1-pure", hazards = "ax-al-return")]
 pub fn is_player_on_a_mission() -> u32 {
     let f = g::<u32>(0xA476AC).read();
     let on = f != 0 && g::<u32>(SCRIPT_SPACE + f as usize).read() == 1;
@@ -453,7 +453,7 @@ pub fn is_player_on_a_mission() -> u32 {
 /// `CRunningScript::AddScriptToList(listHead)` (stub 0x464C00, body 0x1561990, thiscall): linked in
 /// front of `*listHead`.
 #[hook(addr = 0x464C00, conv = thiscall, name = "CRunningScript::AddScriptToList", expect = "E9 8B CD 0F 01", preserve = "ecx",
-       unverified = "std6-script-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn add_script_to_list(this: GPtr<u8>, head: GPtr<u32>) {
     let a = this.addr() as u32;
     this.cast::<u32>().write(head.read());
@@ -495,7 +495,7 @@ pub fn is_ped_dead(_this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `CTheScripts::ReinitialiseSwitchStatementData()` (stub 0x470370, body 0x156E5F0): the switch
 /// statement state cleared (0xA43F60 word, 0xA43F5C dword, 0xA43F58 byte, 0xA43F54 dword, 0xA43F50 word).
 #[hook(addr = 0x470370, conv = cdecl, name = "CTheScripts::ReinitialiseSwitchStatementData", expect = "E9 7B E2 0F 01",
-       unverified = "std6-script-1", route = "L1-pure", hazards = "none", recs = "new-game")]
+       route = "L1-pure", hazards = "none", recs = "new-game")]
 pub fn reinitialise_switch_statement_data() {
     w16(0xA43F60, 0);
     w32(0xA43F5C, 0);

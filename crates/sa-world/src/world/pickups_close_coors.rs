@@ -26,7 +26,7 @@ orig! {
 /// const char* message)` (stub 0x457380 → `.HOODLUM` 0x156DF10, cdecl): `GenerateNewOne(coors,
 /// GetWeaponInfo(weapon, 1)->m_nModelId1 (+0xC), type, ammo, 0, isEmpty, message)`, its handle returned.
 #[hook(addr = 0x457380, conv = cdecl, name = "CPickups::GenerateNewOne_WeaponType", expect = "E9 8B 6B 11 01",
-       unverified = "pedhit-1", route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 #[allow(clippy::too_many_arguments)]
 pub fn pickups_generate_new_one_weapon_type(px: u32, py: u32, pz: u32, weapon: u32, ty: u32, ammo: u32, empty: u32, msg: u32) -> i32 {
     let model = super::common::rd::<u32>(get_weapon_info(weapon as i32, 1), 0xC);
@@ -45,7 +45,7 @@ use sa_core::field::ptr_of as vp;
 /// vehicle within 1.2 of the candidate: the candidate is the result. After 32 tries: `(inX, inY, inZ + 0.4)`.
 #[hook(addr = 0x458A80, conv = cdecl, name = "CPickups::CreatePickupCoorsCloseToCoors-",
        expect = "81 EC A8 00 00 00 8B 84 24 AC 00 00 00",
-       unverified = "pedhit-1", route = "L2", hazards = "x87-transcendental", recs = "weapon-combat",
+       route = "L2", hazards = "x87-transcendental", recs = "weapon-combat",
        note = "FSIN / FCOS / FSQRT results (sa_math::x87 models)")]
 pub fn pickups_create_pickup_coors_close_to_coors(in_x: f32, in_y: f32, in_z: f32, out_x: GPtr<f32>, out_y: GPtr<f32>, out_z: GPtr<f32>) {
     for i in 0..32i32 {

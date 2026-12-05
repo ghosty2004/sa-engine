@@ -55,7 +55,7 @@ fn dot_row(m: GPtr<u8>, row: isize, v: GPtr<u8>) -> X87 {
 /// (`GetLocalDirection(-impact.xy)`). Returns 1 then.
 #[hook(addr = 0x6B5A10, conv = cdecl, name = "CBike::DamageKnockOffRider",
        expect = "6A FF 68 D3 81 84 00",
-       unverified = "native-4", route = "L2", hazards = "heap-writes,ax-al-return",
+       route = "L2", hazards = "heap-writes,ax-al-return",
        recs = "grove-walk,driving",
        note = "SEH frame; events go to the peds' event groups; the original reuses the back-weight slot for the 2D direction")]
 pub fn damage_knock_off_rider(
@@ -193,7 +193,7 @@ pub fn damage_knock_off_rider(
 /// on the ped (+0x38) and the vehicle (+0x30) references when set, then the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4AFE70, conv = thiscall, name = "FUN_004afe70",
        expect = "6A FF 68 68 9F 83 00",
-       unverified = "native-4", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_knock_off_bike_destructor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_B2E0);
     let p = rd::<GPtr<u8>>(this, 0x38);

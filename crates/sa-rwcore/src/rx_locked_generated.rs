@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `RxLockedPipeDeleteNode` (0x807040, RW): small, cdecl, `ret`; 21 instruction(s) matched.
-#[hook(addr = 0x807040, conv = cdecl, name = "RxLockedPipeDeleteNode", expect = "56 8B 74 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x807040, conv = cdecl, name = "RxLockedPipeDeleteNode", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
 pub fn g_rx_locked_pipe_delete_node_807040(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         return 0;
@@ -43,7 +43,7 @@ pub fn g_rx_locked_pipe_delete_node_807040(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RxLockedPipeSetEntryPoint` (0x807070, RW): leaf, cdecl, `ret`; 40 instruction(s) matched.
-#[hook(addr = 0x807070, conv = cdecl, name = "RxLockedPipeSetEntryPoint", expect = "53 8B 5C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x807070, conv = cdecl, name = "RxLockedPipeSetEntryPoint", expect = "53 8B 5C 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rx_locked_pipe_set_entry_point_807070(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         return 0;
@@ -87,7 +87,7 @@ pub fn g_rx_locked_pipe_set_entry_point_807070(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RxLockedPipeGetEntryPoint` (0x8070D0, RW): leaf, cdecl, `ret`; 17 instruction(s) matched.
-#[hook(addr = 0x8070D0, conv = cdecl, name = "RxLockedPipeGetEntryPoint", expect = "8B 54 24 04 33 C0", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x8070D0, conv = cdecl, name = "RxLockedPipeGetEntryPoint", expect = "8B 54 24 04 33 C0", route = "L2", hazards = "none")]
 pub fn g_rx_locked_pipe_get_entry_point_8070d0(a0: u32) -> u32 {
     if a0 == 0 {
         return 0;
@@ -113,7 +113,7 @@ pub fn g_rx_locked_pipe_get_entry_point_8070d0(a0: u32) -> u32 {
 }
 
 /// `RxLockedPipeAddPath` (0x807100, RW): leaf, cdecl, `ret`; 48 instruction(s) matched.
-#[hook(addr = 0x807100, conv = cdecl, name = "RxLockedPipeAddPath", expect = "53 8B 5C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x807100, conv = cdecl, name = "RxLockedPipeAddPath", expect = "53 8B 5C 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rx_locked_pipe_add_path_807100(a0: u32, a1: u32, a2: u32) -> u32 {
     if a0 == 0 {
         return 0;
@@ -169,7 +169,7 @@ pub fn g_rx_locked_pipe_add_path_807100(a0: u32, a1: u32, a2: u32) -> u32 {
 }
 
 /// `RxLockedPipeDeletePath` (0x807170, RW): leaf, cdecl, `ret`; 26 instruction(s) matched.
-#[hook(addr = 0x807170, conv = cdecl, name = "RxLockedPipeDeletePath", expect = "8B 44 24 04 56", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x807170, conv = cdecl, name = "RxLockedPipeDeletePath", expect = "8B 44 24 04 56", route = "L2", hazards = "heap-writes")]
 pub fn g_rx_locked_pipe_delete_path_807170(a0: u32, a1: u32, a2: u32) -> u32 {
     if a0 == 0 {
         return 0;

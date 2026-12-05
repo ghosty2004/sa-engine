@@ -50,7 +50,7 @@ fn teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32, extra: impl F
 /// `CBoat::Teleport(CVector, bool resetRotation)` (0x6F20E0).
 #[hook(addr = 0x6F20E0, conv = thiscall, name = "CBoat::Teleport", this = "CBoat",
        expect = "56 8B F1 56 E8 97 11 E7 FF",
-       unverified = "veh4-4", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "re-adds the boat to the world (sector lists)")]
 pub fn boat_teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32) {
     teleport(this, px, py, pz, reset, |_| {});
@@ -59,7 +59,7 @@ pub fn boat_teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32) {
 /// `CBike::Teleport(CVector, bool resetRotation)` (0x6BCFC0): as the boat's, with the suspension reset.
 #[hook(addr = 0x6BCFC0, conv = thiscall, name = "CBike::Teleport", this = "CBike",
        expect = "56 8B F1 56 E8 B7 62 EA FF",
-       unverified = "veh4-4", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "re-adds the bike to the world (sector lists)")]
 pub fn bike_teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32) {
     teleport(this, px, py, pz, reset, bike_reset_suspension);
@@ -79,7 +79,7 @@ fn remove_occupant(ped: GPtr<u8>) {
 /// deleted.
 #[hook(addr = 0x6D2250, conv = cdecl, name = "CVehicle::DestroyVehicleAndDriverAndPassengers",
        expect = "53 57 8B 7C 24 0C",
-       unverified = "veh4-4", route = "L3-only", hazards = "heap-writes",
+       route = "L3-only", hazards = "heap-writes",
        note = "deletes the vehicle and its peds (pools)")]
 pub fn vehicle_destroy_vehicle_and_driver_and_passengers(veh: GPtr<u8>) {
     if !rd::<GPtr<u8>>(veh, 0x460).is_null() {

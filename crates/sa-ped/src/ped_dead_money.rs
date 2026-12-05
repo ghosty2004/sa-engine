@@ -20,7 +20,7 @@ use sa_core::field::rd;
 /// +0x756). Else `CPickups::CreateSomeMoney(position, money)` and money 0. The call is return-address obfuscated:
 /// target `~[0x15604E4] ^ [0x64E4B7]` = 0x458970 (decoded from the image), returning to 0x15641E6.
 #[hook(addr = 0x4590F0, conv = thiscall, name = "CPed::CreateDeadPedMoney", expect = "E9 4B B0 10 01",
-       unverified = "intro3-11", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "CreateSomeMoney reached through a decoded return-address-obfuscated call (0x458970)")]
 pub fn ped_create_dead_ped_money(ped: GPtr<u8>) {
     if localisation_steal_from_dead_ped() == 0 {

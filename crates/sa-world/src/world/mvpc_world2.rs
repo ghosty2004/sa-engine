@@ -207,7 +207,7 @@ pub fn destroy_effects(this: GPtr<u8>) {
 /// then cleared again (the original's int-to-float compare of the bit against 1.0 always passes).
 /// A clump → `UpdateRpHAnim`.
 #[hook(addr = 0x59FD50, conv = thiscall, name = "CObject::PreRender", this = "CObject", expect = "83 EC 10 56 8B F1 F7 86",
-       unverified = "mvpc-world-2", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       route = "L2", hazards = "none", recs = "grove-walk,driving")]
 pub fn object_pre_render(this: GPtr<u8>) {
     if rd::<u32>(this, 0x140) & 0x800000 != 0 {
         get_lighting_from_collision_below(this);

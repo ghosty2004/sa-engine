@@ -20,7 +20,7 @@ use sa_world::world::common::entity_pos;
 /// 200; `CWorld::ProcessLineOfSight` against buildings only (shoot-through on). A hit stores the colpoint's z into
 /// `*out` (fld / fstp) and returns 1; else 0.
 #[hook(addr = 0x422E10, conv = cdecl, name = "FUN_00422e10", expect = "83 EC 78 8B 44 24 7C",
-       unverified = "frontier2-c7", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn plane_probe_line_port(v: GPtr<u8>, pitch: f32, heading: f32, out: GPtr<f32>) -> u8 {
     let ms = |k: isize| X87::from_f32(rd::<f32>(v, 0x44 + 4 * k)).fmul_m(50.0);
     let (sx, sy, sz) = (ms(0).to_f32(), ms(1).to_f32(), ms(2));
@@ -77,7 +77,7 @@ pub fn plane_probe_line_port(v: GPtr<u8>, pitch: f32, heading: f32, out: GPtr<f3
 /// of the first returns 100000.0 at once; otherwise the highest hit z (`fcomp`: replaced when not below the best, NaN
 /// included), 0.0 when nothing hit.
 #[hook(addr = 0x422F80, conv = cdecl, name = "FUN_00422f80", expect = "83 EC 08 53 8B 5C 24 10",
-       unverified = "frontier2-c7", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn plane_probe_heading(v: GPtr<u8>, heading: f32) -> X87 {
     let mut best = 0.0f32;
     for i in 0..6usize {

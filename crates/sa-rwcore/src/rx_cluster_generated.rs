@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `RxClusterDestroyData` (0x8054C0, RW): small, cdecl, `ret`; 17 instruction(s) matched.
-#[hook(addr = 0x8054C0, conv = cdecl, name = "RxClusterDestroyData", expect = "56 8B 74 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x8054C0, conv = cdecl, name = "RxClusterDestroyData", expect = "56 8B 74 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rx_cluster_destroy_data_8054c0(a0: u32) -> u32 {
     let v1 = u32::from(rd::<u8>(p(a0), 0));
     if ((v1 & 2) as u8) != (0 as u8) {
@@ -45,7 +45,7 @@ pub fn g_rx_cluster_destroy_data_8054c0(a0: u32) -> u32 {
 pub fn g_rx_cluster_unlock_8055c0() {}
 
 /// `RxClusterSetAttributes` (0x8056F0, RW): leaf, cdecl, `ret`; 9 instruction(s) matched.
-#[hook(addr = 0x8056F0, conv = cdecl, name = "RxClusterSetAttributes", expect = "8B 44 24 04 33 C9", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x8056F0, conv = cdecl, name = "RxClusterSetAttributes", expect = "8B 44 24 04 33 C9", route = "L2", hazards = "heap-writes")]
 pub fn g_rx_cluster_set_attributes_8056f0(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         return 0;

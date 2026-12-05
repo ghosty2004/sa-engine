@@ -54,7 +54,7 @@ fn temp_objects() -> GPtr<u16> {
 /// frame updated, added to the world, temporary objects +1. True.
 #[hook(addr = 0x6E4160, conv = thiscall, name = "WaterCreature_c::Init", this = "WaterCreature_c",
        expect = "64 A1 00 00 00 00",
-       unverified = "world4-2", route = "L2", hazards = "heap-writes,x87-transcendental",
+       unverified = "world4-2-r", route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "creates a CObject (object pool) and adds it to the world; FPATAN of the parent's forward vector; rand at_site 0x6E421A, 0x6E42FE/0x6E431D/0x6E433C/0x6E4359/0x6E4417 (parent) or 0x6E4442/0x6E4464; stores maxZ/minZ into its own argument slots; the SEH frame is not reproduced")]
 pub fn water_creature_init(this: GPtr<u8>, kind: i32, pos: GPtr<u8>, parent: GPtr<u8>, level: f32, depth: f32) -> u8 {
     if temp_objects().read() >= 0x96 {
@@ -224,7 +224,7 @@ use sa_core::field::ptr_of as buf;
 /// placement heading, and the follower's offset is the one Init stored (see there).
 #[hook(addr = 0x6E4670, conv = thiscall, name = "WaterCreature_c::Update", this = "WaterCreature_c",
        expect = "81 EC 94 00 00 00 55 56",
-       unverified = "world4-2", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "FPATAN/FSIN/FCOS of headings; rand at_site 0x6E475B/0x6E478D (follower), 0x6E4943/0x6E499E (leader); re-adds the object to the world (sector lists)")]
 pub fn water_creature_update(this: GPtr<u8>, ts: f32) {
     let info = GPtr::<u8>::from_addr(0x8D_3698).byte_add(rd::<u8>(this, 0xC) as isize * 0x2C);

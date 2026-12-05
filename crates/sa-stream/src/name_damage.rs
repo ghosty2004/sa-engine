@@ -14,7 +14,7 @@ use sa_core::field::rd8 as at;
 /// "_l0" is copied without that suffix (`*outDamage = 0`); any other name is copied whole
 /// (`*outDamage = 0`).
 #[hook(addr = 0x5370A0, conv = cdecl, name = "RwHelper::GetNameAndDamage", expect = "8B 44 24 04 56 8B F0 57",
-       unverified = "std6-stream-1", route = "L1-pure", hazards = "none", recs = "new-game")]
+       route = "L1-pure", hazards = "none", recs = "new-game")]
 pub fn get_name_and_damage(name: GPtr<u8>, out: GPtr<u8>, damage: GPtr<u8>) {
     let mut len = 0isize;
     while at(name, len) != 0 {

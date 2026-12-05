@@ -33,7 +33,7 @@ orig! {
 /// then the head block are re-added (`_rxHeapAddBlock(block, previous, heap)`), the first one's memory becoming the
 /// first free header (+8); a failing add returns FALSE at once. Dirty (+0x18) = 0; TRUE.
 #[hook(addr = 0x809EC0, conv = cdecl, name = "_rxHeapReset", expect = "53 8B 5C 24 08 56 57",
-       unverified = "std9-rw-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn rx_heap_reset(heap: GPtr<u8>) -> i32 {
     wr::<u32>(heap, 0x14, 0);
     let mut prev = GPtr::<u8>::NULL;
@@ -66,7 +66,7 @@ pub fn rx_heap_reset(heap: GPtr<u8>) -> i32 {
 /// Only the next free: `h` absorbs it (`h.size += next.size + 0x20`) and takes over its entry (pointer and size).
 /// Neither: a new entry (`_rxHeapGetEntry`) = `{h.size, h}`, `h.entry` = it (nothing when none is free).
 #[hook(addr = 0x8098B0, conv = cdecl, name = "RxHeapFree", expect = "8B 44 24 08 56 57 8D 70 E0",
-       unverified = "std9-rw-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn rx_heap_free(heap: GPtr<u8>, block: GPtr<u8>) {
     let h = block.byte_add(-0x20);
     let prev = p8(rd::<u32>(h, 0));
@@ -126,7 +126,7 @@ pub fn rx_heap_free(heap: GPtr<u8>, block: GPtr<u8>) {
 /// external (flags byte +0 bit 1), goes back to the global heap (`RxHeapFree`), and +0, +4, +0xC, +0x10, +0x14 are
 /// cleared. The flags word (+0) = 0.
 #[hook(addr = 0x80F070, conv = cdecl, name = "_rxPacketDestroy", expect = "53 55 8B 6C 24 0C 56 57",
-       unverified = "std9-rw-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "a zero cluster count wraps the 32-bit loop counter as the original does")]
 pub fn rx_packet_destroy(packet: GPtr<u8>) {
     wr::<u32>(p8(rd::<u32>(packet, 4)), 0x10, 1);

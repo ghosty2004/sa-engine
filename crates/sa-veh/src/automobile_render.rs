@@ -1086,7 +1086,7 @@ fn combine(this: GPtr<u8>, mi: GPtr<u8>, l100: &mut StackMatrix) {
 /// (+0x724, 0x2C each) is set on the water: surface 39, `pos = (s.xy + (e - s).xy * ratio, level)`
 /// (x through an f32 product, y not), normal (0, 0, 1).
 #[hook(addr = 0x6A45C0, conv = thiscall, name = "CAutomobile::DoHoverSuspensionRatios", expect = "83 EC 70 55 8B E9",
-       this = "CAutomobile", unverified = "frontier2-b21", route = "L2", hazards = "none")]
+       this = "CAutomobile", route = "L2", hazards = "none")]
 pub fn automobile_do_hover_suspension_ratios(this: GPtr<u8>) {
     use sa_math::fpu::{fcom_any, fcom_parity, f32_of};
     let k = f32::from_bits;
@@ -1158,7 +1158,7 @@ const K_RAND: usize = 0x85_8C7C;
 /// bytes order them; gta-reversed draws two independent fractions) with zero velocity and the prt mult (1, 1, 1,
 /// 0.35, 0.02, 0, 0.03), `AddParticle(.., 0, prt, -1.0, 1.2, 0.6, 0)`.
 #[hook(addr = 0x6DDF60, conv = thiscall, name = "CVehicle::AddWaterSplashParticles", this = "CVehicle",
-       expect = "81 EC C4 00 00 00 53", unverified = "frontier2-b25", route = "L2", hazards = "heap-writes",
+       expect = "81 EC C4 00 00 00 53", route = "L2", hazards = "heap-writes",
        note = "splash particles; consumes two rand() values per particle")]
 pub fn add_water_splash_particles(this: GPtr<u8>) {
     let tp = sa_world::world::common::entity_pos(this);

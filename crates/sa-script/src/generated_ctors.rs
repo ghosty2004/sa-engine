@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `thunk_FUN_0156f250` (0x463640, stub to .HOODLUM 0x156F250, SCRIPT): ctor, thiscall, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x463640, conv = thiscall, name = "thunk_FUN_0156f250", expect = "E9 0B BC 10 01", unverified = "gen2-script-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x463640, conv = thiscall, name = "thunk_FUN_0156f250", expect = "E9 0B BC 10 01", route = "L2", hazards = "heap-writes")]
 pub fn g_thunk_fun_0156f250_463640(this: u32) -> u32 {
     c_61a390_t0(this);
     wr::<u32>(p(this), 0, 0x85_9D20);

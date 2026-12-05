@@ -29,7 +29,7 @@ fn small(e: GPtr<u8>, off: isize) -> bool {
 /// smaller, unsigned) among those whose front and side vectors both have a squared length below 0.25; with none of
 /// those either, nothing. The entry takes the arguments and `CTimer::m_snTimeInMilliseconds` as its creation time.
 #[hook(addr = 0x706F60, conv = cdecl, name = "CShadows::AddPermanentShadow", expect = "56 57 33 FF B8 9A AC C4 00",
-       unverified = "pedhit-1", route = "L2", hazards = "none", recs = "driving")]
+       route = "L2", hazards = "none", recs = "driving")]
 pub fn shadows_add_permanent_shadow(
     ty: u32,
     tex: u32,

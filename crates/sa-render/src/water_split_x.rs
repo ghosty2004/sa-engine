@@ -56,7 +56,7 @@ fn rect(x1: i32, x2: i32, y1: i32, y2: i32, a: RenPar, b: RenPar, c: RenPar, d: 
 /// C, xs, ys, B)`.
 #[hook(addr = 0x6ECF00, conv = cdecl, name = "CWaterLevel::SplitWaterTriangleAlongXLine",
        expect = "83 EC 54 90 90 E9 96 7D D1 FF",
-       unverified = "samp2-water-1", route = "L3-only", hazards = "uninit-locals",
+       route = "L3-only", hazards = "uninit-locals",
        recs = "boat",
        note = "entry jmps to the protection chunk 0x404CA0; the reader 0x402019 reads the jmp rel32 at 0x6ECF06, past the 5 patched bytes")]
 #[allow(clippy::too_many_arguments)]

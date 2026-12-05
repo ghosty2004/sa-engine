@@ -34,7 +34,7 @@ fn weapon_cheat(request: &[i32], give: &[(u32, u32)], deletable: &[i32]) {
 
 /// `CCheat::WeaponCheat1()` (0x4385B0): weapon types 1, 5, 0x12, 0x16, 0x19, 0x1C, 0x1E, 0x21, 0x23, 0x29.
 #[hook(addr = 0x4385B0, conv = cdecl, name = "CCheat::WeaponCheat1", expect = "6A 02 68 4B 01 00 00",
-       unverified = "frontier2-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn weapon_cheat1() {
     weapon_cheat(
         &[0x14B, 0x150, 0x158, 0x15A, 0x15D, 0x160, 0x163, 0x165, 0x167, 0x16D],
@@ -46,7 +46,7 @@ pub fn weapon_cheat1() {
 /// `CCheat::WeaponCheat2()` (0x438890): weapon types 4, 0x10, 0x18, 0x1A, 0x20, 0x1F (M4), 0x22 (sniper rifle), 0x25,
 /// 0x2A.
 #[hook(addr = 0x438890, conv = cdecl, name = "CCheat::WeaponCheat2", expect = "6A 02 68 4F 01 00 00",
-       unverified = "frontier2-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn weapon_cheat2() {
     let models = [0x14F, 0x156, 0x15C, 0x15E, 0x174, 0x164, 0x166, 0x169, 0x16E];
     weapon_cheat(
@@ -58,7 +58,7 @@ pub fn weapon_cheat2() {
 
 /// `CCheat::WeaponCheat3()` (0x438B30): weapon types 9, 0x27, 0x17, 0x1B, 0x1D, 0x1F, 0x24.
 #[hook(addr = 0x438B30, conv = cdecl, name = "CCheat::WeaponCheat3", expect = "6A 02 68 55 01 00 00",
-       unverified = "frontier2-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn weapon_cheat3() {
     let models = [0x155, 0x15B, 0x15F, 0x161, 0x164, 0x168, 0x16B, 0x16C];
     weapon_cheat(

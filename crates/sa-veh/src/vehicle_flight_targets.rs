@@ -34,7 +34,7 @@ fn ne(a: f32, c: f32) -> bool {
 /// (+0x8A8 == 0) gets `atan(forward) + pi`, reduced by 2pi while above 2pi.
 #[hook(addr = 0x6A2390, conv = thiscall, name = "CAutomobile::TellHeliToGoToCoors", this = "CAutomobile",
        expect = "8B 44 24 04 8B 54 24 0C",
-       unverified = "veh3-1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn tell_heli_to_go_to_coors(this: GPtr<u8>, tx: u32, ty: u32, tz: u32, alt_min: u32, alt_max: u32) {
     let heading_set = ne(rd::<f32>(this, 0x8A8), 0.0);
     set_target(this, tx, ty, tz, alt_min);
@@ -67,7 +67,7 @@ pub fn tell_heli_to_go_to_coors(this: GPtr<u8>, tx: u32, ty: u32, tz: u32, alt_m
 /// the 5th; a plane without a heading (+0x8A8 == 0) gets `atan(forward)`; engine flag +0x428 bit 4.
 #[hook(addr = 0x6A2470, conv = thiscall, name = "CAutomobile::TellPlaneToGoToCoors", this = "CAutomobile",
        expect = "8B 44 24 04 D9 44 24 14",
-       unverified = "veh3-1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn tell_plane_to_go_to_coors(this: GPtr<u8>, tx: u32, ty: u32, tz: u32, alt: u32, height: u32) {
     let low = x(f32::from_bits(height)).fcom(x(f32::from_bits(tz))).test_any(0x41);
     set_target(this, tx, ty, tz, alt);
@@ -94,7 +94,7 @@ fn within_800(p: GPtr<u8>, cx: f32, cy: f32) -> bool {
 /// placeable position) is within 800 units (2D) of (1522, -1237) or (-1836, 659), the airports.
 #[hook(addr = 0x6CCBB0, conv = cdecl, name = "CPlane::AreWeInNoBigPlaneZone",
        expect = "A1 3C F0 B6 00",
-       unverified = "veh3-1", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn are_we_in_no_big_plane_zone() -> u8 {
     let m = g::<GPtr<u8>>(0xB6_F03C).read();
     let p = if m.is_null() { GPtr::from_addr(0xB6_F02C) } else { m.byte_add(0x30) };
@@ -107,7 +107,7 @@ pub fn are_we_in_no_big_plane_zone() -> u8 {
 /// shot (+0x4D4) the ammo/heat byte +0x4AB is reset to 20.
 #[hook(addr = 0x73F400, conv = thiscall, name = "CVehicle::DoFixedMachineGuns", this = "CVehicle",
        expect = "0F B6 05 81 F0 B6 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "FireFixedMachineGuns fires bullets (projectiles, effects)")]
 pub fn do_fixed_machine_guns(this: GPtr<u8>) {
     let cam = usize::from(g::<u8>(0xB6_F081).read());

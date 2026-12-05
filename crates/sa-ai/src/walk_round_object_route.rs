@@ -22,7 +22,7 @@ use sa_world::world::common::entity_pos as pos_of;
 /// Then the object's bounding-box planes at the ped's z and the ped's hit side `s`; returns the signed distance
 /// `((n.z * p.z + n.y * p.y) + n.x * p.x) + d` of the ped position to plane `s` (x87).
 #[hook(addr = 0x6551D0, conv = thiscall, name = "(missed by ghidra: cat7-call)", expect = "83 EC 44 A1 B0 22 8D 00",
-       unverified = "std12-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn walk_round_object_compute_route(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
     let saved = g::<u32>(ROUTE_EXPAND).read();
     g::<u32>(ROUTE_EXPAND).write(0x3F33_3333);

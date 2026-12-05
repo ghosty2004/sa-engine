@@ -142,7 +142,7 @@ fn update_ped_rw(t: GPtr<u8>) {
 /// - front from alpha / beta; the line-of-sight checks set the near clip ([`near_clip`]); `GetVectorsReadyForRW`;
 ///   the camera target's rotations = `atan2(-front.x, front.y)`.
 #[hook(addr = 0x5105C0, conv = thiscall, name = "CCam::Process_M16_1stPerson", expect = "83 EC 4C 56 8B F1", this = "CCam",
-       unverified = "frontier2-4", route = "L3-only", hazards = "x87-transcendental",
+       route = "L3-only", hazards = "x87-transcendental",
        note = "fsin / fcos / fpatan / _CIasin / _CIpow on the sa-math models; the frame lives in a Rust array")]
 pub fn process_m16_1st_person(this: GPtr<u8>, target: GPtr<u8>, _o: u32, _sv: u32, _svw: u32) {
     let mut fr = [0u32; 0x24];

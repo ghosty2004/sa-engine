@@ -34,7 +34,7 @@ const MI_TRAINCROSSING1: usize = 0x8C_D6B8;
 /// `UpdateRwFrame`.
 #[hook(addr = 0x5A0B50, conv = thiscall, name = "CObject::ProcessTrainCrossingBehaviour", this = "CObject",
        expect = "8B 15 4C CB B7 00",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "_CIacos modelled (FPATAN at 53 bits, ledger MATH-2); path link flags for the crossing model")]
 pub fn object_process_train_crossing_behaviour(this: GPtr<u8>) {
     let fc = g::<u32>(0xB7_CB4C).read();

@@ -34,7 +34,7 @@ fn in_range(v: f32, mn: f32, mx: f32) -> bool {
 /// impounding garage, it leaves the interesting list and the world and is deleted.
 #[hook(addr = 0x566610, conv = cdecl, name = "CWorld::ClearCarsFromArea",
        expect = "83 EC 1C 53 55 57",
-       unverified = "world6-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn clear_cars_from_area(x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) {
     let pool = GPtr::<GPtr<u8>>::from_addr(0xB7_4494).read();
     let size = rd::<i32>(pool, 8);

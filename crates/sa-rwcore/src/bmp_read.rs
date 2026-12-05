@@ -94,7 +94,7 @@ fn read_into(s: GPtr<u8>, buf: &mut [u8; LOCAL], off: usize, len: u32) -> u32 {
 /// `_rtBMPDecodeRow`. Every failure closes the stream and returns NULL (after destroying the image
 /// where the original does).
 #[hook(addr = 0x7CDF60, conv = cdecl, name = "RtBMPImageRead", expect = "81 EC 54 04 00 00",
-       unverified = "std6-rw-1", route = "L2", hazards = "heap-writes", recs = "new-game",
+       route = "L2", hazards = "heap-writes", recs = "new-game",
        note = "only caller on the boot path: CPlayerSkin::GetSkinTexture (the player skin BMP)")]
 pub fn rt_bmp_image_read(name: GPtr<u8>) -> GPtr<u8> {
     let s = stream_open(2, 1, name);
@@ -285,7 +285,7 @@ pub fn rt_bmp_image_read(name: GPtr<u8>) -> GPtr<u8> {
 /// as is with it); 32 into 32 (first three bytes copied, alpha 0xFF). Anything else raises
 /// 0x80000008 and returns 0; otherwise 1.
 #[hook(addr = 0x7CE5D0, conv = cdecl, name = "FUN_007ce5d0", expect = "8B 54 24 04 83 EC 08",
-       unverified = "std6-rw-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn bmp_decode_row(img: GPtr<u8>, y: i32, src: GPtr<u8>, bpp: i32, rle: i32) -> u32 {
     let pal = p8(rd::<u32>(img, 0x18));
     let w = rd::<u32>(img, 4);

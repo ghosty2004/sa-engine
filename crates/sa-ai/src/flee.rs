@@ -347,7 +347,7 @@ pub(crate) fn broadcast_seen_panicked_ped(ped: GPtr<u8>) {
 ///   [0x86FC94])`;
 /// - 0x516 and anything else: null (also when the pool is full).
 #[hook(addr = 0x65D2E0, conv = thiscall, name = "CTaskComplexFleeAnyMeans::CreateSubTask", expect = "90 E9 4D 50 DA FF",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
     let new_task = |size: u32| task_new(size);
     match ty {
@@ -417,7 +417,7 @@ fn flee_vehicle_damage_event(to: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>) {
 /// go-to-point-shooting (0x385); otherwise the vehicle must pass its vtable +0xE4 (false) test and the task is steal
 /// car (0x2BE). The new sub-task when the current one aborts, else the current one.
 #[hook(addr = 0x65D780, conv = thiscall, name = "CTaskComplexFleeAnyMeans::ControlSubTask", expect = "6A FF 68 80 42 84 00",
-       unverified = "frontier2-9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn flee_any_means_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = || rd::<GPtr<u8>>(this, 8);
     if rd::<u32>(this, 0xC) == 0 {
@@ -489,7 +489,7 @@ pub fn flee_any_means_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
 ///   `CreateFirstSubTask`;
 /// - 0x390 wander, 0x3A0 flee shooting: `CreateSubTask(0x516)` (finished); anything else null.
 #[hook(addr = 0x65D540, conv = thiscall, name = "CTaskComplexFleeAnyMeans::CreateNextSubTask", expect = "56 8B F1 8B 4E 08",
-       unverified = "frontier2-9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn flee_any_means_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let in_vehicle = || rd::<u32>(ped, 0x46C) & 0x100 != 0 && rd::<u32>(ped, 0x58C) != 0;
     match v_get_task_type(rd::<GPtr<u8>>(this, 8)) {
@@ -535,7 +535,7 @@ fn flee_gun_timer_out(this: GPtr<u8>) -> bool {
 /// (+0x10) was a burst, restarts the timer with the recover time (+0x44) and ends the burst (command 6). Then
 /// `CTaskComplexSmartFleeEntity::ControlSubTask`.
 #[hook(addr = 0x65CA90, conv = thiscall, name = "CTaskComplexFleeShooting::ControlSubTask", expect = "64 A1 00 00 00 00 6A FF 68 EB 40 84 00",
-       unverified = "frontier2-9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn flee_shooting_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let tm = rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
     let attack = tm_get_task_secondary(tm, 0);

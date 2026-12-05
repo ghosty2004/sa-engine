@@ -23,7 +23,7 @@ orig! {
 /// linked exit (+0x38) or of this entry (+0x36), and the interior is populated at `pos`.
 #[hook(addr = 0x43E8B0, conv = thiscall, name = "CEntryExit::GenerateAmbientPeds", this = "CEntryExit",
        expect = "A1 14 29 B7 00",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn generate_ambient_peds(this: GPtr<u8>, pos: GPtr<u8>) {
     let curr_area = g::<i32>(0xB7_2914).read();
     g::<u8>(0xC0_FCB6).write(0);

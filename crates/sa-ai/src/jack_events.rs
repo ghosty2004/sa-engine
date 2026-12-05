@@ -18,7 +18,7 @@ use sa_world::bindings::entity_register_reference;
 /// (+4 = 0, +8 = 0, +0xC = 1, +0xE = 200, +0x10 = -1), +0x18 vehicle, +0x14 ped, +0x1C door; both registered as
 /// references without a NULL check (as the original).
 #[hook(addr = 0x4AEAC0, conv = thiscall, name = "FUN_004aeac0", expect = "6A FF 68 C8 9C 83 00",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn event_ped_entered_my_vehicle_ctor(this: GPtr<u8>, ped: GPtr<u8>, veh: GPtr<u8>, door: u32) -> GPtr<u8> {
     wr::<u32>(this, 4, 0);
     wr::<u8>(this, 8, 0);
@@ -38,7 +38,7 @@ pub fn event_ped_entered_my_vehicle_ctor(this: GPtr<u8>, ped: GPtr<u8>, veh: GPt
 /// 0x85AFE8, `CleanUpOldReference` of the ped (+0x14) and the vehicle (+0x18) when set, then the `CEvent` vtable
 /// 0x85AB38 (its destructor inlined).
 #[hook(addr = 0x4AEB90, conv = thiscall, name = "FUN_004aeb90", expect = "6A FF 68 E8 9C 83 00",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn event_ped_entered_my_vehicle_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85AFE8);
     for off in [0x14, 0x18] {
@@ -64,7 +64,7 @@ fn one_ref_event_dtor(this: GPtr<u8>, vt: u32) {
 /// `CEventSeenPanickedPed::~CEventSeenPanickedPed()` (0x4B2130, catalogue `FUN_004b2130`; entry `push -1; jmp` into
 /// the protection fragment 0x40A0CB, SEH frame): [`one_ref_event_dtor`] with vtable 0x85B778 (the ped at +0x14).
 #[hook(addr = 0x4B2130, conv = thiscall, name = "FUN_004b2130", expect = "6A FF E9 94 7F F5 FF",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack",
+       route = "L2", hazards = "heap-writes", recs = "carjack",
        note = "entry `push -1; jmp` into the protection fragment 0x40A0CB")]
 pub fn event_seen_panicked_ped_dtor(this: GPtr<u8>) {
     one_ref_event_dtor(this, 0x85B778);

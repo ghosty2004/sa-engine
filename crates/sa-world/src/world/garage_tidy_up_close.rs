@@ -27,7 +27,7 @@ const VEHICLE_POOL: usize = 0xB74494;
 /// garage's +0x4D is 0, or when one of its collision spheres (centre through the vehicle's matrix) is not inside
 /// (`IsPointInsideGarage(centre, radius)`; a model without spheres keeps the vehicle).
 #[hook(addr = 0x449D10, conv = thiscall, name = "CGarage::TidyUpGarageClose", this = "CGarage",
-       expect = "83 EC 24 53 55", unverified = "writerq-misc-1", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 24 53 55", route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "deletes vehicles (pool / heap)")]
 pub fn garage_tidy_up_close(this: GPtr<u8>) {
     let pool = g::<GPtr<u8>>(VEHICLE_POOL).read();

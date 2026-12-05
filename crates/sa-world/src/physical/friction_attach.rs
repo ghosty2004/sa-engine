@@ -166,7 +166,7 @@ fn alt_slow(this: Ent, limit: f32) -> bool {
 /// += dm*1.2`; vehicles then scale `f` by 0.8. `turnSpeed += CrossProduct(r - Multiply3x3(matrix,
 /// com), f) / turnMass` (com not zeroed here). Report impact `damage/m` with impact2, true.
 #[hook(addr = 0x544d50, conv = thiscall, name = "CPhysical::ApplyCollisionAlt", expect = "83 EC 68 53 8B 5C 24 74",
-       this = "CPhysical", unverified = "mvpf-phys-1", route = "L2", hazards = "stack-residue",
+       this = "CPhysical", route = "L2", hazards = "stack-residue",
        recs = "grove-walk,driving",
        note = "writes 0 and then timeStep*0.008 (limit) into its own cp argument slot and s into its entity argument slot")]
 pub fn apply_collision_alt(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>, out_move: Ent, out_turn: Ent) -> u8 {
@@ -497,7 +497,7 @@ fn pae_load_tests(f: &mut Fpu, at: Ent) -> PaeNext {
 /// to ±G_8CD7E0) adds `diff * G_8CD7DC * mass` to turnSpeed.z. Without it: `move =
 /// attached.GetSpeed(pos - itsPos)`, `turn = attached.turn`. Destroys B, C, A.
 #[hook(addr = 0x546ff0, conv = thiscall, name = "CPhysical::PositionAttachedEntity", expect = "90 E9 E2 F7 EB FF",
-       this = "CPhysical", unverified = "mvpf-phys-1", route = "L2", hazards = "x87-transcendental,entry-protection-read",
+       this = "CPhysical", route = "L2", hazards = "x87-transcendental,entry-protection-read",
        recs = "grove-walk,driving",
        note = "fpatan/fsqrt through sa_math::x87; the RwMatrix local's pad words stay unwritten as in the original")]
 pub fn position_attached_entity(this: Ent) {

@@ -44,7 +44,7 @@ orig! {
 /// `next_scanline` (+0xD0) < height and each write takes one line; `jpeg_finish_compress`,
 /// `jpeg_destroy_compress`, `RwImageDestroy(image)`.
 #[hook(addr = 0x5D0470, conv = cdecl, name = "JPegPlugin::JPegCompressScreen", expect = "81 EC F0 01 00 00",
-       unverified = "frontier2-c21", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn jpeg_compress_screen(cam: GPtr<u8>, dst: GPtr<u8>) {
     let img = rs_grab_screen(cam);
     let mut err = [0u32; 0x84 / 4 + 32];
@@ -81,7 +81,7 @@ pub fn jpeg_compress_screen(cam: GPtr<u8>, dst: GPtr<u8>) {
 /// on the stack whose callbacks are the plugin's init / empty / term destination (0x5D03E0 / 0x5D0400 /
 /// 0x5D0440; the buffer fields are set by the init callback), then `CFileMgr::CloseFile`.
 #[hook(addr = 0x5D0820, conv = cdecl, name = "JPegPlugin::JPegCompressScreenToFile", expect = "8B 44 24 08 83 EC 14",
-       unverified = "frontier2-c21", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the destination manager's two buffer fields start as stack residue until libjpeg calls init_destination")]
 pub fn jpeg_compress_screen_to_file(cam: GPtr<u8>, path: GPtr<u8>) {
     let f = open_file(path, g(0x86_0ADC));
@@ -98,7 +98,7 @@ pub fn jpeg_compress_screen_to_file(cam: GPtr<u8>, path: GPtr<u8>) {
 /// 0x32000 bytes) written with `CFileMgr::Write` to `JPegPlugin`'s file, the manager (`cinfo` +0x18) reset to the
 /// buffer's start and size; returns TRUE (AL = 1).
 #[hook(addr = 0x5D0400, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "A1 74 0B BD 00 68 00 20 03 00",
-       unverified = "pure1f-1", route = "L2", hazards = "heap-writes", note = "writes the JPEG file")]
+       route = "L2", hazards = "heap-writes", note = "writes the JPEG file")]
 pub fn jpeg_empty_output_buffer(cinfo: GPtr<u8>) -> u8 {
     file_write(g::<GPtr<u8>>(FILE).read(), GPtr::from_addr(BUFFER), BUFFER_SIZE);
     let dst = GPtr::<u8>::from_addr(rd::<u32>(cinfo, 0x18) as usize);

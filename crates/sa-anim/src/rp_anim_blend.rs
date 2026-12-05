@@ -120,7 +120,7 @@ pub fn rp_anim_blend_frame_get_name(frame: GPtr<u8>) -> u32 {
 
 /// `RpAnimBlend::RpAnimBlendFrameSetName(frame, name)` (0x4D5F00). Returns the frame.
 #[hook(addr = 0x4D5F00, conv = cdecl, name = "RpAnimBlend::RpAnimBlendFrameSetName", expect = "8B 44 24 08 56 8B 74 24 08",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_anim_blend_frame_set_name(frame: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
     set_frame_node_name_call(frame, name);
     frame
@@ -129,7 +129,7 @@ pub fn rp_anim_blend_frame_set_name(frame: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8>
 /// `NodeNamePlugin::SetFrameNodeName(frame, name)` (0x72FB00): with a positive plugin offset, 23 bytes
 /// `strncpy`d and the 24th cleared.
 #[hook(addr = 0x72FB00, conv = cdecl, name = "NodeNamePlugin::SetFrameNodeName", expect = "A1 5C 7C C8 00 85 C0",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn set_frame_node_name(frame: GPtr<u8>, name: GPtr<u8>) {
     let off = g::<i32>(NODE_NAME_OFFSET).read();
     if off > 0 {
@@ -142,7 +142,7 @@ pub fn set_frame_node_name(frame: GPtr<u8>, name: GPtr<u8>) {
 /// `CAnimBlendClumpData` scalar deleting destructor (0x4D5F20, thiscall): destructor, `operator
 /// delete` with flag 1. Returns `this`.
 #[hook(addr = 0x4D5F20, conv = thiscall, name = "CAnimBlendClumpData", expect = "56 8B F1 E8 D8 91 FF FF",
-       unverified = "std6-anim-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn clump_data_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     clump_data_dtor(this);
     if flags & 1 != 0 {
@@ -165,7 +165,7 @@ pub fn rp_anim_blend_allocate_data(clump: GPtr<u8>) {
 /// frame's quaternion (x, y, z, w) and its translation (+0x10), flags 3. The x87 order is kept: the
 /// squares and cross products are stored as floats, `w*y` and `w*z` stay on the stack.
 #[hook(addr = 0x4D5FA0, conv = cdecl, name = "RpAnimBlend::RtAnimBlendKeyFrameApply", expect = "83 EC 28 8B 4C 24 30",
-       unverified = "std6-anim-1", route = "L2", hazards = "none", recs = "new-game")]
+       unverified = "std6-anim-1-r", route = "L2", hazards = "none", recs = "new-game")]
 pub fn rt_anim_blend_key_frame_apply(m: GPtr<u8>, frame: GPtr<u8>) {
     let q = |o: isize| X87::from_f32(rd::<f32>(frame, o));
     let (x, y, z, w) = (q(0), q(4), q(8), q(0xC));
@@ -259,7 +259,7 @@ pub fn rp_anim_blend_create_animation_for_hierarchy(h: GPtr<u8>) -> GPtr<u8> {
 /// Bone-name frame search (0x4D6240, `ForAllFrames` callback): the frame whose bone tag's name
 /// `_stricmp`-matches `name` is stored in the found-frame global.
 #[hook(addr = 0x4D6240, conv = cdecl, name = "ForAllFramesF", expect = "56 8B 74 24 08 8B 46 14 50",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn find_frame_by_bone_name_cb(f: GPtr<u8>, name: GPtr<u8>) {
     let bn = GPtr::from_addr(convert_bone_tag_2_bone_name(rd::<i32>(f, 0x14)) as usize);
     if !bn.is_null() && crt_stricmp(name, bn) == 0 {
@@ -269,7 +269,7 @@ pub fn find_frame_by_bone_name_cb(f: GPtr<u8>, name: GPtr<u8>) {
 
 /// Node-name frame search (0x4D6270, `ForAllFrames` callback).
 #[hook(addr = 0x4D6270, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "56 8B 74 24 08 8B 46 10 50",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn find_frame_by_node_name_cb(f: GPtr<u8>, name: GPtr<u8>) {
     let nn = get_frame_node_name(p8(rd::<u32>(f, 0x10)));
     if crt_stricmp(name, nn) == 0 {
@@ -280,7 +280,7 @@ pub fn find_frame_by_node_name_cb(f: GPtr<u8>, name: GPtr<u8>) {
 /// `RpAnimBlend::RpAnimBlendClumpFindFrame(clump, name)` (0x4D62A0): by bone name for a skinned clump,
 /// else by node name; NULL when none.
 #[hook(addr = 0x4D62A0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpFindFrame", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 56",
-       unverified = "std6-anim-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rp_anim_blend_clump_find_frame(clump: GPtr<u8>, name: GPtr<u8>) -> u32 {
     let d = clump_data(clump);
     g::<u32>(FOUND_FRAME).write(0);
@@ -291,7 +291,7 @@ pub fn rp_anim_blend_clump_find_frame(clump: GPtr<u8>, name: GPtr<u8>) -> u32 {
 
 /// `RpAnimBlend::RpAnimBlendClumpFindFrameFromHashKey(clump, key)` (0x4D6370).
 #[hook(addr = 0x4D6370, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpFindFrameFromHashKey", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 56",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_anim_blend_clump_find_frame_from_hash_key(clump: GPtr<u8>, key: u32) -> u32 {
     let d = clump_data(clump);
     g::<u32>(FOUND_FRAME).write(0);
@@ -302,7 +302,7 @@ pub fn rp_anim_blend_clump_find_frame_from_hash_key(clump: GPtr<u8>, key: u32) -
 
 /// Bone-id frame search (0x4D63E0, `ForAllFrames` callback).
 #[hook(addr = 0x4D63E0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 8B 4C 24 08 3B 48 14",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn find_bone_cb(f: GPtr<u8>, id: i32) {
     if id == rd::<i32>(f, 0x14) {
         g::<u32>(FOUND_FRAME).write(a32(f));
@@ -311,7 +311,7 @@ pub fn find_bone_cb(f: GPtr<u8>, id: i32) {
 
 /// `RpAnimBlend::RpAnimBlendClumpFindBone(clump, boneId)` (0x4D6400).
 #[hook(addr = 0x4D6400, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpFindBone", expect = "8B 44 24 08 8B 15 78 F8 B5 00",
-       unverified = "std6-anim-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rp_anim_blend_clump_find_bone(clump: GPtr<u8>, id: i32) -> u32 {
     let d = clump_data(clump);
     g::<u32>(FOUND_FRAME).write(0);
@@ -322,7 +322,7 @@ pub fn rp_anim_blend_clump_find_bone(clump: GPtr<u8>, id: i32) -> u32 {
 /// Frame-array fill for a non-skinned clump (0x4D6430, `ForAllFrames` callback): `array[hierarchy id
 /// of the frame's RwFrame] = frame`.
 #[hook(addr = 0x4D6430, conv = cdecl, name = "ForAllFramesF", expect = "56 8B 74 24 08 8B 46 10 50 E8",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fill_frame_array_cb(f: GPtr<u8>, array: GPtr<u32>) {
     let i = get_frame_hierarchy_id(p8(rd::<u32>(f, 0x10)));
     array.byte_add(i as isize * 4).write(a32(f));
@@ -348,7 +348,7 @@ pub fn rp_anim_blend_clump_fill_frame_array(clump: GPtr<u8>, array: GPtr<u32>) {
 
 /// Frame-flags reset (0x4D6500, `ForAllFrames` callback): flags = 0.
 #[hook(addr = 0x4D6500, conv = cdecl, name = "ForAllFramesF", expect = "8B 44 24 04 C6 00 00 C3",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn clear_frame_flags_cb(f: GPtr<u8>, _data: u32) {
     wr::<u8>(f, 0, 0);
 }
@@ -357,7 +357,7 @@ pub fn clear_frame_flags_cb(f: GPtr<u8>, _data: u32) {
 /// of the inverted skin-to-bone matrix i transformed by the parent bone's skin-to-bone matrix, the
 /// parent tracked through the hierarchy's push (2) / pop (1) node flags.
 #[hook(addr = 0x735360, conv = cdecl, name = "SkinGetBonePositionsToTable", expect = "81 EC 5C 01 00 00 55 56",
-       unverified = "std6-anim-1", route = "L2", hazards = "none", recs = "new-game")]
+       unverified = "std6-anim-1-r", route = "L2", hazards = "none", recs = "new-game")]
 pub fn skin_get_bone_positions_to_table(clump: GPtr<u8>, table: GPtr<u8>) {
     if table.is_null() {
         return;
@@ -436,7 +436,7 @@ fn clump_init_skinned(clump: GPtr<u8>) {
 
 /// Frame counter (0x4D6610, `RwFrameForAllChildren` callback): `(*count)++`, then the children.
 #[hook(addr = 0x4D6610, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 08 56",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn count_frames_cb(frame: GPtr<u8>, count: GPtr<i32>) -> GPtr<u8> {
     count.write(count.read() + 1);
     frame_for_all_children(frame, 0x4D6610, GPtr::<u8>::addr(GPtr::from_addr((count.addr() as u32) as usize)) as u32);
@@ -446,7 +446,7 @@ pub fn count_frames_cb(frame: GPtr<u8>, count: GPtr<i32>) -> GPtr<u8> {
 /// Non-skinned frame init (0x4D6640, `ForAllFrames` callback): flags 0, position = the RwFrame's
 /// modelling position (+0x40), id -1.
 #[hook(addr = 0x4D6640, conv = cdecl, name = "ForAllFramesF", expect = "8B 44 24 04 8B 48 10 83 C1 40",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn init_frame_not_skinned_cb(f: GPtr<u8>, _data: u32) {
     let rf = p8(rd::<u32>(f, 0x10)).byte_add(0x40);
     wr::<u8>(f, 0, 0);
@@ -459,7 +459,7 @@ pub fn init_frame_not_skinned_cb(f: GPtr<u8>, _data: u32) {
 /// Frame binder (0x4D6670, `RwFrameForAllChildren` callback): `(*cursor)->frame = frame`, the cursor
 /// advances one frame data, then the children.
 #[hook(addr = 0x4D6670, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 08 56 8B 74 24 08",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn bind_frames_cb(frame: GPtr<u8>, cursor: GPtr<u32>) -> GPtr<u8> {
     wr::<u32>(p8(cursor.read()), 0x10, a32(frame));
     cursor.write(cursor.read() + 0x18);
@@ -508,7 +508,7 @@ pub fn rp_anim_blend_clump_is_initialized(clump: GPtr<u8>) -> u32 {
 /// (0x4D6790): linked at the head, started at `startTime`, flags or-ed in, blend amount set. Returns the
 /// association.
 #[hook(addr = 0x4D6790, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpAddAssociation", expect = "8B 0D 78 F8 B5 00 8B 44 24 04",
-       unverified = "std6-anim-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn rp_anim_blend_clump_add_association(clump: GPtr<u8>, assoc: GPtr<u8>, flags: u32, start: f32, blend: f32) -> GPtr<u8> {
     let d = clump_data(clump);
     let link = assoc.byte_add(4);
@@ -528,7 +528,7 @@ pub fn rp_anim_blend_clump_add_association(clump: GPtr<u8>, assoc: GPtr<u8>, fla
 /// `RpAnimBlend::RpAnimBlendClumpSetBlendDeltas(clump, mask, delta)` (0x4D67E0): every association
 /// (with any `mask` flag, or all for 0) gets the blend delta.
 #[hook(addr = 0x4D67E0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpSetBlendDeltas", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 04 01 8B 00",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_anim_blend_clump_set_blend_deltas(clump: GPtr<u8>, mask: u32, delta: f32) {
     let mut l = first_link(clump);
     while !l.is_null() {
@@ -542,7 +542,7 @@ pub fn rp_anim_blend_clump_set_blend_deltas(clump: GPtr<u8>, mask: u32, delta: f
 /// `RpAnimBlend::RpAnimBlendClumpRemoveAssociations(clump, mask)` (0x4D6820): every association (with
 /// any `mask` flag, or all for 0) is deleted (virtual destructor, flag 1).
 #[hook(addr = 0x4D6820, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpRemoveAssociations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 04 01 8B 00 85 C0 74 30",
-       unverified = "std6-anim-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_anim_blend_clump_remove_associations(clump: GPtr<u8>, mask: u32) {
     let mut l = first_link(clump);
     while !l.is_null() {
@@ -557,7 +557,7 @@ pub fn rp_anim_blend_clump_remove_associations(clump: GPtr<u8>, mask: u32) {
 
 /// `RpAnimBlend::RpAnimBlendClumpGetAssociation(clump, name)` (0x4D6870): by the hierarchy name hash.
 #[hook(addr = 0x4D6870, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetAssociation-AnimName", expect = "8B 54 24 08 8B 44 24 04",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_anim_blend_clump_get_association_name(clump: GPtr<u8>, name: GPtr<u8>) -> u32 {
     let d = clump_data(clump);
     let key = get_uppercase_key(name);
@@ -573,7 +573,7 @@ pub fn rp_anim_blend_clump_get_association_name(clump: GPtr<u8>, name: GPtr<u8>)
 
 /// `RpAnimBlend::RpAnimBlendClumpGetAssociation(clump, animId)` (0x4D68B0).
 #[hook(addr = 0x4D68B0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetAssociation-AnimId", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 04 01 8B 00 85 C0 74 12",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_get_association_id(clump: GPtr<u8>, id: i32) -> u32 {
     let mut l = first_link(clump);
     while !l.is_null() {
@@ -587,7 +587,7 @@ pub fn rp_anim_blend_clump_get_association_id(clump: GPtr<u8>, id: i32) -> u32 {
 
 /// `RpAnimBlend::RpAnimBlendClumpGetAssociation(clump, unused, hierarchy)` (0x4D68E0).
 #[hook(addr = 0x4D68E0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetAssociation-Hier", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 04 01 8B 00 85 C0 74 0F",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_get_association_hier(clump: GPtr<u8>, _b: u32, h: u32) -> u32 {
     let mut l = first_link(clump);
     while !l.is_null() {
@@ -604,7 +604,7 @@ pub fn rp_anim_blend_clump_get_association_hier(clump: GPtr<u8>, _b: u32, h: u32
 /// 0) and the runner-up (the previous best, or one whose blend is above the runner-up's); the
 /// runner-up and its blend are stored when asked for.
 #[hook(addr = 0x4D6910, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetMainAssociation", expect = "51 8B 0D 78 F8 B5 00",
-       unverified = "std6-anim-1", route = "L2", hazards = "none", recs = "new-game")]
+       unverified = "std6-anim-1-r", route = "L2", hazards = "none", recs = "new-game")]
 pub fn rp_anim_blend_clump_get_main_association(clump: GPtr<u8>, out_second: GPtr<u32>, out_blend: GPtr<f32>) -> u32 {
     let mut l = first_link(clump);
     let (mut main, mut second) = (0u32, 0u32);
@@ -636,7 +636,7 @@ pub fn rp_anim_blend_clump_get_main_association(clump: GPtr<u8>, out_second: GPt
 /// `RpAnimBlend::RpAnimBlendClumpGetMainPartialAssociation(clump)` (0x4D69A0): the partial
 /// association with the highest blend (strictly above the best so far, from 0).
 #[hook(addr = 0x4D69A0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetMainPartialAssociation", expect = "8B 0D 78 F8 B5 00 D9 05 50 8B 85 00",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_anim_blend_clump_get_main_partial_association(clump: GPtr<u8>) -> u32 {
     let mut l = first_link(clump);
     let mut best = 0.0f32;
@@ -674,7 +674,7 @@ fn nth(clump: GPtr<u8>, n: i32, partial: bool) -> u32 {
 /// `RpAnimBlend::RpAnimBlendClumpGetMainPartialAssociation_N(clump, n)` (0x4D69F0): the n-th
 /// non-partial association (the bytes test the partial bit and skip set ones).
 #[hook(addr = 0x4D69F0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetMainPartialAssociation_N", expect = "8B 44 24 04 8B 15 78 F8 B5 00 8B 04 02 8B 00 33 C9 85 C0 56 74 20 8B 74 24 0C 8D 9B 00 00 00 00 8A 50 2A C0 EA 04 F6 C2 01 75",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_get_main_partial_association_n(clump: GPtr<u8>, n: i32) -> u32 {
     nth(clump, n, false)
 }
@@ -682,7 +682,7 @@ pub fn rp_anim_blend_clump_get_main_partial_association_n(clump: GPtr<u8>, n: i3
 /// `RpAnimBlend::RpAnimBlendClumpGetMainAssociation_N(clump, n)` (0x4D6A30): the n-th partial
 /// association.
 #[hook(addr = 0x4D6A30, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetMainAssociation_N", expect = "8B 44 24 04 8B 15 78 F8 B5 00 8B 04 02 8B 00 33 C9 85 C0 56 74 20 8B 74 24 0C 8D 9B 00 00 00 00 8A 50 2A C0 EA 04 F6 C2 01 74",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_get_main_association_n(clump: GPtr<u8>, n: i32) -> u32 {
     nth(clump, n, true)
 }
@@ -690,7 +690,7 @@ pub fn rp_anim_blend_clump_get_main_association_n(clump: GPtr<u8>, n: i32) -> u3
 /// `RpAnimBlend::RpAnimBlendClumpGetFirstAssociation(clump, flags)` (0x4D6A70): the first association
 /// with any of `flags`.
 #[hook(addr = 0x4D6A70, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetFirstAssociation-Flags", expect = "8B 0D 78 F8 B5 00 8B 44 24 04 8B 04 01 8B 08",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_get_first_association_flags(clump: GPtr<u8>, flags: u32) -> u32 {
     let mut l = first_link(clump);
     while !l.is_null() {
@@ -704,7 +704,7 @@ pub fn rp_anim_blend_clump_get_first_association_flags(clump: GPtr<u8>, flags: u
 
 /// `RpAnimBlend::RpAnimBlendGetNextAssociation(assoc)` (0x4D6AB0).
 #[hook(addr = 0x4D6AB0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendGetNextAssociation-Any", expect = "8B 44 24 04 8B 40 04 85 C0",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_get_next_association(assoc: GPtr<u8>) -> u32 {
     let n = rd::<u32>(assoc, 4);
     if n == 0 { 0 } else { n - 4 }
@@ -712,7 +712,7 @@ pub fn rp_anim_blend_get_next_association(assoc: GPtr<u8>) -> u32 {
 
 /// `RpAnimBlend::RpAnimBlendGetNextAssociation(assoc, flags)` (0x4D6AD0).
 #[hook(addr = 0x4D6AD0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendGetNextAssociation-Flags", expect = "8B 44 24 04 8B 48 04 85 C9",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_get_next_association_flags(assoc: GPtr<u8>, flags: u32) -> u32 {
     let mut l = p8(rd::<u32>(assoc, 4));
     while !l.is_null() {
@@ -726,7 +726,7 @@ pub fn rp_anim_blend_get_next_association_flags(assoc: GPtr<u8>, flags: u32) -> 
 
 /// `RpAnimBlend::RpAnimBlendClumpPauseAllAnimations(clump)` (0x4D6B00): playing bit cleared.
 #[hook(addr = 0x4D6B00, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpPauseAllAnimations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 04 01 8B 00 85 C0 74 0F B9",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_pause_all_animations(clump: GPtr<u8>) {
     let mut l = first_link(clump);
     while !l.is_null() {
@@ -737,7 +737,7 @@ pub fn rp_anim_blend_clump_pause_all_animations(clump: GPtr<u8>) {
 
 /// `RpAnimBlend::RpAnimBlendClumpUnPauseAllAnimations(clump)` (0x4D6B30): playing bit set.
 #[hook(addr = 0x4D6B30, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpUnPauseAllAnimations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 04 01 8B 00 85 C0 74 0F B9 01",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_unpause_all_animations(clump: GPtr<u8>) {
     let mut l = first_link(clump);
     while !l.is_null() {
@@ -760,21 +760,21 @@ fn count_links(clump: GPtr<u8>, pred: impl Fn(GPtr<u8>) -> bool) -> u32 {
 
 /// `RpAnimBlend::RpAnimBlendClumpGetNumAssociations(clump)` (0x4D6B60).
 #[hook(addr = 0x4D6B60, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetNumAssociations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 0C 01 8B 09 33 C0 85 C9 74 07",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_get_num_associations(clump: GPtr<u8>) -> u32 {
     count_links(clump, |_| true)
 }
 
 /// `RpAnimBlend::RpAnimBlendClumpGetNumPartialAssociations(clump)` (0x4D6B80).
 #[hook(addr = 0x4D6B80, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetNumPartialAssociations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 0C 01 8B 09 33 C0 85 C9 74 12 8A 51 2A C0 EA 04 F6 C2 01 74",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_get_num_partial_associations(clump: GPtr<u8>) -> u32 {
     count_links(clump, is_partial)
 }
 
 /// `RpAnimBlend::RpAnimBlendClumpGetNumNonPartialAssociations(clump)` (0x4D6BB0).
 #[hook(addr = 0x4D6BB0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetNumNonPartialAssociations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 0C 01 8B 09 33 C0 85 C9 74 12 8A 51 2A C0 EA 04 F6 C2 01 75",
-       unverified = "std6-anim-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_anim_blend_clump_get_num_non_partial_associations(clump: GPtr<u8>) -> u32 {
     count_links(clump, |l| !is_partial(l))
 }
@@ -782,7 +782,7 @@ pub fn rp_anim_blend_clump_get_num_non_partial_associations(clump: GPtr<u8>) -> 
 /// `RpAnimBlend::RpAnimBlendClumpExtractAssociations(clump)` (0x4D6BE0): the list is detached (head
 /// and the first link's prev cleared, no NULL check) and its first association returned.
 #[hook(addr = 0x4D6BE0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpExtractAssociations", expect = "8B 0D 78 F8 B5 00 8B 44 24 04 8B 04 01 8B 08 C7 00",
-       unverified = "std6-anim-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_anim_blend_clump_extract_associations(clump: GPtr<u8>) -> u32 {
     let d = clump_data(clump);
     let first = p8(rd::<u32>(d, 0));
@@ -793,7 +793,7 @@ pub fn rp_anim_blend_clump_extract_associations(clump: GPtr<u8>) -> u32 {
 
 /// `RpAnimBlend::RpAnimBlendClumpRemoveAllAssociations(clump)` (0x4D6C00): every association deleted.
 #[hook(addr = 0x4D6C00, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpRemoveAllAssociations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 8B 04 01 8B 00 85 C0 74 17",
-       unverified = "std6-anim-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_anim_blend_clump_remove_all_associations(clump: GPtr<u8>) {
     let mut l = first_link(clump);
     while !l.is_null() {
@@ -809,7 +809,7 @@ pub fn rp_anim_blend_clump_remove_all_associations(clump: GPtr<u8>) {
 /// `RpAnimBlend::RpAnimBlendClumpGiveAssociations(clump, assoc)` (0x4D6C30): the clump's associations
 /// deleted, then `assoc`'s list attached.
 #[hook(addr = 0x4D6C30, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGiveAssociations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 57",
-       unverified = "std6-anim-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_anim_blend_clump_give_associations(clump: GPtr<u8>, assoc: GPtr<u8>) {
     let d = clump_data(clump);
     let mut l = p8(rd::<u32>(d, 0));

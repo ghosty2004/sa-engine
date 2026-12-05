@@ -100,7 +100,7 @@ const K_HALF_B: u32 = 0x3F00_0000;
 /// `pos.c += (camera farPlane (+0x84) * -0.5) * at.c` (f32 stores, x, y, z in turn);
 /// `RwMatrixUpdate`, `RwFrameUpdateObjects`, `RwFrameOrthoNormalize`. Returns the RwCamera.
 #[hook(addr = 0x705590, conv = thiscall, name = "CShadowCamera::SetCenter", this = "CShadowCamera", expect = "8B 54 24 04 53",
-       unverified = "mvpd-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "writes the shadow camera's RwFrame matrix (RW heap)")]
 pub fn set_center(this: GPtr<u8>, center: GPtr<u8>) -> GPtr<u8> {
     let cam = rd::<GPtr<u8>>(this, 0);
@@ -130,7 +130,7 @@ type Vtx = [u32; 7];
 /// z-test off (6,0), no raster (1,0), vertex alpha on (12,1), blend INVDESTCOLOR/ZERO (10,10)(11,1);
 /// then (6,1), (10,5), (11,6).
 #[hook(addr = 0x705660, conv = thiscall, name = "CShadowCamera::InvertRaster", this = "CShadowCamera", expect = "83 EC 74 8B 01",
-       unverified = "mvpd-render-1", route = "L2", hazards = "uninit-locals",
+       route = "L2", hazards = "uninit-locals",
        note = "the original leaves the vertices' u/v unwritten (stack garbage, untextured)")]
 pub fn invert_raster(this: GPtr<u8>) {
     let cam = rd::<GPtr<u8>>(this, 0);
@@ -163,7 +163,7 @@ pub fn invert_raster(this: GPtr<u8>) {
 /// (12,0), (1,0), `RwIm2DRenderIndexedPrimitive(2, …, 4, …, 5)`, (6,1), (12,1), `RwCameraEndUpdate`.
 /// Returns the frame buffer raster.
 #[hook(addr = 0x705790, conv = thiscall, name = "CShadowCamera::DrawOutlineBorder", this = "CShadowCamera", expect = "81 EC 80 00 00 00",
-       unverified = "mvpd-render-1", route = "L2", hazards = "uninit-locals",
+       route = "L2", hazards = "uninit-locals",
        note = "the original leaves the vertices' u/v unwritten (stack garbage, untextured)")]
 pub fn draw_outline_border(this: GPtr<u8>, colour: GPtr<u8>) -> GPtr<u8> {
     let cam = rd::<GPtr<u8>>(this, 0);
@@ -197,7 +197,7 @@ pub fn draw_outline_border(this: GPtr<u8>, colour: GPtr<u8>) -> GPtr<u8> {
 /// `RwFrameRotate(frame, (0,1,0), angle, REPLACE)` then `RwFrameRotate(frame, (1,0,0), -90, POSTCONCAT)`;
 /// with `setLight`, `m_Camera.SetLight(m_pLight)`. Returns the frame. The second float is ignored.
 #[hook(addr = 0x705900, conv = thiscall, name = "CRealTimeShadow::SetLightProperties", this = "CRealTimeShadow", expect = "83 EC 18 56 57",
-       unverified = "mvpd-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rotates the shadow light's RwFrame (RW heap)")]
 pub fn set_light_properties(this: GPtr<u8>, angle: u32, _unused: u32, set_light: u32) -> GPtr<u8> {
     let mut x_axis: [u32; 3] = [K_ONE, 0, 0];
@@ -217,7 +217,7 @@ pub fn set_light_properties(this: GPtr<u8>, angle: u32, _unused: u32, set_light:
 /// `CRealTimeShadow::GetShadowRwTexture()` (0x7059F0, thiscall): `m_bBlurred` (+0x10) ?
 /// `m_pRwTexture` of the blurred camera (+0x18) : that of the main camera (+0xC).
 #[hook(addr = 0x7059F0, conv = thiscall, name = "CRealTimeShadow::GetShadowRwTexture", this = "CRealTimeShadow", expect = "8A 41 10 84 C0",
-       unverified = "mvpd-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn get_shadow_rw_texture(this: GPtr<u8>) -> GPtr<u8> {
     if rd::<u8>(this, 0x10) != 0 {
         rd::<GPtr<u8>>(this, 0x18)
@@ -229,7 +229,7 @@ pub fn get_shadow_rw_texture(this: GPtr<u8>) -> GPtr<u8> {
 /// `CRealTimeShadow::DrawBorderAroundTexture(const CRGBA&)` (0x705A00, thiscall, tail jumps):
 /// `DrawOutlineBorder` of the blurred camera (+0x14) when `m_bBlurred`, else of `m_Camera` (+8).
 #[hook(addr = 0x705A00, conv = thiscall, name = "CRealTimeShadow::DrawBorderAroundTexture", this = "CRealTimeShadow", expect = "8A 41 10 84 C0",
-       unverified = "mvpd-render-1", route = "L2", hazards = "uninit-locals",
+       route = "L2", hazards = "uninit-locals",
        note = "through DrawOutlineBorder (unwritten u/v)")]
 pub fn draw_border_around_texture(this: GPtr<u8>, colour: GPtr<u8>) -> GPtr<u8> {
     if rd::<u8>(this, 0x10) != 0 {
@@ -244,7 +244,7 @@ pub fn draw_border_around_texture(this: GPtr<u8>, colour: GPtr<u8>) -> GPtr<u8> 
 /// (x2,y1 | u+1,u), (x2,y2 | u+1,u+1), each with z and rhw = recipZ; `u + 1` rounded to f32. Returns 1.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x705A20, conv = cdecl, name = "CShadowCamera::Im2DRenderQuad", expect = "83 EC 70 8B 4C 24 78",
-       unverified = "mvpd-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn im2d_render_quad(x1: u32, y1: u32, x2: u32, y2: u32, z: u32, recip_z: u32, uv: u32) -> u32 {
     let uv1 = x(f32::from_bits(uv)).fadd_m(k(K_ONE)).to_f32().to_bits();
     let c = 0xFFFF_FFFF;
@@ -263,7 +263,7 @@ pub fn im2d_render_quad(x1: u32, y1: u32, x2: u32, y2: u32, z: u32, recip_z: u32
 /// 0xFFFFFF13 while `RpClumpForAllAtomics(clump, atomicQuickRender 0x705620, NULL)` runs, then restored;
 /// `InvertRaster()`, `RwCameraEndUpdate`. Returns the RwCamera.
 #[hook(addr = 0x705BF0, conv = thiscall, name = "CShadowCamera::Update-Clump", this = "CShadowCamera", expect = "51 B0 FF 56 88 44 24 04",
-       unverified = "mvpd-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "masks and restores the first atomic's geometry flags (RW heap)")]
 pub fn update_clump(this: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> {
     let mut col: [u8; 4] = [0xFF, 0xFF, 0xFF, 0];
@@ -286,7 +286,7 @@ pub fn update_clump(this: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> {
 /// `AtomicDefaultRenderCallBack` (0x7491C0) and that callback is called directly; the old callback is put back (null:
 /// the default). Returns the RwCamera.
 #[hook(addr = 0x705C80, conv = thiscall, name = "CShadowCamera::Update-Atomic", this = "CShadowCamera", expect = "51 B0 FF 53 88 44 24 04",
-       unverified = "frontier2-b1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "masks and restores the atomic's geometry flags (RW heap)")]
 pub fn update_atomic(this: GPtr<u8>, atomic: GPtr<u8>) -> GPtr<u8> {
     let mut col: [u8; 4] = [0xFF, 0xFF, 0xFF, 0];
@@ -314,7 +314,7 @@ pub fn update_atomic(this: GPtr<u8>, atomic: GPtr<u8>) -> GPtr<u8> {
 /// nearZ, 1/nearPlane, 0.5/w)` with w the frame buffer width as f32 (used for both axes), (6,1),
 /// (10,5), (11,6), `RwCameraEndUpdate`. Returns the frame buffer raster.
 #[hook(addr = 0x706070, conv = thiscall, name = "CShadowCamera::RasterResample", this = "CShadowCamera", expect = "83 EC 0C 56 8B F1",
-       unverified = "mvpd-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn raster_resample(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     let cam = rd::<GPtr<u8>>(this, 0);
     if cam.is_null() {
@@ -348,7 +348,7 @@ pub fn raster_resample(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
 /// are restored. Each half only inside a successful `RwCameraBeginUpdate`. Quads are
 /// `(0, 0, w, w, nearZ, r, uv)`. The camera's frame buffer is restored; returns `src`.
 #[hook(addr = 0x706170, conv = thiscall, name = "CShadowCamera::RasterBlur", this = "CShadowCamera", expect = "83 EC 10 57 8B F9",
-       unverified = "mvpd-render-1", route = "L2", hazards = "heap-writes",
+       unverified = "mvpd-render-1-r", route = "L2", hazards = "heap-writes",
        note = "switches the RwCamera frame buffer (+0x60) back and forth (RW heap)")]
 pub fn raster_blur(this: GPtr<u8>, src: GPtr<u8>, passes: i32) -> GPtr<u8> {
     let cam0 = rd::<GPtr<u8>>(this, 0);
@@ -399,7 +399,7 @@ pub fn raster_blur(this: GPtr<u8>, src: GPtr<u8>, passes: i32) -> GPtr<u8> {
 /// both axes), (6,1), (10,5), (11,6), `RwCameraEndUpdate`; the frame buffer is restored. Returns
 /// `raster`. The original keeps 1/nearPlane in its own argument slot (stack residue).
 #[hook(addr = 0x706330, conv = thiscall, name = "CShadowCamera::DrawBlurryRaster2", this = "CShadowCamera", expect = "51 53 8B 5C 24 0C",
-       unverified = "mvpd-render-1", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "overwrites its argument slot with 1/nearPlane (f32); switches the RwCamera frame buffer")]
 pub fn draw_blurry_raster2(this: GPtr<u8>, raster: GPtr<u8>) -> GPtr<u8> {
     let w = X87::from_i32(rd::<i32>(raster, 0xC)).to_f32().to_bits();
@@ -433,7 +433,7 @@ pub fn draw_blurry_raster2(this: GPtr<u8>, raster: GPtr<u8>) -> GPtr<u8> {
 /// (0xC40394) `RasterBlur(…, m_nBlurPasses +0x1C)` when passes > 0, and its `m_GradientCamera`
 /// (0xC4039C) `DrawBlurryRaster2` when `m_bDrawMoreBlur` (+0x20). Returns `GetShadowRwTexture()`.
 #[hook(addr = 0x706600, conv = thiscall, name = "CRealTimeShadow::Update", this = "CRealTimeShadow", expect = "56 8B F1 8B 46 24",
-       unverified = "mvpd-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "renders into the shadow cameras (RW heap state)")]
 pub fn rts_update(this: GPtr<u8>) -> GPtr<u8> {
     let ty = rd::<i32>(this, 0x24);
@@ -476,7 +476,7 @@ pub fn rts_update(this: GPtr<u8>) -> GPtr<u8> {
 /// time-cycle shadow values (index `[0xB79FD0]`: 0xB79E90, 0xB79E50, 0xB79F90, 0xB79F50, 0xB79F10,
 /// 0xB79ED0). Finally every shadow's keep-alive flag is cleared.
 #[hook(addr = 0x706AB0, conv = thiscall, name = "CRealTimeShadowManager::Update", this = "CRealTimeShadowManager", expect = "51 53 57 8B F9",
-       unverified = "mvpd-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "writes the CRealTimeShadow objects (heap) and entities' +0x134")]
 pub fn rts_manager_update(this: GPtr<u8>) {
     if rd::<u8>(this, 0) != 0 && rd::<u8>(this, 1) != 0 {
@@ -541,7 +541,7 @@ fn shadow_camera_reinit_inline(cam: GPtr<u8>) {
 /// (+0x44) and `m_GradientCamera` (+0x4C) get new square rasters of their old width
 /// ([`shadow_camera_reinit_inline`]); finally the tail jump into `m_GradientCamera.MakeGradientRaster()` (0x705D20).
 #[hook(addr = 0x706870, conv = thiscall, name = "CRealTimeShadowManager::ReInit", this = "CRealTimeShadowManager", expect = "83 EC 08 53 55 56 57",
-       unverified = "framelimit-render", route = "L3-only", hazards = "heap-writes",
+       route = "L3-only", hazards = "heap-writes",
        note = "recreates RW rasters after a device reset (frame limiter toggle in the display menu); no recording reaches it yet")]
 pub fn rts_manager_reinit_port(this: GPtr<u8>) {
     for i in 0..16isize {
@@ -566,7 +566,7 @@ pub fn rts_manager_reinit_port(this: GPtr<u8>) {
 /// drawOnWater, bit 2 drawOnBuildings, the other bits kept except bit 1, cleared); count + 1.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x707390, conv = cdecl, name = "CShadows::StoreShadowToBeRendered-Texture", expect = "56 90 90 E9 EC 9F CF FF",
-       unverified = "mvpd-render-1", route = "L2", hazards = "entry-protection-read",
+       unverified = "mvpd-render-1-r", route = "L2", hazards = "entry-protection-read",
        recs = "grove-walk", note = "entry is a SecuROM fragment jump (`nop nop jmp 0x401384`)")]
 pub fn store_shadow_to_be_rendered_tex(ty: u32, tex: GPtr<u8>, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, intensity: u32, r: u32, gg: u32, b: u32, zd: u32, water: u32, scale: u32, rts: GPtr<u8>, bld: u32) {
     let n = g::<u16>(0xC403DC).read();
@@ -608,7 +608,7 @@ pub fn store_shadow_to_be_rendered_tex(ty: u32, tex: GPtr<u8>, pos: GPtr<u8>, fx
 /// front/side `a4..a7 * 1.5`, intensity and rgb = strength, z distance 4.0, scale 1.0.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x707CA0, conv = cdecl, name = "CShadows::StoreRealTimeShadow", expect = "83 EC 18 55 8B 6C 24 20",
-       unverified = "mvpd-render-1", route = "L2", hazards = "x87-transcendental,stack-residue",
+       route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "grove-walk",
        note = "FSQRT and FPATAN; the original writes temporaries (distance, colour, CalcPedShadowValues outputs) into its own argument slots")]
 pub fn store_real_time_shadow(e: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32) {
@@ -739,7 +739,7 @@ use sa_math::fpu::le_or_nan as jne_;
 /// argument slot.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x70A470, conv = cdecl, name = "CShadows::CastPlayerShadowSectorList<CPtrListSingleLink<CPhysical*>>", expect = "8B 44 24 04 8B 00",
-       unverified = "mvpd-render-1", route = "L2", hazards = "stack-residue,heap-writes",
+       unverified = "mvpd-render-1-r", route = "L2", hazards = "stack-residue,heap-writes",
        recs = "grove-walk", note = "next-node pointer kept in its own argument slot; entity scan codes; may allocate entity matrices")]
 pub fn cast_player_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32, a9: u32, a10: u32, a11: u32, a12: u32, a13: u32, a14: u32, a15: u32, a16: u32, a17: u32, a18: u32, a19: u32) {
     let a = [0, 0, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19];
@@ -769,7 +769,7 @@ pub fn cast_player_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32,
 /// (the two walks differ only there; INTRO-2: the intro's cars cast shadows over the other entities).
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x70A630, conv = cdecl, name = "CShadows::CastShadowSectorList<CPtrListSingleLink<CPhysical*>>", expect = "8B 44 24 04 8B 00",
-       unverified = "intro3-7", route = "L2", hazards = "stack-residue,heap-writes",
+       route = "L2", hazards = "stack-residue,heap-writes",
        recs = "intro", note = "next-node pointer kept in its own argument slot; entity scan codes; may allocate entity matrices")]
 pub fn cast_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32, a9: u32, a10: u32, a11: u32, a12: u32, a13: u32, a14: u32, a15: u32, a16: u32, a17: u32, a18: u32, a19: u32) {
     let a = [0, 0, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19];
@@ -799,7 +799,7 @@ pub fn cast_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u3
 /// upright tests, calling `CastShadowEntityXYZ(entity, pos, a7..a19)`.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x70A7E0, conv = cdecl, name = "CShadows::CastRealTimeShadowSectorList<CPtrListSingleLink<CPhysical*>>", expect = "8B 44 24 04 8B 00",
-       unverified = "mvpd-render-1", route = "L2", hazards = "stack-residue,heap-writes",
+       unverified = "mvpd-render-1-r", route = "L2", hazards = "stack-residue,heap-writes",
        recs = "grove-walk", note = "next-node pointer kept in its own argument slot; entity scan codes")]
 pub fn cast_real_time_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32, a9: u32, a10: u32, a11: u32, a12: u32, a13: u32, a14: u32, a15: u32, a16: u32, a17: u32, a18: u32, a19: u32) {
     let a = [0, 0, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19];
@@ -844,7 +844,7 @@ const TIME_MS: usize = 0xB7CB84;
 /// got polys.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x70BA00, conv = cdecl, name = "CShadows::StoreStaticShadow", expect = "E9 F5 64 CF FF 85 C0",
-       unverified = "mvpd-render-1", route = "L2", hazards = "x87-transcendental,stack-residue,entry-protection-read,ax-al-return",
+       unverified = "mvpd-render-1-r", route = "L2", hazards = "x87-transcendental,stack-residue,entry-protection-read,ax-al-return",
        recs = "grove-walk",
        note = "entry is a SecuROM fragment jump (reads TheCamera.m_pMat); FSQRT; writes d2 and the faded intensity/colours into its own argument slots; bool in AL")]
 pub fn store_static_shadow(id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, intensity: u32, r: u32, gg: u32, b: u32, zd: u32, scale: u32, dd: u32, temp: u32, up: u32) -> u8 {
@@ -1114,7 +1114,7 @@ fn sector_bound(v: f32, is_max: bool) -> i32 {
 /// (`CWorld::ms_aSectors` 0xB7D0B8 + 8 * (y * 120 + x)) goes to `CastPlayerShadowSectorList(list,
 /// minX, minY, maxX, maxY, &pos, front/side, 0, 0, 0, 0, zDistance, scale, &polys (+4), +0x3D, 0)`.
 #[hook(addr = 0x70B730, conv = cdecl, name = "CShadows::GeneratePolysForStaticShadow", expect = "83 EC 2C 53 55",
-       unverified = "mvpd-render-1", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        recs = "grove-walk", note = "keeps sector temporaries in its own argument slot")]
 pub fn generate_polys_for_static_shadow_port(index: u32) {
     let e = g::<u8>(STATIC_SHADOWS).byte_add(isize::from(index as u16 as i16) * 0x40);
@@ -1167,7 +1167,7 @@ pub fn generate_polys_for_static_shadow_port(index: u32) {
 /// (`StoreShadowToBeRendered(2, tex, pos, …, 0x80, r, g, b, 6.0, false, 1.0, NULL, veh == player's)`).
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x70C500, conv = cdecl, name = "CShadows::StoreCarLightShadow", expect = "8B 0D 3C F0 B6 00",
-       unverified = "mvpd-render-1", route = "L2", hazards = "x87-transcendental,stack-residue",
+       route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "driving", note = "FSQRT; distance and faded colours written into its own argument slots")]
 pub fn store_car_light_shadow(veh: GPtr<u8>, id: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, r: u32, gg: u32, b: u32, max_angle: u32) {
     let (mut r, mut gg, mut b) = (r, gg, b);

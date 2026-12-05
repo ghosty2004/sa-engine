@@ -460,7 +460,7 @@ fn dist_sq(a: GPtr<u8>, b: GPtr<u8>) -> X87 {
 /// nearer than the reference or the reference is 0; the reference is never updated, so the last such entry wins
 /// (gta-reversed returns the nearest).
 #[hook(addr = 0x68C3C0, conv = thiscall, name = "CTaskComplexKillCriminal::FindNextCriminalToKill",
-       expect = "51 8A 44 24 0C 55", unverified = "frontier2-3", route = "L2", hazards = "none")]
+       expect = "51 8A 44 24 0C 55", route = "L2", hazards = "none")]
 pub fn kill_criminal_find_next_criminal_to_kill(this: GPtr<u8>, ped: GPtr<u8>, any: u8) -> GPtr<u8> {
     let mut best = GPtr::NULL;
     let mut reference = 0f32;
@@ -489,7 +489,7 @@ pub fn kill_criminal_find_next_criminal_to_kill(this: GPtr<u8>, ped: GPtr<u8>, a
 /// cop's five criminals. Otherwise the criminal reference moves to `ped`, a partner in a vehicle running
 /// `CTaskComplexKillCriminal` (0x451) gets `ChangeTarget(ped)` too, +0x19 is cleared and the result is true.
 #[hook(addr = 0x68C6E0, conv = thiscall, name = "CTaskComplexKillCriminal::ChangeTarget",
-       expect = "53 8B D9 8B 4B 0C", unverified = "frontier2-3", route = "L2", hazards = "heap-writes")]
+       expect = "53 8B D9 8B 4B 0C", route = "L2", hazards = "heap-writes")]
 pub fn kill_criminal_change_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let c = criminal(this);
     if ped == c {
@@ -547,7 +547,7 @@ pub fn kill_criminal_change_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// drive, 0x2D4 car-drive mission, 0x3E8 kill on foot, 0x3FE drive-by (both with weapon 22), 0x516 finished (the
 /// criminal gets its default decision maker; null).
 #[hook(addr = 0x68E950, conv = thiscall, name = "CTaskComplexKillCriminal::ControlSubTask",
-       expect = "6A FF 68 16 71 84 00", unverified = "frontier2-3", route = "L2", hazards = "heap-writes",
+       expect = "6A FF 68 16 71 84 00", route = "L2", hazards = "heap-writes",
        note = "the CEventAcquaintancePedHate lives on the original's stack (a Rust buffer here); the SEH frame is not reproduced")]
 pub fn kill_criminal_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub0 = sub_task(this);
@@ -954,7 +954,7 @@ fn create_chosen(this: GPtr<u8>, ped: GPtr<u8>, chosen: i32) -> GPtr<u8> {
 /// criminal, or when the criminal is nearer than 25 to the ped: squared distance < 625). Any other event, or none: the
 /// sub-task's `MakeAbortable(ped, priority, event)`.
 #[hook(addr = 0x68DAD0, conv = thiscall, name = "CTaskComplexKillCriminal::MakeAbortable", expect = "83 EC 0C 53 55 56 8B 74 24 24",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn kill_criminal_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 {
     let sub_abort = || v_make_abortable(rd::<GPtr<u8>>(this, 8), ped, prio, ev);
     if ev.is_null() {
@@ -1007,7 +1007,7 @@ orig! {
 /// is returned as is (one `GetTaskType` call); else the task of [`create_chosen`] (the same switch the original
 /// inlines into ControlSubTask 0x68E950).
 #[hook(addr = 0x68C050, conv = thiscall, name = "CTaskComplexKillCriminal::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "allocates from the task pool; the SEH frame is not reproduced")]
 pub fn kill_criminal_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>, force: u8) -> GPtr<u8> {
     if force == 0 {
@@ -1048,7 +1048,7 @@ fn finish_with(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
 /// gta-reversed differs: it tests `bInVehicle` instead of the vehicle pointer in the leave-car case and does not set
 /// +0x1A in the enter-as-driver case (the bytes do).
 #[hook(addr = 0x68E4F0, conv = thiscall, name = "CTaskComplexKillCriminal::CreateNextSubTask", expect = "83 EC 18 53 55 56 8B F1",
-       unverified = "frontier2-a1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let partner = rd::<GPtr<u8>>(cop(this), 0x7A8);
     let cs = |ty: i32| create_sub_task_call(this, ty, ped, 0);

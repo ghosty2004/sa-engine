@@ -10,7 +10,7 @@ use crate::common::*;
 /// `CTaskSimpleIKChain::BlendOut(int32 time)` (0x633C40, thiscall, `ret 4`): unless already blending out (+0x54): a
 /// time of -1 (+8) becomes 0, the end time (+0x48) = now + `time`, and +0x54 = 1.
 #[hook(addr = 0x633C40, conv = thiscall, name = "CTaskSimpleIKChain::BlendOut", expect = "8B 41 54 85 C0 75 23",
-       unverified = "std12-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn ik_chain_blend_out(this: GPtr<u8>, time: i32) {
     if rd::<u32>(this, 0x54) != 0 {
         return;

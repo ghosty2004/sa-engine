@@ -13,7 +13,7 @@
 use super::*;
 
 /// `CColDisk::Set` (0x40FD50, stub to .HOODLUM 0x156CE20, VEH): setter, thiscall, `ret 28`; 29 instruction(s) matched.
-#[hook(addr = 0x40FD50, conv = thiscall, name = "CColDisk::Set", expect = "E9 CB D0 15 01", unverified = "gen2-veh-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x40FD50, conv = thiscall, name = "CColDisk::Set", expect = "E9 CB D0 15 01", route = "L2", hazards = "heap-writes")]
 pub fn g_ccol_disk_set_40fd50(
     this: u32,
     a0: u32,
@@ -49,7 +49,7 @@ pub fn g_ccol_disk_set_40fd50(
 }
 
 /// `FxPrtMult_c::SetUp` (0x4AB2D0, VEH): setter, thiscall, `ret 28`; 15 instruction(s) matched.
-#[hook(addr = 0x4AB2D0, conv = thiscall, name = "FxPrtMult_c::SetUp", expect = "8B 44 24 04 8B 54 24 08", unverified = "gen2-veh-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4AB2D0, conv = thiscall, name = "FxPrtMult_c::SetUp", expect = "8B 44 24 04 8B 54 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_fx_prt_mult_c_set_up_4ab2d0(
     this: u32,
     a0: u32,
@@ -71,7 +71,7 @@ pub fn g_fx_prt_mult_c_set_up_4ab2d0(
 }
 
 /// `CTrainNode::GetPosn` (0x6F5440, VEH): setter, thiscall, `ret 4`; 19 instruction(s) matched.
-#[hook(addr = 0x6F5440, conv = thiscall, name = "CTrainNode::GetPosn", expect = "51 0F BF 41 04", unverified = "gen2-veh-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x6F5440, conv = thiscall, name = "CTrainNode::GetPosn", expect = "51 0F BF 41 04", route = "L2", hazards = "heap-writes")]
 pub fn g_ctrain_node_get_posn_6f5440(this: u32, a0: u32) -> u32 {
     let v1 = rd::<u16>(p(this), 4) as i16 as i32 as u32;
     let v2 = rd::<u16>(p(this), 2) as i16 as i32 as u32;

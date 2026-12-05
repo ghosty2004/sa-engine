@@ -78,7 +78,7 @@ fn group_loaded(group: u8) -> bool {
 /// keys and eighteen texture keys (packet +4 .. +0x74) copied to desc +0 .. +0x70, the fat and muscle stats (int16
 /// +0x74 / +0x76) as floats to +0x70 / +0x74.
 #[hook(addr = 0x45C7D0, conv = cdecl, name = "CReplay::RestoreClothesDesc", expect = "8B 44 24 08 8B 50 04",
-       unverified = "frontier2-b31", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn restore_clothes_desc(desc: GPtr<u8>, packet: GPtr<u8>) {
     for k in 0..28isize {
         wr::<u32>(desc, 4 * k, rd::<u32>(packet, 4 + 4 * k));
@@ -97,7 +97,7 @@ pub fn restore_clothes_desc(desc: GPtr<u8>, packet: GPtr<u8>) {
 /// (+0xC) is blended at 1000 from group +0x11 when its blend is above 0, its id is not 3 and the group is loaded:
 /// time, speed, blend amount and a zero blend delta set directly.
 #[hook(addr = 0x45B4D0, conv = cdecl, name = "CReplay::RetrievePedAnimation", expect = "51 55 56 57 8B 7C 24 18",
-       unverified = "frontier2-b31", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn retrieve_ped_animation(ped: GPtr<u8>, state: GPtr<u8>) {
     let clump = || rd::<GPtr<u8>>(ped, 0x18);
     let ped_group = || rd::<u32>(ped, 0x4D4);
@@ -167,7 +167,7 @@ pub fn retrieve_ped_animation(ped: GPtr<u8>, state: GPtr<u8>) {
 /// times 0.01 to +0x12C, the anims from +4, the weapon model replaced by int16 +0x2C (requested when not loaded),
 /// the area from `CGame::currArea`, and the ped removed from and added to the world.
 #[hook(addr = 0x45CA70, conv = cdecl, name = "CReplay::ProcessPedUpdate", expect = "90 E9 7D 72 FA FF",
-       unverified = "frontier2-b31", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn process_ped_update(ped: GPtr<u8>, interpolation: f32, buffer: GPtr<u8>) {
     let packet = rd::<GPtr<u8>>(buffer, 4).byte_add(rd::<u32>(buffer, 0) as isize);
     if !ped.is_null() {
@@ -252,7 +252,7 @@ pub(crate) fn ped_conversion(pool_byte: u8) -> i32 {
 /// 0x79C and the computed call `CPed::operator new`). The ped is marked as playback (status 1, `bUsedForReplay`), its
 /// matrix set to unity, created by 3 (mission) and removed from and added to the world.
 #[hook(addr = 0x45CEA0, conv = cdecl, name = "CReplay::DealWithNewPedPacket", expect = "E9 CB 1E 11 01",
-       unverified = "frontier2-b31", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn deal_with_new_ped_packet(packet: GPtr<u8>, load_model: u8, clothes: GPtr<u8>) -> GPtr<u8> {
     let index = ped_conversion(rd::<u8>(packet, 1));
     let pool = g::<GPtr<u8>>(PED_POOL).read();
@@ -299,7 +299,7 @@ pub fn deal_with_new_ped_packet(packet: GPtr<u8>, load_model: u8, clothes: GPtr<
 /// applied with [`process_ped_update`] (interpolation 1) and the ped returned. Null when no such update follows,
 /// even after a ped was created.
 #[hook(addr = 0x45D540, conv = cdecl, name = "CReplay::CreatePlayerPed", expect = "83 EC 10 8B 15 90 44 B7 00",
-       unverified = "frontier2-b31", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn create_player_ped() -> GPtr<u8> {
     let mut ped = GPtr::NULL;
     let mut done = false;

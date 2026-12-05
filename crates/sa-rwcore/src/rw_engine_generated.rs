@@ -13,7 +13,7 @@
 use super::*;
 
 /// `RwEngineGetMatrixTolerances` (0x7F1780, RW): setter, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x7F1780, conv = cdecl, name = "RwEngineGetMatrixTolerances", expect = "A1 24 7B C9 00", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7F1780, conv = cdecl, name = "RwEngineGetMatrixTolerances", expect = "A1 24 7B C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_engine_get_matrix_tolerances_7f1780(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     let v2 = g::<u32>(0xC9_79BC).read();
@@ -27,7 +27,7 @@ pub fn g_rw_engine_get_matrix_tolerances_7f1780(a0: u32) -> u32 {
 }
 
 /// `RwEngineSetMatrixTolerances` (0x7F17B0, RW): setter, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x7F17B0, conv = cdecl, name = "RwEngineSetMatrixTolerances", expect = "A1 24 7B C9 00", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7F17B0, conv = cdecl, name = "RwEngineSetMatrixTolerances", expect = "A1 24 7B C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_engine_set_matrix_tolerances_7f17b0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     let v2 = g::<u32>(0xC9_79BC).read();
@@ -47,7 +47,7 @@ pub fn g_rw_engine_get_version_7f2ba0() -> u32 {
 }
 
 /// `RwEngineGetMetrics` (0x7F2E10, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x7F2E10, conv = cdecl, name = "RwEngineGetMetrics", expect = "A1 24 7B C9 00", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7F2E10, conv = cdecl, name = "RwEngineGetMetrics", expect = "A1 24 7B C9 00", route = "L2", hazards = "none")]
 pub fn g_rw_engine_get_metrics_7f2e10() -> u32 {
     let v1 = g::<u32>(0xC9_7B24).read();
     let v2 = rd::<u32>(p(v1), 0x14C);

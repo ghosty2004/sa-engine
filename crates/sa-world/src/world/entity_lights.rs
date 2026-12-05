@@ -145,7 +145,7 @@ fn scaled_byte(f: &mut Fpu, v: i32, m: f32) -> u32 {
 /// `StoreStaticShadow(this + C, 2, tex, p, size, 0, 0, -size, 128, ftol(c*mult*timeFade/256).., z,
 /// 1, 40, 0, 0)` (mult +0x29); "on": the same with intensity and colours 0.
 #[hook(addr = 0x6fc7a0, conv = thiscall, name = "CEntity::ProcessLightsForEntity", this = "CEntity",
-       expect = "81 EC 94 00 00 00", unverified = "mvph-world-1", route = "L2",
+       expect = "81 EC 94 00 00 00", route = "L2",
        hazards = "x87-transcendental", recs = "grove-walk,driving",
        note = "FSQRT in the sun glare; rand at return 0x6FCED9 (blinking lights); _ftol of fiadd sums (flash types 11-13)")]
 pub fn process_lights_for_entity(this: GPtr<u8>) {

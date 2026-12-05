@@ -94,7 +94,7 @@ fn f(v: X87) -> f32 {
 /// Bikes (type 9): `CBike::GetCorrectedWorldDoorPosition(out, C, A)`. Otherwise A.x -/+ seat (left / right), out =
 /// matrix * (A - C).
 #[hook(addr = 0x64E740, conv = cdecl, name = "CCarEnterExit::GetPositionToOpenCarDoor", expect = "83 EC 30 53 55 56 8B 74 24 44",
-       unverified = "std14-veh-1", route = "L2", hazards = "stack-residue", recs = "enter-car",
+       route = "L2", hazards = "stack-residue", recs = "enter-car",
        note = "other doors pass the seat offset's float bits as the anim offset type, as the original does; a dead Multiply3x3 into a local is skipped")]
 pub fn get_position_to_open_car_door(out: GPtr<u8>, veh: GPtr<u8>, door: i32) -> GPtr<u8> {
     let mi = model_info(i32::from(rd::<i16>(veh, 0x22)));
@@ -214,7 +214,7 @@ pub fn get_position_to_open_car_door(out: GPtr<u8>, veh: GPtr<u8>, door: i32) ->
 /// vertical line up 1000 (false on no hit) and its z. True when the first ground z is exactly 0.0 or not below
 /// that value.
 #[hook(addr = 0x6504C0, conv = cdecl, name = "CCarEnterExit::IsRoomForPedToLeaveCar", expect = "81 EC 88 00 00 00 C7 44 24 28",
-       unverified = "std14-veh-1", route = "L2", hazards = "stack-residue,ax-al-return", recs = "enter-car",
+       route = "L2", hazards = "stack-residue,ax-al-return", recs = "enter-car",
        note = "the TestSphereAgainstWorld buildings flag is pushed as a dword whose upper bytes are stack residue; the second vertical line overwrites the colpoint the comparison reads first")]
 pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) -> u8 {
     let mi = model_info(i32::from(rd::<i16>(veh, 0x22)));
@@ -328,7 +328,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
 /// first passenger is in the ped's group, flagged or the car a mission vehicle, without tandem seats and not a bike,
 /// or with getting-in flag 4, and left has room) then left.
 #[hook(addr = 0x6528F0, conv = cdecl, name = "CCarEnterExit::GetNearestCarDoor", expect = "83 EC 2C 53 55 56 8B 74 24 40 90 E9",
-       unverified = "std14-veh-1", route = "L2", hazards = "ax-al-return", recs = "enter-car",
+       route = "L2", hazards = "ax-al-return", recs = "enter-car",
        note = "entry chunk 0x4058AC (`mov ebp, [esi+0x464]`); the towed-vehicle path test passes the towed vehicle, and door 0x12 also enters the bike branch, as the bytes do (gta-reversed differs)")]
 pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: GPtr<u8>) -> u8 {
     let off = |taken: bool| {
@@ -520,7 +520,7 @@ fn bike_side_entry(ped: GPtr<u8>, veh: GPtr<u8>, door: GPtr<u8>) -> bool {
 /// positions pass through the door 8 slot, the car path's door 8 position through the door 9 slot. Never-written
 /// slots read 0 here (stack garbage in the original, written out when nothing was found).
 #[hook(addr = 0x650BB0, conv = cdecl, name = "CCarEnterExit::GetNearestCarPassengerDoor", expect = "83 EC 48 53 56 8B 74 24 58 90 E9",
-       unverified = "frontier2-b22", route = "L2", hazards = "ax-al-return", recs = "enter-car",
+       route = "L2", hazards = "ax-al-return", recs = "enter-car",
        note = "entry chunk 0x401896 (`mov ecx, [esi+0x384]`); with nothing found the original writes uninitialised stack to *outPos (0 here)")]
 pub fn get_nearest_car_passenger_door(
     ped: GPtr<u8>,

@@ -46,7 +46,7 @@ fn speed_byte(c: f32) -> u8 {
 /// / `+0x60C * k`), and +0x2C bits 0..5 for the door bytes +0x5A9..+0x5AE equal to 4. Finally +0x2F bit 0 = physical
 /// flag +0x40 bit 29 and +0x30 = the vehicle sub-type byte +0x594.
 #[hook(addr = 0x45b730, conv = thiscall, name = "tReplayVehicleBlock::MakeVehicleUpdateData", expect = "8A 44 24 08 53 56 8B F1",
-       unverified = "mvpm-world-1", route = "L2", hazards = "heap-writes", recs = "driving",
+       route = "L2", hazards = "heap-writes", recs = "driving",
        note = "writes the replay buffer block passed in ECX")]
 pub fn make_vehicle_update_data(this: GPtr<u8>, veh: GPtr<u8>, pool_ref: u32) {
     wr::<u8>(this, 1, pool_ref as u8);

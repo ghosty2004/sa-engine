@@ -44,7 +44,7 @@ fn count4(a: GPtr<u8>, first: isize) -> i32 {
 /// `CPedAttractor::GetQueueSlot(CPed*)` (0x5EB550, thiscall, `ret 4`): the ped's index in the queue (+0x20), -1 when
 /// it is not there.
 #[hook(addr = 0x5EB550, conv = thiscall, name = "CPedAttractor::GetQueueSlot", expect = "56 8B 71 20 83 C8 FF",
-       unverified = "std13-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn get_queue_slot(this: GPtr<u8>, ped: GPtr<u8>) -> i32 {
     let n = count4(this, 0x20);
     let first = rd::<u32>(this, 0x20);
@@ -59,7 +59,7 @@ pub fn get_queue_slot(this: GPtr<u8>, ped: GPtr<u8>) -> i32 {
 /// `CTaskComplexUsePairedAttractor` (type 7) or `CTaskComplexUseAttractor` at the head of the queue, else
 /// `CTaskComplexWaitAtAttractor(this, GetQueueSlot(ped))`. AL = 1.
 #[hook(addr = 0x5EEF80, conv = thiscall, name = "CPedAttractor::BroadcastArrival", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes,uninit-locals,stack-residue,ax-al-return",
+       route = "L2", hazards = "heap-writes,uninit-locals,stack-residue,ax-al-return",
        recs = "grove-walk", note = "the original pushes the ped from its own argument slot")]
 pub fn broadcast_arrival(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let (mut p, end) = (rd::<u32>(this, 0x20), rd::<u32>(this, 0x24));
@@ -122,7 +122,7 @@ pub fn broadcast_arrival(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `ret 0xC`): AL = 0 for a null attractor or one not in the vector (searched by count); else its
 /// `BroadcastArrival(ped)`.
 #[hook(addr = 0x5EF920, conv = thiscall, name = "CPedAttractorManager::BroadcastArrival<CPedAttractor>",
-       expect = "57 8B 7C 24 0C 85 FF 75", unverified = "std13-ai-1", route = "L2", hazards = "ax-al-return",
+       expect = "57 8B 7C 24 0C 85 FF 75", route = "L2", hazards = "ax-al-return",
        recs = "grove-walk")]
 pub fn broadcast_arrival_t(_this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: GPtr<u8>) -> u8 {
     if a.is_null() {
@@ -143,7 +143,7 @@ pub fn broadcast_arrival_t(_this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: GPt
 /// attractor, a ped not registered with an effect (`IsPedRegisteredWithEffect`) or a type above 9; else the template
 /// on the type's vector (type 1 at +0, type 0 at +0x10, type k at +0x10 * k).
 #[hook(addr = 0x5EFE20, conv = thiscall, name = "CPedAttractorManager::BroadcastArrival-",
-       expect = "56 57 8B 7C 24 10 85 FF", unverified = "std13-ai-1", route = "L2", hazards = "ax-al-return",
+       expect = "56 57 8B 7C 24 10 85 FF", route = "L2", hazards = "ax-al-return",
        recs = "grove-walk")]
 pub fn manager_broadcast_arrival(this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>) -> u8 {
     if a.is_null() {

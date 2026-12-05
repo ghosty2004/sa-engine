@@ -15,7 +15,7 @@ use crate::bindings::set_tiles_status;
 /// (W - size, D - 1) / (W - 1, D - size); any other corner nothing.
 #[hook(addr = 0x5917C0, conv = thiscall, name = "Interior_c::SetCornerTiles", this = "Interior_c",
        expect = "8B 44 24 04 83 F8 01",
-       unverified = "world6-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn set_corner_tiles(this: GPtr<u8>, corner: i32, size: i32, status: i32, force: u32) {
     let info = || rd::<GPtr<u8>>(this, 0x14);
     let w = || i32::from(rd::<u8>(info(), 2));

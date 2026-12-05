@@ -170,7 +170,7 @@ fn build_volume(obj: GPtr<u8>, len: f32, bike: bool) -> u8 {
 /// A, Vb, B, A`. A full buffer (`count + n >= capacity`) ends the face loop or the edge loop. The local matrix is
 /// destroyed; AL = 1.
 #[hook(addr = 0x70fae0, conv = cdecl, name = "CStencilShadows::RenderForVehicle", expect = "64 A1 00 00 00 00",
-       unverified = "mvpm-render-5", route = "L2", hazards = "ax-al-return,heap-writes", recs = "driving,grove-walk",
+       unverified = "mvpm-render-5-r", route = "L2", hazards = "ax-al-return,heap-writes", recs = "driving,grove-walk",
        note = "ToggleEdge is a register-convention callee (ECX, EDX, DI, stack); the inverse CMatrix lives on the Rust stack")]
 pub fn render_for_vehicle(obj: GPtr<u8>) -> u8 {
     let e = rd::<GPtr<u8>>(obj, 0);
@@ -182,7 +182,7 @@ pub fn render_for_vehicle(obj: GPtr<u8>) -> u8 {
 /// `CStencilShadows::RenderForObject(CStencilShadowObject*)` (0x710310, cdecl), AL: [`render_for_vehicle`] without the
 /// bike branch and with the extrusion length 60.0f read from 0x858B34.
 #[hook(addr = 0x710310, conv = cdecl, name = "CStencilShadows::RenderForObject", expect = "6A FF 68 D8 8B 84 00",
-       unverified = "mvpm-render-5", route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
        note = "ToggleEdge is a register-convention callee (ECX, EDX, DI, stack); the inverse CMatrix lives on the Rust stack")]
 pub fn render_for_object(obj: GPtr<u8>) -> u8 {
     build_volume(obj, g::<f32>(K_OBJECT_LEN).read(), false)

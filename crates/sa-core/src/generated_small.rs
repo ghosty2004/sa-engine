@@ -20,7 +20,7 @@ orig! {
 }
 
 /// `COctTreeBase::FillPalette` (0x5A7280, CORE): small, thiscall, `ret 4`; 12 instruction(s) matched.
-#[hook(addr = 0x5A7280, conv = thiscall, name = "COctTreeBase::FillPalette", expect = "33 D2 89 15 E0 12 BC 00", unverified = "gen2-core-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5A7280, conv = thiscall, name = "COctTreeBase::FillPalette", expect = "33 D2 89 15 E0 12 BC 00", route = "L2", hazards = "heap-writes")]
 pub fn g_coct_tree_base_fill_palette_5a7280(this: u32, a0: u32) {
     g::<u32>(0xBC_12E0).write(0);
     let v1 = rd::<u32>(p(this), 0x2C);
@@ -39,7 +39,7 @@ pub fn g_coct_tree_base_fill_palette_5a7280(this: u32, a0: u32) {
 }
 
 /// `COctTreeBase::InsertTree` (0x5A7710, CORE): small, thiscall, `ret 12`; 20 instruction(s) matched.
-#[hook(addr = 0x5A7710, conv = thiscall, name = "COctTreeBase::InsertTree", expect = "8B 44 24 0C 8B 54 24 04", unverified = "gen2-core-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5A7710, conv = thiscall, name = "COctTreeBase::InsertTree", expect = "8B 44 24 0C 8B 54 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_coct_tree_base_insert_tree_5a7710(this: u32, a0: u32, a1: u32, a2: u32) -> u32 {
     g::<u32>(0xBC_12E0).write(0);
     let v1 = c_5a75b0_t3(this, a0, a1, a2);

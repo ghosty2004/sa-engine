@@ -202,7 +202,7 @@ fn blend_dual_pass(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, dual: GPtr<u8>,
 /// further texture stages when the device can express the slot's blend modes in one draw, else drawn
 /// again blended over the first draw.
 #[hook(addr = 0x812D40, conv = cdecl, name = "FUN_00812d40", expect = "83 EC 10 55 8B 6C 24 28",
-       unverified = "frontier2-c32", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "keeps the UV-transform data, the validation pass count and render states in its own argument slots (not reproduced)")]
 pub fn matfx_render_dual(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, tex: GPtr<u8>, dual: GPtr<u8>) {
     if dual.is_null() || rd::<u32>(dual, 0) == 0 {

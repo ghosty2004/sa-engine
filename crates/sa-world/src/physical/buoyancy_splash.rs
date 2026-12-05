@@ -46,7 +46,7 @@ use sa_core::field::ptr_of as p3;
 /// 0xA9AE34 with the angle, ped audio event 0x4C. Finally `ReportWaterSplash(e, -100, false)`.
 #[hook(addr = 0x6C34E0, conv = thiscall, name = "cBuoyancy::AddSplashParticles", this = "cBuoyancy",
        expect = "90 E9 9D E7 D3 FF",
-       unverified = "samp2-phys-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "boat",
        note = "entry nop + jmp into the chunk 0x401C83; rand at 0x6C38B4 per particle; writes its dir argument slots")]
 #[allow(clippy::too_many_arguments)]

@@ -1111,7 +1111,7 @@ const BRIDGE_HALF: usize = 0x858CCC;
 /// x87 `fadd`/`fsub`, stored as f32): `ThePaths.SetLinksBridgeLights(x - h, x + h, y - h, y + h, false)`.
 /// A fire (+0x164) is extinguished. Then `CPhysical::~CPhysical()`, whose EAX is returned.
 #[hook(addr = 0x59f660, conv = thiscall, name = "CObject", expect = "6A FF 68 28 D2 83 00",
-       unverified = "mvpi-world-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the CObject destructor: releases model/txd/col refs, frees the physical's lists")]
 pub fn object_destructor(this: GPtr<u8>) -> u32 {
     wr::<u32>(this, 0, OBJECT_VTABLE);

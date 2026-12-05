@@ -17,7 +17,7 @@ orig! {
 /// `CMonsterTruck::~CMonsterTruck()` (0x6C7D10): vtable 0x8717D8, then `CAutomobile::~CAutomobile`.
 #[hook(addr = 0x6C7D10, conv = thiscall, name = "CMonsterTruck::~CMonsterTruck", this = "CMonsterTruck",
        expect = "C7 01 D8 17 87 00",
-       unverified = "veh4-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the original tail-jumps (jmp 0x6A61E0); destroys the vehicle's members")]
 pub fn monster_truck_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x0087_17D8);
@@ -27,7 +27,7 @@ pub fn monster_truck_dtor(this: GPtr<u8>) {
 /// `CTrailer::~CTrailer()` (0x6CED10): vtable 0x871C28, then `CAutomobile::~CAutomobile`.
 #[hook(addr = 0x6CED10, conv = thiscall, name = "CTrailer::~CTrailer", this = "CTrailer",
        expect = "C7 01 28 1C 87 00",
-       unverified = "veh4-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the original tail-jumps (jmp 0x6A61E0); destroys the vehicle's members")]
 pub fn trailer_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x0087_1C28);

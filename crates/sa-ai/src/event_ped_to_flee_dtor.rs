@@ -13,7 +13,7 @@ use sa_world::bindings::entity_clean_up_old_reference;
 /// that pushes the SEH handler): vtable 0x85B178, `CleanUpOldReference(&+0xC)` when the ped (+0xC) is set, then
 /// `CEvent`'s vtable 0x85AB38 (its inlined destructor). The SEH frame is not reproduced.
 #[hook(addr = 0x4AF2D0, conv = thiscall, name = "CEventPedToFlee::~CEventPedToFlee", expect = "6A FF E9 C0 2F F5 FF",
-       unverified = "intro3-14", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "SEH frame (pushed by the protection chunk 0x402297) not reproduced")]
 pub fn event_ped_to_flee_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x0085_B178);

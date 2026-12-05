@@ -32,7 +32,7 @@ fn drop_ref(slot: GPtr<u8>) {
 /// The interesting-events destructor (`CInterestingEvents::Destructor`, 0x856880, cdecl; an `atexit` handler):
 /// drops the entity references of the 8 events of the global instance (entity slots 0xC0B060, 12 bytes apart).
 #[hook(addr = 0x856880, conv = cdecl, name = "CInterestingEvents::Destructor", expect = "56 57 BE 60 B0 C0 00",
-       unverified = "ai8-6", route = "split", hazards = "heap-writes")]
+       route = "split", hazards = "heap-writes")]
 pub fn interesting_events_dtor() {
     for i in 0..8usize {
         drop_ref(g(0xC0B060 + 12 * i));
@@ -42,7 +42,7 @@ pub fn interesting_events_dtor() {
 /// `CTaskSequences::CleanUpForShutdown` (0x632DD0, cdecl): for the 64 sequences (0xC178F0, 0x40 bytes each)
 /// clears the in-use byte (0xC17898 + i) and flushes the sequence.
 #[hook(addr = 0x632DD0, conv = cdecl, name = "CTaskSequences::CleanUpForShutdown", expect = "56 57 33 FF BE F0 78 C1 00",
-       unverified = "ai8-6", route = "split", hazards = "heap-writes")]
+       route = "split", hazards = "heap-writes")]
 pub fn task_sequences_clean_up_for_shutdown() {
     for i in 0..0x40usize {
         g::<u8>(0xC17898 + i).write(0);
@@ -54,7 +54,7 @@ pub fn task_sequences_clean_up_for_shutdown() {
 /// (`CEventPlayerCommandToGroup::AffectsPedGroup`) passes, true as soon as a set member of slots 0..6 lacks flag
 /// 0x20 of +0x474; false otherwise (the base's AL when it fails).
 #[hook(addr = 0x4B2530, conv = thiscall, name = "CEventPlayerCommandToGroupAttack::AffectsPedGroup", expect = "56 8B 74 24 08 56",
-       unverified = "ai8-6", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn player_command_to_group_attack_affects_ped_group(this: GPtr<u8>, group: GPtr<u8>) -> u8 {
     let r = player_command_to_group_affects(this, group);
     if r == 0 {
@@ -73,7 +73,7 @@ pub fn player_command_to_group_attack_affects_ped_group(this: GPtr<u8>, group: G
 /// member of slots 0..6 sits in the leader's vehicle (+0x58C, in-vehicle flag bit 8 of +0x46C), or has task 0x2BC
 /// or 0x2CE; false otherwise.
 #[hook(addr = 0x4B0F80, conv = thiscall, name = "CEventLeaderExitedCarAsDriver::AffectsPedGroup", expect = "53 8B 5C 24 08 56",
-       unverified = "ai8-6", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn leader_exited_car_as_driver_affects_ped_group(_this: GPtr<u8>, group: GPtr<u8>) -> u8 {
     let m = group.byte_add(8);
     for i in 0..7 {
@@ -100,7 +100,7 @@ pub fn leader_exited_car_as_driver_affects_ped_group(_this: GPtr<u8>, group: GPt
 /// events (12 bytes each) gets time +4 = 0 and drops its entity (+8); a current event (+0x154) at that index is
 /// reset to -1.
 #[hook(addr = 0x602960, conv = thiscall, name = "CInterestingEvents::InvalidateEvent", expect = "53 8B D9 8B 4C 24 08",
-       unverified = "ai8-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interesting_events_invalidate_event(this: GPtr<u8>, ev: GPtr<u8>) {
     for i in 0..8 {
         let e = this.byte_add(12 * i);
@@ -119,7 +119,7 @@ pub fn interesting_events_invalidate_event(this: GPtr<u8>, ev: GPtr<u8>) {
 /// sight (buildings, see-through) of the active camera's source (0xB6F338 + 0x238 * [0xB6F081], a stack copy) is
 /// invalidated as by `InvalidateEvent` (the entity slot is zeroed even when the reference was empty).
 #[hook(addr = 0x6029C0, conv = thiscall, name = "CInterestingEvents::InvalidateNonVisibleEvents", expect = "83 EC 0C 0F B6 05 81 F0 B6 00",
-       unverified = "ai8-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interesting_events_invalidate_non_visible_events(this: GPtr<u8>) {
     let c = GPtr::<u8>::from_addr(usize::from(g::<u8>(0xB6F081).read()) * 0x238 + 0xB6F338);
     let mut cam = [rd::<u32>(c, 0), rd::<u32>(c, 4), rd::<u32>(c, 8)];
@@ -150,7 +150,7 @@ pub fn interesting_events_invalidate_non_visible_events(this: GPtr<u8>) {
 /// to the 7 followers (+0xC; through an f32 slot; a NaN or equal distance also replaces the best), from 0.0;
 /// without a leader 0.0.
 #[hook(addr = 0x5FB010, conv = thiscall, name = "CPedGroup::FindDistanceToFurthestMember", expect = "51 D9 05 50 8B 85 00",
-       unverified = "ai8-6", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn ped_group_find_distance_to_furthest_member(this: GPtr<u8>) -> X87 {
     let mut best = x(g::<f32>(0x858B50).read());
     let leader = rd::<GPtr<u8>>(this, 0x28);

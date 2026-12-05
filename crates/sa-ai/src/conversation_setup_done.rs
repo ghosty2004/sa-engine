@@ -49,7 +49,7 @@ fn same_name(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 /// index of temp node 0, the ped (`RegisterReference`), start time = now, +0x10 = 0, +0x14 = 0, +0x18 = 1, +0x19 =
 /// `suppressSubtitles`. The temp node count and the setting-up flag are cleared.
 #[hook(addr = 0x43ADB0, conv = cdecl, name = "CConversations::DoneSettingUpConversation", expect = "51 53 8B 1D C8 91 96 00",
-       unverified = "intro3-12", route = "L2", hazards = "heap-writes", recs = "intro")]
+       route = "L2", hazards = "heap-writes", recs = "intro")]
 pub fn conversations_done_setting_up_conversation(suppress: u32) {
     let n = g::<i32>(NUM_TEMP_NODES).read();
     let temp = |i: i32| g::<u8>(TEMP_NODES).byte_add(i as isize * 0x2C);

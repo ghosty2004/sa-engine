@@ -23,7 +23,7 @@ use crate::bindings::is_pt_inside as interior_is_pt_inside;
 /// +0x18 -> parent frame +0x10; a null matrix without an RW object, as the original passes).
 #[hook(addr = 0x5914D0, conv = thiscall, name = "Interior_c::CalcMatrix", this = "Interior_c",
        expect = "83 EC 0C 53 56",
-       unverified = "world3-2", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "RwMatrixRotate uses sin/cos of the angle")]
 pub fn interior_calc_matrix(this: GPtr<u8>, pos: GPtr<u8>) {
     let flags = rd::<u32>(this, 0x24) | 0x2_0003;
@@ -47,7 +47,7 @@ pub fn interior_calc_matrix(this: GPtr<u8>, pos: GPtr<u8>) {
 /// infos with a positive byte +5, within 10 units (2D) of the point +0x400.
 #[hook(addr = 0x5929F0, conv = thiscall, name = "Interior_c::IsVisible", this = "Interior_c",
        expect = "A1 3C F0 B6 00",
-       unverified = "world3-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn interior_is_visible(this: GPtr<u8>) -> u8 {
     let cm = g::<GPtr<u8>>(0xB6_F03C).read();
     let cp = if cm.is_null() { GPtr::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
@@ -75,7 +75,7 @@ fn tile(this: GPtr<u8>, tx: i32, ty: i32) -> GPtr<u8> {
 /// status 0 or 3 becomes 4.
 #[hook(addr = 0x591D20, conv = thiscall, name = "Interior_c::AddGotoPt", this = "Interior_c",
        expect = "83 EC 0C 56 8B F1",
-       unverified = "world3-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn interior_add_goto_pt(this: GPtr<u8>, tx: i32, ty: i32, dx: f32, dy: f32) {
     if rd::<i8>(this, 0x40C) >= 0x10 {
         return;
@@ -118,7 +118,7 @@ pub fn interior_add_goto_pt(this: GPtr<u8>, tx: i32, ty: i32, dx: f32, dy: f32) 
 /// through the interior matrix +0x18), byte +1 = 0, the entity (+0x1C); true. False when full.
 #[hook(addr = 0x591E40, conv = thiscall, name = "Interior_c::AddInteriorInfo", this = "Interior_c",
        expect = "83 EC 18 56 8B F1",
-       unverified = "world3-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn interior_add_interior_info(this: GPtr<u8>, kind: u8, px: f32, py: f32, dir: i32, ent: u32) -> u8 {
     if rd::<i8>(this, 0x40D) >= 0x10 {
         return 0;

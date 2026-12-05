@@ -150,7 +150,7 @@ fn add_script_command(ped: GPtr<u8>, task: GPtr<u8>) {
 /// (+0x10E bit 3) and, on foot, the ped gets an uninterruptable task. True.
 #[hook(addr = 0x43FFD0, conv = thiscall, name = "CEntryExit::TransitionStarted", this = "CEntryExit",
        expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "world4-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "allocates tasks (task pool) and adds script-command events (built on the Rust stack); writes TheCamera, pad 0, ms_spawnPoint/ms_pDoor/ms_bWarping; the SEH frame is not reproduced")]
 pub fn entry_exit_transition_started(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 0x31) & 0x40 == 0
@@ -346,7 +346,7 @@ fn show_name(this: GPtr<u8>) -> u8 {
 /// when flagged (0x8000), facial tasks stopped and memory tidied. True.
 #[hook(addr = 0x4404A0, conv = thiscall, name = "CEntryExit::TransitionFinished", this = "CEntryExit",
        expect = "6A FF 68 06 78 83 00",
-       unverified = "world4-2", route = "L3-only", hazards = "heap-writes",
+       route = "L3-only", hazards = "heap-writes",
        note = "drives streaming (LoadScene, LoadAllRequestedModels), the timer, the camera, events and population once per transition; group events built on the Rust stack; the original stores the exit heading into its own ped-argument slot; the SEH frame is not reproduced")]
 pub fn entry_exit_transition_finished(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let sp = spawn_point().read();
@@ -571,7 +571,7 @@ const FORMATION_OFFSETS: usize = 0xC1_96E8;
 /// both rotations (+0x558 / +0x55C) and the heading after `Teleport(p, false)` and `FlushImmediately(false)`; it
 /// takes the player's area code (+0x2F) and entry-exit (+0x78C).
 #[hook(addr = 0x43F1F0, conv = thiscall, name = "CEntryExit::WarpGangWithPlayer", this = "CEntryExit",
-       expect = "83 EC 50 53 55 8B 6C 24 5C", unverified = "frontier2-a19", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 50 53 55 8B 6C 24 5C", route = "L2", hazards = "heap-writes",
        note = "entering / leaving an interior with gang members (TransitionFinished)")]
 pub fn entry_exit_warp_gang_with_player_port(_this: GPtr<u8>, player: GPtr<u8>) {
     use super::common::entity_pos;

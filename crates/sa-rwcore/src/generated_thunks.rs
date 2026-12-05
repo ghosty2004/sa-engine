@@ -39,7 +39,7 @@ pub fn g_fun_005daac0_5daac0() -> u32 {
 }
 
 /// `cb_BINMESHPLUGIN_RpGeometry_StreamWrite` (0x750D90, RW): thunk, cdecl, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x750D90, conv = cdecl, name = "cb_BINMESHPLUGIN_RpGeometry_StreamWrite", expect = "8B 44 24 0C 8B 54 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x750D90, conv = cdecl, name = "cb_BINMESHPLUGIN_RpGeometry_StreamWrite", expect = "8B 44 24 0C 8B 54 24 04", route = "L2", hazards = "none")]
 pub fn g_cb_binmeshplugin_rp_geometry_stream_write_750d90(a0: u32, _a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a2), 0x54);
     let v2 = c_758d70_c4(v1, a2, a0, a2.wrapping_add(0x20));
@@ -47,7 +47,7 @@ pub fn g_cb_binmeshplugin_rp_geometry_stream_write_750d90(a0: u32, _a1: u32, a2:
 }
 
 /// `cb_BINMESHPLUGIN_RpGeometry_StreamGetSize` (0x750DE0, RW): thunk, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x750DE0, conv = cdecl, name = "cb_BINMESHPLUGIN_RpGeometry_StreamGetSize", expect = "8B 44 24 04 50", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x750DE0, conv = cdecl, name = "cb_BINMESHPLUGIN_RpGeometry_StreamGetSize", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_cb_binmeshplugin_rp_geometry_stream_get_size_750de0(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x54);
     let v2 = c_759090_c2(v1, a0);
@@ -55,35 +55,35 @@ pub fn g_cb_binmeshplugin_rp_geometry_stream_get_size_750de0(a0: u32) -> u32 {
 }
 
 /// `cb_NATIVEDATAPLUGIN_RpGeometry_StreamWrite` (0x750E00, RW): thunk, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x750E00, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpGeometry_StreamWrite", expect = "8B 44 24 0C 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x750E00, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpGeometry_StreamWrite", expect = "8B 44 24 0C 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_cb_nativedataplugin_rp_geometry_stream_write_750e00(a0: u32, _a1: u32, a2: u32) -> u32 {
     let v1 = c_7637f0_c2(a0, a2);
     v1
 }
 
 /// `cb_NATIVEDATAPLUGIN_RpGeometry_StreamGetSize` (0x750E40, RW): thunk, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x750E40, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpGeometry_StreamGetSize", expect = "8B 44 24 04 50", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x750E40, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpGeometry_StreamGetSize", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_cb_nativedataplugin_rp_geometry_stream_get_size_750e40(a0: u32) -> u32 {
     let v1 = c_763eb0_c1(a0);
     v1
 }
 
 /// `cb_NATIVEDATAPLUGIN_RpWorldSector_StreamWrite` (0x750E50, RW): thunk, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x750E50, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpWorldSector_StreamWrite", expect = "8B 44 24 0C 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x750E50, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpWorldSector_StreamWrite", expect = "8B 44 24 0C 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_cb_nativedataplugin_rp_world_sector_stream_write_750e50(a0: u32, _a1: u32, a2: u32) -> u32 {
     let v1 = c_763f20_c2(a0, a2);
     v1
 }
 
 /// `cb_NATIVEDATAPLUGIN_RpWorldSector_StreamGetSize` (0x750E90, RW): thunk, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x750E90, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpWorldSector_StreamGetSize", expect = "8B 44 24 04 50", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x750E90, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpWorldSector_StreamGetSize", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_cb_nativedataplugin_rp_world_sector_stream_get_size_750e90(a0: u32) -> u32 {
     let v1 = c_7645c0_c1(a0);
     v1
 }
 
 /// `RtQuatModulus` (0x7EBD10, RW): thunk, cdecl, `ret`; 26 instruction(s) matched.
-#[hook(addr = 0x7EBD10, conv = cdecl, name = "RtQuatModulus", expect = "8B 44 24 04 D9 40 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x7EBD10, conv = cdecl, name = "RtQuatModulus", expect = "8B 44 24 04 D9 40 04", route = "L2", hazards = "none")]
 pub fn g_rt_quat_modulus_7ebd10(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 4);
     let v2 = rd::<u32>(p(a0), 0);

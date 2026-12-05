@@ -23,7 +23,7 @@ orig! {
 pub fn g_cgrass_renderer_shutdown_5daba0(_this: u32) {}
 
 /// `CGrassRenderer::GetPlantModelsTab` (0x5DACE0, RENDER): leaf, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x5DACE0, conv = cdecl, name = "CGrassRenderer::GetPlantModelsTab", expect = "8B 44 24 04 83 F8 04", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x5DACE0, conv = cdecl, name = "CGrassRenderer::GetPlantModelsTab", expect = "8B 44 24 04 83 F8 04", route = "L2", hazards = "none")]
 pub fn g_cgrass_renderer_get_plant_models_tab_5dace0(a0: u32) -> u32 {
     if (a0 as u32) < (4 as u32) {
         let v1 = rd::<u32>(p(a0.wrapping_mul(4)), 0xC0_3970);

@@ -47,7 +47,7 @@ use sa_world::world::water_creature::rand_unit;
 /// 0.1) with the given hide flag, no lifetime, sound, camera shake -1.
 #[hook(addr = 0x6B3780, conv = thiscall, name = "CAutomobile::BlowUpCar", this = "CAutomobile",
        expect = "83 EC 24 53 55 56 8B F1",
-       unverified = "veh4-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x6B37E4 (stat), 0x6B3A41/0x6B3AB3/0x6B3B0F (explosion point); spawns the bonnet, starts a fire and an explosion; the hide flag dword is passed on as the caller pushed it")]
 pub fn automobile_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, hide: u32) {
     if rd::<u8>(this, 0x42A) & 0x20 == 0 {
@@ -152,7 +152,7 @@ pub fn automobile_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, hide: u32) {
 /// the bike's position and the player's Darkel kill registered (no fire, no bonus, no rand).
 #[hook(addr = 0x6BEA10, conv = thiscall, name = "CBike::BlowUpCar", this = "CBike",
        expect = "56 8B F1 F6 86 2A 04 00 00 20",
-       unverified = "frontier2-b3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn bike_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, hide: u32) {
     if rd::<u8>(this, 0x42A) & 0x20 == 0 {
         return;
@@ -193,7 +193,7 @@ pub fn bike_blow_up_car(this: GPtr<u8>, damager: GPtr<u8>, hide: u32) {
 /// type 1 at the car's position (no lifetime, sound `explosionSound`, camera shake -1, visible).
 #[hook(addr = 0x6B3BB0, conv = thiscall, name = "CAutomobile::BlowUpCarCutSceneNoExtras", this = "CAutomobile",
        expect = "53 56 8B F1 F6 86 2A 04 00 00 20",
-       unverified = "frontier2-b21", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "spawns the bonnet, starts a fire and an explosion")]
 pub fn automobile_blow_up_car_cut_scene_no_extras(this: GPtr<u8>, no_cam_shake: u32, no_flying: u32, detach: u32, sound: u32) {
     if rd::<u8>(this, 0x42A) & 0x20 == 0 {

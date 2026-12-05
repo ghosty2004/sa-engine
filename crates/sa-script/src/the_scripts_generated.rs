@@ -30,7 +30,7 @@ pub fn g_cthe_scripts_get_script_index_from_pointer_464d20(a0: u32) -> u32 {
 }
 
 /// `CTheScripts::InitialiseSpecialAnimGroup` (0x474710, SCRIPT): setter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x474710, conv = cdecl, name = "CTheScripts::InitialiseSpecialAnimGroup", expect = "0F B7 44 24 04", unverified = "gen2-script-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x474710, conv = cdecl, name = "CTheScripts::InitialiseSpecialAnimGroup", expect = "0F B7 44 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_cthe_scripts_initialise_special_anim_group_474710(a0: u32) -> u32 {
     let v1 = (((a0 & 0xFFFF).wrapping_add(((a0 & 0xFFFF).wrapping_mul(4)))) << 2);
     wr::<u32>(p(v1), 0xA4_4850, 0xFFFF_FFFF_u32);
@@ -39,7 +39,7 @@ pub fn g_cthe_scripts_initialise_special_anim_group_474710(a0: u32) -> u32 {
 }
 
 /// `CTheScripts::RemoveScriptSphere` (0x483BA0, stub to .HOODLUM 0x1561960, SCRIPT): small, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x483BA0, conv = cdecl, name = "CTheScripts::RemoveScriptSphere", expect = "E9 BB DD 0D 01", unverified = "gen2-script-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x483BA0, conv = cdecl, name = "CTheScripts::RemoveScriptSphere", expect = "E9 BB DD 0D 01", route = "L2", hazards = "heap-writes")]
 pub fn g_cthe_scripts_remove_script_sphere_483ba0(a0: u32) -> u32 {
     let v1 = c_4839a0_c2(a0, 0);
     if v1 == 0xFFFF_FFFF_u32 {
@@ -58,7 +58,7 @@ pub fn g_cthe_scripts_remove_script_sphere_483ba0(a0: u32) -> u32 {
 pub fn g_cthe_scripts_script_debug_line3_d_485de0(_this: u32) {}
 
 /// `CTheScripts::RemoveScriptEffectSystem` (0x492FD0, stub to .HOODLUM 0x156F420, SCRIPT): small, cdecl, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x492FD0, conv = cdecl, name = "CTheScripts::RemoveScriptEffectSystem", expect = "E9 4B C4 0D 01", unverified = "gen2-script-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x492FD0, conv = cdecl, name = "CTheScripts::RemoveScriptEffectSystem", expect = "E9 4B C4 0D 01", route = "L2", hazards = "heap-writes")]
 pub fn g_cthe_scripts_remove_script_effect_system_492fd0(a0: u32) -> u32 {
     let v1 = c_4839a0_c2(a0, 1);
     if v1 == 0xFFFF_FFFF_u32 {

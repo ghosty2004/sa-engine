@@ -74,7 +74,7 @@ fn draw_quad(this: GPtr<u8>) {
 /// while 0x96914B is set.
 #[hook(addr = 0x6F0210, conv = thiscall, name = "CBoat::Render", this = "CBoat",
        expect = "A1 84 CB B7 00",
-       unverified = "veh4-2", route = "L3-only", hazards = "none",
+       route = "L3-only", hazards = "none",
        note = "rendering: RW render states and Im3D; the quad statics 0xC278F8.. are written; the texture-raster address is decoded by a protection fragment (0x40120A: [0x156060C] + [0x5594CB] + CF 0 = 0xC228A8)")]
 pub fn boat_render(this: GPtr<u8>) {
     wr::<u32>(this, 0x4D0, g::<u32>(0xB7_CB84).read().wrapping_add(0xBB8));

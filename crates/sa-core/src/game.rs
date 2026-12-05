@@ -663,7 +663,7 @@ pub fn camera_destroy(camera: GPtr<u8>) {
 /// `RpWorldDestroy` of the scene world, `CameraDestroy(Scene.camera)`, clears both scene pointers, then
 /// `D3DResourceSystem::CancelBuffering` and `CPostEffects::Close` (a tail jump).
 #[hook(addr = 0x53BB80, conv = cdecl, name = "CGame::ShutdownRenderWare", expect = "A1 20 29 B7 00 56 50 E8",
-       unverified = "frontier2-a20", route = "L2", hazards = "heap-writes", note = "game exit (RsEventHandler rsRWTERMINATE)")]
+       route = "L2", hazards = "heap-writes", note = "game exit (RsEventHandler rsRWTERMINATE)")]
 pub fn shutdown_render_ware() {
     call::rw_matrix_destroy(WORKING_MATRIX_1.get());
     call::rw_matrix_destroy(WORKING_MATRIX_2.get());
@@ -781,7 +781,7 @@ fn d3d_res_release(count_cell: usize) {
 /// 16 index buffer buckets (0xC87E48, 0x18 each) and the large-size one (0xC87FC8) the same way, and turns resource
 /// buffering off (0x8D6084 = 0).
 #[hook(addr = 0x730900, conv = cdecl, name = "D3DResourceSystem::CancelBuffering", expect = "A1 60 7C C8 00 53 55",
-       unverified = "frontier2-a20", route = "L2", hazards = "heap-writes", note = "CGame::ShutdownRenderWare")]
+       route = "L2", hazards = "heap-writes", note = "CGame::ShutdownRenderWare")]
 pub fn d3d_resource_system_cancel_buffering() {
     let mut i: i32 = 0;
     while i < D3D_RES_C87C60.get() as i32 {
@@ -1002,7 +1002,7 @@ pub fn texture_buffer_push(this: GPtr<u8>, tex: GPtr<u8>) -> u8 {
 /// lowered), the old list freed (`operator delete`), the new one and the capacity stored. Written
 /// by STD-4, unverified.
 #[hook(addr = 0x730020, conv = thiscall, name = "D3DTextureBuffer::Resize", expect = "53 8B 5C 24 08 56 8B F1",
-       unverified = "std4-d3d9-3", route = "L2", hazards = "heap-writes", recs = "boot")]
+       route = "L2", hazards = "heap-writes", recs = "boot")]
 pub fn texture_buffer_resize(this: GPtr<u8>, cap: u32) {
     if cap == tb_u32(this, 0xC).read() {
         return;
@@ -1028,7 +1028,7 @@ pub fn texture_buffer_resize(this: GPtr<u8>, cap: u32) {
 /// room the texture appended, 1; else 0 (the pushed counter is rewritten unchanged). Written by
 /// STD-4, unverified.
 #[hook(addr = 0x730AD0, conv = thiscall, name = "D3DTextureBuffer::PushWithoutIncreasingCounter", expect = "8B 41 10 8B 51 0C 89 41 10",
-       unverified = "std4-d3d9-3", route = "L2", hazards = "ax-al-return", recs = "boot")]
+       route = "L2", hazards = "ax-al-return", recs = "boot")]
 pub fn texture_buffer_push_without_increasing_counter(this: GPtr<u8>, tex: GPtr<u8>) -> u8 {
     tb_u32(this, 0x10).write(tb_u32(this, 0x10).read());
     let n = tb_u32(this, 0x14).read();

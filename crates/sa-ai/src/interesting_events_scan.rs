@@ -51,7 +51,7 @@ fn next_scan_code() -> u16 {
 /// driver and a siren state +0x3B9 other than 0 / 6 add type 0xE.
 #[hook(addr = 0x605A30, conv = thiscall, name = "CInterestingEvents::ScanForNearbyEntities",
        expect = "55 8B EC 83 E4 F8 83 EC 28",
-       unverified = "native-20", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "CRT floor; scan codes; adds interesting events")]
 pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
     if g::<u8>(0xC0_B184).read() & 1 == 0 {

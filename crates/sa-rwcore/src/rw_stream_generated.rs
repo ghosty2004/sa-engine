@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `RwStreamSetFreeListCreateParams` (0x7EC760, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x7EC760, conv = cdecl, name = "RwStreamSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7EC760, conv = cdecl, name = "RwStreamSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_stream_set_free_list_create_params_7ec760(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8E_2218).write(a0);
     g::<u32>(0x8E_221C).write(a1);
@@ -26,14 +26,14 @@ pub fn g_rw_stream_set_free_list_create_params_7ec760(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RwStreamWriteInt32` (0x7ED460, RW): small, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x7ED460, conv = cdecl, name = "RwStreamWriteInt32", expect = "8B 44 24 0C 8B 4C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7ED460, conv = cdecl, name = "RwStreamWriteInt32", expect = "8B 44 24 0C 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_stream_write_int32_7ed460(a0: u32, a1: u32, a2: u32) -> u32 {
     c_7ecb30_c3(a0, a1, a2);
     a0
 }
 
 /// `RwStreamWriteInt16` (0x7ED480, RW): small, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x7ED480, conv = cdecl, name = "RwStreamWriteInt16", expect = "8B 44 24 0C 8B 4C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7ED480, conv = cdecl, name = "RwStreamWriteInt16", expect = "8B 44 24 0C 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_stream_write_int16_7ed480(a0: u32, a1: u32, a2: u32) -> u32 {
     c_7ecb30_c3(a0, a1, a2);
     a0

@@ -1748,7 +1748,7 @@ pub fn furniture_get_group_id(_this: GPtr<u8>, name: GPtr<u8>) -> i32 {
 /// the name within its group (51 names, each compared with its terminator, `repe cmpsb`), -1 when unknown
 /// (STD-6).
 #[hook(addr = 0x5BFBF0, conv = thiscall, name = "FurnitureManager_c::GetSubGroupId", expect = "8B 44 24 04 56 57 BF 0C AF 86 00", this = "FurnitureManager_c",
-       unverified = "std6-world-1", route = "L1-pure", hazards = "none", recs = "new-game")]
+       route = "L1-pure", hazards = "none", recs = "new-game")]
 pub fn furniture_get_sub_group_id(_this: GPtr<u8>, name: GPtr<u8>) -> i32 {
     const NAMES: [(&[u8], i32); 51] = [
         (b"SHOP_UNIT1_L\0", 0),
@@ -1819,7 +1819,7 @@ pub fn furniture_get_sub_group_id(_this: GPtr<u8>, name: GPtr<u8>) -> i32 {
 /// the x size stays in ST); +0xE / +0xF wealth, +0x13 maxAng, +0x10..+0x12 the sub-group's bytes
 /// +0x18..+0x1A; then `List_c::AddItem(this+0xC, rec)` (STD-6).
 #[hook(addr = 0x5C00C0, conv = thiscall, name = "FurnitureSubGroup_c::AddFurniture", expect = "83 EC 18 57 8B F9", this = "FurnitureSubGroup_c",
-       unverified = "std6-world-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn sub_group_add_furniture(this: GPtr<u8>, model: u32, id: u32, wealth_min: u32, wealth_max: u32, max_ang: u32) -> u8 {
     let count = g::<u16>(0xBAB378);
     let n = count.read();

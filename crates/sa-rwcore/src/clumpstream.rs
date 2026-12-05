@@ -123,7 +123,7 @@ fn set_geometry_inline(a: GPtr<u8>, geo: u32) {
 /// than 16 bytes overflows the original's stack local; the port reads it into a buffer of its length
 /// and keeps the first 16 bytes (the rest read in further `RwStreamRead` calls).
 #[hook(addr = 0x74B060, conv = cdecl, name = "_rpClumpAtomicStreamRead", expect = "83 EC 20 8D 44 24 00",
-       unverified = "std4-load-2", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       unverified = "std4-load-2-r", route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn atomic_stream_read(s: GPtr<u8>, fl: GPtr<u8>, gl: GPtr<u8>) -> GPtr<u8> {
     let mut len: u32 = 0;
     let mut ver: u32 = 0;
@@ -408,7 +408,7 @@ pub fn clump_stream_read(s: GPtr<u8>) -> GPtr<u8> {
 /// `RwHelper::GetFirstAtomicCallback(atomic, data)` (0x734810): `*data = atomic`; returns NULL (stops
 /// the iteration at the first atomic).
 #[hook(addr = 0x734810, conv = cdecl, name = "RwHelper::GetFirstAtomicCallback", expect = "8B 44 24 08 8B 4C 24 04",
-       unverified = "std4-load-2", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn get_first_atomic_callback(a: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     data.write(a.addr() as u32);
     GPtr::NULL
@@ -417,7 +417,7 @@ pub fn get_first_atomic_callback(a: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
 /// `RwHelper::forceLinearFilteringMatTexturesCB(material, filter)` (0x734D60): the material's
 /// texture (if any) gets the filter mode in its filter byte (+0x50); returns the material.
 #[hook(addr = 0x734D60, conv = cdecl, name = "RwHelper::forceLinearFilteringMatTexturesCB", expect = "8B 44 24 04 8B 08",
-       unverified = "std4-load-2", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn force_linear_filtering_cb(m: GPtr<u8>, filter: u32) -> GPtr<u8> {
     let t = rd::<u32>(m, 0);
     if t != 0 {

@@ -81,7 +81,7 @@ fn smash(e: GPtr<u8>, broken: bool) {
 /// an origin), else at the position (module docs), played and killed.
 #[hook(addr = 0x5A0D90, conv = thiscall, name = "CObject::ObjectDamage", this = "CObject",
        expect = "90 E9 88 0B E6 FF",
-       unverified = "world6-1", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        recs = "weapon-combat,driving",
        note = "entry nop; jmp 0x40191E (chunk = mov eax, fs:[0]; jmp 0x5A0D96), relocated whole; the offset-effect position adds the position to an uninitialised stack vector (zero here)")]
 pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8>, damager: GPtr<u8>, weapon: u32) {

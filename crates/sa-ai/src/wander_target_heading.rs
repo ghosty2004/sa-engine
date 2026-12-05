@@ -17,7 +17,7 @@ use sa_core::bindings::general_limit_radian_angle;
 /// slot.
 #[hook(addr = 0x66F530, conv = thiscall, name = "CTaskComplexWander::ComputeTargetHeading",
        expect = "83 EC 18 8B 49 1C",
-       unverified = "native-30", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "ST0 result")]
 pub fn wander_compute_target_heading(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
     let mut out = [0f32; 3];

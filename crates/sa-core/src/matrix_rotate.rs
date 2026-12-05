@@ -19,7 +19,7 @@ use crate::field::rdf as ld;
 /// `CMatrix::SetRotateZOnly(float angle)` (0x59B020): +8, +0x18, +0x20, +0x24 = 0, +0x28 = 1.0; right =
 /// (cos, sin), forward = (-sin, cos) (`fsin` / `fcos` of the argument).
 #[hook(addr = 0x59B020, conv = thiscall, name = "CMatrix::SetRotateZOnly", expect = "D9 44 24 04 33 C0 D9 FF 89 41",
-       unverified = "std5-math-1", route = "L2", hazards = "x87-transcendental", recs = "new-game")]
+       route = "L2", hazards = "x87-transcendental", recs = "new-game")]
 pub fn set_rotate_z_only(this: GPtr<u8>, angle: f32) {
     let c = X87::from_f32(angle).fcos();
     for o in [8, 0x18, 0x20, 0x24] {
@@ -37,7 +37,7 @@ pub fn set_rotate_z_only(this: GPtr<u8>, angle: f32) {
 /// doubled components (2x, 2y, 2z stored as f32) and their products (some kept in x87 registers), each
 /// element computed as the original orders it; `ret 4`.
 #[hook(addr = 0x59BBF0, conv = thiscall, name = "CMatrix::SetRotate-quat", expect = "83 EC 20 8B 44 24 24 D9 00 8B",
-       unverified = "std5-math-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn set_rotate_quat(this: GPtr<u8>, q: GPtr<u8>) {
     let (x, y, z, w) = (ld(q, 0), ld(q, 4), ld(q, 8), ld(q, 0xC));
     let rx = X87::from_f32(x);
@@ -70,7 +70,7 @@ pub fn set_rotate_quat(this: GPtr<u8>, q: GPtr<u8>) {
 /// `this` to contain `r`: left / top take `r`'s when smaller, right / bottom when larger (comparisons
 /// false for NaN keep `this`); returns `this`.
 #[hook(addr = 0x404200, conv = thiscall, name = "CRect::Restrict", expect = "8B 54 24 04 D9 02 D8 19 DF E0",
-       unverified = "std5-math-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rect_restrict(this: GPtr<u8>, r: GPtr<u8>) -> GPtr<u8> {
     let cp = |o: isize| this.byte_add(o).cast::<u32>().write(r.byte_add(o).cast::<u32>().read());
     if ld(r, 0) < ld(this, 0) {
@@ -91,7 +91,7 @@ pub fn rect_restrict(this: GPtr<u8>, r: GPtr<u8>) -> GPtr<u8> {
 /// `CRect::StretchToPoint(float x, float y)` (0x5327F0): left = x when x < left, right = x when x >
 /// right, top (+0xC) = y when y < top, bottom (+4) = y when y > bottom (NaN keeps); returns `this`.
 #[hook(addr = 0x5327F0, conv = thiscall, name = "CRect::StretchToPoint", expect = "D9 44 24 04 D8 19 DF E0 F6 C4",
-       unverified = "std5-math-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rect_stretch_to_point(this: GPtr<u8>, x: f32, y: f32) -> GPtr<u8> {
     let set = |o: isize, v: f32| this.byte_add(o).cast::<u32>().write(v.to_bits());
     if x < ld(this, 0) {
@@ -111,7 +111,7 @@ pub fn rect_stretch_to_point(this: GPtr<u8>, x: f32, y: f32) -> GPtr<u8> {
 
 /// `CMatrix::SetRotateZ(float angle)` (0x59B0E0): as [`set_rotate_z_only`] and the position zeroed.
 #[hook(addr = 0x59B0E0, conv = thiscall, name = "CMatrix::SetRotateZ", expect = "D9 44 24 04 33 C0 D9 FF 89 41",
-       unverified = "std5-math-1", route = "L2", hazards = "x87-transcendental", recs = "new-game")]
+       route = "L2", hazards = "x87-transcendental", recs = "new-game")]
 pub fn set_rotate_z(this: GPtr<u8>, angle: f32) {
     let c = X87::from_f32(angle).fcos();
     for o in [8, 0x18, 0x20, 0x24] {
@@ -132,7 +132,7 @@ pub fn set_rotate_z(this: GPtr<u8>, angle: f32) {
 /// each component `((m.up * v.z + m.fwd * v.y) + m.right * v.x) + m.pos` in the original's order (x),
 /// `((up * z + right * x) + fwd * y) + pos` for y and z.
 #[hook(addr = 0x59C890, conv = cdecl, name = "CMatrix::operator*-Vec", expect = "83 EC 0C 8B 44 24 14 8B 4C 24",
-       unverified = "std5-math-1", route = "L2", hazards = "none", recs = "new-game")]
+       unverified = "std5-math-1-r", route = "L2", hazards = "none", recs = "new-game")]
 pub fn matrix_mul_vec(out: GPtr<u8>, m: GPtr<u8>, v: GPtr<u8>) -> GPtr<u8> {
     let (vx, vy, vz) = (ld(v, 0), ld(v, 4), ld(v, 8));
     let x = X87::from_f32(ld(m, 0x20)).fmul_m(vz)

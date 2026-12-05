@@ -46,7 +46,7 @@ use sa_core::field::u32_at as d32;
 /// 8-byte name); type 4 reads nothing; other types neither read nor skip. The block's count is the
 /// number kept. Returns the stream.
 #[hook(addr = 0x6F9FD0, conv = cdecl, name = "C2dEffect::Rwt2dEffectPluginDataChunkReadCallBack", expect = "A1 48 49 8D 00 81 EC 7C 01 00 00",
-       unverified = "std6-render-1", route = "L2", hazards = "heap-writes,uninit-locals", recs = "new-game",
+       route = "L2", hazards = "heap-writes,uninit-locals", recs = "new-game",
        note = "the original reads each record into fixed stack buffers without bounds; the 0x28-byte type-6 record leaves one byte of stack residue (here 0)")]
 pub fn effect_2d_stream_read(s: GPtr<u8>, _len: i32, geom: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     if GPtr::<i32>::from_addr(TXD_SLOT).read() == -1 {

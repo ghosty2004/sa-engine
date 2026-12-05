@@ -44,7 +44,7 @@ use sa_core::field::gf as c;
 /// the centre; it goes into the quad tree. With flag 4 the entry links to the named one (enabled 0,
 /// disabled 4), which links back when unlinked and gets the window 0..24. Returns the pool index.
 #[hook(addr = 0x43FA00, conv = cdecl, name = "CEntryExitManager::AddOne", expect = "64 A1 00 00 00 00 8B 0D D8 A7",
-       unverified = "std5-world-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       unverified = "std5-world-1-r", route = "L2", hazards = "heap-writes", recs = "new-game")]
 #[allow(clippy::too_many_arguments)]
 pub fn add_one(
     cx: f32,

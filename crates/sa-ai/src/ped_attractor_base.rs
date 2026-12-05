@@ -106,7 +106,7 @@ fn find4(a: GPtr<u8>, first: isize, ped: GPtr<u8>) -> Option<u32> {
 /// matrix * effect position, queue direction = `Multiply3x3(matrix, effect +0x10)`, use direction =
 /// `Multiply3x3(matrix, effect +0x1C)`; `sprintf(+0x84, effect +0x38)`; `~CMatrix`. Returns `this`.
 #[hook(addr = 0x5EDFB0, conv = thiscall, name = "CPedAttractor::Constructor", expect = "6A FF E9 00 6D E1 FF",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       unverified = "std13-ai-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "entry `push -1; jmp` into the protection fragment 0x404CB7; its rel32 is read as a key at 0x40206A (keycells); the original keeps `this` in a local")]
 #[allow(clippy::too_many_arguments)]
 pub fn ped_attractor_ctor(
@@ -172,7 +172,7 @@ pub fn ped_attractor_ctor(
 /// and `ms_tasks.push_back(&pair.task)`. Without a pair: `push_back` of {ped, task, -1, 0, used 0} and `task` pushed
 /// to `ms_tasks` inline (`uninitialized_fill_n` at last, or `_Insert_n` without room).
 #[hook(addr = 0x5EECA0, conv = thiscall, name = "CPedAttractor::SetTaskForPed", expect = "8B 41 30 83 EC 14 85 C0",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes,uninit-locals", recs = "grove-walk",
+       unverified = "std13-ai-1-r", route = "L2", hazards = "heap-writes,uninit-locals", recs = "grove-walk",
        note = "the local pair's bytes +0x11..+0x13 are stack residue in the original (0 here)")]
 pub fn set_task_for_ped(this: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) {
     let first = rd::<u32>(this, 0x30);
@@ -219,7 +219,7 @@ pub fn set_task_for_ped(this: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) {
 /// through the vtable, a `CTaskComplexGoToAttractor(this, pos, heading, +0x44, slot, +0x80)` (0x2C bytes from the task
 /// pool; null when full) is handed to `SetTaskForPed`, AL = 1.
 #[hook(addr = 0x5EEE30, conv = thiscall, name = "CPedAttractor::RegisterPed", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes,uninit-locals,ax-al-return", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,uninit-locals,ax-al-return", recs = "grove-walk",
        note = "pos / heading stay stack residue in the original when the virtual calls write nothing (no effect); 0 here")]
 pub fn register_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if let Some(it) = find4(this, 0x10, ped) {
@@ -251,7 +251,7 @@ pub fn register_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// of the rest down, last -= 0x14); a ped in the attracted list is erased from it (AL = 1); otherwise AL =
 /// `BroadcastDeparture(ped)` through the vtable.
 #[hook(addr = 0x5EC5B0, conv = thiscall, name = "CPedAttractor::DeRegisterPed", expect = "53 8B 5C 24 08 56 8B F1",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
 pub fn deregister_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     erase_pair(this, ped);
     if let Some(it) = find4(this, 0x10, ped) {
@@ -288,14 +288,14 @@ fn random_delta(this: GPtr<u8>, off: isize, rand_ret: u32) -> X87 {
 
 /// `CPedAttractor::ComputeDeltaPos()` (0x5E9600, thiscall): a random value in [-delta, delta] of +0x54, ST0.
 #[hook(addr = 0x5E9600, conv = thiscall, name = "CPedAttractor::ComputeDeltaPos", expect = "83 EC 0C D9 41 54 8B 41",
-       unverified = "std13-ai-1", route = "L2", hazards = "none", recs = "grove-walk", note = "rand() at 0x5E9613")]
+       route = "L2", hazards = "none", recs = "grove-walk", note = "rand() at 0x5E9613")]
 pub fn compute_delta_pos(this: GPtr<u8>) -> X87 {
     random_delta(this, 0x54, 0x5E9618)
 }
 
 /// `CPedAttractor::ComputeDeltaHeading()` (0x5E9640, thiscall): a random value in [-delta, delta] of +0x58, ST0.
 #[hook(addr = 0x5E9640, conv = thiscall, name = "CPedAttractor::ComputeDeltaHeading", expect = "83 EC 0C D9 41 58 8B 41",
-       unverified = "std13-ai-1", route = "L2", hazards = "none", recs = "grove-walk", note = "rand() at 0x5E9653")]
+       route = "L2", hazards = "none", recs = "grove-walk", note = "rand() at 0x5E9653")]
 pub fn compute_delta_heading(this: GPtr<u8>) -> X87 {
     random_delta(this, 0x58, 0x5E9658)
 }
@@ -317,7 +317,7 @@ fn compute_delta_heading_st0(this: GPtr<u8>) -> f64 {
 /// original (x: `s*qx*spacing` unrounded; y, z: `s*q` rounded to float first); slot != 0 adds `ComputeDeltaPos()` to
 /// x and then to y.
 #[hook(addr = 0x5EA110, conv = thiscall, name = "CPedAttractor::ComputeAttractPos-v", expect = "83 EC 1C 56 8B F1 8B 46",
-       unverified = "std13-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       unverified = "std13-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_attract_pos(this: GPtr<u8>, slot: i32, out: GPtr<u8>) {
     if rd::<u32>(this, 4) == 0 {
         return;
@@ -348,7 +348,7 @@ pub fn compute_attract_pos(this: GPtr<u8>, slot: i32, out: GPtr<u8>) {
 /// Nothing without an effect. out = `GetRadianAngleBetweenPoints(dir.x, dir.y, 0, 0)` of the queue direction (+0x68)
 /// when `queue` is non-zero, else of the use direction (+0x74); with `queue`, `ComputeDeltaHeading()` is added.
 #[hook(addr = 0x5EA1C0, conv = thiscall, name = "CPedAttractor::ComputeAttractHeading-v", expect = "83 EC 0C 57 8B F9 8B 47",
-       unverified = "std13-ai-1", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       unverified = "std13-ai-1-r", route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "the original copies dir.z to a local it never reads")]
 pub fn compute_attract_heading(this: GPtr<u8>, queue: i32, out: GPtr<u8>) {
     if rd::<u32>(this, 4) == 0 {
@@ -370,7 +370,7 @@ pub fn compute_attract_heading(this: GPtr<u8>, queue: i32, out: GPtr<u8>) {
 /// does). The ped's pair and queue entry are erased; then every attracted ped (count taken once) gets a
 /// `CTaskComplexGoToAttractor(this, pos(n), heading(n), +0x44, n, walk)`, n = the queue length. AL = 1.
 #[hook(addr = 0x5EF160, conv = thiscall, name = "CPedAttractor::BroadcastDeparture", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "std13-ai-1", route = "L2", hazards = "heap-writes,uninit-locals,stack-residue,ax-al-return",
+       route = "L2", hazards = "heap-writes,uninit-locals,stack-residue,ax-al-return",
        recs = "grove-walk", note = "the original keeps counts in its argument slot")]
 pub fn broadcast_departure(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let count = count4(this, 0x20);
@@ -432,7 +432,7 @@ fn send_attracted_to_queue_end(this: GPtr<u8>) {
 /// (+0x20); else its pair and queue entry are erased and every attracted ped is sent to the queue's end
 /// ([`send_attracted_to_queue_end`]); AL = 1.
 #[hook(addr = 0x5EF570, conv = thiscall, name = "CPedShelterAttractor::BroadcastDeparture", expect = "6A FF 64 A1 00 00 00 00 68 4B DD 83 00",
-       unverified = "frontier2-a8", route = "L2", hazards = "heap-writes,uninit-locals,stack-residue,ax-al-return",
+       route = "L2", hazards = "heap-writes,uninit-locals,stack-residue,ax-al-return",
        note = "the original keeps the time in the found index's local and the count in its argument slot")]
 pub fn shelter_broadcast_departure(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let count = count4(this, 0x20);

@@ -123,7 +123,7 @@ fn link_mass(this: GPtr<u8>, cross_sq: X87) -> X87 {
 /// `(0.3 * d) / max(1, timeStep)` for `!applyFull && applyDist`, its up component dropped for a baggage trailer,
 /// and `ApplyForce(sd * m, hitch, true)` with `m = 1 / (1 / mass + |r x n|^2 / turnMass)` stored as an f32.
 #[hook(addr = 0x6DFC50, conv = thiscall, name = "CVehicle::UpdateTrailerLink", this = "CVehicle",
-       expect = "83 EC 70 53 56 8B F1 90 E9", unverified = "frontier2-b22", route = "L2", hazards = "none",
+       expect = "83 EC 70 53 56 8B F1 90 E9", route = "L2", hazards = "none",
        note = "entry chunk 0x406886 (`mov ecx, [esi+0x4C4]`)")]
 #[allow(clippy::too_many_lines)]
 pub fn update_trailer_link(this: GPtr<u8>, apply_full: u32, apply_dist: u32) {
@@ -195,7 +195,7 @@ pub fn update_trailer_link(this: GPtr<u8>, apply_full: u32, apply_dist: u32) {
 /// dropped; `ApplyForce(sd * m, bar, true)` with `m = 1 / (1 / mass + |r x n|^2 / turnMass)` kept in x87 (the
 /// squared magnitude summed x, y, z inline), and `m_nFakePhysics` (+0xB8) = 0.
 #[hook(addr = 0x6E0050, conv = thiscall, name = "CVehicle::UpdateTractorLink", this = "CVehicle",
-       expect = "83 EC 6C 56 8B F1", unverified = "frontier2-b22", route = "L2", hazards = "none")]
+       expect = "83 EC 6C 56 8B F1", route = "L2", hazards = "none")]
 pub fn update_tractor_link(this: GPtr<u8>, apply_full: u32, apply_dist: u32) {
     let towed = rd::<GPtr<u8>>(this, 0x4C8);
     if towed.is_null() {
@@ -254,7 +254,7 @@ pub fn update_tractor_link(this: GPtr<u8>, apply_full: u32, apply_dist: u32) {
 /// (+0x428 bit 3), within 0.5 in 2D (`sqrt`) and 1.0 in height (`fabsf`) of the bar: it gets `SetTowLink(this,
 /// false)` (vtable +0xF4) and the hoist angle drops by 100.
 #[hook(addr = 0x6A40F0, conv = thiscall, name = "CAutomobile::TowTruckControl", this = "CAutomobile",
-       expect = "83 EC 6C 56 8B F1", unverified = "frontier2-b25", route = "L2", hazards = "none",
+       expect = "83 EC 6C 56 8B F1", route = "L2", hazards = "none",
        note = "the tow link of the hitched vehicle")]
 pub fn tow_truck_control(this: GPtr<u8>) {
     if rd::<u8>(this, 0x36) & 0xF8 != 0 {

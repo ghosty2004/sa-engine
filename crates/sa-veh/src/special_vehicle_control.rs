@@ -19,7 +19,7 @@ use sa_world::bindings::min_f;
 /// a moving truck (any move/turn speed component non-zero) extends its suspension (a tail call).
 #[hook(addr = 0x6C8250, conv = thiscall, name = "CMonsterTruck::ProcessControl", this = "CMonsterTruck",
        expect = "53 8A 1D B0 33 8D 00",
-       unverified = "veh3-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "CAutomobile::ProcessControl runs the whole car simulation")]
 pub fn monster_truck_process_control(this: GPtr<u8>) {
     let clamp = g::<u8>(0x8D_33B0).read() != 0;
@@ -54,7 +54,7 @@ pub fn monster_truck_process_control(this: GPtr<u8>) {
 /// and both support ratios +0x9E0 / +0x9E4 = +0x9F0.
 #[hook(addr = 0x6CED20, conv = thiscall, name = "CTrailer::ProcessControl", this = "CTrailer",
        expect = "56 8B F1 E8 58 2B FE FF",
-       unverified = "veh3-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "CAutomobile::ProcessControl runs the whole car simulation")]
 pub fn trailer_process_control(this: GPtr<u8>) {
     automobile_process_control(this);
@@ -101,7 +101,7 @@ pub fn trailer_process_control(this: GPtr<u8>) {
 /// +0x3DB bit 0 is set, 4..7 only the speech.
 #[hook(addr = 0x6B7080, conv = thiscall, name = "CBike::PlayCarHorn", this = "CBike",
        expect = "56 8B F1 66 8B 86 5C 04 00 00",
-       unverified = "veh3-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        recs = "driving", note = "rand site 0x6B70C5")]
 pub fn bike_play_car_horn(this: GPtr<u8>) {
     let a = rd::<u16>(this, 0x45C);

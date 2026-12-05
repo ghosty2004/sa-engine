@@ -51,7 +51,7 @@ use sa_core::field::rd32;
 /// ammo +0xC) at 0xB5EB90 / 0xB5EB5C with the count at 0xB5EB58; `ClearWeapons`; the flag = 1;
 /// `DrasticTidyUpMemory(true)`.
 #[hook(addr = 0x4d5af0, conv = cdecl, name = "CCutsceneMgr::RemoveEverythingBecauseCutsceneDoesntFitInMemory", expect = "A0 5C F8 B5 00",
-       unverified = "intro-anim-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "removes streamed models and collision; the player's weapons are stashed in globals")]
 pub fn cutscene_remove_everything() {
     if gb(EVERYTHING_REMOVED).read() != 0 {
@@ -95,7 +95,7 @@ pub fn cutscene_remove_everything() {
 /// (flags 0) and loaded; unless the model's streaming flags (+6) had bit 2 before, the model is made deletable;
 /// `GiveWeapon(type, ammo, true)` on `FindPlayerPed(-1)`. The count = 0.
 #[hook(addr = 0x4d5c10, conv = cdecl, name = "CCutsceneMgr::LoadEverythingBecauseCutsceneDeletedAllOfIt", expect = "51 57 C6 05 5C F8 B5 00 00",
-       unverified = "intro-anim-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "loads models synchronously and gives the player its stashed weapons")]
 pub fn cutscene_load_everything() {
     gb(EVERYTHING_REMOVED).write(0);

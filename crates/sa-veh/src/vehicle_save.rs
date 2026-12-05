@@ -21,7 +21,7 @@ orig! {
 /// `CAutomobile::Save()` (0x5D47E0, thiscall): `CVehicle::Save()`, then the damage manager (0x18 bytes at
 /// +0x5A0). AL = 1.
 #[hook(addr = 0x5D47E0, conv = thiscall, name = "CAutomobile::Save", expect = "56 8B F1 E8 78 FF FF FF", this = "CAutomobile",
-       unverified = "save-veh-1", route = "split", hazards = "none", recs = "save-load")]
+       route = "split", hazards = "none", recs = "save-load")]
 pub fn automobile_save(this: GPtr<u8>) -> u8 {
     vehicle_save(this);
     save_data(this.byte_add(0x5A0), 0x18);
@@ -30,7 +30,7 @@ pub fn automobile_save(this: GPtr<u8>) -> u8 {
 
 /// `CAutomobile::Load()` (0x5D2980, thiscall): `CVehicle::Load()`, then the damage manager read back. AL = 1.
 #[hook(addr = 0x5D2980, conv = thiscall, name = "CAutomobile::Load", expect = "56 8B F1 E8 78 FF FF FF", this = "CAutomobile",
-       unverified = "save-veh-1", route = "split", hazards = "none", recs = "save-load")]
+       route = "split", hazards = "none", recs = "save-load")]
 pub fn automobile_load(this: GPtr<u8>) -> u8 {
     vehicle_load(this);
     load_data(this.byte_add(0x5A0), 0x18);
@@ -64,7 +64,7 @@ fn copy(dst: GPtr<u8>, src: GPtr<u8>, n: u8) {
 /// from the vehicle's matrix (+0x14), the colours (+0x434..+0x437), +0x45C word, +0x488 byte, the dwords +0x494,
 /// +0x49C, +0x4A0, +0x428, +0x42C.
 #[hook(addr = 0x5D2330, conv = thiscall, name = "CVehicleSaveStructure::Construct", expect = "56 57 8B 7C 24 0C 8B 47 14",
-       unverified = "save-veh-1", route = "split", hazards = "none", recs = "save-load")]
+       route = "split", hazards = "none", recs = "save-load")]
 pub fn save_structure_construct(this: GPtr<u8>, v: GPtr<u8>) {
     matrix_assign(this, rd::<GPtr<u8>>(v, 0x14));
     for (s, o, n) in FIELDS {
@@ -75,7 +75,7 @@ pub fn save_structure_construct(this: GPtr<u8>, v: GPtr<u8>) {
 /// `CVehicleSaveStructure::Extract(CVehicle*)` (0x5D23B0, thiscall, `ret 4`): `vehicle->SetMatrix(*this)`, then the
 /// fields of `Construct` copied back in the same order.
 #[hook(addr = 0x5D23B0, conv = thiscall, name = "CVehicleSaveStructure::Extract", expect = "56 57 8B 7C 24 0C 8B F1",
-       unverified = "save-veh-1", route = "split", hazards = "none", recs = "save-load")]
+       route = "split", hazards = "none", recs = "save-load")]
 pub fn save_structure_extract(this: GPtr<u8>, v: GPtr<u8>) {
     placeable_set_matrix(v, this);
     for (s, o, n) in FIELDS {

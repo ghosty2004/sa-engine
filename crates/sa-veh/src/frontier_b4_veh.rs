@@ -16,7 +16,7 @@ use sa_math::fpu::le_or_nan;
 /// +0x83C / +0x844 and wheel 1's (`false`); the dumper (model 406) turns its bed frame +0x6A0 about x by
 /// `+0x86C (u16) * 0x8D33A8`. A default-constructed stack `CMatrix` is destroyed at the end.
 #[hook(addr = 0x6C7DE0, conv = thiscall, name = "CMonsterTruck::PreRender", this = "CMonsterTruck", expect = "64 A1 00 00 00 00 6A FF 68 08 85 84 00",
-       unverified = "frontier2-b13", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the frames' RwMatrix; the SEH frame is not reproduced")]
 pub fn monster_truck_pre_render(this: GPtr<u8>) {
     use sa_stream::bindings::get_wheel_posn;

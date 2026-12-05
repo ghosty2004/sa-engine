@@ -37,7 +37,7 @@ fn for_each_rev(cell: usize, size: isize, skip: GPtr<u8>, mut f: impl FnMut(GPtr
 /// +0x568 pointer to it, vehicles also run their virtual `RemoveRefsToVehicle`.
 #[hook(addr = 0x565510, conv = cdecl, name = "CWorld::RemoveReferencesToDeletedObject",
        expect = "53 8B 1D 90 44 B7 00",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "walks the three pools; the reference removals edit heap lists")]
 pub fn remove_references_to_deleted_object(e: GPtr<u8>) {
     for_each_rev(0xB7_4490, 0x7C4, e, |p| {
@@ -61,7 +61,7 @@ pub fn remove_references_to_deleted_object(e: GPtr<u8>) {
 /// member's exit flag (+0xD) is set.
 #[hook(addr = 0x6E45B0, conv = thiscall, name = "WaterCreatureManager_c::TryToExitGroup",
        expect = "8B 54 24 04 8B 42 1C",
-       unverified = "world3-2", route = "L2", hazards = "none",
+       unverified = "world3-2-r", route = "L2", hazards = "none",
        note = "the original collects into a 32-entry stack array without a bound; the port stops at 32")]
 pub fn water_creature_try_to_exit_group(this: GPtr<u8>, c: GPtr<u8>) {
     let l = rd::<GPtr<u8>>(c, 0x1C);

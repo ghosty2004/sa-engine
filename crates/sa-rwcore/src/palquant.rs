@@ -71,7 +71,7 @@ fn new_node(pq: GPtr<u8>, leaf: bool) -> GPtr<u8> {
 
 /// `RwPalQuantInit(pq)` (0x80C470): the spread table, the node free list and an empty root.
 #[hook(addr = 0x80C470, conv = cdecl, name = "RwPalQuantInit", expect = "51 55 56 57 8B 3D E0 26 8E 00",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rw_pal_quant_init(pq: GPtr<u8>) -> u32 {
     let bits = depth() as u32;
     let count = 1u32 << (bits & 0x1F);
@@ -99,7 +99,7 @@ pub fn rw_pal_quant_init(pq: GPtr<u8>) -> u32 {
 /// `_rwPalQuantOctreeInsert(pq, node, path, levels)` (0x80AED0): the node `levels` steps down `path`,
 /// created as needed.
 #[hook(addr = 0x80AED0, conv = cdecl, name = "FUN_0080aed0", expect = "55 8B 6C 24 14",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_octree_insert(pq: GPtr<u8>, mut node: GPtr<u8>, mut path: u32, mut levels: i32) -> GPtr<u8> {
     while levels != 0 {
         let slot = child_slot(node, path);
@@ -144,7 +144,7 @@ fn add_weighted(node: GPtr<u8>, c: &Channels, weight: impl Fn() -> f32) {
 /// `_rwPalQuantAddPixel(node, colour, weight)` (0x80AD90): the colour's offset inside its leaf cell
 /// added to the leaf's weight, sums and sum of squares.
 #[hook(addr = 0x80AD90, conv = cdecl, name = "FUN_0080ad90", expect = "83 EC 18 A1 E0 26 8E 00",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_add_pixel(node: GPtr<u8>, colour: GPtr<u8>, weight: f32) {
     let shift = (8 - depth()) as u32 & 0x1F;
     let mask = if shift >= 8 { 0u8 } else { 1u8 << shift }.wrapping_sub(1);
@@ -164,7 +164,7 @@ pub fn pal_quant_add_pixel(node: GPtr<u8>, colour: GPtr<u8>, weight: f32) {
 /// `RwPalQuantAddImage(pq, image, weight)` (0x80AA80): every pixel of a 4/8-bit (through its palette)
 /// or 32-bit image into its leaf.
 #[hook(addr = 0x80AA80, conv = cdecl, name = "RwPalQuantAddImage", expect = "83 EC 1C 8B 54 24 24 53",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rw_pal_quant_add_image(pq: GPtr<u8>, img: GPtr<u8>, weight: f32) {
     let stride = rd::<i32>(img, 0x10);
     let palette = rd::<u32>(img, 0x18);
@@ -203,7 +203,7 @@ pub fn rw_pal_quant_add_image(pq: GPtr<u8>, img: GPtr<u8>, weight: f32) {
 /// `_rwPalQuantMergeStats(dst, a, b)` (0x80B910): the merged statistics, the sum of squares growing by
 /// the between-means term when both weights are positive. `dst` may be `a`.
 #[hook(addr = 0x80B910, conv = cdecl, name = "FUN_0080b910", expect = "83 EC 20 8B 4C 24 28",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_merge_stats(dst: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) {
     let var = X87::from_f32(rd(a, 0x14)).fadd_m(rd(b, 0x14)).to_f32();
     wr::<f32>(dst, 0x14, var);
@@ -237,7 +237,7 @@ pub fn pal_quant_merge_stats(dst: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) {
 /// into variances about their means, moves their sums from the cell to absolute colours, and gathers
 /// every inner node's statistics from its children. Returns the node (NULL for none).
 #[hook(addr = 0x80BCA0, conv = cdecl, name = "FUN_0080bca0", expect = "83 EC 10 33 C0 53 56",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_assign_indices(node: GPtr<u8>, cell: GPtr<u8>, levels: i32) -> GPtr<u8> {
     if node.is_null() {
         return GPtr::NULL;
@@ -275,7 +275,7 @@ pub fn pal_quant_assign_indices(node: GPtr<u8>, cell: GPtr<u8>, levels: i32) -> 
 
 /// `_rwPalQuantCountLeaves(node, levels)` (0x80BE60).
 #[hook(addr = 0x80BE60, conv = cdecl, name = "FUN_0080be60", expect = "8B 4C 24 04 55",
-       unverified = "frontier2-c33", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn pal_quant_count_leaves(node: GPtr<u8>, levels: i32) -> i32 {
     if node.is_null() {
         return 0;
@@ -289,7 +289,7 @@ pub fn pal_quant_count_leaves(node: GPtr<u8>, levels: i32) -> i32 {
 /// `_rwPalQuantFillPalette(node, palette, next, levels)` (0x80BEB0): one palette entry per leaf, in tree
 /// order, each leaf remembering its index. Returns the next free index.
 #[hook(addr = 0x80BEB0, conv = cdecl, name = "FUN_0080beb0", expect = "53 56 8B 74 24 0C 85 F6",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_fill_palette(node: GPtr<u8>, palette: GPtr<u8>, mut next: i32, levels: i32) -> i32 {
     if node.is_null() {
         return next;
@@ -308,7 +308,7 @@ pub fn pal_quant_fill_palette(node: GPtr<u8>, palette: GPtr<u8>, mut next: i32, 
 /// `_rwPalQuantNodeToColour(rgba, stats)` (0x80B490): the statistics' mean colour, unweighted, scaled
 /// by 255.99 and truncated; 255 for anything not below it.
 #[hook(addr = 0x80B490, conv = cdecl, name = "FUN_0080b490", expect = "83 EC 28 8B 44 24 30",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_node_to_colour(out: GPtr<u8>, s: GPtr<u8>) {
     let inv = X87::one().fdiv_m(rd(s, 0));
     let r = X87::from_f32(rd(s, 4)).fmul(inv);
@@ -344,7 +344,7 @@ fn cell_overlaps(origin: GPtr<i32>, size: i32, bx: GPtr<u8>) -> bool {
 /// `_rwPalQuantBoxStats(node, origin, levels, box, stats)` (0x80B730): adds the statistics of every
 /// subtree whose cell lies inside the box.
 #[hook(addr = 0x80B730, conv = cdecl, name = "FUN_0080b730", expect = "8B 44 24 04 83 EC 28",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_box_stats(node: GPtr<u8>, origin: GPtr<i32>, levels: i32, bx: GPtr<u8>, stats: GPtr<u8>) {
     if node.is_null() {
         return;
@@ -373,7 +373,7 @@ pub fn pal_quant_box_stats(node: GPtr<u8>, origin: GPtr<i32>, levels: i32, bx: G
 /// `_rwPalQuantBuildBoxes(node, origin, levels, box, index)` (0x80B5D0): every leaf inside the box gets
 /// the box's palette index.
 #[hook(addr = 0x80B5D0, conv = cdecl, name = "FUN_0080b5d0", expect = "8B 44 24 04 83 EC 24",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_build_boxes(node: GPtr<u8>, origin: GPtr<i32>, levels: i32, bx: GPtr<u8>, index: u32) {
     if node.is_null() {
         return;
@@ -396,7 +396,7 @@ pub fn pal_quant_build_boxes(node: GPtr<u8>, origin: GPtr<i32>, levels: i32, bx:
 /// cut that minimises the two halves' summed variance; `cuts[axis]` gets the best cut. Returns the best
 /// summed variance (the box's own when no cut improves it).
 #[hook(addr = 0x80BA30, conv = cdecl, name = "FUN_0080ba30", expect = "81 EC 8C 00 00 00 53 55",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_split_cost(root: GPtr<u8>, bx: GPtr<u8>, axis: i32, cuts: GPtr<i32>, stats: GPtr<u8>) -> X87 {
     let mut best = rd::<f32>(stats, 0x14);
     let mut half: [i32; 8] = core::array::from_fn(|k| rd::<i32>(bx, k as isize * 4));
@@ -474,7 +474,7 @@ fn box_stats_of(pq: GPtr<u8>, bx: GPtr<u8>, stats: GPtr<u8>) {
 /// largest variance along its best axis, and each box's mean becomes an entry. Returns the number of
 /// colours (`maxColours` in the split case).
 #[hook(addr = 0x80AF60, conv = cdecl, name = "RwPalQuantResolvePalette", expect = "83 EC 68 A1 E0 26 8E 00",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "boxes past the last split (only when every variance reached 0) are read from the quantiser as the caller left it")]
 pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -> i32 {
     let mut zero_cell = [0u8; 4];
@@ -575,7 +575,7 @@ pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -
 
 /// `_rwPalQuantLookup(node, path, levels)` (0x80C430): the palette index of the leaf on `path`.
 #[hook(addr = 0x80C430, conv = cdecl, name = "FUN_0080c430", expect = "8B 44 24 0C 85 C0 75 08",
-       unverified = "frontier2-c33", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn pal_quant_lookup(mut node: GPtr<u8>, mut path: u32, mut levels: i32) -> u8 {
     while levels != 0 {
         node = p8(rd::<u32>(child_slot(node, path), 0));
@@ -598,7 +598,7 @@ fn palette_index(pq: GPtr<u8>, colour: GPtr<u8>) -> u8 {
 /// 4/8-bit (through its palette) or 32-bit image as its palette index: one byte per pixel, or two per
 /// byte (low nibble first) for a 4-bit destination with `packed == 1`.
 #[hook(addr = 0x80BF20, conv = cdecl, name = "RwPalQuantMatchImage", expect = "83 EC 14 8B 44 24 2C",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rw_pal_quant_match_image(mut dst: GPtr<u8>, dst_stride: i32, dst_depth: u32, packed: u32, pq: GPtr<u8>, img: GPtr<u8>) {
     let stride = rd::<i32>(img, 0x10);
     let mut row = rd::<u32>(img, 0x14);
@@ -654,7 +654,7 @@ pub fn rw_pal_quant_match_image(mut dst: GPtr<u8>, dst_stride: i32, dst_depth: u
 
 /// `_rwPalQuantFreeTree(pq, node, levels)` (0x80C5A0): the subtree back to the free list.
 #[hook(addr = 0x80C5A0, conv = cdecl, name = "FUN_0080c5a0", expect = "56 8B 74 24 0C",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_free_tree(pq: GPtr<u8>, node: GPtr<u8>, levels: i32) {
     if node.is_null() {
         return;
@@ -669,7 +669,7 @@ pub fn pal_quant_free_tree(pq: GPtr<u8>, node: GPtr<u8>, levels: i32) {
 
 /// `RwPalQuantTerm(pq)` (0x80C520): the tree and its free list released.
 #[hook(addr = 0x80C520, conv = cdecl, name = "RwPalQuantTerm", expect = "56 57 8B 7C 24 0C",
-       unverified = "frontier2-c33", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rw_pal_quant_term(pq: GPtr<u8>) -> u32 {
     let root = p8(rd::<u32>(pq, ROOT));
     if !root.is_null() {

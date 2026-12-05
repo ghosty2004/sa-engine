@@ -62,7 +62,7 @@ fn audio_engine() -> GPtr<u8> {
 /// through the cell decoded from 0x721DC6 ^ 0x1560584 = 0x96C020) = now - 500. Then end = start + time, the numbers
 /// 0x96C010 = n1 and 0x96C00C = n2 (sign-extended).
 #[hook(addr = 0x447B80, conv = cdecl, name = "CGarages::TriggerMessage", expect = "E9 DB 50 12 01",
-       unverified = "frontier2-b5", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "VM 0xCB73E0 (descriptor 0x1560058) evaluated: the copy destination 0x96C014")]
 pub fn garages_trigger_message(tag: GPtr<u8>, n1: u32, time: u32, n2: u32) {
     let id = GPtr::<u8>::from_addr(0x96_C014);
@@ -89,7 +89,7 @@ pub fn garages_trigger_message(tag: GPtr<u8>, n1: u32, time: u32, n2: u32) {
 /// (weapon 40, 1 round, `GiveWeapon(.., 1)`); the slot of `GetWeaponInfo(40, 1)` (+0x14): its weapon's +4 (+0x5A4 +
 /// 0x1C * slot) = 0, the player data's (+0x480) chosen slot (+0x20) = slot; the ped's +0x70C = 40 unless it is 55.
 #[hook(addr = 0x448660, conv = cdecl, name = "CGarages::GivePlayerDetonator", expect = "E9 2B 15 12 01",
-       unverified = "frontier2-b5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn garages_give_player_detonator() {
     let ped = find_player_ped(-1);
     let slot = rd::<u32>(get_weapon_info(0x28, 1), 0x14);
@@ -107,7 +107,7 @@ pub fn garages_give_player_detonator() {
 /// 0x8E4CD0, 20 bytes, +0 load state == 1), or its second model (+0x10) is set and the first model's state (the
 /// original indexes with the first model again; gta-reversed checks the second) is not loaded.
 #[hook(addr = 0x441D30, conv = cdecl, name = "CGameLogic::RestorePedsWeapons", expect = "E9 5B F2 11 01",
-       unverified = "frontier2-b5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn game_logic_restore_peds_weapons(ped: GPtr<u8>) {
     ped_clear_weapons(ped);
     let loaded = |m: i32| g::<u8>((0x8E_4CD0 + 20 * m as isize) as usize).read() == 1;
@@ -130,7 +130,7 @@ pub fn game_logic_restore_peds_weapons(ped: GPtr<u8>) {
 /// 0x5026D3 ^ 0x15605AC = 0x5DF220), the frontend audio event 6 (volume 0, speed 1.0); then bit 1 of +0x1D set and
 /// +8 cleared (also when the ammo was already taken).
 #[hook(addr = 0x454BE0, conv = thiscall, name = "CPickup::ExtractAmmoFromPickup", expect = "E9 5B 8F 11 01",
-       this = "CPickup", unverified = "frontier2-b5", route = "L2", hazards = "heap-writes")]
+       this = "CPickup", route = "L2", hazards = "heap-writes")]
 pub fn pickup_extract_ammo_from_pickup(this: GPtr<u8>, ped: GPtr<u8>) {
     let w = weapon_for_model(i32::from(rd::<i16>(rd::<GPtr<u8>>(this, 4), 0x22)));
     let slot = rd::<u32>(get_weapon_info(w, 1), 0x14);
@@ -161,7 +161,7 @@ pub fn pickup_extract_ammo_from_pickup(this: GPtr<u8>, ped: GPtr<u8>) {
 /// (`(slot + 1) % 8`) marked 2 and made current: its buffer `0x97FB88 + 100000 * slot`, offset 0, first byte 0; then
 /// `MarkEverythingAsNew` (tail jump).
 #[hook(addr = 0x45E2A0, conv = cdecl, name = "CReplay::GoToNextBlock", expect = "A1 74 FB 97 00",
-       unverified = "frontier2-b5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn replay_go_to_next_block() {
     let buf = g::<u32>(0x97_FB74);
     let off = g::<u32>(0x97_FB70);
@@ -182,7 +182,7 @@ pub fn replay_go_to_next_block() {
 /// Playback 0x97FB64, 1.0, null)`; when it returns true the effects and music master volumes are set back to the
 /// menu's (bytes 0xBA6797 / 0xBA6798), else `ProcessLookAroundCam` and both volumes 0.
 #[hook(addr = 0x4604A0, conv = cdecl, name = "CReplay::PlayBackThisFrame", expect = "E9 AB 1B 10 01",
-       unverified = "frontier2-b5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn replay_play_back_this_frame() {
     if replay_play_back_this_frame_interpolation(GPtr::from_addr(0x97_FB64), 1.0, GPtr::NULL) != 0 {
         audio_set_effects_master_volume(audio_engine(), u32::from(g::<u8>(0xBA_6797).read()));
@@ -200,7 +200,7 @@ pub fn replay_play_back_this_frame() {
 /// world and placed on the road (`CAutomobile::PlaceOnRoadProperly` for vehicle type 0, `CBike::` for 9), and its
 /// slot's model word is cleared. AL = 1 when all three model words are 0 afterwards.
 #[hook(addr = 0x4485C0, conv = thiscall, name = "thunk_FUN_01561490", expect = "E9 CB 8E 11 01",
-       this = "CGarage", unverified = "frontier2-b5", route = "L2", hazards = "heap-writes")]
+       this = "CGarage", route = "L2", hazards = "heap-writes")]
 pub fn garage_restore_cars_for_this_hide_out(_this: GPtr<u8>, stored: GPtr<u8>) -> u8 {
     for k in 0..3isize {
         let car = stored.byte_add(0x40 * k);
@@ -229,7 +229,7 @@ pub fn garage_restore_cars_for_this_hide_out(_this: GPtr<u8>, stored: GPtr<u8>) 
 /// its collision spheres (`GetColModel()` +0x2C: count word +0, spheres +8, 0x14 bytes: centre, radius +0xC) has its
 /// centre (through the vehicle's matrix, `CMatrix * CVector`) `IsPointInsideGarage` with the sphere's radius.
 #[hook(addr = 0x449100, conv = thiscall, name = "thunk_FUN_01566680", expect = "E9 7B D5 11 01",
-       this = "CGarage", unverified = "frontier2-b5", route = "L2", hazards = "none")]
+       this = "CGarage", route = "L2", hazards = "none")]
 pub fn garage_is_any_other_car_touching(this: GPtr<u8>, except: GPtr<u8>) -> u8 {
     let pool = g::<GPtr<u8>>(0xB7_4494).read();
     let mut i = rd::<u32>(pool, 8);
@@ -266,7 +266,7 @@ pub fn garage_is_any_other_car_touching(this: GPtr<u8>, except: GPtr<u8>) -> u8 
 /// `CGarage::StoreAndRemoveCarsForThisHideOut` (0x449900; only the relative branch / call displacements differ), so
 /// the same port.
 #[hook(addr = 0x449A50, conv = thiscall, name = "FUN_00449a50", expect = "83 EC 0C 8B 54 24 10 53",
-       this = "CGarage", unverified = "frontier2-b5", route = "L2", hazards = "heap-writes")]
+       this = "CGarage", route = "L2", hazards = "heap-writes")]
 pub fn garage_store_and_remove_cars_copy(this: GPtr<u8>, stored: GPtr<u8>, max_slot: i32) {
     super::garage_store_cars::store_and_remove_cars_for_this_hide_out(this, stored, max_slot);
 }
@@ -277,7 +277,7 @@ pub fn garage_store_and_remove_cars_copy(this: GPtr<u8>, stored: GPtr<u8>, max_s
 /// `CEventAcquaintancePedHate` (the `CEventAcquaintancePed` constructor with `FindPlayerPed(-1)`, vtable 0x858E68,
 /// the word +0xE = 1000) added to its event group (intelligence +0x47C, +0x68), then destroyed.
 #[hook(addr = 0x439C70, conv = cdecl, name = "CCheat::EverybodyAttacksPlayerCheat", expect = "64 A1 00 00 00 00 8A 15 3F 91 96 00",
-       unverified = "frontier2-b5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn cheat_everybody_attacks_player() {
     let on = u8::from(g::<u8>(0x96_913F).read() == 0);
     g::<u8>(0x96_913F).write(on);
@@ -314,7 +314,7 @@ pub fn cheat_everybody_attacks_player() {
 /// camera shake -1.0 decoded from 0x1560490 + 0x682CB3 + 1, visibility from the protection VM (descriptor 0x155FF2C,
 /// evaluated: 0)) and the pickup is removed.
 #[hook(addr = 0x4588B0, conv = thiscall, name = "CPickup::ProcessGunShot", expect = "E9 9B 9C 10 01",
-       this = "CPickup", unverified = "frontier2-b5", route = "L2", hazards = "heap-writes",
+       this = "CPickup", route = "L2", hazards = "heap-writes",
        note = "VM 0xCB73E0 (descriptor 0x155FF2C) evaluated: 0 (AddExplosion's last argument)")]
 pub fn pickup_process_gun_shot(this: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
     let mut line = [0u32; 8];
@@ -340,7 +340,7 @@ pub fn pickup_process_gun_shot(this: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
 /// after it up to and including the current one, 100000 bytes each (0x97FB88); the file closed; the directory set
 /// back to the game's (0x858B54).
 #[hook(addr = 0x45C340, conv = cdecl, name = "CReplay::SaveReplayToHD", expect = "57 E8 1A C5 0D 00",
-       unverified = "frontier2-b5", route = "split", hazards = "none", note = "writes replay.rep in the user's documents")]
+       route = "split", hazards = "none", note = "writes replay.rep in the user's documents")]
 pub fn replay_save_replay_to_hd() {
     file_set_dir_my_documents();
     let f = open_file_for_writing(GPtr::from_addr(0x85_9C60));
@@ -375,7 +375,7 @@ pub fn replay_save_replay_to_hd() {
 /// set back, `TriggerPlayback(0, (0, 0, 0), false)`, `bPlayingBackFromFile` (0x97FAE1) and 0x97FAE0 = 1,
 /// `StreamAllNecessaryCarsAndPeds`; the directory set back again.
 #[hook(addr = 0x460390, conv = cdecl, name = "CReplay::PlayReplayFromHD", expect = "55 E8 CA 84 0D 00",
-       unverified = "frontier2-b5", route = "split", hazards = "heap-writes", note = "reads replay.rep from the user's documents")]
+       route = "split", hazards = "heap-writes", note = "reads replay.rep from the user's documents")]
 pub fn replay_play_replay_from_hd() {
     file_set_dir_my_documents();
     let f = open_file(GPtr::from_addr(0x85_9C60), GPtr::from_addr(0x85_9C6C));
@@ -422,7 +422,7 @@ pub fn replay_play_replay_from_hd() {
 /// the protection VM names (descriptor 0x1560004 plus the key 0x14AA974D it rewrites: evaluated, player 0), and
 /// player 1's chosen slot (player data +0x480, +0x20) = player 0's.
 #[hook(addr = 0x4428B0, conv = cdecl, name = "CGameLogic::DoWeaponStuffAtStartOf2PlayerGame", expect = "E9 7B 81 12 01",
-       unverified = "frontier2-b5", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "VM 0xCB73E0 (descriptor 0x1560004) evaluated: FindPlayerPed(0)")]
 pub fn game_logic_do_weapon_stuff_at_start_of_2_player_game(share: u32) {
     let p0 = find_player_ped(0).byte_add(0x5A0);
@@ -457,7 +457,7 @@ pub fn game_logic_do_weapon_stuff_at_start_of_2_player_game(share: u32) {
 /// bytes 0x9690C0 and 0xC0EC23 = 10, the focused pad's +0x10E = 0, the ped's weapons cleared, `GameState` 0x96A8B0
 /// and `TimeOfLastEvent` 0x96A8AC = 0.
 #[hook(addr = 0x442980, conv = cdecl, name = "CGameLogic::ResetStuffUponResurrection", expect = "83 EC 10 56 0F B6 35 74 CD B7 00",
-       unverified = "frontier2-b5", route = "L2", hazards = "heap-writes,x87-transcendental", note = "FPATAN heading")]
+       route = "L2", hazards = "heap-writes,x87-transcendental", note = "FPATAN heading")]
 pub fn game_logic_reset_stuff_upon_resurrection() {
     let info = GPtr::<u8>::from_addr((u32::from(g::<u8>(0xB7_CD74).read()) * 0x190 + 0xB7_CD98) as usize);
     messages_clear_messages(0);
@@ -509,7 +509,7 @@ fn cube_rect(min: GPtr<u8>, max: GPtr<u8>) -> (i32, i32, i32, i32) {
 /// clamped) vehicle / ped / object lists through `FindMissionEntitiesIntersectingCubeSectorList` with the matching
 /// flag. Kept original detail: the loop indices live in the caller's argument slots (not modelled).
 #[hook(addr = 0x569240, conv = cdecl, name = "CWorld::FindMissionEntitiesIntersectingCube", expect = "83 EC 0C 53 55 56 57",
-       unverified = "frontier2-b5", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) argument slots with loop indices")]
 #[allow(clippy::too_many_arguments)]
 pub fn world_find_mission_entities_intersecting_cube(min: GPtr<u8>, max: GPtr<u8>, count: GPtr<u8>, max_count: u32, out: GPtr<u8>, v: u32, p: u32, o: u32) {
@@ -536,7 +536,7 @@ pub fn world_find_mission_entities_intersecting_cube(min: GPtr<u8>, max: GPtr<u8
 /// `FindMissionEntitiesIntersectingCube` over `FindObjectsIntersectingCubeSectorList`, with the sector's (0xB7D0B8,
 /// clamped to 0..119) building (+0) and dummy (+4) lists and the repeat sector's vehicle / ped / object lists.
 #[hook(addr = 0x568DD0, conv = cdecl, name = "CWorld::FindObjectsIntersectingCube", expect = "83 EC 14 53 55 56 57",
-       unverified = "frontier2-b5", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) argument slots with loop indices")]
 #[allow(clippy::too_many_arguments)]
 pub fn world_find_objects_intersecting_cube(min: GPtr<u8>, max: GPtr<u8>, count: GPtr<u8>, max_count: u32, out: GPtr<u8>, b: u32, v: u32, p: u32, o: u32, d: u32) {
@@ -593,7 +593,7 @@ fn mod_slot(k: i32) -> ModSlot {
 /// 0xA97274; for an automobile (+0x590 == 0) the 25 damage bytes (0xA97258) from its damage manager (+0x5A0) per
 /// [`mod_slot`] (wheel / panel / door status, 0 for the others).
 #[hook(addr = 0x49B280, conv = cdecl, name = "CShopping::StoreVehicleMods", expect = "57 6A 00 6A FF E8 46 2E 0D 00",
-       unverified = "frontier2-b5", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn shopping_store_vehicle_mods() {
     let v = find_player_vehicle(-1, 0);
     for k in 0..15isize {
@@ -620,7 +620,7 @@ pub fn shopping_store_vehicle_mods() {
 /// every saved damage byte (0xA97258) above 0 re-applied per [`mod_slot`]: the wheel status; the panel status then
 /// `SetPanelDamage(panel, true)`; the door status then `SetDoorDamage(door, true)`.
 #[hook(addr = 0x49B3C0, conv = cdecl, name = "CShopping::RestoreVehicleMods", expect = "53 56 57 6A 00 6A FF",
-       unverified = "frontier2-b5", route = "split", hazards = "heap-writes", note = "loads the requested upgrade models")]
+       route = "split", hazards = "heap-writes", note = "loads the requested upgrade models")]
 pub fn shopping_restore_vehicle_mods() {
     let v = find_player_vehicle(-1, 0);
     let saved = GPtr::<u8>::from_addr(0xA9_7274);
@@ -678,7 +678,7 @@ orig! {
 /// functions with the original and the grown corners. Kept original detail: a loop value lives in the caller's `y2`
 /// argument slot (not modelled).
 #[hook(addr = 0x566A60, conv = cdecl, name = "CWorld::CallOffChaseForArea", expect = "83 EC 20 D9 44 24 24",
-       unverified = "frontier2-b7", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) y2 argument slot with a loop value")]
 pub fn world_call_off_chase_for_area(x1: f32, y1: f32, x2: f32, y2: f32) {
     let ten = g::<f32>(0x85_862C).read();
@@ -713,7 +713,7 @@ orig! {
 /// vehicles / peds / objects, sector dummies +4, the sector clamped to 0..119) through
 /// `FindNearestObjectOfTypeSectorList`. Returns the nearest entity.
 #[hook(addr = 0x5693F0, conv = cdecl, name = "CWorld::FindNearestObjectOfType", expect = "83 EC 24 53 55 56 57",
-       unverified = "frontier2-b7", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the nearest distance lives in the caller's pos argument slot")]
 #[allow(clippy::too_many_arguments)]
 pub fn world_find_nearest_object_of_type(model: i32, pos: GPtr<u8>, r: f32, two_d: u32, b: u32, v: u32, p: u32, o: u32, d: u32) -> GPtr<u8> {

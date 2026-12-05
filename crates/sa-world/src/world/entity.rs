@@ -593,7 +593,7 @@ fn relink_matrix(m: GPtr<u8>, head: usize) {
 /// links during the intro; `CPlaceable::AllocateMatrix` then frees the last used one and calls this.)
 #[hook(addr = 0x54E9D0, conv = thiscall, name = "CMatrixLinkList::AddToList1", expect = "8B 81 A0 01 00 00 8D 91 A4 01 00 00",
        this = "CMatrixLinkList",
-       unverified = "intro3-4", route = "L2", hazards = "none", recs = "intro")]
+       route = "L2", hazards = "none", recs = "intro")]
 pub fn matrix_link_list_add_to_list1_port(this: GPtr<u8>) -> GPtr<u8> {
     let l = rd::<GPtr<u8>>(this, 0x1A0);
     if l == this.byte_add(0x1A4) {
@@ -712,7 +712,7 @@ pub fn is_building_pointer_valid(p: GPtr<u8>) -> u8 {
 /// `CPlaceable::GetRoll` (0x420B30): `atan2(right.z, ±|right.xy|)` (negated when `up.z < 0`); 0.0
 /// without a matrix.
 /// Returns the raw FPATAN result: all 64 bits through `X87` (X87-2; WORLD-2 had withdrawn the hook).
-#[hook(addr = 0x420B30, conv = thiscall, name = "CPlaceable::GetRoll", expect = "8B 49 14 85 C9 74 33", this = "CPlaceable", unverified = "x87-2-roll", route = "L2", hazards = "x87-transcendental", note = "no call on grove, car-ai or driving")]
+#[hook(addr = 0x420B30, conv = thiscall, name = "CPlaceable::GetRoll", expect = "8B 49 14 85 C9 74 33", this = "CPlaceable", route = "L2", hazards = "x87-transcendental", note = "no call on grove, car-ai or driving")]
 pub fn get_roll(this: GPtr<u8>) -> X87 {
     let m = rd::<GPtr<u8>>(this, 0x14);
     if m.is_null() {

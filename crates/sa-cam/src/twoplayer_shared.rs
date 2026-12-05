@@ -193,7 +193,7 @@ fn clamp_by(f: &mut Fpu, lim: f32, slot: &mut f32) {
 /// FOV 70, up from front.
 #[hook(addr = 0x525E50, conv = thiscall, name = "CCam::Process_Cam_TwoPlayer", this = "CCam",
        expect = "83 EC 74 53 55 56 57 33 DB",
-       unverified = "frontier2-b34", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "FPATAN of the summed velocity, _CIpow of the time step")]
 pub fn process_two_player(this: GPtr<u8>) {
     use crate::camcontrol::pad_cycle_camera_down;

@@ -23,7 +23,7 @@ use sa_core::field::ptr_of as buf;
 /// door outside the table) and `veh->ProcessOpenDoor(ped, door +0x14, group, anim, 1.0)`; when +0x19 is set it is
 /// cleared and `FindPlayerPed(-1)` +0x474 gains 0x4000000; true.
 #[hook(addr = 0x64AD00, conv = thiscall, name = "CTaskSimpleCarOpenDoorFromOutside::MakeAbortable", expect = "51 83 7C 24 0C 02",
-       unverified = "carjack-1", route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
 pub fn open_door_from_outside_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, _event: GPtr<u8>) -> u8 {
     if priority != 2 {
         return 0;

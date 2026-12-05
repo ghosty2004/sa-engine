@@ -14,7 +14,7 @@ use sa_world::bindings::entity_clean_up_old_reference;
 /// 0x40166A` into the SEH prologue): vtable 0x85A198, the vehicle reference (+0x14) dropped when set, then the
 /// `CEvent` destructor.
 #[hook(addr = 0x48E220, conv = thiscall, name = "FUN_0048e220", expect = "6A FF E9 43 34 F7 FF",
-       unverified = "std14-ai-2", route = "L2", hazards = "heap-writes", recs = "enter-car")]
+       route = "L2", hazards = "heap-writes", recs = "enter-car")]
 pub fn leader_entered_car_as_driver_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85A198);
     let v = rd::<GPtr<u8>>(this, 0x14);

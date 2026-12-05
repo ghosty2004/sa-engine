@@ -44,7 +44,7 @@ orig! {
 }
 
 /// `FUN_00404590` (0x404590, WORLD): small, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x404590, conv = thiscall, name = "FUN_00404590", expect = "56 8B F1 E8 88 DF 14 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x404590, conv = thiscall, name = "FUN_00404590", expect = "56 8B F1 E8 88 DF 14 00", route = "L2", hazards = "none")]
 pub fn g_fun_00404590_404590(this: u32, a0: u32) -> u32 {
     c_552520_t0(this);
     if (((a0 & 0xFF) & 1) as u8) == (0 as u8) {
@@ -56,7 +56,7 @@ pub fn g_fun_00404590_404590(this: u32, a0: u32) -> u32 {
 }
 
 /// `CGarages::SetTargetCarForMissionGarage` (0x447C40, stub to .HOODLUM 0x1560BD0, WORLD): small, cdecl, `ret`; 19 instruction(s) matched.
-#[hook(addr = 0x447C40, conv = cdecl, name = "CGarages::SetTargetCarForMissionGarage", expect = "E9 8B 8F 11 01", unverified = "gen2-world-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x447C40, conv = cdecl, name = "CGarages::SetTargetCarForMissionGarage", expect = "E9 8B 8F 11 01", route = "L2", hazards = "heap-writes")]
 pub fn g_cgarages_set_target_car_for_mission_garage_447c40(a0: u32, a1: u32) -> u32 {
     if a1 != 0 {
         wr::<u32>(
@@ -93,7 +93,7 @@ pub fn g_cgarages_set_target_car_for_mission_garage_447c40(a0: u32, a1: u32) -> 
 }
 
 /// `tReplayBmxBlock::ExtractBmxUpdateData` (0x45BFF0, WORLD): small, thiscall, `ret 8`; 34 instruction(s) matched.
-#[hook(addr = 0x45BFF0, conv = thiscall, name = "tReplayBmxBlock::ExtractBmxUpdateData", expect = "8B 44 24 08 56", unverified = "gen2-world-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x45BFF0, conv = thiscall, name = "tReplayBmxBlock::ExtractBmxUpdateData", expect = "8B 44 24 08 56", route = "L2", hazards = "heap-writes")]
 pub fn g_t_replay_bmx_block_extract_bmx_update_data_45bff0(this: u32, a0: u32, a1: u32) {
     c_45ba90_t2(this, a0, a1);
     let v2 = rd::<u8>(p(this), 0x35) as i8 as i32 as u32;
@@ -125,7 +125,7 @@ pub fn g_t_replay_bmx_block_extract_bmx_update_data_45bff0(this: u32, a0: u32, a
 }
 
 /// `tReplayBikeBlock::ExtractBikeUpdateData` (0x45C0D0, WORLD): small, thiscall, `ret 8`; 34 instruction(s) matched.
-#[hook(addr = 0x45C0D0, conv = thiscall, name = "tReplayBikeBlock::ExtractBikeUpdateData", expect = "8B 44 24 08 56", unverified = "gen2-world-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x45C0D0, conv = thiscall, name = "tReplayBikeBlock::ExtractBikeUpdateData", expect = "8B 44 24 08 56", route = "L2", hazards = "heap-writes")]
 pub fn g_t_replay_bike_block_extract_bike_update_data_45c0d0(this: u32, a0: u32, a1: u32) {
     c_45ba90_t2(this, a0, a1);
     let v2 = rd::<u8>(p(this), 0x35) as i8 as i32 as u32;
@@ -157,7 +157,7 @@ pub fn g_t_replay_bike_block_extract_bike_update_data_45c0d0(this: u32, a0: u32,
 }
 
 /// `FUN_004c4c00` (0x4C4C00, COLL): small, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x4C4C00, conv = thiscall, name = "FUN_004c4c00", expect = "56 8B F1 E8 F8 AA F4 FF", unverified = "gen2-coll-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x4C4C00, conv = thiscall, name = "FUN_004c4c00", expect = "56 8B F1 E8 F8 AA F4 FF", route = "L2", hazards = "none")]
 pub fn g_fun_004c4c00_4c4c00(this: u32, a0: u32) -> u32 {
     c_40f700_t0(this);
     if (((a0 & 0xFF) & 1) as u8) == (0 as u8) {
@@ -169,35 +169,35 @@ pub fn g_fun_004c4c00_4c4c00(this: u32, a0: u32) -> u32 {
 }
 
 /// `FUN_00537550` (0x537550, COLL): small, thiscall, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x537550, conv = thiscall, name = "FUN_00537550", expect = "56 8B F1 E8 98 85 ED FF", unverified = "gen2-coll-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x537550, conv = thiscall, name = "FUN_00537550", expect = "56 8B F1 E8 98 85 ED FF", route = "L2", hazards = "none")]
 pub fn g_fun_00537550_537550(this: u32) -> u32 {
     c_40faf0_t0(this);
     this
 }
 
 /// `FUN_00537560` (0x537560, COLL): small, thiscall, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x537560, conv = thiscall, name = "FUN_00537560", expect = "56 8B F1 E8 88 85 ED FF", unverified = "gen2-coll-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x537560, conv = thiscall, name = "FUN_00537560", expect = "56 8B F1 E8 88 85 ED FF", route = "L2", hazards = "none")]
 pub fn g_fun_00537560_537560(this: u32) -> u32 {
     c_40faf0_t0(this);
     this
 }
 
 /// `FUN_00537570` (0x537570, COLL): small, thiscall, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x537570, conv = thiscall, name = "FUN_00537570", expect = "56 8B F1 E8 78 85 ED FF", unverified = "gen2-coll-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x537570, conv = thiscall, name = "FUN_00537570", expect = "56 8B F1 E8 78 85 ED FF", route = "L2", hazards = "none")]
 pub fn g_fun_00537570_537570(this: u32) -> u32 {
     c_40faf0_t0(this);
     this
 }
 
 /// `FUN_00563130` (0x563130, WORLD): small, thiscall, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x563130, conv = thiscall, name = "FUN_00563130", expect = "6A FF 68 A8 CC 83 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x563130, conv = thiscall, name = "FUN_00563130", expect = "6A FF 68 A8 CC 83 00", route = "L2", hazards = "none")]
 pub fn g_fun_00563130_563130(this: u32) {
     c_552470_t0(this.wrapping_add(4));
     let _v2 = c_552400_t0(this);
 }
 
 /// `InteriorGroup_c::SetupPeds` (0x596890, WORLD): small, thiscall, `ret`; 29 instruction(s) matched.
-#[hook(addr = 0x596890, conv = thiscall, name = "InteriorGroup_c::SetupPeds", expect = "56 8B F1 8B 46 30", unverified = "gen2-world-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x596890, conv = thiscall, name = "InteriorGroup_c::SetupPeds", expect = "56 8B F1 8B 46 30", route = "L2", hazards = "heap-writes")]
 pub fn g_interior_group_c_setup_peds_596890(this: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0x30);
     if v1 == 0 {

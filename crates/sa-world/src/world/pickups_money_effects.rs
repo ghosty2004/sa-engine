@@ -71,7 +71,7 @@ fn glow(e: GPtr<u8>, radius: u32, mask: u32, k: u32, inv_radius: u32, max: u32, 
 /// `CPickups::DoMoneyEffects(CEntity*)` (0x454E80, cdecl): the spin of [`spin_about_z`] with `time & 0x7FF` and
 /// `k = 0.0030566407f` (0x859B0C).
 #[hook(addr = 0x454E80, conv = cdecl, name = "CPickups::DoMoneyEffects", expect = "83 EC 08 A1 84 CB B7 00",
-       unverified = "pedhit-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "driving",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "driving",
        note = "FSIN / FCOS of the spin angle (sa_math::x87 models)")]
 pub fn pickups_do_money_effects(e: GPtr<u8>) {
     spin_about_z(e, 0x7FF, fbits(0x3B48_51EC));
@@ -81,7 +81,7 @@ pub fn pickups_do_money_effects(e: GPtr<u8>) {
 /// (`(time + entity) & 0x7FF`, k 0x859B68, 1/14 0x859B50, max 255, corona range 40), then the spin of
 /// [`spin_about_z`] with `time & 0xFFF`, `k` 0x859B64.
 #[hook(addr = 0x455E20, conv = cdecl, name = "CPickups::DoCollectableEffects", expect = "83 EC 10 56 8B 74 24 18",
-       unverified = "frontier2-a19", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "collectable pickups (CEntity::PreRender of a collectable object); FSIN / FCOS / FSQRT")]
 pub fn pickups_do_collectable_effects(e: GPtr<u8>) {
     glow(e, 0x4160_0000, 0x7FF, 0x3B48_F5C3, 0x3D92_4925, 0x437F_0000, 40.0, true);
@@ -92,7 +92,7 @@ pub fn pickups_do_collectable_effects(e: GPtr<u8>) {
 /// (`(time + entity) & 0x1FF`, k 0x859B70, 1/20 0x858C28, max 64, corona range 60: the bytes push 60, not
 /// gta-reversed's 40), then the spin of [`spin_about_z`] with `time & 0x3FF`, `k` 0x859B6C.
 #[hook(addr = 0x4560E0, conv = cdecl, name = "CPickups::DoMineEffects", expect = "83 EC 10 56 8B 74 24 18",
-       unverified = "frontier2-a19", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "land mine pickups (CEntity::PreRender of a mine object); FSIN / FCOS / FSQRT")]
 pub fn pickups_do_mine_effects(e: GPtr<u8>) {
     glow(e, 0x41A0_0000, 0x1FF, 0x3C48_F5C3, 0x3D4C_CCCD, 0x4280_0000, 60.0, false);

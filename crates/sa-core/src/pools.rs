@@ -360,7 +360,7 @@ pub fn node_route_pool_new(p: PoolPtr<NodeRouteSlot>) -> GPtr<NodeRouteSlot> {
 /// `CPedAttractorPool::New` (0x5EA9F0, slot 0xC4; the wrap-around reset of `m_nFirstFree` sits in the protection
 /// fragment 0x408C97).
 #[hook(addr = 0x5EA9F0, conv = thiscall, name = "CPedAttractorPool::New", expect = "8B 51 08 56 32 C0", this = "CPool<int32>",
-       unverified = "writerq-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn ped_attractor_pool_new(p: PoolPtr<PedAttractorSlot>) -> GPtr<PedAttractorSlot> {
     pool::pool_new(p)
 }
@@ -409,7 +409,7 @@ pub fn node_route_operator_delete(obj: GPtr<NodeRouteSlot>) {
 /// `CPatrolRoute::operator delete` (stub 0x41B820 → .HOODLUM 0x156A220): inlined `Delete`, slot 0x1A4 (magic
 /// 0x9C09C09D, `add edx, ecx; sar 8`).
 #[hook(addr = 0x41B820, conv = cdecl, name = "CPatrolRoute::operator delete", expect = "E9 FB E9 14 01",
-       unverified = "frontier2-c1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn patrol_route_operator_delete(obj: GPtr<PatrolRouteSlot>) {
     pool_delete_exact(PATROL_ROUTE_POOL.get(), obj)
 }
@@ -417,7 +417,7 @@ pub fn patrol_route_operator_delete(obj: GPtr<PatrolRouteSlot>) {
 /// `CQuadTreeNode::operator delete` (0x552C90): inlined `Delete` on `CQuadTreeNode::ms_pQuadTreeNodePool` (the pool
 /// pointer 0xB745BC decoded in the protection fragment 0x406A3A), slot 0x28 (magic 0x66666667, `sar 4`).
 #[hook(addr = 0x552C90, conv = cdecl, name = "CQuadTreeNode::operator delete", expect = "8B 4C 24 04 56",
-       unverified = "frontier2-c1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn quad_tree_node_operator_delete(obj: GPtr<QuadTreeNodeSlot>) {
     pool_delete_exact(crate::quadtree::QUAD_TREE_NODE_POOL.get().cast(), obj)
 }
@@ -425,7 +425,7 @@ pub fn quad_tree_node_operator_delete(obj: GPtr<QuadTreeNodeSlot>) {
 /// `CPool<CQuadTreeNode>::Delete(obj)` (0x552BC0, thiscall, `ret 4`): slot 0x28 (magic 0x66666667, `sar 4`), the
 /// map byte read, or-ed with 0x80 and written back, the first free index lowered.
 #[hook(addr = 0x552BC0, conv = thiscall, name = "CQuadTreeNodePool::Delete", expect = "8B 54 24 04 53 2B 11",
-       this = "CPool<int32>", unverified = "frontier2-c1", route = "L2", hazards = "none")]
+       this = "CPool<int32>", route = "L2", hazards = "none")]
 pub fn quad_tree_node_pool_delete(p: PoolPtr<QuadTreeNodeSlot>, obj: GPtr<QuadTreeNodeSlot>) {
     pool_delete_exact(p, obj)
 }
@@ -456,14 +456,14 @@ fn pool_create_at_ref_exact(pool: GPtr<u8>, handle: i32) {
 
 /// `CPool<CObject>::CreateAtRef(int32 handle)` (0x59F610, thiscall, `ret 4`): see `pool_create_at_ref_exact`.
 #[hook(addr = 0x59F610, conv = thiscall, name = "CObjectPool::CreateAtRef", expect = "8B 51 04 53 8B 5C 24 08",
-       this = "CPool<int32>", unverified = "frontier2-c2", route = "L2", hazards = "none", recs = "save-load")]
+       this = "CPool<int32>", route = "L2", hazards = "none", recs = "save-load")]
 pub fn object_pool_create_at_ref(pool: GPtr<u8>, handle: i32) {
     pool_create_at_ref_exact(pool, handle)
 }
 
 /// `CPool<CVehicle>::CreateAtRef(int32 handle)` (0x6D5DD0, thiscall, `ret 4`): see `pool_create_at_ref_exact`.
 #[hook(addr = 0x6D5DD0, conv = thiscall, name = "CVehiclePool::CreateAtRef", expect = "8B 51 04 53 8B 5C 24 08",
-       this = "CPool<int32>", unverified = "frontier2-c2", route = "L2", hazards = "none", recs = "save-load")]
+       this = "CPool<int32>", route = "L2", hazards = "none", recs = "save-load")]
 pub fn vehicle_pool_create_at_ref(pool: GPtr<u8>, handle: i32) {
     pool_create_at_ref_exact(pool, handle)
 }
@@ -475,7 +475,7 @@ const OCT_TREE_POOL: usize = 0xBC12E4;
 /// `CPool<COctTree>::Delete(obj)` (0x5A73C0, thiscall, `ret 4`): the same shape as the quad-tree node pool's 0x552BC0
 /// (slot 0x28; map byte read, or-ed with 0x80, written; first free lowered).
 #[hook(addr = 0x5A73C0, conv = thiscall, name = "FUN_005a73c0", expect = "8B 54 24 04 53 2B 11",
-       this = "CPool<int32>", unverified = "frontier2-c4", route = "L2", hazards = "none")]
+       this = "CPool<int32>", route = "L2", hazards = "none")]
 pub fn oct_tree_pool_delete(p: PoolPtr<QuadTreeNodeSlot>, obj: GPtr<QuadTreeNodeSlot>) {
     pool_delete_exact(p, obj)
 }
@@ -492,7 +492,7 @@ orig! {
 /// pool slot is in use the child node gets vtable 0x867170, is emptied (this function) and returned to the pool
 /// (0x5A73C0); then the leaf byte +8 = 0.
 #[hook(addr = 0x5A6FC0, conv = thiscall, name = "COctTree::empty", expect = "51 53 55 8B E9",
-       unverified = "frontier2-c4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn oct_tree_empty(this: GPtr<u8>) {
     use crate::field::{rd, wr};
     wr::<u32>(this, 4, 0);
@@ -1184,7 +1184,7 @@ orig! {
 /// `CPatrolRoute::operator new(uint32)` (0x41B810, cdecl): `CPatrolRoutePool::New()` on `CPools::ms_pPatrolRoutePool`
 /// (0xB744B4, a tail jump; the size is not read).
 #[hook(addr = 0x41B810, conv = cdecl, name = "CPatrolRoute::operator new", expect = "8B 0D B4 44 B7 00",
-       unverified = "frontier2-c6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn patrol_route_operator_new(_size: u32) -> GPtr<PatrolRouteSlot> {
     patrol_route_pool_new_o(PATROL_ROUTE_POOL.get())
 }
@@ -1192,7 +1192,7 @@ pub fn patrol_route_operator_new(_size: u32) -> GPtr<PatrolRouteSlot> {
 /// `COctTree::~COctTree()` (0x5A7400, thiscall; catalogued by the CAT-12 tail-target split): vtable 0x867170, then
 /// `COctTree::empty()` (a tail jump).
 #[hook(addr = 0x5A7400, conv = thiscall, name = "COctTree::~COctTree", expect = "C7 01 70 71 86 00",
-       unverified = "frontier2-c6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn oct_tree_dtor(this: GPtr<u8>) {
     crate::field::wr::<u32>(this, 0, 0x867170);
     oct_tree_empty_o(this);
@@ -1220,7 +1220,7 @@ const OCT_TREE_LEVEL: usize = 0xBC12E0;
 /// negative: the pool node (0x28 each; a free slot gives NULL, which the original dereferences) fills the palette
 /// through its vtable (slot 1).
 #[hook(addr = 0x5A70F0, conv = thiscall, name = "COctTree::FillPalette", expect = "51 56 8B F1 80 7E 08 01",
-       unverified = "frontier2-c6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn oct_tree_fill_palette(this: GPtr<u8>, palette: GPtr<u8>) {
     use crate::field::{g, rd, wr};
     if rd::<u8>(this, 8) == 1 {
@@ -1256,7 +1256,7 @@ pub fn oct_tree_fill_palette(this: GPtr<u8>, palette: GPtr<u8>) {
 /// `CPool<COctTree>::New()` (0x5A7350, thiscall; FRONTIER-2 lane C turn 5): the generic pool `New` (0x28-byte slots,
 /// the same bytes as `CPatrolRoutePool::New`).
 #[hook(addr = 0x5A7350, conv = thiscall, name = "FUN_005a7350", expect = "8B 51 08 56 32 C0", this = "CPool<int32>",
-       unverified = "frontier2-c11", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn oct_tree_pool_new(pool: GPtr<u8>) -> GPtr<u8> {
     pool::pool_new::<QuadTreeNodeSlot>(pool.cast()).cast()
 }
@@ -1264,7 +1264,7 @@ pub fn oct_tree_pool_new(pool: GPtr<u8>) -> GPtr<u8> {
 /// `COctTree::COctTree()` (0x5A6DB0, thiscall; FRONTIER-2 lane C turn 5): vtable 0x867170, +4 / +0x1C / +0x20 / +0x24 =
 /// 0, the eight child indices -1 (four dword stores from +0xA), leaf byte +8 = 0; returns `this`.
 #[hook(addr = 0x5A6DB0, conv = thiscall, name = "COctTree", expect = "8B C1 33 C9 C7 00 70 71 86 00",
-       unverified = "frontier2-c11", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn oct_tree_ctor(this: GPtr<u8>) -> GPtr<u8> {
     use crate::field::wr;
     wr::<u32>(this, 0, 0x867170);
@@ -1283,7 +1283,7 @@ pub fn oct_tree_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// that is not negative: a used pool slot's node gets vtable 0x867170, is emptied (`COctTree::empty`) and returned to
 /// the pool inline (map byte |= 0x80, first free lowered); the index becomes -1.
 #[hook(addr = 0x5A74F0, conv = thiscall, name = "COctTree::RemoveChildren", expect = "53 56 57 8D 79 0A",
-       unverified = "frontier2-c11", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn oct_tree_remove_children(this: GPtr<u8>) {
     use crate::field::{rd, wr};
     let pool = GPtr::<u8>::from_addr(OCT_TREE_POOL);
@@ -1322,7 +1322,7 @@ const OCT_TREE_FAILED: usize = 0xBC12DC;
 /// vtable (slot 0); with `ms_bFailed` set and a child count below 2 the child is deleted (0x5A7490 with 1), its index
 /// -1, false; else the child's result.
 #[hook(addr = 0x5A75B0, conv = thiscall, name = "COctTree::InsertTree", expect = "0F B6 54 24 08 0F B6 44 24 04",
-       unverified = "frontier2-c11", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn oct_tree_insert_tree(this: GPtr<u8>, r: u32, g: u32, b: u32) -> u8 {
     use crate::field::{g as ga, rd, wr};
     let (r, g, b) = (r & 0xFF, g & 0xFF, b & 0xFF);

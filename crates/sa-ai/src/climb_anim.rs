@@ -44,7 +44,7 @@ fn release(this: GPtr<u8>) {
 /// `GetFatAndMuscleModifier(1)`.
 #[hook(addr = 0x67DBE0, conv = thiscall, name = "CTaskSimpleClimb::StartAnim",
        expect = "53 56 8B F1 0F BE 46 0D",
-       unverified = "climb-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn climb_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let clump = rd::<u32>(ped, 0x18);
     let h = rd::<i8>(this, 0xD);

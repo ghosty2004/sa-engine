@@ -30,7 +30,7 @@ orig! {
 /// `CleanUpOldReference(&+0xC)` when the giver is set, then the `CEvent` destructor body.
 #[hook(addr = 0x65DCF0, conv = thiscall, name = "FUN_0065dcf0",
        expect = "6A FF 68 18 43 84 00",
-       unverified = "native-19", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_pass_object_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_F8B8);
     let e = rd::<GPtr<u8>>(this, 0xC);
@@ -51,7 +51,7 @@ use sa_world::world::common::entity_pos as pos;
 /// pool is full). Otherwise null, aborting the ped's arm pointing (arm 0, 500 ms) first.
 #[hook(addr = 0x6613A0, conv = thiscall, name = "CTaskComplexPassObject::CreateFirstSubTask",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "native-19", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "keeps dy / 2 in the ped argument slot")]
 pub fn pass_object_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let fail = |ped: GPtr<u8>| {
@@ -109,7 +109,7 @@ pub fn pass_object_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<
 /// when the pool is full). `AbortIK(ped)`; null.
 #[hook(addr = 0x661570, conv = thiscall, name = "CTaskComplexPassObject::ControlSubTask",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "native-19", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn pass_object_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0xC) == 0 {
         let ik = GPtr::<u8>::from_addr(0xC1_5448);

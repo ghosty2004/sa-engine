@@ -309,7 +309,7 @@ fn bit(v: u32, k: u32) -> u32 {
 /// the preceding `_ftol`); the second store's `last != 0` carries ECX's, left by `sscanf` in the original (not
 /// reproduced: 0 here, unread by the empty callee).
 #[hook(addr = 0x5B41F0, conv = cdecl, name = "CFileLoader::LoadPedPathNode", expect = "83 EC 34 53 56",
-       unverified = "frontier2-a24", route = "L2", hazards = "none", note = "IDE/IPL path sections; empty callees")]
+       route = "L2", hazards = "none", note = "IDE/IPL path sections; empty callees")]
 pub fn load_ped_path_node(line: GPtr<u8>, model: i32, entry: i32) {
     let mut v = [0u32; 13];
     v[11] = 0x3F80_0000;
@@ -350,7 +350,7 @@ pub fn load_ped_path_node(line: GPtr<u8>, model: i32, entry: i32) {
 /// _ftol(z), width, lanesIn, lanesOut, flags & .., (flags >> 2) & .., speed, (flags >> 1) & .., a4, _ftol(rate * 15),
 /// last)`. Both stores are empty in 1.0 US (`ret 0x44`). `a4` is the caller's whole argument dword.
 #[hook(addr = 0x5B4380, conv = cdecl, name = "CFileLoader::LoadCarPathNode", expect = "83 EC 34 56 8D 44 24 04",
-       unverified = "frontier2-a24", route = "L2", hazards = "none", note = "IDE/IPL path sections; empty callees")]
+       route = "L2", hazards = "none", note = "IDE/IPL path sections; empty callees")]
 pub fn load_car_path_node(line: GPtr<u8>, model: i32, entry: i32, a4: u32) {
     let mut v = [0u32; 13];
     v[11] = 0x3F80_0000;

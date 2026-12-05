@@ -241,7 +241,7 @@ fn model_loaded(model: u32) -> bool {
 /// `CGangWars::PedStreamedInForThisGang(int32 gang)` (0x4439D0): any member of the gang's zone-0 group
 /// loaded.
 #[hook(addr = 0x4439D0, conv = cdecl, name = "CGangWars::PedStreamedInForThisGang", expect = "8B 44 24 04 8D 04 40",
-       unverified = "popw4-partial-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "model_loaded fixed (load state at 0x8E4CD0 + model * 20, not +0x10); re-verify")]
 pub fn ped_streamed_in_for_this_gang(gang: i32) -> u8 {
     let grp = gang_group(gang);
@@ -258,7 +258,7 @@ pub fn ped_streamed_in_for_this_gang(gang: i32) -> u8 {
 /// `CGangWars::PickStreamedInPedForThisGang(int32 gang, int32* outModel)` (0x443A20): walks the group from
 /// the rolling index + 1, writing every candidate to `*out`.
 #[hook(addr = 0x443A20, conv = cdecl, name = "CGangWars::PickStreamedInPedForThisGang", expect = "8B 44 24 04 53",
-       unverified = "popw4-partial-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "model_loaded fixed (load state at 0x8E4CD0 + model * 20, not +0x10); re-verify")]
 pub fn pick_streamed_in_ped_for_this_gang(gang: i32, out: GPtr<i32>) -> u8 {
     let mut grp = gang_group(gang);

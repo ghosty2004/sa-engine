@@ -482,7 +482,7 @@ orig! {
 /// false)` (pos re-read for each), `PositionAnyPedOutOfCollision`, and the first set primary task of slots 0..2 (intelligence +4/+8/+0xC)
 /// `MakeAbortable(ped, 0, NULL)`.
 #[hook(addr = 0x5f7ad0, conv = thiscall, name = "CPedGroup::Teleport", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "mvpj-ai-4", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "moves peds (world lists, pool memory)")]
 pub fn group_teleport(this: GPtr<u8>, pos: GPtr<f32>) {
     let rp = |i: i32| pos.wrapping_index(i).read();
@@ -545,7 +545,7 @@ orig! {
 ///
 /// The original keeps the new tasks and the rand value in its own argument slots (popped by `ret 8`).
 #[hook(addr = 0x5f6c70, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorFollowLimited::AllocateDefaultTasks",
-       expect = "64 A1 00 00 00 00 6A FF", unverified = "mvpj-ai-6", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "draws one rand (site 0x5F6D47)")]
 pub fn follow_limited_allocate_default_tasks(_this: GPtr<u8>, group: GPtr<u8>, ped: GPtr<u8>) {
     for i in 0..7isize {

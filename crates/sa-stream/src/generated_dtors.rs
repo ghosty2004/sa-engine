@@ -13,7 +13,7 @@
 use super::*;
 
 /// `CClumpModelInfo::~CClumpModelInfo` (0x4C5750, STREAM): dtor, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x4C5750, conv = thiscall, name = "CClumpModelInfo::~CClumpModelInfo", expect = "C7 01 9C BB 85 00", unverified = "gen2-stream-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4C5750, conv = thiscall, name = "CClumpModelInfo::~CClumpModelInfo", expect = "C7 01 9C BB 85 00", route = "L2", hazards = "heap-writes")]
 pub fn g_cclump_model_info_cclump_model_info_4c5750(this: u32) {
     wr::<u32>(p(this), 0, 0x85_BB9C);
 }

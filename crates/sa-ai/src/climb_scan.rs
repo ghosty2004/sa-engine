@@ -136,7 +136,7 @@ fn facing_angle(ped: GPtr<u8>) -> Option<f32> {
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x67DE10, conv = cdecl, name = "CTaskSimpleClimb::ScanToGrabSectorList<CPtrListSingleLink<CPhysical*>>",
        expect = "E9 D2 44 D8 FF 83 EC 68",
-       unverified = "climb-1", route = "L2", hazards = "x87-transcendental,heap-writes,entry-protection-read",
+       route = "L2", hazards = "x87-transcendental,heap-writes,entry-protection-read",
        recs = "grove-walk", note = "SecuROM stub entry; fpatan; temporarily zeroes a boat's sphere count")]
 pub fn climb_scan_to_grab_sector_list(list: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>, angle: GPtr<u8>, surface: GPtr<u8>, launch: u32, stand_up: u32, vault: u32) -> GPtr<u8> {
     let guard = g::<u32>(EDGE_MATRIX_GUARD);
@@ -322,7 +322,7 @@ fn set_pos(ped: GPtr<u8>, v: [u32; 3]) {
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x67FD30, conv = cdecl, name = "CTaskSimpleClimb::ScanToGrab",
        expect = "90 E9 06 13 D8 FF",
-       unverified = "climb-1", route = "L2", hazards = "x87-transcendental,heap-writes,entry-protection-read",
+       route = "L2", hazards = "x87-transcendental,heap-writes,entry-protection-read",
        recs = "grove-walk", note = "SecuROM stub entry; floor / _ftol sector bounds; fpatan")]
 pub fn climb_scan_to_grab(ped: GPtr<u8>, pos: GPtr<u8>, angle: GPtr<u8>, surface: GPtr<u8>, launch: u32, stand_up: u32, vault: u32, over: GPtr<u8>) -> GPtr<u8> {
     if g::<u32>(0xC1_9544).read() == 0 {
@@ -450,7 +450,7 @@ use crate::bindings::climb_scan_to_grab as climb_scan_to_grab_c;
 /// (`ScanToGrab(..., false, false, true, &edge)`) finds nothing. The edge point is computed first.
 #[hook(addr = 0x6804D0, conv = thiscall, name = "CTaskSimpleClimb::TestForVault",
        expect = "83 EC 18 D9 44 24 24 8B",
-       unverified = "climb-1", route = "L2", hazards = "x87-transcendental,ax-al-return", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,ax-al-return", recs = "grove-walk",
        note = "fsin / fcos")]
 pub fn climb_test_for_vault(this: GPtr<u8>, ped: GPtr<u8>, point: GPtr<u8>, angle: f32) -> u8 {
     let mut edge = edge_point(point, angle);
@@ -465,7 +465,7 @@ pub fn climb_test_for_vault(this: GPtr<u8>, ped: GPtr<u8>, point: GPtr<u8>, angl
 /// True when a stand-up scan from the edge point (`ScanToGrab(..., false, true, false, &edge)`) finds nothing.
 #[hook(addr = 0x680570, conv = thiscall, name = "CTaskSimpleClimb::TestForStandUp",
        expect = "83 EC 18 D9 44 24 24 8B",
-       unverified = "climb-1", route = "L2", hazards = "x87-transcendental,ax-al-return", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,ax-al-return", recs = "grove-walk",
        note = "fsin / fcos")]
 pub fn climb_test_for_stand_up(_this: GPtr<u8>, ped: GPtr<u8>, point: GPtr<u8>, angle: f32) -> u8 {
     let mut edge = edge_point(point, angle);

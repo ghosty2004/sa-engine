@@ -1200,7 +1200,7 @@ use sa_world::world::common::entity_pos as entity_pos_ptr;
 /// the argument pointers' upper bytes, as the original. It keeps the move state, the new task and the climb data in
 /// its own argument slots.
 #[hook(addr = 0x4bf2b0, conv = thiscall, name = "CEventHandler::ComputeBuildingCollisionResponse", expect = "6A FF 68 FA B4 83 00",
-       this = "CEventHandler", unverified = "mvpk-ai-2", route = "L2", hazards = "stack-residue,uninit-locals",
+       this = "CEventHandler", route = "L2", hazards = "stack-residue,uninit-locals",
        recs = "grove-walk", note = "the headOn dword pushed to the WalkRoundBuildingAttempt constructors has uninitialised upper bytes (see doc)")]
 pub fn event_handler_compute_building_collision_response(this: GPtr<u8>, e: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) {
     if active.is_null() {

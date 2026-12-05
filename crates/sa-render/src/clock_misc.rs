@@ -39,7 +39,7 @@ pub fn clock_initialise(ms_per_minute: u32) {
 /// `CClock::GetGameClockMinutesUntil(hours, minutes)` (0x52CEB0): minutes from now until hh:mm,
 /// wrapping over midnight (an earlier time adds 1440).
 #[hook(addr = 0x52CEB0, conv = cdecl, name = "CClock::GetGameClockMinutesUntil", expect = "0F B6 0D 53 01 B7 00",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn get_game_clock_minutes_until(hours: u32, minutes: u32) -> u32 {
     let now = g::<u8>(HOURS).read() as u32 * 60 + g::<u8>(MINUTES).read() as u32;
     let mut t = (hours & 0xFF) * 60 + (minutes & 0xFF);
@@ -52,7 +52,7 @@ pub fn get_game_clock_minutes_until(hours: u32, minutes: u32) -> u32 {
 /// `CClock::StoreClock()` (0x52D020): month, day, hours, minutes, seconds saved (0xB7014D..0xB70148),
 /// stored flag set.
 #[hook(addr = 0x52D020, conv = cdecl, name = "CClock::StoreClock", expect = "A0 55 01 B7 00 8A 0D 54 01 B7 00",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn store_clock() {
     g::<u8>(0xB7014D).write(g::<u8>(MONTH).read());
     g::<u8>(0xB7014C).write(g::<u8>(DAY).read());
@@ -64,7 +64,7 @@ pub fn store_clock() {
 
 /// `CClock::RestoreClock()` (0x52D070): the saved values back.
 #[hook(addr = 0x52D070, conv = cdecl, name = "CClock::RestoreClock", expect = "A0 4D 01 B7 00 8A 0D 4C 01 B7 00",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn restore_clock() {
     g::<u8>(MONTH).write(g::<u8>(0xB7014D).read());
     g::<u8>(DAY).write(g::<u8>(0xB7014C).read());
@@ -77,7 +77,7 @@ pub fn restore_clock() {
 /// day 1 of the next month, month past 12 -> 1; weekday past 7 -> 1) or back (day 0 -> the previous
 /// month's last day, month 0 -> 12; weekday 0 -> 7).
 #[hook(addr = 0x52D0B0, conv = cdecl, name = "CClock::OffsetClockByADay", expect = "8B 44 24 04 85 C0 74 54",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn offset_clock_by_a_day(forward: u32) {
     if forward != 0 {
         let month = g::<u8>(MONTH).read();

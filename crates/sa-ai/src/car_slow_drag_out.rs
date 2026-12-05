@@ -121,7 +121,7 @@ fn no_drag_out(veh: GPtr<u8>, door: u32) -> bool {
 /// (+0x14) 8/9 → anim 0x16D, 10/11 → 0x16C, 18 → 0x16E, any other door leaves `*anim` as it is; then `*group =
 /// GetGroup(*anim)` of the vehicle's (+0x10) anim group.
 #[hook(addr = 0x648100, conv = thiscall, name = "CTaskSimpleCarSlowDragPedOut::ComputeAnimID_Wrapper", expect = "8B 41 14 8B 54 24 08",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn slow_drag_ped_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u8>) {
     match rd::<u32>(this, 0x14) {
         8 | 9 => wr::<u32>(anim, 0, 0x16D),
@@ -140,7 +140,7 @@ pub fn slow_drag_ped_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: 
 /// written) and `veh->ProcessOpenDoor(NULL, door, group, anim, 1.0)`; then an automobile (+0x590 == 0) whose
 /// door status (damage manager +0x5A0) is 0 or 2 gets status + 1.
 #[hook(addr = 0x648180, conv = cdecl, name = "CTaskSimpleCarSlowDragPedOut::FinishAnimCarSlowDragPedOutCB", expect = "51 56 8B 74 24 10",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn slow_drag_ped_out_finish_anim_cb(_assoc: GPtr<u8>, task: GPtr<u8>) {
     wr::<u8>(task, 8, 1);
     wr::<u32>(task, 0xC, 0);
@@ -170,7 +170,7 @@ pub fn slow_drag_ped_out_finish_anim_cb(_assoc: GPtr<u8>, task: GPtr<u8>) {
 /// 0)`; else the other way round. Always: `ComputeAnimID(&group, &anim)` (anim in the ped argument slot, group in
 /// the pushed-ECX slot = `this`) and `veh->ProcessOpenDoor(ped, door, group, anim, assoc time +0x20)`; false.
 #[hook(addr = 0x64E060, conv = thiscall, name = "CTaskSimpleCarSlowDragPedOut::ProcessPed", expect = "51 56 8B F1 8A 46 08",
-       unverified = "carjack-1", route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
 pub fn slow_drag_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 8) != 0 {
         return 1;
@@ -217,7 +217,7 @@ pub fn slow_drag_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// entity (+0x294) answers true through its vtable +0x1C, else 0x7B; others → 0x7C (`Say(id, offset, 1.0, 0, 0,
 /// 0)`). True when `Say` returned other than -1 (16 bits).
 #[hook(addr = 0x6497F0, conv = cdecl, name = "SayJacking", expect = "56 8B 74 24 10",
-       unverified = "carjack-1", route = "L2", hazards = "ax-al-return", recs = "carjack")]
+       route = "L2", hazards = "ax-al-return", recs = "carjack")]
 pub fn say_jacking(jacker: GPtr<u8>, jacked: GPtr<u8>, veh: GPtr<u8>, offset: u32) -> u8 {
     let audio = veh.byte_add(0x138);
     let id = if vehicle_audio_get_vehicle_type_for_audio(audio) as u16 == 1 {
@@ -234,7 +234,7 @@ pub fn say_jacking(jacker: GPtr<u8>, jacked: GPtr<u8>, veh: GPtr<u8>, offset: u3
 /// &anim)` (anim in the ped argument slot, group in the pushed-ECX slot = `this`); +0xC = `BlendAnimation(clump,
 /// group, anim, 1000.0)` with finish callback 0x6483A0 (data = this); +0x19 = assoc flag 0x800 (+0x2E).
 #[hook(addr = 0x64C190, conv = thiscall, name = "CTaskSimpleCarSlowBeDraggedOut::StartAnim", expect = "51 56 57 8B 7C 24 10",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn slow_be_dragged_out_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     car_enter_exit_remove_car_sit_anim(ped);
     let mut l = [this.addr() as u32, ped.addr() as u32];
@@ -254,7 +254,7 @@ pub fn slow_be_dragged_out_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// &anim)` (group in the pushed-ECX slot = `this`, anim in the ped argument slot) and `veh->ProcessOpenDoor(ped,
 /// door, group, anim, time)`; false.
 #[hook(addr = 0x64E180, conv = thiscall, name = "CTaskSimpleCarSlowBeDraggedOut::ProcessPed", expect = "51 56 8B F1 8B 46 10",
-       unverified = "carjack-1", route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
 pub fn slow_be_dragged_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u32>(this, 0x10) == 0 {
         return 1;
@@ -305,7 +305,7 @@ pub fn slow_be_dragged_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// door, &offset)`) → `PositionPedOutOfCollision(door, veh, true)`. +0x474 |= 8, state (+0x530) and move state
 /// (+0x538) 1, `SetMoveAnim` (vtable +0x5C); true.
 #[hook(addr = 0x64C220, conv = thiscall, name = "CTaskSimpleCarSetPedSlowDraggedOut::ProcessPed", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "carjack-1", route = "L2", hazards = "ax-al-return,heap-writes,x87-transcendental", recs = "carjack")]
+       route = "L2", hazards = "ax-al-return,heap-writes,x87-transcendental", recs = "carjack")]
 #[allow(clippy::too_many_lines)]
 pub fn set_ped_slow_dragged_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u32>(ped, 0x58C) == 0 || rd::<u32>(this, 8) == 0 {
@@ -416,7 +416,7 @@ pub fn set_ped_slow_dragged_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8
 /// `CTaskUtilityLineUpPedWithCar((0, 0, 0), 0, 0, door +0x10)` (NULL when the allocation fails; the previous one is
 /// not freed, as the original).
 #[hook(addr = 0x648520, conv = thiscall, name = "CTaskComplexCarSlowBeDraggedOut::CreateTaskUtilityLineUpPedWithCar", expect = "6A FF 68 0B 29 84 00",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn complex_slow_be_dragged_out_create_line_up(this: GPtr<u8>, _ped: GPtr<u8>) {
     let mut zero = [0u32; 3];
     let u = operator_new(0x1C);
@@ -428,7 +428,7 @@ pub fn complex_slow_be_dragged_out_create_line_up(this: GPtr<u8>, _ped: GPtr<u8>
 /// status bits (+0x36, high 5 bits) become 9 (`STATUS_FORCED_STOP`) when its driver exists and is a player, else 4
 /// (`STATUS_ABANDONED`).
 #[hook(addr = 0x6485A0, conv = thiscall, name = "CTaskComplexCarSlowBeDraggedOut::PrepareVehicleForPedExit", expect = "56 8B F1 83 7E 10 0A",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn complex_slow_be_dragged_out_prepare_vehicle_for_ped_exit(this: GPtr<u8>, _ped: GPtr<u8>) {
     if rd::<u32>(this, 0x10) != DOOR_DRIVER {
         return;
@@ -444,7 +444,7 @@ pub fn complex_slow_be_dragged_out_prepare_vehicle_for_ped_exit(this: GPtr<u8>, 
 /// 0x330 → `CTaskSimpleCarSetPedOut(veh, door, flag == 0)`, 0x336 → `CTaskSimpleCarSetPedSlowDraggedOut(veh, door)`,
 /// 0x342 → `CTaskSimpleCarFallOut(veh, door, lineUp)`; 0x516 and a failed allocation → NULL; any other type → 0.
 #[hook(addr = 0x64C6A0, conv = thiscall, name = "CTaskComplexCarSlowBeDraggedOut::CreateSubTask", expect = "90 E9 B7 70 DB FF",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn complex_slow_be_dragged_out_create_sub_task(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
     let veh = rd::<u32>(this, 0xC);
     let door = rd::<u32>(this, 0x10);
@@ -467,7 +467,7 @@ pub fn complex_slow_be_dragged_out_create_sub_task(this: GPtr<u8>, ty: u32) -> G
 /// (+0x46C bit 8 and +0x58C); by the sub-task's type: 0x330 and 0x336 → `CreateSubTask(0x516)` (gta-reversed sends
 /// 0x330 to 0x336; the bytes finish), 0x335 → 0x336, 0x342 → 0x330, others NULL.
 #[hook(addr = 0x64C810, conv = thiscall, name = "CTaskComplexCarSlowBeDraggedOut::CreateNextSubTask", expect = "8B 44 24 04 56 8B F1",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn complex_slow_be_dragged_out_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(ped, 0x46C) & 0x100 == 0 || rd::<u32>(ped, 0x58C) == 0 {
         return GPtr::NULL;
@@ -484,7 +484,7 @@ pub fn complex_slow_be_dragged_out_create_next_sub_task(this: GPtr<u8>, ped: GPt
 /// `CTaskComplexCarSlowBeDraggedOutAndStandUp::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x6486F0):
 /// priority 2 → the sub-task's (+8, not NULL-checked) `MakeAbortable(ped, 2, event)` (tail jump); else false.
 #[hook(addr = 0x6486F0, conv = thiscall, name = "CTaskComplexCarSlowBeDraggedOutAndStandUp::MakeAbortable", expect = "83 7C 24 08 02 75 10",
-       unverified = "carjack-1", route = "L2", hazards = "ax-al-return", recs = "carjack")]
+       route = "L2", hazards = "ax-al-return", recs = "carjack")]
 pub fn stand_up_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
     urgent_only_make_abortable(this, ped, priority, event)
 }
@@ -505,7 +505,7 @@ pub(crate) fn urgent_only_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority
 /// (door 10) / 0x46 (door 8), 1 → 0x47, 2 → 0x49 (`AddAudioEvent(id, 0, 1.0)` on the ped's audio +0x138); then
 /// `CreateSubTask(0x337)` (be dragged out).
 #[hook(addr = 0x648A10, conv = thiscall, name = "CTaskComplexCarSlowBeDraggedOutAndStandUp::CreateFirstSubTask", expect = "56 57 6A 00 8B F9",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn stand_up_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let player = find_player_ped(0);
     let veh = rd::<GPtr<u8>>(ped, 0x58C);

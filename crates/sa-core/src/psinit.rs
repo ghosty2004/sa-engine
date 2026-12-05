@@ -276,7 +276,7 @@ pub fn set_save_directory(path: GPtr<u8>) {
 /// second)`, `AsciiToGxtChar(buf, date)`. The 0x138-byte block is a stack local in the original
 /// (uninitialised; only read for slots whose file was read).
 #[hook(addr = 0x619140, conv = cdecl, name = "C_PcSave::PopulateSlotInfo", expect = "81 EC A4 02 00 00",
-       unverified = "std4-core-1", route = "L2", hazards = "uninit-locals", recs = "boot")]
+       route = "L2", hazards = "uninit-locals", recs = "boot")]
 pub fn populate_slot_info() {
     let g32 = |a: usize| GPtr::<u32>::from_addr(a);
     let mut month_text: u32 = 0;
@@ -333,7 +333,7 @@ pub fn populate_slot_info() {
 /// most 256 bytes into the static buffer 0xC1BED0, each byte >= 0x7F and `/`, `*`, `?` replaced by a
 /// space, stops at NUL (NULL text → empty string); returns the buffer.
 #[hook(addr = 0x69F8C0, conv = cdecl, name = "FUN_0069f8c0", expect = "8B 4C 24 04 53 33 DB",
-       unverified = "std4-core-1", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn gxt_char_to_ascii(text: GPtr<u8>) -> GPtr<u8> {
     let out: GPtr<u8> = GPtr::from_addr(0xC1BED0);
     let mut n = 0usize;

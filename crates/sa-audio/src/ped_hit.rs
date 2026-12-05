@@ -49,7 +49,7 @@ enum Next {
 /// `Initialise` at the ped, registered with it; a positive `maxVolume` sets a stop time `now + maxVolume` (+0x10 of the
 /// sound), the event (+0xC) and flag 4; `RequestNewSound`.
 #[hook(addr = 0x4E1CC0, conv = thiscall, name = "CAEPedAudioEntity::HandlePedHit", expect = "83 EC 14 53 55 56 8B F1",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the hit-sound test runs through the protection thunk 0x4067B5 and back")]
 #[allow(clippy::too_many_lines)]
 pub fn handle_ped_hit(this: GPtr<u8>, event: u32, physical: u32, surface: u32, volume: u32, max_volume: u32) {

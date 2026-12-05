@@ -16,7 +16,7 @@ use crate::bindings::is_pt_inside;
 /// kept as f32; start 1e6). Found: the outputs (the squared distance in `outDistSq`) and true.
 #[hook(addr = 0x594A50, conv = thiscall, name = "InteriorGroup_c::FindClosestInteriorInfo", this = "InteriorGroup_c",
        expect = "83 EC 18 D9 44 24 2C",
-       unverified = "world6-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_closest_interior_info(this: GPtr<u8>, ty: i32, px: f32, py: f32, pz: f32, max_dist: f32,
                                   out_info: GPtr<GPtr<u8>>, out_interior: GPtr<GPtr<u8>>, out_dist: GPtr<f32>) -> u8 {

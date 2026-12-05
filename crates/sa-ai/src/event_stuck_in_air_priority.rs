@@ -13,7 +13,7 @@ use crate::bindings::event_handler_current_type as get_current_event_type;
 /// (intelligence +0x47C, +0x34) is not responding to event type 0x5D and the intelligence's +0x70 is above 1 (signed);
 /// else 63.
 #[hook(addr = 0x4B1600, conv = thiscall, name = "CEventStuckInAir::GetEventPriority", expect = "56 8B F1 8B 46 0C 85 C0 74 27",
-       unverified = "std10-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn event_stuck_in_air_get_event_priority(this: GPtr<u8>) -> i32 {
     let ped = rd::<GPtr<u8>>(this, 0xC);
     if ped.is_null() {

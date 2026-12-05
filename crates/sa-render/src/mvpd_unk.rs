@@ -23,7 +23,7 @@ use sa_core::bindings::rp_atomic_set_frame;
 /// `CMatrix::CMatrix(RwMatrix*, bool owns)` (0x59C050, thiscall, `ret 8`): `m_pAttachMatrix` (+0x40) =
 /// NULL, then `Attach(m, owns)`. Returns `this`.
 #[hook(addr = 0x59C050, conv = thiscall, name = "CMatrix", expect = "8B 44 24 08 56",
-       unverified = "mvpd-unk-1", route = "L2", hazards = "heap-writes",
+       unverified = "mvpd-unk-1-r", route = "L2", hazards = "heap-writes",
        note = "the matrix is usually a heap or stack object; Attach copies the RwMatrix")]
 pub fn matrix_ctor_rw(this: GPtr<u8>, m: GPtr<u8>, owns: u32) -> GPtr<u8> {
     wr::<u32>(this, 0x40, 0);
@@ -34,7 +34,7 @@ pub fn matrix_ctor_rw(this: GPtr<u8>, m: GPtr<u8>, owns: u32) -> GPtr<u8> {
 /// `CMatrix::CMatrix(const CMatrix&)` (0x59BCF0, thiscall, `ret 4`): +0x40 and +0x44 cleared, the 16
 /// dwords of the source copied. Returns `this`.
 #[hook(addr = 0x59BCF0, conv = thiscall, name = "CMatrix", expect = "8B C1 56 8B 74 24 08",
-       unverified = "mvpd-unk-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "copies into the constructed matrix (often a heap object)")]
 pub fn matrix_ctor_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0x40, 0);
@@ -48,7 +48,7 @@ pub fn matrix_ctor_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
 /// `CSimpleTransform::UpdateMatrix(CMatrix*) const` (0x54F1B0, thiscall, `ret 4`):
 /// `m->SetTranslate(pos)` then `m->SetRotateZOnly(heading +0xC)`.
 #[hook(addr = 0x54F1B0, conv = thiscall, name = "CSimpleTransform::UpdateMatrix", this = "CSimpleTransform", expect = "56 8B F1 8B 46 08",
-       unverified = "mvpd-unk-1", route = "L2", hazards = "heap-writes", note = "writes the entity matrix (heap)")]
+       route = "L2", hazards = "heap-writes", note = "writes the entity matrix (heap)")]
 pub fn simple_transform_update_matrix(this: GPtr<u8>, m: GPtr<u8>) {
     matrix_set_translate(m, f32::from_bits(rd::<u32>(this, 0)), f32::from_bits(rd::<u32>(this, 4)), f32::from_bits(rd::<u32>(this, 8)));
     matrix_set_rotate_z_only(m, f32::from_bits(rd::<u32>(this, 0xC)));
@@ -59,7 +59,7 @@ pub fn simple_transform_update_matrix(this: GPtr<u8>, m: GPtr<u8>) {
 /// Returns `out`.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x6E5280, conv = cdecl, name = "lerp", expect = "D9 05 24 86 85 00",
-       unverified = "mvpd-unk-1", route = "L2", hazards = "none")]
+       unverified = "mvpd-unk-1-r", route = "L2", hazards = "none")]
 pub fn lerp(out: GPtr<u8>, ax: f32, ay: f32, az: f32, _a3: u32, bx: f32, by: f32, bz: f32, _b3: u32, t: f32) -> GPtr<u8> {
     let omt = X87::one().fsub_m(t);
     wr::<u8>(out, 0xC, 0);
@@ -83,7 +83,7 @@ pub fn get_first_texture(dict: GPtr<u8>) -> u32 {
 /// `CloneAtomicToClumpCB(RpAtomic*, void* clump)` (0x537290, cdecl): `RpAtomicClone(atomic)`, its frame
 /// set to the atomic's frame's +0xA0, added to the clump. Returns the atomic.
 #[hook(addr = 0x537290, conv = cdecl, name = "CloneAtomicToClumpCB", expect = "56 8B 74 24 08",
-       unverified = "mvpd-unk-1", route = "L2", hazards = "heap-writes", note = "clones an RpAtomic (RW heap)")]
+       route = "L2", hazards = "heap-writes", note = "clones an RpAtomic (RW heap)")]
 pub fn clone_atomic_to_clump_cb(atomic: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> {
     let c = rp_atomic_clone(atomic);
     rp_atomic_set_frame(c, GPtr::from_addr(rd::<u32>(rd::<GPtr<u8>>(atomic, 4), 0xA0) as usize));

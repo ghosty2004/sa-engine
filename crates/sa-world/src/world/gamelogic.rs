@@ -262,7 +262,7 @@ pub fn is_player_allowed_to_go_in_this_direction(ped: GPtr<u8>, dir_x: f32, dir_
 /// EAX upper bytes: 0 (no ped), 0 (focus 2: EAX = 1), else those of `focus * 0x190`; the port returns AL
 /// zero-extended.
 #[hook(addr = 0x442020, conv = cdecl, name = "CGameLogic::IsPlayerUse2PlayerControls", expect = "E9 4B DF 12 01",
-       unverified = "mvpk-world-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk",
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk",
        note = "the body reads n2PlayerPedInFocus through ([0x15605CC] - [0x4E37B4]); the port reads 0x8A5E50 (assumed no-CD VM value)")]
 pub fn is_player_use_2player_controls(ped: GPtr<u8>) -> u8 {
     if g::<u32>(PLAYER0_PED).read() == 0 || g::<u32>(PLAYER1_PED).read() == 0 {

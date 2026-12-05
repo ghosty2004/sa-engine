@@ -81,7 +81,7 @@ fn anim_progress(a: GPtr<u8>) -> X87 {
 /// offset is added with the signs of each side; other doors take the seat position as is. Bikes (type 9), except
 /// door 18, pass both through `CBike::GetCorrectedWorldDoorPosition` and back into the vehicle's frame.
 #[hook(addr = 0x64FC10, conv = thiscall, name = "CTaskUtilityLineUpPedWithCar::GetLocalPositionToOpenCarDoor",
-       expect = "83 EC 3C 53 55 8B E9", unverified = "std15-ai-1", route = "L2", hazards = "uninit-locals",
+       expect = "83 EC 3C 53 55 8B E9", route = "L2", hazards = "uninit-locals",
        recs = "car-enter",
        note = "anims outside the kind table pass the vehicle pointer as the offset kind (an uninitialised local in the original)")]
 pub fn line_up_get_local_position_to_open_car_door(
@@ -358,7 +358,7 @@ fn quat_to_rw_matrix(q: [f32; 4], rw: GPtr<u8>) {
 /// non-bike of subclass != 2, the ped's matrix becomes the vehicle's moved by the rotated local door position;
 /// else the ped is placed at T with the current heading.
 #[hook(addr = 0x6513A0, conv = thiscall, name = "CTaskUtilityLineUpPedWithCar::ProcessPed",
-       expect = "6A FF 68 F8 32 84 00 64", unverified = "std15-ai-1", route = "L2", hazards = "x87-transcendental",
+       expect = "6A FF 68 F8 32 84 00 64", route = "L2", hazards = "x87-transcendental",
        recs = "car-enter",
        note = "the vehicle matrix is read without a null check at entry, as the original; locals live in Rust buffers")]
 pub fn line_up_ped_with_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>, veh: GPtr<u8>, assoc: GPtr<u8>) -> u8 {

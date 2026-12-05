@@ -1345,7 +1345,7 @@ fn sector_coord(x: f32) -> (X87, f32) {
 /// bounds inclusive): buildings (with 0x9655E4 = 1 around the call), vehicles, objects, as enabled by
 /// 0x8A5B16 / 0x8A5B14 / 0x8A5B15; any true → true. `pIgnoreEntity` is restored on exit.
 #[hook(addr = 0x41AC40, conv = cdecl, name = "CCollision::BuildCacheOfCameraCollision", expect = "83 EC 60 53 8B 5C 24 68",
-       unverified = "mvpe-coll-1", route = "L2", hazards = "x87-transcendental", recs = "grove-walk,driving",
+       route = "L2", hazards = "x87-transcendental", recs = "grove-walk,driving",
        note = "FSQRT radius; CRT floor/_ftol for the sector rect")]
 pub fn build_cache_of_camera_collision(spa: GPtr<u8>, spb: GPtr<u8>) -> u8 {
     let mut bbb = [0u32; 7];
@@ -1486,7 +1486,7 @@ orig! {
 /// (`fcom; test ah, 0x41; je`, NaN stops). `*dist = mid`, 0xB6EC6C = the last radius → true. The
 /// globals keep pointing at the dead stack caches, as in the original.
 #[hook(addr = 0x41B000, conv = cdecl, name = "CCollision::CameraConeCastVsWorldCollision", expect = "81 EC C8 0C 00 00",
-       unverified = "mvpe-coll-1", route = "L2", hazards = "uninit-locals", recs = "grove-walk,driving",
+       route = "L2", hazards = "uninit-locals", recs = "grove-walk,driving",
        note = "0x9655CC/0x9655C8 hold addresses of its stack caches; the cast sphere's surface bytes are never written")]
 pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: GPtr<u8>, min_dist: f32) -> u8 {
     let mut cache_a = [0u32; 0x190];
@@ -1557,7 +1557,7 @@ pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: G
 /// each group whose box passes `TestSphereBox` tests its triangles `first..=last`; without, triangles
 /// from last to first (`TestSphereTriangle`). Any hit → true.
 #[hook(addr = 0x41A5A0, conv = cdecl, name = "CCollision::SphereVsEntity", expect = "64 A1 00 00 00 00",
-       unverified = "mvpe-coll-1", route = "split", hazards = "uninit-locals", recs = "grove-walk,driving",
+       route = "split", hazards = "uninit-locals", recs = "grove-walk,driving",
        note = "1.0 bug: tests an uninitialised local CColSphere instead of its sphere argument (needs SPLIT_STACKFILL)")]
 pub fn sphere_vs_entity(_sphere: GPtr<u8>, e: GPtr<u8>) -> u8 {
     if rd::<u8>(e, 0x1C) & 1 == 0 || is_extra_entity_to_ignore(GPtr::from_addr(0xB6F028), e) != 0 {
@@ -1647,7 +1647,7 @@ pub fn sphere_vs_entity(_sphere: GPtr<u8>, e: GPtr<u8>) -> u8 {
 /// the index (+0xC / +0xA / +8) and type to `outCache[(*nOut)++]` and pre-arms the next entry
 /// (entity 0, type 0). Returns `*nOut > 0` (signed).
 #[hook(addr = 0x4181B0, conv = cdecl, name = "CCollision::SphereCastVsCaches", expect = "6A FF 68 D8 71 83 00",
-       unverified = "mvpe-coll-1", route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk,driving",
+       route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk,driving",
        note = "the cast end sphere's surface bytes and the model pointer before the first entity are never written; writes outCache (camera stack caches)")]
 pub fn sphere_cast_vs_caches(sp: GPtr<u8>, dir: GPtr<u8>, count: i32, cache: GPtr<u8>, n_out: GPtr<u8>, out: GPtr<u8>) -> u8 {
     let s1w: [u32; 5] = core::array::from_fn(|k| rd::<u32>(sp, 4 * k as isize));

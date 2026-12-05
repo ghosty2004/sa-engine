@@ -114,7 +114,7 @@ fn text_ascii(key: usize) -> GPtr<u8> {
 /// Uninitialised stack: the original passes `ConstructStatLine` its page as a dword whose upper three
 /// bytes are residue (the callee reads the byte); the port passes the zero-extended byte.
 #[hook(addr = 0x57DDE0, conv = thiscall, name = "CMenuManager::SaveStatsToFile", expect = "55 8B EC 83 E4 F8",
-       unverified = "menu-2", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        recs = "menus-map-controls",
        note = "writes stats.html in the user documents folder (CRT fopen / fprintf / fclose); _strdate reads the wall-clock date")]
 pub fn save_stats_to_file(this: GPtr<u8>) {

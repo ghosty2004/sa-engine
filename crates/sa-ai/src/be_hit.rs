@@ -31,7 +31,7 @@ use sa_world::bindings::{clear_aim_flag, ped_clear_look_flag};
 /// clump's running association of the anim (none: +0xC set, nothing else). The association (+0x24) gets
 /// `FinishAnimBeHitCB` (0x620900) with the task.
 #[hook(addr = 0x620910, conv = thiscall, name = "CTaskSimpleBeHit::StartAnim", expect = "56 8B F1 81 7E 10 BF 00 00 00",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn be_hit_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u32>(this, 0x10) == 0xBF {
         let mut combo = false;
@@ -127,7 +127,7 @@ fn be_hit_while_moving_frame_jitter(ped: GPtr<u8>) -> u32 {
 /// null (as the original, which then writes through null + 0x30). Returns EAX = the callback (SetFinishCallback's
 /// first argument).
 #[hook(addr = 0x61FF40, conv = thiscall, name = "FUN_0061ff40", expect = "53 55 8B E9 8B 45 0C",
-       unverified = "frontier2-c13", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn be_hit_while_moving_start_anim(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let ty = rd::<u32>(this, 0xC);
     let dir = rd::<u32>(this, 0x10);
@@ -202,7 +202,7 @@ pub fn be_hit_while_moving_start_anim(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
 /// `[0x86F124]` (player) / `[0x86F11C]` (others), or when the ped's +0xE8 is below `[0x858C9C]` and the speed above
 /// `[0x858B3C]`.
 #[hook(addr = 0x653AE0, conv = thiscall, name = "CTaskComplexHitPedWithCar::HitHurtsPed", expect = "56 57 8B 7C 24 0C 8B F1",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn hit_ped_with_car_hit_hurts_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let k = if ped_is_player(ped) != 0 { g::<f32>(0x86_F124).read() } else { g::<f32>(0x86_F11C).read() };
     let speed = rd::<f32>(this, 0x10);
@@ -220,7 +220,7 @@ pub fn hit_ped_with_car_hit_hurts_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// (side 0) or right (3) axis, or the right (1) / forward (2) axis times `[0x858C1C]`. Another side copies the
 /// uninitialised local (zero here).
 #[hook(addr = 0x653B40, conv = cdecl, name = "CTaskComplexHitPedWithCar::ComputeEvasiveStepMoveDir", expect = "8B 44 24 08 83 EC 0C 56",
-       unverified = "frontier2-1", route = "L2", hazards = "uninit-locals")]
+       route = "L2", hazards = "uninit-locals")]
 pub fn hit_ped_with_car_compute_evasive_step_move_dir(out: GPtr<u8>, ped: GPtr<u8>, veh: GPtr<u8>) -> GPtr<u8> {
     let mut v = [0u32; 3];
     let side = compute_entity_hit_side_ped(ped, veh) as u32;
@@ -261,7 +261,7 @@ orig! {
 /// `CTaskSimpleKillPedWithCar(+0xC, +0x10)`, 0x1FB `CTaskSimpleHurtPedWithCar(+0xC, +0x10)`; anything else (and a
 /// failed allocation) null.
 #[hook(addr = 0x6560E0, conv = thiscall, name = "CTaskComplexHitPedWithCar::CreateSubTask", expect = "90 E9 86 C0 DA FF",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes", note = "the SEH frame is not reproduced")]
+       route = "L2", hazards = "heap-writes", note = "the SEH frame is not reproduced")]
 pub fn hit_ped_with_car_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
     let make = |size: u32, f: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {
         let t = task_new(size);
@@ -297,7 +297,7 @@ pub fn hit_ped_with_car_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
 /// `ApplyMoveForce(normalise(ped - car) * (min(mass / 1400, 1) * -60))` (`1.0 < k` takes 1). The event and the
 /// calculator are destroyed.
 #[hook(addr = 0x653F90, conv = thiscall, name = "CTaskSimpleHurtPedWithCar::ProcessPed", expect = "6A FF 68 A0 35 84 00",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn hurt_ped_with_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let car = rd::<GPtr<u8>>(this, 8);
     let side = compute_ped_hit_side(ped, car);

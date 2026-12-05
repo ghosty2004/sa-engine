@@ -176,7 +176,7 @@ pub fn node_def_world_sector_all_in_one() -> u32 {
 /// `top -= n`; below the bottom (unsigned) the top is restored, `{1, E_RW_NOMEM(n)}` reported and
 /// NULL returned; else the new top.
 #[hook(addr = 0x805890, conv = cdecl, name = "FUN_00805890", expect = "8B 44 24 04 8B 15 B8 A6 C9 00",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn scratch_alloc_top(size: u32) -> u32 {
     let bottom = SCRATCH_BOTTOM.get();
     let n = size.wrapping_add(3) & !3;
@@ -194,7 +194,7 @@ pub fn scratch_alloc_top(size: u32) -> u32 {
 /// top (unsigned) the bottom is restored, `{1, E_RW_NOMEM(n)}` reported and NULL returned; else the
 /// old bottom.
 #[hook(addr = 0x8058F0, conv = cdecl, name = "FUN_008058f0", expect = "8B 44 24 04 8B 15 B4 A6 C9 00",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn scratch_alloc_bottom(size: u32) -> u32 {
     let top = SCRATCH_TOP.get();
     let n = size.wrapping_add(3) & !3;
@@ -294,7 +294,7 @@ pub fn pipeline_resize(pipe: u32, size: u32) -> i32 {
 /// (read after the store, so a self copy copies nothing), and topSortData = slot `i` of the
 /// topSortData area, cleared. TRUE.
 #[hook(addr = 0x8065E0, conv = cdecl, name = "FUN_008065e0", expect = "8B 54 24 08 83 EC 08 53",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pipeline_copy_into(dst: u32, src: u32) -> i32 {
     if dst != src {
         let mut i = r(src + 4).wrapping_sub(1) as i32;
@@ -358,7 +358,7 @@ pub fn pipeline_copy_into(dst: u32, src: u32) -> i32 {
 /// `n <-> idx`), `ctx->next = n + 1`, and for each output `t != -1` of the placed node counts the
 /// visit and recurses when every input of `t` has been visited.
 #[hook(addr = 0x8067B0, conv = cdecl, name = "FUN_008067b0", expect = "83 EC 40 8B 44 24 48 53",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "heap-writes")]
+       unverified = "std4-rxpipe-1-r", route = "L2", hazards = "heap-writes")]
 pub fn pipeline_top_sort(ctx: u32, idx: u32) {
     let pipe = r(ctx);
     let n = r(ctx + 4);
@@ -447,7 +447,7 @@ pub fn pipeline_top_sort(ctx: u32, idx: u32) {
 /// nodes after it move down one place, and every output index is renumbered (`v < idx` kept, `v ==
 /// idx` -> -1, else `v - 1`, so -1 becomes -2 as in the original). `numNodes -= 1`. Returns node.
 #[hook(addr = 0x8050C0, conv = cdecl, name = "FUN_008050c0", expect = "53 8B 5C 24 0C 55 56",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pipeline_node_destroy(node: u32, pipe: u32) -> u32 {
     if r(pipe) == 0 {
         let f = r(r(node) + 0x14);
@@ -1198,7 +1198,7 @@ pub fn req_create(node: u32, capacity: u32) -> u32 {
 /// REQUIRED with `node` when `requirement == 1` (else unchanged); a new entry is appended
 /// `{cd, requirement, refs, 0, 0, set, 0, -1, node}` (no capacity check). Returns the entry.
 #[hook(addr = 0x80F4B0, conv = cdecl, name = "FUN_0080f4b0", expect = "56 8B 74 24 08 57 8B 7C 24 10",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn req_add(req: u32, cd: u32, requirement: u32, refs: u32, node: u32) -> u32 {
     let e = req_find(req, cd);
     if e != 0 {
@@ -1226,7 +1226,7 @@ pub fn req_add(req: u32, cd: u32, requirement: u32, refs: u32, node: u32) -> u32
 /// Cluster index in an io spec (0x80F540, catalogue `FUN_0080f540`): `i` with
 /// `clustersOfInterest[i].clusterDef == cd`, else -1.
 #[hook(addr = 0x80F540, conv = cdecl, name = "FUN_0080f540", expect = "8B 4C 24 04 33 C0 56",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn io_find_cluster(io: u32, cd: u32) -> i32 {
     let n = r(io);
     let mut e = r(io + 4);
@@ -1243,7 +1243,7 @@ pub fn io_find_cluster(io: u32, cd: u32) -> i32 {
 /// node's set loses a reference; at 0 it is replaced by the last entry and the count drops, then
 /// every output on which `cd` is unchanged (validity 0) releases it downstream too.
 #[hook(addr = 0x80F570, conv = cdecl, name = "FUN_0080f570", expect = "51 53 8B 5C 24 10 55",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn req_release(pipe: u32, node: u32, cd: u32) {
     let io = r(node) + 0x20;
     let req = r(r(node + 0x1C) + 8);
@@ -1374,7 +1374,7 @@ fn group_root(mut gr: u32) -> u32 {
 /// node's own entry `oe` carries on output `k` joins `oe`'s group, or, already grouped, the two
 /// root groups merge (the second appended to the first's +4 chain and unlinked from the list).
 #[hook(addr = 0x80F970, conv = cdecl, name = "FUN_0080f970", expect = "83 EC 1C 8B 44 24 20 53",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn unlock_groups(pipe: u32, list: u32) -> u32 {
     let mut count = r(pipe + 4);
     let mut node = r(pipe + 8);
@@ -1464,7 +1464,7 @@ pub fn unlock_groups(pipe: u32, list: u32) -> u32 {
 /// their masks) is given to each entry (`+0x1C`) and marked in its set; `packetNumClusterSlots` =
 /// highest slot + 1 (0 for an empty list).
 #[hook(addr = 0x80FBA0, conv = cdecl, name = "FUN_0080fba0", expect = "8B 44 24 08 53 55 33 ED",
-       unverified = "std4-rxpipe-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn unlock_slots(pipe: u32, list: u32) -> u32 {
     let mut slots = 0u32;
     let mut gr = r(list);

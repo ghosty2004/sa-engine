@@ -253,7 +253,7 @@ fn flee_aimer(this: GPtr<u8>, aimer: GPtr<u8>) -> GPtr<u8> {
 ///   → `CTaskComplexKillPedOnFootStealth(aimer)`. 0x451 → a player aimer → NULL; appropriate →
 ///   `CTaskComplexKillCriminal(aimer, false)`, else flee entity.
 #[hook(addr = 0x4c2840, conv = thiscall, name = "CEventHandler::ComputeGunAimedAtResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-4", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 #[allow(clippy::too_many_lines)]
 pub fn handler_compute_gun_aimed_at_response(this: GPtr<u8>, e: GPtr<u8>, active: GPtr<u8>, _simplest: GPtr<u8>) {
     let aimer = rd::<GPtr<u8>>(e, 0x14);
@@ -440,7 +440,7 @@ pub fn handler_compute_personality_response_to_damage(this: GPtr<u8>, e: GPtr<u8
 /// `CTaskComplexDestroyCar(vehicle, 0, 0, 0)`; 0x451 → a player → NULL, else `CTaskComplexKillCriminal(intruder,
 /// false)`.
 #[hook(addr = 0x4c1590, conv = thiscall, name = "CEventHandler::ComputePedEnteredVehicleResponse", expect = "6A FF 68 AE B7 83 00",
-       this = "CEventHandler", unverified = "intro-ai-4", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_ped_entered_vehicle_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let veh = rd::<GPtr<u8>>(e, 0x18);
     if veh.is_null() {

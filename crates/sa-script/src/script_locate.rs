@@ -116,7 +116,7 @@ const OBJECT_POOL: usize = 0xB7449C;
 ///
 /// The original passes the result as a byte over an uninitialised stack dword.
 #[hook(addr = 0x487720, conv = thiscall, name = "CRunningScript::LocateCharObjectCommand", expect = "8B 44 24 04 83 EC 30",
-       this = "CRunningScript", unverified = "mvpk-script-2", route = "L2", hazards = "uninit-locals",
+       this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
 pub fn running_script_locate_char_object_command(this: Scr, command: i32) {
     let is3d = (0x474..=0x476).contains(&command);
@@ -237,7 +237,7 @@ fn locate_char_vs(this: Scr, is3d: bool, in_veh: bool, p: [f32; 3], o: [f32; 3],
 /// tested against the second one's (each a vehicle position when in one). Kind by `command - 0xF2` through the byte
 /// table 0x487408 (0..20): 0/18 any, 1/19 on foot, 2/20 in a vehicle, the rest false. See [`locate_char_vs`].
 #[hook(addr = 0x4870f0, conv = thiscall, name = "CRunningScript::LocateCharCharCommand", expect = "8B 44 24 04 83 EC 30",
-       this = "CRunningScript", unverified = "script5-1", route = "L2", hazards = "uninit-locals",
+       this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
 pub fn running_script_locate_char_char_command(this: Scr, command: i32) {
     let is3d = (0x104..=0x106).contains(&command);
@@ -262,7 +262,7 @@ pub fn running_script_locate_char_char_command(this: Scr, command: i32) {
 /// against the car's. Kind by `command - 0x202` through the jump table 0x487704 (0..5): any, on foot, in a vehicle,
 /// twice. See [`locate_char_vs`].
 #[hook(addr = 0x487420, conv = thiscall, name = "CRunningScript::LocateCharCarCommand", expect = "8B 44 24 04 83 EC 30",
-       this = "CRunningScript", unverified = "script5-1", route = "L2", hazards = "uninit-locals",
+       this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
 pub fn running_script_locate_char_car_command(this: Scr, command: i32) {
     let is3d = (0x205..=0x207).contains(&command);
@@ -289,7 +289,7 @@ pub fn running_script_locate_char_car_command(this: Scr, command: i32) {
 /// Show → `HighlightImportantArea(this + IP, f32(x - rx), f32(y - ry), f32(rx + x), f32(ry + y), 3D ? z : -100)`;
 /// `DbgFlag` and 2D → `DrawDebugSquare` of the same rectangle.
 #[hook(addr = 0x487a20, conv = thiscall, name = "CRunningScript::LocateCarCommand", expect = "83 EC 28 53 56",
-       this = "CRunningScript", unverified = "script5-1", route = "L2", hazards = "uninit-locals,stack-residue",
+       this = "CRunningScript", route = "L2", hazards = "uninit-locals,stack-residue",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
 pub fn running_script_locate_car_command(this: Scr, command: i32) {
     let is3d = (0x1AF..=0x1B0).contains(&command);
@@ -329,7 +329,7 @@ pub fn running_script_locate_car_command(this: Scr, command: i32) {
 /// [`within`]. `UpdateCompareFlag`. Show → `HighlightImportantArea(this + IP, x1, f32(y - ry), f32(rx + x), f32(ry +
 /// y), 3D ? z : -100)`; `DbgFlag` and 2D → `DrawDebugSquare` of the same rectangle.
 #[hook(addr = 0x487d10, conv = thiscall, name = "CRunningScript::LocateObjectCommand", expect = "8B 44 24 04 83 EC 28",
-       this = "CRunningScript", unverified = "script5-1", route = "L2", hazards = "uninit-locals,stack-residue",
+       this = "CRunningScript", route = "L2", hazards = "uninit-locals,stack-residue",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
 pub fn running_script_locate_object_command(this: Scr, command: i32) {
     let is3d = command == 0x4E6;
@@ -363,7 +363,7 @@ pub fn running_script_locate_object_command(this: Scr, command: i32) {
 /// `CTheScripts::IsVehicleStopped(CVehicle*)` (0x4861F0, cdecl): [`vehicle_stopped`] (AL; the original leaves the FPU
 /// status word in AH).
 #[hook(addr = 0x4861f0, conv = cdecl, name = "CTheScripts::IsVehicleStopped", expect = "8B 44 24 04 D9 80 D4 00 00 00",
-       preserve = "ecx", unverified = "script5-1", route = "L2", hazards = "none", recs = "grove-walk",
+       preserve = "ecx", route = "L2", hazards = "none", recs = "grove-walk",
        note = "AL only; the original's AH holds the fnstsw bits; ECX kept (caller 0x488F2F reads it)")]
 pub fn the_scripts_is_vehicle_stopped(v: GPtr<u8>) -> u8 {
     u8::from(vehicle_stopped(v))
@@ -380,7 +380,7 @@ use sa_core::bindings::clump_get_association;
 /// is moving; then false for a move state (+0x534) >= 4, flags (re-read) with bit 9 or 10, or without bit 0; else
 /// stopped when both +0x4D8 and +0x4DC equal 0.0 (`test ah, 0x44; jp`).
 #[hook(addr = 0x486110, conv = cdecl, name = "CTheScripts::IsPedStopped", expect = "56 8B 74 24 08 90 E9",
-       unverified = "script5-10", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "AL only; the original's upper EAX holds the flags, a status word or a callee's result")]
 pub fn the_scripts_is_ped_stopped(ped: GPtr<u8>) -> u8 {
     let flags = rd::<u32>(ped, 0x46C);
@@ -472,7 +472,7 @@ fn area_check(this: Scr, is3d: bool, p: [f32; 3], failed: bool, pass: impl Fn() 
 /// 0x1A8), on foot (0x1A1, 0x1A4, 0x1A6, 0x1A9: not in a vehicle), in a vehicle (0x1A2, 0x1A5, 0x1A7, 0x1AA); others
 /// false.
 #[hook(addr = 0x488B50, conv = thiscall, name = "CRunningScript::CharInAreaCheckCommand", expect = "83 EC 2C 53 55 56",
-       this = "CRunningScript", unverified = "frontier2-c2", route = "L2", hazards = "uninit-locals",
+       this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
 pub fn running_script_char_in_area_check_command(this: Scr, command: i32) {
     let is3d = command == 0xA4 || (0x1A6..=0x1AA).contains(&command);
@@ -499,7 +499,7 @@ pub fn running_script_char_in_area_check_command(this: Scr, command: i32) {
 /// NULL check) gives the position. The "stopped" commands 0x1AB / 0x1AC fail unless `IsVehicleStopped(car)` (checked
 /// before the corners are read). Inside the box → true (`area_check`).
 #[hook(addr = 0x488EC0, conv = thiscall, name = "CRunningScript::CarInAreaCheckCommand", expect = "83 EC 28 53 55 56 57",
-       this = "CRunningScript", unverified = "frontier2-c2", route = "L2", hazards = "uninit-locals",
+       this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
 pub fn running_script_car_in_area_check_command(this: Scr, command: i32) {
     let is3d = command == 0xB1 || command == 0x1AC;
@@ -515,7 +515,7 @@ pub fn running_script_car_in_area_check_command(this: Scr, command: i32) {
 /// gta-reversed). x87 compares. Command 0x4EA is 3D (8 parameters), the others 2D (6); the object from the object pool
 /// (no NULL check) gives the position. Inside the box → true (`area_check`).
 #[hook(addr = 0x489150, conv = thiscall, name = "CRunningScript::ObjectInAreaCheckCommand", expect = "8B 44 24 04 83 EC 28",
-       this = "CRunningScript", unverified = "frontier2-c2", route = "L2", hazards = "uninit-locals",
+       this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
 pub fn running_script_object_in_area_check_command(this: Scr, command: i32) {
     let is3d = command == 0x4EA;

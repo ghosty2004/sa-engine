@@ -211,7 +211,7 @@ fn route_length(pts: &[V3; 8], count: i32) -> X87 {
 /// sight runs prev → cur at their own heights; a hit on the entity / ped skips the offset check; zero dot products
 /// count as on the side being tested in pass 2; the pop-front compares route.points\[1\].
 #[hook(addr = 0x5F3DD0, conv = cdecl, name = "CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox-2",
-       expect = "81 EC F0 01 00 00", unverified = "writerq-ai-1", route = "L2", hazards = "x87-transcendental,heap-writes",
+       expect = "81 EC F0 01 00 00", route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "grove-walk", note = "writes the caller's CPointRoute (task memory) and restores ms_fPedNominalRadius")]
 pub fn compute_route_round_entity_bounding_box(
     ped: GPtr<u8>,

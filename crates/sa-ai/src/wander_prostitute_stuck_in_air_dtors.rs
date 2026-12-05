@@ -15,7 +15,7 @@ use crate::bindings::task_complex_dtor;
 /// `ped->CleanUpOldReference(&this->ped)`; then the `CEvent` vtable 0x85AB38. The SEH frame of the original has no
 /// handler work (state -1 after the body).
 #[hook(addr = 0x4B1520, conv = thiscall, name = "FUN_004b1520", expect = "6A FF 68 D8 A0 83 00",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_stuck_in_air_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85B508);
     let ped = rd::<GPtr<u8>>(this, 0xC);
@@ -28,7 +28,7 @@ pub fn event_stuck_in_air_dtor(this: GPtr<u8>) {
 /// `CTaskComplexWanderProstitute` complete-object destructor (0x6726F0, thiscall): vtable 0x86FE84, then the
 /// `CTaskComplex` base destructor (0x61A3D0, tail jump).
 #[hook(addr = 0x6726F0, conv = thiscall, name = "FUN_006726f0", expect = "C7 01 84 FE 86 00",
-       unverified = "std11-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_complex_wander_prostitute_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86FE84);
     task_complex_dtor(this);

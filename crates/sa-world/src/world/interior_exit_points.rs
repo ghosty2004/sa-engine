@@ -49,7 +49,7 @@ fn span_mid(info: GPtr<u8>, a: isize) -> f32 {
 /// side D those of the last two nodes.
 #[hook(addr = 0x5924A0, conv = thiscall, name = "Interior_c::CalcExitPts", this = "Interior_c",
        expect = "83 EC 20 53 56",
-       unverified = "world6-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn calc_exit_pts(this: GPtr<u8>) {
     let info = || rd::<GPtr<u8>>(this, 0x14);
     let count = || rd::<i8>(this, 0x40C);

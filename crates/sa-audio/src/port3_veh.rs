@@ -3577,7 +3577,7 @@ pub fn process_dummy_heli(this: GPtr<u8>, params: GPtr<u8>) {
 /// speed `f32((W * 0.2 + 1) * (k + 1) * b)` with `k` (f32) = 0, then 0.1 when the gas pedal (params +0x20, int16) is
 /// above 0, then `k - 0.05` when the brake (+0x22) is above 0. See [`heli_engine`].
 #[hook(addr = 0x4FE420, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessPlayerHeli", expect = "6A FF 68 28 C4 83 00",
-       unverified = "frontier2-c10", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn process_player_heli(this: GPtr<u8>, params: GPtr<u8>) {
     heli_engine(this, params, true);
 }
@@ -3707,7 +3707,7 @@ fn heli_engine(this: GPtr<u8>, params: GPtr<u8>, player: bool) {
 /// 3 (0x13, sfx 0x11, vc) and 1 (0x13, sfx 0x10, distance) at 1.0. The stack `CMatrix` the original copies the camera
 /// matrix 0xB6F99C into is never read.
 #[hook(addr = 0x4FF320, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessPlayerSeaPlane", expect = "6A FF 68 88 C4 83 00",
-       unverified = "frontier2-c11", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn process_player_sea_plane(this: GPtr<u8>, params: GPtr<u8>) {
     if is_sound_bank_loaded(g(HW), rd::<u16>(this, 0xDE) as u32, 0x28) == 0
         || is_sound_bank_loaded(g(HW), 0x8A, 0x13) == 0
@@ -3801,7 +3801,7 @@ pub fn process_player_sea_plane(this: GPtr<u8>, params: GPtr<u8>) {
 /// sounds cancelled. `f = clamp01(f32(+0x9C4 * [0x862D18]))`, `p = GetPiecewiseLinear(f, 3, 0x8CBE00)`, then
 /// `GetAccelAndBrake(params)`; the rest is [`prop_engine`].
 #[hook(addr = 0x4FD290, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessPlayerProp", expect = "6A FF 68 C8 C3 83 00",
-       unverified = "frontier2-c11", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn process_player_prop(this: GPtr<u8>, params: GPtr<u8>) {
     if is_sound_bank_loaded(g(HW), rd::<u16>(this, 0xDE) as u32, 0x28) == 0
         || is_sound_bank_loaded(g(HW), 0x8A, 0x13) == 0
@@ -3827,7 +3827,7 @@ pub fn process_player_prop(this: GPtr<u8>, params: GPtr<u8>) {
 /// (int16); `f = clamp01(max * [0x859A3C])`, forward `f * 0.3 + 0.7`, else `+0x9C4 * [0x862D18]`, clamped again (f32);
 /// `p = GetPiecewiseLinear(f, 3, 0x8CBE00)`; the rest is [`prop_engine`].
 #[hook(addr = 0x4FD8F0, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessDummyProp", expect = "6A FF 68 E8 C3 83 00",
-       unverified = "frontier2-c11", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn process_dummy_prop(this: GPtr<u8>, params: GPtr<u8>) {
     if is_sound_bank_loaded(g(HW), 0x8A, 0x13) == 0
         || is_sound_bank_loaded(g(HW), rd::<u16>(this, 0xDE) as u32, 0x28) == 0

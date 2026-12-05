@@ -22,7 +22,7 @@ use super::interior_shop_furnishing::rand_scaled;
 /// y + n), 2 at (x + n, y), 3 at (x - 1, y + n), `n` advanced by each desk's width. Returns n + 1.
 #[hook(addr = 0x5995B0, conv = thiscall, name = "Interior_c::Office_PlaceEdgeDesks", this = "Interior_c",
        expect = "83 EC 08 53 55 57",
-       unverified = "world6-4", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x5995BD, 0x5995E4, 0x599654 and (when the first count is not below half) 0x599686; the id argument is unused")]
 pub fn office_place_edge_desks(this: GPtr<u8>, _id: i32, tx: i32, ty: i32, dir: i32, wall: i32) -> i32 {
     let r1 = rand_scaled(0x59_95BD, 100.0);
@@ -72,7 +72,7 @@ pub fn office_place_edge_desks(this: GPtr<u8>, _id: i32, tx: i32, ty: i32, dir: 
 /// 0: -y, 3: -x, 1: +x), facing `(rot - 2) & 3`, with the chair object; the tile `(x + (dir is 0 or 3), y + (dir is
 /// 0, 1 or 3))` gets status 2 (1x1, forced). Returns 2.
 #[hook(addr = 0x5993E0, conv = thiscall, name = "Interior_c::Office_PlaceDesk", this = "Interior_c",
-       expect = "83 EC 0C 8B 44 24 18 53", unverified = "frontier2-a19", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 0C 8B 44 24 18 53", route = "L2", hazards = "heap-writes",
        note = "office interiors (Office_PlaceEdgeDesks / Office_FurnishCenter)")]
 #[allow(clippy::too_many_arguments)]
 pub fn office_place_desk_port(this: GPtr<u8>, tx: i32, ty: i32, dir: i32, _a3: i32, _a4: i32, id: i32) -> i32 {

@@ -600,7 +600,7 @@ pub fn init_g_977be8() {
 /// native until the CAT-12 tail-target split made it a catalogue row): `eh_vector_destructor_iterator(this + 8, 0x34,
 /// 0x32, 0x453FB0)`.
 #[hook(addr = 0x454200, conv = thiscall, name = "dtor_977be8_body", expect = "68 B0 3F 45 00",
-       unverified = "frontier2-c10", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 4: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn dtor_977be8_body_native(this: GPtr<u8>) {
     sa_core::bindings::eh_vector_dtor(this.byte_add(8), 0x34, 0x32, 0x453FB0);

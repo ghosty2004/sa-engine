@@ -24,7 +24,7 @@ fn rand_unit(site: u32) -> X87 {
 /// (each `r` a fresh `rand() / RAND_MAX`; rand sites 0x7137AB, 0x7137D0, 0x7137F5, 0x71384A, 0x71387B, 0x7138A1) and
 /// is marked used.
 #[hook(addr = 0x713760, conv = cdecl, name = "CClouds::MovingFog_Create", expect = "83 EC 10 56 33 F6",
-       unverified = "frontier2-b8", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "rand sites 0x7137AB 0x7137D0 0x7137F5 0x71384A 0x71387B 0x7138A1")]
 pub fn moving_fog_create(centre: GPtr<u8>) {
     let Some(i) = (0..0x15Eusize).find(|&i| g::<u8>(0xC6_C158 + i).read() == 0) else {
@@ -52,7 +52,7 @@ pub fn moving_fog_create(centre: GPtr<u8>) {
 /// move (`sqrt((dz*dz + dy*dy) + dx*dx)`, x87), beyond 60 fades out (`intensity -= ms_fTimeStep`, deleted at 0 or
 /// below: the inlined `MovingFog_Delete` with its index clamp) or else fades in (`+= ms_fTimeStep`, capped at the max).
 #[hook(addr = 0x716B10, conv = cdecl, name = "CClouds::MovingFog_Update", expect = "D9 05 FC 12 C8 00 83 EC 18",
-       unverified = "frontier2-b8", route = "L2", hazards = "x87-transcendental", note = "FSQRT distance")]
+       route = "L2", hazards = "x87-transcendental", note = "FSQRT distance")]
 pub fn moving_fog_update() {
     let zero = g::<f32>(0x85_8B50).read();
     if !x(g::<f32>(0xC8_12FC).read()).fcom(x(zero)).test_parity(0x44) {

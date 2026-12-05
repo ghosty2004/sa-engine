@@ -68,7 +68,7 @@ fn put_before(this: u32, beats: u32, i: i32, base: u32) {
 
 /// `CAEAudioHardware::GetBeatInfo(tBeatInfo*)` (0x4D8FA0).
 #[hook(addr = 0x4D8FA0, conv = thiscall, name = "CAEAudioHardware::GetBeatInfo", expect = "51 56 8B F1 57",
-       unverified = "batch", route = "L2", hazards = "heap-writes", recs = "grove-walk", note = "the corpus may not reach it: a recording with an active beat track (dance / lowrider) verifies it")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk", note = "the corpus may not reach it: a recording with an active beat track (dance / lowrider) verifies it")]
 pub fn hw_get_beat_info(this: u32, out: u32) {
     let thread = this + STREAM_THREAD;
     if stream_thread_get_active_track_id(GPtr::from_addr(thread as usize)) as i32 == -1 {
@@ -133,7 +133,7 @@ use sa_core::field::p8 as cstr;
 /// +4 track count, +8 stream pack count, +0xC track lookups (12 bytes: +0 pack id byte, +4 offset, +8 size),
 /// +0x10 stream packs (16-byte names), +0x14 "streaming from DVD", +0x18 DVD drive path.
 #[hook(addr = 0x4E0A70, conv = thiscall, name = "CAEMP3TrackLoader::GetTrackInfo", expect = "6A FF 68 7B BF 83 00",
-       unverified = "batch", route = "L2", hazards = "heap-writes", recs = "grove-walk", note = "the corpus may not reach it: a recording with an active beat track (dance / lowrider) verifies it")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk", note = "the corpus may not reach it: a recording with an active beat track (dance / lowrider) verifies it")]
 pub fn track_loader_get_track_info_port(this: u32, track: u32) -> u32 {
     if track > r32(this + 4) {
         return 0;

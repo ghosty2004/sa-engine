@@ -181,7 +181,7 @@ impl Ctx {
 /// spin, gears, z over speed (0 at speed 0), the drive-wheel and gas-pedal fields of automobiles / bikes; other
 /// types return) and runs the engine-sound state machine (off, accelerating, wheel spin, cruise, idle).
 #[hook(addr = 0x4FBB10, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessPlayerVehicleEngine",
-       expect = "51 56 8B F1 33 C9 66 8B 8E E0 00 00 00", unverified = "std15-audio-1", route = "L2",
+       expect = "51 56 8B F1 33 C9 66 8B 8E E0 00 00 00", route = "L2",
        hazards = "none", recs = "car-drive",
        note = "the idle tail stores the state from EBX (6), as the exe; the cruise test reads the transmission's gear count")]
 pub fn process_player_vehicle_engine(this: GPtr<u8>, p: GPtr<u8>) {

@@ -203,7 +203,7 @@ fn insert_blip_prefs(this: GPtr<u8>, bufs: &mut [[u8; 10]; 5]) {
 /// - 5 (map) with the streaming flag +0x5B clear: [`map_input`].
 /// - otherwise (and screen 5 with +0x5B set): nothing.
 #[hook(addr = 0x5773D0, conv = thiscall, name = "CMenuManager::AdditionalOptionInput", expect = "55 8B EC 83 E4 F8",
-       unverified = "menu-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "menus-hud,menus-map-controls",
        note = "PORT-MENU: the map path (pan / zoom / waypoint / legend menu) is now Rust; screen 0 calls SaveStatsToFile (file write)")]
 pub fn additional_option_input(this: GPtr<u8>, up: GPtr<u8>, down: GPtr<u8>) {

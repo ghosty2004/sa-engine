@@ -44,7 +44,7 @@ fn remove_if_entity_lost(cp: GPtr<u8>) {
 
 /// `CPointList::Empty()` (0x699F00): count 0 and the 24 claimed flags cleared.
 #[hook(addr = 0x699F00, conv = thiscall, name = "CPointList::Empty", expect = "57 C7 01 00 00 00 00",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn point_list_empty(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0);
     for i in 0..6 {
@@ -56,7 +56,7 @@ pub fn point_list_empty(this: GPtr<u8>) {
 /// a point that lost its entity is freed; a free point false; a point of type 1 or 2 true; a point on the map (3) true
 /// when `pos - point` (each a float) has a positive dot product with `FindVectorFromDir(dir)` (summed z, y, x).
 #[hook(addr = 0x698DD0, conv = cdecl, name = "CCover::DoesCoverPointStillProvideCover", expect = "8B 44 24 04 83 EC 18",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn does_cover_point_still_provide_cover(cp: GPtr<u8>, x: f32, y: f32, z: f32) -> u8 {
     if cp.is_null() {
         return 0;
@@ -90,7 +90,7 @@ pub fn does_cover_point_still_provide_cover(cp: GPtr<u8>, x: f32, y: f32, z: f32
 /// in one already; the point is returned even when both slots hold other peds. gta-reversed takes the farthest and
 /// returns null unless the ped already uses the point.
 #[hook(addr = 0x6992B0, conv = cdecl, name = "CCover::FindAndReserveCoverPoint", expect = "83 EC 28 D9 05 9C 99 85 00",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes,uninit-locals,x87-transcendental",
+       route = "L2", hazards = "heap-writes,uninit-locals,x87-transcendental",
        note = "the position local of a point of type > 3 / < 0 is the previous point's (uninitialised for the first)")]
 pub fn find_and_reserve_cover_point(ped: GPtr<u8>, target: GPtr<u8>, closer: u32) -> GPtr<u8> {
     let mut best = X87::from_f32(gf(0x85_999C));
@@ -183,7 +183,7 @@ pub fn find_and_reserve_cover_point(ped: GPtr<u8>, target: GPtr<u8>, closer: u32
 /// by `max(max.x, max.y) + 0.4` along the 2D direction threat - entity (normalised; a NaN compare takes max.y). Without
 /// an entity, or another type: false.
 #[hook(addr = 0x699570, conv = cdecl, name = "CCover::FindCoordinatesCoverPoint", expect = "8B 44 24 04 8B 50 14",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes,uninit-locals")]
+       unverified = "frontier2-8-r", route = "L2", hazards = "heap-writes,uninit-locals")]
 pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8>, out: GPtr<u8>) -> u8 {
     if rd::<GPtr<u8>>(cp, 0x18) != ped && rd::<GPtr<u8>>(cp, 0x14) != ped {
         return 0;
@@ -264,7 +264,7 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
 /// (corner to corner) and steps along the side to the other corner; the bytes measure the corners' distance to the
 /// target and step towards the corner opposite the nearest one.
 #[hook(addr = 0x699FF0, conv = cdecl, name = "CFormation::FindCoverPointsBehindBox", expect = "D9 44 24 10 83 EC 70",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_cover_points_behind_box(out: GPtr<u8>, tx: u32, ty: u32, tz: u32, m: GPtr<u8>, _centre: GPtr<u8>,
     min: GPtr<u8>, max: GPtr<u8>, cutoff: f32) {

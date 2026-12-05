@@ -34,7 +34,7 @@ const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
 /// vehicle, else `CreateSubTask(0x3E8)`.
 #[hook(addr = 0x62E170, conv = thiscall, name = "CTaskComplexRoadRage::CreateFirstSubTask",
        expect = "53 8B D9 8B 43 0C 85 C0",
-       unverified = "native-10", route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
 pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let target = rd::<GPtr<u8>>(this, 0xC);
     if target.is_null() {
@@ -75,7 +75,7 @@ pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
 /// with a target vehicle, else as 0x3E8. Anything else null; null when the task pool is full.
 #[hook(addr = 0x629080, conv = thiscall, name = "CTaskComplexRoadRage::CreateSubTask",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "native-10", route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai",
        note = "the 0x38B case keeps the bound radius in the ped argument slot")]
 pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let target = rd::<GPtr<u8>>(this, 0xC);

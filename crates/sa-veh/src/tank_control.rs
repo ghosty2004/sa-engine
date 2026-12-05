@@ -215,7 +215,7 @@ fn fire_cannon(this: GPtr<u8>) {
 /// elevation += up/down * timeStep * 0.005 / 128), is limited ([`limit_turret`]), and a just-pressed car gun more
 /// than 800 ms after the focused player's last big gun shot (CPlayerInfo +0x100) fires the cannon ([`fire_cannon`]).
 #[hook(addr = 0x6AE850, conv = thiscall, name = "CAutomobile::TankControl", this = "CAutomobile",
-       expect = "81 EC 8C 00 00 00 56", unverified = "frontier2-b23", route = "L2", hazards = "heap-writes",
+       expect = "81 EC 8C 00 00 00 56", route = "L2", hazards = "heap-writes",
        note = "explosions, fx and the weapon line of sight; the no-turret-node path's uninitialised muzzle reads 0")]
 pub fn tank_control(this: GPtr<u8>) {
     let model = rd::<u16>(this, 0x22);

@@ -24,7 +24,7 @@ orig! {
 }
 
 /// `RpLightTieSetFreeListCreateParams` (0x74FF80, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x74FF80, conv = cdecl, name = "RpLightTieSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x74FF80, conv = cdecl, name = "RpLightTieSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rp_light_tie_set_free_list_create_params_74ff80(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8D_62F0).write(a0);
     g::<u32>(0x8D_62F4).write(a1);
@@ -32,7 +32,7 @@ pub fn g_rp_light_tie_set_free_list_create_params_74ff80(a0: u32, a1: u32) -> u3
 }
 
 /// `RpLightGetWorld` (0x7519E0, RW): getter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x7519E0, conv = cdecl, name = "RpLightGetWorld", expect = "8B 44 24 04 8B 0D B0 25 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x7519E0, conv = cdecl, name = "RpLightGetWorld", expect = "8B 44 24 04 8B 0D B0 25 C9 00", route = "L2", hazards = "none")]
 pub fn g_rp_light_get_world_7519e0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_25B0).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -40,21 +40,21 @@ pub fn g_rp_light_get_world_7519e0(a0: u32) -> u32 {
 }
 
 /// `RpLightRegisterPluginStream` (0x751D90, RW): thunk, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x751D90, conv = cdecl, name = "RpLightRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x751D90, conv = cdecl, name = "RpLightRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C", route = "L2", hazards = "none")]
 pub fn g_rp_light_register_plugin_stream_751d90(a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
     let v1 = c_8088e0_c5(0x8D_62F8, a0, a1, a2, a3);
     v1
 }
 
 /// `RpLightSetStreamAlwaysCallBack` (0x751DC0, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x751DC0, conv = cdecl, name = "RpLightSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x751DC0, conv = cdecl, name = "RpLightSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rp_light_set_stream_always_call_back_751dc0(a0: u32, a1: u32) -> u32 {
     let v1 = c_808920_c3(0x8D_62F8, a0, a1);
     v1
 }
 
 /// `RpLightGetPluginOffset` (0x751DE0, RW): thunk, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x751DE0, conv = cdecl, name = "RpLightGetPluginOffset", expect = "8B 44 24 04 50", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x751DE0, conv = cdecl, name = "RpLightGetPluginOffset", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rp_light_get_plugin_offset_751de0(a0: u32) -> u32 {
     let v1 = c_808470_c2(0x8D_62F8, a0);
     v1
@@ -67,14 +67,14 @@ pub fn g_rp_light_validate_plugins_751e00() -> u32 {
 }
 
 /// `RpLightStreamGetSize` (0x751E10, RW): small, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x751E10, conv = cdecl, name = "RpLightStreamGetSize", expect = "8B 44 24 04 50", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x751E10, conv = cdecl, name = "RpLightStreamGetSize", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rp_light_stream_get_size_751e10(a0: u32) -> u32 {
     let v1 = c_808b00_c2(0x8D_62F8, a0);
     v1.wrapping_add(0x30)
 }
 
 /// `RpLightSetFreeListCreateParams` (0x752250, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x752250, conv = cdecl, name = "RpLightSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x752250, conv = cdecl, name = "RpLightSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rp_light_set_free_list_create_params_752250(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8D_6310).write(a0);
     g::<u32>(0x8D_6314).write(a1);

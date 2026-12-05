@@ -86,7 +86,7 @@ const CAMERA_DWORDS: usize = 0x35E;
 /// volumes restored from the menu settings, and in a vehicle (`FindPlayerVehicle(-1, false)`, called
 /// twice) its radio is turned on and retuned to the saved station.
 #[hook(addr = 0x45f050, conv = cdecl, name = "CReplay::FinishPlayback", expect = "A0 88 30 A4 00",
-       unverified = "mvpi-world-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn finish_playback() {
     if g::<u8>(MODE).read() != 1 {
         return;
@@ -138,7 +138,7 @@ pub fn enable_replays() {
 /// gta-reversed has none of it); the eleven timer values; `SetGameClock(hours, ++minutes, 0)`; the weather types and
 /// interpolation, `CGame::currArea` (a byte, zero-extended) and the nine population counters.
 #[hook(addr = 0x45ECD0, conv = cdecl, name = "CReplay::RestoreStuffFromMem", expect = "A1 90 44 B7 00 8B 48 08",
-       unverified = "frontier2-a19", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "leaving a replay (FinishPlayback)")]
 pub fn replay_restore_stuff_from_mem() {
     use super::pickups::{entity_vdelete, world_remove};
@@ -192,7 +192,7 @@ pub fn replay_restore_stuff_from_mem() {
 /// cleared; the timers, the clock's hours (0xB70153) and minutes (0xB70152), the weather types and interpolation and
 /// twenty population counters (nine of them restored later).
 #[hook(addr = 0x45F180, conv = cdecl, name = "CReplay::StoreStuffInMem", expect = "E9 4B 98 10 01",
-       unverified = "frontier2-b31", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "entering a replay (TriggerPlayback)")]
 pub fn replay_store_stuff_in_mem() {
     use sa_core::bindings::crt_new_821195;
@@ -233,7 +233,7 @@ pub fn replay_store_stuff_in_mem() {
 /// hairs, explosions, plane banners and the fires' FX systems (ECX = `gFireManager` from the protection's VM) are
 /// cleared, the camera restored, the FOV set to 70 and the screen faded in from black over 1.5 s.
 #[hook(addr = 0x4600F0, conv = cdecl, name = "CReplay::TriggerPlayback", expect = "E9 2B D2 10 01",
-       unverified = "frontier2-b31", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "replay start (F1 while recording)")]
 pub fn trigger_playback(mode: u32, x: f32, y: f32, z: f32, keep_scene: u32) {
     use super::frontier_b3::replay_stream_all_necessary_cars_and_peds;

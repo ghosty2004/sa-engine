@@ -28,7 +28,7 @@ const COUNTERS: [(u32, u32); 9] = [
 /// is re-read. Type 7 calls `CDecisionMakerTypes::GetInstance()` before the compare, before the update
 /// and before the re-read (results unused). Other types return -1.
 #[hook(addr = 0x483720, conv = cdecl, name = "CTheScripts::GetNewUniqueScriptThingIndex", expect = "0F B6 4C 24 08",
-       unverified = "mvpi-script-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn get_new_unique_script_thing_index(index: i32, ty: u32) -> i32 {
     let ty = ty as u8;
     if ty > 8 {

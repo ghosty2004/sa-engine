@@ -1351,7 +1351,7 @@ fn magnitude(v: GPtr<u8>) -> X87 {
 /// the helicopter and plane missions 0x17 / 0x38, 0x23 / 0x3B, 0x24..0x2A, 0x2F / 0x30, 0x33, 0x39, 0x3A, 0x3E, 0x3F →
 /// their `CCarCtrl` entries.
 #[hook(addr = 0x436A90, conv = cdecl, name = "CCarCtrl::SteerAICarWithPhysics_OnlyMission", expect = "81 EC E4 00 00 00",
-       unverified = "frontier2-3", route = "L2", hazards = "none", recs = "driving",
+       route = "L2", hazards = "none", recs = "driving",
        note = "whole port (the PORT-POP partial port took the fallback for the ram / block / escort / heli / plane missions)")]
 pub fn steer_ai_car_with_physics_only_mission(
     veh: GPtr<u8>,

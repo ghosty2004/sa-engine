@@ -145,7 +145,7 @@ fn clutter_chance(wl: u8) -> i32 {
 /// 30 times while taken), and every unmarked slot gets clutter (8 / 3 or 8 / 4) by the wealth's chance.
 #[hook(addr = 0x596930, conv = thiscall, name = "Interior_c::Kitchen_FurnishEdges", this = "Interior_c",
        expect = "55 8B EC 83 E4 F8 81 EC 28 02 00 00",
-       unverified = "frontier2-b35", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x596D90, 0x596E2F, 0x596E60, 0x596E9A, 0x596EDB / 0x596F06 / 0x596F30, 0x596F8D, 0x596FB4")]
 pub fn kitchen_furnish_edges(this: GPtr<u8>) {
     use sa_core::bindings::general_random_int_in_range;
@@ -282,7 +282,7 @@ type Bedside = (i32, i32, i32, i32, i32, i32);
 /// the info cases share) are the original's uninitialised stack words, 0 here.
 #[hook(addr = 0x593FC0, conv = thiscall, name = "Interior_c::FurnishBedroom", this = "Interior_c",
        expect = "83 EC 20 53 55 56 8B F1",
-       unverified = "frontier2-b35", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "rand at_site 0x5942B0, 0x5943CE / 0x5943F7, 0x594431, 0x5944D2, 0x59456F, 0x59460C, 0x5946A9")]
 pub fn furnish_bedroom(this: GPtr<u8>) {
     use sa_core::field::ptr_of as p;
@@ -386,7 +386,7 @@ const TV_Z: f32 = 0.5;
 /// stack words: x / the second item's position uninitialised (0 here), the TV's y the raw corner bits.
 #[hook(addr = 0x597240, conv = thiscall, name = "Interior_c::Lounge_AddTV", this = "Interior_c",
        expect = "83 EC 10 8B 44 24 14",
-       unverified = "frontier2-b35", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "rand at_site 0x5973D8")]
 pub fn lounge_add_tv(this: GPtr<u8>, corner: i32, _a2: i32, _a3: i32, _a4: i32) -> GPtr<u8> {
     let r = corner & 3;
@@ -429,7 +429,7 @@ pub fn lounge_add_tv(this: GPtr<u8>, corner: i32, _a2: i32, _a3: i32, _a4: i32) 
 /// from the wall (side 0: y = (D - 1) - 1, side 2: y = 1, side 1: x = 1, side 3: x = (W - 1) - 1).
 #[hook(addr = 0x5975C0, conv = thiscall, name = "Interior_c::Lounge_AddSofaInfo", this = "Interior_c",
        expect = "8B 44 24 04 53 55 56 57",
-       unverified = "frontier2-b35", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn lounge_add_sofa_info(this: GPtr<u8>, side: i32, pos: i32, e: i32) {
     let dir = ((side - 2) & 3) as u32;
     let p = tile_mid(pos);
@@ -507,7 +507,7 @@ fn lounge_clutter_chance(wl: u8) -> i32 {
 /// look-at infos. With no TV corner the reserved corner is the original's uninitialised stack word (0 here).
 #[hook(addr = 0x597740, conv = thiscall, name = "Interior_c::FurnishLounge", this = "Interior_c",
        expect = "83 EC 28 53 55 56 57 8B F1",
-       unverified = "frontier2-b35", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "rand at_site 0x597B93 / 0x597BBE / 0x597BE8, 0x597C12, 0x597CB3, 0x597D54")]
 pub fn furnish_lounge(this: GPtr<u8>) {
     use sa_core::field::ptr_of as p;

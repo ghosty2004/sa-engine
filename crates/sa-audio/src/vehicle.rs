@@ -345,7 +345,7 @@ pub fn get_siren_state(this: GPtr<u8>, siren: GPtr<u8>, fast: GPtr<u8>, params: 
 /// The caller at 0x4F9062 / 0x4F907D keeps EDX across the call: hooked with `preserve = "edx"` (STD-12; the
 /// function was reached in every real-time Grove Street run with traffic and blocked phase B while unregistered).
 #[hook(addr = 0x4F6000, conv = thiscall, name = "CAEVehicleAudioEntity::GetVehicleNonDriveWheelSkidValue", expect = "A0 81 BD 8C 00 D9 05 50 8B 85 00",
-       preserve = "edx", unverified = "std12-audio-1", route = "L2", hazards = "preserved-regs", recs = "grove-walk,driving")]
+       preserve = "edx", route = "L2", hazards = "preserved-regs", recs = "grove-walk,driving")]
 pub fn get_vehicle_non_drive_wheel_skid_value(
     this: GPtr<u8>,
     _veh: GPtr<u8>,
@@ -393,7 +393,7 @@ pub fn get_vehicle_non_drive_wheel_skid_value(
 /// type factor; other states 0.0.
 /// The caller at 0x4F9094 keeps EDX across the call: hooked with `preserve = "edx"` (STD-12, as the non-drive value).
 #[hook(addr = 0x4F5F30, conv = thiscall, name = "CAEVehicleAudioEntity::GetVehicleDriveWheelSkidValue", expect = "A0 80 BD 8C 00 D9 05 50 8B 85 00",
-       preserve = "edx", unverified = "std12-audio-1", route = "L2", hazards = "preserved-regs", recs = "grove-walk,driving")]
+       preserve = "edx", route = "L2", hazards = "preserved-regs", recs = "grove-walk,driving")]
 pub fn get_vehicle_drive_wheel_skid_value(
     _this: GPtr<u8>,
     _veh: GPtr<u8>,

@@ -31,7 +31,7 @@ const VERTS: usize = 0xC401D8;
 /// (x, y + h), (x + w, y + h) with the z at 0xC40150 and the colour `a r g b` into the four vertices (the UVs stay
 /// as the caller set them) and draws them as a triangle strip.
 #[hook(addr = 0x700EC0, conv = cdecl, name = "CPostEffects::DrawQuad", expect = "8B 44 24 24 8B 0D 24 7B C9 00",
-       unverified = "std15-render-1", route = "L2", hazards = "none", recs = "car-drive")]
+       route = "L2", hazards = "none", recs = "car-drive")]
 #[allow(clippy::too_many_arguments)]
 pub fn draw_quad(px: f32, py: f32, w: f32, h: f32, r: u32, g: u32, b: u32, a: u32, raster: u32) {
     rw_render_state_set(1, raster);
@@ -66,7 +66,7 @@ pub fn draw_quad(px: f32, py: f32, w: f32, h: f32, r: u32, g: u32, b: u32, a: u3
 /// raster 0xC402D8, alpha 0x8D5104) with UVs moved out from the screen centre, the mode-1 / mode-2 slots cleared
 /// every pass as the exe does. Afterwards the default UVs are restored and the render states restored (tail call).
 #[hook(addr = 0x7030A0, conv = cdecl, name = "CPostEffects::SpeedFX", expect = "83 EC 3C 0F B6 05 81 F0 B6 00",
-       unverified = "std15-render-1", route = "L2", hazards = "none", recs = "car-drive")]
+       route = "L2", hazards = "none", recs = "car-drive")]
 pub fn speed_fx(speed: f32) {
     let active = u32::from(GPtr::<u8>::from_addr(0xB6F081).read());
     let mode = gu(0xB6F1C4 + (active * 0x238) as usize);

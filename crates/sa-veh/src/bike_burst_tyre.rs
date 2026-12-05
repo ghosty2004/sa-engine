@@ -48,7 +48,7 @@ fn forward(this: GPtr<u8>) -> CVector {
 /// the speed above [0x8D3230] (and [0x8D3234] for the player) applies a turn force `right * 2 *
 /// ([0x8D322C] * turn mass)` at the forward point. The 13 branch is not ported: no input reaches it.
 #[hook(addr = 0x6BEB20, conv = thiscall, name = "CBike::BurstTyre", expect = "6A FF 64 A1 00 00 00 00 68 63 83 84 00",
-       this = "CBike", unverified = "frontier2-b21", route = "L2", hazards = "none",
+       this = "CBike", route = "L2", hazards = "none",
        note = "GetRandomNumberInRange consumes rand(); the unreachable knock-off event branch (wheel 13) is not ported")]
 pub fn bike_burst_tyre(this: GPtr<u8>, comp: u8, apply_forces: u8) -> u8 {
     if (rd::<u8>(this, 0x42B) as i8) < 0 || rd::<u32>(this, 0x40) & 0x2000_0000 != 0 {

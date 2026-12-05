@@ -2302,7 +2302,7 @@ use sa_world::world::common::entity_pos as avoid_entity_pos;
 /// `out.Set(radius, centre, 0, 0, 0xFF)`. The original keeps each `dy² + dx²` in its own `peds` argument slot (popped by
 /// `ret 8`).
 #[hook(addr = 0x66a320, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::ComputeSphere",
-       expect = "83 EC 10 53 56 57", unverified = "mvpk-ai-3", route = "L2", hazards = "x87-transcendental,stack-residue",
+       expect = "83 EC 10 53 56 57", unverified = "mvpk-ai-3-r", route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "grove-walk", note = "FSQRT of the squared spread; argument slot overwritten (see doc)")]
 pub fn avoid_other_ped_compute_sphere(_this: GPtr<u8>, out: GPtr<u8>, peds: GPtr<u8>) {
     let mut sum = [0f32; 3];
@@ -2408,7 +2408,7 @@ fn route_path_node(addr: u32) -> Option<GPtr<u8>> {
 /// Last: +0x38 = the index of the node +0x34 in the route (0 when +0x34 is 0xFFFF or not found); a non-empty route →
 /// +0x34 = node[+0x38]. The original keeps several values in its own `ped` argument slot (popped by `ret 4`).
 #[hook(addr = 0x66efa0, conv = thiscall, name = "CTaskComplexFollowNodeRoute::ComputePathNodes", expect = "83 EC 20 53 55",
-       unverified = "mvpk-ai-3", route = "L2", hazards = "x87-transcendental,stack-residue,uninit-locals", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,stack-residue,uninit-locals", recs = "grove-walk",
        note = "an unloaded route node reuses the previous (initially uninitialised) position; FSQRT distances; argument slot overwritten")]
 #[allow(clippy::collapsible_if)]
 pub fn follow_node_route_compute_path_nodes(this: GPtr<u8>, ped: GPtr<u8>) {

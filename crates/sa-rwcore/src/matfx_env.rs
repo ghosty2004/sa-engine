@@ -85,7 +85,7 @@ fn dwords(m: &mut [u32; 16]) -> GPtr<u8> {
 /// through `frame` relative to the camera (identity scale / bias without a frame). The frame path's
 /// matrices keep the never-written pads of their stack locals, which the transform cache copies.
 #[hook(addr = 0x814270, conv = cdecl, name = "FUN_00814270", expect = "81 EC C0 00 00 00 53 56", peek = 0xC0,
-       unverified = "frontier2-c32", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "the matrix pads (stack residue) reach RwD3D9SetTransform's cache; called from Rust they start at 0")]
 pub fn matfx_set_env_map_texture(tex: GPtr<u8>, stage: u32, frame: GPtr<u8>) -> u32 {
     let residue = |off: i32| sa_core::abi::peek_stack(0x814270, off).unwrap_or(0);
@@ -182,7 +182,7 @@ fn blend_env_pass(header: GPtr<u8>, mesh: GPtr<u8>, env: GPtr<u8>, frame: GPtr<u
 /// pixel shaders for an env map with alpha, or a second texture stage), else blends a second draw;
 /// later passes only blend.
 #[hook(addr = 0x813A10, conv = cdecl, name = "FUN_00813a10", expect = "83 EC 10 8B 15 74 AB C9 00",
-       unverified = "frontier2-c32", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "keeps its flags, the blend states and render states in its own argument slots (not reproduced)")]
 pub fn matfx_render_env(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, pass: u32, tex: GPtr<u8>, env: GPtr<u8>) {
     let material = p8(rd::<u32>(mesh, 8));

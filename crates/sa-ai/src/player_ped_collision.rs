@@ -81,7 +81,7 @@ fn knocks_over(p: GPtr<u8>, other: GPtr<u8>) -> bool {
 ///   look, annoy.
 /// - (7, 0|1) with `inFront`: look (1000 ms), say.
 #[hook(addr = 0x4b8ce0, conv = thiscall, name = "CEventHandler::ComputePlayerCollisionWithPedResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-4", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 #[allow(clippy::too_many_lines)]
 pub fn handler_compute_player_collision_with_ped_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let other = rd::<GPtr<u8>>(e, 0x14);

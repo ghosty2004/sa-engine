@@ -12,7 +12,7 @@ const FX_MEMORY_POOL: usize = 0xA9AF2C;
 
 /// `FxEmitterBP_c::operator new(size)` (0x4A1900): `g_fxMan.m_pool.GetMem(size, 4)`.
 #[hook(addr = 0x4A1900, conv = cdecl, name = "FUN_004a1900", expect = "8B 44 24 04 6A 04 50 B9 2C AF",
-       unverified = "std5-fx-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn emitter_bp_new(size: u32) -> GPtr<u8> {
     pool_get_mem(GPtr::from_addr(FX_MEMORY_POOL), size, 4)
 }
@@ -71,7 +71,7 @@ orig! {
 /// `Fx_c::Reset()` (0x49EAE0): `g_fxMan.DestroyAllFxSystems()`, then (tail jump)
 /// `InitStaticSystems()` on `this`.
 #[hook(addr = 0x49EAE0, conv = thiscall, name = "Fx_c::Reset", expect = "56 8B F1 B9 80 AE A9 00 E8",
-       unverified = "std5-fx-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn fx_reset(this: GPtr<u8>) {
     destroy_all_fx_systems(GPtr::from_addr(0xA9AE80));
     init_static_systems(this);

@@ -12,7 +12,7 @@ use crate::bindings::task_complex_dtor;
 /// deleting destructor, calls it): `vtbl = 0x8706F8`, the entity reference at +0xC cleaned up when set, then
 /// `CTaskComplex::~CTaskComplex`. Reached when a fist fight ends (FRONTIER-1 melee run, iteration 2930).
 #[hook(addr = 0x6833D0, conv = thiscall, name = "FUN_006833d0", expect = "6A FF 68 B8 67 84 00",
-       unverified = "frontier-1-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the SEH frame is not reproduced")]
 pub fn complex_task_8706f8_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x87_06F8);

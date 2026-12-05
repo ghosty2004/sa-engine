@@ -63,7 +63,7 @@ fn hit_tail(this: GPtr<u8>, ped: GPtr<u8>, hit: GPtr<u8>, surface: u32, pos: GPt
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x61D400, conv = thiscall, name = "FUN_0061d400",
        expect = "83 EC 24 8B 44 24 34",
-       unverified = "native-34", route = "L2", hazards = "heap-writes,stack-residue", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "weapon-combat",
        note = "the damage lives in the normal argument slot")]
 pub fn fight_hit_object(this: GPtr<u8>, ped: GPtr<u8>, obj: GPtr<u8>, pos: GPtr<u8>, normal: GPtr<u8>, _piece: u32, surface: u32) {
     let mut n = [rd::<u32>(normal, 0), rd::<u32>(normal, 4), rd::<u32>(normal, 8)];
@@ -118,7 +118,7 @@ fn hit_car_event(to: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>) {
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x61D0B0, conv = thiscall, name = "FUN_0061d0b0",
        expect = "6A FF 68 80 F3 83 00",
-       unverified = "frontier2-c13", route = "L2", hazards = "heap-writes", recs = "weapon-combat",
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "the original keeps the damage and the passenger counter in its argument slots")]
 pub fn fight_hit_car(this: GPtr<u8>, ped: GPtr<u8>, veh: GPtr<u8>, pos: GPtr<u8>, normal: GPtr<u8>, component: u32, surface: u32) {
     let health = rd::<f32>(veh, 0x4C0);

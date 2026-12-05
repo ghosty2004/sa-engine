@@ -109,7 +109,7 @@ const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 /// 0x821195; the 12-byte record at `[this] + 12 * track`: +0 offset, +4 length), `Seek(offset, 0)`, `Read(length)`,
 /// `CloseFile`, a terminating 0; returns the buffer.
 #[hook(addr = 0x4F3050, conv = thiscall, name = "CAEUserRadioTrackManager::GetTrackPath", expect = "56 8B 74 24 08 57",
-       unverified = "frontier2-c12", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "opens and reads the user track index file in My Documents (OS state)")]
 pub fn get_track_path(this: GPtr<u8>, track: u32) -> GPtr<u8> {
     if (track as i32) >= i32::from(rd::<u16>(this, 6)) {
@@ -139,7 +139,7 @@ pub fn get_track_path(this: GPtr<u8>, track: u32) -> GPtr<u8> {
 /// failed one is destroyed and freed. Then type 1 a `CAEVorbisDecoder(stream, true)` (0x28), 2 a `CAEWaveDecoder`
 /// (0x3C), 3 a `CAEWMADecoder` (0x20038); any other type, or a failed allocation, destroys and frees the stream.
 #[hook(addr = 0x4F35F0, conv = thiscall, name = "CAEUserRadioTrackManager::LoadUserTrack", expect = "6A FF 68 C7 C1 83 00",
-       unverified = "frontier2-c12", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "opens the user's track files (OS state, through GetTrackPath and CAEDataStream::Initialise)")]
 pub fn load_user_track(this: u32, track: u32) -> u32 {
     let me = g::<u8>(this as usize);
@@ -208,7 +208,7 @@ const MF_DECODER_VTABLE: u32 = 0x85_F370;
 /// base without a data stream, the path (+8, owned: freed by the destructor), the vtable, not initialised (+0xC), the
 /// library handles +0x10 / +0x14 cleared, the track id (+0xB4). Returns `this`.
 #[hook(addr = 0x4E7770, conv = thiscall, name = "CAEMFDecoder::Constructor", expect = "56 6A 00 8B F1 E8",
-       unverified = "pure1f-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn mf_decoder_constructor(this: GPtr<u8>, path: GPtr<u8>, track: u32) -> u32 {
     streaming_decoder_ctor(this, GPtr::NULL);
     wr::<u32>(this, 8, path.addr() as u32);
@@ -222,7 +222,7 @@ pub fn mf_decoder_constructor(this: GPtr<u8>, path: GPtr<u8>, track: u32) -> u32
 
 /// `CAEMFDecoder::GetStreamID()` (0x4E77B0, thiscall): the track id (+0xB4).
 #[hook(addr = 0x4E77B0, conv = thiscall, name = "CAEMFDecoder::GetStreamID", expect = "8B 81 B4 00 00 00 C3",
-       unverified = "pure1f-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn mf_decoder_get_stream_id(this: GPtr<u8>) -> u32 {
     rd::<u32>(this, 0xB4)
 }
@@ -231,7 +231,7 @@ pub fn mf_decoder_get_stream_id(this: GPtr<u8>) -> u32 {
 /// first `audioExtensionTypes` entry whose extension equals (`_stricmp`) the name's last `.` onwards; 0 without a `.`
 /// or a match.
 #[hook(addr = 0x4F31F0, conv = thiscall, name = "CAEUserRadioTrackManager::GetAudioFileType", expect = "8B 44 24 04 55 6A 2E",
-       unverified = "pure1f-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn get_audio_file_type(_this: GPtr<u8>, name: GPtr<u8>) -> i32 {
     let dot = strrchr(name, i32::from(b'.'));
     if dot.is_null() {
@@ -253,7 +253,7 @@ pub fn get_audio_file_type(_this: GPtr<u8>, name: GPtr<u8>) -> i32 {
 /// gives NULL), the buffer allocated and filled by `GetPath(buffer, MAX_PATH, &find data, SLGP_SHORTPATH)`, both
 /// released; a failed `GetPath` gives NULL (the buffer is not freed).
 #[hook(addr = 0x4F30F0, conv = thiscall, name = "CAEUserRadioTrackManager::ResolveShortcut-", expect = "81 EC 50 03 00 00",
-       unverified = "pure1f-3", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "COM shell link (OS state)")]
 pub fn resolve_shortcut(_this: GPtr<u8>, path: GPtr<u8>) -> GPtr<u8> {
     let mut link: u32 = 0;
@@ -323,7 +323,7 @@ fn add_track(this: GPtr<u8>, path: GPtr<u8>, offsets: GPtr<u8>, file: GPtr<u8>, 
 /// a known type (`GetAudioFileType(name)`) is added as `dir\name` (the path freed after the write). Then
 /// `FindClose`.
 #[hook(addr = 0x4F4690, conv = thiscall, name = "CAEUserRadioTrackManager::WriteUserTracksFile-", expect = "90 E9 72 D2 F0 FF",
-       unverified = "pure1f-3", route = "split", hazards = "heap-writes,entry-protection-read",
+       route = "split", hazards = "heap-writes,entry-protection-read",
        note = "lists the user's track folders and writes sa-ufiles.dat (OS state); 0x156549E reads the entry bytes (keycells)")]
 pub fn write_user_tracks_file(this: GPtr<u8>, dir: GPtr<u8>, offsets: GPtr<u8>, file: GPtr<u8>, length: GPtr<u32>, depth: i32) -> i32 {
     if depth >= 15 {
@@ -384,7 +384,7 @@ pub fn write_user_tracks_file(this: GPtr<u8>, dir: GPtr<u8>, offsets: GPtr<u8>, 
 /// (12 bytes each, freed after; a single track is written twice, the extra copy first), closed, `SetDir("")`, the
 /// menu's track index 0, the state 2 (complete), `CoUninitialize`. The vector's block is freed; returns 0.
 #[hook(addr = 0x4F4A20, conv = stdcall, name = "CAEUserRadioTrackManager::WriteUserTracksThread", expect = "6A FF 68 68 C2 83 00",
-       unverified = "pure1f-3", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "the scan thread: lists the user's track folders and writes both track files (OS state)")]
 pub fn write_user_tracks_thread(this: u32) -> u32 {
     let me = g::<u8>(this as usize);
@@ -445,7 +445,7 @@ const OFFSETS: Inst = Inst {
 
 /// `std::vector<tUserTracksInfo*>::push_back(const T&)` (0x4F4620, thiscall, `ret 4`): `sa_core::msvc_vector`'s.
 #[hook(addr = 0x4F4620, conv = thiscall, name = "FUN_004f4620", expect = "56 8B F1 8B 56 04 85 D2",
-       unverified = "pure1f-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn offsets_push_back_port(v: GPtr<u8>, val: GPtr<u8>) {
     msvc_vector::push_back(&OFFSETS, v, val);
 }
@@ -453,7 +453,7 @@ pub fn offsets_push_back_port(v: GPtr<u8>, val: GPtr<u8>) {
 /// `std::vector<tUserTracksInfo*>::_Insert_n(iterator, size_t, const T&)` (0x4F4320, thiscall, `ret 0xC`, SEH frame):
 /// `sa_core::msvc_vector`'s.
 #[hook(addr = 0x4F4320, conv = thiscall, name = "FUN_004f4320", expect = "55 8B EC 6A FF 68 50 C2 83 00",
-       unverified = "pure1f-3", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "the original copies the value into its own argument slot")]
 pub fn offsets_insert_n_port(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
     msvc_vector::insert_n(&OFFSETS, v, at, n, val);
@@ -461,14 +461,14 @@ pub fn offsets_insert_n_port(v: GPtr<u8>, at: u32, n: u32, val: GPtr<u8>) {
 
 /// `uninitialized_fill_n<tUserTracksInfo**>` (0x4F3B30, cdecl; callers push two more dwords, unread).
 #[hook(addr = 0x4F3B30, conv = cdecl, name = "FUN_004f3b30", expect = "8B 44 24 08 85 C0 76 1A",
-       unverified = "pure1f-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn offsets_fill_n_port(dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     msvc_vector::fill_n(dest, n, val)
 }
 
 /// `uninitialized_copy<tUserTracksInfo**>` (0x4F3940, cdecl; two more dwords pushed, unread).
 #[hook(addr = 0x4F3940, conv = cdecl, name = "FUN_004f3940", expect = "8B 4C 24 04 8B 54 24 08 3B CA",
-       unverified = "pure1f-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn offsets_copy_port(first: u32, last: u32, dest: u32) -> u32 {
     msvc_vector::copy(first, last, dest)
 }
@@ -476,7 +476,7 @@ pub fn offsets_copy_port(first: u32, last: u32, dest: u32) -> u32 {
 /// `vector<tUserTracksInfo*>::_Ucopy(first, last, dest)` (0x4F3CE0, thiscall, `ret 0xC`): `uninitialized_copy`
 /// 0x4F3940; its result.
 #[hook(addr = 0x4F3CE0, conv = thiscall, name = "FUN_004f3ce0", expect = "8B 44 24 0C 8B 54 24 08 50 51",
-       unverified = "pure1f-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn offsets_ucopy_port(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 {
     offsets_copy(first, last, dest)
 }
@@ -484,7 +484,7 @@ pub fn offsets_ucopy_port(_v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32
 /// `vector<tUserTracksInfo*>::_Ufill(dest, count, const T&)` (0x4F3D80, thiscall, `ret 0xC`): `uninitialized_fill_n`
 /// 0x4F3B30, then `dest + count * 4`.
 #[hook(addr = 0x4F3D80, conv = thiscall, name = "FUN_004f3d80", expect = "8B 44 24 0C 56 8B 74 24 0C 57",
-       unverified = "pure1f-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn offsets_ufill_port(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32 {
     offsets_fill_n(dest, n, val);
     dest.wrapping_add(n.wrapping_mul(4))
@@ -492,14 +492,14 @@ pub fn offsets_ufill_port(_v: GPtr<u8>, dest: u32, n: u32, val: GPtr<u8>) -> u32
 
 /// `std::copy_backward<tUserTracksInfo**>` (0x4F3B00, cdecl): `sa_core::msvc_vector::copy_backward_ptrs`.
 #[hook(addr = 0x4F3B00, conv = cdecl, name = "FUN_004f3b00", expect = "8B 54 24 08 8B 44 24 0C 3B D0",
-       unverified = "pure1f-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn offsets_copy_backward_port(out: GPtr<u8>, first: u32, last: u32, dest_last: u32) -> GPtr<u8> {
     msvc_vector::copy_backward_ptrs(out, first, last, dest_last)
 }
 
 /// `std::fill<tUserTracksInfo**>` (0x4F3AE0, cdecl): `sa_core::msvc_vector::fill_ptrs`.
 #[hook(addr = 0x4F3AE0, conv = cdecl, name = "FUN_004f3ae0", expect = "8B 44 24 04 8B 4C 24 08 3B C1",
-       unverified = "pure1f-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn offsets_fill_port(first: u32, last: u32, val: GPtr<u8>) {
     msvc_vector::fill_ptrs(first, last, val);
 }

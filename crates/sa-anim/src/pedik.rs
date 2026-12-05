@@ -318,7 +318,7 @@ fn roll_bone(cd: GPtr<u8>, h: GPtr<u8>, ped: GPtr<u8>, id: i32, roll: f32) {
 ///   +0x470 |= 0x4000.
 /// - +0x1C bit 3 cleared.
 #[hook(addr = 0x5fe0e0, conv = thiscall, name = "CPedIK::PitchForSlope", expect = "6A FF 64 A1 00 00 00 00",
-       this = "CPedIK", unverified = "mvpk-anim-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       this = "CPedIK", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "two CMatrix temporaries live on the Rust stack; rotates bone keyframe quaternions and the RW frame (RW heap)")]
 pub fn ped_ik_pitch_for_slope(this: GPtr<u8>) {
     let ped = rd::<GPtr<u8>>(this, 0);

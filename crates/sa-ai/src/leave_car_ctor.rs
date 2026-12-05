@@ -15,7 +15,7 @@ use crate::bindings::task_complex_ctor;
 /// sensible, vtable 0x86E828, +0xC = vehicle, +0x19 = forceGetOut, +0x1A / +0x1C / +0x20 / +0x21 / +0x30 = 0,
 /// +0x24 = 15, +0x28 = 4.0, +0x2C = 1.0; `RegisterReference(&+0xC)` with a vehicle. Returns `this`.
 #[hook(addr = 0x63B8C0, conv = thiscall, name = "CTaskComplexLeaveCar", expect = "6A FF 68 18 16 84 00",
-       unverified = "ai7-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn leave_car_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32, delay: u32, sensible: u32, force: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0x10, door);

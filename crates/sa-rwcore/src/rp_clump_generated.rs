@@ -13,7 +13,7 @@
 use super::*;
 
 /// `RpClumpSetFreeListCreateParams` (0x749740, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x749740, conv = cdecl, name = "RpClumpSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x749740, conv = cdecl, name = "RpClumpSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rp_clump_set_free_list_create_params_749740(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8D_6284).write(a0);
     g::<u32>(0x8D_6288).write(a1);
@@ -21,7 +21,7 @@ pub fn g_rp_clump_set_free_list_create_params_749740(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpClumpAddCamera` (0x74A550, RW): setter, cdecl, `ret`; 18 instruction(s) matched.
-#[hook(addr = 0x74A550, conv = cdecl, name = "RpClumpAddCamera", expect = "8B 44 24 08 8B 0D D8 24 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x74A550, conv = cdecl, name = "RpClumpAddCamera", expect = "8B 44 24 08 8B 0D D8 24 C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_clump_add_camera_74a550(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC9_24D8).read();
     let v2 = rd::<u32>(p(a0), 0x18);
@@ -37,7 +37,7 @@ pub fn g_rp_clump_add_camera_74a550(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpClumpRemoveCamera` (0x74A580, RW): setter, cdecl, `ret`; 15 instruction(s) matched.
-#[hook(addr = 0x74A580, conv = cdecl, name = "RpClumpRemoveCamera", expect = "8B 44 24 08 8B 0D D8 24 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x74A580, conv = cdecl, name = "RpClumpRemoveCamera", expect = "8B 44 24 08 8B 0D D8 24 C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_clump_remove_camera_74a580(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC9_24D8).read();
     let v2 = rd::<u32>(p(a1.wrapping_add(v1)), 8);
@@ -59,7 +59,7 @@ pub fn g_rp_clump_validate_plugins_74bf10() -> u32 {
 }
 
 /// `RpClumpGetWorld` (0x7516B0, RW): getter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x7516B0, conv = cdecl, name = "RpClumpGetWorld", expect = "8B 44 24 04 8B 0D AC 25 C9 00", unverified = "gen2-rw-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x7516B0, conv = cdecl, name = "RpClumpGetWorld", expect = "8B 44 24 04 8B 0D AC 25 C9 00", route = "L2", hazards = "none")]
 pub fn g_rp_clump_get_world_7516b0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_25AC).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);

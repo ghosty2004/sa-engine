@@ -251,7 +251,7 @@ fn water_splash(e: Ev) {
 /// `CAEScriptAudioEntity::ProcessMissionAudioEvent(eAudioEvents event, CVector& posn, CPhysical* physical, float
 /// volume, float speed)` (0x4ECCF0, `ret 0x14`): one case block per `(uint16) event`, anything else does nothing.
 #[hook(addr = 0x4ECCF0, conv = thiscall, name = "CAEScriptAudioEntity::ProcessMissionAudioEvent",
-       expect = "83 EC 18 53 55 56 57", unverified = "frontier2-c12", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 18 53 55 56 57", route = "L2", hazards = "heap-writes",
        note = "the 0x4A6 block pushes bank 0x8F through the SecuROM fragment 0x405BA1 ([0x15607F8] - [0x156491C])")]
 pub fn process_mission_audio_event(this: GPtr<u8>, event: u32, posn: GPtr<u8>, physical: u32, volume: u32, speed: u32) {
     let e = Ev { this, event, posn, phys: physical };

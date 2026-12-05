@@ -55,7 +55,7 @@ pub fn set_model_info_index(atomic: GPtr<u8>, index: i32) {
 
 /// `CVisibilityPlugins::GetModelInfoIndex(atomic)` (0x732250): the i16 at +0, sign-extended.
 #[hook(addr = 0x732250, conv = cdecl, name = "CVisibilityPlugins::GetModelInfoIndex", expect = "8B 44 24 04 8B 0D 8C 60 8D 00 0F BF",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn get_model_info_index(atomic: GPtr<u8>) -> i32 {
     rd::<i16>(adata(atomic), 0) as i32
 }
@@ -74,7 +74,7 @@ pub fn get_model_info(atomic: GPtr<u8>) -> u32 {
 
 /// `CVisibilityPlugins::SetAtomicId(atomic, id)` (0x732290): the u16 at +2.
 #[hook(addr = 0x732290, conv = cdecl, name = "CVisibilityPlugins::SetAtomicId", expect = "66 8B 44 24 08 8B 4C 24 04 8B 15",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn set_atomic_id(atomic: GPtr<u8>, id: i32) {
     wr::<u16>(adata(atomic), 2, id as u16);
 }
@@ -90,7 +90,7 @@ pub fn set_atomic_flag(atomic: GPtr<u8>, flag: u32) {
 /// `setClumpForAllAtomicsFlagCB(atomic, data)` (0x7322D0): +2 |= data; returns the atomic (EAX
 /// keeps it from the load).
 #[hook(addr = 0x7322D0, conv = cdecl, name = "CVisibilityPlugins::setClumpForAllAtomicsFlagCB", expect = "8B 0D 8C 60 8D 00 8B 44 24 04",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn set_clump_for_all_atomics_flag_cb(atomic: GPtr<u8>, data: u32) -> GPtr<u8> {
     let d = adata(atomic);
     wr::<u16>(d, 2, rd::<u16>(d, 2) | data as u16);
@@ -99,7 +99,7 @@ pub fn set_clump_for_all_atomics_flag_cb(atomic: GPtr<u8>, data: u32) -> GPtr<u8
 
 /// `CVisibilityPlugins::SetClumpForAllAtomicsFlag(clump, flag)` (0x7322F0).
 #[hook(addr = 0x7322F0, conv = cdecl, name = "CVisibilityPlugins::SetClumpForAllAtomicsFlag", expect = "8B 44 24 08 8B 4C 24 04 50 68 D0 22 73 00",
-       unverified = "std6-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn set_clump_for_all_atomics_flag(clump: GPtr<u8>, flag: u32) {
     clump_for_all_atomics(clump, 0x7322D0, GPtr::<u8>::addr(GPtr::from_addr(flag as usize)) as u32);
 }
@@ -153,7 +153,7 @@ pub fn get_user_value(atomic: GPtr<u8>) -> u32 {
 /// `CVisibilityPlugins::SetAlphaCB(material, data)` (0x7323B0): the material colour's alpha (+7) =
 /// the low byte of `data`; returns the material.
 #[hook(addr = 0x7323B0, conv = cdecl, name = "CVisibilityPlugins::SetAlphaCB", expect = "8B 44 24 04 8A 4C 24 08",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn set_alpha_cb(material: GPtr<u8>, data: u32) -> GPtr<u8> {
     wr::<u8>(material, 7, data as u8);
     material
@@ -183,7 +183,7 @@ pub fn get_frame_hierarchy_id(frame: GPtr<u8>) -> u32 {
 
 /// `CVisibilityPlugins::DefaultVisibilityCB(clump)` (0x732A30): 1.
 #[hook(addr = 0x732A30, conv = cdecl, name = "CVisibilityPlugins::DefaultVisibilityCB", expect = "B8 01 00 00 00 C3",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn default_visibility_cb(_clump: GPtr<u8>) -> u32 {
     1
 }
@@ -192,7 +192,7 @@ pub fn default_visibility_cb(_clump: GPtr<u8>) -> u32 {
 /// sphere (centre +0x18, radius +0x24 of the `CColModel` at +0x14) transformed by the frame's LTM and
 /// tested against `Scene.m_pRwCamera`'s frustum; 1 when not outside.
 #[hook(addr = 0x732A40, conv = cdecl, name = "CVisibilityPlugins::FrustumSphereCB", expect = "83 EC 10 8B 44 24 14",
-       unverified = "std6-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn frustum_sphere_cb(clump: GPtr<u8>) -> u32 {
     let frame = rd::<u32>(clump, 4);
     let mi = frame_slot(frame).read();
@@ -217,28 +217,28 @@ pub fn vehicle_visibility_cb_big_vehicle(clump: GPtr<u8>) -> u32 {
 
 /// `CVisibilityPlugins::GetClumpModelInfo(clump)` (0x732AC0): the hierarchy id of the clump's frame.
 #[hook(addr = 0x732AC0, conv = cdecl, name = "CVisibilityPlugins::GetClumpModelInfo", expect = "8B 44 24 04 8B 48 04 8B 15 90 60 8D 00",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn get_clump_model_info(clump: GPtr<u8>) -> u32 {
     frame_slot(rd::<u32>(clump, 4)).read()
 }
 
 /// `CVisibilityPlugins::IsClumpVisible(clump)` (0x732AE0): tail-calls the clump's visibility callback.
 #[hook(addr = 0x732AE0, conv = cdecl, name = "CVisibilityPlugins::IsClumpVisible", expect = "8B 44 24 04 89 44 24 04",
-       unverified = "std6-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn is_clump_visible(clump: GPtr<u8>) -> u32 {
     call_visibility_cb(rd::<u32>(cdata(clump), 0), clump)
 }
 
 /// `CVisibilityPlugins::SetClumpAlpha(clump, alpha)` (0x732B00): clump data +4.
 #[hook(addr = 0x732B00, conv = cdecl, name = "CVisibilityPlugins::SetClumpAlpha", expect = "8B 44 24 08 8B 4C 24 04 8B 15 94 60 8D 00",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn set_clump_alpha(clump: GPtr<u8>, alpha: i32) {
     wr::<i32>(cdata(clump), 4, alpha);
 }
 
 /// `CVisibilityPlugins::GetClumpAlpha(clump)` (0x732B20): clump data +4.
 #[hook(addr = 0x732B20, conv = cdecl, name = "CVisibilityPlugins::GetClumpAlpha", expect = "8B 44 24 04 8B 0D 94 60 8D 00 8B 44",
-       unverified = "std6-render-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn get_clump_alpha(clump: GPtr<u8>) -> i32 {
     rd::<i32>(cdata(clump), 4)
 }
@@ -247,7 +247,7 @@ pub fn get_clump_alpha(clump: GPtr<u8>) -> i32 {
 /// mi; a vehicle model (type 6) gets the visibility callback `VehicleVisibilityCB_BigVehicle`
 /// (0x732AB0) for vehicle types 6 / 8 (+0x3C), else `VehicleVisibilityCB` (0x7336F0).
 #[hook(addr = 0x733750, conv = cdecl, name = "CVisibilityPlugins::SetClumpModelInfo", expect = "8B 0D 90 60 8D 00 56",
-       unverified = "std6-render-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn set_clump_model_info(clump: GPtr<u8>, mi: GPtr<u8>) {
     frame_slot(rd::<u32>(clump, 4)).write(mi.addr() as u32);
     if mi_get_model_type(mi) == 6 {

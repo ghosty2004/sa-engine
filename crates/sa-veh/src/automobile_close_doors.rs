@@ -30,7 +30,7 @@ fn slot(v: GPtr<u8>, off: isize) -> u32 {
 /// the model's door count (signed byte +0x4C) is above 1, front right (3, 8); above 2, rear left (4, 11) and rear right
 /// (5, 9).
 #[hook(addr = 0x6a4520, conv = thiscall, name = "CAutomobile::CloseAllDoors", expect = "56 8B F1 0F BF 46 22",
-       this = "CAutomobile", unverified = "script5-2", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CAutomobile", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn automobile_close_all_doors(this: GPtr<u8>) {
     let id = this.byte_add(0x22).cast::<i16>().read();
     let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFO_PTRS).byte_add(4 * id as isize).read();
@@ -70,7 +70,7 @@ use sa_core::field::rdf as f;
 /// positions, no NULL checks). Then the first empty passenger slot (+0x464, up to the byte +0x488, re-read each
 /// step) takes the ped: `RegisterReference(&slot)`, byte +0x484 (passenger count) + 1, AL = 1; no free slot → AL = 0.
 #[hook(addr = 0x6d13a0, conv = thiscall, name = "CVehicle::AddPassenger-Auto-Seat", expect = "83 EC 18 56 8B F1 83 BE",
-       this = "CVehicle", unverified = "script5-9", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CVehicle", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn vehicle_add_passenger_auto(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mass = f(ped, 0x8C);
     if this.byte_add(0x590).cast::<u32>().read() == 9 {

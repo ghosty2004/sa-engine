@@ -161,7 +161,7 @@ fn step_node(track: i32, nodes: GPtr<u8>, dir: bool, cx: f32, cy: f32) -> X87 {
 ///   direction/step search (the stepped node stays), and status 1 with config `8 + rand() % 2` when
 ///   the final distance is below 220.
 #[hook(addr = 0x6F7900, conv = cdecl, name = "CTrain::DoTrainGenerationAndRemoval", expect = "B8 F1 19 76 05",
-       unverified = "mvpd-veh-7", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "driving",
        note = "fsqrt distances; deletes trains and creates them through CreateMissionTrain (pool and heap); writes +0x3D0 of the new train")]
 pub fn train_do_generation_and_removal() {
@@ -452,7 +452,7 @@ use sa_world::world::common::entity_pos as ent_pos;
 ///   passed, or in LA riots; then (region not 0/4, 0xC0BC5C clear, no sandstorm, 200 s, not in a
 ///   no-big-plane zone, not flying) `rand() & 1` picks 592 / 577.
 #[hook(addr = 0x6CD2F0, conv = cdecl, name = "CPlane::DoPlaneGenerationAndRemoval", expect = "64 A1 00 00 00 00",
-       unverified = "mvpd-veh-7", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "driving",
        note = "fsin/fcos of the heading; creates a heli or plane (pool, heap); a CEventDanger on the stack is copied into the ped/group event queues; the original's SEH frame (operator new + ctor) is not reproduced")]
 pub fn plane_do_generation_and_removal() {
@@ -693,7 +693,7 @@ fn plane_gen_status_0(count: i32) {
 /// 0, z) of the frame +0x65C matrix (two stack `CMatrix`es; the y the original stores is never used);
 /// RHINO: +0x40 |= 0x840000. Audio `Initialise`; +0x984 = 0, +0x981 = 0. Returns `this`.
 #[hook(addr = 0x6B0A90, conv = thiscall, name = "CAutomobile::Constructor", this = "CAutomobile", expect = "6A FF E9 56 73 D5 FF",
-       unverified = "mvpd-veh-7", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "driving",
        note = "constructs into pool memory (operator new by the caller); SEH frame not reproduced")]
 pub fn automobile_constructor(this: GPtr<u8>, mi: u32, created_by: u32, setup_susp: u8) -> GPtr<u8> {
@@ -969,7 +969,7 @@ const CAM_FWD: usize = 0xB6F9AC;
 /// scan code is taken first each try. At the end `*height` and the target's z get 20 more. The box argument of
 /// CheckCameraCollisionBuildings is an uninitialised local the callee never reads (zero here).
 #[hook(addr = 0x6CD090, conv = cdecl, name = "CPlane::FindPlaneCreationCoors", expect = "81 EC 80 00 00 00",
-       unverified = "frontier2-6", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "rand sites 0x6CD103 / 0x6CD140 / 0x6CD19E; FCOS / FSIN of the angle")]
 pub fn find_plane_creation_coors_port(coors: GPtr<f32>, target: GPtr<f32>, orientation: GPtr<f32>, height: GPtr<f32>, big: u32) {
     let (dist, base_height) = if big as u8 != 0 { (340.0f32, 200.0f32) } else { (140.0f32, 25.0f32) };

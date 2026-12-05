@@ -51,7 +51,7 @@ const ATTRACTOR_POOL: usize = 0xB744C4;
 /// Stack: the original stores the new slot in its `entity` argument slot and the attractor in its move-state slot (the
 /// `push_back` operand); not reproduced.
 #[hook(addr = 0x5EF980, conv = thiscall, name = "CPedAttractorManager::RegisterPed<CPedAttractor>",
-       expect = "64 A1 00 00 00 00 6A FF", unverified = "writerq-ai-3", route = "L2",
+       expect = "64 A1 00 00 00 00 6A FF", route = "L2",
        hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "the SEH state store (-1) is in the protection fragment 0x4018DA; the original rewrites its argument slots")]
 pub fn register_ped_t(

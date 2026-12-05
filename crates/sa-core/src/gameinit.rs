@@ -730,7 +730,7 @@ pub fn env_map_pool_new(pool: GPtr<u8>) -> GPtr<u8> {
 /// default, else at a new pool entry (`[0xC02D28]`; full: the default) holding the data. Returns the
 /// stream (`mov eax, [esp+0x38]` / `[esp+0x2C]`: the first argument on both exits).
 #[hook(addr = 0x5D9660, conv = cdecl, name = "CCustomCarEnvMapPipeline::pluginEnvMatStreamReadCB", expect = "8B 44 24 08 8B 54 24 04",
-       unverified = "std4-load-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn env_mat_stream_read_cb(s: GPtr<u8>, len: u32, obj: GPtr<u8>, offset: i32, _size: i32) -> GPtr<u8> {
     let mut rec = [0u8; 0x18];
     if len <= 0x18 {
@@ -1189,7 +1189,7 @@ orig! {
 /// prelit white (0x5DD1E0), every material RGBA(0, 0, 0, 50) with the grass texture (0x5DD0B0); the
 /// atomic cloned, the clump destroyed, the clone bilinear with a new frame stored; 1.
 #[hook(addr = 0x5DD220, conv = reg("args = ecx eax"), name = "CPlantMgr::LoadModels", expect = "81 EC 94 00 00 00",
-       unverified = "regconv-render-1", route = "L2", hazards = "heap-writes", recs = "new-game",
+       route = "L2", hazards = "heap-writes", recs = "new-game",
        note = "register convention ECX/EAX -> AL (HARNESS-5; was a phase B #[native]); the loop counter is EAX - ECX in the original")]
 pub fn plant_mgr_load_models(out: GPtr<u8>, names: GPtr<u32>) -> u8 {
     let mut color: u32 = 0x3200_0000;
@@ -1335,7 +1335,7 @@ pub fn entry_exit_manager_init() {
 /// `CQuadTreeNode::operator new` (0x552C80): a node from the quad-tree node pool `[0xB745BC]`
 /// (`CPool::New` 0x552B50, the size argument unused).
 #[hook(addr = 0x552C80, conv = cdecl, name = "new", expect = "8B 0D BC 45 B7 00",
-       unverified = "std4-load-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn quad_tree_node_new_port(_size: u32) -> GPtr<u8> {
     quad_tree_node_pool_new(p8(g::<u32>(0xB745BC).read()))
 }

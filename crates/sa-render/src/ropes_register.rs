@@ -174,7 +174,7 @@ pub fn ropes_register_rope(
 /// `CRopes::IsCarriedByRope(CPhysical*)` (0x555F80, cdecl; FRONTIER-2 lane B): true (AL = 1) when an active rope
 /// (byte +0x325) holds the entity (+0x318); a null entity is never carried.
 #[hook(addr = 0x555F80, conv = cdecl, name = "CRopes::IsCarriedByRope", expect = "8B 4C 24 04 85 C9",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn ropes_is_carried_by_rope(e: u32) -> u8 {
     if e == 0 {
         return 0;
@@ -192,7 +192,7 @@ pub fn ropes_is_carried_by_rope(e: u32) -> u8 {
 /// lane B, reached by `CHeli::ProcessControl`): the first active rope (type byte +0x325) with id +0x300 == `id` gets the
 /// speed as its first segment speed (+0x180).
 #[hook(addr = 0x555DF0, conv = cdecl, name = "CRopes::SetSpeedOfTopNode", expect = "8B 54 24 04 33 C9 B8 B8 6B B7 00",
-       unverified = "frontier2-b12", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn ropes_set_speed_of_top_node(id: u32, sx: u32, sy: u32, sz: u32) {
     for i in 0..ROPE_COUNT {
         let r = g::<u8>(ROPES + ROPE_SIZE * i);
@@ -212,7 +212,7 @@ pub fn ropes_set_speed_of_top_node(id: u32, sx: u32, sy: u32, sz: u32) {
 /// 1]` with the original's f32 slots (the x sum adds the unrounded `f * x`); `speed`, when not null, = the released
 /// segment n + 1 (+0x180). 1.
 #[hook(addr = 0x555E40, conv = cdecl, name = "CRopes::FindCoorsAlongRope", expect = "8B 4C 24 04 83 EC 28 56 33 F6",
-       unverified = "frontier2-a12", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn ropes_find_coors_along_rope(id: u32, along: f32, pos: GPtr<f32>, speed: GPtr<f32>) -> u8 {
     let Some(r) = (0..ROPE_COUNT)
         .map(|i| g::<u8>(ROPES + ROPE_SIZE * i))
@@ -256,7 +256,7 @@ const ROPE_ID_COUNTER: usize = 0xB781F8;
 /// `RegisterRope(id, 8, pos, true, 0, false, null, 4000)`; a negative result → -1, else the counter goes up
 /// (`& 0xFF`) and the id is returned.
 #[hook(addr = 0x558D10, conv = cdecl, name = "CRopes::CreateRopeForSwatPed", expect = "8B 44 24 04 8B 10 56",
-       unverified = "frontier2-a18", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ropes_create_rope_for_swat_ped(pos: GPtr<u32>) -> i32 {
     let id = g::<u32>(ROPE_ID_COUNTER).read().wrapping_add(0x64);
     let (x, y, z) = (pos.read(), pos.wrapping_index(1).read(), pos.wrapping_index(2).read());

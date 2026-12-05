@@ -31,7 +31,7 @@ use sa_core::crt::rand_at;
 /// `this` pointer as an int.
 #[hook(addr = 0x59A030, conv = thiscall, name = "Interior_c::Shop_PlaceFixedUnits", this = "Interior_c",
        expect = "51 56 8B F1 8B 46 14",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand site 0x59A07A; the bool passed to Shop_PlaceCounter keeps the this pointer's upper bytes; the counter places objects")]
 pub fn interior_shop_place_fixed_units(this: GPtr<u8>) {
     let info = rd::<GPtr<u8>>(this, 0x14);
@@ -72,7 +72,7 @@ pub fn interior_shop_place_fixed_units(this: GPtr<u8>) {
 /// fixed units, edges and aisles are placed.
 #[hook(addr = 0x59A790, conv = thiscall, name = "Interior_c::FurnishShop", this = "Interior_c",
        expect = "8A 44 24 04 56",
-       unverified = "world3-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "places furniture objects (pools, world)")]
 pub fn interior_furnish_shop(this: GPtr<u8>, kind: u8) {
     wr::<u8>(this, 0x790, kind);
@@ -99,7 +99,7 @@ pub fn interior_furnish_shop(this: GPtr<u8>, kind: u8) {
 /// original's `rating == -1` branch compares the zero-extended byte with -1 and is dead.)
 #[hook(addr = 0x590EE0, conv = thiscall, name = "FurnitureSubGroup_c::GetFurniture", this = "FurnitureSubGroup_c",
        expect = "53 56 8B F1 66 8B 4C 24 0C",
-       unverified = "world3-2", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "rand site 0x590F8C; the count is kept in the argument slot")]
 pub fn furniture_sub_group_get_furniture(this: GPtr<u8>, id: i16, rating: u8) -> GPtr<u8> {
     if id > -1 {

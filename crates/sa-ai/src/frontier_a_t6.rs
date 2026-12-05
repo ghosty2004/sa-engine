@@ -86,7 +86,7 @@ fn clear_phone_flags(ped: GPtr<u8>) {
 /// the task itself is not read. `ped->RemoveWeaponModel(330)` (the cell phone), `SetCurrentWeapon(+0x70C)`, +0x70C =
 /// 0x37 (none), and with player data (+0x480) its byte +0x85 cleared.
 #[hook(addr = 0x6348F0, conv = thiscall, name = "FUN_006348f0", expect = "56 8B 74 24 08 68 4A 01",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn use_mobile_phone_restore_weapon(_this: GPtr<u8>, ped: GPtr<u8>) {
     ped_remove_weapon_model(ped, 0x14A);
     ped_set_current_weapon(ped, rd::<i32>(ped, 0x70C));
@@ -106,7 +106,7 @@ pub fn use_mobile_phone_restore_weapon(_this: GPtr<u8>, ped: GPtr<u8>) {
 ///   event)` (its answer ignored), false.
 #[hook(addr = 0x634930, conv = thiscall, name = "CTaskComplexUseMobilePhone::MakeAbortable",
        expect = "8B 44 24 08 53 56 8B F1", this = "CTaskComplexUseMobilePhone",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn use_mobile_phone_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
     let sub = rd::<GPtr<u8>>(this, 8);
     if priority == 2 {
@@ -159,7 +159,7 @@ fn route_name(route: GPtr<u8>, i: i32) -> GPtr<u8> {
 /// swapped: the positions (dword by dword), then the two names through a stack buffer (0x18 + 0x10 bytes, `strcpy`
 /// each way).
 #[hook(addr = 0x66D550, conv = thiscall, name = "FUN_0066d550", expect = "83 EC 44 57 8B 39 4F 85",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn patrol_route_reverse(route: GPtr<u8>) {
     let mut j = rd::<i32>(route, 0) - 1;
     let mut i = 0;
@@ -195,7 +195,7 @@ pub fn patrol_route_reverse(route: GPtr<u8>) {
 /// first lap only, else finished); 2 reverse; 3 start again; with the point reset to 0 and the type asked again (a
 /// tail call). Any other state: 0xC8.
 #[hook(addr = 0x670A70, conv = thiscall, name = "FUN_00670a70", expect = "56 8B F1 8B 4E 1C 8B 11",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn follow_patrol_route_next_type(this: GPtr<u8>) -> i32 {
     let route = rd::<GPtr<u8>>(this, 0x1C);
     let n = rd::<i32>(route, 0);
@@ -237,7 +237,7 @@ pub fn follow_patrol_route_next_type(this: GPtr<u8>) -> i32 {
 ///   true)`;
 /// * anything else (0x516 included): null. A failed allocation returns null.
 #[hook(addr = 0x670B00, conv = thiscall, name = "FUN_00670b00", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "SEH frame not modelled")]
 pub fn follow_patrol_route_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
     let ms = |t: GPtr<u8>| rd::<i16>(t, 0x10) as i32 as u32;
@@ -311,7 +311,7 @@ pub fn follow_patrol_route_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> 
 /// (first byte not NUL, the `repe cmpsb` against "" at 0x858B54), else the next point. "The next point" increments
 /// +0x12 first.
 #[hook(addr = 0x670D80, conv = thiscall, name = "vt_870114::CreateNextSubTask", expect = "53 8B D9 8B 4B 08 8B 01",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn follow_patrol_route_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     if task_get_type(rd::<GPtr<u8>>(this, 8)) != 0x38A {
         if task_get_type(rd::<GPtr<u8>>(this, 8)) == 0xC8 {
@@ -350,7 +350,7 @@ fn abs_lt(z: f32, k: f32) -> bool {
 /// * Anything else: null.
 #[hook(addr = 0x679270, conv = thiscall, name = "CTaskComplexFallToDeath::CreateNextSubTask",
        expect = "64 A1 00 00 00 00 6A FF", this = "CTaskComplexFallToDeath",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "SEH frame not modelled")]
 pub fn fall_to_death_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     match task_get_type(rd::<GPtr<u8>>(this, 8)) {
@@ -412,7 +412,7 @@ pub fn fall_to_death_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
 /// (`x*x + y*y + z*z` on the x87 stack) is above 0.04 (0x863244): false; otherwise (NaN included) true.
 #[hook(addr = 0x632190, conv = cdecl, name = "CTaskComplexSunbathe::ShouldLoadSunbatheAnims",
        expect = "90 90 E9 DD 00 DD FF",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn should_load_sunbathe_anims() -> u8 {
     let i = g::<u8>(0xB7CD74).read() as u32;
     let ped = g::<GPtr<u8>>(0xB7CD98 + (i * 0x190) as usize).read();
@@ -442,7 +442,7 @@ pub fn should_load_sunbathe_anims() -> u8 {
 /// Returns the sub-task (+8, read last).
 #[hook(addr = 0x6381A0, conv = thiscall, name = "CTaskComplexSunbathe::ControlSubTask", expect = "56 8B F1 8A 46 10 84 C0",
        this = "CTaskComplexSunbathe",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn sunbathe_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u8>(this, 0x10) != 0 {
         return GPtr::NULL;
@@ -521,7 +521,7 @@ fn clamp_90(v: f32) -> f32 {
 /// Both paths end with +0x3C = the ped's current rotation (+0x558).
 #[hook(addr = 0x67F6A0, conv = thiscall, name = "CTaskSimpleJetPack::RenderJetPack", expect = "83 EC 1C 55 8B E9 8B 45 40",
        this = "CTaskSimpleJetPack",
-       unverified = "frontier2-a9", route = "L2", hazards = "x87-transcendental,heap-writes")]
+       unverified = "frontier2-a9-r", route = "L2", hazards = "x87-transcendental,heap-writes")]
 pub fn jet_pack_render(this: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u32>(this, 0x40) == 0 || rd::<u8>(this, 8) != 0 {
         for o in [0x64, 0x68] {
@@ -606,7 +606,7 @@ pub fn jet_pack_render(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `CEvent::TakesPriorityOver`. Without a player aimer: the priority comparison.
 #[hook(addr = 0x4B0810, conv = thiscall, name = "CEventGunAimedAt::TakesPriorityOver", expect = "56 57 8B F9 8B 4F 14 85 C9",
        this = "CEventGunAimedAt",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn gun_aimed_at_takes_priority_over(this: GPtr<u8>, other: GPtr<u8>) -> u8 {
     let aimer = rd::<GPtr<u8>>(this, 0x14);
     if !aimer.is_null() && ped_is_player(aimer) != 0 {
@@ -631,7 +631,7 @@ pub fn gun_aimed_at_takes_priority_over(this: GPtr<u8>, other: GPtr<u8>) -> u8 {
 /// `CPedGeometryAnalyser::ComputeClearTarget(ped, target, out)` writes the result.
 #[hook(addr = 0x6946F0, conv = thiscall, name = "CEntitySeekPosCalculatorRadiusAngleOffset::ComputeEntitySeekPos",
        expect = "83 EC 18 56 8B 74 24 24", this = "CEntitySeekPosCalculatorRadiusAngleOffset",
-       unverified = "frontier2-a9", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn radius_angle_offset_compute_entity_seek_pos(this: GPtr<u8>, ped: GPtr<u8>, entity: GPtr<u8>, out: GPtr<u8>) {
     let m = rd::<GPtr<u8>>(entity, 0x14);
     let (fx, fy) = if !m.is_null() {
@@ -666,7 +666,7 @@ pub fn radius_angle_offset_compute_entity_seek_pos(this: GPtr<u8>, ped: GPtr<u8>
 /// the sub-task.
 #[hook(addr = 0x661950, conv = thiscall, name = "CTaskComplexGangJoinRespond::ControlSubTask", expect = "83 EC 0C 53 8B 5C 24 14",
        this = "CTaskComplexGangJoinRespond",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn gang_join_respond_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let pm = rd::<GPtr<u8>>(ped, 0x14);
     let pp = if pm.is_null() { ped.byte_add(4) } else { pm.byte_add(0x30) };
@@ -708,7 +708,7 @@ pub fn gang_join_respond_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
 /// [0x86FCB0])` at +0x2AC.
 #[hook(addr = 0x5F6B40, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorFollowAnyMeans::AllocateDefaultTasks",
        expect = "64 A1 00 00 00 00 6A FF 68 26 DF 83 00",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand() through rand_at (0x5F6C12); SEH frame not modelled")]
 pub fn follow_any_means_allocate_default_tasks(_this: GPtr<u8>, group: GPtr<u8>, ped: GPtr<u8>) {
     for k in 0..7usize {
@@ -756,7 +756,7 @@ pub fn follow_any_means_allocate_default_tasks(_this: GPtr<u8>, group: GPtr<u8>,
 /// is remembered (+0x20, with `RegisterReference`) and `CreateSubTask(0x2BD)` returned. Else the sub-task.
 #[hook(addr = 0x672A50, conv = thiscall, name = "CTaskComplexGoToPointAnyMeans::ControlSubTask", expect = "51 53 55 56 8B F1 57 8B 7E 08",
        this = "CTaskComplexGoToPointAnyMeans",
-       unverified = "frontier2-a9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn go_to_point_any_means_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
     if task_get_type(sub) != 0x38A {
@@ -813,7 +813,7 @@ pub fn go_to_point_any_means_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> 
 /// found), +0x84 cleared.
 #[hook(addr = 0x634D60, conv = thiscall, name = "CTaskComplexUseMobilePhone::ControlSubTask", expect = "64 A1 00 00 00 00 6A FF 68 2B 09 84 00",
        this = "CTaskComplexUseMobilePhone",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "SEH frame not modelled")]
 pub fn use_mobile_phone_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut res = rd::<GPtr<u8>>(this, 8);
@@ -867,7 +867,7 @@ pub fn use_mobile_phone_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<
 /// sub-task.
 #[hook(addr = 0x679510, conv = thiscall, name = "CTaskComplexFallToDeath::ControlSubTask", expect = "64 A1 00 00 00 00 6A FF 68 96 60 84 00",
        this = "CTaskComplexFallToDeath",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "SEH frame not modelled")]
 pub fn fall_to_death_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
@@ -918,7 +918,7 @@ pub fn fall_to_death_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
 /// 1 / 0), and becomes each live effect's constant time.
 #[hook(addr = 0x67B7F0, conv = thiscall, name = "CTaskSimpleJetPack::DoJetPackEffect", expect = "8B 44 24 04 8B 40 18 83 EC 0C",
        this = "CTaskSimpleJetPack",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes")]
+       unverified = "frontier2-a9-r", route = "L2", hazards = "heap-writes")]
 pub fn jet_pack_do_effect(this: GPtr<u8>, ped: GPtr<u8>) {
     let clump = rd::<GPtr<u8>>(ped, 0x18);
     if !clump.is_null() {

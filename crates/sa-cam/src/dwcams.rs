@@ -1810,7 +1810,7 @@ const K_RAND_15: u32 = 0x3800_0000;
 /// `rand()` each (sites 0x50E099 / 0x50E0BE / 0x50E0E3 / 0x50E108 / 0x50E12D): `+0x18 *= u * 1.4 +
 /// 0.1`, `+0x1C / +0x20 / +0x24 *= u * 0.5 + 0.5`, `+0x28 *= u * 1.5 + 0.5` with `u = rand() / 32767`.
 #[hook(addr = 0x50E090, conv = thiscall, name = "FUN_0050e090", expect = "51 56 8B F1 E8 85 3A 31 00",
-       unverified = "frontier2-b20", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn heli_chase_settings_randomise(this: GPtr<u8>) {
     for (site, off, mul, add) in [
         (0x50E099, 0x18, 0x3FB3_3333u32, 0x3DCC_CCCDu32),
@@ -1854,7 +1854,7 @@ fn heli_chase_reset(s: GPtr<u8>) {
 /// the sphere lock 0xB70058 holds it near obstacles, the LOS counter `S+0x64` locks the target point
 /// (`S+0x4C`), then `IsTimeToExit(0x14)` and `Finalise(src, dest, t * S+0x38, fov, S+0x3C, 1)`.
 #[hook(addr = 0x51A740, conv = thiscall, name = "CCam::Process_DW_HeliChaseCam", expect = "90 E9 05 F4 EE FF",
-       this = "CCam", unverified = "frontier2-b20", route = "L2", hazards = "x87-transcendental",
+       this = "CCam", route = "L2", hazards = "x87-transcendental",
        note = "FSIN of the FOV ease curves")]
 pub fn process_dw_heli_chase_cam(this: GPtr<u8>, _arg: u32) -> u8 {
     const EXIT: usize = 0xB6EC70;
@@ -2392,7 +2392,7 @@ fn birdy_lamp_top(e: GPtr<u8>, b: GPtr<u8>, t: isize, tmp: isize, h_off: isize, 
 /// 2.0 towards the other) unless `s_ExitCam[0x16]` is set, `IsTimeToExit(0x16)`, the LOS hysteresis,
 /// then `Finalise(src, dest, 0, 70, 0.3, 0)`.
 #[hook(addr = 0x51B850, conv = thiscall, name = "CCam::Process_DW_BirdyCam", expect = "6A FF 68 7E C8 83 00",
-       this = "CCam", unverified = "frontier2-b20", route = "L2", hazards = "x87-transcendental",
+       this = "CCam", route = "L2", hazards = "x87-transcendental",
        note = "FSIN of the lamp-to-lamp ease; the SEH frame of the static sLamps construction is not modelled")]
 pub fn process_dw_birdy_cam(this: GPtr<u8>, _arg: u32) -> u8 {
     const EXIT: usize = 0xB6EC72;

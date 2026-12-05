@@ -47,7 +47,7 @@ fn add_script_command(ped: GPtr<u8>, task: GPtr<u8>) {
 ///
 /// The tasks come from `CTask::operator new`; a NULL allocation passes a NULL task.
 #[hook(addr = 0x444530, conv = cdecl, name = "CGangWars::TellGangMembersTo", expect = "E9 CB 48 12 01",
-       unverified = "frontier2-a9", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "EBX = -1 comes out of the no-CD VM 0xCB73E0 (evaluated); SEH frame not modelled")]
 pub fn tell_gang_members_to(arg: u32) {
     let pool = g::<GPtr<u8>>(PED_POOL).read();

@@ -146,7 +146,7 @@ fn step(out: &mut [f32; 3], v: [f32; 3], kk: f32) {
 /// rising, 4 / 6 held 0.7 above the ground) unless a 0.4 sphere half a unit ahead hits; 8 a circling step; otherwise
 /// the source is kept (`AvoidTheGeometry` only).
 #[hook(addr = 0x518500, conv = thiscall, name = "CCam::ProcessArrestCamOne", this = "CCam", expect = "83 EC 68 53 55 8B E9 56 57",
-       unverified = "frontier2-b12", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "rand at_site 0x5185AB / 0x5186AA / 0x518A96; the reset tail reads `out` even when no mode was found (uninitialised in the original, zeros here); FindGroundZFor3DCoord's ST0 read as f64")]
 pub fn process_arrest_cam_one(this: GPtr<u8>) -> u8 {
     let mut modes = [-1i32; 6];

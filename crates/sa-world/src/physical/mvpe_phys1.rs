@@ -78,7 +78,7 @@ fn clamp_sector(v: i32) -> i32 {
 /// max(z, 0)) * 0.008 * timeStep` to its move speed (x and y re-read from the f32 locals when z < 0).
 /// True.
 #[hook(addr = 0x546670, conv = thiscall, name = "CPhysical::ProcessShiftSectorList", expect = "81 EC D4 05 00 00 53 55",
-       this = "CPhysical", unverified = "mvpe-phys-1", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       this = "CPhysical", route = "L2", hazards = "none", recs = "grove-walk,driving")]
 pub fn process_shift_sector_list(this: Ent, x: i32, y: i32) -> u8 {
     let model = rh(this, MODEL_INDEX) as i16 as i32;
     let mi = sa_core::pools::MODEL_INFO_PTRS.ptr().cast::<GPtr<u8>>().wrapping_index(model).read();
@@ -476,7 +476,7 @@ fn ped_keep_z(this: Ent, saved: &mut LocalMatrix) {
 /// 0x20`, physical flags `&= ~0x1800`, elasticity restored, moving speed `|pos - saved pos|`
 /// (`(dx² + dy²) + dz²`), `RemoveAndAdd`. The local matrix is destroyed on every path that built it.
 #[hook(addr = 0x54DFB0, conv = thiscall, name = "CPhysical::ProcessCollision", expect = "6A FF 64 A1 00 00 00 00",
-       this = "CPhysical", unverified = "mvpe-phys-1", route = "L2", hazards = "none", recs = "grove-walk,driving",
+       this = "CPhysical", route = "L2", hazards = "none", recs = "grove-walk,driving",
        note = "SEH frame with a local CMatrix (dtor on every path that built it)")]
 pub fn process_collision(this: Ent) {
     let pf0 = ru(this, PFLAGS) & 0xFFFF_6FFF;
@@ -819,7 +819,7 @@ fn simple_car_contacts(this: Ent, other: Ent, n: i32, friction: bool, d: &mut [f
 /// Stack: the original reuses its argument slot (S+4) for the entity flags, the contact counter or
 /// the last adhesive limit, and the list counter local for the adhesive limit (not reproduced).
 #[hook(addr = 0x54CFF0, conv = thiscall, name = "CPhysical::ProcessCollisionSectorList_SimpleCar", expect = "A0 18 42 B7 00 83 EC 48",
-       this = "CPhysical", unverified = "mvpe-phys-1", route = "L2", hazards = "stack-residue", recs = "driving",
+       this = "CPhysical", route = "L2", hazards = "stack-residue", recs = "driving",
        note = "writes flags / counters / adhesive limits into its argument slot S+4; nested hooks, so no footprint")]
 pub fn process_collision_sector_list_simple_car(this: Ent, sector: Ent) -> u8 {
     let guard = GPtr::<u32>::from_addr(SIMPLE_CAR_GUARD);
@@ -1316,7 +1316,7 @@ fn pcsl_alt(this: Ent, e: Ent, s: &mut PcslState, result: &mut u8) -> Option<u8>
 /// at status 2 becomes 3 (`SwitchVehicleToRealPhysics`). With `bSecondShift` the result becomes true
 /// and the walk goes on; else more points than soft contacts returns true.
 #[hook(addr = 0x54BA60, conv = thiscall, name = "CPhysical::ProcessCollisionSectorList", expect = "6A FF 64 A1 00 00 00 00",
-       this = "CPhysical", unverified = "mvpe-phys-1", route = "L2", hazards = "none", recs = "grove-walk,driving",
+       this = "CPhysical", route = "L2", hazards = "none", recs = "grove-walk,driving",
        note = "SEH frame with two local CMatrix (crush tests)")]
 pub fn process_collision_sector_list(this: Ent, x: i32, y: i32) -> u8 {
     let guard = GPtr::<u32>::from_addr(SECTOR_LIST_GUARD);

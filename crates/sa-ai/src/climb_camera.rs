@@ -66,7 +66,7 @@ fn handhold(this: GPtr<u8>) -> ([u32; 3], X87) {
 /// the handhold plus `(-sin(h) horz, cos(h) horz, vert)`, the heading unrounded.
 #[hook(addr = 0x67A390, conv = thiscall, name = "CTaskSimpleClimb::GetCameraTargetPos",
        expect = "83 EC 24 53 56 8B F1 8B",
-       unverified = "climb-4", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "fsin / fcos / fpatan on an unrounded heading")]
 pub fn climb_get_camera_target_pos(this: GPtr<u8>, ped: GPtr<u8>, out: GPtr<u8>) {
     let m = rd::<GPtr<u8>>(ped, 0x14);
@@ -107,7 +107,7 @@ pub fn climb_get_camera_target_pos(this: GPtr<u8>, ped: GPtr<u8>, out: GPtr<u8>)
 /// 0 (from positive) below `beta - pi/2`.
 #[hook(addr = 0x67A5D0, conv = thiscall, name = "CTaskSimpleClimb::GetCameraStickModifier",
        expect = "83 EC 44 56 8B F1 8B 46",
-       unverified = "climb-4", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "fsin / fcos / fpatan; the idle branch reads the entity argument")]
 pub fn climb_get_camera_stick_modifier(this: GPtr<u8>, entity: GPtr<u8>, alpha: GPtr<u8>, beta: GPtr<u8>, stick_alpha: GPtr<u8>, stick_beta: GPtr<u8>) {
     let a = rd::<GPtr<u8>>(this, 0x2C);

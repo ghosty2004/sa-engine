@@ -75,7 +75,7 @@ pub fn rt_anim_interpolator_destroy(interp: GPtr<u8>) {
 /// address at +8; node info `RwMalloc(numNodes * 16)` at +0x10, each node's id, index, flags read
 /// (a failure returns NULL, the hierarchy not attached) and frame 0. The extension's +4 = hierarchy.
 #[hook(addr = 0x7C4A00, conv = cdecl, name = "cb_HANIMPLUGIN_RwFrame_StreamRead", expect = "83 EC 0C A1 C8 B8 C9 00",
-       unverified = "std6-rw-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn hanim_frame_stream_read(s: GPtr<u8>, _len: i32, frame: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     let ext = frame.byte_add(GPtr::<i32>::from_addr(HANIM_FRAME_OFFSET).read() as isize);
     let mut words = [0i32; 4];
@@ -146,7 +146,7 @@ fn ext(frame: GPtr<u8>) -> GPtr<u8> {
 /// `RpHAnimFrameSetHierarchy(frame, hierarchy)` (0x7C5130): the old hierarchy's parent frame (+0x14)
 /// cleared, the new one stored and, when non-NULL, its parent frame = `frame`. Returns 1.
 #[hook(addr = 0x7C5130, conv = cdecl, name = "RpHAnimFrameSetHierarchy", expect = "8B 54 24 04 A1 C8 B8 C9 00",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_frame_set_hierarchy(frame: GPtr<u8>, h: GPtr<u8>) -> u32 {
     let e = ext(frame);
     let old = p8(rd::<u32>(e, 4));
@@ -162,14 +162,14 @@ pub fn rp_hanim_frame_set_hierarchy(frame: GPtr<u8>, h: GPtr<u8>) -> u32 {
 
 /// `RpHAnimFrameGetHierarchy(frame)` (0x7C5160).
 #[hook(addr = 0x7C5160, conv = cdecl, name = "RpHAnimFrameGetHierarchy", expect = "8B 44 24 04 8B 0D C8 B8 C9 00 8B 44",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_frame_get_hierarchy(frame: GPtr<u8>) -> u32 {
     rd::<u32>(ext(frame), 4)
 }
 
 /// `RpHAnimFrameSetID(frame, id)` (0x7C5170). Returns 1.
 #[hook(addr = 0x7C5170, conv = cdecl, name = "RpHAnimFrameSetID", expect = "8B 4C 24 04 8B 15 C8 B8 C9 00",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_frame_set_id(frame: GPtr<u8>, id: i32) -> u32 {
     wr::<i32>(ext(frame), 0, id);
     1
@@ -177,7 +177,7 @@ pub fn rp_hanim_frame_set_id(frame: GPtr<u8>, id: i32) -> u32 {
 
 /// `RpHAnimFrameGetID(frame)` (0x7C5190).
 #[hook(addr = 0x7C5190, conv = cdecl, name = "RpHAnimFrameGetID", expect = "8B 44 24 04 8B 0D C8 B8 C9 00 8B 04",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_frame_get_id(frame: GPtr<u8>) -> i32 {
     rd::<i32>(ext(frame), 0)
 }
@@ -196,7 +196,7 @@ pub fn rt_anim_animation_destroy(anim: GPtr<u8>) -> u32 {
 /// data)` with its previous / next frame pointers set to frames i and n + i; the next frame to use
 /// (+8) is frame 2n. Returns 1.
 #[hook(addr = 0x7CD5A0, conv = cdecl, name = "RtAnim::RtAnimInterpolatorSetCurrentAnim", expect = "53 8B 5C 24 0C 55 56",
-       unverified = "std6-rw-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rt_anim_interpolator_set_current_anim(it: GPtr<u8>, anim: GPtr<u8>) -> u32 {
     wr::<u32>(it, 0, anim.addr() as u32);
     wr::<u32>(it, 4, 0);
@@ -252,7 +252,7 @@ pub(crate) fn interpolator_info(ty: u32) -> GPtr<u8> {
 
 /// `RtAnimGetInterpolatorInfo(typeID)` (0x7CCDE0): [`interpolator_info`].
 #[hook(addr = 0x7CCDE0, conv = cdecl, name = "RtAnimGetInterpolatorInfo", expect = "8B 15 00 79 C9 00 83 EC 08",
-       unverified = "frontier2-c17", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rt_anim_get_interpolator_info(ty: u32) -> GPtr<u8> {
     interpolator_info(ty)
 }
@@ -265,7 +265,7 @@ pub fn rt_anim_get_interpolator_info(ty: u32) -> GPtr<u8> {
 /// data after them (null for a size <= 0, signed); then the scheme's stream read (+0x20, `(stream, anim)`,
 /// result ignored). Returns the animation.
 #[hook(addr = 0x7CD220, conv = cdecl, name = "RtAnimAnimationStreamRead", expect = "83 EC 20 8D 44 24 04",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rt_anim_animation_stream_read(stream: GPtr<u8>) -> GPtr<u8> {
     let mut version = 0u32;
     if read_int32(stream, GPtr::from_raw(&mut version).cast(), 4).is_null() || version != 0x100 {
@@ -311,7 +311,7 @@ pub fn rt_anim_animation_stream_read(stream: GPtr<u8>) -> GPtr<u8> {
 /// counted from the first while their previous-frame pointer (+0) is not the first frame: the leading frames
 /// that start a node.
 #[hook(addr = 0x7CD4F0, conv = cdecl, name = "RtAnimAnimationGetNumNodes", expect = "8B 4C 24 04 56 57",
-       unverified = "frontier2-c17", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rt_anim_animation_get_num_nodes(anim: GPtr<u8>) -> i32 {
     let size: u32 = rd(rd::<GPtr<u8>>(anim, 0), 8);
     let first: u32 = rd(anim, 0x10);
@@ -343,7 +343,7 @@ pub fn rt_anim_animation_get_num_nodes(anim: GPtr<u8>) -> i32 {
 /// the next frame advances. Each node is interpolated (+0x44: `(node, first, second, time, anim custom data
 /// +0x14)`). A callback returning 0 is cleared. Returns 1.
 #[hook(addr = 0x7CD8D0, conv = cdecl, name = "RtAnimInterpolatorAddAnimTime", expect = "D9 44 24 08 D8 1D 50 8B 85 00",
-       unverified = "frontier2-c17", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rt_anim_interpolator_add_anim_time(it: GPtr<u8>, time: f32) -> u32 {
     let t = X87::from_f32(time);
     if t.fcom(X87::from_f32(0.0)).test_any(0x41) {
@@ -416,7 +416,7 @@ pub fn rt_anim_interpolator_add_anim_time(it: GPtr<u8>, time: f32) -> u32 {
 /// `RtAnimInterpolatorSetKeyFrameCallBacks(interp, typeID)` (0x7CD660): the scheme's four callbacks
 /// (`RtAnimGetInterpolatorInfo`, inlined; else its error and 0). Returns 1.
 #[hook(addr = 0x7CD660, conv = cdecl, name = "RtAnimInterpolatorSetKeyFrameCallBacks", expect = "8B 15 00 79 C9 00 83 EC 08 33 C0 56",
-       unverified = "std6-rw-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rt_anim_interpolator_set_key_frame_callbacks(it: GPtr<u8>, ty: u32) -> u32 {
     let info = interpolator_info(ty);
     if info.is_null() {
@@ -431,7 +431,7 @@ pub fn rt_anim_interpolator_set_key_frame_callbacks(it: GPtr<u8>, ty: u32) -> u3
 /// `RtAnimInterpolatorSetAnimLoopCallBack(interp, cb, data)` (0x7CD6F0): +0x18 / +0x1C. Returns
 /// the interpolator.
 #[hook(addr = 0x7CD6F0, conv = cdecl, name = "RtAnimInterpolatorSetAnimLoopCallBack", expect = "8B 44 24 04 8B 4C 24 08 8B 54 24 0C 89 48 18",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rt_anim_interpolator_set_anim_loop_callback(it: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
     wr::<u32>(it, 0x18, cb);
     wr::<u32>(it, 0x1C, data);
@@ -441,7 +441,7 @@ pub fn rt_anim_interpolator_set_anim_loop_callback(it: GPtr<u8>, cb: u32, data: 
 /// `RtAnimInterpolatorSetAnimCallBack(interp, cb, time, data)` (0x7CD710): +0xC callback, +0x14 time,
 /// +0x10 data. Returns the interpolator.
 #[hook(addr = 0x7CD710, conv = cdecl, name = "RtAnimInterpolatorSetAnimCallBack", expect = "8B 44 24 04 8B 4C 24 08 8B 54 24 0C 89 48 0C",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rt_anim_interpolator_set_anim_callback(it: GPtr<u8>, cb: u32, time: u32, data: u32) -> GPtr<u8> {
     wr::<u32>(it, 0xC, cb);
     wr::<u32>(it, 0x14, time);
@@ -452,7 +452,7 @@ pub fn rt_anim_interpolator_set_anim_callback(it: GPtr<u8>, cb: u32, time: u32, 
 /// `RtAnimInterpolatorCopy(dst, src)` (0x7CD730): the interpolated frames (`dst` count x size bytes).
 /// Returns 1.
 #[hook(addr = 0x7CD730, conv = cdecl, name = "RtAnimInterpolatorCopy", expect = "8B 44 24 04 8B 54 24 08 56 57",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rt_anim_interpolator_copy(dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
     let n = rd::<u32>(dst, 0x2C).wrapping_mul(rd::<u32>(dst, 0x24));
     for k in 0..n as isize {

@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x856A10, VEH): thunk, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856A10, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 20 C2 C1 00", unverified = "gen2-veh-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x856A10, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 20 C2 C1 00", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_856a10() {
     let _v1 = c_59acd0_t0(0xC1_C220);
 }

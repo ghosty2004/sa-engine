@@ -13,7 +13,7 @@
 use super::*;
 
 /// `CPad::IsLeftShockPressed` (0x509840, INPUT): leaf, thiscall, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x509840, conv = thiscall, name = "CPad::IsLeftShockPressed", expect = "66 83 79 24 00", unverified = "gen2-input-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x509840, conv = thiscall, name = "CPad::IsLeftShockPressed", expect = "66 83 79 24 00", route = "L2", hazards = "none")]
 pub fn g_cpad_is_left_shock_pressed_509840(this: u32) -> u32 {
     let v1 = u32::from(rd::<u16>(p(this), 0x24));
     if (v1 as u16) == (0 as u16) {

@@ -47,7 +47,7 @@ fn u32_x(v: u32) -> X87 {
 /// 2`: volume `20 * log10(1 - d/2)` (-100 when that is 0), event 0x1E / 0x1D (`p.x < 0`) or 0x1C / 0x1B,
 /// the first of each pair when `fromY > 0`, `ReportFrontendAudioEvent(event, volume, 1.0)`.
 #[hook(addr = 0x723750, conv = cdecl, name = "CBulletTraces::AddTrace-", expect = "83 EC 1C 33 C9",
-       unverified = "samp2-fx-1", route = "L2", hazards = "x87-transcendental,stack-residue",
+       route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "weapon-combat",
        note = "fyl2x volume; writes its own `to` argument slot")]
 pub fn add_trace(from: GPtr<f32>, to: GPtr<f32>, radius: u32, time: u32, alpha: u32) {

@@ -62,7 +62,7 @@ orig! {
 /// and no co-op game.
 #[hook(addr = 0x661BB0, conv = cdecl, name = "CTaskComplexProstituteSolicit::IsTaskValid",
        expect = "83 EC 0C 56 57 6A FF",
-       unverified = "pedhit-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn prostitute_solicit_is_task_valid(prostitute: GPtr<u8>, client: GPtr<u8>) -> u8 {
     if find_player_ped(-1) != client || client.is_null() {
         return 0;
@@ -145,7 +145,7 @@ fn dist_sq(pos: GPtr<u8>, p: &[f32; 3], store_x: bool) -> X87 {
 /// Any other type, or a failed allocation (except the last case): null.
 #[hook(addr = 0x666360, conv = thiscall, name = "CTaskComplexProstituteSolicit::CreateSubTask",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "pedhit-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the CMatrix local's unwritten bytes are 0 here; the SEH frame is not reproduced")]
 pub fn prostitute_solicit_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let veh = || rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x58C);
@@ -250,7 +250,7 @@ use sa_pop::carctrl4::lt_k as below;
 /// Returns the current sub-task unless noted.
 #[hook(addr = 0x6669D0, conv = thiscall, name = "CTaskComplexProstituteSolicit::ControlSubTask",
        this = "CTaskComplexProstituteSolicit", expect = "83 EC 30 53 56 8B F1",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x666EA5 (and inside GetRandomNumberInRange); messages, stats, money, pad shake, turn force on the client's car")]
 #[allow(clippy::too_many_lines, clippy::cognitive_complexity)]
 pub fn prostitute_solicit_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {

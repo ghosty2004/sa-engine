@@ -60,7 +60,7 @@ fn same(a: GPtr<u8>, c: GPtr<u8>) -> bool {
 /// (default physics, response 0, camera avoid 0 / other), 3 / 2 (response 4), an equal earlier entry, or
 /// the new entry (which then stays used).
 #[hook(addr = 0x5B5360, conv = cdecl, name = "CObjectData::Initialise", expect = "81 EC 2C 02 00 00 53 56 57 C7",
-       unverified = "std5-objdata-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn initialise(file_name: GPtr<u8>) {
     let d0 = at(0);
     for (o, v) in [(0, 0x47C3_4F80u32), (4, 0x47C3_4F80), (8, 0x3F7D_70A4), (0xC, 0x3DCC_CCCD), (0x10, 0x44C7_FF7E), (0x14, 0), (0x18, 0x3F80_0000)] {

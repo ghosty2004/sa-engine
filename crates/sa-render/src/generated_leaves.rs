@@ -23,7 +23,7 @@ pub fn g_fx_c_init_entity_systems_49ea60(_this: u32) {}
 pub fn g_fun_004a8de0_4a8de0() {}
 
 /// `FxSphere_c::GetDistToPlane` (0x4AA010, RENDER): getter-f32, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x4AA010, conv = thiscall, name = "FxSphere_c::GetDistToPlane", expect = "8B 44 24 04 D9 40 04", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x4AA010, conv = thiscall, name = "FxSphere_c::GetDistToPlane", expect = "8B 44 24 04 D9 40 04", route = "L2", hazards = "none")]
 pub fn g_fx_sphere_c_get_dist_to_plane_4aa010(this: u32, a0: u32) -> X87 {
     let v1 = rd::<u32>(p(a0), 4);
     let v2 = rd::<u32>(p(this), 4);
@@ -53,7 +53,7 @@ pub fn g_fx_system_bp_c_get_bounding_sphere_4aa1f0(this: u32) -> u32 {
 }
 
 /// `CRopes::FindPickupHeight` (0x556760, RENDER): getter-f32, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x556760, conv = cdecl, name = "CRopes::FindPickupHeight", expect = "8B 44 24 04 0F BF 48 22", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x556760, conv = cdecl, name = "CRopes::FindPickupHeight", expect = "8B 44 24 04 0F BF 48 22", route = "L2", hazards = "none")]
 pub fn g_cropes_find_pickup_height_556760(a0: u32) -> X87 {
     let v1 = rd::<u16>(p(a0), 0x22) as i16 as i32 as u32;
     let v2 = rd::<u32>(p(v1.wrapping_mul(4)), 0xA9_B0C8);

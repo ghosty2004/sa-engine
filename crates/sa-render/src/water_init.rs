@@ -51,7 +51,7 @@ fn args(v: &Vtx) -> (i32, i32, u32, u32, u32, u32) {
 /// `FillQuadsAndTrianglesList`, and with the "particle" TXD current (push / pop) the textures
 /// "waterclear256", "seabd32", "waterwake" are read when not loaded yet and their rasters stored.
 #[hook(addr = 0x6EAE80, conv = cdecl, name = "CWaterLevel::WaterLevelInitialise", expect = "81 EC 04 01 00 00 53 55",
-       unverified = "std6-render-1", route = "L2", hazards = "uninit-locals,heap-writes", recs = "new-game",
+       route = "L2", hazards = "uninit-locals,heap-writes", recs = "new-game",
        note = "a configuration other than 0 / 1 opens an uninitialised name; a triangle line with fewer fields uses earlier lines' values")]
 pub fn water_level_initialise() {
     BLOCK_POLY_INFO.ptr().cast::<[u32; 0x48]>().write([0; 0x48]);

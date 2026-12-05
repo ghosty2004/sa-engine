@@ -150,7 +150,7 @@ fn follow(this: GPtr<u8>, t: &Tasks) -> Follow {
 ///   0.1; `dist < 8` → follower +0x20 = the vector. `groupNoTarget` with the player still → nothing.
 /// - (C): `bigGroup` → (B); else +0x24 = the response. (B): the follower update, or nothing as above, else evade.
 #[hook(addr = 0x4be7d0, conv = thiscall, name = "CEventHandler::ComputePedCollisionWithPlayerResponse", expect = "6A FF 68 56 B4 83 00",
-       this = "CEventHandler", unverified = "intro-ai-4", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 #[allow(clippy::too_many_lines)]
 pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) {
     let player = rd::<GPtr<u8>>(e, 0x14);

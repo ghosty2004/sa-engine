@@ -80,7 +80,7 @@ pub fn enter_car_ctor(this: GPtr<u8>, veh: GPtr<u8>, b1: u32, b2: u32, b3: u32, 
 /// reference, destroys and frees the line-up utility (+0x38), takes the task's passenger count (+0x28) off the
 /// vehicle's byte +0x485 and clears its getting-in flags (+0x44), then the `CTaskComplex` destructor.
 #[hook(addr = 0x63DFA0, conv = thiscall, name = "CTaskComplexEnterCar::Destructor", expect = "6A FF E9 A1 31 DC FF",
-       unverified = "ai7-11", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn enter_car_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86E6F0);
     let slot = this.byte_add(0xC);
@@ -105,7 +105,7 @@ pub fn enter_car_dtor(this: GPtr<u8>) {
 /// `ret 8`; entry through the island 0x40A4B9): `CTaskComplex` base, vehicle +0xC (registered when set), time
 /// +0x10, `vtbl = 0x86E720`, +0x14 = 6, +0x18 / +0x1C = 0, bytes +0x20 / +0x21 = 0.
 #[hook(addr = 0x63AD70, conv = thiscall, name = "CTaskComplexEnterCarAsDriverTimed::Constructor", expect = "6A FF E9 42 F7 DC FF",
-       unverified = "ai7-11", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn enter_car_as_driver_timed_ctor(this: GPtr<u8>, veh: GPtr<u8>, time: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<GPtr<u8>>(this, 0xC, veh);
@@ -123,7 +123,7 @@ pub fn enter_car_as_driver_timed_ctor(this: GPtr<u8>, veh: GPtr<u8>, time: u32) 
 /// `CTaskComplexLeaveBoat::CreateSubTask(int32)` (0x63BC50, `ret 4`): 0x330 → `CTaskSimpleCarSetPedOut(vehicle
 /// +0xC, door 0, true)`; anything else or a full pool → null.
 #[hook(addr = 0x63BC50, conv = thiscall, name = "CTaskComplexLeaveBoat::CreateSubTask", expect = "64 A1 00 00 00 00",
-       unverified = "ai7-11", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn leave_boat_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
     if ty != 0x330 {
         return GPtr::NULL;
@@ -162,7 +162,7 @@ pub fn car_open_door_from_outside_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32,
 /// gives a playing association (+0xC) the default finish callback, and when +0x19 is set clears it and sets the
 /// player ped's flag 0x4000000 (+0x474); then the `CTaskSimple` destructor.
 #[hook(addr = 0x645EE0, conv = thiscall, name = "CTaskSimpleCarOpenDoorFromOutside::Destructor", expect = "6A FF 68 18 24 84 00",
-       unverified = "ai7-11", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn car_open_door_from_outside_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86EC9C);
     let slot = this.byte_add(0x10);
@@ -216,7 +216,7 @@ pub fn veh_anim_critical_blend_time(group: u32, anim: u32) -> X87 {
 /// urgent aborts (priority 2) pass on to the sub-task (tail jump; the original rewrites its priority slot with the
 /// same 2); otherwise AL = 0.
 #[hook(addr = 0x66BC80, conv = thiscall, name = "CTaskComplexGotoDoorAndOpen::MakeAbortable", expect = "83 7C 24 08 02",
-       unverified = "ai7-11", route = "L2", hazards = "ax-al-return", recs = "car-ai")]
+       route = "L2", hazards = "ax-al-return", recs = "car-ai")]
 pub fn goto_door_and_open_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: u32) -> u8 {
     if priority != 2 {
         return 0;

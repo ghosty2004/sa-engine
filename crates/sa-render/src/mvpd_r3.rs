@@ -67,7 +67,7 @@ pub fn checkpoints_render() {
 /// `CRopes::Render()` (0x556AE0): `CRope::Render` for each of the 8 ropes (0x328 bytes at 0xB768B8) with
 /// a type (+0x325).
 #[hook(addr = 0x556AE0, conv = cdecl, name = "CRopes::Render", expect = "56 BE B8 68 B7 00",
-       unverified = "mvpd-render-3", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn ropes_render() {
     for i in 0..8isize {
         let r = g::<u8>(0xB768B8).byte_add(i * 0x328);
@@ -84,7 +84,7 @@ pub fn ropes_render() {
 /// `RwIm3DTransform(…, 32, NULL, 0)` and the line list 0x8CD818 (0x3E indices). A crane rope (type 6)
 /// also draws a line from its first segment to (709.32, 916.20, 53.0).
 #[hook(addr = 0x556800, conv = thiscall, name = "CRope::Render", this = "CRope", expect = "56 57 8B F1 68 74 FA B6 00",
-       unverified = "mvpd-render-3", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        recs = "grove-walk", note = "FSQRT distance; writes the Im3D temp vertex buffer")]
 pub fn rope_render(this: GPtr<u8>) {
     let sph = this.byte_add(0xC0);
@@ -357,7 +357,7 @@ fn sprite_buffer_tail(i: u32) {
 /// buffered sprite; then the index block.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x70F440, conv = cdecl, name = "CSprite::RenderBufferedOneXLUSprite2D", expect = "83 EC 10 E9 DA 1F CF FF",
-       unverified = "mvpd-render-3", route = "L2", hazards = "stack-residue",
+       unverified = "mvpd-render-3-r", route = "L2", hazards = "stack-residue",
        recs = "grove-walk", note = "writes the scaled colour into its own intensity argument slot")]
 pub fn render_buffered_one_xlu_sprite_2d(px: f32, py: f32, w: f32, h: f32, colour: GPtr<u8>, intensity: u32, alpha: u32) {
     let ii = i32::from(intensity as u16 as i16);
@@ -487,7 +487,7 @@ pub fn tri_plant_buffer_flush(this: GPtr<u8>) {
 /// (0xC0396C) flushes the buffer (0xC02DE8); a full buffer (32) too; the 0x5C-byte plant is copied into
 /// the next slot (0xC02DEC), the count raised and the buffer flushed when it reaches 32.
 #[hook(addr = 0x5DB1D0, conv = cdecl, name = "CGrassRenderer::AddTriPlant", expect = "A1 6C 39 C0 00",
-       unverified = "mvpd-render-3", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn grass_add_tri_plant(plant: GPtr<u8>, mode: u32) {
     let buf = g::<u8>(0xC02DE8);
     if g::<u32>(0xC0396C).read() != mode {
@@ -588,7 +588,7 @@ pub fn set_up_water_fog(x0: i32, y0: i32, x1: i32, y1: i32) {
 /// camera (stored into the x argument slot); `1.0` when `r + 100 <= d`, `0.0` when `d <= r`, else
 /// `(d - r) * 0.01`.
 #[hook(addr = 0x6FBA20, conv = cdecl, name = "thunk_FUN_004064a7", expect = "E9 82 AA D0 FF 85 C0",
-       unverified = "mvpd-render-3", route = "L2", hazards = "x87-transcendental,stack-residue,entry-protection-read",
+       route = "L2", hazards = "x87-transcendental,stack-residue,entry-protection-read",
        recs = "grove-walk", note = "FSQRT; distance written into its own first argument slot; SecuROM entry jump")]
 pub fn sun_reflection_fade(px: f32, py: f32, _unused: u32, r: f32) -> X87 {
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
@@ -865,7 +865,7 @@ pub fn fx_system_do_fx_audio(this: GPtr<u8>, px: u32, py: u32, pz: u32) {
 /// +0x1B of them) `Update(time, dt)`. Unkilled systems end with `DoFxAudio(pos)`. Returns false. The
 /// original keeps dt and the cull distance in its own argument slots.
 #[hook(addr = 0x4AAF70, conv = thiscall, name = "FxSystem_c::Update", expect = "83 EC 10 53 55",
-       unverified = "mvpd-render-3", route = "L2", hazards = "stack-residue,heap-writes,ax-al-return",
+       route = "L2", hazards = "stack-residue,heap-writes,ax-al-return",
        recs = "grove-walk", note = "rand site 0x4AB166; writes temporaries into both argument slots; reads a released pooled matrix")]
 pub fn fx_system_update(this: GPtr<u8>, cam: GPtr<u8>, time_delta: f32) -> u8 {
     let status = rd::<u8>(this, 0x51);

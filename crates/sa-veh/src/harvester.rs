@@ -90,7 +90,7 @@ fn jitter(site: u32, v: f32) -> f32 {
 /// `(C, B, A)` of three rand() draws (`t * 0.08 - 0.04`, the first rounded to f32 before the scale) goes into the
 /// world. The counter drops by one; with Blood and `counter % 3 == 0` a SmokeII3expand particle at `pos`.
 #[hook(addr = 0x6A9680, conv = thiscall, name = "CAutomobile::ProcessHarvester", this = "CAutomobile",
-       expect = "6A FF 68 6B 80 84 00", unverified = "frontier2-b25", route = "L2", hazards = "heap-writes",
+       expect = "6A FF 68 6B 80 84 00", route = "L2", hazards = "heap-writes",
        note = "creates limb objects, flags peds, damages objects; consumes up to five rand() values")]
 pub fn process_harvester(this: GPtr<u8>) {
     if rd::<u8>(this, 0x36) & 0xF8 != 0 {

@@ -24,7 +24,7 @@ fn vehicle_event_dtor(this: GPtr<u8>, vt: u32) {
 /// `CEventGotKnockedOverByCar::~CEventGotKnockedOverByCar()` (0x4B1C10, thiscall): vtable 0x85B618.
 #[hook(addr = 0x4B1C10, conv = thiscall, name = "FUN_004b1c10",
        expect = "6A FF 68 98 A1 83 00",
-       unverified = "pedhit-1", route = "L2", hazards = "heap-writes", recs = "driving",
+       route = "L2", hazards = "heap-writes", recs = "driving",
        note = "SEH frame not reproduced")]
 pub fn event_knocked_over_by_car_dtor(this: GPtr<u8>) {
     vehicle_event_dtor(this, 0x0085_B618);
@@ -35,7 +35,7 @@ pub fn event_knocked_over_by_car_dtor(this: GPtr<u8>) {
 /// running into a ped on foot).
 #[hook(addr = 0x5FED80, conv = thiscall, name = "FUN_005fed80",
        expect = "C7 01 70 C9 86 00 E9",
-       unverified = "pedhit-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_ped_collision_with_player_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x0086_C970);
     ped_collision_with_ped_dtor(this);

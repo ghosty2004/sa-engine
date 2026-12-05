@@ -176,7 +176,7 @@ fn compression(this: GPtr<u8>, l: isize) -> X87 {
 /// < 1 on a sand adhesion group (4), model not 0x1B0: `ratio += k * (u * s)` with k = 0.25 / 0.1
 /// (offroad 2) / 0.15 (offroad), `s = max(1 - spd / 0.3 * 0.7 - WetRoads * 0.7, 0.4)`, capped at 1.
 #[hook(addr = 0x6B6950, conv = thiscall, name = "CBike::DoBurstAndSoftGroundRatios", this = "CBike", expect = "55 8B EC 83 E4 F8 83 EC 18",
-       unverified = "mvpb-veh-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn do_burst_and_soft_ground_ratios(this: GPtr<u8>) {
     let mi = crate::common::model_info(rd::<i16>(this, 0x22) as i32);
     let fwd = rd::<GPtr<u8>>(this, 0x14).byte_add(0x10);

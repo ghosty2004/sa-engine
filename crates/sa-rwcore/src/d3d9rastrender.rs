@@ -76,7 +76,7 @@ pub fn raster_render_generic(src: GPtr<u8>, rect: GPtr<u8>, scaled: u32, blend: 
 /// `_rwD3D9RasterRender(raster, rect, flags)` (0x4CAE40, `stdFunc[0x11]`): the dispatcher with
 /// scaled 0 and blend 1; `flags` is ignored.
 #[hook(addr = 0x4CAE40, conv = cdecl, name = "_rwD3D9RasterRender", expect = "8B 54 24 08 8B 44 24 04 6A 01",
-       unverified = "regconv-rw-1", route = "L2", hazards = "none", recs = "boot,menus-hud",
+       route = "L2", hazards = "none", recs = "boot,menus-hud",
        note = "calls the register-convention dispatcher 0x4CAD90")]
 pub fn raster_render(raster: GPtr<u8>, rect: GPtr<u8>, _flags: u32) -> u32 {
     render_generic_call(raster, rect, 0, 1)
@@ -92,7 +92,7 @@ pub fn raster_render_fast(raster: GPtr<u8>, rect: GPtr<u8>, _flags: u32) -> u32 
 
 /// `_rwD3D9RasterRenderScaled(raster, rect, flags)` (0x4CAE80, `stdFunc[0x12]`): scaled 1, blend 1.
 #[hook(addr = 0x4CAE80, conv = cdecl, name = "_rwD3D9RasterRenderScaled", expect = "8B 54 24 08 8B 44 24 04 6A 01",
-       unverified = "regconv-rw-1", route = "L2", hazards = "none", recs = "boot,menus-hud",
+       route = "L2", hazards = "none", recs = "boot,menus-hud",
        note = "calls the register-convention dispatcher 0x4CAD90")]
 pub fn raster_render_scaled(raster: GPtr<u8>, rect: GPtr<u8>, _flags: u32) -> u32 {
     render_generic_call(raster, rect, 1, 1)
@@ -101,7 +101,7 @@ pub fn raster_render_scaled(raster: GPtr<u8>, rect: GPtr<u8>, _flags: u32) -> u3
 /// `_rwD3D9RasterClearRect(out, rect, colour)` (0x4CB4C0, `stdFunc[0xD]`): `_rwD3D9RasterClearGeneric`
 /// with ESI = `rect`; its result.
 #[hook(addr = 0x4CB4C0, conv = cdecl, name = "_rwD3D9RasterClearRect", expect = "8B 44 24 0C 56",
-       unverified = "regconv-rw-1", route = "L2", hazards = "heap-writes", recs = "boot,menus-hud",
+       route = "L2", hazards = "heap-writes", recs = "boot,menus-hud",
        note = "calls the register-convention 0x4CAEA0 (ESI = rect)")]
 pub fn raster_clear_rect(_out: u32, rect: GPtr<u8>, colour: u32) -> u32 {
     clear_generic_call(rect, colour)
@@ -110,7 +110,7 @@ pub fn raster_clear_rect(_out: u32, rect: GPtr<u8>, colour: u32) -> u32 {
 /// `_rwD3D9RasterClear(out, inout, colour)` (0x4CB4E0, `stdFunc[0xE]`): a local rect `{0, 0,
 /// context width, context height}` cleared through `_rwD3D9RasterClearGeneric` (ESI = the rect).
 #[hook(addr = 0x4CB4E0, conv = cdecl, name = "_rwD3D9RasterClear", expect = "83 EC 10 33 C0",
-       unverified = "regconv-rw-1", route = "L2", hazards = "heap-writes", recs = "boot,menus-hud",
+       route = "L2", hazards = "heap-writes", recs = "boot,menus-hud",
        note = "calls the register-convention 0x4CAEA0 (ESI = a local rect)")]
 pub fn raster_clear(_out: u32, _inout: u32, colour: u32) -> u32 {
     let ctx = p8(g::<u32>(CONTEXT).read());
@@ -167,7 +167,7 @@ fn fill_surface(ctx: GPtr<u8>, rect: GPtr<u8>, surf: u32, colour: u32) {
 ///
 /// The rectangle's fields are re-read on every row as in the original.
 #[hook(addr = 0x4CAEA0, conv = reg("args = esi stack"), name = "_rwD3D9RasterClearGeneric", expect = "A1 E4 E9 B4 00",
-       unverified = "frontier2-c18", route = "L2", hazards = "heap-writes", recs = "boot,menus-hud",
+       route = "L2", hazards = "heap-writes", recs = "boot,menus-hud",
        note = "register convention ESI + stack (HARNESS-5); D3D9 device / texture / surface calls")]
 pub fn raster_clear_generic(rect: GPtr<u8>, colour: u32) -> u32 {
     let ctx = p8(g::<u32>(CONTEXT).read());

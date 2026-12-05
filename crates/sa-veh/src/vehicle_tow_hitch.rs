@@ -41,7 +41,7 @@ fn col_box(this: GPtr<u8>) -> GPtr<u8> {
 /// else the point `(0, bbox.max.y - 0.5, 0.5 - height above road)` in world space, true.
 #[hook(addr = 0x6AF1D0, conv = thiscall, name = "CAutomobile::GetTowHitchPos", this = "CAutomobile",
        expect = "8A 44 24 08 83 EC 0C",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn automobile_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, check: u8, _other: u32) -> u8 {
     if check == 0 {
         return 0;
@@ -56,7 +56,7 @@ pub fn automobile_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, check: u8, _o
 /// world space, true.
 #[hook(addr = 0x6CFD60, conv = thiscall, name = "CTrailer::GetTowBarPos", this = "CTrailer",
        expect = "8A 44 24 08 83 EC 0C",
-       unverified = "veh3-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn trailer_get_tow_bar_pos(this: GPtr<u8>, out: GPtr<u8>, check: u8, _other: u32) -> u8 {
     let mi = rd::<u16>(this, 0x22);
     if check == 0 && mi != 0x25E && mi != 0x25F {
@@ -72,7 +72,7 @@ pub fn trailer_get_tow_bar_pos(this: GPtr<u8>, out: GPtr<u8>, check: u8, _other:
 /// true.
 #[hook(addr = 0x6CEFB0, conv = thiscall, name = "CTrailer::BreakTowLink", this = "CTrailer",
        expect = "56 57 8B F9 8B 87 C4 04 00 00",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "CleanUpOldReference edits the entities' reference lists")]
 pub fn trailer_break_tow_link(this: GPtr<u8>) -> u8 {
     let tractor = rd::<GPtr<u8>>(this, 0x4C4);
@@ -105,7 +105,7 @@ pub fn trailer_break_tow_link(this: GPtr<u8>) -> u8 {
 /// 0x409B96 and 0x1562E04 read the jmp bytes at 0x6C8D62 (keycells readers).
 #[hook(addr = 0x6C8D60, conv = thiscall, name = "CMonsterTruck::Constructor", this = "CMonsterTruck",
        expect = "6A FF E9 DC 86 D3 FF",
-       unverified = "veh4-1", route = "L2", hazards = "entry-protection-read,heap-writes",
+       route = "L2", hazards = "entry-protection-read,heap-writes",
        note = "constructs into pool memory; the SEH frame and the entry's protection detour are not reproduced")]
 pub fn monster_truck_constructor(this: GPtr<u8>, mi: u32, created_by: u32) -> GPtr<u8> {
     automobile_ctor(this, (mi as i32) as u32, created_by, 0);
@@ -124,7 +124,7 @@ pub fn monster_truck_constructor(this: GPtr<u8>, mi: u32, created_by: u32) -> GP
 /// trailers (606/607) +0x9EC = -1000, SetupSuspensionLines, creation state 4.
 #[hook(addr = 0x6D03A0, conv = thiscall, name = "CTrailer::Constructor", this = "CTrailer",
        expect = "6A FF E9 59 10 D3 FF",
-       unverified = "veh3-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "constructs into pool memory; the SEH frame and the entry's protection detour are not reproduced")]
 pub fn trailer_constructor(this: GPtr<u8>, mi: u32, created_by: u32) -> GPtr<u8> {
     automobile_ctor(this, (mi as i32) as u32, created_by, 0);

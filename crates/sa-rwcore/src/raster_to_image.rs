@@ -75,7 +75,7 @@ fn argb4444(dst: GPtr<u8>, v: u32) {
 /// `_rwD3D9ImageGetRasterBody(image, raster)` (0x7FF450): the pixels of a locked raster into a 32-bit image.
 /// Rasters without a cFormat nibble go through [`d3d9_convert_raster_to_image`].
 #[hook(addr = 0x7FF450, conv = cdecl, name = "FUN_007ff450", expect = "83 EC 08 53 55",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn d3d9_image_get_raster32(img: GPtr<u8>, r: GPtr<u8>) {
     let nibble = u32::from(rd::<u8>(r, 0x23) & 0xF);
     if nibble == 0 {
@@ -148,7 +148,7 @@ fn pixel_to_rgba_converter(d3d_format: u32) -> u32 {
 /// `_rwD3D9ConvertRasterToImage(image, raster)` (0x7FF8C0): every raster pixel through the converter of
 /// the parent's D3D format.
 #[hook(addr = 0x7FF8C0, conv = cdecl, name = "FUN_007ff8c0", expect = "8B 0D E0 E9 B4 00",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn d3d9_convert_raster_to_image(img: GPtr<u8>, r: GPtr<u8>) {
     let conv = pixel_to_rgba_converter(parent_d3d_format(r));
     match rd::<u32>(r, 0x14) {
@@ -167,7 +167,7 @@ pub fn x1r5g5b5_to_rgba(dst: GPtr<u8>, v: u32) {
 
 /// D3DFMT_R5G6B5 to RGBA (0x7FFC10).
 #[hook(addr = 0x7FFC10, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn r5g6b5_to_rgba(dst: GPtr<u8>, v: u32) {
     rgb565(dst, v);
 }
@@ -180,14 +180,14 @@ pub fn l6v5u5_to_rgba(dst: GPtr<u8>, v: u32) {
 
 /// D3DFMT_A1R5G5B5 to RGBA (0x7FFC70).
 #[hook(addr = 0x7FFC70, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn a1r5g5b5_to_rgba(dst: GPtr<u8>, v: u32) {
     rgb555(dst, v, if v & 0x8000 != 0 { 0xFF } else { 0 });
 }
 
 /// D3DFMT_A4R4G4B4 to RGBA (0x7FFCB0).
 #[hook(addr = 0x7FFCB0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B C8",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn a4r4g4b4_to_rgba(dst: GPtr<u8>, v: u32) {
     argb4444(dst, v);
 }
@@ -198,28 +198,28 @@ fn r3g3b2(dst: GPtr<u8>, v: u32, a: u8) {
 
 /// D3DFMT_A8R3G3B2 to RGBA (0x7FFD00).
 #[hook(addr = 0x7FFD00, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn a8r3g3b2_to_rgba(dst: GPtr<u8>, v: u32) {
     r3g3b2(dst, v, (v >> 8) as u8);
 }
 
 /// D3DFMT_R3G3B2 to RGBA (0x7FFD30).
 #[hook(addr = 0x7FFD30, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8A 44 24 08 8B 4C 24 04",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn r3g3b2_to_rgba(dst: GPtr<u8>, v: u32) {
     r3g3b2(dst, v, 0xFF);
 }
 
 /// D3DFMT_X4R4G4B4 to RGBA (0x7FFD60).
 #[hook(addr = 0x7FFD60, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn x4r4g4b4_to_rgba(dst: GPtr<u8>, v: u32) {
     put_rgba(dst, (v >> 4) as u8 & 0xF0, v as u8 & 0xF0, (v as u8) << 4, 0xFF);
 }
 
 /// D3DFMT_L8 to RGBA (0x7FFE50).
 #[hook(addr = 0x7FFE50, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 8A 4C 24 08",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn l8_to_rgba(dst: GPtr<u8>, v: u32) {
     let l = v as u8;
     put_rgba(dst, l, l, l, 0xFF);
@@ -227,14 +227,14 @@ pub fn l8_to_rgba(dst: GPtr<u8>, v: u32) {
 
 /// D3DFMT_A8 to RGBA (0x7FFE70).
 #[hook(addr = 0x7FFE70, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 B1 FF 88 08",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn a8_to_rgba(dst: GPtr<u8>, v: u32) {
     put_rgba(dst, 0xFF, 0xFF, 0xFF, v as u8);
 }
 
 /// D3DFMT_A4L4 to RGBA (0x7FFE90); the alpha test compares the whole dword.
 #[hook(addr = 0x7FFE90, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 4C 24 08 8B 54 24 04",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn a4l4_to_rgba(dst: GPtr<u8>, v: u32) {
     let l = (v as u8) << 4;
     put_rgba(dst, l, l, l, if v >= 0xF0 { 0xFF } else { v as u8 & 0xF0 });
@@ -304,7 +304,7 @@ fn set_raster_alpha(r: GPtr<u8>, ext: GPtr<u8>, alpha: bool) {
 /// `_rwD3D9RasterSetImagePalettized(raster, image)` (0x801390): a 4/8-bit (through its palette) or 32-bit
 /// image into a locked 24/32-bit raster, then the raster's alpha flag.
 #[hook(addr = 0x801390, conv = cdecl, name = "FUN_00801390", expect = "81 EC 10 04 00 00",
-       unverified = "frontier2-c29", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "a 4-bit image's indices above 15 read the never-written part of the 256-entry stack table (port: zeros)")]
 pub fn d3d9_raster_set_image_32(r: GPtr<u8>, img: GPtr<u8>) {
     let ext = r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize);
@@ -403,7 +403,7 @@ fn for_each_raster_byte(r: GPtr<u8>, img: GPtr<u8>, src_step: isize, mut f: impl
 /// a 4/8-bit image's indices and (unless the raster's palette is shared) its palette; a 32-bit image is
 /// quantised to the raster's depth first (an opaque result clears the raster's alpha flag).
 #[hook(addr = 0x800C80, conv = cdecl, name = "FUN_00800c80", expect = "B8 0C 41 00 00",
-       unverified = "frontier2-c34", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "a 4-bit image's indices above 15 read the never-written part of the 256-entry stack table (port: zeros); the quantiser is a zeroed local in the port")]
 pub fn d3d9_raster_set_image_pal(r: GPtr<u8>, img: GPtr<u8>) {
     let ext = r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize);

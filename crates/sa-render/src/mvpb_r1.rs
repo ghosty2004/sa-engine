@@ -117,7 +117,7 @@ pub fn calculate_aspect_ratio() -> X87 {
 /// at `m_pTriangles` +0x18, surface byte +6) whose surface `CreatesPlants` or `CreatesObjects` sets the
 /// bit again and returns true; else false.
 #[hook(addr = 0x5DB650, conv = cdecl, name = "CPlantMgr::SetPlantFriendlyFlagInAtomicMI", expect = "8B 44 24 04 80 60 13 FD",
-       unverified = "mvpb-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the model info's flag byte +0x13 (model info table)")]
 pub fn set_plant_friendly_flag_in_atomic_mi(mi: GPtr<u8>) -> bool {
     let flags = mi.byte_add(0x13);
@@ -269,7 +269,7 @@ pub fn skidmarks_update() {
 /// the manager is initialised (+0), the shadow's owner (`m_pOwner` +0) gets `m_pShadowData` (+0x134) =
 /// NULL and the shadow's owner is cleared.
 #[hook(addr = 0x705B30, conv = thiscall, name = "CRealTimeShadowManager::ReturnRealTimeShadow", this = "CRealTimeShadowManager", expect = "80 39 00 74 16",
-       unverified = "mvpb-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the owner entity's +0x134 and the shadow's +0 (pool/heap)")]
 pub fn return_real_time_shadow(this: GPtr<u8>, shadow: GPtr<u8>) {
     if this.read() == 0 {
@@ -290,7 +290,7 @@ const NUM_CORONAS: u32 = 0xC3E038;
 /// it with the same arguments; the original leaves the texture pointer in the caller's argument slot.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x6FC580, conv = cdecl, name = "CCoronas::RegisterCorona-texture", expect = "0F B6 54 24 28",
-       unverified = "mvpb-render-1", route = "L2", hazards = "none", recs = "grove-walk",
+       unverified = "mvpb-render-1-r", route = "L2", hazards = "none", recs = "grove-walk",
        note = "the original tail-jumps after rewriting its 10th argument slot; the port passes a fresh copy")]
 pub fn register_corona_by_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, a: u32, pos: GPtr<u8>, size: u32, range: u32, kind: u32, flare: u32, refl: u32, los: u32, trail: u32, normal_angle: u32, neon_fade: u32, pull: u32, full_bright: u32, fade_speed: u32, only_from_below: u32, refl_delay: u32) {
     let tex = g::<u32>(0xC3E000).wrapping_index((kind as u8) as i32).read();
@@ -312,7 +312,7 @@ pub fn register_corona_by_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u3
 /// delay), and the attached entity (+0x38, `RegisterReference`) or NULL.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x6FC180, conv = cdecl, name = "CCoronas::RegisterCorona-type", expect = "83 EC 1C 55 56 8B 74 24",
-       unverified = "mvpb-render-1", route = "L2", hazards = "x87-transcendental,heap-writes",
+       unverified = "mvpb-render-1-r", route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "grove-walk", note = "FSQRT distance (neonFade path); RegisterReference writes the entity's reference list")]
 pub fn register_corona_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, a: u32, pos: GPtr<u8>, size: u32, range: u32, tex: u32, flare: u32, refl: u32, los: u32, _trail: u32, normal_angle: u32, neon_fade: u32, pull: u32, full_bright: u32, fade_speed: u32, only_from_below: u32, refl_delay: u32) {
     let world = if !attach.is_null() {
@@ -434,7 +434,7 @@ pub fn register_corona_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, 
 /// `a < b` keeps a). Each output = `ftol(channel * multiplier)` (low byte).
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x707850, conv = cdecl, name = "CShadows::AffectColourWithLighting", expect = "8A 44 24 04 D9 05 24 86 85 00",
-       unverified = "mvpb-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn affect_colour_with_lighting(kind: u32, lighting: u32, r: u32, gg: u32, b: u32, out_r: GPtr<u8>, out_g: GPtr<u8>, out_b: GPtr<u8>) {
     let one = X87::from_f32(f(0x3F80_0000));
     let mut m = one;
@@ -470,7 +470,7 @@ orig! {
 
 /// `CMovingThings::Update()` (0x7185B0): `CPlaneTrails::Update()`, then (tail jump) `CEscalators::Update()`.
 #[hook(addr = 0x7185B0, conv = cdecl, name = "CMovingThings::Update", expect = "E8 3B EF FF FF",
-       unverified = "mvpb-render-1", route = "L3-only", hazards = "none", recs = "grove-walk")]
+       unverified = "mvpb-render-1-r", route = "L3-only", hazards = "none", recs = "grove-walk")]
 pub fn moving_things_update() {
     plane_trails_update_o();
     escalators_update();
@@ -706,7 +706,7 @@ orig! {
 /// (0xC3E034) = 3, else `max(n - 1, 0)`; then `LastCamLook` = bits and every corona with an id gets
 /// `CRegisteredCorona::Update()`.
 #[hook(addr = 0x6FADF0, conv = cdecl, name = "CCoronas::Update", expect = "D9 05 5C CB B7 00",
-       unverified = "mvpb-render-1", route = "L3-only", hazards = "none", recs = "grove-walk",
+       unverified = "mvpb-render-1-r", route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "every corona's Update is a nested call")]
 pub fn coronas_update() {
     let lm = g::<f32>(0x8D4B5C);
@@ -750,7 +750,7 @@ pub fn coronas_update() {
 /// `CRopes::Update()` (0x558D70): unless replaying, `CRope::Update()` of each of the 8 ropes (0x328 bytes
 /// from 0xB768B8) whose type byte (+0x325) is set.
 #[hook(addr = 0x558D70, conv = cdecl, name = "CRopes::Update", expect = "80 3D 88 30 A4 00 01",
-       unverified = "mvpb-render-1", route = "L3-only", hazards = "none")]
+       unverified = "mvpb-render-1-r", route = "L3-only", hazards = "none")]
 pub fn ropes_update() {
     if g::<u8>(0xA43088).read() == 1 {
         return;
@@ -766,7 +766,7 @@ pub fn ropes_update() {
 
 /// `CGrassRenderer::SetCurrentScanCode(uint16)` (0x5DABB0): stores the code at 0x8D1330.
 #[hook(addr = 0x5DABB0, conv = cdecl, name = "CGrassRenderer::SetCurrentScanCode", expect = "66 8B 44 24 04 66 A3 30",
-       unverified = "mvpb-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn grass_set_current_scan_code(code: u32) {
     g::<u16>(0x8D1330).write(code as u16);
 }
@@ -778,7 +778,7 @@ pub fn grass_set_current_scan_code(code: u32) {
 /// close-entity list (0xC0399C, `next` +0xC) gets `_ProcessEntryCollisionDataSections(entry, camPos,
 /// section)`.
 #[hook(addr = 0x5DCFA0, conv = cdecl, name = "CPlantMgr::Update", expect = "51 33 C0 66 A1 80 39 C0 00",
-       unverified = "mvpb-render-1", route = "L3-only", hazards = "none", recs = "grove-walk")]
+       unverified = "mvpb-render-1-r", route = "L3-only", hazards = "none", recs = "grove-walk")]
 pub fn plant_mgr_update(cam: GPtr<u8>) -> bool {
     let sc = g::<u16>(0xC03980);
     let v = sc.read().wrapping_add(1);
@@ -808,7 +808,7 @@ pub fn plant_mgr_update(cam: GPtr<u8>) -> bool {
 /// `0x40 - ftol(c * 2.5 * -255)` (16-bit compare against 0xFF: above → 0xFF), stored as bytes at
 /// 0xC03A44/45/46.
 #[hook(addr = 0x5DB310, conv = cdecl, name = "CPlantMgr::UpdateAmbientColor", expect = "83 EC 10 53 E8 17 50 F8 FF",
-       unverified = "mvpb-render-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn plant_update_ambient_color() {
     let r = time_cycle_get_ambient_red() as f32;
     let gg = time_cycle_get_ambient_green() as f32;
@@ -846,7 +846,7 @@ orig! {
 /// curve: `i = (rand + now * 8) & 0xFFFF`, `t = (i & 0xFFF) / 4096`, `n = i >> 12`, `((1 - t) * T[n] +
 /// t * T[(n + 1) & 15] + 1) * Wind * 0.015` with `T` the 16 floats at 0x8CCF30.
 #[hook(addr = 0x5DB3D0, conv = cdecl, name = "CPlantMgr::CalculateWindBending", expect = "51 8A 0D 6C 91 C0 00",
-       unverified = "mvpb-render-1", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        recs = "grove-walk", note = "rand() at site 0x5DB3EB on the first call only; ST0 result")]
 pub fn plant_calculate_wind_bending() -> X87 {
     wind_bending()
@@ -920,7 +920,7 @@ fn list_push(node: GPtr<u8>, head: GPtr<GPtr<u8>>, nx: isize, pv: isize) {
 /// entity reference (`CleanUpOldReference(&m_Entity)`, `m_Entity = 0`); moves the entry from the close
 /// list (0xC0399C) to the free list (0xC03998) (`next` +0xC, `prev` +0x10).
 #[hook(addr = 0x5DB8A0, conv = thiscall, name = "CPlantColEntEntry::ReleaseEntry", this = "CPlantColEntEntry", expect = "53 56 8B F1 8B 46 04",
-       unverified = "mvpb-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the entry pool (0xC03A50 area) and frees heap; head store via protection chunk 0x40A085")]
 pub fn plant_col_ent_entry_release_entry(this: GPtr<u8>) {
     let objs = this.byte_add(4).cast::<GPtr<GPtr<u8>>>();
@@ -952,7 +952,7 @@ pub fn plant_col_ent_entry_release_entry(this: GPtr<u8>) {
 /// (`next` +0x4C, `prev` +0x50); both go to the free list 0xC03984; flags &= 0xF8 and the surface byte
 /// becomes 0xFE (first case) or 0xFF.
 #[hook(addr = 0x5DB6D0, conv = thiscall, name = "CPlantLocTri::Release", this = "CPlantLocTri", expect = "33 C0 56 8B F1 89 46 40",
-       unverified = "mvpb-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the loc-tri pool (static array) and its list links")]
 pub fn plant_loc_tri_release(this: GPtr<u8>) {
     this.byte_add(0x40).cast::<u32>().write(0);
@@ -980,7 +980,7 @@ pub fn plant_loc_tri_release(this: GPtr<u8>) {
 /// `m_numTriangles` (u16 +8) = n, `m_Objects` = `CMemoryMgr::Malloc(n * 4, 0)` zero-filled, and the entry
 /// moves from the free list (0xC03998) to the close list (0xC0399C); returns `this`.
 #[hook(addr = 0x5DB7D0, conv = thiscall, name = "CPlantColEntEntry::AddEntry", this = "CPlantColEntEntry", expect = "56 57 8B 7C 24 0C",
-       unverified = "mvpb-render-1", route = "L2", hazards = "heap-writes",
+       unverified = "mvpb-render-1-r", route = "L2", hazards = "heap-writes",
        note = "allocates and fills the tri array (heap)")]
 pub fn plant_col_ent_entry_add_entry(this: GPtr<u8>, entity: GPtr<u8>) -> GPtr<u8> {
     this.cast::<GPtr<u8>>().write(entity);
@@ -1017,7 +1017,7 @@ use sa_core::bindings::rw_v3d_transform_point;
 /// length of `cross(V2 - V1, V3 - V1)` (differences rounded to f32, `|c| = sqrt(z*z + y*y + x*x)` via
 /// FSQRT), returned unrounded.
 #[hook(addr = 0x5DC210, conv = reg("args = eax"), name = "CPlantLocTri::GetPlantDensity", expect = "83 EC 24 D9 40 0C",
-       unverified = "regconv-render-1", route = "L2", hazards = "x87-transcendental", recs = "grove-walk,driving",
+       route = "L2", hazards = "x87-transcendental", recs = "grove-walk,driving",
        note = "this in EAX (LTCG), 80-bit ST0 result (HARNESS-5 reg conv; was entry_eax in mvpb-render-1)")]
 pub fn plant_loc_tri_get_plant_density(this: GPtr<u8>) -> X87 {
     let t = this.cast::<f32>();
@@ -1046,7 +1046,7 @@ pub fn plant_loc_tri_get_plant_density(this: GPtr<u8>) -> X87 {
 /// copied into the scratch RwMatrix at `*(0xB72920)` and updated; then `count` points (`dec; jne`, so a
 /// count of 0 does nothing) go through `RwV3dTransformPoint(out++, in++, scratch)`.
 #[hook(addr = 0x54EEF0, conv = cdecl, name = "TransformPoints", expect = "A1 20 29 B7 00 8B 4C 24",
-       unverified = "mvpb-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "writes the scratch RwMatrix (heap pointer at 0xB72920) and the caller's output array")]
 pub fn transform_points(out: GPtr<u8>, count: u32, m: GPtr<u8>, inp: GPtr<u8>) {
     matrix_copy_to_rw_matrix(m, g::<GPtr<u8>>(0xB72920).read());
@@ -1065,7 +1065,7 @@ pub fn transform_points(out: GPtr<u8>, count: u32, m: GPtr<u8>, inp: GPtr<u8>) {
 /// CVector* v2, float r1, float r2)` (0x5DAB00, cdecl): when `r1 + r2 > 1` both become `1 - r`; with
 /// `c = 1 - r1 - r2`, `out = c*v0 + r1*v1 + r2*v2` per component (x87, each sum rounded to f32).
 #[hook(addr = 0x5DAB00, conv = cdecl, name = "CGrassRenderer::GenPointInTriangle", expect = "D9 44 24 18 D9 44 24 14",
-       unverified = "mvpb-render-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "pure function of its pointed-to inputs (no L1 spec yet)")]
 pub fn grass_gen_point_in_triangle(out: GPtr<f32>, v0: GPtr<f32>, v1: GPtr<f32>, v2: GPtr<f32>, r1: f32, r2: f32) {
     let one = X87::from_f32(1.0);
@@ -1144,7 +1144,7 @@ pub fn fx_system_add_particle(this: GPtr<u8>, pos: GPtr<u8>, vel: GPtr<u8>, time
 /// at the first segment position (+0x174), object type 5, `SetIsStatic(false)`, flag 0x2000000 in +0x40,
 /// `CWorld::Add`; then +0x318 = 0 and +0x326 = 0.
 #[hook(addr = 0x556070, conv = thiscall, name = "CRope::CreateHookObjectForRope", this = "CRope", expect = "6A FF 68 6B CC 83 00",
-       unverified = "mvpb-render-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "creates a CObject (object pool, world lists); SEH frame not modelled")]
 pub fn rope_create_hook_object(this: GPtr<u8>) {
     let slot = this.byte_add(0x314).cast::<GPtr<u8>>();
@@ -1209,7 +1209,7 @@ fn corona_fade_out(c: GPtr<u8>) {
 /// Finally a corona faded to 0 that was not just created is freed; `justCreated` and `registered` are
 /// cleared.
 #[hook(addr = 0x6FABF0, conv = thiscall, name = "CRegisteredCorona::Update", this = "CRegisteredCorona", expect = "83 EC 10 56 8B F1",
-       unverified = "mvpb-render-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn registered_corona_update(c: GPtr<u8>) {
     if c.byte_add(0x31).read() == 0 {
         c.byte_add(0x2F).write(0);
@@ -1297,7 +1297,7 @@ use sa_core::bindings::can_see_outside_from_curr_area as game_can_see_outside_fr
 /// `CalcScreenCoors(sunPos, &scr, &w, &h, true, true)` sets `SunScreenX/Y` (0xC3E028/0xC3E02C), or both
 /// 1000000.0 when off screen.
 #[hook(addr = 0x6FC5A0, conv = cdecl, name = "CCoronas::DoSunAndMoon", expect = "83 EC 20 A1 D0 9F B7 00",
-       unverified = "mvpb-render-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       unverified = "mvpb-render-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn coronas_do_sun_and_moon() {
     let idx = g::<u32>(0xB79FD0).read();
     let scale = X87::from_f32(g::<f32>(0xC3EF9C).read()).fmul_m(f(0x3F73_3333));

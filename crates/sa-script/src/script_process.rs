@@ -90,7 +90,7 @@ fn put_rgba(dst: GPtr<u8>, r: u32, g: u32, b: u32, a: u32) {
 /// `NewChunkLoaded()` again; then, from the last ped pool slot down, every used slot's ped created by a
 /// mission (+0x484 = 2) gets `RecordEventForScript(0, 0)` on its intelligence (+0x47C).
 #[hook(addr = 0x46a000, conv = cdecl, name = "CTheScripts::Process", expect = "A0 88 30 A4 00",
-       unverified = "mvpi-script-1", route = "L3-only", hazards = "none", recs = "grove-walk",
+       unverified = "mvpi-script-1-r", route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "the whole per-frame script update; every case nests the script VM")]
 pub fn the_scripts_process() {
     if ga::<u8>(REPLAY_MODE).read() == 1 {

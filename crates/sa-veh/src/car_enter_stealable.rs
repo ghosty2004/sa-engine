@@ -36,7 +36,7 @@ orig! {
 /// it; with +0x490 set; health +0x4C0 not above 600; upside down or on its side; not clear to drive away.
 #[hook(addr = 0x6510D0, conv = cdecl, name = "CCarEnterExit::IsVehicleStealable",
        expect = "83 EC 30 56 8B 74 24 38",
-       unverified = "native-8", route = "L2", hazards = "ax-al-return,uninit-locals", recs = "grove-walk,car-ai",
+       route = "L2", hazards = "ax-al-return,uninit-locals", recs = "grove-walk,car-ai",
        note = "IsCarUpsideDown runs on an uninitialised local object (it does not read it)")]
 pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let class = rd::<u32>(veh, 0x594);
@@ -93,7 +93,7 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// something other than the vehicle. The original keeps the hit entity in its argument slot.
 #[hook(addr = 0x6509B0, conv = cdecl, name = "CCarEnterExit::IsClearToDriveAway",
        expect = "83 EC 44 56 8B 74 24 4C",
-       unverified = "native-8", route = "L2", hazards = "ax-al-return,stack-residue", recs = "grove-walk,car-ai")]
+       route = "L2", hazards = "ax-al-return,stack-residue", recs = "grove-walk,car-ai")]
 pub fn is_clear_to_drive_away(veh: GPtr<u8>) -> u8 {
     let info = model_info(i32::from(rd::<i16>(veh, 0x22)));
     let col = rd::<GPtr<u8>>(info, 0x14);
@@ -135,7 +135,7 @@ pub fn is_clear_to_drive_away(veh: GPtr<u8>) -> u8 {
 /// in the vehicle (+0x58C with in-vehicle flag +0x46C bit 8), or with a `0x2BD` / `0x2BC` task whose +0xC is it.
 #[hook(addr = 0x5F7DB0, conv = thiscall, name = "CPedGroup::IsAnyoneUsingCar",
        expect = "53 55 8B 6C 24 0C",
-       unverified = "native-8", route = "L2", hazards = "ax-al-return", recs = "grove-walk,car-ai")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk,car-ai")]
 pub fn group_is_anyone_using_car(this: GPtr<u8>, veh: GPtr<u8>) -> u8 {
     for k in 0..8 {
         let m = rd::<GPtr<u8>>(this, 0xC + k * 4);

@@ -64,7 +64,7 @@ fn frame_atomic(frame: GPtr<u8>) -> GPtr<u8> {
 /// splashes by the length of +0x630.
 #[hook(addr = 0x6F1180, conv = thiscall, name = "CBoat::PreRender", this = "CBoat",
        expect = "6A FF 68 18 89 84 00",
-       unverified = "veh4-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "creates/plays the propeller FxSystems and writes RW frames; the CMatrix lives on the Rust stack; the SEH frame is not reproduced")]
 pub fn boat_pre_render(this: GPtr<u8>) {
     vehicle_pre_render(this);

@@ -51,7 +51,7 @@ fn unit(xr: X87, ym: f32) -> (X87, X87) {
 /// = 0`. Init: id, state 1, p0 = pos, side 0, active, 0 parts, update time now - 1000, type 3 when `*blood`
 /// else `type`.
 #[hook(addr = 0x720930, conv = cdecl, name = "CSkidmarks::RegisterOne-", expect = "A0 88 30 A4 00",
-       unverified = "samp2-render-1", route = "L2", hazards = "none", recs = "driving")]
+       unverified = "samp2-render-1-r", route = "L2", hazards = "none", recs = "driving")]
 #[allow(clippy::too_many_arguments)]
 pub fn register_one(index: u32, pos: GPtr<f32>, dir_x: f32, dir_y: f32, ty: u32, blood: GPtr<u8>, length: f32) {
     if g::<u8>(0xA4_3088).read() == 1 {

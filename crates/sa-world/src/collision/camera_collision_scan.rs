@@ -33,7 +33,7 @@ fn model_info(e: GPtr<u8>) -> GPtr<u8> {
 /// +0x80. A smaller candidate replaces the minimum as its stored f32 (`test ah, 5; jp`). The original stores each
 /// candidate in its own argument slot (the ped pointer is overwritten).
 #[hook(addr = 0x50d590, conv = cdecl, name = "FUN_0050d590", expect = "83 EC 0C 8B 44 24 10",
-       unverified = "mvpm-coll-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the candidate depths into its own argument slot (not modelled); animates the hit col model of the ped's model info")]
 pub fn ped_hit_sphere_min_depth(ped: GPtr<u8>) -> f32 {
     let mi = model_info(ped);

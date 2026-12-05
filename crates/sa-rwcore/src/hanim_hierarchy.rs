@@ -68,7 +68,7 @@ pub fn rp_hanim_hierarchy_create(n: i32, node_flags: GPtr<u32>, ids: GPtr<i32>, 
 /// and the node info; clears +0xC, +8, +0x10, destroys the interpolator, returns the hierarchy to its
 /// freelist and clears the parent frame's hierarchy word. Returns NULL.
 #[hook(addr = 0x7C4D30, conv = cdecl, name = "RpHAnimHierarchyDestroy", expect = "53 56 8B 74 24 0C 57 8B 06",
-       unverified = "std6-rw-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_hanim_hierarchy_destroy(h: GPtr<u8>) -> u32 {
     let flags = rd::<u32>(h, 0);
     let parent = p8(rd::<u32>(h, 0x14));
@@ -124,7 +124,7 @@ fn bind_frame(h: GPtr<u8>, frame: GPtr<u8>) {
 /// `_rpHAnimHierarchyAttachFrameCB`, every descendant whose id matches a node; each bound frame's
 /// objects are updated (`RwFrameUpdateObjects`). Returns the hierarchy.
 #[hook(addr = 0x7C4F40, conv = cdecl, name = "RpHAnimHierarchyAttach", expect = "56 8B 74 24 08 33 D2 57",
-       unverified = "std6-rw-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rp_hanim_hierarchy_attach(h: GPtr<u8>) -> GPtr<u8> {
     let parent = p8(rd::<u32>(h, 0x14));
     bind_frame(h, parent);
@@ -136,7 +136,7 @@ pub fn rp_hanim_hierarchy_attach(h: GPtr<u8>) -> GPtr<u8> {
 /// `_rpHAnimHierarchyAttachFrameCB(frame, hierarchy)` (0x7C4F90): as `Attach` for one frame and its
 /// children. Returns the frame.
 #[hook(addr = 0x7C4F90, conv = cdecl, name = "_rpHAnimHierarchyAttachFrameCB", expect = "56 8B 74 24 0C 33 D2 57",
-       unverified = "std6-rw-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_hanim_hierarchy_attach_frame_cb(frame: GPtr<u8>, h: GPtr<u8>) -> GPtr<u8> {
     bind_frame(h, frame);
     frame_update_objects(frame);
@@ -146,7 +146,7 @@ pub fn rp_hanim_hierarchy_attach_frame_cb(frame: GPtr<u8>, h: GPtr<u8>) -> GPtr<
 
 /// `RpHAnimHierarchyDetach(hierarchy)` (0x7C4FF0): every node's frame cleared. Returns the hierarchy.
 #[hook(addr = 0x7C4FF0, conv = cdecl, name = "RpHAnimHierarchyDetach", expect = "8B 44 24 04 33 C9 8B 50 04",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_hierarchy_detach(h: GPtr<u8>) -> GPtr<u8> {
     let mut i = 0;
     while i < rd::<i32>(h, 4) {
@@ -175,7 +175,7 @@ fn bind_frame_index(h: GPtr<u8>, frame: GPtr<u8>, id: u32) {
 /// parent frame or, through `_rpHAnimHierarchyAttachFrameIndexCB`, to the descendant carrying it.
 /// Returns the hierarchy.
 #[hook(addr = 0x7C5020, conv = cdecl, name = "RpHAnimHierarchyAttachFrameIndex", expect = "83 EC 08 8B 44 24 10 53",
-       unverified = "std6-rw-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_hanim_hierarchy_attach_frame_index(h: GPtr<u8>, index: i32) -> GPtr<u8> {
     let id = rd::<u32>(node(h, index), 0);
     let parent = p8(rd::<u32>(h, 0x14));
@@ -188,7 +188,7 @@ pub fn rp_hanim_hierarchy_attach_frame_index(h: GPtr<u8>, index: i32) -> GPtr<u8
 
 /// `_rpHAnimHierarchyAttachFrameIndexCB(frame, data {hierarchy, id})` (0x7C50A0). Returns the frame.
 #[hook(addr = 0x7C50A0, conv = cdecl, name = "_rpHAnimHierarchyAttachFrameIndexCB", expect = "A1 C8 B8 C9 00 53 8B 5C 24 08",
-       unverified = "std6-rw-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_hanim_hierarchy_attach_frame_index_cb(frame: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     let h = p8(data.read());
     let id = data.byte_add(4).read();
@@ -201,7 +201,7 @@ pub fn rp_hanim_hierarchy_attach_frame_index_cb(frame: GPtr<u8>, data: GPtr<u32>
 /// `RpHAnimHierarchyDetachFrameIndex(hierarchy, index)` (0x7C5100): node `index`'s frame cleared;
 /// returns the hierarchy (EAX keeps it).
 #[hook(addr = 0x7C5100, conv = cdecl, name = "RpHAnimHierarchyDetachFrameIndex", expect = "8B 44 24 04 8B 4C 24 08 C1 E1 04",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_hierarchy_detach_frame_index(h: GPtr<u8>, index: i32) -> GPtr<u8> {
     wr::<u32>(node(h, index), 0xC, 0);
     h
@@ -209,14 +209,14 @@ pub fn rp_hanim_hierarchy_detach_frame_index(h: GPtr<u8>, index: i32) -> GPtr<u8
 
 /// `RpHAnimHierarchyGetMatrixArray(hierarchy)` (0x7C5120): +8.
 #[hook(addr = 0x7C5120, conv = cdecl, name = "RpHAnimHierarchyGetMatrixArray", expect = "8B 44 24 04 8B 40 08 C3",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_hierarchy_get_matrix_array(h: GPtr<u8>) -> u32 {
     rd::<u32>(h, 8)
 }
 
 /// `RpHAnimIDGetIndex(hierarchy, id)` (0x7C51A0): the first node with that id, else -1.
 #[hook(addr = 0x7C51A0, conv = cdecl, name = "RpHAnimIDGetIndex", expect = "8B 54 24 04 56 83 C8 FF",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none", recs = "new-game")]
+       route = "L1-pure", hazards = "none", recs = "new-game")]
 pub fn rp_hanim_id_get_index(h: GPtr<u8>, id: i32) -> i32 {
     let n = rd::<i32>(h, 4);
     for i in 0..n.max(0) {

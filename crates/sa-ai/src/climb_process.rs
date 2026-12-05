@@ -98,7 +98,7 @@ fn make_abortable(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `TestForVault` passes. Rotation +0x558 / +0x55C and the orientation take the handhold heading; false.
 #[hook(addr = 0x680DC0, conv = thiscall, name = "CTaskSimpleClimb::ProcessPed",
        expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "climb-3", route = "L2", hazards = "x87-transcendental,heap-writes,ax-al-return,uninit-locals",
+       route = "L2", hazards = "x87-transcendental,heap-writes,ax-al-return,uninit-locals",
        recs = "grove-walk",
        note = "fsin / fcos / fpatan; a position height outside 1..6 reads uninitialised offsets (0 here)")]
 pub fn climb_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {

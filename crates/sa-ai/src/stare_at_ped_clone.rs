@@ -15,7 +15,7 @@ use crate::bindings::task_new as task_new_c;
 /// +0xC, +0x10 and that time. Null when the pool is full.
 #[hook(addr = 0x660390, conv = thiscall, name = "CTaskComplexStareAtPed::Clone",
        expect = "6A FF 68 0B 46 84 00",
-       unverified = "native-22", route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk")]
 pub fn stare_at_ped_clone(this: GPtr<u8>) -> GPtr<u8> {
     let time = if rd::<u8>(this, 0x20) != 0 {
         rd::<u32>(this, 0x1C)

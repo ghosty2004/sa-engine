@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `thunk_FUN_00401616` (0x56F200, PED): thunk, thiscall, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x56F200, conv = thiscall, name = "thunk_FUN_00401616", expect = "90 E9 10 24 E9 FF", unverified = "gen2-ped-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x56F200, conv = thiscall, name = "thunk_FUN_00401616", expect = "90 E9 10 24 E9 FF", route = "L2", hazards = "none")]
 pub fn g_thunk_fun_00401616_56f200(this: u32) {
     let _v1 = c_4e6e00_t0(this.wrapping_add(0x21C));
 }

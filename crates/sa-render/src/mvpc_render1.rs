@@ -69,7 +69,7 @@ pub fn scripted_2d_effect_pairs_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// (offsets as the original lists them), byte +0x24 of each = 0, +0 = 0. Returns -1 in EAX; ECX is left
 /// unchanged (its caller 0x6FA740 relies on it).
 #[hook(addr = 0x6F9EB0, conv = thiscall, name = "FUN_006f9eb0", expect = "83 C8 FF 33 D2", preserve = "ecx",
-       unverified = "mvpc-render-1", route = "L2", hazards = "preserved-regs",
+       route = "L2", hazards = "preserved-regs",
        note = "resets a CScripted2dEffects effect-pair record; the caller 0x6FA740 keeps ECX across the call (0x6FA75A)")]
 pub fn effect_pairs_reset(this: GPtr<u8>) -> u32 {
     for e in 0..4isize {
@@ -326,7 +326,7 @@ pub fn bright_lights_register_one(
 /// type/r/g/b → +0x54..+0x57; when `h = maxDist * 0.5` is below the stored d (ordered) the colour fades:
 /// `m = 1 - (d - h) / h`, each of r/g/b = `_ftol(c * m)` (low byte). Count + 1.
 #[hook(addr = 0x724B60, conv = cdecl, name = "CShinyTexts::RegisterOne", expect = "51 57 8B 3D F8 C6 C7 00",
-       unverified = "mvpc-render-1", route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
+       unverified = "mvpc-render-1-r", route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
        note = "fsqrt of the camera distance")]
 #[allow(clippy::too_many_arguments)]
 pub fn shiny_texts_register_one(
@@ -444,7 +444,7 @@ orig! {
 /// null `RwTextureCreate(raster)` → raster destroyed, 0. Otherwise the texture is named after the first
 /// 10 characters (`strncpy` into an 11-byte zeroed local), filter byte +0x50 = 2; returns it.
 #[hook(addr = 0x6FECA0, conv = cdecl, name = "CCustomRoadsignMgr::CreateRoadsignTexture", expect = "83 EC 0C 56 57",
-       unverified = "mvpc-render-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "creates a raster and a texture (RW heap)")]
 pub fn roadsign_create_texture(text: GPtr<u8>, n: i32) -> GPtr<u8> {
     let raster = rw_raster_create((n.wrapping_mul(8) as u32) as i32, 0x10, 0x20, 0x504);
@@ -552,7 +552,7 @@ fn atomic_centre(atomic: GPtr<u8>, out: GPtr<u8>) {
 /// `(missed by ghidra: data-code-immediate)` (0x734970, cdecl): `RpClumpGetBoundingSphere`'s first
 /// atomic callback: `*sum += centre(atomic)` (f32 per component); returns the atomic.
 #[hook(addr = 0x734970, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "A0 BC 60 8D 00",
-       unverified = "mvpc-render-1", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "RpClumpForAllAtomics callback of RpClumpGetBoundingSphere")]
 pub fn clump_sphere_sum_cb(atomic: GPtr<u8>, sum: GPtr<f32>) -> GPtr<u8> {
     let mut c = [0f32; 3];
@@ -569,7 +569,7 @@ pub fn clump_sphere_sum_cb(atomic: GPtr<u8>, sum: GPtr<f32>) -> GPtr<u8> {
 /// (x87 `fsqrt` of `(dz*dz + dy*dy) + dx*dx`) + the atomic's radius (+0x28); larger than s.radius
 /// (ordered) → stored (f32). Returns the atomic.
 #[hook(addr = 0x734ED0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "83 EC 18 55 56",
-       unverified = "mvpc-render-1", route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
+       unverified = "mvpc-render-1-r", route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
        note = "RpClumpForAllAtomics callback of RpClumpGetBoundingSphere")]
 pub fn clump_sphere_radius_cb(atomic: GPtr<u8>, s: GPtr<f32>) -> GPtr<u8> {
     if crate::common::rd::<u8>(atomic, 0x4C) & 2 != 0 {
@@ -650,7 +650,7 @@ pub use sa_world::bindings::camera_is_sphere_visible;
 /// (short)[0xB7C4E8])`. `StoreShadowToBeRendered(1, [0xC403E4], &(pos.x + dispX, pos.y + dispY, pos.z),
 /// frontX, frontY, sideX, sideY, i, i, i, i, 4.0, false, 1.0, null, isPlayer)`.
 #[hook(addr = 0x707B40, conv = cdecl, name = "CShadows::StoreShadowForPedObject", expect = "83 EC 14 56 57",
-       unverified = "mvpc-render-1", route = "L2", hazards = "x87-transcendental,uninit-locals", recs = "grove-walk",
+       unverified = "mvpc-render-1-r", route = "L2", hazards = "x87-transcendental,uninit-locals", recs = "grove-walk",
        note = "the isPlayer bool is pushed as a dword whose upper 3 bytes are uninitialised stack (zero here)")]
 pub fn shadows_store_shadow_for_ped_object(ped: GPtr<u8>, disp_x: u32, disp_y: u32, fx: u32, fy: u32, sx: u32, sy: u32) {
     let mut pos = [0f32; 3];
@@ -704,7 +704,7 @@ orig! {
 /// normalised (f32); type 1 lights not attached to `entity` scale f by `max(0, (-(d . dir) - 0.5) * 2)`;
 /// `f > 0` adds a directional light `([0xC17038], d, f * colour)`. Returns the result.
 #[hook(addr = 0x6FFBB0, conv = cdecl, name = "CPointLights::GenerateLightsAffectingObject", expect = "83 EC 1C A1 D0 F0 C3 00",
-       unverified = "mvpc-render-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "adds RpWorld extra directional lights")]
 pub fn point_lights_generate_lights_affecting_object(pos: GPtr<f32>, total: GPtr<f32>, entity: u32) -> f32 {
     let mut result = f32::from_bits(0x3F80_0000);
@@ -794,7 +794,7 @@ orig! {
 /// table (`[RwEngineInstance] + 0x28`) with the caller's arguments (five forwarded; the callee reads
 /// what it needs).
 #[hook(addr = 0x734EC0, conv = cdecl, name = "FUN_00734ec0", expect = "8B 0D 24 7B C9 00",
-       unverified = "mvpc-render-1", route = "L3-only", hazards = "none", recs = "grove-walk",
+       unverified = "mvpc-render-1-r", route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "pure forwarder into the D3D9 driver (draws)")]
 pub fn im2d_render_indexed_primitive_thunk(a: u32, b: u32, c: u32, d: u32, e: u32) -> i32 {
     im2d_render_indexed_primitive(a, b, c, d, e)

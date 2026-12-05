@@ -133,7 +133,7 @@ pub fn process_impact(
 /// platform.md §18). The protection code at 0x4072EE (`sbb edi, [0x6F4043]`) reads the entry bytes as a key: a
 /// keycell reader in sa-hook keeps it reading the original dword.
 #[hook(addr = 0x6F4040, conv = thiscall, name = "CDoor::Process", expect = "6A FF E9 8E 3D D1 FF", this = "CDoor",
-       unverified = "std12-veh-1", route = "L2", hazards = "x87-transcendental,ax-al-return,entry-protection-read",
+       route = "L2", hazards = "x87-transcendental,ax-al-return,entry-protection-read",
        recs = "driving,grove-walk")]
 pub fn process(
     door: GPtr<u8>,

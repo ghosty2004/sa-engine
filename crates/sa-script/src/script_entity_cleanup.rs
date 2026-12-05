@@ -88,7 +88,7 @@ fn give_script_command(ped: GPtr<u8>, task: GPtr<u8>) {
 /// `ms_nTotalMissionPeds--` (also when an existing task skipped the event). The SEH frame guards only the event's
 /// destructor (no unwind in the port).
 #[hook(addr = 0x486300, conv = cdecl, name = "CTheScripts::CleanUpThisPed", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "script5-5", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "SEH frame not reproduced (unwind only destroys the stack event)")]
 pub fn clean_up_this_ped(ped: GPtr<u8>) {
     if ped.is_null() || ped.byte_add(0x484).read() != 2 {
@@ -175,7 +175,7 @@ pub fn clean_up_this_ped(ped: GPtr<u8>) {
 /// `CWorld::RemoveReferencesToDeletedObject(ped)`, the deleting destructor (vtable slot 0, flag 1) and, for a mission
 /// ped, `CPopulation::ms_nTotalMissionPeds--`.
 #[hook(addr = 0x486240, conv = cdecl, name = "CTheScripts::RemoveThisPed", expect = "56 8B 74 24 08",
-       unverified = "script5-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn remove_this_ped(ped: GPtr<u8>) {
     if ped.is_null() {
         return;
@@ -221,7 +221,7 @@ const WAITING_FOR_BRAIN: u32 = 0xA476B0;
 /// The first call is return-address obfuscated: the target `rol([0x156050C], [0x1569FFF] & 31)` = 0x423ED0 returns
 /// to 0x1565CEF, which pushes the vehicle again; both arguments are popped together after `StopPlaybackRecordedCar`.
 #[hook(addr = 0x486670, conv = cdecl, name = "CTheScripts::CleanUpThisVehicle", expect = "E9 2B F6 0D 01",
-       unverified = "mvpm-script-1", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "RemoveFromInterestingVehicleList reached through a decoded return-address-obfuscated call (0x423ED0)")]
 pub fn clean_up_this_vehicle(v: GPtr<u8>) {
     if v.is_null() || v.byte_add(0x4A4).cast::<u8>().read() != 2 {
@@ -248,7 +248,7 @@ pub fn clean_up_this_vehicle(v: GPtr<u8>) {
 /// The `RegisterReference` call is return-address obfuscated: target `[0x15634D4] ^ [0x15604F8]` = 0x571B70 (ECX is
 /// still the entity), returning to 0x156506A.
 #[hook(addr = 0x46ab60, conv = cdecl, name = "CTheScripts::AddToWaitingForScriptBrainArray", expect = "E9 AB A4 0F 01",
-       unverified = "mvpm-script-1", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "RegisterReference reached through a decoded return-address-obfuscated call (0x571B70); the last free slot is taken")]
 pub fn add_to_waiting_for_script_brain_array(entity: GPtr<u8>, brain: i16) {
     let mut free: i16 = -1;

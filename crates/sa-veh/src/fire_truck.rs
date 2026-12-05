@@ -56,7 +56,7 @@ fn wrap_near(a: X87, around: f32) -> X87 {
 /// `(rand() & 15) × 0.001` (0x72A1C9), is scaled by 0.4 / 0.5 and gets the vehicle's move speed (z × 0.3) added, then
 /// `CWaterCannons::UpdateOne(this, start, direction)`.
 #[hook(addr = 0x729B60, conv = thiscall, name = "CAutomobile::FireTruckControl", expect = "83 EC 34 53 56 57",
-       this = "CAutomobile", unverified = "frontier2-6", route = "L2", hazards = "x87-transcendental,heap-writes",
+       this = "CAutomobile", route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "rand site 0x72A1C9; FPATAN / FSIN / FCOS; crossing 4000 (the fire-truck crew)")]
 pub fn fire_truck_control(this: GPtr<u8>, fire: GPtr<u8>) {
     let swat = rd::<u16>(this, 0x22) == SWAT_VAN;

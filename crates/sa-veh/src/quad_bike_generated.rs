@@ -30,7 +30,7 @@ orig! {
 }
 
 /// `CQuadBike::~CQuadBike` (0x6CDC30, VEH): dtor, thiscall, `ret`; 21 instruction(s) matched.
-#[hook(addr = 0x6CDC30, conv = thiscall, name = "CQuadBike::~CQuadBike", expect = "6A FF 68 18 86 84 00", unverified = "gen2-veh-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x6CDC30, conv = thiscall, name = "CQuadBike::~CQuadBike", expect = "6A FF 68 18 86 84 00", route = "L2", hazards = "heap-writes")]
 pub fn g_cquad_bike_cquad_bike_6cdc30(this: u32) {
     wr::<u32>(p(this), 0, 0x87_1AE8);
     c_6d0b30_t0(this.wrapping_add(0x98C));
@@ -38,14 +38,14 @@ pub fn g_cquad_bike_cquad_bike_6cdc30(this: u32) {
 }
 
 /// `CQuadBike::SetupSuspensionLines` (0x6CDCA0, VEH): small, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x6CDCA0, conv = thiscall, name = "CQuadBike::SetupSuspensionLines", expect = "C7 81 A8 09 00 00 00 00 80 3F", unverified = "gen2-veh-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x6CDCA0, conv = thiscall, name = "CQuadBike::SetupSuspensionLines", expect = "C7 81 A8 09 00 00 00 00 80 3F", route = "L2", hazards = "heap-writes")]
 pub fn g_cquad_bike_setup_suspension_lines_6cdca0(this: u32) {
     wr::<u32>(p(this), 0x9A8, 0x3F80_0000);
     let _v1 = c_6a65d0_t0(this);
 }
 
 /// `CQuadBike::SetupDamageAfterLoad` (0x6CE340, VEH): small, thiscall, `ret`; 17 instruction(s) matched.
-#[hook(addr = 0x6CE340, conv = thiscall, name = "CQuadBike::SetupDamageAfterLoad", expect = "56 8B F1 8B 86 78 06 00 00", unverified = "gen2-veh-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x6CE340, conv = thiscall, name = "CQuadBike::SetupDamageAfterLoad", expect = "56 8B F1 8B 86 78 06 00 00", route = "L2", hazards = "none")]
 pub fn g_cquad_bike_setup_damage_after_load_6ce340(this: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0x678);
     if v1 == 0 {
@@ -69,7 +69,7 @@ pub fn g_cquad_bike_setup_damage_after_load_6ce340(this: u32) -> u32 {
 }
 
 /// `CQuadBike::`scalar deleting destructor'` (0x6CE440, VEH): dtor, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x6CE440, conv = thiscall, name = "CQuadBike::`scalar deleting destructor'", expect = "56 8B F1 E8 E8 F7 FF FF", unverified = "gen2-veh-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x6CE440, conv = thiscall, name = "CQuadBike::`scalar deleting destructor'", expect = "56 8B F1 E8 E8 F7 FF FF", route = "L2", hazards = "none")]
 pub fn g_cquad_bike_scalar_deleting_destructor_6ce440(this: u32, a0: u32) -> u32 {
     c_6cdc30_t0(this);
     if (((a0 & 0xFF) & 1) as u8) == (0 as u8) {

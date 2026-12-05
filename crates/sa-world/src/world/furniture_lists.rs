@@ -26,7 +26,7 @@ orig! {
 /// each) and loads the furniture definitions. Returns 1.
 #[hook(addr = 0x5C04A0, conv = thiscall, name = "FurnitureManager_c::Init", this = "FurnitureManager_c",
        expect = "53 55 56 8B E9",
-       unverified = "world6-3", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "LoadFurniture reads furnitur.dat (file I/O): one-time initialiser")]
 pub fn furniture_manager_init(this: GPtr<u8>) -> i32 {
     g::<u16>(0xBA_B37C).write(0);
@@ -46,7 +46,7 @@ pub fn furniture_manager_init(this: GPtr<u8>) -> i32 {
 /// `ftol(rand() * count / 32768)`; its id (+0xA, int16), or -1 when none matches.
 #[hook(addr = 0x590FD0, conv = thiscall, name = "FurnitureSubGroup_c::GetRandomId", this = "FurnitureSubGroup_c",
        expect = "51 53 8A 5C 24 0C",
-       unverified = "world6-3", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "rand at_site 0x591050")]
 pub fn furniture_sub_group_get_random_id(this: GPtr<u8>, rating: u8) -> i32 {
     let fits = |f: GPtr<u8>| rating >= rd::<u8>(f, 0xE) && rating <= rd::<u8>(f, 0xF);
@@ -79,7 +79,7 @@ pub fn furniture_sub_group_get_random_id(this: GPtr<u8>, rating: u8) -> i32 {
 /// 0xBB4A70.
 #[hook(addr = 0x6E3E60, conv = thiscall, name = "WaterCreature_c::Exit", this = "WaterCreature_c",
        expect = "56 8B F1 56 B9 3C F9 C1 00",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn water_creature_exit(this: GPtr<u8>) {
     list_remove_item(GPtr::from_addr(0xC1_F93C), this);
     list_add_item(GPtr::from_addr(0xC1_F930), this);

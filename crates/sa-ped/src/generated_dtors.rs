@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `FUN_005de9e0` (0x5DE9E0, PED): dtor, thiscall, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x5DE9E0, conv = thiscall, name = "FUN_005de9e0", expect = "C7 01 88 99 85 00", unverified = "gen2-ped-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5DE9E0, conv = thiscall, name = "FUN_005de9e0", expect = "C7 01 88 99 85 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_005de9e0_5de9e0(this: u32) {
     wr::<u32>(p(this), 0, 0x85_9988);
     let _v1 = c_4ef660_t0(this.wrapping_add(8));

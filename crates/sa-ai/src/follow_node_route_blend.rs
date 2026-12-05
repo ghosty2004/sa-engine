@@ -29,7 +29,7 @@ fn dist_sq(a: GPtr<u8>, b: GPtr<u8>) -> X87 {
 /// 0.75` when that exceeds `w` (ordered, unrounded), else `w`.
 #[hook(addr = 0x66EDC0, conv = thiscall, name = "CTaskComplexFollowNodeRoute::CalcBlendRatio",
        expect = "83 EC 0C 53 8A 5C 24 18",
-       unverified = "climb-7", route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental", recs = "grove-walk",
        note = "fcos; the result may be an unrounded ST0")]
 pub fn fnr_calc_blend_ratio(this: GPtr<u8>, ped: GPtr<u8>, slowing: u32) -> X87 {
     let slowing = slowing as u8 != 0;

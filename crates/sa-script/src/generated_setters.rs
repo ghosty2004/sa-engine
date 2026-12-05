@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FUN_0043e090` (0x43E090, SCRIPT): setter, thiscall, `ret 4`; 12 instruction(s) matched.
-#[hook(addr = 0x43E090, conv = thiscall, name = "FUN_0043e090", expect = "D9 41 10 8B 44 24 04", unverified = "gen2-script-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x43E090, conv = thiscall, name = "FUN_0043e090", expect = "D9 41 10 8B 44 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_0043e090_43e090(this: u32, a0: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0x10);
     let v2 = rd::<u32>(p(this), 8);
@@ -45,7 +45,7 @@ pub fn g_fun_0043e090_43e090(this: u32, a0: u32) -> u32 {
 }
 
 /// `thunk_FUN_015658a0` (0x45AFB0, stub to .HOODLUM 0x15658A0, SCRIPT): setter, thiscall, `ret 12`; 16 instruction(s) matched.
-#[hook(addr = 0x45AFB0, conv = thiscall, name = "thunk_FUN_015658a0", expect = "E9 EB A8 10 01", unverified = "gen2-script-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x45AFB0, conv = thiscall, name = "thunk_FUN_015658a0", expect = "E9 EB A8 10 01", route = "L2", hazards = "heap-writes")]
 pub fn g_thunk_fun_015658a0_45afb0(this: u32, a0: u32, a1: u32, a2: u32) -> u32 {
     wr::<u32>(p(this), 0x50, a0);
     wr::<u32>(p(this), 0x54, a1);
@@ -54,7 +54,7 @@ pub fn g_thunk_fun_015658a0_45afb0(this: u32, a0: u32, a1: u32, a2: u32) -> u32 
 }
 
 /// `thunk_FUN_01561090` (0x470070, stub to .HOODLUM 0x1561090, SCRIPT): setter, thiscall, `ret 4`; 8 instruction(s) matched.
-#[hook(addr = 0x470070, conv = thiscall, name = "thunk_FUN_01561090", expect = "E9 1B 10 0F 01", unverified = "gen2-script-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x470070, conv = thiscall, name = "thunk_FUN_01561090", expect = "E9 1B 10 0F 01", route = "L2", hazards = "heap-writes")]
 pub fn g_thunk_fun_01561090_470070(this: u32, a0: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0x46C);
     let v2 = ((a0 & 0xFF) << 22);
@@ -64,7 +64,7 @@ pub fn g_thunk_fun_01561090_470070(this: u32, a0: u32) -> u32 {
 }
 
 /// `thunk_FUN_015688d0` (0x47E070, stub to .HOODLUM 0x15688D0, SCRIPT): setter, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x47E070, conv = cdecl, name = "thunk_FUN_015688d0", expect = "E9 5B A8 0E 01", unverified = "gen2-script-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x47E070, conv = cdecl, name = "thunk_FUN_015688d0", expect = "E9 5B A8 0E 01", route = "L2", hazards = "none")]
 pub fn g_thunk_fun_015688d0_47e070(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0);
     g::<u32>(0xBC_4034).write(v1);

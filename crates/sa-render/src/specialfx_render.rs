@@ -52,7 +52,7 @@ const G_GXT_STRING: usize = 0xc1_b100;
 /// 255`, `RwIm2DRenderPrimitive(TRIFAN, maVertices, 4)`.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x7285b0, conv = cdecl, name = "CSprite2d::Draw2DPolygon", expect = "8B 44 24 20 8B 4C 24 1C",
-       unverified = "renderbig2-4", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn draw_2d_polygon(x1: u32, y1: u32, x2: u32, y2: u32, x3: u32, y3: u32, x4: u32, y4: u32, c: GPtr<u8>) {
     crate::sprite2d::set_vertices_quad_call(x1, y1, x2, y2, x3, y3, x4, y4, c, c, c, c);
     rw_render_state_set(1, 0);

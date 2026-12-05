@@ -16,7 +16,7 @@ orig! {
 /// png struct's `io_ptr` (+0x54, set by `png_set_write_fn`) is set (a tail jump: its result stays in EAX), else
 /// `png_error(png_ptr, NULL)`, which does not return.
 #[hook(addr = 0x7CF980, conv = cdecl, name = "_rtPNGWriteData", expect = "8B 4C 24 04 8B 41 54",
-       unverified = "pure1f-1", route = "L2", hazards = "heap-writes", note = "writes the PNG file")]
+       route = "L2", hazards = "heap-writes", note = "writes the PNG file")]
 pub fn rt_png_write_data(png: GPtr<u8>, data: GPtr<u8>, len: u32) -> u32 {
     let io = rd::<u32>(png, 0x54);
     if io == 0 {

@@ -148,7 +148,7 @@ pub fn thunk_open_file(path: GPtr<u8>, mode: GPtr<u8>) -> GPtr<u8> {
 
 /// `thunk_FUN_005389b0` (0x4AB250, cdecl): `jmp CFileMgr::ReadLine` (0x5389B0).
 #[hook(addr = 0x4AB250, conv = cdecl, name = "thunk_FUN_005389b0", expect = "E9 5B D7 08 00 90 90 90",
-       unverified = "mvpc-fx-1", route = "split", hazards = "ax-al-return", recs = "grove-walk",
+       unverified = "mvpc-fx-1-r", route = "split", hazards = "ax-al-return", recs = "grove-walk",
        note = "reads a line of the FX project file")]
 pub fn thunk_read_line(f: GPtr<u8>, buf: GPtr<u8>, n: i32) -> bool {
     cfm_read_line(f, buf, n)
@@ -320,7 +320,7 @@ pub fn system_bp_load(this: GPtr<u8>, _name: GPtr<u8>, f: GPtr<u8>, version: i32
 /// 0xC`, 1 in AL): `FxPrimBP_c::Load(file, version, textures)`; then two `"%s %f"` fields → +0x38 and
 /// +0x3A = `(u16)_ftol(v * 64.0f)` (LOD start / end).
 #[hook(addr = 0x5C25F0, conv = thiscall, name = "FxEmitterBP_c::Load", expect = "8B 44 24 0C 81 EC 84 01 00 00",
-       unverified = "mvpc-fx-1", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
+       unverified = "mvpc-fx-1-r", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
        note = "reads effects.fxp")]
 pub fn emitter_bp_load(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8>) -> u8 {
     prim_bp_load_call(this, f, version, names);
@@ -340,7 +340,7 @@ pub fn emitter_bp_load(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8
 /// `[1..3]` (0x20 apart); then three `"%s %d"` → bytes +7 (src blend), +5 (dst blend), +6 (alpha on);
 /// finally `FxInfoManager_c::Load(this + 0x2C, file, version)`.
 #[hook(addr = 0x5C2010, conv = thiscall, name = "FxPrimBP_c::Load", expect = "81 EC B4 01 00 00",
-       unverified = "mvpc-fx-1", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
+       unverified = "mvpc-fx-1-r", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
        note = "reads effects.fxp")]
 pub fn prim_bp_load(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8>) -> u8 {
     let mut r = Rd::new(f);
@@ -389,7 +389,7 @@ pub fn prim_bp_load(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8>) 
 /// `version > 101` the same for textures 1..3 (+0x10, +0x14, +0x18), each skipped when its name is
 /// `"NULL"` (5-byte compare).
 #[hook(addr = 0x5C0A30, conv = thiscall, name = "FxEmitterBP_c::LoadTextures", expect = "83 EC 40 53 55",
-       unverified = "mvpc-fx-1", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
+       route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
        note = "reads FX textures (one-time loader)")]
 pub fn emitter_bp_load_textures(this: GPtr<u8>, names: GPtr<u8>, version: i32) -> u8 {
     let mut mask = [0u8; 0x40];
@@ -577,7 +577,7 @@ orig! {
 /// is not one) `GetMem(0x18, 4)` from the `g_fxMan` pool and, when non-null, the type's constructor
 /// (its return value is returned); anything else (or a null allocation) returns null. `this` is unused.
 #[hook(addr = 0x4A7B00, conv = thiscall, name = "FxInfoManager_c::AddFxInfo", expect = "64 A1 00 00 00 00",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "allocates from the FX memory pool")]
 pub fn add_fx_info(_this: GPtr<u8>, ty: u32) -> GPtr<u8> {
     let ctor: fn(GPtr<u8>) -> GPtr<u8> = match ty {
@@ -757,7 +757,7 @@ pub fn fx_init_static_systems(this: GPtr<u8>) {
 /// 0xC, sys)`, rate multiplier by `g_fx.GetFxQuality()` (0: 0.5, 1: 0.75, >= 2: 1.0, negative: none,
 /// asked up to three times), pool index back; returns sys.
 #[hook(addr = 0x4A96B0, conv = thiscall, name = "FxManager_c::CreateFxSystem-3", expect = "90 E9 89 81 F5 FF",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "allocates an FxSystem_c and writes a pooled matrix")]
 pub fn create_fx_system_bp(this: GPtr<u8>, bp_: GPtr<u8>, pos: GPtr<u8>, parent: GPtr<u8>, ignore: u32) -> GPtr<u8> {
     if bp_.is_null() {
@@ -807,7 +807,7 @@ pub fn create_fx_system_bp(this: GPtr<u8>, bp_: GPtr<u8>, pos: GPtr<u8>, parent:
 /// `Init(bp, m, parent)`, `List_c::AddItem(this + 0xC, sys)`, the rate multiplier by `g_fx.GetFxQuality()` (0: 0.5,
 /// 1: 0.75, >= 2: 1.0, negative: none, asked up to three times); returns sys. (SEH frame not reproduced.)
 #[hook(addr = 0x4A95C0, conv = thiscall, name = "FxManager_c::CreateFxSystem-1", expect = "64 A1 00 00 00 00",
-       this = "FxManager_c", unverified = "frontier2-b1", route = "L2", hazards = "heap-writes",
+       this = "FxManager_c", route = "L2", hazards = "heap-writes",
        note = "allocates an FxSystem_c")]
 pub fn create_fx_system_mat(this: GPtr<u8>, bp_: GPtr<u8>, m: GPtr<u8>, parent: GPtr<u8>, ignore: u32) -> GPtr<u8> {
     if bp_.is_null() || should_create(this, bp_, m, parent, ignore) == 0 {
@@ -833,7 +833,7 @@ pub fn create_fx_system_mat(this: GPtr<u8>, bp_: GPtr<u8>, m: GPtr<u8>, parent: 
 /// `FxManager_c::CreateFxSystem(const char* name, RwMatrix* m, RwMatrix* parent, bool ignoreBounds)` (0x4A9BB0;
 /// FRONTIER-2 lane B): `CreateFxSystem(FindFxSystemBP(name), m, parent, ignoreBounds)` (the matrix overload).
 #[hook(addr = 0x4A9BB0, conv = thiscall, name = "FxManager_c::CreateFxSystem-2", expect = "8B 44 24 10 8B 54 24 08",
-       this = "FxManager_c", unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       this = "FxManager_c", route = "L2", hazards = "heap-writes")]
 pub fn create_fx_system_name_mat(this: GPtr<u8>, name: GPtr<u8>, m: GPtr<u8>, parent: GPtr<u8>, ignore: u32) -> GPtr<u8> {
     let bp_ = crate::bindings::find_fx_system_bp(this, name);
     create_fx_system_mat(this, bp_, m, parent, ignore)
@@ -936,7 +936,7 @@ fn cross1(a: f32, b: f32, c: f32, d: f32) -> f32 {
 /// matrix (`g_fxMan.FxRwMatrixCreate`) gets right = r, up = dir, at = f, pos = 0 (flags untouched),
 /// `RwMatrixUpdate`, `RwV3dTransformVectors(out, in, 1, m)`, `FxRwMatrixDestroy`.
 #[hook(addr = 0x4A1660, conv = cdecl, name = "Fx_c::RotateVecIntoVec", expect = "83 EC 18 56 57",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "uses (and returns) a pooled FX matrix")]
 pub fn fx_rotate_vec_into_vec(out: GPtr<u8>, inp: GPtr<u8>, dir: GPtr<u8>) {
     let (ux, uy, uz) = (k(0x3ED9_3DD9), k(0x3F10_D1B7), k(0x3F35_0481));
@@ -974,7 +974,7 @@ pub fn fx_rotate_vec_into_vec(out: GPtr<u8>, inp: GPtr<u8>, dir: GPtr<u8>) {
 /// in the original's own argument slots (+0xC, +0x10: stack residue, recorded); the diagonal x term
 /// stays on the x87 stack. `in` is re-read per output component (out may alias in).
 #[hook(addr = 0x4A1780, conv = cdecl, name = "Fx_c::RotateVecAboutVec", expect = "83 EC 1C D9 44 24 2C",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk",
        footprint = 0x800,
        note = "writes its own argument slots (s*az at +0xC, c at +0x10) and f32 locals; the residue of _ftol's 16-aligned frame below -0x24 is not recorded")]
 pub fn fx_rotate_vec_about_vec(out: GPtr<u8>, inp: GPtr<u8>, axis: GPtr<u8>, angle: u32) {
@@ -1082,7 +1082,7 @@ pub(crate) fn interp_short_get_val(this: GPtr<u8>, out: GPtr<u8>, t: u32, signed
 /// `FxInterpInfo32_c::GetVal(float* out, float t)` (0x4A89C0): [`interp_short_get_val`] with signed
 /// keys `* 0.001f` (0x858CDC).
 #[hook(addr = 0x4A89C0, conv = thiscall, name = "FxInterpInfo32_c::GetVal", expect = "51 53 56 8B F1",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "writes the caller's key buffer; uses its own argument slot t (+8) and the pushed-ECX slot as scratch (no footprint recorded)")]
 pub fn interp_32_get_val(this: GPtr<u8>, out: GPtr<u8>, t: u32) {
     interp_short_get_val(this, out, t, true, 0x3A83_126F);
@@ -1091,7 +1091,7 @@ pub fn interp_32_get_val(this: GPtr<u8>, out: GPtr<u8>, t: u32) {
 /// `FxInterpInfoU255_c::GetVal(float* out, float t)` (0x4A8800): [`interp_short_get_val`] with unsigned
 /// keys `* (1/256)` (0x859AA0).
 #[hook(addr = 0x4A8800, conv = thiscall, name = "FxInterpInfoU255_c::GetVal", expect = "51 53 56 8B F1",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       unverified = "mvpc-fx-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "writes the caller's key buffer; uses its own argument slot t (+8) and the pushed-ECX slot as scratch (no footprint recorded)")]
 pub fn interp_u255_get_val(this: GPtr<u8>, out: GPtr<u8>, t: u32) {
     interp_short_get_val(this, out, t, false, 0x3B80_0000);
@@ -1123,7 +1123,7 @@ fn rand_comp(ret: u32) -> f32 {
 /// (ordered) `RwV3dNormalize(vel, vel)`; `vel *= len`. The original keeps the key time, the `rand`
 /// remainders and `len` in its own argument slots (+8).
 #[hook(addr = 0x4A5300, conv = thiscall, name = "FxInfoNoise_c::GetValue", expect = "8A 41 06 83 EC 4C",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "three rand() calls; writes the particle movement info; scratch in its own mult slot (+8), no footprint recorded")]
 pub fn fx_info_noise_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -1156,7 +1156,7 @@ pub fn fx_info_noise_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, 
 /// timeStep` (x87); `out.pos (+0, +4, +8) += v * s` (the x term stays on the x87 stack, y and z are
 /// stored as f32 first). Scratch in its own `mult` slot (+8) like the Noise info.
 #[hook(addr = 0x4A5BB0, conv = thiscall, name = "FxInfoJitter_c::GetValue", expect = "8A 41 06 83 EC 4C",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "three rand() calls; writes the particle movement info; scratch in its own mult slot (+8), no footprint recorded")]
 pub fn fx_info_jitter_get_value(this: GPtr<u8>, curr: u32, mult: u32, step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = key_time(this, curr, mult, total);
@@ -1184,7 +1184,7 @@ orig! {
 /// 2.0, every other dword of +4 .. +0x60 = 0. For each info i < (i8)+8 whose type has 0x1000 (byte +5
 /// & 0x10): `GetValue(currTime, 0, timeStep, totalTime, useConst, out)` (vtable +8).
 #[hook(addr = 0x4A4960, conv = thiscall, name = "FxInfoManager_c::ProcessEmissionInfo", expect = "D9 44 24 08 53",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "fills the caller's emission info")]
 pub fn info_manager_process_emission_info(this: GPtr<u8>, curr: u32, step: u32, total: u32, use_const: u32, out: GPtr<u8>) {
     wr::<f32>(out, 0, xf(f32::from_bits(step)).fmul_m(k(0x4120_0000)).to_f32());
@@ -1213,7 +1213,7 @@ pub fn info_manager_process_emission_info(this: GPtr<u8>, curr: u32, step: u32, 
 /// for i from the first render info ((i8)+9) while i < (i32)+0: infos with type & 0xC000 get
 /// `GetValue(a1, a2, a3, a4, a5, out)` (vtable +8).
 #[hook(addr = 0x4A4A80, conv = thiscall, name = "FxInfoManager_c::ProcessRenderInfo", expect = "53 56 8B 74 24 20",
-       unverified = "mvpc-fx-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       unverified = "mvpc-fx-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "fills the caller's render info")]
 pub fn info_manager_process_render_info(this: GPtr<u8>, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, out: GPtr<u8>) {
     for o in 0..4isize {

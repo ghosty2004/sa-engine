@@ -231,7 +231,7 @@ pub fn rp_mesh_header_for_all_meshes(h: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8
 /// caller's (`ret = ax:entry`); ECX/EDX hold the module offset / global base, ESI is saved.
 #[hook(addr = 0x7590E0, conv = reg("ret = ax:entry"), name = "_rpMeshGetNextSerialNumber",
        expect = "8B 0D C0 B8 C9 00",
-       unverified = "regconv-rw-1", route = "L2", hazards = "ax-al-return", recs = "boot",
+       route = "L2", hazards = "ax-al-return", recs = "boot",
        note = "16-bit result with the caller's upper EAX (HARNESS-5 ax:entry)")]
 pub fn rp_mesh_get_next_serial_number() -> u16 {
     let m = module(MESH_MODULE);
@@ -252,7 +252,7 @@ pub fn non_native(o: GPtr<u8>) -> bool {
 /// negative index written as 0) and, for non-native objects, the u16 indices widened to dwords in
 /// chunks of up to 0x100 (`RwStreamWriteInt32` each). A failed write returns NULL, else the stream.
 #[hook(addr = 0x758D70, conv = cdecl, name = "_rpMeshWrite", expect = "81 EC 18 04 00 00 53",
-       unverified = "frontier2-c14", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_mesh_write(h: GPtr<u8>, obj: GPtr<u8>, s: GPtr<u8>, ml: GPtr<u8>) -> GPtr<u8> {
     let mut hdr = [rd::<u32>(h, 0), rd::<u16>(h, 4) as u32, rd::<u32>(h, 8)];
     if rw_stream_write_int32(s, GPtr::from_raw(hdr.as_mut_ptr()).cast(), 0xC).is_null() {

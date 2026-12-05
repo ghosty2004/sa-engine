@@ -55,7 +55,7 @@ fn player_membership() -> GPtr<u8> {
 /// that are not 0xFFFF. Result: 1 → 0 gang else 1; 5 → 4 gang, 3 fat, 2 dressed, else 5; 7 → 6 gang else 7; 9 → 8
 /// gang else 9; any other mood 5.
 #[hook(addr = 0x4E53B0, conv = cdecl, name = "CAEPedSpeechAudioEntity::GetCurrentCJMood", expect = "83 EC 0C 56 57",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn get_current_cj_mood() -> u32 {
     let now = g::<u32>(TIME_MS).read();
     let player = find_player_ped(-1);

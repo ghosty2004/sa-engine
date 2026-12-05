@@ -62,7 +62,7 @@ fn fall_out_anim(door: u32) -> u32 {
 /// `CTaskSimpleCarShuffle::FinishAnimCarShuffleCB(CAnimBlendAssociation*, void* task)` (0x646970, cdecl): the task's
 /// association (if any) blends out at -1000.0; the association is dropped and the task finished.
 #[hook(addr = 0x646970, conv = cdecl, name = "CTaskSimpleCarShuffle::FinishAnimCarShuffleCB", expect = "8B 44 24 08 8B 48 0C",
-       unverified = "ai7-9", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn car_shuffle_finish_anim_cb(_assoc: GPtr<u8>, task: GPtr<u8>) {
     let a = rd::<GPtr<u8>>(task, 0xC);
     if !a.is_null() {
@@ -75,7 +75,7 @@ pub fn car_shuffle_finish_anim_cb(_assoc: GPtr<u8>, task: GPtr<u8>) {
 /// `CTaskSimpleCarShuffle::ProcessPed(CPed*)` (0x64DC40, `ret 4`): done (AL = 1) when finished or without a vehicle;
 /// otherwise starts the anim if none is playing and AL = 0.
 #[hook(addr = 0x64DC40, conv = thiscall, name = "CTaskSimpleCarShuffle::ProcessPed", expect = "8A 41 08 84 C0",
-       unverified = "ai7-9", route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
 pub fn car_shuffle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 8) != 0 || rd::<u32>(this, 0x10) == 0 {
         return 1;
@@ -90,7 +90,7 @@ pub fn car_shuffle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// 0x100) without an association, or with one whose blend amount is not above [0x858C20], is placed in its seat;
 /// otherwise the line-up utility positions it. AL = 1.
 #[hook(addr = 0x646920, conv = thiscall, name = "CTaskSimpleCarShuffle::SetPedPosition", expect = "8B 51 0C 56 8B 74 24 08",
-       unverified = "ai7-9", route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
 pub fn car_shuffle_set_ped_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let a = rd::<GPtr<u8>>(this, 0xC);
     if rd::<u32>(ped, 0x46C) & 0x100 != 0
@@ -106,7 +106,7 @@ pub fn car_shuffle_set_ped_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `CTaskSimpleCarShuffle::StartAnim(const CPed*)` (0x64B3E0, `ret 4`): blends anim 0x174 of the vehicle's anim
 /// group at 1000.0, keeps the association (+0xC) and sets `FinishAnimCarShuffleCB` with the task.
 #[hook(addr = 0x64B3E0, conv = thiscall, name = "CTaskSimpleCarShuffle::StartAnim", expect = "56 8B F1 8B 46 10",
-       unverified = "ai7-9", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn car_shuffle_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let group = veh_anim_group_get_group(veh_anim_group(rd::<GPtr<u8>>(this, 0x10)), 0x174) as u32;
     let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), group, 0x174, f32::from_bits(K_1000));
@@ -119,7 +119,7 @@ pub fn car_shuffle_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `CTaskSimpleCarFallOut::ComputeAnimID(int32& group, int32& anim)` (0x648E90, `ret 8`): `anim` = 0x183 for doors
 /// 0xA / 0xB, else 0x184; `group` = the vehicle anim group's group for that anim (`anim` re-read after the store).
 #[hook(addr = 0x648E90, conv = thiscall, name = "CTaskSimpleCarFallOut::ComputeAnimID", expect = "8B 41 14 83 F8 0A",
-       unverified = "ai7-9", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn car_fall_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u32>, anim: GPtr<u32>) {
     anim.write(fall_out_anim(rd::<u32>(this, 0x14)));
     let ag = veh_anim_group(rd::<GPtr<u8>>(this, 0x10));
@@ -130,7 +130,7 @@ pub fn car_fall_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u32>, anim: GPtr
 /// task and drops the association; for a vehicle whose +0x590 is 0 the door's status (damage manager +0x5A0)
 /// advances by one when it is 0 or 2.
 #[hook(addr = 0x648EE0, conv = cdecl, name = "CTaskSimpleCarFallOut::FinishAnimFallOutCB", expect = "8B 44 24 08 8B 48 10",
-       unverified = "ai7-9", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn car_fall_out_finish_anim_cb(_assoc: GPtr<u8>, task: GPtr<u8>) {
     let veh = rd::<GPtr<u8>>(task, 0x10);
     wr::<u8>(task, 8, 1);
@@ -151,7 +151,7 @@ pub fn car_fall_out_finish_anim_cb(_assoc: GPtr<u8>, task: GPtr<u8>) {
 /// finished and whose association is missing or at blend amount exactly 0.0 is placed in its seat; otherwise the
 /// line-up utility positions it. AL = 1.
 #[hook(addr = 0x648E40, conv = thiscall, name = "CTaskSimpleCarFallOut::SetPedPosition", expect = "8B 51 10 85 D2",
-       unverified = "ai7-9", route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
 pub fn car_fall_out_set_ped_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let veh = rd::<GPtr<u8>>(this, 0x10);
     if veh.is_null() {
@@ -173,7 +173,7 @@ pub fn car_fall_out_set_ped_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// with a vehicle its virtual +0x70 runs with the computed group / anim at time 1.0. Otherwise AL = 0. The original
 /// keeps the anim id in its own priority argument slot (dead afterwards); a local here.
 #[hook(addr = 0x64CC60, conv = thiscall, name = "CTaskSimpleCarFallOut::MakeAbortable", expect = "51 83 7C 24 0C 02",
-       unverified = "ai7-9", route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
 pub fn car_fall_out_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, _event: u32) -> u8 {
     if priority != 2 {
         return 0;
@@ -199,7 +199,7 @@ pub fn car_fall_out_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32,
 /// virtual +0x70 runs with the computed group / anim and the association's current time (+0x20). The original
 /// writes the anim id into its own ped argument slot; a local here.
 #[hook(addr = 0x64E2C0, conv = thiscall, name = "CTaskSimpleCarFallOut::ProcessPed", expect = "51 56 8B F1 8B 46 10",
-       unverified = "ai7-9", route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
 pub fn car_fall_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u32>(this, 0x10) == 0 || rd::<u8>(this, 8) != 0 {
         return 1;
@@ -224,7 +224,7 @@ pub fn car_fall_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// anim (0x183 / 0x184 by door) of the vehicle's group at 1000.0, keeps the association and sets
 /// `FinishAnimFallOutCB` with the task.
 #[hook(addr = 0x64CCE0, conv = thiscall, name = "CTaskSimpleCarFallOut::StartAnim", expect = "53 8B 5C 24 08",
-       unverified = "ai7-9", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn car_fall_out_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     car_enter_exit_remove_car_sit_anim(ped);
     let anim = fall_out_anim(rd::<u32>(this, 0x14));

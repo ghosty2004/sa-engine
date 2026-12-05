@@ -24,7 +24,7 @@ const VEHICLE_POOL: usize = 0xB7_4494;
 /// `IsPointInsideGarage` gives true (the sphere count, a signed word, is re-read per sphere). Otherwise false.
 #[hook(addr = 0x4494F0, conv = thiscall, name = "thunk_FUN_0156d610",
        expect = "E9 1B 41 12 01",
-       unverified = "climb-5", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn garage_is_any_car_blocking_door(this: GPtr<u8>) -> u8 {
     let pool = g::<GPtr<u8>>(VEHICLE_POOL).read();
     let mut i = rd::<i32>(pool, 8);
@@ -64,7 +64,7 @@ pub fn garage_is_any_car_blocking_door(this: GPtr<u8>) -> u8 {
 /// sphere (centre through `GetMatrix()`, its radius) `IsPointInsideGarage`; false when none does.
 #[hook(addr = 0x448EE0, conv = thiscall, name = "CGarage::IsEntityTouching3D",
        expect = "83 EC 10 53 8B 5C 24 18",
-       unverified = "climb-5", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn garage_is_entity_touching_3d_port(this: GPtr<u8>, e: GPtr<u8>) -> u8 {
     let info = g::<GPtr<u8>>(0xA9_B0C8).wrapping_index(i32::from(rd::<i16>(e, 0x22))).read();
     let r = rd::<f32>(rd::<GPtr<u8>>(info, 0x14), 0x24);

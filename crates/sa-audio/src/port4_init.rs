@@ -125,7 +125,7 @@ pub fn loading_screen_pause_native() {}
 /// script / pedless speech / collision entities; +2 = 0xFF, +0 / +1 = 0; `CLoadingScreen::Continue`.
 /// AL = 1.
 #[hook(addr = 0x5B9C60, conv = thiscall, name = "CAudioEngine::Initialise", expect = "56 8B F1 E8 A8 66 FD FF",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
 pub fn audio_engine_initialise(this: u32) -> bool {
     loading_screen_pause();
     if !hw_initialise(HW) {
@@ -220,7 +220,7 @@ pub fn audio_engine_initialise(this: u32) -> bool {
 /// User radio, fade thread (initialised, started), stream thread (initialised on the streaming
 /// channel, started); +0x8C = +0x8E; +0 = 1. AL = 1.
 #[hook(addr = 0x4D9930, conv = thiscall, name = "CAEAudioHardware::Initialise", expect = "6A FF 68 3C BE 83 00",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "one-time start-up; creates threads")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "one-time start-up; creates threads")]
 pub fn audio_hardware_initialise(this: u32) -> bool {
     let b = GPtr::<u8>::addr(operator_new(0x6E4)) as u32;
     let b = if b != 0 { bank_ctor(b) } else { 0 };
@@ -303,7 +303,7 @@ pub fn audio_hardware_initialise(this: u32) -> bool {
 /// primary released, false): position (0,0,0), orientation front (0,1,0) top (0,0,-1), roll-off 0,
 /// Doppler 0, all deferred, then committed; the primary released; `Query3DSoundEffects`. AL = 1.
 #[hook(addr = 0x4D9640, conv = thiscall, name = "CAEAudioHardware::InitDirectSoundListener", expect = "83 EC 3C 53 8B D9",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "none", note = "one-time start-up")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "none", note = "one-time start-up")]
 pub fn audio_hardware_init_direct_sound_listener(this: u32, channels: u32, rate: u32, bits: u32) -> bool {
     let ds = r32(this + 0xDA0);
     if ds == 0 {
@@ -368,7 +368,7 @@ orig! {
 /// accepted -> +0xDA8 = 1 (EAX). No property set (or a failed property) -> +0xDA8 = 2 unless set.
 /// Everything is released. (Any failure creating the buffer or its 3D interface returns at once.)
 #[hook(addr = 0x4D8490, conv = thiscall, name = "CAEAudioHardware::Query3DSoundEffects", expect = "83 EC 5C A1 50 91 85 00",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "none", note = "one-time start-up")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "none", note = "one-time start-up")]
 pub fn audio_hardware_query_3d_sound_effects(this: u32) {
     let mut wfx: [u32; 5] = [0; 5];
     let wp = GPtr::<u32>::from_raw(wfx.as_mut_ptr()).addr() as u32;
@@ -446,7 +446,7 @@ pub fn bank_loader_reset_requests(this: u32) {
 /// SFX pak lookup files; all loaded -> +0x14 = 1, AL = 1. (The original's ECX for
 /// `LoadBankSlotFile` is the reset's preserved `this`.)
 #[hook(addr = 0x4E08F0, conv = thiscall, name = "CAEMP3BankLoader::Initialise", expect = "56 8B F1 E8 68 F2 FF FF",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
 pub fn mp3_bank_loader_initialise(this: u32) -> bool {
     bank_reset_requests(this);
     if !bank_load_slot_file(this) || !bank_load_lookup_file(this) || !bank_load_sfx_pak_lookup_file(this) {
@@ -461,7 +461,7 @@ pub fn mp3_bank_loader_initialise(this: u32) -> bool {
 /// frees them (+0 = NULL). Offsets computed; the buffer size (+0x18) = last slot's offset + size;
 /// `CMemoryMgr::Malloc(size)` -> +0x1C. AL = success.
 #[hook(addr = 0x4E0590, conv = thiscall, name = "CAEBankLoader::LoadBankSlotFile", expect = "56 57 68 6C 9C 85 00 68 5C F1 85 00",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "file loading")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "file loading")]
 pub fn bank_loader_load_bank_slot_file(this: u32) -> bool {
     let f = GPtr::<u8>::addr(file_open(GPtr::from_addr(0x85F15C), GPtr::from_addr(0x859C6C))) as u32;
     if (f as i32) <= 0 {
@@ -500,7 +500,7 @@ pub fn bank_loader_load_bank_slot_file(this: u32) -> bool {
 /// `CAEBankLoader::LoadBankLookupFile()` (0x4DFBD0): `AUDIO\CONFIG\BANKLKUP.DAT` (0x85F118): the
 /// entry count (`size / 12`, +0xE), `new(count * 12)` (+4) read; a short read frees it (+4 = NULL).
 #[hook(addr = 0x4DFBD0, conv = thiscall, name = "CAEBankLoader::LoadBankLookupFile", expect = "53 57 68 6C 9C 85 00 68 18 F1 85 00",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "file loading")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "file loading")]
 pub fn bank_loader_load_bank_lookup_file(this: u32) -> bool {
     let f = GPtr::<u8>::addr(file_open(GPtr::from_addr(0x85F118), GPtr::from_addr(0x859C6C))) as u32;
     if (f as i32) <= 0 {
@@ -530,7 +530,7 @@ pub fn bank_loader_load_bank_lookup_file(this: u32) -> bool {
 /// NULL, false); stream handles `new(count * 4)` (+0x20): each `AUDIO\SFX\` + name opened with
 /// `CdStreamOpen(path, 0)`; the names freed (+8 = NULL). AL = 1.
 #[hook(addr = 0x4DFC70, conv = thiscall, name = "CAEBankLoader::LoadSFXPakLookupFile", expect = "81 EC 84 00 00 00 55 57",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "file loading")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "file loading")]
 pub fn bank_loader_load_sfx_pak_lookup_file(this: u32) -> bool {
     let f = GPtr::<u8>::addr(file_open(GPtr::from_addr(0x85F140), GPtr::from_addr(0x859C6C))) as u32;
     if (f as i32) <= 0 {
@@ -590,7 +590,7 @@ pub fn bank_loader_load_sfx_pak_lookup_file(this: u32) -> bool {
 /// `getDvdGamePath()` (+0x18; NULL: false) + `AUDIO\STREAMS\` + name -> on DVD (+0x14 = 1;
 /// failure: false). The file closed, the buffer freed, +0 = 1. AL = 1.
 #[hook(addr = 0x4E0C50, conv = thiscall, name = "CAEMP3TrackLoader::Initialise", expect = "57 8B F9 E8 18 FD FF FF",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "file loading")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "file loading")]
 pub fn mp3_track_loader_initialise(this: u32) -> bool {
     if !track_load_stream_pack_table(this) || !track_load_lookup_table(this) {
         return false;
@@ -630,7 +630,7 @@ pub fn mp3_track_loader_initialise(this: u32) -> bool {
 /// read whole with `CreateFileA` / `ReadFile` into `CMemoryMgr::Malloc(size)` (+0x10); pack count
 /// `size / 16` (+8). Open failure: false.
 #[hook(addr = 0x4E0970, conv = thiscall, name = "CAEMP3TrackLoader::LoadStreamPackTable", expect = "51 56 57 6A 00 6A 00 6A 03",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "file loading")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "file loading")]
 pub fn mp3_track_loader_load_stream_pack_table(this: u32) -> bool {
     let h = create_file_a(0x85F184, 0x8000_0000, 1, 0, 3, 0, 0);
     if h == 0xFFFF_FFFF {
@@ -649,7 +649,7 @@ pub fn mp3_track_loader_load_stream_pack_table(this: u32) -> bool {
 /// `CAEMP3TrackLoader::LoadTrackLookupTable()` (0x4E09F0): `AUDIO\CONFIG\TRAKLKUP.DAT` (0x85F1A0)
 /// into `CMemoryMgr::Malloc(size)` (+0xC); track count `size / 12` (+4).
 #[hook(addr = 0x4E09F0, conv = thiscall, name = "CAEMP3TrackLoader::LoadTrackLookupTable", expect = "51 53 56 6A 00 6A 00 6A 03",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "file loading")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "file loading")]
 pub fn mp3_track_loader_load_track_lookup_table(this: u32) -> bool {
     let h = create_file_a(0x85F1A0, 0x8000_0000, 1, 0, 3, 0, 0);
     if h == 0xFFFF_FFFF {
@@ -669,7 +669,7 @@ pub fn mp3_track_loader_load_track_lookup_table(this: u32) -> bool {
 /// CD-ROM drive (type 5) whose volume label equals the 16 bytes at 0x874B08 gives a new string
 /// with its root (`new[](len + 0x21)`); NULL when none. The drive list is freed.
 #[hook(addr = 0x747300, conv = cdecl, name = "getDvdGamePath", expect = "81 EC 10 01 00 00 53 55",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "OS query")]
+       route = "L3-only", hazards = "heap-writes", note = "OS query")]
 pub fn get_dvd_game_path_port() -> u32 {
     let mut result: u32 = 0;
     set_error_mode(1);
@@ -717,7 +717,7 @@ pub fn get_dvd_game_path_port() -> u32 {
 /// arrays -> +0x87F8 / +0x87FC. The 300 sounds' +0x5C / +0x62 cleared; every channel's sound -1; the
 /// time `CTimer` -> +0x8CB0, +0x8CB4 / +0x8CB8 / +0x8CB5 = 0; the debug print (0x86A41C). AL = 1.
 #[hook(addr = 0x5B9690, conv = thiscall, name = "CAESoundManager::Initialise", expect = "6A FF 68 7B D5 83 00",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
+       route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
 pub fn sound_manager_initialise_port(this: u32) -> bool {
     let n = hw_get_num_available_channels(HW) as u16;
     if n <= 10 {
@@ -768,7 +768,7 @@ pub fn sound_manager_initialise_port(this: u32) -> bool {
 /// (slot 5). The second sound's dword argument has the original's upper ECX bits replaced by 0
 /// (the callee reads 16 bits).
 #[hook(addr = 0x5B9AB0, conv = thiscall, name = "CAEFrontendAudioEntity::Initialise", expect = "53 33 DB 56 8B F1 6A 01",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
 pub fn frontend_audio_entity_initialise(this: u32) {
     w32(this + 0x84, 0);
     w32(this + 0x88, 0);
@@ -797,7 +797,7 @@ pub fn frontend_audio_entity_initialise(this: u32) {
 /// bytes do); `QueryPerformanceFrequency` -> 0xB610F0 (failure: `GetLastError`); the start time
 /// cleared, then `GetCurrentTimeInMS()` -> 0xB610F8.
 #[hook(addr = 0x5B97F0, conv = cdecl, name = "CAEAudioUtility::StaticInitialise", expect = "51 56 57 C7 05 00 11 B6 00 00 00 00 00",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "x87-transcendental", note = "one-time start-up")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "x87-transcendental", note = "one-time start-up")]
 pub fn audio_utility_static_initialise() {
     w32(0xB61100, 0);
     w32(0xB61104, 0xC2C8_0000);
@@ -830,7 +830,7 @@ pub fn audio_utility_static_initialise() {
 /// user-track scanning thread: sa-game's `CreateThread` returns NULL for that entry and the state
 /// stays 1; the game only scans with the "user tracks automatic scan" option on.)
 #[hook(addr = 0x4F4BA0, conv = thiscall, name = "CAEUserRadioTrackManager::ScanUserTracks", expect = "56 8B F1 8B 4E 18 32 C0",
-       unverified = "std4-audio-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn user_radio_scan_user_tracks(this: u32) -> bool {
     match r32(this + 0x18) {
         0 => {
@@ -859,7 +859,7 @@ orig! {
 /// pointer cleared, AL = 0) and released; AL = 1. (Phase B has no wmvcore.dll: `LoadLibraryA`
 /// returns NULL, `GetProcAddress` NULL, so user WMA tracks are unavailable, AL = 0.)
 #[hook(addr = 0x502B80, conv = cdecl, name = "CAEWMADecoder::InitLibrary", expect = "51 A1 D8 BA B6 00",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "none", note = "OS library probe")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "none", note = "OS library probe")]
 pub fn wma_decoder_init_library() -> bool {
     if r32(0xB6BAD8) != 0 {
         return true;
@@ -895,7 +895,7 @@ orig! {
 /// and `MFStartup` (0x819820), AX results; both 0 -> flag set. AL = (result == 0); already
 /// initialised -> AL = 1.
 #[hook(addr = 0x4E7C70, conv = cdecl, name = "CAEMFDecoder::InitLibrary", expect = "A0 70 1D B6 00 84 C0",
-       unverified = "std4-audio-2", route = "L3-only", hazards = "none", note = "OS library probe")]
+       unverified = "std4-audio-2-r", route = "L3-only", hazards = "none", note = "OS library probe")]
 pub fn mf_decoder_init_library() -> bool {
     let mut r: u32 = 0;
     if r8(0xB61D70) == 0 {

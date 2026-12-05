@@ -35,7 +35,7 @@ fn delete(a: GPtr<u8>) {
 /// Stack: the original keeps the idle anim in its own `ped` argument slot; not reproduced.
 #[hook(addr = 0x65EF80, conv = thiscall, name = "CTaskSimpleGoToPointFine::SetBlendedMoveAnim",
        this = "CTaskSimpleGoToPointFine", expect = "83 EC 0C 53 55 56",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the idle anim is kept in the ped argument slot by the original")]
 #[allow(clippy::too_many_lines)]
 pub fn go_to_point_fine_set_blended_move_anim(this: GPtr<u8>, ped: GPtr<u8>) {
@@ -149,7 +149,7 @@ pub fn go_to_point_fine_set_blended_move_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// Stack: the original stores the f32 angle into its own `ped` argument slot; not reproduced.
 #[hook(addr = 0x663540, conv = thiscall, name = "CTaskSimpleGoToPointFine::ProcessPed",
        this = "CTaskSimpleGoToPointFine", expect = "83 EC 0C 56 8B 74 24 14",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the angle is stored into the ped argument slot by the original")]
 pub fn go_to_point_fine_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let p = entity_pos(ped);

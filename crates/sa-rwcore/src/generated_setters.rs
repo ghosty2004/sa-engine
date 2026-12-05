@@ -13,7 +13,7 @@
 use super::*;
 
 /// `(missed by ghidra: data-code-immediate)` (0x5D0260, RW): setter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x5D0260, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 8B 48 18", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5D0260, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 8B 48 18", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_data_code_immediate_5d0260(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x18);
     wr::<u32>(p(v1), 0, 0xBD_0B78);
@@ -23,7 +23,7 @@ pub fn g_missed_by_ghidra_data_code_immediate_5d0260(a0: u32) -> u32 {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x5D03E0, RW): setter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x5D03E0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 8B 48 18", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5D03E0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 8B 48 18", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_data_code_immediate_5d03e0(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x18);
     wr::<u32>(p(v1), 0, 0xBD_0B78);
@@ -40,7 +40,7 @@ pub fn g_ccar_fxrenderer_set_fx_env_map_light_mult_5d5ba0(a0: u32) -> u32 {
 }
 
 /// `FUN_005d8c50` (0x5D8C50, RW): setter, cdecl, `ret`; 30 instruction(s) matched.
-#[hook(addr = 0x5D8C50, conv = cdecl, name = "FUN_005d8c50", expect = "8B 44 24 04 0F BE 08", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5D8C50, conv = cdecl, name = "FUN_005d8c50", expect = "8B 44 24 04 0F BE 08", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_005d8c50_5d8c50(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u8>(p(a0), 0) as i8 as i32 as u32;
     let v2 = g::<u32>(0x85_8C48).read();
@@ -98,7 +98,7 @@ pub fn g_fun_005d8c50_5d8c50(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RenderBuffer::ClearRenderBuffer` (0x707790, RW): setter, thiscall, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x707790, conv = thiscall, name = "RenderBuffer::ClearRenderBuffer", expect = "33 C0 A3 54 B9 C4 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x707790, conv = thiscall, name = "RenderBuffer::ClearRenderBuffer", expect = "33 C0 A3 54 B9 C4 00", route = "L2", hazards = "none")]
 pub fn g_render_buffer_clear_render_buffer_707790(_this: u32) -> u32 {
     g::<u32>(0xC4_B954).write(0);
     g::<u32>(0xC4_B950).write(0);
@@ -114,7 +114,7 @@ pub fn g_cb_anisotplugin_rw_engine_open_749000(a0: u32) -> u32 {
 }
 
 /// `cb_ANISOTPLUGIN_RwEngine_Close` (0x749010, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x749010, conv = cdecl, name = "cb_ANISOTPLUGIN_RwEngine_Close", expect = "A1 74 24 C9 00", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x749010, conv = cdecl, name = "cb_ANISOTPLUGIN_RwEngine_Close", expect = "A1 74 24 C9 00", route = "L2", hazards = "none")]
 pub fn g_cb_anisotplugin_rw_engine_close_749010(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_2474).read();
     g::<u32>(0xC9_2474).write(v1.wrapping_sub(1));
@@ -122,7 +122,7 @@ pub fn g_cb_anisotplugin_rw_engine_close_749010(a0: u32) -> u32 {
 }
 
 /// `RpAtomicSetFreeListCreateParams` (0x749720, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x749720, conv = cdecl, name = "RpAtomicSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x749720, conv = cdecl, name = "RpAtomicSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rp_atomic_set_free_list_create_params_749720(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8D_627C).write(a0);
     g::<u32>(0x8D_6280).write(a1);
@@ -130,7 +130,7 @@ pub fn g_rp_atomic_set_free_list_create_params_749720(a0: u32, a1: u32) -> u32 {
 }
 
 /// `_rpClumpCountObjectsCB` (0x74AE40, RW): setter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x74AE40, conv = cdecl, name = "_rpClumpCountObjectsCB", expect = "8B 44 24 08 8B 08", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x74AE40, conv = cdecl, name = "_rpClumpCountObjectsCB", expect = "8B 44 24 08 8B 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_clump_count_objects_cb_74ae40(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 0);
     wr::<u32>(p(a1), 0, v1.wrapping_add(1));
@@ -138,7 +138,7 @@ pub fn g_rp_clump_count_objects_cb_74ae40(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpTieSetFreeListCreateParams` (0x74FF60, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x74FF60, conv = cdecl, name = "RpTieSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x74FF60, conv = cdecl, name = "RpTieSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rp_tie_set_free_list_create_params_74ff60(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8D_62E8).write(a0);
     g::<u32>(0x8D_62EC).write(a1);
@@ -146,7 +146,7 @@ pub fn g_rp_tie_set_free_list_create_params_74ff60(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RpHAnimHierarchySetFreeListCreateParams` (0x7C45E0, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x7C45E0, conv = cdecl, name = "RpHAnimHierarchySetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x7C45E0, conv = cdecl, name = "RpHAnimHierarchySetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rp_hanim_hierarchy_set_free_list_create_params_7c45e0(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8D_ECD8).write(a0);
     g::<u32>(0x8D_ECDC).write(a1);
@@ -179,7 +179,7 @@ pub fn g_cb_skinplugin_rp_atomic_copy_7c6ac0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `(missed by ghidra: cat7-call)` (0x7CA6C0, RW): setter, cdecl, `ret`; 115 instruction(s) matched.
-#[hook(addr = 0x7CA6C0, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 4C 24 08 8B 44 24 0C", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CA6C0, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 4C 24 08 8B 44 24 0C", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_cat7_call_7ca6c0(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 0);
     let v2 = rd::<u32>(p(a2), 0);
@@ -383,7 +383,7 @@ pub fn g_missed_by_ghidra_cat7_call_7ca6c0(a0: u32, a1: u32, a2: u32) -> u32 {
 }
 
 /// `RpUVAnimAddRef` (0x7CC100, RW): setter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x7CC100, conv = cdecl, name = "RpUVAnimAddRef", expect = "8B 44 24 04 8B 48 14", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CC100, conv = cdecl, name = "RpUVAnimAddRef", expect = "8B 44 24 04 8B 48 14", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_uvanim_add_ref_7cc100(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x14);
     let v2 = rd::<u32>(p(v1), 0x40);
@@ -392,7 +392,7 @@ pub fn g_rp_uvanim_add_ref_7cc100(a0: u32) -> u32 {
 }
 
 /// `RpUVAnimLinearKeyFrameBlend` (0x7CCAC0, RW): setter, cdecl, `ret`; 34 instruction(s) matched.
-#[hook(addr = 0x7CCAC0, conv = cdecl, name = "RpUVAnimLinearKeyFrameBlend", expect = "8B 54 24 0C 8B 44 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CCAC0, conv = cdecl, name = "RpUVAnimLinearKeyFrameBlend", expect = "8B 54 24 0C 8B 44 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_uvanim_linear_key_frame_blend_7ccac0(a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
     let v1 = rd::<u32>(p(a2), 8);
     let v2 = rd::<u32>(p(a1), 8);
@@ -476,7 +476,7 @@ pub fn g_rp_uvanim_linear_key_frame_blend_7ccac0(a0: u32, a1: u32, a2: u32, a3: 
 }
 
 /// `RpUVAnimLinearKeyFrameAdd` (0x7CCBE0, RW): setter, cdecl, `ret`; 34 instruction(s) matched.
-#[hook(addr = 0x7CCBE0, conv = cdecl, name = "RpUVAnimLinearKeyFrameAdd", expect = "8B 4C 24 0C 8B 44 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CCBE0, conv = cdecl, name = "RpUVAnimLinearKeyFrameAdd", expect = "8B 4C 24 0C 8B 44 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rp_uvanim_linear_key_frame_add_7ccbe0(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a2), 8);
     let v2 = rd::<u32>(p(a1), 8);
@@ -554,7 +554,7 @@ pub fn g_rp_uvanim_linear_key_frame_add_7ccbe0(a0: u32, a1: u32, a2: u32) -> u32
 }
 
 /// `FUN_007ccc50` (0x7CCC50, RW): setter, cdecl, `ret`; 15 instruction(s) matched.
-#[hook(addr = 0x7CCC50, conv = cdecl, name = "FUN_007ccc50", expect = "8B 4C 24 08 8B 44 24 04", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7CCC50, conv = cdecl, name = "FUN_007ccc50", expect = "8B 4C 24 08 8B 44 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_007ccc50_7ccc50(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 0);
     wr::<u32>(p(a0), 0, v1);
@@ -572,7 +572,7 @@ pub fn g_fun_007ccc50_7ccc50(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RtAnimAnimationFreeListCreateParams` (0x7CCC80, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x7CCC80, conv = cdecl, name = "RtAnimAnimationFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x7CCC80, conv = cdecl, name = "RtAnimAnimationFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rt_anim_animation_free_list_create_params_7ccc80(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8D_EDEC).write(a0);
     g::<u32>(0x8D_EDF0).write(a1);
@@ -580,7 +580,7 @@ pub fn g_rt_anim_animation_free_list_create_params_7ccc80(a0: u32, a1: u32) -> u
 }
 
 /// `_rwMatrixMultiplyDefault` (0x7F12F0, RW): setter, cdecl, `ret`; 115 instruction(s) matched.
-#[hook(addr = 0x7F12F0, conv = cdecl, name = "_rwMatrixMultiplyDefault", expect = "8B 4C 24 08 8B 44 24 0C", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7F12F0, conv = cdecl, name = "_rwMatrixMultiplyDefault", expect = "8B 4C 24 08 8B 44 24 0C", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_matrix_multiply_default_7f12f0(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 0);
     let v2 = rd::<u32>(p(a2), 0);
@@ -784,7 +784,7 @@ pub fn g_rw_matrix_multiply_default_7f12f0(a0: u32, a1: u32, a2: u32) -> u32 {
 }
 
 /// `RwMatrixSetFreeListCreateParams` (0x7F16A0, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x7F16A0, conv = cdecl, name = "RwMatrixSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x7F16A0, conv = cdecl, name = "RwMatrixSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_matrix_set_free_list_create_params_7f16a0(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8E_2290).write(a0);
     g::<u32>(0x8E_2294).write(a1);
@@ -792,7 +792,7 @@ pub fn g_rw_matrix_set_free_list_create_params_7f16a0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x7FFD90, RW): setter, cdecl, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x7FFD90, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 4C 24 08 8B 44 24 04", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7FFD90, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 4C 24 08 8B 44 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_data_code_immediate_7ffd90(a0: u32, a1: u32) -> u32 {
     let v1 = ((a1 >> 16) & 0xFF);
     wr::<u8>(p(a0), 0, v1 as u8);
@@ -804,7 +804,7 @@ pub fn g_missed_by_ghidra_data_code_immediate_7ffd90(a0: u32, a1: u32) -> u32 {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x7FFDB0, RW): setter, cdecl, `ret`; 10 instruction(s) matched.
-#[hook(addr = 0x7FFDB0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7FFDB0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_data_code_immediate_7ffdb0(a0: u32, a1: u32) -> u32 {
     wr::<u8>(p(a0), 0, (a1 & 0xFF) as u8);
     wr::<u8>(p(a0), 3, 0xFF as u8);
@@ -828,7 +828,7 @@ pub fn g_missed_by_ghidra_data_code_immediate_7ffdd0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x7FFDF0, RW): setter, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x7FFDF0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7FFDF0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_data_code_immediate_7ffdf0(a0: u32, a1: u32) -> u32 {
     let v1 = ((a1 >> 16) & 0xFF);
     wr::<u8>(p(a0), 0, v1 as u8);
@@ -841,7 +841,7 @@ pub fn g_missed_by_ghidra_data_code_immediate_7ffdf0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x7FFE20, RW): setter, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x7FFE20, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x7FFE20, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_data_code_immediate_7ffe20(a0: u32, a1: u32) -> u32 {
     let v1 = ((a1 >> 8) & 0xFF);
     wr::<u8>(p(a0), 1, v1 as u8);
@@ -880,7 +880,7 @@ pub fn g_fun_007ffee0_7ffee0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RwFreeListSetFlags` (0x801C10, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x801C10, conv = cdecl, name = "RwFreeListSetFlags", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x801C10, conv = cdecl, name = "RwFreeListSetFlags", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_free_list_set_flags_801c10(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x18);
     let v2 = (v1 | (a1 & 0xFFFF_FFFE_u32));
@@ -889,7 +889,7 @@ pub fn g_rw_free_list_set_flags_801c10(a0: u32, a1: u32) -> u32 {
 }
 
 /// `_rwTexDictionaryCountTexturesCB` (0x804B60, RW): setter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x804B60, conv = cdecl, name = "_rwTexDictionaryCountTexturesCB", expect = "8B 44 24 08 8B 08", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x804B60, conv = cdecl, name = "_rwTexDictionaryCountTexturesCB", expect = "8B 44 24 08 8B 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_tex_dictionary_count_textures_cb_804b60(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 0);
     wr::<u32>(p(a1), 0, v1.wrapping_add(1));
@@ -897,7 +897,7 @@ pub fn g_rw_tex_dictionary_count_textures_cb_804b60(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RxPacketCreate` (0x805300, RW): setter, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x805300, conv = cdecl, name = "RxPacketCreate", expect = "A1 40 BC C9 00", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x805300, conv = cdecl, name = "RxPacketCreate", expect = "A1 40 BC C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_rx_packet_create_805300(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_BC40).read();
     wr::<u32>(p(v1), 0x10, 2);
@@ -913,7 +913,7 @@ pub fn g_rx_packet_create_805300(a0: u32) -> u32 {
 }
 
 /// `RwPluginRegistrySetFreeListCreateParams` (0x8087B0, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x8087B0, conv = cdecl, name = "RwPluginRegistrySetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "none")]
+#[hook(addr = 0x8087B0, conv = cdecl, name = "RwPluginRegistrySetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_plugin_registry_set_free_list_create_params_8087b0(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8E_26AC).write(a0);
     g::<u32>(0x8E_26B0).write(a1);
@@ -921,7 +921,7 @@ pub fn g_rw_plugin_registry_set_free_list_create_params_8087b0(a0: u32, a1: u32)
 }
 
 /// `RwBBoxInitialize` (0x809020, RW): setter, cdecl, `ret`; 22 instruction(s) matched.
-#[hook(addr = 0x809020, conv = cdecl, name = "RwBBoxInitialize", expect = "8B 4C 24 08 8B 44 24 04", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x809020, conv = cdecl, name = "RwBBoxInitialize", expect = "8B 4C 24 08 8B 44 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_bbox_initialize_809020(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 0);
     wr::<u32>(p(a0), 0xC, v1);
@@ -939,7 +939,7 @@ pub fn g_rw_bbox_initialize_809020(a0: u32, a1: u32) -> u32 {
 }
 
 /// `_rwSListDestroyEndEntries` (0x809400, RW): setter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x809400, conv = cdecl, name = "_rwSListDestroyEndEntries", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x809400, conv = cdecl, name = "_rwSListDestroyEndEntries", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "heap-writes")]
 pub fn g_rw_slist_destroy_end_entries_809400(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 4);
     wr::<u32>(p(a0), 4, v1.wrapping_sub(a1));
@@ -979,7 +979,7 @@ pub fn g_cb_materialeffectsplugin_rp_world_sector_ctor_811b00(a0: u32) -> u32 {
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpWorldSector_Dtor` (0x811B20, RW): setter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x811B20, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpWorldSector_Dtor", expect = "8B 44 24 04 8B 0D 88 AB C9 00", unverified = "gen2-rw-3", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x811B20, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpWorldSector_Dtor", expect = "8B 44 24 04 8B 0D 88 AB C9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_cb_materialeffectsplugin_rp_world_sector_dtor_811b20(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_AB88).read();
     wr::<u32>(p(v1.wrapping_add(a0)), 0, 0);

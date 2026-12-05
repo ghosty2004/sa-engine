@@ -128,7 +128,7 @@ fn focus() -> [f32; 3] {
 /// ([`look_at_rows`]). Both copy the rows to the RW matrix. Every mode: `m_vecGameCamPos` = the camera position,
 /// `CalculateDerivedValues(false, true)`, `RwMatrixUpdate`, `RwFrameUpdateObjects`, `RwFrameOrthoNormalize`.
 #[hook(addr = 0x45D060, conv = cdecl, name = "CReplay::ProcessReplayCamera", expect = "A1 7C F9 B6 00 83 EC 48",
-       unverified = "frontier2-b32", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn process_replay_camera() {
     let frame = camera_frame();
     match g::<u8>(CAMERA_MODE).read() {
@@ -238,7 +238,7 @@ fn advance(buffer: GPtr<u8>, by: u32) {
 ///   vehicle / ped (int16 +2 through the conversion table: removed from the world and deleted, 4), 19 (0x78);
 /// - 11 and unknown types: nothing, the same packet again (the original loops on it forever).
 #[hook(addr = 0x45F380, conv = cdecl, name = "CReplay::PlayBackThisFrameInterpolation", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-b32", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "replay playback, every frame (PlayBackThisFrame / FastForwardToTime)")]
 pub fn play_back_this_frame_interpolation(buffer: GPtr<u8>, interpolation: f32, out_timer: GPtr<u32>) -> u8 {
     bullet_traces_init();
@@ -559,7 +559,7 @@ fn look_around_position() -> [f32; 3] {
 /// ([`look_around_position`]) looking at the focus ([`look_at_rows`]) and updates the RW camera. Always: the scene
 /// camera's near clip plane 0.5; while active the player ped and vehicle are made visible.
 #[hook(addr = 0x45D760, conv = cdecl, name = "CReplay::ProcessLookAroundCam", expect = "A0 E0 FA 97 00",
-       unverified = "frontier2-b32", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn process_look_around_cam() {
     if g::<u8>(ALLOW_LOOK_AROUND).read() != 0 {
         get_pad(0);

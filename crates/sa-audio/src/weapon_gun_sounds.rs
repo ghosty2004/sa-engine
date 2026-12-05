@@ -79,7 +79,7 @@ fn play(this: GPtr<u8>, sfx: u32, pos: [u32; 3], vol: u32, max_dist: u32, speed:
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x503CE0, conv = thiscall, name = "CAEWeaponAudioEntity::PlayGunSounds", this = "CAEWeaponAudioEntity",
        expect = "83 EC 28 53 55 56 57 6A 05 8B F1 E9",
-       unverified = "native-3", route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
+       route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
        recs = "grove-walk",
        note = "push 0x8F comes from the protection chunk 0x405B7E; fyl2x; sounds go to the sound manager")]
 pub fn play_gun_sounds(

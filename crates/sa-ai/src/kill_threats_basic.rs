@@ -34,7 +34,7 @@ orig! {
 /// the ped's anim group blends anim 3 back at 1000 (immediate) or 16. A player's +0xC / +0x10 player-data fields are
 /// cleared and 0x61C9B0 runs. Aborted (+8), true.
 #[hook(addr = 0x6239F0, conv = thiscall, name = "CTaskSimpleFight::MakeAbortable", expect = "55 8B 6C 24 0C 83 FD 01",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fight_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
     if priority != 1 && priority != 2 {
         wr::<u8>(this, 0x26, 1);
@@ -81,7 +81,7 @@ pub fn fight_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event:
 /// column. With no live threat leader the first live threat among members 0..6 stands in for it; that ped (or the
 /// leader) then fills every unpaired slot of a present member.
 #[hook(addr = 0x69C850, conv = cdecl, name = "CTaskAllocatorKillThreatsBasic::ComputeClosestPeds", expect = "81 EC 08 01 00 00 53 55",
-       unverified = "frontier2-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn compute_closest_peds(group: GPtr<u8>, threats: GPtr<u8>, closest: GPtr<u8>) {
     for i in 0..8 {
         wr::<u32>(closest, 4 * i, 0);
@@ -159,7 +159,7 @@ pub fn compute_closest_peds(group: GPtr<u8>, threats: GPtr<u8>, closest: GPtr<u8
 /// gets the sequence `KillPedOnFoot(threat, -1, 0, 0, 0, 1)`, `LookAbout(RandomInt(1000, 2000))`; interesting event
 /// 0x17.
 #[hook(addr = 0x69D170, conv = thiscall, name = "CTaskAllocatorKillThreatsBasic::AllocateTasks", expect = "55 8B EC 83 E4 F8 6A FF",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
 pub fn kill_threats_basic_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
     group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);

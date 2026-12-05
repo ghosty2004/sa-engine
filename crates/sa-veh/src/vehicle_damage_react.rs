@@ -25,7 +25,7 @@ fn look(ped: GPtr<u8>, target: GPtr<u8>, time: i32) {
 /// without one at the causer. Passenger: at the driver when `rand() < 0x3FFF`, else at the causer. Head bone, speed
 /// 0.25, blend 500, priority 3.
 #[hook(addr = 0x6D5490, conv = thiscall, name = "CVehicle::ReactToVehicleDamage", expect = "51 53 56 57 8B F1 E8",
-       unverified = "attr-3", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "rand() at 0x6D549B, 0x6D54DD, 0x6D553E, 0x6D5572")]
 pub fn react_to_vehicle_damage(this: GPtr<u8>, causer: GPtr<u8>) {
     let m = g::<f32>(0x859A90).read();

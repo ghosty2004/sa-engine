@@ -27,7 +27,7 @@ orig! {
 /// the destruction sound unless already reported, static, no speed).
 #[hook(addr = 0x5A1580, conv = thiscall, name = "CObject::ObjectFireDamage", this = "CObject",
        expect = "83 EC 0C 56 8B F1",
-       unverified = "world3-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "breaks objects into the break manager (heap), adds shadows")]
 pub fn object_fire_damage(this: GPtr<u8>, damage: f32, damager: GPtr<u8>) {
     let mi = i32::from(rd::<i16>(this, 0x22));

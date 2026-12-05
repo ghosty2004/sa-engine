@@ -16,7 +16,7 @@ use sa_world::bindings::entity_clean_up_old_reference;
 /// position calculator member (+0x40) gets its vtable 0x859DC4 back; then the `CTaskComplex` part (0x61A3D0). The SEH
 /// frame of the original is not needed (nothing in between throws).
 #[hook(addr = 0x46ad70, conv = thiscall, name = "FUN_0046ad70", expect = "6A FF 68 63 7E 83 00",
-       unverified = "mvpl-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the task (task pool) and the target entity's reference list")]
 pub fn seek_entity_standard_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x859DF8);

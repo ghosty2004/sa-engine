@@ -44,7 +44,7 @@ fn mdestroy(m: GPtr<u8>) {
 /// below 0 (`fcomp`, `test ah, 1`: NaN counts as below) → byte +0x36 = `_ftol(brightness * 0.5)`.
 /// Returns m3, m2, m1 to the pool.
 #[hook(addr = 0x4A3EA0, conv = thiscall, name = "FxEmitter_c::AddParticle_Reversed-matrix", expect = "83 EC 70 53 55",
-       unverified = "mvpc-fx-2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "uses four pooled FX matrices; creates a particle")]
 #[allow(clippy::too_many_arguments)]
 pub fn emitter_add_particle(this: GPtr<u8>, pos: GPtr<u8>, a2: u32, a3: u32, a4: u32, brightness: u32, a6: u32, a7: u32) {
@@ -98,7 +98,7 @@ pub fn emitter_add_particle(this: GPtr<u8>, pos: GPtr<u8>, a2: u32, a3: u32, a4:
 /// identity (flags +0xC `|= 0x20003`) and then overwritten by the 16 dwords of `*mat` (`rep movsd`) before
 /// `RwMatrixUpdate`; everything else as 0x4A3EA0.
 #[hook(addr = 0x4A4050, conv = thiscall, name = "FxEmitter_c::AddParticle_Reversed-", expect = "83 EC 70 53 55",
-       this = "FxEmitter_c", unverified = "frontier2-b1", route = "L2", hazards = "heap-writes",
+       this = "FxEmitter_c", route = "L2", hazards = "heap-writes",
        note = "uses four pooled FX matrices; creates a particle")]
 #[allow(clippy::too_many_arguments)]
 pub fn emitter_add_particle_mat(this: GPtr<u8>, mat: GPtr<u8>, a2: u32, a3: u32, a4: u32, brightness: u32, a6: u32, a7: u32) {
@@ -200,7 +200,7 @@ fn sin_tab(v: X87) -> f32 {
 /// `prim->UpdateParticle(time, p)`, `List_c::AddItem(prim + 0x20, p)`; returns p. The original keeps
 /// several temporaries in its own argument slots (+4, +8, +0x14, +0x1C).
 #[hook(addr = 0x4A2580, conv = thiscall, name = "FxEmitter_c::CreateParticle", expect = "83 EC 34 55 56 8B E9",
-       unverified = "mvpc-fx-2", route = "L2", hazards = "x87-transcendental,stack-residue,heap-writes", recs = "grove-walk",
+       unverified = "mvpc-fx-2-r", route = "L2", hazards = "x87-transcendental,stack-residue,heap-writes", recs = "grove-walk",
        note = "up to 11 rand() calls; fsqrt; scratch in its own argument slots (no footprint recorded)")]
 #[allow(clippy::too_many_arguments)]
 pub fn emitter_create_particle(this: GPtr<u8>, ei: GPtr<u8>, m: GPtr<u8>, vel: GPtr<u8>, time: u32, mult: GPtr<u8>, brightness: u32, local: u32) -> GPtr<u8> {
@@ -329,7 +329,7 @@ pub use crate::bindings::create_particle as create_particle_call;
 /// `FxPrtMult_c` defaults, `CreateParticle(&ei, m1, null, (f32)(i / acc * timeStep), &mult, 1.2,
 /// (sys +0x62 >> 1) & 1)`. Finally `acc -= _ftol(acc)`; the two matrices go back to the pool.
 #[hook(addr = 0x4A41E0, conv = thiscall, name = "FxEmitter_c::CreateParticles", expect = "81 EC 8C 00 00 00",
-       unverified = "mvpc-fx-2", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "creates particles (CreateParticle calls rand); uses pooled FX matrices")]
 pub fn emitter_create_particles(this: GPtr<u8>, curr: u32, step: u32) {
     let mut ei = [0u32; 0x1A];
@@ -495,7 +495,7 @@ use sa_core::field::g as gp;
 /// batch is flushed: `RwIm3DTransform(buf, 3 * tris, ltm, flags)`, when it succeeds
 /// `RwIm3DRenderPrimitive(3)` + `RwIm3DEnd`; counts 0, cursor back to the buffer.
 #[hook(addr = 0x4A1410, conv = cdecl, name = "Fx_c::RenderAddTri_", expect = "A1 6C AE A9 00",
-       unverified = "mvpc-fx-2", route = "L2", hazards = "none", recs = "grove-walk",
+       unverified = "mvpc-fx-2-r", route = "L2", hazards = "none", recs = "grove-walk",
        note = "writes the FX Im3D vertex buffer 0xC4D958 (global)")]
 #[allow(clippy::too_many_arguments)]
 pub fn fx_render_add_tri(

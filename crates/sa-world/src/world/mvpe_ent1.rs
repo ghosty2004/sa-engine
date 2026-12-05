@@ -88,7 +88,7 @@ fn fcopy3(dst: GPtr<u8>, src: GPtr<u8>) {
 ///   first) transformed from object space, `CEscalators::AddOne(p0, p1, p2, p3, byte +0x34 == 0, this)`.
 /// - other types: nothing.
 #[hook(addr = 0x533790, conv = thiscall, name = "CEntity::CreateEffects", expect = "81 EC C0 00 00 00",
-       unverified = "mvpe-ent-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "FPATAN heading for enex angles; srand for timed enexes; creates FX, roadsign atomics, enexes, escalators; the escalator moveDown bool is pushed with ECX's upper bytes left by the last call (0 here)")]
 pub fn entity_create_effects(this: GPtr<u8>) {
     wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFEFF_FFFF);
@@ -328,7 +328,7 @@ fn lt(a: X87, b: X87) -> bool {
 ///    NaN) with +0x140 & 0x4000 → `ReportDoorMovement`; not static, |d| <= [0x858C58] and (+0x140 & 0x4000 or
 ///    |+0x58| <= [0x858C58]): `SetIsStatic(true)`, speeds zeroed, `LockDoor` with +0x140 bits 0x4000 and 0x8000.
 #[hook(addr = 0x5A2130, conv = thiscall, name = "CObject::ProcessControl", expect = "83 EC 40 53 55 56 8B F1",
-       unverified = "mvpe-ent-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "rand at 0x5A2608 (at_site 0x5A260D); _CIpow (0x822130) twice; FPATAN heading of doors")]
 pub fn object_process_control(this: GPtr<u8>) {
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();

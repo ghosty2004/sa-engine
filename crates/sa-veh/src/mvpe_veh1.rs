@@ -32,7 +32,7 @@ use sa_world::physical::attach::ensure_matrix;
 /// 0x20000, `CBike::ProcessRiderAnims(ped, this, &this->m_rideAnimData (+0x98C), this->+0x988,
 /// 0)`.
 #[hook(addr = 0x6CE280, conv = thiscall, name = "CQuadBike::ProcessDrivingAnims", expect = "F7 41 1C 00 00 02 00",
-       this = "CQuadBike", unverified = "mvpe-veh-1", route = "L2", hazards = "none", recs = "driving")]
+       this = "CQuadBike", route = "L2", hazards = "none", recs = "driving")]
 pub fn quad_bike_process_driving_anims(this: Ent, ped: Ent, _b: u32) {
     if ru(this, EFLAGS) & 0x20000 != 0 {
         return;
@@ -108,7 +108,7 @@ fn collision_tail(this: Ent, e: Ent, n: i32, wheels: i32) -> i32 {
 /// Stack: the original stores the entity matrix into its `entity` argument slot (S+4) and the wheel
 /// offset pointer into the `colPoints` slot (S+8) (not reproduced).
 #[hook(addr = 0x6C8AE0, conv = thiscall, name = "CMonsterTruck::ProcessEntityCollision", expect = "83 EC 24 56 8B F1",
-       this = "CMonsterTruck", unverified = "mvpe-veh-1", route = "L2", hazards = "stack-residue", recs = "driving",
+       this = "CMonsterTruck", route = "L2", hazards = "stack-residue", recs = "driving",
        note = "argument slots S+4/S+8 reused as locals (entity matrix, wheel offset pointer); nested hooks, no footprint")]
 pub fn monster_truck_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     if rb(this, TYPE) & 0xF8 != 0x10 {
@@ -162,7 +162,7 @@ pub fn monster_truck_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i3
 /// operator=`) and the ground bookkeeping runs; each leg the same against +0x9E0 with the col point
 /// copied to +0x988. Then the collision records.
 #[hook(addr = 0x6CFFD0, conv = thiscall, name = "CTrailer::ProcessEntityCollision", expect = "81 EC 44 01 00 00 56",
-       this = "CTrailer", unverified = "mvpe-veh-1", route = "L2", hazards = "none", recs = "driving")]
+       this = "CTrailer", route = "L2", hazards = "none", recs = "driving")]
 pub fn trailer_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     if ru(this, 0x9EC) == 0xC47A_0000 {
         return automobile_process_entity_collision(this, e, cps);

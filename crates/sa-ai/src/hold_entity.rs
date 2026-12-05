@@ -57,7 +57,7 @@ fn bone_matrix(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// `CSimpleTransform::UpdateRwMatrix` without a matrix) when it has an RW object, `UpdateRwFrame`, AL = 1.
 /// EAX's upper bytes are left from the FPU status or earlier calls in the original (not reproduced).
 #[hook(addr = 0x6940a0, conv = thiscall, name = "CTaskSimpleHoldEntity::SetPedPosition", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "mvpj-ai-4", route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
        note = "writes the held entity's matrix and RW frame (heap)")]
 pub fn hold_entity_set_ped_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let ty = v_task_type_he(this);

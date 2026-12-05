@@ -70,7 +70,7 @@ fn native_entry_size(e: GPtr<u8>) -> u32 {
 /// (flags 0x1000000); otherwise the native size of the geometry's resource entry (+0x58, not checked
 /// for NULL).
 #[hook(addr = 0x763EB0, conv = cdecl, name = "_rpD3D9NativeDataGeometryStreamGetSize", expect = "8B 4C 24 04 81 EC A4 00 00 00",
-       unverified = "rw5-native-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn native_data_geometry_stream_get_size(geometry: GPtr<u8>) -> u32 {
     if rd::<u32>(geometry, 8) & 0x100_0000 == 0 {
         return 0;
@@ -82,7 +82,7 @@ pub fn native_data_geometry_stream_get_size(geometry: GPtr<u8>) -> u32 {
 /// or when the sector's world (`RpWorldSectorGetWorld`) is not rpWORLDNATIVE (0x1000000); otherwise the
 /// native size of the entry.
 #[hook(addr = 0x7645C0, conv = cdecl, name = "_rpD3D9NativeDataWorldSectorStreamGetSize", expect = "81 EC A4 00 00 00",
-       unverified = "rw5-native-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn native_data_world_sector_stream_get_size(sector: GPtr<u8>) -> u32 {
     if rd::<u32>(sector, 0x34) == 0 {
         return 0;
@@ -105,7 +105,7 @@ pub fn native_data_world_sector_stream_get_size(sector: GPtr<u8>) -> u32 {
 /// are turned back into pointers and the stream is returned. Every failure returns 0 with the meshes
 /// still holding indices (original bug, kept).
 #[hook(addr = 0x7637F0, conv = cdecl, name = "_rpD3D9NativeDataGeometryStreamWrite", expect = "8B 44 24 08 81 EC AC 00 00 00",
-       unverified = "rw5-native-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "stream writes (file effects); rewrites the mesh material pointers in place")]
 pub fn native_data_geometry_stream_write(stream: GPtr<u8>, geometry: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(geometry, 8) & 0x100_0000 == 0 {
@@ -214,7 +214,7 @@ fn write_native_entry(stream: GPtr<u8>, slot: GPtr<u8>, mat_list: GPtr<u8>, lock
 /// `_rpD3D9NativeDataWorldSectorStreamWrite(stream, sector)` (0x763F20): the sector's resource entry
 /// (+0x34) with the world's material list, unless the world is not rpWORLDNATIVE.
 #[hook(addr = 0x763F20, conv = cdecl, name = "_rpD3D9NativeDataWorldSectorStreamWrite", expect = "81 EC B0 00 00 00 53 55",
-       unverified = "frontier2-c30", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "stream writes (file effects); rewrites the mesh material pointers in place")]
 pub fn native_data_world_sector_stream_write(stream: GPtr<u8>, sector: GPtr<u8>) -> GPtr<u8> {
     let world = world_sector_get_world(sector);
@@ -242,7 +242,7 @@ pub fn native_data_world_sector_stream_write(stream: GPtr<u8>, sector: GPtr<u8>)
 /// `useOffsets` = 0 and baseIndex = `offset0 / stride0 + minVertex` (both loops run `numMeshes` times as
 /// do-whiles: 0 wraps). Material indices become pointers; returns the geometry.
 #[hook(addr = 0x763A80, conv = cdecl, name = "_rpD3D9NativeDataGeometryStreamRead", expect = "81 EC CC 00 00 00",
-       unverified = "rw5-native-1", route = "split", hazards = "heap-writes", recs = "grove-walk",
+       route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "stream reads (file effects); creates D3D buffers and a resource entry")]
 pub fn native_data_geometry_stream_read(stream: GPtr<u8>, geometry: GPtr<u8>) -> GPtr<u8> {
     read_native_entry(stream, geometry, geometry.byte_add(0x58), geometry.byte_add(0x20), || rd::<i32>(geometry, 0x18) > 1)
@@ -393,7 +393,7 @@ fn read_native_entry(stream: GPtr<u8>, owner: GPtr<u8>, slot: GPtr<u8>, mat_list
 /// `_rpD3D9NativeDataWorldSectorStreamRead(stream, sector)` (0x7641C0): the sector's resource entry
 /// (+0x34) with managed vertex buffers and the world's material list.
 #[hook(addr = 0x7641C0, conv = cdecl, name = "_rpD3D9NativeDataWorldSectorStreamRead", expect = "81 EC D0 00 00 00 53 55",
-       unverified = "frontier2-c30", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "stream reads (file effects); creates D3D buffers and a resource entry")]
 pub fn native_data_world_sector_stream_read(stream: GPtr<u8>, sector: GPtr<u8>) -> GPtr<u8> {
     let world = world_sector_get_world(sector);
@@ -404,7 +404,7 @@ pub fn native_data_world_sector_stream_read(stream: GPtr<u8>, sector: GPtr<u8>) 
 /// `_rpD3D9NativeDataGeometryStreamRead(stream, geometry)`; the stream when it returned non-NULL,
 /// else NULL.
 #[hook(addr = 0x750E20, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpGeometry_StreamRead", expect = "8B 44 24 0C 56",
-       unverified = "rw5-native-1", route = "split", hazards = "heap-writes", recs = "grove-walk")]
+       route = "split", hazards = "heap-writes", recs = "grove-walk")]
 pub fn native_data_plugin_geometry_stream_read(stream: GPtr<u8>, _len: u32, geometry: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
     if orig_geometry_read(stream, geometry).is_null() { GPtr::NULL } else { stream }
 }
@@ -418,7 +418,7 @@ orig! {
 /// `_rpD3D9NativeDataWorldSectorStreamRead(stream, sector)`; the stream when it returned non-NULL,
 /// else NULL.
 #[hook(addr = 0x750E70, conv = cdecl, name = "cb_NATIVEDATAPLUGIN_RpWorldSector_StreamRead", expect = "8B 44 24 0C 56",
-       unverified = "rw5-native-1", route = "split", hazards = "heap-writes", recs = "grove-walk")]
+       route = "split", hazards = "heap-writes", recs = "grove-walk")]
 pub fn native_data_plugin_world_sector_stream_read(stream: GPtr<u8>, _len: u32, sector: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
     if native_data_world_sector_stream_read(stream, sector).is_null() { GPtr::NULL } else { stream }
 }

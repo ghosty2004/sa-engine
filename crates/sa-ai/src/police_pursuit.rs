@@ -101,7 +101,7 @@ fn too_fast(player: GPtr<u8>, d: f32) -> bool {
 /// vehicle), drops the old reference at +0x14, and when `CWanted::SetPursuitCop` accepts the cop stores and
 /// registers the player there (AL = 1); otherwise +0x14 = null and AL = 0.
 #[hook(addr = 0x68BBD0, conv = thiscall, name = "CTaskComplexPolicePursuit::SetPursuit", expect = "8B 15 98 CD B7 00",
-       unverified = "ai7-7", route = "L2", hazards = "ax-al-return,heap-writes", recs = "police-gang",
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "police-gang",
        note = "x87 distance gates; registers an entity reference")]
 pub fn police_pursuit_set_pursuit(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mut best = x(g::<f32>(K_PURSUIT_RANGE_SQ).read());
@@ -139,7 +139,7 @@ pub fn police_pursuit_set_pursuit(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `CTaskComplexPolicePursuit::ClearPursuit(CCopPed*)` (0x68BD90, `ret 4`; `this` unused): with a player ped,
 /// removes the cop from the player's pursuit list (tail jump to `CWanted::RemovePursuitCop`).
 #[hook(addr = 0x68BD90, conv = thiscall, name = "CTaskComplexPolicePursuit::ClearPursuit", expect = "6A FF E8 79 24 EE FF",
-       unverified = "ai7-7", route = "L2", hazards = "heap-writes", recs = "police-gang")]
+       route = "L2", hazards = "heap-writes", recs = "police-gang")]
 pub fn police_pursuit_clear_pursuit(_this: GPtr<u8>, cop: GPtr<u8>) {
     if !find_player_ped(-1).is_null() {
         wanted_remove_pursuit_cop(find_player_wanted(-1), cop);
@@ -152,7 +152,7 @@ pub fn police_pursuit_clear_pursuit(_this: GPtr<u8>, cop: GPtr<u8>) {
 /// pursuit (bit 0, not bit 1) clears both bits and the pursuit. Always then `RemoveExcessPursuitCops` and returns
 /// `IsInPursuit(cop)` (its whole EAX).
 #[hook(addr = 0x68BDC0, conv = thiscall, name = "CTaskComplexPolicePursuit::PersistPursuit", expect = "53 56 57 6A FF",
-       unverified = "ai7-7", route = "L2", hazards = "heap-writes", recs = "police-gang")]
+       route = "L2", hazards = "heap-writes", recs = "police-gang")]
 pub fn police_pursuit_persist_pursuit(this: GPtr<u8>, cop: GPtr<u8>) -> u32 {
     let wanted = find_player_wanted(-1);
     // `test ah, 0x41; jnp`: health below or equal to 0.0 leaves the pursuit
@@ -200,7 +200,7 @@ pub fn police_pursuit_persist_pursuit(this: GPtr<u8>, cop: GPtr<u8>) -> u32 {
 /// weapon fire type is 1 or 2 or the cop has none; otherwise the shotgun-style fallback: weapon 0x19 if the cop has
 /// it, else 0x16. Level 0, or level 1 with the player in a vehicle (+0x568) or the cop in state 0x31: nothing.
 #[hook(addr = 0x68BAD0, conv = thiscall, name = "CTaskComplexPolicePursuit::SetWeapon", expect = "56 6A FF E8 58 27 EE FF",
-       unverified = "ai7-7", route = "L2", hazards = "heap-writes", recs = "police-gang")]
+       route = "L2", hazards = "heap-writes", recs = "police-gang")]
 pub fn police_pursuit_set_weapon(_this: GPtr<u8>, ped: GPtr<u8>) {
     let level = rd::<i32>(find_player_wanted(-1), 0x2C);
     let fallback = if level > 1 {
@@ -279,7 +279,7 @@ pub fn police_pursuit_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) ->
 /// `CTaskComplexPolicePursuit::CreateFirstSubTask(CPed*)` (0x6908E0, `ret 4`): stores the cop (+0x10); with a
 /// pursuit (`SetPursuit`) the arrest task 0x44D, otherwise clears flag bit 2 (+0xC) and asks for 0x516 (null).
 #[hook(addr = 0x6908E0, conv = thiscall, name = "CTaskComplexPolicePursuit::CreateFirstSubTask", expect = "56 57 8B 7C 24 0C",
-       unverified = "ai7-7", route = "L2", hazards = "heap-writes", recs = "police-gang")]
+       route = "L2", hazards = "heap-writes", recs = "police-gang")]
 pub fn police_pursuit_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     wr::<GPtr<u8>>(this, 0x10, ped);
     if o_set_pursuit(this, ped) != 0 {
@@ -296,7 +296,7 @@ pub fn police_pursuit_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GP
 /// [0x858FE8] (0x38B) or stands. `SetWeapon` runs when the sub-task or the choice is 0x44D. A new task replaces the
 /// sub-task only when it agrees to abort (`MakeAbortable(ped, 1, null)`).
 #[hook(addr = 0x690920, conv = thiscall, name = "CTaskComplexPolicePursuit::ControlSubTask", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "ai7-7", route = "L2", hazards = "heap-writes", recs = "police-gang",
+       route = "L2", hazards = "heap-writes", recs = "police-gang",
        note = "a stack CEventVehicleToSteal (Rust local) is added to the cop's event group")]
 pub fn police_pursuit_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut choice: i32 = 0xC8;

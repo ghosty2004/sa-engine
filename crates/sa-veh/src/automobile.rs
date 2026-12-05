@@ -332,7 +332,7 @@ pub fn quad_get_ride_anim_data(q: GPtr<u8>) -> GPtr<u8> {
 /// exist, LM +0x660 0xF and RM +0x654 0x10 (6 spheres, else 4). `GetColModel` runs before the model test, the col data
 /// pointer is read before it, the sphere is copied before the box (as the bytes do).
 #[hook(addr = 0x6A3060, conv = thiscall, name = "CAutomobile::SetUpWheelColModel", expect = "6A FF 68 E8 7E 84 00",
-       this = "CAutomobile", unverified = "frontier2-6", route = "L2", hazards = "heap-writes",
+       this = "CAutomobile", unverified = "frontier2-6-r", route = "L2", hazards = "heap-writes",
        note = "pistol shot at a car (CWorld::ProcessLineOfSight with car tyres)")]
 pub fn set_up_wheel_col_model(car: Car, wheel_col: GPtr<u8>) -> u8 {
     let mi = model_info(i32::from(rd::<i16>(car, 0x22)));

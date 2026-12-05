@@ -278,7 +278,7 @@ pub mod call {
 /// is output or stored: the port has no observable effect (the message stays a local). The name copy runs
 /// through a protection chunk (`jmp 0x40A405`, which reloads the error argument and jumps back to 0x5D0C46).
 #[hook(addr = 0x5D08C0, conv = cdecl, name = "CGenericGameStorage::ReportError", expect = "8B 44 24 04 81 EC 8C 00 00 00",
-       unverified = "save-core-1", route = "L3-only", hazards = "none",
+       route = "L3-only", hazards = "none",
        note = "error paths only (a corrupt or truncated save); no observable effect")]
 pub fn report_error(_block: i32, _error: i32) {}
 
@@ -336,7 +336,7 @@ pub fn open_file_for_writing() -> u8 {
 /// `CGenericGameStorage::CloseFile()` (0x5D0E30): frees the work buffer, `CFileMgr::CloseFile`; true when
 /// that returned 0.
 #[hook(addr = 0x5D0E30, conv = cdecl, name = "CGenericGameStorage::CloseFile", expect = "A1 E8 6E C1 00",
-       unverified = "save-core-1", route = "split", hazards = "heap-writes", recs = "save-load")]
+       route = "split", hazards = "heap-writes", recs = "save-load")]
 pub fn close_file() -> u8 {
     free_work_buffer();
     u8::from(call::close_file(file_handle()) == 0)
@@ -1257,7 +1257,7 @@ pub fn generate_game_filename(_this: GPtr<u8>, slot: i32, out: GPtr<u8>) {
 /// DefaultPCSaveFileName, (int8)slot + 1)`, `DeleteFileA(path)`; then the file is probed with `OpenFile(path,
 /// "rb")`: still there -> closed, false; gone -> true.
 #[hook(addr = 0x6190D0, conv = thiscall, name = "C_PcSave::DeleteSlot", expect = "0F BE 44 24 04 81 EC 04 01 00 00",
-       unverified = "save-core-1", route = "split", hazards = "none",
+       route = "split", hazards = "none",
        note = "deletes a save file; no corpus recording deletes one")]
 pub fn delete_slot(_this: GPtr<u8>, slot: i32) -> u8 {
     let mut path = [0u8; 0x104];

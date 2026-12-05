@@ -135,7 +135,7 @@ fn push_speed_sq(f: &mut Fpu, v: GPtr<u8>) {
 /// fires it through 0x627CC0 and shakes the camera.
 #[hook(addr = 0x519810, conv = thiscall, name = "CCam::Process_Cam_TwoPlayer_InCarAndShooting", this = "CCam",
        expect = "6A FF 64 A1 00 00 00 00 68 98 C7 83 00",
-       unverified = "frontier2-b34", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "FPATAN headings, FSIN / FCOS of the excess angle, FPTAN of the half FOV")]
 pub fn process_two_player_in_car_and_shooting(this: GPtr<u8>) {
     use sa_core::bindings::{cross_product, get_pad, get_weapon_info, vector_sub};

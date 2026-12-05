@@ -13,7 +13,7 @@ use sa_world::bindings::stand_still_ctor;
 /// `CTaskComplexWalkRoundObject::CreateSubTask(int type, CPed*)` (0x655290, thiscall, `ret 8`, SEH frame): type 0xCB
 /// a `CTaskSimpleStandStill(500, 0, 0, 8.0)` (0x20 bytes), type 0x389 `CreateRouteTask(ped)`, any other type null.
 #[hook(addr = 0x655290, conv = thiscall, name = "FUN_00655290", expect = "64 A1 00 00 00 00 8B 54",
-       unverified = "std13-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn walk_round_object_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
     match ty {
         0xCB => {

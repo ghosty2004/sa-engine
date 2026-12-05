@@ -86,7 +86,7 @@ fn quad_hit(q: u32, s: [f32; 3], e: [f32; 3], zmin: f32, zmax: f32, out: GPtr<u8
 /// both), the crossing point is written to `out`, and it hits when its cells equal the loop's x and y.
 /// The point is written for every tested candidate, so `out` holds the last one on a miss.
 #[hook(addr = 0x6E61B0, conv = cdecl, name = "FUN_006e61b0", expect = "D9 44 24 0C 81 EC 88 00 00 00",
-       unverified = "samp2-water-1", route = "L2", hazards = "none", recs = "weapon-combat",
+       route = "L2", hazards = "none", recs = "weapon-combat",
        note = "gta-reversed's CWaterLevel::TestLineAgainstWater (unreversed); called by FireInstantHit for splashes")]
 #[allow(clippy::too_many_arguments)]
 pub fn test_line_against_water(sx: f32, sy: f32, sz: f32, ex: f32, ey: f32, ez: f32, out: GPtr<u8>) -> u8 {

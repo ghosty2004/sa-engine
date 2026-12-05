@@ -202,7 +202,7 @@ fn set_cruise_speed(t: GPtr<u8>, v: GPtr<u8>) {
 /// `CTaskComplexEnterCarAsDriver::~CTaskComplexEnterCarAsDriver` (0x640330): vtable 0x86EAAC, then (tail jump) the
 /// `CTaskComplexEnterCar` destructor.
 #[hook(addr = 0x640330, conv = thiscall, name = "FUN_00640330", expect = "C7 01 AC EA 86 00 E9",
-       unverified = "std14-ai-1", route = "L2", hazards = "heap-writes", recs = "enter-car")]
+       route = "L2", hazards = "heap-writes", recs = "enter-car")]
 pub fn enter_car_as_driver_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86EAAC);
     enter_car_dtor(this);
@@ -225,7 +225,7 @@ pub fn compute_target_door_opposite_to_flag(this: GPtr<u8>) -> i32 {
 /// target door / position / in-water flag are set by `GetNearestCarDoor` for a submerged, not standing ped and the
 /// seaplanes 0x1CC / 0x21B / 0x1BF / 0x1A1.
 #[hook(addr = 0x643A60, conv = thiscall, name = "CTaskComplexEnterCar::CreateFirstSubTask", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "std14-ai-1", route = "L2", hazards = "heap-writes", recs = "enter-car")]
+       unverified = "std14-ai-1-r", route = "L2", hazards = "heap-writes", recs = "enter-car")]
 pub fn create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0x4C, g::<u32>(TIME_MS).read());
     let v = veh(this);
@@ -287,7 +287,7 @@ pub fn create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// result, with the leader event) when the player wants to. The go-to-door sub-task's position is copied to +0x2C
 /// when it has a target door.
 #[hook(addr = 0x63A890, conv = thiscall, name = "CTaskComplexEnterCar::ControlSubTask", expect = "6A FF 68 D6 13 84 00 64",
-       unverified = "std14-ai-1", route = "L2", hazards = "heap-writes", recs = "enter-car")]
+       route = "L2", hazards = "heap-writes", recs = "enter-car")]
 pub fn control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut res = rd::<GPtr<u8>>(this, 8);
     if ped_is_player(ped) != 0
@@ -342,7 +342,7 @@ pub fn control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// and placement, `CEventCopCarBeingStolen` for a player stealing a law car, `CEventLeaderQuitEnteringCarAsDriver`,
 /// the cruise speed given back), and the one-time `JCK_HLP` help text for a player's slow drag-out.
 #[hook(addr = 0x63E040, conv = thiscall, name = "CTaskComplexEnterCar::CreateSubTask", expect = "6A FF 68 9D 1D 84 00 64",
-       unverified = "std14-ai-1", route = "L2", hazards = "heap-writes", recs = "enter-car")]
+       route = "L2", hazards = "heap-writes", recs = "enter-car")]
 pub fn create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
     let v = veh(this);
     let d = door(this) as u32;
@@ -630,7 +630,7 @@ fn drag_event(this: GPtr<u8>, ped: GPtr<u8>) {
 /// the door is ready, 0x331 → driver, 0x334 → get in or wait until out, 0xD0 → finished (and the first sub-task again
 /// with carry-on), 0x2C0 → finished in a vehicle, else boat / go to door; the rest finished or null as the bytes.
 #[hook(addr = 0x63E990, conv = thiscall, name = "CTaskComplexEnterCar::CreateNextSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "std14-ai-1", route = "L2", hazards = "heap-writes", recs = "enter-car",
+       unverified = "std14-ai-1-r", route = "L2", hazards = "heap-writes", recs = "enter-car",
        note = "0x2C0 (leave car) and the fall-and-get-up order follow the bytes, unlike gta-reversed")]
 pub fn create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let st = || rd::<GPtr<u8>>(this, 8);
@@ -843,7 +843,7 @@ fn get_in_next(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// bikes with status 4 get in (+0x614 |= 8), others pick up (0x324) or get in. Then, unless a bus, every passenger and
 /// the driver get a delayed chat record ("TaskEnterCar" store 0xC15448) with `rand()` delays.
 #[hook(addr = 0x63F970, conv = thiscall, name = "CTaskComplexEnterCar::CreateNextSubTask_AfterSimpleCarAlign", expect = "6A FF 68 A5 1E 84 00 64",
-       unverified = "std14-ai-1", route = "L2", hazards = "heap-writes", recs = "enter-car",
+       route = "L2", hazards = "heap-writes", recs = "enter-car",
        note = "rand() at 0x640182 / 0x6401AC / 0x640249 / 0x640273")]
 pub fn create_next_sub_task_after_simple_car_align(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let (res, chat) = after_align(this, ped);

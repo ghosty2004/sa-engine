@@ -248,7 +248,7 @@ pub fn channel_get_current_playback_position(this: u32) -> u32 {
 /// `CAEAudioChannel::Lost()` (0x4D7A10): `Restore` until it no longer reports
 /// `DSERR_BUFFERLOST` (sleeping 10 ms after each lost result). AL = 1.
 #[hook(addr = 0x4D7A10, conv = thiscall, name = "CAEAudioChannel::Lost", expect = "56 57 8B 3D C4 80 85 00",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn channel_lost(this: u32) -> bool {
     loop {
         if buf_restore(r32(this + 8)) as u32 == 0x8878_0096 {
@@ -589,7 +589,7 @@ pub fn static_channel_synch_playback(this: u32) {
 /// `CAEStaticChannel::Stop()` (0x4F0FB0): a playing buffer fades out (type -1, stop) or stops; the
 /// buffer and the 3D buffer are released (`g_numSoundChannelsUsed - 1`); +0x38 = 0.
 #[hook(addr = 0x4F0FB0, conv = thiscall, name = "CAEStaticChannel::Stop", expect = "53 56 8B F1 8B 46 08 33 DB",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn static_channel_stop(this: u32) {
     let b = r32(this + 8);
     if b != 0 && r8(this + 0x5C) & 1 != 0
@@ -853,7 +853,7 @@ pub fn streaming_get_active_track_id(this: u32) -> u32 {
 
 /// `CAEStreamingChannel::IsSoundPlaying()` (0x4F2040): starting, ending, stopping or playing.
 #[hook(addr = 0x4F2040, conv = thiscall, name = "CAEStreamingChannel::IsSoundPlaying", expect = "8B 81 74 00 06 00 83 F8 FD",
-       unverified = "std4-audio-1", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn streaming_is_sound_playing(this: u32) -> bool {
     matches!(r32(this + 0x60074) as i32, -3 | -4 | -5 | -1)
 }
@@ -948,7 +948,7 @@ pub fn streaming_set_next_stream(this: u32, d: u32) -> u32 {
 /// `CAEStreamingChannel::SetReady()` (0x4F1FF0): a stopping stream's fade is cancelled and the
 /// buffer stopped (state -6); a stopped one with a decoder becomes ready (-2).
 #[hook(addr = 0x4F1FF0, conv = thiscall, name = "CAEStreamingChannel::SetReady", expect = "56 8B F1 83 BE 74 00 06 00 FB",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn streaming_set_ready(this: u32) {
     if r32(this + 0x60074) == 0xFFFF_FFFB {
         sf_cancel_fade(SMOOTH_FADE, r32(this + 8));
@@ -1113,7 +1113,7 @@ pub fn streaming_stop_virtual(this: u32) {
 /// `CAEStreamingChannel::Stop(bool)` (0x4F1A90, `ret 4`): fade out (or stop); with the argument,
 /// state -5 and stop counter 0.
 #[hook(addr = 0x4F1A90, conv = thiscall, name = "CAEStreamingChannel::Stop-class", expect = "56 6A 01 8B F1 8B 46 08 6A 23",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn streaming_stop_class(this: u32, set: u32) {
     if !sf_request_fade(SMOOTH_FADE, r32(this + 8), 0xC2C8_0000, 0x23, 1) {
         buf_stop(r32(this + 8));
@@ -1126,7 +1126,7 @@ pub fn streaming_stop_class(this: u32, set: u32) {
 
 /// `CAEStreamingChannel::Pause()` (0x4F2170): a playing buffer fades out (or stops); state -7.
 #[hook(addr = 0x4F2170, conv = thiscall, name = "CAEStreamingChannel::Pause", expect = "56 8B F1 8B 46 08 85 C0 74 37",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn streaming_pause(this: u32) {
     if r32(this + 8) == 0 || ac_is_buffer_playing(this) == 0 {
         return;
@@ -1176,7 +1176,7 @@ pub fn streaming_set_frequency_scaling_factor(this: u32, factor: u32) {
 /// 0x8CBA7C (`GetObjectInPath` + `SetAllParameters`); a playing buffer is stopped around it and
 /// restarted looping. AL = 1.
 #[hook(addr = 0x4F1AE0, conv = thiscall, name = "CAEStreamingChannel::AddFX", expect = "83 EC 50 53 56 8B F1 8A 46 65",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn streaming_add_fx(this: u32) -> bool {
     if r8(this + 0x65) != 0 {
         return true;
@@ -1208,7 +1208,7 @@ pub fn streaming_add_fx(this: u32) -> bool {
 /// `CAEStreamingChannel::RemoveFX()` (0x4F1C20): a playing buffer is stopped, `SetFX(0)`, restarted
 /// looping; +0x65 = 0.
 #[hook(addr = 0x4F1C20, conv = thiscall, name = "CAEStreamingChannel::RemoveFX", expect = "53 56 8B F1 8A 46 5C 32 DB",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn streaming_remove_fx(this: u32) {
     let playing = r8(this + 0x5C) & 1 != 0;
     if playing {
@@ -1362,7 +1362,7 @@ fn slot(this: u32, i: u32) -> u32 {
 /// (`SmoothFadeProc`, id at +4); failure -1: +0x808 = 0, AL = 0. Normal priority, +0x814 = 0,
 /// +0x808 = 1. AL = 1.
 #[hook(addr = 0x4EEEC0, conv = thiscall, name = "CAESmoothFadeThread::Initialise", expect = "53 56 8B F1 8D 46 08",
-       unverified = "std4-audio-1", route = "L3-only", hazards = "none", note = "creates a thread")]
+       unverified = "std4-audio-1-r", route = "L3-only", hazards = "none", note = "creates a thread")]
 pub fn smooth_fade_initialise(this: u32) -> bool {
     for i in 0..0x40 {
         w32(slot(this, i) + 0x18, 0);
@@ -1382,7 +1382,7 @@ pub fn smooth_fade_initialise(this: u32) -> bool {
 
 /// `CAESmoothFadeThread::InitialiseRequestSlots()` (0x4EE9F0): the 64 slots freed.
 #[hook(addr = 0x4EE9F0, conv = thiscall, name = "CAESmoothFadeThread::InitialiseRequestSlots", expect = "8D 41 08 B9 40 00 00 00",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn smooth_fade_initialise_request_slots(this: u32) {
     for i in 0..0x40 {
         w32(slot(this, i) + 0x18, 0);
@@ -1392,7 +1392,7 @@ pub fn smooth_fade_initialise_request_slots(this: u32) {
 
 /// `CAESmoothFadeThread::Start()` (0x4EEA10): +0x809 (running) = 1, `ResumeThread`.
 #[hook(addr = 0x4EEA10, conv = thiscall, name = "CAESmoothFadeThread::Start", expect = "8B 01 50 C6 81 09 08 00 00 01",
-       unverified = "std4-audio-1", route = "L3-only", hazards = "none", note = "starts a thread")]
+       unverified = "std4-audio-1-r", route = "L3-only", hazards = "none", note = "starts a thread")]
 pub fn smooth_fade_start(this: u32) {
     let h = r32(this);
     w8(this + 0x809, 1);
@@ -1405,7 +1405,7 @@ pub fn smooth_fade_start(this: u32) {
 /// `CAESmoothFadeThread::SmoothFadeProc(this)` (0x4EEE90): `Service(); Sleep(1)` while running.
 /// The thread entry (stdcall, `ret 4`); phase B runs it on a host thread.
 #[hook(addr = 0x4EEE90, conv = stdcall, name = "CAESmoothFadeThread::SmoothFadeProc", expect = "56 8B 74 24 08 8A 86 09 08 00 00",
-       unverified = "std4-audio-1", route = "L3-only", hazards = "none", note = "thread entry")]
+       route = "L3-only", hazards = "none", note = "thread entry")]
 pub fn smooth_fade_proc(this: u32) -> u32 {
     while smooth_fade_step(this) {
         sleep(1);
@@ -1433,7 +1433,7 @@ pub fn smooth_fade_step(this: u32) -> bool {
 /// start = current = the buffer's volume (`GetVolume * 0.01`), target, difference, stop flag,
 /// duration (`time`; -2 = 0x1C ms software / 0x14 hardware, -1 = 0x1E / 0x14), start time, state 1.
 #[hook(addr = 0x4EEAA0, conv = thiscall, name = "CAESmoothFadeThread::RequestFade", expect = "83 EC 10 53 55 56 57 8B F9",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn smooth_fade_request_fade(this: u32, buf: u32, vol: u32, time: u32, stop: u32) -> bool {
     if r8(this + 0x808) == 0 || r8(this + 0x814) != 0 {
         return false;
@@ -1538,7 +1538,7 @@ pub fn smooth_fade_set_buffer_volume(this: u32, buf: u32, vol: u32) {
 /// `CAESmoothFadeThread::CancelFade(buffer)` (0x4EEA50, `ret 4`): every fading slot of the buffer
 /// is cancelled (state 2).
 #[hook(addr = 0x4EEA50, conv = thiscall, name = "CAESmoothFadeThread::CancelFade", expect = "8A 81 14 08 00 00 84 C0 75 22",
-       unverified = "std4-audio-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn smooth_fade_cancel_fade(this: u32, buf: u32) {
     if r8(this + 0x814) != 0 {
         return;
@@ -1558,7 +1558,7 @@ pub fn smooth_fade_cancel_fade(this: u32, buf: u32) {
 /// `start + 20 * log10(1 + (10^(diff / 20) - 1) * elapsed / duration)` (current volume +0x10).
 /// Cancelled slots drop their reference and are freed.
 #[hook(addr = 0x4EED10, conv = thiscall, name = "CAESmoothFadeThread::Service", expect = "83 EC 14 53 55 56 57 8B F9",
-       unverified = "std4-audio-1", route = "L3-only", hazards = "x87-transcendental", note = "runs on the fade thread")]
+       unverified = "std4-audio-1-r", route = "L3-only", hazards = "x87-transcendental", note = "runs on the fade thread")]
 pub fn smooth_fade_service(this: u32) {
     w32(this + 0x810, current_time_ms() as u32);
     for i in 0..0x40 {
@@ -1625,7 +1625,7 @@ pub fn smooth_fade_service(this: u32) {
 /// normal priority, the critical section (+0x38), the channel (+8), a new `CAEMP3TrackLoader`
 /// (+0xC, initialised). AL = +0x10.
 #[hook(addr = 0x4F1680, conv = thiscall, name = "CAEStreamThread::Initialise", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "std4-audio-1", route = "L3-only", hazards = "heap-writes", note = "creates a thread")]
+       route = "L3-only", hazards = "heap-writes", note = "creates a thread")]
 pub fn stream_thread_initialise(this: u32, ch: u32) -> bool {
     w8(this + 0x10, 1);
     w8(this + 0x11, 0);
@@ -1650,7 +1650,7 @@ pub fn stream_thread_initialise(this: u32, ch: u32) -> bool {
 
 /// `CAEStreamThread::Start()` (0x4F11F0): +0x11 (running) = 1, `ResumeThread`.
 #[hook(addr = 0x4F11F0, conv = thiscall, name = "CAEStreamThread::Start", expect = "8B 01 50 C6 41 11 01",
-       unverified = "std4-audio-1", route = "L3-only", hazards = "none", note = "starts a thread")]
+       unverified = "std4-audio-1-r", route = "L3-only", hazards = "none", note = "starts a thread")]
 pub fn stream_thread_start(this: u32) {
     let h = r32(this);
     w8(this + 0x11, 1);
@@ -1665,7 +1665,7 @@ pub fn stream_thread_start(this: u32) {
 /// channel's `Service()`, sleeping up to 5 ms; on losing the focus a playing channel is paused
 /// (and remembered). `Sleep(100)` each pass. Returns 0. Phase B runs it on a host thread.
 #[hook(addr = 0x4F15C0, conv = stdcall, name = "CAEStreamThread::MainLoop", expect = "51 53 57 8B 7C 24 10",
-       unverified = "std4-audio-1", route = "L3-only", hazards = "none", note = "thread entry")]
+       route = "L3-only", hazards = "none", note = "thread entry")]
 pub fn stream_thread_main_loop(this: u32) -> u32 {
     let mut st = StreamLoopState::default();
     while stream_thread_step(this, &mut st) {
@@ -1756,7 +1756,7 @@ fn stream_thread_load_decoder(this: u32, user: bool, track: u32) -> u32 {
 /// or preparing marked (+0x15 = 1). Then the track state is cached, or while preparing the requested
 /// (or next) id is reported as playing and active.
 #[hook(addr = 0x4F1290, conv = thiscall, name = "CAEStreamThread::Service", expect = "64 A1 00 00 00 00 6A FF 68 06 C1 83 00",
-       unverified = "std4-audio-1", route = "L3-only", hazards = "heap-writes", note = "runs on the stream thread")]
+       unverified = "std4-audio-1-r", route = "L3-only", hazards = "heap-writes", note = "runs on the stream thread")]
 pub fn stream_thread_service(this: u32) {
     sc_update_play_time(r32(this + 8));
     if r8(this + 0x16) != 0 {

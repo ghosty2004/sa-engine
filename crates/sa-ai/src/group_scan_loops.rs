@@ -47,7 +47,7 @@ orig! {
 /// and the group's +4 byte set, true as soon as a set member of slots 0..6 is not in a vehicle (+0x46C bit 8),
 /// is in another vehicle (+0x58C), or runs active task 0x2C0; false otherwise.
 #[hook(addr = 0x4B0EF0, conv = thiscall, name = "CEventLeaderEnteredCarAsDriver::AffectsPedGroup", expect = "53 8B D9 8B 43 14",
-       unverified = "ai8-5", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn leader_entered_car_as_driver_affects_ped_group(this: GPtr<u8>, group: GPtr<u8>) -> u8 {
     if rd::<u32>(this, 0x14) == 0 || rd::<u8>(group, 4) == 0 {
         return 0;
@@ -71,7 +71,7 @@ pub fn leader_entered_car_as_driver_affects_ped_group(this: GPtr<u8>, group: GPt
 /// `CPedList::FillUpHoles` (0x699E20): compacts the 30 entries (+4) in order over the null ones (the count +0
 /// is left alone) and zeroes the rest. EAX: 0 after zeroing, else the end of the entries (+0x7C).
 #[hook(addr = 0x699E20, conv = thiscall, name = "CPedList::FillUpHoles", expect = "53 56 57 33 D2 8D 41 04",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ped_list_fill_up_holes(this: GPtr<u8>) -> u32 {
     let mut n = 0isize;
     for i in 0..30isize {
@@ -94,7 +94,7 @@ pub fn ped_list_fill_up_holes(this: GPtr<u8>) -> u32 {
 /// ped, task at +0xC) the ped's entry, else the first free one (the ped stored and referenced), gets the task (the
 /// old one deleted); the result is the task. With neither, the task is deleted and the result is null.
 #[hook(addr = 0x635720, conv = cdecl, name = "CScriptedBrainTaskStore::SetTask", expect = "8B 4C 24 04 56 83 C8 FF",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn scripted_brain_task_store_set_task(ped: u32, task: u32) -> u32 {
     let mut free = -1i32;
     for i in 0..0x30usize {
@@ -132,7 +132,7 @@ fn replace_task(slot: usize, task: u32) -> u32 {
 /// with a null result) gets the clones of the 8 tasks (+0x10; null slots stay null), the repeat flag (+0x30) and
 /// the current index (+0xC).
 #[hook(addr = 0x5F6710, conv = thiscall, name = "CTaskComplexSequence::Clone", expect = "6A FF 68 DB DE 83 00",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn sequence_clone(this: GPtr<u8>) -> GPtr<u8> {
     let mem = task_new_o(0x40);
     let c = if mem.is_null() { GPtr::NULL } else { sequence_ctor(mem) };
@@ -150,7 +150,7 @@ pub fn sequence_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// group index (+0xC, >= 0) the group's (0xC09928 + 0x2D4 * index) living leader, else its first living member of
 /// slots 0..6, else null; without one the target ped (+0x10) when alive, else null.
 #[hook(addr = 0x622CC0, conv = thiscall, name = "CTaskComplexSeekCoverUntilTargetDead::GetTargetPed", expect = "53 55 8B D9 8B 4B 0C",
-       unverified = "ai8-5", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn seek_cover_until_target_dead_get_target_ped(this: GPtr<u8>) -> GPtr<u8> {
     let idx = rd::<i32>(this, 0xC);
     if idx < 0 {
@@ -178,7 +178,7 @@ pub fn seek_cover_until_target_dead_get_target_ped(this: GPtr<u8>) -> GPtr<u8> {
 /// (intelligence +0xE0) the first bus (+0x429 bit 1) moving slower than 0.005 (`k * k > |v|^2`) with a free seat
 /// (+0x484 < +0x488 - 1) becomes the bus (+8) and AL = 1; else AL = 0.
 #[hook(addr = 0x632AA0, conv = thiscall, name = "CTaskSimpleWaitForBus::ProcessPed", expect = "8B 44 24 04 55 56 57",
-       unverified = "ai8-5", route = "L2", hazards = "ax-al-return,heap-writes")]
+       route = "L2", hazards = "ax-al-return,heap-writes")]
 pub fn wait_for_bus_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let list = rd::<GPtr<u8>>(ped, 0x47C).byte_add(0xE0);
     for i in 0..16isize {
@@ -204,7 +204,7 @@ pub fn wait_for_bus_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// is empty (task id +0 is -1, the 4 probability bytes +0x18 and the 2 flag bytes +0x30 all 0) takes the task, the
 /// probabilities through `_ftol` (low bytes) and the flags as `!= 0` bytes.
 #[hook(addr = 0x600600, conv = thiscall, name = "CDecision::Add", expect = "53 56 57 8B F9 33 F6",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn decision_add(this: GPtr<u8>, task: u32, probs: GPtr<u8>, flags: GPtr<u8>) {
     for i in 0..6isize {
         if rd::<i32>(this, 4 * i) != -1 {
@@ -226,7 +226,7 @@ pub fn decision_add(this: GPtr<u8>, task: u32, probs: GPtr<u8>, flags: GPtr<u8>)
 /// `CTaskSimpleIKManager::Clone` (0x639350): a new manager (0x1C bytes: `CTaskSimple`, vtable 0x86E358, the 4
 /// slots +8 and the byte +0x18 zeroed; the original goes on with a null result) gets the clones of the 4 IK tasks.
 #[hook(addr = 0x639350, conv = thiscall, name = "CTaskSimpleIKManager::Clone", expect = "6A FF 68 AB 12 84 00",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ik_manager_clone(this: GPtr<u8>) -> GPtr<u8> {
     let mem = task_new_o(0x1C);
     let c = if mem.is_null() {
@@ -281,7 +281,7 @@ fn brain_task_of(ped: u32) -> u32 {
 /// becomes current (+0x18) and the result is its clone; without one +0x18 = null and the result is the
 /// stand-still fallback (vtable 0x85A278, 2000 ms).
 #[hook(addr = 0x635A90, conv = thiscall, name = "CTaskComplexUseScriptedBrain::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_scripted_brain_create_first_sub_task(this: GPtr<u8>, ped: u32) -> u32 {
     let t = brain_task_of(ped);
     if t != 0 {
@@ -296,7 +296,7 @@ pub fn use_scripted_brain_create_first_sub_task(this: GPtr<u8>, ped: u32) -> u32
 /// cleared from the store; after the fallback stand-still (sub-task type 0x709) the result is null; otherwise the
 /// ped's stored task becomes current and is cloned, or the fallback is created.
 #[hook(addr = 0x6359C0, conv = thiscall, name = "CTaskComplexUseScriptedBrain::CreateNextSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_scripted_brain_create_next_sub_task(this: GPtr<u8>, ped: u32) -> u32 {
     let cur = rd::<u32>(this, 0x18);
     if cur != 0 {
@@ -319,7 +319,7 @@ pub fn use_scripted_brain_create_next_sub_task(this: GPtr<u8>, ped: u32) -> u32 
 /// from [0x86C84C]. The original writes every follower it measures to `*outPed` (when given), not only the
 /// nearest one. Without a leader the start value.
 #[hook(addr = 0x5FB0A0, conv = thiscall, name = "CPedGroup::FindDistanceToNearestMember", expect = "D9 05 4C C8 86 00",
-       unverified = "ai8-5", route = "L2", hazards = "x87-transcendental,heap-writes")]
+       route = "L2", hazards = "x87-transcendental,heap-writes")]
 pub fn ped_group_find_distance_to_nearest_member(this: GPtr<u8>, out: GPtr<u8>) -> X87 {
     let mut best = x(g::<f32>(0x86C84C).read());
     let leader = rd::<GPtr<u8>>(this, 0x28);
@@ -355,7 +355,7 @@ pub fn ped_group_find_distance_to_nearest_member(this: GPtr<u8>, out: GPtr<u8>) 
 /// each positive `CEvent::GetSoundLevel` (through an f32 slot) is folded in as `CalcSoundLevelIncrement(sum,
 /// level) + level` (sum kept as an f32). Returns the sum.
 #[hook(addr = 0x4AB900, conv = thiscall, name = "CEventGlobalGroup::GetSoundLevel", expect = "51 53 55 8B E9",
-       unverified = "ai8-5", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn event_global_group_get_sound_level(this: GPtr<u8>, ent: u32, pos: u32) -> X87 {
     let mut sum = 0.0f32;
     let mut i = 0i32;
@@ -377,7 +377,7 @@ pub fn event_global_group_get_sound_level(this: GPtr<u8>, ent: u32, pos: u32) ->
 /// objects +0, flags +4, size +8; 0x7C4 bytes each), walked from the last slot down, with the smallest squared
 /// distance (`dz^2 + dx^2 + dy^2`, kept as an f32, strictly below the best, from FLT_MAX); null for an empty pool.
 #[hook(addr = 0x5F3590, conv = cdecl, name = "CPedGeometryAnalyser::GetNearestPed", expect = "83 EC 08 57 8B 3D 90 44 B7 00",
-       unverified = "ai8-5", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn geom_get_nearest_ped(pos: GPtr<u8>) -> u32 {
     let pool = g::<GPtr<u8>>(0xB74490).read();
     let mut best = f32::from_bits(0x7F7F_FFFF);
@@ -413,7 +413,7 @@ pub fn geom_get_nearest_ped(pos: GPtr<u8>) -> u32 {
 /// +0x60 + type) than the best so far is taken, an equal or lower one only when `rand() & 0xFFFF < 0x80`
 /// (`rand` is called only then); the choice is stored in +0x154 (byte) and returned (null for none).
 #[hook(addr = 0x6028A0, conv = thiscall, name = "CInterestingEvents::GetInterestingEvent", expect = "83 EC 08 53 56 8B F1",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interesting_events_get_interesting_event(this: GPtr<u8>) -> u32 {
     let now = g::<u32>(0xB7CB84).read();
     let live = |e: GPtr<u8>| {
@@ -463,7 +463,7 @@ fn car_door_urgent_abort(this: GPtr<u8>, ped: u32, compute: fn(GPtr<u8>, GPtr<u8
 /// `CTaskSimpleCarCloseDoorFromInside::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x64AF50, `ret 0xC`;
 /// AL): an urgent abort (priority 2) runs the door-anim abort; AL = 0 in every case.
 #[hook(addr = 0x64AF50, conv = thiscall, name = "CTaskSimpleCarCloseDoorFromInside::MakeAbortable", expect = "51 83 7C 24 0C 02",
-       unverified = "ai8-5", route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals")]
+       route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals")]
 pub fn close_door_inside_make_abortable(this: GPtr<u8>, ped: u32, prio: i32, _ev: u32) -> u8 {
     if prio == 2 {
         car_door_urgent_abort(this, ped, close_door_inside_compute_anim_id);
@@ -474,7 +474,7 @@ pub fn close_door_inside_make_abortable(this: GPtr<u8>, ped: u32, prio: i32, _ev
 /// `CTaskSimpleCarCloseDoorFromOutside::MakeAbortable` (0x64B020, `ret 0xC`; AL): the door-anim abort and AL = 1
 /// for priority 2, else AL = 0.
 #[hook(addr = 0x64B020, conv = thiscall, name = "CTaskSimpleCarCloseDoorFromOutside::MakeAbortable", expect = "51 83 7C 24 0C 02",
-       unverified = "ai8-5", route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals")]
+       route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals")]
 pub fn close_door_outside_make_abortable(this: GPtr<u8>, ped: u32, prio: i32, _ev: u32) -> u8 {
     if prio != 2 {
         return 0;
@@ -486,7 +486,7 @@ pub fn close_door_outside_make_abortable(this: GPtr<u8>, ped: u32, prio: i32, _e
 /// `CTaskSimpleCarSlowDragPedOut::MakeAbortable` (0x64BFB0, `ret 0xC`; AL): as the close-door-from-outside one
 /// with `ComputeAnimID_Wrapper`.
 #[hook(addr = 0x64BFB0, conv = thiscall, name = "CTaskSimpleCarSlowDragPedOut::MakeAbortable", expect = "51 83 7C 24 0C 02",
-       unverified = "ai8-5", route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals")]
+       route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals")]
 pub fn slow_drag_ped_out_make_abortable(this: GPtr<u8>, ped: u32, prio: i32, _ev: u32) -> u8 {
     if prio != 2 {
         return 0;
@@ -498,7 +498,7 @@ pub fn slow_drag_ped_out_make_abortable(this: GPtr<u8>, ped: u32, prio: i32, _ev
 /// `CTaskSimpleCarSlowBeDraggedOut::MakeAbortable` (0x64C080, `ret 0xC`; AL): as the close-door-from-outside one
 /// with its own `ComputeAnimID`.
 #[hook(addr = 0x64C080, conv = thiscall, name = "CTaskSimpleCarSlowBeDraggedOut::MakeAbortable", expect = "51 83 7C 24 0C 02",
-       unverified = "ai8-5", route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals")]
+       route = "L2", hazards = "ax-al-return,heap-writes,uninit-locals")]
 pub fn slow_be_dragged_out_make_abortable(this: GPtr<u8>, ped: u32, prio: i32, _ev: u32) -> u8 {
     if prio != 2 {
         return 0;
@@ -510,7 +510,7 @@ pub fn slow_be_dragged_out_make_abortable(this: GPtr<u8>, ped: u32, prio: i32, _
 /// `CTaskAllocator::IsFinished(CPedGroup*)` (0x69C3C0, `ret 4`, ECX unused; AL): true when none of the 8 entries
 /// (+0x10, 0x14 bytes each) is set.
 #[hook(addr = 0x69C3C0, conv = thiscall, name = "CTaskAllocator::IsFinished", expect = "8B 4C 24 04 33 C0",
-       unverified = "ai8-5", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn task_allocator_is_finished(_this: u32, group: GPtr<u8>) -> u8 {
     for i in 0..8isize {
         if rd::<u32>(group, 0x10 + 0x14 * i) != 0 {
@@ -524,7 +524,7 @@ pub fn task_allocator_is_finished(_this: u32, group: GPtr<u8>) -> u8 {
 /// (0x65EEB0, `ret 0x18`): the `CTaskSimpleGoTo` base with move state 4, the target (passed by value: its stack
 /// copy, here a Rust local) and the radius; vtable 0x86F964; +0x20 = the move ratio.
 #[hook(addr = 0x65EEB0, conv = thiscall, name = "CTaskSimpleGoToPointFine::Constructor", expect = "8B 44 24 14 56 8B F1",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn go_to_point_fine_ctor(this: GPtr<u8>, ratio: u32, tx: u32, ty: u32, tz: u32, radius: u32, _e: u32) -> GPtr<u8> {
     let mut v = [tx, ty, tz];
     simple_go_to_ctor(this, 4, GPtr::from_raw(v.as_mut_ptr()).cast(), radius);
@@ -536,7 +536,7 @@ pub fn go_to_point_fine_ctor(this: GPtr<u8>, ratio: u32, tx: u32, ty: u32, tz: u
 /// `CTask::IsTaskPtr(const CTask*)` (0x61A4B0, cdecl; AL): whether the pointer is a used slot of the task pool
 /// ([0xB744A8]: objects +0, flags +4, size +8; 0x80 bytes each), walked from the last slot down.
 #[hook(addr = 0x61A4B0, conv = cdecl, name = "CTask::IsTaskPtr", expect = "53 56 8B 35 A8 44 B7 00",
-       unverified = "ai8-5", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn task_is_task_ptr(task: u32) -> u8 {
     let pool = g::<GPtr<u8>>(0xB744A8).read();
     let mut i = rd::<i32>(pool, 8);
@@ -569,7 +569,7 @@ fn brain_store_empty(e: usize) {
 
 /// `CScriptedBrainTaskStore::Clear(CTask*)` (0x6357F0, cdecl): the entry holding the task is emptied.
 #[hook(addr = 0x6357F0, conv = cdecl, name = "CScriptedBrainTaskStore::Clear-task", expect = "8B 54 24 04 33 C9 B8 FC 88 C1 00",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn scripted_brain_task_store_clear_task(task: u32) {
     for i in 0..0x30usize {
         if g::<u32>(0xC188FC + i * 0x10).read() == task {
@@ -581,7 +581,7 @@ pub fn scripted_brain_task_store_clear_task(task: u32) {
 
 /// `CScriptedBrainTaskStore::Clear(CPed*)` (0x635850, cdecl): the ped's entry is emptied.
 #[hook(addr = 0x635850, conv = cdecl, name = "CScriptedBrainTaskStore::Clear-ped", expect = "8B 54 24 04 33 C9 B8 F0 88 C1 00",
-       unverified = "ai8-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn scripted_brain_task_store_clear_ped(ped: u32) {
     for i in 0..0x30usize {
         if g::<u32>(0xC188F0 + i * 0x10).read() == ped {

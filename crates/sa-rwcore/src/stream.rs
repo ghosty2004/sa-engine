@@ -668,7 +668,7 @@ pub fn string_stream_find_and_read(string: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
 /// `RwStreamWriteReal(stream, data, size)` (0x7ED3D0): the floats written through a 256-byte local copy, at most
 /// 256 bytes per `RwStreamWrite`. Returns `stream`, or NULL when a write fails.
 #[hook(addr = 0x7ED3D0, conv = cdecl, name = "RwStreamWriteReal", expect = "81 EC 00 01 00 00 53 55",
-       unverified = "frontier2-c28", route = "split", hazards = "none", note = "stream write (file effects)")]
+       route = "split", hazards = "none", note = "stream write (file effects)")]
 pub fn rw_stream_write_real(s: GPtr<u8>, data: GPtr<u8>, size: u32) -> GPtr<u8> {
     let mut buf = [0u8; 0x100];
     let (mut src, mut left) = (data, size);

@@ -51,7 +51,7 @@ fn wall_point(dir: i32, tx: i32, ty: i32) -> (f32, f32) {
 /// tile along the wall, then the tile centre: + 0.5 on both axes), height 0.5, rotation `rot * 90`.
 #[hook(addr = 0x593F10, conv = thiscall, name = "Interior_c::Bedroom_AddTableItem", this = "Interior_c",
        expect = "51 DB 44 24 14",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn bedroom_add_table_item(this: GPtr<u8>, group: i32, sub: i32, dir: i32, tx: i32, ty: i32, rot: i32) -> GPtr<u8> {
     let (fx, fy) = wall_point(dir, tx, ty);
@@ -64,7 +64,7 @@ pub fn bedroom_add_table_item(this: GPtr<u8>, group: i32, sub: i32, dir: i32, tx
 /// 2/8) at the tile point like `Bedroom_AddTableItem`, rotated `(dir & 3) * 90`.
 #[hook(addr = 0x597430, conv = thiscall, name = "Interior_c::Lounge_AddHifi", this = "Interior_c",
        expect = "51 DB 44 24 0C",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn lounge_add_hifi(this: GPtr<u8>, dir: i32, tx: i32, ty: i32, _a3: i32) -> GPtr<u8> {
     let (fx, fy) = wall_point(dir, tx, ty);
     let f = get_furniture(GPtr::from_addr(0xBA_B380), 2, 8, -1, wealth(this));
@@ -78,7 +78,7 @@ pub fn lounge_add_hifi(this: GPtr<u8>, dir: i32, tx: i32, ty: i32, _a3: i32) -> 
 /// (W - 2, pos + 0.5); any other dir adds nothing.
 #[hook(addr = 0x5974E0, conv = thiscall, name = "Interior_c::Lounge_AddChairInfo", this = "Interior_c",
        expect = "8B 54 24 04 8D 42 FE",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn lounge_add_chair_info(this: GPtr<u8>, dir: i32, pos: i32, entity: i32) {
     let d = (dir - 2) & 3;
     let along = || xi(pos).fadd_m(F_0_5).to_f32();
@@ -106,7 +106,7 @@ pub fn lounge_add_chair_info(this: GPtr<u8>, dir: i32, pos: i32, entity: i32) {
 /// (`ftol(W * 0.5 - w * 0.5)`, likewise y).
 #[hook(addr = 0x5970B0, conv = thiscall, name = "Interior_c::FurnishKitchen", this = "Interior_c",
        expect = "83 EC 0C 53 55 56 57",
-       unverified = "world6-3", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "the table's size outputs are uninitialised stack words (unused)")]
 pub fn furnish_kitchen(this: GPtr<u8>) {
     let info = || rd::<GPtr<u8>>(this, 0x14);
@@ -151,7 +151,7 @@ pub(crate) fn place_centred(this: GPtr<u8>, f: GPtr<u8>) {
 /// and returns the object, else null.
 #[hook(addr = 0x593340, conv = thiscall, name = "Interior_c::PlaceFurnitureInCorner", this = "Interior_c",
        expect = "83 EC 08 8B 54 24 14",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x5933C0")]
 #[allow(clippy::too_many_arguments)]
 pub fn place_furniture_in_corner(this: GPtr<u8>, group: i32, sub: i32, id: i32, height: u32, mode: i32, corner: i32,
@@ -213,7 +213,7 @@ pub fn place_furniture_in_corner(this: GPtr<u8>, group: i32, sub: i32, id: i32, 
 /// y = 1..= D - 2, each step the returned width), then edge fillers along the same walls.
 #[hook(addr = 0x599770, conv = thiscall, name = "Interior_c::Office_FurnishEdges", this = "Interior_c",
        expect = "53 55 56 8B F1",
-       unverified = "world6-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn office_furnish_edges(this: GPtr<u8>) {
     let info = || rd::<GPtr<u8>>(this, 0x14);
     let w3 = i32::from(rd::<u8>(info(), 2)) - 3;

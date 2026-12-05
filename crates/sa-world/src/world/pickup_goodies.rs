@@ -52,7 +52,7 @@ fn player_info(idx: i32, off: usize) -> usize {
 /// fragment that only loads `fs:[0]`); `xor` at 0x4016E3 reads the jmp's rel32 (keycells reader).
 #[hook(addr = 0x4564F0, conv = cdecl, name = "CPickups::GivePlayerGoodiesWithPickUpMI",
        expect = "90 E9 19 BA FA FF",
-       unverified = "world4-1", route = "L2", hazards = "entry-protection-read,heap-writes",
+       route = "L2", hazards = "entry-protection-read,heap-writes",
        recs = "grove-walk",
        note = "the jetpack branch builds a CEventScriptCommand on the Rust stack and adds it to the ped's event group (copied there); writes the player ped's health/armour and player data")]
 pub fn give_player_goodies_with_pick_up_mi(model: u16, player: i32) -> u8 {

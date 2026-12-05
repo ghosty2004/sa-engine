@@ -399,7 +399,7 @@ pub fn can_ik_reach_this_target(this: GPtr<u8>, tx: f32, ty: f32, tz: f32, w: GP
 /// `CPlayerPed::ResetSprintEnergy` (0x60A530, entry `push esi; nop; jmp 0x406B3E`). The no-CD protection reads
 /// this entry as data (`sbb ebx, [0x60A533]` at 0x4037BC): redirected through sa-hook's key cells (INF-20).
 #[hook(addr = 0x60A530, conv = thiscall, name = "CPlayerPed::ResetSprintEnergy", expect = "56 90 E9 07 C6 DF FF",
-       this = "CPlayerPed", unverified = "intro2-1", route = "split", hazards = "none", recs = "intro",
+       this = "CPlayerPed", route = "split", hazards = "none", recs = "intro",
        note = "reached by the intro's LOAD_CUTSCENE (CCutsceneMgr::LoadCutsceneData_preload)")]
 pub fn reset_sprint_energy(this: GPtr<u8>) {
     let d = pdata(this);

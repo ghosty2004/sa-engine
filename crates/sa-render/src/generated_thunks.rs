@@ -22,20 +22,20 @@ orig! {
 }
 
 /// `ProcObjectMan_c::GetEntityFromPool` (0x5A3120, RENDER): thunk, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x5A3120, conv = thiscall, name = "ProcObjectMan_c::GetEntityFromPool", expect = "81 C1 08 4C 00 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x5A3120, conv = thiscall, name = "ProcObjectMan_c::GetEntityFromPool", expect = "81 C1 08 4C 00 00", route = "L2", hazards = "none")]
 pub fn g_proc_object_man_c_get_entity_from_pool_5a3120(this: u32) -> u32 {
     let v1 = c_4a8e70_t0(this.wrapping_add(0x4C08));
     v1
 }
 
 /// `ProcObjectMan_c::ReturnEntityToPool` (0x5A3130, RENDER): thunk, thiscall, `ret 4`; 2 instruction(s) matched.
-#[hook(addr = 0x5A3130, conv = thiscall, name = "ProcObjectMan_c::ReturnEntityToPool", expect = "81 C1 08 4C 00 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x5A3130, conv = thiscall, name = "ProcObjectMan_c::ReturnEntityToPool", expect = "81 C1 08 4C 00 00", route = "L2", hazards = "none")]
 pub fn g_proc_object_man_c_return_entity_to_pool_5a3130(this: u32, a0: u32) {
     let _v1 = c_4a8df0_t1(this.wrapping_add(0x4C08), a0);
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x856BC0, RENDER): thunk, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856BC0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 E8 03 C8 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x856BC0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "B9 E8 03 C8 00", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_856bc0() {
     let _v1 = c_59acd0_t0(0xC8_03E8);
 }

@@ -228,7 +228,7 @@ pub fn convert_bone_tag_2_bone_name(tag: i32) -> u32 {
 /// (0xBC3F08) becomes the camera's cutscene finish time (unsigned, x87) * 0.001 and the camera finishes it; the player
 /// ped gets flag 0x80 in +0x1C and `MakePlayerSafe(false, 10000)`.
 #[hook(addr = 0x5B04D0, conv = cdecl, name = "CCutsceneMgr::FinishCutscene", expect = "51 A0 06 40 BC 00",
-       unverified = "mvpb-anim-1", route = "L2", hazards = "heap-writes")]
+       unverified = "mvpb-anim-1-r", route = "L2", hazards = "heap-writes")]
 pub fn cutscene_mgr_finish_cutscene() {
     let cam: GPtr<u8> = GPtr::from_addr(0xB6F028);
     if g::<u8>(0xBC4006).read() != 0 {
@@ -305,7 +305,7 @@ pub fn cutscene_mgr_hide_requested_objects() {
 /// is appended to `ms_pCutsceneObjects` (0xBC3F18, count 0xBC3FE4) and returned, inside the streaming-memory
 /// bracket.
 #[hook(addr = 0x5B02A0, conv = cdecl, name = "CCutsceneMgr::CreateCutsceneObject", expect = "64 A1 00 00 00 00",
-       unverified = "mvpb-anim-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn cutscene_mgr_create_cutscene_object(id: i32) -> GPtr<u8> {
     im_gonna_use_streaming_memory();
     let mis: GPtr<u8> = GPtr::from_addr(0xA9B0C8);

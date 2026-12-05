@@ -174,7 +174,7 @@ orig! {
 /// `GeometryListStreamRead1` (0x72E140; list in EBX, stream on the stack, caller pops; returns the
 /// list or NULL in EAX): reads the count and the first half (`n / 2`, truncating) of the geometries.
 #[hook(addr = 0x72E140, conv = reg("args = stack ebx"), name = "(missed by ghidra: cat7-call)", expect = "83 EC 0C 55 8B 6C 24 14",
-       unverified = "regconv-stream-1", route = "L2", hazards = "heap-writes", recs = "boot",
+       route = "L2", hazards = "heap-writes", recs = "boot",
        note = "register convention stack + EBX (HARNESS-5; was an unhooked plain function)")]
 pub fn geometry_list_stream_read1(stream: GPtr<u8>, list: GPtr<PtrList>) -> GPtr<PtrList> {
     NUMBER_GEOMETRYS.set(0);
@@ -219,7 +219,7 @@ pub fn geometry_list_stream_read1(stream: GPtr<u8>, list: GPtr<PtrList>) -> GPtr
 /// `GeometryListStreamRead2` (0x72E220; stream in EBX, list in EDI; returns the list or NULL in EAX):
 /// the geometries from `numberGeometrys` (read once) to `numGeoms` (re-read).
 #[hook(addr = 0x72E220, conv = reg("args = ebx edi"), name = "FUN_0072e220", expect = "51 8B 47 04 56",
-       unverified = "regconv-stream-1", route = "L2", hazards = "heap-writes", recs = "boot",
+       route = "L2", hazards = "heap-writes", recs = "boot",
        note = "register convention EBX/EDI (HARNESS-5; was an unhooked plain function)")]
 pub fn geometry_list_stream_read2(stream: GPtr<u8>, list: GPtr<PtrList>) -> GPtr<PtrList> {
     let mut ver = 0u32;
@@ -306,7 +306,7 @@ fn geometry_list_deinitialise(list: GPtr<PtrList>) -> GPtr<PtrList> {
 /// (0xC87B00) deinitialised (0x72E360, ESI = list), `_rwFrameListDeinitialize(0xC87AF4)`, then the frame count
 /// (0xC87AF8) = 0.
 #[hook(addr = 0x72E700, conv = cdecl, name = "RpClumpGtaCancelStream", expect = "56 BE 00 7B C8 00",
-       unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_clump_gta_cancel_stream() {
     geometry_list_deinitialise(GEOM_LIST.ptr());
     rw_frame_list_deinitialize(GPtr::<PtrList>::cast::<u8>(FRAME_LIST.ptr()));

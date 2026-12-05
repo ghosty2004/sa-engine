@@ -23,7 +23,7 @@ orig! {
 /// z, entity, corners)`), then `ComputeClosestSurfacePoint(ped position, corners, out)`; returns its EAX.
 #[hook(addr = 0x5F3B70, conv = cdecl, name = "CPedGeometryAnalyser::ComputeClosestSurfacePoint-ped",
        expect = "8B 4C 24 04 8B 41 14",
-       unverified = "native-26", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn compute_closest_surface_point_ped(ped: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) -> u32 {
     let m = rd::<GPtr<u8>>(ped, 0x14);
     let p = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
@@ -39,7 +39,7 @@ pub fn compute_closest_surface_point_ped(ped: GPtr<u8>, e: GPtr<u8>, out: GPtr<u
 /// null.
 #[hook(addr = 0x65C680, conv = thiscall, name = "CTaskComplexSmartFleeEntity::CreateNextSubTask",
        expect = "56 8B F1 8B 46 0C",
-       unverified = "native-26", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn smart_flee_entity_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     let has_target = rd::<u32>(this, 0xC) != 0;
     task_get_type(rd::<GPtr<u8>>(this, 8));
@@ -58,7 +58,7 @@ pub fn smart_flee_entity_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) ->
 /// then `ComputeClosestSurfacePoint(pos, corners, out)`; returns its EAX.
 #[hook(addr = 0x5F36F0, conv = cdecl, name = "CPedGeometryAnalyser::ComputeClosestSurfacePoint-pos",
        expect = "8B 4C 24 08 83 EC 30",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn compute_closest_surface_point_pos(pos: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) -> u32 {
     let mut corners = [0f32; 12];
     let cp: GPtr<u8> = GPtr::from_raw(corners.as_mut_ptr()).cast();

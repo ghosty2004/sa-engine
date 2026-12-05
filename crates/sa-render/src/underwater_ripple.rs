@@ -74,7 +74,7 @@ fn emit(i: u32, wave: X87, y: X87, h: i32, w: i32, xoff: f32, xoff2: i32, colour
 /// `wave = sin(time * speed + y * freq)` **without** the `xoffset` factor (original). Renders the strip
 /// when more than 2 vertices, then restores the states.
 #[hook(addr = 0x7039C0, conv = cdecl, name = "CPostEffects::UnderWaterRipple", expect = "83 EC 14 8B 44 24 18",
-       unverified = "samp2-water-1", route = "L3-only", hazards = "x87-transcendental",
+       unverified = "samp2-water-1-r", route = "L3-only", hazards = "x87-transcendental",
        recs = "swim", note = "renders; fsin")]
 #[allow(clippy::too_many_arguments)]
 pub fn underwater_ripple(colour: u32, xoff: f32, yoff: f32, _strength: f32, speed: f32, freq: f32) {

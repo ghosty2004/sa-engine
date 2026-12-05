@@ -169,7 +169,7 @@ fn maybe_arm(this: GPtr<u8>, ped: GPtr<u8>, player: GPtr<u8>, player_first: bool
 /// `CTaskComplexKillPedOnFoot::~CTaskComplexKillPedOnFoot()` (0x620EF0, catalogue `FUN_00620ef0`, SEH frame): vtable
 /// 0x86D894, `CleanUpOldReference` of the target (+0x10) when set, `CTaskComplex::~CTaskComplex()`.
 #[hook(addr = 0x620EF0, conv = thiscall, name = "FUN_00620ef0", expect = "6A FF 68 68 F6 83 00",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       unverified = "carjack-1-r", route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn kill_ped_on_foot_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86D894);
     let t = target(this);
@@ -191,7 +191,7 @@ pub fn kill_ped_on_foot_dtor(this: GPtr<u8>) {
 /// leader is player 0, then `CTaskComplexSignalAtPed(target, GetRandomNumberInRange(0, 1500), true)`; 0x516 → ped
 /// +0x474 loses 0x400000, NULL; others NULL.
 #[hook(addr = 0x625E70, conv = thiscall, name = "CTaskComplexKillPedOnFoot::CreateSubTask", expect = "90 E9 82 42 DE FF",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 #[allow(clippy::too_many_lines)]
 pub fn kill_ped_on_foot_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
     let alloc = |size: u32, ctor: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {
@@ -287,7 +287,7 @@ pub fn kill_ped_on_foot_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) 
 /// new type other than 0xC8 replaces an urgently aborted sub-task through `CreateSubTask`; otherwise the gang taunt
 /// `FUN_0065e9a0(ped, target)` runs and the sub-task stays.
 #[hook(addr = 0x626260, conv = thiscall, name = "CTaskComplexKillPedOnFoot::ControlSubTask", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes,x87-transcendental", recs = "carjack")]
+       route = "L2", hazards = "heap-writes,x87-transcendental", recs = "carjack")]
 #[allow(clippy::too_many_lines, clippy::cognitive_complexity)]
 pub fn kill_ped_on_foot_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x40_0000);
@@ -529,7 +529,7 @@ pub fn kill_ped_on_foot_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<
 /// a vehicle → 0x2CF; else a gang/cop ped near a player target arms itself (see `maybe_arm`; the distance is the
 /// float `|target - ped|`, z² + y² + x² in x87 order) and 0x3E9 / 0x3EA by weapon.
 #[hook(addr = 0x62B150, conv = thiscall, name = "CTaskComplexKillPedOnFoot::CreateNextSubTask", expect = "83 EC 0C 53 56 8B F1",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes,x87-transcendental", recs = "carjack")]
+       route = "L2", hazards = "heap-writes,x87-transcendental", recs = "carjack")]
 pub fn kill_ped_on_foot_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if target(this).is_null() {
         return create(this, 0x516, ped);
@@ -581,7 +581,7 @@ pub fn kill_ped_on_foot_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> G
 /// (flag 4 := room) → 0x3EB; else 0x3EB when the target has +0x46C bit 0x20000000, 0x2BF otherwise. A target on foot:
 /// 0x3E9 / 0x3EA by the ped's weapon. Every created sub-task is followed by `ped->DropEntityThatThisPedIsHolding(true)`.
 #[hook(addr = 0x62B490, conv = thiscall, name = "CTaskComplexKillPedOnFoot::CreateFirstSubTask", expect = "83 EC 08 53 56 8B F1",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes,x87-transcendental", recs = "carjack")]
+       route = "L2", hazards = "heap-writes,x87-transcendental", recs = "carjack")]
 pub fn kill_ped_on_foot_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let fl = (rd::<u8>(this, 0xC) & 0xFD) | 4;
     wr::<u8>(this, 0xC, fl);
@@ -644,7 +644,7 @@ pub fn kill_ped_on_foot_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> 
 /// `FUN_0065e9a0(CPed* ped, CPed* target)` (0x65E9A0, cdecl): with both peds, a gang ped (type 7..0x10) facing another
 /// gang ped or player 0 says, by the target's type, 0x11 (7), 0x12 (9) or 0x13 (0xE) (`Say(id, 0, 1.0, 0, 0, 0)`).
 #[hook(addr = 0x65E9A0, conv = cdecl, name = "FUN_0065e9a0", expect = "57 8B 7C 24 08 85 FF",
-       unverified = "carjack-1", route = "L2", hazards = "none", recs = "carjack")]
+       route = "L2", hazards = "none", recs = "carjack")]
 pub fn kill_ped_on_foot_taunt(ped: GPtr<u8>, target: GPtr<u8>) {
     if ped.is_null() || target.is_null() {
         return;

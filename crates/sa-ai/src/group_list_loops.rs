@@ -35,7 +35,7 @@ orig! {
 /// `CPedScriptedTaskRecord::GetStatus(const CPed*)` (0x608750, cdecl): 1 when any of the 128 records (0xC0B1F4,
 /// 0x14 bytes each) has the ped at +0, else 0 (zero-extended to EAX).
 #[hook(addr = 0x608750, conv = cdecl, name = "CPedScriptedTaskRecord::GetStatus-", expect = "8B 4C 24 04 32 D2",
-       unverified = "ai8-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn scripted_task_record_get_status(ped: u32) -> u32 {
     let mut a = 0xC0B1F4usize;
     while a < 0xC0BBF4 {
@@ -50,7 +50,7 @@ pub fn scripted_task_record_get_status(ped: u32) -> u32 {
 /// `CScriptedBrainTaskStore::GetTask(const CPed*)` (0x6357C0, cdecl): the task (+0xC) of the first of the 48
 /// entries (0xC188F0, 0x10 bytes each) whose ped (+0) is the ped, else null.
 #[hook(addr = 0x6357C0, conv = cdecl, name = "CScriptedBrainTaskStore::GetTask", expect = "56 8B 74 24 08 33 C0",
-       unverified = "ai8-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn scripted_brain_task_store_get_task(ped: u32) -> u32 {
     for i in 0..0x30usize {
         if g::<u32>(0xC188F0 + i * 0x10).read() == ped {
@@ -63,7 +63,7 @@ pub fn scripted_brain_task_store_get_task(ped: u32) -> u32 {
 /// `CPedGroupMembership::Flush`-like walk at 0x5FB990 (catalogued as the class name): removes every member
 /// (members at +4, 8 slots) that is set, by index.
 #[hook(addr = 0x5FB990, conv = thiscall, name = "CPedGroupMembership", expect = "53 56 8B D9 57 33 F6",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn membership_remove_all_members(this: GPtr<u8>) {
     for i in 0..8 {
         if rd::<u32>(this, 4 + 4 * i as isize) != 0 {
@@ -75,7 +75,7 @@ pub fn membership_remove_all_members(this: GPtr<u8>) {
 /// `CPedGroupMembership::From(const CPedGroupMembership&)` (0x5F7FE0, `ret 4`): `AddMember(other.members[i], i)`
 /// for the 8 slots, then copies the group pointer (+0) and +0x24. EAX = the last `AddMember` result.
 #[hook(addr = 0x5F7FE0, conv = thiscall, name = "CPedGroupMembership::From", expect = "53 55 8B 6C 24 0C",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn membership_from(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
     let mut r = 0;
     for i in 0..8 {
@@ -89,7 +89,7 @@ pub fn membership_from(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
 /// `CPedGroupMembership::RemoveNFollowers(int32 n)` (0x5FB1D0, `ret 4`): walks the 7 follower slots and removes
 /// set members whose +0x484 byte is not 2 while `n > 0` (signed), counting `n` down.
 #[hook(addr = 0x5FB1D0, conv = thiscall, name = "CPedGroupMembership::RemoveNFollowers", expect = "53 55 8B 6C 24 0C 56",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn membership_remove_n_followers(this: GPtr<u8>, n: i32) {
     let mut n = n;
     for i in 0..7 {
@@ -104,7 +104,7 @@ pub fn membership_remove_n_followers(this: GPtr<u8>, n: i32) {
 /// `CPedGroupMembership::RemoveAllFollowers(bool keepMissionPeds)` (0x5FB190, `ret 4`): removes every set member
 /// of slots 0..6 (not the leader slot 7), except, with the flag, those whose +0x484 byte is 2.
 #[hook(addr = 0x5FB190, conv = thiscall, name = "CPedGroupMembership::RemoveAllFollowers", expect = "53 8A 5C 24 08 55",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn membership_remove_all_followers(this: GPtr<u8>, keep: u8) {
     for i in 0..8 {
         let m = rd::<GPtr<u8>>(this, 4 + 4 * i as isize);
@@ -119,7 +119,7 @@ pub fn membership_remove_all_followers(this: GPtr<u8>, keep: u8) {
 /// (0..6) is removed and added back as the leader (slot 7). EAX: the leader when there is one, 7 without
 /// followers, else the `AddMember` result.
 #[hook(addr = 0x5FB240, conv = thiscall, name = "CPedGroupMembership::AppointNewLeader", expect = "56 8B F1 8B 46 20",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn membership_appoint_new_leader(this: GPtr<u8>) -> u32 {
     let leader = rd::<u32>(this, 0x20);
     if leader != 0 {
@@ -138,7 +138,7 @@ pub fn membership_appoint_new_leader(this: GPtr<u8>) -> u32 {
 /// `CPedList::RemovePedsThatDontListenToPlayer` (0x69A420): for the list's count (+0) entries (+4), a ped with
 /// flag 0x20 of +0x474 is cleared and the count decremented; then `FillUpHoles` (tail call, its EAX).
 #[hook(addr = 0x69A420, conv = thiscall, name = "CPedList::RemovePedsThatDontListenToPlayer", expect = "8B 11 85 D2 7E 24",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ped_list_remove_peds_that_dont_listen_to_player(this: GPtr<u8>) -> u32 {
     let n = rd::<i32>(this, 0);
     for i in 0..n.max(0) as isize {
@@ -155,7 +155,7 @@ pub fn ped_list_remove_peds_that_dont_listen_to_player(this: GPtr<u8>) -> u32 {
 /// ped without a task 1000 whose target (+0x10) has the ped type (+0x598) is cleared and the count decremented;
 /// then `FillUpHoles`.
 #[hook(addr = 0x69A450, conv = thiscall, name = "CPedList::RemovePedsAttackingPedType", expect = "57 8B F9 8B 07 85 C0",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ped_list_remove_peds_attacking_ped_type(this: GPtr<u8>, ty: u32) -> u32 {
     let n = rd::<i32>(this, 0);
     for i in 0..n.max(0) as isize {
@@ -178,7 +178,7 @@ pub fn ped_list_remove_peds_attacking_ped_type(this: GPtr<u8>, ty: u32) -> u32 {
 /// weapons at +0x5A0, 0x1C each) is not melee is appended to this list when it has fewer than 30, and always
 /// cleared from `from` with its count decremented; then `from.FillUpHoles()`.
 #[hook(addr = 0x69A4C0, conv = thiscall, name = "CPedList::ExtractPedsWithGuns", expect = "53 55 57 8B 7C 24 10",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ped_list_extract_peds_with_guns(this: GPtr<u8>, from: GPtr<u8>) -> u32 {
     let mut i = 0i32;
     while i < rd::<i32>(from, 0) {
@@ -203,7 +203,7 @@ pub fn ped_list_extract_peds_with_guns(this: GPtr<u8>, from: GPtr<u8>) -> u32 {
 /// members of slots 0..6 (`GetMember` called twice per member, as the original does) and the rest of its 30
 /// entries is zeroed. EAX: 0 after the fill, the count when the list is full.
 #[hook(addr = 0x699DD0, conv = thiscall, name = "CPedList::BuildListFromGroup_NoLeader", expect = "53 8B 5C 24 08 56",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ped_list_build_list_from_group_no_leader(this: GPtr<u8>, m: GPtr<u8>) -> u32 {
     wr::<u32>(this, 0, 0);
     for i in 0..7 {
@@ -228,7 +228,7 @@ pub fn ped_list_build_list_from_group_no_leader(this: GPtr<u8>, m: GPtr<u8>) -> 
 /// (count [0xC1A4D8], peds 0xC1A4DC) the first that is the ped with an assigned slot (0xC1A2C0, >= 0) writes the
 /// slot's target (0xC1A45C) to `*out` and returns the slot; else returns the count (0 when it is not positive).
 #[hook(addr = 0x699F50, conv = cdecl, name = "CFormation::ReturnTargetPedForPed", expect = "8B 0D D8 A4 C1 00",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn formation_return_target_ped_for_ped(ped: u32, out: GPtr<u8>) -> u32 {
     let n = g::<i32>(0xC1A4D8).read();
     if n <= 0 {
@@ -251,7 +251,7 @@ pub fn formation_return_target_ped_for_ped(ped: u32, out: GPtr<u8>) -> u32 {
 /// entries the first that is the ped with an assigned slot (>= 0) copies the slot's destination (0xC1A31C, 12
 /// bytes each) to `*out` and returns AL = 1 (EAX's upper bytes are those of the copied y); else AL = 0 (EAX = 0).
 #[hook(addr = 0x699FA0, conv = cdecl, name = "CFormation::ReturnDestinationForPed", expect = "8B 4C 24 04 33 C0",
-       unverified = "ai8-4", route = "L2", hazards = "ax-al-return,heap-writes")]
+       route = "L2", hazards = "ax-al-return,heap-writes")]
 pub fn formation_return_destination_for_ped(ped: u32, out: GPtr<u8>) -> u8 {
     for i in 0..0x18usize {
         if g::<u32>(0xC1A4DC + i * 4).read() == ped && g::<i32>(0xC1A2C0 + i * 4).read() >= 0 {
@@ -270,7 +270,7 @@ pub fn formation_return_destination_for_ped(ped: u32, out: GPtr<u8>) -> u8 {
 /// already holding the ped returns its index; the first empty slot takes the ped and registers the reference
 /// (tail call, its EAX); with both taken by others EAX = 2.
 #[hook(addr = 0x698EB0, conv = thiscall, name = "CCoverPoint::ReserveCoverPointForPed", expect = "56 57 8B F9 8B 4C 24 0C",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn cover_point_reserve_cover_point_for_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     for i in 0..2u32 {
         let slot = this.byte_add(0x14 + 4 * i as isize);
@@ -290,7 +290,7 @@ pub fn cover_point_reserve_cover_point_for_ped(this: GPtr<u8>, ped: GPtr<u8>) ->
 /// 0x403A1B): each of the two user slots (+0x14) holding the ped drops its reference (when non-null) and is
 /// cleared.
 #[hook(addr = 0x698EF0, conv = thiscall, name = "CCoverPoint::ReleaseCoverPointForPed", expect = "53 8B 5C 24 08 56",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn cover_point_release_cover_point_for_ped(this: GPtr<u8>, ped: GPtr<u8>) {
     for i in 0..2 {
         let slot = this.byte_add(0x14 + 4 * i);
@@ -307,7 +307,7 @@ pub fn cover_point_release_cover_point_for_ped(this: GPtr<u8>, ped: GPtr<u8>) {
 /// `FUN_00667900` (0x667900; called by 0x66EFA0): reverses the dword entries (+4) of a count-prefixed (+0) node
 /// list in place, swapping from both ends while the front index is below the back one (signed).
 #[hook(addr = 0x667900, conv = thiscall, name = "FUN_00667900", expect = "8B 01 56 33 F6 48",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn node_list_reverse(this: GPtr<u8>) {
     let mut back = rd::<i32>(this, 0).wrapping_sub(1);
     let mut front = 0i32;
@@ -331,7 +331,7 @@ pub fn node_list_reverse(this: GPtr<u8>) {
 /// `CTaskComplex` base, vtable 0x86E568, +0xC = 0, +0x18 = 0, and the name copied byte by byte (with its NUL) to
 /// +0xD. Returns `this`.
 #[hook(addr = 0x6358B0, conv = thiscall, name = "CTaskComplexUseScriptedBrain::Constructor", expect = "56 8B F1 E8 F8 4A FE FF",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_scripted_brain_ctor(this: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0, 0x86E568);
@@ -352,7 +352,7 @@ pub fn use_scripted_brain_ctor(this: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
 /// `CTaskComplexLeaveCarAsPassengerWait::GetNextPassengerToLeave` (0x63B500): the first set passenger slot
 /// (+0x464) below the vehicle's (+0xC) passenger count byte (+0x488), else null.
 #[hook(addr = 0x63B500, conv = thiscall, name = "CTaskComplexLeaveCarAsPassengerWait::GetNextPassengerToLeave", expect = "56 57 8B 79 0C",
-       unverified = "ai8-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn leave_car_as_passenger_wait_get_next_passenger(this: GPtr<u8>) -> u32 {
     let v = rd::<GPtr<u8>>(this, 0xC);
     let n = i32::from(rd::<u8>(v, 0x488));
@@ -368,7 +368,7 @@ pub fn leave_car_as_passenger_wait_get_next_passenger(this: GPtr<u8>) -> u32 {
 /// `CEventPlayerCommandToGroup::AffectsPedGroup(CPedGroup*)` (0x4B24D0, `ret 4`; AL): the group's leader (+8
 /// membership) must be a player, and every set member of slots 0..6 must share the leader's +0x2F byte.
 #[hook(addr = 0x4B24D0, conv = thiscall, name = "CEventPlayerCommandToGroup::AffectsPedGroup", expect = "53 56 57 8B 7C 24 10",
-       unverified = "ai8-4", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn player_command_to_group_affects_ped_group(_this: GPtr<u8>, group: GPtr<u8>) -> u8 {
     let m = group.byte_add(8);
     let leader = membership_get_leader(m);
@@ -387,7 +387,7 @@ pub fn player_command_to_group_affects_ped_group(_this: GPtr<u8>, group: GPtr<u8
 /// `CPedList::BuildListFromGroup_NotInCar_NoLeader(CPedGroupMembership&)` (0x69A340, `ret 4`): like
 /// `BuildListFromGroup_NoLeader`, skipping members in or entering a car, appending only below 30 entries.
 #[hook(addr = 0x69A340, conv = thiscall, name = "CPedList::BuildListFromGroup_NotInCar_NoLeader", expect = "53 8B 5C 24 08 56",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn ped_list_build_list_from_group_not_in_car_no_leader(this: GPtr<u8>, m: GPtr<u8>) -> u32 {
     wr::<u32>(this, 0, 0);
     for i in 0..7 {
@@ -416,7 +416,7 @@ pub fn ped_list_build_list_from_group_not_in_car_no_leader(this: GPtr<u8>, m: GP
 /// sub-task (+8) agrees to an urgent abort, it becomes current and the result is its `Clone()` (null without
 /// one). Otherwise the sub-task.
 #[hook(addr = 0x635B60, conv = thiscall, name = "CTaskComplexUseScriptedBrain::ControlSubTask", expect = "8B 54 24 04 56 57",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn use_scripted_brain_control_sub_task(this: GPtr<u8>, ped: u32) -> u32 {
     let mut t = 0u32;
     for i in 0..0x30usize {
@@ -439,7 +439,7 @@ pub fn use_scripted_brain_control_sub_task(this: GPtr<u8>, ped: u32) -> u32 {
 /// 7 = free; size +8), wrapping once to 0 (null when the second wrap comes); the slot's flag loses bit 7 and its
 /// 7-bit reference counter is incremented; the result is objects (+0) + 0x20 * slot.
 #[hook(addr = 0x69D8E0, conv = thiscall, name = "CTaskAllocatorPool::New", expect = "8B 51 08 56 32 C0",
-       unverified = "ai8-4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn task_allocator_pool_new(this: GPtr<u8>) -> u32 {
     let size = rd::<u32>(this, 8);
     let mut wrapped = false;

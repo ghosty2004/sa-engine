@@ -135,7 +135,7 @@ fn player_pos() -> GPtr<u8> {
 /// 100000)`; 0x38F → smart flee from the player (defaults); 0x3E8 → `CTaskComplexKillPedOnFoot(player, -1, 0, 0, 0,
 /// true)`; 0x44D → `CTaskComplexArrestPed(player)`. The player (`FindPlayerPed(-1)`) is looked up after the allocation.
 #[hook(addr = 0x4bb800, conv = thiscall, name = "CEventHandler::ComputeSpecialResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", unverified = "intro-ai-3", route = "L2", hazards = "none", recs = "grove-walk")]
+       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_special_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
     let veh = || rd::<GPtr<u8>>(ped(this), 0x58C);
     match i32::from(rd::<i16>(e, 0xE)) {

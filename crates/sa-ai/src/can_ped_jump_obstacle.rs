@@ -38,7 +38,7 @@ fn vector_div_assign(v: GPtr<u8>, s: f32) {
 /// normal length and the ground flag in the ped argument slot.
 #[hook(addr = 0x5F32D0, conv = cdecl, name = "CPedGeometryAnalyser::CanPedJumpObstacle-Contacted",
        expect = "83 EC 30 56 8B 74 24 38",
-       unverified = "native-31", route = "L2", hazards = "x87-transcendental,ax-al-return,stack-residue",
+       route = "L2", hazards = "x87-transcendental,ax-al-return,stack-residue",
        recs = "grove-walk", note = "fsqrt; CVector::operator/= at 0x411A30 inlined (not catalogued)")]
 pub fn can_ped_jump_obstacle_contacted(ped: GPtr<u8>, entity: GPtr<u8>, normal: GPtr<f32>, _pos: GPtr<u8>) -> u8 {
     let m = rd::<GPtr<u8>>(ped, 0x14);

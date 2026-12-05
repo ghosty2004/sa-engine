@@ -12,7 +12,7 @@ use sa_core::field::rdf as f;
 /// differences `d = this - other` and `r = other.r + this.r` kept on the x87 stack, true when
 /// `r * r > (dz*dz + dx*dx) + dy*dy` (C0 and C3 clear).
 #[hook(addr = 0x410090, conv = thiscall, name = "CColSphere::IntersectSphere", expect = "8B 44 24 04 D9 01 D8 20 32 D2",
-       unverified = "std10-world-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk",
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk",
        note = "AL result (upper EAX from fnstsw in the original)")]
 pub fn col_sphere_intersect_sphere(this: GPtr<u8>, other: GPtr<u8>) -> u8 {
     let dx = X87::from_f32(f(this, 0)).fsub_m(f(other, 0));
@@ -26,7 +26,7 @@ pub fn col_sphere_intersect_sphere(this: GPtr<u8>, other: GPtr<u8>) -> u8 {
 /// `CColSphere::IntersectPoint(const CVector& p)` (0x410040, thiscall `ret 4`, full EAX 1 / 0): with `d = centre - p`
 /// and the radius on the x87 stack, true when `r * r > (dz*dz + dx*dx) + dy*dy` (C0 and C3 clear).
 #[hook(addr = 0x410040, conv = thiscall, name = "CColSphere::IntersectPoint", expect = "8B 44 24 04 D9 01 D8 20",
-       unverified = "std12-world-2", route = "L1-pure", hazards = "none", recs = "grove-walk")]
+       route = "L1-pure", hazards = "none", recs = "grove-walk")]
 pub fn col_sphere_intersect_point(this: GPtr<u8>, p: GPtr<u8>) -> u32 {
     let dx = X87::from_f32(f(this, 0)).fsub_m(f(p, 0));
     let dy = X87::from_f32(f(this, 4)).fsub_m(f(p, 4));

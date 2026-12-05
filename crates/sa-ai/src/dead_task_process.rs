@@ -109,7 +109,7 @@ fn clamped_asin(v: X87) -> f32 {
 ///
 /// Finally a drowning ped loses +0x46C bits 0..1; any other ped gets flag 8 of +0x528 and a zero move speed.
 #[hook(addr = 0x630600, conv = thiscall, name = "CTaskSimpleDead::ProcessPed", expect = "6A FF 68 68 04 84 00",
-       unverified = "ai8-3", route = "L2", hazards = "ax-al-return,heap-writes,x87-transcendental",
+       route = "L2", hazards = "ax-al-return,heap-writes,x87-transcendental",
        recs = "weapon-combat,police-gang", note = "the original keeps the elapsed time and the asin arguments in its CPed* argument slot")]
 pub fn dead_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mut standing = false;

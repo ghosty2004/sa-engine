@@ -38,7 +38,7 @@ const RAND_UNIT: u32 = 0x3800_0100;
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x49F040, conv = thiscall, name = "Fx_c::AddSparks", this = "Fx_c",
        expect = "E9 E7 83 F6 FF 83 EC 64 85 C0",
-       unverified = "native-1", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        recs = "driving,grove-walk",
        note = "entry is a jmp to the protection chunk 0x40742C (camera matrix load); rand at 0x49F1A1 / 0x49F1DB / 0x49F207; particles go to the FX pools; the caller's argument slots are overwritten")]
 pub fn fx_add_sparks(

@@ -58,7 +58,7 @@ pub fn clothes() -> GPtr<u8> {
 /// tail-calls `CStreaming::ReclassifyLoadedCars`.
 #[hook(addr = 0x439230, conv = cdecl, name = "CCheat::BeachPartyCheat",
        expect = "90 E9 5A B5 FC FF",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "world-cheats",
        note = "entry nop; jmp 0x404790 (chunk = mov dl, [0x969159]; jmp 0x439236), relocated whole; ends in a jmp to 0x40AFA0")]
 pub fn beach_party_cheat() {
@@ -83,7 +83,7 @@ pub fn beach_party_cheat() {
 /// (0xC402BA); off: clears the flag.
 #[hook(addr = 0x439720, conv = cdecl, name = "CCheat::FunhouseCheat",
        expect = "8A 15 76 91 96 00",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "world-cheats")]
 pub fn funhouse_cheat() {
     if !toggle(FUNHOUSE_ON) {
@@ -110,7 +110,7 @@ pub fn funhouse_cheat() {
 /// `ReclassifyLoadedCars`.
 #[hook(addr = 0x439F60, conv = cdecl, name = "CCheat::CountrysideInvasionCheat",
        expect = "8A 15 7B 91 96 00",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "world-cheats")]
 pub fn countryside_invasion_cheat() {
     if !toggle(COUNTRYSIDE_ON) {

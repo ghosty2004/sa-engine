@@ -13,7 +13,7 @@
 use super::*;
 
 /// `RxPipelineSetFreeListCreateParams` (0x804FC0, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x804FC0, conv = cdecl, name = "RxPipelineSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x804FC0, conv = cdecl, name = "RxPipelineSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rx_pipeline_set_free_list_create_params_804fc0(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8E_26A0).write(a0);
     g::<u32>(0x8E_26A4).write(a1);
@@ -21,7 +21,7 @@ pub fn g_rx_pipeline_set_free_list_create_params_804fc0(a0: u32, a1: u32) -> u32
 }
 
 /// `RxPipelineNodeGetPipelineCluster` (0x805680, RW): leaf, cdecl, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x805680, conv = cdecl, name = "RxPipelineNodeGetPipelineCluster", expect = "8B 4C 24 04 33 C0", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x805680, conv = cdecl, name = "RxPipelineNodeGetPipelineCluster", expect = "8B 4C 24 04 33 C0", route = "L2", hazards = "none")]
 pub fn g_rx_pipeline_node_get_pipeline_cluster_805680(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         return 0;
@@ -45,7 +45,7 @@ pub fn g_rx_pipeline_node_get_pipeline_cluster_805680(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RxPipelineClusterSetCreationAttributes` (0x8056C0, RW): leaf, cdecl, `ret`; 9 instruction(s) matched.
-#[hook(addr = 0x8056C0, conv = cdecl, name = "RxPipelineClusterSetCreationAttributes", expect = "8B 44 24 04 33 C9", unverified = "gen2-rw-5", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x8056C0, conv = cdecl, name = "RxPipelineClusterSetCreationAttributes", expect = "8B 44 24 04 33 C9", route = "L2", hazards = "heap-writes")]
 pub fn g_rx_pipeline_cluster_set_creation_attributes_8056c0(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         return 0;
@@ -56,7 +56,7 @@ pub fn g_rx_pipeline_cluster_set_creation_attributes_8056c0(a0: u32, a1: u32) ->
 }
 
 /// `RxPipelineNodeFindOutputByIndex` (0x805D70, RW): leaf, cdecl, `ret`; 14 instruction(s) matched.
-#[hook(addr = 0x805D70, conv = cdecl, name = "RxPipelineNodeFindOutputByIndex", expect = "8B 44 24 04 85 C0", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x805D70, conv = cdecl, name = "RxPipelineNodeFindOutputByIndex", expect = "8B 44 24 04 85 C0", route = "L2", hazards = "none")]
 pub fn g_rx_pipeline_node_find_output_by_index_805d70(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         return 0;
@@ -77,7 +77,7 @@ pub fn g_rx_pipeline_node_find_output_by_index_805d70(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RxPipelineNodeFindInput` (0x805DA0, RW): leaf, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x805DA0, conv = cdecl, name = "RxPipelineNodeFindInput", expect = "8B 44 24 04 85 C0", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x805DA0, conv = cdecl, name = "RxPipelineNodeFindInput", expect = "8B 44 24 04 85 C0", route = "L2", hazards = "none")]
 pub fn g_rx_pipeline_node_find_input_805da0(a0: u32) -> u32 {
     if a0 == 0 {
         return 0;
@@ -92,14 +92,14 @@ pub fn g_rx_pipeline_node_find_input_805da0(a0: u32) -> u32 {
 }
 
 /// `RxPipelineNodeGetInitData` (0x805F30, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x805F30, conv = cdecl, name = "RxPipelineNodeGetInitData", expect = "8B 44 24 04 8B 40 20", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x805F30, conv = cdecl, name = "RxPipelineNodeGetInitData", expect = "8B 44 24 04 8B 40 20", route = "L2", hazards = "none")]
 pub fn g_rx_pipeline_node_get_init_data_805f30(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x20);
     v1
 }
 
 /// `RxPipelineFindNodeByIndex` (0x806BC0, RW): leaf, cdecl, `ret`; 13 instruction(s) matched.
-#[hook(addr = 0x806BC0, conv = cdecl, name = "RxPipelineFindNodeByIndex", expect = "8B 4C 24 04 85 C9", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x806BC0, conv = cdecl, name = "RxPipelineFindNodeByIndex", expect = "8B 4C 24 04 85 C9", route = "L2", hazards = "none")]
 pub fn g_rx_pipeline_find_node_by_index_806bc0(a0: u32, a1: u32) -> u32 {
     if a0 == 0 {
         return 0;

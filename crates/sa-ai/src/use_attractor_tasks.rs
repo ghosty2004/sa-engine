@@ -60,14 +60,14 @@ fn count4(a: GPtr<u8>, first: isize) -> i32 {
 /// `CTaskComplexGoToAttractor::MakeAbortable(CPed*, int, const CEvent*)` (0x66B6B0, thiscall, `ret 0xC`): the sub-task's
 /// (+8) `MakeAbortable` with the same arguments (tail jump).
 #[hook(addr = 0x66B6B0, conv = thiscall, name = "CTaskComplexGoToAttractor::MakeAbortable", expect = "8B 49 08 8B 01 FF 60 18",
-       unverified = "std13-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn go_to_attractor_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 {
     task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, prio, ev)
 }
 
 /// `CPedAttractor::GetHeadOfQueue()` (0x5EB590, thiscall): the first queued ped (+0x20), null for an empty queue.
 #[hook(addr = 0x5EB590, conv = thiscall, name = "CPedAttractor::GetHeadOfQueue", expect = "8B 51 20 85 D2 74 0C",
-       unverified = "std13-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn get_head_of_queue(this: GPtr<u8>) -> GPtr<u8> {
     if count4(this, 0x20) == 0 {
         return GPtr::NULL;
@@ -77,7 +77,7 @@ pub fn get_head_of_queue(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `CPedAttractor::GetTailOfQueue()` (0x5EB5B0, thiscall): the last queued ped, null for an empty queue.
 #[hook(addr = 0x5EB5B0, conv = thiscall, name = "CPedAttractor::GetTailOfQueue", expect = "8B 51 20 85 D2 74 0C",
-       unverified = "std13-ai-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn get_tail_of_queue(this: GPtr<u8>) -> GPtr<u8> {
     let n = count4(this, 0x20);
     if n == 0 {
@@ -89,7 +89,7 @@ pub fn get_tail_of_queue(this: GPtr<u8>) -> GPtr<u8> {
 /// `CTaskComplexSitDownThenIdleThenStandUp(int durationMs, bool sitOnStep, bool instant)` (0x631460, thiscall,
 /// `ret 0xC`): `CTaskComplex()`, vtable 0x86DF60, +0xC duration, +0x10 / +0x11 the two flags (bytes), +0x12 = 0.
 #[hook(addr = 0x631460, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::Constructor",
-       expect = "56 8B F1 E8 48 8F FE FF", unverified = "std13-ai-1", route = "L2", hazards = "heap-writes",
+       expect = "56 8B F1 E8 48 8F FE FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn sit_down_then_idle_then_stand_up_ctor(this: GPtr<u8>, ms: i32, on_step: u32, instant: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
@@ -106,7 +106,7 @@ pub fn sit_down_then_idle_then_stand_up_ctor(this: GPtr<u8>, ms: i32, on_step: u
 /// (type 3) it drops by 10 (to 0 at or below 10). Then `GetPedAttractorManager()->BroadcastDeparture(ped,
 /// attractor)`; no sub-task (null).
 #[hook(addr = 0x632730, conv = thiscall, name = "CTaskComplexUseAttractor::CreateNextSubTask",
-       expect = "56 57 8B F9 8B 4F 0C 8B 01", unverified = "std13-ai-1", route = "L2", hazards = "none",
+       expect = "56 57 8B F9 8B 4F 0C 8B 01", route = "L2", hazards = "none",
        recs = "grove-walk", note = "rand() at 0x63276E")]
 pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let a = rd::<GPtr<u8>>(this, 0xC);
@@ -131,7 +131,7 @@ pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
 /// object (type 4) with flag 0x400 at +0x140, the sub-task is asked to abort (`MakeAbortable(ped, 0, null)`); returns
 /// the sub-task.
 #[hook(addr = 0x6327C0, conv = thiscall, name = "CTaskComplexUseAttractor::ControlSubTask",
-       expect = "56 8B F1 8B 46 0C 85 C0", unverified = "std13-ai-1", route = "L2", hazards = "none",
+       expect = "56 8B F1 8B 46 0C 85 C0", route = "L2", hazards = "none",
        recs = "grove-walk")]
 pub fn use_attractor_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let a = rd::<GPtr<u8>>(this, 0xC);
@@ -153,7 +153,7 @@ pub fn use_attractor_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
 /// `CTaskComplexUseScriptedAttractor`; 8 `CTaskComplexSunbathe(null, 1)`. Without a task the attractor manager's
 /// `BroadcastDeparture(ped, attractor)` runs. The ped's flag 0x200000 (+0x474) is cleared; returns the task.
 #[hook(addr = 0x6385D0, conv = thiscall, name = "CTaskComplexUseAttractor::CreateFirstSubTask",
-       expect = "64 A1 00 00 00 00 6A FF", unverified = "std13-ai-1", route = "L2", hazards = "heap-writes",
+       expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "the sit task's flag arguments carry register residue above their low byte")]
 pub fn use_attractor_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     interesting_events_add(GPtr::from_addr(INTERESTING_EVENTS), 3, ped);
@@ -225,7 +225,7 @@ fn use_scripted_brain(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// `BroadcastDeparture(ped)` (vtable), and when no ped is registered with it any more (queue + attracted = 0) it is
 /// erased from the vector (when found by address) and deleted (deleting destructor, flag 1). AL = 1.
 #[hook(addr = 0x5EC660, conv = thiscall, name = "CPedAttractorManager::BroadcastDeparture<CPedAttractor>",
-       expect = "53 56 57 8B 7C 24 14 85 FF", unverified = "std13-ai-1", route = "L2",
+       expect = "53 56 57 8B 7C 24 14 85 FF", route = "L2",
        hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
 pub fn broadcast_departure_t(_this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: GPtr<u8>) -> u8 {
     if a.is_null() {
@@ -267,7 +267,7 @@ pub fn broadcast_departure_t(_this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: G
 /// `CPedAttractorManager::BroadcastDeparture(CPed*, CPedAttractor*)` (0x5EC980, thiscall, `ret 8`): AL = 0 for a null
 /// attractor, a ped not registered with an effect or a type above 9; else the template on the type's vector.
 #[hook(addr = 0x5EC980, conv = thiscall, name = "CPedAttractorManager::BroadcastDeparture-",
-       expect = "56 57 8B 7C 24 10 85 FF", unverified = "std13-ai-1", route = "L2", hazards = "ax-al-return",
+       expect = "56 57 8B 7C 24 10 85 FF", route = "L2", hazards = "ax-al-return",
        recs = "grove-walk")]
 pub fn manager_broadcast_departure(this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>) -> u8 {
     if a.is_null() || is_ped_registered_with_effect(this, ped) == 0 {

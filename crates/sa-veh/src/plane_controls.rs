@@ -78,7 +78,7 @@ fn speed(this: GPtr<u8>) -> X87 {
 /// 0.28.
 #[hook(addr = 0x6CADD0, conv = thiscall, name = "CPlane::ProcessControlInputs", this = "CPlane",
        expect = "83 EC 14 53 55 56",
-       unverified = "veh4-3", route = "L2", hazards = "x87-transcendental,uninit-locals",
+       route = "L2", hazards = "x87-transcendental,uninit-locals",
        note = "pow(0.99, timeStep) through orig::x87_binary(0x822130); FSQRT of the speed; in mouse flying the look-button roll multiplies by a local the original never wrote on that path (modelled as 0.0, the SPLIT_STACKFILL value)")]
 pub fn plane_process_control_inputs(this: GPtr<u8>, ped_type: u32) {
     let m = rd::<GPtr<u8>>(this, 0x14);

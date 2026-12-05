@@ -25,7 +25,7 @@ const OBJECT_POOL: usize = 0xB7_449C;
 /// or missing door 2. The original keeps the distance in the door-1 argument slot.
 #[hook(addr = 0x449FF0, conv = thiscall, name = "FUN_00449ff0",
        expect = "83 EC 20 8B 44 24 28",
-       unverified = "native-32", route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
+       route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
        recs = "grove-walk", note = "fsqrt; the door-1 argument slot holds the last distance")]
 pub fn find_doors_with_garage(this: GPtr<u8>, d1: GPtr<u8>, d2: GPtr<u8>) {
     wr::<u32>(d2, 0, 0);
@@ -81,7 +81,7 @@ pub fn find_doors_with_garage(this: GPtr<u8>, d1: GPtr<u8>, d2: GPtr<u8>) {
 /// `FindDoorsWithGarage`, true. Otherwise the door-moving sound (0x9F) there, false.
 #[hook(addr = 0x44A660, conv = thiscall, name = "FUN_0044a660",
        expect = "D9 05 5C CB B7 00",
-       unverified = "native-32", route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
 pub fn slide_door_open(this: GPtr<u8>) -> u8 {
     let ts = x(g::<f32>(0xB7_CB5C).read());
     let ty = rd::<u8>(this, 0x4C);

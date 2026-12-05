@@ -19,7 +19,7 @@ orig! {
 /// bit 0x20, +0xC (the assoc) = NULL; with a vehicle (+8): `ClearGettingOutFlags(1)`, and with its driver (+0x460)
 /// `veh->ProcessOpenDoor(driver, 10, GetGroup(0x182) of the vehicle's anim group, 0x182, 1.0)`.
 #[hook(addr = 0x63C840, conv = cdecl, name = "FUN_0063c840", expect = "56 8B 74 24 0C 80 66 5C DF",
-       unverified = "carjack-1", route = "L2", hazards = "heap-writes", recs = "carjack")]
+       route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn car_drive_close_door_finish_cb(_assoc: GPtr<u8>, task: GPtr<u8>) {
     wr::<u8>(task, 0x5C, rd::<u8>(task, 0x5C) & 0xDF);
     let v = rd::<GPtr<u8>>(task, 8);

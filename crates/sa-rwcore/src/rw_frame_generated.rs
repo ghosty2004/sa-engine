@@ -20,7 +20,7 @@ orig! {
 }
 
 /// `RwFrameSetFreeListCreateParams` (0x7EFED0, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x7EFED0, conv = cdecl, name = "RwFrameSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7EFED0, conv = cdecl, name = "RwFrameSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_frame_set_free_list_create_params_7efed0(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8E_2288).write(a0);
     g::<u32>(0x8E_228C).write(a1);
@@ -28,7 +28,7 @@ pub fn g_rw_frame_set_free_list_create_params_7efed0(a0: u32, a1: u32) -> u32 {
 }
 
 /// `RwFrameGetPluginOffset` (0x7F1290, RW): thunk, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x7F1290, conv = cdecl, name = "RwFrameGetPluginOffset", expect = "8B 44 24 04 50", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7F1290, conv = cdecl, name = "RwFrameGetPluginOffset", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rw_frame_get_plugin_offset_7f1290(a0: u32) -> u32 {
     let v1 = c_808470_c2(0x8E_2270, a0);
     v1
@@ -41,7 +41,7 @@ pub fn g_rw_frame_validate_plugins_7f12b0() -> u32 {
 }
 
 /// `RwFrameSetStreamAlwaysCallBack` (0x8075B0, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x8075B0, conv = cdecl, name = "RwFrameSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x8075B0, conv = cdecl, name = "RwFrameSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rw_frame_set_stream_always_call_back_8075b0(a0: u32, a1: u32) -> u32 {
     let v1 = c_808920_c3(0x8E_2270, a0, a1);
     v1

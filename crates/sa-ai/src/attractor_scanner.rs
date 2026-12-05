@@ -31,7 +31,7 @@ pub fn attractor_scanner_clear(this: GPtr<u8>) {
 /// (i16 indices into the node pool 0x969570, 0x18 bytes each; negative = none) are cleared first;
 /// then the name byte (+0) = 0, both links = -1, +0x10, +0x14 and +0xC = 0.
 #[hook(addr = 0x43A710, conv = thiscall, name = "CConversationNode::ClearRecursively", this = "CConversationNode", expect = "56 8B F1 66 8B 46 08", preserve = "edx",
-       unverified = "mvpd-ai-1", route = "L2", hazards = "preserved-regs",
+       route = "L2", hazards = "preserved-regs",
        note = "callers (0x43A786, 0x156ADE2) read EDX after the call")]
 pub fn conversation_node_clear_recursively(this: GPtr<u8>) {
     for o in [8isize, 0xA] {

@@ -20,7 +20,7 @@ use sa_core::field::gr16u as rd16;
 /// `0xC3A1A0 + idx`, word `0xC3A120 + idx*2`); 7 decision makers (`GetInstance()` before each read; word `0xC0AFF4 +
 /// idx*2`, byte `0xC0B01C + idx`); 8 ped groups (word `0xC098D0 + idx*2`, byte `0xC098E0 + idx`).
 #[hook(addr = 0x4839a0, conv = cdecl, name = "CTheScripts::GetActualScriptThingIndex", expect = "57 8B 7C 24 08",
-       unverified = "mvpl-script-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn get_actual_script_thing_index(r: i32, ty: u32) -> i32 {
     if r == -1 {
         return -1;

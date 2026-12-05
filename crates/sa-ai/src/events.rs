@@ -793,7 +793,7 @@ use crate::bindings::dtor_4b1f00;
 
 /// `CEventPotentialWalkIntoFire::Destructor` (0x4B1F00, folded: the CEvent part only): `vtbl = 0x85AB38` (CEvent), nothing else.
 #[hook(addr = 0x4B1F00, conv = thiscall, name = "CEventPotentialWalkIntoFire::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes,preserved-regs")]
+       route = "L2", hazards = "heap-writes,preserved-regs")]
 pub fn event_base_dtor_4b1f00(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AB38);
 }
@@ -802,7 +802,7 @@ pub fn event_base_dtor_4b1f00(this: GPtr<u8>) {
 /// inlined pool delete when `flags & 1`.
 #[hook(addr = 0x4B6840, conv = thiscall, name = "CEventPotentialWalkIntoFire::~CEventPotentialWalkIntoFire",
        expect = "56 E8 BA B6 FF FF",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_potential_walk_into_fire_sdd_4b6840(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     sdd_inline(this, flags, dtor_4b1f00)
 }
@@ -811,7 +811,7 @@ pub fn event_potential_walk_into_fire_sdd_4b6840(this: GPtr<u8>, flags: u32) -> 
 /// into `CEventPedCollisionWithPed`'s destructor (0x4ACA70).
 #[hook(addr = 0x5FEE80, conv = thiscall, name = "CEventPlayerCollisionWithPed::Destructor",
        expect = "C7 01 B0 C9 86 00 E9",
-       unverified = "frontier-1-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_player_collision_with_ped_dtor_5fee80(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_C9B0);
     dtor_4aca70(this);
@@ -820,7 +820,7 @@ pub fn event_player_collision_with_ped_dtor_5fee80(this: GPtr<u8>) {
 /// The destructor of the event class with vtable 0x86CC78 (0x5FF6A0; FRONTIER-2, reached from the melee fight
 /// loop): `vtbl = 0x86CC78`, then a tail jump into `CEventEditableResponse`'s destructor (0x4AC480).
 #[hook(addr = 0x5FF6A0, conv = thiscall, name = "FUN_005ff6a0", expect = "C7 01 78 CC 86 00",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_86cc78_dtor_5ff6a0(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_CC78);
     crate::bindings::editable_response_dtor(this);

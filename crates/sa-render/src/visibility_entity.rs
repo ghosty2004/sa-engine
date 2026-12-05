@@ -81,7 +81,7 @@ pub fn render_fading_atomic(mi: GPtr<u8>, atomic: GPtr<u8>, alpha: i32) {
 /// `CVisibilityPlugins::RenderFadingClump(mi, clump, alpha)` (0x732680, cdecl): as `RenderFadingAtomic` over
 /// `RpClumpForAllAtomics(clump, RenderAtomicWithAlphaCB, &alpha)`.
 #[hook(addr = 0x732680, conv = cdecl, name = "CVisibilityPlugins::RenderFadingClump", expect = "56 8B 74 24 08 F6 46 12",
-       unverified = "std9-render-7", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_fading_clump(mi: GPtr<u8>, clump: GPtr<u8>, alpha: i32) {
     if rd::<u8>(mi, 0x12) & 4 != 0 {
         rw_render_state_set(0xB, 2);

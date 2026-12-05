@@ -34,7 +34,7 @@ const VM_SLOT_STEP_7: u32 = 7;
 /// set, else the placement +4); without, physical flags +0x40 get bit 2 and (re-read) lose bit 3. Finally the
 /// (re-read) vehicle's byte +0x424 = slot.
 #[hook(addr = 0x45A980, conv = cdecl, name = "CVehicleRecording::StartPlaybackRecordedCar", expect = "E9 8B B5 10 01",
-       unverified = "intro3-1", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the 8th step of the slot search adds the no-CD VM 0xCB73E0's value (evaluated: 7)")]
 pub fn start_playback_recorded_car(veh: GPtr<u8>, file: i32, use_car_ai: u32, looped: u32) {
     let n = NUM_PLAYBACK_FILES.ptr().cast::<i32>().read();

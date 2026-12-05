@@ -49,7 +49,7 @@ impl Mat {
 /// inverse(LTM(atomic frame))`; LOCALSPACE (0x4000): `skinToBone[i] * matrices[i]`; else `(skinToBone[i] *
 /// matrices[i]) * inverse(LTM(atomic frame))`. Returns the buffer.
 #[hook(addr = 0x7CB390, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "81 EC 88 00 00 00 33 C0 53 55",
-       unverified = "std10-skin-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn skin_prepare_matrices_internal(atomic: GPtr<u8>, skin: GPtr<u8>, hierarchy: GPtr<u8>) -> GPtr<u8> {
     if hierarchy.is_null() {
         return GPtr::NULL;
@@ -104,7 +104,7 @@ pub fn skin_prepare_matrices_internal(atomic: GPtr<u8>, skin: GPtr<u8>, hierarch
 /// render frame (`RwGlobals` +8, u16) and atomic frame equal the cached ones, `skin_prepare_matrices_internal` and the
 /// fourth column (+0xC, +0x1C, +0x2C, +0x3C) of every node's matrix zeroed, then the cache updated. Returns the buffer.
 #[hook(addr = 0x7CAA30, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "A1 D4 78 C9 00 56 8B 74 24 10",
-       unverified = "std10-skin-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn skin_prepare_matrices_sse(atomic: GPtr<u8>, skin: GPtr<u8>, hierarchy: GPtr<u8>) -> GPtr<u8> {
     if !matrix_cache_hit(atomic, hierarchy) {
         prepare_internal_call(atomic, skin, hierarchy);
@@ -245,7 +245,7 @@ fn blend_weighted(
 /// compare of the bits) takes the first bone's matrix alone; else the first two bones blended, the third and fourth
 /// added while their weight is above 0.0. Positions with translation, normals (when given) without.
 #[hook(addr = 0x7CAC60, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "53 8B DC 51 83 E4 F0 83 C4 04",
-       unverified = "std10-skin-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 #[allow(clippy::too_many_arguments)]
 pub fn skin_blend_sse_weights4(
     n: u32,
@@ -263,7 +263,7 @@ pub fn skin_blend_sse_weights4(
 
 /// The SSE blender for two weights (0x7CAF50, cdecl): as 0x7CAC60 without the third and fourth weights.
 #[hook(addr = 0x7CAF50, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "53 8B DC 51 83 E4 F0 83 C4 04",
-       unverified = "std10-skin-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 #[allow(clippy::too_many_arguments)]
 pub fn skin_blend_sse_weights2(
     n: u32,
@@ -281,7 +281,7 @@ pub fn skin_blend_sse_weights2(
 
 /// The SSE blender for one matrix (0x7CAAD0, cdecl): every vertex by `matrix`.
 #[hook(addr = 0x7CAAD0, conv = cdecl, name = "FUN_007caad0", expect = "55 8B EC 53 56 57 8B 4D 08 8B",
-       unverified = "std10-skin-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn skin_blend_sse_one_matrix(n: u32, matrix: GPtr<u8>, dst: GPtr<u8>, src: GPtr<u8>, dst_n: GPtr<u8>, src_n: GPtr<u8>, stride: u32) {
     let m = Rows::load(matrix);
     let (mut d, mut s, mut dn, mut sn) = (dst, src, dst_n, src_n);
@@ -304,7 +304,7 @@ pub fn skin_blend_sse_one_matrix(n: u32, matrix: GPtr<u8>, dst: GPtr<u8>, src: G
 
 /// The SSE blender for one bone per vertex (0x7CAB80, cdecl): every vertex by the matrix of its first bone index.
 #[hook(addr = 0x7CAB80, conv = cdecl, name = "FUN_007cab80", expect = "55 8B EC 53 56 57 8B 4D 08 8B",
-       unverified = "std10-skin-2", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 #[allow(clippy::too_many_arguments)]
 pub fn skin_blend_sse_rigid(
     n: u32,

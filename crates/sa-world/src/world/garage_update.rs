@@ -1057,7 +1057,7 @@ fn small_hideout_closed(gp: GPtr<u8>) {
 /// the A half stays extended, the z terms are `width * 0 * 0.5`); `d` = normalised `(dirA, 0)`, step `k = d * 4`,
 /// car `i` at `(c - k) + i * k`, its packed forward `(i8(ftol(d.y * 100)), i8(ftol(-d.x * 100)), 0)` (+0x3C..+0x3E).
 #[hook(addr = 0x448330, conv = thiscall, name = "FUN_00448330", this = "CGarage",
-       expect = "83 EC 2C D9 41 04 8B 01", unverified = "frontier2-a19", route = "L2", hazards = "heap-writes",
+       expect = "83 EC 2C D9 41 04 8B 01", route = "L2", hazards = "heap-writes",
        note = "CGarage: safe house garages restoring their stored cars (CGarage::Update)")]
 pub fn garage_place_stored_cars(gp: GPtr<u8>, cars: GPtr<u8>) {
     use sa_core::bindings::vector_normalise;

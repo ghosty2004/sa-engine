@@ -93,7 +93,7 @@ fn say(ped: GPtr<u8>, id: u32, offset: u32) -> i16 {
 /// gta-reversed compares squared distances against 30² / 6² and reads the cover coordinates only when found; the bytes
 /// compare the root and leave them uninitialised (zero here) when not.
 #[hook(addr = 0x62BF00, conv = thiscall, name = "CTaskComplexKillPedOnFootArmed::CreateFirstSubTask", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "frontier2-6", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "rand site 0x62BFDC; crossing 4000 (police kill a criminal on foot)")]
 pub fn armed_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     wr::<u8>(this, 0x34, 0);
@@ -193,7 +193,7 @@ fn go_to(pos: GPtr<u8>) -> GPtr<u8> {
 ///   says 0x2B;
 /// - any other type: null.
 #[hook(addr = 0x626FC0, conv = thiscall, name = "CTaskComplexKillPedOnFootArmed::CreateSubTask", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "frontier2-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn armed_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
     let wi = current_weapon_info(ped);
     match ty {
@@ -306,7 +306,7 @@ pub fn armed_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8>
 /// target's vehicle's collision flag (+0x1C bit 0) cleared meanwhile and restored after; clear → +0x54 = now, +0x50 =
 /// 0; blocked → +0x54 = 0, +0x50 = now and both positions saved.
 #[hook(addr = 0x621500, conv = thiscall, name = "CTaskComplexKillPedOnFootArmed::LineOfSightClearForAttack", expect = "83 EC 18 53 55 56 57",
-       unverified = "frontier2-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn armed_line_of_sight_clear_for_attack(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let _ = current_weapon_info(ped);
     let mut window = 10000u32;
@@ -407,7 +407,7 @@ fn intel(ped: GPtr<u8>) -> GPtr<u8> {
 /// moving towards it, or 2000 ms after the last attack, or told to stay) the line is clear, or the target has +0x40
 /// bit 8 and the line is clear; otherwise a group member says 0x41.
 #[hook(addr = 0x62CCE0, conv = thiscall, name = "CTaskComplexKillPedOnFootArmed::ControlSubTask", expect = "83 EC 30 53 55 56 57",
-       unverified = "frontier2-6", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn armed_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let orig = rd::<GPtr<u8>>(this, 8);
     let wi = current_weapon_info(ped);
@@ -542,7 +542,7 @@ pub fn armed_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// bz az) + ax bx`, rounded to f32) must lie within 2 (squared 2D distance < 4) of the ped, the ped must be in front
 /// ((target - leader)·b > 0) and within 10 of the leader (squared distance < 100).
 #[hook(addr = 0x621300, conv = thiscall, name = "CTaskComplexKillPedOnFootArmed::IsPedInLeaderFiringLine", expect = "83 EC 24 53 55",
-       unverified = "frontier2-6", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn armed_is_ped_in_leader_firing_line(_this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let grp = peds_group(ped.addr() as u32);
     if grp == 0 {
@@ -617,7 +617,7 @@ fn cover_point(ped: GPtr<u8>) -> GPtr<u8> {
 /// - 0x516 and any other type: null; every path above clears +0x58 except the ones through the seek tail;
 /// - 0x385, 0x3FC, 0x3FD (the attack, [`attack_next`] then [`attack_tail`]).
 #[hook(addr = 0x62C190, conv = thiscall, name = "CTaskComplexKillPedOnFootArmed::CreateNextSubTask", expect = "6A FF 64 A1 00 00 00 00",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand sites 0x62C6F6, 0x62C777, 0x62C876, 0x62C9FF, 0x62CAE4, 0x62CAF5, 0x62CC19, 0x62CC22, 0x62CC71; crossing 4000")]
 pub fn armed_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let tg = target(this);

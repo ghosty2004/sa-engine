@@ -21,7 +21,7 @@ const SPEC_POOL: usize = 0xC02D30;
 /// no mask) and, when found, a pool entry {specularity, texture} becomes the material's plugin data
 /// (NULL when the pool is full). Returns the stream.
 #[hook(addr = 0x5D9880, conv = cdecl, name = "CCustomCarEnvMapPipeline::pluginSpecMatStreamReadCB", expect = "8B 44 24 0C 8B 0D CC 12 8D 00",
-       unverified = "std6-render-1", route = "L2", hazards = "heap-writes,uninit-locals", recs = "new-game",
+       route = "L2", hazards = "heap-writes,uninit-locals", recs = "new-game",
        note = "the record is a 0x1C-byte stack buffer read without a bound (a longer chunk overruns it in the original)")]
 pub fn spec_mat_stream_read(s: GPtr<u8>, len: u32, material: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     let slot = material.byte_add(g::<i32>(SPEC_OFFSET).read() as isize);

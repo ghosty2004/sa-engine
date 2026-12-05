@@ -31,7 +31,7 @@ use crate::bindings::event_fire_nearby_dtor;
 /// `CEventVehicleDamageWeapon::Destructor` (0x61C310): `vtbl = 0x86D640`, then a tail jump into
 /// `CEventVehicleDamage`'s destructor (0x4B1990). User-hit (free roam, shooting a driven car).
 #[hook(addr = 0x61C310, conv = thiscall, name = "CEventVehicleDamageWeapon::Destructor", expect = "C7 01 40 D6 86 00 E9",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 pub fn event_vehicle_damage_weapon_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_D640);
     event_vehicle_damage_dtor(this);
@@ -40,7 +40,7 @@ pub fn event_vehicle_damage_weapon_dtor(this: GPtr<u8>) {
 /// `CEventVehicleDied::Destructor` (0x4B0DA0): vtable 0x85B400, releases the vehicle reference (+0xC), then the
 /// `CEvent` vtable.
 #[hook(addr = 0x4B0DA0, conv = thiscall, name = "CEventVehicleDied::Destructor", expect = "6A FF 68 58 A0 83 00",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_vehicle_died_dtor(this: GPtr<u8>) {
     event_dtor_with_ref(this, 0x85_B400, 0xC);
 }
@@ -48,7 +48,7 @@ pub fn event_vehicle_died_dtor(this: GPtr<u8>) {
 /// `CEventRevive::Destructor` (0x4AECA0, vtable 0x85B030, event type 18; folded): only the `CEvent` vtable. Its
 /// scalar deleting destructor 0x4B6080 reads ECX after the call.
 #[hook(addr = 0x4AECA0, conv = thiscall, name = "CEventRevive::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes,preserved-regs")]
+       route = "L2", hazards = "heap-writes,preserved-regs")]
 pub fn event_revive_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AB38);
 }
@@ -56,7 +56,7 @@ pub fn event_revive_dtor(this: GPtr<u8>) {
 /// `CEventSexyVehicle::Destructor` (0x4AF0A0, vtable 0x85B0F8, event type 21): releases the vehicle reference
 /// (+0xC), then the `CEvent` vtable.
 #[hook(addr = 0x4AF0A0, conv = thiscall, name = "CEventSexyVehicle::Destructor", expect = "6A FF 68 A8 9D 83 00",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       unverified = "frontier2-7-r", route = "L2", hazards = "heap-writes")]
 pub fn event_sexy_vehicle_dtor(this: GPtr<u8>) {
     event_dtor_with_ref(this, 0x85_B0F8, 0xC);
 }
@@ -64,7 +64,7 @@ pub fn event_sexy_vehicle_dtor(this: GPtr<u8>) {
 /// `CEventVehicleThreat::Destructor` (0x4AFBF0, vtable 0x85B298, event type 30): releases the vehicle reference
 /// (+0x14), then the `CEvent` vtable.
 #[hook(addr = 0x4AFBF0, conv = thiscall, name = "CEventVehicleThreat::Destructor", expect = "6A FF 68 28 9F 83 00",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_vehicle_threat_dtor(this: GPtr<u8>) {
     event_dtor_with_ref(this, 0x85_B298, 0x14);
 }
@@ -72,7 +72,7 @@ pub fn event_vehicle_threat_dtor(this: GPtr<u8>) {
 /// `CEventVehicleHitAndRun::Destructor` (0x4AEA50; `push -1; jmp 0x40218C`, the fragment pushes the SEH handler):
 /// vtable 0x85AFA8, releases the references at +0x10 and +0xC (in that order), then the `CEvent` vtable.
 #[hook(addr = 0x4AEA50, conv = thiscall, name = "CEventVehicleHitAndRun::Destructor", expect = "6A FF E9 35 37 F5 FF",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_vehicle_hit_and_run_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AFA8);
     for off in [0x10, 0xC] {
@@ -99,7 +99,7 @@ pub fn event_dont_join_player_group_dtor(this: GPtr<u8>) {
 
 /// `CEventScriptedAttractor::Destructor` (0x5FEF70): vtable 0x86C9F0, then `CEventAttractor`'s destructor 0x4AF400.
 #[hook(addr = 0x5FEF70, conv = thiscall, name = "CEventScriptedAttractor::Destructor", expect = "C7 01 F0 C9 86 00 E9",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_scripted_attractor_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_C9F0);
     event_attractor_dtor(this);
@@ -108,7 +108,7 @@ pub fn event_scripted_attractor_dtor(this: GPtr<u8>) {
 /// `CEventAcquaintancePedHateBadlyLit::Destructor` (0x5FF2C0): vtable 0x86CB10, then `CEventAcquaintancePed`'s
 /// destructor 0x4AF890.
 #[hook(addr = 0x5FF2C0, conv = thiscall, name = "CEventAcquaintancePedHateBadlyLit::Destructor",
-       expect = "C7 01 10 CB 86 00 E9", unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       expect = "C7 01 10 CB 86 00 E9", route = "L2", hazards = "heap-writes")]
 pub fn event_acquaintance_ped_hate_badly_lit_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_CB10);
     event_acquaintance_ped_dtor(this.cast());
@@ -117,7 +117,7 @@ pub fn event_acquaintance_ped_hate_badly_lit_dtor(this: GPtr<u8>) {
 /// `CEventHealthReallyLow::Destructor` (0x5FF520, vtable 0x86CBE8, event type 52): then `CEventEditableResponse`'s
 /// destructor 0x4AC480.
 #[hook(addr = 0x5FF520, conv = thiscall, name = "CEventHealthReallyLow::Destructor", expect = "C7 01 E8 CB 86 00 E9",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_health_really_low_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_CBE8);
     editable_response_dtor(this);
@@ -126,7 +126,7 @@ pub fn event_health_really_low_dtor(this: GPtr<u8>) {
 /// `CEventLowAngerAtPlayer::Destructor` (0x5FF5E0, vtable 0x86CC30, event type 50): then `CEventEditableResponse`'s
 /// destructor 0x4AC480.
 #[hook(addr = 0x5FF5E0, conv = thiscall, name = "CEventLowAngerAtPlayer::Destructor", expect = "C7 01 30 CC 86 00 E9",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_low_anger_at_player_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_CC30);
     editable_response_dtor(this);
@@ -143,7 +143,7 @@ pub fn event_health_low_dtor(this: GPtr<u8>) {
 
 /// `CEventOnFire::Destructor` (0x5FF760): vtable 0x86CCC0, then `CEvent`'s destructor 0x4AC010.
 #[hook(addr = 0x5FF760, conv = thiscall, name = "CEventOnFire::Destructor", expect = "C7 01 C0 CC 86 00 E9",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_on_fire_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_CCC0);
     event_base_dtor(this);
@@ -152,7 +152,7 @@ pub fn event_on_fire_dtor(this: GPtr<u8>) {
 /// `CEventPlayerCommandToGroupAttack::Destructor` (0x5F63F0; `nop; jmp 0x40A472`): vtable 0x86C710, then
 /// `CEventPlayerCommandToGroup`'s destructor 0x4B2470.
 #[hook(addr = 0x5F63F0, conv = thiscall, name = "CEventPlayerCommandToGroupAttack::Destructor", expect = "90 E9 7C 40 E1 FF",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_player_command_to_group_attack_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_C710);
     event_player_command_to_group_dtor(this);
@@ -161,7 +161,7 @@ pub fn event_player_command_to_group_attack_dtor(this: GPtr<u8>) {
 /// `CEventInteriorUseInfo::Destructor` (0x674ED0, vtable 0x8701A8, event type 81; `nop; jmp 0x401AC8`): then
 /// `CEvent`'s destructor 0x4AC010.
 #[hook(addr = 0x674ED0, conv = thiscall, name = "CEventInteriorUseInfo::Destructor", expect = "90 E9 F2 CB D8 FF",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_interior_use_info_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x87_01A8);
     event_base_dtor(this);
@@ -176,14 +176,14 @@ pub fn event_escalator_dtor(this: GPtr<u8>) {
 
 /// `CEventHitByWaterCannon::Destructor` (0x4B1320, folded): only the `CEvent` vtable; 0x4B65C0 reads ECX after it.
 #[hook(addr = 0x4B1320, conv = thiscall, name = "CEventHitByWaterCannon::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes,preserved-regs")]
+       route = "L2", hazards = "heap-writes,preserved-regs")]
 pub fn event_hit_by_water_cannon_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AB38);
 }
 
 /// `CEventSpecial::Destructor` (0x4B1B50, folded): only the `CEvent` vtable; 0x4B6750 reads ECX after it.
 #[hook(addr = 0x4B1B50, conv = thiscall, name = "CEventSpecial::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes,preserved-regs")]
+       route = "L2", hazards = "heap-writes,preserved-regs")]
 pub fn event_special_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AB38);
 }
@@ -191,35 +191,35 @@ pub fn event_special_dtor(this: GPtr<u8>) {
 /// `CEventEditableResponse::~CEventEditableResponse` (0x4B5670, scalar deleting): 0x4AC480, then the inlined event
 /// pool delete when `flags & 1`.
 #[hook(addr = 0x4B5670, conv = thiscall, name = "CEventEditableResponse::~CEventEditableResponse", expect = "56 E8 0A 6E FF FF",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_editable_response_sdd(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     sdd_inline(this, flags, editable_response_dtor)
 }
 
 /// `CEventRevive::~CEventRevive` (0x4B6080, scalar deleting): 0x4AECA0, inlined pool delete.
 #[hook(addr = 0x4B6080, conv = thiscall, name = "CEventRevive::~CEventRevive", expect = "56 E8 1A 8C FF FF",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_revive_sdd(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     sdd_inline(this, flags, event_revive_dtor_b)
 }
 
 /// `CEventHitByWaterCannon::~CEventHitByWaterCannon` (0x4B65C0, scalar deleting): 0x4B1320, inlined pool delete.
 #[hook(addr = 0x4B65C0, conv = thiscall, name = "CEventHitByWaterCannon::~CEventHitByWaterCannon", expect = "56 E8 5A AD FF FF",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_hit_by_water_cannon_sdd(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     sdd_inline(this, flags, crate::bindings::event_hit_by_water_cannon_dtor)
 }
 
 /// `CEventSpecial::~CEventSpecial` (0x4B6750, scalar deleting): 0x4B1B50, inlined pool delete.
 #[hook(addr = 0x4B6750, conv = thiscall, name = "CEventSpecial::~CEventSpecial", expect = "56 E8 FA B3 FF FF",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_special_sdd(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     sdd_inline(this, flags, event_special_dtor_b)
 }
 
 /// `CEventFireNearby::~CEventFireNearby` (0x4B6940, scalar deleting): 0x4B1F80, inlined pool delete.
 #[hook(addr = 0x4B6940, conv = thiscall, name = "CEventFireNearby::~CEventFireNearby", expect = "56 E8 3A B6 FF FF",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn event_fire_nearby_sdd(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     sdd_inline(this, flags, event_fire_nearby_dtor)
 }

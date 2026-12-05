@@ -68,7 +68,7 @@ orig! {
 /// else 0x161; other doors 0x160 when below 0.0 (`test ah, 5; jp`) else 0x162. The anim of the bike's anim group
 /// is blended at 8.0, kept (+0xC) with `FinishAnimPickUpBikeCB`.
 #[hook(addr = 0x64AE90, conv = thiscall, name = "CTaskSimplePickUpBike::StartAnim", expect = "56 8B F1 8B 46 14",
-       unverified = "ai7-12", route = "L2", hazards = "heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes", recs = "car-ai")]
 pub fn pick_up_bike_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let door = rd::<u32>(this, 0x14);
     let veh = rd::<GPtr<u8>>(this, 0x10);
@@ -92,7 +92,7 @@ pub fn pick_up_bike_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// bike (+0x10). Starts the anim when none plays; then, unless the bike's flag byte +0x614 already has bit 3, sets
 /// it once a pick-up anim (0x15F..0x162, assoc +0x2C) is past [0x86F0DC] in its current time (+0x20). AL = 0.
 #[hook(addr = 0x64D910, conv = thiscall, name = "CTaskSimplePickUpBike::ProcessPed", expect = "56 8B F1 8A 46 08",
-       unverified = "ai7-12", route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
 pub fn pick_up_bike_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 8) != 0 || rd::<u32>(this, 0x10) == 0 {
         return 1;
@@ -121,7 +121,7 @@ pub fn pick_up_bike_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// flag bit 0 of +0x34, the sub-task is asked to abort (`MakeAbortable(ped, 1, null)`); when it agrees, a player's
 /// pad 0 gets bit 3 of +0x10E and the result is null. Otherwise the sub-task (+8).
 #[hook(addr = 0x66C1F0, conv = thiscall, name = "CTaskComplexGotoDoorAndOpen::ControlSubTask", expect = "56 8B F1 8A 46 30",
-       unverified = "ai7-12", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn goto_door_and_open_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let mut stop = false;
     if rd::<u8>(this, 0x30) != 0 {
@@ -149,7 +149,7 @@ pub fn goto_door_and_open_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> u32
 /// player's swim block (`(ped [0xB4EA34] +0x58C - 0xB5D4A0) >> 5`, arithmetic); drops the references at +0x38 and
 /// +0x20; the `CTaskSimple` destructor.
 #[hook(addr = 0x688A00, conv = thiscall, name = "CTaskSimpleSwim::~CTaskSimpleSwim", expect = "6A FF 68 28 6C 84 00",
-       unverified = "ai7-12", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn swim_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x870920);
     if rd::<u8>(this, 9) != 0 {
@@ -172,7 +172,7 @@ pub fn swim_dtor(this: GPtr<u8>) {
 /// the swim anim (+0xC, unless 0xBF) at -1000.0 and restores the heading rate; urgent aborts and events of priority
 /// >= 0x47 or of type 9 with +0x40 and +0xC set kill the fx system (+0x5C) and return AL = 1. Otherwise AL = 0.
 #[hook(addr = 0x68B100, conv = thiscall, name = "CTaskSimpleSwim::MakeAbortable", expect = "83 7C 24 08 02",
-       unverified = "ai7-12", route = "L2", hazards = "ax-al-return,heap-writes", recs = "air-water")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "air-water")]
 pub fn swim_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
     if priority == 2 {
         anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), rd::<u32>(ped, 0x4D4), 3, f32::from_bits(0x447A_0000));
@@ -225,7 +225,7 @@ pub fn swim_create_fx_system(this: GPtr<u8>, _ped: GPtr<u8>, matrix: u32) {
 /// bytes +0x1C / +0x1D = 0, line-up +0x20; with a vehicle the reference is registered and +0x14 = its speed
 /// `fsqrt((x·x + y·y) + z·z)` of the move speed (+0x44) as f32.
 #[hook(addr = 0x64BE40, conv = thiscall, name = "CTaskSimpleCarJumpOut::Constructor", expect = "6A FF 68 78 30 84 00",
-       unverified = "ai7-12", route = "L2", hazards = "heap-writes,x87-transcendental", recs = "car-ai")]
+       route = "L2", hazards = "heap-writes,x87-transcendental", recs = "car-ai")]
 pub fn car_jump_out_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32, lineup: u32) -> GPtr<u8> {
     task_simple_ctor(this);
     wr::<u32>(this, 0x18, door);
@@ -251,7 +251,7 @@ pub fn car_jump_out_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32, lineup: u32) 
 /// without secondary task 4 gets `CTaskSimpleRunAnim(0, 0x99, 8.0, false)` there (null when the pool is full), then
 /// `CTaskSimpleGoToPoint(4, &+0x1C, 0.2, false, false)` and +0x34 bit 1 is set.
 #[hook(addr = 0x66C0D0, conv = thiscall, name = "CTaskComplexGotoDoorAndOpen::CreateNextSubTask", expect = "64 A1 00 00 00 00",
-       unverified = "ai7-12", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn goto_door_and_open_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if v_task_type(rd::<GPtr<u8>>(this, 8)) != 0x384 {
         return GPtr::NULL;
@@ -280,7 +280,7 @@ pub fn goto_door_and_open_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
 /// byte (+0x58), time (+8), speed (+0x3C), blend time (+0xC), the end times +0x48 = now + time and +0x50 = now +
 /// blend time, +0x4C = 1.0, +0x54 = 0; an active IK chain (+0x10) is updated (entity, offset, target).
 #[hook(addr = 0x634050, conv = thiscall, name = "CTaskSimpleIKLookAt::UpdateLookAtInfo", expect = "55 56 8B F1 8B 4E 28",
-       unverified = "ai7-12", route = "L2", hazards = "heap-writes")]
+       unverified = "ai7-12-r", route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn ik_look_at_update_look_at_info(this: GPtr<u8>, _name: u32, _ped: u32, target: GPtr<u8>, time: u32, bone: u32,
                                       ox: u32, oy: u32, oz: u32, b: u32, speed: u32, blend: u32, _a12: u32) {
@@ -324,7 +324,7 @@ pub fn ik_look_at_update_look_at_info(this: GPtr<u8>, _name: u32, _ped: u32, tar
 /// blend time (+0xC), the end times +0x48 = now + 999999 and +0x50 = now + blend time, +0x4C = 1.0, +0x54 = 0; an
 /// active IK chain (+0x10) is updated (entity, offset, target).
 #[hook(addr = 0x634370, conv = thiscall, name = "CTaskSimpleIKPointArm::UpdatePointArmInfo", expect = "55 56 8B F1 8B 4E 28",
-       unverified = "frontier2-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn ik_point_arm_update_point_arm_info(this: GPtr<u8>, _name: u32, target: GPtr<u8>, bone: u32, ox: u32, oy: u32,
                                           oz: u32, speed: u32, blend: u32) {

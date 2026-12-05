@@ -68,7 +68,7 @@ fn give_weapon(ped: GPtr<u8>, w: u32) {
 /// pushed 0 / 1 there faults in the original too), so the slot is read as a dword; `makeWander` itself is its low
 /// byte (`mov al, [esp+0x5C]`).
 #[hook(addr = 0x612710, conv = cdecl, name = "CPopulation::AddPed", expect = "90 E9 AD F1 DE FF",
-       unverified = "frontier2-a16", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "was a partial port (popw4-partial-1, cheat paths new there): the unhandled types no longer run the original")]
 pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GPtr<u8> {
     let make_wander = make_wander_slot as u8;

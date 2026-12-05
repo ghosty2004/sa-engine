@@ -215,7 +215,7 @@ const K_HALF_DEG2RAD: u32 = 0x3C0E_FA35;
 /// the bytes' f32 stores. `out` is normalised; returns the target (or null).
 #[hook(addr = 0x513E40, conv = thiscall, name = "CCam::Get_TwoPlayer_AimVector", this = "CCam",
        expect = "83 EC 28 53 55 56 57 90 E9 C2 3F EF FF",
-       unverified = "frontier2-b18", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "FPTAN of the half FOV")]
 pub fn get_two_player_aim_vector(this: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> {
     use sa_core::bindings::{cross_product, get_weapon_info};
@@ -301,7 +301,7 @@ const TIME_STEP: usize = 0xB7_CB5C;
 /// +0x148 = source.
 #[hook(addr = 0x513BE0, conv = thiscall, name = "CCam::Process_Cam_TwoPlayer_Separate_Cars_TopDown", this = "CCam",
        expect = "83 EC 2C 53 C7 81 B4 00 00 00 00 00 A0 42",
-       unverified = "frontier2-b29", route = "L2", hazards = "x87-transcendental", note = "FSIN / FCOS of 0.4")]
+       route = "L2", hazards = "x87-transcendental", note = "FSIN / FCOS of 0.4")]
 pub fn process_two_player_separate_cars_top_down(this: GPtr<u8>) {
     use sa_math::fpu::{f32_of, x};
     wr::<u32>(this, 0xB4, K_80);
@@ -418,7 +418,7 @@ fn col_max_z(e: GPtr<u8>) -> f32 {
 /// focus) or 0, clamped.
 #[hook(addr = 0x513510, conv = thiscall, name = "CCam::Process_Cam_TwoPlayer_Separate_Cars", this = "CCam",
        expect = "81 EC 94 00 00 00 53 8B D9",
-       unverified = "frontier2-b29", route = "L2", hazards = "x87-transcendental", note = "FSIN / FCOS of the blend angle")]
+       route = "L2", hazards = "x87-transcendental", note = "FSIN / FCOS of the blend angle")]
 pub fn process_two_player_separate_cars(this: GPtr<u8>) {
     use sa_core::bindings::cross_product;
     use sa_math::fpu::{f32_of, x};

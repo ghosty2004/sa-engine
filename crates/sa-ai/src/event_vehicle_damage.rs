@@ -25,7 +25,7 @@ orig! {
 /// `CEventVehicleDamage::~CEventVehicleDamage()` (0x4B1990, thiscall, SEH frame): vtable 0x85B588,
 /// `CleanUpOldReference` on the vehicle (+0x14) and the attacker (+0x18) when set, then the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4B1990, conv = thiscall, name = "FUN_004b1990", expect = "6A FF 68 58 A1 83 00",
-       unverified = "attr-4", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_vehicle_damage_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85B588);
     let v = rd::<GPtr<u8>>(this, 0x14);
@@ -43,7 +43,7 @@ pub fn event_vehicle_damage_dtor(this: GPtr<u8>) {
 /// and for a ped in a car (+0x46C bit 8, vehicle +0x58C) as its passenger while the car has a driver; otherwise true
 /// when the damaged vehicle is the ped's vehicle.
 #[hook(addr = 0x4B1A00, conv = thiscall, name = "CEventVehicleDamage::AffectsPed", expect = "56 8B 74 24 08 57 8B F9",
-       unverified = "attr-4", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn event_vehicle_damage_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if ped_is_alive(ped) as u8 == 0 || rd::<u32>(this, 0x18) == 0 {
         return 0;
@@ -61,7 +61,7 @@ pub fn event_vehicle_damage_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `CEventVehicleDamage::IsCriminalEvent()` (0x4B1A90, thiscall): an attacker ped (type 3) that is the player, or an
 /// attacker vehicle (type 2) whose driver is `FindPlayerPed(-1)`.
 #[hook(addr = 0x4B1A90, conv = thiscall, name = "CEventVehicleDamage::IsCriminalEvent", expect = "56 8B F1 8B 4E 18 85 C9",
-       unverified = "attr-4", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn event_vehicle_damage_is_criminal_event(this: GPtr<u8>) -> u8 {
     let a = rd::<GPtr<u8>>(this, 0x18);
     if a.is_null() {
@@ -82,7 +82,7 @@ pub fn event_vehicle_damage_is_criminal_event(this: GPtr<u8>) -> u8 {
 /// attacker's position with the player's wanted. The flag is written into the low byte of the ped argument's stack
 /// slot and that whole dword is pushed (the upper three bytes are the ped pointer's), as in the original.
 #[hook(addr = 0x4B50B0, conv = thiscall, name = "CEventVehicleDamage::ReportCriminalEvent", expect = "56 8B F1 8B 06 FF 50 1C",
-       unverified = "attr-4", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn event_vehicle_damage_report_criminal_event(this: GPtr<u8>, ped: GPtr<u8>) {
     if is_criminal_event_v(this) == 0 || rd::<u32>(this, 0x18) == 0 {
         return;

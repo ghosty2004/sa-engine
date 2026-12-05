@@ -66,7 +66,7 @@ fn corner_z(cx: f32, cy: f32, angle: f32, z: f32) -> f32 {
 /// c3 terms); uv = corner * 0.25 + shift, minus `floor` of the minimum u (`min(u0, min(u1, min(u2, u3)))`)
 /// and v; z per corner from [`corner_z`]; indices `v, v+2, v+1, v, v+3, v+2`. Normals are not written.
 #[hook(addr = 0x6EA260, conv = cdecl, name = "CWaterLevel::RenderWakeSegment", expect = "55 8B EC 83 E4 F8",
-       unverified = "samp2-water-1", route = "L3-only", hazards = "x87-transcendental",
+       route = "L3-only", hazards = "x87-transcendental",
        recs = "boat", note = "fsin per corner; fills the water render buffer")]
 #[allow(clippy::too_many_arguments)]
 pub fn render_wake_segment(a: GPtr<u8>, b: GPtr<u8>, c: GPtr<u8>, d: GPtr<u8>, _wa: GPtr<u8>, _wb: GPtr<u8>,

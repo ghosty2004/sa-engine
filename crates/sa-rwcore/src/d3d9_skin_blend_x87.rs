@@ -29,7 +29,7 @@ orig! {
 /// times `matrices[i]`; else `skinToBone[i] * matrices[i]` times the inverse; the last product each time by the x87
 /// 0x7CA6C0 into the matrix buffer. Then the cache is updated (also without a hierarchy). Returns the buffer.
 #[hook(addr = 0x7CA850, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "A1 D4 78 C9 00 81 EC 84 00 00 00",
-       unverified = "frontier2-c25", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn skin_prepare_matrices_x87(atomic: GPtr<u8>, skin: GPtr<u8>, hierarchy: GPtr<u8>) -> GPtr<u8> {
     if !matrix_cache_hit(atomic, hierarchy) {
         if !hierarchy.is_null() {
@@ -95,7 +95,7 @@ fn put3(p: GPtr<u8>, v: [f32; 3]) {
 /// stored normals are the accumulator locals as the caller's stack left them (entry ESP - 0x18, `peek`). The
 /// original keeps the output pointer and the index dword in the caller's argument slots.
 #[hook(addr = 0x7C9DA0, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "83 EC 1C 8B 44 24 20",
-       peek = 0x18, unverified = "frontier2-c25", route = "L2", hazards = "heap-writes,stack-residue",
+       peek = 0x18, route = "L2", hazards = "heap-writes,stack-residue",
        note = "keeps outPos and the vertex's index dword in the caller's argument slots")]
 #[allow(clippy::too_many_arguments)]
 pub fn skin_blend_x87_weights4(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mats: GPtr<u8>, out: GPtr<u8>, inp: GPtr<u8>,
@@ -175,7 +175,7 @@ pub fn skin_blend_x87_weights4(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mat
 /// set. Bone 1's products are added in other orders than bone 0's. The original advances `outNormals` in the
 /// caller's argument slot.
 #[hook(addr = 0x7CA410, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "83 EC 1C 8B 4C 24 20",
-       unverified = "frontier2-c25", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "advances outNormals in the caller's argument slot")]
 #[allow(clippy::too_many_arguments)]
 pub fn skin_blend_x87_weights2(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mats: GPtr<u8>, out: GPtr<u8>, inp: GPtr<u8>,

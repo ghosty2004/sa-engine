@@ -35,7 +35,7 @@ pub fn g_cpptri_plant_buffer_set_grass_material_cb_5dac10(a0: u32, a1: u32) -> u
 }
 
 /// `CPPTriPlantBuffer::SetPlantModelsTab` (0x5DAC80, RENDER): leaf, thiscall, `ret 8`; 9 instruction(s) matched.
-#[hook(addr = 0x5DAC80, conv = thiscall, name = "CPPTriPlantBuffer::SetPlantModelsTab", expect = "8B 44 24 04 83 F8 04", unverified = "gen2-render-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5DAC80, conv = thiscall, name = "CPPTriPlantBuffer::SetPlantModelsTab", expect = "8B 44 24 04 83 F8 04", route = "L2", hazards = "heap-writes")]
 pub fn g_cpptri_plant_buffer_set_plant_models_tab_5dac80(this: u32, a0: u32, a1: u32) -> u32 {
     if (a0 as u32) < (4 as u32) {
         wr::<u32>(p(this.wrapping_add((a0.wrapping_mul(4)))), 0xB88, a1);
@@ -46,7 +46,7 @@ pub fn g_cpptri_plant_buffer_set_plant_models_tab_5dac80(this: u32, a0: u32, a1:
 }
 
 /// `CPPTriPlantBuffer::GetPlantModelsTab` (0x5DACA0, RENDER): leaf, thiscall, `ret 4`; 7 instruction(s) matched.
-#[hook(addr = 0x5DACA0, conv = thiscall, name = "CPPTriPlantBuffer::GetPlantModelsTab", expect = "8B 44 24 04 83 F8 04", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x5DACA0, conv = thiscall, name = "CPPTriPlantBuffer::GetPlantModelsTab", expect = "8B 44 24 04 83 F8 04", route = "L2", hazards = "none")]
 pub fn g_cpptri_plant_buffer_get_plant_models_tab_5daca0(this: u32, a0: u32) -> u32 {
     if (a0 as u32) < (4 as u32) {
         let v1 = rd::<u32>(p(this.wrapping_add((a0.wrapping_mul(4)))), 0xB88);
@@ -57,7 +57,7 @@ pub fn g_cpptri_plant_buffer_get_plant_models_tab_5daca0(this: u32, a0: u32) -> 
 }
 
 /// `CPPTriPlantBuffer::GetPPTriPlantPtr` (0x5DB140, RENDER): small, thiscall, `ret 4`; 13 instruction(s) matched.
-#[hook(addr = 0x5DB140, conv = thiscall, name = "CPPTriPlantBuffer::GetPPTriPlantPtr", expect = "8B 54 24 04 56", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x5DB140, conv = thiscall, name = "CPPTriPlantBuffer::GetPPTriPlantPtr", expect = "8B 54 24 04 56", route = "L2", hazards = "none")]
 pub fn g_cpptri_plant_buffer_get_pptri_plant_ptr_5db140(this: u32, a0: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0);
     if (v1.wrapping_add(a0) as i32) <= (0x20 as i32) {
@@ -71,7 +71,7 @@ pub fn g_cpptri_plant_buffer_get_pptri_plant_ptr_5db140(this: u32, a0: u32) -> u
 }
 
 /// `CPPTriPlantBuffer::ChangeCurrentPlantModelsSet` (0x5DB170, RENDER): small, thiscall, `ret 4`; 12 instruction(s) matched.
-#[hook(addr = 0x5DB170, conv = thiscall, name = "CPPTriPlantBuffer::ChangeCurrentPlantModelsSet", expect = "56 8B F1 8B 86 84 0B 00 00", unverified = "gen2-render-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5DB170, conv = thiscall, name = "CPPTriPlantBuffer::ChangeCurrentPlantModelsSet", expect = "56 8B F1 8B 86 84 0B 00 00", route = "L2", hazards = "heap-writes")]
 pub fn g_cpptri_plant_buffer_change_current_plant_models_set_5db170(this: u32, a0: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0xB84);
     if v1 == a0 {
@@ -84,7 +84,7 @@ pub fn g_cpptri_plant_buffer_change_current_plant_models_set_5db170(this: u32, a
 }
 
 /// `CPPTriPlantBuffer::IncreaseBufferIndex` (0x5DB1A0, RENDER): small, thiscall, `ret 8`; 11 instruction(s) matched.
-#[hook(addr = 0x5DB1A0, conv = thiscall, name = "CPPTriPlantBuffer::IncreaseBufferIndex", expect = "8B 81 84 0B 00 00", unverified = "gen2-render-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5DB1A0, conv = thiscall, name = "CPPTriPlantBuffer::IncreaseBufferIndex", expect = "8B 81 84 0B 00 00", route = "L2", hazards = "heap-writes")]
 pub fn g_cpptri_plant_buffer_increase_buffer_index_5db1a0(this: u32, a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0xB84);
     if v1 != a0 {

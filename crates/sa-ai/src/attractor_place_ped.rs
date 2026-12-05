@@ -39,7 +39,7 @@ fn use_angle(dx: u32, dy: u32) -> f32 {
 /// +0x55C and +0x558 = angle, then `SetRotateZOnly(angle)` on the ped's matrix or its heading (+0x10) = angle; the
 /// angle is computed a second time and stored to +0x55C and +0x558 again. `~CMatrix` on the local.
 #[hook(addr = 0x5EA390, conv = cdecl, name = "CPedAttractorPedPlacer::PlacePedAtEffect", expect = "6A FF 68 78 DA 83 00",
-       unverified = "writerq-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the ped's matrix (heap) and its position / rotation fields")]
 pub fn place_ped_at_effect(fx: GPtr<u8>, entity: GPtr<u8>, ped: GPtr<u8>, forward: f32) {
     let mut mat = [0u32; 0x48 / 4];

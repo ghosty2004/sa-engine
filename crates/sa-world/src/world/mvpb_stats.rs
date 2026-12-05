@@ -55,7 +55,7 @@ fn cap_1000(v: X87) -> X87 {
 /// truncated value (as int16), capped ones clamp to 1000. Every path that got past the first test ends with
 /// `ProcessReactionStatsOnIncrement(id)` and tail-calls `CheckForStatsMessage`.
 #[hook(addr = 0x55C180, conv = cdecl, name = "CStats::IncrementStat", expect = "51 D9 44 24 0C",
-       unverified = "mvpb-world-5", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the original keeps ECX (stat index) across IsStatCapped and writes temporaries into its value argument slot")]
 pub fn increment_stat(id: u32, value: f32) {
     if x(value).fcom(X87::zero()).test_any(0x41) {
@@ -161,7 +161,7 @@ pub fn check_for_stats_message() {
 /// (0xB793E4) = `clamp(term*0.5 + stat 0xB794C0 * 0.5, 0..1000)`, 1000 while 0x969180 is set. Tail-calls
 /// `CheckForStatsMessage`.
 #[hook(addr = 0x55BF20, conv = cdecl, name = "CStats::UpdateSexAppealStat", expect = "83 EC 14 D9 05 C0 94 B7 00",
-       unverified = "mvpb-world-5", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "fsqrt result compared, not stored")]
 pub fn update_sex_appeal_stat() {
     let half = x(g::<f32>(0xB794C0).read()).fmul_m(0.5).to_f32();
@@ -223,7 +223,7 @@ use sa_math::fpu::fbits as kf;
 /// `CheckForStatsMessage` runs, and a stat-update message (up = 1 / down = 0, stat 0x40) is shown when a
 /// threshold was crossed or the value is below 2 (neither tracked value -99); the tracked values follow.
 #[hook(addr = 0x55BC50, conv = cdecl, name = "CStats::UpdateRespectStat", expect = "8A 44 24 04 83 EC 10",
-       unverified = "mvpb-world-5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn update_respect_stat(reset: u8) {
     let last = g::<u32>(0x8CDEC8);
     let shown = g::<u32>(0x8CDEC4);
@@ -300,7 +300,7 @@ pub fn update_respect_stat(reset: u8) {
 /// threshold `[0xB78FC8 + 4 * (s - 0x45)]` shows `DisplayScriptStatUpdateMessage(1, s, counter * reaction)` and
 /// restarts it, else it is incremented.
 #[hook(addr = 0x55CEB0, conv = cdecl, name = "CStats::UpdateStatsWhenWeaponHit", expect = "51 8B 44 24 08 56 57",
-       unverified = "frontier2-7", route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 pub fn update_stats_when_weapon_hit(ty: i32) {
     let s = get_skill_stat_index(ty as u32) as u32;
     let lo = s & 0xFFFF;

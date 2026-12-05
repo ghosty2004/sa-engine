@@ -159,7 +159,7 @@ pub const HOOKS: &[HookReg] = &[
 /// destructor (0x4EF660) on `this + 8` (a tail jump). No code reads its entry bytes as data (code-data-reads: only
 /// 0x506B22, inside the neighbour 0x506B20).
 #[hook(addr = 0x506B90, conv = thiscall, name = "CAEExplosionAudioEntity::~CAEExplosionAudioEntity", expect = "C7 01 88 99 85 00",
-       unverified = "frontier2-c10", route = "split", hazards = "heap-writes",
+       route = "split", hazards = "heap-writes",
        note = "FRONTIER-2 lane C turn 4: was a phase B native until the body became a catalogue row (CAT-12 tail target)")]
 pub fn explosion_audio_dtor_native(this: GPtr<u8>) {
     this.cast::<u32>().write(0x859988);

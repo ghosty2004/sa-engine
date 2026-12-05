@@ -72,7 +72,7 @@ const INTERESTING_EVENTS: usize = 0xC0B058;
 /// `CPedList::Empty()` (0x699DB0, its first store in the protection stub 0x407E60): count 0 and the 30 entries
 /// cleared; EAX = 0 (the `rep stosd` value).
 #[hook(addr = 0x699DB0, conv = thiscall, name = "CPedList::Empty", expect = "57 90 E9 A9 E0 D6 FF", this = "CPedList",
-       unverified = "frontier2-a7", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn ped_list_empty(this: GPtr<u8>) -> u32 {
     wr::<u32>(this, 0, 0);
     for i in 0..30 {
@@ -85,7 +85,7 @@ pub fn ped_list_empty(this: GPtr<u8>) -> u32 {
 /// from its last slot down, every live ped (flag bit 7 clear, a non-null address) of the type (+0x598) added while
 /// the count is below 30; the entries after the count cleared. EAX: 0 after the clearing, else the count (30).
 #[hook(addr = 0x69A3B0, conv = thiscall, name = "CPedList::BuildListOfPedsOfPedType", expect = "C7 01 00 00 00 00 57",
-       this = "CPedList", unverified = "frontier2-a7", route = "L2", hazards = "none")]
+       this = "CPedList", route = "L2", hazards = "none")]
 pub fn ped_list_build_list_of_peds_of_ped_type(this: GPtr<u8>, ty: i32) -> u32 {
     wr::<u32>(this, 0, 0);
     let pool = g::<GPtr<u8>>(0xB74490).read();
@@ -165,7 +165,7 @@ fn with_sequence(fill: impl FnOnce(GPtr<u8>), use_it: impl FnOnce(GPtr<u8>)) {
 /// (leave car; the group kill, or kill-on-foot flag 1) through `SetTask` on the +0xC pairs. gta-reversed leaves out
 /// the flag byte and sets the second list's sequence as an event response.
 #[hook(addr = 0x69BCA0, conv = thiscall, name = "CTaskAllocatorKillOnFoot::AllocateTasks", expect = "6A FF 68 03 7C 84 00",
-       unverified = "frontier2-a7", route = "L2", hazards = "heap-writes", recs = "police-gang",
+       route = "L2", hazards = "heap-writes", recs = "police-gang",
        note = "the stack lists and tasks are Rust buffers; the SEH frame is not reproduced")]
 pub fn kill_on_foot_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
     let mut guns = [0u32; 0x1F];
@@ -248,7 +248,7 @@ fn gunman_sequence(this: GPtr<u8>, sp: GPtr<u8>, ped: GPtr<u8>) {
 /// each attacker gets, through `SetTask` on the +0xC pairs, a sequence (leave car; kill-on-foot of its formation
 /// target, flag 2; stand still 999999 ms). gta-reversed tests `IsPedTypePlayer` and uses `SetEventResponseTask`.
 #[hook(addr = 0x69C4D0, conv = thiscall, name = "CTaskAllocatorPlayerCommandAttack::AllocateTasks",
-       expect = "6A FF 64 A1 00 00 00 00", unverified = "frontier2-a7", route = "L2", hazards = "heap-writes,uninit-locals",
+       expect = "6A FF 64 A1 00 00 00 00", route = "L2", hazards = "heap-writes,uninit-locals",
        note = "ReturnTargetPedForPed leaves the stack target unwritten when the ped has no slot (zero here)")]
 pub fn player_command_attack_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
     let mut list = [0u32; 0x1F];
@@ -313,7 +313,7 @@ fn driveby_response(intel: GPtr<u8>, m: GPtr<u8>, target: GPtr<u8>) {
 /// threat (`ComputeClosestPeds`), a drive-by (in a vehicle) or the group kill, then interesting event 0x18. A lone
 /// threat: a drive-by against it (in a vehicle) or the kill-on-foot / look-about sequence, then event 0x17.
 #[hook(addr = 0x69CC30, conv = thiscall, name = "CTaskAllocatorKillThreatsDriveby::AllocateTasks",
-       expect = "55 8B EC 83 E4 F8 6A FF", unverified = "frontier2-a7", route = "L2", hazards = "heap-writes",
+       expect = "55 8B EC 83 E4 F8 6A FF", route = "L2", hazards = "heap-writes",
        note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
 pub fn kill_threats_driveby_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
     group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
@@ -386,7 +386,7 @@ fn vec3_count(begin: u32, end: u32) -> i32 {
 /// size below the capacity (unsigned), `*val` is copied to the end (0x5EB340 with one element) and the end moves by 12; else
 /// `insert(end, val)` (0x5EDE50, its iterator result written to the argument slot).
 #[hook(addr = 0x5EE370, conv = thiscall, name = "FUN_005ee370", expect = "53 56 8B F1 57",
-       unverified = "frontier2-a7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn vector3_push_back(this: u32, val: u32) {
     let v = GPtr::<u8>::from_addr(this as usize);
     let begin = rd::<u32>(v, 4);
@@ -407,7 +407,7 @@ pub fn vector3_push_back(this: u32, val: u32) {
 /// one (squared `ez^2 + dy^2 + dx^2` below 1, the earlier one's z not offset) is drawn again; each is pushed onto the
 /// vector 0xC0986C. Returns `&displacements[index]`.
 #[hook(addr = 0x5EF420, conv = cdecl, name = "CPedShelterAttractor::GetDisplacement", expect = "83 EC 20 56 8B 35 70 98 C0 00",
-       unverified = "frontier2-a7", route = "L2", hazards = "x87-transcendental,heap-writes")]
+       route = "L2", hazards = "x87-transcendental,heap-writes")]
 pub fn shelter_get_displacement(index: i32) -> u32 {
     let begin = || g::<u32>(0xC09870).read();
     let filled = begin() != 0 && vec3_count(begin(), g::<u32>(0xC09874).read()) != 0;
@@ -483,7 +483,7 @@ fn dist2d(ax: f32, ay: f32, bx: f32, by: f32) -> sa_math::x87::X87 {
 /// peds farther from `pos` than the destination by more than 1 skipped) is linked to it (2D distances; the
 /// destination's stored as f32 in the list argument's slot).
 #[hook(addr = 0x69B5B0, conv = cdecl, name = "CFormation::DistributeDestinations_CoverPoints", expect = "51 56 8B 74 24 0C",
-       unverified = "frontier2-a7", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FSQRT only; overwrites its list argument slot with the destination's distance")]
 pub fn formation_distribute_destinations_cover_points(list: GPtr<u8>, px: u32, py: u32, _pz: u32) {
     let (px, py) = (f32::from_bits(px), f32::from_bits(py));
@@ -527,7 +527,7 @@ pub fn formation_distribute_destinations_cover_points(list: GPtr<u8>, px: u32, p
 /// and the target's room decremented. The best pair is not reset between rounds and starts from one uninitialised
 /// stack slot (as both the ped and the target index; zero here); a round without a pair links them again.
 #[hook(addr = 0x69B700, conv = cdecl, name = "CFormation::DistributeDestinations_PedsToAttack", expect = "81 EC 84 00 00 00",
-       unverified = "frontier2-a7", route = "L2", hazards = "x87-transcendental,heap-writes,uninit-locals",
+       route = "L2", hazards = "x87-transcendental,heap-writes,uninit-locals",
        note = "FSQRT only; the first round's best pair is an uninitialised stack slot")]
 pub fn formation_distribute_destinations_peds_to_attack(list: GPtr<u8>) {
     if !formation_take_peds(list) {
@@ -585,7 +585,7 @@ pub fn formation_distribute_destinations_peds_to_attack(list: GPtr<u8>) {
 /// slot down) standing upright (up.z above 0.95) that can be used to take cover behind and lies within the radius of
 /// `pos` (2D) gives the point one unit beyond it, away from `pos` (the normalised 3D direction added).
 #[hook(addr = 0x69B860, conv = cdecl, name = "CFormation::FindCoverPoints", expect = "81 EC 58 01 00 00",
-       unverified = "frontier2-a7", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FSQRT only")]
 pub fn formation_find_cover_points(px: u32, py: u32, pz: u32, radius: f32) {
     g::<u32>(FORMATION_DESTS).write(0);
@@ -704,7 +704,7 @@ orig! {
 /// player's weapon given back when +0xC is set (+0xC = 0), +8 = 1, both effect systems (+0x64 / +0x68) killed and
 /// cleared, the jet-pack sound turned off; true.
 #[hook(addr = 0x67E6E0, conv = thiscall, name = "CTaskSimpleJetPack::MakeAbortable", expect = "55 8B 6C 24 08 56 57",
-       unverified = "frontier2-a7", route = "L2", hazards = "heap-writes,ax-al-return")]
+       route = "L2", hazards = "heap-writes,ax-al-return")]
 pub fn jet_pack_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, _priority: i32, event: GPtr<u8>) -> u8 {
     if !event.is_null() {
         if v_event_type(event) == 9
@@ -742,7 +742,7 @@ pub fn jet_pack_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, _priority: i32, ev
 /// position, 0.5, 0.2, [0x86FCA8], 0, -1, true)`; after anything else (or none) a stand still of 50 ms. A failed `new`
 /// gives null.
 #[hook(addr = 0x65F590, conv = thiscall, name = "CTaskComplexTrackEntity::CreateNextSubTask", expect = "6A FF 68 C1 44 84 00",
-       unverified = "frontier2-a7", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn track_entity_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0xC) == 0 {
         return GPtr::NULL;
@@ -791,7 +791,7 @@ fn stealth_hates_owner(target: GPtr<u8>, owner: GPtr<u8>) -> bool {
 /// kill-on-foot (0x3E8) of the owner, or it hates / dislikes the owner while its current event comes from the owner or
 /// its group's (+0x34) event does; else true.
 #[hook(addr = 0x601E00, conv = thiscall, name = "CPedIntelligence::TestForStealthKill", expect = "83 EC 18 53 56",
-       this = "CPedIntelligence", unverified = "frontier2-a7", route = "L2", hazards = "ax-al-return")]
+       this = "CPedIntelligence", route = "L2", hazards = "ax-al-return")]
 pub fn test_for_stealth_kill(this: GPtr<u8>, target: GPtr<u8>, quick: u32) -> u8 {
     if rd::<u32>(target, 0x46C) & 0x100 != 0 {
         return 0;

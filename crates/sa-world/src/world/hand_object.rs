@@ -47,7 +47,7 @@ pub fn model_info(mi: i32) -> GPtr<u8> {
 /// 0, as in the original), else the dictionary's first texture. Entity flags +0x1C `(f & ~1) | 0x10000400`, status
 /// (+0x36 high bits) 2, object type (+0x13C) 5, `SetIsStatic(false)`, the hand model's alpha (+0xC) 0xFF, +0x188 = 1.
 #[hook(addr = 0x59EEB0, conv = thiscall, name = "FUN_0059eeb0", expect = "6A FF E9 5E 87 E6 FF",
-       unverified = "attr-8", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "entry `push -1; jmp` into the protection fragment 0x407615")]
 pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) -> GPtr<u8> {
     object_ctor(this);
@@ -92,7 +92,7 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
 /// ped's; with an RwObject (+0x18) its frame's matrix (frame +0x10) is updated from the matrix or the simple
 /// transform; `UpdateRwFrame`, `UpdateRpHAnim`.
 #[hook(addr = 0x59ECD0, conv = thiscall, name = "CHandObject::PreRender", expect = "6A FF 68 E8 D1 83 00",
-       unverified = "attr-8", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn hand_object_pre_render(this: GPtr<u8>) {
     let h = anim_hierarchy_from_skin_clump(GPtr::from_addr(rd::<u32>(rd::<GPtr<u8>>(this, 0x17C), 0x18) as usize));
     entity_update_rp_h_anim(rd::<GPtr<u8>>(this, 0x17C));
@@ -149,7 +149,7 @@ pub fn hand_object_pre_render(this: GPtr<u8>) {
 /// `CHandObject::Render()` (0x59EE80, thiscall): the first atomic's geometry's (+0x18) first material (+0x20, [0])
 /// gets the ped's texture (+0x184), then `CObject::Render` (tail jump).
 #[hook(addr = 0x59EE80, conv = thiscall, name = "CHandObject::Render", expect = "56 8B F1 8B 46 18 50 E8",
-       unverified = "attr-8", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn hand_object_render(this: GPtr<u8>) {
     let a = get_first_atomic(GPtr::from_addr(rd::<u32>(this, 0x18) as usize));
     let geo = rd::<GPtr<u8>>(a, 0x18);

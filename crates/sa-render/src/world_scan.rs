@@ -160,7 +160,7 @@ fn remove_extra(fr: &mut Frame, x: i32, row: i32) {
 ///    removing a matching extra-list entry after each call.
 /// 5. Calls `scan` for every remaining extra-list entry and clears the count.
 #[hook(addr = 0x72cae0, conv = cdecl, name = "CWorldScan::ScanWorld", expect = "55 8B EC 83 E4 F8",
-       unverified = "mvpm-render-2", route = "L2", hazards = "none", recs = "grove-walk",
+       route = "L2", hazards = "none", recs = "grove-walk",
        note = "the original jumps through the protection stub 0x401512 for `used[0] = 0`; the de-duplication writes the caller's count argument slot (not modelled); with fewer than 2 points the hull walk reads p[1] past the caller's array as the original; more than 5 points overrun the original frame (here: a larger frame)")]
 pub fn world_scan(points: GPtr<f32>, count: i32, scan: u32) {
     let mut fr = Frame([0u8; 0x40 + 8 * 16]);

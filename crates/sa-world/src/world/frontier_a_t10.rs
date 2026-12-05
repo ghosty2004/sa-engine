@@ -43,7 +43,7 @@ const F_RAND: f32 = f32::from_bits(0x3800_0100);
 /// one overwrites: not reproduced (a dead stack temporary).
 #[hook(addr = 0x59FB50, conv = thiscall, name = "CObject::DoBurnEffect", this = "CObject",
        expect = "83 EC 78 53 8B D9",
-       unverified = "frontier2-a14", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "particles; rand sites 0x59FBE5 / 0x59FC04 / 0x59FC23")]
 pub fn object_do_burn_effect(this: GPtr<u8>) {
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(this, 0x22) as usize).read();
@@ -84,7 +84,7 @@ pub fn object_do_burn_effect(this: GPtr<u8>) {
 /// 0x597FF0), the list at +0x3CA0, the 8 interiors at +0 (0x794 each, `Interior_c::~Interior_c` 0x591360).
 #[hook(addr = 0x598580, conv = thiscall, name = "InteriorManager_c::~InteriorManager_c", this = "InteriorManager_c",
        expect = "6A FF 68 8D D1 83 00",
-       unverified = "frontier2-a14", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "only at exit (the global g_interiorMan's atexit destructor)")]
 pub fn interior_manager_dtor(this: GPtr<u8>) {
     list_dtor(this.byte_add(0x4298));
@@ -101,7 +101,7 @@ pub fn interior_manager_dtor(this: GPtr<u8>) {
 /// `processTagAlpha`: the found count, then the previous tag's value) is written back. 2 when a tag reached 255 now,
 /// else 1 when a tag was found, else 0.
 #[hook(addr = 0x565B70, conv = cdecl, name = "CWorld::SprayPaintWorld", expect = "83 EC 4C 8B 54 24 58",
-       unverified = "frontier2-a14", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the spray can on gang tags; without processTagAlpha the alpha written is EDI's leftover (modelled)")]
 pub fn world_spray_paint_world(pos: GPtr<u8>, out_dir: GPtr<u32>, radius: f32, process: u8) -> u32 {
     let mut objs = [GPtr::<u8>::NULL; 15];
@@ -151,7 +151,7 @@ pub fn world_spray_paint_world(pos: GPtr<u8>, out_dir: GPtr<u32>, radius: f32, p
 /// The vertical line's entity output slot is not initialised by the original (written by the callee only).
 #[hook(addr = 0x4998A0, conv = thiscall, name = "CSetPiece::TryToGenerateCopCar", this = "CSetPiece",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a14", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "set-piece cop cars (CSetPiece::Update, wanted level road blocks); GetHeightAboveRoad is ST0")]
 pub fn set_piece_try_to_generate_cop_car(_this: GPtr<u8>, sx: f32, sy: f32, tx: f32, ty: f32) -> GPtr<u8> {
     let model = get_default_cop_car_model(1);

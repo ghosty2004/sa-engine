@@ -513,7 +513,7 @@ use sa_world::world::common::entity_pos;
 ///
 /// Stack: the original keeps the axes and r in its own `ped` argument slot (popped by `ret 4`); not reproduced.
 #[hook(addr = 0x687f30, conv = thiscall, name = "CTaskSimplePlayerOnFoot::PlayerControlDucked", expect = "83 EC 18 55 56",
-       unverified = "mvpk-ai-1", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "FSIN/FCOS/FSQRT/FPATAN of the duck move direction; argument slot overwritten (see doc)")]
 pub fn on_foot_player_control_ducked_port(_this: GPtr<u8>, ped: GPtr<u8>) {
     let duck = tm_get_task_secondary(task_manager(ped), 1);
@@ -643,7 +643,7 @@ orig! {
 ///
 /// Stack: the original keeps the axes and r in its own `ped` argument slot (popped by `ret 4`); not reproduced.
 #[hook(addr = 0x687c20, conv = thiscall, name = "CTaskSimplePlayerOnFoot::PlayerControlZeldaWeapon", expect = "83 EC 1C 53 56",
-       unverified = "mvpk-ai-1", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk,weapon-combat",
+       route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk,weapon-combat",
        note = "FSIN/FCOS/FSQRT/FPATAN of the aiming move direction; argument slot overwritten (see doc)")]
 pub fn on_foot_player_control_zelda_weapon_port(_this: GPtr<u8>, ped: GPtr<u8>) {
     let gun = intel_get_task_use_gun(intel(ped));
@@ -778,7 +778,7 @@ fn fighter_approach(pd: GPtr<u8>, off: isize, want: f32, step: f32, sign_f32: bo
 ///
 /// Stack: the original keeps the axes and r in its own `ped` argument slot (popped by `ret 4`); not reproduced.
 #[hook(addr = 0x687530, conv = thiscall, name = "CTaskSimplePlayerOnFoot::PlayerControlFighter", expect = "83 EC 28 53 55",
-       unverified = "mvpk-ai-1", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk,weapon-combat",
+       route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk,weapon-combat",
        note = "FSIN/FCOS/FSQRT of the fight move direction, _ftol of the idle timer; argument slot overwritten (see doc)")]
 pub fn on_foot_player_control_fighter_port(this: GPtr<u8>, ped: GPtr<u8>) {
     let fight = intel_get_task_fighting(intel(ped));
@@ -1627,7 +1627,7 @@ fn ppw_look(this: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>) {
 /// target. See the helper functions for each part; byte commands go to their callees zero-extended (the original
 /// passes them over uninitialised stack dwords).
 #[hook(addr = 0x6859a0, conv = thiscall, name = "CTaskSimplePlayerOnFoot::ProcessPlayerWeapon", expect = "6A FF 68 CE 6B 84 00",
-       unverified = "mvpk-ai-3", route = "L2", hazards = "x87-transcendental,uninit-locals,heap-writes", recs = "grove-walk,weapon-combat",
+       route = "L2", hazards = "x87-transcendental,uninit-locals,heap-writes", recs = "grove-walk,weapon-combat",
        note = "byte commands over uninitialised stack dwords (upper bytes) to MeleeAttackJustDown, ControlFight and the UseGun constructor; the stealth-kill CEventDamage (0x44) and damage calculator and the gun-aimed-at events live on the Rust stack; the chunk at 0x6860AD is a no-CD fragment (movsx of the slot)")]
 pub fn on_foot_process_player_weapon_port(this: GPtr<u8>, ped: GPtr<u8>) {
     let pad = player_get_pad(ped);

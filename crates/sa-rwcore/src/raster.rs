@@ -240,7 +240,7 @@ pub fn rw_raster_pop_context() -> u32 {
 /// `RwRasterGetNumLevels(raster)` (0x7FB160): 1 unless the cFormat mipmap bit (0x80) is set; then
 /// `stdFunc[28](&out, raster, 0)` (out = the original's argument slot) gives out, or -1 on failure.
 #[hook(addr = 0x7FB160, conv = cdecl, name = "RwRasterGetNumLevels", expect = "8B 4C 24 04 8A 41 23",
-       unverified = "rw5-raster", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn rw_raster_get_num_levels(r: GPtr<u8>) -> i32 {
     if (rd::<u8>(r, 0x23) as i8) >= 0 {
         return 1;
@@ -1655,7 +1655,7 @@ orig! {
 /// byte ext +8 (0 for DXT1), +0x23 |= 2 / 3 and depth 16; others clear it and, below 0x80, take ext +8 / depth / +0x23
 /// bits from the 4-byte format table 0xB4E7E0.
 #[hook(addr = 0x4CD050, conv = cdecl, name = "FUN_004cd050", expect = "56 57 8B 7C 24 18",
-       unverified = "frontier2-c13", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn raster_create_from_dds_format(w: u32, h: u32, fmt: u32, flags: u32) -> GPtr<u8> {
     let mut flags = flags;
     if flags & 7 == 0 || flags & 7 == 1 {

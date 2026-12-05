@@ -25,7 +25,7 @@ use sa_core::mem::GPtr;
 /// `spring0 * (1 - ratio / (force * 4)) + (wheelSize / 2 - z0)` goes to +0x898 / +0x89C, the support lines' end z to
 /// `z4 - (z4 + h) / (1 - (1 - ratio) / (2 * [0x8D3464]))`, and every wheel position to `wheelSize / 2 - h`.
 #[hook(addr = 0x6CF1A0, conv = thiscall, name = "CTrailer::SetupSuspensionLines", expect = "83 EC 5C 53 8B D9 0F BF",
-       unverified = "frontier2-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_lines)]
 pub fn trailer_setup_suspension_lines(this: GPtr<u8>) {
     let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(this, 0x22) as usize).read();

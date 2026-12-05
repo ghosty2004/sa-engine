@@ -264,7 +264,7 @@ fn key_or_dash(t: GPtr<u8>) -> u32 {
 /// (`CKeyGen::GetUppercaseKey`); setc: two more tokens, then key(1st), `GetClothesModelFromName(2nd)`,
 /// key or 0 for "-" of the 3rd and 4th; hide: key(1st), model(2nd); 4..7: key(1st).
 #[hook(addr = 0x5A7B30, conv = cdecl, name = "CClothes::LoadClothesFile", expect = "83 EC 14 55 56 57 33 ED",
-       unverified = "std6-ped-1", route = "L2", hazards = "uninit-locals", recs = "new-game",
+       route = "L2", hazards = "uninit-locals", recs = "new-game",
        note = "the tag local is uninitialised before the first matching line (CLOTHES.DAT always starts with a valid tag)")]
 pub fn load_clothes_file_port() {
     let mut delim: [u8; 4] = [0x20, 0x09, 0x2C, 0];
@@ -489,7 +489,7 @@ pub fn get_default_player_motion_group() -> i32 {
 /// when `_stricmp(name, GetFrameNodeName(atomic->frame +4))` is 0 the atomic is stored at +4 and null is
 /// returned (stop), else the atomic (continue).
 #[hook(addr = 0x5a47e0, conv = cdecl, name = "FUN_005a47e0", expect = "56 8B 74 24 08",
-       unverified = "mvpi-ped-1", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn get_atomic_with_name_cb(atomic: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
     let name = GPtr::<u8>::addr(get_frame_node_name(rd::<GPtr<u8>>(atomic, 4))) as u32;
     if stricmp(GPtr::from_addr(rd::<u32>(data, 0) as usize), GPtr::from_addr(name as usize)) == 0 {

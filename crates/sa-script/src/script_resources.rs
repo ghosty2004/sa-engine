@@ -19,7 +19,7 @@ use sa_core::field::at;
 /// `foundIndex != -1`). EAX's upper bytes are the original's: the cleared entry's address, else the
 /// loop pointer `this + 0x388`.
 #[hook(addr = 0x470510, conv = thiscall, name = "CScriptResourceManager::RemoveFromResourceManager",
-       expect = "E9 FB AC 0F 01", unverified = "mvpi-script-1", route = "L2", hazards = "none", recs = "grove-walk",
+       expect = "E9 FB AC 0F 01", unverified = "mvpi-script-1-r", route = "L2", hazards = "none", recs = "grove-walk",
        note = "the 'not found' constant comes from the no-CD routine 0xCB73E0 (assumed -1)")]
 pub fn remove_from_resource_manager(this: GPtr<u8>, id: i32, ty: u32, owner: u32) -> u32 {
     let mut found: i32 = -1;

@@ -200,7 +200,7 @@ pub fn obbe_boat(this: GPtr<u8>) {
 /// byte 0xB6F081) source position (`CCam` +0x19C) is probed with `CWaterLevel::GetWaterLevel(x, y, z, &level, true,
 /// NULL)`; true when there is water and `level >= z` (`test ah, 5; jp`: NaN counts as above).
 #[hook(addr = 0x50B830, conv = cdecl, name = "FUN_0050b830", expect = "51 56 0F B6 35 81 F0 B6 00",
-       unverified = "frontier2-c3", route = "L2", hazards = "uninit-locals", recs = "grove-walk",
+       route = "L2", hazards = "uninit-locals", recs = "grove-walk",
        note = "the level local is the pushed ECX until GetWaterLevel writes it")]
 pub fn active_cam_under_water_port() -> u8 {
     let idx = g::<u8>(0xB6F081).read();

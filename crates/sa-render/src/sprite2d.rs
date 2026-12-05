@@ -509,7 +509,7 @@ pub fn draw_rect_coloured(this: GPtr<u8>, r: GPtr<u8>, c: GPtr<u8>) {
 /// `CSprite2d::Draw(float x, float y, float w, float h, const CRGBA& c)` (0x7282C0, thiscall, `ret 0x14`; FRONTIER-2
 /// lane B): the rect `{left x, bottom y + h, right x + w, top y}` (sums stored as f32) drawn as 0x728350 does.
 #[hook(addr = 0x7282C0, conv = thiscall, name = "CSprite2d::Draw-ffffCRGBA", expect = "83 EC 10 8B 44 24 14",
-       this = "CSprite2d", unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       this = "CSprite2d", route = "L2", hazards = "none")]
 pub fn draw_xywh_coloured(this: GPtr<u8>, px: f32, py: f32, w: f32, h: f32, c: GPtr<u8>) {
     let mut r = [px, sa_math::fpu::x(py).fadd_m(h).to_f32(), sa_math::fpu::x(px).fadd_m(w).to_f32(), py];
     set_vertices_rect_call(GPtr::from_raw(r.as_mut_ptr()).cast(), c, c, c, c);
@@ -691,7 +691,7 @@ pub fn draw_bar_chart(x: f32, y: f32, width: u32, height: u32, progress: f32, pr
 /// & 255], table[ftol(a) & 255])` (the sine table 0xBB3E00), uv `(that + 1) * 0.5`; `RwIm2DRenderTriangle(maVertices,
 /// 3, 2, 1, 0)`. The loop index lives in the colour argument's slot.
 #[hook(addr = 0x727D60, conv = cdecl, name = "CSprite2d::DrawCircleAtNearClip", expect = "51 8B 15 60 04 C8 00",
-       unverified = "frontier2-c20", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "the step and the loop index are written over its own pos / colour argument slots")]
 pub fn draw_circle_at_near_clip(pos: GPtr<u32>, radius: f32, colour: GPtr<u8>, n: i32) {
     let v = g::<u8>(0xC8_0468);

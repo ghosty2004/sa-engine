@@ -61,7 +61,7 @@ fn ease(this: GPtr<u8>, o: isize, input: i16, step: f32, k: f32) {
 /// 0x96A8A0 is 2): handbrake, full brake, no gas, the area cleared, speed capped at 0.28.
 #[hook(addr = 0x6BE310, conv = thiscall, name = "CBike::ProcessControlInputs", this = "CBike",
        expect = "83 EC 14 53 55 56 8B F1",
-       unverified = "veh4-3", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        recs = "driving",
        note = "pow(0.98, timeStep) through orig::x87_binary(0x822130), FSQRT of the speed; the pad pointer is re-fetched per use, as the original")]
 pub fn bike_process_control_inputs(this: GPtr<u8>, ped_type: u32) {

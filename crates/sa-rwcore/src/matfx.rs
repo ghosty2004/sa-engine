@@ -912,7 +912,7 @@ pub(crate) fn set_uv_transform(stage: u32, m: GPtr<u8>) {
 /// ([`matfx_d3d9_draw_mesh`](crate::frontier_b2::matfx_d3d9_draw_mesh), inlined in the original), and
 /// TEXTURETRANSFORMFLAGS back to 0 when the effect is a UV transform.
 #[hook(addr = 0x812AC0, conv = cdecl, name = "FUN_00812ac0", expect = "8A 44 24 0C 53 56",
-       unverified = "frontier2-c23", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn matfx_default_render(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, tex: u32) {
     let mut uv = GPtr::<u8>::NULL;
     if flags as u8 & 0x84 != 0 {

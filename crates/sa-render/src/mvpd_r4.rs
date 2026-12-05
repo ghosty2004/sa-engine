@@ -546,7 +546,7 @@ orig! {
 /// +0x47, intensities, seed +0x34, scale variation and wind values) passed to `AddTriPlant(…, mode)`;
 /// `FlushTriPlantBuffer()` after each list. Finally (8,1), (6,1), (29,7), (30,0).
 #[hook(addr = 0x5DBAE0, conv = cdecl, name = "CPlantMgr::Render", expect = "83 EC 78 B9 00 AE A9 00",
-       unverified = "mvpd-render-4", route = "L2", hazards = "uninit-locals",
+       route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "two padding bytes (+0x46/+0x47) of the stack PPTriPlant are never written by the original and are copied by AddTriPlant; zero here")]
 pub fn plant_mgr_render() {
     if fx_get_fx_quality(g(0xA9AE00)) == 0 {
@@ -649,7 +649,7 @@ pub fn stencil_find_object(owner: u32) -> GPtr<u8> {
 /// registered and `CStencilShadows::UpdateHierarchy(0xC6A168, 0xC6A16C, this)`; returns `this`, else
 /// NULL.
 #[hook(addr = 0x711280, conv = thiscall, name = "FUN_00711280", expect = "53 8A 5C 24 0C",
-       unverified = "mvpd-render-4", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "allocates the shadow vertex buffer and links the object into the stencil shadow lists")]
 pub fn stencil_object_setup(this: GPtr<u8>, owner: GPtr<u8>, ty: u32) -> GPtr<u8> {
     let t = ty as u8;

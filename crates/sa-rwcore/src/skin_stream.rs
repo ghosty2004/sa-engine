@@ -36,7 +36,7 @@ use sa_core::field::addr32 as a32;
 /// for every vertex and each of its `skin->maxWeights` (+0x10) weights that is non-zero (as a dword),
 /// the vertex's bone index byte (`indices[v] >> 8 * j`) is appended to `list` unless already there.
 #[hook(addr = 0x7C70C0, conv = cdecl, name = "FUN_007c70c0", expect = "51 8B 44 24 1C 55",
-       unverified = "std6-rw-1", route = "L2", hazards = "none")]
+       unverified = "std6-rw-1-r", route = "L2", hazards = "none")]
 pub fn rp_skin_get_bones_used(skin: GPtr<u8>, indices: GPtr<u8>, weights: GPtr<u8>, list: GPtr<u8>, count: GPtr<u32>, nv: u32) {
     count.write(0);
     for v in 0..nv {
@@ -61,7 +61,7 @@ pub fn rp_skin_get_bones_used(skin: GPtr<u8>, indices: GPtr<u8>, weights: GPtr<u
 /// inverse matrices (16-aligned after the list), +0x14 the vertex bone indices (after the matrices),
 /// +0x18 the weights; +0 numBones, +4 numUsed; the non-NULL sources are copied in. Returns 1.
 #[hook(addr = 0x7C7190, conv = cdecl, name = "FUN_007c7190", expect = "8B 44 24 10 53 8B 5C 24 10",
-       unverified = "std6-rw-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 #[allow(clippy::too_many_arguments)]
 pub fn rp_skin_create_data(skin: GPtr<u8>, nb: u32, nu: u32, nv: u32, list: GPtr<u8>, w: GPtr<u8>, idx: GPtr<u8>, m: GPtr<u8>) -> u32 {
     let size = (nb << 6).wrapping_add(nv.wrapping_mul(20)).wrapping_add(nu).wrapping_add(0xF);
@@ -109,7 +109,7 @@ pub fn rp_skin_create_data(skin: GPtr<u8>, nb: u32, nu: u32, nv: u32, list: GPtr
 /// returns NULL) and laid out as in `_rpSkinSplitDataCreate`, then read in one `RwStreamRead`; a read of
 /// 0 bytes frees `skin + 0x24` (the original's pointer, not the block) and returns NULL.
 #[hook(addr = 0x7C8BE0, conv = cdecl, name = "FUN_007c8be0", expect = "8B 44 24 08 83 EC 18",
-       unverified = "std6-rw-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_skin_split_data_stream_read(s: GPtr<u8>, skin: GPtr<u8>) -> GPtr<u8> {
     let sp = skin.byte_add(0x24);
     let mut v = [0i32; 3];
@@ -165,7 +165,7 @@ pub fn rp_skin_split_data_stream_read(s: GPtr<u8>, skin: GPtr<u8>) -> GPtr<u8> {
 /// replaces the geometry's (`_rpSkinDeinitialize` on an old one, `_rpSkinInitialize` after). Failures
 /// return NULL (a failed data allocation returns the skin to the freelist).
 #[hook(addr = 0x7C6D20, conv = cdecl, name = "cb_SKINPLUGIN_RpGeometry_StreamRead", expect = "81 EC 14 02 00 00",
-       unverified = "std6-rw-1", route = "L2", hazards = "heap-writes,uninit-locals", recs = "new-game",
+       route = "L2", hazards = "heap-writes,uninit-locals", recs = "new-game",
        note = "the original copies an uninitialised stack bone list into the new data block before overwriting it; here zeros")]
 pub fn skin_geometry_stream_read(s: GPtr<u8>, _len: i32, geom: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     if rd::<u32>(geom, 8) & 0x100_0000 != 0 {
@@ -268,7 +268,7 @@ pub fn skin_geometry_stream_read(s: GPtr<u8>, _len: i32, geom: GPtr<u8>, _offset
 
 /// The `qsort` comparator of `_rpSkinInitialize`'s used-bone list (0x7C8720): `*a - *b` on bytes.
 #[hook(addr = 0x7C8720, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 4C 24 04 33 C0 33 D2",
-       unverified = "std6-rw-1", route = "L1-pure", hazards = "none")]
+       route = "L1-pure", hazards = "none")]
 pub fn skin_bone_compare(a: GPtr<u8>, b: GPtr<u8>) -> i32 {
     a.read() as i32 - b.read() as i32
 }
@@ -278,7 +278,7 @@ pub fn skin_bone_compare(a: GPtr<u8>, b: GPtr<u8>) -> i32 {
 /// for MatFX (2) without the MatFX plugin (0x120) or for toon (3) without that plugin (0x12E), then
 /// `_rpSkinAtomicSetPipeline(atomic, type)`. Returns 1.
 #[hook(addr = 0x7C6B70, conv = cdecl, name = "FUN_007c6b70", expect = "57 8B 7C 24 08 8B 47 18",
-       unverified = "std6-rw-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn skin_atomic_always_cb(atomic: GPtr<u8>, _offset: i32, _size: i32, extra: u32) -> u32 {
     let geom = rd::<u32>(atomic, 0x18);
     if geom != 0 && rd::<u32>(p8(geom), g::<i32>(SKIN_GEOMETRY_OFFSET).read() as isize) != 0 {

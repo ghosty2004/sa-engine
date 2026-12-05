@@ -50,7 +50,7 @@ const TIME_MS: usize = 0xB7CB84;
 /// +0x24/+0x28 = 0, bytes +0x2C/+0x2D = 0, +0x54 = -1, +0x20 = a new empty `CPointRoute` (count 0; null when the
 /// allocation fails).
 #[hook(addr = 0x6541B0, conv = thiscall, name = "CTaskComplexWalkRoundCar::Constructor", expect = "6A FF E9 F1 CE DA FF",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "heap-writes,entry-protection-read", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,entry-protection-read", recs = "grove-walk")]
 pub fn walk_round_car_ctor(this: GPtr<u8>, ms: u32, target: GPtr<u8>, veh: GPtr<u8>, door: u32, flags: u32) -> GPtr<u8> {
     task_complex_ctor(GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
     let b0d = rd::<u8>(this, 0xD);
@@ -84,7 +84,7 @@ pub fn walk_round_car_ctor(this: GPtr<u8>, ms: u32, target: GPtr<u8>, veh: GPtr<
 /// +0x14 = model, vtable 0x86E934, +0xC = vehicle, +0x18 = driving style, byte +0x1C = 1, byte +0x20 = 0; the
 /// vehicle's reference is registered when set.
 #[hook(addr = 0x63C940, conv = thiscall, name = "CTaskComplexCarDrive::Constructor_1", expect = "6A FF E9 BE 74 DC FF",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn car_drive_ctor(this: GPtr<u8>, veh: GPtr<u8>, speed: u32, model: u32, style: u32) -> GPtr<u8> {
     task_complex_ctor(GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
     wr::<u32>(this, 0x10, speed);
@@ -104,7 +104,7 @@ pub fn car_drive_ctor(this: GPtr<u8>, veh: GPtr<u8>, speed: u32, model: u32, sty
 /// IK chain (+0x10) is removed from `g_ikChainMan` (0xC15448); the entity reference +0x28 is cleaned up when set;
 /// then `~CTaskSimple`.
 #[hook(addr = 0x633A90, conv = thiscall, name = "CTaskSimpleIKChain::Destructor", expect = "6A FF E9 C5 E7 DC FF",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "heap-writes,entry-protection-read", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,entry-protection-read", recs = "grove-walk")]
 pub fn ik_chain_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86DB48);
     let c = rd::<GPtr<u8>>(this, 0x10);
@@ -122,7 +122,7 @@ pub fn ik_chain_dtor(this: GPtr<u8>) {
 /// of byte +0xC = bit 2 of the source's (bits 0..1 cleared), +0x14 = source +0x14, +8 = 0, vtable 0x86D528, +0x10 =
 /// source +0x10, +0x18 = source +0x18, u16 +0x1C = 0x190.
 #[hook(addr = 0x61B6D0, conv = thiscall, name = "CTaskSimpleRunAnim::Clone", expect = "6A FF 68 1B F2 83 00",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn run_anim_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new_o(0x20);
     if t.is_null() {
@@ -148,7 +148,7 @@ pub fn run_anim_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// = +0xC, +0x18 started) when not started, `ped->Say(u16 +8, 0, 1.0, false, false, false)`, then honours a pending
 /// reset (+0x19: start = now) and returns `now >= start + interval` (unsigned); false when the timer is not started.
 #[hook(addr = 0x48E440, conv = thiscall, name = "CTaskSimpleSay::ProcessPed", expect = "56 8B F1 8A 46 18",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn say_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 0x18) == 0 {
         let iv = rd::<u32>(this, 0xC);
@@ -173,7 +173,7 @@ pub fn say_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// or an empty slot. In repeat mode: at index 8 or an empty slot `taskIndex` = 0 and `++repeatCount`; null when the
 /// mode is not 1 (loop forever) and `repeatCount` reached it; else the clone of task `taskIndex` (no null test).
 #[hook(addr = 0x632C70, conv = thiscall, name = "CTaskComplexSequence::CreateNextSubTask-Internal", expect = "8B 44 24 08 8B 10 42",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn sequence_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>, idx: GPtr<u8>, rep: GPtr<u8>) -> GPtr<u8> {
     let i = rd::<i32>(idx, 0).wrapping_add(1);
     wr::<i32>(idx, 0, i);
@@ -207,7 +207,7 @@ pub fn sequence_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>, idx: GPtr<u
 /// slot (initially `this`, so a driver without the task leaves `this` as the period candidate) and its integer
 /// temporaries in its own argument slot.
 #[hook(addr = 0x642760, conv = thiscall, name = "CTaskSimpleCarDrive::StartBopping", expect = "51 53 8B D9 8B 4C 24 0C",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "heap-writes,stack-residue", recs = "driving",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "driving",
        note = "rand at 0x642818 (at_site 0x64281D); writes its own argument slot")]
 pub fn car_drive_start_bopping(this: GPtr<u8>, ped: GPtr<u8>) {
     let mut start = -1i32;
@@ -272,7 +272,7 @@ use sa_world::world::common::entity_pos as pos;
 /// corners from the centre, starting from [0x858B50]; radius = `sqrt(max) * [0x858F14]` (f32);
 /// `CColSphere::Set(radius, centre, 0, 0, 0xFF)`.
 #[hook(addr = 0x5F3C20, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingSphere", expect = "83 EC 6C 56 8B 74 24 74",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
+       unverified = "mvpc-ai-3-r", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "FSQRT of the max squared distance; writes the z dword and the f32 distances into its first argument slot")]
 pub fn compute_entity_bounding_sphere(ped: GPtr<u8>, e: GPtr<u8>, sphere: GPtr<u8>) {
     let mut c1 = [0u32; 12];
@@ -313,7 +313,7 @@ pub fn compute_entity_bounding_sphere(ped: GPtr<u8>, e: GPtr<u8>, sphere: GPtr<u
 /// about 0x86EBD4 (when +0x38 >= 1; negated unless +0x30 == 0) and about 0x86EBC8 (negated unless +0x38 == 2), both
 /// `rwCOMBINEPRECONCAT`, and ped flag 0x4000 at +0x470 is set.
 #[hook(addr = 0x6428C0, conv = thiscall, name = "CTaskSimpleCarDrive::ProcessHeadBopping", expect = "51 53 8A 5C 24 10",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "x87-transcendental,stack-residue,heap-writes", recs = "driving",
+       route = "L2", hazards = "x87-transcendental,stack-residue,heap-writes", recs = "driving",
        note = "FSIN of the beat phase; writes the angle into its own second argument slot")]
 pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: GPtr<u8>, bop: u32, dist: f32) {
     let mut b = bop as u8;
@@ -394,7 +394,7 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: GPtr<u8>, bop: u32, d
 /// so far (f32 d2 against the best, start 1e10) in front of the ped (d . forward > 0) with a clear line of sight (buildings and objects)
 /// wins. A winner raises `CEventSexyPed` into the ped's event group and the timer restarts with 3000 ms.
 #[hook(addr = 0x603BF0, conv = thiscall, name = "FUN_00603bf0", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "mvpc-ai-3", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "stores the f32 squared distance into its own first argument slot")]
 pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i32) {
     if rd::<u8>(this, 8) == 0 {

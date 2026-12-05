@@ -167,7 +167,7 @@ pub fn g_fx_prim_bp_c_get_rwmatrix_4a9dc0(this: u32, a0: u32) -> u32 {
 }
 
 /// `CRope::ReleasePickedUpObject` (0x556030, RENDER): leaf, thiscall, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x556030, conv = thiscall, name = "CRope::ReleasePickedUpObject", expect = "8B 81 18 03 00 00", unverified = "gen2-render-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x556030, conv = thiscall, name = "CRope::ReleasePickedUpObject", expect = "8B 81 18 03 00 00", route = "L2", hazards = "heap-writes")]
 pub fn g_crope_release_picked_up_object_556030(this: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0x318);
     if v1 == 0 {
@@ -260,7 +260,7 @@ pub fn g_cplant_mgr_move_loc_tri_to_list_5db590(a0: u32, a1: u32, a2: u32) -> u3
 }
 
 /// `CPlantMgr::MoveColEntToList` (0x5DB5F0, RENDER): leaf, cdecl, `ret`; 30 instruction(s) matched.
-#[hook(addr = 0x5DB5F0, conv = cdecl, name = "CPlantMgr::MoveColEntToList", expect = "8B 44 24 0C 8B 48 10", unverified = "gen2-render-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x5DB5F0, conv = cdecl, name = "CPlantMgr::MoveColEntToList", expect = "8B 44 24 0C 8B 48 10", route = "L2", hazards = "heap-writes")]
 pub fn g_cplant_mgr_move_col_ent_to_list_5db5f0(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a2), 0x10);
     if v1 != 0 {

@@ -45,7 +45,7 @@ orig! {
 /// cleared; +0x54 / +0x58 the height and hover time; +0x60 the target entity (a registered reference); the target
 /// position copied to +0x48 when given.
 #[hook(addr = 0x67B4E0, conv = thiscall, name = "CTaskSimpleJetPack::Constructor", expect = "6A FF E9 3D C9 D8 FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn jet_pack_ctor(this: GPtr<u8>, pos: GPtr<u32>, height: u32, hover: u32, entity: GPtr<u8>) -> GPtr<u8> {
     task_simple_ctor(this);
     wr::<u32>(this, 0, 0x8705C4);
@@ -80,7 +80,7 @@ pub fn jet_pack_ctor(this: GPtr<u8>, pos: GPtr<u32>, height: u32, hover: u32, en
 /// `CTaskComplexArrestPed::Constructor(CPed* ped)` (0x68B990, `ret 4`): `CTaskComplex`, vtable 0x8709A8, +0x10 the
 /// ped (a registered reference), +0x20 = 0.
 #[hook(addr = 0x68B990, conv = thiscall, name = "CTaskComplexArrestPed::Constructor", expect = "6A FF E9 46 A1 D7 FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn arrest_ped_ctor(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0, 0x8709A8);
@@ -99,7 +99,7 @@ pub fn arrest_ped_ctor(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// counts as different; the fresh object's fields are compared as they are), the target and both floats are stored
 /// and bit 0 of +0x34 set.
 #[hook(addr = 0x668790, conv = thiscall, name = "CTaskComplexGoToPointAiming::Constructor", expect = "6A FF E9 BE D0 D9 FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes,uninit-locals",
+       route = "L2", hazards = "heap-writes,uninit-locals",
        note = "compares the fresh object's +0x20..+0x30 before writing them, as the original")]
 #[allow(clippy::too_many_arguments)]
 pub fn go_to_point_aiming_ctor(
@@ -142,7 +142,7 @@ pub fn go_to_point_aiming_ctor(
 /// `ret 0x10`): `CTaskComplex`, vtable 0x870C3C, +0xC the group, +0x10 the leader (a registered reference), +0x14 the
 /// offset, +0x20 = 4, +0x24 the float.
 #[hook(addr = 0x6949A0, conv = thiscall, name = "CTaskComplexFollowLeaderInFormation::Constructor", expect = "6A FF E9 1C CC D6 FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn follow_leader_in_formation_ctor(this: GPtr<u8>, group: u32, leader: GPtr<u8>, offset: GPtr<u32>, f: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u32>(this, 0xC, group);
@@ -164,7 +164,7 @@ pub fn follow_leader_in_formation_ctor(this: GPtr<u8>, group: u32, leader: GPtr<
 /// reference; its byte +0x13C = 5); +0x24 / +0x2C the block and block index of "beach" (0x86E0A4), +0x28 / +0x30 of
 /// "sunbathe" (0x86E098) (`GetAnimationBlock` / `GetAnimationBlockIndex`).
 #[hook(addr = 0x631F80, conv = thiscall, name = "CTaskComplexSunbathe::Constructor", expect = "6A FF 68 F8 05 84 00",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn sunbathe_ctor(this: GPtr<u8>, towel: GPtr<u8>, standing: u8) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     wr::<u8>(this, 0xC, standing);
@@ -205,7 +205,7 @@ pub fn wander_medic_ctor(this: GPtr<u8>, move_state: u32, dir: u32, sensibly: u3
 /// 0xB70153) when `CWeather::OldWeatherType` (0xC8131C) is 1, 3, 14, 5, 10 or 18 or passes the weather test
 /// 0x62F2D0, else 0 (EAX).
 #[hook(addr = 0x632140, conv = cdecl, name = "CTaskComplexSunbathe::CanSunbathe", expect = "A0 53 01 B7 00 3C 0A",
-       unverified = "frontier2-a2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn sunbathe_can_sunbathe() -> u32 {
     let h = g::<u8>(0xB70153).read();
     if !(10..0x12).contains(&h) {
@@ -222,7 +222,7 @@ pub fn sunbathe_can_sunbathe() -> u32 {
 /// `CTaskAllocatorAttack::AllocateTasks(CPedGroupIntelligence*)` (0x69C3F0, `ret 4`): +0x10 = now, +0x14 = 3000,
 /// +0x18 = 1; then a stack `CTaskAllocatorKillOnFoot(+4, +8)` allocates the group's tasks and is destroyed.
 #[hook(addr = 0x69C3F0, conv = thiscall, name = "CTaskAllocatorAttack::AllocateTasks", expect = "6A FF E9 61 4E D6 FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn allocator_attack_allocate_tasks(this: GPtr<u8>, group: GPtr<u8>) {
     wr::<u32>(this, 0x10, g::<u32>(0xB7CB84).read());
     wr::<u32>(this, 0x14, 0xBB8);
@@ -238,7 +238,7 @@ pub fn allocator_attack_allocate_tasks(this: GPtr<u8>, group: GPtr<u8>) {
 /// fire-proof ped (+0x40 bit 0x80000); else a stack `CPedDamageResponseCalculator(the fire's creator (+0x730 fire,
 /// its +0x14) or null, TimeStep * ped +0x734 * 500 * 0.001, WEAPON_FLAMETHROWER, torso, false)` computes the response.
 #[hook(addr = 0x6333D0, conv = cdecl, name = "CTaskComplexOnFire::ComputeFireDamage", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn on_fire_compute_fire_damage(ped: GPtr<u8>, response: GPtr<u8>) {
     if rd::<u32>(ped, 0x40) & 0x80000 != 0 {
         return;
@@ -261,7 +261,7 @@ pub fn on_fire_compute_fire_damage(ped: GPtr<u8>, response: GPtr<u8>) {
 /// ped's (accident +0xC, its +0) bones 5 and 1 (`GetBonePosition`), each half `(a + b) * 0.5` stored as f32; the
 /// heading is `LimitRadianAngle(GetRadianAngleBetweenPoints(mid.x, mid.y, medic.x, medic.y))`.
 #[hook(addr = 0x658AF0, conv = thiscall, name = "CTaskComplexTreatAccident::ComputeHeading", expect = "83 EC 24 56 8B F1",
-       unverified = "frontier2-a2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn treat_accident_compute_heading(this: GPtr<u8>, medic: GPtr<u8>) -> X87 {
     let (mut a, mut b) = ([0f32; 3], [0f32; 3]);
     let injured = || rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0);
@@ -282,7 +282,7 @@ pub fn treat_accident_compute_heading(this: GPtr<u8>, medic: GPtr<u8>) -> X87 {
 /// player info byte +0x153 = 1; an anim whose flag bit 0 is clear gets a blend delta of -8 when its delta is positive,
 /// or zero with a positive blend amount, then the delete callback 0x4D1390 and +0x2C = 0; +8 = 1, true.
 #[hook(addr = 0x62D290, conv = thiscall, name = "CTaskSimpleGangDriveBy::MakeAbortable", expect = "53 55 8B 6C 24 10",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes,ax-al-return")]
+       route = "L2", hazards = "heap-writes,ax-al-return")]
 pub fn gang_drive_by_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
     if priority != 1 && priority != 2 {
         wr::<u8>(this, 0xF, 6);
@@ -335,7 +335,7 @@ pub fn gang_drive_by_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32
 /// (0x8D2E7C), its flag bit 0 cleared, +0x10 = 1, +0xF = 0 and, for a non-player, +0x16 = 100; else +0x10 = +0xF, +0xF =
 /// 0. True when an anim exists with a blend amount above 0.9 and a blend delta not below 0 (NaN fails both).
 #[hook(addr = 0x627B20, conv = thiscall, name = "FUN_00627b20", expect = "8B 15 34 EA B4 00",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes,ax-al-return")]
+       route = "L2", hazards = "heap-writes,ax-al-return")]
 pub fn gang_drive_by_start_anim(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let grp = rd::<u32>(this, 0x28);
     let mut blk = g::<GPtr<u8>>(g::<u32>(0xB4EA34).read() as usize + grp as usize * 0x14).read();
@@ -404,7 +404,7 @@ pub fn gang_drive_by_start_anim(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// (`CTheScripts::CleanUpThisVehicle`) and removed from the mission cleanup list (0xA90850) by its pool handle (type
 /// 1); then `CTaskSimple`'s destructor.
 #[hook(addr = 0x64CEA0, conv = thiscall, name = "CTaskSimpleCreateCarAndGetIn::Destructor", expect = "6A FF 68 78 31 84 00",
-       unverified = "frontier2-a2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn create_car_and_get_in_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86F070);
     let v = rd::<GPtr<u8>>(this, 0x18);
@@ -435,7 +435,7 @@ use sa_stream::bindings::generate_new_one;
 /// std::vector<CPedAttractor*>&)` (0x5EB740, `ret 0xC`; `this` unused): the first attractor of the vector with that
 /// effect (+4) and entity (+8); its first ped (+0x20 vector) or null when it has none; null without a match.
 #[hook(addr = 0x5EB740, conv = thiscall, name = "CPedAttractorManager::GetPedUsingEffect<CPedAttractor>", expect = "8B 44 24 0C 8B 50 04",
-       unverified = "frontier2-a3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn attractor_manager_get_ped_using_effect(_this: GPtr<u8>, effect: u32, entity: u32, vec: GPtr<u8>) -> GPtr<u8> {
     let begin = rd::<u32>(vec, 4);
     let n = if begin == 0 { 0 } else { (rd::<u32>(vec, 8).wrapping_sub(begin) as i32) >> 2 };
@@ -463,7 +463,7 @@ pub(crate) fn rand_scaled(site: u32, k: usize) -> i32 {
 /// type byte is 6, else 6. Type 6: `*time = -1` when `rand` scaled to 100 (0x675338) exceeds 20, else `5000 + rand
 /// scaled to 25000` (0x675368, the constant is -25000); type 7: `5000 + rand scaled to 5000` (0x67539B).
 #[hook(addr = 0x675300, conv = thiscall, name = "CTaskInteriorBeInOffice::GetInfoForPedToUse", expect = "53 8B 5C 24 08 55",
-       unverified = "frontier2-a3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn interior_be_in_office_get_info_for_ped_to_use(this: GPtr<u8>, time: GPtr<i32>) {
     loop {
         let cur = rd::<GPtr<u8>>(this, 0x14);
@@ -488,7 +488,7 @@ pub fn interior_be_in_office_get_info_for_ped_to_use(this: GPtr<u8>, time: GPtr<
 /// (model 370, type 5, ammo 0, `GenerateNewOne(pos, 370, 5, 0, 0, true, null)`) at `CreatePickupCoorsCloseToCoors` of
 /// the ped's position; then the task's own `MakeAbortable(ped, 1, null)` and +0xD / +0xE / +0x10 cleared.
 #[hook(addr = 0x67B660, conv = thiscall, name = "CTaskSimpleJetPack::DropJetPack", expect = "83 EC 0C 55 56 8B F1",
-       unverified = "frontier2-a3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn jet_pack_drop_jet_pack(this: GPtr<u8>, ped: GPtr<u8>) {
     if rd::<u8>(this, 8) == 0 {
         let p = sa_world::world::common::entity_pos(ped);
@@ -509,7 +509,7 @@ pub fn jet_pack_drop_jet_pack(this: GPtr<u8>, ped: GPtr<u8>) {
 /// (`MakeUpperCase`) and compared with the node's name (`m_aNodes` 0x969570, stride 0x18). The result is in AL; the
 /// upper EAX bytes follow the original's paths (the node index on the early false, the compare's -1 / 1 / 0).
 #[hook(addr = 0x43B000, conv = cdecl, name = "CConversations::IsConversationAtNode", expect = "E9 FB 14 13 01",
-       unverified = "frontier2-a3", route = "L2", hazards = "ax-al-return")]
+       route = "L2", hazards = "ax-al-return")]
 pub fn conversations_is_conversation_at_node(name: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let mut conv = GPtr::<u8>::NULL;
     for i in 0..14usize {
@@ -544,7 +544,7 @@ pub fn conversations_is_conversation_at_node(name: GPtr<u8>, ped: GPtr<u8>) -> u
 /// +0x18 * 57.29578 about the axis at 0x8D2344 and +0x1C * 57.29578 about the axis at 0x8D2338 (each angle stored as
 /// f32), and the ped's +0x470 bit 0x4000 set.
 #[hook(addr = 0x67B720, conv = thiscall, name = "CTaskSimpleJetPack::ApplyRollAndPitch", expect = "56 8B 74 24 08 F6 86 6C 04 00 00 01",
-       unverified = "frontier2-a3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn jet_pack_apply_roll_and_pitch(this: GPtr<u8>, ped: GPtr<u8>) {
     let f = rd::<u32>(ped, 0x46C);
     if f & 1 != 0 || (f >> 1) & 1 != 0 {
@@ -570,7 +570,7 @@ orig! {
 /// (and without a hit) 0x51 (+0x24); for task type 0x135 the anim's time (+0x3C) is taken from 0x870A70 / 0x870A6C /
 /// 0x870A68. The forward vector is read from the matrix before its null test, as the original.
 #[hook(addr = 0x693440, conv = thiscall, name = "CTaskSimpleHoldEntity::ChoosePutDownHeight", expect = "83 EC 38 56 8B 74 24 40",
-       unverified = "frontier2-a4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn hold_entity_choose_put_down_height(this: GPtr<u8>, ped: GPtr<u8>) {
     let m = rd::<GPtr<u8>>(ped, 0x14);
     let k = g::<f32>(0x858F50).read();

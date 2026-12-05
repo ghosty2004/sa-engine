@@ -39,7 +39,7 @@ use sa_world::world::common::entity_pos as pos_ptr;
 /// the fx is killed.
 #[hook(addr = 0x6B0690, conv = thiscall, name = "CAutomobile::DoHeliDustEffect", this = "CAutomobile",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "veh4-3", route = "split", hazards = "uninit-locals,heap-writes",
+       unverified = "veh4-3-r", route = "split", hazards = "uninit-locals,heap-writes",
        note = "reads the col point's z and surface even when ProcessVerticalLine missed (uninitialised stack in the original, zero here); creates/kills the dust FxSystem and raises a danger event; the SEH frame is not reproduced")]
 pub fn automobile_do_heli_dust_effect(this: GPtr<u8>, strength: f32, height: f32) {
     let kill = |this: GPtr<u8>| {

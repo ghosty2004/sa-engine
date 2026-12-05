@@ -39,7 +39,7 @@ use sa_core::field::write3 as put;
 ///
 /// EAX's upper bytes are the original's leftovers (the `detour` pointer or `IntersectRay`'s result); not reproduced.
 #[hook(addr = 0x5F1890, conv = cdecl, name = "CPedGeometryAnalyser::ComputeRouteRoundSphere", expect = "8B 4C 24 04 8B 41 14",
-       unverified = "writerq-ai-1", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn compute_route_round_sphere(
     ped: GPtr<u8>,
     sphere: GPtr<u8>,

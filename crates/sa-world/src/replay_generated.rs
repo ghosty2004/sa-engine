@@ -24,28 +24,28 @@ pub fn g_creplay_disable_replays_45b150(_this: u32) {
 }
 
 /// `CReplay::FindPoolIndexForPed` (0x45C450, WORLD): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x45C450, conv = cdecl, name = "CReplay::FindPoolIndexForPed", expect = "8B 44 24 04 8B 04 85 38 F8 97 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x45C450, conv = cdecl, name = "CReplay::FindPoolIndexForPed", expect = "8B 44 24 04 8B 04 85 38 F8 97 00", route = "L2", hazards = "none")]
 pub fn g_creplay_find_pool_index_for_ped_45c450(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0.wrapping_mul(4)), 0x97_F838);
     v1
 }
 
 /// `CReplay::FindPoolIndexForVehicle` (0x45C460, WORLD): getter, cdecl, `ret`; 3 instruction(s) matched.
-#[hook(addr = 0x45C460, conv = cdecl, name = "CReplay::FindPoolIndexForVehicle", expect = "8B 44 24 04 8B 04 85 80 F6 97 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x45C460, conv = cdecl, name = "CReplay::FindPoolIndexForVehicle", expect = "8B 44 24 04 8B 04 85 80 F6 97 00", route = "L2", hazards = "none")]
 pub fn g_creplay_find_pool_index_for_vehicle_45c460(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0.wrapping_mul(4)), 0x97_F680);
     v1
 }
 
 /// `CReplay::CanWeFindPoolIndexForPed` (0x45C470, WORLD): getter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x45C470, conv = cdecl, name = "CReplay::CanWeFindPoolIndexForPed", expect = "8B 4C 24 04 8B 14 8D 38 F8 97 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x45C470, conv = cdecl, name = "CReplay::CanWeFindPoolIndexForPed", expect = "8B 4C 24 04 8B 14 8D 38 F8 97 00", route = "L2", hazards = "none")]
 pub fn g_creplay_can_we_find_pool_index_for_ped_45c470(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0.wrapping_mul(4)), 0x97_F838);
     ((u32::from((v1 as i32) >= (0 as i32))) & 0xFF)
 }
 
 /// `CReplay::CanWeFindPoolIndexForVehicle` (0x45C490, WORLD): getter, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x45C490, conv = cdecl, name = "CReplay::CanWeFindPoolIndexForVehicle", expect = "8B 4C 24 04 8B 14 8D 80 F6 97 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x45C490, conv = cdecl, name = "CReplay::CanWeFindPoolIndexForVehicle", expect = "8B 4C 24 04 8B 14 8D 80 F6 97 00", route = "L2", hazards = "none")]
 pub fn g_creplay_can_we_find_pool_index_for_vehicle_45c490(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0.wrapping_mul(4)), 0x97_F680);
     ((u32::from((v1 as i32) >= (0 as i32))) & 0xFF)
@@ -138,7 +138,7 @@ pub fn g_creplay_find_size_of_packet_45c850(a0: u32) -> u32 {
 }
 
 /// `CReplay::RestorePlayerInfoVariables` (0x45E1F0, WORLD): small, thiscall, `ret`; 9 instruction(s) matched.
-#[hook(addr = 0x45E1F0, conv = thiscall, name = "CReplay::RestorePlayerInfoVariables", expect = "68 B0 30 A4 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x45E1F0, conv = thiscall, name = "CReplay::RestorePlayerInfoVariables", expect = "68 B0 30 A4 00", route = "L2", hazards = "none")]
 pub fn g_creplay_restore_player_info_variables_45e1f0(_this: u32) -> u32 {
     c_45def0_t1(0xB7_CD98, 0xA4_30B0);
     g::<u32>(0xA4_30B4).write(0);
@@ -149,7 +149,7 @@ pub fn g_creplay_restore_player_info_variables_45e1f0(_this: u32) -> u32 {
 }
 
 /// `CReplay::StorePlayerInfoVariables` (0x45F020, WORLD): small, thiscall, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x45F020, conv = thiscall, name = "CReplay::StorePlayerInfoVariables", expect = "68 98 CD B7 00", unverified = "gen2-world-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x45F020, conv = thiscall, name = "CReplay::StorePlayerInfoVariables", expect = "68 98 CD B7 00", route = "L2", hazards = "none")]
 pub fn g_creplay_store_player_info_variables_45f020(_this: u32) -> u32 {
     c_45def0_t1(0xA4_30B0, 0xB7_CD98);
     g::<u32>(0xB7_CD9C).write(0);

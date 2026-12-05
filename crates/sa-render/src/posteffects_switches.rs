@@ -34,7 +34,7 @@ fn flag(a: usize) -> u8 {
 
 /// `CPostEffects::ScriptNightVisionSwitch(bool)` (0x701120): on sets night vision and clears infrared; off clears it.
 #[hook(addr = 0x701120, conv = cdecl, name = "CPostEffects::ScriptNightVisionSwitch", expect = "8A 4C 24 04 32 C0 3A C8",
-       unverified = "frontier2-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn script_night_vision_switch(on: u32) {
     if on as u8 != 0 {
         g::<u8>(NIGHT_VISION).write(1);
@@ -46,7 +46,7 @@ pub fn script_night_vision_switch(on: u32) {
 
 /// `CPostEffects::ScriptInfraredVisionSwitch(bool)` (0x701140): on sets infrared and clears night vision; off clears it.
 #[hook(addr = 0x701140, conv = cdecl, name = "CPostEffects::ScriptInfraredVisionSwitch", expect = "8A 4C 24 04 32 C0 3A C8",
-       unverified = "frontier2-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn script_infrared_vision_switch(on: u32) {
     if on as u8 != 0 {
         g::<u8>(INFRARED_VISION).write(1);
@@ -58,14 +58,14 @@ pub fn script_infrared_vision_switch(on: u32) {
 
 /// `CPostEffects::ScriptHeatHazeFXSwitch(bool)` (0x701160): the byte.
 #[hook(addr = 0x701160, conv = cdecl, name = "CPostEffects::ScriptHeatHazeFXSwitch", expect = "8A 44 24 04 A2 BA 02 C4 00",
-       unverified = "frontier2-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn script_heat_haze_fx_switch(on: u32) {
     g::<u8>(HEAT_HAZE_FX).write(on as u8);
 }
 
 /// `CPostEffects::NightVisionSetLights()` (0x7012E0): with night vision on and post effects not disabled.
 #[hook(addr = 0x7012E0, conv = cdecl, name = "CPostEffects::NightVisionSetLights", expect = "A0 B8 02 C4 00 84 C0 74",
-       unverified = "frontier2-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn night_vision_set_lights() {
     if flag(NIGHT_VISION) != 0 && flag(DISABLE_ALL) == 0 {
         set_lights_for_night_vision();
@@ -74,7 +74,7 @@ pub fn night_vision_set_lights() {
 
 /// `CPostEffects::InfraredVisionRestoreLightsForHeatObjects()` (0x701410): with infrared on, not disabled.
 #[hook(addr = 0x701410, conv = cdecl, name = "CPostEffects::InfraredVisionRestoreLightsForHeatObjects",
-       expect = "A0 B9 02 C4 00 84 C0 74", unverified = "frontier2-2", route = "L2", hazards = "none")]
+       expect = "A0 B9 02 C4 00 84 C0 74", route = "L2", hazards = "none")]
 pub fn infrared_vision_restore_lights_for_heat_objects() {
     if flag(INFRARED_VISION) != 0 && flag(DISABLE_ALL) == 0 {
         restore_lights_for_infrared_heat_objects();
@@ -83,7 +83,7 @@ pub fn infrared_vision_restore_lights_for_heat_objects() {
 
 /// `CPostEffects::InfraredVisionSetLightsForDefaultObjects()` (0x701430): with infrared on, not disabled.
 #[hook(addr = 0x701430, conv = cdecl, name = "CPostEffects::InfraredVisionSetLightsForDefaultObjects",
-       expect = "A0 B9 02 C4 00 84 C0 74", unverified = "frontier2-2", route = "L2", hazards = "none")]
+       expect = "A0 B9 02 C4 00 84 C0 74", route = "L2", hazards = "none")]
 pub fn infrared_vision_set_lights_for_default_objects() {
     if flag(INFRARED_VISION) != 0 && flag(DISABLE_ALL) == 0 {
         set_lights_for_infrared_default_objects();
@@ -105,7 +105,7 @@ pub fn filter_fx_store_and_set_day_night_balance() {
 
 /// `CPostEffects::FilterFX_RestoreDayNightBalance()` (0x7034D0): unless disabled, the saved balance back.
 #[hook(addr = 0x7034D0, conv = cdecl, name = "CPostEffects::FilterFX_RestoreDayNightBalance", expect = "A0 B7 02 C4 00 84 C0 75",
-       unverified = "frontier2-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn filter_fx_restore_day_night_balance() {
     if flag(DISABLE_ALL) == 0 {
         g::<u32>(DAY_NIGHT_BALANCE).write(g::<u32>(SAVED_BALANCE).read());
@@ -115,7 +115,7 @@ pub fn filter_fx_restore_day_night_balance() {
 /// `CPostEffects::DoScreenModeDependentInitializations()` (0x7046D0): `ImmediateModeFilterStuffInitialize`, then a
 /// tail jump to `HeatHazeFXInit`.
 #[hook(addr = 0x7046D0, conv = cdecl, name = "CPostEffects::DoScreenModeDependentInitializations", expect = "E8 EB F5 FF FF E9 76 CD",
-       unverified = "frontier2-2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn do_screen_mode_dependent_initializations() {
     immediate_mode_filter_stuff_initialize_call();
     heat_haze_fx_init();

@@ -652,7 +652,7 @@ pub fn fx_trigger_water_splash(_this: GPtr<u8>, pos: GPtr<u8>) {
 /// the `tank_fire` system created at a zero offset with that matrix as its parent, the parent copied into
 /// the system (`CopyParentMatrix`) and played-and-killed, and the matrix returned.
 #[hook(addr = 0x4A0FA0, conv = thiscall, name = "Fx_c::TriggerTankFire", expect = "A1 3C F0 B6 00", this = "Fx_c",
-       unverified = "frontier2-c22", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fx_trigger_tank_fire(this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>) {
     let c = sa_world::world::common::cam_pos().cast::<u8>();
     let dx = x(rd(c, 0)).fsub_m(rd(pos, 0));

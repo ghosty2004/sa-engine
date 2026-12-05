@@ -225,7 +225,7 @@ pub fn set_view_window(c: GPtr<u8>, vw: GPtr<u8>) -> GPtr<u8> {
 /// far, the fog plane (+0x88) and the projection. A struct longer than 32 bytes overflows the
 /// original's local ([`crate::stream::read_struct_local`]).
 #[hook(addr = 0x808DE0, conv = cdecl, name = "RwCameraStreamRead", expect = "83 EC 2C 8D 44 24 00",
-       unverified = "frontier2-c14", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn stream_read(s: GPtr<u8>) -> GPtr<u8> {
     let mut len: u32 = 0;
     let mut ver: u32 = 0;

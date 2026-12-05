@@ -473,7 +473,7 @@ fn jet_pack_step(this: GPtr<u8>, off: isize, up: bool, step: usize, bound: usize
 /// +0xA0 volume = `master + level 0x88`, speed = `[0x8AE5F8]`; +0xA4 volume = `master + level 0x8C`, speed =
 /// `(|f32(s)| * [0x8AE620] + 1) * level 0x90`; master = `[0xB61384]`.
 #[hook(addr = 0x4E0EE0, conv = thiscall, name = "CAEPedAudioEntity::UpdateJetPack", expect = "8A 81 98 00 00 00",
-       unverified = "frontier2-c13", route = "L2", hazards = "x87-transcendental")]
+       unverified = "frontier2-c13-r", route = "L2", hazards = "x87-transcendental")]
 pub fn ped_update_jet_pack(this: GPtr<u8>, thrust: f32, angle: f32) {
     use sa_math::fpu::x;
     use sa_math::x87::X87;

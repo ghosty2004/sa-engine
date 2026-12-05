@@ -18,7 +18,7 @@ use sa_world::bindings::coll_test_line_of_sight as test_line_of_sight;
 /// with its matrix (allocated from the simple transform when missing), not see-through, not shoot-through; 1 when
 /// nothing is hit.
 #[hook(addr = 0x5F2F00, conv = cdecl, name = "CPedGeometryAnalyser::GetIsLineOfSightClear-v3d", expect = "8B 44 24 08 8B 4C 24 04 83 EC 20",
-       unverified = "std12-ai-1", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn geometry_is_line_of_sight_clear(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u32 {
     let mut line = [0u32; 8];
     let lp = GPtr::from_raw(line.as_mut_ptr()).cast::<u8>();

@@ -83,7 +83,7 @@ pub(crate) fn rand_scaled(site: u32, k: f32) -> i32 {
 /// along y, width along x); `length - 2` middle pieces. Returns true.
 #[hook(addr = 0x599BB0, conv = thiscall, name = "Interior_c::Shop_Place3PieceUnit", this = "Interior_c",
        expect = "83 EC 08 53 8B 5C 24 1C",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "body continues in protection chunk 0x408080 (movsx edx, byte [esi+0x790]); the size outputs live in the type / dir argument slots; AL result over PlaceFurniture's EAX")]
 pub fn shop_place_3_piece_unit(this: GPtr<u8>, ty: i32, px: i32, py: i32, dir: i32, len: i32) -> u8 {
     let group = || i32::from(rd::<i8>(this, 0x790));
@@ -134,7 +134,7 @@ pub fn shop_place_3_piece_unit(this: GPtr<u8>, ty: i32, px: i32, py: i32, dir: i
 /// shop roll (0xBB3DE4 > 50 / > 25 / > 10 / else). Places a 3-piece unit and returns its length.
 #[hook(addr = 0x599DC0, conv = thiscall, name = "Interior_c::Shop_PlaceEdgeUnits", this = "Interior_c",
        expect = "8B 44 24 10 83 F8 02",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x599E0A")]
 pub fn shop_place_edge_units(this: GPtr<u8>, ty: i32, px: i32, py: i32, dir: i32) -> i32 {
     let n = if dir == 2 || dir == 0 { 1 } else { 2 };
@@ -178,7 +178,7 @@ pub fn shop_place_edge_units(this: GPtr<u8>, ty: i32, px: i32, py: i32, dir: i32
 /// width +5 - 2; the till's rotation is `ftol(rand() * 4 / 32768)`. Returns the counter's x + 2.
 #[hook(addr = 0x599EF0, conv = thiscall, name = "Interior_c::Shop_PlaceCounter", this = "Interior_c",
        expect = "83 EC 0C 53 55 56",
-       unverified = "world6-2", route = "L2", hazards = "uninit-locals,heap-writes",
+       route = "L2", hazards = "uninit-locals,heap-writes",
        note = "rand at_site 0x599F34; the counter width output feeds SetTilesStatus and is an uninitialised stack word when PlaceFurniture does not write it (0 here)")]
 pub fn shop_place_counter(this: GPtr<u8>, left: u8) -> i32 {
     let counter = get_furniture(g(FURNITURE_MAN), 0, 0xC, -1, wealth(this));
@@ -210,7 +210,7 @@ pub fn shop_place_counter(this: GPtr<u8>, left: u8) -> i32 {
 /// (W - 3, D - 3).
 #[hook(addr = 0x59A590, conv = thiscall, name = "Interior_c::Shop_FurnishAisles", this = "Interior_c",
        expect = "83 EC 14 53 55 56",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x59A60B (once per column)")]
 pub fn shop_furnish_aisles(this: GPtr<u8>) {
     let info = rd::<GPtr<u8>>(this, 0x14);
@@ -270,7 +270,7 @@ pub fn shop_furnish_aisles(this: GPtr<u8>) {
 /// 2..W - 3, at x = 2 and x = W - 3 for y = 3..D - 4, and a status-3 row (3, 3) of W - 6 tiles.
 #[hook(addr = 0x59A1B0, conv = thiscall, name = "Interior_c::Shop_FurnishEdges", this = "Interior_c",
        expect = "83 EC 10 53 55 56",
-       unverified = "world6-2", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "rand at_site 0x59A1D0, 0x59A249, 0x59A2C1, 0x59A368, 0x59A423, 0x59A494; the side-column pass keeps 0x8D0948 in EDX")]
 pub fn shop_furnish_edges(this: GPtr<u8>) {
     let info = || rd::<GPtr<u8>>(this, 0x14);

@@ -22,7 +22,7 @@ orig! {
 }
 
 /// `FUN_004c9840` (0x4C9840, STREAM): small, thiscall, `ret 4`; 30 instruction(s) matched.
-#[hook(addr = 0x4C9840, conv = thiscall, name = "FUN_004c9840", expect = "56 57 8B F9 E8 C7 DB FF FF", unverified = "gen2-stream-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4C9840, conv = thiscall, name = "FUN_004c9840", expect = "56 57 8B F9 E8 C7 DB FF FF", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_004c9840_4c9840(this: u32, a0: u32) -> u32 {
     c_4c7410_t0(this);
     if (((a0 & 0xFF) & 1) as u8) == (0 as u8) {
@@ -49,14 +49,14 @@ pub fn g_fun_004c9840_4c9840(this: u32, a0: u32) -> u32 {
 }
 
 /// `FUN_005b2ab0` (0x5B2AB0, STREAM): small, thiscall, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x5B2AB0, conv = thiscall, name = "FUN_005b2ab0", expect = "56 8B F1 E8 38 D0 E5 FF", unverified = "gen2-stream-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5B2AB0, conv = thiscall, name = "FUN_005b2ab0", expect = "56 8B F1 E8 38 D0 E5 FF", route = "L2", hazards = "none")]
 pub fn g_fun_005b2ab0_5b2ab0(this: u32) -> u32 {
     c_40faf0_t0(this);
     this
 }
 
 /// `AddTextureCB` (0x5B38F0, STREAM): small, cdecl, `ret`; 10 instruction(s) matched.
-#[hook(addr = 0x5B38F0, conv = cdecl, name = "AddTextureCB", expect = "8B 44 24 08 56", unverified = "gen2-stream-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x5B38F0, conv = cdecl, name = "AddTextureCB", expect = "8B 44 24 08 56", route = "L2", hazards = "none")]
 pub fn g_add_texture_cb_5b38f0(a0: u32, a1: u32) -> u32 {
     c_7f3980_c2(a1, a0);
     a0

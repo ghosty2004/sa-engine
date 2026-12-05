@@ -52,7 +52,7 @@ fn putf(addr: usize, v: X87) {
 /// list and `RwIm3DEnd` when it succeeded; then the render states are restored (raster 0, zwrite 1,
 /// ztest 1, src 5, dst 6, vertex alpha 0, cull 2).
 #[hook(addr = 0x6E0E20, conv = thiscall, name = "CVehicle::DoHeadLightBeam", this = "CVehicle", expect = "81 EC 94 00 00 00",
-       unverified = "mvpd-veh-4", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        recs = "driving",
        note = "night driving only; writes TempBufferVertices/Indices (0xC4D958/0xC4B958); NormaliseAndMag/Normalise fsqrt in callees")]
 pub fn vehicle_do_head_light_beam(this: GPtr<u8>, light_id: u32, mat: GPtr<u8>, is_right: u32) {

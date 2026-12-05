@@ -95,7 +95,7 @@ fn insert(list: usize, obj: GPtr<u8>, render: u32, key: u32) -> GPtr<u8> {
 /// atomic frame's LTM first) above 0 (ordered, unrounded ST0) skips the atomic; otherwise
 /// `AtomicDefaultRenderCallBack`. Returns the atomic.
 #[hook(addr = 0x733420, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailCB_BigVehicle",
-       expect = "D9 05 24 80 C8 00 53", unverified = "samp-rw-1", route = "L2", hazards = "none", recs = "driving")]
+       expect = "D9 05 24 80 C8 00 53", route = "L2", hazards = "none", recs = "driving")]
 pub fn render_vehicle_hi_detail_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
     if beyond(BIG_VEHICLE_LOD0_DIST) {
         return atomic;
@@ -123,7 +123,7 @@ pub fn render_vehicle_hi_detail_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
 /// with the clump's alpha (`clump + plugin offset + 4`): `AtomicDefaultRenderCallBack` at 0xFF, else
 /// `RenderAlphaAtomic(atomic, alpha)`. Returns the atomic.
 #[hook(addr = 0x7334F0, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleLoDetailCB_Boat",
-       expect = "D9 05 24 80 C8 00 56", unverified = "samp-rw-1", route = "L2", hazards = "none", recs = "air-water")]
+       expect = "D9 05 24 80 C8 00 56", route = "L2", hazards = "none", recs = "air-water")]
 pub fn render_vehicle_lo_detail_cb_boat(atomic: GPtr<u8>) -> GPtr<u8> {
     if dist().fcom(k(BOAT_LOD_DIST)).c0() {
         return atomic;
@@ -142,7 +142,7 @@ pub fn render_vehicle_lo_detail_cb_boat(atomic: GPtr<u8>) -> GPtr<u8> {
 /// `CVisibilityPlugins::RenderVehicleHiDetailCB_Boat(RpAtomic*)` (0x733550, cdecl): below the boat LOD distance
 /// only; the unique-materials flag by `ms_vehicleLod1Dist`; `AtomicDefaultRenderCallBack`. Returns the atomic.
 #[hook(addr = 0x733550, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailCB_Boat",
-       expect = "D9 05 24 80 C8 00", unverified = "samp-rw-1", route = "L2", hazards = "none", recs = "air-water")]
+       expect = "D9 05 24 80 C8 00", route = "L2", hazards = "none", recs = "air-water")]
 pub fn render_vehicle_hi_detail_cb_boat(atomic: GPtr<u8>) -> GPtr<u8> {
     if beyond(BOAT_LOD_DIST) {
         return atomic;
@@ -155,7 +155,7 @@ pub fn render_vehicle_hi_detail_cb_boat(atomic: GPtr<u8>) -> GPtr<u8> {
 /// `CVisibilityPlugins::InsertEntityIntoUnderwaterList(CEntity*, float dist)` (0x733D90, cdecl, AL): `{ entity,
 /// RenderEntity (0x732B40), dist }` into the sorted underwater list 0xC88178; true when inserted (`setne al`).
 #[hook(addr = 0x733D90, conv = cdecl, name = "CVisibilityPlugins::InsertEntityIntoUnderwaterList",
-       expect = "83 EC 0C 8B 4C 24 14", unverified = "samp-rw-1", route = "L2", hazards = "none", recs = "air-water",
+       expect = "83 EC 0C 8B 4C 24 14", route = "L2", hazards = "none", recs = "air-water",
        note = "AL result; the upper EAX bits are the inserted node's in the original")]
 pub fn insert_entity_into_underwater_list(entity: GPtr<u8>, dist: u32) -> u8 {
     u8::from(!insert(UNDERWATER_LIST, entity, RENDER_ENTITY, dist).is_null())
@@ -181,7 +181,7 @@ fn rotor_frames(atomic: GPtr<u8>) -> ([X87; 3], GPtr<u8>) {
 /// the offset from the camera; `{ atomic, RenderAtomic, key }` into the alpha list, rendered at once when full.
 /// Returns the atomic.
 #[hook(addr = 0x7340B0, conv = cdecl, name = "CVisibilityPlugins::RenderHeliRotorAlphaCB",
-       expect = "D9 05 24 80 C8 00 83 EC 0C", unverified = "samp-rw-1", route = "L2", hazards = "none", recs = "air-water")]
+       expect = "D9 05 24 80 C8 00 83 EC 0C", unverified = "samp-rw-1-r", route = "L2", hazards = "none", recs = "air-water")]
 pub fn render_heli_rotor_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     if beyond(BIG_VEHICLE_LOD0_DIST) {
         return atomic;
@@ -201,7 +201,7 @@ pub fn render_heli_rotor_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
 /// dist)` with `right`/`up` of the clump frame's LTM; `{ atomic, RenderAtomic, key }` into the alpha list, rendered
 /// at once when full. Returns the atomic.
 #[hook(addr = 0x734170, conv = cdecl, name = "CVisibilityPlugins::RenderHeliTailRotorAlphaCB",
-       expect = "D9 05 24 80 C8 00 83 EC 0C", unverified = "samp-rw-1", route = "L2", hazards = "none", recs = "air-water")]
+       expect = "D9 05 24 80 C8 00 83 EC 0C", route = "L2", hazards = "none", recs = "air-water")]
 pub fn render_heli_tail_rotor_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     if beyond(BOAT_LOD_DIST) {
         return atomic;
@@ -225,7 +225,7 @@ pub fn render_heli_tail_rotor_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
 /// list with key `f32(dist - 0.0001f)` for id flag 0x40, else `f32(dist + dot)`; rendered at once when full. Returns
 /// the atomic.
 #[hook(addr = 0x734370, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailAlphaCB_BigVehicle",
-       expect = "D9 05 24 80 C8 00 83 EC 10", unverified = "samp-rw-1", route = "L2", hazards = "none", recs = "driving")]
+       expect = "D9 05 24 80 C8 00 83 EC 10", route = "L2", hazards = "none", recs = "driving")]
 pub fn render_vehicle_hi_detail_alpha_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
     if beyond(BIG_VEHICLE_LOD0_DIST) {
         return atomic;
@@ -257,7 +257,7 @@ pub fn render_vehicle_hi_detail_alpha_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u
 /// the boat alpha list 0xC880C8 and done when inserted; otherwise (or when full) `AtomicDefaultRenderCallBack`.
 /// Returns the atomic.
 #[hook(addr = 0x7344A0, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailAlphaCB_Boat",
-       expect = "D9 05 24 80 C8 00 83 EC 0C", unverified = "samp-rw-1", route = "L2", hazards = "none", recs = "air-water")]
+       expect = "D9 05 24 80 C8 00 83 EC 0C", route = "L2", hazards = "none", recs = "air-water")]
 pub fn render_vehicle_hi_detail_alpha_cb_boat(atomic: GPtr<u8>) -> GPtr<u8> {
     if beyond(BOAT_LOD_DIST) {
         return atomic;

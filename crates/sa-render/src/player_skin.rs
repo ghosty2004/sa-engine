@@ -33,7 +33,7 @@ const PATH: u32 = 0xB71670;
 /// or the name is empty, else 0x8725E0) and read as a BMP: NULL on failure, else a texture (raster of
 /// the image's format, filter mode 2, named `name`) added to the player TXD's dictionary.
 #[hook(addr = 0x6FFA10, conv = cdecl, name = "CPlayerSkin::GetSkinTexture", expect = "83 EC 10 53 55 56 57 E8 84 1C",
-       unverified = "std5-ped-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn get_skin_texture(name: GPtr<u8>) -> GPtr<u8> {
     txd_push_current();
     txd_set_current((GPtr::<u32>::from_addr(PLAYER_TXD).read()) as i32);

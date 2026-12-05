@@ -61,14 +61,14 @@ fn near_camera(pos: GPtr<u8>) -> bool {
 
 /// `Fx_c::~Fx_c()` (0x49E630): the entity-system list (+0x44) destroyed (`List_c` destructor, a tail jump).
 #[hook(addr = 0x49E630, conv = thiscall, name = "Fx_c::Destructor", expect = "83 C1 44 E9 A8 A7 00 00", this = "Fx_c",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fx_destructor(this: GPtr<u8>) {
     list_dtor(this.byte_add(0x44));
 }
 
 /// `Fx_c::ExitStaticSystems()` (0x49E850): `g_fxMan.DestroyFxSystem` of each of the 17 static systems +0..+0x40.
 #[hook(addr = 0x49E850, conv = thiscall, name = "Fx_c::ExitStaticSystems", expect = "56 8B F1 8B 06", this = "Fx_c",
-       unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fx_exit_static_systems(this: GPtr<u8>) {
     for i in 0..17isize {
         destroy_fx_system(g(FX_MAN), rd(this, 4 * i));
@@ -78,7 +78,7 @@ pub fn fx_exit_static_systems(this: GPtr<u8>) {
 /// `Fx_c::ExitEntitySystems()` (0x4A12D0): every item of the entity-system list (+0x44, next +4) is unlinked, its
 /// system (+8) destroyed by `g_fxMan`, the item destructed and freed (`_free`).
 #[hook(addr = 0x4A12D0, conv = thiscall, name = "Fx_c::ExitEntitySystems", expect = "53 8D 59 44 56", this = "Fx_c",
-       unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fx_exit_entity_systems(this: GPtr<u8>) {
     let list = this.byte_add(0x44);
     let mut n: GPtr<u8> = rd(list, 0);
@@ -95,7 +95,7 @@ pub fn fx_exit_entity_systems(this: GPtr<u8>) {
 /// `FxManager_c::~FxManager_c()` (0x4A90A0): the memory pool (+0xAC) and the lists +0x1C, +0xC and +0 destructed in
 /// that order (the SEH frame is not reproduced: nothing throws).
 #[hook(addr = 0x4A90A0, conv = thiscall, name = "FxManager_c::Destructor", expect = "6A FF 68 3E 98 83 00",
-       this = "FxManager_c", unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       this = "FxManager_c", route = "L2", hazards = "none")]
 pub fn fx_manager_destructor(this: GPtr<u8>) {
     memory_pool_dtor(this.byte_add(0xAC));
     list_dtor(this.byte_add(0x1C));
@@ -107,7 +107,7 @@ pub fn fx_manager_destructor(this: GPtr<u8>) {
 /// `GetItemOffset(true, i)`) until one that may create particles (byte +0x62 bit 0x20 clear) gives a particle back
 /// through its blueprint's `FreePrtFromSystem`.
 #[hook(addr = 0x4A9400, conv = thiscall, name = "FxManager_c::FreeUpParticle", expect = "56 57 8D 79 0C",
-       this = "FxManager_c", unverified = "frontier2-b1", route = "L2", hazards = "heap-writes",
+       this = "FxManager_c", route = "L2", hazards = "heap-writes",
        note = "rand site 0x4A9413")]
 pub fn fx_manager_free_up_particle(this: GPtr<u8>) {
     let list = this.byte_add(0xC);
@@ -128,7 +128,7 @@ pub fn fx_manager_free_up_particle(this: GPtr<u8>) {
 /// emptied, +0x18 = 0, the particle list +0x1C emptied, the FX txd slot (+0x28) removed, the eight pooled matrices
 /// (+0x8C..) destroyed, then the memory pool's (+0xAC) `Exit` (a tail jump).
 #[hook(addr = 0x4A9A10, conv = thiscall, name = "FxManager_c::Exit", expect = "53 56 8B F1 8B 46 0C",
-       this = "FxManager_c", unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       this = "FxManager_c", route = "L2", hazards = "heap-writes")]
 pub fn fx_manager_exit(this: GPtr<u8>) {
     let mut s: GPtr<u8> = rd(this, 0xC);
     while !s.is_null() {
@@ -148,7 +148,7 @@ pub fn fx_manager_exit(this: GPtr<u8>) {
 
 /// `FxMemoryPool_c::Exit()` (0x4A9C80): `CMemoryMgr::Free(base)` when the base (+0) is set.
 #[hook(addr = 0x4A9C80, conv = thiscall, name = "FxMemoryPool_c::Exit", expect = "8B 01 85 C0 74 07",
-       this = "FxMemoryPool_c", unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       this = "FxMemoryPool_c", route = "L2", hazards = "none")]
 pub fn fx_memory_pool_exit(this: GPtr<u8>) {
     let base: GPtr<u8> = rd(this, 0);
     if !base.is_null() {
@@ -159,7 +159,7 @@ pub fn fx_memory_pool_exit(this: GPtr<u8>) {
 /// `FxSystemBP_c::FreePrtFromSystem(FxSystem_c*)` (0x4AA1B0): the first primitive blueprint (array +0x1C, count the
 /// signed byte +0x1B) whose virtual `FreePrtFromSystem` (slot 0x18) frees one gives true (AL = 1); else false.
 #[hook(addr = 0x4AA1B0, conv = thiscall, name = "FxSystemBP_c::FreePrtFromSystem", expect = "53 56 57 8B F9",
-       this = "FxSystemBP_c", unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       this = "FxSystemBP_c", route = "L2", hazards = "heap-writes")]
 pub fn system_bp_free_prt_from_system_port(this: GPtr<u8>, sys: GPtr<u8>) -> u8 {
     let mut i = 0i32;
     while i < i32::from(rd::<i8>(this, 0x1B)) {
@@ -175,7 +175,7 @@ pub fn system_bp_free_prt_from_system_port(this: GPtr<u8>, sys: GPtr<u8>) -> u8 
 /// `FxEmitterBP_c::FreePrtFromPrim(FxSystem_c*)` (0x4A2510, virtual slot 0x18): the first particle of the list
 /// +0x20 (next +4) that belongs to `sys` (+0x28) is unlinked and returned to `g_fxMan`; AL = 1, else 0.
 #[hook(addr = 0x4A2510, conv = thiscall, name = "FxEmitterBP_c::FreePrtFromPrim", expect = "83 C1 20 56 8B 31",
-       this = "FxEmitterBP_c", unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       this = "FxEmitterBP_c", route = "L2", hazards = "heap-writes")]
 pub fn emitter_bp_free_prt_from_prim(this: GPtr<u8>, sys: u32) -> u8 {
     let list = this.byte_add(0x20);
     let mut p: GPtr<u8> = rd(list, 0);
@@ -192,7 +192,7 @@ pub fn emitter_bp_free_prt_from_prim(this: GPtr<u8>, sys: u32) -> u8 {
 
 /// `FxSystem_c::SetMustCreatePrts(bool)` (0x4AAC70): bit 0x20 of byte +0x62 = bit 0 of the argument.
 #[hook(addr = 0x4AAC70, conv = thiscall, name = "FxSystem_c::SetMustCreatePrts", expect = "8A 44 24 04 8A 51 62",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fx_system_set_must_create_prts(this: GPtr<u8>, on: u32) {
     let b: u8 = rd(this, 0x62);
     wr::<u8>(this, 0x62, b ^ (((on as u8) << 5 ^ b) & 0x20));
@@ -203,7 +203,7 @@ pub fn fx_system_set_must_create_prts(this: GPtr<u8>, on: u32) {
 /// length dropped), right (+0) = `up × (0, 0, -1)` and at (+0x20) = `right × up` with the original's x87 operand
 /// order (right kept on the stack for the second product), then `RwMatrixUpdate`.
 #[hook(addr = 0x49E950, conv = thiscall, name = "Fx_c::CreateMatFromVec", expect = "56 8B 74 24 08", this = "Fx_c",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn fx_create_mat_from_vec(_this: GPtr<u8>, m: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>) {
     let flags: u32 = rd(m, 0xC);
     for o in [0x14, 0x28, 0] {
@@ -276,14 +276,14 @@ fn trigger_named(pos: GPtr<u8>, name: usize) {
 
 /// `Fx_c::TriggerBulletSplash(CVector&)` (0x4A10E0): the bullet splash system (name 0x85A754).
 #[hook(addr = 0x4A10E0, conv = thiscall, name = "Fx_c::TriggerBulletSplash", expect = "A1 3C F0 B6 00", this = "Fx_c",
-       unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fx_trigger_bullet_splash(_this: GPtr<u8>, pos: GPtr<u8>) {
     trigger_named(pos, BULLET_SPLASH_NAME);
 }
 
 /// `Fx_c::TriggerFootSplash(CVector&)` (0x4A1150): the foot splash system (name 0x85A764).
 #[hook(addr = 0x4A1150, conv = thiscall, name = "Fx_c::TriggerFootSplash", expect = "A1 3C F0 B6 00", this = "Fx_c",
-       unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fx_trigger_foot_splash(_this: GPtr<u8>, pos: GPtr<u8>) {
     trigger_named(pos, FOOT_SPLASH_NAME);
 }
@@ -292,7 +292,7 @@ pub fn fx_trigger_foot_splash(_this: GPtr<u8>, pos: GPtr<u8>) {
 /// 0.12, 0, 0.1)` and four particles of the tyre-burst system (`g_fx` +0x24) at `pos` with `vel`, times `i * 0.05`
 /// (`fild` of the counter), rotation -1, brightness 1.2, camera 0.6.
 #[hook(addr = 0x49F300, conv = thiscall, name = "Fx_c::AddTyreBurst", expect = "A1 3C F0 B6 00", this = "Fx_c",
-       unverified = "frontier2-b1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn fx_add_tyre_burst(this: GPtr<u8>, pos: GPtr<u8>, vel: GPtr<u8>) {
     if !near_camera(pos) {
         return;
@@ -317,7 +317,7 @@ fn r_unit(site: u32) -> sa_math::x87::X87 {
 /// the wood system (`g_fx` +0) gets it at `pos` (time 0, rotation -1, `brightness`, camera 0.6). The original keeps
 /// each `rand() % 10000` in its own `pos` argument slot (it holds `pos` in EBX).
 #[hook(addr = 0x49EE10, conv = thiscall, name = "Fx_c::AddWood", expect = "A1 3C F0 B6 00", this = "Fx_c",
-       unverified = "frontier2-b1", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "rand sites 0x49EEA5..0x49EFD5; the rand values go to its own pos argument slot")]
 pub fn fx_add_wood(this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, amount: i32, brightness: f32) {
     if !near_camera(pos) {

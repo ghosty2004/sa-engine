@@ -23,7 +23,7 @@ orig! {
 /// into the aimed heading +0x55C), then 0xCD. Other types: null.
 #[hook(addr = 0x656000, conv = thiscall, name = "CTaskComplexEvasiveDiveAndGetUp::CreateNextSubTask",
        expect = "56 8B F1 8B 4E 08",
-       unverified = "intro3-10", route = "L2", hazards = "heap-writes", recs = "intro")]
+       route = "L2", hazards = "heap-writes", recs = "intro")]
 pub fn evasive_dive_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     match v_get_task_type(rd::<GPtr<u8>>(this, 8)) {
         0x386 => create_sub_task(this, 0x1F7),

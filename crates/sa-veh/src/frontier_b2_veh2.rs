@@ -25,7 +25,7 @@ orig! {
 /// 0xC1CC38, 464 -> 0xC1CC50, 476 -> 0x8D364C, 520 -> 0x8D3658 for type 1, 0x8D3664 for type 2 (else the zero vector),
 /// 576 -> 0xC1CC44, any other model 0.
 #[hook(addr = 0x6D46E0, conv = thiscall, name = "CVehicle::GetPlaneOrdnancePosition", expect = "83 EC 0C 56 57 0F BF 79 22",
-       this = "CVehicle", unverified = "frontier2-b9", route = "L2", hazards = "none")]
+       this = "CVehicle", route = "L2", hazards = "none")]
 pub fn vehicle_get_plane_ordnance_position(this: GPtr<u8>, out: GPtr<u8>, ty: u32) -> GPtr<u8> {
     let model = i32::from(rd::<i16>(this, 0x22));
     let (mut v, set) = gun_dummy_position(this);
@@ -60,7 +60,7 @@ pub fn vehicle_get_plane_ordnance_position(this: GPtr<u8>, out: GPtr<u8>, ty: u3
 /// 0, else 0; `CProjectileInfo::AddProjectile(this, 21, position, 0, &matrix.forward, null)`; a player driver's pad
 /// (player 0 or 1, +0x598) shakes (240, 160, 0); the shot time (+0x4FC / +0x500) = now.
 #[hook(addr = 0x6E07E0, conv = thiscall, name = "CVehicle::PossiblyDropFreeFallBombForPlayer", expect = "83 EC 18 53 8B 5C 24 20",
-       this = "CVehicle", unverified = "frontier2-b9", route = "L2", hazards = "heap-writes")]
+       this = "CVehicle", route = "L2", hazards = "heap-writes")]
 pub fn vehicle_possibly_drop_free_fall_bomb(this: GPtr<u8>, ty: u32, check: u32) {
     let last = if ty == 1 { rd::<u32>(this, 0x4FC) } else { rd::<u32>(this, 0x500) };
     if check as u8 != 0 {

@@ -32,7 +32,7 @@ const TIME_MS: usize = 0xB7CB84;
 /// the speed-scaled offset to the target projected on the ped's axes, or zero within 0.05 (2D). True once the end
 /// time passed, or with the anim done, within 0.05 and the heading within 0.1 of the aim.
 #[hook(addr = 0x66C4E0, conv = thiscall, name = "CTaskSimpleSlideToCoord::ProcessPed", expect = "6A FF 68 68 52 84 00 64",
-       unverified = "std14-ai-2", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "the player's default primary task is used without a null check, as the original")]
 pub fn slide_to_coord_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let anim_ok = if rd::<u8>(this, 0x78) & 2 != 0 {

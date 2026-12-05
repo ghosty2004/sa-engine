@@ -63,7 +63,7 @@ pub fn frame_update_non_skinned(fd: GPtr<u8>, data: GPtr<u8>) {
 /// bit 3 and the clump's ped position, the compressed velocity-extraction variant (0x4D27F0, `data` in EAX; flag bit
 /// 4 not tested); otherwise the body of [`frame_update_non_skinned`] with `UpdateCompressed` (0x4D08D0).
 #[hook(addr = 0x4D32D0, conv = cdecl, name = "RpAnimBlend::FrameUpdateCallBackCompressedNonSkinned", expect = "83 EC 3C 53 8B 5C 24 44 8A 03",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "writes the frame's matrix (the intro's objects)")]
 pub fn frame_update_compressed_non_skinned(fd: GPtr<u8>, data: GPtr<u8>) {
     if rd::<u8>(fd, 0) & 8 != 0 && rd::<u32>(g::<GPtr<u8>>(ANIM_BLEND_CLUMP).read(), 0xC) != 0 {
@@ -164,7 +164,7 @@ use crate::frame_update::add;
 /// := identity with a zero position, `Q.Normalise()`, `Q.Get(m)`. Unless bit 2: the ped position (`gpAnimBlendClump`
 /// +0xC) = `delta - curr` (+ `loop` when any looped), `m.pos = T - delta + bonePos`. Always `RwMatrixUpdate(m)`.
 #[hook(addr = 0x4D2450, conv = reg("args = eax stack"), name = "RpAnimBlend::FrameUpdateCallBackNonSkinnedWith3dVelocityExtraction", expect = "83 EC 74 53 56 8B F0",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "intro",
+       unverified = "intro2-1-r", route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the intro cutscene's objects; writes the frame's matrix")]
 pub fn frame_update_non_skinned_with_3d_velocity(data: GPtr<u8>, fd: GPtr<u8>) {
     non_skinned_velocity_3d(data, fd, false);
@@ -174,7 +174,7 @@ pub fn frame_update_non_skinned_with_3d_velocity(data: GPtr<u8>, fd: GPtr<u8>) {
 /// stack, cdecl): the body of 0x4D2450 on compressed nodes (`GetCurrentTranslationCompressed` 0x4CFE60,
 /// `UpdateCompressed` 0x4D08D0, `GetEndTranslationCompressed` 0x4D0000).
 #[hook(addr = 0x4D27F0, conv = reg("args = eax stack"), name = "RpAnimBlend::FrameUpdateCallBackWithVelocityExtractionCompressedNonSkinned", expect = "83 EC 74 53 56 8B F0",
-       unverified = "intro2-1", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the intro's objects; writes the frame's matrix")]
 pub fn frame_update_compressed_non_skinned_with_velocity(data: GPtr<u8>, fd: GPtr<u8>) {
     non_skinned_velocity_3d(data, fd, true);
@@ -192,7 +192,7 @@ pub fn frame_update_compressed_non_skinned_with_velocity(data: GPtr<u8>, fd: GPt
 /// position's x/y (`gpAnimBlendClump` +0xC) = `delta - curr` (+ `loop` when any looped; z untouched), `m.pos = (T.x -
 /// delta.x, T.y - delta.y, T.z)` (no bone position, unlike the 3D variant). Always `RwMatrixUpdate(m)`.
 #[hook(addr = 0x4D2100, conv = reg("args = eax stack"), name = "RpAnimBlend::FrameUpdateCallBackNonSkinnedWithVelocityExtraction", expect = "83 EC 68 53 55 56 8B F0",
-       unverified = "intro3-3", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the intro's objects with planar velocity extraction; writes the frame's matrix and the ped position")]
 pub fn frame_update_non_skinned_with_velocity(data: GPtr<u8>, fd: GPtr<u8>) {
     let m = rd::<GPtr<u8>>(fd, 0x10).byte_add(0x10);

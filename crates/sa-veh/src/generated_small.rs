@@ -26,7 +26,7 @@ orig! {
 }
 
 /// `CCurrentVehicle::Display` (0x571EA0, VEH): small, thiscall, `ret`; 17 instruction(s) matched.
-#[hook(addr = 0x571EA0, conv = thiscall, name = "CCurrentVehicle::Display", expect = "8B 01 85 C0 74 23", unverified = "gen2-veh-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x571EA0, conv = thiscall, name = "CCurrentVehicle::Display", expect = "8B 01 85 C0 74 23", route = "L2", hazards = "none")]
 pub fn g_ccurrent_vehicle_display_571ea0(this: u32) {
     let v1 = rd::<u32>(p(this), 0);
     if v1 == 0 {
@@ -42,7 +42,7 @@ pub fn g_ccurrent_vehicle_display_571ea0(this: u32) {
 }
 
 /// `CAutomobile::PopBootUsingPhysics` (0x6A44D0, VEH): small, thiscall, `ret`; 27 instruction(s) matched.
-#[hook(addr = 0x6A44D0, conv = thiscall, name = "CAutomobile::PopBootUsingPhysics", expect = "56 57 8B F9 8D B7 A0 05 00 00", unverified = "gen2-veh-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x6A44D0, conv = thiscall, name = "CAutomobile::PopBootUsingPhysics", expect = "56 57 8B F9 8D B7 A0 05 00 00", route = "L2", hazards = "heap-writes")]
 pub fn g_cautomobile_pop_boot_using_physics_6a44d0(this: u32) -> u32 {
     let v1 = c_6c2230_t1(this.wrapping_add(0x5A0), 1);
     if v1 == 0 {
@@ -63,7 +63,7 @@ pub fn g_cautomobile_pop_boot_using_physics_6a44d0(this: u32) -> u32 {
 }
 
 /// `FUN_006f4fa0` (0x6F4FA0, VEH): small, thiscall, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x6F4FA0, conv = thiscall, name = "FUN_006f4fa0", expect = "56 8B F1 8D 4E 2C", unverified = "gen2-veh-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x6F4FA0, conv = thiscall, name = "FUN_006f4fa0", expect = "56 8B F1 8D 4E 2C", route = "L2", hazards = "none")]
 pub fn g_fun_006f4fa0_6f4fa0(this: u32) -> u32 {
     c_6d0450_t0(this.wrapping_add(0x2C));
     this

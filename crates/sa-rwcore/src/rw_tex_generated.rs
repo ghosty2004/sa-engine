@@ -22,7 +22,7 @@ orig! {
 }
 
 /// `RwTexDictionaryGetPluginOffset` (0x7F3C40, RW): thunk, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x7F3C40, conv = cdecl, name = "RwTexDictionaryGetPluginOffset", expect = "8B 44 24 04 50", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7F3C40, conv = cdecl, name = "RwTexDictionaryGetPluginOffset", expect = "8B 44 24 04 50", route = "L2", hazards = "none")]
 pub fn g_rw_tex_dictionary_get_plugin_offset_7f3c40(a0: u32) -> u32 {
     let v1 = c_808470_c2(0x8E_23E4, a0);
     v1
@@ -35,7 +35,7 @@ pub fn g_rw_tex_dictionary_validate_plugins_7f3c60() -> u32 {
 }
 
 /// `RwTexDictionarySetFreeListCreateParams` (0x7F3E80, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x7F3E80, conv = cdecl, name = "RwTexDictionarySetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x7F3E80, conv = cdecl, name = "RwTexDictionarySetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_rw_tex_dictionary_set_free_list_create_params_7f3e80(a0: u32, a1: u32) -> u32 {
     g::<u32>(0x8E_2404).write(a0);
     g::<u32>(0x8E_2408).write(a1);
@@ -43,14 +43,14 @@ pub fn g_rw_tex_dictionary_set_free_list_create_params_7f3e80(a0: u32, a1: u32) 
 }
 
 /// `RwTexDictionaryRegisterPluginStream` (0x8048E0, RW): thunk, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x8048E0, conv = cdecl, name = "RwTexDictionaryRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x8048E0, conv = cdecl, name = "RwTexDictionaryRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C", route = "L2", hazards = "none")]
 pub fn g_rw_tex_dictionary_register_plugin_stream_8048e0(a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
     let v1 = c_8088e0_c5(0x8E_23E4, a0, a1, a2, a3);
     v1
 }
 
 /// `RwTexDictionarySetStreamAlwaysCallBack` (0x804910, RW): thunk, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x804910, conv = cdecl, name = "RwTexDictionarySetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-5", route = "L2", hazards = "none")]
+#[hook(addr = 0x804910, conv = cdecl, name = "RwTexDictionarySetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_rw_tex_dictionary_set_stream_always_call_back_804910(a0: u32, a1: u32) -> u32 {
     let v1 = c_808920_c3(0x8E_23E4, a0, a1);
     v1

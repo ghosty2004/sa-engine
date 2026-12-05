@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FUN_0059cba0` (0x59CBA0, WORLD): setter, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x59CBA0, conv = thiscall, name = "FUN_0059cba0", expect = "C7 01 B0 6D 86 00", unverified = "gen2-world-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x59CBA0, conv = thiscall, name = "FUN_0059cba0", expect = "C7 01 B0 6D 86 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_0059cba0_59cba0(this: u32) {
     wr::<u32>(p(this), 0, 0x86_6DB0);
 }

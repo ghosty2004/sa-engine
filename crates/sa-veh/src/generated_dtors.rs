@@ -24,7 +24,7 @@ orig! {
 }
 
 /// `CMonsterTruck::`scalar deleting destructor'` (0x6C7F90, VEH): dtor, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x6C7F90, conv = thiscall, name = "CMonsterTruck::`scalar deleting destructor'", expect = "56 8B F1 E8 78 FD FF FF", unverified = "gen2-veh-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x6C7F90, conv = thiscall, name = "CMonsterTruck::`scalar deleting destructor'", expect = "56 8B F1 E8 78 FD FF FF", route = "L2", hazards = "none")]
 pub fn g_cmonster_truck_scalar_deleting_destructor_6c7f90(this: u32, a0: u32) -> u32 {
     c_6c7d10_t0(this);
     if (((a0 & 0xFF) & 1) as u8) == (0 as u8) {
@@ -36,7 +36,7 @@ pub fn g_cmonster_truck_scalar_deleting_destructor_6c7f90(this: u32, a0: u32) ->
 }
 
 /// `CTrailer::`scalar deleting destructor'` (0x6CF180, VEH): dtor, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x6CF180, conv = thiscall, name = "CTrailer::`scalar deleting destructor'", expect = "56 8B F1 E8 88 FB FF FF", unverified = "gen2-veh-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x6CF180, conv = thiscall, name = "CTrailer::`scalar deleting destructor'", expect = "56 8B F1 E8 88 FB FF FF", route = "L2", hazards = "none")]
 pub fn g_ctrailer_scalar_deleting_destructor_6cf180(this: u32, a0: u32) -> u32 {
     c_6ced10_t0(this);
     if (((a0 & 0xFF) & 1) as u8) == (0 as u8) {
@@ -48,7 +48,7 @@ pub fn g_ctrailer_scalar_deleting_destructor_6cf180(this: u32, a0: u32) -> u32 {
 }
 
 /// `__dtor_s_TestBladeCol` (0x856A50, VEH): dtor, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x856A50, conv = cdecl, name = "__dtor_s_TestBladeCol", expect = "B9 38 CD C1 00", unverified = "gen2-veh-1", route = "split", hazards = "none")]
+#[hook(addr = 0x856A50, conv = cdecl, name = "__dtor_s_TestBladeCol", expect = "B9 38 CD C1 00", route = "split", hazards = "none")]
 pub fn g_dtor_s_test_blade_col_856a50() {
     let _v1 = c_40f700_t0(0xC1_CD38);
 }

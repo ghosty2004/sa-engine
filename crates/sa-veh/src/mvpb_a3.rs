@@ -219,7 +219,7 @@ pub fn calculate_drive_acceleration(
 /// `(ftol(190 a), ftol(190 a), ftol(255 a))` with the flag else `(ftol(210 a), .., ftol(195 a))`,
 /// corona `this + isRight + 2 * id`, alpha 0x80, type 1, reflection on, near clip 0.5.
 #[hook(addr = 0x6E0A50, conv = thiscall, name = "CVehicle::DoHeadLightEffect", this = "CVehicle", expect = "83 EC 24 53 8B 5C 24 2C",
-       unverified = "mvpb-veh-3", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "the original keeps mag/dot/size in its own argument slots (entry esp+4/+8/+0xC); the port uses locals")]
 pub fn do_head_light_effect(this: GPtr<u8>, id: i32, mat: GPtr<u8>, right: u8, forced_off: u8) -> u8 {
     let vs = rd::<GPtr<u8>>(crate::common::model_info(rd::<i16>(this, 0x22) as i32), 0x5C);
@@ -343,7 +343,7 @@ fn render_first_object(frame: GPtr<u8>) {
 /// (`m_renderLights` +0x584 bits 0/1) unless model 0x1B9/0xFFFE/0x1B0, an RC vehicle (+0x42C bit 7) or
 /// a heli appearance (3).
 #[hook(addr = 0x6A2B10, conv = thiscall, name = "CAutomobile::Render", this = "CAutomobile", expect = "83 EC 74 A1 84 CB B7 00",
-       unverified = "mvpb-veh-3", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn automobile_render(this: GPtr<u8>) {
     wr::<u32>(this, 0x4D0, g::<u32>(0xB7CB84).read().wrapping_add(0xBB8));
     let mut saved = [1u32; 1];

@@ -27,7 +27,7 @@ fn link_after(n: GPtr<u8>, at: GPtr<u8>) {
 /// 0x733F40 (`FUN_00733f40`, thiscall): moves every node of the used list (head sentinel +4, end
 /// sentinel +0x14) to the front of the free list (head sentinel +0x28), one at a time.
 #[hook(addr = 0x733F40, conv = thiscall, name = "FUN_00733f40", expect = "8B 41 10 56 8D 71 14",
-       unverified = "mvpd-unk-2", route = "L2", hazards = "heap-writes", note = "relinks list nodes (heap)")]
+       route = "L2", hazards = "heap-writes", note = "relinks list nodes (heap)")]
 pub fn sorted_list_clear(this: GPtr<u8>) {
     let end = this.byte_add(0x14);
     let free = this.byte_add(0x28);
@@ -45,7 +45,7 @@ pub fn sorted_list_clear(this: GPtr<u8>) {
 /// +0x3C; none → NULL), copies the 3-dword `data` into it and links it into the used list before the
 /// first node whose key (+8) is not below `data`'s (unordered keeps walking). Returns the node.
 #[hook(addr = 0x733910, conv = thiscall, name = "FUN_00733910", expect = "8B 51 10 56 8B 74 24 08",
-       unverified = "mvpd-unk-2", route = "L2", hazards = "heap-writes", note = "relinks list nodes (heap)")]
+       route = "L2", hazards = "heap-writes", note = "relinks list nodes (heap)")]
 pub fn sorted_list_insert(this: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
     let end = this.byte_add(0x14);
     let mut at = rd::<GPtr<u8>>(this, 0x10);
@@ -68,7 +68,7 @@ pub fn sorted_list_insert(this: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
 /// (signed); its flag byte (+4 array) gets bit 7; the first-free hint (+0xC) is lowered to it. Returns
 /// the flag byte's address in EAX.
 #[hook(addr = 0x5D9180, conv = thiscall, name = "FUN_005d9180", expect = "8B 54 24 04 53",
-       unverified = "mvpd-unk-2", route = "L2", hazards = "heap-writes", note = "pool flag bytes (heap)")]
+       route = "L2", hazards = "heap-writes", note = "pool flag bytes (heap)")]
 pub fn pool12_delete(this: GPtr<u8>, ptr: u32) -> u32 {
     let idx = (ptr.wrapping_sub(rd::<u32>(this, 0)) as i32) / 12;
     let f = rd::<GPtr<u8>>(this, 4).byte_add(idx as isize);

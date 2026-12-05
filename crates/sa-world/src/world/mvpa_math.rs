@@ -297,7 +297,7 @@ pub fn quad_pool_delete_port(pool: GPtr<u8>, obj: GPtr<u8>) {
 /// of the four children (+0x14..+0x20) that is set is destroyed (this function) and returned to the node pool
 /// (`Delete` 0x552BC0 on `[0xB745BC]`, read after the child's destructor); then the item list (+0x10) is flushed.
 #[hook(addr = 0x552520, conv = thiscall, name = "CQuadTreeNode::~CQuadTreeNode", expect = "6A FF 68 2B CC 83 00",
-       unverified = "frontier2-c1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn quad_tree_node_dtor(this: GPtr<u8>) {
     for k in 0..4 {
         let child = rd::<GPtr<u8>>(this, 0x14 + 4 * k);

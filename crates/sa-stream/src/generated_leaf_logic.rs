@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FUN_004c9580` (0x4C9580, STREAM): leaf, cdecl, `ret`; 18 instruction(s) matched.
-#[hook(addr = 0x4C9580, conv = cdecl, name = "FUN_004c9580", expect = "8B 4C 24 04 56", unverified = "gen2-stream-1", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4C9580, conv = cdecl, name = "FUN_004c9580", expect = "8B 4C 24 04 56", route = "L2", hazards = "heap-writes")]
 pub fn g_fun_004c9580_4c9580(a0: u32) -> u32 {
     let v1 = g::<u32>(0xB4_E680).read();
     let v2 = rd::<u32>(p(v1), 0);

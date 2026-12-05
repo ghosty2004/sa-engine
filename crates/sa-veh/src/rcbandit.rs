@@ -54,7 +54,7 @@ fn abs_diff(a: f32, b: f32) -> X87 {
 /// (`TestSphereBox`); a hit returns 1, the end of the list 0. The next node is kept in the caller's argument slot (not
 /// modelled).
 #[hook(addr = 0x6B3F70, conv = thiscall, name = "CAutomobile::RcbanditCheck1CarWheels", this = "CAutomobile",
-       expect = "83 EC 40 53 55 56 57", unverified = "frontier2-b25", route = "L2", hazards = "none",
+       expect = "83 EC 40 53 55 56 57", route = "L2", hazards = "none",
        note = "marks the scan code of the vehicles it visits; writes the static matrix 0xC1C220; AX only")]
 pub fn rcbandit_check_1_car_wheels(this: GPtr<u8>, list: GPtr<u8>) -> u32 {
     let col = rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(this, 0x22))), 0x14);
@@ -123,7 +123,7 @@ fn bound(v: X87, lower: bool) -> i32 {
 /// unrounded difference; clamped to 0..119 as [`bound`] tests), the scan code advanced, then for every sector (y
 /// outer, x inner) `RcbanditCheck1CarWheels(repeat sector vehicles)`: the first non-zero AX returns 1, else 0.
 #[hook(addr = 0x6B45E0, conv = thiscall, name = "CAutomobile::RcbanditCheckHitWheels", this = "CAutomobile",
-       expect = "55 8B EC 83 E4 F8", unverified = "frontier2-b25", route = "L2", hazards = "none",
+       expect = "55 8B EC 83 E4 F8", route = "L2", hazards = "none",
        note = "advances the world scan code; AX only (EAX bits 16..31 differ)")]
 pub fn rcbandit_check_hit_wheels(this: GPtr<u8>) -> u32 {
     let p = entity_pos(this);

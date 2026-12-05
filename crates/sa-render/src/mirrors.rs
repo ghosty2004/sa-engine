@@ -61,7 +61,7 @@ pub fn create_buffer() {
 /// products' results in its own argument slots (`a`'s), as here only through `CrossProduct`'s out pointer.
 #[allow(clippy::too_many_arguments)]
 #[hook(addr = 0x723150, conv = cdecl, name = "CMirrors::BuildCamMatrix", expect = "83 EC 0C 8B 44 24 1C",
-       unverified = "frontier2-c20", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "writes (0, 0, 1) and the cross products into its own argument slots")]
 pub fn build_cam_matrix(m: GPtr<u8>, ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) {
     matrix_set_translate_only(m, ax, ay, az);
@@ -93,7 +93,7 @@ pub fn build_cam_matrix(m: GPtr<u8>, ax: f32, ay: f32, az: f32, bx: f32, by: f32
 /// 0.000383` and moved to (-1397, -219, 1054) (`SetRotateZOnly` / `SetTranslateOnly`). The vectors are
 /// the literal bits of the original.
 #[hook(addr = 0x7266B0, conv = cdecl, name = "CMirrors::BuildCameraMatrixForScreens", expect = "83 EC 20 8B 0D 84 CB B7 00",
-       unverified = "frontier2-c20", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn build_camera_matrix_for_screens(m: GPtr<u8>) {
     let ms = g::<u32>(0xB7_CB84).read();
     let s = ((ms / 1000) & 0x1F) as i32;

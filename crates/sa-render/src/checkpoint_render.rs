@@ -56,7 +56,7 @@ fn place_torus(this: GPtr<u8>, pos: u32, alpha: u32) {
 /// the byte); the port passes 0 there.
 #[hook(addr = 0x725C00, conv = thiscall, name = "CCheckpoint::Render", this = "CCheckpoint",
        expect = "83 EC 54 53 55 56 8B F1",
-       unverified = "samp2-render-1", route = "L2", hazards = "uninit-locals",
+       route = "L2", hazards = "uninit-locals",
        recs = "grove-walk",
        note = "SA:MP checkpoints / race checkpoints; writes pos.z for tubes under water")]
 pub fn checkpoint_render(this: GPtr<u8>) {

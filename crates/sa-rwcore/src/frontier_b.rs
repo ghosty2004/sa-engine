@@ -83,7 +83,7 @@ fn sector_leaf_untie(s: GPtr<u8>) {
 /// else a plane with its children +8 / +0xC; the left child recursively, the right one iteratively); each world
 /// sector is untied and its mesh header (+0x78) destroyed.
 #[hook(addr = 0x74ECA0, conv = cdecl, name = "_rpWorldSectorDeinstanceAll", expect = "56 8B 74 24 08",
-       unverified = "frontier2-b2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_world_sector_deinstance_all(sector: GPtr<u8>) {
     let mut s = sector;
     loop {
@@ -118,7 +118,7 @@ use crate::worldcreate::{sector_deinstance_all as rp_world_sector_deinstance_all
 /// (+8, +0xC, +0x30, +4 and the eight +0x10..+0x2C) freed and cleared, its mesh header (+0x78) destroyed, the sector
 /// freed.
 #[hook(addr = 0x74ED50, conv = cdecl, name = "_rpWorldSectorDestroyRecurse", expect = "55 56 8B 74 24 0C",
-       unverified = "frontier2-b2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_world_sector_destroy_recurse(s: GPtr<u8>) {
     let t: i32 = rd(s, 0);
     if t == -2 {
@@ -161,7 +161,7 @@ pub fn rp_world_sector_destroy_recurse(s: GPtr<u8>) {
 /// searched depth first (left +8 followed, right +0xC pushed on a 64-entry stack) for the sector. Null when no world
 /// has it.
 #[hook(addr = 0x74F4E0, conv = cdecl, name = "RpWorldSectorGetWorld", expect = "A1 24 7B C9 00",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_world_sector_get_world(sector: GPtr<u8>) -> GPtr<u8> {
     let head = rw_globals().byte_add(off(0xC9_254C) + 4);
     let target = sector.addr() as u32;
@@ -202,7 +202,7 @@ pub fn rp_world_sector_get_world(sector: GPtr<u8>) -> GPtr<u8> {
 /// `RwCameraForAllSectorsInFrustum(RwCamera*, callback, data)` (0x751660): the camera's frustum sector list (`camera +
 /// [0xC925A4]`: +0 the array, +8 the count) is walked; a callback returning null stops it. Returns the camera.
 #[hook(addr = 0x751660, conv = cdecl, name = "RwCameraForAllSectorsInFrustum", expect = "A1 A4 25 C9 00",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rw_camera_for_all_sectors_in_frustum(camera: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
     let ext = camera.byte_add(off(0xC9_25A4));
     let mut p: GPtr<u8> = rd(ext, 0);
@@ -226,7 +226,7 @@ use crate::clumpstream::clump_for_all_lights;
 /// frame (+4), when present, gets `RwMatrixOptimize(ltm, NULL)` and `RwFrameUpdateObjects`; the extension's +4 = the
 /// world module's +8 (`G + [0xC9259C]`). Returns the world.
 #[hook(addr = 0x751300, conv = cdecl, name = "RpWorldAddClump", expect = "A1 AC 25 C9 00",
-       unverified = "frontier2-b2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_world_add_clump(world: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> {
     let ext = clump.byte_add(off(0xC9_25AC));
     let frame: GPtr<u8> = rd(clump, 4);
@@ -257,7 +257,7 @@ pub fn rp_world_add_clump(world: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> {
 /// `_rxPipelineDestroy`'s (its `G->memoryFree` result); the only consumer (`_rpWorldPipeClose`'s caller) ignores it,
 /// so the port returns the module address there.
 #[hook(addr = 0x74EC00, conv = cdecl, name = "FUN_0074ec00", expect = "56 8B 35 20 25 C9 00",
-       unverified = "frontier2-b2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_d3d9_geometry_list_destroy() -> u32 {
     let list = g::<GPtr<u8>>(0xC9_2520);
     let fl = g::<GPtr<u8>>(0xC9_2524);
@@ -296,7 +296,7 @@ pub fn rp_d3d9_geometry_list_destroy() -> u32 {
 /// triangles (+0x10))`; per morph target (+0x18 of them, 0x1C bytes from +0x5C) 0x18 plus `12 * verts` for points
 /// (+0x14 of the target) and for normals (+0x18).
 #[hook(addr = 0x74CE60, conv = cdecl, name = "_rpGeometryStructGetSize", expect = "8B 4C 24 04 56",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_geometry_struct_get_size(geo: GPtr<u8>) -> u32 {
     let flags: u32 = rd(geo, 8);
     if flags & 0x100_0000 != 0 {
@@ -335,7 +335,7 @@ pub fn rp_geometry_struct_get_size(geo: GPtr<u8>) -> u32 {
 /// texture-coordinate block (+0x5C) freed and cleared, the material list (+0x20) deinitialised, the lock dropped,
 /// the geometry freed. Returns 1.
 #[hook(addr = 0x74D6D0, conv = cdecl, name = "FUN_0074d6d0", expect = "56 8B 74 24 08",
-       unverified = "frontier2-b2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_geometry_free(geo: GPtr<u8>) -> u32 {
     let mesh: GPtr<u8> = rd(geo, 0x54);
     wr::<u16>(geo, 0xE, rd::<u16>(geo, 0xE).wrapping_add(1));
@@ -360,7 +360,7 @@ pub fn rp_geometry_free(geo: GPtr<u8>) -> u32 {
 /// it is not native yet (flag 0x1000000 of +8): its resource entry (+0x58) freed, the flag 0x2000000 set while the
 /// atomic's render callback (+0x48) runs, then 0x2000000 cleared and 0x1000000 set. Returns 1.
 #[hook(addr = 0x74BF40, conv = cdecl, name = "RpAtomicInstance", expect = "56 57 8B 7C 24 0C",
-       unverified = "frontier2-b2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_atomic_instance(atomic: GPtr<u8>) -> u32 {
     let geo: GPtr<u8> = rd(atomic, 0x18);
     if rd::<i32>(geo, 0x18) != 1 {
@@ -388,7 +388,7 @@ fn uv_slots(m: GPtr<u8>) -> GPtr<u8> {
 
 /// `RpMaterialUVAnimExists(const RpMaterial*)` (0x7CC530): 1 when any of the eight slots is set.
 #[hook(addr = 0x7CC530, conv = cdecl, name = "RpMaterialUVAnimExists", expect = "8B 4C 24 04 8B 15 D0 B8 C9 00",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_material_uv_anim_exists(m: GPtr<u8>) -> u32 {
     let s = uv_slots(m);
     u32::from((0..8isize).any(|i| rd::<u32>(s, 4 * i) != 0))
@@ -397,7 +397,7 @@ pub fn rp_material_uv_anim_exists(m: GPtr<u8>) -> u32 {
 /// `RpMaterialUVAnimAddAnimTime(RpMaterial*, float)` (0x7CC4B0): `RtAnimInterpolatorAddAnimTime(slot, t)` for every
 /// set slot. Returns the material.
 #[hook(addr = 0x7CC4B0, conv = cdecl, name = "RpMaterialUVAnimAddAnimTime", expect = "A1 D0 B8 C9 00",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_material_uv_anim_add_anim_time(m: GPtr<u8>, t: u32) -> GPtr<u8> {
     let s = uv_slots(m);
     for i in 0..8isize {
@@ -412,7 +412,7 @@ pub fn rp_material_uv_anim_add_anim_time(m: GPtr<u8>, t: u32) -> GPtr<u8> {
 /// The UV-animation keyframe size (0x7C8D40, cdecl): `0xC` without frames (+0x28 == 0), else `+0 + 2 * (+0x2C +
 /// +0x28) + 0xC`.
 #[hook(addr = 0x7C8D40, conv = cdecl, name = "FUN_007c8d40", expect = "8B 4C 24 04 B8 0C 00 00 00",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn uv_anim_stream_get_size(a: GPtr<u8>) -> u32 {
     let n: u32 = rd(a, 0x28);
     if n == 0 {
@@ -432,7 +432,7 @@ pub fn uv_anim_return_zero(_a: u32) -> u32 {
 /// `out[0] * [0x882F2C]` and translated by 0x882EE0 (all post-concatenated); `out[1..5] = (right.x, up.y, right.y,
 /// pos.x, pos.y)` of the copy. Returns `out`.
 #[hook(addr = 0x7CC760, conv = cdecl, name = "FUN_007cc760", expect = "83 EC 4C 56 8B 74 24 58",
-       unverified = "frontier2-b2", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn uv_anim_matrix_decompose(out: GPtr<u8>, m: GPtr<u8>) -> GPtr<u8> {
     let mut l = [0u32; 16];
     let lp: GPtr<u8> = GPtr::from_raw(l.as_mut_ptr()).cast();
@@ -479,14 +479,14 @@ fn uv_key_frame_lerp(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>, time: f32, wrap: b
 /// `RpUVAnimParamKeyFrameInterpolate(out, a, b, time, customData)` (0x7CC600): [`uv_key_frame_lerp`] with the
 /// angle wrap.
 #[hook(addr = 0x7CC600, conv = cdecl, name = "RpUVAnimParamKeyFrameInterpolate", expect = "8B 4C 24 08 8B 54 24 0C",
-       unverified = "frontier2-c17", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn uv_anim_param_key_frame_interpolate(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>, time: f32, _custom: u32) {
     uv_key_frame_lerp(out, a, b, time, true);
 }
 
 /// `RpUVAnimLinearKeyFrameInterpolate(out, a, b, time, customData)` (0x7CCA40): [`uv_key_frame_lerp`].
 #[hook(addr = 0x7CCA40, conv = cdecl, name = "RpUVAnimLinearKeyFrameInterpolate", expect = "8B 44 24 08 8B 4C 24 0C",
-       unverified = "frontier2-c17", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn uv_anim_linear_key_frame_interpolate(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>, time: f32, _custom: u32) {
     uv_key_frame_lerp(out, a, b, time, false);
 }
@@ -496,7 +496,7 @@ pub fn uv_anim_linear_key_frame_interpolate(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<
 /// `RwMatrixUpdate`, then translated by 0x882ED4, rotated about z (0, 0, 1) by `kf +8 * [0x859878]` (degrees)
 /// and translated by 0x882EE0 (all post-concatenated): the inverse of [`uv_anim_matrix_decompose`].
 #[hook(addr = 0x7CC560, conv = cdecl, name = "RpUVAnimParamKeyFrameApply", expect = "83 EC 0C 56 8B 74 24 14",
-       unverified = "frontier2-c17", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn uv_anim_param_key_frame_apply(m: GPtr<u8>, kf: GPtr<u8>) {
     let mut axis = [0u32, 0, 0];
     wr::<u32>(m, 0, rd(kf, 0xC));
@@ -542,7 +542,7 @@ const UV_LOCAL_FLAGS: u32 = 8;
 /// that `RtAnimInterpolatorAddAnimTime` saved for `RpMaterialUVAnimAddAnimTime` just before. Phase A reads the
 /// 16 words as they were at entry (`peek`); without them the port starts from zeros with `UV_LOCAL_FLAGS`.
 #[hook(addr = 0x7CC110, conv = cdecl, name = "RpMaterialUVAnimApplyUpdate", expect = "83 EC 68 A1 D0 B8 C9 00", peek = 0x40,
-       unverified = "frontier2-c18", route = "L2", hazards = "stack-residue,heap-writes",
+       route = "L2", hazards = "stack-residue,heap-writes",
        note = "local RwMatrix (entry ESP - 0x40) never initialised: read with peek; ledger FRONTIER-2 0x7CC110")]
 pub fn rp_material_uv_anim_apply_update(material: GPtr<u8>) -> GPtr<u8> {
     let ext = material.byte_add(off(UVANIM_OFFSET));
@@ -610,7 +610,7 @@ fn string_size(s: GPtr<u8>) -> u32 {
 
 /// `_rwStringStreamGetSize(const RwChar*)` (0x80A470).
 #[hook(addr = 0x80A470, conv = cdecl, name = "_rwStringStreamGetSize", expect = "8B 44 24 04 85 C0",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rw_string_stream_get_size(s: GPtr<u8>) -> u32 {
     string_size(s)
 }
@@ -619,7 +619,7 @@ pub fn rw_string_stream_get_size(s: GPtr<u8>) -> u32 {
 /// version 0x36003, build 0xFFFF), then the padded size of bytes from the string (`""` for null). Returns the string
 /// (`""` for null) or null when a write fails.
 #[hook(addr = 0x80A4A0, conv = cdecl, name = "_rwStringStreamWrite", expect = "53 56 57 8B 7C 24 10",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rw_string_stream_write(s: GPtr<u8>, stream: GPtr<u8>) -> GPtr<u8> {
     let s = if s.is_null() { p8(EMPTY_STRING) } else { s };
     let size = (rw_strlen(s).wrapping_add(4)) & !3;
@@ -637,7 +637,7 @@ pub fn rw_string_stream_write(s: GPtr<u8>, stream: GPtr<u8>) -> GPtr<u8> {
 /// list grows by a quarter (`cap + cap / 4`, signed) with `G->rwrealloc` (failure: `_rwerror(0x80000013, bytes)`
 /// set as a plugin-1 error, null); returns `entries + count++ * size`.
 #[hook(addr = 0x809240, conv = cdecl, name = "_rwSListGetNewEntry", expect = "83 EC 08 56 8B 74 24 10",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rw_slist_get_new_entry(sl: GPtr<u8>, hint: u32) -> GPtr<u8> {
     let cap: i32 = rd(sl, 8);
     if rd::<i32>(sl, 4) >= cap {
@@ -666,7 +666,7 @@ pub fn rw_slist_get_new_entry(sl: GPtr<u8>, hint: u32) -> GPtr<u8> {
 /// callback; the copy freed. Returns the free list. The original keeps the current block in its first argument's
 /// slot.
 #[hook(addr = 0x801E90, conv = cdecl, name = "RwFreeListForAllUsed", expect = "83 EC 0C 53 55",
-       unverified = "frontier2-b2", route = "L2", hazards = "heap-writes,stack-residue",
+       route = "L2", hazards = "heap-writes,stack-residue",
        note = "the current block is kept in its own first argument slot")]
 pub fn rw_free_list_for_all_used(fl: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
     let head = fl.byte_add(0x10);
@@ -707,7 +707,7 @@ pub fn rw_free_list_for_all_used(fl: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
 /// record (+0x38 of the first entry) reset (+0x10 = 0, +0 = +4, +0x14 = 0); the array freed and cleared; the free
 /// list destroyed and cleared. Returns 1.
 #[hook(addr = 0x808320, conv = cdecl, name = "FUN_00808320", expect = "A1 E4 A6 C9 00",
-       unverified = "frontier2-b2", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rw_resources_close() -> u32 {
     let fl = g::<GPtr<u8>>(0xC9_A6E4);
     if fl.read().is_null() {
@@ -754,7 +754,7 @@ pub fn rw_resources_close() -> u32 {
 /// `_rwFileNameIsAbsolute(const RwChar*)` (0x80E9B0): 1 for a leading `\` or a drive letter (`A`-`Z` / `a`-`z`,
 /// signed byte compares) followed by `:`.
 #[hook(addr = 0x80E9B0, conv = cdecl, name = "_rwFileNameIsAbsolute", expect = "8B 4C 24 04 8A 01",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rw_file_name_is_absolute(name: GPtr<u8>) -> u32 {
     let c = rd::<i8>(name, 0);
     if c == 0x5C {
@@ -767,7 +767,7 @@ pub fn rw_file_name_is_absolute(name: GPtr<u8>) -> u32 {
 /// `FUN_00800810(D3DFORMAT)` (0x800810): the RGBA-to-pixel converter of a D3D format (the original's byte / jump
 /// tables 0x8008C8 / 0x800888 decoded); 0 for a format without one.
 #[hook(addr = 0x800810, conv = cdecl, name = "FUN_00800810", expect = "8B 4C 24 04 33 C0",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rgba_to_pixel_converter(fmt: u32) -> u32 {
     match fmt {
         0x15 => 0x80_0B00,
@@ -794,7 +794,7 @@ pub fn rgba_to_pixel_converter(fmt: u32) -> u32 {
 /// 3) * width (+4)` bytes with each image's stride (+0x10) from the pixels (+0x14). The row counter lives in the
 /// original's first argument slot. Returns 1.
 #[hook(addr = 0x803790, conv = cdecl, name = "FUN_00803790", expect = "51 8B 44 24 08",
-       unverified = "frontier2-b2", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "the row counter is kept in its own first argument slot")]
 pub fn image_copy_same_depth(dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
     let dp: GPtr<u8> = rd(dst, 0x18);
@@ -826,7 +826,7 @@ pub fn image_copy_same_depth(dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
 /// The MatFX bumped-texture check (0x816290, cdecl `(base, bump)`): without a bump texture the base is returned;
 /// a compressed raster on either texture (the base only when present) gives null; else the worker 0x810830.
 #[hook(addr = 0x816290, conv = cdecl, name = "FUN_00816290", expect = "53 56 8B 74 24 10",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn matfx_create_bumped_texture(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> {
     if bump.is_null() {
         return base;
@@ -847,7 +847,7 @@ pub fn matfx_create_bumped_texture(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> {
 /// x87 stack in the original's order: `(m4² + m8² + (m0-1)²) + ((m30² + m34²) + m38²)`, then `+ ((m20² + m24²) +
 /// (m28-1)²)`, then `+ ((m10² + m18²) + (m14-1)²)`.
 #[hook(addr = 0x7F1590, conv = cdecl, name = "_rwMatrixIdentityError", expect = "83 EC 18 8B 44 24 1C",
-       unverified = "frontier2-b2", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rw_matrix_identity_error(m: GPtr<u8>) -> X87 {
     let f = |o: isize| rd::<f32>(m, o);
     let sq = |o: isize| X87::from_f32(f(o)).fmul_m(f(o));
@@ -880,7 +880,7 @@ fn tie_unlink(tie: GPtr<u8>) {
 /// `_rpWorldSectorTieDestroy(RpTie*)` (0x74FFA0): the tie unlinked from both rings and given back to the world
 /// module's tie free list (`G + [0xC9259C]` +4) through `G->memoryFree`. Returns 1.
 #[hook(addr = 0x74FFA0, conv = cdecl, name = "_rpWorldSectorTieDestroy", expect = "8B 44 24 04 50",
-       unverified = "frontier2-b4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_world_sector_tie_destroy(tie: GPtr<u8>) -> u32 {
     tie_unlink(tie);
     rw_memory_free(rd(rw_globals(), off(0xC9_259C) + 4), tie);
@@ -890,7 +890,7 @@ pub fn rp_world_sector_tie_destroy(tie: GPtr<u8>) -> u32 {
 /// `_rpWorldSectorLightTieDestroy(RpLightTie*)` (0x74FFF0): only a tie with both its light (+8) and sector (+0x14)
 /// set is unlinked and given back to the light-tie free list (`G + [0xC9259C]` +0). Returns 1.
 #[hook(addr = 0x74FFF0, conv = cdecl, name = "_rpWorldSectorLightTieDestroy", expect = "8B 44 24 04 8B 48 08",
-       unverified = "frontier2-b4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rp_world_sector_light_tie_destroy(tie: GPtr<u8>) -> u32 {
     if rd::<u32>(tie, 8) != 0 && rd::<u32>(tie, 0x14) != 0 {
         tie_unlink(tie);
@@ -925,7 +925,7 @@ orig! {
 /// every entry of its own list (+4) goes to the schema's entry destructor (+0x1C); its list destroyed, the dictionary
 /// freed. Returns 1.
 #[hook(addr = 0x7CF130, conv = cdecl, name = "RtDictDestroy", expect = "53 56 57 8B 7C 24 10",
-       unverified = "frontier2-b4", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rt_dict_destroy(dict: GPtr<u8>) -> u32 {
     let schema: GPtr<u8> = rd(dict, 0);
     if rd::<u32>(schema, 0x14) == dict.addr() as u32 {
@@ -960,7 +960,7 @@ pub fn rt_dict_destroy(dict: GPtr<u8>) -> u32 {
 /// whose name (the schema's +0x20 callback, `(entry)`) compares equal (`G->rwstrcmp(entryName, name)`); null when
 /// none does.
 #[hook(addr = 0x7CEFE0, conv = cdecl, name = "RtDictFindNamedEntry", expect = "83 EC 08 53 55 56",
-       unverified = "frontier2-c17", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rt_dict_find_named_entry(dict: GPtr<u8>, name: GPtr<u8>) -> u32 {
     let get_name: u32 = rd(rd::<GPtr<u8>>(dict, 0), 0x20);
     let end = slist_get_end(rd(dict, 4));
@@ -985,7 +985,7 @@ fn dict_hint(schema: GPtr<u8>) -> u32 {
 /// schema +0; then added to the schema's dictionary list (+0x10). Either list step failing frees what was made
 /// (the entry list destroyed first when the second fails) and returns null. The hint is the schema's +4 | 0x30000.
 #[hook(addr = 0x7CED90, conv = cdecl, name = "RtDictSchemaCreateDict", expect = "83 EC 08 8B 0D 24 7B C9 00",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rt_dict_schema_create_dict(schema: GPtr<u8>) -> GPtr<u8> {
     let dict = rw_malloc(8, dict_hint(schema));
     if dict.is_null() {
@@ -1035,7 +1035,7 @@ fn read_count(stream: GPtr<u8>, count: &mut u32, len: u32) -> u32 {
 /// slot is not checked), then add-ref'd (+0x18) and released (+0x1C). A missing chunk or a null entry destroys
 /// the dictionary (`RtDictDestroy`, inlined) and returns null.
 #[hook(addr = 0x7CF240, conv = cdecl, name = "RtDictSchemaStreamReadDict", expect = "83 EC 10 8D 44 24 00",
-       unverified = "frontier2-c17", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn rt_dict_schema_stream_read_dict(schema: GPtr<u8>, stream: GPtr<u8>) -> GPtr<u8> {
     let mut version = 0u32;
     let mut len = 0u32;

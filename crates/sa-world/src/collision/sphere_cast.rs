@@ -808,7 +808,7 @@ fn widen(cm: GPtr<u8>, cd: GPtr<u8>, d: f32, grow: bool) {
 /// At the end the local model's data pointer is cleared and it is destroyed; `min < *maxTouch` →
 /// `*maxTouch = min`, true.
 #[hook(addr = 0x566ee0, conv = cdecl, name = "CWorld::ProcessLineOfSightSectorList<CPtrListDoubleLink<CPhysical*>>", expect = "6A FF 68 0B CD 83 00",
-       unverified = "mvpf-coll-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk,driving",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk,driving",
        note = "FSQRT spread distance; widens and restores col models in place (not bit-exact round trip)")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GPtr<u8>, max_touch: GPtr<u8>,

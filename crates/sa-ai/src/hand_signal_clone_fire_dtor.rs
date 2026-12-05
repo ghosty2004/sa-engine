@@ -16,7 +16,7 @@ use crate::bindings::task_simple_ctor;
 /// then +8 = the source's byte +8; the copy writes through a null result too when the pool is full, as in the
 /// original.
 #[hook(addr = 0x6608C0, conv = thiscall, name = "CTaskSimpleDoHandSignal::Clone", expect = "6A FF 68 8B 46 84 00",
-       unverified = "attr-6", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn hand_signal_clone(this: GPtr<u8>) -> GPtr<u8> {
     let t = task_new(0xC);
     if !t.is_null() {
@@ -31,7 +31,7 @@ pub fn hand_signal_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// `CEventVehicleOnFire::~CEventVehicleOnFire()` (0x4B1170, thiscall, SEH frame): vtable 0x85B440,
 /// `CleanUpOldReference` on the vehicle (+0x14) when set, then the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4B1170, conv = thiscall, name = "FUN_004b1170", expect = "6A FF 68 98 A0 83 00",
-       unverified = "attr-6", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_vehicle_on_fire_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85B440);
     let v = rd::<GPtr<u8>>(this, 0x14);

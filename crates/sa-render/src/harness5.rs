@@ -143,7 +143,7 @@ pub fn toggle_edge(edges: GPtr<u8>, count: GPtr<u16>, a: u16, b: u16) {
 /// faded by `1 - z*z` when `param->fade` (+0x50). Returns EBX.
 #[hook(addr = 0x709CF0, conv = reg("args = eax ebx edi"), name = "CShadows::ShadowRenderTriangleCB",
        expect = "83 EC 5C 56 8B F0",
-       unverified = "harness5-1", route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
        note = "register convention EAX/EBX/EDI -> EAX = EBX (HARNESS-5); writes the RenderBuffer vertex/index arrays")]
 #[allow(clippy::needless_range_loop)] // vertex k of three parallel arrays, as the original
 pub fn shadow_render_triangle_cb(normal: GPtr<u8>, tri: GPtr<u8>, param: GPtr<u8>) -> GPtr<u8> {

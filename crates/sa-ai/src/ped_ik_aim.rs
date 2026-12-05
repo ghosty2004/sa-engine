@@ -25,7 +25,7 @@ use sa_world::bindings::ped_get_weapon_skill;
 /// |from - at| (2D, `sqrt(dy² + dx²)`), from.z, 0), false, normalize)`. Both angles are rounded to floats; the original
 /// keeps the second in its `aimAt` argument slot.
 #[hook(addr = 0x5FDE20, conv = thiscall, name = "CPedIK::PointGunAtPosition", expect = "83 EC 1C 56 57 8B F9 8B 0F 90 90 E9",
-       unverified = "frontier2-8", route = "L2", hazards = "x87-transcendental", recs = "weapon-combat",
+       route = "L2", hazards = "x87-transcendental", recs = "weapon-combat",
        note = "crossing 4000 (the armed police aim at CJ)")]
 pub fn ped_ik_point_gun_at_position(this: GPtr<u8>, at: GPtr<u8>, normalize: u32) -> u8 {
     let ped = rd::<GPtr<u8>>(this, 0);

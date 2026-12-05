@@ -126,7 +126,7 @@ fn for_each_block16(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8>, mut b
 /// `_rwD3D9DecompressDXT3(width, height, dst, src)` (0x81EA70): DXT3 blocks (explicit 4-bit alpha at
 /// +0, colour at +8) into 32-bit R, G, B, A pixels; each alpha nibble is widened as `a | a << 4`.
 #[hook(addr = 0x81EA70, conv = cdecl, name = "FUN_0081ea70", expect = "83 EC 40 56 8B 74 24 48",
-       unverified = "frontier2-c35", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "keeps colours / the alpha byte in its height, dst and src argument slots (not reproduced)")]
 pub fn d3d9_decompress_dxt3(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
     let next_row = (width as u32).wrapping_mul(4).wrapping_sub(16);
@@ -150,7 +150,7 @@ pub fn d3d9_decompress_dxt3(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8
 /// `_rwD3D9DecompressDXT5(width, height, dst, src)` (0x81EDC0): DXT5 blocks, the colour half as
 /// DXT3's, the interpolated alpha through 0x81F0C0.
 #[hook(addr = 0x81EDC0, conv = cdecl, name = "FUN_0081edc0", expect = "83 EC 3C 56 8B 74 24 44",
-       unverified = "frontier2-c35", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "keeps colours / the block pointer in its height, dst and src argument slots (not reproduced)")]
 pub fn d3d9_decompress_dxt5(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
     for_each_block16(width, height, dst, src, |b, d| {
@@ -164,7 +164,7 @@ pub fn d3d9_decompress_dxt5(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8
 /// indices from the bytes +2..+7, each pixel `(pixel & rgbMask) | alpha << 24`. Returns the pointer
 /// past the block's last row.
 #[hook(addr = 0x81F0C0, conv = cdecl, name = "FUN_0081f0c0", expect = "83 EC 30 53 8B 5C 24 3C",
-       unverified = "frontier2-c35", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "keeps the row step in its block argument slot (not reproduced)")]
 pub fn d3d9_decompress_dxt5_alpha(dst: GPtr<u8>, src: GPtr<u8>, width: i32, rgb_mask: u32) -> u32 {
     let a0 = i32::from(rd::<u8>(src, 0));
@@ -626,7 +626,7 @@ fn dxt1_has_alpha(r: GPtr<u8>) -> bool {
 /// from the format table. NULL on any failure (rasters created by then are not freed, a level read
 /// that comes up short leaves its raster locked).
 #[hook(addr = 0x81F360, conv = cdecl, name = "RwD3D9RasterStreamReadDDS", expect = "81 EC E0 00 00 00 8D 84 24 BC 00 00 00",
-       peek = 0xD8, unverified = "frontier2-c35", route = "L2", hazards = "heap-writes,stack-residue",
+       peek = 0xD8, route = "L2", hazards = "heap-writes,stack-residue",
        note = "an A16B16G16R16 file with a pitch reads its row step from an unwritten local (stack residue); the surface description too when GetLevelDesc fails")]
 pub fn raster_stream_read_dds(stream: GPtr<u8>) -> GPtr<u8> {
     let residue = |off: i32| sa_core::abi::peek_stack(0x81F360, off).unwrap_or(0);

@@ -18,7 +18,7 @@ fn wf(p: GPtr<u8>, off: isize, v: X87) {
 /// up = (yx - ZW, 1 - (zz + xx), xw + zy), at = (YW + zx, zy - xw, 1 - (yy + xx)) (1.0 from [0x858624]); the
 /// matrix's flags and padding (+0xC, +0x1C, +0x2C) and position are not written.
 #[hook(addr = 0x59C080, conv = thiscall, name = "CQuaternion::Get-", expect = "83 EC 20 D9 01 8B 44 24 24",
-       unverified = "std11-anim-1", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       route = "L2", hazards = "none", recs = "grove-walk,driving")]
 pub fn quaternion_get_matrix(q: GPtr<u8>, out: GPtr<u8>) {
     let r = |v: X87| X87::from_f32(v.to_f32());
     let (x, y, z, w) = (rf(q, 0), rf(q, 4), rf(q, 8), rf(q, 0xC));

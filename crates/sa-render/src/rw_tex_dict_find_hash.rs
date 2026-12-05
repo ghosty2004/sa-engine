@@ -14,7 +14,7 @@ use sa_core::bindings::get_uppercase_key;
 /// texture list (head at +8, each texture linked at its +8) and returns the first texture whose name (+0x10) has
 /// `CKeyGen::GetUppercaseKey(name) == hash`, else null.
 #[hook(addr = 0x734E50, conv = cdecl, name = "RwTexDictionaryFindHashNamedTexture", expect = "53 8B 5C 24 08",
-       unverified = "attr-8", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn rw_tex_dictionary_find_hash_named_texture(dict: GPtr<u8>, hash: u32) -> GPtr<u8> {
     let head = dict.byte_add(8);
     let mut node = rd::<GPtr<u8>>(head, 0);

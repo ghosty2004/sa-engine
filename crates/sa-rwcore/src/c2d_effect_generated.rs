@@ -13,7 +13,7 @@
 use super::*;
 
 /// `C2dEffect::RpGeometryGet2dFxCount` (0x4C4340, RW): leaf, cdecl, `ret`; 9 instruction(s) matched.
-#[hook(addr = 0x4C4340, conv = cdecl, name = "C2dEffect::RpGeometryGet2dFxCount", expect = "8B 44 24 04 8B 0D E0 A1 C3 00", unverified = "gen2-rw-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x4C4340, conv = cdecl, name = "C2dEffect::RpGeometryGet2dFxCount", expect = "8B 44 24 04 8B 0D E0 A1 C3 00", route = "L2", hazards = "none")]
 pub fn g_c2d_effect_rp_geometry_get2d_fx_count_4c4340(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC3_A1E0).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -26,7 +26,7 @@ pub fn g_c2d_effect_rp_geometry_get2d_fx_count_4c4340(a0: u32) -> u32 {
 }
 
 /// `C2dEffect::RpGeometryGet2dFxAtIndex` (0x4C4A40, RW): getter, cdecl, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x4C4A40, conv = cdecl, name = "C2dEffect::RpGeometryGet2dFxAtIndex", expect = "8B 44 24 08 8B 4C 24 04", unverified = "gen2-rw-1", route = "L2", hazards = "none")]
+#[hook(addr = 0x4C4A40, conv = cdecl, name = "C2dEffect::RpGeometryGet2dFxAtIndex", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "none")]
 pub fn g_c2d_effect_rp_geometry_get2d_fx_at_index_4c4a40(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC3_A1E0).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);

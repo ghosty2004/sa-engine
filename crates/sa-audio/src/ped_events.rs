@@ -66,7 +66,7 @@ fn play(sound: GPtr<u8>, this: GPtr<u8>, physical: GPtr<u8>, sfx: u32, vol: u32,
 /// The stack sound's bytes that `Initialise` does not write are stack leftovers in the original (zero
 /// here) and `RequestNewSound` copies them.
 #[hook(addr = 0x4e2bb0, conv = thiscall, name = "CAEPedAudioEntity::AddAudioEvent", expect = "6A FF E9 AD 3C F2 FF",
-       unverified = "mvpi-audio-1", route = "L2", hazards = "uninit-locals", recs = "grove-walk")]
+       route = "L2", hazards = "uninit-locals", recs = "grove-walk")]
 #[allow(clippy::too_many_arguments)]
 pub fn ped_add_audio_event(
     this: GPtr<u8>,

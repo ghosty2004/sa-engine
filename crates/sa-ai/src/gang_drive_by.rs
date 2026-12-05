@@ -143,7 +143,7 @@ fn target_world_coords(this: GPtr<u8>, target: GPtr<u8>, out: &mut [f32; 3]) {
 /// 0.4333), the gun pointing, the attack timer, the player's pad, the finished flag and the player's weapon update;
 /// last `Say(0x1F)` above a squared horizontal speed of 0.5 or `Say(0x1E)` below 0.01; false.
 #[hook(addr = 0x62D3B0, conv = thiscall, name = "CTaskSimpleGangDriveBy::ProcessPed", expect = "55 8B 6C 24 08 0F BE 85",
-       unverified = "frontier2-a5", route = "L2", hazards = "heap-writes,ax-al-return", recs = "police-gang",
+       route = "L2", hazards = "heap-writes,ax-al-return", recs = "police-gang",
        note = "calls the x87-transcendental helpers 0x621960 / 0x627600 / 0x628350")]
 pub fn gang_drive_by_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let wt = rd::<i32>(current_weapon(ped), 0);
@@ -365,7 +365,7 @@ pub fn gang_drive_by_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// (-pi, pi], plus pi/4, made non-negative, times 2/pi, `_ftol`). Then the player weapon camera mode 0x37 unless a
 /// co-op game runs, the player data's flag 8 (+0x34) and the player info byte +0x153 = 0.
 #[hook(addr = 0x621960, conv = thiscall, name = "FUN_00621960", expect = "0F B6 05 81 F0 B6 00 69",
-       unverified = "frontier2-a5", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FPATAN of the camera front and the vehicle heading")]
 pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let cam = active_cam();
@@ -418,7 +418,7 @@ pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// a quadrant (front 0, left 1, back 2, right 3; styles 2..4 / 7 keep the current anim unless it is none (0xBF)),
 /// which sets the anim (+0x24) and +0xB when in weapon range and the angle lies in that quadrant.
 #[hook(addr = 0x627600, conv = thiscall, name = "FUN_00627600", expect = "83 EC 34 53 55 8B 6C 24",
-       unverified = "frontier2-a5", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FPATAN / FSQRT of the target offset; the original keeps its side flag in its ped argument slot")]
 pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let range = rd::<f32>(rd::<GPtr<u8>>(this, 0x30), 8);
@@ -554,7 +554,7 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// see-through only, the target ignored through `CWorld::pIgnoreEntity`) sets it when not clear; the next check at
 /// now - ftol(rand16 * 2^-15 * -500) + 1750.
 #[hook(addr = 0x621B10, conv = thiscall, name = "FUN_00621b10", expect = "A1 84 CB B7 00 83 EC 0C",
-       unverified = "frontier2-a5", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn gang_drive_by_los_clear(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u32 {
     if g::<u32>(TIME_MS).read() > rd::<u32>(this, 0x18) {
         let t = rd::<GPtr<u8>>(this, 0x34);
@@ -597,7 +597,7 @@ fn dot_axis(a: [f32; 3], m: GPtr<u8>, off: isize, zfirst: bool) -> X87 {
 /// the direction leaves through that plane (dot above 0.1); else the muzzle. Ped flags +0x528 |= 1 (a no-CD island).
 /// `CWeapon::Fire` from the muzzle (the target position null when +0x38 is zero), `DoGunFlash(0x8D2E90, false)`.
 #[hook(addr = 0x627CC0, conv = thiscall, name = "FUN_00627cc0", expect = "83 EC 3C 53 55 8B E9 8B",
-       unverified = "frontier2-a5", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the original keeps the aim range in its ped argument slot; a no-CD island at 0x628234 reads +0x528")]
 pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
     let wi = rd::<GPtr<u8>>(this, 0x30);
@@ -732,7 +732,7 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
 /// angle(dz over the horizontal distance)` plus `asin(clamp(fwd.z)) * cos(yaw - heading)`. The anim's quadrant turns
 /// the yaw by ∓pi/2 (flag set) or -pi, and flips the pitch for the left / back anims. `CPedIK::PointGunInDirection`.
 #[hook(addr = 0x628350, conv = thiscall, name = "FUN_00628350", expect = "83 EC 34 53 55 56 57 8B",
-       unverified = "frontier2-a5", route = "L2", hazards = "x87-transcendental,heap-writes,uninit-locals",
+       route = "L2", hazards = "x87-transcendental,heap-writes,uninit-locals",
        note = "FPATAN / FSIN / FCOS, _CIasin; the flag argument's upper bytes are an uninitialised local in the original")]
 pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
     wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) & 0xFFFF_FFFB);

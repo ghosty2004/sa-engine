@@ -27,7 +27,7 @@ fn level_factor(this: GPtr<u8>) -> X87 {
 /// (447/464 40, 476 80, 520 17, 548 100, 576 45, else 60) and the weapon-level factor.
 #[hook(addr = 0x6D40E0, conv = thiscall, name = "CVehicle::GetPlaneGunsRateOfFire", this = "CVehicle",
        expect = "51 8B 81 94 05 00 00",
-       unverified = "veh4-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn vehicle_get_plane_guns_rate_of_fire(this: GPtr<u8>) -> i32 {
     let f = level_factor(this);
     let rate = match rd::<i16>(this, 0x22) {
@@ -45,7 +45,7 @@ pub fn vehicle_get_plane_guns_rate_of_fire(this: GPtr<u8>) -> i32 {
 /// by model (425 500, 447/476 1000, 520 500 for ordnance 1 else 1000, else 350).
 #[hook(addr = 0x6D4590, conv = thiscall, name = "CVehicle::GetPlaneOrdnanceRateOfFire", this = "CVehicle",
        expect = "51 8B 81 94 05 00 00",
-       unverified = "veh4-4", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the original builds the rate in its argument slot")]
 pub fn vehicle_get_plane_ordnance_rate_of_fire(this: GPtr<u8>, ordnance: u32) -> i32 {
     let f = level_factor(this);
@@ -70,7 +70,7 @@ pub fn vehicle_get_plane_ordnance_rate_of_fire(this: GPtr<u8>, ordnance: u32) ->
 /// -1 otherwise.
 #[hook(addr = 0x6D3650, conv = thiscall, name = "CVehicle::GetUpgrade", this = "CVehicle",
        expect = "83 EC 08 56 57",
-       unverified = "veh4-4", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn vehicle_get_upgrade(this: GPtr<u8>, slot: i32) -> i32 {
     let mut data = [slot as u32, 0];
     clump_for_all_atomics(rd::<GPtr<u8>>(this, 0x18), 0x6D_3370, GPtr::<u8>::addr(GPtr::from_raw(&mut data as *mut [u32; 2]).cast()) as u32);

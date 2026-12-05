@@ -98,7 +98,7 @@ pub fn entity_render_effects(this: GPtr<u8>) {
 /// rendered (+0x1C bit 0x2000) while its atomic (render callback) or clump renders, then the streaming link is
 /// touched (`CStreaming::RenderEntity(+0x28)`) and `RenderEffects` runs.
 #[hook(addr = 0x534310, conv = thiscall, name = "CEntity::Render", this = "CEntity", expect = "51 56 8B F1 8B 46 18",
-       unverified = "mvpb-world-1", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn entity_render(this: GPtr<u8>) {
     let rw = rd::<GPtr<u8>>(this, 0x18);
     if rw.is_null() {
@@ -197,14 +197,14 @@ fn two_wheel_update_data(this: GPtr<u8>, v: GPtr<u8>, i: i32, ty: u8) {
 /// `tReplayBmxBlock::MakeBmxUpdateData(CBmx*, int32)` (0x45BF90, `ret 8`): type 0xF, the vehicle data, then
 /// `(int8)(v[+8] * 50)` and `(int8)(v[+4] * 50)` of the vector vslot 0xBC returns (+0x34/+0x35).
 #[hook(addr = 0x45BF90, conv = thiscall, name = "tReplayBmxBlock::MakeBmxUpdateData", expect = "8B 44 24 08 56 57",
-       unverified = "mvpb-world-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn replay_make_bmx_update_data(this: GPtr<u8>, v: GPtr<u8>, i: i32) {
     two_wheel_update_data(this, v, i, 0xF);
 }
 
 /// `tReplayBikeBlock::MakeBikeUpdateData(CBike*, int32)` (0x45C070, `ret 8`): as the BMX block with type 2.
 #[hook(addr = 0x45C070, conv = thiscall, name = "tReplayBikeBlock::MakeBikeUpdateData", expect = "8B 44 24 08 56 57",
-       unverified = "mvpb-world-1", route = "L2", hazards = "none")]
+       unverified = "mvpb-world-1-r", route = "L2", hazards = "none")]
 pub fn replay_make_bike_update_data(this: GPtr<u8>, v: GPtr<u8>, i: i32) {
     two_wheel_update_data(this, v, i, 2);
 }
@@ -213,7 +213,7 @@ pub fn replay_make_bike_update_data(this: GPtr<u8>, v: GPtr<u8>, i: i32) {
 /// 10 model keys (+4) and 18 texture keys (+0x2C) copied, and the two floats (+0x70/+0x74) truncated to words
 /// (+0x74/+0x76).
 #[hook(addr = 0x45C750, conv = cdecl, name = "CReplay::StoreClothesDesc", expect = "53 56 8B 74 24 10",
-       unverified = "mvpb-world-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn replay_store_clothes_desc(desc: GPtr<u8>, out: GPtr<u8>) {
     wr::<u8>(out, 0, 0x13);
     for k in 0..28isize {
@@ -299,7 +299,7 @@ pub(crate) fn cell(xs: i32, ys: i32) -> (GPtr<u8>, GPtr<u8>) {
 /// cell of the radius' sector rectangle (y outer, x inner). Kept original detail: the last x sector index is
 /// stored in the caller's first argument slot (not modelled).
 #[hook(addr = 0x564A20, conv = cdecl, name = "CWorld::FindObjectsInRange", expect = "83 EC 18 53 55 56 57",
-       unverified = "mvpb-world-1", route = "L2", hazards = "none",
+       unverified = "mvpb-world-1-r", route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) pos argument slot with the end x sector")]
 #[allow(clippy::too_many_arguments)]
 pub fn world_find_objects_in_range(
@@ -344,7 +344,7 @@ pub fn world_find_objects_in_range(
 /// with the model filter. Kept original detail: the last x sector index is stored in the caller's pos argument
 /// slot (not modelled).
 #[hook(addr = 0x564C70, conv = cdecl, name = "CWorld::FindObjectsOfTypeInRange", expect = "83 EC 18 53 55 56 57",
-       unverified = "mvpb-world-1", route = "L2", hazards = "none",
+       unverified = "mvpb-world-1-r", route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) pos argument slot with the end x sector")]
 #[allow(clippy::too_many_arguments)]
 pub fn world_find_objects_of_type_in_range(

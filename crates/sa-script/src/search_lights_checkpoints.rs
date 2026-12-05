@@ -90,7 +90,7 @@ fn set_ref(p: GPtr<u8>, off: usize, e: GPtr<u8>, reg: bool) {
 /// `FindGroundZForCoord(cx, cy) + 2.0f`, else `z`; then `CShadows::RenderIndicatorShadow(id, 2, nullptr, &centre,
 /// maxX - cx, 0, 0, cy - maxY, 0)`.
 #[hook(addr = 0x485E00, conv = cdecl, name = "CTheScripts::HighlightImportantArea-", expect = "D9 44 24 08 83 EC 0C",
-       unverified = "samp-script-1", route = "L2", hazards = "none", recs = "world-cheats")]
+       route = "L2", hazards = "none", recs = "world-cheats")]
 pub fn highlight_important_area(id: u32, x1: f32, y1: f32, x2: f32, y2: f32, z: f32) {
     let xf = X87::from_f32;
     let (min_x, max_x) = if !xf(x1).fcom(xf(x2)).test_any(0x41) { (x2, x1) } else { (x1, x2) };
@@ -127,7 +127,7 @@ fn angled_min_max(v: X87, min: &mut f32, max: &mut f32) {
 /// `HighlightImportantArea`), else `z`; then `CShadows::RenderIndicatorShadow(id, 2, nullptr, &centre, maxX - cx, 0,
 /// 0, cy - maxY, 0)`. The arguments are the floats' bits (the binding's dwords).
 #[hook(addr = 0x485EF0, conv = cdecl, name = "CTheScripts::HighlightImportantAngledArea", expect = "83 EC 20 D9 44 24 28",
-       unverified = "frontier2-c9", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 #[allow(clippy::too_many_arguments)]
 pub fn highlight_important_angled_area(id: u32, x1: u32, y1: u32, x2: u32, y2: u32, x3: u32, y3: u32, x4: u32,
     y4: u32, z: u32) {
@@ -165,7 +165,7 @@ pub fn highlight_important_angled_area(id: u32, x1: u32, y1: u32, x2: u32, y2: u
 /// `entity` (registered), +0x4C, +0x50, +0x54 cleared; `++NumberOfScriptSearchLights` (0xA90830 word); returns
 /// `GetNewUniqueScriptThingIndex(slot, 2)`.
 #[hook(addr = 0x493000, conv = cdecl, name = "CTheScripts::AddScriptSearchLight", expect = "E9 BB 62 0D 01",
-       unverified = "samp-script-1", route = "L2", hazards = "heap-writes", recs = "world-cheats",
+       route = "L2", hazards = "heap-writes", recs = "world-cheats",
        note = "body in .HOODLUM at 0x15692C0")]
 pub fn add_script_search_light(px: u32, py: u32, pz: u32, entity: GPtr<u8>, tx: u32, ty: u32, tz: u32, target_radius: u32,
     base_radius: u32) -> i32 {
@@ -212,7 +212,7 @@ pub fn add_script_search_light(px: u32, py: u32, pz: u32, entity: GPtr<u8>, tx: 
 /// disguised call, 0x15657B2 → 0x571A00); +0x4C := tower, +0x50 := housing, +0x54 := bulb, each registered (the
 /// last `RegisterReference` through a disguised call, 0x1565835 → 0x571B70).
 #[hook(addr = 0x4934F0, conv = cdecl, name = "CTheScripts::AttachSearchlightToSearchlightObject", expect = "E9 7B 22 0D 01",
-       unverified = "samp-script-1", route = "L2", hazards = "heap-writes", recs = "world-cheats",
+       route = "L2", hazards = "heap-writes", recs = "world-cheats",
        note = "body in .HOODLUM at 0x1565770")]
 pub fn attach_searchlight_to_searchlight_object(handle: i32, tower: GPtr<u8>, housing: GPtr<u8>, bulb: GPtr<u8>,
     ox: u32, oy: u32, oz: u32) {
@@ -238,7 +238,7 @@ pub fn attach_searchlight_to_searchlight_object(handle: i32, tower: GPtr<u8>, ho
 /// dwords are pushed unchanged. `CCheckpoints::PlaceMarker(id, type, &pos, &pointTo, radius, r, g, b, a, 0x400,
 /// 0.075f, 0)`; `++NumberOfScriptCheckpoints` (0xA44068 word); the record's +4 = the marker. Returns `id`.
 #[hook(addr = 0x4935A0, conv = cdecl, name = "CTheScripts::AddScriptCheckpoint", expect = "A0 70 40 A4 00",
-       unverified = "samp-script-1", route = "L2", hazards = "heap-writes", recs = "world-cheats",
+       route = "L2", hazards = "heap-writes", recs = "world-cheats",
        note = "the original writes the colour bytes into its own argument slots (x, y, z, pointTo.x); no caller reads them")]
 pub fn add_script_checkpoint(x: u32, y: u32, z: u32, dx: u32, dy: u32, dz: u32, radius: u32, ty: u32) -> i32 {
     let mut slot = 0usize;
@@ -276,7 +276,7 @@ pub fn add_script_checkpoint(x: u32, y: u32, z: u32, dx: u32, dy: u32, dz: u32, 
 /// checkpoint, `CCheckpoints::DeleteCP(cp->id (+4), cp->type (+0 word))` (a disguised call, 0x156BA24 → 0x722FC0);
 /// `--NumberOfScriptCheckpoints`; +4 := null.
 #[hook(addr = 0x4936C0, conv = cdecl, name = "CTheScripts::RemoveScriptCheckpoint", expect = "E9 2B 83 0D 01",
-       unverified = "samp-script-1", route = "L2", hazards = "heap-writes", recs = "world-cheats",
+       route = "L2", hazards = "heap-writes", recs = "world-cheats",
        note = "body in .HOODLUM at 0x156B9F0")]
 pub fn remove_script_checkpoint(handle: i32) {
     let i = get_actual_script_thing_index(handle as u32, 3);
@@ -301,7 +301,7 @@ pub fn remove_script_checkpoint(handle: i32) {
 /// matrix), f32 per axis. `CHeli::SearchLightCone(id, start, target (+0x14), +0x20, 1.0, byte +1, byte +2, &+0x58,
 /// &+0x64, &+0x70, 1, +0x24, 0, 0, 1.0)`.
 #[hook(addr = 0x493E30, conv = cdecl, name = "CTheScripts::RenderAllSearchLights", expect = "83 EC 18 53 55 56 57",
-       unverified = "samp-script-1", route = "L2", hazards = "heap-writes", recs = "world-cheats",
+       route = "L2", hazards = "heap-writes", recs = "world-cheats",
        note = "CHeli::SearchLightCone writes the cone vectors of each record")]
 pub fn render_all_search_lights() {
     for i in 0..8usize {

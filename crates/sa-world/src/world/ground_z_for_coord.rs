@@ -38,7 +38,7 @@ fn vertical_hit(pos: [f32; 3], len: f32) -> Option<f32> {
 /// of length 1000 against buildings and dummies; the hit's z, else 20.0.
 #[hook(addr = 0x5697F0, conv = cdecl, name = "CWorld::FindLowestZForCoord",
        expect = "83 EC 38 8B 44 24 3C",
-       unverified = "world6-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn find_lowest_z_for_coord(px: f32, py: f32) -> X87 {
     x(vertical_hit([px, py, -1000.0], 1000.0).unwrap_or(20.0))
 }
@@ -49,7 +49,7 @@ pub fn find_lowest_z_for_coord(px: f32, py: f32) -> X87 {
 /// MAP BELOW THE FOLLOWING COORS:%f %f %f" (0x864FA0) with the three coordinates.
 #[hook(addr = 0x569750, conv = cdecl, name = "CWorld::FindRoofZFor3DCoord",
        expect = "83 EC 38 8B 44 24 3C",
-       unverified = "world6-3", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn find_roof_z_for_3d_coord(px: f32, py: f32, pz: f32, found: GPtr<u8>) -> X87 {
     match vertical_hit([px, py, pz], 1000.0) {
         Some(z) => {
@@ -78,7 +78,7 @@ pub fn find_roof_z_for_3d_coord(px: f32, py: f32, pz: f32, found: GPtr<u8>) -> X
 /// of length -1000 against buildings and dummies; the hit's z, else 20.0 (0x858BA4).
 #[hook(addr = 0x569660, conv = cdecl, name = "CWorld::FindGroundZForCoord",
        expect = "83 EC 38 8B 44 24 3C",
-       unverified = "world6-1", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the line length -1000.0 is pushed by protection chunk 0x401BC5 (decoded from the exe image)")]
 pub fn find_ground_z_for_coord(px: f32, py: f32) -> X87 {
     let mut pos = [px, py, 1000.0];

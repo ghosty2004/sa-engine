@@ -141,7 +141,7 @@ fn cam() -> GPtr<u8> {
 /// traffic-light models (`DisplayActualLight` and/or `StoreShadowForPole`). `rand()` at 0x536230 /
 /// 0x5363EC (return sites 0x536235 / 0x5363F1).
 #[hook(addr = 0x535FA0, conv = thiscall, name = "CEntity::PreRender", this = "CEntity", expect = "81 EC 9C 00 00 00 53 55",
-       unverified = "mvpf-ent-1", route = "L2", hazards = "x87-transcendental,heap-writes",
+       route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "grove-walk,driving",
        note = "fsqrt of the tree distance; writes the model info (+0x12 flag, +0xC alpha; model infos may be heap) and fDistToNearestTree; rand at_site 0x536235 / 0x5363F1")]
 pub fn pre_render(this: GPtr<u8>) {

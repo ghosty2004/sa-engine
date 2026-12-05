@@ -54,7 +54,7 @@ orig! {
 /// association flag bit 3 (+0x2E), applies a positive speed (+0x1C, `test ah, 0x41; jne`), then `ClearAll`, health
 /// (+0x540) = 0, `StopNonPartialAnims` and the death time (+0x750) = now.
 #[hook(addr = 0x637520, conv = thiscall, name = "CTaskSimpleDie::StartAnim", expect = "56 8B F1 8B 46 10",
-       unverified = "ai7-12", route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 pub fn die_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
     let hier = rd::<u32>(this, 0x10);
     let delta = rd::<u32>(this, 0x18);
@@ -84,7 +84,7 @@ pub fn die_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// (drowning = anim 0x8C; Rust local, the bool passed zero-extended where the original pushes ECX with `this`'s
 /// upper bytes) to the ped's event group, marks it sent (+0x20 bit 1) and clears +0x478 bit 0x20.
 #[hook(addr = 0x6397E0, conv = thiscall, name = "CTaskSimpleDie::ProcessPed", expect = "64 A1 00 00 00 00",
-       unverified = "ai7-12", route = "L2", hazards = "ax-al-return,heap-writes", recs = "weapon-combat")]
+       route = "L2", hazards = "ax-al-return,heap-writes", recs = "weapon-combat")]
 pub fn die_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
     if rd::<u8>(this, 0x20) & 1 == 0 && rd::<u32>(this, 0xC) != 0xBF {

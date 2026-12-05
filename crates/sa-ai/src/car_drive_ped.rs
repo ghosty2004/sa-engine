@@ -69,7 +69,7 @@ const TIMER_TIME_MS: usize = 0xB7CB84;
 /// The original keeps the anim id in its own `ped` argument slot and clears `enable` in its own slot (both popped by
 /// `ret 0xC`).
 #[hook(addr = 0x642ae0, conv = thiscall, name = "CTaskSimpleCarDrive::ProcessArmBopping", expect = "83 EC 18 56 8B 74 24 20",
-       unverified = "mvpk-ai-3", route = "L2", hazards = "stack-residue,heap-writes", recs = "driving",
+       unverified = "mvpk-ai-3-r", route = "L2", hazards = "stack-residue,heap-writes", recs = "driving",
        note = "argument slots overwritten (see doc); rotates the ped's arm frame quaternion")]
 pub fn car_drive_process_arm_bopping(this: GPtr<u8>, ped: GPtr<u8>, enable: u8, level: f32) {
     if ped_is_player(ped) != 0 {
@@ -302,7 +302,7 @@ fn axis_nonzero(v: u32) -> bool {
 /// The original passes `retune` and the drive-by side as bytes over stack dwords (upper bytes uninitialised for the
 /// latter).
 #[hook(addr = 0x644470, conv = thiscall, name = "CTaskSimpleCarDrive::ProcessPed", expect = "6A FF 68 7F 23 84 00",
-       unverified = "mvpk-ai-3", route = "L2", hazards = "ax-al-return,uninit-locals,heap-writes,x87-transcendental", recs = "driving",
+       route = "L2", hazards = "ax-al-return,uninit-locals,heap-writes,x87-transcendental", recs = "driving",
        note = "stack events (CEventCarUpsideDown, CEventCopCarBeingStolen, CEventScriptCommand) live on the Rust stack; the passenger drive-by side byte goes over an uninitialised dword; FSQRT of the speed")]
 pub fn car_drive_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let retune = audio_has_radio_retune_just_started(GPtr::from_addr(AUDIO_ENGINE));

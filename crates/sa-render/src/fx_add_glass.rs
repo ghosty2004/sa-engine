@@ -20,7 +20,7 @@ use sa_core::field::ptr_of as lp;
 /// time 0, rotation -1, light 1.2 / 0.6). The original uses its `pos` argument slot as the integer scratch of the
 /// colour and spin conversions.
 #[hook(addr = 0x49F970, conv = thiscall, name = "Fx_c::AddGlass", this = "Fx_c", expect = "E9 70 1C F6 FF 83 EC 28",
-       unverified = "frontier2-c20", route = "L2", hazards = "heap-writes,stack-residue,entry-protection-read",
+       route = "L2", hazards = "heap-writes,stack-residue,entry-protection-read",
        note = "entry is a SecuROM fragment jump (loads the camera matrix); rand sites 0x49FA2F / 0x49FA70 / 0x49FA99 / 0x49FAC2; its pos argument slot is scratch")]
 pub fn fx_add_glass(_this: GPtr<u8>, pos: GPtr<u8>, colour: GPtr<u8>, size: f32, count: i32) {
     let cm = g::<GPtr<u8>>(0xB6_F03C).read();

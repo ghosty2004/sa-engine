@@ -48,14 +48,14 @@ orig! {
 }
 
 /// `FUN_0049ea80` (0x49EA80, RENDER): small, thiscall, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x49EA80, conv = thiscall, name = "FUN_0049ea80", expect = "56 8B F1 E8 28 A3 00 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x49EA80, conv = thiscall, name = "FUN_0049ea80", expect = "56 8B F1 E8 28 A3 00 00", route = "L2", hazards = "none")]
 pub fn g_fun_0049ea80_49ea80(this: u32) -> u32 {
     c_4a8db0_t0(this);
     this
 }
 
 /// `Fx_c::Exit` (0x4A1320, RENDER): small, thiscall, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x4A1320, conv = thiscall, name = "Fx_c::Exit", expect = "56 8B F1 E8 A8 FF FF FF", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x4A1320, conv = thiscall, name = "Fx_c::Exit", expect = "56 8B F1 E8 A8 FF FF FF", route = "L2", hazards = "none")]
 pub fn g_fx_c_exit_4a1320(this: u32) {
     c_4a12d0_t0(this);
     c_49e850_t0(this);
@@ -63,21 +63,21 @@ pub fn g_fx_c_exit_4a1320(this: u32) {
 }
 
 /// `FUN_004a9090` (0x4A9090, RENDER): small, thiscall, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x4A9090, conv = thiscall, name = "FUN_004a9090", expect = "56 8B F1 E8 D8 0E 00 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x4A9090, conv = thiscall, name = "FUN_004a9090", expect = "56 8B F1 E8 D8 0E 00 00", route = "L2", hazards = "none")]
 pub fn g_fun_004a9090_4a9090(this: u32) -> u32 {
     c_4a9f70_t0(this);
     this
 }
 
 /// `FUN_004a9110` (0x4A9110, RENDER): small, thiscall, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x4A9110, conv = thiscall, name = "FUN_004a9110", expect = "56 8B F1 E8 98 FC FF FF", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x4A9110, conv = thiscall, name = "FUN_004a9110", expect = "56 8B F1 E8 98 FC FF FF", route = "L2", hazards = "none")]
 pub fn g_fun_004a9110_4a9110(this: u32) -> u32 {
     c_4a8db0_t0(this);
     this
 }
 
 /// `FxSystem_c::AddOffsetPos` (0x4AA690, RENDER): small, thiscall, `ret 4`; 15 instruction(s) matched.
-#[hook(addr = 0x4AA690, conv = thiscall, name = "FxSystem_c::AddOffsetPos", expect = "8B 44 24 04 D9 00", unverified = "gen2-render-4", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x4AA690, conv = thiscall, name = "FxSystem_c::AddOffsetPos", expect = "8B 44 24 04 D9 00", route = "L2", hazards = "heap-writes")]
 pub fn g_fx_system_c_add_offset_pos_4aa690(this: u32, a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0);
     let v2 = rd::<u32>(p(this), 0x40);
@@ -141,7 +141,7 @@ pub fn g_render_buffer_render_if_doesnt_fit_6e7680(_this: u32) -> u32 {
 }
 
 /// `CCoronas::RenderOutGeometryBufferForReflections` (0x6FAA10, RENDER): small, thiscall, `ret`; 23 instruction(s) matched.
-#[hook(addr = 0x6FAA10, conv = thiscall, name = "CCoronas::RenderOutGeometryBufferForReflections", expect = "A1 54 B9 C4 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x6FAA10, conv = thiscall, name = "CCoronas::RenderOutGeometryBufferForReflections", expect = "A1 54 B9 C4 00", route = "L2", hazards = "none")]
 pub fn g_ccoronas_render_out_geometry_buffer_for_reflections_6faa10(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC4_B954).read();
     if v1 == 0 {
@@ -166,14 +166,14 @@ pub fn g_ccoronas_render_out_geometry_buffer_for_reflections_6faa10(_this: u32) 
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x6FE200, RENDER): small, cdecl, `ret`; 10 instruction(s) matched.
-#[hook(addr = 0x6FE200, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 56", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x6FE200, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 56", route = "L2", hazards = "none")]
 pub fn g_missed_by_ghidra_data_code_immediate_6fe200(a0: u32, a1: u32) -> u32 {
     c_74dbc0_c2(a0, a1);
     a0
 }
 
 /// `CCustomRoadsignMgr::SetAtomicAlpha` (0x6FE240, RENDER): small, cdecl, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x6FE240, conv = cdecl, name = "CCustomRoadsignMgr::SetAtomicAlpha", expect = "0F B6 44 24 08", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x6FE240, conv = cdecl, name = "CCustomRoadsignMgr::SetAtomicAlpha", expect = "0F B6 44 24 08", route = "L2", hazards = "none")]
 pub fn g_ccustom_roadsign_mgr_set_atomic_alpha_6fe240(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x18);
     c_74c790_c3(v1, 0x6F_E220, (a1 & 0xFF));
@@ -181,7 +181,7 @@ pub fn g_ccustom_roadsign_mgr_set_atomic_alpha_6fe240(a0: u32, a1: u32) -> u32 {
 }
 
 /// `CCustomRoadsignMgr::SetupRoadsignAtomic` (0x6FED60, RENDER): small, cdecl, `ret`; 24 instruction(s) matched.
-#[hook(addr = 0x6FED60, conv = cdecl, name = "CCustomRoadsignMgr::SetupRoadsignAtomic", expect = "8B 44 24 0C 8B 4C 24 08", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x6FED60, conv = cdecl, name = "CCustomRoadsignMgr::SetupRoadsignAtomic", expect = "8B 44 24 0C 8B 4C 24 08", route = "L2", hazards = "none")]
 pub fn g_ccustom_roadsign_mgr_setup_roadsign_atomic_6fed60(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x18);
     let v2 = c_6feca0_c2(a1, a2);
@@ -194,14 +194,14 @@ pub fn g_ccustom_roadsign_mgr_setup_roadsign_atomic_6fed60(a0: u32, a1: u32, a2:
 }
 
 /// `FUN_007067a0` (0x7067A0, RENDER): small, thiscall, `ret`; 7 instruction(s) matched.
-#[hook(addr = 0x7067A0, conv = thiscall, name = "FUN_007067a0", expect = "56 8B F1 8D 4E 4C", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x7067A0, conv = thiscall, name = "FUN_007067a0", expect = "56 8B F1 8D 4E 4C", route = "L2", hazards = "none")]
 pub fn g_fun_007067a0_7067a0(this: u32) {
     c_705400_t0(this.wrapping_add(0x4C));
     let _v2 = c_705400_t0(this.wrapping_add(0x44));
 }
 
 /// `CSkidmarks::Shutdown` (0x720570, RENDER): small, thiscall, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x720570, conv = thiscall, name = "CSkidmarks::Shutdown", expect = "A1 88 9A C7 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x720570, conv = thiscall, name = "CSkidmarks::Shutdown", expect = "A1 88 9A C7 00", route = "L2", hazards = "none")]
 pub fn g_cskidmarks_shutdown_720570(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC7_9A88).read();
     let v2 = c_7f3820_c1(v1);
@@ -260,7 +260,7 @@ pub fn g_cshiny_texts_render_out_geometry_buffer_7221c0(_this: u32) -> u32 {
 }
 
 /// `CMirrors::Init` (0x723000, RENDER): small, thiscall, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x723000, conv = thiscall, name = "CMirrors::Init", expect = "A1 1C C7 C7 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x723000, conv = thiscall, name = "CMirrors::Init", expect = "A1 1C C7 C7 00", route = "L2", hazards = "none")]
 pub fn g_cmirrors_init_723000(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC7_C71C).read();
     if v1 == 0 {
@@ -295,7 +295,7 @@ pub fn g_cmirrors_init_723000(_this: u32) -> u32 {
 }
 
 /// `CMirrors::ShutDown` (0x723050, RENDER): small, thiscall, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x723050, conv = thiscall, name = "CMirrors::ShutDown", expect = "A1 1C C7 C7 00", unverified = "gen2-render-4", route = "L2", hazards = "none")]
+#[hook(addr = 0x723050, conv = thiscall, name = "CMirrors::ShutDown", expect = "A1 1C C7 C7 00", route = "L2", hazards = "none")]
 pub fn g_cmirrors_shut_down_723050(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC7_C71C).read();
     if v1 == 0 {

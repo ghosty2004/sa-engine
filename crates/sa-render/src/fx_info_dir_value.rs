@@ -18,7 +18,7 @@ use sa_core::bindings::rw_v3d_length;
 /// direction +0x7C..+0x84 = key[0..2] (dword copies), flag +0x79 = 1, and flag +0x7A = 1 when
 /// `RwV3dLength(direction) < 0.001f` (0x858CDC; NaN does not set it).
 #[hook(addr = 0x4A64D0, conv = thiscall, name = "FxInfoDir_c::GetValue", expect = "8A 41 06 83 EC 40 84 C0",
-       unverified = "pedhit-1", route = "L2", hazards = "heap-writes", recs = "driving",
+       route = "L2", hazards = "heap-writes", recs = "driving",
        note = "writes the particle render info")]
 pub fn fx_info_dir_get_value(this: GPtr<u8>, curr: u32, mult: u32, _step: u32, total: u32, _use_const: u32, out: GPtr<u8>) {
     let t = if rd::<u8>(this, 6) != 0 {

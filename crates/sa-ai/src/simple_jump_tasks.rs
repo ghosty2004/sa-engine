@@ -55,7 +55,7 @@ const JUMP_ANIM_FINISH_CB: u32 = 0x67_A020;
 /// = current +0x558, true.
 #[hook(addr = 0x67D7A0, conv = thiscall, name = "CTaskSimpleJump::StartLaunchAnim",
        expect = "56 8B 74 24 08 8B 46 18",
-       unverified = "native-27", route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
 pub fn start_launch_anim(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let clump = rd::<u32>(ped, 0x18);
     let a = clump_get_association(GPtr::from_addr(clump as usize), 0x74);
@@ -124,7 +124,7 @@ pub fn start_launch_anim(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// (0, 0, 0))` in the global event group. True.
 #[hook(addr = 0x680C60, conv = thiscall, name = "CTaskSimpleJump::ProcessPed",
        expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "native-27", route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
 pub fn simple_jump_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 0x20) == 0 {
         if rd::<u32>(this, 0x28) != 0 {
@@ -176,7 +176,7 @@ fn set_sphere_radii(col: GPtr<u8>, r: u32) {
 /// `TestCollision(false)` hits; then position and radii (0.35) are restored. Returns +0x21.
 #[hook(addr = 0x67D590, conv = thiscall, name = "CTaskSimpleJump::CheckIfJumpBlocked",
        expect = "83 EC 24 53 55 56 57",
-       unverified = "native-27", route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
        note = "moves the ped and its model's collision spheres temporarily")]
 pub fn check_if_jump_blocked_port(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if (rd::<u32>(ped, 0x1C) >> 4) & 1 != 0 {
@@ -260,7 +260,7 @@ fn footprint(ped: GPtr<u8>, bone_slot: isize, off_xy: [X87; 2], off_z: f32, fron
 /// argument slot.
 #[hook(addr = 0x679B80, conv = thiscall, name = "CTaskSimpleJump::Launch",
        expect = "83 EC 48 A1 B0 03 87 00",
-       unverified = "native-27", route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
+       route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
        recs = "grove-walk", note = "fsin / fcos; the force lives in the ped argument slot")]
 pub fn launch_port(this: GPtr<u8>, ped: GPtr<u8>) {
     let c = |a: u32| g::<f32>(a as usize).read();

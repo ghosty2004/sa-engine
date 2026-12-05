@@ -23,7 +23,7 @@ use sa_world::bindings::tm_find_active_task_by_type;
 /// the ped's event group.
 #[hook(addr = 0x6D82F0, conv = thiscall, name = "CVehicle::KillPedsGettingInVehicle", this = "CVehicle",
        expect = "6A FF 68 60 87 84 00",
-       unverified = "veh3-3", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        recs = "driving",
        note = "the event's last argument is (ped flags >> 8) & 0xFFFFFF01 as the original passes it; the SEH frame is not reproduced")]
 pub fn vehicle_kill_peds_getting_in_vehicle(this: GPtr<u8>) {

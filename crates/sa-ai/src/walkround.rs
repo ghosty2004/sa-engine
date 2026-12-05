@@ -315,7 +315,7 @@ use crate::bindings::geometry_compute_route_round_entity_bbox as compute_route_r
 /// T.z plus the f32 products. Then `ComputeRouteRoundEntityBoundingBox(ped, V, T, route +0x20, the signed low
 /// nibble of +0xE)` and its low 4 bits go to bits 2..5 of +0xD. Returns the distance.
 #[hook(addr = 0x6544f0, conv = thiscall, name = "CTaskComplexWalkRoundCar::ComputeRouteRoundSmallCar",
-       expect = "81 EC 84 00 00 00 53", unverified = "mvpj-ai-5", route = "L2", hazards = "none", recs = "grove-walk")]
+       expect = "81 EC 84 00 00 00 53", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn car_compute_route_round_small_car(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
     let veh = rd::<GPtr<u8>>(this, 0x1C);
     let pz = rd::<u32>(ent_pos(ped), 8);
@@ -395,7 +395,7 @@ orig! {
 /// when missing) the object is kept while |+0x30 - object position|² ≤ 0.0625, the matrix forward (+0x10)·
 /// +0x3C (z, y, x terms) is not below 0.9 and `DotProduct(+0x48, matrix right)` is not below 0.9; else abort.
 #[hook(addr = 0x6575f0, conv = thiscall, name = "CTaskComplexWalkRoundObject::ControlSubTask", expect = "53 8B 5C 24 08 56 8B F1",
-       unverified = "mvpj-ai-6", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn object_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let sub = || rd::<GPtr<u8>>(this, 8);
     let abort = |ped: GPtr<u8>| {
@@ -520,7 +520,7 @@ orig! {
 ///
 /// The original keeps the timer, the threshold and the heading in its own `ped` argument slot (popped by `ret 4`).
 #[hook(addr = 0x658200, conv = thiscall, name = "CTaskComplexWalkRoundCar::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "mvpj-ai-6", route = "L2", hazards = "stack-residue", recs = "grove-walk")]
+       route = "L2", hazards = "stack-residue", recs = "grove-walk")]
 pub fn car_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let route = rd::<GPtr<u8>>(this, 0x20);
     wr::<u32>(route, 0, 0);
@@ -624,7 +624,7 @@ orig! {
 ///
 /// The original keeps m and the heading in its own `ped` argument slot (popped by `ret 4`).
 #[hook(addr = 0x657380, conv = thiscall, name = "CTaskComplexWalkRoundObject::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF",
-       unverified = "mvpj-ai-6", route = "L2", hazards = "stack-residue", recs = "grove-walk")]
+       route = "L2", hazards = "stack-residue", recs = "grove-walk")]
 pub fn object_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0x1C) == 0 {
         return GPtr::NULL;
@@ -722,7 +722,7 @@ const K_CRAP_ROUTE_MARGIN: usize = 0x858F9C;
 /// f32(d.z*0.35)))`. The point route (+0x10: count +0, 12-byte points +4) takes it when below 8 points; then flag
 /// +0x49 |= 8.
 #[hook(addr = 0x656f80, conv = thiscall, name = "CTaskComplexWalkRoundBuildingAttempt::ComputeCrapRoute",
-       expect = "81 EC 88 00 00 00", unverified = "mvpk-ai-2", route = "L2", hazards = "none", recs = "grove-walk",
+       expect = "81 EC 88 00 00 00", route = "L2", hazards = "none", recs = "grove-walk",
        note = "rand() through at_site (0x656F8E, 0x65701C)")]
 pub fn building_attempt_compute_crap_route(this: GPtr<u8>, ped: GPtr<u8>) {
     let k_rand = g::<f32>(K_RAND_SCALE).read();
@@ -833,7 +833,7 @@ fn route_push(route: GPtr<u8>, p: &[f32; 3]) {
 /// (flag bit 3 clear: route B = (P, R), flag bit 3) and R→target clear → route A += P, R and flag bit 1 (the loop
 /// goes on). After the loop: first attempt and every probe blocked at V→P → attempts = 20.
 #[hook(addr = 0x657ba0, conv = thiscall, name = "CTaskComplexWalkRoundBuildingAttempt::ComputeRoute",
-       expect = "81 EC 88 00 00 00", unverified = "mvpk-ai-3", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       expect = "81 EC 88 00 00 00", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "rand() through at_site (0x657C47); writes the task's point routes (task pool)")]
 pub fn building_attempt_compute_route(this: GPtr<u8>, ped: GPtr<u8>) {
     let expected_blocked: i32 = if rd::<u8>(this, 0x49) & 1 != 0 { 2 } else { 1 };
@@ -956,7 +956,7 @@ fn closest_from_pos(pos: GPtr<u8>, veh: GPtr<u8>) -> [u32; 3] {
 /// car route computed (its result dropped), both restored; the route becomes `c` followed by the small car route, and
 /// the closest surface point to the target (recomputed) is appended. Each append only while the route has room (8).
 #[hook(addr = 0x656BB0, conv = thiscall, name = "CTaskComplexWalkRoundCar::ComputeRouteRoundBigCar", expect = "81 EC 9C 00 00 00 53",
-       unverified = "frontier2-8", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn car_compute_route_round_big_car_port(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
     let veh = rd::<GPtr<u8>>(this, 0x1C);
     let target = this.byte_add(0x10);

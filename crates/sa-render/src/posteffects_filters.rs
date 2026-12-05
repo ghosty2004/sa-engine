@@ -56,7 +56,7 @@ fn fild_f32(a: usize) -> u32 {
 /// `CPostEffects::SetSpeedFXManualSpeedCurrentFrame(float)` (0x700BE0): the value clamped to `[0, 1]` (`< 0` → 0,
 /// `> 1` → 1; NaN is stored as given).
 #[hook(addr = 0x700BE0, conv = cdecl, name = "CPostEffects::SetSpeedFXManualSpeedCurrentFrame",
-       expect = "D9 44 24 04 D8 1D 50 8B 85 00", unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       expect = "D9 44 24 04 D8 1D 50 8B 85 00", route = "L2", hazards = "none")]
 pub fn set_speed_fx_manual_speed_current_frame(v: f32) {
     let cell = g::<f32>(SPEED_FX_MANUAL);
     if !jp(x(v), x(gf(K_ZERO)), 5) {
@@ -71,7 +71,7 @@ pub fn set_speed_fx_manual_speed_current_frame(v: f32) {
 /// `CPostEffects::ScriptDarknessFilterSwitch(bool on, int32 alpha)` (0x701170): the switch byte, then the alpha:
 /// -1 → the default (0x8D50F4), else clamped to `[0, 255]`.
 #[hook(addr = 0x701170, conv = cdecl, name = "CPostEffects::ScriptDarknessFilterSwitch",
-       expect = "8A 44 24 04 A2 C4 02 C4 00", unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       expect = "8A 44 24 04 A2 C4 02 C4 00", route = "L2", hazards = "none")]
 pub fn script_darkness_filter_switch(on: u32, alpha: i32) {
     g::<u8>(DARKNESS_FILTER).write(on as u8);
     let a = g::<i32>(DARKNESS_ALPHA);
@@ -87,7 +87,7 @@ pub fn script_darkness_filter_switch(on: u32, alpha: i32) {
 /// `CPostEffects::DarknessFilter(int32 alpha)` (0x702F00): the immediate-mode states stored and set, a black
 /// full-screen quad of `alpha` (no raster), the states restored (a tail jump).
 #[hook(addr = 0x702F00, conv = cdecl, name = "CPostEffects::DarknessFilter", expect = "E8 BB DD FF FF",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn darkness_filter(alpha: u32) {
     im_render_states_store();
     rs_set_immediate();
@@ -100,7 +100,7 @@ pub fn darkness_filter(alpha: u32) {
 /// 10 / 11 = 2, colour 8 8 8 255, size 0xC4015C / 0xC40160, the raster 0xC40158 read at entry) are drawn; then a
 /// green modulating full-screen quad (10 = 1, 11 = 3, colour 0x20 0xFF 0x20 0xFF), the states restored (tail jump).
 #[hook(addr = 0x7011C0, conv = cdecl, name = "CPostEffects::NightVision", expect = "D9 05 00 03 C4 00",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn night_vision(_col: u32) {
     let flash = g::<f32>(0xC4_0300);
     let raster = gu(0xC4_0158);
@@ -133,7 +133,7 @@ pub fn night_vision(_col: u32) {
 /// 0x37) `t = |frame counter - ped +0x750| * 0.0001` fades them (0x8D50BC -= t, below 0 → 0; 0x8D50C0 = 0; 0x8D50C4
 /// += t, above 1 → 1); `Light::StoreAndSetLightsForInfraredVisionHeatObjects()`, then the saved words written back.
 #[hook(addr = 0x701320, conv = cdecl, name = "CPostEffects::InfraredVisionStoreAndSetLightsForHeatObjects",
-       expect = "51 A0 B9 02 C4 00", unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       expect = "51 A0 B9 02 C4 00", route = "L2", hazards = "none")]
 pub fn infrared_vision_store_and_set_lights_for_heat_objects(ped: GPtr<u8>) {
     if g::<u8>(0xC4_02B9).read() == 0 || g::<u8>(0xC4_02B7).read() != 0 {
         return;
@@ -170,7 +170,7 @@ pub fn infrared_vision_store_and_set_lights_for_heat_objects(ped: GPtr<u8>) {
 /// the CCTV colour (0x8D50FC: r, g and the byte 0x8D50FE as b, alpha 255) with the copy as raster; the states
 /// restored (tail jump).
 #[hook(addr = 0x702F40, conv = cdecl, name = "CPostEffects::CCTV", expect = "83 EC 08 A1 24 7B C9 00",
-       unverified = "frontier2-b1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn cctv() {
     rw_render_state_set(2, 3);
     let cam = g::<GPtr<u8>>(0xC1_703C);
@@ -217,7 +217,7 @@ pub fn cctv() {
 /// `0.35 W` / `0.35 H` instead of the quarters. The fog angle grows by `time step / 6`; the states restored (tail
 /// jump). Each scaled screen size is stored as an f32 local first, as in the original.
 #[hook(addr = 0x704150, conv = cdecl, name = "CPostEffects::Fog", expect = "83 EC 28 A1 C8 BF C6 00",
-       unverified = "frontier2-c20", route = "L2", hazards = "x87-transcendental")]
+       route = "L2", hazards = "x87-transcendental")]
 pub fn post_fog() {
     let raster = sa_core::field::rd::<u32>(g::<GPtr<u8>>(0xC6_BFC8).read(), 0);
     im_render_states_store();
@@ -309,7 +309,7 @@ fn set_default_uvs() {
 /// states restored and `SetFilterMainColour(raster, main)` (a tail jump writing the raster over the first argument
 /// slot; the loop counter also lives in that slot).
 #[hook(addr = 0x703F80, conv = cdecl, name = "CPostEffects::InfraredVision", expect = "83 EC 08 A1 58 01 C4 00",
-       unverified = "frontier2-c20", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "the loop counter and the tail call's raster are written over its own first argument slot")]
 pub fn infrared_vision(colour: u32, main: u32) {
     let raster = gu(0xC4_0158);
@@ -342,7 +342,7 @@ pub fn infrared_vision(colour: u32, main: u32) {
 /// 0x8D5174, 6)`; 14 = 0, 6 = 1, 8 = 1, 1 = 0, 12 = 0, 10 = 5 and, through a tail jump that writes over its own
 /// argument slots, 11 = 6.
 #[hook(addr = 0x703520, conv = cdecl, name = "CPostEffects::SetFilterMainColour", expect = "A1 24 7B C9 00 56 6A 01",
-       unverified = "frontier2-c20", route = "L2", hazards = "stack-residue",
+       route = "L2", hazards = "stack-residue",
        note = "its last RwRenderStateSet is a tail jump with (0xB, 6) written over its own argument slots")]
 pub fn set_filter_main_colour(_raster: u32, colour: u32) {
     rw_render_state_set(9, 1);
@@ -377,7 +377,7 @@ pub fn set_filter_main_colour(_raster: u32, colour: u32) {
 /// raster; default UVs; the states restored (tail jump). The original's first `srand` and the reseeds take the
 /// wall clock (`time`), as here. rand site 0x703852; srand sites 0x7037F5 / 0x70380F / 0x70384A.
 #[hook(addr = 0x7037C0, conv = cdecl, name = "CPostEffects::Grain", expect = "8A 44 24 08 83 EC 08 84 C0",
-       unverified = "frontier2-c20", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "reseeds the CRT rand from the wall clock (time()) while refilling the grain texture")]
 pub fn grain(strength: u32, update: u32) {
     let grain = 0xC4_02B0;

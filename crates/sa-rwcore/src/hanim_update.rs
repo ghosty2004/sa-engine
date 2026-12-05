@@ -62,7 +62,7 @@ use sa_math::fpu::x;
 /// `RpHAnimKeyFrameApply(matrix, keyFrame)` (0x7C5B80): the matrix of the key frame's quaternion (+8)
 /// and translation (+0x18), flags 3.
 #[hook(addr = 0x7C5B80, conv = cdecl, name = "RpHAnimKeyFrameApply", expect = "83 EC 28 8B 4C 24 30 D9 41 08",
-       unverified = "std6-rw-1", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_hanim_key_frame_apply(m: GPtr<u8>, kf: GPtr<u8>) {
     quat_matrix(m, kf.byte_add(8));
 }
@@ -140,7 +140,7 @@ fn mark_root_dirty(frame: GPtr<u8>) {
 /// and the frame marked; 0x2000 also marks the root frame dirty first. Without matrices (flag 2) the
 /// same walk keeps the parent matrices by value and only updates frames. Returns 1.
 #[hook(addr = 0x7C51D0, conv = cdecl, name = "RpHAnimHierarchyUpdateMatrices", expect = "81 EC 14 0A 00 00 53 55",
-       unverified = "std6-rw-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rp_hanim_hierarchy_update_matrices(h: GPtr<u8>) -> u32 {
     let flags = rd::<u32>(h, 0);
     let mut world = [0u8; 0x40];
