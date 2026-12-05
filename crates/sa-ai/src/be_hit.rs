@@ -379,9 +379,7 @@ impl TaskSimpleHurtPedWithCar {
         let car = self.car().read();
         event_damage_ctor(event.ptr(), car.into(), now, WEAPON_RAMMED_BY_CAR, PED_PIECE_TORSO, side, 0, in_vehicle);
         if event_damage_affects_ped(event.ptr(), ped.ptr()) != 0 {
-            // kept from the earlier port, which passes +0x34; the original passes the response at +0x38
-            // (`lea eax, [esp+0x74]` at 0x65402A): reported for a parity check, not changed here
-            damage_calc_compute_damage_response(calculator, ped.ptr(), event.anim_speed().ptr(), 1);
+            damage_calc_compute_damage_response(calculator, ped.ptr(), event.damage_response().ptr(), 1);
         }
         let kills = event.damage_response().health_zero().read_raw();
         self.will_kill_ped().write_raw(kills);
