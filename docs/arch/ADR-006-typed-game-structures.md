@@ -90,6 +90,38 @@ impl Deref for Ped { type Target = Physical; ... }   // single inheritance: ped.
   `move_speed`, `PedFlags::IN_VEHICLE`), never Hungarian or gta-reversed spellings, and no comments that restate a
   field: the generated views carry no per-field doc comments. The mapping to gta-reversed's names, offsets and source
   lines lives in `catalog/fields.csv` (data, not code), where tools and readers who need it look it up.
+- **Ported methods are methods of the view** (user, 2026-12-05). A class's member functions are an inherent `impl`
+  of its view, in the crate that owns the class (so that crate also holds the view; the bases stay in the lowest
+  crate that needs them). A static member is an associated function (`Wanted::set_maximum_wanted_level(n)`); a
+  plain C function stays a free function. No extension traits as the normal pattern, no second definition.
+
+```rust
+#[hook]
+impl Wanted {
+    #[hook(addr = 0x562760, conv = thiscall, name = "CWanted::UpdateCrimesQ", expect = "55 56 57 8B F9", this = "CWanted")]
+    pub fn update_crimes_q(self) {
+        for crime in self.queued_crimes().iter() {
+            ...
+            self.report_crime_now(ty, crime.coors(), crime.police_dont_really_care().read_raw());
+        }
+    }
+}
+
+wanted.update_crimes_q();               // a caller, as `orig!` calls did: the original or the registered port
+```
+
+  `#[hook]` on the `impl` expands each `#[hook(...)]` method into two: `name` keeps the signature and calls the
+  original function (phase A: its address; phases B/C: the registered entry, else the port), as an `orig!`
+  declaration does, and `name_port` holds the body (the port itself: what the hook entry, calls the original
+  inlines, the oracle specs and the bindings' targets use). `self` is `this` (one i686 word, the same calling
+  convention); the registration constant is `HOOK_<VIEW>_<METHOD>` at module level, listed in the module's `HOOKS`
+  as before. Original methods not ported yet are declared the same way:
+  `orig! { impl AePoliceScannerAudioEntity { pub fn add_audio_event(self, ...) = thiscall 0x4E71E0 => unported; } }`.
+- A function that must return a view of a higher crate (`FindPlayerPed` returns a `PlayerPed`, owned by sa-ped)
+  moves to the owner of that type (`sa_ped::players`); crates below call it through their generated binding, which
+  returns the raw pointer and reaches the port through the registry, as any call upwards does. The binding in the
+  owner's crate has the port's typed signature (`find_player_wanted(-1) -> Option<Wanted>`), so its callers need no
+  `Wanted::from(...)`.
 
 ### 3.3 How the code moves over
 
@@ -142,7 +174,56 @@ verification is complete (it gives up 1:1 checking, phase A and ASI mods).
 - The checks of §3.1 (sizes, offsets, every used offset on a field start).
 - writer gate including the new `rawoffsets` step.
 
-## 7. User decisions (2026-12-05)
+## 7. As built: generator, core types, pilot (2026-12-05)
+
+- **`tools/catalog/fields.py`** compiles `StdInc.h` and every header under `source/game_sa` with clang for
+  `i686-pc-windows-msvc` (`-fms-extensions`, the host's 32-bit libstdc++, the mingw-w64 Windows headers; missing
+  third-party headers stubbed, one header fixed through a VFS overlay, one stale fragment left out, each with its
+  reason in the script) and parses `-fdump-record-layouts-complete`. Field sizes the dump does not give (enums,
+  typedefs, unnamed types) come from a second TU of `decltype(Class::field)` probes. 882 classes (the 781
+  `VALIDATE_SIZE` classes and what they embed or derive from), 7,084 fields; 763 sizes / offsets of
+  `catalog/layouts.csv` compared, 0 differ; 32 types are not compiled (local to a `.cpp`). Of 7,711 literal
+  offsets the ports use on `this` of a `#[hook(this = ...)]`, 37 do not start a field: hooks whose `this` names
+  the base class while the code reads the derived class (CVehicle hooks reading CAutomobile / CHeli fields, CEntity
+  hooks reading CObject / CPhysical ones, `CPed` cop hooks reading CCopPed), plus a few reads inside a field. In
+  `tools/catalog/run_all.sh` after `layouts.py`; writer gate step `fields` (`--check`).
+- **`catalog/field-names.csv`**: Rust names, flag-word types (`@0xOFF` for a flag block without a union member),
+  enums (`RustName:cppEnum`) and integer types where the original's code treats a field differently from
+  gta-reversed's declaration (the chaos level is compared signed), each with the original function as evidence.
+- **sa-core `view`**: `View` (`view!` declares one: `#[repr(transparent)]` over `GPtr<u8>`, `Copy`, `From` both
+  ways, `Deref` to the direct base and `From` to every base (`view_upcasts!`), the hook / `orig!` ABI traits),
+  `Field<T>` (`read` / `write` / `update`; `bool` over a C++ bool byte with `read_raw` / `write_raw` where the
+  original copies the byte; `Option<View>` for a pointer, `get` / `set` for the unchecked forms), `Bits`, `Array`,
+  `bitflags` flag words (`flags_value!`), `OrNull` (an `Option<View>` the original dereferences without a test),
+  `Global::place` (a global object or array as a view).
+- **`tools/gen/views_rs.py`** writes `src/views.rs` for the crates in its `CRATES` table and
+  `sa-macros/src/view_types.rs` (`#[hook]` counts a view argument as one i686 stack word). A class lives in the
+  lowest crate that uses it and the classes with ported methods in their owning crate: sa-core (vectors, matrix,
+  placeable, entity, physical), sa-world (ped, vehicle) and sa-ped (player ped, cop, player info, player data,
+  wanted, queued crime, the police scanner's audio classes). The `FindPlayer*` family moved from sa-world's
+  `cworld.rs` to `sa_ped::players` with them (§3.2); sa-world keeps `PLAYER_IN_FOCUS` and the player slots.
+- **Methods**: `#[hook]` on an `impl` block and `orig! { impl View { ... } }` (§3.2); `tools/gen/bindings.py` names
+  a method port through its crate's `views` and gives a binding in the port's crate the port's typed signature;
+  `tools/verify/convcheck.py` counts `self` as the `this` word.
+- **Named globals cost nothing across crates.** `globals!` declares each `Global` as a `const` (was a `static`):
+  another crate reading a `static` descriptor loaded the address from it at run time (two loads through the DLL
+  import table in phase A), where the original code and the raw `g::<T>(addr)` had a constant address.
+- **`orig!`** converts arguments and results between a binding's `GPtr<u8>` and a port's view (`orig::pass`,
+  `From`), so a port takes `this: Wanted` while the generated bindings keep their signatures.
+- **Pilot**: `sa-ped` `wanted.rs`, `player_info.rs`, the wanted / player-data part of `player_ped.rs`,
+  `player_sprint_results.rs` (as methods of `Wanted`, `PlayerInfo`, `PlayerPedData`, `PlayerPed`), `players.rs`
+  (`FindPlayer*`, `players()`, from sa-world's `cworld.rs`); `sa-hud` `DrawWanted`, the
+  health / armour / breath bars, `DrawPlayerInfo`'s money and breath reads. 1,226 → 927 raw accesses in those
+  files (wanted.rs 147 → 2, player_info.rs 78 → 2, cworld.rs 44 → 7). PURE-2 for the area: seven objects
+  (`MAXIMUM_WANTED_LEVEL`, `MAXIMUM_CHAOS_LEVEL`, the sprint threshold and table, the weapon-radius tuning;
+  152 bytes) left `sa-image` (`catalog/image-owned.csv`; sa-game fills them from the `globals!` initial values).
+- **Same machine code** (`tools/verify/codegen_same.py`): the release phase A build's functions of each moved
+  file, before and after, compared instruction by instruction and, where they differ, by their memory accesses and
+  calls. See the WORKLOG entry for the result and the reasons of each difference.
+
+## 8. User decisions (2026-12-05)
 
 - Idiomatic Rust names, no explanatory comments on fields (§3.2); the gta-reversed mapping stays in the catalogue.
 - The pilot is the wanted level / player info / HUD area (§3.4).
+- Ported methods are methods of the view's `impl`, and views live in the crate that owns the class (§3.2):
+  `wanted.update_crimes_q()`, not a free function taking `this: Wanted`.

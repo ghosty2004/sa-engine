@@ -141,6 +141,12 @@ the ports (`gf(0x858624)` → `1.0`). Each moved object leaves `sa-image`; the r
 then STREAM, WORLD, VEH, ... and 66.1 KB reached only through pointers). The arena keeps the objects' original
 addresses throughout; only their declarations move.
 
+As built (PURE-2 with READ-1, 2026-12-05): `catalog/image-owned.csv` lists the objects a crate owns (address, size,
+owner, the `globals!` name, the readers as evidence); `tools/gen/image_rs.py` leaves their bytes out of `image.bin`,
+lists them in `sa_image::OWNED` and fails `--check` when an owned object has no `globals!` declaration in its owner;
+sa-game's built-in (and `check`) arena fills them from the declarations' initial values and refuses to start when a
+byte of one is not declared. `--image check` then compares the owners' values with the exe like the rest of the image.
+
 Objects nothing can reach (CRT, D3DX, libpng / zlib and protection data, unreferenced strings) are dropped in the same
 pass, one at a time and only with evidence: no reference by game code in the static analysis, not inside a table that
 is indexed or reached through a pointer, and every FRONTIER scenario plus `--image check` unchanged without it. The

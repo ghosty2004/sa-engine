@@ -5261,3 +5261,76 @@
 - Verified: verify-all IDENTICAL 13/13 (tag vp1-promote, lane 3, the DLL with the promoted set);
   `tools/verify/writer-gate.sh master` all 17 steps PASS (hooks: 3,161 promoted, 0 unverified new; queue: 240).
 - Cost: about 14 h of lane 3, one Wine run at a time after the OOM; trace and run dirs deleted after reading.
+
+## 2026-12-05 — READ-1 steps 1-2: field catalogue, typed views, the wanted / player-info / HUD pilot, PURE-2 for the area (agent, worktree)
+- `tools/catalog/fields.py` → `catalog/fields.csv`: clang 23 compiles gta-reversed's `StdInc.h` and every `game_sa`
+  header for `i686-pc-windows-msvc -fms-extensions` (host 32-bit libstdc++ 16, mingw-w64 Windows headers, 3 stubbed
+  third-party headers, one VFS-overlay fix, one stale header skipped), `-fdump-record-layouts-complete` parsed, field
+  sizes from `decltype` probes. 882 classes, 7,084 fields. Checks: 763 VALIDATE_SIZE / VALIDATE_OFFSET compared, 0
+  differ, 32 types not compiled (local to a `.cpp`); of 7,711 literal offsets on `this` of typed hooks, 37 do not
+  start a field (hooks whose `this =` names the base class while the code reads the derived one: CVehicle →
+  CAutomobile / CHeli, CEntity → CObject / CPhysical, CPed → CCopPed; plus reads inside CDamageManager +0xD,
+  CRunningScript +0xC / +0xE, CTaskGoToVehicleAndLean +0x18..+0x20). Two runs byte-identical. In `run_all.sh`
+  after `layouts.py`; writer gate step `fields`.
+- `catalog/field-names.csv` (Rust names, flag words, enums, integer types, each with evidence), sa-core `view`
+  (`View`, `Field`, `Bits`, `Array`, `OrNull`, `flags_value!`, `view_upcasts!`, `Global::place`), `placeable.rs`
+  (`Placeable::position`), `vector.rs` (dword copies), `tools/gen/views_rs.py` (22 views: sa-core 11, sa-world 11;
+  `crates/sa-macros/src/view_types.rs` for `#[hook]`'s i686 stack words), `orig::pass` (bindings keep `GPtr<u8>`,
+  ports take views). `globals!` descriptors are `const`: a cross-crate `static` cost two loads per access.
+- Pilot: sa-ped `wanted.rs` (all 35 hooks), `player_info.rs` (17), `player_ped.rs` (wanted / player data, the
+  unregistered duplicate of GetButtonSprintResults removed), `player_sprint_results.rs`, `player_ctrl.rs`'s sprint
+  table; sa-world `cworld.rs` (FindPlayer*, `players()`, `in_vehicle`), `cheat::is_active`, `WEATHER_REGION` moved
+  from sa-render to sa-world (CWanted::Update reads it; 0x96A704 is `CDarkel::Status`, not `CGame::currArea`);
+  sa-hud DrawWanted, the health / armour / breath bars, DrawPlayerInfo's money and breath, GetYPosBasedOnHealth.
+  Raw accesses in those files 1,226 → 927; `rawoffsets` gate step (sa-ped, sa-world, sa-hud; baseline 12,621).
+- PURE-2: `catalog/image-owned.csv`, `image_rs.py` leaves the 7 owned objects (152 bytes: MAXIMUM_WANTED_LEVEL,
+  MAXIMUM_CHAOS_LEVEL, SPRINT_THRESHOLD, SPRINT_SETS (the whole 4 x 8 sprint table, was a misaligned 24-float
+  declaration), RADIUS_SHOTGUN / ACC / RANGE) out of `image.bin` (566,667 → 566,517 bytes) into `sa_image::OWNED`;
+  sa-game's arena fills them from `globals!`. `--image check` (pausemenu): identical to the exe (arena, 214 imports,
+  69 call sites), 1,244 globals alias the arena, 0 differ. FRONTIER pausemenu, roadblocks, melee: exe / builtin /
+  (pausemenu) check reports identical, 0 blocked.
+- `tools/verify/codegen_same.py` (release phase A `--emit asm` of each moved file's module, base c193b942 vs tree):
+  553 functions, 457 identical, 16 the same memory accesses and calls in another register allocation or order,
+  rest differing for these reasons: global descriptor loads gone (the `const` globals); the in-vehicle bit read as
+  a byte where it was a dword (and the reverse in PedCanBeTargettedVehicleWise); SetInitialState's zero stores to f32
+  fields not merged into 16-byte stores; FindPlayerWanted one indexed read instead of the host-test match;
+  FindPlayerTrain / CentreOfWorld's `or_null` re-read; GetYPosBasedOnHealth inlined into its shim; PIC label names.
+- L1: `IsPlayerInRemoteMode` failed on the 64-bit host (an 8-byte pointer read where the original tests the
+  32-bit word): `Field<Option<V>>::is_some` reads the word.
+- Verification: verify-all (Wine lane 5, DLL sha256 865afae5…) tag `read1-pilot` IDENTICAL 13/13 (save-load: save
+  files identical except the SAVE-1 residue); `sa-oracle --test l1` 18 passed; writer gate (base c193b942): every
+  step PASS after the fixes above (queue regenerated, `player` shared with sa-hud, the view test's cfg).
+
+## 2026-12-05 — READ-1 pilot: ported methods as methods of the views (user review; agent, worktree)
+- User decision (ADR-006 §3.2, §8): a class's ported member functions are an inherent `impl` of its view in the
+  owning crate (`wanted.update_crimes_q()`, statics as associated functions `Wanted::set_maximum_wanted_level(n)`,
+  plain C functions stay free); no extension traits, no second definition.
+- `#[hook]` on an `impl` block (sa-macros `expand_impl`): each `#[hook(...)]` method keeps its name as the call of
+  the original (phase A the address, B/C the registered entry or the port, as an `orig!` declaration) and its body
+  becomes `<name>_port`; `self` = `this` (one i686 word; X87 results through the reg spec), registration constant
+  `HOOK_<VIEW>_<METHOD>`, module `HOOKS` lists unchanged in content (0 hooks added or removed, same addresses).
+  `orig! { impl View { ... } }` declares original methods not ported yet (`AePoliceScannerAudioEntity::add_audio_event`).
+- Moved: `wanted.rs` (35 hooks: 33 methods / associated functions of `Wanted`; `ClearCrimesBeingQd`,
+  `CCrime::FindImmediateDetectionRange`, `CCrime::ReportCrime` free), `player_info.rs` (`PlayerInfo`,
+  `PlayerPedData`), the pilot part of `player_ped.rs` and `player_sprint_results.rs` (`PlayerPed`). The player
+  classes' views (PlayerPed, CopPed, PlayerInfo, PlayerPedData, Wanted, CrimeBeingQd, the police scanner's audio
+  classes) moved from sa-world to sa-ped (`views_rs.py` CRATES), and the `FindPlayer*` family from sa-world's
+  `cworld.rs` to `sa_ped::players` (they return those views). Lower crates call them through their generated
+  bindings (raw pointers, through the registry); ~140 import lines repointed from `sa_world::bindings` to
+  `sa_core` / `sa_stream` bindings, sa-hud / sa-script / sa-oracle callers adapted.
+- `bindings.py`: a method port is named through its crate's `views` (`crate::views::Wanted::register_crime_port`); a
+  binding in the port's crate takes the port's typed signature (`find_player_wanted(-1) -> Option<Wanted>`), so
+  callers stop writing `Wanted::from(...)`. `convcheck.py` counts `self` as the `this` word. `codegen_same.py`
+  matches a method `View::x_port` to the free function `x` it was (v0 and legacy symbols, call targets renamed
+  too; `--map` for other renames). `rawoffsets` baseline 12,616 (misc2.rs +1: its FindPlayerWanted write goes back
+  to a raw offset, `Wanted` now sits above sa-world).
+- codegen_same (base c193b942, release phase A asm): 428 functions compared, 315 identical, 80 the same memory
+  accesses and calls in another register allocation or order; the rest for the reasons already recorded (const
+  globals instead of descriptor loads, SetInitialState's unmerged zero stores, PedCanBeTargettedVehicleWise's
+  byte / dword read, block order, `cmp 4599; jg` = `cmp 4600; jge`) plus one new one: the FindPlayer* bindings
+  sa-ped's callers use are now in the same crate and inline (the same call of the original's address, 0x56E230
+  etc.) where they were out-of-line calls into sa-world's binding. No game-memory access or call target changed.
+- Verification: writer gate (base c193b942) every step PASS (dupes: sa-hud's `focused_player` replaced by
+  `sa_ped::players::player_in_focus`, re-checked); `sa-oracle --test l1` 18 passed; verify-all (Wine lane 5, DLL
+  sha256 a46242b0…) tag `read1-methods` IDENTICAL 13/13 (save-load: SAVE-1 residue only); `--image check`
+  (pausemenu): arena identical to the exe, 1,244 globals alias it, 0 differ. Traces deleted.
