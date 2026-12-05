@@ -1,5 +1,6 @@
 # Raw offsets and global addresses per file of the crates moving to typed views (tools/verify/rawoffsets.py); may only shrink.
 62	crates/sa-ai/src/ai_frontier_p4.rs
+22	crates/sa-ai/src/anim_callbacks.rs
 19	crates/sa-ai/src/anim_tasks.rs
 21	crates/sa-ai/src/attractor_approach_event.rs
 9	crates/sa-ai/src/attractor_arrival.rs
@@ -11,7 +12,7 @@
 1	crates/sa-ai/src/attractor_scanner.rs
 21	crates/sa-ai/src/attractor_task_pair_vector.rs
 10	crates/sa-ai/src/be_in_group_clone.rs
-128	crates/sa-ai/src/bike_door_swim_samp.rs
+126	crates/sa-ai/src/bike_door_swim_samp.rs
 47	crates/sa-ai/src/bike_jacked.rs
 21	crates/sa-ai/src/can_ped_jump_obstacle.rs
 95	crates/sa-ai/src/car_drive.rs
@@ -27,7 +28,7 @@
 8	crates/sa-ai/src/chat_task_ctor.rs
 27	crates/sa-ai/src/chat_task_subtasks.rs
 1	crates/sa-ai/src/climb_anim.rs
-97	crates/sa-ai/src/climb_scan.rs
+13	crates/sa-ai/src/climb_scan.rs
 6	crates/sa-ai/src/closest_surface_flee_next.rs
 79	crates/sa-ai/src/collscan.rs
 2	crates/sa-ai/src/common.rs
@@ -56,7 +57,7 @@
 1	crates/sa-ai/src/event_base_dtor_police_occupation.rs
 4	crates/sa-ai/src/event_car_upside_down_dtor.rs
 14	crates/sa-ai/src/event_damage_affects_group.rs
-95	crates/sa-ai/src/event_damage_anim.rs
+6	crates/sa-ai/src/event_damage_anim.rs
 3	crates/sa-ai/src/event_damage_dtor.rs
 16	crates/sa-ai/src/event_dtors.rs
 5	crates/sa-ai/src/event_global_group.rs
@@ -77,12 +78,12 @@
 95	crates/sa-ai/src/events.rs
 551	crates/sa-ai/src/events2.rs
 368	crates/sa-ai/src/fall.rs
-425	crates/sa-ai/src/fight.rs
+420	crates/sa-ai/src/fight.rs
 41	crates/sa-ai/src/fight_ground_target.rs
 33	crates/sa-ai/src/fight_hit_object.rs
 14	crates/sa-ai/src/fight_sphere_col_and_anim_cb.rs
 61	crates/sa-ai/src/fight_strike_damage.rs
-222	crates/sa-ai/src/fighthelp.rs
+218	crates/sa-ai/src/fighthelp.rs
 79	crates/sa-ai/src/fighting_control.rs
 25	crates/sa-ai/src/fire_scan.rs
 179	crates/sa-ai/src/flee.rs
@@ -99,7 +100,7 @@
 494	crates/sa-ai/src/frontier_a_t8.rs
 267	crates/sa-ai/src/frontier_a_t9.rs
 224	crates/sa-ai/src/frontier_c.rs
-36	crates/sa-ai/src/frontier_c_dtors.rs
+34	crates/sa-ai/src/frontier_c_dtors.rs
 287	crates/sa-ai/src/gang6.rs
 264	crates/sa-ai/src/gang_drive_by.rs
 190	crates/sa-ai/src/gangtasks.rs
@@ -125,6 +126,7 @@
 68	crates/sa-ai/src/hold_entity_process.rs
 6	crates/sa-ai/src/ik_chain_blend_out.rs
 93	crates/sa-ai/src/ik_tasks.rs
+2	crates/sa-ai/src/inform_event_dtors.rs
 20	crates/sa-ai/src/intel_group_misc.rs
 220	crates/sa-ai/src/intelrest.rs
 46	crates/sa-ai/src/interesting_events_add.rs
@@ -169,7 +171,7 @@
 17	crates/sa-ai/src/ped_ik_aim.rs
 43	crates/sa-ai/src/ped_player_collision.rs
 18	crates/sa-ai/src/pgi.rs
-311	crates/sa-ai/src/player_on_foot.rs
+308	crates/sa-ai/src/player_on_foot.rs
 24	crates/sa-ai/src/player_ped_collision.rs
 52	crates/sa-ai/src/police_pursuit.rs
 132	crates/sa-ai/src/prostitute_solicit.rs
@@ -195,7 +197,7 @@
 33	crates/sa-ai/src/stare_at_ped_control.rs
 65	crates/sa-ai/src/stuck.rs
 44	crates/sa-ai/src/stuck_in_air_subtask.rs
-368	crates/sa-ai/src/swim_task_process.rs
+356	crates/sa-ai/src/swim_task_process.rs
 9	crates/sa-ai/src/task_clones_native.rs
 107	crates/sa-ai/src/task_in_air_process_ped.rs
 519	crates/sa-ai/src/tasks.rs
