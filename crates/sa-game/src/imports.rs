@@ -52,6 +52,10 @@ natives! {
     "KERNEL32.dll!GetLastError" => bind::get_last_error: fn() -> u32;
     "KERNEL32.dll!SetLastError" => bind::set_last_error: fn(e: u32);
     "KERNEL32.dll!CreateDirectoryA" => bind::create_directory_a: fn(name: GPtr<u8>, sec: u32) -> i32;
+    "KERNEL32.dll!FindFirstFileA" => bind::find_first_file_a: fn(pattern: GPtr<u8>, out: GPtr<u8>) -> u32;
+    "KERNEL32.dll!FindNextFileA" => bind::find_next_file_a: fn(h: u32, out: GPtr<u8>) -> i32;
+    "KERNEL32.dll!FindClose" => bind::find_close: fn(h: u32) -> i32;
+    "KERNEL32.dll!GetFileAttributesA" => bind::get_file_attributes_a: fn(path: GPtr<u8>) -> u32;
     "KERNEL32.dll!CreateFileA" => bind::cd_create_file_a: fn(name: GPtr<u8>, access: u32, share: u32, sec: u32, disp: u32, flags: u32, t: u32) -> GPtr<u8>;
     "KERNEL32.dll!CloseHandle" => bind::cd_close_handle: fn(h: GPtr<u8>) -> i32;
     "KERNEL32.dll!ReadFile" => bind::read_file: fn(h: GPtr<u8>, buf: GPtr<u8>, n: u32, read: GPtr<u32>, ov: GPtr<u32>) -> i32;
@@ -75,6 +79,7 @@ natives! {
     "KERNEL32.dll!GetProcAddress" => crate::dx::get_proc_address: fn(module: u32, name: GPtr<u8>) -> u32;
     "KERNEL32.dll!FreeLibrary" => crate::dx::free_library: fn(module: u32) -> i32;
     "ole32.dll!CoInitialize" => crate::dx::co_initialize: fn(reserved: u32) -> i32;
+    "ole32.dll!CoUninitialize" => crate::dx::co_uninitialize: fn();
     "ole32.dll!CoCreateInstance" => crate::dx::co_create_instance: fn(clsid: u32, outer: u32, ctx: u32, iid: u32, out: GPtr<u32>) -> i32;
     "KERNEL32.dll!MultiByteToWideChar" => multi_byte_to_wide_char: fn(cp: u32, flags: u32, src: GPtr<u8>, n: i32, dst: GPtr<u16>, wn: i32) -> i32;
     "KERNEL32.dll!GetVersionExA" => get_version_ex_a: fn(info: GPtr<u32>) -> i32;

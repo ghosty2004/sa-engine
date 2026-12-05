@@ -363,7 +363,8 @@ fn d3d_create_device(_this: u32, adapter: u32, _ty: u32, hwnd: u32, _flags: u32,
     let color = pp.wrapping_index(2).read();
     let depth = pp.wrapping_index(10).read();
     with("IDirect3D9::CreateDevice", |_| ());
-    if !crate::d3d9::create_device(w, h, color, depth) {
+    let windowed = pp.wrapping_index(8).read() != 0;
+    if !crate::d3d9::create_device(w, h, color, depth, windowed) {
         return 0x8876_086Au32 as i32;
     }
     out.write(DEVICE9 as u32);
@@ -437,7 +438,8 @@ pub fn free_library(_module: u32) -> i32 {
     1
 }
 /// `CoCreateInstance`: no COM server is available natively (DirectShow's filter graph for the
-/// intro movies included): `REGDB_E_CLASSNOTREG`. Phase B plays no movies (platform.md section 9).
+/// intro movies included): `REGDB_E_CLASSNOTREG`. Phase B plays no movies (platform.md section 9), and the
+/// user-track scan finds no shell link (`.lnk` shortcuts in "User Tracks" resolve to nothing).
 pub fn co_create_instance(_clsid: u32, _outer: u32, _ctx: u32, _iid: u32, out: GPtr<u32>) -> i32 {
     with("CoCreateInstance", |_| ());
     out.write(0);
@@ -447,4 +449,8 @@ pub fn co_create_instance(_clsid: u32, _outer: u32, _ctx: u32, _iid: u32, out: G
 pub fn co_initialize(_reserved: u32) -> i32 {
     with("CoInitialize", |_| ());
     0
+}
+/// `CoUninitialize()`.
+pub fn co_uninitialize() {
+    with("CoUninitialize", |_| ());
 }

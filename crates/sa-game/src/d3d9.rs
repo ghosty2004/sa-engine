@@ -119,10 +119,11 @@ pub fn frame_times() -> Vec<web_time::Instant> {
 }
 
 /// Creates the seam device (a `WgpuDevice` of `w` x `h`: on the window's GPU device with `--window`, otherwise
-/// headless) whose swap chain reports the back-buffer format `color` and the depth-stencil format `depth`; false
-/// when no adapter exists.
-pub fn create_device(w: u32, h: u32, color: u32, depth: u32) -> bool {
+/// headless) whose swap chain reports the back-buffer format `color` and the depth-stencil format `depth`, windowed
+/// or full screen (`GetDisplayMode`); false when no adapter exists.
+pub fn create_device(w: u32, h: u32, color: u32, depth: u32, windowed: bool) -> bool {
     *SWAP_FORMATS.lock().unwrap_or_else(|e| e.into_inner()) = (color, depth);
+    WINDOWED.store(windowed, std::sync::atomic::Ordering::Relaxed);
     if std::env::var_os("SA_GAME_D3D_LOG").is_some() {
         eprintln!("d3d: CreateDevice {w}x{h} back buffer format {color:#x} depth {depth:#x}");
     }
@@ -377,6 +378,8 @@ fn hr<T>(r: Option<gpu::D3dResult<T>>) -> i32 {
 static SWAP_SURFACES: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 /// Their formats: the present parameters' back-buffer and auto depth-stencil formats.
 static SWAP_FORMATS: Mutex<(u32, u32)> = Mutex::new((gpu::fmt::X8R8G8B8, gpu::fmt::D24S8));
+/// The present parameters' `Windowed`.
+static WINDOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn swap_surfaces() -> (u32, u32) {
     let mut s = SWAP_SURFACES.lock().unwrap_or_else(|e| e.into_inner());
@@ -654,6 +657,7 @@ fn dev_reset(_this: u32, pp: GPtr<u32>) -> i32 {
     };
     // the same size keeps the back buffer (its contents are undefined after a D3D9 Reset)
     let format = pp.wrapping_index(2).read();
+    WINDOWED.store(pp.wrapping_index(8).read() != 0, std::sync::atomic::Ordering::Relaxed);
     let r = with_device(|d| {
         let r = if (w, h) == d.back_buffer_size() { Ok(()) } else { d.reset(w, h) };
         if format != 0 {
@@ -858,6 +862,44 @@ fn dev_update_surface(_this: u32, src: u32, src_rect: GPtr<i32>, dst: u32, pt: G
         return D3DERR_INVALIDCALL;
     }
     hr(with_device(|d| d.update_texture(id, 0, level, Some((dx, dy, rw, rh)), &data[off..], pitch)))
+}
+/// `GetDisplayMode(swapChain, D3DDISPLAYMODE*)`: a windowed device's display is the desktop (the adapter's desktop
+/// mode); a full-screen device's is its back buffer, in the back buffer's format.
+fn dev_get_display_mode(_this: u32, _swap: u32, out: GPtr<u32>) -> i32 {
+    let (dw, dh, refresh) = crate::display::adapter_desktop();
+    let mode = if WINDOWED.load(std::sync::atomic::Ordering::Relaxed) {
+        [dw, dh, refresh, crate::dx::DESKTOP_MODE[3]]
+    } else {
+        let Some((w, h)) = with_device(|d| d.back_buffer_size()) else { return D3DERR_INVALIDCALL };
+        [w, h, refresh, SWAP_FORMATS.lock().unwrap_or_else(|e| e.into_inner()).0]
+    };
+    for (i, v) in mode.iter().enumerate() {
+        out.wrapping_index(i as i32).write(*v);
+    }
+    D3D_OK
+}
+/// `GetFrontBufferData(swapChain, surface)`: the frame the last `Present` showed, into a system-memory A8R8G8B8
+/// surface of the display's size, at the window's place on the display (its top-left corner: the window covers the
+/// back buffer from the origin, `GetWindowRect`); the display outside the frame is black, alpha 0xFF throughout.
+fn dev_get_front_buffer_data(_this: u32, _swap: u32, dst: u32) -> i32 {
+    let Some(Ok((fw, fh, rgba))) = with_device(|d| d.read_front_buffer()) else { return D3DERR_INVALIDCALL };
+    let r = with_res(dst, |r| match r {
+        Res::Surface { sys, w, h, format: gpu::fmt::A8R8G8B8, .. } if !sys.is_empty() => {
+            let pitch = sys_pitch(gpu::fmt::A8R8G8B8, *w) as usize;
+            for y in 0..*h as usize {
+                let row = &mut sys[y * pitch..y * pitch + 4 * *w as usize];
+                for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    let o = 4 * (y * fw as usize + x);
+                    let [r, g, b] = if x < fw as usize && y < fh as usize { [rgba[o], rgba[o + 1], rgba[o + 2]] } else { [0; 3] };
+                    *px = [b, g, r, 0xFF];
+                }
+            }
+            Some(())
+        }
+        _ => None,
+    })
+    .flatten();
+    if r.is_some() { D3D_OK } else { D3DERR_INVALIDCALL }
 }
 fn dev_get_back_buffer(_this: u32, _swap: u32, _index: u32, _ty: u32, out: GPtr<u32>) -> i32 {
     out.write(swap_surfaces().0);
@@ -1482,6 +1524,8 @@ entries! {
     dev(32), "IDirect3DDevice9::GetRenderTargetData" => dev_get_render_target_data: fn(this: u32, rt: u32, dst: u32) -> i32;
     dev(34), "IDirect3DDevice9::StretchRect" => dev_stretch_rect: fn(this: u32, src: u32, src_rect: GPtr<i32>, dst: u32, dst_rect: GPtr<i32>, filter: u32) -> i32;
     dev(36), "IDirect3DDevice9::CreateOffscreenPlainSurface" => dev_create_offscreen_plain_surface: fn(this: u32, w: u32, h: u32, format: u32, pool: u32, out: GPtr<u32>, shared: u32) -> i32;
+    dev(8), "IDirect3DDevice9::GetDisplayMode" => dev_get_display_mode: fn(this: u32, swap: u32, out: GPtr<u32>) -> i32;
+    dev(33), "IDirect3DDevice9::GetFrontBufferData" => dev_get_front_buffer_data: fn(this: u32, swap: u32, dst: u32) -> i32;
     dev(18), "IDirect3DDevice9::GetBackBuffer" => dev_get_back_buffer: fn(this: u32, swap: u32, index: u32, ty: u32, out: GPtr<u32>) -> i32;
     dev(21), "IDirect3DDevice9::SetGammaRamp" => dev_set_gamma_ramp: fn(this: u32, swap: u32, flags: u32, ramp: GPtr<u16>) -> ();
     dev(22), "IDirect3DDevice9::GetGammaRamp" => dev_get_gamma_ramp: fn(this: u32, swap: u32, ramp: GPtr<u16>) -> ();

@@ -38,6 +38,8 @@ pub struct Platform {
     pub queue: MessageQueue,
     pub input: InputState,
     pub last_error: u32,
+    /// The open `FindFirstFileA` searches: the entries still to report, per handle.
+    pub searches: BTreeMap<u32, std::collections::VecDeque<sa_platform::vfs::FindEntry>>,
     /// Messages `DispatchMessageA` could not deliver because `MainWndProc` (0x747EB0) is not
     /// ported, per message id.
     pub undelivered: BTreeMap<u32, u32>,
@@ -308,6 +310,66 @@ pub(crate) fn create_file_a(name: GPtr<u8>, access: u32, _share: u32, _sec: u32,
 pub(crate) fn create_directory_a(name: GPtr<u8>, _sec: u32) -> i32 {
     let path = cstr(name);
     with("CreateDirectoryA", |p| p.vfs.mkdir(&path).is_ok() as i32)
+}
+/// The first `FindFirstFileA` handle; later ones follow 4 apart (above the kernel's handles).
+const FIRST_FIND_HANDLE: u32 = 0x4000_0000;
+const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_NO_MORE_FILES: u32 = 18;
+
+/// `WIN32_FIND_DATAA` (0x140 bytes) of `e`: attributes (directory 0x10, else archive 0x20), size and the name in
+/// the ANSI code page (Latin-1, what [`cstr`] reads back; other characters become `?`), the rest zero.
+fn write_find_data(out: GPtr<u8>, e: &sa_platform::vfs::FindEntry) {
+    for i in 0..0x140 {
+        out.byte_add(i).write(0);
+    }
+    out.cast::<u32>().write(if e.dir { 0x10 } else { 0x20 });
+    out.byte_add(0x1C).cast::<u32>().write((e.size >> 32) as u32);
+    out.byte_add(0x20).cast::<u32>().write(e.size as u32);
+    for (i, c) in e.name.chars().take(259).enumerate() {
+        out.byte_add(0x2C + i as isize).write(u8::try_from(u32::from(c)).unwrap_or(b'?'));
+    }
+}
+pub(crate) fn find_first_file_a(pattern: GPtr<u8>, out: GPtr<u8>) -> u32 {
+    let pattern = cstr(pattern);
+    with("FindFirstFileA", |p| {
+        let Some(mut found) = p.vfs.find(&pattern) else {
+            p.last_error = ERROR_FILE_NOT_FOUND;
+            return 0xFFFF_FFFF;
+        };
+        write_find_data(out, &found.remove(0));
+        let h = (FIRST_FIND_HANDLE..).step_by(4).find(|h| !p.searches.contains_key(h)).unwrap_or(FIRST_FIND_HANDLE);
+        p.searches.insert(h, found.into());
+        h
+    })
+}
+pub(crate) fn find_next_file_a(h: u32, out: GPtr<u8>) -> i32 {
+    with("FindNextFileA", |p| match p.searches.get_mut(&h).and_then(|s| s.pop_front()) {
+        Some(e) => {
+            write_find_data(out, &e);
+            1
+        }
+        None => {
+            p.last_error = ERROR_NO_MORE_FILES;
+            0
+        }
+    })
+}
+pub(crate) fn find_close(h: u32) -> i32 {
+    with("FindClose", |p| p.searches.remove(&h).is_some() as i32)
+}
+/// `GetFileAttributesA`: directory 0x10, file 0x20, `INVALID_FILE_ATTRIBUTES` when missing.
+pub(crate) fn get_file_attributes_a(path: GPtr<u8>) -> u32 {
+    let path = cstr(path);
+    with("GetFileAttributesA", |p| {
+        if p.vfs.is_dir(&path) {
+            0x10
+        } else if p.vfs.exists(&path) {
+            0x20
+        } else {
+            p.last_error = ERROR_FILE_NOT_FOUND;
+            0xFFFF_FFFF
+        }
+    })
 }
 pub(crate) fn close_handle(h: u32) -> i32 {
     with("CloseHandle", |p| {
@@ -832,7 +894,12 @@ pub(crate) fn set_file_pointer(h: GPtr<u8>, lo: u32, hi: GPtr<u32>, method: u32)
 }
 /// `CreateThread(…, entry, param, CREATE_SUSPENDED, &id)`: the entry is an original code
 /// address, resolved to its Rust port.
-pub(crate) fn create_thread(_sec: u32, _stack: u32, entry: u32, param: u32, _flags: u32, id: GPtr<u32>) -> GPtr<u8> {
+/// `CreateThread`'s `CREATE_SUSPENDED`.
+const CREATE_SUSPENDED: u32 = 4;
+
+pub(crate) fn create_thread(_sec: u32, _stack: u32, entry: u32, param: u32, flags: u32, id: GPtr<u32>) -> GPtr<u8> {
+    // the cooperative audio loops (`coop`) where game threads are not host threads
+    let audio_loop = matches!(entry, 0x4E_EE90 | 0x4F_15C0);
     let f: Box<dyn FnOnce() + Send> = match entry {
         sa_stream::cdstream::THREAD_ENTRY => Box::new(move || {
             sa_stream::cdstream::cd_stream_thread(param);
@@ -853,6 +920,10 @@ pub(crate) fn create_thread(_sec: u32, _stack: u32, entry: u32, param: u32, _fla
                 eprintln!("sa-game: the audio stream thread ended: {msg}");
             }
         }),
+        // the user-track scan (sa-audio user_track), created running; it ends by itself
+        0x4F_4A20 => Box::new(move || {
+            sa_audio::user_track::write_user_tracks_thread(param);
+        }),
         _ => return GPtr::from_addr(0),
     };
     // a game thread that stops on a panic (an unported function) releases the critical sections it holds, so the
@@ -866,10 +937,20 @@ pub(crate) fn create_thread(_sec: u32, _stack: u32, entry: u32, param: u32, _fla
             );
         }
     });
+    // where game threads are cooperative (--fixed-step natively, and wasm32) a thread created running that is not an
+    // audio loop runs to its end here, as if it were scheduled at once; its handle is one of a thread that ended
+    let cooperative = crate::det::on() || !crate::platform::HOST_THREADS;
+    let runs_now = cooperative && !audio_loop && flags & CREATE_SUSPENDED == 0;
+    let f: Box<dyn FnOnce() + Send> = if runs_now {
+        f();
+        Box::new(|| {})
+    } else {
+        f
+    };
     // --fixed-step natively: the audio threads run cooperatively (`coop`); the real thread returns at once, so its
     // handle behaves as one of a thread that ended
     #[cfg(not(target_arch = "wasm32"))]
-    let f: Box<dyn FnOnce() + Send> = if crate::det::on() && entry != sa_stream::cdstream::THREAD_ENTRY {
+    let f: Box<dyn FnOnce() + Send> = if crate::det::on() && audio_loop {
         coop::audio_thread_created_suspended(entry, param);
         Box::new(|| {})
     } else {
@@ -877,14 +958,18 @@ pub(crate) fn create_thread(_sec: u32, _stack: u32, entry: u32, param: u32, _fla
     };
     let (h, tid) = kernel().create_thread(f);
     #[cfg(not(target_arch = "wasm32"))]
-    if crate::det::on() && entry != sa_stream::cdstream::THREAD_ENTRY {
+    if crate::det::on() && audio_loop {
         coop::audio_thread_handle(h);
     }
     #[cfg(target_arch = "wasm32")]
     if entry == sa_stream::cdstream::THREAD_ENTRY {
         coop::STREAM_THREAD.store(h, std::sync::atomic::Ordering::Relaxed);
-    } else {
+    } else if audio_loop {
         coop::audio_thread_created(h, entry, param);
+    }
+    // a thread created running starts now (the kernel table creates every thread suspended)
+    if flags & CREATE_SUSPENDED == 0 && !runs_now {
+        resume_thread(GPtr::from_addr(h as usize));
     }
     if !id.is_null() {
         id.write(tid);

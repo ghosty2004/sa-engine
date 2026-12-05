@@ -136,6 +136,7 @@ pub fn boot_with(
         queue: MessageQueue::new(bind::HWND),
         input: InputState::default(),
         last_error: 0,
+        searches: Default::default(),
         undelivered: Default::default(),
         calls: Default::default(),
     });
@@ -574,6 +575,7 @@ fn key_named(name: &str) -> Option<Key> {
         "down" => Key::Down,
         "left" => Key::Left,
         "right" => Key::Right,
+        "insert" => Key::Insert,
         n if n.len() == 1 && n.as_bytes()[0].is_ascii_lowercase() => letter_key(n.as_bytes()[0]),
         n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => Key::Digit(n.as_bytes()[0] - b'0'),
         n if n.len() == 4 && n.starts_with("num") && n.as_bytes()[3].is_ascii_digit() => {

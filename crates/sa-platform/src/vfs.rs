@@ -231,6 +231,69 @@ impl Vfs {
         let (fs, p) = self.resolve(path)?;
         fs.open(&p)
     }
+
+    /// `FindFirstFileA(pattern)`'s matches: the entries of the pattern's directory whose names match its last
+    /// component (`*` and `?`, case-insensitive; `*.*` matches every name), `.` and `..` first below a drive root.
+    /// `None` when the directory does not exist or nothing matches (`ERROR_FILE_NOT_FOUND`).
+    pub fn find(&self, pattern: &str) -> Option<Vec<FindEntry>> {
+        let (dir, mask) = match pattern.rfind(['\\', '/']) {
+            Some(i) => (&pattern[..i], &pattern[i + 1..]),
+            None => ("", pattern),
+        };
+        let mask = if mask == "*.*" { "*" } else { mask };
+        let abs = absolute(&self.cwd, dir);
+        if !self.is_dir_abs(&abs) {
+            return None;
+        }
+        let mut found = Vec::new();
+        if abs.len() > 1 {
+            found.extend([".", ".."].map(|n| FindEntry { name: n.to_owned(), dir: true, size: 0 }));
+        }
+        if let Some((fs, p)) = self.locate(&abs) {
+            // NTFS's order: names compared upper-cased
+            let mut names = fs.list_dir(&p).unwrap_or_default();
+            names.sort_by_cached_key(|n| n.to_uppercase());
+            for name in names {
+                let child = if p.is_empty() { name.clone() } else { format!("{p}/{name}") };
+                let dir = fs.is_dir(&child);
+                let size = if dir { 0 } else { fs.open(&child).map_or(0, |f| f.len()) };
+                found.push(FindEntry { name, dir, size });
+            }
+        }
+        found.retain(|e| wildcard_match(mask, &e.name));
+        if found.is_empty() { None } else { Some(found) }
+    }
+}
+
+/// A directory entry [`Vfs::find`] reports (`WIN32_FIND_DATAA`'s name, attributes and size).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FindEntry {
+    pub name: String,
+    pub dir: bool,
+    pub size: u64,
+}
+
+/// Whether `name` matches the Windows mask `mask` (`*` any run, `?` one character; ASCII case-insensitive).
+fn wildcard_match(mask: &str, name: &str) -> bool {
+    let (m, n) = (mask.as_bytes(), name.as_bytes());
+    let (mut i, mut j) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while j < n.len() {
+        if i < m.len() && (m[i] == b'?' || m[i].eq_ignore_ascii_case(&n[j])) {
+            i += 1;
+            j += 1;
+        } else if i < m.len() && m[i] == b'*' {
+            star = Some((i, j));
+            i += 1;
+        } else if let Some((si, sj)) = star {
+            i = si + 1;
+            j = sj + 1;
+            star = Some((si, sj + 1));
+        } else {
+            return false;
+        }
+    }
+    m[i..].iter().all(|&c| c == b'*')
 }
 
 // --------------------------------------------------------------------------- open files ---
@@ -673,6 +736,32 @@ mod tests {
             t.fopen(&v, "data\\gta.dat", "wb").is_none(),
             "the game folder is read-only"
         );
+    }
+
+    #[test]
+    fn find_lists_matching_entries() {
+        let v = vfs();
+        let tracks = format!("{DOCUMENTS}\\User Tracks");
+        v.mkdir(&tracks).unwrap();
+        v.mkdir(&format!("{tracks}\\Album")).unwrap();
+        v.write(&format!("{tracks}\\Song.WAV"), &[0; 44]).unwrap();
+        v.write(&format!("{tracks}\\notes"), b"x").unwrap();
+        let names = |p: &str| v.find(p).map(|e| e.iter().map(|e| (e.name.clone(), e.dir, e.size)).collect::<Vec<_>>());
+        assert_eq!(
+            names(&format!("{tracks}\\\\*.*")).unwrap(),
+            [
+                (".".into(), true, 0),
+                ("..".into(), true, 0),
+                ("album".into(), true, 0),
+                ("notes".into(), false, 1),
+                ("song.wav".into(), false, 44)
+            ]
+        );
+        assert_eq!(names(&format!("{tracks}\\*.WAV")).unwrap(), [("song.wav".into(), false, 44)]);
+        assert_eq!(names(&format!("{tracks}\\S?ng.*")).unwrap(), [("song.wav".into(), false, 44)]);
+        assert!(names(&format!("{tracks}\\*.mp3")).is_none());
+        assert!(names(&format!("{DOCUMENTS}\\none\\*.*")).is_none());
+        assert!(wildcard_match("*a*b", "xxaYYb") && !wildcard_match("*a*b", "xxaYYbc"));
     }
 
     #[test]

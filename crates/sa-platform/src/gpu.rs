@@ -618,6 +618,9 @@ pub trait D3d9Device {
     fn present(&mut self) -> D3dResult<()>;
     /// Reads the back buffer (or a render-target texture) as RGBA8 rows (screen grabs, tests).
     fn read_render_target(&mut self, tex: Option<TextureId>) -> D3dResult<(u32, u32, Vec<u8>)>;
+    /// Reads the front buffer, the frame the last `Present` showed, as RGBA8 rows (`GetFrontBufferData`); the
+    /// back buffer may already hold the next frame's drawing. Black before the first `Present`.
+    fn read_front_buffer(&mut self) -> D3dResult<(u32, u32, Vec<u8>)>;
     /// `StretchRect` between render targets (`None` = the back buffer, else a render-target
     /// texture): the rectangle (x, y, w, h; `None` = the whole target) of `src` scaled into the
     /// one of `dst`, bilinear when `linear`, else nearest. Also `GetRenderTargetData`'s and the RW

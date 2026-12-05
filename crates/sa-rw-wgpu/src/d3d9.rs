@@ -962,6 +962,9 @@ pub struct WgpuDevice {
     /// Writes alpha 1 into a rectangle of a colour target (the blit shader on the white texture, alpha
     /// writes only): `StretchRect` into a target without alpha.
     alpha_one_pipeline: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
+    /// The front buffer: a copy of the back buffer as each `Present` shows it (`GetFrontBufferData`); created at the
+    /// first `Present`. Not kept on wasm32, which cannot read it back.
+    front: Option<wgpu::Texture>,
     /// The 2D overlay's pipeline and images ([`WgpuDevice::draw_overlay`], feature `overlay`).
     #[cfg(feature = "overlay")]
     overlay: Option<overlay::Overlay>,
@@ -1202,6 +1205,7 @@ impl WgpuDevice {
             back_view,
             back_opaque: false,
             alpha_one_pipeline: None,
+            front: None,
             #[cfg(feature = "overlay")]
             overlay: None,
             target,
@@ -3284,8 +3288,25 @@ impl D3d9Device for WgpuDevice {
     }
 
     fn present(&mut self) -> D3dResult<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.keep_front_buffer();
         self.flush();
         Ok(())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn read_front_buffer(&mut self) -> D3dResult<(u32, u32, Vec<u8>)> {
+        Err(D3dError::NotAvailable("front-buffer read-back needs a blocking map (not on wasm32)".into()))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read_front_buffer(&mut self) -> D3dResult<(u32, u32, Vec<u8>)> {
+        self.flush();
+        let (w, h) = self.size;
+        match self.front.clone() {
+            Some(t) if (t.width(), t.height()) == (w, h) => self.read_texture(&t, w, h),
+            _ => Ok((w, h, [0, 0, 0, 255].repeat((w * h) as usize))),
+        }
     }
 
     /// Equal-size rectangles of two different targets: a GPU copy. Scaled (or same-target) copies
@@ -3402,6 +3423,34 @@ impl D3d9Device for WgpuDevice {
                 (t.texture.clone(), (t.desc.width, t.desc.height))
             }
         };
+        self.read_texture(&texture, w, h)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl WgpuDevice {
+    /// The back buffer copied into the front buffer (created or resized to the back buffer), recorded after the
+    /// pending draws.
+    fn keep_front_buffer(&mut self) {
+        self.end_pass();
+        let (w, h) = self.size;
+        let front = match &self.front {
+            Some(t) if (t.width(), t.height()) == (w, h) => t.clone(),
+            _ => {
+                let t = color_texture(&self.device, w, h, "d3d9 front buffer");
+                self.front = Some(t.clone());
+                t
+            }
+        };
+        Self::encoder(&self.device, &mut self.enc).copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo { texture: &self.back, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo { texture: &front, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+    }
+
+    /// The `w` x `h` colour texture `texture` read back as RGBA8 rows (blocking: submits and waits for the copy).
+    fn read_texture(&self, texture: &wgpu::Texture, w: u32, h: u32) -> D3dResult<(u32, u32, Vec<u8>)> {
         let bpr = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("d3d9 readback"),
@@ -3411,7 +3460,7 @@ impl D3d9Device for WgpuDevice {
         });
         let mut enc = self.device.create_command_encoder(&Default::default());
         enc.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo { texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             wgpu::TexelCopyBufferInfo {
                 buffer: &buf,
                 layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) },
@@ -3549,6 +3598,20 @@ mod tests {
         assert_eq!(px(&img, 39, 29), [0x33, 0x66, 0x99, 0xFF]);
         assert_eq!(px(&img, 2, 2), [0xFF, 0, 0, 0xFF]);
         assert_eq!(px(&img, 8, 2), [0x33, 0x66, 0x99, 0xFF]);
+    }
+
+    #[test]
+    fn front_buffer_holds_the_presented_frame() {
+        let Some(mut d) = dev(40, 30) else { return };
+        let black = d.read_front_buffer().unwrap();
+        assert_eq!((black.0, black.1, px(&black, 5, 5)), (40, 30, [0, 0, 0, 0xFF]));
+        begin(&mut d, 0xFFFF_0000);
+        finish(&mut d);
+        // the next frame's drawing reaches the back buffer only
+        begin(&mut d, 0xFF00_00FF);
+        let front = d.read_front_buffer().unwrap();
+        assert_eq!((front.0, front.1, px(&front, 39, 29)), (40, 30, [0xFF, 0, 0, 0xFF]));
+        assert_eq!(px(&d.read_render_target(None).unwrap(), 39, 29), [0, 0, 0xFF, 0xFF]);
     }
 
     #[test]

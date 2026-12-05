@@ -38,6 +38,9 @@ pub const REGISTRY_DISPATCH: &str = if cfg!(target_arch = "wasm32") {
     "; NOT dispatched on this target (build for i686-unknown-linux-gnu)"
 };
 
+/// Whether the game's threads can be host threads (natively; the browser build runs them cooperatively).
+pub const HOST_THREADS: bool = !cfg!(target_arch = "wasm32");
+
 /// Whether the main loop stops after the same failure three times in a row (natively; in the browser one unported
 /// path should not end the session: the page keeps the last frame and shows the blocked function).
 pub const STOP_ON_REPEATED_FAILURE: bool = !cfg!(target_arch = "wasm32");
