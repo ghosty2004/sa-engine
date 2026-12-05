@@ -812,35 +812,19 @@ fn teleport_player(n: u32) {
 }
 
 /// `SA_GAME_POKE=ITER:ADDR:VALUE[:SIZE][;...]` (exploration only, scenario set-up): at main-loop iteration ITER,
-/// before the frame, VALUE is written to the game address ADDR (hex with `0x`, or `[0xP]+0xOFF`: the dword at P plus
-/// OFF, skipped while that pointer is null). VALUE is hex with `0x`, an `f32` when
-/// it contains a `.`, else a signed decimal; SIZE is 1, 2 or 4 bytes (default 4). Each write is printed.
+/// before the frame, VALUE is written to the game address ADDR. ADDR and VALUE are sums (`+`) of terms: hex with
+/// `0x`, an `f32` when it contains a `.`, a signed decimal, or `[EXPR]`, the dword at EXPR (nested, e.g.
+/// `[[0xB7CD98]+0x14]+0x30`); the write is skipped while a dereferenced pointer is null. SIZE is 1, 2 or 4 bytes
+/// (default 4). Each write is printed.
 fn poke_memory(n: u32) {
     use sa_core::mem::GPtr;
     let Ok(v) = crate::env::var("SA_GAME_POKE") else { return };
-    let num = |s: &str| -> Option<u32> {
-        let s = s.trim();
-        if let Some(h) = s.strip_prefix("0x") {
-            u32::from_str_radix(h, 16).ok()
-        } else if s.contains('.') {
-            s.parse::<f32>().ok().map(f32::to_bits)
-        } else {
-            s.parse::<i32>().ok().map(|i| i as u32)
-        }
-    };
     for e in v.split(';') {
         let f: Vec<&str> = e.split(':').collect();
         let (Some(it), Some(addr), Some(val)) = (
             f.first().and_then(|s| s.trim().parse::<u32>().ok()),
-            f.get(1).and_then(|s| match s.trim().strip_prefix('[').and_then(|r| r.split_once(']')) {
-                Some((p, off)) => {
-                    let base = GPtr::<u32>::from_addr(num(p)? as usize).read();
-                    let off = off.trim().strip_prefix('+').map_or(Some(0), num)?;
-                    Some(if base < 0x1000 { 0 } else { base.wrapping_add(off) })
-                }
-                None => num(s),
-            }),
-            f.get(2).and_then(|s| num(s)),
+            f.get(1).and_then(|s| poke_expr(s)),
+            f.get(2).and_then(|s| poke_expr(s)),
         ) else {
             continue;
         };
@@ -853,6 +837,46 @@ fn poke_memory(n: u32) {
             _ => GPtr::<u32>::from_addr(addr as usize).write(val),
         }
         println!("poke {n}: [{addr:#x}] = {val:#x}");
+    }
+}
+
+/// One `SA_GAME_POKE` address or value (see [`poke_memory`]); `None` when it does not parse or dereferences a
+/// null pointer.
+fn poke_expr(s: &str) -> Option<u32> {
+    let s = s.trim();
+    let mut depth = 0;
+    let mut start = 0;
+    let mut sum = 0u32;
+    for (i, c) in s.char_indices().chain(std::iter::once((s.len(), '+'))) {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            '+' if depth == 0 => {
+                sum = sum.wrapping_add(poke_term(&s[start..i])?);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    Some(sum)
+}
+
+fn poke_term(t: &str) -> Option<u32> {
+    let t = t.trim();
+    if let Some(inner) = t.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+        let p = poke_expr(inner)?;
+        if p < 0x1000 {
+            return None;
+        }
+        let v = sa_core::mem::GPtr::<u32>::from_addr(p as usize).read();
+        return (v != 0).then_some(v);
+    }
+    if let Some(h) = t.strip_prefix("0x") {
+        u32::from_str_radix(h, 16).ok()
+    } else if t.contains('.') {
+        t.parse::<f32>().ok().map(f32::to_bits)
+    } else {
+        t.parse::<i32>().ok().map(|i| i as u32)
     }
 }
 

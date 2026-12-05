@@ -2,7 +2,7 @@
 # FRONTIER-1 scenarios: native sa-game runs (deterministic, --fixed-step 40, offscreen) that reach the blockers the
 # user hit. Each must end with an empty blocker list in OUT/report.md and no crash.
 #
-#   tools/e2e/scenarios/frontier.sh pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|streammem OUTDIR [FRAMES]
+#   tools/e2e/scenarios/frontier.sh pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem OUTDIR [FRAMES]
 #
 # pausemenu (400)  Esc, down x3, Enter (pause-menu item 4: Stats), down, Enter, Enter: the Stats pages draw
 #                  (was a SIGSEGV at iteration ~171: CStats::GetStatValue's X87 result dispatched as cdecl)
@@ -114,6 +114,14 @@
 #                  CWeapon::FireFromCar / FireInstantHitFromCar, DoDriveByAutoAiming 0x73D720)
 # escalator (800)  CJ taken to the Verona Mall escalators (1130, -1460) and walked onto one: CEscalator::Update 0x717D30
 #                  creates the step objects when the camera comes near and moves them every frame
+# bump     (600)   the MatFX bump-map render 0x814460 / 0x8149E0. The game's only bump materials (the Las Venturas tiki
+#                  torch tikitorch01_lvs, BUMPENVMAP, and the kitchen fridge kit_cab_frdg, BUMPMAP) come with night
+#                  colours, so CCustomBuildingRenderer::AtomicSetup gives them a building pipeline and MatFX never
+#                  draws them. The run points both building pipeline globals (0xC02C1C DN, 0xC02C68 plain) at the
+#                  MatFX atomic pipeline (0xC9AB8C) before the world loads, then puts CJ west of the torches at
+#                  (2441.8, 1483.4) facing east. The torch's material has no bump texture and its texture no alpha
+#                  (0x814460 would fall back to the default render), so the texture's raster gets the alpha flag
+#                  once the model is loaded (bump-counts.gdb counts the calls)
 # (no camera scenario: the camera weapon comes from a mission or a pickup; poking it into the special slot crashes in
 #  FxSystem_c::Kill on the weapon switch, an inconsistent set-up, so TakePhotograph is not reached natively)
 # WRAP="gdb -q -batch -x tools/e2e/scenarios/frontier2-counts.gdb --args" counts the FRONTIER-2 ports' calls
@@ -334,6 +342,14 @@ interior)
     p=; for i in 50 60 100 140 180; do p="$p${p:+;}$i:[0xB7CD98]+0x2F:15:1;$i:0xB72914:15"; done
     export SA_GAME_POKE="$p" SA_GAME_KEYS="w:400:470,a:500:540,w:560:640,d:700:760,w:800:900"
     run "${3:-1200}" --start-in-world ;;
+bump)
+    export SA_GAME_SCRIPT_SKIP=1 SA_GAME_TELEPORT="${SA_GAME_TELEPORT:-60:2434.0:1483.4:12.0:4.7124;120:2434.0:1483.4:12.0:4.7124}"
+    p=; for i in $(seq 1 59); do p="$p${p:+;}$i:0xC02C1C:[0xC9AB8C];$i:0xC02C68:[0xC9AB8C]"; done
+    # the torch's material texture (metalic_64) gets the D3D9 raster alpha flag, so it is its own bump map
+    alpha='[[[[[[[[0xA9E6DC]+0x1C]+0x18]+0x20]]]]]+[0xB4E9E0]+8'
+    for i in $(seq 150 10 "${3:-600}"); do p="$p;$i:$alpha:1:1"; done
+    export SA_GAME_POKE="$p"
+    run "${3:-600}" --start-in-world ;;
 streammem)
     export SA_GAME_TELEPORT="60:2505.0:-1666.4:13.4"
     export SA_GAME_KEYS="f:100:103,w:330:700,a:500:540,w:760:1150,d:900:940"
@@ -341,6 +357,6 @@ streammem)
     export SA_GAME_POKE="$p"
     run "${3:-1200}" --start-in-world ;;
 *)
-    echo "usage: $0 pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|streammem OUTDIR [FRAMES]" >&2
+    echo "usage: $0 pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem OUTDIR [FRAMES]" >&2
     exit 2 ;;
 esac
