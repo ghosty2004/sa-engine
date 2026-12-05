@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The phase B porting frontier: unported functions that already-ported code can reach.
 
-Usage: python3 -I tools/verify/frontier.py [--all] [--csv FILE] [--limit N] [--direct|--virtual|--imports|--partial]
-                                           [--no-branches] [--stays-original]
+Usage: python3 -I tools/verify/frontier.py [--all] [--csv FILE] [--limit N]
+                                           [--direct|--virtual|--data|--imports|--partial]
+                                           [--no-branches] [--stays-original] [--check [ALLOW]] [--write-allow ALLOW]
 
-Four lists (a native run "blocks" on any of them when it reaches it):
+Five lists (a native run "blocks" on any of them when it reaches it):
 
   direct   every address an `orig!` declaration in crates/ calls with `=> unported` in a literal address
            form (`= CONV 0xADDR`, `= reg("...") 0xADDR`, and `= CONV table CELL OFF`, whose slot is read
@@ -12,6 +13,16 @@ Four lists (a native run "blocks" on any of them when it reaches it):
   virtual  every slot target of a catalogued vtable (catalog/data-tables.csv rows whose kind starts with
            `vtable`; slots read from re/gta/1.0-US/gta_sa.exe) whose catalogue state (catalog/state.csv)
            is unknown/specified and that nothing registers.
+  data     every catalogued function whose address the game keeps as data and that nothing registers, whatever
+           its catalogue state: an aligned dword of .rdata / .data / _TEXT_HA / _rwdseg (vtables the virtual list
+           does not cover, function-pointer tables, RenderWare plugin / pipeline / node structs, CRT initialiser
+           lists, the script command ranges, the cheat table) or the operand of a catalogued body (CAT-7's `fnref`
+           edges: `push offset fn` for RW plugin, stream, anim-callback and atexit registrations, `mov [mem],
+           offset fn` for callback structs and pipeline nodes). Native code calls such a pointer through the
+           registry (`dyn`, `vslot`, `table`, the CRT's iterators), so an unregistered one blocks there.
+           Address = the function; uses = the references; via = where they are (table kind or `code`, and the
+           slot or referencing function). Unwind funclets (CAT-7 `eh-unwind`) are not listed: phase B raises
+           no C++ exceptions.
   import   (FRONTIER-2 (a)) every Win32 import an `orig!` declaration calls `=> unported` through its IAT
            cell (`= CONV cell CELL`, or `= CONV site SITE` naming a `call dword ptr [CELL]`), named
            `DLL!function` from the exe's import directory, that the phase B platform layer does not implement
@@ -37,10 +48,16 @@ Addresses that another branch or agent worktree already registers (tools/gen/inf
 every worktree-agent-* branch, uncommitted agent worktrees) are marked with that branch and left out
 of the to-port list; `--all` lists them too. Never hand-port those: integrate the branch's port.
 
-Columns: kind (direct/virtual/table/import/partial), address, name, subsystem, state, callers (distinct callers in
-catalog/callgraph.csv), uses (orig! declarations naming it, direct only), elsewhere. Sorted by
+Columns: kind (direct/virtual/table/data/import/partial), address, name, subsystem, state, callers (distinct callers in
+catalog/callgraph.csv), uses (orig! declarations naming it, direct only), via (data only), elsewhere. Sorted by
 callers, then uses, then address.
+
+`--check [ALLOW]` exits 1 when the to-port list (of the selected kind) is not empty, or with ALLOW (one address per
+line, `#` comments; tools/verify/frontier-data-allow.txt for the data list) when it differs from the file: a row
+missing from the file is a new gap, a line no longer listed is a port the file must drop, so the file only shrinks.
+`--write-allow ALLOW` rewrites the file from the current list.
 """
+import bisect
 import csv
 import os
 import re
@@ -204,6 +221,37 @@ def import_rows(img):
     return out
 
 
+DATA_SECTIONS = (0x858000, 0xCB0000)  # .rdata, .data, _TEXT_HA, _rwdseg
+
+
+def data_refs(img):
+    """{function: {(kind, where)}} for every catalogued function whose address the game keeps as data.
+
+    `kind` is the catalog/data-tables.csv kind of the table holding the slot (`vtable`, `fnptr-table`,
+    `rw-node-def`, `struct-array`, `crt-init`, `script-range-fns`, `rw-device`, ...; `slot` for a dword
+    outside every table) and `where` its address, or `code` and the catalogued function whose body takes the
+    address as an operand (catalog/callgraph.csv `fnref` edges, decoded by CAT-7: `push offset fn` for RW
+    plugin / stream / atexit callbacks, `mov [mem], offset fn` for callback structs and pipeline nodes)."""
+    tables = sorted((h(r['start']), h(r['end']), r['kind'].split(':')[0])
+                    for r in csv.DictReader(open(os.path.join(ROOT, 'catalog/data-tables.csv'))))
+    starts = [t[0] for t in tables]
+    out = {}
+    for start, size, raw, rsize in img.secs:
+        if not DATA_SECTIONS[0] <= start < DATA_SECTIONS[1]:
+            continue
+        for o in range(0, rsize - 3, 4):
+            v = struct.unpack_from('<I', img.data, raw + o)[0]
+            if GAME_TEXT[0] <= v < GAME_TEXT[1]:
+                va = start + o
+                i = bisect.bisect_right(starts, va) - 1
+                kind = tables[i][2] if i >= 0 and tables[i][0] <= va < tables[i][1] + 4 else 'slot'
+                out.setdefault(v, set()).add((kind, va))
+    for r in csv.DictReader(open(os.path.join(ROOT, 'catalog/callgraph.csv'))):
+        if r['kind'] == 'fnref' and r['callee'].startswith('0x'):
+            out.setdefault(h(r['callee']), set()).add(('code', h(r['caller'])))
+    return out
+
+
 HOOK_FALLBACK = re.compile(r'#\[(?:\w+::)*hook\(((?:[^()"]|"[^"]*"|\([^()]*\))*)\)\]\s*(?:#\[[^\]]*\]\s*)*pub\s+fn\s+(\w+)',
                            re.S)
 
@@ -230,11 +278,16 @@ def partial_rows():
     return sorted(out)
 
 
+ALLOW_HEADER = """# Functions the game reaches only through data that are not ported yet (tools/verify/frontier.py --data
+# --check). The list only shrinks: port a function or record it in catalog/stays-original.csv, then drop its line.
+"""
+
+
 def main():
     args = sys.argv[1:]
     show_all = '--all' in args
     only = ('direct' if '--direct' in args else 'virtual' if '--virtual' in args else 'import' if '--imports' in args
-            else 'partial' if '--partial' in args else None)
+            else 'partial' if '--partial' in args else 'data' if '--data' in args else None)
     limit = int(args[args.index('--limit') + 1]) if '--limit' in args else None
     out_csv = args[args.index('--csv') + 1] if '--csv' in args else None
 
@@ -272,6 +325,13 @@ def main():
                 if not a or not st or st['state'] not in ('unknown', 'specified'):
                     continue
                 add(a, 'virtual')
+    via = {}
+    if only in (None, 'data'):
+        for a, refs in sorted(data_refs(img).items()):
+            if a in proc and a not in rows:
+                add(a, 'data')
+                if rows.get(a) == 'data':
+                    via[a] = sorted(refs)
 
     if '--no-branches' in args:
         where = {}
@@ -286,50 +346,85 @@ def main():
         name = (st.get('name') or pr.get('name') or pr.get('gr_name') or pr.get('ghidra_name')
                 or ('?not-in-catalogue' if a not in proc else ''))
         why = stays_original.reason(a, name, keep)
+        refs = via.get(a, ())
+        row = dict(kind=kind, address='0x%X' % a, name=name, subsystem=st.get('subsystem', ''),
+                   state=st.get('state', ''), callers=len(callers.get(a, ())), uses=uses.get(a, len(refs)),
+                   via=' '.join('%s@0x%X' % r for r in refs[:4]) + (' +%d' % (len(refs) - 4) if len(refs) > 4 else ''))
         if why:
-            original.append(dict(kind=kind, address='0x%X' % a, name=name, subsystem=st.get('subsystem', ''),
-                                 state=st.get('state', ''), callers=len(callers.get(a, ())), uses=uses.get(a, 0),
-                                 elsewhere=why))
+            original.append(dict(row, elsewhere=why))
             continue
-        table.append(dict(kind=kind, address='0x%X' % a, name=name, subsystem=st.get('subsystem', ''),
-                          state=st.get('state', ''), callers=len(callers.get(a, ())), uses=uses.get(a, 0),
-                          elsewhere=where.get(a, '')))
+        table.append(dict(row, elsewhere=where.get(a, '')))
     table.sort(key=lambda r: (-r['callers'], -r['uses'], h(r['address'])))
 
     if only in (None, 'import'):
         for cell, name, n in import_rows(img):
             table.append(dict(kind='import', address='0x%X' % cell, name=name, subsystem='PLATFORM', state='',
-                              callers=0, uses=n, elsewhere=''))
+                              callers=0, uses=n, via='', elsewhere=''))
     if only in (None, 'partial'):
         for a, name, n, rel in partial_rows():
             st = state.get(a, {})
             table.append(dict(kind='partial', address='0x%X' % a, name=name, subsystem=st.get('subsystem', ''),
-                              state=st.get('state', ''), callers=len(callers.get(a, ())), uses=n, elsewhere=''))
+                              state=st.get('state', ''), callers=len(callers.get(a, ())), uses=n, via='',
+                              elsewhere=''))
     todo = [r for r in table if not r['elsewhere']]
     shown = table if show_all else todo
     if '--stays-original' in args:
         shown = sorted(original, key=lambda r: h(r['address']))
     counts = {}
     for r in table:
-        k = (r['kind'] if r['kind'] in ('virtual', 'import', 'partial') else 'direct') + (
+        k = (r['kind'] if r['kind'] in ('virtual', 'import', 'partial', 'data') else 'direct') + (
             '-elsewhere' if r['elsewhere'] else '')
         counts[k] = counts.get(k, 0) + 1
-    print('# frontier: direct %d (+%d registered on other branches), virtual %d (+%d), imports %d, partial %d; '
-          'to port %d; stays original %d (catalog/stays-original.csv, not listed)' % (
+    by_table = {}
+    for r in todo:
+        for k in {v.split('@')[0] for v in r['via'].split() if '@' in v}:
+            by_table[k] = by_table.get(k, 0) + 1
+    print('# frontier: direct %d (+%d registered on other branches), virtual %d (+%d), data %d (+%d), imports %d, '
+          'partial %d; to port %d; stays original %d (catalog/stays-original.csv, not listed)' % (
               counts.get('direct', 0), counts.get('direct-elsewhere', 0), counts.get('virtual', 0),
-              counts.get('virtual-elsewhere', 0), counts.get('import', 0), counts.get('partial', 0), len(todo),
-              len(original)))
-    cols = ['kind', 'address', 'name', 'subsystem', 'state', 'callers', 'uses', 'elsewhere']
+              counts.get('virtual-elsewhere', 0), counts.get('data', 0), counts.get('data-elsewhere', 0),
+              counts.get('import', 0), counts.get('partial', 0), len(todo), len(original)))
+    if by_table:
+        print('# data references of the to-port rows: ' + ', '.join('%s %d' % kv for kv in sorted(by_table.items())))
+    cols = ['kind', 'address', 'name', 'subsystem', 'state', 'callers', 'uses', 'via', 'elsewhere']
     if out_csv:
         with open(out_csv, 'w', newline='') as f:
             w = csv.DictWriter(f, fieldnames=cols)
             w.writeheader()
             w.writerows(shown)
     for r in shown[:limit]:
-        print('%-7s %-9s %4d %3d  %-12s %-10s %s%s' % (
+        print('%-7s %-9s %4d %3d  %-12s %-10s %s%s%s' % (
             r['kind'], r['address'], r['callers'], r['uses'], r['subsystem'], r['state'], r['name'],
+            '  (' + r['via'] + ')' if r['via'] else '',
             ('  [' + ('stays original: ' if '--stays-original' in args else 'on ') + r['elsewhere'] + ']')
             if r['elsewhere'] else ''))
+    if '--write-allow' in args:
+        path = args[args.index('--write-allow') + 1]
+        with open(path, 'w') as f:
+            f.write(ALLOW_HEADER)
+            for r in sorted(todo, key=lambda r: h(r['address'])):
+                f.write('%s  # %s\n' % (r['address'], r['name']))
+    if '--check' in args:
+        i = args.index('--check')
+        allow_path = args[i + 1] if i + 1 < len(args) and not args[i + 1].startswith('--') else None
+        if allow_path is None:
+            sys.exit(1 if todo else 0)
+        allowed = set()
+        for line in open(allow_path):
+            line = line.split('#')[0].strip()
+            if line:
+                allowed.add(h(line))
+        listed = {h(r['address']) for r in todo}
+        new = sorted(listed - allowed)
+        gone = sorted(allowed - listed)
+        for a in new:
+            print('FAIL 0x%X is reached only through data and is not ported (port it, or list it in '
+                  'catalog/stays-original.csv with its reason)' % a)
+        for a in gone:
+            print('FAIL 0x%X is no longer on the list: drop it from %s' % (a, os.path.relpath(allow_path, ROOT)))
+        print('frontier check: %d listed, %d allowed, %d new, %d to drop' % (len(listed), len(allowed), len(new),
+                                                                              len(gone)))
+        sys.exit(1 if new or gone else 0)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,80 @@
+# Functions the game reaches only through data that are not ported yet (tools/verify/frontier.py --data
+# --check). The list only shrinks: port a function or record it in catalog/stays-original.csv, then drop its line.
+0x439B20  # CCheat::MayhemCheat
+0x453E40  # (missed by ghidra: data-fnptr-table-unreferenced)
+0x453F40  # FUN_00453f40
+0x496080  # CTaskComplexSeekEntityRadiusAngleOffset::CreateNextSubTask
+0x496600  # CTaskComplexSeekEntityRadiusAngleOffset::CreateFirstSubTask
+0x496760  # CTaskComplexSeekEntityRadiusAngleOffset::ControlSubTask
+0x4E7B80  # (missed by ghidra: data-code-immediate)
+0x4F4130  # FUN_004f4130
+0x4F4230  # FUN_004f4230
+0x4F42A0  # (missed by ghidra: data-struct-array)
+0x5617A0  # FUN_005617a0
+0x59CDE0  # BreakablePlugin::BreakableStreamWrite
+0x5D0280  # (missed by ghidra: data-code-immediate)
+0x5D02D0  # (missed by ghidra: data-code-immediate)
+0x5D63E0  # CCustomBuildingDNPipeline::CustomPipeReinstanceCB
+0x5D77A0  # CCustomBuildingPipeline::CustomPipeReinstanceCB
+0x5D8490  # CCustomCarEnvMapPipeline::CustomPipeInstanceCB
+0x5D8CD0  # CCustomCarEnvMapPipeline::pluginEnvMatStreamWriteCB
+0x5D8D60  # CCustomCarEnvMapPipeline::pluginSpecMatStreamWriteCB
+0x6A0064  # FUN_006a0064
+0x6C0390  # CBmx::LaunchBunnyHopCB
+0x7336F0  # CVisibilityPlugins::VehicleVisibilityCB
+0x734C60  # RwHelper::atomicConvertGeometryToTL
+0x734CE0  # RwHelper::atomicConvertGeometryToTS
+0x745E50  # DialogFunc
+0x749520  # _rpClumpDestructor
+0x7496A0  # _rpAtomicDestructor
+0x74BCC0  # FUN_0074bcc0
+0x74EEC0  # _rpSectorDefaultRenderCallBack
+0x74F590  # _rpWorldRenderSectorCB
+0x750EA0  # cb_BINMESHPLUGIN_RpWorldSector_StreamWrite
+0x750ED0  # cb_BINMESHPLUGIN_RpWorldSector_StreamRead
+0x750F00  # cb_BINMESHPLUGIN_RpWorldSector_StreamGetSize
+0x751390  # _rpWorldAddAtomicSetWorldCB
+0x751420  # _rpWorldAddCameraCB
+0x751500  # _rpWorldRemoveAtomicCB
+0x7515A0  # _rpWorldRemoveLightCB
+0x75E230  # _rpGeometrySortByMaterialCompare
+0x75E5E0  # _rxD3D9WorldSectorDefaultInstanceCallback
+0x761DA0  # cb_RIGHTTORENDER_RpWorld_StreamWrite
+0x761E40  # cb_RIGHTTORENDER_RpWorldSector_StreamWrite
+0x7C48D0  # cb_HANIMPLUGIN_RwFrame_StreamWrite
+0x7C5CA0  # RpHAnimKeyFrameInterpolate
+0x7C60C0  # RpHAnimKeyFrameBlend
+0x7C64C0  # RpHAnimKeyFrameStreamRead
+0x7C6540  # RpHAnimKeyFrameStreamWrite
+0x7C65C0  # RpHAnimKeyFrameMulRecip
+0x7C6720  # RpHAnimKeyFrameAdd
+0x7C6C30  # cb_SKINPLUGIN_RpGeometry_StreamWrite
+0x7C72A0  # cb_SKINPLUGIN_RpAtomic_StreamRead
+0x7CBB70  # cb_UVANIMPLUGIN_RpMaterial_StreamWrite
+0x7CBF20  # cb_UVANIMPLUGIN_RpMaterial_StreamGetSize
+0x7CC6A0  # RpUVAnimParamKeyFrameBlend
+0x7CC920  # RpUVAnimKeyFrameStreamWrite
+0x7CC9D0  # RpUVAnimKeyFrameStreamGetSize
+0x7CCB30  # RpUVAnimLinearKeyFrameMulRecip
+0x7CD410  # RtAnimAnimationStreamWrite
+0x7CD4D0  # RtAnimAnimationStreamGetSize
+0x7CFDE0  # _rtPNGReadData
+0x7ED670  # _rwV3dTransformPointsDefault
+0x7ED730  # _rwV3dTransformPointDefault
+0x7ED7D0  # _rwV3dTransformVectorsDefault
+0x7ED880  # _rwV3dTransformVectorDefault
+0x7EDE20  # cb_VECTORMODULE_RwEngine_Close
+0x7F3D00  # cb_TEXTUREMODULE_RwEngine_Close
+0x7F4080  # FUN_007f4080
+0x7F5140  # (missed by ghidra: data-code-immediate)
+0x804B70  # _rwTexDictionaryTextureWriteCB
+0x807D80  # cb_RESOURCESMODULE_RwEngine_Close
+0x8083F0  # (missed by ghidra: data-code-immediate)
+0x80D070  # _rwSSEV3dTransformPoints
+0x80D180  # _rwSSEV3dTransformVectors
+0x80D280  # _rwSSEV3dTransformPoint
+0x80D370  # _rwSSEV3dTransformVector
+0x80FFB0  # (missed by ghidra: data-code-immediate)
+0x810D20  # cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy
+0x8111F0  # cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamWrite
+0x811970  # cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamGetSize

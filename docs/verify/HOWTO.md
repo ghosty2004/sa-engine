@@ -90,6 +90,7 @@ Steps (each a PASS/FAIL line in `target/writer-gate/summary.txt`, logs next to i
 | dupes / cfg / layers | ADR-003: no cross-crate copies beyond `dupes-allow.txt` (`dupes.py --check`), platform cfgs only in backends beyond `cfg-baseline.txt` (`cfg_check.py`), crate dependencies in layer order (`crate_layers.py`) |
 | gen | `tools/gen/{patterns,ai_patterns,audio_patterns,image_rs}.py --check`: generated ports and the `sa-image` crate match the exe and the catalogue |
 | commits | `tools/verify/commit_lint.py`: commit messages since BASE follow Conventional Commits |
+| frontier | `frontier.py --data --no-branches --check tools/verify/frontier-data-allow.txt`: no function reached only through data (vtables, function-pointer tables, callback registrations) is unported beyond the allow file, which only shrinks (a port drops its line) |
 | clippy | `cargo clippy --workspace --all-targets -- -D warnings` (host build of everything) |
 | i686 / i686clip | release build of `sa-launcher` + `sa-hook` for i686-pc-windows-gnu (every naked entry) and clippy of sa-hook (all port crates) for that target |
 | wasm32 | `cargo build --target wasm32-unknown-unknown -p sa-ports` (every port crate) and the mod crates (`sa-mod-api`, `sa-mod`, `sa-mod-host`, the example mods, the resolution and samp mods) |

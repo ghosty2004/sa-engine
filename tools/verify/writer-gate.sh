@@ -21,6 +21,8 @@
 #            beyond tools/verify/rawoffsets-baseline.txt (tools/verify/rawoffsets.py; the baseline only shrinks)
 #   fields   catalog/fields.csv is what tools/catalog/fields.py compiles from gta-reversed's headers, and every
 #            record size / offset matches catalog/layouts.csv (needs clang and re/gta-reversed)
+#   frontier no function the game reaches only through data (tables, vtables, callback registrations) is unported
+#            beyond tools/verify/frontier-data-allow.txt, which only shrinks (frontier.py --data --check)
 #   gen      tools/gen/{patterns,ai_patterns,audio_patterns,image_rs,views_rs}.py --check (generated ports, the sa-image
 #            crate and the typed views match the exe + catalogue; image_rs without the exe checks only the call-site
 #            table's coverage)
@@ -105,6 +107,8 @@ res cfg "$([ $? = 0 ] && echo 1)" "$(head -1 "$OUT/cfg.log")$(grep -m1 '^FAIL' "
 # ADR-006 §3.3: the crates moving to typed views gain no raw offsets (rawoffsets-baseline.txt only shrinks)
 python3 -I "$HERE/rawoffsets.py" > "$OUT/rawoffsets.log" 2>&1
 res rawoffsets "$([ $? = 0 ] && echo 1)" "$(head -1 "$OUT/rawoffsets.log")$(grep -m1 '^FAIL' "$OUT/rawoffsets.log" | cut -c1-160 | sed 's/^/; /')"
+python3 -I "$HERE/frontier.py" --data --no-branches --check "$HERE/frontier-data-allow.txt" > "$OUT/frontier.log" 2>&1
+res frontier "$([ $? = 0 ] && echo 1)" "$(tail -1 "$OUT/frontier.log")$(grep -m1 '^FAIL' "$OUT/frontier.log" | cut -c1-160 | sed 's/^/; /')"
 # ADR-003 §3.5: the byte-pattern generators' output matches what they produce from the exe and the catalogue
 # (capstone from the project venv: this checkout's .venv, else the main checkout's)
 PYV="$ROOT/.venv/bin/python"; [ -x "$PYV" ] || PYV="${ROOT%%/.claude/worktrees/*}/.venv/bin/python"
