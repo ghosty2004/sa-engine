@@ -70,6 +70,14 @@ fn window_target(window: Arc<Window>) -> Result<d3d9::WindowTarget, String> {
         view_formats: vec![],
     };
     surface.configure(&device, &config);
+    eprintln!(
+        "sa-game: window surface {format:?}, present mode {:?} (AutoNoVsync) of {:?}, alpha {:?} of {:?}, adapter {}",
+        config.present_mode,
+        caps.present_modes,
+        config.alpha_mode,
+        caps.alpha_modes,
+        adapter.get_info().name
+    );
     Ok(d3d9::WindowTarget {
         surface,
         config,
@@ -82,7 +90,14 @@ fn window_target(window: Arc<Window>) -> Result<d3d9::WindowTarget, String> {
 /// is shown: the window resized to it, or full screen (the monitor's video mode of that size when it has one, else
 /// borderless over the monitor, the image scaled).
 fn report_display(window: &Arc<Window>) {
-    if let Some(m) = window.current_monitor().or_else(|| window.primary_monitor()) {
+    // Wayland has no primary monitor, and a new window is on none until the compositor shows it: then the first
+    // monitor (without one the display would be the fixed tables: "auto" in the resolution mod would take their
+    // 1920x1080 desktop, not the monitor's)
+    let monitor = window
+        .current_monitor()
+        .or_else(|| window.primary_monitor())
+        .or_else(|| window.available_monitors().next());
+    if let Some(m) = monitor {
         let size = m.size();
         let hz = |mhz: Option<u32>| mhz.map_or(60, |v| v.div_ceil(1000));
         let desktop = (size.width, size.height, hz(m.refresh_rate_millihertz()));
@@ -105,7 +120,11 @@ fn report_display(window: &Arc<Window>) {
                 None => Fullscreen::Borderless(None),
             }));
         } else {
-            w.set_fullscreen(None);
+            // leave full screen only when in it: an unset_fullscreen to a window that never was (Wayland) is not a
+            // no-op for every compositor
+            if w.fullscreen().is_some() {
+                w.set_fullscreen(None);
+            }
             let _ = w.request_inner_size(sa_platform::native::PhysicalSize::new(width, height));
         }
         // the surface at once (the window's resize event follows)

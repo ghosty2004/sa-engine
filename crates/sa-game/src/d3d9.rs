@@ -73,21 +73,41 @@ pub fn resize_window(w: u32, h: u32) {
     }
 }
 
+/// The window surface's failures already reported (one line per kind, with the frame count so far): a surface that
+/// fails on every frame shows nothing and would otherwise leave no trace.
+static SURFACE_FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static SURFACE_SHOWN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// Draws the presented back buffer into the window surface and presents it.
 fn present_to_window(d: &mut WgpuDevice) {
     let mut w = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
     let Some(t) = w.as_mut() else { return };
     let st = match t.surface.get_current_texture() {
-        wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-        _ => {
+        wgpu::CurrentSurfaceTexture::Success(f) => f,
+        wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
+            report_surface("Suboptimal", t.config.width, t.config.height);
+            f
+        }
+        other => {
             // outdated / lost: reconfigured, this frame is not shown
+            report_surface(&format!("{other:?}"), t.config.width, t.config.height);
             t.surface.configure(&t.device, &t.config);
             return;
         }
     };
+    SURFACE_SHOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let view = st.texture.create_view(&Default::default());
     d.blit_to(&view, t.config.format);
     st.present();
+}
+
+fn report_surface(kind: &str, w: u32, h: u32) {
+    let mut seen = SURFACE_FAILURES.lock().unwrap_or_else(|e| e.into_inner());
+    if !seen.iter().any(|k| k == kind) {
+        seen.push(kind.to_owned());
+        let shown = SURFACE_SHOWN.load(std::sync::atomic::Ordering::Relaxed);
+        eprintln!("sa-game: window surface {w}x{h}: {kind} (first time; {shown} frames shown so far)");
+    }
 }
 
 /// Wall-clock times of the in-game `Present` calls (`Game::Idle` frames), for the frame-pacing report.
