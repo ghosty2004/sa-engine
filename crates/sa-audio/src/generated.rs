@@ -18,8 +18,6 @@ use sa_math::x87::X87;
 
 #[path = "generated_dtors.rs"]
 pub mod generated_dtors;
-#[path = "generated_leaves.rs"]
-pub mod generated_leaves;
 
 // The shared field / global / x87 helpers (ADR-003 §3.2), named as the generated bodies use them.
 #[allow(unused_imports)]
@@ -35,7 +33,7 @@ pub const HOOKS: &[HookReg] =
     &[generated_dtors::HOOK_G_CAEWEATHER_AUDIO_ENTITY_CAEWEATHER_AUDIO_ENTITY_72A400];
 
 /// Every generated body of this crate.
-pub const BODIES: &[&[Body]] = &[generated_dtors::BODIES, generated_leaves::BODIES];
+pub const BODIES: &[&[Body]] = &[generated_dtors::BODIES];
 
 #[cfg(all(test, not(sa_phase_a)))]
 mod tests {

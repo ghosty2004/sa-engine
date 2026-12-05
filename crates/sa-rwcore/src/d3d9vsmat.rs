@@ -10,6 +10,9 @@
 //! - 0xC9BC80 view D3DMATRIX, 0x8E2458 projection, 0xC94C30 view*projection, 0xC97C64 its pointer
 //!   (NULL = recompute).
 //!
+//! The default lighting callback of the vertex-shader pipelines (0x761170) fills the light constants that
+//! `_rpD3D9VertexShaderUpdateLightsColors` scales and uploads.
+//!
 //! D3DX helpers linked into the exe are called by address (stdcall) and the D3D9 constant uploads through
 //! the device vtable (`SetVertexShaderConstantF`, +0x178), with the original arguments and order.
 //! Local matrices are 16-byte aligned (the SSE multiply kernel may be reached through `RwMatrixMultiply`).
@@ -76,6 +79,9 @@ use crate::bindings::get_render_state as rw_d3d9_get_render_state;
 use crate::bindings::rw_matrix_invert;
 use crate::bindings::rw_matrix_multiply;
 use crate::bindings::rw_inv_sqrt;
+use crate::bindings::atomic_get_world_bounding_sphere;
+use crate::bindings::rp_light_get_cone_angle;
+use crate::d3d9pipe::squared_distance;
 orig! {
     /// `D3DXMatrixMultiply(out, a, b)` (0x7672E1)
     pub fn d3dx_matrix_multiply(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) -> GPtr<u8> = stdcall 0x7672E1 => unported;
@@ -92,6 +98,10 @@ orig! {
 
     /// `_rwD3D9MatrixInvertOrthonormal` (0x764890)
     fn invert_orthonormal_call(dst: GPtr<u8>, src: GPtr<u8>) -> u32 = cdecl 0x764890 => rw_d3d9_matrix_invert_orthonormal;
+    /// `_rwD3D9VSGetNormalInLocalSpace` (0x764D30)
+    fn get_normal_in_local_space_call(v: GPtr<u8>, out: GPtr<u8>) -> u32 = cdecl 0x764D30 => vs_get_normal_in_local_space;
+    /// `_rwD3D9VSGetRadiusInLocalSpace` (0x764F60)
+    fn get_radius_in_local_space_call(radius: f32, out: GPtr<u8>) = cdecl 0x764F60 => vs_get_radius_in_local_space;
     /// `_rwD3D9VSGetPointInLocalSpace` (0x764E70)
     fn get_point_in_local_space_call(v: GPtr<u8>, out: GPtr<u8>) -> u32 = cdecl 0x764E70 => vs_get_point_in_local_space;
     /// `_rwD3D9VSGetWorldNormalizedTransposeMatrix` (0x764C60)
@@ -519,6 +529,280 @@ pub fn vs_get_radius_in_local_space(radius: f32, out: GPtr<u8>) {
     wr::<f32>(out, 0, f32_of(r));
 }
 
+/// The most lights of each kind (directional, point, spot) the lighting callback collects.
+const MAX_LIGHTS: usize = 15;
+/// The lighting callback's object is an atomic (else a world sector).
+const OBJECT_ATOMIC: u32 = 1;
+/// Geometry / world flags.
+const PRELIT: u32 = 0x8;
+const NORMALS: u32 = 0x10;
+const LIGHT: u32 = 0x20;
+/// `RpLight` flags.
+const LIGHT_ATOMICS: u8 = 1;
+const LIGHT_WORLD: u8 = 2;
+/// `RpLight` sub-types.
+const DIRECTIONAL: u8 = 1;
+const AMBIENT: u8 = 2;
+const POINT: u8 = 0x80;
+const SPOT: u8 = 0x81;
+const SOFT_SPOT: u8 = 0x82;
+/// The cone cosine from which a soft spot is drawn as a hard one (0.999).
+const HARD_CONE_COS_ADDR: usize = 0x863E2C;
+/// A hard spot's falloff scale (999.99994), read by the multiply and written as an immediate.
+const HARD_CONE_SCALE_ADDR: usize = 0x875290;
+const HARD_CONE_SCALE_BITS: u32 = 0x4479_FFFF;
+
+/// Up to [`MAX_LIGHTS`] lights of one kind, in the order the callback meets them.
+struct LightList {
+    lights: [GPtr<u8>; MAX_LIGHTS],
+    len: usize,
+}
+
+impl LightList {
+    const fn new() -> LightList {
+        LightList { lights: [GPtr::NULL; MAX_LIGHTS], len: 0 }
+    }
+
+    /// Appends `light` unless the list is full; true when it was appended.
+    fn push(&mut self, light: GPtr<u8>) -> bool {
+        if self.len >= MAX_LIGHTS {
+            return false;
+        }
+        self.lights[self.len] = light;
+        self.len += 1;
+        true
+    }
+
+    fn iter(&self) -> impl Iterator<Item = GPtr<u8>> + '_ {
+        self.lights[..self.len].iter().copied()
+    }
+}
+
+struct Collected {
+    directional: LightList,
+    point: LightList,
+    spot: LightList,
+}
+
+impl Collected {
+    /// Appends a point or spot light to its list; true when it was appended.
+    fn push_local(&mut self, light: GPtr<u8>) -> bool {
+        match rd::<u8>(light, 1) {
+            POINT => self.point.push(light),
+            SPOT | SOFT_SPOT => self.spot.push(light),
+            _ => false,
+        }
+    }
+}
+
+/// Adds an ambient light's colour to the ambient constant (`fld colour; fadd acc; fstp acc`).
+fn add_ambient(acc: GPtr<u8>, light: GPtr<u8>) {
+    for o in [0isize, 4, 8] {
+        wr::<f32>(acc, o, f32_of(x(rd::<f32>(light, 0x18 + o)).fadd_m(rd::<f32>(acc, o))));
+    }
+}
+
+/// Starts a new light frame (`RwGlobals` +0xA), so that every light is collected at most once.
+fn next_light_frame() {
+    let gl = rw_globals();
+    wr::<u16>(gl, 0xA, rd::<u16>(gl, 0xA).wrapping_add(1));
+}
+
+/// Marks `light` with the current light frame; false when it already carries the mark.
+fn mark_light(light: GPtr<u8>) -> bool {
+    let frame = rd::<u16>(rw_globals(), 0xA);
+    if rd::<u16>(light, 0x3C) == frame {
+        return false;
+    }
+    wr::<u16>(light, 0x3C, frame);
+    true
+}
+
+/// The world's global lights that carry `flag`: their ambient colours summed into `acc`, the directional ones
+/// collected when `with_directional`. True when a light was collected.
+fn collect_global_lights(world: GPtr<u8>, flag: u8, with_directional: bool, acc: GPtr<u8>, lights: &mut Collected) -> bool {
+    let mut lit = false;
+    let head = world.byte_add(0x3C);
+    let mut link = p8(rd::<u32>(head, 0));
+    while link != head {
+        let light = link.byte_add(-0x34);
+        if !light.is_null() && rd::<u8>(light, 2) & flag != 0 {
+            match rd::<u8>(light, 1) {
+                DIRECTIONAL if with_directional => lit |= lights.directional.push(light),
+                AMBIENT => add_ambient(acc, light),
+                _ => {}
+            }
+        }
+        link = p8(rd::<u32>(link, 0));
+    }
+    lit
+}
+
+/// The light's frame matrix row at `row` (0x20 = at, 0x30 = position).
+fn light_frame_row(light: GPtr<u8>, row: isize) -> GPtr<u8> {
+    rw_frame_get_ltm(p8(rd::<u32>(light, 4))).byte_add(row)
+}
+
+/// Writes `(r, g, b, 0)` of the light's colour at `p`; returns the next vec4.
+fn write_colour(p: GPtr<u8>, light: GPtr<u8>) -> GPtr<u8> {
+    wr::<u32>(p, 0, rd::<u32>(light, 0x18));
+    wr::<u32>(p, 4, rd::<u32>(light, 0x1C));
+    wr::<u32>(p, 8, rd::<u32>(light, 0x20));
+    wr::<u32>(p, 0xC, 0);
+    p.byte_add(0x10)
+}
+
+/// The light's radius in object space into `slot`, then its reciprocal (`fld 1.0; fdiv slot; fstp slot`).
+fn write_inverse_radius(slot: GPtr<u8>, light: GPtr<u8>) {
+    get_radius_in_local_space_call(f32_of(x(rd::<f32>(light, 0x14))), slot);
+    wr::<f32>(slot, 0, f32_of(x(ONE).fdiv_m(rd::<f32>(slot, 0))));
+}
+
+/// `_rxD3D9VertexShaderDefaultLightingCallBack(object, type, constants, desc)` (0x761170): the light constants
+/// of an atomic (`type` 1) or a world sector for the generated vertex shaders, and the light counts in the
+/// descriptor (byte 0: directional in bits 0-3, point in bits 4-7; byte 1 bits 0-3: spot).
+///
+/// `constants[0]` is the ambient colour (alpha 0 for prelit geometry, else 1) summed over the world's ambient
+/// lights. Unless the object is lit (`rpGEOMETRYLIGHT` / `rpWORLDLIGHT`) in a world, nothing else is written.
+/// An atomic takes the world's directional lights when its geometry has normals, and then the point and spot
+/// lights of its sectors whose spheres reach its bounding sphere; a sector takes the world's directional
+/// lights and its own local lights without a sphere test.
+///
+/// Then, in object space: each directional light's direction and colour; each point light's position and
+/// colour, with a vec4 of reciprocal radii reserved ahead of every fourth light; each spot light's position,
+/// direction, falloff `(k, -cos * k, 0.5, 0)` with `k = 1 / (1 - cos)` (999.99994 for a hard spot or a cone
+/// cosine of at least 0.999) and colour, with reciprocal-radius slots of their own. Returns the vec4 after the
+/// last one written.
+#[hook(addr = 0x761170, conv = cdecl, name = "_rxD3D9VertexShaderDefaultLightingCallBack", expect = "8B 44 24 10 81 EC CC 00 00 00",
+       unverified = "frontier2-data-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       note = "writes the lights' frame marks and RwGlobals' light-frame counter")]
+pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u8>, desc: GPtr<u8>) -> GPtr<u8> {
+    wr::<u8>(desc, 0, 0);
+    wr::<u8>(desc, 1, rd::<u8>(desc, 1) & 0xF0);
+    let owner = if ty == OBJECT_ATOMIC { p8(rd::<u32>(object, 0x18)) } else { p8(rd::<u32>(rw_globals(), 4)) };
+    let flags = rd::<u32>(owner, 8);
+    wr::<u32>(constants, 0, 0);
+    wr::<u32>(constants, 4, 0);
+    wr::<u32>(constants, 8, 0);
+    wr::<u32>(constants, 0xC, if flags & PRELIT != 0 { 0 } else { ONE_BITS });
+    let mut p = constants.byte_add(0x10);
+    if flags & LIGHT == 0 {
+        return p;
+    }
+    let world = p8(rd::<u32>(rw_globals(), 4));
+    if world.is_null() {
+        return p;
+    }
+
+    let mut lights = Collected { directional: LightList::new(), point: LightList::new(), spot: LightList::new() };
+    let lit = if ty == OBJECT_ATOMIC {
+        let normals = flags & NORMALS != 0;
+        let mut lit = collect_global_lights(world, LIGHT_ATOMICS, normals, constants, &mut lights);
+        if normals {
+            next_light_frame();
+            let ties = object.byte_add(0x64);
+            let mut tie = p8(rd::<u32>(ties, 0));
+            while tie != ties {
+                let sector_lights = p8(rd::<u32>(tie, 8)).byte_add(0x40);
+                let mut lt = p8(rd::<u32>(sector_lights, 0));
+                while lt != sector_lights {
+                    let light = p8(rd::<u32>(lt, 8));
+                    if !light.is_null() && rd::<u8>(light, 2) & LIGHT_ATOMICS != 0 && mark_light(light) {
+                        let pos = light_frame_row(light, 0x30);
+                        let sphere = atomic_get_world_bounding_sphere(object);
+                        let d = squared_distance(sphere, pos);
+                        let r = x(rd::<f32>(light, 0x14)).fadd_m(rd::<f32>(sphere, 0xC));
+                        if !r.fmul(r).fcom(d).test_any(0x41) {
+                            lit |= lights.push_local(light);
+                        }
+                    }
+                    lt = p8(rd::<u32>(lt, 0));
+                }
+                tie = p8(rd::<u32>(tie, 0));
+            }
+        }
+        lit
+    } else {
+        let mut lit = collect_global_lights(world, LIGHT_WORLD, true, constants, &mut lights);
+        next_light_frame();
+        let local = object.byte_add(0x40);
+        let mut lt = p8(rd::<u32>(local, 0));
+        while lt != local {
+            let light = p8(rd::<u32>(lt, 8));
+            if !light.is_null() && rd::<u8>(light, 2) & LIGHT_WORLD != 0 && mark_light(light) {
+                lit |= lights.push_local(light);
+            }
+            lt = p8(rd::<u32>(lt, 0));
+        }
+        lit
+    };
+    if !lit {
+        return p;
+    }
+
+    if lights.directional.len != 0 {
+        for light in lights.directional.iter() {
+            get_normal_in_local_space_call(light_frame_row(light, 0x20), p);
+            wr::<u32>(p, 0xC, 0);
+            p = write_colour(p.byte_add(0x10), light);
+        }
+        let n = lights.directional.len as u8;
+        wr::<u8>(desc, 0, (rd::<u8>(desc, 0) & 0xF0) | n);
+    }
+
+    if lights.point.len != 0 {
+        let mut slot = GPtr::NULL;
+        for (i, light) in lights.point.iter().enumerate() {
+            if i & 3 == 0 {
+                slot = p;
+                p = p.byte_add(0x10);
+            }
+            get_point_in_local_space_call(light_frame_row(light, 0x30), p);
+            wr::<u32>(p, 0xC, 0);
+            p = write_colour(p.byte_add(0x10), light);
+            write_inverse_radius(slot, light);
+            slot = slot.byte_add(4);
+        }
+        let n = lights.point.len as u8;
+        wr::<u8>(desc, 0, (rd::<u8>(desc, 0) & 0x0F) | (n << 4));
+    }
+
+    if lights.spot.len == 0 {
+        return p;
+    }
+    let mut slot = GPtr::NULL;
+    for (i, light) in lights.spot.iter().enumerate() {
+        if i & 3 == 0 {
+            slot = p;
+            p = p.byte_add(0x10);
+        }
+        get_point_in_local_space_call(light_frame_row(light, 0x30), p);
+        wr::<u32>(p, 0xC, 0);
+        p = p.byte_add(0x10);
+        get_normal_in_local_space_call(light_frame_row(light, 0x20), p);
+        wr::<u32>(p, 0xC, 0);
+        p = p.byte_add(0x10);
+        let cos = rp_light_get_cone_angle(light).fcos();
+        if rd::<u8>(light, 1) == SPOT || !cos.fcom(x(g::<f32>(HARD_CONE_COS_ADDR).read())).c0() {
+            let falloff = cos.fchs().fmul_m(g::<f32>(HARD_CONE_SCALE_ADDR).read());
+            wr::<u32>(p, 0, HARD_CONE_SCALE_BITS);
+            wr::<f32>(p, 4, f32_of(falloff));
+        } else {
+            let k = x(ONE).fsub(cos).fdivr_m(ONE);
+            wr::<f32>(p, 0, f32_of(k));
+            wr::<f32>(p, 4, f32_of(cos.fchs().fmul(k)));
+        }
+        wr::<u32>(p, 8, HALF_BITS);
+        wr::<u32>(p, 0xC, 0);
+        p = write_colour(p.byte_add(0x10), light);
+        write_inverse_radius(slot, light);
+        slot = slot.byte_add(4);
+    }
+    let n = lights.spot.len as u8;
+    wr::<u8>(desc, 1, (rd::<u8>(desc, 1) & 0xF0) | n);
+    p
+}
+
 /// `_rpD3D9VertexShaderUpdateLightsColors(p, desc, ambientCoef, diffuseCoef)` (0x761720): scales the
 /// ambient rgb by `ambientCoef` and every light colour rgb by `diffuseCoef` in the constant block at `p`
 /// (directional: direction + colour; point: a radius slot before lights 0, 4, 8, ..., then position +
@@ -704,6 +988,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_VS_GET_NORMAL_IN_LOCAL_SPACE,
     HOOK_VS_GET_POINT_IN_LOCAL_SPACE,
     HOOK_VS_GET_RADIUS_IN_LOCAL_SPACE,
+    HOOK_VS_DEFAULT_LIGHTING_CALLBACK,
     HOOK_VS_UPDATE_LIGHTS_COLORS,
     HOOK_VS_UPDATE_MATERIAL_COLOR,
     HOOK_VS_UPDATE_FOG_DATA,

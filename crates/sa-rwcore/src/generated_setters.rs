@@ -815,18 +815,6 @@ pub fn g_missed_by_ghidra_data_code_immediate_7ffdb0(a0: u32, a1: u32) -> u32 {
     (a1 >> 16)
 }
 
-/// `(missed by ghidra: data-code-immediate)` (0x7FFDD0, RW): setter, cdecl, `ret`; 8 instruction(s) matched.
-/// Not hookable: protection code reads the patched bytes (INF-20, `catalog/code-data-reads.csv` reader 0x7ff955).
-#[allow(dead_code)]
-pub fn g_missed_by_ghidra_data_code_immediate_7ffdd0(a0: u32, a1: u32) -> u32 {
-    wr::<u8>(p(a0), 0, (a1 & 0xFF) as u8);
-    wr::<u8>(p(a0), 2, 0 as u8);
-    let v1 = ((a1 >> 8) & 0xFF);
-    wr::<u8>(p(a0), 1, v1 as u8);
-    wr::<u8>(p(a0), 3, 0xFF as u8);
-    (a1 >> 8)
-}
-
 /// `(missed by ghidra: data-code-immediate)` (0x7FFDF0, RW): setter, cdecl, `ret`; 12 instruction(s) matched.
 #[hook(addr = 0x7FFDF0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04", route = "L2", hazards = "heap-writes")]
 pub fn g_missed_by_ghidra_data_code_immediate_7ffdf0(a0: u32, a1: u32) -> u32 {
@@ -851,32 +839,6 @@ pub fn g_missed_by_ghidra_data_code_immediate_7ffe20(a0: u32, a1: u32) -> u32 {
     let v3 = ((a1 >> 24) & 0xFF);
     wr::<u8>(p(a0), 3, v3 as u8);
     (a1 >> 24)
-}
-
-/// `(missed by ghidra: data-code-immediate)` (0x7FFEC0, RW): setter, cdecl, `ret`; 8 instruction(s) matched.
-/// Not hookable: protection code reads the patched bytes (INF-20, `catalog/code-data-reads.csv` reader 0x7ff947).
-#[allow(dead_code)]
-pub fn g_missed_by_ghidra_data_code_immediate_7ffec0(a0: u32, a1: u32) -> u32 {
-    wr::<u8>(p(a0), 0, (a1 & 0xFF) as u8);
-    wr::<u8>(p(a0), 1, (a1 & 0xFF) as u8);
-    wr::<u8>(p(a0), 2, (a1 & 0xFF) as u8);
-    let v1 = ((a1 >> 8) & 0xFF);
-    wr::<u8>(p(a0), 3, v1 as u8);
-    (a1 >> 8)
-}
-
-/// `FUN_007ffee0` (0x7FFEE0, RW): setter, cdecl, `ret`; 8 instruction(s) matched.
-/// Not hookable: protection code reads the patched bytes (INF-20, `catalog/code-data-reads.csv` reader 0x7ff94e).
-#[allow(dead_code)]
-pub fn g_fun_007ffee0_7ffee0(a0: u32, a1: u32) -> u32 {
-    let v1 = ((a1 >> 8) & 0xFF);
-    wr::<u8>(p(a0), 0, v1 as u8);
-    let v2 = ((a1 >> 8) & 0xFF);
-    wr::<u8>(p(a0), 1, v2 as u8);
-    let v3 = ((a1 >> 8) & 0xFF);
-    wr::<u8>(p(a0), 2, v3 as u8);
-    wr::<u8>(p(a0), 3, 0xFF as u8);
-    (a1 >> 8)
 }
 
 /// `RwFreeListSetFlags` (0x801C10, RW): setter, cdecl, `ret`; 5 instruction(s) matched.
@@ -1013,11 +975,8 @@ pub const BODIES: &[Body] = &[
     (0x7F16A0, 0xBB655DB595056CF5, &[(0x7F16A0, 20)]),
     (0x7FFD90, 0x08F3E959A812304D, &[(0x7FFD90, 31)]),
     (0x7FFDB0, 0x3CDD4FDF130605B8, &[(0x7FFDB0, 29)]),
-    (0x7FFDD0, 0xA17D6ACDC9D7E6BA, &[(0x7FFDD0, 25)]),
     (0x7FFDF0, 0x91EB3CAA5A302DAD, &[(0x7FFDF0, 33)]),
     (0x7FFE20, 0xC5C1847C6A47B09B, &[(0x7FFE20, 33)]),
-    (0x7FFEC0, 0x2D264FF7400F6517, &[(0x7FFEC0, 23)]),
-    (0x7FFEE0, 0xFC489CEAAC180CF2, &[(0x7FFEE0, 24)]),
     (0x801C10, 0x48E789E4DED67329, &[(0x801C10, 15)]),
     (0x804B60, 0x013FCF7D78DB31D3, &[(0x804B60, 14)]),
     (0x805300, 0x31842A227A99018C, &[(0x805300, 44)]),

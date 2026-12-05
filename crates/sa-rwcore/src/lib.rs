@@ -103,6 +103,7 @@ pub mod frontier_b;
 pub mod frontier_b2;
 pub mod frontier_c;
 pub mod raster_to_image;
+pub mod rgba_to_pixel;
 pub mod png_write;
 pub mod matfx_env;
 pub mod matfx_dual;

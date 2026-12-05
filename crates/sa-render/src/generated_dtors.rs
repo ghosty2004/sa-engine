@@ -23,8 +23,6 @@ orig! {
     fn c_4a90a0_t0(this: u32) -> u32 = thiscall 0x4A90A0 => unported;
     /// `FxPrimBP_c::~FxPrimBP_c` (0x4A9D20), thiscall, 0 stack argument(s)
     fn c_4a9d20_t0(this: u32) -> u32 = thiscall 0x4A9D20 => unported;
-    /// `CMatrix` (0x59ACD0), thiscall, 0 stack argument(s)
-    fn c_59acd0_t0(this: u32) -> u32 = thiscall 0x59ACD0 => unported;
     /// `COctTreeBase::~COctTreeBase` (0x5A4140), thiscall, 0 stack argument(s)
     fn c_5a4140_t0(this: u32) -> u32 = thiscall 0x5A4140 => unported;
     /// `CShadowCamera::Destroy` (0x705400), thiscall, 0 stack argument(s)
@@ -219,13 +217,6 @@ pub fn g_creal_time_shadow_destructor_706440(this: u32) {
 #[allow(dead_code)]
 pub fn g_cstencil_shadow_object_destructor_70f8e0(_this: u32) {}
 
-/// `CFallingGlassPane::~CFallingGlassPane` (0x71A8C0, RENDER): dtor, thiscall, `ret`; 1 instruction(s) matched.
-/// Not hookable: the entry is a bare `jmp rel32` (sa-hook would treat it as a .HOODLUM stub).
-#[allow(dead_code)]
-pub fn g_cfalling_glass_pane_cfalling_glass_pane_71a8c0(this: u32) {
-    let _v1 = c_59acd0_t0(this);
-}
-
 /// `CSprite2d::Destructor` (0x7281E0, RENDER): dtor, thiscall, `ret`; 11 instruction(s) matched.
 #[hook(addr = 0x7281E0, conv = thiscall, name = "CSprite2d::Destructor", expect = "56 8B F1 8B 06", route = "L2", hazards = "heap-writes")]
 pub fn g_csprite2d_destructor_7281e0(this: u32) -> u32 {
@@ -294,7 +285,6 @@ pub const BODIES: &[Body] = &[
     (0x4A9D20, 0x959679D72C55E01B, &[(0x4A9D20, 159)]),
     (0x706440, 0x67771D233A009736, &[(0x706440, 25)]),
     (0x70F8E0, 0xAF647E4C8602FFD2, &[(0x70F8E0, 1)]),
-    (0x71A8C0, 0xE9F675EC86602F82, &[(0x71A8C0, 5)]),
     (0x7281E0, 0x6427AB20F2173CC2, &[(0x7281E0, 26)]),
     (0x8561D0, 0x6DE566D024007B49, &[(0x8561D0, 10)]),
     (0x8561E0, 0x902F37C46E3068FA, &[(0x8561E0, 10)]),

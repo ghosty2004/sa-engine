@@ -12,8 +12,7 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
-use sa_core::{hook, orig};
-use sa_math::x87::X87;
+use sa_core::hook;
 
 use crate::common::{f32_of, g, p8, rd, rw_free, rw_globals, rw_malloc, rw_realloc, wr, x};
 
@@ -56,10 +55,7 @@ use crate::bindings::rw_d3d9_get_caps;
 use sa_core::bindings::enable_light as rw_d3d9_enable_light;
 use sa_core::bindings::rw_d3d9_set_light;
 use crate::bindings::set_render_state as rw_d3d9_set_render_state;
-orig! {
-    /// `RpLightGetConeAngle(light)` (0x751AE0), result in ST0
-    fn rp_light_get_cone_angle(l: GPtr<u8>) -> X87 = reg("args = stack") 0x751AE0 => crate::light::rp_light_get_cone_angle;
-}
+use crate::bindings::rp_light_get_cone_angle;
 
 fn ext(l: GPtr<u8>) -> GPtr<u8> {
     l.byte_add(g::<i32>(LIGHT_EXT_OFFSET).read() as isize)

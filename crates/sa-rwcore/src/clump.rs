@@ -330,9 +330,10 @@ pub fn set_callback(c: GPtr<u8>, cb: u32) -> GPtr<u8> {
     c
 }
 
-/// `_rpClumpDefaultCallBack` (0x74A260): returns its argument. Not hooked: sa-hook's keycells test
+/// `_rpClumpDefaultCallBack` (0x74A260): returns its argument. A native, not a hook: sa-hook's keycells test
 /// reports 0x74A278 (`RpClumpGetCallBack`, which compares the callback with this address) as a code-key
 /// reader of the patched range.
+#[sa_core::native(addr = 0x74A260, conv = cdecl, name = "_rpClumpDefaultCallBack")]
 pub fn default_callback(c: GPtr<u8>, _data: u32) -> GPtr<u8> {
     c
 }

@@ -381,12 +381,9 @@ pub fn atomic_default_lighting_callback(atomic: GPtr<u8>) {
                     wr::<u16>(light, 0x3C, frame_no);
                     let pos = frame_get_ltm(p8(rd::<u32>(p8(rd::<u32>(lt, 8)), 4))).byte_add(0x30);
                     let s = atomic_get_world_bounding_sphere(atomic);
-                    let dx = x(rd::<f32>(s, 0)).fsub_m(rd::<f32>(pos, 0));
-                    let dy = x(rd::<f32>(s, 4)).fsub_m(rd::<f32>(pos, 4));
-                    let dz = x(rd::<f32>(s, 8)).fsub_m(rd::<f32>(pos, 8));
+                    let d = squared_distance(s, pos);
                     let light = p8(rd::<u32>(lt, 8));
                     let r = x(rd::<f32>(light, 0x14)).fadd_m(rd::<f32>(s, 0xC));
-                    let d = dy.fmul(dy).fadd(dx.fmul(dx)).fadd(dz.fmul(dz));
                     if !r.fmul(r).fcom(d).test_any(0x41) {
                         any |= light_local_enable(light);
                     }
@@ -397,6 +394,15 @@ pub fn atomic_default_lighting_callback(atomic: GPtr<u8>) {
         }
     }
     lights_enable(any, 1);
+}
+
+/// The squared distance between the centre of `sphere` and the point `pos` as the lighting callbacks compute
+/// it on the x87 stack: `(dy*dy + dx*dx) + dz*dz`, unrounded.
+pub(crate) fn squared_distance(sphere: GPtr<u8>, pos: GPtr<u8>) -> sa_math::x87::X87 {
+    let dx = x(rd::<f32>(sphere, 0)).fsub_m(rd::<f32>(pos, 0));
+    let dy = x(rd::<f32>(sphere, 4)).fsub_m(rd::<f32>(pos, 4));
+    let dz = x(rd::<f32>(sphere, 8)).fsub_m(rd::<f32>(pos, 8));
+    dy.fmul(dy).fadd(dx.fmul(dx)).fadd(dz.fmul(dz))
 }
 
 /// The squared length `(x*x + y*y) + z*z` of a matrix row (x87, stored as f32) within [0.9, 1.1] by the

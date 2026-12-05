@@ -88,6 +88,7 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::frontier_b2::HOOKS,
     crate::frontier_c::HOOKS,
     crate::raster_to_image::HOOKS,
+    crate::rgba_to_pixel::HOOKS,
     crate::png_write::HOOKS,
     crate::matfx_env::HOOKS,
     crate::matfx_dual::HOOKS,
@@ -170,6 +171,7 @@ pub const NATIVE_MODULES: &[&[sa_core::abi::NativeReg]] = &[
     crate::d3d9rast::NATIVES,
     crate::raster_copy::NATIVES,
     crate::raster_to_image::NATIVES,
+    crate::rgba_to_pixel::NATIVES,
 ];
 
 pub const COUNT: usize = ALL.len();

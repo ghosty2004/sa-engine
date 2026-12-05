@@ -53,13 +53,6 @@ pub fn g_cb_skinplugin_rp_atomic_stream_write_7c7500(a0: u32) -> u32 {
     a0
 }
 
-/// `cb_SKINPLUGIN_RpAtomic_StreamGetSize` (0x7C7510, RW): const, cdecl, `ret`; 2 instruction(s) matched.
-/// Not hookable: the body up to its `ret` is shorter than the 5-byte patch.
-#[allow(dead_code)]
-pub fn g_cb_skinplugin_rp_atomic_stream_get_size_7c7510() -> u32 {
-    0
-}
-
 /// `_rpUVAnimCustomDataStreamGetSize` (0x7CC010, RW): const, cdecl, `ret`; 2 instruction(s) matched.
 #[hook(addr = 0x7CC010, conv = cdecl, name = "_rpUVAnimCustomDataStreamGetSize", expect = "B8 40 00 00 00", route = "L1-pure", hazards = "none")]
 pub fn g_rp_uvanim_custom_data_stream_get_size_7cc010() -> u32 {
@@ -127,30 +120,6 @@ pub fn g_fun_00800ad0_800ad0(a0: u32) -> u32 {
     let v5 = u32::from(rd::<u8>(p(a0), 0));
     let v6 = ((v4 << 8) | (v5 & 0xFF));
     v6
-}
-
-/// `FUN_00800c20` (0x800C20, RW): getter, cdecl, `ret`; 31 instruction(s) matched.
-/// Not hookable: protection code reads the patched bytes (INF-20, `catalog/code-data-reads.csv` reader 0x801731).
-#[allow(dead_code)]
-pub fn g_fun_00800c20_800c20(a0: u32) -> u32 {
-    let v1 = u32::from(rd::<u8>(p(a0), 1));
-    let v2 = ((v1 & 0xFF).wrapping_mul(8)).wrapping_sub((v1 & 0xFF));
-    let v3 = u32::from(rd::<u8>(p(a0), 2));
-    let v4 = ((v1 & 0xFF).wrapping_add((((v1 & 0xFF).wrapping_add((v2.wrapping_mul(4)))).wrapping_mul(2))))
-        .wrapping_add(
-            ((v3 & 0xFF)
-                .wrapping_add((((v3 & 0xFF).wrapping_add(((v3 & 0xFF).wrapping_mul(4)))).wrapping_mul(2)))),
-        );
-    let v5 = u32::from(rd::<u8>(p(a0), 0));
-    let v6 = v4.wrapping_add(((v5 & 0xFF).wrapping_mul(0x1E)));
-    let v7 = u32::from(rd::<u8>(p(a0), 3));
-    let v8 =
-        (((i64::from(0x291E_E171 as i32) * i64::from((v6.wrapping_mul((v7 & 0xFF))) as i32)) >> 32) as u32);
-    let _v9 = 0x291E_E171_u32.wrapping_mul((v6.wrapping_mul((v7 & 0xFF))));
-    let v10 = ((((v8 as i32) >> 12) as u32) >> 31);
-    let v11 = (((v8 as i32) >> 12) as u32).wrapping_add(v10);
-    let v12 = (v11 << 8).wrapping_sub(v11);
-    v12
 }
 
 /// `RwFreeListGetFlags` (0x801C20, RW): getter, cdecl, `ret`; 3 instruction(s) matched.
@@ -240,7 +209,6 @@ pub const BODIES: &[Body] = &[
     (0x7C65B0, 0x012A0C0EF5A54040, &[(0x7C65B0, 14)]),
     (0x7C6A70, 0x3A6DF6CC919E0BCB, &[(0x7C6A70, 5)]),
     (0x7C7500, 0x3A6DF6CC919E0BCB, &[(0x7C7500, 5)]),
-    (0x7C7510, 0x58389C18233078FF, &[(0x7C7510, 3)]),
     (0x7CC010, 0x12AB673A5F182ADC, &[(0x7CC010, 6)]),
     (0x7CC3A0, 0xEC98D0BD866D2CEC, &[(0x7CC3A0, 8)]),
     (0x7CC740, 0xAF647E4C8602FFD2, &[(0x7CC740, 1)]),
@@ -250,7 +218,6 @@ pub const BODIES: &[Body] = &[
     (0x7EFDD0, 0x35AECF181FEB36CA, &[(0x7EFDD0, 16)]),
     (0x800AA0, 0xD9962A886C622D76, &[(0x800AA0, 34)]),
     (0x800AD0, 0xE24740D933FDD876, &[(0x800AD0, 34)]),
-    (0x800C20, 0x996ACE1F4A99A224, &[(0x800C20, 81)]),
     (0x801C20, 0xEC7088BD864B6080, &[(0x801C20, 8)]),
     (0x802230, 0x3E1F7EEDF06CECB9, &[(0x802230, 11)]),
     (0x802F60, 0x707EF12DFCE73CEE, &[(0x802F60, 16)]),
@@ -271,7 +238,6 @@ mod tests {
     #[test]
     fn pattern_const() {
         assert_eq!(g_rp_atomic_validate_plugins_74bf00(), 1);
-        assert_eq!(g_cb_skinplugin_rp_atomic_stream_get_size_7c7510(), 0);
         assert_eq!(g_rp_uvanim_custom_data_stream_get_size_7cc010(), 0x40);
         assert_eq!(g_fun_00810030_810030(), 1);
     }

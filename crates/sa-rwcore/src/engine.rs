@@ -15,7 +15,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, native, orig};
 
-use crate::common::{RW_ENGINE_INSTANCE, RwError, g, p8, rd, rw_globals, wr};
+use crate::common::{RW_ENGINE_INSTANCE, RwError, g, p8, rd, rw_free, rw_globals, wr};
 
 /// The static `RwGlobals` image.
 const STATIC_GLOBALS: u32 = 0xC979C8;
@@ -659,7 +659,25 @@ pub fn rw_os_get_file_interface() -> GPtr<u8> {
     rw_globals().byte_add(0xC4)
 }
 
+/// The free-list allocator `RwEngineInit` installs when free lists are off (0x7F3490, cdecl `(RwFreeList*, hint)`):
+/// a plain `RwMalloc` of the list's entry size.
+#[hook(addr = 0x7F3490, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 4C 24 04 A1 24 7B C9 00",
+       unverified = "frontier2-data-1", route = "L2", hazards = "heap-writes")]
+pub fn no_free_list_alloc(list: GPtr<u8>, hint: u32) -> GPtr<u8> {
+    rw_malloc(rd::<u32>(list, 0), hint)
+}
+
+/// Its free (0x7F34B0, cdecl `(RwFreeList*, void*)`): `RwFree`, returning the list.
+#[hook(addr = 0x7F34B0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 0D 24 7B C9 00",
+       unverified = "frontier2-data-1", route = "L2", hazards = "heap-writes")]
+pub fn no_free_list_free(list: GPtr<u8>, entry: GPtr<u8>) -> GPtr<u8> {
+    rw_free(entry);
+    list
+}
+
 pub const HOOKS: &[HookReg] = &[
+    HOOK_NO_FREE_LIST_ALLOC,
+    HOOK_NO_FREE_LIST_FREE,
     HOOK_RW_OS_GET_FILE_INTERFACE,
     HOOK_RW_IM2D_RENDER_PRIMITIVE,
     HOOK_DEVICE_SYSTEM_REQUEST,

@@ -189,6 +189,11 @@ orig! {
 }
 
 orig! {
+    /// `RpLightGetConeAngle` (0x751AE0)
+    pub fn rp_light_get_cone_angle(l: GPtr<u8>) -> sa_math::x87::X87 = reg("args = stack") 0x751AE0 => crate::light::rp_light_get_cone_angle;
+}
+
+orig! {
     /// `RpLightRegisterPlugin` (0x751D60)
     pub fn light_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 = cdecl 0x751D60 => crate::light::rp_light_register_plugin;
 }

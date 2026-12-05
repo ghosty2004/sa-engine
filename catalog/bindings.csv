@@ -2436,6 +2436,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x74E420,sa-rwcore,material_list_find_call,cdecl,,l:GPtr<u8>;m:GPtr<u8>,i32,sa_rwcore::material::material_list_find_material_index,_rpMaterialListFindMaterialIndex,
 0x74E970,sa-rwcore,add_dynamic_geometry,cdecl,,geo:u32,,sa_rwcore::d3d9misc::add_dynamic_geometry,_rpD3D9AddDynamicGeometry,
 0x751050,sa-rwcore,atomic_get_world,cdecl,,a:GPtr<u8>,GPtr<u8>,sa_rwcore::atomic::get_world,RpAtomicGetWorld,
+0x751AE0,sa-rwcore,rp_light_get_cone_angle,cdecl,,l:GPtr<u8>,sa_math::x87::X87,sa_rwcore::light::rp_light_get_cone_angle,RpLightGetConeAngle,
 0x751D60,sa-rwcore,light_register_plugin,cdecl,,size:i32;id:u32;ctor:u32;dtor:u32;copy:u32,i32,sa_rwcore::light::rp_light_register_plugin,RpLightRegisterPlugin,
 0x752AD0,sa-rwcore,inst_v3d,cdecl,,ty:u32;dst:u32;src:u32;n:i32;stride:u32,u32,sa_rwcore::d3d9inst::inst_v3d,_rpD3D9VertexDeclarationInstV3d,
 0x7544E0,sa-rwcore,inst_v2d,cdecl,,ty:u32;dst:u32;src:u32;n:i32;stride:u32,u32,sa_rwcore::d3d9inst::inst_v2d,_rpD3D9VertexDeclarationInstV2d,

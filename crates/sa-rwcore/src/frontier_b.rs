@@ -427,6 +427,13 @@ pub fn uv_anim_return_zero(_a: u32) -> u32 {
     0
 }
 
+/// `cb_SKINPLUGIN_RpAtomic_StreamGetSize` (0x7C7510, cdecl): the skin plugin writes no atomic extension (`xor
+/// eax, eax; ret`).
+#[sa_core::native(addr = 0x7C7510, conv = cdecl, name = "cb_SKINPLUGIN_RpAtomic_StreamGetSize")]
+pub fn skin_atomic_stream_get_size(_atomic: u32, _offset: u32, _size: u32) -> u32 {
+    0
+}
+
 /// The UV-animation matrix decomposition (0x7CC760, cdecl `(float out[6], const RwMatrix* m)`): a copy of `*m`;
 /// `out[0] = atan2(-m.up.x, m.right.x)` (`FPATAN`); the copy translated by 0x882ED4, rotated about z (0, 0, 1) by
 /// `out[0] * [0x882F2C]` and translated by 0x882EE0 (all post-concatenated); `out[1..5] = (right.x, up.y, right.y,
@@ -1118,4 +1125,5 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// This module's phase B natives (entries shorter than the 5-byte patch).
-pub const NATIVES: &[NativeReg] = &[NATIVE_UV_ANIM_RETURN_ZERO];
+pub const NATIVES: &[NativeReg] =
+    &[NATIVE_UV_ANIM_RETURN_ZERO, NATIVE_SKIN_ATOMIC_STREAM_GET_SIZE, crate::clump::NATIVE_DEFAULT_CALLBACK];

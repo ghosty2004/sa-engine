@@ -7643,6 +7643,14 @@ CStats::BuildStatLine@0xC1AED8:0x480:RW
 # write (RwD3D9SetRenderState, RwD3D9SetTextureStageState, _rwD3D9RenderStateFlushCache), the RW D3D9 statics
 # block as above (access D).
 FUN_00814460@0xC979C8:0x46B8:D
+# The vertex-shader default lighting callback: the caller's constant buffer (arg2; the skin pipeline passes the
+# static 0xC970E0, 15 lights of at most 5 registers after the ambient one) and light descriptor (arg3), and the
+# local-space matrix caches its _rwD3D9VSGet*InLocalSpace callees fill (0x8D73D0..0x8D7490, pointers at 0xC94C74).
+_rxD3D9VertexShaderDefaultLightingCallBack@arg2:0x520:RW
+_rxD3D9VertexShaderDefaultLightingCallBack@arg3:4:RW
+_rxD3D9VertexShaderDefaultLightingCallBack@0x8D73D0:0xC0:RW
+_rxD3D9VertexShaderDefaultLightingCallBack@0xC94C74:0xC:RW
+
 
 # batch-l2: stack memory the split runs saw written outside the declared set. Objects the caller keeps on its
 # stack (`this` of the small value types and of the event / task destructors), out-parameters behind pointer

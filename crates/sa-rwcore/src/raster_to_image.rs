@@ -178,6 +178,25 @@ pub fn l6v5u5_to_rgba(dst: GPtr<u8>, v: u32) {
     put_rgba(dst, (v as u8) << 3, (v >> 2) as u8 & 0xF8, (v >> 8) as u8 & 0xFC, 0xFF);
 }
 
+/// D3DFMT_V8U8 / D3DFMT_CxV8U8 read as red and green (0x7FFDD0).
+#[native(addr = 0x7FFDD0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)")]
+pub fn v8u8_to_rgba(dst: GPtr<u8>, v: u32) {
+    put_rgba(dst, v as u8, (v >> 8) as u8, 0, 0xFF);
+}
+
+/// D3DFMT_A8L8 to RGBA (0x7FFEC0).
+#[native(addr = 0x7FFEC0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)")]
+pub fn a8l8_to_rgba(dst: GPtr<u8>, v: u32) {
+    put_rgba(dst, v as u8, v as u8, v as u8, (v >> 8) as u8);
+}
+
+/// D3DFMT_L16 to RGBA: the high byte as grey (0x7FFEE0).
+#[native(addr = 0x7FFEE0, conv = cdecl, name = "FUN_007ffee0")]
+pub fn l16_to_rgba(dst: GPtr<u8>, v: u32) {
+    let l = (v >> 8) as u8;
+    put_rgba(dst, l, l, l, 0xFF);
+}
+
 /// D3DFMT_A1R5G5B5 to RGBA (0x7FFC70).
 #[hook(addr = 0x7FFC70, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 08 8B 4C 24 04",
        route = "L2", hazards = "heap-writes")]
@@ -258,7 +277,13 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Every `#[native]` of this module.
-pub const NATIVES: &[NativeReg] = &[NATIVE_X1R5G5B5_TO_RGBA, NATIVE_L6V5U5_TO_RGBA];
+pub const NATIVES: &[NativeReg] = &[
+    NATIVE_X1R5G5B5_TO_RGBA,
+    NATIVE_L6V5U5_TO_RGBA,
+    NATIVE_V8U8_TO_RGBA,
+    NATIVE_A8L8_TO_RGBA,
+    NATIVE_L16_TO_RGBA,
+];
 
 /// Per D3D format, a dword whose low byte is 0xFF for formats without alpha.
 const FORMAT_HAS_ALPHA: usize = 0xB4E7E0;

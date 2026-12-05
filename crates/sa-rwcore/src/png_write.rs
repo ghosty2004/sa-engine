@@ -123,5 +123,19 @@ pub fn rt_png_image_write(img: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
     img
 }
 
+/// libpng's allocator for `RtPNGImageRead` / `RtPNGImageWrite` (0x7CF940, cdecl `(png_structp, size)`).
+#[hook(addr = 0x7CF940, conv = cdecl, name = "_rtPNGMalloc", expect = "8B 44 24 08 8B 0D 24 7B C9 00",
+       unverified = "frontier2-data-1", route = "L2", hazards = "heap-writes")]
+pub fn png_malloc(_png: GPtr<u8>, size: u32) -> GPtr<u8> {
+    rw_malloc(size, 0x3010D)
+}
+
+/// libpng's free (0x7CF960, cdecl `(png_structp, void*)`).
+#[hook(addr = 0x7CF960, conv = cdecl, name = "_rtPNGFree", expect = "8B 44 24 08 8B 0D 24 7B C9 00",
+       unverified = "frontier2-data-1", route = "L2", hazards = "heap-writes")]
+pub fn png_free(_png: GPtr<u8>, p: GPtr<u8>) {
+    rw_free(p);
+}
+
 /// Every `#[hook]` of this module.
-pub const HOOKS: &[HookReg] = &[HOOK_RT_PNG_IMAGE_WRITE];
+pub const HOOKS: &[HookReg] = &[HOOK_RT_PNG_IMAGE_WRITE, HOOK_PNG_MALLOC, HOOK_PNG_FREE];
