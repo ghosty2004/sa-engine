@@ -1,0 +1,10 @@
+# PURE-1f gallery-photo oracle program (tools/e2e/record-program.sh, the original exe under Wine): the grove-walk
+# start, then CWeapon::ms_bTakePhoto (0xC8A7C1) poked as CWeapon::TakePhotograph sets it; with the menu's "save
+# photos" on (its default) CPostEffects::Render waits one frame and JPegCompressScreenToFile writes
+# "Gallery\gallery1.jpg" in the user files folder (psGrabScreen's front-buffer read-back). Frames as in grove-walk.txt.
+0 key=space pulse            # logo / intro states 2 and 4 wait for a key
+150 key=enter                # main menu: Start Game
+200 key=enter                # New Game (loading starts; gameplay from frame 202)
+300..1199 cross pulse        # skip the intro cutscene
+1300 poke=0xC8A7C1:0x01      # take a photo
+end 1400

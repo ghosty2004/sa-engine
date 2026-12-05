@@ -2,7 +2,7 @@
 # FRONTIER-1 scenarios: native sa-game runs (deterministic, --fixed-step 40, offscreen) that reach the blockers the
 # user hit. Each must end with an empty blocker list in OUT/report.md and no crash.
 #
-#   tools/e2e/scenarios/frontier.sh pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem OUTDIR [FRAMES]
+#   tools/e2e/scenarios/frontier.sh pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem|photo|usertracks OUTDIR [FRAMES]
 #
 # pausemenu (400)  Esc, down x3, Enter (pause-menu item 4: Stats), down, Enter, Enter: the Stats pages draw
 #                  (was a SIGSEGV at iteration ~171: CStats::GetStatValue's X87 result dispatched as cdecl)
@@ -122,8 +122,13 @@
 #                  (2441.8, 1483.4) facing east. The torch's material has no bump texture and its texture no alpha
 #                  (0x814460 would fall back to the default render), so the texture's raster gets the alpha flag
 #                  once the model is loaded (bump-counts.gdb counts the calls)
-# (no camera scenario: the camera weapon comes from a mission or a pickup; poking it into the special slot crashes in
-#  FxSystem_c::Kill on the weapon switch, an inconsistent set-up, so TakePhotograph is not reached natively)
+# photo    (800)   CJ put on the camera pickup main.scm creates in San Fierro (-1945, -1088, 31; the camera is
+#                  selected on pick-up), aims (right button) and shoots (left button): CWeapon::TakePhotograph, then
+#                  CPostEffects' gallery photo (psGrabScreen's front-buffer read-back, the JPEG) in
+#                  DOCS/GTA San Andreas User Files/Gallery/gallery1.jpg (DOCS: --documents, kept after the run)
+# usertracks (3500) usertrack-tones.sh's test tones in DOCS' User Tracks (DOCS required; TONES picks them), the pause
+#                  menu's scan (WriteUserTracksThread), CJ into the Grove Street car and Insert to the User Track
+#                  Player; with SA_GAME_AUDIO_WAV=FILE, usertrack-tones-found.py FILE lists the tones heard
 # WRAP="gdb -q -batch -x tools/e2e/scenarios/frontier2-counts.gdb --args" counts the FRONTIER-2 ports' calls
 # (frontier2-3-counts.gdb: those of part 2).
 # Env: SA_ROOT (checkout holding wine/gta-sa; default ~/sa-engine), SA_GAME (binary; default this checkout's
@@ -141,6 +146,7 @@ run() { # run FRAMES [args]
     n=$1; shift
     if [ -n "${PRESENT_DIR:-}" ]; then set -- "$@" --present-dir "$PRESENT_DIR"; fi
     if [ -n "${SA_GAME_IMAGE:-}" ]; then set -- "$@" --image "$SA_GAME_IMAGE"; fi
+    if [ -n "${DOCS:-}" ]; then set -- "$@" --documents "$DOCS"; fi
     # shellcheck disable=SC2086
     exec systemd-run --user --scope -q -p MemoryMax=6G setarch i686 -R ${WRAP:-} "$B" --game "$GAME" --fixed-step 40 \
         --frames "$n" --report "$OUT/report.md" "$@" > "$OUT/stdout.txt" 2> "$OUT/stderr.txt"
@@ -350,6 +356,21 @@ bump)
     for i in $(seq 150 10 "${3:-600}"); do p="$p;$i:$alpha:1:1"; done
     export SA_GAME_POKE="$p"
     run "${3:-600}" --start-in-world ;;
+photo)
+    export SA_GAME_TELEPORT="${SA_GAME_TELEPORT:-60:-1945.0:-1088.0:31.0}"
+    export SA_GAME_RMB="${SA_GAME_RMB:-360:700}" SA_GAME_LMB="${SA_GAME_LMB:-500:504}"
+    run "${3:-800}" --start-in-world ;;
+usertracks)
+    [ -n "${DOCS:-}" ] || { echo "usertracks needs DOCS (the documents folder the test tones go to)" >&2; exit 2; }
+    sh "$HERE/tools/e2e/scenarios/usertrack-tones.sh" "$DOCS"
+    # the pause menu's user-track scan (CMenuManager +0x1AEB, m_bScanningUserTracks), then the menu closed; the player
+    # stays in its default radio mode (user tracks in a random order with adverts in between)
+    export SA_GAME_POKE="${SA_GAME_POKE:-150:0xBA8233:1:1}"
+    keys="esc:100:102,esc:350:352,f:440:443"
+    # the next-station key (Insert) every 150 iterations: K-Jah West at 820 ... the User Track Player at 1270
+    i=520; while [ $i -le 1270 ]; do keys="$keys,insert:$i:$((i + 2))"; i=$((i + 150)); done
+    export SA_GAME_KEYS="${SA_GAME_KEYS:-$keys}" SA_GAME_TELEPORT="${SA_GAME_TELEPORT:-400:2505.0:-1666.4:13.4}"
+    run "${3:-3500}" --start-in-world ;;
 streammem)
     export SA_GAME_TELEPORT="60:2505.0:-1666.4:13.4"
     export SA_GAME_KEYS="f:100:103,w:330:700,a:500:540,w:760:1150,d:900:940"
@@ -357,6 +378,6 @@ streammem)
     export SA_GAME_POKE="$p"
     run "${3:-1200}" --start-in-world ;;
 *)
-    echo "usage: $0 pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem OUTDIR [FRAMES]" >&2
+    echo "usage: $0 pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem|photo|usertracks OUTDIR [FRAMES]" >&2
     exit 2 ;;
 esac

@@ -1,0 +1,34 @@
+# User Track Player oracle program (tools/e2e/record-program.sh, the original exe under Wine; the test tones of
+# tools/e2e/scenarios/usertrack-tones.sh put in the prefix's "User Tracks" first): the grove-walk start, the pause
+# menu's user-track scan (CMenuManager +0x1AEB, m_bScanningUserTracks, poked as the menu item sets it), a cheat Rancher
+# (JQNTDMH), then the next-station button (pad d-pad up) every 150 frames until the User Track Player. Frames as in
+# grove-walk.txt.
+0 key=space pulse            # logo / intro states 2 and 4 wait for a key
+150 key=enter                # main menu: Start Game
+200 key=enter                # New Game (loading starts; gameplay from frame 202)
+300..1199 cross pulse        # skip the intro cutscene
+1300 key=esc                 # pause menu
+1320 poke=0xBA8233:0x01      # scan the user tracks
+1500 key=esc                 # back to the game
+1566 key=std:0x4A            # JQNTDMH: spawn a Rancher
+1568 key=std:0x51
+1570 key=std:0x4E
+1572 key=std:0x54
+1574 key=std:0x44
+1576 key=std:0x4D
+1578 key=std:0x48
+1600 triangle                # enter the Rancher
+1750 up
+1900 up
+2050 up
+2200 up
+2350 up
+2500 up
+2650 up
+2800 up
+2950 up
+3100 up
+3250 up
+3400 up
+3550 up
+end 4000
