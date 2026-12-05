@@ -32,7 +32,7 @@
 //!   has their usage, the vertex shader's outputs get D3D9's half-pixel offset and `oD0`/`oD1`
 //!   saturation, and the pixel stage (shader or texture stages) is followed by fog and the alpha
 //!   test as in D3D9. A missing half falls back to the fixed-function one (fixed-function vertices
-//!   give a pixel shader texture coordinate sets 0 and 1 only; a vertex shader gives the
+//!   give a pixel shader the coordinates of texture stages 0..2; a vertex shader gives the
 //!   fixed-function texture stages `oT0`/`oT1`). Float/int/bool constants (vertex and pixel) live
 //!   in one uniform block (group 0, binding 1) pushed once per change; the shader path binds eight
 //!   texture stages, 2D or cube per the pixel shader's declarations (ps_2_x) or the bound
@@ -68,7 +68,7 @@
 //! * A stage without a texture samples opaque white. `D3DFMT_A8` samples as (0, 0, 0, a).
 //! * `BORDERCOLOR` maps to the nearest of transparent black / opaque black / opaque white (and
 //!   BORDER falls back to CLAMP without `ADDRESS_MODE_CLAMP_TO_BORDER`); `MIPMAPLODBIAS`,
-//!   `MIRRORONCE` (= MIRROR), texture transforms, `FILLMODE`, `SHADEMODE` (always Gouraud),
+//!   `MIRRORONCE` (= MIRROR), texture transforms beyond stage 2, `FILLMODE`, `SHADEMODE` (always Gouraud),
 //!   point sizes, clip planes and `LASTPIXEL` are ignored.
 //! * `set_render_target(Some(rt), None)` uses an internal depth buffer of the target's size
 //!   (D3D would render without depth only if no depth surface were set).
@@ -237,8 +237,14 @@ struct Uniforms {
     mat_specular: [f32; 4],
     mat_emissive: [f32; 4],
     mat_src: [u32; 4],
+    tc: [[u32; 4]; TEX_COORD_STAGES],
+    tex_mat: [[[f32; 4]; 4]; TEX_COORD_STAGES],
     lights: [LightU; MAX_LIGHTS],
 }
+
+/// Texture stages whose coordinates the fixed-function vertex stage computes (0 and 1 for the texture
+/// stages, 0..2 for pixel shaders).
+const TEX_COORD_STAGES: usize = 3;
 
 const IDENTITY: [[f32; 4]; 4] = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
 
@@ -363,6 +369,16 @@ fn decl_format(t: u8) -> Option<(wgpu::VertexFormat, &'static str, &'static str)
     })
 }
 
+/// The components a declaration type declares (D3D's texture transform input depends on it).
+fn decl_components(t: u8) -> u32 {
+    match t {
+        decltype::FLOAT1 => 1,
+        decltype::FLOAT2 | decltype::SHORT2 | decltype::SHORT2N | decltype::USHORT2N | decltype::FLOAT16_2 => 2,
+        decltype::FLOAT3 => 3,
+        _ => 4,
+    }
+}
+
 /// Shader location of a declaration element (0 position, 1 normal, 2/3 colours, 4/5 texcoords).
 fn location(usage: u8, index: u8) -> Option<u32> {
     Some(match (usage, index) {
@@ -385,7 +401,7 @@ fn vertex_header(sig: &[(u32, u8)]) -> String {
     }
     s += "}\n\nfn load_attrs(i: VIn) -> Attrs {\n    var a: Attrs;\n    a.pos = vec4f(0.0, 0.0, 0.0, 1.0);\n    \
           a.normal = vec3f(0.0);\n    a.c0 = vec4f(1.0);\n    a.c1 = vec4f(0.0);\n    a.t0 = vec4f(0.0, 0.0, 0.0, 1.0);\n    \
-          a.t1 = vec4f(0.0, 0.0, 0.0, 1.0);\n";
+          a.t1 = vec4f(0.0, 0.0, 0.0, 1.0);\n    a.tdim = vec2u(4u, 4u);\n";
     for &(loc, t) in sig {
         let (_, _, conv) = decl_format(t).unwrap_or((wgpu::VertexFormat::Float32x4, "vec4f", "X"));
         let e = conv.replace('X', &format!("i.a{loc}"));
@@ -394,6 +410,9 @@ fn vertex_header(sig: &[(u32, u8)]) -> String {
             s += &format!("    a.normal = ({e}).xyz;\n");
         } else {
             s += &format!("    a.{field} = {e};\n");
+        }
+        if loc >= 4 {
+            s += &format!("    a.tdim.{} = {}u;\n", ["x", "y"][loc as usize - 4], decl_components(t));
         }
     }
     s += "    return a;\n}\n";
@@ -870,6 +889,8 @@ pub struct WgpuDevice {
     world: [[f32; 4]; 4],
     view: [[f32; 4]; 4],
     proj: [[f32; 4]; 4],
+    /// D3DTS_TEXTURE0..2.
+    tex_transforms: [[[f32; 4]; 4]; TEX_COORD_STAGES],
     material: Material,
     lights: HashMap<u32, Light>,
     enabled_lights: BTreeSet<u32>,
@@ -1197,6 +1218,7 @@ impl WgpuDevice {
             world: IDENTITY,
             view: IDENTITY,
             proj: IDENTITY,
+            tex_transforms: [IDENTITY; TEX_COORD_STAGES],
             material: Material::default(),
             lights: HashMap::default(),
             enabled_lights: BTreeSet::new(),
@@ -2103,6 +2125,10 @@ impl WgpuDevice {
             u.stages[s * 3 + 1] = [g(tss::ALPHAOP), g(tss::ALPHAARG1), g(tss::ALPHAARG2), g(tss::ALPHAARG0)];
             u.stages[s * 3 + 2] = [g(tss::TEXCOORDINDEX) & 0xFFFF, 0, 0, 0];
         }
+        for s in 0..TEX_COORD_STAGES {
+            u.tc[s] = [self.tss[s][tss::TEXCOORDINDEX as usize], self.tss[s][tss::TEXTURETRANSFORMFLAGS as usize], 0, 0];
+            u.tex_mat[s] = self.tex_transforms[s];
+        }
         u.tfactor = color(self.r(rs::TEXTUREFACTOR));
         u.fog_color = color(self.r(rs::FOGCOLOR));
         u.fog = [self.rf(rs::FOGSTART), self.rf(rs::FOGEND), self.rf(rs::FOGDENSITY), 0.0];
@@ -2664,8 +2690,9 @@ fn vs_main(i: VIn) -> SV {
     o.pos = f.pos;
     o.d0 = f.c0;
     o.d1 = f.c1;
-    o.t0 = vec4f(f.t0, 0.0, 1.0);
-    o.t1 = vec4f(f.t1, 0.0, 1.0);
+    o.t0 = f.t0;
+    o.t1 = f.t1;
+    o.t2 = f.t2;
     o.fog = f.fog;
     return o;
 }
@@ -2703,7 +2730,10 @@ fn fs_main(i: SV) -> @location(0) vec4f {
             src += r#"
 @fragment
 fn fs_main(i: SV) -> @location(0) vec4f {
-    return ff_fog_alpha(ff_pixel(i.d0, i.d1, i.t0.xy, i.t1.xy), i.fog);
+    // a vertex shader's oT0/oT1 reach the stages through TEXCOORDINDEX
+    let t0 = select(i.t0, i.t1, u.stages[2].x == 1u);
+    let t1 = select(i.t0, i.t1, u.stages[5].x == 1u);
+    return ff_fog_alpha(ff_pixel(i.d0, i.d1, t0, t1), i.fog);
 }
 "#;
         }
@@ -3043,7 +3073,8 @@ impl D3d9Device for WgpuDevice {
             ts::WORLD => &mut self.world,
             ts::VIEW => &mut self.view,
             ts::PROJECTION => &mut self.proj,
-            _ => return, // texture transforms and WORLDMATRIX(1..) are not emulated
+            k if (ts::TEXTURE0..ts::TEXTURE0 + TEX_COORD_STAGES as u32).contains(&k) => &mut self.tex_transforms[(k - ts::TEXTURE0) as usize],
+            _ => return, // the texture transforms of stages 3..7 and WORLDMATRIX(1..) are not emulated
         };
         if t != m {
             *t = *m;
@@ -4085,5 +4116,55 @@ mul oD0, v4, r0
         // the fan centre is white, the checker hole shows the clear colour
         assert_px(&img, 64, 64, [255, 255, 255], 8);
         assert_px(&img, 190, 64, [0x10, 0x18, 0x28], 0);
+    }
+
+    /// A texture transform on a 2D set: D3D9 feeds (u, v, 1, 0), so the third row translates.
+    #[test]
+    fn texture_transform_translates_a_2d_set() {
+        let Some(mut d) = dev(32, 32) else { return };
+        let tex = d.create_texture(&tex_desc(2, 1, 1, fmt::A8R8G8B8)).unwrap();
+        // red, green (B, G, R, A bytes)
+        d.update_texture(tex, 0, 0, None, &[0, 0, 255, 255, 0, 255, 0, 255], 8).unwrap();
+        begin(&mut d, 0xFF00_0000);
+        d.set_render_state(rs::CULLMODE, 1);
+        d.set_texture(0, Some(tex));
+        d.set_texture_stage_state(0, tss::COLOROP, 2);
+        d.set_texture_stage_state(0, tss::TEXTURETRANSFORMFLAGS, 2);
+        d.set_transform(ts::TEXTURE0, &[[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.5, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]);
+        d.set_fvf(RHW_CT);
+        d.draw_primitive_up(PrimitiveType::TriangleStrip, 2, &quad_ct(0.0, 0.0, 32.0, 32.0, 0xFFFF_FFFF), 28).unwrap();
+        let img = finish(&mut d);
+        assert_px(&img, 8, 16, [0, 255, 0], 0);
+        assert_px(&img, 24, 16, [255, 0, 0], 0);
+    }
+
+    /// RpMatFX's bump-env shape: the env map in stage 2 of a ps_1_1 shader after fixed-function
+    /// vertex processing, its coordinates the camera-space normal through D3DTS_TEXTURE2.
+    #[test]
+    fn camera_space_normal_in_stage_2() {
+        let Some(mut d) = dev(32, 32) else { return };
+        let tex = d.create_texture(&tex_desc(4, 1, 1, fmt::A8R8G8B8)).unwrap();
+        // red, green, blue, white
+        d.update_texture(tex, 0, 0, None, &[0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 255, 255, 255], 16).unwrap();
+        let ps = d.create_pixel_shader(&tokens("ps_1_1\ntex t2\nmov r0, t2\n")).unwrap();
+        begin(&mut d, 0xFF00_0000);
+        d.set_render_state(rs::CULLMODE, 1);
+        d.set_render_state(rs::LIGHTING, 0);
+        d.set_texture(2, Some(tex));
+        d.set_texture_stage_state(2, tss::TEXCOORDINDEX, 0x1_0002);
+        d.set_texture_stage_state(2, tss::TEXTURETRANSFORMFLAGS, 2);
+        d.set_transform(ts::TEXTURE0 + 2, &[[0.3, 0.0, 0.0, 0.0], [0.0, 0.3, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.5, 0.5, 0.0, 1.0]]);
+        d.set_fvf(XYZ_N);
+        d.set_pixel_shader(Some(ps));
+        for (x0, nx) in [(-1.0f32, -1.0f32), (0.0, 1.0)] {
+            let mut v = Vec::new();
+            for (x, y) in [(x0, 1.0), (x0 + 1.0, 1.0), (x0, -1.0), (x0 + 1.0, -1.0)] {
+                f(&mut v, &[x, y, 0.5, nx, 0.0, 0.0]);
+            }
+            d.draw_primitive_up(PrimitiveType::TriangleStrip, 2, &v, 24).unwrap();
+        }
+        let img = finish(&mut d);
+        assert_px(&img, 8, 16, [255, 0, 0], 0);
+        assert_px(&img, 24, 16, [255, 255, 255], 0);
     }
 }

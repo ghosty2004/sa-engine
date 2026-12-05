@@ -125,12 +125,21 @@ fn stage(s: u32, cur: vec4f, dif: vec4f, spec: vec4f, tex: vec4f) -> vec4f {
     return clamp(vec4f(col.rgb, alpha), vec4f(0.0), vec4f(1.0));
 }
 
-// Texture stages 0 and 1 plus the specular add; `t0`/`t1` are texture coordinate sets 0 and 1
-// (TEXCOORDINDEX picks one of them per stage).
-fn ff_pixel(c0: vec4f, c1: vec4f, t0: vec2f, t1: vec2f) -> vec4f {
+// A stage's coordinates with TEXTURETRANSFORMFLAGS' PROJECTED: divided by their last counted component.
+fn stage_uv(s: u32, t: vec4f) -> vec2f {
+    let flags = u.tc[s].y;
+    let n = flags & 0xFFu;
+    if (flags & 0x100u) != 0u && n >= 2u {
+        return t.xy / t[n - 1u];
+    }
+    return t.xy;
+}
+
+// Texture stages 0 and 1 plus the specular add; `t0`/`t1` are the coordinates of stages 0 and 1.
+fn ff_pixel(c0: vec4f, c1: vec4f, t0: vec4f, t1: vec4f) -> vec4f {
     // sample first: textureSample needs uniform control flow
-    let uv0 = select(t0, t1, u.stages[2].x == 1u);
-    let uv1 = select(t0, t1, u.stages[5].x == 1u);
+    let uv0 = stage_uv(0u, t0);
+    let uv1 = stage_uv(1u, t1);
     let tx0 = textureSample(tex0, smp0, uv0);
     let tx1 = textureSample(tex1, smp1, uv1);
     var cur = c0;

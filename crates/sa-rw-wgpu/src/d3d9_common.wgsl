@@ -42,6 +42,11 @@ struct U {
     mat_emissive: vec4f,
     // diffuse, specular, ambient, emissive material sources (D3DMCS_*)
     mat_src: vec4u,
+    // texture coordinates of stages 0..2: x = TEXCOORDINDEX, y = TEXTURETRANSFORMFLAGS
+    tc: array<vec4u, 3>,
+    // D3DTS_TEXTURE0..2 (uploaded like wvp)
+    tex_mat: array<mat4x4f, 3>,
+    // last: a draw uploads only the lights it enables
     lights: array<Light, 8>,
 }
 

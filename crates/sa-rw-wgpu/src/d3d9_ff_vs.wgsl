@@ -1,7 +1,7 @@
 // D3D9 fixed-function vertex processing (`d3d9.rs`). Prepended at runtime by d3d9_common.wgsl and
 // a generated header that declares `struct VIn` (the vertex layout of the draw) and
 // `fn load_attrs(i: VIn) -> Attrs` (D3DDECLTYPE expansion with D3D's (0, 0, 0, 1) defaults,
-// D3DCOLOR swizzled from BGRA). The entry point is generated too: it returns `ff_vertex(i)`
+// D3DCOLOR swizzled from BGRA, the declared size of each texture coordinate set). The entry point is generated too: it returns `ff_vertex(i)`
 // directly, or converts it to the shader-path varyings when a pixel shader is set.
 
 struct Attrs {
@@ -11,16 +11,66 @@ struct Attrs {
     c1: vec4f,
     t0: vec4f,
     t1: vec4f,
+    // components declared for t0 / t1 (4 when absent)
+    tdim: vec2u,
 }
 
 struct VOut {
     @builtin(position) pos: vec4f,
     @location(0) c0: vec4f,
     @location(1) c1: vec4f,
-    @location(2) t0: vec2f,
-    @location(3) t1: vec2f,
+    // the texture coordinates of stages 0, 1 and 2 (stage 2 only feeds pixel shaders)
+    @location(2) t0: vec4f,
+    @location(3) t1: vec4f,
+    @location(5) t2: vec4f,
     // x = fog distance (table fog), y = fog factor (vertex fog / specular alpha)
     @location(4) fog: vec2f,
+}
+
+// The input of D3D9's texture transform for a passed-through set: the component after the declared
+// ones is 1 (a 2D set is translated by the matrix's third row), the rest 0.
+fn tex_input(t: vec4f, dim: u32) -> vec4f {
+    switch dim {
+        case 1u: {
+            return vec4f(t.x, 1.0, 0.0, 0.0);
+        }
+        case 2u: {
+            return vec4f(t.xy, 1.0, 0.0);
+        }
+        default: {
+            return t;
+        }
+    }
+}
+
+// The coordinates of texture stage `s`: the set or camera-space vector TEXCOORDINDEX names, through
+// D3DTS_TEXTUREs when TEXTURETRANSFORMFLAGS has a count. `vpos` / `vn` are the camera-space position
+// and (normalised) normal.
+fn stage_coord(s: u32, a: Attrs, vpos: vec3f, vn: vec3f) -> vec4f {
+    let tci = u.tc[s].x;
+    let transformed = (u.tc[s].y & 0xFFu) != 0u;
+    var c: vec4f;
+    switch tci >> 16u {
+        case 1u: {
+            c = vec4f(vn, 1.0);
+        }
+        case 2u: {
+            c = vec4f(vpos, 1.0);
+        }
+        case 3u: {
+            let e = normalize(vpos);
+            c = vec4f(e - 2.0 * dot(vn, e) * vn, 1.0);
+        }
+        default: {
+            let second = (tci & 0xFFFFu) == 1u;
+            let t = select(a.t0, a.t1, second);
+            c = select(t, tex_input(t, select(a.tdim.x, a.tdim.y, second)), transformed);
+        }
+    }
+    if transformed {
+        c = u.tex_mat[s] * c;
+    }
+    return c;
 }
 
 fn mat_color(src: u32, m: vec4f, c0: vec4f, c1: vec4f) -> vec4f {
@@ -42,6 +92,8 @@ fn ff_vertex(i: VIn) -> VOut {
     var o: VOut;
     var c0 = a.c0;
     var c1 = a.c1;
+    var vpos = vec3f(0.0);
+    var vn = vec3f(0.0);
     let spec_fog = select(1.0, a.c1.a, (f & F_HAS_C1) != 0u);
     if (f & F_PRETRANSFORMED) != 0u {
         // XYZRHW: screen pixels (D3D9 pixel centres are at integer coordinates, wgpu's at +0.5)
@@ -59,10 +111,17 @@ fn ff_vertex(i: VIn) -> VOut {
         clip.x += clip.w / u.viewport.z;
         clip.y -= clip.w / u.viewport.w;
         o.pos = clip;
-        let vpos = u.wv * p;
+        vpos = (u.wv * p).xyz;
+        if (f & F_HAS_NORMAL) != 0u {
+            let n = (u.wv * vec4f(a.normal, 0.0)).xyz;
+            // always normalised (approximation, as for lighting)
+            if length(n) > 1e-12 {
+                vn = normalize(n);
+            }
+        }
         var d = abs(vpos.z);
         if (f & F_RANGEFOG) != 0u {
-            d = length(vpos.xyz);
+            d = length(vpos);
         }
         var vf = spec_fog;
         if u.fog_mode.y != 0u {
@@ -119,7 +178,8 @@ fn ff_vertex(i: VIn) -> VOut {
     }
     o.c0 = c0;
     o.c1 = c1;
-    o.t0 = a.t0.xy;
-    o.t1 = a.t1.xy;
+    o.t0 = stage_coord(0u, a, vpos, vn);
+    o.t1 = stage_coord(1u, a, vpos, vn);
+    o.t2 = stage_coord(2u, a, vpos, vn);
     return o;
 }
