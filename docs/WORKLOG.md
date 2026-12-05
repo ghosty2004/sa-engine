@@ -5334,3 +5334,27 @@
   `sa_ped::players::player_in_focus`, re-checked); `sa-oracle --test l1` 18 passed; verify-all (Wine lane 5, DLL
   sha256 a46242b0…) tag `read1-methods` IDENTICAL 13/13 (save-load: SAVE-1 residue only); `--image check`
   (pausemenu): arena identical to the exe, 1,244 globals alias it, 0 differ. Traces deleted.
+
+## 2026-12-05 — FRONTIER-2: functions reached only through data; the vertex-shader lighting callback (agent, worktree)
+- Audit: `tools/verify/frontier.py --data` scans the aligned dwords of .rdata / .data / _TEXT_HA / _rwdseg for game
+  `.text` addresses (kind from `catalog/data-tables.csv`) and adds CAT-7's `fnref` edges (code immediates: `push
+  offset fn` for plugin / stream / anim-callback / atexit registrations, `mov [mem], offset fn` for callback
+  structs and pipeline nodes), minus everything registered (`#[hook]`, `#[native]`, registry rows) and
+  `stays-original.csv`. First result 140 functions (code 120, fnptr-table 1, fnptr-table-unreferenced 15,
+  single 2, struct-array 2, vtable 2, vtable-gr 2). `--check ALLOW` / `--write-allow` and the writer gate's
+  `frontier` step keep the list at `tools/verify/frontier-data-allow.txt` (78 rows now; it only shrinks).
+- Ported (62): `_rxD3D9VertexShaderDefaultLightingCallBack` 0x761170 (sa-rwcore d3d9vsmat; ambient, directional,
+  point and spot light constants, the atomic's world-sector ties with the bounding-sphere test, the hard / soft
+  cone terms; `RpLightGetConeAngle` is now a binding), the anim finish / delete callbacks of seven AI tasks
+  (sa-ai anim_callbacks), the 18 atexit array / pool destructors and three element destructors (sa-core
+  exit_dtors, sa-ai inform_event_dtors), the RGBA-to-pixel converters 0x800930..0x800C20 (sa-rwcore
+  rgba_to_pixel; those the protection reads are natives) and three pixel-to-RGBA ones, libpng's RW allocator,
+  the no-free-list allocator pair of RwEngineInit, `_rpClumpDefaultCallBack`, the skin atomic stream size,
+  `CEntity::Teleport` / `SpecialEntityPreCollisionStuff` and seven tail-jump destructors as natives.
+  Batches `frontier2-data-1` (route L2) and `frontier2-data-2` (exit-time destructors, L3-only).
+- Verified: native `SA_GAME_SHADERS=1 --start-in-world` 400 frames: 0x761170 1017 calls, 0 blocked; the frame
+  matches the fixed-function run but for 55 of 480000 pixels (> 8 levels). L2 of 0x761170 on the grove walk
+  (lane 6): 1000 cases, 0 mismatches, 0 undeclared writes (l2-extras: the caller's constant buffer and light
+  descriptor, the local-space matrix caches); the batch's other hooks are not called by the recording; rust trace
+  IDENTICAL over 5200 frames. verify-all lane 6 with both batches selected: 13/13 IDENTICAL. The original under
+  Wine (grove-walk boot, frame 1486) draws CJ through the same vertex-shader lighting.
