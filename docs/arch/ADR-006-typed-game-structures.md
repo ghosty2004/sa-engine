@@ -1,6 +1,6 @@
 # ADR-006: typed game structures instead of raw offsets
 
-Status: **proposed** (2026-12-05, main session, at the user's request: "the Rust code must read like a story written by
+Status: **accepted** (2026-12-05, user; proposed the same day by the main session at the user's request: "the Rust code must read like a story written by
 an expert Rust programmer"). ROADMAP task: READ-1. Related: ADR-001 (`GPtr`, `globals!`, `orig!`), ADR-003 (one
 definition per concept, layers, gate checks), ADR-005 / PURE-2 (who owns the game's data), STD-3 (64-bit through
 pointer compression).
@@ -63,17 +63,13 @@ For each class, a generated view type in the crate that owns the class (ADR-003 
 `Entity`, `Physical` in the lowest crate that uses them):
 
 ```rust
-/// `CPed` (0x79C bytes).
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct Ped(GPtr<u8>);
 
 impl Ped {
-    /// `m_nPedFlags`, +0x46C.
     pub fn flags(self) -> Field<PedFlags> { self.field(0x46C) }
-    /// `m_pIntelligence`, +0x47C.
     pub fn intelligence(self) -> Field<Option<PedIntelligence>> { self.field(0x47C) }
-    /// `m_pPlayerData`, +0x480.
     pub fn player_data(self) -> Field<Option<PlayerPedData>> { self.field(0x480) }
     ...
 }
@@ -90,8 +86,10 @@ impl Deref for Ped { type Target = Physical; ... }   // single inheritance: ped.
   Ped` without changing a calling convention.
 - Globals get the same treatment through ADR-001's `globals!`: `PLAYER_IN_FOCUS`, `THE_CAMERA: Camera`, ... named in
   their owning crate instead of `g::<u8>(0xB7CD74)`. Functions already have names through `orig!` and the bindings.
-- Field names are Rust names of the game's concepts (`flags`, `player_data`, `move_speed`), not Hungarian (`m_nPedFlags`
-  stays in the doc comment with the offset, so the mapping to gta-reversed and the original is one click away).
+- Idiomatic Rust throughout (user, 2026-12-05): names of the game's concepts in Rust style (`flags`, `player_data`,
+  `move_speed`, `PedFlags::IN_VEHICLE`), never Hungarian or gta-reversed spellings, and no comments that restate a
+  field: the generated views carry no per-field doc comments. The mapping to gta-reversed's names, offsets and source
+  lines lives in `catalog/fields.csv` (data, not code), where tools and readers who need it look it up.
 
 ### 3.3 How the code moves over
 
@@ -144,7 +142,7 @@ verification is complete (it gives up 1:1 checking, phase A and ASI mods).
 - The checks of §3.1 (sizes, offsets, every used offset on a field start).
 - writer gate including the new `rawoffsets` step.
 
-## 7. Open questions for the user
+## 7. User decisions (2026-12-05)
 
-- Naming: Rust names of the game's concepts (proposed) or gta-reversed's names kept as they are.
-- Whether the pilot area above is the one to show first.
+- Idiomatic Rust names, no explanatory comments on fields (§3.2); the gta-reversed mapping stays in the catalogue.
+- The pilot is the wanted level / player info / HUD area (§3.4).
