@@ -34,7 +34,7 @@ pub fn g_cgrass_renderer_get_plant_models_tab_5dace0(a0: u32) -> u32 {
 }
 
 /// `CGrassRenderer::FlushTriPlantBuffer` (0x5DB250, RENDER): thunk, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x5DB250, conv = cdecl, name = "CGrassRenderer::FlushTriPlantBuffer", expect = "B9 E8 2D C0 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x5DB250, conv = cdecl, name = "CGrassRenderer::FlushTriPlantBuffer", expect = "B9 E8 2D C0 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cgrass_renderer_flush_tri_plant_buffer_5db250() {
     let _v1 = c_5db0c0_t0(0xC0_2DE8);
 }

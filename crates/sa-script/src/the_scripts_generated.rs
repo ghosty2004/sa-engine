@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `CTheScripts::GetScriptIndexFromPointer` (0x464D20, stub to .HOODLUM 0x1562030, SCRIPT): getter, cdecl, `ret`; 11 instruction(s) matched.
-#[hook(addr = 0x464D20, conv = cdecl, name = "CTheScripts::GetScriptIndexFromPointer", expect = "E9 0B D3 0F 01", route = "L1-pure", hazards = "none")]
+#[hook(addr = 0x464D20, conv = cdecl, name = "CTheScripts::GetScriptIndexFromPointer", expect = "E9 0B D3 0F 01", route = "L1-pure", hazards = "none", recs = "save-load")]
 pub fn g_cthe_scripts_get_script_index_from_pointer_464d20(a0: u32) -> u32 {
     let v1 =
         (((i64::from(0x9249_2493_u32 as i32) * i64::from((a0.wrapping_sub(0xA8_B430)) as i32)) >> 32) as u32);

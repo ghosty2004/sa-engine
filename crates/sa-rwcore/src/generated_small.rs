@@ -142,7 +142,7 @@ pub fn g_missed_by_ghidra_data_code_immediate_730e50(a0: u32) -> u32 {
 }
 
 /// `RpAnisotPluginAttach` (0x748F70, RW): small, cdecl, `ret`; 39 instruction(s) matched.
-#[hook(addr = 0x748F70, conv = cdecl, name = "RpAnisotPluginAttach", expect = "68 10 90 74 00", route = "L2", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x748F70, conv = cdecl, name = "RpAnisotPluginAttach", expect = "68 10 90 74 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_rp_anisot_plugin_attach_748f70() -> u32 {
     let v1 = c_7f2bb0_c4(0, 0x127, 0x74_9000, 0x74_9010);
     if (v1 as i32) >= (0 as i32) {

@@ -13,7 +13,7 @@
 use super::*;
 
 /// `__init_g_b70160` (0x84D7A0, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D7A0, conv = cdecl, name = "__init_g_b70160", expect = "D9 05 84 32 86 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D7A0, conv = cdecl, name = "__init_g_b70160", expect = "D9 05 84 32 86 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b70160_84d7a0() {
     let v1 = g::<u32>(0x86_3284).read();
     let v2 = g::<u32>(0x85_8620).read();
@@ -26,7 +26,7 @@ pub fn g_init_g_b70160_84d7a0() {
 }
 
 /// `__init_g_b70164` (0x84D7C0, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D7C0, conv = cdecl, name = "__init_g_b70164", expect = "D9 05 24 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D7C0, conv = cdecl, name = "__init_g_b70164", expect = "D9 05 24 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b70164_84d7c0() {
     let v1 = g::<u32>(0x85_8624).read();
     let v2 = g::<u32>(0x86_328C).read();
@@ -39,7 +39,7 @@ pub fn g_init_g_b70164_84d7c0() {
 }
 
 /// `__init_g_b70168` (0x84D7E0, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D7E0, conv = cdecl, name = "__init_g_b70168", expect = "D9 05 28 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D7E0, conv = cdecl, name = "__init_g_b70168", expect = "D9 05 28 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b70168_84d7e0() {
     let v1 = g::<u32>(0x85_8628).read();
     let v2 = g::<u32>(0x86_3288).read();
@@ -52,7 +52,7 @@ pub fn g_init_g_b70168_84d7e0() {
 }
 
 /// `__init_g_b70170` (0x84D820, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D820, conv = cdecl, name = "__init_g_b70170", expect = "D9 05 6C 01 B7 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D820, conv = cdecl, name = "__init_g_b70170", expect = "D9 05 6C 01 B7 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b70170_84d820() {
     let v1 = g::<u32>(0xB7_016C).read();
     let v2 = g::<u32>(0x85_862C).read();
@@ -65,7 +65,7 @@ pub fn g_init_g_b70170_84d820() {
 }
 
 /// `__init_g_b70174` (0x84D840, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D840, conv = cdecl, name = "__init_g_b70174", expect = "D9 05 30 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D840, conv = cdecl, name = "__init_g_b70174", expect = "D9 05 30 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b70174_84d840() {
     let v1 = g::<u32>(0x85_8630).read();
     let v2 = g::<u32>(0x86_328C).read();
@@ -78,7 +78,7 @@ pub fn g_init_g_b70174_84d840() {
 }
 
 /// `__init_g_b7017c` (0x84D860, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D860, conv = cdecl, name = "__init_g_b7017c", expect = "D9 05 90 32 86 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D860, conv = cdecl, name = "__init_g_b7017c", expect = "D9 05 90 32 86 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b7017c_84d860() {
     let v1 = g::<u32>(0x86_3290).read();
     let v2 = g::<u32>(0x85_8620).read();
@@ -91,7 +91,7 @@ pub fn g_init_g_b7017c_84d860() {
 }
 
 /// `__init_g_b70180` (0x84D880, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D880, conv = cdecl, name = "__init_g_b70180", expect = "D9 05 24 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D880, conv = cdecl, name = "__init_g_b70180", expect = "D9 05 24 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b70180_84d880() {
     let v1 = g::<u32>(0x85_8624).read();
     let v2 = g::<u32>(0x86_3298).read();
@@ -104,7 +104,7 @@ pub fn g_init_g_b70180_84d880() {
 }
 
 /// `__init_g_b70184` (0x84D8A0, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D8A0, conv = cdecl, name = "__init_g_b70184", expect = "D9 05 28 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D8A0, conv = cdecl, name = "__init_g_b70184", expect = "D9 05 28 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b70184_84d8a0() {
     let v1 = g::<u32>(0x85_8628).read();
     let v2 = g::<u32>(0x86_3294).read();
@@ -117,7 +117,7 @@ pub fn g_init_g_b70184_84d8a0() {
 }
 
 /// `__init_g_b7018c` (0x84D8E0, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D8E0, conv = cdecl, name = "__init_g_b7018c", expect = "D9 05 88 01 B7 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D8E0, conv = cdecl, name = "__init_g_b7018c", expect = "D9 05 88 01 B7 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b7018c_84d8e0() {
     let v1 = g::<u32>(0xB7_0188).read();
     let v2 = g::<u32>(0x85_862C).read();
@@ -130,7 +130,7 @@ pub fn g_init_g_b7018c_84d8e0() {
 }
 
 /// `__init_g_b70190` (0x84D900, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84D900, conv = cdecl, name = "__init_g_b70190", expect = "D9 05 30 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84D900, conv = cdecl, name = "__init_g_b70190", expect = "D9 05 30 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b70190_84d900() {
     let v1 = g::<u32>(0x85_8630).read();
     let v2 = g::<u32>(0x86_3298).read();
@@ -143,7 +143,7 @@ pub fn g_init_g_b70190_84d900() {
 }
 
 /// `__init_g_b73440` (0x84E130, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84E130, conv = cdecl, name = "__init_g_b73440", expect = "D9 05 3C 3B 86 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84E130, conv = cdecl, name = "__init_g_b73440", expect = "D9 05 3C 3B 86 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b73440_84e130() {
     let v1 = g::<u32>(0x86_3B3C).read();
     let v2 = g::<u32>(0x85_8620).read();
@@ -156,7 +156,7 @@ pub fn g_init_g_b73440_84e130() {
 }
 
 /// `__init_g_b73444` (0x84E150, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84E150, conv = cdecl, name = "__init_g_b73444", expect = "D9 05 24 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84E150, conv = cdecl, name = "__init_g_b73444", expect = "D9 05 24 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b73444_84e150() {
     let v1 = g::<u32>(0x85_8624).read();
     let v2 = g::<u32>(0x86_3B44).read();
@@ -169,7 +169,7 @@ pub fn g_init_g_b73444_84e150() {
 }
 
 /// `__init_g_b73448` (0x84E170, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84E170, conv = cdecl, name = "__init_g_b73448", expect = "D9 05 28 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84E170, conv = cdecl, name = "__init_g_b73448", expect = "D9 05 28 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b73448_84e170() {
     let v1 = g::<u32>(0x85_8628).read();
     let v2 = g::<u32>(0x86_3B40).read();
@@ -182,7 +182,7 @@ pub fn g_init_g_b73448_84e170() {
 }
 
 /// `__init_g_b73450` (0x84E1B0, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84E1B0, conv = cdecl, name = "__init_g_b73450", expect = "D9 05 4C 34 B7 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84E1B0, conv = cdecl, name = "__init_g_b73450", expect = "D9 05 4C 34 B7 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b73450_84e1b0() {
     let v1 = g::<u32>(0xB7_344C).read();
     let v2 = g::<u32>(0x85_862C).read();
@@ -195,7 +195,7 @@ pub fn g_init_g_b73450_84e1b0() {
 }
 
 /// `__init_g_b73454` (0x84E1D0, INPUT): static-init, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x84E1D0, conv = cdecl, name = "__init_g_b73454", expect = "D9 05 30 86 85 00", route = "split", hazards = "none", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x84E1D0, conv = cdecl, name = "__init_g_b73454", expect = "D9 05 30 86 85 00", route = "split", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_init_g_b73454_84e1d0() {
     let v1 = g::<u32>(0x85_8630).read();
     let v2 = g::<u32>(0x86_3B44).read();

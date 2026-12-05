@@ -22,14 +22,14 @@ orig! {
 }
 
 /// `FUN_005b1a80` (0x5B1A80, ANIM): dtor, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x5B1A80, conv = thiscall, name = "FUN_005b1a80", expect = "C7 01 60 8A 86 00", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x5B1A80, conv = thiscall, name = "FUN_005b1a80", expect = "C7 01 60 8A 86 00", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fun_005b1a80_5b1a80(this: u32) {
     wr::<u32>(p(this), 0, 0x86_8A60);
     let _v1 = c_59f660_t0(this);
 }
 
 /// `CCutsceneObject::`scalar deleting destructor'` (0x5B1DE0, ANIM): dtor, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x5B1DE0, conv = thiscall, name = "CCutsceneObject::`scalar deleting destructor'", expect = "56 8B F1 E8 98 FC FF FF", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x5B1DE0, conv = thiscall, name = "CCutsceneObject::`scalar deleting destructor'", expect = "56 8B F1 E8 98 FC FF FF", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_ccutscene_object_scalar_deleting_destructor_5b1de0(this: u32, a0: u32) -> u32 {
     c_5b1a80_t0(this);
     if (((a0 & 0xFF) & 1) as u8) == (0 as u8) {

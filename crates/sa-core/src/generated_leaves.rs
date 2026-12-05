@@ -13,14 +13,14 @@
 use super::*;
 
 /// `FUN_0041bd50` (0x41BD50, CORE): getter-f32, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x41BD50, conv = cdecl, name = "FUN_0041bd50", expect = "D9 05 5C CB B7 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x41BD50, conv = cdecl, name = "FUN_0041bd50", expect = "D9 05 5C CB B7 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fun_0041bd50_41bd50() -> X87 {
     let v1 = g::<u32>(0xB7_CB5C).read();
     X87::from_f32(f32::from_bits(v1))
 }
 
 /// `thunk_FUN_015667f0` (0x424160, stub to .HOODLUM 0x15667F0, CORE): getter, thiscall, `ret 4`; 14 instruction(s) matched.
-#[hook(addr = 0x424160, conv = thiscall, name = "thunk_FUN_015667f0", expect = "E9 8B 26 14 01", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x424160, conv = thiscall, name = "thunk_FUN_015667f0", expect = "E9 8B 26 14 01", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_thunk_fun_015667f0_424160(this: u32, a0: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 0);
     let v2 = rd::<u32>(p(this), 4);

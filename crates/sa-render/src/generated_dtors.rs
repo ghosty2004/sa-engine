@@ -207,7 +207,7 @@ pub fn g_fx_prim_bp_c_fx_prim_bp_c_4a9d20(this: u32) {
 }
 
 /// `CRealTimeShadow::Destructor` (0x706440, RENDER): dtor, thiscall, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x706440, conv = thiscall, name = "CRealTimeShadow::Destructor", expect = "56 8B F1 E8 48 F5 FF FF", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x706440, conv = thiscall, name = "CRealTimeShadow::Destructor", expect = "56 8B F1 E8 48 F5 FF FF", route = "L2", hazards = "none", recs = "pause-restart,save-load")]
 pub fn g_creal_time_shadow_destructor_706440(this: u32) {
     c_705990_t0(this);
     c_705400_t0(this.wrapping_add(0x14));

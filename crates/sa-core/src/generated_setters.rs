@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FUN_004a8eb0` (0x4A8EB0, CORE): setter, thiscall, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x4A8EB0, conv = thiscall, name = "FUN_004a8eb0", expect = "33 C0 89 01 89 41 04", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x4A8EB0, conv = thiscall, name = "FUN_004a8eb0", expect = "33 C0 89 01 89 41 04", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fun_004a8eb0_4a8eb0(this: u32) -> u32 {
     wr::<u32>(p(this), 0, 0);
     wr::<u32>(p(this), 4, 0);

@@ -177,7 +177,7 @@ pub fn g_missed_by_ghidra_cat7_call_802f60() -> u32 {
 }
 
 /// `RxHeapGetGlobalHeap` (0x8052F0, RW): getter, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x8052F0, conv = cdecl, name = "RxHeapGetGlobalHeap", expect = "A1 B0 A6 C9 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x8052F0, conv = cdecl, name = "RxHeapGetGlobalHeap", expect = "A1 B0 A6 C9 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_rx_heap_get_global_heap_8052f0() -> u32 {
     let v1 = g::<u32>(0xC9_A6B0).read();
     v1

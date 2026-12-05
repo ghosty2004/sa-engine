@@ -20,7 +20,7 @@ orig! {
 }
 
 /// `CPPTriPlantBuffer::SetGrassMaterialCB` (0x5DAC10, RENDER): small, cdecl, `ret`; 15 instruction(s) matched.
-#[hook(addr = 0x5DAC10, conv = cdecl, name = "CPPTriPlantBuffer::SetGrassMaterialCB", expect = "8B 44 24 08 8B 08", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x5DAC10, conv = cdecl, name = "CPPTriPlantBuffer::SetGrassMaterialCB", expect = "8B 44 24 08 8B 08", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,pause-restart,police-gang,weapon-combat,world-cheats")]
 pub fn g_cpptri_plant_buffer_set_grass_material_cb_5dac10(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a1), 0);
     let v2 = g::<u32>(0xC0_2DC0).read();

@@ -87,7 +87,7 @@ pub fn g_rp_world_remove_camera_cb_751630(a0: u32, a1: u32) -> u32 {
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x758240, RW): leaf, cdecl, `ret`; 16 instruction(s) matched.
-#[hook(addr = 0x758240, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 4C 24 04 8B 54 24 08", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x758240, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 4C 24 04 8B 54 24 08", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_missed_by_ghidra_data_code_immediate_758240(a0: u32, a1: u32) -> u32 {
     let v1 = u32::from(rd::<u16>(p(a0), 0));
     let v2 = u32::from(rd::<u16>(p(a1), 0));
@@ -212,7 +212,7 @@ pub fn g_cb_hanimplugin_rw_frame_stream_get_size_7c4bf0(a0: u32) -> u32 {
 }
 
 /// `cb_SKINPLUGIN_RpAtomic_Dtor` (0x7C6AA0, RW): leaf, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x7C6AA0, conv = cdecl, name = "cb_SKINPLUGIN_RpAtomic_Dtor", expect = "8B 0D A4 78 C9 00", route = "L2", hazards = "heap-writes", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x7C6AA0, conv = cdecl, name = "cb_SKINPLUGIN_RpAtomic_Dtor", expect = "8B 0D A4 78 C9 00", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cb_skinplugin_rp_atomic_dtor_7c6aa0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_78A4).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a0)), 0);
@@ -254,7 +254,7 @@ pub fn g_fun_007c89c0_7c89c0(a0: u32) -> u32 {
 }
 
 /// `FUN_007c8a00` (0x7C8A00, RW): leaf, cdecl, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x7C8A00, conv = cdecl, name = "FUN_007c8a00", expect = "A1 E0 78 C9 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x7C8A00, conv = cdecl, name = "FUN_007c8a00", expect = "A1 E0 78 C9 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fun_007c8a00_7c8a00(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC9_78E0).read();
     if v1 == 0 {
@@ -517,7 +517,7 @@ pub fn g_missed_by_ghidra_cat7_call_809c70(a0: u32, a1: u32, a2: u32) -> u32 {
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpAtomic_Copy` (0x811A40, RW): leaf, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x811A40, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpAtomic_Copy", expect = "8B 0D 84 AB C9 00", route = "L2", hazards = "heap-writes", recs = "grove-walk,pause-restart")]
+#[hook(addr = 0x811A40, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpAtomic_Copy", expect = "8B 0D 84 AB C9 00", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,grove-walk,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cb_materialeffectsplugin_rp_atomic_copy_811a40(a0: u32, a1: u32) -> u32 {
     let v1 = g::<u32>(0xC9_AB84).read();
     let v2 = rd::<u32>(p(v1.wrapping_add(a1)), 0);

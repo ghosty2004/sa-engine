@@ -24,7 +24,7 @@ pub fn g_fun_0072f500_72f500(a0: u32) -> u32 {
 }
 
 /// `FUN_00746070` (0x746070, ANIM): getter, cdecl, `ret`; 4 instruction(s) matched.
-#[hook(addr = 0x746070, conv = cdecl, name = "FUN_00746070", expect = "A1 EC 20 C9 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x746070, conv = cdecl, name = "FUN_00746070", expect = "A1 EC 20 C9 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fun_00746070_746070() -> u32 {
     let v1 = g::<u32>(0xC9_20EC).read();
     ((v1 & 0xFFFF_FF00_u32) | ((u32::from(v1 != 0)) & 0xFF))

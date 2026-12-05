@@ -32,7 +32,7 @@ orig! {
 }
 
 /// `FUN_005daac0` (0x5DAAC0, RW): thunk, cdecl, `ret`; 6 instruction(s) matched.
-#[hook(addr = 0x5DAAC0, conv = cdecl, name = "FUN_005daac0", expect = "6A 20 68 28 13 8D 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x5DAAC0, conv = cdecl, name = "FUN_005daac0", expect = "6A 20 68 28 13 8D 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fun_005daac0_5daac0() -> u32 {
     let v1 = c_7fc4d0_c3(0x8D_131C, 0x8D_1328, 0x20);
     v1

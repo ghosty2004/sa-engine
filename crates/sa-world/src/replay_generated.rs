@@ -18,7 +18,7 @@ orig! {
 }
 
 /// `CReplay::DisableReplays` (0x45B150, stub to .HOODLUM 0x1564640, WORLD): setter, thiscall, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x45B150, conv = thiscall, name = "CReplay::DisableReplays", expect = "E9 EB 94 10 01", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x45B150, conv = thiscall, name = "CReplay::DisableReplays", expect = "E9 EB 94 10 01", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_creplay_disable_replays_45b150(_this: u32) {
     g::<u8>(0x8A_6160).write(0 as u8);
 }

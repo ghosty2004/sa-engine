@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FUN_004cfa90` (0x4CFA90, ANIM): setter, cdecl, `ret`; 23 instruction(s) matched.
-#[hook(addr = 0x4CFA90, conv = cdecl, name = "FUN_004cfa90", expect = "8B 44 24 08 0F BF 08", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x4CFA90, conv = cdecl, name = "FUN_004cfa90", expect = "8B 44 24 08 0F BF 08", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fun_004cfa90_4cfa90(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u16>(p(a1), 0) as i16 as i32 as u32;
     let v2 = g::<u32>(0x85_8BFC).read();
@@ -59,7 +59,7 @@ pub fn g_fun_004cfa90_4cfa90(a0: u32, a1: u32) -> u32 {
 }
 
 /// `FUN_004cfb10` (0x4CFB10, ANIM): setter, cdecl, `ret`; 18 instruction(s) matched.
-#[hook(addr = 0x4CFB10, conv = cdecl, name = "FUN_004cfb10", expect = "8B 44 24 08 0F BF 08", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x4CFB10, conv = cdecl, name = "FUN_004cfb10", expect = "8B 44 24 08 0F BF 08", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fun_004cfb10_4cfb10(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u16>(p(a1), 0) as i16 as i32 as u32;
     let v2 = g::<u32>(0x85_C6D4).read();

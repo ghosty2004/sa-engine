@@ -114,7 +114,7 @@ pub fn g_fx_system_c_add_offset_pos_4aa690(this: u32, a0: u32) -> u32 {
 }
 
 /// `RenderBuffer::RenderIfDoesntFit` (0x6E7680, RENDER): small, thiscall, `ret`; 26 instruction(s) matched.
-#[hook(addr = 0x6E7680, conv = thiscall, name = "RenderBuffer::RenderIfDoesntFit", expect = "A1 50 B9 C4 00", route = "L2", hazards = "none")]
+#[hook(addr = 0x6E7680, conv = thiscall, name = "RenderBuffer::RenderIfDoesntFit", expect = "A1 50 B9 C4 00", route = "L2", hazards = "none", recs = "air-water,driving,menus-hud")]
 pub fn g_render_buffer_render_if_doesnt_fit_6e7680(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC4_B950).read();
     if v1 == 0 {
@@ -210,7 +210,7 @@ pub fn g_cskidmarks_shutdown_720570(_this: u32) -> u32 {
 }
 
 /// `CBrightLights::RenderOutGeometryBuffer` (0x722150, RENDER): small, thiscall, `ret`; 23 instruction(s) matched.
-#[hook(addr = 0x722150, conv = thiscall, name = "CBrightLights::RenderOutGeometryBuffer", expect = "A1 54 B9 C4 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x722150, conv = thiscall, name = "CBrightLights::RenderOutGeometryBuffer", expect = "A1 54 B9 C4 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cbright_lights_render_out_geometry_buffer_722150(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC4_B954).read();
     if v1 == 0 {
@@ -235,7 +235,7 @@ pub fn g_cbright_lights_render_out_geometry_buffer_722150(_this: u32) -> u32 {
 }
 
 /// `CShinyTexts::RenderOutGeometryBuffer` (0x7221C0, RENDER): small, thiscall, `ret`; 23 instruction(s) matched.
-#[hook(addr = 0x7221C0, conv = thiscall, name = "CShinyTexts::RenderOutGeometryBuffer", expect = "A1 54 B9 C4 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x7221C0, conv = thiscall, name = "CShinyTexts::RenderOutGeometryBuffer", expect = "A1 54 B9 C4 00", route = "L2", hazards = "none", recs = "air-water,anim-input,car-ai,driving,menus-hud,pause-restart,police-gang,weapon-combat,world-cheats")]
 pub fn g_cshiny_texts_render_out_geometry_buffer_7221c0(_this: u32) -> u32 {
     let v1 = g::<u32>(0xC4_B954).read();
     if v1 == 0 {

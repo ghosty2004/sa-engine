@@ -26,7 +26,7 @@ orig! {
 }
 
 /// `CVisibilityPlugins::AddWeaponPedForPC` (0x5E46D0, RW): leaf, cdecl, `ret`; 18 instruction(s) matched.
-#[hook(addr = 0x5E46D0, conv = cdecl, name = "CVisibilityPlugins::AddWeaponPedForPC", expect = "A1 44 82 C8 00", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x5E46D0, conv = cdecl, name = "CVisibilityPlugins::AddWeaponPedForPC", expect = "A1 44 82 C8 00", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,pause-restart,police-gang,weapon-combat,world-cheats")]
 pub fn g_cvisibility_plugins_add_weapon_ped_for_pc_5e46d0(a0: u32) -> u32 {
     let v1 = g::<u32>(0xC8_8244).read();
     if v1 == 0xC8_8248 {
@@ -50,14 +50,14 @@ pub fn g_cvisibility_plugins_add_weapon_ped_for_pc_5e46d0(a0: u32) -> u32 {
 }
 
 /// `CVisibilityPlugins::RenderWheelAtomicCB` (0x7323C0, RW): small, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x7323C0, conv = cdecl, name = "CVisibilityPlugins::RenderWheelAtomicCB", expect = "56 8B 74 24 08", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x7323C0, conv = cdecl, name = "CVisibilityPlugins::RenderWheelAtomicCB", expect = "56 8B 74 24 08", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cvisibility_plugins_render_wheel_atomic_cb_7323c0(a0: u32) -> u32 {
     c_7491c0_c1(a0);
     a0
 }
 
 /// `CVisibilityPlugins::RenderAtomicWithAlphaCB` (0x732660, RW): small, cdecl, `ret`; 13 instruction(s) matched.
-#[hook(addr = 0x732660, conv = cdecl, name = "CVisibilityPlugins::RenderAtomicWithAlphaCB", expect = "56 8B 74 24 08", route = "L2", hazards = "none")]
+#[hook(addr = 0x732660, conv = cdecl, name = "CVisibilityPlugins::RenderAtomicWithAlphaCB", expect = "56 8B 74 24 08", route = "L2", hazards = "none", recs = "air-water")]
 pub fn g_cvisibility_plugins_render_atomic_with_alpha_cb_732660(a0: u32, a1: u32) -> u32 {
     let v1 = u32::from(rd::<u8>(p(a0), 2));
     if ((v1 & 4) as u8) == (0 as u8) {
@@ -92,14 +92,14 @@ pub fn g_cvisibility_plugins_render_player_cb_732870(a0: u32) -> u32 {
 }
 
 /// `CVisibilityPlugins::RenderAtomic` (0x732B30, RW): thunk, cdecl, `ret`; 5 instruction(s) matched.
-#[hook(addr = 0x732B30, conv = cdecl, name = "CVisibilityPlugins::RenderAtomic", expect = "8B 44 24 04 50", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x732B30, conv = cdecl, name = "CVisibilityPlugins::RenderAtomic", expect = "8B 44 24 04 50", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cvisibility_plugins_render_atomic_732b30(a0: u32) -> u32 {
     let v1 = c_7491c0_c1(a0);
     v1
 }
 
 /// `CVisibilityPlugins::RenderFadingClumpCB` (0x733630, RW): small, cdecl, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x733630, conv = cdecl, name = "CVisibilityPlugins::RenderFadingClumpCB", expect = "8B 0D 94 60 8D 00", route = "L2", hazards = "none")]
+#[hook(addr = 0x733630, conv = cdecl, name = "CVisibilityPlugins::RenderFadingClumpCB", expect = "8B 0D 94 60 8D 00", route = "L2", hazards = "none", recs = "air-water")]
 pub fn g_cvisibility_plugins_render_fading_clump_cb_733630(a0: u32) -> u32 {
     let v1 = g::<u32>(0x8D_6094).read();
     let v2 = rd::<u32>(p(a0), 0x3C);
@@ -114,13 +114,13 @@ pub fn g_cvisibility_plugins_render_fading_clump_cb_733630(a0: u32) -> u32 {
 }
 
 /// `CVisibilityPlugins::InitAlphaAtomicList` (0x734530, RW): thunk, cdecl, `ret`; 2 instruction(s) matched.
-#[hook(addr = 0x734530, conv = cdecl, name = "CVisibilityPlugins::InitAlphaAtomicList", expect = "B9 70 80 C8 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x734530, conv = cdecl, name = "CVisibilityPlugins::InitAlphaAtomicList", expect = "B9 70 80 C8 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cvisibility_plugins_init_alpha_atomic_list_734530() {
     let _v1 = c_733f40_t0(0xC8_8070);
 }
 
 /// `CVisibilityPlugins::InitAlphaEntityList` (0x734540, RW): small, cdecl, `ret`; 8 instruction(s) matched.
-#[hook(addr = 0x734540, conv = cdecl, name = "CVisibilityPlugins::InitAlphaEntityList", expect = "B9 20 81 C8 00", route = "L2", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x734540, conv = cdecl, name = "CVisibilityPlugins::InitAlphaEntityList", expect = "B9 20 81 C8 00", route = "L2", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cvisibility_plugins_init_alpha_entity_list_734540() {
     c_733f40_t0(0xC8_8120);
     c_733f40_t0(0xC8_80C8);

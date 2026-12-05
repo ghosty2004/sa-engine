@@ -13,7 +13,7 @@
 use super::*;
 
 /// `FxPrimBP_c::GetRWMatrix` (0x4A9DC0, RENDER): leaf, thiscall, `ret 4`; 95 instruction(s) matched.
-#[hook(addr = 0x4A9DC0, conv = thiscall, name = "FxPrimBP_c::GetRWMatrix", expect = "51 8B 41 08 33 D2", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x4A9DC0, conv = thiscall, name = "FxPrimBP_c::GetRWMatrix", expect = "51 8B 41 08 33 D2", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fx_prim_bp_c_get_rwmatrix_4a9dc0(this: u32, a0: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 8);
     if v1 != 0 {
@@ -192,7 +192,7 @@ pub fn g_crope_release_picked_up_object_556030(this: u32) -> u32 {
 }
 
 /// `CPlantMgr::MoveLocTriToList` (0x5DB590, RENDER): leaf, cdecl, `ret`; 30 instruction(s) matched.
-#[hook(addr = 0x5DB590, conv = cdecl, name = "CPlantMgr::MoveLocTriToList", expect = "8B 44 24 0C 8B 48 50", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x5DB590, conv = cdecl, name = "CPlantMgr::MoveLocTriToList", expect = "8B 44 24 0C 8B 48 50", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cplant_mgr_move_loc_tri_to_list_5db590(a0: u32, a1: u32, a2: u32) -> u32 {
     let v1 = rd::<u32>(p(a2), 0x50);
     if v1 != 0 {

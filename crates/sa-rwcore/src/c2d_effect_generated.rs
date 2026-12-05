@@ -34,7 +34,7 @@ pub fn g_c2d_effect_rp_geometry_get2d_fx_at_index_4c4a40(a0: u32, a1: u32) -> u3
 }
 
 /// `C2dEffect::Roadsign_GetNumLinesFromFlags` (0x6FA640, RW): leaf, cdecl, `ret`; 16 instruction(s) matched.
-#[hook(addr = 0x6FA640, conv = cdecl, name = "C2dEffect::Roadsign_GetNumLinesFromFlags", expect = "8B 44 24 04 83 E0 03", route = "L1-pure", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x6FA640, conv = cdecl, name = "C2dEffect::Roadsign_GetNumLinesFromFlags", expect = "8B 44 24 04 83 E0 03", route = "L1-pure", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_c2d_effect_roadsign_get_num_lines_from_flags_6fa640(a0: u32) -> u32 {
     let v1 = (a0 & 3).wrapping_sub(1);
     if (a0 & 3).wrapping_sub(1) == 0 {
@@ -54,7 +54,7 @@ pub fn g_c2d_effect_roadsign_get_num_lines_from_flags_6fa640(a0: u32) -> u32 {
 }
 
 /// `C2dEffect::Roadsign_GetNumLettersFromFlags` (0x6FA670, RW): leaf, cdecl, `ret`; 17 instruction(s) matched.
-#[hook(addr = 0x6FA670, conv = cdecl, name = "C2dEffect::Roadsign_GetNumLettersFromFlags", expect = "8B 44 24 04 C1 E8 02", route = "L1-pure", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x6FA670, conv = cdecl, name = "C2dEffect::Roadsign_GetNumLettersFromFlags", expect = "8B 44 24 04 C1 E8 02", route = "L1-pure", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_c2d_effect_roadsign_get_num_letters_from_flags_6fa670(a0: u32) -> u32 {
     let v1 = ((a0 >> 2) & 3);
     if v1.wrapping_sub(1) == 0 {
@@ -74,7 +74,7 @@ pub fn g_c2d_effect_roadsign_get_num_letters_from_flags_6fa670(a0: u32) -> u32 {
 }
 
 /// `C2dEffect::Roadsign_GetPaletteIDFromFlags` (0x6FA6A0, RW): leaf, cdecl, `ret`; 17 instruction(s) matched.
-#[hook(addr = 0x6FA6A0, conv = cdecl, name = "C2dEffect::Roadsign_GetPaletteIDFromFlags", expect = "8B 44 24 04 C1 E8 04", route = "L1-pure", hazards = "none", recs = "pause-restart")]
+#[hook(addr = 0x6FA6A0, conv = cdecl, name = "C2dEffect::Roadsign_GetPaletteIDFromFlags", expect = "8B 44 24 04 C1 E8 04", route = "L1-pure", hazards = "none", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_c2d_effect_roadsign_get_palette_idfrom_flags_6fa6a0(a0: u32) -> u32 {
     let v1 = ((a0 >> 4) & 3);
     if v1.wrapping_sub(1) == 0 {

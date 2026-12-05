@@ -28,7 +28,7 @@ pub fn g_cshadow_camera_constructor_7053f0(this: u32) -> u32 {
 }
 
 /// `CShadowCamera::atomicQuickRender` (0x705620, RENDER): small, cdecl, `ret`; 20 instruction(s) matched.
-#[hook(addr = 0x705620, conv = cdecl, name = "CShadowCamera::atomicQuickRender", expect = "56 8B 74 24 08", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x705620, conv = cdecl, name = "CShadowCamera::atomicQuickRender", expect = "56 8B 74 24 08", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,menus-map-controls,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_cshadow_camera_atomic_quick_render_705620(a0: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x48);
     wr::<u32>(p(a0), 0x48, 0x74_91C0);

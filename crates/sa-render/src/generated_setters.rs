@@ -19,7 +19,7 @@ pub fn g_fx_memory_pool_c_reset_4a9c90(this: u32) {
 }
 
 /// `FxPrtMult_c` (0x4AB270, RENDER): setter, thiscall, `ret`; 12 instruction(s) matched.
-#[hook(addr = 0x4AB270, conv = thiscall, name = "FxPrtMult_c", expect = "8B C1 E9 15 EF F5 FF", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x4AB270, conv = thiscall, name = "FxPrtMult_c", expect = "8B C1 E9 15 EF F5 FF", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,pause-restart,police-gang,weapon-combat,world-cheats")]
 pub fn g_fx_prt_mult_c_4ab270(this: u32) -> u32 {
     wr::<u32>(p(this), 0, 0x3F80_0000);
     wr::<u32>(p(this), 4, 0x3F80_0000);
@@ -32,7 +32,7 @@ pub fn g_fx_prt_mult_c_4ab270(this: u32) -> u32 {
 }
 
 /// `FxPrtMult_c` (0x4AB290, RENDER): setter, thiscall, `ret 28`; 16 instruction(s) matched.
-#[hook(addr = 0x4AB290, conv = thiscall, name = "FxPrtMult_c", expect = "8B 54 24 08 8B C1", route = "L2", hazards = "heap-writes", recs = "pause-restart")]
+#[hook(addr = 0x4AB290, conv = thiscall, name = "FxPrtMult_c", expect = "8B 54 24 08 8B C1", route = "L2", hazards = "heap-writes", recs = "air-water,anim-input,c-bug,car-ai,driving,menus-hud,pause-restart,police-gang,save-load,weapon-combat,world-cheats")]
 pub fn g_fx_prt_mult_c_4ab290(
     this: u32,
     a0: u32,
