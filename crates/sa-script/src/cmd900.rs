@@ -930,7 +930,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
                 }
                 None => {
                     let mem = vehicle_new(0x988);
-                    if mem.is_null() { GPtr::NULL } else { automobile_ctor(mem, model as u32, 1, 1) }
+                    if mem.is_null() { GPtr::NULL } else { automobile_ctor(mem.into(), model as u32, 1, 1) }
                 }
             };
             let x = fld_fst(spf(0)).to_bits();

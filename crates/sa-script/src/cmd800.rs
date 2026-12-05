@@ -410,7 +410,7 @@ fn get_random_car_of_type_in_area(s: Scr) {
             if flags.byte_add(n as isize).read() >= 0 {
                 let v = p.cast::<GPtr<u8>>().read().byte_add(off as isize);
                 if !v.is_null() {
-                    let app_ok = get_vehicle_appearance(v) as i32 == 1 || get_vehicle_appearance(v) as i32 == 2;
+                    let app_ok = get_vehicle_appearance(v.into()) as i32 == 1 || get_vehicle_appearance(v.into()) as i32 == 2;
                     if app_ok && v.byte_add(0x428).read() & 1 == 0 {
                         let model = i32::from(v.byte_add(0x22).cast::<i16>().read());
                         let want = spi(4);

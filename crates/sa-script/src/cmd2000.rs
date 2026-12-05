@@ -366,7 +366,7 @@ pub fn process_commands_2000_to_2099(s: Scr, command: u32) -> i8 {
             let p = info.cast::<GPtr<u8>>().read();
             let mut r = false;
             if p.byte_add(0x46C).cast::<u32>().read() & 0x100 != 0
-                && get_vehicle_appearance(p.byte_add(0x58C).cast::<GPtr<u8>>().read()) as i32 == 2
+                && get_vehicle_appearance((p.byte_add(0x58C).cast::<GPtr<u8>>().read()).into()) as i32 == 2
             {
                 let off = if command == 0x07F1 { 0x104 } else { 0x10C };
                 r = info.byte_add(off).cast::<u32>().read() != 0;

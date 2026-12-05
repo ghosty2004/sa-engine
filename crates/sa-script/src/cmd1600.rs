@@ -422,7 +422,7 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
         // 0699 FIX_CAR_TYRE (0x495B80): CAutomobile::FixTyre(P1) (no null check). gr: unregistered.
         0x0699 => {
             collect(s, 2);
-            fix_tyre(vehicle_at_ref(pool(VEHICLE_POOL), spi(0)), sp(1));
+            fix_tyre((vehicle_at_ref(pool(VEHICLE_POOL), spi(0))).into(), sp(1));
         }
         // 0652 GET_INT_STAT (0x49443C): P0 = `_ftol2(GetStatValue((u16)P0))` (ST0 read as f64, low dword).
         // 0653 GET_FLOAT_STAT (0x494470): P0 = `fstp GetStatValue((u16)P0)`. StoreParameters(1).
@@ -465,13 +465,13 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let v = vehicle_at_ref(pool(VEHICLE_POOL), spi(0));
             let n = node_from_door(sp(1));
-            fix_door(v, n, sp(1) as i32);
+            fix_door(v.into(), n, sp(1) as i32);
         }
         0x0698 => {
             collect(s, 2);
             let v = vehicle_at_ref(pool(VEHICLE_POOL), spi(0));
             let n = node_from_panel(sp(1));
-            fix_panel(v, n, sp(1));
+            fix_panel(v.into(), n, sp(1));
         }
         // 0654 SET_OBJECT_RENDER_SCORCHED (0x4944A1): no null check; dword +0x40 bit 29 = P1 != 0. gr: unregistered.
         0x0654 => {

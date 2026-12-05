@@ -548,7 +548,7 @@ fn get_random_car_of_type_in_angled_area_no_save(s: Scr) {
         if v.is_null() {
             continue;
         }
-        if get_vehicle_appearance(v) != 1 && get_vehicle_appearance(v) != 2 {
+        if get_vehicle_appearance(v.into()) != 1 && get_vehicle_appearance(v.into()) != 2 {
             continue;
         }
         let model = i32::from(v.byte_add(0x22).cast::<i16>().read());
@@ -963,7 +963,7 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         // 0, 0, 0)`
         0x09AB => {
             collect(s, 2);
-            let p = pick_random_passenger(veh(sp(0)));
+            let p = pick_random_passenger((veh(sp(0))).into());
             if !p.is_null() {
                 ped_say(p, sp(1) & 0xFFFF, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }
@@ -1039,7 +1039,7 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         0x09BB => {
             collect(s, 2);
             let v = veh(sp(0));
-            set_flag(s, get_door_status(v.byte_add(0x5A0), sp(1) as i32) != 0);
+            set_flag(s, get_door_status((v.byte_add(0x5A0)).into(), sp(1) as i32) != 0);
         }
         // 09BC SET_CHAR_COORDINATES_DONT_WARP_GANG_NO_OFFSET (0x479774): `SetCharCoordinates(PED(SP0), SP1, SP2, SP3,
         // false, false)`

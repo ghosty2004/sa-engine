@@ -601,7 +601,7 @@ pub fn clear_space_for_mission_entity(pos: GPtr<u8>, ours: GPtr<u8>) {
                 while k < e.byte_add(0x488).read() as u32 {
                     let p = e.byte_add(0x464 + k as isize * 4).cast::<u32>().read();
                     if p != 0 {
-                        vehicle_remove_passenger(e, GPtr::from_addr(p as usize));
+                        vehicle_remove_passenger(e.into(), GPtr::from_addr(p as usize));
                         population_remove_ped(GPtr::from_addr(p as usize));
                     }
                     k += 1;

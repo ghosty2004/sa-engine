@@ -3410,7 +3410,7 @@ pub fn vehicle_initialise(this: GPtr<u8>, entity: u32) {
     for i in 0..9isize {
         wr::<u32>(e, 0x80 + i * 4, rd::<u32>(src, i * 4));
     }
-    wr::<u8>(e, 0xC8, vehicle_uses_siren(ent));
+    wr::<u8>(e, 0xC8, vehicle_uses_siren(ent.into()));
     if rd::<u8>(e, 0x9B) as i8 == 2 {
         wr::<u8>(e, 0x9A, 0xD);
     }

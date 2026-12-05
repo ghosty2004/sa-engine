@@ -196,7 +196,7 @@ pub fn remove_this_ped(ped: GPtr<u8>) {
                 vehicle_change_law_enforcer_state(veh_of(), 0);
             }
         } else {
-            vehicle_remove_passenger(v, ped);
+            vehicle_remove_passenger(v.into(), ped);
         }
     }
     world_remove_references_to_deleted_object(ped);

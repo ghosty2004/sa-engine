@@ -924,7 +924,7 @@ fn random_car_in_sphere_no_save(s: Scr) {
         if v.is_null() {
             continue;
         }
-        if get_vehicle_appearance(v) as i32 != 1 && get_vehicle_appearance(v) as i32 != 2 {
+        if get_vehicle_appearance(v.into()) as i32 != 1 && get_vehicle_appearance(v.into()) as i32 != 2 {
             continue;
         }
         if v.byte_add(0x428).read() & 1 != 0 {

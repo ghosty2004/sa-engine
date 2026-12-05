@@ -528,7 +528,7 @@ pub fn process_commands_2200_to_2299(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let v = vehicle_at_ref(pool(VEHICLE_POOL), spi(0));
             if sp(1) != 0 {
-                plane_set_gear_up(v);
+                plane_set_gear_up(v.into());
             } else {
                 plane_set_gear_down(v);
             }

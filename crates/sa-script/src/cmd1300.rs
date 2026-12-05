@@ -234,7 +234,7 @@ fn random_car_no_save(s: Scr) {
         if v.is_null() {
             continue;
         }
-        if get_vehicle_appearance(v) as i32 != 1 && get_vehicle_appearance(v) as i32 != 2 {
+        if get_vehicle_appearance(v.into()) as i32 != 1 && get_vehicle_appearance(v.into()) as i32 != 2 {
             continue;
         }
         let m = i32::from(v.byte_add(0x22).cast::<u16>().read() as i16);

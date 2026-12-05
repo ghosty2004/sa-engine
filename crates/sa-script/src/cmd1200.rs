@@ -681,7 +681,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
             let mut b = false;
             if ped.byte_add(0x46C).cast::<u32>().read() & 0x100 != 0 {
                 let v = || ped.byte_add(0x58C).cast::<GPtr<u8>>().read();
-                b = get_vehicle_appearance(v()) as i32 == 5 || get_vehicle_appearance(v()) as i32 == 3;
+                b = get_vehicle_appearance((v()).into()) as i32 == 5 || get_vehicle_appearance((v()).into()) as i32 == 3;
             }
             set_flag(s, b);
             0

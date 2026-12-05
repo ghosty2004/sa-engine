@@ -317,7 +317,7 @@ pub fn process_commands_1100_to_1199(s: Scr, command: u32) -> i8 {
                 5
             };
             let b = ped.byte_add(0x46C).cast::<u32>().read() & 0x100 != 0
-                && get_vehicle_appearance(ped.byte_add(0x58C).cast::<GPtr<u8>>().read()) as i32 == want;
+                && get_vehicle_appearance((ped.byte_add(0x58C).cast::<GPtr<u8>>().read()).into()) as i32 == want;
             set_flag(s, b);
         }
         // 04AD IS_CHAR_IN_WATER (0x48B365): flag = ped != null && `m_nPhysicalFlags` (+0x40) bit 8.
@@ -459,7 +459,7 @@ pub fn process_commands_1100_to_1199(s: Scr, command: u32) -> i8 {
         0x047A => {
             collect(s, 1);
             let v = vehicle_if_in_one(ped_at_ref(pool(PED_POOL), spi(0)));
-            let b = !v.is_null() && get_vehicle_appearance(v) as i32 == 2;
+            let b = !v.is_null() && get_vehicle_appearance(v.into()) as i32 == 2;
             set_flag(s, b);
         }
         // 0480 CAN_CHAR_SEE_DEAD_CHAR (0x48ABDA): CollectParameters(2), P1 unused; no null check; for the 16
@@ -538,7 +538,7 @@ pub fn process_commands_1100_to_1199(s: Scr, command: u32) -> i8 {
             collect(s, 1);
             let v = vehicle_at_ref(pool(VEHICLE_POOL), spi(0));
             let mut b = v.byte_add(0x490).cast::<u32>().read() != 0;
-            if v.byte_add(0x590).cast::<u32>().read() == 0 && get_engine_status(v.byte_add(0x5A0)) >= 0xE1 {
+            if v.byte_add(0x590).cast::<u32>().read() == 0 && get_engine_status((v.byte_add(0x5A0)).into()) >= 0xE1 {
                 b = true;
             }
             let h = X87::from_f32(f(v.byte_add(0x4C0).cast::<u32>().read()));
