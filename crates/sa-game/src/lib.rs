@@ -48,6 +48,8 @@ pub mod libjpeg;
 pub mod libpng;
 pub mod mfdecoder;
 #[cfg(feature = "mods")]
+pub mod mirror_mods;
+#[cfg(feature = "mods")]
 pub mod mods;
 pub mod native;
 pub mod perf;

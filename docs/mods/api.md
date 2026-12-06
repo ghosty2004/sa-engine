@@ -44,6 +44,7 @@ key's extension, at most 23 characters), matched without case:
 | `txd` | loaded into a texture dictionary slot named after the file (`blanktex.txd`: `"blanktex"`), kept loaded | e.g. `load_texture("blanktex", ...)` |
 | `replace` (1.17) | not a file: entries of the mod's `img` archives (`.txd`, `.dff`) | the game's texture dictionary or model of that name streams from the mod's entry instead of its own archive (e.g. the radar's `radar00.txd` .. `radar143.txd`, which the radar and the menu's map draw). Each must be an entry of the mod's archives, else the mod's data does not load; a name the game does not have is left alone with a log line |
 | `objects` (1.18) | `.dat` files: object data lines in the format of the game's `DATA\OBJECT.DAT`, only for models the mod's own `ide` files define | read by `CObjectData::Initialise` after the game's own lines (mass, turn mass, air resistance, elasticity, buoyancy, uproot limit, collision damage, special collision response such as a swinging door, camera avoidance, explosion, effects, breaking), applied to every object of the model (see Level 18) |
+| `mirrors` (1.19) | `.dat` files: mirror surfaces, one rectangle per line (corner, right and top points, optional reach) | each a mirror zone after the game's cull zones: while the camera is within its reach in front of it, the game's mirror code renders the reflection, shown on the rectangle only (see Level 19) |
 
 The files appear to the game at `mods\<id>\`; a mod's image archives (`VER2`) are joined into one,
 `mods\<id>\archives.all.img` (one directory, the archives' bytes after it), so each mod with archives takes one of
@@ -794,3 +795,37 @@ turn mass 5, air resistance 0.98, elasticity 0.1, 50 % submerged, uproot 0, dama
 camera avoid 1) work. Special response **7** (locked door) also disables the collision force: collisions do not move it,
 the player cannot push it (the game's locked doors); a door that is open by other means stops at the closed angle
 instead of swinging through and is locked again (`CObject::LockDoor`).
+
+## Level 19: mirror surfaces (1.19)
+
+`[data] mirrors` (see Game data) names `.dat` files of the mod's folder whose lines are mirror surfaces: flat
+rectangles that show what is in front of them reflected, like the game's mirrors (`CMirrors`).
+
+**Line format.** Commas count as blanks; empty lines and lines starting with `#` or `;` are skipped. Nine numbers, the
+rectangle in world coordinates as seen from its front: its bottom left corner, its bottom right corner and its top
+left corner; then, optionally, its reach in metres (default 4, at most 30). The edges must be at right angles and at
+least 5 cm long. The surface faces `(right - corner) x (top - corner)`.
+
+```
+# a 60 x 100 cm mirror on a wall facing -y, reflecting what is up to 3 m in front of it
+100.0 200.0 11.2  100.6 200.0 11.2  100.0 200.0 12.2  3.0
+```
+
+**How it works.** After the level's data is loaded (before `CGame::Init2`) each surface becomes a mirror zone after
+the game's own in `CCullZones::aMirrorAttributeZones` (72 entries; a surface that
+finds none free is left out with a log line). The zone is the box, in whole metres, around the rectangle and the
+space up to its reach in front of it, 1.5 m above and below. Its plane is the game's: the normal quantised to
+hundredths, `normal . x = V` through the corner. While the camera is in the zone, the game's
+`CMirrors::BeforeConstructRenderList` makes the mirror active and `CMirrors::BeforeMainRender` renders the scene
+reflected in the plane into the mirror buffer, as for its own mirrors. A mod's mirror differs in what is drawn:
+
+- the reflection leaves out everything behind the plane (the device clips every draw to it while the reflection
+  renders, shaders included), so the rooms behind the wall do not show in it;
+- the game's full-frame background of the reflection (`CMirrors::RenderMirrorBuffer` before the scene) is skipped;
+- after the scene the rectangle (depth tested, so what stands in front of it covers it) is marked in the stencil
+  buffer and `CMirrors::RenderMirrorBuffer` draws the reflection where the mark is.
+
+One mirror reflects at a time (the first zone that holds the camera, the game's order) and the scene is drawn twice
+while one does. The rectangle should have nothing drawn on it: leave the glass out of the mod's models (the
+reflection covers what is drawn behind the plane's first 2 mm in front of it, a frame in front of it stays).
+

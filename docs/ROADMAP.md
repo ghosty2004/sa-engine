@@ -443,7 +443,10 @@ Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accep
   with a mod that declares it, `CObjectData::Initialise` runs a second time right after the game's own call, over
   `DATA\OBJECT.DAT` with the mods' lines before its first `*` line; the game's lines give its models the same entries
   again, only the mods' own models get the mods' lines, and a mod's lines load only when they fit the 4 entries the
-  stock file leaves of 160. Without a data mod nothing changes.
+  stock file leaves of 160. (5) Mirror surfaces (API 1.19, `[data] mirrors`): each becomes a mirror zone after the
+  game's in `CCullZones::aMirrorAttributeZones` (65 of 72 used by the game's data); the game's `CMirrors` renders the
+  reflection, clipped to the mirror's plane, and it is drawn on the rectangle only (stencil) after the scene instead
+  of as the frame's background. Without a data mod nothing changes.
   AttachCameraToObject, PlayCrimeReport, SetWorldBounds and the drunk handling are not applied. (9) Menus (RPC
   76/77/78): see "death, menus and trains" below. (10) Jetpack (special action 2 on, 0 off) is applied on the mod
   as samp.dll does; the DLL client has no jetpack, so the A/B shows it on the mod only. (11) `bone_position`

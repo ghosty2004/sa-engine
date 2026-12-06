@@ -9,6 +9,7 @@
 //! ipl = ["SAMP.ipl"]          # placements
 //! txd = ["blanktex.txd"]      # texture dictionaries, each in a slot named after its file ("blanktex")
 //! objects = ["SAMP.dat"]      # object data (physics, special collision response) for the mod's models
+//! mirrors = ["mirrors.dat"]   # mirror surfaces: rectangles that reflect the scene (API 1.19)
 //! ```
 //!
 //! A mod's image archives are joined into one (`mods\<id>\archives.img`, [`Joined`]: one directory, the archives'
@@ -21,7 +22,8 @@
 //! slots, and every `.ifp` as an animation block. Texture dictionaries are loaded into their slots where the game
 //! loads its own loose dictionaries (after `CGame::Init1`'s "particle" slot; the host does it before `CGame::Init2`).
 //! Object data lines ([`object_lines`], only for the mod's own models) are read by the game's object data loader
-//! after its own lines ([`merge_object_file`]).
+//! after its own lines ([`merge_object_file`]). Mirror surfaces ([`mirror_lines`]) become mirror zones of the game's
+//! cull zones, the area in front of each surface, and the surface the reflection shows on.
 //!
 //! The game's limits hold: eight images in all (the game's own take two from `CStreaming::InitImageList`, one for
 //! `MODELS\PLAYER.IMG` and one per `IMG` line of its level files, six with the stock files), model ids below 20,000, and each model-info
@@ -72,6 +74,8 @@ pub struct DataFiles {
     /// Object data for the mod's models in the format of the game's `DATA\OBJECT.DAT` (`objects`, API 1.18; `.dat`
     /// files).
     pub objects: Vec<String>,
+    /// Mirror surfaces (`mirrors`, API 1.19; `.dat` files, [`mirror_lines`]).
+    pub mirrors: Vec<String>,
 }
 
 impl DataFiles {
@@ -89,6 +93,7 @@ impl DataFiles {
             .chain(&self.ipl)
             .chain(&self.txd)
             .chain(&self.objects)
+            .chain(&self.mirrors)
     }
 
     fn list_mut(&mut self, kind: &str) -> Option<&mut Vec<String>> {
@@ -100,12 +105,13 @@ impl DataFiles {
             "txd" => &mut self.txd,
             "replace" => &mut self.replace,
             "objects" => &mut self.objects,
+            "mirrors" => &mut self.mirrors,
             _ => return None,
         })
     }
 
     /// Parses the `[data]` table: lists of plain file names whose extension is their key (`replace`: `.txd` or
-    /// `.dff`; `objects`: `.dat`). Unknown keys are warnings.
+    /// `.dff`; `objects`, `mirrors`: `.dat`). Unknown keys are warnings.
     pub fn parse(table: &Value, warnings: &mut Vec<String>) -> Result<DataFiles, String> {
         let Value::Table(t) = table else {
             return Err("mod.toml: [data] is not a table".into());
@@ -114,7 +120,7 @@ impl DataFiles {
         for (k, v) in t {
             let Some(list) = files.list_mut(k) else {
                 warnings.push(format!(
-                    "[data] {k}: unknown kind, ignored (known: {}, replace, objects)",
+                    "[data] {k}: unknown kind, ignored (known: {}, replace, objects, mirrors)",
                     KINDS.join(", ")
                 ));
                 continue;
@@ -131,7 +137,7 @@ impl DataFiles {
                         .or_else(|_| check_name(n, "dff"))
                         .map_err(|_| format!("mod.toml: data.replace: {n:?}: not a .txd or .dff entry name"))?;
                 } else {
-                    let ext = if k == "objects" { "dat" } else { k.as_str() };
+                    let ext = if k == "objects" || k == "mirrors" { "dat" } else { k.as_str() };
                     check_name(n, ext).map_err(|e| format!("mod.toml: data.{k}: {e}"))?;
                 }
                 if list.iter().any(|m| m.eq_ignore_ascii_case(n)) {
@@ -368,6 +374,93 @@ pub fn object_lines(text: &[u8], own: &[String]) -> Result<Vec<(String, String)>
     Ok(lines)
 }
 
+/// How far in front of a mirror the camera may be for it to reflect, unless its line says (metres).
+pub const MIRROR_REACH: f32 = 4.0;
+/// The most a line may give.
+pub const MAX_MIRROR_REACH: f32 = 30.0;
+
+/// A mirror surface of a mod ([`DataFiles::mirrors`]): a rectangle seen from its front with `corner` at its bottom
+/// left, `right` its bottom right corner and `top` its top left corner (world coordinates). It faces
+/// `(right - corner) x (top - corner)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mirror {
+    /// The bottom left corner.
+    pub corner: [f32; 3],
+    /// The bottom right corner.
+    pub right: [f32; 3],
+    /// The top left corner.
+    pub top: [f32; 3],
+    /// How far in front of it the camera may be for it to reflect (metres).
+    pub reach: f32,
+}
+
+impl Mirror {
+    /// The unit vector it faces.
+    pub fn normal(&self) -> [f32; 3] {
+        let u = sub(self.right, self.corner);
+        let v = sub(self.top, self.corner);
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let l = dot(n, n).sqrt();
+        [n[0] / l, n[1] / l, n[2] / l]
+    }
+
+    /// Its fourth corner (top right).
+    pub fn far_corner(&self) -> [f32; 3] {
+        let u = sub(self.right, self.corner);
+        [self.top[0] + u[0], self.top[1] + u[1], self.top[2] + u[2]]
+    }
+}
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// The dot product of two 3-vectors.
+pub fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The mirror surfaces of a `mirrors` file: per line (commas count as blanks, `#` / `;` comments and empty lines
+/// skipped) nine numbers, the corner, right and top points of a [`Mirror`], and optionally its reach. An error for
+/// a line with other numbers, a degenerate rectangle (an edge under 5 cm) or edges that are not at right angles.
+pub fn mirror_lines(text: &[u8]) -> Result<Vec<Mirror>, String> {
+    let mut mirrors = Vec::new();
+    for (i, raw) in text.split(|&b| b == b'\n').enumerate() {
+        let l = load_line(raw);
+        if l.is_empty() || l.starts_with('#') || l.starts_with(';') {
+            continue;
+        }
+        let bad = |why: &str| format!("line {}: {why}", i + 1);
+        let v: Vec<f32> = l
+            .split_whitespace()
+            .map(|w| w.parse::<f32>().ok().filter(|x| x.is_finite()))
+            .collect::<Option<_>>()
+            .ok_or_else(|| bad("not a list of numbers"))?;
+        if v.len() != 9 && v.len() != 10 {
+            return Err(bad("expected nine numbers (corner, right, top) and an optional reach"));
+        }
+        let m = Mirror {
+            corner: [v[0], v[1], v[2]],
+            right: [v[3], v[4], v[5]],
+            top: [v[6], v[7], v[8]],
+            reach: v.get(9).copied().unwrap_or(MIRROR_REACH),
+        };
+        let (u, w) = (sub(m.right, m.corner), sub(m.top, m.corner));
+        let (lu, lw) = (dot(u, u).sqrt(), dot(w, w).sqrt());
+        if lu < 0.05 || lw < 0.05 {
+            return Err(bad("an edge of the rectangle is shorter than 5 cm"));
+        }
+        if (dot(u, w) / (lu * lw)).abs() > 0.01 {
+            return Err(bad("the rectangle's edges are not at right angles"));
+        }
+        if !(m.reach > 0.0 && m.reach <= MAX_MIRROR_REACH) {
+            return Err(bad(&format!("the reach is not in (0, {MAX_MIRROR_REACH}] metres")));
+        }
+        mirrors.push(m);
+    }
+    Ok(mirrors)
+}
+
 /// The game's object data file `original` with the mods' lines (in load order) before its first line that starts
 /// with `*` (where `CObjectData::Initialise` stops), or at its end. Line endings follow the file's.
 pub fn merge_object_file(original: &[u8], lines: &[&str]) -> Vec<u8> {
@@ -556,6 +649,8 @@ impl ObjectLines {
 pub struct Plan {
     /// The mods' object data lines, in load order (mods without any left out).
     pub objects: Vec<ObjectLines>,
+    /// The mods' mirror surfaces, in load order, with the id of the mod of each.
+    pub mirrors: Vec<(String, Mirror)>,
     /// The entries the mods' archives replace, in load order.
     pub replacements: Vec<Replacement>,
     /// The level file with the mods' lines.
@@ -583,9 +678,10 @@ pub fn plan(
     let mut accepted = Vec::new();
     let mut replacements = Vec::new();
     let mut objects = Vec::new();
+    let mut mirrors = Vec::new();
     for m in mods {
         let d = format!("{root}\\{}", m.id);
-        let check = || -> Result<(StoreNeeds, Option<Joined>, ObjectLines), String> {
+        let check = || -> Result<(StoreNeeds, Option<Joined>, ObjectLines, Vec<Mirror>), String> {
             let images = usize::from(!m.files.img.is_empty());
             if images > 0 && d.len() + 1 + ARCHIVES.len() > MAX_IMAGE_PATH {
                 return Err(format!(
@@ -635,6 +731,11 @@ pub fn plan(
                     o.models.push(model);
                 }
             }
+            let mut surfaces = Vec::new();
+            for f in &m.files.mirrors {
+                let text = m.fs.read(f).map_err(|e| format!("{f}: {e}"))?;
+                surfaces.extend(mirror_lines(&text).map_err(|e| format!("{f}: {e}"))?);
+            }
             if n.effects_2d > 0 {
                 // a model's effects are indices into this store (`CBaseModelInfo::Add2dEffect`): it stays in place
                 return Err(format!(
@@ -642,11 +743,12 @@ pub fn plan(
                     n.effects_2d
                 ));
             }
-            Ok((n, joined, o))
+            Ok((n, joined, o, surfaces))
         };
         match check() {
-            Ok((n, joined, o)) => {
+            Ok((n, joined, o, surfaces)) => {
                 needs += n;
+                mirrors.extend(surfaces.into_iter().map(|s| (m.id.clone(), s)));
                 if !o.lines.is_empty() {
                     objects.push(o);
                 }
@@ -689,6 +791,7 @@ pub fn plan(
     }
     Plan {
         objects,
+        mirrors,
         replacements,
         level_file: merge_level_file(level_file, &lines),
         needs,
@@ -1052,6 +1155,23 @@ mod tests {
     }
 
     #[test]
+    fn reads_mirror_lines() {
+        let m = mirror_lines(b"# a wall mirror\n0 1 2, 1 1 2, 0 1 3\n\n5 5 0 5 6 0 5 5 2 2.5\n").unwrap();
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].reach, MIRROR_REACH);
+        assert_eq!(m[0].normal(), [0.0, -1.0, 0.0]);
+        assert_eq!(m[0].far_corner(), [1.0, 1.0, 3.0]);
+        assert_eq!(m[1].normal(), [1.0, 0.0, 0.0]);
+        assert_eq!(m[1].reach, 2.5);
+        assert!(mirror_lines(b"0 0 0 1 0 0 0 0 1 0 0\n").is_err());
+        assert!(mirror_lines(b"0 0 0 1 0 0 1 0 1\n").is_err());
+        assert!(mirror_lines(b"0 0 0 0.01 0 0 0 0 1\n").is_err());
+        assert!(mirror_lines(b"0 0 0 1 0 0 0 0 1 99\n").is_err());
+        let (f, _) = files("[data]\nmirrors = [\"m.dat\"]\n").unwrap();
+        assert_eq!(f.mirrors, ["m.dat"]);
+    }
+
+    #[test]
     fn merges_lines_around_the_placements() {
         let f = DataFiles {
             img: vec!["S.img".into()],
@@ -1061,6 +1181,7 @@ mod tests {
             txd: vec!["t.txd".into()],
             replace: Vec::new(),
             objects: Vec::new(),
+            mirrors: Vec::new(),
         };
         let l = LevelLines::of("mods\\s", &f);
         let dat = b"IDE DATA\\A.IDE\r\n\r\nIPL DATA\\MAP.ZON\r\nIPL DATA\\B.IPL\r\n";

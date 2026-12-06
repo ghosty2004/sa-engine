@@ -551,6 +551,14 @@ pub trait D3d9Device {
     /// `SetTransform`: a row-major D3D matrix (row vectors, `v' = v * M`).
     fn set_transform(&mut self, kind: u32, m: &[[f32; 4]; 4]);
     fn set_material(&mut self, m: &Material);
+    /// `SetClipPlane`: user clip plane `index` (`a, b, c, d`; a point is kept where `a x + b y + c z + d w >= 0`),
+    /// in world space for the fixed-function vertex stage and in clip space for a vertex shader, applied while
+    /// its bit of `CLIPPLANEENABLE` is set. A device without user clip planes ignores it.
+    fn set_clip_plane(&mut self, _index: u32, _plane: [f32; 4]) {}
+    /// Not part of D3D9: a plane in world space (kept where `a x + b y + c z + d >= 0`) that every draw not
+    /// pre-transformed is clipped against through the current view and projection transforms, a vertex shader's
+    /// too, instead of user clip plane 0; `None` ends it. A device without user clip planes ignores it.
+    fn set_world_clip_plane(&mut self, _plane: Option<[f32; 4]>) {}
     fn set_light(&mut self, index: u32, l: &Light);
     fn light_enable(&mut self, index: u32, on: bool);
     fn set_viewport(&mut self, vp: &Viewport);

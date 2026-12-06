@@ -205,6 +205,7 @@ fn address(r: Option<Raw>) -> Option<u32> {
 /// The observer of the hooked functions: hands the call to the mods hooked there and applies their decisions.
 fn observed(o: &mut Observed<'_>) {
     crate::data_mods::observed(o);
+    crate::mirror_mods::observed(o);
     if o.entry.addr == TEXT_GET
         && matches!(o.phase, Phase::Before)
         && let Some(text) = address(o.arg(1)).and_then(sa_access::text::lookup_at)

@@ -1077,8 +1077,11 @@ fn dev_light_enable(_this: u32, index: u32, on: u32) -> i32 {
     with_device(|d| d.light_enable(index, on != 0));
     D3D_OK
 }
-/// `SetClipPlane`: not modelled by the seam (platform.md §4.1); accepted.
-fn dev_set_clip_plane(_this: u32, _index: u32, _plane: u32) -> i32 {
+/// `SetClipPlane`: the four floats at `plane` (see [`D3d9Device::set_clip_plane`]).
+fn dev_set_clip_plane(_this: u32, index: u32, plane: u32) -> i32 {
+    let p = GPtr::<u8>::from_addr(plane as usize);
+    let v = [rdf(p, 0), rdf(p, 1), rdf(p, 2), rdf(p, 3)];
+    with_device(|d| d.set_clip_plane(index, v));
     D3D_OK
 }
 fn dev_set_render_state(_this: u32, state: u32, value: u32) -> i32 {

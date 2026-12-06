@@ -46,6 +46,8 @@ struct U {
     tc: array<vec4u, 3>,
     // D3DTS_TEXTURE0..2 (uploaded like wvp)
     tex_mat: array<mat4x4f, 3>,
+    // user clip plane 0 in clip space (all zero: none)
+    clip: vec4f,
     // last: a draw uploads only the lights it enables
     lights: array<Light, 8>,
 }
@@ -116,9 +118,19 @@ fn cmp(func: u32, a: f32, r: f32) -> bool {
     }
 }
 
-// What D3D9 applies after the pixel stage (texture stages or a ps_1_x/ps_2_x pixel shader): fog
-// blending (`fog`: x = distance for table fog, y = vertex fog factor) and the alpha test.
-fn ff_fog_alpha(c: vec4f, fog: vec2f) -> vec4f {
+// What D3D9 applies after the pixel stage (texture stages or a ps_1_x/ps_2_x pixel shader): user clip plane 0
+// (`pos`: the fragment position), fog blending (`fog`: x = distance for table fog, y = vertex fog factor) and
+// the alpha test.
+fn ff_fog_alpha(c: vec4f, fog: vec2f, pos: vec4f) -> vec4f {
+    // user clip plane: the pixel's normalised device position (w > 0 leaves the sign of plane . clip as is)
+    if any(u.clip != vec4f(0.0)) {
+        let nx = (pos.x - u.viewport.x) / u.viewport.z * 2.0 - 1.0;
+        let ny = 1.0 - (pos.y - u.viewport.y) / u.viewport.w * 2.0;
+        let nz = (pos.z - u.vpz.x) / max(u.vpz.y - u.vpz.x, 1e-6);
+        if dot(u.clip, vec4f(nx, ny, nz, 1.0)) < 0.0 {
+            discard;
+        }
+    }
     var cur = c;
     let f = u.flags.x;
     if (f & F_FOG) != 0u {

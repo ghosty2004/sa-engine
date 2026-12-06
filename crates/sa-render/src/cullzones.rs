@@ -37,9 +37,12 @@ sa_core::globals! {
 
 const ATTRIBUTE_BASE: usize = 0xC81F50;
 const TUNNEL_BASE: usize = 0xC81C80;
-const MIRROR_BASE: usize = 0xC815C0;
+/// `CCullZones::aMirrorAttributeZones` (72 `CMirrorAttributeZone`s of 0x18 bytes).
+pub const MIRROR_BASE: usize = 0xC815C0;
 const ZONE_STRIDE: isize = 0x12;
-const MIRROR_STRIDE: isize = 0x18;
+pub const MIRROR_STRIDE: isize = 0x18;
+/// The entries of `CCullZones::aMirrorAttributeZones`.
+pub const MIRROR_ZONES_MAX: i32 = 72;
 
 /// 0.0 (0x858B50), 100.0 (0x858628)
 const ZERO: u32 = 0x0000_0000;

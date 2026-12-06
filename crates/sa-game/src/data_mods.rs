@@ -4,7 +4,8 @@
 //! (before `CModelInfo::Initialise`), the collision-model and texture dictionary pools are at least their original
 //! size plus what the data adds (the pool limits), their texture dictionaries are loaded into slots of their own (before
 //! `CGame::Init2`), and their object data lines are read by the game's object data loader after its own (a second run
-//! of `CObjectData::Initialise` over `DATA\OBJECT.DAT` with their lines). Without data mods nothing of this happens.
+//! of `CObjectData::Initialise` over `DATA\OBJECT.DAT` with their lines), and their mirror surfaces become mirror zones
+//! after the game's ([`crate::mirror_mods`]). Without data mods nothing of this happens.
 
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -56,6 +57,8 @@ struct Pending {
     replacements: Vec<data::Replacement>,
     /// The mods' object data lines.
     objects: Vec<data::ObjectLines>,
+    /// The mods' mirror surfaces.
+    mirrors: Vec<(String, data::Mirror)>,
 }
 
 /// Where the mods' folders appear in the game folder (`mods\<id>`).
@@ -123,12 +126,16 @@ pub fn install(host: &mut sa_mod_host::Host) -> Vec<u32> {
     if !plan.objects.is_empty() {
         watched.push(OBJECT_DATA_INITIALISE);
     }
+    if !plan.mirrors.is_empty() {
+        watched.extend(crate::mirror_mods::WATCHED);
+    }
     PENDING.with_borrow_mut(|p| {
         *p = Pending {
             needs: Some(plan.needs),
             txds,
             replacements: plan.replacements,
             objects: plan.objects,
+            mirrors: plan.mirrors,
         }
     });
     watched
@@ -385,6 +392,11 @@ pub fn observed(o: &Observed<'_>) {
         GAME_INIT2 if matches!(o.phase, Phase::Before) => {
             let txds = PENDING.with_borrow_mut(|p| std::mem::take(&mut p.txds));
             load_txds(txds);
+            // the level's cull zones are loaded: the mods' mirror zones go after the game's
+            let mirrors = PENDING.with_borrow_mut(|p| std::mem::take(&mut p.mirrors));
+            if !mirrors.is_empty() {
+                crate::mirror_mods::install(mirrors, &mut |l| println!("sa-game: {l}"));
+            }
             let used: Vec<String> = [ModelStore::Atomic, ModelStore::Ped, ModelStore::Clump]
                 .into_iter()
                 .map(|s| format!("{s:?} {}/{}", s.count(), s.capacity()))

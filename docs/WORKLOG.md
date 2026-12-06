@@ -5424,3 +5424,28 @@
 - Found, not changed: a `col` data file (`COLFILE 0`, before the mod's `IDE` lines) gave the mod's new models no
   collision model (`CFileLoader::LoadCollisionFile` resolves names when it reads the file), and `CObject::Init` then
   faults on the null collision model; the test keeps its collision inside the image archive.
+## 2026-12-06 — MOD-2: mirror surfaces (API 1.19) (main session, branch mod-api-119 on mod-api-118)
+- `[data] mirrors = ["x.dat"]`: lines of a corner, right and top point and an optional reach (sa-mod-host
+  `data::mirror_lines`: edges at right angles, at least 5 cm, reach in (0, 30]). At `CGame::Init2` (before) sa-game
+  appends one `CMirrorAttributeZone` per surface after the game's (`mirror_mods::install`; the game's data uses 65 of
+  72, measured): the whole-metre box around the rectangle and its reach in front, 1.5 m above and below; the plane is
+  the game's (normal quantised to hundredths, `V` through the corner). The game's own `BeforeConstructRenderList`
+  then activates it and `BeforeMainRender` renders the reflection into the mirror buffer. No port body changed.
+- Observers (only with a mod that has mirrors): `CMirrors::BeforeMainRender` (0x727140) sets a world space clip plane
+  on the mirror's camera side (5 mm behind the glass) for the reflection's pass; `CMirrors::RenderMirrorBuffer`
+  (0x726090) before the scene is skipped; after `RenderScene` (0x53DF40, not while rendering the reflection) the
+  rectangle is drawn with Im3D (depth tested, colour writes off) as stencil 1, `RenderMirrorBuffer` is called with
+  stencil EQUAL 1, and the rectangle is drawn again as stencil 0.
+- Device: `D3d9Device::set_clip_plane` (D3D9 `SetClipPlane` with `D3DRS_CLIPPLANEENABLE` bit 0: world space for the
+  fixed-function stage, clip space for a vertex shader, as D3D9 has it) and `set_world_clip_plane` (not D3D9: world
+  space for every draw, shaders included, through the device's view and projection). The game's buildings are drawn
+  with vertex shaders, so the D3D9 plane alone clipped them in the wrong space (first in-game run: no reflection).
+  sa-rw-wgpu: the plane in clip space goes in the uniforms, the fragment stage discards behind it.
+- Verified: `cargo test -p sa-mod-host` (mirror_lines), `-p sa-rw-wgpu` (`user_clip_plane_in_world_space`,
+  `stencil_mark_then_masked_draw`; the clip test fails with the expectation inverted); clippy -D warnings on sa-game
+  (mods), sa-rw-wgpu, sa-mod-host, sa-platform, sa-render. Native `--features mods` release with a test mod outside
+  the repo (three mirrors facing -y and -x, one on a piece of furniture): log `mirror zone 65..67`,
+  `mirror N reflects` as the camera enters each zone; screenshots show the reflection only on each rectangle (CJ's
+  face, the room behind the camera, furniture in front of the mirror covering it); a run without the mirrors file is
+  unchanged elsewhere.
+

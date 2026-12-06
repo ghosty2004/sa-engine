@@ -115,7 +115,7 @@ fn vs_main(i: VIn) -> VOut {
 
 @fragment
 fn fs_main(i: VOut) -> @location(0) vec4f {
-    return ff_fog_alpha(ff_pixel(i.c0, i.c1, i.t0, i.t1), i.fog);
+    return ff_fog_alpha(ff_pixel(i.c0, i.c1, i.t0, i.t1), i.fog, i.pos);
 }
 "#;
 /// Varyings of the shader path (a vertex or pixel shader is set): D3D9's `oD0`/`oD1`/`oT0..7`
@@ -239,6 +239,8 @@ struct Uniforms {
     mat_src: [u32; 4],
     tc: [[u32; 4]; TEX_COORD_STAGES],
     tex_mat: [[[f32; 4]; 4]; TEX_COORD_STAGES],
+    /// User clip plane 0 in clip space (all zero: none).
+    clip: [f32; 4],
     lights: [LightU; MAX_LIGHTS],
 }
 
@@ -247,6 +249,37 @@ struct Uniforms {
 const TEX_COORD_STAGES: usize = 3;
 
 const IDENTITY: [[f32; 4]; 4] = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+
+/// The inverse of a 4x4 matrix (cofactor expansion), `None` when it is singular.
+fn inverse(m: &[[f32; 4]; 4]) -> Option<[[f32; 4]; 4]> {
+    let a: Vec<f64> = m.iter().flatten().map(|&v| f64::from(v)).collect();
+    let mut inv = [0f64; 16];
+    inv[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] + a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+    inv[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] - a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+    inv[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] + a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+    inv[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] - a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+    inv[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] - a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+    inv[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] + a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+    inv[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] - a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+    inv[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] + a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+    inv[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] + a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+    inv[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] - a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+    inv[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] + a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+    inv[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] - a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+    inv[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] - a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+    inv[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] + a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+    inv[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] - a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+    inv[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] + a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
+    let det = a[0] * inv[0] + a[1] * inv[4] + a[2] * inv[8] + a[3] * inv[12];
+    if det.abs() < 1e-20 {
+        return None;
+    }
+    let mut r = [[0f32; 4]; 4];
+    for (k, v) in inv.iter().enumerate() {
+        r[k / 4][k % 4] = (v / det) as f32;
+    }
+    Some(r)
+}
 
 /// Row-major product `a * b` (D3D convention).
 fn mul(a: &[[f32; 4]; 4], b: &[[f32; 4]; 4]) -> [[f32; 4]; 4] {
@@ -891,6 +924,10 @@ pub struct WgpuDevice {
     proj: [[f32; 4]; 4],
     /// D3DTS_TEXTURE0..2.
     tex_transforms: [[[f32; 4]; 4]; TEX_COORD_STAGES],
+    /// `SetClipPlane(0, ..)` (the only user clip plane emulated).
+    clip_plane: [f32; 4],
+    /// The world space plane of [`D3d9Device::set_world_clip_plane`].
+    world_clip_plane: Option<[f32; 4]>,
     material: Material,
     lights: HashMap<u32, Light>,
     enabled_lights: BTreeSet<u32>,
@@ -1223,6 +1260,8 @@ impl WgpuDevice {
             view: IDENTITY,
             proj: IDENTITY,
             tex_transforms: [IDENTITY; TEX_COORD_STAGES],
+            clip_plane: [0.0; 4],
+            world_clip_plane: None,
             material: Material::default(),
             lights: HashMap::default(),
             enabled_lights: BTreeSet::new(),
@@ -1718,6 +1757,17 @@ impl WgpuDevice {
     }
 
     /// A state the fixed-function uniform block reads changed.
+    /// A world space plane in clip space: through the inverse of view * projection (a plane is a covector).
+    fn world_plane_in_clip_space(&self, p: [f32; 4]) -> [f32; 4] {
+        let Some(inv) = inverse(&mul(&self.view, &self.proj)) else { return [0.0; 4] };
+        // row vectors: x_clip = x_world * VP, so x_world . p = x_clip * (VP^-1 p)
+        let mut r = [0f32; 4];
+        for (i, ri) in r.iter_mut().enumerate() {
+            *ri = (0..4).map(|k| inv[i][k] * p[k]).sum();
+        }
+        r
+    }
+
     fn uniforms_changed(&mut self) {
         self.pending.ff_uniform = None;
     }
@@ -2132,6 +2182,13 @@ impl WgpuDevice {
         for s in 0..TEX_COORD_STAGES {
             u.tc[s] = [self.tss[s][tss::TEXCOORDINDEX as usize], self.tss[s][tss::TEXTURETRANSFORMFLAGS as usize], 0, 0];
             u.tex_mat[s] = self.tex_transforms[s];
+        }
+        if !pre {
+            if let Some(p) = self.world_clip_plane {
+                u.clip = self.world_plane_in_clip_space(p);
+            } else if self.r(rs::CLIPPLANEENABLE) & 1 != 0 {
+                u.clip = if self.vs.is_some() { self.clip_plane } else { self.world_plane_in_clip_space(self.clip_plane) };
+            }
         }
         u.tfactor = color(self.r(rs::TEXTUREFACTOR));
         u.fog_color = color(self.r(rs::FOGCOLOR));
@@ -2718,14 +2775,14 @@ struct PsOutD {
 @fragment
 fn fs_main(i: SV) -> PsOutD {
     let r = ps_inputs(i);
-    return PsOutD(ff_fog_alpha(r.color, i.fog), clamp(r.depth, 0.0, 1.0));
+    return PsOutD(ff_fog_alpha(r.color, i.fog, i.pos), clamp(r.depth, 0.0, 1.0));
 }
 "#;
             } else {
                 src += r#"
 @fragment
 fn fs_main(i: SV) -> @location(0) vec4f {
-    return ff_fog_alpha(ps_inputs(i).color, i.fog);
+    return ff_fog_alpha(ps_inputs(i).color, i.fog, i.pos);
 }
 "#;
             }
@@ -2737,7 +2794,7 @@ fn fs_main(i: SV) -> @location(0) vec4f {
     // a vertex shader's oT0/oT1 reach the stages through TEXCOORDINDEX
     let t0 = select(i.t0, i.t1, u.stages[2].x == 1u);
     let t1 = select(i.t0, i.t1, u.stages[5].x == 1u);
-    return ff_fog_alpha(ff_pixel(i.d0, i.d1, t0, t1), i.fog);
+    return ff_fog_alpha(ff_pixel(i.d0, i.d1, t0, t1), i.fog, i.pos);
 }
 "#;
         }
@@ -3072,6 +3129,20 @@ impl D3d9Device for WgpuDevice {
         }
     }
 
+    fn set_clip_plane(&mut self, index: u32, plane: [f32; 4]) {
+        if index == 0 && self.clip_plane != plane {
+            self.clip_plane = plane;
+            self.uniforms_changed();
+        }
+    }
+
+    fn set_world_clip_plane(&mut self, plane: Option<[f32; 4]>) {
+        if self.world_clip_plane != plane {
+            self.world_clip_plane = plane;
+            self.uniforms_changed();
+        }
+    }
+
     fn set_transform(&mut self, kind: u32, m: &[[f32; 4]; 4]) {
         let t = match kind {
             ts::WORLD => &mut self.world,
@@ -3133,7 +3204,12 @@ impl D3d9Device for WgpuDevice {
     }
 
     fn set_vertex_shader(&mut self, shader: Option<ShaderId>) {
-        self.vs = shader.filter(|id| self.shaders.get(id).is_some_and(|s| !s.version.pixel));
+        let vs = shader.filter(|id| self.shaders.get(id).is_some_and(|s| !s.version.pixel));
+        // user clip plane 0 is in clip space with a vertex shader, in world space without
+        if vs.is_some() != self.vs.is_some() && self.r(rs::CLIPPLANEENABLE) & 1 != 0 {
+            self.uniforms_changed();
+        }
+        self.vs = vs;
     }
 
     fn set_pixel_shader(&mut self, shader: Option<ShaderId>) {
@@ -3654,6 +3730,67 @@ mod tests {
         assert_px(&img, 40, 8, [0x20, 0x20, 0x20], 0); // alpha 0: discarded
         assert_px(&img, 8, 40, [0, 0, 128], 2);
         assert_px(&img, 40, 40, [128, 128, 128], 2);
+    }
+
+    #[test]
+    fn stencil_mark_then_masked_draw() {
+        let Some(mut d) = dev(64, 64) else { return };
+        begin(&mut d, 0xFF00_0000);
+        d.set_render_state(rs::LIGHTING, 0);
+        d.set_fvf(RHW_CT);
+        d.set_render_state(rs::COLORWRITEENABLE, 0);
+        d.set_render_state(rs::STENCILENABLE, 1);
+        d.set_render_state(rs::STENCILPASS, 3);
+        d.set_render_state(rs::STENCILFUNC, 8);
+        d.set_render_state(rs::STENCILREF, 1);
+        d.draw_primitive_up(PrimitiveType::TriangleStrip, 2, &quad_ct(0.0, 0.0, 32.0, 64.0, 0xFFFF_FFFF), 28).unwrap();
+        d.set_render_state(rs::COLORWRITEENABLE, 0xF);
+        d.set_render_state(rs::STENCILPASS, 1);
+        d.set_render_state(rs::STENCILFUNC, 3);
+        d.draw_primitive_up(PrimitiveType::TriangleStrip, 2, &quad_ct(0.0, 0.0, 64.0, 64.0, 0xFFFF_0000), 28).unwrap();
+        let img = finish(&mut d);
+        assert_px(&img, 8, 8, [255, 0, 0], 0);
+        assert_px(&img, 40, 8, [0, 0, 0], 0);
+    }
+
+    #[test]
+    fn user_clip_plane_in_world_space() {
+        let Some(mut d) = dev(64, 64) else { return };
+        begin(&mut d, 0xFF00_0000);
+        d.set_render_state(rs::LIGHTING, 0);
+        d.set_transform(ts::WORLD, &IDENTITY);
+        // world = 2 * NDC through the view: the plane goes through the inverse of view * projection
+        d.set_transform(ts::VIEW, &[[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]);
+        d.set_transform(ts::PROJECTION, &IDENTITY);
+        d.set_fvf(XYZ_C);
+        let quad = |c: u32| {
+            let mut v = Vec::new();
+            for (x, y) in [(-2.0, 2.0), (2.0, 2.0), (-2.0, -2.0), (2.0, 2.0), (2.0, -2.0), (-2.0, -2.0)] {
+                xyz_c(&mut v, x, y, 0.5, c);
+            }
+            v
+        };
+        // keeps world x >= 1 (screen x >= 48), only while enabled
+        d.set_clip_plane(0, [1.0, 0.0, 0.0, -1.0]);
+        d.draw_primitive_up(PrimitiveType::TriangleList, 2, &quad(0xFF00_FF00), 16).unwrap();
+        d.set_render_state(rs::CLIPPLANEENABLE, 1);
+        d.set_render_state(rs::ZFUNC, 8); // ALWAYS
+        d.draw_primitive_up(PrimitiveType::TriangleList, 2, &quad(0xFFFF_0000), 16).unwrap();
+        let img = finish(&mut d);
+        assert_px(&img, 20, 32, [0, 255, 0], 0);
+        assert_px(&img, 44, 32, [0, 255, 0], 0);
+        assert_px(&img, 52, 32, [255, 0, 0], 0);
+        // the world plane, without CLIPPLANEENABLE: keeps world x <= -1 (screen x < 16)
+        let Some(mut d) = dev(64, 64) else { return };
+        begin(&mut d, 0xFF00_0000);
+        d.set_render_state(rs::LIGHTING, 0);
+        d.set_transform(ts::VIEW, &[[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]);
+        d.set_fvf(XYZ_C);
+        d.set_world_clip_plane(Some([-1.0, 0.0, 0.0, -1.0]));
+        d.draw_primitive_up(PrimitiveType::TriangleList, 2, &quad(0xFFFF_0000), 16).unwrap();
+        let img = finish(&mut d);
+        assert_px(&img, 8, 32, [255, 0, 0], 0);
+        assert_px(&img, 24, 32, [0, 0, 0], 0);
     }
 
     #[test]
