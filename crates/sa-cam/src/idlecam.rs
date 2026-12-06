@@ -2,11 +2,12 @@
 //! gta-reversed `IdleCam.cpp` and `docs/re/specs/CAM/CIdleCam.md` as reading aids.
 
 use sa_core::abi::HookReg;
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_core::{hook, orig};
 
-use crate::common::{Fpu, active_cam, ftol32, g, jne, k, rd, the_camera, wr, x, xi};
+use crate::common::{Fpu, active_cam, ftol32, g, jne, rd, the_camera, wr, x, xi};
 use crate::views::IdleCam;
 use sa_core::view::View;
 use crate::data::{IDLE_TICKER, LOOK_AT_PED_LOW_Z};
@@ -142,7 +143,7 @@ impl IdleCam {
             f.fadd_m(rd(out, 8));
         } else {
             f.fld(rd(out, 8));
-            f.fadd_m(k(0x3F00_0000));
+            f.fadd_m(rdata::HALF.get());
         }
         wr(out, 8, f.fstp());
     }
@@ -153,7 +154,7 @@ impl IdleCam {
     pub fn process_idle_cam_ticker(self) {
         let touched: u32 = rd(get_pad(0), 0x120);
         if (self.last_time_pad_touched().read() as u32) == touched {
-            let n = ftol32(x(TIME_STEP.get()).fmul_m(k(0x3CA3_D70A)).fmul_m(k(0x447A_0000)));
+            let n = ftol32(x(TIME_STEP.get()).fmul_m(rdata::ONE_FIFTIETH.get()).fmul_m(rdata::THOUSAND.get()));
             self.idle_ticker_frames().write(self.idle_ticker_frames().read().wrapping_add(n));
             return;
         }
@@ -179,7 +180,7 @@ impl IdleCam {
         let now = TIME_MS.get();
         let mut d = xi(now as i32);
         if (now as i32) < 0 {
-            d = d.fadd_m(k(0x4F80_0000));
+            d = d.fadd_m(rdata::TWO_TO_THE_32.get());
         }
         d = d.fsub_m(self.time_last_target_selected().read());
         if rd::<i32>(self.ptr(), 0x58) != 3 && self.target_los_counter().read() <= 0 {

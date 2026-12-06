@@ -8,13 +8,14 @@
 //! position, 3: look-at) 10 floats per point (`time, p.xyz, ?.xyz, ?.xyz` around the index the callers
 //! keep in the statics below). Times are in seconds, compared in milliseconds (`* 1000.0f`).
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::timer::TIME_STEP_NON_CLIPPED;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{Fpu, ftol32, g, jp, k, rd, wr, x};
+use crate::common::{Fpu, ftol32, g, jp, rd, wr, x};
 
 sa_core::globals! {
     list GLOBALS;
@@ -36,17 +37,17 @@ sa_core::globals! {
 }
 
 /// 1000.0 (0x858C4C): seconds to milliseconds.
-const K_1000: u32 = 0x447A_0000;
+const K_1000: Global<f32> = sa_core::rdata::THOUSAND;
 /// 1.0 (0x858624), 0.0 (0x858B50), 3.0 (0x858B3C)
-const K_ONE: u32 = 0x3F80_0000;
-const K_ZERO: u32 = 0x0000_0000;
-const K_THREE: u32 = 0x4040_0000;
+const K_ONE: Global<f32> = sa_core::rdata::ONE;
+const K_ZERO: Global<f32> = sa_core::rdata::ZERO;
+const K_THREE: Global<f32> = sa_core::rdata::THREE;
 /// 2^32 (0x858C54): the unsigned-int fix-up after `fild`
-const K_2P32: u32 = 0x4F80_0000;
+const K_2P32: Global<f32> = sa_core::rdata::TWO_TO_THE_32;
 /// 0.02 (0x858B38), 0.0174533 (0x8595EC), pi / 2 (0x858FE4)
-const K_0_02: u32 = 0x3CA3_D70A;
-const K_DEG2RAD: u32 = 0x3C8E_FA35;
-const K_HALF_PI: u32 = 0x3FC9_0FDB;
+const K_0_02: Global<f32> = sa_core::rdata::ONE_FIFTIETH;
+const K_DEG2RAD: Global<f32> = sa_core::rdata::PI_OVER_180;
+const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
 
 /// `TheCamera.m_vecCutSceneOffset`-area vector (TheCamera +0x884) the vector evaluator adds.
 const CUTSCENE_OFFSET: usize = 0xB6F8AC;
@@ -87,22 +88,22 @@ fn q(v: f32) -> f32 {
 /// The clamp both evaluators apply to the segment fraction in ST0: `> 1 -> 1.0`, else `< 0 -> 0.0`
 /// (NaN kept), then `time > end -> 1.0`.
 fn clamp_fraction(f: &mut Fpu, time: f32, end: f32) {
-    f.fcom_m(k(K_ONE));
+    f.fcom_m(K_ONE.get());
     if !f.jne(0x41) {
         f.fstp_st(0);
-        f.fld(k(K_ONE));
+        f.fld(K_ONE.get());
     } else {
-        f.fcom_m(k(K_ZERO));
+        f.fcom_m(K_ZERO.get());
         if !f.jp(0x05) {
             f.fstp_st(0);
-            f.fld(k(K_ZERO));
+            f.fld(K_ZERO.get());
         }
     }
     f.fld(time);
     f.fcomp_m(end);
     if !f.jne(0x41) {
         f.fstp_st(0);
-        f.fld(k(K_ONE));
+        f.fld(K_ONE.get());
     }
 }
 
@@ -128,9 +129,9 @@ pub fn spline_vector(out: GPtr<u8>, spline: GPtr<u8>, time: f32, index: GPtr<i32
     let mut f = Fpu::new();
     f.fld(el(spline, idx));
     f.fsub_m(el(spline, idx.wrapping_sub(10)));
-    f.fmul_m(k(K_1000));
+    f.fmul_m(K_1000.get());
     let end = x(el(spline, n.wrapping_mul(10).wrapping_sub(9)))
-        .fmul_m(k(K_1000))
+        .fmul_m(K_1000.get())
         .to_f32();
     let last = n.wrapping_mul(10).wrapping_sub(9);
     if !jp(x(time), x(end), 0x05) {
@@ -150,7 +151,7 @@ pub fn spline_vector(out: GPtr<u8>, spline: GPtr<u8>, time: f32, index: GPtr<i32
     }
     let i = index.read();
     f.fld(el(spline, i.wrapping_sub(10)));
-    f.fmul_m(k(K_1000));
+    f.fmul_m(K_1000.get());
     f.fsubr_m(time);
     f.fdivrp(1);
     clamp_fraction(&mut f, time, end);
@@ -187,7 +188,7 @@ pub fn spline_vector(out: GPtr<u8>, spline: GPtr<u8>, time: f32, index: GPtr<i32
         f.fld_st(0);
         f.fmul_st(2);
         let t3 = f.fstp();
-        f.fld(k(K_ONE));
+        f.fld(K_ONE.get());
         f.fsub_st(2);
         f.fld_st(0);
         f.fmul_st(1);
@@ -204,7 +205,7 @@ pub fn spline_vector(out: GPtr<u8>, spline: GPtr<u8>, time: f32, index: GPtr<i32
             f.fld_st(1);
             f.fmul_m(a[j]);
             f.faddp(1);
-            f.fmul_m(k(K_THREE));
+            f.fmul_m(K_THREE.get());
             f.fld(t3);
             f.fmul_m(b[j]);
             f.faddp(1);
@@ -217,7 +218,7 @@ pub fn spline_vector(out: GPtr<u8>, spline: GPtr<u8>, time: f32, index: GPtr<i32
         f.fld(st2);
         f.fmul_m(c[2]);
         f.faddp(1);
-        f.fmul_m(k(K_THREE));
+        f.fmul_m(K_THREE.get());
         f.fld(t3);
         f.fmul_m(b[2]);
         f.faddp(1);
@@ -253,9 +254,9 @@ pub fn spline_scalar(out: GPtr<f32>, spline: GPtr<u8>, time: f32, index: GPtr<i3
     let mut f = Fpu::new();
     f.fld(el(spline, idx));
     f.fsub_m(el(spline, idx.wrapping_sub(4)));
-    f.fmul_m(k(K_1000));
+    f.fmul_m(K_1000.get());
     let last = n.wrapping_mul(4).wrapping_sub(3);
-    let end = x(el(spline, last)).fmul_m(k(K_1000)).to_f32();
+    let end = x(el(spline, last)).fmul_m(K_1000.get()).to_f32();
     if jp(x(time), x(end), 0x05) {
         f.fstp_st(0);
     } else {
@@ -275,15 +276,15 @@ pub fn spline_scalar(out: GPtr<f32>, spline: GPtr<u8>, time: f32, index: GPtr<i3
     }
     let i = index.read();
     f.fld(el(spline, i.wrapping_sub(4)));
-    f.fmul_m(k(K_1000));
+    f.fmul_m(K_1000.get());
     f.fsubr_m(time);
     f.fld(el(spline, i));
     f.fsub_m(el(spline, i.wrapping_sub(4)));
-    f.fmul_m(k(K_1000));
+    f.fmul_m(K_1000.get());
     f.fdivp(1);
     clamp_fraction(&mut f, time, end);
 
-    f.fld(k(K_ONE));
+    f.fld(K_ONE.get());
     f.fsub_st(1); // 1-u
     f.fld_st(0);
     f.fmul_st(1); // (1-u)^2
@@ -299,12 +300,12 @@ pub fn spline_scalar(out: GPtr<f32>, spline: GPtr<u8>, time: f32, index: GPtr<i3
         f.fmul_st(6);
         f.fxch(1);
         f.fmul_st(5);
-        f.fmul_m(k(K_THREE));
+        f.fmul_m(K_THREE.get());
         f.faddp(1);
         f.fmul_st(5);
         f.fxch(1);
         f.fmul_st(3);
-        f.fmul_m(k(K_THREE));
+        f.fmul_m(K_THREE.get());
         f.faddp(1);
         f.fmul_st(4);
         f.fxch(1);
@@ -398,7 +399,7 @@ impl Camera {
 fn advance(spline: GPtr<u8>, idx: &sa_core::mem::Global<i32>, mut i: i32, step: i32, t: f32) {
     let ge = |i: i32| {
         jp(
-            x(el(spline, i)).fsub_m(el(spline, 1)).fmul_m(k(K_1000)),
+            x(el(spline, i)).fsub_m(el(spline, 1)).fmul_m(K_1000.get()),
             x(t),
             0x41,
         )
@@ -418,7 +419,7 @@ fn advance(spline: GPtr<u8>, idx: &sa_core::mem::Global<i32>, mut i: i32, step: 
 /// `up.x = cos(a)`, `up.z = sin(a)` with `a = roll * 0.0174533 + pi/2` (on the stack; FCOS / FSIN as
 /// sa-math's f64 model).
 fn roll_up(this: GPtr<u8>, roll: f32) {
-    let a = x(roll).fmul_m(k(K_DEG2RAD)).fadd_m(k(K_HALF_PI));
+    let a = x(roll).fmul_m(K_DEG2RAD.get()).fadd_m(K_HALF_PI.get());
     wr::<f32>(this, 0x1B4, a.fcos().to_f32());
     wr::<f32>(this, 0x1BC, a.fsin().to_f32());
 }
@@ -453,7 +454,7 @@ impl Cam {
             self.time_elapsed_float().write(0.0);
             let sp = spline_at(SPLINE_POS);
             let n = ftol32(x(el(sp, 0)));
-            self.finish_time().write(ftol32(x(el(sp, n.wrapping_mul(10).wrapping_sub(9))).fmul_m(k(K_1000))) as u32);
+            self.finish_time().write(ftol32(x(el(sp, n.wrapping_mul(10).wrapping_sub(9))).fmul_m(K_1000.get())) as u32);
             FLYBY_IDX_ROLL.set(5);
             FLYBY_IDX_FOV.set(5);
             let fov = spline_at(SPLINE_FOV);
@@ -466,8 +467,8 @@ impl Cam {
             11
         } else {
             let t = x(TIME_STEP_NON_CLIPPED.get())
-                .fmul_m(k(K_0_02))
-                .fmul_m(k(K_1000))
+                .fmul_m(K_0_02.get())
+                .fmul_m(K_1000.get())
                 .fadd_m(self.time_elapsed_float().read());
             self.time_elapsed_float().write(t.to_f32());
             FLYBY_IDX_POS.get()
@@ -475,13 +476,13 @@ impl Cam {
         let ti = ftol32(x(self.time_elapsed_float().read()));
         let mut tv = X87::from_i32(ti);
         if ti < 0 {
-            tv = tv.fadd_m(k(K_2P32));
+            tv = tv.fadd_m(K_2P32.get());
         }
         let t = tv.to_f32();
         let fi = self.finish_time().read() as i32;
         let mut finish = X87::from_i32(fi);
         if fi < 0 {
-            finish = finish.fadd_m(k(K_2P32));
+            finish = finish.fadd_m(K_2P32.get());
         }
         let source = self.source();
         let front = self.front();

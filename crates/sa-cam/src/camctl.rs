@@ -4,6 +4,8 @@
 //! reading aids.
 
 use sa_core::abi::{Fp, HookReg, entry_residue, stack_footprint};
+use crate::data;
+use sa_core::rdata;
 use sa_core::mem::{GBool, GPtr};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
@@ -332,10 +334,10 @@ fn set_cut_scene_cam_time(cam: GPtr<u8>, pct: f32) {
     let t = rd::<i32>(cam, 0x10);
     let mut f = Fpu::new();
     f.fld(pct);
-    f.fmul_m(k(0x3C23_D70A)); // 0x858C58: 0.01
+    f.fmul_m(rdata::ONE_HUNDREDTH.get()); // 0x858C58: 0.01
     f.fild(t);
     if t < 0 {
-        f.fadd_m(k(0x4F80_0000)); // 0x858C54: 2^32 (uint32 conversion)
+        f.fadd_m(rdata::TWO_TO_THE_32.get()); // 0x858C54: 2^32 (uint32 conversion)
     }
     f.fmulp(1);
     wr::<f32>(cam, 0x90, f.fstp());
@@ -437,21 +439,21 @@ impl Camera {
         let h = RS_MAXIMUM_HEIGHT.get();
         f.fild(h / 2);
         f.fmul_m(self.screen_reduction_percentage().read());
-        f.fmul_m(k(0x3C23_D70A)); // 0x858C58: 0.01
+        f.fmul_m(rdata::ONE_HUNDREDTH.get()); // 0x858C58: 0.01
         f.fild(h);
-        f.fmul_m(k(0x3B12_4925)); // 0x859524: 1/448
-        f.fmul_m(k(0x41B0_0000)); // 0x858F8C: 22.0
+        f.fmul_m(data::ONE_OVER_448.get()); // 0x859524: 1/448
+        f.fmul_m(data::TWENTY_TWO.get()); // 0x858F8C: 22.0
         f.fsubp(1);
         wr::<f32>(rect, 4, f.fstp());
         let h = RS_MAXIMUM_HEIGHT.get();
         f.fild(h);
         f.fild(h / 2);
         f.fmul_m(self.screen_reduction_percentage().read());
-        f.fmul_m(k(0x3C23_D70A));
+        f.fmul_m(rdata::ONE_HUNDREDTH.get());
         f.fsubr_st(1);
         f.fxch(1);
-        f.fmul_m(k(0x3B12_4925));
-        f.fmul_m(k(0x4160_0000)); // 0x859030: 14.0
+        f.fmul_m(data::ONE_OVER_448.get());
+        f.fmul_m(data::FOURTEEN.get()); // 0x859030: 14.0
         f.fsubp(1);
         wr::<f32>(rect, 0xC, f.fstp());
     }
@@ -619,7 +621,7 @@ pub fn calculate_derived_values_in(this: GPtr<u8>, for_mirror: u8, oriented: u8,
     matrix_assign(this.byte_add(0xA4C), r);
     matrix_dtor(t);
     Camera::from(this).calculate_frustum_planes(for_mirror);
-    let zero = x(k(0x0000_0000)); // 0x858B50
+    let zero = x(rdata::ZERO.get()); // 0x858B50
     let ux = x(rd::<f32>(this, 0x984));
     let uy = x(rd::<f32>(this, 0x988));
     if !ux.fcom(zero).test_parity(0x44) && !uy.fcom(zero).test_parity(0x44) {
@@ -639,12 +641,12 @@ pub fn calculate_derived_values_in(this: GPtr<u8>, for_mirror: u8, oriented: u8,
     f.fmul_st(3);
     f.faddp(1);
     f.fsqrt();
-    f.fcom_m(k(0x0000_0000));
+    f.fcom_m(rdata::ZERO.get());
     if !f.jp(0x44) {
         f.fstp_st(0);
         wr::<u32>(this, 0xDC, 0x3F80_0000);
     } else {
-        f.fdivr_m(k(0x3F80_0000)); // 0x858624: 1.0
+        f.fdivr_m(rdata::ONE.get()); // 0x858624: 1.0
         f.fld_st(0);
         f.fmul_st(3);
         wr::<f32>(this, 0xDC, f.fstp());
@@ -666,7 +668,7 @@ impl Camera {
     /// f32).
     #[hook(addr = 0x514D60, conv = thiscall, name = "CCamera::CalculateFrustumPlanes", expect = "83 EC 18 D9 05 38 50 8D 00", this = "CCamera")]
     pub fn calculate_frustum_planes(self, for_mirror: u8) {
-        let a = x(DRAW_FOV.get()).fmul_m(k(0x3C0E_F921));
+        let a = x(DRAW_FOV.get()).fmul_m(data::ZERO_POINT_008726389.get());
         let c = a.fcos().to_f32();
         let s = a.fsin().to_f32();
         let n = |i: isize, v: [f32; 3]| {
@@ -731,7 +733,7 @@ impl Camera {
             f.fld(f32::from_bits(old[i]));
             f.fsub_m(f32::from_bits(p[i]));
             f.fabs();
-            jne_greater(f.pop(), k(0x41A0_0000))
+            jne_greater(f.pop(), rdata::TWENTY.get())
         };
         if far(0) || far(1) || far(2) {
             let mut cp = [0u32; 0x2C / 4];
@@ -762,7 +764,7 @@ impl Camera {
                 let cm = rd::<GPtr<u8>>(mi, 0x14);
                 GROUND_HEIGHT_TOP.set(x(rd::<f32>(cm, 0x14)).fadd_m(rd::<f32>(epos, 8)).to_f32());
                 let wide = |hi: isize, lo: isize| {
-                    jne_greater(x(rd::<f32>(cm, hi)).fsub_m(rd::<f32>(cm, lo)), k(0x42F0_0000))
+                    jne_greater(x(rd::<f32>(cm, hi)).fsub_m(rd::<f32>(cm, lo)), data::ONE_HUNDRED_TWENTY.get())
                 };
                 if wide(0xC, 0) || wide(0x10, 4) {
                     GROUND_HEIGHT_LOWEST.ptr().cast::<u32>().write(cp[2]);
@@ -770,7 +772,7 @@ impl Camera {
                     let epos = cam_pos(e);
                     GROUND_HEIGHT_LOWEST.set(x(rd::<f32>(epos, 8)).fadd_m(rd::<f32>(cm, 8)).to_f32());
                 }
-                if !x(GROUND_HEIGHT_LOWEST.get()).fcom(x(k(0))).test_parity(0x05) {
+                if !x(GROUND_HEIGHT_LOWEST.get()).fcom(x(rdata::ZERO.get())).test_parity(0x05) {
                     GROUND_HEIGHT_LOWEST.set(0.0);
                 }
             }
@@ -996,9 +998,9 @@ impl Camera {
         );
         let ped_target = aiming && rd::<u8>(self.target_entity().get().ptr(), 0x36) & 7 == 3;
         let kf = if ped_target {
-            k(0x3F00_0000)
+            rdata::HALF.get()
         } else {
-            k(0x40A0_0000)
+            rdata::FIVE.get()
         }; // 0x858B8C 0.5 / 0x858C80 5.0
         let mut f = Fpu::new();
         f.fld(self.camera_matrix().forward().x().read());
@@ -1020,7 +1022,7 @@ impl Camera {
         let mut v = [px, py, pz];
         let n = (FRAME_COUNTER.get() % 12) as u16;
         if n == 0 {
-            let top = x(pz).fadd_m(k(0x41A0_0000)).to_f32(); // 0x858BA4 20.0
+            let top = x(pz).fadd_m(rdata::TWENTY.get()).to_f32(); // 0x858BA4 20.0
             self.sound_dist_up_as_read_old().write(self.sound_dist_up_as_read().read());
             let mut cp = [0u32; 0x2C / 4];
             let mut ent = [GPtr::<u8>::NULL; 1];
@@ -1045,8 +1047,8 @@ impl Camera {
         }
         let mut f = Fpu::new();
         f.fild(i32::from(n as i16) + 1);
-        f.fmul_m(k(0x3E2A_AAAB));
-        f.fld(k(0x3F80_0000));
+        f.fmul_m(rdata::ONE_SIXTH.get());
+        f.fld(rdata::ONE.get());
         f.fsub_st(1);
         f.fmul_m(self.sound_dist_up_as_read_old().read());
         f.fxch(1);
@@ -1446,7 +1448,7 @@ impl Camera {
                 }
             }
         }
-        let zero = x(k(0));
+        let zero = x(rdata::ZERO.get());
         let nonzero = (0..3).any(|i| x(rd::<f32>(offset, 4 * i)).fcom(zero).test_parity(0x44));
         if nonzero {
             copy_vec(self.ptr(), 0x938, offset);

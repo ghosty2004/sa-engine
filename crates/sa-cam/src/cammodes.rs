@@ -2,7 +2,10 @@
 //! `Process_SpecialFixedForSyphon`, `Process_AttachedCam`. Ported from the 1.0 US bytes; `docs/re/specs/CAM/CCam.md` as reading
 //! aid (gta-reversed has only `NOTSA_UNREACHABLE()` stubs for them).
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use crate::data;
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_core::{hook, orig};
@@ -35,13 +38,13 @@ const CAMERA_TARGET_ENTITY: usize = 0xB6F980;
 
 /// 1.5 (0x858CE8), 0.2 (0x858CC4), 1000.0 (0x858C4C), 0.001 (0x858CDC), 2000.0 (0x8631F0), 0.0005
 /// (0x859978), 2^32 (0x858C54); 0.3 (the pushed sphere radius).
-const K_1_5: u32 = 0x3FC0_0000;
-const K_0_2: u32 = 0x3E4C_CCCD;
-const K_1000: u32 = 0x447A_0000;
-const K_0_001: u32 = 0x3A83_126F;
-const K_2000: u32 = 0x44FA_0000;
-const K_0_0005: u32 = 0x3A03_126F;
-const K_2P32: u32 = 0x4F80_0000;
+const K_1_5: Global<f32> = sa_core::rdata::ONE_AND_A_HALF;
+const K_0_2: Global<f32> = sa_core::rdata::ONE_FIFTH;
+const K_1000: Global<f32> = sa_core::rdata::THOUSAND;
+const K_0_001: Global<f32> = sa_core::rdata::ONE_THOUSANDTH;
+const K_2000: Global<f32> = crate::data::TWO_THOUSAND;
+const K_0_0005: Global<f32> = sa_core::rdata::ONE_OVER_2000;
+const K_2P32: Global<f32> = sa_core::rdata::TWO_TO_THE_32;
 const SPHERE_RADIUS: u32 = 0x3E99_999A;
 pub use sa_core::bindings::cross_product;
 pub use sa_core::bindings::get_weapon_info;
@@ -106,7 +109,7 @@ fn up_from(this: GPtr<u8>, r: &mut V3) {
 fn u32_to_f32(v: u32) -> f32 {
     let mut f = X87::from_i32(v as i32);
     if (v as i32) < 0 {
-        f = f.fadd_m(k(K_2P32));
+        f = f.fadd_m(K_2P32.get());
     }
     f.to_f32()
 }
@@ -159,7 +162,7 @@ impl Cam {
             let mut wl: u32 = 0;
             let wlp = GPtr::<u32>::from_raw(&mut wl).cast::<u8>();
             if get_water_level_no_waves(f32::from_bits(sx).to_bits(), f32::from_bits(sy).to_bits(), f32::from_bits(sz).to_bits(), wlp.cast::<f32>(), GPtr::<u8>::cast::<f32>(GPtr::NULL), GPtr::<u8>::cast::<f32>(GPtr::NULL)) != 0 {
-                let w = x(f32::from_bits(wlp.cast::<u32>().read())).fadd_m(k(K_1_5));
+                let w = x(f32::from_bits(wlp.cast::<u32>().read())).fadd_m(K_1_5.get());
                 if !w.fcom(x(f32::from_bits(sz))).test_any(0x41) {
                     sz = w.to_f32().to_bits();
                 }
@@ -181,7 +184,7 @@ impl Cam {
             let target = g::<GPtr<u8>>(CAMERA_TARGET_ENTITY).read();
             // centre: x raw, y through fld/fstp, z + 0.2 stored as f32
             let cy = x(f32::from_bits(sy)).to_f32().to_bits();
-            let cz = x(f32::from_bits(sz)).fadd_m(k(K_0_2)).to_f32().to_bits();
+            let cz = x(f32::from_bits(sz)).fadd_m(K_0_2.get()).to_f32().to_bits();
             if test_sphere_against_world(sa_math::vector::CVector::new(f32::from_bits(sx), f32::from_bits(cy), f32::from_bits(cz)), f32::from_bits(SPHERE_RADIUS), target.addr() as u32, 1, 1, 0, 1, 0, 1).is_null() {
                 sz = x(TIME_STEP.get())
                     .fmul_m(DEAD_BABY_RISE.get())
@@ -194,13 +197,13 @@ impl Cam {
                 .get()
                 .wrapping_sub(CAMERA_TIME_LAST_CHANGE.get());
             let dt = u32_to_f32(dt_i);
-            let m = if jp(x(k(K_1000)), x(dt), 0x05) {
+            let m = if jp(x(K_1000.get()), x(dt), 0x05) {
                 x(dt)
             } else {
-                x(k(K_1000))
+                x(K_1000.get())
             };
             let s = x(dt).fdiv_m(DEAD_BABY_PERIOD.get()).fsin();
-            let kk = s.fmul(m.fmul_m(k(K_0_001)));
+            let kk = s.fmul(m.fmul_m(K_0_001.get()));
             let rx2 = x(r.f(0)).fmul_m(DEAD_BABY_SWING.get());
             let ry2 = x(r.f(1)).fmul_m(DEAD_BABY_SWING.get()).to_f32();
             let rx2k = rx2.fmul(kk);
@@ -214,9 +217,9 @@ impl Cam {
                 0,
             ]);
             vector_normalise(GPtr::<u8>::cast::<[f32;3]>(d.p()));
-            let dx2 = x(d.f(0)).fmul_m(k(K_0_2));
-            let dy2 = x(d.f(1)).fmul_m(k(K_0_2));
-            let dz2 = x(d.f(2)).fmul_m(k(K_0_2)).to_f32();
+            let dx2 = x(d.f(0)).fmul_m(K_0_2.get());
+            let dy2 = x(d.f(1)).fmul_m(K_0_2.get());
+            let dz2 = x(d.f(2)).fmul_m(K_0_2.get()).to_f32();
             let target = g::<GPtr<u8>>(CAMERA_TARGET_ENTITY).read();
             let cx = dx2.fadd_m(f32::from_bits(sx)).to_f32().to_bits();
             let cy = dy2.fadd_m(f32::from_bits(sy)).to_f32().to_bits();
@@ -230,16 +233,16 @@ impl Cam {
             front.x().write(0.0);
             front.y().write(0.0);
             front.z().write(f32::from_bits(0xBF80_0000));
-            let m2 = if jp(x(k(K_2000)), x(dt), 0x05) {
+            let m2 = if jp(x(K_2000.get()), x(dt), 0x05) {
                 x(dt)
             } else {
-                x(k(K_2000))
+                x(K_2000.get())
             };
             let tilt = DEAD_BABY_TILT.get();
             let rx = x(r.f(0)).fmul_m(tilt);
             let ry = x(r.f(1)).fmul_m(tilt).to_f32();
             let rz = x(tilt).fmul_m(r.f(2)).to_f32();
-            let w = m2.fmul_m(k(K_0_0005)).to_f32();
+            let w = m2.fmul_m(K_0_0005.get()).to_f32();
             let rxw = rx.fmul_m(w);
             let ryw = x(ry).fmul_m(w);
             let rzw = x(rz).fmul_m(w).to_f32();
@@ -353,7 +356,7 @@ const CAMERA_BLUR_TYPE: usize = 0xB6F0B8;
 /// `CTimeCycle::m_CurrentColours` water red / green / blue (owner: timecycle).
 const WATER_R: usize = 0xB7C508;
 /// 0.017453292 (0x8595EC), 0.3 (0x858C24)
-const K_DEG2RAD: u32 = 0x3C8E_FA35;
+const K_DEG2RAD: Global<f32> = sa_core::rdata::PI_OVER_180;
 const K_0_3: u32 = 0x3E99_999A;
 
 /// The attached entity's matrix, allocated and updated from the placement first when missing.
@@ -428,7 +431,7 @@ impl Cam {
     pub fn process_attached_cam(self) {
         self.fov().write(f32::from_bits(0x428C_0000));
         let ang = x(CAMERA_ATTACHED_ANGLE.get())
-            .fmul_m(k(K_DEG2RAD))
+            .fmul_m(K_DEG2RAD.get())
             .to_f32();
         let src = self.source();
         attached_point(src, CAMERA_ATTACHED_OFFSET);
@@ -629,7 +632,7 @@ impl Cam {
                     .fmul_m(rd::<f32>(b.ptr(), 0x4C))
                     .fadd(x(front.y().read()).fmul_m(rd::<f32>(b.ptr(), 0x48)))
                     .fadd(x(rd::<f32>(b.ptr(), 0x44)).fmul_m(front.x().read()));
-                if !d.fcom(x(k(0))).test_parity(5) {
+                if !d.fcom(x(rdata::ZERO.get())).test_parity(5) {
                     for o in [0, 4, 8] {
                         wr::<f32>(front.ptr(), o, f32_of(x(rd::<f32>(front.ptr(), o)).fchs()));
                     }
@@ -681,9 +684,9 @@ const PLAYERS: usize = 0xB7_CD98;
 /// The editor's wrap of a source coordinate: while `v * 0.02 + 60 > 115` it drops by 1 (kept on the x87 stack), then
 /// while `v * 0.02 + 60 < 5` (from the stored f32) it rises by 1.
 fn editor_wrap(p: Vector) {
-    let a = k(0x3CA3_D70A);
-    let b = k(0x4270_0000);
-    let (hi, lo) = (k(0x42E6_0000), k(0x40A0_0000));
+    let a = rdata::ONE_FIFTIETH.get();
+    let b = rdata::SIXTY.get();
+    let (hi, lo) = (data::ONE_HUNDRED_FIFTEEN.get(), rdata::FIVE.get());
     let over = |v: X87| !v.fmul_m(a).fadd_m(b).fcom(x(hi)).test_any(0x41);
     if over(x(p.x().read())) {
         let mut v = x(p.x().read());
@@ -748,33 +751,33 @@ impl Cam {
         self.fov().write(f32::from_bits(0x428C_0000));
         let sx = rd::<i16>(get_pad(1), 0);
         let sy = rd::<i16>(get_pad(1), 2);
-        let alpha = xi(i32::from(sy)).fmul_m(k(0x3C8E_FA35)).fmul_m(k(0x3CA3_D70A)).fadd_m(self.vertical_angle().read());
+        let alpha = xi(i32::from(sy)).fmul_m(rdata::PI_OVER_180.get()).fmul_m(rdata::ONE_FIFTIETH.get()).fadd_m(self.vertical_angle().read());
         self.vertical_angle().write(f32_of(alpha));
-        let beta = xi(i32::from(sx)).fmul_m(k(0x3CD6_7750)).fmul_m(k(0x3D57_9436)).fadd_m(self.horizontal_angle().read());
+        let beta = xi(i32::from(sx)).fmul_m(rdata::ONE_AND_A_HALF_DEGREES.get()).fmul_m(data::ONE_OVER_NINETEEN.get()).fadd_m(self.horizontal_angle().read());
         self.horizontal_angle().write(f32_of(beta));
         let e = self.cam_target_entity().get();
         let tp = if e.is_null() { src } else { Vector::from(pos_of(e.ptr())) };
         let t = [rd::<f32>(tp.ptr(), 0), rd::<f32>(tp.ptr(), 4), rd::<f32>(tp.ptr(), 8)];
-        if !x(self.vertical_angle().read()).fcom(x(k(0x3FC7_F1E7))).test_any(0x41) {
+        if !x(self.vertical_angle().read()).fcom(x(data::ONE_POINT_5620698.get())).test_any(0x41) {
             self.vertical_angle().write(f32::from_bits(0x3FC7_F1E7));
         }
-        let clamp = if !x(self.vertical_angle().read()).fcom(x(k(0xBFC7_F1E7))).test_parity(5) {
+        let clamp = if !x(self.vertical_angle().read()).fcom(x(data::F32_BFC7F1E7.get())).test_parity(5) {
             self.vertical_angle().write(f32::from_bits(0xBFC7_F1E7));
             true
         } else if rd::<u16>(get_pad(1), 0x1C) != 0 {
-            look.write(f32_of(x(look.read()).fadd_m(k(0x3DCC_CCCD))));
+            look.write(f32_of(x(look.read()).fadd_m(rdata::ONE_TENTH.get())));
             true
         } else if rd::<u16>(get_pad(1), 0x20) != 0 {
-            look.write(f32_of(x(look.read()).fsub_m(k(0x3DCC_CCCD))));
+            look.write(f32_of(x(look.read()).fsub_m(rdata::ONE_TENTH.get())));
             true
         } else {
             look.write(0.0);
             false
         };
         if clamp {
-            if !x(look.read()).fcom(x(k(0x428C_0000))).test_any(0x41) {
+            if !x(look.read()).fcom(x(rdata::SEVENTY.get())).test_any(0x41) {
                 look.write(f32::from_bits(0x428C_0000));
-            } else if !x(look.read()).fcom(x(k(0xC28C_0000))).test_parity(5) {
+            } else if !x(look.read()).fcom(x(data::MINUS_SEVENTY.get())).test_parity(5) {
                 look.write(f32::from_bits(0xC28C_0000));
             }
         }
@@ -790,7 +793,7 @@ impl Cam {
         src.x().write(f32_of(px.fadd_m(src.x().read())));
         src.y().write(f32_of(py.fadd_m(src.y().read())));
         src.z().write(f32_of(x(pz).fadd_m(src.z().read())));
-        if !x(src.z().read()).fcom(x(k(0xC3E1_0000))).test_parity(5) {
+        if !x(src.z().read()).fcom(x(data::MINUS_FOUR_HUNDRED_FIFTY.get())).test_parity(5) {
             src.z().write(f32::from_bits(0xC3E1_0000));
         }
         let pad = get_pad(1);

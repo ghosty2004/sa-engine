@@ -1,12 +1,13 @@
 //! PORT-CAM: `CCam` methods (the per-mode camera, `this` = CCam 0x238 bytes). Ported from the 1.0 US
 //! bytes; gta-reversed `Cam.cpp` and `docs/re/specs/CAM/CCam.md` as reading aids.
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_core::hook;
 
-use crate::common::{Fpu, g, k, rd, wr, x};
+use crate::common::{Fpu, g, rd, wr, x};
 
 sa_core::globals! {
     list GLOBALS;
@@ -49,11 +50,11 @@ const G_CAMERA_MODE: usize = 0x8CC388;
 const G_B6FD18: usize = 0xB6FD18;
 
 /// pi (0x858CB8), 2 pi (0x858CBC), -pi (0x858CC0), 0.0 (0x858B50), 10.0 (0x85862C)
-const PI: u32 = 0x4049_0FDB;
-const TWO_PI: u32 = 0x40C9_0FDB;
-const NEG_PI: u32 = 0xC049_0FDB;
-const ZERO: u32 = 0x0000_0000;
-const TEN: u32 = 0x4120_0000;
+const PI: Global<f32> = sa_core::rdata::PI;
+const TWO_PI: Global<f32> = sa_core::rdata::TWO_PI;
+const NEG_PI: Global<f32> = sa_core::rdata::MINUS_PI;
+const ZERO: Global<f32> = sa_core::rdata::ZERO;
+const TEN: Global<f32> = sa_core::rdata::TEN;
 pub use sa_core::bindings::cross_product;
 pub use sa_core::bindings::vector_normalise;
 
@@ -75,12 +76,12 @@ impl Cam {
     pub fn wrap_angle(a: GPtr<f32>) {
         let mut f = Fpu::new();
         f.fld(a.read());
-        f.fcomp_m(k(PI));
+        f.fcomp_m(PI.get());
         if !f.jne(0x01) {
             f.fld(a.read());
             loop {
-                f.fsub_m(k(TWO_PI));
-                f.fcom_m(k(PI));
+                f.fsub_m(TWO_PI.get());
+                f.fcom_m(PI.get());
                 if f.jne(0x01) {
                     break;
                 }
@@ -88,14 +89,14 @@ impl Cam {
             a.write(f.fstp());
         }
         f.fld(a.read());
-        f.fcomp_m(k(NEG_PI));
+        f.fcomp_m(NEG_PI.get());
         if f.jp(0x05) {
             return;
         }
         f.fld(a.read());
         loop {
-            f.fadd_m(k(TWO_PI));
-            f.fcom_m(k(NEG_PI));
+            f.fadd_m(TWO_PI.get());
+            f.fcom_m(NEG_PI.get());
             if f.jp(0x05) {
                 break;
             }
@@ -108,19 +109,19 @@ impl Cam {
     pub fn clip_beta(self) {
         let mut f = Fpu::new();
         f.fld(self.horizontal_angle().read());
-        f.fcomp_m(k(PI));
+        f.fcomp_m(PI.get());
         f.fld(self.horizontal_angle().read());
         if !f.jne(0x41) {
-            f.fsub_m(k(TWO_PI));
+            f.fsub_m(TWO_PI.get());
             self.horizontal_angle().write(f.fstp());
             return;
         }
-        f.fcomp_m(k(NEG_PI));
+        f.fcomp_m(NEG_PI.get());
         if f.jp(0x05) {
             return;
         }
         f.fld(self.horizontal_angle().read());
-        f.fadd_m(k(TWO_PI));
+        f.fadd_m(TWO_PI.get());
         self.horizontal_angle().write(f.fstp());
     }
 
@@ -164,21 +165,21 @@ impl Cam {
         if is_angle == 1 {
             f.fstp_st(0);
             f.fld(d);
-            f.fcom_m(k(PI));
+            f.fcom_m(PI.get());
             if !f.jne(0x01) {
                 loop {
-                    f.fsub_m(k(TWO_PI));
-                    f.fcom_m(k(PI));
+                    f.fsub_m(TWO_PI.get());
+                    f.fcom_m(PI.get());
                     if f.jne(0x01) {
                         break;
                     }
                 }
             }
-            f.fcom_m(k(NEG_PI));
+            f.fcom_m(NEG_PI.get());
             if !f.jp(0x05) {
                 loop {
-                    f.fadd_m(k(TWO_PI));
-                    f.fcom_m(k(NEG_PI));
+                    f.fadd_m(TWO_PI.get());
+                    f.fcom_m(NEG_PI.get());
                     if f.jp(0x05) {
                         break;
                     }
@@ -188,7 +189,7 @@ impl Cam {
         f.fmul_m(top_speed);
         f.fld_st(0);
         f.fsub_m(speed.read());
-        f.fcom_m(k(ZERO));
+        f.fcom_m(ZERO.get());
         let up = !f.jne(0x41);
         f.fabs();
         f.fmul_m(TIME_STEP.get());
@@ -200,7 +201,7 @@ impl Cam {
         }
         speed.write(f.fstp());
         // ST0 = ts
-        f.fcom_m(k(ZERO));
+        f.fcom_m(ZERO.get());
         let mut stored = false;
         if !f.jp(0x05) {
             f.fcom_m(speed.read());
@@ -210,7 +211,7 @@ impl Cam {
             }
         }
         if !stored {
-            f.fcom_m(k(ZERO));
+            f.fcom_m(ZERO.get());
             if !f.jne(0x41) {
                 f.fcom_m(speed.read());
                 if !f.jp(0x05) {
@@ -222,12 +223,12 @@ impl Cam {
         if !stored {
             f.fstp_st(0);
         }
-        f.fld(k(TEN));
+        f.fld(TEN.get());
         f.fcomp_m(TIME_STEP.get());
         if f.jp(0x05) {
             f.fld(TIME_STEP.get());
         } else {
-            f.fld(k(TEN));
+            f.fld(TEN.get());
         }
         f.fmul_m(speed.read());
         f.fadd_m(value.read());
@@ -246,7 +247,7 @@ impl Cam {
         vector_normalise(front.ptr().cast::<[f32;3]>());
         let fx = x(front.x().read());
         let fy = x(self.front().y().read());
-        if !crate::common::jp(fx, x(k(ZERO)), 0x44) && !crate::common::jp(fy, x(k(ZERO)), 0x44) {
+        if !crate::common::jp(fx, x(ZERO.get()), 0x44) && !crate::common::jp(fy, x(ZERO.get()), 0x44) {
             front.x().write(f32::from_bits(0x38D1_B717));
             self.front().y().write(f32::from_bits(0x38D1_B717));
         }

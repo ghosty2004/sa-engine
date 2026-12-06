@@ -1,28 +1,30 @@
 //! PORT-CAM: `CCurves` (pure x87 math, cdecl, results in ST0). Ported from the 1.0 US bytes;
 //! gta-reversed `Curves.cpp` as a reading aid. Literal x87 sequences on [`Fpu`].
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use sa_core::rdata;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{Fpu, k, rd, wr};
+use crate::common::{Fpu, rd, wr};
 use sa_core::views::Vector;
 
 /// 0.0 (0x858B50), -1.0 (0x858C1C), 1/3 (0x8594EC), 0.7 (0x858CB0), 1/0.7 (0x8594E8), 1.0 (0x858624),
 /// 5.0 (0x858C80), 1e-5 (0x858C14), pi (0x858CB8), 2 pi (0x858CBC), 0.5 (0x858B8C), 1/(2 pi) (0x8594F0)
-const ZERO: u32 = 0x0000_0000;
-const NEG_ONE: u32 = 0xBF80_0000;
-const THIRD: u32 = 0x3EAA_AAAA;
-const P07: u32 = 0x3F33_3333;
-const INV_P07: u32 = 0x3FB6_DB6E;
-const ONE: u32 = 0x3F80_0000;
-const FIVE: u32 = 0x40A0_0000;
-const EPS: u32 = 0x3727_C5AC;
-const PI: u32 = 0x4049_0FDB;
-const TWO_PI: u32 = 0x40C9_0FDB;
-const HALF: u32 = 0x3F00_0000;
-const INV_TWO_PI: u32 = 0x3E22_F983;
+const ZERO: Global<f32> = sa_core::rdata::ZERO;
+const NEG_ONE: Global<f32> = sa_core::rdata::MINUS_ONE;
+const THIRD: Global<f32> = crate::data::ZERO_POINT_3333333;
+const P07: Global<f32> = sa_core::rdata::SEVEN_TENTHS;
+const INV_P07: Global<f32> = crate::data::TEN_SEVENTHS;
+const ONE: Global<f32> = sa_core::rdata::ONE;
+const FIVE: Global<f32> = sa_core::rdata::FIVE;
+const EPS: Global<f32> = crate::data::ONE_HUNDRED_THOUSANDTH;
+const PI: Global<f32> = sa_core::rdata::PI;
+const TWO_PI: Global<f32> = sa_core::rdata::TWO_PI;
+const HALF: Global<f32> = sa_core::rdata::HALF;
+const INV_TWO_PI: Global<f32> = crate::data::ONE_OVER_TWO_PI;
 
 /// This module's globals (none).
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -51,7 +53,7 @@ fn calc_corrected_dist_bits_abi(curr: u32, total: u32, var: u32, interp: GPtr<f3
 /// `fld -1.0; fdiv st, st(2); fmulp st(1), st`: `n * (-1 / st1)` with `n` in ST0, the cross product
 /// in ST1.
 fn scale_by_neg_inv_cross(f: &mut Fpu) {
-    f.fld(k(NEG_ONE));
+    f.fld(NEG_ONE.get());
     f.fdiv_st(2);
     f.fmulp(1);
 }
@@ -77,10 +79,10 @@ pub fn dist_for_line_to_cross_other_line(
     f.fld(ldy);
     f.fmul_m(odx);
     f.fsubp(1);
-    f.fcom_m(k(ZERO));
+    f.fcom_m(ZERO.get());
     if !f.jp(0x44) {
         f.fstp_st(0);
-        f.fld(k(NEG_ONE));
+        f.fld(NEG_ONE.get());
         return f.pop();
     }
     f.fld(lbx);
@@ -102,33 +104,33 @@ pub fn dist_for_line_to_cross_other_line(
 pub fn calc_corrected_dist(curr: f32, total: f32, var: f32, interp: GPtr<f32>) -> X87 {
     let mut f = Fpu::new();
     f.fld(total);
-    f.fcomp_m(k(EPS));
+    f.fcomp_m(EPS.get());
     if !f.jp(0x05) {
-        interp.write(k(HALF));
-        f.fld(k(ZERO));
+        interp.write(HALF.get());
+        f.fld(ZERO.get());
         return f.pop();
     }
     f.fld(curr);
     f.fdiv_m(total);
-    f.fld(k(PI));
+    f.fld(PI.get());
     f.fmul_st(1);
     let v = f.pop();
     f.push(v.fcos());
-    f.fmul_m(k(HALF));
-    f.fsubr_m(k(HALF));
+    f.fmul_m(HALF.get());
+    f.fsubr_m(HALF.get());
     interp.write(f.fstp());
-    f.fmul_m(k(TWO_PI));
+    f.fmul_m(TWO_PI.get());
     let v = f.pop();
     f.push(v.fsin());
     f.fld(total);
-    f.fmul_m(k(INV_TWO_PI));
+    f.fmul_m(INV_TWO_PI.get());
     f.fmulp(1);
     f.fmul_m(var);
     f.fld(var);
     f.fadd_st(0);
-    f.fsubr_m(k(ONE));
-    f.fadd_m(k(ONE));
-    f.fmul_m(k(HALF));
+    f.fsubr_m(ONE.get());
+    f.fadd_m(ONE.get());
+    f.fmul_m(HALF.get());
     f.fmul_m(curr);
     f.faddp(1);
     f.pop()
@@ -154,18 +156,18 @@ pub fn calc_speed_variation_in_bend(
     f.fmul_m(edy);
     f.faddp(1);
     let d = f.fst();
-    f.fcomp_m(k(ZERO));
+    f.fcomp_m(ZERO.get());
     if !f.jp(0x41) {
-        f.fld(k(THIRD));
+        f.fld(THIRD.get());
         return f.pop();
     }
     f.fld(d);
-    f.fcomp_m(k(P07));
+    f.fcomp_m(P07.get());
     if f.jne(0x41) {
         f.fld(d);
-        f.fmul_m(k(INV_P07));
-        f.fsubr_m(k(ONE));
-        f.fmul_m(k(THIRD));
+        f.fmul_m(INV_P07.get());
+        f.fsubr_m(ONE.get());
+        f.fmul_m(THIRD.get());
         return f.pop();
     }
     let r = dist_to_mathematical_line_2d(rd(end, 0), rd(end, 4), edx, edy, rd(start, 0), rd(start, 4));
@@ -176,7 +178,7 @@ pub fn calc_speed_variation_in_bend(
     f.fsub_m(rd(end, 4));
     hypot_st1_st0(&mut f);
     f.fdivp(1);
-    f.fmul_m(k(THIRD));
+    f.fmul_m(THIRD.get());
     f.pop()
 }
 
@@ -217,9 +219,9 @@ pub fn calc_speed_scale_factor(
     // ST0 = A (sdy*edx), ST1 = B (sdx*edy), ST2 = v
     f.fld_st(1);
     f.fsub_st(1);
-    f.fcom_m(k(ZERO));
+    f.fcom_m(ZERO.get());
     let d1 = if !f.jp(0x44) {
-        k(NEG_ONE)
+        NEG_ONE.get()
     } else {
         f.fld(rd(start, 0));
         f.fsub_m(rd(end, 0));
@@ -236,9 +238,9 @@ pub fn calc_speed_scale_factor(
     f.fxch(1);
     f.fchs();
     f.fsubp(1);
-    f.fcom_m(k(ZERO));
+    f.fcom_m(ZERO.get());
     let d2 = if !f.jp(0x44) {
-        k(NEG_ONE)
+        NEG_ONE.get()
     } else {
         f.fld(rd(end, 0));
         f.fsub_m(rd(start, 0));
@@ -254,7 +256,7 @@ pub fn calc_speed_scale_factor(
     // ST0 = v
     let pos = |f: &mut Fpu, d: f32| {
         f.fld(d);
-        f.fcomp_m(k(ZERO));
+        f.fcomp_m(ZERO.get());
         !f.jne(0x41)
     };
     if pos(&mut f, d1) && pos(&mut f, d2) {
@@ -263,11 +265,11 @@ pub fn calc_speed_scale_factor(
         f.fcomp_m(d2);
         let m = if f.jp(0x05) { d2 } else { d1 };
         f.fld(m);
-        f.fld(k(FIVE));
+        f.fld(FIVE.get());
         f.fcomp_st(1);
         if !f.jp(0x05) {
             f.fstp_st(0);
-            f.fld(k(FIVE));
+            f.fld(FIVE.get());
         }
         f.fld(d1);
         f.fsub_st(1);
@@ -285,12 +287,12 @@ pub fn calc_speed_scale_factor(
     f.fld(rd(start, 4));
     f.fsub_m(rd(end, 4));
     hypot_st1_st0(&mut f);
-    f.fld(k(ONE));
+    f.fld(ONE.get());
     f.fsub_st(2);
     f.fdivp(1);
     f.fstp_st(1);
-    f.fadd_m(k(ZERO));
-    f.fadd_m(k(ZERO));
+    f.fadd_m(ZERO.get());
+    f.fadd_m(ZERO.get());
     f.pop()
 }
 
@@ -319,14 +321,14 @@ pub fn calc_curve_point(
     // time clamp: `fcomp 0.0; test ah, 0x41; je` / `fcomp 1.0; test ah, 5; jnp`
     let mut time = time;
     f.fld(time);
-    f.fcomp_m(k(ZERO));
+    f.fcomp_m(ZERO.get());
     if f.jne(0x41) {
-        time = k(ZERO);
+        time = ZERO.get();
     } else {
         f.fld(time);
-        f.fcomp_m(k(ONE));
+        f.fcomp_m(ONE.get());
         if f.jp(0x5) {
-            time = k(ONE);
+            time = ONE.get();
         }
     }
     let sv = calc_speed_variation_in_bend_bits(
@@ -348,9 +350,9 @@ pub fn calc_curve_point(
     f.fld_st(1);
     f.fmul_m(v(sd, 1));
     f.fsubp(1);
-    f.fcom_m(k(ZERO));
+    f.fcom_m(ZERO.get());
     if !f.jp(0x44) {
-        s50 = k(NEG_ONE);
+        s50 = NEG_ONE.get();
     } else {
         f.fld(v(start, 0));
         f.fsub_m(v(end, 0));
@@ -375,12 +377,12 @@ pub fn calc_curve_point(
     f.fmul_m(v(ed, 1));
     f.fchs();
     f.fsubp(1);
-    f.fcom_m(k(ZERO));
+    f.fcom_m(ZERO.get());
     if !f.jp(0x44) {
         f.fstp_st(0);
         f.fstp_st(0);
         f.fstp_st(0);
-        f.fld(k(NEG_ONE));
+        f.fld(NEG_ONE.get());
     } else {
         f.fld(v(end, 0));
         f.fsub_m(v(start, 0));
@@ -389,7 +391,7 @@ pub fn calc_curve_point(
         f.fsub_m(v(start, 1));
         f.fmul_st(2);
         f.fsubp(3);
-        f.fld(k(NEG_ONE));
+        f.fld(NEG_ONE.get());
         f.fdiv_st(1);
         f.fmulp(3);
         f.fstp_st(0);
@@ -397,10 +399,10 @@ pub fn calc_curve_point(
     }
     let straight = {
         f.fld(s50);
-        f.fcomp_m(k(ZERO));
+        f.fcomp_m(ZERO.get());
         f.jne(0x41)
     } || {
-        f.fcom_m(k(ZERO));
+        f.fcom_m(ZERO.get());
         f.jne(0x41)
     };
     if straight {
@@ -418,7 +420,7 @@ pub fn calc_curve_point(
         f.fsqrt();
         f.fstp_st(1);
         s48 = f.fstp();
-        f.fld(k(ONE));
+        f.fld(ONE.get());
         f.fsub_m(s54);
         f.fdivr_m(s48);
         s50 = f.fstp();
@@ -467,7 +469,7 @@ pub fn calc_curve_point(
         f.fld(s34);
         f.fadd_m(v(end, 2));
         let s28 = f.fstp();
-        f.fld(k(ONE));
+        f.fld(ONE.get());
         f.fsub_m(s54);
         let w = f.fst();
         f.fmul_m(s14);
@@ -493,7 +495,7 @@ pub fn calc_curve_point(
         let rz = f.fstp();
         f.fstp_st(0);
         f.fstp_st(0);
-        f.fld(k(ZERO));
+        f.fld(ZERO.get());
         out.x().write(rx);
         out.y().write(ry);
         out.z().write(rz);
@@ -502,10 +504,10 @@ pub fn calc_curve_point(
         f.fld(s50);
         f.fcomp_st(1);
         s54 = if f.jp(0x5) { f.fst() } else { s50 };
-        f.fld(k(FIVE));
+        f.fld(FIVE.get());
         f.fcomp_m(s54);
         if !f.jp(0x5) {
-            s54 = k(FIVE);
+            s54 = FIVE.get();
         }
         f.fld(s50);
         f.fsub_m(s54);
@@ -625,7 +627,7 @@ pub fn calc_curve_point(
                 f.fadd_st(1);
                 f.fstp_st(2);
                 f.fstp_st(0);
-                f.fld(k(ONE));
+                f.fld(ONE.get());
                 f.fsub_st(2);
                 f.fld_st(0);
                 f.fld_st(0);
@@ -687,13 +689,13 @@ pub fn calc_curve_point(
         }
     }
     // 0x43CDFB: the speed; the stack holds bend2 (0.0 on the straight path)
-    f.fld(k(ONE));
+    f.fld(ONE.get());
     f.fsub_m(time);
     f.fld(s48);
     f.fadd_st(2);
     f.fadd_m(s50);
     f.fild(traversal_ms);
-    f.fmul_m(k(0x3A83_126F)); // 0x858CDC: 0.001
+    f.fmul_m(rdata::ONE_THOUSANDTH.get()); // 0x858CDC: 0.001
     f.fld(time);
     f.fmul_m(v(ed, 0));
     f.fld_st(3);

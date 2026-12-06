@@ -1,7 +1,10 @@
 //! `CCam::Process_Cam_TwoPlayer_InCarAndShooting` (0x519810): player 0's vehicle followed while the
 //! other player (the one not driving) aims a screen cursor and fires drive-by shots.
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use crate::data;
+use sa_core::rdata;
 use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_math::x87::X87;
@@ -20,37 +23,37 @@ const ASPECT_RATIO: usize = 0xC3EFA4;
 const HELI_RAISE: usize = 0x8CC53C;
 const RAISE_SCALE: usize = 0x8CC600;
 
-const K_HALF_PI: u32 = 0x3FC9_0FDB;
-const K_PI: u32 = 0x4049_0FDB;
-const K_2PI: u32 = 0x40C9_0FDB;
-const K_MINUS_PI: u32 = 0xC049_0FDB;
-const K_QUARTER_PI: u32 = 0x3F49_0FDB;
-const K_2_OVER_PI: u32 = 0x3F22_F983;
+const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
+const K_PI: Global<f32> = sa_core::rdata::PI;
+const K_2PI: Global<f32> = sa_core::rdata::TWO_PI;
+const K_MINUS_PI: Global<f32> = sa_core::rdata::MINUS_PI;
+const K_QUARTER_PI: Global<f32> = sa_core::rdata::QUARTER_PI;
+const K_2_OVER_PI: Global<f32> = crate::data::TWO_OVER_PI;
 const K_70: u32 = 0x428C_0000;
 const K_100: u32 = 0x42C8_0000;
-const K_0_0125: u32 = 0x3C4C_CCCD;
-const K_X_SENSITIVITY: u32 = 0x3D92_4925;
-const K_Y_SENSITIVITY: u32 = 0x3D2F_8AF9;
-const K_0_004: u32 = 0x3B83_126F;
-const K_120: u32 = 0x42F0_0000;
-const K_0_85: u32 = 0x3F59_999A;
+const K_0_0125: Global<f32> = sa_core::rdata::ONE_EIGHTIETH;
+const K_X_SENSITIVITY: Global<f32> = sa_core::rdata::ONE_FOURTEENTH;
+const K_Y_SENSITIVITY: Global<f32> = crate::data::F32_3D2F8AF9;
+const K_0_004: Global<f32> = crate::data::ONE_OVER_250;
+const K_120: Global<f32> = crate::data::ONE_HUNDRED_TWENTY;
+const K_0_85: Global<f32> = crate::data::SEVENTEEN_TWENTIETHS;
 const K_0_01: u32 = 0x3C23_D70A;
-const K_ONE: u32 = 0x3F80_0000;
+const K_ONE: Global<f32> = sa_core::rdata::ONE;
 const K_0_9: u32 = 0x3F66_6666;
 const K_MINUS_0_9: u32 = 0xBF66_6666;
 const K_HALF: u32 = 0x3F00_0000;
 const K_MINUS_0_4: u32 = 0xBECC_CCCD;
-const K_0_002: u32 = 0x3B03_126F;
+const K_0_002: Global<f32> = sa_core::rdata::ONE_OVER_500;
 const K_BASE_PITCH: u32 = 0xBEB2_B8C3;
-const K_TWO: u32 = 0x4000_0000;
-const K_SPEED_SQ_MIN: u32 = 0x38D1_B717;
+const K_TWO: Global<f32> = crate::data::TWO_862F64;
+const K_SPEED_SQ_MIN: Global<f32> = sa_core::rdata::ONE_OVER_10000;
 const K_5: u32 = 0x40A0_0000;
 const K_3: u32 = 0x4040_0000;
-const K_0_96: u32 = 0x3F75_C28F;
+const K_0_96: Global<f32> = crate::data::TWENTY_FOUR_TWENTY_FIFTHS;
 const K_PITCH_MIN: u32 = 0xBF86_0A92;
 const K_PITCH_MAX: u32 = 0x3F06_0A92;
 const K_HELI_PITCH_MAX: u32 = 0x3E32_B8C3;
-const K_HALF_DEG2RAD: u32 = 0x3C0E_FA35;
+const K_HALF_DEG2RAD: Global<f32> = crate::data::HALF_A_DEGREE;
 
 /// Frame offsets (from ESP after the four register pushes).
 const P: usize = 0x1C;
@@ -72,10 +75,10 @@ const TASK: usize = 0x90;
 fn pull_towards(this: GPtr<u8>, off: isize, goal: f32) {
     let ts = TIME_STEP.get();
     let mut f = Fpu::new();
-    f.fld(k(K_0_85));
+    f.fld(K_0_85.get());
     f.fld(ts);
     ci_pow(&mut f);
-    f.fsubr_m(k(K_ONE));
+    f.fsubr_m(K_ONE.get());
     f.fld(goal);
     f.fsub_m(rd::<f32>(this, off));
     f.fmulp(1);
@@ -163,7 +166,7 @@ impl Cam {
         } else {
             f.fld(rd::<f32>(veh, 0x10));
         }
-        f.fsub_m(k(K_HALF_PI));
+        f.fsub_m(K_HALF_PI.get());
         let heading = f.fstp();
         fr.s(HEADING, heading);
         let (pad, shooter) = if rd::<GPtr<u8>>(veh, 0x460) == p0 {
@@ -203,25 +206,25 @@ impl Cam {
             }
         }
         f.fld(fov());
-        f.fcomp_m(k(K_70));
+        f.fcomp_m(rdata::SEVENTY.get());
         if !f.jne(0x41) {
             f.fld(FOV_DECAY.get());
             f.fld(ts());
             ci_pow(&mut f);
             f.fld(fov());
-            f.fsub_m(k(K_70));
+            f.fsub_m(rdata::SEVENTY.get());
             f.fmul_st(1);
-            f.fadd_m(k(K_70));
+            f.fadd_m(rdata::SEVENTY.get());
             self.fov().write(f.fstp());
             f.pop();
         }
         f.fld(fov());
-        f.fcomp_m(k(K_100));
+        f.fcomp_m(rdata::HUNDRED.get());
         if !f.jne(0x41) {
             self.fov().write(f32::from_bits(K_100));
         } else {
             f.fld(fov());
-            f.fcomp_m(k(K_70));
+            f.fcomp_m(rdata::SEVENTY.get());
             if !f.jp(5) {
                 self.fov().write(f32::from_bits(K_70));
             }
@@ -235,13 +238,13 @@ impl Cam {
         f.fabs();
         fr.s(ABS_LR, f.fst());
         f.fld(fov());
-        f.fmul_m(k(K_0_0125));
+        f.fmul_m(K_0_0125.get());
         let sens = f.fst();
-        f.fmul_m(k(K_X_SENSITIVITY));
+        f.fmul_m(K_X_SENSITIVITY.get());
         f.fmul_st(1);
         f.fmul_m(ts());
-        f.fmul_m(k(K_0_004));
-        f.fmul_m(k(K_0_004));
+        f.fmul_m(K_0_004.get());
+        f.fmul_m(K_0_004.get());
         f.fmul_m(lr);
         f.fadd_m(self.x_targetting().read());
         self.x_targetting().write(f.fstp());
@@ -250,11 +253,11 @@ impl Cam {
         f.fabs();
         fr.s(ABS_UD, f.fst());
         f.fld(sens);
-        f.fmul_m(k(K_Y_SENSITIVITY));
+        f.fmul_m(K_Y_SENSITIVITY.get());
         f.fmul_st(1);
         f.fmul_m(ts());
-        f.fmul_m(k(K_0_004));
-        f.fmul_m(k(K_0_004));
+        f.fmul_m(K_0_004.get());
+        f.fmul_m(K_0_004.get());
         f.fmul_st(2);
         f.fadd_m(self.y_targetting().read());
         self.y_targetting().write(f.fstp());
@@ -279,10 +282,10 @@ impl Cam {
         fr.u(TARGET, target.addr() as u32);
         if !target.is_null() {
             f.fld(fr.f(ABS_LR));
-            f.fcomp_m(k(K_120));
+            f.fcomp_m(K_120.get());
             let lr_small = !f.jp(5);
             f.fld(fr.f(ABS_UD));
-            f.fcomp_m(k(K_120));
+            f.fcomp_m(K_120.get());
             if lr_small && !f.jp(5) {
                 pull_towards(self.ptr(), 0x108, fr.f(OUT_X));
                 pull_towards(self.ptr(), 0x10C, fr.f(OUT_Y));
@@ -292,27 +295,27 @@ impl Cam {
         // the cursor's excess beyond +-0.9
         fr.u(EXCESS, 0);
         f.fld(self.x_targetting().read());
-        f.fcomp_m(k(K_0_9));
+        f.fcomp_m(rdata::NINE_TENTHS.get());
         if !f.jne(0x41) {
             f.fld(self.x_targetting().read());
             self.x_targetting().write(f32::from_bits(K_0_9));
-            f.fsub_m(k(K_0_9));
+            f.fsub_m(rdata::NINE_TENTHS.get());
             fr.s(EXCESS, f.fstp());
         }
         f.fld(self.x_targetting().read());
-        f.fcomp_m(k(K_MINUS_0_9));
+        f.fcomp_m(rdata::MINUS_NINE_TENTHS.get());
         if !f.jp(5) {
             f.fld(self.x_targetting().read());
             self.x_targetting().write(f32::from_bits(K_MINUS_0_9));
-            f.fadd_m(k(K_0_9));
+            f.fadd_m(rdata::NINE_TENTHS.get());
             fr.s(EXCESS, f.fstp());
         }
         let tilt = |f: &mut Fpu, add: bool, clamped: u32| {
             f.fld(self.y_targetting().read());
             if add {
-                f.fadd_m(k(K_0_9));
+                f.fadd_m(rdata::NINE_TENTHS.get());
             } else {
-                f.fsub_m(k(K_0_9));
+                f.fsub_m(rdata::NINE_TENTHS.get());
             }
             f.fmul_m(ts());
             self.y_targetting().write(f32::from_bits(clamped));
@@ -321,26 +324,26 @@ impl Cam {
             self.vertical_angle().write(f.fstp());
         };
         f.fld(self.y_targetting().read());
-        f.fcomp_m(k(K_0_9));
+        f.fcomp_m(rdata::NINE_TENTHS.get());
         if !f.jne(0x41) {
             tilt(&mut f, false, K_0_9);
         }
         f.fld(self.y_targetting().read());
-        f.fcomp_m(k(K_MINUS_0_9));
+        f.fcomp_m(rdata::MINUS_NINE_TENTHS.get());
         if !f.jp(5) {
             tilt(&mut f, true, K_MINUS_0_9);
         }
 
         // re-centre with idle sticks and no target
         f.fld(fr.f(ABS_LR));
-        f.fcomp_m(k(K_ONE));
+        f.fcomp_m(K_ONE.get());
         let lr_idle = !f.jp(5);
         f.fld(fr.f(ABS_UD));
-        f.fcomp_m(k(K_ONE));
+        f.fcomp_m(K_ONE.get());
         if lr_idle && !f.jp(5) && target.is_null() {
             f.fld(self.x_targetting().read());
             f.fld(self.y_targetting().read());
-            f.fsub_m(k(K_MINUS_0_4));
+            f.fsub_m(data::MINUS_TWO_FIFTHS.get());
             f.fld_st(0);
             f.fmul_st(1);
             f.fld_st(2);
@@ -348,7 +351,7 @@ impl Cam {
             f.faddp(1);
             f.fsqrt();
             f.fld(ts());
-            f.fmul_m(k(K_0_002));
+            f.fmul_m(K_0_002.get());
             let s = f.fstp();
             fr.s(ABS_LR, s);
             f.fcom_m(s);
@@ -357,7 +360,7 @@ impl Cam {
                 self.x_targetting().write(0.0);
                 self.y_targetting().write(f32::from_bits(K_MINUS_0_4));
             } else {
-                f.fdivr_m(k(K_ONE));
+                f.fdivr_m(K_ONE.get());
                 f.fld(s);
                 f.fmul_st(1);
                 f.fmul_st(3);
@@ -427,10 +430,10 @@ impl Cam {
             f.pop();
         }
         f.fld(fr.f(LEN));
-        f.fmul_m(k(K_0_9));
+        f.fmul_m(rdata::NINE_TENTHS.get());
         let min_d = f.fstp();
         fr.s(ABS_UD, min_d);
-        f.fld(k(K_TWO));
+        f.fld(K_TWO.get());
         self.ca_min_distance().write(min_d);
         f.fadd_m(fr.f(LEN));
         let max_d = f.fstp();
@@ -452,7 +455,7 @@ impl Cam {
         self.distance_before_changes().write(f.fst());
         if !f.st(0).fcom(X87::from_f64_exact(0.002)).test_parity(5) {
             f.pop();
-            f.fld(k(K_0_002));
+            f.fld(K_0_002.get());
         }
         f.fld(fr.f(P + 4));
         f.fsub_m(src.y().read());
@@ -461,7 +464,7 @@ impl Cam {
         f.fchs();
         f.fxch(1);
         fpatan(&mut f);
-        f.fsub_m(k(K_HALF_PI));
+        f.fsub_m(K_HALF_PI.get());
         self.horizontal_angle().write(f.fstp());
         f.fcom_m(max_d);
         let scale = if !f.jne(0x41) {
@@ -491,7 +494,7 @@ impl Cam {
 
         // the pitch from the travel slope
         push_speed_sq(&mut f, veh);
-        f.fcomp_m(k(K_SPEED_SQ_MIN));
+        f.fcomp_m(K_SPEED_SQ_MIN.get());
         f.pop();
         f.pop();
         f.pop();
@@ -517,19 +520,19 @@ impl Cam {
             f.fsqrt();
             f.fsub_m(k(K_0_01));
             f.fmulp(1);
-            f.fld(k(K_ONE));
+            f.fld(K_ONE.get());
             f.fcomp_st(1);
             if !f.jp(5) {
                 f.pop();
-                f.fld(k(K_ONE));
+                f.fld(K_ONE.get());
             }
             f.fmulp(1);
             f.fadd_m(fr.f(BASE));
             fr.s(BASE, f.fstp());
-            f.fld(k(K_0_96));
+            f.fld(K_0_96.get());
             f.fld(ts());
             ci_pow(&mut f);
-            f.fld(k(K_ONE));
+            f.fld(K_ONE.get());
             f.fsub_st(1);
             f.fmul_m(fr.f(BASE));
             f.fxch(1);
@@ -623,7 +626,7 @@ impl Cam {
             let up = self.up();
             cross_product(fr.p(L), front.into(), up.into());
             f.fld(fov());
-            f.fmul_m(k(K_HALF_DEG2RAD));
+            f.fmul_m(K_HALF_DEG2RAD.get());
             let half = f.fst();
             fr.s(TARGET, half);
             let tan = |v: X87| v.fptan().map_or(X87::from_f64_exact(f64::NAN), |(t, _)| t);
@@ -657,21 +660,21 @@ impl Cam {
         fr.s(WEAPON_INFO, f.fstp());
         f.push(X87::from_f64_exact(placeable_get_heading(veh)));
         f.fsubr_m(fr.f(WEAPON_INFO));
-        f.fcom_m(k(K_PI));
+        f.fcom_m(K_PI.get());
         if !f.jne(0x41) {
-            f.fsub_m(k(K_2PI));
+            f.fsub_m(K_2PI.get());
         } else {
-            f.fcom_m(k(K_MINUS_PI));
+            f.fcom_m(K_MINUS_PI.get());
             if !f.jp(5) {
-                f.fadd_m(k(K_2PI));
+                f.fadd_m(K_2PI.get());
             }
         }
-        f.fadd_m(k(K_QUARTER_PI));
+        f.fadd_m(K_QUARTER_PI.get());
         f.fcom_m(0.0);
         if !f.jp(5) {
-            f.fadd_m(k(K_2PI));
+            f.fadd_m(K_2PI.get());
         }
-        f.fmul_m(k(K_2_OVER_PI));
+        f.fmul_m(K_2_OVER_PI.get());
         let quadrant = sa_math::fpu::ftol32(f.pop());
 
         let task = fr.p(TASK);

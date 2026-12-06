@@ -1,7 +1,9 @@
 //! `CCam::Process_Cam_TwoPlayer` (0x525E50): the shared two-player camera that keeps both players on
 //! foot (or both in their own vehicles) in view, or follows the one player in focus.
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use sa_core::rdata;
 use sa_core::hook;
 use sa_core::mem::GPtr;
 
@@ -27,19 +29,19 @@ const THE_TEXT: usize = 0xC1B340;
 /// "WRN2_2P" in `.rdata`.
 const KEY_WRN2_2P: usize = 0x859884;
 
-const K_0_15: u32 = 0x3E19_999A;
-const K_PI: u32 = 0x4049_0FDB;
-const K_2PI: u32 = 0x40C9_0FDB;
-const K_MINUS_PI: u32 = 0xC049_0FDB;
-const K_HALF_PI: u32 = 0x3FC9_0FDB;
-const K_0_2: u32 = 0x3E4C_CCCD;
+const K_0_15: Global<f32> = sa_core::rdata::THREE_TWENTIETHS;
+const K_PI: Global<f32> = sa_core::rdata::PI;
+const K_2PI: Global<f32> = sa_core::rdata::TWO_PI;
+const K_MINUS_PI: Global<f32> = sa_core::rdata::MINUS_PI;
+const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
+const K_0_2: Global<f32> = crate::data::ONE_FIFTH_862F58;
 const K_0_1: u32 = 0x3DCC_CCCD;
-const K_0_01: u32 = 0x3C23_D70A;
+const K_0_01: Global<f32> = sa_core::rdata::ONE_HUNDREDTH;
 const K_ONE: u32 = 0x3F80_0000;
-const K_128: u32 = 0x4300_0000;
-const K_MINUS_128: u32 = 0xC300_0000;
-const K_0_0125: u32 = 0x3C4C_CCCD;
-const K_1_OVER_14: u32 = 0x3D92_4925;
+const K_128: Global<f32> = sa_core::rdata::ONE_HUNDRED_TWENTY_EIGHT;
+const K_MINUS_128: Global<f32> = sa_core::rdata::MINUS_ONE_HUNDRED_TWENTY_EIGHT;
+const K_0_0125: Global<f32> = sa_core::rdata::ONE_EIGHTIETH;
+const K_1_OVER_14: Global<f32> = sa_core::rdata::ONE_FOURTEENTH;
 const ALPHA_SHARED: u32 = 0xBF06_0A92;
 const FOV_SHARED: u32 = 0x428C_0000;
 
@@ -111,23 +113,23 @@ fn stop_turning_into_the_wall(this: GPtr<u8>, t: f32) {
 fn nudge_candidate(this: GPtr<u8>, cand: &mut f32, t: &mut f32, src: &mut [u32; 3], front: &mut [u32; 3]) {
     let mut f = Fpu::new();
     f.fld(*t);
-    f.fcomp_m(k(K_0_01));
+    f.fcomp_m(K_0_01.get());
     if !f.jne(0x41) {
         f.fld(*cand);
-        f.fadd_m(k(K_0_15));
+        f.fadd_m(K_0_15.get());
         *cand = f.fstp();
     } else {
         f.fld(*t);
-        f.fcomp_m(k(K_0_01));
+        f.fcomp_m(K_0_01.get());
         if !f.jp(5) {
             f.fld(*cand);
-            f.fsub_m(k(K_0_15));
+            f.fsub_m(K_0_15.get());
             *cand = f.fstp();
         }
     }
     f.fld(*t);
     f.fabs();
-    f.fcomp_m(k(K_0_01));
+    f.fcomp_m(K_0_01.get());
     if f.jne(0x41) {
         return;
     }
@@ -140,19 +142,19 @@ fn nudge_candidate(this: GPtr<u8>, cand: &mut f32, t: &mut f32, src: &mut [u32; 
 /// `v` wrapped into `(ref - pi, ref + pi]` by one 2 pi step, on the x87 stack.
 fn wrap_around(f: &mut Fpu, reference: f32) {
     f.fld(reference);
-    f.fadd_m(k(K_PI));
+    f.fadd_m(K_PI.get());
     f.fld_st(1);
     f.fcompp();
     if !f.jne(0x41) {
-        f.fsub_m(k(K_2PI));
+        f.fsub_m(K_2PI.get());
         return;
     }
     f.fld(reference);
-    f.fsub_m(k(K_PI));
+    f.fsub_m(K_PI.get());
     f.fld_st(1);
     f.fcompp();
     if !f.jp(5) {
-        f.fadd_m(k(K_2PI));
+        f.fadd_m(K_2PI.get());
     }
 }
 
@@ -219,7 +221,7 @@ impl Cam {
         while i < 21 {
             let step = (i + 1) / 2;
             f.fild(step);
-            f.fmul_m(k(K_0_15));
+            f.fmul_m(K_0_15.get());
             if i & 1 != 0 {
                 f.fadd_m(beta());
             } else {
@@ -245,24 +247,24 @@ impl Cam {
 
         f.fld(cand);
         f.fld(beta());
-        f.fadd_m(k(K_PI));
+        f.fadd_m(K_PI.get());
         f.fcomp_m(cand);
         if !f.jp(5) {
             f.pop();
             f.fld(cand);
-            f.fsub_m(k(K_2PI));
+            f.fsub_m(K_2PI.get());
         } else {
             f.fld(beta());
-            f.fsub_m(k(K_PI));
+            f.fsub_m(K_PI.get());
             f.fcomp_m(cand);
             if !f.jne(0x41) {
                 f.pop();
                 f.fld(cand);
-                f.fadd_m(k(K_2PI));
+                f.fadd_m(K_2PI.get());
             }
         }
         f.fsub_m(beta());
-        f.fmul_m(k(K_0_2));
+        f.fmul_m(K_0_2.get());
         let mut slot = 0f32;
         clamp_by(&mut f, k(K_0_1), &mut slot);
         f.fadd_m(beta());
@@ -287,11 +289,11 @@ impl Cam {
             f.fld(v[1]);
             f.fmul_m(v[1]);
             f.faddp(1);
-            f.fcom_m(k(K_0_01));
+            f.fcom_m(K_0_01.get());
             if f.jne(0x41) {
                 f.pop();
                 f.fld(cand);
-                f.fsub_m(k(K_0_15));
+                f.fsub_m(K_0_15.get());
                 cand = f.fstp();
             } else {
                 f.fld(DRIFT_RATE.get());
@@ -304,28 +306,28 @@ impl Cam {
                 f.fchs();
                 f.fld(v[1]);
                 fpatan(&mut f);
-                f.fsub_m(k(K_HALF_PI));
+                f.fsub_m(K_HALF_PI.get());
                 let mut h = f.fst();
                 f.fsub_m(new_beta);
-                f.fcom_m(k(K_PI));
+                f.fcom_m(K_PI.get());
                 if !f.jne(0x41) {
                     f.pop();
                     f.fld(h);
-                    f.fsub_m(k(K_2PI));
+                    f.fsub_m(K_2PI.get());
                     h = f.fstp();
                 } else {
-                    f.fcomp_m(k(K_MINUS_PI));
+                    f.fcomp_m(K_MINUS_PI.get());
                     if !f.jp(5) {
                         f.fld(h);
-                        f.fadd_m(k(K_2PI));
+                        f.fadd_m(K_2PI.get());
                         h = f.fstp();
                     }
                 }
                 f.fsqrt();
                 f.fmul_m(rate);
-                f.fcomp_m(k(K_ONE));
+                f.fcomp_m(rdata::ONE.get());
                 if !f.jne(0x41) {
-                    f.fld(k(K_ONE));
+                    f.fld(rdata::ONE.get());
                 } else {
                     let vp = GPtr::<f32>::from_raw(v.as_mut_ptr()).cast::<u32>();
                     f.push(sa_math::fpu::st0(vector_magnitude(vp)));
@@ -358,12 +360,12 @@ impl Cam {
         f.fld(t);
         f.fadd_m(new_beta);
         wrap_around(&mut f, beta());
-        f.fld(k(K_ONE));
+        f.fld(rdata::ONE.get());
         f.fcomp_m(ts());
         if f.jne(0x41) {
             f.fld(ts());
         } else {
-            f.fld(k(K_ONE));
+            f.fld(rdata::ONE.get());
         }
         f.fxch(1);
         f.fsub_m(beta());
@@ -385,22 +387,22 @@ impl Cam {
             let a1 = i32::from(aim_weapon_left_right(get_pad(1), p1));
             f.fild(a1);
             f.fsubr_m(a0);
-            f.fcom_m(k(K_128));
+            f.fcom_m(K_128.get());
             if !f.jne(0x41) {
                 f.pop();
-                f.fld(k(K_128));
+                f.fld(K_128.get());
             } else {
-                f.fcom_m(k(K_MINUS_128));
+                f.fcom_m(K_MINUS_128.get());
                 if !f.jp(5) {
                     f.pop();
-                    f.fld(k(K_MINUS_128));
+                    f.fld(K_MINUS_128.get());
                 }
             }
             f.fld_st(0);
             f.fabs();
             f.fld(self.fov().read());
-            f.fmul_m(k(K_0_0125));
-            f.fmul_m(k(K_1_OVER_14));
+            f.fmul_m(K_0_0125.get());
+            f.fmul_m(K_1_OVER_14.get());
             f.fmulp(1);
             f.fmul_m(CAR_STICK_SCALE.get());
             f.fmul_m(CAR_STICK_SCALE.get());
@@ -415,7 +417,7 @@ impl Cam {
         }
         clamp_by(&mut f, lim, &mut slot);
 
-        f.fld(k(K_ONE));
+        f.fld(rdata::ONE.get());
         f.fsub_m(p);
         f.fmulp(1);
         f.fld(p);

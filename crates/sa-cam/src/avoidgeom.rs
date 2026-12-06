@@ -14,7 +14,7 @@ use sa_core::hook;
 use crate::camcol::{set_near_clip_raw, vector_sub};
 use crate::cammodes::test_sphere_against_world;
 use crate::camproc::{cross_product, find_player_ped, get_atan_of_xy_bits, vector_normalise};
-use crate::common::{Fpu, g, k, rd, wr};
+use crate::common::{Fpu, g, rd, wr};
 use crate::followped::{ci_pow, copy3, d, fcos, fsin, push_st0};
 use crate::views::{Cam, Camera};
 use sa_core::views::Matrix;
@@ -39,7 +39,7 @@ const NEAR_MARGIN: usize = 0x8CC38C;
 const SMOOTH: usize = 0x8CC81C;
 const SPHERE_SCALE: usize = 0x8CC820;
 
-const K_0: u32 = 0; // [0x858B50]
+const K_0: Global<f32> = sa_core::rdata::ZERO;
 const K_0_5: Global<f32> = sa_core::rdata::HALF;
 const K_0_9: Global<f32> = sa_core::rdata::NINE_TENTHS;
 const K_DEG2RAD: Global<f32> = sa_core::rdata::PI_OVER_180;
@@ -120,10 +120,10 @@ impl Camera {
         f.faddp(1);
         f.fsqrt();
         wr::<f32>(b, 0x18, f.fstp());
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         let use_xy = f.jp(0x44) || {
             f.fld(rd(b, 0x34));
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             f.jp(0x44)
         };
         let beta = if use_xy {
@@ -134,10 +134,10 @@ impl Camera {
         push_st0(f, beta);
         wr::<f32>(b, 0x10, f.fstp());
         f.fld(rd(b, 0x18));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         let use_hz = f.jp(0x44) || {
             f.fld(rd(b, 0x38));
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             f.jp(0x44)
         };
         if use_hz {
@@ -385,7 +385,7 @@ fn sphere_push(this: Camera, b: GPtr<u8>, out: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(b, 0x28));
     f.fmul_st(2);
     f.faddp(1);
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     f.fstp_st(1);
     f.fstp_st(0);
     if !f.jp(0x5) {
@@ -451,11 +451,11 @@ fn sphere_push(this: Camera, b: GPtr<u8>, out: GPtr<u8>, f: &mut Fpu) {
         f.faddp(1);
     };
     dot_fwd(f, placeable_get_matrix(te.ptr()));
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     let timer = this.avoid_the_geometry_probs_timer().ptr();
     if !f.jp(0x5) {
         f.fld(rd(timer, 0));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if !f.jp(0x5) {
             wr::<u32>(timer, 0, 0);
         }
@@ -467,7 +467,7 @@ fn sphere_push(this: Camera, b: GPtr<u8>, out: GPtr<u8>, f: &mut Fpu) {
         f.fcomp_m(K_0_5.get());
         if !f.jne(0x41) {
             f.fld(rd(timer, 0));
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             if !f.jne(0x41) {
                 wr::<u32>(timer, 0, 0);
             }
@@ -489,7 +489,7 @@ fn sphere_push(this: Camera, b: GPtr<u8>, out: GPtr<u8>, f: &mut Fpu) {
     let s = vector_sub(b.byte_add(0x54), pos, out);
     let c = cross_product(b.byte_add(0x48), s, b.byte_add(0x24));
     f.fld(rd(c, 8));
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     this.avoid_the_geometry_probs_dirn().write(if !f.jne(0x41) { u16::MAX } else { 1 });
 }
 

@@ -12,7 +12,7 @@ use sa_core::{hook, orig};
 use crate::camcol::set_near_clip_raw;
 use crate::cammodes::ped_get_bone_position;
 use crate::camproc::{find_player_ped, get_atan_of_xy_bits, get_pad};
-use crate::common::{Fpu, g, k, rd, wr};
+use crate::common::{Fpu, g, rd, wr};
 use crate::followped::{copy3, d, entity_pos, fcos, fsin, push_st0};
 use crate::views::Cam;
 use sa_core::views::{Entity, EntityFlags, Vector};
@@ -48,7 +48,7 @@ const XHAIR_B: usize = 0xC8A84E;
 const XHAIR_SIZE: usize = 0xC8A85C;
 
 const K_1: Global<f32> = sa_core::rdata::ONE;
-const K_0: u32 = 0; // [0x858B50]
+const K_0: Global<f32> = sa_core::rdata::ZERO;
 const K_M1: Global<f32> = sa_core::rdata::MINUS_ONE;
 const K_0_1: Global<f32> = sa_core::rdata::ONE_TENTH;
 const K_4: Global<f32> = sa_core::rdata::FOUR;
@@ -130,11 +130,11 @@ impl Cam {
         let _ = get_pad(0);
         wr::<u32>(b, 0x1C, g::<u32>(MOUSE_X).read());
         f.fld(rd(b, 0x1C));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         wr::<u32>(b, 0x20, g::<u32>(MOUSE_Y).read());
         let mouse = f.jp(0x44) || {
             f.fld(rd(b, 0x20));
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             f.jp(0x44)
         };
         if mouse {
@@ -165,13 +165,13 @@ impl Cam {
             wr::<f32>(b, 0x10, f.fstp());
             f.fld(K_1.get());
             f.fld(rd(b, 0x18));
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             if !f.jp(0x5) {
                 f.fstp_st(0);
                 f.fld(K_M1.get());
             }
             f.fld(rd(b, 0x10));
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             if !f.jp(0x5) {
                 wr::<u32>(b, 0x1C, K_M1.get().to_bits());
             }

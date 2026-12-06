@@ -14,7 +14,7 @@ use crate::avoidgeom::process_line_of_sight;
 use crate::camcol::{set_near_clip_raw, vector_magnitude};
 use crate::cammodes::test_sphere_against_world;
 use crate::camproc::{find_player_vehicle, get_pad, vector_normalise};
-use crate::common::{Fpu, g, k, rd, wr};
+use crate::common::{Fpu, g, rd, wr};
 use crate::followped::{ci_pow, copy3, d, fcos, fpatan, fsin, pad_clear_mouse_history, push_st0};
 use crate::pedonpc::{matrix_set_rotate_z_only, pad_540e80, pad_540f80};
 use crate::rocket::{matrix_update_rw_matrix, simple_transform_update_rw_matrix};
@@ -50,7 +50,7 @@ const NEAR_MARGIN: usize = 0x8CC38C;
 
 const K_1: Global<f32> = sa_core::rdata::ONE;
 const K_0_1: Global<f32> = sa_core::rdata::ONE_TENTH;
-const K_0: u32 = 0; // [0x858B50]
+const K_0: Global<f32> = sa_core::rdata::ZERO;
 const K_0_5: Global<f32> = sa_core::rdata::HALF;
 const K_4: Global<f32> = sa_core::rdata::FOUR;
 const K_0_9: Global<f32> = sa_core::rdata::NINE_TENTHS;
@@ -167,11 +167,11 @@ impl Cam {
             let _ = get_pad(0);
             wr::<u32>(b, 0x1C, g::<u32>(MOUSE_X).read());
             f.fld(rd(b, 0x1C));
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             wr::<u32>(b, 0x20, g::<u32>(MOUSE_Y).read());
             let moved = f.jp(0x44) || {
                 f.fld(rd(b, 0x20));
-                f.fcomp_m(k(K_0));
+                f.fcomp_m(K_0.get());
                 f.jp(0x44)
             };
             if moved && rd::<i16>(get_pad(0), 0x10E) == 0 {
@@ -248,7 +248,7 @@ impl Cam {
                             f.fld(d(AUTO_PITCH));
                             f.fsub_m(rd(alpha, 0));
                         } else {
-                            f.fld(k(K_0));
+                            f.fld(K_0.get());
                         }
                     }
                 }
@@ -276,7 +276,7 @@ impl Cam {
         // 0x50FCDE: distance
         f.fld(d(BASE_DIST));
         f.fld(rd(alpha, 0));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if !f.jne(0x41) {
             f.fld(d(ALPHA_DIST));
             f.fmul_m(rd(alpha, 0));

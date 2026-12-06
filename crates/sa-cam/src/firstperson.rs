@@ -12,7 +12,7 @@ use sa_core::hook;
 use crate::camcol::{allocate_matrix, simple_transform_update_matrix, vector_sub};
 use crate::cammodes::{get_water_level, multiply_3x3, ped_get_bone_position};
 use crate::camproc::{cross_product, get_pad, vec_add, vec_mul_s, vector_normalise};
-use crate::common::{Fpu, ftol32, g, k, rd, the_camera, wr};
+use crate::common::{Fpu, ftol32, g, rd, the_camera, wr};
 use crate::followped::{copy3, d, entity_pos, vector_add_assign};
 use crate::views::Cam;
 use sa_core::view::View;
@@ -40,7 +40,7 @@ const WATER_B: usize = 0xB7C510;
 const UW_COLOUR_CAP: usize = 0x8CC7A8;
 const UW_ALPHA: usize = 0x8CC7A4;
 
-const K_0: u32 = 0; // [0x858B50]
+const K_0: Global<f32> = sa_core::rdata::ZERO;
 const K_0_5: Global<f32> = sa_core::rdata::HALF;
 const K_0_03: Global<f32> = sa_core::rdata::THREE_HUNDREDTHS;
 const K_0_3: Global<f32> = sa_core::rdata::THREE_TENTHS;
@@ -117,7 +117,7 @@ impl Cam {
             rd::<i32>(veh.ptr(), 0x590) == 9
                 && (rd::<u8>(veh.ptr(), 0x614) & 0x80 != 0 || {
                     f.fld(d(WHEEL_TIMER.addr() as usize));
-                    f.fcomp_m(k(K_0));
+                    f.fcomp_m(K_0.get());
                     !f.jne(0x41)
                 })
                 && {
@@ -222,7 +222,7 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
             GROUND_FAULT_PROTECTION.set(0x3F00_0000);
         }
     } else {
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if !f.jp(0x5) {
             f.fld(d(UPSIDE_RISE));
             f.fsub_m(K_0_03.get());

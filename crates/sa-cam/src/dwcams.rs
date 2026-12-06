@@ -5,7 +5,10 @@
 //! protection fragment that does part of the prologue (`sub esp, N`, a register load) and jumps back;
 //! the ports inline them.
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use crate::data;
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::timer::{FRAME_COUNTER, TIME_MS};
 use sa_core::{hook, orig};
@@ -99,7 +102,7 @@ fn orient(this: GPtr<u8>, src: GPtr<u8>, roll: f32) {
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(vp(&mut r)));
     let o = cross_product(vp(&mut t), vp(&mut r), front);
     copy3(up, o);
-    let zero = x(k(K_ZERO));
+    let zero = x(rdata::ZERO.get());
     if !jp(x(rd::<f32>(front, 0)), zero, 0x44) && !jp(x(rd::<f32>(front, 4)), zero, 0x44) {
         wr::<u32>(front, 0, K_FRONT_EPS);
         wr::<u32>(front, 4, K_FRONT_EPS);
@@ -306,7 +309,7 @@ impl Cam {
                     break 'next;
                 }
                 ensure_matrix(e);
-                if jne(x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28)), x(k(K_0_9)), 0x41) {
+                if jne(x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28)), x(rdata::NINE_TENTHS.get()), 0x41) {
                     break 'next;
                 }
                 if is_lamp_post(i32::from(rd::<i16>(e, 0x22))) == 0 {
@@ -322,7 +325,7 @@ impl Cam {
                 let dy = x(p.y().read()).fsub_m(rd::<f32>(tp, 4));
                 let dv = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
                 let dist = f32_of(dv);
-                if jne(dv, x(k(K_5)), 0x41) {
+                if jne(dv, x(rdata::FIVE.get()), 0x41) {
                     break 'next;
                 }
                 if jp(x(LAMP_POST_BEST_DIST.get()).fsub_m(dist).fabs(), x(closest), 0x05) {
@@ -363,7 +366,7 @@ impl Cam {
 /// 5.0 and 1.0.
 const K_HALF: u32 = 0x3F00_0000;
 const K_M1: u32 = 0xBF80_0000;
-const K_360: u32 = 0x43B4_0000;
+const K_360: Global<f32> = crate::data::THREE_HUNDRED_SIXTY;
 const K_DEG2RAD: u32 = 0x3C8E_FA35;
 const K_FOV70: u32 = 0x428C_0000;
 const K_NEAR5: u32 = 0x40A0_0000;
@@ -529,7 +532,7 @@ impl Cam {
         f.fld(rd::<f32>(cm, 0x10));
         f.fsub_m(rd::<f32>(cm, 4));
         IGNORE_ENTITY.set(ent);
-        f.fmul_m(k(K_HALF));
+        f.fmul_m(rdata::HALF.get());
         f.fadd_st(0);
         UNKNOWN_8CCDE8.set(f.fstp());
         let len = || UNKNOWN_8CCDE8.get();
@@ -653,7 +656,7 @@ impl Cam {
             }
             g::<u32>(SIDE).write(K_ONE);
             if sa_core::orig::at_site(0x51C8BB, sa_core::crt::rand) < 0x3FFF {
-                g::<f32>(SIDE).write(f32_of(x(g::<f32>(SIDE).read()).fmul_m(k(K_M1))));
+                g::<f32>(SIDE).write(f32_of(x(g::<f32>(SIDE).read()).fmul_m(rdata::MINUS_ONE.get())));
             }
             if sa_core::orig::at_site(0x51C8D9, sa_core::crt::rand) < 0x3FFF {
                 UNKNOWN_8CCDB4.set(K_M1);
@@ -767,8 +770,8 @@ impl Cam {
         f.fdivp(1);
         f.fild(UNKNOWN_8CCDA0.get());
         f.fmulp(1);
-        f.fmul_m(k(K_360));
-        f.fmul_m(k(K_DEG2RAD));
+        f.fmul_m(K_360.get());
+        f.fmul_m(rdata::PI_OVER_180.get());
         fsin(&mut f);
         f.fstp_st(1);
         f.fld(m(b, 0x48));
@@ -826,7 +829,7 @@ impl Cam {
 fn random_sign(site: u32, addr: usize) {
     g::<u32>(addr).write(K_ONE);
     if sa_core::orig::at_site(site, sa_core::crt::rand) < 0x3FFF {
-        g::<f32>(addr).write(f32_of(x(g::<f32>(addr).read()).fmul_m(k(K_M1))));
+        g::<f32>(addr).write(f32_of(x(g::<f32>(addr).read()).fmul_m(rdata::MINUS_ONE.get())));
     }
 }
 
@@ -842,8 +845,8 @@ fn sway(f: &mut Fpu, now: u32, n_addr: usize) {
     f.fdivp(1);
     f.fild(g::<i32>(n_addr).read());
     f.fmulp(1);
-    f.fmul_m(k(K_360));
-    f.fmul_m(k(K_DEG2RAD));
+    f.fmul_m(K_360.get());
+    f.fmul_m(rdata::PI_OVER_180.get());
     fsin(f);
     f.fstp_st(1);
 }
@@ -1063,10 +1066,10 @@ impl Cam {
 /// The ease curve on the stack top: clamp to [0, 1] (`fcom 0.0; test ah,5; jp` / `fcom 1.0; test
 /// ah,0x41; jne`), then `(sin((270 - v * 180) * pi/180) + 1) * 0.5`.
 fn ease(f: &mut Fpu) {
-    f.fcom_m(k(K_ZERO));
+    f.fcom_m(rdata::ZERO.get());
     if !f.jp(0x05) {
         f.fstp_st(0);
-        f.fld(k(K_ZERO));
+        f.fld(rdata::ZERO.get());
     } else {
         f.fcom_m(k(K_ONE));
         if !f.jne(0x41) {
@@ -1074,9 +1077,9 @@ fn ease(f: &mut Fpu) {
             f.fld(k(K_ONE));
         }
     }
-    f.fmul_m(k(0x4334_0000));
-    f.fsubr_m(k(0x4387_0000));
-    f.fmul_m(k(K_DEG2RAD));
+    f.fmul_m(data::ONE_HUNDRED_EIGHTY.get());
+    f.fsubr_m(data::TWO_HUNDRED_SEVENTY.get());
+    f.fmul_m(rdata::PI_OVER_180.get());
     fsin(f);
     f.fadd_m(k(K_ONE));
     f.fmul_m(k(K_HALF));
@@ -1704,7 +1707,7 @@ orig! {
 /// The heli-chase settings block `S` (0x9C bytes, `0xB6FEC0 - k * 0x9C` with `k` always 0).
 const HELI_CHASE_SETTINGS: usize = 0xB6FEC0;
 /// `1/32767` (0x858C7C), `2^-15` (0x858B14).
-const K_RAND_UNIT: u32 = 0x3800_0100;
+const K_RAND_UNIT: Global<f32> = sa_core::rdata::ONE_OVER_32767;
 const K_RAND_15: u32 = 0x3800_0000;
 
 /// `FUN_0050e090` (0x50E090, thiscall on the heli-chase settings block): five random scales, one
@@ -1723,7 +1726,7 @@ pub fn heli_chase_settings_randomise(this: GPtr<u8>) {
         let r = sa_core::crt::rand_at(site);
         let mut f = Fpu::new();
         f.fild(r);
-        f.fmul_m(k(K_RAND_UNIT));
+        f.fmul_m(K_RAND_UNIT.get());
         f.fmul_m(k(mul));
         f.fadd_m(k(add));
         f.fmul_m(m(this, off));
@@ -2238,7 +2241,7 @@ fn birdy_lamp_ok(e: GPtr<u8>) -> bool {
         return false;
     }
     ensure_matrix(e);
-    if jne(x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28)), x(k(K_0_9)), 0x41) {
+    if jne(x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28)), x(rdata::NINE_TENTHS.get()), 0x41) {
         return false;
     }
     is_lamp_post(i32::from(rd::<i16>(e, 0x22))) != 0
@@ -2268,7 +2271,7 @@ fn birdy_lamp_top(e: GPtr<u8>, b: GPtr<u8>, t: isize, tmp: isize, h_off: isize, 
     let r = sa_core::crt::rand_at(site);
     wr::<i32>(b, r_off, r);
     f.fild(r);
-    f.fmul_m(k(K_RAND_UNIT));
+    f.fmul_m(K_RAND_UNIT.get());
     f.fld(m(b, h_off));
     f.fsub_m(k(K_ONE));
     f.fmul_st(1);
@@ -2551,13 +2554,13 @@ impl Cam {
         f.fadd_m(m(b, 0x2C));
         if !failed {
             f.fld(m(b, 0x3C));
-            f.fmul_m(k(0x4334_0000));
-            f.fsubr_m(k(0x4387_0000));
-            f.fmul_m(k(K_DEG2RAD));
+            f.fmul_m(data::ONE_HUNDRED_EIGHTY.get());
+            f.fsubr_m(data::TWO_HUNDRED_SEVENTY.get());
+            f.fmul_m(rdata::PI_OVER_180.get());
             fsin(&mut f);
             f.fld(k(K_ONE));
             f.fadd_st(1);
-            f.fmul_m(k(K_HALF));
+            f.fmul_m(rdata::HALF.get());
             f.fld(m(b, 0x24));
             f.fsub_m(m(b, 0x10));
             f.fmul_st(1);
@@ -2572,7 +2575,7 @@ impl Cam {
             stu(b, 0x78, mu(b, 0x34));
             f.fstp_st(0);
             f.fadd_m(k(K_ONE));
-            f.fmul_m(k(K_HALF));
+            f.fmul_m(rdata::HALF.get());
             f.fxch(1);
             f.fsub_m(m(b, 0x18));
             f.fmulp(1);

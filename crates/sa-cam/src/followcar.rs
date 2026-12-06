@@ -10,7 +10,10 @@
 //! come back from the original through an f64 (a 64-bit ST0 result is rounded to 53 bits first; the
 //! documented approximation of the earlier CAM passes).
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use crate::data;
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_core::{hook, orig};
@@ -91,25 +94,25 @@ const HARRIER_NOZZLE_SWITCH_LIMIT: usize = 0x8D33C8;
 /// -1.0 (0x858C1C), 0.04 (0x863244), 0.05 (0x858C28), 0.0125 (0x85A5C4), 1/14 (0x859B50), 3/70
 /// (0x8631AC), 120 (0x858BB0), -2.0 (0x858B18), 50 (0x858B40).
 const K_ONE: u32 = 0x3F80_0000;
-const K_ZERO: u32 = 0;
+const K_ZERO: Global<f32> = sa_core::rdata::ZERO;
 const K_HALF: u32 = 0x3F00_0000;
-const K_PI: u32 = 0x4049_0FDB;
-const K_2PI: u32 = 0x40C9_0FDB;
-const K_MPI: u32 = 0xC049_0FDB;
+const K_PI: Global<f32> = sa_core::rdata::PI;
+const K_2PI: Global<f32> = sa_core::rdata::TWO_PI;
+const K_MPI: Global<f32> = sa_core::rdata::MINUS_PI;
 const K_HPI: u32 = 0x3FC9_0FDB;
 const K_70: u32 = 0x428C_0000;
 const K_100: u32 = 0x42C8_0000;
-const K_0_65: u32 = 0x3F26_6666;
+const K_0_65: Global<f32> = sa_core::rdata::THIRTEEN_TWENTIETHS;
 const K_0_02: u32 = 0x3CA3_D70A;
 const K_M1: u32 = 0xBF80_0000;
-const K_0_04: u32 = 0x3D23_D70B;
+const K_0_04: Global<f32> = crate::data::ZERO_POINT_040000003;
 const K_0_05: u32 = 0x3D4C_CCCD;
-const K_0_0125: u32 = 0x3C4C_CCCD;
-const K_LR_SCALE: u32 = 0x3D92_4925;
-const K_UD_SCALE: u32 = 0x3D2F_8AF9;
-const K_120: u32 = 0x42F0_0000;
-const K_M2: u32 = 0xC000_0000;
-const K_50: u32 = 0x4248_0000;
+const K_0_0125: Global<f32> = sa_core::rdata::ONE_EIGHTIETH;
+const K_LR_SCALE: Global<f32> = sa_core::rdata::ONE_FOURTEENTH;
+const K_UD_SCALE: Global<f32> = crate::data::F32_3D2F8AF9;
+const K_120: Global<f32> = crate::data::ONE_HUNDRED_TWENTY;
+const K_M2: Global<f32> = sa_core::rdata::MINUS_TWO;
+const K_50: Global<f32> = sa_core::rdata::FIFTY;
 
 /// `_CIpow` (st1 ^ st0) and `_CIasin` (ST0 -> ST0)
 const CI_POW: usize = 0x822130;
@@ -199,7 +202,7 @@ impl Cam {
         if rd::<u8>(v.ptr(), 0x36) & 7 != 2 {
             return;
         }
-        let zero = x(k(K_ZERO));
+        let zero = x(K_ZERO.get());
         let one = x(k(K_ONE));
         let alpha = || self.vertical_angle().read();
         let beta = || self.horizontal_angle().read();
@@ -358,7 +361,7 @@ impl Cam {
         lh = f32_of(x(TWEAK_ANGLE.get()).fadd_m(lh));
         let mut lim = x(c(vt, 4));
         if g::<i32>(CAR_ZOOM).read() == 1 && (vt == 0 || vt == 1) {
-            lim = lim.fmul_m(k(K_0_65));
+            lim = lim.fmul_m(K_0_65.get());
         }
         let lmin = if jne(x(lz), lim, 0x41) { f32_of(lim) } else { lz };
 
@@ -385,14 +388,14 @@ impl Cam {
                     self.fov().write(f32_of(f));
                 }
             }
-            if !jne(x(fov()), x(k(K_70)), 0x41) {
+            if !jne(x(fov()), x(rdata::SEVENTY.get()), 0x41) {
                 let pw = pow(FOV_DECAY.get(), ts());
-                let r = x(fov()).fsub_m(k(K_70));
-                self.fov().write(f32_of(pw.fmul(r).fadd_m(k(K_70))));
+                let r = x(fov()).fsub_m(rdata::SEVENTY.get());
+                self.fov().write(f32_of(pw.fmul(r).fadd_m(rdata::SEVENTY.get())));
             }
-            if !jne(x(fov()), x(k(K_100)), 0x41) {
+            if !jne(x(fov()), x(rdata::HUNDRED.get()), 0x41) {
                 self.fov().write(f32::from_bits(K_100));
-            } else if !jp(x(fov()), x(k(K_70)), 0x05) {
+            } else if !jp(x(fov()), x(rdata::SEVENTY.get()), 0x05) {
                 self.fov().write(f32::from_bits(K_70));
             }
         }
@@ -414,10 +417,10 @@ impl Cam {
                 } else {
                     x(m.forward().x().read()).fchs().fpatan(x(m.forward().y().read()))
                 };
-                let b = h.fsub_m(k(K_HPI));
+                let b = h.fsub_m(rdata::HALF_PI.get());
                 self.horizontal_angle().write(f32_of(b));
                 if CAM_DIRECTLY_IN_FRONT.get() != 0 {
-                    self.horizontal_angle().write(f32_of(b.fadd_m(k(K_PI))));
+                    self.horizontal_angle().write(f32_of(b.fadd_m(K_PI.get())));
                 }
             }
             let ca = x(alpha()).fcos();
@@ -456,9 +459,9 @@ impl Cam {
         let mut ang = x(front.x().read())
             .fchs()
             .fpatan(x(self.front().y().read()))
-            .fsub_m(k(K_HPI));
-        if !jp(ang, x(k(K_MPI)), 0x05) {
-            ang = ang.fadd_m(k(K_2PI));
+            .fsub_m(rdata::HALF_PI.get());
+        if !jp(ang, x(K_MPI.get()), 0x05) {
+            ang = ang.fadd_m(K_2PI.get());
         }
         let (mvx, mvy) = (x(rd::<f32>(v.ptr(), 0x44)), x(rd::<f32>(v.ptr(), 0x48)));
         let sp = mvx.fmul(mvx).fadd(mvy.fmul(mvy)).fsqrt();
@@ -466,14 +469,14 @@ impl Cam {
             x(rd::<f32>(v.ptr(), 0x44))
                 .fchs()
                 .fpatan(x(rd::<f32>(v.ptr(), 0x48)))
-                .fsub_m(k(K_HPI))
+                .fsub_m(rdata::HALF_PI.get())
         } else {
             ang
         };
-        if !jne(bm, ang.fadd_m(k(K_PI)), 0x41) {
-            bm = bm.fsub_m(k(K_2PI));
-        } else if !jp(bm, ang.fsub_m(k(K_PI)), 0x05) {
-            bm = bm.fadd_m(k(K_2PI));
+        if !jne(bm, ang.fadd_m(K_PI.get()), 0x41) {
+            bm = bm.fsub_m(K_2PI.get());
+        } else if !jp(bm, ang.fsub_m(K_PI.get()), 0x05) {
+            bm = bm.fadd_m(K_2PI.get());
         }
         let rate = x(ts()).fmul_m(c(vt, 10));
         let lclamp = f32_of(x(ts()).fmul_m(c(vt, 11)));
@@ -502,17 +505,17 @@ impl Cam {
             }
         }
         let mut nb = ang.fadd(dd);
-        if !jne(nb, x(beta()).fadd_m(k(K_PI)), 0x41) {
-            nb = nb.fsub_m(k(K_2PI));
-        } else if !jp(nb, x(beta()).fsub_m(k(K_PI)), 0x05) {
-            nb = nb.fadd_m(k(K_2PI));
+        if !jne(nb, x(beta()).fadd_m(K_PI.get()), 0x41) {
+            nb = nb.fsub_m(K_2PI.get());
+        } else if !jp(nb, x(beta()).fsub_m(K_PI.get()), 0x05) {
+            nb = nb.fadd_m(K_2PI.get());
         }
         let dt = if !jne(one, x(ts()), 0x41) { one } else { x(ts()) };
         let lbeta_spd = f32_of(nb.fsub_m(beta()).fdiv(dt));
         let fz = self.front().z().read();
         let in_range = |fz: f32| if jp(one, x(fz), 0x05) { fz } else { k(K_ONE) };
-        let clamped = if jp(one, x(fz), 0x05) && !jne(x(k(K_M1)), x(fz), 0x41) {
-            k(K_M1)
+        let clamped = if jp(one, x(fz), 0x05) && !jne(x(rdata::MINUS_ONE.get()), x(fz), 0x41) {
+            rdata::MINUS_ONE.get()
         } else {
             in_range(fz)
         };
@@ -530,7 +533,7 @@ impl Cam {
         let mvz = x(rd::<f32>(v.ptr(), 0x4C));
         let (mvx, mvy) = (x(rd::<f32>(v.ptr(), 0x44)), x(rd::<f32>(v.ptr(), 0x48)));
         let sq = mvx.fmul(mvx).fadd(mvy.fmul(mvy)).fadd(mvz.fmul(mvz));
-        if !jp(sq, x(k(K_0_04)), 0x05) {
+        if !jp(sq, x(K_0_04.get()), 0x05) {
             let skip = (rd::<i32>(v.ptr(), 0x590) == 9 && rd::<u8>(v.ptr(), 0x804) < 4) || {
                 let st = rd::<i32>(v.ptr(), 0x594);
                 st == 3 || (st == 4 && rd::<u8>(v.ptr(), 0x960) == 0)
@@ -574,18 +577,18 @@ impl Cam {
         } else {
             xi(ud)
         };
-        let fv = x(fov()).fmul_m(k(K_0_0125));
+        let fv = x(fov()).fmul_m(K_0_0125.get());
         lh2 = f32_of(
             x(lh2)
                 .fabs()
-                .fmul(fv.fmul_m(k(K_LR_SCALE)))
+                .fmul(fv.fmul_m(K_LR_SCALE.get()))
                 .fmul_m(lh2)
                 .fmul_m(CAR_STICK_SCALE.get())
                 .fmul_m(CAR_STICK_SCALE.get()),
         );
         let mut lv = f32_of(
             udx.fabs()
-                .fmul(fv.fmul_m(k(K_UD_SCALE)))
+                .fmul(fv.fmul_m(K_UD_SCALE.get()))
                 .fmul(udx)
                 .fmul_m(CAR_STICK_SCALE.get())
                 .fmul_m(CAR_STICK_SCALE.get()),
@@ -609,13 +612,13 @@ impl Cam {
         }
         if vt == 0 {
             let s = i32::from(get_steering_up_down(pad));
-            if !jne(xi(s).fabs(), x(k(K_120)), 0x41) {
+            if !jne(xi(s).fabs(), x(K_120.get()), 0x41) {
                 let drv = rd::<GPtr<u8>>(v.ptr(), 0x460);
                 if !drv.is_null() && !get_active_task(task_manager(drv)).is_null() {
                     let task = get_active_task(task_manager(rd::<GPtr<u8>>(v.ptr(), 0x460)));
                     if v_get_task_type(task) != 0x2C0 {
                         let s2 = xi(i32::from(get_steering_up_down(pad)));
-                        let f = x(fov()).fmul_m(k(K_0_0125)).fmul_m(k(K_UD_SCALE));
+                        let f = x(fov()).fmul_m(K_0_0125.get()).fmul_m(K_UD_SCALE.get());
                         lv = f32_of(
                             s2.fabs()
                                 .fmul(f)
@@ -637,7 +640,7 @@ impl Cam {
         let mut mouse_used = false;
         if USE_MOUSE_3RD_PERSON.get() != 0 && rd::<u16>(pad, 0x10E) == 0 {
             let my2 = f32_of(x(d(MOUSE_MOVED_Y)).fdouble());
-            let mx2 = f32_of(x(d(MOUSE_MOVED_X)).fmul_m(k(K_M2)));
+            let mx2 = f32_of(x(d(MOUSE_MOVED_X)).fmul_m(K_M2.get()));
             let st = rd::<i32>(v.ptr(), 0x594);
             let en = if st == 4 || st == 3 {
                 g::<u8>(ENABLE_MOUSE_FLYING).read()
@@ -646,14 +649,14 @@ impl Cam {
             };
             let moved = jp(x(mx2), zero, 0x44) || jp(x(my2), zero, 0x44);
             if moved && (rd::<u16>(pad, 0x2C) != 0 || en == 0) {
-                let gg = x(fov()).fmul_m(k(K_0_0125));
+                let gg = x(fov()).fmul_m(K_0_0125.get());
                 lv = f32_of(x(my2).fmul(gg).fmul_m(d(MOUSE_ACCEL_HORZNTL)));
                 let h = x(mx2).fmul(gg).fmul_m(d(MOUSE_ACCEL_HORZNTL));
                 self.beta_speed().write(0.0);
                 self.alpha_speed().write(0.0);
                 lh2 = f32_of(h);
                 lasin = alpha();
-                FOLLOW_CAR_MOUSE_TIMER.set(f32_of(x(ONE_8CCECC.get()).fmul_m(k(K_50))));
+                FOLLOW_CAR_MOUSE_TIMER.set(f32_of(x(ONE_8CCECC.get()).fmul_m(K_50.get())));
                 mouse_used = true;
             } else if !jne(x(FOLLOW_CAR_MOUSE_TIMER.get()), zero, 0x41) {
                 let al = alpha();
@@ -733,7 +736,7 @@ impl Cam {
         self.horizontal_angle().write(f32_of(inc.fadd_m(beta())));
         if JUST_CAME_OUT_OF_GARAGE.get() != 0 {
             let a = X87::from_f64_exact(get_atan_of_xy(front.x().read(), front.y().read()));
-            self.horizontal_angle().write(f32_of(a.fadd_m(k(K_PI))));
+            self.horizontal_angle().write(f32_of(a.fadd_m(K_PI.get())));
         }
         self.clip_beta();
 
@@ -863,7 +866,7 @@ impl Cam {
 /// atan2(Lrel, Rr * 1.2)`, plus the roll term for automobiles with more than one wheel on the ground
 /// and `|turnSpeed . fwd| < 0.05`. The matrix pointer is used without a null check from 0x525263 on.
 fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
-    let zero = x(k(K_ZERO));
+    let zero = x(K_ZERO.get());
     let beta = || rd::<f32>(this, 0xBC);
     let front = this.byte_add(0x190);
     let mut zup: [f32; 3] = [0.0, 0.0, 1.0];
@@ -890,7 +893,7 @@ fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
     };
     let lrel = f32_of(x(t[2]).fsub_m(rd::<f32>(p, 8)).fadd(h));
     let s = X87::from_f64_exact(get_heading(v))
-        .fsub_m(k(K_HPI))
+        .fsub_m(rdata::HALF_PI.get())
         .fsubr_m(beta())
         .fsin()
         .fabs();
@@ -898,7 +901,7 @@ fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
     let bc = x(rd::<f32>(cm, 0xC)).fpatan(x(rd::<f32>(cm, 4)).fchs());
     let rr_ = if !jne(a, bc, 0x41) {
         let num = f32_of(x(ONE_POINT_TWO_8CCED8.get()).fadd_m(rd::<f32>(cm, 0xC)));
-        let arg = f32_of(x(k(K_HPI)).fsub(a));
+        let arg = f32_of(x(rdata::HALF_PI.get()).fsub(a));
         X87::from_f64_exact(max_f(f32::from_bits(0), f32::from_bits(arg.to_bits())).to_f64()).fcos().fdivr_m(num)
     } else {
         let num = x(ONE_AND_A_HALF.get()).fsub_m(rd::<f32>(cm, 4));
@@ -908,7 +911,7 @@ fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
     let fy = m.forward().y().read();
     let fx = m.forward().x().read();
     let c1 = X87::from_f64_exact(get_heading(v))
-        .fsub_m(k(K_HPI))
+        .fsub_m(rdata::HALF_PI.get())
         .fsubr_m(beta())
         .fcos();
     let pitch = x(m.forward().z().read()).fpatan(x(fx).fmul_m(fx).fadd(x(fy).fmul_m(fy)).fsqrt());
@@ -924,9 +927,9 @@ fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
     let ry = m.right().y().read();
     let rx = m.right().x().read();
     let c2 = X87::from_f64_exact(get_heading(v))
-        .fsub_m(k(K_HPI))
+        .fsub_m(rdata::HALF_PI.get())
         .fsubr_m(beta())
-        .fadd_m(k(K_HPI))
+        .fadd_m(rdata::HALF_PI.get())
         .fcos();
     let roll = x(m.right().z().read()).fpatan(x(rx).fmul_m(rx).fadd(x(ry).fmul_m(ry)).fsqrt());
     *lup = f32_of(c2.fmul(roll).fadd_m(*lup));
@@ -945,18 +948,18 @@ const TRANSITION_STATE: usize = 0xB6F080;
 /// The inlined angle wrap of `RotCamIfInFrontCar`: while `d > pi` subtract 2 pi (only entered when
 /// `d > pi`), then while `d < -pi` add 2 pi, on the x87 stack (`test ah,0x41` / `test ah,5`).
 fn wrap_pi(mut d: X87) -> X87 {
-    if !jne(d, x(k(K_PI)), 0x41) {
+    if !jne(d, x(K_PI.get()), 0x41) {
         loop {
-            d = d.fsub_m(k(K_2PI));
-            if jne(d, x(k(K_PI)), 0x41) {
+            d = d.fsub_m(K_2PI.get());
+            if jne(d, x(K_PI.get()), 0x41) {
                 break;
             }
         }
     }
-    if !jp(d, x(k(K_MPI)), 0x05) {
+    if !jp(d, x(K_MPI.get()), 0x05) {
         loop {
-            d = d.fadd_m(k(K_2PI));
-            if jp(d, x(k(K_MPI)), 0x05) {
+            d = d.fadd_m(K_2PI.get());
+            if jp(d, x(K_MPI.get()), 0x05) {
                 break;
             }
         }
@@ -998,18 +1001,18 @@ impl Cam {
             .fmul_m(rd::<f32>(v.ptr(), 0x4C))
             .fadd(x(m.forward().y().read()).fmul_m(rd::<f32>(v.ptr(), 0x48)))
             .fadd(x(m.forward().x().read()).fmul_m(rd::<f32>(v.ptr(), 0x44)));
-        let forward = !jne(dot, x(k(0x3DCC_CCCD)), 0x41);
+        let forward = !jne(dot, x(rdata::ONE_TENTH.get()), 0x41);
         let (sx, sy) = (rd::<f32>(v.ptr(), 0x44), rd::<f32>(v.ptr(), 0x48));
         let mut ori = f32::from_bits(orientation);
-        if !jne(x(sx).fmul_m(sx).fadd(x(sy).fmul_m(sy)), x(k(0x3B6B_EDFA)), 0x41) {
-            ori = f32_of(x(sx).fchs().fpatan(x(sy)).fsub_m(k(K_HPI)));
+        if !jne(x(sx).fmul_m(sx).fadd(x(sy).fmul_m(sy)), x(data::ZERO_POINT_0036.get()), 0x41) {
+            ori = f32_of(x(sx).fchs().fpatan(x(sy)).fsub_m(rdata::HALF_PI.get()));
         }
         let dx = x(self.source().x().read()).fsub_m(rd::<f32>(target, 0));
         let dy = x(self.source().y().read()).fsub_m(rd::<f32>(target, 4));
         let dist = f32_of(dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt());
         let beta = || self.horizontal_angle().read();
         let d = wrap_pi(x(ori).fsub_m(beta()));
-        if !jne(d.fabs(), x(k(0x3EB2_B8C0)), 0x41) && forward && g::<u8>(TRANSITION_STATE).read() == 0 {
+        if !jne(d.fabs(), x(data::ZERO_POINT_34906578.get()), 0x41) && forward && g::<u8>(TRANSITION_STATE).read() == 0 {
             self.fixing_beta().write(true);
         }
         let looking = get_look_behind_for_car(get_pad(0)) != 0
@@ -1031,12 +1034,12 @@ impl Cam {
             (behind == 1 || in_front == 1 || CAMERA_37.get() == 1) && is_active(self.ptr());
         if fixing != 0 || requested {
             let bp = self.horizontal_angle().ptr().cast::<f32>();
-            Cam::well_buffer_me(ori, bp, self.beta_speed().ptr().cast::<f32>(), k(0x3DCC_CCCD), k(0x3B44_9BA6), 1);
+            Cam::well_buffer_me(ori, bp, self.beta_speed().ptr().cast::<f32>(), rdata::ONE_TENTH.get(), k(0x3B44_9BA6), 1);
             if CAM_DIRECTLY_BEHIND.get() == 1 && is_active(self.ptr()) {
                 self.horizontal_angle().write(ori);
             }
             if CAM_DIRECTLY_IN_FRONT.get() == 1 && is_active(self.ptr()) {
-                self.horizontal_angle().write(f32_of(x(ori).fadd_m(k(K_PI))));
+                self.horizontal_angle().write(f32_of(x(ori).fadd_m(K_PI.get())));
             }
             if CAMERA_37.get() != 0 && is_active(self.ptr()) {
                 self.horizontal_angle().write(self.transition_beta().read());
@@ -1046,7 +1049,7 @@ impl Cam {
             self.source().x().write(f32_of(x(rd::<f32>(target, 0)).fsub(a)));
             self.source().y().write(f32_of(x(rd::<f32>(target, 4)).fsub(b)));
             let d2 = wrap_pi(x(ori).fsub_m(beta()));
-            if !jp(d2.fabs(), x(k(0x3D0E_FA35)), 0x05) {
+            if !jp(d2.fabs(), x(data::TWO_DEGREES.get()), 0x05) {
                 self.fixing_beta().write(false);
             }
         }
@@ -1177,7 +1180,7 @@ impl Cam {
             };
             ensure_matrix(e.ptr());
             copy3(source.ptr(), rd::<GPtr<u8>>(e.ptr(), 0x14).byte_add(0x10));
-            source.z().write(f32_of(x(source.z().read()).fadd_m(k(0x3E4C_CCCD))));
+            source.z().write(f32_of(x(source.z().read()).fadd_m(rdata::ONE_FIFTH.get())));
             let ax = x(dist).fmul_m(source.x().read());
             let ay = x(dist).fmul_m(source.y().read());
             let l48 = f32_of(x(dist).fmul_m(source.z().read()));
@@ -1196,17 +1199,17 @@ impl Cam {
         }
         if first {
             self.looking_behind().write(true);
-            rw_camera_set_near_clip_plane(g::<GPtr<u8>>(SCENE_CAMERA).read(), k(0x3D4C_CCCD));
+            rw_camera_set_near_clip_plane(g::<GPtr<u8>>(SCENE_CAMERA).read(), rdata::ONE_TWENTIETH.get());
             let e = tgt();
             ensure_matrix(e.ptr());
             copy3(front.ptr(), rd::<GPtr<u8>>(e.ptr(), 0x14).byte_add(0x10));
             vector_normalise(front.ptr().cast::<[f32;3]>());
             let e = tgt();
             if rd::<i32>(e.ptr(), 0x590) == 5 {
-                source.z().write(f32_of(x(source.z().read()).fsub_m(k(K_HALF))));
+                source.z().write(f32_of(x(source.z().read()).fsub_m(rdata::HALF.get())));
             }
             if get_vehicle_appearance(e.ptr()) as i32 == 2 {
-                add_scaled(source.ptr(), front, k(0x4013_3333));
+                add_scaled(source.ptr(), front, rdata::TWO_AND_THREE_TENTHS.get());
                 negate3(front.ptr());
                 self.get_vectors_ready_for_rw();
             } else if get_vehicle_appearance((tgt()).ptr()) as i32 == 3 {
@@ -1214,15 +1217,15 @@ impl Cam {
                 ensure_matrix(e.ptr());
                 let up = rd::<GPtr<u8>>(e.ptr(), 0x14).byte_add(0x20);
                 let e = tgt();
-                let r = [0isize, 4, 8].map(|o| f32_of(x(rd::<f32>(up, o)).fmul_m(k(K_M1))));
+                let r = [0isize, 4, 8].map(|o| f32_of(x(rd::<f32>(up, o)).fmul_m(rdata::MINUS_ONE.get())));
                 for (i, f) in r.into_iter().enumerate() {
                     wr::<f32>(front.ptr(), 4 * i as isize, f);
                 }
                 ensure_matrix(e.ptr());
                 copy3(self.up().ptr(), rd::<GPtr<u8>>(e.ptr(), 0x14).byte_add(0x10));
-                add_scaled(source.ptr(), front, k(0x3E80_0000));
+                add_scaled(source.ptr(), front, rdata::QUARTER.get());
             } else {
-                add_scaled(source.ptr(), front, k(0x3E80_0000));
+                add_scaled(source.ptr(), front, rdata::QUARTER.get());
                 negate3(front.ptr());
             }
         }
@@ -1235,11 +1238,11 @@ impl Cam {
                 .fmul_m(source.z().read())
                 .fadd(x(rd::<f32>(e.ptr(), 0x57C)).fmul_m(source.y().read()))
                 .fadd(x(rd::<f32>(e.ptr(), 0x578)).fmul_m(source.x().read()));
-            source.z().write(f32_of(dd.fsubr_m(source.z().read()).fadd_m(k(0x3E99_999A))));
+            source.z().write(f32_of(dd.fsubr_m(source.z().read()).fadd_m(rdata::THREE_TENTHS.get())));
             vector_normalise(source.ptr().cast::<[f32;3]>());
             let mut zz = x(TWO.get()).fadd_m(PED_ZOOM_SMOOTHED.get());
-            if !jne(x(k(0x3F19_999A)), zz, 0x41) {
-                zz = x(k(0x3F19_999A));
+            if !jne(x(rdata::THREE_FIFTHS.get()), zz, 0x41) {
+                zz = x(rdata::THREE_FIFTHS.get());
             }
             let zx = zz.fmul_m(source.x().read());
             let l38 = f32_of(zz.fmul_m(source.y().read()));
@@ -1290,8 +1293,8 @@ impl Cam {
             the_camera().improve_near_clip(GPtr::NULL, tgt().into(), source.into(), vp(&mut p));
             if g::<i32>(PED_ZOOM).read() == 1 {
                 let cam = g::<GPtr<u8>>(SCENE_CAMERA).read();
-                if !jne(x(rd::<f32>(cam, 0x80)), x(k(K_0_05)), 0x41) {
-                    rw_camera_set_near_clip_plane(cam, k(0x3D4C_CCCD));
+                if !jne(x(rd::<f32>(cam, 0x80)), x(rdata::ONE_TWENTIETH.get()), 0x41) {
+                    rw_camera_set_near_clip_plane(cam, rdata::ONE_TWENTIETH.get());
                 }
             }
         }

@@ -4,7 +4,6 @@
 sa_core::globals! {
     list GLOBALS;
     pub static TWO_THIRDS @ 0x862D68: f32 = 0.6666667;
-    pub static ZERO_POINT_02617994 @ 0x8631A8: f32 = 0.02617994;
     pub static FOUR_AND_A_HALF @ 0x863214: f32 = 4.5;
     pub static NINETY_SIX @ 0x863218: f32 = 96.0;
     pub static ONE_OVER_125 @ 0x863984: f32 = 0.008;

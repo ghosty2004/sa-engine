@@ -3,6 +3,7 @@
 //! aids. Where they differ, the bytes win (see the notes on each function).
 
 use sa_core::abi::HookReg;
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::timer::TIME_MS;
 use sa_core::hook;
@@ -251,7 +252,7 @@ impl Camera {
 fn wrap_test_on_zero() -> f32 {
     let pi = x(k(0x4049_0FDB)); // [0x858CB8]
     let two_pi = k(0x40C9_0FDB); // [0x858CBC]
-    let mut z = x(k(0)); // [0x858B50]
+    let mut z = x(rdata::ZERO.get()); // [0x858B50]
     if !jne(z, pi, 0x41) {
         loop {
             z = z.fsub_m(two_pi);
@@ -423,7 +424,7 @@ impl Camera {
         let res = cross_product(out_p, r_p, front.ptr());
         copy_vec(up.ptr(), res);
 
-        let zero = x(k(0)); // [0x858B50]
+        let zero = x(rdata::ZERO.get()); // [0x858B50]
         if !x(front.x().read()).fcom(zero).test_parity(0x44)
             && !x(front.y().read()).fcom(zero).test_parity(0x44)
         {

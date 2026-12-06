@@ -3,6 +3,8 @@
 //! as reading aids. `CCamera` fields are reached through `this` (thiscall, `this` = `TheCamera`).
 
 use sa_core::abi::HookReg;
+use crate::data;
+use sa_core::rdata;
 use sa_core::game::FADE_RGBV;
 use sa_core::mem::GPtr;
 use sa_core::platform::SCENE_CAMERA;
@@ -186,10 +188,10 @@ use sa_core::view::View;
 /// Ducking goal height: moving (`|v|^2 > 1e-6` [0x8630EC]) `0x8CCB98 - 0.5`, else (NaN included)
 /// `0x8CCB94 - 1.0`.
 fn duck_goal(ped: GPtr<u8>) -> X87 {
-    if jne(move_speed_sq(ped), x(k(0x358637BE)), 0x41) {
-        x(DUCK_OFFSET_STILL.get()).fsub_m(k(0x3F800000)) // 1.0 [0x858624]
+    if jne(move_speed_sq(ped), x(data::ZERO_POINT_0000010000001.get()), 0x41) {
+        x(DUCK_OFFSET_STILL.get()).fsub_m(rdata::ONE.get()) // 1.0 [0x858624]
     } else {
-        x(DUCK_OFFSET_MOVING.get()).fsub_m(k(0x3F000000)) // 0.5 [0x858B8C]
+        x(DUCK_OFFSET_MOVING.get()).fsub_m(rdata::HALF.get()) // 0.5 [0x858B8C]
     }
 }
 
@@ -209,7 +211,7 @@ impl Camera {
             .fsqrt()
             .fdiv_m(NEAR_CLIP_DIST_DIVISOR.get())
             .fmul_m(NEAR_CLIP_DIST_FACTOR.get());
-        let c = x(k(0x3E99999A)).fsub(a); // 0.3 [0x858C24]
+        let c = x(rdata::THREE_TENTHS.get()).fsub(a); // 0.3 [0x858C24]
         let n = q.fmul(c).fadd(a);
         let mut clip = n.to_f32();
         if !jp(n, a, 0x05) {
@@ -285,12 +287,12 @@ impl Camera {
 /// The ease weight `(sin((270 - r*180) * 0.0174533) + 1) * 0.5`, kept on the x87 stack.
 fn ease_weight(ratio: f32) -> X87 {
     x(ratio)
-        .fmul_m(k(0x43340000)) // 180.0 [0x85A994]
-        .fsubr_m(k(0x43870000)) // 270.0 [0x859070]
-        .fmul_m(k(0x3C8EFA35)) // 0.0174533 [0x8595EC]
+        .fmul_m(data::ONE_HUNDRED_EIGHTY.get()) // 180.0 [0x85A994]
+        .fsubr_m(data::TWO_HUNDRED_SEVENTY.get()) // 270.0 [0x859070]
+        .fmul_m(rdata::PI_OVER_180.get()) // 0.0174533 [0x8595EC]
         .fsin()
-        .fadd_m(k(0x3F800000)) // 1.0 [0x858624]
-        .fmul_m(k(0x3F000000)) // 0.5 [0x858B8C]
+        .fadd_m(rdata::ONE.get()) // 1.0 [0x858624]
+        .fmul_m(rdata::HALF.get()) // 0.5 [0x858B8C]
 }
 
 /// Shared body of `ProcessVectorTrackLinear(float)` / `ProcessVectorMoveLinear(float)`:
@@ -353,13 +355,13 @@ impl Camera {
 fn current_shake(cam: GPtr<u8>, scale: Option<f32>) -> X87 {
     let e = TIME_MS.get().wrapping_sub(rd::<u32>(cam, 0x5C));
     let mut cur = fild_u32(e)
-        .fmul_m(k(0x3A83126F)) // 0.001 [0x858CDC]
+        .fmul_m(rdata::ONE_THOUSANDTH.get()) // 0.001 [0x858CDC]
         .fsubr_m(rd::<f32>(cam, 0x12C));
     if let Some(s) = scale {
         cur = cur.fmul_m(s);
     }
-    let two = k(0x40000000); // 2.0 [0x858CA0]
-    let zero = k(0x00000000); // 0.0 [0x858B50]
+    let two = rdata::TWO.get(); // 2.0 [0x858CA0]
+    let zero = rdata::ZERO.get(); // 0.0 [0x858B50]
     // test ah, 5; jnp: only C0 set (cur < 2.0)
     if jp(cur, x(two), 0x05) {
         x(two)
@@ -396,8 +398,8 @@ impl Camera {
         let dz = x(cam.source().z().read()).fsub_m(pz).to_f32();
         let d2 = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
         let mut d = x(dz).fmul_m(dz).fadd(d2.fmul(d2)).fsqrt();
-        let hundred = k(0x42C80000); // 100.0 [0x858628]
-        let zero = k(0x00000000); // 0.0 [0x858B50]
+        let hundred = rdata::HUNDRED.get(); // 100.0 [0x858628]
+        let zero = rdata::ZERO.get(); // 0.0 [0x858B50]
         if !jne(d, x(hundred), 0x41) {
             d = x(hundred);
         } else if !jp(d, x(zero), 0x05) {
@@ -408,7 +410,7 @@ impl Camera {
             .fsubr(X87::from_f64_exact(1.0)) // f64 [0x85A310]
             .to_f32();
         let cur = current_shake(self.ptr(), Some(scale));
-        let v = x(scale).fmul_m(strength).fmul_m(k(0x3EB33333)); // 0.35 [0x858F9C]
+        let v = x(scale).fmul_m(strength).fmul_m(rdata::SEVEN_TWENTIETHS.get()); // 0.35 [0x858F9C]
         if jne(v, cur, 0x41) {
             return;
         }
@@ -484,7 +486,7 @@ impl Camera {
         } else {
             x(0.0)
         };
-        duck_motion(self.ptr(), 0xC54, goal, k(0x3DCCCCCD), src, targ, instant);
+        duck_motion(self.ptr(), 0xC54, goal, rdata::ONE_TENTH.get(), src, targ, instant);
     }
 
     /// As above with goal -0.35 [0x8630F0] (the speed is computed and compared but unused) and rate 0.13
@@ -493,11 +495,11 @@ impl Camera {
     pub fn handle_camera_motion_for_ducking_during_aim(self, ped: GPtr<u8>, src: GPtr<u8>, targ: GPtr<u8>, instant: u32) {
         let _ = get_task_duck(rd(ped, 0x47C), 1);
         let goal = if ped_is_ducking(ped) {
-            x(k(0xBEB33333))
+            x(data::MINUS_SEVEN_TWENTIETHS.get())
         } else {
             x(0.0)
         };
-        duck_motion(self.ptr(), 0xC58, goal, k(0x3E051EB8), src, targ, instant);
+        duck_motion(self.ptr(), 0xC58, goal, rdata::THIRTEEN_HUNDREDTHS.get(), src, targ, instant);
     }
 
     /// Current tweak (+0xD48..+0xD54) = {1, 1, 0, -1}; on the first call (+0xD44 clear) the 5-entry table
@@ -583,8 +585,8 @@ pub fn fade(this: Camera, time_bits: u32, direction: u32) {
         return;
     }
     this.time_to_wait_to_fade_music().write(x(time).fsub(r).to_f32());
-    let zero = k(0x00000000); // 0.0 [0x858B50]
-    let mut v = r.fsub_m(k(0x3DCCCCCD)); // 0.1 [0x858B1C]
+    let zero = rdata::ZERO.get(); // 0.0 [0x858B50]
+    let mut v = r.fsub_m(rdata::ONE_TENTH.get()); // 0.1 [0x858B1C]
     if jne(v, x(zero), 0x41) {
         v = x(zero);
     }
@@ -594,7 +596,7 @@ pub fn fade(this: Camera, time_bits: u32, direction: u32) {
 
 /// `TimeStep * 0.02 [0x858B38] / duration * scale` as the fade steps compute it.
 fn fade_step(duration: f32, scale: Option<f32>) -> X87 {
-    let s = x(TIME_STEP.get()).fmul_m(k(0x3CA3D70A)).fdiv_m(duration);
+    let s = x(TIME_STEP.get()).fmul_m(rdata::ONE_FIFTIETH.get()).fdiv_m(duration);
     match scale {
         Some(m) => s.fmul_m(m),
         None => s,
@@ -660,11 +662,11 @@ impl Camera {
         if !self.music_fading().read() {
             return;
         }
-        let zero = k(0x00000000); // 0.0 [0x858B50]
-        let one = k(0x3F800000); // 1.0 [0x858624]
+        let zero = rdata::ZERO.get(); // 0.0 [0x858B50]
+        let one = rdata::ONE.get(); // 1.0 [0x858624]
         let wait = self.time_to_wait_to_fade_music().read();
         if !jne(x(wait), x(zero), 0x41) {
-            let w = x(TIME_STEP.get()).fmul_m(k(0x3CA3D70A)).fsubr_m(wait);
+            let w = x(TIME_STEP.get()).fmul_m(rdata::ONE_FIFTIETH.get()).fsubr_m(wait);
             self.time_to_wait_to_fade_music().write(w.to_f32());
         } else if self.music_fading_direction().read() == 1 {
             let dur = self.time_to_fade_music().read();

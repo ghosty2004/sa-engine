@@ -2,7 +2,10 @@
 //! head view 0x512EF0 and the two source-position helpers 0x515D80 / 0x516010. Ported from the 1.0 US
 //! bytes; `docs/re/specs/CAM/_unattributed-B.md` as reading aid (gta-reversed has none of them).
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use crate::data;
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::timer::TIME_MS;
 use sa_core::hook;
@@ -35,13 +38,13 @@ sa_core::globals! {
 const CAMERA_TARGET_ENTITY: usize = 0xB6F980;
 /// 1/32767 (0x858C7C), 0.65 (0x858F50), 1.0, 0.0, 2^32 (0x858C54), -0.7071 (0x8631E8), 1.4142271
 /// (0x8631E4), 5.0 (0x858C80).
-const K_RAND: u32 = 0x3800_0100;
-const K_0_65: u32 = 0x3F26_6666;
+const K_RAND: Global<f32> = sa_core::rdata::ONE_OVER_32767;
+const K_0_65: Global<f32> = sa_core::rdata::THIRTEEN_TWENTIETHS;
 const K_ONE: u32 = 0x3F80_0000;
-const K_ZERO: u32 = 0;
-const K_2P32: u32 = 0x4F80_0000;
+const K_ZERO: Global<f32> = sa_core::rdata::ZERO;
+const K_2P32: Global<f32> = sa_core::rdata::TWO_TO_THE_32;
 const K_M0_7071: u32 = 0xBF35_0481;
-const K_1_4142: u32 = 0x3FB5_0565;
+const K_1_4142: Global<f32> = crate::data::ONE_POINT_4142271;
 const K_5: u32 = 0x40A0_0000;
 
 pub use sa_core::bindings::cross_product;
@@ -91,8 +94,8 @@ impl Cam {
         let check = check as u8 != 0;
         if check {
             let r = sa_core::orig::at_site(0x512F04, sa_core::crt::rand);
-            let v = X87::from_i32(r).fmul_m(k(K_RAND));
-            if !v.fcom(x(k(K_0_65))).test_any(0x41) {
+            let v = X87::from_i32(r).fmul_m(K_RAND.get());
+            if !v.fcom(x(K_0_65.get())).test_any(0x41) {
                 return 0;
             }
         }
@@ -104,25 +107,25 @@ impl Cam {
         let now = TIME_MS.get();
         f.fild(now as i32);
         if (now as i32) < 0 {
-            f.fadd_m(k(K_2P32));
+            f.fadd_m(K_2P32.get());
         }
         f.fsub_m(START_TIME.get());
         f.fsub_m(ARREST_HEAD_T0.get());
         f.fdiv_m(THOUSAND.get());
         let mut t = f.fst();
-        f.fcomp_m(k(K_ONE));
+        f.fcomp_m(rdata::ONE.get());
         let toggle = if !f.jne(0x41) {
-            t = k(K_ONE);
+            t = rdata::ONE.get();
             true
         } else {
             f.fld(t);
-            f.fcomp_m(k(K_ZERO));
+            f.fcomp_m(K_ZERO.get());
             if !f.jp(0x05) {
                 t = 0.0;
                 false
             } else {
                 f.fld(t);
-                f.fcomp_m(k(K_ONE));
+                f.fcomp_m(rdata::ONE.get());
                 !f.jne(0x01)
             }
         };
@@ -271,7 +274,7 @@ pub fn arrest_cam_source_from(
     st(b, 0x18, f.fstp());
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(b.byte_add(4)));
     f.fld(m(b, 0xC));
-    f.fcomp_m(k(K_M0_7071));
+    f.fcomp_m(data::MINUS_ZERO_POINT_7071.get());
     let renorm = if !f.jp(0x05) {
         f.fld(m(b, 8));
         stu(b, 0xC, K_M0_7071);
@@ -280,10 +283,10 @@ pub fn arrest_cam_source_from(
         f.fmul_m(m(b, 4));
         f.faddp(1);
         f.fsqrt();
-        f.fmul_m(k(K_1_4142));
-        f.fcom_m(k(K_ZERO));
+        f.fmul_m(K_1_4142.get());
+        f.fcom_m(K_ZERO.get());
         if !f.jne(0x41) {
-            f.fdivr_m(k(K_ONE));
+            f.fdivr_m(rdata::ONE.get());
             f.fld(m(b, 4));
             f.fmul_st(1);
             st(b, 4, f.fstp());
@@ -295,7 +298,7 @@ pub fn arrest_cam_source_from(
         true
     } else {
         f.fld(m(b, 0xC));
-        f.fcomp_m(k(K_ZERO));
+        f.fcomp_m(K_ZERO.get());
         if !f.jne(0x41) {
             stu(b, 0xC, 0);
             true
@@ -350,7 +353,7 @@ pub fn arrest_cam_source_from(
     let mut stretched = false;
     if !f.jp(0x05) {
         f.fld(len);
-        f.fcomp_m(k(K_ZERO));
+        f.fcomp_m(K_ZERO.get());
         if !f.jne(0x41) {
             f.fld(kd(0x8CC8D4));
             f.fdiv_m(len);

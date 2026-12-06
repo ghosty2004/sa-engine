@@ -4,12 +4,13 @@
 //! sa-world declare a few cells of `TheCamera` as globals already).
 
 use sa_core::abi::HookReg;
+use sa_core::rdata;
 use sa_core::mem::{GBool, GPtr};
 use sa_core::hook;
 use sa_math::x87::X87;
 use sa_world::collision::misc::CAM_COLLIDE_WITH_PEDS;
 
-use crate::common::{active_cam, cam_of, k, rd, wr, x};
+use crate::common::{active_cam, cam_of, rd, wr, x};
 use crate::views::Camera;
 use sa_world::views::Ped;
 use sa_core::view::View;
@@ -221,7 +222,7 @@ impl Camera {
     #[hook(addr = 0x50AE20, conv = thiscall, name = "CCamera::GetScreenFadeStatus", expect = "D9 81 FC 0B 00 00", this = "CCamera")]
     pub fn get_screen_fade_status(self) -> i32 {
         let a = self.fade_alpha().read();
-        if !x(a).fcom(x(k(0x0000_0000))).test_parity(0x44) {
+        if !x(a).fcom(x(rdata::ZERO.get())).test_parity(0x44) {
             return 0;
         }
         if a.to_bits() == 0x437F_0000 { 2 } else { 1 }
@@ -244,11 +245,11 @@ impl Camera {
     /// The two percentages times 0.01 (0x858C58).
     #[hook(addr = 0x50C030, conv = thiscall, name = "CCamera::SetParametersForScriptInterpolation", expect = "D9 44 24 04 8B 44 24 0C", this = "CCamera")]
     pub fn set_parameters_for_script_interpolation(self, stop_moving: f32, catch_up: f32, time: u32) {
-        let a = x(stop_moving).fmul_m(k(0x3C23_D70A));
+        let a = x(stop_moving).fmul_m(rdata::ONE_HUNDREDTH.get());
         self.script_time_for_interpolation().write(time);
         self.script_parameters_set_for_interp().write(true);
         self.script_percentage_inter_to_stop_moving().write(a.to_f32());
-        let b = x(catch_up).fmul_m(k(0x3C23_D70A));
+        let b = x(catch_up).fmul_m(rdata::ONE_HUNDREDTH.get());
         self.script_percentage_inter_to_catch_up().write(b.to_f32());
     }
 
@@ -361,7 +362,7 @@ impl Camera {
     #[hook(addr = 0x50B890, conv = thiscall, name = "CCamera::ProcessWideScreenOn", expect = "8A 51 3C 33 C0", this = "CCamera")]
     pub fn process_wide_screen_on(self) {
         if !self.wants_to_switch_widescreen_off().read() {
-            let v = x(active_cam(self).fov().read()).fmul_m(k(0x3E99_999A));
+            let v = x(active_cam(self).fov().read()).fmul_m(rdata::THREE_TENTHS.get());
             self.wide_screen_reduction_amount().write(f32::from_bits(0x3F80_0000));
             self.screen_reduction_percentage().write(f32::from_bits(0x41F0_0000));
             self.fov_wide_screen().write(v.to_f32());

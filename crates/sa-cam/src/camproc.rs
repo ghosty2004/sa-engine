@@ -3,11 +3,12 @@
 //! PORT-CAM-2 agent itself. Ported from the 1.0 US bytes; `docs/re/specs/CAM/*.md` as reading aids.
 
 use sa_core::abi::{Fp, HookReg, stack_footprint};
+use sa_core::rdata;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, ftol32, g, k, rd, the_camera, wr, x};
+use crate::common::{f32_of, ftol32, g, rd, the_camera, wr, x};
 
 /// `_CIpow` (0x822130: `st1 ^ st0`, both operands and the result on the x87 stack)
 const CI_POW: usize = 0x822130;
@@ -82,12 +83,12 @@ pub fn round_decimals(v: u32, n: i32) -> X87 {
     let p = sa_core::orig::x87_binary(CI_POW, 10.0, f64::from(n.wrapping_add(1)));
     let a = X87::from_f64_exact(p).fmul_m(vf);
     // fld v; fcomp [0.0]
-    let t = if x(vf).fcom(x(k(0))).test_parity(0x5) {
-        a.fadd_m(k(0x40A0_0000))
+    let t = if x(vf).fcom(x(rdata::ZERO.get())).test_parity(0x5) {
+        a.fadd_m(rdata::FIVE.get())
     } else {
-        a.fsub_m(k(0x40A0_0000))
+        a.fsub_m(rdata::FIVE.get())
     }
-    .fmul_m(k(0x3DCC_CCCD));
+    .fmul_m(rdata::ONE_TENTH.get());
     let mut ip = [0f64; 1];
     // fstp qword [esp]: t holds 24 bits, exact in a double
     crt_modf(t.to_f64(), GPtr::from_raw(ip.as_mut_ptr()));
@@ -169,7 +170,7 @@ pub fn cam_path_splines_ctor(this: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x72D6D0, conv = thiscall, name = "FUN_0072d6d0", expect = "51 0F BF 51 0C")]
 pub fn cull_zone_centre(this: GPtr<u8>, out: Vector) -> GPtr<u8> {
     let w = |o: isize| i32::from(rd::<i16>(this, o));
-    let half = k(0x3F00_0000);
+    let half = rdata::HALF.get();
     let z = X87::from_i32(w(0xC) + w(0xE)).fmul_m(half);
     let y = X87::from_i32(w(0xA))
         .fadd(X87::from_i32(w(0x6)))
@@ -511,7 +512,7 @@ pub fn enter_car_camera_stick_modifier(
 fn time_ms_f32() -> f32 {
     let t = sa_core::timer::TIME_MS.get() as i32;
     let v = X87::from_i32(t);
-    f32_of(if t < 0 { v.fadd_m(k(0x4F80_0000)) } else { v })
+    f32_of(if t < 0 { v.fadd_m(rdata::TWO_TO_THE_32.get()) } else { v })
 }
 
 #[hook]

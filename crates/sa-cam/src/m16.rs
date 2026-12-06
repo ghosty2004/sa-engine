@@ -48,7 +48,7 @@ const SHAKE_SCALE: usize = 0x8CC480;
 const DUCK_FWD: usize = 0x8CC7BC;
 const DUCK_RIGHT: usize = 0x8CC7B8;
 
-const K_0: u32 = 0; // [0x858B50]
+const K_0: Global<f32> = sa_core::rdata::ZERO;
 const K_1: Global<f32> = sa_core::rdata::ONE;
 const K_M1: Global<f32> = sa_core::rdata::MINUS_ONE;
 const K_0_1: Global<f32> = sa_core::rdata::ONE_TENTH;
@@ -67,11 +67,11 @@ const K_0_0001: Global<f32> = sa_core::rdata::ONE_OVER_10000;
 const K_0_0125: Global<f32> = sa_core::rdata::ONE_EIGHTIETH;
 const K_0_04: Global<f32> = sa_core::rdata::ONE_OVER_25;
 const K_1_128: Global<f32> = sa_core::rdata::ONE_OVER_128;
-const K_DB_UD: u32 = 0x3D0C_6F2D; // 0.034285713 [0x8631C0]
+const K_DB_UD: Global<f32> = crate::data::ZERO_POINT_034285713;
 const K_UD_SCALE: Global<f32> = crate::data::ONE_TWENTY_TWO_THOUSAND_FIVE_HUNDREDTH;
 const K_1_14: Global<f32> = sa_core::rdata::ONE_FOURTEENTH;
 const K_LR_SCALE: Global<f32> = crate::data::F32_3D6A0EA1;
-const K_2_32: u32 = 0x4F80_0000; // 4294967296 [0x858C54]
+const K_2_32: Global<f32> = sa_core::rdata::TWO_TO_THE_32;
 const K_PI: Global<f32> = sa_core::rdata::PI;
 const K_M_PI: Global<f32> = sa_core::rdata::MINUS_PI;
 const K_2PI: Global<f32> = sa_core::rdata::TWO_PI;
@@ -81,9 +81,9 @@ const K_0_75: Global<f32> = crate::data::THREE_QUARTERS;
 const K_HELI: u32 = 0x3DCC_CCCD; // 0.1 [0x862F4C]
 const K_ALPHA_MAX: Global<f32> = crate::data::THIRD_PI;
 const K_ALPHA_MIN: Global<f32> = crate::data::F32_BFBF0243;
-const K_LOS_BETA: u32 = 0x3F1C_61AA; // 0.61086524 [0x8631B8]
-const K_LOS_ALPHA: u32 = 0x3EB2_B8C3; // 0.34906587 [0x8631B4]
-const K_NEAR_FOV: u32 = 0x3E19_999A; // 0.15 [0x862F54]
+const K_LOS_BETA: Global<f32> = crate::data::THIRTY_FIVE_DEGREES;
+const K_LOS_ALPHA: Global<f32> = crate::data::ZERO_POINT_34906587;
+const K_NEAR_FOV: Global<f32> = crate::data::THREE_TWENTIETHS;
 
 /// `fld` of a frame / object dword.
 fn fl(f: &mut Fpu, p: GPtr<u8>, off: isize) {
@@ -325,12 +325,12 @@ fn zoom(this: GPtr<u8>, f: &mut Fpu) {
     };
     let wheel_pos = |f: &mut Fpu| {
         wheel(f);
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         !f.jne(0x41)
     };
     let wheel_neg = |f: &mut Fpu| {
         wheel(f);
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         !f.jp(0x5)
     };
     let wheel_step = |f: &mut Fpu| {
@@ -427,7 +427,7 @@ fn driveby_turn(this: GPtr<u8>, f: &mut Fpu) {
     }
     fl(f, this, 0xBC);
     f.fsub_m(d(DRIVEBY_HEADING));
-    f.fcom_m(k(K_0));
+    f.fcom_m(K_0.get());
     if !f.jp(0x5) {
         f.fadd_m(K_2PI.get());
     }
@@ -462,11 +462,11 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
     let _ = get_pad(0);
     wr::<u32>(b, 0x2C, g::<u32>(MOUSE_X).read());
     f.fld(rd(b, 0x2C));
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     wr::<u32>(b, 0x30, g::<u32>(MOUSE_Y).read());
     let mouse = f.jp(0x44) || {
         f.fld(rd(b, 0x30));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         f.jp(0x44)
     };
     let fov = this.byte_add(0xB4);
@@ -481,11 +481,11 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
             || rd::<u8>(get_pad(0), 0x117) != 0
             || {
                 f.fld(d(TIME_STEP));
-                f.fcomp_m(k(K_0));
+                f.fcomp_m(K_0.get());
                 !f.jp(0x41)
             };
         if still {
-            f.fld(k(K_0));
+            f.fld(K_0.get());
             wr::<u32>(b, 0x20, 0);
         } else {
             fl(f, b, 0x60);
@@ -528,7 +528,7 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
             f.fld_st(0);
             f.fabs();
             f.fxch(2);
-            f.fmul_m(k(K_DB_UD));
+            f.fmul_m(K_DB_UD.get());
             f.fmulp(2);
             f.fxch(1);
             f.fmul_m(d(TIME_STEP));
@@ -540,12 +540,12 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
             f.fld(K_1.get());
             wr::<u32>(b, 0x20, K_1.get().to_bits());
             fl(f, b, 0x60);
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             if !f.jp(0x5) {
                 wr::<u32>(b, 0x20, K_M1.get().to_bits());
             }
             f.fld_st(1);
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             if !f.jp(0x5) {
                 f.fstp_st(0);
                 f.fld(K_M1.get());
@@ -625,7 +625,7 @@ fn shake(this: GPtr<u8>, f: &mut Fpu) {
     let dt = TIME_MS.ptr().cast::<i32>().read().wrapping_sub(start);
     f.fild(dt);
     if dt < 0 {
-        f.fadd_m(k(K_2_32));
+        f.fadd_m(K_2_32.get());
     }
     let v = f.pop().fdiv(sa_math::x87::X87::from_i32(SHAKE_PERIOD.get()));
     f.push(v);
@@ -891,7 +891,7 @@ fn driveby_beta(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, t: GPtr<u8>) {
     }
     if !heli.is_null() {
         f.fld(rd(heli, 0x954));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if !f.jne(0x41) {
             f.fld(d(TIME_STEP));
             f.fmul_m(rd(b, 0x18));
@@ -902,12 +902,12 @@ fn driveby_beta(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, t: GPtr<u8>) {
         }
     }
     fl(f, b, 0x18);
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     if !f.jp(0x44) {
         return;
     }
     fl(f, b, 0x18);
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     if !f.jp(0x5) {
         fl(f, this, 0xBC);
         f.fsub_m(rd(b, 0x60));
@@ -1061,12 +1061,12 @@ fn near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
         for sign in [true, false] {
             fl(f, this, 0xBC);
             if sign {
-                f.fadd_m(k(K_LOS_BETA));
+                f.fadd_m(K_LOS_BETA.get());
             } else {
-                f.fsub_m(k(K_LOS_BETA));
+                f.fsub_m(K_LOS_BETA.get());
             }
             fl(f, this, 0xAC);
-            f.fsub_m(k(K_LOS_ALPHA));
+            f.fsub_m(K_LOS_ALPHA.get());
             f.fld_st(0);
             fcos(f);
             f.fld_st(2);
@@ -1119,7 +1119,7 @@ fn near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     }
     f.fld(K_15.get());
     f.fsub_st(1);
-    f.fmul_m(k(K_NEAR_FOV));
+    f.fmul_m(K_NEAR_FOV.get());
     f.fadd_m(K_1.get());
     f.fmul_m(K_0_3.get());
     let near = f.fstp();

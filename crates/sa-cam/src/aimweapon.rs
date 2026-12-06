@@ -14,6 +14,7 @@
 //! (0x514970), both with FPTAN (sa-math's 64-bit model).
 
 use sa_core::mem::Global;
+use sa_core::rdata;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -62,7 +63,7 @@ const EXTINGUISHER_AIM_ANGLE: usize = 0x8D610C;
 
 /// `.rdata` constants (bits; the address in the comment).
 const K_1: u32 = 0x3F80_0000; // [0x858624], [0x862F1C]
-const K_0: u32 = 0; // [0x858B50], qword 0.0 [0x859EF8]
+const K_0: Global<f32> = sa_core::rdata::ZERO;
 const K_M1: Global<f32> = sa_core::rdata::MINUS_ONE;
 const K_0_1: Global<f32> = sa_core::rdata::ONE_TENTH;
 const K_0_02: Global<f32> = sa_core::rdata::ONE_FIFTIETH;
@@ -77,7 +78,7 @@ const K_MPI: Global<f32> = sa_core::rdata::MINUS_PI;
 const K_0_2: Global<f32> = sa_core::rdata::ONE_FIFTH;
 const K_70: u32 = 0x428C_0000; // [0x858CE0], [0x862F2C]
 const K_30DEG: Global<f32> = sa_core::rdata::SIXTH_PI;
-const K_2_PI: u32 = 0x3F22_F983; // 2/pi [0x858FB8]
+const K_2_PI: Global<f32> = crate::data::TWO_OVER_PI;
 const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
 const K_M100: Global<f32> = sa_core::rdata::MINUS_HUNDRED;
 const K_DEG2RAD: Global<f32> = sa_core::rdata::PI_OVER_180;
@@ -158,7 +159,7 @@ fn dead_zone(f: &mut Fpu, b: GPtr<u8>) {
         f.fadd_m(rd(b, 0x6C));
     } else {
         f.fstp_st(0);
-        f.fld(k(K_0));
+        f.fld(K_0.get());
     }
 }
 
@@ -294,11 +295,11 @@ impl Cam {
         f.fadd_m(K_0_5.get());
         f.fadd_m(d(at + 0x10));
         f.fld(self.fov().read());
-        f.fcomp_m(k(K_70));
+        f.fcomp_m(rdata::SEVENTY.get());
         if !f.jp(0x5) {
-            f.fld(k(K_70));
+            f.fld(rdata::SEVENTY.get());
             f.fsub_m(self.fov().read());
-            f.fld(k(K_70));
+            f.fld(rdata::SEVENTY.get());
             f.fsub_m(d(0x8CC4B4));
             f.fdivp(1);
             f.fld(k(K_1));
@@ -321,11 +322,11 @@ impl Cam {
             wr::<u32>(b, 0x6C, 0x3E99_999A);
         } else {
             f.fld(self.fov().read());
-            f.fcomp_m(k(K_70));
+            f.fcomp_m(rdata::SEVENTY.get());
             if !f.jp(0x5) {
-                f.fld(k(K_70));
+                f.fld(rdata::SEVENTY.get());
                 f.fsub_m(self.fov().read());
-                f.fld(k(K_70));
+                f.fld(rdata::SEVENTY.get());
                 f.fsub_m(d(0x8CC4B8));
                 f.fdivp(1);
                 f.fld(k(K_1));
@@ -399,7 +400,7 @@ fn melee_offsets(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, f: &mut Fpu) {
         };
         if step {
             S_LOS_TIMER.ptr().cast::<f32>().write(f.fst());
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             if !f.jne(0x1) {
                 set_abc(b);
             }
@@ -532,13 +533,13 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
 /// 0x521BBB: the script's heading step (`[0xA44498]` per frame toward `[0xA4449C]`).
 fn script_heading_step(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fld(d(SCRIPT_STEP));
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     if f.jne(0x41) {
         return;
     }
     f.fld(rd(this, 0xBC));
     f.fsub_m(d(SCRIPT_HEADING));
-    f.fcom_m(k(K_0));
+    f.fcom_m(K_0.get());
     if !f.jp(0x5) {
         f.fadd_m(K_2PI.get());
     }
@@ -607,7 +608,7 @@ fn side_offset(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, f: &mut Fpu) {
             wr::<f32>(b, 0x28, f.fstp());
         } else {
             f.fld(rd(b, 0x14));
-            f.fld(k(K_0));
+            f.fld(K_0.get());
             f.fcomp_m(rd(b, 0x14));
             if f.jne(0x41) {
                 wr::<f32>(b, 0x28, f.fstp());
@@ -619,7 +620,7 @@ fn side_offset(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, f: &mut Fpu) {
         f.fld(rd(b, 0x28));
         let v = f.pop();
         push_st0(f, sa_core::orig::x87_unary(CI_ACOS, v.to_f64()));
-        f.fmul_m(k(K_2_PI));
+        f.fmul_m(K_2_PI.get());
         f.fsubr_m(k(K_1));
         f.fmul_m(rd(b, 0x6C));
         f.fld(rd(b, 0x2C));
@@ -792,7 +793,7 @@ fn lock_on_orientation(this: Cam, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: &mut 
     if f.jp(0x5) {
         f.fstp_st(0);
         f.fld(rd(b, 0x14));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if f.jp(0x5) {
             f.fld(rd(b, 0x6C));
             f.fadd_m(rd(alpha, 0));
@@ -812,7 +813,7 @@ fn lock_on_orientation(this: Cam, b: GPtr<u8>, wi: GPtr<u8>, at: usize, f: &mut 
     if f.jp(0x5) {
         f.fstp_st(0);
         f.fld(rd(b, 0x14));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if f.jp(0x5) {
             f.fld(rd(b, 0x6C));
             f.fadd_m(rd(beta, 0));
@@ -834,11 +835,11 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usi
     if USE_MOUSE_3RD_PERSON.get() != 0 && rd::<u16>(get_pad(0), 0x10E) == 0 && {
         let _ = get_pad(0);
         f.fld(d(MOUSE_X));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         f.jp(0x44) || {
             let _ = get_pad(0);
             f.fld(d(MOUSE_Y));
-            f.fcomp_m(k(K_0));
+            f.fcomp_m(K_0.get());
             f.jp(0x44)
         }
     } {
@@ -973,10 +974,10 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usi
 /// pad step (0x5225B9, which sets `sAutoAim = 1` itself).
 fn driver_idle(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) -> bool {
     f.fld(rd(b, 0x24));
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     let moved = f.jp(0x44) || {
         f.fld(rd(b, 0x28));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         f.jp(0x44)
     };
     if moved {
@@ -1080,7 +1081,7 @@ fn auto_aim(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize,
     wrap_around(f, rd(beta, 0));
     f.fsub_m(rd(beta, 0));
     f.fld(rd(b, 0x6C));
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     if !f.jne(0x41) {
         dead_zone(f, b);
     }
@@ -1090,7 +1091,7 @@ fn auto_aim(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize,
     if !f.jp(0x5) {
         S_AUTO_AIM.set(1);
     } else {
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if f.jp(0x5) {
             f.fld(rd(b, 0x14));
         } else {
@@ -1126,7 +1127,7 @@ fn driver_alpha_or_step(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, at: usize, f: &mu
     f.fabs();
     f.fcomp_m(rd(b, 0x14));
     if f.jp(0x5) {
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if !f.jp(0x5) {
             f.fld(rd(alpha, 0));
             f.fsub_m(rd(b, 0x14));
@@ -1162,7 +1163,7 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usiz
     // 0x522915: dist = cos(...) * distScale + baseDist
     f.fld(d(at));
     f.fld(rd(alpha, 0));
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     if !f.jne(0x41) {
         f.fld(d(at + 8));
         f.fmul_m(rd(alpha, 0));
@@ -1235,7 +1236,7 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usiz
     // 0x522A8A: the lock-on blend of front
     f.fld(d(S_C.addr() as usize));
     CAM_DIRECTLY_BEHIND.set(0);
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     CAM_DIRECTLY_IN_FRONT.set(0);
     if !f.jne(0x41) && !ped.targeted_object().get().is_null() {
         f.fld(d(S_C.addr() as usize));
@@ -1381,7 +1382,7 @@ impl Camera {
         f.fsub_m(d(CHAIR_MULT_Y));
         f.fadd_st(0);
         f.fmulp(1);
-        f.fld(k(K_1));
+        f.fld(rdata::ONE.get());
         f.fdiv_m(d(ASPECT_RATIO));
         f.fmulp(1);
         f.fld1();

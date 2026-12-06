@@ -3,7 +3,9 @@
 //! 0x5132D0. Ported from the 1.0 US bytes; `docs/re/specs/CAM/_unattributed-B.md` as reading aid
 //! (gta-reversed has neither).
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
@@ -13,12 +15,12 @@ use crate::common::{Fpu, g, k, rd, wr};
 pub(crate) const PLAYER0_PED: usize = 0xB7CD98;
 pub(crate) const PLAYER1_PED: usize = 0xB7CF28;
 /// 0.67 (0x8631C8), 7.0 (0x858F48), 0.25 (0x858C84), 0.5 (0x858B8C), 1.0 (0x858624), 0.1 (0x858B1C).
-const K_0_67: u32 = 0x3F2B_851F;
-const K_7: u32 = 0x40E0_0000;
-const K_0_25: u32 = 0x3E80_0000;
-const K_HALF: u32 = 0x3F00_0000;
+const K_0_67: Global<f32> = crate::data::SIXTY_SEVEN_HUNDREDTHS;
+const K_7: Global<f32> = sa_core::rdata::SEVEN;
+const K_0_25: Global<f32> = sa_core::rdata::QUARTER;
+const K_HALF: Global<f32> = sa_core::rdata::HALF;
 const K_ONE: u32 = 0x3F80_0000;
-const K_0_1: u32 = 0x3DCC_CCCD;
+const K_0_1: Global<f32> = sa_core::rdata::ONE_TENTH;
 
 pub use sa_core::bindings::vector_normalise;
 pub use sa_world::bindings::process_line_of_sight;
@@ -102,8 +104,8 @@ impl Cam {
         f.fstp_st(3);
         f.fstp_st(0);
         f.fstp_st(0);
-        f.fmul_m(k(K_0_67));
-        f.fadd_m(k(K_7));
+        f.fmul_m(K_0_67.get());
+        f.fadd_m(K_7.get());
         let r = f.fstp();
         let (a, c) = (pos_of(ped0()), pos_of(ped1()));
         let mut w: [f32; 3] = [0.0; 3];
@@ -124,11 +126,11 @@ impl Cam {
         f.fld(rd::<f32>(vp, 8));
         f.fmul_m(rd::<f32>(wp, 8));
         f.faddp(1);
-        f.fmul_m(k(K_0_25));
-        f.fsubr_m(k(K_HALF));
+        f.fmul_m(K_0_25.get());
+        f.fsubr_m(K_HALF.get());
         let t = f.fstp();
         let c = pos_of(ped1());
-        f.fld(k(K_ONE));
+        f.fld(rdata::ONE.get());
         f.fsub_m(t);
         f.fld_st(0);
         f.fmul_m(rd::<f32>(c, 0));
@@ -177,7 +179,7 @@ impl Cam {
         let sz = f.fstp();
         f.fld(r);
         wr::<f32>(out_source, 4, sy);
-        f.fmul_m(k(K_0_1));
+        f.fmul_m(K_0_1.get());
         wr::<f32>(out_source, 8, sz);
         f.fadd_m(rd::<f32>(out_source, 8));
         wr::<f32>(out_source, 8, f.fstp());
@@ -287,9 +289,9 @@ impl Cam {
 /// 80.0 (0x8CCCB8 holds the 0.4 rad tilt), 0.005 (0x858B4C), 0.0 (0x858B50), 10.0 (0x85862C), 30.0 (0x858CA4),
 /// 0.75 (0x858F34), 0.45 (0x8631D0).
 const K_80: u32 = 0x42A0_0000;
-const K_0_005: u32 = 0x3BA3_D70A;
-const K_10: u32 = 0x4120_0000;
-const K_30: u32 = 0x41F0_0000;
+const K_0_005: Global<f32> = sa_core::rdata::ONE_OVER_200;
+const K_10: Global<f32> = sa_core::rdata::TEN;
+const K_30: Global<f32> = sa_core::rdata::THIRTY;
 const K_0_75: u32 = 0x3F40_0000;
 const K_0_45: u32 = 0x3EE6_6666;
 
@@ -320,9 +322,9 @@ impl Cam {
         let sx = x(rd::<f32>(q1, 0)).fadd_m(rd::<f32>(q0, 0));
         let sy = x(rd::<f32>(q0, 4)).fadd_m(rd::<f32>(q1, 4));
         let sz = f32_of(x(rd::<f32>(q0, 8)).fadd_m(rd::<f32>(q1, 8)));
-        let cx = f32_of(sx.fmul_m(k(K_HALF)));
-        let cy = sy.fmul_m(k(K_HALF));
-        let cz = x(sz).fmul_m(k(K_HALF));
+        let cx = f32_of(sx.fmul_m(K_HALF.get()));
+        let cy = sy.fmul_m(K_HALF.get());
+        let cz = x(sz).fmul_m(K_HALF.get());
         let dx = x(rd::<f32>(q0, 0)).fsub_m(rd::<f32>(q1, 0));
         let dy = x(rd::<f32>(q0, 4)).fsub_m(rd::<f32>(q1, 4));
         let dz = x(rd::<f32>(q0, 8)).fsub_m(rd::<f32>(q1, 8));
@@ -335,7 +337,7 @@ impl Cam {
         let m = x(k(m));
         let diff = m.fsub_m(self.camera_height_multiplier().read());
         let diff32 = f32_of(diff);
-        let s = f32_of(x(TIME_STEP.get()).fmul_m(k(K_0_005)));
+        let s = f32_of(x(TIME_STEP.get()).fmul_m(K_0_005.get()));
         let abs = if diff.fcom(x(0.0)).test_parity(5) { diff } else { diff.fchs() };
         let h = if !abs.fcom(x(s)).test_parity(5) {
             m
@@ -345,8 +347,8 @@ impl Cam {
             x(self.camera_height_multiplier().read()).fsub_m(s)
         };
         self.camera_height_multiplier().write(f32_of(h));
-        let r = dist.fadd_m(k(K_10));
-        let r = if x(k(K_30)).fcom(r).test_any(0x41) { r } else { x(k(K_30)) };
+        let r = dist.fadd_m(K_10.get());
+        let r = if x(K_30.get()).fcom(r).test_any(0x41) { r } else { x(K_30.get()) };
         let r = r.fmul_m(self.camera_height_multiplier().read());
         let a = f32_of(x(TOPDOWN_TILT.get()).fsin());
         let b = f32_of(x(TOPDOWN_TILT.get()).fcos().fchs());
@@ -370,9 +372,9 @@ impl Cam {
 
 /// 6.0 (0x858B44), pi (0x858CB8), -0.13 (0x8631CC); the blend rate 0.04 is .data (0x8CCCB4, read at run time);
 /// `CModelInfo::ms_modelInfoPtrs`.
-const K_6: u32 = 0x40C0_0000;
-const K_PI: u32 = 0x4049_0FDB;
-const K_M0_13: u32 = 0xBE05_1EB8;
+const K_6: Global<f32> = sa_core::rdata::SIX;
+const K_PI: Global<f32> = sa_core::rdata::PI;
+const K_M0_13: Global<f32> = crate::data::MINUS_THIRTEEN_HUNDREDTHS;
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
 
 /// An original function's stack frame, addressed by the offset from ESP after its register pushes (temporary
@@ -450,18 +452,18 @@ impl Cam {
         fr.copy_from(0x1C, pos_of(v1));
         f.fld(fr.f(0x24));
         f.fadd_m(col_max_z(v1));
-        f.fadd_m(k(K_ONE));
+        f.fadd_m(rdata::ONE.get());
         let v = f.fstp();
         fr.s(0x24, v);
         f.fld(fr.f(0x6C));
-        f.fmul_m(k(K_6));
+        f.fmul_m(K_6.get());
         let v = f.fst();
         fr.s(0x38, v);
         f.fld(fr.f(0x70));
-        f.fmul_m(k(K_6));
+        f.fmul_m(K_6.get());
         f.fld_st(0);
         f.fld(fr.f(0x74));
-        f.fmul_m(k(K_6));
+        f.fmul_m(K_6.get());
         let v = f.fst();
         fr.s(0x18, v);
         f.fld(fr.f(0x1C));
@@ -482,7 +484,7 @@ impl Cam {
         fr.copy_from(0x2C, pos_of(v2));
         f.fld(fr.f(0x34));
         f.fadd_m(col_max_z(v2));
-        f.fadd_m(k(K_ONE));
+        f.fadd_m(rdata::ONE.get());
         let v = f.fstp();
         fr.s(0x34, v);
         f.fxch(1);
@@ -522,14 +524,14 @@ impl Cam {
         fr.normalise(0x60);
         // sA at 0x44, w at 0x28
         f.fld(rd::<f32>(self.ptr(), 0x114));
-        f.fmul_m(k(K_PI));
+        f.fmul_m(K_PI.get());
         f.fld_st(0);
         fsin(&mut f);
         let v = f.fstp();
         fr.s(0x44, v);
         fcos(&mut f);
-        f.fadd_m(k(K_ONE));
-        f.fmul_m(k(K_HALF));
+        f.fadd_m(rdata::ONE.get());
+        f.fmul_m(K_HALF.get());
         let v = f.fstp();
         fr.s(0x28, v);
         // dist at 0x18
@@ -576,17 +578,17 @@ impl Cam {
         fr.s(0x10, v);
         f.fmul_m(fr.f(0x18));
         f.fld(fr.f(0x0C));
-        f.fmul_m(k(K_0_75));
+        f.fmul_m(rdata::THREE_QUARTERS.get());
         f.fld(fr.f(0x10));
-        f.fmul_m(k(K_0_75));
+        f.fmul_m(rdata::THREE_QUARTERS.get());
         let v = f.fstp();
         fr.s(0x3C, v);
         f.fxch(1);
-        f.fmul_m(k(K_0_75));
+        f.fmul_m(rdata::THREE_QUARTERS.get());
         let v = f.fstp();
         fr.s(0x40, v);
         // C = w A + (1 - w) B (0x0C..0x14)
-        f.fld(k(K_ONE));
+        f.fld(rdata::ONE.get());
         f.fsub_m(fr.f(0x28));
         let v = f.fst();
         fr.s(0x18, v);
@@ -675,7 +677,7 @@ impl Cam {
         f.fadd_m(fr.f(0x5C));
         let v = f.fstp();
         fr.s(0x5C, v);
-        f.fld(k(K_ONE));
+        f.fld(rdata::ONE.get());
         f.fsub_m(fr.f(0x44));
         let v = f.fstp();
         fr.s(0x18, v);
@@ -745,7 +747,7 @@ impl Cam {
         f.fld(fr.f(0x4C));
         f.fmul_m(fr.f(0x10));
         f.faddp(1);
-        f.fcom_m(k(K_M0_13));
+        f.fcom_m(K_M0_13.get());
         if f.jp(5) {
             f.fstp_st(0);
         } else {
@@ -779,8 +781,8 @@ impl Cam {
         f.fmul_m(SEPARATE_BLEND_RATE.get());
         let blend = if rd::<u32>(self.ptr(), 0x110) != 0 {
             f.fadd_m(rd::<f32>(self.ptr(), 0x114));
-            f.fcom_m(k(K_ONE));
-            if f.jp(5) { k(K_ONE) } else { f.fst() }
+            f.fcom_m(rdata::ONE.get());
+            if f.jp(5) { rdata::ONE.get() } else { f.fst() }
         } else {
             f.fsubr_m(rd::<f32>(self.ptr(), 0x114));
             f.fcom_m(0.0);

@@ -6,6 +6,7 @@
 //! Slots the original leaves uninitialised on some paths (the transition with `fS > 1` / NaN, spec open
 //! question 2) read 0 here.
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -41,55 +42,55 @@ orig! {
 }
 
 /// 0.0 (0x858B50)
-const K_0: u32 = 0;
+const K_0: Global<f32> = sa_core::rdata::ZERO;
 /// 1.0 (0x858624)
-const K_1: u32 = 0x3F80_0000;
+const K_1: Global<f32> = sa_core::rdata::ONE;
 /// 0.5 (0x858B8C)
-const K_HALF: u32 = 0x3F00_0000;
+const K_HALF: Global<f32> = sa_core::rdata::HALF;
 /// pi (0x858CB8)
-const K_PI: u32 = 0x4049_0FDB;
+const K_PI: Global<f32> = sa_core::rdata::PI;
 /// 2 pi (0x858CBC)
-const K_2PI: u32 = 0x40C9_0FDB;
+const K_2PI: Global<f32> = sa_core::rdata::TWO_PI;
 /// -pi (0x858CC0)
-const K_MPI: u32 = 0xC049_0FDB;
+const K_MPI: Global<f32> = sa_core::rdata::MINUS_PI;
 /// 0.3 (0x858C24)
-const K_SWITCH: u32 = 0x3E99_999A;
+const K_SWITCH: Global<f32> = sa_core::rdata::THREE_TENTHS;
 /// 2^32 (0x858C54), the unsigned `fild` fix-up
-const K_2P32: u32 = 0x4F80_0000;
+const K_2P32: Global<f32> = sa_core::rdata::TWO_TO_THE_32;
 /// 1.3 (0x8CCF20, `.data`), the minimum source distance from the target while interpolating
 const K_MIN_DIST: u32 = 0x3FA6_6666;
 /// pi / 180 (0x8595EC)
-const K_DEG2RAD: u32 = 0x3C8E_FA35;
+const K_DEG2RAD: Global<f32> = sa_core::rdata::PI_OVER_180;
 /// -0.02 (0x85904C)
-const K_DRUNK_SRC: u32 = 0xBCA3_D70A;
+const K_DRUNK_SRC: Global<f32> = sa_core::rdata::MINUS_ONE_FIFTIETH;
 /// 0.05 (0x858C28)
-const K_DRUNK_UP: u32 = 0x3D4C_CCCD;
+const K_DRUNK_UP: Global<f32> = sa_core::rdata::ONE_TWENTIETH;
 /// -0.1 (0x858EF4)
-const K_DRUNK_FRONT: u32 = 0xBDCC_CCCD;
+const K_DRUNK_FRONT: Global<f32> = sa_core::rdata::MINUS_ONE_TENTH;
 /// 5.0 (0x858C80)
-const K_DRUNK_STEP: u32 = 0x40A0_0000;
+const K_DRUNK_STEP: Global<f32> = sa_core::rdata::FIVE;
 /// 0.00028 (0x863280)
-const K_SHAKE_DECAY: u32 = 0x3992_CCF7;
+const K_SHAKE_DECAY: Global<f32> = crate::data::ZERO_POINT_00028;
 /// 2.0 (0x858CA0)
-const K_2: u32 = 0x4000_0000;
+const K_2: Global<f32> = sa_core::rdata::TWO;
 /// 0.1 (0x858B1C)
-const K_01: u32 = 0x3DCC_CCCD;
+const K_01: Global<f32> = sa_core::rdata::ONE_TENTH;
 /// -255.0 (0x86327C)
-const K_M255: u32 = 0xC37F_0000;
+const K_M255: Global<f32> = crate::data::MINUS_TWO_HUNDRED_FIFTY_FIVE;
 /// 0.2 (0x858CC4)
-const K_02: u32 = 0x3E4C_CCCD;
+const K_02: Global<f32> = sa_core::rdata::ONE_FIFTH;
 /// 70.0 (0x858CE0)
-const K_70: u32 = 0x428C_0000;
+const K_70: Global<f32> = sa_core::rdata::SEVENTY;
 /// 100.0 (0x858628)
-const K_100: u32 = 0x42C8_0000;
+const K_100: Global<f32> = sa_core::rdata::HUNDRED;
 /// 0.01 (0x858C58)
-const K_001: u32 = 0x3C23_D70A;
+const K_001: Global<f32> = sa_core::rdata::ONE_HUNDREDTH;
 /// 0.4 (0x858EE8)
-const K_04: u32 = 0x3ECC_CCCD;
+const K_04: Global<f32> = sa_core::rdata::TWO_FIFTHS;
 /// 0.6 (0x858CC8)
-const K_06: u32 = 0x3F19_999A;
+const K_06: Global<f32> = sa_core::rdata::THREE_FIFTHS;
 /// 0.8333333 (0x863278)
-const K_5_6: u32 = 0x3F55_5555;
+const K_5_6: Global<f32> = crate::data::FIVE_SIXTHS;
 
 /// `Scene.m_pRwCamera` (0xC1703C).
 const SCENE_CAMERA: usize = 0xC1703C;
@@ -97,7 +98,7 @@ const SCENE_CAMERA: usize = 0xC1703C;
 /// `fild dword` of an unsigned value: + 2^32 when the sign bit is set.
 fn fild_u(v: u32) -> X87 {
     let r = X87::from_i32(v as i32);
-    if (v as i32) < 0 { r.fadd_m(k(K_2P32)) } else { r }
+    if (v as i32) < 0 { r.fadd_m(K_2P32.get()) } else { r }
 }
 
 /// `(i + 1) % 2` with the original's signed-modulo idiom (`and 0x80000001; jns; dec; or -2; inc`).
@@ -108,7 +109,7 @@ fn other_cam(i: u8) -> i32 {
 /// `GetATanOfXY(front.x, front.y)` unless both are 0 (`test ah,0x44; jp` on each): step 6's beta.
 fn front_beta(cam: GPtr<u8>) -> f32 {
     let (fx, fy) = (rd::<f32>(cam, 0x190), rd::<f32>(cam, 0x194));
-    let z = x(k(K_0));
+    let z = x(K_0.get());
     if x(fx).fcom(z).test_parity(0x44) || x(fy).fcom(z).test_parity(0x44) {
         X87::from_f64_exact(get_atan_of_xy(f32::from_bits(fx.to_bits()), f32::from_bits(fy.to_bits()))).to_f32()
     } else {
@@ -118,7 +119,7 @@ fn front_beta(cam: GPtr<u8>) -> f32 {
 
 /// `0.5 - cos(u * pi) * 0.5` (`fmul pi; fcos; fmul 0.5; fsubr 0.5`).
 fn ease(u: X87) -> X87 {
-    u.fmul_m(k(K_PI)).fcos().fmul_m(k(K_HALF)).fsubr_m(k(K_HALF))
+    u.fmul_m(K_PI.get()).fcos().fmul_m(K_HALF.get()).fsubr_m(K_HALF.get())
 }
 
 #[hook]
@@ -204,13 +205,13 @@ impl Camera {
         }
         // 9.
         let mut d = x(f(0x20)).fsub_m(f(0x1C));
-        while !d.fcom(x(k(K_PI))).test_any(0x01) {
-            d = d.fsub_m(k(K_2PI));
+        while !d.fcom(x(K_PI.get())).test_any(0x01) {
+            d = d.fsub_m(K_2PI.get());
         }
-        while !d.fcom(x(k(K_MPI))).test_parity(0x05) {
-            d = d.fadd_m(k(K_2PI));
+        while !d.fcom(x(K_MPI.get())).test_parity(0x05) {
+            d = d.fadd_m(K_2PI.get());
         }
-        if !d.fabs().fcom(x(k(K_SWITCH))).test_any(0x41) {
+        if !d.fabs().fcom(x(K_SWITCH.get())).test_any(0x41) {
             self.just_switched().write(true);
         }
         // 10.
@@ -272,10 +273,10 @@ impl Camera {
         }
         // 14.
         let drunk = g::<f32>(0xC73C58);
-        if !x(drunk.read()).fcom(x(k(K_0))).test_any(0x41) {
+        if !x(drunk.read()).fcom(x(K_0.get())).test_any(0x41) {
             let phase = UNKNOWN_B6EC30.ptr();
-            let kd = x(drunk.read()).fmul_m(k(K_DRUNK_SRC));
-            let a = x(phase.read()).fmul_m(k(K_DEG2RAD));
+            let kd = x(drunk.read()).fmul_m(K_DRUNK_SRC.get());
+            let a = x(phase.read()).fmul_m(K_DEG2RAD.get());
             let c = a.fcos();
             setf(0x20, c.to_f32());
             set(0x30, c.fmul(kd).fadd_m(f(0x30)));
@@ -283,12 +284,12 @@ impl Camera {
             setf(0x1C, s.to_f32());
             set(0x38, s.fmul(kd).fadd_m(f(0x38)));
             normalise(GPtr::<u8>::cast::<[f32;3]>(p(0x24)));
-            let ku = x(drunk.read()).fmul_m(k(K_DRUNK_UP));
+            let ku = x(drunk.read()).fmul_m(K_DRUNK_UP.get());
             set(0x24, x(f(0x20)).fmul(ku).fadd_m(f(0x24)));
             set(0x28, x(f(0x1C)).fmul(ku).fadd_m(f(0x28)));
             normalise(GPtr::<u8>::cast::<[f32;3]>(p(0x24)));
             normalise(GPtr::<u8>::cast::<[f32;3]>(p(0x3C)));
-            let kf = x(drunk.read()).fmul_m(k(K_DRUNK_FRONT));
+            let kf = x(drunk.read()).fmul_m(K_DRUNK_FRONT.get());
             set(0x3C, x(f(0x20)).fmul(kf).fadd_m(f(0x3C)));
             set(0x40, x(f(0x1C)).fmul(kf).fadd_m(f(0x40)));
             normalise(GPtr::<u8>::cast::<[f32;3]>(p(0x3C)));
@@ -298,7 +299,7 @@ impl Camera {
             cross_product(p(0x78), p(0x5C), p(0x3C));
             copy3(p(0x24), p(0x78));
             normalise(GPtr::<u8>::cast::<[f32;3]>(p(0x24)));
-            phase.write(x(phase.read()).fadd_m(k(K_DRUNK_STEP)).to_f32());
+            phase.write(x(phase.read()).fadd_m(K_DRUNK_STEP.get()).to_f32());
         }
         // 15.
         cross_product(p(0x78), p(0x24), p(0x3C));
@@ -308,23 +309,23 @@ impl Camera {
         copy3(self.camera_matrix().pos().ptr(), p(0x30));
         // 16.
         let el = fild_u(now().wrapping_sub(self.cam_shake_start().read()));
-        let force = el.fmul_m(k(K_SHAKE_DECAY)).fsubr_m(self.cam_shake_force().read());
+        let force = el.fmul_m(K_SHAKE_DECAY.get()).fsubr_m(self.cam_shake_force().read());
         setf(0x1C, force.to_f32());
-        if force.fcom(x(k(K_2))).test_parity(0x05) {
+        if force.fcom(x(K_2.get())).test_parity(0x05) {
             setf(0x1C, 2.0);
-        } else if x(f(0x1C)).fcom(x(k(K_0))).test_any(0x41) {
+        } else if x(f(0x1C)).fcom(x(K_0.get())).test_any(0x41) {
             setf(0x1C, 0.0);
         }
         let force = f(0x1C);
         let r = (sa_core::orig::at_site(0x52C841, sa_core::crt::rand) as u32) & 0xFFFF;
-        let kk = x(force).fmul_m(k(K_01));
+        let kk = x(force).fmul_m(K_01.get());
         for (i, sh) in [0u32, 4, 8].into_iter().enumerate() {
             let n = ((r >> sh) & 0xF) as i32 - 7;
             let o = 0x9A4 + i as isize * 4;
             wr::<f32>(self.ptr(), o, X87::from_i32(n).fmul(kk).fadd_m(rd(self.ptr(), o)).to_f32());
         }
-        if !kk.fcom(x(k(K_0))).test_any(0x41) && self.blur_type().read() != 1 {
-            let v = 25 - ftol32(x(force).fmul_m(k(K_M255)));
+        if !kk.fcom(x(K_0.get())).test_any(0x41) && self.blur_type().read() != 1 {
+            let v = 25 - ftol32(x(force).fmul_m(K_M255.get()));
             self.motion_blur_add_alpha().write(v.min(150) as u32);
         }
         // 17.
@@ -332,7 +333,7 @@ impl Camera {
         let mut blur = false;
         if active_cam(self).mode().read() == 0x10 && !find_player_vehicle(-1, 0).is_null() {
             let m: GPtr<u8> = rd(find_player_vehicle(-1, 0), 0x14);
-            if !x(rd(m, 0x28)).fcom(x(k(K_02))).test_parity(0x05) {
+            if !x(rd(m, 0x28)).fcom(x(K_02.get())).test_parity(0x05) {
                 blur = true;
             }
         }
@@ -356,13 +357,13 @@ impl Camera {
         if g::<u8>(0xB5F851).read() != 0 && g::<u8>(0xB5F853).read() == 0 {
             self.lod_dist_multiplier().write(1.0);
         } else {
-            self.lod_dist_multiplier().write(x(k(K_70)).fdiv_m(DRAW_FOV.get()).to_f32());
+            self.lod_dist_multiplier().write(x(K_70.get()).fdiv_m(DRAW_FOV.get()).to_f32());
         }
         self.generation_dist_multiplier().write(self.lod_dist_multiplier().read());
         self.lod_dist_multiplier().write(x(g::<f32>(0x8CD800).read()).fmul_m(self.lod_dist_multiplier().read()).to_f32());
         // 20.
         let sc = scene_cam();
-        let far = X87::from_i32(ftol32(x(rd(sc, 0x84)).fmul_m(k(K_100)))).fmul_m(k(K_001));
+        let far = X87::from_i32(ftol32(x(rd(sc, 0x84)).fmul_m(K_100.get()))).fmul_m(K_001.get());
         rw_camera_set_far_clip_plane(sc, f32::from_bits(far.to_f32().to_bits()));
         let rw: GPtr<u8> = rd(self.ptr(), 0x954);
         g::<f32>(0xC3EFA0).write(rd(rw, 0x80));
@@ -389,7 +390,7 @@ impl Camera {
         }
         copy3(self.previous_camera_position().into(), self.camera_matrix().pos().into());
         // 22.
-        let o = x(self.orientation().read()).fadd_m(k(K_PI)).to_f32();
+        let o = x(self.orientation().read()).fadd_m(K_PI.get()).to_f32();
         let cam = active_cam(self);
         if cam.direction_was_looking().read() != 3 && cam.mode().read() != 0x25 {
             copy3(cam.source().into(), cam.source_before_look_behind().into());
@@ -426,9 +427,9 @@ impl Camera {
             copy3(p(0x10), m.byte_add(0x10));
             (x(f(0x10)), f(0x14), f(0x18))
         };
-        let fx = fx.fmul_m(k(K_04));
-        let fy = x(fy).fmul_m(k(K_04));
-        setf(0x74, x(fz).fmul_m(k(K_04)).to_f32());
+        let fx = fx.fmul_m(K_04.get());
+        let fy = x(fy).fmul_m(K_04.get());
+        setf(0x74, x(fz).fmul_m(K_04.get()).to_f32());
         let pos = pos_of(self.ptr());
         set(0x10, fx.fadd_m(rd(pos, 0)));
         set(0x14, fy.fadd_m(rd(pos, 4)));
@@ -436,7 +437,7 @@ impl Camera {
         let qz = f(0x18);
         let under = g::<f32>(0xC8132C);
         if get_water_level(f32::from_bits(rd(b, 0x10)), f32::from_bits(rd(b, 0x14)), f32::from_bits(rd(b, 0x18)), p(0x68), 1, GPtr::NULL) == 0
-            || !x(qz).fsub_m(k(K_06)).fcom(x(f(0x68))).test_any(0x41)
+            || !x(qz).fsub_m(K_06.get()).fcom(x(f(0x68))).test_any(0x41)
         {
             under.write(0.0);
             return;
@@ -444,15 +445,15 @@ impl Camera {
         let lvl = f(0x68);
         let depth = x(lvl).fsub_m(qz);
         let wd = g::<f32>(0xC81330);
-        if x(k(K_0)).fcom(depth).test_any(0x41) {
+        if x(K_0.get()).fcom(depth).test_any(0x41) {
             wd.write(depth.to_f32());
         } else {
             wd.write(0.0);
         }
-        if !x(qz).fadd_m(k(K_06)).fcom(x(lvl)).test_parity(0x05) {
+        if !x(qz).fadd_m(K_06.get()).fcom(x(lvl)).test_parity(0x05) {
             under.write(1.0);
         } else {
-            let v = x(lvl).fsub_m(k(K_06)).fsubr_m(qz).fmul_m(k(K_5_6)).fsubr_m(k(K_1));
+            let v = x(lvl).fsub_m(K_06.get()).fsubr_m(qz).fmul_m(K_5_6.get()).fsubr_m(K_1.get());
             under.write(v.to_f32());
         }
     }
@@ -472,7 +473,7 @@ fn transition(this: Camera, b: GPtr<u8>) {
         }
     };
     let tf = |o: isize| rd::<f32>(this.ptr(), o);
-    let zero = x(k(K_0));
+    let zero = x(K_0.get());
     let now = TIME_MS.get();
 
     let dur = this.transition_duration().read();
@@ -485,8 +486,8 @@ fn transition(this: Camera, b: GPtr<u8>) {
     let mut ft = elx.fdiv(fild_u(this.transition_duration_target_coors().read()));
     if !ft.fcom(zero).test_parity(0x05) {
         ft = zero;
-    } else if !ft.fcom(x(k(K_1))).test_any(0x41) {
-        ft = x(k(K_1));
+    } else if !ft.fcom(x(K_1.get())).test_any(0x41) {
+        ft = x(K_1.get());
     }
     // Target.
     let c18 = tf(0xC18);
@@ -503,7 +504,7 @@ fn transition(this: Camera, b: GPtr<u8>) {
         copy3(this.target_when_inter_pol().ptr(), p(0x10));
     } else if !ft.fcom(x(c18)).test_any(0x41) {
         let c1c = tf(0xC1C);
-        let u = if x(c1c).fcom(zero).test_parity(0x44) { ft.fsub_m(c18).fdiv_m(c1c) } else { x(k(K_1)) };
+        let u = if x(c1c).fcom(zero).test_parity(0x44) { ft.fsub_m(c18).fdiv_m(c1c) } else { x(K_1.get()) };
         setf(0x20, ease(u).to_f32());
         if !x(tf(0xC18)).fcom(zero).test_parity(0x44) {
             copy3(this.target_when_inter_pol().into(), this.starting_target_for_inter_pol().into());
@@ -563,10 +564,10 @@ fn transition(this: Camera, b: GPtr<u8>) {
         normalise(GPtr::<u8>::cast::<[f32;3]>(p(0x24)));
         orthonormalise(this.ptr(), b);
         wr::<u32>(b, 0x58, this.fov_when_inter_pol().read().to_bits());
-    } else if !x(fs).fcom(x(c10)).test_any(0x41) && !x(fs).fcom(x(k(K_1))).test_parity(0x41) {
+    } else if !x(fs).fcom(x(c10)).test_any(0x41) && !x(fs).fcom(x(K_1.get())).test_parity(0x41) {
         // C10 < fS <= 1 (0x52C040).
         let c14 = tf(0xC14);
-        let u = if x(c14).fcom(zero).test_parity(0x44) { x(fs).fsub_m(c10).fdiv_m(c14) } else { x(k(K_1)) };
+        let u = if x(c14).fcom(zero).test_parity(0x44) { x(fs).fsub_m(c10).fdiv_m(c14) } else { x(K_1.get()) };
         setf(0x1C, ease(u).to_f32());
         let w = rd::<u32>(b, 0x1C);
         let swi = this.source_when_inter_pol();

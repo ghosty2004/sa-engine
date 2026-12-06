@@ -14,7 +14,7 @@ use sa_core::{hook, orig};
 use crate::camcol::{allocate_matrix, set_near_clip_raw, simple_transform_update_matrix};
 use crate::cammodes::ped_get_bone_position;
 use crate::camproc::{get_pad, vector_normalise};
-use crate::common::{Fpu, g, k, rd, wr};
+use crate::common::{Fpu, g, rd, wr};
 use crate::followped::{copy3, d, fcos, fpatan, fsin, ped_is_player, push_st0};
 use crate::rocket::{matrix_update_rw_matrix, simple_transform_update_rw_matrix};
 use crate::views::Cam;
@@ -47,7 +47,7 @@ const MOUSE_Y: usize = 0xB73428;
 const TIME_STEP: usize = 0xB7CB5C;
 
 const K_1: Global<f32> = sa_core::rdata::ONE;
-const K_0: u32 = 0; // [0x858B50]
+const K_0: Global<f32> = sa_core::rdata::ZERO;
 const K_M1: Global<f32> = sa_core::rdata::MINUS_ONE;
 const K_3: Global<f32> = sa_core::rdata::THREE;
 const K_4: Global<f32> = sa_core::rdata::FOUR;
@@ -246,11 +246,11 @@ fn look(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     let _ = get_pad(0);
     wr::<u32>(b, 0x18, g::<u32>(MOUSE_X).read());
     f.fld(rd(b, 0x18));
-    f.fcomp_m(k(K_0));
+    f.fcomp_m(K_0.get());
     wr::<u32>(b, 0x1C, g::<u32>(MOUSE_Y).read());
     let mouse = f.jp(0x44) || {
         f.fld(rd(b, 0x1C));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         f.jp(0x44)
     };
     if mouse {
@@ -279,13 +279,13 @@ fn look(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
         wr::<f32>(b, 0x68, f.fstp());
         f.fld(K_1.get());
         f.fld(rd(b, 0x14));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if !f.jp(0x5) {
             f.fstp_st(0);
             f.fld(K_M1.get());
         }
         f.fld(rd(b, 0x68));
-        f.fcomp_m(k(K_0));
+        f.fcomp_m(K_0.get());
         if !f.jp(0x5) {
             wr::<u32>(b, 0x18, K_M1.get().to_bits());
         }

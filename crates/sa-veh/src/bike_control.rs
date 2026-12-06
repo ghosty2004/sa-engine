@@ -4,7 +4,7 @@
 
 use crate::views::{HandlingData};
 use sa_world::views::{HandlingFlags};
-use crate::rdata::{FIVE_THOUSAND, FOUR_HUNDRED_THOUSAND, MINUS_ONE_OVER_250, MINUS_SEVEN_FIFTIETHS, ZERO_POINT_17453294, TWENTY_THOUSAND, ZERO_POINT_0016000001, ONE_OVER_125, ZERO_POINT_02617994, THREE_FORTIETHS_8714A8, TWO_FIFTHS_87128C};
+use crate::rdata::{FIVE_THOUSAND, FOUR_HUNDRED_THOUSAND, MINUS_ONE_OVER_250, MINUS_SEVEN_FIFTIETHS, ZERO_POINT_17453294, TWENTY_THOUSAND, ZERO_POINT_0016000001, ONE_OVER_125, THREE_FORTIETHS_8714A8, TWO_FIFTHS_87128C};
 use sa_core::rdata::{PI_OVER_180, FORTY, FOUR, HALF, MINUS_ONE, MINUS_THREE_TENTHS, ONE, HUNDRED, THOUSAND, ZERO_POINT_2617994, QUARTER, ONE_OVER_500, ONE_OVER_200, ONE_FIFTIETH, ONE_TWENTIETH, ONE_TENTH, ONE_FIFTH, THREE_TENTHS, NINE_TENTHS, NINETEEN_TWENTIETHS};
 use sa_world::views::{Ped};
 use crate::views::{BikeFlags};
@@ -974,7 +974,7 @@ fn lean_target(this: GPtr<u8>, wi: &WheelInputs, fwd_speed: f32) {
                 this,
                 0x644,
                 x(ts())
-                    .fmul_m(ZERO_POINT_02617994.get())
+                    .fmul_m(sa_core::rdata::ONE_AND_A_HALF_DEGREES.get())
                     .fadd_m(rd::<f32>(this, 0x644))
                     .to_f32(),
             );

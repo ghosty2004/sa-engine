@@ -1,7 +1,9 @@
 //! PORT-CAM: `CHandShaker` (0x94 bytes; `gHandShaker[6]` at 0xB6ECA0). Ported from the 1.0 US bytes;
 //! gta-reversed `HandShaker.cpp` and `docs/re/specs/CAM/CHandShaker.md` as reading aids.
 
+use sa_core::mem::Global;
 use sa_core::abi::HookReg;
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
@@ -22,7 +24,7 @@ pub const HAND_SHAKER_DTOR: u32 = 0x509810;
 pub const HAND_SHAKER_CTOR: u32 = 0x517740;
 
 /// 1/32767 (0x858C7C), the `rand()` scale of `Reset`.
-const RAND_SCALE: u32 = 0x3800_0100;
+const RAND_SCALE: Global<f32> = sa_core::rdata::ONE_OVER_32767;
 
 pub use sa_world::bindings::matrix_dtor;
 pub use sa_core::bindings::matrix_set_rotate;
@@ -79,13 +81,13 @@ impl HandShaker {
         self.ang().z().write(0.0);
         let s20: f32 = self.motion().z().read();
         let r1 = sa_core::orig::at_site(0x50D8A0, sa_core::crt::rand);
-        let a = xi(r1).fmul_m(k(RAND_SCALE)).to_f32();
+        let a = xi(r1).fmul_m(RAND_SCALE.get()).to_f32();
         let s1c: f32 = self.motion().y().read();
         let r2 = sa_core::orig::at_site(0x50D8BE, sa_core::crt::rand);
-        let b = xi(r2).fmul_m(k(RAND_SCALE)).to_f32();
+        let b = xi(r2).fmul_m(RAND_SCALE.get()).to_f32();
         let s18: f32 = self.motion().x().read();
         let r3 = sa_core::orig::at_site(0x50D8DC, sa_core::crt::rand);
-        let c = xi(r3).fmul_m(k(RAND_SCALE)).fmul_m(s18).to_f32();
+        let c = xi(r3).fmul_m(RAND_SCALE.get()).fmul_m(s18).to_f32();
         let d = x(b).fmul_m(s1c).to_f32();
         let e = x(a).fmul_m(s20).to_f32();
         self.vel().x().write(c);
@@ -106,7 +108,7 @@ impl HandShaker {
     pub fn process(self, degree: f32) {
         let f = |o: isize| rd::<f32>(self.ptr(), o);
         let rnd = |site: u32| sa_core::orig::at_site(site, sa_core::crt::rand);
-        let zero = x(k(0));
+        let zero = x(rdata::ZERO.get());
         // 1. scales
         let d = x(f(0x88)).fsub_m(f(0x84));
         let mut sc = [0f32; 3];
@@ -129,7 +131,7 @@ impl HandShaker {
             }
         }
         // 3. random motion
-        let c = k(RAND_SCALE);
+        let c = RAND_SCALE.get();
         let mz = f(0x20);
         let r1 = xi(rnd(0x50DA6A)).fmul_m(c).to_f32();
         let my = f(0x1C);
@@ -139,7 +141,7 @@ impl HandShaker {
         let mut vx = r3.fmul_m(mx).fmul_m(sc[0]);
         let mut vy = x(r2).fmul_m(my).fmul_m(sc[1]);
         let mut vz = x(r1).fmul_m(mz).fmul_m(sc[2]);
-        let neg = k(0xBF80_0000); // -1.0 [0x858C1C]
+        let neg = rdata::MINUS_ONE.get(); // -1.0 [0x858C1C]
         if !x(f(0)).fcom(zero).test_any(0x41) {
             vx = vx.fmul_m(neg);
         }
@@ -154,17 +156,17 @@ impl HandShaker {
         self.vel().z().write(vz.fadd_m(f(0x2C)).to_f32());
         // 4. time and twitch test
         let ms = x(sa_core::timer::TIME_STEP_NON_CLIPPED.get())
-            .fmul_m(k(0x3CA3_D70A))
-            .fmul_m(k(0x447A_0000));
+            .fmul_m(rdata::ONE_FIFTIETH.get())
+            .fmul_m(rdata::THOUSAND.get());
         let msi = ms.ftol() as u32;
         let mut tf = xi(msi as i32);
         if (msi as i32) < 0 {
-            tf = tf.fadd_m(k(0x4F80_0000));
+            tf = tf.fadd_m(rdata::TWO_TO_THE_32.get());
         }
         let t = tf.fmul_m(k(0x3CF5_C28F)).to_f32(); // 0.03 [0x85A6EC]
         let n = xi(self.twitch_freq().read()).fmul_m(t).ftol() as u32 as i32;
         let r = rnd(0x50DB7B) & 0xFFFF;
-        let kk = xi(r).fmul_m(k(0x3800_0000)).fmul(xi(n.wrapping_sub(1))).ftol() as u32;
+        let kk = xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul(xi(n.wrapping_sub(1))).ftol() as u32;
         if kk.wrapping_add(1) == 2 {
             // 5. twitch
             let tv = || f(0x90);

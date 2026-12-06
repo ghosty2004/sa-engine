@@ -6,6 +6,7 @@
 //! dwords, so a signalling NaN in a `.data` tunable or a `gCamColVars` row reaches the callee unchanged.
 
 use sa_core::abi::{Fp, HookReg, entry_residue, stack_footprint};
+use sa_core::rdata;
 use sa_core::mem::GPtr;
 use sa_core::platform::SCENE_CAMERA;
 use sa_core::pools::MODEL_INFO_PTRS;
@@ -288,8 +289,8 @@ fn ped_standing(this: GPtr<u8>, ped: Ped) {
     let clump = ped.rw_object().read();
     let a = fov
         .fmul_m(k(0x3F00_0000)) // 0.5 [0x858B8C]
-        .fsubr_m(k(0x42B4_0000)) // 90.0 [0x85991C]
-        .fmul_m(k(0x3C8E_FA35)) // 0.017453292 [0x8595EC]
+        .fsubr_m(rdata::NINETY.get()) // 90.0 [0x85991C]
+        .fmul_m(rdata::PI_OVER_180.get()) // 0.017453292 [0x8595EC]
         .fsin()
         .fmul_m(LAST_RADIUS_USED_IN_COLLISION_PREVENTION.get())
         .to_f32();
@@ -345,7 +346,7 @@ fn ped_standing(this: GPtr<u8>, ped: Ped) {
     if !jne(mn, x(INC_PED_MAX_NEAR.get()), 0x41) {
         mn = x(INC_PED_MAX_NEAR.get());
     }
-    let cm = ftol32(mn.fmul_m(k(0x42C8_0000))); // 100.0 [0x858628]
+    let cm = ftol32(mn.fmul_m(rdata::HUNDRED.get())); // 100.0 [0x858628]
     let v = xi(cm).fmul_m(k(0x3C23_D70A)).to_f32(); // 0.01 [0x858C58]
     set_near_clip_raw(SCENE_CAMERA.get(), f32::from_bits(v.to_bits()));
 }
@@ -455,7 +456,7 @@ impl Camera {
                         .fadd(py.fmul_m(m.up().y().read()))
                         .fadd(px.fmul_m(m.up().x().read()))
                         .fsub_m(COL_DET_MIN_SPHERE_BOTTOM.get());
-                    let lo = x(k(0x3E4C_CCCD)); // 0.2 [0x858CC4]
+                    let lo = x(rdata::ONE_FIFTH.get()); // 0.2 [0x858CC4]
                     if !jne(lo, h, 0x41) {
                         h = lo;
                     }
