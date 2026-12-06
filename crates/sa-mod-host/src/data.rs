@@ -63,6 +63,9 @@ pub struct DataFiles {
     pub ipl: Vec<String>,
     /// Texture dictionaries.
     pub txd: Vec<String>,
+    /// Entries of the mod's image archives that take the place of the game's entries of the same name
+    /// (`replace`, API 1.17): texture dictionaries (`.txd`) and models (`.dff`). Not files of the folder.
+    pub replace: Vec<String>,
 }
 
 impl DataFiles {
@@ -88,12 +91,13 @@ impl DataFiles {
             "col" => &mut self.col,
             "ipl" => &mut self.ipl,
             "txd" => &mut self.txd,
+            "replace" => &mut self.replace,
             _ => return None,
         })
     }
 
-    /// Parses the `[data]` table: lists of plain file names whose extension is their key. Unknown keys are
-    /// warnings.
+    /// Parses the `[data]` table: lists of plain file names whose extension is their key (`replace`: `.txd` or
+    /// `.dff`). Unknown keys are warnings.
     pub fn parse(table: &Value, warnings: &mut Vec<String>) -> Result<DataFiles, String> {
         let Value::Table(t) = table else {
             return Err("mod.toml: [data] is not a table".into());
@@ -102,7 +106,7 @@ impl DataFiles {
         for (k, v) in t {
             let Some(list) = files.list_mut(k) else {
                 warnings.push(format!(
-                    "[data] {k}: unknown kind, ignored (known: {})",
+                    "[data] {k}: unknown kind, ignored (known: {}, replace)",
                     KINDS.join(", ")
                 ));
                 continue;
@@ -114,7 +118,13 @@ impl DataFiles {
             };
             for n in names {
                 let Value::String(n) = n else { return Err(bad(n)) };
-                check_name(n, k).map_err(|e| format!("mod.toml: data.{k}: {e}"))?;
+                if k == "replace" {
+                    check_name(n, "txd")
+                        .or_else(|_| check_name(n, "dff"))
+                        .map_err(|_| format!("mod.toml: data.replace: {n:?}: not a .txd or .dff entry name"))?;
+                } else {
+                    check_name(n, k).map_err(|e| format!("mod.toml: data.{k}: {e}"))?;
+                }
                 if list.iter().any(|m| m.eq_ignore_ascii_case(n)) {
                     return Err(format!("mod.toml: data.{k}: {n:?} is named twice"));
                 }
@@ -408,8 +418,26 @@ pub struct ModData {
     pub fs: Box<dyn GameFs>,
 }
 
+/// An entry of a mod's image archives that takes the place of the game's entry of the same name
+/// ([`DataFiles::replace`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Replacement {
+    /// The mod's id.
+    pub id: String,
+    /// The mod's joined archive as the game opens it (relative to the game folder).
+    pub image: String,
+    /// The entry's name, as `[data]` names it.
+    pub name: String,
+    /// Its position in the archive, in sectors.
+    pub pos: u32,
+    /// Its size in sectors.
+    pub size: u32,
+}
+
 /// What the mods' data does to the game's start-up ([`plan`]).
 pub struct Plan {
+    /// The entries the mods' archives replace, in load order.
+    pub replacements: Vec<Replacement>,
     /// The level file with the mods' lines.
     pub level_file: Vec<u8>,
     /// What the mods' definitions add to the model-info stores.
@@ -433,6 +461,7 @@ pub fn plan(
     let mut needs = StoreNeeds::default();
     let mut lines = Vec::new();
     let mut accepted = Vec::new();
+    let mut replacements = Vec::new();
     for m in mods {
         let d = format!("{root}\\{}", m.id);
         let check = || -> Result<(StoreNeeds, Option<Joined>), String> {
@@ -452,6 +481,11 @@ pub fn plan(
             } else {
                 None
             };
+            for r in &m.files.replace {
+                if joined.as_ref().and_then(|j| j.entry(r)).is_none() {
+                    return Err(format!("replace: {r:?} is not an entry of the mod's image archives"));
+                }
+            }
             let mut n = StoreNeeds {
                 collision_models: joined.as_ref().map_or(0, |j| j.collision_models),
                 texture_dictionaries: joined.as_ref().map_or(0, |j| j.texture_dictionaries)
@@ -485,6 +519,16 @@ pub fn plan(
                 ));
                 let fs: Box<dyn GameFs> = match joined {
                     Some(j) => {
+                        for r in &m.files.replace {
+                            let (pos, size) = j.entry(r).expect("checked above");
+                            replacements.push(Replacement {
+                                id: m.id.clone(),
+                                image: format!("{d}\\{ARCHIVES}"),
+                                name: r.clone(),
+                                pos,
+                                size,
+                            });
+                        }
                         free -= 1;
                         log(format!(
                             "mod {}: {} image archives as {d}\\{ARCHIVES}: {} entries",
@@ -505,6 +549,7 @@ pub fn plan(
         }
     }
     Plan {
+        replacements,
         level_file: merge_level_file(level_file, &lines),
         needs,
         mods: accepted,
@@ -589,6 +634,22 @@ impl Joined {
             entries,
             collision_models,
             texture_dictionaries,
+        })
+    }
+}
+
+impl Joined {
+    /// The position and size in sectors of the entry `name` (matched without case; the first of that name).
+    pub fn entry(&self, name: &str) -> Option<(u32, u32)> {
+        let entries = &self.dir[8..8 + 32 * self.entries];
+        entries.as_chunks::<32>().0.iter().find_map(|e| {
+            let n = &e[8..];
+            let n = &n[..n.iter().position(|&b| b == 0).unwrap_or(n.len())];
+            n.eq_ignore_ascii_case(name.as_bytes()).then(|| {
+                let pos = u32::from_le_bytes([e[0], e[1], e[2], e[3]]);
+                let (streaming, size) = (u16::from_le_bytes([e[4], e[5]]), u16::from_le_bytes([e[6], e[7]]));
+                (pos, u32::from(if streaming != 0 { streaming } else { size }))
+            })
         })
     }
 }
@@ -759,7 +820,11 @@ mod tests {
         assert_eq!(f.img, ["SAMP.img"]);
         assert_eq!(f.ide, ["SAMP.ide", "CUSTOM.ide"]);
         assert_eq!(w.len(), 1, "{w:?}");
+        let (f, _) = files("[data]\nimg = [\"a.img\"]\nreplace = [\"radar00.txd\", \"x.dff\"]\n").unwrap();
+        assert_eq!(f.replace, ["radar00.txd", "x.dff"]);
+        assert_eq!(f.all().count(), 1);
         for bad in [
+            "replace = [\"x.col\"]",
             "img = [\"../x.img\"]",
             "img = [\"x.ide\"]",
             "img = [\"x y.img\"]",
@@ -811,6 +876,7 @@ mod tests {
             col: vec!["S.col".into()],
             ipl: vec!["S.ipl".into()],
             txd: vec!["t.txd".into()],
+            replace: Vec::new(),
         };
         let l = LevelLines::of("mods\\s", &f);
         let dat = b"IDE DATA\\A.IDE\r\n\r\nIPL DATA\\MAP.ZON\r\nIPL DATA\\B.IPL\r\n";
@@ -873,6 +939,10 @@ mod tests {
         let names = ["a.img".to_string(), "b.img".to_string()];
         let j = Joined::new(&mem, &names).unwrap();
         assert_eq!(j.entries, 3);
+        // after the joined directory's sector: a (4 sectors) from sector 1, then b from sector 5
+        assert_eq!(j.entry("Y.TXD"), Some((3, 2)));
+        assert_eq!(j.entry("z.dff"), Some((6, 1)));
+        assert_eq!(j.entry("w.txd"), None);
         let fs = WithArchives {
             fs: Box::new(mem),
             joined: Arc::new(j),

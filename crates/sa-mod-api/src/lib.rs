@@ -34,7 +34,7 @@ pub const EXPORT_MEMORY: &str = "memory";
 /// The API's major version.
 pub const API_MAJOR: u16 = 1;
 /// The API's minor version.
-pub const API_MINOR: u16 = 16;
+pub const API_MINOR: u16 = 17;
 
 /// `major << 16 | minor`, the value of the `sa_api_version` export.
 pub const fn pack_version(major: u16, minor: u16) -> i32 {
@@ -451,6 +451,7 @@ pub mod script {
         (0x06EA, "HAS_VEHICLE_MOD_LOADED", "i"),
         (0x06ED, "GIVE_VEHICLE_PAINTJOB", "vi"),
         (0x0729, "TASK_USE_MOBILE_PHONE", "pi"),
+        (0x075B, "SET_RADAR_ZOOM", "i"),
         (0x075E, "LOAD_SHOP", "s"),
         (0x0792, "CLEAR_CHAR_TASKS_IMMEDIATELY", "p"),
         (0x07A7, "TASK_JETPACK", "p"),

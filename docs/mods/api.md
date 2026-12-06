@@ -1,4 +1,4 @@
-# Mod API reference (API 1.16)
+# Mod API reference (API 1.17)
 
 The interface is defined once, in `crates/sa-mod-api/src/lib.rs` (`for_each_import!`, `for_each_export!`); this page
 explains it. The Rust SDK (`crates/sa-mod`) wraps every function; other languages import the functions from module
@@ -42,6 +42,7 @@ key's extension, at most 23 characters), matched without case:
 | `col` | read as a collision file (`COLFILE 0` line) | |
 | `ipl` | read as a placement file (`IPL` line, after the game's own) | |
 | `txd` | loaded into a texture dictionary slot named after the file (`blanktex.txd`: `"blanktex"`), kept loaded | e.g. `load_texture("blanktex", ...)` |
+| `replace` (1.17) | not a file: entries of the mod's `img` archives (`.txd`, `.dff`) | the game's texture dictionary or model of that name streams from the mod's entry instead of its own archive (e.g. the radar's `radar00.txd` .. `radar143.txd`, which the radar and the menu's map draw). Each must be an entry of the mod's archives, else the mod's data does not load; a name the game does not have is left alone with a log line |
 
 The files appear to the game at `mods\<id>\`; a mod's image archives (`VER2`) are joined into one,
 `mods\<id>\archives.all.img` (one directory, the archives' bytes after it), so each mod with archives takes one of
@@ -722,3 +723,15 @@ the frame rate, so at a higher frame rate an aimed strafe starts and stops soone
 | `set_frame_limit(fps)` (`state = "write"`; not inside a hook: WRONG_PHASE) | `game::set_frame_limit(fps)` | `RsGlobal.frameLimit` (30; `RsInitialize` sets it as the game starts, so from `sa_settings` on), 1..=1000: the rate `WinMain`'s frame limiter caps at while the menu's Frame Limiter is on (the default). Above 71 the native pacing also skips `Idle`'s 14 ms minimum frame time, as it does with the limiter off. The host gives the game its value back when it disables the mod; BAD_ARG outside the range |
 
 Nothing changes without a mod that asks for it: the option is on and the limit the game's own.
+
+## Level 17: replacing the game's archive entries (1.17)
+
+`[data] replace` (see Game data) lists entries of a mod's image archives that take the place of the game's entries
+of the same name: after `CStreaming::LoadCdDirectory` has read every archive's directory (where the first entry of a
+name wins, so the game's own), the streaming entry of each named texture dictionary or model is pointed at the mod's
+joined archive (image, position, size; its next-on-disc link cleared). The game then streams the mod's version
+whenever it needs that entry. Nothing changes without a mod that names entries.
+
+The script commands also allow `SET_RADAR_ZOOM` (075B): `CTheScripts::RadarZoomValue` = the value as a byte, the
+radar's range on foot `180 - value` units (`CRadar::DrawMap`; 0: the game's 180). The value stays until a command
+changes it (the menu's map does not use it).

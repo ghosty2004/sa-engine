@@ -24,6 +24,8 @@ const DEFAULT_LEVEL_FILE: &str = "data\\default.dat";
 pub const MODEL_INFO_INITIALISE: u32 = 0x4C6810;
 /// `CGame::Init2`: the mods' texture dictionaries are loaded before it (the level data is loaded then).
 pub const GAME_INIT2: u32 = 0x5BA1A0;
+/// `CStreaming::LoadCdDirectory()`: the entries the mods replace are pointed at their archives after it.
+pub const LOAD_CD_DIRECTORY: u32 = 0x5B82C0;
 
 /// The level file with the mods' lines.
 static LEVEL: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
@@ -39,6 +41,8 @@ struct Pending {
     needs: Option<StoreNeeds>,
     /// The mods' texture dictionaries: (mod id, path in the game folder).
     txds: Vec<(String, String)>,
+    /// The game's archive entries the mods replace.
+    replacements: Vec<data::Replacement>,
 }
 
 /// Where the mods' folders appear in the game folder (`mods\<id>`).
@@ -92,13 +96,18 @@ pub fn install(host: &mut sa_mod_host::Host) -> Vec<u32> {
         }
     });
     let _ = LEVEL.set(Arc::new(plan.level_file));
+    let mut watched = vec![MODEL_INFO_INITIALISE, GAME_INIT2];
+    if !plan.replacements.is_empty() {
+        watched.push(LOAD_CD_DIRECTORY);
+    }
     PENDING.with_borrow_mut(|p| {
         *p = Pending {
             needs: Some(plan.needs),
             txds,
+            replacements: plan.replacements,
         }
     });
-    vec![MODEL_INFO_INITIALISE, GAME_INIT2]
+    watched
 }
 
 /// The stores' growth: each by what the mods' definitions add.
@@ -175,6 +184,56 @@ fn load_txds(txds: Vec<(String, String)>) {
     }
 }
 
+/// Points the streaming entries of the game's texture dictionaries and models that `replacements` name at the
+/// mods' archives (after the game read every archive's directory, where the first entry of a name won).
+fn replace_entries(replacements: Vec<data::Replacement>) {
+    use sa_core::mem::GPtr;
+    use sa_stream::shared::{CStreamingInfo, RESOURCE_ID_TXD};
+    let files = sa_stream::streaming::FILES.ptr().cast::<sa_stream::streaming::StreamingFile>();
+    for r in replacements {
+        let image = (0..data::MAX_IMAGES as i32).find(|&i| {
+            let name = files.wrapping_index(i).read().name;
+            let len = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+            // the level file's IMG lines keep their trailing blanks in `ms_files`
+            name[..len].trim_ascii().eq_ignore_ascii_case(r.image.as_bytes())
+        });
+        let (stem, ext) = r.name.rsplit_once('.').unwrap_or((&r.name, ""));
+        let mut c_name = stem.as_bytes().to_vec();
+        c_name.push(0);
+        let id = if ext.eq_ignore_ascii_case("txd") {
+            sa_access::txd_slot(stem.as_bytes()).map(|s| s + RESOURCE_ID_TXD)
+        } else {
+            let mut id = -1i32;
+            let found = sa_core::bindings::get_model_info(GPtr::from_raw(c_name.as_mut_ptr()), GPtr::from_raw(&raw mut id));
+            (!found.cast::<u8>().is_null()).then_some(id)
+        };
+        let Some(image) = image else {
+            let open: Vec<String> = (0..data::MAX_IMAGES as i32)
+                .map(|i| {
+                    let name = files.wrapping_index(i).read().name;
+                    let len = name.iter().position(|&b| b == 0).unwrap_or(name.len());
+                    String::from_utf8_lossy(&name[..len]).into_owned()
+                })
+                .collect();
+            println!("sa-game: mod {}: replace {}: the game has not opened {} ({open:?})", r.id, r.name, r.image);
+            continue;
+        };
+        let Some(id) = id else {
+            println!("sa-game: mod {}: replace {}: the game has no such entry, left alone", r.id, r.name);
+            continue;
+        };
+        let info = GPtr::<CStreamingInfo>::from_addr(sa_access::addr::STREAMING_INFO as usize).wrapping_index(id);
+        let mut i = info.read();
+        i.img_id = image as u8;
+        i.cd_offset = r.pos;
+        i.cd_size = r.size;
+        // the game's next entry on its disc is not next to this one any more
+        i.next_index_on_cd = -1;
+        info.write(i);
+        println!("sa-game: mod {}: {} replaces the game's (streaming id {id})", r.id, r.name);
+    }
+}
+
 /// The use of the pools the game's data fills (`CPool`: objects, byte map, size; a free slot's byte has bit 7).
 fn pool_use() -> String {
     use sa_core::pools::{BUILDING_POOL, COL_MODEL_POOL, DUMMY_POOL};
@@ -206,6 +265,9 @@ pub fn observed(o: &Observed<'_>) {
             if let Some(n) = PENDING.with_borrow_mut(|p| p.needs.take()) {
                 raise_stores(n);
             }
+        }
+        LOAD_CD_DIRECTORY if matches!(o.phase, Phase::After) => {
+            replace_entries(PENDING.with_borrow_mut(|p| std::mem::take(&mut p.replacements)));
         }
         GAME_INIT2 if matches!(o.phase, Phase::Before) => {
             let txds = PENDING.with_borrow_mut(|p| std::mem::take(&mut p.txds));
