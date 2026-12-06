@@ -2259,6 +2259,7 @@ use sa_core::bindings::rw_tex_dictionary_get_current;
 use crate::bindings::add_image_to_list;
 use crate::bindings::load_collision_file_call;
 use crate::bindings::load_object_instance_line_call;
+use crate::bindings::object_data_initialise;
 orig! {
     fn load_object_call(line: GPtr<u8>) -> i32 = cdecl 0x5B3C60 => load_object;
     fn load_time_object_call(line: GPtr<u8>) -> i32 = cdecl 0x5B3DE0 => load_time_object;
@@ -2301,8 +2302,6 @@ orig! {
     fn remove_related_ipls(idx: i32) = cdecl 0x405110 => unported;
     /// ModelIndices::MatchAllModelStrings (0x5B57C0)
     fn match_all_model_strings() = cdecl 0x5B57C0 => unported;
-    /// CObjectData::Initialise (0x5B5360)
-    fn object_data_initialise(name: GPtr<u8>, b: u8) = cdecl 0x5B5360 => unported;
     /// CVehicleModelInfo::SetupCommonData (0x5B8F00)
     fn setup_common_data() = cdecl 0x5B8F00 => crate::modelinfo::vehicle::setup_common_data;
     /// CStreaming::Init2 (0x5B8AD0)

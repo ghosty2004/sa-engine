@@ -8,6 +8,7 @@
 //! col = ["extra.col"]         # collision files
 //! ipl = ["SAMP.ipl"]          # placements
 //! txd = ["blanktex.txd"]      # texture dictionaries, each in a slot named after its file ("blanktex")
+//! objects = ["SAMP.dat"]      # object data (physics, special collision response) for the mod's models
 //! ```
 //!
 //! A mod's image archives are joined into one (`mods\<id>\archives.img`, [`Joined`]: one directory, the archives'
@@ -19,6 +20,8 @@
 //! registers what it holds like the game's own images do: models by name, texture dictionaries, collision and IPL
 //! slots, and every `.ifp` as an animation block. Texture dictionaries are loaded into their slots where the game
 //! loads its own loose dictionaries (after `CGame::Init1`'s "particle" slot; the host does it before `CGame::Init2`).
+//! Object data lines ([`object_lines`], only for the mod's own models) are read by the game's object data loader
+//! after its own lines ([`merge_object_file`]).
 //!
 //! The game's limits hold: eight images in all (the game's own take two from `CStreaming::InitImageList`, one for
 //! `MODELS\PLAYER.IMG` and one per `IMG` line of its level files, six with the stock files), model ids below 20,000, and each model-info
@@ -66,6 +69,9 @@ pub struct DataFiles {
     /// Entries of the mod's image archives that take the place of the game's entries of the same name
     /// (`replace`, API 1.17): texture dictionaries (`.txd`) and models (`.dff`). Not files of the folder.
     pub replace: Vec<String>,
+    /// Object data for the mod's models in the format of the game's `DATA\OBJECT.DAT` (`objects`, API 1.18; `.dat`
+    /// files).
+    pub objects: Vec<String>,
 }
 
 impl DataFiles {
@@ -82,6 +88,7 @@ impl DataFiles {
             .chain(&self.col)
             .chain(&self.ipl)
             .chain(&self.txd)
+            .chain(&self.objects)
     }
 
     fn list_mut(&mut self, kind: &str) -> Option<&mut Vec<String>> {
@@ -92,12 +99,13 @@ impl DataFiles {
             "ipl" => &mut self.ipl,
             "txd" => &mut self.txd,
             "replace" => &mut self.replace,
+            "objects" => &mut self.objects,
             _ => return None,
         })
     }
 
     /// Parses the `[data]` table: lists of plain file names whose extension is their key (`replace`: `.txd` or
-    /// `.dff`). Unknown keys are warnings.
+    /// `.dff`; `objects`: `.dat`). Unknown keys are warnings.
     pub fn parse(table: &Value, warnings: &mut Vec<String>) -> Result<DataFiles, String> {
         let Value::Table(t) = table else {
             return Err("mod.toml: [data] is not a table".into());
@@ -106,7 +114,7 @@ impl DataFiles {
         for (k, v) in t {
             let Some(list) = files.list_mut(k) else {
                 warnings.push(format!(
-                    "[data] {k}: unknown kind, ignored (known: {}, replace)",
+                    "[data] {k}: unknown kind, ignored (known: {}, replace, objects)",
                     KINDS.join(", ")
                 ));
                 continue;
@@ -123,7 +131,8 @@ impl DataFiles {
                         .or_else(|_| check_name(n, "dff"))
                         .map_err(|_| format!("mod.toml: data.replace: {n:?}: not a .txd or .dff entry name"))?;
                 } else {
-                    check_name(n, k).map_err(|e| format!("mod.toml: data.{k}: {e}"))?;
+                    let ext = if k == "objects" { "dat" } else { k.as_str() };
+                    check_name(n, ext).map_err(|e| format!("mod.toml: data.{k}: {e}"))?;
                 }
                 if list.iter().any(|m| m.eq_ignore_ascii_case(n)) {
                     return Err(format!("mod.toml: data.{k}: {n:?} is named twice"));
@@ -246,14 +255,13 @@ fn load_line(raw: &[u8]) -> String {
     s.trim_start().to_string()
 }
 
-/// What the definition file `text` adds to the model-info stores, read as `CFileLoader::LoadObjectTypes` reads it
-/// (four-letter section tags, `end`, `#` comments); an error for a model id outside `0..model_count`.
-pub fn ide_needs(text: &[u8], model_count: u32) -> Result<StoreNeeds, String> {
-    let mut n = StoreNeeds::default();
+/// Walks the definition file `text` as `CFileLoader::LoadObjectTypes` reads it (four-letter section tags, `end`, `#`
+/// comments), handing each line's section and words to `line`; an error for a model id outside `0..model_count`.
+fn ide_lines(text: &[u8], model_count: u32, mut line: impl FnMut(&str, &[&str])) -> Result<(), String> {
     let mut section: Option<&str> = None;
     for (i, raw) in text.split(|&b| b == b'\n').enumerate() {
-        let line = load_line(raw);
-        if line.is_empty() || line.starts_with('#') {
+        let l = load_line(raw);
+        if l.is_empty() || l.starts_with('#') {
             continue;
         }
         let Some(sec) = section else {
@@ -261,16 +269,15 @@ pub fn ide_needs(text: &[u8], model_count: u32) -> Result<StoreNeeds, String> {
                 "objs", "tobj", "weap", "hier", "anim", "cars", "peds", "path", "2dfx", "txdp",
             ]
             .into_iter()
-            .find(|t| line.as_bytes().starts_with(t.as_bytes()));
+            .find(|t| l.as_bytes().starts_with(t.as_bytes()));
             continue;
         };
-        if line.starts_with("end") {
+        if l.starts_with("end") {
             section = None;
             continue;
         }
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let defines = !matches!(sec, "path" | "2dfx" | "txdp");
-        if defines {
+        let words: Vec<&str> = l.split_whitespace().collect();
+        if defines_models(sec) {
             let id = words.first().and_then(|w| w.parse::<i64>().ok());
             match id {
                 Some(id) if (0..i64::from(model_count)).contains(&id) => {}
@@ -283,25 +290,108 @@ pub fn ide_needs(text: &[u8], model_count: u32) -> Result<StoreNeeds, String> {
                 }
             }
         }
-        match sec {
-            "objs" => {
-                let flags = words.last().and_then(|w| w.parse::<i64>().ok()).unwrap_or(0);
-                if flags & 0x1000 == 0 {
-                    n.atomic += 1;
-                } else {
-                    n.damage_atomic += 1;
-                }
-            }
-            "tobj" => n.time += 1,
-            "weap" => n.weapon += 1,
-            "hier" | "anim" => n.clump += 1,
-            "cars" => n.vehicle += 1,
-            "peds" => n.ped += 1,
-            "2dfx" => n.effects_2d += 1,
-            _ => {}
-        }
+        line(sec, &words);
     }
+    Ok(())
+}
+
+/// Whether the lines of the definition section `sec` define models (id, name, ...).
+fn defines_models(sec: &str) -> bool {
+    !matches!(sec, "path" | "2dfx" | "txdp")
+}
+
+/// What the definition file `text` adds to the model-info stores, read as `CFileLoader::LoadObjectTypes` reads it
+/// (four-letter section tags, `end`, `#` comments); an error for a model id outside `0..model_count`.
+pub fn ide_needs(text: &[u8], model_count: u32) -> Result<StoreNeeds, String> {
+    let mut n = StoreNeeds::default();
+    ide_lines(text, model_count, |sec, words| match sec {
+        "objs" => {
+            let flags = words.last().and_then(|w| w.parse::<i64>().ok()).unwrap_or(0);
+            if flags & 0x1000 == 0 {
+                n.atomic += 1;
+            } else {
+                n.damage_atomic += 1;
+            }
+        }
+        "tobj" => n.time += 1,
+        "weap" => n.weapon += 1,
+        "hier" | "anim" => n.clump += 1,
+        "cars" => n.vehicle += 1,
+        "peds" => n.ped += 1,
+        "2dfx" => n.effects_2d += 1,
+        _ => {}
+    })?;
     Ok(n)
+}
+
+/// The names of the models the definition file `text` defines, read as [`ide_needs`] reads it.
+pub fn ide_model_names(text: &[u8], model_count: u32) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    ide_lines(text, model_count, |sec, words| {
+        if defines_models(sec)
+            && let Some(n) = words.get(1)
+        {
+            names.push((*n).to_string());
+        }
+    })?;
+    Ok(names)
+}
+
+/// The longest object data line a mod may give (`CObjectData::Initialise` reads the model name into 256 bytes).
+pub const MAX_OBJECT_LINE: usize = 255;
+
+/// The object data lines of a mod's file `text` in the format of the game's `DATA\OBJECT.DAT`, read as
+/// `CObjectData::Initialise` reads its file (each line as `CFileLoader::LoadLine` hands it on: `;` comments and empty
+/// lines skipped, a line starting with `*` ends the file): the lines as they are (without their line end) and the
+/// model name each names (its first word). An error for a line that names a model outside `own` (matched without
+/// case) or that is longer than [`MAX_OBJECT_LINE`].
+pub fn object_lines(text: &[u8], own: &[String]) -> Result<Vec<(String, String)>, String> {
+    let mut lines = Vec::new();
+    for (i, raw) in text.split(|&b| b == b'\n').enumerate() {
+        let l = load_line(raw);
+        if l.starts_with('*') {
+            break;
+        }
+        if l.is_empty() || l.starts_with(';') {
+            continue;
+        }
+        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+        if raw.len() > MAX_OBJECT_LINE {
+            return Err(format!("line {}: longer than {MAX_OBJECT_LINE} characters", i + 1));
+        }
+        let name = l.split_whitespace().next().unwrap_or_default();
+        if !own.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            return Err(format!("line {}: {name:?} is not a model of the mod's definitions", i + 1));
+        }
+        lines.push((String::from_utf8_lossy(raw).into_owned(), name.to_string()));
+    }
+    Ok(lines)
+}
+
+/// The game's object data file `original` with the mods' lines (in load order) before its first line that starts
+/// with `*` (where `CObjectData::Initialise` stops), or at its end. Line endings follow the file's.
+pub fn merge_object_file(original: &[u8], lines: &[&str]) -> Vec<u8> {
+    let crlf = original.windows(2).any(|w| w == b"\r\n");
+    let eol: &[u8] = if crlf { b"\r\n" } else { b"\n" };
+    let mut at = 0;
+    let mut end = original.len();
+    for raw in original.split_inclusive(|&b| b == b'\n') {
+        if load_line(raw).starts_with('*') {
+            end = at;
+            break;
+        }
+        at += raw.len();
+    }
+    let mut v = original[..end].to_vec();
+    if !v.is_empty() && !v.ends_with(b"\n") {
+        v.extend_from_slice(eol);
+    }
+    for l in lines {
+        v.extend_from_slice(l.as_bytes());
+        v.extend_from_slice(eol);
+    }
+    v.extend_from_slice(&original[end..]);
+    v
 }
 
 /// The collision models of a collision file's bytes (`COLL`, `COL2`, `COL3`, `COL4` chunks, as
@@ -434,8 +524,38 @@ pub struct Replacement {
     pub size: u32,
 }
 
+/// A mod's object data lines ([`DataFiles::objects`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ObjectLines {
+    /// The mod's id.
+    pub id: String,
+    /// The lines, in the order of its files ([`object_lines`]).
+    pub lines: Vec<String>,
+    /// The model each line names.
+    pub models: Vec<String>,
+}
+
+impl ObjectLines {
+    /// The most entries of `CObjectData::ms_aObjectInfo` its lines can add to those of `seen` (the values of the
+    /// lines read before, which it extends): a line whose values read the same as an earlier line's takes none (the
+    /// loader gives it the earlier line's entry), any other at most one.
+    pub fn new_entries(&self, seen: &mut Vec<String>) -> usize {
+        let mut n = 0;
+        for l in &self.lines {
+            let values = load_line(l.as_bytes()).split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+            if !seen.contains(&values) {
+                seen.push(values);
+                n += 1;
+            }
+        }
+        n
+    }
+}
+
 /// What the mods' data does to the game's start-up ([`plan`]).
 pub struct Plan {
+    /// The mods' object data lines, in load order (mods without any left out).
+    pub objects: Vec<ObjectLines>,
     /// The entries the mods' archives replace, in load order.
     pub replacements: Vec<Replacement>,
     /// The level file with the mods' lines.
@@ -462,9 +582,10 @@ pub fn plan(
     let mut lines = Vec::new();
     let mut accepted = Vec::new();
     let mut replacements = Vec::new();
+    let mut objects = Vec::new();
     for m in mods {
         let d = format!("{root}\\{}", m.id);
-        let check = || -> Result<(StoreNeeds, Option<Joined>), String> {
+        let check = || -> Result<(StoreNeeds, Option<Joined>, ObjectLines), String> {
             let images = usize::from(!m.files.img.is_empty());
             if images > 0 && d.len() + 1 + ARCHIVES.len() > MAX_IMAGE_PATH {
                 return Err(format!(
@@ -495,9 +616,24 @@ pub fn plan(
             for f in &m.files.col {
                 n.collision_models += collision_models(&m.fs.read(f).map_err(|e| format!("{f}: {e}"))?);
             }
+            let mut models = Vec::new();
             for f in &m.files.ide {
                 let text = m.fs.read(f).map_err(|e| format!("{f}: {e}"))?;
                 n += ide_needs(&text, sa_access::addr::MODEL_INFO_COUNT).map_err(|e| format!("{f}: {e}"))?;
+                models.extend(
+                    ide_model_names(&text, sa_access::addr::MODEL_INFO_COUNT).map_err(|e| format!("{f}: {e}"))?,
+                );
+            }
+            let mut o = ObjectLines {
+                id: m.id.clone(),
+                ..Default::default()
+            };
+            for f in &m.files.objects {
+                let text = m.fs.read(f).map_err(|e| format!("{f}: {e}"))?;
+                for (line, model) in object_lines(&text, &models).map_err(|e| format!("{f}: {e}"))? {
+                    o.lines.push(line);
+                    o.models.push(model);
+                }
             }
             if n.effects_2d > 0 {
                 // a model's effects are indices into this store (`CBaseModelInfo::Add2dEffect`): it stays in place
@@ -506,11 +642,14 @@ pub fn plan(
                     n.effects_2d
                 ));
             }
-            Ok((n, joined))
+            Ok((n, joined, o))
         };
         match check() {
-            Ok((n, joined)) => {
+            Ok((n, joined, o)) => {
                 needs += n;
+                if !o.lines.is_empty() {
+                    objects.push(o);
+                }
                 lines.push(LevelLines::of(&d, &m.files));
                 log(format!(
                     "mod {}: data from {d}: {} files, definitions add {n}",
@@ -549,6 +688,7 @@ pub fn plan(
         }
     }
     Plan {
+        objects,
         replacements,
         level_file: merge_level_file(level_file, &lines),
         needs,
@@ -860,6 +1000,49 @@ mod tests {
         assert_eq!(collision_models(b"COL3\x04\0\0\0abcdCOLL\0\0\0\0xx"), 2);
         assert!(ide_needs(b"objs\nx, a, b, 100, 0\nend\n", 20000).is_err());
         assert_eq!(ide_needs(b"", 20000).unwrap(), StoreNeeds::default());
+        assert_eq!(ide_model_names(ide, 20000).unwrap(), ["a", "a", "a", "a", "a"]);
+        assert_eq!(
+            ide_model_names(b"objs\n18631, door_a, t, 100, 0\nend\nhier\n18632, Door_B, t\nend\n", 20000).unwrap(),
+            ["door_a", "Door_B"]
+        );
+    }
+
+    #[test]
+    fn reads_object_data_lines() {
+        let own = ["door_a".to_string(), "door_b".to_string()];
+        let dat = b"; name mass ...\r\n\r\n\tDOOR_A,\t5.0, 5.0 0.98, 0.1, 50.0, 0.0, 1.0, 0, 6, 1, 0, 0, 0.0, 0.0, 0.0, none\r\n\
+                    door_b 50.0 50.0 0.99 0.1 50.0 0.0 1.0 0 7 1 0 0 0.0 0.0 0.0 none\n* end\nnot_ours 1 1\n";
+        let l = object_lines(dat, &own).unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].0, "\tDOOR_A,\t5.0, 5.0 0.98, 0.1, 50.0, 0.0, 1.0, 0, 6, 1, 0, 0, 0.0, 0.0, 0.0, none");
+        assert_eq!(l[0].1, "DOOR_A");
+        assert_eq!(l[1].1, "door_b");
+        assert!(object_lines(b"door_a 1 1\ncardboardbox 20 20\n", &own).unwrap_err().contains("line 2"));
+        let long = format!("door_a {}", "1 ".repeat(200));
+        assert!(object_lines(long.as_bytes(), &own).is_err());
+        assert!(object_lines(b";only\n\n*\n", &own).unwrap().is_empty());
+        let o = ObjectLines {
+            lines: vec!["a, 5.0, 5.0  0.98".into(), "B 5.0 5.0 0.98".into(), "c 5.0 5.0 0.99".into()],
+            ..Default::default()
+        };
+        let mut seen = vec!["5.0 5.0 0.99".to_string()];
+        assert_eq!(o.new_entries(&mut seen), 1);
+        assert_eq!(o.new_entries(&mut seen), 0);
+        let (f, _) = files("[data]\nide = [\"a.ide\"]\nobjects = [\"a.dat\"]\n").unwrap();
+        assert_eq!(f.objects, ["a.dat"]);
+        assert_eq!(f.all().count(), 2);
+        assert!(files("[data]\nobjects = [\"a.ide\"]\n").is_err());
+    }
+
+    #[test]
+    fn merges_object_data_before_the_end_mark() {
+        let dat = b"; c\r\nbox 20 20\r\n\r\n*** melee ***\r\nflowera 1 1\r\n* ;end of file\r\n";
+        assert_eq!(
+            String::from_utf8(merge_object_file(dat, &["door_a 5 5", "door_b 5 5"])).unwrap(),
+            "; c\r\nbox 20 20\r\n\r\ndoor_a 5 5\r\ndoor_b 5 5\r\n*** melee ***\r\nflowera 1 1\r\n* ;end of file\r\n"
+        );
+        assert_eq!(merge_object_file(b"box 1 1", &["d 2 2"]), b"box 1 1\nd 2 2\n");
+        assert_eq!(merge_object_file(b"box 1 1\n", &[]), b"box 1 1\n");
     }
 
     #[test]
@@ -877,6 +1060,7 @@ mod tests {
             ipl: vec!["S.ipl".into()],
             txd: vec!["t.txd".into()],
             replace: Vec::new(),
+            objects: Vec::new(),
         };
         let l = LevelLines::of("mods\\s", &f);
         let dat = b"IDE DATA\\A.IDE\r\n\r\nIPL DATA\\MAP.ZON\r\nIPL DATA\\B.IPL\r\n";

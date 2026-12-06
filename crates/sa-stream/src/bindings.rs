@@ -649,6 +649,11 @@ orig! {
 }
 
 orig! {
+    /// `CObjectData::Initialise` (0x5B5360)
+    pub fn object_data_initialise(name: GPtr<u8>, b: u8) = cdecl 0x5B5360 => unported;
+}
+
+orig! {
     /// `CCustomBuildingRenderer::IsCBPCPipelineAttached` (0x5D7F40)
     pub fn is_cbpc_pipeline_attached(atomic: GPtr<u8>) -> u32 = cdecl 0x5D7F40 => unported;
 }

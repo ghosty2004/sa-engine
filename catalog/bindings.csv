@@ -116,6 +116,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x5B2AC0,sa-stream,col_accel_is_cache_loading,cdecl,,,u8,unported,CColAccel::isCacheLoading,
 0x5B3AD0,sa-stream,set_base_model_info_flags,cdecl,,mi:GPtr<sa_stream::shared::CBaseModelInfo>;flags:u32,,sa_stream::modelinfo::base::set_base_model_info_flags,CBaseModelInfo::SetBaseModelInfoFlags,
 0x5B4E60,sa-stream,load_collision_file_call,cdecl,,name:GPtr<u8>;slot:u8,,sa_stream::fileloader::load_collision_file,CFileLoader::LoadCollisionFile-File,
+0x5B5360,sa-stream,object_data_initialise,cdecl,,name:GPtr<u8>;b:u8,,unported,CObjectData::Initialise,
 0x5D7F40,sa-stream,is_cbpc_pipeline_attached,cdecl,,atomic:GPtr<u8>,u32,unported,CCustomBuildingRenderer::IsCBPCPipelineAttached,
 0x5DF8F0,sa-stream,ped_is_player,thiscall,,p:GPtr<u8>,u8,unported,CPed::IsPlayer,sa_ped::ped::is_player
 0x608790,sa-stream,find_ped_type,cdecl,,name:GPtr<u8>,i32,unported,CPedType::FindPedType,sa_ped::ped_type::find_ped_type

@@ -1,4 +1,4 @@
-# Mod API reference (API 1.17)
+# Mod API reference (API 1.18)
 
 The interface is defined once, in `crates/sa-mod-api/src/lib.rs` (`for_each_import!`, `for_each_export!`); this page
 explains it. The Rust SDK (`crates/sa-mod`) wraps every function; other languages import the functions from module
@@ -43,6 +43,7 @@ key's extension, at most 23 characters), matched without case:
 | `ipl` | read as a placement file (`IPL` line, after the game's own) | |
 | `txd` | loaded into a texture dictionary slot named after the file (`blanktex.txd`: `"blanktex"`), kept loaded | e.g. `load_texture("blanktex", ...)` |
 | `replace` (1.17) | not a file: entries of the mod's `img` archives (`.txd`, `.dff`) | the game's texture dictionary or model of that name streams from the mod's entry instead of its own archive (e.g. the radar's `radar00.txd` .. `radar143.txd`, which the radar and the menu's map draw). Each must be an entry of the mod's archives, else the mod's data does not load; a name the game does not have is left alone with a log line |
+| `objects` (1.18) | `.dat` files: object data lines in the format of the game's `DATA\OBJECT.DAT`, only for models the mod's own `ide` files define | read by `CObjectData::Initialise` after the game's own lines (mass, turn mass, air resistance, elasticity, buoyancy, uproot limit, collision damage, special collision response such as a swinging door, camera avoidance, explosion, effects, breaking), applied to every object of the model (see Level 18) |
 
 The files appear to the game at `mods\<id>\`; a mod's image archives (`VER2`) are joined into one,
 `mods\<id>\archives.all.img` (one directory, the archives' bytes after it), so each mod with archives takes one of
@@ -735,3 +736,61 @@ whenever it needs that entry. Nothing changes without a mod that names entries.
 The script commands also allow `SET_RADAR_ZOOM` (075B): `CTheScripts::RadarZoomValue` = the value as a byte, the
 radar's range on foot `180 - value` units (`CRadar::DrawMap`; 0: the game's 180). The value stays until a command
 changes it (the menu's map does not use it).
+
+## Level 18: object data for a mod's models (1.18)
+
+`[data] objects` (see Game data) names `.dat` files of the mod's folder whose lines give the mod's models their
+object data, the way the game's `DATA\OBJECT.DAT` gives its own (`CObjectData`): how a placed or created object
+behaves physically. Without a line a model keeps the game's default for models it has no data for (immovable, mass
+99,999, no physics).
+
+**Line format.** Exactly the game's columns, read by the game's own loader (`CObjectData::Initialise`, 0x5B5360):
+commas count as blanks, lines starting with `;` and empty lines are skipped, a line starting with `*` ends the file
+(the rest is ignored, as the game ignores what follows its own `*` line), at most 255 characters a line:
+
+```
+; name      mass  turn mass  air res.  elasticity  % submerged  uproot  damage mult.  damage effect  special response  camera avoid  explodes  fx type  fx offset x y z  fx name  [breakable: smash mult., break velocity x y z, velocity random, gun break mode, sparks]
+door_swing, 5.0,  5.0,       0.98,     0.1,        50.0,        0.0,    1.0,          0,             6,                1,            0,        0,       0.0, 0.0, 0.0,   none
+```
+
+The game's header comment in `DATA\OBJECT.DAT` explains each column (damage effects 0 / 1 / 20 / 21 / 200 / 202,
+special responses 0 none, 1 lamppost, 2 small box, 3 big box, 4 fence part, 5 grenade, 6 swinging door, 7 locked
+door, 8 hanging, 9 pool ball; the breakable columns only for damage effects 200 and 202; an fx name must name an
+effect system of the game when the fx type is not 0). The buoyancy is the game's `100 / % submerged * mass / 125`.
+
+**Which models.** The first word of a line names a model, matched without case; it must be one of the models the
+mod's own `ide` files define, else the mod's data does not load (with a log line). The game's own models keep the game's
+object data: a mod cannot change how the game's objects (and so the base game and every other mod) behave, and the
+entries the lines take are scarce (below).
+
+**When it applies.** After the game has read its own file (`CFileLoader::LoadLevel` at the level file's first `IPL`
+line, once the mods' definitions are registered), the host runs `CObjectData::Initialise` once more over the game's
+file with the mods' lines, in load order, before its first line that starts with `*`; the game's lines give the game's
+models what they had, the mods' lines then reach the mod's models. A model's entry is used whenever an object of it is
+set up (`CObject::Init` calls `CObjectData::SetObjectData`): objects of the mod's placements (`ipl`) and objects the mod
+creates with `entities::create_object` (`CREATE_OBJECT` creates a `CObject` the same way) alike.
+
+**Room.** `CObjectData::ms_aObjectInfo` has 160 entries and the stock file fills 156 of them (the loader does not check
+its end). A line whose values equal an entry that already exists (one of the game's or an earlier line's) shares that
+entry: the stock doors' values above take none. A mod's lines are loaded only when the entries they may need (one per
+line whose values differ from every earlier line's) fit the room left, else its object data is left out with a log
+line (the rest of its data still loads). The log names each model's entry:
+`sa-game: mod door: object data for door_swing (model 18800): entry 147, mass 5, turn mass 5, special collision response 6`.
+
+**Doors.** A model with special response **6** (swinging door) is a door the player and other peds push open:
+`CObjectData::SetObjectData` sets its `bDisableMoveForce` (it turns but does not move) and clears its door
+open / moving flags. It stays static until something hits it harder than its uproot limit (0 for the stock doors);
+`CObject::SetIsStatic(false)` then records its heading at that moment as the closed angle (`m_fDoorStartAngle`). It
+turns only about the world Z axis through the model's **origin** (forces lose their vertical part and
+`CPhysical::ApplyTurnSpeed` leaves the position of such an object alone), so model the door with its origin on the
+hinge line, the leaf extending from it, and give it a collision model of its own in the mod's image archive (a `.col`
+entry; the object's collision model is what the ped hits, and an object model without one is not usable). It opens
+either way, away from whatever pushes it, at most 108° from closed (`CPhysical::ApplySpeed`, the end stop bounces it
+back at a fifth of its speed); every frame `CObject::ProcessControl` turns it back towards closed (turn speed + time
+step × 0.002 × the angle to closed, clamped to ±0.3 rad, while the turn speed is below 0.02), so it swings past closed
+and settles there, static again, once within 0.01 rad and slower than 0.01. Its heading when it is created
+(`objects::set_rotation`) is the closed position as long as it is set before the first push. The stock values (mass 5,
+turn mass 5, air resistance 0.98, elasticity 0.1, 50 % submerged, uproot 0, damage multiplier 1, no damage effect,
+camera avoid 1) work. Special response **7** (locked door) also disables the collision force: collisions do not move it,
+the player cannot push it (the game's locked doors); a door that is open by other means stops at the closed angle
+instead of swinging through and is locked again (`CObject::LockDoor`).

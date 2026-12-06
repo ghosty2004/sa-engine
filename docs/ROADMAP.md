@@ -439,7 +439,11 @@ Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accep
   `DATA\PATHS\CARREC.IMG` with its own `gta.dat`): the nine `SAMP.img` entries that replace game files (`bmyboun`,
   `bmymib`, `wmomib`, `wmyboun` models, `wmomib.txd`, `ltsrec01_lawn`, `skyscrapn203`, `mine.txd`,
   `skyscrapelan2.txd`) keep the game's on the mod; `CARREC.IMG` stays registered. (3) `DATA\GTA.DAT` is read with the
-  mods' lines (the file layer's redirect), not samp.saa's `gta.dat`. Without a data mod nothing changes.
+  mods' lines (the file layer's redirect), not samp.saa's `gta.dat`. (4) Object data (API 1.18, `[data] objects`):
+  with a mod that declares it, `CObjectData::Initialise` runs a second time right after the game's own call, over
+  `DATA\OBJECT.DAT` with the mods' lines before its first `*` line; the game's lines give its models the same entries
+  again, only the mods' own models get the mods' lines, and a mod's lines load only when they fit the 4 entries the
+  stock file leaves of 160. Without a data mod nothing changes.
   AttachCameraToObject, PlayCrimeReport, SetWorldBounds and the drunk handling are not applied. (9) Menus (RPC
   76/77/78): see "death, menus and trains" below. (10) Jetpack (special action 2 on, 0 off) is applied on the mod
   as samp.dll does; the DLL client has no jetpack, so the A/B shows it on the mod only. (11) `bone_position`

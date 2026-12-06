@@ -298,7 +298,8 @@ fn mod_display(d: &display::Display) -> Display {
     Display { desktop: (d.desktop.0, d.desktop.1), modes: d.modes.iter().map(|m| (m.0, m.1)).collect() }
 }
 
-/// The platform's file redirect: the script files a mod provides and the level file with the mods' data lines.
+/// The platform's file redirect: the script files a mod provides and the level and object data files with the mods'
+/// data lines.
 fn redirected_file(path: &str) -> Option<std::sync::Arc<Vec<u8>>> {
     script_files(path).or_else(|| crate::data_mods::level_file(path))
 }

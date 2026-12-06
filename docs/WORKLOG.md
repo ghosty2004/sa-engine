@@ -5396,3 +5396,31 @@
 - Branch triage: 53 clean stale worktrees removed, 272 branches deleted, 229 kept as `archive/` tags (ROADMAP
   decisions). Five worktrees with uncommitted work had it saved as WIP commits on their branches (three unfinished
   READ-1 lanes: sa-render; sa-script / sa-weapon / sa-anim; sa-pop; and two web / perf branches).
+
+## 2026-12-06 — MOD-2: object data for a mod's models (API 1.18) (agent, branch mod-api-118 on mod-api-117)
+- `[data] objects = ["x.dat"]`: lines in the format of `DATA\OBJECT.DAT` for the models the mod's own `ide` files
+  define (sa-mod-host `data::object_lines`, checked at plan time; a line naming another model leaves the mod's data
+  out). sa-game watches `CObjectData::Initialise` (0x5B5360) and, after the game's call, runs it once more over the
+  game's file with the mods' lines inserted before its first `*` line (`data::merge_object_file`, served through the
+  file layer's redirect while that call reads it), so the game's own loader parses the lines and resolves the names;
+  the game's lines give its models the same entries again. The binding of 0x5B5360 moved from fileloader.rs to
+  `sa_stream::bindings` (catalog/bindings.csv) for the second caller. No port body changed.
+- Room: `ms_aObjectInfo` has 160 entries, the stock file uses 156 (measured: one past the highest model-info index);
+  a mod's lines load only when the entries they may need (one per distinct values text) fit what is left. Lines whose
+  values equal an existing entry share it (the stock door values take none).
+- Script-created objects already get their model's object data: `CREATE_OBJECT` -> `CObject::Create` ->
+  `CObject::Init` -> `CObjectData::SetObjectData`, the same as placed objects; nothing added.
+- Doors (docs/mods/api.md level 18): response 6 = pushable swinging door (`bDisableMoveForce`, closed angle taken at
+  the first `SetIsStatic(false)`, turns about the model origin on Z, end stops at ±108°, spring back 0.002 · diff
+  clamped ±0.3 while |turn z| < 0.02, rests within 0.01 rad); 7 = locked door (collision force disabled too: not
+  pushed by collisions).
+- Verified: `cargo test -p sa-mod-host -p sa-mod-api`; clippy -D warnings on sa-mod-host, sa-mod-api, sa-stream;
+  bindings.py --check, dupes.py --check (0 new). Native `--features mods` release, `--start-in-world --frames 400`
+  with a test mod outside the repo (a 1 x 0.1 x 2 m door model, origin on the hinge edge,
+  collision in its image archive, created with `entities::create_object` 1.5 m in front of CJ, `SA_GAME_WALK=100:60`):
+  log `object data for door_swing (model 18800): entry 147 ... special collision response 6`, entries 156 -> 156/160;
+  door heading -98.00 (closed) -> -52 -> +5.4 (pushed open, end stop at +10) -> back past closed to -115.1 -> settles
+  at -97.5, position unchanged; with response 7 the heading stays -98.00 and CJ is stopped by the door.
+- Found, not changed: a `col` data file (`COLFILE 0`, before the mod's `IDE` lines) gave the mod's new models no
+  collision model (`CFileLoader::LoadCollisionFile` resolves names when it reads the file), and `CObject::Init` then
+  faults on the null collision model; the test keeps its collision inside the image archive.
