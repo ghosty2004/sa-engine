@@ -362,6 +362,9 @@ fn rw_index(modes: &[display::Mode], w: u32, h: u32) -> Option<i32> {
     Some(1 + ((RW_FORMATS - 1) * modes.len() + i) as i32)
 }
 
+/// The mode the adapter lists besides the display's own when none of those is one the original's list offers.
+const MENU_PLACEHOLDER_MODE: display::Mode = (1024, 768, 60);
+
 /// Whether the original's mode list (`VideoMode::GetVideoModeList`) offers the 32-bit exclusive mode `m`.
 fn listed(m: display::Mode) -> bool {
     sa_core::video::mode_is_listed(&[m.0 as i32, m.1 as i32, 32, 1, m.2 as i32, 0], sa_core::video::VRAM_AVAIL.get())
@@ -375,6 +378,11 @@ pub fn settings() {
     let mut modes = reported.modes.clone();
     if !modes.iter().any(|m| (m.0, m.1) == (req.width, req.height)) {
         modes.push((req.width, req.height, 60));
+    }
+    if !modes.iter().any(|m| listed(*m)) {
+        // a display without a mode the original's list offers (one wide desktop): the menu's resolution row needs
+        // one to name, or it reads an empty entry of the list
+        modes.push(MENU_PLACEHOLDER_MODE);
     }
     let Some(idx) = rw_index(&modes, req.width, req.height) else { return };
     let refresh = modes.iter().find(|m| (m.0, m.1) == (req.width, req.height)).map_or(60, |m| m.2);
