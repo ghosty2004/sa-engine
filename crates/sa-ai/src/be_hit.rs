@@ -374,7 +374,7 @@ impl TaskSimpleHurtPedWithCar {
         damage_calc_ctor(calculator, GPtr::<u8>::from(car).addr() as u32, damage.to_bits(), WEAPON_RAMMED_BY_CAR, PED_PIECE_TORSO, 0);
         let mut event_bytes = [0u32; 0x14];
         let event = EventDamage::from(GPtr::<u32>::from_raw(event_bytes.as_mut_ptr()));
-        let in_vehicle = (ped.flags().read().bits() >> 8) & 0xFFFF_FF01;
+        let in_vehicle = (ped.ped_flags().read().bits() >> 8) & 0xFFFF_FF01;
         let now = TIME_MS.get();
         let car = self.car().read();
         event_damage_ctor(event.ptr(), car.into(), now, WEAPON_RAMMED_BY_CAR, PED_PIECE_TORSO, side, 0, in_vehicle);
@@ -386,9 +386,9 @@ impl TaskSimpleHurtPedWithCar {
         if kills != 0 {
             PedIntelligence::of(ped).event_group().add(event.into(), 0);
         }
-        let flags = ped.flags().read();
-        ped.flags2().update(|f| f - PedFlags2::KNOCKED_UP_INTO_AIR);
-        ped.flags().write(flags - PedFlags::IS_STANDING);
+        let flags = ped.ped_flags().read();
+        ped.ped_flags2().update(|f| f - PedFlags2::KNOCKED_UP_INTO_AIR);
+        ped.ped_flags().write(flags - PedFlags::IS_STANDING);
         let car = self.car().get();
         let speed_z = x(car.move_speed().z().read()).fmul_m(CAR_SPEED_TRANSFER.get());
         let speed_y = x(car.move_speed().y().read()).fmul_m(CAR_SPEED_TRANSFER.get());

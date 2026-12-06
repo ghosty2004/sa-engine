@@ -224,7 +224,7 @@ fn city_noise_side(
             break 'hit;
         }
         let mut vel = [0f32; 3];
-        if !player.is_null() && player.flags().read().bits() & 0x100 != 0 {
+        if !player.is_null() && player.ped_flags().read().bits() & 0x100 != 0 {
             let veh = player.vehicle().get();
             if !veh.is_null() {
                 vel = [rd(veh.into(), 0x44), rd(veh.into(), 0x48), rd(veh.into(), 0x4C)];

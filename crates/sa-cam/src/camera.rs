@@ -287,7 +287,7 @@ impl Camera {
         CAM_COLLIDE_WITH_VEHICLES.set(GBool::TRUE);
         CAM_COLLIDE_WITH_OBJECTS.set(GBool::TRUE);
         CAM_COLLIDE_WITH_PEDS.set(GBool::TRUE);
-        if ped.flags().read().bits() & 0x100 == 0 {
+        if ped.ped_flags().read().bits() & 0x100 == 0 {
             return;
         }
         let veh = ped.vehicle().get();

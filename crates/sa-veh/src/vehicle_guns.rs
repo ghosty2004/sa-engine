@@ -317,14 +317,14 @@ pub fn do_plane_gun_fire_fx(this: Vehicle, weapon: GPtr<u8>, particle: GPtr<u8>,
     }
     if !rd::<GPtr<u8>>(this.into(), slot).is_null() {
         let e = |this: Vehicle| rd::<GPtr<u8>>(this.into(), slot).byte_add(4 * idx as isize);
-        if rd::<GPtr<u8>>(e(this.into()), 0).is_null() {
+        if rd::<GPtr<u8>>(e(this), 0).is_null() {
             let mut zero = CVector::default();
             let fx = fx_create_system(GPtr::from_addr(FX_MAN), GPtr::from_addr(S_GUNFLASH), vp(&mut zero), get_modelling_matrix(this.into()), 0);
-            wr::<GPtr<u8>>(e(this.into()), 0, fx);
+            wr::<GPtr<u8>>(e(this), 0, fx);
         }
-        if !rd::<GPtr<u8>>(e(this.into()), 0).is_null() {
-            fx_set_offset_pos(rd::<GPtr<u8>>(e(this.into()), 0), particle);
-            fx_play(rd::<GPtr<u8>>(e(this.into()), 0));
+        if !rd::<GPtr<u8>>(e(this), 0).is_null() {
+            fx_set_offset_pos(rd::<GPtr<u8>>(e(this), 0), particle);
+            fx_play(rd::<GPtr<u8>>(e(this), 0));
         }
     }
     if g::<u8>(0xC1_CC19).read() != 0 {

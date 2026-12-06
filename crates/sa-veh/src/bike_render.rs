@@ -155,7 +155,7 @@ impl Bike {
             wheel_particles(self.into(), false);
         }
         self.lean_matrix_calculated().write_raw(0);
-        calculate_lean_matrix(self.into());
+        calculate_lean_matrix(self);
         let m = mat(self.into());
         let fwd_speed = ld(m, 0x18)
             .fmul_m(self.move_speed().z().read())

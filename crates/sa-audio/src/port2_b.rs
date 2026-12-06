@@ -1248,7 +1248,7 @@ impl AePedAudioEntity {
     #[hook(addr = 0x4E18E0, conv = thiscall, name = "CAEPedAudioEntity::HandleLandingEvent", expect = "53 55 56 57 8B F9")]
     pub fn handle_landing_event(self, event: u32) {
         let ped = Ped::from(g::<u8>(rd::<u32>(self.into(), 0x94) as usize));
-        if ped.flags().read().bits() & 0x200 != 0 {
+        if ped.ped_flags().read().bits() & 0x200 != 0 {
             return;
         }
         let mut vol = event_volume(event);
@@ -2506,7 +2506,7 @@ impl AePedSpeechAudioEntity {
         self.is_forced_audible().write_raw(force_audible as u8);
         self.event_volume().write(vol);
         let ped = Ped::from(g::<u8>(rd::<u32>(self.into(), 4) as usize));
-        if rd::<u32>(ped.into(), 0x58C) != 0 && ped.flags().read().bits() & 0x100 != 0 {
+        if rd::<u32>(ped.into(), 0x58C) != 0 && ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ae_find_vehicle_of_player();
             if rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x58C) == v && c != 0x151 {
                 self.is_frontend().write(true);
@@ -3481,7 +3481,7 @@ impl AePedSpeechAudioEntity {
         self.is_forced_audible().write_raw(force_audible as u8);
         self.event_volume().write(event_volume(0x35));
         let ped = Ped::from(g::<u8>(rd::<u32>(self.into(), 4) as usize));
-        if rd::<u32>(ped.into(), 0x58C) != 0 && ped.flags().read().bits() & 0x100 != 0 {
+        if rd::<u32>(ped.into(), 0x58C) != 0 && ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ae_find_vehicle_of_player();
             if rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x58C) == v {
                 self.is_frontend().write(true);

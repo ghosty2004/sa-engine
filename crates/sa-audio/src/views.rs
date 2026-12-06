@@ -978,7 +978,7 @@ impl AeStaticChannel {
     }
 
     #[inline(always)]
-    pub fn should_play(self) -> Field<bool> {
+    pub fn static_should_play(self) -> Field<bool> {
         self.field(0x62)
     }
 

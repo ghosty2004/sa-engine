@@ -134,7 +134,7 @@ impl Bike {
         self.time_till_we_need_this_car().write(g::<u32>(0xB7CB84).read().wrapping_add(0xBB8));
         vehicle_render(self.into());
         if self.render_lights_flags().read().contains(VehicleRenderLightsFlags::RIGHT_FRONT) {
-            calculate_lean_matrix_call(self.into());
+            calculate_lean_matrix_call(self);
             do_head_light_beam(self.into(), 0, self.ptr().byte_add(0x5CC), 1);
         }
         rw_render_state_set(0x1E, saved);
@@ -303,7 +303,7 @@ impl Bike {
             .cast::<GPtr<u8>>()
             .wrapping_index(model)
             .read();
-        self.sub_kind().write(VehicleKind::from_raw(0xA as i32));
+        self.sub_kind().write(VehicleKind::from_raw(0xA_i32));
         let idx = mi_vslot_38(mi);
         let grp = g::<i32>(0xB5D4BC).byte_add((idx.wrapping_shl(5)) as isize).read();
         wr::<i32>(self.into(), 0x640, grp);

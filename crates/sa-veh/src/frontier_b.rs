@@ -41,7 +41,7 @@ impl QuadBike {
         let info = model_info_ptr(mi);
         wr::<u32>(self.into(), 0x98C, 0xA);
         wr::<u32>(self.into(), 0x988, (u32::from(rd::<u8>(info, 0x4A)) << 6).wrapping_add(0xC3_491C));
-        self.sub_kind().write(VehicleKind::from_raw(2 as i32));
+        self.sub_kind().write(VehicleKind::from_raw(2_i32));
         self.field_9_a8().at(1).write(0.0);
         self.field_9_a8().at(2).write(0.0);
         self.field_9_a8().at(3).write(0.0);

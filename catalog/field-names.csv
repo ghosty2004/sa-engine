@@ -5,17 +5,17 @@
 class,field,rust,kind,value,evidence
 CEntity::CEntityInfo,,EntityInfo,,,the type and status bitfields of every entity (CEntity +0x36)
 CEntity::CEntityInfo,m_nType,kind,,,"CWorld::Add 0x563220 switches on the low three bits (building, vehicle, ped, object, dummy)"
-CPed,@0x46c,flags,flags,PedFlags,"CWorld::FindPlayerVehicle 0x56E0D0 tests bit 8 (in vehicle) and CCrime::ReportCrime 0x532010 bit 23 (chased by police) of the dword at +0x46C"
-CPed,@0x470,flags2,flags,PedFlags2,the second dword of the ped flag block (gta-reversed Ped.h)
-CPed,@0x474,flags3,flags,PedFlags3,the third dword of the ped flag block (gta-reversed Ped.h)
-CPed,@0x478,flags4,flags,PedFlags4,the fourth dword of the ped flag block (gta-reversed Ped.h)
+CPed,@0x46c,ped_flags,flags,PedFlags,"CWorld::FindPlayerVehicle 0x56E0D0 tests bit 8 (in vehicle) and CCrime::ReportCrime 0x532010 bit 23 (chased by police) of the dword at +0x46C"
+CPed,@0x470,ped_flags2,flags,PedFlags2,the second dword of the ped flag block (gta-reversed Ped.h)
+CPed,@0x474,ped_flags3,flags,PedFlags3,the third dword of the ped flag block (gta-reversed Ped.h)
+CPed,@0x478,ped_flags4,flags,PedFlags4,the fourth dword of the ped flag block (gta-reversed Ped.h)
 CPhysical,m_qAttachedEntityRotation,attached_entity_quaternion,,,the quaternion beside m_vecAttachedEntityRotation (the Euler angles)
 CPlayerInfo,m_nPlayerState,state,enum,PlayerState:ePlayerState,"CPlayerInfo::IsRestartingAfterDeath 0x56E550 compares the byte at +0xDC with 1"
 CPlayerInfo,m_bParachuteReferenced,parachute_requested,,,"CPlayerInfo::StreamParachuteWeapon 0x56EB30 sets it after CStreaming::RequestModel(MODEL_GUN_PARA)"
 CPlayerInfo,m_nRequireParachuteTimer,parachute_timer,,,"CPlayerInfo::StreamParachuteWeapon 0x56EB30 counts it down by the frame time and releases the model at 0"
 CPlayerPedData,m_nPlayerFlags,flags,flags,PlayerFlags,"CPlayerPedData::SetInitialState 0x56F210 masks the dword at +0x34 (0xFFFFF7B0, then | 0x1010)"
-CVehicle,m_nVehicleUpperFlags,flags,flags,VehicleFlags,"CWanted::WorkOutPolicePresence 0x5625F0 tests bit 0 (law enforcer) of the dword at +0x428"
-CVehicle,m_nVehicleLowerFlags,flags2,flags,VehicleFlags2,the second dword of the vehicle flag block (gta-reversed Vehicle.h)
+CVehicle,m_nVehicleUpperFlags,vehicle_flags,flags,VehicleFlags,"CWanted::WorkOutPolicePresence 0x5625F0 tests bit 0 (law enforcer) of the dword at +0x428"
+CVehicle,m_nVehicleLowerFlags,vehicle_flags2,flags,VehicleFlags2,the second dword of the vehicle flag block (gta-reversed Vehicle.h)
 CWanted,m_Flags,flags,flags,WantedFlags,"CWanted::NumOfHelisRequired 0x561FA0 tests the low three bits of the byte at +0x1E"
 CWanted,m_WantedLevel,level,,,"CWanted::AreMiamiViceRequired 0x561F30 compares the dword at +0x2C with 3"
 CWanted,m_WantedLevelBeforeParole,level_before_parole,,,"CWanted::SetWantedLevelNoDrop 0x562570 raises the level back to it"
@@ -99,3 +99,6 @@ CAEMFDecoder,,AeMfDecoder,,,the Media Foundation stream decoder of the user trac
 CAEWMADecoder,,AeWmaDecoder,,,the Windows Media stream decoder of the user tracks (a CAEStreamingDecoder)
 tTrackInfo::tBeat,,TrackBeat,,,one beat of a radio track (tTrackInfo::m_Beats)
 CAEFrontendAudioEntity,m_pAmplifierWakeUp,amplifier_wake_up_sound,,,"CAEFrontendAudioEntity::UpdateParameters 0x4DEDA0 compares the finished sound with +0x98, then clears it and the flag +0x7C"
+CVehicleModelInfo,m_nFlags,vehicle_flags,,,"the vehicle model's own flag byte at +0x4E, beside CBaseModelInfo's flags at +0x12"
+CCutsceneObject,m_vForce,cutscene_force,,,"the cutscene object's own force at +0x190, beside CPhysical's force at +0x74"
+CAEStaticChannel,m_bShouldPlay,static_should_play,,,"the static channel's own play flag at +0x62, beside CAEAudioChannel's at +0x46"

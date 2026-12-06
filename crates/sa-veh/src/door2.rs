@@ -368,16 +368,16 @@ pub fn process_panel(
     };
     match axis {
         0 => {
-            lim(pn.into(), 0x18, av[2]);
-            lim(pn.into(), 0x1C, av[1]);
+            lim(pn, 0x18, av[2]);
+            lim(pn, 0x1C, av[1]);
         }
         1 => {
-            lim(pn.into(), 0x14, av[2]);
-            lim(pn.into(), 0x1C, av[1]);
+            lim(pn, 0x14, av[2]);
+            lim(pn, 0x1C, av[1]);
         }
         2 => {
-            lim(pn.into(), 0x14, av[1]);
-            lim(pn.into(), 0x18, av[0]);
+            lim(pn, 0x14, av[1]);
+            lim(pn, 0x18, av[0]);
         }
         _ => {}
     }

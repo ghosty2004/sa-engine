@@ -149,7 +149,7 @@ impl PlayerPed {
         let Some(vehicle) = ped.vehicle().read() else {
             return 0;
         };
-        (vehicle.kind().read() == VehicleKind::Bike || vehicle.flags2().read().contains(VehicleFlags2::VEHICLE_CAN_BE_TARGETTED)) as u8
+        (vehicle.kind().read() == VehicleKind::Bike || vehicle.vehicle_flags2().read().contains(VehicleFlags2::VEHICLE_CAN_BE_TARGETTED)) as u8
     }
 
     #[hook(addr = 0x609EF0, conv = thiscall, name = "CPlayerPed::Busted", expect = "8B 81 80 04 00 00", this = "CPlayerPed")]

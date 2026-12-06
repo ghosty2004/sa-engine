@@ -53,7 +53,7 @@ impl AePedAudioEntity {
     #[allow(clippy::too_many_lines)]
     pub fn handle_ped_hit(self, event: u32, physical: u32, surface: u32, volume: u32, max_volume: u32) {
         let ped = self.ped().get();
-        let slot = isize::from(ped.active_weapon_slot().read() as i8);
+        let slot = isize::from(ped.active_weapon_slot().read());
         let weapon = ped.ptr().byte_add(0x5A0 + slot * 0x1C);
         let mut bank: u32 = 5;
         let mut off1: u32 = 0;

@@ -188,7 +188,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
     };
     if rd::<u8>(this.into(), 0x428) & 0x40 == 0 && !flash && !off_phase {
         if set_bit(
-            this.into(),
+            this,
             2,
             do_tail_light_effect(this.into(), 0, matrix, 1, u8::from(!rear_l), flags, 0),
         ) {
@@ -196,7 +196,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
         }
         if pair
             && set_bit(
-                this.into(),
+                this,
                 3,
                 do_tail_light_effect(this.into(), 0, matrix, 0, u8::from(!rear_r), flags, 0),
             )
@@ -206,9 +206,9 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
         return;
     }
     let l_off = off_phase || !front_l;
-    set_bit(this.into(), 0, do_head_light_effect(this.into(), 0, matrix, 1, u8::from(l_off)));
+    set_bit(this, 0, do_head_light_effect(this.into(), 0, matrix, 1, u8::from(l_off)));
     let r_off = off_phase || !front_r;
-    set_bit(this.into(), 1, do_head_light_effect(this.into(), 0, matrix, 0, u8::from(r_off)));
+    set_bit(this, 1, do_head_light_effect(this.into(), 0, matrix, 0, u8::from(r_off)));
     if this.render_lights_flags().read().contains(VehicleRenderLightsFlags::RIGHT_FRONT) {
         headlight_coronas(this.into(), matrix, l_off, false);
     }
@@ -217,7 +217,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
     }
     let rl = off_phase || !rear_l;
     if set_bit(
-        this.into(),
+        this,
         2,
         do_tail_light_effect(this.into(), 0, matrix, 1, u8::from(rl), flags, 1),
     ) {
@@ -226,7 +226,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
     if pair {
         let rr = off_phase || !rear_r;
         if set_bit(
-            this.into(),
+            this,
             3,
             do_tail_light_effect(this.into(), 0, matrix, 0, u8::from(rr), flags, 1),
         ) {

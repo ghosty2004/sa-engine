@@ -72,7 +72,7 @@ fn heading_of(entity: Entity) -> X87 {
 
 fn is_physical(entity: Entity) -> bool {
     let kind = entity.info().kind().get();
-    kind >= ENTITY_TYPE_VEHICLE && kind <= ENTITY_TYPE_OBJECT
+    (ENTITY_TYPE_VEHICLE..=ENTITY_TYPE_OBJECT).contains(&kind)
 }
 
 impl TaskSimpleClimb {

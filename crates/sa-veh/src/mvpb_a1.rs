@@ -151,7 +151,7 @@ pub fn setup_passenger(this: Vehicle, seat: i32, gang: i32, male: u8, criminal: 
     }
     let mi = this.model_index().read();
     if (mi == 0x1A4 || mi == 0x1B6 || mi == 0x199) && seat == 0 {
-        remove_passenger(this.into(), GPtr::<u8>::from(this.passengers().at(0).read()));
+        remove_passenger(this, GPtr::<u8>::from(this.passengers().at(0).read()));
         return GPtr::NULL;
     }
     let mut ped = add_ped_in_car(this.into(), 0, gang, seat as u32, male as u32, criminal as u32);
@@ -162,7 +162,7 @@ pub fn setup_passenger(this: Vehicle, seat: i32, gang: i32, male: u8, criminal: 
     }
     let driver: Ped = this.driver().get();
     if !driver.is_null() && (driver.model_index().read() as i16) as i32 == model {
-        remove_passenger(this.into(), ped);
+        remove_passenger(this, ped);
         remove_ped(ped);
         return GPtr::NULL;
     }
@@ -170,7 +170,7 @@ pub fn setup_passenger(this: Vehicle, seat: i32, gang: i32, male: u8, criminal: 
     while i < seat {
         let p = rd::<GPtr<u8>>(this.into(), 0x464 + 4 * i as isize);
         if !p.is_null() && !ped.is_null() && p != ped && rd::<i16>(p, 0x22) as i32 == model {
-            remove_passenger(this.into(), ped);
+            remove_passenger(this, ped);
             remove_ped(ped);
             ped = GPtr::NULL;
         }

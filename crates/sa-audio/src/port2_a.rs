@@ -1775,7 +1775,7 @@ impl AeRadioTrackManager {
             engine_report_frontend_audio_event(engine.into(), 0x25, f32::from_bits(0), f32::from_bits(0x3F80_0000));
             self.active_settings().station_id().write(0xFF);
         } else {
-            AudioEngine::from(engine).stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 1);
+            engine.stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 1);
         }
         engine_report_frontend_audio_event(engine.into(), 0x22, f32::from_bits(0), f32::from_bits(0x3F80_0000));
         let due = self.retune_started_time().read().wrapping_add(700);
@@ -2134,7 +2134,7 @@ pub fn ps_load_slots() {
             2 => {
                 let p = pair(list);
                 let loaded =
-                    AeAudioHardware::from(hw).is_sound_loaded(u32::from(rd::<u16>(p, 0)), u32::from(rd::<u16>(p, 2)), slot);
+                    hw.is_sound_loaded(u32::from(rd::<u16>(p, 0)), u32::from(rd::<u16>(p, 2)), slot);
                 list = PS_CURRENT_SLOTS.get();
                 if loaded != 0 {
                     st.write(3);
@@ -2149,7 +2149,7 @@ pub fn ps_load_slots() {
                 } else {
                     if streaming_is_very_busy() as u8 == 0 {
                         let p = pair(PS_CURRENT_SLOTS.get());
-                        AeAudioHardware::from(hw).load_sound(u32::from(rd::<u16>(p, 0)), u32::from(rd::<u16>(p, 2)), slot);
+                        hw.load_sound(u32::from(rd::<u16>(p, 0)), u32::from(rd::<u16>(p, 2)), slot);
                         st.write(2);
                     }
                     list = PS_CURRENT_SLOTS.get();
@@ -3100,9 +3100,9 @@ impl AeScriptAudioEntity {
         let hw = audio_hardware();
         let bank_slot = u32::from(s) + 0x1A;
         if rd::<i32>(rec, 0xAC) >= 0 {
-            AeAudioHardware::from(hw).load_sound(u32::from(rd::<u16>(rec, 0xA8)), u32::from(rd::<u16>(rec, 0xAC)), bank_slot);
+            hw.load_sound(u32::from(rd::<u16>(rec, 0xA8)), u32::from(rd::<u16>(rec, 0xAC)), bank_slot);
         } else {
-            AeAudioHardware::from(hw).load_sound_bank(u32::from(rd::<u16>(rec, 0xA8)), bank_slot);
+            hw.load_sound_bank(u32::from(rd::<u16>(rec, 0xA8)), bank_slot);
         }
         wr::<u32>(rec, 0xA4, rd::<u32>(evp, 0));
         wr::<u32>(rec, 0x9C, 0);
@@ -3329,9 +3329,9 @@ impl AudioEngine {
         self.script_ae().reset();
         weather_static_reset();
         ped_speech_reset();
-        AeSoundManager::from(sm).reset();
+        sm.reset();
         sm_service(sm.ptr().addr() as u32);
-        AeSoundManager::from(sm).pause_manually(1);
+        sm.pause_manually(1);
     }
 
     /// Above the current effects fader factor the volume is limited to `factor + [0x858B4C]` (x87 PC=24);
@@ -3339,7 +3339,7 @@ impl AudioEngine {
     #[hook(addr = 0x5078A0, conv = thiscall, name = "CAudioEngine::ServiceLoadingTune", expect = "B9 B8 F8 B5 00")]
     pub fn service_loading_tune(self, volume: u32) {
         let hw = audio_hardware();
-        let f = AeAudioHardware::from(hw).get_effects_fader_scaling_factor();
+        let f = hw.get_effects_fader_scaling_factor();
         let arg = x(f32::from_bits(volume));
         let mut out = volume;
         if !arg.fcom(f).test_any(0x41) {
@@ -3348,7 +3348,7 @@ impl AudioEngine {
                 out = t.to_f32().to_bits();
             }
         }
-        AeAudioHardware::from(hw).set_effects_fader_scaling_factor(out);
+        hw.set_effects_fader_scaling_factor(out);
         sm_service(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32);
     }
 
@@ -3369,27 +3369,27 @@ fn stop_music_stream_for_preload(this: GPtr<u8>) {
     let radio = radio_track_manager();
     let hw = audio_hardware();
     let cut = cutscene_track_manager();
-    if AeRadioTrackManager::from(radio).is_radio_on() != 0 {
-        let id = AeRadioTrackManager::from(radio).get_current_radio_station_id();
+    if radio.is_radio_on() != 0 {
+        let id = radio.get_current_radio_station_id();
         wr::<u8>(this, 2, id);
         let settings = GPtr::<u8>::from_addr(player_vehicle_audio_settings_for_radio() as usize);
-        AeRadioTrackManager::from(radio).stop_radio(VehicleAudioSettings::from(settings), 1);
+        radio.stop_radio(VehicleAudioSettings::from(settings), 1);
         frontend_add_audio_event(GPtr::<u8>::addr(this.byte_add(0xB4)) as u32, 0x23, 0, 0x3F80_0000);
-        while AeRadioTrackManager::from(radio).is_radio_on() != 0 {
-            let t = AeAudioHardware::from(hw).get_track_play_time();
-            AeRadioTrackManager::from(radio).service(t);
+        while radio.is_radio_on() != 0 {
+            let t = hw.get_track_play_time();
+            radio.service(t);
             hw_service(hw.ptr().addr() as u32);
             sa_core::orig::busy_wait();
         }
     } else if ambience_track_manager().is_ambience_track_active() != 0 {
         AudioEngine::from(this).stop_ambience_track(1);
     } else {
-        if AeCutsceneTrackManager::from(cut).is_cutscene_track_active() != 0 {
+        if cut.is_cutscene_track_active() != 0 {
             cutscene_stop_cutscene_track(cut.into());
         }
-        while AeCutsceneTrackManager::from(cut).is_cutscene_track_active() != 0 {
-            let t = AeAudioHardware::from(hw).get_track_play_time();
-            AeCutsceneTrackManager::from(cut).service(t);
+        while cut.is_cutscene_track_active() != 0 {
+            let t = hw.get_track_play_time();
+            cut.service(t);
             hw_service(hw.ptr().addr() as u32);
             sa_core::orig::busy_wait();
         }
@@ -3431,29 +3431,29 @@ impl AudioEngine {
         let cut = cutscene_track_manager();
         let amb = ambience_track_manager();
         sm_service(sm.ptr().addr() as u32);
-        if AeRadioTrackManager::from(radio).is_radio_on() != 0 {
-            AeRadioTrackManager::from(radio).stop_radio(VehicleAudioSettings::from(GPtr::<u8>::from_addr(0)), 1);
-            while AeRadioTrackManager::from(radio).is_radio_on() != 0 {
-                let t = AeAudioHardware::from(hw).get_track_play_time();
-                AeRadioTrackManager::from(radio).service(t);
+        if radio.is_radio_on() != 0 {
+            radio.stop_radio(VehicleAudioSettings::from(GPtr::<u8>::from_addr(0)), 1);
+            while radio.is_radio_on() != 0 {
+                let t = hw.get_track_play_time();
+                radio.service(t);
                 hw_service(hw.ptr().addr() as u32);
                 sa_core::orig::busy_wait();
             }
-        } else if AeAmbienceTrackManager::from(amb).is_ambience_track_active() != 0 {
+        } else if amb.is_ambience_track_active() != 0 {
             self.stop_ambience_track(1);
             ambience_stop_special_mission_ambience_track(amb.into());
-        } else if AeCutsceneTrackManager::from(cut).is_cutscene_track_active() != 0 {
+        } else if cut.is_cutscene_track_active() != 0 {
             cutscene_stop_cutscene_track(cut.into());
-            while AeCutsceneTrackManager::from(cut).is_cutscene_track_active() != 0 {
-                let t = AeAudioHardware::from(hw).get_track_play_time();
-                AeCutsceneTrackManager::from(cut).service(t);
+            while cut.is_cutscene_track_active() != 0 {
+                let t = hw.get_track_play_time();
+                cut.service(t);
                 hw_service(hw.ptr().addr() as u32);
                 sa_core::orig::busy_wait();
             }
         }
         self.collision_ae().reset();
-        AeRadioTrackManager::from(radio).reset();
-        AeAmbienceTrackManager::from(amb).reset();
+        radio.reset();
+        amb.reset();
         let fe = self.frontend_ae();
         frontend_add_audio_event(fe.ptr().addr() as u32, 0x24, 0, 0x3F80_0000);
         frontend_add_audio_event(fe.ptr().addr() as u32, 0x23, 0, 0x3F80_0000);
@@ -3466,9 +3466,9 @@ impl AudioEngine {
         weather_static_reset();
         ped_speech_reset();
         ps_reset_call();
-        AeSoundManager::from(sm).reset();
+        sm.reset();
         sm_service(sm.ptr().addr() as u32);
-        AeSoundManager::from(sm).pause_manually(1);
+        sm.pause_manually(1);
         self.current_radio_station_id().write(0xFF);
         self.playing_mission_complete_track().write(false);
         self.stopping_mission_complete_track().write(false);
@@ -3545,7 +3545,7 @@ impl AeCutsceneTrackManager {
         }
         let hw = audio_hardware();
         loop {
-            let t = AeAudioHardware::from(hw).get_track_play_time();
+            let t = hw.get_track_play_time();
             self.service(t);
             hw_service(hw.ptr().addr() as u32);
             if (self.status().read() as u32) == 2 {
@@ -4110,8 +4110,8 @@ impl AeRadioTrackManager {
         let old = self.active_settings().play_time().read() as u32;
         self.active_settings().play_time().write(play_time);
         UNKNOWN_8CBA68.set(old);
-        self.active_settings().track_length_ms().write(AeAudioHardware::from(hw).get_track_length_ms() as i32);
-        self.active_settings().curr_track_id().write(AeAudioHardware::from(hw).get_playing_track_id() as i32);
+        self.active_settings().track_length_ms().write(hw.get_track_length_ms() as i32);
+        self.active_settings().curr_track_id().write(hw.get_playing_track_id() as i32);
         if !game_paused() {
             self.check_for_mission_stats_changes();
             self.check_for_station_retune();
@@ -4134,7 +4134,7 @@ impl AeRadioTrackManager {
                     }
                 }
                 self.initialised().write(false);
-            } else if AudioEngine::from(engine).is_ambience_track_active() == 0 {
+            } else if engine.is_ambience_track_active() == 0 {
                 copy_settings();
                 self.mode().write(0);
                 if AeRadioTrackManager::is_vehicle_radio_active() != 0 {
@@ -4154,11 +4154,11 @@ impl AeRadioTrackManager {
                 } else {
                     0
                 };
-                AeAudioHardware::from(hw).set_bass_setting(bass, self.active_settings().bass_gain().read());
+                hw.set_bass_setting(bass, self.active_settings().bass_gain().read());
                 let user_next = u32::from(self.active_settings().track_types().at(1).read() == 7);
                 let user = u32::from(self.active_settings().track_types().at(0).read() == 7);
                 let flags = u32::from(self.active_settings().track_flags().read() as u8);
-                AeAudioHardware::from(hw).play_track(self.active_settings().track_queue().at(0).read() as u32, self.active_settings().track_queue().at(1).read() as u32, self.active_settings().play_time().read() as u32, flags, user, user_next);
+                hw.play_track(self.active_settings().track_queue().at(0).read() as u32, self.active_settings().track_queue().at(1).read() as u32, self.active_settings().play_time().read() as u32, flags, user, user_next);
                 self.mode().write(1);
             }
             1 => {
@@ -4188,7 +4188,7 @@ impl AeRadioTrackManager {
             2 => {
                 if self.active_settings().station_id().read() == 12 && self.active_settings().play_time().read() == -6 {
                     let c8 = self.active_settings().track_queue().at(1).read() as u32;
-                    if AeAudioHardware::from(hw).get_active_track_id() == self.active_settings().track_queue().at(0).read() as u32 && c8 != 0xFFFF_FFFF {
+                    if hw.get_active_track_id() == self.active_settings().track_queue().at(0).read() as u32 && c8 != 0xFFFF_FFFF {
                         let cl = self.active_settings().track_indices().at(1).read() as u8;
                         self.active_settings().track_queue().at(0).write(c8 as i32);
                         let al = self.active_settings().track_types().at(1).read();
@@ -4235,7 +4235,7 @@ impl AeRadioTrackManager {
                         && (self.stations_listed().read() as u32) == 0
                         && (self.stations_list_down().read() as u32) == 0)
                     {
-                        let t = AeAudioHardware::from(hw).get_track_play_time();
+                        let t = hw.get_track_play_time();
                         self.service(t);
                         hw_service(hw.ptr().addr() as u32);
                         sa_core::orig::busy_wait();
@@ -4250,13 +4250,13 @@ impl AeRadioTrackManager {
                 engine_report_frontend_audio_event(engine.into(), 0x23, f32::from_bits(0), f32::from_bits(one));
             }
             3 | 5 => {
-                AeAudioHardware::from(hw).stop_track();
+                hw.stop_track();
                 self.mode().write(6);
             }
             4 => self.mode().write(5),
             6 => match self.active_settings().play_time().read() {
                 -6 | -8 => self.mode().write(7),
-                -7 | -2 => AeAudioHardware::from(hw).stop_track(),
+                -7 | -2 => hw.stop_track(),
                 _ => {}
             },
             _ => {}
@@ -4890,7 +4890,7 @@ impl AudioEngine {
         let hw = audio_hardware();
         while !POST_LOADING_BANKS
             .iter()
-            .all(|&(bank, slot)| AeAudioHardware::from(hw).is_sound_bank_loaded(bank, slot) != 0)
+            .all(|&(bank, slot)| hw.is_sound_bank_loaded(bank, slot) != 0)
         {
             hw_service(hw.ptr().addr() as u32);
             sa_core::orig::busy_wait();

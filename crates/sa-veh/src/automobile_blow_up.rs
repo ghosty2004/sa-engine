@@ -88,7 +88,7 @@ impl Automobile {
         }
         wr::<u8>(self.into(), 0x4A8, rd::<u8>(self.into(), 0x4A8) & 0xF8);
         self.health().write(0.0);
-        self.bomb_timer().write((0) as i16);
+        self.bomb_timer().write(0_i16);
         let pos = || {
             let m: MatrixLink = self.matrix().get();
             if m.is_null() { self.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) }
@@ -141,7 +141,7 @@ impl Automobile {
         let col = entity_get_col_model(self.into());
         pz = f32_of(x(fz).fadd_m(pz).fsub(x(u3).fadd_m(HALF.get()).fmul_m(rd::<f32>(col, 0x14))));
         let ty = if rc { 5 } else { 4 };
-        add_explosion(self.into(), damager, ty as i32, f32::from_bits(px.to_bits()), f32::from_bits(py.to_bits()), f32::from_bits(pz.to_bits()), 0, 1, f32::from_bits(0xBF80_0000), hide as u8);
+        add_explosion(self.into(), damager, ty, f32::from_bits(px.to_bits()), f32::from_bits(py.to_bits()), f32::from_bits(pz.to_bits()), 0, 1, f32::from_bits(0xBF80_0000), hide as u8);
     }
 }
 
@@ -165,7 +165,7 @@ impl Bike {
         self.physical_flags().update(|f| f | PhysicalFlags::RENDER_SCORCHED);
         clump_set_flags_7322f0(self.rw_object().read(), 0x4000);
         self.health().write(0.0);
-        self.bomb_timer().write((0) as i16);
+        self.bomb_timer().write(0_i16);
         let pos = || {
             let m: MatrixLink = self.matrix().get();
             if m.is_null() { self.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) }
@@ -238,7 +238,7 @@ impl Automobile {
             }
         }
         self.health().write(0.0);
-        self.bomb_timer().write((0) as i16);
+        self.bomb_timer().write(0_i16);
         wr::<u8>(self.into(), 0x4A8, rd::<u8>(self.into(), 0x4A8) & 0xF8);
         let pos = || {
             let m: MatrixLink = self.matrix().get();

@@ -607,7 +607,7 @@ impl AePedAudioEntity {
         }
         let attached = rd::<u32>(ped.into(), 0xFC);
         let on_foot = !((attached != 0 && rd::<u8>(g(attached as usize), 0x36) & 7 == 2)
-            || ped.flags().read().bits() & 0x100 != 0);
+            || ped.ped_flags().read().bits() & 0x100 != 0);
         if (ped.ped_state().read() as u32) == 0x32 && rd::<u32>(ped.into(), 0x58C) != 0 {
             let vp: GPtr<u8> = g(rd::<u32>(ped.into(), 0x58C) as usize);
             let sub = rd::<u32>(vp, 0x590);

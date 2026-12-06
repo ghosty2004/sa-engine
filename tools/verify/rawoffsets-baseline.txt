@@ -445,7 +445,7 @@
 20	crates/sa-veh/src/vehicle_drive_by.rs
 4	crates/sa-veh/src/vehicle_fire_rates_upgrades.rs
 21	crates/sa-veh/src/vehicle_flight_targets.rs
-31	crates/sa-veh/src/vehicle_guns.rs
+36	crates/sa-veh/src/vehicle_guns.rs
 14	crates/sa-veh/src/vehicle_kill_entering_peds.rs
 43	crates/sa-veh/src/vehicle_lights.rs
 12	crates/sa-veh/src/vehicle_misc_queries.rs

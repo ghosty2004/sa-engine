@@ -71,7 +71,7 @@ impl VehicleModelInfo {
     }
 
     #[inline(always)]
-    pub fn flags(self) -> Field<u8> {
+    pub fn vehicle_flags(self) -> Field<u8> {
         self.field(0x4e)
     }
 

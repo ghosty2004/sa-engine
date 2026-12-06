@@ -126,7 +126,7 @@ impl EventDamage {
         let weapon = || self.weapon_type().read();
         let direction = || self.direction().read();
         let set_fall_down = || self.flags().update(|f| f | EventDamageFlags::FALL_DOWN);
-        if ped.flags().read().contains(PedFlags::IN_VEHICLE) && ped.vehicle().is_some() {
+        if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) && ped.vehicle().is_some() {
             let info = WeaponInfo::from(get_weapon_info(weapon(), 1));
             let melee = info.weapon_fire().read() == 0
                 && !matches!(weapon(), WEAPON_UNARMED | WEAPON_BRASS_KNUCKLE | WEAPON_PARACHUTE);
@@ -141,7 +141,7 @@ impl EventDamage {
             weapon(),
             WEAPON_SPAS12_SHOTGUN | WEAPON_SHOTGUN | WEAPON_SAWNOFF_SHOTGUN | WEAPON_DESERT_EAGLE | WEAPON_COUNTRY_RIFLE
         );
-        if ped.flags4().read().contains(PedFlags4::UPPER_BODY_DAMAGE_ANIMS_ONLY) {
+        if ped.ped_flags4().read().contains(PedFlags4::UPPER_BODY_DAMAGE_ANIMS_ONLY) {
             heavy = false;
         }
         let mut strength = 1.0f32;
@@ -200,8 +200,8 @@ impl EventDamage {
             } else if heavy && ped_is_player(ped.ptr()) == 0 {
                 scale_force = true;
             }
-            if !ped.flags4().read().contains(PedFlags4::UPPER_BODY_DAMAGE_ANIMS_ONLY)
-                && !ped.flags().read().contains(PedFlags::IS_DUCKING)
+            if !ped.ped_flags4().read().contains(PedFlags4::UPPER_BODY_DAMAGE_ANIMS_ONLY)
+                && !ped.ped_flags().read().contains(PedFlags::IS_DUCKING)
                 && !ped.attached_to().is_some()
                 && scale_force
                 && self.source_entity().is_some()
@@ -261,8 +261,8 @@ impl EventDamage {
                     true
                 } else {
                     move_state > 1
-                        || ped.flags().read().contains(PedFlags::IS_DUCKING)
-                        || ped.flags4().read().contains(PedFlags4::UPPER_BODY_DAMAGE_ANIMS_ONLY)
+                        || ped.ped_flags().read().contains(PedFlags::IS_DUCKING)
+                        || ped.ped_flags4().read().contains(PedFlags4::UPPER_BODY_DAMAGE_ANIMS_ONLY)
                 }
             };
             if partial {
@@ -392,7 +392,7 @@ impl EventDamage {
                     x(source_pos.y().read()).fsub_m(ped_pos.y().read()).to_f32(),
                 ];
                 vector2d_normalise(GPtr::from_raw(away.as_mut_ptr()).cast());
-                ped.flags().update(|f| f - (PedFlags::IS_STANDING | PedFlags::WAS_STANDING));
+                ped.ped_flags().update(|f| f - (PedFlags::IS_STANDING | PedFlags::WAS_STANDING));
                 let fx = x(away[0]).fmul_m(force).fchs().to_f32();
                 let fy = x(away[1]).fmul_m(force).fchs().to_f32();
                 physical_apply_move_force_5429f0(ped.ptr(), CVector { x: fx, y: fy, z: KNOCK_BACK_LIFT });

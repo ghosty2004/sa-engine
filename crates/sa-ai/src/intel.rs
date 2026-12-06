@@ -46,9 +46,7 @@ impl PedIntelligence {
     /// times: for the null test, for the type and for the result.
     fn secondary_of_type(self, slot: i32, ty: i32) -> Option<Task> {
         let tm = self.task_manager();
-        if tm.get_task_secondary(slot).is_none() {
-            return None;
-        }
+        tm.get_task_secondary(slot)?;
         if tm.get_task_secondary(slot).or_null().task_type() != ty {
             return None;
         }
@@ -161,7 +159,7 @@ impl PedIntelligence {
         if ped.weapons().at(slot as usize).weapon_type().read() != WEAPON_PARACHUTE {
             return 0;
         }
-        if ped.flags().byte_intersects(PedFlags::IS_STANDING)
+        if ped.ped_flags().byte_intersects(PedFlags::IS_STANDING)
             || ped.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER)
         {
             return 0;

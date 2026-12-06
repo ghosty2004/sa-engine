@@ -74,7 +74,7 @@ crate::globals! {
     pub static ONE_THIRTIETH @ 0x858F10: f32 = f32::from_bits(0x3D08_8889);
     pub static ONE_AND_ONE_TENTH @ 0x858F14: f32 = 1.1;
     pub static ZERO_POINT_2617994 @ 0x858F1C: f32 = 0.2617994;
-    pub static ZERO_POINT_5235988 @ 0x858F20: f32 = 0.5235988;
+    pub static SIXTH_PI @ 0x858F20: f32 = core::f32::consts::FRAC_PI_6;
     pub static MINUS_THREE_QUARTERS @ 0x858F30: f32 = -0.75;
     pub static THREE_QUARTERS @ 0x858F34: f32 = 0.75;
     pub static MINUS_HALF @ 0x858F40: f32 = -0.5;
@@ -137,7 +137,7 @@ crate::globals! {
     pub static ONE_OVER_256 @ 0x859AA0: f32 = 0.00390625;
     pub static TEN_THOUSAND @ 0x859AA4: f32 = 1e+04;
     pub static TWO_HUNDRED_FIFTY_FIVE @ 0x859AAC: f32 = 255.0;
-    pub static QUARTER_PI @ 0x859AB0: f32 = 0.7853982;
+    pub static QUARTER_PI @ 0x859AB0: f32 = core::f32::consts::FRAC_PI_4;
     pub static SIX_THOUSAND_FOUR_HUNDRED @ 0x859AEC: f32 = 6400.0;
     pub static MINUS_ONE_THOUSAND_SIX_HUNDRED_FIFTY_EIGHT @ 0x859B04: f32 = -1658.0;
     pub static ONE_THOUSAND_FOUR_HUNDRED_SEVENTY_NINE @ 0x859B08: f32 = 1479.0;

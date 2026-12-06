@@ -337,13 +337,13 @@ CAEFrontendAudioEntity,m_nLastFrameMissionComplete,last_frame_mission_complete,0
 CAEFrontendAudioEntity,m_nLastFrameBulletPass,last_frame_bullet_pass,0x8c,4,uint32,,,CAEAudioEntity,
 CAEFrontendAudioEntity,m_nLastTimeCarRespray,last_time_car_respray,0x90,4,uint32,,,CAEAudioEntity,
 CAEFrontendAudioEntity,m_nLatestTimerCount,latest_timer_count,0x94,4,uint32,,,CAEAudioEntity,
-CAEFrontendAudioEntity,m_pAmplifierWakeUp,amplifier_wake_up,0x98,4,CAESound *,,,CAEAudioEntity,
+CAEFrontendAudioEntity,m_pAmplifierWakeUp,amplifier_wake_up_sound,0x98,4,CAESound *,,,CAEAudioEntity,
 CAEFrontendAudioEntity,m_objRetune,obj_retune,0x9c,168,class CAETwinLoopSoundEntity,,,CAEAudioEntity,
 CAEFrontendAudioEntity,m_objRetunePaused,obj_retune_paused,0x144,168,class CAETwinLoopSoundEntity,,,CAEAudioEntity,
 CAEGlobalWeaponAudioEntity,,AeGlobalWeaponAudioEntity,0x0,168,class,,,CAEWeaponAudioEntity,
 CAEGlobalWeaponAudioEntity,m_Physical,physical,0xa0,4,CPhysical *,,,CAEWeaponAudioEntity,
 CAEGlobalWeaponAudioEntity,m_FrequencyVariation,frequency_variation,0xa4,1,int8,,,CAEWeaponAudioEntity,
-CAEMFDecoder,,AemfDecoder,0x0,196,class,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:8
+CAEMFDecoder,,AeMfDecoder,0x0,196,class,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:8
 CAEMFDecoder,m_pFilename,filename,0x8,4,char *,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:16
 CAEMFDecoder,m_bInitialized,initialized,0xc,1,_Bool,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:17
 CAEMFDecoder,_unknown2,unknown2,0x10,144,uint32[36],,36,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:19
@@ -358,7 +358,7 @@ CAEMFDecoder,m_nTrackID,track_id,0xb4,4,int32,,,CAEStreamingDecoder,source/game_
 CAEMFDecoder,m_nLengthMs,length_ms,0xb8,4,long,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:33
 CAEMFDecoder,m_nSampleRate,sample_rate,0xbc,4,int32,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:34
 CAEMFDecoder,m_fTimeDivider,time_divider,0xc0,4,float,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:35
-CAEMP3BankLoader,,Aemp3BankLoader,0x0,1764,class,,,CAEBankLoader,source/game_sa/Audio/Loaders/AEMP3BankLoader.h:15
+CAEMP3BankLoader,,AeMp3BankLoader,0x0,1764,class,,,CAEBankLoader,source/game_sa/Audio/Loaders/AEMP3BankLoader.h:15
 CAEPedAudioEntity,,AePedAudioEntity,0x0,348,class,,,CAEAudioEntity,
 CAEPedAudioEntity,m_bCanAddEvent,can_add_event,0x7c,1,_Bool,,,CAEAudioEntity,
 CAEPedAudioEntity,field_7D,field_7_d,0x7d,1,char,,,CAEAudioEntity,
@@ -542,7 +542,7 @@ CAESoundRequest,PakFileNo,pak_file_no,0x1e,1,uint8,,,,source/game_sa/Audio/Loade
 CAEStaticChannel,,AeStaticChannel,0x0,144,class,,,CAEAudioChannel,
 CAEStaticChannel,m_OverwriteIntroWhenWrapped,overwrite_intro_when_wrapped,0x60,1,_Bool,,,CAEAudioChannel,
 CAEStaticChannel,m_bNeedFade,need_fade,0x61,1,_Bool,,,CAEAudioChannel,
-CAEStaticChannel,m_bShouldPlay,should_play,0x62,1,_Bool,,,CAEAudioChannel,
+CAEStaticChannel,m_bShouldPlay,static_should_play,0x62,1,_Bool,,,CAEAudioChannel,
 CAEStaticChannel,m_bUnkn4,unkn4,0x63,1,_Bool,,,CAEAudioChannel,
 CAEStaticChannel,m_LoopStartOffset,loop_start_offset,0x64,4,int32,,,CAEAudioChannel,
 CAEStaticChannel,m_LoopEndOffset,loop_end_offset,0x68,4,uint32,,,CAEAudioChannel,
@@ -704,7 +704,7 @@ CAEVorbisDecoder,m_bInitialized,initialized,0x1c,1,_Bool,,,CAEStreamingDecoder,s
 CAEVorbisDecoder,m_bIsUserTrack,is_user_track,0x1d,1,_Bool,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEVorbisDecoder.h:24
 CAEVorbisDecoder,m_pDataStreamCopy,data_stream_copy,0x20,4,CAEDataStream *,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEVorbisDecoder.h:25
 CAEVorbisDecoder,m_pVorbisInfo,vorbis_info,0x24,4,vorbis_info *,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEVorbisDecoder.h:26
-CAEWMADecoder,,AewmaDecoder,0x0,131128,class,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEWMADecoder.h:9
+CAEWMADecoder,,AeWmaDecoder,0x0,131128,class,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEWMADecoder.h:9
 CAEWMADecoder,m_bInitialized,initialized,0x8,1,_Bool,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEWMADecoder.h:13
 CAEWMADecoder,_unknown,unknown,0xc,4,int32,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEWMADecoder.h:14
 CAEWMADecoder,m_nSampleTime,sample_time,0x10,8,uint64,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEWMADecoder.h:15
@@ -790,7 +790,7 @@ CAnimBlendAssociation,m_Link,link,0x4,8,class CAnimBlendLink,,,,
 CAnimBlendAssociation,m_NumBlendNodes,num_blend_nodes,0xc,2,uint16,,,,
 CAnimBlendAssociation,m_AnimGroupId,anim_group_id,0xe,2,"struct notsa::WEnum<enum AssocGroupId, short>",,,,
 CAnimBlendAssociation,m_BlendNodes,blend_nodes,0x10,4,CAnimBlendNode *,,,,
-CAnimBlendAssociation,m_BlendHier,blend_hier,0x14,4,CAnimBlendHierarchy *,,,,
+CAnimBlendAssociation,m_BlendHier,hierarchy,0x14,4,CAnimBlendHierarchy *,,,,
 CAnimBlendAssociation,m_BlendAmount,blend_amount,0x18,4,float,,,,
 CAnimBlendAssociation,m_BlendDelta,blend_delta,0x1c,4,float,,,,
 CAnimBlendAssociation,m_CurrentTime,current_time,0x20,4,float,,,,
@@ -813,7 +813,7 @@ CAnimBlendHierarchy,m_pSequences,sequences,0x4,4,CAnimBlendSequence *,,,,source/
 CAnimBlendHierarchy,m_nSeqCount,seq_count,0x8,2,uint16,,,,source/game_sa/Animation/AnimBlendHierarchy.h:23
 CAnimBlendHierarchy,m_bIsCompressed,is_compressed,0xa,1,_Bool,,,,source/game_sa/Animation/AnimBlendHierarchy.h:24
 CAnimBlendHierarchy,m_bKeepCompressed,keep_compressed,0xb,1,_Bool,,,,source/game_sa/Animation/AnimBlendHierarchy.h:25
-CAnimBlendHierarchy,m_nAnimBlockId,anim_block_id,0xc,4,int32,,,,source/game_sa/Animation/AnimBlendHierarchy.h:26
+CAnimBlendHierarchy,m_nAnimBlockId,anim_block,0xc,4,int32,,,,source/game_sa/Animation/AnimBlendHierarchy.h:26
 CAnimBlendHierarchy,m_fTotalTime,total_time,0x10,4,float,,,,source/game_sa/Animation/AnimBlendHierarchy.h:27
 CAnimBlendHierarchy,m_Link,link,0x14,4,CLink<CAnimBlendHierarchy *> *,,,,source/game_sa/Animation/AnimBlendHierarchy.h:28
 CAnimBlendLink,,AnimBlendLink,0x0,8,class,,,,source/game_sa/Animation/AnimBlendAssociation.h:50
@@ -1175,7 +1175,7 @@ CBouncingPanel,m_fAngleLimit,angle_limit,0x4,4,float,,,,source/game_sa/BouncingP
 CBouncingPanel,m_vecRotation,rotation,0x8,12,class CVector,,,,source/game_sa/BouncingPanel.h:19
 CBouncingPanel,m_vecPos,pos,0x14,12,class CVector,,,,source/game_sa/BouncingPanel.h:20
 CBoundingBox,,BoundingBox,0x0,24,class,,,CBox,source/game_sa/Collision/BoundingBox.h:11
-CBox,,Box,0x0,24,class,,,,source/game_sa/Collision/Box.h:12
+CBox,,MinMaxBox,0x0,24,class,,,,source/game_sa/Collision/Box.h:12
 CBox,m_vecMin,min,0x0,12,class CVector,,,,source/game_sa/Collision/Box.h:14
 CBox,m_vecMax,max,0xc,12,class CVector,,,,source/game_sa/Collision/Box.h:14
 CBuilding,,Building,0x0,56,class,,,CEntity,
@@ -1851,7 +1851,7 @@ CCutsceneObject,m_pAttachToFrame,attach_to_frame,0x17c,4,RwFrame *,,,CObject,
 CCutsceneObject,m_nAttachBone,attach_bone,0x17c,4,uint32,,,CObject,
 CCutsceneObject,m_pAttachmentObject,attachment_object,0x180,4,CObject *,,,CObject,
 CCutsceneObject,m_vWorldPosition,world_position,0x184,12,class CVector,,,CObject,
-CCutsceneObject,m_vForce,force,0x190,12,class CVector,,,CObject,
+CCutsceneObject,m_vForce,cutscene_force,0x190,12,class CVector,,,CObject,
 CDamageAtomicModelInfo,,DamageAtomicModelInfo,0x0,36,class,,,CAtomicModelInfo,
 CDamageAtomicModelInfo,m_pDamagedAtomic,damaged_atomic,0x20,4,RpAtomic *,,,CAtomicModelInfo,
 CDamageManager,,DamageManager,0x0,24,class,,,,source/game_sa/DamageManager.h:121
@@ -2429,24 +2429,24 @@ CGangWarsSaveStructure,bPlayerIsCloseby,player_is_closeby,0x4c,1,_Bool,,,,source
 CGangWarsSaveStructure,TerritoryUnderControlPercentage,territory_under_control_percentage,0x50,4,float,,,,source/game_sa/GangWarsSaveStructure.h:29
 CGangWarsSaveStructure,Difficulty,difficulty,0x54,4,float,,,,source/game_sa/GangWarsSaveStructure.h:30
 CGarage,,Garage,0x0,216,class,,,,source/game_sa/Garage.h:96
-CGarage,m_vPosn,posn,0x0,12,class CVector,,,,source/game_sa/Garage.h:98
-CGarage,m_vDirectionA,direction_a,0xc,8,class CVector2D,,,,source/game_sa/Garage.h:99
-CGarage,m_vDirectionB,direction_b,0x14,8,class CVector2D,,,,source/game_sa/Garage.h:100
+CGarage,m_vPosn,base,0x0,12,class CVector,,,,source/game_sa/Garage.h:98
+CGarage,m_vDirectionA,front,0xc,8,class CVector2D,,,,source/game_sa/Garage.h:99
+CGarage,m_vDirectionB,side,0x14,8,class CVector2D,,,,source/game_sa/Garage.h:100
 CGarage,m_fTopZ,top_z,0x1c,4,float,,,,source/game_sa/Garage.h:101
-CGarage,m_fWidth,width,0x20,4,float,,,,source/game_sa/Garage.h:102
-CGarage,m_fHeight,height,0x24,4,float,,,,source/game_sa/Garage.h:103
-CGarage,m_fLeftCoord,left_coord,0x28,4,float,,,,source/game_sa/Garage.h:104
-CGarage,m_fRightCoord,right_coord,0x2c,4,float,,,,source/game_sa/Garage.h:105
-CGarage,m_fFrontCoord,front_coord,0x30,4,float,,,,source/game_sa/Garage.h:106
-CGarage,m_fBackCoord,back_coord,0x34,4,float,,,,source/game_sa/Garage.h:107
+CGarage,m_fWidth,front_length,0x20,4,float,,,,source/game_sa/Garage.h:102
+CGarage,m_fHeight,side_length,0x24,4,float,,,,source/game_sa/Garage.h:103
+CGarage,m_fLeftCoord,min_x,0x28,4,float,,,,source/game_sa/Garage.h:104
+CGarage,m_fRightCoord,max_x,0x2c,4,float,,,,source/game_sa/Garage.h:105
+CGarage,m_fFrontCoord,min_y,0x30,4,float,,,,source/game_sa/Garage.h:106
+CGarage,m_fBackCoord,max_y,0x34,4,float,,,,source/game_sa/Garage.h:107
 CGarage,m_fDoorPosition,door_position,0x38,4,float,,,,source/game_sa/Garage.h:108
 CGarage,m_nTimeToOpen,time_to_open,0x3c,4,uint32,,,,source/game_sa/Garage.h:109
 CGarage,m_pTargetCar,target_car,0x40,4,CVehicle *,,,,source/game_sa/Garage.h:110
 CGarage,m_anName,name,0x44,8,char[8],,8,,source/game_sa/Garage.h:111
-CGarage,m_nType,type_,0x4c,1,eGarageType,,,,source/game_sa/Garage.h:112
+CGarage,m_nType,kind,0x4c,1,eGarageType,,,,source/game_sa/Garage.h:112
 CGarage,m_nDoorState,door_state,0x4d,1,eGarageDoorState,,,,source/game_sa/Garage.h:113
 CGarage,m_nFlags,flags,0x4e,1,uint8,,,,source/game_sa/Garage.h:115
-CGarage,m_b0x1,B0X1,0x4e,1,uint8,0-0,,,source/game_sa/Garage.h:117
+CGarage,m_b0x1,CLOSING_WITHOUT_TARGET_CAR,0x4e,1,uint8,0-0,,,source/game_sa/Garage.h:117
 CGarage,m_bInactive,INACTIVE,0x4e,1,uint8,1-1,,,source/game_sa/Garage.h:118
 CGarage,m_bUsedRespray,USED_RESPRAY,0x4e,1,uint8,2-2,,,source/game_sa/Garage.h:119
 CGarage,m_bDoorOpensUp,DOOR_OPENS_UP,0x4e,1,uint8,3-3,,,source/game_sa/Garage.h:120
@@ -2454,8 +2454,8 @@ CGarage,m_bDoorGoesIn,DOOR_GOES_IN,0x4e,1,uint8,4-4,,,source/game_sa/Garage.h:12
 CGarage,m_bCameraFollowsPlayer,CAMERA_FOLLOWS_PLAYER,0x4e,1,uint8,5-5,,,source/game_sa/Garage.h:122
 CGarage,m_bDoorClosed,DOOR_CLOSED,0x4e,1,uint8,6-6,,,source/game_sa/Garage.h:123
 CGarage,m_bRespraysAlwaysFree,RESPRAYS_ALWAYS_FREE,0x4e,1,uint8,7-7,,,source/game_sa/Garage.h:124
-CGarage,m_nOriginalType,original_type,0x4f,1,eGarageType,,,,source/game_sa/Garage.h:127
-CGarage,m_GarageAudio,garage_audio,0x50,136,class CAEDoorAudioEntity,,,,source/game_sa/Garage.h:128
+CGarage,m_nOriginalType,original_kind,0x4f,1,eGarageType,,,,source/game_sa/Garage.h:127
+CGarage,m_GarageAudio,door_audio,0x50,136,class CAEDoorAudioEntity,,,,source/game_sa/Garage.h:128
 CHandObject,,HandObject,0x0,396,class,,,CObject,
 CHandObject,m_pPed,ped,0x17c,4,class CPed *,,,CObject,
 CHandObject,m_nBoneIndex,bone_index,0x180,4,uint32,,,CObject,
@@ -2923,7 +2923,7 @@ CObject,m_nBonusValue,bonus_value,0x13d,1,uint8,,,CPhysical,
 CObject,m_wCostValue,cost_value,0x13e,2,uint16,,,CPhysical,
 CObject,objectFlags,object_flags,0x140,4,struct (unnamed),,,CPhysical,
 CObject,objectFlags.bIsPickup,IS_PICKUP,0x140,4,uint32,0-0,,CPhysical,
-CObject,objectFlags.b0x02,B0X02,0x140,4,uint32,1-1,,CPhysical,
+CObject,objectFlags.b0x02,IS_EMPTY_PICKUP,0x140,4,uint32,1-1,,CPhysical,
 CObject,objectFlags.bPickupPropertyForSale,PICKUP_PROPERTY_FOR_SALE,0x140,4,uint32,2-2,,CPhysical,
 CObject,objectFlags.bPickupInShopOutOfStock,PICKUP_IN_SHOP_OUT_OF_STOCK,0x140,4,uint32,3-3,,CPhysical,
 CObject,objectFlags.bHasBrokenGlass,HAS_BROKEN_GLASS,0x140,4,uint32,4-4,,CPhysical,
@@ -2942,7 +2942,7 @@ CObject,objectFlags.bHasNoModel,HAS_NO_MODEL,0x142,4,uint32,0-0,,CPhysical,
 CObject,objectFlags.bIsScaled,IS_SCALED,0x142,4,uint32,1-1,,CPhysical,
 CObject,objectFlags.bCanBeAttachedToMagnet,CAN_BE_ATTACHED_TO_MAGNET,0x142,4,uint32,2-2,,CPhysical,
 CObject,objectFlags.bDamaged,DAMAGED,0x142,4,uint32,3-3,,CPhysical,
-CObject,objectFlags.b0x100000_0x200000,b0x100000_0x200000,0x142,4,uint32,4-5,,CPhysical,
+CObject,objectFlags.b0x100000_0x200000,script_brain_status,0x142,4,uint32,4-5,,CPhysical,
 CObject,objectFlags.bFadingIn,FADING_IN,0x142,4,uint32,6-6,,CPhysical,
 CObject,objectFlags.bAffectedByColBrightness,AFFECTED_BY_COL_BRIGHTNESS,0x142,4,uint32,7-7,,CPhysical,
 CObject,objectFlags.bEnableDisabledAttractors,ENABLE_DISABLED_ATTRACTORS,0x143,4,uint32,0-0,,CPhysical,
@@ -3465,7 +3465,7 @@ CPedIK,bSlopePitch,SLOPE_PITCH,0x1c,1,_Bool,3-3,,,source/game_sa/PedIK.h:51
 CPedIK,bEverythingUsed,EVERYTHING_USED,0x1c,1,_Bool,4-4,,,source/game_sa/PedIK.h:52
 CPedIntelligence,,PedIntelligence,0x0,660,class,,,,source/game_sa/PedIntelligence.h:38
 CPedIntelligence,m_pPed,ped,0x0,4,CPed *,,,,source/game_sa/PedIntelligence.h:40
-CPedIntelligence,m_TaskMgr,task_mgr,0x4,48,class CTaskManager,,,,source/game_sa/PedIntelligence.h:41
+CPedIntelligence,m_TaskMgr,task_manager,0x4,48,class CTaskManager,,,,source/game_sa/PedIntelligence.h:41
 CPedIntelligence,m_eventHandler,event_handler,0x34,52,class CEventHandler,,,,source/game_sa/PedIntelligence.h:42
 CPedIntelligence,m_eventGroup,event_group,0x68,76,class CEventGroup,,,,source/game_sa/PedIntelligence.h:43
 CPedIntelligence,m_nDecisionMakerType,decision_maker_type,0xb4,4,int32,,,,source/game_sa/PedIntelligence.h:44
@@ -3642,11 +3642,11 @@ CPickup,m_fRevenueValue,revenue_value,0x0,4,float,,,,source/game_sa/Pickup.h:50
 CPickup,m_pObject,object,0x4,4,CObject *,,,,source/game_sa/Pickup.h:51
 CPickup,m_nAmmo,ammo,0x8,4,uint32,,,,source/game_sa/Pickup.h:52
 CPickup,m_nRegenerationTime,regeneration_time,0xc,4,uint32,,,,source/game_sa/Pickup.h:53
-CPickup,m_vecPos,pos,0x10,6,"struct FixedVector<short, 8.000000e+00>",,,,source/game_sa/Pickup.h:54
+CPickup,m_vecPos,position,0x10,6,"struct FixedVector<short, 8.000000e+00>",,,,source/game_sa/Pickup.h:54
 CPickup,m_nMoneyPerDay,money_per_day,0x16,2,uint16,,,,source/game_sa/Pickup.h:55
 CPickup,m_nModelIndex,model_index,0x18,2,int16,,,,source/game_sa/Pickup.h:56
 CPickup,m_nReferenceIndex,reference_index,0x1a,2,int16,,,,source/game_sa/Pickup.h:57
-CPickup,m_nPickupType,pickup_type,0x1c,1,ePickupType,,,,source/game_sa/Pickup.h:58
+CPickup,m_nPickupType,kind,0x1c,1,ePickupType,,,,source/game_sa/Pickup.h:58
 CPickup,m_nFlags,flags,0x1d,1,struct (unnamed),,,,source/game_sa/Pickup.h:65
 CPickup,m_nFlags.bDisabled,DISABLED,0x1d,1,uint8,0-0,,,source/game_sa/Pickup.h:48
 CPickup,m_nFlags.bEmpty,EMPTY,0x1d,1,uint8,1-1,,,source/game_sa/Pickup.h:48
@@ -4085,8 +4085,8 @@ CRope,m_pAttachedEntity,attached_entity,0x314,4,CEntity *,,,,source/game_sa/Rope
 CRope,m_pRopeAttachObject,rope_attach_object,0x318,4,CEntity *,,,,source/game_sa/Rope.h:39
 CRope,m_fSegmentLength,segment_length,0x31c,4,float,,,,source/game_sa/Rope.h:40
 CRope,m_nTime,time,0x320,4,uint32,,,,source/game_sa/Rope.h:41
-CRope,m_nSegments,segments,0x324,1,uint8,,,,source/game_sa/Rope.h:42
-CRope,m_nType,type_,0x325,1,eRopeType,,,,source/game_sa/Rope.h:43
+CRope,m_nSegments,num_segments,0x324,1,uint8,,,,source/game_sa/Rope.h:42
+CRope,m_nType,kind,0x325,1,eRopeType,,,,source/game_sa/Rope.h:43
 CRope,m_nFlags1,flags1,0x326,1,uint8,,,,source/game_sa/Rope.h:44
 CRope,m_nFlags2,flags2,0x327,1,uint8,,,,source/game_sa/Rope.h:45
 CRunningScript,,RunningScript,0x0,224,class,,,,source/game_sa/Scripts/RunningScript.h:188
@@ -5077,9 +5077,9 @@ CTaskSimpleBeHit,m_bIsFinished,is_finished,0xc,1,_Bool,,,CTaskSimple,
 CTaskSimpleBeHit,m_bAnimAdded,anim_added,0xd,1,_Bool,,,CTaskSimple,
 CTaskSimpleBeHit,m_nAnimId,anim_id,0x10,4,AnimationId,,,CTaskSimple,
 CTaskSimpleBeHit,m_nAnimGroup,anim_group,0x14,4,AssocGroupId,,,CTaskSimple,
-CTaskSimpleBeHit,m_eHitZone,hit_zone,0x18,4,ePedPieceTypes,,,CTaskSimple,
+CTaskSimpleBeHit,m_eHitZone,hit_piece,0x18,4,ePedPieceTypes,,,CTaskSimple,
 CTaskSimpleBeHit,m_nHitPower,hit_power,0x1c,4,int32,,,CTaskSimple,
-CTaskSimpleBeHit,m_nDirn,dirn,0x20,4,int32,,,CTaskSimple,
+CTaskSimpleBeHit,m_nDirn,direction,0x20,4,int32,,,CTaskSimple,
 CTaskSimpleBeHit,m_Anim,anim,0x24,4,CAnimBlendAssociation *,,,CTaskSimple,
 CTaskSimpleCarDrive,,TaskSimpleCarDrive,0x0,96,class,,,CTaskSimple,
 CTaskSimpleCarDrive,m_pVehicle,vehicle,0x8,4,CVehicle *,,,CTaskSimple,
@@ -5697,8 +5697,8 @@ CVehicle,handlingFlags.bLowRider,LOW_RIDER,0x38f,4,uint32,1-1,,CPhysical,
 CVehicle,handlingFlags.bStreetRacer,STREET_RACER,0x38f,4,uint32,2-2,,CPhysical,
 CVehicle,handlingFlags.bSwingingChassis,SWINGING_CHASSIS,0x38f,4,uint32,3-3,,CPhysical,
 CVehicle,m_autoPilot,auto_pilot,0x390,152,class CAutoPilot,,,CPhysical,
-CVehicle,m_nVehicleUpperFlags,flags,0x428,4,uint32,,,CPhysical,
-CVehicle,m_nVehicleLowerFlags,flags2,0x42c,4,uint32,,,CPhysical,
+CVehicle,m_nVehicleUpperFlags,vehicle_flags,0x428,4,uint32,,,CPhysical,
+CVehicle,m_nVehicleLowerFlags,vehicle_flags2,0x42c,4,uint32,,,CPhysical,
 CVehicle,vehicleFlags,vehicle_flags,0x428,8,struct (unnamed),,,CPhysical,
 CVehicle,vehicleFlags.bIsLawEnforcer,IS_LAW_ENFORCER,0x428,4,uint32,0-0,,CPhysical,
 CVehicle,vehicleFlags.bIsAmbulanceOnDuty,IS_AMBULANCE_ON_DUTY,0x428,4,uint32,1-1,,CPhysical,
@@ -5871,7 +5871,7 @@ CVehicleModelInfo,m_nWheelModelIndex,wheel_model_index,0x48,2,int16,,,CClumpMode
 CVehicleModelInfo,m_nHandlingId,handling_id,0x4a,2,uint16,,,CClumpModelInfo,
 CVehicleModelInfo,m_nNumDoors,num_doors,0x4c,1,uint8,,,CClumpModelInfo,
 CVehicleModelInfo,m_nVehicleClass,vehicle_class,0x4d,1,eVehicleClass,,,CClumpModelInfo,
-CVehicleModelInfo,m_nFlags,flags,0x4e,1,uint8,,,CClumpModelInfo,
+CVehicleModelInfo,m_nFlags,vehicle_flags,0x4e,1,uint8,,,CClumpModelInfo,
 CVehicleModelInfo,m_nWheelUpgradeClass,wheel_upgrade_class,0x4f,1,uint8,,,CClumpModelInfo,
 CVehicleModelInfo,m_nTimesUsed,times_used,0x50,1,uint8,,,CClumpModelInfo,
 CVehicleModelInfo,field_51,field_51,0x51,1,char,,,CClumpModelInfo,
@@ -5966,7 +5966,7 @@ CWaterCannon,m_sectionMoveSpeed,section_move_speed,0x18c,384,CVector[32],,32,,so
 CWaterCannon,m_abUsed,used,0x30c,32,_Bool[32],,32,,source/game_sa/WaterCannon.h:16
 CWaterCannon,m_Audio,audio,0x32c,160,class CAEWaterCannonAudioEntity,,,,source/game_sa/WaterCannon.h:17
 CWeapon,,Weapon,0x0,28,class,,,,source/game_sa/Weapon.h:49
-CWeapon,m_Type,type_,0x0,4,eWeaponType,,,,source/game_sa/Weapon.h:130
+CWeapon,m_Type,weapon_type,0x0,4,eWeaponType,,,,source/game_sa/Weapon.h:130
 CWeapon,m_State,state,0x4,4,eWeaponState,,,,source/game_sa/Weapon.h:131
 CWeapon,m_AmmoInClip,ammo_in_clip,0x8,4,uint32,,,,source/game_sa/Weapon.h:132
 CWeapon,m_TotalAmmo,total_ammo,0xc,4,uint32,,,,source/game_sa/Weapon.h:133
@@ -6034,7 +6034,7 @@ CWeaponInfo,m_nAimOffsetIndex,aim_offset_index,0x6c,2,uint16,,,,source/game_sa/W
 CWeaponInfo,m_nBaseCombo,base_combo,0x6e,1,uint8,,,,source/game_sa/WeaponInfo.h:105
 CWeaponInfo,m_nNumCombos,num_combos,0x6f,1,uint8,,,,source/game_sa/WeaponInfo.h:106
 CWeaponModelInfo,,WeaponModelInfo,0x0,40,class,,,CClumpModelInfo,
-CWeaponModelInfo,m_weaponInfo,weapon_info,0x24,4,eWeaponType,,,CClumpModelInfo,
+CWeaponModelInfo,m_weaponInfo,weapon_type,0x24,4,eWeaponType,,,CClumpModelInfo,
 CZone,,Zone,0x0,32,class,,,,source/game_sa/Zone.h:19
 CZone,m_InfoLabel,info_label,0x0,8,char[8],,8,,source/game_sa/Zone.h:28
 CZone,m_TextLabel,text_label,0x8,8,char[8],,8,,source/game_sa/Zone.h:29
@@ -6279,7 +6279,7 @@ ExtraVertColour,DNBalance,dn_balance,0x8,4,float,,,,source/game_sa/Pipelines/Cus
 "FixedVector<short,4.096000e+03>",x,x,0x0,2,"class FixedFloat<short, 4.096000e+03>",,,,source/extensions/FixedVector.hpp:8
 "FixedVector<short,4.096000e+03>",y,y,0x2,2,"class FixedFloat<short, 4.096000e+03>",,,,source/extensions/FixedVector.hpp:8
 "FixedVector<short,4.096000e+03>",z,z,0x4,2,"class FixedFloat<short, 4.096000e+03>",,,,source/extensions/FixedVector.hpp:8
-"FixedVector<short,8.000000e+00>",,,0x0,6,class,,,,source/extensions/FixedVector.hpp:6
+"FixedVector<short,8.000000e+00>",,FixedVector8,0x0,6,class,,,,source/extensions/FixedVector.hpp:6
 "FixedVector<short,8.000000e+00>",x,x,0x0,2,"class FixedFloat<short, 8.000000e+00>",,,,source/extensions/FixedVector.hpp:8
 "FixedVector<short,8.000000e+00>",y,y,0x2,2,"class FixedFloat<short, 8.000000e+00>",,,,source/extensions/FixedVector.hpp:8
 "FixedVector<short,8.000000e+00>",z,z,0x4,2,"class FixedFloat<short, 8.000000e+00>",,,,source/extensions/FixedVector.hpp:8
@@ -7076,7 +7076,7 @@ cHandlingDataMgr,m_aVehicleHandling,vehicle_handling,0x14,47040,"struct std::arr
 cHandlingDataMgr,m_aBikeHandling,bike_handling,0xb7d4,832,"struct std::array<struct tBikeHandlingData, 13>",,13,,source/game_sa/cHandlingDataMgr.h:238
 cHandlingDataMgr,m_aFlyingHandling,flying_handling,0xbb14,2112,"struct std::array<struct tFlyingHandlingData, 24>",,24,,source/game_sa/cHandlingDataMgr.h:239
 cHandlingDataMgr,m_aBoatHandling,boat_handling,0xc354,720,"struct std::array<struct tBoatHandlingData, 12>",,12,,source/game_sa/cHandlingDataMgr.h:240
-cTransmission,,CTransmission,0x0,104,class,,,,source/game_sa/cTransmission.h:24
+cTransmission,,Transmission,0x0,104,class,,,,source/game_sa/cTransmission.h:24
 cTransmission,m_aGears,gears,0x0,72,"struct std::array<struct tTransmissionGear, 6>",,6,,source/game_sa/cTransmission.h:26
 cTransmission,m_nDriveType,drive_type,0x48,1,uint8,,,,source/game_sa/cTransmission.h:27
 cTransmission,m_nEngineType,engine_type,0x49,1,uint8,,,,source/game_sa/cTransmission.h:28
@@ -7525,7 +7525,7 @@ tHandlingData,m_fSuspensionLowerLimit,suspension_lower_limit,0xbc,4,float,,,,sou
 tHandlingData,m_fSuspensionBiasBetweenFrontAndRear,suspension_bias_between_front_and_rear,0xc0,4,float,,,,source/game_sa/tHandlingData.h:54
 tHandlingData,m_fSuspensionAntiDiveMultiplier,suspension_anti_dive_multiplier,0xc4,4,float,,,,source/game_sa/tHandlingData.h:55
 tHandlingData,m_fCollisionDamageMultiplier,collision_damage_multiplier,0xc8,4,float,,,,source/game_sa/tHandlingData.h:56
-tHandlingData,m_nModelFlags,model_flags,0xcc,4,eVehicleHandlingModelFlags,,,,source/game_sa/tHandlingData.h:58
+tHandlingData,m_nModelFlags,model_flags_int_value,0xcc,4,eVehicleHandlingModelFlags,,,,source/game_sa/tHandlingData.h:58
 tHandlingData,m_bIsVan,IS_VAN,0xcc,4,uint32,0-0,,,source/game_sa/tHandlingData.h:60
 tHandlingData,m_bIsBus,IS_BUS,0xcc,4,uint32,1-1,,,source/game_sa/tHandlingData.h:61
 tHandlingData,m_bIsLow,IS_LOW,0xcc,4,uint32,2-2,,,source/game_sa/tHandlingData.h:62
@@ -7558,7 +7558,7 @@ tHandlingData,m_bBouncePanels,BOUNCE_PANELS,0xcf,4,uint32,4-4,,,source/game_sa/t
 tHandlingData,m_bDoubleRwheels,DOUBLE_RWHEELS,0xcf,4,uint32,5-5,,,source/game_sa/tHandlingData.h:92
 tHandlingData,m_bForceGroundClearance,FORCE_GROUND_CLEARANCE,0xcf,4,uint32,6-6,,,source/game_sa/tHandlingData.h:93
 tHandlingData,m_bIsHatchback,IS_HATCHBACK,0xcf,4,uint32,7-7,,,source/game_sa/tHandlingData.h:94
-tHandlingData,m_nHandlingFlags,handling_flags,0xd0,4,eVehicleHandlingFlags,,,,source/game_sa/tHandlingData.h:98
+tHandlingData,m_nHandlingFlags,handling_flags_int_value,0xd0,4,eVehicleHandlingFlags,,,,source/game_sa/tHandlingData.h:98
 tHandlingData,m_b1gBoost,B1G_BOOST,0xd0,4,uint32,0-0,,,source/game_sa/tHandlingData.h:100
 tHandlingData,m_b2gBoost,B2G_BOOST,0xd0,4,uint32,1-1,,,source/game_sa/tHandlingData.h:101
 tHandlingData,m_bNpcAntiRoll,NPC_ANTI_ROLL,0xd0,4,uint32,2-2,,,source/game_sa/tHandlingData.h:102
@@ -7890,7 +7890,7 @@ tTrackInfo,,TrackInfo,0x0,8068,class,,,,source/game_sa/Audio/Loaders/AETrackLoad
 tTrackInfo,m_aBeats,beats,0x0,8000,"struct std::array<struct tTrackInfo::tBeat, 1000>",,1000,,source/game_sa/Audio/Loaders/AETrackLoader.h:21
 tTrackInfo,field_1F40,field_1_f40,0x1f40,64,"struct std::array<unsigned int, 16>",,16,,source/game_sa/Audio/Loaders/AETrackLoader.h:23
 tTrackInfo,field_1F80,field_1_f80,0x1f80,2,uint16,,,,source/game_sa/Audio/Loaders/AETrackLoader.h:24
-tTrackInfo::tBeat,,,0x0,8,class,,,,
+tTrackInfo::tBeat,,TrackBeat,0x0,8,class,,,,
 tTrackInfo::tBeat,m_nTime,time,0x0,4,uint32,,,,
 tTrackInfo::tBeat,m_nKey,key,0x4,4,uint32,,,,
 tTrackLookup,,TrackLookup,0x0,12,class,,,,source/game_sa/Audio/Loaders/AETrackLoader.h:4

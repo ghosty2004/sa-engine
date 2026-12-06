@@ -519,7 +519,7 @@ impl Garage {
         let veh = player_vehicle();
         let mut ent = find_player_ped(-1);
         let ped = || Ped::from(find_player_ped(-1));
-        if ped().flags().read().contains(PedFlags::IN_VEHICLE)
+        if ped().ped_flags().read().contains(PedFlags::IN_VEHICLE)
             && ped().vehicle().is_some()
             && ped().vehicle().get().model_index().read() == MODEL_KART
         {
@@ -823,10 +823,10 @@ impl Garage {
             if FRAME_COUNTER.get() & 0x1F != 0 {
                 return;
             }
-            if let Some(target) = self.target_car().read() {
-                if self.is_entity_touching_3d(target.into()) != 0 {
-                    return;
-                }
+            if let Some(target) = self.target_car().read()
+                && self.is_entity_touching_3d(target.into()) != 0
+            {
+                return;
             }
             self.flags().update(|f| f | GarageFlags::CLOSING_WITHOUT_TARGET_CAR);
             self.set_state(DoorState::Closing);

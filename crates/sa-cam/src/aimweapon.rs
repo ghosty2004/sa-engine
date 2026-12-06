@@ -76,7 +76,7 @@ const K_2PI: Global<f32> = sa_core::rdata::TWO_PI;
 const K_MPI: Global<f32> = sa_core::rdata::MINUS_PI;
 const K_0_2: Global<f32> = sa_core::rdata::ONE_FIFTH;
 const K_70: u32 = 0x428C_0000; // [0x858CE0], [0x862F2C]
-const K_30DEG: Global<f32> = sa_core::rdata::ZERO_POINT_5235988;
+const K_30DEG: Global<f32> = sa_core::rdata::SIXTH_PI;
 const K_2_PI: u32 = 0x3F22_F983; // 2/pi [0x858FB8]
 const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
 const K_M100: Global<f32> = sa_core::rdata::MINUS_HUNDRED;
@@ -202,7 +202,7 @@ impl Cam {
         };
         wr(b, 0x1C, wi);
         wr::<i32>(b, 0x18, 0);
-        if ped.flags().read().bits() & 0x100 != 0 {
+        if ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ped.vehicle().get();
             let ty = if !v.is_null() && (rd::<i32>(v.ptr(), 0x590) == 9 || rd::<i32>(v.ptr(), 0x594) == 2) {
                 1
@@ -923,7 +923,7 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usi
     f.fmul_m(rd(this, 0xB0));
     f.faddp(1);
     wr::<f32>(this, 0xB0, f.fst());
-    let in_veh = (ped.flags().read().bits() >> 8) & 1;
+    let in_veh = (ped.ped_flags().read().bits() >> 8) & 1;
     f.fxch(1);
     wr::<f32>(b, 0x14, f.fstp());
     wr::<f32>(b, 0x20, f.fstp());
@@ -1097,12 +1097,12 @@ fn auto_aim(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize,
             f.fld(rd(beta, 0));
             f.fsub_m(rd(b, 0x14));
             wr::<f32>(beta, 0, f.fstp());
-            return driver_alpha_or_step(this, b, Ped::from(ped).into(), at, f);
+            return driver_alpha_or_step(this, b, Ped::from(ped), at, f);
         }
     }
     f.fadd_m(rd(beta, 0));
     wr::<f32>(beta, 0, f.fstp());
-    driver_alpha_or_step(this, b, Ped::from(ped).into(), at, f);
+    driver_alpha_or_step(this, b, Ped::from(ped), at, f);
 }
 
 /// 0x5227CD: the driver's alpha toward `asin(clamp(vehicle forward.z)) + alphaDefault` (wrapped around
@@ -1110,7 +1110,7 @@ fn auto_aim(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, wi: GPtr<u8>, at: usize,
 fn driver_alpha_or_step(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, at: usize, f: &mut Fpu) {
     let alpha = this.byte_add(0xAC);
     let v = ped.vehicle().get();
-    if ped.flags().read().bits() & 0x100 == 0 || v.is_null() || v.driver().get() != ped {
+    if ped.ped_flags().read().bits() & 0x100 == 0 || v.is_null() || v.driver().get() != ped {
         f.fld(rd(b, 0x20));
         f.fadd_m(rd(alpha, 0));
         wr::<f32>(alpha, 0, f.fstp());
@@ -1283,11 +1283,11 @@ fn clip_and_output(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usiz
     Cam::from(this).get_vectors_ready_for_rw();
     // 0x522B69: the ped heading and the quick-aim pitch
     let wflags = rd::<u32>(wi, 0x18);
-    if (wflags >> 1) & 1 != 0 && ped.flags().read().bits() & 0x0400_0000 == 0 {
+    if (wflags >> 1) & 1 != 0 && ped.ped_flags().read().bits() & 0x0400_0000 == 0 {
         wr::<u8>(this, 0xA, 0);
         return;
     }
-    if rd::<i32>(wi, 0) == 0 || ped.flags().read().bits() & 0x100 != 0 {
+    if rd::<i32>(wi, 0) == 0 || ped.ped_flags().read().bits() & 0x100 != 0 {
         wr::<u8>(this, 0xA, 0);
         return;
     }

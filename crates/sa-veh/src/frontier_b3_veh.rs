@@ -195,7 +195,7 @@ impl Boat {
         self.physical_flags().write(PhysicalFlags::from_bits_retain(fl));
         clump_set_flags_7322f0(self.rw_object().read(), 0x4000);
         self.health().write(0.0);
-        self.bomb_timer().write((0) as i16);
+        self.bomb_timer().write(0_i16);
         let p = entity_pos(self.into());
         cam_shake(GPtr::from_addr(0xB6_F028), f32::from_bits(0x3ECC_CCCD), rd(p, 0), rd(p, 4), rd(p, 8));
         kill_peds_in_vehicle(self.into());

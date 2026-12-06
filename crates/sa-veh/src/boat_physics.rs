@@ -82,7 +82,7 @@ pub fn process_boat_control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, co
         vp(&mut force), u32::from(collided));
     let mut on_water = false;
     if ok != 0 {
-        on_water = control(this.into(), h, last_depth, collided, post, boat, turn, force);
+        on_water = control(this, h, last_depth, collided, post, boat, turn, force);
     } else {
         this.physical_flags().update(|f| f.difference(PhysicalFlags::SUBMERGED_IN_WATER));
     }

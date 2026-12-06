@@ -25,7 +25,6 @@ sa_core::globals! {
 const PED_STATE: isize = 0x530;
 const PED_VEHICLE: isize = 0x58C;
 const PED_INTELLIGENCE: isize = 0x47C;
-/// `CCam::m_pCamTargetEntity` (+0x21C).
 
 pub use sa_core::bindings::tm_get_simplest_active_task as get_simplest_active_task;
 pub use sa_world::bindings::can_ped_open_locks;

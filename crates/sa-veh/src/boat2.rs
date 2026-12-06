@@ -146,8 +146,8 @@ impl Boat {
         }
         let mip = g::<GPtr<u8>>(0xA9B0C8 + 4 * mi as usize).read();
         let hid = i32::from(rd::<i16>(mip, 0x4A)) as u32;
-        self.sub_kind().write(VehicleKind::from_raw(5 as i32));
-        self.kind().write(VehicleKind::from_raw(5 as i32));
+        self.sub_kind().write(VehicleKind::from_raw(5_i32));
+        self.kind().write(VehicleKind::from_raw(5_i32));
         for off in [0x610, 0x614, 0x618, 0x61C, 0x620, 0x624] {
             wr::<u32>(self.into(), off, 0);
         }

@@ -56,8 +56,8 @@ impl Bike {
                 wr::<u32>(self.into(), 0x640, 2);
             }
         }
-        self.sub_kind().write(VehicleKind::from_raw(9 as i32));
-        self.kind().write(VehicleKind::from_raw(9 as i32));
+        self.sub_kind().write(VehicleKind::from_raw(9_i32));
+        self.kind().write(VehicleKind::from_raw(9_i32));
         self.blow_up_timer().write(0.0);
         self.brakes_on().write(0);
         wr::<u8>(self.into(), 0x614, 0);

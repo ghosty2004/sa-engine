@@ -21,7 +21,7 @@ use crate::common::{
     sound_manager, xi,
 };
 use crate::views::{
-    AeAmbienceTrackManager, AeAudioHardware, AeCutsceneTrackManager, AeRadioTrackManager, AeScriptAudioEntity,
+    AeAudioHardware, AeRadioTrackManager, AeScriptAudioEntity,
     AudioEngine, VehicleAudioSettings,
 };
 use sa_core::view::View;
@@ -116,13 +116,13 @@ impl AudioEngine {
             }
             return;
         }
-        if AeCutsceneTrackManager::from(cut).is_cutscene_track_active() != 0 {
+        if cut.is_cutscene_track_active() != 0 {
             loop {
-                let t = AeAudioHardware::from(hw).get_track_play_time();
-                AeCutsceneTrackManager::from(cut).service(t);
+                let t = hw.get_track_play_time();
+                cut.service(t);
                 hw_service(hw.ptr().addr() as u32);
                 sa_core::orig::busy_wait();
-                if AeCutsceneTrackManager::from(cut).is_cutscene_track_active() == 0 {
+                if cut.is_cutscene_track_active() == 0 {
                     break;
                 }
             }
@@ -131,13 +131,13 @@ impl AudioEngine {
         if (station as i8) < 0 {
             if AeRadioTrackManager::is_vehicle_radio_active() != 0 {
                 let s = vehicle_settings_for_radio();
-                AeRadioTrackManager::from(radio).start_radio_with_settings(VehicleAudioSettings::from(GPtr::<u8>::from_addr(s as usize)));
+                radio.start_radio_with_settings(VehicleAudioSettings::from(GPtr::<u8>::from_addr(s as usize)));
             }
             self.playing_mission_complete_track().write(false);
             return;
         }
         if AeRadioTrackManager::is_vehicle_radio_active() != 0 {
-            AeRadioTrackManager::from(radio).start_radio_manual_port(u32::from(self.current_radio_station_id().read()), 0, 0, 0);
+            radio.start_radio_manual_port(u32::from(self.current_radio_station_id().read()), 0, 0, 0);
         }
         self.current_radio_station_id().write(0xFF);
         self.playing_mission_complete_track().write(false);
@@ -180,16 +180,16 @@ impl AudioEngine {
     pub fn stop_ambience_track(self, wait: u32) {
         let amb = ambience_track_manager();
         let hw = audio_hardware();
-        AeAmbienceTrackManager::from(amb).stop_ambience_track();
-        if wait as u8 == 0 || AeAmbienceTrackManager::from(amb).is_ambience_track_active() == 0 {
+        amb.stop_ambience_track();
+        if wait as u8 == 0 || amb.is_ambience_track_active() == 0 {
             return;
         }
         loop {
-            let t = AeAudioHardware::from(hw).get_track_play_time();
-            AeAmbienceTrackManager::from(amb).service(t);
+            let t = hw.get_track_play_time();
+            amb.service(t);
             hw_service(hw.ptr().addr() as u32);
             sa_core::orig::busy_wait();
-            if AeAmbienceTrackManager::from(amb).is_ambience_track_active() == 0 {
+            if amb.is_ambience_track_active() == 0 {
                 break;
             }
         }
@@ -322,7 +322,7 @@ impl AudioEngine {
     /// `int8`; tail jump).
     #[hook(addr = 0x506D90, conv = thiscall, name = "CAudioEngine::IsLoadingTuneActive", expect = "81 C1 B4 00 00 00")]
     pub fn is_loading_tune_active(self) -> u8 {
-        self.frontend_ae().is_loading_tune_active() as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8 as u8
+        self.frontend_ae().is_loading_tune_active() as u8
     }
 
     /// `jmp CAERadioTrackManager::ResetStatistics` on `AE_RADIO_TRACK_MANAGER`.

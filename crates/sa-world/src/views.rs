@@ -836,17 +836,17 @@ impl Ped {
     }
 
     #[inline(always)]
-    pub fn flags(self) -> Field<PedFlags> {
+    pub fn ped_flags(self) -> Field<PedFlags> {
         self.field(0x46c)
     }
 
     #[inline(always)]
-    pub fn flags2(self) -> Field<PedFlags2> {
+    pub fn ped_flags2(self) -> Field<PedFlags2> {
         self.field(0x470)
     }
 
     #[inline(always)]
-    pub fn flags3(self) -> Field<PedFlags3> {
+    pub fn ped_flags3(self) -> Field<PedFlags3> {
         self.field(0x474)
     }
 
@@ -856,7 +856,7 @@ impl Ped {
     }
 
     #[inline(always)]
-    pub fn flags4(self) -> Field<PedFlags4> {
+    pub fn ped_flags4(self) -> Field<PedFlags4> {
         self.field(0x478)
     }
 
@@ -1081,12 +1081,12 @@ impl Vehicle {
     }
 
     #[inline(always)]
-    pub fn flags(self) -> Field<VehicleFlags> {
+    pub fn vehicle_flags(self) -> Field<VehicleFlags> {
         self.field(0x428)
     }
 
     #[inline(always)]
-    pub fn flags2(self) -> Field<VehicleFlags2> {
+    pub fn vehicle_flags2(self) -> Field<VehicleFlags2> {
         self.field(0x42c)
     }
 
@@ -2533,7 +2533,7 @@ impl CutsceneObject {
     }
 
     #[inline(always)]
-    pub fn force(self) -> Vector {
+    pub fn cutscene_force(self) -> Vector {
         self.field(0x190)
     }
 }

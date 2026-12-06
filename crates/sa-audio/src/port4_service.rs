@@ -954,7 +954,7 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
                 return end(&mut sd);
             }
             if r16(this + 0x80) as i16 > 10 {
-                if sound_manager().are_sounds_playing_in_bank_slot(0x2A) as u16 != 0 {
+                if sound_manager().are_sounds_playing_in_bank_slot(0x2A) != 0 {
                     return end(&mut sd);
                 }
                 w16(this + 0x82, r16(this + 0x82).wrapping_add(1));

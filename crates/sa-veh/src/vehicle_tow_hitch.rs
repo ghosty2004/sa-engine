@@ -118,7 +118,7 @@ impl MonsterTruck {
         }
         monster_truck_setup_suspension_lines(self.into());
         self.automobile_flags().update(|f| f | AutomobileFlags::IS_MONSTER_TRUCK);
-        self.sub_kind().write(VehicleKind::from_raw(1 as i32));
+        self.sub_kind().write(VehicleKind::from_raw(1_i32));
         self.into()
     }
 }
@@ -135,7 +135,7 @@ impl Trailer {
             wr::<u32>(self.into(), o, 0x3F80_0000);
         }
         self.vtable().write(0x0087_1C28);
-        self.sub_kind().write(VehicleKind::from_raw(0xB as i32));
+        self.sub_kind().write(VehicleKind::from_raw(0xB_i32));
         let m = self.model_index().read();
         if m == 0x25E || m == 0x25F {
             self.trailer_towed_ratio().write(f32::from_bits(0xC47A_0000));

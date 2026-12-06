@@ -255,7 +255,7 @@ sa_core::globals! {
     pub static F32_3D6A0EA1 @ 0x863100: f32 = 0.057142857;
     pub static ONE_TWENTIETH_862F48 @ 0x862F48: f32 = 0.05;
     pub static THREE_QUARTERS @ 0x862F44: f32 = 0.75;
-    pub static THIRD_PI @ 0x8630F8: f32 = 1.0471976;
+    pub static THIRD_PI @ 0x8630F8: f32 = core::f32::consts::FRAC_PI_3;
     pub static F32_BFBF0243 @ 0x8631BC: f32 = -1.4922565;
     pub static ONE_POINT_ONE @ 0x862F10: f32 = 1.1;
     pub static ZERO_POINT_NINE_TWO @ 0x862F14: f32 = 0.92;

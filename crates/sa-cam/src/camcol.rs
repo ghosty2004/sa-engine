@@ -208,9 +208,9 @@ impl Camera {
             }
         } else if !ped.is_null() {
             if rd::<u8>(ped, 0x46C) & 1 == 0 {
-                ped_not_standing(self.ptr(), Ped::from(ped).into(), source, target);
+                ped_not_standing(self.ptr(), Ped::from(ped), source, target);
             } else {
-                ped_standing(self.ptr(), Ped::from(ped).into());
+                ped_standing(self.ptr(), Ped::from(ped));
             }
         }
         // 4. CheckPeds, result discarded (its distance lives in the source argument slot)

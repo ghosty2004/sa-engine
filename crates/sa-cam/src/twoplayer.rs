@@ -228,7 +228,7 @@ impl Cam {
         let mut ped = Ped::from(g::<GPtr<u8>>(PLAYER0_PED).read());
         let veh = ped.vehicle().get();
         if !veh.is_null() && veh.driver().get() != ped {
-            ped = Ped::from(g::<GPtr<u8>>(PLAYER1_PED).read()).into();
+            ped = Ped::from(g::<GPtr<u8>>(PLAYER1_PED).read());
         }
         let slot = isize::from(ped.active_weapon_slot().read() as i8);
         let wt = rd::<i32>(ped.ptr(), 0x5A0 + slot * 0x1C);

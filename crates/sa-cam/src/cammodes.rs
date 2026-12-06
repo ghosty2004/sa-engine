@@ -809,7 +809,7 @@ impl Cam {
             }
         }
         editor_wrap(src);
-        editor_wrap(Vector::from(src.y().ptr()).into());
+        editor_wrap(Vector::from(src.y().ptr()));
         self.get_vectors_ready_for_rw();
         let pad = get_pad(1);
         let just_pressed = rd::<u16>(pad, 0x24) != 0 && rd::<u16>(pad, 0x54) == 0;

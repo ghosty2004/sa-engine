@@ -342,7 +342,7 @@ pub fn process_delayed_explosion(v: Vehicle) {
     }
     let d = ftol32(x(time_step()).fmul_m(SIXTEEN_AND_TWO_THIRDS.get())) as u32;
     if u32::from(t) <= d {
-        v.bomb_timer().write((0) as i16);
+        v.bomb_timer().write(0_i16);
     } else {
         v.bomb_timer().write((t.wrapping_sub(d as u16)) as i16);
     }
@@ -363,7 +363,7 @@ pub fn activate_bomb_when_entered(v: Vehicle) {
     }
     if f & 0x20 == 0 && rd::<u8>(v.into(), 0x4A8) & 7 == 5 {
         let owner: Ped = v.who_installed_bomb_on_me().get();
-        v.bomb_timer().write((1000) as i16);
+        v.bomb_timer().write(1000_i16);
         wr::<GPtr<u8>>(v.into(), 0x4E0, owner.into());
         if !owner.is_null() {
             entity_register_reference(owner.into(), v.ptr().byte_add(0x4E0));
@@ -818,7 +818,7 @@ pub fn calculate_lighting_from_collision(v: Vehicle) {
 
 #[hook(addr = 0x6E0950, conv = thiscall, name = "CVehicle::ProcessSirenAndHorn", expect = "56 57 8B F1 E8 17 7B FF FF", this = "CVehicle")]
 pub fn process_siren_and_horn(v: Vehicle, check: u32) {
-    if uses_siren_o(v.into()) != 0 {
+    if uses_siren_o(v) != 0 {
         let c = i32::from(g::<u8>(0xB7356E).read());
         let hist = |k: i32| g::<u8>(0xB73569 + k as usize).read();
         let h = |k: i32| hist(k % 5);
@@ -1352,7 +1352,7 @@ pub fn activate_bomb(v: Vehicle) {
     match f & 7 {
         1 => {
             wr::<u8>(v.into(), 0x4A8, (f & 0xFC) | 4);
-            v.bomb_timer().write((7000) as i16);
+            v.bomb_timer().write(7000_i16);
             let p = find_player_ped(-1);
             wr::<GPtr<u8>>(v.into(), 0x4E0, p);
             garages_trigger_message(0x87126C, -1, 3000, -1);
@@ -1904,7 +1904,7 @@ pub fn constructor(v: Vehicle, created_by: u32) -> GPtr<u8> {
     v.gear_change_count().write(0.0);
     v.wheel_spin_for_audio().write(0.0);
     v.created_by().write(created_by as u8);
-    v.forced_random_route_seed().write((0) as i16);
+    v.forced_random_route_seed().write(0_i16);
     wr::<u8>(v.into(), 0x428, 0xB0);
     wr::<u8>(v.into(), 0x429, 0);
     wr::<u8>(v.into(), 0x42A, 0x20);
@@ -1921,7 +1921,7 @@ pub fn constructor(v: Vehicle, created_by: u32) -> GPtr<u8> {
     wr::<u8>(v.into(), 0x42E, 0x64);
     wr::<u8>(v.into(), 0x42F, f42f);
     car_ctrl_update_car_count(v.into(), 0);
-    v.extended_removal_range().write((0) as i16);
+    v.extended_removal_range().write(0_i16);
     v.health().write(f32::from_bits(0x447A_0000));
     v.driver().write(None);
     for off in 0x484..0x488 {
@@ -1942,23 +1942,23 @@ pub fn constructor(v: Vehicle, created_by: u32) -> GPtr<u8> {
     v.last_weapon_damage_type().write(0xFF);
     v.vehicle_special_col_index().write(-1);
     v.physical_flags().update(|f| f | PhysicalFlags::CAN_BE_COLLIDED_WITH);
-    v.bomb_timer().write((0) as i16);
+    v.bomb_timer().write(0_i16);
     v.who_detonated_me().write(None);
     v.pac_mans_collected().write(0);
     v.time_when_blowed_up().write(0);
     wr::<u32>(v.into(), 0x490, 0);
     v.gun_firing_time().write(0);
-    v.cops_in_car_timer().write((0) as i16);
+    v.cops_in_car_timer().write(0_i16);
     v.used_for_cover().write(0);
     v.horn_counter().write(0);
-    v.horn_pattern().write((0) as i8);
-    v.car_horn_timer().write((0) as i8);
-    v.field_4_ec().write((0) as i8);
+    v.horn_pattern().write(0_i8);
+    v.car_horn_timer().write(0_i8);
+    v.field_4_ec().write(0_i8);
     for off in [0x4C4, 0x4C8, 0x4CC, 0x4D0] {
         wr::<u32>(v.into(), off, 0);
     }
     v.alarm_state().write(0);
-    v.door_lock().write((1) as i32);
+    v.door_lock().write(1_i32);
     for off in [0x4FC, 0x500, 0x504, 0x50C, 0x4E8, 0x4E4, 0x48C] {
         wr::<u32>(v.into(), off, 0);
     }
@@ -1966,7 +1966,7 @@ pub fn constructor(v: Vehicle, created_by: u32) -> GPtr<u8> {
         wr::<u8>(v.into(), off, 0);
     }
     wr::<u32>(v.into(), 0x384, 0);
-    v.handling_flags_int_value().write((0) as i32);
+    v.handling_flags_int_value().write(0_i32);
     wr::<u8>(v.into(), 0x3BA, 0);
     wr::<u8>(v.into(), 0x3BB, 0);
     wr::<u32>(v.into(), 0x3AC, g::<u32>(0xB7CB84).read());

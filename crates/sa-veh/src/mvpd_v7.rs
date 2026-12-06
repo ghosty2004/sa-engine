@@ -653,8 +653,8 @@ impl Automobile {
         }
         let mip = crate::common::model_info(mi as i32);
         let hid = i32::from(rd::<i16>(mip, 0x4A));
-        self.sub_kind().write(VehicleKind::from_raw(0 as i32));
-        self.kind().write(VehicleKind::from_raw(0 as i32));
+        self.sub_kind().write(VehicleKind::from_raw(0_i32));
+        self.kind().write(VehicleKind::from_raw(0_i32));
         self.burn_timer().write(0.0);
         wr::<u16>(self.into(), 0x86A, 0);
         let mut c = rd::<u8>(self.into(), 0x868);
@@ -856,7 +856,7 @@ impl Automobile {
         self.info().status().set(2);
         self.num_passengers().write(0);
         if (self.door_lock().read() as u32) == 1 && is_law_enforcement_vehicle(self.into()) != 0 {
-            self.door_lock().write((5) as i32);
+            self.door_lock().write(5_i32);
         }
         let model = self.model_index().read();
         self.doom_vertical_rotation().write(0.0);

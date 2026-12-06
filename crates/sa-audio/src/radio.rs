@@ -82,8 +82,8 @@ orig! {
 
 use sa_core::field::buf_ptr as local;
 use crate::views::{
-    AeAmbienceTrackManager, AeAudioHardware, AeCutsceneTrackManager, AeRadioTrackManager,
-    AeUserRadioTrackManager, AudioEngine, VehicleAudioSettings,
+    AeAmbienceTrackManager, AeCutsceneTrackManager, AeRadioTrackManager,
+    AeUserRadioTrackManager, VehicleAudioSettings,
 };
 use sa_core::views::Vector;
 use sa_core::view::View;
@@ -179,8 +179,8 @@ impl AeRadioTrackManager {
     #[hook(addr = 0x4EA640, conv = thiscall, name = "CAERadioTrackManager::StartTrackPlayback", expect = "56 8B F1 33 C0")]
     pub fn start_track_playback(self) {
         let hw = audio_hardware();
-        AeAudioHardware::from(hw).set_channel_flags(u32::from(rd::<u16>(self.into(), 0x64)), 0, 0x37);
-        AeAudioHardware::from(hw).start_track_playback();
+        hw.set_channel_flags(u32::from(rd::<u16>(self.into(), 0x64)), 0, 0x37);
+        hw.start_track_playback();
         self.update_radio_volumes()
     }
 
@@ -202,9 +202,9 @@ impl AeRadioTrackManager {
         if on != 0 {
             // the setting is pushed from the `push ecx` slot (this) with its low byte replaced
             let setting = (self.ptr().addr() as u32 & 0xFFFF_FF00) | u32::from(bass);
-            AeAudioHardware::from(hw).set_bass_setting(setting, gain);
+            hw.set_bass_setting(setting, gain);
         } else {
-            AeAudioHardware::from(hw).set_bass_setting(0, gain);
+            hw.set_bass_setting(0, gain);
         }
     }
 }
@@ -469,7 +469,7 @@ impl AeRadioTrackManager {
             || (self.stations_list_down().read() as u32) != 0
             || cur == 13;
         'input: {
-            if !input || AudioEngine::from(engine).get_cutscene_track_status() != 0 {
+            if !input || engine.get_cutscene_track_status() != 0 {
                 break 'input;
             }
             let s = GPtr::from_addr(player_vehicle_audio_settings_for_radio() as usize);
@@ -740,12 +740,12 @@ impl AeRadioTrackManager {
                 return;
             }
         }
-        if st != 13 && AudioEngine::from(engine).is_ambience_track_active() != 0 {
-            if !paused() && AudioEngine::from(engine).does_ambience_track_override_radio() != 0 {
+        if st != 13 && engine.is_ambience_track_active() != 0 {
+            if !paused() && engine.does_ambience_track_override_radio() != 0 {
                 report_frontend_audio_event(engine.into(), 0x23, 0.0, 1.0);
                 return;
             }
-            AudioEngine::from(engine).stop_ambience_track(0);
+            engine.stop_ambience_track(0);
         }
         self.requested_settings().station_id().write(st as u8);
         self.requested_settings().bass_setting().write(bass as u8);
@@ -879,7 +879,7 @@ impl AeAmbienceTrackManager {
         };
         let hw = audio_hardware();
         for _ in 0..2 {
-            AeAudioHardware::from(hw).set_channel_frequency_scaling_factor(u32::from(rd::<u16>(self.into(), 4)), 0, factor);
+            hw.set_channel_frequency_scaling_factor(u32::from(rd::<u16>(self.into(), 4)), 0, factor);
         }
     }
 
@@ -888,10 +888,10 @@ impl AeAmbienceTrackManager {
     #[hook(addr = 0x4D6DA0, conv = thiscall, name = "CAEAmbienceTrackManager::StartTrackPlayback", expect = "56 8B F1 B9 B8 F8 B5 00")]
     pub fn start_track_playback(self) {
         let hw = audio_hardware();
-        AeAudioHardware::from(hw).disable_bass_eq();
+        hw.disable_bass_eq();
         hw_set_channel_volume(hw.ptr().addr() as u32, u32::from(rd::<u16>(self.into(), 4)), 0, self.volume().read().to_bits(), 0);
-        AeAudioHardware::from(hw).set_channel_flags(u32::from(rd::<u16>(self.into(), 4)), 0, 0x21);
-        AeAudioHardware::from(hw).start_track_playback()
+        hw.set_channel_flags(u32::from(rd::<u16>(self.into(), 4)), 0, 0x21);
+        hw.start_track_playback()
     }
 
     /// The track and volume updated unless a cutscene track plays, the game is paused or the menu is open;
@@ -926,7 +926,7 @@ impl AeAmbienceTrackManager {
                         if e > lim { e } else { lim }
                     }
                 };
-                AeAudioHardware::from(hw).play_track(rd(self.into(), 0x20), -1i32 as u32, offset as u32, u32::from(self.requested_settings().track_flags().read()), 0, 0);
+                hw.play_track(rd(self.into(), 0x20), -1i32 as u32, offset as u32, u32::from(self.requested_settings().track_flags().read()), 0, 0);
                 wr::<u32>(self.into(), 8, 1);
             }
             1 => {
@@ -951,20 +951,20 @@ impl AeAmbienceTrackManager {
                     self.prev_ambience_stop_time_ms().write(sa_core::timer::TIME_MS.get() as i32);
                 }
                 self.volume().write(f32::from_bits(0xC2C8_0000)); // -100.0
-                AeAudioHardware::from(hw).stop_track();
+                hw.stop_track();
                 wr::<u32>(self.into(), 8, 7);
             }
             5 => {
-                AeAudioHardware::from(hw).stop_sound(u32::from(rd::<u16>(self.into(), 4)), 0);
+                hw.stop_sound(u32::from(rd::<u16>(self.into(), 4)), 0);
                 wr::<u32>(self.into(), 8, 6);
             }
             6 => {
-                AeAudioHardware::from(hw).stop_track();
+                hw.stop_track();
                 wr::<u32>(self.into(), 8, 7);
             }
             7 => match play_time {
                 -6 => wr::<u32>(self.into(), 8, 8),
-                -7 | -2 => AeAudioHardware::from(hw).stop_track(),
+                -7 | -2 => hw.stop_track(),
                 _ => {}
             },
             _ => {}
@@ -1006,11 +1006,11 @@ impl AeCutsceneTrackManager {
         self.track_play_time().write(play_time);
         CUTSCENE_PREV_PLAY_TIME.set(old);
         let hw = audio_hardware();
-        self.track_length_ms().write(AeAudioHardware::from(hw).get_track_length_ms() as i32);
-        self.playing_track_id().write(AeAudioHardware::from(hw).get_playing_track_id());
+        self.track_length_ms().write(hw.get_track_length_ms() as i32);
+        self.playing_track_id().write(hw.get_playing_track_id());
         match self.status().read() as u32 {
             0 => {
-                AeAudioHardware::from(hw).play_track(rd(self.into(), 0xC), -1i32 as u32, rd(self.into(), 0x14), u32::from(self.is_user_track().read() as u8), 0, 0);
+                hw.play_track(rd(self.into(), 0xC), -1i32 as u32, rd(self.into(), 0x14), u32::from(self.is_user_track().read() as u8), 0, 0);
                 self.status().write(1);
             }
             1 => {
@@ -1032,16 +1032,16 @@ impl AeCutsceneTrackManager {
                 }
             }
             4 | 6 => {
-                AeAudioHardware::from(hw).stop_track();
+                hw.stop_track();
                 self.status().write(7);
             }
             5 => {
-                AeAudioHardware::from(hw).stop_sound(u32::from(rd::<u16>(self.into(), 4)), 0);
+                hw.stop_sound(u32::from(rd::<u16>(self.into(), 4)), 0);
                 self.status().write(6);
             }
             7 => match self.track_play_time().read() {
                 -6 => self.status().write(8),
-                -2 | -7 => AeAudioHardware::from(hw).stop_track(),
+                -2 | -7 => hw.stop_track(),
                 _ => {}
             },
             _ => {}

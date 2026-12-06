@@ -301,22 +301,22 @@ impl AeAmbienceTrackManager {
         let eng = audio_engine();
         let st = self.ambience_radio_station().read() as i8;
         if st >= 0 {
-            if AudioEngine::from(eng).is_radio_on() == 0 {
+            if eng.is_radio_on() == 0 {
                 engine_start_radio(eng.into(), u32::from(st as u8), 2);
             } else if engine_get_current_radio_station_id(eng.into()) as u8 != st as u8 {
-                AudioEngine::from(eng).stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
+                eng.stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
             }
             return;
         }
         if prev_station >= 0 {
-            if AudioEngine::from(eng).is_radio_on() != 0 {
-                AudioEngine::from(eng).stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
+            if eng.is_radio_on() != 0 {
+                eng.stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
             }
             return;
         }
-        if AudioEngine::from(eng).is_radio_on() != 0 {
+        if eng.is_radio_on() != 0 {
             if self.override_radio().read() {
-                AudioEngine::from(eng).stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
+                eng.stop_radio(GPtr::<u8>::addr(GPtr::NULL) as u32, 0);
                 engine_report_frontend_audio_event(eng.into(), 0x23, f32::from_bits(0), f32::from_bits(0x3F80_0000));
             }
             self.last_ambience_overrode_radio().write_raw(self.override_radio().read_raw());
@@ -434,7 +434,7 @@ impl AeAmbienceTrackManager {
             }
         }
         self.stop_ambience_track();
-        if self.last_ambience_overrode_radio().read() || AudioEngine::from(eng).is_vehicle_radio_active() != 0 {
+        if self.last_ambience_overrode_radio().read() || eng.is_vehicle_radio_active() != 0 {
             let station = engine_get_current_radio_station_id(eng.into());
             engine_start_radio(eng.into(), station, 0);
         }
@@ -636,8 +636,8 @@ fn radio_duck_volume() -> X87 {
     use sa_math::x87::Cmp;
     let hw = audio_hardware();
     let calc = || {
-        let eff = AeAudioHardware::from(hw).get_effects_master_scaling_factor().to_f32();
-        let q = AeAudioHardware::from(hw).get_music_master_scaling_factor().fdivr_m(eff);
+        let eff = hw.get_effects_master_scaling_factor().to_f32();
+        let q = hw.get_music_master_scaling_factor().fdivr_m(eff);
         X87::lg2().fyl2x(q).fmul_m(20.0).fsub_m(9.0)
     };
     if calc().fcom(X87::zero()) == Cmp::Less {
@@ -670,20 +670,20 @@ impl AeRadioTrackManager {
                 volume = -100.0;
             } else if g::<u8>(0xB6F065).read() != 0 {
                 volume = -16.0;
-            } else if AeAudioHardware::from(hw).get_effects_master_scaling_factor().fcom(X87::zero())
+            } else if hw.get_effects_master_scaling_factor().fcom(X87::zero())
                 == Cmp::Greater
-                && AeAudioHardware::from(hw).get_music_master_scaling_factor().fcom(X87::zero())
+                && hw.get_music_master_scaling_factor().fcom(X87::zero())
                     == Cmp::Greater
             {
                 let mut duck = SPEECH_FORCE_AUDIBLE.get() != 0;
                 if !duck {
                     for slot in 0..2u32 {
                         if engine_is_mission_audio_sample_finished(eng.into(), slot) != 0
-                            || AudioEngine::from(eng).get_mission_audio_event(slot) == 0xFFFF
+                            || eng.get_mission_audio_event(slot) == 0xFFFF
                         {
                             continue;
                         }
-                        let pos = GPtr::<u8>::from_addr(AudioEngine::from(eng).get_mission_audio_position(slot) as usize);
+                        let pos = GPtr::<u8>::from_addr(eng.get_mission_audio_position(slot) as usize);
                         if pos.is_null() {
                             duck = true;
                             break;
@@ -714,7 +714,7 @@ impl AeRadioTrackManager {
                     volume = v.fsub_m(4.0).to_f32();
                 }
             }
-            if AudioEngine::from(eng).is_ambience_radio_active() != 0 {
+            if eng.is_ambience_radio_active() != 0 {
                 volume = x(volume).fsub_m(20.0).to_f32();
             }
         }
@@ -982,8 +982,8 @@ pub fn radio_check_for_track_concatenation(this: GPtr<u8>) {
             if (prev == 2 || user.get_user_track_play_mode() == 2)
                 && rd::<i32>(this, 0xE0) != -4
             {
-                AeUserRadioTrackManager::from(user).set_user_track_index(rd::<u32>(this, 0xC4));
-                wr::<u32>(this, 0xC8, AeUserRadioTrackManager::from(user).select_user_track_index());
+                user.set_user_track_index(rd::<u32>(this, 0xC4));
+                wr::<u32>(this, 0xC8, user.select_user_track_index());
                 wr::<u8>(this, 0xF1, 7);
                 wr::<u8>(this, 0xF8, rd::<u8>(this, 0xC8));
                 bl = 2;
@@ -994,7 +994,7 @@ pub fn radio_check_for_track_concatenation(this: GPtr<u8>) {
         }
     }
     let next = rd::<i32>(this, 0xC8);
-    if AeAudioHardware::from(hw).get_active_track_id() as i32 != next || next < 0 {
+    if hw.get_active_track_id() as i32 != next || next < 0 {
         return;
     }
     wr::<u32>(this, 0xDC, rd::<u32>(this, 0xC4));
@@ -1022,7 +1022,7 @@ pub fn radio_check_for_track_concatenation(this: GPtr<u8>) {
             }
             for last in [false, true] {
                 let n = isize::from(bl);
-                wr::<u32>(s, 4 * n, AeUserRadioTrackManager::from(user).select_user_track_index());
+                wr::<u32>(s, 4 * n, user.select_user_track_index());
                 wr::<u8>(s, 0x2C + n, 7);
                 if !last {
                     bl += 1;
@@ -1197,7 +1197,7 @@ use sa_world::bindings::entity_clean_up_old_reference;
 use sa_core::bindings::crt_free_8214bd as crt_delete;
 use sa_core::bindings::eh_vector_dtor as eh_vector_destructor_iterator;
 use sa_core::bindings::memory_free as file_close;
-use crate::views::{AeAmbienceTrackManager, AeAudioHardware, AeBankLoader, AePedSpeechAudioEntity, AePedlessSpeechAudioEntity, AeRadioTrackManager, AeSoundManager, AeUserRadioTrackManager, AeVehicleAudioEntity, AudioEngine};
+use crate::views::{AeAmbienceTrackManager, AeAudioHardware, AeBankLoader, AePedSpeechAudioEntity, AePedlessSpeechAudioEntity, AeRadioTrackManager, AeSoundManager, AeUserRadioTrackManager, AeVehicleAudioEntity};
 use sa_core::views::{Matrix, Vector};
 use sa_core::view::View;
 use crate::data::{HALF, HALF_8AC268, TWO, MENU_RADIO_MODE};

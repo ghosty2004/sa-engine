@@ -199,7 +199,7 @@ impl Automobile {
         let flags_42c = if !GPtr::<u8>::from(self.driver().read()).is_null() {
             if rd::<u8>(self.into(), 0x42C) & 0x20 == 0 && rd::<u8>(self.into(), 0x4A8) & 7 == 5 {
                 let who: Ped = self.who_installed_bomb_on_me().get();
-                self.bomb_timer().write((1000) as i16);
+                self.bomb_timer().write(1000_i16);
                 wr::<GPtr<u8>>(self.into(), 0x4E0, who.into());
                 if !who.is_null() {
                     register_reference(who.into(), self.ptr().byte_add(0x4E0));
@@ -283,7 +283,7 @@ impl Automobile {
             match b & 7 {
                 1 => {
                     wr::<u8>(self.into(), 0x4A8, (b & 0xFC) | 4);
-                    self.bomb_timer().write((7000) as i16);
+                    self.bomb_timer().write(7000_i16);
                     let p = find_player_ped(-1);
                     wr::<GPtr<u8>>(self.into(), 0x4E0, p);
                     garages_trigger_message(0x87_126C, -1, 3000, -1);

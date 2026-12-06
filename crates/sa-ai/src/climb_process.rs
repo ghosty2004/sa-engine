@@ -211,7 +211,7 @@ impl TaskSimpleClimb {
                 placeable_set_posn(ped.ptr(), target_ptr.cast());
                 copy3(move_speed.ptr(), buf(&mut carried));
             } else if !x(distance_sq).fcom(x(MOVE_SNAP_DISTANCE_SQ.get())).test_parity(0x05) {
-                ped.flags().update(|f| f - PedFlags::IS_STANDING);
+                ped.ped_flags().update(|f| f - PedFlags::IS_STANDING);
                 let mut out = [0f32; 3];
                 let r = vector_div(buf(&mut out), buf(&mut delta), TIME_STEP.get());
                 copy3(move_speed.ptr(), r);
@@ -228,7 +228,7 @@ impl TaskSimpleClimb {
                     }
                 }
             } else {
-                ped.flags().update(|f| f - PedFlags::IS_STANDING);
+                ped.ped_flags().update(|f| f - PedFlags::IS_STANDING);
                 let mut quarter = [
                     x(dx).fmul_m(APPROACH_FRACTION.get()).to_f32(),
                     x(dy).fmul_m(APPROACH_FRACTION.get()).to_f32(),
@@ -262,8 +262,8 @@ impl TaskSimpleClimb {
         }
         if new_height && matches!(self.height_for_pos().read() as u8, CLIMB_HEIGHT_FINISHED | 6) {
             self.has_finished().write(true);
-            let mut flags = ped.flags().read() - (PedFlags::IS_IN_THE_AIR | PedFlags::IS_LANDING);
-            ped.flags().write(flags);
+            let mut flags = ped.ped_flags().read() - (PedFlags::IS_IN_THE_AIR | PedFlags::IS_LANDING);
+            ped.ped_flags().write(flags);
             let forward = ped.matrix().get().forward();
             let move_speed = ped.move_speed();
             if self.height_for_pos().read() == CLIMB_HEIGHT_FINISHED_VAULT {
@@ -284,7 +284,7 @@ impl TaskSimpleClimb {
                 move_speed.y().write(y);
                 move_speed.z().write(z);
             }
-            ped.flags().write(flags);
+            ped.ped_flags().write(flags);
             if ped_is_player(ped.ptr()) != 0 {
                 let mut pos = [0f32; 3];
                 let mut event = [0u32; 16];

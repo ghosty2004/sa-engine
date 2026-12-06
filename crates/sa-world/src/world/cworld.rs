@@ -55,7 +55,7 @@ pub fn player_info(i: usize) -> GPtr<u8> {
 }
 
 pub fn in_vehicle(ped: impl Into<Ped>) -> bool {
-    ped.into().flags().read().contains(PedFlags::IN_VEHICLE)
+    ped.into().ped_flags().read().contains(PedFlags::IN_VEHICLE)
 }
 
 /// `CWorld::GetCurrentScanCode` (0x407250).

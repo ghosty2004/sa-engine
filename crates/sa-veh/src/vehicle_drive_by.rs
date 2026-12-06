@@ -52,7 +52,7 @@ pub fn vehicle_do_drive_by_shootings(this: Vehicle) {
     if pad.is_null() {
         return;
     }
-    let slot = i32::from(driver.active_weapon_slot().read() as i8);
+    let slot = i32::from(driver.active_weapon_slot().read());
     let weapon = driver.ptr().byte_add(0x5A0 + 0x1C * slot as isize);
     if rd::<u32>(get_weapon_info(rd::<u32>(weapon, 0) as i32, 1), 0x14) != 4 {
         return;

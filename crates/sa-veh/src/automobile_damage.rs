@@ -158,7 +158,7 @@ pub fn automobile_vehicle_damage(
         if g::<u32>(0xB7_2914).read() != 0 && !le(d.fabs(), gf(0x8D_31C8)) {
             if damager.is_null() {
                 return automobile_vehicle_damage_tail(
-                    this.into(), dmg, comp, damager, coors, dir, weapon, threshold, factor,
+                    this, dmg, comp, damager, coors, dir, weapon, threshold, factor,
                 );
             }
             if etype(damager) == 2 {
@@ -167,7 +167,7 @@ pub fn automobile_vehicle_damage(
         }
         if damager.is_null() {
             return automobile_vehicle_damage_tail(
-                this.into(), dmg, comp, damager, coors, dir, weapon, threshold, factor,
+                this, dmg, comp, damager, coors, dir, weapon, threshold, factor,
             );
         }
         if etype(damager) == 3 && rd::<u8>(damager, 0x46C) & 1 != 0 {
@@ -202,7 +202,7 @@ pub fn automobile_vehicle_damage(
             return;
         }
     }
-    automobile_vehicle_damage_tail(this.into(), dmg, comp, damager, coors, dir, weapon, threshold, factor)
+    automobile_vehicle_damage_tail(this, dmg, comp, damager, coors, dir, weapon, threshold, factor)
 }
 
 #[allow(clippy::too_many_arguments)]

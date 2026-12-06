@@ -50,7 +50,7 @@ fn follow_one_player(this: GPtr<u8>, ped_cell: usize) {
     use sa_world::bindings::{cam_follow_car_sa, cam_follow_ped_sa};
     let ped = Ped::from(g::<GPtr<u8>>(ped_cell).read());
     let veh = ped.vehicle().get();
-    if ped.flags().read().bits() & 0x100 != 0 && !veh.is_null() {
+    if ped.ped_flags().read().bits() & 0x100 != 0 && !veh.is_null() {
         wr(this, 0x21C, veh);
         cam_follow_car_sa(this, pos_of(veh.ptr()), 0, 0, 0, 0);
         wr(this, 0x21C, g::<GPtr<u8>>(PLAYER0_PED).read());

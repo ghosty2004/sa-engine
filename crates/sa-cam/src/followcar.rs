@@ -1442,7 +1442,7 @@ impl Cam {
             let e = tgt();
             if rd::<i32>(e.ptr(), 0x590) != 9 {
                 ensure_matrix(e.ptr());
-                sub_scaled(source.ptr(), Vector::from(rd::<GPtr<u8>>(e.ptr(), 0x14)).into(), k(0x3EB3_3333));
+                sub_scaled(source.ptr(), Vector::from(rd::<GPtr<u8>>(e.ptr(), 0x14)), k(0x3EB3_3333));
             }
             let up = self.up();
             let e = tgt();

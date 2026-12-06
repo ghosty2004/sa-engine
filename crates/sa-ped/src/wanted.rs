@@ -316,7 +316,7 @@ impl Wanted {
             if vehicle.is_null() {
                 continue;
             }
-            if !vehicle.flags().read().contains(VehicleFlags::IS_LAW_ENFORCER) && vehicle.model_index().read() != MODEL_ENFORCER {
+            if !vehicle.vehicle_flags().read().contains(VehicleFlags::IS_LAW_ENFORCER) && vehicle.model_index().read() != MODEL_ENFORCER {
                 continue;
             }
             if find_player_vehicle(-1, 0) == vehicle.ptr() {
@@ -868,7 +868,7 @@ pub fn report_crime(ty: i32, victim: GPtr<u8>, offender: GPtr<u8>) {
         if victim_ped.info().kind().get() == ENTITY_PED
             && is_ped_pointer_valid(victim) != 0
             && PlayerPed::from(offender.ptr()).get_wanted_level() == 0
-            && victim_ped.flags().read().contains(PedFlags::BEING_CHASED_BY_POLICE)
+            && victim_ped.ped_flags().read().contains(PedFlags::BEING_CHASED_BY_POLICE)
         {
             let state = victim_ped.ped_state().read();
             if state == PED_STATE_DIE || state == PED_STATE_DEAD {

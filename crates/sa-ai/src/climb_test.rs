@@ -44,13 +44,11 @@ impl TaskSimpleClimb {
            note = "fsin / fcos / fpatan")]
     pub fn test_for_climb(ped: Ped, pos: Vector, angle: GPtr<f32>, surface: GPtr<u8>, launch: u32) -> Option<Entity> {
         let found = Self::scan_to_grab(ped, pos, angle, surface, launch, 0, 0, GPtr::NULL);
-        let Some(entity) = Option::<Entity>::from(found) else {
-            return None;
-        };
+        let entity = Option::<Entity>::from(found)?;
         let mut local_angle: f32 = angle.read();
         let mut world = [pos.x().read(), pos.y().read(), pos.z().read()];
         let kind = entity.info().kind().get();
-        let heading = if kind >= ENTITY_TYPE_VEHICLE && kind <= ENTITY_TYPE_OBJECT {
+        let heading = if (ENTITY_TYPE_VEHICLE..=ENTITY_TYPE_OBJECT).contains(&kind) {
             if entity.matrix().read().is_none() {
                 placeable_allocate_matrix(entity.ptr());
                 simple_transform_update_matrix(entity.placement().ptr(), entity.matrix().read().into());
