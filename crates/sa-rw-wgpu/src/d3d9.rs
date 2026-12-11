@@ -4253,6 +4253,57 @@ mod tests {
         assert_eq!(img.2[(8 * 16 + 8) * 4..(8 * 16 + 8) * 4 + 4], [0, 255, 0, 255], "copied from A8R8G8B8");
     }
 
+    /// CPostEffects' front-buffer copy at a large screen that is no power of two: the back buffer goes into the
+    /// top-left corner of a render-target texture of the screen rounded up to powers of two (4096 x 2048 for
+    /// 2455 x 1512), with its channels in place, and a full-screen quad with the UVs `screen / texture size`
+    /// samples it back onto the screen unchanged.
+    #[test]
+    fn front_buffer_copy_at_a_large_screen() {
+        let (w, h, tw, th) = (2455u32, 1512u32, 4096u32, 2048u32);
+        let Some(mut d) = dev(w, h) else { return };
+        assert!(d.caps().max_texture_width >= tw && d.caps().max_texture_height >= th, "the caps clamp the copy");
+        let (hw, hh) = ((w / 2) as f32, (h / 2) as f32);
+        let quarters = [
+            (0.0, 0.0, 0xFFFF_0000, [255, 0, 0]),
+            (hw, 0.0, 0xFF00_FF00, [0, 255, 0]),
+            (0.0, hh, 0xFF00_00FF, [0, 0, 255]),
+            (hw, hh, 0xFFFF_FF00, [255, 255, 0]),
+        ];
+        begin(&mut d, 0xFF00_0000);
+        d.set_fvf(RHW_C);
+        for (x, y, c, _) in quarters {
+            d.draw_primitive_up(PrimitiveType::TriangleStrip, 2, &quad_c(x, y, x + hw, y + hh, c), 20).unwrap();
+        }
+        let rt = d
+            .create_texture(&TextureDesc { width: tw, height: th, levels: 1, format: fmt::X8R8G8B8, render_target: true, depth_stencil: false, dynamic: false, cube: false })
+            .unwrap();
+        d.stretch_rect(None, Some((0, 0, w, h)), Some(rt), Some((0, 0, w, h)), false).unwrap();
+        let copy = d.read_render_target(Some(rt)).unwrap();
+        let corner = |(x, y): (f32, f32)| (x as u32 + 4, y as u32 + 4);
+        for (x, y, _, want) in quarters {
+            let (cx, cy) = corner((x, y));
+            assert_px(&copy, cx, cy, want, 0);
+        }
+        assert_px(&copy, 2 * (w / 2) - 1, h - 1, [255, 255, 0], 0);
+        assert_px(&copy, w + 1, h + 1, [0, 0, 0], 0);
+
+        begin(&mut d, 0xFF80_8080);
+        d.set_texture(0, Some(rt));
+        d.set_fvf(RHW_CT);
+        let (u1, v1) = (w as f32 / tw as f32, h as f32 / th as f32);
+        let mut v = Vec::new();
+        for (x, y, tu, tv) in [(0.0, 0.0, 0.0, 0.0), (w as f32, 0.0, u1, 0.0), (0.0, h as f32, 0.0, v1), (w as f32, h as f32, u1, v1)] {
+            rhw_ct(&mut v, x, y, 0xFFFF_FFFF, tu, tv);
+        }
+        d.draw_primitive_up(PrimitiveType::TriangleStrip, 2, &v, 28).unwrap();
+        let img = finish(&mut d);
+        for (x, y, _, want) in quarters {
+            let (cx, cy) = corner((x, y));
+            assert_px(&img, cx, cy, want, 0);
+            assert_px(&img, cx + w / 2 - 9, cy + h / 2 - 9, want, 0);
+        }
+    }
+
     fn tokens(src: &str) -> Vec<u32> {
         crate::sm::asm::assemble(src).unwrap_or_else(|e| panic!("{e}\n{src}"))
     }
