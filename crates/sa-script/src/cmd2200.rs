@@ -34,9 +34,6 @@ const STREAMED_SCRIPTS: usize = 0xA47B60;
 /// 20-byte entries, model `i + 26230`, the first SCM model index 0x6676).
 const SCM_LOAD_STATE: usize = 0x964E08;
 
-/// `RsGlobal.maximumWidth` / `maximumHeight` (int32) 0xC17044 / 0xC17048.
-const MAXIMUM_WIDTH: usize = 0xC17044;
-const MAXIMUM_HEIGHT: usize = 0xC17048;
 /// `.rdata` 0x859520: 0.0015625f (1/640)
 const K_1_640: u32 = 0x3ACC_CCCD;
 /// `.rdata` 0x859524: 0.002232143f (1/448)
@@ -323,10 +320,10 @@ fn create_menu(s: Scr) {
     let tp = GPtr::from_raw(title.as_mut_ptr());
     label_unless_dummy(s, tp);
     collect(s, 7);
-    let sx = X87::from_i32(GPtr::<i32>::from_addr(MAXIMUM_WIDTH).read()).fmul_m(f(K_1_640));
+    let sx = X87::from_i32(sa_core::platform::RS_MAXIMUM_WIDTH.get()).fmul_m(f(K_1_640));
     let x = X87::from_f32(spf(0)).fmul(sx).to_f32().to_bits();
     let w = sx.fmul_m(spf(2)).to_f32().to_bits();
-    let y = X87::from_i32(GPtr::<i32>::from_addr(MAXIMUM_HEIGHT).read())
+    let y = X87::from_i32(sa_core::platform::RS_MAXIMUM_HEIGHT.get())
         .fmul_m(f(K_1_448))
         .fmul_m(spf(1))
         .to_f32()

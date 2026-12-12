@@ -166,8 +166,6 @@ pub fn decision_maker_get_ped_dm_name(index: i32, out: GPtr<u8>) -> i32 {
 const SCRIPT_SPRITES: usize = 0xA94B68;
 /// The string "script" (0x859D4C)
 const S_SCRIPT: u32 = 0x859D4C;
-/// `CTxdStore::ms_pTxdPool` (0xC8800C; 12-byte slots)
-const TXD_POOL: usize = 0xC8800C;
 
 /// `CTheScripts::RemoveScriptTextureDictionary()` (0x465A40, cdecl).
 ///
@@ -186,7 +184,7 @@ pub fn the_scripts_remove_script_texture_dictionary() {
     if slot == -1 {
         return;
     }
-    let pool = GPtr::<GPtr<u8>>::from_addr(TXD_POOL).read();
+    let pool = sa_stream::shared::TXD_POOL.ptr().cast::<GPtr<u8>>().read();
     let flags = pool.byte_add(4).cast::<GPtr<u8>>().read();
     let entry = if (flags.byte_add(slot as isize).read() as i8) < 0 {
         GPtr::<u8>::NULL
@@ -389,12 +387,8 @@ pub fn the_scripts_add_script_effect_system(fx: u32) -> i32 {
 use sa_world::bindings::find_safe_house_index_for_garage_type;
 use sa_world::bindings::stored_car_store;
 
-/// `CGarages::NumGarages` (0x96C024, uint32)
-const NUM_GARAGES: usize = 0x96C024;
 /// `CGarages::aGarages` (0x96C048, 0xD8 each: +0 x, +4 y, byte +0x4C type)
 const GARAGES: usize = 0x96C048;
-/// `CGarages::aCarsInSafeHouse` (0x96ABD8, 0x100 per safe house: 4 x `CStoredCar` of 0x40, word +0x12 model)
-const CARS_IN_SAFE_HOUSE: usize = 0x96ABD8;
 
 /// `CGarages::StoreCarInNearestImpoundingGarage(CVehicle*)` (0x44A3C0, cdecl).
 ///
@@ -407,7 +401,7 @@ const CARS_IN_SAFE_HOUSE: usize = 0x96ABD8;
 #[hook(addr = 0x44a3c0, conv = cdecl, name = "CGarages::StoreCarInNearestImpoundingGarage", expect = "83 EC 10 56 57 8B 3D",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn garages_store_car_in_nearest_impounding_garage(v: GPtr<u8>) {
-    let n = GPtr::<u32>::from_addr(NUM_GARAGES).read();
+    let n = sa_world::world::garages::NUM_GARAGES.get();
     let mut best: i32 = -1;
     let mut min = f32::from_bits(0x47C3_4FF3);
     let mut i = 0u32;
@@ -434,7 +428,7 @@ pub fn garages_store_car_in_nearest_impounding_garage(v: GPtr<u8>) {
     }
     let t = GPtr::<u8>::from_addr(GARAGES + 0xD8 * best as usize + 0x4C).read();
     let idx = find_safe_house_index_for_garage_type(u32::from(t) as i32);
-    let cars = GPtr::<u8>::from_addr(CARS_IN_SAFE_HOUSE).byte_add((idx << 8) as isize);
+    let cars = sa_world::world::garages::CARS_IN_SAFE_HOUSE.ptr().cast::<u8>().byte_add((idx << 8) as isize);
     let used = |k: isize| u32::from(cars.byte_add(0x40 * k + 0x12).cast::<u16>().read() > 0);
     let mut slot = used(0) + used(1) + used(2);
     if slot == 3 {
@@ -460,8 +454,6 @@ orig! {
 /// The water creature manager's used list (0xC1F93C) and free list (0xC1F930)
 const WC_USED_LIST: usize = 0xC1F93C;
 const WC_FREE_LIST: usize = 0xC1F930;
-/// `WaterCreatureManager_c::m_nNumCreatures` (0xBB4A70, int16)
-const WC_COUNT: usize = 0xBB4A70;
 
 /// `WaterCreatureManager_c::TryToFreeUpWaterCreatures(int32 max)` (0x6E40E0, thiscall, `ret 4`).
 ///
@@ -486,7 +478,7 @@ pub fn water_creature_manager_try_to_free_up(this: GPtr<u8>, max: i32) -> i32 {
                 vcall_delete(o.cast::<GPtr<u32>>().read().read(), o, 1);
             }
             node.byte_add(8).cast::<u32>().write(0);
-            let n = GPtr::<i16>::from_addr(WC_COUNT);
+            let n = sa_world::world::object::NO_TEMP_OBJECTS.ptr().cast::<i16>();
             n.write(n.read().wrapping_sub(1));
             freed += 1;
             if freed >= max {

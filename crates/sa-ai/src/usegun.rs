@@ -94,11 +94,6 @@ orig! {
     fn ug_wi_loop_fire(wi: GPtr<u8>, duck: u32) -> f64 = thiscall 0x61C150 => unported;
     /// `CTaskSimpleDuck::StopFireGun()` (0x61C420)
     fn ug_duck_stop_fire_gun(d: GPtr<u8>) -> u8 = thiscall 0x61C420 => unported;
-    // This class's own methods (called through their original addresses).
-    impl PedIk {
-        /// `CPedIK::RotateTorsoForArm(const CVector&)` (0x5FDF90)
-        pub fn rotate_torso_for_arm(self, v: GPtr<u8>) = thiscall 0x5FDF90 => unported;
-    }
 }
 
 fn ik() -> GPtr<u8> {
@@ -109,7 +104,8 @@ use sa_core::field::gx as cf;
 
 use sa_world::world::common::entity_pos as ent_pos;
 use crate::views::TaskManager;
-use crate::views::{PedIk, PedIntelligence, TaskSimpleUseGun, TaskSimpleUseGunFlags};
+use crate::views::{PedIntelligence, TaskSimpleUseGun, TaskSimpleUseGunFlags};
+    use sa_anim::views::PedIk;
 use sa_world::views::{Ped, PedFlags3};
 use sa_core::rdata;
 
@@ -818,7 +814,7 @@ impl TaskSimpleUseGun {
                         self.is_arm_ik_in_use().write_raw(1);
                     }
                 }
-                PedIk::from(pedik).rotate_torso_for_arm(ent_pos(rd::<GPtr<u8>>(self.ptr(), 0x1C)));
+                PedIk::from(pedik).rotate_torso_for_arm(ent_pos(rd::<GPtr<u8>>(self.ptr(), 0x1C)).cast());
             } else {
                 ug_pedik_point_gun_at_position(pedik, pp, f32_of(amount(self)).to_bits());
             }
@@ -892,7 +888,7 @@ impl TaskSimpleUseGun {
                     );
                 }
                 self.is_arm_ik_in_use().write_raw(1);
-                PedIk::from(pedik).rotate_torso_for_arm(pp);
+                PedIk::from(pedik).rotate_torso_for_arm(pp.cast());
             } else if !(self.is_arm_ik_in_use().read_raw() != 0 && self.is_look_ik_in_use().read_raw() != 0) {
                 let tp = self.ptr().byte_add(0x20);
                 if nonzero(self.target_pos().x().read()) && nonzero(self.target_pos().y().read()) {

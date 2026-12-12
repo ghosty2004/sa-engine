@@ -6,8 +6,6 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-/// `CModelInfo::ms_modelInfoPtrs`
-const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 
 use sa_core::bindings::get_animation_block_index;
 orig! {
@@ -25,7 +23,7 @@ orig! {
 #[hook(addr = 0x474800, conv = cdecl, name = "CTheScripts::ScriptAttachAnimGroupToCharModel", expect = "8B 44 24 04 53 56 8B 34 85 C8 B0 A9 00",
        route = "L2", hazards = "ax-al-return", recs = "new-game")]
 pub fn script_attach_anim_group_to_char_model(model: i32, ifp: GPtr<u8>) -> u8 {
-    let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFO_PTRS).wrapping_index(model).read();
+    let mi = sa_core::pools::MODEL_INFO_PTRS.ptr().cast::<GPtr<u8>>().wrapping_index(model).read();
     let cur = mi_get_anim_file_index(mi);
     if cur == get_animation_block_index(ifp) {
         return 0;

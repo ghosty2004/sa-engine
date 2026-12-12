@@ -2,13 +2,17 @@
 //! functions whose memory fits the hosted scratch image (the 60-fire `CFireManager`, the explosion and
 //! shot arrays do not; they are L2-verified), and every hook that preserves registers.
 
+use sa_world::views::WeaponInfo;
+use sa_world::views::Weapon;
+use sa_weapon::views::WaterCannon;
+use sa_weapon::views::Fire;
 use crate::call::Conv::*;
 use crate::generate::Rng;
 use crate::mspec::*;
 use crate::specs::{ExpRet, RetKind::*, Spec};
 use sa_core::abi::PRESERVE_ECX;
 use sa_core::mem::GPtr;
-use sa_weapon::{fire, water_cannon, weapon, weapon_info};
+use sa_weapon::{weapon, weapon_info};
 
 fn tp<T>(c: &mut Ctx, r: usize) -> GPtr<T> {
     GPtr::from_raw(c.mem.as_mut_ptr().wrapping_add(c.lay.off[r]).cast())
@@ -50,7 +54,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(1)])
         .args(vec![A::P(0)])
         .fix(|v, l| fix_type(v, l, 0))
-        .rust(|c| ExpRet::Al(weapon::is_type_2_handed(tp(c, 0)))),
+        .rust(|c| ExpRet::Al(weapon::is_type_2_handed(Weapon::from(tp::<u8>(c, 0))))),
         b(
             "WeaponIsTypeProjectile",
             "CWeapon::IsTypeProjectile",
@@ -61,7 +65,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(1)])
         .args(vec![A::P(0)])
         .fix(|v, l| fix_type(v, l, 0))
-        .rust(|c| ExpRet::Al(weapon::is_type_projectile(tp(c, 0)))),
+        .rust(|c| ExpRet::Al(weapon::is_type_projectile(Weapon::from(tp::<u8>(c, 0))))),
         b(
             "WeaponHasWeaponAmmoToBeUsed",
             "CWeapon::HasWeaponAmmoToBeUsed",
@@ -78,7 +82,7 @@ pub fn all() -> Vec<Spec> {
                 v[s] = 0;
             }
         })
-        .rust(|c| ExpRet::Al(weapon::has_weapon_ammo_to_be_used(tp(c, 0)))),
+        .rust(|c| ExpRet::Al(weapon::has_weapon_ammo_to_be_used(Weapon::from(tp::<u8>(c, 0))))),
         b(
             "WeaponCanBeUsedFor2Player",
             "CWeapon::CanBeUsedFor2Player-Static",
@@ -132,7 +136,7 @@ pub fn all() -> Vec<Spec> {
         )
         .regions(vec![raw(7)])
         .args(vec![A::P(0)])
-        .rust(|c| ExpRet::Eax(weapon_info::get_crouch_reload_animation_id(tp(c, 0)))),
+        .rust(|c| ExpRet::Eax(weapon_info::get_crouch_reload_animation_id(WeaponInfo::from(tp::<u8>(c, 0))))),
         b(
             "WeaponInfoGetTargetHeadRange",
             "CWeaponInfo::GetTargetHeadRange",
@@ -145,13 +149,13 @@ pub fn all() -> Vec<Spec> {
             kind: Kind::Any,
         }])
         .args(vec![A::P(0)])
-        .rust(|c| st0(weapon_info::get_target_head_range(tp(c, 0)))),
+        .rust(|c| st0(weapon_info::get_target_head_range(WeaponInfo::from(tp::<u8>(c, 0))))),
         b("FireInitialise", "CFire::Initialise", 0x538B30, Thiscall, Void)
             .regions(vec![raw(10)])
             .args(vec![A::P(0)])
             .preserve(PRESERVE_ECX)
             .rust(|c| {
-                fire::initialise(tp(c, 0));
+                sa_weapon::views::Fire::initialise_port(Fire::from(tp::<u8>(c, 0)));
                 ExpRet::Void
             }),
         b(
@@ -164,7 +168,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(0xEB)])
         .args(vec![A::P(0)])
         .rust(|c| {
-            water_cannon::constructor(tp(c, 0));
+            sa_weapon::views::WaterCannon::constructor_port(WaterCannon::from(tp::<u8>(c, 0)));
             ExpRet::Eax(c.addr(0))
         }),
         // section index (int16 at +4) 0..31; the point/velocity arrays and flags lie inside region 0
@@ -182,7 +186,7 @@ pub fn all() -> Vec<Spec> {
             v[s] = (v[s] & 0xFFFF_0000) | (v[s] & 0x1F);
         })
         .rust(|c| {
-            water_cannon::update_new_input(tp(c, 0), tp(c, 1), tp(c, 2));
+            sa_weapon::views::WaterCannon::update_new_input_port(WaterCannon::from(tp::<u8>(c, 0)), tp(c, 1), tp(c, 2));
             ExpRet::Void
         }),
     ]

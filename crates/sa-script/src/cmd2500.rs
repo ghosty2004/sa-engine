@@ -52,11 +52,7 @@ const MODEL_INFO_PTRS: u32 = 0xA9B0C8;
 const HANDLING_VALUE: u32 = 0xC2BAB4;
 /// `CPickups::aPickUps[0]` (0x20 bytes, 620 entries) 0x9788C0; byte +0x1C = the pickup type (8 = money).
 const PICKUPS: u32 = 0x9788C0;
-/// `TheText` 0xC1B340; `AudioEngine` 0xB6BC90; `FrontEndMenuManager` 0xBA6748; `CSpecialPlateHandler` 0xC279D8.
-const THE_TEXT: usize = 0xC1B340;
-const AUDIO_ENGINE: usize = 0xB6BC90;
 const FRONT_END_MENU_MANAGER: usize = 0xBA6748;
-const SPECIAL_PLATE_HANDLER: usize = 0xC279D8;
 /// `CTheCarGenerators::CarGeneratorArray[0]` (0x20 bytes) 0xC27AD0.
 const CAR_GENERATORS: u32 = 0xC27AD0;
 /// `CTheScripts::ScriptSearchLights[0]` (0x7C bytes) byte +2 (0xA94D6A).
@@ -65,8 +61,6 @@ const SEARCHLIGHT_ON_GROUND: u32 = 0xA94D6A;
 const GROUP_MEMBERSHIP: u32 = 0xC09928;
 /// `CDecisionMakerTypes` "used" bytes 0xC0B01C (20 entries).
 const DECISION_MAKER_USED: u32 = 0xC0B01C;
-/// `TheCamera.ActiveCam` (byte) 0xB6F081; `TheCamera.Cams[0]` (`CCam`, 0x238 bytes) 0xB6F19C.
-const ACTIVE_CAM: usize = 0xB6F081;
 const CAMS: u32 = 0xB6F19C;
 
 use crate::bindings::enable_ped_speech_for_script_speech;
@@ -341,7 +335,7 @@ fn create_car_generator_with_plate(s: Scr) {
         }
     }
     plate[8] = 0;
-    special_plate_add(GPtr::from_addr(SPECIAL_PLATE_HANDLER), generator, GPtr::from_raw(plate.as_mut_ptr()));
+    special_plate_add(sa_pop::cargen::SPECIAL_PLATES.ptr().cast(), generator, GPtr::from_raw(plate.as_mut_ptr()));
     set_sp(0, generator);
     store(s, 1);
 }
@@ -391,7 +385,7 @@ fn player_take_off_goggles(s: Scr) {
 fn get_string_width_with_number(s: Scr) {
     let mut label = [0u8; 16];
     let lp = label8(s, &mut label);
-    let t = text_get(GPtr::from_addr(THE_TEXT), lp);
+    let t = text_get(sa_world::world::common::THE_TEXT.ptr().cast(), lp);
     collect(s, 1);
     let mut buf = [0u16; 0x100];
     let bp = GPtr::from_raw(buf.as_mut_ptr()).cast::<u8>();
@@ -463,7 +457,7 @@ fn task_hand_gesture(s: Scr, command: u32) {
 /// The active camera `TheCamera.Cams[(u8)ActiveCam]` (the index is re-read at every use, as the original does).
 #[inline]
 fn active_cam() -> GPtr<u8> {
-    let i = u32::from(GPtr::<u8>::from_addr(ACTIVE_CAM).read());
+    let i = u32::from(sa_core::input::CAMERA_ACTIVE_CAM.get());
     GPtr::from_addr(CAMS.wrapping_add(i * 0x238) as usize)
 }
 
@@ -709,12 +703,12 @@ pub fn process_commands_2500_to_2599(s: Scr, command: u32) -> i8 {
         0x09F1 => {
             collect(s, 2);
             let p = ped(sp(0));
-            report_mission_audio_event_ped(GPtr::from_addr(AUDIO_ENGINE), sp(1) & 0xFFFF, p);
+            report_mission_audio_event_ped(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(1) & 0xFFFF, p);
         }
         0x09F7 => {
             collect(s, 2);
             let v = veh(sp(0));
-            report_mission_audio_event_veh(GPtr::from_addr(AUDIO_ENGINE), sp(1) & 0xFFFF, v);
+            report_mission_audio_event_veh(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(1) & 0xFFFF, v);
         }
         // 09F2 DOES_DECISION_MAKER_EXIST (0x47B37A): `i = GetActualScriptThingIndex(SP0, 7)`; flag = 0 <= i < 20 and
         // (after a discarded `CDecisionMakerTypes::GetInstance()`) byte [0xC0B01C + i] != 0
@@ -772,7 +766,7 @@ pub fn process_commands_2500_to_2599(s: Scr, command: u32) -> i8 {
         0x09FD => {
             let mut label = [0u8; 16];
             let lp = label8(s, &mut label);
-            let t = text_get(GPtr::from_addr(THE_TEXT), lp);
+            let t = text_get(sa_world::world::common::THE_TEXT.ptr().cast(), lp);
             let w = get_string_width(t, 1, 1);
             set_sp(0, X87::from_f64_exact(w).ftol() as u32);
             store(s, 1);
@@ -898,7 +892,7 @@ pub fn process_commands_2500_to_2599(s: Scr, command: u32) -> i8 {
         0x0A16 => {
             collect(s, 2);
             let v = veh(sp(1));
-            attach_mission_audio_to_physical(GPtr::from_addr(AUDIO_ENGINE), sp(0).wrapping_sub(1) & 0xFF, v);
+            attach_mission_audio_to_physical(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(0).wrapping_sub(1) & 0xFF, v);
         }
         // 0A17 SET_HAS_BEEN_OWNED_FOR_CAR_GENERATOR (0x47BA32): `CarGeneratorArray[(u16)SP0]` byte +0xD bit 3 = SP1 != 0
         0x0A17 => {
@@ -921,7 +915,7 @@ pub fn process_commands_2500_to_2599(s: Scr, command: u32) -> i8 {
         0x0A19 => {
             let mut label = [0u8; 16];
             let lp = label8(s, &mut label);
-            let t = text_get(GPtr::from_addr(THE_TEXT), lp);
+            let t = text_get(sa_world::world::common::THE_TEXT.ptr().cast(), lp);
             set_zone_name(t.addr() as u32, 1);
         }
         // 0A1A TASK_PLAY_ANIM_SECONDARY (0x47BB08): `PlayAnimScriptCommand(command)` (ECX = the command)
@@ -992,7 +986,7 @@ pub fn process_commands_2500_to_2599(s: Scr, command: u32) -> i8 {
         // CStats::FindMostFavoriteRadioStation())` (the whole EAX pushed)
         0x0A26 => {
             let st = find_most_favorite_radio_station();
-            retune_radio(GPtr::from_addr(AUDIO_ENGINE), st);
+            retune_radio(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), st);
         }
         _ => {
             return fallback(

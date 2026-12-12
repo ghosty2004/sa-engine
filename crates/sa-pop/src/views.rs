@@ -7,7 +7,7 @@ use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
 use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
 use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
-use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
+use sa_anim::views::{AnimAssocDefinition, AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendClumpData, AnimBlendFrameData, AnimBlendHierarchy, AnimBlendLink, AnimBlendNode, AnimBlendSequence, AnimBlendStaticAssociation, AnimBlock, BoneInfo, BoneNode, BoneNodeLink, BoneNodeList, BoneNodeManager, CutsceneParticleEffect, IkChain, IkChainLink, IkChainList, IkChainManager, KeyFrame, KeyFrameCompressed, KeyFrameTrans, KeyFrameTransCompressed, PedIk, RpHAnimBlendInterpFrame, VehAnimGroupGeneralTiming, VehAnimGroupInOutTiming, VehicleAnimGroup};
 use sa_world::views::{AutoPilot, BoundingBox, CarPathLinkAddress, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, MinMaxBox, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
 
 sa_core::view!(pub struct PtrNode, size 0x8);

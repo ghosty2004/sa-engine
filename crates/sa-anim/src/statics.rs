@@ -30,9 +30,9 @@ orig! {
     /// `CAnimBlendAssocGroup::~CAnimBlendAssocGroup()` (0x4CE1D0)
     pub fn assoc_group_dtor(this: GPtr<u8>) = thiscall 0x4CE1D0 => unported;
     /// `BoneNodeManager_c::BoneNodeManager_c()` (0x617330)
-    pub fn bone_node_manager_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x617330 => crate::bones::manager_constructor;
+    pub fn bone_node_manager_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x617330 => crate::views::BoneNodeManager::manager_constructor_port;
     /// `BoneNodeManager_c::~BoneNodeManager_c()` (0x617390)
-    pub fn bone_node_manager_dtor(this: GPtr<u8>) = thiscall 0x617390 => crate::bones::manager_destructor;
+    pub fn bone_node_manager_dtor(this: GPtr<u8>) = thiscall 0x617390 => crate::views::BoneNodeManager::manager_destructor_port;
     /// `IKChainManager_c::IKChainManager_c()` (0x617FC0)
     pub fn ik_chain_manager_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x617FC0 => crate::ik::manager_constructor;
     /// `IKChainManager_c::~IKChainManager_c()` (0x618030, catalogue FUN_00618030)

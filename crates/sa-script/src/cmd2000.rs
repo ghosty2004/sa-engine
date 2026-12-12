@@ -31,8 +31,6 @@ pub const PORTED: &[u16] = &[
 
 /// `MI_HYDRAULICS` 0x8CD76C (the "hydralics" model index, a word set at model loading; owned by sa-stream).
 const HYDRAULICS_MODEL: usize = 0x8CD76C;
-/// `CTimer::ms_fTimeStep` 0xB7CB5C.
-const TIME_STEP: usize = 0xB7CB5C;
 /// `.rdata` constants: 0x858B38 0.02f, 0x858624 1.0f, 0x858C1C -1.0f, 0x858B50 0.0f, 0x8595EC 0.017453292f
 const K_0_02: u32 = 0x3CA3_D70A;
 const K_ONE: u32 = 0x3F80_0000;
@@ -876,7 +874,7 @@ fn apply_force_to_car(s: Scr) {
 fn car_rotation_velocity(s: Scr, add: bool) {
     collect(s, 4);
     let v = veh(sp(0));
-    let ts = GPtr::<f32>::from_addr(TIME_STEP);
+    let ts = sa_core::timer::TIME_STEP.ptr();
     let comp = |i: i32| {
         if add {
             X87::from_f32(spf(i)).fmul_m(f(K_0_02)).to_f32().to_bits()
@@ -1080,7 +1078,7 @@ fn set_object_coordinates_and_velocity(s: Scr) {
         z = X87::from_f64_exact(find_ground_z(f32::from_bits(x), f32::from_bits(y))).to_f32().to_bits();
     }
     let pos = ent_pos(o);
-    let ts = GPtr::<u32>::from_addr(TIME_STEP).read();
+    let ts = sa_core::timer::TIME_STEP.ptr().cast::<u32>().read();
     let mut t = [x, y, z];
     let mut d = [0u32; 3];
     let dp = GPtr::<u8>::cast::<u32>(vec_sub(

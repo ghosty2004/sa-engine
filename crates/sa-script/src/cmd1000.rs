@@ -20,8 +20,6 @@ pub const PORTED: &[u16] = &[
     0x0435, 0x0436, 0x043C, 0x043E, 0x043F, 0x0440, 0x0441, 0x0445, 0x0446, 0x0448, 0x0449, 0x044B,
 ];
 
-/// `AudioEngine` (`CAudioEngine`) 0xB6BC90.
-const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CCutsceneMgr::ms_cutsceneProcessing` (byte) 0xB5F852.
 const CUTSCENE_PROCESSING: usize = 0xB5F852;
 /// `CTheScripts::UseTextCommands` (byte) 0xA44B67.
@@ -102,17 +100,12 @@ const MULTI_SCRIPT_ARRAY: usize = 0xA444C8;
 const MISSION_PACK_GAME: usize = 0xB72910;
 /// `FrontEndMenuManager` 0xBA6748.
 const FRONT_END_MENU_MANAGER: usize = 0xBA6748;
-/// The mission-pack path buffer 0xB71670.
-const MISSION_PACK_PATH: usize = 0xB71670;
 /// `CTheScripts::MissionBlock` 0xA7A6A0 (69,000 = 0x10D88 bytes).
 const MISSION_BLOCK: usize = 0xA7A6A0;
-/// `CTheScripts::bAlreadyRunningAMissionScript` (byte) 0xA444B1.
-const ALREADY_RUNNING_A_MISSION_SCRIPT: usize = 0xA444B1;
 /// `.rdata` strings the cases pass: "\\" 0x859F7C, "MPACK//MPACK%d//" 0x859D78, "rb" 0x859C6C,
 /// "data\\script\\main.scm" 0x859F64, "" 0x858B54.
 const S_BACKSLASH: usize = 0x859F7C;
 const S_MPACK_FMT: usize = 0x859D78;
-const S_RB: usize = 0x859C6C;
 const S_MAIN_SCM: usize = 0x859F64;
 const S_EMPTY: usize = 0x858B54;
 
@@ -134,7 +127,7 @@ fn start_mission_script() {
     sc.byte_add(0xC6).write(1);
     sc.byte_add(0xDC).write(1);
     sc.byte_add(0x10).cast::<u32>().write(MISSION_BLOCK as u32);
-    GPtr::<u8>::from_addr(ALREADY_RUNNING_A_MISSION_SCRIPT).write(1);
+    crate::cmd0::ALREADY_RUNNING_A_MISSION_SCRIPT.ptr().write(1);
     clear_skip(0);
 }
 
@@ -280,7 +273,7 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
         0x040D => {
             collect(s, 1);
             clear_mission_audio(
-                GPtr::from_addr(AUDIO_ENGINE),
+                sa_world::world::common::AUDIO_ENGINE.ptr().cast(),
                 u32::from((sp(0) as u8).wrapping_sub(1)),
             );
         }
@@ -314,8 +307,8 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
                 let mut n: i32 = 0;
                 while check_mission_pack_valid_menu(GPtr::from_addr(FRONT_END_MENU_MANAGER)) != 0 {
                     file_set_dir_my_documents();
-                    sprintf1(GPtr::from_addr(MISSION_PACK_PATH), GPtr::from_addr(S_MPACK_FMT), u32::from(pack.read()));
-                    let fd = GPtr::<u8>::addr(file_open(GPtr::from_addr(MISSION_PACK_PATH), GPtr::from_addr(S_RB))) as i32;
+                    sprintf1(sa_stream::fileloader::G_STRING.ptr().cast(), GPtr::from_addr(S_MPACK_FMT), u32::from(pack.read()));
+                    let fd = GPtr::<u8>::addr(file_open(sa_stream::fileloader::G_STRING.ptr().cast(), sa_core::game::STR_RB.ptr().cast())) as i32;
                     if fd > 0 {
                         n = read_mission(fd, offset);
                         if n < 1 {
@@ -330,7 +323,7 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
             }
             file_set_dir(GPtr::from_addr(S_EMPTY));
             if pack.read() == 0 {
-                let fd = GPtr::<u8>::addr(file_open(GPtr::from_addr(S_MAIN_SCM), GPtr::from_addr(S_RB))) as i32;
+                let fd = GPtr::<u8>::addr(file_open(GPtr::from_addr(S_MAIN_SCM), sa_core::game::STR_RB.ptr().cast())) as i32;
                 read_mission(fd, offset);
                 start_mission_script();
             }
@@ -376,7 +369,7 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
                     set_sp(0, ch);
                 }
                 let arg = (ch & 0xFFFF_FF00) | u32::from((ch as u8).wrapping_add(1));
-                retune_radio(GPtr::from_addr(AUDIO_ENGINE), arg);
+                retune_radio(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), arg);
             }
         }
         // 0423 SET_CAR_TRACTION (0x489BAE): no null check; `fld P1` stored (`fstp`) to +0x8A0 when the

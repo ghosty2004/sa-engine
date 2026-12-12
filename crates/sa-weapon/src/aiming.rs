@@ -1,8 +1,13 @@
 //! The auto-aim of the instant-hit shots: `CWeapon::DoDoomAiming` (NPCs on foot) and `CWeapon::DoDriveByAutoAiming`
 //! (drive-bys and vehicle guns).
 
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_world::views::Vehicle;
+use sa_world::views::PedFlags;
+use sa_core::views::{Entity, Matrix};
 use sa_core::abi::HookReg;
-use sa_core::field::{rd, rd3f};
+use sa_core::field::rd3f;
 use sa_core::field::gf;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -55,7 +60,7 @@ fn dist_zyx(a: [f32; 3], b: [f32; 3]) -> X87 {
 #[hook(addr = 0x73CDC0, conv = cdecl, name = "CWeapon::DoDoomAiming", expect = "81 EC 94 00 00 00",
        unverified = "frontier2-a26", route = "L2", hazards = "heap-writes",
        note = "may allocate the owner's / a candidate's matrix (ensure-matrix pattern)")]
-pub fn do_doom_aiming(owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
+pub fn do_doom_aiming(owner: Entity, start: GPtr<u8>, end: GPtr<u8>) {
     let s = rd3f(start);
     let r = dist_zyx(rd3f(end), s).to_f32();
     let mut list = [GPtr::<u8>::NULL; 16];
@@ -74,23 +79,24 @@ pub fn do_doom_aiming(owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
         let k = i as usize;
         i = i.wrapping_add(1);
         let c = list[k];
-        if c == owner || ped_can_see_entity(owner, c, f32::from_bits(0x3EC9_0FDB)) == 0 {
+        if c == owner.ptr() || ped_can_see_entity(owner.ptr(), c, f32::from_bits(0x3EC9_0FDB)) == 0 {
             continue;
         }
-        if matches!(rd::<u8>(list[k], 0x36) >> 3, 5..=7) {
+        let c = Entity::from(c);
+        if matches!(c.info().status().get(), 5..=7) {
             continue;
         }
         ensure_matrix(owner);
-        ensure_matrix(list[k]);
-        let om = rd::<GPtr<u8>>(owner, 0x14);
-        let cm = rd::<GPtr<u8>>(list[k], 0x14);
-        let dx = x(rd::<f32>(om, 0x30)).fsub_m(rd::<f32>(cm, 0x30));
-        let dy = x(rd::<f32>(om, 0x34)).fsub_m(rd::<f32>(cm, 0x34));
+        ensure_matrix(c);
+        let om = owner.matrix().get();
+        let cm = c.matrix().get();
+        let dx = x(om.pos().x().read()).fsub_m(cm.pos().x().read());
+        let dy = x(om.pos().y().read()).fsub_m(cm.pos().y().read());
         let d2 = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt().to_f32();
-        let v = x(rd::<f32>(om, 0x38)).fsub_m(rd::<f32>(cm, 0x38));
+        let v = x(om.pos().z().read()).fsub_m(cm.pos().z().read());
         let neg = !v.fcom(x(gf(K_0))).test_parity(0x05);
-        let a = rd::<f32>(placeable_get_matrix(owner), 0x38);
-        let az = x(a).fsub_m(rd::<f32>(placeable_get_matrix(list[k]), 0x38));
+        let a = Matrix::from(placeable_get_matrix(owner.ptr())).pos().z().read();
+        let az = x(a).fsub_m(Matrix::from(placeable_get_matrix(c.ptr())).pos().z().read());
         let az = if neg { az.fchs() } else { az };
         if x(gf(K_1_5)).fmul(az).fcom(x(d2)).test_parity(0x05) {
             continue;
@@ -105,11 +111,11 @@ pub fn do_doom_aiming(owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
     if x(closest).fcom(x(gf(K_9000))).test_parity(0x05) {
         return;
     }
-    let t = list[best];
+    let t = Ped::from(list[best]);
     let mut cp = [0u32; 11];
     let mut hit = GPtr::<u8>::NULL;
     let hit_any = world_process_line_of_sight(
-        start, entity_pos(t), GPtr::from_raw(cp.as_mut_ptr()).cast(),
+        start, entity_pos(t.ptr()), GPtr::from_raw(cp.as_mut_ptr()).cast(),
         GPtr::from_raw(&mut hit as *mut GPtr<u8>).cast(), 1, 0, 0, 0, 0, 0, 0, 1,
     );
     if hit_any != 0 {
@@ -119,12 +125,12 @@ pub fn do_doom_aiming(owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
     let ey = x(e[1]).fsub_m(s[1]);
     let ex = x(e[0]).fsub_m(s[0]);
     let l = ey.fmul(ey).fadd(ex.fmul(ex)).fsqrt();
-    let tp = rd3f(entity_pos(t));
+    let tp = rd3f(entity_pos(t.ptr()));
     let ty = x(tp[1]).fsub_m(s[1]);
     let tx = x(tp[0]).fsub_m(s[0]);
     let dd = ty.fmul(ty).fadd(tx.fmul(tx)).fsqrt();
     let mut tz = x(tp[2]).fadd_m(gf(K_0_3));
-    if rd::<u8>(t, 0x36) & 7 == 3 && rd::<u32>(t, 0x46C) & 0x400_0000 != 0 {
+    if t.info().kind().get() == 3 && t.ped_flags().read().contains(PedFlags::IS_DUCKING) {
         tz = tz.fsub_m(gf(K_0_8));
     }
     let k = l.fdiv(dd);
@@ -147,7 +153,7 @@ pub fn do_doom_aiming(owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
 #[hook(addr = 0x73D720, conv = cdecl, name = "CWeapon::DoDriveByAutoAiming", expect = "81 EC B0 00 00 00 53 55",
        unverified = "frontier2-a26", route = "L2", hazards = "x87-transcendental",
        note = "FPTAN threshold; no candidate with a threshold above 10000 reads list[0] (the original: an unwritten index)")]
-pub fn do_drive_by_auto_aiming(owner: GPtr<u8>, veh: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>, aim_vehicles: u32) {
+pub fn do_drive_by_auto_aiming(owner: Entity, veh: Vehicle, start: GPtr<u8>, end: GPtr<u8>, aim_vehicles: u32) {
     let s = rd3f(start);
     let len = dist_zyx(rd3f(end), s).to_f32();
     let mut counts = [0u32; 2];
@@ -169,27 +175,27 @@ pub fn do_drive_by_auto_aiming(owner: GPtr<u8>, veh: GPtr<u8>, start: GPtr<u8>, 
     while i < total {
         let k = i as usize;
         i = i.wrapping_add(1);
-        let c = list[k];
-        if c == owner {
+        let c = Ped::from(list[k]);
+        if c.ptr() == owner.ptr() {
             continue;
         }
-        if rd::<u8>(c, 0x36) & 7 == 3
-            && (matches!(rd::<u32>(c, 0x530), 0x36 | 0x37) || rd::<GPtr<u8>>(c, 0xFC) == veh)
+        if c.info().kind().get() == 3
+            && (matches!(c.ped_state().read() as u32, 0x36 | 0x37) || c.attached_to().get().ptr() == veh.ptr())
         {
             continue;
         }
-        let dl = dist_to_line(start, end, entity_pos(c));
+        let dl = dist_to_line(start, end, entity_pos(c.ptr()));
         let cpos = || rd3f(entity_pos(list[k]));
-        let score = match rd::<u32>(veh, 0x594) {
+        let score = match veh.sub_kind().ptr().cast::<u32>().read() {
             3 | 4 => {
-                let vp = || rd3f(entity_pos(veh));
+                let vp = || rd3f(entity_pos(veh.ptr()));
                 if !dist_zyx(cpos(), vp()).fcom(x(gf(K_5))).test_parity(0x05) {
                     dl.fdiv(x(gf(K_5)))
                 } else {
                     dl.fdiv(dist_zyx(cpos(), vp()))
                 }
             }
-            _ => dl.fadd(dist_zyx(cpos(), rd3f(entity_pos(veh))).fmul_m(gf(K_0_15))),
+            _ => dl.fadd(dist_zyx(cpos(), rd3f(entity_pos(veh.ptr()))).fmul_m(gf(K_0_15))),
         };
         let p = cpos();
         let e = rd3f(end);
@@ -205,7 +211,7 @@ pub fn do_drive_by_auto_aiming(owner: GPtr<u8>, veh: GPtr<u8>, start: GPtr<u8>, 
         best_score = score.to_f32();
         best = k;
     }
-    let ang = get_plane_guns_auto_aim_angle(veh);
+    let ang = get_plane_guns_auto_aim_angle(veh.ptr());
     let thr = if ang.fcom(x(gf(K_0_5))).test_any(0x41) {
         x(gf(K_2_5))
     } else {

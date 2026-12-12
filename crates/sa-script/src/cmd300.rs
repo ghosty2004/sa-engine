@@ -33,10 +33,6 @@ const K_360: u32 = 0x43B4_0000;
 const K_DEG2RAD: u32 = 0x3C8E_FA35;
 /// `.rdata` 0x859014: -100.0f
 const K_MINUS_100: u32 = 0xC2C8_0000;
-/// `CTimer::ms_fTimeScale` (owned by sa-core's timer; written by address as the original does).
-const TIME_SCALE: usize = 0xB7CB64;
-/// `AudioEngine` (`CAudioEngine`) 0xB6BC90.
-const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CTheScripts::UpsideDownCars` (`CUpsideDownCarCheck`) 0xA4892C.
 const UPSIDE_DOWN_CARS: usize = 0xA4892C;
 /// `CUserDisplay::OnscnTimer` (`COnscreenTimer`) 0xBA1788.
@@ -237,7 +233,7 @@ pub fn process_commands_300_to_399(s: Scr, command: u32) -> i8 {
         // 015D SET_TIME_SCALE (0x47C518): raw dword copy into CTimer::ms_fTimeScale.
         0x015D => {
             collect(s, 1);
-            GPtr::<u32>::from_addr(TIME_SCALE).write(sp(0));
+            sa_core::timer::TIME_SCALE.ptr().cast::<u32>().write(sp(0));
         }
         // 015F SET_FIXED_CAMERA_POSITION (0x47C537): SetCamPositionForFixedMode(&(P0,P1,P2), &(P3,P4,P5)).
         0x015F => {
@@ -413,7 +409,7 @@ pub fn process_commands_300_to_399(s: Scr, command: u32) -> i8 {
         0x018C => {
             collect(s, 4);
             let pos = [sp(0), sp(1), sp(2)];
-            report_mission_audio_event(GPtr::from_addr(AUDIO_ENGINE), sp(3) & 0xFFFF, vec_ptr(&pos));
+            report_mission_audio_event(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(3) & 0xFFFF, vec_ptr(&pos));
         }
         // 018D ADD_CONTINUOUS_SOUND (0x47D07D): 4 parameters read, ScriptParams[0] stored back unchanged
         // (no sound is created).

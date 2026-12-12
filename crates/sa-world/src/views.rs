@@ -8,7 +8,7 @@ use sa_core::view::{Array, Bits, Field, Value, View};
 use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
 use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
 use sa_input::views::{Pad};
-use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
+use sa_anim::views::{AnimAssocDefinition, AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendClumpData, AnimBlendFrameData, AnimBlendHierarchy, AnimBlendLink, AnimBlendNode, AnimBlendSequence, AnimBlendStaticAssociation, AnimBlock, BoneInfo, BoneNode, BoneNodeLink, BoneNodeList, BoneNodeManager, CutsceneParticleEffect, IkChain, IkChainLink, IkChainList, IkChainManager, KeyFrame, KeyFrameCompressed, KeyFrameTrans, KeyFrameTransCompressed, PedIk, RpHAnimBlendInterpFrame, VehAnimGroupGeneralTiming, VehAnimGroupInOutTiming, VehicleAnimGroup};
 
 sa_core::view!(pub struct Weapon, size 0x1c);
 
@@ -441,7 +441,7 @@ impl Ped {
     }
 
     #[inline(always)]
-    pub fn bones(self) -> Array<Field<GPtr<u8>>, 19> {
+    pub fn bones(self) -> Array<Field<Option<AnimBlendFrameData>>, 19> {
         self.field(0x488)
     }
 
@@ -501,7 +501,7 @@ impl Ped {
     }
 
     #[inline(always)]
-    pub fn ped_ik(self) -> Field<[u8; 32]> {
+    pub fn ped_ik(self) -> PedIk {
         self.field(0x50c)
     }
 

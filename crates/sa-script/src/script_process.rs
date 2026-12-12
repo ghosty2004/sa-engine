@@ -7,19 +7,11 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-/// `CReplay::Mode` (u8; 1 = playback)
-const REPLAY_MODE: usize = 0xA43088;
-/// `CTimer::ms_fTimeStepNonClipped`
-const TIME_STEP_NON_CLIPPED: usize = 0xB7CB58;
-/// `CTheScripts::CommandsExecuted` / `ScriptsUpdated` (u16)
-const COMMANDS_EXECUTED: usize = 0xA447F4;
 const SCRIPTS_UPDATED: usize = 0xA447F8;
 /// `CTheScripts::UpsideDownCars`, `StuckCars`, `MissionCleanUp`
 const UPSIDE_DOWN_CARS: usize = 0xA4892C;
 const STUCK_CARS: usize = 0xA90AB0;
 const MISSION_CLEANUP: usize = 0xA90850;
-/// The byte counted down once per frame while above 0 (0xA444B0)
-const COUNTDOWN_A444B0: usize = 0xA444B0;
 /// `CTheScripts::UseTextCommands` (u8)
 const USE_TEXT_COMMANDS: usize = 0xA44B67;
 /// `CTheScripts::IntroTextLines` (0x60 of 0x44) and `NumberOfIntroTextLinesThisFrame` (u16)
@@ -31,10 +23,6 @@ const NUM_INTRO_RECTANGLES: usize = 0xA44B5C;
 /// The two mission timers (`LocalVariablesForCurrentMission` slots 32 / 33)
 const MISSION_TIMER_A: usize = 0xA489E0;
 const MISSION_TIMER_B: usize = 0xA489E4;
-/// `CTheScripts::pActiveScripts`
-const ACTIVE_SCRIPTS: usize = 0xA8B42C;
-/// `CPools::ms_pPedPool`
-const PED_POOL: usize = 0xB74490;
 
 use sa_stream::bindings::loading_screen_new_chunk_loaded;
 use sa_world::bindings::intel_record_event_for_script;
@@ -93,13 +81,13 @@ fn put_rgba(dst: GPtr<u8>, r: u32, g: u32, b: u32, a: u32) {
        unverified = "mvpi-script-1-r", route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "the whole per-frame script update; every case nests the script VM")]
 pub fn the_scripts_process() {
-    if ga::<u8>(REPLAY_MODE).read() == 1 {
+    if sa_world::world::replay_playback::REPLAY_MODE.get() == 1 {
         return;
     }
-    let step = X87::from_f32(ga::<f32>(TIME_STEP_NON_CLIPPED).read())
+    let step = X87::from_f32(sa_core::timer::TIME_STEP_NON_CLIPPED.get())
         .fmul_m(f32::from_bits(0x3CA3_D70A))
         .fmul_m(1000.0);
-    ga::<u16>(COMMANDS_EXECUTED).write(0);
+    crate::vm::COMMANDS_EXECUTED.ptr().write(0);
     ga::<u16>(SCRIPTS_UPDATED).write(0);
     let ms = step.ftol() as u32;
     upside_down_update_timers(GPtr::from_addr(UPSIDE_DOWN_CARS));
@@ -108,7 +96,7 @@ pub fn the_scripts_process() {
     draw_script_spheres();
     process_all_search_lights();
     process_waiting_for_script_brain_array();
-    let c = ga::<u8>(COUNTDOWN_A444B0);
+    let c = crate::vm::FAIL_CURRENT_MISSION.ptr();
     let v = c.read();
     if v > 0 {
         c.write(v - 1);
@@ -156,7 +144,7 @@ pub fn the_scripts_process() {
     }
     let a = ga::<u32>(MISSION_TIMER_A).read().wrapping_add(ms);
     let b = ga::<u32>(MISSION_TIMER_B).read().wrapping_add(ms);
-    let mut s = ga::<GPtr<u8>>(ACTIVE_SCRIPTS).read();
+    let mut s = crate::cmd0::ACTIVE_SCRIPTS.get();
     ga::<u32>(MISSION_TIMER_A).write(a);
     ga::<u32>(MISSION_TIMER_B).write(b);
     loading_screen_new_chunk_loaded();
@@ -176,7 +164,7 @@ pub fn the_scripts_process() {
         }
     }
     loading_screen_new_chunk_loaded();
-    let pool = ga::<GPtr<u8>>(PED_POOL).read();
+    let pool = sa_core::pool::PED_POOL.ptr().cast::<GPtr<u8>>().read();
     let mut i = pool.byte_add(8).cast::<i32>().read();
     while i != 0 {
         let flags = pool.byte_add(4).cast::<u32>().read();

@@ -13,6 +13,20 @@
 //! sa-hook's determinism mode zeroes the frame at the entry (`detwin.rs`, `fire_instant_hit_scrub`), and
 //! this port starts the direction (and the col point) at zero, which is what the scrubbed original reads.
 
+use sa_core::views::Vector;
+use sa_core::view::View;
+use sa_world::views::WeaponInfoFlags;
+use sa_world::views::WeaponInfo;
+use sa_world::views::Weapon;
+use sa_world::views::VehicleFlags2;
+use sa_world::views::Vehicle;
+use sa_core::views::PhysicalFlags;
+use sa_core::views::Physical;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_core::views::Entity;
 use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
@@ -95,10 +109,10 @@ const COL_POINT_WORDS: usize = 0x2C / 4;
 const EVENT_WORDS: usize = 0x34 / 4;
 const MATRIX_WORDS: usize = 0x48 / 4;
 
-fn ensure_matrix(e: GPtr<u8>) {
-    if rp(e, 0x14).is_null() {
+fn ensure_matrix(e: Entity) {
+    if e.matrix().read().is_none() {
         allocate_matrix(e.into());
-        simple_transform_update_matrix(e.byte_add(4), rp(e, 0x14));
+        simple_transform_update_matrix(e.placement().ptr(), e.matrix().get().ptr());
     }
 }
 
@@ -155,15 +169,15 @@ fn sway(e: &mut [f32; 3], vs: [f32; 3], vc: [f32; 3], sp: f32) {
 }
 
 /// `playerData->m_fAttackButtonCounter += (float)info->m_nAnimLoop... ` : `pd+0x2C += (i16)info+0x22 * 0.04f`.
-fn add_recoil(pd: GPtr<u8>, info: GPtr<u8>) {
-    let v = xi(i32::from(rh(info, 0x22) as i16)).fmul_m(cf(0x3D23_D70A)).fadd_m(rf(pd, 0x2C)).to_f32();
+fn add_recoil(pd: GPtr<u8>, info: WeaponInfo) {
+    let v = xi(i32::from(info.damage().read() as i16)).fmul_m(cf(0x3D23_D70A)).fadd_m(rf(pd, 0x2C)).to_f32();
     wf(pd, 0x2C, v);
 }
 
 /// `min(SPREAD_RANGE / range * mul, 1.0)` as the original computes it (the quotient recomputed when kept).
-fn range_factor(info: GPtr<u8>, mul: Option<f32>) -> X87 {
+fn range_factor(info: WeaponInfo, mul: Option<f32>) -> X87 {
     let q = |m: Option<f32>| {
-        let v = x(rf(info, 8)).fdivr_m(g::<f32>(SPREAD_RANGE).read());
+        let v = x(info.weapon_range().read()).fdivr_m(g::<f32>(SPREAD_RANGE).read());
         match m {
             Some(k) => v.fmul_m(k),
             None => v,
@@ -186,10 +200,10 @@ fn extend(e: &mut [f32; 3], base: [f32; 3], r: f32) {
 
 /// The line of sight every path ends with: `HandleGunShot(from, E)`, `GunShotSetsOilOnFire(from, E)`,
 /// `ProcessLineOfSight(from, E, cp, hit, 1, 1, 1, 1, 1, 0, 0, 1)`.
-fn shoot_line(from: GPtr<u8>, e: GPtr<u8>, cp: GPtr<u8>, hit: GPtr<u8>) {
-    birds_handle_gun_shot(from, e);
-    shadows_gun_shot_sets_oil_on_fire(from, e);
-    world_process_line_of_sight(from, e, cp, hit, 1, 1, 1, 1, 1, 0, 0, 1);
+fn shoot_line(from: GPtr<u8>, e: Entity, cp: GPtr<u8>, hit: Entity) {
+    birds_handle_gun_shot(from, e.ptr());
+    shadows_gun_shot_sets_oil_on_fire(from, e.ptr());
+    world_process_line_of_sight(from, e.ptr(), cp, hit.ptr(), 1, 1, 1, 1, 1, 0, 0, 1);
 }
 
 /// `CWeapon::FireInstantHit(CEntity* firer, CVector* origin, CVector* muzzle, CEntity* targetEnt, CVector*
@@ -251,44 +265,44 @@ fn shoot_line(from: GPtr<u8>, e: GPtr<u8>, cp: GPtr<u8>, hit: GPtr<u8>) {
        note = "rand at 0x740254/0x74026B/0x740282 and 0x74090E/0x740925/0x74093C; fsin/fcos of the sway; sa-hook's determinism scrub (detwin.rs) redirects this entry before ports install; the installer then takes the scrub stub as the original (win.rs install_one)")]
 #[allow(clippy::too_many_arguments)]
 pub fn fire_instant_hit(
-    this: GPtr<u8>,
-    firer: GPtr<u8>,
+    this: Weapon,
+    firer: Entity,
     origin: GPtr<u8>,
     muzzle: GPtr<u8>,
-    target_ent: GPtr<u8>,
+    target_ent: Physical,
     target: GPtr<u8>,
     alt: GPtr<u8>,
     force_aim: u32,
     muzzle_fx: u32,
 ) -> u8 {
-    let ty = ru(this, 0);
-    let skill = if !firer.is_null() && etype(firer) == 3 { (ped_get_weapon_skill(firer, ty as i32) as i32) as u8 } else { 1 };
+    let ty = this.weapon_type().read() as u32;
+    let skill = if !firer.is_null() && etype(firer.ptr()) == 3 { (ped_get_weapon_skill(firer.ptr(), ty as i32) as i32) as u8 } else { 1 };
     let info = get_weapon_info(ty as i32, skill);
     let mut m: [f32; 3] = muzzle.cast::<[f32; 3]>().read();
     let mut s: [f32; 3] = origin.cast::<[f32; 3]>().read();
     let mut e = [0f32; 3];
-    let mut hit = GPtr::<u8>::NULL;
+    let mut hit = Entity::from(GPtr::<u8>::NULL);
     if !alt.is_null() {
         s = alt.cast::<[f32; 3]>().read();
     }
     let mut cp = [0u32; COL_POINT_WORDS];
     let mut dir = [0f32; 3];
-    let mut ped = GPtr::<u8>::NULL;
+    let mut ped = Ped::from(GPtr::<u8>::NULL);
     let mut spread = 0f32;
     let mut task = GPtr::<u8>::NULL;
-    if etype(firer) == 3 {
-        let acc = i32::from(rb(firer, 0x71A));
-        let pd = rp(firer, 0x480);
-        ped = firer;
-        spread = xi(acc).fsubr_m(cf(0x42C8_0000)).fdiv(x(rf(info, 0x38))).to_f32();
-        if !pd.is_null() && ru(firer, 0x46C) & 0x0400_0000 != 0 {
+    if etype(firer.ptr()) == 3 {
+        let acc = i32::from(firer.downcast::<Ped>().weapon_accuracy().read());
+        let pd = firer.downcast::<Ped>().player_data().read();
+        ped = Ped::from(firer.ptr());
+        spread = xi(acc).fsubr_m(cf(0x42C8_0000)).fdiv(x(info.accuracy().read())).to_f32();
+        if !pd.is_null() && firer.downcast::<Ped>().ped_flags().read().contains(PedFlags::IS_DUCKING) {
             spread = x(spread).fmul_m(0.5).to_f32();
         }
-        task = intel_get_task_use_gun(rp(firer, 0x47C));
+        task = intel_get_task_use_gun(firer.downcast::<Ped>().intelligence().read());
     }
-    if matches!(ru(this, 0), 0x19..=0x1B) {
+    if matches!(this.weapon_type().read() as u32, 0x19..=0x1B) {
         spread = 0.0;
-        let v = x(g::<f32>(PELLET_NUM).read()).fdiv(x(rf(info, 0x38))).to_f32();
+        let v = x(g::<f32>(PELLET_NUM).read()).fdiv(x(info.accuracy().read())).to_f32();
         g::<f32>(PELLET_SPREAD).write(v);
     }
     let mut cam_target = [0f32; 3];
@@ -298,9 +312,9 @@ pub fn fire_instant_hit(
     'paths: {
         if !task.is_null() && rb(task, 0xE) != 0 {
             // 1. bone aim
-            e = [rf(info, 8), 0.0, 0.0];
-            let hier = get_anim_hierarchy_from_skin_clump(rp(firer, 0x18));
-            let idx = rp_hanim_id_get_index(hier, (ru(rp(firer, 0x4A0), 0x14) as i32) as u32);
+            e = [info.weapon_range().read(), 0.0, 0.0];
+            let hier = get_anim_hierarchy_from_skin_clump(firer.rw_object().read());
+            let idx = rp_hanim_id_get_index(hier, (ru(firer.downcast::<Ped>().bones().at(6).get().ptr(), 0x14) as i32) as u32);
             let mat = rp_hanim_hierarchy_get_matrix_array(hier).byte_add((idx << 6) as isize);
             rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(fptr(&mut e)), GPtr::<u8>::cast::<f32>(fptr(&mut e)), 1, mat);
             let dz = x(e[2]).fsub_m(s[2]).to_f32();
@@ -308,37 +322,37 @@ pub fn fire_instant_hit(
             let dx = x(e[0]).fsub_m(s[0]).to_f32();
             dir = [dx, dy, dz];
             normalise(GPtr::<u8>::cast::<[f32;3]>(fptr(&mut dir)));
-            let veh = rp(ped, 0x58C);
-            if ru(ped, 0x46C) & 0x100 != 0 && !veh.is_null() {
-                g::<GPtr<u8>>(IGNORE_ENTITY).write(veh);
+            let veh = ped.vehicle().get();
+            if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) && !veh.is_null() {
+                g::<GPtr<u8>>(IGNORE_ENTITY).write(veh.ptr());
             } else {
-                let att = rp(ped, 0xFC);
-                if !att.is_null() && etype(att) == 2 {
-                    g::<GPtr<u8>>(IGNORE_ENTITY).write(att);
+                let att = ped.attached_to().get().downcast::<Vehicle>();
+                if !att.is_null() && etype(att.ptr()) == 2 {
+                    g::<GPtr<u8>>(IGNORE_ENTITY).write(att.ptr());
                 }
             }
             g::<u8>(INCLUDE_DEAD_PEDS).write(1);
-            shoot_line(fptr(&mut s), fptr(&mut e), cpp, hitp);
+            shoot_line(fptr(&mut s), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
             break 'paths;
         }
         if !ped.is_null() && (!target_ent.is_null() || !target.is_null()) {
             // 2. ped with a target
-            if rb(ped, 0x528) & 1 == 0 && force_aim as u8 == 0 {
+            if !ped.ped_ik().flags().byte_intersects(PedIkFlags::GUN_REACHED_TARGET) && force_aim as u8 == 0 {
                 break 'paths;
             }
             if !target.is_null() {
                 e = target.cast::<[f32; 3]>().read();
-            } else if etype(target_ent) == 3 {
-                let pd = rp(ped, 0x480);
+            } else if etype(target_ent.ptr()) == 3 {
+                let pd = ped.player_data().read();
                 if !pd.is_null() {
                     e = [rf(pd, 0x74), rf(pd, 0x78), rf(pd, 0x7C)];
-                    ped_get_transformed_bone_position(target_ent, fptr(&mut e), ru(pd, 0x70), 0);
+                    ped_get_transformed_bone_position(target_ent.ptr(), fptr(&mut e), ru(pd, 0x70), 0);
                 } else {
-                    ped_get_bone_position(target_ent, fptr(&mut e), 3, 0);
+                    ped_get_bone_position(target_ent.ptr(), fptr(&mut e), 3, 0);
                 }
             } else {
-                let mp = rp(target_ent, 0x14);
-                let p = if mp.is_null() { target_ent.byte_add(4) } else { mp.byte_add(0x30) };
+                let mp = target_ent.matrix().get().ptr();
+                let p = if mp.is_null() { target_ent.placement().ptr() } else { mp.byte_add(0x30) };
                 e = p.cast::<[f32; 3]>().read();
             }
             let dx = x(e[0]).fsub_m(s[0]);
@@ -353,15 +367,15 @@ pub fn fire_instant_hit(
             dir[1] = e[1];
             e[2] = inv.fmul(dz).to_f32();
             dir[2] = e[2];
-            let range = rf(info, 8);
-            let mr = st0(target_weapon_range_multiplier_call(target_ent, ped).to_f64()).fmul_m(range);
+            let range = info.weapon_range().read();
+            let mr = st0(target_weapon_range_multiplier_call(target_ent.ptr(), ped.ptr()).to_f64()).fmul_m(range);
             let exm = x(e[0]).fmul(mr);
             e[1] = x(e[1]).fmul(mr).to_f32();
             e[2] = x(e[2]).fmul(mr).to_f32();
             e[0] = x(s[0]).fadd(exm).to_f32();
             e[1] = x(e[1]).fadd_m(s[1]).to_f32();
             e[2] = x(s[2]).fadd_m(e[2]).to_f32();
-            let pd = rp(ped, 0x480);
+            let pd = ped.player_data().read();
             if !pd.is_null() && !is_zero(spread) {
                 let sp = range_factor(info, None)
                     .fmul_m(spread)
@@ -391,8 +405,8 @@ pub fn fire_instant_hit(
                 sway(&mut e, vs, vc, spread);
                 add_recoil(pd, info);
             } else if !x(spread).fcom(x(0.0)).test_any(0x41) {
-                if !target_ent.is_null() && etype(target_ent) == 3 && ped_is_player(target_ent) != 0 {
-                    let mv = target_ent.byte_add(0x44);
+                if !target_ent.is_null() && etype(target_ent.ptr()) == 3 && ped_is_player(target_ent.ptr()) != 0 {
+                    let mv = target_ent.move_speed().ptr();
                     let c = x(cf(0x3EA8_F5C3));
                     let m1 = st0(vector_magnitude(mv.cast::<u32>()));
                     let v = if m1.fcom(c).test_any(0x41) { st0(vector_magnitude(mv.cast::<u32>())) } else { c };
@@ -400,26 +414,26 @@ pub fn fire_instant_hit(
                 }
                 scatter(&mut e, spread, [0x74_0254, 0x74_026B, 0x74_0282]);
             }
-            let veh = rp(ped, 0x58C);
-            let att = rp(ped, 0xFC);
-            if ru(ped, 0x46C) & 0x100 != 0 && !veh.is_null() && rb(veh, 0x42D) & 4 == 0 {
-                g::<GPtr<u8>>(IGNORE_ENTITY).write(veh);
-            } else if !att.is_null() && etype(att) == 2 && rb(att, 0x42D) & 4 == 0 {
-                g::<GPtr<u8>>(IGNORE_ENTITY).write(att);
+            let veh = ped.vehicle().get();
+            let att = ped.attached_to().get().downcast::<Vehicle>();
+            if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) && !veh.is_null() && !veh.vehicle_flags2().byte_intersects(VehicleFlags2::VEHICLE_CAN_BE_TARGETTED) {
+                g::<GPtr<u8>>(IGNORE_ENTITY).write(veh.ptr());
+            } else if !att.is_null() && etype(att.ptr()) == 2 && !att.vehicle_flags2().byte_intersects(VehicleFlags2::VEHICLE_CAN_BE_TARGETTED) {
+                g::<GPtr<u8>>(IGNORE_ENTITY).write(att.ptr());
             }
-            if ped_is_player(ped) != 0 {
+            if ped_is_player(ped.ptr()) != 0 {
                 g::<u8>(INCLUDE_CAR_TYRES).write(1);
             }
             g::<u8>(INCLUDE_DEAD_PEDS).write(1);
-            shoot_line(fptr(&mut s), fptr(&mut e), cpp, hitp);
+            shoot_line(fptr(&mut s), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
             break 'paths;
         }
-        if !ped.is_null() && ped_is_player(ped) != 0 {
+        if !ped.is_null() && ped_is_player(ped.ptr()) != 0 {
             let off = usize::from(g::<u8>(0xB6_F081).read()) * 0x238;
             let amode = g::<u16>(CAM0_MODE + off).read();
             if matches!(amode, 0x35 | 0x37 | 0x41 | 0x31) {
                 // 3. player camera aim
-                let dist = x(rf(info, 8)).fmul_m(3.0).to_f32();
+                let dist = x(info.weapon_range().read()).fmul_m(3.0).to_f32();
                 camera_find_3rd_person_cam_target_vector(g(THE_CAMERA), dist, s[0], s[1], s[2],
                     fptr(&mut cam_target), fptr(&mut e));
                 let dz = x(e[2]).fsub_m(s[2]).to_f32();
@@ -427,7 +441,7 @@ pub fn fire_instant_hit(
                 let dx = x(e[0]).fsub_m(s[0]).to_f32();
                 dir = [dx, dy, dz];
                 normalise(GPtr::<u8>::cast::<[f32;3]>(fptr(&mut dir)));
-                let pd = rp(ped, 0x480);
+                let pd = ped.player_data().read();
                 if !is_zero(spread) {
                     spread = range_factor(info, Some(3.0))
                         .fmul_m(spread)
@@ -459,127 +473,127 @@ pub fn fire_instant_hit(
                     sway(&mut e, vs, vc, spread);
                     add_recoil(pd, info);
                 }
-                let veh = rp(ped, 0x58C);
-                let att = rp(ped, 0xFC);
-                if ru(ped, 0x46C) & 0x100 != 0 && !veh.is_null() && rb(veh, 0x42D) & 4 == 0 {
-                    g::<GPtr<u8>>(IGNORE_ENTITY).write(veh);
-                } else if !att.is_null() && etype(att) == 2 {
-                    g::<GPtr<u8>>(IGNORE_ENTITY).write(att);
-                    if rb(att, 0x42D) & 4 != 0 {
-                        g::<GPtr<u8>>(IGNORE_ENTITY).write(firer);
+                let veh = ped.vehicle().get();
+                let att = ped.attached_to().get().downcast::<Vehicle>();
+                if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) && !veh.is_null() && !veh.vehicle_flags2().byte_intersects(VehicleFlags2::VEHICLE_CAN_BE_TARGETTED) {
+                    g::<GPtr<u8>>(IGNORE_ENTITY).write(veh.ptr());
+                } else if !att.is_null() && etype(att.ptr()) == 2 {
+                    g::<GPtr<u8>>(IGNORE_ENTITY).write(att.ptr());
+                    if att.vehicle_flags2().byte_intersects(VehicleFlags2::VEHICLE_CAN_BE_TARGETTED) {
+                        g::<GPtr<u8>>(IGNORE_ENTITY).write(firer.ptr());
                     }
                 } else {
-                    g::<GPtr<u8>>(IGNORE_ENTITY).write(firer);
+                    g::<GPtr<u8>>(IGNORE_ENTITY).write(firer.ptr());
                 }
                 g::<u8>(INCLUDE_CAR_TYRES).write(1);
                 g::<u8>(INCLUDE_BIKERS).write(1);
                 g::<u8>(INCLUDE_DEAD_PEDS).write(1);
-                shoot_line(fptr(&mut cam_target), fptr(&mut e), cpp, hitp);
+                shoot_line(fptr(&mut cam_target), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
                 if hit.is_null() {
                     break 'paths;
                 }
                 let dy = x(rd_f(&cp, 1)).fsub_m(cam_target[1]);
                 let dx = x(rd_f(&cp, 0)).fsub_m(cam_target[0]);
                 let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt().to_f32();
-                let range = rf(info, 8);
-                if lt_x(st0(target_weapon_range_multiplier_call(hit, ped).to_f64()).fmul_m(range), d) {
-                    hit = GPtr::NULL;
+                let range = info.weapon_range().read();
+                if lt_x(st0(target_weapon_range_multiplier_call(hit.ptr(), ped.ptr()).to_f64()).fmul_m(range), d) {
+                    hit = Entity::from(GPtr::<u8>::NULL);
                 } else if !hit.is_null() {
                     check_for_shooting_vehicle_occupant_call(hitp, cpp, ty as i32, fptr(&mut cam_target), fptr(&mut e));
                 }
                 break 'paths;
             }
         }
-        if etype(firer) == 2 {
+        if etype(firer.ptr()) == 2 {
             // 4. vehicle
             spread = cf(0x3F19_999A);
             ensure_matrix(firer);
-            let fwd: [f32; 3] = rp(firer, 0x14).byte_add(0x10).cast::<[f32; 3]>().read();
+            let fwd: [f32; 3] = firer.matrix().get().ptr().byte_add(0x10).cast::<[f32; 3]>().read();
             e = fwd;
             dir = fwd;
-            let status = rb(firer, 0x36) >> 3;
+            let status = firer.info().status().get();
             if status == 0 || status == 8 {
-                extend(&mut e, s, rf(info, 8));
-                let sub = ru(firer, 0x594);
+                extend(&mut e, s, info.weapon_range().read());
+                let sub = firer.downcast::<Ped>().field_594().read() as u32;
                 let flag = u32::from(sub == 4 || sub == 3);
-                let owner = if status == 8 { find_player_ped(-1) } else { rp(firer, 0x460) };
-                do_drive_by_auto_aiming(owner, firer, fptr(&mut s), fptr(&mut e), flag);
+                let owner = if status == 8 { find_player_ped(-1) } else { firer.downcast::<Ped>().road_rage_with().get().ptr() };
+                do_drive_by_auto_aiming(owner, firer.ptr(), fptr(&mut s), fptr(&mut e), flag);
                 e[0] = x(e[0]).fsub_m(s[0]).to_f32();
                 e[1] = x(e[1]).fsub_m(s[1]).to_f32();
                 e[2] = x(e[2]).fsub_m(s[2]).to_f32();
                 normalise(GPtr::<u8>::cast::<[f32;3]>(fptr(&mut e)));
-                let model = rh(firer, 0x22);
+                let model = firer.model_index().read();
                 spread = if matches!(model, 0x1BF | 0x1D5 | 0x234) { cf(0x3DCC_CCCD) } else { cf(0x3E99_999A) };
             }
             scatter(&mut e, spread, [0x74_090E, 0x74_0925, 0x74_093C]);
             normalise(GPtr::<u8>::cast::<[f32;3]>(fptr(&mut e)));
-            g::<GPtr<u8>>(IGNORE_ENTITY).write(firer);
-            extend(&mut e, s, rf(info, 8));
+            g::<GPtr<u8>>(IGNORE_ENTITY).write(firer.ptr());
+            extend(&mut e, s, info.weapon_range().read());
             vehicle_line = true;
         } else {
             // 5. other
-            let range = rf(info, 8);
+            let range = info.weapon_range().read();
             ensure_matrix(firer);
-            let mat = rp(firer, 0x14);
-            let z = x(range).fmul_m(rf(mat, 0x18));
-            let yv = x(range).fmul_m(rf(mat, 0x14)).to_f32();
-            let xv = x(range).fmul_m(rf(mat, 0x10)).to_f32();
+            let mat = firer.matrix().get();
+            let z = x(range).fmul_m(mat.forward().z().read());
+            let yv = x(range).fmul_m(mat.forward().y().read()).to_f32();
+            let xv = x(range).fmul_m(mat.forward().x().read()).to_f32();
             let ez = z.fadd_m(m[2]);
             let ey = x(m[1]).fadd_m(yv);
             e = [x(xv).fadd_m(m[0]).to_f32(), ey.to_f32(), ez.to_f32()];
             ensure_matrix(firer);
-            dir = rp(firer, 0x14).byte_add(0x10).cast::<[f32; 3]>().read();
+            dir = firer.matrix().get().ptr().byte_add(0x10).cast::<[f32; 3]>().read();
             if ped.is_null() {
-                g::<GPtr<u8>>(IGNORE_ENTITY).write(firer);
+                g::<GPtr<u8>>(IGNORE_ENTITY).write(firer.ptr());
             } else {
-                if ru(ped, 0x470) & 0x0200_0000 != 0 && (ped_is_player(ped) == 0 || rb(info, 0x18) & 1 == 0) {
-                    do_doom_aiming(firer, fptr(&mut s), fptr(&mut e));
+                if ped.ped_flags2().read().contains(PedFlags2::DOOM_AIM) && (ped_is_player(ped.ptr()) == 0 || !info.flags().byte_intersects(WeaponInfoFlags::CAN_AIM)) {
+                    do_doom_aiming(firer.ptr(), fptr(&mut s), fptr(&mut e));
                 }
-                let veh = rp(ped, 0x58C);
-                let att = rp(ped, 0xFC);
-                if ru(ped, 0x46C) & 0x100 != 0 && !veh.is_null() {
-                    g::<GPtr<u8>>(IGNORE_ENTITY).write(veh);
+                let veh = ped.vehicle().get();
+                let att = ped.attached_to().get().downcast::<Vehicle>();
+                if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) && !veh.is_null() {
+                    g::<GPtr<u8>>(IGNORE_ENTITY).write(veh.ptr());
                 } else if !att.is_null() {
-                    g::<GPtr<u8>>(IGNORE_ENTITY).write(att);
-                    if etype(att) != 2 {
-                        g::<GPtr<u8>>(IGNORE_ENTITY).write(firer);
+                    g::<GPtr<u8>>(IGNORE_ENTITY).write(att.ptr());
+                    if etype(att.ptr()) != 2 {
+                        g::<GPtr<u8>>(IGNORE_ENTITY).write(firer.ptr());
                     }
                 } else {
-                    g::<GPtr<u8>>(IGNORE_ENTITY).write(firer);
+                    g::<GPtr<u8>>(IGNORE_ENTITY).write(firer.ptr());
                 }
             }
         }
         if !vehicle_line {
             g::<u8>(INCLUDE_DEAD_PEDS).write(1);
         }
-        shoot_line(fptr(&mut s), fptr(&mut e), cpp, hitp);
+        shoot_line(fptr(&mut s), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
     }
 
     // events
-    let silenced = u32::from(matches!(ru(this, 0), 0x17 | 0x11));
+    let silenced = u32::from(matches!(this.weapon_type().read() as u32, 0x17 | 0x11));
     let mut shot = [0u32; EVENT_WORDS];
     let shotp: GPtr<u8> = lp(&mut shot).cast();
-    event_gun_shot_ctor(shotp, firer, s[0], s[1], s[2], e[0], e[1], e[2], silenced);
+    event_gun_shot_ctor(shotp, firer.ptr(), s[0], s[1], s[2], e[0], e[1], e[2], silenced);
     event_group_add(get_event_global_group(), shotp, 0);
-    let silenced2 = u32::from(ru(this, 0) == 0x17);
+    let silenced2 = u32::from(this.weapon_type().read() as u32 == 0x17);
     let mut whizz = [0u32; EVENT_WORDS];
     let whizzp: GPtr<u8> = lp(&mut whizz).cast();
-    event_whizzed_by_ctor(whizzp, firer, fptr(&mut s), fptr(&mut e), silenced2);
+    event_whizzed_by_ctor(whizzp, firer.ptr(), Vector::from(fptr(&mut s)).ptr(), fptr(&mut e), silenced2);
     event_group_add(get_event_global_group(), whizzp, 0);
-    interesting_events_add(g(INTERESTING_EVENTS), 0x16, firer);
+    interesting_events_add(g(INTERESTING_EVENTS), 0x16, firer.ptr());
     if !ped.is_null() {
-        ped_is_player(ped);
+        ped_is_player(ped.ptr());
     }
     s = origin.cast::<[f32; 3]>().read();
 
     // muzzle effects
     if muzzle_fx as u8 != 0 {
-        let shell: Option<(u32, u32)> = match ru(this, 0) {
+        let shell: Option<(u32, u32)> = match this.weapon_type().read() as u32 {
             0x16..=0x18 | 0x22 => Some((0x3E4C_CCCD, 0x3E80_0000)),
             0x19..=0x1B => Some((0x3E99_999A, 0x3EE6_6666)),
             0x1C | 0x1D | 0x20 => Some((0x3E4C_CCCD, 0x3E99_999A)),
             0x1E | 0x1F | 0x26 => {
-                let n = ftol32(x(rf(info, 0x44)).fsub_m(rf(info, 0x40)).fmul_m(cf(0x4461_0000)));
+                let n = ftol32(x(info.anim_loop_end().read()).fsub_m(info.anim_loop_start().read()).fmul_m(cf(0x4461_0000)));
                 if n >= 0x32 {
                     Some((0x3F26_6666, 0x3E80_0000))
                 } else {
@@ -595,27 +609,27 @@ pub fn fire_instant_hit(
             let off = cf(off);
             point_lights_add_light(0, m[0], m[1], m[2], 0.0, 0.0, 0.0, 3.0, 0.25, cf(0x3E61_47AE), 0.0, 0, 0,
                 GPtr::NULL);
-            let flash = if etype(firer) == 3 && !rp(firer, 0x4F8).is_null() { 0 } else { 1 };
-            fx_trigger_gunshot(g(G_FX), firer, fptr(&mut m), fptr(&mut dir), flash);
+            let flash = if etype(firer.ptr()) == 3 && !firer.downcast::<Ped>().gunflash_object().read().is_null() { 0 } else { 1 };
+            fx_trigger_gunshot(g(G_FX), firer.ptr(), fptr(&mut m), fptr(&mut dir), flash);
             let mut pos = [
                 x(dir[0]).fmul_m(off).fsubr_m(m[0]).to_f32(),
                 x(dir[1]).fmul_m(off).fsubr_m(m[1]).to_f32(),
                 x(dir[2]).fmul_m(off).fsubr_m(m[2]).to_f32(),
             ];
             ensure_matrix(firer);
-            let mat = rp(firer, 0x14);
-            let mut right = [rf(mat, 0), rf(mat, 4)];
-            add_gunshell_call(this, firer, fptr(&mut pos), lp(&mut right).cast(), cf(size));
+            let mat = firer.matrix().get();
+            let mut right = [mat.right().x().read(), mat.right().y().read()];
+            add_gunshell_call(this, firer.ptr(), fptr(&mut pos), lp(&mut right).cast(), cf(size));
         }
     }
 
     // water
     let water = if !target_ent.is_null() {
-        let t = etype(target_ent);
-        (2..=4).contains(&t) && ru(target_ent, 0x40) & 0x100 != 0
+        let t = etype(target_ent.ptr());
+        (2..=4).contains(&t) && target_ent.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER)
     } else {
-        (!ped.is_null() && ped_is_player(ped) != 0 && lt(e[2], s[2])) || {
-            let st = rb(firer, 0x36) >> 3;
+        (!ped.is_null() && ped_is_player(ped.ptr()) != 0 && lt(e[2], s[2])) || {
+            let st = firer.info().status().get();
             (st == 0 || st == 8) && lt(e[2], s[2])
         }
     };
@@ -636,24 +650,24 @@ pub fn fire_instant_hit(
     let piece_b = (cp[9] & 0xFF) as u8;
     let pellets = !x(g::<f32>(PELLET_SPREAD).read()).fcom(x(0.0)).test_any(0x41)
         && !hit.is_null()
-        && !(etype(hit) == 2 && (0xD..=0x10).contains(&piece_b));
+        && !(etype(hit.ptr()) == 2 && (0xD..=0x10).contains(&piece_b));
     if pellets {
         let mut pass = 0i32;
         loop {
             pass += 1;
-            let n = if ru(this, 0) == 0x1B { g::<i32>(PELLETS_SPAS).read() } else { g::<i32>(PELLETS).read() };
+            let n = if this.weapon_type().read() as u32 == 0x1B { g::<i32>(PELLETS_SPAS).read() } else { g::<i32>(PELLETS).read() };
             let mut mat = [0u32; MATRIX_WORDS];
             let matp: GPtr<u8> = lp(&mut mat).cast();
-            set_up_pellet_col(this, n, firer, hit, fptr(&mut s), cpp, matp);
+            set_up_pellet_col(this.ptr(), n, firer.ptr(), hit.ptr(), fptr(&mut s), cpp, matp);
             let mut dists = [1f32; 15];
-            let col = if etype(hit) == 3 {
-                let slot = (MODEL_INFOS as u32).wrapping_add((i32::from(rh(hit, 0x22) as i16) * 4) as u32);
-                ped_mi_animate_col_model_skinned(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(g::<GPtr<u8>>(slot as usize).read()), rp(hit, 0x18))
+            let col = if etype(hit.ptr()) == 3 {
+                let slot = (MODEL_INFOS as u32).wrapping_add((i32::from(hit.model_index().read() as i16) * 4) as u32);
+                ped_mi_animate_col_model_skinned(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(g::<GPtr<u8>>(slot as usize).read()), hit.rw_object().read())
             } else {
-                entity_get_col_model(hit)
+                entity_get_col_model(hit.ptr())
             };
             ensure_matrix(hit);
-            collision_process_col_models(matp, g(PELLET_COL), rp(hit, 0x14), col, g(PELLET_POINTS), g(PELLET_POINTS),
+            collision_process_col_models(matp, g(PELLET_COL), hit.matrix().get().ptr(), col, g(PELLET_POINTS), g(PELLET_POINTS),
                 lp(&mut dists).cast(), 0);
             // the original reads past its 15 floats for larger counts (none in the data: 15 and 8)
             let dist = |i: i32| dists.get(i as usize).copied().unwrap_or(1.0);
@@ -669,22 +683,22 @@ pub fn fire_instant_hit(
                 if lt(dist(i), 1.0) {
                     let pt: GPtr<u8> = g(PELLET_POINTS + i as usize * 0x2C);
                     let inc = if i == last { hits.wrapping_neg() } else { 1 };
-                    do_bullet_impact(this, firer, hit, fptr(&mut m), pt, pt, inc);
+                    do_bullet_impact(this.ptr(), firer.ptr(), hit.ptr(), Vector::from(fptr(&mut m)).ptr(), pt, pt, inc);
                 }
             }
-            let t = etype(hit);
+            let t = etype(hit.ptr());
             if t != 3 && t != 2 {
-                do_bullet_impact(this, firer, hit, fptr(&mut m), fptr(&mut e), cpp, 0);
-                hit = GPtr::NULL;
+                do_bullet_impact(this.ptr(), firer.ptr(), hit.ptr(), Vector::from(fptr(&mut m)).ptr(), fptr(&mut e), cpp, 0);
+                hit = Entity::from(GPtr::<u8>::NULL);
             } else {
                 let full = !x(dist(0)).fcom(x(1.0)).test_parity(0x44);
                 if (full || lt_x(xi(hits).fdiv(xi(n)), 0.5)) && pass < 2 {
-                    g::<GPtr<u8>>(IGNORE_ENTITY).write(hit);
+                    g::<GPtr<u8>>(IGNORE_ENTITY).write(hit.ptr());
                     s = [rd_f(&cp, 0), rd_f(&cp, 1), rd_f(&cp, 2)];
-                    hit = GPtr::NULL;
-                    shoot_line(fptr(&mut s), fptr(&mut e), cpp, hitp);
+                    hit = Entity::from(GPtr::<u8>::NULL);
+                    shoot_line(fptr(&mut s), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
                 } else {
-                    hit = GPtr::NULL;
+                    hit = Entity::from(GPtr::<u8>::NULL);
                 }
             }
             matrix_dtor(matp);
@@ -693,7 +707,7 @@ pub fn fire_instant_hit(
             }
         }
     } else {
-        do_bullet_impact(this, firer, hit, fptr(&mut m), fptr(&mut e), cpp, 0);
+        do_bullet_impact(this.ptr(), firer.ptr(), hit.ptr(), Vector::from(fptr(&mut m)).ptr(), fptr(&mut e), cpp, 0);
     }
     world_reset_line_test_options();
     event_whizzed_by_dtor(whizzp);

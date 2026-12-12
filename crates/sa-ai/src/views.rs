@@ -7,7 +7,7 @@ use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
 use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
 use sa_world::views::{AutoPilot, BoundingBox, CarPathLinkAddress, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, MinMaxBox, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
-use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
+use sa_anim::views::{AnimAssocDefinition, AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendClumpData, AnimBlendFrameData, AnimBlendHierarchy, AnimBlendLink, AnimBlendNode, AnimBlendSequence, AnimBlendStaticAssociation, AnimBlock, BoneInfo, BoneNode, BoneNodeLink, BoneNodeList, BoneNodeManager, CutsceneParticleEffect, IkChain, IkChainLink, IkChainList, IkChainManager, KeyFrame, KeyFrameCompressed, KeyFrameTrans, KeyFrameTransCompressed, PedIk, RpHAnimBlendInterpFrame, VehAnimGroupGeneralTiming, VehAnimGroupInOutTiming, VehicleAnimGroup};
 
 sa_core::view!(pub struct Task, size 0x8);
 
@@ -5975,7 +5975,7 @@ impl TaskSimpleIkChain {
     }
 
     #[inline(always)]
-    pub fn ik_chain(self) -> Field<GPtr<u8>> {
+    pub fn ik_chain(self) -> Field<Option<IkChain>> {
         self.field(0x10)
     }
 
@@ -8885,57 +8885,6 @@ impl PedGroupIntelligence {
     #[inline(always)]
     pub fn task_seq_id(self) -> Field<i32> {
         self.field(0x29c)
-    }
-}
-
-bitflags! {
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct PedIkFlags: u32 {
-        const GUN_REACHED_TARGET = 1 << 0;
-        const TORSO_USED = 1 << 1;
-        const USE_ARM = 1 << 2;
-        const SLOPE_PITCH = 1 << 3;
-        const EVERYTHING_USED = 1 << 4;
-    }
-}
-sa_core::flags_value!(PedIkFlags);
-
-sa_core::view!(pub struct PedIk, size 0x20);
-
-impl PedIk {
-    #[inline(always)]
-    pub fn ped(self) -> Field<Option<Ped>> {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn torso_orient(self) -> Field<[u8; 8]> {
-        self.field(0x4)
-    }
-
-    #[inline(always)]
-    pub fn slope_pitch(self) -> Field<f32> {
-        self.field(0xc)
-    }
-
-    #[inline(always)]
-    pub fn slope_pitch_limit_mult(self) -> Field<f32> {
-        self.field(0x10)
-    }
-
-    #[inline(always)]
-    pub fn slope_roll(self) -> Field<f32> {
-        self.field(0x14)
-    }
-
-    #[inline(always)]
-    pub fn body_roll(self) -> Field<f32> {
-        self.field(0x18)
-    }
-
-    #[inline(always)]
-    pub fn flags(self) -> Field<PedIkFlags> {
-        self.field(0x1c)
     }
 }
 

@@ -52,7 +52,7 @@ AnimationState,m_nTime,time,0x2,1,uint8,,,,source/game_sa/ReplayBlockType.h:20
 AnimationState,m_nSpeed,speed,0x3,1,uint8,,,,source/game_sa/ReplayBlockType.h:21
 AnimationState,m_nGroupId1,group_id1,0x4,1,uint8,,,,source/game_sa/ReplayBlockType.h:22
 AnimationState,m_nGroupId2,group_id2,0x5,1,uint8,,,,source/game_sa/ReplayBlockType.h:23
-BoneInfo_t,,BoneInfo_t,0x0,40,class,,,,source/game_sa/Ragdoll/BoneInfo.h:6
+BoneInfo_t,,BoneInfo,0x0,40,class,,,,source/game_sa/Ragdoll/BoneInfo.h:6
 BoneInfo_t,BoneTag,bone_tag,0x0,2,eBoneTag,,,,source/game_sa/Ragdoll/BoneInfo.h:7
 BoneInfo_t,ParentBoneTag,parent_bone_tag,0x2,2,eBoneTag,,,,source/game_sa/Ragdoll/BoneInfo.h:8
 BoneInfo_t,PoseRots,pose_rots,0x4,12,class CVector,,,,source/game_sa/Ragdoll/BoneInfo.h:9
@@ -62,10 +62,10 @@ BoneInfo_t,MinY,min_y,0x18,4,float,,,,source/game_sa/Ragdoll/BoneInfo.h:11
 BoneInfo_t,MaxY,max_y,0x1c,4,float,,,,source/game_sa/Ragdoll/BoneInfo.h:11
 BoneInfo_t,MinZ,min_z,0x20,4,float,,,,source/game_sa/Ragdoll/BoneInfo.h:12
 BoneInfo_t,MaxZ,max_z,0x24,4,float,,,,source/game_sa/Ragdoll/BoneInfo.h:12
-BoneNodeManager_c,,BoneNodeManager_c,0x0,19468,class,,,,source/game_sa/Ragdoll/BoneNodeManager.h:10
+BoneNodeManager_c,,BoneNodeManager,0x0,19468,class,,,,source/game_sa/Ragdoll/BoneNodeManager.h:10
 BoneNodeManager_c,m_Space,space,0x0,19456,"struct std::array<class BoneNode_c, 128>",,128,,source/game_sa/Ragdoll/BoneNodeManager.h:12
 BoneNodeManager_c,m_Bones,bones,0x4c00,12,class TList_c<class BoneNode_c>,,,,source/game_sa/Ragdoll/BoneNodeManager.h:13
-BoneNode_c,,BoneNode_c,0x0,152,class,,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:19
+BoneNode_c,,BoneNode,0x0,152,class,,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:19
 BoneNode_c,m_BoneTag,bone_tag,0x8,4,"struct notsa::WEnum<enum eBoneTag, int>",,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:62
 BoneNode_c,m_InterpFrame,interp_frame,0xc,4,RpHAnimBlendInterpFrame *,,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:71
 BoneNode_c,m_Orientation,orientation,0x10,16,struct RtQuat,,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:64
@@ -6840,11 +6840,11 @@ HeapBlockDesc,m_nMemId,mem_id,0x6,2,int16,,,,source/game_sa/Memory/HeapBlockDesc
 HeapBlockDesc,m_pDebugInfo,debug_info,0x8,4,void *,,,,source/game_sa/Memory/HeapBlockDesc.h:48
 HeapBlockDesc,m_upDebugInfo,up_debug_info,0x8,4,const uint8 *,,,,source/game_sa/Memory/HeapBlockDesc.h:49
 HeapBlockDesc,m_PrevBlock,prev_block,0xc,4,HeapBlockDesc *,,,,source/game_sa/Memory/HeapBlockDesc.h:51
-IKChainManager_c,,IkChainManager_c,0x0,2840,class,,,,source/game_sa/Ragdoll/IKChainManager.h:12
+IKChainManager_c,,IkChainManager,0x0,2840,class,,,,source/game_sa/Ragdoll/IKChainManager.h:12
 IKChainManager_c,m_IKChains,ik_chains,0x0,2816,"struct std::array<class IKChain_c, 32>",,32,,source/game_sa/Ragdoll/IKChainManager.h:141
 IKChainManager_c,m_ActiveList,active_list,0xb00,12,class TList_c<class IKChain_c>,,,,source/game_sa/Ragdoll/IKChainManager.h:142
 IKChainManager_c,m_FreeList,free_list,0xb0c,12,class TList_c<class IKChain_c>,,,,source/game_sa/Ragdoll/IKChainManager.h:143
-IKChain_c,,IkChain_c,0x0,88,class,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:18
+IKChain_c,,IkChain,0x0,88,class,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:18
 IKChain_c,m_Ped,ped,0x8,4,struct notsa::EntityRef<class CPed>,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:47
 IKChain_c,m_BonesCount,bones_count,0xc,4,int32,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:70
 IKChain_c,m_Bones,bones,0x10,4,BoneNode_c **,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:51
@@ -6858,7 +6858,7 @@ IKChain_c,m_OffsetBone,offset_bone,0x34,4,"struct notsa::WEnum<enum eBoneTag, in
 IKChain_c,m_OffsetPos,offset_pos,0x38,12,class CVector,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:82
 IKChain_c,m_Speed,speed,0x44,4,float,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:87
 IKChain_c,m_OffsetPosWS,offset_pos_ws,0x48,12,class CVector,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:89
-IKChain_c,m_UpdateTarget,update_target,0x54,1,_Bool,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:90
+IKChain_c,m_UpdateTarget,needs_target_update,0x54,1,_Bool,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:90
 IKChain_c,m_IKSlot,ik_slot,0x55,1,"struct notsa::WEnum<enum eIKChainSlot, signed char>",,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:54
 IKChain_c,m_Priority,priority,0x56,1,int8,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:92
 ISequentialStream,,ISequentialStream,0x0,4,class,,,IUnknown,
@@ -6992,7 +6992,7 @@ LimbMovementInfo,pitchD,pitch_d,0x14,4,float,,,,source/game_sa/PedIK.h:32
 LimbOrientation,,LimbOrientation,0x0,8,class,,,,source/game_sa/PedIK.h:18
 LimbOrientation,m_fYaw,yaw,0x0,4,float,,,,source/game_sa/PedIK.h:20
 LimbOrientation,m_fPitch,pitch,0x4,4,float,,,,source/game_sa/PedIK.h:21
-ListItem_c<BoneNode_c>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
+ListItem_c<BoneNode_c>,,BoneNodeLink,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
 ListItem_c<BoneNode_c>,m_pPrev,prev,0x0,4,class BoneNode_c *,,,,source/game_sa/Core/ListItem_c.h:23
 ListItem_c<BoneNode_c>,m_pNext,next,0x4,4,class BoneNode_c *,,,,source/game_sa/Core/ListItem_c.h:24
 ListItem_c<FurnitureItem>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
@@ -7010,7 +7010,7 @@ ListItem_c<FxEmitterPrt_c>,m_pNext,next,0x4,4,class FxEmitterPrt_c *,,,,source/g
 ListItem_c<FxSystemBP_c>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
 ListItem_c<FxSystemBP_c>,m_pPrev,prev,0x0,4,class FxSystemBP_c *,,,,source/game_sa/Core/ListItem_c.h:23
 ListItem_c<FxSystemBP_c>,m_pNext,next,0x4,4,class FxSystemBP_c *,,,,source/game_sa/Core/ListItem_c.h:24
-ListItem_c<IKChain_c>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
+ListItem_c<IKChain_c>,,IkChainLink,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
 ListItem_c<IKChain_c>,m_pPrev,prev,0x0,4,class IKChain_c *,,,,source/game_sa/Core/ListItem_c.h:23
 ListItem_c<IKChain_c>,m_pNext,next,0x4,4,class IKChain_c *,,,,source/game_sa/Core/ListItem_c.h:24
 ListItem_c<InteriorGroup_c>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
@@ -7295,7 +7295,7 @@ TInterestingEvent,,TInterestingEvent,0x0,12,class,,,,source/game_sa/InterestingE
 TInterestingEvent,type,type_,0x0,4,int32,,,,source/game_sa/InterestingEvents.h:8
 TInterestingEvent,time,time,0x4,4,uint32,,,,source/game_sa/InterestingEvents.h:9
 TInterestingEvent,entity,entity,0x8,4,CEntity *,,,,source/game_sa/InterestingEvents.h:10
-TList_c<BoneNode_c>,,,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
+TList_c<BoneNode_c>,,BoneNodeList,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
 TList_c<BoneNode_c>,m_head,head,0x0,4,class BoneNode_c *,,,,source/game_sa/Core/List_c.h:64
 TList_c<BoneNode_c>,m_tail,tail,0x4,4,class BoneNode_c *,,,,source/game_sa/Core/List_c.h:63
 TList_c<BoneNode_c>,m_cnt,cnt,0x8,4,size_t,,,,source/game_sa/Core/List_c.h:62
@@ -7323,7 +7323,7 @@ TList_c<FxSystem_c>,,,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
 TList_c<FxSystem_c>,m_head,head,0x0,4,class FxSystem_c *,,,,source/game_sa/Core/List_c.h:64
 TList_c<FxSystem_c>,m_tail,tail,0x4,4,class FxSystem_c *,,,,source/game_sa/Core/List_c.h:63
 TList_c<FxSystem_c>,m_cnt,cnt,0x8,4,size_t,,,,source/game_sa/Core/List_c.h:62
-TList_c<IKChain_c>,,,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
+TList_c<IKChain_c>,,IkChainList,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
 TList_c<IKChain_c>,m_head,head,0x0,4,class IKChain_c *,,,,source/game_sa/Core/List_c.h:64
 TList_c<IKChain_c>,m_tail,tail,0x4,4,class IKChain_c *,,,,source/game_sa/Core/List_c.h:63
 TList_c<IKChain_c>,m_cnt,cnt,0x8,4,size_t,,,,source/game_sa/Core/List_c.h:62
@@ -7559,13 +7559,13 @@ sItemDefinitionFlags,bIsUnknown,IS_UNKNOWN,0x2,4,uint32,3-3,,,source/game_sa/Enu
 sItemDefinitionFlags,bIsTag,IS_TAG,0x2,4,uint32,4-4,,,source/game_sa/Enums/eItemDefinitionFlags.h:56
 sItemDefinitionFlags,bDisableBackfaceCulling,DISABLE_BACKFACE_CULLING,0x2,4,uint32,5-5,,,source/game_sa/Enums/eItemDefinitionFlags.h:57
 sItemDefinitionFlags,bisBreakableStatue,BIS_BREAKABLE_STATUE,0x2,4,uint32,6-6,,,source/game_sa/Enums/eItemDefinitionFlags.h:58
-sVehAnimGroupGeneralTiming,,SVehAnimGroupGeneralTiming,0x0,20,class,,,,source/game_sa/VehicleAnimGroupData.h:59
+sVehAnimGroupGeneralTiming,,VehAnimGroupGeneralTiming,0x0,20,class,,,,source/game_sa/VehicleAnimGroupData.h:59
 sVehAnimGroupGeneralTiming,m_fGetInTime,get_in_time,0x0,4,float,,,,source/game_sa/VehicleAnimGroupData.h:60
 sVehAnimGroupGeneralTiming,m_fJumpOutTime,jump_out_time,0x4,4,float,,,,source/game_sa/VehicleAnimGroupData.h:61
 sVehAnimGroupGeneralTiming,m_fGetOutTime,get_out_time,0x8,4,float,,,,source/game_sa/VehicleAnimGroupData.h:62
 sVehAnimGroupGeneralTiming,m_fCarJackTime,car_jack_time,0xc,4,float,,,,source/game_sa/VehicleAnimGroupData.h:63
 sVehAnimGroupGeneralTiming,m_fFallOutTime,fall_out_time,0x10,4,float,,,,source/game_sa/VehicleAnimGroupData.h:64
-sVehAnimGroupInOutTiming,,SVehAnimGroupInOutTiming,0x0,16,class,,,,source/game_sa/VehicleAnimGroupData.h:78
+sVehAnimGroupInOutTiming,,VehAnimGroupInOutTiming,0x0,16,class,,,,source/game_sa/VehicleAnimGroupData.h:78
 sVehAnimGroupInOutTiming,OpenOut,open_out,0x0,4,float,,,,source/game_sa/VehicleAnimGroupData.h:79
 sVehAnimGroupInOutTiming,CloseIn,close_in,0x4,4,float,,,,source/game_sa/VehicleAnimGroupData.h:80
 sVehAnimGroupInOutTiming,OpenIn,open_in,0x8,4,float,,,,source/game_sa/VehicleAnimGroupData.h:81

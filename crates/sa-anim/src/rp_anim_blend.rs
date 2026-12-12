@@ -8,6 +8,9 @@
 //! +0x14 hierarchy, +0x18 blend amount, +0x1C blend delta, +0x2C animation id (i16), +0x2E flags (u16;
 //! bit 0 playing, bit 4 partial). The list walks below use the link (association + 4).
 
+use sa_core::view::View;
+use crate::views::AnimFlags;
+use crate::views::AnimBlendAssociation;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -44,7 +47,7 @@ use sa_core::bindings::crt_new as operator_new;
 use crate::bindings::animation_create as animation_create_call;
 orig! {
     /// `CAnimBlendClumpData::CAnimBlendClumpData()` (0x4CF0E0)
-    fn clump_data_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4CF0E0 => crate::clumpdata::constructor;
+    fn clump_data_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4CF0E0 => crate::views::AnimBlendClumpData::constructor_port;
     /// The association's virtual destructor (vtable slot 0, `deleting` flag)
     fn assoc_vdtor(this: GPtr<u8>, flags: u32) = thiscall vslot 0 => unported;
     /// `NodeNamePlugin::SetFrameNodeName(frame, name)` (0x72FB00)
@@ -509,9 +512,9 @@ pub fn rp_anim_blend_clump_is_initialized(clump: GPtr<u8>) -> u32 {
 /// association.
 #[hook(addr = 0x4D6790, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpAddAssociation", expect = "8B 0D 78 F8 B5 00 8B 44 24 04",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
-pub fn rp_anim_blend_clump_add_association(clump: GPtr<u8>, assoc: GPtr<u8>, flags: u32, start: f32, blend: f32) -> GPtr<u8> {
+pub fn rp_anim_blend_clump_add_association(clump: GPtr<u8>, assoc: AnimBlendAssociation, flags: u32, start: f32, blend: f32) -> GPtr<u8> {
     let d = clump_data(clump);
-    let link = assoc.byte_add(4);
+    let link = assoc.link().ptr();
     let head = rd::<u32>(d, 0);
     if head != 0 {
         wr::<u32>(p8(head), 4, a32(link));
@@ -519,10 +522,10 @@ pub fn rp_anim_blend_clump_add_association(clump: GPtr<u8>, assoc: GPtr<u8>, fla
     wr::<u32>(link, 4, a32(d));
     wr::<u32>(link, 0, rd::<u32>(d, 0));
     wr::<u32>(d, 0, a32(link));
-    assoc_start(assoc, start);
-    wr::<u16>(assoc, 0x2E, rd::<u16>(assoc, 0x2E) | flags as u16);
-    wr::<f32>(assoc, 0x18, blend);
-    assoc
+    assoc_start(assoc.ptr(), start);
+    assoc.flags().write(AnimFlags::from_bits_retain(assoc.flags().read().bits() | flags as u16));
+    assoc.blend_amount().write(blend);
+    assoc.ptr()
 }
 
 /// `RpAnimBlend::RpAnimBlendClumpSetBlendDeltas(clump, mask, delta)` (0x4D67E0): every association
@@ -705,16 +708,16 @@ pub fn rp_anim_blend_clump_get_first_association_flags(clump: GPtr<u8>, flags: u
 /// `RpAnimBlend::RpAnimBlendGetNextAssociation(assoc)` (0x4D6AB0).
 #[hook(addr = 0x4D6AB0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendGetNextAssociation-Any", expect = "8B 44 24 04 8B 40 04 85 C0",
        route = "L1-pure", hazards = "none")]
-pub fn rp_anim_blend_get_next_association(assoc: GPtr<u8>) -> u32 {
-    let n = rd::<u32>(assoc, 4);
+pub fn rp_anim_blend_get_next_association(assoc: AnimBlendAssociation) -> u32 {
+    let n = assoc.link().next().ptr().cast::<u32>().read();
     if n == 0 { 0 } else { n - 4 }
 }
 
 /// `RpAnimBlend::RpAnimBlendGetNextAssociation(assoc, flags)` (0x4D6AD0).
 #[hook(addr = 0x4D6AD0, conv = cdecl, name = "RpAnimBlend::RpAnimBlendGetNextAssociation-Flags", expect = "8B 44 24 04 8B 48 04 85 C9",
        route = "L1-pure", hazards = "none")]
-pub fn rp_anim_blend_get_next_association_flags(assoc: GPtr<u8>, flags: u32) -> u32 {
-    let mut l = p8(rd::<u32>(assoc, 4));
+pub fn rp_anim_blend_get_next_association_flags(assoc: AnimBlendAssociation, flags: u32) -> u32 {
+    let mut l = p8(assoc.link().next().ptr().cast::<u32>().read());
     while !l.is_null() {
         if flags & rd::<u16>(l, 0x2A) as u32 != 0 {
             return a32(l) - 4;
@@ -810,7 +813,7 @@ pub fn rp_anim_blend_clump_remove_all_associations(clump: GPtr<u8>) {
 /// deleted, then `assoc`'s list attached.
 #[hook(addr = 0x4D6C30, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGiveAssociations", expect = "8B 44 24 04 8B 0D 78 F8 B5 00 57",
        route = "L2", hazards = "heap-writes")]
-pub fn rp_anim_blend_clump_give_associations(clump: GPtr<u8>, assoc: GPtr<u8>) {
+pub fn rp_anim_blend_clump_give_associations(clump: GPtr<u8>, assoc: AnimBlendAssociation) {
     let d = clump_data(clump);
     let mut l = p8(rd::<u32>(d, 0));
     while !l.is_null() {
@@ -821,8 +824,8 @@ pub fn rp_anim_blend_clump_give_associations(clump: GPtr<u8>, assoc: GPtr<u8>) {
         }
         l = nx;
     }
-    wr::<u32>(d, 0, a32(assoc) + 4);
-    wr::<u32>(assoc, 8, a32(d));
+    wr::<u32>(d, 0, a32(assoc.ptr()) + 4);
+    assoc.link().prev().ptr().cast::<u32>().write(a32(d));
 }
 
 /// Every `#[hook]` of this module.

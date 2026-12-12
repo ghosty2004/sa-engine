@@ -8,12 +8,6 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-/// `CPools::ms_pObjectPool` (0xB7449C): objects +0, flag bytes +4; objects are 0x19C bytes.
-const OBJECT_POOL: usize = 0xB7449C;
-/// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
-const TIME_MS: usize = 0xB7CB84;
-/// `CObject::nNoTempObjects` (0xBB4A70, int16)
-const NO_TEMP_OBJECTS: usize = 0xBB4A70;
 
 use sa_world::bindings::world_add;
 use sa_world::bindings::world_remove;
@@ -21,7 +15,6 @@ use sa_stream::bindings::setup_big_building;
 
 use sa_core::field::at;
 
-use sa_core::field::g as ga;
 
 /// `CTheScripts::CleanUpThisObject(CObject*)` (stub 0x4866C0 → 0x156B890, cdecl): a non-null object
 /// created by a mission (+0x13C 2) or as a mission brain object (6) becomes temporary (3), its
@@ -38,11 +31,11 @@ pub fn clean_up_this_object(obj: GPtr<u8>) {
         return;
     }
     at::<u8>(obj, 0x13C).write(3);
-    at::<u32>(obj, 0x150).write(ga::<u32>(TIME_MS).read().wrapping_add(0x1312D00));
+    at::<u32>(obj, 0x150).write(sa_core::timer::TIME_MS.get().wrapping_add(0x1312D00));
     let fl = at::<u32>(obj, 0x140).read() & 0xFFFF_FF7F;
     at::<u16>(obj, 0x14A).write(0xFFFF);
     at::<u32>(obj, 0x140).write(fl);
-    let n = ga::<u16>(NO_TEMP_OBJECTS);
+    let n = sa_world::world::object::NO_TEMP_OBJECTS.ptr();
     n.write(n.read().wrapping_add(1));
 }
 
@@ -65,7 +58,7 @@ pub(crate) fn object_at(pool: GPtr<u8>, flags: GPtr<u8>, h: i32) -> GPtr<u8> {
 #[hook(addr = 0x470a20, conv = cdecl, name = "CTheScripts::ScriptConnectLodsFunction", expect = "E9 CB CF 0F 01",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn script_connect_lods_function(h_object: i32, h_lod: i32) {
-    let pool = ga::<GPtr<u8>>(OBJECT_POOL).read();
+    let pool = sa_core::pool::OBJECT_POOL.ptr().cast::<GPtr<u8>>().read();
     let flags = at::<GPtr<u8>>(pool, 4).read();
     let obj = object_at(pool, flags, h_object);
     let lod = object_at(pool, flags, h_lod);

@@ -2,6 +2,9 @@
 //! search). Ported from the 1.0 US bytes; gta-reversed as a reading aid only (the bytes win). Unverified
 //! (docs/verify/HOWTO.md).
 
+use sa_core::view::View;
+use sa_world::views::Ped;
+use sa_world::views::PedFlags;
 use sa_core::abi::HookReg;
 use sa_core::field::rd;
 use sa_core::hook;
@@ -80,7 +83,8 @@ pub fn weapon_find_nearest_target_entity_with_screen_coors(sx: f32, sy: f32, ran
     let mut best = (maxd, GPtr::<u8>::NULL);
     let peds = g::<GPtr<u8>>(0xB7_4490).read();
     let ped_ok = |e: GPtr<u8>| {
-        rd::<u32>(e, 0x530) != 0x37 && rd::<u32>(e, 0x46C) & 0x100 == 0 && this_ped_should_be_killed_for_frenzy(e) != 0
+        let e = Ped::from(e);
+        e.ped_state().read() as u32 != 0x37 && !e.ped_flags().read().contains(PedFlags::IN_VEHICLE) && this_ped_should_be_killed_for_frenzy(e.ptr()) != 0
     };
     scan(peds, 0x7C4, &ped_ok, sx, sy, range, p, out_x, out_y, &mut best);
     let vehs = g::<GPtr<u8>>(0xB7_4494).read();

@@ -37,8 +37,6 @@ sa_core::globals! {
     pub static ACTIVE_SCRIPTS @ 0xA8B42C: GPtr<u8> = GPtr::NULL;
 }
 
-/// `TheCamera` (owned by the camera subsystem; addressed directly as sa-stream does).
-const THE_CAMERA: usize = 0xB6F028;
 /// `CStreaming::ms_aInfoForModel[0].m_LoadState` (0x8E4CC0 + 0x10; owned by sa-stream's streaming).
 const MODEL0_LOAD_STATE: usize = 0x8E4CD0;
 /// "player" (.rdata 0x859D54)
@@ -162,7 +160,7 @@ pub fn process_commands_0_to_99(s: Scr, command: u32) -> i8 {
         0x03 => {
             collect(s, 1);
             let v = X87::from_i32(sp0() as i32).fmul_m(f(K_SHAKE_SCALE)).to_f32();
-            cam_shake_no_pos(GPtr::from_addr(THE_CAMERA), v);
+            cam_shake_no_pos(sa_cam::common::THE_CAMERA.ptr().cast(), v);
         }
         // SET_VAR_INT, SET_VAR_FLOAT, SET_LVAR_INT, SET_LVAR_FLOAT
         0x04..=0x07 => {

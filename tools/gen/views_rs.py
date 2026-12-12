@@ -44,7 +44,13 @@ CRATES = {
     'sa-pop': ['CPtrNode', 'FixedVector2D<short,8.000000e+00>', 'FixedVector2D<signedchar,1.000000e+02>', 'CPathNode',
                'CCarPathLink', 'CPathIntersectionInfo', 'CNodesSwitchedOnOrOff', 'CPathFind', 'CCarGenerator',
                'CAccident', 'CAccidentManager', 'CGangInfo', 'CZoneInfo'],
-    'sa-anim': ['CAnimBlock', 'CAnimBlendHierarchy', 'CAnimBlendAssociation', 'CAnimBlendAssocGroup'],
+    'sa-anim': ['CAnimBlock', 'CAnimBlendHierarchy', 'CAnimBlendAssociation', 'CAnimBlendAssocGroup',
+                'CAnimBlendLink', 'CAnimBlendNode', 'CAnimBlendSequence', 'CAnimBlendStaticAssociation',
+                'AnimBlendFrameData', 'CAnimBlendClumpData', 'RpHAnimBlendInterpFrame', 'KeyFrame', 'KeyFrameTrans',
+                'KeyFrameCompressed', 'KeyFrameTransCompressed', 'AnimAssocDefinition', 'sVehAnimGroupGeneralTiming',
+                'sVehAnimGroupInOutTiming', 'CVehicleAnimGroup', 'ListItem_c<BoneNode_c>', 'TList_c<BoneNode_c>',
+                'BoneNode_c', 'BoneNodeManager_c', 'BoneInfo_t', 'ListItem_c<IKChain_c>', 'TList_c<IKChain_c>',
+                'IKChain_c', 'IKChainManager_c', 'CPedIK', 'tCutsceneParticleEffect'],
     'sa-ped': ['CAESound', 'CAEAudioEntity', 'CAEPoliceScannerAudioEntity', 'CCopPed', 'CPlayerPed', 'CPlayerInfo',
                'CPlayerPedData', 'CWanted', 'CCrimeBeingQd'],
     'sa-ai': ['CTask', 'CTaskSimple', 'CTaskComplex', 'CTaskTimer', 'CEvent', 'CEventEditableResponse', 'CEventGroup',
@@ -139,7 +145,7 @@ CRATES = {
               'CTaskSimpleWaitForBus', 'CTaskSimpleWaitUntilAreaCodesMatch',
               'CTaskSimpleWaitUntilLeaderAreaCodesMatch',
               'CAcquaintance', 'CDecisionSimple', 'CEntitySeekPosCalculatorStandard',
-              'CEntitySeekPosCalculatorXYOffset', 'CInformGroupEvent', 'CPedGroupIntelligence', 'CPedIK',
+              'CEntitySeekPosCalculatorXYOffset', 'CInformGroupEvent', 'CPedGroupIntelligence',
               'CPedScanner', 'CPedScriptedTaskRecordData', 'CPedStuckChecker', 'CPedTaskPair',
               'CPlayerRelationshipRecorder', 'CTaskComplexAttractorPartnerWait', 'CTaskComplexDestroyCar',
               'CTaskComplexDragPedFromCar', 'CTaskComplexJump', 'CTaskComplexKillPedOnFootArmed',
@@ -167,8 +173,17 @@ CRATES = {
                  'CAEAmbienceTrackManager::tAmbienceSettings', 'CAEAmbienceTrackManager', 'CAECutsceneTrackManager',
                  'CAudioEngine'],
     'sa-cam': ['CamTweak', 'CQueuedMode', 'CCamPathSplines', 'CHandShaker', 'CCam', 'CIdleCam', 'CCamera'],
+    'sa-weapon': ['CBulletInfo', 'CShotInfo', 'CExplosion', 'CFire', 'CFireManager', 'CProjectileInfo', 'CProjectile',
+                  'CWaterCannon'],
+    'sa-script': ['CRunningScript', 'tMissionCleanupEntity', 'CMissionCleanup', 'tScriptResource',
+                  'CScriptResourceManager', 'CStreamedScripts::CStreamedScriptInfo', 'CStreamedScripts',
+                  'tScriptSearchlight', 'tScriptCheckpoint', 'tScriptSphere', 'tScriptText', 'tScriptRectangle',
+                  'tScriptEffectSystem', 'tScriptSequence', 'CScriptRoadBlock', 'CScriptedBrainTaskEntry',
+                  'tScriptBrainWaitEntity', 'tScriptSwitchCase', 'tMissionTextOffset',
+                  'CMissionTextOffsets'],
 }
-LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-pop', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-audio', 'sa-cam']
+LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-pop', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-audio', 'sa-cam',
+               'sa-weapon', 'sa-script']
 # the crates of LAYER_ORDER a crate depends on, where not every crate before it (sa-ai and sa-ped are siblings)
 DEPS = {'sa-ai': ['sa-core', 'sa-world', 'sa-anim'], 'sa-input': ['sa-core']}
 # C++ enums the code compares with plain integers (a virtual's result, a constructor argument): a module of

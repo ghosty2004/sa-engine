@@ -35,9 +35,6 @@ const K_DEG2RAD: u32 = 0x3C8E_FA35;
 const K_HALF: u32 = 0x3F00_0000;
 const K_INV_640: u32 = 0x3ACC_CCCD;
 const K_INV_448: u32 = 0x3B12_4925;
-/// `RsGlobal.maximumWidth` / `maximumHeight` (int) 0xC17044 / 0xC17048.
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// `CTheScripts::NumberOfIntroRectanglesThisFrame` (u16) 0xA44B5C and `IntroRectangles[0]` (0x3C bytes) 0xA92D68.
 const NUM_SCRIPT_RECTS: usize = 0xA44B5C;
 const INTRO_RECTANGLES: u32 = 0xA92D68;
@@ -1031,12 +1028,12 @@ fn draw_sprite_with_rotation(s: Scr) {
     let w2 = X87::from_f32(spf(3)).fmul_m(f(K_HALF));
     let r = GPtr::<u8>::from_addr(INTRO_RECTANGLES.wrapping_add(n * 0x3C) as usize);
     let h2 = X87::from_f32(spf(4)).fmul_m(f(K_HALF)).to_f32();
-    let sx = X87::from_i32(GPtr::<i32>::from_addr(RS_MAX_WIDTH).read()).fmul_m(f(K_INV_640));
+    let sx = X87::from_i32(sa_core::platform::RS_MAXIMUM_WIDTH.get()).fmul_m(f(K_INV_640));
     let left = x.fsub(w2);
     r.cast::<u32>().write(5);
     r.byte_add(6).cast::<u16>().write(sp(0).wrapping_sub(1) as u16);
     r.byte_add(8).cast::<f32>().write(left.fmul(sx).to_f32());
-    let sy = X87::from_i32(GPtr::<i32>::from_addr(RS_MAX_HEIGHT).read())
+    let sy = X87::from_i32(sa_core::platform::RS_MAXIMUM_HEIGHT.get())
         .fmul_m(f(K_INV_448))
         .to_f32();
     let top = y.fsub_m(h2).fmul_m(sy).to_f32();

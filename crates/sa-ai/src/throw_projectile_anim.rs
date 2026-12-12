@@ -134,7 +134,7 @@ impl TaskSimpleThrowProjectile {
         let mut vec = [rd::<u32>(info, 0x24), rd::<u32>(info, 0x28), rd::<u32>(info, 0x2C)];
         let vp: GPtr<u8> = GPtr::from_raw(vec.as_mut_ptr()).cast();
         let hier = GPtr::<u8>::addr(get_anim_hierarchy_from_skin_clump(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize))) as u32;
-        let idx = hanim_id_get_index(GPtr::from_addr(hier as usize), rd::<u32>(ped.bones().at(6).read(), 0x14)) as u32;
+        let idx = hanim_id_get_index(GPtr::from_addr(hier as usize), rd::<u32>(ped.bones().at(6).read().into(), 0x14)) as u32;
         let mats = GPtr::<u8>::addr(hanim_hierarchy_get_matrix_array(GPtr::from_addr(hier as usize))) as u32;
         rw_v3d_transform_points(vp.cast::<f32>(), vp.cast::<f32>(), 1, GPtr::from_addr(mats.wrapping_add(idx << 6) as usize));
         let mut zero = [0u32; 3];

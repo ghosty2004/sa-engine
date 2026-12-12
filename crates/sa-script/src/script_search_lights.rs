@@ -7,6 +7,11 @@
 //! object, +0x54 the tower object.
 #![allow(clippy::unreadable_literal)]
 
+use sa_core::view::View;
+use sa_core::views::Vector;
+use crate::views::ScriptSearchlightFlags;
+use crate::views::ScriptSearchlight;
+use sa_core::views::Entity;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -28,26 +33,26 @@ use sa_world::world::common::entity_pos;
 
 /// One light's movement toward `target` (read at `t`); returns true when it arrived (the distance not above the
 /// speed: the current point = the target, re-read).
-fn search_light_move(sl: GPtr<u8>, t: GPtr<u8>) -> bool {
+fn search_light_move(sl: ScriptSearchlight, t: Vector) -> bool {
     let d = [
-        x(rd::<f32>(t, 0)).fsub_m(rd::<f32>(sl, 0x14)).to_f32(),
-        x(rd::<f32>(t, 4)).fsub_m(rd::<f32>(sl, 0x18)).to_f32(),
-        x(rd::<f32>(t, 8)).fsub_m(rd::<f32>(sl, 0x1C)).to_f32(),
+        x(t.x().read()).fsub_m(sl.target().x().read()).to_f32(),
+        x(t.y().read()).fsub_m(sl.target().y().read()).to_f32(),
+        x(t.z().read()).fsub_m(sl.target().z().read()).to_f32(),
     ];
     let len = x(d[2]).fmul_m(d[2]).fadd(x(d[1]).fmul_m(d[1])).fadd(x(d[0]).fmul_m(d[0])).fsqrt();
-    if len.fcom(x(rd::<f32>(sl, 0x40))).test_parity(0x41) {
+    if len.fcom(x(sl.path_speed().read())).test_parity(0x41) {
         let mut v = d;
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(GPtr::from_raw(v.as_mut_ptr()).cast()));
-        let speed = x(rd::<f32>(sl, 0x40));
+        let speed = x(sl.path_speed().read());
         let s = [x(v[0]).fmul(speed).to_f32(), x(v[1]).fmul(speed).to_f32(), speed.fmul_m(v[2]).to_f32()];
         for (i, si) in s.iter().enumerate() {
             let o = 0x14 + 4 * i as isize;
-            wr::<f32>(sl, o, x(*si).fadd_m(rd::<f32>(sl, o)).to_f32());
+            wr::<f32>(sl.ptr(), o, x(*si).fadd_m(rd::<f32>(sl.ptr(), o)).to_f32());
         }
         return false;
     }
     for i in 0..3 {
-        wr::<u32>(sl, 0x14 + 4 * i, rd::<u32>(t, 4 * i));
+        wr::<u32>(sl.ptr(), 0x14 + 4 * i, rd::<u32>(t.ptr(), 4 * i));
     }
     true
 }
@@ -55,25 +60,25 @@ fn search_light_move(sl: GPtr<u8>, t: GPtr<u8>) -> bool {
 /// One object's orientation: `SetRotateX(pitch)`, `RotateZ(heading)`, matrix position += `base`, then its RW matrix
 /// (when it has an RW object: `CMatrix::UpdateRwMatrix` or, without a matrix, `CSimpleTransform::UpdateRwMatrix`)
 /// and `UpdateRwFrame`. The matrix (+0x14) is used without a NULL check (original).
-fn search_light_orient(obj: GPtr<u8>, pitch: u32, heading: u32, base: [f32; 3]) {
-    matrix_set_rotate_x(rd::<GPtr<u8>>(obj, 0x14), f32::from_bits(pitch));
-    matrix_rotate_z(rd::<GPtr<u8>>(obj, 0x14), f32::from_bits(heading));
-    let m = rd::<GPtr<u8>>(obj, 0x14);
+fn search_light_orient(obj: Entity, pitch: u32, heading: u32, base: [f32; 3]) {
+    matrix_set_rotate_x(obj.matrix().get().ptr(), f32::from_bits(pitch));
+    matrix_rotate_z(obj.matrix().get().ptr(), f32::from_bits(heading));
+    let m = obj.matrix().get();
     for (i, b) in base.iter().enumerate() {
         let o = 0x30 + 4 * i as isize;
-        wr::<f32>(m, o, x(*b).fadd_m(rd::<f32>(m, o)).to_f32());
+        wr::<f32>(m.ptr(), o, x(*b).fadd_m(rd::<f32>(m.ptr(), o)).to_f32());
     }
-    let rw = rd::<GPtr<u8>>(obj, 0x18);
+    let rw = obj.rw_object().read();
     if !rw.is_null() {
         let rwm = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-        let mat = rd::<GPtr<u8>>(obj, 0x14);
+        let mat = obj.matrix().get().ptr();
         if mat.is_null() {
-            simple_transform_update_rw_matrix(obj.byte_add(4), rwm);
+            simple_transform_update_rw_matrix(obj.placement().ptr(), rwm);
         } else {
             matrix_update_rw_matrix(mat, rwm);
         }
     }
-    entity_update_rw_frame(obj.into());
+    entity_update_rw_frame(obj);
 }
 
 /// `CTheScripts::ProcessAllSearchLights()` (0x4939F0, cdecl). x87 (FSQRT, FPATAN). For each of the 8 lights that is
@@ -92,58 +97,58 @@ fn search_light_orient(obj: GPtr<u8>, pitch: u32, heading: u32, base: [f32; 3]) 
 #[allow(clippy::collapsible_match)]
 pub fn the_scripts_process_all_search_lights() {
     for i in 0..8isize {
-        let sl = GPtr::<u8>::from_addr(SEARCH_LIGHTS).byte_add(i * 0x7C);
-        if rd::<u8>(sl, 0) == 0 {
+        let sl = ScriptSearchlight::from(GPtr::<u8>::from_addr(SEARCH_LIGHTS).byte_add(i * 0x7C));
+        if sl.used().read_raw() == 0 {
             continue;
         }
-        let st = rd::<u8>(sl, 3);
+        let st = sl.flags_3().read().bits();
         if (st as i8) >= 0 {
             continue;
         }
         match st & 0x7F {
             1 => {
-                if search_light_move(sl, sl.byte_add(0x28)) {
-                    wr::<u8>(sl, 3, 0x82);
+                if search_light_move(sl, Vector::from(sl.path_coord1().ptr())) {
+                    sl.flags_3().write(ScriptSearchlightFlags::from_bits_retain(0x82));
                 }
             }
             2 => {
-                if search_light_move(sl, sl.byte_add(0x34)) {
-                    wr::<u8>(sl, 3, 0x81);
+                if search_light_move(sl, Vector::from(sl.path_coord2().ptr())) {
+                    sl.flags_3().write(ScriptSearchlightFlags::from_bits_retain(0x81));
                 }
             }
             3 => {
-                let e = rd::<GPtr<u8>>(sl, 0x48);
-                search_light_move(sl, entity_pos(e));
+                let e = sl.following_entity().ptr().cast::<GPtr<u8>>().read();
+                search_light_move(sl, Vector::from(entity_pos(e)));
             }
             4 => {
-                if search_light_move(sl, sl.byte_add(0x28)) {
-                    wr::<u8>(sl, 3, 0x80);
-                    wr::<u32>(sl, 0x28, 0);
-                    wr::<u32>(sl, 0x2C, 0);
-                    wr::<u32>(sl, 0x30, 0);
-                    wr::<u32>(sl, 0x40, 0);
+                if search_light_move(sl, Vector::from(sl.path_coord1().ptr())) {
+                    sl.flags_3().write(ScriptSearchlightFlags::from_bits_retain(0x80));
+                    sl.path_coord1().x().write(0.0);
+                    sl.path_coord1().y().write(0.0);
+                    sl.path_coord1().z().write(0.0);
+                    sl.path_speed().write(0.0);
                 }
             }
             _ => {}
         }
-        let tower = rd::<GPtr<u8>>(sl, 0x54);
+        let tower = Entity::from(sl.bulb().ptr().cast::<GPtr<u8>>().read());
         if tower.is_null() {
             continue;
         }
-        let tp = entity_pos(tower);
+        let tp = Vector::from(entity_pos(tower.ptr()));
         let mut d = [
-            x(rd::<f32>(sl, 0x14)).fsub_m(rd::<f32>(tp, 0)).to_f32(),
-            x(rd::<f32>(sl, 0x18)).fsub_m(rd::<f32>(tp, 4)).to_f32(),
-            x(rd::<f32>(sl, 0x1C)).fsub_m(rd::<f32>(tp, 8)).to_f32(),
+            x(sl.target().x().read()).fsub_m(tp.x().read()).to_f32(),
+            x(sl.target().y().read()).fsub_m(tp.y().read()).to_f32(),
+            x(sl.target().z().read()).fsub_m(tp.z().read()).to_f32(),
         ];
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(GPtr::from_raw(d.as_mut_ptr()).cast()));
         let heading = x(d[0]).fchs().fpatan(x(d[1])).to_f32();
-        let m = rd::<GPtr<u8>>(tower, 0x14);
-        let base = [rd::<f32>(m, 0x30), rd::<f32>(m, 0x34), rd::<f32>(m, 0x38)];
+        let m = tower.matrix().get();
+        let base = [m.pos().x().read(), m.pos().y().read(), m.pos().z().read()];
         let horiz = x(d[0]).fmul_m(d[0]).fadd(x(d[1]).fmul_m(d[1])).fsqrt();
         let pitch = x(d[2]).fpatan(horiz).to_f32();
         search_light_orient(tower, pitch.to_bits(), heading.to_bits(), base);
-        search_light_orient(rd::<GPtr<u8>>(sl, 0x50), pitch.to_bits(), heading.to_bits(), base);
+        search_light_orient(Entity::from(sl.housing().ptr().cast::<GPtr<u8>>().read()), pitch.to_bits(), heading.to_bits(), base);
     }
 }
 

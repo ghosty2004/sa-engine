@@ -387,7 +387,7 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: Ped, bop: u32, dist: 
         return;
     }
     let a = f32_of(x(rd::<f32>(this, 0x40)).fmul_m(rd::<f32>(this, 0x3C)));
-    let q = rd::<GPtr<u8>>(ped.bones().at(2).read(), 0x10);
+    let q = rd::<GPtr<u8>>(ped.bones().at(2).read().into(), 0x10);
     if rd::<i32>(this, 0x38) >= 1 {
         let ang = if rd::<u32>(this, 0x30) == 0 { a } else { f32_of(x(a).fchs()) };
         rt_quat_rotate(q, GPtr::from_addr(0x86EBD4), ang, 1);

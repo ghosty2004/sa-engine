@@ -4,6 +4,14 @@
 //! `CWeapon` (0x1C): +0 type, +4 state, +8 ammo in clip, +0xC total ammo, +0x10 time for next shot,
 //! +0x14 / +0x15 bytes, +0x18 `FxSystem_c*`.
 
+use sa_core::view::View;
+use sa_world::views::WeaponInfo;
+use sa_world::views::Weapon;
+use sa_world::views::VehicleFlags2;
+use sa_world::views::Vehicle;
+use sa_core::views::Vector;
+use sa_world::views::Ped;
+use sa_anim::views::AnimBlendAssociation;
 use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
@@ -53,13 +61,13 @@ orig! {
     /// `CWeaponInfo::Initialise()` (0x5BF750)
     pub fn weapon_info_initialise() = cdecl 0x5BF750 => crate::weapon_info::initialise;
     /// `CShotInfo::Initialise()` (0x739B60)
-    pub fn shot_info_initialise() = cdecl 0x739B60 => crate::bullet_shot::shot_initialise;
+    pub fn shot_info_initialise() = cdecl 0x739B60 => crate::views::ShotInfo::initialise_port;
     /// `CExplosion::Initialise()` (0x736A40)
-    pub fn explosion_initialise() = cdecl 0x736A40 => crate::explosion::initialise;
+    pub fn explosion_initialise() = cdecl 0x736A40 => crate::views::Explosion::initialise_port;
     /// `CProjectileInfo::Initialise()` (0x737B40)
-    pub fn projectile_info_initialise() = cdecl 0x737B40 => crate::projectile::initialise;
+    pub fn projectile_info_initialise() = cdecl 0x737B40 => crate::views::ProjectileInfo::initialise_port;
     /// `CBulletInfo::Initialise()` (0x735FD0)
-    pub fn bullet_info_initialise() = cdecl 0x735FD0 => crate::bullet_shot::bullet_initialise;
+    pub fn bullet_info_initialise() = cdecl 0x735FD0 => crate::views::BulletInfo::initialise_port;
     /// `CWeaponInfo::Shutdown()` (0x743C50)
     pub fn weapon_info_shutdown() = cdecl 0x743C50 => unported;
     /// `CShotInfo::Shutdown()` (0x739C20)
@@ -67,7 +75,7 @@ orig! {
     /// `CExplosion::Shutdown()` (0x7368F0)
     pub fn explosion_shutdown() = cdecl 0x7368F0 => unported;
     /// `CProjectileInfo::Shutdown()` (0x737BC0)
-    pub fn projectile_info_shutdown() = cdecl 0x737BC0 => crate::projectile::shutdown;
+    pub fn projectile_info_shutdown() = cdecl 0x737BC0 => crate::views::ProjectileInfo::shutdown_port;
     /// `CBulletInfo::Shutdown()` (0x736000)
     pub fn bullet_info_shutdown() = cdecl 0x736000 => unported;
     /// `CShotInfo::Update()` (0x739E60)
@@ -97,20 +105,20 @@ orig! {
 use sa_world::world::hand_object::model_info;
 /// `CWeapon::IsTypeMelee()` (0x73B1C0, thiscall): `GetWeaponInfo(type, 1)->fireType == MELEE`.
 #[hook(addr = 0x73B1C0, conv = thiscall, name = "CWeapon::IsTypeMelee", expect = "8B 01 6A 01 50", this = "CWeapon")]
-pub fn is_type_melee(this: GPtr<u8>) -> u8 {
-    (ru(get_weapon_info(ru(this, 0) as i32, 1), 0) == 0) as u8
+pub fn is_type_melee(this: Weapon) -> u8 {
+    (get_weapon_info(this.weapon_type().read(), 1).weapon_fire().read() as u32 == 0) as u8
 }
 
 /// `CWeapon::IsType2Handed()` (0x73B1E0, thiscall): types 31, 30, 27, 25, 34, 37, 33.
 #[hook(addr = 0x73B1E0, conv = thiscall, name = "CWeapon::IsType2Handed", expect = "8B 01 83 F8 1F", this = "CWeapon")]
-pub fn is_type_2_handed(this: GPtr<u8>) -> u8 {
-    matches!(ru(this, 0), 0x1F | 0x1E | 0x1B | 0x19 | 0x22 | 0x25 | 0x21) as u8
+pub fn is_type_2_handed(this: Weapon) -> u8 {
+    matches!(this.weapon_type().read() as u32, 0x1F | 0x1E | 0x1B | 0x19 | 0x22 | 0x25 | 0x21) as u8
 }
 
 /// `CWeapon::IsTypeProjectile()` (0x73B210, thiscall): types 16, 39, 17, 18, 21.
 #[hook(addr = 0x73B210, conv = thiscall, name = "CWeapon::IsTypeProjectile", expect = "8B 01 83 F8 10", this = "CWeapon")]
-pub fn is_type_projectile(this: GPtr<u8>) -> u8 {
-    matches!(ru(this, 0), 0x10 | 0x27 | 0x11 | 0x12 | 0x15) as u8
+pub fn is_type_projectile(this: Weapon) -> u8 {
+    matches!(this.weapon_type().read() as u32, 0x10 | 0x27 | 0x11 | 0x12 | 0x15) as u8
 }
 
 /// `CWeapon::CanBeUsedFor2Player(eWeaponType)` (0x73B240, cdecl): false for 9, 34, 35, 46 (jump table
@@ -123,40 +131,40 @@ pub fn can_be_used_for_2_player(ty: i32) -> u8 {
 /// `CWeapon::HasWeaponAmmoToBeUsed()` (0x73B2A0, thiscall): types 0..5, 8..14 and 46 always; else
 /// total ammo != 0 (jump table 0x73B2CC).
 #[hook(addr = 0x73B2A0, conv = thiscall, name = "CWeapon::HasWeaponAmmoToBeUsed", expect = "8B 01 83 F8 2E", this = "CWeapon")]
-pub fn has_weapon_ammo_to_be_used(this: GPtr<u8>) -> u8 {
-    match ru(this, 0) {
+pub fn has_weapon_ammo_to_be_used(this: Weapon) -> u8 {
+    match this.weapon_type().read() as u32 {
         0..=5 | 8..=14 | 46 => 1,
-        _ => (ru(this, 0xC) != 0) as u8,
+        _ => (this.total_ammo().read() != 0) as u8,
     }
 }
 
 /// `CWeapon::CanBeUsedFor2Player()` (0x73DEF0, thiscall).
 #[hook(addr = 0x73DEF0, conv = thiscall, name = "CWeapon::CanBeUsedFor2Player-Method", expect = "8B 01 50 E8 48 D3 FF FF", this = "CWeapon")]
-pub fn can_be_used_for_2_player_method(this: GPtr<u8>) -> u8 {
-    can_be_used_for_2_player_call(ru(this, 0) as i32)
+pub fn can_be_used_for_2_player_method(this: Weapon) -> u8 {
+    can_be_used_for_2_player_call(this.weapon_type().read())
 }
 
 /// `CWeapon::TargetWeaponRangeMultiplier(CEntity* victim, CEntity* owner)` (0x73B380, cdecl, ST0):
 /// 3.0 when the victim is (or rides, or is attached to) a vehicle that is not a bike (subclass 9);
 /// for a player owner 2.0 in camera mode 0x31, 3.0 in mode 0x2D; else 1.0.
 #[hook(addr = 0x73B380, conv = cdecl, name = "CWeapon::TargetWeaponRangeMultiplier", expect = "8B 54 24 04 85 D2")]
-pub fn target_weapon_range_multiplier(victim: GPtr<u8>, owner: GPtr<u8>) -> X87 {
+pub fn target_weapon_range_multiplier(victim: Ped, owner: GPtr<u8>) -> X87 {
     let one = X87::from_f32(1.0);
     let three = X87::from_f32(3.0);
     if victim.is_null() || owner.is_null() {
         return one;
     }
-    let t = etype(victim);
-    if t == 2 && ru(victim, 0x590) != 9 {
+    let t = etype(victim.ptr());
+    if t == 2 && victim.veh_dead_in_front_of().ptr().cast::<u32>().read() != 9 {
         return three;
     }
     if t == 3 {
-        let v = rp(victim, 0x58C);
-        if !v.is_null() && ru(v, 0x590) != 9 {
+        let v = victim.vehicle().get();
+        if !v.is_null() && v.kind().ptr().cast::<u32>().read() != 9 {
             return three;
         }
-        let a = rp(victim, 0xFC);
-        if !a.is_null() && etype(a) == 2 && ru(a, 0x590) != 9 {
+        let a = victim.attached_to().get().downcast::<Vehicle>();
+        if !a.is_null() && etype(a.ptr()) == 2 && a.kind().ptr().cast::<u32>().read() != 9 {
             return three;
         }
     }
@@ -175,22 +183,22 @@ pub fn target_weapon_range_multiplier(victim: GPtr<u8>, owner: GPtr<u8>) -> X87 
 /// `CWeapon::CWeapon(eWeaponType, int32 ammo)` (0x73B430, thiscall `ret 8`): total ammo clamped to
 /// 99999 (signed); the clip is `min(total, info->clipSize)` (unsigned compare) when ammo != 0.
 #[hook(addr = 0x73B430, conv = thiscall, name = "CWeapon::Constructor", expect = "8B 44 24 08 53", this = "CWeapon")]
-pub fn constructor(this: GPtr<u8>, ty: i32, ammo: i32) -> GPtr<u8> {
-    wu(this, 0, ty as u32);
-    wu(this, 4, 0);
+pub fn constructor(this: Weapon, ty: i32, ammo: i32) -> GPtr<u8> {
+    this.weapon_type().write(ty);
+    this.state().write(0);
     let a = if ammo > 99_999 { 99_999 } else { ammo };
-    wu(this, 0xC, a as u32);
-    wu(this, 8, 0);
+    this.total_ammo().write(a as u32);
+    this.ammo_in_clip().write(0);
     if a != 0 {
-        let clip = i32::from(rh(get_weapon_info(ty, 1), 0x20) as i16) as u32;
-        let total = ru(this, 0xC);
-        wu(this, 8, if total < clip { total } else { clip });
+        let clip = i32::from(get_weapon_info(ty, 1).ammo_clip().read() as i16) as u32;
+        let total = this.total_ammo().read();
+        this.ammo_in_clip().write(if total < clip { total } else { clip });
     }
-    wu(this, 0x10, 0);
-    wb(this, 0x14, 0);
-    wu(this, 0x18, 0);
-    wb(this, 0x15, 0);
-    this
+    this.time_for_next_shot_ms().write(0);
+    this.is_first_person_weapon_mode_selected().write_raw(0);
+    this.fx_system().write(GPtr::NULL);
+    this.dont_place_in_hand().write_raw(0);
+    this.ptr()
 }
 
 /// The clip refill of `Reload` / `Initialise`: `min(total, clipSize)` with the owner's skill.
@@ -202,71 +210,71 @@ fn refill(this: GPtr<u8>, owner: GPtr<u8>) {
         let s = (ped_get_weapon_skill(owner, ty) as i32) as u8;
         get_weapon_info(ru(this, 0) as i32, s)
     };
-    let clip = i32::from(rh(info, 0x20) as i16) as u32;
+    let clip = i32::from(info.ammo_clip().read() as i16) as u32;
     let total = ru(this, 0xC);
     wu(this, 8, if total < clip { total } else { clip });
 }
 
 /// `CWeapon::Reload(CPed* owner)` (0x73AEB0, thiscall `ret 4`): with ammo left, refill the clip.
 #[hook(addr = 0x73AEB0, conv = thiscall, name = "CWeapon::Reload", expect = "56 8B F1 8B 46 0C", this = "CWeapon")]
-pub fn reload(this: GPtr<u8>, owner: GPtr<u8>) {
-    if ru(this, 0xC) != 0 {
-        refill(this, owner);
+pub fn reload(this: Weapon, owner: GPtr<u8>) {
+    if this.total_ammo().read() != 0 {
+        refill(this.ptr(), owner);
     }
 }
 
 /// `CWeapon::StopWeaponEffect()` (0x73B360, thiscall): kills the fx unless the type is 18 (molotov).
 #[hook(addr = 0x73B360, conv = thiscall, name = "CWeapon::StopWeaponEffect", expect = "56 8B F1 8B 4E 18", this = "CWeapon")]
-pub fn stop_weapon_effect(this: GPtr<u8>) {
-    let fx = rp(this, 0x18);
-    if !fx.is_null() && ru(this, 0) != 0x12 {
+pub fn stop_weapon_effect(this: Weapon) {
+    let fx = this.fx_system().read();
+    if !fx.is_null() && this.weapon_type().read() as u32 != 0x12 {
         fx_kill(fx);
-        wu(this, 0x18, 0);
+        this.fx_system().write(GPtr::NULL);
     }
 }
 
 /// `CWeapon::Initialise(eWeaponType, int32 ammo, CPed* owner)` (0x73B4A0, thiscall `ret 0xC`): as the
 /// constructor with the owner's skill, then `AddRef` on both weapon models; +0x14 untouched.
 #[hook(addr = 0x73B4A0, conv = thiscall, name = "CWeapon::Initialise", expect = "8B 44 24 08 8B 54 24 04", this = "CWeapon")]
-pub fn initialise(this: GPtr<u8>, ty: i32, ammo: i32, owner: GPtr<u8>) {
-    wu(this, 0, ty as u32);
-    wu(this, 4, 0);
+pub fn initialise(this: Weapon, ty: i32, ammo: i32, owner: GPtr<u8>) {
+    this.weapon_type().write(ty);
+    this.state().write(0);
     let a = if ammo > 99_999 { 99_999 } else { ammo };
-    wu(this, 0xC, a as u32);
-    wu(this, 8, 0);
+    this.total_ammo().write(a as u32);
+    this.ammo_in_clip().write(0);
     if a != 0 {
-        refill(this, owner);
+        refill(this.ptr(), owner);
     }
-    wu(this, 0x10, 0);
-    let m1 = ru(get_weapon_info(ru(this, 0) as i32, 1), 0xC) as i32;
-    let m2 = ru(get_weapon_info(ru(this, 0) as i32, 1), 0x10) as i32;
+    this.time_for_next_shot_ms().write(0);
+    let m1 = get_weapon_info(this.weapon_type().read(), 1).model_id1().read();
+    let m2 = get_weapon_info(this.weapon_type().read(), 1).model_id2().read();
     if m1 != -1 {
         model_add_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(model_info(m1)));
     }
     if m2 != -1 {
         model_add_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(model_info(m2)));
     }
-    wu(this, 0x18, 0);
-    wb(this, 0x15, 0);
+    this.fx_system().write(GPtr::NULL);
+    this.dont_place_in_hand().write_raw(0);
 }
 
 /// `CWeapon::Shutdown()` (0x73A380, thiscall): `RemoveRef` on both models, then type, state, ammo,
 /// clip and shot time 0.
 #[hook(addr = 0x73A380, conv = thiscall, name = "CWeapon::Shutdown", expect = "56 8B F1 8B 06", this = "CWeapon")]
-pub fn shutdown(this: GPtr<u8>) {
-    let m1 = ru(get_weapon_info(ru(this, 0) as i32, 1), 0xC) as i32;
+pub fn shutdown(this: Weapon) {
+    let m1 = get_weapon_info(this.weapon_type().read(), 1).model_id1().read();
     if m1 != -1 {
         model_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(model_info(m1)));
     }
-    let m2 = ru(get_weapon_info(ru(this, 0) as i32, 1), 0x10) as i32;
+    let m2 = get_weapon_info(this.weapon_type().read(), 1).model_id2().read();
     if m2 != -1 {
         model_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(model_info(m2)));
     }
-    wu(this, 0, 0);
-    wu(this, 4, 0);
-    wu(this, 0xC, 0);
-    wu(this, 8, 0);
-    wu(this, 0x10, 0);
+    this.weapon_type().write(0);
+    this.state().write(0);
+    this.total_ammo().write(0);
+    this.ammo_in_clip().write(0);
+    this.time_for_next_shot_ms().write(0);
 }
 
 /// `CWeapon::InitialiseWeapons()` (0x73A300): the five `Initialise`s, then both photo flags 0.
@@ -309,10 +317,10 @@ pub fn update_weapons() {
 /// true)` (argument 11 is ignored; see-through 0 and shoot-through 1 are constants).
 #[hook(addr = 0x73B300, conv = cdecl, name = "CWeapon::ProcessLineOfSight", expect = "56 8B 74 24 0C")]
 #[allow(clippy::too_many_arguments)]
-pub fn process_line_of_sight(a: GPtr<u8>, b: GPtr<u8>, cp: GPtr<u8>, e: GPtr<u8>, _ty: i32, _shooter: GPtr<u8>, bd: u8, vh: u8, pd: u8, ob: u8, du: u8, _a11: u8, cam: u8) -> u8 {
-    birds_handle_gun_shot(a, b);
-    shadows_gun_shot_sets_oil_on_fire(a, b);
-    world_process_line_of_sight(a, b, cp, e, bd, vh, pd, ob, du, 0, cam, 1)
+pub fn process_line_of_sight(a: Vehicle, b: GPtr<u8>, cp: Vector, e: GPtr<u8>, _ty: i32, _shooter: GPtr<u8>, bd: u8, vh: u8, pd: u8, ob: u8, du: u8, _a11: u8, cam: u8) -> u8 {
+    birds_handle_gun_shot(a.ptr(), b);
+    shadows_gun_shot_sets_oil_on_fire(a.ptr(), b);
+    world_process_line_of_sight(a.ptr(), b, cp.ptr(), e, bd, vh, pd, ob, du, 0, cam, 1)
 }
 
 /// `CWeapon::EvaluateTargetForHeatSeekingMissile(CEntity* target, const CVector& origin, const
@@ -322,14 +330,14 @@ pub fn process_line_of_sight(a: GPtr<u8>, b: GPtr<u8>, cp: GPtr<u8>, e: GPtr<u8>
 /// `planesPriority` and again (returning) for the preferred target. The original stores `d` and `l`
 /// into its own argument slots 0 and 1 (not reproduced; the callers discard them).
 #[hook(addr = 0x73E560, conv = cdecl, name = "CWeapon::EvaluateTargetForHeatSeekingMissile", expect = "83 EC 18 56 8B 74 24 20")]
-pub fn evaluate_target_for_heat_seeking_missile(target: GPtr<u8>, origin: GPtr<f32>, dir: GPtr<f32>, tol: f32, planes: u8, last: GPtr<u8>) -> X87 {
-    let tp = pos_ptr(target);
+pub fn evaluate_target_for_heat_seeking_missile(target: Vehicle, origin: GPtr<f32>, dir: GPtr<f32>, tol: f32, planes: u8, last: GPtr<u8>) -> X87 {
+    let tp = Vector::from(pos_ptr(target.ptr()));
     let mut f = Fpu::new();
-    f.fld(rf(tp, 0));
+    f.fld(tp.x().read());
     f.fsub_m(origin.read());
-    f.fld(rf(tp, 4));
+    f.fld(tp.y().read());
     f.fsub_m(origin.wrapping_index(1).read());
-    f.fld(rf(tp, 8));
+    f.fld(tp.z().read());
     f.fsub_m(origin.wrapping_index(2).read());
     f.fld_st(0);
     f.fmul_st(1);
@@ -353,7 +361,7 @@ pub fn evaluate_target_for_heat_seeking_missile(target: GPtr<u8>, origin: GPtr<f
         ey.fadd_m(origin.wrapping_index(1).read()).to_f32(),
         x(ez).fadd_m(origin.wrapping_index(2).read()).to_f32(),
     ];
-    let mut tpos = rv_bits(pos_ptr(target), 0);
+    let mut tpos = rv_bits(pos_ptr(target.ptr()), 0);
     let l = dist_to_line(origin.cast(), lp(&mut end).cast(), lp(&mut tpos).cast()).to_f32();
     let mut f = Fpu::new();
     f.fld(d);
@@ -369,10 +377,10 @@ pub fn evaluate_target_for_heat_seeking_missile(target: GPtr<u8>, origin: GPtr<f
         return X87::from_f32(-1.0);
     }
     let mut r = f.st(0);
-    if planes != 0 && etype(target) == 2 && matches!(ru(target, 0x594), 3 | 4) {
+    if planes != 0 && etype(target.ptr()) == 2 && matches!(target.sub_kind().ptr().cast::<u32>().read(), 3 | 4) {
         r = r.fmul_m(0.25);
     }
-    if !last.is_null() && last == target {
+    if !last.is_null() && target == last {
         r = r.fmul_m(0.25);
     }
     r
@@ -380,7 +388,7 @@ pub fn evaluate_target_for_heat_seeking_missile(target: GPtr<u8>, origin: GPtr<f
 
 /// Phases B/C path of the `orig!` call (ST0 as f64).
 pub fn evaluate_target_st0(t: GPtr<u8>, origin: GPtr<u8>, dir: GPtr<u8>, mult: f32, planes: u8, last: GPtr<u8>) -> f64 {
-    evaluate_target_for_heat_seeking_missile(t, origin.cast(), dir.cast(), mult, planes, last).to_f64()
+    evaluate_target_for_heat_seeking_missile(Vehicle::from(t), origin.cast(), dir.cast(), mult, planes, last).to_f64()
 }
 
 /// `CWeapon::PickTargetForHeatSeekingMissile(CVector origin, CVector dir, float tolerance, CEntity*
@@ -408,17 +416,17 @@ pub fn pick_target_for_heat_seeking_missile(ox: f32, oy: f32, oz: f32, dx: f32, 
         if (slot as i8) < 0 {
             continue;
         }
-        let v = rp(pool, 0).byte_add((i as usize * 0xA18) as isize);
-        if v.is_null() || v == ignore || rb(v, 0x42D) & 0x40 == 0 {
+        let v = Vehicle::from(rp(pool, 0).byte_add((i as usize * 0xA18) as isize));
+        if v.is_null() || v == ignore || !v.vehicle_flags2().byte_intersects(VehicleFlags2::VEHICLE_CAN_BE_TARGETTED_BY_HS) {
             continue;
         }
         let mut f = Fpu::new();
-        f.fld(rf(v, 0x4C0));
+        f.fld(v.health().read());
         f.fcomp_m(0.0);
         if f.jne(0x41) {
             continue;
         }
-        let r = st0(evaluate_target_call(v, lp(&mut origin).cast(), lp(&mut dir).cast(), tol, planes, last));
+        let r = st0(evaluate_target_call(v.ptr(), lp(&mut origin).cast(), lp(&mut dir).cast(), tol, planes, last));
         let mut f = Fpu::new();
         f.push(r);
         f.fcom_m(0.0);
@@ -430,7 +438,7 @@ pub fn pick_target_for_heat_seeking_missile(ox: f32, oy: f32, oz: f32, dx: f32, 
             continue;
         }
         best = f.fstp();
-        target = v;
+        target = v.into();
     }
     target
 }
@@ -442,19 +450,19 @@ pub fn pick_target_for_heat_seeking_missile(ox: f32, oy: f32, oz: f32, dx: f32, 
 /// gunshell, CONFIRMED in the spec), a gunshell particle with (0.5, 0.5, 0.5, 1, size, 1, 1) (red
 /// (0.6, 0.1, 0.1) for shotgun / spas12).
 #[hook(addr = 0x73A3E0, conv = thiscall, name = "CWeapon::AddGunshell", expect = "83 EC 28 56 8B 74 24 30", this = "CWeapon")]
-pub fn add_gunshell(this: GPtr<u8>, creator: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<f32>, size: f32) {
+pub fn add_gunshell(this: Weapon, creator: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<f32>, size: f32) {
     if creator.is_null() || entity_get_is_on_screen(creator.into()) == 0 {
         return;
     }
-    let cp = pos_ptr(creator);
+    let cp = Vector::from(pos_ptr(creator));
     let cam = cam_pos();
     let mut f = Fpu::new();
     f.fld(cam.read());
-    f.fsub_m(rf(cp, 0));
+    f.fsub_m(cp.x().read());
     f.fld(cam.wrapping_index(1).read());
-    f.fsub_m(rf(cp, 4));
+    f.fsub_m(cp.y().read());
     f.fld(cam.wrapping_index(2).read());
-    f.fsub_m(rf(cp, 8));
+    f.fsub_m(cp.z().read());
     f.fld_st(0);
     f.fmul_st(1);
     f.fld_st(3);
@@ -479,7 +487,7 @@ pub fn add_gunshell(this: GPtr<u8>, creator: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<
     random_int(-20, 20);
     let mut mult = [0u32; 7];
     fx_prt_mult(lp(&mut mult).cast(), 0.5, 0.5, 0.5, 1.0, size, 1.0, 1.0);
-    if matches!(ru(this, 0), 0x19 | 0x1B) {
+    if matches!(this.weapon_type().read() as u32, 0x19 | 0x1B) {
         mult[0] = 0x3F19_999A;
         mult[1] = 0x3DCC_CCCD;
         mult[2] = 0x3DCC_CCCD;
@@ -497,16 +505,16 @@ pub fn add_gunshell(this: GPtr<u8>, creator: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<
 /// the name; the port passes the `.rdata` string it copies from (same characters).
 #[hook(addr = 0x73E690, conv = thiscall, name = "CWeapon::DoWeaponEffect", expect = "83 EC 2C 56 8B F1", this = "CWeapon")]
 #[allow(clippy::too_many_arguments)]
-pub fn do_weapon_effect(this: GPtr<u8>, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, tz: f32) {
-    let name = match ru(this, 0) {
+pub fn do_weapon_effect(this: Weapon, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, tz: f32) {
+    let name = match this.weapon_type().read() as u32 {
         0x25 => 0x872C50,
         0x29 => 0x872C44,
         0x2A => 0x872C34,
         t => {
-            let fx = rp(this, 0x18);
+            let fx = this.fx_system().read();
             if !fx.is_null() && t != 0x12 {
                 fx_kill(fx);
-                wu(this, 0x18, 0);
+                this.fx_system().write(GPtr::NULL);
             }
             return;
         }
@@ -515,19 +523,19 @@ pub fn do_weapon_effect(this: GPtr<u8>, ox: f32, oy: f32, oz: f32, tx: f32, ty: 
     let mut target = [tx, ty, tz];
     let m = rw_matrix_create();
     fx_create_mat_from_vec(g(0xA9AE00), m, lp(&mut origin).cast(), lp(&mut target).cast());
-    if rp(this, 0x18).is_null() {
+    if this.fx_system().read().is_null() {
         let mut zero = [0u32; 3];
         let fx = create_fx_system(g(0xA9AE80), g(name), lp(&mut zero).cast(), m, 0);
-        wp(this, 0x18, fx);
+        this.fx_system().write(fx);
         if !fx.is_null() {
             fx_copy_parent_matrix(fx);
-            fx_play(rp(this, 0x18));
-            fx_set_must_create_prts(rp(this, 0x18), 1);
-            fx_set_const_time(rp(this, 0x18), 1, 1.0);
+            fx_play(this.fx_system().read());
+            fx_set_must_create_prts(this.fx_system().read(), 1);
+            fx_set_const_time(this.fx_system().read(), 1, 1.0);
         }
     } else {
-        fx_set_matrix(rp(this, 0x18), m);
-        fx_set_const_time(rp(this, 0x18), 1, 1.0);
+        fx_set_matrix(this.fx_system().read(), m);
+        fx_set_const_time(this.fx_system().read(), 1, 1.0);
     }
     rw_matrix_destroy(m);
 }
@@ -539,26 +547,26 @@ pub fn do_weapon_effect(this: GPtr<u8>, ox: f32, oy: f32, oz: f32, tx: f32, ty: 
 /// and the next shot time (reload: state 2 and the reload time; else +1000 ms). True unless the
 /// state/clip check fails.
 #[hook(addr = 0x73FA20, conv = thiscall, name = "CWeapon::FireFromCar", expect = "56 8B F1 8B 46 04", this = "CWeapon")]
-pub fn fire_from_car(this: GPtr<u8>, veh: GPtr<u8>, left: u8, right: u8) -> u8 {
-    let st = ru(this, 4);
-    if (st != 0 && st != 1) || ru(this, 8) as i32 <= 0 {
+pub fn fire_from_car(this: Weapon, veh: Vehicle, left: u8, right: u8) -> u8 {
+    let st = this.state().read() as u32;
+    if (st != 0 && st != 1) || this.ammo_in_clip().read() as i32 <= 0 {
         return 0;
     }
-    if fire_instant_hit_from_car(this, veh, left, right) == 0 {
+    if fire_instant_hit_from_car(this.ptr(), veh.ptr(), left, right) == 0 {
         return 1;
     }
-    let driver = rp(veh, 0x460);
+    let driver = veh.driver().get().ptr();
     if !driver.is_null() {
         ped_weapon_audio_add_event(driver.byte_add(0x394), 0x91);
     }
     if g::<u8>(0x969178).read() == 0 {
-        let clip = ru(this, 8) as i32;
+        let clip = this.ammo_in_clip().read() as i32;
         if clip > 0 {
-            wu(this, 8, (clip - 1) as u32);
+            this.ammo_in_clip().write((clip - 1) as u32);
         }
-        let total = ru(this, 0xC) as i32;
+        let total = this.total_ammo().read() as i32;
         if total < 25_000 && total > 0 {
-            let dec = if rb(veh, 0x36) & 0xF8 != 0 {
+            let dec = if veh.info().ptr().cast::<u8>().read() & 0xF8 != 0 {
                 true
             } else {
                 let mut f = Fpu::new();
@@ -567,31 +575,31 @@ pub fn fire_from_car(this: GPtr<u8>, veh: GPtr<u8>, left: u8, right: u8) -> u8 {
                 !f.jp(5)
             };
             if dec {
-                wu(this, 0xC, ru(this, 0xC).wrapping_sub(1));
+                this.total_ammo().write(this.total_ammo().read().wrapping_sub(1));
             }
         }
     }
-    wu(this, 4, 1);
-    if ru(this, 8) != 0 {
-        wu(this, 0x10, time_ms().wrapping_add(1000));
+    this.state().write(1);
+    if this.ammo_in_clip().read() != 0 {
+        this.time_for_next_shot_ms().write(time_ms().wrapping_add(1000));
         return 1;
     }
-    if ru(this, 0xC) == 0 {
+    if this.total_ammo().read() == 0 {
         return 1;
     }
-    wu(this, 4, 2);
+    this.state().write(2);
     let now = time_ms();
-    let info = get_weapon_info(ru(this, 0) as i32, 1);
-    wu(this, 0x10, get_weapon_reload_time_call(info).wrapping_add(now));
+    let info = get_weapon_info(this.weapon_type().read(), 1);
+    this.time_for_next_shot_ms().write(get_weapon_reload_time_call(info.ptr()).wrapping_add(now));
     1
 }
 
 /// Phases B/C paths of the reload loop time helpers (the `orig!` calls pass the full pushed dword).
-pub fn reload_loop_time_a_port(info: GPtr<u8>, flag: u32) -> u32 {
+pub fn reload_loop_time_a_port(info: WeaponInfo, flag: u32) -> u32 {
     crate::weapon_info::reload_loop_time_a(info, flag as u8)
 }
 /// See [`reload_loop_time_a_port`].
-pub fn reload_loop_time_b_port(info: GPtr<u8>, flag: u32) -> u32 {
+pub fn reload_loop_time_b_port(info: WeaponInfo, flag: u32) -> u32 {
     crate::weapon_info::reload_loop_time_b(info, flag as u8)
 }
 
@@ -601,36 +609,36 @@ fn prev_time_ms() -> u32 {
 }
 
 /// The ped flag the reload sound helpers get: bit 26 of `CPed` +0x46C (`and 0xFFFFFF01` keeps it).
-fn ped_flag26(ped: GPtr<u8>) -> u32 {
-    (ru(ped, 0x46C) >> 26) & 0xFFFF_FF01
+fn ped_flag26(ped: Ped) -> u32 {
+    (ped.ped_flags().read().bits() >> 26) & 0xFFFF_FF01
 }
 
 /// Plays the reload sound `ev` when `base + loop` was crossed in this frame (`loop` = AX != 0).
-fn reload_sound_by_time(ped: GPtr<u8>, base: u32, lp: u32, ev: i32) {
+fn reload_sound_by_time(ped: Ped, base: u32, lp: u32, ev: i32) {
     let w = lp & 0xFFFF;
     if w == 0 {
         return;
     }
     let t = base.wrapping_add(w);
     if prev_time_ms() < t && time_ms() >= t {
-        ped_weapon_audio_add_event(ped.byte_add(0x394), ev);
+        ped_weapon_audio_add_event(ped.weapon_audio().ptr(), ev);
     }
 }
 
 /// Plays the reload sound `ev` when the anim's current time passed `loop * 0.001` in this step.
-fn reload_sound_by_anim(ped: GPtr<u8>, assoc: GPtr<u8>, lp: u32, ev: i32) {
+fn reload_sound_by_anim(ped: Ped, assoc: AnimBlendAssociation, lp: u32, ev: i32) {
     let mut f = Fpu::new();
     f.fild((lp & 0xFFFF) as i32);
     f.fmul_m(f32::from_bits(0x3A83_126F));
-    f.fcom_m(rf(assoc, 0x20));
+    f.fcom_m(assoc.current_time().read());
     if f.jp(0x41) {
         return;
     }
-    f.fld(rf(assoc, 0x28));
-    f.fsubr_m(rf(assoc, 0x20));
+    f.fld(assoc.time_step().read());
+    f.fsubr_m(assoc.current_time().read());
     f.fcomp_st(1);
     if !f.jp(5) {
-        ped_weapon_audio_add_event(ped.byte_add(0x394), ev);
+        ped_weapon_audio_add_event(ped.weapon_audio().ptr(), ev);
     }
 }
 
@@ -642,77 +650,77 @@ fn reload_sound_by_anim(ped: GPtr<u8>, assoc: GPtr<u8>, lp: u32, ev: i32) {
 /// otherwise the sounds follow the reload time; when the shot time is over `Reload(owner)` and state 0.
 /// State 4 → 0. The fx is killed (not for the molotov) except on the firing path.
 #[hook(addr = 0x73DB40, conv = thiscall, name = "CWeapon::Update", expect = "53 55 56 57 8B 7C 24 14", this = "CWeapon")]
-pub fn update(this: GPtr<u8>, ped: GPtr<u8>) {
-    let ty = ru(this, 0) as i32;
+pub fn update(this: Weapon, ped: Ped) {
+    let ty = this.weapon_type().read();
     let info = if ped.is_null() {
         get_weapon_info(ty, 1)
     } else {
-        let sk = (ped_get_weapon_skill(ped, ty) as i32) as u8;
-        get_weapon_info(ru(this, 0) as i32, sk)
+        let sk = (ped_get_weapon_skill(ped.ptr(), ty) as i32) as u8;
+        get_weapon_info(this.weapon_type().read(), sk)
     };
-    match ru(this, 4) {
+    match this.state().read() as u32 {
         1 => {
-            if !ped.is_null() && matches!(ru(this, 0), 0x1B | 0x19) {
-                let a = reload_loop_time_a_call(info, ped_flag26(ped));
-                reload_sound_by_time(ped, ru(this, 0x10), a, 0x92);
-                let b = reload_loop_time_b_call(info, ped_flag26(ped));
-                reload_sound_by_time(ped, ru(this, 0x10), b, 0x93);
+            if !ped.is_null() && matches!(this.weapon_type().read() as u32, 0x1B | 0x19) {
+                let a = reload_loop_time_a_call(info.ptr(), ped_flag26(ped));
+                reload_sound_by_time(ped, this.time_for_next_shot_ms().read(), a, 0x92);
+                let b = reload_loop_time_b_call(info.ptr(), ped_flag26(ped));
+                reload_sound_by_time(ped, this.time_for_next_shot_ms().read(), b, 0x93);
             }
-            if time_ms() <= ru(this, 0x10) {
+            if time_ms() <= this.time_for_next_shot_ms().read() {
                 return;
             }
-            if ru(info, 0) != 0 && ru(this, 0xC) == 0 {
-                wu(this, 4, 3);
+            if info.weapon_fire().read() as u32 != 0 && this.total_ammo().read() == 0 {
+                this.state().write(3);
             } else {
-                wu(this, 4, 0);
+                this.state().write(0);
             }
             return;
         }
         2 => {
-            if !ped.is_null() && (ru(this, 0) as i32) < 0x2F {
-                update_reload(this, ped, info);
+            if !ped.is_null() && (this.weapon_type().read()) < 0x2F {
+                update_reload(this.ptr(), ped, info);
             }
-            if time_ms() > ru(this, 0x10) {
-                reload_call(this, ped);
-                wu(this, 4, 0);
+            if time_ms() > this.time_for_next_shot_ms().read() {
+                reload_call(this, ped.ptr());
+                this.state().write(0);
             }
         }
-        4 => wu(this, 4, 0),
+        4 => this.state().write(0),
         _ => {}
     }
-    let fx = rp(this, 0x18);
-    if !fx.is_null() && ru(this, 0) != 0x12 {
+    let fx = this.fx_system().read();
+    if !fx.is_null() && this.weapon_type().read() as u32 != 0x12 {
         fx_kill(fx);
-        wu(this, 0x18, 0);
+        this.fx_system().write(GPtr::NULL);
     }
 }
 
 /// The reloading branch of [`update`] (0x73DC75..0x73DE9C).
-fn update_reload(this: GPtr<u8>, ped: GPtr<u8>, info: GPtr<u8>) {
-    let anim_reload = (ru(info, 0x18) >> 12) & 1 != 0;
+fn update_reload(this: GPtr<u8>, ped: Ped, info: WeaponInfo) {
+    let anim_reload = (info.flags().read().bits() >> 12) & 1 != 0;
     let player_override = anim_reload && {
         let focus = usize::from(g::<u8>(0xB7CD74).read());
-        g::<u8>(0xB7CEE5 + focus * 0x190).read() != 0 && ped_is_player(ped) != 0
+        g::<u8>(0xB7CEE5 + focus * 0x190).read() != 0 && ped_is_player(ped.ptr()) != 0
     };
     if anim_reload && !player_override {
-        let id = if (ru(info, 0x18) >> 12) & 1 != 0 { 0xE2 } else { 0 };
-        let mut assoc = clump_get_association(rp(ped, 0x18), id);
+        let id = if (info.flags().read().bits() >> 12) & 1 != 0 { 0xE2 } else { 0 };
+        let mut assoc = AnimBlendAssociation::from(clump_get_association(ped.rw_object().read(), id));
         if assoc.is_null() {
             let crouch = get_crouch_reload_animation_id_call(info);
-            assoc = clump_get_association(rp(ped, 0x18), crouch);
+            assoc = AnimBlendAssociation::from(clump_get_association(ped.rw_object().read(), crouch));
         }
-        let has_gun_task = !intel_get_task_use_gun(rp(ped, 0x47C)).is_null();
+        let has_gun_task = !intel_get_task_use_gun(ped.intelligence().read()).is_null();
         if !assoc.is_null() {
-            let a = reload_loop_time_a_call(info, ped_flag26(ped));
+            let a = reload_loop_time_a_call(info.ptr(), ped_flag26(ped));
             reload_sound_by_anim(ped, assoc, a, 0x92);
-            let b = reload_loop_time_b_call(info, ped_flag26(ped));
+            let b = reload_loop_time_b_call(info.ptr(), ped_flag26(ped));
             reload_sound_by_anim(ped, assoc, b, 0x93);
             let now = time_ms();
             if now > ru(this, 0x10) {
-                let hier = rp(assoc, 0x14);
+                let hier = assoc.hierarchy().get();
                 let mut f = Fpu::new();
-                f.fld(rf(hier, 0x10));
-                f.fdivr_m(rf(assoc, 0x20));
+                f.fld(hier.total_time().read());
+                f.fdivr_m(assoc.current_time().read());
                 f.fcomp_m(f32::from_bits(0x3F66_6666));
                 if !f.jp(5) {
                     wu(this, 0x10, now);
@@ -728,11 +736,11 @@ fn update_reload(this: GPtr<u8>, ped: GPtr<u8>, info: GPtr<u8>) {
             return;
         }
     }
-    let rt = crate::weapon::get_weapon_reload_time_call(info);
+    let rt = crate::weapon::get_weapon_reload_time_call(info.ptr());
     let base = ru(this, 0x10).wrapping_sub(rt);
-    let a = reload_loop_time_a_call(info, ped_flag26(ped));
+    let a = reload_loop_time_a_call(info.ptr(), ped_flag26(ped));
     reload_sound_by_time(ped, base, a, 0x92);
-    let b = reload_loop_time_b_call(info, ped_flag26(ped));
+    let b = reload_loop_time_b_call(info.ptr(), ped_flag26(ped));
     reload_sound_by_time(ped, base, b, 0x93);
 }
 

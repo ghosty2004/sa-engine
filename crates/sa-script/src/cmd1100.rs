@@ -30,10 +30,6 @@ const K_MINUS_100: u32 = 0xC2C8_0000;
 const K_HALF: u32 = 0x3F00_0000;
 /// `.rdata` 0x859F80: 250.0f
 const K_250: u32 = 0x437A_0000;
-/// `CCamera::m_bUseMouse3rdPerson` (byte) 0xB6EC2E.
-const USE_MOUSE_3RD_PERSON: usize = 0xB6EC2E;
-/// `TheText` (`CText`) 0xC1B340.
-const THE_TEXT: usize = 0xC1B340;
 /// `CTheScripts::NumberOfIntroTextLinesThisFrame` (uint16) 0xA44B68.
 const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
 /// `CTheScripts::IntroTextLines[0]` fields as the cases address them (0x44 bytes per line): X/Y position
@@ -107,7 +103,7 @@ fn display_text_with_numbers(s: Scr, n: u32) {
     let mut buf = [0u8; 16];
     let l = GPtr::from_raw(buf.as_mut_ptr());
     read_text_label(s, l, 8);
-    text_get(GPtr::from_addr(THE_TEXT), l);
+    text_get(sa_world::world::common::THE_TEXT.ptr().cast(), l);
     let cnt = GPtr::<u16>::from_addr(NUM_INTRO_TEXT_LINES);
     let line = |off: usize| GPtr::<u32>::from_addr(off.wrapping_add(usize::from(cnt.read()) * 0x44));
     line(INTRO_LINE_X).write(sp(0));
@@ -351,7 +347,7 @@ pub fn process_commands_1100_to_1199(s: Scr, command: u32) -> i8 {
             let ped = pi.cast::<GPtr<u8>>().read();
             let t = ped.byte_add(0x71C).cast::<GPtr<u8>>().read();
             let mut b = !t.is_null() && t.byte_add(0x36).read() & 7 == 3 && t == target;
-            if GPtr::<u8>::from_addr(USE_MOUSE_3RD_PERSON).read() != 0 && pad_get_target(get_pad_from_player(ped)) != 0 {
+            if sa_input::pad::USE_MOUSE_3RD_PERSON.get() != 0 && pad_get_target(get_pad_from_player(ped)) != 0 {
                 let m = pi.cast::<GPtr<u8>>().read().byte_add(0x79C).cast::<GPtr<u8>>().read();
                 if !m.is_null() && m == target {
                     b = true;

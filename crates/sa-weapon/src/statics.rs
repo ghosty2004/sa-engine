@@ -25,9 +25,9 @@ orig! {
     /// the `CAEExplosionAudioEntity` destructor body (0x506B90, thiscall)
     pub fn explosion_audio_dtor(this: GPtr<u8>) = thiscall 0x506B90 => crate::statics::explosion_audio_dtor_native;
     /// `CFireManager::Constructor()` (0x539DA0)
-    pub fn fire_manager_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x539DA0 => crate::fire::manager_constructor;
+    pub fn fire_manager_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x539DA0 => crate::views::FireManager::constructor_port;
     /// `CFireManager::Destructor()` (0x538BB0)
-    pub fn fire_manager_dtor(this: GPtr<u8>) = thiscall 0x538BB0 => crate::fire::manager_destructor;
+    pub fn fire_manager_dtor(this: GPtr<u8>) = thiscall 0x538BB0 => crate::views::FireManager::destructor_port;
 }
 
 const K_005: f32 = f32::from_bits(0x3BA3_D70A);
@@ -111,14 +111,14 @@ pub fn dtor_explosion_audio() {
 /// `__init_gFireManager` (0x84DE70).
 #[hook(addr = 0x84DE70, conv = cdecl, name = "__init_gFireManager", expect = "B9 80 1F B7 00")]
 pub fn init_fire_manager() {
-    fire_manager_ctor(g(crate::fire::FIRE_MANAGER));
+    fire_manager_ctor(crate::fire::fire_manager().into());
     atexit(0x856420);
 }
 
 /// `__dtor_gFireManager` (0x856420): tail jump to `CFireManager::Destructor`.
 #[hook(addr = 0x856420, conv = cdecl, name = "__dtor_gFireManager", expect = "B9 80 1F B7 00")]
 pub fn dtor_fire_manager() {
-    fire_manager_dtor(g(crate::fire::FIRE_MANAGER));
+    fire_manager_dtor(crate::fire::fire_manager().into());
 }
 
 /// `__init_CWeapon__ms_PelletTestCol` (0x855C40).

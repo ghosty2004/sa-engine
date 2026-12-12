@@ -2,8 +2,14 @@
 //! the tank cannon and the fixed vehicle guns. Ported from the 1.0 US bytes with docs/re/specs/WEAPON/CWeapon.md as
 //! reading aid (gta-reversed has no body). Unverified (docs/verify/HOWTO.md).
 
+use sa_core::views::Physical;
+use sa_core::views::Matrix;
+use sa_stream::views::BaseModelInfo;
+use sa_core::view::View;
+use sa_core::views::Vector;
+use sa_core::views::PhysicalFlags;
 use sa_core::abi::HookReg;
-use sa_core::field::{gf, rd, wr};
+use sa_core::field::{gf, rd};
 use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_math::fpu::{f32_of, ge_or_nan, gt, lt, x};
@@ -32,9 +38,9 @@ const K_LIFT: usize = 0x85_8C24;
 #[hook(addr = 0x73D1E0, conv = cdecl, name = "CWeapon::DoTankDoomAiming", expect = "90 E9 9B CF CC FF",
        route = "L2", hazards = "none",
        note = "may allocate the vehicle's / candidates' matrices (inlined GetMatrix)")]
-pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
-    let (sx, sy, sz) = (rd::<f32>(start, 0), rd::<f32>(start, 4), rd::<f32>(start, 8));
-    let (ex, ey, ez) = (rd::<f32>(end, 0), rd::<f32>(end, 4), rd::<f32>(end, 8));
+pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: Vector, end: Vector) {
+    let (sx, sy, sz) = (start.x().read(), start.y().read(), start.z().read());
+    let (ex, ey, ez) = (end.x().read(), end.y().read(), end.z().read());
     let dx = f32_of(x(ex).fsub_m(sx));
     let dy_x = x(ey).fsub_m(sy);
     let dy = f32_of(dy_x);
@@ -45,7 +51,7 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: GPtr<u8>, 
     let mut count: i16 = 0;
     let mut list = [0u32; 15];
     find_objects_in_range(
-        start,
+        start.ptr(),
         r,
         1,
         GPtr::from_raw(&mut count as *mut i16).cast(),
@@ -58,7 +64,7 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: GPtr<u8>, 
         0,
     );
     let len = x(dz).fmul_m(dz).fadd(x(dy).fmul_m(dy)).fadd(x(dx).fmul_m(dx)).fsqrt();
-    let dzn = f32_of(x(rd::<f32>(end, 8)).fsub_m(rd::<f32>(start, 8)).fdiv(len));
+    let dzn = f32_of(x(end.z().read()).fsub_m(start.z().read()).fdiv(len));
     let mut closest = 10000.0f32;
     let mut best: u32 = 0;
     if count <= 0 {
@@ -66,26 +72,26 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: GPtr<u8>, 
     }
     let mut i: u32 = 0;
     loop {
-        let c: GPtr<u8> = GPtr::from_addr(list[i as i16 as usize] as usize);
-        let status = rd::<u8>(c, 0x36);
+        let c: Physical = Physical::from(GPtr::<u8>::from_addr(list[i as i16 as usize] as usize));
+        let status = c.info().ptr().cast::<u8>().read();
         let skip = c == vehicle
             || c == owner
             || status >> 3 == 6
             || status >> 3 == 7
-            || (status & 7 == 2 && rd::<u32>(c, 0x40) & 0x2000_0000 != 0);
+            || (status & 7 == 2 && c.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED));
         if !skip {
-            let vm = placeable_get_matrix(vehicle);
-            let cm = placeable_get_matrix(c);
-            let ddx = x(rd::<f32>(vm, 0x30)).fsub_m(rd::<f32>(cm, 0x30));
-            let ddy = x(rd::<f32>(vm, 0x34)).fsub_m(rd::<f32>(cm, 0x34));
+            let vm = Matrix::from(placeable_get_matrix(vehicle));
+            let cm = Matrix::from(placeable_get_matrix(c.ptr()));
+            let ddx = x(vm.pos().x().read()).fsub_m(cm.pos().x().read());
+            let ddy = x(vm.pos().y().read()).fsub_m(cm.pos().y().read());
             let d2 = f32_of(ddx.fmul(ddx).fadd(ddy.fmul(ddy)).fsqrt());
             let h = f32_of(x(d2).fmul_m(dzn));
-            let v = x(h).fadd_m(rd::<f32>(cm, 0x38)).fsubr_m(rd::<f32>(vm, 0x38));
+            let v = x(h).fadd_m(cm.pos().z().read()).fsubr_m(vm.pos().z().read());
             let az = if ge_or_nan(v, x(gf(K_ZERO))) { f32_of(v) } else { f32_of(v.fchs()) };
             if lt(x(az).fmul_m(gf(K_THREE)), x(d2)) {
-                let p = entity_pos(c);
-                let mut pc = [rd::<f32>(p, 0), rd::<f32>(p, 4), 0.0f32];
-                let col = rd::<GPtr<u8>>(model_info(rd::<i16>(c, 0x22) as i32), 0x14);
+                let p = Vector::from(entity_pos(c.ptr()));
+                let mut pc = [p.x().read(), p.y().read(), 0.0f32];
+                let col = BaseModelInfo::from(model_info((c.model_index().read() as i16) as i32)).col_model().read();
                 let rad = rd::<f32>(col, 0x24);
                 let dl = dist_to_line(
                     GPtr::from_raw(s2.as_mut_ptr()).cast(),
@@ -110,18 +116,18 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: GPtr<u8>, 
         return;
     }
     let t: GPtr<u8> = GPtr::from_addr(list[best as i16 as usize] as usize);
-    let dyl = x(rd::<f32>(end, 4)).fsub_m(rd::<f32>(start, 4));
-    let dxl = x(rd::<f32>(end, 0)).fsub_m(rd::<f32>(start, 0));
+    let dyl = x(end.y().read()).fsub_m(start.y().read());
+    let dxl = x(end.x().read()).fsub_m(start.x().read());
     let l = dxl.fmul(dxl).fadd(dyl.fmul(dyl)).fsqrt();
-    let tp = entity_pos(t);
-    let s0 = rd::<f32>(start, 0);
-    let s1 = rd::<f32>(start, 4);
-    let ty = x(rd::<f32>(tp, 4)).fsub_m(s1);
-    let tx = x(rd::<f32>(tp, 0)).fsub_m(s0);
+    let tp = Vector::from(entity_pos(t));
+    let s0 = start.x().read();
+    let s1 = start.y().read();
+    let ty = x(tp.y().read()).fsub_m(s1);
+    let tx = x(tp.x().read()).fsub_m(s0);
     let dd = ty.fmul(ty).fadd(tx.fmul(tx)).fsqrt();
-    let hz = x(rd::<f32>(tp, 8)).fadd_m(gf(K_LIFT)).fsub_m(rd::<f32>(start, 8));
-    let z = l.fdiv(dd).fmul(hz).fadd_m(rd::<f32>(start, 8));
-    wr::<f32>(end, 8, f32_of(z));
+    let hz = x(tp.z().read()).fadd_m(gf(K_LIFT)).fsub_m(start.z().read());
+    let z = l.fdiv(dd).fmul(hz).fadd_m(start.z().read());
+    end.z().write(f32_of(z));
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_DO_TANK_DOOM_AIMING];

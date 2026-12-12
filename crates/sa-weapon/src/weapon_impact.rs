@@ -6,6 +6,16 @@
 //! original constructors/destructors (`orig!`), in the original order. The SEH frames (`fs:[0]`, the
 //! state byte) are not reproduced (stack-only).
 
+use sa_world::views::ObjectData;
+use sa_anim::views::AnimBlendAssociation;
+use sa_core::view::View;
+use sa_world::views::Weapon;
+use sa_core::views::Vector;
+use sa_core::views::PhysicalFlags;
+use sa_core::views::Physical;
+use sa_world::views::Ped;
+use sa_world::views::ColPoint;
+use sa_anim::views::AnimFlags;
 use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
 use sa_core::mem::GlobalDesc;
@@ -141,69 +151,69 @@ fn health_cmp(ped: GPtr<u8>) -> Fpu {
 /// is an object)`, then `!bInVehicle`. The upper EAX bits of the result are the calculator destructor's
 /// (callers read AL); here they are 0.
 #[hook(addr = 0x73A530, conv = cdecl, name = "CWeapon::GenerateDamageEvent", expect = "6A FF 68 10 8E 84 00")]
-pub fn generate_damage_event(victim: GPtr<u8>, creator: GPtr<u8>, ty: i32, damage: i32, piece: i32, dir: u32) -> u8 {
+pub fn generate_damage_event(victim: Physical, creator: GPtr<u8>, ty: i32, damage: i32, piece: i32, dir: u32) -> u8 {
     let mut result: u8 = 1;
     let mut calc = [0u32; CALC_SIZE / 4];
     let mut ev = [0u32; EVENT_DAMAGE_SIZE / 4];
     let calc_p: GPtr<u8> = lp(&mut calc).cast();
     let ev_p: GPtr<u8> = lp(&mut ev).cast();
     calc_ctor(calc_p, creator.addr() as u32, (xi(damage).to_f32()).to_bits(), ty as u32, piece as u32, 0);
-    let in_veh = (ru(victim, PED_FLAGS) >> 8) & 0xFFFF_FF01;
+    let in_veh = (ru(victim.ptr(), PED_FLAGS) >> 8) & 0xFFFF_FF01;
     event_damage_ctor(ev_p, creator, time_ms(), ty as u32, piece as u32, dir, 0, in_veh);
 
     let tm = |ped: GPtr<u8>| rp(ped, PED_INTEL).byte_add(4);
     'body: {
-        if !health_cmp(victim).jp(0x41)
+        if !health_cmp(victim.ptr()).jp(0x41)
             && localisation_blood() != 0
             && localisation_kicking_when_down() != 0
-            && !task_manager_get_simplest_active_task(tm(victim)).is_null()
-            && task_get_type(task_manager_get_simplest_active_task(tm(victim))) == 0xDA
+            && !task_manager_get_simplest_active_task(tm(victim.ptr())).is_null()
+            && task_get_type(task_manager_get_simplest_active_task(tm(victim.ptr()))) == 0xDA
         {
-            let id = if clump_get_first_association_flags(rp(victim, CLUMP), 0x800).is_null() { 0x24 } else { 0x27 };
-            let a = blend_animation(rp(victim, CLUMP), 0, id, f32::from_bits(0x4100_0000));
+            let id = if clump_get_first_association_flags(rp(victim.ptr(), CLUMP), 0x800).is_null() { 0x24 } else { 0x27 };
+            let a = AnimBlendAssociation::from(blend_animation(rp(victim.ptr(), CLUMP), 0, id, f32::from_bits(0x4100_0000)));
             if !a.is_null() {
-                assoc_set_current_time(a, 0.0);
-                wh(a, 0x2E, (rh(a, 0x2E) & 0xFFF7) | 1);
+                assoc_set_current_time(a.ptr(), 0.0);
+                a.flags().write(AnimFlags::from_bits_retain((a.flags().read().bits() & 0xFFF7) | 1));
             }
             break 'body;
         }
-        if ped_is_alive(victim) as u8 == 0 {
+        if ped_is_alive(victim.ptr()) as u8 == 0 {
             break 'body;
         }
-        if event_damage_affects_ped(ev_p, victim) == 0 {
+        if event_damage_affects_ped(ev_p, victim.ptr()) == 0 {
             event_damage_dtor(ev_p);
             calc_dtor(calc_p);
             return 0;
         }
         if creator == find_player_ped(-1) {
-            report_crime(2, victim, creator);
+            report_crime(2, victim.ptr(), creator);
         }
-        calc_compute_damage_response(calc_p, victim, ev_p.byte_add(0x38), 1);
-        let fire = ru(get_weapon_info(ty, 1), 0);
+        calc_compute_damage_response(calc_p, victim.ptr(), ev_p.byte_add(0x38), 1);
+        let fire = get_weapon_info(ty, 1).weapon_fire().read() as u32;
         let melee = fire == 0 || (ty == 0x36 && !creator.is_null() && etype(creator) == 4);
-        if melee && ru(victim, PED_FLAGS) & 0x100 == 0 {
-            if health_cmp(victim).jp(0x41) {
-                event_damage_compute_damage_anim(ev_p, victim, 1);
+        if melee && ru(victim.ptr(), PED_FLAGS) & 0x100 == 0 {
+            if health_cmp(victim.ptr()).jp(0x41) {
+                event_damage_compute_damage_anim(ev_p, victim.ptr(), 1);
             } else {
-                event_damage_compute_death_anim(ev_p, victim, 1);
+                event_damage_compute_death_anim(ev_p, victim.ptr(), 1);
             }
             let id = ru(ev_p, 0x2C);
             if (0x1C..=0x1F).contains(&(id as i32)) {
-                let mut a = clump_get_association(rp(victim, CLUMP), id);
+                let mut a = AnimBlendAssociation::from(clump_get_association(rp(victim.ptr(), CLUMP), id));
                 if a.is_null() {
-                    a = add_animation(rp(victim, CLUMP), ru(ev_p, 0x28), ru(ev_p, 0x2C));
+                    a = AnimBlendAssociation::from(add_animation(rp(victim.ptr(), CLUMP), ru(ev_p, 0x28), ru(ev_p, 0x2C)));
                 }
-                wu(a, 0x18, 0);
-                wu(a, 0x1C, ru(ev_p, 0x30));
-                wu(a, 0x24, ru(ev_p, 0x34));
-                assoc_set_current_time(a, 0.0);
+                a.blend_amount().write(0.0);
+                a.blend_delta().write(f32::from_bits(ru(ev_p, 0x30)));
+                a.speed().write(f32::from_bits(ru(ev_p, 0x34)));
+                assoc_set_current_time(a.ptr(), 0.0);
                 wb(ev_p, 0x25, rb(ev_p, 0x25) | 4);
             } else if id == 0xBF {
             } else if id == 0xC0 {
                 result = 0;
             } else {
-                let a = blend_animation(rp(victim, CLUMP), ru(ev_p, 0x28), id, f32::from_bits(ru(ev_p, 0x30)));
-                wu(a, 0x24, ru(ev_p, 0x34));
+                let a = AnimBlendAssociation::from(blend_animation(rp(victim.ptr(), CLUMP), ru(ev_p, 0x28), id, f32::from_bits(ru(ev_p, 0x30))));
+                a.speed().write(f32::from_bits(ru(ev_p, 0x34)));
                 wb(ev_p, 0x25, rb(ev_p, 0x25) | 4);
             }
         }
@@ -214,14 +224,14 @@ pub fn generate_damage_event(victim: GPtr<u8>, creator: GPtr<u8>, ty: i32, damag
         }
         let al = rb(ev_p, 0x25);
         wb(ev_p, 0x25, (al & !0x10) | (u8::from(bl) << 4));
-        if ru(victim, PED_FLAGS) & 0x100 != 0
-            && !health_cmp(victim).jne(0x41)
-            && !task_manager_get_active_task(tm(victim)).is_null()
-            && task_get_type(task_manager_get_active_task(tm(victim))) == 0x3FE
+        if ru(victim.ptr(), PED_FLAGS) & 0x100 != 0
+            && !health_cmp(victim.ptr()).jne(0x41)
+            && !task_manager_get_active_task(tm(victim.ptr())).is_null()
+            && task_get_type(task_manager_get_active_task(tm(victim.ptr()))) == 0x3FE
         {
             break 'body;
         }
-        event_group_add(rp(victim, PED_INTEL).byte_add(0x68), ev_p, 0);
+        event_group_add(rp(victim.ptr(), PED_INTEL).byte_add(0x68), ev_p, 0);
     }
     event_damage_dtor(ev_p);
     calc_dtor(calc_p);
@@ -231,17 +241,17 @@ pub fn generate_damage_event(victim: GPtr<u8>, creator: GPtr<u8>, ty: i32, damag
 /// `(dir . normal)` of the bullet against the hit normal and, when negative, the audio report: `dir =
 /// normalise(end - start)` (each component stored as f32), `dot = (dir.z*n.z + dir.y*n.y) + dir.x*n.x`
 /// in x87, compared unrounded with 0 (C0 alone), the angle `asin(-(float)dot) * 57.295776f`.
-fn report_hit_angle(victim: GPtr<u8>, cp: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
+fn report_hit_angle(victim: Physical, cp: ColPoint, start: Vector, end: Vector) {
     let mut dir = [
-        x(rf(end, 0)).fsub_m(rf(start, 0)).to_f32(),
-        x(rf(end, 4)).fsub_m(rf(start, 4)).to_f32(),
-        x(rf(end, 8)).fsub_m(rf(start, 8)).to_f32(),
+        x(end.x().read()).fsub_m(start.x().read()).to_f32(),
+        x(end.y().read()).fsub_m(start.y().read()).to_f32(),
+        x(end.z().read()).fsub_m(start.z().read()).to_f32(),
     ];
     normalise(GPtr::<u8>::cast::<[f32;3]>(lp(&mut dir).cast()));
     let dot = x(dir[2])
-        .fmul_m(rf(cp, 0x18))
-        .fadd(x(dir[1]).fmul_m(rf(cp, 0x14)))
-        .fadd(x(dir[0]).fmul_m(rf(cp, 0x10)));
+        .fmul_m(cp.normal().z().read())
+        .fadd(x(dir[1]).fmul_m(cp.normal().y().read()))
+        .fadd(x(dir[0]).fmul_m(cp.normal().x().read()));
     let mut f = Fpu::new();
     f.push(dot);
     f.fcomp_m(0.0);
@@ -249,37 +259,37 @@ fn report_hit_angle(victim: GPtr<u8>, cp: GPtr<u8>, start: GPtr<u8>, end: GPtr<u
         return;
     }
     let angle = ci_asin(x(dot.to_f32()).fchs()).fmul_m(cf(0x4265_2EE0)).to_f32();
-    audio_report_bullet_hit(g(AUDIO_ENGINE), victim, u32::from(rb(cp, 0x23)), cp, angle);
+    audio_report_bullet_hit(g(AUDIO_ENGINE), victim.ptr(), u32::from(cp.surface_type_b().read()), cp.ptr(), angle);
 }
 
 /// `if (TheCamera.IsSphereVisible(cp.pos, 1.0)) g_fx.AddBulletImpact(cp.pos, cp.normal, cp.surfaceB,
 /// amount, GetCurrentLighting(cp.lightingB, 0.5))`.
-fn bullet_impact_fx(cp: GPtr<u8>, amount: u8) {
-    if camera_is_sphere_visible(g(THE_CAMERA), cp, 1.0) == 0 {
+fn bullet_impact_fx(cp: ColPoint, amount: u8) {
+    if camera_is_sphere_visible(g(THE_CAMERA), cp.ptr(), 1.0) == 0 {
         return;
     }
-    let l = st0(get_current_lighting(u32::from(rb(cp, 0x25)) as u8, 0.5).to_f64()).to_f32();
-    fx_add_bullet_impact(g(G_FX), cp, cp.byte_add(0x10), u32::from(rb(cp, 0x23)), u32::from(amount), l);
+    let l = st0(get_current_lighting(u32::from(cp.lighting_b().ptr().cast::<u8>().read()) as u8, 0.5).to_f64()).to_f32();
+    fx_add_bullet_impact(g(G_FX), cp.ptr(), cp.normal().ptr(), u32::from(cp.surface_type_b().read()), u32::from(amount), l);
 }
 
 /// `ApplyForce(normal * f, cp.pos - victim.pos, true)` through the original vector helpers (0x40FE60,
 /// 0x40FE90) in the original call order.
-fn push_at_hit(victim: GPtr<u8>, cp: GPtr<u8>, f: f32) {
+fn push_at_hit(victim: Physical, cp: ColPoint, f: f32) {
     let mut pt = [0f32; 3];
-    let ptp = vector_sub(lp(&mut pt).cast(), cp, pos_ptr(victim));
+    let ptp = vector_sub(lp(&mut pt).cast(), cp.ptr(), pos_ptr(victim.ptr()));
     let mut fv = [0f32; 3];
-    let fvp = vector_scale(lp(&mut fv).cast(), f, cp.byte_add(0x10));
+    let fvp = vector_scale(lp(&mut fv).cast(), f, cp.normal().ptr());
     let a = rv_bits(ptp, 0);
     let b = rv_bits(fvp, 0);
-    physical_apply_force(victim, sa_math::vector::CVector::new(f32::from_bits(b[0]), f32::from_bits(b[1]), f32::from_bits(b[2])), sa_math::vector::CVector::new(f32::from_bits(a[0]), f32::from_bits(a[1]), f32::from_bits(a[2])), 1);
+    physical_apply_force(victim.ptr(), sa_math::vector::CVector::new(f32::from_bits(b[0]), f32::from_bits(b[1]), f32::from_bits(b[2])), sa_math::vector::CVector::new(f32::from_bits(a[0]), f32::from_bits(a[1]), f32::from_bits(a[2])), 1);
 }
 
 /// A `CEventVehicleDamageWeapon(veh, firedBy, type)` on the stack, added to `ped`'s event group, then
 /// destroyed as the original does (vtable 0x86D640 stored, base destructor 0x4B1990).
-fn vehicle_damage_event(ped: GPtr<u8>, veh: GPtr<u8>, fired_by: GPtr<u8>, ty: i32) {
+fn vehicle_damage_event(ped: GPtr<u8>, veh: GPtr<u8>, fired_by: Ped, ty: i32) {
     let mut ev = [0u32; 8];
     let evp: GPtr<u8> = lp(&mut ev).cast();
-    event_vehicle_damage_weapon_ctor(evp, veh, fired_by, ty);
+    event_vehicle_damage_weapon_ctor(evp, veh, fired_by.ptr(), ty);
     event_group_add(rp(ped, PED_INTEL).byte_add(0x68), evp, 0);
     wu(evp, 0, 0x86D640);
     event_vehicle_damage_dtor(evp);
@@ -341,36 +351,36 @@ fn gt0(p: GPtr<u8>, off: isize) -> bool {
 /// local (not read afterwards on that path). The words pushed from argument slots (the `BurstTyre`
 /// component) are reproduced with their stale upper bytes. The SEH frame is not built.
 #[hook(addr = 0x73B550, conv = thiscall, name = "CWeapon::DoBulletImpact", expect = "6A FF 68 50 8E 84 00", this = "CWeapon")]
-pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>, cp: GPtr<u8>, inc_hit: i32) {
+pub fn do_bullet_impact(this: Weapon, fired_by: Ped, victim: Physical, start: Vector, end: Vector, cp: ColPoint, inc_hit: i32) {
     // the firedBy / victim argument slots, reused by the original as temporaries
-    let mut s4 = fired_by.addr() as u32;
-    let mut s8 = victim.addr() as u32;
-    let ty = || ru(this, 0) as i32;
+    let mut s4 = fired_by.ptr().addr() as u32;
+    let mut s8 = victim.ptr().addr() as u32;
+    let ty = || this.weapon_type().read();
     let mut wi = get_weapon_info(ty(), 1);
-    if !fired_by.is_null() && etype(fired_by) == 3 {
-        let skill = (ped_get_weapon_skill_current(fired_by) as u32) as u8;
+    if !fired_by.is_null() && etype(fired_by.ptr()) == 3 {
+        let skill = (ped_get_weapon_skill_current(fired_by.ptr()) as u32) as u8;
         wi = get_weapon_info(ty(), skill);
     }
     let mut fired_by_player = GPtr::<u8>::NULL;
-    if !fired_by.is_null() && etype(fired_by) == 3 && ped_is_player(fired_by) != 0 {
-        fired_by_player = fired_by;
-        report_crime(1, victim, fired_by);
+    if !fired_by.is_null() && etype(fired_by.ptr()) == 3 && ped_is_player(fired_by.ptr()) != 0 {
+        fired_by_player = fired_by.ptr();
+        report_crime(1, victim.ptr(), fired_by.ptr());
     }
     'shake: {
         if victim.is_null() {
-            bullet_traces_add_trace(start, end, ty(), fired_by);
+            bullet_traces_add_trace(start.ptr(), end.ptr(), ty(), fired_by.ptr());
             break 'shake;
         }
-        let mut from = rv(start, 0);
+        let mut from = rv(start.ptr(), 0);
         if inc_hit != 0 {
             let k = cf(0x3ECC_CCCD);
             let mut f = Fpu::new();
-            f.fld(rf(cp, 8));
-            f.fsub_m(rf(start, 8));
-            f.fld(rf(cp, 4));
-            f.fsub_m(rf(start, 4));
-            f.fld(rf(cp, 0));
-            f.fsub_m(rf(start, 0));
+            f.fld(cp.point().z().read());
+            f.fsub_m(start.z().read());
+            f.fld(cp.point().y().read());
+            f.fsub_m(start.y().read());
+            f.fld(cp.point().x().read());
+            f.fsub_m(start.x().read());
             let dx = f.fstp();
             f.fxch(1);
             f.fmul_m(k);
@@ -380,15 +390,15 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
             let py = f.fstp();
             s8 = py.to_bits();
             let px = x(dx).fmul_m(k).to_f32();
-            let z = x(pz).fadd_m(rf(start, 8)).to_f32();
-            let y = x(py).fadd_m(rf(start, 4)).to_f32();
-            let xx = x(px).fadd_m(rf(start, 0)).to_f32();
+            let z = x(pz).fadd_m(start.z().read()).to_f32();
+            let y = x(py).fadd_m(start.y().read()).to_f32();
+            let xx = x(px).fadd_m(start.x().read()).to_f32();
             from = [xx, y, z];
         }
-        bullet_traces_add_trace(lp(&mut from).cast(), cp, ty(), fired_by);
+        bullet_traces_add_trace(lp(&mut from).cast(), cp.ptr(), ty(), fired_by.ptr());
 
-        if (!fired_by_player.is_null() && victim != fired_by) || rb(fired_by, 0x36) & 0xF8 == 0 {
-            if matches!(etype(victim), 2..=4) {
+        if (!fired_by_player.is_null() && victim != fired_by.ptr()) || fired_by.info().ptr().cast::<u8>().read() & 0xF8 == 0 {
+            if matches!(etype(victim.ptr()), 2..=4) {
                 let a = st0(stats_get_stat_value(0x80)).to_f32();
                 s4 = a.to_bits();
                 let mut f = Fpu::new();
@@ -403,20 +413,20 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
                     break 'stats;
                 }
                 set_low(&mut s4, 0);
-                if etype(fired_by) != 3 {
+                if etype(fired_by.ptr()) != 3 {
                     break 'stats;
                 }
-                let mut t = rp(fired_by, 0x71C);
+                let mut t = fired_by.targeted_object().get().downcast::<Physical>();
                 if t.is_null() {
                     t = victim;
                 }
-                let cl = rb(t, 0x36);
+                let cl = t.info().ptr().cast::<u8>().read();
                 let dl = cl & 7;
-                let counts = (dl == 3 && gt0(t, PED_HEALTH))
-                    || (dl == 2 && gt0(t, 0x4C0) && cl & 0xF8 != 0x28)
-                    || (dl == 4 && gt0(t, 0x154) && rb(t, 0x144) != 0 && {
+                let counts = (dl == 3 && gt0(t.ptr(), PED_HEALTH))
+                    || (dl == 2 && gt0(t.ptr(), 0x4C0) && cl & 0xF8 != 0x28)
+                    || (dl == 4 && gt0(t.ptr(), 0x154) && rb(t.ptr(), 0x144) != 0 && {
                         let mut f = Fpu::new();
-                        f.fld(rf(rp(t, 0x160), 0x18));
+                        f.fld(rf(rp(t.ptr(), 0x160), 0x18));
                         f.fcomp_m(0.5);
                         f.ah() & 1 == 0
                     });
@@ -424,18 +434,18 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
                     set_low(&mut s4, 1);
                 }
                 if dl == 2 {
-                    if rb(t, 0x42A) & 0x20 == 0 || ru(t, 0x40) & 0x40000 != 0 {
+                    if rb(t.ptr(), 0x42A) & 0x20 == 0 || t.physical_flags().read().contains(PhysicalFlags::BULLET_PROOF) {
                         set_low(&mut s4, 0);
                     }
-                    let piece = rb(cp, 0x24);
+                    let piece = cp.piece_type_b().read();
                     if (0xD..=0x10).contains(&piece) {
                         set_low(&mut s8, piece);
-                        if vehicle_burst_tyre(t, s8, 1) == 0 {
+                        if vehicle_burst_tyre(t.ptr(), s8, 1) == 0 {
                             set_low(&mut s4, 0);
                         }
                     }
                 }
-                if etype(t) == 3 && are_in_same_group(t, fired_by) != 0 {
+                if etype(t.ptr()) == 3 && are_in_same_group(t.ptr(), fired_by.ptr()) != 0 {
                     break 'stats;
                 }
                 if s4 as u8 != 0 {
@@ -444,12 +454,12 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
             }
         }
 
-        if etype(victim) == 3 {
+        if etype(victim.ptr()) == 3 {
             let mut same = GPtr::<u8>::NULL;
-            if etype(fired_by) == 3 {
-                same = fired_by;
-                let pt = ru(fired_by, 0x598);
-                if pt == ru(victim, 0x598) && pt != 4 && pt != 5 && ped_is_player(fired_by) == 0 {
+            if etype(fired_by.ptr()) == 3 {
+                same = fired_by.ptr();
+                let pt = fired_by.ped_type().read() as u32;
+                if pt == ru(victim.ptr(), 0x598) && pt != 4 && pt != 5 && ped_is_player(fired_by.ptr()) == 0 {
                     return;
                 }
             }
@@ -459,121 +469,121 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
             set_low(&mut s4, 1);
             if inc_hit <= 0 {
                 report_hit_angle(victim, cp, start, end);
-                let p = rv(pos_ptr(victim), 0);
-                let mut v2 = [x(rf(start, 0)).fsub_m(p[0]).to_f32(), x(rf(start, 4)).fsub_m(p[1]).to_f32()];
-                let dir = ped_get_local_direction(victim, GPtr::<u8>::cast::<f32>(lp(&mut v2).cast())) as u32;
-                let mut dmg = i32::from(rh(wi, 0x22) as i16);
+                let p = rv(pos_ptr(victim.ptr()), 0);
+                let mut v2 = [x(start.x().read()).fsub_m(p[0]).to_f32(), x(start.y().read()).fsub_m(p[1]).to_f32()];
+                let dir = ped_get_local_direction(victim.ptr(), GPtr::<u8>::cast::<f32>(lp(&mut v2).cast())) as u32;
+                let mut dmg = i32::from(wi.damage().read() as i16);
                 if inc_hit < 0 {
                     dmg = dmg.wrapping_mul(inc_hit).wrapping_neg();
                 }
-                if etype(fired_by) == 3 && ped_is_player(fired_by) != 0 {
+                if etype(fired_by.ptr()) == 3 && ped_is_player(fired_by.ptr()) != 0 {
                     let mut d = [0f32; 3];
-                    let dp = vector_sub(lp(&mut d).cast(), pos_ptr(victim), start);
+                    let dp = vector_sub(lp(&mut d).cast(), pos_ptr(victim.ptr()), start.ptr());
                     let mut f = Fpu::new();
                     f.push(st0(magnitude(dp.cast::<u32>())));
                     f.fcomp_m(1.0);
-                    if !f.jp(5) && ru(victim, 0x470) & 0x1000 == 0 && ty() != 0x19 && ty() != 0x1B {
+                    if !f.jp(5) && ru(victim.ptr(), 0x470) & 0x1000 == 0 && ty() != 0x19 && ty() != 0x1B {
                         dmg = 0x96;
                     }
                 }
-                let r = generate_damage_event_call(victim, fired_by, ty(), dmg, i32::from(rb(cp, 0x24)), dir);
+                let r = generate_damage_event_call(victim, fired_by.ptr(), ty(), dmg, i32::from(cp.piece_type_b().read()), dir);
                 set_low(&mut s4, r);
             }
-            if etype(fired_by) == 3 && ped_is_player(fired_by) != 0 {
-                report_crime(4, victim, fired_by);
+            if etype(fired_by.ptr()) == 3 && ped_is_player(fired_by.ptr()) != 0 {
+                report_crime(4, victim.ptr(), fired_by.ptr());
             }
             if localisation_blood() != 0 && s4 as u8 != 0 {
                 let mut amount: u8 = if inc_hit == 0 { 8 } else { 4 };
-                if rb(cp, 0x24) == 9 {
+                if cp.piece_type_b().read() == 9 {
                     amount = 0x10;
                     let mut f = Fpu::new();
-                    f.fld(rf(victim, PED_HEALTH));
+                    f.fld(rf(victim.ptr(), PED_HEALTH));
                     f.fcomp_m(0.0);
                     if !f.jp(5) {
                         amount = 0x20;
                     }
                 }
-                fx_add_blood(g(G_FX), cp, cp.byte_add(0x10), u32::from(amount) as i32, f32::from_bits(ru(victim, 0x12C)));
+                fx_add_blood(g(G_FX), cp.ptr(), cp.normal().ptr(), u32::from(amount) as i32, f32::from_bits(victim.contact_surface_brightness().read().to_bits()));
             }
             break 'shake;
         }
 
-        let c = rv_bits(cp, 0);
-        glass_was_hit_by_bullet(victim, f32::from_bits(c[0]), f32::from_bits(c[1]), f32::from_bits(c[2]));
+        let c = rv_bits(cp.ptr(), 0);
+        glass_was_hit_by_bullet(victim.ptr(), f32::from_bits(c[0]), f32::from_bits(c[1]), f32::from_bits(c[2]));
         set_low(&mut s4, if inc_hit != 0 { 2 } else { 8 });
-        match etype(victim) {
+        match etype(victim.ptr()) {
             4 => {
                 bullet_impact_fx(cp, s4 as u8);
-                if rb(victim, 0x144) >= 0xC8 {
-                    let oi = rp(victim, 0x160);
-                    let dmg = match ru(oi, 0x48) {
+                if rb(victim.ptr(), 0x144) >= 0xC8 {
+                    let oi = ObjectData::from(rp(victim.ptr(), 0x160));
+                    let dmg = match oi.gun_break_mode().read() {
                         1 => 151.0,
-                        2 => x(rf(oi, 0x34)).fmul_m(151.0).to_f32(),
+                        2 => x(oi.smash_multiplier().read()).fmul_m(151.0).to_f32(),
                         _ => 50.0,
                     };
-                    object_damage(victim, dmg, cp, cp.byte_add(0x10), fired_by, ty() as u32);
+                    object_damage(victim.ptr(), dmg, cp.ptr(), cp.normal().ptr(), fired_by.ptr(), ty() as u32);
                 } else {
                     'force: {
-                        if rb(victim, 0x40) & 4 != 0 {
+                        if victim.physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE) {
                             break 'force;
                         }
-                        let oi = rp(victim, 0x160);
+                        let oi = ObjectData::from(rp(victim.ptr(), 0x160));
                         let mut f = Fpu::new();
-                        f.fld(rf(oi, 0x18));
+                        f.fld(oi.col_damage_multiplier().read());
                         f.fcomp_m(cf(0x42C7_CCCD));
                         if f.jp(5) {
                             break 'force;
                         }
-                        if entity_get_is_static(victim) as u8 != 0 {
+                        if entity_get_is_static(victim.ptr()) as u8 != 0 {
                             let mut f = Fpu::new();
-                            f.fld(rf(oi, 0x14));
+                            f.fld(oi.uproot_limit().read());
                             f.fcomp_m(0.0);
                             if !f.jp(0x41) {
-                                entity_set_is_static(victim, 0);
-                                physical_add_to_moving_list(victim);
+                                entity_set_is_static(victim.ptr(), 0);
+                                physical_add_to_moving_list(victim.ptr());
                             }
                         }
-                        if entity_get_is_static(victim) as u8 != 0 {
+                        if entity_get_is_static(victim.ptr()) as u8 != 0 {
                             break 'force;
                         }
-                        s4 = if rb(victim, 0x40) & 0xA0 != 0 { 0xBE4C_CCCD } else { 0xC000_0000 };
+                        s4 = if victim.physical_flags().byte_intersects(PhysicalFlags::DISABLE_MOVE_FORCE | PhysicalFlags::DISABLE_Z) { 0xBE4C_CCCD } else { 0xC000_0000 };
                         if inc_hit != 0 {
                             s4 = x(f32::from_bits(s4)).fmul_m(cf(0x3E4C_CCCD)).to_f32().to_bits();
                         }
                         push_at_hit(victim, cp, f32::from_bits(s4));
                     }
-                    object_damage(victim, 50.0, cp, cp.byte_add(0x10), fired_by, ty() as u32);
+                    object_damage(victim.ptr(), 50.0, cp.ptr(), cp.normal().ptr(), fired_by.ptr(), ty() as u32);
                 }
             }
             2 => {
-                let piece = rb(cp, 0x24);
+                let piece = cp.piece_type_b().read();
                 if (0xD..=0x10).contains(&piece) {
                     set_low(&mut s4, piece);
-                    vehicle_burst_tyre(victim, s4, 1);
-                    fx_add_tyre_burst(g(G_FX), cp, cp.byte_add(0x10));
-                    if !fired_by.is_null() && etype(fired_by) == 3 {
-                        let driver = rp(victim, VEH_DRIVER);
+                    vehicle_burst_tyre(victim.ptr(), s4, 1);
+                    fx_add_tyre_burst(g(G_FX), cp.ptr(), cp.normal().ptr());
+                    if !fired_by.is_null() && etype(fired_by.ptr()) == 3 {
+                        let driver = rp(victim.ptr(), VEH_DRIVER);
                         if !driver.is_null() {
-                            vehicle_damage_event(driver, victim, fired_by, ty());
+                            vehicle_damage_event(driver, victim.ptr(), fired_by, ty());
                         }
                         s4 = 0;
-                        if rb(victim, VEH_NUM_PASSENGERS) != 0 {
-                            let mut slot = victim.byte_add(VEH_PASSENGERS);
+                        if rb(victim.ptr(), VEH_NUM_PASSENGERS) != 0 {
+                            let mut slot = victim.ptr().byte_add(VEH_PASSENGERS);
                             loop {
                                 let p = rp(slot, 0);
                                 if !p.is_null() {
-                                    vehicle_damage_event(p, victim, fired_by, ty());
+                                    vehicle_damage_event(p, victim.ptr(), fired_by, ty());
                                 }
                                 s4 = s4.wrapping_add(1);
                                 slot = slot.byte_add(4);
-                                if (s4 as i32) >= i32::from(rb(victim, VEH_NUM_PASSENGERS)) {
+                                if (s4 as i32) >= i32::from(rb(victim.ptr(), VEH_NUM_PASSENGERS)) {
                                     break;
                                 }
                             }
                         }
                     }
                 } else {
-                    s8 = xi(i32::from(rh(wi, 0x22) as i16)).to_f32().to_bits();
+                    s8 = xi(i32::from(wi.damage().read() as i16)).to_f32().to_bits();
                     if !fired_by_player.is_null() {
                         let cam = usize::from(g::<u8>(0xB6F081).read());
                         if g::<u16>(0xB6F1A8 + cam * 0x238).read() == 0x31 {
@@ -581,7 +591,7 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
                             s8 = d.fadd(d).to_f32().to_bits();
                         }
                     }
-                    vehicle_inflict_damage(victim, fired_by, ty(), f32::from_bits(s8), f32::from_bits(c[0]), f32::from_bits(c[1]), f32::from_bits(c[2]));
+                    vehicle_inflict_damage(victim.ptr(), fired_by.ptr(), ty(), f32::from_bits(s8), f32::from_bits(c[0]), f32::from_bits(c[1]), f32::from_bits(c[2]));
                     bullet_impact_fx(cp, s4 as u8);
                     // jump table 0x73C1D0 / 0x73C1DC over type - 0x18
                     s4 = match ty() {
@@ -590,7 +600,7 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
                         _ => 0xC120_0000,
                     };
                     if g::<i32>(0xB7298C).read() < 2 {
-                        let m = x(rf(victim, 0x8C)).fmul_m(cf(0x3A83_126F)).to_f32();
+                        let m = x(victim.mass().read()).fmul_m(cf(0x3A83_126F)).to_f32();
                         s4 = st0(min_f32(1.0f32.to_bits(), m.to_bits()).to_f64()).fmul_m(f32::from_bits(s4)).to_f32().to_bits();
                         push_at_hit(victim, cp, f32::from_bits(s4));
                     }
@@ -601,7 +611,7 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
                 if !fired_by_player.is_null() {
                     let pd = rp(fired_by_player, 0x480);
                     if !pd.is_null() {
-                        wu(pd, 0x9C, i32::from(rh(victim, 0x22) as i16) as u32);
+                        wu(pd, 0x9C, i32::from(victim.model_index().read() as i16) as u32);
                     }
                 }
             }
@@ -612,7 +622,7 @@ pub fn do_bullet_impact(this: GPtr<u8>, fired_by: GPtr<u8>, victim: GPtr<u8>, st
             report_hit_angle(victim, cp, start, end);
         }
     }
-    let pt = if fired_by.is_null() || etype(fired_by) != 3 { 2 } else { ru(fired_by, 0x598) };
+    let pt = if fired_by.is_null() || etype(fired_by.ptr()) != 3 { 2 } else { fired_by.ped_type().read() as u32 };
     if pt != 0 && pt != 1 {
         return;
     }

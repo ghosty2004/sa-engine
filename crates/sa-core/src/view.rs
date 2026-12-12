@@ -306,6 +306,22 @@ impl<V: View + 'static> Field<Option<V>> {
     pub fn set(self, v: V) {
         self.0.cast::<GPtr<u8>>().write(v.ptr())
     }
+
+    /// Stores a null pointer: a store of the original's 32-bit word, also where a host build's pointers are
+    /// wider than the layout's.
+    #[inline(always)]
+    pub fn clear(self) {
+        self.0.cast::<u32>().write(0)
+    }
+}
+
+impl<T: 'static> Field<GPtr<T>> {
+    /// Stores a null pointer: a store of the original's 32-bit word, also where a host build's pointers are
+    /// wider than the layout's.
+    #[inline(always)]
+    pub fn clear(self) {
+        self.0.cast::<u32>().write(0)
+    }
 }
 
 impl<T: Value> Place for Field<T> {

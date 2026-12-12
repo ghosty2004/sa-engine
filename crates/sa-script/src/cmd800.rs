@@ -27,21 +27,9 @@ pub const PORTED: &[u16] = &[
     0x036D, 0x0373, 0x0376, 0x037E, 0x0381, 0x0382, 0x0383,
 ];
 
-/// `gFireManager` 0xB71F80.
-const FIRE_MANAGER: usize = 0xB71F80;
-/// `CTimer::m_snTimeInMilliseconds` 0xB7CB84.
-const TIME_IN_MILLISECONDS: usize = 0xB7CB84;
-/// `TheCamera.m_nActiveCam` (byte) 0xB6F081 and `TheCamera.m_aCams[0].m_nMode` (u16, stride 0x238) 0xB6F1A8.
-const ACTIVE_CAM: usize = 0xB6F081;
 const CAM_MODES: usize = 0xB6F1A8;
 /// The player-visibility byte FindPlayerPed's SET_CHAR_VISIBLE writes (0x8CC380).
 const PLAYER_VISIBLE: usize = 0x8CC380;
-/// `TheText` (`CText`) 0xC1B340.
-const THE_TEXT: usize = 0xC1B340;
-/// `CPopulation::ms_nTotalMissionPeds` 0xC0EC24.
-const TOTAL_MISSION_PEDS: usize = 0xC0EC24;
-/// `CWorld::PlayerInFocus` (byte) 0xB7CD74.
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 /// `CGarages::aGarages` (`CGarage`, 0xD8 bytes each) 0x96C048.
 const GARAGES: usize = 0x96C048;
 /// `CTheScripts::InvisibilitySettingArray` (20 `CEntity*`) 0xA449E0.
@@ -72,8 +60,6 @@ const K_DEG_TO_RAD: u32 = 0x3C8E_FA35;
 /// `.rdata` 0x858B38: 0.02f
 const K_0_02: u32 = 0x3CA3_D70A;
 
-/// `CGarages::RespraysAreFree` (byte) 0x96C009.
-const RESPRAYS_ARE_FREE: usize = 0x96C009;
 /// `CTheScripts::NumberOfIntroTextLinesThisFrame` (u16) 0xA44B68.
 const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
 /// `CTheScripts::IntroTextLines` (`tScriptText`, 0x44 bytes each) 0xA913E8.
@@ -355,7 +341,7 @@ fn slide_object(s: Scr) {
 fn start_entity_fire(s: Scr, e: GPtr<u8>) {
     let p = entity_pos(e);
     let mut pos = [p.read(), p.byte_add(4).read(), p.byte_add(8).read()];
-    let h = start_script_fire(GPtr::from_addr(FIRE_MANAGER), GPtr::from_raw(pos.as_mut_ptr()), e, K_0_8, 1, 0, 1);
+    let h = start_script_fire(sa_weapon::fire::FIRE_MANAGER.ptr().cast(), GPtr::from_raw(pos.as_mut_ptr()), e, K_0_8, 1, 0, 1);
     set_sp(0, h as u32);
     store(s, 1);
 }
@@ -373,7 +359,7 @@ fn explode_char_head(s: Scr) {
     let c = GPtr::from_raw(calc.as_mut_ptr()).cast::<u8>();
     damage_calc_ctor(c, GPtr::<u8>::addr(GPtr::NULL) as u32, f32::from_bits(K_1000).to_bits(), 0x22, 9, 0);
     let in_vehicle = (ped.byte_add(0x46C).cast::<u32>().read() >> 8) & 0xFFFF_FF01;
-    let time = GPtr::<u32>::from_addr(TIME_IN_MILLISECONDS).read();
+    let time = sa_core::timer::TIME_MS.get();
     let mut event = [0u32; 0x20];
     let e = GPtr::from_raw(event.as_mut_ptr()).cast::<u8>();
     event_damage_ctor(e, GPtr::NULL, time, 0x22, 9, 0, 0, in_vehicle);
@@ -522,7 +508,7 @@ fn remove_char_elegantly(s: Scr) {
                     membership_remove_member(m, ped);
                 }
             }
-            let n = GPtr::<u32>::from_addr(TOTAL_MISSION_PEDS);
+            let n = sa_pop::population::PED_COUNTS.ptr().cast::<u32>();
             n.write(n.read().wrapping_sub(1));
             let fl = ped.byte_add(0x470).cast::<u32>();
             fl.write(fl.read() | 8);
@@ -540,7 +526,7 @@ fn remove_char_elegantly(s: Scr) {
 fn make_object_targettable(s: Scr) {
     collect(s, 2);
     let obj = object_at_ref(pool(OBJECT_POOL), spi(0));
-    let focus = u32::from(GPtr::<u8>::from_addr(PLAYER_IN_FOCUS).read());
+    let focus = u32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get());
     let ped = player_info(focus).cast::<GPtr<u8>>().read();
     if sp(1) != 0 {
         set_object_targettable(obj, 1);
@@ -750,7 +736,7 @@ fn create_random_char(s: Scr) {
         f1.write(f1.read() | 0x40000);
     }
     world_add(ped);
-    let n = GPtr::<u32>::from_addr(TOTAL_MISSION_PEDS);
+    let n = sa_pop::population::PED_COUNTS.ptr().cast::<u32>();
     n.write(n.read().wrapping_add(1));
     let h = ped_get_ref_(pool(PED_POOL), ped) as i32;
     set_sp(0, h as u32);
@@ -812,7 +798,7 @@ pub fn process_commands_800_to_899(s: Scr, command: u32) -> i8 {
         // 0335 SET_FREE_RESPRAYS (0x481808): CGarages::RespraysAreFree = P0 != 0.
         0x0335 => {
             collect(s, 1);
-            GPtr::<u8>::from_addr(RESPRAYS_ARE_FREE).write(u8::from(sp(0) != 0));
+            sa_world::world::garages::RESPRAYS_ARE_FREE.ptr().write(u8::from(sp(0) != 0));
         }
         // 0338 SET_CAR_VISIBLE (0x481880): no null check; entity flags +0x1C bit 0x80 (bIsVisible) = P1 != 0.
         0x0338 => {
@@ -933,7 +919,7 @@ pub fn process_commands_800_to_899(s: Scr, command: u32) -> i8 {
         // 0x12 → SetZoomValueCamStringScript, with (uint16)P0.
         0x032A => {
             collect(s, 1);
-            let cam = u32::from(GPtr::<u8>::from_addr(ACTIVE_CAM).read());
+            let cam = u32::from(sa_core::input::CAMERA_ACTIVE_CAM.get());
             let mode = GPtr::<u16>::from_addr(CAM_MODES.wrapping_add(cam.wrapping_mul(0x238) as usize)).read();
             if mode == 4 {
                 set_zoom_value_follow_ped_script(GPtr::from_addr(THE_CAMERA), (sp(0) & 0xFFFF) as u16);
@@ -963,7 +949,7 @@ pub fn process_commands_800_to_899(s: Scr, command: u32) -> i8 {
             let mut buf = [0u8; 16];
             let b = GPtr::from_raw(buf.as_mut_ptr());
             read_text_label(s, b, 8);
-            text_get(GPtr::from_addr(THE_TEXT), b);
+            text_get(sa_world::world::common::THE_TEXT.ptr().cast(), b);
             let l = text_line();
             l.byte_add(0x2C).cast::<u32>().write(sp(0));
             l.byte_add(0x30).cast::<u32>().write(sp(1));
@@ -1032,7 +1018,7 @@ pub fn process_commands_800_to_899(s: Scr, command: u32) -> i8 {
             let mut buf = [0u8; 16];
             let b = GPtr::from_raw(buf.as_mut_ptr());
             read_text_label(s, b, 8);
-            let t = text_get(GPtr::from_addr(THE_TEXT), b);
+            let t = text_get(sa_world::world::common::THE_TEXT.ptr().cast(), b);
             collect(s, 4);
             let m = u32::MAX;
             add_big_message_with_number(t, sp(2), sp(3).wrapping_sub(1), sp(0), sp(1), m, m, m, m);

@@ -40,8 +40,6 @@ orig! {
     fn vcall_task_type(f: u32, t: GPtr<u8>) -> u32 = thiscall dyn => unported;
 }
 
-/// `CPopulation::ms_nTotalMissionPeds` (0xC0EC24, int32)
-const TOTAL_MISSION_PEDS: usize = 0xC0EC24;
 
 use sa_core::field::rd32;
 fn rdp(p: GPtr<u8>, off: isize) -> GPtr<u8> {
@@ -96,7 +94,7 @@ pub fn clean_up_this_ped(ped: GPtr<u8>) {
     }
     ped_set_char_created_by(ped, 1);
     let dec = || {
-        let n = GPtr::<i32>::from_addr(TOTAL_MISSION_PEDS);
+        let n = sa_pop::population::PED_COUNTS.ptr().cast::<i32>();
         n.write(n.read().wrapping_sub(1));
     };
     if ped.byte_add(0x478).read() & 0x10 != 0 {
@@ -203,7 +201,7 @@ pub fn remove_this_ped(ped: GPtr<u8>) {
     let f = ped.cast::<GPtr<u32>>().read().read();
     vcall_delete(f, ped, 1);
     if mission {
-        let n = GPtr::<i32>::from_addr(TOTAL_MISSION_PEDS);
+        let n = sa_pop::population::PED_COUNTS.ptr().cast::<i32>();
         n.write(n.read().wrapping_sub(1));
     }
 }

@@ -30,22 +30,22 @@ orig! {
 
 orig! {
     /// `CFireManager::Init` (0x538BC0)
-    pub fn fire_manager_init(m: GPtr<u8>) = thiscall 0x538BC0 => crate::fire::manager_init;
+    pub fn fire_manager_init(this: crate::views::FireManager) = thiscall 0x538BC0 => crate::views::FireManager::init_port;
 }
 
 orig! {
     /// `CFire::Extinguish` (0x5393F0)
-    pub fn fire_extinguish(f: GPtr<u8>) = thiscall 0x5393F0 => crate::fire::extinguish;
+    pub fn fire_extinguish(this: crate::views::Fire) = thiscall 0x5393F0 => crate::views::Fire::extinguish_port;
 }
 
 orig! {
     /// `CFireManager::ExtinguishPointWithWater` (0x5394C0)
-    pub fn extinguish_point_with_water(man: GPtr<u8>, x: f32, y: f32, z: f32, r: f32, w: f32) -> u8 = thiscall 0x5394C0 => crate::fire::extinguish_point_with_water;
+    pub fn extinguish_point_with_water(man: GPtr<u8>, x: f32, y: f32, z: f32, r: f32, w: f32) -> u8 = thiscall 0x5394C0 => crate::views::FireManager::extinguish_point_with_water_port;
 }
 
 orig! {
     /// `CFireManager::StartFire-` (0x53A050)
-    pub fn start_fire_on(mgr: GPtr<u8>, target: GPtr<u8>, creator: GPtr<u8>, size: f32, a: u8, time: u32, generation: i8) -> GPtr<u8> = thiscall 0x53A050 => crate::fire::start_fire_target;
+    pub fn start_fire_on(this: crate::views::FireManager, target: sa_core::views::Entity, creator: GPtr<u8>, _size: f32, _unk: u8, time: u32, gens: i8) -> GPtr<u8> = thiscall 0x53A050 => crate::views::FireManager::start_fire_target_port;
 }
 
 orig! {
@@ -60,7 +60,7 @@ orig! {
 
 orig! {
     /// `CWeaponInfo::GetCrouchReloadAnimationID` (0x685700)
-    pub fn get_crouch_reload_animation_id_call(wi: GPtr<u8>) -> u32 = thiscall 0x685700 => crate::weapon_info::get_crouch_reload_animation_id;
+    pub fn get_crouch_reload_animation_id_call(this: sa_world::views::WeaponInfo) -> u32 = thiscall 0x685700 => crate::weapon_info::get_crouch_reload_animation_id;
 }
 
 orig! {
@@ -70,32 +70,32 @@ orig! {
 
 orig! {
     /// `CExplosion::ClearAllExplosions` (0x736840)
-    pub fn explosion_clear_all() = cdecl 0x736840 => crate::explosion::clear_all_explosions;
+    pub fn explosion_clear_all() = cdecl 0x736840 => crate::views::Explosion::clear_all_explosions_port;
 }
 
 orig! {
     /// `CExplosion::AddExplosion` (0x736A50)
-    pub fn add_explosion(victim: GPtr<u8>, creator: GPtr<u8>, ty: i32, x: f32, y: f32, z: f32, life: u32, sound: u8, shake: f32, visible: u8) -> u8 = cdecl 0x736A50 => crate::explosion::add_explosion;
+    pub fn add_explosion(victim: sa_core::views::Entity, creator: sa_core::views::Entity, ty: i32, px: f32, py: f32, pz: f32, life: u32, sound: u8, shake: f32, invisible: u8) -> u8 = cdecl 0x736A50 => crate::views::Explosion::add_explosion_port;
 }
 
 orig! {
     /// `CProjectileInfo::AddProjectile` (0x737C80)
-    pub fn add_projectile(creator: GPtr<u8>, wt: u32, x: f32, y: f32, z: f32, force: f32, dir: GPtr<u8>, target: GPtr<u8>) -> u8 = cdecl 0x737C80 => crate::projectile_add::add_projectile;
+    pub fn add_projectile(creator: sa_core::views::Physical, ty: u32, ox: f32, oy: f32, oz: f32, force: f32, dir: GPtr<u8>, target: GPtr<u8>) -> u8 = cdecl 0x737C80 => crate::views::ProjectileInfo::add_projectile_port;
 }
 
 orig! {
     /// `CWeapon::AddGunshell` (0x73A3E0)
-    pub fn add_gunshell(w: GPtr<u8>, e: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<f32>, size: f32) = thiscall 0x73A3E0 => crate::weapon::add_gunshell;
+    pub fn add_gunshell(this: sa_world::views::Weapon, creator: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<f32>, size: f32) = thiscall 0x73A3E0 => crate::weapon::add_gunshell;
 }
 
 orig! {
     /// `CWeapon::GenerateDamageEvent` (0x73A530)
-    pub fn generate_damage_event(victim: GPtr<u8>, creator: GPtr<u8>, ty: i32, damage: i32, piece: i32, dir: u32) -> u8 = cdecl 0x73A530 => crate::weapon_impact::generate_damage_event;
+    pub fn generate_damage_event(victim: sa_core::views::Physical, creator: GPtr<u8>, ty: i32, damage: i32, piece: i32, dir: u32) -> u8 = cdecl 0x73A530 => crate::weapon_impact::generate_damage_event;
 }
 
 orig! {
     /// `CWeapon::Reload` (0x73AEB0)
-    pub fn weapon_reload(w: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x73AEB0 => crate::weapon::reload;
+    pub fn weapon_reload(this: sa_world::views::Weapon, owner: GPtr<u8>) = thiscall 0x73AEB0 => crate::weapon::reload;
 }
 
 orig! {
@@ -120,17 +120,17 @@ orig! {
 
 orig! {
     /// `CWeapon::FireInstantHit` (0x73FB10)
-    pub fn fire_instant_hit(w: GPtr<u8>, by: GPtr<u8>, origin: GPtr<u8>, muzzle: GPtr<u8>, target: GPtr<u8>, pos: GPtr<u8>, drive_by: GPtr<u8>, a: u32, b: u32) -> u8 = thiscall 0x73FB10 => crate::fire_instant_hit::fire_instant_hit;
+    pub fn fire_instant_hit(this: sa_world::views::Weapon, firer: sa_core::views::Entity, origin: GPtr<u8>, muzzle: GPtr<u8>, target_ent: sa_core::views::Physical, target: GPtr<u8>, alt: GPtr<u8>, force_aim: u32, muzzle_fx: u32) -> u8 = thiscall 0x73FB10 => crate::fire_instant_hit::fire_instant_hit;
 }
 
 orig! {
     /// `CWeapon::FireProjectile` (0x741360)
-    pub fn weapon_fire_projectile(w: GPtr<u8>, firer: GPtr<u8>, origin: GPtr<u8>, target_ent: GPtr<u8>, target: GPtr<u8>, force: f32) -> u8 = thiscall 0x741360 => crate::fire_projectile::fire_projectile;
+    pub fn weapon_fire_projectile(this: sa_world::views::Weapon, firer: sa_core::views::Entity, origin: sa_core::views::Vector, target_ent: GPtr<u8>, target_pos: GPtr<u8>, force: f32) -> u8 = thiscall 0x741360 => crate::fire_projectile::fire_projectile;
 }
 
 orig! {
     /// `CWeaponInfo::GetWeaponInfo-original` (0x743C60)
-    pub fn get_weapon_info(wt: i32, skill: u8) -> GPtr<u8> = cdecl 0x743C60 => crate::weapon_info::get_weapon_info;
+    pub fn get_weapon_info(ty: i32, skill: u8) -> sa_world::views::WeaponInfo = cdecl 0x743C60 => crate::weapon_info::get_weapon_info;
 }
 
 orig! {

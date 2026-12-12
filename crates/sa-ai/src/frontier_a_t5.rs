@@ -752,7 +752,7 @@ impl TaskSimpleIkChain {
                 rd::<u32>(self.ptr(), 0x28), rd::<u32>(self.ptr(), 0x2C), tx, ty, tz, rd::<u32>(self.ptr(), 0x3C), self.duration().read() as u32,
                 self.blend_duration().read() as u32)
         });
-        if !self.ik_chain().read().is_null() {
+        if self.ik_chain().read().is_some() {
             for o in [0x44, 0x48, 0x4C, 0x50] {
                 wr::<u32>(t, o, rd::<u32>(self.ptr(), o));
             }
