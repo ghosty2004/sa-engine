@@ -67,9 +67,6 @@ orig! {
     fn shell_link_get_path(obj: GPtr<u8>, file: GPtr<u8>, cch: i32, data: GPtr<u8>, flags: u32) -> i32 = stdcall vslot 0xC => unported;
     /// `IPersistFile::Load(name, mode)` (vtable +0x14)
     fn persist_file_load(obj: GPtr<u8>, name: GPtr<u16>, mode: u32) -> i32 = stdcall vslot 0x14 => unported;
-    impl AeWmaDecoder {
-        pub fn constructor(self, stream: GPtr<u8>) -> u32 = thiscall 0x502720 => unported;
-    }
 }
 
 /// The empty directory string (0x858B54) `CFileMgr::SetDir` gets after the user-files work.
@@ -184,7 +181,7 @@ pub fn load_user_track(this: u32, track: u32) -> u32 {
         }
         3 => {
             let d = crt_new(0x20038);
-            if d.is_null() { 0 } else { AeWmaDecoder::from(d).constructor(stream) }
+            if d.is_null() { 0 } else { AeWmaDecoder::from(d).constructor(stream).addr() as u32 }
         }
         _ => 0,
     };

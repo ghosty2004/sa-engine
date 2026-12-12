@@ -16,6 +16,7 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::pools::HOOKS,
     crate::msvc_string::HOOKS,
     crate::model_info_accelerator::HOOKS,
+    crate::debug_socket::HOOKS,
     crate::quadtree::HOOKS,
     crate::references::HOOKS,
     crate::directory::HOOKS,

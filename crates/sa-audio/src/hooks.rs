@@ -38,6 +38,8 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::audio_data_stream::HOOKS,
     crate::stream_threads::HOOKS,
     crate::audio_shutdown::HOOKS,
+    crate::channel_teardown::HOOKS,
+    crate::wma_decoder::HOOKS,
     crate::beat_info::HOOKS,
     crate::weather_update_parameters::HOOKS,
     crate::generated::HOOKS,
@@ -58,6 +60,8 @@ pub const MODULES: &[&[HookReg]] = &[
 pub const GLOBALS: &[&[GlobalDesc]] = &[
     common::GLOBALS,
     crate::stream_threads::GLOBALS,
+    crate::channel_teardown::GLOBALS,
+    crate::wma_decoder::GLOBALS,
     data::GLOBALS,
     engine::GLOBALS,
     hardware::GLOBALS,

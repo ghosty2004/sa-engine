@@ -244,3 +244,4 @@ address,name,subsystem,role,confidence,evidence
 0x731b30,CPool<T>::Flush,UNK-game,,high,"size > 0: owned objects/byte map freed (operator delete), +0..+0xC cleared; same shape as CPools::ShutDown pools (FRONTIER-2 rest)"
 0x5d28b0,CPedSaveStructure::~CPedSaveStructure,UNK-game,,high,"eh vector destructor iterator(this+0x14, 0x1C, 13, ~CWeapon 0x4411a0); EH unwind of CPed::Load/Save (FRONTIER-2 rest)"
 0x5d28f0,CVehicleSaveStructure::~CVehicleSaveStructure,UNK-game,,high,jmp ~CMatrix 0x59acd0; EH unwind of CVehicle::Load/Save (FRONTIER-2 rest)
+0x4f0b50,CAEStaticChannel::~CAEStaticChannel,AUDIO,,high,"stores vtable 0x85f3cc (CAEStaticChannel), releases the buffers (+8, +0xC), then ~CAEAudioChannel 0x4d7910; called by the vtable 0x85f3cc deleting destructor 0x4f1020 (FRONTIER-2 rest)"

@@ -59,29 +59,12 @@ address,name,subsystem,crate,verdict,evidence,prev_state,prev_source,prev_eviden
 0x4cf9e0,CQuaternion::Copy,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
 0x4d37d0,CQuaternion::Conjugate,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
 0x4d40a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
-0x4d7910,CAEAudioChannel::~CAEAudioChannel,AUDIO,sa-audio,reachable,root: rel32@0x83c133 outside every catalogued body,specified,REA,named by CAT-5/CAT-12 (class game); name from cat6:src-addr-comment (medium)
-0x4d7c00,CAEAudioChannel::~CAEAudioChannel,AUDIO,sa-audio,reachable,slot@0x85f03c from vtable 0x85f03c,specified,REA,named by CAT-5/CAT-12 (class game)
 0x4dc550,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x4e7990,,AUDIO,sa-audio,reachable,call from 0x4e7cb0,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x4e7a80,,AUDIO,sa-audio,reachable,call from 0x4e7cb0,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x4f0b50,,AUDIO,sa-audio,reachable,rel32@0x4f1023 from 0x4f1020,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x4f1020,CAEAudioChannel::~CAEAudioChannel,AUDIO,sa-audio,reachable,slot@0x85f3cc from vtable 0x85f3cc,specified,REA,named by CAT-5/CAT-12 (class game)
 0x4f1200,CAEStreamThread::Pause,AUDIO,sa-audio,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
 0x4f1210,CAEStreamThread::Resume,AUDIO,sa-audio,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
-0x4f2200,CAEStreamingChannel::Destructor,AUDIO,sa-audio,reachable,call from 0x4f27f0,specified,gta-reversed,"gta-reversed hook, reversed"
-0x4f27f0,CAEStreamingChannel::~CAEStreamingChannel,AUDIO,sa-audio,reachable,slot@0x85f3f0 from vtable 0x85f3f0,specified,REA,named by CAT-5/CAT-12 (class game)
-0x4f2860,CAEStreamingDecoder::~CAEStreamingDecoder,AUDIO,sa-audio,reachable,slot@0x85f430 from vtable 0x85f418,specified,REA,named by CAT-5/CAT-12 (class game); name from cat6:vtable-class (high)
 0x4f32c0,CAEUserRadioTrackManager::IsShortcut,AUDIO,sa-audio,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
 0x4f32f0,CAEUserRadioTrackManager::DeleteUserTracksInfo,AUDIO,sa-audio,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
 0x4f3f30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
-0x502720,CAEWMADecoder::Constructor,AUDIO,sa-audio,reachable,call from 0x4f35f0,specified,gta-reversed,"gta-reversed hook, reversed"
-0x502760,CAEWMADecoder::Destructor,AUDIO,sa-audio,reachable,rel32@0x502c43 from 0x502c40,specified,gta-reversed,"gta-reversed hook, reversed"
-0x5027d0,CAEWMADecoder::FillBuffer,AUDIO,sa-audio,reachable,slot@0x862d94 from vtable 0x862d90,specified,gta-reversed,"gta-reversed hook, reversed"
-0x502990,CAEWMADecoder::SelectStreamIndex,AUDIO,sa-audio,reachable,rel32@0x502ce3 from 0x502c60,specified,gta-reversed,"gta-reversed hook, reversed"
-0x502af0,CAEWMADecoder::GetStreamPlayTimeMs,AUDIO,sa-audio,reachable,slot@0x862d9c from vtable 0x862d90,specified,gta-reversed,"gta-reversed hook, reversed"
-0x502b50,CAEWMADecoder::SetCursor,AUDIO,sa-audio,reachable,slot@0x862da0 from vtable 0x862d90,specified,gta-reversed,"gta-reversed hook, reversed"
-0x502c40,CAEWMADecoder::~CAEWMADecoder,AUDIO,sa-audio,reachable,slot@0x862da8 from vtable 0x862d90,specified,REA,named by CAT-5/CAT-12 (class game); name from cat6:vtable-class (high)
-0x502c60,CAEWMADecoder::Initialise,AUDIO,sa-audio,reachable,slot@0x862d90 from vtable 0x862d90,specified,gta-reversed,"gta-reversed hook, reversed"
 0x508a10,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
 0x508b80,,UNK-game,,dead,only dead referrers: call from 0x509230 (dead); rel32@0x5092c7 from 0x509230 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
 0x508d30,,UNK-game,,dead,only dead referrers: call from 0x509230 (dead); rel32@0x50934e from 0x509230 (dead); rel32@0x5093ef from 0x509230 (dead); rel32@0x50948f from 0x509230 (dead); rel32@0x509514 from 0x509230 (dead); rel32@0x509591 from 0x509230 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
@@ -157,12 +140,6 @@ address,name,subsystem,crate,verdict,evidence,prev_state,prev_source,prev_eviden
 0x59c270,CQuaternion::Multiply,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
 0x59c530,CQuaternion::Set,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
 0x59c630,CQuaternion::Slerp,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
-0x59cb70,vt_866db0::Destructor,AUDIO,sa-audio,reachable,slot@0x866db0 from vtable 0x866db0,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x59cc70,vt_866db0::SynchPlayback,AUDIO,sa-audio,reachable,slot@0x866dc8 from vtable 0x866db0,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x59ccc0,vt_866db0::Stop,AUDIO,sa-audio,reachable,slot@0x866dcc from vtable 0x866db0,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x59cce0,vt_866db0::SetFrequencyScalingFactor,AUDIO,sa-audio,reachable,slot@0x866dd0 from vtable 0x866db0,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x59cd10,vt_866db0::vfunc_9,AUDIO,sa-audio,reachable,slot@0x866dd4 from vtable 0x866db0,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
-0x59cd50,vt_866db0::Play,AUDIO,sa-audio,reachable,slot@0x866dc4 from vtable 0x866db0,specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
 0x5a43a0,CClothesBuilder::nullptr,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
 0x5a47b0,CClothesBuilder::ReleaseGeometry,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
 0x5a4810,CClothesBuilder::GetAtomicWithName,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
@@ -179,7 +156,7 @@ address,name,subsystem,crate,verdict,evidence,prev_state,prev_source,prev_eviden
 0x5bd5a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
 0x5bd5d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
 0x5d0320,JPegPlugin::JPegDecompressToVramFromBuffer,RW,sa-rwcore,reachable,root: dword@0x5d07e5 outside every catalogued body,specified,gta-reversed,"gta-reversed hook, reversed"
-0x5d0570,,UNK-game,,reachable,call from 0x5d05f0,unknown,REA,"unnamed (class game); low-confidence name hint: sub_5d0570_from_JPegPlugin__JPegDecompressToRaster (names-extra hint-caller, low)"
+0x5d0570,,UNK-game,,reachable,rel32@0x5d06dc from 0x5d05f0,unknown,REA,"unnamed (class game); low-confidence name hint: sub_5d0570_from_JPegPlugin__JPegDecompressToRaster (names-extra hint-caller, low)"
 0x5d05f0,JPegPlugin::JPegDecompressToRaster,RW,sa-rwcore,reachable,root: rel32@0x5d0809 outside every catalogued body,specified,gta-reversed,"gta-reversed hook, reversed"
 0x5d0740,JPegPlugin::JPegCompressScreenToBuffer,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
 0x5d28d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
@@ -202,8 +179,8 @@ address,name,subsystem,crate,verdict,evidence,prev_state,prev_source,prev_eviden
 0x5dcf00,CPlantMgr::_UpdateLocTris,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
 0x5dd370,CPlantSurfPropMgr::AllocSurfProperties,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
 0x5deb90,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
-0x5eaf60,CPedAttractor::AbortPedTasks,AI,sa-ai,reachable,rel32@0x5eb620 from 0x5eb5f0,specified,gta-reversed,"gta-reversed hook, reversed"
-0x5eb5f0,CPedAttractorManager::RemoveEffect<CPedAttractor>,AI,sa-ai,reachable,root: rel32@0x5eba4a outside every catalogued body,specified,gta-reversed,"gta-reversed hook, reversed"
+0x5eaf60,CPedAttractor::AbortPedTasks,AI,sa-ai,reachable,call from 0x5eb5f0,specified,gta-reversed,"gta-reversed hook, reversed"
+0x5eb5f0,CPedAttractorManager::RemoveEffect<CPedAttractor>,AI,sa-ai,reachable,root: rel32@0x5ebaa5 outside every catalogued body,specified,gta-reversed,"gta-reversed hook, reversed"
 0x5eba30,CPedAttractorManager::RemoveEffect-,AI,sa-ai,dead,only dead referrers: call from 0x6f9e80 (dead); rel32@0x6f9e9b from 0x6f9e80 (dead); coverage 0 hits,specified,gta-reversed,"gta-reversed hook, reversed"
 0x5ec040,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
 0x5ec0b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
@@ -426,9 +403,9 @@ address,name,subsystem,crate,verdict,evidence,prev_state,prev_source,prev_eviden
 0x7ef900,RwIm3DRenderLine,RW,sa-rwcore,dead,only dead referrers: call from 0x6ff460 (dead); rel32@0x6ff4e2 from 0x6ff460 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
 0x7ef9e0,RwIm3DGetRenderPipeline,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
 0x7f2720,RwMatrixQueryRotate,RW,sa-rwcore,reachable,root: rel32@0x7ebec1 outside every catalogued body,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
-0x7f2930,,RW,sa-rwcore,reachable,call from 0x7f2720,unknown,REA,"unnamed (class RW); low-confidence name hint: _rwMatrixToQuat (rw-names, low)"
+0x7f2930,,RW,sa-rwcore,reachable,rel32@0x7f27ec from 0x7f2720,unknown,REA,"unnamed (class RW); low-confidence name hint: _rwMatrixToQuat (rw-names, low)"
 0x7f3aa0,RwTextureGenerateMipmapName,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
-0x803740,,RW,sa-rwcore,reachable,call from 0x5d0570,unknown,REA,"unnamed (class RW); low-confidence name hint: RwImageGammaCorrectValue (rw-names, low)"
+0x803740,,RW,sa-rwcore,reachable,rel32@0x5d05bc from 0x5d0570,unknown,REA,"unnamed (class RW); low-confidence name hint: RwImageGammaCorrectValue (rw-names, low)"
 0x8049f0,RwTexDictionaryStreamWrite,RW,sa-rwcore,reachable,root: rel32@0x5b38de outside every catalogued body,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
 0x804c30,RwTexDictionaryStreamRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
 0x805330,RxClusterSetStride,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
@@ -464,6 +441,6 @@ address,name,subsystem,crate,verdict,evidence,prev_state,prev_source,prev_eviden
 0x80d100,,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,"unnamed (class RW); low-confidence name hint: _rwSSEV3dTransformPointsUnaligned (rw-names, low)"
 0x80d210,,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,"unnamed (class RW); low-confidence name hint: _rwSSEV3dTransformVectorsUnaligned (rw-names, low)"
 0x80d680,,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,"unnamed (class RW); low-confidence name hint: _rwCPUGetInfo (rw-names, low)"
-0x85707f,_rwX87V3dTransformVectors,RW,sa-rwcore,reachable,fnref from 0x7f5f70,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
-0x8570ef,_rwX87V3dTransformPoint,RW,sa-rwcore,reachable,fnref from 0x7f5f70,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
-0x857160,_rwX87V3dTransformVector,RW,sa-rwcore,reachable,fnref from 0x7f5f70,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x85707f,_rwX87V3dTransformVectors,RW,sa-rwcore,reachable,dword@0x7f698c from 0x7f5f70,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x8570ef,_rwX87V3dTransformPoint,RW,sa-rwcore,reachable,dword@0x7f699b from 0x7f5f70,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x857160,_rwX87V3dTransformVector,RW,sa-rwcore,reachable,dword@0x7f6991 from 0x7f5f70,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)

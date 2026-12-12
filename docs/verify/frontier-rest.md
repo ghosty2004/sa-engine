@@ -8,7 +8,6 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 
 | crate | subsystem | functions |
 |---|---|---|
-| sa-audio | AUDIO | 23 |
 | sa-rwcore | RW | 13 |
 | sa-ai | AI | 2 |
 | sa-render | RENDER | 2 |
@@ -16,33 +15,7 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 | (no crate yet) | UNK-game | 1 |
 | sa-pop | POP | 1 |
 | sa-veh | VEH | 1 |
-| **total** | | 44 |
-
-## sa-audio / AUDIO (23)
-
-- 0x4d7910 CAEAudioChannel::~CAEAudioChannel (specified)
-- 0x4e7990 (unnamed) (specified)
-- 0x4e7a80 (unnamed) (specified)
-- 0x5027d0 CAEWMADecoder::FillBuffer (specified)
-- 0x502990 CAEWMADecoder::SelectStreamIndex (specified)
-- 0x502af0 CAEWMADecoder::GetStreamPlayTimeMs (specified)
-- 0x502b50 CAEWMADecoder::SetCursor (specified)
-- 0x59cc70 vt_866db0::SynchPlayback (specified)
-- 0x59ccc0 vt_866db0::Stop (specified)
-- 0x59cce0 vt_866db0::SetFrequencyScalingFactor (specified)
-- 0x59cd10 vt_866db0::vfunc_9 (specified)
-- 0x4d7c00 CAEAudioChannel::~CAEAudioChannel (specified)
-- 0x4f0b50 (unnamed) (specified)
-- 0x4f2200 CAEStreamingChannel::Destructor (specified)
-- 0x502c60 CAEWMADecoder::Initialise (specified)
-- 0x59cb70 vt_866db0::Destructor (specified)
-- 0x59cd50 vt_866db0::Play (specified)
-- 0x4f1020 CAEAudioChannel::~CAEAudioChannel (specified)
-- 0x4f27f0 CAEStreamingChannel::~CAEStreamingChannel (specified)
-- 0x4f2860 CAEStreamingDecoder::~CAEStreamingDecoder (specified)
-- 0x502720 CAEWMADecoder::Constructor (specified)
-- 0x502760 CAEWMADecoder::Destructor (specified)
-- 0x502c40 CAEWMADecoder::~CAEWMADecoder (specified)
+| **total** | | 21 |
 
 ## sa-rwcore / RW (13)
 
