@@ -9,6 +9,9 @@ Usage: python3 -I tools/catalog/reachability.py [--apply | --undo | --check]
   --apply    also move every row proven dead to `excluded` with evidence `dead-code: ...` (progress.py keeps it on
              merge); the row's previous state, source and evidence stay in reachability.csv;
   --undo     restore every `dead-code:` row of catalog/state.csv from reachability.csv's prev_* columns;
+             A row whose function already has a registered port (a `#[hook]` / `#[native]` or a documented Rust port, tools/verify/state_check.py, that the state
+             does not record yet) gets the verdict `reachable-ported` / `dead-ported`: it is neither queued nor
+             excluded (the generators own those rows);
   --check    exit 1 when a `dead-code:` row of state.csv is reachable under the current catalogue, or a row
              proven dead is still `specified` / `unknown`.
 
@@ -42,6 +45,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'verify'))
 sys.path.insert(0, HERE)
 import frontier as F  # noqa: E402
+import state_check  # noqa: E402
 import progress  # noqa: E402
 
 ROOT = F.ROOT
@@ -234,6 +238,7 @@ def compute():
         return 'only dead referrers: ' + '; '.join(parts) + more + '; coverage 0 hits'
 
     crates = crate_of()
+    registered = state_check.registered() | state_check.documented_ports()
     old = {}
     if OUT_CSV.exists():
         old = {int(r['address'], 16): r for r in csv.DictReader(open(OUT_CSV))}
@@ -246,7 +251,7 @@ def compute():
         prev = old.get(a) if is_dead_row else None
         rows.append({'address': hx(a), 'name': r['name'], 'subsystem': r['subsystem'],
                      'crate': crates.get(r['subsystem'], ''),
-                     'verdict': 'reachable' if a in why else 'dead',
+                     'verdict': ('reachable' if a in why else 'dead') + ('-ported' if a in registered else ''),
                      'evidence': why[a] if a in why else dead_evidence(a),
                      'prev_state': prev['prev_state'] if prev else r['state'],
                      'prev_source': prev['prev_source'] if prev else r['source'],
