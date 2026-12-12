@@ -313,8 +313,8 @@ pub fn set_geometry(a: GPtr<u8>, geom: GPtr<u8>, flags: u32) -> GPtr<u8> {
     a
 }
 
-/// The body of `RpAtomicDestroy` (also inlined by `RpClumpDestroy`).
-pub fn destroy_body(a: GPtr<u8>) {
+/// The body of `RpAtomicDestroy` (also inlined by `RpClumpDestroy`); the free's result.
+pub fn destroy_body(a: GPtr<u8>) -> GPtr<u8> {
     registry_deinit_object(atomic_registry(), a);
     let rep = p8(rd::<u32>(a, 0x14));
     if !rep.is_null() {
@@ -330,7 +330,7 @@ pub fn destroy_body(a: GPtr<u8>) {
         }
     }
     object_release_frame(a);
-    rw_memory_free(atomic_freelist(), a);
+    rw_memory_free(atomic_freelist(), a)
 }
 
 /// `RpAtomicDestroy` (0x749DC0): plugin destructors first; not removed from its clump. Returns 1.
@@ -338,6 +338,22 @@ pub fn destroy_body(a: GPtr<u8>) {
 pub fn destroy(a: GPtr<u8>) -> u32 {
     destroy_body(a);
     1
+}
+
+/// `_rpAtomicDestructor(atomic, data)` (0x7496A0): the `RwFreeListForAllUsed` callback the clump module's close
+/// runs over the atomics still allocated: the body of `RpAtomicDestroy`; returns the free's result.
+#[hook(addr = 0x7496A0, conv = cdecl, name = "_rpAtomicDestructor", expect = "56 8B 74 24 08 57 56 68 4C 62 8D 00",
+       unverified = "frontier2-rw1", route = "L2", hazards = "heap-writes")]
+pub fn destructor(a: GPtr<u8>, _data: u32) -> GPtr<u8> {
+    destroy_body(a)
+}
+
+/// `FUN_0074bcc0(atomic)` (0x74BCC0): the body of `RpAtomicDestroy`, returning the atomic.
+#[hook(addr = 0x74BCC0, conv = cdecl, name = "FUN_0074bcc0", expect = "56 8B 74 24 08 57 56 68 4C 62 8D 00",
+       unverified = "frontier2-rw1", route = "L2", hazards = "heap-writes")]
+pub fn destroy_returning_atomic(a: GPtr<u8>) -> GPtr<u8> {
+    destroy_body(a);
+    a
 }
 
 /// `RpAtomicClone` (0x749E60): header bytes, inline SetGeometry, then the source's bounding sphere,
@@ -435,6 +451,8 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_DEFAULT_FRAME_SYNC_CALLBACK,
     HOOK_SET_GEOMETRY,
     HOOK_DESTROY,
+    HOOK_DESTRUCTOR,
+    HOOK_DESTROY_RETURNING_ATOMIC,
     HOOK_CLONE,
     HOOK_REGISTER_PLUGIN,
     HOOK_REGISTER_PLUGIN_STREAM,

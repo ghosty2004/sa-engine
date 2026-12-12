@@ -36,7 +36,7 @@ use crate::bindings::free_list_create as rw_free_list_create;
 use crate::bindings::free_list_destroy as rw_free_list_destroy;
 orig! {
     /// `_rpMeshRead(stream, object, matList)` (0x758EC0)
-    fn rp_mesh_read_call(s: GPtr<u8>, obj: GPtr<u8>, ml: GPtr<u8>) -> GPtr<u8> = cdecl 0x758EC0 => rp_mesh_read;
+    pub(crate) fn rp_mesh_read_call(s: GPtr<u8>, obj: GPtr<u8>, ml: GPtr<u8>) -> GPtr<u8> = cdecl 0x758EC0 => rp_mesh_read;
     /// A mesh callback `cb(mesh, header, data)` (`_rpMeshHeaderForAllMeshes`)
     fn call_mesh_cb(f: u32, m: GPtr<u8>, h: GPtr<u8>, data: u32) -> GPtr<u8> = cdecl dyn => unported;
 }

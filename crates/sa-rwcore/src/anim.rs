@@ -230,7 +230,7 @@ pub fn hanim_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
 }
 
 /// `frame + [0xC9B8C8]`.
-fn hanim_ext(frame: GPtr<u8>) -> GPtr<u8> {
+pub(crate) fn hanim_ext(frame: GPtr<u8>) -> GPtr<u8> {
     frame.byte_add(HANIM_FRAME_OFFSET.get() as isize)
 }
 
@@ -385,7 +385,7 @@ pub fn uvanim_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
 }
 
 /// `material + [0xC9B8D0]`.
-fn uv_ext(m: GPtr<u8>) -> GPtr<u8> {
+pub(crate) fn uv_ext(m: GPtr<u8>) -> GPtr<u8> {
     m.byte_add(UVANIM_MATERIAL_OFFSET.get() as isize)
 }
 

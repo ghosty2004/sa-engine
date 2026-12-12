@@ -444,6 +444,11 @@ orig! {
 }
 
 orig! {
+    /// `RwCameraFrustumTestSphere` (0x7EE2D0)
+    pub fn camera_frustum_test_sphere(cam: GPtr<u8>, sphere: GPtr<u8>) -> i32 = cdecl 0x7EE2D0 => crate::camera::frustum_test_sphere;
+}
+
+orig! {
     /// `RwCameraRegisterPlugin` (0x7EE450)
     pub fn camera_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 = cdecl 0x7EE450 => crate::camera::register_plugin;
 }

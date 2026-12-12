@@ -394,6 +394,20 @@ fn destroy_ext_list(c: GPtr<u8>, list: isize, off: &sa_core::mem::Global<i32>, d
 /// unlinked), lights, cameras, the frame hierarchy, the clump. Returns 1.
 #[hook(addr = 0x74A310, conv = cdecl, name = "RpClumpDestroy", expect = "53 55 56 8B 74 24 10")]
 pub fn destroy(c: GPtr<u8>) -> u32 {
+    destroy_body(c);
+    1
+}
+
+/// `_rpClumpDestructor(clump, data)` (0x749520): the `RwFreeListForAllUsed` callback the clump module's close runs
+/// over the clumps still allocated: the body of `RpClumpDestroy`; returns the free's result.
+#[hook(addr = 0x749520, conv = cdecl, name = "_rpClumpDestructor", expect = "53 55 56 8B 74 24 10 57 56 68 64 62 8D 00",
+       unverified = "frontier2-rw1", route = "L2", hazards = "heap-writes")]
+pub fn destructor(c: GPtr<u8>, _data: u32) -> GPtr<u8> {
+    destroy_body(c)
+}
+
+/// The body of `RpClumpDestroy` and `_rpClumpDestructor`; the free's result.
+fn destroy_body(c: GPtr<u8>) -> GPtr<u8> {
     registry_deinit_object(clump_registry(), c);
     let head = c.byte_add(8);
     let mut l = p8(rd::<u32>(c, 8));
@@ -408,8 +422,7 @@ pub fn destroy(c: GPtr<u8>) -> u32 {
     if !root.is_null() {
         frame_destroy_hierarchy(root);
     }
-    rw_memory_free(p8(rd::<u32>(module_data(), 4)), c);
-    1
+    rw_memory_free(p8(rd::<u32>(module_data(), 4)), c)
 }
 
 /// `RpAtomicDestroy` on every atomic of `c` (next read before; stops after a NULL atomic pointer).
@@ -618,6 +631,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_CLONE,
     HOOK_CREATE,
     HOOK_DESTROY,
+    HOOK_DESTRUCTOR,
     HOOK_ADD_ATOMIC,
     HOOK_REMOVE_ATOMIC,
     HOOK_ADD_LIGHT,

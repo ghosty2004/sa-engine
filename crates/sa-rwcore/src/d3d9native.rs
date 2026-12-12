@@ -41,7 +41,7 @@ orig! {
     /// The resource entry destroy notify `(entry)` (0x4C9990)
     fn entry_destroy(e: GPtr<u8>) = cdecl 0x4C9990 => unported;
     /// `RpWorldSectorGetWorld(sector)` (0x74F4E0)
-    fn world_sector_get_world(s: GPtr<u8>) -> GPtr<u8> = cdecl 0x74F4E0 => unported;
+    pub(crate) fn world_sector_get_world(s: GPtr<u8>) -> GPtr<u8> = cdecl 0x74F4E0 => unported;
 }
 
 /// The size `GetSize` reports for a native resource entry: the declaration element count from
