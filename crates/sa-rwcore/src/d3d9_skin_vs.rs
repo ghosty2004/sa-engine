@@ -101,7 +101,7 @@ fn upload_bone_runs(base: u32, list: GPtr<u8>, used: u32, by_index: bool) {
 /// (`peek`; the callbacks fill them), and the original keeps the colour pointer and the base register in the caller's
 /// geometry argument slot.
 #[hook(addr = 0x7C8060, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "83 EC 3C 53 55 56 8B 74 24 50",
-       peek = 0x38, unverified = "frontier2-c27", route = "L2", hazards = "heap-writes,stack-residue",
+       peek = 0x38, route = "L2", hazards = "heap-writes,stack-residue",
        note = "keeps the material colour pointer and the bone base register in the caller's geometry argument slot")]
 pub fn skin_render_vertex_shader(cbs: GPtr<u8>, atomic: GPtr<u8>, geo: GPtr<u8>, skin: GPtr<u8>, hier: GPtr<u8>) {
     let residue = |off: i32| sa_core::abi::peek_stack(0x7C8060, off).unwrap_or(0);

@@ -860,7 +860,7 @@ pub fn immediate_module_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr
 /// `RwCameraClear(camera, color, mode)` (0x7EE340): the device's clear (`RwGlobals` +0x9C); the camera
 /// when it succeeded, else NULL.
 #[hook(addr = 0x7EE340, conv = cdecl, name = "RwCore::RwCameraClear", expect = "8B 4C 24 0C A1 24 7B C9 00",
-       unverified = "rw5-core-2", route = "L3-only", hazards = "none", recs = "grove-walk",
+       route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "D3D clear (device effects)")]
 pub fn camera_clear(c: GPtr<u8>, color: u32, mode: u32) -> GPtr<u8> {
     if device_camera_clear(c, color, mode) != 0 { c } else { GPtr::NULL }

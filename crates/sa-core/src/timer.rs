@@ -100,7 +100,7 @@ orig! {
 /// `GetOSWPerformanceTime()` (0x5617A0): `QueryPerformanceCounter` into a local, returned in EDX:EAX (the
 /// timer function installed when a performance counter exists).
 #[hook(addr = 0x5617A0, conv = cdecl, name = "FUN_005617a0", expect = "83 EC 08 8D 44 24 00 50",
-       unverified = "frontier2-game1", route = "split", hazards = "none", note = "reads the performance counter")]
+       route = "split", hazards = "none", note = "reads the performance counter")]
 pub fn get_os_performance_time() -> u64 {
     let mut c: u64 = 0;
     query_performance_counter_cycles(GPtr::from_raw(&raw mut c));

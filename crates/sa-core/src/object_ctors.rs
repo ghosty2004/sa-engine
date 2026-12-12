@@ -161,7 +161,7 @@ pub fn col_model_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// `CBoundingBox::CBoundingBox()` (stub 0x40FAF0 → .HOODLUM 0x1566620): min = (1, 1, 1), max =
 /// (-1, -1, -1) (each through a stack temporary, not reproduced).
 #[hook(addr = 0x40FAF0, conv = thiscall, name = "CBoundingBox", expect = "E9 2B 6B 15 01",
-       unverified = "std5-ctor-1-r", route = "L2", hazards = "none", recs = "boot")]
+       route = "L2", hazards = "none", recs = "boot")]
 pub fn bounding_box_ctor(this: GPtr<u8>) -> GPtr<u8> {
     for i in 0..3 {
         wr::<u32>(this, 4 * i, 0x3F80_0000);

@@ -358,7 +358,7 @@ pub fn pipeline_copy_into(dst: u32, src: u32) -> i32 {
 /// `n <-> idx`), `ctx->next = n + 1`, and for each output `t != -1` of the placed node counts the
 /// visit and recurses when every input of `t` has been visited.
 #[hook(addr = 0x8067B0, conv = cdecl, name = "FUN_008067b0", expect = "83 EC 40 8B 44 24 48 53",
-       unverified = "std4-rxpipe-1-r", route = "L2", hazards = "heap-writes")]
+       route = "L2", hazards = "heap-writes")]
 pub fn pipeline_top_sort(ctx: u32, idx: u32) {
     let pipe = r(ctx);
     let n = r(ctx + 4);

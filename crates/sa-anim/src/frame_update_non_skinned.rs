@@ -48,7 +48,7 @@ use sa_core::field::rdata_one as one;
 /// `Q.Normalise()`, `Q.Get(m)`. Unless flag bit 2: `m.pos = T + (1 - blendT) * bonePos` (T not scaled by blendT,
 /// unlike the skinned callback). Always `RwMatrixUpdate(m)`.
 #[hook(addr = 0x4D30A0, conv = cdecl, name = "RpAnimBlend::FrameUpdateCallBackNonSkinned", expect = "83 EC 3C 53 8B 5C 24 44",
-       unverified = "samp-rw-2", route = "L2", hazards = "heap-writes", recs = "anim-input",
+       route = "L2", hazards = "heap-writes", recs = "anim-input",
        note = "writes the frame's matrix; the original keeps the partial sum in its fd argument slot")]
 pub fn frame_update_non_skinned(fd: AnimBlendFrameData, data: GPtr<u8>) {
     let flags = fd.flags().read().bits();
@@ -168,7 +168,7 @@ use crate::frame_update::add;
 /// := identity with a zero position, `Q.Normalise()`, `Q.Get(m)`. Unless bit 2: the ped position (`gpAnimBlendClump`
 /// +0xC) = `delta - curr` (+ `loop` when any looped), `m.pos = T - delta + bonePos`. Always `RwMatrixUpdate(m)`.
 #[hook(addr = 0x4D2450, conv = reg("args = eax stack"), name = "RpAnimBlend::FrameUpdateCallBackNonSkinnedWith3dVelocityExtraction", expect = "83 EC 74 53 56 8B F0",
-       unverified = "intro2-1-r", route = "L2", hazards = "heap-writes", recs = "intro",
+       route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the intro cutscene's objects; writes the frame's matrix")]
 pub fn frame_update_non_skinned_with_3d_velocity(data: GPtr<u8>, fd: AnimBlendFrameData) {
     non_skinned_velocity_3d(data, fd, false);

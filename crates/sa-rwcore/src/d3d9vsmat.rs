@@ -674,7 +674,7 @@ fn write_inverse_radius(slot: GPtr<u8>, light: GPtr<u8>) {
 /// cosine of at least 0.999) and colour, with reciprocal-radius slots of their own. Returns the vec4 after the
 /// last one written.
 #[hook(addr = 0x761170, conv = cdecl, name = "_rxD3D9VertexShaderDefaultLightingCallBack", expect = "8B 44 24 10 81 EC CC 00 00 00",
-       unverified = "frontier2-data-1", route = "L2", hazards = "heap-writes,x87-transcendental",
+       route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "writes the lights' frame marks and RwGlobals' light-frame counter")]
 pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u8>, desc: GPtr<u8>) -> GPtr<u8> {
     wr::<u8>(desc, 0, 0);

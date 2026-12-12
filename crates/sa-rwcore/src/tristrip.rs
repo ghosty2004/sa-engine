@@ -493,7 +493,7 @@ fn reset_trial_flags(arr: GPtr<u8>, n: u32) {
 /// the final pass emits the backward part reversed followed by the forward strip (or the forward
 /// strip alone) at the front of `list`. Returns 1.
 #[hook(addr = 0x759790, conv = cdecl, name = "FUN_00759790", expect = "83 EC 4C 8B 44 24 50 53",
-       unverified = "std5-tristrip-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn strip_material(tris: GPtr<u8>, n: u32, list: GPtr<u8>, winding: u32) -> u32 {
     let mut buckets = [0u32; 4];
     let mut edges = 0u32;
@@ -665,7 +665,7 @@ fn strip_material_exhaustive(tris: GPtr<u8>, n: u32, list: GPtr<u8>) {
 /// (0x10, `n / 2 + 1` per block) into `freelists`; per triangle a node {index, count 0, links 0,
 /// used 0} and its three edges (v0-v1, v1-v2, v2-v0) through 0x75A1B0. Returns the array.
 #[hook(addr = 0x75A090, conv = cdecl, name = "FUN_0075a090", expect = "8B 0D 24 7B C9 00 53 55",
-       unverified = "std5-tristrip-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn build_adjacency(n: u32, fls: GPtr<u8>, edges: GPtr<u8>, tris: GPtr<u8>) -> GPtr<u8> {
     let arr = rw_malloc(n * 4, HINT_STRIP);
     wr::<u32>(fls, 0, addr(free_list_create(0x24, n, 4, HINT_STRIP)));
@@ -696,7 +696,7 @@ pub fn build_adjacency(n: u32, fls: GPtr<u8>, edges: GPtr<u8>, tris: GPtr<u8>) -
 /// triangle gets `nodes[index]` as its second triangle and both triangles' neighbour counts go up;
 /// else a new edge {va, vb, nodes[index], NULL} goes to the front of the list. Returns the edge.
 #[hook(addr = 0x75A1B0, conv = cdecl, name = "FUN_0075a1b0", expect = "53 66 8B 5C 24 10 56",
-       unverified = "std5-tristrip-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn add_edge(fl: GPtr<u8>, edges: GPtr<u8>, va: u16, vb: u16, index: u32, nodes: GPtr<u8>) -> GPtr<u8> {
     let mut e = ptr(edges, 0);
     while !e.is_null() {
@@ -726,7 +726,7 @@ pub fn add_edge(fl: GPtr<u8>, edges: GPtr<u8>, va: u16, vb: u16, index: u32, nod
 /// else the second when set and unused) to the front of the next lower bucket. (The original keeps
 /// its edge counter in the `pass` argument slot.)
 #[hook(addr = 0x75A250, conv = cdecl, name = "FUN_0075a250", expect = "83 7C 24 0C 04 7D 0C",
-       unverified = "std5-tristrip-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn mark_used(t: GPtr<u8>, buckets: GPtr<u8>, pass: u32) {
     if (pass as i32) < 4 {
         wr::<u32>(t, 0x1C, 1);
@@ -770,7 +770,7 @@ pub fn mark_used(t: GPtr<u8>, buckets: GPtr<u8>, pass: u32) {
 /// ends the strip. Returns the number of triangles added. (The original keeps the new index in the
 /// `edge` argument slot.)
 #[hook(addr = 0x75A370, conv = cdecl, name = "FUN_0075a370", expect = "83 EC 14 53 55 56",
-       unverified = "std5-tristrip-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn extend_strip(s: GPtr<u8>, edge: GPtr<u8>, buckets: GPtr<u8>, _tris: GPtr<u8>, pass: u32) -> u32 {
     let mut count = 0u32;
     let mut alt = 0u32;
@@ -854,7 +854,7 @@ pub fn extend_strip(s: GPtr<u8>, edge: GPtr<u8>, buckets: GPtr<u8>, _tris: GPtr<
 /// index; the first index twice when the length is odd and `joinParity`). Each consumed strip is
 /// freed. `list` becomes the joined strip; 1.
 #[hook(addr = 0x75A660, conv = cdecl, name = "FUN_0075a660", expect = "53 55 8B 6C 24 0C",
-       unverified = "std5-tristrip-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn join_strips(list: GPtr<u8>, join_parity: u32) -> u32 {
     if rd::<u32>(list, 0) == 0 {
         return 0;

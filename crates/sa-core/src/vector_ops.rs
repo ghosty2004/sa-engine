@@ -35,7 +35,7 @@ pub fn dot_product(a: GPtr<u8>, b: GPtr<u8>) -> X87 {
 
 /// `CVector::Difference(const CVector& a, const CVector& b)` (0x40FE00): `this = a - b`.
 #[hook(addr = 0x40FE00, conv = thiscall, name = "CVector::Difference", expect = "8B 44 24 04 D9 00 8B 54 24 08",
-       unverified = "std5-math-3-r", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn difference(this: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) {
     for o in [0, 4, 8] {
         st(this, o, x(ld(a, o)).fsub_m(ld(b, o)));
@@ -69,7 +69,7 @@ fn rotate(m: GPtr<u8>, v: GPtr<u8>, k: isize) -> X87 {
 
 /// `CVector::FromMultiply(const CMatrix&, const CVector&)` (0x59C670): `this = m * v` (with position).
 #[hook(addr = 0x59C670, conv = thiscall, name = "CVector::FromMultiply", expect = "8B 44 24 04 8B 54 24 08 D9 40",
-       unverified = "std5-math-3-r", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn from_multiply(this: GPtr<u8>, m: GPtr<u8>, v: GPtr<u8>) {
     for k in 0..3 {
         st(this, 4 * k, rotate(m, v, k).fadd_m(ld(m, 0x30 + 4 * k)));

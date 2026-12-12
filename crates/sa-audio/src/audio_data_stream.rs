@@ -548,7 +548,7 @@ impl AeDataStream {
 
     /// Closed (+0xC) first, then `CloseHandle(handle)`; its result.
     #[hook(addr = 0x4dc2a0, conv = thiscall, name = "(missed by ghidra: cat7-call)", expect = "8B 41 04 50 C6 41 0C 00",
-           unverified = "frontier-rest-1", route = "split", hazards = "none",
+           route = "split", hazards = "none",
            note = "closes the track file handle")]
     pub fn close(self) -> u32 {
         let h = u32::from_le_bytes(self.file_handle().read());

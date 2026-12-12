@@ -168,7 +168,7 @@ pub fn rp_anim_blend_allocate_data(clump: GPtr<u8>) {
 /// frame's quaternion (x, y, z, w) and its translation (+0x10), flags 3. The x87 order is kept: the
 /// squares and cross products are stored as floats, `w*y` and `w*z` stay on the stack.
 #[hook(addr = 0x4D5FA0, conv = cdecl, name = "RpAnimBlend::RtAnimBlendKeyFrameApply", expect = "83 EC 28 8B 4C 24 30",
-       unverified = "std6-anim-1-r", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rt_anim_blend_key_frame_apply(m: GPtr<u8>, frame: GPtr<u8>) {
     let q = |o: isize| X87::from_f32(rd::<f32>(frame, o));
     let (x, y, z, w) = (q(0), q(4), q(8), q(0xC));
@@ -360,7 +360,7 @@ pub fn clear_frame_flags_cb(f: GPtr<u8>, _data: u32) {
 /// of the inverted skin-to-bone matrix i transformed by the parent bone's skin-to-bone matrix, the
 /// parent tracked through the hierarchy's push (2) / pop (1) node flags.
 #[hook(addr = 0x735360, conv = cdecl, name = "SkinGetBonePositionsToTable", expect = "81 EC 5C 01 00 00 55 56",
-       unverified = "std6-anim-1-r", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn skin_get_bone_positions_to_table(clump: GPtr<u8>, table: GPtr<u8>) {
     if table.is_null() {
         return;
@@ -607,7 +607,7 @@ pub fn rp_anim_blend_clump_get_association_hier(clump: GPtr<u8>, _b: u32, h: u32
 /// 0) and the runner-up (the previous best, or one whose blend is above the runner-up's); the
 /// runner-up and its blend are stored when asked for.
 #[hook(addr = 0x4D6910, conv = cdecl, name = "RpAnimBlend::RpAnimBlendClumpGetMainAssociation", expect = "51 8B 0D 78 F8 B5 00",
-       unverified = "std6-anim-1-r", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn rp_anim_blend_clump_get_main_association(clump: GPtr<u8>, out_second: GPtr<u32>, out_blend: GPtr<f32>) -> u32 {
     let mut l = first_link(clump);
     let (mut main, mut second) = (0u32, 0u32);

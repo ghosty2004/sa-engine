@@ -110,7 +110,7 @@ pub fn update_rw_matrix(this: GPtr<u8>, rw: GPtr<u8>) -> GPtr<u8> {
 
 /// `CMatrix::Update()` (0x59BB60): the four vectors from the attached `RwMatrix`.
 #[hook(addr = 0x59BB60, conv = thiscall, name = "CMatrix::Update", expect = "8B 41 40 8B 10 89 11 8B 50 04",
-       unverified = "std5-math-2-r", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn update(this: GPtr<u8>) {
     let rw = GPtr::<u8>::from_addr(r(this, 0x40) as usize);
     for o in VEC_WORDS {
@@ -120,7 +120,7 @@ pub fn update(this: GPtr<u8>) {
 
 /// `CMatrix::UpdateRW()` (0x59BBB0): `UpdateRwMatrix(attached)` when there is one.
 #[hook(addr = 0x59BBB0, conv = thiscall, name = "CMatrix::UpdateRW", expect = "8B 41 40 85 C0 74 06 50 E8",
-       unverified = "std5-math-2-r", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn update_rw(this: GPtr<u8>) {
     let a = r(this, 0x40);
     if a != 0 {

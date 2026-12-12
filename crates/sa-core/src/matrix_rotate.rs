@@ -132,7 +132,7 @@ pub fn set_rotate_z(this: GPtr<u8>, angle: f32) {
 /// each component `((m.up * v.z + m.fwd * v.y) + m.right * v.x) + m.pos` in the original's order (x),
 /// `((up * z + right * x) + fwd * y) + pos` for y and z.
 #[hook(addr = 0x59C890, conv = cdecl, name = "CMatrix::operator*-Vec", expect = "83 EC 0C 8B 44 24 14 8B 4C 24",
-       unverified = "std5-math-1-r", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 pub fn matrix_mul_vec(out: GPtr<u8>, m: GPtr<u8>, v: GPtr<u8>) -> GPtr<u8> {
     let (vx, vy, vz) = (ld(v, 0), ld(v, 4), ld(v, 8));
     let x = X87::from_f32(ld(m, 0x20)).fmul_m(vz)

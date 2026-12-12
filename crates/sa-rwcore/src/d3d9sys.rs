@@ -656,7 +656,7 @@ fn count_modes() {
 ///   with SSE, the x87 matrix multiply, the SSE2 / SSE / x87 vector transforms), 0x13
 ///   GETMAXTEXTURESIZE, 0x16 (`*(u16*)out = 2`). Every other request returns 0.
 #[hook(addr = 0x7F5F70, conv = cdecl, name = "D3D9System", expect = "8B 44 24 04 81 EC 70 04 00 00",
-       unverified = "std4-d3d9-1-r", route = "L3-only", hazards = "heap-writes", recs = "boot",
+       route = "L3-only", hazards = "heap-writes", recs = "boot",
        note = "device creation and window calls (OS effects); boot-time only")]
 pub fn d3d9_system(request: u32, out: GPtr<u8>, inout: GPtr<u8>, n: i32) -> u32 {
     let o = |i: i32| out.cast::<u32>().wrapping_index(i);

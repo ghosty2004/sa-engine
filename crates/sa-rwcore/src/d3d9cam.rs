@@ -38,7 +38,7 @@ const MS_QUALITY: usize = 0x8E2438;
 /// failed `Reset` or sequence (after releasing video memory again) restores the saved parameters, level and
 /// quality and resets again: failure → 0, else the post-reset sequence and the callback → 1.
 #[hook(addr = 0x7F8A90, conv = cdecl, name = "RwD3D9ChangeMultiSamplingLevels", expect = "A1 38 7C C9 00 83 EC 38",
-       unverified = "std4-d3d9-4", route = "L3-only", hazards = "none", recs = "menus-hud",
+       route = "L3-only", hazards = "none", recs = "menus-hud",
        note = "device reset (OS effects); not double-runnable")]
 pub fn change_multisampling_levels(levels: u32) -> u32 {
     if g::<u32>(VIDEO_MODES_READY).read() == 0 || g::<u32>(MS_LEVELS).read() == levels {
@@ -900,7 +900,7 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
 /// `TestCooperativeLevel` says DEVICENOTRESET, reset and post-reset sequence. The dynamic vertex
 /// buffers advance (0x7F5800). Returns `hr >= 0` of the last of Present / TestCooperativeLevel.
 #[hook(addr = 0x7F99B0, conv = cdecl, name = "_rwD3D9RasterShowRaster", expect = "A1 54 7C C9 00 85 C0",
-       unverified = "std4-d3d9-2-r", route = "L3-only", hazards = "none", recs = "boot,menus-hud",
+       route = "L3-only", hazards = "none", recs = "boot,menus-hud",
        note = "presents the frame (OS effect)")]
 pub fn raster_show_raster(raster: GPtr<u8>, _dev: u32, flags: u32) -> u32 {
     if g::<u32>(IN_SCENE).read() != 0 {

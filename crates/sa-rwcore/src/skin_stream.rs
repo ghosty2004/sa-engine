@@ -39,7 +39,7 @@ use sa_core::field::addr32 as a32;
 /// for every vertex and each of its `skin->maxWeights` (+0x10) weights that is non-zero (as a dword),
 /// the vertex's bone index byte (`indices[v] >> 8 * j`) is appended to `list` unless already there.
 #[hook(addr = 0x7C70C0, conv = cdecl, name = "FUN_007c70c0", expect = "51 8B 44 24 1C 55",
-       unverified = "std6-rw-1-r", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn rp_skin_get_bones_used(skin: GPtr<u8>, indices: GPtr<u8>, weights: GPtr<u8>, list: GPtr<u8>, count: GPtr<u32>, nv: u32) {
     count.write(0);
     for v in 0..nv {

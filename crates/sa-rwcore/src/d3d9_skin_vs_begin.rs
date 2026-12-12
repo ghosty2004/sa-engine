@@ -18,7 +18,7 @@ orig! {
 /// bit 0 set, bit 1 cleared; 2 → bit 1 set, bit 0 cleared; 3 → both set; otherwise unchanged. The original reads the
 /// two render states into its own argument slots (`type`, then `object`), so a failing read leaves the argument.
 #[hook(addr = 0x7CB190, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 44 24 04 56",
-       unverified = "samp-rw-2", route = "L2", hazards = "none", recs = "anim-input",
+       route = "L2", hazards = "none", recs = "anim-input",
        note = "writes its own argument slots in the original (no caller reads them)")]
 pub fn skin_vertex_shader_begin_callback(object: GPtr<u8>, ty: u32, desc: GPtr<u8>) {
     desc.cast::<u32>().write(0);

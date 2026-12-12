@@ -766,7 +766,7 @@ pub fn skin_render_software(cbs: GPtr<u8>, entry: GPtr<u8>, atomic: GPtr<u8>, fl
 /// data. The atomic's interpolator dirty bit (+0x4C bit 0) is cleared; render through the vertex-shader step (hardware
 /// skin) or `skin_render_software`. Returns 1.
 #[hook(addr = 0x7C7B90, conv = cdecl, name = "_rpD3D9SkinAllInOneNode", expect = "83 EC 20 8B 54 24 28 8B 44 24",
-       unverified = "std10-skin-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the original keeps the morph target's vertex / normal pointers in its argument slots (locals here)")]
 pub fn skin_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
     let cbs = p8(rd::<u32>(node, 0x14));
