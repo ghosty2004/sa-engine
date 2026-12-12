@@ -4,6 +4,7 @@
 use sa_core::abi::HookReg;
 use sa_core::bindings::crt_free_8214bd as operator_delete;
 use sa_core::bindings::crt_new as operator_new;
+use sa_core::field::copy_bytes;
 use sa_core::mem::GPtr;
 use sa_core::view::{Field, View};
 use sa_core::{hook, orig};
@@ -142,11 +143,6 @@ impl ByteRecord {
     }
 }
 
-fn copy_bytes(dst: GPtr<u8>, src: GPtr<u8>, n: u32) {
-    for k in 0..n as isize {
-        dst.byte_add(k).write(src.byte_add(k).read());
-    }
-}
 
 #[hook]
 impl ByteBuffer {

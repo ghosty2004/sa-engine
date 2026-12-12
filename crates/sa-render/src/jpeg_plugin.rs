@@ -34,6 +34,119 @@ orig! {
     fn jpeg_finish_compress(cinfo: GPtr<u8>) = cdecl 0x5CFAC0 => unported;
     /// libjpeg `jpeg_destroy_compress(j_compress_ptr)` (0x5CFA30)
     fn jpeg_destroy_compress(cinfo: GPtr<u8>) = cdecl 0x5CFA30 => unported;
+    /// libjpeg `jpeg_CreateDecompress(j_decompress_ptr, int version, size_t struct size)` (0x5CFD20)
+    fn jpeg_create_decompress(cinfo: GPtr<u8>, version: i32, size: u32) = cdecl 0x5CFD20 => unported;
+    /// libjpeg `jpeg_read_header(j_decompress_ptr, boolean require_image)` (0x5D01D0)
+    fn jpeg_read_header(cinfo: GPtr<u8>, require: u32) -> i32 = cdecl 0x5D01D0 => unported;
+    /// libjpeg `jpeg_start_decompress(j_decompress_ptr)` (0x5C87E0; boolean in AL)
+    fn jpeg_start_decompress(cinfo: GPtr<u8>) -> u8 = cdecl 0x5C87E0 => unported;
+    /// libjpeg `jpeg_read_scanlines(j_decompress_ptr, JSAMPARRAY, JDIMENSION)` (0x5C8690)
+    fn jpeg_read_scanlines(cinfo: GPtr<u8>, rows: GPtr<u8>, n: u32) -> u32 = cdecl 0x5C8690 => unported;
+    /// libjpeg `jpeg_finish_decompress(j_decompress_ptr)` (0x5D0110)
+    fn jpeg_finish_decompress(cinfo: GPtr<u8>) -> u32 = cdecl 0x5D0110 => unported;
+    /// libjpeg `jpeg_destroy_decompress(j_decompress_ptr)` (0x5CFE00)
+    fn jpeg_destroy_decompress(cinfo: GPtr<u8>) = cdecl 0x5CFE00 => unported;
+    /// `RwRGBAToPixel(rgba, format)` (0x803740)
+    fn rgba_to_pixel(rgba: GPtr<u8>, format: u32) -> u32 = cdecl 0x803740 => sa_rwcore::core5::rgba_to_pixel;
+}
+
+/// The memory source's read position in the image (0xBD0B70).
+const SOURCE_OFFSET: usize = 0xBD_0B70;
+/// The memory source's image (`[0xBA67E0]`).
+const SOURCE_IMAGE: usize = 0xBA_67E0;
+/// The locked raster's write cursor (0xBD0160).
+const RASTER_CURSOR: usize = 0xBD_0160;
+/// The decoded scanline (0xBD0170, 4 bytes per pixel slot).
+const SCANLINE: usize = 0xBD_0170;
+/// `JPEG_LIB_VERSION` and `sizeof(jpeg_decompress_struct)`
+const JPEG_VERSION: i32 = 0x3E;
+const DECOMPRESS_SIZE: u32 = 0x1B0;
+/// `jpeg_decompress_struct` fields: `src`, `out_color_space`, `output_height`, `output_scanline`
+const SRC: isize = 0x18;
+const OUT_COLOR_SPACE: isize = 0x44;
+const OUTPUT_HEIGHT: isize = 0x60;
+const OUTPUT_SCANLINE: isize = 0x78;
+/// `JCS_RGB`
+const JCS_RGB: u32 = 2;
+
+/// The memory source's `fill_input_buffer(j_decompress_ptr)` (0x5D0320, cdecl): the next 0x32000 bytes of the
+/// image copied to the buffer (0xBD0B78), the source manager (`cinfo` +0x18) set to it, the read position
+/// advanced; TRUE (AL = 1).
+#[hook(addr = 0x5D0320, conv = cdecl, name = "JPegPlugin::JPegDecompressToVramFromBuffer",
+       expect = "8B 15 E0 67 BA 00 A1 70 0B BD 00", unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes")]
+pub fn jpeg_fill_input_buffer(cinfo: GPtr<u8>) -> u8 {
+    let offset = g::<u32>(SOURCE_OFFSET).read();
+    let src = GPtr::<u8>::from_addr(g::<u32>(SOURCE_IMAGE).read().wrapping_add(offset) as usize);
+    sa_core::field::copy_bytes(GPtr::from_addr(BUFFER), src, BUFFER_SIZE);
+    let mgr = GPtr::<u8>::from_addr(rd::<u32>(cinfo, SRC) as usize);
+    wr::<u32>(mgr, 0, BUFFER as u32);
+    g::<u32>(SOURCE_OFFSET).write(offset.wrapping_add(BUFFER_SIZE));
+    wr::<u32>(GPtr::from_addr(rd::<u32>(cinfo, SRC) as usize), 4, BUFFER_SIZE);
+    1
+}
+
+/// Pixels `first..last` of the decoded scanline (0xBD0170, 4-byte slots: R, G, B) converted with alpha 0xFF to
+/// the raster's format (+0x23) and stored at the locked raster's cursor, which advances by 4 each. TRUE.
+#[hook(addr = 0x5D0570, conv = cdecl, name = "FUN_005d0570", expect = "55 8B EC 56 8B 75 10",
+       unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes")]
+pub fn jpeg_scanline_to_raster(raster: GPtr<u8>, _row: u32, first: u32, last: u32) -> u8 {
+    let mut i = first;
+    while i < last {
+        let px = GPtr::<u8>::from_addr(SCANLINE + i as usize * 4);
+        let mut rgba = [px.read(), px.byte_add(1).read(), px.byte_add(2).read(), 0xFF];
+        let format = (raster.byte_add(0x23).read() as u32) << 8;
+        let pixel = rgba_to_pixel(GPtr::from_raw(&mut rgba[0]), format);
+        let cursor = g::<GPtr<u32>>(RASTER_CURSOR);
+        cursor.read().write(pixel);
+        cursor.write(cursor.read().byte_add(4));
+        i += 1;
+    }
+    1
+}
+
+/// `JPegDecompressToRaster(RwRaster*, jpeg_source_mgr*)` (0x5D05F0, cdecl): a libjpeg decompressor on the
+/// source; a header (1) and a start (RGB output) or FALSE. The raster locked (level 0, write) into the
+/// cursor (0xBD0160); each scanline read and converted (pixels 0x40..0x240) until the height or a failed
+/// read (FALSE); unlocked, the cursor cleared; finished when every line was read; destroyed.
+#[hook(addr = 0x5D05F0, conv = cdecl, name = "JPegPlugin::JPegDecompressToRaster", expect = "55 8B EC 81 EC 38 02 00 00",
+       unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes", note = "decodes through libjpeg")]
+pub fn jpeg_decompress_to_raster(raster: GPtr<u8>, src: GPtr<u8>) -> u8 {
+    let mut frame = [0u32; 0x238 / 4];
+    let err = GPtr::<u32>::from_raw(frame.as_mut_ptr()).cast::<u8>();
+    let cinfo = err.byte_add(0x84);
+    let e = jpeg_std_error(err);
+    wr::<u32>(cinfo, 0, e.addr() as u32);
+    jpeg_create_decompress(cinfo, JPEG_VERSION, DECOMPRESS_SIZE);
+    wr::<u32>(cinfo, SRC, src.addr() as u32);
+    if jpeg_read_header(cinfo, 1) != 1 {
+        jpeg_destroy_decompress(cinfo);
+        return 0;
+    }
+    wr::<u32>(cinfo, OUT_COLOR_SPACE, JCS_RGB);
+    if jpeg_start_decompress(cinfo) == 0 {
+        jpeg_destroy_decompress(cinfo);
+        return 0;
+    }
+    let mut ok = 0u8;
+    let mut row = 0u32;
+    g::<u32>(RASTER_CURSOR).write(sa_core::bindings::rw_raster_lock(raster, 0, 1));
+    while rd::<u32>(cinfo, OUTPUT_SCANLINE) < rd::<u32>(cinfo, OUTPUT_HEIGHT) {
+        let mut line = SCANLINE as u32;
+        if jpeg_read_scanlines(cinfo, GPtr::from_raw(&mut line).cast(), 1) != 1 {
+            ok = 0;
+            break;
+        }
+        ok = 1;
+        jpeg_scanline_to_raster(raster, row, 0x40, 0x240);
+        row += 1;
+    }
+    sa_rwcore::bindings::rw_raster_unlock(raster);
+    g::<u32>(RASTER_CURSOR).write(0);
+    if ok != 0 {
+        jpeg_finish_decompress(cinfo);
+    }
+    jpeg_destroy_decompress(cinfo);
+    ok
 }
 
 /// `JPegCompressScreen(RwCamera*, jpeg_destination_mgr&)` (0x5D0470, cdecl): `RsGrabScreen(camera)`; a
@@ -113,5 +226,11 @@ const FILE: usize = 0xBD_0B74;
 const BUFFER: usize = 0xBD_0B78;
 const BUFFER_SIZE: u32 = 0x3_2000;
 
-pub const HOOKS: &[HookReg] =
-    &[HOOK_JPEG_COMPRESS_SCREEN, HOOK_JPEG_COMPRESS_SCREEN_TO_FILE, HOOK_JPEG_EMPTY_OUTPUT_BUFFER];
+pub const HOOKS: &[HookReg] = &[
+    HOOK_JPEG_COMPRESS_SCREEN,
+    HOOK_JPEG_COMPRESS_SCREEN_TO_FILE,
+    HOOK_JPEG_EMPTY_OUTPUT_BUFFER,
+    HOOK_JPEG_FILL_INPUT_BUFFER,
+    HOOK_JPEG_SCANLINE_TO_RASTER,
+    HOOK_JPEG_DECOMPRESS_TO_RASTER,
+];

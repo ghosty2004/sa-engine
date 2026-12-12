@@ -265,6 +265,14 @@ pub fn vec_ptr(v: &[u32; 3]) -> GPtr<u32> {
     GPtr::from_raw(v.as_ptr().cast_mut())
 }
 
+/// `n` bytes copied forward, one at a time (the `rep movs` copies of the original; an overlapping move to a
+/// lower address, as `memmove` makes it, is served too).
+pub fn copy_bytes(dst: GPtr<u8>, src: GPtr<u8>, n: u32) {
+    for k in 0..n as isize {
+        dst.byte_add(k).write(src.byte_add(k).read());
+    }
+}
+
 pub fn copy_c_string(dst: GPtr<u8>, src: GPtr<u8>) {
     let mut i = 0isize;
     loop {

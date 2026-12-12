@@ -8,6 +8,7 @@
 use crate::abi::HookReg;
 use crate::bindings::crt_free_8214bd as operator_delete;
 use crate::bindings::crt_new as operator_new;
+use crate::field::copy_bytes;
 use crate::mem::GPtr;
 use crate::view::{Field, View};
 use crate::{hook, orig};
@@ -75,10 +76,7 @@ impl MsvcString {
     }
 
     fn copy_in(self, src: u32, n: u32) {
-        let dst = self.data();
-        for k in 0..n as isize {
-            dst.byte_add(k).write(GPtr::<u8>::from_addr(src as usize).byte_add(k).read());
-        }
+        copy_bytes(self.data(), GPtr::from_addr(src as usize), n);
     }
 }
 
@@ -95,12 +93,7 @@ impl MsvcString {
             cap = new_size;
         }
         let block = operator_new(cap.wrapping_add(1));
-        if old_len > 0 {
-            let src = self.data();
-            for k in 0..old_len as isize {
-                block.byte_add(k).write(src.byte_add(k).read());
-            }
-        }
+        copy_bytes(block, self.data(), old_len);
         self.tidy();
         self.heap().write(block.addr() as u32);
         self.capacity().write(cap);
@@ -149,9 +142,7 @@ impl MsvcString {
         let n = count.min(rest);
         if n > 0 {
             let at = self.data().byte_add(pos as isize);
-            for k in 0..(rest - n) as isize {
-                at.byte_add(k).write(at.byte_add(k + n as isize).read());
-            }
+            copy_bytes(at, at.byte_add(n as isize), rest - n);
             let new_size = size - n;
             if self.grow(new_size, false) {
                 self.set_end(new_size);

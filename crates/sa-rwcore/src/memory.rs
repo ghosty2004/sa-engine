@@ -415,6 +415,37 @@ pub fn rw_resources_empty_arena() -> u32 {
     1
 }
 
+/// `RwResourcesSetArenaSize(size)` (0x8080C0): before the module opens, the size goes to `RwGlobals` +0x154.
+/// Otherwise the arena is emptied and released, its memory freed and reallocated (`rwmalloc(size, 0x3040B)`):
+/// none -> the module's size cleared, `E_RW_NOMEM`, 0; the arena initialised on it, or the memory freed and
+/// error 0xC, 0. 1 on success.
+#[hook(addr = 0x8080C0, conv = cdecl, name = "RwResourcesSetArenaSize", expect = "A1 5C BC C9 00 83 EC 08",
+       unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes")]
+pub fn rw_resources_set_arena_size(size: u32) -> u32 {
+    if g::<u32>(RESOURCES_INSTANCES).read() == 0 {
+        wr::<u32>(rw_globals(), 0x154, size);
+        return 1;
+    }
+    let m = rmod();
+    wr::<u32>(m, 0, size);
+    rw_resources_empty_arena();
+    crate::generated::generated_leaves::g_fun_00810030_810030();
+    rw_free(p8(rd::<u32>(m, 0xC)));
+    let mem = rw_malloc(size, 0x3040B);
+    wr::<u32>(m, 0xC, mem.addr() as u32);
+    if mem.is_null() {
+        wr::<u32>(m, 0, 0);
+        crate::common::error2(0x8000_0013, size);
+        return 0;
+    }
+    if arena_init_call(mem, size) != 0 {
+        return 1;
+    }
+    rw_free(p8(rd::<u32>(m, 0xC)));
+    crate::common::error2(0xC, 0);
+    0
+}
+
 /// `cb_RESOURCESMODULE_RwEngine_Close(instance, offset, size)` (0x807D80): empties the arena, releases and frees
 /// its memory (+0xC; the arena release 0x810030 only returns 1) and drops the instance count. Returns `instance`.
 #[hook(addr = 0x807D80, conv = cdecl, name = "cb_RESOURCESMODULE_RwEngine_Close", expect = "E8 6B 04 00 00 A1 58 BC C9 00",
@@ -691,6 +722,7 @@ pub fn rw_freelist_create_and_preallocate_space(
 }
 
 pub const HOOKS: &[HookReg] = &[
+    HOOK_RW_RESOURCES_SET_ARENA_SIZE,
     HOOK_RESOURCES_MODULE_CLOSE,
     HOOK_RW_RESOURCES_EMPTY_ARENA,
     HOOK_RW_FREELIST_SET_FLAGS,

@@ -14,6 +14,7 @@ use crate::common::{p8, rd, rw_free, rw_malloc, wr, x};
 const ATOMIC_TK_LIST: u32 = 0x8D624C;
 const GEOMETRY_TK_LIST: u32 = 0x8D628C;
 const TEXDICT_TK_LIST: u32 = 0x8E23E4;
+const CAMERA_TK_LIST: u32 = 0x8E222C;
 const TEXTURE_TK_LIST: u32 = 0x8E23CC;
 const FRAME_TK_LIST: u32 = 0x8E2270;
 const MATERIAL_TK_LIST: u32 = 0x8D62A4;
@@ -31,6 +32,8 @@ use crate::raster::plugin_write_data_chunks;
 use crate::bindings::texture_stream_get_size;
 use crate::bindings::texture_stream_write;
 orig! {
+    /// `RwGlobals` standard function `rwSTANDARDRGBTOPIXEL` (+0x50): `(&pixel, rgba, format)`
+    fn std_rgb_to_pixel(out: GPtr<u32>, rgba: GPtr<u8>, format: u32) -> u32 = cdecl table 0xC97B24 0x50 => unported;
     /// `RpGeometryStreamGetSize(geometry)` (0x74CE20)
     fn geometry_stream_get_size(g: GPtr<u8>) -> u32 = cdecl 0x74CE20 => geometry_stream_get_size_port;
     /// The geometry struct-chunk size (0x74CE60)
@@ -257,6 +260,80 @@ pub fn tex_dictionary_stream_get_size(d: GPtr<u8>) -> u32 {
         return 0;
     }
     acc[0].wrapping_add((plugin_get_size(GPtr::from_addr(TEXDICT_TK_LIST as usize), d) as i32) as u32).wrapping_add(0xC)
+}
+
+/// `RwRGBAToPixel(rgba, format)` (0x803740): the standard function's pixel (written to the original's `rgba`
+/// argument slot, a local here).
+#[hook(addr = 0x803740, conv = cdecl, name = "FUN_00803740", expect = "8B 44 24 08 8B 4C 24 04",
+       unverified = "frontier-rest-5", route = "L2", hazards = "none")]
+pub fn rgba_to_pixel(rgba: GPtr<u8>, format: u32) -> u32 {
+    let mut pixel = rgba.addr() as u32;
+    std_rgb_to_pixel(GPtr::from_raw(&mut pixel), rgba, format);
+    pixel
+}
+
+/// `RwTexDictionaryStreamWrite(dict, stream)` (0x8049F0): the size as `RwTexDictionaryStreamGetSize` (inlined;
+/// 0 fails), the dictionary chunk (0x16) and its struct chunk (4 bytes); more than 0xFFFF textures fail; the
+/// struct `{u16 count, u16 device id}` (the device's `rwDEVICESYSTEMGETID` answer, its high byte cleared),
+/// every texture through `_rwTexDictionaryTextureWriteCB`, then the plugin chunks. The dictionary, or null.
+#[hook(addr = 0x8049F0, conv = cdecl, name = "RwTexDictionaryStreamWrite", expect = "83 EC 14 A1 24 7B C9 00",
+       unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes", note = "writes a stream")]
+pub fn tex_dictionary_stream_write(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
+    let size = tex_dictionary_stream_get_size(d);
+    if size == 0 {
+        return GPtr::NULL;
+    }
+    if write_chunk_header(s, 0x16, size, 0x36003, 0xFFFF).is_null()
+        || write_chunk_header(s, 1, 4, 0x36003, 0xFFFF).is_null()
+    {
+        return GPtr::NULL;
+    }
+    let mut count = 0u32;
+    tex_dictionary_for_all_textures(d, 0x80_4B60, GPtr::from_raw(&mut count).cast());
+    if count >= 0x1_0000 {
+        return GPtr::NULL;
+    }
+    // Room past the struct: the request may store a whole dword at the device id (the original's lands in its
+    // argument slots).
+    let mut header = [0u8; 8];
+    header[..2].copy_from_slice(&(count as u16).to_le_bytes());
+    device_system_request(crate::common::rw_globals().byte_add(0x10), 0x16,
+                          GPtr::from_raw(&mut header[2]), GPtr::NULL, 0);
+    header[3] = 0;
+    if stream_write(s, GPtr::from_raw(&mut header[0]), 4).is_null() {
+        return GPtr::NULL;
+    }
+    let mut ctx = [s.addr() as u32, 1];
+    tex_dictionary_for_all_textures(d, 0x80_4B70, GPtr::from_raw(ctx.as_mut_ptr()).cast());
+    if plugin_write_data_chunks(GPtr::from_addr(TEXDICT_TK_LIST as usize), s, d).is_null() || ctx[1] == 0 {
+        return GPtr::NULL;
+    }
+    d
+}
+
+/// `RwCameraStreamWrite(camera, stream)` (0x808D00): the camera chunk (5; the plugin size + 0x38) and its
+/// struct chunk (0x20): view window (+0x68), view offset (+0x78), near / far / fog planes (+0x80.., through
+/// the x87) and the projection (+0x14); then the plugin chunks. The camera, or null.
+#[hook(addr = 0x808D00, conv = cdecl, name = "RwCameraStreamWrite", expect = "83 EC 20 56 8B 74 24 28",
+       unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes", note = "writes a stream")]
+pub fn camera_stream_write(c: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
+    let size = (plugin_get_size(GPtr::from_addr(CAMERA_TK_LIST as usize), c) as i32 as u32).wrapping_add(0x38);
+    if write_chunk_header(s, 5, size, 0x36003, 0xFFFF).is_null()
+        || write_chunk_header(s, 1, 0x20, 0x36003, 0xFFFF).is_null()
+    {
+        return GPtr::NULL;
+    }
+    let plane = |off: isize| sa_math::x87::X87::from_f32(f32::from_bits(rd::<u32>(c, off))).to_f32().to_bits();
+    let mut data = [
+        rd::<u32>(c, 0x68), rd::<u32>(c, 0x6C), rd::<u32>(c, 0x78), rd::<u32>(c, 0x7C),
+        plane(0x80), plane(0x84), plane(0x88), rd::<u32>(c, 0x14),
+    ];
+    if stream_write(s, GPtr::from_raw(data.as_mut_ptr()).cast(), 0x20).is_null()
+        || plugin_write_data_chunks(GPtr::from_addr(CAMERA_TK_LIST as usize), s, c).is_null()
+    {
+        return GPtr::NULL;
+    }
+    c
 }
 
 /// `_rwTexDictionaryTextureGetSizeCB(texture, acc)` (0x804990): the native texture size (`RwGlobals`
@@ -1069,6 +1146,9 @@ pub fn material_stream_write(m: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_RGBA_TO_PIXEL,
+    HOOK_TEX_DICTIONARY_STREAM_WRITE,
+    HOOK_CAMERA_STREAM_WRITE,
     HOOK_TEX_DICTIONARY_TEXTURE_WRITE_CB,
     HOOK_CLUMP_ATOMIC_STREAM_WRITE,
     HOOK_GEOMETRY_STREAM_WRITE,
