@@ -1,5 +1,2 @@
 # Functions the game reaches only through data that are not ported yet (tools/verify/frontier.py --data
 # --check). The list only shrinks: port a function or record it in catalog/stays-original.csv, then drop its line.
-0x745E50  # DialogFunc
-0x75E5E0  # _rxD3D9WorldSectorDefaultInstanceCallback
-0x810D20  # cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy

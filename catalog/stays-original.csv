@@ -21,3 +21,4 @@ class:vt_866db0,"OS networking: a Winsock client (socket / connect / send / clos
 0x4F4230,"C++ runtime: std::logic_error's copy constructor, used only to copy a thrown exception (see 0x4F3D50)"
 0x4F42A0,"C++ runtime: std::length_error's copy constructor (vtable 0x887D68), used only to copy a thrown exception (see 0x4F3D50)"
 0x6A0064,"not a function: a label inside CText::Get (0x6A0050, ported in sa-hud); the dword at 0x8BAC58 that points here belongs to a 16-bit value table"
+0x745E50,"platform: the Win32 dialog procedure (DialogFunc) of the startup video-mode dialog DialogBoxParamA shows from 0x746190; the pure build replaces the dialog with the platform backend, so the procedure is never ported"

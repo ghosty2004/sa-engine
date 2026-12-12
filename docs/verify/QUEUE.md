@@ -27,7 +27,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-a23 | 1 | COLL | 1128c8a5 | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | frontier2-a26 | 5 | WEAPON | 09240e00 | master | 5 | 0 | 0 | 0 | 0 | L2 5 |
 | frontier2-a9-r | 2 | AI | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
-| frontier2-ai1 | 5 | AI | e3e6d31c | worktree-agent-a90964cdface79397 | 5 | 0 | 0 | 0 | 0 | L2 5 |
+| frontier2-ai1 | 5 | AI | e3e6d31c | worktree-agent-a096e25e92c1ac022 | 5 | 0 | 0 | 0 | 0 | L2 5 |
 | frontier2-b12-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-b16 | 3 | VEH | 830d7883 | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | frontier2-c1-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -38,11 +38,11 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-c27 | 1 | RW | 315e3940 | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-data-1 | 20 | AI, RW, UNK-game | db4658ed | master | 20 | 0 | 0 | 0 | 0 | L2 20 |
 | frontier2-data-2 | 21 | AI, RENDER, SCRIPT, UNK-game, WORLD | db4658ed | master | 21 | 0 | 0 | 0 | 0 | L3-only 21 |
-| frontier2-game1 | 12 | RW, UNK-game | ea4c9cd9 | worktree-agent-a90964cdface79397 | 12 | 0 | 0 | 0 | 0 | L2 11, split 1 |
-| frontier2-rw1 | 40 | RW | d7049ba2 | worktree-agent-a90964cdface79397 | 40 | 0 | 0 | 0 | 0 | L2 40 |
-| frontier2-rw2 | 16 | RW | 0546051e | worktree-agent-a90964cdface79397 | 16 | 0 | 0 | 0 | 0 | L2 16 |
-| frontier2-veh1 | 1 | VEH | 191d5c5a | worktree-agent-a90964cdface79397 | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| frontier2-world1 | 3 | UNK-game, WORLD | eb71516d | worktree-agent-a90964cdface79397 | 3 | 0 | 0 | 0 | 0 | L2 3 |
+| frontier2-game1 | 12 | RW, UNK-game | ea4c9cd9 | worktree-agent-a096e25e92c1ac022 | 12 | 0 | 0 | 0 | 0 | L2 11, split 1 |
+| frontier2-rw1 | 40 | RW | d7049ba2 | worktree-agent-a096e25e92c1ac022 | 40 | 0 | 0 | 0 | 0 | L2 40 |
+| frontier2-rw2 | 16 | RW | 0546051e | worktree-agent-a096e25e92c1ac022 | 16 | 0 | 0 | 0 | 0 | L2 16 |
+| frontier2-veh1 | 1 | VEH | 191d5c5a | worktree-agent-a096e25e92c1ac022 | 1 | 0 | 0 | 0 | 0 | L2 1 |
+| frontier2-world1 | 3 | UNK-game, WORLD | eb71516d | worktree-agent-a096e25e92c1ac022 | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | intro-ai-1 | 1 | AI | 0657df0a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | intro2-1-r | 4 | RW | db7aa84f | master | 4 | 0 | 0 | 0 | 0 | L2 4 |
 | intro3-11-r | 1 | WORLD | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
