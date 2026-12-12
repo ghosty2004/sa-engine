@@ -1569,7 +1569,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x464DC0,sa-script,set_char_coordinates,thiscall,,s:GPtr<u8>;p:GPtr<u8>;x:u32;y:u32;z:u32;a:u32;b:u32,,unported,CRunningScript::SetCharCoordinates,
 0x464F50,sa-script,get_correct_ped_model_index,thiscall,,s:GPtr<u8>;ped_type:i32;model:GPtr<u32>,,unported,CRunningScript::GetCorrectPedModelIndexForEmergencyServiceType,
 0x465970,sa-script,add_car_to_check,thiscall,,m:GPtr<u8>;h:u32;dist:u32;time:u32;a:u32;b:u32;c:u32;d:u32;e:u32,,unported,CStuckCarCheck::AddCarToCheck,
-0x465A40,sa-script,remove_script_texture_dictionary,cdecl,,,,unported,CTheScripts::RemoveScriptTextureDictionary,
+0x465A40,sa-core,remove_script_texture_dictionary,cdecl,,,,unported,CTheScripts::RemoveScriptTextureDictionary,
 0x465AA0,sa-script,shutdown_this_script,thiscall,,s:GPtr<u8>,,unported,CRunningScript::ShutdownThisScript,
 0x465C20,sa-script,give_ped_scripted_task,thiscall,,s:GPtr<u8>;ped:i32;task:GPtr<u8>;op:u32,,sa_script::script_tasks::give_ped_scripted_task,CRunningScript::GivePedScriptedTask-OG,
 0x46A2F0,sa-script,object_has_been_damaged,thiscall,,o:GPtr<u8>,u8,unported,thunk_FUN_01569d20,
@@ -1763,7 +1763,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x72F4B0,sa-stream,release_scratch_pad,cdecl,,,,unported,FUN_0072f4b0,sa_render::collision_plugin_mi::release_scratch_pad_port
 0x730FC0,sa-stream,rw_tex_dictionary_gta_stream_read,cdecl,,stream:GPtr<u8>,GPtr<u8>,sa_stream::rw_gta_stream::rw_tex_dictionary_gta_stream_read,RwTexDictionaryGtaStreamRead,
 0x731A30,sa-stream,txd_store_remove_ref,cdecl,,slot:i32,,sa_stream::txdstore::remove_ref,CTxdStore::RemoveRef,
-0x731CD0,sa-stream,remove_txd_slot,cdecl,,slot:i32,,sa_stream::txdstore::remove_txd_slot,CTxdStore::RemoveTxdSlot,
+0x731CD0,sa-core,remove_txd_slot,cdecl,,slot:i32,,unported,CTxdStore::RemoveTxdSlot,sa_stream::txdstore::remove_txd_slot
 0x731DD0,sa-stream,load_txd_stream_call,cdecl,,slot:i32;stream:GPtr<u8>,u8,sa_stream::txdstore::load_txd_stream,CTxdStore::LoadTxd-stream,
 0x731E90,sa-stream,remove_txd,cdecl,,slot:i32,,sa_stream::txdstore::remove_txd,CTxdStore::RemoveTxd,
 0x732370,sa-stream,get_atomic_id,cdecl,,a:GPtr<u8>,u32,unported,CVisibilityPlugins::GetAtomicId,
@@ -2775,3 +2775,5 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x821982,sa-world,crt_printf,cdecl,,fmt:u32,i32,unported,FID_conflict:_wprintf,
 0x8219F0,sa-world,crt_floor,cdecl,,v:f64,f64,unported,FUN_008219f0,
 0x823820,sa-world,crt_ceil,cdecl,,v:f64,f64,unported,FUN_00823820,
+0x6180D0,sa-core,ik_chain_manager_exit,thiscall,,this:GPtr<u8>,,unported,IKChainManager_c::Exit,sa_anim::ik::manager_exit
+0x406690,sa-core,cd_stream_remove_images,cdecl,,,,unported,CdStream::CdStreamRemoveImages,sa_stream::cdstream::cd_stream_remove_images

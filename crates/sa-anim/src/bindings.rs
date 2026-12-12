@@ -229,6 +229,11 @@ orig! {
 }
 
 orig! {
+    /// `IKChainManager_c::Exit` (0x6180D0)
+    pub fn ik_chain_manager_exit(this: GPtr<u8>) = thiscall 0x6180D0 => crate::ik::manager_exit;
+}
+
+orig! {
     /// `IKChainManager_c::AbortLookAt` (0x618280)
     pub fn ik_abort_look_at(m: GPtr<u8>, ped: GPtr<u8>, blend: i32) = thiscall 0x618280 => crate::ik::abort_look_at;
 }

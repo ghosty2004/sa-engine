@@ -372,6 +372,16 @@ pub fn sj_init() {
     SJ_ENABLED.set(1);
 }
 
+/// `CStuntJumpManager::Shutdown` (stub 0x49CBC0 → 0x1565470): `delete mp_poolStuntJumps` (as
+/// `CPools::ShutDown` deletes a pool; the body's disguised call is the objects' `delete[]`), then NULL.
+#[hook(addr = 0x49CBC0, conv = cdecl, name = "CStuntJumpManager::Shutdown", expect = "E9 AB 88 0C 01",
+       unverified = "frontier-rest-2", route = "split", hazards = "heap-writes",
+       note = "frees the pool (exit path)")]
+pub fn sj_shutdown() {
+    sa_core::pools::shutdown_pool::<u8>(POOL_STUNT_JUMPS.get().cast());
+    POOL_STUNT_JUMPS.set(GPtr::NULL);
+}
+
 /// `CStuntJumpManager::ShutdownForRestart` (stub 0x49CB10 → 0x156E3B0): pool `Clear`, state reset.
 #[hook(addr = 0x49CB10, conv = cdecl, name = "CStuntJumpManager::ShutdownForRestart", expect = "E9 9B 18 0D 01")]
 pub fn sj_shutdown_for_restart() {
@@ -416,6 +426,7 @@ pub fn sj_add_one(start: GPtr<u32>, end: GPtr<u32>, camera: GPtr<u32>, reward: i
 }
 
 pub const HOOKS: &[HookReg] = &[
+    HOOK_SJ_SHUTDOWN,
     HOOK_CONSTRUCTOR,
     HOOK_DESTRUCTOR,
     HOOK_SWITCH_OFF,

@@ -53,7 +53,7 @@ const PED_DENSITY_MULTIPLIER: usize = 0x8D2530;
 
 use crate::bindings::play_preloaded_beat_track;
 use crate::bindings::preload_beat_track;
-use crate::bindings::remove_script_texture_dictionary;
+use sa_core::bindings::remove_script_texture_dictionary;
 use sa_stream::bindings::load_all_requested_models;
 use sa_core::bindings::rubbish_set_visibility;
 use sa_core::bindings::timer_resume;

@@ -8,37 +8,22 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 
 | crate | subsystem | functions |
 |---|---|---|
-| (no crate yet) | UNK-game | 49 |
-| sa-audio | AUDIO | 28 |
-| sa-rwcore | RW | 14 |
-| sa-render | RENDER | 4 |
-| sa-world | WORLD | 3 |
-| (no crate yet) | CALLED-ONLY | 2 |
+| (no crate yet) | UNK-game | 34 |
+| sa-audio | AUDIO | 23 |
+| sa-rwcore | RW | 13 |
 | sa-ai | AI | 2 |
-| sa-core | CORE | 2 |
-| sa-core | SAVE | 1 |
+| sa-render | RENDER | 2 |
+| (no crate yet) | CALLED-ONLY | 1 |
 | sa-pop | POP | 1 |
 | sa-veh | VEH | 1 |
-| **total** | | 107 |
+| **total** | | 77 |
 
-## (no crate yet) / UNK-game (49)
+## (no crate yet) / UNK-game (34)
 
-- 0x4012e9 (unnamed) (unknown)
-- 0x402370 (unnamed) (unknown)
-- 0x4027cd (unnamed) (unknown)
-- 0x403638 (unnamed) (unknown)
-- 0x4036c1 (unnamed) (unknown)
-- 0x403b7d (unnamed) (unknown)
-- 0x404a1e (unnamed) (unknown)
-- 0x46a610 (unnamed) (unknown)
 - 0x4e7b80 (unnamed) (specified)
 - 0x4f3d50 (unnamed) (unknown)
 - 0x508f90 (unnamed) (unknown)
 - 0x5d28b0 (unnamed) (unknown)
-- 0x6006d0 (unnamed) (unknown)
-- 0x69bb40 (unnamed) (unknown)
-- 0x721dd0 (unnamed) (unknown)
-- 0x40104a (unnamed) (unknown)
 - 0x4c6b70 CModelInfoAccelerator::GetModelInfoIdFile (specified)
 - 0x4f39c0 (unnamed) (unknown)
 - 0x4f3ba0 (unnamed) (unknown)
@@ -53,14 +38,12 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x5ec260 (unnamed) (unknown)
 - 0x5ec340 (unnamed) (unknown)
 - 0x731b30 (unnamed) (unknown)
-- 0x40118b (unnamed) (unknown)
 - 0x4f3bd0 (unnamed) (unknown)
 - 0x4f3d60 (unnamed) (unknown)
 - 0x4f3db0 (unnamed) (unknown)
 - 0x4f4110 (unnamed) (unknown)
 - 0x5089b0 (unnamed) (unknown)
 - 0x5d28f0 (unnamed) (unknown)
-- 0x6a0064 (unnamed) (unknown)
 - 0x4f3e80 (unnamed) (unknown)
 - 0x745920 FillAvailableVMs (specified)
 - 0x4f3f60 (unnamed) (unknown)
@@ -71,12 +54,10 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x4f4170 (unnamed) (unknown)
 - 0x4f42a0 (unnamed) (unknown)
 - 0x745cc0 InitDialog (specified)
-- 0x584c00 (unnamed) (unknown)
 
-## sa-audio / AUDIO (28)
+## sa-audio / AUDIO (23)
 
 - 0x4d7910 CAEAudioChannel::~CAEAudioChannel (specified)
-- 0x4e7850 (unnamed) (unknown)
 - 0x4e7990 (unnamed) (specified)
 - 0x4e7a80 (unnamed) (specified)
 - 0x5027d0 CAEWMADecoder::FillBuffer (specified)
@@ -90,21 +71,17 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x4d7c00 CAEAudioChannel::~CAEAudioChannel (specified)
 - 0x4f0b50 (unnamed) (specified)
 - 0x4f2200 CAEStreamingChannel::Destructor (specified)
-- 0x4f2fb0 CAEUserRadioTrackManager::Shutdown (specified)
 - 0x502c60 CAEWMADecoder::Initialise (specified)
 - 0x59cb70 vt_866db0::Destructor (specified)
 - 0x59cd50 vt_866db0::Play (specified)
 - 0x4f1020 CAEAudioChannel::~CAEAudioChannel (specified)
-- 0x4f1590 CAEStreamThread::Stop (specified)
 - 0x4f27f0 CAEStreamingChannel::~CAEStreamingChannel (specified)
 - 0x4f2860 CAEStreamingDecoder::~CAEStreamingDecoder (specified)
 - 0x502720 CAEWMADecoder::Constructor (specified)
-- 0x4d97a0 CAEAudioHardware::Terminate (specified)
 - 0x502760 CAEWMADecoder::Destructor (specified)
 - 0x502c40 CAEWMADecoder::~CAEWMADecoder (specified)
-- 0x507cb0 CAudioEngine::Shutdown (specified)
 
-## sa-rwcore / RW (14)
+## sa-rwcore / RW (13)
 
 - 0x5d0320 JPegPlugin::JPegDecompressToVramFromBuffer (specified)
 - 0x803740 (unnamed) (unknown)
@@ -116,42 +93,23 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x7cec40 (unnamed) (unknown)
 - 0x7f2720 RwMatrixQueryRotate (specified)
 - 0x8080c0 RwResourcesSetArenaSize (specified)
-- 0x5d7ee0 CCustomBuildingRenderer::Shutdown (specified)
 - 0x7ce990 RtBMPImageWrite (specified)
 - 0x8049f0 RwTexDictionaryStreamWrite (specified)
 - 0x808d00 RwCameraStreamWrite (specified)
-
-## sa-render / RENDER (4)
-
-- 0x4aa930 FxSystem_c::ForAllParticles (specified)
-- 0x4aa9a0 FxSystem_c::UpdateBoundingBoxCB (specified)
-- 0x6fe180 CCustomRoadsignMgr::Shutdown (specified)
-- 0x5db940 CPlantMgr::Shutdown (specified)
-
-## sa-world / WORLD (3)
-
-- 0x49cbc0 CStuntJumpManager::Shutdown (specified)
-- 0x440b90 CEntryExitManager::Shutdown (specified)
-- 0x564050 CWorld::ShutDown (specified)
-
-## (no crate yet) / CALLED-ONLY (2)
-
-- 0x72e8e0 CMemoryHeap::IntegrityCheck (specified)
-- 0x730a00 D3DResourceSystem::Shutdown (specified)
 
 ## sa-ai / AI (2)
 
 - 0x5eaf60 CPedAttractor::AbortPedTasks (specified)
 - 0x5eb5f0 CPedAttractorManager::RemoveEffect<CPedAttractor> (specified)
 
-## sa-core / CORE (2)
+## sa-render / RENDER (2)
 
-- 0x53c900 CGame::Shutdown (specified)
-- 0x748710 Win::NOTSA_WinMain (specified)
+- 0x4aa930 FxSystem_c::ForAllParticles (specified)
+- 0x4aa9a0 FxSystem_c::UpdateBoundingBoxCB (specified)
 
-## sa-core / SAVE (1)
+## (no crate yet) / CALLED-ONLY (1)
 
-- 0x5d13fd (unnamed) (unknown)
+- 0x72e8e0 CMemoryHeap::IntegrityCheck (specified)
 
 ## sa-pop / POP (1)
 

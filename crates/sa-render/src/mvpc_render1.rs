@@ -8,7 +8,7 @@ use sa_core::{hook, orig};
 
 use sa_math::x87::X87;
 
-use crate::common::wr;
+use crate::common::{rd, wr};
 
 pub use sa_core::bindings::eh_vector_ctor;
 pub use sa_core::bindings::plant_surf_prop_initialise;
@@ -158,6 +158,74 @@ orig! {
 
 /// `"particle"` (0x85C648).
 const PARTICLE_TXD: usize = 0x85C648;
+
+/// `CPlantMgr::Shutdown()` (0x5DB940, cdecl): every entry of the close entity list (0xC0399C, next at +0xC)
+/// released; for each of the four plant slots the atomics of the four arrays (0xC039F0, 0xC03A00, 0xC03A10,
+/// 0xC03A20) detached from and destroying their frames, destroyed and cleared, then the textures of the four
+/// arrays (0xC039A0 .. 0xC039D0) destroyed and cleared; finally the "grass_pc" TXD slot (0x86BF14) removed
+/// when it exists.
+#[hook(addr = 0x5DB940, conv = cdecl, name = "CPlantMgr::Shutdown", expect = "8B 0D 9C 39 C0 00",
+       unverified = "frontier-rest-2", route = "split", hazards = "heap-writes", note = "exit path")]
+pub fn plant_mgr_shutdown() {
+    let mut e = g::<GPtr<u8>>(0xC0399C).read();
+    while !e.is_null() {
+        let next = rd::<GPtr<u8>>(e, 0xC);
+        crate::mvpb_r1::plant_col_ent_entry_release_entry(e);
+        e = next;
+    }
+    for i in 0..4 {
+        for base in [0xC039F0, 0xC03A00, 0xC03A10, 0xC03A20] {
+            let slot = g::<GPtr<u8>>(base + 4 * i);
+            let atomic = slot.read();
+            if atomic.is_null() {
+                continue;
+            }
+            let frame = rd::<GPtr<u8>>(atomic, 4);
+            if !frame.is_null() {
+                sa_core::bindings::rp_atomic_set_frame(atomic, GPtr::NULL);
+                sa_core::bindings::rw_frame_destroy(frame);
+            }
+            sa_core::bindings::rp_atomic_destroy(slot.read());
+            slot.write(GPtr::NULL);
+        }
+    }
+    for i in 0..4 {
+        for base in [0xC039A0, 0xC039B0, 0xC039C0, 0xC039D0] {
+            let slot = g::<GPtr<u8>>(base + 4 * i);
+            if !slot.read().is_null() {
+                sa_core::bindings::rw_texture_destroy(slot.read());
+                slot.write(GPtr::NULL);
+            }
+        }
+    }
+    let txd = sa_core::bindings::find_txd_slot(g(0x86BF14));
+    if txd != -1 {
+        sa_core::bindings::remove_txd_slot(txd);
+    }
+}
+
+/// `CCustomRoadsignMgr::Shutdown()` (0x6FE180, cdecl): with the charset texture (0xC3EF84) set, its raster's
+/// locked palette (0xC3EF8C) and locked pixels (0xC3EF88) are unlocked (each flag cleared first), the texture
+/// destroyed and cleared.
+#[hook(addr = 0x6FE180, conv = cdecl, name = "CCustomRoadsignMgr::Shutdown", expect = "A1 84 EF C3 00 85 C0",
+       unverified = "frontier-rest-2", route = "split", hazards = "heap-writes", note = "exit path")]
+pub fn custom_roadsign_mgr_shutdown() {
+    let tex = g::<GPtr<u8>>(0xC3EF84);
+    if tex.read().is_null() {
+        return;
+    }
+    let raster = rd::<GPtr<u8>>(tex.read(), 0);
+    if g::<u32>(0xC3EF8C).read() != 0 {
+        g::<u32>(0xC3EF8C).write(0);
+        sa_rwcore::bindings::rw_raster_unlock_palette(raster);
+    }
+    if g::<u32>(0xC3EF88).read() != 0 {
+        g::<u32>(0xC3EF88).write(0);
+        sa_rwcore::bindings::rw_raster_unlock(raster);
+    }
+    sa_rwcore::bindings::rw_texture_destroy(tex.read());
+    tex.write(GPtr::NULL);
+}
 
 /// `CShadows::Shutdown()` (0x706ED0, cdecl): `RwTextureDestroy` on the 12 shadow textures `Init` read
 /// (0xC403E0 .. 0xC4040C), in order; the pointers stay.
@@ -813,6 +881,8 @@ pub fn im2d_render_indexed_primitive_thunk(a: u32, b: u32, c: u32, d: u32, e: u3
 
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_PLANT_MGR_SHUTDOWN,
+    HOOK_CUSTOM_ROADSIGN_MGR_SHUTDOWN,
     HOOK_SHADOWS_SHUTDOWN,
     HOOK_IM2D_RENDER_INDEXED_PRIMITIVE_THUNK,
     HOOK_POINT_LIGHTS_GENERATE_LIGHTS_AFFECTING_OBJECT,

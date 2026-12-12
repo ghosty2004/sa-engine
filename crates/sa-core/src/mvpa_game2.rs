@@ -74,6 +74,86 @@ orig! {
     fn tag_manager_shutdown_for_restart() = cdecl 0x49CC60 => unported;
     /// `CStuntJumpManager::ShutdownForRestart()` (0x49CB10)
     fn stunt_jump_manager_shutdown_for_restart() = cdecl 0x49CB10 => unported;
+    /// `BreakManager_c::Exit()` (0x59E660)
+    fn break_manager_exit(m: u32) = thiscall 0x59E660 => unported;
+    /// `CStencilShadows::Shutdown()` (0x711390)
+    fn stencil_shadows_shutdown() = cdecl 0x711390 => unported;
+    /// `CPlantMgr::Shutdown()` (0x5DB940)
+    fn plant_mgr_shutdown() = cdecl 0x5DB940 => unported;
+    /// `CGrassRenderer::Shutdown()` (0x5DABA0)
+    fn grass_renderer_shutdown() = cdecl 0x5DABA0 => unported;
+    /// `CTrain::Shutdown()` (0x6F58D0)
+    fn train_shutdown() = cdecl 0x6F58D0 => unported;
+    /// `CBirds::Shutdown()` (0x712300)
+    fn birds_shutdown() = cdecl 0x712300 => unported;
+    /// `CGarages::Shutdown()` (0x4471B0)
+    fn garages_shutdown() = cdecl 0x4471B0 => unported;
+    /// `CStuntJumpManager::Shutdown()` (0x49CBC0)
+    fn stunt_jump_manager_shutdown() = cdecl 0x49CBC0 => unported;
+    /// `CWeapon::ShutdownWeapons()` (0x73A330)
+    fn weapon_shutdown_weapons() = cdecl 0x73A330 => unported;
+    /// `CRenderer::Shutdown()` (0x5531D0)
+    fn renderer_shutdown() = cdecl 0x5531D0 => unported;
+    /// `CWorld::ShutDown()` (0x564050)
+    fn world_shut_down() = cdecl 0x564050 => unported;
+    /// `CEntryExitManager::Shutdown()` (0x440B90)
+    fn entry_exit_manager_shutdown() = cdecl 0x440B90 => unported;
+    /// `Fx_c::Exit()` (0x4A1320)
+    fn fx_exit(f: u32) = thiscall 0x4A1320 => unported;
+    /// `BoneNodeManager_c::Exit()` (0x617420)
+    fn bone_node_manager_exit(m: u32) = thiscall 0x617420 => unported;
+    /// `CModelInfo::ShutDown()` (0x4C63E0)
+    fn model_info_shut_down() = cdecl 0x4C63E0 => unported;
+    /// `CAnimManager::Shutdown()` (0x4D4130)
+    fn anim_manager_shutdown() = cdecl 0x4D4130 => unported;
+    /// `CCutsceneMgr::Shutdown()` (0x4D5E60)
+    fn cutscene_mgr_shutdown() = cdecl 0x4D5E60 => unported;
+    /// `CVehicleModelInfo::DeleteVehicleColourTextures()` (0x4C8770)
+    fn vehicle_model_info_delete_vehicle_colour_textures() = cdecl 0x4C8770 => unported;
+    /// `CVehicleModelInfo::ShutdownEnvironmentMaps()` (0x4C87D0)
+    fn vehicle_model_info_shutdown_environment_maps() = cdecl 0x4C87D0 => unported;
+    /// `CRadar::Shutdown()` (0x585940)
+    fn radar_shutdown() = cdecl 0x585940 => unported;
+    /// `CStreaming::Shutdown()` (0x4084B0)
+    fn streaming_shutdown() = cdecl 0x4084B0 => unported;
+    /// `CTxdStore::GameShutdown()` (0x732060)
+    fn txd_store_game_shutdown() = cdecl 0x732060 => unported;
+    /// `CCollision::Shutdown()` (0x4162E0)
+    fn collision_shutdown() = cdecl 0x4162E0 => unported;
+    /// `CWaterLevel::Shutdown()` (0x6E59E0)
+    fn water_level_shutdown() = cdecl 0x6E59E0 => unported;
+    /// `CClouds::Shutdown()` (0x712FA0)
+    fn clouds_shutdown() = cdecl 0x712FA0 => unported;
+    /// `CShadows::Shutdown()` (0x706ED0)
+    fn shadows_shutdown() = cdecl 0x706ED0 => unported;
+    /// `CCoronas::Shutdown()` (0x6FAB00)
+    fn coronas_shutdown() = cdecl 0x6FAB00 => unported;
+    /// `CSkidmarks::Shutdown()` (0x720570)
+    fn skidmarks_shutdown() = cdecl 0x720570 => unported;
+    /// `CWeaponEffects::Shutdown()` (0x742B80)
+    fn weapon_effects_shutdown() = cdecl 0x742B80 => unported;
+    /// `CTimeCycle::Shutdown()` (0x5601E0)
+    fn time_cycle_shutdown() = cdecl 0x5601E0 => unported;
+    /// `CPedGroups::CleanUpForShutDown()` (0x5FB930)
+    fn ped_groups_clean_up_for_shut_down() = cdecl 0x5FB930 => unported;
+    /// `CTaskSequences::CleanUpForShutdown()` (0x632DD0)
+    fn task_sequences_clean_up_for_shutdown() = cdecl 0x632DD0 => unported;
+    /// `CCarFXRenderer::Shutdown()` (0x5D5AD0)
+    fn car_fx_renderer_shutdown() = cdecl 0x5D5AD0 => unported;
+    /// `CCustomBuildingRenderer::Shutdown()` (0x5D7EE0)
+    fn custom_building_renderer_shutdown() = cdecl 0x5D7EE0 => unported;
+    /// `CVehicleModelInfo::ShutdownLightTexture()` (0x4C7470)
+    fn vehicle_model_info_shutdown_light_texture() = cdecl 0x4C7470 => unported;
+    /// `CVehicle::Shutdown()` (0x6D0B40)
+    fn vehicle_shutdown() = cdecl 0x6D0B40 => unported;
+    /// `CCustomCarPlateMgr::Shutdown()` (0x6FD720)
+    fn custom_car_plate_mgr_shutdown() = cdecl 0x6FD720 => unported;
+    /// `CCustomRoadsignMgr::Shutdown()` (0x6FE180)
+    fn custom_roadsign_mgr_shutdown() = cdecl 0x6FE180 => unported;
+    /// `CTaskSimpleClimb::Shutdown()` (0x67A250)
+    fn task_simple_climb_shutdown() = cdecl 0x67A250 => unported;
+    /// `D3DResourceSystem::Shutdown()` (0x730A00)
+    fn d3d_resource_system_shutdown() = cdecl 0x730A00 => unported;
 }
 
 use crate::bindings::collision_sort_out_collision_after_load;
@@ -383,4 +463,108 @@ pub const HOOKS: &[crate::abi::HookReg] = &[
     HOOK_SHUT_DOWN_FOR_RESTART,
     HOOK_INITIALISE_WHEN_RESTARTING,
     HOOK_RE_INIT_GAME_OBJECT_VARIABLES,
+    HOOK_SHUTDOWN,
 ];
+
+use crate::bindings::{cd_stream_remove_images, crt_free_8214bd, find_txd_slot, ik_chain_manager_exit,
+                      ptr_list_double_link_flush, remove_script_texture_dictionary, remove_txd_slot, world_remove};
+use crate::gameinit::{inform_friends_event_queue_flush, inform_group_event_queue_flush};
+
+/// `CGame::Shutdown()` (0x53C900, cdecl): the managers' `Exit` (break, interior, proc-object, water creature),
+/// resource buffering off, then the subsystem shutdowns in the original's order. Each player (0xB7CD98, 0x190
+/// apart, two): a ped is removed from the world and deleted through its vtable (scalar deleting destructor,
+/// flag 1), the slot cleared, `CPlayerInfo::Clear`. Later: the dummy list (0xC1A2B8) flushed, the
+/// "loadsc" (0xB728E8) and "particle" TXD slots removed, 0xC1785C / 0xC17850 cleared, the buffer 0xC09860
+/// freed and 0xC09860..0xC09868 cleared. Returns true (`mov al, 1`; the upper EAX bytes are the last callee's, which no caller reads).
+#[hook(addr = 0x53C900, conv = cdecl, name = "CGame::Shutdown", expect = "56 57 B9 40 42 BB 00",
+       unverified = "frontier-rest-2", route = "L3-only", hazards = "ax-al-return,heap-writes",
+       note = "exit path: needs an exit recording")]
+pub fn shutdown() -> bool {
+    break_manager_exit(0xBB4240);
+    interior_manager_exit(0xBAF670);
+    proc_object_man_exit(0xBB7CB0);
+    water_creature_manager_exit(0xC1DF30);
+    d3d_set_use_resource_buffering(0);
+    stencil_shadows_shutdown();
+    plant_mgr_shutdown();
+    grass_renderer_shutdown();
+    ropes_shutdown();
+    vehicle_recording_shut_down();
+    replay_finish_playback();
+    replay_empty_replay_buffer();
+    train_shutdown();
+    birds_shutdown();
+    special_fx_shutdown();
+    garages_shutdown();
+    stunt_jump_manager_shutdown();
+    moving_things_shutdown();
+    weapon_shutdown_weapons();
+    ped_type_shutdown();
+    for i in 0..2usize {
+        let info = GPtr::<u8>::from_addr(0xB7CD98 + 0x190 * i);
+        let slot = info.cast::<GPtr<u8>>();
+        if !slot.read().is_null() {
+            world_remove(slot.read());
+            let ped = slot.read();
+            if !ped.is_null() {
+                crate::pools::call::delete_entity(ped, 1);
+            }
+            slot.write(GPtr::NULL);
+        }
+        player_info_clear(info);
+    }
+    renderer_shutdown();
+    world_shut_down();
+    entry_exit_manager_shutdown();
+    fx_exit(0xA9AE00);
+    bone_node_manager_exit(0xC10820);
+    ik_chain_manager_exit(GPtr::from_addr(0xC15448));
+    real_time_shadow_manager_exit(0xC40350);
+    model_info_shut_down();
+    anim_manager_shutdown();
+    cutscene_mgr_shutdown();
+    vehicle_model_info_delete_vehicle_colour_textures();
+    vehicle_model_info_shutdown_environment_maps();
+    radar_shutdown();
+    streaming_shutdown();
+    txd_store_game_shutdown();
+    collision_shutdown();
+    water_level_shutdown();
+    clouds_shutdown();
+    shadows_shutdown();
+    coronas_shutdown();
+    skidmarks_shutdown();
+    weapon_effects_shutdown();
+    time_cycle_shutdown();
+    ptr_list_double_link_flush(GPtr::from_addr(0xC1A2B8));
+    ped_groups_clean_up_for_shut_down();
+    task_sequences_clean_up_for_shutdown();
+    inform_group_event_queue_flush();
+    inform_friends_event_queue_flush();
+    crate::pools::shut_down();
+    car_fx_renderer_shutdown();
+    custom_building_renderer_shutdown();
+    vehicle_model_info_shutdown_light_texture();
+    vehicle_shutdown();
+    car_fx_renderer_shutdown();
+    custom_car_plate_mgr_shutdown();
+    custom_roadsign_mgr_shutdown();
+    hud_re_initialise();
+    remove_txd_slot(GPtr::<i32>::from_addr(0xB728E8).read());
+    remove_txd_slot(find_txd_slot(GPtr::from_addr(0x85C648)));
+    GPtr::<u32>::from_addr(0xC1785C).write(0);
+    GPtr::<u32>::from_addr(0xC17850).write(0);
+    task_simple_climb_shutdown();
+    let buf = GPtr::<GPtr<u8>>::from_addr(0xC09860);
+    if !buf.read().is_null() {
+        crt_free_8214bd(buf.read());
+    }
+    for k in 0..3usize {
+        GPtr::<u32>::from_addr(0xC09860 + 4 * k).write(0);
+    }
+    remove_script_texture_dictionary();
+    crate::platform::motion_blur_close();
+    cd_stream_remove_images();
+    d3d_resource_system_shutdown();
+    true
+}

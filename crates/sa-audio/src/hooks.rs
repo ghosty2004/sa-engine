@@ -37,6 +37,7 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::global_weapon_ambient::HOOKS,
     crate::audio_data_stream::HOOKS,
     crate::stream_threads::HOOKS,
+    crate::audio_shutdown::HOOKS,
     crate::beat_info::HOOKS,
     crate::weather_update_parameters::HOOKS,
     crate::generated::HOOKS,
@@ -56,6 +57,7 @@ pub const MODULES: &[&[HookReg]] = &[
 /// Every module's globals (initial values checked against the exe image by a test).
 pub const GLOBALS: &[&[GlobalDesc]] = &[
     common::GLOBALS,
+    crate::stream_threads::GLOBALS,
     data::GLOBALS,
     engine::GLOBALS,
     hardware::GLOBALS,

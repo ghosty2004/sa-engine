@@ -242,6 +242,22 @@ pub fn car_fx_renderer_shutdown() {
     car_env_map_destroy_pipe();
 }
 
+orig! {
+    /// `CCustomBuildingPipeline::DestroyPipe()` (0x5D7380)
+    fn building_destroy_pipe() = cdecl 0x5D7380 => unported;
+    /// `CCustomBuildingDNPipeline::DestroyPipe()` (0x5D5FA0)
+    fn building_dn_destroy_pipe() = cdecl 0x5D5FA0 => unported;
+}
+
+/// `CCustomBuildingRenderer::Shutdown()` (0x5D7EE0): both building pipelines destroyed (the DN one by a tail
+/// jump).
+#[hook(addr = 0x5D7EE0, conv = cdecl, name = "CCustomBuildingRenderer::Shutdown", expect = "E8 9B F4 FF FF E9",
+       unverified = "frontier-rest-2", route = "split", hazards = "heap-writes", note = "exit path")]
+pub fn custom_building_renderer_shutdown() {
+    building_destroy_pipe();
+    building_dn_destroy_pipe();
+}
+
 /// `CCarFXRenderer::Initialise()` (0x5D5AC0): `CCustomCarEnvMapPipeline::CreatePipe() != 0`.
 #[hook(addr = 0x5D5AC0, conv = cdecl, name = "CCarFXRenderer::Initialise", expect = "E8 5B 45 00 00 F7 D8",
        route = "L2", hazards = "none")]
@@ -346,6 +362,7 @@ pub fn grass_renderer_initialise() -> bool {
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_CUSTOM_BUILDING_RENDERER_SHUTDOWN,
     HOOK_CAR_ENV_MAP_DESTROY_PIPE,
     HOOK_CAR_FX_RENDERER_SHUTDOWN,
     HOOK_CAR_ENV_MAP_CREATE_CUSTOM_OBJ_PIPE,

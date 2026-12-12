@@ -21,6 +21,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | carjack-1-r | 1 | UNK-game | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | clump-1 | 4 | RW | afcbf8cd | master | 0 | 0 | 0 | 4 | 0 | L2 3, split 1 |
 | frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | 208fed42 | worktree-agent-a9fb4862a927a568a | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
+| frontier-rest-2 | 14 | AUDIO, CALLED-ONLY, CORE, RENDER, RW, WORLD | uncommitted | worktree-agent-a9fb4862a927a568a | 14 | 0 | 0 | 0 | 0 | L3-only 5, split 9 |
 | frontier2-6-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -394,6 +395,34 @@ SA_UNVERIFIED=frontier-rest-1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-res
 | 0x667980 | `FUN_00667980` | written | L2 | none |
 | 0x706ED0 | `CShadows::Shutdown` | written | split | heap-writes |
 | 0x712300 | `CBirds::Shutdown` | written | L2 | none |
+
+## frontier-rest-2
+
+14 hooks in sa-audio, sa-core, sa-render, sa-world; hazards: ax-al-return (1), heap-writes (12); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier-rest-2 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier-rest-2 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-rest-2 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier-rest-2
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x440B90 | `CEntryExitManager::Shutdown` | written | split | heap-writes |
+| 0x49CBC0 | `CStuntJumpManager::Shutdown` | written | split | heap-writes |
+| 0x4D97A0 | `CAEAudioHardware::Terminate` | written | L3-only | heap-writes |
+| 0x4E7850 | `(missed by ghidra: cat7-call)` | written | split | none |
+| 0x4F1590 | `CAEStreamThread::Stop` | written | split | heap-writes |
+| 0x4F2FB0 | `CAEUserRadioTrackManager::Shutdown` | written | split | heap-writes |
+| 0x502BF0 | `(missed by ghidra: cat7-call)` | written | split | none |
+| 0x507CB0 | `CAudioEngine::Shutdown` | written | L3-only | heap-writes |
+| 0x53C900 | `CGame::Shutdown` | written | L3-only | ax-al-return,heap-writes |
+| 0x564050 | `CWorld::ShutDown` | written | L3-only | heap-writes |
+| 0x5D7EE0 | `CCustomBuildingRenderer::Shutdown` | written | split | heap-writes |
+| 0x5DB940 | `CPlantMgr::Shutdown` | written | split | heap-writes |
+| 0x6FE180 | `CCustomRoadsignMgr::Shutdown` | written | split | heap-writes |
+| 0x730A00 | `D3DResourceSystem::Shutdown` | written | L3-only | heap-writes |
 
 ## frontier2-6-r
 

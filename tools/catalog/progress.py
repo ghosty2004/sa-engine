@@ -23,7 +23,7 @@ static initialisers and the atexit destructor callbacks they register.
       A row whose state is above `specified` (implemented, L1, L2, L3) is never overwritten: only
       its name/subsystem are refreshed from the catalogue. Such a row whose address left the
       catalogue is kept and reported as an orphan. A row whose evidence is a hand-recorded note
-      (HAND_NOTES: `state_check:` demotions) is kept the same way while the derived state is not
+      (HAND_NOTES: `state_check:` demotions, `hand-excluded:` protection fragments and entries the engine replaces) is kept the same way while the derived state is not
       above its state (state_check.py --fix demotes to `specified` even where the catalogue alone
       gives `unknown`). `updated` changes only when the state, source or evidence of a row
       changes (date from $SA_STATE_DATE, default today), so a rerun on the same catalogue writes
@@ -64,7 +64,7 @@ STATES = ['unknown', 'specified', 'implemented', 'L1', 'L2', 'L3', 'excluded']
 ABOVE_SPECIFIED = ('implemented', 'L1', 'L2', 'L3')
 AT_LEAST_L2 = ('L2', 'L3')
 # Evidence prefixes written by hand-run tools (state_check.py --fix); merge keeps them while the state matches.
-HAND_NOTES = ('state_check:',)
+HAND_NOTES = ('state_check:', 'hand-excluded:')
 # Evidence of the rows tools/catalog/reachability.py --apply excluded as unreachable; merge keeps them (reversible
 # with reachability.py --undo).
 DEAD_CODE = 'dead-code:'

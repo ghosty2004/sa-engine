@@ -5,6 +5,7 @@
 pub mod cheat;
 pub mod common;
 pub mod cworld;
+pub mod world_shutdown;
 pub mod entryexit;
 pub mod escalators;
 pub mod hand_object;

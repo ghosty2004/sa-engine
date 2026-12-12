@@ -116,8 +116,6 @@ orig! {
     pub fn call_chain_is_facing_target(this: GPtr<u8>) -> u8 = thiscall 0x617E60 => is_facing_target;
     /// `IKChain_c::Init(...)` (0x618370)
     pub fn call_chain_init(this: GPtr<u8>, name: u32, slot: i32, ped: GPtr<u8>, effector: i32, ex: u32, ey: u32, ez: u32, pivot: i32, entity: GPtr<u8>, offset_bone: i32, ox: u32, oy: u32, oz: u32, speed: u32, priority: i32) -> u8 = thiscall 0x618370 => init;
-    /// `IKChainManager_c::Exit()` (0x6180D0)
-    pub fn call_manager_exit(this: GPtr<u8>) = thiscall 0x6180D0 => manager_exit;
     /// `IKChainManager_c::CanAccept(ped, range)` (0x618800)
     pub fn call_can_accept(this: GPtr<u8>, ped: GPtr<u8>, range: f32) -> u8 = thiscall 0x618800 => can_accept;
     /// `CTaskSimpleIKManager::GetTaskAtSlot(slot)` (0x6339B0)
@@ -641,7 +639,7 @@ pub fn manager_exit(this: GPtr<u8>) {
 /// `IKChainManager_c::Reset()` (0x618140): `Exit()`, then every chain onto the free list.
 #[hook(addr = 0x618140, conv = thiscall, name = "IKChainManager_c::Reset", expect = "53 56 57 8B F1")]
 pub fn manager_reset(this: GPtr<u8>) {
-    call_manager_exit(this);
+    crate::bindings::ik_chain_manager_exit(this);
     for i in 0..0x20 {
         tlist_add_item(this.byte_add(0xB0C), this.byte_add(i * 0x58));
     }

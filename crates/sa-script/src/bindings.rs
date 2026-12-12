@@ -129,11 +129,6 @@ orig! {
 }
 
 orig! {
-    /// `CTheScripts::RemoveScriptTextureDictionary` (0x465A40)
-    pub fn remove_script_texture_dictionary() = cdecl 0x465A40 => unported;
-}
-
-orig! {
     /// `CRunningScript::ShutdownThisScript` (0x465AA0)
     pub fn shutdown_this_script(s: GPtr<u8>) = thiscall 0x465AA0 => unported;
 }

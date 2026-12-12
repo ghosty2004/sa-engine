@@ -215,3 +215,5 @@ address,name,subsystem,role,confidence,evidence
 0x61a350,CTask::~CTask,AI,,high,"`mov dword ptr [ecx], 0x86d48c` (CTask vtable), `ret`; the unwind funclet of CTaskComplex's destructor 0x61a3d0 calls it (FRONTIER-2 rest)"
 0x65de90,CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard,AI,,high,"`mov dword ptr [ecx], 0x859dc4` (CEntitySeekPosCalculatorStandard vtable), `ret`; called from the unwind funclets of the seek tasks 0x661dc0 / 0x661f30 / 0x695600 (FRONTIER-2 rest)"
 0x667980,CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard-copy,AI,,high,"second folded copy of 0x65de90's body; unwind funclets of 0x66ca40 / 0x66cbb0 (FRONTIER-2 rest)"
+0x502bf0,CAEWMADecoder::Shutdown,AUDIO,,high,"`if (WMCreateSyncReader [0xb6bad8]) { FreeLibrary([0xb6bad4]); WMCreateSyncReader = 0; }`, called from CAEUserRadioTrackManager::Shutdown 0x4f2fb0 as gta-reversed's CAEWMADecoder::Shutdown() (FRONTIER-2 rest)"
+0x4e7850,CAEMFDecoder::Shutdown,AUDIO,,high,"`call 0x819840; jmp 0x819770` (QuickTime QTML ExitMovies / TerminateQTML), the tail of CAEUserRadioTrackManager::Shutdown 0x4f2fb0, gta-reversed's CAEMFDecoder::Shutdown() (FRONTIER-2 rest)"

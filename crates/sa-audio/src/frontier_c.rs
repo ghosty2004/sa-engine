@@ -73,7 +73,7 @@ orig! {
 #[hook(addr = 0x856300, conv = cdecl, name = "__dtor_AESmoothFadeThread", expect = "B9 D0 08 B6 00",
        route = "split", hazards = "none", note = "one-time atexit destructor")]
 pub fn dtor_ae_smooth_fade_thread() {
-    smooth_fade_thread_dtor(GPtr::from_addr(0xB608D0));
+    smooth_fade_thread_dtor(crate::stream_threads::AE_SMOOTH_FADE_THREAD.ptr().cast());
 }
 
 /// The smooth-fade thread object's destructor (0x4EE9E0, thiscall; a lone `ret`, not hookable): nothing.
