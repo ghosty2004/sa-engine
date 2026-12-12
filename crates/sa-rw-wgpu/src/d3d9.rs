@@ -723,6 +723,8 @@ struct PipeKey {
     slope_bits: u32,
     stencil: Option<StencilKey>,
     cull: u8,
+    /// the target's samples per pixel
+    samples: u8,
 }
 
 /// Sampler key: address U, V, mag, min, mip, max anisotropy, max mip level, border class.
@@ -854,6 +856,10 @@ struct Target {
     depth_view: wgpu::TextureView,
     size: (u32, u32),
     color_id: Option<TextureId>,
+    /// The single-sampled texture a multisampled target resolves into at the end of each pass (the back buffer
+    /// with [`WgpuDevice::set_msaa`]).
+    resolve: Option<wgpu::TextureView>,
+    samples: u32,
     /// The target's D3D format has no alpha channel (X8R8G8B8, R5G6B5, ...): alpha writes are masked
     /// and clears store alpha 1, so the stored alpha is 1 as D3D9 samples and blends it.
     opaque: bool,
@@ -949,7 +955,7 @@ pub struct WgpuDevice {
     sh_bind_groups: HashMap<ShBindKey, wgpu::BindGroup>,
     white_cube: wgpu::TextureView,
     pipelines: HashMap<PipeKey, wgpu::RenderPipeline>,
-    clear_pipelines: HashMap<(bool, bool, bool), wgpu::RenderPipeline>,
+    clear_pipelines: HashMap<(bool, bool, bool, u32), wgpu::RenderPipeline>,
     clear_module: wgpu::ShaderModule,
     uniform_layout: wgpu::BindGroupLayout,
     texture_layout: wgpu::BindGroupLayout,
@@ -1010,6 +1016,15 @@ pub struct WgpuDevice {
     pub stats: D3d9Stats,
     /// GPU time per frame ([`WgpuDevice::enable_gpu_timing`])
     gpu_timer: Option<crate::gpu_timer::GpuTimer>,
+    /// What the adapter supports of the settings the original does not have ([`WgpuDevice::set_gpu_caps`]).
+    caps: GpuCaps,
+    /// The back buffer's samples per pixel ([`WgpuDevice::set_msaa`]); 1 as D3D9's device the game creates.
+    msaa: u32,
+    /// The multisampled colour and depth-stencil attachments the back buffer resolves from while `msaa` > 1.
+    msaa_back: Option<(wgpu::TextureView, wgpu::TextureView)>,
+    /// The anisotropy of every filtered, mipmapped sampler ([`WgpuDevice::set_anisotropy`]); `None`: the game's
+    /// sampler states.
+    anisotropy: Option<u16>,
 }
 
 fn color_texture(device: &wgpu::Device, w: u32, h: u32, label: &str) -> wgpu::Texture {
@@ -1029,16 +1044,58 @@ fn color_texture(device: &wgpu::Device, w: u32, h: u32, label: &str) -> wgpu::Te
 }
 
 fn depth_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
+    attachment(device, w, h, 1, DEPTH_STENCIL_FORMAT, "d3d9 depth")
+}
+
+/// A render attachment only (no sampling or copies): depth-stencil buffers and multisampled colour buffers.
+fn attachment(device: &wgpu::Device, w: u32, h: u32, samples: u32, format: wgpu::TextureFormat, label: &str) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("d3d9 depth"),
+        label: Some(label),
         size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
         mip_level_count: 1,
-        sample_count: 1,
+        sample_count: samples,
         dimension: wgpu::TextureDimension::D2,
-        format: DEPTH_STENCIL_FORMAT,
+        format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     })
+}
+
+/// What an adapter supports of the graphics settings the original does not have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GpuCaps {
+    /// The multisample counts the back buffer's formats support, each count's own bit (1 | 4 = 1x and 4x).
+    pub sample_counts: u32,
+    /// The highest sampler anisotropy (1: no anisotropic filtering, e.g. WebGL2 without
+    /// `EXT_texture_filter_anisotropic`).
+    pub max_anisotropy: u16,
+}
+
+impl Default for GpuCaps {
+    fn default() -> GpuCaps {
+        GpuCaps { sample_counts: 1, max_anisotropy: 1 }
+    }
+}
+
+impl GpuCaps {
+    /// What `adapter` supports for a device created on it with `features`.
+    pub fn of(adapter: &wgpu::Adapter, features: wgpu::Features) -> GpuCaps {
+        let specific = features.contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
+        let (color, depth) =
+            (adapter.get_texture_format_features(COLOR_FORMAT).flags, adapter.get_texture_format_features(DEPTH_STENCIL_FORMAT).flags);
+        // without adapter-specific format features a device takes only WebGPU's guaranteed counts, 1 and 4
+        let sample_counts = [2, 4, 8, 16]
+            .into_iter()
+            .filter(|&n| (specific || n == 4) && color.sample_count_supported(n) && depth.sample_count_supported(n))
+            .fold(1, |m, n| m | n);
+        let aniso = adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING);
+        GpuCaps { sample_counts, max_anisotropy: if aniso { 16 } else { 1 } }
+    }
+
+    /// The highest supported multisample count not above `n` (at least 1).
+    pub fn samples_at_most(&self, n: u32) -> u32 {
+        (0..5).map(|i| 1u32 << i).filter(|&c| c <= n.max(1) && self.sample_counts & c != 0).max().unwrap_or(1)
+    }
 }
 
 /// Minimal executor for wgpu's futures (they complete without an external reactor natively).
@@ -1066,7 +1123,9 @@ impl WgpuDevice {
     /// Device features this backend uses when the adapter offers them (request them with the device).
     /// With a per-frame measurement running ([`sa_platform::perf`]) also the timestamp queries of the GPU time.
     pub fn optional_features() -> wgpu::Features {
-        let f = wgpu::Features::TEXTURE_COMPRESSION_BC | wgpu::Features::ADDRESS_MODE_CLAMP_TO_BORDER;
+        let f = wgpu::Features::TEXTURE_COMPRESSION_BC
+            | wgpu::Features::ADDRESS_MODE_CLAMP_TO_BORDER
+            | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
         if sa_platform::perf::enabled() { f | wgpu::Features::TIMESTAMP_QUERY } else { f }
     }
 
@@ -1229,7 +1288,7 @@ impl WgpuDevice {
         let back_depth = depth_texture(&device, width, height).create_view(&Default::default());
         let mut depth_by_size = HashMap::default();
         depth_by_size.insert((width, height), back_depth.clone());
-        let target = Target { color_view: back_view.clone(), depth_view: back_depth, size: (width, height), color_id: None, opaque: false };
+        let target = Target { color_view: back_view.clone(), depth_view: back_depth, size: (width, height), color_id: None, resolve: None, samples: 1, opaque: false };
         let staging = wgpu::util::StagingBelt::new(device.clone(), 1 << 20);
         WgpuDevice {
             white: white_tex.create_view(&Default::default()),
@@ -1314,6 +1373,10 @@ impl WgpuDevice {
             errors,
             stats: D3d9Stats::default(),
             gpu_timer: None,
+            caps: GpuCaps::default(),
+            msaa: 1,
+            msaa_back: None,
+            anisotropy: None,
         }
     }
 
@@ -1338,7 +1401,9 @@ impl WgpuDevice {
             trace: Default::default(),
         }))
         .ok()?;
-        Some(WgpuDevice::new(device, queue, width, height))
+        let mut d = WgpuDevice::new(device, queue, width, height);
+        d.set_gpu_caps(GpuCaps::of(&adapter, features));
+        Some(d)
     }
 
     pub fn device(&self) -> &wgpu::Device {
@@ -1378,6 +1443,75 @@ impl WgpuDevice {
         if self.target.color_id.is_none() {
             self.target.opaque = self.back_opaque;
         }
+    }
+
+    /// What the adapter supports of the settings below; until set, neither MSAA nor anisotropy.
+    pub fn set_gpu_caps(&mut self, caps: GpuCaps) {
+        self.caps = caps;
+    }
+
+    pub fn gpu_caps(&self) -> GpuCaps {
+        self.caps
+    }
+
+    /// Renders the back buffer with `samples` samples per pixel (multisample anti-aliasing), resolved into it at the
+    /// end of every pass; render-target textures stay single-sampled. Not a D3D9 setting the game makes: 1 (the
+    /// default) is the device as the game created it. A count the adapter lacks takes the highest supported one
+    /// below it. While on, the back buffer has its own multisampled depth-stencil buffer (draws to a render-target
+    /// texture of the back buffer's size no longer share it). Returns the count in use.
+    pub fn set_msaa(&mut self, samples: u32) -> u32 {
+        let n = self.caps.samples_at_most(samples);
+        if n == self.msaa {
+            return n;
+        }
+        self.flush();
+        self.msaa = n;
+        self.msaa_back = self.msaa_attachments();
+        if self.target.color_id.is_none() {
+            let (viewport, scissor) = (self.viewport, self.scissor);
+            self.set_render_target(None, None);
+            self.set_viewport(&viewport);
+            self.scissor = scissor;
+        }
+        n
+    }
+
+    pub fn msaa(&self) -> u32 {
+        self.msaa
+    }
+
+    /// The multisampled attachments of the back buffer for the current count (`None` at 1).
+    fn msaa_attachments(&self) -> Option<(wgpu::TextureView, wgpu::TextureView)> {
+        if self.msaa <= 1 {
+            return None;
+        }
+        let (w, h) = self.size;
+        let color = attachment(&self.device, w, h, self.msaa, COLOR_FORMAT, "d3d9 back buffer msaa").create_view(&Default::default());
+        let depth = attachment(&self.device, w, h, self.msaa, DEPTH_STENCIL_FORMAT, "d3d9 depth msaa").create_view(&Default::default());
+        if self.back_opaque {
+            self.clear_to_opaque_black(&color);
+        }
+        Some((color, depth))
+    }
+
+    /// Filters every linearly filtered, mipmapped texture with `level` anisotropy (1: none) instead of the game's
+    /// sampler state, between mip levels linearly (trilinear) while above 1, as anisotropic filtering needs. 0 (the
+    /// default) leaves the game's sampler states alone (the game asks 16 of the adapter's maximum for most world
+    /// textures, through RpAnisot). Clamped to the adapter's maximum; returns the level in use (0: the game's).
+    pub fn set_anisotropy(&mut self, level: u32) -> u32 {
+        let n = (level > 0).then(|| level.min(u32::from(self.caps.max_anisotropy)).max(1) as u16);
+        if n != self.anisotropy {
+            self.anisotropy = n;
+            self.samplers.clear();
+            self.bind_groups.clear();
+            self.sh_bind_groups.clear();
+            self.last_texture_group = None;
+        }
+        self.anisotropy()
+    }
+
+    pub fn anisotropy(&self) -> u32 {
+        self.anisotropy.map_or(0, u32::from)
     }
 
     /// Initialises a colour target to (0, 0, 0, 1) (a new target of a format without alpha).
@@ -1530,7 +1664,7 @@ impl WgpuDevice {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &self.target.color_view,
                 depth_slice: None,
-                resolve_target: None,
+                resolve_target: self.target.resolve.as_ref(),
                 ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -1890,11 +2024,14 @@ impl WgpuDevice {
         };
         let filt = |f: u32| if f >= 2 { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
         let (mag, min) = (filt(k[2]), filt(k[3]));
-        let mip = if k[4] >= 2 { wgpu::MipmapFilterMode::Linear } else { wgpu::MipmapFilterMode::Nearest };
+        let chosen = self.anisotropy.filter(|_| k[4] >= 1 && mag == wgpu::FilterMode::Linear && min == wgpu::FilterMode::Linear);
+        // anisotropic filtering needs linear filtering between mip levels too (wgpu: every filter linear)
+        let mip = if k[4] >= 2 || chosen.is_some_and(|n| n > 1) { wgpu::MipmapFilterMode::Linear } else { wgpu::MipmapFilterMode::Nearest };
         let lod_min = k[6] as f32;
         let lod_max = if k[4] == 0 { lod_min } else { 32.0f32.max(lod_min) };
         let aniso_ok = (k[2] == 3 || k[3] == 3) && k[4] >= 2 && mag == wgpu::FilterMode::Linear && min == wgpu::FilterMode::Linear;
-        let anisotropy_clamp = if aniso_ok { k[5].clamp(1, 16) as u16 } else { 1 };
+        let own = if aniso_ok { k[5].clamp(1, 16) as u16 } else { 1 };
+        let anisotropy_clamp = chosen.unwrap_or(own);
         let border_color = match k[7] {
             0 => wgpu::SamplerBorderColor::TransparentBlack,
             1 => wgpu::SamplerBorderColor::OpaqueBlack,
@@ -2044,7 +2181,7 @@ impl WgpuDevice {
                 ..Default::default()
             },
             depth_stencil: Some(self.depth_stencil_state(key)),
-            multisample: Default::default(),
+            multisample: wgpu::MultisampleState { count: key.samples as u32, ..Default::default() },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
                 entry_point: Some("fs_main"),
@@ -2064,7 +2201,8 @@ impl WgpuDevice {
     }
 
     fn clear_pipeline(&mut self, c: bool, d: bool, s: bool) -> wgpu::RenderPipeline {
-        if let Some(p) = self.clear_pipelines.get(&(c, d, s)) {
+        let samples = self.target.samples;
+        if let Some(p) = self.clear_pipelines.get(&(c, d, s, samples)) {
             return p.clone();
         }
         let face = wgpu::StencilFaceState {
@@ -2090,7 +2228,7 @@ impl WgpuDevice {
                 stencil: wgpu::StencilState { front: face, back: face, read_mask: 0xFF, write_mask: if s { 0xFF } else { 0 } },
                 bias: Default::default(),
             }),
-            multisample: Default::default(),
+            multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
             fragment: Some(wgpu::FragmentState {
                 module: &self.clear_module,
                 entry_point: Some("fs_clear"),
@@ -2104,7 +2242,7 @@ impl WgpuDevice {
             multiview_mask: None,
             cache: None,
         });
-        self.clear_pipelines.insert((c, d, s), p.clone());
+        self.clear_pipelines.insert((c, d, s, samples), p.clone());
         p
     }
 
@@ -2266,6 +2404,7 @@ impl WgpuDevice {
             slope_bits,
             stencil,
             cull: if tri { self.r(rs::CULLMODE) as u8 } else { 1 },
+            samples: self.target.samples as u8,
         }
     }
 
@@ -2844,6 +2983,7 @@ impl D3d9Device for WgpuDevice {
         }
         let depth = depth_texture(&self.device, w, h).create_view(&Default::default());
         self.depth_by_size.insert((w, h), depth);
+        self.msaa_back = self.msaa_attachments();
         if self.target.color_id.is_none() {
             self.set_render_target(None, None);
         }
@@ -3263,7 +3403,13 @@ impl D3d9Device for WgpuDevice {
             Some((id, t)) => (t.view.clone(), (t.desc.width, t.desc.height), Some(id), format_is_opaque(t.desc.format)),
             None => (self.back_view.clone(), self.size, None, self.back_opaque),
         };
+        let msaa = if id.is_none() { self.msaa_back.clone() } else { None };
+        let (view, resolve, samples) = match msaa {
+            Some((color, _)) => (color, Some(view), self.msaa),
+            None => (view, None, 1),
+        };
         let depth_view = match depth.and_then(|d| self.textures.get(&d)) {
+            _ if samples > 1 => self.msaa_back.as_ref().map(|m| m.1.clone()).expect("msaa_back while samples > 1"),
             Some(t) if t.store == Store::Depth && (t.desc.width, t.desc.height) == size => t.view.clone(),
             _ => self
                 .depth_by_size
@@ -3275,7 +3421,7 @@ impl D3d9Device for WgpuDevice {
         if self.target.color_view != view || self.target.depth_view != depth_view {
             self.end_pass();
         }
-        self.target = Target { color_view: view, depth_view, size, color_id: id, opaque };
+        self.target = Target { color_view: view, depth_view, size, color_id: id, resolve, samples, opaque };
         // D3D9 resets the viewport and scissor rectangle to the new target
         self.set_viewport(&Viewport { x: 0, y: 0, width: size.0, height: size.1, min_z: 0.0, max_z: 1.0 });
         self.scissor = (0, 0, size.0, size.1);
@@ -3708,6 +3854,42 @@ mod tests {
         // D3D9 pixel centres are at integer coordinates: x = 10 covers pixel 10, not 9
         assert_px(&img, 9, 20, [0, 0, 0], 0);
         assert_px(&img, 10, 20, [0, 255, 0], 0);
+    }
+
+    /// Pixels of a diagonal edge between a green triangle and black that are neither (partly covered).
+    fn edge_pixels(d: &mut WgpuDevice) -> usize {
+        begin(d, 0xFF00_0000);
+        d.set_fvf(RHW_C);
+        let mut v = Vec::new();
+        rhw_c(&mut v, 0.0, 0.0, 0xFF00_FF00);
+        rhw_c(&mut v, 64.0, 0.0, 0xFF00_FF00);
+        rhw_c(&mut v, 0.0, 41.0, 0xFF00_FF00);
+        d.draw_primitive_up(PrimitiveType::TriangleList, 1, &v, 20).unwrap();
+        let img = finish(d);
+        img.2.chunks(4).filter(|p| p[1] != 0 && p[1] != 255).count()
+    }
+
+    #[test]
+    fn msaa_resolves_partly_covered_edges() {
+        let Some(mut d) = dev(64, 64) else { return };
+        assert_eq!(edge_pixels(&mut d), 0);
+        let n = d.set_msaa(4);
+        if n == 1 {
+            eprintln!("no 4x MSAA on this adapter: {:?}", d.gpu_caps());
+            return;
+        }
+        assert!(edge_pixels(&mut d) > 30);
+        assert_eq!(d.set_msaa(1), 1);
+        assert_eq!(edge_pixels(&mut d), 0);
+    }
+
+    #[test]
+    fn anisotropy_clamps_to_the_adapter() {
+        let Some(mut d) = dev(8, 8) else { return };
+        let max = u32::from(d.gpu_caps().max_anisotropy);
+        assert_eq!(d.set_anisotropy(16), max);
+        assert_eq!(d.set_anisotropy(1), 1);
+        assert_eq!(d.set_anisotropy(0), 0);
     }
 
     #[test]

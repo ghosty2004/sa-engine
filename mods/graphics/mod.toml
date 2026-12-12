@@ -1,0 +1,11 @@
+# The graphics mod's manifest (docs/arch/ADR-004-mods.md section 3.3). mods/build.sh puts it next to graphics.wasm.
+[mod]
+id = "graphics"
+name = "Graphics"
+version = "0.1.0"
+api_version = "1.20"
+entry = "graphics.wasm"
+
+[permissions]
+render = true    # MSAA, anisotropic filtering, the frame limiter
+storage = true   # the settings: keys msaa, anisotropy, frame_limit

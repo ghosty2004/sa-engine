@@ -26,6 +26,7 @@ pub mod data;
 pub mod engine;
 pub mod events;
 pub mod gameplay;
+pub mod graphics;
 pub mod http;
 pub mod images;
 pub mod manifest;
@@ -108,6 +109,8 @@ pub struct LoadedMod {
     options_off: Vec<sa_types::GameOption>,
     /// What it changed in the game's data.
     changes: objects::GameChanges,
+    /// It asked for renderer settings (reset when it is disabled).
+    render_changed: bool,
 }
 
 /// What a mod's calls may reach besides the game.
@@ -163,6 +166,10 @@ pub struct Host {
     game_2d: Vec<api::Game2d>,
     /// The loaded mods' game data, until the game takes it ([`Host::take_data`]).
     data: Vec<data::ModData>,
+    /// The renderer's graphics settings the platform reports.
+    renderer: Option<graphics::Renderer>,
+    /// Renderer settings asked for and not yet taken by the platform, in order.
+    render_requests: Vec<graphics::RenderRequest>,
 }
 
 impl Host {
@@ -192,6 +199,8 @@ impl Host {
             approvals: Rc::default(),
             game_2d: Vec::new(),
             data: Vec::new(),
+            renderer: None,
+            render_requests: Vec::new(),
         }
     }
 
@@ -350,7 +359,9 @@ impl Host {
             capture: ctx.capture,
             options_off: std::mem::take(&mut ctx.options_off),
             changes: std::mem::take(&mut ctx.changes),
+            render_changed: !ctx.render_requests.is_empty(),
         });
+        self.render_requests.append(&mut ctx.render_requests);
         let i = self.mods.len() - 1;
         self.take_subscriptions(i, &mut ctx);
         let m = &self.mods[i].manifest;
@@ -394,6 +405,7 @@ impl Host {
             mod_id: (manifest.id.clone(), manifest.name.clone()),
             user_approved: manifest.net_user_approved,
             approvals: Some(self.approvals.clone()),
+            renderer: self.renderer,
             ..Default::default()
         }
     }
@@ -427,6 +439,12 @@ impl Host {
         self.mods[i].capture = (false, false, false);
         let off = std::mem::take(&mut self.mods[i].options_off);
         let changes = std::mem::take(&mut self.mods[i].changes);
+        if std::mem::take(&mut self.mods[i].render_changed) {
+            self.render_requests.extend([
+                graphics::RenderRequest::Msaa(1),
+                graphics::RenderRequest::Anisotropy(0),
+            ]);
+        }
         if let Some(g) = &self.game {
             for o in off {
                 g.0.borrow_mut().set_option(o, true);
@@ -490,6 +508,11 @@ impl Host {
         m.options_off = std::mem::take(&mut ctx.options_off);
         m.changes = std::mem::take(&mut ctx.changes);
         m.deferred.append(&mut ctx.deferred);
+        if !ctx.render_requests.is_empty() {
+            m.render_changed = true;
+            self.render_requests.append(&mut ctx.render_requests);
+        }
+        let m = &mut self.mods[i];
         let frame = m.frames;
         if export == EXPORT_OVERLAY {
             m.frames += 1;
@@ -549,6 +572,18 @@ impl Host {
         if let Some(v) = self.call_all(EXPORT_RESIZE, screen, |_| args.to_vec(), |_| {}) {
             self.video = Some(v);
         }
+    }
+
+    /// The renderer's graphics settings in use and what the platform supports (`graphics_support`,
+    /// `graphics_value`); before it is set, those calls answer WRONG_PHASE.
+    pub fn set_renderer(&mut self, renderer: graphics::Renderer) {
+        self.renderer = Some(renderer);
+    }
+
+    /// The renderer settings the mods asked for since the last call, in order (a disabled mod's ask for the
+    /// defaults), for the platform to apply.
+    pub fn take_render_requests(&mut self) -> Vec<graphics::RenderRequest> {
+        std::mem::take(&mut self.render_requests)
     }
 
     /// The video mode requested since the last call (outside the settings phase), for the game to apply at the next

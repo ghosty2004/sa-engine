@@ -45,6 +45,7 @@ pub struct WindowTarget {
     pub config: wgpu::SurfaceConfiguration,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
+    pub caps: sa_rw_wgpu::d3d9::GpuCaps,
 }
 
 static WINDOW: Mutex<Option<WindowTarget>> = Mutex::new(None);
@@ -137,9 +138,13 @@ pub fn create_device(w: u32, h: u32, color: u32, depth: u32, windowed: bool) -> 
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .map(|t| (t.device.clone(), t.queue.clone()));
+        .map(|t| (t.device.clone(), t.queue.clone(), t.caps));
     let mut dev = match window {
-        Some((device, queue)) => Some(WgpuDevice::new(device, queue, w, h)),
+        Some((device, queue, caps)) => {
+            let mut d = WgpuDevice::new(device, queue, w, h);
+            d.set_gpu_caps(caps);
+            Some(d)
+        }
         #[cfg(not(target_arch = "wasm32"))]
         None => WgpuDevice::new_headless(w, h),
         // the web build always has its canvas device (`crate::web`); no blocking adapter request on wasm32

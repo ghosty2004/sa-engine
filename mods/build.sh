@@ -5,6 +5,7 @@
 #
 #   OUT/resolution/{mod.toml,resolution.wasm}     the game at the desktop / a chosen resolution, with its
 #                                                 config.toml (copied only when missing: the mod rewrites it)
+#   OUT/graphics/{mod.toml,graphics.wasm}         MSAA, anisotropic filtering, the frame limit (settings in its storage)
 #   OUT/samp/{mod.toml,samp.wasm}                 SA:MP: samp-rs's client core on the mod API (settings in its storage)
 #                                                 and, copied in by the user, SA:MP's data files (its [data])
 #
@@ -16,6 +17,7 @@ out=${1:-$root/target/mods}
 cd "$root"
 . tools/mods/pack.sh
 pack sa-mod-resolution resolution mods/resolution/mod.toml
+pack sa-mod-graphics graphics mods/graphics/mod.toml
 pack sa-mod-samp samp mods/samp/mod.toml
 [ -e "$out/resolution/config.toml" ] || cp mods/resolution/config.toml "$out/resolution/config.toml"
 ls -l "$out"/*/*.wasm

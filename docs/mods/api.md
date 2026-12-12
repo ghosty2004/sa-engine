@@ -1,4 +1,4 @@
-# Mod API reference (API 1.18)
+# Mod API reference (API 1.20)
 
 The interface is defined once, in `crates/sa-mod-api/src/lib.rs` (`for_each_import!`, `for_each_export!`); this page
 explains it. The Rust SDK (`crates/sa-mod`) wraps every function; other languages import the functions from module
@@ -7,7 +7,7 @@ status (`-1` DENIED: the manifest does not grant it, `-2` BAD_ARG, `-3` NOT_FOUN
 inside a hook, `-5` FAILED: the game could not do it, the log says why, `-6` AGAIN: nothing now, try again later,
 1.4).
 
-A mod built for an older minor version (`api_version = "1.0"` ... `"1.15"`), or rebuilt with a newer SDK while
+A mod built for an older minor version (`api_version = "1.0"` ... `"1.19"`), or rebuilt with a newer SDK while
 its manifest keeps the older version, runs unchanged: entry points added later are
 optional and the host skips them.
 
@@ -15,7 +15,7 @@ optional and the host skips them.
 
 | key | values | grants |
 |---|---|---|
-| `render` | `true` / `false` | overlay drawing (rectangles, text, images, 1.6: the game's font and textures), display modes, the video mode |
+| `render` | `true` / `false` | overlay drawing (rectangles, text, images, 1.6: the game's font and textures), display modes, the video mode, graphics settings (1.20) |
 | `files` | `"none"` / `"own"` | the mod's own files (1.1) |
 | `state` | `"none"` / `"read"` / `"write"` | game state queries (1.6: `world_to_screen`), game events except frames and keys (1.2); `"write"`: also changes of the state (1.3) |
 | `input` | `"none"` / `"read"` / `"capture"` | `key_down`, key events (1.2), `pad_state` (1.5); `"capture"`: also the input events before the game and `input_capture` (1.5) |
@@ -829,3 +829,47 @@ One mirror reflects at a time (the first zone that holds the camera, the game's 
 while one does. The rectangle should have nothing drawn on it: leave the glass out of the mod's models (the
 reflection covers what is drawn behind the plane's first 2 mm in front of it, a frame in front of it stays).
 
+## Level 20: graphics settings (1.20)
+
+Settings the original does not have (MSAA, anisotropic filtering) live in the renderer (`sa-rw-wgpu`'s
+`WgpuDevice::set_msaa` / `set_anisotropy`); the frame limiter is the original's own, set through the menu's state
+(ADR-004 §4.1). Permission `render`. Settings are `sa_mod_api::graphics`:
+
+| setting | values | what |
+|---|---|---|
+| `MSAA` (0) | 1..=16 samples per pixel | the back buffer is rendered multisampled and resolved into it at the end of every render pass; render-target textures (the game's effects, mirrors) stay single-sampled. 1: off, the device as the game created it |
+| `ANISOTROPY` (1) | 0 (`GAME`) or 1..=16 | every linearly filtered, mipmapped texture is sampled with this anisotropy (1: none) in place of the game's sampler state, and above 1 linearly between its mip levels (trilinear, which anisotropic filtering needs). 0: the game's sampler states (the game asks the adapter's maximum, 16, for most world textures through RpAnisot) |
+| `FRAME_LIMIT` (2) | 0 (`UNLIMITED`) or 1..=1000 | 0 turns the menu's Frame Limiter (`m_bPrefsFrameLimiter`) off; a rate turns it on and sets `RsGlobal.frameLimit` (as `set_frame_limit`) |
+
+| function | SDK (`sa_mod::graphics`) | what |
+|---|---|---|
+| `graphics_support(setting)` | `support(setting)`, `msaa_counts()` | `MSAA`: the supported sample counts, each count's own bit (`1 \| 4` = 1x and 4x); `ANISOTROPY`: the highest level (1: none); `FRAME_LIMIT`: 1000 |
+| `set_graphics(setting, value)` | `set(setting, value)` | asks for the value. `MSAA` / `ANISOTROPY` are queued and applied in the next overlay phase (asked for in `sa_init` / `sa_settings`: the first one, before the first frame is shown); a count the platform lacks takes the highest supported one below it, a level above the maximum the maximum. `FRAME_LIMIT` applies at once (not inside a hook: WRONG_PHASE; before the game exists: WRONG_PHASE) |
+| `graphics_value(setting)` | `value(setting)` | the value in use; for `FRAME_LIMIT` 0 while the menu's limiter is off |
+
+`graphics_support` and `graphics_value` of the renderer's settings answer WRONG_PHASE until the game's D3D device
+exists (in `sa_init` and `sa_settings`); a mod reads them in its first `sa_overlay`. When the host disables a mod
+that asked for renderer settings, MSAA goes back to 1 and anisotropy to the game's; the frame limiter and limit it changed go back
+to what they were before its first change.
+
+**Platforms.** Natively (Vulkan, Metal, DX12, GL) the counts are what the adapter's colour (`Rgba8Unorm`) and
+depth-stencil (`Depth24PlusStencil8`) formats support (the device asks for adapter-specific format features when the
+adapter has them; without them 1 and 4, WebGPU's guaranteed counts). WebGPU in the browser: 1 and 4. WebGL2: what
+the context reports (headless Chromium's: 1, 2 and 4); anisotropic filtering needs
+`EXT_texture_filter_anisotropic` (wgpu's `ANISOTROPIC_FILTERING` downlevel flag), else its maximum is 1 and a request
+reads back 1.
+
+**Frame rate.** The game's logic runs on its own variable time step (`CTimer`, clamped as the original clamps it), so
+an unlimited or higher frame rate is what the original does with its menu's limiter off: the game sees what it would
+see had the player chosen it, high-frame-rate behaviours of the original included (level 16's `GunMoveTimeStep`
+option is one a mod may switch to keep a 25 fps step there). In the deterministic mode (`--fixed-step`) the limiter
+still decides which main-loop iterations run a game frame, so a run with a changed limiter is a different input, not a
+replay of the original's.
+
+### Determinism
+
+Nothing changes without a mod that asks: the device keeps 1 sample and the game's sampler states, the limiter is the
+game's. MSAA and anisotropy change only pixels (the game reads no rendered pixel back into its state; the
+`StretchRect` copies the effects take from the back buffer read the resolved image). While MSAA is on the back
+buffer has its own multisampled depth-stencil buffer: a draw into a render-target texture of the back buffer's size
+does not share the back buffer's depth (the game's effects clear or bring their own).

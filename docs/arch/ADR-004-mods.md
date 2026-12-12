@@ -164,6 +164,16 @@ original path (`IsVMNotSelected` clear, `gCurrentVideoMode` = the mode), the men
 No port body changes. A different video mode is a different game input (screen size and aspect reach the camera and
 the HUD): its reference is the original at the same mode, not the 800x600 run (WORKLOG, MOD-2 M1).
 
+MSAA, anisotropic filtering and the frame limiter (M1, API 1.20, `docs/mods/api.md` level 20): MSAA and anisotropy
+are `WgpuDevice` settings (the back buffer multisampled and resolved at the end of every pass, render-target textures
+single-sampled; one anisotropy level, trilinear, for every filtered, mipmapped sampler in place of the game's (which asks 16 for most world textures)), applied at the overlay phase, degraded to what
+the adapter has (`GpuCaps`: the formats' sample counts, the anisotropic-filtering downlevel flag on WebGL2) and read
+back by the mod. The frame limiter is the menu's (`m_bPrefsFrameLimiter`, `RsGlobal.frameLimit`); the game logic
+keeps the original's variable time step, so an unlocked frame rate is the original with its limiter off, and no
+time-step change is made outside a mod's own opt-in (level 16's `GunMoveTimeStep`). They are a sibling first-party
+mod, `mods/graphics`, not part of the resolution mod: the video mode is chosen in the settings phase from a file the
+mod ships, these persist in the mod's storage (the browser keeps it across sessions) and are wanted independently.
+
 ### 4.1a Level 2 (M2, 2026-11-18): state, events, hooks
 
 API 1.2 (a minor version; reference `docs/mods/api.md`). Decisions:

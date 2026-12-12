@@ -34,7 +34,7 @@ pub const EXPORT_MEMORY: &str = "memory";
 /// The API's major version.
 pub const API_MAJOR: u16 = 1;
 /// The API's minor version.
-pub const API_MINOR: u16 = 19;
+pub const API_MINOR: u16 = 20;
 
 /// `major << 16 | minor`, the value of the `sa_api_version` export.
 pub const fn pack_version(major: u16, minor: u16) -> i32 {
@@ -50,6 +50,24 @@ pub const fn unpack_version(v: i32) -> (u16, u16) {
 /// not above the host's.
 pub const fn compatible(host: (u16, u16), wanted: (u16, u16)) -> bool {
     host.0 == wanted.0 && wanted.1 <= host.1
+}
+
+/// The graphics settings of `graphics_support`, `set_graphics` and `graphics_value` (API 1.20).
+pub mod graphics {
+    /// The back buffer's samples per pixel (multisample anti-aliasing), 1 to 16; 1: off, the game's own.
+    pub const MSAA: i32 = 0;
+    /// The anisotropy of every linearly filtered, mipmapped texture, 1 (none) to 16, in place of the game's sampler
+    /// states; [`GAME`] (0): the game's own (most world textures at 16, what the game asks).
+    pub const ANISOTROPY: i32 = 1;
+    /// [`ANISOTROPY`]: the game's own sampler states.
+    pub const GAME: i32 = 0;
+    /// The game's frame limiter: [`UNLIMITED`] (0) turns the menu's Frame Limiter off, 1 to 1000 turns it on at
+    /// that rate (`RsGlobal.frameLimit`, 30 in the game).
+    pub const FRAME_LIMIT: i32 = 2;
+    /// [`FRAME_LIMIT`] off.
+    pub const UNLIMITED: i32 = 0;
+    /// The highest [`MSAA`] count and [`ANISOTROPY`] level.
+    pub const MAX_LEVEL: i32 = 16;
 }
 
 /// The status codes the host functions return (`i32`); values `>= 0` are results.
@@ -1286,6 +1304,21 @@ macro_rules! for_each_import {
             /// longer applies above 71. Any time but inside a hook; the host gives the game its value back when it
             /// disables the mod. `BAD_ARG` outside the range.
             [Write] fn set_frame_limit(fps: i32) -> i32;
+            /// (1.20) What the platform supports of graphics setting `setting` ([`graphics`]): for
+            /// [`graphics::MSAA`] the supported sample counts, each count's own bit (`1 | 4`: 1x and 4x); for
+            /// [`graphics::ANISOTROPY`] the highest level (1: none); for [`graphics::FRAME_LIMIT`] the highest
+            /// limit. `WRONG_PHASE` for the renderer's settings before the game's D3D device exists (in `sa_init` and
+            /// `sa_settings`), `BAD_ARG` for an unknown setting.
+            [Render] fn graphics_support(setting: i32) -> i32;
+            /// (1.20) Asks for graphics setting `setting` = `value` ([`graphics`]). The renderer's settings apply
+            /// in the next overlay phase (asked for in `sa_settings`: the first one), a value the platform
+            /// lacks degraded to the nearest one it has (read back with `graphics_value`); the frame limit applies
+            /// at once. The host gives the game its own settings back when it disables the mod. `BAD_ARG` for an
+            /// unknown setting or a value out of its range.
+            [Render] fn set_graphics(setting: i32, value: i32) -> i32;
+            /// (1.20) The value of graphics setting `setting` in use. `WRONG_PHASE` for the renderer's settings
+            /// before the game's D3D device exists, `BAD_ARG` for an unknown setting.
+            [Render] fn graphics_value(setting: i32) -> i32;
         }
     };
 }

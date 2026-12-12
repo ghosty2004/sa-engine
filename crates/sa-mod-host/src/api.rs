@@ -298,6 +298,10 @@ pub struct CallCtx {
     pub http_prefixes: Rc<[String]>,
     /// The mod's requests.
     pub requests: Requests,
+    /// The renderer's graphics settings (`None` before the game's D3D device exists).
+    pub renderer: Option<crate::graphics::Renderer>,
+    /// The renderer settings the call asked for.
+    pub render_requests: Vec<crate::graphics::RenderRequest>,
 }
 
 impl CallCtx {
@@ -447,6 +451,9 @@ pub fn dispatch(ctx: &mut CallCtx, mem: &mut dyn Mem, index: usize, args: &[Val]
         return Ok(r);
     }
     if let Some(r) = crate::vehicles::calls(ctx, mem, call) {
+        return Ok(r);
+    }
+    if let Some(r) = crate::graphics::calls(ctx, call) {
         return Ok(r);
     }
     if let Some(r) = script_files(ctx, mem, call) {

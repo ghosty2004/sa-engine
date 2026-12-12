@@ -98,6 +98,17 @@ impl<V: View> Game<V> {
         Ok(())
     }
 
+    /// The menu's Frame Limiter (`FrontEndMenuManager.m_bPrefsFrameLimiter`, on in a new `gta_sa.set`).
+    pub fn frame_limiter(&self) -> bool {
+        self.view.read_u8(addr::MENU_PREFS_FRAME_LIMITER) != 0
+    }
+
+    /// Turns the menu's Frame Limiter on or off, as the player does in Display Setup (off: `WinMain` runs a frame
+    /// every iteration).
+    pub fn set_frame_limiter(&mut self, on: bool) {
+        self.view.write(addr::MENU_PREFS_FRAME_LIMITER, &[u8::from(on)]);
+    }
+
     /// Turns one of the game's own features on or off.
     pub fn set_option(&mut self, option: GameOption, on: bool) {
         use sa_core::options::{Feature as F, set};
@@ -258,6 +269,10 @@ mod tests {
     #[test]
     fn frame_limit_in_range() {
         let mut g = fake::game();
+        g.set_frame_limiter(false);
+        assert!(!g.frame_limiter());
+        g.set_frame_limiter(true);
+        assert!(g.frame_limiter());
         g.set_frame_limit(90).unwrap();
         assert_eq!(g.frame_limit(), 90);
         assert!(g.set_frame_limit(0).is_err());

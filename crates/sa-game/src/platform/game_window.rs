@@ -81,6 +81,7 @@ fn window_target(window: Arc<Window>) -> Result<d3d9::WindowTarget, String> {
     Ok(d3d9::WindowTarget {
         surface,
         config,
+        caps: sa_rw_wgpu::d3d9::GpuCaps::of(&adapter, device.features()),
         device,
         queue,
     })

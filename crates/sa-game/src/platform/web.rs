@@ -161,6 +161,7 @@ pub async fn init_gpu(canvas: web_sys::OffscreenCanvas, backend: String) -> Resu
     crate::d3d9::set_window(crate::d3d9::WindowTarget {
         surface,
         config,
+        caps: sa_rw_wgpu::d3d9::GpuCaps::of(&adapter, device.features()),
         device,
         queue,
     });

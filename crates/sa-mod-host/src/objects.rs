@@ -19,6 +19,8 @@ pub struct GameChanges {
     pub entry_exit_flags: Option<Vec<(u32, u16)>>,
     /// The frame limit before its first change.
     pub frame_limit: Option<u32>,
+    /// The menu's Frame Limiter before its first change.
+    pub frame_limiter: Option<bool>,
 }
 
 impl GameChanges {
@@ -38,6 +40,9 @@ impl GameChanges {
         }
         if let Some(fps) = self.frame_limit {
             let _ = g.set_frame_limit(fps);
+        }
+        if let Some(on) = self.frame_limiter {
+            g.set_frame_limiter(on);
         }
     }
 }

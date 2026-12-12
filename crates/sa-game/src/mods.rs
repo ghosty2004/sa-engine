@@ -560,6 +560,7 @@ pub fn overlay(d: &mut WgpuDevice) {
     HOST.with_borrow_mut(|h| {
         let Some(h) = h.as_mut() else { return };
         let _perf = crate::perf::scope(crate::perf::MODS);
+        apply_render_requests(h, d);
         let size = d.back_buffer().size();
         OVERLAY.with_borrow_mut(|frame| {
             frame.clear();
@@ -575,6 +576,33 @@ pub fn overlay(d: &mut WgpuDevice) {
             EngineRegistry.watch(DRAW_RADAR_GANG_OVERLAY, true);
         }
         h.frame_end();
+    });
+}
+
+/// The renderer settings the mods asked for (from the settings phase on: at the first overlay phase, once the device
+/// exists), applied to the device, and what is in use reported back to the mods.
+fn apply_render_requests(h: &mut Host, d: &mut WgpuDevice) {
+    use sa_mod_host::graphics::{RenderRequest, Renderer};
+    for r in h.take_render_requests() {
+        let (what, asked, got) = match r {
+            RenderRequest::Msaa(n) => ("MSAA", n, d.set_msaa(n)),
+            RenderRequest::Anisotropy(n) => ("anisotropic filtering", n, d.set_anisotropy(n)),
+        };
+        println!(
+            "sa-game: mods: {what} {got}x{}",
+            if got == asked {
+                String::new()
+            } else {
+                format!(" ({asked}x asked; the adapter's best)")
+            }
+        );
+    }
+    let caps = d.gpu_caps();
+    h.set_renderer(Renderer {
+        msaa_counts: caps.sample_counts,
+        max_anisotropy: u32::from(caps.max_anisotropy),
+        msaa: d.msaa(),
+        anisotropy: d.anisotropy(),
     });
 }
 

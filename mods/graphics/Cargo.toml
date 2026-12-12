@@ -1,0 +1,13 @@
+[package]
+name = "sa-mod-graphics"
+version = "0.1.0"
+description = "Graphics settings the original lacks or hides: MSAA, anisotropic filtering, the frame limit (docs/mods/api.md)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sa-mod = { path = "../../crates/sa-mod" }

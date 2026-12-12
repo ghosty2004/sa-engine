@@ -15,6 +15,8 @@ pub const TIME_IN_MS: u32 = 0xB7CB84;
 pub const RS_QUIT: u32 = 0xC17050;
 /// `RsGlobal.frameLimit`: the frame rate the frame limiter caps at (30, set by `RsInitialize`).
 pub const RS_FRAME_LIMIT: u32 = 0xC1704C;
+/// `FrontEndMenuManager.m_bPrefsFrameLimiter` (`CMenuManager` 0xBA6748 + 0x4C): the menu's Frame Limiter (u8).
+pub const MENU_PREFS_FRAME_LIMITER: u32 = 0xBA6794;
 /// `RsGlobal.maximumWidth` / `maximumHeight`.
 pub const RS_MAX_WIDTH: u32 = 0xC17044;
 /// See [`RS_MAX_WIDTH`].

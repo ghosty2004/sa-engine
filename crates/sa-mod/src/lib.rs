@@ -271,6 +271,60 @@ pub mod display {
     }
 }
 
+/// Graphics settings (permission `render`; API 1.20): multisample anti-aliasing, anisotropic filtering and the
+/// game's frame limiter. Each degrades to what the platform has; [`graphics::value`] reads back what is in use.
+pub mod graphics {
+    use super::{Error, check, ffi};
+    pub use sa_mod_api::graphics::{GAME, MAX_LEVEL};
+
+    /// A graphics setting.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Setting {
+        /// The back buffer's samples per pixel (1: off).
+        Msaa,
+        /// The anisotropy of filtered textures, 1 (none) to 16; 0: the game's own sampler states.
+        Anisotropy,
+        /// The game's frame limiter: `0` off (unlimited), else the rate it caps at.
+        FrameLimit,
+    }
+
+    impl Setting {
+        fn id(self) -> i32 {
+            match self {
+                Setting::Msaa => sa_mod_api::graphics::MSAA,
+                Setting::Anisotropy => sa_mod_api::graphics::ANISOTROPY,
+                Setting::FrameLimit => sa_mod_api::graphics::FRAME_LIMIT,
+            }
+        }
+    }
+
+    /// What the platform supports: for [`Setting::Msaa`] the sample counts, each count's own bit; else the highest
+    /// value. `Err(WrongPhase)` for the renderer's settings before the game's device exists.
+    pub fn support(setting: Setting) -> Result<u32, Error> {
+        // SAFETY: a host function call with plain values
+        check(unsafe { ffi::graphics_support(setting.id()) }).map(|v| v as u32)
+    }
+
+    /// The sample counts [`support`] lists for [`Setting::Msaa`], ascending.
+    pub fn msaa_counts() -> Result<Vec<u32>, Error> {
+        let mask = support(Setting::Msaa)?;
+        Ok((0..5).map(|i| 1 << i).filter(|c| mask & c != 0).collect())
+    }
+
+    /// Asks for `setting` = `value` (see [`Setting`]); the renderer's settings apply in the next overlay phase.
+    pub fn set(setting: Setting, value: u32) -> Result<(), Error> {
+        let v = i32::try_from(value).map_err(|_| Error::BadArg)?;
+        // SAFETY: a host function call with plain values
+        check(unsafe { ffi::set_graphics(setting.id(), v) }).map(drop)
+    }
+
+    /// The value in use.
+    pub fn value(setting: Setting) -> Result<u32, Error> {
+        // SAFETY: a host function call with plain values
+        check(unsafe { ffi::graphics_value(setting.id()) }).map(|v| v as u32)
+    }
+}
+
 /// The mod's own files (permission `files = "own"`; API 1.1): natively in the mod's folder, in the browser kept for
 /// the session. Names are plain file names (`A-Z a-z 0-9 . _ -`), not `mod.toml`, not a `.wasm`.
 pub mod files {
