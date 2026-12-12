@@ -209,6 +209,11 @@ orig! {
 }
 
 orig! {
+    /// `_rpD3D9VertexDeclarationInstV3dComp` (0x7531B0)
+    pub fn inst_v3d_comp(ty: u32, dst: u32, src: u32, n: i32, stride: u32) -> u32 = cdecl 0x7531B0 => crate::d3d9inst::inst_v3d_comp;
+}
+
+orig! {
     /// `_rpD3D9VertexDeclarationInstV2d` (0x7544E0)
     pub fn inst_v2d(ty: u32, dst: u32, src: u32, n: i32, stride: u32) -> u32 = cdecl 0x7544E0 => crate::d3d9inst::inst_v2d;
 }
@@ -241,6 +246,11 @@ orig! {
 orig! {
     /// `RpD3D9GeometryGetUsageFlags` (0x7588D0)
     pub fn geometry_get_usage_flags(geo: GPtr<u8>) -> u32 = cdecl 0x7588D0 => crate::d3d9misc::geometry_get_usage_flags;
+}
+
+orig! {
+    /// `RpD3D9WorldSectorGetUsageFlags` (0x758900)
+    pub fn world_sector_get_usage_flags(sector: GPtr<u8>) -> u32 = cdecl 0x758900 => crate::d3d9misc::world_sector_get_usage_flags;
 }
 
 orig! {
@@ -981,6 +991,11 @@ orig! {
 orig! {
     /// `_rpMatFXMaterialDataDestroyEffects` (0x810CA0)
     pub fn destroy_effects_call(d: GPtr<u8>) -> GPtr<u8> = cdecl 0x810CA0 => crate::matfx::rp_matfx_material_data_destroy_effects;
+}
+
+orig! {
+    /// `_rpMatFXMaterialFindEffect` (0x811150)
+    pub fn find_effect(m: GPtr<u8>, ty: u32) -> GPtr<u8> = cdecl 0x811150 => crate::matfx::rp_matfx_material_find_effect;
 }
 
 orig! {

@@ -22,11 +22,10 @@ use crate::stream::rw_stream_write_real as write_real;
 use sa_core::bindings::rw_error_set as error_set;
 use crate::bindings::texture_stream_get_size;
 use crate::bindings::texture_stream_write;
+use crate::bindings::find_effect;
 orig! {
     /// `RwErrorGet(out)` (0x808880)
     fn error_get(out: GPtr<RwError>) -> GPtr<RwError> = cdecl 0x808880 => crate::engine::rw_error_get;
-    /// `_rpMatFXMaterialFindEffect(material, type)` (0x811150)
-    fn find_effect(m: GPtr<u8>, ty: u32) -> GPtr<u8> = cdecl 0x811150 => crate::matfx::rp_matfx_material_find_effect;
     /// `RpMatFXMaterialSetDualBlendModes(material, src, dst)` (0x8128C0)
     fn set_dual_blend_modes(m: GPtr<u8>, src: u32, dst: u32) -> GPtr<u8> = cdecl 0x8128C0 => crate::matfx::rp_matfx_material_set_dual_blend_modes;
 }

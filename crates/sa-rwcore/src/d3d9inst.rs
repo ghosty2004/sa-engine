@@ -22,7 +22,7 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{g, p8, rd, rw_free, rw_malloc, wr, x};
+use crate::common::{g, p8, rd, rw_free, rw_globals, rw_malloc, wr, x};
 
 /// Vertex-declaration element type sizes (u32 per D3DDECLTYPE).
 const DECL_TYPE_SIZES: u32 = 0x874EF8;
@@ -1053,6 +1053,8 @@ pub use crate::bindings::geometry_get_usage_flags as geometry_get_usage_flags_ca
 pub use crate::bindings::inst_color as inst_color_call;
 pub use crate::bindings::inst_tangent as inst_tangent_call;
 pub use crate::bindings::inst_v2d as inst_v2d_call;
+use crate::bindings::inst_v3d_comp as inst_v3d_comp_call;
+use crate::bindings::world_sector_get_usage_flags;
 orig! {
     /// `IDirect3DVertexDeclaration9::GetDeclaration(this, elements, &n)` (vtbl +0x10)
     pub fn decl_get_declaration(d: GPtr<u8>, e: GPtr<u8>, n: GPtr<u32>) -> i32 = stdcall vslot 0x10 => unported;
@@ -1433,6 +1435,107 @@ pub fn default_reinstance_callback(object: u32, res: u32, cb: u32) -> u32 {
     u32::from(call_instance_cb(cb, object, res.wrapping_add(0x18), 1) != 0)
 }
 
+/// `_rxD3D9WorldSectorDefaultInstanceCallback(object, header, reinstance)` (0x75E5E0): instances the world
+/// sector `object` into ONE managed stream of `h` (`reinstance` is not read: every call rebuilds the
+/// declaration and creates a new vertex buffer). `totalNumVertex = numVertices` (u16 +0x82). The stream's
+/// stride is SET to 0xC and its flags to 2 (POSITION, FLOAT3); then, by the current world's flags
+/// (`RwEngineInstance->curWorld->flags`): 0x10 NORMAL (DEC3N +4 when DeclTypes has DEC3N, else FLOAT3 +0xC;
+/// flags 6), 8 COLOR (D3DCOLOR +4; |= 8), 0x84 TEXCOORD0 (FLOAT2 +8; |= 0x10), 0x80 TEXCOORD1 (FLOAT2 +8;
+/// |= 0x20); the sector's usage 0x10000 adds TANGENT (DEC3N / FLOAT3, flags untouched). D3DDECL_END,
+/// `RwD3D9CreateVertexDeclaration` (result ignored), `managed = 1`, `RwD3D9CreateVertexBuffer` (failure
+/// returns 0), `useOffsets = 0`, per instance `baseIndex = offset / stride + minVert`. The whole stream
+/// is locked (flags 0) and filled in element order at the running offset: `InstV3d` of the vertices,
+/// `InstV3dComp` of the normals, per instance `vertexAlpha = InstColor(...)` of the pre-light colours
+/// (else every `vertexAlpha = 0`), `InstV2d` of texcoord sets 0 and 1, `InstTangent` with the last set;
+/// unlocked; returns 1. The element searches of the atomic variant are replaced by the running index.
+#[hook(addr = 0x75E5E0, conv = cdecl, name = "_rxD3D9WorldSectorDefaultInstanceCallback", expect = "81 EC C0 00 00 00 A1 24 7B C9 00",
+       route = "split", hazards = "heap-writes",
+       note = "creates a vertex declaration and a vertex buffer (D3D objects) on every call: not repeatable")]
+pub fn world_sector_default_instance_callback(object: u32, h: u32, _reinstance: u32) -> u32 {
+    let wflags = r32(rd::<u32>(rw_globals(), 4) + 8);
+    let usage = world_sector_get_usage_flags(p8(object));
+    let mut decl_buf = [0u32; 0x30];
+    let decl = GPtr::<u32>::from_raw(&mut decl_buf[0]).cast::<u8>();
+    let e = h + 0x10;
+    w32(h + 0x3C, u32::from(r16(object + 0x82)));
+    let caps = g::<u8>(CAPS_DECL_TYPES).read();
+    let (v3_ty, v3_size) = if caps & 0x80 != 0 { (0xE, 4) } else { (2, 0xC) };
+    put_elem(decl, 0, 0, 0, 2, 0, 0);
+    w32(e + 8, 0xC);
+    w16(e + 0xC, 2);
+    let mut n = 1u32;
+    let mut add = |ty: u8, size: u32, usage: u8, index: u8, flag: u16| {
+        let st = r32(e + 8);
+        put_elem(decl, n, 0, st as u16, ty, usage, index);
+        n += 1;
+        w32(e + 8, st.wrapping_add(size));
+        w16(e + 0xC, r16(e + 0xC) | flag);
+    };
+    if wflags & 0x10 != 0 {
+        add(v3_ty, v3_size, 3, 0, 4);
+    }
+    if wflags & 8 != 0 {
+        add(4, 4, 0xA, 0, 8);
+    }
+    if wflags & 0x84 != 0 {
+        add(1, 8, 5, 0, 0x10);
+    }
+    if wflags & 0x80 != 0 {
+        add(1, 8, 5, 1, 0x20);
+    }
+    if usage & 0x1_0000 != 0 {
+        add(v3_ty, v3_size, 6, 0, 0);
+    }
+    put_elem(decl, n, 0xFF, 0, 0x11, 0, 0);
+    create_vertex_declaration_call(decl, p8(h + 0x34).cast());
+    let stride = r32(e + 8);
+    let size = r32(h + 0x3C).wrapping_mul(stride);
+    w8(e + 0xE, 1);
+    if create_vertex_buffer_call(stride, size, p8(e).cast(), p8(e + 4).cast()) == 0 {
+        return 0;
+    }
+    w32(h + 0x30, 0);
+    for_each_instance(h, |inst| w32(inst + 0x14, (r32(e + 4) / r32(e + 8)).wrapping_add(r32(inst + 4))));
+
+    let mut lock = 0u32;
+    vb_lock(p8(r32(e)), r32(e + 4), size, GPtr::from_raw(&mut lock), 0);
+    let stride = r32(e + 8);
+    let tnv = r32(h + 0x3C) as i32;
+    let ty = |i: u32| u32::from(rd::<u8>(decl, 8 * i as isize + 4));
+    let mut off = inst_v3d_call(ty(0), lock, r32(object + 8), tnv, stride);
+    let mut i = 1u32;
+    if wflags & 0x10 != 0 {
+        off = off.wrapping_add(inst_v3d_comp_call(ty(1), lock.wrapping_add(off), r32(object + 0xC), tnv, stride));
+        i = 2;
+    }
+    if wflags & 8 != 0 {
+        let pre = r32(object + 0x30);
+        for_each_instance(h, |inst| {
+            let mv = r32(inst + 4);
+            let d = mv.wrapping_mul(stride).wrapping_add(lock).wrapping_add(off);
+            w32(inst + 0xC, inst_color_call(d, pre.wrapping_add(mv.wrapping_mul(4)), r32(inst + 0x18) as i32, stride));
+        });
+        i += 1;
+        off = off.wrapping_add(4);
+    } else {
+        for_each_instance(h, |inst| w32(inst + 0xC, 0));
+    }
+    if wflags & 0x84 != 0 {
+        off = off.wrapping_add(inst_v2d_call(ty(i), lock.wrapping_add(off), r32(object + 0x10), tnv, stride));
+        i += 1;
+    }
+    if wflags & 0x80 != 0 {
+        off = off.wrapping_add(inst_v2d_call(ty(i), lock.wrapping_add(off), r32(object + 0x14), tnv, stride));
+        i += 1;
+    }
+    if usage & 0x1_0000 != 0 {
+        let uv = r32(object + if wflags & 0x80 != 0 { 0x14 } else { 0x10 });
+        inst_tangent_call(ty(i), lock.wrapping_add(off), r32(object + 8), uv, h, stride);
+    }
+    vb_unlock(p8(r32(e)));
+    1
+}
+
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
     HOOK_INST_WEIGHTS,
@@ -1452,6 +1555,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_FIND_FORMAT_V2D,
     HOOK_DEFAULT_INSTANCE_CALLBACK,
     HOOK_DEFAULT_REINSTANCE_CALLBACK,
+    HOOK_WORLD_SECTOR_DEFAULT_INSTANCE_CALLBACK,
 ];
 
 /// Globals owned by this module.
