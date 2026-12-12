@@ -127,15 +127,33 @@ impl Reencode for Meter {
         while !reader.eof() {
             ops.push(reader.read()?);
         }
-        // the operators guarded by the check point before `ops[i]`: up to the next loop header
-        let segment = |i: usize| ops[i..].iter().position(|o| matches!(o, Operator::Loop { .. })).unwrap_or(ops.len() - i);
-        self.check(&mut f, segment(0));
+        // A check point starts every straight-line run (the function's entry and the operator after each control
+        // operator) and charges the run's operators, so the count follows the operators executed, as wasmtime's
+        // fuel does natively. Branches land at a run's start: a loop's body or the operator after a block's `end`.
+        let control = |o: &Operator| {
+            matches!(
+                o,
+                Operator::Block { .. }
+                    | Operator::Loop { .. }
+                    | Operator::If { .. }
+                    | Operator::Else
+                    | Operator::End
+                    | Operator::Br { .. }
+                    | Operator::BrIf { .. }
+                    | Operator::BrTable { .. }
+                    | Operator::Return
+                    | Operator::Unreachable
+            )
+        };
+        let run = |i: usize| ops[i..].iter().position(control).map_or(ops.len() - i, |n| n + 1);
+        let mut start = true;
         for (i, op) in ops.iter().enumerate() {
-            let is_loop = matches!(op, Operator::Loop { .. });
-            f.instruction(&self.instruction(op.clone())?);
-            if is_loop {
-                self.check(&mut f, segment(i + 1) + 1);
+            // never after the body's final `end`
+            if start && i + 1 < ops.len() {
+                self.check(&mut f, run(i));
             }
+            start = control(op);
+            f.instruction(&self.instruction(op.clone())?);
         }
         code.function(&f);
         Ok(())
@@ -213,5 +231,20 @@ mod tests {
         let out = instrument(&wat::parse_str(r#"(module (func (export "f") (loop $l (br_if $l (i32.const 1)))))"#).unwrap(), 1 << 20, 0)
             .unwrap();
         wasmparser::Validator::new().validate_all(&out).unwrap();
+    }
+
+    #[test]
+    fn charges_the_operators_run() {
+        // 1000 iterations of a loop whose body holds a long branch it never takes: the branch's operators are not
+        // charged per iteration
+        let skipped = "(drop (i32.const 0))".repeat(2000);
+        let body = format!(
+            "(local $i i32) (loop $l (if (i32.eq (local.get $i) (i32.const -1)) (then {skipped})) \
+             (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $l (i32.lt_u (local.get $i) (i32.const 1000)))) \
+             i32.const 0"
+        );
+        let (trapped, left) = run(&wat_mod("", "1", &body), 100_000);
+        assert!(!trapped, "{left}");
+        assert!(left > 70_000, "{left}");
     }
 }
