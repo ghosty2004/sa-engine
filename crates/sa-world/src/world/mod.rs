@@ -5,6 +5,8 @@
 pub mod cheat;
 pub mod common;
 pub mod cworld;
+pub mod preset_views;
+pub mod remote_request;
 pub mod world_shutdown;
 pub mod entryexit;
 pub mod escalators;

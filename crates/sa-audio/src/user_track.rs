@@ -505,6 +505,13 @@ pub fn offsets_fill_port(first: u32, last: u32, val: GPtr<u8>) {
     msvc_vector::fill_ptrs(first, last, val);
 }
 
+/// `vector<tUserTracksInfo*>::_Tidy()` (0x4F4030, thiscall): `sa_core::msvc_vector::tidy`.
+#[hook(addr = 0x4F4030, conv = thiscall, name = "FUN_004f4030", expect = "56 8B F1 8B 46 04 85 C0",
+       unverified = "frontier-rest-3", route = "L2", hazards = "heap-writes")]
+pub fn offsets_tidy_port(v: GPtr<u8>) {
+    msvc_vector::tidy(v);
+}
+
 /// `vector<tUserTracksInfo*>::_Xlen()` (0x4F41B0): throws `length_error("vector<T> too long")`, which ends the
 /// game (no handler catches it). Phase B cannot raise a C++ exception; the native stops the game instead.
 #[sa_core::native(addr = 0x4F41B0, conv = thiscall, name = "std::vector<tUserTracksInfo*>::_Xlen")]
@@ -528,6 +535,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_OFFSETS_PUSH_BACK_PORT,
     HOOK_OFFSETS_INSERT_N_PORT,
     HOOK_OFFSETS_FILL_N_PORT,
+    HOOK_OFFSETS_TIDY_PORT,
     HOOK_OFFSETS_COPY_PORT,
     HOOK_OFFSETS_UCOPY_PORT,
     HOOK_OFFSETS_UFILL_PORT,

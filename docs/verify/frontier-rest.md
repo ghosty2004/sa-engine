@@ -8,52 +8,15 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 
 | crate | subsystem | functions |
 |---|---|---|
-| (no crate yet) | UNK-game | 34 |
 | sa-audio | AUDIO | 23 |
 | sa-rwcore | RW | 13 |
 | sa-ai | AI | 2 |
 | sa-render | RENDER | 2 |
 | (no crate yet) | CALLED-ONLY | 1 |
+| (no crate yet) | UNK-game | 1 |
 | sa-pop | POP | 1 |
 | sa-veh | VEH | 1 |
-| **total** | | 77 |
-
-## (no crate yet) / UNK-game (34)
-
-- 0x4e7b80 (unnamed) (specified)
-- 0x4f3d50 (unnamed) (unknown)
-- 0x508f90 (unnamed) (unknown)
-- 0x5d28b0 (unnamed) (unknown)
-- 0x4c6b70 CModelInfoAccelerator::GetModelInfoIdFile (specified)
-- 0x4f39c0 (unnamed) (unknown)
-- 0x4f3ba0 (unnamed) (unknown)
-- 0x4f3d10 (unnamed) (unknown)
-- 0x4f4030 (unnamed) (unknown)
-- 0x4f4130 (unnamed) (unknown)
-- 0x508930 (unnamed) (unknown)
-- 0x509140 (unnamed) (unknown)
-- 0x509170 (unnamed) (unknown)
-- 0x5d0570 (unnamed) (unknown)
-- 0x5ec1f0 (unnamed) (unknown)
-- 0x5ec260 (unnamed) (unknown)
-- 0x5ec340 (unnamed) (unknown)
-- 0x731b30 (unnamed) (unknown)
-- 0x4f3bd0 (unnamed) (unknown)
-- 0x4f3d60 (unnamed) (unknown)
-- 0x4f3db0 (unnamed) (unknown)
-- 0x4f4110 (unnamed) (unknown)
-- 0x5089b0 (unnamed) (unknown)
-- 0x5d28f0 (unnamed) (unknown)
-- 0x4f3e80 (unnamed) (unknown)
-- 0x745920 FillAvailableVMs (specified)
-- 0x4f3f60 (unnamed) (unknown)
-- 0x4f4090 (unnamed) (unknown)
-- 0x4f4230 (unnamed) (unknown)
-- 0x619780 RsSetPresetView (specified)
-- 0x745dc0 (unnamed) (unknown)
-- 0x4f4170 (unnamed) (unknown)
-- 0x4f42a0 (unnamed) (unknown)
-- 0x745cc0 InitDialog (specified)
+| **total** | | 44 |
 
 ## sa-audio / AUDIO (23)
 
@@ -110,6 +73,10 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 ## (no crate yet) / CALLED-ONLY (1)
 
 - 0x72e8e0 CMemoryHeap::IntegrityCheck (specified)
+
+## (no crate yet) / UNK-game (1)
+
+- 0x5d0570 (unnamed) (unknown)
 
 ## sa-pop / POP (1)
 

@@ -4,7 +4,9 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
+use sa_core::view::{Field, View};
 use sa_core::views::Entity;
+use crate::world::cworld::PLAYER_SLOTS;
 use sa_core::{hook, orig};
 
 use crate::bindings::{flush_single, remove_from_moving_list};
@@ -23,8 +25,6 @@ sa_core::globals! {
     pub static REPEAT_SECTORS @ 0xB992B8: [[GPtr<u8>; 3]; 256] = [[GPtr::NULL; 3]; 256];
     /// `CWorld::ms_aLodPtrLists` (30 x 30 single-link lists)
     pub static LOD_PTR_LISTS @ 0xB99EB8: [GPtr<u8>; 900] = [GPtr::NULL; 900];
-    /// `CWorld::Players[0].m_PlayerData` (+4 of each 0x190-byte `CPlayerInfo`)
-    pub static PLAYER_DATA @ 0xB7CD9C: [[u8; 0x190]; 2] = [[0; 0x190]; 2];
     /// "Building overlap list %d,%d not empty\n"
     pub static MSG_BUILDING_LIST @ 0x864F30: [u8; 39] = *b"Building overlap list %d,%d not empty\n\0";
     /// "Dummy overlap list %d,%d not empty\n"
@@ -119,9 +119,19 @@ pub fn shut_down() {
     }
     flush_double(MOVING_LIST_HEAD.ptr().cast());
     flush_double(OBJECTS_WITH_CONTROL_CODE.ptr().cast());
-    let players = PLAYER_DATA.ptr().cast::<[u8; 0x190]>();
+    let players = PlayerInfo::from_ptr(PLAYER_SLOTS.ptr().cast());
     for i in 0..2 {
-        player_ped_data_deallocate(players.wrapping_index(i).cast());
+        player_ped_data_deallocate(players.offset(i).player_data().ptr());
+    }
+}
+
+sa_core::view!(struct PlayerInfo, size 0x190);
+
+impl PlayerInfo {
+    /// `CPlayerInfo::m_PlayerData` (`CPlayerPedData`, embedded)
+    #[inline(always)]
+    fn player_data(self) -> Field<u8> {
+        self.field(0x4)
     }
 }
 

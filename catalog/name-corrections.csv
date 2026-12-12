@@ -217,3 +217,30 @@ address,name,subsystem,role,confidence,evidence
 0x667980,CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard-copy,AI,,high,"second folded copy of 0x65de90's body; unwind funclets of 0x66ca40 / 0x66cbb0 (FRONTIER-2 rest)"
 0x502bf0,CAEWMADecoder::Shutdown,AUDIO,,high,"`if (WMCreateSyncReader [0xb6bad8]) { FreeLibrary([0xb6bad4]); WMCreateSyncReader = 0; }`, called from CAEUserRadioTrackManager::Shutdown 0x4f2fb0 as gta-reversed's CAEWMADecoder::Shutdown() (FRONTIER-2 rest)"
 0x4e7850,CAEMFDecoder::Shutdown,AUDIO,,high,"`call 0x819840; jmp 0x819770` (QuickTime QTML ExitMovies / TerminateQTML), the tail of CAEUserRadioTrackManager::Shutdown 0x4f2fb0, gta-reversed's CAEMFDecoder::Shutdown() (FRONTIER-2 rest)"
+0x4f39c0,std::string::_Copy,UNK-game,,high,"""push ebp; mov ebp,esp; push -1"" then a protection jmp; new(n|0xF)+1, old text copied, old block freed, capacity/size set; called by _Grow 0x4f3bd0 and erase 0x4f3db0 (FRONTIER-2 rest)"
+0x4f3ba0,std::string::_Tidy,UNK-game,,high,"frees +4 when capacity +0x18 >= 0x10, then capacity 0xF, size 0, buf[0]=0; EH unwind of the vector _Xlen functions (FRONTIER-2 rest)"
+0x4f3bd0,std::string::_Grow,UNK-game,,high,n > -2 -> _Xlen 0x821255; capacity < n -> _Copy 0x4f39c0; trim small -> _Tidy; returns 0 < n (FRONTIER-2 rest)
+0x4f3d10,std::logic_error::~logic_error,UNK-game,,high,"vtable 0x887d5c (logic_error), message string at +0xC tidied, jmp ~exception 0x822e2f (FRONTIER-2 rest)"
+0x4f3d50,std::logic_error::what,UNK-game,,high,slot 1 of vtable 0x887d5c: c_str() of the message at +0xC (FRONTIER-2 rest)
+0x4f3d60,std::logic_error::`scalar deleting destructor',UNK-game,,high,"slot 0 of vtable 0x887d5c: ~logic_error 0x4f3d10, operator delete when flags & 1 (FRONTIER-2 rest)"
+0x4f3db0,std::string::erase,UNK-game,,high,"erase(pos, count): _Xran 0x8211fd on pos > size, memmove 0x822a20 of the tail, _Grow inlined (FRONTIER-2 rest)"
+0x4f3e80,"std::string::assign(const string&,size_t,size_t)",UNK-game,,high,"_Xran on pos > rhs.size; self-assign by two erase 0x4f3db0 calls; else _Grow(n,true) + copy (FRONTIER-2 rest)"
+0x4f3f60,"std::string::assign(const char*,size_t)",UNK-game,,high,"inside-own-buffer -> assign(*this, off, n) 0x4f3e80; else _Grow(n,true) + copy (FRONTIER-2 rest)"
+0x4f4030,std::vector<tUserTracksInfo*>::_Tidy,UNK-game,,high,"frees +4, clears +4/+8/+0xC; EH unwind of 0x4f4a20 (FRONTIER-2 rest)"
+0x4f4090,std::logic_error::logic_error(const string&),UNK-game,,high,"exception() 0x822d97, vtable 0x887d5c, empty string at +0xC, assign 0x4f3e80 (FRONTIER-2 rest)"
+0x4f4110,std::length_error::`scalar deleting destructor',UNK-game,,high,"slot 0 of vtable 0x887d68: ~length_error 0x4f4130, operator delete when flags & 1 (FRONTIER-2 rest)"
+0x4f4130,std::length_error::~length_error,UNK-game,,high,bytes identical to ~logic_error 0x4f3d10; called by 0x4f4110 (FRONTIER-2 rest)
+0x4f4170,std::string::string(const char*),UNK-game,,high,"empty state, strlen, assign 0x4f3f60; used by the vector _Xlen functions (FRONTIER-2 rest)"
+0x4f4230,std::logic_error::logic_error(const logic_error&),UNK-game,,high,"exception(const exception&) 0x822de5, vtable 0x887d5c, message assigned from other+0xC (FRONTIER-2 rest)"
+0x4f42a0,std::length_error::length_error(const length_error&),UNK-game,,high,0x4f4230 then vtable 0x887d68; referenced from the throw info 0x893620 (FRONTIER-2 rest)
+0x508f90,CRemoteRequest::ParseLine,UNK-game,,medium,"slot 4 of vtable 0x862e70; compares the key before "":"" with ""target_ip""/""target_name""/""user_name""/""method"" (0x862e84..) and copies the value to +0x9a/+0x5a/+0x1a/+0x10; printf ""%s\n"" 0x862eb0 (FRONTIER-2 rest)"
+0x509170,CRemoteRequest::`scalar deleting destructor',UNK-game,,medium,"slot 0 of vtable 0x862e70: stores the vtable, operator delete when flags & 1 (FRONTIER-2 rest)"
+0x508930,CByteBuffer::Append,UNK-game,,medium,"new(len+n), zeroed, old bytes and new bytes copied, old block freed, len += n (FRONTIER-2 rest)"
+0x5089b0,CByteBuffer::AppendRecord,UNK-game,,medium,"new(len+8): kind, len, bytes; Append 0x508930; freed (FRONTIER-2 rest)"
+0x509140,CByteBuffer::Clear,UNK-game,,medium,"frees +0 when set, clears +0/+4; EH unwind of 0x509230 (FRONTIER-2 rest)"
+0x5ec1f0,std::vector<CPed*>::_Tidy,UNK-game,,high,"frees +4, clears +4/+8/+0xC (the +4 store in a .HOODLUM detour); EH unwind of CPedAttractor::~CPedAttractor (FRONTIER-2 rest)"
+0x5ec260,std::vector<CPedTaskPair>::_Tidy,UNK-game,,high,"frees +4, clears +4/+8/+0xC; EH unwind of CPedAttractor::~CPedAttractor (FRONTIER-2 rest)"
+0x5ec340,std::vector<CPedAttractor*>::_Tidy,UNK-game,,high,"frees +4, clears +4/+8/+0xC; EH unwind of CPedAttractorManager::CPedAttractorManager (FRONTIER-2 rest)"
+0x731b30,CPool<T>::Flush,UNK-game,,high,"size > 0: owned objects/byte map freed (operator delete), +0..+0xC cleared; same shape as CPools::ShutDown pools (FRONTIER-2 rest)"
+0x5d28b0,CPedSaveStructure::~CPedSaveStructure,UNK-game,,high,"eh vector destructor iterator(this+0x14, 0x1C, 13, ~CWeapon 0x4411a0); EH unwind of CPed::Load/Save (FRONTIER-2 rest)"
+0x5d28f0,CVehicleSaveStructure::~CVehicleSaveStructure,UNK-game,,high,jmp ~CMatrix 0x59acd0; EH unwind of CVehicle::Load/Save (FRONTIER-2 rest)

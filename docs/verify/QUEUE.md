@@ -22,6 +22,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | clump-1 | 4 | RW | afcbf8cd | master | 0 | 0 | 0 | 4 | 0 | L2 3, split 1 |
 | frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | 208fed42 | worktree-agent-a9fb4862a927a568a | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
 | frontier-rest-2 | 14 | AUDIO, CALLED-ONLY, CORE, RENDER, RW, WORLD | ab33ddd4 | worktree-agent-a9fb4862a927a568a | 14 | 0 | 0 | 0 | 0 | L3-only 5, split 9 |
+| frontier-rest-3 | 28 | UNK-game | uncommitted | worktree-agent-a9fb4862a927a568a | 28 | 0 | 0 | 0 | 0 | L2 28 |
 | frontier2-6-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -423,6 +424,48 @@ SA_UNVERIFIED=frontier-rest-2 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-res
 | 0x5DB940 | `CPlantMgr::Shutdown` | written | split | heap-writes |
 | 0x6FE180 | `CCustomRoadsignMgr::Shutdown` | written | split | heap-writes |
 | 0x730A00 | `D3DResourceSystem::Shutdown` | written | L3-only | heap-writes |
+
+## frontier-rest-3
+
+28 hooks in sa-ai, sa-audio, sa-core, sa-world; hazards: ax-al-return (2), heap-writes (24); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier-rest-3 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier-rest-3 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-rest-3 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier-rest-3
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x4C6B70 | `CModelInfoAccelerator::GetModelInfoIdFile` | written | L2 | heap-writes,ax-al-return |
+| 0x4F39C0 | `FUN_004f39c0` | written | L2 | heap-writes |
+| 0x4F3BA0 | `FUN_004f3ba0` | written | L2 | heap-writes |
+| 0x4F3BD0 | `FUN_004f3bd0` | written | L2 | heap-writes,ax-al-return |
+| 0x4F3D10 | `FUN_004f3d10` | written | L2 | heap-writes |
+| 0x4F3D50 | `(missed by ghidra: data-vtable)` | written | L2 | none |
+| 0x4F3D60 | `FUN_004f3d60` | written | L2 | heap-writes |
+| 0x4F3DB0 | `FUN_004f3db0` | written | L2 | heap-writes |
+| 0x4F3E80 | `FUN_004f3e80` | written | L2 | heap-writes |
+| 0x4F3F60 | `FUN_004f3f60` | written | L2 | heap-writes |
+| 0x4F4030 | `FUN_004f4030` | written | L2 | heap-writes |
+| 0x4F4090 | `FUN_004f4090` | written | L2 | heap-writes |
+| 0x4F4110 | `FUN_004f4110` | written | L2 | heap-writes |
+| 0x4F4130 | `FUN_004f4130` | written | L2 | heap-writes |
+| 0x4F4170 | `FUN_004f4170` | written | L2 | heap-writes |
+| 0x4F4230 | `FUN_004f4230` | written | L2 | heap-writes |
+| 0x4F42A0 | `(missed by ghidra: data-struct-array)` | written | L2 | heap-writes |
+| 0x508930 | `FUN_00508930` | written | L2 | heap-writes |
+| 0x5089B0 | `(missed by ghidra: cat7-call)` | written | L2 | heap-writes |
+| 0x508F90 | `(missed by ghidra: data-vtable)` | written | L2 | none |
+| 0x509140 | `FUN_00509140` | written | L2 | heap-writes |
+| 0x509170 | `(missed by ghidra: data-vtable)` | written | L2 | heap-writes |
+| 0x5D28B0 | `FUN_005d28b0` | written | L2 | none |
+| 0x5EC1F0 | `FUN_005ec1f0` | written | L2 | heap-writes |
+| 0x5EC260 | `FUN_005ec260` | written | L2 | heap-writes |
+| 0x5EC340 | `FUN_005ec340` | written | L2 | heap-writes |
+| 0x619780 | `RsSetPresetView` | written | L2 | none |
+| 0x731B30 | `FUN_00731b30` | written | L2 | heap-writes |
 
 ## frontier2-6-r
 

@@ -208,3 +208,14 @@ pub fn insert_n(i: &Inst, v: GPtr<u8>, at: u32, n: u32, valp: GPtr<u8>) {
     };
     (i.fill)(at, fill_end, vp);
 }
+
+/// `_Tidy()`: the storage freed when there is one; first, last and end cleared.
+pub fn tidy(v: GPtr<u8>) {
+    let first = rd::<u32>(v, 4);
+    if first != 0 {
+        operator_delete(GPtr::from_addr(first as usize));
+    }
+    wr::<u32>(v, 4, 0);
+    wr::<u32>(v, 8, 0);
+    wr::<u32>(v, 0xC, 0);
+}

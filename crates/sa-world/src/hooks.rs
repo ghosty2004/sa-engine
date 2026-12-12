@@ -18,6 +18,8 @@ pub const MODULES: &[&[HookReg]] = &[
     // PORT-WORLD part 1
     world::cheat::HOOKS,
     world::world_shutdown::HOOKS,
+    world::remote_request::HOOKS,
+    world::preset_views::HOOKS,
     world::data_callbacks::HOOKS,
     world::zones::HOOKS,
     world::cworld::HOOKS,
@@ -192,6 +194,8 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     // PORT-WORLD part 1
     world::cheat::GLOBALS,
     world::world_shutdown::GLOBALS,
+    world::preset_views::GLOBALS,
+    world::remote_request::GLOBALS,
     world::data_callbacks::GLOBALS,
     world::common::GLOBALS,
     world::zones::GLOBALS,
