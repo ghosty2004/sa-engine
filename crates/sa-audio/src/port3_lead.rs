@@ -1206,7 +1206,7 @@ use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_render::weather::SANDSTORM;
 orig! {
     /// `CAEStreamThread::~CAEStreamThread()` (0x4F11E0)
-    fn stream_thread_dtor(t: GPtr<u8>) = thiscall 0x4F11E0 => unported;
+    fn stream_thread_dtor(t: GPtr<u8>) = thiscall 0x4F11E0 => crate::views::AeStreamThread::destructor_port;
 }
 
 /// `CAESound::~CAESound()` (0x4EF660): the physical entity reference (+8) cleaned up and cleared. Void (the

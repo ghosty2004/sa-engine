@@ -199,6 +199,8 @@ pub fn the_scripts_remove_script_texture_dictionary() {
 }
 
 pub const HOOKS: &[HookReg] = &[
+    HOOK_SEEK_POS_CALCULATOR_STANDARD_DTOR,
+    HOOK_SEEK_POS_CALCULATOR_STANDARD_DTOR_COPY,
     HOOK_RUNNING_SCRIPT_GET_PAD_STATE,
     HOOK_TASK_SEQUENCES_GET_AVAILABLE_SLOT,
     HOOK_DECISION_MAKER_GET_PED_DM_NAME,
@@ -505,6 +507,21 @@ pub fn water_creature_manager_try_to_free_up(this: GPtr<u8>, max: i32) -> i32 {
        note = "the original leaves EAX untouched")]
 pub fn ctor_492f60(this: GPtr<u8>) {
     this.cast::<u32>().write(0x859DC4);
+}
+
+/// `CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard` (0x65DE90, a seek task's unwind
+/// funclet): the vtable 0x859DC4 back, the same body as 0x492F60.
+#[hook(addr = 0x65de90, conv = thiscall, name = "CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard",
+       expect = "C7 01 C4 9D 85 00 C3", unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+pub fn seek_pos_calculator_standard_dtor(this: GPtr<u8>) {
+    ctor_492f60(this);
+}
+
+/// The second folded copy of that destructor (0x667980, the seek-entity tasks' unwind funclets).
+#[hook(addr = 0x667980, conv = thiscall, name = "CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard-copy",
+       expect = "C7 01 C4 9D 85 00 C3", unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+pub fn seek_pos_calculator_standard_dtor_copy(this: GPtr<u8>) {
+    ctor_492f60(this);
 }
 
 use sa_world::bindings::entity_clean_up_old_reference;

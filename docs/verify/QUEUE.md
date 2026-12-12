@@ -20,6 +20,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | boot-render-2-r | 1 | RW | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | carjack-1-r | 1 | UNK-game | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | clump-1 | 4 | RW | afcbf8cd | master | 0 | 0 | 0 | 4 | 0 | L2 3, split 1 |
+| frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | uncommitted | worktree-agent-a9fb4862a927a568a | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
 | frontier2-6-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -353,6 +354,46 @@ SA_UNVERIFIED=clump-1 LANE=$LANE tools/e2e/port-l2.sh batch:clump-1 $SA_ROOT/tar
 | 0x5A5BC0 | `CClothesBuilder::BlendTextures-Dst-Src1-Src2-Tat` | L3-batch | L2 | heap-writes |
 | 0x5A5F70 | `CClothesBuilder::GetTextureFromTxdAndLoadNextTxd` | L3-batch | split | heap-writes |
 | 0x5A6530 | `CClothesBuilder::ConstructGeometryAndSkinArrays` | L3-batch | L2 | heap-writes,uninit-locals |
+
+## frontier-rest-1
+
+26 hooks in sa-ai, sa-audio, sa-render, sa-script; hazards: heap-writes (7); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), menus-hud (1), menus-map-controls (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier-rest-1 $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier-rest-1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-rest-1 $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag frontier-rest-1
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x4DC2A0 | `CAEDataStream::Close` | written | split | none |
+| 0x4DC4D0 | `CAEDataStream::Write` | written | L2 | none |
+| 0x4DC4E0 | `CAEDataStream::SetSize` | written | L2 | none |
+| 0x4DC4F0 | `CAEDataStream::CopyTo` | written | L2 | none |
+| 0x4DC500 | `CAEDataStream::Commit` | written | L2 | none |
+| 0x4DC510 | `CAEDataStream::Revert` | written | L2 | none |
+| 0x4DC520 | `CAEDataStream::LockRegion` | written | L2 | none |
+| 0x4DC530 | `CAEDataStream::UnlockRegion` | written | L2 | none |
+| 0x4DC540 | `CAEDataStream::Clone` | written | L2 | none |
+| 0x4EEA30 | `CAESmoothFadeThread::Stop` | written | L2 | none |
+| 0x4EEA40 | `CAESmoothFadeThread::WaitForExit` | written | split | none |
+| 0x4F11E0 | `CAEStreamThread::~CAEStreamThread` | written | split | none |
+| 0x4F1220 | `CAEStreamThread::WaitForExit` | written | split | none |
+| 0x502750 | `CAEWMADecoder::GetStreamID` | written | L2 | none |
+| 0x502AB0 | `CAEWMADecoder::GetSampleRate` | written | L2 | none |
+| 0x502AD0 | `CAEWMADecoder::GetStreamLengthMs` | written | L2 | none |
+| 0x5D5AD0 | `CCarFXRenderer::Shutdown` | written | split | heap-writes |
+| 0x5DA130 | `CCustomCarEnvMapPipeline::DestroyPipe` | written | split | heap-writes |
+| 0x605FB0 | `CVehicleScanner::~CVehicleScanner` | written | L2 | heap-writes |
+| 0x606000 | `CPedScanner::~CPedScanner` | written | L2 | heap-writes |
+| 0x606050 | `CObjectScanner::~CObjectScanner` | written | L2 | heap-writes |
+| 0x61A350 | `CTask::~CTask` | written | L2 | heap-writes |
+| 0x65DE90 | `CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard` | written | L2 | none |
+| 0x667980 | `CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard-copy` | written | L2 | none |
+| 0x706ED0 | `CShadows::Shutdown` | written | split | heap-writes |
+| 0x712300 | `CBirds::Shutdown` | written | L2 | none |
 
 ## frontier2-6-r
 

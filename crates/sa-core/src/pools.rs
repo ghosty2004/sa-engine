@@ -274,13 +274,19 @@ pub fn pool_delete_exact<T: 'static>(pool: GPtr<CPool<T>>, obj: GPtr<T>) {
 /// One pool of `CPools::ShutDown` (0x5519F0): the arrays are freed and the header cleared only when
 /// `size > 0` (and the arrays only when owned); the header is always deleted.
 pub fn shutdown_pool<T: 'static>(pool: GPtr<CPool<T>>) {
+    delete_pool(pool, call::operator_delete_array);
+}
+
+/// `delete pool` as the compiler inlines it, with `free_array` for the owned arrays (`CPools` uses
+/// `operator delete[]`, other owners plain `operator delete`).
+pub fn delete_pool<T: 'static>(pool: GPtr<CPool<T>>, free_array: fn(GPtr<u8>)) {
     if pool.is_null() {
         return;
     }
     if field::<T, i32>(pool, off!(T, size)).read() > 0 {
         if field::<T, u8>(pool, off!(T, owns_arrays)).read() != 0 {
-            call::operator_delete_array(field::<T, GPtr<u8>>(pool, off!(T, objects)).read());
-            call::operator_delete_array(field::<T, GPtr<u8>>(pool, off!(T, byte_map)).read());
+            free_array(field::<T, GPtr<u8>>(pool, off!(T, objects)).read());
+            free_array(field::<T, GPtr<u8>>(pool, off!(T, byte_map)).read());
         }
         field::<T, GPtr<u8>>(pool, off!(T, objects)).write(GPtr::NULL);
         field::<T, GPtr<u8>>(pool, off!(T, byte_map)).write(GPtr::NULL);

@@ -159,6 +159,17 @@ orig! {
 /// `"particle"` (0x85C648).
 const PARTICLE_TXD: usize = 0x85C648;
 
+/// `CShadows::Shutdown()` (0x706ED0, cdecl): `RwTextureDestroy` on the 12 shadow textures `Init` read
+/// (0xC403E0 .. 0xC4040C), in order; the pointers stay.
+#[hook(addr = 0x706ED0, conv = cdecl, name = "CShadows::Shutdown", expect = "A1 E0 03 C4 00 50",
+       unverified = "frontier-rest-1", route = "split", hazards = "heap-writes",
+       note = "frees the textures (exit path)")]
+pub fn shadows_shutdown() {
+    for i in 0..12 {
+        sa_rwcore::bindings::rw_texture_destroy(g::<GPtr<u8>>(0xC403E0 + 4 * i).read());
+    }
+}
+
 /// `CShadows::Init()` (0x706CD0, cdecl): with the "particle" TXD current (push / set / pop) reads the 12
 /// shadow textures (names 0x872710 .. 0x872684, null mask) into 0xC403E0 .. 0xC4040C; the 24-entry
 /// word index table at 0xC403A8 (the shadow quads' triangle indices); the 48 static shadows (0x40 bytes
@@ -802,6 +813,7 @@ pub fn im2d_render_indexed_primitive_thunk(a: u32, b: u32, c: u32, d: u32, e: u3
 
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_SHADOWS_SHUTDOWN,
     HOOK_IM2D_RENDER_INDEXED_PRIMITIVE_THUNK,
     HOOK_POINT_LIGHTS_GENERATE_LIGHTS_AFFECTING_OBJECT,
     HOOK_SHADOWS_STORE_SHADOW_FOR_PED_OBJECT,

@@ -546,6 +546,72 @@ impl AeDataStream {
         0
     }
 
+    /// Closed (+0xC) first, then `CloseHandle(handle)`; its result.
+    #[hook(addr = 0x4dc2a0, conv = thiscall, name = "CAEDataStream::Close", expect = "8B 41 04 50 C6 41 0C 00",
+           unverified = "frontier-rest-1", route = "split", hazards = "none",
+           note = "closes the track file handle")]
+    pub fn close(self) -> u32 {
+        let h = u32::from_le_bytes(self.file_handle().read());
+        self.is_open().write(false);
+        close_handle(h) as u32
+    }
+
+    /// IStream, stdcall: not implemented, `E_NOTIMPL`.
+    #[hook(addr = 0x4dc4d0, conv = stdcall, name = "CAEDataStream::Write", expect = "B8 01 40 00 80 C2 10 00",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn istream_write(self, _pv: GPtr<u8>, _cb: u32, _written: GPtr<u32>) -> u32 {
+        0x8000_4001
+    }
+
+    /// IStream, stdcall: not implemented, `E_NOTIMPL`.
+    #[hook(addr = 0x4dc4e0, conv = stdcall, name = "CAEDataStream::SetSize", expect = "B8 01 40 00 80 C2 0C 00",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn istream_set_size(self, _size_lo: u32, _size_hi: u32) -> u32 {
+        0x8000_4001
+    }
+
+    /// IStream, stdcall: not implemented, `E_NOTIMPL`.
+    #[hook(addr = 0x4dc4f0, conv = stdcall, name = "CAEDataStream::CopyTo", expect = "B8 01 40 00 80 C2 18 00",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn istream_copy_to(self, _dest: GPtr<u8>, _cb_lo: u32, _cb_hi: u32, _read: GPtr<u32>, _written: GPtr<u32>) -> u32 {
+        0x8000_4001
+    }
+
+    /// IStream, stdcall: not implemented, `E_NOTIMPL`.
+    #[hook(addr = 0x4dc500, conv = stdcall, name = "CAEDataStream::Commit", expect = "B8 01 40 00 80 C2 08 00",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn istream_commit(self, _flags: u32) -> u32 {
+        0x8000_4001
+    }
+
+    /// IStream, stdcall: not implemented, `E_NOTIMPL`.
+    #[hook(addr = 0x4dc510, conv = stdcall, name = "CAEDataStream::Revert", expect = "B8 01 40 00 80 C2 04 00",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn istream_revert(self) -> u32 {
+        0x8000_4001
+    }
+
+    /// IStream, stdcall: not implemented, `E_NOTIMPL`.
+    #[hook(addr = 0x4dc520, conv = stdcall, name = "CAEDataStream::LockRegion", expect = "B8 01 40 00 80 C2 18 00",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn istream_lock_region(self, _off_lo: u32, _off_hi: u32, _cb_lo: u32, _cb_hi: u32, _lock_type: u32) -> u32 {
+        0x8000_4001
+    }
+
+    /// IStream, stdcall: not implemented, `E_NOTIMPL`.
+    #[hook(addr = 0x4dc530, conv = stdcall, name = "CAEDataStream::UnlockRegion", expect = "B8 01 40 00 80 C2 18 00",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn istream_unlock_region(self, _off_lo: u32, _off_hi: u32, _cb_lo: u32, _cb_hi: u32, _lock_type: u32) -> u32 {
+        0x8000_4001
+    }
+
+    /// IStream, stdcall: not implemented, `E_NOTIMPL`.
+    #[hook(addr = 0x4dc540, conv = stdcall, name = "CAEDataStream::Clone", expect = "B8 01 40 00 80 C2 08 00",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn istream_clone(self, _out: GPtr<u32>) -> u32 {
+        0x8000_4001
+    }
+
     /// `riid` equal (16 bytes) to the IID at 0x887BBC or the one at 0x887A4C → `*out = this`, `AddRef`
     /// through the vtable, `S_OK`; else `E_NOINTERFACE` (`*out` untouched).
     #[hook(addr = 0x4dc410, conv = stdcall, name = "CAEDataStream::QueryInterface", expect = "8B 44 24 08 56 57",
@@ -783,6 +849,15 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_AE_DATA_STREAM_READ,
     HOOK_AE_DATA_STREAM_DATA_STREAM_SEEK_ISTREAM,
     HOOK_AE_DATA_STREAM_STAT,
+    HOOK_AE_DATA_STREAM_CLOSE,
+    HOOK_AE_DATA_STREAM_ISTREAM_WRITE,
+    HOOK_AE_DATA_STREAM_ISTREAM_SET_SIZE,
+    HOOK_AE_DATA_STREAM_ISTREAM_COPY_TO,
+    HOOK_AE_DATA_STREAM_ISTREAM_COMMIT,
+    HOOK_AE_DATA_STREAM_ISTREAM_REVERT,
+    HOOK_AE_DATA_STREAM_ISTREAM_LOCK_REGION,
+    HOOK_AE_DATA_STREAM_ISTREAM_UNLOCK_REGION,
+    HOOK_AE_DATA_STREAM_ISTREAM_CLONE,
     HOOK_AE_DATA_STREAM_QUERY_INTERFACE,
     HOOK_AE_DATA_STREAM_ADD_REF,
     HOOK_AE_DATA_STREAM_RELEASE,

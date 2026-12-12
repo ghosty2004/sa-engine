@@ -22,7 +22,7 @@ use crate::bindings::copy_texture as copy_texture_call;
 const VEHICLE_TXD: u32 = 0x86982C;
 const DIRT_NAME: u32 = 0x86BB28;
 /// `CCarFXRenderer::ms_aDirtTextures` (0xC02BD0, 16).
-const DIRT_TEXTURES: usize = 0xC02BD0;
+pub(crate) const DIRT_TEXTURES: usize = 0xC02BD0;
 
 use sa_core::field::rd32;
 

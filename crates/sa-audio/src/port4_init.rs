@@ -851,6 +851,27 @@ orig! {
 
 #[hook]
 impl AeWmaDecoder {
+    /// The data stream's track id.
+    #[hook(addr = 0x502750, conv = thiscall, name = "CAEWMADecoder::GetStreamID", expect = "8B 41 04 8B 40 1C C3",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn get_stream_id(self) -> i32 {
+        self.data_stream().get().track_id().read() as i32
+    }
+
+    /// The sample rate once initialised, else -1.
+    #[hook(addr = 0x502ab0, conv = thiscall, name = "CAEWMADecoder::GetSampleRate", expect = "8A 41 08 84 C0 74 07",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn get_sample_rate(self) -> i32 {
+        if self.initialized().read() { self.sample_rate().read() } else { -1 }
+    }
+
+    /// The stream length in milliseconds once initialised, else -1.
+    #[hook(addr = 0x502ad0, conv = thiscall, name = "CAEWMADecoder::GetStreamLengthMs", expect = "8A 41 08 84 C0 74 07",
+           unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+    pub fn get_stream_length_ms(self) -> i32 {
+        if self.initialized().read() { self.length_ms().read() } else { -1 }
+    }
+
     /// Already loaded (`[0xB6BAD8]`) -> AL = 1. Else `LoadLibraryA("wmvcore.dll")` -> `[0xB6BAD4]` (-1: AL
     /// = 0), `GetProcAddress("WMCreateSyncReader")` -> `[0xB6BAD8]` (NULL: the library freed, AL = 0); a
     /// test reader is created (failure: the pointer cleared, AL = 0) and released; AL = 1. (Phase B has no
@@ -916,6 +937,9 @@ impl AeMfDecoder {
 pub const HOOKS: &[HookReg] = &[
     HOOK_AE_MF_DECODER_INIT_LIBRARY,
     HOOK_AE_WMA_DECODER_INIT_LIBRARY,
+    HOOK_AE_WMA_DECODER_GET_STREAM_ID,
+    HOOK_AE_WMA_DECODER_GET_SAMPLE_RATE,
+    HOOK_AE_WMA_DECODER_GET_STREAM_LENGTH_MS,
     HOOK_AUDIO_ENGINE_INITIALISE,
     HOOK_AUDIO_HARDWARE_INITIALISE,
     HOOK_AUDIO_HARDWARE_INIT_DIRECT_SOUND_LISTENER,

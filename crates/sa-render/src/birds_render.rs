@@ -226,4 +226,18 @@ fn render_bird(bird: GPtr<u8>, m: &mut [u32; 18], offset: u32, period: u32, size
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_BIRDS_RENDER];
+/// `CBirds::Shutdown()` (0x712300, cdecl): every bird's in-use flag (+0x3F of the six 0x44-byte birds)
+/// cleared where set; no birds.
+#[hook(addr = 0x712300, conv = cdecl, name = "CBirds::Shutdown", expect = "B8 EF A8 C6 00",
+       unverified = "frontier-rest-1", route = "L2", hazards = "none")]
+pub fn birds_shutdown() {
+    for b in 0..6 {
+        let used = GPtr::<u8>::from_addr(BIRDS + 0x44 * b + 0x3F);
+        if used.read() != 0 {
+            used.write(0);
+        }
+    }
+    g::<u32>(NUMBER_OF_BIRDS).write(0);
+}
+
+pub const HOOKS: &[HookReg] = &[HOOK_BIRDS_RENDER, HOOK_BIRDS_SHUTDOWN];

@@ -8,10 +8,10 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 
 | crate | subsystem | functions |
 |---|---|---|
-| (no crate yet) | UNK-game | 55 |
-| sa-audio | AUDIO | 44 |
-| sa-rwcore | RW | 16 |
-| sa-render | RENDER | 6 |
+| (no crate yet) | UNK-game | 49 |
+| sa-audio | AUDIO | 28 |
+| sa-rwcore | RW | 14 |
+| sa-render | RENDER | 4 |
 | sa-world | WORLD | 3 |
 | (no crate yet) | CALLED-ONLY | 2 |
 | sa-ai | AI | 2 |
@@ -19,9 +19,9 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 | sa-core | SAVE | 1 |
 | sa-pop | POP | 1 |
 | sa-veh | VEH | 1 |
-| **total** | | 133 |
+| **total** | | 107 |
 
-## (no crate yet) / UNK-game (55)
+## (no crate yet) / UNK-game (49)
 
 - 0x4012e9 (unnamed) (unknown)
 - 0x402370 (unnamed) (unknown)
@@ -36,9 +36,6 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x508f90 (unnamed) (unknown)
 - 0x5d28b0 (unnamed) (unknown)
 - 0x6006d0 (unnamed) (unknown)
-- 0x61a350 (unnamed) (unknown)
-- 0x65de90 (unnamed) (unknown)
-- 0x667980 (unnamed) (unknown)
 - 0x69bb40 (unnamed) (unknown)
 - 0x721dd0 (unnamed) (unknown)
 - 0x40104a (unnamed) (unknown)
@@ -63,9 +60,6 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x4f4110 (unnamed) (unknown)
 - 0x5089b0 (unnamed) (unknown)
 - 0x5d28f0 (unnamed) (unknown)
-- 0x605fb0 (unnamed) (unknown)
-- 0x606000 (unnamed) (unknown)
-- 0x606050 CObjectScanner::~CObjectScanner (specified)
 - 0x6a0064 (unnamed) (unknown)
 - 0x4f3e80 (unnamed) (unknown)
 - 0x745920 FillAvailableVMs (specified)
@@ -79,30 +73,14 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x745cc0 InitDialog (specified)
 - 0x584c00 (unnamed) (unknown)
 
-## sa-audio / AUDIO (44)
+## sa-audio / AUDIO (28)
 
 - 0x4d7910 CAEAudioChannel::~CAEAudioChannel (specified)
-- 0x4dc2a0 (unnamed) (unknown)
-- 0x4dc4d0 CAEDataStream::Write (specified)
-- 0x4dc4e0 CAEDataStream::SetSize (specified)
-- 0x4dc4f0 CAEDataStream::CopyTo (specified)
-- 0x4dc500 CAEDataStream::Commit (specified)
-- 0x4dc510 CAEDataStream::Revert (specified)
-- 0x4dc520 CAEDataStream::LockRegion (specified)
-- 0x4dc530 CAEDataStream::UnlockRegion (specified)
-- 0x4dc540 CAEDataStream::Clone (specified)
 - 0x4e7850 (unnamed) (unknown)
 - 0x4e7990 (unnamed) (specified)
 - 0x4e7a80 (unnamed) (specified)
-- 0x4eea30 CAESmoothFadeThread::Stop (specified)
-- 0x4eea40 CAESmoothFadeThread::WaitForExit (specified)
-- 0x4f11e0 CAEStreamThread::~CAEStreamThread (specified)
-- 0x4f1220 CAEStreamThread::WaitForExit (specified)
-- 0x502750 CAEWMADecoder::GetStreamID (specified)
 - 0x5027d0 CAEWMADecoder::FillBuffer (specified)
 - 0x502990 CAEWMADecoder::SelectStreamIndex (specified)
-- 0x502ab0 CAEWMADecoder::GetSampleRate (specified)
-- 0x502ad0 CAEWMADecoder::GetStreamLengthMs (specified)
 - 0x502af0 CAEWMADecoder::GetStreamPlayTimeMs (specified)
 - 0x502b50 CAEWMADecoder::SetCursor (specified)
 - 0x59cc70 vt_866db0::SynchPlayback (specified)
@@ -126,7 +104,7 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x502c40 CAEWMADecoder::~CAEWMADecoder (specified)
 - 0x507cb0 CAudioEngine::Shutdown (specified)
 
-## sa-rwcore / RW (16)
+## sa-rwcore / RW (14)
 
 - 0x5d0320 JPegPlugin::JPegDecompressToVramFromBuffer (specified)
 - 0x803740 (unnamed) (unknown)
@@ -135,23 +113,19 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 - 0x857160 _rwX87V3dTransformVector (specified)
 - 0x7f2930 (unnamed) (unknown)
 - 0x5d05f0 JPegPlugin::JPegDecompressToRaster (specified)
-- 0x5da130 CCustomCarEnvMapPipeline::DestroyPipe (specified)
 - 0x7cec40 (unnamed) (unknown)
 - 0x7f2720 RwMatrixQueryRotate (specified)
 - 0x8080c0 RwResourcesSetArenaSize (specified)
-- 0x5d5ad0 CCarFXRenderer::Shutdown (specified)
 - 0x5d7ee0 CCustomBuildingRenderer::Shutdown (specified)
 - 0x7ce990 RtBMPImageWrite (specified)
 - 0x8049f0 RwTexDictionaryStreamWrite (specified)
 - 0x808d00 RwCameraStreamWrite (specified)
 
-## sa-render / RENDER (6)
+## sa-render / RENDER (4)
 
 - 0x4aa930 FxSystem_c::ForAllParticles (specified)
 - 0x4aa9a0 FxSystem_c::UpdateBoundingBoxCB (specified)
-- 0x712300 CBirds::Shutdown (specified)
 - 0x6fe180 CCustomRoadsignMgr::Shutdown (specified)
-- 0x706ed0 CShadows::Shutdown (specified)
 - 0x5db940 CPlantMgr::Shutdown (specified)
 
 ## sa-world / WORLD (3)
