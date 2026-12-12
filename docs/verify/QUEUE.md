@@ -41,7 +41,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-game1 | 12 | RW, UNK-game | ea4c9cd9 | worktree-agent-a096e25e92c1ac022 | 12 | 0 | 0 | 0 | 0 | L2 11, split 1 |
 | frontier2-rw1 | 40 | RW | d7049ba2 | worktree-agent-a096e25e92c1ac022 | 40 | 0 | 0 | 0 | 0 | L2 40 |
 | frontier2-rw2 | 16 | RW | 0546051e | worktree-agent-a096e25e92c1ac022 | 16 | 0 | 0 | 0 | 0 | L2 16 |
-| frontier2-rw3 | 3 | RW | uncommitted | worktree-agent-a096e25e92c1ac022 | 3 | 0 | 0 | 0 | 0 | L2 2, split 1 |
+| frontier2-rw3 | 3 | RW | 82b4271f | worktree-agent-a096e25e92c1ac022 | 3 | 0 | 0 | 0 | 0 | L2 2, split 1 |
 | frontier2-veh1 | 1 | VEH | 191d5c5a | worktree-agent-a096e25e92c1ac022 | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-world1 | 3 | UNK-game, WORLD | eb71516d | worktree-agent-a096e25e92c1ac022 | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | intro-ai-1 | 1 | AI | 0657df0a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
