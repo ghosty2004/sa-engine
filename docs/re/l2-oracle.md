@@ -79,11 +79,14 @@ with it only to that hook (name or address). ADDR and LEN are numbers or express
 the case starts, before the original runs: registers at entry (`eax ecx edx ebx esi edi ebp`; `ecx` =
 `this` for thiscall), stack arguments `arg0`, `arg1`, …, the addresses of their stack slots `slot0`, `slot1`,
 … (a function that reuses its argument slots as locals writes there; not with `post:`), `[EXPR]` = the dword at
-EXPR, joined with `+` and `-`. Examples: the ped pool's header `[0xB74490]:0x14`, its byte map `[[0xB74490]+4]:[[0xB74490]+8]`,
+EXPR, `strlen(EXPR)` = the length of the NUL-terminated string at EXPR, `zlist(EXPR)` = the bytes of the
+zero-terminated dword list at EXPR with its terminator, joined with `+` and `-`. Examples: the ped pool's header `[0xB74490]:0x14`, its byte map `[[0xB74490]+4]:[[0xB74490]+8]`,
 a thiscall pool method's byte map `[ecx+4]:[ecx+8]`. An extra region is snapshotted, restored between
 the original and the Rust run (so a function that changes heap memory starts both runs from the same
 state), compared after both runs, and counts as declared for the undeclared-write check when it has
-`W`. An expression that cannot be evaluated (null pointer) gives an unreadable region (counted in the
+`W`. In split runs, bytes in the caller's frames at or above a stack pointer the caller passed (a stack
+argument, `this` or a fastcall register: out-parameters, callback data) count as declared too
+(`caller_frame_reach`); they are still compared. An expression that cannot be evaluated (null pointer) gives an unreadable region (counted in the
 summary's `unreadable=`). Regions are capped at 16 MiB.
 
 `tools/e2e/l2-extras.txt` holds the extra regions of every hooked function that needs them; add lines

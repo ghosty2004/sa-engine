@@ -375,14 +375,25 @@ pub fn input_diff(a: &Case, b: &Case) -> (Option<String>, bool) {
                 // handle words of heap arrays (normalise::HEAP_HANDLES), each run at its own address
                 normalise::classify_case_handles(a, x.addr, &mut p);
                 normalise::classify_case_handles(b, y.addr, &mut q);
-                // reviewed residue words of `this` (normalise::this_input_pads)
-                if x.kind == RegionKind::This {
-                    for &off in normalise::this_input_pads(a.fn_addr) {
-                        for (buf, base, this) in [(&mut p, x.addr, a.regs_in[1]), (&mut q, y.addr, b.regs_in[1])] {
-                            let o = this.wrapping_add(off).wrapping_sub(base) as usize;
-                            if o + 4 <= buf.len() {
-                                buf[o..o + 4].fill(0);
-                            }
+                // reviewed residue words of input matrices (normalise::input_pad_words), each run at
+                // its own addresses
+                for (buf, base, c) in [(&mut p, x.addr, a), (&mut q, y.addr, b)] {
+                    for w in normalise::input_pad_words(c) {
+                        let o = w.wrapping_sub(base) as usize;
+                        if o + 4 <= buf.len() {
+                            buf[o..o + 4].fill(0);
+                        }
+                    }
+                    // bytes of the signature's `this` / pointer-argument regions that a write-only
+                    // region also covers (a function that only stores into `this`, declared
+                    // `HOOK@ecx:LEN:W`) are no input either; a declared read region stays compared
+                    let implicit = matches!(x.kind, RegionKind::This | RegionKind::ArgPtr(_));
+                    let write_only = |r: &&fmt::Region| r.access == fmt::ACC_W && r.has_pre_memory();
+                    for w in c.regions.iter().filter(|_| implicit).filter(write_only) {
+                        let end = base.saturating_add(buf.len() as u32);
+                        let (lo, hi) = (w.addr.max(base), w.addr.saturating_add(w.extent()).min(end));
+                        if lo < hi {
+                            buf[(lo - base) as usize..(hi - base) as usize].fill(0);
                         }
                     }
                 }
@@ -553,6 +564,23 @@ pub fn merge(a: &Case, b: &Case) -> (Case, Option<String>) {
         |v| to_plain(b, delta, &pointees, v),
         !pointees.is_empty(),
     );
+    // Regions in the caller's frames, from the regions themselves (at the plain run's address): a
+    // pointee beyond a run's watched stack window (a Rust caller's larger frames) gives its changed
+    // bytes; a write-only region (an out-parameter the function stores whole) all its bytes, since a
+    // store of the value already there is no change and the two processes' earlier values differ.
+    for (i, (x, y)) in a.regions.iter().zip(&b.regions).enumerate() {
+        let pointee = pointees.iter().any(|p| p.0 == i);
+        let whole = x.access == fmt::ACC_W
+            && matches!(x.kind, RegionKind::Extra | RegionKind::ArgPtr(_))
+            && x.readable
+            && y.readable
+            && caller_stack(a, x.addr)
+            && caller_stack(b, y.addr);
+        if pointee || whole {
+            region_writes(&mut c.orig.writes, x.addr, x, whole);
+            region_writes(&mut c.rust.writes, to_plain(b, delta, &pointees, y.addr), y, whole);
+        }
+    }
     let mut post_addr = None;
     let (ca, cb) = (a.norm_ctx().0, b.norm_ctx().0);
     for (x, y) in c.regions.iter_mut().zip(&b.regions) {
@@ -576,6 +604,21 @@ pub fn merge(a: &Case, b: &Case) -> (Case, Option<String>) {
         !pointees.is_empty(),
     );
     (c, post_addr)
+}
+
+/// The bytes region `r` changed in its run (pre-call bytes against the run's post bytes; every byte
+/// when `whole`), at `at`, for those `ws` does not hold yet.
+fn region_writes(ws: &mut Vec<fmt::Write>, at: u32, r: &fmt::Region, whole: bool) {
+    let have: std::collections::BTreeSet<u32> = ws
+        .iter()
+        .flat_map(|w| (0..w.bytes.len() as u32).map(move |k| w.addr + k))
+        .collect();
+    for (k, &q) in r.post_orig.iter().enumerate() {
+        let x = at + k as u32;
+        if (whole || r.pre.get(k) != Some(&q)) && !have.contains(&x) {
+            ws.push(fmt::Write { addr: x, bytes: vec![q] });
+        }
+    }
 }
 
 /// `ws` with every address moved by `f`: whole records, or byte by byte when `bytewise` (a record

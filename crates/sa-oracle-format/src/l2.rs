@@ -1199,14 +1199,39 @@ pub struct Undeclared {
     pub near_unbounded: Option<u32>,
 }
 
-/// Bytes the run changed in the watched windows outside every declared written region.
+/// The lowest pointer into the caller's frames (the thread's stack at or above the call's argument
+/// block, split-run cases only) among the stack arguments and the `this` / fastcall registers: what
+/// the caller handed the function to write through (out-parameters, a stack `this`, callback data).
+pub fn caller_frame_reach(c: &Case) -> Option<u32> {
+    if c.esp == 0 {
+        return None;
+    }
+    let regs: &[usize] = match c.conv {
+        x if x == Conv::Thiscall as u8 => &[1],
+        x if x == Conv::Fastcall as u8 => &[1, 2],
+        _ => &[],
+    };
+    c.args
+        .iter()
+        .copied()
+        .chain(regs.iter().map(|&r| c.regs_in[r]))
+        .filter(|&p| p >= c.esp && p >= c.stack.0 && p < c.stack.1)
+        .min()
+}
+
+/// Bytes the run changed in the watched windows outside every declared written region. Bytes in the
+/// caller's frames at or above a stack pointer the caller passed ([`caller_frame_reach`]) count as
+/// declared: the function was given that memory (every written byte is still compared).
 pub fn undeclared_writes(c: &Case) -> Vec<Undeclared> {
-    let declared: Vec<(u64, u64)> = c
+    let mut declared: Vec<(u64, u64)> = c
         .regions
         .iter()
         .filter(|r| r.declared_write())
         .map(|r| (r.addr as u64, r.addr as u64 + r.extent().max(1) as u64))
         .collect();
+    if let Some(p) = caller_frame_reach(c) {
+        declared.push((p as u64, c.stack.1 as u64));
+    }
     let unbounded: Vec<u32> = c
         .regions
         .iter()
@@ -1481,6 +1506,32 @@ mod tests {
                 near_unbounded: None
             }]
         );
+    }
+
+    #[test]
+    fn writes_through_a_caller_frame_pointer_are_declared() {
+        let mut c = sample();
+        c.esp = 0x36F000;
+        c.stack = (0x270000, 0x370000);
+        c.args = vec![0x36F100, 0x1234];
+        let w = |addr| Write { addr, bytes: vec![1] };
+        c.orig.writes = vec![w(0x36F100), w(0x36F3FF), w(0x36F0FF)];
+        c.rust = c.orig.clone();
+        assert_eq!(caller_frame_reach(&c), Some(0x36F100));
+        let u: Vec<u32> = undeclared_writes(&c).iter().map(|u| u.addr).collect();
+        assert_eq!(u, vec![0x36F0FF, 0x36F0FF], "below the pointer: undeclared in both runs");
+        // a pointer below the argument block (the callee's own frame) or no stack info: no reach
+        c.args[0] = 0x36EF00;
+        assert_eq!(caller_frame_reach(&c), None);
+        c.args[0] = 0x36F100;
+        c.esp = 0;
+        assert_eq!(caller_frame_reach(&c), None);
+        // thiscall: a stack `this`
+        c.esp = 0x36F000;
+        c.args = vec![7];
+        c.conv = Conv::Thiscall as u8;
+        c.regs_in[1] = 0x36F0F0;
+        assert_eq!(caller_frame_reach(&c), Some(0x36F0F0));
     }
 
     #[test]

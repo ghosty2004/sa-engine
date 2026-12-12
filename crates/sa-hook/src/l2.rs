@@ -286,9 +286,11 @@ impl Config {
 
 /// An address or length of an extra region, evaluated when a case starts (before the original runs):
 /// hex/decimal numbers, the registers at entry `eax ecx edx ebx esi edi ebp`, stack arguments `arg0`,
-/// `arg1`, …, `[EXPR]` = the dword at EXPR, combined with `+` and `-` (wrapping). Pool storage, for
-/// example, lives on the heap behind a global pointer: the ped pool's byte map is `[[0xB74490]+4]`,
-/// its length `[[0xB74490]+8]`; for a thiscall pool method `[ecx+4]` / `[ecx+8]`.
+/// `arg1`, …, `[EXPR]` = the dword at EXPR, `strlen(EXPR)` = the bytes before the first NUL at EXPR,
+/// `zlist(EXPR)` = the bytes of the null-terminated dword list at EXPR including its terminator,
+/// combined with `+` and `-` (wrapping). Pool storage, for example, lives on the heap behind a global
+/// pointer: the ped pool's byte map is `[[0xB74490]+4]`, its length `[[0xB74490]+8]`; for a thiscall
+/// pool method `[ecx+4]` / `[ecx+8]`. A string copy writes `strlen(arg0)+1` bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
     Num(u32),
@@ -299,11 +301,18 @@ pub enum Expr {
     /// argument slots as locals writes there.
     Slot(u8),
     Deref(Box<Expr>),
+    /// `strlen(EXPR)`, at most [`SCAN_MAX`] bytes.
+    Strlen(Box<Expr>),
+    /// `zlist(EXPR)`, at most [`SCAN_MAX`] bytes.
+    ZList(Box<Expr>),
     /// Terms with their sign (`true` = subtract).
     Sum(Vec<(bool, Expr)>),
 }
 
 const REGS: [&str; 7] = ["eax", "ecx", "edx", "ebx", "esi", "edi", "ebp"];
+
+/// The longest string or list `strlen` / `zlist` scans; longer (or unreadable) has no value.
+pub const SCAN_MAX: u32 = 0x10000;
 
 impl Expr {
     pub fn parse(s: &str) -> Result<Expr, String> {
@@ -345,6 +354,15 @@ impl Expr {
             *pos += 1;
         }
         let w = b[start..*pos].iter().collect::<String>().to_ascii_lowercase();
+        if b.get(*pos) == Some(&'(') && (w == "strlen" || w == "zlist") {
+            *pos += 1;
+            let e = Box::new(Self::sum(b, pos)?);
+            if b.get(*pos) != Some(&')') {
+                return Err(format!("expression: missing ')' after {w}("));
+            }
+            *pos += 1;
+            return Ok(if w == "strlen" { Expr::Strlen(e) } else { Expr::ZList(e) });
+        }
         if let Some(r) = REGS.iter().position(|&r| r == w) {
             return Ok(Expr::Reg(r as u8));
         }
@@ -374,6 +392,34 @@ impl Expr {
             Expr::Arg(a) => *args.get(*a as usize)?,
             Expr::Slot(a) => argp?.wrapping_add(4 * *a as u32),
             Expr::Deref(e) => read(e.eval(regs, argp, args, read)?)?,
+            Expr::Strlen(e) => {
+                let a = e.eval(regs, argp, args, read)?;
+                let mut n = 0;
+                loop {
+                    let at = a.wrapping_add(n);
+                    let byte = read(at & !3)? >> (8 * (at & 3)) & 0xFF;
+                    if byte == 0 {
+                        break n;
+                    }
+                    n += 1;
+                    if n >= SCAN_MAX {
+                        return None;
+                    }
+                }
+            }
+            Expr::ZList(e) => {
+                let a = e.eval(regs, argp, args, read)?;
+                let mut n = 0;
+                loop {
+                    n += 4;
+                    if read(a.wrapping_add(n - 4))? == 0 {
+                        break n;
+                    }
+                    if n >= SCAN_MAX {
+                        return None;
+                    }
+                }
+            }
             Expr::Sum(t) => {
                 let mut v = 0u32;
                 for (neg, e) in t {
@@ -825,6 +871,20 @@ mod tests {
             None,
             "unreadable"
         );
+        let text = |a: u32| match a {
+            0x3000 => Some(u32::from_le_bytes(*b"abcd")),
+            0x3004 => Some(u32::from_le_bytes(*b"e\0zz")),
+            0x4000 | 0x4004 => Some(0x1234),
+            0x4008 => Some(0),
+            _ => None,
+        };
+        let sl = Extra::parse("arg1:strlen(arg0)+1:W").unwrap();
+        assert_eq!(sl.len.eval(&regs, None, &[0x3000, 0x5000], &text), Some(6));
+        assert_eq!(sl.len.eval(&regs, None, &[0x3002, 0x5000], &text), Some(4), "unaligned start");
+        assert_eq!(sl.len.eval(&regs, None, &[0x2000, 0x5000], &text), None, "unreadable string");
+        let zl = Extra::parse("arg1:4+zlist(arg1+4)").unwrap();
+        assert_eq!(zl.len.eval(&regs, None, &[0, 0x3FFC], &text), Some(0x10));
+        assert!(Extra::parse("0x10:strlen(arg0:4").is_err());
         assert!(Extra::parse("nope@0x10:4").is_err());
         assert!(Extra::parse("[0x10:4").is_err());
         assert!(Extra::parse("0x10:4:X").is_err());

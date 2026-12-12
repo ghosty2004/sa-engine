@@ -258,6 +258,90 @@ pub fn this_input_pads(fn_addr: u32) -> &'static [u32] {
     }
 }
 
+/// Where a matrix of a call lives: `this` (ECX at entry) or the pointer in stack argument N.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatAt {
+    This,
+    Arg(usize),
+}
+
+/// The pad dwords of a `CMatrix` (right / up / at / pos are followed by one dword each; the first is the
+/// RwMatrix `flags` word in RenderWare's layout, which CMatrix code never reads).
+pub const CMATRIX_PADS: [u32; 4] = [0x0C, 0x1C, 0x2C, 0x3C];
+/// The pad dwords of an `RwMatrix` (pad1..pad3; +0x0C is `flags`, read and written by RenderWare).
+pub const RWMATRIX_PADS: [u32; 3] = [0x1C, 0x2C, 0x3C];
+
+/// A function whose matrices carry pad dwords that are stack residue in the original: `inputs` are
+/// matrices it reads without ever reading their pads (a residue difference left there by an earlier
+/// call is not an input difference, nor an output one), `output` the matrix it writes with residue
+/// pads; every listed matrix's pads are excluded from the comparison.
+pub struct MatrixPads {
+    pub fn_addr: u32,
+    pub inputs: &'static [MatAt],
+    pub output: Option<MatAt>,
+    pub pads: &'static [u32],
+}
+
+pub const RULE_MATRIX_PADS: &str = "matrix pads (divergence ledger: CMatrix operator* / Invert copy four \
+    uninitialised stack dwords): CMatrix operator*(Mat, Mat) 0x59BE30 builds the product in a local \
+    (0x59BE57.., right / up / at / pos only) and copies all 16 dwords out (rep movsd 0x59BF8F); \
+    Invert(const CMatrix&) 0x59BDD0 fills a local through Invert-1 0x59B920 (pads never written) and copies \
+    16 dwords (0x59BE10); RwMatrixRotateOneMinusCosineSine 0x7F1D00 builds its rotation in a local whose \
+    pad1..pad3 it never writes (flags 3 at 0x7F1DF9) and copies it or the multiply kernel's temporary \
+    (_rwMatrixMultiplyDefault 0x7F12F0 writes no pad) into the matrix (rep movsd 0x7F1EBD..0x7F1FC1); \
+    RwMatrixRotate 0x7F1FD0 passes its matrix through. The ports write 0 there. None of the listed \
+    functions reads a pad of an input matrix (their bodies read +0x0C / +0x1C / +0x2C / +0x3C of no \
+    matrix; RwMatrix code reads the +0x0C flags word only, which stays compared)";
+
+pub const MATRIX_PADS: &[MatrixPads] = &[
+    // CMatrix operator*(const CMatrix&, const CMatrix&), result pointer first
+    MatrixPads { fn_addr: 0x59BE30, inputs: &[MatAt::Arg(1), MatAt::Arg(2)], output: Some(MatAt::Arg(0)), pads: &CMATRIX_PADS },
+    // CMatrix Invert(const CMatrix&), result pointer first
+    MatrixPads { fn_addr: 0x59BDD0, inputs: &[MatAt::Arg(1)], output: Some(MatAt::Arg(0)), pads: &CMATRIX_PADS },
+    // Invert(in, out): out's pads are left as they were
+    MatrixPads { fn_addr: 0x59B920, inputs: &[MatAt::Arg(0), MatAt::Arg(1)], output: None, pads: &CMATRIX_PADS },
+    // CMatrix members on `this`
+    MatrixPads { fn_addr: 0x59A840, inputs: &[MatAt::This], output: None, pads: &CMATRIX_PADS },
+    MatrixPads { fn_addr: 0x59AED0, inputs: &[MatAt::This], output: None, pads: &CMATRIX_PADS },
+    MatrixPads { fn_addr: 0x59B460, inputs: &[MatAt::This], output: None, pads: &CMATRIX_PADS },
+    MatrixPads { fn_addr: 0x59BB60, inputs: &[MatAt::This], output: None, pads: &CMATRIX_PADS },
+    MatrixPads { fn_addr: 0x59BBB0, inputs: &[MatAt::This], output: None, pads: &CMATRIX_PADS },
+    MatrixPads { fn_addr: 0x59BD10, inputs: &[MatAt::This], output: None, pads: &CMATRIX_PADS },
+    // CVector operator*(const CMatrix&, const CVector&), result pointer first
+    MatrixPads { fn_addr: 0x59C890, inputs: &[MatAt::Arg(1)], output: None, pads: &CMATRIX_PADS },
+    // CVector::FromMultiply(const CMatrix&, const CVector&)
+    MatrixPads { fn_addr: 0x59C670, inputs: &[MatAt::Arg(0)], output: None, pads: &CMATRIX_PADS },
+    // RwMatrixRotate(m, axis, angle, op), RwMatrixRotateOneMinusCosineSine(m, axis, omc, sin, op)
+    MatrixPads { fn_addr: 0x7F1FD0, inputs: &[MatAt::Arg(0)], output: Some(MatAt::Arg(0)), pads: &RWMATRIX_PADS },
+    MatrixPads { fn_addr: 0x7F1D00, inputs: &[MatAt::Arg(0)], output: Some(MatAt::Arg(0)), pads: &RWMATRIX_PADS },
+];
+
+fn mat_addr(c: &crate::l2::Case, at: MatAt) -> Option<u32> {
+    match at {
+        MatAt::This => Some(c.regs_in[1]),
+        MatAt::Arg(k) => c.args.get(k).copied(),
+    }
+    .filter(|&a| a != 0)
+}
+
+/// Absolute addresses of the dwords whose pre-call bytes `split.rs input_diff` masks in every region
+/// of case `c` (RULE_LEAN_MATRIX_PADS on `this`, RULE_MATRIX_PADS on the listed input matrices), each
+/// run at its own addresses.
+pub fn input_pad_words(c: &crate::l2::Case) -> Vec<u32> {
+    let mut out: Vec<u32> = this_input_pads(c.fn_addr)
+        .iter()
+        .map(|&o| c.regs_in[1].wrapping_add(o))
+        .collect();
+    for m in MATRIX_PADS.iter().filter(|m| m.fn_addr == c.fn_addr) {
+        for &at in m.inputs {
+            if let Some(base) = mat_addr(c, at) {
+                out.extend(m.pads.iter().map(|&o| base.wrapping_add(o)));
+            }
+        }
+    }
+    out
+}
+
 /// The word at `a` after the run (`orig` run or the Rust run), from any region of the case that
 /// holds memory after the call.
 fn post_word(c: &crate::l2::Case, a: u32, orig: bool) -> Option<u32> {
@@ -292,6 +376,25 @@ pub fn exclusions(c: &crate::l2::Case) -> Vec<Exclusion> {
                 len: e.len,
                 rule: e.rule,
             });
+        }
+    }
+    for m in MATRIX_PADS.iter().filter(|m| m.fn_addr == c.fn_addr) {
+        // an input matrix's pads are left as they were: the residue difference stays after the call
+        let mut bases: Vec<u32> = m
+            .output
+            .iter()
+            .chain(m.inputs)
+            .filter_map(|&at| mat_addr(c, at))
+            .collect();
+        bases.dedup();
+        for base in bases {
+            for &p in m.pads {
+                out.push(Exclusion {
+                    addr: base.wrapping_add(p),
+                    len: 4,
+                    rule: RULE_MATRIX_PADS,
+                });
+            }
         }
     }
     if BIKE_PRERENDERS.contains(&c.fn_addr) {
@@ -995,6 +1098,44 @@ mod tests {
     }
 
     /// CBike/CBmx::PreRender: exactly the four lean matrix pads of `this` are excluded.
+    #[test]
+    fn matrix_result_pads_are_excluded_and_input_pads_listed() {
+        use crate::l2::{Case, Region, RegionKind};
+        let (out, a, b) = (0x0036_F770u32, 0x0096_8988u32, 0x2106_3D8Cu32);
+        let post = vec![0u8; 0x48];
+        let mut c = Case {
+            fn_addr: 0x59BE30,
+            args: vec![out, a, b],
+            regions: vec![Region {
+                addr: out,
+                kind: RegionKind::Extra,
+                access: 2,
+                readable: true,
+                pre: Vec::new(),
+                post_orig: post.clone(),
+                post_rust: post,
+            }],
+            ..Case::default()
+        };
+        let addrs: Vec<u32> = exclusions(&c).iter().map(|x| x.addr).collect();
+        let pads = |m: u32| CMATRIX_PADS.map(|p| m + p);
+        assert_eq!(addrs, [pads(out), pads(a), pads(b)].concat());
+        // residue in the original's pad, 0 in the port: equal; a vector difference is not
+        c.regions[0].post_orig[0x2C..0x30].copy_from_slice(&0x0036_ECDCu32.to_le_bytes());
+        assert!(crate::l2::compare(&c).is_empty());
+        c.regions[0].post_rust[0x34] = 1;
+        assert_eq!(crate::l2::compare(&c).len(), 1);
+        let ins = input_pad_words(&c);
+        assert_eq!(ins.len(), 8);
+        assert!(ins.contains(&(a + 0x3C)) && ins.contains(&(b + 0x0C)) && !ins.contains(&(out + 0x0C)));
+        // RwMatrix: the flags word stays compared
+        c.fn_addr = 0x7F1FD0;
+        let addrs: Vec<u32> = exclusions(&c).iter().map(|x| x.addr - out).collect();
+        assert_eq!(addrs, vec![0x1C, 0x2C, 0x3C]);
+        c.fn_addr = 0x59BE31;
+        assert!(exclusions(&c).is_empty() && input_pad_words(&c).is_empty());
+    }
+
     #[test]
     fn bike_lean_matrix_pads_are_excluded_and_nothing_else() {
         use crate::l2::{Case, Region, RegionKind};

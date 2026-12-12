@@ -74,9 +74,13 @@ impl RwCatalog {
             if !f[3].is_empty() {
                 names.insert(addr, f[3].to_string());
             }
+            // An address-taken entry without a size (`mov ebp, 0xC97BD8`: the base of a table) covers at
+            // least its aligned word, so a pointer stored there compares through the normaliser (an OS
+            // object, a heap block) instead of as its low byte.
+            let len = if size == 0 && addr % 4 == 0 { 4 } else { size.max(1) };
             rw.entry(func)
                 .or_default()
-                .push((addr, size.max(1), access, exact, name.to_string()));
+                .push((addr, len, access, exact, name.to_string()));
         }
         let mut calls: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
         let mut unresolved = BTreeMap::new();
@@ -670,20 +674,22 @@ mod tests {
                   0x100,0xb00,.data,G1,,4,R,direct\n\
                   0x100,0xb00,.data,G1,,4,W,direct\n\
                   0x200,0xc00,.data,,G2+0x4,4,W,indexed\n\
-                  0x200,0xd00,.data,,,0,A,imm\n";
+                  0x200,0xd00,.data,,,0,A,imm\n\
+                  0x200,0xd07,.data,,,0,A,imm\n";
         let cg = "caller,callee,kind,callee_class,callee_name,sites\n\
                   0x100,0x200,call,game,f,1\n0x200,0x100,call,game,g,1\n0x200,,indirect-unresolved,,,2\n";
         let c = RwCatalog::parse(rw, cg);
         let (s, fns, un) = c.spec(0x100, "F");
         assert_eq!(fns, vec![0x100, 0x200]);
         assert_eq!(un, 2);
-        assert_eq!(s.globals.len(), 3);
+        assert_eq!(s.globals.len(), 4);
         assert_eq!((s.globals[0].access, s.globals[0].exact), (ACC_R | ACC_W, true));
         assert_eq!((s.globals[1].access, s.globals[1].exact), (ACC_W, false));
         assert_eq!(
             (s.globals[2].access, s.globals[2].exact, s.globals[2].len),
-            (ACC_R | ACC_W, false, 1)
+            (ACC_R | ACC_W, false, 4)
         );
+        assert_eq!(s.globals[3].len, 1, "an unaligned address-taken byte stays one byte");
         assert_eq!(c.symbol(0xb02), "G1+0x2");
     }
 
