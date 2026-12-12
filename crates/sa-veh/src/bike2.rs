@@ -18,6 +18,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{f32_of, g, jne_mask, rd, wr, x};
+use sa_core::timer::TIME_MS;
+use sa_core::timer::TIME_STEP;
 
 
 pub use crate::bindings::vehicle_destructor;
@@ -83,6 +85,8 @@ pub fn ride_anim_data_constructor(r: GPtr<u8>) -> GPtr<u8> {
 
 pub fn ride_anim_data_destructor(_r: GPtr<u8>) {}
 
+/// `CBike::~CBike` (0x6B57A0): restores the CBike vtable, terminates the audio entity, destroys the ride
+/// animation data and the lean matrix, then runs the CVehicle destructor.
 pub fn destructor(bk: Bike) {
     bk.vtable().write(0x0087_1360);
     audio_terminate(bk.ptr().byte_add(0x138));
@@ -131,7 +135,7 @@ impl Bike {
         let mut saved: u32 = 0;
         rw_render_state_get(0x1E, GPtr::from_raw(&raw mut saved));
         rw_render_state_set(0x1E, 1);
-        self.time_till_we_need_this_car().write(g::<u32>(0xB7CB84).read().wrapping_add(0xBB8));
+        self.time_till_we_need_this_car().write(TIME_MS.get().wrapping_add(0xBB8));
         vehicle_render(self.into());
         if self.render_lights_flags().read().contains(VehicleRenderLightsFlags::RIGHT_FRONT) {
             calculate_lean_matrix_call(self);
@@ -150,14 +154,14 @@ impl Bike {
         }
         let mut m = StackMatrix::new();
         let mp = m.ptr();
-        let lean_bits = rd::<u32>(self.into(), 0x648);
+        let lean_bits = rd::<u32>(self.ptr(), 0x648);
         let ang = x(f32::from_bits(lean_bits & 0x7FFF_FFFF)).fmul_m(MINUS_ONE_TWENTIETH_871290.get());
         matrix_set_rotate_x(mp, f32_of(ang));
-        matrix_rotate_y(mp, rd::<f32>(self.into(), 0x648));
+        matrix_rotate_y(mp, rd::<f32>(self.ptr(), 0x648));
         let lean_m = self.ptr().byte_add(0x5CC);
         matrix_assign(lean_m, GPtr::<u8>::from(self.matrix().read()));
         matrix_mul_assign(lean_m, mp);
-        let lean = rd::<f32>(self.into(), 0x648);
+        let lean = rd::<f32>(self.ptr(), 0x648);
         let col = entity_get_col_model(self.into());
         let r = x(rd::<f32>(col, 8));
         let mat: MatrixLink = self.matrix().get();
@@ -427,7 +431,7 @@ impl Bike {
     #[hook(addr = 0x6C0590, conv = thiscall, name = "CBmx::ProcessBunnyHop", expect = "53 55 56 57 8B F9", this = "CBmx")]
     pub fn bmx_process_bunny_hop(self) {
         let zero = ZERO.get();
-        let step = || g::<f32>(0xB7CB5C).read();
+        let step = || TIME_STEP.get();
         let mut assoc = GPtr::<u8>::NULL;
         let driver: Ped = self.driver().get();
         if !driver.is_null() {
@@ -470,7 +474,7 @@ impl Bike {
                         let v = x(step()).fadd_m(rd::<f32>(self.into(), 0x814));
                         wr::<f32>(self.into(), 0x814, f32_of(v));
                         if !jne_mask(v, x(max), 0x41) {
-                            wr::<u32>(self.into(), 0x814, g::<u32>(0x871514).read());
+                            wr::<u32>(self.into(), 0x814, TWENTY_FIVE_871514.get().to_bits());
                         }
                         let t = x(rd::<f32>(self.into(), 0x814))
                             .fdiv_m(TWENTY_FIVE_871514.get())

@@ -15,12 +15,8 @@ use super::common::{g, rd, wr, x};
 const PED_POOL: usize = 0xB74490;
 /// `CPools::ms_pVehiclePool`
 const VEHICLE_POOL: usize = 0xB74494;
-/// `CEntryExitManager::mp_poolEntryExits`
-const ENTRY_EXIT_POOL: usize = 0x96A7D8;
 /// `TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
-/// `CGameLogic::SkipState`
-const SKIP_STATE: usize = 0x96A8A0;
 
 use crate::bindings::brains_check_if_new_entity_needs_script;
 use crate::bindings::clear_blip_for_entity as pickups_clear_blip_for_entity;
@@ -71,6 +67,24 @@ use crate::bindings::mark_everything_as_new as replay_mark_everything_as_new;
 use crate::bindings::stats_populate_favorite_radio_station_list;
 use sa_core::bindings::camera_fade;
 use sa_stream::bindings::is_cbpc_pipeline_attached;
+use crate::views::DummyObject;
+use crate::views::Object;
+use crate::world::entryexit::POOL_ENTRY_EXITS;
+use crate::world::pickups::COLLECTED_PICKUP_INDEX;
+use crate::world::pickups::DISPLAY_HELP_MESSAGE;
+use crate::world::pickups::NUM_MESSAGES;
+use crate::world::replay_playback::REPLAY_MODE;
+use crate::world::shopping::CLOTHES_STORED;
+use sa_core::timer::TIME_MS;
+use sa_core::view::View;
+use sa_core::views::EntityFlags;
+use sa_stream::modelinfo::atomic::CREATE_DAMAGED_VERSION;
+use crate::world::entryexit::ENTRY_EXIT_STACK_POSN;
+use crate::world::entryexit::EXIT_ENTER_STATE;
+use crate::world::object::NO_TEMP_OBJECTS;
+use crate::world::shopping::NUM_BUYABLE_ITEMS;
+use sa_anim::cutscene::CUTSCENE_LOAD_STATUS;
+use crate::world::gamelogic::SKIP_STATE;
 orig! {
     /// `CShopping::LoadStats()` (0x49B6A0)
     fn shopping_load_stats() = cdecl 0x49B6A0 => unported;
@@ -160,7 +174,7 @@ pub fn replay_init() {
     g::<u32>(0x97FB64).write(0); // Playback.m_nOffset
     g::<u32>(0x97FB68).write(0); // Playback.m_pBase
     g::<u8>(0x97FB6C).write(0); // Playback.m_bSlot
-    g::<u8>(0xA43088).write(0); // Mode
+    REPLAY_MODE.set(0); // Mode
     g::<u32>(0x97FB0C).write(0); // pReferences
     g::<u32>(0x97FB08).write(0); // pPickups
     g::<u32>(0x97FB04).write(0); // pEmptyReferences
@@ -186,7 +200,7 @@ pub fn replay_init() {
 #[hook(addr = 0x45EC90, conv = cdecl, name = "CReplay::EmptyReplayBuffer", expect = "80 3D 88 30 A4 00 01",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn empty_replay_buffer() {
-    if g::<u8>(0xA43088).read() == 1 {
+    if REPLAY_MODE.get() == 1 {
         return;
     }
     g::<u32>(0x97FB7C).write(0);
@@ -214,8 +228,8 @@ pub fn shopping_init() {
     }
     g::<u32>(0xA9A7CC).write(0);
     g::<u32>(0xA9A7D0).write(0);
-    g::<u32>(0xA9A310).write(0);
-    g::<u8>(0xA97298).write(0);
+    NUM_BUYABLE_ITEMS.set(0);
+    CLOTHES_STORED.set(0);
     shopping_load_stats();
 }
 
@@ -278,12 +292,12 @@ pub fn interior_manager_exit(this: GPtr<u8>) {
 #[hook(addr = 0x43EFD0, conv = cdecl, name = "CEntryExitManager::GetEntryExitIndex", expect = "53 55 56 57 90",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn get_entry_exit_index(name: GPtr<u8>, enabled: u32, disabled: u32) -> i32 {
-    let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+    let pool = POOL_ENTRY_EXITS.get();
     let mut i = rd::<i32>(pool, 8);
     let en = enabled as u8 as u16;
     while i != 0 {
         i -= 1;
-        let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+        let pool = POOL_ENTRY_EXITS.get();
         let Some(e) = pool_slot(pool, i, 0x3C) else { continue };
         if e.is_null() {
             continue;
@@ -306,7 +320,7 @@ pub fn get_entry_exit_index(name: GPtr<u8>, enabled: u32, disabled: u32) -> i32 
 #[hook(addr = 0x441560, conv = cdecl, name = "CGameLogic::ClearSkip", expect = "E9 0B FD 11 01",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn clear_skip(after_mission: u32) {
-    let state = g::<u32>(SKIP_STATE).read();
+    let state = SKIP_STATE.get() as u32;
     if after_mission as u8 != 0 && state == 4 {
         return;
     }
@@ -314,7 +328,7 @@ pub fn clear_skip(after_mission: u32) {
         camera_set_fade_colour(g::<u8>(THE_CAMERA), 0, 0, 0);
         camera_fade(g::<u8>(THE_CAMERA), f32::from_bits(0x3F00_0000), 1);
     }
-    g::<u32>(SKIP_STATE).write(0);
+    SKIP_STATE.set(0);
     let pad = get_pad(0);
     wr::<u8>(pad, 0x10F, rd::<u8>(pad, 0x10F) & 0xFE);
 }
@@ -353,17 +367,17 @@ pub fn extinguish_all_car_fires_in_area(px: f32, py: f32, pz: f32, radius: f32) 
 /// and becomes 0. Returns the object (or null).
 #[hook(addr = 0x59EAC0, conv = thiscall, name = "CDummyObject::CreateObject", expect = "56 8B F1 8B 46 1C",
        this = "CDummyObject", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn dummy_create_object(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x2000);
-    let obj = object_create_from_dummy(this);
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFFFF_DFFF);
+pub fn dummy_create_object(this: DummyObject) -> GPtr<u8> {
+    this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() | 0x2000));
+    let obj = object_create_from_dummy(this.into());
+    this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() & 0xFFFF_DFFF));
     if obj.is_null() {
         return obj;
     }
     brains_check_if_new_entity_needs_script(g::<u8>(0xA90CF0), obj, 1, 0);
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFFFF_FF7E);
-    wr::<u32>(obj, 0x30, rd::<u32>(this, 0x30));
-    wr::<u32>(this, 0x30, 0);
+    this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() & 0xFFFF_FF7E));
+    wr::<u32>(obj, 0x30, this.lod_index().read() as u32);
+    this.lod_index().write(0);
     obj
 }
 
@@ -373,24 +387,24 @@ pub fn dummy_create_object(this: GPtr<u8>) -> GPtr<u8> {
 /// `SetVehicleColour(+0x14C, +0x14D, +0x14E, +0x14F)`; then a tail call of `CEntity::Render`.
 #[hook(addr = 0x59F180, conv = thiscall, name = "CObject::Render", expect = "56 8B F1 8B 8E 40 01 00 00",
        this = "CObject", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn object_render(this: GPtr<u8>) {
-    let flags = rd::<u32>(this, 0x140);
+pub fn object_render(this: Object) {
+    let flags = this.object_flags().read().bits();
     if flags & 0x0200_0000 != 0 {
         return;
     }
-    let model = rd::<i16>(this, 0x14A);
-    if model != -1 && rd::<u8>(this, 0x13C) == 3 && (flags as u8 as i8) < 0 {
-        g::<u32>(0xB4E47C).write(rd::<u32>(this, 0x16C));
+    let model = this.ref_model_index().read();
+    if model != -1 && rd::<u8>(this.ptr(), 0x13C) == 3 && (flags as u8 as i8) < 0 {
+        g::<u32>(0xB4E47C).write(rd::<u32>(this.ptr(), 0x16C));
         let mi = model_info(i32::from(model));
         vmi_set_vehicle_colour(
             mi,
-            u32::from(rd::<u8>(this, 0x14C)),
-            u32::from(rd::<u8>(this, 0x14D)),
-            u32::from(rd::<u8>(this, 0x14E)),
-            u32::from(rd::<u8>(this, 0x14F)),
+            u32::from(rd::<u8>(this.ptr(), 0x14C)),
+            u32::from(rd::<u8>(this.ptr(), 0x14D)),
+            u32::from(rd::<u8>(this.ptr(), 0x14E)),
+            u32::from(rd::<u8>(this.ptr(), 0x14F)),
         );
     }
-    entity_render(this);
+    entity_render(this.into());
 }
 
 /// `CModelInfo::ms_modelInfoPtrs[model]` (0xA9B0C8; the index as the original scales it).
@@ -456,7 +470,7 @@ pub fn water_creature_manager_exit(this: GPtr<u8>) {
             v_delete(e, 1);
         }
         wr::<u32>(c, 8, 0);
-        g::<i16>(0xBB4A70).write(g::<i16>(0xBB4A70).read().wrapping_sub(1));
+        NO_TEMP_OBJECTS.set(NO_TEMP_OBJECTS.get().wrapping_sub(1));
         c = next;
     }
     list_remove_all(this.byte_add(0x1A00));
@@ -484,10 +498,10 @@ pub fn entity_create_rw_object(this: GPtr<u8>) {
     }
     let mi = model_info(i32::from(rd::<i16>(this, 0x22)));
     if flags & 0x200 != 0 {
-        g::<u8>(0xA9B0B0).write(1);
+        CREATE_DAMAGED_VERSION.set(1);
         let rw = v_mi_create_instance(mi);
         wr::<GPtr<u8>>(this, 0x18, rw);
-        g::<u8>(0xA9B0B0).write(0);
+        CREATE_DAMAGED_VERSION.set(0);
     } else {
         let rw = v_mi_create_instance(mi);
         wr::<GPtr<u8>>(this, 0x18, rw);
@@ -563,11 +577,11 @@ pub fn entity_create_rw_object(this: GPtr<u8>) {
 #[hook(addr = 0x43F0A0, conv = cdecl, name = "CEntryExitManager::PostEntryExitsCreation", expect = "E9 1B 41 12 01",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn post_entry_exits_creation() {
-    let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+    let pool = POOL_ENTRY_EXITS.get();
     let mut i = rd::<i32>(pool, 8);
     while i != 0 {
         i -= 1;
-        let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+        let pool = POOL_ENTRY_EXITS.get();
         let Some(e) = pool_slot(pool, i, 0x3C) else { continue };
         if e.is_null() || rd::<u8>(e, 0x30) & 4 == 0 || !rd::<GPtr<u8>>(e, 0x38).is_null() {
             continue;
@@ -576,7 +590,7 @@ pub fn post_entry_exits_creation() {
         if idx == -1 {
             continue;
         }
-        let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+        let pool = POOL_ENTRY_EXITS.get();
         let t = pool_slot(pool, idx, 0x3C).unwrap_or(GPtr::NULL);
         wr::<GPtr<u8>>(e, 0x38, t);
         if rd::<GPtr<u8>>(t, 0x38).is_null() {
@@ -597,7 +611,7 @@ pub fn post_entry_exits_creation() {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes pickup objects (pool frees)")]
 pub fn pickups_re_init() {
-    g::<u16>(0x978678).write(0);
+    NUM_MESSAGES.set(0);
     for slot in 0..620usize {
         let p = g::<u8>(0x9788C4 + slot * 0x20);
         if rd::<u8>(p, 0x18) == 0 {
@@ -618,7 +632,7 @@ pub fn pickups_re_init() {
         wr::<u8>(p, 0x18, 0);
         wr::<u8>(p, 0x19, f);
     }
-    g::<u16>(0x978678).write(0);
+    NUM_MESSAGES.set(0);
     for slot in 0..620usize {
         let p = g::<u8>(0x9788C4 + slot * 0x20);
         wr::<u8>(p, 0x18, 0);
@@ -628,8 +642,8 @@ pub fn pickups_re_init() {
     for i in 0..0x14usize {
         g::<u32>(0x978628 + 4 * i).write(0);
     }
-    g::<u16>(0x978624).write(0);
-    g::<u8>(0x8A5F48).write(10);
+    COLLECTED_PICKUP_INDEX.set(0);
+    DISPLAY_HELP_MESSAGE.set(10);
 }
 
 /// `CGridRef::Init()` (0x71D4E0): reads `DATA\GRIDREF.DAT` (dir "" first). For every line not starting
@@ -692,7 +706,7 @@ pub fn stats_init() {
         g::<u32>(0xB79380 + 4 * i).write(0);
     }
     g::<u8>(0xB794D4).write(0);
-    g::<u32>(0xB7CB84).write(0);
+    TIME_MS.set(0);
     for i in 0..0xDFusize {
         g::<u32>(0xB79000 + 4 * i).write(0);
     }
@@ -856,11 +870,11 @@ pub fn interior_manager_init(this: GPtr<u8>) -> u32 {
 #[hook(addr = 0x440C40, conv = cdecl, name = "CEntryExitManager::ShutdownForRestart", expect = "E9 0B 69 12 01",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn entry_exit_shutdown_for_restart() {
-    let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+    let pool = POOL_ENTRY_EXITS.get();
     let mut i = rd::<i32>(pool, 8);
     while i != 0 {
         i -= 1;
-        let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+        let pool = POOL_ENTRY_EXITS.get();
         let Some(e) = pool_slot(pool, i, 0x3C) else { continue };
         if e.is_null() {
             continue;
@@ -871,7 +885,7 @@ pub fn entry_exit_shutdown_for_restart() {
         }
         let Some(obj) = pool_slot(pool, i, 0x3C) else { continue };
         quad_tree_delete_item(g::<GPtr<u8>>(0x96A7D0).read(), obj);
-        let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+        let pool = POOL_ENTRY_EXITS.get();
         let idx = (obj.addr() as u32).wrapping_sub(rd::<u32>(pool, 0)) as i32 / 0x3C;
         let m = rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize);
         m.write(m.read() | 0x80);
@@ -882,10 +896,10 @@ pub fn entry_exit_shutdown_for_restart() {
     enable_burglary_houses(0);
     if g::<u32>(0x96A7D4).read() != 0 {
         reset_area_code_for_visible_objects();
-        g::<u32>(0x96A7CC).write(0);
+        EXIT_ENTER_STATE.set(0);
         g::<u32>(0x96A7D4).write(0);
     }
-    g::<u32>(0x96A7C4).write(0);
+    ENTRY_EXIT_STACK_POSN.set(0);
     g::<u8>(0x96A7C8).write(0);
 }
 
@@ -899,7 +913,7 @@ pub fn entry_exit_shutdown_for_restart() {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes every repeat-sector entity (pool frees); restart path")]
 pub fn world_clear_for_restart() {
-    if g::<u32>(0xB5F84C).read() == 2 {
+    if (CUTSCENE_LOAD_STATUS.get() as u32) == 2 {
         cutscene_delete_cutscene_data();
     }
     remove_all_projectiles();

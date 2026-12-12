@@ -13,6 +13,8 @@ use sa_math::vector::CVector;
 use super::forces::{apply_force_call, apply_move_force_call, get_speed_call};
 use super::shared::*;
 use crate::collision::fpu::Fpu;
+use sa_core::view::View;
+use sa_core::views::Physical;
 
 pub use crate::bindings::report_collision;
 
@@ -55,23 +57,23 @@ fn report(this: Ent, entity: Ent, cp: Ent, normal: Ent, impact: f32) {
 /// !bNoMoreCollisionTorque)` unless `bDisableCollisionForce`; impact `damage/m`. Both report the
 /// collision to the audio engine and return true.
 #[hook(addr = 0x5435C0, conv = thiscall, name = "CPhysical::ApplyCollision-1", expect = "83 EC 40 53 55", this = "CPhysical")]
-pub fn apply_collision(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>) -> u8 {
+pub fn apply_collision(this: Physical, entity: Ent, cp: Ent, damage: GPtr<f32>) -> u8 {
     let n = cp.byte_add(0x10);
     let mut f = Fpu::new();
-    if pflags(this) & 0x10 != 0 {
-        f.fld(rf(this, MOVE_SPEED + 8));
+    if pflags(this.into()) & 0x10 != 0 {
+        f.fld(this.move_speed().z().read());
         f.fmul_m(rf(n, 8));
-        f.fld(rf(this, MOVE_SPEED + 4));
+        f.fld(this.move_speed().y().read());
         f.fmul_m(rf(n, 4));
         f.faddp(1);
         f.fld(rf(n, 0));
-        f.fmul_m(rf(this, MOVE_SPEED));
+        f.fmul_m(this.move_speed().x().read());
         f.faddp(1);
         f.fcom_m(cf(k::K_858B50));
         if f.jp(5) {
             return 0;
         }
-        f.fmul_m(rf(this, MASS));
+        f.fmul_m(this.mass().read());
         f.fchs();
         damage.write(f.fst());
         let mut v = [0f32; 3];
@@ -82,14 +84,14 @@ pub fn apply_collision(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>) -> u8
         }
         f.fmul_m(rf(n, 8));
         v[2] = f.fstp();
-        apply_move_force_call(this, cv(v));
+        apply_move_force_call(this.into(), cv(v));
         f.fld(damage.read());
-        f.fdiv_m(rf(this, MASS));
+        f.fdiv_m(this.mass().read());
         let impact = f.fstp();
-        report(this, entity, cp, n, impact);
+        report(this.into(), entity, cp, n, impact);
         return 1;
     }
-    let pos = matrix(this).byte_add(0x30);
+    let pos = matrix(this.into()).byte_add(0x30);
     let mut r = [0f32; 3];
     for (i, r) in r.iter_mut().enumerate() {
         f.fld(rf(cp, 4 * i as isize));
@@ -97,7 +99,7 @@ pub fn apply_collision(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>) -> u8
         *r = f.fstp();
     }
     let mut vo = CVector::new(0.0, 0.0, 0.0);
-    let v = rv(get_speed_call(this, lp(&mut vo), cv(r)).cast(), 0);
+    let v = rv(get_speed_call(this.into(), lp(&mut vo), cv(r)).cast(), 0);
     let nl = rv(n, 0);
     f.fld(nl[1]);
     f.fmul_m(v[1]);
@@ -113,7 +115,7 @@ pub fn apply_collision(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>) -> u8
         return 0;
     }
     let mut co = CVector::new(0.0, 0.0, 0.0);
-    let com = rv(multiply3x3(lp(&mut co).cast(), matrix(this), this.byte_add(CENTRE_OF_MASS).cast()).cast(), 0);
+    let com = rv(multiply3x3(lp(&mut co).cast(), matrix(this.into()), this.ptr().byte_add(CENTRE_OF_MASS).cast()).cast(), 0);
     let mut d = [0f32; 3];
     for (i, d) in d.iter_mut().enumerate() {
         f.fld(r[i]);
@@ -135,22 +137,22 @@ pub fn apply_collision(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>) -> u8
     f.fld_st(3);
     f.fmul_st(4);
     f.faddp(1);
-    f.fdiv_m(rf(this, TURN_MASS));
+    f.fdiv_m(this.turn_mass().read());
     f.fld(cf(k::K_858624));
-    f.fdiv_m(rf(this, MASS));
+    f.fdiv_m(this.mass().read());
     f.faddp(1);
     f.fdivr_m(cf(k::K_858624));
     let m = f.fstp();
     f.fstp_st(0);
     f.fstp_st(0);
     f.fstp_st(0);
-    f.fld(rf(this, ELASTICITY));
+    f.fld(this.elasticity().read());
     f.fadd_m(cf(k::K_858624));
     f.fmul_m(m);
     f.fmul_m(s);
     f.fchs();
     damage.write(f.fst());
-    let vehicle = etype(this) == ty::VEHICLE;
+    let vehicle = etype(this.into()) == ty::VEHICLE;
     let mut fv = [0f32; 3];
     f.fld(nl[0]);
     f.fmul_st(1);
@@ -169,14 +171,14 @@ pub fn apply_collision(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>) -> u8
             fv[2] = f.fstp();
         }
     }
-    if pflags(this) & 4 == 0 {
+    if pflags(this.into()) & 4 == 0 {
         let turn = !(vehicle && NO_MORE_COLLISION_TORQUE.get() != 0) as u8;
-        apply_force_call(this, cv(fv), cv(r), turn);
+        apply_force_call(this.into(), cv(fv), cv(r), turn);
     }
     f.fld(damage.read());
     f.fdiv_m(m);
     let impact = f.fstp();
-    report(this, entity, cp, n, impact);
+    report(this.into(), entity, cp, n, impact);
     1
 }
 
@@ -185,7 +187,7 @@ pub use sa_core::bindings::vector_normalise as normalise;
 
 /// `1 / ((((c.x*c.x) + c.y*c.y) + c.z*c.z) / turnMass + 1/mass)` as the collision functions compute
 /// it from `c = CrossProduct(d, n)` (registers, the result stored as f32).
-fn collision_mass(this: Ent, c: [f32; 3]) -> f32 {
+fn collision_mass(this: Physical, c: [f32; 3]) -> f32 {
     let mut f = Fpu::new();
     f.fld(c[2]);
     f.fld(c[1]);
@@ -198,9 +200,9 @@ fn collision_mass(this: Ent, c: [f32; 3]) -> f32 {
     f.fld_st(3);
     f.fmul_st(4);
     f.faddp(1);
-    f.fdiv_m(rf(this, TURN_MASS));
+    f.fdiv_m(this.turn_mass().read());
     f.fld(cf(k::K_858624));
-    f.fdiv_m(rf(this, MASS));
+    f.fdiv_m(this.mass().read());
     f.faddp(1);
     f.fdivr_m(cf(k::K_858624));
     f.fstp()
@@ -303,7 +305,7 @@ pub fn apply_soft_collision(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>) 
     let mut dv = cv(d);
     let mut xo = CVector::new(0.0, 0.0, 0.0);
     let c = rv(cross_product(lp(&mut xo).cast(), lp(&mut dv).cast(), lp(&mut nv).cast()).cast(), 0);
-    let m = collision_mass(this, c);
+    let m = collision_mass(this.into(), c);
     let piece = rb(cp, 0x21);
     if etype(this) == ty::VEHICLE && ru(this, 0x594) == 0 && (0xD..=0x10).contains(&piece) {
         f.fld(rf(cp, 0x28));

@@ -80,53 +80,68 @@ pub fn vt_85ae88_get_source_entity_4ae230(this: GPtr<u8>) -> u32 {
     if p.is_null() { 0 } else { rd::<u32>(p, 0x460) }
 }
 
-/// `CEventGroupEvent::AffectsPedGroup(CPedGroup*)` (0x4AE0E0): `group->membership.IsMember(this->ped)`.
-#[hook(addr = 0x4AE0E0, conv = thiscall, name = "CEventGroupEvent::AffectsPedGroup", expect = "8B 41 0C 8B 4C 24 04")]
-pub fn event_group_event_affects_ped_group_4ae0e0(this: GPtr<u8>, group: GPtr<u8>) -> u8 {
-    let ped = rd::<GPtr<u8>>(this, 0xC);
-    u8::from(membership_is_member(group.byte_add(8), ped) as u8 != 0)
-}
-
-/// `CEventInAir::Clone` (0x4B76A0): inlined `operator new` + ctor (`+4 = 0`, `+8 = 0`, `vtbl = 0x85B3C0`).
-#[hook(addr = 0x4B76A0, conv = thiscall, name = "CEventInAir::Clone", expect = "8B 0D AC 44 B7 00")]
-pub fn event_in_air_clone_4b76a0(_this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_pool_new(event_pool());
-    if e.is_null() {
-        return GPtr::NULL;
-    }
-    wr::<u32>(e, 4, 0);
-    wr::<u8>(e, 8, 0);
-    wr::<u32>(e, 0, 0x85B3C0);
-    e
-}
-
-/// `CEvent::IsValid(CPed*)` (0x4AC020): `m_bValid (+8) || GetLifeTime() >= m_nTime (+4)` (EAX = 0/1).
-#[hook(addr = 0x4AC020, conv = thiscall, name = "CEvent::IsValid", expect = "56 8B F1 8A 46 08")]
-pub fn event_is_valid_4ac020(this: GPtr<u8>, _ped: GPtr<u8>) -> u32 {
-    if rd::<u8>(this, 8) != 0 {
-        return 1;
-    }
-    if rd::<i32>(this, 4) > ev_get_life_time(this) {
-        0
-    } else {
-        1
+#[hook]
+impl EventGroupEvent {
+    /// `CEventGroupEvent::AffectsPedGroup(CPedGroup*)` (0x4AE0E0): `group->membership.IsMember(this->ped)`.
+    #[hook(addr = 0x4AE0E0, conv = thiscall, name = "CEventGroupEvent::AffectsPedGroup", expect = "8B 41 0C 8B 4C 24 04")]
+    pub fn affects_ped_group(self, group: GPtr<u8>) -> u8 {
+        let ped = self.ped().get().ptr();
+        u8::from(membership_is_member(group.byte_add(8).into(), ped.into()) as u8 != 0)
     }
 }
 
-/// `CEventBuildingCollision::TakesPriorityOver(const CEvent&)` (0x4AD050): the event types differ
-/// (`other.GetEventType()` first, then this one's).
-#[hook(addr = 0x4AD050, conv = thiscall, name = "CEventBuildingCollision::TakesPriorityOver", expect = "56 8B F1 8B 4C 24 08")]
-pub fn event_building_collision_takes_priority_over_4ad050(this: GPtr<u8>, other: GPtr<u8>) -> u8 {
-    let o = ev_get_event_type(other);
-    u8::from(o != ev_get_event_type(this))
+#[hook]
+impl EventInAir {
+    /// `CEventInAir::Clone` (0x4B76A0): inlined `operator new` + ctor (`+4 = 0`, `+8 = 0`, `vtbl = 0x85B3C0`).
+    #[hook(addr = 0x4B76A0, conv = thiscall, name = "CEventInAir::Clone", expect = "8B 0D AC 44 B7 00")]
+    pub fn clone_event(self) -> GPtr<u8> {
+        let e = event_pool_new(event_pool());
+        if e.is_null() {
+            return GPtr::NULL;
+        }
+        wr::<u32>(e, 4, 0);
+        wr::<u8>(e, 8, 0);
+        wr::<u32>(e, 0, 0x85B3C0);
+        e
+    }
 }
 
-/// `CEvent::TakesPriorityOver(const CEvent&)` (0x4ABC30): `GetEventPriority() >= other.GetEventPriority()`
-/// (other's first).
-#[hook(addr = 0x4ABC30, conv = thiscall, name = "CEvent::TakesPriorityOver", expect = "56 8B F1 8B 4C 24 08")]
-pub fn event_takes_priority_over_4abc30(this: GPtr<u8>, other: GPtr<u8>) -> u8 {
-    let o = ev_get_event_priority(other);
-    u8::from(ev_get_event_priority(this) >= o)
+#[hook]
+impl Event {
+    /// `CEvent::IsValid(CPed*)` (0x4AC020): `m_bValid (+8) || GetLifeTime() >= m_nTime (+4)` (EAX = 0/1).
+    #[hook(addr = 0x4AC020, conv = thiscall, name = "CEvent::IsValid", expect = "56 8B F1 8A 46 08")]
+    pub fn is_valid_or_alive(self, _ped: GPtr<u8>) -> u32 {
+        if self.valid().read() {
+            return 1;
+        }
+        if self.time_active().read() > ev_get_life_time(self.ptr()) {
+            0
+        } else {
+            1
+        }
+    }
+}
+
+#[hook]
+impl EventBuildingCollision {
+    /// `CEventBuildingCollision::TakesPriorityOver(const CEvent&)` (0x4AD050): the event types differ
+    /// (`other.GetEventType()` first, then this one's).
+    #[hook(addr = 0x4AD050, conv = thiscall, name = "CEventBuildingCollision::TakesPriorityOver", expect = "56 8B F1 8B 4C 24 08")]
+    pub fn takes_priority_over(self, other: GPtr<u8>) -> u8 {
+        let o = ev_get_event_type(other);
+        u8::from(o != ev_get_event_type(self.ptr()))
+    }
+}
+
+#[hook]
+impl Event {
+    /// `CEvent::TakesPriorityOver(const CEvent&)` (0x4ABC30): `GetEventPriority() >= other.GetEventPriority()`
+    /// (other's first).
+    #[hook(addr = 0x4ABC30, conv = thiscall, name = "CEvent::TakesPriorityOver", expect = "56 8B F1 8B 4C 24 08")]
+    pub fn takes_priority_over(self, other: GPtr<u8>) -> u8 {
+        let o = ev_get_event_priority(other);
+        u8::from(ev_get_event_priority(self.ptr()) >= o)
+    }
 }
 
 /// `vt_85b070::AffectsPed(CPed*)` (0x4AEDC0): `ped->IsAlive() && this[+0x10] != null`.
@@ -144,8 +159,8 @@ pub fn vt_85b0f8_affects_ped_4af100(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `vt_85ae88::AffectsPed(CPed*)` (0x4AE2D0): alive, no `+0xFC` (attached-to), `+0x46C` bit 8 clear,
 /// source ped (+0x14) set and its `+0x590` (vehicle type) != 5.
 #[hook(addr = 0x4AE2D0, conv = thiscall, name = "vt_85ae88::AffectsPed", expect = "56 8B 74 24 08")]
-pub fn vt_85ae88_affects_ped_4ae2d0(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    if ped_is_alive(ped) as u8 == 0 || rd::<u32>(ped, 0xFC) != 0 || rd::<u32>(ped, 0x46C) & 0x100 != 0 {
+pub fn vt_85ae88_affects_ped_4ae2d0(this: GPtr<u8>, ped: Ped) -> u8 {
+    if ped_is_alive(ped.ptr()) as u8 == 0 || ped.attached_to().is_some() || ped.ped_flags().read().bits() & 0x100 != 0 {
         return 0;
     }
     let src = rd::<GPtr<u8>>(this, 0x14);
@@ -428,31 +443,40 @@ pub fn vt_86cac8_clone_editable_5ff1d0(this: GPtr<u8>) -> GPtr<u8> {
     acquaintance_clone(this, 0x86CAC8)
 }
 
-/// `CEventSeenCop::CloneEditable` (0x5FF3C0): vtable 0x86CB58.
-#[hook(addr = 0x5FF3C0, conv = thiscall, name = "CEventSeenCop::CloneEditable", expect = "6A FF 68 4B E6 83 00")]
-pub fn event_seen_cop_clone_editable_5ff3c0(this: GPtr<u8>) -> GPtr<u8> {
-    acquaintance_clone(this, 0x86CB58)
-}
-
-/// `CEventGroupEvent::Clone` (0x4B6EE0): inlined `operator new`; `ctor(e, ped +0xC, event(+0x10)->Clone())`.
-#[hook(addr = 0x4B6EE0, conv = thiscall, name = "CEventGroupEvent::Clone", expect = "6A FF 68 7B A4 83 00")]
-pub fn event_group_event_clone_4b6ee0(this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_pool_new(event_pool());
-    if e.is_null() {
-        return GPtr::NULL;
+#[hook]
+impl EventSeenCop {
+    /// `CEventSeenCop::CloneEditable` (0x5FF3C0): vtable 0x86CB58.
+    #[hook(addr = 0x5FF3C0, conv = thiscall, name = "CEventSeenCop::CloneEditable", expect = "6A FF 68 4B E6 83 00")]
+    pub fn clone_editable(self) -> GPtr<u8> {
+        acquaintance_clone(self.ptr(), 0x86CB58)
     }
-    let c = ev_clone(rd::<GPtr<u8>>(this, 0x10));
-    group_event_ctor(e, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), c)
 }
 
-/// `CEventPotentialWalkIntoVehicle::CloneEditable` (0x4B6FB0): inlined `operator new`; ctor(+0x14, +0x18).
-#[hook(addr = 0x4B6FB0, conv = thiscall, name = "CEventPotentialWalkIntoVehicle::CloneEditable", expect = "6A FF 68 BB A4 83 00")]
-pub fn event_potential_walk_into_vehicle_clone_editable_4b6fb0(this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_pool_new(event_pool());
-    if e.is_null() {
-        GPtr::NULL
-    } else {
-        walk_into_vehicle_ctor(e, GPtr::from_addr(rd::<u32>(this, 0x14) as usize), rd::<u32>(this, 0x18))
+#[hook]
+impl EventGroupEvent {
+    /// `CEventGroupEvent::Clone` (0x4B6EE0): inlined `operator new`; `ctor(e, ped +0xC, event(+0x10)->Clone())`.
+    #[hook(addr = 0x4B6EE0, conv = thiscall, name = "CEventGroupEvent::Clone", expect = "6A FF 68 7B A4 83 00")]
+    pub fn clone_event(self) -> GPtr<u8> {
+        let e = event_pool_new(event_pool());
+        if e.is_null() {
+            return GPtr::NULL;
+        }
+        let c = ev_clone(self.event().get().ptr());
+        group_event_ctor(e, GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), c)
+    }
+}
+
+#[hook]
+impl EventPotentialWalkIntoVehicle {
+    /// `CEventPotentialWalkIntoVehicle::CloneEditable` (0x4B6FB0): inlined `operator new`; ctor(+0x14, +0x18).
+    #[hook(addr = 0x4B6FB0, conv = thiscall, name = "CEventPotentialWalkIntoVehicle::CloneEditable", expect = "6A FF 68 BB A4 83 00")]
+    pub fn clone_editable(self) -> GPtr<u8> {
+        let e = event_pool_new(event_pool());
+        if e.is_null() {
+            GPtr::NULL
+        } else {
+            walk_into_vehicle_ctor(e, GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize), self.move_state().read() as u32)
+        }
     }
 }
 
@@ -466,30 +490,36 @@ pub fn vt_85b070_clone_4b7210(this: GPtr<u8>) -> GPtr<u8> {
     ctor_4aecd0(e, u32::from(rd::<u8>(this, 0xC)), GPtr::from_addr(rd::<u32>(this, 0x10) as usize))
 }
 
-/// `CEventLeanOnVehicle::Clone` (0x65DB70): `operator new(0x14)`; ctor(+0xC, +0x10).
-#[hook(addr = 0x65DB70, conv = thiscall, name = "CEventLeanOnVehicle::Clone", expect = "6A FF 68 BB 42 84 00")]
-pub fn event_lean_on_vehicle_clone_65db70(this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_new(0x14);
-    if e.is_null() {
-        GPtr::NULL
-    } else {
-        lean_on_vehicle_ctor(e, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), rd::<u32>(this, 0x10))
+#[hook]
+impl EventLeanOnVehicle {
+    /// `CEventLeanOnVehicle::Clone` (0x65DB70): `operator new(0x14)`; ctor(+0xC, +0x10).
+    #[hook(addr = 0x65DB70, conv = thiscall, name = "CEventLeanOnVehicle::Clone", expect = "6A FF 68 BB 42 84 00")]
+    pub fn clone_event(self) -> GPtr<u8> {
+        let e = event_new(0x14);
+        if e.is_null() {
+            GPtr::NULL
+        } else {
+            lean_on_vehicle_ctor(e, GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), self.lean_anim_duration_in_ms().read() as u32)
+        }
     }
 }
 
-/// `CEventPotentialWalkIntoPed::CloneEditable` (0x4B7090): inlined `operator new`; ctor(+0x20, &+0x14, +0x24).
-#[hook(addr = 0x4B7090, conv = thiscall, name = "CEventPotentialWalkIntoPed::CloneEditable", expect = "6A FF 68 FB A4 83 00")]
-pub fn event_potential_walk_into_ped_clone_editable_4b7090(this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_pool_new(event_pool());
-    if e.is_null() {
-        return GPtr::NULL;
+#[hook]
+impl EventPotentialWalkIntoPed {
+    /// `CEventPotentialWalkIntoPed::CloneEditable` (0x4B7090): inlined `operator new`; ctor(+0x20, &+0x14, +0x24).
+    #[hook(addr = 0x4B7090, conv = thiscall, name = "CEventPotentialWalkIntoPed::CloneEditable", expect = "6A FF 68 FB A4 83 00")]
+    pub fn clone_editable(self) -> GPtr<u8> {
+        let e = event_pool_new(event_pool());
+        if e.is_null() {
+            return GPtr::NULL;
+        }
+        walk_into_ped_ctor(
+            e,
+            GPtr::from_addr(rd::<u32>(self.ptr(), 0x20) as usize),
+            self.target_point().ptr(),
+            self.move_state().read() as u32,
+        )
     }
-    walk_into_ped_ctor(
-        e,
-        GPtr::from_addr(rd::<u32>(this, 0x20) as usize),
-        this.byte_add(0x14),
-        rd::<u32>(this, 0x24),
-    )
 }
 
 /// `vt_86c6d0::Clone` (0x5F6280): `operator new(0x1C)`; `FUN_005f6190(e, +0xC, +0x10, (u8)+0x14, +0x18)`.
@@ -508,86 +538,98 @@ pub fn vt_86c6d0_clone_5f6280(this: GPtr<u8>) -> GPtr<u8> {
     )
 }
 
-/// `CEventObjectCollision::Clone` (0x4B6CC0): inlined `operator new`;
-/// ctor((u16)+0xC, +0x10, +0x14, &+0x18, &+0x24, (i16)+0xE).
-#[hook(addr = 0x4B6CC0, conv = thiscall, name = "CEventObjectCollision::Clone", expect = "6A FF 68 FB A3 83 00")]
-pub fn event_object_collision_clone_4b6cc0(this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_pool_new(event_pool());
-    if e.is_null() {
-        return GPtr::NULL;
+#[hook]
+impl EventObjectCollision {
+    /// `CEventObjectCollision::Clone` (0x4B6CC0): inlined `operator new`;
+    /// ctor((u16)+0xC, +0x10, +0x14, &+0x18, &+0x24, (i16)+0xE).
+    #[hook(addr = 0x4B6CC0, conv = thiscall, name = "CEventObjectCollision::Clone", expect = "6A FF 68 FB A3 83 00")]
+    pub fn clone_event(self) -> GPtr<u8> {
+        let e = event_pool_new(event_pool());
+        if e.is_null() {
+            return GPtr::NULL;
+        }
+        object_collision_ctor(
+            e,
+            u32::from(self.piece_type().read() as u16),
+            rd::<u32>(self.ptr(), 0x10),
+            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
+            self.impact_normal().ptr(),
+            self.impact_pos().ptr(),
+            i32::from(self.move_state().read()) as u16,
+        )
     }
-    object_collision_ctor(
-        e,
-        u32::from(rd::<u16>(this, 0xC)),
-        rd::<u32>(this, 0x10),
-        GPtr::from_addr(rd::<u32>(this, 0x14) as usize),
-        this.byte_add(0x18),
-        this.byte_add(0x24),
-        i32::from(rd::<i16>(this, 0xE)) as u16,
-    )
 }
 
-/// `CEventBuildingCollision::Clone` (0x4B6D40): as [`event_object_collision_clone_4b6cc0`] with the
-/// building ctor (0x4ACF00).
-#[hook(addr = 0x4B6D40, conv = thiscall, name = "CEventBuildingCollision::Clone", expect = "6A FF 68 1B A4 83 00")]
-pub fn event_building_collision_clone_4b6d40(this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_pool_new(event_pool());
-    if e.is_null() {
-        return GPtr::NULL;
+#[hook]
+impl EventBuildingCollision {
+    /// `CEventBuildingCollision::Clone` (0x4B6D40): as [`event_object_collision_clone_4b6cc0`] with the
+    /// building ctor (0x4ACF00).
+    #[hook(addr = 0x4B6D40, conv = thiscall, name = "CEventBuildingCollision::Clone", expect = "6A FF 68 1B A4 83 00")]
+    pub fn clone_event(self) -> GPtr<u8> {
+        let e = event_pool_new(event_pool());
+        if e.is_null() {
+            return GPtr::NULL;
+        }
+        building_collision_ctor(
+            e,
+            u32::from(self.piece_type().read() as u16),
+            rd::<u32>(self.ptr(), 0x10),
+            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
+            self.impact_normal().ptr(),
+            self.impact_pos().ptr(),
+            i32::from(self.move_state().read()) as u16,
+        )
     }
-    building_collision_ctor(
-        e,
-        u32::from(rd::<u16>(this, 0xC)),
-        rd::<u32>(this, 0x10),
-        GPtr::from_addr(rd::<u32>(this, 0x14) as usize),
-        this.byte_add(0x18),
-        this.byte_add(0x24),
-        i32::from(rd::<i16>(this, 0xE)) as u16,
-    )
 }
 
-/// `CEventPedCollisionWithPed::Clone` (0x4B6C40): inlined `operator new`;
-/// ctor((u16)+0xC, +0x10, +0x14, &+0x18, &+0x24, (i16)+0x30, (i16)+0x32).
-#[hook(addr = 0x4B6C40, conv = thiscall, name = "CEventPedCollisionWithPed::Clone", expect = "6A FF 68 DB A3 83 00")]
-pub fn event_ped_collision_with_ped_clone_4b6c40(this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_pool_new(event_pool());
-    if e.is_null() {
-        return GPtr::NULL;
+#[hook]
+impl EventPedCollisionWithPed {
+    /// `CEventPedCollisionWithPed::Clone` (0x4B6C40): inlined `operator new`;
+    /// ctor((u16)+0xC, +0x10, +0x14, &+0x18, &+0x24, (i16)+0x30, (i16)+0x32).
+    #[hook(addr = 0x4B6C40, conv = thiscall, name = "CEventPedCollisionWithPed::Clone", expect = "6A FF 68 DB A3 83 00")]
+    pub fn clone_event(self) -> GPtr<u8> {
+        let e = event_pool_new(event_pool());
+        if e.is_null() {
+            return GPtr::NULL;
+        }
+        ped_collision_ctor(
+            e,
+            u32::from(self.piece_type().read() as u16),
+            rd::<u32>(self.ptr(), 0x10),
+            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
+            self.collision_impact_velocity().ptr(),
+            self.collision_pos().ptr(),
+            i32::from(self.movestate().read() as i16) as u16,
+            i32::from(self.victim_move_state().read() as i16) as u16,
+        )
     }
-    ped_collision_ctor(
-        e,
-        u32::from(rd::<u16>(this, 0xC)),
-        rd::<u32>(this, 0x10),
-        GPtr::from_addr(rd::<u32>(this, 0x14) as usize),
-        this.byte_add(0x18),
-        this.byte_add(0x24),
-        i32::from(rd::<i16>(this, 0x30)) as u16,
-        i32::from(rd::<i16>(this, 0x32)) as u16,
-    )
 }
 
-/// `CEventPedCollisionWithPlayer::Clone` (0x5FEDA0): `operator new(0x34)`, the
-/// `CEventPedCollisionWithPed` ctor (the float at +0x10 goes through `fld`/`fstp`), then
-/// `vtbl = 0x86C970`; returns the event (or null).
-#[hook(addr = 0x5FEDA0, conv = thiscall, name = "CEventPedCollisionWithPlayer::Clone", expect = "6A FF 68 6B E5 83 00")]
-pub fn event_ped_collision_with_player_clone_5feda0(this: GPtr<u8>) -> GPtr<u8> {
-    let e = event_new(0x34);
-    if e.is_null() {
-        return GPtr::NULL;
+#[hook]
+impl EventPedCollisionWithPlayer {
+    /// `CEventPedCollisionWithPlayer::Clone` (0x5FEDA0): `operator new(0x34)`, the
+    /// `CEventPedCollisionWithPed` ctor (the float at +0x10 goes through `fld`/`fstp`), then
+    /// `vtbl = 0x86C970`; returns the event (or null).
+    #[hook(addr = 0x5FEDA0, conv = thiscall, name = "CEventPedCollisionWithPlayer::Clone", expect = "6A FF 68 6B E5 83 00")]
+    pub fn clone_event(self) -> GPtr<u8> {
+        let e = event_new(0x34);
+        if e.is_null() {
+            return GPtr::NULL;
+        }
+        let f = x(self.damage_intensity().read()).to_f32().to_bits();
+        ped_collision_ctor(
+            e,
+            u32::from(self.piece_type().read() as u16),
+            f,
+            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
+            self.collision_impact_velocity().ptr(),
+            self.collision_pos().ptr(),
+            i32::from(self.movestate().read() as i16) as u16,
+            i32::from(self.victim_move_state().read() as i16) as u16,
+        );
+        wr::<u32>(e, 0, 0x86C970);
+        e
     }
-    let f = x(rd::<f32>(this, 0x10)).to_f32().to_bits();
-    ped_collision_ctor(
-        e,
-        u32::from(rd::<u16>(this, 0xC)),
-        f,
-        GPtr::from_addr(rd::<u32>(this, 0x14) as usize),
-        this.byte_add(0x18),
-        this.byte_add(0x24),
-        i32::from(rd::<i16>(this, 0x30)) as u16,
-        i32::from(rd::<i16>(this, 0x32)) as u16,
-    );
-    wr::<u32>(e, 0, 0x86C970);
-    e
 }
 
 /// `FUN_0065dc10` (0x65DC10): `CEventLeanOnVehicle` complete destructor: `vtbl = 0x86F878`, clean up
@@ -597,7 +639,7 @@ pub fn event_lean_on_vehicle_dtor_65dc10(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86F878);
     let v = rd::<GPtr<u8>>(this, 0xC);
     if !v.is_null() {
-        entity_clean_up_old_reference(v, this.byte_add(0xC));
+        entity_clean_up_old_reference(v.into(), this.byte_add(0xC));
     }
     event_base_dtor(this);
 }
@@ -608,20 +650,23 @@ orig! {
     fn ev_delete(ev: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
 }
 
-/// `CEventGroupEvent::CEventGroupEvent(CPed*, CEvent*)` (0x4ADFD0): the inlined `CEvent` ctor
-/// (`+4 = 0`, `+8 = 0`), `vtbl = 0x85AE48`, `+0xC = ped`, `+0x10 = event`, then
-/// `ped->RegisterReference(&+0xC)` when `ped` is set; returns `this`.
-#[hook(addr = 0x4ADFD0, conv = thiscall, name = "CEventGroupEvent::CEventGroupEvent", expect = "6A FF 68 48 9B 83 00")]
-pub fn event_group_event_ctor_4adfd0(this: GPtr<u8>, ped: GPtr<u8>, ev: u32) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u8>(this, 8, 0);
-    wr::<u32>(this, 0, 0x85AE48);
-    wr::<u32>(this, 0xC, ped.addr() as u32);
-    wr::<u32>(this, 0x10, ev);
-    if !ped.is_null() {
-        entity_register_reference(ped, this.byte_add(0xC));
+#[hook]
+impl EventGroupEvent {
+    /// `CEventGroupEvent::CEventGroupEvent(CPed*, CEvent*)` (0x4ADFD0): the inlined `CEvent` ctor
+    /// (`+4 = 0`, `+8 = 0`), `vtbl = 0x85AE48`, `+0xC = ped`, `+0x10 = event`, then
+    /// `ped->RegisterReference(&+0xC)` when `ped` is set; returns `this`.
+    #[hook(addr = 0x4ADFD0, conv = thiscall, name = "CEventGroupEvent::CEventGroupEvent", expect = "6A FF 68 48 9B 83 00")]
+    pub fn constructor(self, ped: GPtr<u8>, ev: u32) -> GPtr<u8> {
+        self.time_active().write(0);
+        self.valid().write(false);
+        self.vtable().write(0x85AE48);
+        wr::<u32>(self.ptr(), 0xC, ped.addr() as u32);
+        wr::<u32>(self.ptr(), 0x10, ev);
+        if !ped.is_null() {
+            entity_register_reference(ped.into(), self.ped().ptr());
+        }
+        self.ptr()
     }
-    this
 }
 
 /// `CEventGroupEvent::~CEventGroupEvent` (0x4AE070, entry through a protection stub that pushes the
@@ -632,7 +677,7 @@ pub fn event_group_event_dtor_4ae070(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85AE48);
     let p = rd::<GPtr<u8>>(this, 0xC);
     if !p.is_null() {
-        entity_clean_up_old_reference(p, this.byte_add(0xC));
+        entity_clean_up_old_reference(p.into(), this.byte_add(0xC));
     }
     let e = rd::<GPtr<u8>>(this, 0x10);
     if !e.is_null() {
@@ -657,12 +702,12 @@ orig! {
 /// continues through the straight protection stub 0x403C75 `edi = ped->m_pIntelligence`): no source
 /// or not a ped → 0; threatened by it → 3; friendly → 2; a player → 1; else 0.
 #[hook(addr = 0x4ABAC0, conv = cdecl, name = "CEventSource::ComputeEventSourceType", expect = "8B 4C 24 04 8B 01")]
-pub fn event_source_compute_event_source_type_4abac0(ev: GPtr<u8>, ped: GPtr<u8>) -> u32 {
+pub fn event_source_compute_event_source_type_4abac0(ev: GPtr<u8>, ped: Ped) -> u32 {
     let src = ev_get_source_entity(ev);
     if src.is_null() || rd::<u8>(src, 0x36) & 7 != 3 {
         return 0;
     }
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
+    let intel = ped.intelligence().read();
     if intel_is_threatened_by(intel, src) != 0 {
         return 3;
     }
@@ -680,20 +725,23 @@ fn is_top_group_event(t: i32) -> bool {
     matches!(t, 0x36 | 0x37 | 0x39 | 0x47 | 0x4C | 7 | 0x4D)
 }
 
-/// `CEventGroupEvent::BaseEventTakesPriorityOverBaseEvent(const CEventGroupEvent&)` (0x4AE100): both
-/// base events' types (this one's first); this one in the top set → true; the other in it → false;
-/// else (tail jump) `this->event->TakesPriorityOver(*other.event)`.
-#[hook(addr = 0x4AE100, conv = thiscall, name = "CEventGroupEvent::BaseEventTakesPriorityOverBaseEvent", expect = "53 56 8B F1 8B 4E 10")]
-pub fn event_group_event_base_takes_priority_4ae100(this: GPtr<u8>, other: GPtr<u8>) -> u8 {
-    let mine = is_top_group_event(ev_get_event_type(rd::<GPtr<u8>>(this, 0x10)));
-    let theirs = is_top_group_event(ev_get_event_type(rd::<GPtr<u8>>(other, 0x10)));
-    if mine {
-        return 1;
+#[hook]
+impl EventGroupEvent {
+    /// `CEventGroupEvent::BaseEventTakesPriorityOverBaseEvent(const CEventGroupEvent&)` (0x4AE100): both
+    /// base events' types (this one's first); this one in the top set → true; the other in it → false;
+    /// else (tail jump) `this->event->TakesPriorityOver(*other.event)`.
+    #[hook(addr = 0x4AE100, conv = thiscall, name = "CEventGroupEvent::BaseEventTakesPriorityOverBaseEvent", expect = "53 56 8B F1 8B 4E 10")]
+    pub fn base_event_takes_priority_over_base_event(self, other: GPtr<u8>) -> u8 {
+        let mine = is_top_group_event(ev_get_event_type(self.event().get().ptr()));
+        let theirs = is_top_group_event(ev_get_event_type(rd::<GPtr<u8>>(other, 0x10)));
+        if mine {
+            return 1;
+        }
+        if theirs {
+            return 0;
+        }
+        ev_takes_priority_over(self.event().get().ptr(), rd::<GPtr<u8>>(other, 0x10))
     }
-    if theirs {
-        return 0;
-    }
-    ev_takes_priority_over(rd::<GPtr<u8>>(this, 0x10), rd::<GPtr<u8>>(other, 0x10))
 }
 
 // ---- batch 4 -------------------------------------------------------------------------------------
@@ -757,14 +805,14 @@ pub fn inform_friends_event_queue_add_4ac1e0(ped: GPtr<u8>, ev: GPtr<u8>) -> u8 
     wr::<u32>(e, 0, ped.addr() as u32);
     let f = xi(r).fmul_m(f32::from_bits(0x3800_0000)).to_f32();
     if !ped.is_null() {
-        entity_register_reference_ev(ped, e);
+        entity_register_reference_ev(ped.into(), e);
     }
     wr::<u32>(e, 4, ev.addr() as u32);
     let d = ftol32(x(f).fmul_m(-500.0));
     wr::<u32>(
         e,
         8,
-        g::<u32>(0xB7CB84)
+        TIME_MS.ptr()
             .read()
             .wrapping_sub(d as u32)
             .wrapping_add(0x12C),
@@ -775,9 +823,9 @@ pub fn inform_friends_event_queue_add_4ac1e0(ped: GPtr<u8>, ev: GPtr<u8>) -> u8 
 use sa_world::bindings::entity_register_reference as entity_register_reference_ev;
 
 /// The first of the ped's active tasks of types 0x4B2, 0x4BF, 0x4B3.
-fn find_chat_task(ped: GPtr<u8>) -> GPtr<u8> {
+fn find_chat_task(ped: Ped) -> GPtr<u8> {
     for t in [0x4B2, 0x4BF, 0x4B3] {
-        let intel = rd::<GPtr<u8>>(ped, 0x47C);
+        let intel = ped.intelligence().read();
         let r = GPtr::<u8>::from(TaskManager::from(intel.byte_add(4)).find_active_task_by_type((t as u32) as i32));
         if !r.is_null() {
             return r;
@@ -790,12 +838,19 @@ fn find_chat_task(ped: GPtr<u8>) -> GPtr<u8> {
 
 use crate::bindings::dtor_4b1f00;
 use crate::views::TaskManager;
+use crate::views::{Event, EventBuildingCollision, EventGroupEvent, EventInAir, EventLeanOnVehicle, EventObjectCollision, EventPedCollisionWithPed, EventPedCollisionWithPlayer, EventPlayerCollisionWithPed, EventPotentialWalkIntoFire, EventPotentialWalkIntoPed, EventPotentialWalkIntoVehicle, EventSeenCop};
+use sa_core::view::View;
+use sa_core::timer::TIME_MS;
+use sa_world::views::Ped;
 
-/// `CEventPotentialWalkIntoFire::Destructor` (0x4B1F00, folded: the CEvent part only): `vtbl = 0x85AB38` (CEvent), nothing else.
-#[hook(addr = 0x4B1F00, conv = thiscall, name = "CEventPotentialWalkIntoFire::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
-       route = "L2", hazards = "heap-writes,preserved-regs")]
-pub fn event_base_dtor_4b1f00(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_AB38);
+#[hook]
+impl EventPotentialWalkIntoFire {
+    /// `CEventPotentialWalkIntoFire::Destructor` (0x4B1F00, folded: the CEvent part only): `vtbl = 0x85AB38` (CEvent), nothing else.
+    #[hook(addr = 0x4B1F00, conv = thiscall, name = "CEventPotentialWalkIntoFire::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
+           route = "L2", hazards = "heap-writes,preserved-regs")]
+    pub fn destructor(self) {
+        self.vtable().write(0x85_AB38);
+    }
 }
 
 /// `CEventPotentialWalkIntoFire::~CEventPotentialWalkIntoFire` (0x4B6840, scalar deleting): 0x4B1F00, then the
@@ -807,14 +862,17 @@ pub fn event_potential_walk_into_fire_sdd_4b6840(this: GPtr<u8>, flags: u32) -> 
     sdd_inline(this, flags, dtor_4b1f00)
 }
 
-/// `CEventPlayerCollisionWithPed::~CEventPlayerCollisionWithPed` (0x5FEE80): `vtbl = 0x86C9B0`, then a tail jump
-/// into `CEventPedCollisionWithPed`'s destructor (0x4ACA70).
-#[hook(addr = 0x5FEE80, conv = thiscall, name = "CEventPlayerCollisionWithPed::Destructor",
-       expect = "C7 01 B0 C9 86 00 E9",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_player_collision_with_ped_dtor_5fee80(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_C9B0);
-    dtor_4aca70(this);
+#[hook]
+impl EventPlayerCollisionWithPed {
+    /// `CEventPlayerCollisionWithPed::~CEventPlayerCollisionWithPed` (0x5FEE80): `vtbl = 0x86C9B0`, then a tail jump
+    /// into `CEventPedCollisionWithPed`'s destructor (0x4ACA70).
+    #[hook(addr = 0x5FEE80, conv = thiscall, name = "CEventPlayerCollisionWithPed::Destructor",
+           expect = "C7 01 B0 C9 86 00 E9",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86_C9B0);
+        dtor_4aca70(self.ptr());
+    }
 }
 
 /// The destructor of the event class with vtable 0x86CC78 (0x5FF6A0; FRONTIER-2, reached from the melee fight
@@ -842,11 +900,11 @@ pub fn vt_85b0b0_affects_ped_4aef00(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if ik_is_looking(ik, ped) != 0 && GPtr::<u8>::addr(ik_get_look_at_entity(ik, ped)) as u32 == src.addr() as u32 {
         return 0;
     }
-    let mine = find_chat_task(ped);
+    let mine = find_chat_task(ped.into());
     if mine.is_null() {
         return 1;
     }
-    let theirs = find_chat_task(rd::<GPtr<u8>>(this, 0x14));
+    let theirs = find_chat_task((rd::<GPtr<u8>>(this, 0x14)).into());
     if theirs.is_null() {
         return 1;
     }
@@ -855,18 +913,18 @@ pub fn vt_85b0b0_affects_ped_4aef00(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_EVENT_BASE_DTOR_4B1F00,
+    HOOK_EVENT_POTENTIAL_WALK_INTO_FIRE_DESTRUCTOR,
     HOOK_EVENT_POTENTIAL_WALK_INTO_FIRE_SDD_4B6840,
-    HOOK_EVENT_PLAYER_COLLISION_WITH_PED_DTOR_5FEE80,
+    HOOK_EVENT_PLAYER_COLLISION_WITH_PED_DESTRUCTOR,
     HOOK_EVENT_86CC78_DTOR_5FF6A0,
     HOOK_EVENT_OPERATOR_NEW_4B5620,
     HOOK_EVENT_OPERATOR_DELETE_4B5630,
     HOOK_VT_85AE88_GET_SOURCE_ENTITY_4AE230,
-    HOOK_EVENT_GROUP_EVENT_AFFECTS_PED_GROUP_4AE0E0,
-    HOOK_EVENT_IN_AIR_CLONE_4B76A0,
-    HOOK_EVENT_IS_VALID_4AC020,
-    HOOK_EVENT_BUILDING_COLLISION_TAKES_PRIORITY_OVER_4AD050,
-    HOOK_EVENT_TAKES_PRIORITY_OVER_4ABC30,
+    HOOK_EVENT_GROUP_EVENT_AFFECTS_PED_GROUP,
+    HOOK_EVENT_IN_AIR_CLONE_EVENT,
+    HOOK_EVENT_IS_VALID_OR_ALIVE,
+    HOOK_EVENT_BUILDING_COLLISION_TAKES_PRIORITY_OVER,
+    HOOK_EVENT_TAKES_PRIORITY_OVER,
     HOOK_VT_85B070_AFFECTS_PED_4AEDC0,
     HOOK_VT_85B0F8_AFFECTS_PED_4AF100,
     HOOK_VT_85AE88_AFFECTS_PED_4AE2D0,
@@ -897,22 +955,22 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_VT_86CA38_CLONE_EDITABLE_5FF050,
     HOOK_VT_86CA80_CLONE_EDITABLE_5FF110,
     HOOK_VT_86CAC8_CLONE_EDITABLE_5FF1D0,
-    HOOK_EVENT_SEEN_COP_CLONE_EDITABLE_5FF3C0,
-    HOOK_EVENT_GROUP_EVENT_CLONE_4B6EE0,
-    HOOK_EVENT_POTENTIAL_WALK_INTO_VEHICLE_CLONE_EDITABLE_4B6FB0,
+    HOOK_EVENT_SEEN_COP_CLONE_EDITABLE,
+    HOOK_EVENT_GROUP_EVENT_CLONE_EVENT,
+    HOOK_EVENT_POTENTIAL_WALK_INTO_VEHICLE_CLONE_EDITABLE,
     HOOK_VT_85B070_CLONE_4B7210,
-    HOOK_EVENT_LEAN_ON_VEHICLE_CLONE_65DB70,
-    HOOK_EVENT_POTENTIAL_WALK_INTO_PED_CLONE_EDITABLE_4B7090,
+    HOOK_EVENT_LEAN_ON_VEHICLE_CLONE_EVENT,
+    HOOK_EVENT_POTENTIAL_WALK_INTO_PED_CLONE_EDITABLE,
     HOOK_VT_86C6D0_CLONE_5F6280,
-    HOOK_EVENT_OBJECT_COLLISION_CLONE_4B6CC0,
-    HOOK_EVENT_BUILDING_COLLISION_CLONE_4B6D40,
-    HOOK_EVENT_PED_COLLISION_WITH_PED_CLONE_4B6C40,
-    HOOK_EVENT_PED_COLLISION_WITH_PLAYER_CLONE_5FEDA0,
+    HOOK_EVENT_OBJECT_COLLISION_CLONE_EVENT,
+    HOOK_EVENT_BUILDING_COLLISION_CLONE_EVENT,
+    HOOK_EVENT_PED_COLLISION_WITH_PED_CLONE_EVENT,
+    HOOK_EVENT_PED_COLLISION_WITH_PLAYER_CLONE_EVENT,
     HOOK_EVENT_LEAN_ON_VEHICLE_DTOR_65DC10,
-    HOOK_EVENT_GROUP_EVENT_CTOR_4ADFD0,
+    HOOK_EVENT_GROUP_EVENT_CONSTRUCTOR,
     HOOK_EVENT_GROUP_EVENT_DTOR_4AE070,
     HOOK_EVENT_SOURCE_COMPUTE_EVENT_SOURCE_TYPE_4ABAC0,
-    HOOK_EVENT_GROUP_EVENT_BASE_TAKES_PRIORITY_4AE100,
+    HOOK_EVENT_GROUP_EVENT_BASE_EVENT_TAKES_PRIORITY_OVER_BASE_EVENT,
     HOOK_EVENT_HANDLER_COMPUTE_SEXY_PED_RESPONSE_4B99F0,
     HOOK_INFORM_FRIENDS_EVENT_QUEUE_ADD_4AC1E0,
     HOOK_VT_85B0B0_AFFECTS_PED_4AEF00,

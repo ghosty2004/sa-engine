@@ -87,7 +87,7 @@ fn target_right(r: &mut V3) {
     let mut z_up = V3([0, 0, 0x3F80_0000]);
     let mut tmp = V3([0; 3]);
     if rd::<GPtr<u8>>(t, 0x14).is_null() {
-        allocate_matrix(t);
+        allocate_matrix(t.into());
         simple_transform_update_matrix(t.byte_add(4), rd::<GPtr<u8>>(t, 0x14));
     }
     let fwd = rd::<GPtr<u8>>(t, 0x14).byte_add(0x10);
@@ -363,7 +363,7 @@ const K_0_3: u32 = 0x3E99_999A;
 fn attached_matrix() -> GPtr<u8> {
     let e = g::<GPtr<u8>>(CAMERA_ATTACHED_ENTITY).read();
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     rd::<GPtr<u8>>(e, 0x14)

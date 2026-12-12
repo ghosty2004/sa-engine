@@ -22,6 +22,7 @@ use sa_world::world::mvpb_world::advance_scan_code;
 
 use crate::common::{f32_of, g, model_info, rd, wr, x};
 use crate::mvpd_v1::read_vec;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
 
 const K_REACH: usize = 0x85_8CA0;
 const K_SECTOR_SCALE: usize = 0x85_8B38;
@@ -62,7 +63,7 @@ impl Automobile {
         while !node.is_null() {
             let v = rd::<GPtr<u8>>(node, 0);
             node = rd::<GPtr<u8>>(node, 4);
-            let code = g::<u16>(0xB7_CD78).read();
+            let code = CURRENT_SCAN_CODE.get();
             if v == self.ptr() || rd::<u32>(v, 0x590) != 0 || rd::<u16>(v, 0x22) == 0x1B9 || rd::<u16>(v, 0x2C) == code {
                 continue;
             }

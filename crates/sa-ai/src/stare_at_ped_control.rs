@@ -27,6 +27,7 @@ use crate::bindings::task_new as task_new_c;
 use sa_world::bindings::run_anim_ctor;
 use sa_world::bindings::ik_look_at;
 use crate::views::TaskManager;
+use sa_world::views::Ped;
 
 /// `"gangs"` (0x86F92C)
 const GANGS: usize = 0x86_F92C;
@@ -43,7 +44,7 @@ pub fn stare_at_ped_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_FA2C);
     let t = rd::<GPtr<u8>>(this, 0x10);
     if !t.is_null() {
-        entity_clean_up_old_reference(t, this.byte_add(0x10));
+        entity_clean_up_old_reference(t.into(), this.byte_add(0x10));
     }
     if rd::<u8>(this, 0x25) != 0 {
         anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(GANGS)) as u32);
@@ -66,7 +67,7 @@ pub fn stare_at_ped_dtor(this: GPtr<u8>) {
        expect = "6A FF 64 A1 00 00 00 00",
        route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk",
        note = "rand() at site 0x6607F4")]
-pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let mut done = false;
     if rd::<u8>(this, 0x20) != 0 {
         if rd::<u8>(this, 0x21) != 0 {
@@ -93,8 +94,8 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
     }
     let ik: GPtr<u8> = GPtr::from_addr(IK_MAN);
     let fail = || {
-        if ik_is_looking(ik, ped) != 0 {
-            ik_abort_look_at(ik, ped, 0x1F4);
+        if ik_is_looking(ik, ped.into()) != 0 {
+            ik_abort_look_at(ik, ped.into(), 0x1F4);
         }
         GPtr::NULL
     };
@@ -102,14 +103,14 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
     if target.is_null() || done {
         return fail();
     }
-    gang_do_abuse_speech(ped, target);
-    let look = |t: GPtr<u8>| ik_look_at(ik, GPtr::from_addr(0x86_FA58), ped, t, 0x98_967F, 5, GPtr::NULL, 1, f32::from_bits(0x3E19_999A), 0x1F4, 3, 0);
+    gang_do_abuse_speech(ped.into(), target);
+    let look = |t: GPtr<u8>| ik_look_at(ik, GPtr::from_addr(0x86_FA58), ped.into(), t, 0x98_967F, 5, GPtr::NULL, 1, f32::from_bits(0x3E19_999A), 0x1F4, 3, 0);
     if rd::<u8>(this, 0x24) == 0 {
         look(rd::<GPtr<u8>>(this, 0x10));
         wr::<u8>(this, 0x24, 1);
     } else {
         let t = rd::<GPtr<u8>>(this, 0x10);
-        if ik_get_look_at_entity(ik, ped) != t {
+        if ik_get_look_at_entity(ik, ped.into()) != t {
             look(t);
         }
     }
@@ -132,7 +133,7 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
     if X87::from_f64_exact(vector_magnitude_sqr(dp.cast::<u8>()).to_f64()).fcom(x(64.0)).test_parity(0x41) {
         return fail();
     }
-    let tasks = rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
+    let tasks = ped.intelligence().read().byte_add(4);
     if TaskManager::from(tasks).get_task_secondary(4).is_none() {
         let r = general_random_int_in_range(0, 0x64);
         if !xi(r).fcom(x(50.0)).test_parity(0x44) {
@@ -144,7 +145,7 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
                 let a = ftol32(xi(r2).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(8.0));
                 run_anim_ctor(t, 0x34, (a + 0x117) as u32, 4.0, 0)
             };
-            TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
+            TaskManager::from(ped.intelligence().read().byte_add(4)).set_task_secondary(t.into(), 4);
         }
     }
     rd::<GPtr<u8>>(this, 8)

@@ -45,6 +45,8 @@ fn ped(this: GPtr<u8>) -> GPtr<u8> {
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use crate::views::EventHandler;
+use sa_core::view::View;
 
 fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     let t = task_new(size);
@@ -55,24 +57,26 @@ fn set(this: GPtr<u8>, t: GPtr<u8>) {
     wr::<GPtr<u8>>(this, 0x24, t);
 }
 
-/// The sequence's first task: `rand() & 0x3FF` (call site `ret_site`) above 0x200 → face the dragger
-/// (`CTaskSimpleAchieveHeading(LimitRadianAngle(GetRadianAngleBetweenPoints(dragger, ped)), <defaults>)`, the
-/// dragger NOT NULL-checked as the original) and shake a fist; else `CTaskSimplePause(GetRandomNumberInRange(500,
-/// 1500))` (drawn after the allocation).
-fn react(this: GPtr<u8>, seq: GPtr<u8>, dragger: GPtr<u8>, ret_site: u32) {
-    if at_site(ret_site, rand) & 0x3FF > 0x200 {
-        let pp = pos_ptr(ped(this));
-        let dp = pos_ptr(dragger);
-        let a = f32_of(X87::from_f64_exact(general_get_radian_angle_between_points(
-            f32::from_bits(rd::<u32>(dp, 0)), f32::from_bits(rd::<u32>(dp, 4)), f32::from_bits(rd::<u32>(pp, 0)), f32::from_bits(rd::<u32>(pp, 4)),
-        ).to_f64()));
-        let heading = f32_of(X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(a.to_bits()))));
-        let t = new_task(0x18, |t| achieve_heading_ctor(t, f32::from_bits(heading.to_bits()), gu(HEADING_A), gu(HEADING_B)));
-        sequence_add_task(seq, t);
-        sequence_add_task(seq, new_task(0x10, shake_fist_ctor));
-    } else {
-        let t = new_task(0x18, |t| pause_ctor(t, general_random_int_in_range(500, 1500) as u32));
-        sequence_add_task(seq, t);
+impl EventHandler {
+    /// The sequence's first task: `rand() & 0x3FF` (call site `ret_site`) above 0x200 → face the dragger
+    /// (`CTaskSimpleAchieveHeading(LimitRadianAngle(GetRadianAngleBetweenPoints(dragger, ped)), <defaults>)`, the
+    /// dragger NOT NULL-checked as the original) and shake a fist; else `CTaskSimplePause(GetRandomNumberInRange(500,
+    /// 1500))` (drawn after the allocation).
+    fn react(self, seq: GPtr<u8>, dragger: GPtr<u8>, ret_site: u32) {
+        if at_site(ret_site, rand) & 0x3FF > 0x200 {
+            let pp = pos_ptr(ped(self.ptr()));
+            let dp = pos_ptr(dragger);
+            let a = f32_of(X87::from_f64_exact(general_get_radian_angle_between_points(
+                f32::from_bits(rd::<u32>(dp, 0)), f32::from_bits(rd::<u32>(dp, 4)), f32::from_bits(rd::<u32>(pp, 0)), f32::from_bits(rd::<u32>(pp, 4)),
+            ).to_f64()));
+            let heading = f32_of(X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(a.to_bits()))));
+            let t = new_task(0x18, |t| achieve_heading_ctor(t, f32::from_bits(heading.to_bits()), gu(HEADING_A), gu(HEADING_B)));
+            sequence_add_task(seq, t);
+            sequence_add_task(seq, new_task(0x10, shake_fist_ctor));
+        } else {
+            let t = new_task(0x18, |t| pause_ctor(t, general_random_int_in_range(500, 1500) as u32));
+            sequence_add_task(seq, t);
+        }
     }
 }
 
@@ -145,7 +149,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
         0x2BE => {
             let seq = new_task(0x40, sequence_ctor);
             set(this, seq);
-            react(this, seq, dragger, 0x4BCDBE);
+            EventHandler::from(this).react(seq, dragger, 0x4BCDBE);
             say(this);
             if own {
                 sequence_add_task(seq, new_task(0x20, |t| steal_car_ctor(t, veh)));
@@ -164,7 +168,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
             if dragger.is_null() {
                 let seq = new_task(0x40, sequence_ctor);
                 set(this, seq);
-                react(this, seq, dragger, 0x4BD487);
+                EventHandler::from(this).react(seq, dragger, 0x4BD487);
                 if own {
                     sequence_add_task(seq, new_task(0x20, |t| steal_car_ctor(t, veh)));
                 } else {
@@ -175,7 +179,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
             } else {
                 let seq = new_task(0x40, sequence_ctor);
                 set(this, seq);
-                react(this, seq, dragger, 0x4BD269);
+                EventHandler::from(this).react(seq, dragger, 0x4BD269);
                 sequence_add_task(seq, new_task(0x38, |t| kill_ped_on_foot_ctor(t, dragger, -1, 0, 0, 0, 1)));
                 say(this);
                 if own {

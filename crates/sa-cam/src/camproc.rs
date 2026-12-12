@@ -736,7 +736,7 @@ impl Cam {
         if self.cam_target_entity().get().is_null() {
             let t = g::<GPtr<u8>>(CAMERA_TARGET).read();
             slot.cast::<GPtr<u8>>().write(t);
-            register_reference(t, slot);
+            register_reference(t.into(), slot);
         }
         if CROSSHAIR_FLAG.get() == 1 {
             let p = find_player_ped(-1);
@@ -1175,12 +1175,12 @@ pub fn idle_cam_set_target(this: IdleCam, e: GPtr<u8>) {
     }
     if !e.is_null() {
         if !old.is_null() {
-            clean_up_old_reference(old.ptr(), this.ptr().cast::<u8>());
+            clean_up_old_reference(old.ptr().into(), this.ptr().cast::<u8>());
         }
         this.target().set(e.into());
-        register_reference(e, this.ptr());
+        register_reference(e.into(), this.ptr());
     } else if !old.is_null() {
-        clean_up_old_reference(old.ptr(), this.ptr().cast::<u8>());
+        clean_up_old_reference(old.ptr().into(), this.ptr().cast::<u8>());
         this.target().write(None);
     }
     this.time_slerp_started().write(now);

@@ -221,7 +221,7 @@ pub fn process_commands_1100_to_1199(s: Scr, command: u32) -> i8 {
             let x = deg2rad(sp(1));
             set_orientation(obj, x, y, z);
             update_rw_matrix(obj);
-            update_rw_frame(obj);
+            update_rw_frame(obj.into());
             world_add(obj);
         }
         // 0470 GET_CURRENT_CHAR_WEAPON (0x48AACF): no null check. P0 = `m_aWeapons[(int8)

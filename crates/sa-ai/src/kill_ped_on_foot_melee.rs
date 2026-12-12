@@ -22,40 +22,45 @@ use sa_world::bindings::turn_to_face_entity_ctor;
 use sa_world::bindings::pause_ctor;
 use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::stand_still_ctor;
+use crate::views::TaskSimpleFightingControl;
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_core::rdata;
 orig! {
     /// `CTaskComplexKillPedOnFootMelee::CreateSubTask(eTaskType, CPed*)` (0x626AC0)
-    fn create_sub_task(t: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x626AC0 => kill_ped_on_foot_melee_create_sub_task;
+    fn create_sub_task(t: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> = thiscall 0x626AC0 => kill_ped_on_foot_melee_create_sub_task;
     /// `CTaskComplexKillPedOnFootMelee::CalculateSearchPositionAndRanges(CPed*)` (0x621100)
-    fn calculate_search_position_and_ranges(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x621100 => unported;
+    fn calculate_search_position_and_ranges(t: GPtr<u8>, ped: Ped) = thiscall 0x621100 => unported;
     /// `CTaskComplex::CreateFirstSubTask(CPed*)` (vtable slot 0x24)
-    fn task_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
-    /// `CTaskSimpleFightingControl::CTaskSimpleFightingControl(CEntity*, float angle, float range)` (0x61DC10)
-    fn fighting_control_ctor(t: GPtr<u8>, target: GPtr<u8>, angle: u32, range: u32) -> GPtr<u8> = thiscall 0x61DC10 => fighting_control_ctor_61dc10;
+    fn task_create_first_sub_task(t: GPtr<u8>, ped: Ped) -> GPtr<u8> = thiscall vslot 0x24 => unported;
 }
 
-/// `CTaskSimpleFightingControl::CTaskSimpleFightingControl(CEntity* target, float angle, float range)` (0x61DC10,
-/// `ret 0xC`; entry `push -1; jmp 0x406842`, a protection fragment that only pushes the SEH handler): `CTaskSimple`
-/// base, vtable 0x86D700, +8 = 0 (byte), +0xA = 0 (word), the target at +0xC (its reference registered when
-/// non-null), angle +0x10, range +0x14, +0x1C = +0x20 = 0, +0x18 = 1.0.
-#[hook(addr = 0x61DC10, conv = thiscall, name = "CTaskSimpleFightingControl::Constructor",
-       expect = "6A FF E9 2B 8C DE FF",
-       route = "L2", hazards = "heap-writes",
-       note = "the SEH frame (protection fragment 0x406842) is not reproduced")]
-pub fn fighting_control_ctor_61dc10(this: GPtr<u8>, target: GPtr<u8>, angle: u32, range: u32) -> GPtr<u8> {
-    task_simple_ctor(this);
-    wr::<u32>(this, 0, 0x86_D700);
-    wr::<u8>(this, 8, 0);
-    wr::<u16>(this, 0xA, 0);
-    wr::<GPtr<u8>>(this, 0xC, target);
-    if !target.is_null() {
-        entity_register_reference(target, this.byte_add(0xC));
+#[hook]
+impl TaskSimpleFightingControl {
+    /// `CTaskSimpleFightingControl::CTaskSimpleFightingControl(CEntity* target, float angle, float range)` (0x61DC10,
+    /// `ret 0xC`; entry `push -1; jmp 0x406842`, a protection fragment that only pushes the SEH handler): `CTaskSimple`
+    /// base, vtable 0x86D700, +8 = 0 (byte), +0xA = 0 (word), the target at +0xC (its reference registered when
+    /// non-null), angle +0x10, range +0x14, +0x1C = +0x20 = 0, +0x18 = 1.0.
+    #[hook(addr = 0x61DC10, conv = thiscall, name = "CTaskSimpleFightingControl::Constructor",
+           expect = "6A FF E9 2B 8C DE FF",
+           route = "L2", hazards = "heap-writes",
+           note = "the SEH frame (protection fragment 0x406842) is not reproduced")]
+    pub fn constructor(self, target: GPtr<u8>, angle: u32, range: u32) -> GPtr<u8> {
+        task_simple_ctor(self.into());
+        self.vtable().write(0x86_D700);
+        self.bool().write_raw(0);
+        self.uint16().write(0);
+        self.target().write(target.into());
+        if !target.is_null() {
+            entity_register_reference(target.into(), self.ptr().byte_add(0xC));
+        }
+        self.angle_rad().write(f32::from_bits(angle));
+        self.max_attack_range().write(f32::from_bits(range));
+        self.next_attack_time().write(0);
+        self.some_time().write(0);
+        self.unk3().write(f32::from_bits(0x3F80_0000));
+        self.into()
     }
-    wr::<u32>(this, 0x10, angle);
-    wr::<u32>(this, 0x14, range);
-    wr::<u32>(this, 0x1C, 0);
-    wr::<u32>(this, 0x20, 0);
-    wr::<u32>(this, 0x18, 0x3F80_0000);
-    this
 }
 
 /// `CTaskComplexKillPedOnFootMelee::CreateSubTask(eTaskType, CPed*)` (0x626AC0, thiscall, `ret 8`):
@@ -73,7 +78,7 @@ pub fn fighting_control_ctor_61dc10(this: GPtr<u8>, target: GPtr<u8>, angle: u32
        expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes",
        note = "the stack CTaskSimpleStandStill is zero-initialised before its constructor; the SEH frame is not reproduced")]
-pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
     let target = || rd::<GPtr<u8>>(this, 0xC);
     match ty {
         0xF4 => {
@@ -101,7 +106,7 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr
             let mut st = [0u32; 8];
             let sp: GPtr<u8> = GPtr::from_raw(st.as_mut_ptr()).cast();
             stand_still_ctor(sp, 0, 0, 0, 8.0);
-            stand_still_process_ped(sp, ped);
+            stand_still_process_ped(sp, ped.into());
             stand_still_dtor(sp);
             if rd::<i32>(this, 0x34) == -1 {
                 wr::<u32>(this, 0x34, g::<u32>(0xB7_CB84).read());
@@ -134,7 +139,7 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr
             if t.is_null() {
                 t
             } else {
-                fighting_control_ctor(t, target(), rd::<u32>(this, 0x24), rd::<u32>(this, 0x20))
+                TaskSimpleFightingControl::from(t).constructor(target(), rd::<u32>(this, 0x24), rd::<u32>(this, 0x20))
             }
         }
         0x516 => {
@@ -147,12 +152,12 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr
 
 /// `|search position - ped|²` after `CalculateSearchPositionAndRanges(ped)`, compared with `range²` (`fcompp`):
 /// the x87 status of `range² vs distance²`.
-fn range_vs_distance(this: GPtr<u8>, ped: GPtr<u8>, range_off: isize) -> sa_math::x87::Cmp {
+fn range_vs_distance(this: GPtr<u8>, ped: Ped, range_off: isize) -> sa_math::x87::Cmp {
     calculate_search_position_and_ranges(this, ped);
     let r = rd::<f32>(this, range_off);
     let mut d = [0u32; 3];
     let dp: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
-    let out = vector_sub(dp, this.byte_add(0x10), entity_pos(ped));
+    let out = vector_sub(dp, this.byte_add(0x10), entity_pos(ped.into()));
     let sq = vector_magnitude_sqr_x(out);
     x(r).fmul_m(r).fcom(sq)
 }
@@ -169,19 +174,19 @@ fn range_vs_distance(this: GPtr<u8>, ped: GPtr<u8>, range_off: isize) -> sa_math
        expect = "83 EC 18 53 56 57",
        route = "L2", hazards = "heap-writes",
        note = "the range is stored into the ped argument slot by the original")]
-pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
-    ped_say(ped, 0x59, 0, 1.0, 0, 0, 0);
+    ped_say(ped.into(), 0x59, 0, 1.0, 0, 0, 0);
     if rd::<u8>(this, 0x31) != 0 {
         return task_create_first_sub_task(this, ped);
     }
     let target = rd::<GPtr<u8>>(this, 0xC);
-    if target.is_null() || !x(rd::<f32>(target, 0x540)).fcom(x(g::<f32>(0x85_8B50).read())).test_parity(0x41) {
+    if target.is_null() || !x(rd::<f32>(target, 0x540)).fcom(x(rdata::ZERO.get())).test_parity(0x41) {
         return GPtr::NULL;
     }
     let in_water = || rd::<u32>(rd::<GPtr<u8>>(this, 0xC), 0x40) & 0x100 != 0;
     let abort_and = |ty: u32| {
-        if task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, GPtr::NULL) != 0 {
+        if task_make_abortable(rd::<GPtr<u8>>(this, 8), ped.into(), 1, GPtr::NULL) != 0 {
             create_sub_task(this, ty, ped)
         } else {
             sub
@@ -212,7 +217,7 @@ pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
             if range_vs_distance(this, ped, 0x20).test_parity(0x05) {
                 return sub;
             }
-            abort_and(if rd::<u32>(ped, 0x46C) & 0x20_0000 != 0 { 0xCA } else { 0x38B })
+            abort_and(if ped.ped_flags().read().bits() & 0x20_0000 != 0 { 0xCA } else { 0x38B })
         }
         _ => sub,
     }
@@ -228,11 +233,11 @@ pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
        expect = "83 EC 0C 56 8B F1",
        route = "L2", hazards = "heap-writes",
        note = "the arrive range is stored into the ped argument slot by the original (pause case)")]
-pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if rd::<GPtr<u8>>(this, 0xC).is_null() {
         return GPtr::NULL;
     }
-    let stay = || rd::<u32>(ped, 0x46C) & 0x20_0000 != 0;
+    let stay = || ped.ped_flags().read().bits() & 0x20_0000 != 0;
     match task_get_type(rd::<GPtr<u8>>(this, 8)) {
         0x38B => create_sub_task(this, 0x3FB, ped),
         0xCB | 0xF4 => {
@@ -261,7 +266,7 @@ pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>
                 return create_sub_task(this, 0xCA, ped);
             }
             calculate_search_position_and_ranges(this, ped);
-            let p = entity_pos(ped);
+            let p = entity_pos(ped.into());
             let dx = x(rd::<f32>(this, 0x10)).fsub_m(rd::<f32>(p, 0));
             let dy = x(rd::<f32>(this, 0x14)).fsub_m(rd::<f32>(p, 4));
             let dz = x(rd::<f32>(this, 0x18)).fsub_m(rd::<f32>(p, 8));
@@ -279,7 +284,7 @@ pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>
 
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_FIGHTING_CONTROL_CTOR_61DC10,
+    HOOK_TASK_SIMPLE_FIGHTING_CONTROL_CONSTRUCTOR,
     HOOK_KILL_PED_ON_FOOT_MELEE_CREATE_SUB_TASK,
     HOOK_KILL_PED_ON_FOOT_MELEE_CONTROL_SUB_TASK,
     HOOK_KILL_PED_ON_FOOT_MELEE_CREATE_NEXT_SUB_TASK,

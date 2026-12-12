@@ -35,6 +35,8 @@ orig! {
 }
 
 use sa_core::field::ptr_of as pa;
+use crate::views::PedAttractorManager;
+use sa_core::view::View;
 
 fn count4(a: GPtr<u8>, first: isize) -> i32 {
     let f = rd::<u32>(a, first);
@@ -139,29 +141,32 @@ pub fn broadcast_arrival_t(_this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: GPt
     0
 }
 
-/// `CPedAttractorManager::BroadcastArrival(CPed*, CPedAttractor*)` (0x5EFE20, thiscall, `ret 8`): AL = 0 for a null
-/// attractor, a ped not registered with an effect (`IsPedRegisteredWithEffect`) or a type above 9; else the template
-/// on the type's vector (type 1 at +0, type 0 at +0x10, type k at +0x10 * k).
-#[hook(addr = 0x5EFE20, conv = thiscall, name = "CPedAttractorManager::BroadcastArrival-",
-       expect = "56 57 8B 7C 24 10 85 FF", route = "L2", hazards = "ax-al-return",
-       recs = "grove-walk")]
-pub fn manager_broadcast_arrival(this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>) -> u8 {
-    if a.is_null() {
-        return 0;
+#[hook]
+impl PedAttractorManager {
+    /// `CPedAttractorManager::BroadcastArrival(CPed*, CPedAttractor*)` (0x5EFE20, thiscall, `ret 8`): AL = 0 for a null
+    /// attractor, a ped not registered with an effect (`IsPedRegisteredWithEffect`) or a type above 9; else the template
+    /// on the type's vector (type 1 at +0, type 0 at +0x10, type k at +0x10 * k).
+    #[hook(addr = 0x5EFE20, conv = thiscall, name = "CPedAttractorManager::BroadcastArrival-",
+           expect = "56 57 8B 7C 24 10 85 FF", route = "L2", hazards = "ax-al-return",
+           recs = "grove-walk")]
+    pub fn manager_broadcast_arrival(self, ped: GPtr<u8>, a: GPtr<u8>) -> u8 {
+        if a.is_null() {
+            return 0;
+        }
+        if is_ped_registered_with_effect(self.ptr(), ped) == 0 {
+            return 0;
+        }
+        let t = attractor_get_type(a);
+        if t > 9 {
+            return 0;
+        }
+        let arr = match t {
+            0 => self.at_ms().ptr(),
+            1 => self.ptr(),
+            _ => self.ptr().byte_add(0x10 * t as isize),
+        };
+        broadcast_arrival_t_o(self.ptr(), ped, a, arr)
     }
-    if is_ped_registered_with_effect(this, ped) == 0 {
-        return 0;
-    }
-    let t = attractor_get_type(a);
-    if t > 9 {
-        return 0;
-    }
-    let arr = match t {
-        0 => this.byte_add(0x10),
-        1 => this,
-        _ => this.byte_add(0x10 * t as isize),
-    };
-    broadcast_arrival_t_o(this, ped, a, arr)
 }
 
 /// Every `#[hook]` of this module.
@@ -169,5 +174,5 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_GET_QUEUE_SLOT,
     HOOK_BROADCAST_ARRIVAL,
     HOOK_BROADCAST_ARRIVAL_T,
-    HOOK_MANAGER_BROADCAST_ARRIVAL,
+    HOOK_PED_ATTRACTOR_MANAGER_MANAGER_BROADCAST_ARRIVAL,
 ];

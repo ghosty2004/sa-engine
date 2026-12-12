@@ -33,6 +33,10 @@ use crate::bindings::ped_do_we_have_weapon_available;
 use crate::bindings::fpr_get_last_waypoint;
 use sa_world::bindings::can_ped_open_locks as vehicle_can_ped_open_locks;
 use crate::views::TaskManager;
+use crate::views::{TaskComplexArrestPed, TaskComplexGoToPointAndStandStillTimed, TaskSimpleArrestPed};
+use sa_core::view::View;
+use sa_world::views::Ped;
+use crate::views::{TaskAllocatorKillThreatsBasicRandomGroup, TaskComplexFollowPointRoute};
 orig! {
     /// virtual `CTask::CreateFirstSubTask(CPed*)` of a complex task (vtable +0x24)
     fn v_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -89,138 +93,143 @@ fn arrest_destroy_car(ped: GPtr<u8>) -> i32 {
     0x3EB
 }
 
-/// `CTaskComplexArrestPed::ControlSubTask(CPed*)` (0x68D350, `ret 4`). Without a suspect (+0x10) or with its health
-/// at most 0: finish (0x516). With the first-sub-task flag (+0xC): when the sub task (+8) aborts, the task's own
-/// `CreateFirstSubTask`. A suspect being arrested (+0x474 bit 0x40) is sought (0x38B) unless the sub task already
-/// arrests (0x44C) or seeks it. By the sub task: the open driver door (0x2D2) / passenger door (0x2D8) waits for a
-/// leaving suspect, kills one out of its car, and switches to the other door when only that one has room (the
-/// passenger door destroys the car when neither has); drag out / destroy car (0x2BF / 0x3EB) kill a suspect out of
-/// its car; kill on foot (0x3E8) arrests a falling suspect within 2 m height and 3 m (down time 100000), seeks a
-/// farther one, and follows a suspect into a boat / plane / heli (destroy car), or into a car when the ped is not the
-/// closest cop with a gun (destroy car), or another car than +0x20 that it is not leaving (drag out of a bike / quad,
-/// destroy an upside-down car or one on its side, else open the driver door). Then, for a player suspect, `Say(0xC7)`
-/// with one cop in pursuit (`FindPlayerWanted` +0x18; called again otherwise), and the new sub task when one was
-/// chosen and the current one aborts (`CreateSubTask` 0x68CF80).
-#[hook(addr = 0x68D350, conv = thiscall, name = "CTaskComplexArrestPed::ControlSubTask", expect = "83 EC 2C 55 8B 6C 24 34",
-       route = "L2", hazards = "heap-writes", recs = "police-gang")]
-pub fn arrest_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let suspect = rd::<GPtr<u8>>(this, 0x10);
-    let sub = rd::<GPtr<u8>>(this, 8);
-    let mut new_type = TASK_NONE;
-    let mut result = sub;
-    if suspect.is_null() || !x(rd::<f32>(suspect, 0x540)).fcom(x(0.0)).test_parity(0x41) {
-        new_type = 0x516;
-    } else if rd::<u8>(this, 0xC) != 0 {
-        if task_make_abortable(sub, ped, 1, GPtr::NULL) != 0 {
-            result = v_create_first_sub_task(this, ped);
-        }
-    } else {
-        new_type = arrest_choose(this, ped, suspect, sub);
-    }
-    let suspect = rd::<GPtr<u8>>(this, 0x10);
-    if !suspect.is_null() && ped_is_player(suspect) != 0 {
-        if rd::<u8>(find_player_wanted(-1), 0x18) == 1 {
-            ped_say(ped, 0xC7, 0, 1.0, 0, 0, 0);
+#[hook]
+impl TaskComplexArrestPed {
+    /// `CTaskComplexArrestPed::ControlSubTask(CPed*)` (0x68D350, `ret 4`). Without a suspect (+0x10) or with its health
+    /// at most 0: finish (0x516). With the first-sub-task flag (+0xC): when the sub task (+8) aborts, the task's own
+    /// `CreateFirstSubTask`. A suspect being arrested (+0x474 bit 0x40) is sought (0x38B) unless the sub task already
+    /// arrests (0x44C) or seeks it. By the sub task: the open driver door (0x2D2) / passenger door (0x2D8) waits for a
+    /// leaving suspect, kills one out of its car, and switches to the other door when only that one has room (the
+    /// passenger door destroys the car when neither has); drag out / destroy car (0x2BF / 0x3EB) kill a suspect out of
+    /// its car; kill on foot (0x3E8) arrests a falling suspect within 2 m height and 3 m (down time 100000), seeks a
+    /// farther one, and follows a suspect into a boat / plane / heli (destroy car), or into a car when the ped is not the
+    /// closest cop with a gun (destroy car), or another car than +0x20 that it is not leaving (drag out of a bike / quad,
+    /// destroy an upside-down car or one on its side, else open the driver door). Then, for a player suspect, `Say(0xC7)`
+    /// with one cop in pursuit (`FindPlayerWanted` +0x18; called again otherwise), and the new sub task when one was
+    /// chosen and the current one aborts (`CreateSubTask` 0x68CF80).
+    #[hook(addr = 0x68D350, conv = thiscall, name = "CTaskComplexArrestPed::ControlSubTask", expect = "83 EC 2C 55 8B 6C 24 34",
+           route = "L2", hazards = "heap-writes", recs = "police-gang")]
+    pub fn control_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
+        let suspect = self.ped_to_arrest().get().ptr();
+        let sub = self.sub_task().get().ptr();
+        let mut new_type = TASK_NONE;
+        let mut result = sub;
+        if suspect.is_null() || !x(rd::<f32>(suspect, 0x540)).fcom(x(0.0)).test_parity(0x41) {
+            new_type = 0x516;
+        } else if self.sub_task_needs_to_be_created().read() {
+            if task_make_abortable(sub, ped, 1, GPtr::NULL) != 0 {
+                result = v_create_first_sub_task(self.ptr(), ped);
+            }
         } else {
-            find_player_wanted(-1);
+            new_type = self.choose(ped, suspect, sub);
         }
+        let suspect = self.ped_to_arrest().get().ptr();
+        if !suspect.is_null() && ped_is_player(suspect) != 0 {
+            if rd::<u8>(find_player_wanted(-1), 0x18) == 1 {
+                ped_say(ped, 0xC7, 0, 1.0, 0, 0, 0);
+            } else {
+                find_player_wanted(-1);
+            }
+        }
+        if new_type != TASK_NONE && task_make_abortable(self.sub_task().get().ptr(), ped, 1, GPtr::NULL) != 0 {
+            return arrest_create_sub_task(self.ptr(), new_type, ped);
+        }
+        result
     }
-    if new_type != TASK_NONE && task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, GPtr::NULL) != 0 {
-        return arrest_create_sub_task(this, new_type, ped);
-    }
-    result
 }
 
-/// The sub task switch of [`arrest_ped_control_sub_task`] (between its `push ebx` / `pop ebx`).
-fn arrest_choose(this: GPtr<u8>, ped: GPtr<u8>, suspect: GPtr<u8>, sub: GPtr<u8>) -> i32 {
-    if rd::<u8>(suspect, 0x474) & 0x40 != 0 {
-        let t = task_get_type(sub);
-        if t != 0x44C && task_get_type(rd::<GPtr<u8>>(this, 8)) != 0x38B {
-            return 0x38B;
-        }
-    }
-    let in_car = |p: GPtr<u8>| rd::<u32>(p, 0x46C) & 0x100 != 0;
-    match task_get_type(rd::<GPtr<u8>>(this, 8)) {
-        0x2D2 => {
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            if let Some(t) = arrest_door_wait(s, ped) {
-                return t;
-            }
-            if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(s, 0x58C), 0xA, GPtr::NULL) != 0 {
-                return TASK_NONE;
-            }
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(s, 0x58C), 8, GPtr::NULL) != 0 {
-                return 0x2D8;
-            }
-            TASK_NONE
-        }
-        0x2D8 => {
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            if let Some(t) = arrest_door_wait(s, ped) {
-                return t;
-            }
-            if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(s, 0x58C), 8, GPtr::NULL) != 0 {
-                return TASK_NONE;
-            }
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(s, 0x58C), 0xA, GPtr::NULL) != 0 {
-                return 0x2D2;
-            }
-            arrest_destroy_car(ped)
-        }
-        0x2BF | 0x3EB => {
-            if in_car(rd::<GPtr<u8>>(this, 0x10)) {
-                TASK_NONE
-            } else {
-                0x3E8
+impl TaskComplexArrestPed {
+    /// The sub task switch of [`arrest_ped_control_sub_task`] (between its `push ebx` / `pop ebx`).
+    fn choose(self, ped: GPtr<u8>, suspect: GPtr<u8>, sub: GPtr<u8>) -> i32 {
+        if rd::<u8>(suspect, 0x474) & 0x40 != 0 {
+            let t = task_get_type(sub);
+            if t != 0x44C && task_get_type(self.sub_task().get().ptr()) != 0x38B {
+                return 0x38B;
             }
         }
-        0x3E8 => {
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            let fall = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0xD0));
-            if !fall.is_null() && fall_and_get_up_is_falling(fall) != 0 {
-                let s = rd::<GPtr<u8>>(this, 0x10);
-                if !suspect_within_reach(entity_pos(ped), entity_pos(s)) {
-                    return 0x38B;
+        let in_car = |p: GPtr<u8>| rd::<u32>(p, 0x46C) & 0x100 != 0;
+        match task_get_type(self.sub_task().get().ptr()) {
+            0x2D2 => {
+                let s = self.ped_to_arrest().get().ptr();
+                if let Some(t) = arrest_door_wait(s, ped) {
+                    return t;
                 }
-                fall_and_get_up_set_down_time(fall, 100000);
-                return 0x44C;
+                if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(s, 0x58C), 0xA, GPtr::NULL) != 0 {
+                    return TASK_NONE;
+                }
+                let s = self.ped_to_arrest().get().ptr();
+                if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(s, 0x58C), 8, GPtr::NULL) != 0 {
+                    return 0x2D8;
+                }
+                TASK_NONE
             }
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            if !in_car(s) {
-                return TASK_NONE;
+            0x2D8 => {
+                let s = self.ped_to_arrest().get().ptr();
+                if let Some(t) = arrest_door_wait(s, ped) {
+                    return t;
+                }
+                if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(s, 0x58C), 8, GPtr::NULL) != 0 {
+                    return TASK_NONE;
+                }
+                let s = self.ped_to_arrest().get().ptr();
+                if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(s, 0x58C), 0xA, GPtr::NULL) != 0 {
+                    return 0x2D2;
+                }
+                arrest_destroy_car(ped)
             }
-            let v = rd::<GPtr<u8>>(s, 0x58C);
-            if v.is_null() {
-                return TASK_NONE;
+            0x2BF | 0x3EB => {
+                if in_car(self.ped_to_arrest().get().ptr()) {
+                    TASK_NONE
+                } else {
+                    0x3E8
+                }
             }
-            if rd::<u32>(v, 0x590) == 5 || matches!(rd::<u32>(v, 0x594), 3 | 4) {
-                return arrest_destroy_car(ped);
+            0x3E8 => {
+                let s = self.ped_to_arrest().get().ptr();
+                let fall = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0xD0));
+                if !fall.is_null() && fall_and_get_up_is_falling(fall) != 0 {
+                    let s = self.ped_to_arrest().get().ptr();
+                    if !suspect_within_reach(entity_pos(ped), entity_pos(s)) {
+                        return 0x38B;
+                    }
+                    fall_and_get_up_set_down_time(fall, 100000);
+                    return 0x44C;
+                }
+                let s = self.ped_to_arrest().get().ptr();
+                if !in_car(s) {
+                    return TASK_NONE;
+                }
+                let v = rd::<GPtr<u8>>(s, 0x58C);
+                if v.is_null() {
+                    return TASK_NONE;
+                }
+                if rd::<u32>(v, 0x590) == 5 || matches!(rd::<u32>(v, 0x594), 3 | 4) {
+                    return arrest_destroy_car(ped);
+                }
+                if weapon_is_type_melee(ped_active_weapon(ped)) == 0
+                    && wanted_is_closest_cop(find_player_wanted(-1), ped, 2) == 0
+                {
+                    return 0x3EB;
+                }
+                let s = self.ped_to_arrest().get().ptr();
+                if self.vehicle().get().ptr() == rd::<GPtr<u8>>(s, 0x58C)
+                    || TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0).is_some()
+                {
+                    return TASK_NONE;
+                }
+                let v = rd::<GPtr<u8>>(self.ped_to_arrest().get().ptr(), 0x58C);
+                if rd::<u32>(v, 0x590) == 9 || rd::<u32>(v, 0x594) == 2 {
+                    return 0x2BF;
+                }
+                if vehicle_is_upside_down(v) != 0
+                    || vehicle_is_on_its_side(rd::<GPtr<u8>>(self.ped_to_arrest().get().ptr(), 0x58C)) != 0
+                {
+                    return 0x3EB;
+                }
+                0x2D2
             }
-            if weapon_is_type_melee(ped_active_weapon(ped)) == 0
-                && wanted_is_closest_cop(find_player_wanted(-1), ped, 2) == 0
-            {
-                return 0x3EB;
-            }
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            if rd::<GPtr<u8>>(this, 0x20) == rd::<GPtr<u8>>(s, 0x58C)
-                || TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0).is_some()
-            {
-                return TASK_NONE;
-            }
-            let v = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x10), 0x58C);
-            if rd::<u32>(v, 0x590) == 9 || rd::<u32>(v, 0x594) == 2 {
-                return 0x2BF;
-            }
-            if vehicle_is_upside_down(v) != 0
-                || vehicle_is_on_its_side(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x10), 0x58C)) != 0
-            {
-                return 0x3EB;
-            }
-            0x2D2
+            _ => TASK_NONE,
         }
-        _ => TASK_NONE,
     }
 }
 
@@ -286,113 +295,119 @@ fn seeks_cover(m: GPtr<u8>, threat: GPtr<u8>) -> bool {
     weapon_is_type_melee(ped_active_weapon(m)) != 0 && weapon_is_type_melee(ped_active_weapon(threat)) == 0
 }
 
-/// `CTaskAllocatorKillThreatsBasicRandomGroup::AllocateTasks(CPedGroupIntelligence*)` (0x69D460, `ret 4`): as
-/// `CTaskAllocatorKillThreatsBasic::AllocateTasks` (0x69D170: the task pairs flushed; the threat's group the same as
-/// ours prints 0x870F00; else every non-player member against its closest threat, interesting event 0x18; a lone
-/// threat: the kill-on-foot / look-about sequence, event 0x17), except that a member with a melee weapon against a
-/// threat without one gets `CTaskComplexSeekCoverUntilTargetDead` (the threat group's id, or the lone threat).
-#[hook(addr = 0x69D460, conv = thiscall, name = "CTaskAllocatorKillThreatsBasicRandomGroup::AllocateTasks",
-       expect = "55 8B EC 83 E4 F8 6A FF", route = "L2", hazards = "heap-writes,stack-residue",
-       recs = "police-gang", note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
-pub fn kill_threats_random_group_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
-    group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
-    group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
-    let ours = rd::<GPtr<u8>>(intel, 0);
-    let members = ours.byte_add(8);
-    let threat = rd::<u32>(this, 4);
-    if threat == 0 {
-        return;
-    }
-    let tg = ped_groups_get_peds_group(threat);
-    if tg != 0 {
-        let gid = get_group_id(GPtr::from_addr(tg as usize));
-        let theirs = GPtr::<u8>::from_addr((0xC0_9920 + gid.wrapping_mul(0x2D4)) as u32 as usize);
-        if theirs == ours {
-            crt_printf(0x87_0F00);
+#[hook]
+impl TaskAllocatorKillThreatsBasicRandomGroup {
+    /// `CTaskAllocatorKillThreatsBasicRandomGroup::AllocateTasks(CPedGroupIntelligence*)` (0x69D460, `ret 4`): as
+    /// `CTaskAllocatorKillThreatsBasic::AllocateTasks` (0x69D170: the task pairs flushed; the threat's group the same as
+    /// ours prints 0x870F00; else every non-player member against its closest threat, interesting event 0x18; a lone
+    /// threat: the kill-on-foot / look-about sequence, event 0x17), except that a member with a melee weapon against a
+    /// threat without one gets `CTaskComplexSeekCoverUntilTargetDead` (the threat group's id, or the lone threat).
+    #[hook(addr = 0x69D460, conv = thiscall, name = "CTaskAllocatorKillThreatsBasicRandomGroup::AllocateTasks",
+           expect = "55 8B EC 83 E4 F8 6A FF", route = "L2", hazards = "heap-writes,stack-residue",
+           recs = "police-gang", note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
+    pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
+        group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
+        let ours = rd::<GPtr<u8>>(intel, 0);
+        let members = ours.byte_add(8);
+        let threat = rd::<u32>(self.ptr(), 4);
+        if threat == 0 {
             return;
         }
-        let mut closest = [0u32; 8];
-        compute_closest_peds_o(ours, theirs, GPtr::from_raw(closest.as_mut_ptr()).cast());
-        for i in 0..8 {
-            let m = membership_get_member(members, i);
-            if m.is_null() || ped_is_player(m) != 0 {
-                continue;
+        let tg = ped_groups_get_peds_group(threat);
+        if tg != 0 {
+            let gid = get_group_id(GPtr::from_addr(tg as usize));
+            let theirs = GPtr::<u8>::from_addr((0xC0_9920 + gid.wrapping_mul(0x2D4)) as u32 as usize);
+            if theirs == ours {
+                crt_printf(0x87_0F00);
+                return;
             }
-            let mut task = [0u32; 8];
-            let tp: GPtr<u8> = GPtr::from_raw(task.as_mut_ptr()).cast();
-            if seeks_cover(m, rd::<GPtr<u8>>(this, 4)) {
-                seek_cover_ctor_group(tp, gid);
-                set_response(intel, m, tp);
-                seek_cover_dtor(tp);
-            } else {
-                kill_ped_group_on_foot_ctor(tp, gid, GPtr::from_addr(closest[i as usize] as usize));
-                set_response(intel, m, tp);
-                kill_ped_group_on_foot_dtor(tp);
-            }
-        }
-        interesting_events_add(g(0xC0_B058), 0x18, membership_get_leader(members));
-    } else {
-        for i in 0..8 {
-            let m = membership_get_member(members, i);
-            if m.is_null() || ped_is_player(m) != 0 {
-                continue;
-            }
-            if seeks_cover(m, rd::<GPtr<u8>>(this, 4)) {
+            let mut closest = [0u32; 8];
+            compute_closest_peds_o(ours, theirs, GPtr::from_raw(closest.as_mut_ptr()).cast());
+            for i in 0..8 {
+                let m = membership_get_member(members, i);
+                if m.is_null() || ped_is_player(m) != 0 {
+                    continue;
+                }
                 let mut task = [0u32; 8];
                 let tp: GPtr<u8> = GPtr::from_raw(task.as_mut_ptr()).cast();
-                seek_cover_ctor_ped(tp, rd::<GPtr<u8>>(this, 4));
-                set_response(intel, m, tp);
-                seek_cover_dtor(tp);
-                continue;
+                if seeks_cover(m, rd::<GPtr<u8>>(self.ptr(), 4)) {
+                    seek_cover_ctor_group(tp, gid);
+                    set_response(intel, m, tp);
+                    seek_cover_dtor(tp);
+                } else {
+                    kill_ped_group_on_foot_ctor(tp, gid, GPtr::from_addr(closest[i as usize] as usize));
+                    set_response(intel, m, tp);
+                    kill_ped_group_on_foot_dtor(tp);
+                }
             }
-            kill_then_look_about(intel, m, this);
+            interesting_events_add(g(0xC0_B058), 0x18, membership_get_leader(members));
+        } else {
+            for i in 0..8 {
+                let m = membership_get_member(members, i);
+                if m.is_null() || ped_is_player(m) != 0 {
+                    continue;
+                }
+                if seeks_cover(m, rd::<GPtr<u8>>(self.ptr(), 4)) {
+                    let mut task = [0u32; 8];
+                    let tp: GPtr<u8> = GPtr::from_raw(task.as_mut_ptr()).cast();
+                    seek_cover_ctor_ped(tp, rd::<GPtr<u8>>(self.ptr(), 4));
+                    set_response(intel, m, tp);
+                    seek_cover_dtor(tp);
+                    continue;
+                }
+                kill_then_look_about(intel, m, self.ptr());
+            }
+            interesting_events_add(g(0xC0_B058), 0x17, membership_get_leader(members));
         }
-        interesting_events_add(g(0xC0_B058), 0x17, membership_get_leader(members));
     }
 }
 
-/// `CTaskComplexFollowPointRoute::CalcBlendRatio(CPed*, bool slowing)` (0x66E710, `ret 8`, ST0). The squared distance
-/// from the ped to the current point (+0x20 route, +0x24 index; slowing) or the last waypoint, against the slow-down
-/// (+0x2C) / speed-up (+0x30) distance squared: -1 at or beyond it, else `t` = their ratio clamped to [0, 1] and
-/// `m = f32((cos(t * pi) * 0.5 + 0.5) * (+0x34 slowing / +0x38))` (stored over the ped argument); the result is
-/// `BaseRatio(4)` when it exceeds `v = f32(BaseRatio(move state +0x14) - m)` (stored over `slowing`), else `v`.
-#[hook(addr = 0x66E710, conv = thiscall, name = "CTaskComplexFollowPointRoute::CalcBlendRatio", expect = "83 EC 0C 53 8A 5C 24 18",
-       route = "L2", hazards = "x87-transcendental",
-       note = "FCOS; writes both argument slots")]
-pub fn follow_point_route_calc_blend_ratio(this: GPtr<u8>, ped: GPtr<u8>, slowing: u8) -> X87 {
-    let sqd = |a: GPtr<u8>, b: GPtr<u8>| {
-        let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(b, 0));
-        let dy = x(rd::<f32>(a, 4)).fsub_m(rd::<f32>(b, 4));
-        let dz = x(rd::<f32>(a, 8)).fsub_m(rd::<f32>(b, 8));
-        dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx))
-    };
-    let (sq, r) = if slowing != 0 {
-        let pt = rd::<GPtr<u8>>(this, 0x20).byte_add(4 + rd::<i32>(this, 0x24) as isize * 12);
-        (sqd(pt, entity_pos(ped)), x(rd::<f32>(this, 0x2C)))
-    } else {
-        let pp = entity_pos(ped);
-        let mut wp = [0f32; 3];
-        let w = fpr_get_last_waypoint(this, vec3f_ptr(&mut wp), ped);
-        (sqd(pp, w), x(rd::<f32>(this, 0x30)))
-    };
-    let r2 = r.fmul(r);
-    if sq.fcom(r2).test_parity(5) {
-        return x(-1.0);
+#[hook]
+impl TaskComplexFollowPointRoute {
+    /// `CTaskComplexFollowPointRoute::CalcBlendRatio(CPed*, bool slowing)` (0x66E710, `ret 8`, ST0). The squared distance
+    /// from the ped to the current point (+0x20 route, +0x24 index; slowing) or the last waypoint, against the slow-down
+    /// (+0x2C) / speed-up (+0x30) distance squared: -1 at or beyond it, else `t` = their ratio clamped to [0, 1] and
+    /// `m = f32((cos(t * pi) * 0.5 + 0.5) * (+0x34 slowing / +0x38))` (stored over the ped argument); the result is
+    /// `BaseRatio(4)` when it exceeds `v = f32(BaseRatio(move state +0x14) - m)` (stored over `slowing`), else `v`.
+    #[hook(addr = 0x66E710, conv = thiscall, name = "CTaskComplexFollowPointRoute::CalcBlendRatio", expect = "83 EC 0C 53 8A 5C 24 18",
+           route = "L2", hazards = "x87-transcendental",
+           note = "FCOS; writes both argument slots")]
+    pub fn calc_blend_ratio(self, ped: GPtr<u8>, slowing: u8) -> X87 {
+        let sqd = |a: GPtr<u8>, b: GPtr<u8>| {
+            let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(b, 0));
+            let dy = x(rd::<f32>(a, 4)).fsub_m(rd::<f32>(b, 4));
+            let dz = x(rd::<f32>(a, 8)).fsub_m(rd::<f32>(b, 8));
+            dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx))
+        };
+        let (sq, r) = if slowing != 0 {
+            let pt = self.route().read().byte_add(4 + (self.curr_point_idx().read() as i32) as isize * 12);
+            (sqd(pt, entity_pos(ped)), x(self.speed_decrease_dist().read()))
+        } else {
+            let pp = entity_pos(ped);
+            let mut wp = [0f32; 3];
+            let w = fpr_get_last_waypoint(self.ptr(), vec3f_ptr(&mut wp), ped);
+            (sqd(pp, w), x(self.speed_increase_dist().read()))
+        };
+        let r2 = r.fmul(r);
+        if sq.fcom(r2).test_parity(5) {
+            return x(-1.0);
+        }
+        let mut t = sq.fdiv(r2);
+        if lt(t, X87::zero()) {
+            t = X87::zero();
+        } else if !t.fcom(X87::one()).test_any(0x41) {
+            t = X87::one();
+        }
+        let k = t.fmul_m(fbits(0x40490FDB)).fcos().fmul_m(0.5).fadd_m(0.5);
+        let m = k.fmul_m(rd::<f32>(self.ptr(), if slowing != 0 { 0x34 } else { 0x38 })).to_f32();
+        let v = st0(go_to_point_fine_base_ratio(self.move_state().read() as u32)).fsub_m(m).to_f32();
+        let b4 = st0(go_to_point_fine_base_ratio(4));
+        if !b4.fcom(x(v)).test_any(0x41) {
+            return b4;
+        }
+        x(v)
     }
-    let mut t = sq.fdiv(r2);
-    if lt(t, X87::zero()) {
-        t = X87::zero();
-    } else if !t.fcom(X87::one()).test_any(0x41) {
-        t = X87::one();
-    }
-    let k = t.fmul_m(fbits(0x40490FDB)).fcos().fmul_m(0.5).fadd_m(0.5);
-    let m = k.fmul_m(rd::<f32>(this, if slowing != 0 { 0x34 } else { 0x38 })).to_f32();
-    let v = st0(go_to_point_fine_base_ratio(rd::<u32>(this, 0x14))).fsub_m(m).to_f32();
-    let b4 = st0(go_to_point_fine_base_ratio(4));
-    if !b4.fcom(x(v)).test_any(0x41) {
-        return b4;
-    }
-    x(v)
 }
 
 /// The arrest tasks' "falling suspect close enough" test (ControlSubTask with `ped - suspect`, CreateNextSubTask): `d = a - b` (`CVector::Difference`),
@@ -416,37 +431,37 @@ fn suspect_within_reach(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 /// Finished (0x516) and other types: null.
 #[hook(addr = 0x62DF20, conv = thiscall, name = "CTaskComplexDestroyCarArmed::CreateNextSubTask", expect = "83 EC 0C 57 8B F9 8B 47",
        route = "L2", hazards = "heap-writes", recs = "police-gang")]
-pub fn destroy_car_armed_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn destroy_car_armed_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if rd::<u32>(this, 0x10) == 0 {
         return GPtr::NULL;
     }
     let t = task_get_type(rd::<GPtr<u8>>(this, 8));
-    let in_car = rd::<u32>(ped, 0x46C) & 0x200000 != 0;
+    let in_car = ped.ped_flags().read().bits() & 0x200000 != 0;
     let search = |this: GPtr<u8>| {
-        destroy_car_armed_calc_search(this, ped);
-        destroy_car_armed_create_sub_task(this, 0x38B, ped)
+        destroy_car_armed_calc_search(this, ped.ptr());
+        destroy_car_armed_create_sub_task(this, 0x38B, ped.ptr())
     };
     match t {
-        0x38B | 0x387 => destroy_car_armed_create_sub_task(this, 0x3FC, ped),
+        0x38B | 0x387 => destroy_car_armed_create_sub_task(this, 0x3FC, ped.ptr()),
         0xCA => {
             if !in_car {
                 return search(this);
             }
-            let wt = rd::<i32>(ped_active_weapon(ped), 0);
-            let wi = get_weapon_info(wt, ped_get_weapon_skill(ped));
+            let wt = rd::<i32>(ped_active_weapon(ped.ptr()), 0);
+            let wi = get_weapon_info(wt, ped_get_weapon_skill(ped.ptr()));
             let mut d = [0f32; 3];
-            vector_sub(vec3f_ptr(&mut d), entity_pos(rd::<GPtr<u8>>(this, 0x10)), entity_pos(ped));
+            vector_sub(vec3f_ptr(&mut d), entity_pos(rd::<GPtr<u8>>(this, 0x10)), entity_pos(ped.ptr()));
             let range = x(rd::<f32>(wi, 4)).to_f32();
             let sq = vector_magnitude_sqr(vec3f_ptr(&mut d));
             if !x(range).fmul_m(range).fcom(sq).test_any(0x41) {
-                destroy_car_armed_create_sub_task(this, 0x3FC, ped)
+                destroy_car_armed_create_sub_task(this, 0x3FC, ped.ptr())
             } else {
-                destroy_car_armed_create_sub_task(this, 0xCA, ped)
+                destroy_car_armed_create_sub_task(this, 0xCA, ped.ptr())
             }
         }
         0x3FC | 0x3FD => {
             if in_car {
-                destroy_car_armed_create_sub_task(this, 0xCA, ped)
+                destroy_car_armed_create_sub_task(this, 0xCA, ped.ptr())
             } else {
                 search(this)
             }
@@ -455,171 +470,182 @@ pub fn destroy_car_armed_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> 
     }
 }
 
-/// `CTaskComplexArrestPed::CreateNextSubTask(CPed*)` (0x690220, `ret 4`). Finished (0x516) without a suspect (+0x10).
-/// A suspect being arrested (+0x474 bit 0x40) whose arrest (0x44C) is not the sub task: after a seek (0x38B) the
-/// arrest when the seek flagged arrival (+0x48 bit 2), else a seek. By the sub task: the door tasks (0x2D2 / 0x2D8;
-/// with flag +0x10 bit 1 and the suspect's car locked to the ped, the car is remembered in +0x20) arrest a dead
-/// suspect, kill one out of its car, whose door task flagged or who is leaving (0x2C0) on foot (0x3E8), else arrest;
-/// drag out (0x2BF, +0x10 bit 2 clear) / seek (0x38B, +0x48 bit 2 set) arrest a falling suspect within reach (down
-/// time 100000), else kill on foot; wait (0x33D): kill on foot; kill on foot (0x3E8) arrests a dead suspect or a
-/// falling one within reach, seeks a falling one out of reach, else kills on foot unless the ped is no cop (+0x598
-/// != 6), the suspect is a player and its wanted (player data +0x480 -> +0 -> +0x18) is set (finished); destroy car
-/// (0x3EB) and arrest (0x44C): finished; others: null.
-#[hook(addr = 0x690220, conv = thiscall, name = "CTaskComplexArrestPed::CreateNextSubTask", expect = "83 EC 0C 56 8B F1 8B 46",
-       route = "L2", hazards = "heap-writes", recs = "police-gang",
-       note = "a player suspect without player data reads address 0x18, as the original")]
-pub fn arrest_ped_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let suspect = rd::<GPtr<u8>>(this, 0x10);
-    if suspect.is_null() {
-        return arrest_create_sub_task(this, 0x516, ped);
-    }
-    let sub = || rd::<GPtr<u8>>(this, 8);
-    if rd::<u8>(suspect, 0x474) & 0x40 != 0 && task_get_type(sub()) != 0x44C {
-        if task_get_type(sub()) == 0x38B {
-            let ty = if rd::<u8>(sub(), 0x48) & 4 != 0 { 0x44C } else { 0x38B };
-            return arrest_create_sub_task(this, ty, ped);
+#[hook]
+impl TaskComplexArrestPed {
+    /// `CTaskComplexArrestPed::CreateNextSubTask(CPed*)` (0x690220, `ret 4`). Finished (0x516) without a suspect (+0x10).
+    /// A suspect being arrested (+0x474 bit 0x40) whose arrest (0x44C) is not the sub task: after a seek (0x38B) the
+    /// arrest when the seek flagged arrival (+0x48 bit 2), else a seek. By the sub task: the door tasks (0x2D2 / 0x2D8;
+    /// with flag +0x10 bit 1 and the suspect's car locked to the ped, the car is remembered in +0x20) arrest a dead
+    /// suspect, kill one out of its car, whose door task flagged or who is leaving (0x2C0) on foot (0x3E8), else arrest;
+    /// drag out (0x2BF, +0x10 bit 2 clear) / seek (0x38B, +0x48 bit 2 set) arrest a falling suspect within reach (down
+    /// time 100000), else kill on foot; wait (0x33D): kill on foot; kill on foot (0x3E8) arrests a dead suspect or a
+    /// falling one within reach, seeks a falling one out of reach, else kills on foot unless the ped is no cop (+0x598
+    /// != 6), the suspect is a player and its wanted (player data +0x480 -> +0 -> +0x18) is set (finished); destroy car
+    /// (0x3EB) and arrest (0x44C): finished; others: null.
+    #[hook(addr = 0x690220, conv = thiscall, name = "CTaskComplexArrestPed::CreateNextSubTask", expect = "83 EC 0C 56 8B F1 8B 46",
+           route = "L2", hazards = "heap-writes", recs = "police-gang",
+           note = "a player suspect without player data reads address 0x18, as the original")]
+    pub fn create_next_sub_task(self, ped: Ped) -> GPtr<u8> {
+        let suspect = self.ped_to_arrest().get().ptr();
+        if suspect.is_null() {
+            return arrest_create_sub_task(self.ptr(), 0x516, ped.ptr());
         }
-        return arrest_create_sub_task(this, 0x38B, ped);
-    }
-    let fall_task = || {
-        let s = rd::<GPtr<u8>>(this, 0x10);
-        let f = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0xD0));
-        if !f.is_null() && fall_and_get_up_is_falling(f) != 0 { f } else { GPtr::NULL }
-    };
-    let ty = match task_get_type(sub()) {
-        0x2D2 | 0x2D8 => {
-            if rd::<u8>(sub(), 0x10) & 2 != 0 {
-                let v = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x10), 0x58C);
-                if !v.is_null() && vehicle_can_ped_open_locks(v, ped) == 0 {
-                    wr::<GPtr<u8>>(this, 0x20, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x10), 0x58C));
+        let sub = || self.sub_task().get().ptr();
+        if rd::<u8>(suspect, 0x474) & 0x40 != 0 && task_get_type(sub()) != 0x44C {
+            if task_get_type(sub()) == 0x38B {
+                let ty = if rd::<u8>(sub(), 0x48) & 4 != 0 { 0x44C } else { 0x38B };
+                return arrest_create_sub_task(self.ptr(), ty, ped.ptr());
+            }
+            return arrest_create_sub_task(self.ptr(), 0x38B, ped.ptr());
+        }
+        let fall_task = || {
+            let s = self.ped_to_arrest().get().ptr();
+            let f = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0xD0));
+            if !f.is_null() && fall_and_get_up_is_falling(f) != 0 { f } else { GPtr::NULL }
+        };
+        let ty = match task_get_type(sub()) {
+            0x2D2 | 0x2D8 => {
+                if rd::<u8>(sub(), 0x10) & 2 != 0 {
+                    let v = rd::<GPtr<u8>>(self.ped_to_arrest().get().ptr(), 0x58C);
+                    if !v.is_null() && vehicle_can_ped_open_locks(v, ped.ptr()) == 0 {
+                        self.vehicle().write((rd::<GPtr<u8>>(self.ped_to_arrest().get().ptr(), 0x58C)).into());
+                    }
                 }
-            }
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            if ped_is_alive(s) as u8 == 0 {
-                0x44C
-            } else if rd::<u32>(s, 0x46C) & 0x100 == 0
-                || rd::<u8>(sub(), 0x10) & 2 != 0
-                || TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0).is_some()
-            {
-                0x3E8
-            } else {
-                0x44C
-            }
-        }
-        0x2BF => {
-            let f = fall_task();
-            if !f.is_null() && rd::<u8>(sub(), 0x10) & 4 == 0 { arrest_reach(this, ped, f, 0x3E8) } else { 0x3E8 }
-        }
-        0x38B => {
-            let f = fall_task();
-            if !f.is_null() && rd::<u8>(sub(), 0x48) & 4 != 0 { arrest_reach(this, ped, f, 0x3E8) } else { 0x3E8 }
-        }
-        0x33D => 0x3E8,
-        0x3E8 => {
-            let s = rd::<GPtr<u8>>(this, 0x10);
-            if !x(rd::<f32>(s, 0x540)).fcom(x(0.0)).test_parity(0x41) {
-                0x44C
-            } else {
-                let f = fall_task();
-                if !f.is_null() {
-                    arrest_reach(this, ped, f, 0x38B)
-                } else if rd::<u32>(ped, 0x598) == 6 || ped_is_player(rd::<GPtr<u8>>(this, 0x10)) == 0 {
+                let s = self.ped_to_arrest().get().ptr();
+                if ped_is_alive(s) as u8 == 0 {
+                    0x44C
+                } else if rd::<u32>(s, 0x46C) & 0x100 == 0
+                    || rd::<u8>(sub(), 0x10) & 2 != 0
+                    || TaskManager::from(rd::<GPtr<u8>>(s, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0).is_some()
+                {
                     0x3E8
                 } else {
-                    let pd = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x10), 0x480);
-                    let w = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
-                    if rd::<u8>(w, 0x18) == 0 { 0x3E8 } else { 0x516 }
+                    0x44C
                 }
             }
+            0x2BF => {
+                let f = fall_task();
+                if !f.is_null() && rd::<u8>(sub(), 0x10) & 4 == 0 { self.reach(ped.ptr(), f, 0x3E8) } else { 0x3E8 }
+            }
+            0x38B => {
+                let f = fall_task();
+                if !f.is_null() && rd::<u8>(sub(), 0x48) & 4 != 0 { self.reach(ped.ptr(), f, 0x3E8) } else { 0x3E8 }
+            }
+            0x33D => 0x3E8,
+            0x3E8 => {
+                let s = self.ped_to_arrest().get().ptr();
+                if !x(rd::<f32>(s, 0x540)).fcom(x(0.0)).test_parity(0x41) {
+                    0x44C
+                } else {
+                    let f = fall_task();
+                    if !f.is_null() {
+                        self.reach(ped.ptr(), f, 0x38B)
+                    } else if ped.ped_type().read() as u32 == 6 || ped_is_player(self.ped_to_arrest().get().ptr()) == 0 {
+                        0x3E8
+                    } else {
+                        let pd = rd::<GPtr<u8>>(self.ped_to_arrest().get().ptr(), 0x480);
+                        let w = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
+                        if rd::<u8>(w, 0x18) == 0 { 0x3E8 } else { 0x516 }
+                    }
+                }
+            }
+            0x3EB | 0x44C => 0x516,
+            _ => return GPtr::NULL,
+        };
+        arrest_create_sub_task(self.ptr(), ty, ped.ptr())
+    }
+}
+
+impl TaskComplexArrestPed {
+    /// A falling suspect within reach of the ped (`suspect - ped`, [`suspect_within_reach`]) gets the down time 100000 and
+    /// is arrested (0x44C); else `far`.
+    fn reach(self, ped: GPtr<u8>, fall: GPtr<u8>, far: i32) -> i32 {
+        if !suspect_within_reach(entity_pos(self.ped_to_arrest().get().ptr()), entity_pos(ped)) {
+            return far;
         }
-        0x3EB | 0x44C => 0x516,
-        _ => return GPtr::NULL,
-    };
-    arrest_create_sub_task(this, ty, ped)
-}
-
-/// A falling suspect within reach of the ped (`suspect - ped`, [`suspect_within_reach`]) gets the down time 100000 and
-/// is arrested (0x44C); else `far`.
-fn arrest_reach(this: GPtr<u8>, ped: GPtr<u8>, fall: GPtr<u8>, far: i32) -> i32 {
-    if !suspect_within_reach(entity_pos(rd::<GPtr<u8>>(this, 0x10)), entity_pos(ped)) {
-        return far;
+        fall_and_get_up_set_down_time(fall, 100000);
+        0x44C
     }
-    fall_and_get_up_set_down_time(fall, 100000);
-    0x44C
 }
 
-/// `CTaskComplexGoToPointAndStandStillTimed::Clone()` (0x66CF30): a 0x38-byte task from the pool, built by
-/// `CTaskComplexGoToPointAndStandStill`'s constructor (move state +0xC, target +0x10, radius +0x1C and move-state radius
-/// +0x20 through the x87, false, false), then the time +0x28 copied, vtable 0x86FDD4 and the timer +0x2C..+0x35
-/// cleared; null when the pool is full.
-#[hook(addr = 0x66CF30, conv = thiscall, name = "CTaskComplexGoToPointAndStandStillTimed::Clone", expect = "6A FF 68 CB 53 84 00 64",
-       route = "L2", hazards = "heap-writes")]
-pub fn go_to_point_and_stand_still_timed_clone(this: GPtr<u8>) -> GPtr<u8> {
-    new_task(0x38, |t| {
-        let time = rd::<u32>(this, 0x28);
-        go_to_point_and_stand_still_ctor(
-            t,
-            rd::<u32>(this, 0xC),
-            this.byte_add(0x10).cast(),
-            x(rd::<f32>(this, 0x1C)).to_f32(),
-            x(rd::<f32>(this, 0x20)).to_f32(),
-            0,
-            0,
-        );
-        wr::<u32>(t, 0x28, time);
-        wr::<u32>(t, 0, 0x86FDD4);
-        wr::<u32>(t, 0x2C, 0);
-        wr::<u32>(t, 0x30, 0);
-        wr::<u8>(t, 0x34, 0);
-        wr::<u8>(t, 0x35, 0);
-        t
-    })
-}
-
-/// `CTaskSimpleArrestPed::ProcessPed(CPed*)` (0x68B8A0, `ret 4`, AL = false always). Finished (+0xC): nothing. Without
-/// the anim (+0x10): a ped with a melee weapon gets a pistol (0x16, 10 rounds) as its current weapon, then the anim
-/// starts (0x68B7E0). With it: the suspect's (+8) bone 3 (an uninitialised local without a suspect), the angle from it
-/// to the ped (`GetRadianAngleBetweenPoints`) as the ped's current / aimed rotation (+0x55C / +0x558) and its
-/// orientation (0, 0, angle), and the gun pointed at the bone with the anim's blend amount.
-#[hook(addr = 0x68B8A0, conv = thiscall, name = "CTaskSimpleArrestPed::ProcessPed", expect = "83 EC 0C 57 8B F9 8A 47",
-       route = "L2", hazards = "heap-writes,uninit-locals,ax-al-return", recs = "police-gang",
-       note = "the bone position is an uninitialised local when the suspect is null (zero here)")]
-pub fn arrest_ped_simple_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    if rd::<u8>(this, 0xC) != 0 {
-        return 0;
+#[hook]
+impl TaskComplexGoToPointAndStandStillTimed {
+    /// `CTaskComplexGoToPointAndStandStillTimed::Clone()` (0x66CF30): a 0x38-byte task from the pool, built by
+    /// `CTaskComplexGoToPointAndStandStill`'s constructor (move state +0xC, target +0x10, radius +0x1C and move-state radius
+    /// +0x20 through the x87, false, false), then the time +0x28 copied, vtable 0x86FDD4 and the timer +0x2C..+0x35
+    /// cleared; null when the pool is full.
+    #[hook(addr = 0x66CF30, conv = thiscall, name = "CTaskComplexGoToPointAndStandStillTimed::Clone", expect = "6A FF 68 CB 53 84 00 64",
+           route = "L2", hazards = "heap-writes")]
+    pub fn clone_task(self) -> GPtr<u8> {
+        new_task(0x38, |t| {
+            let time = self.time().read() as u32;
+            go_to_point_and_stand_still_ctor(
+                t,
+                self.move_state().read() as u32,
+                self.target_point().ptr().cast(),
+                x(self.radius().read()).to_f32(),
+                x(self.move_state_radius().read()).to_f32(),
+                0,
+                0,
+            );
+            wr::<u32>(t, 0x28, time);
+            wr::<u32>(t, 0, 0x86FDD4);
+            wr::<u32>(t, 0x2C, 0);
+            wr::<u32>(t, 0x30, 0);
+            wr::<u8>(t, 0x34, 0);
+            wr::<u8>(t, 0x35, 0);
+            t
+        })
     }
-    let anim = rd::<GPtr<u8>>(this, 0x10);
-    if anim.is_null() {
-        if weapon_is_type_melee(ped_active_weapon(ped)) != 0 {
-            ped_give_weapon(ped, 0x16, 10, 0);
-            ped_set_current_weapon(ped, 0x16);
+}
+
+#[hook]
+impl TaskSimpleArrestPed {
+    /// `CTaskSimpleArrestPed::ProcessPed(CPed*)` (0x68B8A0, `ret 4`, AL = false always). Finished (+0xC): nothing. Without
+    /// the anim (+0x10): a ped with a melee weapon gets a pistol (0x16, 10 rounds) as its current weapon, then the anim
+    /// starts (0x68B7E0). With it: the suspect's (+8) bone 3 (an uninitialised local without a suspect), the angle from it
+    /// to the ped (`GetRadianAngleBetweenPoints`) as the ped's current / aimed rotation (+0x55C / +0x558) and its
+    /// orientation (0, 0, angle), and the gun pointed at the bone with the anim's blend amount.
+    #[hook(addr = 0x68B8A0, conv = thiscall, name = "CTaskSimpleArrestPed::ProcessPed", expect = "83 EC 0C 57 8B F9 8A 47",
+           route = "L2", hazards = "heap-writes,uninit-locals,ax-al-return", recs = "police-gang",
+           note = "the bone position is an uninitialised local when the suspect is null (zero here)")]
+    pub fn process_ped(self, ped: Ped) -> u8 {
+        if self.finished().read() {
+            return 0;
         }
-        arrest_simple_start_anim(this, ped);
-        return 0;
+        let anim = self.assoc().get().ptr();
+        if anim.is_null() {
+            if weapon_is_type_melee(ped_active_weapon(ped.ptr())) != 0 {
+                ped_give_weapon(ped.ptr(), 0x16, 10, 0);
+                ped_set_current_weapon(ped.ptr(), 0x16);
+            }
+            arrest_simple_start_anim(self.ptr(), ped.ptr());
+            return 0;
+        }
+        let mut bone = [0f32; 3];
+        let suspect = self.ped().get().ptr();
+        if !suspect.is_null() {
+            ped_get_bone_position(suspect, vec3f_ptr(&mut bone), 3, 0);
+        }
+        let pp = entity_pos(ped.ptr());
+        let a = general_get_radian_angle_between_points(bone[0], bone[1], rd::<f32>(pp, 0), rd::<f32>(pp, 4)).to_f32();
+        ped.aiming_rotation().write(a);
+        ped.current_rotation().write(a);
+        set_orientation(ped.ptr(), 0.0, 0.0, a);
+        let blend = x(rd::<f32>(self.assoc().get().ptr(), 0x18)).to_f32();
+        pedik_point_gun_at_position(ped.ped_ik().ptr(), vec3f_ptr(&mut bone), blend.to_bits());
+        0
     }
-    let mut bone = [0f32; 3];
-    let suspect = rd::<GPtr<u8>>(this, 8);
-    if !suspect.is_null() {
-        ped_get_bone_position(suspect, vec3f_ptr(&mut bone), 3, 0);
-    }
-    let pp = entity_pos(ped);
-    let a = general_get_radian_angle_between_points(bone[0], bone[1], rd::<f32>(pp, 0), rd::<f32>(pp, 4)).to_f32();
-    wr::<f32>(ped, 0x55C, a);
-    wr::<f32>(ped, 0x558, a);
-    set_orientation(ped, 0.0, 0.0, a);
-    let blend = x(rd::<f32>(rd::<GPtr<u8>>(this, 0x10), 0x18)).to_f32();
-    pedik_point_gun_at_position(ped.byte_add(0x50C), vec3f_ptr(&mut bone), blend.to_bits());
-    0
 }
 
 /// Registrations of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_ARREST_PED_CONTROL_SUB_TASK,
+    HOOK_TASK_COMPLEX_ARREST_PED_CONTROL_SUB_TASK,
     HOOK_CALC_SOUND_LEVEL_INCREMENT,
-    HOOK_KILL_THREATS_RANDOM_GROUP_ALLOCATE_TASKS,
-    HOOK_FOLLOW_POINT_ROUTE_CALC_BLEND_RATIO,
+    HOOK_TASK_ALLOCATOR_KILL_THREATS_BASIC_RANDOM_GROUP_ALLOCATE_TASKS,
+    HOOK_TASK_COMPLEX_FOLLOW_POINT_ROUTE_CALC_BLEND_RATIO,
     HOOK_DESTROY_CAR_ARMED_CREATE_NEXT_SUB_TASK,
-    HOOK_ARREST_PED_CREATE_NEXT_SUB_TASK,
-    HOOK_GO_TO_POINT_AND_STAND_STILL_TIMED_CLONE,
-    HOOK_ARREST_PED_SIMPLE_PROCESS_PED,
+    HOOK_TASK_COMPLEX_ARREST_PED_CREATE_NEXT_SUB_TASK,
+    HOOK_TASK_COMPLEX_GO_TO_POINT_AND_STAND_STILL_TIMED_CLONE_TASK,
+    HOOK_TASK_SIMPLE_ARREST_PED_PROCESS_PED,
 ];

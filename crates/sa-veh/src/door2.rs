@@ -25,6 +25,9 @@ pub use sa_world::bindings::physical_get_speed;
 
 use sa_pop::carctrl3::time_step;
 use sa_core::field::gf as k;
+use sa_core::view::View;
+use sa_world::views::Vehicle;
+use sa_world::world::common::CAMERA_WIDE_SCREEN_ON;
 
 /// Clears the sign bit (of a NaN too).
 fn fabs(v: X87) -> X87 {
@@ -46,14 +49,12 @@ fn vec_ptr(v: &mut [f32; 3]) -> GPtr<u8> {
 /// uninitialised (stack garbage); this uses (0, 0, 0).
 #[hook(addr = 0x6F4540, conv = thiscall, name = "CDoor::ProcessImpact", expect = "6A FF 68 48 8A 84 00", this = "CDoor")]
 pub fn process_impact(
-    door: Door,
-    veh: GPtr<u8>,
+    door: Door, veh: Vehicle,
     old_move: GPtr<u8>,
     old_turn: GPtr<u8>,
-    offset: GPtr<u8>,
-) -> u8 {
+    offset: GPtr<u8>) -> u8 {
     let mut vel = [0f32; 3];
-    physical_get_speed(veh, GPtr::<u8>::cast::<sa_math::vector::CVector>(vec_ptr(&mut vel)), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(offset, 0)), f32::from_bits(rd::<u32>(offset, 4)), f32::from_bits(rd::<u32>(offset, 8))));
+    physical_get_speed(veh.into(), GPtr::<u8>::cast::<sa_math::vector::CVector>(vec_ptr(&mut vel)), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(offset, 0)), f32::from_bits(rd::<u32>(offset, 4)), f32::from_bits(rd::<u32>(offset, 8))));
     let mut c = [0f32; 3];
     let cp = cross_product(vec_ptr(&mut c), old_turn, offset);
     let oz = x(rd::<f32>(cp, 8)).fadd_m(rd::<f32>(old_move, 8));
@@ -64,17 +65,17 @@ pub fn process_impact(
         x(vel[1]).fsub_m(oy).to_f32(),
         oz.fsubr_m(vel[2]).to_f32(),
     ];
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    let m = veh.matrix().get();
     let mut mat = [0u32; 0x12];
     let mp = GPtr::from_raw(&raw mut mat).cast::<u8>();
-    matrix_copy_ctor(mp, m);
+    matrix_copy_ctor(mp, m.into());
 
     let mut dir = [0f32; 3];
-    let dirn = rd::<u8>(door.into(), 8) & 0xF;
+    let dirn = rd::<u8>(door.ptr(), 8) & 0xF;
     if dirn <= 5 {
         let row = isize::from(dirn % 3) * 0x10;
         for (k, d) in dir.iter_mut().enumerate() {
-            let v = rd::<f32>(m, row + 4 * k as isize);
+            let v = rd::<f32>(m.ptr(), row + 4 * k as isize);
             *d = if dirn >= 3 { x(v).fchs().to_f32() } else { v };
         }
     }
@@ -146,7 +147,7 @@ pub fn process(
     let cp = cross_product(vec_ptr(&mut c), old_turn, offset);
     let oz = x(rd::<f32>(cp, 8)).fadd_m(rd::<f32>(old_move, 8));
     let oy = x(rd::<f32>(cp, 4)).fadd_m(rd::<f32>(old_move, 4)).to_f32();
-    let dirn = rd::<u8>(door.into(), 8);
+    let dirn = rd::<u8>(door.ptr(), 8);
     let ox = x(rd::<f32>(cp, 0)).fadd_m(rd::<f32>(old_move, 0)).to_f32();
     let az = oz.fsubr_m(vel[2]);
     let ay = x(vel[1]).fsub_m(oy).to_f32();
@@ -202,7 +203,7 @@ pub fn process(
     let flags = door.dirn().read();
     let chassis = flags & 0x40 != 0;
     // widescreen, or an automobile (type 0) without contact wheels
-    let slow = || g::<u8>(0xB6F065).read() != 0 || (rd::<u32>(veh, 0x590) == 0 && rd::<u8>(veh, 0x960) == 0);
+    let slow = || CAMERA_WIDE_SCREEN_ON.get() != 0 || (rd::<u32>(veh, 0x590) == 0 && rd::<u8>(veh, 0x960) == 0);
     if chassis {
         let rate = if slow() { k(0x87232C) } else { k(0x872328) };
         door.ang_vel().write(x(rate).fmul(ang).fadd_m(door.ang_vel().read()).to_f32(),);
@@ -325,8 +326,7 @@ fn bounce_clamp(v: f32) -> X87 {
 #[hook(addr = 0x6F49A0, conv = thiscall, name = "CBouncingPanel::ProcessPanel", expect = "6A FF 68 68 8A 84 00", this = "CBouncingPanel")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_panel(
-    pn: BouncingPanel,
-    veh: GPtr<u8>,
+    pn: BouncingPanel, veh: Vehicle,
     frame: GPtr<u8>,
     mx: f32,
     my: f32,
@@ -335,15 +335,14 @@ pub fn process_panel(
     ty: f32,
     tz: f32,
     ret_mult: f32,
-    damp_mult: f32,
-) {
+    damp_mult: f32) {
     let mut fm = [0u32; 0x12];
     let fmp = GPtr::from_raw(&raw mut fm).cast::<u8>();
     matrix_ctor_rw(fmp, frame.byte_add(0x10), 0);
     let mut cp = [0f32; 3];
-    multiply3x3_mv(vec_ptr(&mut cp), rd::<GPtr<u8>>(veh, 0x14), fmp.byte_add(0x30));
+    multiply3x3_mv(vec_ptr(&mut cp), veh.matrix().get().ptr(), fmp.byte_add(0x30));
     let mut vel = [0f32; 3];
-    physical_get_speed(veh, GPtr::<u8>::cast::<sa_math::vector::CVector>(vec_ptr(&mut vel)), sa_math::vector::CVector::new(f32::from_bits(cp[0].to_bits()), f32::from_bits(cp[1].to_bits()), f32::from_bits(cp[2].to_bits())));
+    physical_get_speed(veh.into(), GPtr::<u8>::cast::<sa_math::vector::CVector>(vec_ptr(&mut vel)), sa_math::vector::CVector::new(f32::from_bits(cp[0].to_bits()), f32::from_bits(cp[1].to_bits()), f32::from_bits(cp[2].to_bits())));
     let mut turn = [tx, ty, tz];
     let mut xo = [0f32; 3];
     let xr = cross_product(vec_ptr(&mut xo), vec_ptr(&mut turn), vec_ptr(&mut cp));
@@ -356,7 +355,7 @@ pub fn process_panel(
         sz.fsubr_m(vel[2]).to_f32(),
     ];
     let mut avo = [0f32; 3];
-    let r = multiply3x3_vm(vec_ptr(&mut avo), vec_ptr(&mut d), rd::<GPtr<u8>>(veh, 0x14));
+    let r = multiply3x3_vm(vec_ptr(&mut avo), vec_ptr(&mut d), veh.matrix().get().ptr());
     let av = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
 
     let axis = pn.axis().read();

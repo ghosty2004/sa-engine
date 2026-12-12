@@ -12,7 +12,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
 
-use crate::common::{f32_of, g, jne_mask, rd, wr, x};
+use crate::common::{f32_of, g, jne_mask, rd, x};
 
 use crate::bindings::fx_set_vel_add;
 use crate::bindings::set_component_visibility;
@@ -58,7 +58,7 @@ impl Plane {
             automobile_vehicle_damage(self.into(), intensity.to_bits(), comp, damager, coors, dir, weapon);
             return;
         }
-        if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
         if self.info().status().get() != 0
@@ -104,7 +104,7 @@ impl Plane {
         let dmg = x(amount).fmul_m(rd::<f32>(h, 0xC8));
         let old = self.health().read();
         let player_veh = find_player_vehicle(-1, 0);
-        let flags = rd::<u8>(self.into(), 0x429);
+        let flags = rd::<u8>(self.ptr(), 0x429);
         let k = if self == player_veh {
             if flags & 0x80 != 0 { f32::from_bits(0x3E2A_AAAB) } else { 0.5 }
         } else if flags & 0x80 != 0 {
@@ -140,7 +140,7 @@ impl Plane {
         let mut min = 1000.0f32;
         let mut node = -1i32;
         for n in 12..25i32 {
-            let fr = rd::<GPtr<u8>>(self.into(), 0x648 + 4 * n as isize);
+            let fr = rd::<GPtr<u8>>(self.ptr(), 0x648 + 4 * n as isize);
             if fr.is_null() {
                 continue;
             }
@@ -159,9 +159,9 @@ impl Plane {
             return;
         }
         if node == 0x10 && sa_core::orig::at_site(0x6C_C85A, sa_core::crt::rand) & 1 != 0 {
-            if rd::<u32>(self.into(), 0x68C) != 0 && sa_core::orig::at_site(0x6C_C86D, sa_core::crt::rand) & 1 != 0 {
+            if rd::<u32>(self.ptr(), 0x68C) != 0 && sa_core::orig::at_site(0x6C_C86D, sa_core::crt::rand) & 1 != 0 {
                 node = 0x11;
-            } else if rd::<u32>(self.into(), 0x690) != 0 {
+            } else if rd::<u32>(self.ptr(), 0x690) != 0 {
                 node = 0x12;
             }
         }
@@ -169,7 +169,7 @@ impl Plane {
         if progress_aeroplane_damage(dm, node as u32) != 0 {
             if get_aeroplane_comp_status(dm, node as u32) == 1 && (0x10..=0x16).contains(&node) {
                 for k in 0..4isize {
-                    let id = rd::<i16>(self.into(), 0x6AC + 0x20 * k);
+                    let id = rd::<i16>(self.ptr(), 0x6AC + 0x20 * k);
                     if id == -1 {
                         bouncing_panel_set_panel(self.ptr().byte_add(0x6AC + 0x20 * k), node as u32, 0, 0xBCA3_D70A);
                         break;
@@ -179,16 +179,16 @@ impl Plane {
                     }
                 }
             } else if get_aeroplane_comp_status(dm, node as u32) == 2 {
-                set_component_visibility(self.into(), rd::<GPtr<u8>>(self.into(), 0x648 + 4 * node as isize), 2);
+                set_component_visibility(self.into(), rd::<GPtr<u8>>(self.ptr(), 0x648 + 4 * node as isize), 2);
             }
         }
         dmg_draw_car_colliding_particles(self.into(), GPtr::from_addr(coors as usize), f32_of(x(scale).fmul_m(amount)), weapon);
-        let fr = rd::<GPtr<u8>>(self.into(), 0x648 + 4 * node as isize);
+        let fr = rd::<GPtr<u8>>(self.ptr(), 0x648 + 4 * node as isize);
         let mut fpos = [rd::<u32>(fr, 0x40), rd::<u32>(fr, 0x44), rd::<u32>(fr, 0x48)];
         let smoke = self.smoke_particle().read();
         if !smoke.is_null() {
             fx_kill(smoke);
-            wr::<u32>(self.into(), 0x9F8, 0);
+            self.smoke_particle().write(GPtr::NULL);
         }
         let mm = get_modelling_matrix(self.into());
         if mm.is_null() {
@@ -200,7 +200,7 @@ impl Plane {
             return;
         }
         fx_play(fx);
-        let v = |o: isize| f32_of(x(rd::<f32>(self.into(), o)).fchs().fmul_m(FIVE.get())).to_bits();
+        let v = |o: isize| f32_of(x(rd::<f32>(self.ptr(), o)).fchs().fmul_m(FIVE.get())).to_bits();
         let (vz, vx, vy) = (x(self.move_speed().z().read()).fchs(), v(0x44), v(0x48));
         let mut vel = [vx, vy, f32_of(vz.fmul_m(FIVE.get())).to_bits()];
         fx_set_vel_add(self.smoke_particle().read(), buf(&mut vel));
@@ -210,6 +210,7 @@ impl Plane {
 }
 
 use sa_math::fpu::fcom_parity as jp;
+use sa_world::views::VehicleFlags;
 
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[HOOK_PLANE_VEHICLE_DAMAGE];

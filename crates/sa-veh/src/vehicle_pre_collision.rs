@@ -60,7 +60,7 @@ pub fn vehicle_special_entity_pre_collision_stuff(
         set(disabled);
         return;
     }
-    if rd::<u8>(this.into(), 0x43) & 1 != 0 {
+    if this.physical_flags().byte_intersects(PhysicalFlags::DONT_COLLIDE_WITH_FLYERS) {
         let st = this.info().status().get();
         if st != 0 && st != 8 && entity_does_not_collide_with_flyers(other) != 0 {
             set(disabled);

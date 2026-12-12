@@ -98,7 +98,7 @@ pub fn ped_geometry_compute_entity_bbox_corners_uncached(z_pos: f32, entity: GPt
         return 1;
     }
     if rd::<GPtr<u8>>(entity, 0x14).is_null() {
-        placeable_allocate_matrix(entity);
+        placeable_allocate_matrix(entity.into());
         simple_transform_update_matrix(entity.byte_add(4), rd::<GPtr<u8>>(entity, 0x14));
     }
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (i32::from(rd::<i16>(entity, 0x22)) as usize)).read();

@@ -53,7 +53,7 @@ use sa_core::field::gf;
 /// The inlined `CPlaceable::GetMatrix()`: allocate and fill the matrix when the entity has none.
 fn get_matrix(e: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(e, 0x14) == 0 {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     rd::<GPtr<u8>>(e, 0x14)

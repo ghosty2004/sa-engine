@@ -17,6 +17,8 @@ use crate::common::*;
 use crate::bindings::attractor_is_registered_with_ped_o;
 use crate::bindings::scripted_2d_effects_get_index as scripted_2d_effects_get_index_o;
 use crate::bindings::is_ped_registered_with_effect as is_ped_registered_with_effect_ped_o;
+use crate::views::{PedAttractor, PedAttractorManager};
+use sa_core::view::View;
 orig! {
     /// `CPedAttractorManager::IsPedRegistered<CPedAttractor>(CPed*, SArray&)` (0x5EB640, `ret 8`)
     fn is_ped_registered_o(m: GPtr<u8>, ped: GPtr<u8>, arr: GPtr<u8>) -> u8 = thiscall 0x5EB640 => is_ped_registered;
@@ -67,22 +69,25 @@ fn array_of(m: GPtr<u8>, t: u32) -> GPtr<u8> {
     }
 }
 
-/// `CPedAttractor::IsRegisteredWithPed(CPed*)` (0x5EB4C0, thiscall, `ret 4`): AL = 1 when the ped is in the
-/// attractor's vector at +0xC or the one at +0x1C (in that order), else 0.
-///
-/// EAX's upper bytes: the second vector's count on the miss path (not reproduced).
-#[hook(addr = 0x5EB4C0, conv = thiscall, name = "CPedAttractor::IsRegisteredWithPed", expect = "8B 51 10 85 D2",
-       route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
-pub fn attractor_is_registered_with_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    for v in [this.byte_add(0xC), this.byte_add(0x1C)] {
-        let first = rd::<GPtr<u32>>(v, 4);
-        for i in 0..count4(v) {
-            if first.wrapping_index(i).read() == ped.addr() as u32 {
-                return 1;
+#[hook]
+impl PedAttractor {
+    /// `CPedAttractor::IsRegisteredWithPed(CPed*)` (0x5EB4C0, thiscall, `ret 4`): AL = 1 when the ped is in the
+    /// attractor's vector at +0xC or the one at +0x1C (in that order), else 0.
+    ///
+    /// EAX's upper bytes: the second vector's count on the miss path (not reproduced).
+    #[hook(addr = 0x5EB4C0, conv = thiscall, name = "CPedAttractor::IsRegisteredWithPed", expect = "8B 51 10 85 D2",
+           route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+    pub fn is_registered_with_ped(self, ped: GPtr<u8>) -> u8 {
+        for v in [self.attract_peds().ptr(), self.arrived_peds().ptr()] {
+            let first = rd::<GPtr<u32>>(v, 4);
+            for i in 0..count4(v) {
+                if first.wrapping_index(i).read() == ped.addr() as u32 {
+                    return 1;
+                }
             }
         }
+        0
     }
-    0
 }
 
 /// `CPedAttractorManager::IsPedRegistered<CPedAttractor>(CPed*, SArray<CPedAttractor*>&)` (0x5EB640, thiscall,
@@ -124,12 +129,15 @@ pub fn get_relevant_attractor_t(
     GPtr::NULL
 }
 
-/// `CPedAttractorManager::IsPedRegisteredWithEffect(CPed*)` (0x5EBCB0, thiscall, `ret 4`): `IsPedRegistered` over the
-/// vectors at +0, +0x10, ..., +0x90 in that order; AL = 1 at the first hit.
-#[hook(addr = 0x5EBCB0, conv = thiscall, name = "CPedAttractorManager::IsPedRegisteredWithEffect-Ped",
-       expect = "56 57 8B 7C 24 0C", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
-pub fn is_ped_registered_with_effect_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    u8::from((0..10).any(|k| is_ped_registered_o(this, ped, this.byte_add(0x10 * k)) != 0))
+#[hook]
+impl PedAttractorManager {
+    /// `CPedAttractorManager::IsPedRegisteredWithEffect(CPed*)` (0x5EBCB0, thiscall, `ret 4`): `IsPedRegistered` over the
+    /// vectors at +0, +0x10, ..., +0x90 in that order; AL = 1 at the first hit.
+    #[hook(addr = 0x5EBCB0, conv = thiscall, name = "CPedAttractorManager::IsPedRegisteredWithEffect-Ped",
+           expect = "56 57 8B 7C 24 0C", route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
+    pub fn is_ped_registered_with_effect(self, ped: GPtr<u8>) -> u8 {
+        u8::from((0..10).any(|k| is_ped_registered_o(self.ptr(), ped, self.ptr().byte_add(0x10 * k)) != 0))
+    }
 }
 
 /// `CPedAttractorManager::IsPedRegisteredWithEffect(CPed*, const C2dEffect*, const CEntity*)` (0x5EBD70, thiscall,
@@ -192,47 +200,48 @@ pub fn deregister_ped_t(_this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: GPtr<u
     1
 }
 
-/// `CPedAttractorManager::DeRegisterPed(CPed*, CPedAttractor*)` (0x5EC850, thiscall, `ret 8`): AL = 0 for a null
-/// attractor or a ped not registered with any effect (`IsPedRegisteredWithEffect(ped)`); else the attractor's type
-/// (vtable slot 0) above 9 → 0, otherwise `DeRegisterPed<CPedAttractor>(ped, attractor, vector of that type)`.
-#[hook(addr = 0x5EC850, conv = thiscall, name = "CPedAttractorManager::DeRegisterPed-", expect = "56 57 8B 7C 24 10",
-       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
-pub fn deregister_ped(this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>) -> u8 {
-    if a.is_null() || is_ped_registered_with_effect_ped_o(this, ped) == 0 {
-        return 0;
+#[hook]
+impl PedAttractorManager {
+    /// `CPedAttractorManager::DeRegisterPed(CPed*, CPedAttractor*)` (0x5EC850, thiscall, `ret 8`): AL = 0 for a null
+    /// attractor or a ped not registered with any effect (`IsPedRegisteredWithEffect(ped)`); else the attractor's type
+    /// (vtable slot 0) above 9 → 0, otherwise `DeRegisterPed<CPedAttractor>(ped, attractor, vector of that type)`.
+    #[hook(addr = 0x5EC850, conv = thiscall, name = "CPedAttractorManager::DeRegisterPed-", expect = "56 57 8B 7C 24 10",
+           route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
+    pub fn deregister_ped(self, ped: GPtr<u8>, a: GPtr<u8>) -> u8 {
+        if a.is_null() || is_ped_registered_with_effect_ped_o(self.ptr(), ped) == 0 {
+            return 0;
+        }
+        let t = attractor_get_type(a);
+        if t > 9 {
+            return 0;
+        }
+        deregister_ped_t_o(self.ptr(), ped, a, array_of(self.ptr(), t))
     }
-    let t = attractor_get_type(a);
-    if t > 9 {
-        return 0;
-    }
-    deregister_ped_t_o(this, ped, a, array_of(this, t))
-}
 
-/// `CPedAttractorManager::RegisterPedWithAttractor(CPed*, C2dEffect*, CEntity*, eMoveState)` (0x5EFCA0, thiscall,
-/// `ret 0x10`). Not a scripted effect (`CScripted2dEffects::GetIndex` < 0) and not active
-/// (`CEventAttractor::IsEffectActive(entity, fx)`) → null. Already registered with the effect, an effect type (+0xC)
-/// other than 3 or an attractor type (+0x34) above 9 → null. Else `RegisterPed<CPedAttractor>` with the vector of the
-/// type (one template instance serves all ten).
-#[hook(addr = 0x5EFCA0, conv = thiscall, name = "CPedAttractorManager::RegisterPedWithAttractor", expect = "53 56 57 8B 7C 24 14",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn register_ped_with_attractor(
-    this: GPtr<u8>,
-    ped: GPtr<u8>,
-    fx: GPtr<u8>,
-    e: GPtr<u8>,
-    ms: u32,
-) -> GPtr<u8> {
-    if scripted_2d_effects_get_index_o(fx) < 0 && event_attractor_is_effect_active(e, fx) == 0 {
-        return GPtr::NULL;
+    /// `CPedAttractorManager::RegisterPedWithAttractor(CPed*, C2dEffect*, CEntity*, eMoveState)` (0x5EFCA0, thiscall,
+    /// `ret 0x10`). Not a scripted effect (`CScripted2dEffects::GetIndex` < 0) and not active
+    /// (`CEventAttractor::IsEffectActive(entity, fx)`) → null. Already registered with the effect, an effect type (+0xC)
+    /// other than 3 or an attractor type (+0x34) above 9 → null. Else `RegisterPed<CPedAttractor>` with the vector of the
+    /// type (one template instance serves all ten).
+    #[hook(addr = 0x5EFCA0, conv = thiscall, name = "CPedAttractorManager::RegisterPedWithAttractor", expect = "53 56 57 8B 7C 24 14",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn register_ped_with_attractor(self, ped: GPtr<u8>,
+        fx: GPtr<u8>,
+        e: GPtr<u8>,
+        ms: u32,
+    ) -> GPtr<u8> {
+        if scripted_2d_effects_get_index_o(fx) < 0 && event_attractor_is_effect_active(e, fx) == 0 {
+            return GPtr::NULL;
+        }
+        if is_ped_registered_with_effect_o(self.ptr(), ped, fx, e) != 0 || rd::<u8>(fx, 0xC) != 3 {
+            return GPtr::NULL;
+        }
+        let t = u32::from(rd::<u8>(fx, 0x34));
+        if t > 9 {
+            return GPtr::NULL;
+        }
+        register_ped_t(self.ptr(), ped, fx, e, ms, array_of(self.ptr(), t))
     }
-    if is_ped_registered_with_effect_o(this, ped, fx, e) != 0 || rd::<u8>(fx, 0xC) != 3 {
-        return GPtr::NULL;
-    }
-    let t = u32::from(rd::<u8>(fx, 0x34));
-    if t > 9 {
-        return GPtr::NULL;
-    }
-    register_ped_t(this, ped, fx, e, ms, array_of(this, t))
 }
 
 /// `CPedAttractor::GetTaskForPed(CPed*)` (0x5EC500, thiscall, `ret 4`). The first entry of the attractor's task list
@@ -290,15 +299,15 @@ pub fn scripted_2d_effects_get_index(fx: GPtr<u8>) -> i32 {
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_ATTRACTOR_IS_REGISTERED_WITH_PED,
+    HOOK_PED_ATTRACTOR_IS_REGISTERED_WITH_PED,
     HOOK_IS_PED_REGISTERED,
     HOOK_GET_RELEVANT_ATTRACTOR_T,
-    HOOK_IS_PED_REGISTERED_WITH_EFFECT_PED,
+    HOOK_PED_ATTRACTOR_MANAGER_IS_PED_REGISTERED_WITH_EFFECT,
     HOOK_IS_PED_REGISTERED_WITH_EFFECT,
     HOOK_GET_RELEVANT_ATTRACTOR,
     HOOK_DEREGISTER_PED_T,
-    HOOK_DEREGISTER_PED,
-    HOOK_REGISTER_PED_WITH_ATTRACTOR,
+    HOOK_PED_ATTRACTOR_MANAGER_DEREGISTER_PED,
+    HOOK_PED_ATTRACTOR_MANAGER_REGISTER_PED_WITH_ATTRACTOR,
     HOOK_ATTRACTOR_GET_TASK_FOR_PED,
     HOOK_SCRIPTED_2D_EFFECTS_GET_INDEX,
 ];

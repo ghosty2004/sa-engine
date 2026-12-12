@@ -39,6 +39,7 @@ orig! {
 }
 
 use sa_core::field::ptr_of as buf;
+use sa_core::timer::TIME_STEP;
 
 /// Of the three floats at `p` as the original sums them (`(x*x + y*y) + z*z`, FSQRT).
 fn length(p: GPtr<u8>) -> f32 {
@@ -65,7 +66,7 @@ impl Boat {
         let m = buf(&mut mat);
         for o in [0x5BCisize, 0x5C8, 0x5CC] {
             let a = f32_of(x(self.steer_angle().read()).fchs());
-            set_component_rotation(self.into(), rd::<GPtr<u8>>(self.into(), o), 2, a, 1);
+            set_component_rotation(self.into(), rd::<GPtr<u8>>(self.ptr(), o), 2, a, 1);
         }
         let mut f = x(self.engine_speed().read()).fmul_m(FIVE_POINT_092958.get());
         if !jp5(x(ONE.get()), f) {
@@ -73,7 +74,7 @@ impl Boat {
         }
         let alpha = ftol32(x(ONE.get()).fsub(f).fmul_m(TWO_HUNDRED_FIFTY_FIVE.get()));
         let two_pi = f32::from_bits(0x40C9_0FDB);
-        let ts = || g::<f32>(0xB7_CB5C).read();
+        let ts = || TIME_STEP.get();
         let a = x(ts()).fmul_m(self.engine_speed().read()).fadd_m(self.propeller_angle().read());
         self.propeller_angle().write(f32_of(a));
         if !jne_mask(a, x(two_pi), 0x41) {
@@ -87,20 +88,20 @@ impl Boat {
             self.propeller_angle().write(f32_of(v));
         }
         for (fast, slow, sign) in [(0x5D0isize, 0x5D4isize, 1.0f32), (0x5D8, 0x5DC, -1.0)] {
-            let fr = rd::<GPtr<u8>>(self.into(), fast);
+            let fr = rd::<GPtr<u8>>(self.ptr(), fast);
             if !fr.is_null() {
                 let ang = f32_of(x(sign).fmul_m(self.propeller_angle().read()).fdouble());
                 set_component_rotation(self.into(), fr, 1, ang, 1);
-                let at = frame_atomic(rd::<GPtr<u8>>(self.into(), fast));
+                let at = frame_atomic(rd::<GPtr<u8>>(self.ptr(), fast));
                 if !at.is_null() {
                     set_component_atomic_alpha(at, alpha as u32);
                 }
             }
-            let fr = rd::<GPtr<u8>>(self.into(), slow);
+            let fr = rd::<GPtr<u8>>(self.ptr(), slow);
             if !fr.is_null() {
                 let ang = f32_of(x(sign).fmul_m(self.propeller_angle().read()).fchs());
                 set_component_rotation(self.into(), fr, 1, ang, 1);
-                let at = frame_atomic(rd::<GPtr<u8>>(self.into(), slow));
+                let at = frame_atomic(rd::<GPtr<u8>>(self.ptr(), slow));
                 if !at.is_null() {
                     let a2 = 0x96i32.wrapping_sub(alpha);
                     set_component_atomic_alpha(at, (if a2 < 0 { 0 } else { a2 }) as u32);
@@ -139,7 +140,7 @@ impl Boat {
             }
             self.scan().write(f32_of(x(ts()).fmul_m(ONE_FIFTIETH.get()).fadd_m(self.scan().read())));
         }
-        let sum = |a: isize, b: isize| f32_of(x(rd::<f32>(self.into(), a)).fadd_m(rd::<f32>(self.into(), b)));
+        let sum = |a: isize, b: isize| f32_of(x(rd::<f32>(self.ptr(), a)).fadd_m(rd::<f32>(self.ptr(), b)));
         let (mz, my, mx) = (sum(0x4C, 0x64), sum(0x48, 0x60), sum(0x5C, 0x44));
         self.old_move_speed().x().write(mx);
         self.old_move_speed().y().write(my);
@@ -154,47 +155,47 @@ impl Boat {
             let rwm = if rw.is_null() { GPtr::<u8>::NULL } else { rd::<GPtr<u8>>(rw, 4).byte_add(0x10) };
             let slot = 0x628 + 4 * k;
             let frame_o = 0x5D0 + 8 * k;
-            if rd::<u32>(self.into(), slot) == 0 {
-                if !rwm.is_null() && rd::<u32>(self.into(), frame_o) != 0 {
+            if rd::<u32>(self.ptr(), slot) == 0 {
+                if !rwm.is_null() && rd::<u32>(self.ptr(), frame_o) != 0 {
                     let mut off = [0u32; 3];
-                    let ltm = frame_get_ltm(rd::<GPtr<u8>>(self.into(), frame_o));
+                    let ltm = frame_get_ltm(rd::<GPtr<u8>>(self.ptr(), frame_o));
                     for o in [0x30isize, 0x34, 0x38] {
                         wr::<u32>(rwm, o, rd::<u32>(ltm, o));
                     }
                     rw_matrix_update(rwm);
                     let fx = create_fx_system(GPtr::from_addr(0xA9_AE80), GPtr::from_addr(0x87_22CC), buf(&mut off), rwm, 0);
-                    wr::<GPtr<u8>>(self.into(), slot, fx);
+                    wr::<GPtr<u8>>(self.ptr(), slot, fx);
                     if !fx.is_null() {
                         fx_play(fx);
-                        fx_set_local_particles(rd::<GPtr<u8>>(self.into(), slot), 1);
-                        fx_copy_parent_matrix(rd::<GPtr<u8>>(self.into(), slot));
+                        fx_set_local_particles(rd::<GPtr<u8>>(self.ptr(), slot), 1);
+                        fx_copy_parent_matrix(rd::<GPtr<u8>>(self.ptr(), slot));
                     }
                 }
-                if rd::<u32>(self.into(), slot) == 0 {
+                if rd::<u32>(self.ptr(), slot) == 0 {
                     continue;
                 }
             }
-            let fx = rd::<GPtr<u8>>(self.into(), slot);
+            let fx = rd::<GPtr<u8>>(self.ptr(), slot);
             if !self.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
                 if fx_get_play_status(fx) == 0 {
-                    fx_stop(rd::<GPtr<u8>>(self.into(), slot));
+                    fx_stop(rd::<GPtr<u8>>(self.ptr(), slot));
                 }
                 continue;
             }
             if fx_get_play_status(fx) == 1 {
-                fx_play(rd::<GPtr<u8>>(self.into(), slot));
+                fx_play(rd::<GPtr<u8>>(self.ptr(), slot));
             }
-            let ltm = frame_get_ltm(rd::<GPtr<u8>>(self.into(), frame_o));
+            let ltm = frame_get_ltm(rd::<GPtr<u8>>(self.ptr(), frame_o));
             for o in [0x30isize, 0x34, 0x38] {
                 wr::<u32>(rwm, o, rd::<u32>(ltm, o));
             }
             rw_matrix_update(rwm);
-            fx_set_matrix(rd::<GPtr<u8>>(self.into(), slot), rwm);
+            fx_set_matrix(rd::<GPtr<u8>>(self.ptr(), slot), rwm);
             let mut t = x(speed).fdouble();
             if !jp5(x(ONE.get()), t) {
                 t = x(ONE.get());
             }
-            fx_set_const_time(rd::<GPtr<u8>>(self.into(), slot), 1, f32_of(t));
+            fx_set_const_time(rd::<GPtr<u8>>(self.ptr(), slot), 1, f32_of(t));
         }
         do_boat_splashes(self.into(), length(self.ptr().byte_add(0x630)));
         matrix_dtor(m);

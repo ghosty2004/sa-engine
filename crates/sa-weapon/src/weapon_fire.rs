@@ -43,7 +43,7 @@ fn ent_pos(e: GPtr<u8>) -> GPtr<u8> {
 /// "Ensure matrix": `if (!e->m_matrix) { e->AllocateMatrix(); e->m_placement.UpdateMatrix(e->m_matrix); }`.
 pub(crate) fn ensure_matrix(e: GPtr<u8>) {
     if rp(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rp(e, 0x14));
     }
 }

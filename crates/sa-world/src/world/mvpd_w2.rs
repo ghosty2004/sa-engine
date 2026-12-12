@@ -41,12 +41,8 @@ orig! {
 /// `CGameLogic::SkipState` (0x96A8A0): 0 none, 1 available, 2 fading out, 3 fading in, 4 available (swim), 5
 /// waiting for the script
 const SKIP_STATE: usize = 0x96A8A0;
-/// `CGameLogic::SkipTimer` (0x96A89C)
-const SKIP_TIMER: usize = 0x96A89C;
 /// `CGameLogic::SkipPosition` (0x96A8D4)
 const SKIP_POSITION: usize = 0x96A8D4;
-/// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
-const TIME_MS: usize = 0xB7CB84;
 /// `TheCamera` (0xB6F028)
 const THE_CAMERA: usize = 0xB6F028;
 
@@ -61,10 +57,10 @@ const THE_CAMERA: usize = 0xB6F028;
        route = "L2", hazards = "none",
        note = "BMX FindPlayerVehicle(-1, leftover EAX of the protection call) modelled with false")]
 pub fn game_logic_skip_can_be_activated() -> u8 {
-    if g::<u32>(0xB72914).read() != 0 || g::<u8>(0xB6F079).read() != 0 {
+    if (CURR_AREA.get() as u32) != 0 || g::<u8>(0xB6F079).read() != 0 {
         return 0;
     }
-    let st = g::<u32>(SKIP_STATE).read();
+    let st = crate::world::gamelogic::SKIP_STATE.get() as u32;
     if st != 1 && st != 4 {
         return 0;
     }
@@ -77,12 +73,12 @@ pub fn game_logic_skip_can_be_activated() -> u8 {
             || rd::<u32>(find_player_vehicle(-1, 0), 0x594) == 10;
     }
     if vehicle_ok {
-        let sv = g::<GPtr<u8>>(0x96A898).read();
+        let sv = SKIP_VEHICLE.get();
         if sv.is_null() || sv == find_player_vehicle(-1, 0) {
             return 1;
         }
     }
-    if g::<u32>(SKIP_STATE).read() != 4 {
+    if (crate::world::gamelogic::SKIP_STATE.get() as u32) != 4 {
         return 0;
     }
     let ped = find_player_ped(-1);
@@ -107,7 +103,7 @@ pub fn game_logic_skip_can_be_activated() -> u8 {
        note = "the fsqrt distance feeds PassTime's minutes")]
 pub fn game_logic_update_skip() {
     let state = g::<u32>(SKIP_STATE);
-    let now = || g::<u32>(TIME_MS).read();
+    let now = || TIME_MS.get();
     let mut tmp = [0f32; 3];
     let tp = GPtr::from_raw(&mut tmp).cast::<u8>();
     let dist2d = |p: GPtr<u8>| {
@@ -119,13 +115,13 @@ pub fn game_logic_update_skip() {
     let mut cancel = false;
     if st == 1 {
         let p = GPtr::<f32>::cast::<u8>(find_player_coors(tp.cast::<f32>(), -1));
-        if !dist2d(p).fcom(x(g::<f32>(0x858FE8).read())).test_parity(5) {
+        if !dist2d(p).fcom(x(TWENTY_FIVE.get())).test_parity(5) {
             cancel = true;
         } else {
             st = state.read();
         }
     }
-    if !cancel && (st == 4 || st == 1) && now() > g::<u32>(SKIP_TIMER).read().wrapping_add(0x88B8) {
+    if !cancel && (st == 4 || st == 1) && now() > SKIP_TIMER.get().wrapping_add(0x88B8) {
         cancel = true;
     }
     if cancel {
@@ -151,12 +147,12 @@ pub fn game_logic_update_skip() {
             wr::<u8>(pad, 0x10F, rd::<u8>(pad, 0x10F) | 1);
             camera_set_fade_colour(cam, 0, 0, 0);
             camera_fade(cam, f32::from_bits(0x4020_0000), 0);
-            g::<u32>(SKIP_TIMER).write(now().wrapping_add(0xBB8));
+            SKIP_TIMER.set(now().wrapping_add(0xBB8));
             let s = text_get(GPtr::from_addr(0xC1B340), GPtr::from_addr(0x859870));
             messages_add_big_message(s, 0x1194, 1);
         }
         2 => {
-            if now() <= g::<u32>(SKIP_TIMER).read() {
+            if now() <= SKIP_TIMER.get() {
                 return;
             }
             timer_suspend();
@@ -170,7 +166,7 @@ pub fn game_logic_update_skip() {
                 clear_space_for_mission_entity(pos, find_player_vehicle(-1, 0));
                 let v = find_player_vehicle(-1, 0);
                 v_teleport(v, px, py, pz, 0);
-                let h = x(g::<f32>(0x96A8A4).read()).fmul_m(g::<f32>(0x8595EC).read()).to_f32();
+                let h = x(g::<f32>(0x96A8A4).read()).fmul_m(PI_OVER_180.get()).to_f32();
                 placeable_set_heading(find_player_vehicle(-1, 0), h);
                 if rd::<u32>(find_player_vehicle(-1, 0), 0x590) == 9 {
                     bike_place_on_road_properly(find_player_vehicle(-1, 0));
@@ -185,8 +181,8 @@ pub fn game_logic_update_skip() {
                 wr::<u32>(sp, 4, rd::<u32>(r, 4));
                 wr::<u32>(sp, 8, rd::<u32>(r, 8));
                 let hd = placeable_get_heading(find_player_vehicle(-1, 0));
-                let c = X87::from_f64_exact(hd).fsub_m(g::<f32>(0x858FE4).read()).to_f32();
-                let active = g::<u8>(0xB6F081).read() as usize;
+                let c = X87::from_f64_exact(hd).fsub_m(HALF_PI.get()).to_f32();
+                let active = CAMERA_ACTIVE_CAM.get() as usize;
                 g::<f32>(0xB6F258 + 0x238 * active).write(c);
             } else {
                 clear_space_for_mission_entity(pos, find_player_ped(-1));
@@ -196,14 +192,14 @@ pub fn game_logic_update_skip() {
                 let m = rd::<GPtr<u8>>(ped, 0x14);
                 let at = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
                 let gz = find_ground_z_for_coord(g::<f32>(SKIP_POSITION).read(), g::<f32>(SKIP_POSITION + 4).read());
-                wr::<f32>(at, 8, X87::from_f64_exact(gz).fadd_m(g::<f32>(0x858624).read()).to_f32());
+                wr::<f32>(at, 8, X87::from_f64_exact(gz).fadd_m(ONE.get()).to_f32());
             }
-            g::<u32>(SKIP_TIMER).write(now().wrapping_add(0x5DC));
+            SKIP_TIMER.set(now().wrapping_add(0x5DC));
             hud_set_message(GPtr::NULL);
             timer_resume();
-            let minutes = ftol32(x(dist).fmul_m(g::<f32>(0x858C28).read()).fadd_m(g::<f32>(0x858F84).read()));
+            let minutes = ftol32(x(dist).fmul_m(ONE_TWENTIETH.get()).fadd_m(TWENTY_THREE.get()));
             game_logic_pass_time(minutes as u32);
-            if g::<u8>(0x96A894).read() != 0 {
+            if SKIP_TO_BE_FINISHED_BY_SCRIPT.get() != 0 {
                 state.write(5);
                 let pad = pad_get_pad(0);
                 wr::<u8>(pad, 0x10F, rd::<u8>(pad, 0x10F) & 0xFE);
@@ -214,7 +210,7 @@ pub fn game_logic_update_skip() {
             state.write(3);
         }
         3 => {
-            if now() <= g::<u32>(SKIP_TIMER).read() {
+            if now() <= SKIP_TIMER.get() {
                 return;
             }
             state.write(0);
@@ -269,8 +265,8 @@ orig! {
        route = "L2", hazards = "none",
        note = "array base taken as 0xA95818 (the protection routine's return value)")]
 pub fn set_pieces_update() {
-    let f = (g::<u32>(0xB7CB4C).read() & 7) as i32;
-    let n = || g::<i32>(0xA957FC).read();
+    let f = (FRAME_COUNTER.get() & 7) as i32;
+    let n = || NUM_SET_PIECES.get() as i32;
     let mut i = n().wrapping_mul(f) / 8;
     while i < n().wrapping_mul(f + 1) / 8 {
         set_piece_update(GPtr::from_addr(0xA95818 + 0x20 * i as usize));
@@ -300,11 +296,11 @@ pub fn object_process_control_logic(this: GPtr<u8>) {
         let mut slack = 0f32;
         let mut segs: u32 = 0;
         let idx = ropes_find_rope(this);
-        let zero = g::<f32>(0x858B50).read();
+        let zero = ZERO.get();
         let mut off = [zero, zero, zero];
         if idx >= 0 {
             let r = GPtr::<u8>::from_addr(0xB76BC0 + 0x328 * idx as usize);
-            segs = ftol32(x(rd::<f32>(r, 0x14)).fmul_m(g::<f32>(0x85950C).read())) as u32;
+            segs = ftol32(x(rd::<f32>(r, 0x14)).fmul_m(THIRTY_TWO.get())) as u32;
             let a = x(rd::<f32>(r, 0)).fmul_m(rd::<f32>(r, 0x14));
             slack = a.fsub(X87::from_i32(segs as i32).fmul_m(rd::<f32>(r, 4))).to_f32();
         }
@@ -339,32 +335,32 @@ pub fn object_process_control_logic(this: GPtr<u8>) {
 /// updated (inlined `UpdateRwMatrix`, tail `UpdateRwFrame`).
 #[hook(addr = 0x44A4D0, conv = thiscall, name = "CObject::ProcessGarageDoorBehaviour", this = "CObject", expect = "83 EC 10 56 8B F1",
        route = "L2", hazards = "heap-writes")]
-pub fn object_process_garage_door_behaviour(this: GPtr<u8>) {
-    if (rd::<u8>(this, 0x147) as i8) < 0 {
-        wr::<u8>(this, 0x147, garages_find_garage_for_object(this) as u8);
+pub fn object_process_garage_door_behaviour(this: Object) {
+    if ((this.garage_door_garage_index().read() as u8) as i8) < 0 {
+        this.garage_door_garage_index().write((garages_find_garage_for_object(this.into()) as u8) as i8);
     }
-    let gi = rd::<u8>(this, 0x147) as i8;
+    let gi = (this.garage_door_garage_index().read() as u8) as i8;
     if gi < 0 {
         return;
     }
-    let base = rd::<GPtr<u8>>(this, 0x170);
-    let bm = rd::<GPtr<u8>>(base, 0x14);
-    let bp = if bm.is_null() { base.byte_add(4) } else { bm.byte_add(0x30) };
+    let base = this.dummy_object().get();
+    let bm = base.matrix().get();
+    let bp = if bm.is_null() { base.ptr().byte_add(4) } else { bm.ptr().byte_add(0x30) };
     let (bx, bz) = (rd::<f32>(bp, 0), rd::<f32>(bp, 8));
-    let mi = g::<GPtr<u8>>(0xA9B0C8 + 4 * rd::<i16>(this, 0x22) as isize as usize).read();
+    let mi = g::<GPtr<u8>>(0xA9B0C8 + 4 * (this.model_index().read() as i16) as isize as usize).read();
     let col = rd::<GPtr<u8>>(mi, 0x14);
-    let h = x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 8)).fsub_m(g::<f32>(0x858B1C).read());
+    let h = x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 8)).fsub_m(ONE_TENTH.get());
     let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * gi as isize) as usize);
     let door = rd::<f32>(gar, 0x38);
-    let mat = rd::<GPtr<u8>>(this, 0x14);
+    let mat = this.matrix().get().ptr();
     if rd::<u8>(gar, 0x4E) & 8 != 0 {
         wr::<f32>(mat, 0x38, h.fmul_m(door).fmul_m(g::<f32>(0x8599A4).read()).fadd_m(bz).to_f32());
-        let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * rd::<u8>(this, 0x147) as i8 as isize) as usize);
+        let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * (this.garage_door_garage_index().read() as u8) as i8 as isize) as usize);
         let mut t = rd::<f32>(gar, 0x38);
         if rd::<u8>(gar, 0x4E) & 0x10 != 0 {
             t = x(t).fchs().to_f32();
         }
-        garage_build_rotated_door_matrix(this, t);
+        garage_build_rotated_door_matrix(this.into(), t);
     } else if rd::<u8>(gar, 0x4C) == 0x2C {
         wr::<f32>(mat, 0x38, x(bz).fsub(h.fmul_m(door)).to_f32());
     } else if rd::<u8>(gar, 0x4C) == 0x2D {
@@ -373,20 +369,20 @@ pub fn object_process_garage_door_behaviour(this: GPtr<u8>) {
     } else {
         wr::<f32>(mat, 0x38, h.fmul_m(door).fmul_m(g::<f32>(0x8599A0).read()).fadd_m(bz).to_f32());
     }
-    let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * rd::<u8>(this, 0x147) as i8 as isize) as usize);
+    let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * (this.garage_door_garage_index().read() as u8) as i8 as isize) as usize);
     let bit = ((rd::<u8>(gar, 0x4E) as u32) >> 6) & 1;
-    wr::<u32>(this, 0x1C, (rd::<u32>(this, 0x1C) & !1) | bit);
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    this.flags().write(EntityFlags::from_bits_retain((this.flags().read().bits() & !1) | bit));
+    let rw = this.rw_object().read();
     if !rw.is_null() {
         let m = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-        let mat = rd::<GPtr<u8>>(this, 0x14);
+        let mat = this.matrix().get();
         if mat.is_null() {
-            simple_transform_update_rw_matrix(this.byte_add(4), m);
+            simple_transform_update_rw_matrix(this.ptr().byte_add(4), m);
         } else {
-            matrix_update_rw_matrix(mat, m);
+            matrix_update_rw_matrix(mat.into(), m);
         }
     }
-    entity_update_rw_frame(this);
+    entity_update_rw_frame(this.into());
 }
 
 /// `CStats::DisplayScriptStatUpdateMessage(eStatUpdateState, eStats, float change)` (0x55B980, cdecl): unless
@@ -402,7 +398,7 @@ pub fn stats_display_script_stat_update_message(state: u32, stat: u32, change: f
     let flag = g::<u8>(0xB794D4);
     if rd::<u8>(pad_get_pad(0), 0x117) != 0
         || g::<u8>(0x8CDE56).read() == 0
-        || g::<u8>(0xB6F065).read() != 0
+        || CAMERA_WIDE_SCREEN_ON.get() != 0
         || hud_help_message_displayed() != 0
         || flag.read() != 0
         || g::<u8>(0xBA82E3).read() != 0
@@ -411,7 +407,7 @@ pub fn stats_display_script_stat_update_message(state: u32, stat: u32, change: f
         return;
     }
     if stats_is_stat_capped(stat) != 0
-        && !X87::from_f64_exact(stats_get_stat_value(stat as u16)).fcom(x(g::<f32>(0x858C4C).read())).test_any(1)
+        && !X87::from_f64_exact(stats_get_stat_value(stat as u16)).fcom(x(THOUSAND.get())).test_any(1)
     {
         return;
     }
@@ -422,7 +418,7 @@ pub fn stats_display_script_stat_update_message(state: u32, stat: u32, change: f
         0xD2 => f32::from_bits(0x4120_0000),
         0x40 => f32::from_bits(0x447A_0000),
         s if progress(s) => {
-            if !x(change).fcom(x(g::<f32>(0x858624).read())).test_parity(0x41) {
+            if !x(change).fcom(x(ONE.get())).test_parity(0x41) {
                 return;
             }
             f32::from_bits(0x447A_0000)
@@ -467,8 +463,8 @@ pub fn game_logic_calc_distance_to_forbidden_train_crossing(
     ignore: u8,
     out: GPtr<u8>,
 ) -> X87 {
-    let zero = x(g::<f32>(0x858B50).read());
-    let one = x(g::<f32>(0x858624).read());
+    let zero = x(ZERO.get());
+    let one = x(ONE.get());
     let mut min = f32::from_bits(0x47C3_5000);
     // `Some(dist)` when the crossing beats the bound and was stored
     let cross = |cxa: usize, cya: usize, bound: X87, min: &mut f32| -> Option<X87> {
@@ -511,6 +507,28 @@ pub fn game_logic_calc_distance_to_forbidden_train_crossing(
 
 use crate::bindings::max_f;
 use crate::bindings::min_f;
+use crate::views::Object;
+use crate::world::common::CAMERA_WIDE_SCREEN_ON;
+use crate::world::gamelogic::SKIP_TO_BE_FINISHED_BY_SCRIPT;
+use crate::world::gamelogic::SKIP_VEHICLE;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::rdata::HALF_PI;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_TENTH;
+use sa_core::rdata::ONE_TWENTIETH;
+use sa_core::rdata::PI_OVER_180;
+use sa_core::rdata::THIRTY_TWO;
+use sa_core::rdata::THOUSAND;
+use sa_core::rdata::TWENTY_FIVE;
+use sa_core::rdata::TWENTY_THREE;
+use sa_core::rdata::ZERO;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::view::View;
+use sa_core::views::EntityFlags;
+use crate::world::gamelogic::SKIP_TIMER;
+use sa_core::timer::TIME_MS;
+use crate::world::misc2::NUM_SET_PIECES;
+use sa_core::game::CURR_AREA;
 
 /// `CStats::GetFatAndMuscleModifier(eStatModAbilities)` (0x559AF0, cdecl, float in ST0): the ability modifiers
 /// built from fat (0xB793D4), muscle (0xB793DC), stamina-like 0xB793D8, the int stats 0xB791B8 / 0xB791A4 /

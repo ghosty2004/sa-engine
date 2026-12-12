@@ -74,7 +74,7 @@ pub fn mellow_out_chase_speed_boat(veh: GPtr<u8>) {
 fn tell_car(veh: GPtr<u8>, target: GPtr<u8>, mission: u8) {
     let field = veh.byte_add(0x41C);
     field.cast::<GPtr<u8>>().write(target);
-    entity_register_reference(target, field);
+    entity_register_reference(target.into(), field);
     join_car_with_road_system(veh);
     let b = rd::<u8>(veh, 0x428);
     wr::<u8>(veh, 0x3BA, mission);

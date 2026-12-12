@@ -26,7 +26,7 @@ pub fn task_simple_car_force_ped_out_ctor_647710(this: GPtr<u8>, veh: GPtr<u8>, 
     wr(this, 8, veh);
     wr::<u32>(this, 0xC, door);
     if !veh.is_null() {
-        register_reference(veh, this.byte_add(8));
+        register_reference(veh.into(), this.byte_add(8));
     }
     this
 }
@@ -37,7 +37,7 @@ fn car_task_dtor(this: GPtr<u8>, vt: u32) {
     wr::<u32>(this, 0, vt);
     let veh = rd::<GPtr<u8>>(this, 8);
     if !veh.is_null() {
-        clean_up_old_reference(veh, this.byte_add(8));
+        clean_up_old_reference(veh.into(), this.byte_add(8));
     }
     task_simple_dtor(this);
 }

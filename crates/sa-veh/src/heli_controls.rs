@@ -10,7 +10,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, g, jne_mask, jp5, rd, wr, x, xi};
+use crate::common::{f32_of, g, jne_mask, jp5, rd, x, xi};
 
 use crate::bindings::keep_area_around_player_clear;
 use sa_core::bindings::cross_product;
@@ -26,12 +26,16 @@ use sa_world::bindings::pad_get_steering_left_right;
 use sa_world::bindings::pad_get_steering_up_down;
 
 use sa_core::field::ptr_of as buf;
+use sa_core::timer::TIME_STEP;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_world::views::VehicleFlags;
+use sa_world::views::Vehicle;
 
 fn decay() -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(
         0x822130,
         x(FORTY_NINE_FIFTIETHS_87167C.get()).to_f64(),
-        x(g::<f32>(0xB7_CB5C).read()).to_f64(),
+        x(TIME_STEP.get()).to_f64(),
     ))
 }
 
@@ -48,14 +52,14 @@ fn clamp1(v: f32) -> f32 {
 
 /// Scaled by a flying-handling factor, clamped to [-2, 2] (recomputed per comparison, as the
 /// original does).
-fn stabiliser(this: GPtr<u8>, a: &[u32; 3], k: isize) -> f32 {
+fn stabiliser(this: Heli, a: &[u32; 3], k: isize) -> f32 {
     let s = || {
         let f = |i: usize| f32::from_bits(a[i]);
         x(f(1))
-            .fmul_m(rd::<f32>(this, 0x48))
-            .fadd(x(f(2)).fmul_m(rd::<f32>(this, 0x4C)))
-            .fadd(x(f(0)).fmul_m(rd::<f32>(this, 0x44)))
-            .fmul_m(rd::<f32>(rd::<GPtr<u8>>(this, 0x388), k))
+            .fmul_m(this.move_speed().y().read())
+            .fadd(x(f(2)).fmul_m(this.move_speed().z().read()))
+            .fadd(x(f(0)).fmul_m(this.move_speed().x().read()))
+            .fmul_m(rd::<f32>(Vehicle::from(this).flying_handling_data().read(), k))
     };
     if !s().fcom(x(TWO.get())).test_any(0x41) || jne_mask(x(MINUS_TWO.get()), s(), 0x41) {
         if !jne_mask(s(), x(TWO.get()), 0x41) {
@@ -90,7 +94,7 @@ impl Heli {
             let lr = pad_get_steering_left_right(pad);
             self.steering_left_right().write(f32_of(xi(-i32::from(lr)).fmul_m(ONE_OVER_128.get())));
         };
-        if g::<u8>(0xB6_EC2E).read() != 0 && g::<u8>(0xC1_CC03).read() != 0 {
+        if USE_MOUSE_3RD_PERSON.get() != 0 && g::<u8>(0xC1_CC03).read() != 0 {
             pad_get_pad((id as u32) as i32);
             let mut mouse = x(g::<f32>(0xB7_3424).read()).fcom(x(0.0)).test_parity(0x44);
             if !mouse {
@@ -144,20 +148,20 @@ impl Heli {
             let mut a = [0u32; 3];
             cross_product(buf(&mut a), buf(&mut up), m.into());
             vector_normalise(GPtr::<u8>::cast::<[f32;3]>(buf(&mut a)));
-            let pitch = stabiliser(self.into(), &a, 0x24);
+            let pitch = stabiliser(self, &a, 0x24);
             self.steering_up_down().write(pitch);
             let mut up2 = [0u32, 0, 0x3F80_0000];
             let mut b = [0u32; 3];
             let rr = cross_product(buf(&mut b), GPtr::<u8>::from(self.matrix().read()).byte_add(0x10), buf(&mut up2));
             let mut a2 = [rd::<u32>(rr, 0), rd::<u32>(rr, 4), rd::<u32>(rr, 8)];
             vector_normalise(GPtr::<u8>::cast::<[f32;3]>(buf(&mut a2)));
-            let yaw = stabiliser(self.into(), &a2, 0x1C);
+            let yaw = stabiliser(self, &a2, 0x1C);
             self.steering_left_right().write(yaw);
         }
         self.steer_angle().write(0.0);
         self.brake_pedal().write(1.0);
         self.gas_pedal().write(0.0);
-        wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_HANDBRAKE_ON);
         if rd::<u16>(pad, 0x10E) != 0 {
             keep_area_around_player_clear(find_player_ped(-1));
             let (mx, my, mz) = (x(self.move_speed().x().read()), x(self.move_speed().y().read()), x(self.move_speed().z().read()));

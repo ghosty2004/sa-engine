@@ -46,7 +46,7 @@ fn release_physical(s: AeSound) {
     let r = s.physical_entity().ptr();
     let e = s.physical_entity().read();
     if !e.is_null() {
-        cleanup_old_reference(e, r.cast::<u8>());
+        cleanup_old_reference(e.into(), r.cast::<u8>());
         wr::<u32>(s.into(), 8, 0);
     }
 }
@@ -92,7 +92,7 @@ pub fn register_with_physical_entity(this: GPtr<u8>, entity: GPtr<u8>) {
     release_physical(AeSound::from(this));
     if !entity.is_null() {
         wr::<GPtr<u8>>(this, 8, entity);
-        register_reference(entity, this.byte_add(8));
+        register_reference(entity.into(), this.byte_add(8));
     }
 }
 
@@ -206,7 +206,7 @@ pub fn assign(this: AeSound, src: GPtr<u8>) -> GPtr<u8> {
     let e = rd::<GPtr<u8>>(src, 8);
     if !e.is_null() {
         this.physical_entity().write(e);
-        register_reference(rd::<GPtr<u8>>(src, 8), this.physical_entity().ptr());
+        register_reference(rd::<GPtr<u8>>(src, 8).into(), this.physical_entity().ptr());
     }
     this.into()
 }

@@ -97,7 +97,7 @@ pub fn vehicle_add_passenger_auto(this: Vehicle, ped: GPtr<u8>) -> u8 {
         let slot = this.ptr().byte_add(0x464 + 4 * i as isize);
         if slot.cast::<u32>().read() == 0 {
             slot.cast::<u32>().write(ped.addr() as u32);
-            entity_register_reference(ped, slot);
+            entity_register_reference(ped.into(), slot);
             let n = this.ptr().byte_add(0x484);
             n.write(n.read().wrapping_add(1));
             return 1;

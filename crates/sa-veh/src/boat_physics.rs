@@ -52,10 +52,10 @@ fn scaled(k: X87, v: GPtr<u8>) -> [f32; 3] {
 }
 
 /// , the original's inlined dot product of the move speed with a matrix row.
-fn move_dot(this: GPtr<u8>, row: GPtr<u8>) -> X87 {
-    x(rd::<f32>(this, 0x4C)).fmul_m(rd::<f32>(row, 8))
-        .fadd(x(rd::<f32>(this, 0x48)).fmul_m(rd::<f32>(row, 4)))
-        .fadd(x(rd::<f32>(row, 0)).fmul_m(rd::<f32>(this, 0x44)))
+fn move_dot(this: Vehicle, row: GPtr<u8>) -> X87 {
+    x(this.move_speed().z().read()).fmul_m(rd::<f32>(row, 8))
+        .fadd(x(this.move_speed().y().read()).fmul_m(rd::<f32>(row, 4)))
+        .fadd(x(rd::<f32>(row, 0)).fmul_m(this.move_speed().x().read()))
 }
 
 fn mul_s(out: &mut [f32; 3], v: GPtr<u8>, s: f32) -> [f32; 3] {
@@ -155,7 +155,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
                 .fmul_m(MINUS_SEVENTEEN_OVER_100000.get()).fmul_m(force[2]);
             apply_turn_force(this.into(), cv(scaled(k, m.byte_add(0x10))), cv(rd3(m.byte_add(0x20))));
             on_water = false;
-            let s = move_dot(this.into(), m.byte_add(0x10)).fmul_m(MINUS_HALF_871DD0.get()).fmul_m(mass());
+            let s = move_dot(this, m.byte_add(0x10)).fmul_m(MINUS_HALF_871DD0.get()).fmul_m(mass());
             apply_move_force(this.into(), cv(scaled(s, m.byte_add(0x10))));
             let now = X87::from_f64_exact(f64::from(time_ms()));
             if !steer2().fcom(x(ZERO.get())).test_parity(0x44) {
@@ -220,7 +220,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
     // the handbrake drag
     if player && pad_get_hand_brake(pad) != 0 {
         let m = mat();
-        let d = move_dot(this.into(), m.byte_add(0x10));
+        let d = move_dot(this, m.byte_add(0x10));
         if gt(d, x(ZERO.get())) {
             let s = d.fmul_m(rd::<f32>(hd(), 0xBC)).fmul_m(ts()).fmul_m(imm).fmul_m(mass()).fmul_m(MINUS_ONE_TENTH.get());
             apply_move_force(this.into(), cv(scaled(s, m.byte_add(0x10))));
@@ -321,7 +321,7 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
     }
     let mut traction = 1.0f32;
     if player {
-        let t = f32_of(move_dot(this, mat().byte_add(0x10)).fmul_m(rd::<f32>(hd(), 0xA8)));
+        let t = f32_of(move_dot(this.into(), mat().byte_add(0x10)).fmul_m(rd::<f32>(hd(), 0xA8)));
         let t = if pad_get_hand_brake(pad) != 0 { x(t).fmul_m(HALF.get()) } else { x(t) };
         traction = f32_of(x(ONE.get()).fsub(t));
         if lt(x(traction), x(ZERO.get())) {
@@ -444,25 +444,25 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
 /// One splash particle of [`do_boat_splashes`]: velocity `((-forward * rand(0.8, 1.2)) -/+ right *
 /// rand(0.3, 0.7) + up * rand(0.8, 1.2)) * k` (each step one of the original's CVector operator
 /// calls), emitted at `pos`.
-fn splash(this: GPtr<u8>, pos: &mut [f32; 3], k: f32, side_sub: bool, mult: GPtr<u8>) {
-    let m = rd::<GPtr<u8>>(this, 0x14);
+fn splash(this: Vehicle, pos: &mut [f32; 3], k: f32, side_sub: bool, mult: GPtr<u8>) {
+    let m = this.matrix().get();
     let mut base = [
-        f32_of(x(rd::<f32>(m, 0x10)).fchs()),
-        f32_of(x(rd::<f32>(m, 0x14)).fchs()),
-        f32_of(x(rd::<f32>(m, 0x18)).fchs()),
+        f32_of(x(m.forward().x().read()).fchs()),
+        f32_of(x(m.forward().y().read()).fchs()),
+        f32_of(x(m.forward().z().read()).fchs()),
     ];
     let mut t = [0f32; 3];
     let r = f32_of(random_float_in_range(0.8, 1.2));
     let mut vel = mul_s(&mut t, vp(&mut base), r);
     let r = f32_of(random_float_in_range(0.3, 0.7));
-    let side = vector_mul_scalar(vp(&mut t), rd::<GPtr<u8>>(this, 0x14), r);
+    let side = vector_mul_scalar(vp(&mut t), this.matrix().get().ptr(), r);
     if side_sub {
         vector_sub_assign(vp(&mut vel), side);
     } else {
         vector_add_assign(vp(&mut vel), side);
     }
     let r = f32_of(random_float_in_range(0.8, 1.2));
-    let up = vector_mul_scalar(vp(&mut t), rd::<GPtr<u8>>(this, 0x14).byte_add(0x20), r);
+    let up = vector_mul_scalar(vp(&mut t), this.matrix().get().ptr().byte_add(0x20), r);
     vector_add_assign(vp(&mut vel), up);
     vec_mul_assign(vp(&mut vel), k);
     fx_add_particle(g::<GPtr<u8>>(0xA9_AE04).read(), vp(pos), vp(&mut vel), 0, mult, 0xBF80_0000, 1.2, 0.6, 0);
@@ -494,7 +494,7 @@ pub fn do_boat_splashes(this: Vehicle, damping: f32) {
     {
         return;
     }
-    let cruise = rd::<u8>(this.into(), 0x3BA) == 1;
+    let cruise = rd::<u8>(this.ptr(), 0x3BA) == 1;
     if cruise && g::<u8>(0xB7_CB4C).read() & 2 != 0 {
         return;
     }
@@ -553,10 +553,10 @@ pub fn do_boat_splashes(this: Vehicle, damping: f32) {
     let mut t = [0f32; 3];
     let mut v0 = [f32_of(x(min_x).fmul_m(xm)), half_y, z];
     let mut p0 = rd3(matrix_mul_vec(vp(&mut t), GPtr::<u8>::from(this.matrix().read()), vp(&mut v0)));
-    splash(this.into(), &mut p0, k, true, mult);
+    splash(this, &mut p0, k, true, mult);
     let mut v1 = [f32_of(x(max_x).fmul_m(xm)), half_y, z];
     let mut p1 = rd3(matrix_mul_vec(vp(&mut t), GPtr::<u8>::from(this.matrix().read()), vp(&mut v1)));
-    splash(this.into(), &mut p1, k, false, mult);
+    splash(this, &mut p1, k, false, mult);
 }
 
 /// This module's registrations.

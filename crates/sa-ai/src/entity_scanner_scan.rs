@@ -10,8 +10,6 @@ use sa_core::hook;
 
 use crate::common::*;
 
-/// `CWorld::ms_nCurrentScanCode`, `CWorld::ms_aRepeatSectors` (16 x 16, 12 bytes: vehicles, peds, objects)
-const SCAN_CODE: usize = 0xB7CD78;
 const REPEAT_SECTORS: usize = 0xB992B8;
 
 use crate::bindings::entity_scanner_clear as scanner_clear;
@@ -21,6 +19,9 @@ use sa_world::bindings::world_clear_scan_codes;
 use sa_world::bindings::crt_floor as floor;
 
 use sa_core::field::gf as ldf;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `ftol(floor(double((c ± r) * k + b)))` (k `[0x858B38]`, b `[0x858B34]`; x87, the double of the register).
 fn sector_of(v: X87) -> i32 {
@@ -39,7 +40,7 @@ fn sector_of(v: X87) -> i32 {
 /// (+0x4C, referenced).
 #[hook(addr = 0x5FFA20, conv = thiscall, name = "CEntityScanner::ScanForEntitiesInRange", expect = "83 EC 64 53 8B D9 8B 43 04",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn scan_for_entities_in_range(this: GPtr<u8>, kind: i32, ped: GPtr<u8>) {
+pub fn scan_for_entities_in_range(this: GPtr<u8>, kind: i32, ped: Ped) {
     let c = rd::<i32>(this, 4);
     let first = c == 0;
     let c = c.wrapping_add(1);
@@ -51,15 +52,15 @@ pub fn scan_for_entities_in_range(this: GPtr<u8>, kind: i32, ped: GPtr<u8>) {
         return;
     }
     scanner_clear(this);
-    let is_player = find_player_ped(-1).addr() == ped.addr();
-    let ti = rd::<GPtr<u8>>(ped, 0x47C);
+    let is_player = find_player_ped(-1).addr() == ped.ptr().addr();
+    let ti = ped.intelligence().read();
     let r = if !x(rd::<f32>(ti, 0xBC)).fcom(x(rd::<f32>(ti, 0xC0))).test_any(0x41) {
         rd::<f32>(ti, 0xBC)
     } else {
         rd::<f32>(ti, 0xC0)
     };
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let pos = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
+    let m = ped.matrix().get().ptr();
+    let pos = if m.is_null() { ped.placement().ptr() } else { m.byte_add(0x30) };
     let mut count: i32 = 0;
     let mut dists = [f32::MAX; 16];
     let low = |c: X87| if sector_of(c) > 0 { sector_of(c) } else { 0 };
@@ -68,7 +69,7 @@ pub fn scan_for_entities_in_range(this: GPtr<u8>, kind: i32, ped: GPtr<u8>) {
     let y0 = low(x(rd::<f32>(pos, 4)).fsub_m(r));
     let x1 = high(x(r).fadd_m(rd::<f32>(pos, 0)));
     let y1 = high(x(r).fadd_m(rd::<f32>(pos, 4)));
-    let sc = g::<u16>(SCAN_CODE);
+    let sc = CURRENT_SCAN_CODE.ptr();
     let mut code = sc.read();
     if code == 0xFFFF {
         world_clear_scan_codes();
@@ -77,7 +78,7 @@ pub fn scan_for_entities_in_range(this: GPtr<u8>, kind: i32, ped: GPtr<u8>) {
         code += 1;
     }
     sc.write(code);
-    wr::<u16>(ped, 0x2C, code);
+    ped.scan_code().write(code);
     let slots = this.byte_add(0xC);
     let mut y = y0;
     while y <= y1 {
@@ -144,13 +145,13 @@ pub fn scan_for_entities_in_range(this: GPtr<u8>, kind: i32, ped: GPtr<u8>) {
     for i in 0..count.max(0) as isize {
         let s = rd::<GPtr<u8>>(slots, 4 * i);
         if !s.is_null() {
-            register_reference(s, slots.byte_add(4 * i));
+            register_reference(s.into(), slots.byte_add(4 * i));
         }
     }
     let first = rd::<GPtr<u8>>(slots, 0);
     if !first.is_null() {
         wr::<u32>(this, 0x4C, first.addr() as u32);
-        register_reference(first, this.byte_add(0x4C));
+        register_reference(first.into(), this.byte_add(0x4C));
     }
 }
 

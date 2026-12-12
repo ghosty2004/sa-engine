@@ -38,6 +38,8 @@ pub fn localisation_kicking_when_down_native() -> u8 {
 pub const NATIVES: &[sa_core::abi::NativeReg] = &[NATIVE_LOCALISATION_BLOOD_NATIVE, NATIVE_LOCALISATION_KICKING_WHEN_DOWN_NATIVE];
 
 use sa_world::world::common::entity_pos as pos;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 const PI: u32 = 0x4049_0FDB;
 const TWO_PI: u32 = 0x40C9_0FDB;
@@ -69,7 +71,7 @@ fn row_dot(m: GPtr<u8>, row: isize, dx: f32, dy: f32, dz: X87) -> X87 {
        route = "L2", hazards = "x87-transcendental,ax-al-return,stack-residue",
        recs = "weapon-combat,grove-walk",
        note = "fpatan; the ped argument slot holds the best target in the player loop")]
-pub fn fight_ground_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn fight_ground_target(this: GPtr<u8>, ped: Ped) -> u8 {
     if localisation_kicking_when_down() == 0 {
         return 0;
     }
@@ -84,11 +86,11 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let target = rd::<GPtr<u8>>(this, 0x18);
     if !target.is_null() {
         if rd::<u8>(target, 0x36) & 7 != 3 {
-            return u8::from(target == rd::<GPtr<u8>>(ped, 0x568));
+            return u8::from(target == ped.standing_on_entity().get().ptr());
         }
         ped_get_bone_position(target, bp, 3, 0);
         if ped_is_alive(rd::<GPtr<u8>>(this, 0x18)) as u8 != 0 {
-            let low = x(rd::<f32>(pos(ped), 8)).fsub_m(f32::from_bits(K1));
+            let low = x(rd::<f32>(pos(ped.ptr()), 8)).fsub_m(f32::from_bits(K1));
             if low.fcom(x(bone[2])).test_any(0x41) {
                 if rd::<u32>(rd::<GPtr<u8>>(this, 0x18), 0x46C) & 0x0400_0000 == 0 {
                     return 0;
@@ -109,7 +111,7 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         }
         let t = rd::<GPtr<u8>>(this, 0x18);
         let m = placeable_get_matrix(t);
-        let (tp, pp) = (pos(t), pos(ped));
+        let (tp, pp) = (pos(t), pos(ped.ptr()));
         let dx = x(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(pp, 0));
         let dy = x(rd::<f32>(tp, 4)).fsub_m(rd::<f32>(pp, 4));
         let dz = x(rd::<f32>(tp, 8)).fsub_m(rd::<f32>(pp, 8));
@@ -123,14 +125,14 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         let t = rd::<GPtr<u8>>(this, 0x18);
         let m = placeable_get_matrix(t);
         let mut d = [0f32; 3];
-        let out = vector_sub(GPtr::from_raw(d.as_mut_ptr()).cast(), pos(t), pos(ped));
+        let out = vector_sub(GPtr::from_raw(d.as_mut_ptr()).cast(), pos(t), pos(ped.ptr()));
         let r = X87::from_f64_exact(dot_product(out, m).to_f64());
         return u8::from(!r.fabs().fcom(x(r1)).test_parity(0x05));
     }
-    if ped_is_player(ped) == 0 {
+    if ped_is_player(ped.ptr()) == 0 {
         return 0;
     }
-    let list = rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x130);
+    let list = ped.intelligence().read().byte_add(0x130);
     let mut best: GPtr<u8> = GPtr::NULL;
     let mut best_angle: f32 = 0.0;
     let mut best_diff = x(f32::from_bits(PI)).to_f32();
@@ -141,12 +143,12 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         }
         ped_get_bone_position(e, bp, 3, 0);
         if rd::<u32>(e, 0x530) != 0x37 {
-            let low = x(rd::<f32>(pos(ped), 8)).fsub_m(f32::from_bits(K1));
+            let low = x(rd::<f32>(pos(ped.ptr()), 8)).fsub_m(f32::from_bits(K1));
             if low.fcom(x(bone[2])).test_any(0x41) {
                 continue;
             }
         }
-        let (ep, pp) = (pos(e), pos(ped));
+        let (ep, pp) = (pos(e), pos(ped.ptr()));
         let dx = x(rd::<f32>(ep, 0)).fsub_m(rd::<f32>(pp, 0)).to_f32();
         let dy = x(rd::<f32>(ep, 4)).fsub_m(rd::<f32>(pp, 4)).to_f32();
         let dz = x(rd::<f32>(ep, 8)).fsub_m(rd::<f32>(pp, 8));
@@ -158,7 +160,7 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             continue;
         }
         let ang = x(dx).fchs().fpatan(x(dy)).to_f32();
-        let mut diff = x(ang).fsub_m(rd::<f32>(ped, 0x558));
+        let mut diff = x(ang).fsub_m(ped.current_rotation().read());
         if !diff.fcom(x(f32::from_bits(NEG_PI))).test_parity(0x05) {
             diff = diff.fadd_m(f32::from_bits(TWO_PI));
         } else if !diff.fcom(x(f32::from_bits(PI))).test_any(0x41) {
@@ -187,10 +189,10 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         }
     }
     if !best.is_null() {
-        wr::<f32>(ped, 0x55C, best_angle);
+        ped.aiming_rotation().write(best_angle);
         return 1;
     }
-    let v = rd::<GPtr<u8>>(ped, 0x568);
+    let v = ped.standing_on_entity().get().ptr();
     u8::from(!v.is_null() && rd::<u8>(v, 0x36) & 7 == 2 && rd::<u32>(v, 0x590) == 0)
 }
 

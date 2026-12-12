@@ -14,12 +14,8 @@ use sa_core::view::View;
 const DEFAULT_ANIM_CB: u32 = 0x4D1390;
 /// `CTaskSimpleDuck::DeleteDuckAnimCB` (0x692550), passed as the original address.
 const DELETE_DUCK_ANIM_CB: u32 = 0x692550;
-/// `CTimer::m_snTimeInMilliseconds`
-const TIME_MS: usize = 0xB7CB84;
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
-/// The `0.0f` constant the comparisons read.
-const F_ZERO: usize = 0x858B50;
 
 use sa_world::bindings::anim_blend_animation;
 use sa_anim::bindings::anim_set_delete_callback;
@@ -60,6 +56,14 @@ use sa_world::bindings::vector_mul_scalar as vector_mul_float;
 use crate::views::TaskManager;
 use crate::be_hit::{melee_combos, melee_hit_offsets};
 use sa_anim::manager::assoc_group;
+use crate::views::{TaskSimpleDuck, TaskSimpleFight};
+use sa_anim::manager::ANIM_ASSOC_GROUPS;
+use sa_anim::manager::NUM_ANIM_ASSOC_DEFINITIONS;
+use sa_core::game::STR_RB;
+use sa_core::rdata;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_world::views::Ped;
+use sa_world::views::PedFlags;
 orig! {
     // ---- virtual slots ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -105,7 +109,7 @@ orig! {
 
 /// `x87 fld [a]; fcomp [0.0]` helper: true when the `test ah, mask` branch is taken.
 fn cmp_zero(v: f32, mask: u8) -> bool {
-    x(v).fcom(x(g::<f32>(F_ZERO).read())).test_any(mask)
+    x(v).fcom(x(rdata::ZERO.get())).test_any(mask)
 }
 
 // ======================================================================================================
@@ -129,7 +133,7 @@ pub fn duck_ctor(this: GPtr<u8>, control: u32, length: u32, whizz: u32) -> GPtr<
     wr::<u32>(this, 0x20, 0);
     wr::<u8>(this, 0x24, control as u8);
     wr::<u8>(this, 0x25, 0xFF);
-    wr::<u32>(this, 8, g::<u32>(TIME_MS).read());
+    wr::<u32>(this, 8, sa_core::timer::TIME_MS.get());
     wr::<u32>(this, 0x10, 0);
     wr::<u32>(this, 0x14, 0);
     wr::<u16>(this, 0xC, length as u16);
@@ -137,10 +141,13 @@ pub fn duck_ctor(this: GPtr<u8>, control: u32, length: u32, whizz: u32) -> GPtr<
     this
 }
 
-/// `CTaskSimpleDuck::GetTaskType` (0x692020): `mov eax, 0x19F; ret` -> 415.
-#[hook(addr = 0x692020, conv = thiscall, name = "CTaskSimpleDuck::GetTaskType", expect = "B8 9F 01 00 00")]
-pub fn duck_get_task_type(_this: GPtr<u8>) -> u32 {
-    0x19F
+#[hook]
+impl TaskSimpleDuck {
+    /// `CTaskSimpleDuck::GetTaskType` (0x692020): `mov eax, 0x19F; ret` -> 415.
+    #[hook(addr = 0x692020, conv = thiscall, name = "CTaskSimpleDuck::GetTaskType", expect = "B8 9F 01 00 00")]
+    pub fn task_type(self) -> u32 {
+        0x19F
+    }
 }
 
 /// Shared tail of the two anim blocks of the duck destructor: when the association's blendAmount (+0x18)
@@ -156,21 +163,24 @@ fn duck_dtor_blend_out(a: GPtr<u8>, need_flag: bool) {
     wr::<u32>(a, 0x1C, 0xC100_0000);
 }
 
-/// `CTaskSimpleDuck::Destructor` (0x692030). vtable 0x870BC4; for the down/up anim (+0x10) then the move
-/// anim (+0x14): resets its finish callback to the default one and, while it is blending in (amount > 0,
-/// delta >= 0; for +0x10 only with flag bit 4 of +0x2E), sets its blendDelta to -8; then `~CTaskSimple`.
-#[hook(addr = 0x692030, conv = thiscall, name = "CTaskSimpleDuck::Destructor", expect = "6A FF 68 38 73 84 00")]
-pub fn duck_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x870BC4);
-    if !rd::<GPtr<u8>>(this, 0x10).is_null() {
-        anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x10), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        duck_dtor_blend_out(rd::<GPtr<u8>>(this, 0x10), true);
+#[hook]
+impl TaskSimpleDuck {
+    /// `CTaskSimpleDuck::Destructor` (0x692030). vtable 0x870BC4; for the down/up anim (+0x10) then the move
+    /// anim (+0x14): resets its finish callback to the default one and, while it is blending in (amount > 0,
+    /// delta >= 0; for +0x10 only with flag bit 4 of +0x2E), sets its blendDelta to -8; then `~CTaskSimple`.
+    #[hook(addr = 0x692030, conv = thiscall, name = "CTaskSimpleDuck::Destructor", expect = "6A FF 68 38 73 84 00")]
+    pub fn destructor(self) {
+        self.vtable().write(0x870BC4);
+        if !self.duck_anim().get().ptr().is_null() {
+            anim_set_finish_callback(self.duck_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+            duck_dtor_blend_out(self.duck_anim().get().ptr(), true);
+        }
+        if !self.move_anim().get().ptr().is_null() {
+            anim_set_finish_callback(self.move_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+            duck_dtor_blend_out(self.move_anim().get().ptr(), false);
+        }
+        task_simple_dtor(self.ptr());
     }
-    if !rd::<GPtr<u8>>(this, 0x14).is_null() {
-        anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x14), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        duck_dtor_blend_out(rd::<GPtr<u8>>(this, 0x14), false);
-    }
-    task_simple_dtor(this);
 }
 
 /// `CTaskSimpleDuck` scalar deleting destructor (0x6939D0, catalogued as `CTaskSimple::~CTaskSimple`):
@@ -185,143 +195,148 @@ pub fn duck_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     this
 }
 
-/// Common exit of `MakeAbortable` when the task finishes: clears the ped's "ducking" flag (bit 26 of
-/// +0x46C), sets +0x1A and returns true.
-fn duck_abort_done(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFBFF_FFFF);
-    wr::<u8>(this, 0x1A, 1);
-    1
+impl TaskSimpleDuck {
+    /// Common exit of `MakeAbortable` when the task finishes: clears the ped's "ducking" flag (bit 26 of
+    /// +0x46C), sets +0x1A and returns true.
+    fn abort_done(self, ped: Ped) -> u8 {
+        ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFBFF_FFFF));
+        self.need_to_set_duck_flag().write(true);
+        1
+    }
 }
 
-/// `CTaskSimpleDuck::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x692100).
-/// Immediate (2): the down/up anim (+0x10) gets blendDelta -1000 when flag bit 4 of +0x2E is set, else a
-/// `BlendAnimation(clump, ped+0x4D4, 3, 1000)` is started (its result unused); its finish callback is reset
-/// and +0x10 cleared; the move anim (+0x14) gets blendDelta -1000, finish callback reset, cleared; done.
-/// Urgent (1) with a whizz counter (+0xE, int16) > -1 and an event of type 0x31 whose word +0xE is 0x137
-/// and which has a source entity: done. Otherwise: false when the move anim's id (+0x2C) is 0x39/0x3B;
-/// delta = -8 (urgent) / -4; a down anim that is blending in (amount > 0, delta >= 0) gets the delta when
-/// flag bit 4 is set and `BlendAnimation(clump, ped+0x4D4, 3, -delta)` with ped+0x538 = 1; urgent clears
-/// it (finish callback reset). A move anim that is blending in gets the delta and loses flag bit 0 of +0x2E
-/// when urgent or its id is 0x38/0x3A; urgent clears it. The use-gun task's anim is cleared
-/// (`GetTaskUseGun` twice). Urgent: +0x18 = 1, done; else +0x19 = 1, false.
-#[hook(addr = 0x692100, conv = thiscall, name = "CTaskSimpleDuck::MakeAbortable", expect = "55 8B 6C 24 0C")]
-pub fn duck_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
-    if priority == 2 {
-        let a = rd::<GPtr<u8>>(this, 0x10);
-        if !a.is_null() {
-            if (rd::<u8>(a, 0x2E) >> 4) & 1 != 0 {
-                wr::<u32>(a, 0x1C, 0xC47A_0000);
-            } else {
-                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), rd::<u32>(ped, 0x4D4), 3, f32::from_bits(0x447A_0000));
+#[hook]
+impl TaskSimpleDuck {
+    /// `CTaskSimpleDuck::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x692100).
+    /// Immediate (2): the down/up anim (+0x10) gets blendDelta -1000 when flag bit 4 of +0x2E is set, else a
+    /// `BlendAnimation(clump, ped+0x4D4, 3, 1000)` is started (its result unused); its finish callback is reset
+    /// and +0x10 cleared; the move anim (+0x14) gets blendDelta -1000, finish callback reset, cleared; done.
+    /// Urgent (1) with a whizz counter (+0xE, int16) > -1 and an event of type 0x31 whose word +0xE is 0x137
+    /// and which has a source entity: done. Otherwise: false when the move anim's id (+0x2C) is 0x39/0x3B;
+    /// delta = -8 (urgent) / -4; a down anim that is blending in (amount > 0, delta >= 0) gets the delta when
+    /// flag bit 4 is set and `BlendAnimation(clump, ped+0x4D4, 3, -delta)` with ped+0x538 = 1; urgent clears
+    /// it (finish callback reset). A move anim that is blending in gets the delta and loses flag bit 0 of +0x2E
+    /// when urgent or its id is 0x38/0x3A; urgent clears it. The use-gun task's anim is cleared
+    /// (`GetTaskUseGun` twice). Urgent: +0x18 = 1, done; else +0x19 = 1, false.
+    #[hook(addr = 0x692100, conv = thiscall, name = "CTaskSimpleDuck::MakeAbortable", expect = "55 8B 6C 24 0C")]
+    pub fn make_abortable(self, ped: Ped, priority: i32, event: GPtr<u8>) -> u8 {
+        if priority == 2 {
+            let a = self.duck_anim().get().ptr();
+            if !a.is_null() {
+                if (rd::<u8>(a, 0x2E) >> 4) & 1 != 0 {
+                    wr::<u32>(a, 0x1C, 0xC47A_0000);
+                } else {
+                    anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
+                }
+                anim_set_finish_callback(self.duck_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                self.duck_anim().write(None);
             }
-            anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x10), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            wr::<u32>(this, 0x10, 0);
+            let m = self.move_anim().get().ptr();
+            if !m.is_null() {
+                wr::<u32>(m, 0x1C, 0xC47A_0000);
+                anim_set_finish_callback(self.move_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                self.move_anim().write(None);
+            }
+            return self.abort_done(ped);
         }
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        if priority == 1
+            && self.shot_whizzing_counter().read() > -1
+            && !event.is_null()
+            && v_event_get_type(event) == 0x31
+            && rd::<u16>(event, 0xE) == 0x137
+            && v_event_get_source_entity(event) != 0
+        {
+            return self.abort_done(ped);
+        }
+        let m = self.move_anim().get().ptr();
         if !m.is_null() {
-            wr::<u32>(m, 0x1C, 0xC47A_0000);
-            anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x14), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            wr::<u32>(this, 0x14, 0);
-        }
-        return duck_abort_done(this, ped);
-    }
-    if priority == 1
-        && rd::<i16>(this, 0xE) > -1
-        && !event.is_null()
-        && v_event_get_type(event) == 0x31
-        && rd::<u16>(event, 0xE) == 0x137
-        && v_event_get_source_entity(event) != 0
-    {
-        return duck_abort_done(this, ped);
-    }
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    if !m.is_null() {
-        let id = rd::<u16>(m, 0x2C);
-        if id == 0x39 || id == 0x3B {
-            return 0;
-        }
-    }
-    let delta: u32 = if priority == 1 { 0xC100_0000 } else { 0xC080_0000 };
-    let a = rd::<GPtr<u8>>(this, 0x10);
-    if !a.is_null() {
-        if !cmp_zero(rd::<f32>(a, 0x18), 0x41) && !cmp_zero(rd::<f32>(a, 0x1C), 0x01) {
-            if (rd::<u8>(a, 0x2E) >> 4) & 1 != 0 {
-                wr::<u32>(a, 0x1C, delta);
-            }
-            // fld delta; fchs; fstp: an exact sign flip.
-            let neg = f32_of(x(f32::from_bits(delta)).fchs()).to_bits();
-            anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), rd::<u32>(ped, 0x4D4), 3, f32::from_bits(neg));
-            wr::<u32>(ped, 0x538, 1);
-        }
-        if priority == 1 {
-            anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x10), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            wr::<u32>(this, 0x10, 0);
-        }
-    }
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    if !m.is_null() {
-        if !cmp_zero(rd::<f32>(m, 0x18), 0x41) && !cmp_zero(rd::<f32>(m, 0x1C), 0x01) {
             let id = rd::<u16>(m, 0x2C);
-            if priority == 1 || id == 0x38 || id == 0x3A {
-                wr::<u32>(m, 0x1C, delta);
-                let m2 = rd::<GPtr<u8>>(this, 0x14);
-                wr::<u8>(m2, 0x2E, rd::<u8>(m2, 0x2E) & 0xFE);
+            if id == 0x39 || id == 0x3B {
+                return 0;
             }
         }
-        if priority == 1 {
-            anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x14), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            wr::<u32>(this, 0x14, 0);
+        let delta: u32 = if priority == 1 { 0xC100_0000 } else { 0xC080_0000 };
+        let a = self.duck_anim().get().ptr();
+        if !a.is_null() {
+            if !cmp_zero(rd::<f32>(a, 0x18), 0x41) && !cmp_zero(rd::<f32>(a, 0x1C), 0x01) {
+                if (rd::<u8>(a, 0x2E) >> 4) & 1 != 0 {
+                    wr::<u32>(a, 0x1C, delta);
+                }
+                // fld delta; fchs; fstp: an exact sign flip.
+                let neg = f32_of(x(f32::from_bits(delta)).fchs()).to_bits();
+                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(neg));
+                ped.swimming_move_state().write(1);
+            }
+            if priority == 1 {
+                anim_set_finish_callback(self.duck_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                self.duck_anim().write(None);
+            }
         }
+        let m = self.move_anim().get().ptr();
+        if !m.is_null() {
+            if !cmp_zero(rd::<f32>(m, 0x18), 0x41) && !cmp_zero(rd::<f32>(m, 0x1C), 0x01) {
+                let id = rd::<u16>(m, 0x2C);
+                if priority == 1 || id == 0x38 || id == 0x3A {
+                    wr::<u32>(m, 0x1C, delta);
+                    let m2 = self.move_anim().get().ptr();
+                    wr::<u8>(m2, 0x2E, rd::<u8>(m2, 0x2E) & 0xFE);
+                }
+            }
+            if priority == 1 {
+                anim_set_finish_callback(self.move_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                self.move_anim().write(None);
+            }
+        }
+        if !ped_intelligence_get_task_use_gun(ped.intelligence().read()).is_null() {
+            let t = ped_intelligence_get_task_use_gun(ped.intelligence().read());
+            use_gun_clear_anim(t, ped.ptr());
+        }
+        if priority == 1 {
+            self.is_finished().write(1);
+            return self.abort_done(ped);
+        }
+        self.is_aborting().write(1);
+        0
     }
-    if !ped_intelligence_get_task_use_gun(rd::<GPtr<u8>>(ped, 0x47C)).is_null() {
-        let t = ped_intelligence_get_task_use_gun(rd::<GPtr<u8>>(ped, 0x47C));
-        use_gun_clear_anim(t, ped);
-    }
-    if priority == 1 {
-        wr::<u8>(this, 0x18, 1);
-        return duck_abort_done(this, ped);
-    }
-    wr::<u8>(this, 0x19, 1);
-    0
-}
 
-/// `CTaskSimpleDuck::ControlDuckMove(float moveX, float moveY)` (0x6923F0, `ret 8`; the floats are passed
-/// as their bits). Sets +0x1B; nothing more while the move direction (+0x1C) is +-1. Otherwise moves the
-/// move speed (+0x20) towards `moveY` by at most `timeStep * [0x858CA8]` (`diff > step`: += step;
-/// `diff < -step`: -= step; else = moveY). When `|moveY| < [0x858B1C]` and `|moveX| > [0x858C20]`, +0x20 = 0
-/// and +0x1C = 1 (moveX > 0) or -1. Returns true.
-#[hook(addr = 0x6923F0, conv = thiscall, name = "CTaskSimpleDuck::ControlDuckMove", expect = "8B 41 1C 3D 00 00 80 3F")]
-pub fn duck_control_duck_move(this: GPtr<u8>, move_x: u32, move_y: u32) -> u8 {
-    let dir = rd::<u32>(this, 0x1C);
-    wr::<u8>(this, 0x1B, 1);
-    if dir == 0x3F80_0000 || dir == 0xBF80_0000 {
-        return 1;
+    /// `CTaskSimpleDuck::ControlDuckMove(float moveX, float moveY)` (0x6923F0, `ret 8`; the floats are passed
+    /// as their bits). Sets +0x1B; nothing more while the move direction (+0x1C) is +-1. Otherwise moves the
+    /// move speed (+0x20) towards `moveY` by at most `timeStep * [0x858CA8]` (`diff > step`: += step;
+    /// `diff < -step`: -= step; else = moveY). When `|moveY| < [0x858B1C]` and `|moveX| > [0x858C20]`, +0x20 = 0
+    /// and +0x1C = 1 (moveX > 0) or -1. Returns true.
+    #[hook(addr = 0x6923F0, conv = thiscall, name = "CTaskSimpleDuck::ControlDuckMove", expect = "8B 41 1C 3D 00 00 80 3F")]
+    pub fn control_duck_move(self, move_x: u32, move_y: u32) -> u8 {
+        let dir = rd::<u32>(self.ptr(), 0x1C);
+        self.is_in_control().write(1);
+        if dir == 0x3F80_0000 || dir == 0xBF80_0000 {
+            return 1;
+        }
+        let mx = f32::from_bits(move_x);
+        let my = f32::from_bits(move_y);
+        let step = x(sa_core::timer::TIME_STEP.get()).fmul_m(rdata::SEVEN_HUNDREDTHS.get());
+        let diff = x(my).fsub_m(self.move_cmd().y().read());
+        if !diff.fcom(step).test_any(0x41) {
+            self.move_cmd().y().write(f32_of(step.fadd_m(self.move_cmd().y().read())));
+        } else if !diff.fcom(step.fchs()).test_parity(0x05) {
+            self.move_cmd().y().write(f32_of(x(self.move_cmd().y().read()).fsub(step)));
+        } else {
+            wr::<u32>(self.ptr(), 0x20, move_y);
+        }
+        // fld; fabs: the absolute value of a loaded f32 is exact.
+        if x(my.abs()).fcom(x(rdata::ONE_TENTH.get())).test_parity(0x05) {
+            return 1;
+        }
+        if x(mx.abs()).fcom(x(rdata::NINE_TENTHS.get())).test_any(0x41) {
+            return 1;
+        }
+        wr::<u32>(self.ptr(), 0x20, 0);
+        if !cmp_zero(mx, 0x41) {
+            wr::<u32>(self.ptr(), 0x1C, 0x3F80_0000);
+        } else {
+            wr::<u32>(self.ptr(), 0x1C, 0xBF80_0000);
+        }
+        1
     }
-    let mx = f32::from_bits(move_x);
-    let my = f32::from_bits(move_y);
-    let step = x(g::<f32>(TIME_STEP).read()).fmul_m(g::<f32>(0x858CA8).read());
-    let diff = x(my).fsub_m(rd::<f32>(this, 0x20));
-    if !diff.fcom(step).test_any(0x41) {
-        wr::<f32>(this, 0x20, f32_of(step.fadd_m(rd::<f32>(this, 0x20))));
-    } else if !diff.fcom(step.fchs()).test_parity(0x05) {
-        wr::<f32>(this, 0x20, f32_of(x(rd::<f32>(this, 0x20)).fsub(step)));
-    } else {
-        wr::<u32>(this, 0x20, move_y);
-    }
-    // fld; fabs: the absolute value of a loaded f32 is exact.
-    if x(my.abs()).fcom(x(g::<f32>(0x858B1C).read())).test_parity(0x05) {
-        return 1;
-    }
-    if x(mx.abs()).fcom(x(g::<f32>(0x858C20).read())).test_any(0x41) {
-        return 1;
-    }
-    wr::<u32>(this, 0x20, 0);
-    if !cmp_zero(mx, 0x41) {
-        wr::<u32>(this, 0x1C, 0x3F80_0000);
-    } else {
-        wr::<u32>(this, 0x1C, 0xBF80_0000);
-    }
-    1
 }
 
 /// `CTaskSimpleDuck::DeleteDuckAnimCB(CAnimBlendAssociation*, void* task)` (0x692550, cdecl). Nothing
@@ -364,18 +379,18 @@ pub fn duck_delete_duck_anim_cb(assoc: GPtr<u8>, data: GPtr<u8>) {
 /// type read before the skill call): true for fire type (+0) 0 (melee) or 5, weapon type 0x29, or flag
 /// bit 13 of +0x18; else false.
 #[hook(addr = 0x692610, conv = cdecl, name = "CTaskSimpleDuck::CanPedDuck", expect = "56 8B 74 24 08")]
-pub fn duck_can_ped_duck(ped: GPtr<u8>) -> u8 {
-    if ped_is_player(ped) != 0 && rd::<i32>(ped, 0x534) >= 6 {
+pub fn duck_can_ped_duck(ped: Ped) -> u8 {
+    if ped_is_player(ped.ptr()) != 0 && ped.move_state().read() >= 6 {
         return 0;
     }
     let slot = |p: GPtr<u8>| (i32::from(rd::<i8>(p, 0x718)) * 0x1C) as isize;
-    let ty = rd::<u32>(ped, 0x5A0 + slot(ped));
-    let skill = ped_get_weapon_skill(ped) as u32;
+    let ty = rd::<u32>(ped.ptr(), 0x5A0 + slot(ped.ptr()));
+    let skill = ped_get_weapon_skill(ped.ptr()) as u32;
     let info = weapon_info_get(ty as i32, (skill as i32) as u8);
     let fire = rd::<u32>(info, 0);
     if fire == 0
         || fire == 5
-        || rd::<u32>(ped, 0x5A0 + slot(ped)) == 0x29
+        || rd::<u32>(ped.ptr(), 0x5A0 + slot(ped.ptr())) == 0x29
         || (rd::<u32>(info, 0x18) >> 13) & 1 != 0
     {
         return 1;
@@ -383,237 +398,243 @@ pub fn duck_can_ped_duck(ped: GPtr<u8>) -> u8 {
     0
 }
 
-/// `CTaskSimpleDuck::SetMoveAnim(CPed*)` (0x6939F0, `ret 4`).
-/// Turning (+0x1C != 0, NaN included): a move anim (+0x14) other than 0x38/0x3A keeps playing (return);
-/// a 0x38/0x3A one gets the default finish callback; then blends anim 0x3B (+0x1C > 0) or 0x39 (group 0,
-/// delta 8) into +0x14 with `DeleteDuckAnimCB` as its *finish* callback.
-/// Not turning: speed (+0x20) > 0: unless a move anim other than 0x38 plays, (default finish callback on a
-/// 0x38 one and) blend 0x3A into +0x14 with `DeleteDuckAnimCB` as delete callback; speed < 0: the same with
-/// 0x3A / 0x38. Then the move anim's speed (+0x24) = min(|speed| as above, [0x870A90]).
-/// Speed 0 (or NaN): a 0x38/0x3A move anim loses flag bit 0 of +0x2E and gets blendDelta -4.
-#[hook(addr = 0x6939F0, conv = thiscall, name = "CTaskSimpleDuck::SetMoveAnim", expect = "56 8B F1 D9 46 1C")]
-pub fn duck_set_move_anim(this: GPtr<u8>, ped: GPtr<u8>) {
-    // fcomp; test ah, 0x44; jnp: taken only for Equal.
-    if x(rd::<f32>(this, 0x1C))
-        .fcom(x(g::<f32>(F_ZERO).read()))
-        .test_parity(0x44)
-    {
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        if !m.is_null() {
-            let id = rd::<u16>(m, 0x2C);
-            if id != 0x38 && id != 0x3A {
-                return;
+#[hook]
+impl TaskSimpleDuck {
+    /// `CTaskSimpleDuck::SetMoveAnim(CPed*)` (0x6939F0, `ret 4`).
+    /// Turning (+0x1C != 0, NaN included): a move anim (+0x14) other than 0x38/0x3A keeps playing (return);
+    /// a 0x38/0x3A one gets the default finish callback; then blends anim 0x3B (+0x1C > 0) or 0x39 (group 0,
+    /// delta 8) into +0x14 with `DeleteDuckAnimCB` as its *finish* callback.
+    /// Not turning: speed (+0x20) > 0: unless a move anim other than 0x38 plays, (default finish callback on a
+    /// 0x38 one and) blend 0x3A into +0x14 with `DeleteDuckAnimCB` as delete callback; speed < 0: the same with
+    /// 0x3A / 0x38. Then the move anim's speed (+0x24) = min(|speed| as above, [0x870A90]).
+    /// Speed 0 (or NaN): a 0x38/0x3A move anim loses flag bit 0 of +0x2E and gets blendDelta -4.
+    #[hook(addr = 0x6939F0, conv = thiscall, name = "CTaskSimpleDuck::SetMoveAnim", expect = "56 8B F1 D9 46 1C")]
+    pub fn set_move_anim(self, ped: Ped) {
+        // fcomp; test ah, 0x44; jnp: taken only for Equal.
+        if x(self.move_cmd().x().read())
+            .fcom(x(rdata::ZERO.get()))
+            .test_parity(0x44)
+        {
+            let m = self.move_anim().get().ptr();
+            if !m.is_null() {
+                let id = rd::<u16>(m, 0x2C);
+                if id != 0x38 && id != 0x3A {
+                    return;
+                }
+                anim_set_finish_callback(m, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
             }
-            anim_set_finish_callback(m, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+            let anim = if cmp_zero(self.move_cmd().x().read(), 0x41) {
+                0x39
+            } else {
+                0x3B
+            };
+            let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, anim, f32::from_bits(0x4100_0000));
+            self.move_anim().write(r.into());
+            anim_set_finish_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
+            return;
         }
-        let anim = if cmp_zero(rd::<f32>(this, 0x1C), 0x41) {
-            0x39
-        } else {
-            0x3B
-        };
-        let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, anim, f32::from_bits(0x4100_0000));
-        wr::<GPtr<u8>>(this, 0x14, r);
-        anim_set_finish_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-        return;
-    }
-    let speed = if !cmp_zero(rd::<f32>(this, 0x20), 0x41) {
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        let blend = if m.is_null() {
-            true
-        } else if rd::<u16>(m, 0x2C) != 0x38 {
-            false
-        } else {
-            anim_set_finish_callback(m, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            true
-        };
-        if blend {
-            let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 0x3A, f32::from_bits(0x4100_0000));
-            wr::<GPtr<u8>>(this, 0x14, r);
-            anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-        }
-        x(rd::<f32>(this, 0x20))
-    } else if !x(rd::<f32>(this, 0x20))
-        .fcom(x(g::<f32>(F_ZERO).read()))
-        .test_parity(0x05)
-    {
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        let blend = if m.is_null() {
-            true
-        } else if rd::<u16>(m, 0x2C) != 0x3A {
-            false
-        } else {
-            anim_set_finish_callback(m, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            true
-        };
-        if blend {
-            let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 0x38, f32::from_bits(0x4100_0000));
-            wr::<GPtr<u8>>(this, 0x14, r);
-            anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-        }
-        x(rd::<f32>(this, 0x20)).fchs()
-    } else {
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        if !m.is_null() {
-            let id = rd::<u16>(m, 0x2C);
-            if id == 0x38 || id == 0x3A {
-                wr::<u8>(m, 0x2E, rd::<u8>(m, 0x2E) & 0xFE);
-                wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x1C, 0xC080_0000);
+        let speed = if !cmp_zero(self.move_cmd().y().read(), 0x41) {
+            let m = self.move_anim().get().ptr();
+            let blend = if m.is_null() {
+                true
+            } else if rd::<u16>(m, 0x2C) != 0x38 {
+                false
+            } else {
+                anim_set_finish_callback(m, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                true
+            };
+            if blend {
+                let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x3A, f32::from_bits(0x4100_0000));
+                self.move_anim().write(r.into());
+                anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
             }
-        }
-        return;
-    };
-    // fld [0x870A90]; fcomp st(1); test ah, 0x41; jne keep: the limit replaces the speed when greater.
-    let lim = x(g::<f32>(0x870A90).read());
-    let v = if !lim.fcom(speed).test_any(0x41) {
-        x(g::<f32>(0x870A90).read())
-    } else {
-        speed
-    };
-    wr::<f32>(rd::<GPtr<u8>>(this, 0x14), 0x24, f32_of(v));
-}
-
-/// `CTaskSimpleDuck::ProcessPed(CPed*)` (0x694390). See the inline comments; returns true when the task
-/// finished.
-#[hook(addr = 0x694390, conv = thiscall, name = "CTaskSimpleDuck::ProcessPed", expect = "53 55 56 8B F1")]
-pub fn duck_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    // Finished (+0x18) or health (+0x540) below [0x858624] (jnp after `test ah, 5`: Less only).
-    if rd::<u8>(this, 0x18) != 0
-        || !x(rd::<f32>(ped, 0x540))
-            .fcom(x(g::<f32>(0x858624).read()))
+            x(self.move_cmd().y().read())
+        } else if !x(self.move_cmd().y().read())
+            .fcom(x(rdata::ZERO.get()))
             .test_parity(0x05)
-    {
-        if rd::<u8>(this, 0x19) == 0 {
-            v_make_abortable(this, ped, 1, GPtr::NULL);
-        }
-        if rd::<u8>(this, 0x1A) == 0 {
-            wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFBFF_FFFF);
-        }
-        return 1;
+        {
+            let m = self.move_anim().get().ptr();
+            let blend = if m.is_null() {
+                true
+            } else if rd::<u16>(m, 0x2C) != 0x3A {
+                false
+            } else {
+                anim_set_finish_callback(m, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                true
+            };
+            if blend {
+                let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x38, f32::from_bits(0x4100_0000));
+                self.move_anim().write(r.into());
+                anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
+            }
+            x(self.move_cmd().y().read()).fchs()
+        } else {
+            let m = self.move_anim().get().ptr();
+            if !m.is_null() {
+                let id = rd::<u16>(m, 0x2C);
+                if id == 0x38 || id == 0x3A {
+                    wr::<u8>(m, 0x2E, rd::<u8>(m, 0x2E) & 0xFE);
+                    wr::<u32>(self.move_anim().get().ptr(), 0x1C, 0xC080_0000);
+                }
+            }
+            return;
+        };
+        // fld [0x870A90]; fcomp st(1); test ah, 0x41; jne keep: the limit replaces the speed when greater.
+        let lim = x(g::<f32>(0x870A90).read());
+        let v = if !lim.fcom(speed).test_any(0x41) {
+            x(g::<f32>(0x870A90).read())
+        } else {
+            speed
+        };
+        wr::<f32>(self.move_anim().get().ptr(), 0x24, f32_of(v));
     }
-    if rd::<u8>(this, 0x1A) != 0 {
-        // First run: resolve a primary and a secondary duck task.
-        let mut primary = task_manager_get_simplest_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
-        if !primary.is_null() && v_get_task_type(primary) != 0x19F {
-            primary = GPtr::NULL;
-        }
-        let mut secondary = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(1));
-        if !secondary.is_null() && v_get_task_type(secondary) != 0x19F {
-            secondary = GPtr::NULL;
-        }
-        if secondary == this && !primary.is_null() {
-            duck_abort_because_of_other_duck(primary, ped);
-        } else if primary == this && !secondary.is_null() {
-            v_make_abortable(this, ped, 1, GPtr::NULL);
-            return 0;
-        }
-        if !ped_intelligence_get_task_use_gun(rd::<GPtr<u8>>(ped, 0x47C)).is_null() {
-            let t = ped_intelligence_get_task_use_gun(rd::<GPtr<u8>>(ped, 0x47C));
-            use_gun_clear_anim(t, ped);
-        }
-        wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) | 0x0400_0000);
-        wr::<u8>(this, 0x1A, 0);
-    } else if rd::<u32>(ped, 0x46C) & 0x0400_0000 == 0 {
-        wr::<u8>(this, 0x18, 1);
-    }
-    if rd::<u8>(this, 0x19) != 0 {
-        return 0;
-    }
-    if rd::<u8>(this, 0x1B) == 0 {
-        // No control this frame: count down +0x25; when it was 0, ask to abort (urgent).
-        let c = rd::<u8>(this, 0x25);
-        wr::<u8>(this, 0x25, c.wrapping_sub(1));
-        if c == 0 && v_make_abortable(this, ped, 1, GPtr::NULL) != 0 {
-            wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFBFF_FFFF);
+
+    /// `CTaskSimpleDuck::ProcessPed(CPed*)` (0x694390). See the inline comments; returns true when the task
+    /// finished.
+    #[hook(addr = 0x694390, conv = thiscall, name = "CTaskSimpleDuck::ProcessPed", expect = "53 55 56 8B F1")]
+    pub fn process_ped(self, ped: Ped) -> u8 {
+        // Finished (+0x18) or health (+0x540) below [0x858624] (jnp after `test ah, 5`: Less only).
+        if self.is_finished().read() as u8 != 0
+            || !x(ped.health().read())
+                .fcom(x(rdata::ONE.get()))
+                .test_parity(0x05)
+        {
+            if self.is_aborting().read() as u8 == 0 {
+                v_make_abortable(self.ptr(), ped.ptr(), 1, GPtr::NULL);
+            }
+            if !self.need_to_set_duck_flag().read() {
+                ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFBFF_FFFF));
+            }
             return 1;
         }
-        return 0;
-    }
-    let len = rd::<u16>(this, 0xC);
-    wr::<u8>(this, 0x25, 4);
-    if len != 0 && g::<u32>(TIME_MS).read() > u32::from(len).wrapping_add(rd::<u32>(this, 8)) {
-        v_make_abortable(this, ped, 0, GPtr::NULL);
-    }
-    if rd::<i16>(this, 0xE) > 0 {
-        let v = x(g::<f32>(TIME_STEP).read())
-            .fmul_m(g::<f32>(0x858B38).read())
-            .fmul_m(g::<f32>(0x858C4C).read());
-        let n = ftol32(v) as u16;
-        wr::<u16>(this, 0xE, rd::<u16>(this, 0xC).wrapping_sub(n));
-    }
-    let a = rd::<GPtr<u8>>(this, 0x10);
-    if a.is_null() {
-        let w = clump_get_association_id(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0xA);
-        if !w.is_null() {
-            wr::<u32>(w, 0x1C, 0xC000_0000);
+        if self.need_to_set_duck_flag().read() {
+            // First run: resolve a primary and a secondary duck task.
+            let mut primary = task_manager_get_simplest_active_task(ped.intelligence().read().byte_add(4));
+            if !primary.is_null() && v_get_task_type(primary) != 0x19F {
+                primary = GPtr::NULL;
+            }
+            let mut secondary = GPtr::<u8>::from(TaskManager::from(ped.intelligence().read().byte_add(4)).get_task_secondary(1));
+            if !secondary.is_null() && v_get_task_type(secondary) != 0x19F {
+                secondary = GPtr::NULL;
+            }
+            if secondary == self.ptr() && !primary.is_null() {
+                duck_abort_because_of_other_duck(primary, ped.ptr());
+            } else if primary == self.ptr() && !secondary.is_null() {
+                v_make_abortable(self.ptr(), ped.ptr(), 1, GPtr::NULL);
+                return 0;
+            }
+            if !ped_intelligence_get_task_use_gun(ped.intelligence().read()).is_null() {
+                let t = ped_intelligence_get_task_use_gun(ped.intelligence().read());
+                use_gun_clear_anim(t, ped.ptr());
+            }
+            ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() | 0x0400_0000));
+            self.need_to_set_duck_flag().write(false);
+        } else if ped.ped_flags().read().bits() & 0x0400_0000 == 0 {
+            self.is_finished().write(1);
         }
-        let (anim, other) = if rd::<u8>(this, 0x24) != 0 {
-            (0x37, 0x8D)
-        } else {
-            (0x8D, 0x37)
-        };
-        let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, anim, f32::from_bits(0x4080_0000));
-        wr::<GPtr<u8>>(this, 0x10, r);
-        anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-        let o = clump_get_association_id(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), other);
-        if !o.is_null() && !cmp_zero(rd::<f32>(o, 0x18), 0x41) && !cmp_zero(rd::<f32>(o, 0x1C), 0x01) {
-            if (rd::<u8>(o, 0x2E) >> 4) & 1 != 0 {
-                wr::<u32>(o, 0x1C, 0xC080_0000);
+        if self.is_aborting().read() as u8 != 0 {
+            return 0;
+        }
+        if self.is_in_control().read() as u8 == 0 {
+            // No control this frame: count down +0x25; when it was 0, ask to abort (urgent).
+            let c = self.count_down_frames().read() as u8;
+            self.count_down_frames().write((c.wrapping_sub(1)) as i8);
+            if c == 0 && v_make_abortable(self.ptr(), ped.ptr(), 1, GPtr::NULL) != 0 {
+                ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFBFF_FFFF));
+                return 1;
+            }
+            return 0;
+        }
+        let len = self.length_of_duck().read();
+        self.count_down_frames().write(4);
+        if len != 0 && sa_core::timer::TIME_MS.get() > u32::from(len).wrapping_add(self.start_time().read()) {
+            v_make_abortable(self.ptr(), ped.ptr(), 0, GPtr::NULL);
+        }
+        if self.shot_whizzing_counter().read() > 0 {
+            let v = x(sa_core::timer::TIME_STEP.get())
+                .fmul_m(rdata::ONE_FIFTIETH.get())
+                .fmul_m(rdata::THOUSAND.get());
+            let n = ftol32(v) as u16;
+            self.shot_whizzing_counter().write((self.length_of_duck().read().wrapping_sub(n)) as i16);
+        }
+        let a = self.duck_anim().get().ptr();
+        if a.is_null() {
+            let w = clump_get_association_id(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0xA);
+            if !w.is_null() {
+                wr::<u32>(w, 0x1C, 0xC000_0000);
+            }
+            let (anim, other) = if self.duck_control_type().read() != 0 {
+                (0x37, 0x8D)
             } else {
-                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 3, f32::from_bits(0x4080_0000));
+                (0x8D, 0x37)
+            };
+            let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, anim, f32::from_bits(0x4080_0000));
+            self.duck_anim().write(r.into());
+            anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
+            let o = clump_get_association_id(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), other);
+            if !o.is_null() && !cmp_zero(rd::<f32>(o, 0x18), 0x41) && !cmp_zero(rd::<f32>(o, 0x1C), 0x01) {
+                if (rd::<u8>(o, 0x2E) >> 4) & 1 != 0 {
+                    wr::<u32>(o, 0x1C, 0xC080_0000);
+                } else {
+                    anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 3, f32::from_bits(0x4080_0000));
+                }
+            }
+        } else if !x(rd::<f32>(a, 0x18))
+            .fcom(x(g::<f32>(0x862CD0).read()))
+            .test_any(0x41)
+        {
+            let ct = self.duck_control_type().read();
+            if ct == 2 || ct == 4 {
+                duck_set_move_anim_orig(self.ptr(), ped.ptr());
             }
         }
-    } else if !x(rd::<f32>(a, 0x18))
-        .fcom(x(g::<f32>(0x862CD0).read()))
-        .test_any(0x41)
-    {
-        let ct = rd::<u8>(this, 0x24);
-        if ct == 2 || ct == 4 {
-            duck_set_move_anim_orig(this, ped);
+        if self.duck_control_type().read() == 2 {
+            self.is_in_control().write(0);
         }
+        0
     }
-    if rd::<u8>(this, 0x24) == 2 {
-        wr::<u8>(this, 0x1B, 0);
-    }
-    0
 }
 
 // ======================================================================================================
 // CTaskSimpleFight
 // ======================================================================================================
 
-/// `CTaskSimpleFight::CTaskSimpleFight(CEntity* target, int32 command, uint32 idleTime)` (0x61C470,
-/// `ret 0xC`). `CTaskSimple` base; +0x24 = +0x25 = 0xFF; vtable 0x86D684; bytes +8 = 0, +9 = 1, +0xA = 0;
-/// +0xC = 0x21 (no anim group); word +0x12 = 0; +0x14 = +0x15 = 0; +0x18 = target; +0x1C = +0x20 = 0;
-/// +0x26 = command (low byte); +0x27 = 0; registers the target reference; word +0x10 = min(idleTime, 60000).
-#[hook(addr = 0x61C470, conv = thiscall, name = "CTaskSimpleFight::CTaskSimpleFight", expect = "6A FF 68 18 F3 83 00")]
-pub fn fight_ctor(this: GPtr<u8>, target: GPtr<u8>, command: u32, idle_time: u32) -> GPtr<u8> {
-    task_simple_ctor(this);
-    wr::<u8>(this, 0x24, 0xFF);
-    wr::<u8>(this, 0x25, 0xFF);
-    wr::<u32>(this, 0, 0x86D684);
-    wr::<u8>(this, 8, 0);
-    wr::<u8>(this, 9, 1);
-    wr::<u8>(this, 0xA, 0);
-    wr::<u32>(this, 0xC, 0x21);
-    wr::<u16>(this, 0x12, 0);
-    wr::<u8>(this, 0x14, 0);
-    wr::<u8>(this, 0x15, 0);
-    wr::<GPtr<u8>>(this, 0x18, target);
-    wr::<u32>(this, 0x1C, 0);
-    wr::<u32>(this, 0x20, 0);
-    wr::<u8>(this, 0x26, command as u8);
-    wr::<u8>(this, 0x27, 0);
-    if !target.is_null() {
-        entity_register_reference(target, this.byte_add(0x18));
+#[hook]
+impl TaskSimpleFight {
+    /// `CTaskSimpleFight::CTaskSimpleFight(CEntity* target, int32 command, uint32 idleTime)` (0x61C470,
+    /// `ret 0xC`). `CTaskSimple` base; +0x24 = +0x25 = 0xFF; vtable 0x86D684; bytes +8 = 0, +9 = 1, +0xA = 0;
+    /// +0xC = 0x21 (no anim group); word +0x12 = 0; +0x14 = +0x15 = 0; +0x18 = target; +0x1C = +0x20 = 0;
+    /// +0x26 = command (low byte); +0x27 = 0; registers the target reference; word +0x10 = min(idleTime, 60000).
+    #[hook(addr = 0x61C470, conv = thiscall, name = "CTaskSimpleFight::CTaskSimpleFight", expect = "6A FF 68 18 F3 83 00")]
+    pub fn constructor(self, target: GPtr<u8>, command: u32, idle_time: u32) -> GPtr<u8> {
+        task_simple_ctor(self.ptr());
+        self.combo_set().write(-1);
+        self.current_move().write(-1);
+        self.vtable().write(0x86D684);
+        self.is_finished().write(false);
+        self.is_in_control().write(true);
+        self.anims_referenced().write(false);
+        self.required_anim_group().write(0x21);
+        self.idle_counter().write(0);
+        self.continue_strike().write(0);
+        self.chain_counter().write(0);
+        self.target_entity().write(target.into());
+        self.anim().write(None);
+        self.idle_anim().write(None);
+        self.next_command().write(command as u8);
+        self.last_command().write(0);
+        if !target.is_null() {
+            entity_register_reference(target.into(), self.target_entity().ptr());
+        }
+        self.idle_period().write(idle_time.min(0xEA60) as u16);
+        self.ptr()
     }
-    wr::<u16>(this, 0x10, idle_time.min(0xEA60) as u16);
-    this
-}
 
-/// `CTaskSimpleFight::GetTaskType` (0x61C520): `mov eax, 0x3F8; ret` -> 1016.
-#[hook(addr = 0x61C520, conv = thiscall, name = "CTaskSimpleFight::GetTaskType", expect = "B8 F8 03 00 00")]
-pub fn fight_get_task_type(_this: GPtr<u8>) -> u32 {
-    0x3F8
+    /// `CTaskSimpleFight::GetTaskType` (0x61C520): `mov eax, 0x3F8; ret` -> 1016.
+    #[hook(addr = 0x61C520, conv = thiscall, name = "CTaskSimpleFight::GetTaskType", expect = "B8 F8 03 00 00")]
+    pub fn task_type(self) -> u32 {
+        0x3F8
+    }
 }
 
 /// `CTaskSimpleFight::~CTaskSimpleFight` (0x61C530). vtable 0x86D684; cleans up the target reference
@@ -626,7 +647,7 @@ pub fn fight_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86D684);
     let t = rd::<GPtr<u8>>(this, 0x18);
     if !t.is_null() {
-        entity_clean_up_old_reference(t, this.byte_add(0x18));
+        entity_clean_up_old_reference(t.into(), this.byte_add(0x18));
     }
     if !rd::<GPtr<u8>>(this, 0x1C).is_null() {
         anim_set_delete_callback(rd::<GPtr<u8>>(this, 0x1C), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
@@ -637,7 +658,7 @@ pub fn fight_dtor(this: GPtr<u8>) {
     if rd::<u8>(this, 0xA) != 0 {
         let grp = rd::<u32>(this, 0xC);
         if grp != 0x21 {
-            let groups = g::<GPtr<u8>>(0xB4EA34).read();
+            let groups = ANIM_ASSOC_GROUPS.get();
             let block = rd::<u32>(groups, grp.wrapping_mul(0x14) as i32 as isize);
             anim_remove_block_ref(((block.wrapping_sub(0xB5D4A0) as i32) >> 5) as u32);
             wr::<u8>(this, 0xA, 0);
@@ -657,27 +678,30 @@ pub fn fight_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     this
 }
 
-/// `CTaskSimpleFight::ControlFight(CEntity* target, int8 command)` (0x61C5E0, `ret 8`). Sets +9; a new
-/// target replaces +0x18 (old reference cleaned up, new one registered when non-null); the command
-/// (+0x26) is raised to `command` (signed byte compare). Returns true.
-#[hook(addr = 0x61C5E0, conv = thiscall, name = "CTaskSimpleFight::ControlFight", expect = "53 8B 5C 24 08")]
-pub fn fight_control_fight(this: GPtr<u8>, target: GPtr<u8>, command: u32) -> u8 {
-    let old = rd::<GPtr<u8>>(this, 0x18);
-    wr::<u8>(this, 9, 1);
-    if target != old {
-        if !old.is_null() {
-            entity_clean_up_old_reference(old, this.byte_add(0x18));
+#[hook]
+impl TaskSimpleFight {
+    /// `CTaskSimpleFight::ControlFight(CEntity* target, int8 command)` (0x61C5E0, `ret 8`). Sets +9; a new
+    /// target replaces +0x18 (old reference cleaned up, new one registered when non-null); the command
+    /// (+0x26) is raised to `command` (signed byte compare). Returns true.
+    #[hook(addr = 0x61C5E0, conv = thiscall, name = "CTaskSimpleFight::ControlFight", expect = "53 8B 5C 24 08")]
+    pub fn control_fight(self, target: GPtr<u8>, command: u32) -> u8 {
+        let old = self.target_entity().get().ptr();
+        self.is_in_control().write(true);
+        if target != old {
+            if !old.is_null() {
+                entity_clean_up_old_reference(old.into(), self.target_entity().ptr());
+            }
+            self.target_entity().write(target.into());
+            if !target.is_null() {
+                entity_register_reference(target.into(), self.target_entity().ptr());
+            }
         }
-        wr::<GPtr<u8>>(this, 0x18, target);
-        if !target.is_null() {
-            entity_register_reference(target, this.byte_add(0x18));
+        let c = command as u8 as i8;
+        if c > self.next_command().read() as i8 {
+            self.next_command().write(c as u8);
         }
+        1
     }
-    let c = command as u8 as i8;
-    if c > rd::<i8>(this, 0x26) {
-        wr::<i8>(this, 0x26, c);
-    }
-    1
 }
 
 /// The melee info of a (signed byte) combo id.
@@ -691,344 +715,349 @@ fn melee_table() -> u32 {
 }
 
 /// The ped's current weapon type (`m_aWeapons[m_nActiveWeaponSlot].m_eWeaponType`).
-fn ped_weapon_type(ped: GPtr<u8>) -> u32 {
-    rd::<u32>(ped, 0x5A0 + (i32::from(rd::<i8>(ped, 0x718)) * 0x1C) as isize)
+fn ped_weapon_type(ped: Ped) -> u32 {
+    rd::<u32>(ped.ptr(), 0x5A0 + (i32::from(ped.active_weapon_slot().read()) * 0x1C) as isize)
 }
 
-/// `CTaskSimpleFight::ProcessPed(CPed*)` (0x629920). Returns true only from the "finished" branch (+8).
-#[hook(addr = 0x629920, conv = thiscall, name = "CTaskSimpleFight::ProcessPed", expect = "83 EC 18 55 56")]
-pub fn fight_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    // ---- finished: blend the idle anim (+0x20) out, back to the ped's move anims ----
-    if rd::<u8>(this, 8) != 0 {
-        if !rd::<GPtr<u8>>(this, 0x20).is_null() {
-            anim_set_delete_callback(rd::<GPtr<u8>>(this, 0x20), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            let a = rd::<GPtr<u8>>(this, 0x20);
-            if !cmp_zero(rd::<f32>(a, 0x18), 0x41) && !cmp_zero(rd::<f32>(a, 0x1C), 0x01) {
-                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), rd::<u32>(ped, 0x4D4), 3, f32::from_bits(0x4100_0000));
-            }
-            wr::<u32>(this, 0x20, 0);
-        }
-        return 1;
-    }
-    // ---- idle timer (+0x12, ms) ----
-    if rd::<u8>(this, 0x24) != 0 && rd::<u8>(this, 9) != 0 {
-        wr::<u16>(this, 0x12, 0);
-    } else {
-        let v = x(g::<f32>(TIME_STEP).read())
-            .fmul_m(g::<f32>(0x858B38).read())
-            .fmul_m(g::<f32>(0x858C4C).read());
-        let n = ftol32(v) as u16;
-        wr::<u16>(this, 0x12, rd::<u16>(this, 0x12).wrapping_add(n));
-    }
-    // Not controlled this frame: nothing to do without a command (signed < 1), or while the anim with id
-    // 0x2F plays as the attack anim. These exits leave +9 untouched.
-    if rd::<u8>(this, 9) == 0 {
-        if rd::<i8>(this, 0x26) < 1 {
-            return 0;
-        }
-        let a = rd::<GPtr<u8>>(this, 0x1C);
-        if !a.is_null() && rd::<u16>(a, 0x2C) == 0x2F {
-            return 0;
-        }
-    }
-    // ---- no idle anim: finish on an end command, else start the fight idle of the combo set ----
-    if rd::<u32>(this, 0x20) == 0 {
-        let c = rd::<u8>(this, 0x27);
-        if c == 1 || c == 0xF || c == 0x10 || c == 0x11 {
-            wr::<u8>(this, 8, 1);
-        } else if rd::<u32>(this, 0x1C) == 0 && (rd::<i32>(ped, 0x534) <= 4 || ped_is_player(ped) == 0) {
-            fight_start_idle(this, ped);
-        }
-    }
-    // 0x629B9B: keep the combo set's anim block referenced.
-    if rd::<u32>(this, 0xC) != 0x21 && rd::<u8>(this, 0xA) == 0 {
-        fight_61c7f0(this, ped, 0xFFFF_FFFF);
-    }
-    if rd::<u32>(this, 0x1C) == 0 {
-        // ---- no attack anim: maybe start one ----
-        if ped_is_player(ped) != 0
-            && rd::<u16>(this, 0x12) > rd::<u16>(this, 0x10)
-            && rd::<u8>(this, 0x26) == 0
-            && rd::<u8>(this, 0x24) == 0
-        {
-            wr::<u8>(this, 0x26, 1);
-        }
-        let c = rd::<u8>(this, 0x26);
-        if (c != 0 || rd::<u8>(this, 0x24) != 0) && rd::<u8>(this, 0x27) != 0x10 {
-            // The original pushes EAX with AL = +0x26 (upper bytes left over from `CPed::IsPlayer`); the
-            // callee reads only the low byte.
-            let r = fight_61c7f0(this, ped, u32::from(c));
-            wr::<u8>(this, 0x24, r);
-            if ped_is_player(ped) != 0 {
-                let c = rd::<i8>(this, 0x26);
-                if (3..=6).contains(&c) {
-                    fight_61c9b0(this, ped);
-                } else {
-                    let v = i32::from(fight_624710(this, ped) as u16 as i16);
-                    fight_623b10(this, ped, v);
+#[hook]
+impl TaskSimpleFight {
+    /// `CTaskSimpleFight::ProcessPed(CPed*)` (0x629920). Returns true only from the "finished" branch (+8).
+    #[hook(addr = 0x629920, conv = thiscall, name = "CTaskSimpleFight::ProcessPed", expect = "83 EC 18 55 56")]
+    pub fn process_ped(self, ped: Ped) -> u8 {
+        // ---- finished: blend the idle anim (+0x20) out, back to the ped's move anims ----
+        if self.is_finished().read() {
+            if !self.idle_anim().get().ptr().is_null() {
+                anim_set_delete_callback(self.idle_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                let a = self.idle_anim().get().ptr();
+                if !cmp_zero(rd::<f32>(a, 0x18), 0x41) && !cmp_zero(rd::<f32>(a, 0x1C), 0x01) {
+                    anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(0x4100_0000));
                 }
-            } else {
-                let v = i32::from(fight_624a40(this, ped) as u16 as i16);
-                fight_623b10(this, ped, v);
+                self.idle_anim().write(None);
+            }
+            return 1;
+        }
+        // ---- idle timer (+0x12, ms) ----
+        if self.combo_set().read() as u8 != 0 && self.is_in_control().read() {
+            self.idle_counter().write(0);
+        } else {
+            let v = x(sa_core::timer::TIME_STEP.get())
+                .fmul_m(rdata::ONE_FIFTIETH.get())
+                .fmul_m(rdata::THOUSAND.get());
+            let n = ftol32(v) as u16;
+            self.idle_counter().write(self.idle_counter().read().wrapping_add(n));
+        }
+        // Not controlled this frame: nothing to do without a command (signed < 1), or while the anim with id
+        // 0x2F plays as the attack anim. These exits leave +9 untouched.
+        if !self.is_in_control().read() {
+            if (self.next_command().read() as i8) < 1 {
+                return 0;
+            }
+            let a = self.anim().get().ptr();
+            if !a.is_null() && rd::<u16>(a, 0x2C) == 0x2F {
+                return 0;
             }
         }
-    } else {
-        fight_attack(this, ped);
-    }
-    // ---- 0x629FF7: face the target, else the camera front while a player aims ----
-    let t = rd::<GPtr<u8>>(this, 0x18);
-    if !t.is_null() {
-        let pm = rd::<GPtr<u8>>(ped, 0x14);
-        let pp = if pm.is_null() {
-            ped.byte_add(4)
+        // ---- no idle anim: finish on an end command, else start the fight idle of the combo set ----
+        if !self.idle_anim().is_some() {
+            let c = self.last_command().read();
+            if c == 1 || c == 0xF || c == 0x10 || c == 0x11 {
+                self.is_finished().write(true);
+            } else if !self.anim().is_some() && (ped.move_state().read() <= 4 || ped_is_player(ped.ptr()) == 0) {
+                self.start_idle(ped);
+            }
+        }
+        // 0x629B9B: keep the combo set's anim block referenced.
+        if self.required_anim_group().read() != 0x21 && !self.anims_referenced().read() {
+            fight_61c7f0(self.ptr(), ped.ptr(), 0xFFFF_FFFF);
+        }
+        if !self.anim().is_some() {
+            // ---- no attack anim: maybe start one ----
+            if ped_is_player(ped.ptr()) != 0
+                && self.idle_counter().read() > self.idle_period().read()
+                && self.next_command().read() == 0
+                && (self.combo_set().read() as u8) == 0
+            {
+                self.next_command().write(1);
+            }
+            let c = self.next_command().read();
+            if (c != 0 || self.combo_set().read() as u8 != 0) && self.last_command().read() != 0x10 {
+                // The original pushes EAX with AL = +0x26 (upper bytes left over from `CPed::IsPlayer`); the
+                // callee reads only the low byte.
+                let r = fight_61c7f0(self.ptr(), ped.ptr(), u32::from(c));
+                self.combo_set().write(r as i8);
+                if ped_is_player(ped.ptr()) != 0 {
+                    let c = self.next_command().read() as i8;
+                    if (3..=6).contains(&c) {
+                        fight_61c9b0(self.ptr(), ped.ptr());
+                    } else {
+                        let v = i32::from(fight_624710(self.ptr(), ped.ptr()) as u16 as i16);
+                        fight_623b10(self.ptr(), ped.ptr(), v);
+                    }
+                } else {
+                    let v = i32::from(fight_624a40(self.ptr(), ped.ptr()) as u16 as i16);
+                    fight_623b10(self.ptr(), ped.ptr(), v);
+                }
+            }
         } else {
-            pm.byte_add(0x30)
-        };
-        let tm = rd::<GPtr<u8>>(t, 0x14);
-        let tp = if tm.is_null() {
-            t.byte_add(4)
-        } else {
-            tm.byte_add(0x30)
-        };
-        let dx = x(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(pp, 0));
-        let dy = x(rd::<f32>(tp, 4)).fsub_m(rd::<f32>(pp, 4));
-        // fxch; fchs; fxch; fpatan: atan2(-dx, dy).
-        wr::<f32>(ped, 0x55C, f32_of(dx.fchs().fpatan(dy)));
-    } else if ped_is_player(ped) != 0
-        && g::<u8>(0xB6EC2E).read() != 0
-        && pad_get_target(player_get_pad_from_player(ped)) != 0
-    {
-        let cx = g::<f32>(0xB6F32C).read();
-        let cy = g::<f32>(0xB6F330).read();
-        wr::<f32>(ped, 0x55C, f32_of(x(cx).fchs().fpatan(x(cy))));
+            self.attack(ped.ptr());
+        }
+        // ---- 0x629FF7: face the target, else the camera front while a player aims ----
+        let t = self.target_entity().get().ptr();
+        if !t.is_null() {
+            let pm = ped.matrix().get().ptr();
+            let pp = if pm.is_null() {
+                ped.placement().ptr()
+            } else {
+                pm.byte_add(0x30)
+            };
+            let tm = rd::<GPtr<u8>>(t, 0x14);
+            let tp = if tm.is_null() {
+                t.byte_add(4)
+            } else {
+                tm.byte_add(0x30)
+            };
+            let dx = x(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(pp, 0));
+            let dy = x(rd::<f32>(tp, 4)).fsub_m(rd::<f32>(pp, 4));
+            // fxch; fchs; fxch; fpatan: atan2(-dx, dy).
+            ped.aiming_rotation().write(f32_of(dx.fchs().fpatan(dy)));
+        } else if ped_is_player(ped.ptr()) != 0
+            && USE_MOUSE_3RD_PERSON.get() != 0
+            && pad_get_target(player_get_pad_from_player(ped.ptr())) != 0
+        {
+            let cx = g::<f32>(0xB6F32C).read();
+            let cy = g::<f32>(0xB6F330).read();
+            ped.aiming_rotation().write(f32_of(x(cx).fchs().fpatan(x(cy))));
+        }
+        self.is_in_control().write(false);
+        0
     }
-    wr::<u8>(this, 9, 0);
-    0
 }
 
-/// 0x629A3C..0x629B9B of `CTaskSimpleFight::ProcessPed`: picks the combo set of the current weapon
-/// (`GetWeaponInfo(type, 1)` +0x6E; 4 = the ped's own fighting style +0x72D), references or requests its
-/// anim block (falling back to combo 4 while it streams, and clamping a pending command 0xB..0xE to 0xB),
-/// then blends the idle anim 0xDF of that set (delta 4, delete callback 0x61DAE0), sets move state 1 and
-/// +0x538 = 1; +0x24 (written with the combo first) and +0x27 end as 0.
-fn fight_start_idle(this: GPtr<u8>, ped: GPtr<u8>) {
-    let info = weapon_info_get(ped_weapon_type(ped) as i32, 1);
-    let mut set = rd::<u8>(info, 0x6E);
-    if set == 4 {
-        set = rd::<u8>(ped, 0x72D);
-    }
-    let m = melee_info(set);
-    let combo = if rd::<u8>(m, 0x85) & 4 == 0 {
-        4
-    } else if rd::<u32>(m, 0) == 0x21 {
-        set
-    } else {
-        let load = if rd::<u32>(m, 0) != rd::<u32>(this, 0xC) {
-            if rd::<u8>(this, 0xA) != 0 {
-                let grp = rd::<u32>(this, 0xC);
-                let block = assoc_group(grp as i32).anim_block().get();
-                anim_remove_block_ref(block.index() as u32);
-                wr::<u8>(this, 0xA, 0);
-            }
-            wr::<u32>(this, 0xC, rd::<u32>(m, 0));
-            true
-        } else {
-            rd::<u8>(this, 0xA) == 0
-        };
-        if !load {
+impl TaskSimpleFight {
+    /// 0x629A3C..0x629B9B of `CTaskSimpleFight::ProcessPed`: picks the combo set of the current weapon
+    /// (`GetWeaponInfo(type, 1)` +0x6E; 4 = the ped's own fighting style +0x72D), references or requests its
+    /// anim block (falling back to combo 4 while it streams, and clamping a pending command 0xB..0xE to 0xB),
+    /// then blends the idle anim 0xDF of that set (delta 4, delete callback 0x61DAE0), sets move state 1 and
+    /// +0x538 = 1; +0x24 (written with the combo first) and +0x27 end as 0.
+    fn start_idle(self, ped: Ped) {
+        let info = weapon_info_get(ped_weapon_type(ped) as i32, 1);
+        let mut set = rd::<u8>(info, 0x6E);
+        if set == 4 {
+            set = ped.fighting_style().read();
+        }
+        let m = melee_info(set);
+        let combo = if rd::<u8>(m, 0x85) & 4 == 0 {
+            4
+        } else if rd::<u32>(m, 0) == 0x21 {
             set
         } else {
-            let grp = rd::<u32>(this, 0xC);
-            let block = assoc_group(grp as i32).anim_block().read();
-            let block = block.unwrap_or_else(|| anim_get_animation_block(anim_get_anim_block_name(grp)).into());
-            let idx = block.index();
-            if block.is_loaded().read_raw() != 0 {
-                anim_add_block_ref(idx);
-                wr::<u8>(this, 0xA, 1);
+            let load = if rd::<u32>(m, 0) != self.required_anim_group().read() {
+                if self.anims_referenced().read() {
+                    let grp = self.required_anim_group().read();
+                    let block = assoc_group(grp as i32).anim_block().get();
+                    anim_remove_block_ref(block.index() as u32);
+                    self.anims_referenced().write(false);
+                }
+                self.required_anim_group().write(rd::<u32>(m, 0));
+                true
+            } else {
+                !self.anims_referenced().read()
+            };
+            if !load {
                 set
             } else {
-                streaming_request_model(idx.wrapping_add(0x63E7), 8);
-                let c = rd::<i8>(this, 0x26);
-                if (0xB..=0xE).contains(&c) {
-                    wr::<u8>(this, 0x26, 0xB);
+                let grp = self.required_anim_group().read();
+                let block = assoc_group(grp as i32).anim_block().read();
+                let block = block.unwrap_or_else(|| anim_get_animation_block(anim_get_anim_block_name(grp)).into());
+                let idx = block.index();
+                if block.is_loaded().read_raw() != 0 {
+                    anim_add_block_ref(idx);
+                    self.anims_referenced().write(true);
+                    set
+                } else {
+                    streaming_request_model(idx.wrapping_add(0x63E7), 8);
+                    let c = self.next_command().read() as i8;
+                    if (0xB..=0xE).contains(&c) {
+                        self.next_command().write(0xB);
+                    }
+                    4
                 }
-                4
             }
-        }
-    };
-    let m = melee_info(combo);
-    wr::<u8>(this, 0x24, combo);
-    let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), rd::<u32>(m, 0), 0xDF, f32::from_bits(0x4080_0000));
-    wr::<GPtr<u8>>(this, 0x20, r);
-    anim_set_delete_callback(r, 0x61DAE0, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-    ped_set_move_state(ped, 1);
-    wr::<u32>(ped, 0x538, 1);
-    wr::<u8>(this, 0x24, 0);
-    wr::<u8>(this, 0x27, 0);
-}
-
-/// 0x629C4E..0x629FF7 of `CTaskSimpleFight::ProcessPed`: an attack anim (+0x1C) is playing.
-fn fight_attack(this: GPtr<u8>, ped: GPtr<u8>) {
-    let m = melee_info(rd::<u8>(this, 0x24));
-    if ped_weapon_type(ped) == 9 {
-        ped_weapon_audio_add_audio_event(ped.byte_add(0x394), 0x9A);
+        };
+        let m = melee_info(combo);
+        self.combo_set().write(combo as i8);
+        let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(m, 0), 0xDF, f32::from_bits(0x4080_0000));
+        self.idle_anim().write(r.into());
+        anim_set_delete_callback(r, 0x61DAE0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
+        ped_set_move_state(ped.ptr(), 1);
+        ped.swimming_move_state().write(1);
+        self.combo_set().write(0);
+        self.last_command().write(0);
     }
-    if rd::<i8>(this, 0x24) < 4 {
-        // Generic (non-combo) moves.
-        let st = rd::<u8>(this, 0x27);
-        if st == 8 || st == 0xA {
-            let a = rd::<GPtr<u8>>(this, 0x1C);
-            let ratio = x(rd::<f32>(a, 0x20)).fdiv_m(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
-            if !ratio.fcom(x(g::<f32>(0x8D2E94).read())).test_any(0x41)
-                && !x(rd::<f32>(a, 0x1C))
-                    .fcom(x(g::<f32>(0x859C3C).read()))
-                    .test_any(0x41)
-            {
-                wr::<u32>(a, 0x1C, 0xC080_0000);
-                return;
-            }
+
+    /// 0x629C4E..0x629FF7 of `CTaskSimpleFight::ProcessPed`: an attack anim (+0x1C) is playing.
+    fn attack(self, ped: GPtr<u8>) {
+        let m = melee_info(self.combo_set().read() as u8);
+        if ped_weapon_type(ped.into()) == 9 {
+            ped_weapon_audio_add_audio_event(ped.byte_add(0x394), 0x9A);
         }
-        if st == 3 {
-            if rd::<u8>(this, 0x26) == 3 {
-                wr::<u8>(this, 0x26, 0);
+        if self.combo_set().read() < 4 {
+            // Generic (non-combo) moves.
+            let st = self.last_command().read();
+            if st == 8 || st == 0xA {
+                let a = self.anim().get().ptr();
+                let ratio = x(rd::<f32>(a, 0x20)).fdiv_m(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
+                if !ratio.fcom(x(g::<f32>(0x8D2E94).read())).test_any(0x41)
+                    && !x(rd::<f32>(a, 0x1C))
+                        .fcom(x(rdata::MINUS_FOUR.get()))
+                        .test_any(0x41)
+                {
+                    wr::<u32>(a, 0x1C, 0xC080_0000);
+                    return;
+                }
+            }
+            if st == 3 {
+                if self.next_command().read() == 3 {
+                    self.next_command().write(0);
+                } else {
+                    let a = self.anim().get().ptr();
+                    if !x(rd::<f32>(a, 0x1C))
+                        .fcom(x(rdata::MINUS_FOUR.get()))
+                        .test_any(0x41)
+                    {
+                        wr::<u32>(a, 0x1C, 0xC080_0000);
+                    }
+                }
+            }
+            return;
+        }
+        if self.last_command().read() == 2 {
+            if self.next_command().read() == 2 {
+                let a = self.anim().get().ptr();
+                if rd::<u8>(a, 0x2E) & 1 != 0 {
+                    // Loops the anim back to +0x48 when it crosses +0x48 or +0x4C this frame
+                    // (time < lim && time + delta >= lim).
+                    let cross = |lim: f32| {
+                        !x(rd::<f32>(a, 0x20)).fcom(x(lim)).test_parity(0x05)
+                            && !x(rd::<f32>(a, 0x28))
+                                .fadd_m(rd::<f32>(a, 0x20))
+                                .fcom(x(lim))
+                                .test_any(0x01)
+                    };
+                    if cross(rd::<f32>(m, 0x48)) || cross(rd::<f32>(m, 0x4C)) {
+                        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFE);
+                        anim_set_current_time(self.anim().get().ptr(), f32::from_bits(rd::<u32>(m, 0x48)));
+                    }
+                }
             } else {
-                let a = rd::<GPtr<u8>>(this, 0x1C);
-                if !x(rd::<f32>(a, 0x1C))
-                    .fcom(x(g::<f32>(0x859C3C).read()))
-                    .test_any(0x41)
+                let a = self.anim().get().ptr();
+                if rd::<u8>(a, 0x2E) & 1 == 0
+                    && !cmp_zero(rd::<f32>(a, 0x18), 0x41)
+                    && !cmp_zero(rd::<f32>(a, 0x1C), 0x01)
                 {
                     wr::<u32>(a, 0x1C, 0xC080_0000);
                 }
-            }
-        }
-        return;
-    }
-    if rd::<u8>(this, 0x27) == 2 {
-        if rd::<u8>(this, 0x26) == 2 {
-            let a = rd::<GPtr<u8>>(this, 0x1C);
-            if rd::<u8>(a, 0x2E) & 1 != 0 {
-                // Loops the anim back to +0x48 when it crosses +0x48 or +0x4C this frame
-                // (time < lim && time + delta >= lim).
-                let cross = |lim: f32| {
-                    !x(rd::<f32>(a, 0x20)).fcom(x(lim)).test_parity(0x05)
-                        && !x(rd::<f32>(a, 0x28))
-                            .fadd_m(rd::<f32>(a, 0x20))
-                            .fcom(x(lim))
-                            .test_any(0x01)
-                };
-                if cross(rd::<f32>(m, 0x48)) || cross(rd::<f32>(m, 0x4C)) {
-                    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFE);
-                    anim_set_current_time(rd::<GPtr<u8>>(this, 0x1C), f32::from_bits(rd::<u32>(m, 0x48)));
+                if self.next_command().read() as i8 >= 0xB {
+                    anim_set_delete_callback(self.anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                    self.anim().write(None);
                 }
             }
-        } else {
-            let a = rd::<GPtr<u8>>(this, 0x1C);
-            if rd::<u8>(a, 0x2E) & 1 == 0
-                && !cmp_zero(rd::<f32>(a, 0x18), 0x41)
-                && !cmp_zero(rd::<f32>(a, 0x1C), 0x01)
-            {
-                wr::<u32>(a, 0x1C, 0xC080_0000);
+            if self.next_command().read() == 2 {
+                self.next_command().write(0);
             }
-            if rd::<i8>(this, 0x26) >= 0xB {
-                anim_set_delete_callback(rd::<GPtr<u8>>(this, 0x1C), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-                wr::<u32>(this, 0x1C, 0);
-            }
-        }
-        if rd::<u8>(this, 0x26) == 2 {
-            wr::<u8>(this, 0x26, 0);
-        }
-        return;
-    }
-    let a = rd::<GPtr<u8>>(this, 0x1C);
-    if x(rd::<f32>(a, 0x18))
-        .fcom(x(g::<f32>(0x858C20).read()))
-        .test_any(0x41)
-        || cmp_zero(rd::<f32>(a, 0x1C), 0x01)
-    {
-        return;
-    }
-    let i = isize::from(rd::<i8>(this, 0x25));
-    let hit_time = rd::<f32>(m, 8 + i * 4);
-    // The strike frame: current time (+0x20) past the strike time, previous time (+0x20 - +0x28) before it.
-    if !x(rd::<f32>(a, 0x20)).fcom(x(hit_time)).test_any(0x41)
-        && !x(rd::<f32>(a, 0x28))
-            .fsubr_m(rd::<f32>(a, 0x20))
-            .fcom(x(hit_time))
-            .test_parity(0x05)
-    {
-        let audio = ped.byte_add(0x138);
-        ped_audio_add_audio_event(audio, 0x3C, f32::from_bits(0), f32::from_bits(0x3F80_0000), GPtr::NULL, 0, rd::<u32>(m, 0x5C + i * 4), 0);
-        if rd::<u8>(this, 0x24) == 5 {
-            let j = rd::<i8>(this, 0x25);
-            if (0..=2).contains(&j) {
-                let j = isize::from(j);
-                let p = g::<u32>((0x8D2E3C + j * 4) as usize).read();
-                ped_audio_add_audio_event(audio, 0x3C, f32::from_bits(0), f32::from_bits(0x3F80_0000), GPtr::NULL, 0, rd::<u32>(m, 0x5C + j * 4), p);
-            }
-        }
-        let c = rd::<i8>(this, 0x26);
-        if (0xB..=0xE).contains(&c) {
-            wr::<u8>(this, 0x26, 0);
-        }
-        let lvl = rd::<u8>(m, 0x50 + isize::from(rd::<i8>(this, 0x25)));
-        if lvl == 7 {
             return;
         }
-        // Stack CVectors of the original: the hit position (esp+0x10) and the speed term (esp+0x1C).
-        let mut pos = [0u32; 3];
-        let pp: GPtr<u8> = GPtr::from_raw(&mut pos as *mut [u32; 3]).cast();
-        let off = melee_hit_offsets().at(usize::from(lvl)).ptr();
-        matrix_mul_vec(pp.cast::<u8>(), rd::<GPtr<u8>>(ped, 0x14), off);
-        if rd::<u8>(this, 0x25) == 4 {
-            let mut tmp = [0u32; 3];
-            let tp: GPtr<u8> = GPtr::from_raw(&mut tmp as *mut [u32; 3]).cast();
-            let r = vector_mul_float(tp, ped.byte_add(0x44), f32::from_bits(g::<u32>(TIME_STEP).read()));
-            vector_add_assign(pp, r);
+        let a = self.anim().get().ptr();
+        if x(rd::<f32>(a, 0x18))
+            .fcom(x(rdata::NINE_TENTHS.get()))
+            .test_any(0x41)
+            || cmp_zero(rd::<f32>(a, 0x1C), 0x01)
+        {
+            return;
         }
-        fight_6240b0(this, ped, pp);
-        return;
-    }
-    // 0x629EF7: past the chain time (+0x1C[i]) with a pending combo command 0xB..0xE: chain the next move.
-    if x(rd::<f32>(a, 0x20))
-        .fcom(x(rd::<f32>(m, 0x1C + i * 4)))
-        .test_any(0x01)
-    {
-        return;
-    }
-    let c = rd::<i8>(this, 0x26);
-    if !(0xB..=0xE).contains(&c) {
-        return;
-    }
-    let k = rd::<u8>(this, 0x25);
-    if k == 0 || k == 1 {
-        // The original pushes EAX with AL = +0x26 (upper bytes left over); the callee reads only the low byte.
-        let r = fight_61c7f0(this, ped, u32::from(c as u8));
-        fight_chain(this, ped, r);
-    } else if k == 3 {
-        if ped_is_player(ped) != 0 && fight_624710(this, ped) as u16 == 3 {
-            fight_623b10(this, ped, 3);
+        let i = isize::from(self.current_move().read());
+        let hit_time = rd::<f32>(m, 8 + i * 4);
+        // The strike frame: current time (+0x20) past the strike time, previous time (+0x20 - +0x28) before it.
+        if !x(rd::<f32>(a, 0x20)).fcom(x(hit_time)).test_any(0x41)
+            && !x(rd::<f32>(a, 0x28))
+                .fsubr_m(rd::<f32>(a, 0x20))
+                .fcom(x(hit_time))
+                .test_parity(0x05)
+        {
+            let audio = ped.byte_add(0x138);
+            ped_audio_add_audio_event(audio, 0x3C, f32::from_bits(0), f32::from_bits(0x3F80_0000), GPtr::NULL, 0, rd::<u32>(m, 0x5C + i * 4), 0);
+            if self.combo_set().read() as u8 == 5 {
+                let j = self.current_move().read();
+                if (0..=2).contains(&j) {
+                    let j = isize::from(j);
+                    let p = g::<u32>((0x8D2E3C + j * 4) as usize).read();
+                    ped_audio_add_audio_event(audio, 0x3C, f32::from_bits(0), f32::from_bits(0x3F80_0000), GPtr::NULL, 0, rd::<u32>(m, 0x5C + j * 4), p);
+                }
+            }
+            let c = self.next_command().read() as i8;
+            if (0xB..=0xE).contains(&c) {
+                self.next_command().write(0);
+            }
+            let lvl = rd::<u8>(m, 0x50 + isize::from(self.current_move().read()));
+            if lvl == 7 {
+                return;
+            }
+            // Stack CVectors of the original: the hit position (esp+0x10) and the speed term (esp+0x1C).
+            let mut pos = [0u32; 3];
+            let pp: GPtr<u8> = GPtr::from_raw(&mut pos as *mut [u32; 3]).cast();
+            let off = melee_hit_offsets().at(usize::from(lvl)).ptr();
+            matrix_mul_vec(pp.cast::<u8>(), rd::<GPtr<u8>>(ped, 0x14), off);
+            if self.current_move().read() as u8 == 4 {
+                let mut tmp = [0u32; 3];
+                let tp: GPtr<u8> = GPtr::from_raw(&mut tmp as *mut [u32; 3]).cast();
+                let r = vector_mul_float(tp, ped.byte_add(0x44), f32::from_bits(g::<u32>(TIME_STEP).read()));
+                vector_add_assign(pp, r);
+            }
+            fight_6240b0(self.ptr(), ped, pp);
+            return;
         }
-    } else if k == 4 {
-        if rd::<u8>(this, 0x24) == 0xC && ped_is_player(ped) != 0 {
-            let j = isize::from(rd::<i8>(this, 0x25));
-            let t = x(rd::<f32>(m, 8 + j * 4)).fsub_m(g::<f32>(0x858C58).read());
-            anim_set_current_time(rd::<GPtr<u8>>(this, 0x1C), f32::from_bits(f32_of(t).to_bits()));
-        } else {
-            let r = fight_61c7f0(this, ped, u32::from(rd::<u8>(this, 0x26)));
-            fight_chain(this, ped, r);
+        // 0x629EF7: past the chain time (+0x1C[i]) with a pending combo command 0xB..0xE: chain the next move.
+        if x(rd::<f32>(a, 0x20))
+            .fcom(x(rd::<f32>(m, 0x1C + i * 4)))
+            .test_any(0x01)
+        {
+            return;
+        }
+        let c = self.next_command().read() as i8;
+        if !(0xB..=0xE).contains(&c) {
+            return;
+        }
+        let k = self.current_move().read() as u8;
+        if k == 0 || k == 1 {
+            // The original pushes EAX with AL = +0x26 (upper bytes left over); the callee reads only the low byte.
+            let r = fight_61c7f0(self.ptr(), ped, u32::from(c as u8));
+            self.chain(ped, r);
+        } else if k == 3 {
+            if ped_is_player(ped) != 0 && fight_624710(self.ptr(), ped) as u16 == 3 {
+                fight_623b10(self.ptr(), ped, 3);
+            }
+        } else if k == 4 {
+            if self.combo_set().read() as u8 == 0xC && ped_is_player(ped) != 0 {
+                let j = isize::from(self.current_move().read());
+                let t = x(rd::<f32>(m, 8 + j * 4)).fsub_m(rdata::ONE_HUNDREDTH.get());
+                anim_set_current_time(self.anim().get().ptr(), f32::from_bits(f32_of(t).to_bits()));
+            } else {
+                let r = fight_61c7f0(self.ptr(), ped, u32::from(self.next_command().read()));
+                self.chain(ped, r);
+            }
         }
     }
-}
 
-/// Common tail after `FUN_0061c7f0` chose the next move: +0x24 = its result; a player continues with
-/// `FUN_00623b10(ped, (int16) FUN_00624710(ped))`, other peds with `FUN_00623b10(ped, +0x25 + 1)`.
-fn fight_chain(this: GPtr<u8>, ped: GPtr<u8>, r: u8) {
-    wr::<u8>(this, 0x24, r);
-    if ped_is_player(ped) != 0 {
-        let v = i32::from(fight_624710(this, ped) as u16 as i16);
-        fight_623b10(this, ped, v);
-    } else {
-        fight_623b10(this, ped, i32::from(rd::<i8>(this, 0x25)).wrapping_add(1));
+    /// Common tail after `FUN_0061c7f0` chose the next move: +0x24 = its result; a player continues with
+    /// `FUN_00623b10(ped, (int16) FUN_00624710(ped))`, other peds with `FUN_00623b10(ped, +0x25 + 1)`.
+    fn chain(self, ped: GPtr<u8>, r: u8) {
+        self.combo_set().write(r as i8);
+        if ped_is_player(ped) != 0 {
+            let v = i32::from(fight_624710(self.ptr(), ped) as u16 as i16);
+            fight_623b10(self.ptr(), ped, v);
+        } else {
+            fight_623b10(self.ptr(), ped, i32::from(self.current_move().read()).wrapping_add(1));
+        }
     }
 }
 
@@ -1094,7 +1123,7 @@ pub fn fight_load_melee_data() {
     wr::<u32>(fr, 0x48, 0x3F40_0000);
     wr::<u32>(fr, 0x4C, 0);
 
-    let file = GPtr::<u8>::addr(file_mgr_open_file(GPtr::from_addr(0x86AAB4), GPtr::from_addr(0x859C6C))) as u32;
+    let file = GPtr::<u8>::addr(file_mgr_open_file(GPtr::from_addr(0x86AAB4), STR_RB.ptr().cast())) as u32;
     let mut level_or_line: u32 = 0; // EBX
     let mut ofs: u32 = 0; // EBP: byte offset of the current combo
     wr::<u32>(fr, 0x40, file);
@@ -1156,12 +1185,12 @@ fn load_melee_line(
         return;
     }
     *n = n.wrapping_add(1);
-    let k = || g::<f32>(0x858F10).read();
+    let k = || rdata::ONE_THIRTIETH.get();
     match n.wrapping_sub(1) {
         0 => {
             crt_sscanf2(line, 0x869860, slot(0x50), slot(0x70));
             let mut grp: i32 = 0;
-            while grp < g::<i32>(0xB4EA28).read() {
+            while grp < NUM_ANIM_ASSOC_DEFINITIONS.get() {
                 let name = anim_get_anim_group_name(grp as u32);
                 // Inlined strcmp(esp+0x70, name) == 0.
                 let mut i = 0isize;
@@ -1242,20 +1271,20 @@ fn load_melee_line(
 /// Every registration of this module.
 pub const HOOKS: &[HookReg] = &[
     HOOK_DUCK_CTOR,
-    HOOK_DUCK_GET_TASK_TYPE,
-    HOOK_DUCK_DTOR,
+    HOOK_TASK_SIMPLE_DUCK_TASK_TYPE,
+    HOOK_TASK_SIMPLE_DUCK_DESTRUCTOR,
     HOOK_DUCK_DELETING_DTOR,
-    HOOK_DUCK_MAKE_ABORTABLE,
-    HOOK_DUCK_CONTROL_DUCK_MOVE,
+    HOOK_TASK_SIMPLE_DUCK_MAKE_ABORTABLE,
+    HOOK_TASK_SIMPLE_DUCK_CONTROL_DUCK_MOVE,
     HOOK_DUCK_DELETE_DUCK_ANIM_CB,
     HOOK_DUCK_CAN_PED_DUCK,
-    HOOK_DUCK_SET_MOVE_ANIM,
-    HOOK_DUCK_PROCESS_PED,
-    HOOK_FIGHT_CTOR,
-    HOOK_FIGHT_GET_TASK_TYPE,
+    HOOK_TASK_SIMPLE_DUCK_SET_MOVE_ANIM,
+    HOOK_TASK_SIMPLE_DUCK_PROCESS_PED,
+    HOOK_TASK_SIMPLE_FIGHT_CONSTRUCTOR,
+    HOOK_TASK_SIMPLE_FIGHT_TASK_TYPE,
     HOOK_FIGHT_DTOR,
     HOOK_FIGHT_DELETING_DTOR,
-    HOOK_FIGHT_CONTROL_FIGHT,
-    HOOK_FIGHT_PROCESS_PED,
+    HOOK_TASK_SIMPLE_FIGHT_CONTROL_FIGHT,
+    HOOK_TASK_SIMPLE_FIGHT_PROCESS_PED,
     HOOK_FIGHT_LOAD_MELEE_DATA,
 ];

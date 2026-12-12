@@ -49,7 +49,7 @@ fn wheel_contact(this: Ent, e: Ent, i: isize, copy_light: bool) {
     if et == ty::VEHICLE || et == ty::OBJECT {
         let slot = this.byte_add(0x8E8 + 4 * i);
         wp(slot, 0, e);
-        register_reference(e, slot.cast());
+        register_reference(e.into(), slot.cast());
         let pos = pos_ptr(e);
         let mut f = Fpu::new();
         let mut d = [0f32; 3];

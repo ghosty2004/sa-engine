@@ -20,12 +20,13 @@ const SCAN_CODE: usize = 0xB7_CD78;
 
 /// `ftol(floor(double(v * [0x858B38] + [0x858B34])))` (the double of the x87 register).
 fn sector_of(v: X87) -> i32 {
-    let k = g::<f32>(0x85_8B38).read();
-    let b = g::<f32>(0x85_8B34).read();
+    let k = rdata::ONE_FIFTIETH.get();
+    let b = rdata::SIXTY.get();
     ftol32(X87::from_f64_exact(floor(v.fmul_m(k).fadd_m(b).to_f64())))
 }
 
 use sa_world::world::common::entity_pos as pos;
+use sa_core::rdata;
 
 /// The next scan code (`ClearScanCodes` and 1 after 0xFFFF), stored.
 fn next_scan_code() -> u16 {

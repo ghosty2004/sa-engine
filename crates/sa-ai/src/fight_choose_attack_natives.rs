@@ -5,7 +5,7 @@
 /// `FUN_00624710(CPed*)` (0x624710, `CTaskSimpleFight::ChooseAttackPlayer`, `ret 4`, AX).
 #[sa_core::native(addr = 0x624710, conv = thiscall, name = "FUN_00624710")]
 pub fn fight_choose_attack_player(this: sa_core::mem::GPtr<u8>, ped: sa_core::mem::GPtr<u8>) -> u32 {
-    crate::fighthelp::fight_choose_attack_player(this, ped)
+    crate::fighthelp::fight_choose_attack_player(this, ped.into())
 }
 
 /// `FUN_00624a40(CPed*)` (0x624A40, `CTaskSimpleFight::ChooseAttackAI`, `ret 4`, AX).

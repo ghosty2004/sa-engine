@@ -17,8 +17,6 @@ const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 const SCRIPTS_FOR_BRAINS: u32 = 0xA90CF0;
 /// `g_fx` (`Fx_c`, 0xA9AE00)
 const G_FX: u32 = 0xA9AE00;
-/// `CEntryExitManager::mp_poolEntryExits`
-const ENTRY_EXIT_POOL: usize = 0x96A7D8;
 
 use crate::bindings::entry_exit_delete_one;
 use crate::bindings::get_clump_alpha;
@@ -43,6 +41,13 @@ use sa_core::bindings::entry_exit_pool_ctor;
 use sa_core::bindings::file_close;
 use sa_core::bindings::get_model_info as model_info_by_name;
 use sa_core::bindings::open_file as file_open;
+use crate::world::entryexit::POOL_ENTRY_EXITS;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_THIRTIETH;
+use sa_core::timer::TIME_MS;
+use sa_core::views::Entity;
+use crate::world::entryexit::ENTRY_EXIT_STACK_POSN;
+use crate::world::entryexit::EXIT_ENTER_STATE;
 orig! {
     /// `CScriptsForBrains::MarkAttractorScriptBrainWithThisNameAsNoLongerNeeded(const char*)` (0x46AAE0, `ret 4`)
     fn mark_attractor_brain_not_needed(b: u32, name: GPtr<u8>) = thiscall 0x46AAE0 => unported;
@@ -144,8 +149,8 @@ pub fn furniture_load_furniture(this: GPtr<u8>) -> u32 {
 /// a null object, read as such) with bit 0x2000 get 0x8000 set, else `DeleteOne`.
 #[hook(addr = 0x533BF0, conv = thiscall, name = "CEntity::DestroyEffects", this = "CEntity", expect = "83 EC 20 53 8B D9 0F BF",
        route = "L2", hazards = "none", recs = "grove-walk,driving")]
-pub fn destroy_effects(this: GPtr<u8>) {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(this, 0x22) as isize as usize).read();
+pub fn destroy_effects(this: Entity) {
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (this.model_index().read() as i16) as isize as usize).read();
     let n = rd::<u8>(mi, 0xD) as i32;
     let mut i = 0;
     while i < n {
@@ -156,7 +161,7 @@ pub fn destroy_effects(this: GPtr<u8>) {
                     mark_attractor_brain_not_needed(SCRIPTS_FOR_BRAINS, fx.byte_add(0x38));
                 }
             }
-            1 => fx_destroy_entity_fx(G_FX, this),
+            1 => fx_destroy_entity_fx(G_FX, this.into()),
             7 => {
                 let a = rd::<GPtr<u8>>(fx, 0x2C);
                 if !a.is_null() {
@@ -171,11 +176,11 @@ pub fn destroy_effects(this: GPtr<u8>) {
             }
             6 => {
                 let mut wpos = [0u32; 3];
-                transform_from_object_space(this, local(&mut wpos), fx);
+                transform_from_object_space(this.into(), local(&mut wpos), fx);
                 let mut p2 = [wpos[0], wpos[1]];
                 let idx = find_nearest_entry_exit(GPtr::<u8>::cast::<u32>(local(&mut p2)), 0x3FC0_0000, -1);
                 if idx != -1 {
-                    let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+                    let pool = POOL_ENTRY_EXITS.get();
                     let flags = rd::<GPtr<u8>>(pool, 4);
                     let e = if rd::<u8>(flags, idx as isize) & 0x80 != 0 {
                         GPtr::<u8>::NULL
@@ -212,17 +217,17 @@ pub fn object_pre_render(this: GPtr<u8>) {
     if rd::<u32>(this, 0x140) & 0x800000 != 0 {
         get_lighting_from_collision_below(this);
     }
-    if rd::<u32>(this, 0x174) > g::<u32>(0xB7CB84).read() {
+    if rd::<u32>(this, 0x174) > TIME_MS.get() {
         do_burn_effect(this);
     }
     if rd::<u32>(this, 0xFC) == 0 {
         let b = rd::<u8>(this, 0x149);
-        let k = g::<f32>(0x858F10).read();
+        let k = ONE_THIRTIETH.get();
         let mut f = Fpu::new();
         f.fld(g::<f32>(0x8D12C0).read());
         f.fild((b & 0xF) as i32);
         f.fmul_m(k);
-        f.fld(g::<f32>(0x858624).read());
+        f.fld(ONE.get());
         f.fsub_st(2);
         f.fmulp(1);
         f.fild((b >> 4) as i32);
@@ -276,13 +281,13 @@ pub fn entry_exit_manager_init() {
     let n = quad_tree_new(0x28);
     let root = if n.is_null() { GPtr::NULL } else { quad_tree_ctor(n, local(&mut rect), 4) };
     g::<GPtr<u8>>(0x96A7D0).write(root);
-    g::<u32>(0x96A7CC).write(0);
+    EXIT_ENTER_STATE.set(0);
     g::<u8>(0x96A7C8).write(0);
-    g::<u32>(0x96A7C4).write(0);
+    ENTRY_EXIT_STACK_POSN.set(0);
     g::<u8>(0x96A730).write(0);
     let p = crt_new(0x14);
     let pool = if p.is_null() { GPtr::NULL } else { entry_exit_pool_ctor(p, 0x190, 0x8595F4) };
-    g::<GPtr<u8>>(0x96A7D8).write(pool);
+    POOL_ENTRY_EXITS.set(pool);
     wr::<u8>(pool, 0x11, 1);
 }
 

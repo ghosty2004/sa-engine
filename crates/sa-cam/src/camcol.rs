@@ -437,7 +437,7 @@ impl Camera {
                         cv = CAM_COL_VARS_PTR.get();
                     }
                     if rd::<GPtr<u8>>(ign, 0x14).is_null() {
-                        allocate_matrix(ign);
+                        allocate_matrix(ign.into());
                         simple_transform_update_matrix(ign.byte_add(4), rd::<GPtr<u8>>(ign, 0x14));
                         cv = CAM_COL_VARS_PTR.get();
                         ccv = CUR_CAM_COL_VARS.get();

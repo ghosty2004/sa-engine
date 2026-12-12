@@ -19,8 +19,6 @@ const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 const DIST_TO_NEAREST_TREE: usize = 0x8D0A20;
 /// `TheCamera` + 0x974 (0xB6F99C): the camera vector the motion-blur streaks are offset by
 const CAM_VEC_B6F99C: u32 = 0xB6F99C;
-/// byte 0xA43088: missile effects suppressed when 1
-const NO_MISSILE_FX: usize = 0xA43088;
 /// int16 at 0xB7C4E8: the shadow intensity of the 0x8CD638 model's shadow (low byte used as r/g/b)
 const SHADOW_STRENGTH: usize = 0xB7C4E8;
 /// shadow textures (`RwTexture*`) at 0xC403F4 (spot light) / 0xC403E4 (car-like) and the corona
@@ -121,6 +119,7 @@ fn is_mi(m: i32, addr: usize) -> bool {
 
 use sa_math::fpu::fstp_bits as bits;
 use sa_core::field::rd3u as v3;
+use crate::world::replay_playback::REPLAY_MODE;
 
 /// The camera position the original reads: `[0xB6F03C] + 0x30`, else 0xB6F02C.
 fn cam() -> GPtr<u8> {
@@ -204,7 +203,7 @@ pub fn pre_render(this: GPtr<u8>) {
 /// `UpdateRwMatrix` + `UpdateRwFrame` (0x536966).
 fn update_rw(this: GPtr<u8>) {
     update_rw_matrix(this);
-    update_rw_frame(this);
+    update_rw_frame(this.into());
 }
 
 /// The object-only part of `PreRender` (0x536174..0x536977).
@@ -232,7 +231,7 @@ fn object_effects(this: GPtr<u8>) {
         return;
     }
     if m as u16 == 0x159 {
-        if g::<u8>(NO_MISSILE_FX).read() != 1 {
+        if REPLAY_MODE.get() != 1 {
             missile_effects(this);
         }
         return;

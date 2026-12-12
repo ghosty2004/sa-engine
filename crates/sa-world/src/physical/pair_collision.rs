@@ -28,6 +28,7 @@ use super::friction::G_FX;
 use super::friction_attach::{add_moving_collision_speed_v, scalar_mul_vector, vector_add_assign, vector_div, vector_sq_mag};
 use super::shared::*;
 use crate::collision::fpu::Fpu;
+use sa_core::views::Physical;
 
 /// `CWorld::PlayerInFocus` (0xB7CD74, uint8)
 const PLAYER_IN_FOCUS: usize = 0xB7CD74;
@@ -196,14 +197,14 @@ fn pair_mass(e: Ent, d: [f32; 3], n: Ent, factor: f32, check_move: bool) -> f32 
 /// ms)*el`; `*d1 = (thisV - dotT)*mT`; `*d2 = -((entV - dotE)*mE)`. Returns the model with `*d2`
 /// (unrounded) in st0.
 #[allow(clippy::too_many_arguments)]
-fn elastic(this: Ent, e: Ent, ms: f32, diff: f32, dot_t: f32, dot_e: f32, m_t: f32, m_e: f32, d1: GPtr<f32>,
+fn elastic(this: Physical, e: Ent, ms: f32, diff: f32, dot_t: f32, dot_e: f32, m_t: f32, m_e: f32, d1: GPtr<f32>,
            d2: GPtr<f32>) -> Fpu {
     let mut f = Fpu::new();
     f.fld(rf(e, ELASTICITY));
-    f.fadd_m(rf(this, ELASTICITY));
+    f.fadd_m(this.elasticity().read());
     f.fmul_m(cf(k::K_858B8C));
     let el = f.fstp();
-    if hit_wall(this) {
+    if hit_wall(this.into()) {
         f.fld(ms);
     } else {
         f.fld(el);
@@ -434,7 +435,7 @@ pub fn apply_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f
 
     // ---- a static entity ----------------------------------------------------------------------
     if (eflags(ent) & 4 != 0 || eflags(ent) & 0x4_0000 != 0) && !ent_no_force {
-        if let Some(v) = static_entity(this, ent, cp, d1, d2, com_t) {
+        if let Some(v) = static_entity(this.into(), ent, cp, d1, d2, com_t) {
             return v;
         }
     }
@@ -600,7 +601,7 @@ pub fn apply_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f
         if diff_not_negative(dot_t, ms, &mut diff) {
             return 0;
         }
-        let st = elastic(this, ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
+        let st = elastic(this.into(), ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
         let (mut tf, ef) = forces(st, n, d1, fac_t, fac_e);
         if pflags(this) & 4 == 0 {
             let mut g = Fpu::new();
@@ -656,7 +657,7 @@ pub fn apply_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f
         if diff_not_negative(dot_t, ms, &mut diff) {
             return 0;
         }
-        let st = elastic(this, ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
+        let st = elastic(this.into(), ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
         let (mut tf, ef) = forces(st, n, d1, fac_t, fac_e);
         if pflags(this) & 4 == 0 && !ped_on_this {
             let mut g = Fpu::new();
@@ -725,7 +726,7 @@ pub fn apply_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f
     if diff_not_negative(dot_t, ms, &mut diff) {
         return 0;
     }
-    let st = elastic(this, ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
+    let st = elastic(this.into(), ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
     let (mut tf, mut ef) = forces(st, n, d1, fac_t, fac_e);
     let friction = |e: Ent, force: &mut [f32; 3], r: &mut [f32; 3], nz_neg: bool| {
         if etype(e) != ty::VEHICLE || hit_wall(e) || pflags(e) & 4 != 0 {
@@ -795,25 +796,25 @@ fn report_pair(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, m_t: 
 
 /// The static-entity part of [`apply_collision_2`] (0x548911..0x548A93). `Some(al)` where the
 /// original returns (false, or `ApplyCollision`-1's result), `None` to go on with the pair response.
-fn static_entity(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, com_t: [f32; 3]) -> Option<u8> {
+fn static_entity(this: Physical, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, com_t: [f32; 3]) -> Option<u8> {
     let n_ptr = cp.byte_add(0x10);
     let n = rv(n_ptr, 0);
     let info = || rp(ent, 0x160);
-    if pflags(this) & 0x10 != 0 {
+    if pflags(this.into()) & 0x10 != 0 {
         let mut f = Fpu::new();
-        dot_zyx(&mut f, rv(this, MOVE_SPEED), n);
+        dot_zyx(&mut f, rv(this.into(), MOVE_SPEED), n);
         let s = f.fst(); // +0x24
         f.fcomp_m(cf(k::K_858B50));
         if !f.jp(5) {
             if etype(ent) != ty::OBJECT {
                 if pflags(ent) & 4 != 0 {
-                    return Some(apply_collision_call(this, ent, cp, d1));
+                    return Some(apply_collision_call(this.into(), ent, cp, d1));
                 }
                 set_is_static_v(ent, 0);
             } else {
                 let mut f = Fpu::new();
                 f.fld(s);
-                f.fmul_m(rf(this, MASS));
+                f.fmul_m(this.mass().read());
                 f.fchs();
                 d1.write(f.fst());
                 d2.write(f.fstp());
@@ -829,10 +830,10 @@ fn static_entity(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, com
                     }
                 };
                 if !limit_hit {
-                    return Some(apply_collision_call(this, ent, cp, d1));
+                    return Some(apply_collision_call(this.into(), ent, cp, d1));
                 }
                 if is_object_glass(ent) != 0 {
-                    window_collision(this, ent, d1.read(), cp);
+                    window_collision(this.into(), ent, d1.read(), cp);
                 } else if pflags(ent) & 4 == 0 {
                     set_is_static_v(ent, 0);
                     property_damage(0x548A55);
@@ -840,9 +841,9 @@ fn static_entity(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, com
             }
         }
     } else {
-        let r = point_rel(cp, this); // +0x48
-        let mut v = speed(this, r); // +0x5C
-        add_moving_speed(this, &mut v, r, rb(cp, 0x20));
+        let r = point_rel(cp, this.into()); // +0x48
+        let mut v = speed(this.into(), r); // +0x5C
+        add_moving_speed(this.into(), &mut v, r, rb(cp, 0x20));
         let mut f = Fpu::new();
         f.fld(v[1]);
         f.fmul_m(n[1]);
@@ -857,11 +858,11 @@ fn static_entity(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, com
         if !f.jp(5) {
             if etype(ent) != ty::OBJECT {
                 if pflags(ent) & 4 != 0 {
-                    return Some(apply_collision_call(this, ent, cp, d1));
+                    return Some(apply_collision_call(this.into(), ent, cp, d1));
                 }
                 set_is_static_v(ent, 0);
                 property_damage(0x548C84);
-            } else if let Some(v) = object_hit(this, ent, cp, d1, d2, r, s, com_t) {
+            } else if let Some(v) = object_hit(this.into(), ent, cp, d1, d2, r, s, com_t) {
                 return Some(v);
             }
         }
@@ -1280,7 +1281,7 @@ pub fn apply_soft_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: G
         if diff_not_negative(dot_t, ms, &mut diff) {
             return 0;
         }
-        let st = elastic(this, ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
+        let st = elastic(this.into(), ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
         let (mut tf, ef) = forces(st, n, d1, fac_t, fac_e);
         if pflags(this) & 4 == 0 {
             let mut g = Fpu::new();
@@ -1328,7 +1329,7 @@ pub fn apply_soft_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: G
         if diff_not_negative(dot_t, ms, &mut diff) {
             return 0;
         }
-        let st = elastic(this, ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
+        let st = elastic(this.into(), ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
         let (mut tf, ef) = forces(st, n, d1, fac_t, fac_e);
         if pflags(this) & 4 == 0 && !ped_on_this {
             let mut g = Fpu::new();
@@ -1391,7 +1392,7 @@ pub fn apply_soft_collision_2(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: G
         if diff_not_negative(dot_t, ms, &mut diff) {
             return 0;
         }
-        let st = elastic(this, ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
+        let st = elastic(this.into(), ent, ms, diff, dot_t, dot_e, m_t, m_e, d1, d2);
         let (mut tf, mut ef) = forces(st, n, d1, fac_t, fac_e);
         let adjust = |e: Ent, force: &mut [f32; 3], r: &mut [f32; 3], nz_neg: bool| {
             if etype(e) != ty::VEHICLE || hit_wall(e) {
@@ -1462,7 +1463,7 @@ fn soft_static(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, com_t
                 set_is_static_v(ent, 0);
                 property_damage(0x54A5C7);
             }
-        } else if let Some(v) = soft_object_hit(this, ent, cp, d1, d2, r, s, com_t) {
+        } else if let Some(v) = soft_object_hit(this.into(), ent, cp, d1, d2, r, s, com_t) {
             return Some(v);
         }
     }
@@ -1477,7 +1478,7 @@ fn soft_static(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, com_t
 
 /// A physical hitting a static object softly (0x54A5EC..0x54AAB4); `None` continues at 0x54A86C.
 #[allow(clippy::too_many_arguments)]
-fn soft_object_hit(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, r: [f32; 3], s: f32,
+fn soft_object_hit(this: Physical, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, r: [f32; 3], s: f32,
                    com_t: [f32; 3]) -> Option<u8> {
     let n_ptr = cp.byte_add(0x10);
     let d = sub3(r, com_t);
@@ -1486,19 +1487,19 @@ fn soft_object_hit(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, r
     let c = cross_product(lp(&mut out).cast(), lp(&mut dv).cast(), n_ptr.cast());
     let mut f = Fpu::new();
     f.push(X87::from_f64_exact(vector_sq_mag(c.cast()).to_f64()));
-    f.fdiv_m(rf(this, TURN_MASS));
+    f.fdiv_m(this.turn_mass().read());
     f.fld(cf(k::K_858624));
-    f.fdiv_m(rf(this, MASS));
+    f.fdiv_m(this.mass().read());
     f.faddp(1);
     f.fdivr_m(cf(k::K_858624));
     let m = f.fstp(); // +0x30
-    if hit_wall(this) {
+    if hit_wall(this.into()) {
         f.fld(m);
         f.fmul_m(s);
         f.fmul_m(cf(k::K_858C1C));
         d1.write(f.fstp());
     } else {
-        f.fld(rf(this, ELASTICITY));
+        f.fld(this.elasticity().read());
         f.fadd_m(cf(k::K_858624));
         f.fmul_m(m);
         f.fmul_m(s);
@@ -1510,20 +1511,20 @@ fn soft_object_hit(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, r
         f.fld(d1.read());
         f.fcomp_m(cf(k::K_858BA4));
         if !f.jne(0x41) {
-            object_damage(ent, d1.read(), cp, n_ptr, this, 0x37);
+            object_damage(ent, d1.read(), cp, n_ptr, this.into(), 0x37);
             if eflags(ent) & 1 == 0 {
-                if pflags(this) & 4 == 0 {
+                if pflags(this.into()) & 4 == 0 {
                     let mut t1 = CVector::new(0.0, 0.0, 0.0);
                     let p1 = scalar_mul_vector(lp(&mut t1).cast(), f32::from_bits(0x3E4C_CCCD), n_ptr);
                     let mut t2 = CVector::new(0.0, 0.0, 0.0);
                     let p2 = vector_mul(lp(&mut t2).cast(), p1, d1.read());
-                    apply_force_call(this, cv(rv(p2, 0)), cv(r), 1);
+                    apply_force_call(this.into(), cv(rv(p2, 0)), cv(r), 1);
                 }
                 let mut g = Fpu::new();
                 g.fld(d1.read());
                 g.fdiv_m(m);
                 g.fmul_m(cf(k::K_858CC4));
-                report(this, ent, rb(cp, 0x20), rb(cp, 0x23), cp, g.fstp());
+                report(this.into(), ent, rb(cp, 0x20), rb(cp, 0x23), cp, g.fstp());
                 return Some(0);
             }
         }
@@ -1533,14 +1534,14 @@ fn soft_object_hit(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, r
     let mut g = Fpu::new();
     g.fld(d1.read());
     g.fcomp_m(rf(info, 0x14));
-    let soft = (g.jne(0x41) && eflags(this) & 0x10 == 0) || pflags(ent) & 4 != 0;
+    let soft = (g.jne(0x41) && eflags(this.into()) & 0x10 == 0) || pflags(ent) & 4 != 0;
     if soft {
         if is_object_glass(ent) != 0 {
             window_responds_to_soft_collision(ent, d1.read());
         }
         let mut t = CVector::new(0.0, 0.0, 0.0);
         let mut fv = rv(vector_mul(lp(&mut t).cast(), n_ptr, d1.read()), 0);
-        let vehicle = etype(this) == ty::VEHICLE;
+        let vehicle = etype(this.into()) == ty::VEHICLE;
         if vehicle {
             let mut g = Fpu::new();
             g.fld(rf(cp, 0x18));
@@ -1551,18 +1552,18 @@ fn soft_object_hit(this: Ent, ent: Ent, cp: Ent, d1: GPtr<f32>, d2: GPtr<f32>, r
                 fv[2] = g.fstp();
             }
         }
-        if pflags(this) & 4 == 0 {
+        if pflags(this.into()) & 4 == 0 {
             let turn = !(vehicle && super::collide::NO_MORE_COLLISION_TORQUE.get() != 0) as u8;
-            apply_force_call(this, cv(fv), cv(r), turn);
+            apply_force_call(this.into(), cv(fv), cv(r), turn);
         }
         let mut g = Fpu::new();
         g.fld(d1.read());
         g.fdiv_m(m);
-        report(this, ent, rb(cp, 0x20), rb(cp, 0x23), cp, g.fstp());
+        report(this.into(), ent, rb(cp, 0x20), rb(cp, 0x23), cp, g.fstp());
         return Some(1);
     }
     if is_object_glass(ent) != 0 {
-        window_collision(this, ent, d1.read(), cp);
+        window_collision(this.into(), ent, d1.read(), cp);
     } else if pflags(ent) & 4 == 0 {
         set_is_static_v(ent, 0);
     }

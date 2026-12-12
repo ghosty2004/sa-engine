@@ -36,7 +36,7 @@ use sa_core::bindings::world_get_is_line_of_sight_clear;
 use sa_world::bindings::world_process_vertical_line;
 orig! {
     /// `CEventStuckInAir::CEventStuckInAir(CPed*)` (0x4B1490, `ret 4`)
-    fn stuck_in_air_ctor(e: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x4B1490 => unported;
+    fn stuck_in_air_ctor(e: GPtr<u8>, ped: Ped) -> GPtr<u8> = thiscall 0x4B1490 => unported;
     /// `FUN_004b1520` (`CEventStuckInAir::~CEventStuckInAir`)
     fn stuck_in_air_dtor(e: GPtr<u8>) = thiscall 0x4B1520 => unported;
 }
@@ -48,6 +48,9 @@ use sa_world::world::common::entity_pos as pos;
 
 use sa_core::field::ptr_of as local;
 use crate::views::EventGroup;
+use sa_world::views::{Ped, PedFlags};
+use sa_core::view::View;
+use sa_core::rdata;
 
 fn fv(b: &[u32], i: usize) -> f32 {
     f32::from_bits(b[i])
@@ -65,7 +68,7 @@ fn time_step() -> X87 {
 /// `cnt > 50.0f / (t + t)` and `cnt * 0.004f > |D.z|` (0x602DE5-0x602E3A and 0x602FED-0x603042).
 fn stuck_vertically(cnt: f32, dz: f32) -> bool {
     let t = time_step();
-    let q = t.fadd(t).fdivr_m(g::<f32>(0x858B40).read());
+    let q = t.fadd(t).fdivr_m(rdata::FIFTY.get());
     if x(cnt).fcom(q).test_any(0x41) {
         return false;
     }
@@ -75,15 +78,15 @@ fn stuck_vertically(cnt: f32, dz: f32) -> bool {
 
 /// "Hit by a ped going up": damage intensity > 0, a damage entity that is a ped (type 3) and an impact velocity z
 /// > 0.3 (0x602EFA-0x602F33 and 0x60326A-0x6032A1).
-fn hit_by_ped_upwards(ped: GPtr<u8>) -> bool {
-    if x(rd::<f32>(ped, 0xD8)).fcom(cf(0x858B50)).test_any(0x41) {
+fn hit_by_ped_upwards(ped: Ped) -> bool {
+    if x(ped.damage_intensity().read()).fcom(cf(0x858B50)).test_any(0x41) {
         return false;
     }
-    let e = rd::<GPtr<u8>>(ped, 0xDC);
-    if e.is_null() || rd::<u8>(e, 0x36) & 7 != 3 {
+    let e = ped.damage_entity().get();
+    if e.is_null() || rd::<u8>(e.ptr(), 0x36) & 7 != 3 {
         return false;
     }
-    !x(rd::<f32>(ped, 0xE8)).fcom(cf(0x858C24)).test_any(0x41)
+    !x(ped.last_collision_impact_velocity().z().read()).fcom(cf(0x858C24)).test_any(0x41)
 }
 
 /// Outcome of the body before the tail.
@@ -117,7 +120,7 @@ fn stuck(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
     let ground_z = fv(&cp1, 2);
     let keep = rd::<u32>(ped, 0x470) & 0x20_0000 != 0
         && x(ground_z).fadd_m(one()).fcom(x(rd::<f32>(pos(ped), 8))).test_parity(5);
-    if !keep && !hit_by_ped_upwards(ped) {
+    if !keep && !hit_by_ped_upwards(Ped::from(ped)) {
         v[2] = f32_of(x(ground_z).fadd_m(one())).to_bits();
         placeable_set_posn(ped, GPtr::<u8>::cast::<f32>(local(&mut v)));
         let f = rd::<u32>(ped, 0x470);
@@ -149,9 +152,9 @@ fn probe(ped: GPtr<u8>, v: &mut [u32; 3], cp: &mut [u32; 11], ent: &mut [u32; 1]
 /// PUSH-OUT (0x602FD8): one collided building and stuck vertically: probe the ground on both sides across the
 /// movement (`V = normalise(-D.y, D.x, 1)`), stand the ped on the better side, push it away from the higher side
 /// (`ApplyMoveForce(4 V.x, 4 V.y, 4)`), move it by `V / 4` (with V.z = 1) and turn it to the push direction.
-fn push_out(this: GPtr<u8>, ped: GPtr<u8>, cnt: f32, d: &[u32; 3]) -> Next {
-    let e = rd::<GPtr<u8>>(ped, 0xBC);
-    if e.is_null() || rd::<u8>(e, 0x36) & 7 != 1 || !stuck_vertically(cnt, fv(d, 2)) {
+fn push_out(this: GPtr<u8>, ped: Ped, cnt: f32, d: &[u32; 3]) -> Next {
+    let e = ped.collided_entities().at(0).get();
+    if e.is_null() || rd::<u8>(e.ptr(), 0x36) & 7 != 1 || !stuck_vertically(cnt, fv(d, 2)) {
         return Next::Tail;
     }
     let mut v = [f32_of(x(fv(d, 1)).fchs()).to_bits(), d[0], 0x3F80_0000];
@@ -159,51 +162,51 @@ fn push_out(this: GPtr<u8>, ped: GPtr<u8>, cnt: f32, d: &[u32; 3]) -> Next {
     let mut cp1 = [0u32; 11];
     let mut cp2 = [0u32; 11];
     let mut ent = [0u32; 1];
-    let z1 = x(f32::from_bits(probe(ped, &mut v, &mut cp1, &mut ent, true, 0x459C_4800)));
-    let z2 = x(f32::from_bits(probe(ped, &mut v, &mut cp2, &mut ent, false, 0x459C_5000)));
+    let z1 = x(f32::from_bits(probe(ped.into(), &mut v, &mut cp1, &mut ent, true, 0x459C_4800)));
+    let z2 = x(f32::from_bits(probe(ped.into(), &mut v, &mut cp2, &mut ent, false, 0x459C_5000)));
     let choice: i16 = if !z1.fcom(cf(0x86CD78)).test_any(0x41) && !z2.fcom(cf(0x86CD78)).test_any(0x41) {
         -1
-    } else if !x(rd::<f32>(pos(ped), 8)).fsub_m(one()).fcom(z1).test_parity(5)
+    } else if !x(rd::<f32>(pos(ped.into()), 8)).fsub_m(one()).fcom(z1).test_parity(5)
         && !z1.fcom(cf(0x86CD78)).test_parity(5)
         && (!z2.fcom(cf(0x86CD74)).test_parity(5) || !z1.fcom(z2).test_parity(5))
     {
         1
-    } else if !x(rd::<f32>(pos(ped), 8)).fsub_m(one()).fcom(z2).test_parity(5) && !z2.fcom(cf(0x86CD74)).test_parity(5) {
+    } else if !x(rd::<f32>(pos(ped.into()), 8)).fsub_m(one()).fcom(z2).test_parity(5) && !z2.fcom(cf(0x86CD74)).test_parity(5) {
         2
     } else {
         0
     };
-    if (choice == 1 || choice == 2) && rd::<u32>(ped, 0x470) & 0x20_0000 == 0 && !hit_by_ped_upwards(ped) {
-        placeable_set_posn(ped, GPtr::<u8>::cast::<f32>(if choice == 2 { local(&mut cp2) } else { local(&mut cp1) }));
-        let p = pos(ped);
+    if (choice == 1 || choice == 2) && ped.ped_flags2().read().bits() & 0x20_0000 == 0 && !hit_by_ped_upwards(ped) {
+        placeable_set_posn(ped.into(), GPtr::<u8>::cast::<f32>(if choice == 2 { local(&mut cp2) } else { local(&mut cp1) }));
+        let p = pos(ped.into());
         wr::<f32>(p, 8, f32_of(x(rd::<f32>(p, 8)).fadd_m(one())));
     }
     if !z1.fcom(z2).test_parity(5) {
-        let m = g::<f32>(0x858C1C).read();
+        let m = rdata::MINUS_ONE.get();
         for c in v.iter_mut() {
             *c = f32_of(x(f32::from_bits(*c)).fmul_m(m)).to_bits();
         }
     }
-    let four = g::<f32>(0x858B90).read();
+    let four = rdata::FOUR.get();
     let fy = f32_of(x(fv(&v, 1)).fmul_m(four));
     let fx = f32_of(x(fv(&v, 0)).fmul_m(four));
     v[2] = 0x3F80_0000;
-    physical_apply_move_force(ped, sa_math::vector::CVector::new(f32::from_bits(fx.to_bits()), f32::from_bits(fy.to_bits()), f32::from_bits(0x4080_0000)));
+    physical_apply_move_force(ped.into(), sa_math::vector::CVector::new(f32::from_bits(fx.to_bits()), f32::from_bits(fy.to_bits()), f32::from_bits(0x4080_0000)));
     if choice > -1 {
-        let q = g::<f32>(0x858C84).read();
+        let q = rdata::QUARTER.get();
         let mut off = [0u32; 3];
         for (o, c) in off.iter_mut().zip(v.iter()) {
             *o = f32_of(x(f32::from_bits(*c)).fmul_m(q)).to_bits();
         }
         let mut tmp = [0u32; 3];
-        let np = vector_add(local(&mut tmp), pos(ped), local(&mut off));
-        placeable_set_posn(ped, np.cast::<f32>());
+        let np = vector_add(local(&mut tmp), pos(ped.into()), local(&mut off));
+        placeable_set_posn(ped.into(), np.cast::<f32>());
         let h = f32_of(X87::from_f64_exact(general_get_radian_angle_between_points(f32::from_bits(v[0]), f32::from_bits(v[1]), f32::from_bits(0), f32::from_bits(0)).to_f64()));
-        wr::<f32>(ped, 0x558, h);
+        ped.current_rotation().write(h);
         let h = f32_of(X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(h.to_bits()))));
-        wr::<f32>(ped, 0x558, h);
-        wr::<f32>(ped, 0x55C, h);
-        placeable_set_orientation(ped, f32::from_bits(0), f32::from_bits(0), f32::from_bits(h.to_bits()));
+        ped.current_rotation().write(h);
+        ped.aiming_rotation().write(h);
+        placeable_set_orientation(ped.into(), f32::from_bits(0), f32::from_bits(0), f32::from_bits(h.to_bits()));
     }
     wr::<u16>(this, 0xE, 2);
     Next::Tail
@@ -241,16 +244,16 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
     }
     let t = time_step();
     let cnt = rd::<u16>(this, 0xC) as f32; // fild; fstp dword (exact)
-    let q = cf(0x858B90).fmul(t).fdivr_m(g::<f32>(0x858B40).read());
+    let q = cf(0x858B90).fmul(t).fdivr_m(rdata::FIFTY.get());
     if !x(cnt).fcom(q).test_any(0x41) {
         let m = X87::from_f64_exact(vector_squared_magnitude(local(&mut d)).to_f64());
-        if !x(cnt).fmul_m(g::<f32>(0x858C58).read()).fcom(m).test_any(0x41) {
+        if !x(cnt).fmul_m(rdata::ONE_HUNDREDTH.get()).fcom(m).test_any(0x41) {
             return stuck(this, ped);
         }
     }
     match rd::<u8>(ped, 0xB9) {
         0 => Next::Tail,
-        1 => push_out(this, ped, cnt, &d),
+        1 => push_out(this, Ped::from(ped), cnt, &d),
         _ => {
             if stuck_vertically(cnt, fv(&d, 2)) {
                 stuck(this, ped)
@@ -272,14 +275,14 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
 /// 0x42 whose +0xC exceeds 1.0 clears bIsStanding (false); otherwise a `CEventStuckInAir(ped)` is added to `events`
 /// (a stack object in the original, 0x10 bytes: a zeroed local here) and the result is true.
 #[hook(addr = 0x602C00, conv = thiscall, name = "CPedStuckChecker::TestPedStuck", expect = "6A FF 64 A1 00 00 00 00")]
-pub fn test_ped_stuck(this: GPtr<u8>, ped: GPtr<u8>, events: GPtr<u8>) -> u8 {
-    let st = rd::<i32>(ped, 0x530);
-    if rd::<u8>(ped, 0x1C) & 1 == 0 || !rd::<GPtr<u8>>(ped, 0xFC).is_null() || st == 0x36 || st == 0x37 {
+pub fn test_ped_stuck(this: GPtr<u8>, ped: Ped, events: GPtr<u8>) -> u8 {
+    let st = ped.ped_state().read();
+    if rd::<u8>(ped.ptr(), 0x1C) & 1 == 0 || !ped.attached_to().get().is_null() || st == 0x36 || st == 0x37 {
         wr::<u16>(this, 0xC, 0);
         wr::<u16>(this, 0xE, 0);
         return 0;
     }
-    if let Next::Reset = body(this, ped) {
+    if let Next::Reset = body(this, ped.into()) {
         wr::<u16>(this, 0xC, 0);
         wr::<u16>(this, 0xE, 0);
     }
@@ -289,7 +292,7 @@ pub fn test_ped_stuck(this: GPtr<u8>, ped: GPtr<u8>, events: GPtr<u8>) -> u8 {
     if !event_group_get_event_of_type(events, 0x42).is_null() {
         let e = event_group_get_event_of_type(events, 0x42);
         if !x(rd::<f32>(e, 0xC)).fcom(cf(0x858624)).test_any(0x41) {
-            wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFFFF_FFFE);
+            ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFFFF_FFFE));
             return 0;
         }
     }

@@ -23,6 +23,9 @@ use crate::bindings::world_remove;
 use crate::bindings::request_objects_in_direction;
 use sa_core::bindings::rw_camera_set_far_clip_plane;
 use sa_stream::bindings::call_flush_request_list as flush_request_list;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::pools::PLAYER0_PED;
 orig! {
     /// `CPickups::PassTime(uint32)` (0x455200)
     fn pickups_pass_time(ms: u32) = cdecl 0x455200 => unported;
@@ -40,8 +43,8 @@ orig! {
        route = "L2", hazards = "none",
        note = "the original stores minutes*1000 into its own argument slot for the tail call")]
 pub fn pass_time(minutes: u32) {
-    let mut h = i32::from(g::<u8>(0xB7_0153).read());
-    let mut m = i32::from(g::<u8>(0xB7_0152).read()).wrapping_add(minutes as i32);
+    let mut h = i32::from(CLOCK_HOURS.get());
+    let mut m = i32::from(CLOCK_MINUTES.get()).wrapping_add(minutes as i32);
     let mut day = i32::from(g::<u8>(0xB7_014E).read());
     if m >= 60 {
         let q = (m as u32) / 60;
@@ -105,8 +108,8 @@ pub fn remove_2nd_player_if_present() {
             entity_vdelete(q, 1);
         }
         g::<u32>(0xB7_CF28).write(0);
-        clothes_rebuild_player(g::<GPtr<u8>>(0xB7_CD98).read(), 0);
-        let p0 = g::<GPtr<u8>>(0xB7_CD98).read();
+        clothes_rebuild_player(PLAYER0_PED.get(), 0);
+        let p0 = PLAYER0_PED.get();
         wr::<u32>(p0, 0x474, rd::<u32>(p0, 0x474) & 0xE7FF_FFFF);
     }
     g::<u32>(0x8A_5E50).write(2);

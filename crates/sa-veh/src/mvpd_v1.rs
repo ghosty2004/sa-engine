@@ -43,24 +43,24 @@ pub(crate) fn vf(p: GPtr<u8>, i: isize) -> f32 {
     rd::<f32>(p, 4 * i)
 }
 
-fn player_or_remote(this: GPtr<u8>) -> bool {
-    let s = rd::<u8>(this, 0x36) >> 3;
+fn player_or_remote(this: Vehicle) -> bool {
+    let s = this.info().status().get();
     s == 0 || s == 8
 }
 
-fn spin_loss(this: GPtr<u8>, k_addr: usize) -> X87 {
-    x(rd::<f32>(this, 0x49C)).fabs().fmul_m(gf(k_addr)).fsubr_m(ONE.get())
+fn spin_loss(this: Vehicle, k_addr: usize) -> X87 {
+    x(this.gas_pedal().read()).fabs().fmul_m(gf(k_addr)).fsubr_m(ONE.get())
 }
 
-fn inline_get_mass(this: GPtr<u8>, point: GPtr<u8>, dir: &mut [f32; 3]) -> X87 {
+fn inline_get_mass(this: Vehicle, point: GPtr<u8>, dir: &mut [f32; 3]) -> X87 {
     let mut c = CVector::default();
     cross_product(GPtr::<sa_math::vector::CVector>::cast::<u8>(GPtr::from_raw(&mut c)), GPtr::<sa_math::vector::CVector>::cast::<u8>(point.cast()), GPtr::<sa_math::vector::CVector>::cast::<u8>(GPtr::from_raw(dir.as_mut_ptr()).cast()));
     let (cx, cy, cz) = (x(c.x), x(c.y), x(c.z));
     cx.fmul(cx)
         .fadd(cy.fmul(cy))
         .fadd(cz.fmul(cz))
-        .fdiv_m(rd::<f32>(this, 0x90))
-        .fadd(x(ONE.get()).fdiv_m(rd::<f32>(this, 0x8C)))
+        .fdiv_m(this.turn_mass().read())
+        .fadd(x(ONE.get()).fdiv_m(this.mass().read()))
         .fdivr_m(ONE.get())
 }
 
@@ -69,7 +69,7 @@ fn inline_get_mass(this: GPtr<u8>, point: GPtr<u8>, dir: &mut [f32; 3]) -> X87 {
 /// and the two forces `ApplyMoveForce(moveDir * m_fMass * speed)`, `ApplyTurnForce(turnDir *
 /// GetMass(point, turnDir) * turnSpeed, point)`. `anti_dive` is `Some(factor register)` when the
 /// handling anti-dive multiplier applies.
-fn apply_wheel_forces(this: GPtr<u8>, wf: GPtr<u8>, wrt: GPtr<u8>, point: GPtr<u8>, fwd: f32, right: X87, anti_dive: Option<X87>) {
+fn apply_wheel_forces(this: Vehicle, wf: GPtr<u8>, wrt: GPtr<u8>, point: GPtr<u8>, fwd: f32, right: X87, anti_dive: Option<X87>) {
     let f40 = f32_of(x(fwd).fmul_m(vf(wf, 0)));
     let f44 = f32_of(x(fwd).fmul_m(vf(wf, 1)));
     let f48 = f32_of(x(fwd).fmul_m(vf(wf, 2)));
@@ -109,14 +109,14 @@ fn apply_wheel_forces(this: GPtr<u8>, wf: GPtr<u8>, wrt: GPtr<u8>, point: GPtr<u
     } else {
         [1.0, ty, tz]
     };
-    let mass = rd::<f32>(this, 0x8C);
+    let mass = this.mass().read();
     let ms = x(mass).fmul_m(speed);
     let tms = inline_get_mass(this, point, &mut td).fmul_m(turn_speed);
     let move_force = CVector::new(f32_of(ms.fmul_m(md[0])), f32_of(x(md[1]).fmul(ms)), f32_of(x(md[2]).fmul(ms)));
     let turn_force = CVector::new(f32_of(x(td[0]).fmul(tms)), f32_of(x(td[1]).fmul(tms)), f32_of(x(td[2]).fmul(tms)));
-    apply_move_force(this, move_force);
+    apply_move_force(this.into(), move_force);
     let p = CVector::new(vf(point, 0), vf(point, 1), vf(point, 2));
-    apply_turn_force(this, turn_force, p);
+    apply_turn_force(this.into(), turn_force, p);
 }
 
 /// The flags are function statics: `bBraking` 0xC1CDAE = brake != 0, `bDriving` 0xC1CDAD = !braking
@@ -172,8 +172,8 @@ pub fn vehicle_process_wheel(
     if st != 0 {
         adh = f32_of(x(adh).fmul_m(rd::<f32>(handling, 0xA4)));
         sb(0xC1_CDAC, 1);
-        if st == 1 && player_or_remote(this.into()) {
-            adh = f32_of(spin_loss(this.into(), 0x8D_34C4).fmul_m(adh));
+        if st == 1 && player_or_remote(this) {
+            adh = f32_of(spin_loss(this, 0x8D_34C4).fmul_m(adh));
         }
     }
     state.write(0);
@@ -260,8 +260,8 @@ pub fn vehicle_process_wheel(
         let mut tl = x(rd::<f32>(handling, 0xA4));
         if gb(0xC1_CDAC) != 0 {
             tl = x(ONE.get());
-        } else if state.read() == 1 && player_or_remote(this.into()) {
-            tl = tl.fmul(spin_loss(this.into(), 0x8D_34C4));
+        } else if state.read() == 1 && player_or_remote(this) {
+            tl = tl.fmul(spin_loss(this, 0x8D_34C4));
         }
         let t = tl.fdiv(x(slip_m).fsqrt()).fmul_m(adh);
         fwd = f32_of(x(fwd).fmul(t));
@@ -282,7 +282,7 @@ pub fn vehicle_process_wheel(
     } else {
         None
     };
-    apply_wheel_forces(this.into(), wf, wrt, contact_point, fwd, right, anti_dive);
+    apply_wheel_forces(this, wf, wrt, contact_point, fwd, right, anti_dive);
 }
 
 /// The driving clamp of `right` to ±adhesion (`fcom 0`, then `fcom adhesion` / `fcom -adhesion`,
@@ -474,7 +474,7 @@ pub fn vehicle_process_bike_wheel(
     let speed = f32_of(x(mz).fmul_m(mz).fadd(x(my).fmul_m(my)).fadd(x(mx).fmul_m(mx)).fsqrt());
     let mass = this.mass().read();
     let mut d3 = [dir.x, dir.y, dir.z];
-    let tms = inline_get_mass(this.into(), contact_point, &mut d3).fmul_m(speed);
+    let tms = inline_get_mass(this, contact_point, &mut d3).fmul_m(speed);
     let ms = x(mass).fmul_m(speed);
     let move_force = CVector::new(f32_of(x(dir.x).fmul(ms)), f32_of(x(dir.y).fmul(ms)), f32_of(x(dir.z).fmul(ms)));
     let tf = [f32_of(x(dir.x).fmul(tms)), f32_of(x(dir.y).fmul(tms)), f32_of(x(dir.z).fmul(tms))];

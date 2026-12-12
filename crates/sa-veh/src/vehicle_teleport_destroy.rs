@@ -14,6 +14,8 @@ use sa_world::bindings::world_remove;
 use sa_world::bindings::darkel_register_kill_by_player;
 use sa_world::bindings::is_coop_game_going_on;
 use sa_world::bindings::set_orientation as placeable_set_orientation;
+use sa_core::view::View;
+use sa_world::views::Vehicle;
 orig! {
     fn bike_reset_suspension(b: GPtr<u8>) = thiscall 0x6B6740 => unported;
     fn v_ped_slot_54(p: GPtr<u8>) = thiscall vslot 0x54 => unported;
@@ -24,26 +26,26 @@ orig! {
 /// The shared `Teleport` body: out of the world, the position set (matrix or placement), the
 /// orientation reset when asked, move and turn speeds cleared, `extra` (the bike's suspension
 /// reset), back into the world.
-fn teleport(this: GPtr<u8>, px: u32, py: u32, pz: u32, reset: u32, extra: impl FnOnce(GPtr<u8>)) {
-    world_remove(this);
-    let m = rd::<GPtr<u8>>(this, 0x14);
+fn teleport(this: Vehicle, px: u32, py: u32, pz: u32, reset: u32, extra: impl FnOnce(GPtr<u8>)) {
+    world_remove(this.into());
+    let m = this.matrix().get();
     if m.is_null() {
-        wr::<u32>(this, 4, px);
-        wr::<u32>(this, 8, py);
-        wr::<u32>(this, 0xC, pz);
+        this.placement().posn().x().write(f32::from_bits(px));
+        this.placement().posn().y().write(f32::from_bits(py));
+        this.placement().posn().z().write(f32::from_bits(pz));
     } else {
-        wr::<u32>(m, 0x30, px);
-        wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x34, py);
-        wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x38, pz);
+        m.pos().x().write(f32::from_bits(px));
+        wr::<u32>(this.matrix().get().ptr(), 0x34, py);
+        wr::<u32>(this.matrix().get().ptr(), 0x38, pz);
     }
     if reset as u8 != 0 {
-        placeable_set_orientation(this, f32::from_bits(0), f32::from_bits(0), f32::from_bits(0));
+        placeable_set_orientation(this.into(), f32::from_bits(0), f32::from_bits(0), f32::from_bits(0));
     }
     for o in [0x44isize, 0x48, 0x4C, 0x50, 0x54, 0x58] {
-        wr::<u32>(this, o, 0);
+        wr::<u32>(this.ptr(), o, 0);
     }
-    extra(this);
-    world_add(this);
+    extra(this.into());
+    world_add(this.into());
 }
 
 #[hook]
@@ -80,20 +82,20 @@ fn remove_occupant(ped: GPtr<u8>) {
        expect = "53 57 8B 7C 24 0C",
        route = "L3-only", hazards = "heap-writes",
        note = "deletes the vehicle and its peds (pools)")]
-pub fn vehicle_destroy_vehicle_and_driver_and_passengers(veh: GPtr<u8>) {
-    if !rd::<GPtr<u8>>(veh, 0x460).is_null() {
-        remove_occupant(rd::<GPtr<u8>>(veh, 0x460));
+pub fn vehicle_destroy_vehicle_and_driver_and_passengers(veh: Vehicle) {
+    if !veh.driver().get().ptr().is_null() {
+        remove_occupant(veh.driver().get().ptr());
     }
     let mut i = 0isize;
-    while i < isize::from(rd::<u8>(veh, 0x488)) {
-        let p = rd::<GPtr<u8>>(veh, 0x464 + 4 * i);
+    while i < isize::from(veh.max_passengers().read()) {
+        let p = rd::<GPtr<u8>>(veh.ptr(), 0x464 + 4 * i);
         if !p.is_null() {
             remove_occupant(p);
         }
         i += 1;
     }
-    world_remove(veh);
-    v_delete(veh, 1);
+    world_remove(veh.into());
+    v_delete(veh.into(), 1);
 }
 
 /// This module's registrations.

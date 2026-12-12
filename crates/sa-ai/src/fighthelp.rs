@@ -52,11 +52,11 @@ fn combo_group(set: i8) -> u32 {
 }
 
 /// The combo flags of the current set (+0x84), masked with the ped's style flags (+0x72E) for sets 5..7.
-fn combo_flags(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+fn combo_flags(this: GPtr<u8>, ped: Ped) -> u8 {
     let set = rd::<i8>(this, 0x24);
     let mut f = g::<u8>(combo(set, 0x84)).read();
     if set > 4 && set <= 7 {
-        f &= rd::<u8>(ped, 0x72E);
+        f &= ped.allowed_attack_moves().read() as u8;
     }
     f
 }
@@ -98,6 +98,7 @@ use sa_world::bindings::entity_get_col_model;
 use sa_world::bindings::event_sound_quiet_ctor;
 use sa_world::bindings::process_col_models as collision_process_col_models;
 use crate::views::EventGroup;
+use sa_world::views::Ped;
 orig! {
     // ---- CTaskSimpleFight (unnamed) ----
     /// `FUN_0061d6f0(CPed*)` (0x61D6F0, `ret 4`; target on the ground test)
@@ -126,7 +127,7 @@ fn start_anim_end(this: GPtr<u8>) {
 /// selects: 0 idle, 1 / 15..18 move, 2 block, 3..10 plain (non-player) attack, 11..14 combo attack; the tail copies
 /// +0x26 to +0x27 and clears +0x26 (idle also clears +0x24 first; move sets +0x26 = 0x10 before the tail).
 #[hook(addr = 0x623B10, conv = thiscall, name = "FUN_00623b10", expect = "8B 44 24 08 85 C0")]
-pub fn fight_start_anim(this: GPtr<u8>, ped: GPtr<u8>, mv: i32) {
+pub fn fight_start_anim(this: GPtr<u8>, ped: Ped, mv: i32) {
     if mv < 0 {
         wr::<u8>(this, 0x26, 0);
         return;
@@ -141,7 +142,7 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: GPtr<u8>, mv: i32) {
         start_anim_end(this);
         return;
     }
-    let clump = || rd::<u32>(ped, 0x18);
+    let clump = || rd::<u32>(ped.ptr(), 0x18);
     match cmd {
         0 => start_anim_idle(this, ped),
         2 => {
@@ -159,7 +160,7 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: GPtr<u8>, mv: i32) {
         }
         3..=10 => {
             // PLAIN (0x623E21)
-            let pl = ped_is_player(ped);
+            let pl = ped_is_player(ped.ptr());
             if pl != 0 {
                 start_anim_end(this);
                 return;
@@ -221,11 +222,11 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: GPtr<u8>, mv: i32) {
                     anim_set_current_time(a, f32::from_bits(t));
                 }
             }
-            if rd::<u32>(ped, 0x480) != 0 {
+            if !ped.player_data().read().is_null() {
                 let v = stats_get_fat_and_muscle_modifier(3);
                 wr::<f32>(rd::<GPtr<u8>>(this, 0x1C), 0x24, X87::from_f64_exact(v).to_f32());
                 if rd::<i8>(this, 0x25) < 4 {
-                    ped_set_move_state(ped, 1);
+                    ped_set_move_state(ped.ptr(), 1);
                 }
             }
             start_anim_end(this);
@@ -235,22 +236,22 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: GPtr<u8>, mv: i32) {
 }
 
 /// IDLE case of 0x623B10 (0x623C1C).
-fn start_anim_idle(this: GPtr<u8>, ped: GPtr<u8>) {
+fn start_anim_idle(this: GPtr<u8>, ped: Ped) {
     wr::<u8>(this, 0x24, 0);
     wr::<u8>(this, 0x25, 0);
     wr::<u8>(this, 0x14, 0);
-    if rd::<i32>(ped, 0x534) >= 4 && ped_is_player(ped) != 0 {
+    if ped.move_state().read() >= 4 && ped_is_player(ped.ptr()) != 0 {
         let c26 = rd::<u8>(this, 0x26);
         wr::<u8>(this, 8, 1);
         wr::<u8>(this, 0x27, c26);
         wr::<u8>(this, 0x26, 0);
         return;
     }
-    let slot = i32::from(rd::<i8>(ped, 0x718)).wrapping_mul(0x1C);
-    let ty = rd::<u32>(ped, (slot + 0x5A0) as isize);
+    let slot = i32::from(ped.active_weapon_slot().read()).wrapping_mul(0x1C);
+    let ty = rd::<u32>(ped.ptr(), (slot + 0x5A0) as isize);
     let mut k = rd::<i8>(weapon_info_get(ty as i32, 1), 0x6E);
     if k == 4 {
-        k = rd::<i8>(ped, 0x72D);
+        k = ped.fighting_style().read() as i8;
     }
     let set: i8;
     if g::<u8>(combo(k, 0x85)).read() & 4 == 0 {
@@ -300,7 +301,7 @@ fn start_anim_idle(this: GPtr<u8>, ped: GPtr<u8>) {
     let idle = rd::<GPtr<u8>>(this, 0x20);
     wr::<i8>(this, 0x24, set);
     if idle.is_null() {
-        let clump = rd::<u32>(ped, 0x18);
+        let clump = rd::<u32>(ped.ptr(), 0x18);
         let a = anim_blend_animation(GPtr::from_addr(clump as usize), combo_group(set), 0xDF, f32::from_bits(0x4100_0000));
         wr::<GPtr<u8>>(this, 0x20, a);
         anim_set_delete_callback(a, FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
@@ -308,15 +309,15 @@ fn start_anim_idle(this: GPtr<u8>, ped: GPtr<u8>) {
         && !x(rd::<f32>(idle, 0x1C)).fcom(x(c(0x858B50))).test_parity(0x41)
     {
         // blend amount < 1.0 and blend delta <= 0.0 (each `jp` leaves on NaN)
-        let clump = rd::<u32>(ped, 0x18);
+        let clump = rd::<u32>(ped.ptr(), 0x18);
         let a = anim_blend_animation(GPtr::from_addr(clump as usize), combo_group(set), 0xDF, f32::from_bits(0x4100_0000));
         wr::<GPtr<u8>>(this, 0x20, a);
     }
-    if ped_is_player(ped) != 0 {
-        let pd = rd::<GPtr<u8>>(ped, 0x480).byte_add(0xC);
+    if ped_is_player(ped.ptr()) != 0 {
+        let pd = ped.player_data().read().byte_add(0xC);
         wr::<u32>(pd, 0, 0);
         wr::<u32>(pd, 4, 0);
-        fight_61c9b0(this, ped);
+        fight_61c9b0(this, ped.ptr());
     }
     let c26 = rd::<u8>(this, 0x26);
     wr::<u8>(this, 0x24, 0);
@@ -325,16 +326,16 @@ fn start_anim_idle(this: GPtr<u8>, ped: GPtr<u8>) {
 }
 
 /// MOVE case of 0x623B10 (0x623F68): commands 1 and 15..18 (`cmd`).
-fn start_anim_move(this: GPtr<u8>, ped: GPtr<u8>, cmd: u8) {
-    let pd = rd::<GPtr<u8>>(ped, 0x480);
+fn start_anim_move(this: GPtr<u8>, ped: Ped, cmd: u8) {
+    let pd = ped.player_data().read();
     if !pd.is_null() {
         wr::<u32>(pd, 0xC, 0);
         wr::<u32>(pd, 0x10, 0);
-        fight_61c9b0(this, ped);
+        fight_61c9b0(this, ped.ptr());
         if cmd == 0x11 {
-            wr::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x14, 0x4000_0000);
+            wr::<u32>(ped.player_data().read(), 0x14, 0x4000_0000);
         } else if cmd == 0x10 {
-            wr::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x14, 0x3F80_0000);
+            wr::<u32>(ped.player_data().read(), 0x14, 0x3F80_0000);
         }
     } else {
         let st = match cmd {
@@ -342,11 +343,11 @@ fn start_anim_move(this: GPtr<u8>, ped: GPtr<u8>, cmd: u8) {
             0x10 => 4,
             _ => 1,
         };
-        ped_set_move_state(ped, st);
-        wr::<u32>(ped, 0x538, rd::<u32>(ped, 0x534));
+        ped_set_move_state(ped.ptr(), st);
+        ped.swimming_move_state().write((ped.move_state().read() as u32) as i32);
     }
-    let group = || rd::<u32>(ped, 0x4D4);
-    let clump = || rd::<u32>(ped, 0x18);
+    let group = || ped.anim_group().read();
+    let clump = || rd::<u32>(ped.ptr(), 0x18);
     match cmd {
         0x11 => {
             let g_ = group();
@@ -361,8 +362,8 @@ fn start_anim_move(this: GPtr<u8>, ped: GPtr<u8>, cmd: u8) {
         }
         _ => {
             if cmd == 0x12
-                && rd::<u32>(ped, 0x46C) & 0x0400_0000 != 0
-                && !intel_get_task_duck(rd::<GPtr<u8>>(ped, 0x47C), 1).is_null()
+                && ped.ped_flags().read().bits() & 0x0400_0000 != 0
+                && !intel_get_task_duck(ped.intelligence().read(), 1).is_null()
             {
                 anim_blend_animation(GPtr::from_addr(clump() as usize), 0, 0x37, f32::from_bits(0x4080_0000));
             } else {
@@ -394,24 +395,24 @@ fn start_anim_move(this: GPtr<u8>, ped: GPtr<u8>, cmd: u8) {
 /// car / object hit handlers are pushed with stale upper halves (the callee-clobbered ECX / EDX after
 /// `ProcessColModels`); the port passes them zero-extended.
 #[hook(addr = 0x6240B0, conv = thiscall, name = "FUN_006240b0", expect = "6A FF 68 11 FD 83 00")]
-pub fn fight_strike(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u8 {
-    let slot_off = || (i32::from(rd::<i8>(ped, 0x718)).wrapping_mul(0x1C) + 0x5A0) as isize;
-    weapon_info_get(rd::<u32>(ped, slot_off()) as i32, 1);
+pub fn fight_strike(this: GPtr<u8>, ped: Ped, pos: GPtr<u8>) -> u8 {
+    let slot_off = || (i32::from(ped.active_weapon_slot().read()).wrapping_mul(0x1C) + 0x5A0) as isize;
+    weapon_info_get(rd::<u32>(ped.ptr(), slot_off()) as i32, 1);
     let set = rd::<i8>(this, 0x24);
     let cd = combo(set, 0);
     let radius_addr = || cd.wrapping_add((i32::from(rd::<i8>(this, 0x25)) * 4 + 0x30) as usize);
     let mut missed = true;
     // the second CMatrix: +0x40 / +0x44 zeroed by the original, never otherwise written
     let mut m2 = [0u32; 0x12];
-    if world_find_player_ped(-1) == ped && rd::<u32>(ped, slot_off()) != 0 {
+    if world_find_player_ped(-1) == ped.ptr() && rd::<u32>(ped.ptr(), slot_off()) != 0 {
         let fr = g::<u32>(radius_addr()).read();
         glass_break_glass_physically(rd::<u32>(pos, 0), rd::<u32>(pos, 4), rd::<u32>(pos, 8), fr);
     }
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
+    let intel = ped.intelligence().read();
     let mut n_obj = [0u32; 1];
     let mut hit_ped = GPtr::<u8>::NULL;
     let mut objs = [0u32; 16];
-    if ped_is_player(ped) != 0 {
+    if ped_is_player(ped.ptr()) != 0 {
         world_find_objects_in_range(
             pos,
             f32::from_bits(0x40A0_0000),
@@ -428,7 +429,7 @@ pub fn fight_strike(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u8 {
     }
     fight_set_up_col(this, g::<u32>(radius_addr()).read());
     let mut m = [0u32; 0x12];
-    matrix_copy_ctor(buf(&mut m), rd::<GPtr<u8>>(ped, 0x14));
+    matrix_copy_ctor(buf(&mut m), ped.matrix().get().ptr());
     matrix_set_translate_only(
         buf(&mut m),
         f32::from_bits(rd::<u32>(pos, 0)),
@@ -482,10 +483,10 @@ pub fn fight_strike(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u8 {
             &mut hit_ped,
         );
     }
-    if missed && ped_is_player(ped) != 0 {
+    if missed && ped_is_player(ped.ptr()) != 0 {
         d = [0; 3];
         let mut ev = [0u32; 16];
-        event_sound_quiet_ctor(buf(&mut ev), ped, f32::from_bits(0x4220_0000), -1i32 as u32, buf(&mut d));
+        event_sound_quiet_ctor(buf(&mut ev), ped.ptr(), f32::from_bits(0x4220_0000), -1i32 as u32, buf(&mut d));
         let grp = get_event_global_group();
         EventGroup::from(grp).add(buf(&mut ev).into(), 0);
         event_sound_quiet_dtor(buf(&mut ev));
@@ -501,9 +502,9 @@ pub fn fight_strike(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u8 {
         let a = rd::<GPtr<u8>>(this, 0x1C);
         wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
     }
-    wr::<u32>(ped, 0x720, rd::<u32>(pos, 0));
-    wr::<u32>(ped, 0x724, rd::<u32>(pos, 4));
-    wr::<u32>(ped, 0x728, rd::<u32>(pos, 8));
+    ped.field_720().write((rd::<u32>(pos, 0)) as i32);
+    ped.field_724().write((rd::<u32>(pos, 4)) as i32);
+    ped.field_728().write((rd::<u32>(pos, 8)) as i32);
     matrix_dtor(buf(&mut m));
     matrix_dtor(buf(&mut m2));
     0
@@ -514,7 +515,7 @@ pub fn fight_strike(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u8 {
 #[allow(clippy::too_many_arguments)]
 fn strike_entity(
     this: GPtr<u8>,
-    ped: GPtr<u8>,
+    ped: Ped,
     pos: GPtr<u8>,
     cd: usize,
     e: GPtr<u8>,
@@ -594,7 +595,7 @@ fn strike_entity(
                     let t = x(rd::<f32>(s, 0xC)).fadd_m(radius(fr_k));
                     // fcomp; test ah, 5; jnp HIT: sum < t*t
                     if !sum.fcom(t.fmul(t)).test_parity(5) {
-                        let h = fight_hit_ped(this, ped, p, pos, buf(d), 3);
+                        let h = fight_hit_ped(this, ped.ptr(), p, pos, buf(d), 3);
                         if !h.is_null() {
                             *hit_ped = h;
                         }
@@ -608,7 +609,7 @@ fn strike_entity(
             if hit_level(k) < 4 {
                 return;
             }
-            let mat = rd::<GPtr<u8>>(ped, 0x14);
+            let mat = ped.matrix().get().ptr();
             let f15 = c(0x858CE8);
             let z15 = x(rd::<f32>(mat, 0x18)).fmul_m(f15);
             let y15 = x(rd::<f32>(mat, 0x14)).fmul_m(f15);
@@ -629,7 +630,7 @@ fn strike_entity(
     }
     // vehicle / object (0x6244FC)
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        placeable_allocate_matrix(e);
+        placeable_allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     let em = rd::<GPtr<u8>>(e, 0x14);
@@ -641,9 +642,9 @@ fn strike_entity(
     let surf_b = u32::from(g::<u8>(0xB9ACF4).read());
     let surf_a = u32::from(g::<u8>(0xB9ACF3).read());
     if !v.is_null() {
-        fight_hit_car(this, ped, v, TEMP_COL_PTS, 0xB9ACE0, surf_b, surf_a);
+        fight_hit_car(this, ped.ptr(), v, TEMP_COL_PTS, 0xB9ACE0, surf_b, surf_a);
     } else if !o.is_null() {
-        fight_hit_obj(this, ped, o, TEMP_COL_PTS, 0xB9ACE0, surf_b, surf_a);
+        fight_hit_obj(this, ped.ptr(), o, TEMP_COL_PTS, 0xB9ACE0, surf_b, surf_a);
     }
 }
 
@@ -656,7 +657,7 @@ fn strike_entity(
 /// Ported, not registered (PORT-AI-5): split weapon-combat (ai5v4) 13 of 19 pairs differ in the upper half of EAX
 /// (orig 0x2106xxxx, rust 0): the original returns `mov ax, bp` over a stale EAX (the ped pointer loaded at
 /// 0x6249A4 on the loop path). Hook attribute was `addr = 0x624710, conv = thiscall, expect = "83 EC 0C 53 55"`.
-pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
+pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
     let no_target = rd::<u32>(this, 0x18) == 0;
     let mut r: i16 = -1;
     let c26 = rd::<i8>(this, 0x26);
@@ -668,7 +669,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
         let anim = rd::<GPtr<u8>>(this, 0x1C);
         let cur = if anim.is_null() { 0 } else { rd::<u8>(this, 0x25) };
         if !anim.is_null() && cur != 3 && cur != 4 {
-            ped_set_move_state(ped, 1);
+            ped_set_move_state(ped.ptr(), 1);
             let max: i16 = if f & 2 != 0 {
                 2
             } else if f & 1 != 0 {
@@ -676,7 +677,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
             } else {
                 0
             };
-            if fight_61d6f0(this, ped) != 0 {
+            if fight_61d6f0(this, ped.ptr()) != 0 {
                 r = -1;
             } else {
                 let cn = rd::<i8>(this, 0x26);
@@ -708,12 +709,12 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
                     }
                 }
             }
-        } else if rd::<i32>(ped, 0x534) > 4 {
+        } else if ped.move_state().read() > 4 {
             if f & 8 == 0 {
                 wr::<u8>(this, 0x24, 4);
             }
             r = 4;
-        } else if fight_61d6f0(this, ped) != 0 {
+        } else if fight_61d6f0(this, ped.ptr()) != 0 {
             if !rd::<GPtr<u8>>(this, 0x1C).is_null() && rd::<u8>(this, 0x26) != rd::<u8>(this, 0x27) {
                 return 0xFFFF_FFFF;
             }
@@ -733,7 +734,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     }
     // FACE (0x6248B4)
     if no_target {
-        let list = rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x130);
+        let list = ped.intelligence().read().byte_add(0x130);
         let mut best = -1000.0f32;
         let mut best_abs = 1000.0f32;
         for i in 0..16isize {
@@ -741,7 +742,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
             if q.is_null() || ped_is_alive(q) as u8 == 0 {
                 continue;
             }
-            let pp = ent_pos(ped);
+            let pp = ent_pos(ped.ptr());
             let qp = ent_pos(rd::<GPtr<u8>>(list, i * 4));
             let dx = x(rd::<f32>(qp, 0)).fsub_m(rd::<f32>(pp, 0));
             let dy = x(rd::<f32>(qp, 4)).fsub_m(rd::<f32>(pp, 4));
@@ -753,12 +754,12 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
             if rr.fcom(sum).test_any(0x41) {
                 continue;
             }
-            let pp = ent_pos(ped);
+            let pp = ent_pos(ped.ptr());
             let qp = ent_pos(q);
             let dy = x(rd::<f32>(qp, 4)).fsub_m(rd::<f32>(pp, 4));
             let ndx = x(rd::<f32>(qp, 0)).fsub_m(rd::<f32>(pp, 0)).fchs();
             let a = ndx.fpatan(dy);
-            let mut diff = a.fsub_m(rd::<f32>(ped, 0x558));
+            let mut diff = a.fsub_m(ped.current_rotation().read());
             if !diff.fcom(x(c(0x858CB8))).test_any(0x41) {
                 diff = diff.fsub_m(c(0x858CBC));
             } else if !diff.fcom(x(c(0x858CC0))).test_parity(5) {
@@ -771,7 +772,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
             }
         }
         if !x(best).fcom(x(c(0x859004))).test_any(0x41) {
-            wr::<f32>(ped, 0x55C, best);
+            ped.aiming_rotation().write(best);
         }
     }
     u32::from(r as u16)
@@ -787,7 +788,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
 /// (orig 0x2106xxxx, rust 0): the original returns AX over a stale EAX. Hook attribute was `addr = 0x624A40, conv =
 /// thiscall, expect = "53 56 8B F1 8A 46 24"`.
 pub fn fight_choose_attack_ai(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
-    let f = combo_flags(this, ped);
+    let f = combo_flags(this, ped.into());
     let rv = at_site(0x624A71, rand);
     let r = xi(rv).fmul_m(c(0x858C7C));
     let r32 = f32_of(r);

@@ -27,11 +27,16 @@ use crate::world::mvpd_w5::mi_g as mi;
 use sa_core::field::gf as k;
 
 use crate::world::common::entity_pos as pos_of;
+use crate::world::common::CAM_ENTITY;
+use crate::world::pickups::NUM_MESSAGES;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::timer::TIME_MS;
 
 /// `if (!m_matrix) { AllocateMatrix(); m_placement.UpdateMatrix(m_matrix); }` before each matrix store.
 fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(e, 0x14) == 0 {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     rd::<GPtr<u8>>(e, 0x14)
@@ -69,16 +74,16 @@ pub fn do_pick_up_effects(e: GPtr<u8>) {
     let model = i32::from(rd::<i16>(e, 0x22));
     const INVIS: u32 = 0x0200_0000;
     if model == mi(0x8CD5D8) {
-        let cam = g::<u8>(0xB6F081).read() as usize;
+        let cam = CAMERA_ACTIVE_CAM.get() as usize;
         if g::<u16>(0xB6F1A8 + cam * 0x238).read() == 0x2E {
             wr::<u32>(e, 0x140, rd::<u32>(e, 0x140) & !INVIS);
         } else {
             wr::<u32>(e, 0x140, rd::<u32>(e, 0x140) | INVIS);
-            if g::<u8>(0xB70153).read() < 5 || is_vision_fx_active() != 0 {
+            if CLOCK_HOURS.get() < 5 || is_vision_fx_active() != 0 {
                 let r = sa_core::orig::at_site(0x455798, sa_core::crt::rand);
                 let a = ftol32(xi(r & 0xFFFF).fmul_m(k(0x858B14)).fmul_m(k(0x859B60)));
                 let red = 100 - a;
-                let t = g::<u32>(0xB7CB84).read() & 0x1FFF;
+                let t = TIME_MS.get() & 0x1FFF;
                 let size = xi(t as i32).fmul_m(k(0x859B5C)).fsin().fadd_m(k(0x859B58)).fmul_m(k(0x859B54)).to_f32();
                 let pos = pos_of(e);
                 let gb = ftol32(xi(red).fmul_m(k(0x858CB0))) as u32;
@@ -124,7 +129,7 @@ pub fn do_pick_up_effects(e: GPtr<u8>) {
 
 /// The message entry of [`do_pick_up_effects`] (0x455964..0x455C07).
 fn message(e: GPtr<u8>, model: i32, ty: u32) {
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let c = if cm.is_null() { GPtr::<u8>::from_addr(0xB6F02C) } else { cm.byte_add(0x30) };
     let p = pos_of(e);
     let dy = x(rd::<f32>(c, 4)).fsub_m(rd::<f32>(p, 4));
@@ -134,7 +139,7 @@ fn message(e: GPtr<u8>, model: i32, ty: u32) {
     if d.fcom(x(k(0x859030))).test_parity(0x05) {
         return;
     }
-    let n = g::<u16>(0x978678);
+    let n = NUM_MESSAGES.ptr();
     if n.read() >= 0x10 {
         return;
     }
@@ -210,7 +215,7 @@ fn spin(e: GPtr<u8>) {
     if model as u16 == 0x16A {
         scale = f32::from_bits(0x3F99_999A);
     }
-    let t = g::<u32>(0xB7CB84).read() & 0x7FF;
+    let t = TIME_MS.get() & 0x7FF;
     let a: X87 = xi(t as i32).fmul_m(k(0x859B0C));
     let c = a.fcos().fmul_m(scale).to_f32();
     let s = a.fsin().fmul_m(scale).to_f32();

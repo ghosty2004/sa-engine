@@ -31,12 +31,13 @@ use sa_pop::bindings::switch_vehicle_to_real_physics;
 use sa_world::bindings::vector_scale as scalar_mul_vector;
 use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
+use sa_world::views::VehicleFlags;
 
-fn kick(this: GPtr<u8>, mass_off: isize) -> CVector {
+fn kick(this: Automobile, mass_off: isize) -> CVector {
     let c = f32::from_bits(0x3CF5_C28F);
-    let k = X87::from_f64_exact(random_float_in_range(-c, c).to_f64()).fmul_m(rd::<f32>(this, mass_off)).to_f32();
+    let k = X87::from_f64_exact(random_float_in_range(-c, c).to_f64()).fmul_m(rd::<f32>(this.ptr(), mass_off)).to_f32();
     let mut out = [0f32; 3];
-    let r = scalar_mul_vector(GPtr::from_raw(&mut out as *mut [f32; 3]).cast(), k, rd::<GPtr<u8>>(this, 0x14));
+    let r = scalar_mul_vector(GPtr::from_raw(&mut out as *mut [f32; 3]).cast(), k, this.matrix().get().ptr());
     CVector::new(rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8))
 }
 
@@ -47,7 +48,7 @@ impl Automobile {
            route = "L2", hazards = "none",
            recs = "driving", note = "GetRandomNumberInRange consumes rand() (its own call site)")]
     pub fn burst_tyre(self, comp: u8, apply_forces: u8) -> u8 {
-        if self.model_index().read() == 0x1B0 || (rd::<u8>(self.into(), 0x42B) as i8) < 0 || self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
+        if self.model_index().read() == 0x1B0 || (rd::<u8>(self.ptr(), 0x42B) as i8) < 0 || self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
             return 0;
         }
         let w = match comp {
@@ -68,9 +69,9 @@ impl Automobile {
             switch_vehicle_to_real_physics(self.into());
         }
         if apply_forces != 0 {
-            let f = kick(self.into(), 0x8C);
+            let f = kick(self, 0x8C);
             apply_move_force(self.into(), f);
-            let t = kick(self.into(), 0x90);
+            let t = kick(self, 0x90);
             let m: MatrixLink = self.matrix().get();
             let p = CVector::new(m.forward().x().read(), m.forward().y().read(), m.forward().z().read());
             apply_turn_force(self.into(), t, p);
@@ -91,10 +92,10 @@ impl Automobile {
                 dm_set_door_status(dm, d as u32, 4);
             }
         }
-        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_DAMAGED);
         rp_clump_for_all_atomics(self.rw_object().read(), 0x004C_7790, GPtr::<u8>::addr(GPtr::from_addr(2)) as u32);
         for k in 0..0x11isize {
-            let node = rd::<GPtr<u8>>(self.into(), 0x668 + 4 * k);
+            let node = rd::<GPtr<u8>>(self.ptr(), 0x668 + 4 * k);
             if node.is_null() {
                 continue;
             }
@@ -109,7 +110,7 @@ impl Automobile {
             dm_set_wheel_status(dm, w, 0);
         }
         for k in 0..4isize {
-            wr::<u16>(self.into(), 0x6AC + 0x20 * k, 0xFFFF);
+            wr::<u16>(self.ptr(), 0x6AC + 0x20 * k, 0xFFFF);
         }
     }
 }

@@ -40,6 +40,19 @@ orig! {
 }
 
 use super::garage_update::now as time_ms;
+use crate::views::Garage;
+use crate::views::Pickup;
+use crate::views::PickupFlags;
+use crate::world::cworld::PLAYER_IN_FOCUS;
+use crate::world::gamelogic::GAME_STATE;
+use crate::world::gamelogic::TIME_OF_LAST_EVENT;
+use crate::world::garages::MESSAGE_END_TIME;
+use crate::world::garages::MESSAGE_NUMBER_IN_STRING;
+use crate::world::garages::MESSAGE_NUMBER_IN_STRING2;
+use crate::world::garages::MESSAGE_START_TIME;
+use sa_core::rdata::FIFTY_SEVEN_POINT_295776;
+use sa_core::rdata::TEN;
+use sa_core::view::View;
 
 /// `AudioEngine` (0xB6BC90).
 fn audio_engine() -> GPtr<u8> {
@@ -59,8 +72,8 @@ fn audio_engine() -> GPtr<u8> {
 pub fn garages_trigger_message(tag: GPtr<u8>, n1: u32, time: u32, n2: u32) {
     let id = GPtr::<u8>::from_addr(0x96_C014);
     let now = time_ms();
-    let start = g::<u32>(0x96_C020);
-    let end = if !c_str_eq(tag, id) || now < start.read() || now > g::<u32>(0x96_C01C).read() {
+    let start = MESSAGE_START_TIME.ptr();
+    let end = if !c_str_eq(tag, id) || now < start.read() || now > MESSAGE_END_TIME.get() {
         copy_c_string(id, tag);
         start.write(now);
         (time & 0xFFFF).wrapping_add(now)
@@ -72,9 +85,9 @@ pub fn garages_trigger_message(tag: GPtr<u8>, n1: u32, time: u32, n2: u32) {
         start.write(s);
         (time & 0xFFFF).wrapping_add(s)
     };
-    g::<u32>(0x96_C01C).write(end);
-    g::<i32>(0x96_C010).write(i32::from(n1 as i16));
-    g::<i32>(0x96_C00C).write(i32::from(n2 as i16));
+    MESSAGE_END_TIME.set(end);
+    MESSAGE_NUMBER_IN_STRING2.set(i32::from(n1 as i16));
+    MESSAGE_NUMBER_IN_STRING.set(i32::from(n2 as i16));
 }
 
 /// `CGarages::GivePlayerDetonator()` (stub 0x448660 → .HOODLUM 0x1569B90, cdecl): the player ped gets the detonator
@@ -123,19 +136,19 @@ pub fn game_logic_restore_peds_weapons(ped: GPtr<u8>) {
 /// +8 cleared (also when the ammo was already taken).
 #[hook(addr = 0x454BE0, conv = thiscall, name = "CPickup::ExtractAmmoFromPickup", expect = "E9 5B 8F 11 01",
        this = "CPickup", route = "L2", hazards = "heap-writes")]
-pub fn pickup_extract_ammo_from_pickup(this: GPtr<u8>, ped: GPtr<u8>) {
-    let w = weapon_for_model(i32::from(rd::<i16>(rd::<GPtr<u8>>(this, 4), 0x22)));
+pub fn pickup_extract_ammo_from_pickup(this: Pickup, ped: GPtr<u8>) {
+    let w = weapon_for_model(i32::from(rd::<i16>(this.object().get().ptr(), 0x22)));
     let slot = rd::<u32>(get_weapon_info(w, 1), 0x14);
-    if rd::<u8>(this, 0x1C) == 1 {
+    if rd::<u8>(this.ptr(), 0x1C) == 1 {
         return;
     }
     if slot != 3 && slot != 4 && slot != 5 {
         return;
     }
-    let ammo = rd::<u32>(this, 8);
+    let ammo = this.ammo().read();
     let give = if ammo != 0 {
         Some(ammo)
-    } else if rd::<u8>(this, 0x1D) & 2 != 0 {
+    } else if this.flags().byte_intersects(PickupFlags::EMPTY) {
         None
     } else {
         Some(u32::from(g::<u16>((0x8A_5F50 + 2 * w as isize) as usize).read()))
@@ -144,8 +157,8 @@ pub fn pickup_extract_ammo_from_pickup(this: GPtr<u8>, ped: GPtr<u8>) {
         grant_ammo(ped, w as u32, a);
         audio_report_frontend_event(audio_engine(), 6, 0.0, 1.0);
     }
-    wr::<u32>(this, 8, 0);
-    wr::<u8>(this, 0x1D, rd::<u8>(this, 0x1D) | 2);
+    this.ammo().write(0);
+    this.flags().write(PickupFlags::from_bits_retain(this.flags().read().bits() | 2));
 }
 
 /// `CReplay::GoToNextBlock()` (0x45E2A0, cdecl): the end marker (0) at the record position (`Record` 0x97FB70 offset
@@ -222,7 +235,7 @@ pub fn garage_restore_cars_for_this_hide_out(_this: GPtr<u8>, stored: GPtr<u8>) 
 /// centre (through the vehicle's matrix, `CMatrix * CVector`) `IsPointInsideGarage` with the sphere's radius.
 #[hook(addr = 0x449100, conv = thiscall, name = "thunk_FUN_01566680", expect = "E9 7B D5 11 01",
        this = "CGarage", route = "L2", hazards = "none")]
-pub fn garage_is_any_other_car_touching(this: GPtr<u8>, except: GPtr<u8>) -> u8 {
+pub fn garage_is_any_other_car_touching(this: Garage, except: GPtr<u8>) -> u8 {
     let pool = g::<GPtr<u8>>(0xB7_4494).read();
     let mut i = rd::<u32>(pool, 8);
     while i != 0 {
@@ -234,7 +247,7 @@ pub fn garage_is_any_other_car_touching(this: GPtr<u8>, except: GPtr<u8>) -> u8 
         if v.is_null() || v == except || rd::<u8>(v, 0x36) & 0xF8 == 0x28 {
             continue;
         }
-        if garage_is_entity_touching_3d(this, v) == 0 {
+        if garage_is_entity_touching_3d(this.into(), v) == 0 {
             continue;
         }
         let data = rd::<GPtr<u8>>(entity_get_col_model(v), 0x2C);
@@ -245,7 +258,7 @@ pub fn garage_is_any_other_car_touching(this: GPtr<u8>, except: GPtr<u8>) -> u8 
             let mut tmp = [0u32; 3];
             let p = matrix_mul_vec(GPtr::from_raw(tmp.as_mut_ptr()).cast(), rd(v, 0x14), s);
             let c = sa_math::vector::CVector::new(rd(p, 0), rd(p, 4), rd(p, 8));
-            if garage_is_point_inside_r(this, c, rd(rd::<GPtr<u8>>(data, 8), 0x14 * k as isize + 0xC)) != 0 {
+            if garage_is_point_inside_r(this.into(), c, rd(rd::<GPtr<u8>>(data, 8), 0x14 * k as isize + 0xC)) != 0 {
                 return 1;
             }
             k += 1;
@@ -259,8 +272,8 @@ pub fn garage_is_any_other_car_touching(this: GPtr<u8>, except: GPtr<u8>) -> u8 
 /// the same port.
 #[hook(addr = 0x449A50, conv = thiscall, name = "FUN_00449a50", expect = "83 EC 0C 8B 54 24 10 53",
        this = "CGarage", route = "L2", hazards = "heap-writes")]
-pub fn garage_store_and_remove_cars_copy(this: GPtr<u8>, stored: GPtr<u8>, max_slot: i32) {
-    crate::views::Garage::from(this).store_and_remove_cars_for_this_hide_out_port(stored, max_slot);
+pub fn garage_store_and_remove_cars_copy(this: Garage, stored: GPtr<u8>, max_slot: i32) {
+    this.store_and_remove_cars_for_this_hide_out_port(stored, max_slot);
 }
 
 /// `CCheat::EverybodyAttacksPlayerCheat()` (0x439C70, cdecl, SEH frame not reproduced): the toggle byte 0x96913F
@@ -308,22 +321,22 @@ pub fn cheat_everybody_attacks_player() {
 #[hook(addr = 0x4588B0, conv = thiscall, name = "CPickup::ProcessGunShot", expect = "E9 9B 9C 10 01",
        this = "CPickup", route = "L2", hazards = "heap-writes",
        note = "VM 0xCB73E0 (descriptor 0x155FF2C) evaluated: 0 (AddExplosion's last argument)")]
-pub fn pickup_process_gun_shot(this: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) {
+pub fn pickup_process_gun_shot(this: Pickup, start: GPtr<u8>, end: GPtr<u8>) {
     let mut line = [0u32; 8];
     let l = GPtr::from_raw(line.as_mut_ptr()).cast::<u8>();
     col_line_ctor(l, start, end);
-    let obj = rd::<GPtr<u8>>(this, 4);
+    let obj = this.object().get();
     if obj.is_null() {
         return;
     }
-    let p = entity_pos(obj);
+    let p = entity_pos(obj.into());
     let mut sphere = [rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8), 0x4080_0000, 0];
     if test_line_sphere(l.cast(), GPtr::from_raw(sphere.as_mut_ptr()).cast()) == 0 {
         return;
     }
-    let p = entity_pos(rd::<GPtr<u8>>(this, 4));
+    let p = entity_pos(this.object().get().ptr());
     add_explosion(GPtr::NULL, GPtr::NULL, 8, rd(p, 0), rd(p, 4), rd(p, 8), 0, 1, f32::from_bits(0xBF80_0000), 0);
-    pickup_remove(this);
+    pickup_remove(this.into());
 }
 
 /// `CReplay::SaveReplayToHD()` (0x45C340, cdecl): in the user's documents `replay.rep` (0x859C60) opened for writing
@@ -451,7 +464,7 @@ pub fn game_logic_do_weapon_stuff_at_start_of_2_player_game(share: u32) {
 #[hook(addr = 0x442980, conv = cdecl, name = "CGameLogic::ResetStuffUponResurrection", expect = "83 EC 10 56 0F B6 35 74 CD B7 00",
        route = "L2", hazards = "heap-writes,x87-transcendental", note = "FPATAN heading")]
 pub fn game_logic_reset_stuff_upon_resurrection() {
-    let info = GPtr::<u8>::from_addr((u32::from(g::<u8>(0xB7_CD74).read()) * 0x190 + 0xB7_CD98) as usize);
+    let info = GPtr::<u8>::from_addr((u32::from(PLAYER_IN_FOCUS.get()) * 0x190 + 0xB7_CD98) as usize);
     messages_clear_messages(0);
     car_ctrl_clear_interesting_vehicle_list();
     let mut tmp = [0u32; 3];
@@ -460,7 +473,7 @@ pub fn game_logic_reset_stuff_upon_resurrection() {
     game_logic_pass_time(0x2D0);
     let ped = rd::<GPtr<u8>>(info, 0);
     let p = entity_pos(ped);
-    let h = x(rd::<f32>(ped, 0x558)).fmul_m(g::<f32>(0x85_9878).read()).to_f32();
+    let h = x(rd::<f32>(ped, 0x558)).fmul_m(FIFTY_SEVEN_POINT_295776.get()).to_f32();
     game_logic_restore_player_stuff(ped, rd(p, 0), rd(p, 4), rd(p, 8), h);
     let ped = rd::<GPtr<u8>>(info, 0);
     let heading = placeable_heading(ped).to_f32();
@@ -471,10 +484,10 @@ pub fn game_logic_reset_stuff_upon_resurrection() {
     references_remove_references_to_player();
     g::<u8>(0x96_90C0).write(10);
     g::<u8>(0xC0_EC23).write(10);
-    wr::<u16>(get_pad(i32::from(g::<u8>(0xB7_CD74).read())), 0x10E, 0);
+    wr::<u16>(get_pad(i32::from(PLAYER_IN_FOCUS.get())), 0x10E, 0);
     ped_clear_weapons(rd::<GPtr<u8>>(info, 0));
-    g::<u8>(0x96_A8B0).write(0);
-    g::<u32>(0x96_A8AC).write(0);
+    GAME_STATE.set(0);
+    TIME_OF_LAST_EVENT.set(0);
 }
 
 orig! {
@@ -673,7 +686,7 @@ orig! {
        route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) y2 argument slot with a loop value")]
 pub fn world_call_off_chase_for_area(x1: f32, y1: f32, x2: f32, y2: f32) {
-    let ten = g::<f32>(0x85_862C).read();
+    let ten = TEN.get();
     let a = x(x1).fsub_m(ten).to_f32();
     let c = x(x2).fadd_m(ten).to_f32();
     let b = x(y1).fsub_m(ten).to_f32();

@@ -19,6 +19,8 @@ use sa_core::bindings::player_ped_reset_sprint_energy;
 use sa_core::bindings::set_wanted_level;
 use crate::bindings::stats_increment_stat;
 use sa_core::bindings::task_new;
+use crate::world::cworld::PLAYER_IN_FOCUS;
+use sa_core::timer::TIME_MS;
 orig! {
     /// `CPickups::PickedUpOyster()` (0x4552D0)
     fn picked_up_oyster() = cdecl 0x4552D0 => unported;
@@ -56,12 +58,12 @@ fn player_info(idx: i32, off: usize) -> usize {
        recs = "grove-walk",
        note = "the jetpack branch builds a CEventScriptCommand on the Rust stack and adds it to the ped's event group (copied there); writes the player ped's health/armour and player data")]
 pub fn give_player_goodies_with_pick_up_mi(model: u16, player: i32) -> u8 {
-    let slot = if player > 0 { player } else { i32::from(g::<u8>(0xB7_CD74).read()) };
+    let slot = if player > 0 { player } else { i32::from(PLAYER_IN_FOCUS.get()) };
     let ped = g::<GPtr<u8>>(player_info(slot, 0)).read();
     if model == mi(0x8C_D5BC) {
         let pd = rd::<GPtr<u8>>(ped, 0x480);
         wr::<u32>(pd, 0x34, rd::<u32>(pd, 0x34) | 2);
-        wr::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x3C, g::<u32>(0xB7_CB84).read().wrapping_add(20000));
+        wr::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x3C, TIME_MS.get().wrapping_add(20000));
         player_ped_reset_sprint_energy(ped);
         frontend(9);
         return 1;

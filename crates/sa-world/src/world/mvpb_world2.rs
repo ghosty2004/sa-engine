@@ -56,7 +56,7 @@ pub(crate) fn update_rw(e: GPtr<u8>) {
             matrix_update_rw_matrix(mat, m);
         }
     }
-    entity_update_rw_frame(e);
+    entity_update_rw_frame(e.into());
 }
 
 /// Calls `f` for every used slot of the pool at `pool_cell` (objects of `size` bytes), from the last slot down.
@@ -79,6 +79,7 @@ fn for_pool_desc(pool_cell: usize, size: u32, mut f: impl FnMut(GPtr<u8>)) {
 }
 
 use crate::world::common::entity_pos;
+use crate::views::Garage;
 
 /// `CWorld::ProcessAttachedEntities` (0x5647F0, static): every attached vehicle (+0xFC; pool walked from the end)
 /// gets +0x128 = the entity it is attached to, `PositionAttachedEntity` and its RW matrix/frame updated; every
@@ -239,13 +240,13 @@ pub fn world_remove_fallen_cars() {
 #[hook(addr = 0x448D30, conv = thiscall, name = "CGarage::IsEntityEntirelyOutside", this = "CGarage",
        expect = "83 EC 10 53 8B 5C 24 18", route = "L2", hazards = "heap-writes",
        note = "the original reuses the operator* argument slots as the next call's arguments (stack-identical)")]
-pub fn garage_is_entity_entirely_outside(this: GPtr<u8>, e: GPtr<u8>, margin: f32) -> u8 {
+pub fn garage_is_entity_entirely_outside(this: Garage, e: GPtr<u8>, margin: f32) -> u8 {
     let px = rd::<f32>(entity_pos(e), 0);
     let py = rd::<f32>(entity_pos(e), 4);
-    let inside = !x(rd::<f32>(this, 0x28)).fsub_m(margin).fcom(x(px)).test_parity(5)
-        && !x(margin).fadd_m(rd::<f32>(this, 0x2C)).fcom(x(px)).test_any(0x41)
-        && !x(rd::<f32>(this, 0x30)).fsub_m(margin).fcom(x(py)).test_parity(5)
-        && !x(margin).fadd_m(rd::<f32>(this, 0x34)).fcom(x(py)).test_any(0x41);
+    let inside = !x(this.min_x().read()).fsub_m(margin).fcom(x(px)).test_parity(5)
+        && !x(margin).fadd_m(this.max_x().read()).fcom(x(px)).test_any(0x41)
+        && !x(this.min_y().read()).fsub_m(margin).fcom(x(py)).test_parity(5)
+        && !x(margin).fadd_m(this.max_y().read()).fcom(x(py)).test_any(0x41);
     if inside {
         return 0;
     }
@@ -256,14 +257,14 @@ pub fn garage_is_entity_entirely_outside(this: GPtr<u8>, e: GPtr<u8>, margin: f3
     let mut i: i16 = 0;
     while i < rd::<i16>(cd, 0) {
         if rd::<u32>(e, 0x14) == 0 {
-            allocate_matrix(e);
+            allocate_matrix(e.into());
             simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
         }
         let sphere = rd::<GPtr<u8>>(cd, 8).byte_add(0x14 * i as isize);
         let mut out = [0.0f32; 3];
         let c = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())), rd::<GPtr<u8>>(e, 0x14), sphere));
         let r = x(margin).fadd_m(rd::<f32>(rd::<GPtr<u8>>(cd, 8), 0x14 * i as isize + 0xC)).to_f32();
-        if garage_is_point_inside_r(this, sa_math::vector::CVector::new(c.read(), c.wrapping_index(1).read(), c.wrapping_index(2).read()), r) != 0 {
+        if garage_is_point_inside_r(this.into(), sa_math::vector::CVector::new(c.read(), c.wrapping_index(1).read(), c.wrapping_index(2).read()), r) != 0 {
             return 0;
         }
         i += 1;
@@ -276,7 +277,7 @@ pub fn garage_is_entity_entirely_outside(this: GPtr<u8>, e: GPtr<u8>, margin: f3
 /// (status 5) or upside down (matrix up.z < 0.5) is removed from the world and deleted.
 #[hook(addr = 0x449C50, conv = thiscall, name = "CGarage::TidyUpGarage", this = "CGarage", expect = "83 EC 08 53 55 56",
        route = "L2", hazards = "heap-writes")]
-pub fn garage_tidy_up_garage(this: GPtr<u8>) {
+pub fn garage_tidy_up_garage(this: Garage) {
     let pool = g::<GPtr<u8>>(0xB74494).read();
     let mut i = rd::<i32>(pool, 8).wrapping_sub(1);
     while i != 0 {
@@ -288,7 +289,7 @@ pub fn garage_tidy_up_garage(this: GPtr<u8>) {
                 if st == 0 || st == 9 {
                     let m = rd::<GPtr<u8>>(v, 0x14);
                     let p = entity_pos(v);
-                    if garage_is_point_inside(this, sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8)))) != 0
+                    if garage_is_point_inside(this.into(), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8)))) != 0
                         && (rd::<u8>(v, 0x36) & 0xF8 == 0x28 || !x(rd::<f32>(m, 0x28)).fcom(x(0.5)).test_parity(5))
                     {
                         world_remove(v);

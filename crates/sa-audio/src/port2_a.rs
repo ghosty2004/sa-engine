@@ -1250,7 +1250,7 @@ impl AeSoundManager {
                 wr::<u16>(s, 0x60, 1);
                 let e = rd::<GPtr<u8>>(s, 0);
                 if !e.is_null() {
-                    entity_clean_up_old_reference(e, s.cast::<u8>());
+                    entity_clean_up_old_reference(e.into(), s.cast::<u8>());
                     wr::<u32>(s, 0, 0);
                 }
             }
@@ -1636,7 +1636,7 @@ pub fn sound_unregister_with_physical_entity(this: GPtr<u8>) {
     let r = this.byte_add(8);
     let e = rd::<GPtr<u8>>(r, 0);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, r.cast::<u8>());
+        entity_clean_up_old_reference(e.into(), r.cast::<u8>());
         wr::<u32>(r, 0, 0);
     }
 }
@@ -4626,7 +4626,7 @@ impl AeSoundManager {
                 wr::<u16>(s, 0x60, 1);
                 wr::<u32>(s, -4, 0);
                 if !p.is_null() {
-                    entity_clean_up_old_reference(p, s.cast::<u8>());
+                    entity_clean_up_old_reference(p.into(), s.cast::<u8>());
                     wr::<u32>(s, 0, 0);
                 }
             }

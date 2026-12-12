@@ -141,7 +141,7 @@ fn extinguish_body(f: GPtr<u8>, fl: u8) {
     }
     let e = rp(f, 0x10);
     if !e.is_null() {
-        clean_up_old_reference(e, f.byte_add(0x10).cast());
+        clean_up_old_reference(e.into(), f.byte_add(0x10).cast());
     }
     wp(f, 0x10, GPtr::NULL);
 }
@@ -613,12 +613,12 @@ pub fn start_fire_no_target(this: GPtr<u8>, px: f32, py: f32, pz: f32, _size: f3
     let t = t.fmul(u32_to_x87(time)).fadd(u32_to_x87(time_ms()));
     wu(fi, 0x18, ftol32(t) as u32);
     if !rp(fi, 0x10).is_null() {
-        clean_up_old_reference(rp(fi, 0x10), fi.byte_add(0x10).cast());
+        clean_up_old_reference(rp(fi, 0x10).into(), fi.byte_add(0x10).cast());
     }
     wb(fi, 0, rb(fi, 0) & 0xF7);
     wu(fi, 0x10, 0);
     if !rp(fi, 0x14).is_null() {
-        clean_up_old_reference(rp(fi, 0x14), fi.byte_add(0x14).cast());
+        clean_up_old_reference(rp(fi, 0x14).into(), fi.byte_add(0x14).cast());
     }
     wp(fi, 0x14, creator);
     let max = g::<i32>(MAX_FIRE_GENERATIONS).read();
@@ -626,7 +626,7 @@ pub fn start_fire_no_target(this: GPtr<u8>, px: f32, py: f32, pz: f32, _size: f3
     wb(fi, 0x20, if gn < max { gn } else { max } as u8);
     wu(fi, 0x1C, K_ONE);
     if !creator.is_null() {
-        register_reference(creator, fi.byte_add(0x14).cast());
+        register_reference(creator.into(), fi.byte_add(0x14).cast());
     }
     create_fx_sys_for_strength_call(fi, fi.byte_add(4), GPtr::NULL);
     fi
@@ -676,14 +676,14 @@ pub fn start_script_fire(this: GPtr<u8>, pos: GPtr<u8>, target: GPtr<u8>, _a: f3
     let gn = i32::from(gens);
     wb(fi, 0x20, if gn < max { gn } else { max } as u8);
     if !rp(fi, 0x10).is_null() {
-        clean_up_old_reference(rp(fi, 0x10), fi.byte_add(0x10).cast());
+        clean_up_old_reference(rp(fi, 0x10).into(), fi.byte_add(0x10).cast());
     }
     wp(fi, 0x10, target);
     if !target.is_null() {
-        register_reference(target, fi.byte_add(0x10).cast());
+        register_reference(target.into(), fi.byte_add(0x10).cast());
     }
     if !rp(fi, 0x14).is_null() {
-        clean_up_old_reference(rp(fi, 0x14), fi.byte_add(0x14).cast());
+        clean_up_old_reference(rp(fi, 0x14).into(), fi.byte_add(0x14).cast());
     }
     wu(fi, 0x14, 0);
     wf(fi, 0x1C, xi(strength).to_f32());
@@ -851,16 +851,16 @@ pub fn start_fire_target(this: GPtr<u8>, target: GPtr<u8>, creator: GPtr<u8>, _s
     };
     wu(fi, 0x18, t);
     if !rp(fi, 0x10).is_null() {
-        clean_up_old_reference(rp(fi, 0x10), fi.byte_add(0x10).cast());
+        clean_up_old_reference(rp(fi, 0x10).into(), fi.byte_add(0x10).cast());
     }
     wp(fi, 0x10, target);
-    register_reference(target, fi.byte_add(0x10).cast());
+    register_reference(target.into(), fi.byte_add(0x10).cast());
     if !rp(fi, 0x14).is_null() {
-        clean_up_old_reference(rp(fi, 0x14), fi.byte_add(0x14).cast());
+        clean_up_old_reference(rp(fi, 0x14).into(), fi.byte_add(0x14).cast());
     }
     wp(fi, 0x14, creator);
     if !creator.is_null() {
-        register_reference(creator, fi.byte_add(0x14).cast());
+        register_reference(creator.into(), fi.byte_add(0x14).cast());
     }
     wb(fi, 0, rb(fi, 0) | 4);
     let max = g::<i32>(MAX_FIRE_GENERATIONS).read();

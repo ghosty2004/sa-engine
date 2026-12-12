@@ -90,7 +90,6 @@ const GEN_CONFIG: usize = 0xC3_8000;
 const GEN_DIRECTION: usize = 0xC3_8004;
 const GEN_NODE: usize = 0xC3_8008;
 const GEN_STATUS: usize = 0xC3_800C;
-const DISABLE_RANDOM_TRAINS: usize = 0xC3_8010;
 const NUM_TRACK_NODES: usize = 0xC3_8014;
 const TRACK_NODES: usize = 0xC3_8024;
 const GEN_CONFIG_COUNTER: usize = 0xC3_8064;
@@ -145,8 +144,8 @@ fn step_node(track: i32, nodes: GPtr<u8>, dir: bool, cx: f32, cy: f32) -> X87 {
        recs = "driving",
        note = "fsqrt distances; deletes trains and creates them through CreateMissionTrain (pool and heap); writes +0x3D0 of the new train")]
 pub fn train_do_generation_and_removal() {
-    let prev = g::<u32>(0xB7_CB78).read();
-    let now = g::<u32>(0xB7_CB84).read();
+    let prev = PREV_TIME_MS.get();
+    let now = TIME_MS.get();
     if now / 3000 != prev / 3000 {
         g::<u8>(STATION_NEARBY).write(0);
         for i in 0..6 {
@@ -161,7 +160,7 @@ pub fn train_do_generation_and_removal() {
         }
     }
     let (period, radius) = if g::<u8>(STATION_NEARBY).read() != 0 { (1u32, 100.0f32) } else { (950, 70.0) };
-    if g::<u32>(0xB7_CB78).read() / period == g::<u32>(0xB7_CB84).read() / period {
+    if PREV_TIME_MS.get() / period == TIME_MS.get() / period {
         return;
     }
     let pool = g::<GPtr<u8>>(0xB7_4494).read();
@@ -207,7 +206,7 @@ pub fn train_do_generation_and_removal() {
             }
         }
     }
-    if g::<u8>(DISABLE_RANDOM_TRAINS).read() != 0 {
+    if DISABLE_RANDOM_TRAINS.get() != 0 {
         return;
     }
     match g::<u32>(GEN_STATUS).read() {
@@ -336,7 +335,7 @@ fn gen_status_0(radius: f32) {
         }
         return;
     }
-    if g::<u32>(GEN_STATUS).read() != 0 || g::<u16>(0xC8_1314).read() != 2 {
+    if g::<u32>(GEN_STATUS).read() != 0 || (WEATHER_REGION.get() as u16) != 2 {
         return;
     }
     g::<i32>(GEN_TRACK).write(1);
@@ -376,10 +375,6 @@ fn gen_status_0(radius: f32) {
 const PLANE_GEN_MODEL: usize = 0xC1_CAD8;
 const PLANE_GEN_STATUS: usize = 0xC1_CADC;
 const PLANE_GEN_TIME: usize = 0xC1_CAE0;
-/// And the two weather type words (19 = sandstorm).
-const WEATHER_REGION: usize = 0xC8_1314;
-const WEATHER_A: usize = 0xC8_1320;
-const WEATHER_B: usize = 0xC8_131C;
 
 use sa_world::world::garage_update::now as time_ms;
 fn plane_gen_set(model: u32) {
@@ -397,6 +392,20 @@ fn player_in_air_appearance() -> bool {
 }
 
 use sa_world::world::common::entity_pos as ent_pos;
+use crate::automobile::ALL_TAXI_LIGHTS;
+use crate::heli::PLANE_GEN_ACTIVE;
+use crate::views::AutomobileFlags;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::timer::PREV_TIME_MS;
+use sa_core::timer::TIME_MS;
+use sa_pop::popcycle::CURRENT_ZONE_IS_GANG_AREA;
+use sa_world::views::VehicleFlags;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use crate::train::DISABLE_RANDOM_TRAINS;
+use sa_core::game::CURR_AREA;
+use sa_stream::modelinfo::vehicle::NEW_WEATHER_TYPE;
+use sa_stream::modelinfo::vehicle::OLD_WEATHER_TYPE;
+use sa_world::world::common::WEATHER_REGION;
 
 /// Model 497 (police Maverick): `FindPlaneCreationCoors(&pos, &target, &heading, &height, false)`,
 /// a `CHeli(model, 1)` (operator new 0xA18; a null result is used as is), `SetPosn`, the heading
@@ -419,7 +428,7 @@ use sa_world::world::common::entity_pos as ent_pos;
        recs = "driving",
        note = "fsin/fcos of the heading; creates a heli or plane (pool, heap); a CEventDanger on the stack is copied into the ped/group event queues; the original's SEH frame (operator new + ctor) is not reproduced")]
 pub fn plane_do_generation_and_removal() {
-    if g::<u32>(0xB7_CB4C).read() & 0x1F != 0x1E || g::<u8>(0x8D_33BC).read() == 0 {
+    if FRAME_COUNTER.get() & 0x1F != 0x1E || PLANE_GEN_ACTIVE.get() == 0 {
         return;
     }
     let count = count_planes_and_helis();
@@ -477,7 +486,7 @@ fn plane_gen_status_1(count: i32) {
                     let slot = h.byte_add(0x41C);
                     wr::<GPtr<u8>>(slot, 0, car);
                     wr::<u8>(h, 0x3BA, 0x27);
-                    register_reference(car, slot);
+                    register_reference(car.into(), slot);
                     wr::<u8>(h, 0x988, rd::<u8>(h, 0x988) | 2);
                     wr::<u8>(h, 0x3DB, rd::<u8>(h, 0x3DB) | 0xA0);
                 }
@@ -491,7 +500,7 @@ fn plane_gen_status_1(count: i32) {
                     let slot = h.byte_add(0x41C);
                     wr::<u8>(h, 0x3BA, 0x27);
                     wr::<GPtr<u8>>(slot, 0, ped);
-                    register_reference(ped, slot);
+                    register_reference(ped.into(), slot);
                     wr::<u8>(h, 0x988, rd::<u8>(h, 0x988) | 2);
                     wr::<u8>(h, 0x3DB, rd::<u8>(h, 0x3DB) | 0xA0);
                     // the CEventDanger the original builds at esp+0x58 (0x1C bytes below its SEH record)
@@ -558,7 +567,7 @@ fn plane_gen_status_1(count: i32) {
 }
 
 fn plane_gen_status_0(count: i32) {
-    if g::<u32>(0xB7_2914).read() != 0 || count >= 5 || are_we_in_no_plane_zone() != 0 || g::<u8>(0xB5_F852).read() != 0 {
+    if (CURR_AREA.get() as u32) != 0 || count >= 5 || are_we_in_no_plane_zone() != 0 || g::<u8>(0xB5_F852).read() != 0 {
         g::<u32>(PLANE_GEN_TIME).write(time_ms());
         return;
     }
@@ -586,8 +595,8 @@ fn plane_gen_status_0(count: i32) {
     if count >= 1 || g::<u32>(PLANE_GEN_STATUS).read() != 0 {
         return;
     }
-    let sandstorm = || g::<u16>(WEATHER_A).read() == 0x13 || g::<u16>(WEATHER_B).read() == 0x13;
-    let region = g::<u16>(WEATHER_REGION).read();
+    let sandstorm = || (OLD_WEATHER_TYPE.get() as u16) == 0x13 || (NEW_WEATHER_TYPE.get() as u16) == 0x13;
+    let region = WEATHER_REGION.get() as u16;
     if (region == 0 || region == 4) && !sandstorm() {
         if !player_in_air_appearance() && time_ms() > g::<u32>(PLANE_GEN_TIME).read().wrapping_add(120_000) {
             let m = match rand_at(0x6C_D9FF) & 7 {
@@ -602,7 +611,7 @@ fn plane_gen_status_0(count: i32) {
             return;
         }
     }
-    if g::<u8>(0xC0_BC5C).read() != 0 {
+    if CURRENT_ZONE_IS_GANG_AREA.get() != 0 {
         if is_player_on_a_mission() == 0 && time_ms() > g::<u32>(PLANE_GEN_TIME).read().wrapping_add(350_000) {
             plane_gen_set(0x1F1);
             return;
@@ -618,8 +627,8 @@ fn plane_gen_status_0(count: i32) {
     if g::<u32>(PLANE_GEN_STATUS).read() != 0 {
         return;
     }
-    let region = g::<u16>(WEATHER_REGION).read();
-    if region == 0 || region == 4 || g::<u8>(0xC0_BC5C).read() != 0 || sandstorm() {
+    let region = WEATHER_REGION.get() as u16;
+    if region == 0 || region == 4 || CURRENT_ZONE_IS_GANG_AREA.get() != 0 || sandstorm() {
         return;
     }
     if time_ms() <= g::<u32>(PLANE_GEN_TIME).read().wrapping_add(200_000) || are_we_in_no_big_plane_zone() != 0 || player_in_air_appearance() {
@@ -643,27 +652,27 @@ impl Automobile {
         reset_damage_status(self.ptr().byte_add(0x5A0));
         self.damage_manager().wheel_damage_effect().write(f32::from_bits(0x3F00_0000));
         for k in 0..0x24isize {
-            wr::<u32>(self.into(), 0x5B8 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x5B8 + 4 * k, 0);
         }
         for k in 0..3isize {
-            wr::<u16>(self.into(), 0x6AC + 0x20 * k, 0xFFFF);
+            wr::<u16>(self.ptr(), 0x6AC + 0x20 * k, 0xFFFF);
         }
         for k in 0..6isize {
-            wr::<u32>(self.into(), 0x70C + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x70C + 4 * k, 0);
         }
         let mip = crate::common::model_info(mi as i32);
         let hid = i32::from(rd::<i16>(mip, 0x4A));
         self.sub_kind().write(VehicleKind::from_raw(0_i32));
         self.kind().write(VehicleKind::from_raw(0_i32));
         self.burn_timer().write(0.0);
-        wr::<u16>(self.into(), 0x86A, 0);
-        let mut c = rd::<u8>(self.into(), 0x868);
-        c = if g::<u8>(0xC1_BFD0).read() != 0 { c | 1 } else { c & 0xFE };
-        wr::<u8>(self.into(), 0x868, c);
-        wr::<u8>(self.into(), 0x868, (c & 1) | 0x30);
+        wr::<u16>(self.ptr(), 0x86A, 0);
+        let mut c = self.automobile_flags().read().bits();
+        c = if ALL_TAXI_LIGHTS.get() != 0 { c | 1 } else { c & 0xFE };
+        self.automobile_flags().write(AutomobileFlags::from_bits_retain(c));
+        self.automobile_flags().write(AutomobileFlags::from_bits_retain((c & 1) | 0x30));
         vehicle_set_model_index(self.into(), mi);
         for k in 0..0x19isize {
-            wr::<u32>(self.into(), 0x648 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x648 + 4 * k, 0);
         }
         fill_frame_array(self.rw_object().read(), self.ptr().byte_add(0x648));
         let hd = GPtr::<u8>::from_addr(0xC2_B9DC + 0xE0 * (hid as u32 & 0xFF) as usize);
@@ -680,26 +689,26 @@ impl Automobile {
         self.intertia_value1().write(0.0);
         self.intertia_value2().write(0.0);
         choose_vehicle_colour(mip, self.ptr().byte_add(0x434), self.ptr().byte_add(0x435), self.ptr().byte_add(0x436), self.ptr().byte_add(0x437), 1);
-        let f = rd::<u8>(self.into(), 0x429) & 0xF0;
-        wr::<u8>(self.into(), 0x429, f);
+        let f = rd::<u8>(self.ptr(), 0x429) & 0xF0;
+        wr::<u8>(self.ptr(), 0x429, f);
         let hd = Vehicle::from(self).handling_data().read();
         if rd::<u8>(hd, 0xCC) & 1 != 0 {
-            wr::<u8>(self.into(), 0x429, f | 1);
+            wr::<u8>(self.ptr(), 0x429, f | 1);
         }
         if rd::<u8>(hd, 0xCC) & 8 != 0 {
-            wr::<u8>(self.into(), 0x429, rd::<u8>(self.into(), 0x429) | 4);
+            self.vehicle_flags().byte_insert(VehicleFlags::IS_BIG);
         }
         if rd::<u8>(hd, 0xCC) & 2 != 0 {
-            wr::<u8>(self.into(), 0x429, rd::<u8>(self.into(), 0x429) | 2);
+            self.vehicle_flags().byte_insert(VehicleFlags::IS_BUS);
         }
         if rd::<u8>(hd, 0xCC) & 4 != 0 {
-            wr::<u8>(self.into(), 0x429, rd::<u8>(self.into(), 0x429) | 8);
+            self.vehicle_flags().byte_insert(VehicleFlags::LOW_VEHICLE);
         }
         const NEG_04PI: u32 = 0xBFA0_D97C;
         const POS_04PI: u32 = 0x3FA0_D97C;
         const NEG_HALF_PI: u32 = 0xBFC9_0FDB;
         const POS_HALF_PI: u32 = 0x3FC9_0FDB;
-        let wide = rd::<u8>(self.into(), 0x429) & 2 != 0;
+        let wide = self.vehicle_flags().byte_intersects(VehicleFlags::IS_BUS);
         self.doors().at(2).axis().write(2);
         self.doors().at(2).closed_angle().write(0.0);
         self.doors().at(2).dirn().write(0x14);
@@ -715,12 +724,12 @@ impl Automobile {
         self.doors().at(3).dirn().write(0x14);
         if self.model_index().read() == 0x1B0 {
             for off in [0x618isize, 0x61C, 0x624, 0x628, 0x630, 0x634, 0x63C, 0x640] {
-                wr::<u32>(self.into(), off, 0x3F80_0000);
+                wr::<u32>(self.ptr(), off, 0x3F80_0000);
             }
             wr::<u8>(get_first_object(self.car_nodes().at(6).read()), 2, 0);
             wr::<u8>(get_first_object(self.car_nodes().at(3).read()), 2, 0);
         } else {
-            let wide = rd::<u8>(self.into(), 0x429) & 1 != 0;
+            let wide = self.vehicle_flags().byte_intersects(VehicleFlags::IS_VAN);
             self.doors().at(4).axis().write(2);
             self.doors().at(4).closed_angle().write(0.0);
             if wide {
@@ -773,12 +782,12 @@ impl Automobile {
             let r = rand_at(0x6B_0EBB);
             let t = xi(r).fmul_m(ONE_OVER_32767.get());
             let v = x(cst).fsub_m(neg).fmul(t).fadd_m(neg);
-            wr::<f32>(self.into(), 0x8CC + 4 * k, f32_of(v));
+            wr::<f32>(self.ptr(), 0x8CC + 4 * k, f32_of(v));
         }
         let model = self.model_index().read();
-        if model == 0x20D && rd::<u32>(self.into(), 0x69C) != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
+        if model == 0x20D && rd::<u32>(self.ptr(), 0x69C) != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
             bouncing_panel_set_panel(self.ptr().byte_add(0x6AC), 0x15, 2, 0x3F80_0000);
-        } else if model == 0x213 && rd::<u32>(self.into(), 0x68C) != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
+        } else if model == 0x213 && rd::<u32>(self.ptr(), 0x68C) != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
             bouncing_panel_set_panel(self.ptr().byte_add(0x6AC), 0x11, 1, 0x3F80_0000);
         }
         if (self.handling_flags_int_value().read() as u32) & 0x1000_0000 != 0 {
@@ -803,16 +812,16 @@ impl Automobile {
             self.swinging_chassis().door_state().write(1);
         }
         for k in 0..3isize {
-            wr::<u32>(self.into(), 0x8B4 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x8B4 + 4 * k, 0);
         }
         for k in 0..3isize {
-            wr::<u32>(self.into(), 0x8C0 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x8C0 + 4 * k, 0);
         }
         let hd = Vehicle::from(self).handling_data().read();
         self.mass().write(f32::from_bits(rd::<u32>(hd, 4)));
         self.turn_mass().write(f32::from_bits(rd::<u32>(hd, 0xC)));
         for k in 0..3isize {
-            wr::<u32>(self.into(), 0xA4 + 4 * k, rd::<u32>(hd, 0x14 + 4 * k));
+            wr::<u32>(self.ptr(), 0xA4 + 4 * k, rd::<u32>(hd, 0x14 + 4 * k));
         }
         self.elasticity().write(f32::from_bits(0x3D4C_CCCD));
         self.buoyancy_constant().write(f32::from_bits(rd::<u32>(hd, 0x24)));
@@ -823,25 +832,25 @@ impl Automobile {
             self.air_resistance().write(f32::from_bits(rd::<u32>(hd, 0x10)));
         }
         for off in [0x8ACisize, 0x8A8, 0x870, 0x874, 0x494, 0x49C, 0x4A0, 0x928, 0x964, 0x8B0] {
-            wr::<u32>(self.into(), off, 0);
+            wr::<u32>(self.ptr(), off, 0);
         }
         self.misc_component_angle().write(0);
         self.misc_component_angle_prev().write(0);
         for i in 0..4isize {
             for k in 0..3isize {
-                wr::<u32>(self.into(), 0x8F8 + 12 * i + 4 * k, 0);
+                wr::<u32>(self.ptr(), 0x8F8 + 12 * i + 4 * k, 0);
             }
             let w = 4 * i;
-            wr::<u32>(self.into(), 0x8E8 + w, 0);
-            wr::<u32>(self.into(), 0x7D4 + w, 0x3F80_0000);
-            wr::<u32>(self.into(), 0x7E4 + w, 0x3F80_0000);
-            wr::<u32>(self.into(), 0x7F4 + w, 0);
-            wr::<u32>(self.into(), 0x828 + w, 0);
-            wr::<u32>(self.into(), 0x848 + w, 0);
-            wr::<u32>(self.into(), 0x858 + w, 0);
-            wr::<u32>(self.into(), 0x968 + w, 0);
-            wr::<u32>(self.into(), 0x810 + w, 0);
-            wr::<u8>(self.into(), 0x820 + i, 0);
+            wr::<u32>(self.ptr(), 0x8E8 + w, 0);
+            wr::<u32>(self.ptr(), 0x7D4 + w, 0x3F80_0000);
+            wr::<u32>(self.ptr(), 0x7E4 + w, 0x3F80_0000);
+            wr::<u32>(self.ptr(), 0x7F4 + w, 0);
+            wr::<u32>(self.ptr(), 0x828 + w, 0);
+            wr::<u32>(self.ptr(), 0x848 + w, 0);
+            wr::<u32>(self.ptr(), 0x858 + w, 0);
+            wr::<u32>(self.ptr(), 0x968 + w, 0);
+            wr::<u32>(self.ptr(), 0x810 + w, 0);
+            wr::<u8>(self.ptr(), 0x820 + i, 0);
         }
         self.num_contact_wheels().write(0);
         self.num_drive_wheels_on_ground().write(0);
@@ -856,7 +865,7 @@ impl Automobile {
         self.info().status().set(2);
         self.num_passengers().write(0);
         if (self.door_lock().read() as u32) == 1 && is_law_enforcement_vehicle(self.into()) != 0 {
-            self.door_lock().write(5_i32);
+            self.door_lock().write(5);
         }
         let model = self.model_index().read();
         self.doom_vertical_rotation().write(0.0);
@@ -886,8 +895,8 @@ impl Automobile {
         } else if model == 0x1B0 {
             self.physical_flags().update(|f| f | PhysicalFlags::BULLET_PROOF | PhysicalFlags::EXPLOSION_PROOF);
         }
-        wr::<u32>(self.into(), 0x978, 0);
-        wr::<u32>(self.into(), 0x97C, 0);
+        self.exhaust_nitro_fx_system().at(0).write(GPtr::NULL);
+        self.exhaust_nitro_fx_system().at(1).write(GPtr::NULL);
         audio_initialise(self.ptr().byte_add(0x138), self.into());
         self.heli_dust_fx_time_const().write(0.0);
         self.fire_particle_counter().write(0);
@@ -895,7 +904,6 @@ impl Automobile {
     }
 }
 
-const SCAN_CODE: usize = 0xB7CD78;
 const CAM_FWD: usize = 0xB6F9AC;
 
 /// Distance / height 340 / 200 for a big plane, else 140 / 25. Up to 50 tries (a counter stepping
@@ -948,7 +956,7 @@ pub fn find_plane_creation_coors_port(coors: GPtr<f32>, target: GPtr<f32>, orien
         let ay = f32_of(sy.fsub_m(at(coors, 1)));
         let ax = f32_of(sx.fsub_m(at(coors, 0)));
         put(orientation, 0, get_atan_of_xy(ax, ay) as f32);
-        let code = g::<u16>(SCAN_CODE);
+        let code = CURRENT_SCAN_CODE.ptr();
         let dx = x(at(target, 0)).fsub_m(at(coors, 0));
         let dy = x(at(target, 1)).fsub_m(at(coors, 1));
         let dz = f32_of(x(at(target, 2)).fsub_m(at(coors, 2)));

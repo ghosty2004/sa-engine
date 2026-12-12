@@ -29,6 +29,9 @@ orig! {
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
+use crate::views::PedIntelligence;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `FUN_00606580(CPed* ped, int32 enabled)` (thiscall, `ret 8`; `this` unused). Nothing when `enabled` is 0, the ped
 /// lacks flag +0x1C bit 0, its simplest active task is no go-to task, or the go-to move state is 1. `target` = that
@@ -43,13 +46,13 @@ use crate::views::EventGroup;
 #[hook(addr = 0x606580, conv = thiscall, name = "FUN_00606580", expect = "64 A1 00 00 00 00",
        route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "the event and the sphere live on the Rust stack; argument slots reused as locals")]
-pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: GPtr<u8>, enabled: u32) {
-    if enabled == 0 || rd::<u8>(ped, 0x1C) & 1 == 0 {
+pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: Ped, enabled: u32) {
+    if enabled == 0 || rd::<u8>(ped.ptr(), 0x1C) & 1 == 0 {
         return;
     }
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
-    let task = tm_get_simplest_active_task(intel.byte_add(4));
-    if task.is_null() || task_is_go_to_task(task) == 0 || intel_get_move_state_from_go_to_task(intel) as u32 == 1 {
+    let intel = PedIntelligence::from(ped.intelligence().read());
+    let task = tm_get_simplest_active_task(intel.ptr().byte_add(4));
+    if task.is_null() || task_is_go_to_task(task) == 0 || intel_get_move_state_from_go_to_task(intel.into()) as u32 == 1 {
         return;
     }
     let target = task.byte_add(0xC);
@@ -63,23 +66,23 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: GPtr<u8>, enabled: u32) 
     let mut p1 = [0f32; 3];
     let mut p2 = [0f32; 3];
     for i in 0..16 {
-        let other = rd::<GPtr<u8>>(intel, 0x130 + 4 * i);
+        let other = rd::<GPtr<u8>>(intel.ptr(), 0x130 + 4 * i);
         if other.is_null() || ped_is_alive(other) as u8 == 0 || rd::<u8>(other, 0x1C) & 1 == 0 {
             continue;
         }
-        let m = rd::<GPtr<u8>>(ped, 0x14);
-        vector_difference(d_p, entity_pos(other), entity_pos(ped));
+        let m = ped.matrix().get();
+        vector_difference(d_p, entity_pos(other), entity_pos(ped.into()));
         let dot = x(rd::<f32>(d_p, 4))
-            .fmul_m(rd::<f32>(m, 0x14))
-            .fadd(x(rd::<f32>(d_p, 8)).fmul_m(rd::<f32>(m, 0x18)))
-            .fadd(x(rd::<f32>(d_p, 0)).fmul_m(rd::<f32>(m, 0x10)));
+            .fmul_m(m.forward().y().read())
+            .fadd(x(rd::<f32>(d_p, 8)).fmul_m(m.forward().z().read()))
+            .fadd(x(rd::<f32>(d_p, 0)).fmul_m(m.forward().x().read()));
         if dot.fcom(x(k(0x858B50))).test_any(0x41) {
             continue;
         }
         col_sphere_set(sphere_p, f32::from_bits(0x3F33_3333).to_bits(), GPtr::<u8>::cast::<u32>(entity_pos(other)), 0, 0, 0xFF);
         if col_sphere_intersect_edge(
             sphere_p,
-            entity_pos(ped),
+            entity_pos(ped.into()),
             target,
             GPtr::from_raw(p1.as_mut_ptr()).cast(),
             GPtr::from_raw(p2.as_mut_ptr()).cast(),
@@ -100,7 +103,7 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: GPtr<u8>, enabled: u32) 
     let s = tm_get_simplest_active_task(rd::<GPtr<u8>>(closest, 0x47C).byte_add(4));
     if !s.is_null()
         && task_is_go_to_task(s) != 0
-        && !X87::from_f64_exact(vector_dot_product(rd::<GPtr<u8>>(ped, 0x14).byte_add(0x10), rd::<GPtr<u8>>(closest, 0x14).byte_add(0x10)).to_f64())
+        && !X87::from_f64_exact(vector_dot_product(ped.matrix().get().ptr().byte_add(0x10), rd::<GPtr<u8>>(closest, 0x14).byte_add(0x10)).to_f64())
             .fcom(x(k(0x86CD98)))
             .test_any(1)
     {
@@ -108,7 +111,7 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: GPtr<u8>, enabled: u32) 
         let mut vb = [0f32; 3];
         let va_p: GPtr<u8> = GPtr::from_raw(va.as_mut_ptr()).cast();
         let vb_p: GPtr<u8> = GPtr::from_raw(vb.as_mut_ptr()).cast();
-        vector_mul(va_p, ped.byte_add(0x44), f32::from_bits(0x4248_0000));
+        vector_mul(va_p, ped.ptr().byte_add(0x44), f32::from_bits(0x4248_0000));
         vector_mul(vb_p, closest.byte_add(0x44), f32::from_bits(0x4248_0000));
         wr::<f32>(va_p, 8, 0.0);
         wr::<f32>(vb_p, 8, 0.0);
@@ -121,11 +124,11 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: GPtr<u8>, enabled: u32) 
             return;
         }
     }
-    let ms = intel_get_move_state_from_go_to_task(rd::<GPtr<u8>>(ped, 0x47C)) as u32;
+    let ms = intel_get_move_state_from_go_to_task(ped.intelligence().read()) as u32;
     let mut ev = [0u32; 0x10];
     let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     walk_into_ped_ctor(ev_p, closest, target, ms);
-    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0);
+    EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(ev_p.into(), 0);
     walk_into_ped_dtor(ev_p);
 }
 

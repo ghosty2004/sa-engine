@@ -568,12 +568,12 @@ pub fn slow_car_down_for_other_car(other: GPtr<u8>, veh: GPtr<u8>, max_speed: GP
     let sx = x_(vdir[0]).fmul_m(speed).to_f32();
     let sy = x_(vdir[1]).fmul_m(speed).to_f32();
     if rd::<GPtr<u8>>(other, 0x14).is_null() {
-        allocate_matrix(other);
+        allocate_matrix(other.into());
         update_matrix(other.byte_add(4), rd::<GPtr<u8>>(other, 0x14));
     }
     let mut om = rd::<GPtr<u8>>(other, 0x14);
     if om.is_null() {
-        allocate_matrix(other);
+        allocate_matrix(other.into());
         update_matrix(other.byte_add(4), rd::<GPtr<u8>>(other, 0x14));
         om = rd::<GPtr<u8>>(other, 0x14);
     }
@@ -605,7 +605,7 @@ pub fn slow_car_down_for_other_car(other: GPtr<u8>, veh: GPtr<u8>, max_speed: GP
         wr::<u8>(veh, 0x3DB, rd::<u8>(veh, 0x3DB) | 1);
         let field = veh.byte_add(0x420);
         field.cast::<GPtr<u8>>().write(other);
-        entity_register_reference(other, field);
+        entity_register_reference(other.into(), field);
         let inv = x_(1.0).fdiv_m(speed);
         if !ge5(x_(t), inv) {
             max_speed.write(0.0);
@@ -1970,7 +1970,7 @@ use sa_stream::bindings::model_info_sways_in_wind as sways_in_wind;
 /// `CPlaceable::GetMatrix` inlined: allocate and update the matrix from the placement when there is none.
 fn ensure_matrix(e: GPtr<u8>) {
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
 }
@@ -3448,7 +3448,7 @@ pub fn steer_ai_car_blocking_player_forward_and_back(
     let (sx, sy) = (vx(s, 0), vx(s, 1));
     let pe = find_player_entity(-1);
     if rd::<GPtr<u8>>(pe, 0x14).is_null() {
-        allocate_matrix(pe);
+        allocate_matrix(pe.into());
         update_matrix(pe.byte_add(4), rd::<GPtr<u8>>(pe, 0x14));
     }
     let pm = rd::<GPtr<u8>>(pe, 0x14);

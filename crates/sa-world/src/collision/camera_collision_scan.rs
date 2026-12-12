@@ -12,13 +12,12 @@ use sa_math::x87::X87;
 use crate::world::common::{g, rd, x};
 
 use sa_stream::bindings::animate_ped_col_model_skinned_world as ped_mi_animate_col_model_skinned_world;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::platform::SCENE_CAMERA;
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFOS: u32 = 0xA9B0C8;
-/// `TheCamera.ActiveCam` (u8, 0xB6F081) and `TheCamera.Cams` (0xB6F19C, 0x238 each); `Scene.m_pRwCamera` (0xC1703C)
-const ACTIVE_CAM: usize = 0xB6F081;
 const CAMS: u32 = 0xB6F19C;
-const SCENE_CAMERA: usize = 0xC1703C;
 
 fn model_info(e: GPtr<u8>) -> GPtr<u8> {
     let i = rd::<i16>(e, 0x22) as i32;
@@ -38,14 +37,14 @@ fn model_info(e: GPtr<u8>) -> GPtr<u8> {
 pub fn ped_hit_sphere_min_depth(ped: GPtr<u8>) -> f32 {
     let mi = model_info(ped);
     ped_mi_animate_col_model_skinned_world(mi, GPtr::from_addr(rd::<u32>(ped, 0x18) as usize));
-    let cam = GPtr::<u8>::from_addr((CAMS + u32::from(g::<u8>(ACTIVE_CAM).read()) * 0x238) as usize);
+    let cam = GPtr::<u8>::from_addr((CAMS + u32::from(CAMERA_ACTIVE_CAM.get()) * 0x238) as usize);
     let (nx, ny, nz) = (rd::<f32>(cam, 0x190), rd::<f32>(cam, 0x194), rd::<f32>(cam, 0x198));
     let d0 = x(nz)
         .fmul_m(rd::<f32>(cam, 0x1A4))
         .fadd(x(ny).fmul_m(rd::<f32>(cam, 0x1A0)))
         .fadd(x(nx).fmul_m(rd::<f32>(cam, 0x19C)))
         .to_f32();
-    let near = rd::<f32>(g::<GPtr<u8>>(SCENE_CAMERA).read(), 0x80);
+    let near = rd::<f32>(SCENE_CAMERA.get(), 0x80);
     let spheres = rd::<GPtr<u8>>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(mi, 0x34), 0x2C), 8);
     let mut m: X87 = x(f32::from_bits(0x4974_23F0));
     for k in 0..12 {

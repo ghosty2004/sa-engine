@@ -6,7 +6,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-use super::common::{g, rd, wr, x, xi};
+use super::common::{rd, wr, x, xi};
 
 use crate::bindings::get_tile_centre as interior_get_tile_centre;
 use crate::bindings::ig_get_entity;
@@ -16,6 +16,7 @@ use crate::bindings::rw_v3d_transform_vectors;
 use sa_rwcore::bindings::rw_matrix_multiply;
 use crate::bindings::get_tile_status as interior_get_tile_status;
 use crate::bindings::is_pt_inside as interior_is_pt_inside;
+use crate::world::common::CAM_ENTITY;
 
 /// `Interior_c::CalcMatrix(const CVector* pos)` (0x5914D0): the interior's RwMatrix (+0x18) is set to
 /// identity (flags | 0x20003), rotated about z by the info's angle (+0x14 -> +0x20, replace),
@@ -49,7 +50,7 @@ pub fn interior_calc_matrix(this: GPtr<u8>, pos: GPtr<u8>) {
        expect = "A1 3C F0 B6 00",
        route = "L2", hazards = "none")]
 pub fn interior_is_visible(this: GPtr<u8>) -> u8 {
-    let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+    let cm = CAM_ENTITY.get();
     let cp = if cm.is_null() { GPtr::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
     let mut cam = [rd::<u32>(cp, 0), rd::<u32>(cp, 4), rd::<u32>(cp, 8)];
     if interior_is_pt_inside(this, GPtr::<u8>::cast::<f32>(GPtr::from_raw(&mut cam as *mut [u32; 3]).cast()), f32::from_bits(0x40A0_0000), f32::from_bits(0x40A0_0000), f32::from_bits(0)) != 0 {

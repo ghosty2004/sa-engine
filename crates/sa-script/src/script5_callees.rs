@@ -68,7 +68,7 @@ pub fn task_simple_trigger_look_at_ctor(
     if e.is_null() {
         this.byte_add(0x2C).write(0);
     } else {
-        entity_register_reference(e, this.byte_add(8));
+        entity_register_reference(e.into(), this.byte_add(8));
         this.byte_add(0x2C).write(1);
     }
     this
@@ -541,7 +541,7 @@ pub fn the_scripts_remove_script_search_light(handle: i32) {
         let slot = l.byte_add(off);
         let e = slot.cast::<GPtr<u8>>().read();
         if !e.is_null() {
-            entity_clean_up_old_reference(e, slot.cast::<u8>());
+            entity_clean_up_old_reference(e.into(), slot.cast::<u8>());
         }
         slot.cast::<u32>().write(0);
     }

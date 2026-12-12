@@ -11,9 +11,11 @@ use crate::call::SCRATCH;
 use crate::generate::Rng;
 use crate::mspec::*;
 use crate::specs::{ExpRet, RetKind::*, Spec};
-use sa_ai::{car_enter, event_dtors, misc, tasks};
+use sa_ai::{event_dtors, misc, tasks};
 use sa_core::abi::{PRESERVE_ECX, PRESERVE_EDX};
 use sa_core::mem::GPtr;
+use sa_ai::views::{TaskComplexGoToPointAndStandStill, TaskComplexPlayHandSignalAnim};
+use sa_world::views::Ped;
 
 fn hash(v: &[u32]) -> u32 {
     v.iter()
@@ -88,7 +90,7 @@ pub fn all() -> Vec<Spec> {
                 .as_mut_ptr()
                 .wrapping_add(c.lay.off[0])
                 .wrapping_sub(PED_598 as usize);
-            let r = tasks::play_hand_signal_get_anim_id_for_ped(GPtr::NULL, GPtr::from_raw(ped));
+            let r = TaskComplexPlayHandSignalAnim::from(GPtr::<u8>::NULL).get_anim_id_for_ped_port(Ped::from(GPtr::<u8>::from_raw(ped)));
             ExpRet::Eax(r as u32)
         }),
         b(
@@ -112,7 +114,7 @@ pub fn all() -> Vec<Spec> {
             let (go_to, ped) = (c.addr(0), c.addr(1));
             let mut w = crate::hosted::Widened::new(&c.mem, &[c.lay.off[1] + 0x14]);
             let (go_to, ped) = (w.at(go_to), w.at(ped));
-            tasks::go_to_point_and_stand_still_select_move_state(GPtr::NULL, go_to, ped, c.f(3), c.f(4));
+            TaskComplexGoToPointAndStandStill::from(GPtr::<u8>::NULL).select_move_state_port(go_to, Ped::from(ped), c.f(3), c.f(4));
             w.finish(&mut c.mem);
             ExpRet::Void
         }),
@@ -161,7 +163,7 @@ pub fn all() -> Vec<Spec> {
             let o = &c.lay.off;
             let mut w = crate::hosted::Widened::new(&c.mem, &[o[0] + 0xC, o[1] + 0x14, o[3] + 0x14]);
             let (this, ped) = (w.at(this), w.at(ped));
-            let r = car_enter::go_to_car_door_is_vehicle_in_range(this, ped);
+            let r = sa_ai::views::TaskComplexGoToCarDoorAndStandStill::from(this).is_vehicle_in_range_port(ped.into());
             w.finish(&mut c.mem);
             ExpRet::Eax(r)
         }),

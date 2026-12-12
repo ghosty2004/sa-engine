@@ -764,10 +764,10 @@ fn heli_keep_entity_in_view(s: Scr) {
     let field = h.byte_add(0x41C);
     let old = field.cast::<GPtr<u8>>().read();
     if !old.is_null() {
-        clean_up_old_reference(old, field.cast::<u8>());
+        clean_up_old_reference(old.into(), field.cast::<u8>());
     }
     field.cast::<GPtr<u8>>().write(e);
-    register_reference(e, field);
+    register_reference(e.into(), field);
     h.byte_add(0x9B0).cast::<u32>().write(p4);
     h.byte_add(0x3D0).write(100);
     h.byte_add(0x3D8).write(X87::from_f32(p3).ftol() as u8);

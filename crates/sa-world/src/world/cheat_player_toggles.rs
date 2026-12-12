@@ -25,6 +25,7 @@ use crate::bindings::countryside_invasion_cheat;
 use crate::bindings::funhouse_cheat;
 use crate::bindings::give_delayed_weapon as ped_give_delayed_weapon;
 use sa_core::bindings::ped_give_weapon;
+use crate::world::cworld::PLAYER_IN_FOCUS;
 orig! {
     /// `CCheat::HealthCheat()` (0x438D60)
     fn health_cheat() = cdecl 0x438D60 => crate::world::frontier_c::health_cheat;
@@ -48,7 +49,7 @@ fn toggle(addr: usize) -> u8 {
        expect = "51 0F B6 05 74 CD B7 00",
        route = "L2", hazards = "none", recs = "world-cheats")]
 pub fn money_armour_health_cheat() {
-    let slot = usize::from(g::<u8>(0xB7_CD74).read());
+    let slot = usize::from(PLAYER_IN_FOCUS.get());
     let money = g::<i32>(0xB7_CE50 + slot * 0x190);
     money.write(money.read().wrapping_add(250_000));
     let armour = xi(i32::from(g::<u8>(0xB7_CEE8).read())).to_f32();

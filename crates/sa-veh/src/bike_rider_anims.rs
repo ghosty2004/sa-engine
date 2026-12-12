@@ -16,7 +16,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, g, rand_at, rd, wr, x, xi};
+use crate::common::{f32_of, rand_at, rd, wr, x, xi};
 
 use crate::bindings::ped_get_bike_riding_skill;
 use sa_stream::bindings::ped_is_player;
@@ -29,11 +29,13 @@ use sa_core::bindings::clump_get_association;
 use sa_core::bindings::rt_quat_rotate;
 use sa_world::bindings::anim_blend_animation as blend_animation;
 
-const TIME_STEP: usize = 0xB7CB5C;
-const TIME_STEP_NC: usize = 0xB7CB58;
-const TIME_MS: usize = 0xB7CB84;
 
 use sa_core::field::rdf as rf;
+use sa_core::timer::TIME_STEP_NON_CLIPPED;
+use sa_core::view::View;
+use sa_world::views::Vehicle;
+use sa_core::timer::TIME_STEP;
+use sa_core::timer::TIME_MS;
 
 fn z0() -> X87 {
     X87::zero()
@@ -55,14 +57,14 @@ fn pow(base: f32, exp: f32) -> X87 {
     ))
 }
 
-fn knock_off(rider: GPtr<u8>, veh: GPtr<u8>) {
+fn knock_off(rider: GPtr<u8>, veh: Vehicle) {
     let mut ev = [0u32; 0x40 / 4];
     let mut impact = [0f32, 0.0, 1.0];
     let evp: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     kob_ctor(
         evp,
-        veh,
-        veh.byte_add(0x44),
+        veh.into(),
+        veh.ptr().byte_add(0x44),
         GPtr::from_raw(impact.as_mut_ptr()).cast(),
         0,
         f32::from_bits(0),
@@ -74,15 +76,15 @@ fn knock_off(rider: GPtr<u8>, veh: GPtr<u8>) {
         0,
     );
     event_group_add(rd::<GPtr<u8>>(rider, 0x47C).byte_add(0x68), evp, 0);
-    let other = rd::<GPtr<u8>>(veh, 0x464);
+    let other = veh.passengers().at(0).get();
     if !other.is_null() && other != rider {
         let mut ev2 = [0u32; 0x40 / 4];
         let mut impact2 = [0f32, 0.0, 1.0];
         let evp2: GPtr<u8> = GPtr::from_raw(ev2.as_mut_ptr()).cast();
         kob_ctor(
             evp2,
-            veh,
-            veh.byte_add(0x44),
+            veh.into(),
+            veh.ptr().byte_add(0x44),
             GPtr::from_raw(impact2.as_mut_ptr()).cast(),
             0,
             f32::from_bits(0),
@@ -93,7 +95,7 @@ fn knock_off(rider: GPtr<u8>, veh: GPtr<u8>) {
             0,
             0,
         );
-        event_group_add(rd::<GPtr<u8>>(rd::<GPtr<u8>>(veh, 0x464), 0x47C).byte_add(0x68), evp2, 0);
+        event_group_add(rd::<GPtr<u8>>(veh.passengers().at(0).get().ptr(), 0x47C).byte_add(0x68), evp2, 0);
         kob_dtor(evp2);
     }
     kob_dtor(evp);
@@ -108,7 +110,7 @@ fn blend_in(assoc: GPtr<u8>, clump: GPtr<u8>, group: u32, id: u32, delta: f32) -
 
 /// (the register value is replaced by `blend` when `blend` is below it).
 fn take_blend(assoc: GPtr<u8>, blend: f32) -> f32 {
-    let mut v = x(g::<f32>(TIME_STEP_NC).read())
+    let mut v = x(TIME_STEP_NON_CLIPPED.get())
         .fmul_m(ONE_FIFTIETH.get())
         .fmul_m(rf(assoc, 0x1C))
         .fadd_m(rf(assoc, 0x18));
@@ -208,7 +210,7 @@ pub fn bike_process_rider_anims(
     let (wx, wy, wz) = (x(rf(veh, 0x50)), x(rf(veh, 0x54)), x(rf(veh, 0x58)));
     let w2 = wx.fmul(wx).fadd(wy.fmul(wy)).fadd(wz.fmul(wz));
     if !t.fmul(t).fcom(w2).test_parity(0x05) {
-        knock_off(rider, veh);
+        knock_off(rider, veh.into());
     }
 
     'anims: {
@@ -227,9 +229,9 @@ pub fn bike_process_rider_anims(
             let knock = !s.fmul_m(rf(h2, 0x8C)).fcom(x(fwd)).test_any(0x41)
                 && (wheelie_state > 0
                     || (!jp(rf(rd::<GPtr<u8>>(veh, 0x14), 0x28), -0.5, 0x05)
-                        && g::<u32>(TIME_MS).read().wrapping_sub(rd::<u32>(veh, 0x3C)) < 100));
+                        && TIME_MS.get().wrapping_sub(rd::<u32>(veh, 0x3C)) < 100));
             if knock {
-                knock_off(rider, veh);
+                knock_off(rider, veh.into());
                 break 'anims;
             }
             let back_limit = || x(rf(h2, 0x8C)).fmul(X87::from_f64_exact(1.5));
@@ -249,7 +251,7 @@ pub fn bike_process_rider_anims(
     }
 
     if !a_c3.is_null() {
-        let mut v = x(g::<f32>(TIME_STEP_NC).read())
+        let mut v = x(TIME_STEP_NON_CLIPPED.get())
             .fmul_m(ONE_FIFTIETH.get())
             .fmul_m(rf(a_c3, 0x1C))
             .fadd_m(rf(a_c3, 0x18));
@@ -273,7 +275,7 @@ pub fn bike_process_rider_anims(
     } else if !jp(target, -1.0, 0x05) {
         target = -1.0;
     }
-    let p = pow(0.86, g::<f32>(TIME_STEP).read());
+    let p = pow(0.86, TIME_STEP.get());
     let lean = X87::one().fsub(p).fmul_m(target).fadd(p.fmul_m(rf(ride, 0x14)));
     wr::<f32>(ride, 0x14, lean.to_f32());
 
@@ -352,7 +354,7 @@ pub fn bike_process_rider_anims(
         }
     }
     if is_player {
-        let p = pow(0.89, g::<f32>(TIME_STEP).read());
+        let p = pow(0.89, TIME_STEP.get());
         wr::<f32>(
             ride,
             0x18,

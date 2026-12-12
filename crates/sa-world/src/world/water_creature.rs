@@ -34,7 +34,7 @@ pub fn rand_unit(site: u32) -> X87 {
 
 /// `CObject::nNoTempObjects` (0xBB4A70, uint16).
 fn temp_objects() -> GPtr<u16> {
-    g::<u16>(0xBB_4A70)
+    NO_TEMP_OBJECTS.ptr()
 }
 
 /// `WaterCreature_c::Init(int32 type, CVector* pos, WaterCreature_c* parent, float waterLevel, float
@@ -160,7 +160,7 @@ pub fn water_creature_init(this: GPtr<u8>, kind: i32, pos: GPtr<u8>, parent: GPt
             matrix_update_rw_matrix(m, rwm);
         }
     }
-    entity_update_rw_frame(rd::<GPtr<u8>>(this, 8));
+    entity_update_rw_frame(rd::<GPtr<u8>>(this, 8).into());
     world_add(rd::<GPtr<u8>>(this, 8));
     temp_objects().write(temp_objects().read().wrapping_add(1));
     1
@@ -200,6 +200,8 @@ fn heading_of(x0: f32, y0: f32) -> X87 {
 }
 
 use sa_core::field::ptr_of as buf;
+use crate::world::common::CAM_ENTITY;
+use crate::world::object::NO_TEMP_OBJECTS;
 
 /// `WaterCreature_c::Update(float timeStep)` (0x6E4670).
 ///
@@ -333,10 +335,10 @@ pub fn water_creature_update(this: GPtr<u8>, ts: f32) {
             matrix_update_rw_matrix(m, rwm);
         }
     }
-    entity_update_rw_frame(rd::<GPtr<u8>>(this, 8));
+    entity_update_rw_frame(rd::<GPtr<u8>>(this, 8).into());
     world_remove(rd::<GPtr<u8>>(this, 8));
     world_add(rd::<GPtr<u8>>(this, 8));
-    let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+    let cm = CAM_ENTITY.get();
     let cp = if cm.is_null() { GPtr::<u8>::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
     let op = pos_ptr(rd::<GPtr<u8>>(this, 8));
     let dx = x(rd::<f32>(op, 0)).fsub_m(rd::<f32>(cp, 0));

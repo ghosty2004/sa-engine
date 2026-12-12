@@ -43,18 +43,14 @@ orig! {
     fn entity_vdelete(e: GPtr<u8>, flag: u32) = thiscall vslot 0x0 => unported;
 }
 
-/// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
-const NOW: usize = 0xB7CB84;
-/// The set-piece coordinate scale (`int16 * [0x858C84]`, 1/8)
-const SCALE: usize = 0x858C84;
 
 fn now() -> u32 {
-    g::<u32>(NOW).read()
+    TIME_MS.get()
 }
 
 /// `fild` of the `int16` set-piece coordinate at `off`, `fmul [0x858C84]`, stored as a float.
 fn coord(sp: GPtr<u8>, off: isize) -> f32 {
-    xi(i32::from(rd::<i16>(sp, off))).fmul_m(g::<f32>(SCALE).read()).to_f32()
+    xi(i32::from(rd::<i16>(sp, off))).fmul_m(QUARTER.get()).to_f32()
 }
 
 /// `vehicle->SetStatus(STATUS_SIMPLE)`: bits 3..7 of +0x36 set to 3.
@@ -99,7 +95,7 @@ fn approaching(sp: GPtr<u8>, s_off: isize) -> bool {
     let v2 = find_player_speed(-1);
     let a = x(dy).fmul_m(rd::<f32>(v2, 4));
     let b = x(rd::<f32>(p1, 0)).fsub_m(sx).fmul_m(rd::<f32>(v1, 0));
-    !a.fadd(b).fcom(x(g::<f32>(0x858B50).read())).test_parity(5)
+    !a.fadd(b).fcom(x(ZERO.get())).test_parity(5)
 }
 
 /// The quick cop car of types 2/3/6/7: cruise speed 16, driving style / mission (`style`, `mission`), temp action
@@ -191,7 +187,7 @@ pub fn set_piece_update(this: GPtr<u8>) {
     }
     let mut pc = [0f32; 3];
     find_player_coors(GPtr::from_raw(&mut pc).cast(), -1);
-    let k = g::<f32>(SCALE).read();
+    let k = QUARTER.get();
     let rc = |off: isize| xi(i32::from(rd::<i16>(this, off))).fmul_m(k);
     if !rc(4).fcom(x(pc[0])).test_any(0x41) {
         return;
@@ -328,10 +324,6 @@ orig! {
 const THE_TEXT: usize = 0xC1B340;
 /// `AudioEngine` (0xB6BC90)
 const AUDIO_ENGINE: usize = 0xB6BC90;
-/// `CPickups::PlayerOnWeaponPickup` (0x97D640)
-const PLAYER_ON_WEAPON_PICKUP: usize = 0x97D640;
-/// `CollectPickupBuffer` (0x97D644)
-const COLLECT_PICKUP_BUFFER: usize = 0x97D644;
 /// `CWorld::Players[0].m_nMoney` (0xB7CE50; players are 0x190 apart)
 const PLAYER_MONEY: u32 = 0xB7CE50;
 /// The jetpack model (370; the original compares against `bx` = 0x172)
@@ -351,7 +343,7 @@ use crate::world::common::entity_pos as ent_pos;
 
 /// The pickup coordinate at `off` (`int16 * [0x858C48]`, stored as a float).
 fn pk_coord(pk: GPtr<u8>, off: isize) -> f32 {
-    xi(i32::from(rd::<i16>(pk, off))).fmul_m(g::<f32>(0x858C48).read()).to_f32()
+    xi(i32::from(rd::<i16>(pk, off))).fmul_m(ONE_EIGHTH.get()).to_f32()
 }
 
 /// `IsSphereTouchingVehicle` of `veh` at the object's position.
@@ -376,8 +368,8 @@ fn near_enough(player: GPtr<u8>, obj: GPtr<u8>) -> bool {
     let pp = ent_pos(player);
     let op = ent_pos(obj);
     let d = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(op, 8));
-    let a = if d.fcom(x(g::<f32>(0x858B50).read())).test_parity(5) { d } else { d.fchs() };
-    if a.fcom(x(g::<f32>(0x858CA0).read())).test_parity(5) {
+    let a = if d.fcom(x(ZERO.get())).test_parity(5) { d } else { d.fchs() };
+    if a.fcom(x(TWO.get())).test_parity(5) {
         return false;
     }
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(op, 4));
@@ -387,7 +379,7 @@ fn near_enough(player: GPtr<u8>, obj: GPtr<u8>) -> bool {
 
 /// `GiveDelayedWeapon` with the pickup's ammo (+8; when 0: 0 with flag bit 1, else `AmmoForWeapon_OnStreet`
 /// 0x8A5F50), then the chosen slot (player data +0x20) moved to the weapon's slot when it was the unarmed one.
-fn give_weapon(pk: GPtr<u8>, player: GPtr<u8>, w: i32) {
+fn give_weapon(pk: GPtr<u8>, player: Ped, w: i32) {
     let ammo = rd::<u32>(pk, 8);
     let n = if ammo != 0 {
         ammo
@@ -396,23 +388,23 @@ fn give_weapon(pk: GPtr<u8>, player: GPtr<u8>, w: i32) {
     } else {
         u32::from(g::<u16>((0x8A5F50u32).wrapping_add((w as u32).wrapping_mul(2)) as usize).read())
     };
-    ped_give_delayed_weapon(player, w, n);
-    let pd = rd::<GPtr<u8>>(player, 0x480);
-    let s0 = ped_get_weapon_slot(player, 0);
+    ped_give_delayed_weapon(player.into(), w, n);
+    let pd = player.player_data().read();
+    let s0 = ped_get_weapon_slot(player.into(), 0);
     if i32::from(rd::<i8>(pd, 0x20)) == s0 {
-        let pd = rd::<GPtr<u8>>(player, 0x480);
-        let s = ped_get_weapon_slot(player, w as u32);
+        let pd = player.player_data().read();
+        let s = ped_get_weapon_slot(player.into(), w as u32);
         wr::<u8>(pd, 0x20, s as u8);
     }
 }
 
 /// `CWaterLevel::GetWaterLevel(x, y, z + [0x858C80], &level, true, null)` at the object's matrix position (no
 /// null check of the matrix, as in the original); the level when found.
-fn water_level_at(obj: GPtr<u8>) -> Option<f32> {
-    let m = rd::<GPtr<u8>>(obj, 0x14);
-    let z = x(rd::<f32>(m, 0x38)).fadd_m(g::<f32>(0x858C80).read()).to_f32();
+fn water_level_at(obj: Object) -> Option<f32> {
+    let m = obj.matrix().get();
+    let z = x(m.pos().z().read()).fadd_m(FIVE.get()).to_f32();
     let mut level = 0u32;
-    let ok = water_level_get_water_level(f32::from_bits(rd(m, 0x30)), f32::from_bits(rd(m, 0x34)), z, GPtr::from_raw(&mut level).cast(), 1, GPtr::NULL);
+    let ok = water_level_get_water_level(m.pos().x().read(), m.pos().y().read(), z, GPtr::from_raw(&mut level).cast(), 1, GPtr::NULL);
     (ok != 0).then(|| f32::from_bits(level))
 }
 
@@ -421,11 +413,11 @@ fn water_level_at(obj: GPtr<u8>) -> Option<f32> {
 fn float_on_water(pk: GPtr<u8>, level: Option<f32>, raw: bool) {
     if let Some(l) = level {
         let m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(pk, 4), 0x14);
-        let z = if raw { l } else { x(l).fadd_m(g::<f32>(0x858CC8).read()).to_f32() };
+        let z = if raw { l } else { x(l).fadd_m(THREE_FIFTHS.get()).to_f32() };
         wr::<f32>(m, 0x38, z);
     }
     entity_update_rw_matrix(rd::<GPtr<u8>>(pk, 4));
-    entity_update_rw_frame(rd::<GPtr<u8>>(pk, 4));
+    entity_update_rw_frame(rd::<GPtr<u8>>(pk, 4).into());
 }
 
 /// Walks the vehicle pool (0xB74494, pool pointer read once) from the last slot down, testing every live
@@ -464,7 +456,7 @@ fn update_mines(pk: GPtr<u8>, vehicle: GPtr<u8>, removed: &mut u8) {
         }
         t @ (10 | 12) => {
             if t == 12 {
-                let l = water_level_at(obj());
+                let l = water_level_at(obj().into());
                 float_on_water(pk, l, false);
             }
             let late = now() > rd::<u32>(pk, 0xC);
@@ -478,7 +470,7 @@ fn update_mines(pk: GPtr<u8>, vehicle: GPtr<u8>, removed: &mut u8) {
             pickup_remove(pk);
         }
         11 => {
-            let l = water_level_at(obj());
+            let l = water_level_at(obj().into());
             float_on_water(pk, l, false);
             if any_vehicle_touching(pk, F2) {
                 return;
@@ -488,26 +480,26 @@ fn update_mines(pk: GPtr<u8>, vehicle: GPtr<u8>, removed: &mut u8) {
         }
         13 => {
             let o = obj();
-            let ts = g::<f32>(0xB7CB5C);
-            let vz = x(ts.read()).fmul_m(g::<f32>(0x858C58).read()).fsubr_m(rd::<f32>(o, 0x4C)).to_f32();
+            let ts = TIME_STEP.ptr();
+            let vz = x(ts.read()).fmul_m(ONE_HUNDREDTH.get()).fsubr_m(rd::<f32>(o, 0x4C)).to_f32();
             wr::<f32>(o, 0x4C, vz);
             let o = obj();
             let pos = ent_pos(o);
             let mut t1 = [0f32; 3];
             let mut t2 = [0f32; 3];
-            let a = vec_mul_scalar(GPtr::from_raw(&mut t1).cast(), o.byte_add(0x44), f32::from_bits(g::<u32>(0xB7CB5C).read()));
+            let a = vec_mul_scalar(GPtr::from_raw(&mut t1).cast(), o.byte_add(0x44), f32::from_bits(TIME_STEP.get().to_bits()));
             let b = vec_add(GPtr::from_raw(&mut t2).cast(), pos, a);
             placeable_set_posn(o, b.cast::<f32>());
             entity_update_rw_matrix(obj());
-            entity_update_rw_frame(obj());
-            let Some(l) = water_level_at(obj()) else { return };
+            entity_update_rw_frame(obj().into());
+            let Some(l) = water_level_at(obj().into()) else { return };
             let m = rd::<GPtr<u8>>(obj(), 0x14);
             if !x(l).fcom(x(rd::<f32>(m, 0x38))).test_any(1) {
                 wr::<u8>(pk, 0x1C, 0xE);
             }
         }
         14 => {
-            let l = water_level_at(obj());
+            let l = water_level_at(obj().into());
             float_on_water(pk, l, true);
             if vehicle.is_null() || !sphere_touch(vehicle, obj(), F2) {
                 return;
@@ -548,7 +540,7 @@ fn weapon_checks(pk: GPtr<u8>, player: GPtr<u8>, picked: &mut bool) -> bool {
     }
     let since_los = || now().wrapping_sub(rd::<u32>(rd::<GPtr<u8>>(player, 0x480), 0x6C));
     if cur != 0 && (rd::<u32>(sw, 0xC) != 0 || is_slot_3_4_5(slot) != 0) {
-        g::<u32>(PLAYER_ON_WEAPON_PICKUP).write(6);
+        PLAYER_ON_WEAPON_PICKUP.set(6);
         if is_slot_3_4_5(slot) != 0 && matches!(rd::<u8>(pk, 0x1C), 2 | 3 | 4 | 0x16) {
             pickup_extract_ammo_from_pickup(pk, player);
             weapon_reload(sw, GPtr::NULL);
@@ -571,7 +563,7 @@ fn weapon_checks(pk: GPtr<u8>, player: GPtr<u8>, picked: &mut bool) -> bool {
             }
             wr::<u8>(pk, 0x1D, rd::<u8>(pk, 0x1D) | 4);
         }
-        if g::<u32>(COLLECT_PICKUP_BUFFER).read() == 0 {
+        if (COLLECT_PICKUP_BUFFER.get() as u32) == 0 {
             *picked = false;
         }
         return since_los() >= 0x5DC;
@@ -579,7 +571,7 @@ fn weapon_checks(pk: GPtr<u8>, player: GPtr<u8>, picked: &mut bool) -> bool {
     if since_los() >= 0x5DC && player_can_pick_up_this_weapon_type_at_this_moment(w) != 0 {
         return true;
     }
-    g::<u32>(PLAYER_ON_WEAPON_PICKUP).write(6);
+    PLAYER_ON_WEAPON_PICKUP.set(6);
     false
 }
 
@@ -587,13 +579,13 @@ fn weapon_checks(pk: GPtr<u8>, player: GPtr<u8>, picked: &mut bool) -> bool {
 /// wanted level of `FindPlayerPed(0)` (its player data's wanted pointer read without a null check, as in the
 /// original); kill frenzy off a mission, no frenzy, `CLocalisation::KillFrenzy`; no jetpack while wearing one;
 /// revenue (0x10) at least 10; 2P (0x15) off a mission.
-fn can_collect(pk: GPtr<u8>, player: GPtr<u8>, id: i32) -> bool {
+fn can_collect(pk: GPtr<u8>, player: Ped, id: i32) -> bool {
     let obj = || rd::<GPtr<u8>>(pk, 4);
     let mi = i32::from(rd::<i16>(obj(), 0x22));
     let row = (id as u32).wrapping_mul(0x190);
     let below_max = |max_addr: u32, cur_off: isize| {
         let max = g::<u8>(max_addr.wrapping_add(row) as usize).read();
-        xi(i32::from(max)).fsub_m(g::<f32>(0x858CC4).read()).fcom(x(rd::<f32>(player, cur_off))).test_parity(5)
+        xi(i32::from(max)).fsub_m(ONE_FIFTH.get()).fcom(x(rd::<f32>(player.ptr(), cur_off))).test_parity(5)
     };
     if mi == mi_g(0x8CD5C0) && !below_max(0xB7CEE8, 0x548) {
         return false;
@@ -613,11 +605,11 @@ fn can_collect(pk: GPtr<u8>, player: GPtr<u8>, id: i32) -> bool {
     {
         return false;
     }
-    if rd::<i16>(obj(), 0x22) == MODEL_JETPACK && !get_task_jet_pack(rd::<GPtr<u8>>(player, 0x47C)).is_null() {
+    if rd::<i16>(obj(), 0x22) == MODEL_JETPACK && !get_task_jet_pack(player.intelligence().read()).is_null() {
         return false;
     }
     let ty = rd::<u8>(pk, 0x1C);
-    if ty == 0x10 && !x(rd::<f32>(pk, 0)).fcom(x(g::<f32>(0x85862C).read())).test_parity(5) {
+    if ty == 0x10 && !x(rd::<f32>(pk, 0)).fcom(x(TEN.get())).test_parity(5) {
         return false;
     }
     !(ty == 0x15 && is_player_on_a_mission() != 0)
@@ -639,7 +631,7 @@ fn collect(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: 
                     return;
                 }
                 if w != 0 {
-                    give_weapon(pk, player, w);
+                    give_weapon(pk, player.into(), w);
                     frontend_audio(6);
                 } else if mi() == mi_g(0x8CD5D8) && !vehicle.is_null() {
                     frontend_audio(0xB);
@@ -672,7 +664,7 @@ fn collect(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: 
                     return;
                 }
                 if w != 0 {
-                    give_weapon(pk, player, w);
+                    give_weapon(pk, player.into(), w);
                 }
                 if mi() != mi_g(0x8CD5E4) {
                     hud_set_help_message(GPtr::NULL, 1, 0, 0);
@@ -724,14 +716,14 @@ fn collect(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: 
             if hud_help_message_displayed() == 0 {
                 hud_set_help_message(gxt, 0, 0, 0);
             }
-            if g::<u32>(COLLECT_PICKUP_BUFFER).read() == 0 {
+            if (COLLECT_PICKUP_BUFFER.get() as u32) == 0 {
                 return;
             }
             if is_player_on_a_mission() != 0 {
                 help_text(0x859B94, 1, 0, 0);
                 return;
             }
-            let idx = u32::from(g::<u8>(0xB7CD74).read());
+            let idx = u32::from(PLAYER_IN_FOCUS.get());
             let m = g::<i32>(PLAYER_MONEY.wrapping_add(idx * 0x190) as usize);
             let price = rd::<i32>(pk, 8);
             if m.read() < price {
@@ -804,7 +796,7 @@ fn update_default(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, re
     if !matches!(rd::<u8>(pk, 0x1C), 6 | 8 | 9 | 10 | 11 | 13 | 14 | 16 | 17 | 18 | 19) && !weapon_checks(pk, player, &mut picked) {
         return;
     }
-    if !picked || !can_collect(pk, player, id) {
+    if !picked || !can_collect(pk, player.into(), id) {
         return;
     }
     collect(pk, player, vehicle, id, removed);
@@ -854,11 +846,11 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
         let dy = x(rd::<f32>(cp, 4)).fsub_m(py);
         let dz = x(rd::<f32>(cp, 8)).fsub_m(pz);
         let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
-        if !d.fcom(x(g::<f32>(0x85862C).read())).test_any(0x41) {
+        if !d.fcom(x(TEN.get())).test_any(0x41) {
             let p = u32::from(rd::<u16>(this, 0x16)).wrapping_mul(elapsed) as i32;
             let mut v = xi(p);
             if p < 0 {
-                v = v.fadd_m(g::<f32>(0x858C54).read());
+                v = v.fadd_m(TWO_TO_THE_32.get());
             }
             let r = v.fmul_m(g::<f32>(0x859BB8).read()).fadd_m(rd::<f32>(this, 0)).to_f32();
             wr::<f32>(this, 0, r);
@@ -869,8 +861,8 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
         let o = obj();
         wr::<f32>(this, 0, r.to_f32());
         if !o.is_null() {
-            if r.fcom(x(g::<f32>(0x85862C).read())).test_parity(5) {
-                wr::<u16>(o, 0x13E, ftol32(r.fmul_m(g::<f32>(0x858CC4).read())) as u16);
+            if r.fcom(x(TEN.get())).test_parity(5) {
+                wr::<u16>(o, 0x13E, ftol32(r.fmul_m(ONE_FIFTH.get())) as u16);
             } else {
                 wr::<u16>(o, 0x13E, 0);
             }
@@ -892,10 +884,10 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
         let yy = x(rd::<f32>(c4, 4)).fsub_m(py).fmul_m(dy);
         let xx = x(rd::<f32>(c2, 0)).fsub_m(px).fmul(x(rd::<f32>(c1, 0)).fsub_m(px));
         let s = yy.fadd(xx);
-        let give = if !s.fcom(x(g::<f32>(0x858628).read())).test_any(0x41) {
+        let give = if !s.fcom(x(HUNDRED.get())).test_any(0x41) {
             true
         } else {
-            rd::<u8>(this, 0x1C) == 1 && !s.fcom(x(g::<f32>(0x858FB0).read())).test_any(0x41)
+            rd::<u8>(this, 0x1C) == 1 && !s.fcom(x(TWO_AND_TWO_FIFTHS.get())).test_any(0x41)
         };
         if give {
             give_us_a_pick_up_object(this, this.byte_add(4).cast(), -1);
@@ -943,6 +935,29 @@ use sa_core::bindings::rgba_ctor;
 use sa_core::bindings::font_print_string;
 use sa_core::bindings::font_set_centre_size;
 use sa_core::bindings::font_set_scale;
+use crate::views::Object;
+use crate::views::Ped;
+use crate::world::cworld::PLAYER_IN_FOCUS;
+use crate::world::pickups::NUM_MESSAGES;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::ONE_EIGHTH;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::ONE_THIRTIETH;
+use sa_core::rdata::QUARTER;
+use sa_core::rdata::TEN;
+use sa_core::rdata::THREE_FIFTHS;
+use sa_core::rdata::TWO;
+use sa_core::rdata::TWO_AND_TWO_FIFTHS;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::ZERO;
+use sa_core::timer::TIME_MS;
+use sa_core::timer::TIME_STEP;
+use sa_core::view::View;
+use crate::world::pickups::PLAYER_ON_WEAPON_PICKUP;
+use crate::world::pickups::COLLECT_PICKUP_BUFFER;
 orig! {
     /// CRT `sprintf(buf, fmt, int)` (0x821BB5, cdecl)
     fn sprintf_int(buf: GPtr<u8>, fmt: GPtr<u8>, v: u32) -> i32 = cdecl 0x821BB5 => unported;
@@ -957,7 +972,7 @@ const GXT_STRING: usize = 0xC1B100;
 /// `fild` of `RsGlobal.maximumWidth / 640` (stored as a float) against `scale * [0x858F10]`: the smaller (the
 /// product when not below, or unordered).
 fn text_scale(q: f32, s: f32) -> u32 {
-    let p = x(s).fmul_m(g::<f32>(0x858F10).read());
+    let p = x(s).fmul_m(ONE_THIRTIETH.get());
     if x(q).fcom(p).test_parity(5) { p.to_f32().to_bits() } else { q.to_bits() }
 }
 
@@ -974,7 +989,7 @@ fn text_scale(q: f32, s: f32) -> u32 {
        route = "L2", hazards = "none",
        note = "skipped entries: the original's dead store of entry+8 into its own frame (stale ECX = index) is not reproduced")]
 pub fn render_pick_up_text() {
-    let num = g::<u16>(0x978678);
+    let num = NUM_MESSAGES.ptr();
     let mut n = num.read();
     if n < 1 {
         return;
@@ -1002,12 +1017,12 @@ pub fn render_pick_up_text() {
         if let Some(s) = text {
             font_set_proportional(1);
             font_set_background(0, 0);
-            let q = xi(g::<i32>(0xC17044).read() / 640).to_f32();
+            let q = xi(RS_MAXIMUM_WIDTH.get() / 640).to_f32();
             let h = text_scale(q, rd::<f32>(e, 0x10));
             let w = text_scale(q, rd::<f32>(e, 0xC));
             font_set_scale(f32::from_bits(w).to_bits(), f32::from_bits(h).to_bits());
             font_set_orientation(0);
-            font_set_centre_size(xi(g::<i32>(0xC17044).read()).to_f32());
+            font_set_centre_size(xi(RS_MAXIMUM_WIDTH.get()).to_f32());
             let mut c = [0u8; 4];
             let cp = rgba_ctor(
                 GPtr::from_raw(&mut c).cast(),

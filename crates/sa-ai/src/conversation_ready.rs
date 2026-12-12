@@ -22,8 +22,6 @@ orig! {
     fn conversation_for_ped_update(c: GPtr<u8>) = thiscall 0x43C190 => unported;
 }
 
-/// `AudioEngine` (CAudioEngine, 0xB6BC90)
-const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CConversations::m_AwkwardSayStatus` (0x9691C4: 0 inactive, 1 loading, 2 playing)
 const AWKWARD_SAY_STATUS: usize = 0x9691C4;
 /// `CConversations::m_Conversations` (0x9691D8, 14 x 0x1C, end 0x969360)
@@ -88,7 +86,7 @@ pub fn ped_is_ready_for_conversation(this: GPtr<u8>, check_wanted: u32) -> u8 {
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "assumed no-CD VM value: the VM call 0x4BAB in the playing branch sets m_AwkwardSayStatus (0x9691C4) to 0")]
 pub fn conversations_update() {
-    let engine: GPtr<u8> = GPtr::from_addr(AUDIO_ENGINE);
+    let engine: GPtr<u8> = sa_world::world::common::AUDIO_ENGINE.ptr().cast();
     let status = g::<i32>(AWKWARD_SAY_STATUS);
     match status.read() {
         1 => {

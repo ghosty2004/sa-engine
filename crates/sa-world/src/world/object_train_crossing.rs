@@ -7,13 +7,21 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::ci_acos;
 
-use super::common::{entity_pos as pos, g, rd, wr, x};
+use super::common::{entity_pos as pos, g, rd, x};
 
 use crate::bindings::path_set_links_bridge_lights;
 use crate::bindings::simple_transform_update_rw_matrix;
 use crate::bindings::entity_update_rw_frame;
 use sa_core::bindings::matrix_update_rw_matrix;
 use crate::bindings::set_matrix_for_train_crossing;
+use crate::views::Object;
+use crate::views::ObjectFlags;
+use sa_core::rdata::ONE_OVER_200;
+use sa_core::rdata::TWELVE;
+use sa_core::rdata::ZERO;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::timer::TIME_STEP;
+use sa_core::view::View;
 orig! {
     /// `CTrain::FindNearestTrain(CVector pos, bool enginesOnly)` (0x6F7090, cdecl, by value)
     fn find_nearest_train(px: f32, py: f32, pz: f32, engines_only: u32) -> GPtr<u8> = cdecl 0x6F7090 => unported;
@@ -36,31 +44,31 @@ const MI_TRAINCROSSING1: usize = 0x8C_D6B8;
        expect = "8B 15 4C CB B7 00",
        route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "_CIacos modelled (FPATAN at 53 bits, ledger MATH-2); path link flags for the crossing model")]
-pub fn object_process_train_crossing_behaviour(this: GPtr<u8>) {
-    let fc = g::<u32>(0xB7_CB4C).read();
-    if (u32::from(rd::<u8>(this, 0x20)).wrapping_add(fc) as u8) & 0x10 == 0 {
-        let p = pos(this);
+pub fn object_process_train_crossing_behaviour(this: Object) {
+    let fc = FRAME_COUNTER.get();
+    if (u32::from(rd::<u8>(this.ptr(), 0x20)).wrapping_add(fc) as u8) & 0x10 == 0 {
+        let p = pos(this.into());
         let train = find_nearest_train(rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8), 1);
-        let f = rd::<u32>(this, 0x140);
+        let f = this.object_flags().read().bits();
         let was = (f >> 11) & 1 != 0;
         let cleared = f & !0x800;
-        wr::<u32>(this, 0x140, cleared);
+        this.object_flags().write(ObjectFlags::from_bits_retain(cleared));
         if !train.is_null() {
-            let me = pos(this);
+            let me = pos(this.into());
             let tp = pos(train);
             let dx = x(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(me, 0));
             let dy = x(rd::<f32>(tp, 4)).fsub_m(rd::<f32>(me, 4));
             let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
             if !d.fcom(x(g::<f32>(0x85_8BB0).read())).test_parity(0x05) {
-                wr::<u32>(this, 0x140, cleared | 0x800);
+                this.object_flags().write(ObjectFlags::from_bits_retain(cleared | 0x800));
             }
         }
-        if i32::from(rd::<i16>(this, 0x22)) == i32::from(g::<u16>(MI_TRAINCROSSING1).read()) {
-            let on = rd::<u32>(this, 0x140) & 0x800 != 0;
+        if i32::from(this.model_index().read() as i16) == i32::from(g::<u16>(MI_TRAINCROSSING1).read()) {
+            let on = this.object_flags().read().bits() & 0x800 != 0;
             if on != was {
-                let dp = pos(rd::<GPtr<u8>>(this, 0x170));
+                let dp = pos(this.dummy_object().get().ptr());
                 let (px, py) = (rd::<f32>(dp, 0), rd::<f32>(dp, 4));
-                let k = g::<f32>(0x85_8CCC).read();
+                let k = TWELVE.get();
                 path_set_links_bridge_lights(
                     g::<u8>(THE_PATHS),
                     x(px).fsub_m(k).to_f32(),
@@ -72,31 +80,31 @@ pub fn object_process_train_crossing_behaviour(this: GPtr<u8>) {
             }
         }
     }
-    if i32::from(rd::<i16>(this, 0x22)) == i32::from(g::<u16>(MI_TRAINCROSSING1).read()) {
+    if i32::from(this.model_index().read() as i16) == i32::from(g::<u16>(MI_TRAINCROSSING1).read()) {
         return;
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get().ptr();
     let a = ci_acos(x(rd::<f32>(m, 0x28)));
-    let s = x(g::<f32>(0xB7_CB5C).read()).fmul_m(g::<f32>(0x85_8B4C).read());
-    let angle = if rd::<u32>(this, 0x140) & 0x800 != 0 {
+    let s = x(TIME_STEP.get()).fmul_m(ONE_OVER_200.get());
+    let angle = if this.object_flags().read().bits() & 0x800 != 0 {
         let v = a.fsub(s);
-        if v.fcom(x(g::<f32>(0x85_8B50).read())).test_any(0x41) { 0.0 } else { v.to_f32() }
+        if v.fcom(x(ZERO.get())).test_any(0x41) { 0.0 } else { v.to_f32() }
     } else {
         let v = a.fadd(s);
         if v.fcom(x(g::<f32>(0x86_6FC8).read())).test_parity(0x05) { f32::from_bits(0x3FAC_E9CC) } else { v.to_f32() }
     };
     set_matrix_for_train_crossing(m, angle);
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let rw = this.rw_object().read();
     if !rw.is_null() {
         let rwm = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = this.matrix().get();
         if m.is_null() {
-            simple_transform_update_rw_matrix(this.byte_add(4), rwm);
+            simple_transform_update_rw_matrix(this.ptr().byte_add(4), rwm);
         } else {
-            matrix_update_rw_matrix(m, rwm);
+            matrix_update_rw_matrix(m.into(), rwm);
         }
     }
-    entity_update_rw_frame(this);
+    entity_update_rw_frame(this.into());
 }
 
 /// This module's registrations.

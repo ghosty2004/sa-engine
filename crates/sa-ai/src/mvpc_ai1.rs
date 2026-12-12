@@ -44,122 +44,10 @@ use crate::bindings::membership_is_member;
 use crate::bindings::ped_groups_get_peds_group as get_peds_group;
 use sa_core::bindings::mem_free_align as free_align;
 orig! {
-    /// `CEventHandler::ComputeVehicleCollisionResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BD6A0, `ret 0xC`)
-    fn r_vehicle_collision(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BD6A0 => unported;
-    /// `CEventHandler::ComputePedCollisionWithPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BDB80, `ret 0xC`)
-    fn r_ped_collision_with_ped(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BDB80 => unported;
-    /// `CEventHandler::ComputePedCollisionWithPlayerResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BE7D0, `ret 0xC`)
-    fn r_ped_collision_with_player(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BE7D0 => unported;
-    /// `CEventHandler::ComputePlayerCollisionWithPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B8CE0, `ret 0xC`)
-    fn r_player_collision_with_ped(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B8CE0 => unported;
-    /// `CEventHandler::ComputeObjectCollisionResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B92B0, `ret 0xC`)
-    fn r_object_collision(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B92B0 => unported;
-    /// `CEventHandler::ComputeBuildingCollisionResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BF2B0, `ret 0xC`)
-    fn r_building_collision(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BF2B0 => unported;
-    /// `CEventHandler::ComputeDraggedOutCarResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BCC30, `ret 0xC`)
-    fn r_dragged_out_car(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BCC30 => unported;
     /// `CEventHandler::ComputeDamageResponse(CEvent*, CTask* active, CTask* simplest, CTask*)` (0x4C0170, `ret 0x10`)
-    fn r_damage(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>, extra: GPtr<u8>) = thiscall 0x4C0170 => crate::handler::event_handler_compute_damage_response;
-    /// `CEventHandler::ComputeDeathResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9400, `ret 0xC`)
-    fn r_death(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9400 => unported;
-    /// `CEventHandler::ComputeDeadPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9470, `ret 0xC`)
-    fn r_dead_ped(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9470 => unported;
-    /// `CEventHandler::ComputeVehiclePotentialCollisionResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C0BD0, `ret 0xC`)
-    fn r_vehicle_potential_collision(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C0BD0 => unported;
-    /// `CEventHandler::ComputeVehiclePotentialPassiveCollisionResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B96D0, `ret 0xC`)
-    fn r_vehicle_potential_passive_collision(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B96D0 => crate::mvpc_ai1::event_handler_compute_vehicle_potential_passive_collision_response;
-    /// `CEventHandler::ComputeShotFiredResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BC710, `ret 0xC`)
-    fn r_shot_fired(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BC710 => unported;
-    /// `CEventHandler::ComputeReviveResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B97B0, `ret 0xC`)
-    fn r_revive(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B97B0 => unported;
-    /// `CEventHandler::ComputeChatPartnerResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B98E0, `ret 0xC`)
-    fn r_chat_partner(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B98E0 => unported;
+    fn r_damage(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>, extra: GPtr<u8>) = thiscall 0x4C0170 => crate::views::EventHandler::compute_damage_response_port;
     /// `CEventHandler::ComputeSexyPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B99F0, `ret 0xC`)
     fn r_sexy_ped(h: GPtr<u8>, ev: GPtr<u8>, active: u32, simplest: u32) = thiscall 0x4B99F0 => crate::events::event_handler_compute_sexy_ped_response_4b99f0;
-    /// `CEventHandler::ComputeSexyVehicleResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9AA0, `ret 0xC`)
-    fn r_sexy_vehicle(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9AA0 => unported;
-    /// `CEventHandler::ComputePedToChaseResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C1910, `ret 0xC`)
-    fn r_ped_to_chase(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C1910 => unported;
-    /// `CEventHandler::ComputePedToFleeResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9B50, `ret 0xC`)
-    fn r_ped_to_flee(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9B50 => unported;
-    /// `CEventHandler::ComputeAttractorResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9BE0, `ret 0xC`)
-    fn r_attractor(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9BE0 => unported;
-    /// `CEventHandler::ComputePotentialPedCollideResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C2610, `ret 0xC`)
-    fn r_potential_ped_collide(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C2610 => unported;
-    /// `CEventHandler::ComputePedEnteredVehicleResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C1590, `ret 0xC`)
-    fn r_ped_entered_vehicle(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C1590 => unported;
-    /// `CEventHandler::ComputeVehicleToStealResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9F80, `ret 0xC`)
-    fn r_vehicle_to_steal(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9F80 => unported;
-    /// `CEventHandler::ComputeGunAimedAtResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C2840, `ret 0xC`)
-    fn r_gun_aimed_at(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C2840 => unported;
-    /// `CEventHandler::ComputeScriptCommandResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BA7C0, `ret 0xC`)
-    fn r_script_command(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BA7C0 => crate::mvpc_ai1::event_handler_compute_script_command_response;
-    /// `CEventHandler::ComputeVehicleDiedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BA8B0, `ret 0xC`)
-    fn r_vehicle_died(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BA8B0 => unported;
-    /// `CEventHandler::ComputePedFriendResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9DD0, `ret 0xC`)
-    fn r_ped_friend(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9DD0 => unported;
-    /// `CEventHandler::ComputePedThreatResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C19A0, `ret 0xC`)
-    fn r_ped_threat(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C19A0 => unported;
-    /// `CEventHandler::ComputeSeenCopResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BC050, `ret 0xC`)
-    fn r_seen_cop(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BC050 => unported;
-    /// `CEventHandler::ComputePedThreatBadlyLitResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9C90, `ret 0xC`)
-    fn r_ped_threat_badly_lit(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9C90 => unported;
-    /// `CEventHandler::ComputePedSoundQuietResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B9D40, `ret 0xC`)
-    fn r_ped_sound_quiet(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B9D40 => unported;
-    /// `CEventHandler::ComputeLowHealthResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BA990, `ret 0xC`)
-    fn r_low_health(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BA990 => unported;
-    /// `CEventHandler::ComputeReallyLowHealthResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BAA30, `ret 0xC`)
-    fn r_really_low_health(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BAA30 => unported;
-    /// `CEventHandler::ComputeLowAngerAtPlayerResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BAAD0, `ret 0xC`)
-    fn r_low_anger_at_player(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BAAD0 => unported;
-    /// `CEventHandler::ComputeHighAngerAtPlayerResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BAC10, `ret 0xC`)
-    fn r_high_anger_at_player(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BAC10 => unported;
-    /// `CEventHandler::ComputeOnFireResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BAD50, `ret 0xC`)
-    fn r_on_fire(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BAD50 => unported;
-    /// `CEventHandler::ComputeWaterCannonResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BAE30, `ret 0xC`)
-    fn r_water_cannon(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BAE30 => unported;
-    /// `CEventHandler::ComputeInWaterResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BAF80, `ret 0xC`)
-    fn r_in_water(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BAF80 => unported;
-    /// `CEventHandler::ComputeInteriorUseInfoResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BAFE0, `ret 0xC`)
-    fn r_interior_use_info(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BAFE0 => unported;
-    /// `CEventHandler::ComputeSignalAtPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB050, `ret 0xC`)
-    fn r_signal_at_ped(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB050 => unported;
-    /// `CEventHandler::ComputePassObjectResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB0C0, `ret 0xC`)
-    fn r_pass_object(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB0C0 => unported;
-    /// `CEventHandler::ComputeCreatePartnerTaskResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB130, `ret 0xC`)
-    fn r_create_partner_task(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB130 => unported;
-    /// `CEventHandler::ComputePlayerWantedLevelResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB280, `ret 0xC`)
-    fn r_player_wanted_level(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB280 => unported;
-    /// `CEventHandler::ComputeVehicleOnFireResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB2E0, `ret 0xC`)
-    fn r_vehicle_on_fire(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB2E0 => unported;
-    /// `CEventHandler::ComputeCopCarBeingStolenResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB740, `ret 0xC`)
-    fn r_cop_car_being_stolen(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB740 => unported;
-    /// `CEventHandler::ComputeVehicleDamageResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C2FC0, `ret 0xC`)
-    fn r_vehicle_damage(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C2FC0 => unported;
-    /// `CEventHandler::ComputeSpecialResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB800, `ret 0xC`)
-    fn r_special(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB800 => unported;
-    /// `CEventHandler::ComputeGotKnockedOverByCarResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C3430, `ret 0xC`)
-    fn r_got_knocked_over_by_car(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C3430 => unported;
-    /// `CEventHandler::ComputeObjectCollisionPassiveResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BBB90, `ret 0xC`)
-    fn r_object_collision_passive(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BBB90 => unported;
-    /// `CEventHandler::ComputeCarUpsideDownResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BBC30, `ret 0xC`)
-    fn r_car_upside_down(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BBC30 => unported;
-    /// `CEventHandler::ComputePotentialWalkIntoFireResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BBCD0, `ret 0xC`)
-    fn r_potential_walk_into_fire(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BBCD0 => unported;
-    /// `CEventHandler::ComputeShotFiredWhizzedByResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BBE30, `ret 0xC`)
-    fn r_shot_fired_whizzed_by(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BBE30 => unported;
-    /// `CEventHandler::ComputeFireNearbyResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BBFB0, `ret 0xC`)
-    fn r_fire_nearby(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BBFB0 => unported;
-    /// `CEventHandler::ComputeSeenPanickedPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C35F0, `ret 0xC`)
-    fn r_seen_panicked_ped(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C35F0 => unported;
-    /// `CEventHandler::ComputeAreaCodesResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BBF50, `ret 0xC`)
-    fn r_area_codes(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BBF50 => unported;
-    /// `CEventHandler::ComputeOnEscalatorResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BC150, `ret 0xC`)
-    fn r_on_escalator(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BC150 => unported;
-    /// `CEventHandler::ComputeDangerResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BC230, `ret 0xC`)
-    fn r_danger(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BC230 => unported;
-    /// `CEventHandler::ComputeDontJoinGroupResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BC1D0, `ret 0xC`)
-    fn r_dont_join_group(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BC1D0 => unported;
     /// `CTaskManager::ClearTaskEventResponse` (0x681BD0)
     fn tm_clear_task_event_response(tm: GPtr<u8>) = thiscall 0x681BD0 => crate::views::TaskManager::clear_task_event_response_port;
     /// `CEvent::GetEventType` (vtable +4)
@@ -169,7 +57,7 @@ orig! {
     /// `CEventScriptCommand` vtable +0x40 (`CloneScriptTask`)
     fn v_clone_script_task(e: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x40 => unported;
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18, `ret 0xC`, AL)
-    fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    fn v_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
     /// `CTaskComplexStuckInAir::CTaskComplexStuckInAir` (0x67BA40)
     fn stuck_in_air_ctor(t: u32) -> u32 = thiscall 0x67BA40 => crate::gen_ctors::g_ctask_complex_stuck_in_air_67ba40;
     /// `CPedIntelligence::AddTaskEventResponseTemp(CTask*, bool)` (0x600DE0, `ret 8`)
@@ -181,18 +69,44 @@ orig! {
     /// `CPedScriptedTaskRecordData::AssociateWithEvent(CEvent*)` (0x608500, `ret 4`)
     fn record_associate_with_event(r: u32, e: u32) -> u32 = thiscall 0x608500 => crate::gen_leaves::g_cped_scripted_task_record_data_associate_with_event_608500;
     /// `CPedScriptedTaskRecordData::AssociateWithTask(CTask*)` (0x608520, `ret 4`)
-    fn record_associate_with_task(r: GPtr<u8>, t: u32) = thiscall 0x608520 => crate::small::record_data_associate_with_task;
+    fn record_associate_with_task(r: GPtr<u8>, t: u32) = thiscall 0x608520 => crate::views::PedScriptedTaskRecordData::associate_with_task_port;
     /// `CAnimBlendAssociation::~CAnimBlendAssociation` (0x4CECF0)
     fn anim_assoc_dtor(a: GPtr<u8>) = thiscall 0x4CECF0 => crate::mvpc_ai1::anim_blend_association_dtor;
     /// `CPedScriptedTaskRecord::GetStatus(const CPed*)` (0x608750, cdecl)
     fn scripted_task_get_status(p: GPtr<u8>) -> i32 = cdecl 0x608750 => unported;
-    /// `CPedIntelligence::FindRespectedFriendInInformRange` (0x600CF0, AL)
-    fn intel_find_respected_friend_in_inform_range(i: GPtr<u8>) -> u8 = thiscall 0x600CF0 => unported;
     /// `FUN_00603a30` (0x603A30, `ret 4`, AL): may the acquaintance scanner scan this ped
-    fn acq_scanner_can_scan_o(s: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x603A30 => crate::mvpc_ai1::acq_scanner_can_scan;
+    fn acq_scanner_can_scan_o(s: GPtr<u8>, ped: Ped) -> u8 = thiscall 0x603A30 => crate::mvpc_ai1::acq_scanner_can_scan;
     /// `FUN_00607a90` (0x607A90, `ret 0x18`): the acquaintance scan over the nearby entities
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn acq_scanner_scan_entities(s: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: GPtr<u8>, n: i32, out_a: GPtr<u8>, out_b: GPtr<u8>) = thiscall 0x607A90 => unported;
+    pub(crate) fn acq_scanner_scan_entities(s: GPtr<u8>, ped: Ped, ty: i32, ents: GPtr<u8>, n: i32, out_a: GPtr<u8>, out_b: GPtr<u8>) = thiscall 0x607A90 => unported;
+    impl EventHandler {
+        /// `CEventHandler::ComputePedCollisionWithPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BDB80, `ret 0xC`)
+        pub fn compute_ped_collision_with_ped_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BDB80 => unported;
+        /// `CEventHandler::ComputePedCollisionWithPlayerResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BE7D0, `ret 0xC`)
+        pub fn compute_ped_collision_with_player_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BE7D0 => unported;
+        /// `CEventHandler::ComputePlayerCollisionWithPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B8CE0, `ret 0xC`)
+        pub fn compute_player_collision_with_ped_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B8CE0 => unported;
+        /// `CEventHandler::ComputeDraggedOutCarResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BCC30, `ret 0xC`)
+        pub fn compute_dragged_out_car_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BCC30 => unported;
+        /// `CEventHandler::ComputeVehiclePotentialCollisionResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C0BD0, `ret 0xC`)
+        pub fn compute_vehicle_potential_collision_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C0BD0 => unported;
+        /// `CEventHandler::ComputeShotFiredResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BC710, `ret 0xC`)
+        pub fn compute_shot_fired_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BC710 => unported;
+        /// `CEventHandler::ComputeChatPartnerResponse(CEvent*, CTask* active, CTask* simplest)` (0x4B98E0, `ret 0xC`)
+        pub fn compute_chat_partner_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4B98E0 => unported;
+        /// `CEventHandler::ComputePotentialPedCollideResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C2610, `ret 0xC`)
+        pub fn compute_potential_ped_collide_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C2610 => unported;
+        /// `CEventHandler::ComputePedThreatResponse(CEvent*, CTask* active, CTask* simplest)` (0x4C19A0, `ret 0xC`)
+        pub fn compute_ped_threat_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4C19A0 => unported;
+        /// `CEventHandler::ComputeSignalAtPedResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB050, `ret 0xC`)
+        pub fn compute_signal_at_ped_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB050 => unported;
+        /// `CEventHandler::ComputeCreatePartnerTaskResponse(CEvent*, CTask* active, CTask* simplest)` (0x4BB130, `ret 0xC`)
+        pub fn compute_create_partner_task_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) = thiscall 0x4BB130 => unported;
+    }
+    impl PedIntelligence {
+        /// `CPedIntelligence::FindRespectedFriendInInformRange` (0x600CF0, AL)
+        pub fn find_respected_friend_in_inform_range(self) -> u8 = thiscall 0x600CF0 => unported;
+    }
 }
 
 /// `CTimer::m_snTimeInMilliseconds`
@@ -200,105 +114,112 @@ const TIME_MS: usize = 0xB7CB84;
 
 use sa_core::field::ptr_of as local;
 use crate::views::{EventGroup, TaskManager};
+use crate::views::{EventHandler, PedIntelligence};
+use sa_world::views::Ped;
+use sa_core::view::View;
+use crate::views::PedGroupMembership;
 
-/// `CEventHandler::ComputeEventResponseTask(CEvent*, CTask*)` (0x4C3870, `ret 8`; the entry is `nop` + a protection
-/// fragment that loads the SEH head): the five response slots +0x20..+0x30 are cleared; `active` = the task manager's
-/// (ped +0x47C, +4) active task and `simplest` = its simplest active task (null when there is no active task). The
-/// event type is fetched twice (the first result is dropped) and dispatched through the byte-indexed table at
-/// 0x4C3DC8: most types call `Compute*Response(event, active, simplest)`; 9 (damage) also passes the second
-/// argument; 33 creates `CTaskComplexInAirAndLand(false, false)` into +0x24 unless ped flag 1 at +0x46C is set; 93
-/// creates `CTaskComplexStuckInAir` into +0x24 (null when the pool is full). Unlisted types do nothing.
-#[hook(addr = 0x4C3870, conv = thiscall, name = "CEventHandler::ComputeEventResponseTask-0", expect = "90 E9 00 E1 F3 FF",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn event_handler_compute_event_response_task(this: GPtr<u8>, ev: GPtr<u8>, extra: GPtr<u8>) {
-    for off in [0x20isize, 0x24, 0x28, 0x2C, 0x30] {
-        wr::<u32>(this, off, 0);
-    }
-    let ped = rd::<GPtr<u8>>(this, 0);
-    let active = tm_get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
-    let simplest = if active.is_null() {
-        GPtr::NULL
-    } else {
-        tm_get_simplest_active_task(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4))
-    };
-    v_get_event_type(ev);
-    match v_get_event_type(ev) {
-        1 => r_vehicle_collision(this, ev, active, simplest),
-        2 => r_ped_collision_with_ped(this, ev, active, simplest),
-        3 => r_ped_collision_with_player(this, ev, active, simplest),
-        4 => r_player_collision_with_ped(this, ev, active, simplest),
-        5 => r_object_collision(this, ev, active, simplest),
-        6 => r_building_collision(this, ev, active, simplest),
-        7 => r_dragged_out_car(this, ev, active, simplest),
-        9 => r_damage(this, ev, active, simplest, extra),
-        10 => r_death(this, ev, active, simplest),
-        11 => r_dead_ped(this, ev, active, simplest),
-        12 => r_vehicle_potential_collision(this, ev, active, simplest),
-        56 => r_vehicle_potential_passive_collision(this, ev, active, simplest),
-        15 => r_shot_fired(this, ev, active, simplest),
-        18 => r_revive(this, ev, active, simplest),
-        19 => r_chat_partner(this, ev, active, simplest),
-        20 => r_sexy_ped(this, ev, active.addr() as u32, simplest.addr() as u32),
-        21 => r_sexy_vehicle(this, ev, active, simplest),
-        25 => r_ped_to_chase(this, ev, active, simplest),
-        26 => r_ped_to_flee(this, ev, active, simplest),
-        27 | 48 => r_attractor(this, ev, active, simplest),
-        13 => r_potential_ped_collide(this, ev, active, simplest),
-        17 => r_ped_entered_vehicle(this, ev, active, simplest),
-        28 => r_vehicle_to_steal(this, ev, active, simplest),
-        8 => r_knock_off_bike(this, ev, active, simplest),
-        31 => {
-            if sa_core::options::enabled(sa_core::options::Feature::GunAimedAtResponse) {
-                r_gun_aimed_at(this, ev, active, simplest)
+#[hook]
+impl EventHandler {
+    /// `CEventHandler::ComputeEventResponseTask(CEvent*, CTask*)` (0x4C3870, `ret 8`; the entry is `nop` + a protection
+    /// fragment that loads the SEH head): the five response slots +0x20..+0x30 are cleared; `active` = the task manager's
+    /// (ped +0x47C, +4) active task and `simplest` = its simplest active task (null when there is no active task). The
+    /// event type is fetched twice (the first result is dropped) and dispatched through the byte-indexed table at
+    /// 0x4C3DC8: most types call `Compute*Response(event, active, simplest)`; 9 (damage) also passes the second
+    /// argument; 33 creates `CTaskComplexInAirAndLand(false, false)` into +0x24 unless ped flag 1 at +0x46C is set; 93
+    /// creates `CTaskComplexStuckInAir` into +0x24 (null when the pool is full). Unlisted types do nothing.
+    #[hook(addr = 0x4C3870, conv = thiscall, name = "CEventHandler::ComputeEventResponseTask-0", expect = "90 E9 00 E1 F3 FF",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn compute_event_response_task_0(self, ev: GPtr<u8>, extra: GPtr<u8>) {
+        for off in [0x20isize, 0x24, 0x28, 0x2C, 0x30] {
+            wr::<u32>(self.ptr(), off, 0);
+        }
+        let ped = self.ped().get();
+        let active = tm_get_active_task(ped.intelligence().read().byte_add(4));
+        let simplest = if active.is_null() {
+            GPtr::NULL
+        } else {
+            tm_get_simplest_active_task(self.ped().get().intelligence().read().byte_add(4))
+        };
+        v_get_event_type(ev);
+        match v_get_event_type(ev) {
+            1 => self.compute_vehicle_collision_response(ev, active, simplest),
+            2 => self.compute_ped_collision_with_ped_response(ev, active, simplest),
+            3 => self.compute_ped_collision_with_player_response(ev, active, simplest),
+            4 => self.compute_player_collision_with_ped_response(ev, active, simplest),
+            5 => self.compute_object_collision_response(ev, active, simplest),
+            6 => self.compute_building_collision_response(ev, active, simplest),
+            7 => self.compute_dragged_out_car_response(ev, active, simplest),
+            9 => r_damage(self.into(), ev, active, simplest, extra),
+            10 => self.compute_death_response(ev, active, simplest),
+            11 => self.compute_dead_ped_response(ev, active, simplest),
+            12 => self.compute_vehicle_potential_collision_response(ev, active, simplest),
+            56 => self.compute_vehicle_potential_passive_collision_response(ev, active, simplest),
+            15 => self.compute_shot_fired_response(ev, active, simplest),
+            18 => self.compute_revive_response(ev, active, simplest),
+            19 => self.compute_chat_partner_response(ev, active, simplest),
+            20 => r_sexy_ped(self.into(), ev, active.addr() as u32, simplest.addr() as u32),
+            21 => self.compute_sexy_vehicle_response(ev, active, simplest),
+            25 => self.compute_ped_to_chase_response(ev, active, simplest),
+            26 => self.compute_ped_to_flee_response(ev, active, simplest),
+            27 | 48 => self.compute_attractor_response(ev, active, simplest),
+            13 => self.compute_potential_ped_collide_response(ev, active, simplest),
+            17 => self.compute_ped_entered_vehicle_response(ev, active, simplest),
+            28 => self.compute_vehicle_to_steal_response(ev, active, simplest),
+            8 => r_knock_off_bike(self.into(), ev, active, simplest),
+            31 => {
+                if sa_core::options::enabled(sa_core::options::Feature::GunAimedAtResponse) {
+                    self.compute_gun_aimed_at_response(ev, active, simplest)
+                }
             }
-        }
-        32 => r_script_command(this, ev, active, simplest),
-        35 => r_vehicle_died(this, ev, active, simplest),
-        38 | 39 => r_ped_friend(this, ev, active, simplest),
-        36 | 37 => r_ped_threat(this, ev, active, simplest),
-        72 => r_seen_cop(this, ev, active, simplest),
-        63 => r_ped_threat_badly_lit(this, ev, active, simplest),
-        62 => r_ped_sound_quiet(this, ev, active, simplest),
-        53 => r_low_health(this, ev, active, simplest),
-        52 => r_really_low_health(this, ev, active, simplest),
-        50 => r_low_anger_at_player(this, ev, active, simplest),
-        51 => r_high_anger_at_player(this, ev, active, simplest),
-        58 => r_on_fire(this, ev, active, simplest),
-        64 => r_water_cannon(this, ev, active, simplest),
-        66 => r_in_water(this, ev, active, simplest),
-        81 => r_interior_use_info(this, ev, active, simplest),
-        88 => r_signal_at_ped(this, ev, active, simplest),
-        89 => r_pass_object(this, ev, active, simplest),
-        70 => r_create_partner_task(this, ev, active, simplest),
-        69 => r_player_wanted_level(this, ev, active, simplest),
-        79 => r_vehicle_on_fire(this, ev, active, simplest),
-        16 => r_cop_car_being_stolen(this, ev, active, simplest),
-        41 | 73 => r_vehicle_damage(this, ev, active, simplest),
-        42 => r_special(this, ev, active, simplest),
-        43 => r_got_knocked_over_by_car(this, ev, active, simplest),
-        44 => r_object_collision_passive(this, ev, active, simplest),
-        45 => r_car_upside_down(this, ev, active, simplest),
-        46 => r_potential_walk_into_fire(this, ev, active, simplest),
-        49 => r_shot_fired_whizzed_by(this, ev, active, simplest),
-        59 => r_fire_nearby(this, ev, active, simplest),
-        65 => r_seen_panicked_ped(this, ev, active, simplest),
-        67 => r_area_codes(this, ev, active, simplest),
-        74 => r_on_escalator(this, ev, active, simplest),
-        75 => r_danger(this, ev, active, simplest),
-        94 => r_dont_join_group(this, ev, active, simplest),
-        33 => {
-            if rd::<u32>(rd::<GPtr<u8>>(this, 0), 0x46C) & 1 == 0 {
-                let t = task_new_o(0x10);
-                let r = if t.is_null() { GPtr::NULL } else { in_air_and_land_ctor(t, 0, 0) };
-                wr::<GPtr<u8>>(this, 0x24, r);
+            32 => self.compute_script_command_response(ev, active, simplest),
+            35 => self.compute_vehicle_died_response(ev, active, simplest),
+            38 | 39 => self.compute_ped_friend_response(ev, active, simplest),
+            36 | 37 => self.compute_ped_threat_response(ev, active, simplest),
+            72 => self.compute_seen_cop_response(ev, active, simplest),
+            63 => self.compute_ped_threat_badly_lit_response(ev, active, simplest),
+            62 => self.compute_ped_sound_quiet_response(ev, active, simplest),
+            53 => self.compute_low_health_response(ev, active, simplest),
+            52 => self.compute_really_low_health_response(ev, active, simplest),
+            50 => self.compute_low_anger_at_player_response(ev, active, simplest),
+            51 => self.compute_high_anger_at_player_response(ev, active, simplest),
+            58 => self.compute_on_fire_response(ev, active, simplest),
+            64 => self.compute_water_cannon_response(ev, active, simplest),
+            66 => self.compute_in_water_response(ev, active, simplest),
+            81 => self.compute_interior_use_info_response(ev, active, simplest),
+            88 => self.compute_signal_at_ped_response(ev, active, simplest),
+            89 => self.compute_pass_object_response(ev, active, simplest),
+            70 => self.compute_create_partner_task_response(ev, active, simplest),
+            69 => self.compute_player_wanted_level_response(ev, active, simplest),
+            79 => self.compute_vehicle_on_fire_response(ev, active, simplest),
+            16 => self.compute_cop_car_being_stolen_response(ev, active, simplest),
+            41 | 73 => self.compute_vehicle_damage_response(ev, active, simplest),
+            42 => self.compute_special_response(ev, active, simplest),
+            43 => self.compute_got_knocked_over_by_car_response(ev, active, simplest),
+            44 => self.compute_object_collision_passive_response(ev, active, simplest),
+            45 => self.compute_car_upside_down_response(ev, active, simplest),
+            46 => self.compute_potential_walk_into_fire_response(ev, active, simplest),
+            49 => self.compute_shot_fired_whizzed_by_response(ev, active, simplest),
+            59 => self.compute_fire_nearby_response(ev, active, simplest),
+            65 => self.compute_seen_panicked_ped_response(ev, active, simplest),
+            67 => self.compute_area_codes_response(ev, active, simplest),
+            74 => self.compute_on_escalator_response(ev, active, simplest),
+            75 => self.compute_danger_response(ev, active, simplest),
+            94 => self.compute_dont_join_group_response(ev, active, simplest),
+            33 => {
+                if self.ped().get().ped_flags().read().bits() & 1 == 0 {
+                    let t = task_new_o(0x10);
+                    let r = if t.is_null() { GPtr::NULL } else { in_air_and_land_ctor(t, 0, 0) };
+                    self.event_response_task().write(r.into());
+                }
             }
+            93 => {
+                let t = task_new_o(0xC);
+                let r = if t.is_null() { 0 } else { stuck_in_air_ctor(t.addr() as u32) };
+                wr::<u32>(self.ptr(), 0x24, r);
+            }
+            _ => {}
         }
-        93 => {
-            let t = task_new_o(0xC);
-            let r = if t.is_null() { 0 } else { stuck_in_air_ctor(t.addr() as u32) };
-            wr::<u32>(this, 0x24, r);
-        }
-        _ => {}
     }
 }
 
@@ -329,7 +250,7 @@ pub fn event_handler_set_event_response_task(this: GPtr<u8>, ev: GPtr<u8>) {
         let tm = intel.byte_add(4);
         if TaskManager::from(tm).get_task_secondary(0).is_some() {
             let t = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0));
-            v_make_abortable(t, rd::<GPtr<u8>>(this, 0), 1, GPtr::NULL);
+            v_make_abortable(t, Ped::from(rd::<GPtr<u8>>(this, 0)), 1, GPtr::NULL);
         }
         TaskManager::from(tm).set_task_secondary(rd::<GPtr<u8>>(this, 0x28).into(), 0);
     }
@@ -354,67 +275,70 @@ pub fn event_handler_set_event_response_task(this: GPtr<u8>, ev: GPtr<u8>) {
     }
 }
 
-/// `CEventHandler::ComputeVehiclePotentialPassiveCollisionResponse(CEvent*, CTask*, CTask* simplest)` (0x4B96D0,
-/// `ret 0xC`): nothing without the event's vehicle (+0x14), for a ped with flag 0x100 at +0x46C, or unless the
-/// simplest task is a go-to task. Move state = event +0x18; nothing when it is 1 (still); 6 (sprint) when the ped
-/// has a group. Then +0x24 = `new CTaskComplexWalkRoundCar(moveState, simplest +0xC (target), vehicle, door, false)`
-/// (null when the pool is full). The original stores `IsPedGoingForCarDoor`'s AL into the low byte of its first
-/// argument slot and passes that whole dword as the `bool`; the pool slot pointer goes to its second argument slot.
-#[hook(addr = 0x4B96D0, conv = thiscall, name = "CEventHandler::ComputeVehiclePotentialPassiveCollisionResponse", expect = "6A FF 68 9B A9 83 00",
-       unverified = "mvpc-ai-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
-       note = "writes into its own argument slots 1 (AL of IsPedGoingForCarDoor) and 2 (the new task)")]
-pub fn event_handler_compute_vehicle_potential_passive_collision_response(this: GPtr<u8>, ev: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
-    let veh = rd::<GPtr<u8>>(ev, 0x14);
-    if veh.is_null() || rd::<u32>(rd::<GPtr<u8>>(this, 0), 0x46C) & 0x100 != 0 {
-        return;
+#[hook]
+impl EventHandler {
+    /// `CEventHandler::ComputeVehiclePotentialPassiveCollisionResponse(CEvent*, CTask*, CTask* simplest)` (0x4B96D0,
+    /// `ret 0xC`): nothing without the event's vehicle (+0x14), for a ped with flag 0x100 at +0x46C, or unless the
+    /// simplest task is a go-to task. Move state = event +0x18; nothing when it is 1 (still); 6 (sprint) when the ped
+    /// has a group. Then +0x24 = `new CTaskComplexWalkRoundCar(moveState, simplest +0xC (target), vehicle, door, false)`
+    /// (null when the pool is full). The original stores `IsPedGoingForCarDoor`'s AL into the low byte of its first
+    /// argument slot and passes that whole dword as the `bool`; the pool slot pointer goes to its second argument slot.
+    #[hook(addr = 0x4B96D0, conv = thiscall, name = "CEventHandler::ComputeVehiclePotentialPassiveCollisionResponse", expect = "6A FF 68 9B A9 83 00",
+           unverified = "mvpc-ai-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+           note = "writes into its own argument slots 1 (AL of IsPedGoingForCarDoor) and 2 (the new task)")]
+    pub fn compute_vehicle_potential_passive_collision_response(self, ev: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
+        let veh = rd::<GPtr<u8>>(ev, 0x14);
+        if veh.is_null() || self.ped().get().ped_flags().read().bits() & 0x100 != 0 {
+            return;
+        }
+        if simplest.is_null() || task_is_go_to_task(simplest) == 0 {
+            return;
+        }
+        let target = simplest.byte_add(0xC);
+        let mut ms = rd::<i32>(ev, 0x18);
+        if ms == 1 {
+            return;
+        }
+        if GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::from_addr(rd::<u32>(self.ptr(), 0) as usize)) as u32) as usize)) as u32 != 0 {
+            ms = 6;
+        }
+        let door = intel_is_ped_going_for_car_door(self.ped().get().intelligence().read());
+        let flag = (ev.addr() as u32 & !0xFF) | door as u32;
+        let t = task_new_o(0x58);
+        let r = if t.is_null() { GPtr::NULL } else { walk_round_car_ctor(t, ms, target, veh, flag, 0) };
+        self.event_response_task().write(r.into());
     }
-    if simplest.is_null() || task_is_go_to_task(simplest) == 0 {
-        return;
-    }
-    let target = simplest.byte_add(0xC);
-    let mut ms = rd::<i32>(ev, 0x18);
-    if ms == 1 {
-        return;
-    }
-    if GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::from_addr(rd::<u32>(this, 0) as usize)) as u32) as usize)) as u32 != 0 {
-        ms = 6;
-    }
-    let door = intel_is_ped_going_for_car_door(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C));
-    let flag = (ev.addr() as u32 & !0xFF) | door as u32;
-    let t = task_new_o(0x58);
-    let r = if t.is_null() { GPtr::NULL } else { walk_round_car_ctor(t, ms, target, veh, flag, 0) };
-    wr::<GPtr<u8>>(this, 0x24, r);
-}
 
-/// `CEventHandler::ComputeScriptCommandResponse(CEvent*, CTask*, CTask*)` (0x4BA7C0, `ret 0xC`): the event's primary
-/// slot (+0xC) selects task manager slot 3 (value 3; current task at intel +0x10) or 4 (intel +0x14). When that slot
-/// is empty or its task agrees to `MakeAbortable(ped, 1, event)`: the cloned script task (event vtable +0x40) is set
-/// there after `ClearTaskEventResponse` (`SetTask(t, slot, true)`) and associated with the event's scripted-task
-/// record, if any. Otherwise the task gets `MakeAbortable(ped, 0, event)`, the event is re-added to the ped's event
-/// group (`Add(event, false)`) and the record, if any, is associated with the added copy.
-#[hook(addr = 0x4BA7C0, conv = thiscall, name = "CEventHandler::ComputeScriptCommandResponse", expect = "53 56 8B 74 24 0C",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn event_handler_compute_script_command_response(this: GPtr<u8>, ev: GPtr<u8>, _a: GPtr<u8>, _b: GPtr<u8>) {
-    let ped = rd::<GPtr<u8>>(this, 0);
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
-    let slot = if rd::<i32>(ev, 0xC) == 3 { 3 } else { 4 };
-    let cur = rd::<GPtr<u8>>(intel, if slot == 3 { 0x10 } else { 0x14 });
-    if !cur.is_null() && v_make_abortable(cur, ped, 1, ev) == 0 {
-        v_make_abortable(cur, rd::<GPtr<u8>>(this, 0), 0, ev);
-        let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C);
-        let added = GPtr::<u8>::from(EventGroup::from(intel.byte_add(0x68)).add(ev.into(), 0));
+    /// `CEventHandler::ComputeScriptCommandResponse(CEvent*, CTask*, CTask*)` (0x4BA7C0, `ret 0xC`): the event's primary
+    /// slot (+0xC) selects task manager slot 3 (value 3; current task at intel +0x10) or 4 (intel +0x14). When that slot
+    /// is empty or its task agrees to `MakeAbortable(ped, 1, event)`: the cloned script task (event vtable +0x40) is set
+    /// there after `ClearTaskEventResponse` (`SetTask(t, slot, true)`) and associated with the event's scripted-task
+    /// record, if any. Otherwise the task gets `MakeAbortable(ped, 0, event)`, the event is re-added to the ped's event
+    /// group (`Add(event, false)`) and the record, if any, is associated with the added copy.
+    #[hook(addr = 0x4BA7C0, conv = thiscall, name = "CEventHandler::ComputeScriptCommandResponse", expect = "53 56 8B 74 24 0C",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn compute_script_command_response(self, ev: GPtr<u8>, _a: GPtr<u8>, _b: GPtr<u8>) {
+        let ped = self.ped().get();
+        let intel = PedIntelligence::from(ped.intelligence().read());
+        let slot = if rd::<i32>(ev, 0xC) == 3 { 3 } else { 4 };
+        let cur = rd::<GPtr<u8>>(intel.ptr(), if slot == 3 { 0x10 } else { 0x14 });
+        if !cur.is_null() && v_make_abortable(cur, ped, 1, ev) == 0 {
+            v_make_abortable(cur, self.ped().get(), 0, ev);
+            let intel = PedIntelligence::from(self.ped().get().intelligence().read());
+            let added = GPtr::<u8>::from(EventGroup::from(intel.ptr().byte_add(0x68)).add(ev.into(), 0));
+            let rec = record_associated_with_event(ev.addr() as u32);
+            if !rec.is_null() {
+                record_associate_with_event(rec.addr() as u32, added.addr() as u32);
+            }
+            return;
+        }
+        let task = v_clone_script_task(ev);
+        tm_clear_task_event_response(self.ped().get().intelligence().read().byte_add(4));
+        TaskManager::from(self.ped().get().intelligence().read().byte_add(4)).set_task(task.into(), (slot as u32) as i32, 1);
         let rec = record_associated_with_event(ev.addr() as u32);
         if !rec.is_null() {
-            record_associate_with_event(rec.addr() as u32, added.addr() as u32);
+            record_associate_with_task(rec, task.addr() as u32);
         }
-        return;
-    }
-    let task = v_clone_script_task(ev);
-    tm_clear_task_event_response(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4));
-    TaskManager::from(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4)).set_task(task.into(), (slot as u32) as i32, 1);
-    let rec = record_associated_with_event(ev.addr() as u32);
-    if !rec.is_null() {
-        record_associate_with_task(rec, task.addr() as u32);
     }
 }
 
@@ -446,10 +370,10 @@ pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>
     }
     let mut delay = 0u32;
     if v_get_event_type(ev) == 0x24 || v_get_event_type(ev) == 0x25 {
-        editable_compute_response_task_type_group(ev, group);
+        editable_compute_response_task_type_group(ev.into(), group);
         let gid = rd::<i32>(rd::<GPtr<u8>>(find_player_ped(-1), 0x480), 0x38);
         let m = g::<u8>((0xC09928 + gid * 0x2D4) as u32 as usize);
-        delay = if ((membership_is_member(m, ent) as u8) as u32) as u8 == 0
+        delay = if ((membership_is_member(PedGroupMembership::from(m), Ped::from(ent)) as u8) as u32) as u8 == 0
             && rd::<u8>(ent, 0x484) != 2
             && rd::<u32>(rd::<GPtr<u8>>(ev, 0x14), 0x46C) & 0x100 != 0
             && rd::<u16>(ev, 0xE) != 0xC8
@@ -462,7 +386,7 @@ pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>
     let s = g::<u8>(0xA9B018 + 0x10 * free as usize);
     wr::<GPtr<u8>>(s, 0, ent);
     if !ent.is_null() {
-        entity_register_reference(ent, s);
+        entity_register_reference(ent.into(), s);
     }
     wr::<GPtr<u8>>(s, 8, ev);
     wr::<GPtr<u8>>(s, 4, group);
@@ -475,9 +399,9 @@ pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>
 /// `m_SettingUpConversationNumNodes` (0x9691C8) = 0, `m_bSettingUpConversation` (0x9691D0) = 1.
 #[hook(addr = 0x43A840, conv = cdecl, name = "CConversations::StartSettingUpConversation", expect = "E9 0B AD 12 01",
        unverified = "mvpc-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn conversations_start_setting_up_conversation(ped: GPtr<u8>) {
-    g::<GPtr<u8>>(0x9691CC).write(ped);
-    entity_register_reference(ped, g::<u8>(0x9691CC));
+pub fn conversations_start_setting_up_conversation(ped: Ped) {
+    g::<GPtr<u8>>(0x9691CC).write(ped.into());
+    entity_register_reference(ped.into(), g::<u8>(0x9691CC));
     g::<u32>(0x9691C8).write(0);
     g::<u8>(0x9691D0).write(1);
 }
@@ -487,10 +411,10 @@ pub fn conversations_start_setting_up_conversation(ped: GPtr<u8>) {
 /// the byte is written to address 0x18.
 #[hook(addr = 0x43AA40, conv = cdecl, name = "CConversations::EnableConversation", expect = "8B 54 24 04 33 C9",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn conversations_enable_conversation(ped: GPtr<u8>, enable: u8) {
+pub fn conversations_enable_conversation(ped: Ped, enable: u8) {
     for i in 0..14usize {
         let c = g::<u8>(0x9691D8 + 0x1C * i);
-        if rd::<GPtr<u8>>(c, 8) == ped {
+        if rd::<GPtr<u8>>(c, 8) == ped.ptr() {
             wr::<u8>(c, 0x18, enable);
             return;
         }
@@ -729,7 +653,7 @@ pub fn init_c18db8_ctor(this: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x607D80, conv = thiscall, name = "FUN_00607d80", expect = "51 56 8B F1 8A 46 08",
        route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "overwrites its own first argument slot with -1 and passes its address on")]
-pub fn acq_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i32) {
+pub fn acq_scanner_scan(this: GPtr<u8>, ped: Ped, ents: GPtr<u8>, n: i32) {
     if rd::<u8>(this, 8) == 0 {
         wr::<u32>(this, 4, g::<u32>(0x8D2358).read());
         wr::<u32>(this, 0, g::<u32>(TIME_MS).read());
@@ -762,16 +686,16 @@ pub fn acq_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i32) {
 /// 0x6A4, or when no respected friend is in inform range.
 #[hook(addr = 0x603A30, conv = thiscall, name = "FUN_00603a30", expect = "56 8B 74 24 08 57 8B F9",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn acq_scanner_can_scan(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let alive = ped_is_alive(ped) as u8;
+pub fn acq_scanner_can_scan(this: GPtr<u8>, ped: Ped) -> u8 {
+    let alive = ped_is_alive(ped.into()) as u8;
     if alive == 0 {
         return alive;
     }
-    let allowed = if rd::<u8>(ped, 0x484) != 2 || rd::<u8>(this, 0xC) != 0 {
+    let allowed = if ped.created_by().read() != 2 || rd::<u8>(this, 0xC) != 0 {
         1u8
     } else {
-        let mut b = (rd::<u32>(ped, 0x46C) & 0x100 != 0 && rd::<u8>(this, 0xD) != 0) as u8;
-        if scripted_task_get_status(ped) != 0 && rd::<u8>(this, 0xE) != 0 {
+        let mut b = (ped.ped_flags().read().bits() & 0x100 != 0 && rd::<u8>(this, 0xD) != 0) as u8;
+        if scripted_task_get_status(ped.into()) != 0 && rd::<u8>(this, 0xE) != 0 {
             b = 1;
         }
         if b == 0 {
@@ -779,15 +703,15 @@ pub fn acq_scanner_can_scan(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         }
         b
     };
-    let ev = history_get_current_event(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x38));
+    let ev = history_get_current_event(ped.intelligence().read().byte_add(0x38));
     if ev.is_null() || v_get_event_type(ev) != 0x24 {
         return allowed;
     }
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
-    if rd::<u32>(intel, 0xC4) == 0 || editable_compute_response_task_of_type(ev, ped, 0x6A4) == 0 {
+    let intel = PedIntelligence::from(ped.intelligence().read());
+    if intel.dm_num_peds_to_scan().read() == 0 || editable_compute_response_task_of_type(ev, ped.into(), 0x6A4) == 0 {
         return 0;
     }
-    if intel_find_respected_friend_in_inform_range(rd::<GPtr<u8>>(ped, 0x47C)) != 0 {
+    if PedIntelligence::from(ped.intelligence().read()).find_respected_friend_in_inform_range() != 0 {
         return allowed;
     }
     0
@@ -800,8 +724,8 @@ pub fn acq_scanner_can_scan(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// index)`; it responds when one of its six task types is not 200. Stops at the first event that responds.
 #[hook(addr = 0x6042B0, conv = thiscall, name = "FUN_006042b0", expect = "8B 44 24 04 55 56 8B F1",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn decision_maker_types_has_response(this: GPtr<u8>, ped: GPtr<u8>, events: GPtr<u8>, count: i32) -> u8 {
-    let dm = rd::<i32>(rd::<GPtr<u8>>(ped, 0x47C), 0xB4);
+pub fn decision_maker_types_has_response(this: GPtr<u8>, ped: Ped, events: GPtr<u8>, count: i32) -> u8 {
+    let dm = PedIntelligence::from(ped.intelligence().read()).decision_maker_type().read();
     let mut found = 0u8;
     let mut k = 0i32;
     while k < count && found == 0 {
@@ -810,7 +734,7 @@ pub fn decision_maker_types_has_response(this: GPtr<u8>, ped: GPtr<u8>, events: 
         k += 1;
         let base = match dm {
             -2 => 0xD4EC + idx * 0x3C,
-            -1 if rd::<u8>(ped, 0x484) == 2 => 0xCB50 + idx * 0x3C,
+            -1 if ped.created_by().read() == 2 => 0xCB50 + idx * 0x3C,
             -1 => 0xC1B4 + idx * 0x3C,
             _ => 4 + (dm * 0x29 + idx) * 0x3C,
         };
@@ -822,7 +746,7 @@ pub fn decision_maker_types_has_response(this: GPtr<u8>, ped: GPtr<u8>, events: 
 
 /// Every registration of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_EVENT_HANDLER_COMPUTE_EVENT_RESPONSE_TASK,
+    HOOK_EVENT_HANDLER_COMPUTE_EVENT_RESPONSE_TASK_0,
     HOOK_EVENT_HANDLER_SET_EVENT_RESPONSE_TASK,
     HOOK_EVENT_HANDLER_COMPUTE_VEHICLE_POTENTIAL_PASSIVE_COLLISION_RESPONSE,
     HOOK_EVENT_HANDLER_COMPUTE_SCRIPT_COMMAND_RESPONSE,

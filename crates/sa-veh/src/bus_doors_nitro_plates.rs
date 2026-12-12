@@ -20,6 +20,7 @@ orig! {
 }
 
 use sa_pop::carctrl3::time_ms as now;
+use sa_core::view::View;
 #[hook]
 impl Automobile {
     /// Start = now (500 ms earlier with `retain`), end = start + max(time, 1000).
@@ -88,10 +89,10 @@ impl Automobile {
            route = "L2", hazards = "heap-writes")]
     pub fn stop_nitro_effect(self) {
         for o in [0x978, 0x97C] {
-            let fx = rd::<GPtr<u8>>(self.into(), o);
+            let fx = rd::<GPtr<u8>>(self.ptr(), o);
             if !fx.is_null() {
                 fx_kill(fx);
-                wr::<u32>(self.into(), o, 0);
+                wr::<u32>(self.ptr(), o, 0);
             }
         }
     }
@@ -103,8 +104,8 @@ impl Automobile {
 pub fn special_plate_handler_init(this: Automobile) {
     this.last_collision_posn().y().write(0.0);
     for k in 0..15isize {
-        wr::<u32>(this.into(), 0x10 * k, 0xFFFF_FFFF);
-        wr::<u8>(this.into(), 0x10 * k + 4, 0);
+        wr::<u32>(this.ptr(), 0x10 * k, 0xFFFF_FFFF);
+        wr::<u8>(this.ptr(), 0x10 * k + 4, 0);
     }
 }
 

@@ -379,7 +379,7 @@ pub fn ped_destructor(this: GPtr<u8>) {
     dtor_cleanup_43a960(p);
     let v = rd::<GPtr<u8>>(p, 0x58C);
     if !v.is_null() {
-        crate::ped::clean_up_old_reference(v, GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x58C).cast()));
+        crate::ped::clean_up_old_reference(v.into(), GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x58C).cast()));
     }
     wr::<u32>(p, 0x58C, 0);
     let fire = rd::<GPtr<u8>>(p, 0x730);
@@ -410,7 +410,7 @@ pub fn ped_destructor(this: GPtr<u8>) {
     }
     let look = rd::<GPtr<u8>>(p, 0x738);
     if !look.is_null() {
-        crate::ped::clean_up_old_reference(look, GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x738).cast()));
+        crate::ped::clean_up_old_reference(look.into(), GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x738).cast()));
     }
     eh_vector_dtor(p.byte_add(0x5A0), 0x1C, 0xD, 0x4411A0);
     wr::<u32>(wa, 0, VT_AUDIO_ENTITY);
@@ -483,7 +483,7 @@ pub fn cop_ped_destructor(this: GPtr<u8>) {
     }
     let c = rd::<GPtr<u8>>(this, 0x7A8);
     if !c.is_null() {
-        crate::ped::clean_up_old_reference(c, GPtr::<GPtr<u8>>::cast::<u8>(this.byte_add(0x7A8).cast()));
+        crate::ped::clean_up_old_reference(c.into(), GPtr::<GPtr<u8>>::cast::<u8>(this.byte_add(0x7A8).cast()));
     }
     cop_clear_criminals(this);
     ped_dtor_call(this);
@@ -584,7 +584,7 @@ pub fn cop_ped_ctor(this: GPtr<u8>, cop_type: u32) -> GPtr<u8> {
     wr::<u8>(p, 0x79D, 0);
     wr::<u32>(p, 0x7A4, 0);
     if !crim.is_null() {
-        crate::ped::clean_up_old_reference(crim, GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x71C).cast()));
+        crate::ped::clean_up_old_reference(crim.into(), GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x71C).cast()));
     }
     wr::<u32>(p, 0x71C, 0);
     speech_init(p.byte_add(0x294), p);

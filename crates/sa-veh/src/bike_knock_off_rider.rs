@@ -190,11 +190,11 @@ pub fn event_knock_off_bike_destructor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_B2E0);
     let p = rd::<GPtr<u8>>(this, 0x38);
     if !p.is_null() {
-        entity_clean_up_old_reference(p, this.byte_add(0x38));
+        entity_clean_up_old_reference(p.into(), this.byte_add(0x38));
     }
     let v = rd::<GPtr<u8>>(this, 0x30);
     if !v.is_null() {
-        entity_clean_up_old_reference(v, this.byte_add(0x30));
+        entity_clean_up_old_reference(v.into(), this.byte_add(0x30));
     }
     wr::<u32>(this, 0, 0x85_AB38);
 }

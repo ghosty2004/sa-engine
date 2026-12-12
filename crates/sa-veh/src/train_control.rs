@@ -94,7 +94,6 @@ pub fn area_check_stub_native(_px: u32, _py: u32) -> u8 {
     0
 }
 
-const TIME_STEP: usize = 0xB7_CB5C;
 
 fn rv(p: GPtr<u8>, off: isize) -> CVector {
     CVector::new(rd::<f32>(p, off), rd::<f32>(p, off + 4), rd::<f32>(p, off + 8))
@@ -107,7 +106,7 @@ use sa_math::fpu::xc as c;
 use sa_math::fpu::st0;
 
 fn ts() -> f32 {
-    g::<f32>(TIME_STEP).read()
+    TIME_STEP.get()
 }
 
 fn pow(base: X87, e: X87) -> X87 {
@@ -124,13 +123,19 @@ fn absx(v: X87) -> X87 {
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use crate::views::TrainFlags;
+use sa_core::timer::TIME_MS;
+use sa_world::views::VehicleFlags;
+use sa_core::timer::TIME_STEP;
+use sa_core::views::Entity;
+use sa_core::views::PhysicalFlags;
 
-fn heading(this: GPtr<u8>) -> X87 {
-    let m = rd::<GPtr<u8>>(this, 0x14);
+fn heading(this: Train) -> X87 {
+    let m = this.matrix().get();
     if m.is_null() {
-        ld(this, 0x10)
+        ld(this.into(), 0x10)
     } else {
-        ld(m, 0x10).fchs().fpatan(ld(m, 0x14))
+        ld(m.into(), 0x10).fchs().fpatan(ld(m.into(), 0x14))
     }
 }
 
@@ -173,24 +178,24 @@ impl Train {
            recs = "driving",
            note = "FPATAN headings via X87::fpatan; pow via orig::x87_binary; rand sites 0x6F8ECD and 0x6F8F36")]
     pub fn process_control(self) {
-        wr::<u8>(self.into(), 0x429, rd::<u8>(self.into(), 0x429) & 0xDF);
+        self.vehicle_flags().byte_remove(VehicleFlags::WARNED_PEDS);
         audio_service(self.ptr().byte_add(0x138));
         if g::<u8>(0xBA_6728).read() != 0 {
             return;
         }
         // L48..L40: old position, L68: old heading
         let old = rv(pos_ptr(self.into()), 0);
-        let old_heading = heading(self.into()).to_f32();
+        let old_heading = heading(self).to_f32();
         let track = usize::from(self.track_id().read() as u8) * 4;
         // L7c: track length, L70: nodes, L6c: node count
         let total = g::<f32>(0xC3_7FEC + track).read();
         let nodes = g::<GPtr<u8>>(0xC3_8024 + track).read();
         let count = i32::from(g::<i16>(0xC3_8014 + track).read());
-        if rd::<u8>(self.into(), 0x5B9) & 1 != 0 {
-            derailed(self.into(), old);
+        if self.train_flags().byte_intersects(TrainFlags::NOT_ON_A_RAIL_ROAD) {
+            derailed(self, old);
             return;
         }
-        let bl = rd::<u8>(self.into(), 0x5B8);
+        let bl = rd::<u8>(self.ptr(), 0x5B8);
         if bl & 8 != 0 {
             front_carriage(self.into(), count, nodes);
         } else {
@@ -273,7 +278,7 @@ fn front_carriage(this: GPtr<u8>, count: i32, nodes: GPtr<u8>) {
         station_schedule(this, dl);
     }
     if rd::<u8>(this, 0x5B9) & 2 != 0 {
-        forbidden_crossings(this);
+        forbidden_crossings(this.into());
     }
     let nf = xi(n.wrapping_add(3) as i32);
     let v = ld(this, 0x5B0)
@@ -388,7 +393,7 @@ fn front_carriage(this: GPtr<u8>, count: i32, nodes: GPtr<u8>) {
 }
 
 fn station_schedule(this: GPtr<u8>, dl: u8) {
-    let now = g::<u32>(0xB7_CB84).read();
+    let now = TIME_MS.get();
     // L78: the cruise speed as a float
     let cruise = xi(i32::from(rd::<u8>(this, 0x3D0))).to_f32();
     let base: u32 = if rd::<u8>(this, 0x5B9) & 4 != 0 {
@@ -455,11 +460,11 @@ fn station_schedule(this: GPtr<u8>, dl: u8) {
     }
 }
 
-fn forbidden_crossings(this: GPtr<u8>) {
+fn forbidden_crossings(this: Train) {
     let mut out = [0f32; 3];
     let op = GPtr::from_raw(out.as_mut_ptr()).cast::<u8>();
-    let p = rv(pos_ptr(this), 0);
-    let v = rv(this, 0x44);
+    let p = rv(pos_ptr(this.into()), 0);
+    let v = rv(this.into(), 0x44);
     let d = st0(calc_distance_to_forbidden_train_crossing(
         p.x, p.y, p.z, v.x, v.y, v.z, 1, op,
     ));
@@ -467,25 +472,25 @@ fn forbidden_crossings(this: GPtr<u8>) {
         return;
     }
     let mut up = [0f32; 3];
-    let u = get_top_direction(this, GPtr::from_raw(up.as_mut_ptr())).cast::<u8>();
+    let u = get_top_direction(this.into(), GPtr::from_raw(up.as_mut_ptr())).cast::<u8>();
     let dot = x(out[2])
         .fmul_m(rd::<f32>(u, 8))
         .fadd(x(out[1]).fmul_m(rd::<f32>(u, 4)))
         .fadd(x(out[0]).fmul_m(rd::<f32>(u, 0)));
-    let gas = rd::<f32>(this, 0x5B0);
+    let gas = this.train_gas().read();
     let r = if le(dot, X87::zero()) {
         max_f(0.0, gas).to_f64()
     } else {
         min_f(0.0f32.to_bits(), gas.to_bits()).to_f64()
     };
-    wr::<f32>(this, 0x5B0, st0(r).to_f32());
-    let p = rv(pos_ptr(this), 0);
-    let v = rv(this, 0x44);
+    this.train_gas().write(st0(r).to_f32());
+    let p = rv(pos_ptr(this.into()), 0);
+    let v = rv(this.into(), 0x44);
     let d = st0(calc_distance_to_forbidden_train_crossing(
         p.x, p.y, p.z, v.x, v.y, v.z, 0, op,
     ));
     if !ge(d, c(0x4366_0000)) {
-        wr::<u32>(this, 0x5B4, 0x4400_0000);
+        this.train_brake().write(f32::from_bits(0x4400_0000));
     }
 }
 
@@ -693,7 +698,7 @@ fn on_rails(this: GPtr<u8>, old: CVector, old_heading: f32, total: f32, nodes: G
     wr::<f32>(this, 0x44, dx.fmul_m(inv).to_f32());
     wr::<f32>(this, 0x48, x(inv).fmul(dy).to_f32());
     wr::<f32>(this, 0x4C, x(inv).fmul_m(dz).to_f32());
-    let mut dh = heading(this).fsub_m(old_heading);
+    let mut dh = heading(this.into()).fsub_m(old_heading);
     if !le(dh, c(0x4049_0FDB)) {
         dh = dh.fsub_m(TWO_PI.get());
     } else if !ge(dh, c(0xC049_0FDB)) {
@@ -743,7 +748,7 @@ fn on_rails(this: GPtr<u8>, old: CVector, old_heading: f32, total: f32, nodes: G
             matrix_update_rw(m, frame);
         }
     }
-    update_rw_frame(this);
+    update_rw_frame(this.into());
     remove_and_add(this);
     wr::<u32>(this, 0x1C, (rd::<u32>(this, 0x1C) & 0xFFFF_FFAF) | 0x20);
     let p = pos_ptr(this);
@@ -783,43 +788,43 @@ fn on_rails(this: GPtr<u8>, old: CVector, old_heading: f32, total: f32, nodes: G
     }
 }
 
-fn derailed(this: GPtr<u8>, old: CVector) {
+fn derailed(this: Train, old: CVector) {
     let _ = old;
-    if (rd::<u32>(this, 0x1C) >> 4) & 1 == 0 && fake_physics(this) {
+    if (Entity::from(this).flags().read().bits() >> 4) & 1 == 0 && fake_physics(this.into()) {
         return;
     }
-    physical_process_control(this);
+    physical_process_control(this.into());
     // L24: buoyancy turn point, L48: buoyancy force (over the old position slots)
     let mut turn = CVector::default();
     let mut force = CVector::default();
     let ok = process_buoyancy(
         GPtr::from_addr(0xC1_C890),
-        this,
-        rd::<f32>(this, 0xA0),
+        this.into(),
+        this.buoyancy_constant().read(),
         GPtr::<u8>::cast::<sa_math::vector::CVector>(GPtr::from_raw(&mut turn).cast()),
         GPtr::<u8>::cast::<sa_math::vector::CVector>(GPtr::from_raw(&mut force).cast()),
     );
     if ok == 0 {
         return;
     }
-    wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) | 0x800_0000);
+    this.physical_flags().write(PhysicalFlags::from_bits_retain(this.physical_flags().read().bits() | 0x800_0000));
     let step = if !c(0x3C23_D70A).fcom(x(ts())).test_any(0x41) {
         f32::from_bits(0x3C23_D70A)
     } else {
         ts()
     };
     let k = x(step)
-        .fmul_m(rd::<f32>(this, 0x8C))
+        .fmul_m(this.mass().read())
         .fmul_m(ONE_OVER_125.get())
         .fdivr_m(force.z)
         .fmul_m(ONE_TWENTIETH.get())
         .fsubr_m(ONE.get());
     let p = pow(k, x(ts()));
     for off in (0x44isize..0x5C).step_by(4) {
-        wr::<f32>(this, off, p.fmul_m(rd::<f32>(this, off)).to_f32());
+        wr::<f32>(this.ptr(), off, p.fmul_m(rd::<f32>(this.ptr(), off)).to_f32());
     }
-    apply_move_force(this, force);
-    apply_turn_force(this, force, turn);
+    apply_move_force(this.into(), force);
+    apply_turn_force(this.into(), force, turn);
 }
 
 fn fake_physics(this: GPtr<u8>) -> bool {

@@ -192,7 +192,7 @@ pub fn plant_process_entry_collision_data_sections(entry: GPtr<u8>, center: GPtr
         let sec = rd::<GPtr<u8>>(cd, 0x18).byte_add(-(k * 0x1C) - 0x20);
         let mut inp: [u32; 6] = sec.cast::<[u32; 6]>().read();
         if rd::<u32>(e, 0x14) == 0 {
-            placeable_allocate_matrix(e);
+            placeable_allocate_matrix(e.into());
             simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
         }
         let mut out = [0u32; 6];

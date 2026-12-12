@@ -13,6 +13,7 @@ use super::common::{entity_pos, f32_of, g, rd, wr, x};
 use super::entity::get_matrix;
 use crate::bindings::{update_rw_matrix, world_process_vertical_line};
 use sa_stream::bindings::model_info_sways_in_wind;
+use sa_core::views::Entity;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
@@ -26,7 +27,7 @@ const WIND_DIR: usize = 0xC8_13E0;
 #[hook(addr = 0x532DB0, conv = thiscall, name = "CEntity::BuildWindSockMatrix", this = "CEntity",
        expect = "83 EC 30 A1 E0 13 C8 00", route = "L2", hazards = "heap-writes",
        note = "wind sock objects (CEntity::PreRender)")]
-pub fn entity_build_wind_sock_matrix(this: GPtr<u8>) {
+pub fn entity_build_wind_sock_matrix(this: Entity) {
     let w = g::<[f32; 3]>(WIND_DIR).read();
     let mut fwd = [f32_of(x(w[0]).fadd_m(0.01).fchs()), f32_of(x(w[1]).fadd_m(0.01).fchs()), 0.1f32];
     vector_normalise(GPtr::from_raw(&mut fwd));
@@ -37,10 +38,10 @@ pub fn entity_build_wind_sock_matrix(this: GPtr<u8>) {
     let up = cross_product(p(&mut out), p(&mut fwd), p(&mut right)).cast::<[f32; 3]>().read();
     for (o, v) in [(0, right), (0x10, fwd), (0x20, up)] {
         for (i, f) in v.into_iter().enumerate() {
-            wr::<f32>(get_matrix(this), o + 4 * i as isize, f);
+            wr::<f32>(get_matrix(this.into()), o + 4 * i as isize, f);
         }
     }
-    super::mvpd_w1::update_rw_matrix_and_frame(this);
+    super::mvpd_w1::update_rw_matrix_and_frame(this.into());
 }
 
 /// The model index cells (`ModelIndices::MI_*`, u16) of `RepositionOneObject`'s first list (parking meters, phone
@@ -99,10 +100,10 @@ pub fn world_reposition_one_object(obj: GPtr<u8>) {
     let mi = mi_of(model);
     if SET_ON_GROUND.iter().any(|&c| model_is(model, c)) || model_info_sways_in_wind(mi) != 0 {
         let h = height(rd::<GPtr<u8>>(mi, 0x14));
-        let m = get_matrix(obj);
+        let m = get_matrix(obj.into());
         let z = ground_hit([rd::<f32>(m, 0x30), rd::<f32>(m, 0x34), f32_of(x(h).fadd_m(rd::<f32>(m, 0x38)))]);
         let z = f32_of(x(z.unwrap_or(0.0)).fsub_m(rd::<f32>(cm_of(), 8)));
-        wr::<f32>(get_matrix(obj), 0x38, z);
+        wr::<f32>(get_matrix(obj.into()), 0x38, z);
         super::mvpd_w1::update_rw_matrix_and_frame(obj);
     } else if SET_ON_GROUND_AT_COL.iter().any(|&c| model_is(model, c)) {
         let cm = rd::<GPtr<u8>>(mi, 0x14);
@@ -132,23 +133,23 @@ pub fn world_reposition_one_object(obj: GPtr<u8>) {
             }
             if transform {
                 let mut out = [0u32; 3];
-                pt = matrix_mul_vec(p(&mut out), get_matrix(obj), p(&mut pt)).cast::<[u32; 3]>().read();
+                pt = matrix_mul_vec(p(&mut out), get_matrix(obj.into()), p(&mut pt)).cast::<[u32; 3]>().read();
             }
-            let top = f32_of(x(h).fadd_m(rd::<f32>(get_matrix(obj), 0x38)));
+            let top = f32_of(x(h).fadd_m(rd::<f32>(get_matrix(obj.into()), 0x38)));
             let z = ground_hit([f32::from_bits(pt[0]), f32::from_bits(pt[1]), top]);
             let z = f32_of(x(z.unwrap_or(0.0)).fsub_m(rd::<f32>(cm_of(), 8)));
-            wr::<f32>(get_matrix(obj), 0x38, z);
+            wr::<f32>(get_matrix(obj.into()), 0x38, z);
             update_rw_matrix(obj);
             entity_update_rw_frame(obj);
         }
     }
     if model_is(i32::from(rd::<i16>(obj, 0x22)), MI_BUOY) {
-        let m = get_matrix(obj);
+        let m = get_matrix(obj.into());
         ground_hit([rd::<f32>(m, 0x30), rd::<f32>(m, 0x34), f32_of(x(rd::<f32>(m, 0x38)).fadd_m(2.0))]);
         let cm = cm_of();
         let hh = x(rd::<f32>(cm, 0x14)).fsub_m(rd::<f32>(cm, 8));
         let z = x(0.5).fmul(hh).fsubr_m(6.0).fadd(hh.fmul_m(0.2));
-        wr::<f32>(get_matrix(obj), 0x38, f32_of(z));
+        wr::<f32>(get_matrix(obj.into()), 0x38, f32_of(z));
     }
 }
 

@@ -465,7 +465,7 @@ pub fn process_control(this: GPtr<u8>) {
     // 4. reference pruning
     let fc = g::<u32>(FRAME_COUNTER).read();
     if (u32::from(rd::<u8>(this, 0x20)).wrapping_add(fc)) & 0x1F == 0 {
-        prune_references(this);
+        prune_references(this.into());
     }
 
     // 5. alpha
@@ -756,7 +756,7 @@ pub fn cop_process_control(this: GPtr<u8>) {
     if rd::<u8>(this, 0x79D) == 0 {
         return;
     }
-    if entity_get_is_on_screen(this) == 0 {
+    if entity_get_is_on_screen(this.into()) == 0 {
         v_flag_to_destroy(this);
         return;
     }
@@ -818,7 +818,7 @@ pub fn cop_add_criminal_to_kill(this: GPtr<u8>, criminal: GPtr<u8>) -> i32 {
         let c = rd::<GPtr<u8>>(slot, 0);
         // fcomp 0; test ah, 0x41; jp keep: keep when health > 0 or NaN
         if !c.is_null() && !x(rd::<f32>(c, 0x540)).fcom(X87::zero()).test_parity(0x41) {
-            clean_up_old_reference(c, slot.cast::<u8>());
+            clean_up_old_reference(c.into(), slot.cast::<u8>());
             wr::<u32>(slot, 0, 0);
         }
     }
@@ -840,7 +840,7 @@ pub fn cop_add_criminal_to_kill(this: GPtr<u8>, criminal: GPtr<u8>) -> i32 {
     }
     let slot = this.byte_add(0x7AC + free as isize * 4);
     wr::<GPtr<u8>>(slot, 0, criminal);
-    register_reference(criminal, slot);
+    register_reference(criminal.into(), slot);
     wr::<u32>(criminal, 0x478, rd::<u32>(criminal, 0x478) | 0x800);
     wr::<u32>(criminal, 0x54C, g::<u32>(TIME_MS).read().wrapping_add(0x493E0));
     wr::<u32>(criminal, 0x470, rd::<u32>(criminal, 0x470) | 0x40);
@@ -1050,7 +1050,7 @@ orig! {
 /// The shared head of 0x5E3630 / 0x5E37C0: on screen, and the camera's 2D squared distance to `pos` not above 100
 /// (`dy*dy + dx*dx`; `test ah, 0x41; je return`: NaN goes on).
 fn foot_fx_visible(ped: GPtr<u8>, pos: GPtr<f32>) -> bool {
-    if entity_get_is_on_screen(ped) == 0 {
+    if entity_get_is_on_screen(ped.into()) == 0 {
         return false;
     }
     let c = camera_pos();
@@ -1565,7 +1565,7 @@ pub fn player_process_control(this: GPtr<u8>) {
     };
     let p = pd();
     wanted_update(if p.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(p, 0) });
-    prune_references(this);
+    prune_references(this.into());
 
     // minigun spin
     if rd::<i32>(active_weapon(this), 0) == 0x26 {
@@ -1610,7 +1610,7 @@ pub fn player_process_control(this: GPtr<u8>) {
         let slot = this.byte_add(0x79C);
         let old = rd::<GPtr<u8>>(slot, 0);
         if !old.is_null() {
-            clean_up_old_reference(old, slot.cast::<u8>());
+            clean_up_old_reference(old.into(), slot.cast::<u8>());
             wr::<u32>(slot, 0, 0);
         }
         let target = rd::<GPtr<u8>>(this, 0x71C);

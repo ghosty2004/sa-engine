@@ -20,8 +20,6 @@ use super::fpu::Fpu;
 use super::mvpc_coll1::local;
 use crate::world::common::{g, rd, wr};
 
-/// `CCollision::ms_iProcessLineNumCrossings`
-const NUM_CROSSINGS: usize = 0x9655D0;
 /// `1.0f / 4096` (0x858BFC)
 const K_1_4096: u32 = 0x858BFC;
 /// `1.0f / 128` (0x858B88)
@@ -990,7 +988,7 @@ pub fn process_line_box(line: GPtr<u8>, bx: GPtr<u8>, cp: GPtr<u8>, min: GPtr<u8
     };
     if start_inside {
         if end_outside(&mut f) {
-            g::<u32>(NUM_CROSSINGS).write(g::<u32>(NUM_CROSSINGS).read().wrapping_add(1));
+            PROCESS_LINE_NUM_CROSSINGS.set(PROCESS_LINE_NUM_CROSSINGS.get().wrapping_add(1));
         }
         calculate_col_point_inside_box(bx.cast(), line.cast(), cp.cast());
         wr::<u8>(cp, 0x20, 0);
@@ -1036,26 +1034,20 @@ pub fn process_line_box(line: GPtr<u8>, bx: GPtr<u8>, cp: GPtr<u8>, min: GPtr<u8
     wr::<u8>(cp, 0x21, 0);
     wr::<f32>(min, 0, f.fstp());
     let add = if end_outside(&mut f) { 2 } else { 1 };
-    g::<u32>(NUM_CROSSINGS).write(g::<u32>(NUM_CROSSINGS).read().wrapping_add(add));
+    PROCESS_LINE_NUM_CROSSINGS.set(PROCESS_LINE_NUM_CROSSINGS.get().wrapping_add(add));
     1
 }
 
-/// `CWorld::ms_nCurrentScanCode`
-const SCAN_CODE: usize = 0xB7CD78;
-/// `CWorld::pIgnoreEntity`
-const IGNORE_ENTITY: usize = 0xB7CD68;
 /// `gpMadeInvisibleEntities[10]`
 const MADE_INVISIBLE: usize = 0x9655A0;
-/// `gNumEntitiesSetInvisible`
-const NUM_INVISIBLE: usize = 0x9655DC;
 
 /// Appends `e` to `gpMadeInvisibleEntities[gNumEntitiesSetInvisible]` (no bound check, as the
 /// original), registers the slot as a reference of `e` and increments the count.
 fn add_made_invisible(e: GPtr<u8>) {
-    let slot = MADE_INVISIBLE + 4 * g::<i32>(NUM_INVISIBLE).read() as usize;
+    let slot = MADE_INVISIBLE + 4 * NUM_ENTITIES_SET_INVISIBLE.get() as usize;
     g::<GPtr<u8>>(slot).write(e);
-    register_reference(e, GPtr::from_addr(slot));
-    g::<i32>(NUM_INVISIBLE).write(g::<i32>(NUM_INVISIBLE).read().wrapping_add(1));
+    register_reference(e.into(), GPtr::from_addr(slot));
+    NUM_ENTITIES_SET_INVISIBLE.set(NUM_ENTITIES_SET_INVISIBLE.get().wrapping_add(1));
 }
 
 /// `CCollision::CheckCameraCollisionPeds(int32 sectorX, int32 sectorY, const CVector& pos,
@@ -1083,11 +1075,11 @@ pub fn check_camera_collision_peds(sx: i32, sy: i32, pos: GPtr<u8>, dir: GPtr<u8
     let mut hit = 0u8;
     while !node.is_null() {
         let ped = rd::<GPtr<u8>>(node, 0);
-        let sc = g::<u16>(SCAN_CODE).read();
+        let sc = CURRENT_SCAN_CODE.get();
         if rd::<u16>(ped, 0x2C) != sc {
             wr::<u16>(ped, 0x2C, sc);
             if (rd::<u32>(ped, 0x1C) >> 7) & 1 != 0
-                && g::<GPtr<u8>>(IGNORE_ENTITY).read() != ped
+                && IGNORE_ENTITY.get() != ped
                 && ped_is_player(ped) == 0
             {
                 let mut cb = [0u32; 3];
@@ -1191,10 +1183,10 @@ pub fn check_camera_collision_buildings(x: i32, y: i32, _bb: GPtr<u8>, sps: GPtr
     let mut hit = 0u8;
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
-        let sc = g::<u16>(SCAN_CODE).read();
+        let sc = CURRENT_SCAN_CODE.get();
         if rd::<u16>(e, 0x2C) != sc {
             wr::<u16>(e, 0x2C, sc);
-            if !(flyer && does_not_collide_with_flyers(e) != 0) && g::<GPtr<u8>>(IGNORE_ENTITY).read() != e {
+            if !(flyer && does_not_collide_with_flyers(e) != 0) && IGNORE_ENTITY.get() != e {
                 let mut sb = [0u32; 5];
                 let sp = local(&mut sb);
                 entity_bound_sphere(e, sp);
@@ -1234,10 +1226,10 @@ pub fn check_camera_collision_vehicles(x: i32, y: i32, _bb: GPtr<u8>, sps: GPtr<
     let mut hit = 0u8;
     while !node.is_null() {
         let v = rd::<GPtr<u8>>(node, 0);
-        let sc = g::<u16>(SCAN_CODE).read();
+        let sc = CURRENT_SCAN_CODE.get();
         if rd::<u16>(v, 0x2C) != sc {
             wr::<u16>(v, 0x2C, sc);
-            let ign = g::<GPtr<u8>>(IGNORE_ENTITY).read();
+            let ign = IGNORE_ENTITY.get();
             if ign != v {
                 camera_vehicle(v, ign, sps, spa, spb, vel, &mut hit);
             }
@@ -1304,10 +1296,10 @@ pub fn check_camera_collision_objects(x: i32, y: i32, _bb: GPtr<u8>, sps: GPtr<u
     let mut hit = 0u8;
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
-        let sc = g::<u16>(SCAN_CODE).read();
+        let sc = CURRENT_SCAN_CODE.get();
         if rd::<u16>(e, 0x2C) != sc {
             wr::<u16>(e, 0x2C, sc);
-            if camera_to_ignore_this_object(e) == 0 && g::<GPtr<u8>>(IGNORE_ENTITY).read() != e {
+            if camera_to_ignore_this_object(e) == 0 && IGNORE_ENTITY.get() != e {
                 let mut sb = [0u32; 5];
                 let sp = local(&mut sb);
                 entity_bound_sphere(e, sp);
@@ -1405,20 +1397,20 @@ pub fn build_cache_of_camera_collision(spa: GPtr<u8>, spb: GPtr<u8>) -> u8 {
     let bottom = lo(b(4));
     let right = hi(b(0xC));
     let top = hi(b(0x10));
-    g::<i32>(0x96559C).write(left);
-    g::<i32>(0x965598).write(bottom);
-    g::<i32>(0x965594).write(right);
-    g::<i32>(0x965590).write(top);
-    if g::<u16>(SCAN_CODE).read() == 0xFFFF {
+    GN_LEFT.set(left);
+    GN_BOTTOM.set(bottom);
+    GN_RIGHT.set(right);
+    GN_TOP.set(top);
+    if CURRENT_SCAN_CODE.get() == 0xFFFF {
         clear_scan_codes();
-        g::<u16>(SCAN_CODE).write(1);
+        CURRENT_SCAN_CODE.set(1);
     } else {
-        g::<u16>(SCAN_CODE).write(g::<u16>(SCAN_CODE).read().wrapping_add(1));
+        CURRENT_SCAN_CODE.set(CURRENT_SCAN_CODE.get().wrapping_add(1));
     }
     let do_veh = g::<u8>(0x8A5B14).read();
     let do_bld = g::<u8>(0x8A5B16).read();
     let do_obj = g::<u8>(0x8A5B15).read();
-    let saved = g::<GPtr<u8>>(IGNORE_ENTITY).read();
+    let saved = IGNORE_ENTITY.get();
     g::<u32>(0x9655D8).write(0);
     let mut result = 0u8;
     if saved.is_null() {
@@ -1428,7 +1420,7 @@ pub fn build_cache_of_camera_collision(spa: GPtr<u8>, spb: GPtr<u8>) -> u8 {
             task = find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 0x2BC);
         }
         if !task.is_null() {
-            g::<GPtr<u8>>(IGNORE_ENTITY).write(get_camera_avoid_vehicle(task));
+            IGNORE_ENTITY.set(get_camera_avoid_vehicle(task));
         }
     }
     let mut velb = [0u32; 3];
@@ -1461,11 +1453,19 @@ pub fn build_cache_of_camera_collision(spa: GPtr<u8>, spb: GPtr<u8>) -> u8 {
         }
         y += 1;
     }
-    g::<GPtr<u8>>(IGNORE_ENTITY).write(saved);
+    IGNORE_ENTITY.set(saved);
     result
 }
 
 use crate::bindings::check_camera_collision_buildings_call;
+use crate::collision::misc::GN_BOTTOM;
+use crate::collision::misc::GN_LEFT;
+use crate::collision::misc::GN_RIGHT;
+use crate::collision::misc::GN_TOP;
+use crate::collision::misc::NUM_ENTITIES_SET_INVISIBLE;
+use crate::collision::prim::PROCESS_LINE_NUM_CROSSINGS;
+use crate::world::cworld::CURRENT_SCAN_CODE;
+use crate::world::cworld::IGNORE_ENTITY;
 orig! {
     fn check_camera_collision_vehicles_call(x: i32, y: i32, bb: GPtr<u8>, sps: GPtr<u8>, spa: GPtr<u8>, spb: GPtr<u8>,
         vel: GPtr<u8>) -> u8 = cdecl 0x41A990 => check_camera_collision_vehicles;
@@ -1564,7 +1564,7 @@ pub fn sphere_vs_entity(_sphere: GPtr<u8>, e: GPtr<u8>) -> u8 {
         return 0;
     }
     if rd::<u32>(e, 0x14) == 0 {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     let mut mb = [0u32; 0x12];
@@ -1667,7 +1667,7 @@ pub fn sphere_cast_vs_caches(sp: GPtr<u8>, dir: GPtr<u8>, count: i32, cache: GPt
                 s1m = s1w;
                 s2m = s2w;
                 if rd::<u32>(e, 0x14) == 0 {
-                    allocate_matrix(e);
+                    allocate_matrix(e.into());
                     simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
                 }
                 let m = rd::<GPtr<u8>>(e, 0x14);

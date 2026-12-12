@@ -102,3 +102,8 @@ CAEFrontendAudioEntity,m_pAmplifierWakeUp,amplifier_wake_up_sound,,,"CAEFrontend
 CVehicleModelInfo,m_nFlags,vehicle_flags,,,"the vehicle model's own flag byte at +0x4E, beside CBaseModelInfo's flags at +0x12"
 CCutsceneObject,m_vForce,cutscene_force,,,"the cutscene object's own force at +0x190, beside CPhysical's force at +0x74"
 CAEStaticChannel,m_bShouldPlay,static_should_play,,,"the static channel's own play flag at +0x62, beside CAEAudioChannel's at +0x46"
+CTaskSimpleDie,m_animFlags,anim_flags,,,"CTaskSimpleDie::StartAnim passes the dword at +0x14 to CAnimManager::BlendAnimation as the anim flags; the task's own flag byte is +0x20"
+CTaskSimpleRunNamedAnim,m_animFlags,anim_flags,,,"CTaskSimpleRunNamedAnim::StartAnim 0x61BB10 passes the dword at +0x5C to CAnimManager::BlendAnimation as the anim flags; the task's own flag byte is CTaskSimpleAnim +0xC"
+CTaskComplexSeekEntity<>,,TaskComplexSeekEntity,,,"the seek task of the standard position calculator (CTaskComplexSeekEntityStandard derives from it, vtable 0x86E8E8)"
+CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>,,TaskComplexSeekEntityXyOffset,,,"the seek task with an x/y offset from the target (CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateSubTask 0x6941A0 reads the offset)"
+CTaskSimpleRunNamedAnim,m_animFlags,anim_flags,,,"the AnimationFlags the constructor 0x61A900 stores and Clone passes back to it, apart from CTaskSimpleAnim::m_nFlags (+0xC)"

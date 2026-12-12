@@ -13,10 +13,14 @@ use super::common::{g, rd, wr, x, xi};
 use super::interior_bounding_box::find_bounding_box;
 use crate::bindings::{get_tile_centre, pickups_generate_new_one_weapon_type};
 use sa_stream::bindings::generate_new_one;
+use sa_core::rdata::HALF;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::ONE_OVER_32768;
+use sa_core::timer::TIME_MS;
 
 /// `(rand() & 0xFFFF) * [0x858B14]` at `site` (`fild; fmul`), the interiors' random fraction.
 fn rand_frac(site: u32) -> X87 {
-    xi(rand_at(site) & 0xFFFF).fmul_m(g::<f32>(0x85_8B14).read())
+    xi(rand_at(site) & 0xFFFF).fmul_m(ONE_OVER_32768.get())
 }
 
 /// `Interior_c::AddPickups()` (0x591F90, thiscall): nothing within 180000 ms of 0xBB3DC4. Otherwise up to 100 tries to
@@ -29,7 +33,7 @@ fn rand_frac(site: u32) -> X87 {
        this = "Interior_c", route = "L2", hazards = "heap-writes",
        note = "rand sites 0x591FCF 0x592002 0x59208C 0x5920B4 0x592123 0x59216F")]
 pub fn interior_add_pickups(this: GPtr<u8>) {
-    if g::<u32>(0xB7_CB84).read().wrapping_sub(g::<u32>(0xBB_3DC4).read()) < 0x2_BF20 {
+    if TIME_MS.get().wrapping_sub(g::<u32>(0xBB_3DC4).read()) < 0x2_BF20 {
         return;
     }
     let mut placed = 0;
@@ -51,13 +55,13 @@ pub fn interior_add_pickups(this: GPtr<u8>) {
         let mut pos = [0f32; 3];
         let pp = GPtr::from_raw(pos.as_mut_ptr()).cast::<u8>();
         get_tile_centre(this, xi(tx).to_f32(), xi(ty).to_f32(), pp);
-        let hundred = g::<f32>(0x85_8628).read();
+        let hundred = HUNDRED.get();
         if ftol32(rand_frac(0x59_208C).fmul_m(hundred)) < 0x4B {
             let ammo = 10 - ftol32(rand_frac(0x59_20B4).fmul_m(g::<f32>(0x85_A708).read()));
             let model = u32::from(g::<u16>(0x8C_D59C).read());
             generate_new_one(rd(pp, 0), rd(pp, 4), rd(pp, 8), model, 8, ammo as u32, 0, 0, GPtr::NULL);
         } else {
-            wr::<f32>(pp, 8, x(rd(pp, 8)).fadd_m(g::<f32>(0x85_8B8C).read()).to_f32());
+            wr::<f32>(pp, 8, x(rd(pp, 8)).fadd_m(HALF.get()).to_f32());
             let r = ftol32(rand_frac(0x59_2123).fmul_m(hundred));
             let weapon = if r < 0x28 {
                 5

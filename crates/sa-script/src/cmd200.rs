@@ -359,7 +359,7 @@ fn create_object(s: Scr) {
     crate::cmd0::set_posn(obj, x, y, z);
     set_orientation(obj, 0.0, 0.0, 0.0);
     update_rw_matrix(obj);
-    update_rw_frame(obj);
+    update_rw_frame(obj.into());
     if !model_info_vslot_0c(mi).is_null() {
         setup_big_building(obj);
     }

@@ -83,7 +83,7 @@ orig! {
 
 /// The f64 face of `garage_dist_sq_to_box` for `orig!` (ST0 returns cross as f64).
 pub fn dist_sq_to_box_port(gp: GPtr<u8>, px: f32, py: f32) -> f64 {
-    super::mvpb_world::garage_dist_sq_to_box(gp, px, py).to_f64()
+    super::mvpb_world::garage_dist_sq_to_box(gp.into(), px, py).to_f64()
 }
 
 /// A garage type `CGarage::Update` leaves alone (no member of `eGarageType`).

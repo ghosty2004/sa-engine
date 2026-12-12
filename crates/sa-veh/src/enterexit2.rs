@@ -7,6 +7,9 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::rd;
+use sa_core::view::View;
+use sa_world::views::Ped;
+use sa_world::views::Vehicle;
 
 pub use sa_world::bindings::matrix_dtor;
 pub use sa_core::bindings::matrix_invert;
@@ -26,7 +29,7 @@ orig! {
 const BLEND_1000: u32 = 0x447A_0000;
 
 #[hook(addr = 0x64F720, conv = cdecl, name = "CCarEnterExit::AddInCarAnim", expect = "8A 44 24 0C 84 C0")]
-pub fn add_in_car_anim(veh: GPtr<u8>, ped: GPtr<u8>, as_driver: u32) {
+pub fn add_in_car_anim(veh: GPtr<u8>, ped: Ped, as_driver: u32) {
     let (group, id) = if !get_ride_anim_data(veh).is_null() {
         let d = get_ride_anim_data(veh);
         (rd::<u32>(d, 0), 0xC2)
@@ -47,8 +50,8 @@ pub fn add_in_car_anim(veh: GPtr<u8>, ped: GPtr<u8>, as_driver: u32) {
     } else {
         (0, if rd::<u8>(veh, 0x429) & 8 != 0 { 0x41 } else { 0x40 })
     };
-    blend_animation(rd::<GPtr<u8>>(ped, 0x18), group, id, f32::from_bits(BLEND_1000));
-    stop_non_partial_anims(ped);
+    blend_animation(ped.rw_object().read(), group, id, f32::from_bits(BLEND_1000));
+    stop_non_partial_anims(ped.into());
 }
 
 /// For every passenger slot below the passenger count (`+0x488`, re-read each step) holding a ped
@@ -56,15 +59,15 @@ pub fn add_in_car_anim(veh: GPtr<u8>, ped: GPtr<u8>, as_driver: u32) {
 /// `FUN_004aeac0(dragger, vehicle, ComputeTargetDoorToExit(vehicle, ped))` is added to the ped's
 /// intelligence event group (`+0x47C` `+0x68`, `Add(event, false)`) and destroyed.
 #[hook(addr = 0x64F540, conv = cdecl, name = "CCarEnterExit::MakeUndraggedPassengerPedsLeaveCar", expect = "64 A1 00 00 00 00")]
-pub fn make_undragged_passenger_peds_leave_car(veh: GPtr<u8>, dragged: GPtr<u8>, dragger: GPtr<u8>) {
+pub fn make_undragged_passenger_peds_leave_car(veh: Vehicle, dragged: GPtr<u8>, dragger: GPtr<u8>) {
     let mut i = 0u32;
-    while i < u32::from(rd::<u8>(veh, 0x488)) {
-        let p = rd::<GPtr<u8>>(veh, 0x464 + 4 * i as isize);
+    while i < u32::from(veh.max_passengers().read()) {
+        let p = rd::<GPtr<u8>>(veh.ptr(), 0x464 + 4 * i as isize);
         if !p.is_null() && p != dragged && rd::<u32>(p, 0x470) & 0x80_0000 == 0 {
-            let door = compute_target_door_to_exit(veh, p);
+            let door = compute_target_door_to_exit(veh.into(), p);
             let mut ev = [0u32; 8];
             let evp = GPtr::from_raw(&raw mut ev).cast::<u8>();
-            event_ctor_4aeac0(evp, dragger, veh, door);
+            event_ctor_4aeac0(evp, dragger, veh.into(), door);
             let intel = rd::<GPtr<u8>>(p, 0x47C);
             event_group_add(intel.byte_add(0x68), evp, 0);
             event_dtor_4aeb90(evp);
@@ -79,23 +82,20 @@ pub fn make_undragged_passenger_peds_leave_car(veh: GPtr<u8>, dragged: GPtr<u8>,
 /// with `TestLineSphere` until one hits. Only AL is defined. The sphere's surface bytes (`+0x10`)
 /// are stale stack in the original, zero here.
 #[hook(addr = 0x651210, conv = cdecl, name = "CCarEnterExit::IsPathToDoorBlockedByVehicleCollisionModel", expect = "64 A1 00 00 00 00")]
-pub fn is_path_to_door_blocked_by_vehicle_collision_model(
-    ped: GPtr<u8>,
-    veh: GPtr<u8>,
-    target: GPtr<u8>,
-) -> u8 {
-    if rd::<u16>(veh, 0x22) == 0x241 {
+pub fn is_path_to_door_blocked_by_vehicle_collision_model(ped: Ped, veh: Vehicle,
+    target: GPtr<u8>) -> u8 {
+    if veh.model_index().read() == 0x241 {
         return 0;
     }
-    let cd = rd::<GPtr<u8>>(get_col_model(veh), 0x2C);
+    let cd = rd::<GPtr<u8>>(get_col_model(veh.into()), 0x2C);
     let mut m = [0u32; 0x12];
     let mp = GPtr::from_raw(&raw mut m).cast::<u8>();
-    matrix_invert(rd::<GPtr<u8>>(veh, 0x14), mp);
-    let pm = rd::<GPtr<u8>>(ped, 0x14);
+    matrix_invert(veh.matrix().get().ptr(), mp);
+    let pm = ped.matrix().get();
     let ppos = if pm.is_null() {
-        ped.byte_add(4)
+        ped.ptr().byte_add(4)
     } else {
-        pm.byte_add(0x30)
+        pm.ptr().byte_add(0x30)
     };
     let mut a = [0u32; 3];
     let mut b = [0u32; 3];

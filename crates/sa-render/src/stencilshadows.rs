@@ -153,7 +153,7 @@ pub fn sun_set_position_from_entity(p: GPtr<u8>) -> u8 {
 pub fn destroy(this: GPtr<u8>) {
     let owner = rd::<GPtr<u8>>(this, 0);
     if !owner.is_null() {
-        clean_up_old_reference(owner, this.cast::<u8>());
+        clean_up_old_reference(owner.into(), this.cast::<u8>());
     }
     let buf = rd::<u32>(this, 0x10);
     wr::<u32>(this, 0, 0);

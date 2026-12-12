@@ -397,7 +397,7 @@ impl Object {
     #[hook(addr = 0x59F160, conv = thiscall, name = "CObject::SetRelatedDummy", expect = "8D 81 70 01 00 00", this = "CObject")]
     pub fn set_related_dummy(self, dummy: GPtr<u8>) {
         self.dummy_object().write(Some(DummyObject::from(dummy)));
-        super::entity::register_reference(dummy, self.dummy_object().ptr());
+        super::entity::register_reference(dummy.into(), self.dummy_object().ptr());
     }
 
     /// `CObject::RemoveLighting(bool reset)`: when set, point lights removed (unless scorched), ambient colours,
@@ -691,10 +691,10 @@ impl Object {
         if !rw.is_null() {
             super::entity::attach_to_rw_object(self.into(), rw, 1);
         } else {
-            let m = super::entity::get_matrix(dummy);
+            let m = super::entity::get_matrix(dummy.into());
             placeable_set_matrix(self.into(), m);
         }
-        super::entity::detach_from_rw_object(dummy);
+        super::entity::detach_from_rw_object(dummy.into());
         self.init();
         self.ipl_index().write(d.ipl_index().read());
         self.area_code().write(d.area_code().read());
@@ -762,7 +762,7 @@ impl Object {
         let rope = rope_of(self);
         rope_release_picked_up_object(rope.into());
         rope.rope_attach_object().write(Some(Entity::from(obj)));
-        super::entity::register_reference(obj, rope.rope_attach_object().ptr());
+        super::entity::register_reference(obj.into(), rope.rope_attach_object().ptr());
         let h = X87::from_f64_exact(ropes_find_pickup_height(obj)).to_f32();
         let mut v = [0u32, 0, h.to_bits()];
         let mut r = [0u32; 3];
@@ -1187,7 +1187,7 @@ impl DummyObject {
         if !rw.is_null() {
             super::entity::attach_to_rw_object(self.into(), rw, 1);
         }
-        super::entity::detach_from_rw_object(obj);
+        super::entity::detach_from_rw_object(obj.into());
         let ipl = object.ipl_index().read();
         self.ipl_index().write(ipl);
         self.area_code().write(object.area_code().read());
@@ -1206,7 +1206,7 @@ impl DummyObject {
         entity_attach_to_rw_object(self.into(), object.rw_object().read(), 0);
         object.flags().update(|f| f - EntityFlags::IM_BEING_RENDERED);
         update_rw_matrix(self.into());
-        super::entity::detach_from_rw_object(obj);
+        super::entity::detach_from_rw_object(obj.into());
         let ipl = object.ipl_index().read();
         if ipl != 0 {
             let pool = sa_core::pool::Pool::<IplDef, 0x34>::at(IPL_POOL.get());

@@ -21,6 +21,8 @@ use sa_core::bindings::general_limit_radian_angle;
 use sa_world::bindings::achieve_heading_ctor;
 use sa_world::bindings::stand_still_ctor;
 use crate::bindings::task_new;
+use crate::views::TaskGoToVehicleAndLean;
+use sa_core::view::View;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> u32 = thiscall vslot 0x10 => unported;
@@ -34,8 +36,6 @@ orig! {
 const DEFAULT_ANIM_CB: u32 = 0x4D_1390;
 /// `CTaskLeanOnVehicle::FinishAnimCB` (0x661160)
 const LEAN_FINISH_ANIM_CB: u32 = 0x66_1160;
-/// `CTimer::m_snTimeInMilliseconds`
-const TIME_MS: usize = 0xB7_CB84;
 /// lean animations (group 0x34): start, loop, finish
 const ANIM_LEAN_IN: i32 = 0x12F;
 const ANIM_LEAN_LOOP: i32 = 0x130;
@@ -46,61 +46,64 @@ const F_4: u32 = 0x4080_0000;
 const F_3: u32 = 0x4040_0000;
 const F_MINUS_8: u32 = 0xC100_0000;
 
-/// `CTaskGoToVehicleAndLean::CreateNextSubTask(CPed* ped)` (0x664590, thiscall, `ret 4`, SEH frame). Fields: +8 the
-/// sub-task, +0xC the vehicle, +0x10 the lean duration, +0x14 "lean" flag, +0x15 "on the left side" flag.
-/// - no vehicle: the sub-task (if any) `MakeAbortable(ped, ABORT_PRIORITY_IMMEDIATE, NULL)`; NULL.
-/// - sub-task 0x387 (the go-to-car-door step): the vehicle matrix's right vector (+0x14 → +0, +4, +8), negated (x87
-///   `fchs`, stored as floats) unless +0x15; `heading = GetRadianAngleBetweenPoints(x, y, 0, 0)` (stored as a float),
-///   `LimitRadianAngle(heading)` with its result discarded, `new CTaskSimpleAchieveHeading(heading, [0x86FC7C],
-///   [0x86FC80])` (0x18 bytes).
-/// - sub-task 0x386 or 0xCB: with +0x14 `new CTaskLeanOnVehicle(vehicle, +0x10, 0)` (0x2C), else
-///   `new CTaskSimpleStandStill(500, false, false, 8.0)` (0x20).
-/// - anything else: `DoTidyUp(ped)`, NULL.
-///
-/// A failed allocation returns NULL.
-#[hook(addr = 0x664590, conv = thiscall, name = "CTaskGoToVehicleAndLean::CreateNextSubTask", this = "CTaskGoToVehicleAndLean",
-       expect = "64 A1 00 00 00 00 6A FF",
-       route = "L2", hazards = "heap-writes")]
-pub fn go_to_vehicle_and_lean_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let sub = rd::<GPtr<u8>>(this, 8);
-    if rd::<u32>(this, 0xC) == 0 {
-        if !sub.is_null() {
-            task_make_abortable(sub, ped, 2, 0);
+#[hook]
+impl TaskGoToVehicleAndLean {
+    /// `CTaskGoToVehicleAndLean::CreateNextSubTask(CPed* ped)` (0x664590, thiscall, `ret 4`, SEH frame). Fields: +8 the
+    /// sub-task, +0xC the vehicle, +0x10 the lean duration, +0x14 "lean" flag, +0x15 "on the left side" flag.
+    /// - no vehicle: the sub-task (if any) `MakeAbortable(ped, ABORT_PRIORITY_IMMEDIATE, NULL)`; NULL.
+    /// - sub-task 0x387 (the go-to-car-door step): the vehicle matrix's right vector (+0x14 → +0, +4, +8), negated (x87
+    ///   `fchs`, stored as floats) unless +0x15; `heading = GetRadianAngleBetweenPoints(x, y, 0, 0)` (stored as a float),
+    ///   `LimitRadianAngle(heading)` with its result discarded, `new CTaskSimpleAchieveHeading(heading, [0x86FC7C],
+    ///   [0x86FC80])` (0x18 bytes).
+    /// - sub-task 0x386 or 0xCB: with +0x14 `new CTaskLeanOnVehicle(vehicle, +0x10, 0)` (0x2C), else
+    ///   `new CTaskSimpleStandStill(500, false, false, 8.0)` (0x20).
+    /// - anything else: `DoTidyUp(ped)`, NULL.
+    ///
+    /// A failed allocation returns NULL.
+    #[hook(addr = 0x664590, conv = thiscall, name = "CTaskGoToVehicleAndLean::CreateNextSubTask", this = "CTaskGoToVehicleAndLean",
+           expect = "64 A1 00 00 00 00 6A FF",
+           route = "L2", hazards = "heap-writes")]
+    pub fn create_next_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
+        let sub = self.sub_task().get().ptr();
+        if !self.vehicle().is_some() {
+            if !sub.is_null() {
+                task_make_abortable(sub, ped, 2, 0);
+            }
+            return GPtr::NULL;
         }
-        return GPtr::NULL;
-    }
-    if task_get_type(sub) == 0x387 {
-        let m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x14);
-        let (mut vx, mut vy) = (rd::<f32>(m, 0), rd::<f32>(m, 4));
-        if rd::<u8>(this, 0x15) == 0 {
-            vx = x(vx).fchs().to_f32();
-            vy = x(vy).fchs().to_f32();
+        if task_get_type(sub) == 0x387 {
+            let m = rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x14);
+            let (mut vx, mut vy) = (rd::<f32>(m, 0), rd::<f32>(m, 4));
+            if !self.field_15().read() {
+                vx = x(vx).fchs().to_f32();
+                vy = x(vy).fchs().to_f32();
+            }
+            let heading = general_get_radian_angle_between_points(f32::from_bits(vx.to_bits()), f32::from_bits(vy.to_bits()), f32::from_bits(0), f32::from_bits(0)).to_f64() as f32;
+            general_limit_radian_angle(f32::from_bits(heading.to_bits()));
+            let t = task_new(0x18);
+            if t.is_null() {
+                return GPtr::NULL;
+            }
+            return achieve_heading_ctor(t, f32::from_bits(heading.to_bits()), g::<u32>(0x86FC7C).read(), g::<u32>(0x86FC80).read());
         }
-        let heading = general_get_radian_angle_between_points(f32::from_bits(vx.to_bits()), f32::from_bits(vy.to_bits()), f32::from_bits(0), f32::from_bits(0)).to_f64() as f32;
-        general_limit_radian_angle(f32::from_bits(heading.to_bits()));
-        let t = task_new(0x18);
+        let ty = task_get_type(self.sub_task().get().ptr());
+        if ty != 0x386 && task_get_type(self.sub_task().get().ptr()) != 0xCB {
+            go_to_vehicle_and_lean_do_tidy_up(self.ptr(), ped);
+            return GPtr::NULL;
+        }
+        if self.lean_on_vehicle().read() {
+            let t = task_new(0x2C);
+            if t.is_null() {
+                return GPtr::NULL;
+            }
+            return lean_on_vehicle_ctor(t, self.vehicle().get().ptr(), self.lean_anim_duration_in_ms().read() as u32, 0);
+        }
+        let t = task_new(0x20);
         if t.is_null() {
             return GPtr::NULL;
         }
-        return achieve_heading_ctor(t, f32::from_bits(heading.to_bits()), g::<u32>(0x86FC7C).read(), g::<u32>(0x86FC80).read());
+        stand_still_ctor(t, 500, 0, 0, f32::from_bits(0x4100_0000))
     }
-    let ty = task_get_type(rd::<GPtr<u8>>(this, 8));
-    if ty != 0x386 && task_get_type(rd::<GPtr<u8>>(this, 8)) != 0xCB {
-        go_to_vehicle_and_lean_do_tidy_up(this, ped);
-        return GPtr::NULL;
-    }
-    if rd::<u8>(this, 0x14) != 0 {
-        let t = task_new(0x2C);
-        if t.is_null() {
-            return GPtr::NULL;
-        }
-        return lean_on_vehicle_ctor(t, rd::<GPtr<u8>>(this, 0xC), rd::<u32>(this, 0x10), 0);
-    }
-    let t = task_new(0x20);
-    if t.is_null() {
-        return GPtr::NULL;
-    }
-    stand_still_ctor(t, 500, 0, 0, f32::from_bits(0x4100_0000))
 }
 
 /// `CTaskLeanOnVehicle::ProcessPed(CPed* ped)` (0x6648C0, thiscall, `ret 4`). Fields: +8 the vehicle, +0xC the lean
@@ -164,7 +167,7 @@ pub fn lean_on_vehicle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         }
         let d = rd::<i32>(this, 0xC);
         if d >= 0 {
-            wr::<u32>(this, 0x1C, g::<u32>(TIME_MS).read());
+            wr::<u32>(this, 0x1C, sa_core::timer::TIME_MS.get());
             wr::<i32>(this, 0x20, d);
             wr::<u8>(this, 0x24, 1);
         }
@@ -181,4 +184,4 @@ pub fn lean_on_vehicle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_GO_TO_VEHICLE_AND_LEAN_CREATE_NEXT_SUB_TASK, HOOK_LEAN_ON_VEHICLE_PROCESS_PED];
+pub const HOOKS: &[HookReg] = &[HOOK_TASK_GO_TO_VEHICLE_AND_LEAN_CREATE_NEXT_SUB_TASK, HOOK_LEAN_ON_VEHICLE_PROCESS_PED];

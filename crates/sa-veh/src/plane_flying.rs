@@ -48,6 +48,8 @@ use sa_world::world::break_object::rand_unit as rand01;
 use sa_world::world::stats_travel::speed_sq;
 use sa_core::field::gf;
 use sa_pop::carctrl3::time_step as ts;
+use sa_world::views::VehicleFlags;
+use sa_world::world::common::FX_SMOKE_HUGE;
 
 orig! {
     fn placeable_get_roll(p: GPtr<u8>) -> X87 = reg("args = ecx") 0x420B30 => sa_world::world::entity::get_roll;
@@ -156,7 +158,7 @@ fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
         let r = rand01(site);
         p[i] = f32_of(lerp(smoke, lo, r).fadd_m(p[i]));
     }
-    let fx = g::<GPtr<u8>>(0xA9_AE20).read();
+    let fx = FX_SMOKE_HUGE.get();
     fx_add_particle(fx, vp(&mut p), vp(&mut vel), 0, mp, 0xBF80_0000, f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
 }
 
@@ -204,10 +206,10 @@ impl Plane {
         if self.model_index().read() != 0x1D0 {
             for comp in 12u32..25 {
                 let st = get_aeroplane_comp_status(self.ptr().byte_add(0x5A0), comp) as i32;
-                if rd::<u32>(self.into(), 0x648 + comp as isize * 4) == 0 || st <= 0 {
+                if rd::<u32>(self.ptr(), 0x648 + comp as isize * 4) == 0 || st <= 0 {
                     continue;
                 }
-                let pi = (0..4).find(|&i| i32::from(rd::<i16>(self.into(), 0x6AC + i * 0x20)) == comp as i32).map_or(-1, |i| i as i32);
+                let pi = (0..4).find(|&i| i32::from(rd::<i16>(self.ptr(), 0x6AC + i * 0x20)) == comp as i32).map_or(-1, |i| i as i32);
                 let smoke: X87 = match comp {
                     12..=15 => {
                         if gt(x(self.acceleration_break_status().read()), x(ZERO.get())) {
@@ -248,7 +250,7 @@ impl Plane {
             let thr = f32_of(x(ts()).fmul_m(ONE_THOUSANDTH.get()));
             if le_or_nan(x(self.prop_speed().read()), x(thr)) {
                 self.prop_speed().write(0.0);
-                wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
+                self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON);
                 return;
             }
             let dec = if le_or_nan(x(self.prop_speed().read()), x(gf(0x8D_33D0))) {
@@ -285,14 +287,14 @@ impl Plane {
         }
         let prop = x(target).fsub_m(self.prop_speed().read()).fmul_m(ts()).fmul_m(gf(0x8D_33D8)).fadd_m(self.prop_speed().read());
         self.prop_speed().write(f32_of(prop));
-        let drowning = rd::<u8>(self.into(), 0x42B) & 0x40 != 0;
+        let drowning = self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING);
         if drowning {
             self.prop_speed().write(0.0);
             self.acceleration_break_status().write(0.0);
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
+            self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON);
         }
         let model = self.model_index().read();
-        let engine_on = || rd::<u8>(self.into(), 0x428) & 0x10 != 0;
+        let engine_on = || self.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON);
         if model == 0x1D0 {
             if !drowning && engine_on() {
                 flying_control(self.into(), 1, c_skid, c_ud, c_lr, self.acceleration_break_status().read());
@@ -309,7 +311,7 @@ impl Plane {
             && self.info().status().get() == 0
             && i32::from(self.misc_component_angle().read()) >= i32::from(g::<i16>(0x8D_33C8).read())
         {
-            let saved = rd::<u32>(self.into(), 0x388);
+            let saved = rd::<u32>(self.ptr(), 0x388);
             let hunter = g::<GPtr<u8>>(0xA9_B76C).read();
             let fh = get_flying_pointer(GPtr::from_addr(0xC2_B9C8), u32::from(rd::<u8>(hunter, 0x4A)));
             Vehicle::from(self).flying_handling_data().write(fh);
@@ -318,7 +320,7 @@ impl Plane {
                 let a = f32_of(x(gf(0x8D_341C)).fmul_m(self.acceleration_break_status().read()));
                 flying_control(self.into(), 6, c_skid, c_ud, f32_of(x(c_lr).fchs()), a);
             }
-            wr::<u32>(self.into(), 0x388, saved);
+            wr::<u32>(self.ptr(), 0x388, saved);
             return;
         }
         flying_control(self.into(), 3, c_skid, c_ud, c_lr, self.acceleration_break_status().read());
@@ -391,11 +393,11 @@ impl Surf {
     }
 }
 
-fn dot_speed(this: GPtr<u8>, row: GPtr<u8>) -> X87 {
-    x(rd::<f32>(this, 0x4C))
+fn dot_speed(this: Plane, row: GPtr<u8>) -> X87 {
+    x(this.move_speed().z().read())
         .fmul_m(rd::<f32>(row, 8))
-        .fadd(x(rd::<f32>(this, 0x48)).fmul_m(rd::<f32>(row, 4)))
-        .fadd(x(rd::<f32>(this, 0x44)).fmul_m(rd::<f32>(row, 0)))
+        .fadd(x(this.move_speed().y().read()).fmul_m(rd::<f32>(row, 4)))
+        .fadd(x(this.move_speed().x().read()).fmul_m(rd::<f32>(row, 0)))
 }
 /// As the Vortex's tilt code tests it (upper bound first, NaN kept).
 fn clamp_tilt(v: X87, lim: f32) -> f32 {
@@ -440,25 +442,25 @@ impl Plane {
             v_slot_114(self.into());
         }
         // B: suspension
-        if rd::<u8>(self.into(), 0x42B) & 1 != 0 {
+        if self.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) {
             v_slot_d0(self.into());
             for wheel in 0..4i32 {
                 let o = 4 * wheel as isize;
-                let r = x(rd::<f32>(self.into(), 0x878 + o)).fdiv_m(rd::<f32>(self.into(), 0x888 + o)).fsubr_m(ONE.get());
-                let c = f32_of(x(rd::<f32>(self.into(), 0x7D4 + o)).fsub(r).fdiv(x(ONE.get()).fsub(r)));
+                let r = x(rd::<f32>(self.ptr(), 0x878 + o)).fdiv_m(rd::<f32>(self.ptr(), 0x888 + o)).fsubr_m(ONE.get());
+                let c = f32_of(x(rd::<f32>(self.ptr(), 0x7D4 + o)).fsub(r).fdiv(x(ONE.get()).fsub(r)));
                 let mut pos = [0f32; 3];
                 get_wheel_posn(mi, wheel, vp(&mut pos), 1);
                 let mut z = x(pos[2]).fadd_m(rd::<f32>(Vehicle::from(self).handling_data().read(), 0xB8));
                 if gt(x(c), x(ZERO.get())) {
-                    z = z.fsub(x(c).fmul_m(rd::<f32>(self.into(), 0x878 + o)));
+                    z = z.fsub(x(c).fmul_m(rd::<f32>(self.ptr(), 0x878 + o)));
                 }
-                let cur = rd::<f32>(self.into(), 0x838 + o);
+                let cur = rd::<f32>(self.ptr(), 0x838 + o);
                 if le_or_nan(z, x(cur)) && !(self.physical_flags().read().contains(PhysicalFlags::ADD_MOVING_COLLISION_SPEED) && (self.handling_flags_int_value().read() as u32) & 0x2_0000 != 0) {
                     z = z.fsub_m(cur).fmul_m(THREE_QUARTERS.get()).fadd_m(cur);
                 }
-                wr::<f32>(self.into(), 0x838 + o, f32_of(z));
+                wr::<f32>(self.ptr(), 0x838 + o, f32_of(z));
                 if model() == 0x250 {
-                    let rot = if lt(x(rd::<f32>(self.into(), 0x7D4 + o)), x(ONE.get())) {
+                    let rot = if lt(x(rd::<f32>(self.ptr(), 0x7D4 + o)), x(ONE.get())) {
                         let m: MatrixLink = self.matrix().get();
                         let n = self.ptr().byte_add(0x734 + wheel as isize * 0x2C);
                         let d = x(m.forward().z().read())
@@ -474,9 +476,9 @@ impl Plane {
                         };
                         asin(x(dd)).fchs()
                     } else {
-                        x(rd::<f32>(self.into(), 0x828 + o)).fmul_m(NINETEEN_TWENTIETHS.get())
+                        x(rd::<f32>(self.ptr(), 0x828 + o)).fmul_m(NINETEEN_TWENTIETHS.get())
                     };
-                    wr::<f32>(self.into(), 0x828 + o, f32_of(rot));
+                    wr::<f32>(self.ptr(), 0x828 + o, f32_of(rot));
                 }
             }
         }
@@ -498,10 +500,10 @@ impl Plane {
             }
             self.field_9_c8().write(f32_of(v));
         }
-        let node = |i: isize| rd::<GPtr<u8>>(self.into(), 0x648 + i * 4);
+        let node = |i: isize| rd::<GPtr<u8>>(self.ptr(), 0x648 + i * 4);
         let mut s = Surf { mi, mat, q: buf(&mut q_b), axis: [0.0; 3] };
         // E: control surfaces
-        if rd::<u8>(self.into(), 0x36) & 0xF8 <= 0x18 {
+        if rd::<u8>(self.ptr(), 0x36) & 0xF8 <= 0x18 {
             if !node(16).is_null() {
                 s.attach(node(16));
                 s.axis_from(11, 2);
@@ -604,17 +606,17 @@ impl Plane {
             process_panel(panel, self.into(), node(isize::from(id)), mf[0], mf[1], mf[2], tf[0], tf[1], tf[2], g::<u32>(0x8D_33FC).read(), g::<u32>(0x8D_3400).read());
         }
         for (dst, a, b) in [(0x8B4isize, 0x44isize, 0x5Cisize), (0x8C0, 0x50, 0x68)] {
-            let v = [0isize, 4, 8].map(|i| f32_of(x(rd::<f32>(self.into(), a + i)).fadd_m(rd::<f32>(self.into(), b + i))));
+            let v = [0isize, 4, 8].map(|i| f32_of(x(rd::<f32>(self.ptr(), a + i)).fadd_m(rd::<f32>(self.ptr(), b + i))));
             for (i, val) in v.into_iter().enumerate() {
-                wr::<f32>(self.into(), dst + i as isize * 4, val);
+                wr::<f32>(self.ptr(), dst + i as isize * 4, val);
             }
         }
         let m = model();
         store_shadow_for_vehicle(self.into(), if m == 0x21B { 0 } else if m == 0x241 || m == 0x250 { 5 } else { 3 });
         // J: wing-tip streaks
-        if rd::<u8>(self.into(), 0x42B) & 0x40 == 0 && m != 0x21B && m != 0x1D0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING) && m != 0x21B && m != 0x1D0 {
             let up = GPtr::<u8>::from(self.matrix().read()).byte_add(0x20);
-            let mut v = dot_speed(self.into(), up).fmul_m(rd::<f32>(Vehicle::from(self).flying_handling_data().read(), 0x2C)).fmul_m(SIX_THOUSAND_FOUR_HUNDRED.get()).fabs().fsub_m(THIRTY_TWO.get());
+            let mut v = dot_speed(self, up).fmul_m(rd::<f32>(Vehicle::from(self).flying_handling_data().read(), 0x2C)).fmul_m(SIX_THOUSAND_FOUR_HUNDRED.get()).fabs().fsub_m(THIRTY_TWO.get());
             if gt(x(ZERO.get()), v) {
                 v = x(ZERO.get());
             }
@@ -652,10 +654,10 @@ impl Plane {
             let mut out = [0f32; 3];
             let r = matrix_mul_vec(vp(&mut out), GPtr::<u8>::from(self.matrix().read()), vp(&mut off));
             let mut pos = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
-            let ten = |o: isize| x(rd::<f32>(self.into(), o)).fmul_m(TEN.get());
+            let ten = |o: isize| x(rd::<f32>(self.ptr(), o)).fmul_m(TEN.get());
             let z = if crop { ten(0x4C).fsub_m(THREE.get()) } else { ten(0x4C) };
             let mut vel = [f32_of(ten(0x44)), f32_of(ten(0x48)), f32_of(z)];
-            let fx = g::<GPtr<u8>>(0xA9_AE20).read();
+            let fx = FX_SMOKE_HUGE.get();
             fx_add_particle(fx, vp(&mut pos), vp(&mut vel), 0, mp, 0xBF80_0000, f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
         }
         // L: skimmer splashes
@@ -748,8 +750,8 @@ fn vortex(this: GPtr<u8>, mi: GPtr<u8>, mat: GPtr<u8>, n23: GPtr<u8>) {
     let mm = rd::<GPtr<u8>>(this, 0x14);
     let lim = gf(0x8D_3414);
     let two = gf(0x8D_3418);
-    wr::<f32>(mat, 0x24, clamp_tilt(dot_speed(this, mm.byte_add(0x10)).fmul_m(two), lim));
-    wr::<f32>(mat, 0x20, clamp_tilt(dot_speed(this, mm).fmul_m(two), lim));
+    wr::<f32>(mat, 0x24, clamp_tilt(dot_speed(this.into(), mm.byte_add(0x10)).fmul_m(two), lim));
+    wr::<f32>(mat, 0x20, clamp_tilt(dot_speed(this.into(), mm).fmul_m(two), lim));
     let kk = pow(x(gf(0x8D_3410)), ts());
     let one_k = f32_of(x(ONE.get()).fsub(kk));
     let ease = |o: isize, v: X87| wr::<f32>(mat, o, f32_of(x(rd::<f32>(mat, o)).fmul(kk).fadd(x(one_k).fmul(v))));

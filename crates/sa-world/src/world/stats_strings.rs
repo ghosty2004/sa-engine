@@ -93,14 +93,14 @@ pub fn criminal_rating_key(r: i32) -> usize {
         if below == 0x514 {
             // fild [0xB79034]; fcomp dword [0x858B50]; test ah, 0x41: greater (ordered) -> 0x864094
             let stat = f64::from(g::<i32>(0xB79034).read());
-            let c = f64::from(g::<f32>(0x858B50).read());
+            let c = f64::from(ZERO.get());
             return if stat > c { 0x864094 } else { 0x86409C };
         }
         // fild [0xB790C4]; fmul [0x863FD0]; fmul [0x859044]; _ftol; > 10 -> 0x863FC8
         let v = xi(g::<i32>(0xB790C4).read()).fmul_m(g::<f32>(0x863FD0).read()).fmul_m(g::<f32>(0x859044).read());
         return if ftol32(v) > 10 { 0x863FC8 } else { 0x863FD4 };
     }
-    let focus = u32::from(g::<u8>(0xB7CD74).read());
+    let focus = u32::from(PLAYER_IN_FOCUS.get());
     if r >= 0xF4240 && g::<i32>((0xB7CE54 + focus * 0x190) as usize).read() > 0x98_9680 {
         0x863FC0
     } else {
@@ -134,6 +134,12 @@ use crate::bindings::gxt_char_to_ascii;
 use crate::bindings::stats_populate_favorite_radio_station_list as populate_favorite_radio_station_list;
 use crate::bindings::get_percentage_progress;
 use crate::bindings::get_stat_value;
+use crate::world::cworld::PLAYER_IN_FOCUS;
+use crate::world::escalators::SJ_NUM_JUMPS;
+use sa_core::pools::PLAYER0_PED;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::ZERO;
+use sa_core::timer::TIME_MS;
 orig! {
     /// CRT `sprintf(buf, fmt)` (0x821BB5)
     fn sprintf_0(buf: GPtr<u8>, fmt: GPtr<u8>) -> i32 = cdecl 0x821BB5 => unported;
@@ -173,11 +179,8 @@ const BAR_CHART: usize = 0xB794CC;
 /// `CStats::StatTypesFloat` (82 floats) / the int stats (`0xB78E20 + 4 * id`)
 const FLOATS: usize = 0xB79380;
 const INTS: usize = 0xB78E20;
-/// float 0.0 (0x858B50), 1/60000 (0x863FD0), 3.3333333 (0x859F60), 100.0 (0x858628), 0.4536 (0x863F0C)
-const F_ZERO: usize = 0x858B50;
 const F_PER_MINUTE: usize = 0x863FD0;
 const F_FEET: usize = 0x859F60;
-const F_HUNDRED: usize = 0x858628;
 const F_KGS: usize = 0x863F0C;
 
 fn s(a: usize) -> GPtr<u8> {
@@ -195,7 +198,7 @@ fn stat_x87(id: u16) -> X87 {
 
 /// `fcomp dword [0.0]; test ah, 0x41`: the value is greater than 0 (ordered).
 fn positive(v: X87) -> bool {
-    v.to_f64() > f64::from(g::<f32>(F_ZERO).read())
+    v.to_f64() > f64::from(ZERO.get())
 }
 
 /// The int stat `I[id]` through `fild` and `_ftol`.
@@ -500,7 +503,7 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
         }
         164 => {
             line!();
-            let ped = g::<GPtr<u8>>(0xB7CD98).read();
+            let ped = PLAYER0_PED.get();
             Some(int_line(ftol32(x(ped.byte_add(0x548).cast::<f32>().read()))))
         }
         213 | 174 | 175 => {
@@ -520,7 +523,7 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
         144 | 145 => {
             line!();
             let a = int_stat(edi as usize);
-            Some(pair_line(a, g::<i32>(0xA9A89C).read()))
+            Some(pair_line(a, SJ_NUM_JUMPS.get()))
         }
         143 => {
             if *n == line {
@@ -558,7 +561,7 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
     }
     match edi {
         320 => {
-            let m = ((u64::from(0x45E7_B273u32) * u64::from(g::<u32>(0xB7CB84).read())) >> 32) as u32 >> 14;
+            let m = ((u64::from(0x45E7_B273u32) * u64::from(TIME_MS.get())) >> 32) as u32 >> 14;
             let (h, mm) = div60(m as i32);
             line!();
             Some(time_line(h, mm))
@@ -710,8 +713,8 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
         }
         334 => {
             let mut d = x(g::<f32>(0xB7940C).read()).fsub_m(g::<f32>(0xB79414).read());
-            if d.to_f64() < f64::from(g::<f32>(F_ZERO).read()) {
-                d = x(g::<f32>(F_ZERO).read());
+            if d.to_f64() < f64::from(ZERO.get()) {
+                d = x(ZERO.get());
             }
             if *n != line {
                 *n += 1;
@@ -721,7 +724,7 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
         }
         337 => {
             line!();
-            let v = x(g::<f32>(0x96AB9C).read()).fmul_m(g::<f32>(F_HUNDRED).read()).to_f64();
+            let v = x(g::<f32>(0x96AB9C).read()).fmul_m(HUNDRED.get()).to_f64();
             Some(double_line(0x863F14, v))
         }
         _ => None,

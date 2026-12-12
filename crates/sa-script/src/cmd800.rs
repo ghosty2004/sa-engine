@@ -289,7 +289,7 @@ fn rotate_object(s: Scr) {
     }
     set_heading(obj, f32::from_bits(X87::from_f32(f(new)).fmul_m(f(K_DEG_TO_RAD)).to_f32().to_bits()));
     update_rw_matrix(obj);
-    update_rw_frame(obj);
+    update_rw_frame(obj.into());
     let eq = !X87::from_f32(f(new)).fcom(X87::from_f32(f(target))).test_parity(0x44);
     set_flag(s, eq);
 }
@@ -551,7 +551,7 @@ fn make_object_targettable(s: Scr) {
     let t = r.cast::<GPtr<u8>>().read();
     if obj.addr() == t.addr() {
         if !t.is_null() {
-            clean_up_old_reference(t, r.cast::<u8>());
+            clean_up_old_reference(t.into(), r.cast::<u8>());
         }
         r.cast::<u32>().write(0);
     }

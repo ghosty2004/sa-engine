@@ -8,8 +8,6 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 
-/// `g_ikChainMan` (`IKChainManager_c`)
-const IK_CHAIN_MAN: usize = 0xC15448;
 
 use sa_world::bindings::smart_flee_point_ctor as flee_point_ctor;
 use crate::bindings::task_timer_is_out_of_time;
@@ -75,12 +73,16 @@ use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as ent_pos;
 
-fn ik() -> GPtr<u8> {
-    GPtr::from_addr(IK_CHAIN_MAN)
-}
+use sa_anim::ik::ik_chain_man as ik;
 
 use sa_world::world::garage_update::now as time_ms;
 use crate::views::{EventGroup, TaskManager};
+use crate::views::TaskComplexSmartFleeEntity;
+use sa_core::view::View;
+use sa_core::rdata;
+use sa_core::timer::TIME_MS;
+use sa_world::views::Ped;
+use crate::views::{TaskComplexFleeAnyMeans, TaskComplexFleeShooting, TaskComplexSmartFleePoint};
 /// `(dz·dz + dy·dy) + dx·dx` of `a - p` as the original's x87 sequence computes it (unrounded differences).
 pub(crate) fn dist2(a: GPtr<u8>, p: GPtr<u8>) -> X87 {
     let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(p, 0));
@@ -91,190 +93,196 @@ pub(crate) fn dist2(a: GPtr<u8>, p: GPtr<u8>) -> X87 {
 
 // ---- CTaskComplexSmartFleePoint -------------------------------------------------------------------------
 
-/// `CTaskComplexSmartFleePoint::CreateSubTask(int32 type, CPed*)` (0x65BE80, `ret 8`): 0xCB → `SetDefaultTaskWander
-/// Dir`, `CTaskSimpleStandStill(0, false, false, 8)`; 0xF4 → for move state 6 (+0x30) a sequence of
-/// `CTaskSimpleRunAnim(0, 0xA5, 4, false)` and `CTaskSimpleTired(2000)` (a failed allocation adds null, as the
-/// original), else null; 0x2CA → the inlined 0x14-byte task with vtable 0x858EB0 (+0xC = 0, +0x10 = 0, +0x11 = 1);
-/// 0x390 → `CTaskComplexWander(move state, dir +0x40, false, [0x86FCB0])` with vtable 0x86F690 (`WanderFlee`);
-/// anything else (0x516 included) null.
-#[hook(addr = 0x65BE80, conv = thiscall, name = "CTaskComplexSmartFleePoint::CreateSubTask", expect = "64 A1 00 00 00 00")]
-pub fn flee_point_create_sub_task_port(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
-    match ty {
-        0xCB => {
-            flee_point_set_default_task_wander_dir(this, ped);
-            let t = task_new(0x20);
-            if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 0, 0, 0, f32::from_bits(0x4100_0000)) }
-        }
-        0xF4 => {
-            if rd::<u32>(this, 0x30) != 6 {
-                return GPtr::NULL;
+#[hook]
+impl TaskComplexSmartFleePoint {
+    /// `CTaskComplexSmartFleePoint::CreateSubTask(int32 type, CPed*)` (0x65BE80, `ret 8`): 0xCB → `SetDefaultTaskWander
+    /// Dir`, `CTaskSimpleStandStill(0, false, false, 8)`; 0xF4 → for move state 6 (+0x30) a sequence of
+    /// `CTaskSimpleRunAnim(0, 0xA5, 4, false)` and `CTaskSimpleTired(2000)` (a failed allocation adds null, as the
+    /// original), else null; 0x2CA → the inlined 0x14-byte task with vtable 0x858EB0 (+0xC = 0, +0x10 = 0, +0x11 = 1);
+    /// 0x390 → `CTaskComplexWander(move state, dir +0x40, false, [0x86FCB0])` with vtable 0x86F690 (`WanderFlee`);
+    /// anything else (0x516 included) null.
+    #[hook(addr = 0x65BE80, conv = thiscall, name = "CTaskComplexSmartFleePoint::CreateSubTask", expect = "64 A1 00 00 00 00")]
+    pub fn create_sub_task(self, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
+        match ty {
+            0xCB => {
+                flee_point_set_default_task_wander_dir(self.ptr(), ped);
+                let t = task_new(0x20);
+                if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 0, 0, 0, f32::from_bits(0x4100_0000)) }
             }
-            let s = task_new(0x40);
-            let s = if s.is_null() { GPtr::NULL } else { sequence_ctor(s) };
-            let a = task_new(0x20);
-            let a = if a.is_null() { GPtr::NULL } else { run_anim_ctor(a, 0, 0xA5, f32::from_bits(0x4080_0000), 0) };
-            sequence_add_task(s, a);
-            let t = task_new(0x1C);
-            let t = if t.is_null() { GPtr::NULL } else { tired_ctor(t, 0x7D0) };
-            sequence_add_task(s, t);
-            s
-        }
-        0x2CA => {
-            let t = task_new(0x14);
-            if t.is_null() {
-                return GPtr::NULL;
+            0xF4 => {
+                if self.move_state().read() as u32 != 6 {
+                    return GPtr::NULL;
+                }
+                let s = task_new(0x40);
+                let s = if s.is_null() { GPtr::NULL } else { sequence_ctor(s) };
+                let a = task_new(0x20);
+                let a = if a.is_null() { GPtr::NULL } else { run_anim_ctor(a, 0, 0xA5, f32::from_bits(0x4080_0000), 0) };
+                sequence_add_task(s, a);
+                let t = task_new(0x1C);
+                let t = if t.is_null() { GPtr::NULL } else { tired_ctor(t, 0x7D0) };
+                sequence_add_task(s, t);
+                s
             }
-            task_complex_ctor(t.addr() as u32);
-            wr::<u32>(t, 0, 0x858EB0);
-            wr::<u32>(t, 0xC, 0);
-            wr::<u8>(t, 0x10, 0);
-            wr::<u8>(t, 0x11, 1);
-            t
-        }
-        0x390 => {
-            let t = task_new(0x28);
-            if t.is_null() {
-                return GPtr::NULL;
+            0x2CA => {
+                let t = task_new(0x14);
+                if t.is_null() {
+                    return GPtr::NULL;
+                }
+                task_complex_ctor(t.addr() as u32);
+                wr::<u32>(t, 0, 0x858EB0);
+                wr::<u32>(t, 0xC, 0);
+                wr::<u8>(t, 0x10, 0);
+                wr::<u8>(t, 0x11, 1);
+                t
             }
-            let k = g::<u32>(0x86FCB0).read();
-            let ms = rd::<u32>(this, 0x30);
-            let dir = rd::<u8>(this, 0x40) as u32;
-            wander_ctor(t, ms, dir, 0, k);
-            wr::<u32>(t, 0, 0x86F690);
-            t
+            0x390 => {
+                let t = task_new(0x28);
+                if t.is_null() {
+                    return GPtr::NULL;
+                }
+                let k = g::<u32>(0x86FCB0).read();
+                let ms = self.move_state().read() as u32;
+                let dir = self.flee_dir().read() as u32;
+                wander_ctor(t, ms, dir, 0, k);
+                wr::<u32>(t, 0, 0x86F690);
+                t
+            }
+            _ => GPtr::NULL,
         }
-        _ => GPtr::NULL,
     }
-}
 
-/// `CTaskComplexSmartFleePoint::CreateFirstSubTask(CPed*)` (0x65C140, `ret 4`): the start position +0xC = the ped's
-/// position; a ped in a vehicle (+0x46C bit 0x100 and +0x58C) leaves it first (0x2CA); otherwise the wander
-/// direction +0x40 = `GetNodeHeadingFromVector(f32(x - flee x), f32(y - flee y))` and a flee wander (0x390).
-#[hook(addr = 0x65C140, conv = thiscall, name = "CTaskComplexSmartFleePoint::CreateFirstSubTask", expect = "56 8B 74 24 08")]
-pub fn flee_point_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let p = ent_pos(ped);
-    wr::<u32>(this, 0xC, rd::<u32>(p, 0));
-    wr::<u32>(this, 0x10, rd::<u32>(p, 4));
-    wr::<u32>(this, 0x14, rd::<u32>(p, 8));
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 && rd::<u32>(ped, 0x58C) != 0 {
-        return flee_point_create_sub_task(this, 0x2CA, ped);
+    /// `CTaskComplexSmartFleePoint::CreateFirstSubTask(CPed*)` (0x65C140, `ret 4`): the start position +0xC = the ped's
+    /// position; a ped in a vehicle (+0x46C bit 0x100 and +0x58C) leaves it first (0x2CA); otherwise the wander
+    /// direction +0x40 = `GetNodeHeadingFromVector(f32(x - flee x), f32(y - flee y))` and a flee wander (0x390).
+    #[hook(addr = 0x65C140, conv = thiscall, name = "CTaskComplexSmartFleePoint::CreateFirstSubTask", expect = "56 8B 74 24 08")]
+    pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
+        let p = ent_pos(ped.ptr());
+        wr::<u32>(self.ptr(), 0xC, rd::<u32>(p, 0));
+        wr::<u32>(self.ptr(), 0x10, rd::<u32>(p, 4));
+        wr::<u32>(self.ptr(), 0x14, rd::<u32>(p, 8));
+        if ped.ped_flags().read().bits() & 0x100 != 0 && ped.vehicle().is_some() {
+            return flee_point_create_sub_task(self.ptr(), 0x2CA, ped.ptr());
+        }
+        let p = ent_pos(ped.ptr());
+        let dy = f32_of(x(rd::<f32>(p, 4)).fsub_m(self.flee_point().y().read()));
+        let dx = f32_of(x(rd::<f32>(p, 0)).fsub_m(self.flee_point().x().read()));
+        let d = general_get_node_heading_from_vector(dx, dy);
+        self.flee_dir().write(d);
+        flee_point_create_sub_task(self.ptr(), 0x390, ped.ptr())
     }
-    let p = ent_pos(ped);
-    let dy = f32_of(x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(this, 0x1C)));
-    let dx = f32_of(x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(this, 0x18)));
-    let d = general_get_node_heading_from_vector(dx, dy);
-    wr::<u8>(this, 0x40, d);
-    flee_point_create_sub_task(this, 0x390, ped)
-}
 
-/// `CTaskComplexSmartFleePoint::ControlSubTask(CPed*)` (0x65C1E0, `ret 4`). Not a flee wander (0x390): quit any
-/// look-at, keep the sub-task. Otherwise: scream (`Say(0x15B, 0, 0.1)`) while +0x24; the wander's move state = +0x30;
-/// a new flee position (+0x41) restarts a running timer (+0x34 = now, +0x38 = +0x28) and re-aims the wander when
-/// `ComputeFleeDir` changed (+0x40); else a timed-out timer (`CTaskTimer::IsOutOfTime`) or being farther than the
-/// radius (+0x2C, squared as f32) from both the flee point (+0x18) and the start (+0xC) switches to stand still
-/// (0xCB). Sprinting (state 6) peds not looking at anything look back at the flee point with a 6% chance
-/// (`GetRandomNumberInRange(0, 100) <= 5`).
-#[hook(addr = 0x65C1E0, conv = thiscall, name = "CTaskComplexSmartFleePoint::ControlSubTask", expect = "56 8B F1 57 8B 7E 08")]
-pub fn flee_point_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let mut res = rd::<GPtr<u8>>(this, 8);
-    if v_get_task_type(res) != 0x390 {
-        if ik_is_looking(ik(), ped) != 0 {
-            ik_abort_look_at(ik(), ped, 0xFA);
+    /// `CTaskComplexSmartFleePoint::ControlSubTask(CPed*)` (0x65C1E0, `ret 4`). Not a flee wander (0x390): quit any
+    /// look-at, keep the sub-task. Otherwise: scream (`Say(0x15B, 0, 0.1)`) while +0x24; the wander's move state = +0x30;
+    /// a new flee position (+0x41) restarts a running timer (+0x34 = now, +0x38 = +0x28) and re-aims the wander when
+    /// `ComputeFleeDir` changed (+0x40); else a timed-out timer (`CTaskTimer::IsOutOfTime`) or being farther than the
+    /// radius (+0x2C, squared as f32) from both the flee point (+0x18) and the start (+0xC) switches to stand still
+    /// (0xCB). Sprinting (state 6) peds not looking at anything look back at the flee point with a 6% chance
+    /// (`GetRandomNumberInRange(0, 100) <= 5`).
+    #[hook(addr = 0x65C1E0, conv = thiscall, name = "CTaskComplexSmartFleePoint::ControlSubTask", expect = "56 8B F1 57 8B 7E 08")]
+    pub fn control_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
+        let mut res = self.sub_task().get().ptr();
+        if v_get_task_type(res) != 0x390 {
+            if ik_is_looking(ik(), ped) != 0 {
+                ik_abort_look_at(ik(), ped, 0xFA);
+            }
+            return self.sub_task().get().ptr();
         }
-        return rd::<GPtr<u8>>(this, 8);
-    }
-    if rd::<u8>(this, 0x24) != 0 {
-        ped_say(ped, 0x15B, 0, f32::from_bits(0x3DCC_CCCD), 0, 0, 0);
-    }
-    let sub = rd::<GPtr<u8>>(this, 8);
-    wr::<u32>(sub, 0xC, rd::<u32>(this, 0x30));
-    if rd::<u8>(this, 0x41) != 0 {
-        let started = rd::<u8>(this, 0x3C) != 0;
-        wr::<u8>(this, 0x41, 0);
-        if started {
-            let t = rd::<u32>(this, 0x28);
-            wr::<u32>(this, 0x34, time_ms());
-            wr::<u32>(this, 0x38, t);
-            wr::<u8>(this, 0x3C, 1);
+        if self.do_scream().read() {
+            ped_say(ped, 0x15B, 0, f32::from_bits(0x3DCC_CCCD), 0, 0, 0);
         }
-        let d = flee_point_compute_flee_dir(this, ped);
-        if rd::<u8>(this, 0x40) != d {
-            wr::<u8>(this, 0x40, d);
-            wander_set_dir(sub, d as u32);
+        let sub = self.sub_task().get().ptr();
+        wr::<u32>(sub, 0xC, self.move_state().read() as u32);
+        if self.has_flee_point_changed().read() {
+            let started = self.timer().started().read();
+            self.has_flee_point_changed().write(false);
+            if started {
+                let t = self.flee_time_ms().read() as u32;
+                self.timer().start_time().write(time_ms());
+                self.timer().interval().write(t as i32);
+                self.timer().started().write(true);
+            }
+            let d = flee_point_compute_flee_dir(self.ptr(), ped);
+            if self.flee_dir().read() != d {
+                self.flee_dir().write(d);
+                wander_set_dir(sub, d as u32);
+            }
+            res = self.sub_task().get().ptr();
+        } else if self.timer().started().read() && task_timer_is_out_of_time(self.timer().ptr()) != 0 {
+            res = flee_point_create_sub_task(self.ptr(), 0xCB, ped);
+        } else {
+            let p = ent_pos(ped);
+            let r = x(self.safe_dist().read());
+            let r2 = f32_of(r.fmul(r));
+            if dist2(self.flee_point().ptr(), p).fcom(x(r2)).test_any(0x41) {
+                res = self.sub_task().get().ptr();
+            } else if !dist2(self.inital_pos().ptr(), p).fcom(x(r2)).test_any(0x41) {
+                res = flee_point_create_sub_task(self.ptr(), 0xCB, ped);
+            }
         }
-        res = rd::<GPtr<u8>>(this, 8);
-    } else if rd::<u8>(this, 0x3C) != 0 && task_timer_is_out_of_time(this.byte_add(0x34)) != 0 {
-        res = flee_point_create_sub_task(this, 0xCB, ped);
-    } else {
-        let p = ent_pos(ped);
-        let r = x(rd::<f32>(this, 0x2C));
-        let r2 = f32_of(r.fmul(r));
-        if dist2(this.byte_add(0x18), p).fcom(x(r2)).test_any(0x41) {
-            res = rd::<GPtr<u8>>(this, 8);
-        } else if !dist2(this.byte_add(0xC), p).fcom(x(r2)).test_any(0x41) {
-            res = flee_point_create_sub_task(this, 0xCB, ped);
+        if self.move_state().read() as u32 == 6 && ik_is_looking(ik(), ped) == 0 && general_get_random_number_in_range(0, 0x64) <= 5 {
+            ik_look_at(ik(), GPtr::from_addr(0x86F770), ped, GPtr::NULL, 0x7D0, -1, self.flee_point().ptr(), 0, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
         }
+        res
     }
-    if rd::<u32>(this, 0x30) == 6 && ik_is_looking(ik(), ped) == 0 && general_get_random_number_in_range(0, 0x64) <= 5 {
-        ik_look_at(ik(), GPtr::from_addr(0x86F770), ped, GPtr::NULL, 0x7D0, -1, this.byte_add(0x18), 0, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
-    }
-    res
 }
 
 // ---- CTaskComplexSmartFleeEntity ------------------------------------------------------------------------
 
-/// `CTaskComplexSmartFleeEntity::CreateSubTask(int32 type)` (0x65C530, `ret 4`; the SEH handler push continues
-/// through the island 0x401D31): 0xCB → `CTaskSimpleStandStill(_ftol((rand() & 0xFFFF)·[0x858B14]·[0x858B40]),
-/// false, false, 8)` (rand at 0x65C637, only when the pool slot was allocated); 0x38E → timer (+0x34 = now, +0x38
-/// = +0x28, started), the flee position +0x10 = the entity's position, `CTaskComplexSmartFleePoint(&+0x10, +0x24,
-/// +0x20, +0x1C)`; anything else null.
-#[hook(addr = 0x65C530, conv = thiscall, name = "CTaskComplexSmartFleeEntity::CreateSubTask", expect = "6A FF E9 FA 57 DA FF")]
-pub fn flee_entity_create_sub_task_port(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
-    match ty {
-        0xCB => {
-            let t = task_new(0x20);
-            if t.is_null() {
-                return GPtr::NULL;
+#[hook]
+impl TaskComplexSmartFleeEntity {
+    /// `CTaskComplexSmartFleeEntity::CreateSubTask(int32 type)` (0x65C530, `ret 4`; the SEH handler push continues
+    /// through the island 0x401D31): 0xCB → `CTaskSimpleStandStill(_ftol((rand() & 0xFFFF)·[0x858B14]·[0x858B40]),
+    /// false, false, 8)` (rand at 0x65C637, only when the pool slot was allocated); 0x38E → timer (+0x34 = now, +0x38
+    /// = +0x28, started), the flee position +0x10 = the entity's position, `CTaskComplexSmartFleePoint(&+0x10, +0x24,
+    /// +0x20, +0x1C)`; anything else null.
+    #[hook(addr = 0x65C530, conv = thiscall, name = "CTaskComplexSmartFleeEntity::CreateSubTask", expect = "6A FF E9 FA 57 DA FF")]
+    pub fn create_sub_task(self, ty: u32) -> GPtr<u8> {
+        match ty {
+            0xCB => {
+                let t = task_new(0x20);
+                if t.is_null() {
+                    return GPtr::NULL;
+                }
+                let r = sa_core::orig::at_site(0x65C637, rand) & 0xFFFF;
+                let ms = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(rdata::FIFTY.get()));
+                stand_still_ctor(t, (ms as u32) as i32, 0, 0, f32::from_bits(0x4100_0000))
             }
-            let r = sa_core::orig::at_site(0x65C637, rand) & 0xFFFF;
-            let ms = ftol32(xi(r).fmul_m(g::<f32>(0x858B14).read()).fmul_m(g::<f32>(0x858B40).read()));
-            stand_still_ctor(t, (ms as u32) as i32, 0, 0, f32::from_bits(0x4100_0000))
-        }
-        0x38E => {
-            let t = rd::<u32>(this, 0x28);
-            wr::<u32>(this, 0x34, time_ms());
-            wr::<u32>(this, 0x38, t);
-            wr::<u8>(this, 0x3C, 1);
-            let p = ent_pos(rd::<GPtr<u8>>(this, 0xC));
-            wr::<u32>(this, 0x10, rd::<u32>(p, 0));
-            wr::<u32>(this, 0x14, rd::<u32>(p, 4));
-            wr::<u32>(this, 0x18, rd::<u32>(p, 8));
-            let n = task_new(0x44);
-            if n.is_null() {
-                return GPtr::NULL;
+            0x38E => {
+                let t = self.pos_check_period().read() as u32;
+                self.pos_check_timer().start_time().write(time_ms());
+                self.pos_check_timer().interval().write(t as i32);
+                self.pos_check_timer().started().write(true);
+                let p = ent_pos(self.flee_from().get().ptr());
+                wr::<u32>(self.ptr(), 0x10, rd::<u32>(p, 0));
+                wr::<u32>(self.ptr(), 0x14, rd::<u32>(p, 4));
+                wr::<u32>(self.ptr(), 0x18, rd::<u32>(p, 8));
+                let n = task_new(0x44);
+                if n.is_null() {
+                    return GPtr::NULL;
+                }
+                let (a, b) = (self.time().read() as u32, rd::<u32>(self.ptr(), 0x20));
+                flee_point_ctor(n, self.pos().ptr(), self.ped_scream().read_raw() as u32, b, a)
             }
-            let (a, b) = (rd::<u32>(this, 0x1C), rd::<u32>(this, 0x20));
-            flee_point_ctor(n, this.byte_add(0x10), rd::<u8>(this, 0x24) as u32, b, a)
+            _ => GPtr::NULL,
         }
-        _ => GPtr::NULL,
     }
-}
 
-/// `CTaskComplexSmartFleeEntity::CreateFirstSubTask(CPed*)` (0x65C6F0, `ret 4`): null without an entity (+0xC);
-/// else an interesting event 0xD for the ped, a 3 s look at the entity (bone 5 for a ped entity, type bits of
-/// +0x36 == 3, else -1) unless in a vehicle or already looking, and the flee-point sub-task (0x38E).
-#[hook(addr = 0x65C6F0, conv = thiscall, name = "CTaskComplexSmartFleeEntity::CreateFirstSubTask", expect = "57 8B F9 8B 47 0C")]
-pub fn flee_entity_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(this, 0xC) == 0 {
-        return GPtr::NULL;
+    /// `CTaskComplexSmartFleeEntity::CreateFirstSubTask(CPed*)` (0x65C6F0, `ret 4`): null without an entity (+0xC);
+    /// else an interesting event 0xD for the ped, a 3 s look at the entity (bone 5 for a ped entity, type bits of
+    /// +0x36 == 3, else -1) unless in a vehicle or already looking, and the flee-point sub-task (0x38E).
+    #[hook(addr = 0x65C6F0, conv = thiscall, name = "CTaskComplexSmartFleeEntity::CreateFirstSubTask", expect = "57 8B F9 8B 47 0C")]
+    pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
+        if !self.flee_from().is_some() {
+            return GPtr::NULL;
+        }
+        interesting_events_add(GPtr::from_addr(0xC0B058), 0xD, ped.ptr());
+        if ped.ped_flags().read().bits() & 0x100 == 0 && ik_is_looking(ik(), ped.ptr()) == 0 {
+            let e = self.flee_from().get().ptr();
+            let bone = if rd::<u8>(e, 0x36) & 7 == 3 { 5 } else { -1 };
+            ik_look_at(ik(), GPtr::from_addr(0x86F7B0), ped.ptr(), GPtr::from_addr((e.addr() as u32) as usize), 0xBB8, bone as i32, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
+        }
+        flee_entity_create_sub_task(self.ptr(), 0x38E)
     }
-    interesting_events_add(GPtr::from_addr(0xC0B058), 0xD, ped);
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0 && ik_is_looking(ik(), ped) == 0 {
-        let e = rd::<GPtr<u8>>(this, 0xC);
-        let bone = if rd::<u8>(e, 0x36) & 7 == 3 { 5 } else { -1 };
-        ik_look_at(ik(), GPtr::from_addr(0x86F7B0), ped, GPtr::from_addr((e.addr() as u32) as usize), 0xBB8, bone as i32, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
-    }
-    flee_entity_create_sub_task(this, 0x38E)
 }
 
 /// `CTaskComplexSmartFleeEntity::ControlSubTask(CPed*)` (0x65C780, `ret 4`): without an entity the sub-task is asked
@@ -348,7 +356,7 @@ pub(crate) fn broadcast_seen_panicked_ped(ped: GPtr<u8>) {
 /// - 0x516 and anything else: null (also when the pool is full).
 #[hook(addr = 0x65D2E0, conv = thiscall, name = "CTaskComplexFleeAnyMeans::CreateSubTask", expect = "90 E9 4D 50 DA FF",
        route = "L2", hazards = "heap-writes")]
-pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
     let new_task = |size: u32| task_new(size);
     match ty {
         0x3A0 => {
@@ -376,7 +384,7 @@ pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: GPtr<u8>) ->
         }
         0x2D4 => {
             let t = new_task(0x2C);
-            if t.is_null() { GPtr::NULL } else { car_drive_mission_ctor(t, rd::<GPtr<u8>>(ped, 0x58C), GPtr::NULL, 1, 3, 0x4220_0000) }
+            if t.is_null() { GPtr::NULL } else { car_drive_mission_ctor(t, ped.vehicle().get().ptr(), GPtr::NULL, 1, 3, 0x4220_0000) }
         }
         0x385 => {
             let t = new_task(0x38);
@@ -406,181 +414,189 @@ fn flee_vehicle_damage_event(to: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>) {
     event_vehicle_damage_dtor(ep);
 }
 
-/// `CTaskComplexFleeAnyMeans::ControlSubTask(CPed*)` (0x65D780, `ret 4`; FRONTIER-2 part 4, crossing 4000). Without
-/// a flee target (+0xC): null when the sub-task aborts (`MakeAbortable(ped, 0, null)`), else the sub-task. With one, a
-/// running flee-shooting (0x3A0) or wander (0x390) sub-task (the type read twice when the first is not 0x3A0), the
-/// vehicle scanner's closest vehicle, `(dz² + dy²) + dx²` of ped - target (floats) above `+0x4C²`, the normalised
-/// direction to the vehicle (floats) in front of the ped (dot with the matrix forward, summed z, y, x, > 0) and
-/// `CCarEnterExit::IsVehicleStealable(vehicle, ped)`: the vehicle becomes +0x50 (`CleanUpOldReference` of the old one,
-/// `RegisterReference`). Shooting while fleeing (+0x40): the driver and each passenger (count +0x488 re-read) that is
-/// not the player get a `CEventVehicleDamageWeapon(vehicle, ped, 0x16)` (its word +0xE = 0x2C2) and the next task is
-/// go-to-point-shooting (0x385); otherwise the vehicle must pass its vtable +0xE4 (false) test and the task is steal
-/// car (0x2BE). The new sub-task when the current one aborts, else the current one.
-#[hook(addr = 0x65D780, conv = thiscall, name = "CTaskComplexFleeAnyMeans::ControlSubTask", expect = "6A FF 68 80 42 84 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn flee_any_means_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let sub = || rd::<GPtr<u8>>(this, 8);
-    if rd::<u32>(this, 0xC) == 0 {
-        return if v_make_abortable(sub(), ped, 0, 0) != 0 { GPtr::NULL } else { sub() };
-    }
-    let veh = scanner_closest_vehicle(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0xD4));
-    if veh.is_null() {
-        return sub();
-    }
-    if v_get_task_type(sub()) != 0x3A0 && v_get_task_type(sub()) != 0x390 {
-        return sub();
-    }
-    let (pp, tp) = (ent_pos(ped), ent_pos(rd::<GPtr<u8>>(this, 0xC)));
-    let d: [f32; 3] = core::array::from_fn(|k| x(rd::<f32>(pp, 4 * k as isize)).fsub_m(rd::<f32>(tp, 4 * k as isize)).to_f32());
-    let dsq = x(d[2]).fmul_m(d[2]).fadd(x(d[1]).fmul_m(d[1])).fadd(x(d[0]).fmul_m(d[0]));
-    let r = rd::<f32>(this, 0x4C);
-    if !sa_math::fpu::lt(x(r).fmul_m(r), dsq) {
-        return sub();
-    }
-    let (vp, pp) = (ent_pos(veh), ent_pos(ped));
-    let mut v: [f32; 3] = core::array::from_fn(|k| x(rd::<f32>(vp, 4 * k as isize)).fsub_m(rd::<f32>(pp, 4 * k as isize)).to_f32());
-    vector_normalise(GPtr::from_raw(v.as_mut_ptr()).cast());
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let dot = x(v[2]).fmul_m(rd::<f32>(m, 0x18)).fadd(x(v[1]).fmul_m(rd::<f32>(m, 0x14))).fadd(x(v[0]).fmul_m(rd::<f32>(m, 0x10)));
-    if !sa_math::fpu::gt(dot, x(0.0)) || car_enter_exit_is_vehicle_stealable(veh, ped) == 0 {
-        return sub();
-    }
-    let slot = this.byte_add(0x50);
-    let old = rd::<GPtr<u8>>(slot, 0);
-    if !old.is_null() {
-        entity_clean_up_old_reference(old, slot);
-    }
-    wr::<GPtr<u8>>(slot, 0, veh);
-    entity_register_reference(veh, slot);
-    let ty = if rd::<u8>(this, 0x40) != 0 {
-        let v = rd::<GPtr<u8>>(this, 0x50);
-        let drv = rd::<GPtr<u8>>(v, 0x460);
-        if !drv.is_null() && ped_is_player(drv) == 0 {
-            flee_vehicle_damage_event(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x50), 0x460), rd::<GPtr<u8>>(this, 0x50), ped);
+#[hook]
+impl TaskComplexFleeAnyMeans {
+    /// `CTaskComplexFleeAnyMeans::ControlSubTask(CPed*)` (0x65D780, `ret 4`; FRONTIER-2 part 4, crossing 4000). Without
+    /// a flee target (+0xC): null when the sub-task aborts (`MakeAbortable(ped, 0, null)`), else the sub-task. With one, a
+    /// running flee-shooting (0x3A0) or wander (0x390) sub-task (the type read twice when the first is not 0x3A0), the
+    /// vehicle scanner's closest vehicle, `(dz² + dy²) + dx²` of ped - target (floats) above `+0x4C²`, the normalised
+    /// direction to the vehicle (floats) in front of the ped (dot with the matrix forward, summed z, y, x, > 0) and
+    /// `CCarEnterExit::IsVehicleStealable(vehicle, ped)`: the vehicle becomes +0x50 (`CleanUpOldReference` of the old one,
+    /// `RegisterReference`). Shooting while fleeing (+0x40): the driver and each passenger (count +0x488 re-read) that is
+    /// not the player get a `CEventVehicleDamageWeapon(vehicle, ped, 0x16)` (its word +0xE = 0x2C2) and the next task is
+    /// go-to-point-shooting (0x385); otherwise the vehicle must pass its vtable +0xE4 (false) test and the task is steal
+    /// car (0x2BE). The new sub-task when the current one aborts, else the current one.
+    #[hook(addr = 0x65D780, conv = thiscall, name = "CTaskComplexFleeAnyMeans::ControlSubTask", expect = "6A FF 68 80 42 84 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
+        let sub = || self.sub_task().get().ptr();
+        if !self.flee_from().is_some() {
+            return if v_make_abortable(sub(), ped.ptr(), 0, 0) != 0 { GPtr::NULL } else { sub() };
         }
-        let mut i = 0isize;
-        while i < isize::from(rd::<u8>(rd::<GPtr<u8>>(this, 0x50), 0x488)) {
-            let p = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x50), 0x464 + 4 * i);
-            if !p.is_null() && ped_is_player(p) == 0 {
-                flee_vehicle_damage_event(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x50), 0x464 + 4 * i), rd::<GPtr<u8>>(this, 0x50), ped);
-            }
-            i += 1;
-        }
-        0x385
-    } else {
-        if v_vehicle_e4(veh, 0) == 0 {
+        let veh = scanner_closest_vehicle(ped.intelligence().read().byte_add(0xD4));
+        if veh.is_null() {
             return sub();
         }
-        0x2BE
-    };
-    if v_make_abortable(sub(), ped, 0, 0) != 0 {
-        flee_any_create_sub_task_o(this, ty, ped)
-    } else {
-        sub()
+        if v_get_task_type(sub()) != 0x3A0 && v_get_task_type(sub()) != 0x390 {
+            return sub();
+        }
+        let (pp, tp) = (ent_pos(ped.ptr()), ent_pos(self.flee_from().get().ptr()));
+        let d: [f32; 3] = core::array::from_fn(|k| x(rd::<f32>(pp, 4 * k as isize)).fsub_m(rd::<f32>(tp, 4 * k as isize)).to_f32());
+        let dsq = x(d[2]).fmul_m(d[2]).fadd(x(d[1]).fmul_m(d[1])).fadd(x(d[0]).fmul_m(d[0]));
+        let r = self.min_dist_from_flee_entity_to_steal_car().read();
+        if !sa_math::fpu::lt(x(r).fmul_m(r), dsq) {
+            return sub();
+        }
+        let (vp, pp) = (ent_pos(veh), ent_pos(ped.ptr()));
+        let mut v: [f32; 3] = core::array::from_fn(|k| x(rd::<f32>(vp, 4 * k as isize)).fsub_m(rd::<f32>(pp, 4 * k as isize)).to_f32());
+        vector_normalise(GPtr::from_raw(v.as_mut_ptr()).cast());
+        let m = ped.matrix().get().ptr();
+        let dot = x(v[2]).fmul_m(rd::<f32>(m, 0x18)).fadd(x(v[1]).fmul_m(rd::<f32>(m, 0x14))).fadd(x(v[0]).fmul_m(rd::<f32>(m, 0x10)));
+        if !sa_math::fpu::gt(dot, x(0.0)) || car_enter_exit_is_vehicle_stealable(veh, ped.ptr()) == 0 {
+            return sub();
+        }
+        let slot = self.steal_veh().ptr();
+        let old = rd::<GPtr<u8>>(slot, 0);
+        if !old.is_null() {
+            entity_clean_up_old_reference(old.into(), slot);
+        }
+        wr::<GPtr<u8>>(slot, 0, veh);
+        entity_register_reference(veh.into(), slot);
+        let ty = if self.shoot_while_fleeing().read() {
+            let v = self.steal_veh().get().ptr();
+            let drv = rd::<GPtr<u8>>(v, 0x460);
+            if !drv.is_null() && ped_is_player(drv) == 0 {
+                flee_vehicle_damage_event(rd::<GPtr<u8>>(self.steal_veh().get().ptr(), 0x460), self.steal_veh().get().ptr(), ped.ptr());
+            }
+            let mut i = 0isize;
+            while i < isize::from(rd::<u8>(self.steal_veh().get().ptr(), 0x488)) {
+                let p = rd::<GPtr<u8>>(self.steal_veh().get().ptr(), 0x464 + 4 * i);
+                if !p.is_null() && ped_is_player(p) == 0 {
+                    flee_vehicle_damage_event(rd::<GPtr<u8>>(self.steal_veh().get().ptr(), 0x464 + 4 * i), self.steal_veh().get().ptr(), ped.ptr());
+                }
+                i += 1;
+            }
+            0x385
+        } else {
+            if v_vehicle_e4(veh, 0) == 0 {
+                return sub();
+            }
+            0x2BE
+        };
+        if v_make_abortable(sub(), ped.ptr(), 0, 0) != 0 {
+            flee_any_create_sub_task_o(self.ptr(), ty, ped.ptr())
+        } else {
+            sub()
+        }
+    }
+
+    /// `CTaskComplexFleeAnyMeans::CreateNextSubTask(CPed*)` (0x65D540, `ret 4`; FRONTIER-2 part 4, crossing 4000). By the
+    /// finished sub-task (jump table 0x65D634 / 0x65D648 over 0x2BE..0x3A0):
+    /// - 0x2BE steal car: in a vehicle (+0x46C bit 8 and +0x58C) `CreateSubTask(0x2D4)`, else `CreateFirstSubTask`; the
+    ///   stolen-vehicle slot +0x50 is cleared after the call (gta-reversed clears it first);
+    /// - 0x2D4 car drive mission: in a vehicle `CreateSubTask(0x2D4)`, else `CreateFirstSubTask`;
+    /// - 0x385 go to point shooting: with a vehicle to steal (+0x50) `CreateSubTask(0x2BE)`, else +0x50 = 0 and
+    ///   `CreateFirstSubTask`;
+    /// - 0x390 wander, 0x3A0 flee shooting: `CreateSubTask(0x516)` (finished); anything else null.
+    #[hook(addr = 0x65D540, conv = thiscall, name = "CTaskComplexFleeAnyMeans::CreateNextSubTask", expect = "56 8B F1 8B 4E 08",
+           route = "L2", hazards = "heap-writes")]
+    pub fn create_next_sub_task(self, ped: Ped) -> GPtr<u8> {
+        let in_vehicle = || ped.ped_flags().read().bits() & 0x100 != 0 && ped.vehicle().is_some();
+        match v_get_task_type(self.sub_task().get().ptr()) {
+            0x2BE => {
+                let r = if in_vehicle() { flee_any_create_sub_task_o(self.ptr(), 0x2D4, ped.ptr()) } else { v_create_first_sub_task(self.ptr(), ped.ptr()) };
+                self.steal_veh().write(None);
+                r
+            }
+            0x2D4 => {
+                if in_vehicle() { flee_any_create_sub_task_o(self.ptr(), 0x2D4, ped.ptr()) } else { v_create_first_sub_task(self.ptr(), ped.ptr()) }
+            }
+            0x385 => {
+                if self.steal_veh().is_some() {
+                    return flee_any_create_sub_task_o(self.ptr(), 0x2BE, ped.ptr());
+                }
+                self.steal_veh().write(None);
+                v_create_first_sub_task(self.ptr(), ped.ptr())
+            }
+            0x390 | 0x3A0 => flee_any_create_sub_task_o(self.ptr(), 0x516, ped.ptr()),
+            _ => GPtr::NULL,
+        }
     }
 }
 
-/// `CTaskComplexFleeAnyMeans::CreateNextSubTask(CPed*)` (0x65D540, `ret 4`; FRONTIER-2 part 4, crossing 4000). By the
-/// finished sub-task (jump table 0x65D634 / 0x65D648 over 0x2BE..0x3A0):
-/// - 0x2BE steal car: in a vehicle (+0x46C bit 8 and +0x58C) `CreateSubTask(0x2D4)`, else `CreateFirstSubTask`; the
-///   stolen-vehicle slot +0x50 is cleared after the call (gta-reversed clears it first);
-/// - 0x2D4 car drive mission: in a vehicle `CreateSubTask(0x2D4)`, else `CreateFirstSubTask`;
-/// - 0x385 go to point shooting: with a vehicle to steal (+0x50) `CreateSubTask(0x2BE)`, else +0x50 = 0 and
-///   `CreateFirstSubTask`;
-/// - 0x390 wander, 0x3A0 flee shooting: `CreateSubTask(0x516)` (finished); anything else null.
-#[hook(addr = 0x65D540, conv = thiscall, name = "CTaskComplexFleeAnyMeans::CreateNextSubTask", expect = "56 8B F1 8B 4E 08",
-       route = "L2", hazards = "heap-writes")]
-pub fn flee_any_means_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let in_vehicle = || rd::<u32>(ped, 0x46C) & 0x100 != 0 && rd::<u32>(ped, 0x58C) != 0;
-    match v_get_task_type(rd::<GPtr<u8>>(this, 8)) {
-        0x2BE => {
-            let r = if in_vehicle() { flee_any_create_sub_task_o(this, 0x2D4, ped) } else { v_create_first_sub_task(this, ped) };
-            wr::<u32>(this, 0x50, 0);
-            r
+
+impl TaskComplexFleeShooting {
+    /// The inlined `CTaskTimer::IsOutOfTime` of the flee-shooting gun timer (+0x48 start, +0x4C length, +0x50 started,
+    /// +0x51 reset requested): false while not started; a pending reset restarts it at now; then `now >= start + length`.
+    fn gun_timer_out(self) -> bool {
+        if !self.gun_timer().started().read() {
+            return false;
         }
-        0x2D4 => {
-            if in_vehicle() { flee_any_create_sub_task_o(this, 0x2D4, ped) } else { v_create_first_sub_task(this, ped) }
+        if self.gun_timer().stopped().read() {
+            self.gun_timer().start_time().write(TIME_MS.get());
+            self.gun_timer().stopped().write(false);
         }
-        0x385 => {
-            if rd::<u32>(this, 0x50) != 0 {
-                return flee_any_create_sub_task_o(this, 0x2BE, ped);
-            }
-            wr::<u32>(this, 0x50, 0);
-            v_create_first_sub_task(this, ped)
-        }
-        0x390 | 0x3A0 => flee_any_create_sub_task_o(this, 0x516, ped),
-        _ => GPtr::NULL,
+        TIME_MS.get() >= (self.gun_timer().interval().read() as u32).wrapping_add(self.gun_timer().start_time().read())
     }
 }
 
-
-/// The inlined `CTaskTimer::IsOutOfTime` of the flee-shooting gun timer (+0x48 start, +0x4C length, +0x50 started,
-/// +0x51 reset requested): false while not started; a pending reset restarts it at now; then `now >= start + length`.
-fn flee_gun_timer_out(this: GPtr<u8>) -> bool {
-    if rd::<u8>(this, 0x50) == 0 {
-        return false;
-    }
-    if rd::<u8>(this, 0x51) != 0 {
-        wr::<u32>(this, 0x48, g::<u32>(0xB7_CB84).read());
-        wr::<u8>(this, 0x51, 0);
-    }
-    g::<u32>(0xB7_CB84).read() >= rd::<u32>(this, 0x4C).wrapping_add(rd::<u32>(this, 0x48))
-}
-
-/// `CTaskComplexFleeShooting::ControlSubTask(CPed*)` (0x65CA90, `ret 4`; FRONTIER-2 part 4, crossing 4000). Without a
-/// secondary attack task: move state (+0x30) sprint (7); once the gun timer is out and the ped's weapon aims with the
-/// arm (info +0x18 bit 1) the timer restarts with the shoot time (+0x40) and a `CTaskSimpleUseGun(target, (0, 0, 0),
-/// fire burst 3, burst 3, false)` becomes the secondary attack task. With one: move state run (6); a use-gun task
-/// (0x3F9) fires a burst at the target (`ControlGun(ped, target, 3)`) until the timer is out, then, when its last command
-/// (+0x10) was a burst, restarts the timer with the recover time (+0x44) and ends the burst (command 6). Then
-/// `CTaskComplexSmartFleeEntity::ControlSubTask`.
-#[hook(addr = 0x65CA90, conv = thiscall, name = "CTaskComplexFleeShooting::ControlSubTask", expect = "64 A1 00 00 00 00 6A FF 68 EB 40 84 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn flee_shooting_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let tm = rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
-    let attack = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0));
-    if attack.is_null() {
-        wr::<u32>(this, 0x30, 7);
-        if flee_gun_timer_out(this) {
-            let slot = isize::from(rd::<i8>(ped, 0x718));
-            let wt = rd::<i32>(ped, 0x5A0 + slot * 0x1C);
-            let wi = get_weapon_info(wt, ped_get_weapon_skill(ped));
-            if (rd::<u32>(wi, 0x18) >> 1) & 1 != 0 {
-                wr::<u32>(this, 0x48, g::<u32>(0xB7_CB84).read());
-                wr::<u32>(this, 0x4C, rd::<u32>(this, 0x40));
-                wr::<u8>(this, 0x50, 1);
-                let t = task_new(0x3C);
-                let t = if t.is_null() { GPtr::NULL } else { use_gun_ctor(t, rd::<GPtr<u8>>(this, 0xC), 0, 0, 0, 3, 3, 0) };
-                TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 0);
+#[hook]
+impl TaskComplexFleeShooting {
+    /// `CTaskComplexFleeShooting::ControlSubTask(CPed*)` (0x65CA90, `ret 4`; FRONTIER-2 part 4, crossing 4000). Without a
+    /// secondary attack task: move state (+0x30) sprint (7); once the gun timer is out and the ped's weapon aims with the
+    /// arm (info +0x18 bit 1) the timer restarts with the shoot time (+0x40) and a `CTaskSimpleUseGun(target, (0, 0, 0),
+    /// fire burst 3, burst 3, false)` becomes the secondary attack task. With one: move state run (6); a use-gun task
+    /// (0x3F9) fires a burst at the target (`ControlGun(ped, target, 3)`) until the timer is out, then, when its last command
+    /// (+0x10) was a burst, restarts the timer with the recover time (+0x44) and ends the burst (command 6). Then
+    /// `CTaskComplexSmartFleeEntity::ControlSubTask`.
+    #[hook(addr = 0x65CA90, conv = thiscall, name = "CTaskComplexFleeShooting::ControlSubTask", expect = "64 A1 00 00 00 00 6A FF 68 EB 40 84 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
+        let tm = ped.intelligence().read().byte_add(4);
+        let attack = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0));
+        if attack.is_null() {
+            self.move_state().write(7);
+            if self.gun_timer_out() {
+                let slot = isize::from(ped.active_weapon_slot().read());
+                let wt = rd::<i32>(ped.ptr(), 0x5A0 + slot * 0x1C);
+                let wi = get_weapon_info(wt, ped_get_weapon_skill(ped.ptr()));
+                if (rd::<u32>(wi, 0x18) >> 1) & 1 != 0 {
+                    self.gun_timer().start_time().write(TIME_MS.get());
+                    self.gun_timer().interval().write((self.shoot_time().read() as u32) as i32);
+                    self.gun_timer().started().write(true);
+                    let t = task_new(0x3C);
+                    let t = if t.is_null() { GPtr::NULL } else { use_gun_ctor(t, self.flee_from().get().ptr(), 0, 0, 0, 3, 3, 0) };
+                    TaskManager::from(ped.intelligence().read().byte_add(4)).set_task_secondary(t.into(), 0);
+                }
+            }
+        } else {
+            self.move_state().write(6);
+            if v_get_task_type(attack) == 0x3F9 {
+                if !self.gun_timer_out() {
+                    use_gun_control_gun(attack, ped.ptr(), self.flee_from().get().ptr(), 3);
+                } else if rd::<u8>(attack, 0x10) == 3 {
+                    self.gun_timer().start_time().write(TIME_MS.get());
+                    self.gun_timer().interval().write((self.shoot_recover_time().read() as u32) as i32);
+                    self.gun_timer().started().write(true);
+                    use_gun_control_gun(attack, ped.ptr(), self.flee_from().get().ptr(), 6);
+                }
             }
         }
-    } else {
-        wr::<u32>(this, 0x30, 6);
-        if v_get_task_type(attack) == 0x3F9 {
-            if !flee_gun_timer_out(this) {
-                use_gun_control_gun(attack, ped, rd::<GPtr<u8>>(this, 0xC), 3);
-            } else if rd::<u8>(attack, 0x10) == 3 {
-                wr::<u32>(this, 0x48, g::<u32>(0xB7_CB84).read());
-                wr::<u32>(this, 0x4C, rd::<u32>(this, 0x44));
-                wr::<u8>(this, 0x50, 1);
-                use_gun_control_gun(attack, ped, rd::<GPtr<u8>>(this, 0xC), 6);
-            }
-        }
+        flee_entity_control_sub_task_o(self.ptr(), ped.ptr())
     }
-    flee_entity_control_sub_task_o(this, ped)
 }
 
 
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_FLEE_ANY_MEANS_CONTROL_SUB_TASK,
-    HOOK_FLEE_ANY_MEANS_CREATE_NEXT_SUB_TASK,
-    HOOK_FLEE_SHOOTING_CONTROL_SUB_TASK,
+    HOOK_TASK_COMPLEX_FLEE_ANY_MEANS_CONTROL_SUB_TASK,
+    HOOK_TASK_COMPLEX_FLEE_ANY_MEANS_CREATE_NEXT_SUB_TASK,
+    HOOK_TASK_COMPLEX_FLEE_SHOOTING_CONTROL_SUB_TASK,
     HOOK_FLEE_ANY_MEANS_CREATE_SUB_TASK,
-    HOOK_FLEE_POINT_CREATE_SUB_TASK_PORT,
-    HOOK_FLEE_POINT_CREATE_FIRST_SUB_TASK,
-    HOOK_FLEE_POINT_CONTROL_SUB_TASK,
-    HOOK_FLEE_ENTITY_CREATE_SUB_TASK_PORT,
-    HOOK_FLEE_ENTITY_CREATE_FIRST_SUB_TASK,
+    HOOK_TASK_COMPLEX_SMART_FLEE_POINT_CREATE_SUB_TASK,
+    HOOK_TASK_COMPLEX_SMART_FLEE_POINT_CREATE_FIRST_SUB_TASK,
+    HOOK_TASK_COMPLEX_SMART_FLEE_POINT_CONTROL_SUB_TASK,
+    HOOK_TASK_COMPLEX_SMART_FLEE_ENTITY_CREATE_SUB_TASK,
+    HOOK_TASK_COMPLEX_SMART_FLEE_ENTITY_CREATE_FIRST_SUB_TASK,
     HOOK_FLEE_ENTITY_CONTROL_SUB_TASK,
 ];

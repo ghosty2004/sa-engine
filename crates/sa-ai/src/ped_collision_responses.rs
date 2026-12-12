@@ -319,8 +319,7 @@ fn route_round(this: GPtr<u8>, other: GPtr<u8>, simplest: GPtr<u8>) -> GPtr<u8> 
 /// The no-group half of `ComputePedCollisionWithPedResponse` (see the hook's doc comment); `result` is the
 /// response written to +0x24 afterwards.
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
-fn no_group_response(this: GPtr<u8>, other: GPtr<u8>, simplest: GPtr<u8>, my_ms: i32, other_ms: i32, in_front: bool,
-                     facing: bool, result: &mut GPtr<u8>) {
+fn no_group_response(this: GPtr<u8>, other: GPtr<u8>, simplest: GPtr<u8>, my_ms: i32, other_ms: i32, in_front: bool, facing: bool, result: &mut GPtr<u8>) {
     let set_say = |t: GPtr<u8>| wr::<GPtr<u8>>(this, 0x2C, t);
     let fall = |result: &mut GPtr<u8>| {
         let side = geometry_compute_entity_hit_side(other, ped(this));

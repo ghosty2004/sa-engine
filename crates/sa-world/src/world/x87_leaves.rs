@@ -6,10 +6,9 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
-use super::common::{g, rd};
+use super::common::rd;
+use sa_core::game::CURR_AREA;
 
-/// `CGame::currArea` (0xB72914)
-const CURR_AREA: usize = 0xB72914;
 
 /// `FUN_0041bcf0(float)` (0x41BCF0, cdecl): `fld` of the argument, FCOS, result in ST0.
 #[hook(addr = 0x41bcf0, conv = cdecl, name = "FUN_0041bcf0", expect = "D9 44 24 04 D9 FF C3",
@@ -34,7 +33,7 @@ pub fn x87_abs(a: u32) -> X87 {
        note = "AL result; the original leaves the caller's upper EAX bytes")]
 pub fn entity_is_in_current_area(this: GPtr<u8>) -> u8 {
     let area = rd::<u8>(this, 0x2F);
-    u8::from(u32::from(area) == g::<u32>(CURR_AREA).read() || area == 13)
+    u8::from(u32::from(area) == (CURR_AREA.get() as u32) || area == 13)
 }
 
 /// This module's registrations.

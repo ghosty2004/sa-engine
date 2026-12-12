@@ -21,6 +21,7 @@ use sa_core::bindings::matrix_update_rw_matrix as matrix_update_rw;
 use crate::bindings::get_num_fires_in_range;
 use crate::bindings::fire_manager_start_fire as start_fire;
 use crate::bindings::world_test_sphere_against_world as test_sphere_against_world;
+use crate::physical::shared::MOVING_LIST_HEAD;
 orig! {
     /// `CProjectileInfo::RemoveDetonatorProjectiles()` (0x738860)
     fn remove_detonator_projectiles() = cdecl 0x738860 => unported;
@@ -85,7 +86,7 @@ pub fn test_for_buildings_on_top_of_each_other() {
        expect = "57 8B 3D C8 AC B9 00",
        route = "L2", hazards = "heap-writes")]
 pub fn process_for_anim_viewer() {
-    let mut node = g::<GPtr<u8>>(0xB9_ACC8).read();
+    let mut node = MOVING_LIST_HEAD.get();
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
         node = rd::<GPtr<u8>>(node, 4);
@@ -103,7 +104,7 @@ pub fn process_for_anim_viewer() {
                 matrix_update_rw(mat, m);
             }
         }
-        update_rw_frame(e);
+        update_rw_frame(e.into());
     }
 }
 
@@ -144,7 +145,7 @@ pub fn use_detonator(creator: GPtr<u8>) {
             wr::<u16>(veh, 0x4DE, 500);
             wr::<GPtr<u8>>(veh, 0x4E0, creator);
             if !creator.is_null() {
-                register_reference(creator, veh.byte_add(0x4E0));
+                register_reference(creator.into(), veh.byte_add(0x4E0));
             }
         }
     });

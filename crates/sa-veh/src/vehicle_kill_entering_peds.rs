@@ -17,6 +17,7 @@ use sa_world::bindings::event_damage_ctor;
 use sa_world::bindings::event_damage_dtor;
 use sa_world::bindings::event_group_add;
 use sa_world::bindings::tm_find_active_task_by_type;
+use sa_core::timer::TIME_MS;
 
 #[hook(addr = 0x6D82F0, conv = thiscall, name = "CVehicle::KillPedsGettingInVehicle", this = "CVehicle",
        expect = "6A FF 68 60 87 84 00",
@@ -50,7 +51,7 @@ pub fn vehicle_kill_peds_getting_in_vehicle(this: Vehicle) {
         let mut ev = [0u32; 0x11];
         let ep: GPtr<u8> = GPtr::from_raw(&mut ev as *mut [u32; 0x11]).cast();
         let flag = (rd::<u32>(ped, 0x46C) >> 8) & 0xFFFF_FF01;
-        event_damage_ctor(ep, ped, g::<u32>(0xB7_CB84).read(), 0x33, 3, 0, 0, flag);
+        event_damage_ctor(ep, ped, TIME_MS.get(), 0x33, 3, 0, 0, flag);
         if event_damage_affects_ped(ep, ped) != 0 {
             damage_calc_compute_damage_response(cp, ped, ep.byte_add(0x38), 1);
         } else {

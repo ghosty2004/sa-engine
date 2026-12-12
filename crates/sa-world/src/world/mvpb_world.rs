@@ -31,6 +31,14 @@ use sa_stream::bindings::get_2d_effect;
 use crate::bindings::garage_is_entity_entirely_outside;
 use crate::bindings::entity_resolve_references;
 use crate::bindings::find_of_type_in_range_list;
+use crate::views::Garage;
+use crate::world::common::CAM_ENTITY;
+use crate::world::replay_playback::REPLAY_MODE;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::SIXTY;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use sa_core::views::EntityFlags;
 orig! {
     /// `CCustomRoadsignMgr::RenderRoadsignAtomic(RpAtomic*, const CVector&)` (0x6FF350, cdecl)
     fn render_roadsign_atomic(a: GPtr<u8>, cam: GPtr<u8>) = cdecl 0x6FF350 => unported;
@@ -58,17 +66,17 @@ orig! {
 /// (+0x10) is updated from the entity matrix (+0x14) or, without one, from the simple transform (+4).
 #[hook(addr = 0x446F90, conv = thiscall, name = "CEntity::UpdateRwMatrix", this = "CEntity", expect = "E9 5B 2C 12 01",
        route = "L2", hazards = "heap-writes")]
-pub fn entity_update_rw_matrix(this: GPtr<u8>) {
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+pub fn entity_update_rw_matrix(this: Entity) {
+    let rw = this.rw_object().read();
     if rw.is_null() {
         return;
     }
     let m = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-    let mat = rd::<GPtr<u8>>(this, 0x14);
+    let mat = this.matrix().get();
     if mat.is_null() {
-        simple_transform_update_rw_matrix(this.byte_add(4), m);
+        simple_transform_update_rw_matrix(this.ptr().byte_add(4), m);
     } else {
-        matrix_update_rw_matrix(mat, m);
+        matrix_update_rw_matrix(mat.into(), m);
     }
 }
 
@@ -76,18 +84,18 @@ pub fn entity_update_rw_matrix(this: GPtr<u8>) {
 /// effect (type 7) of their model at the camera position (`TheCamera` entity matrix position or its vector).
 #[hook(addr = 0x5342B0, conv = thiscall, name = "CEntity::RenderEffects", this = "CEntity", expect = "F6 41 1F 01 74 53",
        route = "L2", hazards = "none")]
-pub fn entity_render_effects(this: GPtr<u8>) {
-    if rd::<u8>(this, 0x1F) & 1 == 0 {
+pub fn entity_render_effects(this: Entity) {
+    if !this.flags().byte_intersects(EntityFlags::HAS_ROADSIGN_TEXT) {
         return;
     }
-    let mi = rd::<GPtr<u8>>(g::<u8>(0xA9B0C8), 4 * rd::<i16>(this, 0x22) as isize);
+    let mi = rd::<GPtr<u8>>(g::<u8>(0xA9B0C8), 4 * (this.model_index().read() as i16) as isize);
     let n = rd::<u8>(mi, 0xD) as i32;
     for i in 0..n {
         let e = get_2d_effect(mi, i);
         if rd::<u8>(e, 0xC) != 7 {
             continue;
         }
-        let ce = g::<GPtr<u8>>(0xB6F03C).read();
+        let ce = CAM_ENTITY.get();
         let cam = if ce.is_null() { GPtr::from_addr(0xB6F02C) } else { ce.byte_add(0x30) };
         render_roadsign_atomic(rd::<GPtr<u8>>(e, 0x2C), cam);
     }
@@ -136,22 +144,22 @@ pub fn entity_render(this: GPtr<u8>) {
 /// `DeleteRwObject`, `ResolveReferences`, then the `CPlaceable` destructor.
 #[hook(addr = 0x535E90, conv = thiscall, name = "CEntity::Destructor", this = "CEntity", expect = "6A FF E9 BE 10 ED FF",
        route = "L2", hazards = "heap-writes,entry-protection-read")]
-pub fn entity_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x863928);
-    let lod = rd::<GPtr<u8>>(this, 0x30);
+pub fn entity_dtor(this: Entity) {
+    this.vtable().write(0x863928);
+    let lod = this.lod().get();
     if !lod.is_null() {
-        wr::<u8>(lod, 0x34, rd::<u8>(lod, 0x34).wrapping_sub(1));
+        lod.num_lod_children().write(lod.num_lod_children().read().wrapping_sub(1));
     }
-    entity_delete_rw_object(this);
+    entity_delete_rw_object(this.into());
     entity_resolve_references(this);
-    placeable_dtor(this);
+    placeable_dtor(this.into());
 }
 
 /// Shared body of `RecordPedDeleted` / `RecordVehicleDeleted`: only while recording (mode byte 0xA43088 = 0),
 /// a 4-byte block `{type, 0, pool index (word)}` at the replay write position (moving to the next block when it
 /// would pass 0x18690), then the next byte is zeroed.
 fn record_deleted(e: GPtr<u8>, ty: u8, pool: usize, size: i32) {
-    if g::<u8>(0xA43088).read() != 0 {
+    if REPLAY_MODE.get() != 0 {
         return;
     }
     let pos = g::<u32>(0x97FB70);
@@ -227,13 +235,13 @@ pub fn replay_store_clothes_desc(desc: GPtr<u8>, out: GPtr<u8>) {
 /// for the player's vehicle when there is one, else for the player ped.
 #[hook(addr = 0x448E50, conv = thiscall, name = "thunk_FUN_01569180", this = "CGarage", expect = "E9 2B 03 12 01",
        route = "L2", hazards = "none")]
-pub fn garage_is_player_entirely_outside(this: GPtr<u8>, margin: f32) -> u32 {
+pub fn garage_is_player_entirely_outside(this: Garage, margin: f32) -> u32 {
     if !find_player_vehicle(-1, 0).is_null() {
         let v = find_player_vehicle(-1, 0);
-        garage_is_entity_entirely_outside(this, v, margin) as u32
+        garage_is_entity_entirely_outside(this.into(), v, margin) as u32
     } else {
         let p = find_player_ped(-1);
-        garage_is_entity_entirely_outside(this, p, margin) as u32
+        garage_is_entity_entirely_outside(this.into(), p, margin) as u32
     }
 }
 
@@ -241,7 +249,7 @@ pub fn garage_is_player_entirely_outside(this: GPtr<u8>, margin: f32) -> u32 {
 /// the garage's box (x range +0x28..+0x2C, y range +0x30..+0x34; 0 inside on an axis): `dy*dy + dx*dx` in x87.
 #[hook(addr = 0x447D80, conv = thiscall, name = "FUN_00447d80", this = "CGarage", expect = "D9 44 24 04 D8 59 28",
        route = "L2", hazards = "none")]
-pub fn garage_dist_sq_to_box(this: GPtr<u8>, px: f32, py: f32) -> X87 {
+pub fn garage_dist_sq_to_box(this: Garage, px: f32, py: f32) -> X87 {
     let axis = |v: f32, lo: f32, hi: f32| {
         if !x(v).fcom(x(lo)).test_parity(5) {
             x(v).fsub_m(lo)
@@ -251,14 +259,14 @@ pub fn garage_dist_sq_to_box(this: GPtr<u8>, px: f32, py: f32) -> X87 {
             X87::zero()
         }
     };
-    let dx = axis(px, rd::<f32>(this, 0x28), rd::<f32>(this, 0x2C));
-    let dy = axis(py, rd::<f32>(this, 0x30), rd::<f32>(this, 0x34));
+    let dx = axis(px, this.min_x().read(), this.max_x().read());
+    let dy = axis(py, this.min_y().read(), this.max_y().read());
     dy.fmul(dy).fadd(dx.fmul(dx))
 }
 
 /// `_ftol(floor((v * 0.02 + 60)))` with `v` an x87 value (PC 24), as the range scans compute sector indices.
 pub(crate) fn sector_index(v: X87) -> i32 {
-    let s = v.fmul_m(g::<f32>(0x858B38).read()).fadd_m(g::<f32>(0x858B34).read());
+    let s = v.fmul_m(ONE_FIFTIETH.get()).fadd_m(SIXTY.get());
     X87::from_f64_exact(floor_f64(s.to_f64())).ftol() as u32 as i32
 }
 

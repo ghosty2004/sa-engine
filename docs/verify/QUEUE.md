@@ -35,8 +35,8 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-c2-r | 2 | AI, MATH | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
 | frontier2-c24 | 3 | RENDER | d2a69cfa | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | frontier2-c27 | 1 | RW | 315e3940 | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| frontier2-data-1 | 20 | AI, RW, UNK-game | db4658ed | worktree-agent-a68b96ec4c15e8b53 | 20 | 0 | 0 | 0 | 0 | L2 20 |
-| frontier2-data-2 | 21 | AI, RENDER, SCRIPT, UNK-game, WORLD | db4658ed | worktree-agent-a68b96ec4c15e8b53 | 21 | 0 | 0 | 0 | 0 | L3-only 21 |
+| frontier2-data-1 | 20 | AI, RW, UNK-game | db4658ed | master | 20 | 0 | 0 | 0 | 0 | L2 20 |
+| frontier2-data-2 | 21 | AI, RENDER, SCRIPT, UNK-game, WORLD | db4658ed | master | 21 | 0 | 0 | 0 | 0 | L3-only 21 |
 | intro-ai-1 | 1 | AI | 0657df0a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | intro2-1-r | 4 | RW | db7aa84f | master | 4 | 0 | 0 | 0 | 0 | L2 4 |
 | intro3-11-r | 1 | WORLD | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |

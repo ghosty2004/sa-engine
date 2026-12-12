@@ -50,11 +50,11 @@ fn cam_target_slot(this: GPtr<u8>) -> GPtr<u8> {
 fn retarget(slot: GPtr<u8>, new: impl FnOnce() -> GPtr<u8>) {
     let old = slot.cast::<GPtr<u8>>().read();
     if !old.is_null() {
-        clean_up_old_reference(old, slot.cast::<u8>());
+        clean_up_old_reference(old.into(), slot.cast::<u8>());
     }
     let e = new();
     slot.cast::<GPtr<u8>>().write(e);
-    register_reference(e, slot);
+    register_reference(e.into(), slot);
 }
 
 #[hook]
@@ -138,11 +138,11 @@ impl Camera {
                 let cur = cs.cast::<GPtr<u8>>().read();
                 if target() != cur {
                     if !cur.is_null() {
-                        clean_up_old_reference(cur, cs.cast::<u8>());
+                        clean_up_old_reference(cur.into(), cs.cast::<u8>());
                     }
                     cam_target_slot(self.ptr()).cast::<GPtr<u8>>().write((target()).ptr());
                     let cs = cam_target_slot(self.ptr());
-                    register_reference(cs.cast::<GPtr<u8>>().read(), cs);
+                    register_reference(cs.cast::<GPtr<u8>>().read().into(), cs);
                 }
             }
         } else {
@@ -161,14 +161,14 @@ impl Camera {
         if rd::<i32>(focus_ped(), PED_STATE) == 0x3B && !locked && !busy && self.car_zoom().read() != 0 {
             let old = target();
             if !old.is_null() {
-                clean_up_old_reference(old.ptr(), slot.cast::<u8>());
+                clean_up_old_reference(old.ptr().into(), slot.cast::<u8>());
             }
             slot.cast::<GPtr<u8>>()
                 .write(rd::<GPtr<u8>>(focus_ped(), PED_VEHICLE));
             if rd::<GPtr<u8>>(focus_ped(), PED_VEHICLE).is_null() {
                 slot.cast::<GPtr<u8>>().write(find_player_ped(-1));
             }
-            register_reference((target()).ptr(), slot);
+            register_reference((target()).ptr().into(), slot);
         }
         let s = rd::<i32>(focus_ped(), PED_STATE);
         if (s == 0x39 || s == 0x35) && !locked {

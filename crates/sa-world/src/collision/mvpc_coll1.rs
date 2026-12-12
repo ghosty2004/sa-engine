@@ -24,8 +24,6 @@ use crate::world::common::{g, rd, wr};
 
 /// `g_surfaceInfos` (0xB79538)
 const SURFACE_INFOS: u32 = 0xB79538;
-/// `CCollision::ms_iProcessLineNumCrossings`
-const NUM_CROSSINGS: usize = 0x9655D0;
 /// `1.0f / 4096` (0x858BFC)
 const K_1_4096: u32 = 0x858BFC;
 /// `1.0f / 128` (0x858B88)
@@ -65,6 +63,7 @@ pub(crate) use sa_core::field::ptr_of as local;
 pub(crate) use sa_core::field::copy3;
 
 use sa_core::field::gfu as kf;
+use crate::collision::prim::PROCESS_LINE_NUM_CROSSINGS;
 
 /// First-call initialiser of a function-static `CMatrix` (guard bit 0 of the dword at `guard`):
 /// sets the bit, clears the matrix's `m_pAttachMatrix` (+0x40) / `m_bOwnsAttachedMemory` (+0x44) and
@@ -223,7 +222,7 @@ pub fn process_line_of_sight(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8
         if !skip(rd::<u8>(tri, 6)) {
             let plane = rd::<GPtr<u8>>(cd, 0x1C).byte_add(i as isize * 0xA);
             if process_line_triangle_call(l, rd::<GPtr<u8>>(cd, 0x14), tri, plane, cp, min, GPtr::NULL) != 0 {
-                g::<u32>(NUM_CROSSINGS).write(g::<u32>(NUM_CROSSINGS).read().wrapping_add(1));
+                PROCESS_LINE_NUM_CROSSINGS.set(PROCESS_LINE_NUM_CROSSINGS.get().wrapping_add(1));
             }
         }
         i += 1;

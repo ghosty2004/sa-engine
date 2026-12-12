@@ -247,7 +247,7 @@ impl Cam {
                 }
                 if found {
                     if !exit_cam.read().is_null() {
-                        entity_register_reference(exit_cam.read(), GPtr::from_addr(EXIT_CAM));
+                        entity_register_reference(exit_cam.read().into(), GPtr::from_addr(EXIT_CAM));
                     }
                     mode.write(modes[i]);
                     if modes[i] == 3 {

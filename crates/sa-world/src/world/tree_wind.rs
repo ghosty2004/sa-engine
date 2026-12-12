@@ -16,7 +16,6 @@ use crate::bindings::wind_find_wind_modifier as wind_modifiers_find;
 /// `CTimer::m_UserPause` (0xB7CB49), `m_CodePause` (0xB7CB48), `m_snTimeInMilliseconds` (0xB7CB84)
 const TIMER_USER_PAUSE: usize = 0xB7CB49;
 const TIMER_CODE_PAUSE: usize = 0xB7CB48;
-const TIMER_TIME_MS: usize = 0xB7CB84;
 /// `CWeather::Wind` (0xC812F0), `CWeather::WindDir` x/y (0xC813E0, 0xC813E4)
 const WEATHER_WIND: usize = 0xC812F0;
 const WEATHER_WIND_DIR_X: usize = 0xC813E0;
@@ -27,6 +26,9 @@ const TREE_SWAY_TABLE: usize = 0x8CCF30;
 const MODEL_INFOS: usize = 0xA9B0C8;
 
 use sa_core::field::gf as k;
+use sa_core::timer::TIME_MS;
+use sa_core::view::View;
+use sa_core::views::Entity;
 
 /// `fild` of a dword, + 2^32 when negative (the unsigned conversion the original emits).
 fn fild_unsigned(v: u32) -> X87 {
@@ -48,11 +50,11 @@ fn fild_unsigned(v: u32) -> X87 {
 #[hook(addr = 0x534e90, conv = thiscall, name = "CEntity::ModifyMatrixForTreeInWind", expect = "51 A0 49 CB B7 00",
        this = "CEntity", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "writes the RW frame matrix (RW heap)")]
-pub fn entity_modify_matrix_for_tree_in_wind(this: GPtr<u8>) {
+pub fn entity_modify_matrix_for_tree_in_wind(this: Entity) {
     if g::<u8>(TIMER_USER_PAUSE).read() != 0 || g::<u8>(TIMER_CODE_PAUSE).read() != 0 {
         return;
     }
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let rw = this.rw_object().read();
     if rw.is_null() {
         return;
     }
@@ -61,14 +63,14 @@ pub fn entity_modify_matrix_for_tree_in_wind(this: GPtr<u8>) {
         return;
     }
     let wind = k(WEATHER_WIND);
-    let now = g::<u32>(TIMER_TIME_MS).read();
+    let now = TIME_MS.get();
     let at = m.byte_add(0x20);
     let v = if !x(wind).fcom(x(k(0x858B8C))).test_parity(5) {
-        let t = now.wrapping_add(this.addr() as u32) & 0xFFF;
+        let t = now.wrapping_add(this.ptr().addr() as u32) & 0xFFF;
         let amp = if !x(wind).fcom(x(k(0x858CC4))).test_parity(5) { k(0x858B4C) } else { k(0x863984) };
         fild_unsigned(t).fmul_m(k(0x863988)).fsin().fmul_m(amp)
     } else {
-        let i = (u32::from(rd::<u16>(this, 0x20)).wrapping_add(now << 3)) & 0xFFFF;
+        let i = (u32::from(this.random_seed().read()).wrapping_add(now << 3)) & 0xFFFF;
         let s = ((i >> 12) & 0xF) as usize;
         let f = fild_unsigned(i & 0xFFF).fmul_m(k(0x858BFC));
         let t = |n: usize| g::<f32>(TREE_SWAY_TABLE + 4 * n).read();
@@ -77,17 +79,17 @@ pub fn entity_modify_matrix_for_tree_in_wind(this: GPtr<u8>) {
         a.fadd(b).fadd_m(k(0x858624)).fmul_m(wind).fmul_m(k(0x859F00))
     };
     wr::<f32>(at, 0, v.to_f32());
-    let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFOS + 4 * (rd::<i16>(this, 0x22) as isize as usize)).read();
+    let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFOS + 4 * ((this.model_index().read() as i16) as isize as usize)).read();
     if rd::<u16>(mi, 0x12) & 0x7800 == 0x1000 {
         wr::<f32>(at, 0, x(k(WEATHER_WIND)).fmul_m(k(0x858B10)).fadd_m(rd::<f32>(at, 0)).to_f32());
     }
     wr::<u32>(at, 4, rd::<u32>(at, 0));
     wr::<f32>(at, 0, x(k(WEATHER_WIND_DIR_X)).fmul_m(rd::<f32>(at, 0)).to_f32());
     wr::<f32>(at, 4, x(k(WEATHER_WIND_DIR_Y)).fmul_m(rd::<f32>(at, 4)).to_f32());
-    let mat = rd::<GPtr<u8>>(this, 0x14);
-    let pos = if mat.is_null() { this.byte_add(4) } else { mat.byte_add(0x30) };
+    let mat = this.matrix().get();
+    let pos = if mat.is_null() { this.ptr().byte_add(4) } else { mat.ptr().byte_add(0x30) };
     wind_modifiers_find(rd::<u32>(pos, 0), rd::<u32>(pos, 4), rd::<u32>(pos, 8), GPtr::<f32>::cast::<u8>(at.cast()), GPtr::<f32>::cast::<u8>(at.byte_add(4).cast()));
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let rw = this.rw_object().read();
     if !rw.is_null() {
         rw_frame_update_objects(rd::<GPtr<u8>>(rw, 4));
     }

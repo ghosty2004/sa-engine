@@ -11,6 +11,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, jp5, rd, wr, x, xi};
+use sa_core::timer::TIME_MS;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
 
 /// / `CTrainNode*`.
 type Ptr = GPtr<u8>;
@@ -278,7 +280,7 @@ pub fn mark_surrounding_entities_for_collision_with_train(
     let min_y = lo(x(ymin));
     let max_x = hi(xmax);
     let max_y = hi(ymax);
-    let sc = g::<u16>(0xB7CD78);
+    let sc = CURRENT_SCAN_CODE.ptr();
     if sc.read() < 0xFFFF {
         sc.write(sc.read() + 1);
     } else {
@@ -349,7 +351,7 @@ pub fn train_ctor(t: Ptr, mi: u32, created_by: u32) -> Ptr {
     wr::<u8>(t, 0x488, 5);
     wr::<u32>(t, 0x40, f40);
     wr::<u32>(t, 0x1C, f1c);
-    wr::<u32>(t, 0x5C4, g::<u32>(0xB7CB84).read());
+    wr::<u32>(t, 0x5C4, TIME_MS.get());
     wr::<u16>(t, 0x5C8, 0);
     wr::<u8>(t, 0x5C0, 0);
     wr::<u32>(t, 0x5A8, 0);

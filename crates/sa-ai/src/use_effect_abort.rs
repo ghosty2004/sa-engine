@@ -14,7 +14,7 @@ use sa_world::bindings::vector_magnitude_sqr as vector_magnitude;
 use sa_core::bindings::vector_difference as vector_sub;
 orig! {
     /// `CTask::MakeAbortable(CPed*, eAbortPriority, const CEvent*)` (vtable +0x18), AL
-    fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: u32, event: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    fn v_make_abortable(t: GPtr<u8>, ped: Ped, prio: u32, event: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
     /// `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
     /// `CEvent::GetEventType()` (vtable +4)
@@ -43,6 +43,7 @@ pub fn car_drive_subclass_dtor(this: GPtr<u8>) {
 const K_RANGE: usize = 0x86E104;
 
 use sa_world::world::common::entity_pos;
+use sa_world::views::Ped;
 
 /// `CTaskComplexUseEffect::MakeAbortable(CPed* ped, eAbortPriority priority, const CEvent* event)` (0x6322F0,
 /// thiscall, `ret 0xC`), AL. The sub-task (+8) `MakeAbortable(ped, priority, event)` false -> 0. Else
@@ -52,12 +53,12 @@ use sa_world::world::common::entity_pos;
 /// = 1. Returns 1.
 #[hook(addr = 0x6322F0, conv = thiscall, name = "CTaskComplexUseEffect::MakeAbortable", expect = "8B 54 24 08 83 EC 0C",
        route = "L2", hazards = "heap-writes", recs = "intro")]
-pub fn use_effect_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: u32, event: GPtr<u8>) -> u8 {
+pub fn use_effect_make_abortable(this: GPtr<u8>, ped: Ped, prio: u32, event: GPtr<u8>) -> u8 {
     if v_make_abortable(rd::<GPtr<u8>>(this, 8), ped, prio, event) == 0 {
         return 0;
     }
     let a = rd::<GPtr<u8>>(this, 0x14);
-    attractor_manager_deregister_ped(get_ped_attractor_manager(), ped, a);
+    attractor_manager_deregister_ped(get_ped_attractor_manager(), ped.into(), a);
     wr::<u32>(this, 0x14, 0);
     wr::<u32>(this, 0x18, 0);
     if event.is_null() || v_task_type(rd::<GPtr<u8>>(this, 8)) != 0x393 {
@@ -68,7 +69,7 @@ pub fn use_effect_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: u32, event
         return 1;
     }
     let target = rd::<GPtr<u8>>(this, 8).byte_add(0x10);
-    let pos = entity_pos(ped);
+    let pos = entity_pos(ped.into());
     let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(target, 0)).to_f32();
     let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(target, 4)).to_f32();
     let k = g::<f32>(K_RANGE).read();

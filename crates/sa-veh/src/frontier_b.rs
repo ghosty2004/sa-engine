@@ -39,8 +39,8 @@ impl QuadBike {
         self.vtable().write(0x87_1AE8);
         ride_anim_data_ctor(self.ptr().byte_add(0x98C));
         let info = model_info_ptr(mi);
-        wr::<u32>(self.into(), 0x98C, 0xA);
-        wr::<u32>(self.into(), 0x988, (u32::from(rd::<u8>(info, 0x4A)) << 6).wrapping_add(0xC3_491C));
+        wr::<u32>(self.ptr(), 0x98C, 0xA);
+        wr::<u32>(self.ptr(), 0x988, (u32::from(rd::<u8>(info, 0x4A)) << 6).wrapping_add(0xC3_491C));
         self.sub_kind().write(VehicleKind::from_raw(2_i32));
         self.field_9_a8().at(1).write(0.0);
         self.field_9_a8().at(2).write(0.0);
@@ -61,7 +61,7 @@ impl Automobile {
     #[hook(addr = 0x6B3E90, conv = thiscall, name = "CAutomobile::SetupDamageAfterLoad", expect = "56 8B F1 8B 86 78 06 00 00",
            this = "CAutomobile", route = "L2", hazards = "heap-writes")]
     pub fn setup_damage_after_load(self) {
-        let has = |o: isize| rd::<u32>(self.into(), o) != 0;
+        let has = |o: isize| rd::<u32>(self.ptr(), o) != 0;
         if has(0x678) {
             set_bumper_damage(self.into(), 5, 0);
         }
@@ -97,27 +97,27 @@ impl Automobile {
             let back = tractor.byte_add(0x4C8);
             let t: GPtr<u8> = rd(back, 0);
             if !t.is_null() {
-                entity_clean_up_old_reference(t, back);
+                entity_clean_up_old_reference(t.into(), back);
                 wr::<u32>(rd::<GPtr<u8>>(link, 0), 0x4C8, 0);
             }
             entity_clean_up_old_reference(rd(link, 0), link);
             wr::<u32>(link, 0, 0);
         }
-        let st = rd::<u8>(self.into(), 0x36);
+        let st = rd::<u8>(self.ptr(), 0x36);
         if st >> 3 != 0xA && st >> 3 != 0xB {
             return 0;
         }
-        let driver: GPtr<u8> = rd(self.into(), 0x460);
+        let driver = self.driver().get();
         if !driver.is_null() {
-            if ped_is_player(driver) != 0 {
-                wr::<u8>(self.into(), 0x36, rd::<u8>(self.into(), 0x36) & 7);
+            if ped_is_player(driver.into()) != 0 {
+                wr::<u8>(self.ptr(), 0x36, self.info().kind().get());
             } else {
                 self.info().status().set(3);
             }
             return 1;
         }
         let below = !x(self.health().read()).fcom(x(ONE.get())).test_parity(5);
-        wr::<u8>(self.into(), 0x36, (st & 7) | if below { 0x28 } else { 0x20 });
+        wr::<u8>(self.ptr(), 0x36, (st & 7) | if below { 0x28 } else { 0x20 });
         1
     }
 }
@@ -151,10 +151,10 @@ impl Automobile {
             rd::<f32>(col, 4)
         };
         let finish = |z: sa_math::x87::X87| {
-            wr(out, 8, z.fsub_m(rd(self.into(), 0x898)).to_f32());
+            wr(out, 8, z.fsub_m(self.front_height_above_road().read()).to_f32());
             let mut tmp = [0u32; 3];
             let tp: GPtr<u8> = GPtr::from_raw(tmp.as_mut_ptr()).cast();
-            let r = matrix_mul_vec(tp, rd(self.into(), 0x14), out);
+            let r = matrix_mul_vec(tp, self.matrix().get().ptr(), out);
             for o in [0, 4, 8] {
                 wr::<u32>(out, o, rd(r, o));
             }
@@ -187,7 +187,7 @@ impl Automobile {
                 && !trailer.is_null()
                 && matches!(tm(trailer), 0x25E..=0x260));
         if hitch {
-            let frame: GPtr<u8> = rd(self.into(), 0x698);
+            let frame: GPtr<u8> = self.car_nodes().at(20).read();
             if !frame.is_null() {
                 let ltm = frame_get_ltm(frame);
                 for o in [0, 4, 8] {

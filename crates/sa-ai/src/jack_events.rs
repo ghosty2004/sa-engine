@@ -12,6 +12,7 @@ use crate::common::*;
 
 use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
+use sa_world::views::Ped;
 
 /// `CEventPedEnteredMyVehicle::CEventPedEnteredMyVehicle(CPed*, CVehicle*, eTargetDoor)` (0x4AEAC0, catalogue
 /// `FUN_004aeac0`, `ret 0xC`, SEH frame; vtable 0x85AFE8, event type 0x11): the `CEventEditableResponse` part inlined
@@ -19,7 +20,7 @@ use sa_world::bindings::entity_register_reference;
 /// references without a NULL check (as the original).
 #[hook(addr = 0x4AEAC0, conv = thiscall, name = "FUN_004aeac0", expect = "6A FF 68 C8 9C 83 00",
        route = "L2", hazards = "heap-writes", recs = "carjack")]
-pub fn event_ped_entered_my_vehicle_ctor(this: GPtr<u8>, ped: GPtr<u8>, veh: GPtr<u8>, door: u32) -> GPtr<u8> {
+pub fn event_ped_entered_my_vehicle_ctor(this: GPtr<u8>, ped: Ped, veh: GPtr<u8>, door: u32) -> GPtr<u8> {
     wr::<u32>(this, 4, 0);
     wr::<u8>(this, 8, 0);
     wr::<u8>(this, 0xC, 1);
@@ -27,10 +28,10 @@ pub fn event_ped_entered_my_vehicle_ctor(this: GPtr<u8>, ped: GPtr<u8>, veh: GPt
     wr::<u16>(this, 0x10, 0xFFFF);
     wr::<GPtr<u8>>(this, 0x18, veh);
     wr::<u32>(this, 0, 0x85AFE8);
-    wr::<GPtr<u8>>(this, 0x14, ped);
+    wr::<GPtr<u8>>(this, 0x14, ped.into());
     wr::<u32>(this, 0x1C, door);
-    entity_register_reference(ped, this.byte_add(0x14));
-    entity_register_reference(rd::<GPtr<u8>>(this, 0x18), this.byte_add(0x18));
+    entity_register_reference(ped.into(), this.byte_add(0x14));
+    entity_register_reference(rd::<GPtr<u8>>(this, 0x18).into(), this.byte_add(0x18));
     this
 }
 
@@ -44,7 +45,7 @@ pub fn event_ped_entered_my_vehicle_dtor(this: GPtr<u8>) {
     for off in [0x14, 0x18] {
         let e = rd::<GPtr<u8>>(this, off);
         if !e.is_null() {
-            entity_clean_up_old_reference(e, this.byte_add(off));
+            entity_clean_up_old_reference(e.into(), this.byte_add(off));
         }
     }
     wr::<u32>(this, 0, 0x85AB38);
@@ -56,7 +57,7 @@ fn one_ref_event_dtor(this: GPtr<u8>, vt: u32) {
     wr::<u32>(this, 0, vt);
     let e = rd::<GPtr<u8>>(this, 0x14);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.byte_add(0x14));
+        entity_clean_up_old_reference(e.into(), this.byte_add(0x14));
     }
     wr::<u32>(this, 0, 0x85AB38);
 }

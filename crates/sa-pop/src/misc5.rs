@@ -952,7 +952,7 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
         };
         wr::<u32>(ped, 0x46C, f);
         wr::<u32>(ped, 0x58C, veh.addr() as u32);
-        register_reference(veh, ped.byte_add(0x58C));
+        register_reference(veh.into(), ped.byte_add(0x58C));
         wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x40);
         set_clump_alpha(rd::<GPtr<u8>>(ped, 0x18), 0);
         if ped_type != 6 {
@@ -1544,7 +1544,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     if veh.is_null() {
         return 1;
     }
-    register_reference(veh, gp(0x96AB28));
+    register_reference(veh.into(), gp(0x96AB28));
     let mut cbuf = [0f32; 3];
     let c = find_player_coors(GPtr::from_raw(cbuf.as_mut_ptr()), -1);
     let car = || g::<GPtr<u8>>(0x96AB28).read();

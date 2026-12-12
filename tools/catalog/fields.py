@@ -14,8 +14,9 @@ rejects where MSVC accepts them get a minimal fix through a VFS overlay (`FIXES`
 tree is never changed. Headers that do not compile in this setting lose only the records that depend on them, and
 the checks below say which.
 
-Output: one row per field of every class that has a `VALIDATE_SIZE` in `catalog/layouts.csv` and of every class
-those embed or derive from (transitively; the classes the ports touch are among them): class, field (gta-reversed's
+Output: one row per field of every class that has a `VALIDATE_SIZE` in `catalog/layouts.csv` or is listed in
+`catalog/fields-wanted.txt` (classes whose methods are ported, without a size check), and of every class those embed or
+derive from (transitively; the classes the ports touch are among them): class, field (gta-reversed's
 name), rust (the Rust name: no Hungarian prefix, snake case; bitfield flags in SCREAMING_SNAKE_CASE; overridden by
 `catalog/field-names.csv`), offset, size, type, bits (`lo-hi` inside the byte at `offset`), array (element count),
 base (the class's direct base), source (file:line). Rows of the members of an anonymous struct or union are the
@@ -402,9 +403,11 @@ def field_line(idx, cls, field):
 
 
 # ---- the catalogue ----------------------------------------------------------------------------------------------
-def selected(recs, layouts):
-    """Classes with a VALIDATE_SIZE, then what they embed or derive from (records only, transitively)."""
+def selected(recs, layouts, wanted=()):
+    """Classes with a VALIDATE_SIZE and the ports' classes of `catalog/fields-wanted.txt`, then what they embed or
+    derive from (records only, transitively)."""
     want = [norm(r['type']) for r in layouts if r['kind'] == 'size' and norm(r['type']) in recs]
+    want += [c for c in wanted if c in recs]
     seen, out = set(), []
     while want:
         n = want.pop()
@@ -426,7 +429,10 @@ def build(src, cat):
     text, diag, stubbed = compile_layouts(src)
     recs = parse_dump(text)
     layouts = list(csv.DictReader(open(cat / 'layouts.csv', newline='')))
-    classes = selected(recs, layouts)
+    wanted = []
+    if (cat / 'fields-wanted.txt').exists():
+        wanted = [x.strip() for x in open(cat / 'fields-wanted.txt') if x.strip() and not x.startswith('#')]
+    classes = selected(recs, layouts, wanted)
     unknown = []
     for c in classes:
         for name, t, _, bits in own_fields(recs[c])[1]:

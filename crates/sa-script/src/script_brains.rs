@@ -76,7 +76,7 @@ pub fn remove_from_waiting_for_script_brain_array(entity: GPtr<u8>, model_index:
         let ent = at::<GPtr<u8>>(e, 0).read();
         if ent == entity && at::<u16>(e, 4).read() == id {
             if !ent.is_null() {
-                clean_up_old_reference(ent, e.cast::<u8>());
+                clean_up_old_reference(ent.into(), e.cast::<u8>());
             }
             at::<u32>(e, 0).write(0);
             at::<u16>(e, 4).write(0xFFFF);

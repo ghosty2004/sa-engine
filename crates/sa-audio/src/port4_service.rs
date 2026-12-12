@@ -399,7 +399,7 @@ pub fn sound_manager_request_new_sound(this: u32, src: u32) -> u32 {
             sound_assign(s, src);
             let ent = r32(src + 8);
             if ent != 0 {
-                clean_up_old_reference(GPtr::from_addr(ent as usize), GPtr::<GPtr<u8>>::cast::<u8>(GPtr::from_addr((src + 8) as usize)));
+                clean_up_old_reference(GPtr::<u8>::from_addr(ent as usize).into(), GPtr::<GPtr<u8>>::cast::<u8>(GPtr::from_addr((src + 8) as usize)));
                 w32(src + 8, 0);
             }
             sound_new_vpsl_entry(s);
@@ -577,7 +577,7 @@ pub fn sound_manager_service(this: u32) {
         let ent = r32(s + 8);
         w16(s + 0x58, 0);
         if ent != 0 {
-            clean_up_old_reference(GPtr::from_addr(ent as usize), GPtr::<GPtr<u8>>::cast::<u8>(GPtr::from_addr((s + 8) as usize)));
+            clean_up_old_reference(GPtr::<u8>::from_addr(ent as usize).into(), GPtr::<GPtr<u8>>::cast::<u8>(GPtr::from_addr((s + 8) as usize)));
             w32(s + 8, 0);
         }
         w16(s + 0x5E, 0);

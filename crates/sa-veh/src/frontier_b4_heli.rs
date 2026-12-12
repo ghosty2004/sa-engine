@@ -35,6 +35,9 @@ use sa_stream::bindings::find_player_wanted;
 use sa_world::world::common::entity_pos;
 
 use sa_pop::bindings::audio_say_pedless as say_pedless;
+use sa_core::timer::PREV_TIME_MS;
+use sa_world::views::VehicleFlags;
+use sa_world::views::VehicleFlags2;
 orig! {
     fn send_down_swat(h: GPtr<u8>) -> u8 = thiscall 0x6C69C0 => crate::views::Heli::send_down_swat_port;
     fn task_use_swat_rope_ctor(t: GPtr<u8>, rope: GPtr<u8>, heli: GPtr<u8>) -> GPtr<u8> = thiscall 0x659470 => unported;
@@ -79,9 +82,9 @@ impl Heli {
            note = "rand at_site 0x6C748E / 0x6C764D / 0x6C7672 / 0x6C7952; FSQRT of the light distance; reads an unwritten local only on a path that never uses it; fires a round, registers ropes")]
     pub fn process_control(self) {
         automobile_process_control(self.into());
-        if rd::<u8>(self.into(), 0x428) & 0x10 == 0 && !self.dust_particle().read().is_null() {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON) && !self.dust_particle().read().is_null() {
             fx_kill(self.dust_particle().read());
-            wr::<u32>(self.into(), 0x580, 0);
+            self.dust_particle().write(GPtr::NULL);
             self.heli_dust_fx_time_const().write(0.0);
         }
         let driver: Ped = self.driver().get();
@@ -96,7 +99,7 @@ impl Heli {
                 self.search_light_intensity().write(0.0);
                 break 'light;
             }
-            let mission = rd::<u8>(self.into(), 0x3BA);
+            let mission = rd::<u8>(self.ptr(), 0x3BA);
             let mut light = false;
             let mut target = GPtr::<u8>::NULL;
             let player_in_air = || {
@@ -107,8 +110,8 @@ impl Heli {
                 light = true;
                 shoot = true;
                 target = find_player_entity(-1);
-            } else if mission == 0x27 && !rd::<GPtr<u8>>(self.into(), 0x41C).is_null() && self.heli_flags().read() & 2 != 0 {
-                target = rd::<GPtr<u8>>(self.into(), 0x41C);
+            } else if mission == 0x27 && !rd::<GPtr<u8>>(self.ptr(), 0x41C).is_null() && self.heli_flags().read() & 2 != 0 {
+                target = rd::<GPtr<u8>>(self.ptr(), 0x41C);
                 light = true;
             } else if self.info().status().get() == 0 && self.model_index().read() == 0x1F1 && self.search_light_enabled().read_raw() != 0 {
                 light = true;
@@ -157,8 +160,8 @@ impl Heli {
                 elapsed = elapsed.wrapping_add((n as i32).wrapping_mul(-1000));
                 for _ in 0..n {
                     for k in (1..6isize).rev() {
-                        wr::<u32>(self.into(), 0x9C0 + 4 * k, rd::<u32>(self.into(), 0x9C0 + 4 * (k - 1)));
-                        wr::<u32>(self.into(), 0x9D8 + 4 * k, rd::<u32>(self.into(), 0x9D8 + 4 * (k - 1)));
+                        wr::<u32>(self.ptr(), 0x9C0 + 4 * k, rd::<u32>(self.ptr(), 0x9C0 + 4 * (k - 1)));
+                        wr::<u32>(self.ptr(), 0x9D8 + 4 * k, rd::<u32>(self.ptr(), 0x9D8 + 4 * (k - 1)));
                     }
                     self.search_light_timer().write(self.search_light_timer().read().wrapping_add(1000));
                     self.field_9_c0().x().write(f32_of(vx.fadd_m(p[0])));
@@ -239,7 +242,7 @@ impl Heli {
             let mut gun = [0f32; 3];
             matrix_mul_vec(vp(&mut gun), GPtr::<u8>::from(self.matrix().read()), vp(&mut off));
             let due = self.shoot_timer().read().wrapping_add(delay);
-            if now() > due && g::<u32>(0xB7_CB78).read() <= due && world_get_is_line_of_sight_clear(vp(&mut gun), vp(&mut p), 1, 0, 0, 0, 0, 0, 0) == 0 {
+            if now() > due && PREV_TIME_MS.get() <= due && world_get_is_line_of_sight_clear(vp(&mut gun), vp(&mut p), 1, 0, 0, 0, 0, 0, 0) == 0 {
                 let t = now();
                 self.shoot_timer().write(t);
                 self.time_for_minigun_firing().write(t);
@@ -278,7 +281,7 @@ impl Heli {
             let next = if ge_or_nan(roll, x(g::<f32>(0x8D_33A4).read())) { 0x96 } else { 0x190 };
             self.time_for_minigun_firing().write(now().wrapping_add(next));
         }
-        if rd::<u8>(self.into(), 0x3BA) == 0x28 && (self.num_swat_occupants().read() as u8) != 0 {
+        if rd::<u8>(self.ptr(), 0x3BA) == 0x28 && (self.num_swat_occupants().read() as u8) != 0 {
             send_down_swat(self.into());
             interesting_events_add(GPtr::from_addr(0xC0_B058), 0x1A, self.into());
         }
@@ -329,7 +332,7 @@ impl Heli {
            route = "L2", hazards = "heap-writes,x87-transcendental",
            note = "rand at_site 0x6C6A36; FSQRT distance; Magnitude / FindGroundZFor3DCoord ST0 read as f64; creates a ped, tasks and a rope")]
     pub fn send_down_swat(self) -> u8 {
-        let tp = entity_pos(rd::<GPtr<u8>>(self.into(), 0x41C));
+        let tp = entity_pos(rd::<GPtr<u8>>(self.ptr(), 0x41C));
         let t = [rd::<f32>(tp, 0), rd::<f32>(tp, 4), rd::<f32>(tp, 8)];
         if (self.num_swat_occupants().read() as u8) == 0 || self.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) || g::<u8>(0x8E_6314).read() != 1 {
             return 0;
@@ -392,7 +395,7 @@ impl Heli {
         wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) & 0xFFFF_FFFE);
         let left = (self.num_swat_occupants().read() as u8).wrapping_sub(1);
         self.num_swat_occupants().write((left) as i8);
-        wr::<u8>(self.into(), 0x9BA + isize::from(left), 0xAA);
+        wr::<u8>(self.ptr(), 0x9BA + isize::from(left), 0xAA);
         anim_blend_animation(rd::<GPtr<u8>>(ped, 0x18), 0, 0x98, 4.0);
         matrix_dtor(lm);
         1
@@ -415,7 +418,7 @@ impl Heli {
             if !HandlingData::from(Vehicle::from(self).handling_data().read()).model_flags().read().contains(HandlingModelFlags::IS_HELI) {
                 return;
             }
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
+            self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON);
             let d = x(ts).fmul_m(ELEVEN_OVER_20000.get());
             if ge_or_nan(d, x(self.wheel_speed().at(1).read())) {
                 self.wheel_speed().at(1).write(0.0);
@@ -431,12 +434,12 @@ impl Heli {
             }
             if !le_or_nan(x(self.wheel_speed().at(1).read()), x(f32::from_bits(0x3E19_999A))) {
                 let parked = self.physical_flags().read().contains(PhysicalFlags::TOUCHING_WATER) && (model == 0x1BF || model == 0x1A1);
-                let ctl = |o: isize| rd::<f32>(self.into(), o);
-                if rd::<u8>(self.into(), 0x42C) & 0x80 != 0 {
+                let ctl = |o: isize| rd::<f32>(self.ptr(), o);
+                if self.vehicle_flags2().byte_intersects(VehicleFlags2::IS_RC_VEHICLE) {
                     flying_control(self.into(), 2, ctl(0x98C), ctl(0x990), ctl(0x994), ctl(0x998));
                 } else {
                     let k = f32::from_bits(0x3CA3_D70A);
-                    let still = |o: isize| le_or_nan(x(rd::<f32>(self.into(), o)).fabs(), x(k));
+                    let still = |o: isize| le_or_nan(x(rd::<f32>(self.ptr(), o)).fabs(), x(k));
                     let skip = (self.num_contact_wheels().read() >= 4 || parked)
                         && le_or_nan(x(ctl(0x998)), X87::from_f64_exact(0.0))
                         && still(0x44)

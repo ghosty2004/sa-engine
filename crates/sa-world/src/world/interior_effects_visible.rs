@@ -22,7 +22,6 @@ orig! {
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8), `CGame::currArea` (0xB72914).
 const MODEL_INFOS: usize = 0xA9_B0C8;
-const CURR_AREA: usize = 0xB7_2914;
 
 use sa_core::field::ptr_of as p;
 
@@ -37,6 +36,7 @@ fn inside(v: [f32; 3], mn: &[f32; 3], mx: &[f32; 3]) -> bool {
 }
 
 use sa_core::field::rd3f as read3;
+use sa_core::game::CURR_AREA;
 
 /// The position of a ped: its matrix position, else its placement.
 fn ped_pos(ped: GPtr<u8>) -> [f32; 3] {
@@ -73,7 +73,7 @@ pub fn is_interior_effect_visible(_this: GPtr<u8>, _effect: GPtr<u8>, e: GPtr<u8
     let mut mx = [f32::from_bits(0xC974_23F0); 3];
     for c in corners.iter_mut() {
         if rd::<GPtr<u8>>(e, 0x14).is_null() {
-            allocate_matrix(e);
+            allocate_matrix(e.into());
             update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
         }
         let mut out = [0f32; 3];
@@ -126,7 +126,7 @@ pub fn get_visible_effects(this: GPtr<u8>, out: GPtr<u8>, max: i32) -> i32 {
         let mi = model_info(e);
         let area = rd::<u8>(e, 0x2F);
         if !rd::<GPtr<u8>>(e, 0x18).is_null()
-            && (u32::from(area) == g::<u32>(CURR_AREA).read() || area == 0xD)
+            && (u32::from(area) == (CURR_AREA.get() as u32) || area == 0xD)
             && rd::<u8>(mi, 0xD) != 0
         {
             let mut j: i32 = 0;

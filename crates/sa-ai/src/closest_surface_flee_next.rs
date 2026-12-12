@@ -10,6 +10,8 @@ use crate::common::*;
 
 use crate::bindings::bbox_corners_uncached;
 use crate::bindings::flee_entity_create_sub_task as smart_flee_entity_create_sub_task;
+use crate::views::TaskComplexSmartFleeEntity;
+use sa_core::view::View;
 orig! {
     /// `CPedGeometryAnalyser::ComputeClosestSurfacePoint(const CVector&, const CVector corners[4], CVector&)`
     /// (0x5F2C10, cdecl, AL)
@@ -33,24 +35,27 @@ pub fn compute_closest_surface_point_ped(ped: GPtr<u8>, e: GPtr<u8>, out: GPtr<u
     closest_surface_point_rect(p, cp, out)
 }
 
-/// `CTaskComplexSmartFleeEntity::CreateNextSubTask(CPed*)` (0x65C680, `ret 4`). The sub-task's type is read twice
-/// (the first result unused, as in the original). With a flee target (+0xC): after 0xCB `CreateSubTask(0x38E)`;
-/// otherwise (and without a target after 0xCB too) 0xCB / 0x38E finish with `CreateSubTask(0x516)`; anything else
-/// null.
-#[hook(addr = 0x65C680, conv = thiscall, name = "CTaskComplexSmartFleeEntity::CreateNextSubTask",
-       expect = "56 8B F1 8B 46 0C",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn smart_flee_entity_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
-    let has_target = rd::<u32>(this, 0xC) != 0;
-    task_get_type(rd::<GPtr<u8>>(this, 8));
-    let ty = task_get_type(rd::<GPtr<u8>>(this, 8));
-    if has_target && ty == 0xCB {
-        return smart_flee_entity_create_sub_task(this, 0x38E);
+#[hook]
+impl TaskComplexSmartFleeEntity {
+    /// `CTaskComplexSmartFleeEntity::CreateNextSubTask(CPed*)` (0x65C680, `ret 4`). The sub-task's type is read twice
+    /// (the first result unused, as in the original). With a flee target (+0xC): after 0xCB `CreateSubTask(0x38E)`;
+    /// otherwise (and without a target after 0xCB too) 0xCB / 0x38E finish with `CreateSubTask(0x516)`; anything else
+    /// null.
+    #[hook(addr = 0x65C680, conv = thiscall, name = "CTaskComplexSmartFleeEntity::CreateNextSubTask",
+           expect = "56 8B F1 8B 46 0C",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn create_next_sub_task(self, _ped: GPtr<u8>) -> GPtr<u8> {
+        let has_target = self.flee_from().is_some();
+        task_get_type(self.sub_task().get().ptr());
+        let ty = task_get_type(self.sub_task().get().ptr());
+        if has_target && ty == 0xCB {
+            return smart_flee_entity_create_sub_task(self.ptr(), 0x38E);
+        }
+        if ty == 0xCB || ty == 0x38E {
+            return smart_flee_entity_create_sub_task(self.ptr(), 0x516);
+        }
+        GPtr::NULL
     }
-    if ty == 0xCB || ty == 0x38E {
-        return smart_flee_entity_create_sub_task(this, 0x516);
-    }
-    GPtr::NULL
 }
 
 /// `CPedGeometryAnalyser::ComputeClosestSurfacePoint(const CVector& pos, CEntity& entity, CVector& out)` (0x5F36F0,
@@ -68,4 +73,4 @@ pub fn compute_closest_surface_point_pos(pos: GPtr<u8>, e: GPtr<u8>, out: GPtr<u
 
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_COMPUTE_CLOSEST_SURFACE_POINT_PED, HOOK_SMART_FLEE_ENTITY_CREATE_NEXT_SUB_TASK, HOOK_COMPUTE_CLOSEST_SURFACE_POINT_POS];
+pub const HOOKS: &[HookReg] = &[HOOK_COMPUTE_CLOSEST_SURFACE_POINT_PED, HOOK_TASK_COMPLEX_SMART_FLEE_ENTITY_CREATE_NEXT_SUB_TASK, HOOK_COMPUTE_CLOSEST_SURFACE_POINT_POS];

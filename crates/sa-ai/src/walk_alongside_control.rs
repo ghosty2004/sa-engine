@@ -52,9 +52,12 @@ const MOVE_ANIM_SPEED_SET: u32 = 0x10000;
 use sa_core::field::gf as kf;
 use sa_world::world::common::entity_pos;
 use crate::views::TaskManager;
-fn set_move_anim_speed_flag(ped: GPtr<u8>, on: bool) {
-    let f = rd::<u32>(ped, 0x478);
-    wr::<u32>(ped, 0x478, (f & !MOVE_ANIM_SPEED_SET) | if on { MOVE_ANIM_SPEED_SET } else { 0 });
+use crate::views::PedIntelligence;
+use sa_world::views::Ped;
+use sa_core::view::View;
+fn set_move_anim_speed_flag(ped: Ped, on: bool) {
+    let f = rd::<u32>(ped.ptr(), 0x478);
+    wr::<u32>(ped.ptr(), 0x478, (f & !MOVE_ANIM_SPEED_SET) | if on { MOVE_ANIM_SPEED_SET } else { 0 });
 }
 
 /// `speed - 0.0125` / `speed + 0.0125` rounded to the f32 argument slot.
@@ -65,9 +68,9 @@ fn step(speed: f32, up: bool) -> f32 {
 
 /// The equal-distance branch for one walk animation: the old speed is kept, `SetMoveAnimSpeed(anim)` computes the
 /// new one; within 0.013 of it the old speed is written back, else the old speed steps 0.0125 towards it.
-fn settle_speed(ped: GPtr<u8>, anim: GPtr<u8>) {
+fn settle_speed(ped: Ped, anim: GPtr<u8>) {
     let old = rd::<f32>(anim, 0x24);
-    ped_set_move_anim_speed(ped, anim);
+    ped_set_move_anim_speed(ped.into(), anim);
     let new = rd::<f32>(anim, 0x24);
     let v = if (approx_equal(old, new, SPEED_EPS) as u32) as u8 != 0 {
         old
@@ -100,17 +103,17 @@ fn settle_speed(ped: GPtr<u8>, anim: GPtr<u8>) {
 /// the ped's flag in its own argument slot (not observable).
 #[hook(addr = 0x685170, conv = thiscall, name = "CTaskComplexWalkAlongsidePed::ControlSubTask",
        expect = "83 EC 3C 53 56 8B F1", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let target = rd::<GPtr<u8>>(this, 0xC);
     if target.is_null() {
         let sub = rd::<GPtr<u8>>(this, 8);
-        return if v_task_make_abortable(sub, ped, 1, 0) != 0 { GPtr::NULL } else { rd::<GPtr<u8>>(this, 8) };
+        return if v_task_make_abortable(sub, ped.into(), 1, 0) != 0 { GPtr::NULL } else { rd::<GPtr<u8>>(this, 8) };
     }
-    let ped_walk = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0);
+    let ped_walk = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0);
     let target_walk = clump_get_association(GPtr::from_addr(rd::<u32>(rd::<GPtr<u8>>(this, 0xC), 0x18) as usize), 0);
     let ms = intel_get_move_state_from_go_to_task(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x47C));
     let moving = matches!(ms, 4 | 6 | 7);
-    let pp = entity_pos(ped);
+    let pp = entity_pos(ped.into());
     let tp = entity_pos(rd::<GPtr<u8>>(this, 0xC));
     let dx = X87::from_f32(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(pp, 0)).to_f32();
     let dy = X87::from_f32(rd::<f32>(tp, 4)).fsub_m(rd::<f32>(pp, 4)).to_f32();
@@ -124,16 +127,16 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
     let mut target_flag = false;
     let sub = rd::<GPtr<u8>>(this, 8);
     if v_task_type(sub) == 0x38B {
-        let intel = rd::<GPtr<u8>>(ped, 0x47C);
+        let intel = PedIntelligence::from(ped.intelligence().read());
         let off = [rd::<u32>(this, 0x14), rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C)];
-        let counter_high = rd::<i32>(intel, 0x274) > 8;
+        let counter_high = intel.another_static_counter().read() > 8;
         let seek = rd::<GPtr<u8>>(this, 8);
         for (k, v) in off.iter().enumerate() {
             wr::<u32>(seek, 0x44 + 4 * k as isize, *v);
         }
         wr::<f32>(seek, 0x20, 3.0);
-        let route = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x38A));
-        let go_to = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x384));
+        let route = GPtr::<u8>::from(TaskManager::from(ped.intelligence().read().byte_add(4)).find_active_task_by_type(0x38A));
+        let go_to = GPtr::<u8>::from(TaskManager::from(ped.intelligence().read().byte_add(4)).find_active_task_by_type(0x384));
         if !go_to.is_null() && route.is_null() {
             // The original's frame: point at +0, the 2D difference at +0xC, the `2 * forward` temporary at +8.
             let mut buf = [0u32; 6];
@@ -141,7 +144,7 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
             let point = base;
             let diff = base.byte_add(0xC);
             matrix_mul_vec(point.cast::<u8>(), rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x14), this.byte_add(0x14));
-            let ped_pos = entity_pos(ped);
+            let ped_pos = entity_pos(ped.into());
             vector_sub(diff, point, ped_pos);
             wr::<f32>(diff, 8, 0.0);
             if moving {
@@ -188,7 +191,7 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
                             settle_speed(ped, ped_walk);
                             ped_flag = true;
                             if !target_walk.is_null() {
-                                settle_speed(rd::<GPtr<u8>>(this, 0xC), target_walk);
+                                settle_speed(Ped::from(rd::<GPtr<u8>>(this, 0xC)), target_walk);
                                 target_flag = true;
                             }
                         }
@@ -199,16 +202,16 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
         }
         if counter_high
             && !X87::from_f32(dist2).fcom(X87::from_f32(kf(K_FOUR))).test_parity(5)
-            && v_task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, 0) != 0
+            && v_task_make_abortable(rd::<GPtr<u8>>(this, 8), ped.into(), 1, 0) != 0
         {
             wr::<f32>(this, 0x14, dx);
             wr::<f32>(this, 0x18, dy);
             wr::<u32>(this, 0x1C, 0);
-            return walk_alongside_create_sub_task(this, 0xCB, ped);
+            return walk_alongside_create_sub_task(this, 0xCB, ped.into());
         }
     }
     set_move_anim_speed_flag(ped, ped_flag);
-    set_move_anim_speed_flag(rd::<GPtr<u8>>(this, 0xC), target_flag);
+    set_move_anim_speed_flag(Ped::from(rd::<GPtr<u8>>(this, 0xC)), target_flag);
     rd::<GPtr<u8>>(this, 8)
 }
 

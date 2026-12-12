@@ -25,6 +25,8 @@ use sa_core::field::ptr_of as p3;
 use sa_core::field::rd3f as v3;
 
 use sa_core::field::write3 as put;
+use sa_world::views::Ped;
+use sa_core::view::View;
 /// `CPedGeometryAnalyser::ComputeRouteRoundSphere(const CPed& ped, const CColSphere& sphere, const CVector& start,
 /// const CVector& target, CVector& newTarget, CVector& detour)` (0x5F1890, cdecl). x87. P = the ped's position.
 ///
@@ -40,19 +42,12 @@ use sa_core::field::write3 as put;
 /// EAX's upper bytes are the original's leftovers (the `detour` pointer or `IntersectRay`'s result); not reproduced.
 #[hook(addr = 0x5F1890, conv = cdecl, name = "CPedGeometryAnalyser::ComputeRouteRoundSphere", expect = "8B 4C 24 04 8B 41 14",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
-pub fn compute_route_round_sphere(
-    ped: GPtr<u8>,
-    sphere: GPtr<u8>,
-    start: GPtr<u8>,
-    target: GPtr<u8>,
-    new_target: GPtr<u8>,
-    detour: GPtr<u8>,
-) -> u8 {
-    let m = rd::<GPtr<u8>>(ped, 0x14);
+pub fn compute_route_round_sphere(ped: Ped, sphere: GPtr<u8>, start: GPtr<u8>, target: GPtr<u8>, new_target: GPtr<u8>, detour: GPtr<u8>) -> u8 {
+    let m = ped.matrix().get();
     let pp = if m.is_null() {
-        ped.byte_add(4)
+        ped.ptr().byte_add(4)
     } else {
-        m.byte_add(0x30)
+        m.ptr().byte_add(0x30)
     };
     put(new_target, v3(target));
     let mut p1 = [0f32; 3];

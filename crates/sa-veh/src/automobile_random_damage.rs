@@ -12,6 +12,7 @@ use crate::common::{ftol32, model_info, rand_at, rand_frac, rd, xi};
 use sa_core::field::gf as k;
 
 use crate::bindings::dm_set_panel_status;
+use sa_world::views::Vehicle;
 
 fn random_below(site: u32, m: Option<f32>) -> i32 {
     let f = rand_frac(rand_at(site));
@@ -41,8 +42,8 @@ fn nth_unpicked(picked: &[u8], limit: i32, n: i32) -> i32 {
     i
 }
 
-fn damageable(car: GPtr<u8>, node: i32) -> bool {
-    let vs = rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(car, 0x22))), 0x5C);
+fn damageable(car: Vehicle, node: i32) -> bool {
+    let vs = rd::<GPtr<u8>>(model_info(i32::from(car.model_index().read() as i16)), 0x5C);
     rd::<u32>(vs, 0x310) & (1u32 << (node as u32 & 31)) != 0
 }
 
@@ -77,7 +78,7 @@ pub fn set_random_damage(car: GPtr<u8>, remove_stuff: u32) {
         let n = ftol32(r);
         let door = if i == 0 { n } else { nth_unpicked(&doors, 6, n) };
         let node = (node_from_door_call(door as u32) as u32) as i32;
-        if dm_get_door_status(dm.into(), door) == 0 && damageable(car, node) {
+        if dm_get_door_status(dm.into(), door) == 0 && damageable(car.into(), node) {
             dm_set_door_status(dm, door as u32, 2);
             set_component_visibility(car, rd::<GPtr<u8>>(car, 0x648 + 4 * node as isize), 2);
         }
@@ -90,7 +91,7 @@ pub fn set_random_damage(car: GPtr<u8>, remove_stuff: u32) {
         let r = rand_frac(rand_at(0x6A2735)).fmul(xi(mult));
         let panel = nth_unpicked(&panels, 7, ftol32(r));
         let node = (node_from_panel_call(panel as u32) as u32) as i32;
-        if dm_get_panel_status(dm, panel as u32) == 0 && damageable(car, node) {
+        if dm_get_panel_status(dm, panel as u32) == 0 && damageable(car.into(), node) {
             dm_set_panel_status(dm.into(), panel as u32, 1);
             set_component_visibility(car, rd::<GPtr<u8>>(car, 0x648 + 4 * node as isize), 2);
         }
@@ -118,7 +119,7 @@ pub fn set_total_damage(car: GPtr<u8>, randomness: u32) {
         if random && random_below(0x6A2827, Some(k(0x858B3C))) == 0 {
             dm_set_door_status(dm, door, 4);
             set_component_visibility(car, frame(node), 0);
-        } else if dm_get_door_status(dm.into(), door as i32) == 0 && damageable(car, node) {
+        } else if dm_get_door_status(dm.into(), door as i32) == 0 && damageable(car.into(), node) {
             dm_set_door_status(dm, door, 2);
             set_component_visibility(car, frame(node), 2);
         }
@@ -131,7 +132,7 @@ pub fn set_total_damage(car: GPtr<u8>, randomness: u32) {
         if random && random_below(0x6A28EC, Some(k(0x858B3C))) == 0 {
             dm_set_panel_status(dm.into(), panel, 3);
             set_component_visibility(car, frame(node), 0);
-        } else if dm_get_panel_status(dm, panel) == 0 && damageable(car, node) {
+        } else if dm_get_panel_status(dm, panel) == 0 && damageable(car.into(), node) {
             dm_set_panel_status(dm.into(), panel, 1);
             set_component_visibility(car, frame(node), 2);
         }

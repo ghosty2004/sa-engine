@@ -386,7 +386,7 @@ pub fn set_look_flag_heading(this: GPtr<u8>, heading: u32, _b: u32, over: u32) {
     wr::<u32>(this, 0x73C, heading);
     let e = look_ref(this).read();
     if !e.is_null() {
-        clean_up_old_reference(e, GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
+        clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     }
     look_ref(this).write(GPtr::NULL);
     wr::<u32>(this, 0x748, 0);
@@ -403,10 +403,10 @@ pub fn set_look_flag_entity(this: GPtr<u8>, ent: GPtr<u8>, _b: u32, over: u32) {
     wr::<u32>(this, 0x46C, (rd::<u32>(this, 0x46C) & !8) | 4);
     let e = look_ref(this).read();
     if !e.is_null() {
-        clean_up_old_reference(e, GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
+        clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     }
     look_ref(this).write(ent);
-    register_reference(ent, GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
+    register_reference(ent.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     wr::<u32>(this, 0x73C, 0x4974_23F0);
     wr::<u32>(this, 0x748, 0);
     look_tail(this);
@@ -418,10 +418,10 @@ pub fn set_aim_flag_entity(this: GPtr<u8>, ent: GPtr<u8>) {
     wr::<u32>(this, 0x46C, (rd::<u32>(this, 0x46C) & !0x20) | 0x10);
     let e = look_ref(this).read();
     if !e.is_null() {
-        clean_up_old_reference(e, GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
+        clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     }
     look_ref(this).write(ent);
-    register_reference(ent, GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
+    register_reference(ent.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     wr::<u32>(this, 0x748, 0);
 }
 
@@ -505,9 +505,7 @@ pub fn get_bike_riding_skill(this: GPtr<u8>) -> X87 {
     }
 }
 
-fn task_manager(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0x47C).byte_add(4)
-}
+use sa_world::world::common::task_manager_at as task_manager;
 
 /// The first active hold task (types 0x133, 0x134, 0x135), as `GetHoldingTask` searches.
 fn holding_task(this: GPtr<u8>) -> GPtr<u8> {
@@ -745,7 +743,7 @@ pub fn set_look_heading(this: GPtr<u8>, heading: u32) {
     wr::<u32>(this, 0x73C, heading);
     let e = look_ref(this).read();
     if !e.is_null() {
-        clean_up_old_reference(e, GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
+        clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     }
     look_ref(this).write(GPtr::NULL);
     wr::<u32>(this, 0x748, 0);
@@ -765,10 +763,10 @@ pub fn set_look_entity(this: GPtr<u8>, ent: GPtr<u8>) {
     wr::<u32>(this, 0x46C, (rd::<u32>(this, 0x46C) & !8) | 4);
     let e = look_ref(this).read();
     if !e.is_null() {
-        clean_up_old_reference(e, GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
+        clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     }
     look_ref(this).write(ent);
-    register_reference(ent, GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
+    register_reference(ent.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     wr::<u32>(this, 0x73C, 0x4974_23F0);
     wr::<u32>(this, 0x748, 0);
     look_tail(this);

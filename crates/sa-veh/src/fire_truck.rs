@@ -20,6 +20,8 @@ use crate::common::{f32_of, g, rand_at, rd, x, xi};
 use sa_core::bindings::{find_player_vehicle, frame_get_ltm, get_pad, matrix_mul_vec};
 use sa_pop::bindings::get_car_gun_up_down;
 use sa_world::bindings::{multiply3x3, multiply3x3_vm, pad_get_car_gun_fired, physical_get_speed};
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::TIME_MS;
 
 orig! {
     fn water_cannons_update_one(id: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>) = cdecl 0x728CB0 => unported;
@@ -58,7 +60,7 @@ impl Automobile {
         let swat = self.model_index().read() == SWAT_VAN;
         let ts = || fc(TIME_STEP);
         if self == find_player_vehicle(-1, 0) {
-            let cam = usize::from(g::<u8>(0xB6F081).read()) * 0x238;
+            let cam = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
             if g::<u16>(0xB6F1A8 + cam).read() == 0x12 {
                 let mut front = v3(GPtr::from_addr(0xB6F32C + cam));
                 let mut local = [0f32; 3];
@@ -142,7 +144,7 @@ impl Automobile {
                 x(step).fadd_m(self.doom_vertical_rotation().read())
             };
             self.doom_vertical_rotation().write(f32_of(nh));
-            let t = (g::<u32>(0xB7CB84).read() & 0xFFF) as i32;
+            let t = (TIME_MS.get() & 0xFFF) as i32;
             self.doom_horizontal_rotation().write(f32_of(xi(t).fmul_m(fc(0x863988)).fsin().fmul_m(fc(0x858FCC))));
         }
         let frame = self.car_nodes().at(20).read();

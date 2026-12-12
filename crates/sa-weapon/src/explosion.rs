@@ -448,11 +448,11 @@ pub fn add_explosion(victim: GPtr<u8>, creator: GPtr<u8>, ty: i32, px: f32, py: 
     for (off, ent) in [(0x18isize, creator), (0x1C, victim)] {
         let old = rp(e, off);
         if !old.is_null() {
-            clean_up_old_reference(old, e.byte_add(off));
+            clean_up_old_reference(old.into(), e.byte_add(off));
         }
         wp(e, off, ent);
         if !ent.is_null() {
-            register_reference(ent, e.byte_add(off));
+            register_reference(ent.into(), e.byte_add(off));
         }
     }
     wb(e, 0x28, 1);

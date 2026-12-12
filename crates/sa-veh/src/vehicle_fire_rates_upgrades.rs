@@ -13,6 +13,7 @@ use crate::common::{ftol32, g, rd, x, xi};
 
 use crate::bindings::get_atomic_id;
 use sa_rwcore::bindings::rp_clump_for_all_atomics as clump_for_all_atomics;
+use sa_world::views::VehicleFlags2;
 
 fn level_factor(this: GPtr<u8>) -> X87 {
     let k = f32::from_bits(0x3D80_0000);
@@ -80,7 +81,7 @@ pub fn vehicle_get_upgrade(this: Vehicle, slot: i32) -> i32 {
     match slot {
         15 if (this.handling_flags_int_value().read() as u32) & 0x8_0000 != 0 => model(0x8C_D760),
         16 if (this.handling_flags_int_value().read() as u32) & 0x2_0000 != 0 => model(0x8C_D76C),
-        17 if rd::<u8>(this.into(), 0x42E) & 0x10 != 0 => model(0x8C_D770),
+        17 if this.vehicle_flags2().byte_intersects(VehicleFlags2::UPGRADED_STEREO) => model(0x8C_D770),
         _ => -1,
     }
 }

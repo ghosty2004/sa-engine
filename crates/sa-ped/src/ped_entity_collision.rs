@@ -606,7 +606,7 @@ fn ground_contact(this: Ent, e: Ent, cps: Ent, n: i32, lcp: Ent, b43: u8, top: f
     if b43 == 0 && (et == ty::VEHICLE || et == ty::OBJECT) {
         let slot = this.byte_add(0x568);
         wp(slot, 0, e);
-        register_reference(e, slot.cast());
+        register_reference(e.into(), slot.cast());
         let pos = pos_ptr(e);
         f.fld(rf(lcp, 8));
         f.fsub_m(rf(pos, 8));
@@ -618,7 +618,7 @@ fn ground_contact(this: Ent, e: Ent, cps: Ent, n: i32, lcp: Ent, b43: u8, top: f
         wf(this, 0x56C, f.fstp());
         wf(this, 0x570, f.fstp());
         wf(this, 0x574, f.fstp());
-        register_reference(e, this.byte_add(0x584).cast());
+        register_reference(e.into(), this.byte_add(0x584).cast());
         if etype(e) == ty::VEHICLE && ru(e, 0x590) == 5 {
             wu(this, 0x470, ru(this, 0x470) | 2);
         } else {
@@ -629,7 +629,7 @@ fn ground_contact(this: Ent, e: Ent, cps: Ent, n: i32, lcp: Ent, b43: u8, top: f
         }
     } else {
         wp(this, 0x584, e);
-        register_reference(e, this.byte_add(0x584).cast());
+        register_reference(e.into(), this.byte_add(0x584).cast());
         wu(this, 0x470, ru(this, 0x470) & 0xFFFF_FF7D);
     }
     let z1 = rf(lcp, 0x2C + 8);

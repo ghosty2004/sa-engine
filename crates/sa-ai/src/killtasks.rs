@@ -105,7 +105,7 @@ fn arm(p: impl Fn() -> GPtr<u8>) {
 /// into its own dead argument slot (not reproduced: never read). The `CEventAcquaintancePedHate` objects live on
 /// the original's stack (Rust buffers here).
 #[hook(addr = 0x68DC60, conv = thiscall, name = "CTaskComplexKillCriminal::CreateFirstSubTask", expect = "6A FF 64 A1 00 00 00 00")]
-pub fn kill_criminal_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn kill_criminal_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let c = criminal(this);
     if c.is_null() || ped_is_player(c) != 0 {
         return GPtr::NULL;
@@ -116,7 +116,7 @@ pub fn kill_criminal_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
     } else {
         rd::<GPtr<u8>>(pd, 0)
     };
-    if rd::<u32>(wanted, 0x2C) != 0 || g::<u8>(AMBIENT_CRIME).read() == 0 || rd::<i32>(ped, 0x598) != 6 {
+    if rd::<u32>(wanted, 0x2C) != 0 || g::<u8>(AMBIENT_CRIME).read() == 0 || ped.ped_type().read() != 6 {
         return GPtr::NULL;
     }
     let cveh = rd::<GPtr<u8>>(criminal(this), 0x58C);
@@ -141,8 +141,8 @@ pub fn kill_criminal_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
         }
     }
     let cop_ref = this.byte_add(0x10);
-    wr::<GPtr<u8>>(cop_ref, 0, ped);
-    entity_register_reference(ped, cop_ref);
+    wr::<GPtr<u8>>(cop_ref, 0, ped.into());
+    entity_register_reference(ped.into(), cop_ref);
     if rd::<u8>(this, 0x18) != 0 {
         let c = criminal(this);
         if rd::<u32>(c, 0x478) & 0x800 == 0 {
@@ -167,7 +167,7 @@ pub fn kill_criminal_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
     let k = cop(this);
     if in_vehicle(k) && !rd::<GPtr<u8>>(k, 0x58C).is_null() {
         let drv = rd::<GPtr<u8>>(rd::<GPtr<u8>>(k, 0x58C), 0x460);
-        if drv == ped {
+        if drv == ped.ptr() {
             // 6a (0x68DE09)
             wr::<u8>(k, 0x7C0, 1);
             let k = cop(this);
@@ -232,7 +232,7 @@ pub fn kill_criminal_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
                     if mem.is_null() {
                         GPtr::NULL
                     } else {
-                        leave_car_ctor(mem, rd::<GPtr<u8>>(ped, 0x58C), 0, 0, 1, 0)
+                        leave_car_ctor(mem, ped.vehicle().read().into(), 0, 0, 1, 0)
                     }
                 };
                 if !t.is_null() {
@@ -248,7 +248,7 @@ pub fn kill_criminal_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
         let partner = rd::<GPtr<u8>>(k, 0x7A8);
         if partner.is_null()
             || !x(rd::<f32>(partner, 0x540))
-                .fcom(x(g::<f32>(0x858B50).read()))
+                .fcom(x(rdata::ZERO.get()))
                 .test_parity(0x41)
         {
             wr::<u8>(k, 0x7C0, 1);
@@ -256,11 +256,11 @@ pub fn kill_criminal_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
         task = Some(kill_on_foot(this, ped));
     }
     let task = task.unwrap_or(GPtr::NULL);
-    tail(this, ped, task)
+    tail(this, ped.into(), task)
 }
 
 /// Step 7 of 0x68DC60 (0x68E036): the sub-task from the criminal's vehicle state.
-fn step7(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+fn step7(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let c = criminal(this);
     if !in_vehicle(c) || rd::<GPtr<u8>>(c, 0x58C).is_null() {
         return kill_on_foot(this, ped);
@@ -270,22 +270,22 @@ fn step7(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
         if !r.is_null() {
             return r;
         }
-        let pveh = rd::<GPtr<u8>>(ped, 0x58C);
+        let pveh = ped.vehicle().get();
         if pveh.is_null() {
             return GPtr::NULL;
         }
         let c = criminal(this);
         if in_vehicle(c) && !rd::<GPtr<u8>>(c, 0x58C).is_null() {
-            let mission = if rd::<i32>(pveh, 0x590) == 9 { 0x35 } else { 0x12 };
+            let mission = if rd::<i32>(pveh.ptr(), 0x590) == 9 { 0x35 } else { 0x12 };
             let mem = task_new(0x2C);
             if mem.is_null() {
                 return GPtr::NULL;
             }
             let cv = rd::<GPtr<u8>>(criminal(this), 0x58C);
-            let speed = xi(i32::from(rd::<u8>(cv, 0x3D0))).fadd_m(g::<f32>(0x85862C).read());
+            let speed = xi(i32::from(rd::<u8>(cv, 0x3D0))).fadd_m(rdata::TEN.get());
             car_drive_mission_ctor(
                 mem,
-                rd::<GPtr<u8>>(ped, 0x58C),
+                ped.vehicle().read().into(),
                 cv,
                 mission as u32,
                 2,
@@ -297,7 +297,7 @@ fn step7(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
             if mem.is_null() {
                 return GPtr::NULL;
             }
-            car_drive_mission_ctor(mem, rd::<GPtr<u8>>(ped, 0x58C), criminal(this), 0x37, 2, 0x41A0_0000)
+            car_drive_mission_ctor(mem, ped.vehicle().read().into(), criminal(this), 0x37, 2, 0x41A0_0000)
         }
     } else {
         let r = reuse(this, 0x2C5);
@@ -308,14 +308,14 @@ fn step7(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
         if mem.is_null() {
             return GPtr::NULL;
         }
-        simple_car_drive_ctor(mem, rd::<GPtr<u8>>(ped, 0x58C), GPtr::NULL, 0)
+        simple_car_drive_ctor(mem, ped.vehicle().read().into(), GPtr::NULL, 0)
     }
 }
 
 /// Kill on foot (0x68E225 / 0x68E297): reuse a 0x3E8 sub-task (no weapon change), else a new
 /// `CTaskComplexKillPedOnFoot(criminal, -1, 0, 0, 0, true)` and `SetCurrentWeapon(22)` (also when the allocation
 /// failed).
-fn kill_on_foot(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+fn kill_on_foot(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let r = reuse(this, 0x3E8);
     if !r.is_null() {
         return r;
@@ -326,7 +326,7 @@ fn kill_on_foot(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     } else {
         kill_ped_on_foot_ctor(mem, criminal(this), -1, 0, 0, 0, 1)
     };
-    ped_set_current_weapon(ped, 0x16);
+    ped_set_current_weapon(ped.into(), 0x16);
     t
 }
 
@@ -399,16 +399,19 @@ use crate::bindings::event_handler_current_type;
 use sa_world::world::common::entity_pos;
 use sa_math::fpu::{gt, lt};
 use crate::views::{EventGroup, TaskManager};
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_core::rdata;
 
 orig! {
     /// virtual `CTask::MakeAbortable(CPed*, eAbortPriority, const CEvent*)` (vtable +0x18)
-    fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    fn v_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
     /// `CPed::SetPedDefaultDecisionMaker()` (0x5E06E0)
     fn set_ped_default_decision_maker(p: GPtr<u8>) = thiscall 0x5E06E0 => unported;
     /// `CTaskComplexKillCriminal::FindNextCriminalToKill(CPed*, bool)` (0x68C3C0, `ret 8`)
-    fn find_next_criminal_call(this: GPtr<u8>, ped: GPtr<u8>, any: u8) -> GPtr<u8> = thiscall 0x68C3C0 => kill_criminal_find_next_criminal_to_kill;
+    fn find_next_criminal_call(this: GPtr<u8>, ped: Ped, any: u8) -> GPtr<u8> = thiscall 0x68C3C0 => kill_criminal_find_next_criminal_to_kill;
     /// `CTaskComplexKillCriminal::ChangeTarget(CPed*)` (0x68C6E0, `ret 4`, AL)
-    fn change_target_call(this: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x68C6E0 => kill_criminal_change_target;
+    fn change_target_call(this: GPtr<u8>, ped: Ped) -> u8 = thiscall 0x68C6E0 => kill_criminal_change_target;
     /// virtual `CEvent::GetEventType()` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
     /// virtual `CEvent::GetSourceEntity()` (vtable +0x28)
@@ -459,12 +462,12 @@ fn dist_sq(a: GPtr<u8>, b: GPtr<u8>) -> X87 {
 /// (gta-reversed returns the nearest).
 #[hook(addr = 0x68C3C0, conv = thiscall, name = "CTaskComplexKillCriminal::FindNextCriminalToKill",
        expect = "51 8A 44 24 0C 55", route = "L2", hazards = "none")]
-pub fn kill_criminal_find_next_criminal_to_kill(this: GPtr<u8>, ped: GPtr<u8>, any: u8) -> GPtr<u8> {
+pub fn kill_criminal_find_next_criminal_to_kill(this: GPtr<u8>, ped: Ped, any: u8) -> GPtr<u8> {
     let mut best = GPtr::NULL;
     let mut reference = 0f32;
     let c = criminal(this);
     if any == 0 && !c.is_null() && alive_gt(c) {
-        reference = dist_sq(entity_pos(c), entity_pos(ped)).to_f32();
+        reference = dist_sq(entity_pos(c), entity_pos(ped.into())).to_f32();
     }
     let cp = cop(this);
     for i in 0..5 {
@@ -472,7 +475,7 @@ pub fn kill_criminal_find_next_criminal_to_kill(this: GPtr<u8>, ped: GPtr<u8>, a
         if cand.is_null() || !alive_gt(cand) || cand == criminal(this) {
             continue;
         }
-        let d = dist_sq(entity_pos(cand), entity_pos(ped));
+        let d = dist_sq(entity_pos(cand), entity_pos(ped.into()));
         // fcomp ref; test ah, 5; jnp take; else fld ref; fcomp 0; test ah, 0x44; jp skip
         if lt(d, x(reference)) || !x(reference).fcom(x(0.0)).test_parity(0x44) {
             best = cand;
@@ -488,12 +491,12 @@ pub fn kill_criminal_find_next_criminal_to_kill(this: GPtr<u8>, ped: GPtr<u8>, a
 /// `CTaskComplexKillCriminal` (0x451) gets `ChangeTarget(ped)` too, +0x19 is cleared and the result is true.
 #[hook(addr = 0x68C6E0, conv = thiscall, name = "CTaskComplexKillCriminal::ChangeTarget",
        expect = "53 8B D9 8B 4B 0C", route = "L2", hazards = "heap-writes")]
-pub fn kill_criminal_change_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn kill_criminal_change_target(this: GPtr<u8>, ped: Ped) -> u8 {
     let c = criminal(this);
     if ped == c {
         return 1;
     }
-    if ped.is_null() || dead(ped) {
+    if ped.is_null() || dead(ped.into()) {
         return 0;
     }
     if !c.is_null() && in_vehicle(c) {
@@ -507,14 +510,14 @@ pub fn kill_criminal_change_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mut i = 0;
     while i < 5 {
         let e = rd::<GPtr<u8>>(cp, 0x7AC + 4 * i);
-        if e == ped && alive_gt(e) {
+        if e == ped.ptr() && alive_gt(e) {
             let slot = this.byte_add(0xC);
             let old = criminal(this);
             if !old.is_null() {
                 entity_clean_up_old_reference(old, slot);
             }
             wr::<GPtr<u8>>(slot, 0, e);
-            entity_register_reference(e, slot);
+            entity_register_reference(e.into(), slot);
             break;
         }
         i += 1;
@@ -547,7 +550,7 @@ pub fn kill_criminal_change_target(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 #[hook(addr = 0x68E950, conv = thiscall, name = "CTaskComplexKillCriminal::ControlSubTask",
        expect = "6A FF 68 16 71 84 00", route = "L2", hazards = "heap-writes",
        note = "the CEventAcquaintancePedHate lives on the original's stack (a Rust buffer here); the SEH frame is not reproduced")]
-pub fn kill_criminal_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn kill_criminal_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let sub0 = sub_task(this);
     let mut chosen: i32 = 0xC8;
     if !criminal(this).is_null() {
@@ -563,7 +566,7 @@ pub fn kill_criminal_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
     let pd = rd::<GPtr<u8>>(world_find_player_ped(-1), 0x480);
     let wanted = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
     if rd::<u32>(wanted, 0x2C) != 0
-        && wanted_can_cop_join_pursuit(find_player_wanted(-1), ped) != 0
+        && wanted_can_cop_join_pursuit(find_player_wanted(-1), ped.into()) != 0
         && v_make_abortable(sub_task(this), ped, 1, GPtr::NULL) != 0
     {
         return GPtr::NULL;
@@ -575,19 +578,19 @@ pub fn kill_criminal_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
     if rd::<u8>(cop(this), 0x7C0) == 0 && (partner.is_null() || dead(partner)) {
         wr::<u8>(cop(this), 0x7C0, 1);
         cop_set_partner(cop(this), GPtr::NULL);
-        if in_vehicle(ped) && !veh_of(ped).is_null() {
+        if in_vehicle(ped) && !veh_of(ped.into()).is_null() {
             chosen = 0x2C0;
         }
     }
-    if dead(ped) {
+    if dead(ped.into()) {
         chosen = 0x516;
     } else if criminal(this).is_null() || dead(criminal(this)) {
-        criminal_gone(this, ped, partner, &mut chosen);
+        criminal_gone(this, ped.into(), partner, &mut chosen);
     } else {
         if rd::<u8>(cop(this), 0x7C0) == 0 {
-            passenger_choice(this, ped, partner, &mut chosen);
+            passenger_choice(this, ped.into(), partner, &mut chosen);
         } else {
-            driver_choice(this, ped, partner, &mut chosen);
+            driver_choice(this, ped.into(), partner, &mut chosen);
         }
         bike_chase(this, ped, &mut chosen);
     }
@@ -599,7 +602,7 @@ pub fn kill_criminal_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
     if !s.is_null() && v_task_type(s) == chosen {
         return sub_task(this);
     }
-    create_chosen(this, ped, chosen)
+    create_chosen(this, ped.into(), chosen)
 }
 
 /// The cop is a passenger (0x68EAD9): kill on foot (0x3E8) unless the partner sits in a vehicle or is entering one as
@@ -619,7 +622,7 @@ fn passenger_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &m
         *chosen = 0x2BC;
         return;
     }
-    if in_vehicle(partner) && lt(sub_mag(entity_pos(criminal(this)), entity_pos(v)), x(g::<f32>(0x858B34).read())) {
+    if in_vehicle(partner) && lt(sub_mag(entity_pos(criminal(this)), entity_pos(v)), x(rdata::SIXTY.get())) {
         *chosen = 0x3FE;
         return;
     }
@@ -646,7 +649,7 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
     let c = criminal(this);
     if in_vehicle(c) && !veh_of(c).is_null() {
         let cv = veh_of(c);
-        let flag = lt(x(rd::<f32>(cv, 0x4C0)), x(g::<f32>(0x859F80).read()));
+        let flag = lt(x(rd::<f32>(cv, 0x4C0)), x(rdata::TWO_HUNDRED_FIFTY.get()));
         let mut hate = false;
         if in_vehicle(ped) && !veh_of(ped).is_null() {
             if v_task_type(sub_task(this)) == 0x2D4 || v_task_type(sub_task(this)) == 0x3FE {
@@ -654,24 +657,24 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
                 if !lt(X87::from_f64_exact(vector_magnitude(veh_of(c).byte_add(0x44).cast())), x(g::<f32>(0x85A6F0).read())) {
                     wr::<f32>(this, 0x14, 1.0);
                 } else {
-                    let t = x(g::<f32>(0xB7CB5C).read()).fmul_m(g::<f32>(0x858B38).read()).fsubr_m(rd::<f32>(this, 0x14));
+                    let t = x(g::<f32>(0xB7CB5C).read()).fmul_m(rdata::ONE_FIFTIETH.get()).fsubr_m(rd::<f32>(this, 0x14));
                     wr::<f32>(this, 0x14, t.to_f32());
                     // fcomp 0; test ah, 0x41; jp: positive (or NaN) keeps waiting
                     if !t.fcom(x(0.0)).test_parity(0x41)
                         && event_handler_current_type(rd::<GPtr<u8>>(c, 0x47C).byte_add(0x34)) != 0x24
-                        && lt(sub_sq(entity_pos(veh_of(criminal(this))), entity_pos(veh_of(ped))), x(g::<f32>(0x8599D4).read()))
+                        && lt(sub_sq(entity_pos(veh_of(criminal(this))), entity_pos(veh_of(ped))), x(rdata::TWO_HUNDRED_TWENTY_FIVE.get()))
                     {
                         *chosen = 0x3E8;
-                        let n = find_next_criminal_call(this, ped, 0);
+                        let n = find_next_criminal_call(this, Ped::from(ped), 0);
                         if !n.is_null() {
-                            change_target_call(this, n);
+                            change_target_call(this, Ped::from(n));
                         }
                     }
                 }
             } else if v_task_type(sub_task(this)) == 0x2C5 && (partner.is_null() || dead(partner) || in_vehicle(partner)) {
                 *chosen = 0x2D4;
             }
-        } else if lt(X87::from_f64_exact(vector_magnitude(cv.byte_add(0x44).cast())), x(g::<f32>(0x858CC4).read())) {
+        } else if lt(X87::from_f64_exact(vector_magnitude(cv.byte_add(0x44).cast())), x(rdata::ONE_FIFTH.get())) {
             let near = |p: GPtr<u8>| lt(sub_sq(entity_pos(c), entity_pos(p)), x(g::<f32>(0x863204).read()));
             hate = near(ped) || (!partner.is_null() && !in_vehicle(partner) && near(partner));
         } else {
@@ -684,7 +687,7 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
                 let c = criminal(this);
                 let d = sub_sq(entity_pos(veh_of(c)), entity_pos(veh_of(ped))).to_f32();
                 let moving = !X87::from_f64_exact(vector_magnitude(veh_of(c).byte_add(0x44).cast()))
-                    .fcom(x(g::<f32>(0x858CC4).read()))
+                    .fcom(x(rdata::ONE_FIFTH.get()))
                     .c0();
                 if moving || gt(x(d), x(g::<f32>(0x85A700).read())) {
                     *chosen = 0x2BC + i32::from(rd::<u8>(cop(this), 0x7C0) != 0);
@@ -692,7 +695,7 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
             }
         }
         if hate || flag {
-            hate_event(this, ped);
+            hate_event(this, Ped::from(ped));
         }
         return;
     }
@@ -700,13 +703,13 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
     if in_vehicle(ped) && !pv.is_null() {
         let d = sub_sq(entity_pos(c), entity_pos(pv));
         let gone = partner.is_null() || dead(partner) || in_vehicle(partner);
-        if gt(d, x(g::<f32>(0x8599D4).read())) {
+        if gt(d, x(rdata::TWO_HUNDRED_TWENTY_FIVE.get())) {
             if gone {
                 *chosen = 0x2D4;
             }
             return;
         }
-        let k = if rd::<i32>(pv, 0x590) == 9 { g::<f32>(0x858C80).read() } else { g::<f32>(0x8599D0).read() };
+        let k = if rd::<i32>(pv, 0x590) == 9 { rdata::FIVE.get() } else { rdata::SIXTEEN.get() };
         let m = rd::<u8>(pv, 0x3BA);
         if (m != 0x37 && m != 0x36) || lt(d, x(k)) {
             *chosen = 0x3E8;
@@ -717,10 +720,10 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
         return;
     }
     let far = gt(sub_sq(entity_pos(c), entity_pos(ped)), x(g::<f32>(0x85A6E8).read()))
-        || gt(sub_sq(entity_pos(veh_of(ped)), entity_pos(ped)), x(g::<f32>(0x859F80).read()));
+        || gt(sub_sq(entity_pos(veh_of(ped)), entity_pos(ped)), x(rdata::TWO_HUNDRED_FIFTY.get()));
     if far {
-        let n = find_next_criminal_call(this, ped, 0);
-        *chosen = if !n.is_null() && change_target_call(this, n) != 0 { 0x3E8 } else { 0x2BD };
+        let n = find_next_criminal_call(this, Ped::from(ped), 0);
+        *chosen = if !n.is_null() && change_target_call(this, Ped::from(n)) != 0 { 0x3E8 } else { 0x2BD };
     }
 }
 
@@ -729,12 +732,12 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
 /// criminal's event group; the criminal gets its default decision maker; the vehicle's driver (not the criminal, not a
 /// player) gets the event, and every passenger (not the criminal, not a player) the event and its default decision
 /// maker. Then the event is destroyed (vtable 0x858E68, base destructor).
-fn hate_event(this: GPtr<u8>, ped: GPtr<u8>) {
+fn hate_event(this: GPtr<u8>, ped: Ped) {
     let mut ev = [0u32; 8];
     let e: GPtr<u8> = GPtr::from_raw(&mut ev as *mut [u32; 8]).cast();
-    event_ped_hate_ctor(e.addr() as u32, ped.addr() as u32);
+    event_ped_hate_ctor(e.addr() as u32, ped.ptr().addr() as u32);
     let c = criminal(this);
-    let task: u16 = if lt(x(rd::<f32>(veh_of(c), 0x4C0)), x(g::<f32>(0x859F80).read())) {
+    let task: u16 = if lt(x(rd::<f32>(veh_of(c), 0x4C0)), x(rdata::TWO_HUNDRED_FIFTY.get())) {
         0x2C0
     } else {
         let slot = (c.addr() as u32).wrapping_add(0x5A0).wrapping_add((i32::from(rd::<i8>(c, 0x718)) * 0x1C) as u32);
@@ -776,8 +779,8 @@ fn criminal_gone(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
     if v_task_type(sub_task(this)) == 0x3E8 {
         return;
     }
-    let n = find_next_criminal_call(this, ped, 1);
-    if !n.is_null() && change_target_call(this, n) != 0 {
+    let n = find_next_criminal_call(this, Ped::from(ped), 1);
+    if !n.is_null() && change_target_call(this, Ped::from(n)) != 0 {
         return;
     }
     if v_task_type(sub_task(this)) == 0x2BC || v_task_type(sub_task(this)) == 0x2BD {
@@ -802,8 +805,8 @@ fn criminal_gone(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
 /// chosen and the criminal within 60 → drive-by. With a drive-by chosen or running, the bike chases (status 3, style
 /// 2): the criminal's vehicle (mission 0x35, cruise speed `ftol(its speed + 10)`, +0x3C8 the same as f32) or the
 /// criminal itself (mission 0x37, cruise speed 20); the autopilot target (+0x41C) is set without a reference.
-fn bike_chase(this: GPtr<u8>, ped: GPtr<u8>, chosen: &mut i32) {
-    let pv = veh_of(ped);
+fn bike_chase(this: GPtr<u8>, ped: Ped, chosen: &mut i32) {
+    let pv = veh_of(ped.into());
     if pv.is_null() || rd::<i32>(pv, 0x590) != 9 {
         return;
     }
@@ -812,7 +815,7 @@ fn bike_chase(this: GPtr<u8>, ped: GPtr<u8>, chosen: &mut i32) {
     let mut go = false;
     if ty == 0x2D4
         && (before == 0xC8 || before == 0x2D4)
-        && lt(sub_mag(entity_pos(criminal(this)), entity_pos(veh_of(ped))), x(g::<f32>(0x858B34).read()))
+        && lt(sub_mag(entity_pos(criminal(this)), entity_pos(veh_of(ped.into()))), x(rdata::SIXTY.get()))
     {
         *chosen = 0x3FE;
         go = true;
@@ -820,13 +823,13 @@ fn bike_chase(this: GPtr<u8>, ped: GPtr<u8>, chosen: &mut i32) {
     if !go && before != 0x3FE && v_task_type(sub_task(this)) != 0x3FE {
         return;
     }
-    let v = || veh_of(ped);
+    let v = || veh_of(ped.into());
     let to_physics = |v: GPtr<u8>| wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
     let c = criminal(this);
     if in_vehicle(c) && !veh_of(c).is_null() {
         to_physics(v());
         wr::<u8>(v(), 0x3BA, 0x35);
-        let s = ftol32(xi(i32::from(rd::<u8>(veh_of(criminal(this)), 0x3D0))).fadd_m(g::<f32>(0x85862C).read()));
+        let s = ftol32(xi(i32::from(rd::<u8>(veh_of(criminal(this)), 0x3D0))).fadd_m(rdata::TEN.get()));
         wr::<u8>(v(), 0x3D0, s as u8);
         wr::<f32>(v(), 0x3C8, xi(i32::from(rd::<u8>(v(), 0x3D0))).to_f32());
         wr::<u8>(v(), 0x3B9, 2);
@@ -843,7 +846,7 @@ fn bike_chase(this: GPtr<u8>, ped: GPtr<u8>, chosen: &mut i32) {
 
 /// 0x68F53C: a criminal in a vehicle with passengers (+0x484) within 60 of the cop: every passenger in the vehicle
 /// without a drive-by (0x3FE) gets `CTaskSimpleGangDriveBy(cop, null, 70, 70, 8, false)` as primary task (slot 3).
-fn drive_bys_at_cop(this: GPtr<u8>, ped: GPtr<u8>) {
+fn drive_bys_at_cop(this: GPtr<u8>, ped: Ped) {
     let c = criminal(this);
     if c.is_null() || !in_vehicle(c) {
         return;
@@ -851,7 +854,7 @@ fn drive_bys_at_cop(this: GPtr<u8>, ped: GPtr<u8>) {
     let cv = veh_of(c);
     if cv.is_null()
         || rd::<u8>(cv, 0x484) == 0
-        || !lt(sub_mag(entity_pos(veh_of(criminal(this))), entity_pos(ped)), x(g::<f32>(0x858B34).read()))
+        || !lt(sub_mag(entity_pos(veh_of(criminal(this))), entity_pos(ped.into())), x(rdata::SIXTY.get()))
         || rd::<u8>(cv, 0x488) == 0
     {
         return;
@@ -864,7 +867,7 @@ fn drive_bys_at_cop(this: GPtr<u8>, ped: GPtr<u8>) {
             let t = if mem.is_null() {
                 GPtr::NULL
             } else {
-                gang_drive_by_ctor(mem, ped, GPtr::NULL, 0x428C_0000, 0x46, 8, 0)
+                gang_drive_by_ctor(mem, ped.into(), GPtr::NULL, 0x428C_0000, 0x46, 8, 0)
             };
             TaskManager::from(rd::<GPtr<u8>>(p, 0x47C).byte_add(4)).set_task(t.into(), 3, 0);
         }
@@ -909,7 +912,7 @@ fn create_chosen(this: GPtr<u8>, ped: GPtr<u8>, chosen: i32) -> GPtr<u8> {
                     return GPtr::NULL;
                 }
                 let cv = veh_of(criminal(this));
-                let speed = xi(i32::from(rd::<u8>(cv, 0x3D0))).fadd_m(g::<f32>(0x85862C).read());
+                let speed = xi(i32::from(rd::<u8>(cv, 0x3D0))).fadd_m(rdata::TEN.get());
                 car_drive_mission_ctor(mem, veh_of(ped), cv, mission, 2, f32_of(speed).to_bits())
             } else {
                 let mem = task_new(0x2C);
@@ -953,7 +956,7 @@ fn create_chosen(this: GPtr<u8>, ped: GPtr<u8>, chosen: i32) -> GPtr<u8> {
 /// sub-task's `MakeAbortable(ped, priority, event)`.
 #[hook(addr = 0x68DAD0, conv = thiscall, name = "CTaskComplexKillCriminal::MakeAbortable", expect = "83 EC 0C 53 55 56 8B 74 24 24",
        route = "L2", hazards = "heap-writes")]
-pub fn kill_criminal_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 {
+pub fn kill_criminal_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 {
     let sub_abort = || v_make_abortable(rd::<GPtr<u8>>(this, 8), ped, prio, ev);
     if ev.is_null() {
         return sub_abort();
@@ -983,10 +986,10 @@ pub fn kill_criminal_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev
             break 'change;
         }
         let c = rd::<GPtr<u8>>(this, 0xC);
-        if !c.is_null() && !lt(sub_sq(entity_pos(c), entity_pos(ped)), x(sa_core::field::gf(0x85A6E8))) {
+        if !c.is_null() && !lt(sub_sq(entity_pos(c), entity_pos(ped.into())), x(sa_core::field::gf(0x85A6E8))) {
             break 'change;
         }
-        change_target_call(this, v_source_entity(ev));
+        change_target_call(this, Ped::from(v_source_entity(ev)));
     }
     not_obeyed()
 }
@@ -997,7 +1000,7 @@ pub fn kill_criminal_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev
 
 orig! {
     /// `CTaskComplexKillCriminal::CreateSubTask(int, CPed*, bool)` (0x68C050, `ret 0xC`)
-    fn create_sub_task_call(this: GPtr<u8>, ty: i32, ped: GPtr<u8>, force: u8) -> GPtr<u8> = thiscall 0x68C050 => kill_criminal_create_sub_task;
+    fn create_sub_task_call(this: GPtr<u8>, ty: i32, ped: Ped, force: u8) -> GPtr<u8> = thiscall 0x68C050 => kill_criminal_create_sub_task;
 }
 
 /// `CTaskComplexKillCriminal::CreateSubTask(int type, CPed* ped, bool force)` (0x68C050, `ret 0xC`; the tail runs
@@ -1007,18 +1010,18 @@ orig! {
 #[hook(addr = 0x68C050, conv = thiscall, name = "CTaskComplexKillCriminal::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes",
        note = "allocates from the task pool; the SEH frame is not reproduced")]
-pub fn kill_criminal_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>, force: u8) -> GPtr<u8> {
+pub fn kill_criminal_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, force: u8) -> GPtr<u8> {
     if force == 0 {
         let s = sub_task(this);
         if !s.is_null() && v_task_type(s) == ty {
             return sub_task(this);
         }
     }
-    create_chosen(this, ped, ty)
+    create_chosen(this, ped.into(), ty)
 }
 
 /// `CreateSubTask(ty, ped, false)` then `+0x19 = 1` (the 0x68E929 tail of the kill-on-foot case).
-fn finish_with(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
+fn finish_with(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> {
     let t = create_sub_task_call(this, ty, ped, 0);
     wr::<u8>(this, 0x19, 1);
     t
@@ -1047,7 +1050,7 @@ fn finish_with(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
 /// +0x1A in the enter-as-driver case (the bytes do).
 #[hook(addr = 0x68E4F0, conv = thiscall, name = "CTaskComplexKillCriminal::CreateNextSubTask", expect = "83 EC 18 53 55 56 8B F1",
        route = "L2", hazards = "heap-writes")]
-pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let partner = rd::<GPtr<u8>>(cop(this), 0x7A8);
     let cs = |ty: i32| create_sub_task_call(this, ty, ped, 0);
     match v_task_type(sub_task(this)) {
@@ -1062,7 +1065,7 @@ pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
             let c = criminal(this);
             if rd::<u8>(this, 0x19) == 0 && !c.is_null() && !dead(c) {
                 if !(in_vehicle(c) && !veh_of(c).is_null()) {
-                    let pv = veh_of(ped);
+                    let pv = veh_of(ped.into());
                     if pv.is_null() {
                         return cs(0x3E8);
                     }
@@ -1073,11 +1076,11 @@ pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
                 return cs(if p { 0x2D4 } else { 0x2C5 });
             }
             let n = find_next_criminal_call(this, ped, 1);
-            if !n.is_null() && change_target_call(this, n) != 0 {
+            if !n.is_null() && change_target_call(this, Ped::from(n)) != 0 {
                 return create_sub_task_call(this, 0x3E8, ped, 1);
             }
             if in_vehicle(ped) {
-                let v = veh_of(ped);
+                let v = veh_of(ped.into());
                 if !v.is_null() {
                     wr::<u8>(v, 0x42D, rd::<u8>(v, 0x42D) & 0x7F);
                 }
@@ -1094,7 +1097,7 @@ pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
             cs(if fin == 0 && !c.is_null() && alive_gt(c) { 0x3E8 } else { 0x516 })
         }
         0x2C0 => {
-            if veh_of(ped).is_null() || rd::<u8>(this, 0x1A) != 0 {
+            if veh_of(ped.into()).is_null() || rd::<u8>(this, 0x1A) != 0 {
                 return cs(0x3E8);
             }
             let c = criminal(this);
@@ -1102,7 +1105,7 @@ pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
                 && !c.is_null()
                 && !dead(c)
                 && !(in_vehicle(c) && !veh_of(c).is_null())
-                && !gt(sub_sq(entity_pos(ped), entity_pos(c)), x(g::<f32>(0x85A6E8).read()))
+                && !gt(sub_sq(entity_pos(ped.into()), entity_pos(c)), x(g::<f32>(0x85A6E8).read()))
             {
                 return cs(0x3E8);
             }
@@ -1112,10 +1115,10 @@ pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
         0x3E8 => {
             let c = criminal(this);
             let n = if !c.is_null() && alive_gt(c) { c } else { find_next_criminal_call(this, ped, 1) };
-            if !n.is_null() && change_target_call(this, n) != 0 {
+            if !n.is_null() && change_target_call(this, Ped::from(n)) != 0 {
                 return create_sub_task_call(this, 0x3E8, ped, 1);
             }
-            if rd::<u8>(this, 0x1A) != 0 || veh_of(ped).is_null() {
+            if rd::<u8>(this, 0x1A) != 0 || veh_of(ped.into()).is_null() {
                 return finish_with(this, 0x516, ped);
             }
             let k = cop(this);

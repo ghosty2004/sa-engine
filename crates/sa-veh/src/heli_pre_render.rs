@@ -31,6 +31,8 @@ orig! {
 }
 
 use sa_core::field::ptr_of as buf;
+use sa_core::timer::TIME_STEP;
+use sa_world::views::VehicleFlags;
 
 /// Rotates a frame through the shared `CMatrix`: attached to the frame's matrix, the rotation
 /// replaced (`rotate`: `SetRotateX` / `SetRotateY` / `SetRotateZ` with the angle), the position
@@ -71,26 +73,26 @@ impl Heli {
             add_heli_search_light(r, buf(&mut target), 20.0, self.search_light_intensity().read().to_bits(), (self.ptr().addr() as u32).wrapping_add(0xB), 1, 1);
         }
         entity_get_col_model(self.into());
-        if rd::<u8>(self.into(), 0x42B) & 1 != 0 {
+        if self.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) {
             v_slot_d0(self.into());
             let handling = || Vehicle::from(self).handling_data().read();
             for wheel in 0..4i32 {
                 let o = 4 * wheel as isize;
-                let t = x(rd::<f32>(self.into(), 0x878 + o)).fdiv_m(rd::<f32>(self.into(), 0x888 + o)).fsubr_m(ONE.get());
-                let v = f32_of(x(rd::<f32>(self.into(), 0x7D4 + o)).fsub(t).fdiv(x(ONE.get()).fsub(t)));
+                let t = x(rd::<f32>(self.ptr(), 0x878 + o)).fdiv_m(rd::<f32>(self.ptr(), 0x888 + o)).fsubr_m(ONE.get());
+                let v = f32_of(x(rd::<f32>(self.ptr(), 0x7D4 + o)).fsub(t).fdiv(x(ONE.get()).fsub(t)));
                 let mut pos = [0u32; 3];
                 get_wheel_posn(mi, wheel, buf(&mut pos), 1);
                 let mut z = x(f32::from_bits(pos[2])).fadd_m(rd::<f32>(handling(), 0xB8));
                 if !jne_mask(x(v), x(0.0), 0x41) {
-                    z = z.fsub(x(v).fmul_m(rd::<f32>(self.into(), 0x878 + o)));
+                    z = z.fsub(x(v).fmul_m(rd::<f32>(self.ptr(), 0x878 + o)));
                 }
-                let cur = rd::<f32>(self.into(), 0x838 + o);
+                let cur = rd::<f32>(self.ptr(), 0x838 + o);
                 if z.fcom(x(cur)).test_any(0x41)
                     && !(self.physical_flags().read().contains(PhysicalFlags::ADD_MOVING_COLLISION_SPEED) && (self.handling_flags_int_value().read() as u32) & 0x2_0000 != 0)
                 {
                     z = z.fsub_m(cur).fmul_m(THREE_QUARTERS.get()).fadd_m(cur);
                 }
-                wr::<f32>(self.into(), 0x838 + o, f32_of(z));
+                wr::<f32>(self.ptr(), 0x838 + o, f32_of(z));
             }
         }
         for node in [4, 7, 2, 5] {
@@ -100,7 +102,7 @@ impl Heli {
         if model != 0x1D1 && model != 0x1F5 {
             do_heli_dust_effect(self.into(), 1.0, 1.0);
         }
-        let ts = || g::<f32>(0xB7_CB5C).read();
+        let ts = || TIME_STEP.get();
         let mut d = x(ts()).fmul_m(self.wheel_speed().at(1).read());
         if matches!(model, 0x1D5 | 0x1BF | 0x1E7 | 0x1E8 | 0x1F1) {
             d = d.fmul_m(g::<f32>(0x8D_33A0).read());

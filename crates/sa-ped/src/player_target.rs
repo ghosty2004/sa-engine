@@ -682,7 +682,7 @@ pub fn keep_area_around_player_clear(this: GPtr<u8>) {
         if ped_is_alive(ped) as u8 == 0 || membership_is_member(g::<u8>(GROUPS + 8), ped) as u8 != 0 {
             continue;
         }
-        if entity_get_is_on_screen(ped) != 0 && rd::<u8>(ped, 0x478) & 0x10 == 0 {
+        if entity_get_is_on_screen(ped.into()) != 0 && rd::<u8>(ped, 0x478) & 0x10 == 0 {
             let t = intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 0x38F);
             if !t.is_null() && rd::<GPtr<u8>>(t, 0xC) == this {
                 continue;
@@ -857,7 +857,7 @@ pub fn find_closest_car_sector_list(this: GPtr<u8>, list: GPtr<u8>, ped: GPtr<u8
             continue;
         }
         if rd::<u32>(e, 0x14) == 0 {
-            placeable_allocate_matrix(e);
+            placeable_allocate_matrix(e.into());
             simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
         }
         let m = rd::<GPtr<u8>>(e, 0x14);
@@ -1058,10 +1058,10 @@ fn set_reference(this: GPtr<u8>, off: isize, e: GPtr<u8>) {
     let slot = this.byte_add(off);
     let old = rd::<GPtr<u8>>(this, off);
     if !old.is_null() {
-        entity_clean_up_old_reference(old, slot.cast::<u8>());
+        entity_clean_up_old_reference(old.into(), slot.cast::<u8>());
     }
     wr::<GPtr<u8>>(this, off, e);
-    entity_register_reference(e, slot);
+    entity_register_reference(e.into(), slot);
 }
 
 /// `CPlayerPed::Compute3rdPersonMouseTarget(bool useCamTargetVector)` (0x60B650, `ret 4`): see
@@ -1311,7 +1311,7 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
         }
         let old = rd::<GPtr<u8>>(this, 0x71C);
         if !old.is_null() {
-            entity_clean_up_old_reference(old, this.byte_add(0x71C));
+            entity_clean_up_old_reference(old.into(), this.byte_add(0x71C));
         }
         wr::<u32>(this, 0x71C, 0);
         return 0;

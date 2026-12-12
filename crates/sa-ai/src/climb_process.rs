@@ -149,7 +149,7 @@ impl TaskSimpleClimb {
         let physical = entity_kind > 1 && entity_kind < 5;
         if physical {
             if entity.matrix().read().is_none() {
-                placeable_allocate_matrix(entity.ptr());
+                placeable_allocate_matrix(entity.ptr().into());
                 simple_transform_update_matrix(entity.placement().ptr(), entity.matrix().read().into());
             }
             let mut out = [0f32; 3];

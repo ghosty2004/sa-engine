@@ -32,9 +32,10 @@ fn v3(p: &mut [f32; 3]) -> GPtr<CVector> {
 }
 
 use sa_core::field::ptr_of as p8;
+use sa_world::world::common::CAM_ENTITY;
 
 fn cam_pos() -> GPtr<f32> {
-    let m = g::<GPtr<u8>>(0xB6F03C).read();
+    let m = CAM_ENTITY.get();
     if m.is_null() { GPtr::from_addr(0xB6F02C) } else { m.byte_add(0x30).cast() }
 }
 

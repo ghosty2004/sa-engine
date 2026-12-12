@@ -235,7 +235,7 @@ pub fn clear_weapon_target(this: GPtr<u8>) {
     let r: GPtr<GPtr<u8>> = this.byte_add(0x71C).cast();
     let e = r.read();
     if !e.is_null() {
-        clean_up_old_reference(e, r.cast::<u8>());
+        clean_up_old_reference(e.into(), r.cast::<u8>());
     }
     r.write(GPtr::NULL);
     camera_clear_player_weapon_mode(g::<u8>(THE_CAMERA));
@@ -248,7 +248,7 @@ pub fn clear_3rd_person_mouse_target(this: GPtr<u8>) {
     let r: GPtr<GPtr<u8>> = this.byte_add(0x79C).cast();
     let e = r.read();
     if !e.is_null() {
-        clean_up_old_reference(e, r.cast::<u8>());
+        clean_up_old_reference(e.into(), r.cast::<u8>());
         r.write(GPtr::NULL);
     }
 }
@@ -625,7 +625,7 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
     player_ped_set_initial_state(this, group_created);
     let r = rd::<GPtr<u8>>(this, 0x71C);
     if !r.is_null() {
-        entity_clean_up_old_reference(r, this.byte_add(0x71C));
+        entity_clean_up_old_reference(r.into(), this.byte_add(0x71C));
     }
     wr::<u32>(this, 0x71C, 0);
     ped_set_ped_state(this, 1);

@@ -31,6 +31,10 @@ orig! {
 }
 
 use sa_pop::carctrl3::time_step as ts;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_world::views::VehicleFlags;
+use sa_world::views::VehicleFlags2;
+use sa_world::world::gamelogic::SKIP_STATE;
 #[hook]
 impl Automobile {
     /// The pedal value is `(accel - brake) / 255` (in the aim-from-car task 0x3FE with camera mode
@@ -63,11 +67,11 @@ impl Automobile {
                 || pad_get_exit_vehicle(pad_get_pad((id as u32) as i32)) != 0;
         }
         if leaving {
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+            self.vehicle_flags().byte_insert(VehicleFlags::IS_HANDBRAKE_ON);
         } else {
             let hb = pad_get_hand_brake(pad_get_pad((id as u32) as i32)) != 0;
-            let f = rd::<u8>(self.into(), 0x428);
-            wr::<u8>(self.into(), 0x428, (f & !0x20) | if hb { 0x20 } else { 0 });
+            let f = rd::<u8>(self.ptr(), 0x428);
+            wr::<u8>(self.ptr(), 0x428, (f & !0x20) | if hb { 0x20 } else { 0 });
         }
         steering(self.into(), id);
         let s = self.raw_steer_angle().read();
@@ -96,7 +100,7 @@ impl Automobile {
         if (self.model_index().read() as i16) == -2 && x(pedal).fcom(x(0.0)) == Cmp::Less {
             pedal = f32_of(x(pedal).fmul_m(THREE_TENTHS.get()));
         }
-        if rd::<u8>(self.into(), 0x428) & 0x10 == 0 && rd::<u8>(self.into(), 0x42B) & 0x40 != 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON) && self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING) {
             pedal = 0.0;
         }
         pedals(self.into(), id, fwd, pedal, leaving);
@@ -131,7 +135,7 @@ impl Automobile {
         );
         self.steer_angle().write(angle);
         if rd::<u8>(h, 0xD0) & 0x40 != 0 {
-            let v = if rd::<u8>(self.into(), 0x428) & 0x20 != 0 {
+            let v = if self.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON) {
                 let c = g::<f32>(0x8D_3208).read();
                 x(c).fmul_m(self.f2nd_steer_angle().read()).fsub(x(ONE.get()).fsub_m(c).fmul_m(angle))
             } else {
@@ -139,7 +143,7 @@ impl Automobile {
             };
             self.f2nd_steer_angle().write(f32_of(v));
         }
-        if rd::<u8>(self.into(), 0x429) & 0x10 != 0 {
+        if self.vehicle_flags().byte_intersects(VehicleFlags::COMEDY_CONTROLS) {
             let r = (sa_core::orig::at_site(0x6A_DD79, sa_core::crt::rand) % 10) as u16;
             let step = f32::from_bits(0x3D4C_CCCD);
             match self.comedy_control_state().read() {
@@ -161,13 +165,13 @@ impl Automobile {
                 _ => {}
             }
         }
-        let disabled = if rd::<u16>(pad_get_pad(0), 0x10E) != 0 && g::<i32>(0x96_A8A0).read() != 2 {
+        let disabled = if rd::<u16>(pad_get_pad(0), 0x10E) != 0 && SKIP_STATE.get() != 2 {
             true
         } else {
             rd::<u8>(pad_get_pad(0), 0x118) != 0
         };
         if disabled {
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+            self.vehicle_flags().byte_insert(VehicleFlags::IS_HANDBRAKE_ON);
             self.brake_pedal().write(1.0);
             self.gas_pedal().write(0.0);
             keep_area_around_player_clear(find_player_ped(-1));
@@ -184,9 +188,9 @@ impl Automobile {
                 self.move_speed().z().write(nz);
             }
         }
-        if rd::<u8>(self.into(), 0x42D) & 2 != 0 {
+        if self.vehicle_flags2().byte_intersects(VehicleFlags2::ENGINE_BROKEN) {
             self.brake_pedal().write(f32::from_bits(0x3D4C_CCCD));
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
+            self.vehicle_flags().byte_remove(VehicleFlags::IS_HANDBRAKE_ON);
             self.gas_pedal().write(0.0);
         }
     }
@@ -196,7 +200,7 @@ fn steering(this: GPtr<u8>, id: i32) {
     let state = g::<i32>(0xC1_CC04);
     let steer = || rd::<f32>(this, 0x58C);
     let target = |lr: i16| xi(-i32::from(lr)).fmul_m(ONE_OVER_128.get());
-    if g::<u8>(0xB6_EC2E).read() == 0 || g::<u8>(0xC1_CC02).read() == 0 {
+    if USE_MOUSE_3RD_PERSON.get() == 0 || g::<u8>(0xC1_CC02).read() == 0 {
         let t = ts();
         let lr = pad_get_steering_left_right(pad_get_pad((id as u32) as i32));
         let v = target(lr).fsub_m(steer()).fmul_m(ONE_FIFTH_871058.get()).fmul_m(t).fadd_m(steer());

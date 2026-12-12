@@ -34,6 +34,7 @@ orig! {
 }
 
 use sa_pop::carctrl3::time_step;
+use sa_core::view::View;
 fn stop_nitro_effect(this: GPtr<u8>) {
     for o in [0x978, 0x97C] {
         let fx = rd::<GPtr<u8>>(this, o);
@@ -44,9 +45,9 @@ fn stop_nitro_effect(this: GPtr<u8>) {
     }
 }
 
-fn set_count_and_stop(this: GPtr<u8>, count: u8) {
-    wr::<u8>(this, 0x48A, count);
-    stop_nitro_effect(this);
+fn set_count_and_stop(this: Automobile, count: u8) {
+    this.nitro_boosts().write(count);
+    stop_nitro_effect(this.into());
 }
 
 #[hook]
@@ -75,13 +76,13 @@ impl Automobile {
         if boosts > 0 {
             self.handling_flags_int_value().write(((self.handling_flags_int_value().read() as u32) | 0x8_0000) as i32);
             self.tire_temperature().write(1.0);
-            set_count_and_stop(self.into(), boosts as u8);
+            set_count_and_stop(self, boosts as u8);
             return;
         }
         if boosts < 0 {
             self.handling_flags_int_value().write(((self.handling_flags_int_value().read() as u32) & 0xFFF7_FFFF) as i32);
             self.tire_temperature().write(1.0);
-            set_count_and_stop(self.into(), 0);
+            set_count_and_stop(self, 0);
             return;
         }
         if self.tire_temperature().read().to_bits() == 0x3F80_0000 && (self.nitro_boosts().read() as i8) > 0 {
@@ -101,7 +102,7 @@ impl Automobile {
                 stop_nitro_effect(self.into());
                 return;
             }
-            set_count_and_stop(self.into(), count.wrapping_sub(1));
+            set_count_and_stop(self, count.wrapping_sub(1));
             return;
         }
         let level = self.tire_temperature().read();
@@ -148,9 +149,9 @@ const FX_MAN: usize = 0xA9_AE80;
 const S_NITRO: usize = 0x87_1114;
 const K_MINUS_ONE: usize = 0x85_8C1C;
 
-fn exhaust_under_water(this: GPtr<u8>, e: &mut CVector) -> bool {
+fn exhaust_under_water(this: Automobile, e: &mut CVector) -> bool {
     let mut out = CVector::default();
-    let p = read_vec(matrix_mul_vec(vp(&mut out), rd::<GPtr<u8>>(this, 0x14), vp(e)));
+    let p = read_vec(matrix_mul_vec(vp(&mut out), this.matrix().get().ptr(), vp(e)));
     let mut level = 0f32;
     get_water_level(p.x, p.y, p.z, vp(&mut level), 1, GPtr::NULL) != 0 && !x(level).fcom(x(p.z)).c0()
 }
@@ -192,14 +193,14 @@ impl Automobile {
         let e1p = rd::<GPtr<u8>>(model_info((self.model_index().read() as i16) as i32), 0x5C).byte_add(0x48);
         let mut e1 = read_vec(e1p);
         let wet_water = self.physical_flags().read().contains(PhysicalFlags::TOUCHING_WATER);
-        let wet1 = wet_water && exhaust_under_water(self.into(), &mut e1);
+        let wet1 = wet_water && exhaust_under_water(self, &mut e1);
         let double = || HandlingData::from(Vehicle::from(self).handling_data().read()).model_flags().read().contains(HandlingModelFlags::DOUBLE_EXHAUST);
         let mut e2 = CVector::default();
         let mut wet2 = false;
         if double() {
             e2 = CVector::new(f32_of(x(e1.x).fmul_m(gf(K_MINUS_ONE))), e1.y, e1.z);
             if self.physical_flags().read().contains(PhysicalFlags::TOUCHING_WATER) {
-                wet2 = exhaust_under_water(self.into(), &mut e2);
+                wet2 = exhaust_under_water(self, &mut e2);
             }
         }
         let obj = self.rw_object().read();

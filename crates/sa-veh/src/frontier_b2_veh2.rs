@@ -15,6 +15,7 @@ use sa_core::bindings::get_pad;
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::{add_projectile, pad_start_shake};
 use sa_world::world::common::entity_pos;
+use sa_core::timer::TIME_MS;
 
 orig! {
     pub(crate) fn get_plane_ordnance_rate_of_fire(v: GPtr<u8>, ty: u32) -> i32 = thiscall 0x6D4590 => crate::vehicle_fire_rates_upgrades::vehicle_get_plane_ordnance_rate_of_fire;
@@ -30,7 +31,7 @@ orig! {
        this = "CVehicle", route = "L2", hazards = "none")]
 pub fn vehicle_get_plane_ordnance_position(this: Vehicle, out: GPtr<u8>, ty: u32) -> GPtr<u8> {
     let model = i32::from(this.model_index().read() as i16);
-    let (mut v, set) = gun_dummy_position(this.into());
+    let (mut v, set) = gun_dummy_position(this);
     if !set {
         let src = match model {
             0x1A9 => Some(0x8D_3640),
@@ -66,7 +67,7 @@ pub fn vehicle_possibly_drop_free_fall_bomb(this: Vehicle, ty: u32, check: u32) 
     let last = if ty == 1 { this.projectile_weapon_firing_time().read() } else { this.additional_projectile_weapon_firing_time().read() };
     if check as u8 != 0 {
         let r = get_plane_ordnance_rate_of_fire(this.into(), ty);
-        if g::<u32>(0xB7_CB84).read() <= (r as u32).wrapping_add(last) {
+        if TIME_MS.get() <= (r as u32).wrapping_add(last) {
             return;
         }
     }
@@ -76,33 +77,33 @@ pub fn vehicle_possibly_drop_free_fall_bomb(this: Vehicle, ty: u32, check: u32) 
     let mut b = [0f32; 3];
     let bp = GPtr::from_raw(b.as_mut_ptr()).cast::<u8>();
     get_plane_ordnance_position(this.into(), bp, ty);
-    let flags = rd::<u8>(this.into(), 0x4A9);
+    let flags = rd::<u8>(this.ptr(), 0x4A9);
     let side = (flags >> 2) & 3;
     let bx = if side != 0 { x(rd(bp, 0)).fchs() } else { x(rd(bp, 0)) };
     let px = x(a[0]).fadd(bx).to_f32();
     let py = x(rd(bp, 4)).fadd_m(a[1]).to_f32();
     let new = ((u8::from(side == 0) << 2) ^ flags) & 0xC ^ flags;
     let pz = x(rd(bp, 8)).fadd_m(a[2]).to_f32();
-    wr::<u8>(this.into(), 0x4A9, new);
+    wr::<u8>(this.ptr(), 0x4A9, new);
     add_projectile(this.into(), 0x15, px, py, pz, 0.0, m.ptr().byte_add(0x10), GPtr::NULL);
-    shake_and_stamp(this.into(), ty);
+    shake_and_stamp(this, ty);
 }
 
 /// The vehicle structure's gun dummy (model info +0x5C, +0x9C) as raw bits, and whether any
 /// coordinate is non-zero (each compared with 0.0 through `fcomp [0x858B50]; test ah, 0x44; jp`, so
 /// NaN counts as non-zero).
-pub(crate) fn gun_dummy_position(this: GPtr<u8>) -> ([u32; 3], bool) {
-    let d = rd::<GPtr<u8>>(crate::common::model_info(i32::from(rd::<i16>(this, 0x22))), 0x5C).byte_add(0x9C);
+pub(crate) fn gun_dummy_position(this: Vehicle) -> ([u32; 3], bool) {
+    let d = rd::<GPtr<u8>>(crate::common::model_info(i32::from(this.model_index().read() as i16)), 0x5C).byte_add(0x9C);
     let v = [rd::<u32>(d, 0), rd::<u32>(d, 4), rd::<u32>(d, 8)];
     let zero = x(ZERO.get());
     let nonzero = |b: u32| x(f32::from_bits(b)).fcom(zero).test_parity(0x44);
     (v, nonzero(v[0]) || nonzero(v[1]) || nonzero(v[2]))
 }
 
-pub(crate) fn player_driver_pad(this: GPtr<u8>) -> Option<i32> {
-    let d = rd::<GPtr<u8>>(this, 0x460);
-    if !d.is_null() && ped_is_player(d) != 0 {
-        let n = rd::<u32>(rd::<GPtr<u8>>(this, 0x460), 0x598);
+pub(crate) fn player_driver_pad(this: Vehicle) -> Option<i32> {
+    let d = this.driver().get();
+    if !d.is_null() && ped_is_player(d.into()) != 0 {
+        let n = rd::<u32>(this.driver().get().ptr(), 0x598);
         if n == 0 || n == 1 {
             return Some(n as i32);
         }
@@ -112,15 +113,15 @@ pub(crate) fn player_driver_pad(this: GPtr<u8>) -> Option<i32> {
 
 /// The ordnance shot's tail: a player driver's pad (player 0 or 1, +0x598) shakes (240, 160, 0);
 /// the shot time (+0x4FC for type 1, else +0x500) = now.
-pub(crate) fn shake_and_stamp(this: GPtr<u8>, ty: u32) {
+pub(crate) fn shake_and_stamp(this: Vehicle, ty: u32) {
     if let Some(n) = player_driver_pad(this) {
         pad_start_shake(get_pad(n), 0xF0, 0xA0, 0);
     }
-    let now = g::<u32>(0xB7_CB84).read();
+    let now = TIME_MS.get();
     if ty == 1 {
-        wr::<u32>(this, 0x4FC, now);
+        this.projectile_weapon_firing_time().write(now);
     } else {
-        wr::<u32>(this, 0x500, now);
+        this.additional_projectile_weapon_firing_time().write(now);
     }
 }
 

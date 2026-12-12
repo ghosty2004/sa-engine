@@ -13,6 +13,10 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{rd, wr, x};
+use sa_core::view::View;
+use sa_world::views::Ped;
+use sa_world::views::Vehicle;
+use sa_world::views::VehicleFlags;
 
 pub use sa_world::bindings::can_ped_open_locks;
 pub use sa_world::bindings::clump_get_first_association_4d6a70 as clump_get_first_association;
@@ -49,9 +53,9 @@ pub fn is_vehicle_healthy(veh: GPtr<u8>) -> u32 {
 
 /// `health (+0x540) > 0.0` (`test ah, 0x41`; NaN is false); full EAX 0/1.
 #[hook(addr = 0x64EEE0, conv = cdecl, name = "CCarEnterExit::IsPedHealthy", expect = "8B 44 24 04 D9 80 40 05 00 00")]
-pub fn is_ped_healthy(ped: GPtr<u8>) -> u32 {
+pub fn is_ped_healthy(ped: Ped) -> u32 {
     let zero = ZERO.get();
-    u32::from(!x(rd::<f32>(ped, 0x540)).fcom(x(zero)).test_any(0x41))
+    u32::from(!x(ped.health().read()).fcom(x(zero)).test_any(0x41))
 }
 
 /// `IsDoorReady || IsDoorFullyOpen` (virtual); full EAX 0/1.
@@ -110,13 +114,13 @@ pub fn is_car_quick_jack_possible(veh: GPtr<u8>, door: i32, ped: GPtr<u8>) -> u8
 }
 
 #[hook(addr = 0x64F190, conv = cdecl, name = "CCarEnterExit::ComputeTargetDoorToEnterAsPassenger", expect = "8B 54 24 04 8A 8A 29 04 00 00")]
-pub fn compute_target_door_to_enter_as_passenger(veh: GPtr<u8>, passenger: i32) -> i32 {
-    if rd::<u8>(veh, 0x429) & 2 != 0 {
+pub fn compute_target_door_to_enter_as_passenger(veh: Vehicle, passenger: i32) -> i32 {
+    if veh.vehicle_flags().byte_intersects(VehicleFlags::IS_BUS) {
         return 8;
     }
     match passenger {
         0 => {
-            if is_bike_like(veh) {
+            if is_bike_like(veh.into()) {
                 11
             } else {
                 8
@@ -180,21 +184,21 @@ pub fn compute_opposite_door_flag(veh: GPtr<u8>, door: i32, check_type: u32) -> 
 /// Driver -> 10; anim group 15/16 -> 8; passenger 0 -> 11 if bike-like else 8; passenger 1 -> 11; 2
 /// -> 9; else -1.
 #[hook(addr = 0x64F110, conv = cdecl, name = "CCarEnterExit::ComputeTargetDoorToExit", expect = "8B 4C 24 04 8B 91 60 04 00 00")]
-pub fn compute_target_door_to_exit(veh: GPtr<u8>, ped: GPtr<u8>) -> i32 {
-    if rd::<GPtr<u8>>(veh, 0x460) == ped {
+pub fn compute_target_door_to_exit(veh: Vehicle, ped: GPtr<u8>) -> i32 {
+    if veh.driver().get().ptr() == ped {
         return 10;
     }
-    let anim_group = u32::from(rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE));
+    let anim_group = u32::from(rd::<u8>(veh.handling_data().read(), 0xDE));
     if anim_group == 0xF || anim_group == 0x10 {
         return 8;
     }
-    if rd::<GPtr<u8>>(veh, 0x464) == ped {
-        return if is_bike_like(veh) { 11 } else { 8 };
+    if veh.passengers().at(0).get().ptr() == ped {
+        return if is_bike_like(veh.into()) { 11 } else { 8 };
     }
-    if rd::<GPtr<u8>>(veh, 0x468) == ped {
+    if veh.passengers().at(1).get().ptr() == ped {
         return 11;
     }
-    if rd::<GPtr<u8>>(veh, 0x46C) == ped {
+    if veh.passengers().at(2).get().ptr() == ped {
         return 9;
     }
     -1
@@ -204,8 +208,8 @@ pub fn compute_target_door_to_exit(veh: GPtr<u8>, ped: GPtr<u8>) -> i32 {
 /// ComputeSlowJackedPed): bike-like: 8/10/18 driver, 9/11 passenger 0; anim group 15/16 (only for
 /// IsCarSlowJackRequired): 10 driver, else none; else 8 passenger 0, 9 passenger 2, 10 driver, 11
 /// passenger 1.
-fn slow_jack_slot(veh: GPtr<u8>, door: i32, check_anim_group: bool) -> Option<isize> {
-    if is_bike_like(veh) {
+fn slow_jack_slot(veh: Vehicle, door: i32, check_anim_group: bool) -> Option<isize> {
+    if is_bike_like(veh.into()) {
         return match door {
             8 | 10 | 18 => Some(0x460),
             9 | 11 => Some(0x464),
@@ -213,7 +217,7 @@ fn slow_jack_slot(veh: GPtr<u8>, door: i32, check_anim_group: bool) -> Option<is
         };
     }
     if check_anim_group {
-        let ag = u32::from(rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE));
+        let ag = u32::from(rd::<u8>(veh.handling_data().read(), 0xDE));
         if ag == 0xF || ag == 0x10 {
             return if door == 10 { Some(0x460) } else { None };
         }
@@ -230,7 +234,7 @@ fn slow_jack_slot(veh: GPtr<u8>, door: i32, check_anim_group: bool) -> Option<is
 /// Only AL is defined (`xor al, al` / `mov al, 1`; EAX's upper bytes are the caller's).
 #[hook(addr = 0x64EF70, conv = cdecl, name = "CCarEnterExit::IsCarSlowJackRequired", expect = "8B 4C 24 04 8B 91 90 05 00 00")]
 pub fn is_car_slow_jack_required(veh: GPtr<u8>, door: i32) -> u8 {
-    match slow_jack_slot(veh, door, true) {
+    match slow_jack_slot(veh.into(), door, true) {
         Some(o) => u8::from(!rd::<GPtr<u8>>(veh, o).is_null()),
         None => 0,
     }
@@ -238,7 +242,7 @@ pub fn is_car_slow_jack_required(veh: GPtr<u8>, door: i32) -> u8 {
 
 #[hook(addr = 0x64F070, conv = cdecl, name = "CCarEnterExit::ComputeSlowJackedPed", expect = "8B 4C 24 04 8B 91 90 05 00 00")]
 pub fn compute_slow_jacked_ped(veh: GPtr<u8>, door: i32) -> GPtr<u8> {
-    match slow_jack_slot(veh, door, false) {
+    match slow_jack_slot(veh.into(), door, false) {
         Some(o) => rd::<GPtr<u8>>(veh, o),
         None => GPtr::from_addr(0),
     }
@@ -270,8 +274,8 @@ fn blend_out_associations(clump: GPtr<u8>, first_flags: u32, flags: u32) {
 }
 
 #[hook(addr = 0x64F6E0, conv = cdecl, name = "CCarEnterExit::RemoveGetInAnims", expect = "8B 44 24 04 8B 48 18")]
-pub fn remove_get_in_anims(ped: GPtr<u8>) {
-    blend_out_associations(rd::<GPtr<u8>>(ped, 0x18), 0x10, 0x10);
+pub fn remove_get_in_anims(ped: Ped) {
+    blend_out_associations(ped.rw_object().read(), 0x10, 0x10);
 }
 
 const REMOVE_CAR_SIT_ANIM_FLAGS: u32 = 0x1000;
@@ -279,12 +283,12 @@ const REMOVE_CAR_SIT_ANIM_FLAGS: u32 = 0x1000;
 /// Blends out the associations with flag 0x1000, then `BlendAnimation(clump, ped->m_nAnimGroup
 /// (+0x4D4), 3 (car sit), 1000.0)`. EAX is BlendAnimation's result.
 #[hook(addr = 0x64F680, conv = cdecl, name = "CCarEnterExit::RemoveCarSitAnim", expect = "53 8B 5C 24 08")]
-pub fn remove_car_sit_anim(ped: GPtr<u8>) -> GPtr<u8> {
+pub fn remove_car_sit_anim(ped: Ped) -> GPtr<u8> {
     let first_flags = REMOVE_CAR_SIT_ANIM_FLAGS;
-    blend_out_associations(rd::<GPtr<u8>>(ped, 0x18), first_flags, 0x1000);
+    blend_out_associations(ped.rw_object().read(), first_flags, 0x1000);
     blend_animation(
-        rd::<GPtr<u8>>(ped, 0x18),
-        rd::<u32>(ped, 0x4D4),
+        ped.rw_object().read(),
+        ped.anim_group().read(),
         3,
         f32::from_bits(0x447A_0000),
     )

@@ -17,9 +17,10 @@ use sa_core::bindings::display_script_stat_update_message;
 use crate::bindings::stats_increment_stat;
 
 use crate::world::stats::u32_as_x87 as u2f;
+use sa_core::timer::TIME_STEP;
 /// `ftol(CTimer::ms_fTimeStep * 0.02 * 1000)`: the frame time in ms.
 fn frame_ms() -> i32 {
-    ftol32(x(g::<f32>(0xB7_CB5C).read()).fmul_m(f32::from_bits(0x3CA3_D70A)).fmul_m(1000.0))
+    ftol32(x(TIME_STEP.get()).fmul_m(f32::from_bits(0x3CA3_D70A)).fmul_m(1000.0))
 }
 
 /// `threshold * 1000 < counter` (`fcompp`, `test ah, 5`, `jp` not taken): the stat is due.

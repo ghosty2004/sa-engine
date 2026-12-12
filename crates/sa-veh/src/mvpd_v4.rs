@@ -70,7 +70,7 @@ pub fn vehicle_do_head_light_beam(this: Vehicle, light_id: u32, mat: GPtr<u8>, i
         p[1] = f32_of(x(p[1]).fsub_m(b));
         p[2] = f32_of(x(p[2]).fsub_m(c));
     }
-    let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+    let cm = CAM_ENTITY.get();
     let cam = if cm.is_null() { GPtr::<u8>::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
     let mut d = CVector::new(
         f32_of(x(vf(cam, 0)).fsub_m(p[0])),
@@ -175,6 +175,10 @@ use sa_world::bindings::surface_is_water;
 use sa_world::bindings::vector_add;
 use sa_world::bindings::vector_scale;
 use sa_world::bindings::fx_prt_mult_ctor;
+use sa_core::timer::FRAME_COUNTER;
+use sa_world::views::VehicleFlags;
+use sa_world::world::common::CAM_ENTITY;
+use sa_world::world::common::FX_SMOKE_HUGE;
 orig! {
     fn matrix_set_scale(m: GPtr<u8>, sx: f32, sy: f32, sz: f32) = thiscall 0x59AF00 => unported;
     fn matrix_rotate(m: GPtr<u8>, rx: f32, ry: f32, rz: f32) = thiscall 0x59B460 => unported;
@@ -198,7 +202,7 @@ impl Automobile {
            recs = "driving",
            note = "fsin of the wheel rotation (burst tyre), fpatan (monster truck/hydraulics), _CIasin via orig::x87_unary(0x821E70); the stack CMatrix lives on the Rust stack")]
     pub fn update_wheel_matrix(self, node: i32, flags: u32) {
-        let frame = rd::<GPtr<u8>>(self.into(), 0x648 + 4 * node as isize);
+        let frame = rd::<GPtr<u8>>(self.ptr(), 0x648 + 4 * node as isize);
         if frame.is_null() {
             return;
         }
@@ -270,7 +274,7 @@ impl Automobile {
             }
         };
         matrix_attach(mat, frame.byte_add(0x10), 0);
-        let mut pos = [rd::<f32>(mat, 0x30), rd::<f32>(mat, 0x34), f32_of(x(rd::<f32>(self.into(), 0x838 + 4 * wheel)))];
+        let mut pos = [rd::<f32>(mat, 0x30), rd::<f32>(mat, 0x34), f32_of(x(rd::<f32>(self.ptr(), 0x838 + 4 * wheel)))];
         let mut s = self.wheel_scale().read();
         let mut xs = x(1.0);
         if rd::<i16>(mi, 0x48) == -1 {
@@ -339,7 +343,7 @@ impl Automobile {
             matrix_rotate(mat, 0.0, 0.0, a);
         } else {
             let st = dm_get_wheel_status(self.ptr().byte_add(0x5A0), (wheel as i32) as u32);
-            let r = x(side).fmul_m(rd::<f32>(self.into(), 0x828 + 4 * wheel));
+            let r = x(side).fmul_m(rd::<f32>(self.ptr(), 0x828 + 4 * wheel));
             if st == 1 {
                 let rm = f32_of(r);
                 let z = f32_of(r.fsin().fmul_m(THREE_TENTHS.get()).fadd_m(a));
@@ -349,28 +353,28 @@ impl Automobile {
             }
         }
         let mflags = rd::<u32>(Vehicle::from(self).handling_data().read(), 0xCC);
-        let tilt_only = rd::<i8>(self.into(), 0x868) < 0
+        let tilt_only = (self.automobile_flags().read().bits() as i8) < 0
             || (self.handling_flags_int_value().read() as u32) & 0x2_0000 != 0
             || (mflags & 0x2_0000 != 0 && front)
             || (mflags & 0x20_0000 != 0 && rear);
         if tilt_only {
             let opp = if wheel > 1 { wheel - 2 } else { wheel + 2 };
             let yy = x(pos[1]).fabs().fdouble();
-            let d = x(rd::<f32>(self.into(), 0x838 + 4 * wheel))
-                .fsub_m(rd::<f32>(self.into(), 0x838 + 4 * opp))
+            let d = x(rd::<f32>(self.ptr(), 0x838 + 4 * wheel))
+                .fsub_m(rd::<f32>(self.ptr(), 0x838 + 4 * opp))
                 .fmul_m(side)
                 .fmul_m(-1.0);
             matrix_rotate_y(mat, f32_of(d.fpatan(yy)));
         } else if (g::<u8>(0x96_9152).read() != 0 || model == 0x21B)
-            && lt_one(rd::<f32>(self.into(), 0x7E4 + 4 * wheel))
-            && rd::<u8>(self.into(), 0x42B) & 0x40 == 0
+            && lt_one(rd::<f32>(self.ptr(), 0x7E4 + 4 * wheel))
+            && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING)
         {
             let fl = flags as u8;
             if fl & 4 == 0 {
                 matrix_rotate_y(mat, f32_of(x(side).fmul_m(MINUS_HALF_PI.get())));
             }
             if fl & 8 == 0 {
-                water_particles(self.into(), wheel, side);
+                water_particles(self, wheel, side);
             }
         } else if flags & 1 == 0 && !(front && mflags & 0x1_0000 != 0) && !(rear && mflags & 0x10_0000 != 0) {
             let base = f32_of(x(pos[2]).fadd_m(self.front_height_above_road().read()));
@@ -401,29 +405,29 @@ fn lt_one(v: f32) -> bool {
     !x(v).fcom(x(1.0)).test_parity(0x05)
 }
 
-fn water_particles(this: GPtr<u8>, wheel: isize, side: f32) {
+fn water_particles(this: Automobile, wheel: isize, side: f32) {
     let mut mult = [0u32; 8];
     let mp = GPtr::from_raw(mult.as_mut_ptr()).cast::<u8>();
     fx_prt_mult_ctor(mp, f32::from_bits(0x3F80_0000), f32::from_bits(0x3F80_0000), f32::from_bits(0x3F80_0000), f32::from_bits(0x3E4C_CCCD), f32::from_bits(0x3F00_0000), f32::from_bits(0), f32::from_bits(0x3D4C_CCCD));
-    let cp = this.byte_add(0x724 + 0x2C * wheel);
+    let cp = this.ptr().byte_add(0x724 + 0x2C * wheel);
     let mut pos = [rd::<u32>(cp, 0), rd::<u32>(cp, 4), rd::<u32>(cp, 8)];
     let mut t1 = [0u32; 3];
     let mut t2 = [0u32; 3];
     let mut vel = [0f32; 3];
-    let r1 = vector_scale(GPtr::from_raw(t1.as_mut_ptr()).cast(), side, rd::<GPtr<u8>>(this, 0x14));
-    let r2 = vector_scale(GPtr::from_raw(t2.as_mut_ptr()).cast(), 0.5, this.byte_add(0x44));
+    let r1 = vector_scale(GPtr::from_raw(t1.as_mut_ptr()).cast(), side, this.matrix().get().ptr());
+    let r2 = vector_scale(GPtr::from_raw(t2.as_mut_ptr()).cast(), 0.5, this.ptr().byte_add(0x44));
     vector_add(GPtr::from_raw(vel.as_mut_ptr()).cast(), r2, r1);
     let surf = u32::from(rd::<u8>(cp, 0x23));
     let infos = GPtr::<u8>::from_addr(0xB7_9538);
     let pp = GPtr::from_raw(pos.as_mut_ptr()).cast::<u8>();
     let vp = GPtr::from_raw(vel.as_mut_ptr()).cast::<u8>();
     if surface_is_water(infos, surf) != 0 {
-        let fc = g::<u32>(0xB7_CB4C).read().wrapping_sub(1);
+        let fc = FRAME_COUNTER.get().wrapping_sub(1);
         let fx = if fc & 1 != 0 {
             wr::<f32>(vp, 8, f32_of(x(rd::<f32>(vp, 8)).fadd_m(TWO.get())));
             g::<GPtr<u8>>(0xA9_AE38).read()
         } else {
-            g::<GPtr<u8>>(0xA9_AE20).read()
+            FX_SMOKE_HUGE.get()
         };
         fx_add_particle(fx, pp, vp, f32::from_bits(0).to_bits(), mp, f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
     } else if surface_is_sand(infos, surf) != 0 {

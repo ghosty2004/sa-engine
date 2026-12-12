@@ -47,7 +47,7 @@ const LIFT: u32 = 0x3CE5_6042;
 /// copied into the RwMatrix `out`.
 fn entity_rw_matrix(e: GPtr<u8>, out: GPtr<u8>) {
     if rd::<u32>(e, 0x14) == 0 {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     copy_to_rw_matrix(rd::<GPtr<u8>>(e, 0x14), out);

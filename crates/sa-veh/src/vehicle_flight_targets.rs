@@ -19,6 +19,9 @@ use sa_core::bindings::get_atan_of_xy;
 use sa_input::bindings::get_pad;
 use sa_pop::bindings::fire_fixed_machine_guns;
 use sa_world::bindings::pad_get_car_gun_fired;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::TIME_MS;
+use sa_world::world::common::CAM_ENTITY;
 
 fn set_target(this: GPtr<u8>, tx: u32, ty: u32, tz: u32, alt: u32) {
     wr::<u32>(this, 0x3EC, tx);
@@ -95,7 +98,7 @@ fn within_800(p: GPtr<u8>, cx: f32, cy: f32) -> bool {
        expect = "A1 3C F0 B6 00",
        route = "L2", hazards = "x87-transcendental")]
 pub fn are_we_in_no_big_plane_zone() -> u8 {
-    let m = g::<GPtr<u8>>(0xB6_F03C).read();
+    let m = CAM_ENTITY.get();
     let p = if m.is_null() { GPtr::from_addr(0xB6_F02C) } else { m.byte_add(0x30) };
     b(within_800(p, 1522.0, -1237.0) || within_800(p, -1836.0, 659.0))
 }
@@ -109,7 +112,7 @@ pub fn are_we_in_no_big_plane_zone() -> u8 {
        route = "L2", hazards = "heap-writes",
        note = "FireFixedMachineGuns fires bullets (projectiles, effects)")]
 pub fn do_fixed_machine_guns(this: Vehicle) {
-    let cam = usize::from(g::<u8>(0xB6_F081).read());
+    let cam = usize::from(CAMERA_ACTIVE_CAM.get());
     if g::<u32>(0xB6_F1C4 + cam * 0x238).read() != 3 {
         return;
     }
@@ -118,11 +121,11 @@ pub fn do_fixed_machine_guns(this: Vehicle) {
     if !driver.is_null() && (driver.ped_type().read() as u32) == 1 {
         pad = get_pad(1);
     }
-    if pad_get_car_gun_fired(pad) != 0 && (rd::<u8>(this.into(), 0x42A) as i8) >= 0 {
+    if pad_get_car_gun_fired(pad) != 0 && (rd::<u8>(this.ptr(), 0x42A) as i8) >= 0 {
         fire_fixed_machine_guns(this.into());
         return;
     }
-    if g::<u32>(0xB7_CB84).read() > this.gun_firing_time().read().wrapping_add(0x578) {
+    if TIME_MS.get() > this.gun_firing_time().read().wrapping_add(0x578) {
         this.ammo_in_clip().write(0x14);
     }
 }

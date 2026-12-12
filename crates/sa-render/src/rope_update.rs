@@ -591,7 +591,7 @@ fn near_seg31(fr: &Frame) -> bool {
 fn take(fr: &mut Frame, e: GPtr<u8>) {
     let cell = g::<u8>(fr.d(0x60) as usize);
     wr::<u32>(cell, 0, e.addr() as u32);
-    entity_register_reference(e, cell);
+    entity_register_reference(e.into(), cell);
     let a = rd::<GPtr<u8>>(cell, 0);
     wr::<u32>(a, 0x40, rd::<u32>(a, 0x40) | 0x8000_0000);
 }

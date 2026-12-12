@@ -25,7 +25,7 @@ orig! {
 
 orig! {
     /// `CConversationNode::ClearRecursively` (0x43A710)
-    pub fn conversation_node_clear_recursively(n: GPtr<u8>) = thiscall 0x43A710 => crate::attractor_scanner::conversation_node_clear_recursively;
+    pub fn conversation_node_clear_recursively(n: GPtr<u8>) = thiscall 0x43A710 => crate::views::ConversationNode::clear_recursively_port;
 }
 
 orig! {
@@ -90,7 +90,7 @@ orig! {
 
 orig! {
     /// `CEvent::TakesPriorityOver` (0x4ABC30)
-    pub fn event_takes_priority_over(ev: GPtr<u8>, other: GPtr<u8>) -> u8 = thiscall 0x4ABC30 => crate::events::event_takes_priority_over_4abc30;
+    pub fn event_takes_priority_over(ev: GPtr<u8>, other: GPtr<u8>) -> u8 = thiscall 0x4ABC30 => crate::views::Event::takes_priority_over_port;
 }
 
 orig! {
@@ -280,7 +280,7 @@ orig! {
 
 orig! {
     /// `CEventPotentialWalkIntoFire::Destructor` (0x4B1F00)
-    pub fn dtor_4b1f00(this: GPtr<u8>) = thiscall 0x4B1F00 => crate::events::event_base_dtor_4b1f00;
+    pub fn dtor_4b1f00(this: GPtr<u8>) = thiscall 0x4B1F00 => crate::views::EventPotentialWalkIntoFire::destructor_port;
 }
 
 orig! {
@@ -315,12 +315,12 @@ orig! {
 
 orig! {
     /// `CEventEditableResponse::ComputeResponseTaskOfType` (0x4B5730)
-    pub fn editable_compute_response_task_of_type(e: GPtr<u8>, ped: GPtr<u8>, ty: i32) -> u8 = thiscall 0x4B5730 => crate::events2::event_editable_response_compute_response_task_of_type_4b5730;
+    pub fn editable_compute_response_task_of_type(e: GPtr<u8>, ped: GPtr<u8>, ty: i32) -> u8 = thiscall 0x4B5730 => crate::views::EventEditableResponse::compute_response_task_of_type_port;
 }
 
 orig! {
     /// `CEventEditableResponse::ComputeResponseTaskType-group` (0x4B57A0)
-    pub fn compute_response_task_type_group(e: GPtr<u8>, g: GPtr<u8>) = thiscall 0x4B57A0 => crate::events2::event_editable_response_compute_response_task_type_group_4b57a0;
+    pub fn compute_response_task_type_group(this: crate::views::EventEditableResponse, grp: GPtr<u8>) = thiscall 0x4B57A0 => crate::views::EventEditableResponse::compute_response_task_type_group_port;
 }
 
 orig! {
@@ -345,17 +345,17 @@ orig! {
 
 orig! {
     /// `CEventHandlerHistory::GetCurrentEvent` (0x4B8CA0)
-    pub fn history_get_current_event(h: GPtr<u8>) -> GPtr<u8> = thiscall 0x4B8CA0 => crate::handler::history_get_current_event;
+    pub fn history_get_current_event(h: GPtr<u8>) -> GPtr<u8> = thiscall 0x4B8CA0 => crate::views::EventHandlerHistory::get_current_event_port;
 }
 
 orig! {
     /// `CEventHandler::GetCurrentEventType` (0x4B8CC0)
-    pub fn event_handler_current_type(h: GPtr<u8>) -> i32 = thiscall 0x4B8CC0 => crate::mvpa_ai2::event_handler_get_current_event_type;
+    pub fn event_handler_current_type(h: GPtr<u8>) -> i32 = thiscall 0x4B8CC0 => crate::views::EventHandler::get_current_event_type_port;
 }
 
 orig! {
     /// `CEventHandler::ComputeKnockOffBikeResponse` (0x4B9FF0)
-    pub fn compute_knock_off_bike_response(h: GPtr<u8>, e: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) = thiscall 0x4B9FF0 => crate::handler::event_handler_compute_knock_off_bike_response;
+    pub fn compute_knock_off_bike_response(h: GPtr<u8>, e: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) = thiscall 0x4B9FF0 => crate::views::EventHandler::compute_knock_off_bike_response_port;
 }
 
 orig! {
@@ -470,7 +470,7 @@ orig! {
 
 orig! {
     /// `CPedAttractor::IsRegisteredWithPed` (0x5EB4C0)
-    pub fn attractor_is_registered_with_ped_o(a: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x5EB4C0 => crate::attractor_registry::attractor_is_registered_with_ped;
+    pub fn attractor_is_registered_with_ped_o(a: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x5EB4C0 => crate::views::PedAttractor::is_registered_with_ped_port;
 }
 
 orig! {
@@ -480,7 +480,7 @@ orig! {
 
 orig! {
     /// `CPedAttractorManager::IsPedRegisteredWithEffect-Ped` (0x5EBCB0)
-    pub fn is_ped_registered_with_effect(m: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x5EBCB0 => crate::attractor_registry::is_ped_registered_with_effect_ped;
+    pub fn is_ped_registered_with_effect(m: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x5EBCB0 => crate::views::PedAttractorManager::is_ped_registered_with_effect_port;
 }
 
 orig! {
@@ -500,7 +500,7 @@ orig! {
 
 orig! {
     /// `CPedAttractor::SetTaskForPed` (0x5EECA0)
-    pub fn set_task_for_ped(a: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) = thiscall 0x5EECA0 => crate::ped_attractor_base::set_task_for_ped;
+    pub fn set_task_for_ped(a: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) = thiscall 0x5EECA0 => crate::views::PedAttractor::set_task_for_ped_port;
 }
 
 orig! {
@@ -620,7 +620,7 @@ orig! {
 
 orig! {
     /// `CPedGroupMembership::IsMember` (0x5F6A10)
-    pub fn membership_is_member(this: GPtr<u8>, ped: GPtr<u8>) -> u32 = thiscall 0x5F6A10 => crate::small::membership_is_member;
+    pub fn membership_is_member(this: crate::views::PedGroupMembership, ped: sa_world::views::Ped) -> u32 = thiscall 0x5F6A10 => crate::views::PedGroupMembership::is_member_port;
 }
 
 orig! {
@@ -640,7 +640,7 @@ orig! {
 
 orig! {
     /// `CPedGroupIntelligence::AddEvent-` (0x5F7470)
-    pub fn group_intelligence_add_event(gi: GPtr<u8>, e: GPtr<u8>) -> u8 = thiscall 0x5F7470 => crate::mvpb_ai::pgi_add_event;
+    pub fn group_intelligence_add_event(this: crate::views::PedGroupIntelligence, ev: GPtr<u8>) -> u8 = thiscall 0x5F7470 => crate::views::PedGroupIntelligence::add_event_port;
 }
 
 orig! {
@@ -650,7 +650,7 @@ orig! {
 
 orig! {
     /// `CPedGroupIntelligence::FlushTasks` (0x5F79C0)
-    pub fn group_intel_flush_tasks(i: GPtr<u8>, pairs: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x5F79C0 => crate::group_task_pairs::pgi_flush_tasks;
+    pub fn group_intel_flush_tasks(i: GPtr<u8>, pairs: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x5F79C0 => crate::views::PedGroupIntelligence::flush_tasks_port;
 }
 
 orig! {
@@ -720,7 +720,7 @@ orig! {
 
 orig! {
     /// `CAttractorScanner::Clear` (0x5FFF90)
-    pub fn attractor_scanner_clear(s: GPtr<u8>) = thiscall 0x5FFF90 => crate::attractor_scanner::attractor_scanner_clear;
+    pub fn attractor_scanner_clear(s: GPtr<u8>) = thiscall 0x5FFF90 => crate::views::AttractorScanner::clear_port;
 }
 
 orig! {
@@ -740,12 +740,12 @@ orig! {
 
 orig! {
     /// `CPedIntelligence::SetTaskDuckSecondary` (0x601230)
-    pub fn intel_set_task_duck_secondary(i: GPtr<u8>, t: u32) = thiscall 0x601230 => crate::intelrest::intel_set_task_duck_secondary;
+    pub fn intel_set_task_duck_secondary(i: GPtr<u8>, t: u32) = thiscall 0x601230 => crate::views::PedIntelligence::set_task_duck_secondary_port;
 }
 
 orig! {
     /// `CPedIntelligence::ClearTaskDuckSecondary` (0x601390)
-    pub fn intel_clear_task_duck_secondary(intel: GPtr<u8>) = thiscall 0x601390 => crate::intelrest::intel_clear_task_duck_secondary;
+    pub fn intel_clear_task_duck_secondary(intel: GPtr<u8>) = thiscall 0x601390 => crate::views::PedIntelligence::clear_task_duck_secondary_port;
 }
 
 orig! {
@@ -765,7 +765,7 @@ orig! {
 
 orig! {
     /// `CPedIntelligence::IsPedGoingForCarDoor` (0x602350)
-    pub fn intel_is_ped_going_for_car_door(i: GPtr<u8>) -> u8 = thiscall 0x602350 => crate::intelrest::intel_is_ped_going_for_car_door;
+    pub fn intel_is_ped_going_for_car_door(i: GPtr<u8>) -> u8 = thiscall 0x602350 => crate::views::PedIntelligence::is_ped_going_for_car_door_port;
 }
 
 orig! {
@@ -860,12 +860,12 @@ orig! {
 
 orig! {
     /// `CTaskSimpleAnim::~CTaskSimpleAnim` (0x61A6F0)
-    pub fn simple_anim_dtor(this: GPtr<u8>) = thiscall 0x61A6F0 => crate::tasks::simple_anim_dtor;
+    pub fn simple_anim_dtor(this: GPtr<u8>) = thiscall 0x61A6F0 => crate::views::TaskSimpleAnim::destructor_port;
 }
 
 orig! {
     /// `CTaskSimpleRunAnim::Constructor2` (0x61A900)
-    pub fn run_anim_ctor2(t: GPtr<u8>, group: u32, anim: u32, delta: u32, ty: u32, name: u32, hold: u8) -> GPtr<u8> = thiscall 0x61A900 => crate::mvpa_ai2::run_anim_ctor2;
+    pub fn run_anim_ctor2(t: GPtr<u8>, group: u32, anim: u32, delta: u32, ty: u32, name: u32, hold: u8) -> GPtr<u8> = thiscall 0x61A900 => crate::views::TaskSimpleRunAnim::constructor_2_port;
 }
 
 orig! {
@@ -885,7 +885,7 @@ orig! {
 
 orig! {
     /// `CTaskComplexPlayHandSignalAnim::CreateSubTask` (0x61B2F0)
-    pub fn create_sub_task_o(t: GPtr<u8>, ty: u32) -> GPtr<u8> = thiscall 0x61B2F0 => crate::hand_signal_anim_tasks::hand_signal_create_sub_task;
+    pub fn create_sub_task_o(t: GPtr<u8>, ty: u32) -> GPtr<u8> = thiscall 0x61B2F0 => crate::views::TaskComplexPlayHandSignalAnim::create_sub_task_port;
 }
 
 orig! {
@@ -905,7 +905,7 @@ orig! {
 
 orig! {
     /// `CTaskSimpleFight::ControlFight` (0x61C5E0)
-    pub fn task_fight_control_fight(f: GPtr<u8>, target: GPtr<u8>, cmd: u32) -> u8 = thiscall 0x61C5E0 => crate::fight::fight_control_fight;
+    pub fn task_fight_control_fight(f: GPtr<u8>, target: GPtr<u8>, cmd: u32) -> u8 = thiscall 0x61C5E0 => crate::views::TaskSimpleFight::control_fight_port;
 }
 
 orig! {
@@ -970,7 +970,7 @@ orig! {
 
 orig! {
     /// `CTaskSimpleGangDriveBy::Destructor` (0x6218C0)
-    pub fn gang_drive_by_dtor(t: GPtr<u8>) = thiscall 0x6218C0 => crate::frontier_c_dtors::gang_drive_by_dtor;
+    pub fn gang_drive_by_dtor(this: crate::views::TaskSimpleGangDriveBy) = thiscall 0x6218C0 => crate::views::TaskSimpleGangDriveBy::destructor_port;
 }
 
 orig! {
@@ -1025,7 +1025,7 @@ orig! {
 
 orig! {
     /// `CTaskSimpleDead::CTaskSimpleDead` (0x630590)
-    pub fn simple_dead_ctor(t: GPtr<u8>, time: u32, b: u32) -> GPtr<u8> = thiscall 0x630590 => crate::samp_reached_small::simple_dead_ctor;
+    pub fn simple_dead_ctor(t: GPtr<u8>, time: u32, b: u32) -> GPtr<u8> = thiscall 0x630590 => crate::views::TaskSimpleDead::constructor_port;
 }
 
 orig! {
@@ -1045,7 +1045,7 @@ orig! {
 
 orig! {
     /// `CTaskComplexSequence::Flush` (0x632C10)
-    pub fn sequence_flush(s: GPtr<u8>) = thiscall 0x632C10 => crate::small::sequence_flush;
+    pub fn sequence_flush(s: GPtr<u8>) = thiscall 0x632C10 => crate::views::TaskComplexSequence::flush_port;
 }
 
 orig! {
@@ -1090,7 +1090,7 @@ orig! {
 
 orig! {
     /// `CTaskComplexLeaveCarAndWander::Constructor` (0x63BDD0)
-    pub fn leave_car_and_wander_ctor(t: GPtr<u8>, veh: GPtr<u8>, a: u32, b: u32, c: u32) -> GPtr<u8> = thiscall 0x63BDD0 => crate::gang6::leave_car_and_wander_ctor;
+    pub fn leave_car_and_wander_ctor(this: crate::views::TaskComplexLeaveCarAndWander, veh: GPtr<u8>, a: u32, b: u32, c: u32) -> GPtr<u8> = thiscall 0x63BDD0 => crate::views::TaskComplexLeaveCarAndWander::constructor_port;
 }
 
 orig! {
@@ -1110,7 +1110,7 @@ orig! {
 
 orig! {
     /// `CTaskComplexEnterCar::CreateSubTask` (0x63E040)
-    pub fn create_sub_task_o_63e040(t: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x63E040 => crate::enter_car_sub_tasks::create_sub_task;
+    pub fn create_sub_task_o_63e040(t: GPtr<u8>, ty: u32, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x63E040 => crate::views::TaskComplexEnterCar::create_sub_task_port;
 }
 
 orig! {
@@ -1125,7 +1125,7 @@ orig! {
 
 orig! {
     /// `CTaskSimpleCarDrive::StartBopping` (0x642760)
-    pub fn car_drive_start_bopping(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x642760 => crate::mvpc_ai3::car_drive_start_bopping;
+    pub fn car_drive_start_bopping(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x642760 => crate::views::TaskSimpleCarDrive::start_bopping_port;
 }
 
 orig! {
@@ -1305,7 +1305,7 @@ orig! {
 
 orig! {
     /// `CTaskComplexWalkRoundObject::CreateRouteTask` (0x655140)
-    pub fn create_route_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x655140 => crate::walkround::object_create_route_task;
+    pub fn create_route_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x655140 => crate::views::TaskComplexWalkRoundObject::create_route_task_port;
 }
 
 orig! {
@@ -1350,7 +1350,7 @@ orig! {
 
 orig! {
     /// `CTaskSimpleGoToPointFine::Constructor` (0x65EEB0)
-    pub fn go_to_point_fine_ctor_b(t: GPtr<u8>, ratio: u32, vx: u32, vy: u32, vz: u32, radius: u32, a5: u32) -> GPtr<u8> = thiscall 0x65EEB0 => crate::group_scan_loops::go_to_point_fine_ctor;
+    pub fn go_to_point_fine_ctor_b(t: GPtr<u8>, ratio: u32, vx: u32, vy: u32, vz: u32, radius: u32, a5: u32) -> GPtr<u8> = thiscall 0x65EEB0 => crate::views::TaskSimpleGoToPointFine::constructor_port;
 }
 
 orig! {
@@ -1430,7 +1430,7 @@ orig! {
 
 orig! {
     /// `CTaskSimpleGoToPoint::Constructor` (0x667CD0)
-    pub fn go_to_point_ctor(t: GPtr<u8>, ms: u32, pos: GPtr<u8>, radius: u32, a: u8, b: u8) -> GPtr<u8> = thiscall 0x667CD0 => crate::walk::goto_point_ctor;
+    pub fn go_to_point_ctor(t: GPtr<u8>, ms: u32, pos: GPtr<u8>, radius: u32, a: u8, b: u8) -> GPtr<u8> = thiscall 0x667CD0 => crate::views::TaskSimpleGoToPoint::constructor_port;
 }
 
 orig! {
@@ -1505,7 +1505,7 @@ orig! {
 
 orig! {
     /// `CTaskComplexInAirAndLand::Constructor` (0x678C80)
-    pub fn in_air_and_land_ctor(t: GPtr<u8>, a: u8, b: u8) -> GPtr<u8> = thiscall 0x678C80 => crate::fall::in_air_and_land_ctor;
+    pub fn in_air_and_land_ctor(t: GPtr<u8>, a: u8, b: u8) -> GPtr<u8> = thiscall 0x678C80 => crate::views::TaskComplexInAirAndLand::constructor_port;
 }
 
 orig! {
@@ -1515,7 +1515,7 @@ orig! {
 
 orig! {
     /// `CTaskSimpleClimb::Constructor` (0x67A110)
-    pub fn climb_ctor(t: GPtr<u8>, e: GPtr<u8>, pos: GPtr<u8>, heading: u32, surf: u32, height: u32, force: u32) -> GPtr<u8> = thiscall 0x67A110 => crate::jump_sub_tasks::simple_climb_ctor;
+    pub fn climb_ctor(t: GPtr<u8>, e: GPtr<u8>, pos: GPtr<u8>, heading: u32, surf: u32, height: u32, force: u32) -> GPtr<u8> = thiscall 0x67A110 => crate::views::TaskSimpleClimb::constructor_port;
 }
 
 orig! {
@@ -1625,7 +1625,7 @@ orig! {
 
 orig! {
     /// `CPointList::Empty` (0x699F00)
-    pub fn point_list_empty_b(l: GPtr<u8>) = thiscall 0x699F00 => crate::cover::point_list_empty;
+    pub fn point_list_empty_b(l: GPtr<u8>) = thiscall 0x699F00 => crate::views::PointList::empty_port;
 }
 
 orig! {

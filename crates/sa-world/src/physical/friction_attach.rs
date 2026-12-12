@@ -26,6 +26,10 @@ use super::friction::dot_product;
 use super::forces::{apply_force_call, apply_friction_force_call, apply_move_force_call, get_speed_call};
 use super::shared::*;
 use crate::collision::fpu::Fpu;
+use sa_core::view::View;
+use sa_core::views::Physical;
+use sa_core::views::PhysicalFlags;
+use sa_core::views::EntityFlags;
 
 pub use sa_core::bindings::random_float_in_range as random_float;
 pub use crate::bindings::apply_soft_collision_1 as apply_soft_collision_1_call;
@@ -94,7 +98,7 @@ fn report2(this: Ent, entity: Ent, cp: Ent, normal: Ent, impact: f32, impact2: u
 
 /// `1 / ((((c.x*c.x) + c.y*c.y) + c.z*c.z) / turnMass + 1/mass)` from `c` = the cross product the
 /// callers just computed (x87 registers, the result stored as f32).
-fn collision_mass(this: Ent, c: [f32; 3]) -> f32 {
+fn collision_mass(this: Physical, c: [f32; 3]) -> f32 {
     let mut f = Fpu::new();
     f.fld(c[2]);
     f.fld(c[1]);
@@ -107,9 +111,9 @@ fn collision_mass(this: Ent, c: [f32; 3]) -> f32 {
     f.fld_st(3);
     f.fmul_st(4);
     f.faddp(1);
-    f.fdiv_m(rf(this, TURN_MASS));
+    f.fdiv_m(this.turn_mass().read());
     f.fld(cf(k::K_858624));
-    f.fdiv_m(rf(this, MASS));
+    f.fdiv_m(this.mass().read());
     f.faddp(1);
     f.fdivr_m(cf(k::K_858624));
     f.fstp()
@@ -117,21 +121,21 @@ fn collision_mass(this: Ent, c: [f32; 3]) -> f32 {
 
 /// `|move.x| < limit && |move.y| < limit && |move.z| < limit + limit` (the three `fabs` compares of
 /// `ApplyCollisionAlt`).
-fn alt_slow(this: Ent, limit: f32) -> bool {
+fn alt_slow(this: Physical, limit: f32) -> bool {
     let mut f = Fpu::new();
-    f.fld(rf(this, MOVE_SPEED));
+    f.fld(this.move_speed().x().read());
     f.fabs();
     f.fcomp_m(limit);
     if f.jp(5) {
         return false;
     }
-    f.fld(rf(this, MOVE_SPEED + 4));
+    f.fld(this.move_speed().y().read());
     f.fabs();
     f.fcomp_m(limit);
     if f.jp(5) {
         return false;
     }
-    f.fld(rf(this, MOVE_SPEED + 8));
+    f.fld(this.move_speed().z().read());
     f.fabs();
     f.fld(limit);
     f.fadd_st(0);
@@ -274,7 +278,7 @@ pub fn apply_collision_alt(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>, o
     let mut nv = cv(nl);
     let mut xo = CVector::new(0.0, 0.0, 0.0);
     let c = rv(cross_product(lp(&mut xo).cast(), lp(&mut dv).cast(), lp(&mut nv).cast()).cast(), 0);
-    let m = collision_mass(this, c);
+    let m = collision_mass(this.into(), c);
     let et = rb(this, TYPE);
     let t = et & 7;
     f.fld(sa_core::timer::TIME_STEP.get());
@@ -314,7 +318,7 @@ pub fn apply_collision_alt(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>, o
     let mut special: Option<u32> = None;
     match class {
         1 => {
-            if (ru(this, EFLAGS) >> 3) & 1 == 0 && alt_slow(this, limit) {
+            if (ru(this, EFLAGS) >> 3) & 1 == 0 && alt_slow(this.into(), limit) {
                 f.fld(cf(k::K_863B74));
                 impact2 = 0;
                 f.fmul_m(m);
@@ -322,9 +326,9 @@ pub fn apply_collision_alt(this: Ent, entity: Ent, cp: Ent, damage: GPtr<f32>, o
                 damage.write(f.fstp());
             }
         }
-        3 if alt_slow(this, limit) => special = Some(k::K_863B84),
-        2 if alt_slow(this, limit) => special = Some(k::K_863B7C),
-        4 if alt_slow(this, limit) => special = Some(k::K_863B8C),
+        3 if alt_slow(this.into(), limit) => special = Some(k::K_863B84),
+        2 if alt_slow(this.into(), limit) => special = Some(k::K_863B7C),
+        4 if alt_slow(this.into(), limit) => special = Some(k::K_863B8C),
         _ => {}
     }
     if let Some(c) = special {
@@ -500,8 +504,8 @@ fn pae_load_tests(f: &mut Fpu, at: Ent) -> PaeNext {
        this = "CPhysical", route = "L2", hazards = "x87-transcendental,entry-protection-read",
        recs = "grove-walk,driving",
        note = "fpatan/fsqrt through sa_math::x87; the RwMatrix local's pad words stay unwritten as in the original")]
-pub fn position_attached_entity(this: Ent) {
-    let at = rp(this, ATTACHED_TO);
+pub fn position_attached_entity(this: Physical) {
+    let at = this.attached_to().get();
     if at.is_null() {
         return;
     }
@@ -511,31 +515,31 @@ pub fn position_attached_entity(this: Ent) {
     let pa = lp(&mut ma).cast::<u8>();
     let pb = lp(&mut mb).cast::<u8>();
     let mcp = lp(&mut mc);
-    pae_body(this, at, pa, pb, mcp);
+    pae_body(this, at.into(), pa, pb, mcp);
     matrix_dtor(pb);
     matrix_dtor(mcp.cast());
     matrix_dtor(pa);
 }
 
-fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
+fn pae_body(this: Physical, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
     let pc = mcp.cast::<u8>();
     if matrix(at).is_null() {
-        allocate_matrix(at);
+        allocate_matrix(at.into());
         simple_transform_update_matrix(at.byte_add(PLACEMENT_POS), matrix(at));
     }
     matrix_copy_ctor(pb, matrix(at));
-    let at = rp(this, ATTACHED_TO);
+    let at = this.attached_to().get().ptr();
     if etype(at) == ty::VEHICLE && ru(at, 0x590) == 9 {
         bike_calculate_lean_matrix(at);
-        matrix_assign(pb, rp(this, ATTACHED_TO).byte_add(0x5CC));
-    } else if etype(this) == ty::OBJECT && rh(at, MODEL_INDEX) == 0x212 && !rp(at, 0x698).is_null() {
+        matrix_assign(pb, this.attached_to().get().ptr().byte_add(0x5CC));
+    } else if etype(this.into()) == ty::OBJECT && rh(at, MODEL_INDEX) == 0x212 && !rp(at, 0x698).is_null() {
         let ltm = rw_frame_get_ltm(rp(at, 0x698));
         matrix_update_matrix(pb, ltm);
     }
     let mut f = Fpu::new();
     let mut quat = false;
     for off in [0x118, 0x11C, 0x120] {
-        f.fld(rf(this, off));
+        f.fld(rf(this.ptr(), off));
         f.fcomp_m(cf(k::K_858B50));
         if f.jp(0x44) {
             quat = true;
@@ -543,16 +547,16 @@ fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
         }
     }
     if !quat {
-        if rb(this, PFLAGS) & 0x40 != 0 {
-            matrix_assign(pa, matrix(this));
+        if this.physical_flags().byte_intersects(PhysicalFlags::INFINITE_MASS) {
+            matrix_assign(pa, matrix(this.into()));
         } else {
             matrix_reset_orientation(mcp);
-            matrix_rotate_vec(pc, this.byte_add(ATTACH_ROTATION));
+            matrix_rotate_vec(pc, this.ptr().byte_add(ATTACH_ROTATION));
             matrix_assign(pa, pb);
             matrix_mul_assign(pa, pc);
         }
         let mut oo = CVector::new(0.0, 0.0, 0.0);
-        let o = rv(multiply3x3(lp(&mut oo).cast(), pb, this.byte_add(ATTACH_OFFSET).cast()).cast(), 0);
+        let o = rv(multiply3x3(lp(&mut oo).cast(), pb, this.ptr().byte_add(ATTACH_OFFSET).cast()).cast(), 0);
         let bpos = rv(pb, 0x30);
         f.fld(bpos[2]);
         f.fadd_m(o[2]);
@@ -564,7 +568,7 @@ fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
         wf(pa, 0x34, f.fstp());
         wf(pa, 0x38, f.fstp());
     } else {
-        let q = this.byte_add(ATTACH_QUAT);
+        let q = this.ptr().byte_add(ATTACH_QUAT);
         let (qx, qy, qz, qw) = (rf(q, 0), rf(q, 4), rf(q, 8), rf(q, 0xC));
         f.fld(qy);
         f.fld(qx);
@@ -657,21 +661,21 @@ fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
         matrix_assign(pa, r);
         matrix_dtor(pt);
         let mut oo = CVector::new(0.0, 0.0, 0.0);
-        let o = rv(GPtr::<u8>::cast::<sa_math::vector::CVector>(matrix_mul_point(GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut oo)), pb, GPtr::<sa_math::vector::CVector>::cast::<u8>(this.byte_add(ATTACH_OFFSET).cast()))).cast(), 0);
+        let o = rv(GPtr::<u8>::cast::<sa_math::vector::CVector>(matrix_mul_point(GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut oo)), pb, GPtr::<sa_math::vector::CVector>::cast::<u8>(this.ptr().byte_add(ATTACH_OFFSET).cast()))).cast(), 0);
         matrix_set_translate_only(pa, o[0], o[1], o[2]);
     }
-    placeable_set_matrix(this, pa);
-    if etype(this) == ty::OBJECT {
-        let ef = ru(this, EFLAGS);
+    placeable_set_matrix(this.into(), pa);
+    if etype(this.into()) == ty::OBJECT {
+        let ef = this.flags().read().bits();
         if ef & 4 != 0 || ef & 0x40000 != 0 {
-            set_is_static_v(this, 0);
+            set_is_static_v(this.into(), 0);
         }
-        wu(this, PFLAGS, ru(this, PFLAGS) | 0x0200_0000);
-        wb(this, FAKE_PHYSICS, 0);
+        this.physical_flags().write(PhysicalFlags::from_bits_retain(this.physical_flags().read().bits() | 0x0200_0000));
+        this.fake_physics().write(0);
     }
-    let at = rp(this, ATTACHED_TO);
+    let at = this.attached_to().get().ptr();
     let next = if etype(at) == ty::VEHICLE {
-        let tt = etype(this);
+        let tt = etype(this.into());
         if tt != ty::OBJECT && tt != ty::VEHICLE {
             PaeNext::Normal
         } else {
@@ -681,9 +685,9 @@ fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
                 if ax != 0 && ax != rh(at, 0x86E) {
                     PaeNext::Throw
                 } else {
-                    f.fld(rf(this, DAMAGE_INTENSITY));
+                    f.fld(this.damage_intensity().read());
                     f.fcomp_m(cf(k::K_858B50));
-                    let de = rp(this, DAMAGE_ENTITY);
+                    let de = this.damage_entity().get().ptr();
                     if !f.jne(0x41) && !de.is_null() && etype(de) == ty::BUILDING {
                         PaeNext::Throw
                     } else {
@@ -694,13 +698,13 @@ fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
                 if rh(at, 0x86C) == 0 && rh(at, 0x86E) != 0 {
                     PaeNext::Throw
                 } else {
-                    f.fld(rf(this, DAMAGE_INTENSITY));
+                    f.fld(this.damage_intensity().read());
                     f.fld(cf(k::K_863B98));
-                    f.fmul_m(rf(this, MASS));
+                    f.fmul_m(this.mass().read());
                     f.fxch(1);
                     f.fcompp();
-                    let de = rp(this, DAMAGE_ENTITY);
-                    if !f.jne(0x41) && !de.is_null() && etype(de) == ty::BUILDING {
+                    let de = this.damage_entity().get();
+                    if !f.jne(0x41) && !de.is_null() && etype(de.into()) == ty::BUILDING {
                         PaeNext::Throw
                     } else {
                         pae_load_tests(&mut f, at)
@@ -713,7 +717,7 @@ fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
                 f.fabs();
                 f.fcomp_m(cf(k::K_863C1C));
                 let tilted = if f.jne(0x41) {
-                    f.fld(rf(get_matrix(rp(this, ATTACHED_TO)), 0x18));
+                    f.fld(rf(get_matrix(this.attached_to().get().ptr()), 0x18));
                     f.fabs();
                     f.fcomp_m(cf(k::K_863C1C));
                     !f.jne(0x41)
@@ -721,16 +725,16 @@ fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
                     true
                 };
                 if tilted {
-                    dettach_entity_from_entity_call(this, 0, 0, 1.0, 0);
+                    dettach_entity_from_entity_call(this.into(), 0, 0, 1.0, 0);
                     PaeNext::End
                 } else {
                     PaeNext::Normal
                 }
             }
         }
-    } else if rh(this, MODEL_INDEX) == 0x16B && etype(at) == ty::OBJECT && rb(at, EFLAGS) & 1 == 0 {
-        dettach_auto_attached_entity_call(this);
-        wu(this, EFLAGS, ru(this, EFLAGS) | 1);
+    } else if this.model_index().read() == 0x16B && etype(at) == ty::OBJECT && rb(at, EFLAGS) & 1 == 0 {
+        dettach_auto_attached_entity_call(this.into());
+        this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() | 1));
         PaeNext::End
     } else {
         PaeNext::Normal
@@ -743,9 +747,9 @@ fn pae_body(this: Ent, at: Ent, pa: Ent, pb: Ent, mcp: GPtr<LocalMatrix>) {
 }
 
 /// 0x5475E6: `DettachAutoAttachedEntity`, then (unless physical flag 4) the throw-off move forces.
-fn pae_throw(f: &mut Fpu, this: Ent, at: Ent) {
-    dettach_auto_attached_entity_call(this);
-    if rb(this, PFLAGS) & 4 != 0 {
+fn pae_throw(f: &mut Fpu, this: Physical, at: Ent) {
+    dettach_auto_attached_entity_call(this.into());
+    if this.physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE) {
         return;
     }
     f.push(X87::from_f64_exact(random_float(-1.0, 1.0).to_f64()));
@@ -776,7 +780,7 @@ fn pae_throw(f: &mut Fpu, this: Ent, at: Ent) {
     f.fld(t);
     f.fadd_m(ax);
     let bx = f.fstp();
-    f.fld(rf(this, MASS));
+    f.fld(this.mass().read());
     f.fmul_m(cf(k::K_858C58));
     let kk = f.fstp();
     f.fld(bz);
@@ -788,28 +792,28 @@ fn pae_throw(f: &mut Fpu, this: Ent, at: Ent) {
     let fx = f.fstp();
     let fy = f.fstp();
     let fz = f.fstp();
-    apply_move_force_call(this, cv([fx, fy, fz]));
+    apply_move_force_call(this.into(), cv([fx, fy, fz]));
     if rh(at, 0x86C) > rh(at, 0x86E) {
         let m = get_matrix(at);
-        f.fld(rf(this, MASS));
+        f.fld(this.mass().read());
         f.fmul_m(cf(k::K_858B38));
         let s = f.fstp();
         let mut o = [0f32; 3];
         let res = scalar_mul_vector(lp(&mut o).cast(), s, m.byte_add(0x20));
-        apply_move_force_call(this, cv(rv(res, 0)));
+        apply_move_force_call(this.into(), cv(rv(res, 0)));
     }
 }
 
 /// 0x547740: the velocity / force update after the detach tests.
-fn pae_normal(f: &mut Fpu, this: Ent) {
-    if rb(this, PFLAGS) & 0x40 == 0 {
-        let at = rp(this, ATTACHED_TO);
+fn pae_normal(f: &mut Fpu, this: Physical) {
+    if !this.physical_flags().byte_intersects(PhysicalFlags::INFINITE_MASS) {
+        let at = this.attached_to().get().ptr();
         let t = etype(at);
         if t != ty::VEHICLE && t != ty::OBJECT {
             return;
         }
         let apos = pos_ptr(at);
-        let tpos = pos_ptr(this);
+        let tpos = pos_ptr(this.into());
         f.fld(rf(tpos, 8));
         f.fsub_m(rf(apos, 8));
         f.fld(rf(tpos, 4));
@@ -821,25 +825,25 @@ fn pae_normal(f: &mut Fpu, this: Ent) {
         let rz = f.fstp();
         let mut o = CVector::new(0.0, 0.0, 0.0);
         let res = get_speed_call(at, lp(&mut o), cv([rx, ry, rz]));
-        wv_bits(this, MOVE_SPEED, rv_bits(res.cast(), 0));
-        let at = rp(this, ATTACHED_TO);
-        wv_bits(this, TURN_SPEED, rv_bits(at, TURN_SPEED));
+        wv_bits(this.into(), MOVE_SPEED, rv_bits(res.cast(), 0));
+        let at = this.attached_to().get().ptr();
+        wv_bits(this.into(), TURN_SPEED, rv_bits(at, TURN_SPEED));
         return;
     }
-    let m = matrix(this);
-    let pos = pos_ptr(this);
+    let m = matrix(this.into());
+    let pos = pos_ptr(this.into());
     f.fld(rf(pos, 8));
-    f.fsub_m(rf(this, ATTACH_ROTATION + 8));
+    f.fsub_m(this.attached_entity_rotation().z().read());
     let dz = f.fstp();
     f.fld(rf(pos, 4));
-    f.fsub_m(rf(this, ATTACH_ROTATION + 4));
+    f.fsub_m(this.attached_entity_rotation().y().read());
     let dy = f.fstp();
     f.fld(rf(pos, 0));
-    f.fsub_m(rf(this, ATTACH_ROTATION));
+    f.fsub_m(this.attached_entity_rotation().x().read());
     f.fld(dy);
     f.fld(dz);
     // +0x10C keeps the previous position in this mode
-    wv_bits(this, ATTACH_ROTATION, rv_bits(pos_ptr(this), 0));
+    wv_bits(this.into(), ATTACH_ROTATION, rv_bits(pos_ptr(this.into()), 0));
     f.fld_st(2);
     f.fmul_st(3);
     f.fld(dy);
@@ -884,40 +888,40 @@ fn pae_normal(f: &mut Fpu, this: Ent) {
     let vx = f.fstp();
     f.fstp_st(0);
     f.fld(vz);
-    f.fsub_m(rf(this, MOVE_SPEED + 8));
+    f.fsub_m(this.move_speed().z().read());
     f.fld(vy);
-    f.fsub_m(rf(this, MOVE_SPEED + 4));
+    f.fsub_m(this.move_speed().y().read());
     f.fld(vx);
-    f.fsub_m(rf(this, MOVE_SPEED));
+    f.fsub_m(this.move_speed().x().read());
     let dvx = f.fstp();
     let dvy = f.fstp();
     let dvz = f.fstp();
-    f.fld(rf(this, MASS));
+    f.fld(this.mass().read());
     f.fchs();
     f.fld(dvx);
     f.fmul_st(1);
-    wf(this, MOVE_SPEED, vx);
-    wf(this, MOVE_SPEED + 4, vy);
+    this.move_speed().x().write(vx);
+    this.move_speed().y().write(vy);
     let fx = f.fstp();
     f.fld(dvy);
     f.fmul_st(1);
-    wf(this, MOVE_SPEED + 8, vz);
+    this.move_speed().z().write(vz);
     let fy = f.fstp();
     f.fld(dvz);
     f.fmul_st(1);
     let fz = f.fstp();
     f.fstp_st(0);
     let mut co = [0f32; 3];
-    multiply3x3(lp(&mut co).cast(), m, this.byte_add(CENTRE_OF_MASS).cast());
-    apply_force_call(this, cv([fx, fy, fz]), cv(co), 1);
-    let at = rp(this, ATTACHED_TO);
-    let t = etype(at);
+    multiply3x3(lp(&mut co).cast(), m, this.ptr().byte_add(CENTRE_OF_MASS).cast());
+    apply_force_call(this.into(), cv([fx, fy, fz]), cv(co), 1);
+    let at = this.attached_to().get();
+    let t = etype(at.into());
     if t != ty::VEHICLE && t != ty::OBJECT {
         return;
     }
-    if rb(at, EFLAGS) & 1 != 0 && rb(at, PFLAGS) & 4 == 0 {
-        let apos = pos_ptr(at);
-        let tpos = pos_ptr(this);
+    if at.flags().byte_intersects(EntityFlags::USES_COLLISION) && !at.physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE) {
+        let apos = pos_ptr(at.into());
+        let tpos = pos_ptr(this.into());
         f.fld(fz);
         f.fchs();
         f.fld(fy);
@@ -931,10 +935,10 @@ fn pae_normal(f: &mut Fpu, this: Ent) {
         let a = vector_add(lp(&mut s1).cast(), lp(&mut co).cast(), tpos);
         let mut p = [0f32; 3];
         let pr = vector_sub(lp(&mut p).cast(), a, apos);
-        apply_force_call(at, cv([nfx, nfy, nfz]), cv(rv(pr, 0)), 1);
+        apply_force_call(at.into(), cv([nfx, nfy, nfz]), cv(rv(pr, 0)), 1);
     }
-    push_heading(f, rp(this, ATTACHED_TO));
-    push_heading(f, this);
+    push_heading(f, this.attached_to().get().ptr());
+    push_heading(f, this.into());
     f.fsubp(1);
     f.fcom_m(cf(k::K_858CB8));
     if !f.jne(0x41) {
@@ -961,9 +965,9 @@ fn pae_normal(f: &mut Fpu, this: Ent) {
         }
     }
     f.fmul_m(G_8CD7DC.get());
-    f.fmul_m(rf(this, MASS));
-    f.fadd_m(rf(this, TURN_SPEED + 8));
-    wf(this, TURN_SPEED + 8, f.fstp());
+    f.fmul_m(this.mass().read());
+    f.fadd_m(this.turn_speed().z().read());
+    this.turn_speed().z().write(f.fstp());
 }
 
 /// The collision mass of `ApplyFriction`-other kept on the x87 stack (`1/((c.x²+c.y²)+c.z²)/turnMass
@@ -1120,17 +1124,17 @@ fn fric_forces(f: &mut Fpu, ua: [f32; 3], imp1: f32) -> ([f32; 3], [f32; 3]) {
        this = "CPhysical", route = "L2", hazards = "stack-residue,x87-transcendental",
        recs = "grove-walk,driving",
        note = "writes timeStep*limit (or limit*G_8CD7C4) into its own limit argument slot; fsqrt results feed the impulses")]
-pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
+pub fn apply_friction_other(this: Physical, other: Ent, limit: f32, cp: Ent) -> u8 {
     // the `limit` argument slot (rewritten by cases B/C/D)
     let mut limit = limit;
     let n = rv(cp, 0x10);
     let mut f = Fpu::new();
     let ts = sa_core::timer::TIME_STEP.get();
-    let tf = pflags(this) & 0x10 != 0;
+    let tf = pflags(this.into()) & 0x10 != 0;
     let of = rb(other, PFLAGS) & 0x10 != 0;
-    let m1 = rf(this, MASS);
+    let m1 = this.mass().read();
     if tf && of {
-        let tm = rv(this, MOVE_SPEED);
+        let tm = rv(this.into(), MOVE_SPEED);
         let om = rv(other, MOVE_SPEED);
         f.fld(tm[2]);
         f.fmul_m(n[2]);
@@ -1224,7 +1228,7 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
         f2[1] = f.fstp();
         f.fmul_m(imp2);
         f2[2] = f.fstp();
-        apply_friction_move_force_call(this, cv(f1));
+        apply_friction_move_force_call(this.into(), cv(f1));
         apply_friction_move_force_call(other, cv(f2));
         return 1;
     }
@@ -1237,7 +1241,7 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
         let mut vo = CVector::new(0.0, 0.0, 0.0);
         get_speed_call(other, lp(&mut vo), cv(r));
         let vo = va(vo);
-        let tm = rv(this, MOVE_SPEED);
+        let tm = rv(this.into(), MOVE_SPEED);
         f.fld(n[2]);
         f.fmul_m(tm[2]);
         f.fld(n[1]);
@@ -1327,7 +1331,7 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
         f.fchs();
         fric_clamp(&mut f, &mut imp1, limit);
         let (f1, f2) = fric_forces(&mut f, ua, imp1);
-        apply_friction_move_force_call(this, cv(f1));
+        apply_friction_move_force_call(this.into(), cv(f1));
         if rb(other, PFLAGS) & 4 == 0 {
             apply_friction_force_call(other, cv(f2), cv(r));
         }
@@ -1335,12 +1339,12 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
     }
     if of {
         // other flagged, this not
-        if etype(this) == ty::VEHICLE {
+        if etype(this.into()) == ty::VEHICLE {
             return 0;
         }
-        let r = rel_point(&mut f, cp, this);
+        let r = rel_point(&mut f, cp, this.into());
         let mut vt = CVector::new(0.0, 0.0, 0.0);
-        get_speed_call(this, lp(&mut vt), cv(r));
+        get_speed_call(this.into(), lp(&mut vt), cv(r));
         let vt = va(vt);
         let om = rv(other, MOVE_SPEED);
         f.fld(vt[1]);
@@ -1381,7 +1385,7 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
         }
         f.fstp_st(0);
         let mut co = [0f32; 3];
-        multiply3x3(lp(&mut co).cast(), matrix(this), this.byte_add(CENTRE_OF_MASS).cast());
+        multiply3x3(lp(&mut co).cast(), matrix(this.into()), this.ptr().byte_add(CENTRE_OF_MASS).cast());
         let mut d = [0f32; 3];
         for (i, d) in d.iter_mut().enumerate() {
             f.fld(r[i]);
@@ -1392,7 +1396,7 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
         let mut dv = cv(d);
         let mut xo = CVector::new(0.0, 0.0, 0.0);
         let c = rv(cross_product(lp(&mut xo).cast(), lp(&mut dv).cast(), lp(&mut uav).cast()).cast(), 0);
-        push_collision_mass(&mut f, this, c);
+        push_collision_mass(&mut f, this.into(), c);
         let m2 = rf(other, MASS);
         f.fld(m2);
         f.fmul_m(lb);
@@ -1423,17 +1427,17 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
         f.fchs();
         fric_clamp(&mut f, &mut imp1, limit);
         let (f1, f2) = fric_forces(&mut f, ua, imp1);
-        if rb(this, PFLAGS) & 4 == 0 {
-            apply_friction_force_call(this, cv(f1), cv(r));
+        if !this.physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE) {
+            apply_friction_force_call(this.into(), cv(f1), cv(r));
         }
         apply_friction_move_force_call(other, cv(f2));
         return 1;
     }
     // neither flagged
-    let rt = rel_point(&mut f, cp, this);
+    let rt = rel_point(&mut f, cp, this.into());
     let ro = rel_point(&mut f, cp, other);
     let mut vto = CVector::new(0.0, 0.0, 0.0);
-    get_speed_call(this, lp(&mut vto), cv(rt));
+    get_speed_call(this.into(), lp(&mut vto), cv(rt));
     let vt = va(vto);
     let mut voo = CVector::new(0.0, 0.0, 0.0);
     get_speed_call(other, lp(&mut voo), cv(ro));
@@ -1537,7 +1541,7 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
     ua[2] = f.fstp();
     f.fstp_st(0);
     let mut ct = [0f32; 3];
-    multiply3x3(lp(&mut ct).cast(), matrix(this), this.byte_add(CENTRE_OF_MASS).cast());
+    multiply3x3(lp(&mut ct).cast(), matrix(this.into()), this.ptr().byte_add(CENTRE_OF_MASS).cast());
     let mut d = [0f32; 3];
     for (i, d) in d.iter_mut().enumerate() {
         f.fld(rt[i]);
@@ -1548,7 +1552,7 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
     let mut dv = cv(d);
     let mut xo = CVector::new(0.0, 0.0, 0.0);
     let c = rv(cross_product(lp(&mut xo).cast(), lp(&mut dv).cast(), lp(&mut uav).cast()).cast(), 0);
-    push_collision_mass(&mut f, this, c);
+    push_collision_mass(&mut f, this.into(), c);
     let mt = f.fstp();
     let mut co2 = [0f32; 3];
     multiply3x3(lp(&mut co2).cast(), matrix(other), other.byte_add(CENTRE_OF_MASS).cast());
@@ -1586,8 +1590,8 @@ pub fn apply_friction_other(this: Ent, other: Ent, limit: f32, cp: Ent) -> u8 {
     f.fchs();
     fric_clamp(&mut f, &mut imp1, limit);
     let (f1, f2) = fric_forces(&mut f, ua, imp1);
-    if rb(this, PFLAGS) & 4 == 0 {
-        apply_friction_force_call(this, cv(f1), cv(rt));
+    if !this.physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE) {
+        apply_friction_force_call(this.into(), cv(f1), cv(rt));
     }
     if rb(other, PFLAGS) & 4 == 0 {
         apply_friction_force_call(other, cv(f2), cv(ro));

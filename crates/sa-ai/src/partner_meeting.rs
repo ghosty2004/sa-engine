@@ -23,6 +23,7 @@ const HALF: u32 = 0x858B8C;
 use sa_core::field::gfu as kf;
 
 use sa_world::world::common::entity_pos3 as pos_of;
+use sa_world::views::Ped;
 
 /// `sqrt(dx*dx + dy*dy)` of the x87 values `m - p` (`fsub m32`), as the loop computes it.
 fn dist2d(mx: X87, my: X87, px: f32, py: f32) -> X87 {
@@ -43,13 +44,8 @@ fn dist2d(mx: X87, my: X87, px: f32, py: f32) -> X87 {
 #[hook(addr = 0x681FE0, conv = thiscall, name = "(missed by ghidra: cat7-call)",
        expect = "83 EC 50 53 56 8B F1", route = "L2", hazards = "x87-transcendental",
        recs = "grove-walk", note = "FSQRT per pass; the meeting point lives in x87 registers across the passes")]
-pub fn partner_compute_meeting_positions(
-    this: GPtr<u8>,
-    ped: GPtr<u8>,
-    out_ped: GPtr<u8>,
-    out_partner: GPtr<u8>,
-) {
-    let p = pos_of(ped);
+pub fn partner_compute_meeting_positions(this: GPtr<u8>, ped: Ped, out_ped: GPtr<u8>, out_partner: GPtr<u8>) {
+    let p = pos_of(ped.into());
     let q = pos_of(rd::<GPtr<u8>>(this, 0x38));
     let mut d = [
         x(q[0]).fsub_m(p[0]).to_f32(),

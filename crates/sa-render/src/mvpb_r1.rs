@@ -317,7 +317,7 @@ pub fn register_corona_by_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u3
 pub fn register_corona_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, a: u32, pos: GPtr<u8>, size: u32, range: u32, tex: u32, flare: u32, refl: u32, los: u32, _trail: u32, normal_angle: u32, neon_fade: u32, pull: u32, full_bright: u32, fade_speed: u32, only_from_below: u32, refl_delay: u32) {
     let world = if !attach.is_null() {
         if attach.byte_add(0x14).cast::<u32>().read() == 0 {
-            placeable_allocate_matrix(attach);
+            placeable_allocate_matrix(attach.into());
             simple_transform_update_matrix(attach.byte_add(4), attach.byte_add(0x14).cast::<GPtr<u8>>().read());
         }
         let mut tmp = [0f32; 3];
@@ -418,7 +418,7 @@ pub fn register_corona_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, 
     if !attach.is_null() {
         g::<u8>(c + 0x36).write(bits | 0x10);
         g::<GPtr<u8>>(c + 0x38).write(attach);
-        entity_register_reference(attach, g(c + 0x38));
+        entity_register_reference(attach.into(), g(c + 0x38));
     } else {
         g::<u8>(c + 0x36).write(bits & 0xEF);
         g::<u32>(c + 0x38).write(0);
@@ -939,7 +939,7 @@ pub fn plant_col_ent_entry_release_entry(this: GPtr<u8>) {
     }
     let e = this.cast::<GPtr<u8>>().read();
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.cast::<u8>());
+        entity_clean_up_old_reference(e.into(), this.cast::<u8>());
         this.cast::<u32>().write(0);
     }
     list_remove(this, g(0xC0399C), 0xC, 0x10);
@@ -984,7 +984,7 @@ pub fn plant_loc_tri_release(this: GPtr<u8>) {
        note = "allocates and fills the tri array (heap)")]
 pub fn plant_col_ent_entry_add_entry(this: GPtr<u8>, entity: GPtr<u8>) -> GPtr<u8> {
     this.cast::<GPtr<u8>>().write(entity);
-    entity_register_reference(entity, this);
+    entity_register_reference(entity.into(), this);
     let data = entity_get_col_model(entity).byte_add(0x2C).cast::<GPtr<u8>>().read();
     if data.is_null() {
         return GPtr::NULL;
@@ -1162,7 +1162,7 @@ pub fn rope_create_hook_object(this: GPtr<u8>) {
     let mem = object_new(0x17C);
     let obj = if mem.is_null() { GPtr::NULL } else { object_ctor(mem, model, 1) };
     slot.write(obj);
-    entity_register_reference(obj, slot.cast());
+    entity_register_reference(obj.into(), slot.cast());
     let o = slot.read();
     let p = |off: isize| X87::from_f32(this.byte_add(off).cast::<f32>().read()).to_f32();
     let (z, y, xx) = (p(0x17C), p(0x178), p(0x174));

@@ -171,7 +171,7 @@ pub fn create_police_chase(target: GPtr<u8>, ped_type: i32, node: u32) -> u8 {
         rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(v, 0x22))), 0x14),
         0x24,
     );
-    if entity_get_is_on_screen(target) == 0 && camera_is_sphere_visible(g::<u8>(THE_CAMERA), pp.cast::<u8>(), radius) != 0
+    if entity_get_is_on_screen(target.into()) == 0 && camera_is_sphere_visible(g::<u8>(THE_CAMERA), pp.cast::<u8>(), radius) != 0
     {
         entity_delete(v, 1);
         return 0;
@@ -350,7 +350,7 @@ pub fn create_convoy(lead: GPtr<u8>, ped_type: i32) -> u8 {
         wr::<u16>(v, 0x20, rd::<u16>(lead, 0x20));
         wr::<u16>(v, 0x45E, rd::<u16>(lead, 0x45E));
         wr::<GPtr<u8>>(v, 0x41C, prev);
-        register_reference(prev, v.byte_add(0x41C));
+        register_reference(prev.into(), v.byte_add(0x41C));
         prev = v;
         made = 1;
     }

@@ -269,7 +269,7 @@ pub fn is_mi_traffic_light(mi: i32) -> u8 {
 pub fn find_orientation_for_traffic_light_type(e: GPtr<u8>) -> X87 {
     for _ in 0..2 {
         if rd::<GPtr<u8>>(e, 0x14).is_null() {
-            allocate_matrix(e);
+            allocate_matrix(e.into());
             update_matrix(e.byte_add(4), rd(e, 0x14));
         }
     }
@@ -326,7 +326,7 @@ pub fn report_accident(this: GPtr<u8>, ped: GPtr<u8>) {
     wr(a, 0, ped);
     wr::<u8>(a, 4, 0);
     wr::<u8>(a, 5, 0);
-    register_reference(ped, a);
+    register_reference(ped.into(), a);
 }
 
 pub const HOOKS: &[HookReg] = &[

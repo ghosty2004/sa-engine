@@ -34,6 +34,11 @@ use sa_world::bindings::{
     tm_find_task_by_type, weapon_is_type_melee,
 };
 use sa_world::world::common::{entity_pos, ped_active_weapon};
+use crate::views::{TaskAllocatorKillThreatsDriveby, TaskComplexTrackEntity, TaskSimpleJetPack};
+use sa_core::view::View;
+use sa_core::timer::TIME_MS;
+use sa_world::views::Ped;
+use crate::views::{TaskAllocatorKillOnFoot, TaskAllocatorPlayerCommandAttack};
 
 orig! {
     /// `CPedList::Empty()` (0x699DB0)
@@ -57,7 +62,7 @@ orig! {
     /// `CFormation::ReturnTargetPedForPed(CPed*, int32* out)` (0x699F50, cdecl)
     fn formation_return_target_ped_for_ped(ped: u32, out: GPtr<u8>) -> u32 = cdecl 0x699F50 => crate::group_list_loops::formation_return_target_ped_for_ped;
     /// `CPedGroupIntelligence::GetTask(CPed*, CPedTaskPair*)` (0x5F7660, `ret 8`)
-    fn pgi_get_task(i: GPtr<u8>, ped: GPtr<u8>, pairs: GPtr<u8>) -> GPtr<u8> = thiscall 0x5F7660 => crate::group_task_pairs::pgi_get_task;
+    fn pgi_get_task(i: GPtr<u8>, ped: GPtr<u8>, pairs: GPtr<u8>) -> GPtr<u8> = thiscall 0x5F7660 => crate::views::PedGroupIntelligence::get_task_port;
     /// `CTaskAllocatorAttack::AllocateTasks(CPedGroupIntelligence*)` (0x69C3F0, `ret 4`)
     fn allocator_attack_allocate_tasks(t: GPtr<u8>, intel: GPtr<u8>) = thiscall 0x69C3F0 => crate::frontier_a::allocator_attack_allocate_tasks;
     /// task virtual +0x10 (`GetTaskType`)
@@ -125,12 +130,12 @@ fn keeps_task(intel: GPtr<u8>, ped: GPtr<u8>) -> bool {
 
 /// `new CTaskComplexLeaveCar(vehicle, 0, 0, true, false)` added to the sequence when the ped is in a vehicle (+0x46C
 /// bit 8, +0x58C).
-fn leave_car_first(seq: GPtr<u8>, ped: GPtr<u8>) {
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0 || rd::<u32>(ped, 0x58C) == 0 {
+fn leave_car_first(seq: GPtr<u8>, ped: Ped) {
+    if ped.ped_flags().read().bits() & 0x100 == 0 || !ped.vehicle().is_some() {
         return;
     }
     let t = task_new(0x34);
-    let t = if t.is_null() { GPtr::NULL } else { leave_car_ctor(t, rd::<GPtr<u8>>(ped, 0x58C), 0, 0, 1, 0) };
+    let t = if t.is_null() { GPtr::NULL } else { leave_car_ctor(t, ped.vehicle().get().ptr(), 0, 0, 1, 0) };
     sequence_add_task(seq, t);
 }
 
@@ -156,137 +161,145 @@ fn with_sequence(fill: impl FnOnce(GPtr<u8>), use_it: impl FnOnce(GPtr<u8>)) {
     sequence_dtor(sp);
 }
 
-/// `CTaskAllocatorKillOnFoot::AllocateTasks(CPedGroupIntelligence*)` (0x69BCA0, `ret 4`; SEH frame for the stack
-/// tasks). The group's members without the leader (those that do not listen to a player leader removed). When the
-/// flag byte 0xC1A554 is set, or the target (+4) exists and does not hold a melee weapon: the members with guns get
-/// cover points around the target (radius 30) and, unless they keep their task, a sequence (leave car; then the group
-/// kill of group +8 or, with group -1, kill-on-foot flag 2 and a `LookAbout` for `1000 - _ftol(frac * -1000)` ms) as
-/// their event response. Then every member (the gunmen again included), unless it keeps its task, gets a sequence
-/// (leave car; the group kill, or kill-on-foot flag 1) through `SetTask` on the +0xC pairs. gta-reversed leaves out
-/// the flag byte and sets the second list's sequence as an event response.
-#[hook(addr = 0x69BCA0, conv = thiscall, name = "CTaskAllocatorKillOnFoot::AllocateTasks", expect = "6A FF 68 03 7C 84 00",
-       route = "L2", hazards = "heap-writes", recs = "police-gang",
-       note = "the stack lists and tasks are Rust buffers; the SEH frame is not reproduced")]
-pub fn kill_on_foot_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
-    let mut guns = [0u32; 0x1F];
-    let mut members = [0u32; 0x1F];
-    let mut points = [0u32; 0x49];
-    let gp: GPtr<u8> = GPtr::from_raw(guns.as_mut_ptr()).cast();
-    let mp: GPtr<u8> = GPtr::from_raw(members.as_mut_ptr()).cast();
-    ped_list_empty_o(gp);
-    ped_list_empty_o(mp);
-    point_list_empty_b(GPtr::from_raw(points.as_mut_ptr()).cast());
-    let membership = || rd::<GPtr<u8>>(intel, 0).byte_add(8);
-    ped_list_build_from_group_no_leader(mp, membership());
-    if !membership_get_leader(membership()).is_null() && ped_is_player(membership_get_leader(membership())) != 0 {
-        ped_list_remove_peds_that_dont_listen(mp);
-    }
-    let target = rd::<GPtr<u8>>(this, 4);
-    if g::<u8>(0xC1A554).read() != 0 || (!target.is_null() && weapon_is_type_melee(ped_active_weapon(target)) == 0) {
-        ped_list_extract_peds_with_guns(gp, mp);
-        let p = entity_pos(rd::<GPtr<u8>>(this, 4));
-        formation_find_cover_points_o(rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8), 30.0);
-        let p = entity_pos(rd::<GPtr<u8>>(this, 4));
-        formation_distribute_cover_points(gp, rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8));
+#[hook]
+impl TaskAllocatorKillOnFoot {
+    /// `CTaskAllocatorKillOnFoot::AllocateTasks(CPedGroupIntelligence*)` (0x69BCA0, `ret 4`; SEH frame for the stack
+    /// tasks). The group's members without the leader (those that do not listen to a player leader removed). When the
+    /// flag byte 0xC1A554 is set, or the target (+4) exists and does not hold a melee weapon: the members with guns get
+    /// cover points around the target (radius 30) and, unless they keep their task, a sequence (leave car; then the group
+    /// kill of group +8 or, with group -1, kill-on-foot flag 2 and a `LookAbout` for `1000 - _ftol(frac * -1000)` ms) as
+    /// their event response. Then every member (the gunmen again included), unless it keeps its task, gets a sequence
+    /// (leave car; the group kill, or kill-on-foot flag 1) through `SetTask` on the +0xC pairs. gta-reversed leaves out
+    /// the flag byte and sets the second list's sequence as an event response.
+    #[hook(addr = 0x69BCA0, conv = thiscall, name = "CTaskAllocatorKillOnFoot::AllocateTasks", expect = "6A FF 68 03 7C 84 00",
+           route = "L2", hazards = "heap-writes", recs = "police-gang",
+           note = "the stack lists and tasks are Rust buffers; the SEH frame is not reproduced")]
+    pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        let mut guns = [0u32; 0x1F];
+        let mut members = [0u32; 0x1F];
+        let mut points = [0u32; 0x49];
+        let gp: GPtr<u8> = GPtr::from_raw(guns.as_mut_ptr()).cast();
+        let mp: GPtr<u8> = GPtr::from_raw(members.as_mut_ptr()).cast();
+        ped_list_empty_o(gp);
+        ped_list_empty_o(mp);
+        point_list_empty_b(GPtr::from_raw(points.as_mut_ptr()).cast());
+        let membership = || rd::<GPtr<u8>>(intel, 0).byte_add(8);
+        ped_list_build_from_group_no_leader(mp, membership());
+        if !membership_get_leader(membership()).is_null() && ped_is_player(membership_get_leader(membership())) != 0 {
+            ped_list_remove_peds_that_dont_listen(mp);
+        }
+        let target = rd::<GPtr<u8>>(self.ptr(), 4);
+        if g::<u8>(0xC1A554).read() != 0 || (!target.is_null() && weapon_is_type_melee(ped_active_weapon(target)) == 0) {
+            ped_list_extract_peds_with_guns(gp, mp);
+            let p = entity_pos(rd::<GPtr<u8>>(self.ptr(), 4));
+            formation_find_cover_points_o(rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8), 30.0);
+            let p = entity_pos(rd::<GPtr<u8>>(self.ptr(), 4));
+            formation_distribute_cover_points(gp, rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8));
+            let mut i = 0;
+            while i < rd::<i32>(gp, 0) {
+                let ped = rd::<GPtr<u8>>(gp, 4 + i as isize * 4);
+                if !keeps_task(intel, ped) {
+                    with_sequence(|sp| self.gunman_sequence(sp, ped), |sp| set_response(intel, ped, sp));
+                }
+                i += 1;
+            }
+        }
         let mut i = 0;
-        while i < rd::<i32>(gp, 0) {
-            let ped = rd::<GPtr<u8>>(gp, 4 + i as isize * 4);
+        while i < rd::<i32>(mp, 0) {
+            let ped = rd::<GPtr<u8>>(mp, 4 + i as isize * 4);
             if !keeps_task(intel, ped) {
-                with_sequence(|sp| gunman_sequence(this, sp, ped), |sp| set_response(intel, ped, sp));
+                with_sequence(
+                    |sp| {
+                        leave_car_first(sp, ped.into());
+                        let gid = self.group_target_id().read();
+                        let t = if gid != -1 {
+                            new_kill_group(gid, rd::<GPtr<u8>>(self.ptr(), 4))
+                        } else {
+                            new_kill_on_foot(rd::<GPtr<u8>>(self.ptr(), 4), 1)
+                        };
+                        sequence_add_task(sp, t);
+                    },
+                    |sp| pgi_set_task(intel, ped, sp, intel.byte_add(0xC), -1, 0),
+                );
             }
             i += 1;
         }
     }
-    let mut i = 0;
-    while i < rd::<i32>(mp, 0) {
-        let ped = rd::<GPtr<u8>>(mp, 4 + i as isize * 4);
-        if !keeps_task(intel, ped) {
+}
+
+impl TaskAllocatorKillOnFoot {
+    /// The gunman's sequence of 0x69BCA0 (0x69BE64..0x69BFEB).
+    fn gunman_sequence(self, sp: GPtr<u8>, ped: GPtr<u8>) {
+        leave_car_first(sp, ped.into());
+        let gid = self.group_target_id().read();
+        if gid != -1 {
+            sequence_add_task(sp, new_kill_group(gid, rd::<GPtr<u8>>(self.ptr(), 4)));
+            return;
+        }
+        sequence_add_task(sp, new_kill_on_foot(rd::<GPtr<u8>>(self.ptr(), 4), 2));
+        let t = task_new(0x34);
+        let t = if t.is_null() {
+            GPtr::NULL
+        } else {
+            let r = rand_at(0x69BF8B) & 0xFFFF;
+            let v = ftol32(xi(r).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(-1000.0));
+            run_timed_anim_ctor2(t, 0, 9, 0x40800000, 0xC0800000, 1000u32.wrapping_sub(v as u32), 0x1A6, 0x85A18C, 0);
+            wr::<u32>(t, 0, 0x85A164);
+            t
+        };
+        sequence_add_task(sp, t);
+    }
+}
+
+#[hook]
+impl TaskAllocatorPlayerCommandAttack {
+    /// `CTaskAllocatorPlayerCommandAttack::AllocateTasks(CPedGroupIntelligence*)` (0x69C4D0, `ret 4`). A negative ped type
+    /// to attack (+0x1C): `CTaskAllocatorAttack::AllocateTasks` when there is a target (+4). Else +0x10 = now, +0x14 =
+    /// 3000, +0x18 = 1; the members without the leader (those that do not listen to a player leader and those already
+    /// attacking the type removed), `CFormation::m_DestinationPeds` = the peds of the type, the attackers distributed;
+    /// each attacker gets, through `SetTask` on the +0xC pairs, a sequence (leave car; kill-on-foot of its formation
+    /// target, flag 2; stand still 999999 ms). gta-reversed tests `IsPedTypePlayer` and uses `SetEventResponseTask`.
+    #[hook(addr = 0x69C4D0, conv = thiscall, name = "CTaskAllocatorPlayerCommandAttack::AllocateTasks",
+           expect = "6A FF 64 A1 00 00 00 00", route = "L2", hazards = "heap-writes,uninit-locals",
+           note = "ReturnTargetPedForPed leaves the stack target unwritten when the ped has no slot (zero here)")]
+    pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        let mut list = [0u32; 0x1F];
+        let lp: GPtr<u8> = GPtr::from_raw(list.as_mut_ptr()).cast();
+        ped_list_empty_o(lp);
+        if self.ped_type_to_attack().read() < 0 {
+            if rd::<u32>(self.ptr(), 4) != 0 {
+                allocator_attack_allocate_tasks(self.ptr(), intel);
+            }
+            return;
+        }
+        self.next_update_timer().start_time().write(TIME_MS.get());
+        self.next_update_timer().interval().write(0xBB8);
+        self.next_update_timer().started().write(true);
+        let membership = || rd::<GPtr<u8>>(intel, 0).byte_add(8);
+        ped_list_build_from_group_no_leader(lp, membership());
+        if !membership_get_leader(membership()).is_null() && ped_is_player(membership_get_leader(membership())) != 0 {
+            ped_list_remove_peds_that_dont_listen(lp);
+        }
+        ped_list_remove_peds_attacking(lp, self.ped_type_to_attack().read() as u32);
+        ped_list_build_of_ped_type(g::<u8>(DESTINATION_PEDS), self.ped_type_to_attack().read());
+        formation_distribute_peds_to_attack(lp);
+        let mut i = 0;
+        while i < rd::<i32>(lp, 0) {
+            let ped = rd::<GPtr<u8>>(lp, 4 + i as isize * 4);
             with_sequence(
                 |sp| {
-                    leave_car_first(sp, ped);
-                    let gid = rd::<i32>(this, 8);
-                    let t = if gid != -1 {
-                        new_kill_group(gid, rd::<GPtr<u8>>(this, 4))
-                    } else {
-                        new_kill_on_foot(rd::<GPtr<u8>>(this, 4), 1)
-                    };
+                    leave_car_first(sp, ped.into());
+                    let mut target = 0u32;
+                    formation_return_target_ped_for_ped(ped.addr() as u32, GPtr::from_raw(&mut target).cast());
+                    sequence_add_task(sp, new_kill_on_foot(GPtr::from_addr(target as usize), 2));
+                    let t = task_new(0x20);
+                    let t = if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 999_999, 1, 0, 8.0) };
                     sequence_add_task(sp, t);
                 },
                 |sp| pgi_set_task(intel, ped, sp, intel.byte_add(0xC), -1, 0),
             );
+            i += 1;
         }
-        i += 1;
-    }
-}
-
-/// The gunman's sequence of 0x69BCA0 (0x69BE64..0x69BFEB).
-fn gunman_sequence(this: GPtr<u8>, sp: GPtr<u8>, ped: GPtr<u8>) {
-    leave_car_first(sp, ped);
-    let gid = rd::<i32>(this, 8);
-    if gid != -1 {
-        sequence_add_task(sp, new_kill_group(gid, rd::<GPtr<u8>>(this, 4)));
-        return;
-    }
-    sequence_add_task(sp, new_kill_on_foot(rd::<GPtr<u8>>(this, 4), 2));
-    let t = task_new(0x34);
-    let t = if t.is_null() {
-        GPtr::NULL
-    } else {
-        let r = rand_at(0x69BF8B) & 0xFFFF;
-        let v = ftol32(xi(r).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(-1000.0));
-        run_timed_anim_ctor2(t, 0, 9, 0x40800000, 0xC0800000, 1000u32.wrapping_sub(v as u32), 0x1A6, 0x85A18C, 0);
-        wr::<u32>(t, 0, 0x85A164);
-        t
-    };
-    sequence_add_task(sp, t);
-}
-
-/// `CTaskAllocatorPlayerCommandAttack::AllocateTasks(CPedGroupIntelligence*)` (0x69C4D0, `ret 4`). A negative ped type
-/// to attack (+0x1C): `CTaskAllocatorAttack::AllocateTasks` when there is a target (+4). Else +0x10 = now, +0x14 =
-/// 3000, +0x18 = 1; the members without the leader (those that do not listen to a player leader and those already
-/// attacking the type removed), `CFormation::m_DestinationPeds` = the peds of the type, the attackers distributed;
-/// each attacker gets, through `SetTask` on the +0xC pairs, a sequence (leave car; kill-on-foot of its formation
-/// target, flag 2; stand still 999999 ms). gta-reversed tests `IsPedTypePlayer` and uses `SetEventResponseTask`.
-#[hook(addr = 0x69C4D0, conv = thiscall, name = "CTaskAllocatorPlayerCommandAttack::AllocateTasks",
-       expect = "6A FF 64 A1 00 00 00 00", route = "L2", hazards = "heap-writes,uninit-locals",
-       note = "ReturnTargetPedForPed leaves the stack target unwritten when the ped has no slot (zero here)")]
-pub fn player_command_attack_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
-    let mut list = [0u32; 0x1F];
-    let lp: GPtr<u8> = GPtr::from_raw(list.as_mut_ptr()).cast();
-    ped_list_empty_o(lp);
-    if rd::<i32>(this, 0x1C) < 0 {
-        if rd::<u32>(this, 4) != 0 {
-            allocator_attack_allocate_tasks(this, intel);
-        }
-        return;
-    }
-    wr::<u32>(this, 0x10, g::<u32>(0xB7CB84).read());
-    wr::<u32>(this, 0x14, 0xBB8);
-    wr::<u8>(this, 0x18, 1);
-    let membership = || rd::<GPtr<u8>>(intel, 0).byte_add(8);
-    ped_list_build_from_group_no_leader(lp, membership());
-    if !membership_get_leader(membership()).is_null() && ped_is_player(membership_get_leader(membership())) != 0 {
-        ped_list_remove_peds_that_dont_listen(lp);
-    }
-    ped_list_remove_peds_attacking(lp, rd::<u32>(this, 0x1C));
-    ped_list_build_of_ped_type(g::<u8>(DESTINATION_PEDS), rd::<i32>(this, 0x1C));
-    formation_distribute_peds_to_attack(lp);
-    let mut i = 0;
-    while i < rd::<i32>(lp, 0) {
-        let ped = rd::<GPtr<u8>>(lp, 4 + i as isize * 4);
-        with_sequence(
-            |sp| {
-                leave_car_first(sp, ped);
-                let mut target = 0u32;
-                formation_return_target_ped_for_ped(ped.addr() as u32, GPtr::from_raw(&mut target).cast());
-                sequence_add_task(sp, new_kill_on_foot(GPtr::from_addr(target as usize), 2));
-                let t = task_new(0x20);
-                let t = if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 999_999, 1, 0, 8.0) };
-                sequence_add_task(sp, t);
-            },
-            |sp| pgi_set_task(intel, ped, sp, intel.byte_add(0xC), -1, 0),
-        );
-        i += 1;
     }
 }
 
@@ -304,67 +317,70 @@ fn driveby_response(intel: GPtr<u8>, m: GPtr<u8>, target: GPtr<u8>) {
     let tp: GPtr<u8> = GPtr::from_raw(task.as_mut_ptr()).cast();
     gang_drive_by_ctor(tp, target, GPtr::NULL, 0x42700000, 0x5A, 8, 0);
     set_response(intel, m, tp);
-    gang_drive_by_dtor(tp);
+    gang_drive_by_dtor(tp.into());
 }
 
-/// `CTaskAllocatorKillThreatsDriveby::AllocateTasks(CPedGroupIntelligence*)` (0x69CC30, `ret 4`): both task pair sets
-/// flushed; nothing without a threat (+4). A threat in a group (its primary task 0xF3, group id +0xC): the same group
-/// as ours prints 0x870EC0 and returns; else every member that is not a player or a driver gets, against its closest
-/// threat (`ComputeClosestPeds`), a drive-by (in a vehicle) or the group kill, then interesting event 0x18. A lone
-/// threat: a drive-by against it (in a vehicle) or the kill-on-foot / look-about sequence, then event 0x17.
-#[hook(addr = 0x69CC30, conv = thiscall, name = "CTaskAllocatorKillThreatsDriveby::AllocateTasks",
-       expect = "55 8B EC 83 E4 F8 6A FF", route = "L2", hazards = "heap-writes",
-       note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
-pub fn kill_threats_driveby_allocate_tasks(this: GPtr<u8>, intel: GPtr<u8>) {
-    group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
-    group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
-    let ours = rd::<GPtr<u8>>(intel, 0);
-    let members = ours.byte_add(8);
-    let threat = rd::<GPtr<u8>>(this, 4);
-    if threat.is_null() {
-        return;
-    }
-    let bg = tm_find_task_by_type(rd::<GPtr<u8>>(threat, 0x47C).byte_add(4), 3, 0xF3);
-    if bg.is_null() {
+#[hook]
+impl TaskAllocatorKillThreatsDriveby {
+    /// `CTaskAllocatorKillThreatsDriveby::AllocateTasks(CPedGroupIntelligence*)` (0x69CC30, `ret 4`): both task pair sets
+    /// flushed; nothing without a threat (+4). A threat in a group (its primary task 0xF3, group id +0xC): the same group
+    /// as ours prints 0x870EC0 and returns; else every member that is not a player or a driver gets, against its closest
+    /// threat (`ComputeClosestPeds`), a drive-by (in a vehicle) or the group kill, then interesting event 0x18. A lone
+    /// threat: a drive-by against it (in a vehicle) or the kill-on-foot / look-about sequence, then event 0x17.
+    #[hook(addr = 0x69CC30, conv = thiscall, name = "CTaskAllocatorKillThreatsDriveby::AllocateTasks",
+           expect = "55 8B EC 83 E4 F8 6A FF", route = "L2", hazards = "heap-writes",
+           note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
+    pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
+        group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
+        let ours = rd::<GPtr<u8>>(intel, 0);
+        let members = ours.byte_add(8);
+        let threat = rd::<GPtr<u8>>(self.ptr(), 4);
+        if threat.is_null() {
+            return;
+        }
+        let bg = tm_find_task_by_type(rd::<GPtr<u8>>(threat, 0x47C).byte_add(4), 3, 0xF3);
+        if bg.is_null() {
+            for i in 0..8 {
+                let m = membership_get_member(members, i);
+                if driveby_skips(m) {
+                    continue;
+                }
+                if rd::<u32>(m, 0x46C) & 0x100 != 0 {
+                    driveby_response(intel, m, rd::<GPtr<u8>>(self.ptr(), 4));
+                } else {
+                    kill_then_look_about(intel, m, self.ptr());
+                }
+            }
+            interesting_events_add(g(INTERESTING_EVENTS), 0x17, membership_get_leader(members));
+            return;
+        }
+        let gid = rd::<i32>(bg, 0xC);
+        let theirs = GPtr::<u8>::from_addr((0xC0_9920 + gid.wrapping_mul(0x2D4)) as u32 as usize);
+        if theirs == ours {
+            crt_printf(0x87_0EC0);
+            return;
+        }
+        let mut closest = [0u32; 8];
+        compute_closest_peds_o(ours, theirs, GPtr::from_raw(closest.as_mut_ptr()).cast());
         for i in 0..8 {
             let m = membership_get_member(members, i);
             if driveby_skips(m) {
                 continue;
             }
+            let target = GPtr::<u8>::from_addr(closest[i as usize] as usize);
             if rd::<u32>(m, 0x46C) & 0x100 != 0 {
-                driveby_response(intel, m, rd::<GPtr<u8>>(this, 4));
+                driveby_response(intel, m, target);
             } else {
-                kill_then_look_about(intel, m, this);
+                let mut task = [0u32; 8];
+                let tp: GPtr<u8> = GPtr::from_raw(task.as_mut_ptr()).cast();
+                kill_ped_group_on_foot_ctor(tp, gid, target);
+                set_response(intel, m, tp);
+                kill_ped_group_on_foot_dtor(tp);
             }
         }
-        interesting_events_add(g(INTERESTING_EVENTS), 0x17, membership_get_leader(members));
-        return;
+        interesting_events_add(g(INTERESTING_EVENTS), 0x18, membership_get_leader(members));
     }
-    let gid = rd::<i32>(bg, 0xC);
-    let theirs = GPtr::<u8>::from_addr((0xC0_9920 + gid.wrapping_mul(0x2D4)) as u32 as usize);
-    if theirs == ours {
-        crt_printf(0x87_0EC0);
-        return;
-    }
-    let mut closest = [0u32; 8];
-    compute_closest_peds_o(ours, theirs, GPtr::from_raw(closest.as_mut_ptr()).cast());
-    for i in 0..8 {
-        let m = membership_get_member(members, i);
-        if driveby_skips(m) {
-            continue;
-        }
-        let target = GPtr::<u8>::from_addr(closest[i as usize] as usize);
-        if rd::<u32>(m, 0x46C) & 0x100 != 0 {
-            driveby_response(intel, m, target);
-        } else {
-            let mut task = [0u32; 8];
-            let tp: GPtr<u8> = GPtr::from_raw(task.as_mut_ptr()).cast();
-            kill_ped_group_on_foot_ctor(tp, gid, target);
-            set_response(intel, m, tp);
-            kill_ped_group_on_foot_dtor(tp);
-        }
-    }
-    interesting_events_add(g(INTERESTING_EVENTS), 0x18, membership_get_leader(members));
 }
 
 orig! {
@@ -697,76 +713,82 @@ orig! {
     fn v_event_priority(e: GPtr<u8>) -> i32 = thiscall vslot 0x8 => unported;
 }
 
-/// `CTaskSimpleJetPack::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x67E6E0, `ret 0xC`, AL). With an event:
-/// a damage event (type 9) while the ped's health (+0x540) is above 0 refuses, and so does one at or below 0 unless
-/// the ped is in a vehicle (+0x46C bit 0) or has +0x40 bit 8; a player's event type 0x3A is accepted at once (no
-/// clean-up); an event priority below 0x3F refuses. Otherwise (and without an event) the jet pack is taken off: a
-/// player's weapon given back when +0xC is set (+0xC = 0), +8 = 1, both effect systems (+0x64 / +0x68) killed and
-/// cleared, the jet-pack sound turned off; true.
-#[hook(addr = 0x67E6E0, conv = thiscall, name = "CTaskSimpleJetPack::MakeAbortable", expect = "55 8B 6C 24 08 56 57",
-       route = "L2", hazards = "heap-writes,ax-al-return")]
-pub fn jet_pack_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, _priority: i32, event: GPtr<u8>) -> u8 {
-    if !event.is_null() {
-        if v_event_type(event) == 9
-            && (!x(rd::<f32>(ped, 0x540)).fcom(x(0.0)).test_any(0x41)
-                || (rd::<u8>(ped, 0x46C) & 1 == 0 && rd::<u32>(ped, 0x40) & 0x100 == 0))
-        {
-            return 0;
+#[hook]
+impl TaskSimpleJetPack {
+    /// `CTaskSimpleJetPack::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x67E6E0, `ret 0xC`, AL). With an event:
+    /// a damage event (type 9) while the ped's health (+0x540) is above 0 refuses, and so does one at or below 0 unless
+    /// the ped is in a vehicle (+0x46C bit 0) or has +0x40 bit 8; a player's event type 0x3A is accepted at once (no
+    /// clean-up); an event priority below 0x3F refuses. Otherwise (and without an event) the jet pack is taken off: a
+    /// player's weapon given back when +0xC is set (+0xC = 0), +8 = 1, both effect systems (+0x64 / +0x68) killed and
+    /// cleared, the jet-pack sound turned off; true.
+    #[hook(addr = 0x67E6E0, conv = thiscall, name = "CTaskSimpleJetPack::MakeAbortable", expect = "55 8B 6C 24 08 56 57",
+           route = "L2", hazards = "heap-writes,ax-al-return")]
+    pub fn make_abortable(self, ped: Ped, _priority: i32, event: GPtr<u8>) -> u8 {
+        if !event.is_null() {
+            if v_event_type(event) == 9
+                && (!x(ped.health().read()).fcom(x(0.0)).test_any(0x41)
+                    || (rd::<u8>(ped.ptr(), 0x46C) & 1 == 0 && ped.physical_flags().read().bits() & 0x100 == 0))
+            {
+                return 0;
+            }
+            if ped_is_player(ped.ptr()) != 0 && v_event_type(event) == 0x3A {
+                return 1;
+            }
+            if v_event_priority(event) < 0x3F {
+                return 0;
+            }
         }
-        if ped_is_player(ped) != 0 && v_event_type(event) == 0x3A {
-            return 1;
+        if self.switched_weapons().read() && ped_is_player(ped.ptr()) != 0 {
+            ped_replace_weapon_when_exiting_vehicle(ped.ptr());
+            self.switched_weapons().write(false);
         }
-        if v_event_priority(event) < 0x3F {
-            return 0;
+        self.is_finished().write(true);
+        for o in [0x64, 0x68] {
+            let f = rd::<GPtr<u8>>(self.ptr(), o);
+            if !f.is_null() {
+                fx_kill(f);
+                wr::<u32>(self.ptr(), o, 0);
+            }
         }
+        ped_audio_turn_off_jet_pack(ped.ped_audio().ptr());
+        1
     }
-    if rd::<u8>(this, 0xC) != 0 && ped_is_player(ped) != 0 {
-        ped_replace_weapon_when_exiting_vehicle(ped);
-        wr::<u8>(this, 0xC, 0);
-    }
-    wr::<u8>(this, 8, 1);
-    for o in [0x64, 0x68] {
-        let f = rd::<GPtr<u8>>(this, o);
-        if !f.is_null() {
-            fx_kill(f);
-            wr::<u32>(this, o, 0);
-        }
-    }
-    ped_audio_turn_off_jet_pack(ped.byte_add(0x138));
-    1
 }
 
-/// `CTaskComplexTrackEntity::CreateNextSubTask(CPed*)` (0x65F590, `ret 4`): none without the entity (+0xC). After a
-/// `TASK_SIMPLE_GO_TO_POINT_FINE`-type sub task (0xCB): within the radius (`+0x50 < r * r`, ordered) a
-/// `CTaskSimpleGoToPointFine(+0x3C move state, +0x44, 0.25, 0)`, else a `CTaskComplexFollowNodeRoute(6, the entity's
-/// position, 0.5, 0.2, [0x86FCA8], 0, -1, true)`; after anything else (or none) a stand still of 50 ms. A failed `new`
-/// gives null.
-#[hook(addr = 0x65F590, conv = thiscall, name = "CTaskComplexTrackEntity::CreateNextSubTask", expect = "6A FF 68 C1 44 84 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn track_entity_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(this, 0xC) == 0 {
-        return GPtr::NULL;
-    }
-    let sub = rd::<GPtr<u8>>(this, 8);
-    if sub.is_null() || v_task_type(sub) != 0xCB {
-        let t = task_new(0x20);
-        return if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 0x32, 0, 0, 8.0) };
-    }
-    let r = x(rd::<f32>(this, 0x24));
-    if !x(rd::<f32>(this, 0x50)).fcom(r.fmul(r)).test_parity(5) {
-        let t = task_new(0x24);
+#[hook]
+impl TaskComplexTrackEntity {
+    /// `CTaskComplexTrackEntity::CreateNextSubTask(CPed*)` (0x65F590, `ret 4`): none without the entity (+0xC). After a
+    /// `TASK_SIMPLE_GO_TO_POINT_FINE`-type sub task (0xCB): within the radius (`+0x50 < r * r`, ordered) a
+    /// `CTaskSimpleGoToPointFine(+0x3C move state, +0x44, 0.25, 0)`, else a `CTaskComplexFollowNodeRoute(6, the entity's
+    /// position, 0.5, 0.2, [0x86FCA8], 0, -1, true)`; after anything else (or none) a stand still of 50 ms. A failed `new`
+    /// gives null.
+    #[hook(addr = 0x65F590, conv = thiscall, name = "CTaskComplexTrackEntity::CreateNextSubTask", expect = "6A FF 68 C1 44 84 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn create_next_sub_task(self, _ped: GPtr<u8>) -> GPtr<u8> {
+        if !self.to_track().is_some() {
+            return GPtr::NULL;
+        }
+        let sub = self.sub_task().get().ptr();
+        if sub.is_null() || v_task_type(sub) != 0xCB {
+            let t = task_new(0x20);
+            return if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 0x32, 0, 0, 8.0) };
+        }
+        let r = x(self.range_min().read());
+        if !x(self.dist_to_target_sq().read()).fcom(r.fmul(r)).test_parity(5) {
+            let t = task_new(0x24);
+            if t.is_null() {
+                return GPtr::NULL;
+            }
+            let (px, py, pz) = (rd::<u32>(self.ptr(), 0x44), rd::<u32>(self.ptr(), 0x48), rd::<u32>(self.ptr(), 0x4C));
+            return go_to_point_fine_ctor_b(t, rd::<u32>(self.ptr(), 0x3C), px, py, pz, 0x3E80_0000, 0);
+        }
+        let t = task_new(0x60);
         if t.is_null() {
             return GPtr::NULL;
         }
-        let (px, py, pz) = (rd::<u32>(this, 0x44), rd::<u32>(this, 0x48), rd::<u32>(this, 0x4C));
-        return go_to_point_fine_ctor_b(t, rd::<u32>(this, 0x3C), px, py, pz, 0x3E80_0000, 0);
+        let pos = entity_pos(self.to_track().get().ptr());
+        follow_node_route_ctor(t, 6, pos, 0x3F00_0000, 0x3E4C_CCCD, g::<u32>(0x86FCA8).read(), 0, u32::MAX, 1)
     }
-    let t = task_new(0x60);
-    if t.is_null() {
-        return GPtr::NULL;
-    }
-    let pos = entity_pos(rd::<GPtr<u8>>(this, 0xC));
-    follow_node_route_ctor(t, 6, pos, 0x3F00_0000, 0x3E4C_CCCD, g::<u32>(0x86FCA8).read(), 0, u32::MAX, 1)
 }
 
 orig! {
@@ -851,8 +873,8 @@ pub fn test_for_stealth_kill(this: GPtr<u8>, target: GPtr<u8>, quick: u32) -> u8
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
     HOOK_TEST_FOR_STEALTH_KILL,
-    HOOK_JET_PACK_MAKE_ABORTABLE,
-    HOOK_TRACK_ENTITY_CREATE_NEXT_SUB_TASK,
+    HOOK_TASK_SIMPLE_JET_PACK_MAKE_ABORTABLE,
+    HOOK_TASK_COMPLEX_TRACK_ENTITY_CREATE_NEXT_SUB_TASK,
     HOOK_FORMATION_DISTRIBUTE_DESTINATIONS_COVER_POINTS,
     HOOK_FORMATION_DISTRIBUTE_DESTINATIONS_PEDS_TO_ATTACK,
     HOOK_FORMATION_FIND_COVER_POINTS,
@@ -860,7 +882,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_SHELTER_GET_DISPLACEMENT,
     HOOK_PED_LIST_EMPTY,
     HOOK_PED_LIST_BUILD_LIST_OF_PEDS_OF_PED_TYPE,
-    HOOK_KILL_ON_FOOT_ALLOCATE_TASKS,
-    HOOK_PLAYER_COMMAND_ATTACK_ALLOCATE_TASKS,
-    HOOK_KILL_THREATS_DRIVEBY_ALLOCATE_TASKS,
+    HOOK_TASK_ALLOCATOR_KILL_ON_FOOT_ALLOCATE_TASKS,
+    HOOK_TASK_ALLOCATOR_PLAYER_COMMAND_ATTACK_ALLOCATE_TASKS,
+    HOOK_TASK_ALLOCATOR_KILL_THREATS_DRIVEBY_ALLOCATE_TASKS,
 ];

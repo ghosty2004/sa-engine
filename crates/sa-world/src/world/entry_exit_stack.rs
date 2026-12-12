@@ -12,13 +12,13 @@ use super::common::{g, rd, x};
 use sa_core::bindings::stricmp;
 use sa_stream::bindings::stream_peds_into_random_slots;
 use crate::bindings::find_objects_in_range;
+use crate::world::entryexit::ENTRY_EXIT_STACK_POSN;
+use sa_core::game::CURR_AREA;
 orig! {
     /// `CStreaming::RemoveDodgyPedsFromRandomSlots()` (0x40BE60)
     fn remove_dodgy_peds_from_random_slots() = cdecl 0x40BE60 => unported;
 }
 
-/// `CEntryExitManager::ms_entryExitStackPosn` (0x96A7C4).
-const STACK_POSN: usize = 0x96_A7C4;
 /// `CEntryExitManager::ms_entryExitStack` (0x96A720, `CEntryExit*[]`).
 const STACK: usize = 0x96_A720;
 /// `CEntryExitManager::ms_spawnPoint` (0x96A7C0): the entry-exit the player is in.
@@ -38,17 +38,17 @@ fn stack_at(k: i32) -> GPtr<GPtr<u8>> {
 pub fn add_entry_exit_to_stack(ee: GPtr<u8>) {
     let link = rd::<GPtr<u8>>(ee, 0x38);
     let e = if link.is_null() { ee } else { link };
-    let n = g::<i32>(STACK_POSN).read();
+    let n = ENTRY_EXIT_STACK_POSN.get();
     if n > 0 && stack_at(n - 1).read() == e {
-        g::<i32>(STACK_POSN).write(n - 1);
+        ENTRY_EXIT_STACK_POSN.set(n - 1);
         return;
     }
     if rd::<u8>(e, 0x32) == 0 {
-        g::<i32>(STACK_POSN).write(0);
+        ENTRY_EXIT_STACK_POSN.set(0);
         return;
     }
     stack_at(n).write(ee);
-    g::<i32>(STACK_POSN).write(n + 1);
+    ENTRY_EXIT_STACK_POSN.set(n + 1);
 }
 
 /// `CEntryExit::GetEntryExitToDisplayNameOf()` (0x43E650, `.HOODLUM` body 0x1569780): null when the
@@ -66,7 +66,7 @@ pub fn get_entry_exit_to_display_name_of(this: GPtr<u8>) -> GPtr<u8> {
     if rd::<u8>(this, 0x32) == 0 {
         return this;
     }
-    let n = g::<i32>(STACK_POSN).read();
+    let n = ENTRY_EXIT_STACK_POSN.get();
     if n <= 1 || stack_at(n - 1).read() != sp {
         return this;
     }
@@ -133,7 +133,7 @@ pub fn find_nearest_door(ee: GPtr<u8>, radius: f32) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes",
        note = "StreamPedsIntoRandomSlots requests models (streaming lists)")]
 pub fn request_ambient_peds(this: GPtr<u8>) {
-    if g::<u32>(0xB7_2914).read() == 0 {
+    if (CURR_AREA.get() as u32) == 0 {
         remove_dodgy_peds_from_random_slots();
         return;
     }

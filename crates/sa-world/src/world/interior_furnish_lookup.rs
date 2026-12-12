@@ -8,7 +8,7 @@ use sa_core::mem::GPtr;
 use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
-use super::common::{ftol32, g, rd, wr, x, xi};
+use super::common::{ftol32, rd, wr, x, xi};
 
 use crate::bindings::furnish_bedroom;
 use crate::bindings::furnish_kitchen;
@@ -26,6 +26,10 @@ use crate::bindings::furnish_shop;
 use crate::bindings::get_peds_interior_group;
 use crate::bindings::get_random_id;
 use crate::bindings::is_pt_inside;
+use crate::views::Ped;
+use crate::world::object::NO_TEMP_OBJECTS;
+use sa_core::timer::TIME_MS;
+use sa_core::view::View;
 orig! {
     /// `CEntity::~CEntity` deleting destructor (vtable +0)
     fn v_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -89,10 +93,10 @@ pub fn unfurnish(this: GPtr<u8>) {
             && rd::<u8>(held, 0x36) & 7 == 4
             && rd::<u32>(held, 0x140) & 0x2000 != 0
         {
-            let c = g::<u16>(0xBB_4A70);
+            let c = NO_TEMP_OBJECTS.ptr();
             c.write(c.read().wrapping_add(1));
             wr::<u8>(held, 0x13C, 3);
-            wr::<u32>(held, 0x150, g::<u32>(0xB7_CB84).read().wrapping_add(0x5F5_E0FF));
+            wr::<u32>(held, 0x150, TIME_MS.get().wrapping_add(0x5F5_E0FF));
         } else {
             world_remove(rd::<GPtr<u8>>(item, 8));
             let e = rd::<GPtr<u8>>(item, 8);
@@ -172,8 +176,8 @@ pub fn get_vectors_interior(this: GPtr<u8>, pt: GPtr<f32>) -> GPtr<u8> {
 #[hook(addr = 0x598620, conv = thiscall, name = "InteriorManager_c::GetPedsInterior", this = "InteriorManager_c",
        expect = "53 8B 5C 24 08",
        route = "L2", hazards = "none")]
-pub fn get_peds_interior(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let grp = get_peds_interior_group(this, ped);
+pub fn get_peds_interior(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let grp = get_peds_interior_group(this, ped.into());
     if grp.is_null() {
         return GPtr::NULL;
     }
@@ -182,8 +186,8 @@ pub fn get_peds_interior(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
         if it.is_null() {
             continue;
         }
-        let m = rd::<GPtr<u8>>(ped, 0x14);
-        let pos = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
+        let m = ped.matrix().get();
+        let pos = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
         if is_pt_inside(it, pos.cast(), 0.0, 0.0, 0.0) != 0 {
             return it;
         }

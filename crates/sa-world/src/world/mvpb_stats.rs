@@ -39,7 +39,7 @@ orig! {
 }
 
 fn info() -> GPtr<u8> {
-    GPtr::from_addr(PLAYER_INFO + 0x190 * g::<u8>(0xB7CD74).read() as usize)
+    GPtr::from_addr(PLAYER_INFO + 0x190 * PLAYER_IN_FOCUS.get() as usize)
 }
 
 /// `value < 1000` keeps the x87 value, anything else (incl. NaN) becomes 1000 (`test ah, 5; jnp`).
@@ -127,7 +127,7 @@ fn at16(inf: GPtr<u8>) -> GPtr<i16> {
 pub fn check_for_stats_message() {
     if rd::<u8>(pad_get_pad(0), 0x117) != 0
         || g::<u8>(0x8CDE56).read() == 0
-        || g::<u8>(0xB6F065).read() != 0
+        || CAMERA_WIDE_SCREEN_ON.get() != 0
         || g::<u8>(0xB5F852).read() != 0
         || hud_help_message_displayed() != 0
         || g::<u8>(0xBA82E3).read() != 0
@@ -169,7 +169,7 @@ pub fn update_sex_appeal_stat() {
     if !find_player_vehicle(-1, 0).is_null() {
         let v = find_player_vehicle(-1, 0);
         cell.write(v);
-        register_reference(v, GPtr::from_addr(0xB79530));
+        register_reference(v.into(), GPtr::from_addr(0xB79530));
     }
     let car = cell.read();
     let mut term = X87::zero();
@@ -216,6 +216,8 @@ pub fn update_sex_appeal_stat() {
 }
 
 use sa_math::fpu::fbits as kf;
+use crate::world::common::CAMERA_WIDE_SCREEN_ON;
+use crate::world::cworld::PLAYER_IN_FOCUS;
 
 /// `CStats::UpdateRespectStat(uint8 reset)` (0x55BC50, cdecl): `reset` sets the last/shown respect (0x8CDEC8 /
 /// 0x8CDEC4) to -99. Otherwise respect = gang/weapon/mission/tag/... terms (x87 PC24, see the original's operand

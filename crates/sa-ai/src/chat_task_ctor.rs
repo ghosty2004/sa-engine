@@ -32,7 +32,7 @@ pub fn task_complex_chat_ctor(
     wr::<GPtr<u8>>(this, 0x10, partner);
     wr::<i16>(this, 0x18, context);
     if !partner.is_null() {
-        entity_register_reference(partner, this.byte_add(0x10));
+        entity_register_reference(partner.into(), this.byte_add(0x10));
     }
     wr::<u8>(this, 0x1A, 0);
     wr::<u32>(this, 0x1C, 0);

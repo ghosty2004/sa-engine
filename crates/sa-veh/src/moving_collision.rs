@@ -24,6 +24,7 @@ use sa_world::collision::data::col_triangle_plane_set;
 use crate::common::*;
 use sa_core::mem::GPtr;
 use sa_stream::bindings::ped_is_player;
+use sa_world::world::gamelogic::GAME_STATE;
 
 orig! {
     fn remove_triangle_planes(cm: GPtr<u8>) = cdecl 0x4185A0 => unported;
@@ -111,7 +112,7 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
         }
     } else {
         let drv = rd::<GPtr<u8>>(this, 0x460);
-        if drv.is_null() || ped_is_player(drv) == 0 || g::<u8>(0x96_A8B0).read() != 0 {
+        if drv.is_null() || ped_is_player(drv) == 0 || GAME_STATE.get() != 0 {
             return 0;
         }
         pad = get_pad_from_player(rd::<GPtr<u8>>(this, 0x460));

@@ -24,7 +24,7 @@ pub fn road_rage_ctor(this: GPtr<u8>, target: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0, 0x86_D9F0);
     wr::<GPtr<u8>>(this, 0xC, target);
     if !target.is_null() {
-        entity_register_reference(target, this.byte_add(0xC));
+        entity_register_reference(target.into(), this.byte_add(0xC));
     }
     this
 }

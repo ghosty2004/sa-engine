@@ -68,7 +68,7 @@ impl Garage {
         let mut i = 0;
         while i < i32::from(data.num_spheres().read()) {
             if !entity.matrix().is_some() {
-                allocate_matrix(e);
+                allocate_matrix(e.into());
                 update_matrix(entity.placement().ptr(), entity.matrix().get().ptr());
             }
             let sphere = data.spheres().get().offset(i as isize);

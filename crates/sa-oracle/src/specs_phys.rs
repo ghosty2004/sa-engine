@@ -70,7 +70,7 @@ pub fn all() -> Vec<Spec> {
         .args(vec![A::P(0), A::F, A::F, A::F])
         .rust(|c| {
             let (x, y, z) = (c.f(1).to_bits(), c.f(2).to_bits(), c.f(3).to_bits());
-            base::set_velocity(tp(c, 0), x, y, z);
+            base::set_velocity(tp::<u8>(c, 0), x, y, z);
             ExpRet::Void
         }),
         b(
@@ -86,7 +86,7 @@ pub fn all() -> Vec<Spec> {
         .fix(|v, l| fix_flags(v, l, 0))
         .rust(|c| {
             let v = CVector::new(c.f(1), c.f(2), c.f(3));
-            forces::apply_move_force(tp(c, 0), v);
+            forces::apply_move_force(tp::<u8>(c, 0), v);
             ExpRet::Void
         }),
         b(
@@ -101,7 +101,7 @@ pub fn all() -> Vec<Spec> {
         .fix(|v, l| fix_flags(v, l, 0))
         .rust(|c| {
             let v = CVector::new(c.f(1), c.f(2), c.f(3));
-            forces::apply_friction_move_force(tp(c, 0), v);
+            forces::apply_friction_move_force(tp::<u8>(c, 0), v);
             ExpRet::Void
         }),
         b(
@@ -116,7 +116,7 @@ pub fn all() -> Vec<Spec> {
         .rust(|c| {
             let w = c.i(1);
             let out = tp(c, 1);
-            ExpRet::Al(base::can_physical_be_damaged(tp(c, 0), w, out))
+            ExpRet::Al(base::can_physical_be_damaged(tp::<u8>(c, 0).into(), w, out))
         }),
         // ApplyMoveSpeed reads the matrix pointer (no hosted run); this spec covers its zeroing path
         // (`bDontApplySpeed` / `bDisableMoveForce`) and compares the ECX it preserves for ApplySpeed.
@@ -135,7 +135,7 @@ pub fn all() -> Vec<Spec> {
             v[s] |= if v[s] & 1 != 0 { 0x2000 } else { 0x20 };
         })
         .rust(|c| {
-            forces::apply_move_speed(tp(c, 0));
+            forces::apply_move_speed(tp::<u8>(c, 0).into());
             ExpRet::Void
         }),
         b("BuoyancyCtor", "cBuoyancy::cBuoyancy", 0x6C2740, Thiscall, Eax)

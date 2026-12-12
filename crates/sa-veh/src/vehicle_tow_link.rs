@@ -87,9 +87,9 @@ fn drop_up_component(v: GPtr<u8>, sd: &mut CVector) {
     vector_sub_assign(vp(sd), t);
 }
 
-fn arm_cross(this: GPtr<u8>, point: CVector, sd: CVector, cross: &mut CVector) -> GPtr<u8> {
+fn arm_cross(this: Vehicle, point: CVector, sd: CVector, cross: &mut CVector) -> GPtr<u8> {
     let mut com = CVector::default();
-    let c = read_vec(multiply3x3(vp(&mut com), rd::<GPtr<u8>>(this, 0x14), this.byte_add(0xA4)));
+    let c = read_vec(multiply3x3(vp(&mut com), this.matrix().get().ptr(), this.ptr().byte_add(0xA4)));
     let mut n = sd;
     vector_normalise(vp(&mut n).cast());
     let mut r = sub3(point, c);
@@ -97,9 +97,9 @@ fn arm_cross(this: GPtr<u8>, point: CVector, sd: CVector, cross: &mut CVector) -
 }
 
 /// With `q = |r x n|^2 / turnMass`, in x87 order.
-fn link_mass(this: GPtr<u8>, cross_sq: X87) -> X87 {
-    let q = cross_sq.fdiv_m(rd::<f32>(this, 0x90));
-    let inv = x(1.0).fdiv_m(rd::<f32>(this, 0x8C));
+fn link_mass(this: Vehicle, cross_sq: X87) -> X87 {
+    let q = cross_sq.fdiv_m(this.turn_mass().read());
+    let inv = x(1.0).fdiv_m(this.mass().read());
     q.fadd(inv).fdivr_m(ONE.get())
 }
 
@@ -163,8 +163,8 @@ pub fn update_trailer_link(this: Vehicle, apply_full: u32, apply_dist: u32) {
         drop_up_component(this.into(), &mut sd);
     }
     let mut cross = CVector::default();
-    let c = arm_cross(this.into(), hitch, sd, &mut cross);
-    let k = f32_of(link_mass(this.into(), vector_magnitude_sqr(c)));
+    let c = arm_cross(this, hitch, sd, &mut cross);
+    let k = f32_of(link_mass(this, vector_magnitude_sqr(c)));
     let mut out = CVector::default();
     let f = read_vec(vector_mul_scalar(vp(&mut out), vp(&mut sd), k));
     apply_force(this.into(), f, hitch, 1);
@@ -216,9 +216,9 @@ pub fn update_tractor_link(this: Vehicle, apply_full: u32, apply_dist: u32) {
         drop_up_component(tw.into(), &mut sd);
     }
     let mut cross = CVector::default();
-    let c = read_vec(arm_cross(this.into(), bar, sd, &mut cross));
+    let c = read_vec(arm_cross(this, bar, sd, &mut cross));
     let (cx, cy, cz) = (x(c.x), x(c.y), x(c.z));
-    let k = link_mass(this.into(), cx.fmul(cx).fadd(cy.fmul(cy)).fadd(cz.fmul(cz)));
+    let k = link_mass(this, cx.fmul(cx).fadd(cy.fmul(cy)).fadd(cz.fmul(cz)));
     let f = CVector::new(f32_of(x(sd.x).fmul(k)), f32_of(x(sd.y).fmul(k)), f32_of(x(sd.z).fmul(k)));
     apply_force(this.into(), f, bar, 1);
     this.fake_physics().write(0);
@@ -248,7 +248,7 @@ impl Automobile {
             let step = |k: usize| ftol32(ud().fmul_m(gf(k)).fmul_m(ts)) as i16 as i32;
             let angle = || i32::from(self.misc_component_angle().read());
             if !le_or_nan(ud(), x(gf(K_ZERO))) {
-                let floor = if rd::<u32>(self.into(), 0x4C8) != 0 { i32::from(gr16u(HOIST_UP_LIMIT)) } else { 0 };
+                let floor = if rd::<u32>(self.ptr(), 0x4C8) != 0 { i32::from(gr16u(HOIST_UP_LIMIT)) } else { 0 };
                 let a = if floor > angle() - step(K_DOWN_SPEED) { floor } else { angle() - step(K_DOWN_SPEED) };
                 self.misc_component_angle().write(a as u16);
             } else if self.misc_component_angle().read() < gr16u(HOIST_DOWN_LIMIT) {
@@ -257,7 +257,7 @@ impl Automobile {
                 self.misc_component_angle().write(a as u16);
             }
         }
-        if self.misc_component_angle().read() != gr16u(HOIST_DOWN_LIMIT) || rd::<u32>(self.into(), 0x4C8) != 0 {
+        if self.misc_component_angle().read() != gr16u(HOIST_DOWN_LIMIT) || rd::<u32>(self.ptr(), 0x4C8) != 0 {
             return;
         }
         let mut bar = CVector::default();

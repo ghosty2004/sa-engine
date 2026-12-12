@@ -13,6 +13,7 @@ use sa_math::x87::X87;
 use super::forces::{apply_friction_force_call, get_speed_call};
 use super::shared::*;
 use crate::collision::fpu::Fpu;
+use sa_core::views::Physical;
 
 pub use crate::bindings::vector_add_assign;
 pub use crate::bindings::vector_scale as scale_vector;
@@ -28,7 +29,7 @@ pub const G_FX: usize = 0xA9AE00;
 
 /// The collision mass of `c` (registers), times `x` (memory operand), negated: `-(m * x)`, left in
 /// st0 (ApplyFriction's `fmul speed; fchs`).
-fn neg_mass_times(f: &mut Fpu, this: Ent, c: [f32; 3], x: f32) {
+fn neg_mass_times(f: &mut Fpu, this: Physical, c: [f32; 3], x: f32) {
     f.fld(c[2]);
     f.fld(c[1]);
     f.fld(c[0]);
@@ -40,9 +41,9 @@ fn neg_mass_times(f: &mut Fpu, this: Ent, c: [f32; 3], x: f32) {
     f.fld_st(3);
     f.fmul_st(4);
     f.faddp(1);
-    f.fdiv_m(rf(this, TURN_MASS));
+    f.fdiv_m(this.turn_mass().read());
     f.fld(cf(k::K_858624));
-    f.fdiv_m(rf(this, MASS));
+    f.fdiv_m(this.mass().read());
     f.faddp(1);
     f.fdivr_m(cf(k::K_858624));
     f.fmul_m(x);
@@ -213,7 +214,7 @@ pub fn apply_friction(this: Ent, friction: f32, cp: Ent) -> u8 {
     let mut dv = cv(d);
     let mut xo = CVector::new(0.0, 0.0, 0.0);
     let c = rv(cross_product(lp(&mut xo).cast(), lp(&mut dv).cast(), lp(&mut w).cast()).cast(), 0);
-    neg_mass_times(&mut f, this, c, speed);
+    neg_mass_times(&mut f, this.into(), c, speed);
     f.fld(friction);
     f.fchs();
     let nf = f.fstp();

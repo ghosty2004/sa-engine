@@ -35,16 +35,16 @@ use sa_world::bindings::{
     physical_apply_turn_force, physical_get_speed, vec_mul_assign, vector_add, vector_add_assign, vector_magnitude_sqr,
     vector_mul_scalar, vector_scale, vector_sub,
 };
+use sa_core::timer::TIME_STEP;
 
 orig! {
     pub(crate) fn height_above_ceiling(v: GPtr<u8>, h: f32, model: u32) -> X87 = reg("args = ecx stack stack; pop") 0x6D2600 => crate::vehicle2::height_above_ceiling;
 }
 
 const MARKER: f32 = f32::from_bits(0xC61C_3FF6);
-const TIME_STEP: usize = 0xB7_CB5C;
 
 fn ts() -> f32 {
-    g::<f32>(TIME_STEP).read()
+    TIME_STEP.get()
 }
 fn mv(v: GPtr<u8>, f: [f32; 3]) {
     physical_apply_move_force_5429f0(v, cv(f));
@@ -87,7 +87,7 @@ fn acos(v: X87) -> X87 {
 }
 /// The matrix's when the entity has one, else the placement's.
 pub(crate) fn pos_z(v: GPtr<u8>) -> f32 {
-    let m = mat(v);
+    let m = mat(v.into());
     if m.is_null() { rd::<f32>(v, 0xC) } else { rd::<f32>(m, 0x38) }
 }
 fn dot_zyx(a: [f32; 3], b: GPtr<u8>, o: isize) -> X87 {
@@ -147,7 +147,7 @@ pub fn vehicle_flying_control(this: Vehicle, model: u32, skid: f32, ud: f32, lr:
         f32_of(x(wz).fadd_m(this.move_speed().z().read())),
     ];
     let mut com = [0f32; 3];
-    let r = multiply3x3(vp(&mut com), mat(this.into()), this.ptr().byte_add(0xA4));
+    let r = multiply3x3(vp(&mut com), mat(this), this.ptr().byte_add(0xA4));
     let com = rv(r, 0);
     let mut fc = Fc { this: this.into(), pad, v, com, model, skid, ud, lr, accel };
     match model {
@@ -161,7 +161,7 @@ pub fn vehicle_flying_control(this: Vehicle, model: u32, skid: f32, ud: f32, lr:
 
 fn dodo(fc: &mut Fc) {
     let this = fc.this;
-    let m = mat(this);
+    let m = mat(this.into());
     let side = f32_of(dot_zyx(fc.v, m, 0).fmul_m(c(0xBF80_0000)));
     let side_frac = f32_of(mag(&mut fc.v).fdivr_m(side));
     let f = rv(m, 0x10);
@@ -179,16 +179,16 @@ fn dodo(fc: &mut Fc) {
     let fwd4 = [f32_of(x(f[0]).fmul_m(MINUS_FOUR.get())), f32_of(x(f[1]).fmul_m(MINUS_FOUR.get())), f32_of(x(f[2]).fmul_m(MINUS_FOUR.get()))];
     turn(this, r1, fwd4);
     let k = x(ts()).fmul_m(mass).fmul_m(scale_v).fmul_m(side_frac).fmul_m(c(0x3E4C_CCCD));
-    let m = mat(this);
+    let m = mat(this.into());
     let r2 = mul_assign(rv(m, 0), f32_of(k));
     mv(this, r2);
-    let up2 = scale(2.0, mat(this).byte_add(0x20));
+    let up2 = scale(2.0, mat(this.into()).byte_add(0x20));
     turn(this, r2, up2);
-    let m = mat(this);
+    let m = mat(this.into());
     let up_speed = f32_of(dot_zyx(fc.v, m, 0x20).fmul_m(c(0xBF80_0000)));
     let up_frac = f32_of(mag(&mut fc.v).fdivr_m(up_speed));
     let steer = if fc.pad.is_null() { x(ZERO.get()) } else { stick(pad_get_steering_up_down(fc.pad)).fmul_m(c(0xBC00_0000)) };
-    let m = mat(this);
+    let m = mat(this.into());
     let pitch = steer
         .fmul_m(c(0x3A83_126F))
         .fadd(x(up_frac).fmul_m(c(0x3B03_126F)))
@@ -207,7 +207,7 @@ fn dodo(fc: &mut Fc) {
     {
         lift = f32_of(x(mass).fmul_m(ts()).fmul(q(f64::from_bits(0x3F7D_7DBF_6000_0000))));
     }
-    let m = mat(this);
+    let m = mat(this.into());
     let lu = scale(lift, m.byte_add(0x20));
     let up2 = scale(2.0, m.byte_add(0x20));
     let p = add_l(up2, fc.com);
@@ -271,7 +271,7 @@ fn plane(fc: &mut Fc) {
     };
     fc.skid = f32_of(x(fc.skid).fmul(mult));
     fc.ud = f32_of(mult.fmul_m(fc.ud).fchs());
-    let f = rv(mat(this), 0x10);
+    let f = rv(mat(this.into()), 0x10);
     let bb_min_y = x(rd::<f32>(entity_get_col_model(this), 4));
     let tail = [f32_of(x(f[0]).fmul(bb_min_y)), f32_of(x(f[1]).fmul(bb_min_y)), f32_of(x(f[2]).fmul(bb_min_y))];
     let d = x(f[1]).fmul_m(fc.v[1]).fadd(x(f[0]).fmul_m(fc.v[0])).fadd(x(f[2]).fmul_m(fc.v[2]));
@@ -301,7 +301,7 @@ fn plane(fc: &mut Fc) {
         && le_or_nan(x(fc.accel), x(ZERO.get()));
     if ground {
         let braking = lt(x(fc.accel), x(ZERO.get())) && {
-            let mut fw = rv(mat(this), 0x10);
+            let mut fw = rv(mat(this.into()), 0x10);
             lt(vector_dot_product(vp(&mut fw), this.byte_add(0x44)), x(c(0x3CA3_D70A)))
         };
         if braking {
@@ -338,7 +338,7 @@ fn plane(fc: &mut Fc) {
         fc.accel = f32_of(x(fc.accel).fmul_m(c(0x3DCC_CCCD)));
     }
     let thrust = fc.accel;
-    let m = mat(this);
+    let m = mat(this.into());
     let mut td = rv(m, 0x10);
     if id == 0x208 {
         let limit = i32::from(g::<i16>(0x8D_33C4).read());
@@ -362,7 +362,7 @@ fn plane(fc: &mut Fc) {
     let cxm = cx.fmul(x(mass));
     mv(this, [f32_of(x(axm).fmul_m(ts())), f32_of(x(bxm).fmul_m(ts())), f32_of(cxm.fmul_m(ts()))]);
     // side slip (0x6D9129): right * (side * (|side| * sideSlip)) * mass * timeStep
-    let m = mat(this);
+    let m = mat(this.into());
     let side = dot_zyx(fc.v, m, 0).fmul_m(c(0xBF80_0000));
     let r = rv(m, 0);
     let k = side.fmul(side.fabs().fmul_m(rd::<f32>(fh, 0x14)));
@@ -373,7 +373,7 @@ fn plane(fc: &mut Fc) {
     let rzm = f32_of(x(rz).fmul_m(mass));
     mv(this, [f32_of(rxm.fmul_m(ts())), f32_of(rym.fmul_m(ts())), f32_of(x(rzm).fmul_m(ts()))]);
     // yaw (0x6D91EF)
-    let m = mat(this);
+    let m = mat(this.into());
     let o = speed_at(this, tail);
     let tside = dot_zyx(o, m, 0).fmul_m(c(0xBF80_0000));
     let ys = rd::<f32>(fh, 0x10);
@@ -394,19 +394,19 @@ fn plane(fc: &mut Fc) {
     let rr = mul_assign(rv(m, 0), f32_of(yaw));
     turn(this, rr, add3(fc.com, tail));
     // roll (0x6D934D)
-    let m = mat(this);
+    let m = mat(this.into());
     let st = x(ts()).fmul_m(rd::<f32>(fh, 0x18)).fmul_m(fws);
     let st = if fcom_ne(x(fc.lr), x(MARKER)) { st.fmul_m(fc.lr) } else { st.fmul_m(fc.skid) };
     let rr = mul_assign(rv(m, 0), f32_of(st.fmul_m(turn_mass)));
     turn(this, rr, add3(fc.com, rv(m, 0x20)));
     // roll stabiliser (0x6D9417)
-    let m = mat(this);
+    let m = mat(this.into());
     let mut fw = rv(m, 0x10);
     let mut zup = [0.0, 0.0, 1.0f32];
     let mut out = [0f32; 3];
     let h = cross_product(vp(&mut out), vp(&mut fw), vp(&mut zup));
     let mut h = rv(h, 0);
-    let m = mat(this);
+    let m = mat(this.into());
     if !gt(x(rd::<f32>(m, 0x28)), x(ZERO.get())) {
         h = h.map(|e| f32_of(x(e).fmul_m(c(0xBF80_0000))));
     }
@@ -419,7 +419,7 @@ fn plane(fc: &mut Fc) {
     let f = scale(f32_of(k), m);
     turn(this, f, p);
     // pitch (0x6D9572)
-    let m = mat(this);
+    let m = mat(this.into());
     let u = rv(m, 0x20);
     let o = speed_at(this, tail);
     let tup = dot_zyx(o, m, 0x20).fmul_m(c(0xBF80_0000));
@@ -431,7 +431,7 @@ fn plane(fc: &mut Fc) {
     let fu = [f32_of(x(u[0]).fmul(k)), f32_of(x(u[1]).fmul(k)), f32_of(x(u[2]).fmul(k))];
     turn(this, fu, add3(fc.com, tail));
     // lift (0x6D966F)
-    let m = mat(this);
+    let m = mat(this.into());
     let tz = f32_of(dot_zyx(fc.v, m, 0x20));
     let mg = f32_of(mag(&mut fc.v));
     let r = max_f(c(0x3C23_D70A), mg).fdivr_m(tz);
@@ -464,7 +464,7 @@ fn plane(fc: &mut Fc) {
         };
         lift_f = f32_of(k.fmul_m(mass).fmul_m(ts()).fmul_m(c(0x3C03_126F)));
     }
-    mv(this, scale(lift_f, mat(this).byte_add(0x20)));
+    mv(this, scale(lift_f, mat(this.into()).byte_add(0x20)));
 }
 
 /// The Hydra's thrust direction (0x6D8FFF / 0x6D9C10): the nozzle angle +0x86C over its limit
@@ -532,7 +532,7 @@ fn heli(fc: &mut Fc) {
     let one128 = c(0x3C00_0000);
     let one255 = c(0x3B80_8081);
     let force = if fc.model == 8 {
-        let m = mat(this);
+        let m = mat(this.into());
         let fws = f32_of(dot_zyx(fc.v, m, 0x10));
         let a = if fcom_ne(x(fc.accel), x(MARKER)) {
             x(fc.accel)
@@ -551,9 +551,9 @@ fn heli(fc: &mut Fc) {
             let t = if ge_or_nan(x(ZERO.get()), t) { t } else { x(ZERO.get()) };
             f32_of(t.fmul_m(rd::<f32>(fh, 4)))
         };
-        let push = mul_l(mul_l(mul_l(rv(mat(this), 0x10), p), mass), ts());
+        let push = mul_l(mul_l(mul_l(rv(mat(this.into()), 0x10), p), mass), ts());
         mv(this, push);
-        let m = mat(this);
+        let m = mat(this.into());
         let tf = scale(g::<f32>(0x8D_34E8).read(), m.byte_add(0x10));
         let mut d = [0f32; 3];
         let mut tf = tf;
@@ -588,7 +588,7 @@ fn heli(fc: &mut Fc) {
         let s = f32_of(mrs.fmul_m(g::<f32>(0x8D_34E0).read()).fsub(x(rp).fmul_m(g::<f32>(0x8D_34E4).read())));
         mul_l(mul_l(mul_l(d8, s), mass), ts())
     } else {
-        let m = mat(this);
+        let m = mat(this.into());
         let mut td = rv(m, 0x20);
         if rd::<u8>(this, 0x42B) & 0x10 != 0 {
             td[0] = f32_of(asin(x(td[0])).fmul_m(FOUR.get()).fsin());
@@ -629,7 +629,7 @@ fn heli(fc: &mut Fc) {
     mv(this, force);
     let tm = rd::<f32>(this, 0x90);
     // level-seeking roll and pitch (0x6D9EF9)
-    let m = mat(this);
+    let m = mat(this.into());
     let fh = rd::<GPtr<u8>>(this, 0x388);
     if gt(x(rd::<f32>(m, 0x28)), x(ZERO.get())) {
         let mut w = [0.0, 0.0, 1.0f32];
@@ -637,13 +637,13 @@ fn heli(fc: &mut Fc) {
         vector_add_assign(vp(&mut w), vp(&mut ws));
         vector_normalise(GPtr::from_raw(w.as_mut_ptr()).cast());
         let fh = rd::<GPtr<u8>>(this, 0x388);
-        let m = mat(this);
+        let m = mat(this.into());
         let tilt = clamp_tilt(w, m, 0, rd::<f32>(fh, 0x28));
         let p = add_l(rv(m, 0), fc.com);
         let k = f32_of(x(tilt).fchs().fmul_m(rd::<f32>(fh, 0x2C)).fmul_m(ts()).fmul_m(tm));
         turn(this, scale(k, m.byte_add(0x20)), p);
         let fh = rd::<GPtr<u8>>(this, 0x388);
-        let m = mat(this);
+        let m = mat(this.into());
         let tilt = clamp_tilt(w, m, 0x10, rd::<f32>(fh, 0x28));
         let p = add_l(rv(m, 0x10), fc.com);
         let k = f32_of(x(tilt).fchs().fmul_m(rd::<f32>(fh, 0x2C)).fmul_m(ts()).fmul_m(tm));
@@ -654,7 +654,7 @@ fn heli(fc: &mut Fc) {
         let p = add_l(rv(m, 0), fc.com);
         let k = f32_of(x(tilt).fmul_m(rd::<f32>(fh, 0x2C)).fmul_m(ts()).fmul_m(tm));
         turn(this, scale(k, m.byte_add(0x20)), p);
-        let m = mat(this);
+        let m = mat(this.into());
         let fh = rd::<GPtr<u8>>(this, 0x388);
         let fl = rd::<f32>(fh, 0x28);
         let tilt = if ge_or_nan(x(rd::<f32>(m, 0x18)), x(ZERO.get())) { f32_of(x(fl).fchs()) } else { fl };
@@ -716,26 +716,26 @@ fn heli(fc: &mut Fc) {
         fc.lr = f32_of(t.fmul_m(fc.lr));
     }
     // pitch and roll (0x6DA4AE)
-    let m = mat(this);
+    let m = mat(this.into());
     let fh = rd::<GPtr<u8>>(this, 0x388);
     let p = add3(fc.com, rv(m, 0x10));
     let u = |k: f32| (x(k).fmul_m(rd::<f32>(m, 0x20)), x(k).fmul_m(rd::<f32>(m, 0x24)), x(k).fmul_m(rd::<f32>(m, 0x28)));
     let (a, b, cz) = u(fc.ud);
     turn(this, chain3(a, b, cz, rd::<f32>(fh, 0x20), tm), p);
-    let m = mat(this);
+    let m = mat(this.into());
     let fh = rd::<GPtr<u8>>(this, 0x388);
     let p = add3(fc.com, rv(m, 0));
     let (a, b, cz) = (x(fc.lr).fmul_m(rd::<f32>(m, 0x20)), x(fc.lr).fmul_m(rd::<f32>(m, 0x24)), x(fc.lr).fmul_m(rd::<f32>(m, 0x28)));
     turn(this, chain3(a, b, cz, rd::<f32>(fh, 0x18), tm), p);
     // side slip and yaw (0x6DA679)
-    let m = mat(this);
+    let m = mat(this.into());
     let fh = rd::<GPtr<u8>>(this, 0x388);
     let r = rv(m, 0);
     let side = f32_of(dot_zyx(fc.v, m, 0).fmul_m(c(0xBF80_0000)));
     let abs = f32_of(x(side).fabs());
     let k = x(abs).fmul_m(rd::<f32>(fh, 0x14)).fmul_m(side);
     mv(this, side_force(r, k, mass));
-    let m = mat(this);
+    let m = mat(this.into());
     let fh = rd::<GPtr<u8>>(this, 0x388);
     let r = rv(m, 0);
     let k = x(abs)
@@ -752,7 +752,7 @@ fn heli(fc: &mut Fc) {
         f32_of(x(nfz).fadd_m(fc.com[2])),
     ];
     turn(this, f, p);
-    let m = mat(this);
+    let m = mat(this.into());
     let fh = rd::<GPtr<u8>>(this, 0x388);
     let p = add3(fc.com, rv(m, 0));
     let (a, b, cz) = (x(fc.skid).fmul_m(rd::<f32>(m, 0x10)), x(fc.skid).fmul_m(rd::<f32>(m, 0x14)), x(fc.skid).fmul_m(rd::<f32>(m, 0x18)));
@@ -769,7 +769,7 @@ fn resistance(fc: &Fc) {
     let mut dd = [0f32; 3];
     let tr = [0x40, 0x44, 0x48].map(|o| f32_of(pow(x(rd::<f32>(fh, o)), ts())));
     let mut lt = [0f32; 3];
-    let r = multiply3x3_vm(vp(&mut lt), this.byte_add(0x50), mat(this));
+    let r = multiply3x3_vm(vp(&mut lt), this.byte_add(0x50), mat(this.into()));
     let mut lt = rv(r, 0);
     let ms = this.byte_add(0x44);
     let exp = match fc.model {
@@ -793,7 +793,7 @@ fn resistance(fc: &Fc) {
         }
     }
     let mut out = [0f32; 3];
-    let r = multiply3x3(vp(&mut out), mat(this), vp(&mut lt));
+    let r = multiply3x3(vp(&mut out), mat(this.into()), vp(&mut lt));
     let ts3 = rv(r, 0);
     for (k, v) in ts3.iter().enumerate() {
         wr::<f32>(this, 0x50 + 4 * k as isize, *v);
@@ -801,7 +801,7 @@ fn resistance(fc: &Fc) {
     let dd = dd.map(|d| f32_of(x(d).fmul_m(exp)));
     for (i, ax, pt) in [(0usize, 0x10isize, 0x20isize), (1, 0x20, 0), (2, 0, 0x10)] {
         if fcom_ne(x(dd[i]), x(ZERO.get())) {
-            let m = mat(this);
+            let m = mat(this.into());
             let n1 = c(0xBF80_0000);
             let a = x(rd::<f32>(m, ax)).fmul_m(n1);
             let b = x(rd::<f32>(m, ax + 4)).fmul_m(n1);

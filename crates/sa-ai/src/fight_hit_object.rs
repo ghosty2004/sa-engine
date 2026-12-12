@@ -19,6 +19,9 @@ use sa_core::bindings::{get_anim_hierarchy_from_skin_clump, rp_hanim_hierarchy_g
                         rp_hanim_id_get_index};
 use sa_world::bindings::{event_vehicle_damage_dtor, fx_add_sparks, report_crime};
 use crate::views::EventGroup;
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_world::views::Vehicle;
 orig! {
     /// `CEntity::SetIsStatic(bool)` (vtable slot 0x10)
     fn entity_set_is_static(e: GPtr<u8>, b: u32) = thiscall vslot 0x10 => unported;
@@ -33,16 +36,16 @@ orig! {
 const G_FX: usize = 0xA9_AE00;
 
 /// The weapon type of the ped's current slot (`[ped + 0x5A0 + (int8)[ped + 0x718] * 0x1C]`).
-fn current_weapon(ped: GPtr<u8>) -> u32 {
-    let slot = i32::from(rd::<i8>(ped, 0x718));
-    rd::<u32>(ped, (0x5A0 + slot * 0x1C) as isize)
+fn current_weapon(ped: Ped) -> u32 {
+    let slot = i32::from(ped.active_weapon_slot().read());
+    rd::<u32>(ped.ptr(), (0x5A0 + slot * 0x1C) as isize)
 }
 
 /// The tail both hits share: the chainsaw (weapon 9) audio event 0x9B, the move's hit sound (`[0xC16F0C + (+0x24 *
 /// 0x22 + +0x25) * 4]`) on the ped audio with the hit entity and the surface, and a punch impact at `pos` along
 /// `normal`.
 fn hit_tail(this: GPtr<u8>, ped: GPtr<u8>, hit: GPtr<u8>, surface: u32, pos: GPtr<u8>, normal: GPtr<u8>) {
-    if current_weapon(ped) == 9 {
+    if current_weapon(ped.into()) == 9 {
         ped_weapon_audio_event(ped.byte_add(0x394), 0x9B);
     }
     let idx = i32::from(rd::<i8>(this, 0x24)) * 0x22 + i32::from(rd::<i8>(this, 0x25));
@@ -90,7 +93,7 @@ pub fn fight_hit_object(this: GPtr<u8>, ped: GPtr<u8>, obj: GPtr<u8>, pos: GPtr<
             physical_apply_force(obj, sa_math::vector::CVector::new(f32::from_bits(f(0)), f32::from_bits(f(4)), f32::from_bits(f(8))), sa_math::vector::CVector::new(f32::from_bits(dx), f32::from_bits(dy), f32::from_bits(dz)), 1);
         }
     }
-    object_damage(obj, x(dmg).fmul_m(10.0).to_f32(), pos, np, ped, current_weapon(ped));
+    object_damage(obj, x(dmg).fmul_m(10.0).to_f32(), pos, np, ped, current_weapon(ped.into()));
     hit_tail(this, ped, obj, surface, pos, np);
 }
 
@@ -121,13 +124,13 @@ fn hit_car_event(to: GPtr<u8>, veh: GPtr<u8>, ped: GPtr<u8>) {
        expect = "6A FF 68 80 F3 83 00",
        route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "the original keeps the damage and the passenger counter in its argument slots")]
-pub fn fight_hit_car(this: GPtr<u8>, ped: GPtr<u8>, veh: GPtr<u8>, pos: GPtr<u8>, normal: GPtr<u8>, component: u32, surface: u32) {
-    let health = rd::<f32>(veh, 0x4C0);
-    let dmg = X87::from_f64_exact(fight_strike_damage_c(this, ped).to_f64()).to_f32();
+pub fn fight_hit_car(this: GPtr<u8>, ped: Ped, veh: Vehicle, pos: GPtr<u8>, normal: GPtr<u8>, component: u32, surface: u32) {
+    let health = veh.health().read();
+    let dmg = X87::from_f64_exact(fight_strike_damage_c(this, ped.ptr()).to_f64()).to_f32();
     let weapon = current_weapon(ped);
-    let handling = rd::<GPtr<u8>>(veh, 0x384);
+    let handling = veh.handling_data().read();
     if weapon == 9 {
-        let hier = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(ped, 0x18));
+        let hier = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
         let idx = rp_hanim_id_get_index(hier, 0x18);
         let at = rp_hanim_hierarchy_get_matrix_array(hier).byte_add(idx.wrapping_shl(6) as isize).byte_add(0x20);
         let mut dir = [rd::<u32>(at, 0), rd::<u32>(at, 4), rd::<u32>(at, 8)];
@@ -135,31 +138,31 @@ pub fn fight_hit_car(this: GPtr<u8>, ped: GPtr<u8>, veh: GPtr<u8>, pos: GPtr<u8>
         let zero = sa_math::vector::CVector::new(0.0, 0.0, 0.0);
         fx_add_sparks(GPtr::from_addr(G_FX), pos, dp, 5.0, 0x20, zero, 1, f32::from_bits(0x3E99_999A), 1.0);
         let f = x(rd::<f32>(handling, 4)).fmul_m(dmg).fmul_m(sa_core::field::gf(0x86_D6AC)).to_f32();
-        v_vehicle_damage(veh, f.to_bits(), component, ped, pos, normal, 9);
+        v_vehicle_damage(veh.ptr(), f.to_bits(), component, ped.ptr(), pos, normal, 9);
     } else {
         let f = x(rd::<f32>(handling, 4)).fmul_m(dmg).fmul_m(sa_core::field::gf(0x85_8C58)).to_f32();
-        v_vehicle_damage(veh, f.to_bits(), component, ped, pos, normal, weapon);
+        v_vehicle_damage(veh.ptr(), f.to_bits(), component, ped.ptr(), pos, normal, weapon);
     }
-    report_crime(0x15, veh, ped);
-    let drv = rd::<GPtr<u8>>(veh, 0x460);
+    report_crime(0x15, veh.ptr(), ped.ptr());
+    let drv = veh.driver().get().ptr();
     if !drv.is_null() {
-        hit_car_event(drv, veh, ped);
+        hit_car_event(drv, veh.ptr(), ped.ptr());
     }
     let mut i = 0u32;
-    while i < u32::from(rd::<u8>(veh, 0x488)) {
-        let p = rd::<GPtr<u8>>(veh, 0x464 + 4 * i as isize);
+    while i < u32::from(veh.max_passengers().read()) {
+        let p = rd::<GPtr<u8>>(veh.ptr(), 0x464 + 4 * i as isize);
         if !p.is_null() {
-            hit_car_event(p, veh, ped);
+            hit_car_event(p, veh.ptr(), ped.ptr());
         }
         i += 1;
     }
-    if !x(rd::<f32>(veh, 0x4C0)).fcom(x(health)).test_parity(0x05) {
-        wr::<u8>(veh, 0x508, weapon as u8);
-        let slot = veh.byte_add(0x50C);
-        wr::<GPtr<u8>>(slot, 0, ped);
-        entity_register_reference(ped, slot);
+    if !x(veh.health().read()).fcom(x(health)).test_parity(0x05) {
+        veh.last_weapon_damage_type().write(weapon as u8);
+        let slot = veh.last_damage_entity().ptr();
+        wr::<GPtr<u8>>(slot, 0, ped.ptr());
+        entity_register_reference(ped.ptr().into(), slot);
     }
-    hit_tail(this, ped, veh, surface, pos, normal);
+    hit_tail(this, ped.ptr(), veh.ptr(), surface, pos, normal);
 }
 
 /// This module's registrations.

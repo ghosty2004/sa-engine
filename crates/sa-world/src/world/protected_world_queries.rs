@@ -31,16 +31,14 @@ use crate::bindings::find_objects_kinda_colliding;
 use crate::bindings::world_process_vertical_line as process_vertical_line;
 use crate::bindings::garage_is_point_inside_r as garage_is_point_inside;
 
-/// `CWorld::ms_nCurrentScanCode` (0xB7CD78), `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8),
-/// `CTimer::ms_fTimeStep` (0xB7CB5C), `CPools::ms_pVehiclePool` (0xB74494).
-const SCAN_CODE: usize = 0xB7_CD78;
 const MODEL_INFOS: usize = 0xA9_B0C8;
-const TIME_STEP: usize = 0xB7_CB5C;
 const VEHICLE_POOL: usize = 0xB7_4494;
 
 use sa_core::field::ptr_of as p;
 
 use crate::world::common::entity_pos as ent_pos;
+use crate::world::cworld::CURRENT_SCAN_CODE;
+use sa_core::timer::TIME_STEP;
 
 /// `CWorld::FindObjectsIntersectingAngledCollisionBoxSectorList(CPtrListDoubleLink& list, const
 /// CColBox& box, const CMatrix& transform, const CVector& point, int16* count, int16 maxCount,
@@ -58,7 +56,7 @@ pub fn find_objects_intersecting_angled_collision_box_sector_list(list: GPtr<u8>
     let mut node = rd::<GPtr<u8>>(list, 0);
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
-        let code = g::<u16>(SCAN_CODE).read();
+        let code = CURRENT_SCAN_CODE.get();
         node = rd::<GPtr<u8>>(node, 4);
         if rd::<u16>(e, 0x2C) == code {
             continue;
@@ -160,7 +158,7 @@ pub fn garage_push_vehicles_out(this: GPtr<u8>, except: GPtr<u8>) {
                 ];
                 vec_normalise(GPtr::<u8>::cast::<[f32;3]>(p(&mut dir)));
                 let k = f32::from_bits(0x3CA3_D70A);
-                let ts = g::<f32>(TIME_STEP).read();
+                let ts = TIME_STEP.get();
                 let a = x(dir[0]).fmul_m(k);
                 let b = x(dir[1]).fmul_m(k);
                 let c = x(dir[2]).fmul_m(k).to_f32();

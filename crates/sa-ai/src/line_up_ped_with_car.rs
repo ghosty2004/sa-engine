@@ -37,8 +37,6 @@ use sa_anim::bindings::vehicle_anim_group_get_group as veh_anim_group_get_group;
 orig! {
     /// `FUN_0064e4b0(int32 animGroup, int32 animId)` (0x64E4B0, cdecl, ST0): the group's critical blend time
     fn veh_anim_critical_blend_time(group: u32, anim: u32) -> f64 = cdecl 0x64E4B0 => unported;
-    /// `CTaskUtilityLineUpPedWithCar::GetPositionToOpenCarDoor(CVector* out, CVehicle*, float, assoc)` (0x650A80)
-    fn line_up_get_position_to_open_car_door(u: GPtr<u8>, out: GPtr<u8>, veh: GPtr<u8>, t: u32, a: GPtr<u8>) -> GPtr<u8> = thiscall 0x650A80 => unported;
     /// the vehicle's virtual at +0xD4 (ST0; the distance its base sits below the position)
     fn v_vehicle_d4(v: GPtr<u8>) -> f64 = thiscall vslot 0xD4 => unported;
 }
@@ -55,6 +53,9 @@ const F_TWO_PI: usize = 0x858CBC;
 use sa_core::field::gf;
 
 use sa_world::world::common::entity_pos as pos_of;
+use crate::views::TaskUtilityLineUpPedWithCar;
+use sa_world::views::{Ped, Vehicle};
+use sa_core::view::View;
 
 fn anim_group(veh: GPtr<u8>) -> u32 {
     u32::from(rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE))
@@ -84,21 +85,15 @@ fn anim_progress(a: GPtr<u8>) -> X87 {
        expect = "83 EC 3C 53 55 8B E9", route = "L2", hazards = "uninit-locals",
        recs = "car-enter",
        note = "anims outside the kind table pass the vehicle pointer as the offset kind (an uninitialised local in the original)")]
-pub fn line_up_get_local_position_to_open_car_door(
-    this: GPtr<u8>,
-    out: GPtr<u8>,
-    veh: GPtr<u8>,
-    t: u32,
-    assoc: GPtr<u8>,
-) -> GPtr<u8> {
+pub fn line_up_get_local_position_to_open_car_door(this: GPtr<u8>, out: GPtr<u8>, veh: Vehicle, t: u32, assoc: GPtr<u8>) -> GPtr<u8> {
     let mi: GPtr<u8> =
-        GPtr::from_addr(g::<u32>(MODEL_INFOS + rd::<i16>(veh, 0x22) as isize as usize * 4).read() as usize);
+        GPtr::from_addr(g::<u32>(MODEL_INFOS + (veh.model_index().read() as i16) as isize as usize * 4).read() as usize);
     let door = rd::<i32>(this, 0x18);
-    let tf = if rd::<u8>(veh, 0x429) & 1 != 0 && (door == 0xB || door == 9) {
+    let tf = if rd::<u8>(veh.ptr(), 0x429) & 1 != 0 && (door == 0xB || door == 9) {
         0.0f32
     } else {
         x(f32::from_bits(t))
-            .fmul_m(rd::<f32>(rd::<GPtr<u8>>(veh, 0x384), 0xD4))
+            .fmul_m(rd::<f32>(veh.handling_data().read(), 0xD4))
             .to_f32()
     };
     let id = if assoc.is_null() {
@@ -106,7 +101,7 @@ pub fn line_up_get_local_position_to_open_car_door(
     } else {
         Some(i32::from(rd::<i16>(assoc, 0x2C)))
     };
-    let garbage = veh.addr() as u32;
+    let garbage = veh.ptr().addr() as u32;
     let mut kind: u32 = match id {
         None => 0,
         Some(id) => match id {
@@ -134,7 +129,7 @@ pub fn line_up_get_local_position_to_open_car_door(
     let p34: GPtr<u8> = GPtr::from_raw(buf34.as_mut_ptr()).cast();
     let mut buf40 = [0f32; 3];
     let p40: GPtr<u8> = GPtr::from_raw(buf40.as_mut_ptr()).cast();
-    let group = anim_group(veh);
+    let group = anim_group(veh.into());
     let blended = matches!(id, Some(0x185 | 0x186)) && rd::<u32>(anim_group_ptr(group), 8) >> 5 & 1 != 0;
     let (mut o1c, mut obx, mut o24);
     if blended {
@@ -212,11 +207,11 @@ pub fn line_up_get_local_position_to_open_car_door(
         }
     }
     let mut r = [l34.to_bits(), l38.to_bits(), z.to_f32().to_bits()];
-    if rd::<i32>(veh, 0x590) == 9 && door != 0x12 {
+    if rd::<i32>(veh.ptr(), 0x590) == 9 && door != 0x12 {
         let mut l28 = [0f32; 3];
         let p28: GPtr<u8> = GPtr::from_raw(l28.as_mut_ptr()).cast();
         bike_get_corrected_world_door_position(
-            veh,
+            veh.into(),
             p28,
             o1c.to_bits(),
             obx.to_bits(),
@@ -225,12 +220,12 @@ pub fn line_up_get_local_position_to_open_car_door(
             py.to_bits(),
             pz.to_bits(),
         );
-        let pos = pos_of(veh);
+        let pos = pos_of(veh.into());
         for i in 0..3isize {
             let v = x(rd::<f32>(p28, i * 4)).fsub_m(rd::<f32>(pos, i * 4)).to_f32();
             wr::<f32>(p28, i * 4, v);
         }
-        let q = multiply3x3_transposed(p40, p28, rd::<GPtr<u8>>(veh, 0x14));
+        let q = multiply3x3_transposed(p40, p28, veh.matrix().read().into());
         r = [rd::<u32>(q, 0), rd::<u32>(q, 4), rd::<u32>(q, 8)];
     }
     wr::<u32>(out, 0, r[0]);
@@ -240,9 +235,9 @@ pub fn line_up_get_local_position_to_open_car_door(
 }
 
 /// The vehicle heading from its matrix's forward vector (`atan2(-fwd.x, fwd.y)`), else the placeable's +0x10.
-fn vehicle_heading(veh: GPtr<u8>, m: GPtr<u8>) -> X87 {
+fn vehicle_heading(veh: Vehicle, m: GPtr<u8>) -> X87 {
     if m.is_null() {
-        x(rd::<f32>(veh, 0x10))
+        x(veh.placement().heading().read())
     } else {
         x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)))
     }
@@ -343,414 +338,417 @@ fn quat_to_rw_matrix(q: [f32; 4], rw: GPtr<u8>) {
     wr::<u32>(rw, 0x38, 0);
 }
 
-/// `CTaskUtilityLineUpPedWithCar::ProcessPed(CPed*, CVehicle*, CAnimBlendAssociation*)` (0x6513A0, thiscall,
-/// `ret 0xC`, always returns false). Position type 0 stops the ped (move speed 0). The ped's aimed heading
-/// (+0x55C) follows the vehicle's (an upside-down vehicle, up.z <= -0.8, turns it by -pi for doors 8 / 9; door 18
-/// by +pi; type 2 keeps it). The anim gives the door-position progress L3C and the blend L14 (the anim tables
-/// 0x6527B0 / 0x6528BC / 0x6528D0, the critical blend times, model 0x241 forced to 1). The target T is the world
-/// door position at L3C (or the ped's own position for type 2), Q the one at 1.0 (non-bikes); Q's z follows the
-/// vehicle's right vector and `FindZCoorForPed` unless the vehicle has flag 0x100 (boats upside down get +1).
-/// +0xC = Q.z. Types 1 / 2 keep the ped's own z when it stays above Q.z after this frame's gravity. The z
-/// blends towards Q.z (bikes by their own anim factors). Before the end time the offset (+0) is faded out over
-/// 600 ms and the current heading (+0x558) turned towards the limited aimed heading. Bike anims 0x167..0x16B and
-/// 0x175..0x179 slerp the ped's orientation between its own and the vehicle's (`RtQuatSetupSlerpCache` and an
-/// inlined slerp and quaternion-to-matrix) and set the matrix with T; otherwise, with L3C <= 0.2 on an upright
-/// non-bike of subclass != 2, the ped's matrix becomes the vehicle's moved by the rotated local door position;
-/// else the ped is placed at T with the current heading.
-#[hook(addr = 0x6513A0, conv = thiscall, name = "CTaskUtilityLineUpPedWithCar::ProcessPed",
-       expect = "6A FF 68 F8 32 84 00 64", route = "L2", hazards = "x87-transcendental",
-       recs = "car-enter",
-       note = "the vehicle matrix is read without a null check at entry, as the original; locals live in Rust buffers")]
-pub fn line_up_ped_with_car_process_ped(this: GPtr<u8>, ped: GPtr<u8>, veh: GPtr<u8>, assoc: GPtr<u8>) -> u8 {
-    let pos_type = || rd::<i32>(this, 0x14);
-    if pos_type() == 0 {
-        wr::<f32>(ped, 0x44, 0.0);
-        wr::<f32>(ped, 0x48, 0.0);
-        wr::<f32>(ped, 0x4C, 0.0);
-    }
-    let vm = rd::<GPtr<u8>>(veh, 0x14);
-    let door = rd::<i32>(this, 0x18);
-    let mut upside_down = false;
-    if !x(rd::<f32>(vm, 0x28)).fcom(x(gf(0x858C9C))).test_parity(0x41) {
-        upside_down = true;
-        let h = if door == 8 || door == 9 {
-            vehicle_heading(veh, vm).fsub_m(gf(F_PI))
-        } else {
-            vehicle_heading(veh, vm)
-        };
-        wr::<f32>(ped, 0x55C, h.to_f32());
-    } else if door == 0x12 {
-        wr::<f32>(ped, 0x55C, vehicle_heading(veh, vm).fadd_m(gf(F_PI)).to_f32());
-    } else if pos_type() != 2 {
-        wr::<f32>(ped, 0x55C, vehicle_heading(veh, vm).to_f32());
-    }
-
-    let mut l3c = 0.0f32;
-    let mut l14 = 0.0f32;
-    let id = if assoc.is_null() {
-        -1
-    } else {
-        i32::from(rd::<i16>(assoc, 0x2C))
-    };
-    let model_241 = || rd::<i16>(veh, 0x22) == 0x241;
-    // the shared progress-against-critical-time tail (0x65158x / 0x6516Bx): r is the critical time
-    let ramp = |r: X87, l10: f32, prog: f32| -> f32 {
-        let c1 = r.fcom(x(gf(F_ZERO)));
-        let c2 = x(prog).fcom(x(l10));
-        if !c1.test_any(0x41) {
-            if c2.test_parity(0x05) {
-                1.0
-            } else {
-                x(prog).fdiv_m(l10).to_f32()
-            }
-        } else if c2.test_parity(0x05) {
-            x(prog).fsub_m(l10).fdiv(x(gf(F_ONE)).fsub_m(l10)).to_f32()
-        } else {
-            0.0
+#[hook]
+impl TaskUtilityLineUpPedWithCar {
+    /// `CTaskUtilityLineUpPedWithCar::ProcessPed(CPed*, CVehicle*, CAnimBlendAssociation*)` (0x6513A0, thiscall,
+    /// `ret 0xC`, always returns false). Position type 0 stops the ped (move speed 0). The ped's aimed heading
+    /// (+0x55C) follows the vehicle's (an upside-down vehicle, up.z <= -0.8, turns it by -pi for doors 8 / 9; door 18
+    /// by +pi; type 2 keeps it). The anim gives the door-position progress L3C and the blend L14 (the anim tables
+    /// 0x6527B0 / 0x6528BC / 0x6528D0, the critical blend times, model 0x241 forced to 1). The target T is the world
+    /// door position at L3C (or the ped's own position for type 2), Q the one at 1.0 (non-bikes); Q's z follows the
+    /// vehicle's right vector and `FindZCoorForPed` unless the vehicle has flag 0x100 (boats upside down get +1).
+    /// +0xC = Q.z. Types 1 / 2 keep the ped's own z when it stays above Q.z after this frame's gravity. The z
+    /// blends towards Q.z (bikes by their own anim factors). Before the end time the offset (+0) is faded out over
+    /// 600 ms and the current heading (+0x558) turned towards the limited aimed heading. Bike anims 0x167..0x16B and
+    /// 0x175..0x179 slerp the ped's orientation between its own and the vehicle's (`RtQuatSetupSlerpCache` and an
+    /// inlined slerp and quaternion-to-matrix) and set the matrix with T; otherwise, with L3C <= 0.2 on an upright
+    /// non-bike of subclass != 2, the ped's matrix becomes the vehicle's moved by the rotated local door position;
+    /// else the ped is placed at T with the current heading.
+    #[hook(addr = 0x6513A0, conv = thiscall, name = "CTaskUtilityLineUpPedWithCar::ProcessPed",
+           expect = "6A FF 68 F8 32 84 00 64", route = "L2", hazards = "x87-transcendental",
+           recs = "car-enter",
+           note = "the vehicle matrix is read without a null check at entry, as the original; locals live in Rust buffers")]
+    pub fn process_ped(self, ped: Ped, veh: Vehicle, assoc: GPtr<u8>) -> u8 {
+        let pos_type = || self.door_open_pos_type().read();
+        if pos_type() == 0 {
+            ped.move_speed().x().write(0.0);
+            ped.move_speed().y().write(0.0);
+            ped.move_speed().z().write(0.0);
         }
-    };
-    if !assoc.is_null() {
-        let group = anim_group(veh);
-        match id {
-            0x15F..=0x162 => {
-                l3c = 1.0;
-                let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
-                let l10 = r.fabs().to_f32();
-                if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
-                    let r2 = r.fsub_m(gf(0x858FBC));
-                    let l10b = x(l10).fsub_m(gf(0x858FBC)).to_f32();
-                    let prog = anim_progress(assoc).to_f32();
-                    l14 = ramp(r2, l10b, prog);
+        let vm = veh.matrix().get();
+        let door = self.door_idx().read();
+        let mut upside_down = false;
+        if !x(vm.up().z().read()).fcom(x(gf(0x858C9C))).test_parity(0x41) {
+            upside_down = true;
+            let h = if door == 8 || door == 9 {
+                vehicle_heading(veh, vm.into()).fsub_m(gf(F_PI))
+            } else {
+                vehicle_heading(veh, vm.into())
+            };
+            ped.aiming_rotation().write(h.to_f32());
+        } else if door == 0x12 {
+            ped.aiming_rotation().write(vehicle_heading(veh, vm.into()).fadd_m(gf(F_PI)).to_f32());
+        } else if pos_type() != 2 {
+            ped.aiming_rotation().write(vehicle_heading(veh, vm.into()).to_f32());
+        }
+
+        let mut l3c = 0.0f32;
+        let mut l14 = 0.0f32;
+        let id = if assoc.is_null() {
+            -1
+        } else {
+            i32::from(rd::<i16>(assoc, 0x2C))
+        };
+        let model_241 = || (veh.model_index().read() as i16) == 0x241;
+        // the shared progress-against-critical-time tail (0x65158x / 0x6516Bx): r is the critical time
+        let ramp = |r: X87, l10: f32, prog: f32| -> f32 {
+            let c1 = r.fcom(x(gf(F_ZERO)));
+            let c2 = x(prog).fcom(x(l10));
+            if !c1.test_any(0x41) {
+                if c2.test_parity(0x05) {
+                    1.0
                 } else {
+                    x(prog).fdiv_m(l10).to_f32()
+                }
+            } else if c2.test_parity(0x05) {
+                x(prog).fsub_m(l10).fdiv(x(gf(F_ONE)).fsub_m(l10)).to_f32()
+            } else {
+                0.0
+            }
+        };
+        if !assoc.is_null() {
+            let group = anim_group(veh.into());
+            match id {
+                0x15F..=0x162 => {
+                    l3c = 1.0;
+                    let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
+                    let l10 = r.fabs().to_f32();
+                    if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
+                        let r2 = r.fsub_m(gf(0x858FBC));
+                        let l10b = x(l10).fsub_m(gf(0x858FBC)).to_f32();
+                        let prog = anim_progress(assoc).to_f32();
+                        l14 = ramp(r2, l10b, prog);
+                    } else {
+                        l14 = 0.0;
+                    }
+                    if model_241() {
+                        l14 = 1.0;
+                    }
+                }
+                0x163..=0x166 => {
+                    l3c = 1.0;
+                    let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
+                    l14 = if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
+                        1.0
+                    } else {
+                        0.0
+                    };
+                    if model_241() {
+                        l14 = 1.0;
+                    }
+                }
+                0x6C | 0x6D => {
+                    l14 = 0.0;
+                    l3c = anim_progress(assoc).to_f32();
+                }
+                0x167..=0x16B => {
+                    l3c = anim_progress(assoc).fsubr_m(gf(F_ONE)).to_f32();
+                    let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
+                    let l10 = r.fabs().to_f32();
+                    if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
+                        l14 = 1.0;
+                    } else {
+                        let prog = anim_progress(assoc).to_f32();
+                        l14 = ramp(r, l10, prog);
+                    }
+                    if model_241() {
+                        l14 = 1.0;
+                    }
+                }
+                0x16C..=0x16E | 0x17C..=0x17F => {
+                    l3c = 1.0;
                     l14 = 0.0;
                 }
-                if model_241() {
+                0x16F..=0x174 | 0x182 => {
+                    l3c = 0.0;
                     l14 = 1.0;
                 }
-            }
-            0x163..=0x166 => {
-                l3c = 1.0;
-                let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
-                l14 = if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
-                    1.0
-                } else {
-                    0.0
-                };
-                if model_241() {
-                    l14 = 1.0;
-                }
-            }
-            0x6C | 0x6D => {
-                l14 = 0.0;
-                l3c = anim_progress(assoc).to_f32();
-            }
-            0x167..=0x16B => {
-                l3c = anim_progress(assoc).fsubr_m(gf(F_ONE)).to_f32();
-                let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
-                let l10 = r.fabs().to_f32();
-                if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
-                    l14 = 1.0;
-                } else {
-                    let prog = anim_progress(assoc).to_f32();
-                    l14 = ramp(r, l10, prog);
-                }
-                if model_241() {
-                    l14 = 1.0;
-                }
-            }
-            0x16C..=0x16E | 0x17C..=0x17F => {
-                l3c = 1.0;
-                l14 = 0.0;
-            }
-            0x16F..=0x174 | 0x182 => {
-                l3c = 0.0;
-                l14 = 1.0;
-            }
-            0x185 | 0x186 => {
-                l3c = 1.0;
-                l14 = if rd::<u32>(anim_group_ptr(group), 8) >> 5 & 1 != 0 {
-                    1.0
-                } else {
-                    0.0
-                };
-            }
-            0x175..=0x178 | 0x17A | 0x17B | 0x180 | 0x181 | 0x183 | 0x184 => {
-                l3c = anim_progress(assoc).to_f32();
-                let gp = anim_group_ptr(group);
-                veh_anim_group_get_group(gp, id);
-                let r = X87::from_f64_exact(veh_anim_group_critical_blend_time(gp, id as u32));
-                let l10 = r.fabs().to_f32();
-                let prog = anim_progress(assoc).to_f32();
-                let c1 = r.fcom(x(gf(F_ZERO)));
-                let c2 = x(prog).fcom(x(l10));
-                l14 = if !c1.test_any(0x41) {
-                    if c2.test_parity(0x05) {
-                        0.0
+                0x185 | 0x186 => {
+                    l3c = 1.0;
+                    l14 = if rd::<u32>(anim_group_ptr(group), 8) >> 5 & 1 != 0 {
+                        1.0
                     } else {
-                        x(prog).fdiv_m(l10).fsubr_m(gf(F_ONE)).to_f32()
-                    }
-                } else if c2.test_parity(0x05) {
-                    x(prog)
-                        .fsub_m(l10)
-                        .fdiv(x(gf(F_ONE)).fsub_m(l10))
-                        .fsubr_m(gf(F_ONE))
-                        .to_f32()
-                } else {
-                    1.0
-                };
-            }
-            _ => {}
-        }
-    }
-
-    // 0x651885: the target T (L40) and the door position at 1.0 (Q, L4C)
-    let mut tmp = [0f32; 3];
-    let tp: GPtr<u8> = GPtr::from_raw(tmp.as_mut_ptr()).cast();
-    let t = if pos_type() == 2 {
-        let p = pos_of(ped);
-        [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)]
-    } else {
-        let r = line_up_get_position_to_open_car_door(this, tp, veh, l3c.to_bits(), assoc);
-        [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)]
-    };
-    let mut p = t;
-    let mut qv = t;
-    if rd::<i32>(veh, 0x590) != 9 && pos_type() != 2 {
-        let r = line_up_get_position_to_open_car_door(this, tp, veh, 1.0f32.to_bits(), assoc);
-        qv = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
-    }
-    let qp: GPtr<u8> = GPtr::from_raw(qv.as_mut_ptr()).cast();
-    if rd::<u32>(veh, 0x40) & 0x100 == 0 {
-        let m = rd::<GPtr<u8>>(veh, 0x14);
-        let (rx, ry, rz): (f32, X87, X87);
-        if m.is_null() {
-            let h = rd::<f32>(veh, 0x10);
-            rx = x(h).fcos().to_f32();
-            ry = x(h).fsin();
-            rz = x(gf(F_ZERO));
-        } else {
-            rx = rd::<f32>(m, 0);
-            ry = x(rd::<f32>(m, 4));
-            rz = x(rd::<f32>(m, 8));
-        }
-        let pos = pos_of(veh);
-        let a = x(qv[2]).fsub_m(rd::<f32>(pos, 8));
-        let b = x(qv[1]).fsub_m(rd::<f32>(pos, 4));
-        let c = x(qv[0]).fsub_m(rd::<f32>(pos, 0));
-        let dot = rz.fmul(a).fadd(ry.fmul(b)).fadd(c.fmul_m(rx)).to_f32();
-        // the second read of the right vector: z from the matrix, else 0
-        let rz2 = if m.is_null() { 0.0 } else { rd::<f32>(m, 8) };
-        let d4 = X87::from_f64_exact(v_vehicle_d4(veh));
-        let base = d4.fsubr_m(rd::<f32>(pos, 8));
-        let l18 = base.fadd(x(rz2).fmul_m(dot)).fadd_m(gf(F_ONE)).to_f32();
-        let old_z = rd::<f32>(qp, 8);
-        find_z_coor_for_ped(qp.cast::<f32>());
-        if !x(l18)
-            .fsub_m(gf(0x858B8C))
-            .fcom(x(rd::<f32>(qp, 8)))
-            .test_any(0x41)
-        {
-            wr::<f32>(qp, 8, old_z);
-        }
-    } else if rd::<i32>(veh, 0x590) == 5 && vehicle_is_upside_down(veh) != 0 {
-        let z = x(rd::<f32>(qp, 8)).fadd_m(gf(F_ONE)).to_f32();
-        wr::<f32>(qp, 8, z);
-    }
-    let qz = rd::<f32>(qp, 8);
-    wr::<f32>(this, 0xC, qz);
-    if pos_type() == 1 || pos_type() == 2 {
-        let pp = pos_of(ped);
-        let l18 = x(gf(TIME_STEP))
-            .fmul_m(gf(0x863984))
-            .fsubr_m(rd::<f32>(ped, 0x4C));
-        let sum = l18.fadd_m(rd::<f32>(pp, 8));
-        if sum.fcom(x(qz)).test_parity(0x05) {
-            wr::<f32>(ped, 0x4C, l18.to_f32());
-            p[2] = rd::<f32>(pos_of(ped), 8);
-        } else {
-            p[2] = qz;
-            wr::<f32>(ped, 0x44, 0.0);
-            wr::<f32>(ped, 0x48, 0.0);
-            wr::<f32>(ped, 0x4C, 0.0);
-        }
-    }
-    let oz = rd::<f32>(this, 0xC);
-    let above = x(oz).fcom(x(p[2])).test_any(0x41);
-    let blend_z = |p2: f32| x(p2).fsub_m(oz).fmul_m(l14).fadd_m(oz).to_f32();
-    if above {
-        if pos_type() == 0 {
-            p[2] = blend_z(p[2]);
-        }
-    } else if rd::<i32>(veh, 0x590) != 9 || assoc.is_null() || id == 0x16B {
-        p[2] = blend_z(p[2]);
-    } else {
-        let f = match id {
-            0x175..=0x178 => x(gf(F_ONE)).fsub_m(l3c).to_f32(),
-            0x167..=0x16A => {
-                let p2 = anim_progress(assoc).fdouble();
-                if x(gf(F_ONE)).fcom(p2).test_parity(0x05) {
-                    p2.to_f32()
-                } else {
-                    1.0
+                        0.0
+                    };
                 }
+                0x175..=0x178 | 0x17A | 0x17B | 0x180 | 0x181 | 0x183 | 0x184 => {
+                    l3c = anim_progress(assoc).to_f32();
+                    let gp = anim_group_ptr(group);
+                    veh_anim_group_get_group(gp, id);
+                    let r = X87::from_f64_exact(veh_anim_group_critical_blend_time(gp, id as u32));
+                    let l10 = r.fabs().to_f32();
+                    let prog = anim_progress(assoc).to_f32();
+                    let c1 = r.fcom(x(gf(F_ZERO)));
+                    let c2 = x(prog).fcom(x(l10));
+                    l14 = if !c1.test_any(0x41) {
+                        if c2.test_parity(0x05) {
+                            0.0
+                        } else {
+                            x(prog).fdiv_m(l10).fsubr_m(gf(F_ONE)).to_f32()
+                        }
+                    } else if c2.test_parity(0x05) {
+                        x(prog)
+                            .fsub_m(l10)
+                            .fdiv(x(gf(F_ONE)).fsub_m(l10))
+                            .fsubr_m(gf(F_ONE))
+                            .to_f32()
+                    } else {
+                        1.0
+                    };
+                }
+                _ => {}
             }
-            _ => 0.0,
+        }
+
+        // 0x651885: the target T (L40) and the door position at 1.0 (Q, L4C)
+        let mut tmp = [0f32; 3];
+        let tp: GPtr<u8> = GPtr::from_raw(tmp.as_mut_ptr()).cast();
+        let t = if pos_type() == 2 {
+            let p = pos_of(ped.into());
+            [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)]
+        } else {
+            let r = self.get_position_to_open_car_door(tp, veh.ptr(), l3c.to_bits(), assoc.addr() as u32);
+            [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)]
         };
-        let pos = pos_of(veh);
-        let d4 = X87::from_f64_exact(v_vehicle_d4(veh));
-        p[2] = d4
-            .fsubr_m(rd::<f32>(pos, 8))
-            .fadd_m(gf(F_ONE))
-            .fsub_m(oz)
-            .fmul_m(f)
-            .fadd_m(oz)
-            .to_f32();
-    }
-
-    // 0x651BEA: the offset fade and the heading turn
-    let now = g::<u32>(TIME_MS).read();
-    if now < rd::<u32>(this, 0x10) {
-        let lim = X87::from_f64_exact(limit_radian_angle(f32::from_bits(rd::<u32>(ped, 0x55C))));
-        let rem = rd::<u32>(this, 0x10).wrapping_sub(now);
-        let cur = rd::<f32>(ped, 0x558);
-        let mut k = xi(rem as i32);
-        if (rem as i32) < 0 {
-            k = k.fadd_m(gf(0x858C54));
+        let mut p = t;
+        let mut qv = t;
+        if rd::<i32>(veh.ptr(), 0x590) != 9 && pos_type() != 2 {
+            let r = self.get_position_to_open_car_door(tp, veh.ptr(), 1.0f32.to_bits(), assoc.addr() as u32);
+            qv = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
         }
-        k = k.fmul_m(gf(0x865060));
-        if !k.fcom(x(gf(F_ZERO))).test_parity(0x41) {
-            wr::<f32>(this, 0, 0.0);
-            wr::<f32>(this, 4, 0.0);
-        }
-        wr::<f32>(this, 8, 0.0);
-        let zk = x(gf(F_ZERO)).fmul(k);
-        let l1c = k.fmul_m(rd::<f32>(this, 4)).to_f32();
-        let l5c = k.fmul_m(rd::<f32>(this, 0)).to_f32();
-        let nz = zk.fsubr_m(p[2]);
-        let ny = x(p[1]).fsub_m(l1c);
-        p[0] = x(p[0]).fsub_m(l5c).to_f32();
-        p[1] = ny.to_f32();
-        p[2] = nz.to_f32();
-        let mut lim = lim;
-        if !x(cur).fadd_m(gf(F_PI)).fcom(lim).test_parity(0x05) {
-            lim = lim.fsub_m(gf(F_TWO_PI));
-        } else if !x(cur).fsub_m(gf(F_PI)).fcom(lim).test_any(0x41) {
-            lim = lim.fadd_m(gf(F_TWO_PI));
-        }
-        let diff = x(cur).fsub(lim);
-        let d = diff.fmul(x(gf(F_ONE)).fsub(k));
-        wr::<f32>(ped, 0x558, x(cur).fsub(d).to_f32());
-    } else {
-        wr::<u32>(ped, 0x558, rd::<u32>(ped, 0x55C));
-    }
-
-    // 0x651D15: the bike slerp branches
-    let bike1 = matches!(id, 0x167..=0x16B) && !assoc.is_null();
-    let bike2 = matches!(id, 0x175..=0x179) && !assoc.is_null();
-    if bike1 || bike2 {
-        let mut m1 = [0u32; 0x12];
-        let m1p: GPtr<u8> = GPtr::from_raw(m1.as_mut_ptr()).cast();
-        let mut m3 = [0u32; 0x12];
-        let m3p: GPtr<u8> = GPtr::from_raw(m3.as_mut_ptr()).cast();
-        let mut m4 = [0u32; 0x12];
-        let m4p: GPtr<u8> = GPtr::from_raw(m4.as_mut_ptr()).cast();
-        let mut r1 = [0u32; 0x10];
-        let r1p: GPtr<u8> = GPtr::from_raw(r1.as_mut_ptr()).cast();
-        let mut r2 = [0u32; 0x10];
-        let r2p: GPtr<u8> = GPtr::from_raw(r2.as_mut_ptr()).cast();
-        let mut r3 = [0u32; 0x10];
-        let r3p: GPtr<u8> = GPtr::from_raw(r3.as_mut_ptr()).cast();
-        let mut q78 = [0u32; 4];
-        let q78p: GPtr<u8> = GPtr::from_raw(q78.as_mut_ptr()).cast();
-        let mut q68 = [0u32; 4];
-        let q68p: GPtr<u8> = GPtr::from_raw(q68.as_mut_ptr()).cast();
-        let mut cache = [0u32; 10];
-        let cp: GPtr<u8> = GPtr::from_raw(cache.as_mut_ptr()).cast();
-        let q = if bike1 {
-            matrix_copy_ctor(m1p, rd::<GPtr<u8>>(veh, 0x14));
-            if id == 0x16B {
-                let mut m2 = [0u32; 0x12];
-                let m2p: GPtr<u8> = GPtr::from_raw(m2.as_mut_ptr()).cast();
-                matrix_set_rotate_z(m2p, f32::from_bits(0x4049_0FDB));
-                matrix_mul_assign(m1p, m2p);
-                matrix_dtor(m2p);
+        let qp: GPtr<u8> = GPtr::from_raw(qv.as_mut_ptr()).cast();
+        if veh.physical_flags().read().bits() & 0x100 == 0 {
+            let m = veh.matrix().get();
+            let (rx, ry, rz): (f32, X87, X87);
+            if m.is_null() {
+                let h = veh.placement().heading().read();
+                rx = x(h).fcos().to_f32();
+                ry = x(h).fsin();
+                rz = x(gf(F_ZERO));
+            } else {
+                rx = m.right().x().read();
+                ry = x(m.right().y().read());
+                rz = x(m.right().z().read());
             }
-            matrix_copy_to_rw(m1p, r1p);
-            rt_quat_convert_from_matrix(q78p, r1p);
-            matrix_copy_ctor(m3p, rd::<GPtr<u8>>(ped, 0x14));
-            matrix_copy_to_rw(m3p, r2p);
-            rt_quat_convert_from_matrix(q68p, r2p);
-            let l10 = anim_progress(assoc).to_f32();
-            rt_quat_setup_slerp_cache(q68p, q78p, cp);
-            slerp(q68p, q78p, cp, l10)
-        } else {
-            matrix_copy_ctor(m3p, rd::<GPtr<u8>>(veh, 0x14));
-            matrix_copy_to_rw(m3p, r2p);
-            rt_quat_convert_from_matrix(q78p, r2p);
-            matrix_copy_ctor(m1p, rd::<GPtr<u8>>(ped, 0x14));
-            matrix_set_rotate_z_only(m1p, f32::from_bits(rd::<u32>(ped, 0x558)));
-            matrix_copy_to_rw(m1p, r1p);
-            rt_quat_convert_from_matrix(q68p, r1p);
-            let l10 = anim_progress(assoc).to_f32();
-            rt_quat_setup_slerp_cache(q78p, q68p, cp);
-            slerp(q78p, q68p, cp, l10)
-        };
-        quat_to_rw_matrix(q, r3p);
-        matrix_update(m4p, r3p);
-        wr::<f32>(m4p, 0x30, p[0]);
-        wr::<f32>(m4p, 0x34, p[1]);
-        wr::<f32>(m4p, 0x38, p[2]);
-        placeable_set_matrix(ped, m4p);
-        matrix_dtor(m4p);
-        if bike1 {
-            matrix_dtor(m3p);
-            matrix_dtor(m1p);
-        } else {
-            matrix_dtor(m1p);
-            matrix_dtor(m3p);
+            let pos = pos_of(veh.into());
+            let a = x(qv[2]).fsub_m(rd::<f32>(pos, 8));
+            let b = x(qv[1]).fsub_m(rd::<f32>(pos, 4));
+            let c = x(qv[0]).fsub_m(rd::<f32>(pos, 0));
+            let dot = rz.fmul(a).fadd(ry.fmul(b)).fadd(c.fmul_m(rx)).to_f32();
+            // the second read of the right vector: z from the matrix, else 0
+            let rz2 = if m.is_null() { 0.0 } else { m.right().z().read() };
+            let d4 = X87::from_f64_exact(v_vehicle_d4(veh.into()));
+            let base = d4.fsubr_m(rd::<f32>(pos, 8));
+            let l18 = base.fadd(x(rz2).fmul_m(dot)).fadd_m(gf(F_ONE)).to_f32();
+            let old_z = rd::<f32>(qp, 8);
+            find_z_coor_for_ped(qp.cast::<f32>());
+            if !x(l18)
+                .fsub_m(gf(0x858B8C))
+                .fcom(x(rd::<f32>(qp, 8)))
+                .test_any(0x41)
+            {
+                wr::<f32>(qp, 8, old_z);
+            }
+        } else if rd::<i32>(veh.ptr(), 0x590) == 5 && vehicle_is_upside_down(veh.into()) != 0 {
+            let z = x(rd::<f32>(qp, 8)).fadd_m(gf(F_ONE)).to_f32();
+            wr::<f32>(qp, 8, z);
         }
-        return 0;
-    }
+        let qz = rd::<f32>(qp, 8);
+        self.door_open_pos_z().write(qz);
+        if pos_type() == 1 || pos_type() == 2 {
+            let pp = pos_of(ped.into());
+            let l18 = x(gf(TIME_STEP))
+                .fmul_m(gf(0x863984))
+                .fsubr_m(ped.move_speed().z().read());
+            let sum = l18.fadd_m(rd::<f32>(pp, 8));
+            if sum.fcom(x(qz)).test_parity(0x05) {
+                ped.move_speed().z().write(l18.to_f32());
+                p[2] = rd::<f32>(pos_of(ped.into()), 8);
+            } else {
+                p[2] = qz;
+                ped.move_speed().x().write(0.0);
+                ped.move_speed().y().write(0.0);
+                ped.move_speed().z().write(0.0);
+            }
+        }
+        let oz = self.door_open_pos_z().read();
+        let above = x(oz).fcom(x(p[2])).test_any(0x41);
+        let blend_z = |p2: f32| x(p2).fsub_m(oz).fmul_m(l14).fadd_m(oz).to_f32();
+        if above {
+            if pos_type() == 0 {
+                p[2] = blend_z(p[2]);
+            }
+        } else if rd::<i32>(veh.ptr(), 0x590) != 9 || assoc.is_null() || id == 0x16B {
+            p[2] = blend_z(p[2]);
+        } else {
+            let f = match id {
+                0x175..=0x178 => x(gf(F_ONE)).fsub_m(l3c).to_f32(),
+                0x167..=0x16A => {
+                    let p2 = anim_progress(assoc).fdouble();
+                    if x(gf(F_ONE)).fcom(p2).test_parity(0x05) {
+                        p2.to_f32()
+                    } else {
+                        1.0
+                    }
+                }
+                _ => 0.0,
+            };
+            let pos = pos_of(veh.into());
+            let d4 = X87::from_f64_exact(v_vehicle_d4(veh.into()));
+            p[2] = d4
+                .fsubr_m(rd::<f32>(pos, 8))
+                .fadd_m(gf(F_ONE))
+                .fsub_m(oz)
+                .fmul_m(f)
+                .fadd_m(oz)
+                .to_f32();
+        }
 
-    // 0x652640
-    let near_door = !x(l3c).fcom(x(gf(0x858CC4))).test_parity(0x41);
-    if near_door && !upside_down && rd::<i32>(veh, 0x590) != 9 && rd::<i32>(veh, 0x594) != 2 {
-        let mut m = [0u32; 0x12];
-        let mp: GPtr<u8> = GPtr::from_raw(m.as_mut_ptr()).cast();
-        matrix_copy_ctor(mp, rd::<GPtr<u8>>(veh, 0x14));
-        let mut l = [0f32; 3];
-        let lp: GPtr<u8> = GPtr::from_raw(l.as_mut_ptr()).cast();
-        let r = line_up_get_local_position_to_open_car_door(this, tp, veh, 0, assoc);
-        for i in 0..3isize {
-            wr::<u32>(lp, i * 4, rd::<u32>(r, i * 4));
+        // 0x651BEA: the offset fade and the heading turn
+        let now = g::<u32>(TIME_MS).read();
+        if now < (self.time().read() as u32) {
+            let lim = X87::from_f64_exact(limit_radian_angle(ped.aiming_rotation().read()));
+            let rem = (self.time().read() as u32).wrapping_sub(now);
+            let cur = ped.current_rotation().read();
+            let mut k = xi(rem as i32);
+            if (rem as i32) < 0 {
+                k = k.fadd_m(gf(0x858C54));
+            }
+            k = k.fmul_m(gf(0x865060));
+            if !k.fcom(x(gf(F_ZERO))).test_parity(0x41) {
+                self.offset().x().write(0.0);
+                self.offset().y().write(0.0);
+            }
+            self.offset().z().write(0.0);
+            let zk = x(gf(F_ZERO)).fmul(k);
+            let l1c = k.fmul_m(self.offset().y().read()).to_f32();
+            let l5c = k.fmul_m(self.offset().x().read()).to_f32();
+            let nz = zk.fsubr_m(p[2]);
+            let ny = x(p[1]).fsub_m(l1c);
+            p[0] = x(p[0]).fsub_m(l5c).to_f32();
+            p[1] = ny.to_f32();
+            p[2] = nz.to_f32();
+            let mut lim = lim;
+            if !x(cur).fadd_m(gf(F_PI)).fcom(lim).test_parity(0x05) {
+                lim = lim.fsub_m(gf(F_TWO_PI));
+            } else if !x(cur).fsub_m(gf(F_PI)).fcom(lim).test_any(0x41) {
+                lim = lim.fadd_m(gf(F_TWO_PI));
+            }
+            let diff = x(cur).fsub(lim);
+            let d = diff.fmul(x(gf(F_ONE)).fsub(k));
+            ped.current_rotation().write(x(cur).fsub(d).to_f32());
+        } else {
+            ped.current_rotation().write(ped.aiming_rotation().read());
         }
-        let mut o = [0f32; 3];
-        let op: GPtr<u8> = GPtr::from_raw(o.as_mut_ptr()).cast();
-        let w = multiply3x3(op, mp, lp);
-        let wv = [rd::<f32>(w, 0), rd::<f32>(w, 4), rd::<f32>(w, 8)];
-        for (i, v) in (0isize..).zip(wv) {
-            let s = x(rd::<f32>(mp, 0x30 + i * 4)).fadd_m(v).to_f32();
-            wr::<f32>(mp, 0x30 + i * 4, s);
+
+        // 0x651D15: the bike slerp branches
+        let bike1 = matches!(id, 0x167..=0x16B) && !assoc.is_null();
+        let bike2 = matches!(id, 0x175..=0x179) && !assoc.is_null();
+        if bike1 || bike2 {
+            let mut m1 = [0u32; 0x12];
+            let m1p: GPtr<u8> = GPtr::from_raw(m1.as_mut_ptr()).cast();
+            let mut m3 = [0u32; 0x12];
+            let m3p: GPtr<u8> = GPtr::from_raw(m3.as_mut_ptr()).cast();
+            let mut m4 = [0u32; 0x12];
+            let m4p: GPtr<u8> = GPtr::from_raw(m4.as_mut_ptr()).cast();
+            let mut r1 = [0u32; 0x10];
+            let r1p: GPtr<u8> = GPtr::from_raw(r1.as_mut_ptr()).cast();
+            let mut r2 = [0u32; 0x10];
+            let r2p: GPtr<u8> = GPtr::from_raw(r2.as_mut_ptr()).cast();
+            let mut r3 = [0u32; 0x10];
+            let r3p: GPtr<u8> = GPtr::from_raw(r3.as_mut_ptr()).cast();
+            let mut q78 = [0u32; 4];
+            let q78p: GPtr<u8> = GPtr::from_raw(q78.as_mut_ptr()).cast();
+            let mut q68 = [0u32; 4];
+            let q68p: GPtr<u8> = GPtr::from_raw(q68.as_mut_ptr()).cast();
+            let mut cache = [0u32; 10];
+            let cp: GPtr<u8> = GPtr::from_raw(cache.as_mut_ptr()).cast();
+            let q = if bike1 {
+                matrix_copy_ctor(m1p, veh.matrix().read().into());
+                if id == 0x16B {
+                    let mut m2 = [0u32; 0x12];
+                    let m2p: GPtr<u8> = GPtr::from_raw(m2.as_mut_ptr()).cast();
+                    matrix_set_rotate_z(m2p, f32::from_bits(0x4049_0FDB));
+                    matrix_mul_assign(m1p, m2p);
+                    matrix_dtor(m2p);
+                }
+                matrix_copy_to_rw(m1p, r1p);
+                rt_quat_convert_from_matrix(q78p, r1p);
+                matrix_copy_ctor(m3p, ped.matrix().read().into());
+                matrix_copy_to_rw(m3p, r2p);
+                rt_quat_convert_from_matrix(q68p, r2p);
+                let l10 = anim_progress(assoc).to_f32();
+                rt_quat_setup_slerp_cache(q68p, q78p, cp);
+                slerp(q68p, q78p, cp, l10)
+            } else {
+                matrix_copy_ctor(m3p, veh.matrix().read().into());
+                matrix_copy_to_rw(m3p, r2p);
+                rt_quat_convert_from_matrix(q78p, r2p);
+                matrix_copy_ctor(m1p, ped.matrix().read().into());
+                matrix_set_rotate_z_only(m1p, ped.current_rotation().read());
+                matrix_copy_to_rw(m1p, r1p);
+                rt_quat_convert_from_matrix(q68p, r1p);
+                let l10 = anim_progress(assoc).to_f32();
+                rt_quat_setup_slerp_cache(q78p, q68p, cp);
+                slerp(q78p, q68p, cp, l10)
+            };
+            quat_to_rw_matrix(q, r3p);
+            matrix_update(m4p, r3p);
+            wr::<f32>(m4p, 0x30, p[0]);
+            wr::<f32>(m4p, 0x34, p[1]);
+            wr::<f32>(m4p, 0x38, p[2]);
+            placeable_set_matrix(ped.into(), m4p);
+            matrix_dtor(m4p);
+            if bike1 {
+                matrix_dtor(m3p);
+                matrix_dtor(m1p);
+            } else {
+                matrix_dtor(m1p);
+                matrix_dtor(m3p);
+            }
+            return 0;
         }
-        placeable_set_matrix(ped, mp);
-        matrix_dtor(mp);
-        return 0;
+
+        // 0x652640
+        let near_door = !x(l3c).fcom(x(gf(0x858CC4))).test_parity(0x41);
+        if near_door && !upside_down && rd::<i32>(veh.ptr(), 0x590) != 9 && rd::<i32>(veh.ptr(), 0x594) != 2 {
+            let mut m = [0u32; 0x12];
+            let mp: GPtr<u8> = GPtr::from_raw(m.as_mut_ptr()).cast();
+            matrix_copy_ctor(mp, veh.matrix().read().into());
+            let mut l = [0f32; 3];
+            let lp: GPtr<u8> = GPtr::from_raw(l.as_mut_ptr()).cast();
+            let r = line_up_get_local_position_to_open_car_door(self.into(), tp, veh, 0, assoc);
+            for i in 0..3isize {
+                wr::<u32>(lp, i * 4, rd::<u32>(r, i * 4));
+            }
+            let mut o = [0f32; 3];
+            let op: GPtr<u8> = GPtr::from_raw(o.as_mut_ptr()).cast();
+            let w = multiply3x3(op, mp, lp);
+            let wv = [rd::<f32>(w, 0), rd::<f32>(w, 4), rd::<f32>(w, 8)];
+            for (i, v) in (0isize..).zip(wv) {
+                let s = x(rd::<f32>(mp, 0x30 + i * 4)).fadd_m(v).to_f32();
+                wr::<f32>(mp, 0x30 + i * 4, s);
+            }
+            placeable_set_matrix(ped.into(), mp);
+            matrix_dtor(mp);
+            return 0;
+        }
+        let m = ped.matrix().get();
+        if m.is_null() {
+            ped.placement().posn().x().write(p[0]);
+            ped.placement().posn().y().write(p[1]);
+            ped.placement().posn().z().write(p[2]);
+        } else {
+            m.pos().x().write(p[0]);
+            m.pos().y().write(p[1]);
+            m.pos().z().write(p[2]);
+        }
+        placeable_set_orientation(ped.into(), f32::from_bits(0), f32::from_bits(0), ped.current_rotation().read());
+        0
     }
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    if m.is_null() {
-        wr::<f32>(ped, 4, p[0]);
-        wr::<f32>(ped, 8, p[1]);
-        wr::<f32>(ped, 0xC, p[2]);
-    } else {
-        wr::<f32>(m, 0x30, p[0]);
-        wr::<f32>(m, 0x34, p[1]);
-        wr::<f32>(m, 0x38, p[2]);
-    }
-    placeable_set_orientation(ped, f32::from_bits(0), f32::from_bits(0), f32::from_bits(rd::<u32>(ped, 0x558)));
-    0
 }
 
 pub const HOOKS: &[HookReg] = &[
     HOOK_LINE_UP_GET_LOCAL_POSITION_TO_OPEN_CAR_DOOR,
-    HOOK_LINE_UP_PED_WITH_CAR_PROCESS_PED,
+    HOOK_TASK_UTILITY_LINE_UP_PED_WITH_CAR_PROCESS_PED,
 ];

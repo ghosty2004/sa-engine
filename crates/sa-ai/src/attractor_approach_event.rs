@@ -18,6 +18,9 @@ use crate::bindings::is_wander_path_clear;
 use sa_world::world::common::entity_pos as pos;
 
 use sa_core::field::ptr_of as vp;
+use crate::views::EventAttractor;
+use sa_core::view::View;
+use sa_core::rdata;
 
 /// `CPedAttractorManager::IsApproachable(C2dEffectPedAttractor* fx, const CMatrix& mat, int32 slot, CPed* ped)`
 /// (0x5EA220, cdecl). A shelter attractor (type +0x34 == 4): `CWorld::GetIsLineOfSightClear(ped position, mat * fx
@@ -45,7 +48,7 @@ pub fn is_approachable(fx: GPtr<u8>, mat: GPtr<u8>, _slot: i32, ped: GPtr<u8>) -
     let p = pos(ped);
     let (px, py, pz) = (rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8));
     let s = x(c[2]).fmul_m(pz).fadd(x(c[0]).fmul_m(px)).fadd(x(c[1]).fmul_m(py)).fadd(neg);
-    if s.fcom(x(g::<f32>(0x858B50).read())).test_any(0x41) {
+    if s.fcom(x(rdata::ZERO.get())).test_any(0x41) {
         return 0;
     }
     let mut e = [f32_of(x(px).fsub_m(d[0])), f32_of(x(py).fsub_m(d[1])), 0.0];
@@ -57,28 +60,31 @@ pub fn is_approachable(fx: GPtr<u8>, mat: GPtr<u8>, _slot: i32, ped: GPtr<u8>) -
     u8::from(is_wander_path_clear(p, vp(&mut d), 2.0, 0) == 4)
 }
 
-/// `CEventAttractor::CEventAttractor(C2dEffectPedAttractor* fx, CEntity* entity, bool avoid_looking)` (0x4AF350,
-/// thiscall, `ret 0xC`): the `CEventEditableResponse` base inline (+4 = 0, byte +8 = 0, byte +0xC = 1, word +0xE =
-/// 200, word +0x10 = 0xFFFF), +0x14 = fx, vtable 0x85B1B8, +0x18 = entity, byte +0x1C = avoid_looking; a set entity
-/// registers the reference at +0x18. Returns `this`.
-#[hook(addr = 0x4AF350, conv = thiscall, name = "CEventAttractor::Constructor", expect = "6A FF 68 48 9E 83 00",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn event_attractor_ctor(this: GPtr<u8>, fx: GPtr<u8>, entity: GPtr<u8>, avoid: u32) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u8>(this, 8, 0);
-    wr::<u8>(this, 0xC, 1);
-    wr::<u16>(this, 0xE, 0xC8);
-    wr::<u16>(this, 0x10, 0xFFFF);
-    wr::<GPtr<u8>>(this, 0x14, fx);
-    wr::<u32>(this, 0, 0x85B1B8);
-    wr::<GPtr<u8>>(this, 0x18, entity);
-    wr::<u8>(this, 0x1C, avoid as u8);
-    if !entity.is_null() {
-        entity_register_reference(entity, this.byte_add(0x18));
+#[hook]
+impl EventAttractor {
+    /// `CEventAttractor::CEventAttractor(C2dEffectPedAttractor* fx, CEntity* entity, bool avoid_looking)` (0x4AF350,
+    /// thiscall, `ret 0xC`): the `CEventEditableResponse` base inline (+4 = 0, byte +8 = 0, byte +0xC = 1, word +0xE =
+    /// 200, word +0x10 = 0xFFFF), +0x14 = fx, vtable 0x85B1B8, +0x18 = entity, byte +0x1C = avoid_looking; a set entity
+    /// registers the reference at +0x18. Returns `this`.
+    #[hook(addr = 0x4AF350, conv = thiscall, name = "CEventAttractor::Constructor", expect = "6A FF 68 48 9E 83 00",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn constructor(self, fx: GPtr<u8>, entity: GPtr<u8>, avoid: u32) -> GPtr<u8> {
+        self.time_active().write(0);
+        self.valid().write(false);
+        self.add_to_event_group().write(true);
+        self.task_id().write(0xC8);
+        self.facial_expression_type().write(0xFFFF);
+        self.f2d_effect().write(fx);
+        self.vtable().write(0x85B1B8);
+        self.entity().write(entity.into());
+        self.avoid_looking_at_attractor().write_raw(avoid as u8);
+        if !entity.is_null() {
+            entity_register_reference(entity.into(), self.entity().ptr());
+        }
+        self.ptr()
     }
-    this
 }
 
 /// Every `#[hook]` of this module.
-pub const HOOKS: &[HookReg] = &[HOOK_IS_APPROACHABLE, HOOK_EVENT_ATTRACTOR_CTOR];
+pub const HOOKS: &[HookReg] = &[HOOK_IS_APPROACHABLE, HOOK_EVENT_ATTRACTOR_CONSTRUCTOR];
 

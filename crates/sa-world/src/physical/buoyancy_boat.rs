@@ -28,6 +28,8 @@ const VOL_DEFAULT: usize = 0x8D_32CC;
 const NORMAL_BIAS: usize = 0x8D_3384;
 
 use sa_core::field::gf;
+use crate::views::Vehicle;
+use sa_core::view::View;
 
 fn cv(p: GPtr<CVector>) -> CVector {
     let a: [f32; 3] = p.cast::<[f32; 3]>().read();
@@ -57,15 +59,15 @@ fn vp(v: &mut CVector) -> GPtr<u8> {
        expect = "81 EC 94 00 00 00",
        route = "L2", hazards = "heap-writes", recs = "boat",
        note = "writes fPointVolMultiplier (0x8D32C8) per point")]
-pub fn process_buoyancy_boat(this: GPtr<u8>, veh: GPtr<u8>, buoyancy: f32, turn_point: GPtr<u8>, force: GPtr<u8>,
+pub fn process_buoyancy_boat(this: GPtr<u8>, veh: Vehicle, buoyancy: f32, turn_point: GPtr<u8>, force: GPtr<u8>,
     underwater: u32) -> u8 {
-    let p = pos_ptr(veh);
-    let touching = (ru(veh, 0x40) >> 0x1B) & 0xFFFF_FF01;
+    let p = pos_ptr(veh.into());
+    let touching = (veh.physical_flags().read().bits() >> 0x1B) & 0xFFFF_FF01;
     if get_water_level(rf(p, 0), rf(p, 4), rf(p, 8), GPtr::<f32>::cast::<u8>(this.byte_add(0x64).cast()), touching as u8, GPtr::NULL) == 0 {
         return 0;
     }
-    matrix_assign(this.byte_add(0xC), rp(veh, 0x14));
-    pre_calc_setup(this, veh, buoyancy);
+    matrix_assign(this.byte_add(0xC), veh.matrix().get().ptr());
+    pre_calc_setup(this, veh.into(), buoyancy);
     let hr = x(rf(this, 0x78)).fsub_m(rf(this, 0x84)).fmul_m(cf(0x4110_0000)).fdivr_m(1.0).to_f32();
     let mut cx = rf(this, 0x7C);
     for k in 0..3usize {
@@ -86,7 +88,7 @@ pub fn process_buoyancy_boat(this: GPtr<u8>, veh: GPtr<u8>, buoyancy: f32, turn_
             n.x = nx.fmul_m(third).to_f32();
             n.y = ny.fmul_m(third).to_f32();
             n.z = x(nz).fmul_m(third).to_f32();
-            let table = match rh(veh, 0x22) {
+            let table = match veh.model_index().read() {
                 446 | 452 | 493 | 595 => VOL_SPEED,
                 472 | 473 => VOL_DINGHY,
                 484 => VOL_SAIL,
@@ -98,12 +100,12 @@ pub fn process_buoyancy_boat(this: GPtr<u8>, veh: GPtr<u8>, buoyancy: f32, turn_
                 let c = x(sa_core::timer::TIME_STEP.get()).fmul_m(rf(this, 0x6C)).fmul(d).to_f32();
                 let mut off = CVector { x: cx, y, z: 0.0 };
                 let mut out = CVector::default();
-                let r = multiply3x3(GPtr::from_raw(&mut out).cast(), rp(veh, 0x14), GPtr::from_raw(&mut off).cast());
+                let r = multiply3x3(GPtr::from_raw(&mut out).cast(), veh.matrix().get().ptr(), GPtr::from_raw(&mut off).cast());
                 let world = cv(r.cast::<CVector>());
                 let mut sp = CVector::default();
-                let s = cv(get_speed_call(veh, GPtr::from_raw(&mut sp), world));
+                let s = cv(get_speed_call(veh.into(), GPtr::from_raw(&mut sp), world));
                 let dot = x(s.z).fmul_m(n.z).fadd(x(s.y).fmul_m(n.y)).fadd(x(s.x).fmul_m(n.x));
-                let mut w = dot.fmul_m(rf(rp(veh, 0x384), 0xB0)).fsubr_m(1.0);
+                let mut w = dot.fmul_m(rf(veh.handling_data().read(), 0xB0)).fsubr_m(1.0);
                 if !x(0.0).fcom(w).test_any(0x41) {
                     w = x(0.0);
                 }
@@ -113,7 +115,7 @@ pub fn process_buoyancy_boat(this: GPtr<u8>, veh: GPtr<u8>, buoyancy: f32, turn_
                     let t = CVector { x: x(n.x).fmul(w).to_f32(), y: x(n.y).fmul(w).to_f32(), z: x(n.z).fmul(w).to_f32() };
                     let mut o2 = CVector::default();
                     let at = cv(GPtr::<u8>::cast::<CVector>(multiply3x3(GPtr::from_raw(&mut o2).cast(), this.byte_add(0xC), GPtr::from_raw(&mut point).cast())));
-                    apply_turn_force_call(veh, t, at);
+                    apply_turn_force_call(veh.into(), t, at);
                 }
             }
             cy = x(cy.to_f32()).fadd_m(rf(this, 0xA0));

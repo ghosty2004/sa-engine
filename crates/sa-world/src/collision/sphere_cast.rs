@@ -581,7 +581,7 @@ pub fn sphere_cast_vs_entity(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u8 {
         return 0;
     }
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     let mut mb = [0u32; 0x48 / 4];
@@ -709,6 +709,13 @@ use sa_stream::bindings::col_model_ctor;
 use crate::bindings::col_model_dtor;
 use crate::bindings::collision_data_ctor;
 use sa_stream::bindings::animate_ped_col_model_skinned;
+use crate::world::cworld::CURRENT_SCAN_CODE;
+use crate::world::cworld::IGNORE_ENTITY;
+use crate::world::cworld::INCLUDE_CAR_TYRES;
+use crate::world::cworld::INCLUDE_DEAD_PEDS;
+use crate::world::cworld::INCLUDE_BIKERS;
+use crate::world::cworld::WEAPON_SPREAD_RATE;
+use crate::collision::prim::PROCESS_LINE_NUM_CROSSINGS;
 orig! {
     /// `CCollision::ProcessLineOfSight(const CColLine&, const CMatrix&, CColModel&, CColPoint&, float&,
     /// bool seeThrough, bool shootThrough)` (0x417950, AL)
@@ -718,22 +725,8 @@ orig! {
     fn set_up_wheel_col_model_v(veh: GPtr<u8>, cm: GPtr<u8>) -> u8 = thiscall vslot 0xac => unported;
 }
 
-/// `CWorld::ms_nCurrentScanCode` (0xB7CD78, u16)
-const SCAN_CODE: usize = 0xB7CD78;
-/// `CWorld::pIgnoreEntity` (0xB7CD68)
-const IGNORE_ENTITY: usize = 0xB7CD68;
-/// `CWorld::bIncludeCarTyres` (0xB7CD70)
-const INCLUDE_CAR_TYRES: usize = 0xB7CD70;
-/// `CWorld::bIncludeDeadPeds` (0xB7CD71)
-const INCLUDE_DEAD_PEDS: usize = 0xB7CD71;
-/// `CWorld::bIncludeBikers` (0xB7CD6F)
-const INCLUDE_BIKERS: usize = 0xB7CD6F;
-/// `CWorld::fWeaponSpreadRate` (0xB7CD64)
-const WEAPON_SPREAD_RATE: usize = 0xB7CD64;
 /// `CWorld::ms_iProcessLineNumCrossings` (0xB7CD60)
 const WORLD_NUM_CROSSINGS: usize = 0xB7CD60;
-/// `CCollision::ms_iProcessLineNumCrossings` (0x9655D0)
-const COLL_NUM_CROSSINGS: usize = 0x9655D0;
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// f32 at 0x858B8C: the minimum `|dot(line, right)| / |line|` of a tyre hit taken from the side.
@@ -743,7 +736,7 @@ const K_TYRE_SIDE: usize = 0x858B8C;
 /// `CSimpleTransform::UpdateMatrix` from the placement).
 pub fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     rd::<GPtr<u8>>(e, 0x14)
@@ -830,7 +823,7 @@ pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GP
     col_model_ctor(cm_l);
     collision_data_ctor(cd_l);
     let mut node = rd::<GPtr<u8>>(list, 0);
-    if g::<u8>(INCLUDE_CAR_TYRES).read() != 0 && !node.is_null() && rd::<u8>(rd::<GPtr<u8>>(node, 0), 0x36) & 7 == 2 {
+    if INCLUDE_CAR_TYRES.get() != 0 && !node.is_null() && rd::<u8>(rd::<GPtr<u8>>(node, 0), 0x36) & 7 == 2 {
         tyres = true;
         wr(cm_l, 0x2C, cd_l);
         wr(cd_l, 8, sp_l);
@@ -841,14 +834,14 @@ pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GP
     }
     if !node.is_null() {
         let first_ped = rd::<u8>(rd::<GPtr<u8>>(node, 0), 0x36) & 7 == 3;
-        dead_peds = g::<u8>(INCLUDE_DEAD_PEDS).read() != 0 && first_ped;
-        bikers = g::<u8>(INCLUDE_BIKERS).read() != 0 && first_ped;
+        dead_peds = INCLUDE_DEAD_PEDS.get() != 0 && first_ped;
+        bikers = INCLUDE_BIKERS.get() != 0 && first_ped;
     }
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
         node = rd::<GPtr<u8>>(node, 4);
-        let scan = g::<u16>(SCAN_CODE).read();
-        if rd::<u16>(e, 0x2C) == scan || e == g::<GPtr<u8>>(IGNORE_ENTITY).read() {
+        let scan = CURRENT_SCAN_CODE.get();
+        if rd::<u16>(e, 0x2C) == scan || e == IGNORE_ENTITY.get() {
             continue;
         }
         let flags = rd::<u8>(e, 0x1C);
@@ -858,7 +851,7 @@ pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GP
         if ignore_camera != 0 && camera_to_ignore_this_object(e) != 0 {
             continue;
         }
-        wr::<u16>(e, 0x2C, g::<u16>(SCAN_CODE).read());
+        wr::<u16>(e, 0x2C, CURRENT_SCAN_CODE.get());
         wr::<u32>(min2_p, 0, rd::<u32>(min_p, 0));
         let cm = if rd::<u8>(e, 0x36) & 7 == 3 {
             let skinned = flags & 1 != 0
@@ -880,7 +873,7 @@ pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GP
             let cd = rd::<GPtr<u8>>(cm, 0x2C);
             let mut spread = 0f32;
             let mut f = Fpu::new();
-            f.fld(g::<f32>(WEAPON_SPREAD_RATE).read());
+            f.fld(WEAPON_SPREAD_RATE.get());
             f.fcomp_m(zero);
             if !f.jne(0x41) {
                 let m = rd::<GPtr<u8>>(e, 0x14);
@@ -903,7 +896,7 @@ pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GP
                 f.fstp_st(0);
                 f.fstp_st(0);
                 f.fsqrt();
-                f.fmul_m(g::<f32>(WEAPON_SPREAD_RATE).read());
+                f.fmul_m(WEAPON_SPREAD_RATE.get());
                 spread = f.fstp();
                 widen(cm, cd, spread, true);
             }
@@ -911,7 +904,7 @@ pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GP
             if process_line_of_sight(line, m, cm, out, min_p, see_through, shoot_through) != 0 {
                 wr(out_entity, 0, e);
                 let w = g::<i32>(WORLD_NUM_CROSSINGS);
-                w.write(w.read().wrapping_add(g::<i32>(COLL_NUM_CROSSINGS).read()));
+                w.write(w.read().wrapping_add(PROCESS_LINE_NUM_CROSSINGS.get() as i32));
             }
             let mut f = Fpu::new();
             f.fld(spread);
@@ -928,7 +921,7 @@ pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GP
             continue;
         }
         let w = g::<i32>(WORLD_NUM_CROSSINGS);
-        w.write(w.read().wrapping_add(g::<i32>(COLL_NUM_CROSSINGS).read()));
+        w.write(w.read().wrapping_add(PROCESS_LINE_NUM_CROSSINGS.get() as i32));
         let mut f = Fpu::new();
         f.fld(rd::<f32>(min2_p, 0));
         f.fcomp_m(rd::<f32>(min_p, 0));

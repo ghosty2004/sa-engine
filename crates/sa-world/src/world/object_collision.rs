@@ -9,7 +9,7 @@ use sa_core::{hook, orig};
 
 use sa_math::x87::X87;
 
-use super::common::{g, rd, wr, x};
+use super::common::{rd, wr, x};
 
 use crate::bindings::entity_get_col_model;
 use crate::bindings::entity_get_is_static;
@@ -62,26 +62,24 @@ use crate::world::common::entity_pos;
 #[hook(addr = 0x59fee0, conv = thiscall, name = "CObject::SpecialEntityPreCollisionStuff", expect = "64 A1 00 00 00 00",
        this = "CObject", route = "L2", hazards = "none", recs = "grove-walk",
        note = "the CMatrix temporary lives on the Rust stack")]
-pub fn object_special_entity_pre_collision_stuff(
-    this: GPtr<u8>,
+pub fn object_special_entity_pre_collision_stuff(this: Object,
     other: GPtr<u8>,
     ignore_stuck: u8,
     disabled: GPtr<u8>,
     ignored: GPtr<u8>,
     unable: GPtr<u8>,
-    stuck: GPtr<u8>,
-) {
-    if rd::<GPtr<u8>>(this, 0x128) == other || rd::<GPtr<u8>>(other, 0x128) == this {
+    stuck: GPtr<u8>) {
+    if this.entity_ignored_collision().get().ptr() == other || rd::<GPtr<u8>>(other, 0x128) == this.ptr() {
         set(ignored);
         return;
     }
-    if !pre_collision_body(this, other, ignore_stuck, disabled, ignored, unable, stuck) {
+    if !pre_collision_body(this.into(), other, ignore_stuck, disabled, ignored, unable, stuck) {
         return;
     }
     if ignored.read() != 0 {
         return;
     }
-    if ignore_stuck != 0 || uses_collision_recording(this) {
+    if ignore_stuck != 0 || uses_collision_recording(this.into()) {
         set(stuck);
     }
 }
@@ -217,13 +215,14 @@ use crate::bindings::crt_ceil;
 use crate::bindings::multiply3x3 as multiply_3x3;
 use crate::bindings::physical_get_speed;
 use crate::bindings::vector_magnitude_sqr as vector_squared_magnitude;
+use crate::views::Object;
+use sa_core::timer::TIME_STEP;
+use sa_core::view::View;
 orig! {
     /// The `ceilf`-style wrapper 0x538AD0 (`ceil((double) f)`, ST0)
     fn ceil_of_float(v: f32) -> f64 = cdecl 0x538AD0 => unported;
 }
 
-/// `CTimer::ms_fTimeStep` (0xB7CB5C), `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
-const TIMER_TIME_STEP: usize = 0xB7CB5C;
 const MODEL_INFOS: usize = 0xA9B0C8;
 
 fn step_count(v: X87) -> u8 {
@@ -251,7 +250,7 @@ fn step_count(v: X87) -> u8 {
        this = "CObject", route = "L2", hazards = "x87-transcendental,ax-al-return", recs = "grove-walk",
        note = "AL = _ftol(ceil(..)); EAX upper bytes are the _ftol result's")]
 pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, _b: GPtr<u8>) -> u8 {
-    let ts = || g::<f32>(TIMER_TIME_STEP).read();
+    let ts = || TIME_STEP.get();
     let fl = rd::<u32>(this, 0x40);
     let info_kind = || rd::<u8>(rd::<GPtr<u8>>(this, 0x160), 0x1D);
     let col_of_model = || {

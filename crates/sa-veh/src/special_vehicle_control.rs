@@ -19,6 +19,7 @@ use crate::bindings::automobile_process_control;
 use sa_world::bindings::ped_say;
 use crate::bindings::call_extend_suspension as monster_truck_extend_suspension;
 use sa_world::bindings::min_f;
+use sa_core::timer::TIME_STEP;
 
 #[hook]
 impl MonsterTruck {
@@ -30,23 +31,23 @@ impl MonsterTruck {
         let clamp = g::<u8>(0x8D_33B0).read() != 0;
         for k in 0..4isize {
             let r = 0x7D4 + 4 * k;
-            if x(rd::<f32>(self.into(), r)).fcom(x(1.0)).test_parity(0x05) {
-                wr::<u32>(self.into(), r, 0x3F80_0000);
+            if x(rd::<f32>(self.ptr(), r)).fcom(x(1.0)).test_parity(0x05) {
+                wr::<u32>(self.ptr(), r, 0x3F80_0000);
                 continue;
             }
-            let a = x(rd::<f32>(self.into(), r + 0xA4)).fsub_m(rd::<f32>(self.into(), r + 0x64));
-            let d = x(rd::<f32>(self.into(), r + 0xA4)).fsub_m(rd::<f32>(self.into(), r + 0xB4));
+            let a = x(rd::<f32>(self.ptr(), r + 0xA4)).fsub_m(rd::<f32>(self.ptr(), r + 0x64));
+            let d = x(rd::<f32>(self.ptr(), r + 0xA4)).fsub_m(rd::<f32>(self.ptr(), r + 0xB4));
             let v = a.fdiv(d);
-            wr::<f32>(self.into(), r, v.to_f32());
+            wr::<f32>(self.ptr(), r, v.to_f32());
             if !v.fcom(x(0.0)).test_parity(0x05) && clamp {
-                wr::<u32>(self.into(), r, 0);
+                wr::<u32>(self.ptr(), r, 0);
             }
         }
         automobile_process_control(self.into());
         if Entity::from(self).flags().read().contains(EntityFlags::WAS_POSTPONED) {
             return;
         }
-        let moving = (0..6isize).any(|k| x(rd::<f32>(self.into(), 0x44 + 4 * k)).fcom(x(0.0)).test_parity(0x44));
+        let moving = (0..6isize).any(|k| x(rd::<f32>(self.ptr(), 0x44 + 4 * k)).fcom(x(0.0)).test_parity(0x44));
         if moving {
             monster_truck_extend_suspension(self.into());
         }
@@ -65,7 +66,7 @@ impl Trailer {
             return;
         }
         let leg = self.trailer_towed_ratio().read();
-        let ts = g::<f32>(0xB7_CB5C).read();
+        let ts = TIME_STEP.get();
         if !GPtr::<u8>::from(self.towing_vehicle().read()).is_null() {
             if !x(leg).fcom(x(ZERO.get())).test_any(0x41) {
                 let mut v = x(ts).fmul_m(f32::from_bits(0x3B03_126F)).fsubr_m(leg);
@@ -127,7 +128,7 @@ impl Bike {
             return;
         }
         if v < 4 {
-            if !driver.is_null() && rd::<u8>(self.into(), 0x3DB) & 1 != 0 {
+            if !driver.is_null() && rd::<u8>(self.ptr(), 0x3DB) & 1 != 0 {
                 ped_say(driver.into(), 0x16, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }
             self.horn_counter().write(0x2D);

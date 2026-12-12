@@ -6,13 +6,15 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{g, rd};
+use crate::common::g;
 
 use sa_core::bindings::matrix_update_rw_matrix;
 use sa_world::bindings::rw_im3d_end;
 use crate::bindings::vehicle_render;
 use sa_world::bindings::rw_im3d_render_indexed_primitive;
 use sa_world::bindings::rw_im3d_transform;
+use sa_core::timer::TIME_MS;
+use sa_core::view::View;
 orig! {
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
@@ -53,10 +55,10 @@ fn set_uvs() {
     }
 }
 
-fn draw_quad(this: GPtr<u8>) {
+fn draw_quad(this: Boat) {
     let mut ltm = [0u32; 0x10];
     let lp: GPtr<u8> = GPtr::from_raw(&mut ltm as *mut [u32; 0x10]).cast();
-    matrix_update_rw_matrix(rd::<GPtr<u8>>(this, 0x14), lp);
+    matrix_update_rw_matrix(this.matrix().get().ptr(), lp);
     if !rw_im3d_transform(GPtr::from_addr(QUAD), 4, lp, 1).is_null() {
         rw_im3d_render_indexed_primitive(3, GPtr::from_addr(0xC2_7988), 6);
         rw_im3d_end();
@@ -70,7 +72,7 @@ impl Boat {
            route = "L3-only", hazards = "none",
            note = "rendering: RW render states and Im3D; the quad statics 0xC278F8.. are written; the texture-raster address is decoded by a protection fragment (0x40120A: [0x156060C] + [0x5594CB] + CF 0 = 0xC228A8)")]
     pub fn render(self) {
-        self.time_till_we_need_this_car().write(g::<u32>(0xB7_CB84).read().wrapping_add(0xBB8));
+        self.time_till_we_need_this_car().write(TIME_MS.get().wrapping_add(0xBB8));
         let hidden = || g::<u8>(0x96_914B).read() != 0;
         if !hidden() {
             vehicle_render(self.into());
@@ -95,13 +97,13 @@ impl Boat {
         rw_render_state_set(0xA, 1);
         rw_render_state_set(0xB, 2);
         if !hidden() {
-            draw_quad(self.into());
+            draw_quad(self);
         }
         if model == 0x1D8 {
             set_corners([0xBF8B_22D1, 0x3F54_BC6A, 0x3EC3_126F, 0xBF8C_6A7F, 0xC03E_872B, 0x3EC3_126F]);
             set_uvs();
             if !hidden() {
-                draw_quad(self.into());
+                draw_quad(self);
             }
         }
         rw_render_state_set(0xE, 1);

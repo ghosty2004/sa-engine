@@ -1,6 +1,7 @@
 //! The aircraft and boat `BlowUpCar` virtuals. Ported from the
 //! 1.0 US bytes; gta-reversed as a reading aid only (the bytes win). Unverified (docs/verify/HOWTO.md).
 
+use crate::views::Automobile;
 use crate::rdata::{FIVE_HUNDRED_SIXTY, MINUS_ONE_THOUSAND_SIX_HUNDRED_FIFTY_THREE, MINUS_TWO_THOUSAND_THREE_HUNDRED_TWENTY_TWO};
 use sa_core::rdata::{FIFTY, PI, TEN, TWENTY, TWO_HUNDRED, TWO_HUNDRED_FIFTY, ZERO_POINT_02453125, THIRTEEN_HUNDREDTHS};
 use crate::views::{Boat, Heli, Plane};
@@ -24,10 +25,17 @@ use sa_world::bindings::{add_explosion, cam_shake, entity_attach_to_rw_object, s
 use sa_core::bindings::find_player_ped;
 use sa_core::bindings::find_player_vehicle;
 use sa_world::world::common::entity_pos;
+use sa_core::timer::TIME_MS;
+use sa_core::view::View;
+use sa_world::views::VehicleFlags;
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
+use sa_world::world::object::NO_TEMP_OBJECTS;
+use sa_core::views::Entity;
+use sa_core::views::EntityFlags;
 
 fn player_blow_up_bonus(damager: GPtr<u8>, site: u32) {
     if damager == find_player_ped(-1) || damager == find_player_vehicle(-1, 0) {
-        let pi = 0xB7_CD98 + 0x190 * usize::from(g::<u8>(0xB7_CD74).read());
+        let pi = 0xB7_CD98 + 0x190 * usize::from(PLAYER_IN_FOCUS.get());
         let money = g::<i32>(pi + 0x140);
         money.write(money.read().wrapping_add(20));
         let f = g::<f32>(pi + 0x148);
@@ -37,29 +45,29 @@ fn player_blow_up_bonus(damager: GPtr<u8>, site: u32) {
     }
 }
 
-fn stop_physical(this: GPtr<u8>) {
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFFFF_FF7E);
+fn stop_physical(this: Automobile) {
+    Entity::from(this).flags().write(EntityFlags::from_bits_retain(Entity::from(this).flags().read().bits() & 0xFFFF_FF7E));
     for o in [0x4C, 0x48, 0x44, 0x58, 0x54, 0x50] {
-        wr::<u32>(this, o, 0);
+        wr::<u32>(this.ptr(), o, 0);
     }
 }
 
 fn set_wrecked(this: GPtr<u8>) {
     wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 7) | 0x28);
     wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) | 0x2000_0000);
-    wr::<u32>(this, 0x4D8, g::<u32>(0xB7_CB84).read());
+    wr::<u32>(this, 0x4D8, TIME_MS.get());
     clump_set_flags_7322f0(rd::<GPtr<u8>>(this, 0x18), 0x4000);
     damage_fuck_car_completely(this.byte_add(0x5A0), 0);
 }
 
-fn damage_body(this: GPtr<u8>, check_frame: bool) {
-    set_bumper_damage(this, 5, 0);
-    set_bumper_damage(this, 6, 0);
+fn damage_body(this: Automobile, check_frame: bool) {
+    set_bumper_damage(this.into(), 5, 0);
+    set_bumper_damage(this.into(), 6, 0);
     for door in 0..6 {
-        set_door_damage(this, door, 0);
+        set_door_damage(this.into(), door, 0);
     }
-    spawn_flying_component(this, 5, 1);
-    let frame = rd::<GPtr<u8>>(this, 0x65C);
+    spawn_flying_component(this.into(), 5, 1);
+    let frame = this.car_nodes().at(5).read();
     if check_frame && frame.is_null() {
         return;
     }
@@ -116,18 +124,18 @@ impl Plane {
            route = "L2", hazards = "heap-writes,stack-residue",
            note = "rand at_site 0x6CCD82; the original keeps the stat value and the bonnet atomic in its own argument slots (not modelled); spawns the bonnet, starts a fire and an explosion")]
     pub fn blow_up_car(self, damager: GPtr<u8>, _hide: u32) {
-        if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
-        if self.info().status().get() != 0 && rd::<u8>(self.into(), 0x3BA) != 0x39 && (self.model_index().read() as i16) != 0x1D0 {
-            wr::<u8>(self.into(), 0x3BA, 0x39);
+        if self.info().status().get() != 0 && rd::<u8>(self.ptr(), 0x3BA) != 0x39 && (self.model_index().read() as i16) != 0x1D0 {
+            wr::<u8>(self.ptr(), 0x3BA, 0x39);
             self.health().write(0.0);
             return;
         }
         player_blow_up_bonus(damager, 0x6C_CD82);
         if self.info().status().get() == 0 {
             for o in (0x460..=0x480).step_by(4) {
-                let p = rd::<GPtr<u8>>(self.into(), o);
+                let p = rd::<GPtr<u8>>(self.ptr(), o);
                 if !p.is_null() {
                     wr::<u32>(p, 0x474, rd::<u32>(p, 0x474) | 2);
                 }
@@ -153,12 +161,12 @@ impl Heli {
            route = "L2", hazards = "heap-writes,stack-residue",
            note = "rand at_site 0x6C6DC8; the original keeps the stat value and the bonnet atomic in its own argument slots (not modelled); spawns the bonnet, starts a fire and an explosion")]
     pub fn blow_up_car(self, damager: GPtr<u8>, _hide: u32) {
-        if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
         let rc = |m: i16| m == 0x1D1 || m == 0x1F5;
-        if self.info().status().get() != 0 && rd::<u8>(self.into(), 0x3BA) != 0x3A && !rc(self.model_index().read() as i16) {
-            wr::<u8>(self.into(), 0x3BA, 0x3A);
+        if self.info().status().get() != 0 && rd::<u8>(self.ptr(), 0x3BA) != 0x3A && !rc(self.model_index().read() as i16) {
+            wr::<u8>(self.ptr(), 0x3BA, 0x3A);
             self.health().write(0.0);
             return;
         }
@@ -184,23 +192,23 @@ impl Boat {
            route = "L2", hazards = "heap-writes,stack-residue",
            note = "the original keeps the atomic, frame and clone in its own argument slots (not modelled); creates a CObject, an RW frame and an atomic clone, adds it to the world")]
     pub fn blow_up_car(self, damager: GPtr<u8>, hide: u32) {
-        if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
         let z = f32_of(x(self.move_speed().z().read()).fadd_m(THIRTEEN_HUNDREDTHS.get()));
-        let st = (rd::<u8>(self.into(), 0x36) & 7) | 0x28;
+        let st = (self.info().kind().get()) | 0x28;
         let fl = self.physical_flags().read().bits() | 0x2000_0000;
         self.move_speed().z().write(z);
-        wr::<u8>(self.into(), 0x36, st);
+        wr::<u8>(self.ptr(), 0x36, st);
         self.physical_flags().write(PhysicalFlags::from_bits_retain(fl));
         clump_set_flags_7322f0(self.rw_object().read(), 0x4000);
         self.health().write(0.0);
-        self.bomb_timer().write(0_i16);
+        self.bomb_timer().write(0);
         let p = entity_pos(self.into());
         cam_shake(GPtr::from_addr(0xB6_F028), f32::from_bits(0x3ECC_CCCD), rd(p, 0), rd(p, 4), rd(p, 8));
         kill_peds_in_vehicle(self.into());
-        wr::<u8>(self.into(), 0x4A8, rd::<u8>(self.into(), 0x4A8) & 0xE7);
-        wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xAF);
+        self.override_lights().set(0);
+        self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON | VehicleFlags::LIGHTS_ON);
         change_law_enforcer_state(self.into(), 0);
         let p = entity_pos(self.into());
         add_explosion(self.into(), damager, 6, rd(p, 0), rd(p, 4), rd(p, 8), 0, 1, f32::from_bits(0xBF80_0000), hide as u8);
@@ -236,14 +244,14 @@ impl Boat {
         wr::<u32>(obj, 0x98, 0x3F7D_70A4);
         wr::<u32>(obj, 0x9C, 0x3DCC_CCCD);
         wr::<u32>(obj, 0xA0, 0x3DDA_740F);
-        let n = g::<u16>(0xBB_4A70);
+        let n = NO_TEMP_OBJECTS.ptr();
         n.write(n.read().wrapping_add(1));
         wr::<u8>(obj, 0x13C, 3);
         v_set_is_static(obj, 0);
         wr::<u32>(obj, 0x140, rd::<u32>(obj, 0x140) & 0xFFFF_FFFE);
-        wr::<u32>(obj, 0x150, g::<u32>(0xB7_CB84).read().wrapping_add(20_000));
+        wr::<u32>(obj, 0x150, TIME_MS.get().wrapping_add(20_000));
         for k in 0..3 {
-            wr::<u32>(obj, 0x44 + 4 * k, rd::<u32>(self.into(), 0x44 + 4 * k));
+            wr::<u32>(obj, 0x44 + 4 * k, rd::<u32>(self.ptr(), 0x44 + 4 * k));
         }
         let up_z = || x(rd::<f32>(self.matrix().get().into(), 0x28));
         let upright = || sa_math::fpu::gt(up_z(), x(0.0));

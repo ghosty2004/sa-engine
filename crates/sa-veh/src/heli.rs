@@ -10,6 +10,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr, x};
+use sa_core::timer::TIME_MS;
+use sa_world::views::VehicleFlags;
 
 sa_core::globals! {
     list GLOBALS;
@@ -133,13 +135,13 @@ impl Heli {
 
     #[hook(addr = 0x6C4550, conv = thiscall, name = "CHeli::SetupDamageAfterLoad", expect = "80 A1 2A 04 00 00 FE", this = "CHeli")]
     pub fn setup_damage_after_load(self) {
-        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_DAMAGED);
     }
 
     #[hook(addr = 0x6C4530, conv = thiscall, name = "CHeli::Fix", expect = "56 8B F1 8D 8E A0 05 00 00", this = "CHeli")]
     pub fn fix(self) {
         reset_damage_status(self.ptr().byte_add(0x5A0));
-        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_DAMAGED);
     }
 }
 
@@ -159,12 +161,12 @@ impl Plane {
 
     #[hook(addr = 0x6CAC10, conv = thiscall, name = "CPlane::SetupDamageAfterLoad", expect = "80 A1 2A 04 00 00 FE", this = "CPlane")]
     pub fn setup_damage_after_load(self) {
-        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_DAMAGED);
     }
 
     #[hook(addr = 0x6CAB90, conv = thiscall, name = "CPlane::IsAlreadyFlying", expect = "A1 84 CB B7 00", this = "CPlane")]
     pub fn is_already_flying(self) {
-        self.started_flying_time().write(g::<u32>(0xB7CB84).read().wrapping_sub(20000));
+        self.started_flying_time().write(TIME_MS.get().wrapping_sub(20000));
     }
 }
 
@@ -186,7 +188,7 @@ impl Plane {
         self.landing_gear_angle().write(1.0);
         let fh = Vehicle::from(self).flying_handling_data().read();
         let v = gear_base(self.into()).fmul_m(rd::<f32>(fh, 0x30));
-        wr::<u32>(self.into(), 0x5A5, 0x0202_0202);
+        wr::<u32>(self.ptr(), 0x5A5, 0x0202_0202);
         self.air_resistance().write(v.to_f32());
     }
 
@@ -194,7 +196,7 @@ impl Plane {
     pub fn set_gear_down(self) {
         self.landing_gear_angle().write(0.0);
         let v = gear_base(self.into());
-        wr::<u32>(self.into(), 0x5A5, 0);
+        wr::<u32>(self.ptr(), 0x5A5, 0);
         self.air_resistance().write(v.to_f32());
     }
 }

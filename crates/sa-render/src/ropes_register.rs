@@ -146,7 +146,7 @@ pub fn ropes_register_rope(
     wr::<GPtr<u8>>(r, 0x310, holder);
     wr::<u8>(r, 0x325, rope_type as u8);
     if !holder.is_null() {
-        entity_register_reference(holder, r.byte_add(0x310));
+        entity_register_reference(holder.into(), r.byte_add(0x310));
     }
     let expiry = if expires as u8 != 0 {
         g::<u32>(TIME_MS).read().wrapping_add(time_to_expire)
@@ -297,7 +297,7 @@ pub fn rope_pick_up_object(this: GPtr<u8>, obj: GPtr<u8>) {
         crate::generated::generated_leaf_logic::g_crope_release_picked_up_object_556030(this.addr() as u32);
     }
     wr::<u32>(slot, 0, obj.addr() as u32);
-    entity_register_reference(obj, slot);
+    entity_register_reference(obj.into(), slot);
     let mi = g::<u32>(MODEL_INFO_PTRS + 4 * rd::<i16>(obj, 0x22) as i32 as isize as usize).read();
     let col = GPtr::<u8>::from_addr(rd::<u32>(GPtr::from_addr(mi as usize), 0x14) as usize);
     let mut v = [0u32, 0, fcopy(rd::<f32>(col, 0x14)).to_bits()];

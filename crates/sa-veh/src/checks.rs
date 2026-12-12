@@ -7,6 +7,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{ftol32, g, jp5, model_info, rd, wr, x};
+use sa_core::timer::TIME_STEP;
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -173,7 +175,7 @@ pub fn is_car_upside_down(_c: Upside, v: GPtr<u8>) -> u8 {
 #[hook(addr = 0x4655E0, conv = thiscall, name = "CUpsideDownCarCheck::UpdateTimers", expect = "51 D9 05 5C CB B7 00", this = "CUpsideDownCarCheck")]
 pub fn update_timers(c: Upside) {
     let step = ftol32(
-        x(g::<f32>(0xB7CB5C).read())
+        x(TIME_STEP.get())
             .fmul_m(ONE_FIFTIETH.get())
             .fmul_m(THOUSAND.get()),
     ) as u32;
@@ -245,7 +247,7 @@ pub fn upside_has_car_been_upside_down_for_a_while(c: Upside, handle: i32) -> u8
 /// HUD name null.
 #[hook(addr = 0x572040, conv = thiscall, name = "CCurrentVehicle::Process", expect = "0F B6 05 74 CD B7 00")]
 pub fn current_vehicle_process(c: GPtr<u8>) {
-    let focus = u32::from(g::<u8>(0xB7CD74).read());
+    let focus = u32::from(PLAYER_IN_FOCUS.get());
     let ped = g::<GPtr<u8>>(0xB7CD98 + 0x190 * focus as usize).read();
     if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
         let v = rd::<GPtr<u8>>(ped, 0x58C);

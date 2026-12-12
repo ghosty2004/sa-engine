@@ -19,6 +19,8 @@ use sa_core::bindings::vector_normalise_and_mag;
 use sa_world::bindings::fx_prt_mult_ctor;
 use sa_world::bindings::fx_add_particle;
 use sa_world::bindings::fx_add_sparks;
+use sa_core::timer::TIME_STEP;
+use sa_world::world::common::FX_SMOKE_HUGE;
 orig! {
     fn fx_add_debris(fx: GPtr<u8>, pos: GPtr<u8>, col: GPtr<u8>, scale: f32, amount: i32) = thiscall 0x49F750 => unported;
 }
@@ -68,7 +70,7 @@ impl Automobile {
             cz.fadd_m(rd::<f32>(vp, 8)).to_f32(),
         ];
         let ptp: GPtr<u8> = GPtr::from_raw(&mut pt as *mut [f32; 3]).cast();
-        let ts = g::<f32>(0xB7_CB5C).read();
+        let ts = TIME_STEP.get();
         let sx = x(ts).fmul_m(self.move_speed().x().read());
         let sy = x(ts).fmul_m(self.move_speed().y().read());
         let sz = x(ts).fmul_m(self.move_speed().z().read());
@@ -76,7 +78,7 @@ impl Automobile {
         let n = ftol32(len.fmul_m(FOUR.get())).max(1);
         for _ in 0..n {
             fx_add_particle(
-                g::<GPtr<u8>>(0xA9_AE20).read(),
+                FX_SMOKE_HUGE.get(),
                 ptp,
                 GPtr::from_raw(&mut vel as *mut [u32; 3]).cast(),
                 0.0f32.to_bits(),

@@ -9,6 +9,7 @@ use sa_math::x87::X87;
 use super::common::{ftol32, x};
 
 use crate::bindings::crt_floor;
+use sa_core::views::Entity;
 orig! {
     /// `CEntity::GetBoundRect()` (vtable +0x24): the `CRect` through the hidden pointer
     fn v_get_bound_rect(e: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -30,9 +31,9 @@ fn sector_floor(v: X87) -> X87 {
 #[hook(addr = 0x533050, conv = thiscall, name = "CEntity::LivesInThisNonOverlapSector", this = "CEntity",
        expect = "55 8B EC 83 E4 F8",
        route = "L2", hazards = "none")]
-pub fn lives_in_this_non_overlap_sector(this: GPtr<u8>, sx: i32, sy: i32) -> u32 {
+pub fn lives_in_this_non_overlap_sector(this: Entity, sx: i32, sy: i32) -> u32 {
     let mut r = [0f32; 4]; // left, bottom, right, top
-    v_get_bound_rect(this, GPtr::from_raw(&mut r as *mut [f32; 4]).cast());
+    v_get_bound_rect(this.into(), GPtr::from_raw(&mut r as *mut [f32; 4]).cast());
     for k in [0usize, 3, 2, 1] {
         sector_floor(x(r[k]));
     }

@@ -8,11 +8,13 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 
 use crate::checks::stuck_reset;
-use crate::common::{g, rd, wr, x};
+use crate::common::{rd, wr, x};
 use sa_core::bindings::matrix_set_rotate_z_only;
 use sa_pop::bindings::set_coords_of_script_car;
 use sa_world::bindings::{camera_is_sphere_visible_m, find_mission_entities_intersecting_cube};
 use sa_world::world::common::entity_pos;
+use sa_core::timer::TIME_MS;
+use sa_world::world::common::CAMERA_MIRROR_ACTIVE;
 
 #[hook(addr = 0x465970, conv = thiscall, name = "CStuckCarCheck::AddCarToCheck", expect = "E9 2B CE 0F 01",
        this = "CStuckCarCheck", route = "L2", hazards = "none")]
@@ -32,7 +34,7 @@ pub fn stuck_add_car_to_check(this: GPtr<u8>, handle: i32, radius: u32, time: u3
         for o in [0isize, 4, 8] {
             wr::<u32>(e, 4 + o, rd(p, o));
         }
-        wr::<u32>(e, 0x10, g::<u32>(0xB7_CB84).read());
+        wr::<u32>(e, 0x10, TIME_MS.get());
         wr::<u32>(e, 0x14, radius);
         wr::<u32>(e, 0x18, time);
         wr::<u8>(e, 0x1D, warp as u8);
@@ -72,7 +74,7 @@ pub fn stuck_attempt_to_warp_vehicle(_this: GPtr<u8>, v: GPtr<u8>, origin: GPtr<
     if camera_is_sphere_visible_m(cam, origin, 4.0, GPtr::from_addr(0xB6_FA74)) != 0 {
         return 0;
     }
-    if g::<u8>(0xB6_F998).read() != 0 && camera_is_sphere_visible_m(cam, origin, 4.0, GPtr::from_addr(0xB6_FABC)) != 0 {
+    if CAMERA_MIRROR_ACTIVE.get() != 0 && camera_is_sphere_visible_m(cam, origin, 4.0, GPtr::from_addr(0xB6_FABC)) != 0 {
         return 0;
     }
     let four = FOUR.get();

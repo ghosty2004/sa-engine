@@ -166,9 +166,7 @@ fn asin(v: X87) -> X87 {
 }
 
 /// `CPed::m_pIntelligence->m_TaskMgr` (`[ped + 0x47C] + 4`).
-fn task_manager(ped: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)
-}
+use sa_world::world::common::task_manager_at as task_manager;
 
 use sa_core::field::ptr_of as vp;
 
@@ -993,7 +991,7 @@ impl Cam {
             return 0;
         }
         if v.matrix().get().is_null() {
-            allocate_matrix(v.ptr());
+            allocate_matrix(v.ptr().into());
             simple_transform_update_matrix(v.placement().into(), v.matrix().get().into());
         }
         let m = v.matrix().get();
@@ -1086,7 +1084,7 @@ use sa_world::world::common::entity_pos as pos_of;
 /// The inlined `GetMatrix()`: allocates the matrix from the placement when missing.
 fn ensure_matrix(e: GPtr<u8>) {
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
 }
@@ -1416,7 +1414,7 @@ impl Cam {
                     let mut bp: [f32; 3] = [0.0; 3];
                     ped_set_ped_position_in_car(drv);
                     update_rw_matrix(drv);
-                    update_rw_frame(drv);
+                    update_rw_frame(drv.into());
                     update_rp_hanim(drv);
                     ped_get_bone_position(drv, vp(&mut bp), 4, 1);
                     let m = get_matrix((tgt()).ptr());

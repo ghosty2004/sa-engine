@@ -100,7 +100,7 @@ pub fn vehicle_add_single_wheel_particles(
     if !le(d2, c(0x441C_4000)) && rd::<u8>(this.into(), 0x42D) & 1 == 0 {
         return 0;
     }
-    let fc = g::<u32>(0xB7_CB4C).read();
+    let fc = FRAME_COUNTER.get();
     let mlow = u32::from(rd::<u8>(this.into(), 0x22));
     // Lc5: particles allowed this frame
     let particles = if !le(d2, c(0x43C8_0000)) {
@@ -136,21 +136,21 @@ pub fn vehicle_add_single_wheel_particles(
         && (!le(x(skid_ratio), c(0x3DCC_CCCD)) || state == 1)
         && get_friction_effect(si, u32::from(rd::<u8>(cp, 0x23))) == 1
     {
-        sparks(this.into(), state, skid_ratio, cp, from);
+        sparks(this, state, skid_ratio, cp, from);
     }
     make_dirty(this.into(), cp);
-    let ts = g::<f32>(0xB7_CB5C).read();
+    let ts = TIME_STEP.get();
     let skid_section = |this: GPtr<u8>| {
         if status == 1 {
             return;
         }
-        skid_mark(this, from, wheel_id, skid_type, blood, in_water);
+        skid_mark(this.into(), from, wheel_id, skid_type, blood, in_water);
     };
     match state {
         1 => {
             if add_wheel_dirt_and_water(this.into(), cp, u32::from(below), 1, u32::from(in_water)) != 0 && particles
             {
-                spin_smoke(this.into(), from);
+                spin_smoke(this, from);
             }
             skid_section(this.into());
         }
@@ -162,7 +162,7 @@ pub fn vehicle_add_single_wheel_particles(
                 && add_wheel_dirt_and_water(this.into(), cp, u32::from(below), 0, u32::from(in_water)) != 0
                 && particles
             {
-                skid_smoke(this.into(), from, ts);
+                skid_smoke(this, from, ts);
             }
             skid_section(this.into());
         }
@@ -171,7 +171,7 @@ pub fn vehicle_add_single_wheel_particles(
                 && add_wheel_dirt_and_water(this.into(), cp, u32::from(below), 0, u32::from(in_water)) != 0
                 && particles
             {
-                skid_smoke(this.into(), from, ts);
+                skid_smoke(this, from, ts);
             }
             skid_section(this.into());
         }
@@ -193,22 +193,25 @@ pub fn vehicle_add_single_wheel_particles(
 }
 
 use sa_world::world::mvpd_w3::cam_position as cam_pos;
-fn sparks(this: GPtr<u8>, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<u8>) {
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::timer::TIME_STEP;
+use sa_core::view::View;
+fn sparks(this: Vehicle, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<u8>) {
     let k = f32::from_bits(0xC248_0000);
     let mut d = CVector::new(
-        ld(this, 0x44).fmul_m(k).to_f32(),
-        ld(this, 0x48).fmul_m(k).to_f32(),
-        ld(this, 0x4C).fmul_m(k).fadd_m(TWO_AND_A_HALF.get()).to_f32(),
+        ld(this.into(), 0x44).fmul_m(k).to_f32(),
+        ld(this.into(), 0x48).fmul_m(k).to_f32(),
+        ld(this.into(), 0x4C).fmul_m(k).fadd_m(TWO_AND_A_HALF.get()).to_f32(),
     );
     // Lc4: the spark amount as a float
     let mut amount = x(skid_ratio).fmul_m(THIRTY_TWO.get()).to_f32();
     if state == 1 && !ge(x(skid_ratio), c(0x3E4C_CCCD)) {
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = this.matrix().get();
         let mut t = CVector::default();
         let tp = vector_mul_scalar(
             GPtr::from_raw(&mut t).cast(),
-            m.byte_add(0x10),
-            rd::<f32>(this, 0x49C),
+            m.ptr().byte_add(0x10),
+            this.gas_pedal().read(),
         );
         let mut t2 = CVector::default();
         let r = rv(vector_mul_scalar(GPtr::from_raw(&mut t2).cast(), tp, -12.0), 0);
@@ -216,7 +219,7 @@ fn sparks(this: GPtr<u8>, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<
         amount = 10.0;
     }
     let force = st0(normalise_and_mag(GPtr::from_raw(&mut d).cast()).to_f64()).to_f32();
-    let ms = rv(this, 0x44);
+    let ms = rv(this.into(), 0x44);
     add_sparks(
         GPtr::from_addr(0xA9_AE00),
         from,
@@ -231,24 +234,24 @@ fn sparks(this: GPtr<u8>, state: u32, skid_ratio: f32, cp: GPtr<u8>, from: GPtr<
     let s2 = (force.to_bits() & 0xFFFF_FF00) | u32::from(rd::<u8>(cp, 0x23));
     let s1 = (amount.to_bits() & 0xFFFF_FF00) | u32::from(rd::<u8>(cp, 0x20));
     let ped = find_player_ped(0);
-    report_collision(GPtr::from_addr(0xB6_BC90), this, ped, s1, s2, from, GPtr::NULL, 1.0, 1.0, 0, 1);
+    report_collision(GPtr::from_addr(0xB6_BC90), this.into(), ped, s1, s2, from, GPtr::NULL, 1.0, 1.0, 0, 1);
 }
 
-fn spin_smoke(this: GPtr<u8>, from: GPtr<u8>) {
+fn spin_smoke(this: Vehicle, from: GPtr<u8>) {
     let mut m = [0f32; 7];
     let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
     let k9 = f32::from_bits(0x3F66_6666);
     fx_prt_mult_ctor(mp, k9, k9, 1.0, 0.5, 1.0, 1.0, 0.5);
-    if !le(st0(vector_magnitude(GPtr::<u8>::cast::<u32>(this.byte_add(0x44)))), c(0x3E19_999A)) {
+    if !le(st0(vector_magnitude(GPtr::<u8>::cast::<u32>(this.ptr().byte_add(0x44)))), c(0x3E19_999A)) {
         set_pm(mp, 3, f32::from_bits(0x3E99_999A));
         set_pm(mp, 4, 0.5);
     }
-    scale_by_class(this, mp);
-    let gas = ld(this, 0x49C).fabs().to_f32();
+    scale_by_class(this.into(), mp);
+    let gas = ld(this.into(), 0x49C).fabs().to_f32();
     let k = f32::from_bits(0xC1F0_0000);
-    let vx = st0(random_in_range(0.0, x(gas).fmul_m(rd::<f32>(this, 0x44)).fmul_m(k).to_f32()).to_f64())
+    let vx = st0(random_in_range(0.0, x(gas).fmul_m(this.move_speed().x().read()).fmul_m(k).to_f32()).to_f64())
     .to_f32();
-    let vy = st0(random_in_range(0.0, x(gas).fmul_m(rd::<f32>(this, 0x48)).fmul_m(k).to_f32()).to_f64())
+    let vy = st0(random_in_range(0.0, x(gas).fmul_m(this.move_speed().y().read()).fmul_m(k).to_f32()).to_f64())
     .to_f32();
     let r = rand_at(0x6D_F299) % 10000;
     let vz = xi(r)
@@ -268,7 +271,7 @@ fn spin_smoke(this: GPtr<u8>, from: GPtr<u8>) {
         0.0f32.to_bits(),
         mp,
         (-1.0f32).to_bits(),
-        f32::from_bits(rd::<u32>(this, 0x12C)),
+        f32::from_bits(this.contact_surface_brightness().read().to_bits()),
         f32::from_bits(0x3F19_999A),
         0,
     );
@@ -293,7 +296,7 @@ fn scale_by_class(this: GPtr<u8>, m: GPtr<u8>) -> bool {
     }
 }
 
-fn skid_smoke(this: GPtr<u8>, from: GPtr<u8>, ts: f32) {
+fn skid_smoke(this: Vehicle, from: GPtr<u8>, ts: f32) {
     let mut m = [0f32; 7];
     let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
     fx_prt_mult_ctor(
@@ -307,10 +310,10 @@ fn skid_smoke(this: GPtr<u8>, from: GPtr<u8>, ts: f32) {
         f32::from_bits(0x3E99_999A),
     );
     let mut vel = CVector::new(0.0, 0.0, 0.5);
-    let factor = if scale_by_class(this, mp) { 3.0f32 } else { 2.0 };
+    let factor = if scale_by_class(this.into(), mp) { 3.0f32 } else { 2.0 };
     let mut travel = CVector::default();
     let tp = GPtr::from_raw(&mut travel).cast::<u8>();
-    vector_mul_scalar(tp, this.byte_add(0x44), ts);
+    vector_mul_scalar(tp, this.ptr().byte_add(0x44), ts);
     let n = ftol32(st0(vector_magnitude(tp.cast::<u32>())).fmul_m(factor)).max(1);
     let nf = xi(n).to_f32();
     for i in 0..n {
@@ -332,21 +335,21 @@ fn skid_smoke(this: GPtr<u8>, from: GPtr<u8>, ts: f32) {
             f32::from_bits(0x3E99_999A).to_bits(),
             mp,
             (-1.0f32).to_bits(),
-            f32::from_bits(rd::<u32>(this, 0x12C)),
+            f32::from_bits(this.contact_surface_brightness().read().to_bits()),
             f32::from_bits(0x3F19_999A),
             0,
         );
     }
 }
 
-fn skid_mark(this: GPtr<u8>, from: GPtr<u8>, wheel_id: i32, skid_type: u32, blood: GPtr<u8>, in_water: bool) {
+fn skid_mark(this: Vehicle, from: GPtr<u8>, wheel_id: i32, skid_type: u32, blood: GPtr<u8>, in_water: bool) {
     let mut p = rv(from, 0);
     let pp = GPtr::from_raw(&mut p).cast::<u8>();
-    if rd::<u16>(this, 0x22) == 0x1D7 {
+    if this.model_index().read() == 0x1D7 {
         let mut o = CVector::default();
         let op = vector_mul_scalar(
             GPtr::from_raw(&mut o).cast(),
-            rd::<GPtr<u8>>(this, 0x14),
+            this.matrix().get().ptr(),
             f32::from_bits(0x3E19_999A),
         );
         if wheel_id < 2 {
@@ -358,13 +361,13 @@ fn skid_mark(this: GPtr<u8>, from: GPtr<u8>, wheel_id: i32, skid_type: u32, bloo
     if in_water {
         return;
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let width = st0(v_find_wheel_width(this, (wheel_id as u32) & 1)).to_f32();
+    let m = this.matrix().get();
+    let width = st0(v_find_wheel_width(this.into(), (wheel_id as u32) & 1)).to_f32();
     skidmarks_register_one(
-        (this.addr() as u32).wrapping_add(wheel_id as u32),
+        (this.ptr().addr() as u32).wrapping_add(wheel_id as u32),
         pp,
-        rd::<u32>(m, 0x10),
-        rd::<u32>(m, 0x14),
+        m.forward().x().read().to_bits(),
+        m.forward().y().read().to_bits(),
         skid_type,
         blood,
         width,

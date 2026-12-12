@@ -42,7 +42,7 @@ use crate::bindings::fight_get_combo_anim_group_id;
 use crate::views::TaskSimpleFight;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18, `ret 0xC`)
-    fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    fn v_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
     /// `CPhysical::TestCollision(bool applySpeed)` (vtable +0x34, `ret 4`)
@@ -56,6 +56,9 @@ use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos as pos_of;
 
 use sa_core::field::copy3;
+use crate::views::{EventDamage, EventDamageFlags};
+use sa_world::views::{Ped, PedFlags, PedFlags2};
+use sa_core::view::View;
 
 /// `|v|^2` of the vector at `v` in the original's order (`x x + y y + z z`).
 fn mag_sq(v: GPtr<u8>) -> X87 {
@@ -66,7 +69,7 @@ fn mag_sq(v: GPtr<u8>) -> X87 {
 /// The knock-off force `up * su + vec * sv` of the vehicle matrix `m` (`vec` at +`voff`), summed as the
 /// original does (x both in registers, y with `vec.y` through an f32 slot, z with both through f32 slots), applied
 /// with `CPhysical::ApplyMoveForce(CVector)`.
-fn apply_bike_force(ped: GPtr<u8>, m: GPtr<u8>, su: f32, voff: isize, sv: f32) {
+fn apply_bike_force(ped: Ped, m: GPtr<u8>, su: f32, voff: isize, sv: f32) {
     let ux = x(rd::<f32>(m, 0x20)).fmul_m(su);
     let uy = x(rd::<f32>(m, 0x24)).fmul_m(su);
     let uz = f32_of(x(rd::<f32>(m, 0x28)).fmul_m(su));
@@ -76,13 +79,13 @@ fn apply_bike_force(ped: GPtr<u8>, m: GPtr<u8>, su: f32, voff: isize, sv: f32) {
     let fx = f32_of(vx.fadd(ux)).to_bits();
     let fy = f32_of(x(vy).fadd(uy)).to_bits();
     let fz = f32_of(x(vz).fadd_m(uz)).to_bits();
-    physical_apply_move_force_v(ped, sa_math::vector::CVector::new(f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(fz)));
+    physical_apply_move_force_v(ped.into(), sa_math::vector::CVector::new(f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(fz)));
 }
 
 /// The ped's move speed (+0x44) as the vehicle's times `s`, each through an f32 slot.
-fn scaled_move_speed(ped: GPtr<u8>, vms: GPtr<u8>, s: f32) {
+fn scaled_move_speed(ped: Ped, vms: GPtr<u8>, s: f32) {
     for i in 0..3 {
-        wr::<f32>(ped, 0x44 + 4 * i, f32_of(x(rd::<f32>(vms, 4 * i)).fmul_m(s)));
+        wr::<f32>(ped.ptr(), 0x44 + 4 * i, f32_of(x(rd::<f32>(vms, 4 * i)).fmul_m(s)));
     }
 }
 
@@ -99,9 +102,9 @@ fn scaled_move_speed(ped: GPtr<u8>, vms: GPtr<u8>, s: f32) {
 /// other directions anim 0xF without changes.
 #[hook(addr = 0x4B0020, conv = thiscall, name = "CEventKnockOffBike::CalcForcesAndAnims", expect = "83 EC 28 53 55 56 57",
        route = "L2", hazards = "heap-writes", recs = "driving,car-ai")]
-pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
+pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: Ped) -> u32 {
     let veh = rd::<GPtr<u8>>(this, 0x38);
-    let ratio = f32_of(x(rd::<f32>(ped, 0x8C)).fdiv_m(rd::<f32>(veh, 0x8C)));
+    let ratio = f32_of(x(ped.mass().read()).fdiv_m(rd::<f32>(veh, 0x8C)));
     let keep = match rd::<u32>(veh, 0x590) {
         9 => rd::<u8>(veh, 0x804),
         0 => rd::<u8>(veh, 0x960),
@@ -116,16 +119,16 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u3
     };
     match ty {
         0 | 0x37 => {
-            copy3(ped.byte_add(0x44), this.byte_add(0xC));
-            wr::<GPtr<u8>>(ped, 0x128, rd::<GPtr<u8>>(this, 0x38));
+            copy3(ped.ptr().byte_add(0x44), this.byte_add(0xC));
+            ped.entity_ignored_collision().write((rd::<GPtr<u8>>(this, 0x38)).into());
             0xBF
         }
         0x36 => {
-            copy3(ped.byte_add(0x44), this.byte_add(0xC));
+            copy3(ped.ptr().byte_add(0x44), this.byte_add(0xC));
             let z = f32_of(X87::from_f64_exact(general_random_float_in_range(f32::from_bits(g::<u32>(0x85AB14).read()), f32::from_bits(g::<u32>(0x85AB18).read())).to_f64()));
             let (fx, fy) = impulse(x(k(0x85AB10)));
-            physical_apply_move_force(ped, f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(z.to_bits()));
-            wr::<GPtr<u8>>(ped, 0x128, rd::<GPtr<u8>>(this, 0x38));
+            physical_apply_move_force(ped.into(), f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(z.to_bits()));
+            ped.entity_ignored_collision().write((rd::<GPtr<u8>>(this, 0x38)).into());
             let anim = match dir {
                 0 => 0x1A,
                 1 => 0x17,
@@ -134,22 +137,22 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u3
                 _ => 0xF,
             };
             if keep == 0 {
-                wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x8000_0000);
+                ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x8000_0000));
             }
             anim
         }
         0x31 => {
-            copy3(ped.byte_add(0x44), this.byte_add(0xC));
+            copy3(ped.ptr().byte_add(0x44), this.byte_add(0xC));
             let class10 = rd::<u32>(rd::<GPtr<u8>>(this, 0x38), 0x594) == 10;
             let kk = if class10 { x(k(0x85AB28)) } else { x(k(0x85AB1C)) };
             let (fx, fy) = impulse(kk);
-            physical_apply_move_force(ped, f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(0));
+            physical_apply_move_force(ped.into(), f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(0));
             let class10 = rd::<u32>(rd::<GPtr<u8>>(this, 0x38), 0x594) == 10;
             let lo = g::<u32>(if class10 { 0x85AB2C } else { 0x85AB20 }).read();
             let hi = g::<u32>(if class10 { 0x85AB30 } else { 0x85AB24 }).read();
             let r = X87::from_f64_exact(general_random_float_in_range(f32::from_bits(lo), f32::from_bits(hi)).to_f64());
-            wr::<f32>(ped, 0x4C, f32_of(r.fmul_m(k(0x85B328)).fadd_m(rd::<f32>(ped, 0x4C))));
-            wr::<GPtr<u8>>(ped, 0x128, rd::<GPtr<u8>>(this, 0x38));
+            ped.move_speed().z().write(f32_of(r.fmul_m(k(0x85B328)).fadd_m(ped.move_speed().z().read())));
+            ped.entity_ignored_collision().write((rd::<GPtr<u8>>(this, 0x38)).into());
             let anim = match dir {
                 0 => 0x1A,
                 1 => 0x17,
@@ -157,8 +160,8 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u3
                 3 => 0x16,
                 _ => 0xF,
             };
-            wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x8000_0000);
-            ped_is_player(ped);
+            ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x8000_0000));
+            ped_is_player(ped.into());
             anim
         }
         0x35 => {
@@ -169,10 +172,10 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u3
                 f32_of(x(rd::<f32>(vms, 8)).fmul_m(k(0x858CC4))),
             ];
             for (i, f) in v.into_iter().enumerate() {
-                wr::<f32>(ped, 0x44 + 4 * i as isize, f);
+                wr::<f32>(ped.ptr(), 0x44 + 4 * i as isize, f);
             }
-            wr::<u32>(ped, 0x4C, 0);
-            wr::<GPtr<u8>>(ped, 0x128, rd::<GPtr<u8>>(this, 0x38));
+            ped.move_speed().z().write(f32::from_bits(0));
+            ped.entity_ignored_collision().write((rd::<GPtr<u8>>(this, 0x38)).into());
             0x78
         }
         _ => {
@@ -184,7 +187,7 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u3
                     if !mag_sq(vms).fcom(x(k(0x85B324))).test_parity(0x05) {
                         apply_bike_force(ped, m, k(0x858C80), 0x10, k(0x85A5C0));
                     }
-                    wr::<GPtr<u8>>(ped, 0x128, rd::<GPtr<u8>>(this, 0x38));
+                    ped.entity_ignored_collision().write((rd::<GPtr<u8>>(this, 0x38)).into());
                     0x6A
                 }
                 1 | 2 => {
@@ -193,7 +196,7 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u3
                         apply_bike_force(ped, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x38), 0x14), k(0x858C80), 0, k(0x858B44));
                         0x19
                     } else {
-                        copy3(ped.byte_add(0x44), vms);
+                        copy3(ped.ptr().byte_add(0x44), vms);
                         apply_bike_force(ped, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x38), 0x14), k(0x858B90), 0, k(0x859000));
                         0x16
                     }
@@ -204,7 +207,7 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: GPtr<u8>) -> u3
                         apply_bike_force(ped, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x38), 0x14), k(0x858C80), 0, k(0x85A5C0));
                         0x1B
                     } else {
-                        copy3(ped.byte_add(0x44), vms);
+                        copy3(ped.ptr().byte_add(0x44), vms);
                         apply_bike_force(ped, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x38), 0x14), k(0x858B90), 0, k(0x85B320));
                         0x17
                     }
@@ -222,156 +225,159 @@ const DEATH_ANIM_WEAPON_CLASS: [u8; 0x37] = [
     12, 9, 9, 3, 5, 10, 11,
 ];
 
-/// `CEventDamage::ComputeDeathAnim(CPed*, bool makeActiveTaskAbortable)` (0x4B3A60, `ret 8`). Defaults: group 0,
-/// anim 0xF, delta 4.0, speed 1.0. A ped in a vehicle, or (with the flag) whose active task refuses an urgent
-/// abort, gets anim 0xBF. Drowning (weapon 0x35) or a ped in water (+0x40 bit 8) that is not standing gets 0x8C.
-/// A ped whose head (bone 5) is below its position - 0.2 while in a getting-up / falling task (0xCF / 0xCD) sets
-/// flag bit 1 of +0x25 and gets 0x27 when an anim with flag 0x800 plays, else 0x24. A front hit by a fighter whose
-/// combo is set (stage >= 4, hit <= 2) uses the combo's group and anim 0xDB + hit at delta 16.0 with force 1.0.
-/// Otherwise by weapon class (table 0x4B3F3C): fall anims 0x18..0x1B by direction (or 0x13 / 0xF when jumped out
-/// of a car), head/torso variants 0x16..0x1A by body piece, 0x11, 0x8C, 0xF, with a force of 0.5 / 1.5 / 1.0 / 2.0
-/// (a player source scales it by its fat-and-muscle modifier, or 5.0 with player data flag 2 of +0x34). With the
-/// cheat byte 0x969173 set, fists, knuckles and the camera (0, 1, 0x2E) multiply it by 20. A positive force
-/// pushes the ped away from the source in the ground plane by `-5.0 * force` with 5.0 up and clears its standing
-/// flags (+0x46C bits 0..1).
-#[hook(addr = 0x4B3A60, conv = thiscall, name = "CEventDamage::ComputeDeathAnim", expect = "83 EC 24 53 55 8B 6C 24 30",
-       route = "L2", hazards = "heap-writes", recs = "weapon-combat,police-gang")]
-pub fn damage_compute_death_anim(this: GPtr<u8>, ped: GPtr<u8>, make_abortable: u8) {
-    wr::<u32>(this, 0x28, 0);
-    wr::<u32>(this, 0x2C, 0xF);
-    wr::<u32>(this, 0x30, 0x4080_0000);
-    wr::<u32>(this, 0x34, 0x3F80_0000);
-    let mut force = 0.0f32;
-    let tm = || rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
-    let refuse = rd::<u32>(ped, 0x46C) & 0x100 != 0
-        || (make_abortable != 0
-            && !tm_get_active_task(tm()).is_null()
-            && v_make_abortable(tm_get_active_task(tm()), ped, 1, this) == 0);
-    if refuse {
-        wr::<u32>(this, 0x2C, 0xBF);
-        return;
-    }
-    let weapon = rd::<u32>(this, 0x1C);
-    if weapon == 0x35 || (rd::<u32>(ped, 0x40) & 0x100 != 0 && rd::<u8>(ped, 0x46C) & 1 == 0) {
-        wr::<u32>(this, 0x2C, 0x8C);
-        return;
-    }
-    let src = rd::<GPtr<u8>>(this, 0x14);
-    let is_ped = |e: GPtr<u8>| !e.is_null() && rd::<u8>(e, 0x36) & 7 == 3;
-    let fight = if is_ped(src) { intel_get_task_fighting(rd::<GPtr<u8>>(src, 0x47C)) } else { GPtr::NULL };
-    let mut head = [0u32; 3];
-    ped_get_bone_position(ped, local(&mut head), 5, 0);
-    let low = !x(rd::<f32>(pos_of(ped), 8)).fsub_m(k(0x858CC4)).fcom(x(f32::from_bits(head[2]))).test_any(0x41);
-    if low && !tm_get_simplest_active_task(tm()).is_null() {
-        let t1 = v_task_type(tm_get_simplest_active_task(tm()));
-        if t1 == 0xCF || v_task_type(tm_get_simplest_active_task(tm())) == 0xCD {
-            wr::<u8>(this, 0x25, rd::<u8>(this, 0x25) | 2);
-            let a = clump_get_first_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x800);
-            wr::<u32>(this, 0x2C, if a.is_null() { 0x24 } else { 0x27 });
+#[hook]
+impl EventDamage {
+    /// `CEventDamage::ComputeDeathAnim(CPed*, bool makeActiveTaskAbortable)` (0x4B3A60, `ret 8`). Defaults: group 0,
+    /// anim 0xF, delta 4.0, speed 1.0. A ped in a vehicle, or (with the flag) whose active task refuses an urgent
+    /// abort, gets anim 0xBF. Drowning (weapon 0x35) or a ped in water (+0x40 bit 8) that is not standing gets 0x8C.
+    /// A ped whose head (bone 5) is below its position - 0.2 while in a getting-up / falling task (0xCF / 0xCD) sets
+    /// flag bit 1 of +0x25 and gets 0x27 when an anim with flag 0x800 plays, else 0x24. A front hit by a fighter whose
+    /// combo is set (stage >= 4, hit <= 2) uses the combo's group and anim 0xDB + hit at delta 16.0 with force 1.0.
+    /// Otherwise by weapon class (table 0x4B3F3C): fall anims 0x18..0x1B by direction (or 0x13 / 0xF when jumped out
+    /// of a car), head/torso variants 0x16..0x1A by body piece, 0x11, 0x8C, 0xF, with a force of 0.5 / 1.5 / 1.0 / 2.0
+    /// (a player source scales it by its fat-and-muscle modifier, or 5.0 with player data flag 2 of +0x34). With the
+    /// cheat byte 0x969173 set, fists, knuckles and the camera (0, 1, 0x2E) multiply it by 20. A positive force
+    /// pushes the ped away from the source in the ground plane by `-5.0 * force` with 5.0 up and clears its standing
+    /// flags (+0x46C bits 0..1).
+    #[hook(addr = 0x4B3A60, conv = thiscall, name = "CEventDamage::ComputeDeathAnim", expect = "83 EC 24 53 55 8B 6C 24 30",
+           route = "L2", hazards = "heap-writes", recs = "weapon-combat,police-gang")]
+    pub fn compute_death_anim(self, ped: Ped, make_abortable: u8) {
+        self.anim_group().write(0);
+        self.anim_id().write(0xF);
+        self.anim_blend().write(f32::from_bits(0x4080_0000));
+        self.anim_speed().write(f32::from_bits(0x3F80_0000));
+        let mut force = 0.0f32;
+        let tm = || ped.intelligence().read().byte_add(4);
+        let refuse = ped.ped_flags().read().bits() & 0x100 != 0
+            || (make_abortable != 0
+                && !tm_get_active_task(tm()).is_null()
+                && v_make_abortable(tm_get_active_task(tm()), ped, 1, self.into()) == 0);
+        if refuse {
+            self.anim_id().write(0xBF);
             return;
         }
-    }
-    let dir = rd::<u8>(this, 0x24);
-    let combo = dir == 0
-        && !fight.is_null()
-        && TaskSimpleFight::from(fight).is_combo_set() != 0
-        && rd::<i8>(fight, 0x24) >= 4
-        && rd::<i8>(fight, 0x25) <= 2;
-    if combo {
-        wr::<u32>(this, 0x28, fight_get_combo_anim_group_id(fight));
-        wr::<u32>(this, 0x2C, (i32::from(rd::<i8>(fight, 0x25)) + 0xDB) as u32);
-        wr::<u32>(this, 0x30, 0x4180_0000);
-        force = 1.0;
-    } else if weapon <= 0x36 {
-        let class = DEATH_ANIM_WEAPON_CLASS[weapon as usize];
-        let by_dir = |a: [u32; 4]| if dir <= 3 { Some(a[dir as usize]) } else { None };
-        match class {
-            0..=2 => {
-                force = match class {
-                    0 => 0.5,
-                    1 => 1.5,
-                    _ => 0.0,
-                };
-                if rd::<u8>(this, 0x41) != 0 {
-                    wr::<u32>(this, 0x2C, 0x13);
-                    force = 0.0;
-                } else if let Some(a) = by_dir([0x18, 0x19, 0x1A, 0x1B]) {
-                    wr::<u32>(this, 0x2C, a);
-                }
-                let s = rd::<GPtr<u8>>(this, 0x14);
-                if is_ped(s) {
-                    let pd = rd::<GPtr<u8>>(s, 0x480);
-                    if !pd.is_null() {
-                        force = if rd::<u8>(pd, 0x34) & 2 != 0 {
-                            f32_of(x(force).fmul_m(k(0x858C80)))
-                        } else {
-                            f32_of(X87::from_f64_exact(stats_get_fat_and_muscle_modifier(4)).fmul_m(force))
-                        };
+        let weapon = self.weapon_type().read() as u32;
+        if weapon == 0x35 || (ped.physical_flags().read().bits() & 0x100 != 0 && rd::<u8>(ped.ptr(), 0x46C) & 1 == 0) {
+            self.anim_id().write(0x8C);
+            return;
+        }
+        let src = self.source_entity().get();
+        let is_ped = |e: GPtr<u8>| !e.is_null() && rd::<u8>(e, 0x36) & 7 == 3;
+        let fight = if is_ped(src.into()) { intel_get_task_fighting(rd::<GPtr<u8>>(src.ptr(), 0x47C)) } else { GPtr::NULL };
+        let mut head = [0u32; 3];
+        ped_get_bone_position(ped.into(), local(&mut head), 5, 0);
+        let low = !x(rd::<f32>(pos_of(ped.into()), 8)).fsub_m(k(0x858CC4)).fcom(x(f32::from_bits(head[2]))).test_any(0x41);
+        if low && !tm_get_simplest_active_task(tm()).is_null() {
+            let t1 = v_task_type(tm_get_simplest_active_task(tm()));
+            if t1 == 0xCF || v_task_type(tm_get_simplest_active_task(tm())) == 0xCD {
+                self.flags().write(EventDamageFlags::from_bits_retain(self.flags().read().bits() | 2));
+                let a = clump_get_first_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x800);
+                self.anim_id().write(if a.is_null() { 0x24 } else { 0x27 });
+                return;
+            }
+        }
+        let dir = self.direction().read();
+        let combo = dir == 0
+            && !fight.is_null()
+            && TaskSimpleFight::from(fight).is_combo_set() != 0
+            && rd::<i8>(fight, 0x24) >= 4
+            && rd::<i8>(fight, 0x25) <= 2;
+        if combo {
+            self.anim_group().write(fight_get_combo_anim_group_id(fight));
+            self.anim_id().write((i32::from(rd::<i8>(fight, 0x25)) + 0xDB) as u32);
+            self.anim_blend().write(f32::from_bits(0x4180_0000));
+            force = 1.0;
+        } else if weapon <= 0x36 {
+            let class = DEATH_ANIM_WEAPON_CLASS[weapon as usize];
+            let by_dir = |a: [u32; 4]| if dir <= 3 { Some(a[dir as usize]) } else { None };
+            match class {
+                0..=2 => {
+                    force = match class {
+                        0 => 0.5,
+                        1 => 1.5,
+                        _ => 0.0,
+                    };
+                    if self.damage_response().force_death().read_raw() != 0 {
+                        self.anim_id().write(0x13);
+                        force = 0.0;
+                    } else if let Some(a) = by_dir([0x18, 0x19, 0x1A, 0x1B]) {
+                        self.anim_id().write(a);
+                    }
+                    let s = self.source_entity().get();
+                    if is_ped(s.into()) {
+                        let pd = rd::<GPtr<u8>>(s.ptr(), 0x480);
+                        if !pd.is_null() {
+                            force = if rd::<u8>(pd, 0x34) & 2 != 0 {
+                                f32_of(x(force).fmul_m(k(0x858C80)))
+                            } else {
+                                f32_of(X87::from_f64_exact(stats_get_fat_and_muscle_modifier(4)).fmul_m(force))
+                            };
+                        }
                     }
                 }
-            }
-            3 => {
-                if let Some(a) = by_dir([0x18, 0x19, 0x1A, 0x1B]) {
-                    wr::<u32>(this, 0x2C, a);
+                3 => {
+                    if let Some(a) = by_dir([0x18, 0x19, 0x1A, 0x1B]) {
+                        self.anim_id().write(a);
+                    }
                 }
-            }
-            4 => wr::<u32>(this, 0x2C, 0xF),
-            5..=8 => {
-                force = match class {
-                    6 => 1.0,
-                    7 => 2.0,
-                    8 => 0.5,
-                    _ => 0.0,
-                };
-                if rd::<u8>(this, 0x41) != 0 {
-                    wr::<u32>(this, 0x2C, 0xF);
-                    force = 0.0;
-                } else if x(force).fcom(x(k(K_ZERO))).test_any(0x41) {
-                    wr::<u32>(this, 0x2C, 0xF);
-                } else if let Some(a) = by_dir([0x18, 0x19, 0x1A, 0x1B]) {
-                    wr::<u32>(this, 0x2C, a);
+                4 => self.anim_id().write(0xF),
+                5..=8 => {
+                    force = match class {
+                        6 => 1.0,
+                        7 => 2.0,
+                        8 => 0.5,
+                        _ => 0.0,
+                    };
+                    if self.damage_response().force_death().read_raw() != 0 {
+                        self.anim_id().write(0xF);
+                        force = 0.0;
+                    } else if x(force).fcom(x(k(K_ZERO))).test_any(0x41) {
+                        self.anim_id().write(0xF);
+                    } else if let Some(a) = by_dir([0x18, 0x19, 0x1A, 0x1B]) {
+                        self.anim_id().write(a);
+                    }
                 }
-            }
-            9 => {
-                let piece = rd::<u32>(this, 0x20);
-                let a = match dir {
-                    0 => Some(if piece == 5 { 0x16 } else if piece == 6 { 0x17 } else { 0x1A }),
-                    1 => Some(0x19),
-                    2 => Some(if piece == 5 { 0x16 } else if piece == 6 { 0x17 } else { 0x18 }),
-                    3 => Some(0x1B),
-                    _ => None,
-                };
-                if let Some(a) = a {
-                    wr::<u32>(this, 0x2C, a);
+                9 => {
+                    let piece = self.ped_piece_type().read() as u32;
+                    let a = match dir {
+                        0 => Some(if piece == 5 { 0x16 } else if piece == 6 { 0x17 } else { 0x1A }),
+                        1 => Some(0x19),
+                        2 => Some(if piece == 5 { 0x16 } else if piece == 6 { 0x17 } else { 0x18 }),
+                        3 => Some(0x1B),
+                        _ => None,
+                    };
+                    if let Some(a) = a {
+                        self.anim_id().write(a);
+                    }
                 }
+                10 => self.anim_id().write(0x8C),
+                11 => self.anim_id().write(0x11),
+                _ => {}
             }
-            10 => wr::<u32>(this, 0x2C, 0x8C),
-            11 => wr::<u32>(this, 0x2C, 0x11),
-            _ => {}
         }
+        if g::<u8>(0x969173).read() != 0 && matches!( self.weapon_type().read() as u32, 0 | 1 | 0x2E) {
+            force = f32_of(x(force).fmul_m(k(0x858BA4)));
+        }
+        if x(force).fcom(x(k(K_ZERO))).test_any(0x41) {
+            return;
+        }
+        let src = self.source_entity().get();
+        if src.is_null() {
+            return;
+        }
+        let sp = pos_of(src.into());
+        let pp = pos_of(ped.into());
+        let mut d = [
+            f32_of(x(rd::<f32>(sp, 0)).fsub_m(rd::<f32>(pp, 0))).to_bits(),
+            f32_of(x(rd::<f32>(sp, 4)).fsub_m(rd::<f32>(pp, 4))).to_bits(),
+        ];
+        vector2d_normalise(local(&mut d));
+        let f = x(force).fmul_m(k(0x858FC8));
+        ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFFFF_FFFC));
+        let fx = f32_of(x(f32::from_bits(d[0])).fmul(f)).to_bits();
+        let fy = f32_of(f.fmul_m(f32::from_bits(d[1]))).to_bits();
+        physical_apply_move_force_v(ped.into(), sa_math::vector::CVector::new(f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(0x40A0_0000)));
     }
-    if g::<u8>(0x969173).read() != 0 && matches!(rd::<u32>(this, 0x1C), 0 | 1 | 0x2E) {
-        force = f32_of(x(force).fmul_m(k(0x858BA4)));
-    }
-    if x(force).fcom(x(k(K_ZERO))).test_any(0x41) {
-        return;
-    }
-    let src = rd::<GPtr<u8>>(this, 0x14);
-    if src.is_null() {
-        return;
-    }
-    let sp = pos_of(src);
-    let pp = pos_of(ped);
-    let mut d = [
-        f32_of(x(rd::<f32>(sp, 0)).fsub_m(rd::<f32>(pp, 0))).to_bits(),
-        f32_of(x(rd::<f32>(sp, 4)).fsub_m(rd::<f32>(pp, 4))).to_bits(),
-    ];
-    vector2d_normalise(local(&mut d));
-    let f = x(force).fmul_m(k(0x858FC8));
-    wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFFFF_FFFC);
-    let fx = f32_of(x(f32::from_bits(d[0])).fmul(f)).to_bits();
-    let fy = f32_of(f.fmul_m(f32::from_bits(d[1]))).to_bits();
-    physical_apply_move_force_v(ped, sa_math::vector::CVector::new(f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(0x40A0_0000)));
 }
 
 /// `CEventKnockOffBike::SetPedSafePosition(CPed*)` (0x4B4AC0, `ret 4`; AL). A bike's rider fields (+0x648,
@@ -387,12 +393,12 @@ pub fn damage_compute_death_anim(this: GPtr<u8>, ped: GPtr<u8>, make_abortable: 
 #[hook(addr = 0x4B4AC0, conv = thiscall, name = "CEventKnockOffBike::SetPedSafePosition", expect = "83 EC 1C 53 56 8B 74 24 28",
        route = "L2", hazards = "ax-al-return,heap-writes,x87-transcendental,uninit-locals",
        recs = "driving,car-ai", note = "the original pushes the whole dword of a stack byte as the bool of PositionPedOutOfCollision")]
-pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: Ped) -> u8 {
     let veh = || rd::<GPtr<u8>>(this, 0x38);
     if rd::<u32>(veh(), 0x590) == 9 {
         wr::<u32>(veh(), 0x648, 0);
         wr::<u8>(veh(), 0x5C8, 0);
-        ped_set_ped_position_in_car(ped);
+        ped_set_ped_position_in_car(ped.into());
     }
     let v = veh();
     let m = rd::<GPtr<u8>>(v, 0x14);
@@ -405,29 +411,29 @@ pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8
     } else {
         heading(m)
     };
-    wr::<f32>(ped, 0x55C, f32_of(h));
-    let r = f32_of(x(rd::<f32>(ped, 0x55C)));
-    wr::<f32>(ped, 0x558, r);
-    let pm = rd::<GPtr<u8>>(ped, 0x14);
+    ped.aiming_rotation().write(f32_of(h));
+    let r = f32_of(x(ped.aiming_rotation().read()));
+    ped.current_rotation().write(r);
+    let pm = ped.matrix().get();
     if pm.is_null() {
-        wr::<f32>(ped, 0x10, r);
+        ped.placement().heading().write(r);
     } else {
-        matrix_set_rotate_z_only(pm, f32::from_bits(r.to_bits()));
+        matrix_set_rotate_z_only(pm.into(), f32::from_bits(r.to_bits()));
     }
     if rd::<u32>(veh(), 0x590) == 9 && rd::<u8>(this, 0x35) & 1 == 0 {
-        let pm = rd::<GPtr<u8>>(ped, 0x14);
+        let pm = ped.matrix().get();
         let vf = rd::<GPtr<u8>>(veh(), 0x14).byte_add(0x10);
         let d = x(rd::<f32>(vf, 8))
-            .fmul_m(rd::<f32>(pm, 0x18))
-            .fadd(x(rd::<f32>(vf, 4)).fmul_m(rd::<f32>(pm, 0x14)))
-            .fadd(x(rd::<f32>(vf, 0)).fmul_m(rd::<f32>(pm, 0x10)));
+            .fmul_m(pm.forward().z().read())
+            .fadd(x(rd::<f32>(vf, 4)).fmul_m(pm.forward().y().read()))
+            .fadd(x(rd::<f32>(vf, 0)).fmul_m(pm.forward().x().read()));
         let s = d.fabs().fsubr_m(k(0x858624)).fmul_m(k(0x858C98));
         let off = [
-            f32_of(s.fmul_m(rd::<f32>(pm, 0x10))),
-            f32_of(s.fmul_m(rd::<f32>(pm, 0x14))),
-            f32_of(s.fmul_m(rd::<f32>(pm, 0x18))),
+            f32_of(s.fmul_m(pm.forward().x().read())),
+            f32_of(s.fmul_m(pm.forward().y().read())),
+            f32_of(s.fmul_m(pm.forward().z().read())),
         ];
-        let p = if pm.is_null() { ped.byte_add(4) } else { pm.byte_add(0x30) };
+        let p = if pm.is_null() { ped.ptr().byte_add(4) } else { pm.ptr().byte_add(0x30) };
         let nx = f32_of(x(rd::<f32>(p, 0)).fsub_m(off[0]));
         let ny = f32_of(x(rd::<f32>(p, 4)).fsub_m(off[1]));
         let nz = f32_of(x(rd::<f32>(p, 8)).fsub_m(off[2]));
@@ -437,65 +443,65 @@ pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8
     }
     let mut result = 1u8;
     let flag = u32::from(
-        !x(rd::<f32>(ped, 0x540)).fcom(x(k(K_ZERO))).test_parity(0x41) || rd::<u32>(this, 0x30) != 0,
+        !x(ped.health().read()).fcom(x(k(K_ZERO))).test_parity(0x41) || rd::<u32>(this, 0x30) != 0,
     );
     g::<GPtr<u8>>(0xB7CD68).write(veh());
-    wr::<GPtr<u8>>(ped, 0x128, veh());
-    let p = pos_of(ped);
+    ped.entity_ignored_collision().write(veh().into());
+    let p = pos_of(ped.into());
     let mut saved = [rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8)];
     let clear = || {
         let v = veh();
-        world_los_clear(pos_of(v), pos_of(ped), 1, 0, 0, 1, 0, 0, 0) != 0
+        world_los_clear(pos_of(v), pos_of(ped.into()), 1, 0, 0, 1, 0, 0, 0) != 0
     };
     let raise = |d: f32| {
-        let m = rd::<GPtr<u8>>(ped, 0x14);
-        wr::<f32>(m, 0x38, f32_of(x(rd::<f32>(m, 0x38)).fadd_m(d)));
+        let m = ped.matrix().get();
+        m.pos().z().write(f32_of(x(m.pos().z().read()).fadd_m(d)));
     };
-    let mut ok = v_test_collision(ped, 0) == 0 && clear();
+    let mut ok = v_test_collision(ped.into(), 0) == 0 && clear();
     if ok {
         if rd::<i8>(this, 0x36) == 0x31 {
             raise(k(0x858B8C));
-            if v_test_collision(ped, 0) != 0 || !clear() {
-                placeable_set_posn(ped, GPtr::<u8>::cast::<f32>(local(&mut saved)));
+            if v_test_collision(ped.into(), 0) != 0 || !clear() {
+                placeable_set_posn(ped.into(), GPtr::<u8>::cast::<f32>(local(&mut saved)));
             }
         }
     } else {
         raise(k(0x858CC8));
-        ok = v_test_collision(ped, 0) == 0 && clear();
+        ok = v_test_collision(ped.into(), 0) == 0 && clear();
         if !ok {
-            let pm = rd::<GPtr<u8>>(ped, 0x14);
-            let p = if pm.is_null() { ped.byte_add(4) } else { pm.byte_add(0x30) };
+            let pm = ped.matrix().get();
+            let p = if pm.is_null() { ped.ptr().byte_add(4) } else { pm.ptr().byte_add(0x30) };
             for (i, s) in saved.into_iter().enumerate() {
                 wr::<u32>(p, 4 * i as isize, s);
             }
-            let m = rd::<GPtr<u8>>(ped, 0x14);
-            wr::<f32>(m, 0x38, f32_of(x(rd::<f32>(m, 0x38)).fsub_m(k(0x858CC8))));
-            ok = v_test_collision(ped, 0) == 0 && clear();
+            let m = ped.matrix().get();
+            m.pos().z().write(f32_of(x(m.pos().z().read()).fsub_m(k(0x858CC8))));
+            ok = v_test_collision(ped.into(), 0) == 0 && clear();
             if !ok {
-                result = ped_position_ped_out_of_collision(ped, i32::from(rd::<i8>(this, 0x37)) as u32, veh(), flag);
+                result = ped_position_ped_out_of_collision(ped.into(), i32::from(rd::<i8>(this, 0x37)) as u32, veh(), flag);
                 if result == 0 {
                     g::<u32>(0xB7CD68).write(0);
                     return result;
                 }
             }
         }
-        wr::<GPtr<u8>>(ped, 0x128, veh());
+        ped.entity_ignored_collision().write(veh().into());
     }
-    wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x8000_0000);
-    let slot = ped.byte_add(0x568);
+    ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x8000_0000));
+    let slot = ped.ptr().byte_add(0x568);
     let e = rd::<GPtr<u8>>(slot, 0);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, slot.cast::<u8>());
+        entity_clean_up_old_reference(e.into(), slot.cast::<u8>());
         wr::<u32>(slot, 0, 0);
     }
-    wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFFFF_FFFC);
+    ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFFFF_FFFC));
     g::<u32>(0xB7CD68).write(0);
     result
 }
 
 pub const HOOKS: &[HookReg] = &[
     HOOK_KNOCK_OFF_BIKE_CALC_FORCES_AND_ANIMS,
-    HOOK_DAMAGE_COMPUTE_DEATH_ANIM,
+    HOOK_EVENT_DAMAGE_COMPUTE_DEATH_ANIM,
     HOOK_KNOCK_OFF_BIKE_SET_PED_SAFE_POSITION,
 ];
 

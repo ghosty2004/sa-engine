@@ -833,7 +833,7 @@ pub fn process_commands_1700_to_1799(s: Scr, command: u32) -> i8 {
                 let m = GPtr::<u8>::from_addr((0xC09928 + g * 0x2D4) as usize);
                 if command == 0x06EE {
                     if GPtr::<u8>::from_addr((0xC098E0 + g) as usize).read() != 0 {
-                        b = membership_is_member(m, p) as u8 != 0;
+                        b = membership_is_member(m.into(), p.into()) as u8 != 0;
                     }
                 } else {
                     b = membership_is_leader(m, p) != 0;

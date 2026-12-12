@@ -5,10 +5,11 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::views::Ped;
 
 orig! {
     /// `CTask::MakeAbortable(CPed*, eAbortPriority, const CEvent*)` (vtable slot 0x18)
-    fn task_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: u32, ev: GPtr<u8>) -> u32 = thiscall vslot 0x18 => unported;
+    fn task_make_abortable(t: GPtr<u8>, ped: Ped, prio: u32, ev: GPtr<u8>) -> u32 = thiscall vslot 0x18 => unported;
 }
 
 /// `CTaskComplexSmartFleePoint::MakeAbortable(CPed* ped, eAbortPriority priority, const CEvent* event)` (0x65BDC0,
@@ -17,7 +18,7 @@ orig! {
 /// call in effect).
 #[hook(addr = 0x65BDC0, conv = thiscall, name = "CTaskComplexSmartFleePoint::MakeAbortable", expect = "8B 44 24 08 85 C0 56",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn smart_flee_point_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: u32, ev: GPtr<u8>) -> u32 {
+pub fn smart_flee_point_make_abortable(this: GPtr<u8>, ped: Ped, prio: u32, ev: GPtr<u8>) -> u32 {
     if prio == 0 {
         wr::<i32>(this, 0x28, -1);
         wr::<u32>(this, 0x34, g::<u32>(0xB7CB84).read());

@@ -9,6 +9,7 @@ use sa_core::mem::GPtr;
 
 use super::common::{g, rd, wr};
 use super::frontier_b3::replay_find_size_of_packet;
+use sa_core::timer::TIME_SCALE;
 
 /// `CReplay::BufferStatus[8]` (bytes) and `CReplay::Buffers[8]` (100000 bytes each).
 pub(crate) const BUFFER_STATUS: usize = 0x97_FB7C;
@@ -201,7 +202,7 @@ pub fn empty_peds_and_vehicle_pools_no_destructors() {
 pub fn special_fx_replay_started() {
     if g::<u8>(0xC7_C714).read() != 0 {
         g::<u8>(0xC7_C714).write(0);
-        g::<u32>(0xB7_CB64).write(0x3F80_0000);
+        TIME_SCALE.set(f32::from_bits(0x3F80_0000));
     }
 }
 

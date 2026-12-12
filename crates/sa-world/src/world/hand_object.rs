@@ -142,7 +142,7 @@ pub fn hand_object_pre_render(this: GPtr<u8>) {
             matrix_update_rw_matrix(mx, GPtr::from_addr(rwm as usize));
         }
     }
-    entity_update_rw_frame(this);
+    entity_update_rw_frame(this.into());
     entity_update_rp_h_anim(this);
 }
 

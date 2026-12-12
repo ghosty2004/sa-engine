@@ -180,7 +180,7 @@ pub fn set_up_skip(px: u32, py: u32, pz: u32, heading: u32, after_mission: u32, 
     SKIP_TIMER.set(sa_core::timer::TIME_MS.get());
     SKIP_VEHICLE.set(veh);
     if !veh.is_null() {
-        register_reference(veh, GPtr::<GPtr<u8>>::cast::<u8>(SKIP_VEHICLE.ptr()));
+        register_reference(veh.into(), GPtr::<GPtr<u8>>::cast::<u8>(SKIP_VEHICLE.ptr()));
     }
     SKIP_TO_BE_FINISHED_BY_SCRIPT.set(by_script as u8);
 }
@@ -223,7 +223,7 @@ pub fn is_player_allowed_to_go_in_this_direction(ped: GPtr<u8>, dir_x: f32, dir_
         let mut bone = [0f32, 0.0, f32::from_bits(0x3E4C_CCCD)];
         let bp = GPtr::from_raw(bone.as_mut_ptr());
         ped_get_transformed_bone_position(ped, bp.cast::<u8>(), 5, 0);
-        if entity_get_is_on_screen(ped) == 0 {
+        if entity_get_is_on_screen(ped.into()) == 0 {
             return 0;
         }
         let cam = camera_get_game_cam_position(GPtr::from_addr(THE_CAMERA));

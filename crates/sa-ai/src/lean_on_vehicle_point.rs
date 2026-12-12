@@ -13,6 +13,7 @@ use sa_core::bindings::matrix_mul_vec;
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
 
 use sa_world::world::common::entity_pos as pos;
+use sa_world::views::Ped;
 
 /// `CVector CTaskGoToVehicleAndLean::<lean point>(CPed* ped)` (0x664770, thiscall with the result pointer first,
 /// `ret 8`).
@@ -25,14 +26,14 @@ use sa_world::world::common::entity_pos as pos;
        expect = "83 EC 30 8B 51 0C 0F BF 42 22",
        route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "returns the CVector through the hidden pointer (first stack argument)")]
-pub fn go_to_vehicle_and_lean_point(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn go_to_vehicle_and_lean_point(this: GPtr<u8>, out: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let veh = rd::<GPtr<u8>>(this, 0xC);
     let info = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(veh, 0x22))).read();
     let col = rd::<GPtr<u8>>(info, 0x14);
     let min_x = rd::<f32>(col, 0);
     let max_x = rd::<f32>(col, 0xC);
     let vp = pos(veh);
-    let pp = pos(ped);
+    let pp = pos(ped.into());
     let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(vp, 0));
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(vp, 4));
     let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(vp, 8));

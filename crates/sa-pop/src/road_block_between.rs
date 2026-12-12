@@ -318,7 +318,7 @@ fn slot_car(m: Mat, gang: u32, model: i32, s: &Slot) {
     matrix_assign(rd::<GPtr<u8>>(v, 0x14), m.0);
     automobile_place_on_road_properly(v);
     v_set_is_static(v, 0);
-    entity_update_rw_matrix(v);
+    entity_update_rw_matrix(v.into());
     wr::<u32>(v, 0x4F8, 1);
     join_car_with_road_system(v);
     let f42c = rd::<u8>(v, 0x42C) | 0x40;

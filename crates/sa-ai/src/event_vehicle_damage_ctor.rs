@@ -32,11 +32,11 @@ pub fn event_vehicle_damage_ctor(this: GPtr<u8>, vehicle: GPtr<u8>, attacker: GP
     wr::<GPtr<u8>>(this, 0x14, vehicle);
     wr::<u32>(this, 0x1C, weapon);
     if !vehicle.is_null() {
-        entity_register_reference(vehicle, this.byte_add(0x14));
+        entity_register_reference(vehicle.into(), this.byte_add(0x14));
     }
     let a = rd::<GPtr<u8>>(this, 0x18);
     if !a.is_null() {
-        entity_register_reference(a, this.byte_add(0x18));
+        entity_register_reference(a.into(), this.byte_add(0x18));
     }
     this
 }
@@ -54,7 +54,7 @@ pub fn event_5f6190_ctor(this: GPtr<u8>, a: u32, entity: GPtr<u8>, flag: u32, d:
     wr::<GPtr<u8>>(this, 0x10, entity);
     wr::<u32>(this, 0x18, d);
     if !entity.is_null() {
-        entity_register_reference(entity, this.byte_add(0x10));
+        entity_register_reference(entity.into(), this.byte_add(0x10));
     }
     this
 }
@@ -67,7 +67,7 @@ pub fn event_5f6190_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86C6D0);
     let e = rd::<GPtr<u8>>(this, 0x10);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.byte_add(0x10));
+        entity_clean_up_old_reference(e.into(), this.byte_add(0x10));
     }
     event_dtor(this);
 }

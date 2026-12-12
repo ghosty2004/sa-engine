@@ -161,7 +161,7 @@ impl Camera {
         if rd::<u32>(self.ptr(), 0x958) == 0 {
             let ped = find_player_ped(-1);
             wr(self.ptr(), 0x958, ped);
-            register_reference(ped, target_slot);
+            register_reference(ped.into(), target_slot);
         }
         for j in [None, Some(())] {
             let i = i32::from(self.active_cam().read());

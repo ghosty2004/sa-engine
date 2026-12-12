@@ -52,6 +52,16 @@ sa_core::globals! {
 /// An entity's position as the original reads it inline: `m_matrix ? &m_matrix->pos : &m_placement.pos`
 /// (+0x14 matrix, its +0x30; else +0x4).
 #[inline]
+/// The ped's `CTaskManager`, inside its intelligence.
+pub fn task_manager(ped: crate::views::Ped) -> GPtr<u8> {
+    ped.intelligence().read().byte_add(4)
+}
+
+/// [`task_manager`] of a ped given by address.
+pub fn task_manager_at(ped: GPtr<u8>) -> GPtr<u8> {
+    task_manager(crate::views::Ped::from(ped))
+}
+
 pub fn entity_pos(e: GPtr<u8>) -> GPtr<u8> {
     sa_core::views::Placeable::from(e).position().ptr()
 }

@@ -14,6 +14,8 @@ use crate::common::{rd, wr};
 
 use sa_world::bindings::entity_register_reference;
 use crate::bindings::set_recording_to_point_closest_to_coors;
+use sa_core::view::View;
+use sa_world::views::Vehicle;
 
 /// The `ebx += 7` step of the unrolled free-slot search: the original adds the value of the no-CD
 /// VM 0xCB73E0 (descriptor 0x155FF74, return 0x155FF74 pushed as its second argument). Evaluated on
@@ -30,7 +32,7 @@ const VM_SLOT_STEP_7: u32 = 7;
 #[hook(addr = 0x45A980, conv = cdecl, name = "CVehicleRecording::StartPlaybackRecordedCar", expect = "E9 8B B5 10 01",
        route = "L2", hazards = "heap-writes", recs = "intro",
        note = "the 8th step of the slot search adds the no-CD VM 0xCB73E0's value (evaluated: 7)")]
-pub fn start_playback_recorded_car(veh: GPtr<u8>, file: i32, use_car_ai: u32, looped: u32) {
+pub fn start_playback_recorded_car(veh: Vehicle, file: i32, use_car_ai: u32, looped: u32) {
     let n = NUM_PLAYBACK_FILES.ptr().cast::<i32>().read();
     let streams = STREAMING_ARRAY.ptr().cast::<u8>();
     let mut si: i32 = 0;
@@ -57,8 +59,8 @@ pub fn start_playback_recorded_car(veh: GPtr<u8>, file: i32, use_car_ai: u32, lo
         }
     }
     let vslot = VEHICLE_FOR_PLAYBACK.ptr().cast::<GPtr<u8>>().wrapping_index(slot);
-    vslot.write(veh);
-    entity_register_reference(veh, vslot.cast());
+    vslot.write(veh.into());
+    entity_register_reference(veh.into(), vslot.cast());
     PLAYBACK_LOOPED.ptr().cast::<u8>().wrapping_index(slot).write(looped as u8);
     PLAYBACK_STREAMING_INDEX.ptr().cast::<i32>().wrapping_index(slot).write(si);
     let e = streams.byte_add((si << 4) as isize);
@@ -74,8 +76,8 @@ pub fn start_playback_recorded_car(veh: GPtr<u8>, file: i32, use_car_ai: u32, lo
     PLAYBACK_PAUSED.ptr().cast::<u8>().wrapping_index(slot).write(0);
     if use_car_ai as u8 != 0 {
         wr::<u8>(v, 0x3BA, 0x22);
-        let m = rd::<GPtr<u8>>(veh, 0x14);
-        let pos = if m.is_null() { veh.byte_add(4) } else { m.byte_add(0x30) };
+        let m = veh.matrix().get();
+        let pos = if m.is_null() { veh.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
         set_recording_to_point_closest_to_coors(slot, f32::from_bits(rd::<u32>(pos, 0)), f32::from_bits(rd::<u32>(pos, 4)), f32::from_bits(rd::<u32>(pos, 8)));
     } else {
         wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) | 4);

@@ -157,7 +157,7 @@ impl Cam {
 fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     let v = rd::<GPtr<u8>>(this, 0x21C);
     if rd::<GPtr<u8>>(v, 0x14).is_null() {
-        allocate_matrix(v);
+        allocate_matrix(v.into());
         simple_transform_update_matrix(v.byte_add(4), rd::<GPtr<u8>>(v, 0x14));
     }
     let mut veh = rd::<GPtr<u8>>(this, 0x21C);

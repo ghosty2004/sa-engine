@@ -41,40 +41,43 @@ orig! {
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 
-/// `CTaskComplexWalkRoundCar::CTaskComplexWalkRoundCar(int32 moveState, const CVector& target, CVehicle*, bool
-/// isPedGoingForCarDoor, bool)` (0x6541B0, `ret 0x14`; the SEH handler push sits in a protection fragment):
-/// `CTaskComplex`, then byte +0xC = moveState, bit 0 of +0xD = the door flag (bit 1 cleared), the low nibble of +0xE
-/// = the fifth argument, vtable 0x86F308, +0x10..+0x18 = target, +0x1C = vehicle (reference registered when set),
-/// +0x24/+0x28 = 0, bytes +0x2C/+0x2D = 0, +0x54 = -1, +0x20 = a new empty `CPointRoute` (count 0; null when the
-/// allocation fails).
-#[hook(addr = 0x6541B0, conv = thiscall, name = "CTaskComplexWalkRoundCar::Constructor", expect = "6A FF E9 F1 CE DA FF",
-       route = "L2", hazards = "heap-writes,entry-protection-read", recs = "grove-walk")]
-pub fn walk_round_car_ctor(this: GPtr<u8>, ms: u32, target: GPtr<u8>, veh: GPtr<u8>, door: u32, flags: u32) -> GPtr<u8> {
-    task_complex_ctor(GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-    let b0d = rd::<u8>(this, 0xD);
-    wr::<u8>(this, 0xC, ms as u8);
-    let b0e = rd::<u8>(this, 0xE);
-    wr::<u8>(this, 0xD, (b0d & 0xFC) | (door as u8 & 1));
-    wr::<u8>(this, 0xE, b0e ^ ((b0e ^ flags as u8) & 0xF));
-    wr::<u32>(this, 0, 0x86F308);
-    wr::<u32>(this, 0x10, rd::<u32>(target, 0));
-    wr::<u32>(this, 0x14, rd::<u32>(target, 4));
-    wr::<u32>(this, 0x18, rd::<u32>(target, 8));
-    wr::<GPtr<u8>>(this, 0x1C, veh);
-    wr::<u32>(this, 0x24, 0);
-    wr::<u32>(this, 0x28, 0);
-    wr::<u8>(this, 0x2C, 0);
-    wr::<u8>(this, 0x2D, 0);
-    wr::<u32>(this, 0x54, 0xFFFF_FFFF);
-    if !veh.is_null() {
-        entity_register_reference(veh, this.byte_add(0x1C));
+#[hook]
+impl TaskComplexWalkRoundCar {
+    /// `CTaskComplexWalkRoundCar::CTaskComplexWalkRoundCar(int32 moveState, const CVector& target, CVehicle*, bool
+    /// isPedGoingForCarDoor, bool)` (0x6541B0, `ret 0x14`; the SEH handler push sits in a protection fragment):
+    /// `CTaskComplex`, then byte +0xC = moveState, bit 0 of +0xD = the door flag (bit 1 cleared), the low nibble of +0xE
+    /// = the fifth argument, vtable 0x86F308, +0x10..+0x18 = target, +0x1C = vehicle (reference registered when set),
+    /// +0x24/+0x28 = 0, bytes +0x2C/+0x2D = 0, +0x54 = -1, +0x20 = a new empty `CPointRoute` (count 0; null when the
+    /// allocation fails).
+    #[hook(addr = 0x6541B0, conv = thiscall, name = "CTaskComplexWalkRoundCar::Constructor", expect = "6A FF E9 F1 CE DA FF",
+           route = "L2", hazards = "heap-writes,entry-protection-read", recs = "grove-walk")]
+    pub fn constructor(self, ms: u32, target: GPtr<u8>, veh: GPtr<u8>, door: u32, flags: u32) -> GPtr<u8> {
+        task_complex_ctor(GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
+        let b0d = self.flags_d().read().bits();
+        self.move_state().write(ms as u8);
+        let b0e = rd::<u8>(self.ptr(), 0xE);
+        self.flags_d().write(TaskComplexWalkRoundCarFlags::from_bits_retain((b0d & 0xFC) | (door as u8 & 1)));
+        wr::<u8>(self.ptr(), 0xE, b0e ^ ((b0e ^ flags as u8) & 0xF));
+        self.vtable().write(0x86F308);
+        self.target_pt().x().write(f32::from_bits(rd::<u32>(target, 0)));
+        self.target_pt().y().write(f32::from_bits(rd::<u32>(target, 4)));
+        self.target_pt().z().write(f32::from_bits(rd::<u32>(target, 8)));
+        self.veh().write(veh.into());
+        self.timer().start_time().write(0);
+        self.timer().interval().write(0);
+        self.timer().started().write_raw(0);
+        self.timer().stopped().write_raw(0);
+        self.enter_car_start_time().write(-1);
+        if !veh.is_null() {
+            entity_register_reference(veh.into(), self.ptr().byte_add(0x1C));
+        }
+        let r = point_route_new(0x64);
+        if !r.is_null() {
+            wr::<u32>(r, 0, 0);
+        }
+        self.route().write(r);
+        self.into()
     }
-    let r = point_route_new(0x64);
-    if !r.is_null() {
-        wr::<u32>(r, 0, 0);
-    }
-    wr::<GPtr<u8>>(this, 0x20, r);
-    this
 }
 
 /// `CTaskComplexCarDrive::CTaskComplexCarDrive(CVehicle*, float speed, int32 carModelIndexToCreate, int32
@@ -93,7 +96,7 @@ pub fn car_drive_ctor(this: GPtr<u8>, veh: GPtr<u8>, speed: u32, model: u32, sty
     wr::<u8>(this, 0x1C, 1);
     wr::<u8>(this, 0x20, 0);
     if !veh.is_null() {
-        entity_register_reference(veh, this.byte_add(0xC));
+        entity_register_reference(veh.into(), this.byte_add(0xC));
     }
     this
 }
@@ -111,35 +114,38 @@ pub fn ik_chain_dtor(this: GPtr<u8>) {
     }
     let e = rd::<GPtr<u8>>(this, 0x28);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.byte_add(0x28));
+        entity_clean_up_old_reference(e.into(), this.byte_add(0x28));
     }
     task_simple_dtor(this);
 }
 
-/// `CTaskSimpleRunAnim::Clone` (0x61B6D0): a 0x20-byte task (null when the pool is full): `CTaskSimple`, then bit 2
-/// of byte +0xC = bit 2 of the source's (bits 0..1 cleared), +0x14 = source +0x14, +8 = 0, vtable 0x86D528, +0x10 =
-/// source +0x10, +0x18 = source +0x18, u16 +0x1C = 0x190.
-#[hook(addr = 0x61B6D0, conv = thiscall, name = "CTaskSimpleRunAnim::Clone", expect = "6A FF 68 1B F2 83 00",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn run_anim_clone(this: GPtr<u8>) -> GPtr<u8> {
-    let t = task_new_o(0x20);
-    if t.is_null() {
-        return t;
+#[hook]
+impl TaskSimpleRunAnim {
+    /// `CTaskSimpleRunAnim::Clone` (0x61B6D0): a 0x20-byte task (null when the pool is full): `CTaskSimple`, then bit 2
+    /// of byte +0xC = bit 2 of the source's (bits 0..1 cleared), +0x14 = source +0x14, +8 = 0, vtable 0x86D528, +0x10 =
+    /// source +0x10, +0x18 = source +0x18, u16 +0x1C = 0x190.
+    #[hook(addr = 0x61B6D0, conv = thiscall, name = "CTaskSimpleRunAnim::Clone", expect = "6A FF 68 1B F2 83 00",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn clone_task(self) -> GPtr<u8> {
+        let t = task_new_o(0x20);
+        if t.is_null() {
+            return t;
+        }
+        let s18 = self.blend_delta().read().to_bits();
+        let bit = (self.flags().read().bits() & 4) >> 2;
+        let s14 = rd::<u32>(self.ptr(), 0x14);
+        let s10 = rd::<u32>(self.ptr(), 0x10);
+        task_simple_ctor(t);
+        let c = rd::<u8>(t, 0xC);
+        wr::<u32>(t, 0x14, s14);
+        wr::<u8>(t, 0xC, ((bit & 1) << 2) | (c & 0xF8));
+        wr::<u32>(t, 8, 0);
+        wr::<u32>(t, 0, 0x86D528);
+        wr::<u32>(t, 0x10, s10);
+        wr::<u32>(t, 0x18, s18);
+        wr::<u16>(t, 0x1C, 0x190);
+        t
     }
-    let s18 = rd::<u32>(this, 0x18);
-    let bit = (rd::<u8>(this, 0xC) & 4) >> 2;
-    let s14 = rd::<u32>(this, 0x14);
-    let s10 = rd::<u32>(this, 0x10);
-    task_simple_ctor(t);
-    let c = rd::<u8>(t, 0xC);
-    wr::<u32>(t, 0x14, s14);
-    wr::<u8>(t, 0xC, ((bit & 1) << 2) | (c & 0xF8));
-    wr::<u32>(t, 8, 0);
-    wr::<u32>(t, 0, 0x86D528);
-    wr::<u32>(t, 0x10, s10);
-    wr::<u32>(t, 0x18, s18);
-    wr::<u16>(t, 0x1C, 0x190);
-    t
 }
 
 /// `CTaskSimpleSay::ProcessPed(CPed*)` (0x48E440, `ret 4`, AL): starts its timer (+0x10 start = now, +0x14 interval
@@ -147,14 +153,14 @@ pub fn run_anim_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// reset (+0x19: start = now) and returns `now >= start + interval` (unsigned); false when the timer is not started.
 #[hook(addr = 0x48E440, conv = thiscall, name = "CTaskSimpleSay::ProcessPed", expect = "56 8B F1 8A 46 18",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn say_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn say_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if rd::<u8>(this, 0x18) == 0 {
         let iv = rd::<u32>(this, 0xC);
         wr::<u32>(this, 0x10, g::<u32>(TIME_MS).read());
         wr::<u32>(this, 0x14, iv);
         wr::<u8>(this, 0x18, 1);
     }
-    ped_say(ped, rd::<u16>(this, 8) as u32, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
+    ped_say(ped.into(), rd::<u16>(this, 8) as u32, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
     if rd::<u8>(this, 0x18) == 0 {
         return 0;
     }
@@ -196,73 +202,80 @@ pub fn sequence_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>, idx: GPtr<u
     v_clone(rd::<GPtr<u8>>(this, 0x10 + 4 * rd::<i32>(idx, 0) as isize))
 }
 
-/// `CTaskSimpleCarDrive::StartBopping(CPed*)` (0x642760, `ret 4`): joins the bopping of another occupant of the
-/// ped's vehicle (+0x58C): the driver (+0x460) first, then passengers +0x464..+0x46C (each other than the ped and
-/// non-null), the first with an active task 0x2C5 whose start (+0x20) is not -1 gives start and period (+0x28):
-/// +0x20 = start, +0x28 = period, +0x2C = f32((now - start) % period) / period, +0x30 = ((now - start) / period) % 2
-/// (signed). Otherwise a new beat: +0x20 = now, a = ftol(rand() & 0xFFFF * [0x858B14] * [0x86EBC4]), +0x28 =
-/// ftol([0x858624] / ((60 - a) * [0x859044]) * [0x858C4C]), +0x2C = 0. The original keeps its period in its pushed-ECX
-/// slot (initially `this`, so a driver without the task leaves `this` as the period candidate) and its integer
-/// temporaries in its own argument slot.
-#[hook(addr = 0x642760, conv = thiscall, name = "CTaskSimpleCarDrive::StartBopping", expect = "51 53 8B D9 8B 4C 24 0C",
-       route = "L2", hazards = "heap-writes,stack-residue", recs = "driving",
-       note = "rand at 0x642818 (at_site 0x64281D); writes its own argument slot")]
-pub fn car_drive_start_bopping(this: GPtr<u8>, ped: GPtr<u8>) {
-    let mut start = -1i32;
-    let mut period = this.addr() as u32 as i32;
-    let drv = rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x58C), 0x460);
-    if !drv.is_null() && drv != ped {
-        let t = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(drv, 0x47C).byte_add(4)).find_active_task_by_type(0x2C5));
-        if !t.is_null() {
-            start = rd::<i32>(t, 0x20);
-            period = rd::<i32>(t, 0x28);
-        }
-    }
-    if start == -1 {
-        for off in [0x464isize, 0x468, 0x46C] {
-            let p = rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x58C), off);
-            if p.is_null() || p == ped {
-                continue;
-            }
-            let t = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(p, 0x47C).byte_add(4)).find_active_task_by_type(0x2C5));
+#[hook]
+impl TaskSimpleCarDrive {
+    /// `CTaskSimpleCarDrive::StartBopping(CPed*)` (0x642760, `ret 4`): joins the bopping of another occupant of the
+    /// ped's vehicle (+0x58C): the driver (+0x460) first, then passengers +0x464..+0x46C (each other than the ped and
+    /// non-null), the first with an active task 0x2C5 whose start (+0x20) is not -1 gives start and period (+0x28):
+    /// +0x20 = start, +0x28 = period, +0x2C = f32((now - start) % period) / period, +0x30 = ((now - start) / period) % 2
+    /// (signed). Otherwise a new beat: +0x20 = now, a = ftol(rand() & 0xFFFF * [0x858B14] * [0x86EBC4]), +0x28 =
+    /// ftol([0x858624] / ((60 - a) * [0x859044]) * [0x858C4C]), +0x2C = 0. The original keeps its period in its pushed-ECX
+    /// slot (initially `this`, so a driver without the task leaves `this` as the period candidate) and its integer
+    /// temporaries in its own argument slot.
+    #[hook(addr = 0x642760, conv = thiscall, name = "CTaskSimpleCarDrive::StartBopping", expect = "51 53 8B D9 8B 4C 24 0C",
+           route = "L2", hazards = "heap-writes,stack-residue", recs = "driving",
+           note = "rand at 0x642818 (at_site 0x64281D); writes its own argument slot")]
+    pub fn start_bopping(self, ped: Ped) {
+        let mut start = -1i32;
+        let mut period = self.ptr().addr() as u32 as i32;
+        let drv = ped.vehicle().get().driver().get();
+        if !drv.is_null() && drv != ped {
+            let t = GPtr::<u8>::from(TaskManager::from(drv.intelligence().read().byte_add(4)).find_active_task_by_type(0x2C5));
             if !t.is_null() {
-                period = rd::<i32>(t, 0x28);
                 start = rd::<i32>(t, 0x20);
-            }
-            if start != -1 {
-                break;
+                period = rd::<i32>(t, 0x28);
             }
         }
+        if start == -1 {
+            for off in [0x464isize, 0x468, 0x46C] {
+                let p = rd::<GPtr<u8>>(ped.vehicle().get().ptr(), off);
+                if p.is_null() || p == ped.ptr() {
+                    continue;
+                }
+                let t = GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(p, 0x47C).byte_add(4)).find_active_task_by_type(0x2C5));
+                if !t.is_null() {
+                    period = rd::<i32>(t, 0x28);
+                    start = rd::<i32>(t, 0x20);
+                }
+                if start != -1 {
+                    break;
+                }
+            }
+        }
+        if start == -1 {
+            self.bopping_start_time().write((g::<u32>(TIME_MS).read()) as i32);
+            let r = at_site(0x64281D, rand) & 0xFFFF;
+            let a = ftol32(
+                X87::from_i32(r)
+                    .fmul_m(rdata::ONE_OVER_32768.get())
+                    .fmul_m(g::<f32>(0x86EBC4).read()),
+            );
+            let v = X87::from_i32(60i32.wrapping_sub(a))
+                .fmul_m(g::<f32>(0x859044).read())
+                .fdivr_m(rdata::ONE.get())
+                .fmul_m(rdata::THOUSAND.get());
+            self.bopping_end_time().write(ftol32(v));
+            self.bopping_progress().write(f32::from_bits(0));
+            return;
+        }
+        self.bopping_start_time().write(start);
+        self.bopping_end_time().write(period);
+        let d = (g::<u32>(TIME_MS).read() as i32).wrapping_sub(start);
+        let q = d / period;
+        let rem = d % period;
+        self.bopping_progress().write(f32_of(X87::from_i32(rem).fdiv(X87::from_i32(period))));
+        self.bopping_completed_times().write(q % 2);
     }
-    if start == -1 {
-        wr::<u32>(this, 0x20, g::<u32>(TIME_MS).read());
-        let r = at_site(0x64281D, rand) & 0xFFFF;
-        let a = ftol32(
-            X87::from_i32(r)
-                .fmul_m(g::<f32>(0x858B14).read())
-                .fmul_m(g::<f32>(0x86EBC4).read()),
-        );
-        let v = X87::from_i32(60i32.wrapping_sub(a))
-            .fmul_m(g::<f32>(0x859044).read())
-            .fdivr_m(g::<f32>(0x858624).read())
-            .fmul_m(g::<f32>(0x858C4C).read());
-        wr::<i32>(this, 0x28, ftol32(v));
-        wr::<u32>(this, 0x2C, 0);
-        return;
-    }
-    wr::<i32>(this, 0x20, start);
-    wr::<i32>(this, 0x28, period);
-    let d = (g::<u32>(TIME_MS).read() as i32).wrapping_sub(start);
-    let q = d / period;
-    let rem = d % period;
-    wr::<f32>(this, 0x2C, f32_of(X87::from_i32(rem).fdiv(X87::from_i32(period))));
-    wr::<i32>(this, 0x30, q % 2);
 }
 
 use sa_core::field::ptr_of as local;
 
 use sa_world::world::common::entity_pos as pos;
 use crate::views::{EventGroup, TaskManager};
+use crate::views::{TaskComplexWalkRoundCar, TaskComplexWalkRoundCarFlags, TaskSimpleCarDrive, TaskSimpleRunAnim};
+use sa_world::views::{Ped, PedFlags2};
+use sa_core::view::View;
+use sa_core::rdata;
 
 /// `CPedGeometryAnalyser::ComputeEntityBoundingSphere(const CPed&, CEntity&, CColSphere&)` (0x5F3C20, cdecl): the
 /// entity's box corners at the ped's z (computed twice: once from the f32-reloaded z, once from the z dword, which
@@ -273,18 +286,18 @@ use crate::views::{EventGroup, TaskManager};
 #[hook(addr = 0x5F3C20, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingSphere", expect = "83 EC 6C 56 8B 74 24 74",
        unverified = "mvpc-ai-3-r", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "FSQRT of the max squared distance; writes the z dword and the f32 distances into its first argument slot")]
-pub fn compute_entity_bounding_sphere(ped: GPtr<u8>, e: GPtr<u8>, sphere: GPtr<u8>) {
+pub fn compute_entity_bounding_sphere(ped: Ped, e: GPtr<u8>, sphere: GPtr<u8>) {
     let mut c1 = [0u32; 12];
     let mut c2 = [0u32; 12];
     let mut ctr = [0u32; 3];
     let p1 = local(&mut c1);
     let p2 = local(&mut c2);
     let pc = local(&mut ctr);
-    bbox_corners_uncached(f32::from_bits(f32_of(x(rd::<f32>(pos(ped), 8))).to_bits()), e, p1);
-    let z = rd::<u32>(pos(ped), 8);
+    bbox_corners_uncached(f32::from_bits(f32_of(x(rd::<f32>(pos(ped.into()), 8))).to_bits()), e, p1);
+    let z = rd::<u32>(pos(ped.into()), 8);
     bbox_corners_uncached(f32::from_bits(z), e, p2);
     bbox_centre_uncached(z, p2, pc);
-    let thr = x(g::<f32>(0x858B50).read());
+    let thr = x(rdata::ZERO.get());
     let mut best = thr;
     for k in 0..4isize {
         let c = p1.byte_add(0xC * k);
@@ -297,7 +310,7 @@ pub fn compute_entity_bounding_sphere(ped: GPtr<u8>, e: GPtr<u8>, sphere: GPtr<u
             best = x(f32_of(d2));
         }
     }
-    let r = f32_of(best.fsqrt().fmul_m(g::<f32>(0x858F14).read()));
+    let r = f32_of(best.fsqrt().fmul_m(rdata::ONE_AND_ONE_TENTH.get()));
     col_sphere_set(sphere, r.to_bits(), pc.cast::<u32>(), 0, 0, 0xFF);
 }
 
@@ -314,17 +327,17 @@ pub fn compute_entity_bounding_sphere(ped: GPtr<u8>, e: GPtr<u8>, sphere: GPtr<u
 #[hook(addr = 0x6428C0, conv = thiscall, name = "CTaskSimpleCarDrive::ProcessHeadBopping", expect = "51 53 8A 5C 24 10",
        route = "L2", hazards = "x87-transcendental,stack-residue,heap-writes", recs = "driving",
        note = "FSIN of the beat phase; writes the angle into its own second argument slot")]
-pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: GPtr<u8>, bop: u32, dist: f32) {
+pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: Ped, bop: u32, dist: f32) {
     let mut b = bop as u8;
     let mut s = 0f32;
     if b != 0 {
         if rd::<u8>(this, 0x5C) & 1 == 0 {
-            let c = x(rd::<f32>(this, 0x44)).fcom(x(g::<f32>(0x858B50).read()));
+            let c = x(rd::<f32>(this, 0x44)).fcom(x(rdata::ZERO.get()));
             if c.test_parity(0x44) || random_int_in_range(0, 1000) <= 0x3E3 {
                 b = 0;
             } else {
                 if rd::<i32>(this, 0x20) == -1 {
-                    start_bopping_o(this, ped);
+                    start_bopping_o(this, ped.into());
                     wr::<u32>(this, 0x34, rd::<u32>(this, 0x20));
                 } else {
                     wr::<u32>(this, 0x34, g::<u32>(TIME_MS).read());
@@ -337,7 +350,7 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: GPtr<u8>, bop: u32, d
                 wr::<u32>(this, 0x3C, 0);
             }
         } else {
-            s = f32_of(x(rd::<f32>(this, 0x2C)).fmul_m(g::<f32>(0x858CB8).read()).fsin());
+            s = f32_of(x(rd::<f32>(this, 0x2C)).fmul_m(rdata::PI.get()).fsin());
             let el = g::<u32>(TIME_MS).read().wrapping_sub(rd::<u32>(this, 0x34));
             if el > 5000 && random_int_in_range(0, 1000) > 0x3E3 {
                 b = 0;
@@ -346,9 +359,9 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: GPtr<u8>, bop: u32, d
     }
     let f = rd::<u8>(this, 0x5C);
     wr::<u8>(this, 0x5C, (f & !1) | (b & 1));
-    let one = g::<f32>(0x858624).read();
-    let zero = g::<f32>(0x858B50).read();
-    let step = g::<f32>(0x858C28).read();
+    let one = rdata::ONE.get();
+    let zero = rdata::ZERO.get();
+    let step = rdata::ONE_TWENTIETH.get();
     let v = if b & 1 != 0 {
         if !x(rd::<f32>(this, 0x44)).fcom(x(one)).test_parity(5) {
             wr::<f32>(this, 0x44, f32_of(x(rd::<f32>(this, 0x44)).fadd_m(step)));
@@ -367,21 +380,21 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: GPtr<u8>, bop: u32, d
         x(s).fsub_m(rd::<f32>(this, 0x3C)).fmul(x(one).fsub_m(rd::<f32>(this, 0x44)))
     };
     wr::<f32>(this, 0x3C, f32_of(v.fadd_m(rd::<f32>(this, 0x3C))));
-    if x(dist).fcom(x(g::<f32>(0x859A44).read())).test_parity(5) {
+    if x(dist).fcom(x(rdata::SIXTY_FOUR.get())).test_parity(5) {
         return;
     }
     if x(rd::<f32>(this, 0x3C)).fcom(x(zero)).test_any(0x41) {
         return;
     }
     let a = f32_of(x(rd::<f32>(this, 0x40)).fmul_m(rd::<f32>(this, 0x3C)));
-    let q = rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x490), 0x10);
+    let q = rd::<GPtr<u8>>(ped.bones().at(2).read(), 0x10);
     if rd::<i32>(this, 0x38) >= 1 {
         let ang = if rd::<u32>(this, 0x30) == 0 { a } else { f32_of(x(a).fchs()) };
         rt_quat_rotate(q, GPtr::from_addr(0x86EBD4), ang, 1);
     }
     let ang = if rd::<i32>(this, 0x38) == 2 { a } else { f32_of(x(a).fchs()) };
     rt_quat_rotate(q, GPtr::from_addr(0x86EBC8), ang, 1);
-    wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x4000);
+    ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x4000));
 }
 
 /// `FUN_00603bf0` (0x603BF0, `ret 0xC`): the sexy-ped scanner (`CEventScanner` +0xBC) over `count` nearby peds.
@@ -395,7 +408,7 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: GPtr<u8>, bop: u32, d
 #[hook(addr = 0x603BF0, conv = thiscall, name = "FUN_00603bf0", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "stores the f32 squared distance into its own first argument slot")]
-pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i32) {
+pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: Ped, ents: GPtr<u8>, n: i32) {
     if rd::<u8>(this, 8) == 0 {
         wr::<u32>(this, 0, g::<u32>(TIME_MS).read());
         wr::<u8>(this, 8, 1);
@@ -413,14 +426,14 @@ pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i
     wr::<u32>(this, 0, now);
     wr::<u32>(this, 4, 500);
     wr::<u8>(this, 8, 1);
-    if rd::<u8>(ped, 0x484) != 2 && rd::<u32>(ped, 0x46C) & 0x100 != 0 {
+    if ped.created_by().read() != 2 && ped.ped_flags().read().bits() & 0x100 != 0 {
         return;
     }
     let mut best_d = f32::from_bits(0x5015_02F9);
     let mut best = GPtr::<u8>::NULL;
     let mut pp = [0u32; 3];
     let ppp = local(&mut pp);
-    let p = pos(ped);
+    let p = pos(ped.into());
     wr::<u32>(ppp, 0, rd::<u32>(p, 0));
     wr::<u32>(ppp, 4, rd::<u32>(p, 4));
     wr::<u32>(ppp, 8, rd::<u32>(p, 8));
@@ -431,7 +444,7 @@ pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i
         if o.is_null() || rd::<i32>(o, 0x598) != 5 {
             continue;
         }
-        if rd::<i8>(rd::<GPtr<u8>>(o, 0x59C), 0x27) <= rd::<i8>(rd::<GPtr<u8>>(ped, 0x59C), 0x27) {
+        if rd::<i8>(rd::<GPtr<u8>>(o, 0x59C), 0x27) <= rd::<i8>(ped.stats().read(), 0x27) {
             continue;
         }
         if rd::<u32>(o, 0x46C) & 0x100 != 0 {
@@ -449,21 +462,21 @@ pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i
         let dz = f32_of(dz_e);
         let d2e = dz_e.fmul_m(dz).fadd(x(dy).fmul_m(dy)).fadd(x(dx).fmul_m(dx));
         let d2 = f32_of(d2e);
-        if d2e.fcom(x(g::<f32>(0x859AA4).read())).test_parity(5) {
+        if d2e.fcom(x(rdata::TEN_THOUSAND.get())).test_parity(5) {
             continue;
         }
-        if !rd::<GPtr<u8>>(ped, 0x480).is_null() {
+        if !ped.player_data().read().is_null() {
             interesting_events_add(g::<u8>(0xC0B058), 9, o);
         }
         if x(d2).fcom(x(best_d)).test_parity(5) {
             continue;
         }
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+        let m = ped.matrix().get();
         let dot = x(dz)
-            .fmul_m(rd::<f32>(m, 0x18))
-            .fadd(x(dy).fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(x(dx).fmul_m(rd::<f32>(m, 0x10)));
-        if dot.fcom(x(g::<f32>(0x858B50).read())).test_any(0x41) {
+            .fmul_m(m.forward().z().read())
+            .fadd(x(dy).fmul_m(m.forward().y().read()))
+            .fadd(x(dx).fmul_m(m.forward().x().read()));
+        if dot.fcom(x(rdata::ZERO.get())).test_any(0x41) {
             continue;
         }
         if (world_los_clear(ppp, opp, 1, 0, 0, 1, 0, 0, 0) as u32) as u8 != 0 {
@@ -477,7 +490,7 @@ pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i
     let mut ev = [0u32; 8];
     let e = local(&mut ev);
     event_sexy_ped_ctor(e, best);
-    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
+    EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(e.into(), 0);
     wr::<u32>(this, 0, g::<u32>(TIME_MS).read());
     wr::<u32>(this, 4, 3000);
     wr::<u8>(this, 8, 1);
@@ -486,13 +499,13 @@ pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>, ents: GPtr<u8>, n: i
 
 /// Every registration of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_WALK_ROUND_CAR_CTOR,
+    HOOK_TASK_COMPLEX_WALK_ROUND_CAR_CONSTRUCTOR,
     HOOK_CAR_DRIVE_CTOR,
     HOOK_IK_CHAIN_DTOR,
-    HOOK_RUN_ANIM_CLONE,
+    HOOK_TASK_SIMPLE_RUN_ANIM_CLONE_TASK,
     HOOK_SAY_PROCESS_PED,
     HOOK_SEQUENCE_CREATE_NEXT_SUB_TASK,
-    HOOK_CAR_DRIVE_START_BOPPING,
+    HOOK_TASK_SIMPLE_CAR_DRIVE_START_BOPPING,
     HOOK_COMPUTE_ENTITY_BOUNDING_SPHERE,
     HOOK_CAR_DRIVE_PROCESS_HEAD_BOPPING,
     HOOK_SEXY_PED_SCANNER_SCAN,

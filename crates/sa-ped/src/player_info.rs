@@ -151,7 +151,7 @@ impl PlayerInfo {
         }
         slot.set(vehicle.into());
         if !vehicle.is_null() {
-            register_reference(vehicle, slot.ptr());
+            register_reference(vehicle.into(), slot.ptr());
         }
     }
 

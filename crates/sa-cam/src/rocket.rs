@@ -118,7 +118,7 @@ impl Cam {
                 simple_transform_update_rw_matrix(t.placement().ptr(), rwm);
             }
         }
-        entity_update_rw_frame(self.cam_target_entity().get().ptr());
+        entity_update_rw_frame(self.cam_target_entity().get().ptr().into());
         entity_update_rp_h_anim(self.cam_target_entity().get().ptr());
         ped_get_bone_position(self.cam_target_entity().get().ptr(), b.byte_add(0x2C), 5, 1);
         let src = self.source();

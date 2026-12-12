@@ -15,7 +15,7 @@ use sa_core::{hook, orig};
 use sa_math::vector::CVector;
 use sa_math::x87::X87;
 
-use crate::common::{g, rd, wr, x, xi};
+use crate::common::{rd, wr, x, xi};
 
 use crate::bindings::calculate_gear_for_simple_car;
 use crate::bindings::do_drive_by_shootings;
@@ -54,7 +54,6 @@ orig! {
     fn v_process_control_inputs(v: GPtr<u8>, player: u32) = thiscall vslot 0x60 => unported;
 }
 
-const TIME_STEP: usize = 0xB7_CB5C;
 const F1: u32 = 0x3F80_0000;
 
 fn rv(p: GPtr<u8>, off: isize) -> CVector {
@@ -68,12 +67,15 @@ use sa_math::fpu::xc as c;
 use sa_math::fpu::st0;
 
 fn ts() -> f32 {
-    g::<f32>(TIME_STEP).read()
+    TIME_STEP.get()
 }
 
 use sa_math::fpu::le_or_nan as le;
 
 use sa_math::fpu::ge_or_nan as ge;
+use sa_world::views::VehicleFlags;
+use sa_world::views::VehicleFlags2;
+use sa_core::timer::TIME_STEP;
 
 fn sq3(p: GPtr<u8>, off: isize) -> X87 {
     let (a, b, cc) = (ld(p, off), ld(p, off + 4), ld(p, off + 8));
@@ -100,7 +102,7 @@ impl Bmx {
            note = "the original continues through the protection fragment 0x401797 (`mov eax, [esi+0x460]; jmp 0x6C1A04`); own argument slot rewritten")]
     pub fn process_ai(self, flags: GPtr<u32>) -> u8 {
         let mi = crate::common::model_info(i32::from(self.model_index().read() as i16));
-        wr::<u8>(self.into(), 0x3DB, rd::<u8>(self.into(), 0x3DB) & 0xFC);
+        wr::<u8>(self.ptr(), 0x3DB, rd::<u8>(self.ptr(), 0x3DB) & 0xFC);
         self.is_freewheeling().write_raw(0);
         match self.info().status().get() {
             0 => {
@@ -130,11 +132,11 @@ impl Bmx {
                     let r = ld(mi, k).fmul_m(HALF.get()).to_f32();
                     let fwd = GPtr::<u8>::from(self.matrix().read()).byte_add(0x10);
                     let w = st0(process_wheel_rotation(self.into(), 0, fwd, self.ptr().byte_add(0x44), r));
-                    wr::<f32>(self.into(), off, w.fadd_m(rd::<f32>(self.into(), off)).to_f32());
+                    wr::<f32>(self.ptr(), off, w.fadd_m(rd::<f32>(self.ptr(), off)).to_f32());
                 }
                 play_horn_if_necessary(self.into());
                 reduce_horn_counter(self.into());
-                wr::<u8>(self.into(), 0x42B, rd::<u8>(self.into(), 0x42B) & 0xDE);
+                self.vehicle_flags().byte_remove(VehicleFlags::VEHICLE_COL_PROCESSED | VehicleFlags::AUDIO_CHANGING_GEAR);
                 self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
                 self.control_pedaling().write(0.0);
             }
@@ -143,22 +145,22 @@ impl Bmx {
                 steer_ai_car_with_physics(self.into());
                 play_horn_if_necessary(self.into());
                 add_flags(flags);
-                let dl = rd::<u8>(self.into(), 0x614) & 0x7F;
-                wr::<u8>(self.into(), 0x614, dl);
-                if rd::<u8>(self.into(), 0x42A) & 8 != 0 {
-                    let al = rd::<u8>(self.into(), 0x428) | 0x20;
+                let dl = self.bike_flags().read().bits() & 0x7F;
+                self.bike_flags().write(BikeFlags::from_bits_retain(dl));
+                if self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED) {
+                    let al = rd::<u8>(self.ptr(), 0x428) | 0x20;
                     self.gas_pedal().write(0.0);
                     self.brake_pedal().write(f32::from_bits(F1));
-                    wr::<u8>(self.into(), 0x428, al);
+                    wr::<u8>(self.ptr(), 0x428, al);
                 } else {
-                    wr::<u8>(self.into(), 0x614, dl & 0xF7);
+                    self.bike_flags().write(BikeFlags::from_bits_retain(dl & 0xF7));
                 }
                 if !le(ld(self.into(), 0x818), X87::zero()) {
                     let d = if !le(ld(self.into(), 0x818), c(0x40A0_0000)) {
                         x(ts()).fmul_m(f32::from_bits(0x3CA3_D70A))
                     } else {
                         let d = x(ts()).fmul_m(f32::from_bits(0x3C23_D70A));
-                        if rd::<u8>(self.into(), 0x42F) & 2 != 0 {
+                        if self.vehicle_flags2().byte_intersects(VehicleFlags2::USE_CAR_CHEATS) {
                             d.fadd(d)
                         } else {
                             d
@@ -174,48 +176,48 @@ impl Bmx {
                 self.brake_pedal().write(0.0);
                 let slow = !ge(sq3(self.into(), 0x44), c(0x3C23_D70A));
                 let on = slow || self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND);
-                let al = rd::<u8>(self.into(), 0x428);
-                wr::<u8>(self.into(), 0x428, if on { al | 0x20 } else { al & 0xDF });
+                let al = rd::<u8>(self.ptr(), 0x428);
+                wr::<u8>(self.ptr(), 0x428, if on { al | 0x20 } else { al & 0xDF });
                 self.gas_pedal().write(0.0);
                 self.horn_counter().write(0);
                 let occupied =
-                    rd::<u32>(self.into(), 0x460) != 0 || rd::<u32>(self.into(), 0x464) != 0 || rd::<u8>(self.into(), 0x42A) & 8 != 0;
+                    rd::<u32>(self.ptr(), 0x460) != 0 || rd::<u32>(self.ptr(), 0x464) != 0 || self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED);
                 if occupied && !self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) {
                     add_flags(flags);
                 }
-                let al = rd::<u8>(self.into(), 0x42A);
-                wr::<u32>(self.into(), 0x654, 0);
-                wr::<u32>(self.into(), 0x658, 0);
+                let al = rd::<u8>(self.ptr(), 0x42A);
+                wr::<u32>(self.ptr(), 0x654, 0);
+                wr::<u32>(self.ptr(), 0x658, 0);
                 self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
                 self.control_pedaling().write(0.0);
                 if al & 8 != 0 {
-                    let a = rd::<u8>(self.into(), 0x428) | 0x20;
+                    let a = rd::<u8>(self.ptr(), 0x428) | 0x20;
                     self.gas_pedal().write(0.0);
                     self.brake_pedal().write(f32::from_bits(F1));
-                    wr::<u8>(self.into(), 0x428, a);
+                    wr::<u8>(self.ptr(), 0x428, a);
                 }
             }
             5 => {
-                let cl = rd::<u8>(self.into(), 0x428) | 0x20;
-                let al = rd::<u8>(self.into(), 0x614) & 0x7F;
+                let cl = rd::<u8>(self.ptr(), 0x428) | 0x20;
+                let al = self.bike_flags().read().bits() & 0x7F;
                 self.brake_pedal().write(f32::from_bits(0x3D4C_CCCD));
-                wr::<u8>(self.into(), 0x428, cl);
+                wr::<u8>(self.ptr(), 0x428, cl);
                 self.steer_angle().write(0.0);
                 self.gas_pedal().write(0.0);
                 self.horn_counter().write(0);
-                wr::<u8>(self.into(), 0x614, al);
+                self.bike_flags().write(BikeFlags::from_bits_retain(al));
                 self.control_pedaling().write(0.0);
-                wr::<u32>(self.into(), 0x654, 0);
-                wr::<u32>(self.into(), 0x658, 0);
+                wr::<u32>(self.ptr(), 0x654, 0);
+                wr::<u32>(self.ptr(), 0x658, 0);
             }
             9 => {
-                let al = rd::<u8>(self.into(), 0x428);
+                let al = rd::<u8>(self.ptr(), 0x428);
                 if !ge(sq3(self.into(), 0x44), c(0x3C23_D70A)) {
                     self.brake_pedal().write(f32::from_bits(F1));
-                    wr::<u8>(self.into(), 0x428, al | 0x20);
+                    wr::<u8>(self.ptr(), 0x428, al | 0x20);
                 } else {
                     self.brake_pedal().write(0.0);
-                    wr::<u8>(self.into(), 0x428, al & 0xDF);
+                    wr::<u8>(self.ptr(), 0x428, al & 0xDF);
                 }
                 self.steer_angle().write(0.0);
                 self.gas_pedal().write(0.0);
@@ -314,7 +316,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         );
         apply_turn_force(this, force, point);
     }
-    prune_references(this);
+    prune_references(this.into());
     if rd::<u8>(this, 0x36) & 0xF8 == 0 {
         do_drive_by_shootings(this);
     }

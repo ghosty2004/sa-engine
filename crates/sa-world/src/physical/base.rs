@@ -10,6 +10,10 @@ use sa_math::x87::X87;
 
 use super::shared::*;
 use crate::collision::fpu::Fpu;
+use sa_core::view::View;
+use sa_core::views::Physical;
+use sa_core::views::PhysicalFlags;
+use sa_core::views::EntityFlags;
 
 pub use crate::bindings::double_node_delete as ptr_node_double_delete;
 pub use crate::bindings::double_node_new as ptr_node_double_new;
@@ -53,7 +57,7 @@ pub fn entry_info_node_delete_port(p: Ent) {
     sa_core::pools::entry_info_node_operator_delete(p.cast())
 }
 pub fn get_lighting_from_col_port(e: Ent, interior: u32) -> f64 {
-    get_lighting_from_col(e, interior as u8).to_f64()
+    get_lighting_from_col(e.into(), interior as u8).to_f64()
 }
 
 sa_core::globals! {
@@ -103,58 +107,58 @@ pub fn apply_move_force_xyz(this: Ent, x: u32, y: u32, z: u32) {
 /// (kept from the slot, gr-dev Physical.cpp:128 keep-original): +0x3C, +0x9C, +0xA0, +0xBA,
 /// +0x100..+0x117.
 #[hook(addr = 0x542260, conv = thiscall, name = "CPhysical::Constructor", expect = "6A FF 68 76 C9 83 00", this = "CPhysical")]
-pub fn constructor(this: Ent) -> Ent {
-    entity_ctor(this);
-    wu(this, 0, VTABLE);
-    wu(this, COLLISION_LIST, 0);
-    allocate_static_matrix(this);
-    matrix_set_unity(matrix(this));
+pub fn constructor(this: Physical) -> Ent {
+    entity_ctor(this.into());
+    this.vtable().write(VTABLE);
+    wu(this.ptr(), COLLISION_LIST, 0);
+    allocate_static_matrix(this.into());
+    matrix_set_unity(matrix(this.into()));
     for off in [MOVE_SPEED, TURN_SPEED, FRICTION_MOVE, FRICTION_TURN, FORCE, TORQUE] {
-        wv_bits(this, off, [0; 3]);
+        wv_bits(this.into(), off, [0; 3]);
     }
-    wu(this, MASS, 0x3F80_0000);
-    wu(this, TURN_MASS, 0x3F80_0000);
-    wu(this, VELOCITY_FREQ, 0x3F80_0000);
-    wu(this, AIR_RESISTANCE, 0x3DCC_CCCD);
-    wu(this, MOVING_LIST, 0);
-    wb(this, FAKE_PHYSICS, 0);
-    wb(this, NUM_COLLIDED, 0);
+    this.mass().write(f32::from_bits(0x3F80_0000));
+    this.turn_mass().write(f32::from_bits(0x3F80_0000));
+    this.velocity_frequency().write(f32::from_bits(0x3F80_0000));
+    this.air_resistance().write(f32::from_bits(0x3DCC_CCCD));
+    this.moving_list().write(GPtr::NULL);
+    this.fake_physics().write(0);
+    this.num_entities_collided().write(0);
     for i in 0..6 {
-        wu(this, COLLIDED + 4 * i, 0);
+        wu(this.ptr(), COLLIDED + 4 * i, 0);
     }
-    wh(this, PIECE_TYPE, 0);
-    wu(this, DAMAGE_INTENSITY, 0);
-    wu(this, DAMAGE_ENTITY, 0);
-    wv_bits(this, LAST_IMPACT_VELOCITY, [0; 3]);
-    wv_bits(this, LAST_IMPACT_POS, [0; 3]);
-    wu(this, EFLAGS, ru(this, EFLAGS) | 1);
-    wv_bits(this, CENTRE_OF_MASS, [0; 3]);
-    wu(this, MOVING_SPEED, 0);
-    wu(this, ATTACHED_TO, 0);
-    wu(this, IGNORED_COLLISION, 0);
-    wu(this, ATTACH_QUAT + 0xC, 0);
-    wu(this, ATTACH_QUAT, 0);
-    wu(this, ATTACH_QUAT + 4, 0);
-    wu(this, ATTACH_QUAT + 8, 0);
-    wu(this, DYNAMIC_LIGHTING, 0);
-    wu(this, SHADOW_DATA, 0);
-    wu(this, 0x38, 0x42C8_0000);
-    wu(this, PFLAGS, 2);
-    wu(this, SURFACE_BRIGHTNESS, 0x3F80_0000);
-    this
+    this.piece_type().write(0);
+    this.damage_intensity().write(f32::from_bits(0));
+    this.damage_entity().write(None);
+    wv_bits(this.into(), LAST_IMPACT_VELOCITY, [0; 3]);
+    wv_bits(this.into(), LAST_IMPACT_POS, [0; 3]);
+    this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() | 1));
+    wv_bits(this.into(), CENTRE_OF_MASS, [0; 3]);
+    this.moving_speed().write(f32::from_bits(0));
+    this.attached_to().write(None);
+    this.entity_ignored_collision().write(None);
+    wu(this.ptr(), ATTACH_QUAT + 0xC, 0);
+    wu(this.ptr(), ATTACH_QUAT, 0);
+    wu(this.ptr(), ATTACH_QUAT + 4, 0);
+    wu(this.ptr(), ATTACH_QUAT + 8, 0);
+    this.dynamic_lighting().write(f32::from_bits(0));
+    this.shadow_data().write(GPtr::NULL);
+    this.field_38().write(f32::from_bits(0x42C8_0000));
+    this.physical_flags().write(PhysicalFlags::from_bits_retain(2));
+    this.contact_surface_brightness().write(f32::from_bits(0x3F80_0000));
+    this.into()
 }
 
 /// `CPhysical::~CPhysical()` (0x542450): vtable, the shadow returned to `g_realTimeShadowMan`
 /// when set, the collision list flushed, `CEntity::~CEntity` (whose EAX is returned).
 #[hook(addr = 0x542450, conv = thiscall, name = "CPhysical::Destructor", expect = "6A FF 68 96 C9 83 00", this = "CPhysical")]
-pub fn destructor(this: Ent) -> u32 {
-    wu(this, 0, VTABLE);
-    let shadow = rp(this, SHADOW_DATA);
+pub fn destructor(this: Physical) -> u32 {
+    this.vtable().write(VTABLE);
+    let shadow = this.shadow_data().read();
     if !shadow.is_null() && sa_core::options::enabled(sa_core::options::Feature::RealTimeShadows) {
         return_real_time_shadow(GPtr::from_addr(REAL_TIME_SHADOW_MAN), shadow);
     }
-    entry_info_list_flush(this.byte_add(COLLISION_LIST).cast());
-    entity_dtor(this)
+    entry_info_list_flush(this.ptr().byte_add(COLLISION_LIST).cast());
+    entity_dtor(this.into())
 }
 
 /// `CPhysical::~CPhysical` scalar deleting destructor (0x544990, `ret 4`, returns this).
@@ -225,12 +229,12 @@ fn free_nodes(this: Ent, mut cursor: Ent) {
 /// `CPhysical::Remove()` (0x5424C0, virtual): a big building goes to `CEntity::Remove`; otherwise
 /// every collision-list node is unlinked from its sector list and freed.
 #[hook(addr = 0x5424C0, conv = thiscall, name = "CPhysical::Remove", expect = "57 8B F9 8B 47 1C", this = "CPhysical")]
-pub fn remove(this: Ent) {
-    if ru(this, EFLAGS) & 0x100 != 0 {
-        entity_remove(this);
+pub fn remove(this: Physical) {
+    if this.flags().read().bits() & 0x100 != 0 {
+        entity_remove(this.into());
         return;
     }
-    free_nodes(this, rp(this, COLLISION_LIST));
+    free_nodes(this.into(), rp(this.ptr(), COLLISION_LIST));
 }
 
 /// `_ftol(floor((double)(v * 0.02f + 60.0f)))` (PC = 24; `floor` 0x8219F0 and `_ftol` 0x821B40 are
@@ -268,24 +272,24 @@ fn sector_list(this: Ent, x: i32, y: i32, list: Ent) -> (Ent, Ent) {
 /// pushed at the front of the collision list. `list` starts as the integer `y1` (only used when the
 /// type matches no list).
 #[hook(addr = 0x544A30, conv = thiscall, name = "CPhysical::Add", expect = "64 A1 00 00 00 00", this = "CPhysical")]
-pub fn add(this: Ent) {
-    if ru(this, EFLAGS) & 0x100 != 0 {
-        entity_add(this);
+pub fn add(this: Physical) {
+    if this.flags().read().bits() & 0x100 != 0 {
+        entity_add(this.into());
         return;
     }
-    let (x0, y0, x1, y1) = sector_rect(this);
+    let (x0, y0, x1, y1) = sector_rect(this.into());
     let mut list: Ent = GPtr::from_addr(y1 as u32 as usize);
     let mut y = y0;
     while y <= y1 {
         let mut x = x0;
         while x <= x1 {
-            let (sector, l) = sector_list(this, x, y, list);
+            let (sector, l) = sector_list(this.into(), x, y, list);
             list = l;
             let mut node = entry_info_node_new(0x14);
             if !node.is_null() {
                 let link = ptr_node_double_new(0xC);
                 if !link.is_null() {
-                    wp(link, 0, this);
+                    wp(link, 0, this.into());
                 }
                 push_double(list.cast(), link);
                 wp(node, 4, link);
@@ -295,12 +299,12 @@ pub fn add(this: Ent) {
                 node = GPtr::NULL;
             }
             wu(node, 0xC, 0);
-            wp(node, 0x10, rp(this, COLLISION_LIST));
-            let head = rp(this, COLLISION_LIST);
+            wp(node, 0x10, rp(this.ptr(), COLLISION_LIST));
+            let head = rp(this.ptr(), COLLISION_LIST);
             if !head.is_null() {
                 wp(head, 0xC, node);
             }
-            wp(this, COLLISION_LIST, node);
+            wp(this.ptr(), COLLISION_LIST, node);
             x += 1;
         }
         y += 1;
@@ -311,20 +315,20 @@ pub fn add(this: Ent) {
 /// (moving their links to the new sector lists), allocates new ones (link first) at the front when
 /// the old list runs out, frees the rest.
 #[hook(addr = 0x542560, conv = thiscall, name = "CPhysical::RemoveAndAdd", expect = "83 EC 2C 55 8B E9", this = "CPhysical")]
-pub fn remove_and_add(this: Ent) {
-    if ru(this, EFLAGS) & 0x100 != 0 {
-        entity_remove(this);
-        entity_add(this);
+pub fn remove_and_add(this: Physical) {
+    if this.flags().read().bits() & 0x100 != 0 {
+        entity_remove(this.into());
+        entity_add(this.into());
         return;
     }
-    let mut cursor = rp(this, COLLISION_LIST);
-    let (x0, y0, x1, y1) = sector_rect(this);
+    let mut cursor = rp(this.ptr(), COLLISION_LIST);
+    let (x0, y0, x1, y1) = sector_rect(this.into());
     let mut list: Ent = GPtr::from_addr(y1 as u32 as usize);
     let mut y = y0;
     while y <= y1 {
         let mut x = x0;
         while x <= x1 {
-            let (sector, l) = sector_list(this, x, y, list);
+            let (sector, l) = sector_list(this.into(), x, y, list);
             list = l;
             if !cursor.is_null() {
                 let old: GPtr<Ent> = rp(cursor, 0).cast();
@@ -337,7 +341,7 @@ pub fn remove_and_add(this: Ent) {
             } else {
                 let link = ptr_node_double_new(0xC);
                 if !link.is_null() {
-                    wp(link, 0, this);
+                    wp(link, 0, this.into());
                 }
                 push_double(list.cast(), link);
                 let mut node = entry_info_node_new(0x14);
@@ -349,18 +353,18 @@ pub fn remove_and_add(this: Ent) {
                     node = GPtr::NULL;
                 }
                 wu(node, 0xC, 0);
-                wp(node, 0x10, rp(this, COLLISION_LIST));
-                let head = rp(this, COLLISION_LIST);
+                wp(node, 0x10, rp(this.ptr(), COLLISION_LIST));
+                let head = rp(this.ptr(), COLLISION_LIST);
                 if !head.is_null() {
                     wp(head, 0xC, node);
                 }
-                wp(this, COLLISION_LIST, node);
+                wp(this.ptr(), COLLISION_LIST, node);
             }
             x += 1;
         }
         y += 1;
     }
-    free_nodes(this, cursor);
+    free_nodes(this.into(), cursor);
 }
 
 /// `CPhysical::AddToMovingList()` (0x542800): when not in the list and not `bDontStream`-like entity
@@ -387,14 +391,14 @@ pub fn add_to_moving_list(this: Ent) {
 
 /// `CPhysical::RemoveFromMovingList()` (0x542860): unlinks and frees the moving-list node.
 #[hook(addr = 0x542860, conv = thiscall, name = "CPhysical::RemoveFromMovingList", expect = "56 8B F1 8B 86 B4 00 00 00", this = "CPhysical")]
-pub fn remove_from_moving_list(this: Ent) {
-    let link = rp(this, MOVING_LIST);
+pub fn remove_from_moving_list(this: Physical) {
+    let link = this.moving_list().read();
     if link.is_null() {
         return;
     }
     unlink_double(MOVING_LIST_HEAD.ptr(), link);
-    ptr_node_double_delete(rp(this, MOVING_LIST));
-    wu(this, MOVING_LIST, 0);
+    ptr_node_double_delete(this.moving_list().read());
+    this.moving_list().write(GPtr::NULL);
 }
 
 /// `CPhysical::AddCollisionRecord(CEntity*)` (0x543490, `ret 4`): `bOnSolidSurface`, the last
@@ -444,13 +448,13 @@ pub fn get_has_collided_with(this: Ent, other: Ent) -> u8 {
 
 /// `CPhysical::GetHasCollidedWithAnyObject()` (0x543580, AL): an object (type 4) in the list.
 #[hook(addr = 0x543580, conv = thiscall, name = "CPhysical::GetHasCollidedWithAnyObject", expect = "8B 41 40 C1 E8 1C", this = "CPhysical")]
-pub fn get_has_collided_with_any_object(this: Ent) -> u8 {
-    if (ru(this, PFLAGS) >> 28) & 1 == 0 {
+pub fn get_has_collided_with_any_object(this: Physical) -> u8 {
+    if (this.physical_flags().read().bits() >> 28) & 1 == 0 {
         return 0;
     }
-    let n = rb(this, NUM_COLLIDED) as i32;
+    let n = this.num_entities_collided().read() as i32;
     (0..n).any(|i| {
-        let e = rp(this, COLLIDED + 4 * i as isize);
+        let e = rp(this.ptr(), COLLIDED + 4 * i as isize);
         !e.is_null() && etype(e) == ty::OBJECT
     }) as u8
 }
@@ -458,27 +462,27 @@ pub fn get_has_collided_with_any_object(this: Ent) -> u8 {
 /// `CPhysical::RemoveRefsToEntity(CEntity*)` (0x544280, `ret 4`): removes every occurrence of the
 /// entity from the collided list, shifting the rest down (int16 indices, the count re-read).
 #[hook(addr = 0x544280, conv = thiscall, name = "CPhysical::RemoveRefsToEntity", expect = "90 E9 9B 54 EC FF", this = "CPhysical")]
-pub fn remove_refs_to_entity(this: Ent, other: Ent) {
-    if rb(this, NUM_COLLIDED) == 0 {
+pub fn remove_refs_to_entity(this: Physical, other: Ent) {
+    if this.num_entities_collided().read() == 0 {
         return;
     }
     let mut i: i16 = 0;
     loop {
         let a = i as i32;
-        if rp(this, COLLIDED + 4 * a as isize) == other {
+        if rp(this.ptr(), COLLIDED + 4 * a as isize) == other {
             let mut j = i;
             let mut b = a;
-            while b < rb(this, NUM_COLLIDED) as i32 - 1 {
-                let v = ru(this, COLLIDED + 4 * (b + 1) as isize);
-                wu(this, COLLIDED + 4 * b as isize, v);
+            while b < this.num_entities_collided().read() as i32 - 1 {
+                let v = ru(this.ptr(), COLLIDED + 4 * (b + 1) as isize);
+                wu(this.ptr(), COLLIDED + 4 * b as isize, v);
                 j = j.wrapping_add(1);
                 b = j as i32;
             }
-            wb(this, NUM_COLLIDED, rb(this, NUM_COLLIDED).wrapping_sub(1));
+            this.num_entities_collided().write(this.num_entities_collided().read().wrapping_sub(1));
         } else {
             i = i.wrapping_add(1);
         }
-        if i >= rb(this, NUM_COLLIDED) as i16 {
+        if i >= this.num_entities_collided().read() as i16 {
             break;
         }
     }
@@ -487,11 +491,11 @@ pub fn remove_refs_to_entity(this: Ent, other: Ent) {
 /// `CPhysical::CanPhysicalBeDamaged(eWeaponType, bool* bDamagedDueToFireOrExplosionOrBullet)`
 /// (0x5448B0, `ret 8`, AL): the proof flags per weapon class (jump table 0x544938/0x544954).
 #[hook(addr = 0x5448B0, conv = thiscall, name = "CPhysical::CanPhysicalBeDamaged", expect = "8B 44 24 08 85 C0", this = "CPhysical")]
-pub fn can_physical_be_damaged(this: Ent, weapon: u32, out: GPtr<u8>) -> u8 {
+pub fn can_physical_be_damaged(this: Physical, weapon: u32, out: GPtr<u8>) -> u8 {
     if !out.is_null() {
         out.write(0);
     }
-    let f = ru(this, PFLAGS);
+    let f = this.physical_flags().read().bits();
     let set_out = || {
         if !out.is_null() {
             out.write(1);
@@ -583,8 +587,8 @@ pub fn get_bound_rect(this: Ent, out: GPtr<[f32; 4]>) -> GPtr<[f32; 4]> {
 /// `RGB1sum/765*frac + (1 - frac)` and plus `RGB2sum/765*frac` (sum orders of the bytes; the
 /// constant is 0x3EAAAA9F, not 1/3).
 #[hook(addr = 0x5447B0, conv = thiscall, name = "CPhysical::GetLightingFromCol", expect = "83 EC 08 8B 81 2C 01 00 00", this = "CPhysical")]
-pub fn get_lighting_from_col(this: Ent, interior: u8) -> X87 {
-    let brightness = rf(this, SURFACE_BRIGHTNESS);
+pub fn get_lighting_from_col(this: Physical, interior: u8) -> X87 {
+    let brightness = this.contact_surface_brightness().read();
     let mut f = Fpu::new();
     f.push(X87::from_f64_exact(tc_ambient_blue_bb()));
     let s = f.fstp();
@@ -644,28 +648,28 @@ pub fn get_lighting_total(this: Ent) -> X87 {
 /// collided count, the piece type and the damage intensity, releases the damage entity reference,
 /// zeroes both friction speeds and the damage entity.
 #[hook(addr = 0x5433B0, conv = thiscall, name = "CPhysical::SkipPhysics", expect = "83 EC 0C 56 8B F1", this = "CPhysical")]
-pub fn skip_physics(this: Ent) {
-    let t = rb(this, TYPE);
+pub fn skip_physics(this: Physical) {
+    let t = rb(this.ptr(), TYPE);
     if t & 7 != ty::PED && t & 7 != ty::VEHICLE {
-        wu(this, PFLAGS, ru(this, PFLAGS) & 0xFFFF_FEFF);
+        this.physical_flags().write(PhysicalFlags::from_bits_retain(this.physical_flags().read().bits() & 0xFFFF_FEFF));
     }
-    wu(this, EFLAGS, ru(this, EFLAGS) & 0xFFFF_EF97);
+    this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() & 0xFFFF_EF97));
     if t & 0xF8 == 0x10 {
         return;
     }
-    wu(this, PFLAGS, ru(this, PFLAGS) & 0xFFFF_FDFF);
-    wb(this, NUM_COLLIDED, 0);
-    wh(this, PIECE_TYPE, 0);
-    wu(this, DAMAGE_INTENSITY, 0);
-    let de = rp(this, DAMAGE_ENTITY);
+    this.physical_flags().write(PhysicalFlags::from_bits_retain(this.physical_flags().read().bits() & 0xFFFF_FDFF));
+    this.num_entities_collided().write(0);
+    this.piece_type().write(0);
+    this.damage_intensity().write(f32::from_bits(0));
+    let de = this.damage_entity().get();
     if !de.is_null() {
-        clean_up_old_reference(de, this.byte_add(DAMAGE_ENTITY).cast());
+        clean_up_old_reference(de, this.ptr().byte_add(DAMAGE_ENTITY).cast());
     }
-    wv_bits(this, FRICTION_TURN, [0; 3]);
-    wu(this, FRICTION_MOVE, 0);
-    wu(this, FRICTION_MOVE + 4, 0);
-    wu(this, DAMAGE_ENTITY, 0);
-    wu(this, FRICTION_MOVE + 8, 0);
+    wv_bits(this.into(), FRICTION_TURN, [0; 3]);
+    this.friction_move_speed().x().write(f32::from_bits(0));
+    this.friction_move_speed().y().write(f32::from_bits(0));
+    this.damage_entity().write(None);
+    this.friction_move_speed().z().write(f32::from_bits(0));
 }
 
 pub const HOOKS: &[HookReg] = &[

@@ -44,6 +44,15 @@ use crate::bindings::world_remove;
 use sa_stream::bindings::remove_buildings_not_in_area;
 use crate::bindings::clear_space_for_mission_entity;
 use crate::bindings::ped_audio_turn_off_jet_pack;
+use crate::views::Ped;
+use crate::views::PedFlags;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use sa_core::views::EntityFlags;
+use sa_core::views::PhysicalFlags;
+use crate::world::entryexit::ENTRY_EXIT_STACK_POSN;
+use crate::world::gamelogic::SKIP_STATE;
+use sa_core::game::CURR_AREA;
 orig! {
     /// `CStats::UpdateStatsOnRespawn()` (0x55CFC0)
     fn stats_update_stats_on_respawn() = cdecl 0x55CFC0 => unported;
@@ -73,87 +82,87 @@ const CAMERA: usize = 0xB6_F028;
        expect = "A1 A0 A8 96 00",
        route = "split", hazards = "heap-writes",
        note = "streams zone models and removes buildings (file I/O, pools); the original keeps the heading in its first argument slot")]
-pub fn restore_player_stuff_during_resurrection(player: GPtr<u8>, px: u32, py: u32, pz: u32, heading: f32) {
+pub fn restore_player_stuff_during_resurrection(player: Ped, px: u32, py: u32, pz: u32, heading: f32) {
     let cam: GPtr<u8> = GPtr::from_addr(CAMERA);
-    if g::<u32>(0x96_A8A0).read() == 2 {
+    if (SKIP_STATE.get() as u32) == 2 {
         camera_set_fade_colour(cam, 0, 0, 0);
         camera_fade(cam, 0.5, 1);
     }
-    g::<u32>(0x96_A8A0).write(0);
+    SKIP_STATE.set(0);
     let pad = get_pad(0);
     wr::<u8>(pad, 0x10F, rd::<u8>(pad, 0x10F) & 0xFE);
     // `test ah, 0x41; jp` not taken: exactly one of C0/C3 (health below or equal 0)
-    if !x(rd::<f32>(player, 0x540)).fcom(x(0.0)).test_parity(0x41) {
+    if !x(player.health().read()).fcom(x(0.0)).test_parity(0x41) {
         stats_update_stats_on_respawn();
     }
-    let info = get_player_info_for_this_player_ped(player);
-    let flags46c = rd::<u32>(player, 0x46C);
-    let flags40 = rd::<u32>(player, 0x40);
-    let pd = rd::<GPtr<u8>>(player, 0x480);
+    let info = get_player_info_for_this_player_ped(player.into());
+    let flags46c = player.ped_flags().read().bits();
+    let flags40 = player.physical_flags().read().bits();
+    let pd = player.player_data().read();
     let max = rd::<u8>(info, 0x14F);
-    let flags1c = rd::<u32>(player, 0x1C);
-    wr::<u32>(player, 0x40, flags40 & 0xDFFF_FFFF);
-    wr::<u32>(player, 0x548, 0);
-    wr::<f32>(player, 0x540, xi(i32::from(max)).to_f32());
-    wr::<u32>(player, 0x1C, flags1c | 0x80);
-    wr::<u32>(player, 0x750, 0);
-    wr::<u32>(player, 0x46C, flags46c & 0xEFFF_FFFF);
+    let flags1c = Entity::from(player).flags().read().bits();
+    player.physical_flags().write(PhysicalFlags::from_bits_retain(flags40 & 0xDFFF_FFFF));
+    player.armour().write(f32::from_bits(0));
+    player.health().write(xi(i32::from(max)).to_f32());
+    Entity::from(player).flags().write(EntityFlags::from_bits_retain(flags1c | 0x80));
+    player.death_time_ms().write(0);
+    player.ped_flags().write(PedFlags::from_bits_retain(flags46c & 0xEFFF_FFFF));
     wr::<u8>(pd, 0x40, 0);
-    wr::<u8>(rd::<GPtr<u8>>(player, 0x480), 0x41, 0);
+    wr::<u8>(player.player_data().read(), 0x41, 0);
     mblur_clear_drunk_blur();
-    wr::<u8>(rd::<GPtr<u8>>(player, 0x480), 0x42, 0);
-    player_ped_clear_adrenaline(player);
-    player_ped_reset_sprint_energy(player);
-    let fire = rd::<GPtr<u8>>(player, 0x730);
+    wr::<u8>(player.player_data().read(), 0x42, 0);
+    player_ped_clear_adrenaline(player.into());
+    player_ped_reset_sprint_energy(player.into());
+    let fire = player.fire().read();
     if !fire.is_null() {
         fire.write(fire.read() & 0xFD);
-        fire_extinguish(rd::<GPtr<u8>>(player, 0x730));
-        wr::<u32>(player, 0x730, 0);
+        fire_extinguish(player.fire().read());
+        player.fire().write(GPtr::NULL);
     }
-    ped_audio_turn_off_jet_pack(player.byte_add(0x138));
-    wr::<u32>(player, 0x46C, rd::<u32>(player, 0x46C) & 0xFFFF_FEFF);
-    let vref = player.byte_add(0x58C);
-    let v = rd::<GPtr<u8>>(player, 0x58C);
+    ped_audio_turn_off_jet_pack(player.ptr().byte_add(0x138));
+    player.ped_flags().write(PedFlags::from_bits_retain(player.ped_flags().read().bits() & 0xFFFF_FEFF));
+    let vref = player.ptr().byte_add(0x58C);
+    let v = player.vehicle().get();
     if !v.is_null() {
-        clean_up_old_reference(v, vref.cast::<u8>());
+        clean_up_old_reference(v.into(), vref.cast::<u8>());
     }
-    wr::<u32>(player, 0x58C, 0);
-    let pd = rd::<GPtr<u8>>(player, 0x480);
+    player.vehicle().write(None);
+    let pd = player.player_data().read();
     wanted_reset(if pd.is_null() { GPtr::from_addr(0) } else { rd::<GPtr<u8>>(pd, 0) });
-    ped_restart_non_partial_anims(player);
+    ped_restart_non_partial_anims(player.into());
     player_info_make_player_safe(info, 0, 10000.0);
-    wr::<u32>(player, 0x1C, rd::<u32>(player, 0x1C) & 0xFFFF_F7FF);
-    player_ped_clear_weapon_target(player);
-    player_ped_set_initial_state(player, 0);
-    let acq = get_ped_type_acquaintances(rd::<u32>(player, 0x598));
+    Entity::from(player).flags().write(EntityFlags::from_bits_retain(Entity::from(player).flags().read().bits() & 0xFFFF_F7FF));
+    player_ped_clear_weapon_target(player.into());
+    player_ped_set_initial_state(player.into(), 0);
+    let acq = get_ped_type_acquaintances(player.ped_type().read() as u32);
     for k in 0..5isize {
-        wr::<u32>(player, 0x4E0 + 4 * k, rd::<u32>(acq, 4 * k));
+        wr::<u32>(player.ptr(), 0x4E0 + 4 * k, rd::<u32>(acq, 4 * k));
     }
     car_ctrl_clear_interesting_vehicle_list();
     let y = x(f32::from_bits(py)).to_f32().to_bits();
     let z1 = x(f32::from_bits(pz)).fadd_m(1.0).to_f32().to_bits();
-    v_teleport(player, px, y, z1, 0);
+    v_teleport(player.into(), px, y, z1, 0);
     let h = x(heading).fmul_m(f32::from_bits(0x3C8E_FA35)).to_f32();
     for o in [0x44, 0x48, 0x4C] {
-        wr::<u32>(player, o, 0);
+        wr::<u32>(player.ptr(), o, 0);
     }
-    wr::<f32>(player, 0x558, h);
-    wr::<f32>(player, 0x55C, h);
-    let m = rd::<GPtr<u8>>(player, 0x14);
+    player.current_rotation().write(h);
+    player.aiming_rotation().write(h);
+    let m = player.matrix().get();
     if m.is_null() {
-        wr::<f32>(player, 0x10, h);
+        player.placement().heading().write(h);
     } else {
-        matrix_set_rotate_z_only(m, f32::from_bits(h.to_bits()));
+        matrix_set_rotate_z_only(m.into(), f32::from_bits(h.to_bits()));
     }
     let mut pos = [px, py, pz];
     let pp: GPtr<u8> = GPtr::from_raw(&mut pos as *mut [u32; 3]).cast();
-    clear_space_for_mission_entity(pp, player);
+    clear_space_for_mission_entity(pp, player.into());
     clear_exciting_stuff_from_area(pp, 4000.0, 1);
-    ped_restore_heading_rate(player);
-    wr::<u8>(player, 0x2F, 0);
-    wr::<u32>(player, 0x78C, 0);
-    g::<u32>(0x96_A7C4).write(0);
-    g::<u32>(0xB7_2914).write(0);
+    ped_restore_heading_rate(player.into());
+    player.area_code().write(0);
+    player.enex().write(GPtr::NULL);
+    ENTRY_EXIT_STACK_POSN.set(0);
+    CURR_AREA.set(0);
     g::<u8>(0xC0_FCB6).write(0);
     remove_buildings_not_in_area(0);
     camera_set_directly_behind(cam);
@@ -162,19 +171,19 @@ pub fn restore_player_stuff_during_resurrection(player: GPtr<u8>, px: u32, py: u
     garages_player_arrested_or_died();
     set_stat_value(0xB0, f32::from_bits(0));
     shopping_remove_loaded_shop();
-    world_remove(player);
-    world_add(player);
+    world_remove(player.into());
+    world_add(player.into());
     hud_reset_wasted_text();
     stream_zone_models(pp);
     g::<u8>(0xC4_02D3).write(0);
     time_cycle_stop_extra_colour(0);
     post_effects_script_reset_for_effects();
-    let cd = rd::<GPtr<u8>>(rd::<GPtr<u8>>(player, 0x480), 4);
+    let cd = rd::<GPtr<u8>>(player.player_data().read(), 4);
     if rd::<u32>(cd, 0x24) != 0 {
         clothes_desc_set_texture_and_model(cd, 0, 0, 0x11);
-        clothes_rebuild_player(player, 0);
+        clothes_rebuild_player(player.into(), 0);
     } else {
-        clothes_rebuild_player_if_needed(player);
+        clothes_rebuild_player_if_needed(player.into());
     }
     audio_zones_update(1, pos[0], pos[1], pos[2]);
     audio_engine_stop_police_scanner(GPtr::from_addr(0xB6_BC90), 1);

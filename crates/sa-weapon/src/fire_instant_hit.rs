@@ -97,7 +97,7 @@ const MATRIX_WORDS: usize = 0x48 / 4;
 
 fn ensure_matrix(e: GPtr<u8>) {
     if rp(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rp(e, 0x14));
     }
 }

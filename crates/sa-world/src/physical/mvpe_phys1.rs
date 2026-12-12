@@ -23,6 +23,10 @@ use super::attach::{
 };
 use super::shared::*;
 use crate::collision::fpu::Fpu;
+use sa_core::view::View;
+use sa_core::views::Physical;
+use crate::views::Object;
+use sa_core::views::EntityFlags;
 
 /// `CWorld::ms_aSectors` (0xB7D0B8)
 pub const SECTORS: usize = 0xB7D0B8;
@@ -779,15 +783,15 @@ const SIMPLE_CAR_GUARD: usize = 0xB74218;
 /// &d1, &d2)`; on true `SetDamagedPieceRecord(d1, other, cp, 1.0)` on this and `(d2, this, cp, -1.0)`
 /// on the other, and with `friction`: `ApplyFriction(other, adhesiveLimit(cp) / n, cp)` (`fidiv`),
 /// true sets entity flag 8 on both. Returns the last adhesive dword computed (stack residue only).
-fn simple_car_contacts(this: Ent, other: Ent, n: i32, friction: bool, d: &mut [f32; 2]) {
+fn simple_car_contacts(this: Physical, other: Ent, n: i32, friction: bool, d: &mut [f32; 2]) {
     for i in 0..n {
         let cp = GPtr::<u8>::from_addr(SIMPLE_CAR_COL_PTS + COL_POINT_SIZE * i as usize);
         let (d1, d2) = d.split_at_mut(1);
-        if apply_collision_2(this, other, cp, lp(&mut d1[0]), lp(&mut d2[0])) == 0 {
+        if apply_collision_2(this.into(), other, cp, lp(&mut d1[0]), lp(&mut d2[0])) == 0 {
             continue;
         }
-        set_damaged_piece_record_call(this, d[0].to_bits(), other, cp, 1.0);
-        set_damaged_piece_record_call(other, d[1].to_bits(), this, cp, -1.0);
+        set_damaged_piece_record_call(this.into(), d[0].to_bits(), other, cp, 1.0);
+        set_damaged_piece_record_call(other, d[1].to_bits(), this.into(), cp, -1.0);
         if !friction {
             continue;
         }
@@ -796,8 +800,8 @@ fn simple_car_contacts(this: Ent, other: Ent, n: i32, friction: bool, d: &mut [f
         f.fild(n);
         f.fdivp(1);
         let adh = f.fstp();
-        if apply_friction_other(this, other, adh, cp) != 0 {
-            wu(this, EFLAGS, ru(this, EFLAGS) | 8);
+        if apply_friction_other(this.into(), other, adh, cp) != 0 {
+            this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() | 8));
             wu(other, EFLAGS, ru(other, EFLAGS) | 8);
         }
     }
@@ -821,20 +825,20 @@ fn simple_car_contacts(this: Ent, other: Ent, n: i32, friction: bool, d: &mut [f
 #[hook(addr = 0x54CFF0, conv = thiscall, name = "CPhysical::ProcessCollisionSectorList_SimpleCar", expect = "A0 18 42 B7 00 83 EC 48",
        this = "CPhysical", route = "L2", hazards = "stack-residue", recs = "driving",
        note = "writes flags / counters / adhesive limits into its argument slot S+4; nested hooks, so no footprint")]
-pub fn process_collision_sector_list_simple_car(this: Ent, sector: Ent) -> u8 {
+pub fn process_collision_sector_list_simple_car(this: Physical, sector: Ent) -> u8 {
     let guard = GPtr::<u32>::from_addr(SIMPLE_CAR_GUARD);
     if guard.cast::<u8>().read() & 1 == 0 {
         guard.write(guard.read() | 1);
     }
     let mut d = [-1.0f32, -1.0f32];
-    if rb(this, EFLAGS) & 1 == 0 {
+    if !this.flags().byte_intersects(EntityFlags::USES_COLLISION) {
         return 0;
     }
-    let model = rh(this, MODEL_INDEX) as i16 as i32;
+    let model = this.model_index().read() as i16 as i32;
     let mi = sa_core::pools::MODEL_INFO_PTRS.ptr().cast::<GPtr<u8>>().wrapping_index(model).read();
     let radius = rf(rp(mi, 0x14), 0x24);
     let mut centre = [0f32; 3];
-    get_bound_centre_ref(this, lp(&mut centre).cast());
+    get_bound_centre_ref(this.into(), lp(&mut centre).cast());
     let scan = GPtr::<u16>::from_addr(SCAN_CODE);
     for list in [sector.byte_add(8), sector] {
         let mut node = rp(list, 0);
@@ -844,7 +848,7 @@ pub fn process_collision_sector_list_simple_car(this: Ent, sector: Ent) -> u8 {
             let mut tilted = false;
             if etype(e) == ty::OBJECT && ru(e, 0x140) & 0x100 != 0 {
                 if matrix(e).is_null() {
-                    allocate_matrix_call(e);
+                    allocate_matrix_call(e.into());
                     simple_transform_update_matrix_call(e.byte_add(PLACEMENT_POS), matrix(e));
                 }
                 let mut f = Fpu::new();
@@ -852,7 +856,7 @@ pub fn process_collision_sector_list_simple_car(this: Ent, sector: Ent) -> u8 {
                 f.fcomp_m(cf(k::K_85BA50));
                 tilted = !f.jp(5);
             }
-            if e == this
+            if e == this.ptr()
                 || tilted
                 || rh(e, 0x2C) == scan.read()
                 || rb(e, EFLAGS) & 1 == 0
@@ -861,26 +865,26 @@ pub fn process_collision_sector_list_simple_car(this: Ent, sector: Ent) -> u8 {
                 continue;
             }
             wh(e, 0x2C, scan.read());
-            let n = process_entity_collision_v(this, e, GPtr::from_addr(SIMPLE_CAR_COL_PTS));
+            let n = process_entity_collision_v(this.into(), e, GPtr::from_addr(SIMPLE_CAR_COL_PTS));
             if n <= 0 {
                 continue;
             }
-            let tf = ru(this, EFLAGS);
+            let tf = this.flags().read().bits();
             if (tf >> 3) & 1 != 0 && (ru(e, EFLAGS) >> 3) & 1 != 0 {
                 simple_car_contacts(this, e, n, false, &mut d);
             } else if (tf >> 3) & 1 != 0 || (ru(e, EFLAGS) >> 3) & 1 != 0 {
-                let who = if (tf >> 3) & 1 != 0 { this } else { e };
-                let fm = rv_bits(who, FRICTION_MOVE);
-                let ft = rv_bits(who, FRICTION_TURN);
-                wu(who, EFLAGS, ru(who, EFLAGS) & 0xFFFF_FFF7);
-                wv_bits(who, FRICTION_MOVE, [0; 3]);
-                wv_bits(who, FRICTION_TURN, [0; 3]);
+                let who = if (tf >> 3) & 1 != 0 { this } else { e.into() };
+                let fm = rv_bits(who.into(), FRICTION_MOVE);
+                let ft = rv_bits(who.into(), FRICTION_TURN);
+                wu(who.into(), EFLAGS, ru(who.into(), EFLAGS) & 0xFFFF_FFF7);
+                wv_bits(who.into(), FRICTION_MOVE, [0; 3]);
+                wv_bits(who.into(), FRICTION_TURN, [0; 3]);
                 simple_car_contacts(this, e, n, true, &mut d);
-                let w = ru(who, EFLAGS);
+                let w = ru(who.into(), EFLAGS);
                 if (w >> 3) & 1 == 0 {
-                    wv_bits(who, FRICTION_MOVE, fm);
-                    wv_bits(who, FRICTION_TURN, ft);
-                    wu(who, EFLAGS, w | 8);
+                    wv_bits(who.into(), FRICTION_MOVE, fm);
+                    wv_bits(who.into(), FRICTION_TURN, ft);
+                    wu(who.into(), EFLAGS, w | 8);
                 }
             } else {
                 simple_car_contacts(this, e, n, true, &mut d);
@@ -975,7 +979,7 @@ fn raise_max(v: f32, max: &mut f32) {
 /// entity (true: this flag 8) or `ApplyFriction(it, adh, cp)` (true: flag 8 on both). Soft contact:
 /// count, `ApplySoftCollision(it, cp, &d1, &d2)`, a wheel piece B gives it `SetDamagedPieceRecord(d2,
 /// this, cp, -1.0)`.
-fn pcsl_contacts(this: Ent, e: Ent, n: i32, friction: bool, piece_a_only: bool, s: &mut PcslState) {
+fn pcsl_contacts(this: Physical, e: Ent, n: i32, friction: bool, piece_a_only: bool, s: &mut PcslState) {
     for i in 0..n {
         let cp = temp_cp(i);
         let pa = rb(cp, 0x21);
@@ -983,19 +987,19 @@ fn pcsl_contacts(this: Ent, e: Ent, n: i32, friction: bool, piece_a_only: bool, 
         let (d1p, d2p) = (lp(&mut s.d[0]), lp(&mut s.d[1]));
         if !hard {
             s.soft += 1;
-            apply_soft_collision_2(this, e, cp, d1p, d2p);
+            apply_soft_collision_2(this.into(), e, cp, d1p, d2p);
             if in_wheels(rb(cp, 0x24)) {
-                set_damaged_piece_record_call(e, s.d[1].to_bits(), this, cp, -1.0);
+                set_damaged_piece_record_call(e, s.d[1].to_bits(), this.into(), cp, -1.0);
             }
             continue;
         }
-        if apply_collision_2(this, e, cp, d1p, d2p) == 0 {
+        if apply_collision_2(this.into(), e, cp, d1p, d2p) == 0 {
             continue;
         }
         raise_max(s.d[0], &mut s.max1);
         raise_max(s.d[1], &mut s.max2);
-        set_damaged_piece_record_call(this, s.d[0].to_bits(), e, cp, 1.0);
-        set_damaged_piece_record_call(e, s.d[1].to_bits(), this, cp, -1.0);
+        set_damaged_piece_record_call(this.into(), s.d[0].to_bits(), e, cp, 1.0);
+        set_damaged_piece_record_call(e, s.d[1].to_bits(), this.into(), cp, -1.0);
         if !friction {
             continue;
         }
@@ -1004,12 +1008,12 @@ fn pcsl_contacts(this: Ent, e: Ent, n: i32, friction: bool, piece_a_only: bool, 
         f.fild(n);
         f.fdivp(1);
         let mut adh = f.fstp();
-        if etype(this) == ty::VEHICLE && etype(e) == ty::VEHICLE {
-            f.push(X87::from_f64_exact(squared_magnitude(this.byte_add(MOVE_SPEED)).to_f64()));
+        if etype(this.into()) == ty::VEHICLE && etype(e) == ty::VEHICLE {
+            f.push(X87::from_f64_exact(squared_magnitude(this.ptr().byte_add(MOVE_SPEED)).to_f64()));
             f.fcomp_m(G_8CD7B0.get());
             let mut scale = !f.jne(0x41);
             if !scale {
-                f.push(X87::from_f64_exact(squared_magnitude(this.byte_add(TURN_SPEED)).to_f64()));
+                f.push(X87::from_f64_exact(squared_magnitude(this.ptr().byte_add(TURN_SPEED)).to_f64()));
                 f.fcomp_m(G_8CD7B4.get());
                 scale = !f.jne(0x41);
             }
@@ -1021,11 +1025,11 @@ fn pcsl_contacts(this: Ent, e: Ent, n: i32, friction: bool, piece_a_only: bool, 
             }
         }
         if get_is_static_call(e) as u8 != 0 {
-            if apply_friction_self_call(this, adh, cp) != 0 {
-                wu(this, EFLAGS, ru(this, EFLAGS) | 8);
+            if apply_friction_self_call(this.into(), adh, cp) != 0 {
+                this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() | 8));
             }
-        } else if apply_friction_other(this, e, adh, cp) != 0 {
-            wu(this, EFLAGS, ru(this, EFLAGS) | 8);
+        } else if apply_friction_other(this.into(), e, adh, cp) != 0 {
+            this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() | 8));
             wu(e, EFLAGS, ru(e, EFLAGS) | 8);
         }
     }
@@ -1037,16 +1041,16 @@ fn pcsl_contacts(this: Ent, e: Ent, n: i32, friction: bool, piece_a_only: bool, 
 /// car, `p.z < pos.z` for this object hit by a car, both through the bytes' compare forms), else the
 /// point in the vehicle's inverted matrix with `z < 0`; then `ObjectDamage(50.0, cps[0].point,
 /// cps[0].normal, veh, 50)` on the object. A local CMatrix (attach fields 0) is destroyed after.
-fn pcsl_object_crush(obj: Ent, veh: Ent, this_is_obj: bool) {
+fn pcsl_object_crush(obj: Object, veh: Ent, this_is_obj: bool) {
     let mut m: LocalMatrix = [0; 18];
     let mp = lp(&mut m).cast::<u8>();
-    let model = rh(obj, MODEL_INDEX) as i16 as i32;
+    let model = obj.model_index().read() as i16 as i32;
     let mi = sa_core::pools::MODEL_INFO_PTRS.ptr().cast::<GPtr<u8>>().wrapping_index(model).read();
     let cm = rp(mi, 0x14);
     let mut diag = [0f32; 3];
     vector_sub(lp(&mut diag).cast(), cm.byte_add(0xC), cm);
     let mut o = CVector::new(0.0, 0.0, 0.0);
-    let p = rv(GPtr::<u8>::cast::<sa_math::vector::CVector>(matrix_mul_point(GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut o)), matrix(obj), GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut diag).cast()))).cast(), 0);
+    let p = rv(GPtr::<u8>::cast::<sa_math::vector::CVector>(matrix_mul_point(GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut o)), matrix(obj.into()), GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut diag).cast()))).cast(), 0);
     // the transformed point overwrites the diagonal's local (the second product uses it)
     diag = p;
     let vm = matrix(veh);
@@ -1073,7 +1077,7 @@ fn pcsl_object_crush(obj: Ent, veh: Ent, this_is_obj: bool) {
         !f.jp(5)
     };
     if damage {
-        object_damage(obj, 50.0, GPtr::from_addr(TEMP_COL_PTS), GPtr::from_addr(TEMP_COL_PTS + 0x10), veh, 0x32);
+        object_damage(obj.into(), 50.0, GPtr::from_addr(TEMP_COL_PTS), GPtr::from_addr(TEMP_COL_PTS + 0x10), veh, 0x32);
     }
     matrix_dtor(mp);
 }
@@ -1422,7 +1426,7 @@ pub fn process_collision_sector_list(this: Ent, x: i32, y: i32) -> u8 {
             let t8 = (ru(this, EFLAGS) >> 3) & 1 != 0;
             let e8 = (ru(e, EFLAGS) >> 3) & 1 != 0;
             if t8 && e8 {
-                pcsl_contacts(this, e, n, false, false, &mut s);
+                pcsl_contacts(this.into(), e, n, false, false, &mut s);
             } else if t8 || e8 {
                 let who = if t8 { this } else { e };
                 let fm = rv_bits(who, FRICTION_MOVE);
@@ -1430,7 +1434,7 @@ pub fn process_collision_sector_list(this: Ent, x: i32, y: i32) -> u8 {
                 wu(who, EFLAGS, ru(who, EFLAGS) & 0xFFFF_FFF7);
                 wv_bits(who, FRICTION_MOVE, [0; 3]);
                 wv_bits(who, FRICTION_TURN, [0; 3]);
-                pcsl_contacts(this, e, n, true, false, &mut s);
+                pcsl_contacts(this.into(), e, n, true, false, &mut s);
                 let w = ru(who, EFLAGS);
                 if (w >> 3) & 1 == 0 {
                     wu(who, EFLAGS, w | 8);
@@ -1438,7 +1442,7 @@ pub fn process_collision_sector_list(this: Ent, x: i32, y: i32) -> u8 {
                     wv_bits(who, FRICTION_TURN, ft);
                 }
             } else {
-                pcsl_contacts(this, e, n, true, true, &mut s);
+                pcsl_contacts(this.into(), e, n, true, true, &mut s);
             }
             pcsl_after(this, e, &s);
             let t = rb(e, TYPE);
@@ -1510,7 +1514,7 @@ fn pcsl_after(this: Ent, e: Ent, s: &PcslState) {
             }
         }
         if fx >= 0x14 {
-            pcsl_object_crush(e, this, false);
+            pcsl_object_crush(e.into(), this, false);
         }
     } else if tt == ty::OBJECT && rb(this, EFLAGS) & 1 != 0 && et == ty::VEHICLE {
         if rb(this, 0x144) != 0 {
@@ -1522,7 +1526,7 @@ fn pcsl_after(this: Ent, e: Ent, s: &PcslState) {
             }
         }
         if rb(e, 0x144) >= 0x14 {
-            pcsl_object_crush(this, e, true);
+            pcsl_object_crush(this.into(), e, true);
         }
     }
 }

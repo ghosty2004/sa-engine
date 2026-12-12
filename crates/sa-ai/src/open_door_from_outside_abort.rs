@@ -12,10 +12,11 @@ use crate::bindings::compute_anim_id;
 use sa_core::bindings::find_player_ped;
 orig! {
     /// `CVehicle::ProcessOpenDoor(CPed*, uint32 door, uint32 group, uint32 anim, float time)` (vtable +0x70)
-    fn v_vehicle_process_open_door(v: GPtr<u8>, ped: GPtr<u8>, door: u32, group: u32, anim: u32, time: u32) = thiscall vslot 0x70 => unported;
+    fn v_vehicle_process_open_door(v: GPtr<u8>, ped: Ped, door: u32, group: u32, anim: u32, time: u32) = thiscall vslot 0x70 => unported;
 }
 
 use sa_core::field::ptr_of as buf;
+use sa_world::views::Ped;
 
 /// `CTaskSimpleCarOpenDoorFromOutside::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x64AD00, `ret 0xC`).
 /// Priority 2 only (else false): the assoc (+0xC), if any, gets blend delta -1000.0; with a vehicle (+0x10)
@@ -24,7 +25,7 @@ use sa_core::field::ptr_of as buf;
 /// cleared and `FindPlayerPed(-1)` +0x474 gains 0x4000000; true.
 #[hook(addr = 0x64AD00, conv = thiscall, name = "CTaskSimpleCarOpenDoorFromOutside::MakeAbortable", expect = "51 83 7C 24 0C 02",
        route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
-pub fn open_door_from_outside_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, _event: GPtr<u8>) -> u8 {
+pub fn open_door_from_outside_make_abortable(this: GPtr<u8>, ped: Ped, priority: i32, _event: GPtr<u8>) -> u8 {
     if priority != 2 {
         return 0;
     }

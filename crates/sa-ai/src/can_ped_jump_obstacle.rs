@@ -16,6 +16,8 @@ use sa_world::bindings::vector_mul_scalar;
 use sa_world::bindings::vec_mul_assign as vector_mul_assign;
 use sa_world::bindings::vector_add_assign;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `CVector::operator/=(float)` (0x411A30; not a catalogued function, inlined here): `inv = 1 / s` kept on the
 /// x87 stack, each component `inv * c` stored.
@@ -40,9 +42,9 @@ fn vector_div_assign(v: GPtr<u8>, s: f32) {
        expect = "83 EC 30 56 8B 74 24 38",
        route = "L2", hazards = "x87-transcendental,ax-al-return,stack-residue",
        recs = "grove-walk", note = "fsqrt; CVector::operator/= at 0x411A30 inlined (not catalogued)")]
-pub fn can_ped_jump_obstacle_contacted(ped: GPtr<u8>, entity: GPtr<u8>, normal: GPtr<f32>, _pos: GPtr<u8>) -> u8 {
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let p = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
+pub fn can_ped_jump_obstacle_contacted(ped: Ped, entity: GPtr<u8>, normal: GPtr<f32>, _pos: GPtr<u8>) -> u8 {
+    let m = ped.matrix().get().ptr();
+    let p = if m.is_null() { ped.placement().ptr() } else { m.byte_add(0x30) };
     let mut from = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
     let fwd_row = m.byte_add(0x10);
     let mut dir = [rd::<f32>(fwd_row, 0), rd::<f32>(fwd_row, 4), rd::<f32>(fwd_row, 8)];
@@ -50,19 +52,19 @@ pub fn can_ped_jump_obstacle_contacted(ped: GPtr<u8>, entity: GPtr<u8>, normal: 
     if rd::<u32>(entity, 0x1C) & 0x40_0000 != 0 {
         return 0;
     }
-    if surface_is_shallow_water(GPtr::from_addr(0xB7_9538), u32::from(rd::<u8>(ped, 0xBA))) != 0 {
+    if surface_is_shallow_water(GPtr::from_addr(0xB7_9538), u32::from(ped.contact_surface().read())) != 0 {
         return 1;
     }
     let nz = x(normal.wrapping_index(2).read());
     if nz.fcom(x(f32::from_bits(0x3E2E_147B))).test_any(0x41) {
-        if groups_is_in_players_group(ped) == 0 {
+        if groups_is_in_players_group(ped.ptr()) == 0 {
             from[2] = x(from[2]).fsub_m(f32::from_bits(0x3E19_999A)).to_f32();
         }
     } else {
         if !nz.fcom(x(f32::from_bits(0x3F66_6666))).test_any(0x41) {
             return 0;
         }
-        let info = g::<GPtr<u8>>(0xA9_B0C8).wrapping_index(i32::from(rd::<i16>(ped, 0x22))).read();
+        let info = g::<GPtr<u8>>(0xA9_B0C8).wrapping_index(i32::from(ped.model_index().read() as i16)).read();
         let spheres = rd::<GPtr<u8>>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(info, 0x14), 0x2C), 8);
         let r = rd::<f32>(spheres, 0xC);
         from[2] = x(r).fmul_m(normal.wrapping_index(2).read()).fsubr_m(rd::<f32>(spheres, 8)).fadd_m(from[2]).to_f32();

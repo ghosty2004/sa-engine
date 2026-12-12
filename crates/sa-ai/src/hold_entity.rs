@@ -36,93 +36,102 @@ orig! {
 }
 
 use sa_core::field::ptr_of as vp;
+use crate::views::TaskSimpleHoldEntity;
+use sa_core::views::EntityFlags;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
-/// The matrix of the ped's bone frame `this+0x18` (`RpHAnimHierarchyGetMatrixArray` + index * 0x40).
-fn bone_matrix(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let h = GPtr::<u8>::addr(get_anim_hierarchy_from_skin_clump(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize))) as u32;
-    let frame = rd::<GPtr<u8>>(ped, 0x488 + isize::from(rd::<u8>(this, 0x18)) * 4);
-    let idx = hanim_id_get_index(GPtr::from_addr(h as usize), rd::<u32>(frame, 0x14));
-    hanim_hierarchy_get_matrix_array(GPtr::from_addr(h as usize)).byte_add(idx as isize * 0x40)
+impl TaskSimpleHoldEntity {
+    /// The matrix of the ped's bone frame `this+0x18` (`RpHAnimHierarchyGetMatrixArray` + index * 0x40).
+    fn bone_matrix(self, ped: Ped) -> GPtr<u8> {
+        let h = GPtr::<u8>::addr(get_anim_hierarchy_from_skin_clump(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize))) as u32;
+        let frame = rd::<GPtr<u8>>(ped.ptr(), 0x488 + isize::from(self.bone_frame_id().read()) * 4);
+        let idx = hanim_id_get_index(GPtr::from_addr(h as usize), rd::<u32>(frame, 0x14));
+        hanim_hierarchy_get_matrix_array(GPtr::from_addr(h as usize)).byte_add(idx as isize * 0x40)
+    }
 }
 
-/// `CTaskSimpleHoldEntity::SetPedPosition(CPed*)` (0x6940A0, thiscall, `ret 4`). Pick-up task (type 0x134):
-/// without an association (+0x38), or with the time +0x3C above its current time (+0x20) → AL = 0. Put-down
-/// task (0x135) with +0x35 clear and no association or +0x3C below its time: `DropEntity(ped, false)` when an
-/// entity is held, AL = 0. No held entity → `MakeAbortable(ped, 1, NULL)`, AL = 0. Else the entity's flag
-/// +0x1C bit 7 = the ped's; ped +0x474 bit 10 clear → the entity at the ped's position. Else bone-space offset
-/// (+0x19 bit 4): `RwV3dTransformPoints` of the offset by the bone matrix, the entity matrix
-/// `UpdateMatrix(bone)`, position = that point. Else: R = `Multiply3x3(ped matrix, offset)`, P = the bone
-/// matrix position, R = f32(P + R) per axis; a copy of the ped matrix `RotateZ(+0x1C)` becomes the entity
-/// matrix, position R. Then the entity's RW matrix is updated (`CMatrix::UpdateRwMatrix`, or
-/// `CSimpleTransform::UpdateRwMatrix` without a matrix) when it has an RW object, `UpdateRwFrame`, AL = 1.
-/// EAX's upper bytes are left from the FPU status or earlier calls in the original (not reproduced).
-#[hook(addr = 0x6940a0, conv = thiscall, name = "CTaskSimpleHoldEntity::SetPedPosition", expect = "64 A1 00 00 00 00 6A FF",
-       route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
-       note = "writes the held entity's matrix and RW frame (heap)")]
-pub fn hold_entity_set_ped_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let ty = v_task_type_he(this);
-    if ty == 0x134 {
-        let a = rd::<GPtr<u8>>(this, 0x38);
-        if a.is_null() || !x(rd::<f32>(this, 0x3C)).fcom(x(rd::<f32>(a, 0x20))).test_any(0x41) {
-            return 0;
-        }
-    } else if v_task_type_he(this) == 0x135 && rd::<u8>(this, 0x35) == 0 {
-        let a = rd::<GPtr<u8>>(this, 0x38);
-        if a.is_null() || !x(rd::<f32>(this, 0x3C)).fcom(x(rd::<f32>(a, 0x20))).test_parity(0x05) {
-            if !rd::<GPtr<u8>>(this, 8).is_null() {
-                hold_entity_drop_entity(this, ped, 0);
+#[hook]
+impl TaskSimpleHoldEntity {
+    /// `CTaskSimpleHoldEntity::SetPedPosition(CPed*)` (0x6940A0, thiscall, `ret 4`). Pick-up task (type 0x134):
+    /// without an association (+0x38), or with the time +0x3C above its current time (+0x20) → AL = 0. Put-down
+    /// task (0x135) with +0x35 clear and no association or +0x3C below its time: `DropEntity(ped, false)` when an
+    /// entity is held, AL = 0. No held entity → `MakeAbortable(ped, 1, NULL)`, AL = 0. Else the entity's flag
+    /// +0x1C bit 7 = the ped's; ped +0x474 bit 10 clear → the entity at the ped's position. Else bone-space offset
+    /// (+0x19 bit 4): `RwV3dTransformPoints` of the offset by the bone matrix, the entity matrix
+    /// `UpdateMatrix(bone)`, position = that point. Else: R = `Multiply3x3(ped matrix, offset)`, P = the bone
+    /// matrix position, R = f32(P + R) per axis; a copy of the ped matrix `RotateZ(+0x1C)` becomes the entity
+    /// matrix, position R. Then the entity's RW matrix is updated (`CMatrix::UpdateRwMatrix`, or
+    /// `CSimpleTransform::UpdateRwMatrix` without a matrix) when it has an RW object, `UpdateRwFrame`, AL = 1.
+    /// EAX's upper bytes are left from the FPU status or earlier calls in the original (not reproduced).
+    #[hook(addr = 0x6940a0, conv = thiscall, name = "CTaskSimpleHoldEntity::SetPedPosition", expect = "64 A1 00 00 00 00 6A FF",
+           route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
+           note = "writes the held entity's matrix and RW frame (heap)")]
+    pub fn set_ped_position(self, ped: Ped) -> u8 {
+        let ty = v_task_type_he(self.into());
+        if ty == 0x134 {
+            let a = self.anim_blend_association().get();
+            if a.is_null() || !x(rd::<f32>(self.ptr(), 0x3C)).fcom(x(a.current_time().read())).test_any(0x41) {
+                return 0;
             }
+        } else if v_task_type_he(self.into()) == 0x135 && self.entity_requires_processing().read_raw() == 0 {
+            let a = self.anim_blend_association().get();
+            if a.is_null() || !x(rd::<f32>(self.ptr(), 0x3C)).fcom(x(a.current_time().read())).test_parity(0x05) {
+                if !self.entity_to_hold().get().is_null() {
+                    hold_entity_drop_entity(self.into(), ped.into(), 0);
+                }
+                return 0;
+            }
+        }
+        let e = self.entity_to_hold().get();
+        if e.is_null() {
+            v_task_make_abortable_he(self.into(), ped.into(), 1, 0);
             return 0;
         }
-    }
-    let e = rd::<GPtr<u8>>(this, 8);
-    if e.is_null() {
-        v_task_make_abortable_he(this, ped, 1, 0);
-        return 0;
-    }
-    let ef = rd::<u32>(e, 0x1C);
-    wr::<u32>(e, 0x1C, ef ^ ((rd::<u32>(ped, 0x1C) ^ ef) & 0x80));
-    if rd::<u32>(ped, 0x474) & 0x400 == 0 {
-        let m = rd::<GPtr<u8>>(ped, 0x14);
-        let p = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
-        placeable_set_posn(rd::<GPtr<u8>>(this, 8), p.cast::<f32>());
-    } else if rd::<u8>(this, 0x19) & 0x10 != 0 {
-        let mut v = [rd::<f32>(this, 0xC), rd::<f32>(this, 0x10), rd::<f32>(this, 0x14)];
-        let bm = bone_matrix(this, ped);
-        rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(vp(&mut v)), GPtr::<u8>::cast::<f32>(vp(&mut v)), 1, bm);
-        matrix_update_matrix(placeable_get_matrix(rd::<GPtr<u8>>(this, 8)), bm);
-        placeable_set_posn(rd::<GPtr<u8>>(this, 8), GPtr::<u8>::cast::<f32>(vp(&mut v)));
-    } else {
-        let mut off = [rd::<f32>(this, 0xC), rd::<f32>(this, 0x10), rd::<f32>(this, 0x14)];
-        let mut tmp = [0f32; 3];
-        let r = multiply_3x3(vp(&mut tmp), rd::<GPtr<u8>>(ped, 0x14), vp(&mut off));
-        let mut rv = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
-        let bp = bone_matrix(this, ped).byte_add(0x30);
-        let pm = rd::<GPtr<u8>>(ped, 0x14);
-        for (i, v) in rv.iter_mut().enumerate() {
-            *v = x(rd::<f32>(bp, i as isize * 4)).fadd_m(*v).to_f32();
-        }
-        let mut mat = [0u32; 0x48 / 4];
-        let mp: GPtr<u8> = GPtr::from_raw(mat.as_mut_ptr()).cast();
-        matrix_copy_ctor(mp, pm);
-        matrix_rotate_z(mp, f32::from_bits(rd::<u32>(this, 0x1C)));
-        matrix_assign(placeable_get_matrix(rd::<GPtr<u8>>(this, 8)), mp);
-        placeable_set_posn(rd::<GPtr<u8>>(this, 8), GPtr::<u8>::cast::<f32>(vp(&mut rv)));
-        matrix_dtor(mp);
-    }
-    let e = rd::<GPtr<u8>>(this, 8);
-    let rw = rd::<GPtr<u8>>(e, 0x18);
-    if !rw.is_null() {
-        let frame_m = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-        let m = rd::<GPtr<u8>>(e, 0x14);
-        if m.is_null() {
-            simple_transform_update_rw_matrix(e.byte_add(4), frame_m);
+        let ef = e.flags().read().bits();
+        e.flags().write(EntityFlags::from_bits_retain(ef ^ ((rd::<u32>(ped.ptr(), 0x1C) ^ ef) & 0x80)));
+        if ped.ped_flags3().read().bits() & 0x400 == 0 {
+            let m = ped.matrix().get();
+            let p = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
+            placeable_set_posn(self.entity_to_hold().read().into(), p.cast::<f32>());
+        } else if self.bone_flags().read() & 0x10 != 0 {
+            let mut v = [self.position().x().read(), self.position().y().read(), self.position().z().read()];
+            let bm = self.bone_matrix(ped);
+            rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(vp(&mut v)), GPtr::<u8>::cast::<f32>(vp(&mut v)), 1, bm);
+            matrix_update_matrix(placeable_get_matrix(self.entity_to_hold().read().into()), bm);
+            placeable_set_posn(self.entity_to_hold().read().into(), GPtr::<u8>::cast::<f32>(vp(&mut v)));
         } else {
-            matrix_update_rw_matrix(m, frame_m);
+            let mut off = [self.position().x().read(), self.position().y().read(), self.position().z().read()];
+            let mut tmp = [0f32; 3];
+            let r = multiply_3x3(vp(&mut tmp), ped.matrix().read().into(), vp(&mut off));
+            let mut rv = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
+            let bp = self.bone_matrix(ped).byte_add(0x30);
+            let pm = ped.matrix().get();
+            for (i, v) in rv.iter_mut().enumerate() {
+                *v = x(rd::<f32>(bp, i as isize * 4)).fadd_m(*v).to_f32();
+            }
+            let mut mat = [0u32; 0x48 / 4];
+            let mp: GPtr<u8> = GPtr::from_raw(mat.as_mut_ptr()).cast();
+            matrix_copy_ctor(mp, pm.into());
+            matrix_rotate_z(mp, self.rotation().read());
+            matrix_assign(placeable_get_matrix(self.entity_to_hold().read().into()), mp);
+            placeable_set_posn(self.entity_to_hold().read().into(), GPtr::<u8>::cast::<f32>(vp(&mut rv)));
+            matrix_dtor(mp);
         }
+        let e = self.entity_to_hold().get();
+        let rw = e.rw_object().read();
+        if !rw.is_null() {
+            let frame_m = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
+            let m = e.matrix().get();
+            if m.is_null() {
+                simple_transform_update_rw_matrix(e.ptr().byte_add(4), frame_m);
+            } else {
+                matrix_update_rw_matrix(m.into(), frame_m);
+            }
+        }
+        entity_update_rw_frame(GPtr::<u8>::from(self.entity_to_hold().read()).into());
+        1
     }
-    entity_update_rw_frame(rd::<GPtr<u8>>(this, 8));
-    1
 }
 
-pub const HOOKS: &[HookReg] = &[HOOK_HOLD_ENTITY_SET_PED_POSITION];
+pub const HOOKS: &[HookReg] = &[HOOK_TASK_SIMPLE_HOLD_ENTITY_SET_PED_POSITION];

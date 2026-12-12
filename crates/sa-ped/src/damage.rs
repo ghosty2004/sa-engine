@@ -348,7 +348,7 @@ pub fn compute_damage_response(this: GPtr<u8>, ped: GPtr<u8>, r: GPtr<u8>, speak
         return;
     }
     wr::<GPtr<u8>>(ped, 0x764, src);
-    crate::ped::register_reference(src, GPtr::<GPtr<u8>>::cast::<u8>(ped.byte_add(0x764).cast()));
+    crate::ped::register_reference(src.into(), GPtr::<GPtr<u8>>::cast::<u8>(ped.byte_add(0x764).cast()));
     wr::<u32>(ped, 0x768, g::<u32>(0xB7CB84).read());
     let s = rd::<GPtr<u8>>(this, 0);
     if rd::<u8>(s, 0x36) & 7 == 3 && ped_is_player(s) != 0 {

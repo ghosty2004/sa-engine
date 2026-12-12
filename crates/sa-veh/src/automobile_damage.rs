@@ -71,6 +71,10 @@ fn dot_at(p: GPtr<u8>, off: isize, v: GPtr<u8>) -> X87 {
 }
 
 use sa_world::world::common::entity_type as etype;
+use sa_core::timer::TIME_MS;
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
+use sa_world::views::VehicleFlags;
+use sa_core::game::CURR_AREA;
 
 /// The explicit path asks `CanVehicleBeDamaged` instead. Health then drops by `(i - threshold) *
 /// collisionDamageMultiplier * 0.6 * factor` (x7 for 0x1AC hit by the player, x30 for
@@ -96,7 +100,7 @@ pub fn automobile_vehicle_damage(
     dir_in: GPtr<u8>,
     weapon: u32,
 ) {
-    if rd::<u8>(this.into(), 0x42A) & 0x20 == 0 {
+    if !this.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
         return;
     }
     let zero = X87::zero();
@@ -152,10 +156,10 @@ pub fn automobile_vehicle_damage(
             && !ge(d, gf(0x8D_31C8).fchs())
             && !le(x(dmg).fdiv_m(this.mass().read()), gf(0x8D_31C4))
         {
-            wr::<u8>(this.into(), 0x3BB, 0x13);
-            wr::<u32>(this.into(), 0x3BC, g::<u32>(0xB7_CB84).read().wrapping_add(4000));
+            wr::<u8>(this.ptr(), 0x3BB, 0x13);
+            wr::<u32>(this.ptr(), 0x3BC, TIME_MS.get().wrapping_add(4000));
         }
-        if g::<u32>(0xB7_2914).read() != 0 && !le(d.fabs(), gf(0x8D_31C8)) {
+        if (CURR_AREA.get() as u32) != 0 && !le(d.fabs(), gf(0x8D_31C8)) {
             if damager.is_null() {
                 return automobile_vehicle_damage_tail(
                     this, dmg, comp, damager, coors, dir, weapon, threshold, factor,
@@ -217,7 +221,7 @@ fn automobile_vehicle_damage_tail(
     threshold: f32,
     factor: f32,
 ) {
-    let player_status = rd::<u8>(this.into(), 0x36) & 0xF8 == 0;
+    let player_status = rd::<u8>(this.ptr(), 0x36) & 0xF8 == 0;
     if !player_status {
         if this.physical_flags().read().contains(PhysicalFlags::INVULNERABLE)
             && !damager.is_null()
@@ -237,7 +241,7 @@ fn automobile_vehicle_damage_tail(
     {
         return;
     }
-    if !le(x(dmg), x(threshold)) && rd::<u8>(this.into(), 0x36) & 0xF8 != 0x28 {
+    if !le(x(dmg), x(threshold)) && rd::<u8>(this.ptr(), 0x36) & 0xF8 != 0x28 {
         damage_effects(
             this.into(), &mut dmg, comp, damager, coors, dir, weapon, threshold, factor,
         );
@@ -251,9 +255,9 @@ fn automobile_vehicle_damage_tail(
         set_engine_status(dm.into(), 0xE1);
         let e = GPtr::<u8>::from(this.damage_entity().read());
         this.burn_timer().write(0.0);
-        wr::<GPtr<u8>>(this.into(), 0x928, e);
+        this.explosion_victim().set(e.into());
         if !e.is_null() {
-            register_reference(e, this.ptr().byte_add(0x928));
+            register_reference(e.into(), this.ptr().byte_add(0x928));
         }
         let p = pick_random_passenger(this.into());
         if !p.is_null() {
@@ -314,7 +318,7 @@ fn damage_effects(
     if !damager.is_null() && etype(damager) == 2 {
         wr::<u8>(this, 0x508, 0x31);
         wr::<GPtr<u8>>(this, 0x50C, damager);
-        register_reference(damager, this.byte_add(0x50C));
+        register_reference(damager.into(), this.byte_add(0x50C));
     }
     let dm = this.byte_add(0x5A0);
     // L3c..L30: the light statuses before the damage
@@ -323,8 +327,8 @@ fn damage_effects(
         *l = get_light_status(dm, i as u32);
     }
     if rd::<u8>(this, 0x36) & 0xF8 == 0 {
-        let idx = usize::from(g::<u8>(0xB7_CD74).read());
-        g::<u32>(0xB7_CE68 + idx * 0x190).write(g::<u32>(0xB7_CB84).read());
+        let idx = usize::from(PLAYER_IN_FOCUS.get());
+        g::<u32>(0xB7_CE68 + idx * 0x190).write(TIME_MS.get());
     }
     // Ac: |moveSpeed|^2 as stored
     let (mx, my, mz) = (ld(this, 0x44), ld(this, 0x48), ld(this, 0x4C));
@@ -362,7 +366,7 @@ fn damage_effects(
     }
     *dmg = d;
     if !le(x(d), zero) {
-        health_damage(this, d, culprit);
+        health_damage(this.into(), d, culprit);
     }
     for (i, &l) in lights.iter().enumerate() {
         if l != 1 && get_light_status(dm, i as u32) == 1 {
@@ -372,25 +376,25 @@ fn damage_effects(
     }
 }
 
-fn health_damage(this: GPtr<u8>, d: f32, culprit: GPtr<u8>) {
+fn health_damage(this: Automobile, d: f32, culprit: GPtr<u8>) {
     let five = c(0x40A0_0000);
     if !culprit.is_null()
         && etype(culprit) == 2
         && !rd::<GPtr<u8>>(culprit, 0x460).is_null()
-        && !rd::<GPtr<u8>>(this, 0x460).is_null()
+        && !this.driver().get().ptr().is_null()
         && !le(x(d), five)
     {
         let mut diff = [0f32; 3];
         let dp = GPtr::from_raw(diff.as_mut_ptr()).cast::<u8>();
-        vector_difference(dp, culprit.byte_add(0x44), this.byte_add(0x44));
+        vector_difference(dp, culprit.byte_add(0x44), this.ptr().byte_add(0x44));
         let v = x(diff[1])
-            .fmul_m(rd::<f32>(this, 0xE4))
-            .fadd(x(diff[2]).fmul_m(rd::<f32>(this, 0xE8)))
-            .fadd(x(diff[0]).fmul_m(rd::<f32>(this, 0xE0)));
+            .fmul_m(this.last_collision_impact_velocity().y().read())
+            .fadd(x(diff[2]).fmul_m(this.last_collision_impact_velocity().z().read()))
+            .fadd(x(diff[0]).fmul_m(this.last_collision_impact_velocity().x().read()));
         let (veh, other) = if ge(v, X87::zero()) {
-            (culprit, this)
+            (culprit, this.into())
         } else {
-            (this, culprit)
+            (this.into(), culprit)
         };
         // L2c: the event (the frame reserves 0x28 bytes up to the SEH state)
         let mut ev = [0u32; 10];
@@ -398,63 +402,63 @@ fn health_damage(this: GPtr<u8>, d: f32, culprit: GPtr<u8>) {
         event_vehicle_damage_collision_ctor(evp, veh, other, 0x31);
         let driver = rd::<GPtr<u8>>(veh, 0x460);
         event_group_add(rd::<GPtr<u8>>(driver, 0x47C).byte_add(0x68), evp, 0);
-        react_to_vehicle_damage(this, rd::<GPtr<u8>>(veh, 0x460));
+        react_to_vehicle_damage(this.into(), rd::<GPtr<u8>>(veh, 0x460));
         wr::<u32>(evp, 0, 0x87_10D0);
         event_vehicle_damage_dtor(evp);
     }
     if !le(x(d), five) {
-        let e = rd::<GPtr<u8>>(this, 0xDC);
-        if !rd::<GPtr<u8>>(this, 0x460).is_null()
+        let e = this.damage_entity().get().ptr();
+        if !this.driver().get().ptr().is_null()
             && !e.is_null()
             && etype(e) == 2
-            && !(find_player_vehicle(-1, 0) == this && rd::<u8>(e, 0x4A4) == 2)
+            && !(find_player_vehicle(-1, 0) == this.ptr() && rd::<u8>(e, 0x4A4) == 2)
             && !rd::<GPtr<u8>>(e, 0x460).is_null()
         {
-            let t = get_vehicle_type_for_audio(this.byte_add(0x138)) as u16 as i16;
+            let t = get_vehicle_type_for_audio(this.ptr().byte_add(0x138)) as u16 as i16;
             let ctx = match t {
                 0 => 0x43,
                 1 => 0x42,
                 _ => 0x44,
             };
-            ped_say(rd::<GPtr<u8>>(this, 0x460), ctx, 0, f32::from_bits(0x3F28_F5C3), 0, 0, 0);
+            ped_say(this.driver().get().ptr(), ctx, 0, f32::from_bits(0x3F28_F5C3), 0, 0, 0);
         }
-        if find_player_vehicle(-1, 0) == this && !e.is_null() {
+        if find_player_vehicle(-1, 0) == this.ptr() && !e.is_null() {
             let p = pick_random_passenger(this.into());
             if !p.is_null() {
                 let ctx = if etype(e) == 3 { 0x24 } else { 0x1D };
                 ped_say(p, ctx, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }
         }
-        interesting_events_add(GPtr::from_addr(0xC0_B058), 0x11, this);
+        interesting_events_add(GPtr::from_addr(0xC0_B058), 0x11, this.into());
     }
     // ebx: the health before, as an integer
-    let before = ftol32(ld(this, 0x4C0));
-    let mission = rd::<u8>(this, 0x429) & 0x80 != 0;
-    let loss = if find_player_vehicle(-1, 0) == this {
+    let before = ftol32(ld(this.into(), 0x4C0));
+    let mission = this.vehicle_flags().byte_intersects(VehicleFlags::TAKE_LESS_DAMAGE);
+    let loss = if find_player_vehicle(-1, 0) == this.ptr() {
         x(d).fmul_m(if mission { f32::from_bits(0x3E2A_AAAB) } else { 0.5 })
     } else if mission {
         x(d).fmul_m(ONE_TWELFTH.get())
     } else {
-        let e = rd::<GPtr<u8>>(this, 0xDC);
+        let e = this.damage_entity().get().ptr();
         if !e.is_null() && e == find_player_vehicle(-1, 0) {
             x(d).fmul_m(TWO_THIRDS.get())
         } else {
             x(d).fmul_m(QUARTER.get())
         }
     };
-    wr::<f32>(this, 0x4C0, loss.fsubr_m(rd::<f32>(this, 0x4C0)).to_f32());
+    this.health().write(loss.fsubr_m(this.health().read()).to_f32());
     if g::<u8>(0x96_9164).read() != 0 {
-        let e = rd::<GPtr<u8>>(this, 0xDC);
+        let e = this.damage_entity().get().ptr();
         if !e.is_null() && e == find_player_vehicle(-1, 0) {
-            v_blow_up_car(this, rd::<GPtr<u8>>(this, 0xDC), 0);
+            v_blow_up_car(this.into(), this.damage_entity().get().ptr(), 0);
             return;
         }
     }
-    if !ld(this, 0x4C0).fcom(X87::zero()).test_parity(0x41) && (before as i16) > 0 {
-        let e = rd::<GPtr<u8>>(this, 0xDC);
-        wr::<u32>(this, 0x4C0, 0x3F80_0000);
-        if !e.is_null() && rd::<u16>(e, 0x22) == 0x1B0 && find_player_vehicle(-1, 0) != this {
-            v_blow_up_car(this, rd::<GPtr<u8>>(this, 0xDC), 0);
+    if !ld(this.into(), 0x4C0).fcom(X87::zero()).test_parity(0x41) && (before as i16) > 0 {
+        let e = this.damage_entity().get();
+        this.health().write(f32::from_bits(0x3F80_0000));
+        if !e.is_null() && e.model_index().read() == 0x1B0 && find_player_vehicle(-1, 0) != this.ptr() {
+            v_blow_up_car(this.into(), this.damage_entity().get().ptr(), 0);
         }
     }
 }

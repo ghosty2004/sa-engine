@@ -20,6 +20,9 @@ const ENTER_CAR_AS_DRIVER_VT: u32 = 0x86_EAAC;
 const FALLBACK_VT: u32 = 0x85_9CFC;
 
 use sa_world::world::common::entity_pos as pos;
+use sa_world::views::Ped;
+use sa_core::view::View;
+use crate::views::TaskComplexEnterAnyCarAsDriver;
 
 /// A `CTaskComplexEnterCarAsDriver` for `v`: `CTaskComplexEnterCar(v, true, false, false, false)`, then its vtable.
 fn enter_as_driver(v: GPtr<u8>) -> GPtr<u8> {
@@ -32,54 +35,57 @@ fn enter_as_driver(v: GPtr<u8>) -> GPtr<u8> {
     t
 }
 
-/// `CTaskComplexEnterAnyCarAsDriver::CreateFirstSubTask(CPed*)` (0x643510, thiscall, `ret 4`): the vehicle scanner's
-/// (intelligence +0xD4) closest vehicle when stealable; else the nearest stealable vehicle of the scanner's 16
-/// entities (+0xE0; squared distance `(dz² + dy²) + dx²` of `ped - vehicle`, strictly less than the best so far,
-/// which starts at FLT_MAX); else an 8-byte task with vtable 0x859CFC. Each as a new task (null when the
-/// allocation fails).
-#[hook(addr = 0x643510, conv = thiscall, name = "CTaskComplexEnterAnyCarAsDriver::CreateFirstSubTask",
-       expect = "64 A1 00 00 00 00 6A FF 68 31 22 84 00",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk",
-       note = "the SEH frame is not reproduced")]
-pub fn enter_any_car_as_driver_create_first_sub_task(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
-    let v = scanner_closest_vehicle(intel.byte_add(0xD4));
-    if !v.is_null() && is_vehicle_stealable(v, ped) != 0 {
-        return enter_as_driver(v);
-    }
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
-    let mut best = f32::MAX;
-    let mut closest = GPtr::<u8>::NULL;
-    for i in 0..16 {
-        let v = rd::<GPtr<u8>>(intel, 0xE0 + 4 * i);
-        if v.is_null() {
-            continue;
+#[hook]
+impl TaskComplexEnterAnyCarAsDriver {
+    /// `CTaskComplexEnterAnyCarAsDriver::CreateFirstSubTask(CPed*)` (0x643510, thiscall, `ret 4`): the vehicle scanner's
+    /// (intelligence +0xD4) closest vehicle when stealable; else the nearest stealable vehicle of the scanner's 16
+    /// entities (+0xE0; squared distance `(dz² + dy²) + dx²` of `ped - vehicle`, strictly less than the best so far,
+    /// which starts at FLT_MAX); else an 8-byte task with vtable 0x859CFC. Each as a new task (null when the
+    /// allocation fails).
+    #[hook(addr = 0x643510, conv = thiscall, name = "CTaskComplexEnterAnyCarAsDriver::CreateFirstSubTask",
+           expect = "64 A1 00 00 00 00 6A FF 68 31 22 84 00",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk",
+           note = "the SEH frame is not reproduced")]
+    pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
+        let intel = ped.intelligence().read();
+        let v = scanner_closest_vehicle(intel.byte_add(0xD4));
+        if !v.is_null() && is_vehicle_stealable(v, ped.ptr()) != 0 {
+            return enter_as_driver(v);
         }
-        let (vp, pp) = (pos(v), pos(ped));
-        let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(vp, 0));
-        let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(vp, 4));
-        let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(vp, 8));
-        let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-        let stored = d.to_f32();
-        if d.fcom(x(best)).test_parity(5) {
-            continue;
+        let intel = ped.intelligence().read();
+        let mut best = f32::MAX;
+        let mut closest = GPtr::<u8>::NULL;
+        for i in 0..16 {
+            let v = rd::<GPtr<u8>>(intel, 0xE0 + 4 * i);
+            if v.is_null() {
+                continue;
+            }
+            let (vp, pp) = (pos(v), pos(ped.ptr()));
+            let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(vp, 0));
+            let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(vp, 4));
+            let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(vp, 8));
+            let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
+            let stored = d.to_f32();
+            if d.fcom(x(best)).test_parity(5) {
+                continue;
+            }
+            if is_vehicle_stealable(v, ped.ptr()) != 0 {
+                best = stored;
+                closest = v;
+            }
         }
-        if is_vehicle_stealable(v, ped) != 0 {
-            best = stored;
-            closest = v;
+        if !closest.is_null() {
+            return enter_as_driver(closest);
         }
+        let t = task_new(8);
+        if t.is_null() {
+            return t;
+        }
+        task_complex_ctor(t);
+        wr::<u32>(t, 0, FALLBACK_VT);
+        t
     }
-    if !closest.is_null() {
-        return enter_as_driver(closest);
-    }
-    let t = task_new(8);
-    if t.is_null() {
-        return t;
-    }
-    task_complex_ctor(t);
-    wr::<u32>(t, 0, FALLBACK_VT);
-    t
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_ENTER_ANY_CAR_AS_DRIVER_CREATE_FIRST_SUB_TASK];
+pub const HOOKS: &[HookReg] = &[HOOK_TASK_COMPLEX_ENTER_ANY_CAR_AS_DRIVER_CREATE_FIRST_SUB_TASK];

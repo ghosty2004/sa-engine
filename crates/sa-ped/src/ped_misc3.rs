@@ -131,7 +131,7 @@ pub fn set_aim_flag_heading(this: GPtr<u8>, heading: u32) {
     wr::<u32>(this, 0x46C, (f1 & 0xFFFF_FFDF) | 0x10);
     wr::<u32>(this, 0x748, 0);
     if !e.is_null() {
-        clean_up_old_reference(e, slot.cast::<u8>());
+        clean_up_old_reference(e.into(), slot.cast::<u8>());
     }
     if rd::<u32>(this, 0x46C) & 0x0400_0000 != 0 {
         wr::<u32>(this, 0x528, rd::<u32>(this, 0x528) & 0xFFFF_FFFB);
@@ -167,7 +167,7 @@ pub fn flag_to_destroy_when_next_processed(this: GPtr<u8>) {
     let drv = rd::<GPtr<u8>>(veh, 0x460);
     if drv == this {
         if !drv.is_null() {
-            clean_up_old_reference(drv, veh.byte_add(0x460));
+            clean_up_old_reference(drv.into(), veh.byte_add(0x460));
         }
         let veh = rd::<GPtr<u8>>(vslot, 0);
         wr::<u32>(veh, 0x460, 0);
@@ -185,7 +185,7 @@ pub fn flag_to_destroy_when_next_processed(this: GPtr<u8>) {
     if vehicle_is_pointer_valid(rd::<GPtr<u8>>(vslot, 0)) != 0 {
         let v = rd::<GPtr<u8>>(vslot, 0);
         if !v.is_null() {
-            clean_up_old_reference(v, vslot.cast::<u8>());
+            clean_up_old_reference(v.into(), vslot.cast::<u8>());
         }
     }
     wr::<u32>(vslot, 0, 0);

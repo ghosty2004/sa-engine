@@ -38,6 +38,7 @@ use sa_world::world::common::entity_pos;
 /// , inlined in the original.
 use sa_world::world::entity::get_heading as heading;
 use sa_world::world::stats_travel::speed_sq;
+use sa_world::views::VehicleFlags;
 
 orig! {
     fn prune_wake_trail(b: GPtr<u8>) = thiscall 0x6F0E20 => crate::wake_locks_component_rotation::boat_prune_wake_trail;
@@ -80,7 +81,7 @@ impl Boat {
         if rd::<i32>(wanted, 0x2C) > 0 && self.model_index().read() == 0x1AE {
             let pv = find_player_vehicle(-1, 0);
             if !pv.is_null() && get_vehicle_appearance(pv) == 4 {
-                let mission = rd::<i8>(self.into(), 0x3BA);
+                let mission = rd::<i8>(self.ptr(), 0x3BA);
                 if mission >= 2 && (mission <= 5 || mission == 0x15) {
                     let now = time_ms();
                     if now > self.next_talk_timer().read() {
@@ -93,11 +94,11 @@ impl Boat {
         update_clump_alpha(self.into());
         process_car_alarm(self.into());
         let unlock = || {
-            wr::<u8>(self.into(), 0x5AC, rd::<u8>(self.into(), 0x5AC) & 0xFB);
+            wr::<u8>(self.ptr(), 0x5AC, rd::<u8>(self.ptr(), 0x5AC) & 0xFB);
             self.locked_heading().write(f32::from_bits(NO_HEADING));
         };
         let in_water = || {
-            wr::<u8>(self.into(), 0x5AC, rd::<u8>(self.into(), 0x5AC) | 3);
+            wr::<u8>(self.ptr(), 0x5AC, rd::<u8>(self.ptr(), 0x5AC) | 3);
             self.physical_flags().update(|f| f | PhysicalFlags::SUBMERGED_IN_WATER);
         };
         match self.info().status().get() {
@@ -126,7 +127,7 @@ impl Boat {
             }
             4 | 5 => {
                 in_water();
-                wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
+                self.vehicle_flags().byte_remove(VehicleFlags::IS_HANDBRAKE_ON);
                 self.steer_angle().write(0.0);
                 self.brake_pedal().write(0.5);
                 self.gas_pedal().write(0.0);
@@ -138,7 +139,7 @@ impl Boat {
                 let d = dx.fmul(dx).fadd(dy.fmul(dy)).fadd(dz.fmul(dz)).fsqrt();
                 if !le_or_nan(d, x(150.0)) {
                     for o in [0x44isize, 0x48, 0x4C, 0x50, 0x54, 0x58] {
-                        wr::<u32>(self.into(), o, 0);
+                        wr::<u32>(self.ptr(), o, 0);
                     }
                     return;
                 }
@@ -173,7 +174,7 @@ impl Boat {
             if status == 0 && !get_percentage_progress().fcom(x(100.0)).c0() {
                 dmg = f32_of(x(dmg).fmul_m(HALF.get()));
             }
-            let less = rd::<i8>(self.into(), 0x429) < 0;
+            let less = rd::<i8>(self.ptr(), 0x429) < 0;
             let loss = if self == find_player_vehicle(-1, 0) {
                 let d = x(dmg).fsub_m(TWENTY_FIVE.get());
                 if less { d.fmul_m(ONE_SIXTH.get()) } else { d.fmul_m(HALF.get()) }
@@ -189,7 +190,7 @@ impl Boat {
             let h = x(self.health().read()).fcom(x(ZERO.get()));
             if !h.test_parity(0x41) && gt(x(saved), x(ZERO.get())) {
                 self.health().write(1.0);
-                wr::<u32>(self.into(), 0x60C, rd::<u32>(self.into(), 0xDC));
+                wr::<u32>(self.ptr(), 0x60C, rd::<u32>(self.ptr(), 0xDC));
             }
         }
         // fire
@@ -199,7 +200,7 @@ impl Boat {
             let f = self.fire_particle().read();
             if !f.is_null() {
                 fx_kill(f);
-                wr::<u32>(self.into(), 0x57C, 0);
+                self.fire_particle().write(GPtr::NULL);
             }
         } else {
             let p = entity_pos(self.into());
@@ -213,7 +214,7 @@ impl Boat {
                 };
                 off[2] = f32_of(x(off[2]).fadd_m(ONE.get()));
                 if lt(x(self.health().read()), x(250.0)) {
-                    if rd::<u32>(self.into(), 0x57C) == 0 {
+                    if rd::<u32>(self.ptr(), 0x57C) == 0 {
                         let mm = get_modelling_matrix(self.into());
                         if !mm.is_null() {
                             let fx = fx_create_system(GPtr::from_addr(0xA9_AE80), GPtr::from_addr(0x85_AA68), vp(&mut off), mm, 0);
@@ -249,7 +250,7 @@ impl Boat {
         } else if g::<u8>(0x96_9153).read() != 0 {
             flying_control(self.into(), 5, marker, marker, marker, marker);
         }
-        if rd::<u8>(self.into(), 0x5AC) & 4 == 0 {
+        if rd::<u8>(self.ptr(), 0x5AC) & 4 == 0 {
             return;
         }
         self.move_speed().x().write(0.0);

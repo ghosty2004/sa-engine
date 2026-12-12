@@ -202,7 +202,7 @@ fn time_for_newcam(this: GPtr<u8>, seq: i32, start: u32) -> bool {
             let mut v = v_from_fixed(this, false);
             gt(mag(&mut v), x(38.0)) && moving(&v)
         }
-        7 => after(start, 2000) && entity_get_is_on_screen(player_vehicle()) == 0,
+        7 => after(start, 2000) && entity_get_is_on_screen(player_vehicle().into()) == 0,
         8 => {
             if long() || boat_skip(this) || !los_target_cam(this) || after(start, 1000) {
                 return true;

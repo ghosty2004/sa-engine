@@ -59,14 +59,14 @@ fn change_cam_target_reference(this: GPtr<u8>) {
     let slot = active_cam(Camera::from(this)).ptr().byte_add(0x21C);
     let old = slot.cast::<GPtr<u8>>().read();
     if !old.is_null() {
-        clean_up_old_reference(old, slot.cast::<u8>());
+        clean_up_old_reference(old.into(), slot.cast::<u8>());
     }
     active_cam(Camera::from(this))
         .ptr().byte_add(0x21C)
         .cast::<GPtr<u8>>()
         .write(rd::<GPtr<u8>>(this, 0x958));
     let slot = active_cam(Camera::from(this)).ptr().byte_add(0x21C);
-    register_reference(slot.cast::<GPtr<u8>>().read(), slot);
+    register_reference(slot.cast::<GPtr<u8>>().read().into(), slot);
 }
 
 /// The active cam's fixed-mode vector (+0x154), source (+0x160) and up offset (+0x16C) from the camera's

@@ -13,6 +13,9 @@ use crate::common::*;
 use crate::bindings::bbox_planes_uncached;
 use crate::bindings::bbox_centre_uncached;
 use crate::bindings::bbox_corners_uncached;
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_core::rdata;
 
 /// `CPedGeometryAnalyser::ComputeEntityBoundingBoxPlanesUncachedAll(float z, CEntity&, CVector* normals, float* ds)`
 /// (0x5F2B80, cdecl): the four corners on the stack (0x30 bytes), then the planes through them.
@@ -44,13 +47,13 @@ pub fn bbox_centre_uncached_all(z: u32, e: GPtr<u8>, out: GPtr<u8>) {
 #[hook(addr = 0x5F3730, conv = cdecl, name = "CPedGeometryAnalyser::ComputeMoveDirToAvoidEntity-OG",
        expect = "83 EC 74 56 8B 74 24 7C", route = "L2", hazards = "none", recs = "car-enter",
        note = "a <= b picks normal 3 (gta-reversed: normal 1)")]
-pub fn compute_move_dir_to_avoid_entity(ped: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) {
+pub fn compute_move_dir_to_avoid_entity(ped: Ped, e: GPtr<u8>, out: GPtr<u8>) {
     let pos = || {
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+        let m = ped.matrix().get();
         if m.is_null() {
-            ped.byte_add(4)
+            ped.ptr().byte_add(4)
         } else {
-            m.byte_add(0x30)
+            m.ptr().byte_add(0x30)
         }
     };
     let z = rd::<u32>(pos(), 8);
@@ -79,7 +82,7 @@ pub fn compute_move_dir_to_avoid_entity(ped: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8
             wr::<u32>(out, k * 4, rd::<u32>(n, k * 4));
         }
     };
-    let zero = x(g::<f32>(0x858B50).read());
+    let zero = x(rdata::ZERO.get());
     if !a.fcom(zero).test_any(0x41) {
         copy(1);
     } else if !x(b).fcom(zero).test_any(0x41) || a.fcom(x(b)).test_any(0x41) {

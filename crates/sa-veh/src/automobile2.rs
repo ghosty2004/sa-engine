@@ -14,6 +14,8 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, g, jne_mask, model_info, rand_at, rd, wr, x, xi};
+use sa_core::timer::TIME_STEP;
+use sa_world::collision::surface::WET_ROADS;
 
 
 pub use crate::bindings::audio_add_event_entity;
@@ -86,10 +88,10 @@ impl Automobile {
     pub fn destructor(self) {
         self.vtable().write(0x0087_1120);
         for off in [0x57C, 0x978, 0x97C] {
-            let fx = rd::<GPtr<u8>>(self.into(), off);
+            let fx = rd::<GPtr<u8>>(self.ptr(), off);
             if !fx.is_null() {
                 fx_kill(fx);
-                wr::<u32>(self.into(), off, 0);
+                wr::<u32>(self.ptr(), off, 0);
             }
         }
         audio_terminate(self.ptr().byte_add(0x138));
@@ -124,7 +126,7 @@ impl Automobile {
     /// untouched.
     #[hook(addr = 0x6A2210, conv = thiscall, name = "CAutomobile::GetComponentWorldPosition", expect = "8B 44 24 04 8B 84 81 48 06 00 00", this = "CAutomobile")]
     pub fn get_component_world_position(self, comp: i32, out: GPtr<u32>) {
-        let node = rd::<GPtr<u8>>(self.into(), (comp as isize).wrapping_mul(4).wrapping_add(0x648));
+        let node = rd::<GPtr<u8>>(self.ptr(), (comp as isize).wrapping_mul(4).wrapping_add(0x648));
         if node.is_null() {
             return;
         }
@@ -169,7 +171,7 @@ impl Automobile {
 }
 
 fn car_node(car: Automobile, node: i32) -> GPtr<u8> {
-    rd::<GPtr<u8>>(car.into(), (node as isize).wrapping_mul(4).wrapping_add(0x648))
+    rd::<GPtr<u8>>(car.ptr(), (node as isize).wrapping_mul(4).wrapping_add(0x648))
 }
 
 fn node_damageable(car: Automobile, node: i32) -> bool {
@@ -180,7 +182,7 @@ fn node_damageable(car: Automobile, node: i32) -> bool {
 
 fn free_bouncing_panel(car: Automobile, node: i32) -> Result<isize, ()> {
     for k in 0..4isize {
-        let id = rd::<u16>(car.into(), 0x6AC + 0x20 * k);
+        let id = rd::<u16>(car.ptr(), 0x6AC + 0x20 * k);
         if id == 0xFFFF {
             return Ok(k);
         }
@@ -454,13 +456,13 @@ impl Automobile {
         for i in 0..4isize {
             let r_off = 0x7D4 + 4 * i;
             let comp = || {
-                x(rd::<f32>(self.into(), 0x888 + 4 * i))
-                    .fsub_m(rd::<f32>(self.into(), 0x878 + 4 * i))
-                    .fdiv_m(rd::<f32>(self.into(), 0x888 + 4 * i))
+                x(rd::<f32>(self.ptr(), 0x888 + 4 * i))
+                    .fsub_m(rd::<f32>(self.ptr(), 0x878 + 4 * i))
+                    .fdiv_m(rd::<f32>(self.ptr(), 0x888 + 4 * i))
             };
-            let surf = rd::<u8>(self.into(), 0x747 + 0x2C * i);
+            let surf = rd::<u8>(self.ptr(), 0x747 + 0x2C * i);
             if dm_get_wheel_status(dm, (i as i32) as u32) == 2 {
-                wr::<u32>(self.into(), r_off, g::<u32>(0x870FD0).read());
+                wr::<u32>(self.ptr(), r_off, ONE_870FD0.get().to_bits());
                 continue;
             }
             if dm_get_wheel_status(dm, (i as i32) as u32) == 1 {
@@ -473,17 +475,17 @@ impl Automobile {
                 }
                 let v = comp()
                     .fmul_m(QUARTER_8710B0.get())
-                    .fadd_m(rd::<f32>(self.into(), r_off));
-                wr::<f32>(self.into(), r_off, f32_of(v));
+                    .fadd_m(rd::<f32>(self.ptr(), r_off));
+                wr::<f32>(self.ptr(), r_off, f32_of(v));
                 if !jne_mask(v, x(one), 0x41) {
-                    wr::<u32>(self.into(), r_off, g::<u32>(0x870FD0).read());
+                    wr::<u32>(self.ptr(), r_off, ONE_870FD0.get().to_bits());
                 }
                 continue;
             }
-            if !x(rd::<f32>(self.into(), r_off)).fcom(x(one)).test_parity(0x05)
+            if !x(rd::<f32>(self.ptr(), r_off)).fcom(x(one)).test_parity(0x05)
                 && get_adhesion_group(
                     GPtr::from_addr(0xB7_9538),
-                    u32::from(rd::<u8>(self.into(), 0x747 + 0x2C * i)),
+                    u32::from(rd::<u8>(self.ptr(), 0x747 + 0x2C * i)),
                 ) == 4
                 && self.model_index().read() != 0x1B0
             {
@@ -500,7 +502,7 @@ impl Automobile {
                     .fdiv_m(THREE_TENTHS_871030.get())
                     .fmul_m(m)
                     .fsubr_m(ONE.get());
-                let q = q.fsub(x(g::<f32>(0xC81308).read()).fmul_m(m));
+                let q = q.fsub(x(WET_ROADS.get()).fmul_m(m));
                 let floor_q = TWO_FIFTHS.get();
                 let q = if jne_mask(x(floor_q), q, 0x41) {
                     q
@@ -508,14 +510,14 @@ impl Automobile {
                     x(floor_q)
                 };
                 let pq = comp().fmul(q);
-                let v = x(k).fmul(pq).fadd_m(rd::<f32>(self.into(), r_off));
-                wr::<f32>(self.into(), r_off, f32_of(v));
+                let v = x(k).fmul(pq).fadd_m(rd::<f32>(self.ptr(), r_off));
+                wr::<f32>(self.ptr(), r_off, f32_of(v));
                 if !jne_mask(v, x(one), 0x41) {
-                    wr::<u32>(self.into(), r_off, g::<u32>(0x870FD0).read());
+                    wr::<u32>(self.ptr(), r_off, ONE_870FD0.get().to_bits());
                 }
                 continue;
             }
-            if x(rd::<f32>(self.into(), r_off))
+            if x(rd::<f32>(self.ptr(), r_off))
                 .fcom(x(ONE.get()))
                 .test_parity(0x05)
                 || surf != 0xB2
@@ -531,12 +533,12 @@ impl Automobile {
                 w2 = w2.fmul(x(s).fdiv_m(c8));
             }
             let t = f32_of(x(ONE.get()).fdiv(w2));
-            let x1 = rd::<f32>(self.into(), 0x828 + 4 * i);
+            let x1 = rd::<f32>(self.ptr(), 0x828 + 4 * i);
             let a = x(t).fmul_m(x1);
             let sa = f32_of(a);
             let f1 = f32_of(x87_floor(a).fsubr_m(sa));
-            let x2 = rd::<f32>(self.into(), 0x848 + 4 * i);
-            let b = x(g::<f32>(0xB7CB5C).read()).fmul_m(x2).fadd_m(x1).fmul_m(t);
+            let x2 = rd::<f32>(self.ptr(), 0x848 + 4 * i);
+            let b = x(TIME_STEP.get()).fmul_m(x2).fadd_m(x1).fmul_m(t);
             let tb = f32_of(b);
             let f2 = x87_floor(b).fsubr_m(tb);
             let zero = x(ZERO.get());
@@ -550,10 +552,10 @@ impl Automobile {
             if reduce {
                 let v = comp()
                     .fmul_m(THREE_TENTHS_8710C0.get())
-                    .fsubr_m(rd::<f32>(self.into(), r_off));
+                    .fsubr_m(rd::<f32>(self.ptr(), r_off));
                 let lo = ONE_FIFTH.get();
                 let v = if v.fcom(x(lo)).test_any(0x41) { x(lo) } else { v };
-                wr::<f32>(self.into(), r_off, f32_of(v));
+                wr::<f32>(self.ptr(), r_off, f32_of(v));
             }
         }
     }

@@ -162,7 +162,7 @@ impl Cam {
             lerp(f, 0x2C, 8);
             let e = self.cam_target_entity().get();
             if e.matrix().get().is_null() {
-                allocate_matrix(e.ptr());
+                allocate_matrix(e.ptr().into());
                 simple_transform_update_matrix(e.placement().into(), e.matrix().get().into());
             }
             let r = matrix_mul_vec(b.byte_add(0x48), e.matrix().get().into(), eye.into());
@@ -180,7 +180,7 @@ impl Cam {
             f.fsub_m(d(S_HEAD + 4));
             wr::<f32>(b, 0x34, f.fstp());
             if e.matrix().get().is_null() {
-                allocate_matrix(e.ptr());
+                allocate_matrix(e.ptr().into());
                 simple_transform_update_matrix(e.placement().into(), e.matrix().get().into());
             }
             copy3(b.byte_add(0x18), e.matrix().get().forward().ptr());

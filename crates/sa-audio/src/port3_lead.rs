@@ -1215,7 +1215,7 @@ orig! {
 pub fn sound_destructor(this: GPtr<u8>) {
     let e = rd::<GPtr<u8>>(this, 8);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.byte_add(8));
+        entity_clean_up_old_reference(e.into(), this.byte_add(8));
         wr::<u32>(this, 8, 0);
     }
 }

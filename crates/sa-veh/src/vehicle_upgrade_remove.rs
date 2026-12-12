@@ -17,6 +17,7 @@ use sa_stream::bindings::find_other_upgrade;
 use sa_stream::bindings::get_atomic_id as vis_get_atomic_id;
 use sa_stream::bindings::model_info_remove_ref;
 use sa_stream::bindings::rp_clump_remove_atomic;
+use sa_core::view::View;
 orig! {
     fn clear_vehicle_upgrade_flags(v: GPtr<u8>, unused: u32, comp: u32) -> u8 = thiscall 0x6D3210 => crate::vehicle2::clear_vehicle_upgrade_flags;
     fn remove_replacement_upgrade(v: GPtr<u8>, node: u32) = thiscall 0x6D39E0 => crate::vehicle2::remove_replacement_upgrade;
@@ -29,12 +30,12 @@ fn upgrade_kind(mi: GPtr<u8>) -> (u32, bool) {
     ((w >> 10) & 0x1F, w & 0x100 != 0)
 }
 
-fn remove_parts(this: GPtr<u8>, t: u32, replacement: bool) -> bool {
+fn remove_parts(this: Vehicle, t: u32, replacement: bool) -> bool {
     if replacement {
-        remove_replacement_upgrade(this, t);
+        remove_replacement_upgrade(this.into(), t);
         true
     } else {
-        rp_clump_for_all_atomics(rd::<GPtr<u8>>(this, 0x18), REMOVE_UPGRADE_CB, GPtr::<u8>::addr(GPtr::from_addr(t as usize)) as u32);
+        rp_clump_for_all_atomics(this.rw_object().read(), REMOVE_UPGRADE_CB, GPtr::<u8>::addr(GPtr::from_addr(t as usize)) as u32);
         false
     }
 }
@@ -51,7 +52,7 @@ pub fn remove_vehicle_upgrade(this: Vehicle, model: i32) {
     }
     let other = i32::from(find_other_upgrade(GPtr::from_addr(0xB4_E6D8), model as i16) as i16);
     let (t, repl) = upgrade_kind(mi);
-    if remove_parts(this.into(), t, repl) && t == 2 {
+    if remove_parts(this, t, repl) && t == 2 {
         this.wheel_scale().write(1.0);
         remove_replacement_upgrade(this.into(), 5);
         remove_replacement_upgrade(this.into(), 4);
@@ -59,12 +60,12 @@ pub fn remove_vehicle_upgrade(this: Vehicle, model: i32) {
     }
     if other != -1 {
         let (t2, repl2) = upgrade_kind(model_info(other));
-        remove_parts(this.into(), t2, repl2);
+        remove_parts(this, t2, repl2);
     }
     for k in 0..15isize {
         let o = 0x43A + 2 * k;
-        if i32::from(rd::<i16>(this.into(), o)) == model {
-            wr::<u16>(this.into(), o, 0xFFFF);
+        if i32::from(rd::<i16>(this.ptr(), o)) == model {
+            wr::<u16>(this.ptr(), o, 0xFFFF);
         }
     }
 }

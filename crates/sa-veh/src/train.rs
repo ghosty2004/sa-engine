@@ -12,6 +12,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{f32_of, ftol32, rd, wr, x};
+use crate::views::TrainFlags;
 
 
 sa_core::globals! {
@@ -37,7 +38,7 @@ impl Train {
     #[hook(addr = 0x6F5CD0, conv = thiscall, name = "CTrain::FindNumCarriagesPulled", expect = "8B 89 D4 05 00 00", this = "CTrain")]
     pub fn find_num_carriages_pulled(self) -> u32 {
         let mut n = 0u32;
-        let mut c = rd::<GPtr<u8>>(self.into(), NEXT);
+        let mut c = self.next_carriage().get().ptr();
         while !c.is_null() {
             c = rd::<GPtr<u8>>(c, NEXT);
             n = n.wrapping_add(1);
@@ -69,14 +70,14 @@ impl Train {
     pub fn set_train_speed(train: Train, speed: f32) {
         let v = x(speed).fmul_m(ONE_FIFTIETH.get());
         train.train_speed().write(v.to_f32());
-        if rd::<u8>(train.into(), 0x5B8) & 0x40 == 0 {
+        if !train.train_flags().byte_intersects(TrainFlags::CLOCKWISE_DIRECTION) {
             train.train_speed().write(v.fchs().to_f32());
         }
     }
 
     #[hook(addr = 0x6F5E50, conv = cdecl, name = "CTrain::SetTrainCruiseSpeed", expect = "D9 44 24 08 E8 E7 BC 12 00")]
     pub fn set_train_cruise_speed(train: Train, speed: f32) {
-        wr::<u8>(train.into(), 0x3D0, ftol32(x(speed)) as u8);
+        wr::<u8>(train.ptr(), 0x3D0, ftol32(x(speed)) as u8);
     }
 
     #[hook(addr = 0x6F5E70, conv = cdecl, name = "CTrain::FindCaboose", expect = "8B 44 24 04 8B 88 D4 05 00 00")]
@@ -121,7 +122,7 @@ impl Train {
     /// Only AL is written (EAX's upper bytes are the caller's).
     #[hook(addr = 0x6F5EF0, conv = thiscall, name = "CTrain::FindSideStationIsOn", expect = "8A 81 B8 05 00 00", this = "CTrain")]
     pub fn find_side_station_is_on(self) -> u8 {
-        (rd::<u8>(self.into(), 0x5B8) >> 6) & 1
+        (rd::<u8>(self.ptr(), 0x5B8) >> 6) & 1
     }
 
     #[hook(addr = 0x6F5EE0, conv = thiscall, name = "CTrain::IsRoomForPedToLeaveCar", expect = "B0 01 C2 08 00", this = "CTrain")]
@@ -149,7 +150,7 @@ impl Train {
             3 => 2,
             _ => return,
         };
-        let frame = rd::<GPtr<u8>>(self.into(), 0x668 + 4 * node);
+        let frame = rd::<GPtr<u8>>(self.ptr(), 0x668 + 4 * node);
         if frame.is_null() {
             return;
         }
@@ -162,12 +163,12 @@ impl Train {
         let d = self.ptr().byte_add(0x5D8 + 0x18 * door as isize);
         let was_closed = door_is_closed(d.into()) != 0;
         if was_closed {
-            rw_frame_for_all_objects(rd::<GPtr<u8>>(self.into(), 0x668 + 4 * node), 0x4C_7BB0, 0x400);
+            rw_frame_for_all_objects(rd::<GPtr<u8>>(self.ptr(), 0x668 + 4 * node), 0x4C_7BB0, 0x400);
         }
         door_open(d, ratio);
         if was_closed {
             if x(rd::<f32>(d, 4)).fcom(x(rd::<f32>(d, 0xC))).test_parity(0x44) {
-                rw_frame_for_all_objects(rd::<GPtr<u8>>(self.into(), 0x668 + 4 * node), 0x4C_7B90, 0x400);
+                rw_frame_for_all_objects(rd::<GPtr<u8>>(self.ptr(), 0x668 + 4 * node), 0x4C_7B90, 0x400);
                 if !ped.is_null() {
                     add_sound_quiet_event(ped, 60.0);
                 }

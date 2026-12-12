@@ -52,10 +52,10 @@ impl Boat {
     pub fn destructor(self) {
         self.vtable().write(0x0087_21A0);
         for off in [0x57C, 0x628, 0x62C] {
-            let fx = rd::<GPtr<u8>>(self.into(), off);
+            let fx = rd::<GPtr<u8>>(self.ptr(), off);
             if !fx.is_null() {
                 fx_kill(fx);
-                wr::<u32>(self.into(), off, 0);
+                wr::<u32>(self.ptr(), off, 0);
             }
         }
         audio_terminate(self.ptr().byte_add(0x138));
@@ -121,10 +121,10 @@ impl Boat {
         let n = if count >= limit { limit } else { count };
         let mut k = isize::from(n as u8);
         while k > 0 {
-            wr::<u32>(self.into(), 0x648 + 8 * k, rd::<u32>(self.into(), 0x640 + 8 * k));
-            wr::<u32>(self.into(), 0x64C + 8 * k, rd::<u32>(self.into(), 0x644 + 8 * k));
-            wr::<u32>(self.into(), 0x748 + 4 * k, rd::<u32>(self.into(), 0x744 + 4 * k));
-            wr::<u8>(self.into(), 0x7C8 + k, rd::<u8>(self.into(), 0x7C7 + k));
+            wr::<u32>(self.ptr(), 0x648 + 8 * k, rd::<u32>(self.ptr(), 0x640 + 8 * k));
+            wr::<u32>(self.ptr(), 0x64C + 8 * k, rd::<u32>(self.ptr(), 0x644 + 8 * k));
+            wr::<u32>(self.ptr(), 0x748 + 4 * k, rd::<u32>(self.ptr(), 0x744 + 4 * k));
+            wr::<u8>(self.ptr(), 0x7C8 + k, rd::<u8>(self.ptr(), 0x7C7 + k));
             k -= 1;
         }
         self.wake_coords().at(0).x().write(f32::from_bits(px));
@@ -142,23 +142,23 @@ impl Boat {
         vehicle_ctor(self.into(), created_by);
         self.vtable().write(0x0087_21A0);
         for k in 0..6 {
-            wr::<u32>(self.into(), 0x5E0 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x5E0 + 4 * k, 0);
         }
         let mip = g::<GPtr<u8>>(0xA9B0C8 + 4 * mi as usize).read();
         let hid = i32::from(rd::<i16>(mip, 0x4A)) as u32;
         self.sub_kind().write(VehicleKind::from_raw(5_i32));
         self.kind().write(VehicleKind::from_raw(5_i32));
         for off in [0x610, 0x614, 0x618, 0x61C, 0x620, 0x624] {
-            wr::<u32>(self.into(), off, 0);
+            wr::<u32>(self.ptr(), off, 0);
         }
         self.pad_num().write(0);
         for off in [0x5A0, 0x5A4, 0x5A8] {
-            wr::<u32>(self.into(), off, 0);
+            wr::<u32>(self.ptr(), off, 0);
         }
-        self.next_talk_timer().write(g::<u32>(0xB7CB84).read());
+        self.next_talk_timer().write(TIME_MS.get());
         vehicle_set_model_index(self.into(), mi);
         for k in 0..0xC {
-            wr::<u32>(self.into(), 0x5B0 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x5B0 + 4 * k, 0);
         }
         fill_frame_array(self.rw_object().read(), self.ptr().byte_add(0x5B0));
         let h = GPtr::<u8>::from_addr(0xC2B9DC + 0xE0 * (hid & 0xFF) as usize);
@@ -168,7 +168,7 @@ impl Boat {
         let fp = get_flying_pointer(mgr, hid);
         Vehicle::from(self).flying_handling_data().write(fp);
         let bp = get_boat_pointer(mgr, hid as u8);
-        wr::<GPtr<u8>>(self.into(), 0x5F8, bp);
+        self.boat_handling().set(bp.into());
         choose_vehicle_colour(
             mip,
             self.ptr().byte_add(0x434),
@@ -182,7 +182,7 @@ impl Boat {
         self.mass().write(f32::from_bits(rd::<u32>(h, 4)));
         self.turn_mass().write(x(rd::<f32>(h, 0xC)).fmul_m(k).to_f32());
         for i in 0..3 {
-            wr::<u32>(self.into(), 0xA4 + 4 * i, rd::<u32>(h, 0x14 + 4 * i));
+            wr::<u32>(self.ptr(), 0xA4 + 4 * i, rd::<u32>(h, 0x14 + 4 * i));
         }
         self.elasticity().write(f32::from_bits(0x3DCC_CCCD));
         self.buoyancy_constant().write(f32::from_bits(rd::<u32>(h, 0x24)));
@@ -193,20 +193,20 @@ impl Boat {
             self.air_resistance().write(f32::from_bits(rd::<u32>(h, 0x10)));
         }
         self.physical_flags().update(|f| f | PhysicalFlags::SUBMERGED_IN_WATER | PhysicalFlags::TOUCHING_WATER);
-        let b5ac = rd::<u8>(self.into(), 0x5AC) | 7;
+        let b5ac = rd::<u8>(self.ptr(), 0x5AC) | 7;
         for off in [0x494, 0x49C, 0x4A0, 0x58C] {
-            wr::<u32>(self.into(), off, 0);
+            wr::<u32>(self.ptr(), off, 0);
         }
         self.current_field().write(0);
         self.prev_volume().write(f32::from_bits(0x40E0_0000));
         self.time_of_last_particle().write(0);
-        wr::<u8>(self.into(), 0x5AC, b5ac);
+        wr::<u8>(self.ptr(), 0x5AC, b5ac);
         self.locked_heading().write(f32::from_bits(0xC61C_3FF6));
         self.blow_up_timer().write(0.0);
         self.entity_that_set_us_on_fire().write(None);
         self.num_wake_coords().write(0);
         for i in 0..0x20 {
-            wr::<u32>(self.into(), 0x748 + 4 * i, 0);
+            wr::<u32>(self.ptr(), 0x748 + 4 * i, 0);
         }
         self.ammo_in_clip().write(0x14);
         self.boat_door().axis().write(2);
@@ -220,13 +220,16 @@ impl Boat {
             self.boat_door().dirn().write(3);
         }
         audio_initialise(self.ptr().byte_add(0x138), self.into());
-        wr::<u32>(self.into(), 0x62C, 0);
-        wr::<u32>(self.into(), 0x628, 0);
+        self.fx_sys_prop().at(1).write(GPtr::NULL);
+        self.fx_sys_prop().at(0).write(GPtr::NULL);
         self
     }
 }
 
 use sa_world::world::common::entity_pos as pos_of;
+use sa_core::timer::TIME_MS;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_world::world::common::CAM_ENTITY;
 
 /// A boat (`+0x590 == 5`) with wake points whose offset from the camera (x stored as f32, y at
 /// register precision) has a dot product with the normalised 2D camera front (left unnormalised
@@ -239,7 +242,7 @@ use sa_world::world::common::entity_pos as pos_of;
 pub fn fill_boat_list() {
     let list = FRAME_WAKE_GENERATING_BOATS.ptr().cast::<GPtr<u8>>();
     FRAME_WAKE_GENERATING_BOATS.set([GPtr::NULL; 4]);
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let cpos = if cm.is_null() {
         GPtr::<u8>::from_addr(0xB6F02C)
     } else {
@@ -355,7 +358,7 @@ impl Boat {
 
         let mode = g::<u32>(0xC1CC04);
         // None: skip the steering update; Some(true): mouse path; Some(false): stick path
-        let path: Option<bool> = if g::<u8>(0xB6EC2E).read() != 0 && g::<u8>(0xC1CC02).read() != 0 {
+        let path: Option<bool> = if USE_MOUSE_3RD_PERSON.get() != 0 && g::<u8>(0xC1CC02).read() != 0 {
             get_pad((pn as u32) as i32);
             // mouse x non-zero, or the stick idle in mouse mode while still steering
             if x(k(0xB73424)).fcom(zero).test_parity(0x44)

@@ -71,7 +71,7 @@ pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
             return;
         }
         if !rd::<GPtr<u8>>(slot, 0).is_null() {
-            entity_clean_up_old_reference(rd::<GPtr<u8>>(slot, 0), slot);
+            entity_clean_up_old_reference(rd::<GPtr<u8>>(slot, 0).into(), slot);
         }
         let p = rd::<GPtr<u8>>(slot, 0);
         if !flag_478_bit18(p) && in_vehicle(p) && rd::<GPtr<u8>>(p, 0x58C) == this {
@@ -177,7 +177,7 @@ pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
     let count = rd::<u8>(this, 0x5CB);
     wr::<u8>(this, 0x5CB, ((count.wrapping_add(1) ^ count) & 0xF) ^ count);
     wr::<GPtr<u8>>(slot, 0, best);
-    entity_register_reference(best, slot);
+    entity_register_reference(best.into(), slot);
     matrix_dtor(inv_m);
 }
 

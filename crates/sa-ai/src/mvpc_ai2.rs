@@ -28,14 +28,14 @@ use sa_world::bindings::la_riots_active_here;
 use crate::bindings::ped_groups_get_peds_group as get_peds_group;
 orig! {
     /// `FUN_00603af0` (0x603AF0, cdecl, AL): the riot gang-member test of two peds
-    fn riot_peds_test(ped: GPtr<u8>, other: GPtr<u8>) -> u8 = cdecl 0x603AF0 => unported;
+    fn riot_peds_test(ped: Ped, other: GPtr<u8>) -> u8 = cdecl 0x603AF0 => unported;
     /// `FUN_006042b0` (0x6042B0, `ret 0xC`, AL): does the ped's decision maker respond to one of the event types
-    fn decision_maker_has_response(d: GPtr<u8>, ped: GPtr<u8>, evs: GPtr<u8>, n: i32) -> u8 = thiscall 0x6042B0 => crate::mvpc_ai1::decision_maker_types_has_response;
+    fn decision_maker_has_response(d: GPtr<u8>, ped: Ped, evs: GPtr<u8>, n: i32) -> u8 = thiscall 0x6042B0 => crate::mvpc_ai1::decision_maker_types_has_response;
     /// `FUN_00607560` (0x607560, `ret 0x18`)
     #[allow(clippy::too_many_arguments)]
-    fn acq_probe_o(s: GPtr<u8>, ped: GPtr<u8>, ty: i32, best: i32, other: GPtr<u8>, out_ped: GPtr<u8>, out_ty: GPtr<u8>) -> i32 = thiscall 0x607560 => crate::mvpc_ai2::acq_scanner_probe;
+    fn acq_probe_o(s: GPtr<u8>, ped: Ped, ty: i32, best: i32, other: GPtr<u8>, out_ped: GPtr<u8>, out_ty: GPtr<u8>) -> i32 = thiscall 0x607560 => crate::mvpc_ai2::acq_scanner_probe;
     /// `FUN_00606ba0` (0x606BA0, `ret 0xC`, AL)
-    fn acq_raise_o(s: GPtr<u8>, ped: GPtr<u8>, ty: i32, other: GPtr<u8>) -> u8 = thiscall 0x606BA0 => crate::mvpc_ai2::acq_scanner_raise_event;
+    fn acq_raise_o(s: GPtr<u8>, ped: Ped, ty: i32, other: GPtr<u8>) -> u8 = thiscall 0x606BA0 => crate::mvpc_ai2::acq_scanner_raise_event;
 }
 
 /// `CTimer::m_snTimeInMilliseconds`
@@ -45,6 +45,10 @@ use sa_core::field::ptr_of as local;
 
 use sa_world::world::common::entity_pos as pos;
 use crate::views::EventGroup;
+use sa_world::views::Ped;
+use crate::views::PedGroupIntelligence;
+use sa_core::view::View;
+use sa_core::rdata;
 
 /// `FUN_00607a90` (0x607A90, `ret 0x18`): the acquaintance scan of `ped` over `count` nearby entities, called as
 /// `(ped, type, entities, count, &outPed, &outType)` (type -1 = every acquaintance type). `*outPed` = 0 first.
@@ -61,7 +65,7 @@ use crate::views::EventGroup;
        unverified = "mvpc-ai-2-r", route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk",
        note = "the fifth event type passed to FUN_006042b0 is an uninitialised stack local (modelled as 0)")]
 #[allow(clippy::too_many_arguments)]
-pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: GPtr<u8>, n: i32, out_ped: GPtr<u8>, out_ty: GPtr<u8>) {
+pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: Ped, ty: i32, ents: GPtr<u8>, n: i32, out_ped: GPtr<u8>, out_ty: GPtr<u8>) {
     wr::<u32>(out_ped, 0, 0);
     let mut list = [GPtr::<u8>::NULL; 16];
     let mut count = 0usize;
@@ -72,7 +76,7 @@ pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: G
         if other.is_null() || ped_is_alive(other) as u8 == 0 {
             continue;
         }
-        let a = pos(ped);
+        let a = pos(ped.into());
         let b = pos(other);
         let mut d = [0u32; 3];
         let dp = local(&mut d);
@@ -83,13 +87,13 @@ pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: G
         wr::<f32>(dp, 4, dy);
         wr::<f32>(dp, 8, dz);
         vector_normalise(dp.cast::<[f32;3]>());
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+        let m = ped.matrix().get();
         let dot = x(rd::<f32>(dp, 8))
-            .fmul_m(rd::<f32>(m, 0x18))
-            .fadd(x(rd::<f32>(dp, 4)).fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(x(rd::<f32>(dp, 0)).fmul_m(rd::<f32>(m, 0x10)));
+            .fmul_m(m.forward().z().read())
+            .fadd(x(rd::<f32>(dp, 4)).fmul_m(m.forward().y().read()))
+            .fadd(x(rd::<f32>(dp, 0)).fmul_m(m.forward().x().read()));
         if dot.fcom(x(g::<f32>(0xC0B034).read())).test_any(0x41)
-            && rd::<u32>(ped, 0x46C) & 0x100 == 0
+            && ped.ped_flags().read().bits() & 0x100 == 0
             && rd::<u32>(other, 0x46C) & 0x100 == 0
         {
             continue;
@@ -99,7 +103,7 @@ pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: G
             let mut t = 4i32;
             while t >= 0 && !found {
                 if ty == -1 || ty == t {
-                    let acq = acquaintance_get(GPtr::<u8>::addr(GPtr::from_addr((ped.byte_add(0x4E0).addr() as u32) as usize)) as u32, t as u32);
+                    let acq = acquaintance_get(GPtr::<u8>::addr(GPtr::from_addr((ped.ptr().byte_add(0x4E0).addr() as u32) as usize)) as u32, t as u32);
                     if acq & ped_type_get_ped_flag(rd::<i32>(other, 0x598)) != 0 {
                         found = true;
                     }
@@ -128,8 +132,8 @@ pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: G
         if best == 4 {
             continue;
         }
-        let check = (rd::<u32>(ped, 0x46C) & 0x100 == 0 && rd::<u32>(other, 0x46C) & 0x100 == 0) as u32;
-        if ((can_ped_target_ped(ped, other, 0x100 | check) as u8) as u32) as u8 != 0 {
+        let check = (ped.ped_flags().read().bits() & 0x100 == 0 && rd::<u32>(other, 0x46C) & 0x100 == 0) as u32;
+        if ((can_ped_target_ped(ped.into(), other, 0x100 | check) as u8) as u32) as u8 != 0 {
             best = acq_probe_o(this, ped, ty, best, other, out_ped, out_ty);
         }
     }
@@ -148,9 +152,9 @@ pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, ents: G
        route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "overwrites its own fourth argument slot with the f32 light value")]
 #[allow(clippy::too_many_arguments)]
-pub fn acq_scanner_probe(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, best: i32, other: GPtr<u8>, out_ped: GPtr<u8>, out_ty: GPtr<u8>) -> i32 {
-    let light = f32_of(X87::from_f64_exact(intel_can_see_entity_with_lights(rd::<GPtr<u8>>(ped, 0x47C), other, 0)));
-    let thr = x(g::<f32>(0x858B50).read());
+pub fn acq_scanner_probe(this: GPtr<u8>, ped: Ped, ty: i32, best: i32, other: GPtr<u8>, out_ped: GPtr<u8>, out_ty: GPtr<u8>) -> i32 {
+    let light = f32_of(X87::from_f64_exact(intel_can_see_entity_with_lights(ped.intelligence().read(), other, 0)));
+    let thr = x(rdata::ZERO.get());
     let mut t = 4i32;
     loop {
         if t == best {
@@ -160,7 +164,7 @@ pub fn acq_scanner_probe(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, best: i32, othe
         if tried {
             let skip_acq = ty == -1 && t == 2 && rd::<i32>(other, 0x598) == 6;
             let acquainted = skip_acq || {
-                let acq = acquaintance_get(GPtr::<u8>::addr(GPtr::from_addr((ped.byte_add(0x4E0).addr() as u32) as usize)) as u32, t as u32);
+                let acq = acquaintance_get(GPtr::<u8>::addr(GPtr::from_addr((ped.ptr().byte_add(0x4E0).addr() as u32) as usize)) as u32, t as u32);
                 acq & ped_type_get_ped_flag(rd::<i32>(other, 0x598)) != 0
                     || (la_riots_active_here() != 0 && riot_peds_test(ped, other) != 0)
             };
@@ -202,10 +206,10 @@ pub fn acq_scanner_probe(this: GPtr<u8>, ped: GPtr<u8>, ty: i32, best: i32, othe
 
 /// Constructs a `CEventAcquaintancePed` of `other` in `ev`, sets `vtable`, adds it to `ped`'s event group
 /// (`Add(event, false)`), restores the vtable and destroys it; true when the group took it.
-fn raise_acquaintance(ev: GPtr<u8>, ped: GPtr<u8>, other: GPtr<u8>, vtable: u32) -> u8 {
+fn raise_acquaintance(ev: GPtr<u8>, ped: Ped, other: GPtr<u8>, vtable: u32) -> u8 {
     event_acquaintance_ped_ctor(GPtr::<u8>::addr(GPtr::from_addr((ev.addr() as u32) as usize)) as u32, GPtr::<u8>::addr(GPtr::from_addr((other.addr() as u32) as usize)) as u32);
     wr::<u32>(ev, 0, vtable);
-    let r = GPtr::<u8>::from(EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev.into(), 0));
+    let r = GPtr::<u8>::from(EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(ev.into(), 0));
     wr::<u32>(ev, 0, vtable);
     event_acquaintance_ped_dtor(ev.cast::<u32>());
     !r.is_null() as u8
@@ -221,7 +225,7 @@ fn raise_acquaintance(ev: GPtr<u8>, ped: GPtr<u8>, other: GPtr<u8>, vtable: u32)
 /// now, position of `other`) goes to the ped's events; equal or unordered: nothing. Other types: false.
 #[hook(addr = 0x606BA0, conv = thiscall, name = "FUN_00606ba0", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GPtr<u8>) -> u8 {
+pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: Ped, t: i32, other: GPtr<u8>) -> u8 {
     let mut a = [0u32; 6];
     let ea = local(&mut a);
     match t {
@@ -235,23 +239,23 @@ pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GP
         }
         3 => raise_acquaintance(ea, ped, other, 0x86CAC8),
         4 => {
-            let light = X87::from_f64_exact(intel_can_see_entity_with_lights(rd::<GPtr<u8>>(ped, 0x47C), other, 0));
-            let c = light.fcom(x(g::<f32>(0x858B50).read()));
+            let light = X87::from_f64_exact(intel_can_see_entity_with_lights(ped.intelligence().read(), other, 0));
+            let c = light.fcom(x(rdata::ZERO.get()));
             if !c.test_any(0x41) {
                 let riot = g::<u8>(0x96913F).read() != 0
                     || (la_riots_active_here() != 0 && riot_peds_test(ped, other) != 0);
                 event_acquaintance_ped_hate_ctor(ea.addr() as u32, other.addr() as u32);
                 let r = if !riot {
-                    let r = GPtr::<u8>::from(EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ea.into(), 0));
+                    let r = GPtr::<u8>::from(EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(ea.into(), 0));
                     !r.is_null() as u8
                 } else {
-                    let grp = GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::from_addr((ped.addr() as u32) as usize)) as u32) as usize)) as u32;
+                    let grp = GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::from_addr((ped.ptr().addr() as u32) as usize)) as u32) as usize)) as u32;
                     if grp != 0 {
                         wr::<u16>(ea, 0xE, 0x5DE);
-                        GPtr::<u8>::addr(GPtr::from_addr(pgi_add_event(GPtr::from_addr(grp as usize + 0x30), ea) as usize)) as u8
+                        GPtr::<u8>::addr(GPtr::<u8>::from_addr(pgi_add_event(PedGroupIntelligence::from(GPtr::<u8>::from_addr(grp as usize + 0x30)), ea) as usize)) as u8
                     } else {
                         wr::<u16>(ea, 0xE, 0x3E8);
-                        let r = GPtr::<u8>::from(EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ea.into(), 0));
+                        let r = GPtr::<u8>::from(EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(ea.into(), 0));
                         !r.is_null() as u8
                     }
                 };
@@ -271,7 +275,7 @@ pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GP
             wr::<u32>(eb, 0x1C, rd::<u32>(p, 0));
             wr::<u32>(eb, 0x20, rd::<u32>(p, 4));
             wr::<u32>(eb, 0x24, rd::<u32>(p, 8));
-            let r = GPtr::<u8>::from(EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(eb.into(), 0));
+            let r = GPtr::<u8>::from(EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(eb.into(), 0));
             wr::<u32>(eb, 0, 0x86CB10);
             event_acquaintance_ped_dtor(eb.cast::<u32>());
             !r.is_null() as u8
@@ -289,7 +293,7 @@ pub fn acq_scanner_raise_event(_this: GPtr<u8>, ped: GPtr<u8>, t: i32, other: GP
 #[hook(addr = 0x6034B0, conv = thiscall, name = "FUN_006034b0", expect = "51 8B 44 24 08 8B 00",
        route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "keeps the list cursor in its own first argument slot")]
-pub fn attractor_scanner_scan_list(this: GPtr<u8>, list: GPtr<u8>, ped: GPtr<u8>) {
+pub fn attractor_scanner_scan_list(this: GPtr<u8>, list: GPtr<u8>, ped: Ped) {
     let mut node = rd::<GPtr<u8>>(list, 0);
     let mut scripted = false;
     while !node.is_null() {
@@ -312,7 +316,7 @@ pub fn attractor_scanner_scan_list(this: GPtr<u8>, list: GPtr<u8>, ped: GPtr<u8>
         while j < rd::<u8>(mi, 0xD) as i32 {
             let fx = model_get_2d_effect(mi, j);
             if rd::<u8>(fx, 0xC) == 3 && (rd::<u8>(fx, 0x37) & 1 == 0 || scripted) {
-                attractor_scanner_offer(this, fx, e, ped);
+                attractor_scanner_offer(this, fx, e, ped.into());
             }
             j += 1;
         }

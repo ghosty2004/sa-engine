@@ -11,6 +11,11 @@ use sa_core::view::{Array, Field};
 use sa_core::{hook, orig};
 
 use super::common::{find_player_ped, g, rd, wr, x};
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::light::CLOCK_SECONDS;
+use sa_anim::cutscene::CUTSCENE_RUNNING;
+use sa_core::timer::TIME_SCALE;
 
 pub const NUM_CHEATS: usize = 92;
 /// "I do as I please": no crime is reported while it is on.
@@ -34,10 +39,6 @@ pub fn is_active(cheat: usize) -> bool {
 const CHEAT_FUNCTIONS: usize = 0x8A5B58;
 /// `CCheat::m_aCheatHashKeys`
 const CHEAT_HASH_KEYS: usize = 0x8A5CC8;
-/// `CCutsceneMgr::ms_running`
-const CUTSCENE_RUNNING: usize = 0xB5F851;
-/// `CTimer::ms_fTimeScale`
-const TIME_SCALE: usize = 0xB7CB64;
 /// `TheText`
 const THE_TEXT: usize = 0xC1B340;
 /// `CPad::NewKeyState.standardKeys` / `OldKeyState.standardKeys` (int16[256])
@@ -109,7 +110,7 @@ pub fn apply_cheat(i: i32) {
 pub fn reset_cheats() {
     CHEATS_ACTIVE.set([0; NUM_CHEATS]);
     weather_release_weather();
-    g::<u32>(TIME_SCALE).write(0x3F80_0000);
+    TIME_SCALE.set(f32::from_bits(0x3F80_0000));
     CHEAT_STRING.ptr().cast::<u8>().write(0);
     HAS_PLAYER_CHEATED.set(0);
 }
@@ -120,7 +121,7 @@ pub fn reset_cheats() {
 /// `m_bHasPlayerCheated` = 1, the function or the toggle, and the string is cleared.
 #[hook(addr = 0x438480, conv = cdecl, name = "CCheat::AddToCheatString", expect = "A0 51 F8 B5 00")]
 pub fn add_to_cheat_string(c: u8) {
-    if g::<u8>(CUTSCENE_RUNNING).read() != 0 {
+    if CUTSCENE_RUNNING.get() != 0 {
         return;
     }
     let s = CHEAT_STRING.ptr().cast::<u8>();
@@ -219,7 +220,7 @@ pub fn foggy_weather_cheat() {
 /// `CCheat::FastTimeCheat` (0x438F90): time scale doubled while below 4.0.
 #[hook(addr = 0x438F90, conv = cdecl, name = "CCheat::FastTimeCheat", expect = "D9 05 64 CB B7 00")]
 pub fn fast_time_cheat() {
-    let p = g::<f32>(TIME_SCALE);
+    let p = TIME_SCALE.ptr();
     // test ah,5; jp: only Less
     if !x(p.read()).fcom(x(4.0)).test_parity(0x05) {
         let v = x(p.read());
@@ -230,7 +231,7 @@ pub fn fast_time_cheat() {
 /// `CCheat::SlowTimeCheat` (0x438FC0): time scale halved while above 0.25.
 #[hook(addr = 0x438FC0, conv = cdecl, name = "CCheat::SlowTimeCheat", expect = "D9 05 64 CB B7 00")]
 pub fn slow_time_cheat() {
-    let p = g::<f32>(TIME_SCALE);
+    let p = TIME_SCALE.ptr();
     // test ah,0x41; jne: only Greater
     if !x(p.read()).fcom(x(0.25)).test_any(0x41) {
         p.write(x(p.read()).fmul_m(0.5).to_f32());
@@ -264,9 +265,9 @@ pub fn gang_land_cheat() {
 #[hook(addr = 0x439510, conv = cdecl, name = "CCheat::MidnightCheat", expect = "A0 67 91 96 00")]
 pub fn midnight_cheat() {
     if toggle(0x969167) != 0 {
-        g::<u8>(0xB70153).write(0);
-        g::<u8>(0xB70152).write(0);
-        g::<u16>(0xB70150).write(0);
+        CLOCK_HOURS.set(0);
+        CLOCK_MINUTES.set(0);
+        CLOCK_SECONDS.set(0);
     }
 }
 
@@ -274,9 +275,9 @@ pub fn midnight_cheat() {
 #[hook(addr = 0x439540, conv = cdecl, name = "CCheat::DuskCheat", expect = "A0 68 91 96 00")]
 pub fn dusk_cheat() {
     if toggle(0x969168) != 0 {
-        g::<u8>(0xB70153).write(0x15);
-        g::<u8>(0xB70152).write(0);
-        g::<u16>(0xB70150).write(0);
+        CLOCK_HOURS.set(0x15);
+        CLOCK_MINUTES.set(0);
+        CLOCK_SECONDS.set(0);
     }
 }
 

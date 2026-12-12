@@ -525,7 +525,7 @@ orig! {
 /// Ensures the entity has a matrix (allocated and filled from its placement when missing).
 fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
     if e.byte_add(0x14).cast::<u32>().read() == 0 {
-        placeable_allocate_matrix(e);
+        placeable_allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), GPtr::from_addr(e.byte_add(0x14).cast::<u32>().read() as usize));
     }
     GPtr::from_addr(e.byte_add(0x14).cast::<u32>().read() as usize)
@@ -593,7 +593,7 @@ pub fn clear_space_for_mission_entity(pos: GPtr<u8>, ours: GPtr<u8>) {
                     population_remove_ped(GPtr::from_addr(driver as usize));
                     let d = slot.read();
                     if d != 0 {
-                        clean_up_old_reference(GPtr::from_addr(d as usize), slot.cast::<u8>());
+                        clean_up_old_reference(GPtr::<u8>::from_addr(d as usize).into(), slot.cast::<u8>());
                     }
                     slot.write(0);
                 }

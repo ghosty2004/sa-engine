@@ -55,8 +55,6 @@ const PED_POOL: usize = 0xB74490;
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CWeather::Wind`
 const WIND: usize = 0xC812F0;
-/// `CClock::ms_nGameClockHours`
-const CLOCK_HOURS: usize = 0xB70153;
 /// 1.0f as the dword the original pushes.
 const ONE_F: u32 = 0x3F80_0000;
 
@@ -141,57 +139,60 @@ pub fn p2p_clear() {
     P2P_TIME_OF_LAST.set(0);
 }
 
-/// `CConversationForPed::IsPlayerInPositionForConversation(bool randomConversation)` (0x43AC40, `ret 4`, AL).
-///
-/// False when the player is more than 4.0 from the ped (`(dz*dz + dy*dy) + dx*dx`, fsqrt; NaN passes), when the
-/// two forward axes have a positive dot product (`(z*z' + y*y') + x*x'`, no null test of either matrix), when the
-/// player's 2D speed (`x*x + y*y`, fsqrt) exceeds 0.01, when the ped (+0x764) last talked to the player less than
-/// 6000 ms ago (+0x768, unsigned), or, for a random conversation, when the player's group has a member besides the
-/// leader. Else `player->PedIsReadyForConversation(arg) && ped->PedIsReadyForConversation(arg)` (the argument dword
-/// is passed on unchanged).
-#[hook(addr = 0x43AC40, conv = thiscall, name = "CConversationForPed::IsPlayerInPositionForConversation", expect = "83 EC 0C 56 57")]
-pub fn conv_is_player_in_position_for_conversation(this: GPtr<u8>, random: u32) -> u8 {
-    let p = pos(rd::<GPtr<u8>>(this, 8));
-    let mut buf = [0u32; 3];
-    let c = GPtr::<f32>::cast::<u8>(find_player_coors(GPtr::<u8>::cast::<f32>(local(&mut buf)), -1));
-    let dx = x(rd::<f32>(c, 0)).fsub_m(rd::<f32>(p, 0));
-    let dy = x(rd::<f32>(c, 4)).fsub_m(rd::<f32>(p, 4));
-    let dz = x(rd::<f32>(c, 8)).fsub_m(rd::<f32>(p, 8));
-    let dist = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
-    if !dist.fcom(cf(0x858B90)).test_any(0x41) {
-        return 0;
-    }
-    let pm = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 8), 0x14);
-    let fm = rd::<GPtr<u8>>(find_player_ped(-1), 0x14);
-    let dot = x(rd::<f32>(fm, 0x18))
-        .fmul_m(rd::<f32>(pm, 0x18))
-        .fadd(x(rd::<f32>(fm, 0x14)).fmul_m(rd::<f32>(pm, 0x14)))
-        .fadd(x(rd::<f32>(fm, 0x10)).fmul_m(rd::<f32>(pm, 0x10)));
-    if !dot.fcom(cf(0x858B50)).test_any(0x41) {
-        return 0;
-    }
-    let pl = find_player_ped(-1);
-    let sx = x(rd::<f32>(pl, 0x44));
-    let sy = x(rd::<f32>(pl, 0x48));
-    let speed = sx.fmul(sx).fadd(sy.fmul(sy)).fsqrt();
-    if !speed.fcom(cf(0x858C58)).test_any(0x41) {
-        return 0;
-    }
-    let ped = rd::<GPtr<u8>>(this, 8);
-    if rd::<GPtr<u8>>(ped, 0x764) == find_player_ped(-1) && now() < rd::<u32>(ped, 0x768).wrapping_add(6000) {
-        return 0;
-    }
-    if random as u8 != 0 {
-        let grp = rd::<i32>(rd::<GPtr<u8>>(find_player_ped(-1), 0x480), 0x38);
-        let membership = g::<u8>(0xC09928).byte_add(grp.wrapping_mul(0x2D4) as isize);
-        if membership_count_excluding_leader(membership) as i32 >= 1 {
+#[hook]
+impl ConversationForPed {
+    /// `CConversationForPed::IsPlayerInPositionForConversation(bool randomConversation)` (0x43AC40, `ret 4`, AL).
+    ///
+    /// False when the player is more than 4.0 from the ped (`(dz*dz + dy*dy) + dx*dx`, fsqrt; NaN passes), when the
+    /// two forward axes have a positive dot product (`(z*z' + y*y') + x*x'`, no null test of either matrix), when the
+    /// player's 2D speed (`x*x + y*y`, fsqrt) exceeds 0.01, when the ped (+0x764) last talked to the player less than
+    /// 6000 ms ago (+0x768, unsigned), or, for a random conversation, when the player's group has a member besides the
+    /// leader. Else `player->PedIsReadyForConversation(arg) && ped->PedIsReadyForConversation(arg)` (the argument dword
+    /// is passed on unchanged).
+    #[hook(addr = 0x43AC40, conv = thiscall, name = "CConversationForPed::IsPlayerInPositionForConversation", expect = "83 EC 0C 56 57")]
+    pub fn is_player_in_position_for_conversation(self, random: u32) -> u8 {
+        let p = pos(self.ped().get().ptr());
+        let mut buf = [0u32; 3];
+        let c = GPtr::<f32>::cast::<u8>(find_player_coors(GPtr::<u8>::cast::<f32>(local(&mut buf)), -1));
+        let dx = x(rd::<f32>(c, 0)).fsub_m(rd::<f32>(p, 0));
+        let dy = x(rd::<f32>(c, 4)).fsub_m(rd::<f32>(p, 4));
+        let dz = x(rd::<f32>(c, 8)).fsub_m(rd::<f32>(p, 8));
+        let dist = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
+        if !dist.fcom(cf(0x858B90)).test_any(0x41) {
             return 0;
         }
+        let pm = rd::<GPtr<u8>>(self.ped().get().ptr(), 0x14);
+        let fm = rd::<GPtr<u8>>(find_player_ped(-1), 0x14);
+        let dot = x(rd::<f32>(fm, 0x18))
+            .fmul_m(rd::<f32>(pm, 0x18))
+            .fadd(x(rd::<f32>(fm, 0x14)).fmul_m(rd::<f32>(pm, 0x14)))
+            .fadd(x(rd::<f32>(fm, 0x10)).fmul_m(rd::<f32>(pm, 0x10)));
+        if !dot.fcom(cf(0x858B50)).test_any(0x41) {
+            return 0;
+        }
+        let pl = find_player_ped(-1);
+        let sx = x(rd::<f32>(pl, 0x44));
+        let sy = x(rd::<f32>(pl, 0x48));
+        let speed = sx.fmul(sx).fadd(sy.fmul(sy)).fsqrt();
+        if !speed.fcom(cf(0x858C58)).test_any(0x41) {
+            return 0;
+        }
+        let ped = self.ped().get().ptr();
+        if rd::<GPtr<u8>>(ped, 0x764) == find_player_ped(-1) && now() < rd::<u32>(ped, 0x768).wrapping_add(6000) {
+            return 0;
+        }
+        if random as u8 != 0 {
+            let grp = rd::<i32>(rd::<GPtr<u8>>(find_player_ped(-1), 0x480), 0x38);
+            let membership = g::<u8>(0xC09928).byte_add(grp.wrapping_mul(0x2D4) as isize);
+            if membership_count_excluding_leader(membership) as i32 >= 1 {
+                return 0;
+            }
+        }
+        if ped_is_ready_for_conversation(find_player_ped(-1), random) == 0 {
+            return 0;
+        }
+        (ped_is_ready_for_conversation(self.ped().get().ptr(), random) != 0) as u8
     }
-    if ped_is_ready_for_conversation(find_player_ped(-1), random) == 0 {
-        return 0;
-    }
-    (ped_is_ready_for_conversation(rd::<GPtr<u8>>(this, 8), random) != 0) as u8
 }
 
 /// `strcpy(gString, name)` followed by the two-byte suffix store at `strlen(gString)` (the original's byte loops).
@@ -213,96 +214,101 @@ fn g_string_with_suffix(name: GPtr<u8>, suffix: u16) {
     wr::<u16>(dst, n, suffix);
 }
 
-/// `CConversationForPed::Update` (0x43C190, a `.HOODLUM` stub; body 0x15668B0-0x1566D41).
-///
-/// Status 0 without a ped, when disabled or when the player is not in position (`IsPlayerInPositionForConversation
-/// (false)`). START (subtitle `AddMessageJump(node name, 4000, 1, 1)` after `ClearSmallMessagesOnly`, the node's
-/// speech by the ped: `Say((u16)speech, 0, 1.0f, 0, 0, 0)` when > 0, `AwkwardSay(-speech, ped)` when < 0; status 2)
-/// runs when the player was not close for more than 10 s, or in status 1 after 4 s or on either pad button. Else,
-/// more than 400 ms after the last change and in status 0, 2 or 3, a No / Yes press with a node behind it shows the
-/// answer subtitle (node name + "N" / "Y", `AddMessageJump(.., 4000, 3, 1)`), the player says the answer speech,
-/// the node advances, the new node's subtitle is queued (`AddMessageQ(.., 4000, 1, 1)`) and the status becomes 1.
-/// Every path with a ped in position stores the time as the last close time and turns status 2 into 3 after 4 s.
-///
-/// Decoded constants: the `IsPlayerInPositionForConversation` argument, `GetPad` argument and the No path's last
-/// `Say` argument are 0; the Yes path's `AddMessageJump` flag is 3; the START `Say` probability is 1.0f; the Yes
-/// path's time is read from 0xB7CB84. The Yes button test is a disguised `call` (0x1566AD3) into
-/// `CPad::ConversationYesJustDown` 0x5411D0. The Yes path's `strcpy` destination is the result of the protection
-/// VM 0xCB73E0 (descriptor 0x155FF8C, not evaluated); it is taken to be `gString` 0xB71670 because the following
-/// `strlen` and suffix store operate on 0xB71670, as in the No path (spec `CConversationForPed.md`).
-#[hook(addr = 0x43C190, conv = thiscall, name = "CConversationForPed::Update", expect = "E9 1B A7 12 01")]
-pub fn conv_for_ped_update(this: GPtr<u8>) {
-    if rd::<GPtr<u8>>(this, 8).is_null() || rd::<u8>(this, 0x18) == 0 || conv_is_player_in_position(this, 0) == 0 {
-        wr::<u32>(this, 0x14, 0);
-        return;
-    }
-    let mut start = now() > rd::<u32>(this, 0x10).wrapping_add(10000);
-    if !start && rd::<u32>(this, 0x14) == 1 {
-        start = now() > rd::<u32>(this, 0xC).wrapping_add(4000)
-            || pad_conversation_no_just_down(get_pad(0)) != 0
-            || pad_conversation_yes_just_down(get_pad(0)) != 0;
-    }
-    if start {
-        if rd::<u8>(this, 0x19) == 0 {
-            clear_small_messages_only();
-            let name = node(rd::<i32>(this, 4));
-            add_message_jump(text_get(g(THE_TEXT), name), 4000, 1, 1);
+#[hook]
+impl ConversationForPed {
+    /// `CConversationForPed::Update` (0x43C190, a `.HOODLUM` stub; body 0x15668B0-0x1566D41).
+    ///
+    /// Status 0 without a ped, when disabled or when the player is not in position (`IsPlayerInPositionForConversation
+    /// (false)`). START (subtitle `AddMessageJump(node name, 4000, 1, 1)` after `ClearSmallMessagesOnly`, the node's
+    /// speech by the ped: `Say((u16)speech, 0, 1.0f, 0, 0, 0)` when > 0, `AwkwardSay(-speech, ped)` when < 0; status 2)
+    /// runs when the player was not close for more than 10 s, or in status 1 after 4 s or on either pad button. Else,
+    /// more than 400 ms after the last change and in status 0, 2 or 3, a No / Yes press with a node behind it shows the
+    /// answer subtitle (node name + "N" / "Y", `AddMessageJump(.., 4000, 3, 1)`), the player says the answer speech,
+    /// the node advances, the new node's subtitle is queued (`AddMessageQ(.., 4000, 1, 1)`) and the status becomes 1.
+    /// Every path with a ped in position stores the time as the last close time and turns status 2 into 3 after 4 s.
+    ///
+    /// Decoded constants: the `IsPlayerInPositionForConversation` argument, `GetPad` argument and the No path's last
+    /// `Say` argument are 0; the Yes path's `AddMessageJump` flag is 3; the START `Say` probability is 1.0f; the Yes
+    /// path's time is read from 0xB7CB84. The Yes button test is a disguised `call` (0x1566AD3) into
+    /// `CPad::ConversationYesJustDown` 0x5411D0. The Yes path's `strcpy` destination is the result of the protection
+    /// VM 0xCB73E0 (descriptor 0x155FF8C, not evaluated); it is taken to be `gString` 0xB71670 because the following
+    /// `strlen` and suffix store operate on 0xB71670, as in the No path (spec `CConversationForPed.md`).
+    #[hook(addr = 0x43C190, conv = thiscall, name = "CConversationForPed::Update", expect = "E9 1B A7 12 01")]
+    pub fn update(self) {
+        if self.ped().get().ptr().is_null() || !self.enabled().read() || conv_is_player_in_position(self.ptr(), 0) == 0 {
+            self.status().write(0);
+            return;
         }
-        let speech = rd::<i32>(node(rd::<i32>(this, 4)), 0xC);
-        if speech > 0 {
-            let id = rd::<u16>(node(rd::<i32>(this, 4)), 0xC) as u32;
-            ped_say(rd::<GPtr<u8>>(this, 8), id, 0, f32::from_bits(ONE_F), 0, 0, 0);
+        let mut start = now() > self.last_time_we_were_close_enough().read().wrapping_add(10000);
+        if !start && (self.status().read() as u32) == 1 {
+            start = now() > self.last_change().read().wrapping_add(4000)
+                || pad_conversation_no_just_down(get_pad(0)) != 0
+                || pad_conversation_yes_just_down(get_pad(0)) != 0;
         }
-        let speech = rd::<i32>(node(rd::<i32>(this, 4)), 0xC);
-        if speech < 0 {
-            awkward_say(speech.wrapping_neg(), rd::<GPtr<u8>>(this, 8));
+        if start {
+            if !self.suppress_subtitles().read() {
+                clear_small_messages_only();
+                let name = node(self.current_node().read());
+                add_message_jump(text_get(g(THE_TEXT), name), 4000, 1, 1);
+            }
+            let speech = rd::<i32>(node(self.current_node().read()), 0xC);
+            if speech > 0 {
+                let id = rd::<u16>(node(self.current_node().read()), 0xC) as u32;
+                ped_say(self.ped().get().ptr(), id, 0, f32::from_bits(ONE_F), 0, 0, 0);
+            }
+            let speech = rd::<i32>(node(self.current_node().read()), 0xC);
+            if speech < 0 {
+                awkward_say(speech.wrapping_neg(), self.ped().get().ptr());
+            }
+            self.status().write(2);
+            self.last_change().write(now());
+        } else if now() > self.last_change().read().wrapping_add(400) && matches!(self.status().read() as u32, 0 | 2 | 3) {
+            self.conv_answer();
         }
-        wr::<u32>(this, 0x14, 2);
-        wr::<u32>(this, 0xC, now());
-    } else if now() > rd::<u32>(this, 0xC).wrapping_add(400) && matches!(rd::<u32>(this, 0x14), 0 | 2 | 3) {
-        conv_answer(this);
-    }
-    // COMMON
-    wr::<u32>(this, 0x10, now());
-    if rd::<u32>(this, 0x14) == 2 && now() > rd::<u32>(this, 0xC).wrapping_add(4000) {
-        wr::<u32>(this, 0x14, 3);
+        // COMMON
+        self.last_time_we_were_close_enough().write(now());
+        if self.status().read() as u32 == 2 && now() > self.last_change().read().wrapping_add(4000) {
+            self.status().write(3);
+        }
     }
 }
 
-/// The No / Yes input step of `CConversationForPed::Update` (0x1566973-0x1566C65).
-fn conv_answer(this: GPtr<u8>) {
-    let no = pad_conversation_no_just_down(get_pad(0)) != 0 && rd::<i16>(node(rd::<i32>(this, 4)), 0xA) >= 0;
-    let (suffix_addr, flag, speech_off, next_off) = if no {
-        (0x8594E4usize, 3u32, 0x14isize, 0xAisize)
-    } else {
-        if pad_conversation_yes_just_down(get_pad(0)) == 0 {
-            return;
+impl ConversationForPed {
+    /// The No / Yes input step of `CConversationForPed::Update` (0x1566973-0x1566C65).
+    fn conv_answer(self) {
+        let no = pad_conversation_no_just_down(get_pad(0)) != 0 && rd::<i16>(node(self.current_node().read()), 0xA) >= 0;
+        let (suffix_addr, flag, speech_off, next_off) = if no {
+            (0x8594E4usize, 3u32, 0x14isize, 0xAisize)
+        } else {
+            if pad_conversation_yes_just_down(get_pad(0)) == 0 {
+                return;
+            }
+            if rd::<i16>(node(self.current_node().read()), 8) < 0 {
+                return;
+            }
+            (0x8594E0, 3, 0x10, 8)
+        };
+        if !self.suppress_subtitles().read() {
+            clear_small_messages_only();
+            g_string_with_suffix(node(self.current_node().read()), g::<u16>(suffix_addr).read());
+            add_message_jump(text_get(g(THE_TEXT), g(G_STRING)), 4000, flag, 1);
         }
-        if rd::<i16>(node(rd::<i32>(this, 4)), 8) < 0 {
-            return;
+        let speech = rd::<i32>(node(self.current_node().read()), speech_off);
+        if speech > 0 {
+            ped_say(find_player_ped(-1), speech as u16 as u32, 0, f32::from_bits(ONE_F), 0, 0, 0);
         }
-        (0x8594E0, 3, 0x10, 8)
-    };
-    if rd::<u8>(this, 0x19) == 0 {
-        clear_small_messages_only();
-        g_string_with_suffix(node(rd::<i32>(this, 4)), g::<u16>(suffix_addr).read());
-        add_message_jump(text_get(g(THE_TEXT), g(G_STRING)), 4000, flag, 1);
+        if rd::<i32>(node(self.current_node().read()), speech_off) < 0 {
+            let pl = find_player_ped(-1);
+            awkward_say(rd::<i32>(node(self.current_node().read()), speech_off).wrapping_neg(), pl);
+        }
+        let next = rd::<i16>(node(self.current_node().read()), next_off) as i32;
+        self.current_node().write(next);
+        self.last_change().write(now());
+        if !self.suppress_subtitles().read() {
+            add_message_q(text_get(g(THE_TEXT), node(next)), 4000, 1, 1);
+        }
+        self.status().write(1);
     }
-    let speech = rd::<i32>(node(rd::<i32>(this, 4)), speech_off);
-    if speech > 0 {
-        ped_say(find_player_ped(-1), speech as u16 as u32, 0, f32::from_bits(ONE_F), 0, 0, 0);
-    }
-    if rd::<i32>(node(rd::<i32>(this, 4)), speech_off) < 0 {
-        let pl = find_player_ped(-1);
-        awkward_say(rd::<i32>(node(rd::<i32>(this, 4)), speech_off).wrapping_neg(), pl);
-    }
-    let next = rd::<i16>(node(rd::<i32>(this, 4)), next_off) as i32;
-    wr::<i32>(this, 4, next);
-    wr::<u32>(this, 0xC, now());
-    if rd::<u8>(this, 0x19) == 0 {
-        add_message_q(text_get(g(THE_TEXT), node(next)), 4000, 1, 1);
-    }
-    wr::<u32>(this, 0x14, 1);
 }
 
 // ---- CPedToPlayerConversations::Update ----------------------------------------------------------
@@ -380,14 +386,14 @@ use sa_world::world::cheat_clothes_themes::clothes as player_clothes;
 const VEHICLE_CLASS_CASE: [u8; 9] = [0, 1, 1, 0, 0, 0, 2, 2, 1];
 
 /// The topic switch of state 0 (jump table 0x43C11C) for the candidate `ped`.
-fn p2p_topic_opening(ped: GPtr<u8>) -> Opening {
+fn p2p_topic_opening(ped: Ped) -> Opening {
     match P2P_TOPIC.get() as u32 {
         0 => {
             let v = P2P_LAST_PLAYER_VEHICLE.get();
             if v.is_null() {
                 return Opening::Skip;
             }
-            let pp = pos(ped);
+            let pp = pos(ped.ptr());
             let vp = pos(v);
             let mut buf = [0u32; 3];
             let d = vector_sub(local(&mut buf), vp, pp);
@@ -403,67 +409,67 @@ fn p2p_topic_opening(ped: GPtr<u8>) -> Opening {
                 return Opening::Skip;
             }
             match VEHICLE_CLASS_CASE[c as usize] {
-                0 => p2p_open(ped, 0, 0x30),
+                0 => p2p_open(ped.ptr(), 0, 0x30),
                 1 => {
                     if x(rd::<f32>(v, 0x4C0)).fcom(cf(0x8594DC)).test_any(0x41) {
                         Opening::Skip
                     } else {
-                        p2p_open(ped, 1, 0x39)
+                        p2p_open(ped.ptr(), 1, 0x39)
                     }
                 }
                 _ => Opening::Skip,
             }
         }
         1 => {
-            let s = stat_score(0x42, (rd::<u16>(ped, 0x20) & 0x1FF) as u32, 0x858FB4);
+            let s = stat_score(0x42, (ped.random_seed().read() & 0x1FF) as u32, 0x858FB4);
             if s > 500 {
-                p2p_open(ped, 1, 0x3A)
+                p2p_open(ped.ptr(), 1, 0x3A)
             } else if s < 150 {
-                p2p_open(ped, 0, 0x31)
+                p2p_open(ped.ptr(), 0, 0x31)
             } else {
                 Opening::Skip
             }
         }
         2 => {
-            let s = stat_score(0x42, (rd::<u16>(ped, 0x20) & 0x1FF) as u32, 0x858FB4);
+            let s = stat_score(0x42, (ped.random_seed().read() & 0x1FF) as u32, 0x858FB4);
             if clothes_has_visible_new_hair_cut(player_clothes(), 0) == 0 {
                 return Opening::Skip;
             }
             if s > 500 {
-                return p2p_open(ped, 1, 0x3B);
+                return p2p_open(ped.ptr(), 1, 0x3B);
             }
             if s >= 150 && X87::from_f64_exact(stats_get_stat_value(0x1F)).fcom(cf(0x858C80)).test_parity(5) {
                 return Opening::Skip;
             }
-            p2p_open(ped, 0, 0x32)
+            p2p_open(ped.ptr(), 0, 0x32)
         }
         3 => {
-            let a = stat_score(0x17, rd::<u8>(ped, 0x20) as u32, 0x858BF4);
-            let b = stat_score(0x15, rd::<u8>(ped, 0x20) as u32, 0x858BF4);
+            let a = stat_score(0x17, rd::<u8>(ped.ptr(), 0x20) as u32, 0x858BF4);
+            let b = stat_score(0x15, rd::<u8>(ped.ptr(), 0x20) as u32, 0x858BF4);
             if a > 400 && b < 250 {
-                p2p_open(ped, 1, 0x3C)
+                p2p_open(ped.ptr(), 1, 0x3C)
             } else if a.wrapping_sub(b) < 200 && b > 500 {
-                p2p_open(ped, 0, 0x33)
+                p2p_open(ped.ptr(), 0, 0x33)
             } else {
                 Opening::Skip
             }
         }
         4 => {
-            let s = stat_score(0x42, (rd::<u16>(ped, 0x20) & 0x3FF) as u32, 0x8594D8);
+            let s = stat_score(0x42, (ped.random_seed().read() & 0x3FF) as u32, 0x8594D8);
             if s > 700 {
-                p2p_open(ped, 1, 0x3D)
+                p2p_open(ped.ptr(), 1, 0x3D)
             } else if s < 300 {
-                p2p_open(ped, 0, 0x34)
+                p2p_open(ped.ptr(), 0, 0x34)
             } else {
                 Opening::Skip
             }
         }
         5 => {
-            let s = stat_score(0x19, (rd::<u16>(ped, 0x20) & 0x1FF) as u32, 0x858FB4);
+            let s = stat_score(0x19, (ped.random_seed().read() & 0x1FF) as u32, 0x858FB4);
             if s > 700 {
-                p2p_open(ped, 1, 0x3E)
+                p2p_open(ped.ptr(), 1, 0x3E)
             } else if s < 300 {
-                p2p_open(ped, 0, 0x35)
+                p2p_open(ped.ptr(), 0, 0x35)
             } else {
                 Opening::Skip
             }
@@ -474,31 +480,31 @@ fn p2p_topic_opening(ped: GPtr<u8>) -> Opening {
             }
             let r = general_random_int_in_range(0, 1000);
             if r > 700 {
-                p2p_open(ped, 1, 0x3F)
+                p2p_open(ped.ptr(), 1, 0x3F)
             } else if r < 300 {
-                p2p_open(ped, 0, 0x36)
+                p2p_open(ped.ptr(), 0, 0x36)
             } else {
                 Opening::Skip
             }
         }
         7 => {
             if !cf(WIND).fcom(cf(0x858B1C)).test_parity(5) {
-                let h = g::<u8>(CLOCK_HOURS).read();
+                let h = sa_core::light::CLOCK_HOURS.get();
                 if h >= 20 || h <= 6 {
                     return Opening::Skip;
                 }
-                p2p_open(ped, 1, 0x40)
+                p2p_open(ped.ptr(), 1, 0x40)
             } else if cf(WIND).fcom(cf(0x858B8C)).test_any(0x41) {
                 Opening::Skip
             } else {
-                p2p_open(ped, 0, 0x37)
+                p2p_open(ped.ptr(), 0, 0x37)
             }
         }
         t @ (8 | 9) => {
-            if request_player_conversation(ped) == 0 {
+            if request_player_conversation(ped.ptr()) == 0 {
                 return Opening::Skip;
             }
-            ped_say(ped, if t == 8 { 0xFB } else { 0xFC }, 0, f32::from_bits(ONE_F), 1, 0, 0);
+            ped_say(ped.ptr(), if t == 8 { 0xFB } else { 0xFC }, 0, f32::from_bits(ONE_F), 1, 0, 0);
             P2P_POSITIVE_OPENING.set(1);
             Opening::Start
         }
@@ -507,29 +513,29 @@ fn p2p_topic_opening(ped: GPtr<u8>) -> Opening {
 }
 
 /// The candidate tests of state 0 (0x43B202-0x43B326), in the original's order.
-fn p2p_is_candidate(ped: GPtr<u8>, player: GPtr<u8>) -> bool {
-    if ped.is_null() || rd::<u8>(ped, 0x484) != 1 {
+fn p2p_is_candidate(ped: Ped, player: GPtr<u8>) -> bool {
+    if ped.is_null() || ped.created_by().read() != 1 {
         return false;
     }
-    if ped_is_ready_for_conversation(ped, 1) == 0 || rd::<u32>(ped, 0x474) & 0x80_0000 != 0 {
+    if ped_is_ready_for_conversation(ped.ptr(), 1) == 0 || ped.ped_flags3().read().bits() & 0x80_0000 != 0 {
         return false;
     }
-    if entity_get_is_on_screen(ped) == 0 {
+    if entity_get_is_on_screen(ped.ptr().into()) == 0 {
         return false;
     }
     let (mut sub, mut top) = ([0u32; 3], [0u32; 3]);
-    let d = vector_sub(local(&mut sub), pos(player), pos(ped));
-    let up = GPtr::<f32>::cast::<u8>(placeable_get_top_direction(ped, GPtr::<u8>::cast::<f32>(local(&mut top))));
+    let d = vector_sub(local(&mut sub), pos(player), pos(ped.ptr()));
+    let up = GPtr::<f32>::cast::<u8>(placeable_get_top_direction(ped.ptr(), GPtr::<u8>::cast::<f32>(local(&mut top))));
     if X87::from_f64_exact(vector_dot_product(up, d).to_f64()).fcom(cf(0x858B50)).test_any(0x41) {
         return false;
     }
     let (mut sub, mut top) = ([0u32; 3], [0u32; 3]);
-    let d = vector_sub(local(&mut sub), pos(ped), pos(player));
+    let d = vector_sub(local(&mut sub), pos(ped.ptr()), pos(player));
     let up = GPtr::<f32>::cast::<u8>(placeable_get_top_direction(player, GPtr::<u8>::cast::<f32>(local(&mut top))));
     if X87::from_f64_exact(vector_dot_product(up, d).to_f64()).fcom(cf(0x858B50)).test_any(0x41) {
         return false;
     }
-    let pp = pos(ped);
+    let pp = pos(ped.ptr());
     let (mut coors, mut sub) = ([0u32; 3], [0u32; 3]);
     let c = GPtr::<f32>::cast::<u8>(find_player_coors(GPtr::<u8>::cast::<f32>(local(&mut coors)), -1));
     let d = vector_sub(local(&mut sub), pp, c);
@@ -563,7 +569,7 @@ fn p2p_state_inactive(player: GPtr<u8>) {
             P2P_SCAN_INDEX.set(0);
         }
         let ped = ped_pool_get_at(pool, idx as u32);
-        if !p2p_is_candidate(ped, player) {
+        if !p2p_is_candidate(ped.into(), player) {
             continue;
         }
         let pt = rd::<i32>(ped, 0x598);
@@ -576,11 +582,11 @@ fn p2p_state_inactive(player: GPtr<u8>) {
         if v_will_ped_chat_about_topic(ped.byte_add(0x294), topic) == 0 {
             continue;
         }
-        match p2p_topic_opening(ped) {
+        match p2p_topic_opening(ped.into()) {
             Opening::Start => {
                 P2P_STATE.set(1);
                 P2P_PED.set(ped);
-                entity_register_reference(ped, P2P_PED.ptr().cast());
+                entity_register_reference(ped.into(), P2P_PED.ptr().cast());
                 let t = now();
                 P2P_TIME_OF_LAST.set(t);
                 P2P_START_TIME.set(t);
@@ -700,7 +706,7 @@ pub fn p2p_update() {
     if !find_player_vehicle(-1, 0).is_null() {
         let v = find_player_vehicle(-1, 0);
         P2P_LAST_PLAYER_VEHICLE.set(v);
-        entity_register_reference(v, P2P_LAST_PLAYER_VEHICLE.ptr().cast());
+        entity_register_reference(v.into(), P2P_LAST_PLAYER_VEHICLE.ptr().cast());
     }
     match P2P_STATE.get() {
         0 => p2p_state_inactive(player),
@@ -737,6 +743,9 @@ use sa_core::bindings::crt_strncpy;
 use sa_core::bindings::make_upper_case;
 use crate::bindings::conv_is_player_in_position as conv_is_player_in_position_eax;
 use crate::views::EventGroup;
+use crate::views::ConversationForPed;
+use sa_core::view::View;
+use sa_world::views::Ped;
 
 /// `CConversations::IsPlayerInPositionForConversation(CPed*, bool)` (stub 0x43B0B0 → 0x1563250, cdecl): the
 /// `CConversationForPed` of `m_aPedsTalking` whose ped (+8) is this one (first of 14), else a null `this`
@@ -818,7 +827,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_CONVERSATIONS_IS_PLAYER_IN_POSITION,
     HOOK_CONVERSATIONS_SET_UP_CONVERSATION_NODE,
     HOOK_P2P_CLEAR,
-    HOOK_CONV_IS_PLAYER_IN_POSITION_FOR_CONVERSATION,
-    HOOK_CONV_FOR_PED_UPDATE,
+    HOOK_CONVERSATION_FOR_PED_IS_PLAYER_IN_POSITION_FOR_CONVERSATION,
+    HOOK_CONVERSATION_FOR_PED_UPDATE,
     HOOK_P2P_UPDATE,
 ];

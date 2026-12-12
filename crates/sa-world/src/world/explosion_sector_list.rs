@@ -71,9 +71,6 @@ const MI_FENCE: usize = 0x8C_D600;
 const MI_FENCE2: usize = 0x8C_D604;
 const MI_FIRE_HYDRANT: usize = 0x8C_D594;
 const MI_ATM: usize = 0x8C_D710;
-/// `CTimer::ms_fTimeStep`, `CTimer::m_snTimeInMilliseconds`.
-const TIME_STEP: usize = 0xB7_CB5C;
-const TIME_MS: usize = 0xB7_CB84;
 /// `1 / 1400` (0x864F98).
 const INV_1400: f32 = f32::from_bits(0x3A3B_3EE7);
 /// `0.008` (0x863984).
@@ -87,6 +84,9 @@ const F_0_01: f32 = f32::from_bits(0x3C23_D70A);
 use sa_core::field::ptr_of as p;
 
 use crate::world::common::entity_pos as ent_pos;
+use crate::views::Ped;
+use sa_core::timer::TIME_STEP;
+use sa_core::timer::TIME_MS;
 
 /// `fld; fchs; fstp` of an f32.
 fn neg(v: f32) -> f32 {
@@ -111,18 +111,18 @@ fn static_fraction(radius: f32, dist: f32) -> f32 {
 /// dir, false, +0x46C bit 8 (`bIsTalking`, pushed as `(flags >> 8) & 0xFFFFFF01`))`; the response is
 /// computed when the event affects the ped (else marked calculated), the event goes to the ped's
 /// event group, then both are destroyed (event first).
-fn ped_damage_events(ped: GPtr<u8>, creator: GPtr<u8>, amount: f32, dir: i32) {
+fn ped_damage_events(ped: Ped, creator: GPtr<u8>, amount: f32, dir: i32) {
     let mut calc = [0u32; 8];
     let mut ev = [0u32; 0x20];
     damage_calc_ctor(p(&mut calc), creator.addr() as u32, amount.to_bits(), 0x33, 3, 0);
-    let talk = (rd::<u32>(ped, 0x46C) >> 8) & 0xFFFF_FF01;
-    event_damage_ctor(p(&mut ev), creator, g::<u32>(TIME_MS).read(), 0x33, 3, dir as u32, 0, talk);
-    if event_damage_affects_ped(p(&mut ev), ped) != 0 {
-        damage_calc_compute_damage_response(p(&mut calc), ped, p(&mut ev).byte_add(0x38), 1);
+    let talk = (ped.ped_flags().read().bits() >> 8) & 0xFFFF_FF01;
+    event_damage_ctor(p(&mut ev), creator, TIME_MS.get(), 0x33, 3, dir as u32, 0, talk);
+    if event_damage_affects_ped(p(&mut ev), ped.into()) != 0 {
+        damage_calc_compute_damage_response(p(&mut calc), ped.into(), p(&mut ev).byte_add(0x38), 1);
     } else {
         wr::<u8>(p(&mut ev), 0x42, 1);
     }
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), p(&mut ev), 0);
+    event_group_add(ped.intelligence().read().byte_add(0x68), p(&mut ev), 0);
     event_damage_dtor(p(&mut ev));
     damage_calc_dtor(p(&mut calc));
 }
@@ -351,7 +351,7 @@ pub fn trigger_explosion_sector_list(list: GPtr<u8>, point: GPtr<u8>, radius: f3
                 let att = rd::<GPtr<u8>>(e, 0xFC);
                 let wrecked = !att.is_null() && rd::<u8>(att, 0x36) & 7 == 2 && rd::<u8>(att, 0x36) & 0xF8 == 0x28;
                 if wrecked {
-                    ped_damage_events(e, creator, 1000.0, dir);
+                    ped_damage_events(e.into(), creator, 1000.0, dir);
                 } else {
                     if att.is_null() {
                         let mass = rd::<f32>(e, 0x8C);
@@ -372,7 +372,7 @@ pub fn trigger_explosion_sector_list(list: GPtr<u8>, point: GPtr<u8>, radius: f3
                             wr::<u32>(e, 0x46C, rd::<u32>(e, 0x46C) & !1);
                             imp[2] = z.to_f32();
                         } else {
-                            imp[2] = x(g::<f32>(TIME_STEP).read())
+                            imp[2] = x(TIME_STEP.get())
                                 .fmul_m(rd::<f32>(e, 0x8C))
                                 .fmul_m(K_0_008)
                                 .fadd(zf)
@@ -380,7 +380,7 @@ pub fn trigger_explosion_sector_list(list: GPtr<u8>, point: GPtr<u8>, radius: f3
                         }
                         apply_move_force(e, CVector::new(imp[0], imp[1], imp[2]));
                     }
-                    ped_damage_events(e, creator, x(rel).fmul_m(250.0).to_f32(), dir);
+                    ped_damage_events(e.into(), creator, x(rel).fmul_m(250.0).to_f32(), dir);
                 }
                 if !creator.is_null() && rd::<u8>(creator, 0x36) & 7 == 3 {
                     let crime = if rd::<u32>(e, 0x598) == 6 { 5 } else { 4 };

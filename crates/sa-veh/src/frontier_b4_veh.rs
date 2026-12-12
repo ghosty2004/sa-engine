@@ -10,6 +10,7 @@ use crate::automobile_render::set_transmission_rotation;
 use crate::bindings::set_component_rotation;
 use crate::common::{f32_of, g, rd, wr, xi};
 use sa_math::fpu::le_or_nan;
+use sa_core::view::View;
 
 #[hook]
 impl MonsterTruck {
@@ -25,10 +26,10 @@ impl MonsterTruck {
         use sa_stream::bindings::get_wheel_posn;
         use sa_world::bindings::matrix_dtor;
         for k in 0..4isize {
-            let cur = crate::common::x(rd::<f32>(self.into(), 0x838 + 4 * k));
-            let max = crate::common::x(rd::<f32>(self.into(), 0x878 + 4 * k));
+            let cur = crate::common::x(rd::<f32>(self.ptr(), 0x838 + 4 * k));
+            let max = crate::common::x(rd::<f32>(self.ptr(), 0x878 + 4 * k));
             if !le_or_nan(cur, max) {
-                wr::<u32>(self.into(), 0x838 + 4 * k, rd::<u32>(self.into(), 0x878 + 4 * k));
+                wr::<u32>(self.ptr(), 0x838 + 4 * k, rd::<u32>(self.ptr(), 0x878 + 4 * k));
             }
         }
         crate::trailer_ai::automobile_pre_render(self.into());

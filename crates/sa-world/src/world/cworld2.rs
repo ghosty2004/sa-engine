@@ -57,7 +57,7 @@ pub fn initialise() {
         g::<u8>(a).write(0);
     }
     g::<u32>(0xB7CD68).write(0);
-    g::<u32>(0xB7CD64).write(0);
+    WEAPON_SPREAD_RATE.set(f32::from_bits(0));
     ipl_store_initialise();
 }
 
@@ -161,6 +161,8 @@ pub fn find_player_heading(id: i32) -> X87 {
 }
 
 use crate::world::common::entity_pos as pos_ptr;
+use crate::physical::shared::MOVING_LIST_HEAD;
+use crate::world::cworld::WEAPON_SPREAD_RATE;
 
 /// The squared distance as the range scans compute it: 2D `dx² + dy²`, 3D `(dx² + dz²) + dy²`.
 fn dist_sq(p: GPtr<u8>, e: GPtr<u8>, two_d: u8) -> X87 {
@@ -321,7 +323,7 @@ pub fn process_peds_after_pre_render() {
     if g::<u8>(0xB7CB89).read() != 0 {
         return;
     }
-    let mut n = g::<GPtr<u8>>(0xB9ACC8).read();
+    let mut n = MOVING_LIST_HEAD.get();
     while !n.is_null() {
         let e = rd::<GPtr<u8>>(n, 0);
         n = rd::<GPtr<u8>>(n, 4);
@@ -355,7 +357,7 @@ pub fn add(e: GPtr<u8>) {
             matrix_update_rw_matrix(mat, m);
         }
     }
-    entity_update_rw_frame(e);
+    entity_update_rw_frame(e.into());
     entity_add(e);
     let t = rd::<u8>(e, 0x36) & 7;
     if t == 1 || t == 5 {

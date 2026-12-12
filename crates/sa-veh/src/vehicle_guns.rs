@@ -51,10 +51,10 @@ fn spread(site: u32) -> X87 {
 /// One fixed gun: `start = matrix * offset`, `end = start + (dx, dy, 0)` (the caller's sum), the
 /// rand() spread (x from the second call, y from the first, z from the third; x / y f32 offsets, z
 /// unrounded), the aim correction and the shot.
-fn fire_gun(this: GPtr<u8>, offset: [f32; 3], end_xy: impl Fn(CVector) -> (f32, f32), sites: [u32; 3]) {
+fn fire_gun(this: Vehicle, offset: [f32; 3], end_xy: impl Fn(CVector) -> (f32, f32), sites: [u32; 3]) {
     let mut v = CVector::new(offset[0], offset[1], offset[2]);
     let mut out = CVector::default();
-    let mut start = read_vec(matrix_mul_vec(vp(&mut out), rd::<GPtr<u8>>(this, 0x14), vp(&mut v)));
+    let mut start = read_vec(matrix_mul_vec(vp(&mut out), this.matrix().get().ptr(), vp(&mut v)));
     let (ex, ey) = end_xy(start);
     let r1 = rand_at(sites[0]);
     let r2 = rand_at(sites[1]);
@@ -63,7 +63,7 @@ fn fire_gun(this: GPtr<u8>, offset: [f32; 3], end_xy: impl Fn(CVector) -> (f32, 
     let oy = f32_of(xi((r1 & 0xFF) - 0x80).fmul_m(k));
     let oz = spread(sites[2]).fmul_m(gf(0x85_8B38));
     let mut end = CVector::new(f32_of(x(ox).fadd_m(ex)), f32_of(x(ey).fadd_m(oy)), f32_of(x(start.z).fadd(oz)));
-    do_tank_doom_aiming(this, rd::<GPtr<u8>>(this, 0x460), vp(&mut start), vp(&mut end));
+    do_tank_doom_aiming(this.into(), this.driver().get().ptr(), vp(&mut start), vp(&mut end));
     weapon_fire_one_instant_hit_round(vp(&mut start).cast(), vp(&mut end).cast(), 15);
 }
 
@@ -95,13 +95,13 @@ pub fn fire_fixed_machine_guns(this: Vehicle) {
     let dy60 = x(dy).fmul_m(sixty);
     let (dx60f, dy60f) = (f32_of(dx60), f32_of(dy60));
     fire_gun(
-        this.into(),
+        this,
         [2.0, 2.5, 1.0],
         |s| (f32_of(dx60.fadd_m(s.x)), f32_of(x(s.y).fadd(dy60))),
         [0x73_E015, 0x73_E01C, 0x73_E05B],
     );
     fire_gun(
-        this.into(),
+        this,
         [-2.0, 2.5, 1.0],
         |s| (f32_of(x(dx60f).fadd_m(s.x)), f32_of(x(dy60f).fadd_m(s.y))),
         [0x73_E153, 0x73_E15A, 0x73_E199],
@@ -130,7 +130,7 @@ pub fn scan_and_mark_target_for_heat_seeking_missile(this: Vehicle, preferred: G
     let plane = (this.sub_kind().read().into_raw() as u32) == 4;
     let last = if plane { u32::from(Plane::from(this.ptr()).last_hs_missile_los_time().get() == 0) } else { 0 };
     let clear = if !target.is_null() && gr32(TIME_MS).wrapping_sub(last) > 1000 {
-        let own = rd::<u8>(this.into(), 0x1C) & 1;
+        let own = rd::<u8>(this.ptr(), 0x1C) & 1;
         let theirs = rd::<u8>(target, 0x1C) & 1;
         Entity::from(this).flags().update(|f| f.difference(EntityFlags::USES_COLLISION));
         wr::<u32>(target, 0x1C, rd::<u32>(target, 0x1C) & !1);
@@ -174,10 +174,10 @@ pub fn fire_heat_seaking_missile(this: Vehicle, target: GPtr<u8>, ty: u32, use_r
     let p = read_vec(entity_pos(this.into()));
     let mut o = CVector::default();
     get_plane_ordnance_position(this.into(), vp(&mut o), ty);
-    let flags = rd::<u8>(this.into(), 0x4A9);
+    let flags = rd::<u8>(this.ptr(), 0x4A9);
     let side = (flags >> 2) & 3;
     let ox = if side != 0 { x(o.x).fchs() } else { x(o.x) };
-    wr::<u8>(this.into(), 0x4A9, (((u8::from(side == 0) << 2) ^ flags) & 0xC) ^ flags);
+    wr::<u8>(this.ptr(), 0x4A9, (((u8::from(side == 0) << 2) ^ flags) & 0xC) ^ flags);
     let f = read_vec(m.ptr().byte_add(0x10));
     let dot = || {
         x(this.move_speed().z().read()).fmul_m(f.z).fadd(x(this.move_speed().y().read()).fmul_m(f.y)).fadd(x(this.move_speed().x().read()).fmul_m(f.x))
@@ -197,7 +197,7 @@ pub fn fire_heat_seaking_missile(this: Vehicle, target: GPtr<u8>, ty: u32, use_r
     let pz = f32_of(x(p.z).fadd(zz));
     let mut fwd = f;
     add_projectile(this.into(), 0x14, px, py, pz, 0.0, vp(&mut fwd), target);
-    shake_and_stamp(this.into(), ty);
+    shake_and_stamp(this, ty);
 }
 
 /// This frame's forward travel as FireUnguidedMissile stores it: `k = max(0, moveSpeed . forward)`
@@ -214,13 +214,13 @@ fn forward_travel(this: GPtr<u8>, f: CVector) -> CVector {
 
 /// One rocket of FireUnguidedMissile: `shell = matrix * pos + travel` (f32 per component) into the
 /// ordnance position's slot, then `weapon.FireProjectile(this, &shell, null, null, 0.0)`.
-fn fire_rocket(this: GPtr<u8>, weapon: GPtr<u8>, pos: &mut CVector) {
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let v = forward_travel(this, read_vec(m.byte_add(0x10)));
+fn fire_rocket(this: Vehicle, weapon: GPtr<u8>, pos: &mut CVector) {
+    let m = this.matrix().get();
+    let v = forward_travel(this.into(), read_vec(m.ptr().byte_add(0x10)));
     let mut out = CVector::default();
-    let t = read_vec(matrix_mul_vec(vp(&mut out), m, vp(pos)));
+    let t = read_vec(matrix_mul_vec(vp(&mut out), m.into(), vp(pos)));
     *pos = CVector::new(f32_of(x(v.x).fadd_m(t.x)), f32_of(x(v.y).fadd_m(t.y)), f32_of(x(v.z).fadd_m(t.z)));
-    weapon_fire_projectile(weapon, this, vp(pos), GPtr::NULL, GPtr::NULL, 0.0);
+    weapon_fire_projectile(weapon, this.into(), vp(pos), GPtr::NULL, GPtr::NULL, 0.0);
 }
 
 /// Only the Hunter (425), Hydra (520) and Tornado (576): a `CWeapon(WEAPON_ROCKET, 5000)` fires a
@@ -242,12 +242,12 @@ pub fn fire_unguided_missile(this: Vehicle, ty: u32, use_rate: u32) {
     weapon_ctor(w, 0x23, 5000);
     let mut pos = CVector::default();
     get_plane_ordnance_position(this.into(), vp(&mut pos), ty);
-    fire_rocket(this.into(), w, &mut pos);
+    fire_rocket(this, w, &mut pos);
     let mut p2 = CVector::default();
     let r = read_vec(get_plane_ordnance_position(this.into(), vp(&mut p2), ty));
     pos = CVector::new(f32_of(x(r.x).fchs()), r.y, r.z);
-    fire_rocket(this.into(), w, &mut pos);
-    shake_and_stamp(this.into(), ty);
+    fire_rocket(this, w, &mut pos);
+    shake_and_stamp(this, ty);
 }
 
 orig! {
@@ -260,7 +260,7 @@ orig! {
        expect = "83 EC 18 66 8B 51 22", route = "L2", hazards = "none")]
 pub fn get_plane_guns_position(this: Vehicle, out: GPtr<u8>, gun: i32) -> GPtr<u8> {
     let model = this.model_index().read() as i16;
-    let (mut v, set) = gun_dummy_position(this.into());
+    let (mut v, set) = gun_dummy_position(this);
     if !set {
         let src = match model {
             425 => 0x8D_35D4,
@@ -367,12 +367,12 @@ pub fn fire_plane_guns(this: Vehicle) {
         425 | 548 => (false, 0xA0, 0x26),
         447 | 464 | 487 | 497 => (false, 0x5C, 0x1F),
         476 => {
-            let c = rd::<u8>(this.into(), 0x4A9);
+            let c = rd::<u8>(this.ptr(), 0x4A9);
             let mut a = (c.wrapping_add(1) ^ c) & 3 ^ c;
-            wr::<u8>(this.into(), 0x4A9, a);
+            wr::<u8>(this.ptr(), 0x4A9, a);
             if a & 3 > 2 {
                 a &= 0xFC;
-                wr::<u8>(this.into(), 0x4A9, a);
+                wr::<u8>(this.ptr(), 0x4A9, a);
             }
             (true, 0xE0, 0x1F)
         }
@@ -382,7 +382,7 @@ pub fn fire_plane_guns(this: Vehicle) {
     let mut weapon = [0u32; 7];
     let w = GPtr::from_raw(weapon.as_mut_ptr()).cast::<u8>();
     weapon_ctor(w, ty, 5000);
-    let cycle = || i32::from(rd::<u8>(this.into(), 0x4A9) & 3);
+    let cycle = || i32::from(this.guns_cycle_index().get());
     let mut pos = CVector::default();
     get_plane_guns_position_call(this.into(), vp(&mut pos), cycle());
     let mut shell = gun_shell(this.into(), &mut pos);
@@ -398,7 +398,7 @@ pub fn fire_plane_guns(this: Vehicle) {
     } else {
         do_plane_gun_fire_fx_call(this.into(), w, vp(&mut pos), vp(&mut shell), cycle());
     }
-    let pad = if this.info().status().get() == 8 { Some(0) } else { player_driver_pad(this.into()) };
+    let pad = if this.info().status().get() == 8 { Some(0) } else { player_driver_pad(this) };
     if let Some(n) = pad {
         pad_start_shake(get_pad(n), 0xF0, freq, 0);
     }

@@ -1600,7 +1600,7 @@ orig! {
 
 orig! {
     /// `CEntity::UpdateRwFrame` (0x532B00)
-    pub fn entity_update_rw_frame(e: GPtr<u8>) = thiscall 0x532B00 => crate::world::entity::update_rw_frame;
+    pub fn entity_update_rw_frame(this: sa_core::views::Entity) = thiscall 0x532B00 => crate::world::entity::update_rw_frame;
 }
 
 orig! {
@@ -1650,7 +1650,7 @@ orig! {
 
 orig! {
     /// `CEntity::GetIsOnScreen` (0x534540)
-    pub fn entity_get_is_on_screen(e: GPtr<u8>) -> u8 = thiscall 0x534540 => crate::world::entity::get_is_on_screen_port;
+    pub fn entity_get_is_on_screen(this: sa_core::views::Entity) -> u8 = thiscall 0x534540 => crate::world::entity::get_is_on_screen_port;
 }
 
 orig! {
@@ -1985,7 +1985,7 @@ orig! {
 
 orig! {
     /// `CPlaceable::AllocateMatrix` (0x54F560)
-    pub fn placeable_allocate_matrix(p: GPtr<u8>) -> GPtr<u8> = thiscall 0x54F560 => crate::world::entity::allocate_matrix;
+    pub fn placeable_allocate_matrix(this: sa_core::views::Placeable) -> GPtr<u8> = thiscall 0x54F560 => crate::world::entity::allocate_matrix;
 }
 
 orig! {
@@ -2480,22 +2480,22 @@ orig! {
 
 orig! {
     /// `CEntity::CleanUpOldReference-` (0x571A00)
-    pub fn entity_clean_up_old_reference(e: GPtr<u8>, slot: GPtr<u8>) = thiscall 0x571A00 => crate::world::entity::clean_up_old_reference;
+    pub fn entity_clean_up_old_reference(this: sa_core::views::Entity, r: GPtr<u8>) = thiscall 0x571A00 => crate::world::entity::clean_up_old_reference;
 }
 
 orig! {
     /// `CEntity::ResolveReferences` (0x571A40)
-    pub fn entity_resolve_references(e: GPtr<u8>) = thiscall 0x571A40 => crate::world::entity::resolve_references;
+    pub fn entity_resolve_references(this: sa_core::views::Entity) = thiscall 0x571A40 => crate::world::entity::resolve_references;
 }
 
 orig! {
     /// `CEntity::PruneReferences` (0x571A90)
-    pub fn prune_references(e: GPtr<u8>) = thiscall 0x571A90 => crate::world::entity::prune_references;
+    pub fn prune_references(this: sa_core::views::Entity) = thiscall 0x571A90 => crate::world::entity::prune_references;
 }
 
 orig! {
     /// `CEntity::RegisterReference-` (0x571B70)
-    pub fn entity_register_reference(e: GPtr<u8>, slot: GPtr<u8>) -> u32 = thiscall 0x571B70 => crate::world::entity::register_reference;
+    pub fn entity_register_reference(this: sa_core::views::Entity, r: GPtr<u8>) -> u32 = thiscall 0x571B70 => crate::world::entity::register_reference;
 }
 
 orig! {

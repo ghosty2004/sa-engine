@@ -28,8 +28,6 @@ orig! {
     fn scripted_attractor_ped(effect: GPtr<u8>) -> GPtr<u8> = cdecl 0x603570 => unported;
 }
 
-/// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
-const TIMER_TIME_MS: usize = 0xB7CB84;
 /// `CWorld::ms_aSectors` (0xB7D0B8, 120 x 120, 8 bytes: the building list first)
 const SECTORS: u32 = 0xB7D0B8;
 /// `CWorld::ms_aRepeatSectors` (0xB992B8, 16 x 16, 12 bytes: the object list at +8)
@@ -77,15 +75,15 @@ fn floor_ftol(v: X87) -> i32 {
 #[hook(addr = 0x6060a0, conv = thiscall, name = "FUN_006060a0", expect = "64 A1 00 00 00 00",
        route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "the events live on the Rust stack; the ped argument slot holds the sector bound and the chosen effect")]
-pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: GPtr<u8>) {
+pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: Ped) {
     if rd::<u8>(this, 0) == 0 {
         return;
     }
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
+    if ped.ped_flags().read().bits() & 0x100 != 0 {
         return;
     }
-    let now = || g::<u32>(TIMER_TIME_MS).read();
-    let task = tm_get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
+    let now = || TIME_MS.get();
+    let task = tm_get_active_task(ped.intelligence().read().byte_add(4));
     if !task.is_null() && v_task_type(task) == 0xE9 {
         wr::<u32>(this, 4, now());
         wr::<u32>(this, 8, 3000);
@@ -115,8 +113,8 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: GPtr<u8>) {
     attractor_scanner_clear(this);
 
     let (r, s, o) = (k(K_RADIUS), k(K_SECTOR_SCALE), k(K_SECTOR_OFFSET));
-    let lo = |c: isize| floor_ftol(x(rd::<f32>(entity_pos(ped), c)).fsub_m(r).fmul_m(s).fadd_m(o));
-    let hi = |c: isize| floor_ftol(x(r).fadd_m(rd::<f32>(entity_pos(ped), c)).fmul_m(s).fadd_m(o));
+    let lo = |c: isize| floor_ftol(x(rd::<f32>(entity_pos(ped.ptr()), c)).fsub_m(r).fmul_m(s).fadd_m(o));
+    let hi = |c: isize| floor_ftol(x(r).fadd_m(rd::<f32>(entity_pos(ped.ptr()), c)).fmul_m(s).fadd_m(o));
     let x0 = lo(0).max(0);
     let y0 = lo(4).max(0);
     let x1 = hi(0).min(0x77);
@@ -129,9 +127,9 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: GPtr<u8>) {
         while xx <= x1 {
             let cx = xx.clamp(0, 0x77);
             let sector = SECTORS.wrapping_add((cy.wrapping_mul(0x78).wrapping_add(cx) as u32).wrapping_mul(8));
-            scan_entity_list(this, GPtr::from_addr(sector as usize), ped);
+            scan_entity_list(this, GPtr::from_addr(sector as usize), ped.ptr());
             let rep = REPEAT_SECTORS.wrapping_add((((xx & 0xF) + row) as u32).wrapping_mul(12)).wrapping_add(8);
-            scan_entity_list(this, GPtr::from_addr(rep as usize), ped);
+            scan_entity_list(this, GPtr::from_addr(rep as usize), ped.ptr());
             xx += 1;
         }
         y += 1;
@@ -143,12 +141,12 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: GPtr<u8>) {
         }
         let users: GPtr<u8> = GPtr::from_addr((SCRIPTED_USERS + i * 0x24) as usize);
         let offer = rd::<u8>(users, 0x20) == 0 || {
-            let model = i32::from(rd::<i16>(ped, 0x22));
+            let model = i32::from(ped.model_index().read() as i16);
             (0..4).any(|j| rd::<i32>(users, 4 * j) == model)
-                || scripted_user_list_check(users, rd::<u32>(ped, 0x598)) != 0
+                || scripted_user_list_check(users, ped.ped_type().read() as u32) != 0
         };
         if offer {
-            add_effect(this, GPtr::from_addr((SCRIPTED_EFFECTS + i * 0x40) as usize), GPtr::NULL, ped);
+            add_effect(this, GPtr::from_addr((SCRIPTED_EFFECTS + i * 0x40) as usize), GPtr::NULL, ped.ptr());
         }
     }
 
@@ -166,7 +164,7 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: GPtr<u8>) {
         return;
     }
     let scripted = rd::<u8>(effect, 0x34) == 7;
-    if scripted && scripted_attractor_ped(effect).addr() != ped.addr() {
+    if scripted && scripted_attractor_ped(effect).addr() != ped.ptr().addr() {
         return;
     }
     let mut ev = [0u32; 8];
@@ -175,7 +173,7 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: GPtr<u8>) {
     if scripted {
         wr::<u32>(ev_p, 0, SCRIPTED_ATTRACTOR_VTABLE);
     }
-    if EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0).is_some() {
+    if EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(ev_p.into(), 0).is_some() {
         wr::<GPtr<u8>>(this, 0x14, entity);
         wr::<GPtr<u8>>(this, 0x10, effect);
     }
@@ -194,6 +192,10 @@ use sa_world::bindings::get_ped_attractor_manager;
 use sa_world::bindings::placeable_get_matrix;
 use sa_world::bindings::transform_from_object_space as entity_transform_from_object_space;
 use crate::views::EventGroup;
+use sa_core::rdata;
+use sa_core::timer::TIME_MS;
+use sa_world::views::Ped;
+use sa_core::view::View;
 orig! {
     /// `CPedAttractorManager::IsApproachable(C2dEffect*, const CMatrix&, int32, CPed*)` (0x5EA220)
     pub(crate) fn attractor_manager_is_approachable(effect: GPtr<u8>, m: GPtr<u8>, unused: u32, ped: GPtr<u8>) -> u8 = cdecl 0x5EA220 => unported;
@@ -201,7 +203,6 @@ orig! {
 
 /// `CWeather::Rain` (0xC81324) and the rain level (0x858CC4) from which only shelter attractors (type 4) count
 const WEATHER_RAIN: usize = 0xC81324;
-const K_RAIN_LEVEL: usize = 0x858CC4;
 /// `CScripted2dEffects` radius per scripted effect (0xC39EE0)
 const SCRIPTED_RADII: u32 = 0xC39EE0;
 
@@ -220,7 +221,7 @@ const SCRIPTED_RADII: u32 = 0xC39EE0;
        route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk",
        note = "writes the ped's attractor scanner (ped object); the matrix lives on the Rust stack; the effect argument slot holds f32(d2)")]
 pub fn attractor_scanner_add_effect(this: GPtr<u8>, effect: GPtr<u8>, entity: GPtr<u8>, ped: GPtr<u8>) {
-    let rain_low = || x(g::<f32>(WEATHER_RAIN).read()).fcom(x(g::<f32>(K_RAIN_LEVEL).read())).c0();
+    let rain_low = || x(g::<f32>(WEATHER_RAIN).read()).fcom(x(rdata::ONE_FIFTH.get())).c0();
     let first = rain_low();
     let t = rd::<u8>(effect, 0x34) as isize;
     if first {

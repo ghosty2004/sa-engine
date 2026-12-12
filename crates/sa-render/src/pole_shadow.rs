@@ -30,7 +30,7 @@ use sa_core::field::gf as kf;
 /// The entity matrix, allocated from the placement first when missing (the inlined `CPlaceable::GetMatrix`).
 fn matrix_of(e: GPtr<u8>) -> GPtr<u8> {
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        placeable_allocate_matrix(e);
+        placeable_allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     rd::<GPtr<u8>>(e, 0x14)

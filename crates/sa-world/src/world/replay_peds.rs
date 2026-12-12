@@ -17,6 +17,14 @@ use sa_core::bindings::{
     world_remove,
 };
 use sa_core::pools::call::ped_new_at;
+use crate::views::Ped;
+use crate::views::PedFlags;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::ZERO_POINT_02453125;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use sa_core::views::EntityFlags;
+use sa_anim::manager::ANIM_ASSOC_GROUPS;
 
 orig! {
     /// `CMatrix::ScaleAll(float)` (0x45AF40)
@@ -29,8 +37,6 @@ orig! {
     fn clump_remove_associations(clump: GPtr<u8>, mask: u32) = cdecl 0x4D6820 => sa_anim::rp_anim_blend::rp_anim_blend_clump_remove_associations;
 }
 
-/// `CAnimManager::ms_aAnimAssocGroups` (stride 20: +0 the anim block, +8 the anim count; a block's +0x10 = loaded).
-const ANIM_ASSOC_GROUPS: usize = 0xB4_EA34;
 /// `CStreaming::ms_aInfoForModel[].m_nLoadState` (stride 20; 1 = loaded).
 const MODEL_LOAD_STATE: usize = 0x8E_4CD0;
 const ONE: u32 = 0x3F80_0000;
@@ -43,7 +49,7 @@ const BLEND_SCALE: usize = 0x85_9C24;
 /// The playback's matrix blend: two stack `CMatrix` (the packet's decompressed one and a copy of the entity's), the
 /// copy scaled by `1 - t` and the packet's by `t`, summed into the copy and assigned to the entity's matrix (+0x14).
 /// `rest` runs before both are destroyed (the replay ped / vehicle updates run their whole tail in between).
-pub fn blend_replay_matrix(entity: GPtr<u8>, compressed: GPtr<u8>, t: f32, rest: impl FnOnce()) {
+pub fn blend_replay_matrix(entity: Entity, compressed: GPtr<u8>, t: f32, rest: impl FnOnce()) {
     let mut ma = [0u32; 0x48 / 4];
     let mut mb = [0u32; 0x48 / 4];
     let a = GPtr::from_raw(ma.as_mut_ptr().cast::<u8>());
@@ -51,11 +57,11 @@ pub fn blend_replay_matrix(entity: GPtr<u8>, compressed: GPtr<u8>, t: f32, rest:
     wr::<u32>(a, 0x40, 0);
     wr::<u32>(a, 0x44, 0);
     decompress_into_full_matrix(compressed, a);
-    matrix_copy_ctor(b, rd::<GPtr<u8>>(entity, 0x14));
-    matrix_scale_all(b, x(g::<f32>(0x85_8624).read()).fsub_m(t).to_f32());
+    matrix_copy_ctor(b, entity.matrix().get().ptr());
+    matrix_scale_all(b, x(sa_core::rdata::ONE.get()).fsub_m(t).to_f32());
     matrix_scale_all(a, t);
     matrix_add_assign(b, a);
-    matrix_assign(rd::<GPtr<u8>>(entity, 0x14), b);
+    matrix_assign(entity.matrix().get().ptr(), b);
     rest();
     matrix_dtor(b);
     matrix_dtor(a);
@@ -68,7 +74,7 @@ fn scaled(b: u8, scale: usize) -> sa_math::x87::X87 {
 
 /// The anim group's block is set and loaded.
 fn group_loaded(group: u8) -> bool {
-    let block = rd::<GPtr<u8>>(g::<GPtr<u8>>(ANIM_ASSOC_GROUPS).read(), isize::from(group) * 20);
+    let block = rd::<GPtr<u8>>(ANIM_ASSOC_GROUPS.get(), isize::from(group) * 20);
     !block.is_null() && rd::<u8>(block, 0x10) != 0
 }
 
@@ -121,7 +127,7 @@ pub fn retrieve_ped_animation(ped: GPtr<u8>, state: GPtr<u8>) {
         let group = rd::<u8>(state, 0xB);
         let second = if anim <= 3 {
             anim_blend_animation(clump(), ped_group(), u32::from(anim), HUNDRED)
-        } else if rd::<i32>(g::<GPtr<u8>>(ANIM_ASSOC_GROUPS).read(), isize::from(group) * 20 + 8) > 0 {
+        } else if rd::<i32>(ANIM_ASSOC_GROUPS.get(), isize::from(group) * 20 + 8) > 0 {
             anim_blend_animation(clump(), u32::from(group), u32::from(anim), HUNDRED)
         } else {
             GPtr::NULL
@@ -166,20 +172,20 @@ pub fn retrieve_ped_animation(ped: GPtr<u8>, state: GPtr<u8>) {
 /// the area from `CGame::currArea`, and the ped removed from and added to the world.
 #[hook(addr = 0x45CA70, conv = cdecl, name = "CReplay::ProcessPedUpdate", expect = "90 E9 7D 72 FA FF",
        route = "L2", hazards = "heap-writes")]
-pub fn process_ped_update(ped: GPtr<u8>, interpolation: f32, buffer: GPtr<u8>) {
+pub fn process_ped_update(ped: Ped, interpolation: f32, buffer: GPtr<u8>) {
     let packet = rd::<GPtr<u8>>(buffer, 4).byte_add(rd::<u32>(buffer, 0) as isize);
     if !ped.is_null() {
-        let heading = xi(i32::from(rd::<i8>(packet, 2))).fmul_m(g::<f32>(0x85_9C44).read()).to_f32();
-        wr::<f32>(ped, 0x558, heading);
-        wr::<f32>(ped, 0x55C, heading);
-        blend_replay_matrix(ped, packet.byte_add(0x18), interpolation, || apply_ped_update(ped, packet));
+        let heading = xi(i32::from(rd::<i8>(packet, 2))).fmul_m(ZERO_POINT_02453125.get()).to_f32();
+        ped.current_rotation().write(heading);
+        ped.aiming_rotation().write(heading);
+        blend_replay_matrix(ped.into(), packet.byte_add(0x18), interpolation, || apply_ped_update(ped, packet));
     }
     wr::<u32>(buffer, 0, rd::<u32>(buffer, 0).wrapping_add(0x34));
 }
 
 /// The part of [`process_ped_update`] between the matrix blend and the stack matrices' destruction.
-fn apply_ped_update(ped: GPtr<u8>, packet: GPtr<u8>) {
-    let slot = ped.byte_add(0x58C);
+fn apply_ped_update(ped: Ped, packet: GPtr<u8>) {
+    let slot = ped.ptr().byte_add(0x58C);
     let vehicle = rd::<u8>(packet, 3);
     if vehicle != 0 {
         let old = rd::<GPtr<u8>>(slot, 0);
@@ -191,10 +197,10 @@ fn apply_ped_update(ped: GPtr<u8>, packet: GPtr<u8>) {
         wr::<GPtr<u8>>(slot, 0, veh);
         if !veh.is_null() {
             entity_register_reference(veh, slot);
-            wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) | 0x100);
+            ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() | 0x100));
         }
     } else {
-        wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & !0x100);
+        ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & !0x100));
         let old = rd::<GPtr<u8>>(slot, 0);
         if !old.is_null() {
             entity_clean_up_old_reference(old, slot);
@@ -202,34 +208,34 @@ fn apply_ped_update(ped: GPtr<u8>, packet: GPtr<u8>) {
         wr::<u32>(slot, 0, 0);
     }
     let group = i32::from(rd::<i16>(packet, 0x2E));
-    if group != rd::<i32>(ped, 0x4D4) {
-        wr::<i32>(ped, 0x4D4, group);
+    if group != (ped.anim_group().read() as i32) {
+        ped.anim_group().write(group as u32);
         if ped == find_player_ped(-1) {
-            player_re_apply_move_anims(ped);
+            player_re_apply_move_anims(ped.into());
         }
     }
     let bits = u32::from(rd::<u8>(packet, 0x31));
-    let mut f = rd::<u32>(ped, 0x1C);
+    let mut f = Entity::from(ped).flags().read().bits();
     f ^= ((bits << 7) ^ f) & 0x80;
-    wr::<u32>(ped, 0x1C, f);
+    Entity::from(ped).flags().write(EntityFlags::from_bits_retain(f));
     f ^= ((bits << 29) ^ f) & 0x4000_0000;
-    wr::<u32>(ped, 0x1C, f);
-    wr::<u32>(ped, 0x1C, (((bits << 29) ^ f) & 0x7FFF_FFFF) ^ (bits << 29));
-    wr::<f32>(ped, 0x12C, xi(i32::from(rd::<u8>(packet, 0x30))).fmul_m(g::<f32>(0x85_8C58).read()).to_f32());
-    retrieve_ped_animation(ped, packet.byte_add(4));
-    ped_remove_weapon_model(ped, -1);
+    Entity::from(ped).flags().write(EntityFlags::from_bits_retain(f));
+    Entity::from(ped).flags().write(EntityFlags::from_bits_retain((((bits << 29) ^ f) & 0x7FFF_FFFF) ^ (bits << 29)));
+    ped.contact_surface_brightness().write(xi(i32::from(rd::<u8>(packet, 0x30))).fmul_m(ONE_HUNDREDTH.get()).to_f32());
+    retrieve_ped_animation(ped.into(), packet.byte_add(4));
+    ped_remove_weapon_model(ped.into(), -1);
     let weapon = rd::<i16>(packet, 0x2C);
     if weapon != -1 {
         let model = i32::from(weapon);
         if model_loaded(model) {
-            add_weapon_model(ped, model);
+            add_weapon_model(ped.into(), model);
         } else {
             streaming_request_model(model, 0);
         }
     }
-    wr::<u8>(ped, 0x2F, g::<u8>(0xB7_2914).read());
-    world_remove(ped);
-    world_add(ped);
+    ped.area_code().write(g::<u8>(0xB7_2914).read());
+    world_remove(ped.into());
+    world_add(ped.into());
 }
 
 pub(crate) fn model_loaded(model: i32) -> bool {
@@ -310,7 +316,7 @@ pub fn create_player_ped() -> GPtr<u8> {
             && pool_slot(PED_POOL, 0x7C4, ped_conversion(rd::<u8>(packet, 1))) == ped
         {
             let mut address = [off, buf.addr() as u32, 0];
-            process_ped_update(ped, 1.0, GPtr::from_raw(address.as_mut_ptr().cast::<u8>()));
+            process_ped_update(ped.into(), 1.0, GPtr::from_raw(address.as_mut_ptr().cast::<u8>()));
             done = true;
         }
         done

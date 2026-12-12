@@ -216,12 +216,8 @@ fn cam_specs() -> Vec<Spec> {
         .preserve(PRESERVE_ECX)
         .rust(|c| {
             let _g = crate::host_globals();
-            let rs = crate::hosted::fixed_map(0xC17000, 0x1000);
-            // SAFETY: the page 0xC17000 is mapped by fixed_map and held under host_globals.
-            unsafe {
-                rs.add(0x44).cast::<u32>().write(c.u(2, 0));
-                rs.add(0x48).cast::<u32>().write(c.u(2, 1));
-            }
+            sa_core::platform::RS_MAXIMUM_WIDTH.set(c.u(2, 0) as i32);
+            sa_core::platform::RS_MAXIMUM_HEIGHT.set(c.u(2, 1) as i32);
             let (this, rect) = (this_at(c, RECT_BASE), tp::<u8>(c, 1));
             Camera::from(this).get_screen_rect(rect);
             ExpRet::Void

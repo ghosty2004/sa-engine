@@ -43,7 +43,7 @@ orig! {
     /// `CPedGroupPlacer::PlaceRandomGroup` (0x5FD330)
     fn place_random_group(this: GPtr<u8>, a0: u32, a1: u32, a2: u32, a3: u32) -> u8 = thiscall 0x5FD330 => unported;
     /// `CEntitySeekPosCalculator*::ComputeEntitySeekPos` (vtable +0)
-    fn seek_pos_compute(calc: GPtr<u8>, ped: GPtr<u8>, target: GPtr<u8>, out: GPtr<u8>) = thiscall vslot 0x0 => unported;
+    fn seek_pos_compute(calc: GPtr<u8>, ped: Ped, target: GPtr<u8>, out: GPtr<u8>) = thiscall vslot 0x0 => unported;
     /// `CPointRoute::operator delete` (0x41B7D0)
     fn point_route_delete(p: GPtr<u8>) = cdecl 0x41B7D0 => unported;
 }
@@ -235,11 +235,14 @@ pub fn decision_maker_types_load_event_indices_600840(this: GPtr<u8>) -> u32 {
     load_event_indices(this.byte_add(0xC034), 0x86CD44)
 }
 
-/// `CPedAttractor::IsAtHeadOfQueue(CPed*)` (0x5EB530): `*m_PedQueue.begin (+0x20) == ped`.
-#[hook(addr = 0x5EB530, conv = thiscall, name = "CPedAttractor::IsAtHeadOfQueue", expect = "8B 41 20 8B 10")]
-pub fn ped_attractor_is_at_head_of_queue_5eb530(this: GPtr<u8>, ped: u32) -> u8 {
-    let begin = rd::<GPtr<u8>>(this, 0x20);
-    u8::from(rd::<u32>(begin, 0) == ped)
+#[hook]
+impl PedAttractor {
+    /// `CPedAttractor::IsAtHeadOfQueue(CPed*)` (0x5EB530): `*m_PedQueue.begin (+0x20) == ped`.
+    #[hook(addr = 0x5EB530, conv = thiscall, name = "CPedAttractor::IsAtHeadOfQueue", expect = "8B 41 20 8B 10")]
+    pub fn is_at_head_of_queue(self, ped: u32) -> u8 {
+        let begin = rd::<GPtr<u8>>(self.ptr(), 0x20);
+        u8::from(rd::<u32>(begin, 0) == ped)
+    }
 }
 
 /// `FUN_0065ee90` (0x65EE90): bit 2 of the byte at +0x3D = bit 0 of `a0`.
@@ -249,13 +252,16 @@ pub fn fun_0065ee90(this: GPtr<u8>, a0: u8) {
     wr::<u8>(this, 0x3D, d ^ (((a0 << 2) ^ d) & 4));
 }
 
-/// `CAcquaintance::CAcquaintance` (0x608AE0): five zero dwords; returns `this`.
-#[hook(addr = 0x608AE0, conv = thiscall, name = "CAcquaintance::CAcquaintance", expect = "8B C1 33 C9 8B D0")]
-pub fn acquaintance_ctor_608ae0(this: GPtr<u8>) -> GPtr<u8> {
-    for i in 0..5 {
-        wr::<u32>(this, 4 * i, 0);
+#[hook]
+impl Acquaintance {
+    /// `CAcquaintance::CAcquaintance` (0x608AE0): five zero dwords; returns `this`.
+    #[hook(addr = 0x608AE0, conv = thiscall, name = "CAcquaintance::CAcquaintance", expect = "8B C1 33 C9 8B D0")]
+    pub fn constructor(self) -> GPtr<u8> {
+        for i in 0..5 {
+            wr::<u32>(self.ptr(), 4 * i, 0);
+        }
+        self.into()
     }
-    this
 }
 
 /// `FUN_0065e710` (0x65E710, cdecl): `0x12E` when the i16 at `p+0x22` is 0x67 or 0x69, else `0x12C`.
@@ -361,12 +367,12 @@ pub fn fun_005e9800(this: GPtr<u8>) -> i32 {
 
 /// `FUN_0063bab0` (0x63BAB0): when `+0x10` is 0, `+0x10 = ComputeTargetDoorToExit(+0xC, a0)`; returns it.
 #[hook(addr = 0x63BAB0, conv = thiscall, name = "FUN_0063bab0", expect = "56 8B F1 8B 46 10")]
-pub fn fun_0063bab0(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
+pub fn fun_0063bab0(this: GPtr<u8>, ped: Ped) -> u32 {
     let v = rd::<u32>(this, 0x10);
     if v != 0 {
         return v;
     }
-    let r = compute_target_door_to_exit(rd::<GPtr<u8>>(this, 0xC), ped) as u32;
+    let r = compute_target_door_to_exit(rd::<GPtr<u8>>(this, 0xC), ped.into()) as u32;
     wr::<u32>(this, 0x10, r);
     r
 }
@@ -386,11 +392,11 @@ pub fn ped_groups_get_group_id_5f7ee0(group: u32) -> i32 {
 /// `CPedGroups::IsInPlayersGroup(CPed*)` (0x5F7F10): not a player (`+0x480` == 0) and one of the 8
 /// member slots of group 0 (0xC0992C..=0xC09948) is `ped`.
 #[hook(addr = 0x5F7F10, conv = cdecl, name = "CPedGroups::IsInPlayersGroup", expect = "8B 4C 24 04 8B 81 80 04 00 00")]
-pub fn ped_groups_is_in_players_group_5f7f10(ped: GPtr<u8>) -> u8 {
-    if rd::<u32>(ped, 0x480) != 0 {
+pub fn ped_groups_is_in_players_group_5f7f10(ped: Ped) -> u8 {
+    if rd::<u32>(ped.ptr(), 0x480) != 0 {
         return 0;
     }
-    let p = ped.addr() as u32;
+    let p = ped.ptr().addr() as u32;
     for i in 0..8 {
         if g::<u32>(0xC0992C + 4 * i).read() == p {
             return 1;
@@ -460,18 +466,7 @@ pub fn fun_005ec220(this: GPtr<u8>, out: GPtr<u8>, it: GPtr<u8>) -> GPtr<u8> {
 /// Not registered (PORT-AI-1): its split-run L2 pairs differ in the task out-parameter (grove 2/72, c-bug
 /// 146/146 pairs, all with the +0x64 stack shift of a Rust caller); unresolved, so the original keeps running.
 #[allow(clippy::too_many_arguments)]
-pub fn fun_00606060(
-    this: GPtr<u8>,
-    a0: i32,
-    a1: u32,
-    a2: u32,
-    a3: u32,
-    a4: u32,
-    a5: u32,
-    a6: u32,
-    a7: u32,
-    a8: u32,
-) {
+pub fn fun_00606060(this: GPtr<u8>, a0: i32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32) {
     decision_make_decision(
         this.byte_add(a0.wrapping_mul(0x3C) as isize),
         a1,
@@ -487,7 +482,7 @@ pub fn fun_00606060(
 
 /// The body of 0x46FEE0 / 0x665DC0: the seek-pos calculator at +0x40 computes into a local `CVector`
 /// (`ped`, target entity +0xC), copied to `out`; returns `out`.
-fn seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+fn seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let mut tmp = [0u32; 3];
     let buf: GPtr<u8> = GPtr::from_raw(&mut tmp as *mut [u32; 3]).cast();
     seek_pos_compute(this.byte_add(0x40), ped, rd::<GPtr<u8>>(this, 0xC), buf);
@@ -499,13 +494,13 @@ fn seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 
 /// `FUN_0046fee0` (0x46FEE0): see [`seek_pos`].
 #[hook(addr = 0x46FEE0, conv = thiscall, name = "FUN_0046fee0", expect = "83 EC 0C 56 8B C1")]
-pub fn fun_0046fee0(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn fun_0046fee0(this: GPtr<u8>, out: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     seek_pos(this, out, ped)
 }
 
 /// `FUN_00665dc0` (0x665DC0): see [`seek_pos`].
 #[hook(addr = 0x665DC0, conv = thiscall, name = "FUN_00665dc0", expect = "83 EC 0C 56 8B C1")]
-pub fn fun_00665dc0(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn fun_00665dc0(this: GPtr<u8>, out: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     seek_pos(this, out, ped)
 }
 
@@ -513,15 +508,15 @@ pub fn fun_00665dc0(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x673BA0, conv = thiscall, name = "FUN_00673ba0", expect = "83 EC 0C 56 8B C1",
        route = "L2", hazards = "none")]
 pub fn fun_00673ba0(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    seek_pos(this, out, ped)
+    seek_pos(this, out, Ped::from(ped))
 }
 
 /// `CEventScanner::ScanForEventsNow(const CPed*, bool)` (0x6053D0): with the full dword `dont_scan`
 /// == 0: restart the timer at +4 when already started (+0xC), then
 /// `ScanForVehiclePotentialCollisionEvents(this + 4, ped, intel + 0xE0, 16)`.
 #[hook(addr = 0x6053D0, conv = thiscall, name = "CEventScanner::ScanForEventsNow", expect = "8B 44 24 04 8B 90 7C 04 00 00")]
-pub fn event_scanner_scan_for_events_now_6053d0(this: GPtr<u8>, ped: GPtr<u8>, dont_scan: u32) {
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
+pub fn event_scanner_scan_for_events_now_6053d0(this: GPtr<u8>, ped: Ped, dont_scan: u32) {
+    let intel = PedIntelligence::from(ped.intelligence().read());
     if dont_scan != 0 {
         return;
     }
@@ -530,7 +525,7 @@ pub fn event_scanner_scan_for_events_now_6053d0(this: GPtr<u8>, ped: GPtr<u8>, d
         wr::<i32>(this, 8, -1);
         wr::<u8>(this, 0xC, 1);
     }
-    scan_vehicle_potential_collision(this.byte_add(4), ped, intel.byte_add(0xE0), 0x10);
+    scan_vehicle_potential_collision(this.byte_add(4), ped.into(), intel.ptr().byte_add(0xE0), 0x10);
 }
 
 /// `FUN_00667310` (0x667310): `CCompressedVector` decompress: the i16s at +8/+A/+C × 0.125 into `out`.
@@ -566,19 +561,19 @@ use crate::bindings::attractor_is_registered_with_ped_o as ped_attractor_is_regi
 orig! {
     /// `FUN_005eec90` (0x5EEC90): `CPedStepAttractor` complete destructor
     fn step_attractor_dtor(this: GPtr<u8>) = thiscall 0x5EEC90 => unported;
-    /// `CPedAttractorManager::CPedAttractorManager` (0x5EDF10)
-    fn attractor_manager_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x5EDF10 => unported;
-    /// `CPedAttractor::Constructor` (0x5EDFB0)
-    fn ped_attractor_ctor(this: GPtr<u8>, a0: u32, a1: u32, a2: u32, a3: u32, c0: u32, c1: u32, c2: u32, c3: u32, c4: u32, c5: u32, c6: u32) -> GPtr<u8> = thiscall 0x5EDFB0 => unported;
     /// `thunk_FUN_01567930` (0x4650F0): `CDecisionMakerTypes` constructor
     fn decision_maker_types_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4650F0 => unported;
     /// `CPedAttractorManager::FindAssociatedAttractor<CPedAttractor>` (0x5EB6F0, `ret 0xC`; ECX = the manager, as the
     /// port is registered: thiscall, so the wasm32 dispatch's words line up)
     fn find_associated_attractor(mgr: GPtr<u8>, effect: GPtr<u8>, entity: u32, vec: GPtr<u8>) -> GPtr<u8> = thiscall 0x5EB6F0 => unported;
-    /// `CPedAttractor::HasEmptySlot` (0x5EAF10)
-    fn ped_attractor_has_empty_slot(this: GPtr<u8>) -> u8 = thiscall 0x5EAF10 => unported;
     /// scalar deleting destructor (vtable +0)
     fn entity_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
+    impl PedAttractor {
+        /// `CPedAttractor::Constructor` (0x5EDFB0)
+        pub fn constructor(self, a0: u32, a1: u32, a2: u32, a3: u32, c0: u32, c1: u32, c2: u32, c3: u32, c4: u32, c5: u32, c6: u32) -> GPtr<u8> = thiscall 0x5EDFB0 => unported;
+        /// `CPedAttractor::HasEmptySlot` (0x5EAF10)
+        pub fn has_empty_slot(self) -> u8 = thiscall 0x5EAF10 => unported;
+    }
 }
 
 /// `CPools::ms_pPedAttractorPool` (slot 0xC4)
@@ -611,7 +606,7 @@ pub fn get_ped_attractor_manager_5ee190() -> GPtr<u8> {
     let r = if p.is_null() {
         GPtr::NULL
     } else {
-        attractor_manager_ctor(p)
+        PedAttractorManager::from(p).constructor()
     };
     PED_ATTRACTOR_MANAGER.set(r);
     r
@@ -641,7 +636,7 @@ pub fn decision_maker_types_get_instance_4684f0() -> GPtr<u8> {
 #[hook(addr = 0x5EEBD0, conv = thiscall, name = "CPedStepAttractor::CPedStepAttractor", expect = "A1 28 C5 86 00")]
 pub fn ped_step_attractor_ctor_5eebd0(this: GPtr<u8>, a0: u32, a1: u32, a2: u32) -> GPtr<u8> {
     let c = |i: usize| g::<u32>(0x86C510 + 4 * i).read();
-    ped_attractor_ctor(this, a0, a1, a2, 1, c(0), c(1), c(2), c(3), c(4), c(5), c(6));
+    PedAttractor::from(this).constructor(a0, a1, a2, 1, c(0), c(1), c(2), c(3), c(4), c(5), c(6));
     wr::<u32>(this, 0, 0x86C62C);
     this
 }
@@ -687,7 +682,7 @@ pub fn fun_006550d0(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86F364);
     let e = rd::<GPtr<u8>>(this, 0x1C);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.byte_add(0x1C));
+        entity_clean_up_old_reference(e.into(), this.byte_add(0x1C));
     }
     let r = rd::<GPtr<u8>>(this, 0x20);
     if !r.is_null() {
@@ -715,8 +710,8 @@ pub fn fun_0063bae0(this: GPtr<u8>, _a0: u32) -> GPtr<u8> {
 /// `FUN_004ace80` (0x4ACE80): the XY of the vector at +0x18 (z = 0), normalised, against the ped's
 /// matrix forward (+0x10): `-(y*fy + z*fz + x*fx) > 0.9397`.
 #[hook(addr = 0x4ACE80, conv = thiscall, name = "FUN_004ace80", expect = "83 EC 0C 8B 44 24 10")]
-pub fn fun_004ace80(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let f = rd::<GPtr<u8>>(ped, 0x14).byte_add(0x10);
+pub fn fun_004ace80(this: GPtr<u8>, ped: Ped) -> u8 {
+    let f = ped.matrix().get().ptr().byte_add(0x10);
     let mut v = [rd::<f32>(this, 0x18), rd::<f32>(this, 0x1C), 0.0f32];
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(GPtr::from_raw(&mut v as *mut [f32; 3]).cast()));
     let d = x(v[1])
@@ -788,49 +783,47 @@ pub fn ped_groups_add_group_5fb800() -> i32 {
     -1
 }
 
-/// `CPedAttractorManager::CPedAttractorManager` (0x5EDF10): zeroes the three dwords at +4/+8/+0xC of
-/// each of the ten `std::vector`s (stride 0x10); returns `this`.
-#[hook(addr = 0x5EDF10, conv = thiscall, name = "CPedAttractorManager::CPedAttractorManager", expect = "64 A1 00 00 00 00")]
-pub fn ped_attractor_manager_ctor_5edf10(this: GPtr<u8>) -> GPtr<u8> {
-    for k in 0..10 {
-        for o in [4, 8, 0xC] {
-            wr::<u32>(this, k * 0x10 + o, 0);
+#[hook]
+impl PedAttractorManager {
+    /// `CPedAttractorManager::CPedAttractorManager` (0x5EDF10): zeroes the three dwords at +4/+8/+0xC of
+    /// each of the ten `std::vector`s (stride 0x10); returns `this`.
+    #[hook(addr = 0x5EDF10, conv = thiscall, name = "CPedAttractorManager::CPedAttractorManager", expect = "64 A1 00 00 00 00")]
+    pub fn constructor(self) -> GPtr<u8> {
+        for k in 0..10 {
+            for o in [4, 8, 0xC] {
+                wr::<u32>(self.ptr(), k * 0x10 + o, 0);
+            }
         }
+        self.into()
     }
-    this
-}
 
-/// `CPedAttractorManager::HasEmptySlot(const C2dEffect*, const CEntity*)` (0x5EBB00): only for
-/// attractor effects (`+0xC == 3`); the attractor list by type (`+0x34`: 0 → +0x10, 1 → +0,
-/// k → +0x10*k, others → true); no associated attractor → true, else `CPedAttractor::HasEmptySlot`.
-#[hook(addr = 0x5EBB00, conv = thiscall, name = "CPedAttractorManager::HasEmptySlot", expect = "8B 44 24 04 85 C0")]
-pub fn ped_attractor_manager_has_empty_slot_5ebb00(this: GPtr<u8>, effect: GPtr<u8>, entity: u32) -> u8 {
-    if effect.is_null() || rd::<u8>(effect, 0xC) != 3 {
-        return 0;
+    /// `CPedAttractorManager::HasEmptySlot(const C2dEffect*, const CEntity*)` (0x5EBB00): only for
+    /// attractor effects (`+0xC == 3`); the attractor list by type (`+0x34`: 0 → +0x10, 1 → +0,
+    /// k → +0x10*k, others → true); no associated attractor → true, else `CPedAttractor::HasEmptySlot`.
+    #[hook(addr = 0x5EBB00, conv = thiscall, name = "CPedAttractorManager::HasEmptySlot", expect = "8B 44 24 04 85 C0")]
+    pub fn has_empty_slot(self, effect: GPtr<u8>, entity: u32) -> u8 {
+        if effect.is_null() || rd::<u8>(effect, 0xC) != 3 {
+            return 0;
+        }
+        let off: isize = match rd::<u8>(effect, 0x34) {
+            0 => 0x10,
+            1 => 0,
+            t @ 2..=9 => 0x10 * t as isize,
+            _ => return 1,
+        };
+        let a = find_associated_attractor(self.into(), effect, entity, self.ptr().byte_add(off));
+        if a.is_null() {
+            return 1;
+        }
+        PedAttractor::from(a).has_empty_slot()
     }
-    let off: isize = match rd::<u8>(effect, 0x34) {
-        0 => 0x10,
-        1 => 0,
-        t @ 2..=9 => 0x10 * t as isize,
-        _ => return 1,
-    };
-    let a = find_associated_attractor(this, effect, entity, this.byte_add(off));
-    if a.is_null() {
-        return 1;
-    }
-    ped_attractor_has_empty_slot(a)
 }
 
 /// `CPedAttractorManager::IsPedRegisteredWithEffect<CPedAttractor>(ped, effect, entity, vector&)`
 /// (0x5EB690, `ret 0x10`, ECX unused): any attractor of the vector with that effect (+4) and entity
 /// (+8) that is registered with `ped`.
 #[hook(addr = 0x5EB690, conv = stdcall, name = "CPedAttractorManager::IsPedRegisteredWithEffect<CPedAttractor>", expect = "8B 44 24 10 53")]
-pub fn ped_attractor_manager_is_ped_registered_with_effect_5eb690(
-    ped: u32,
-    effect: u32,
-    entity: u32,
-    vec: GPtr<u8>,
-) -> u8 {
+pub fn ped_attractor_manager_is_ped_registered_with_effect_5eb690(ped: u32, effect: u32, entity: u32, vec: GPtr<u8>) -> u8 {
     let begin = rd::<GPtr<u8>>(vec, 4);
     let n = if begin.is_null() {
         0
@@ -885,7 +878,7 @@ pub fn ped_groups_are_in_same_group_5f7f40(a: u32, b: u32) -> u8 {
             continue;
         }
         let grp = g::<u8>((GROUPS + k * 0x2D4) as usize);
-        if (0..8).any(|i| rd::<u32>(grp, 0xC + 4 * i) == a) && membership_is_member(grp.byte_add(8), GPtr::from_addr(b as usize)) as u8 != 0 {
+        if (0..8).any(|i| rd::<u32>(grp, 0xC + 4 * i) == a) && membership_is_member(PedGroupMembership::from(grp.byte_add(8)), Ped::from(GPtr::<u8>::from_addr(b as usize))) as u8 != 0 {
             return 1;
         }
     }
@@ -965,26 +958,26 @@ pub fn event_scanner_ctor_605300(this: GPtr<u8>) -> GPtr<u8> {
 /// vehicle (`+0x58C`, flag `+0x46C` bit 8): a player (`+0x484 == 2`) scans first; then the closest
 /// vehicle (+0x4C) becomes the ped's vehicle (reference moved); otherwise a plain scan.
 #[hook(addr = 0x5FFE60, conv = thiscall, name = "CVehicleScanner::ScanForVehiclesInRange", expect = "56 57 8B 7C 24 0C")]
-pub fn vehicle_scanner_scan_for_vehicles_in_range_5ffe60(this: GPtr<u8>, ped: GPtr<u8>) {
-    if ped_is_alive(ped) as u8 == 0 {
+pub fn vehicle_scanner_scan_for_vehicles_in_range_5ffe60(this: GPtr<u8>, ped: Ped) {
+    if ped_is_alive(ped.into()) as u8 == 0 {
         return;
     }
-    if rd::<u32>(ped, 0x58C) == 0 || rd::<u32>(ped, 0x46C) & 0x100 == 0 {
-        entity_scanner_scan_in_range(this, 0, ped);
+    if rd::<u32>(ped.ptr(), 0x58C) == 0 || ped.ped_flags().read().bits() & 0x100 == 0 {
+        entity_scanner_scan_in_range(this, 0, ped.into());
         return;
     }
-    if rd::<u8>(ped, 0x484) == 2 {
-        entity_scanner_scan_in_range(this, 0, ped);
+    if ped.created_by().read() == 2 {
+        entity_scanner_scan_in_range(this, 0, ped.into());
     }
     let slot = this.byte_add(0x4C);
     let old = rd::<GPtr<u8>>(slot, 0);
     if !old.is_null() {
-        entity_clean_up_old_reference(old, slot.cast::<u8>());
+        entity_clean_up_old_reference(old.into(), slot.cast::<u8>());
     }
-    let v = rd::<GPtr<u8>>(ped, 0x58C);
-    wr::<u32>(slot, 0, v.addr() as u32);
+    let v = ped.vehicle().get();
+    wr::<u32>(slot, 0, v.ptr().addr() as u32);
     if !v.is_null() {
-        entity_register_reference(v, slot);
+        entity_register_reference(v.into(), slot);
     }
 }
 
@@ -1000,7 +993,7 @@ pub fn fun_00691630(this: GPtr<u8>) {
         let e = rd::<GPtr<u8>>(slot, 0);
         if !e.is_null() {
             wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFFFF_FBFF);
-            entity_clean_up_old_reference(rd::<GPtr<u8>>(slot, 0), slot.cast::<u8>());
+            entity_clean_up_old_reference(rd::<GPtr<u8>>(slot, 0).into(), slot.cast::<u8>());
             let e = rd::<GPtr<u8>>(slot, 0);
             wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) | 0x800);
             wr::<u32>(slot, 0, 0);
@@ -1017,36 +1010,39 @@ pub fn fun_00691630(this: GPtr<u8>) {
     task_simple_dtor(this);
 }
 
-/// `CDecisionSimple::MakeDecision(int event, int16* task, int* index)` (0x6007A0): `*task = 200`,
-/// `*index = -1`; an exact match of `event` in the first `count (+0x30)` dwords wins (the word at
-/// that slot is stored, as the bytes do); otherwise one `rand()` (site 0x6007F2) picks the first
-/// slot whose probability (+0x18) is `>=` `rand * 3.0518509e-5` (stored as f32).
-#[hook(addr = 0x6007A0, conv = thiscall, name = "CDecisionSimple::MakeDecision", expect = "8B 54 24 04 83 FA FF")]
-pub fn decision_simple_make_decision_6007a0(this: GPtr<u8>, ev: i32, task: GPtr<u8>, index: GPtr<u8>) {
-    wr::<u16>(task, 0, 200);
-    wr::<i32>(index, 0, -1);
-    let n = rd::<i32>(this, 0x30);
-    if ev != -1 {
-        for i in 0..n.max(0) {
-            if rd::<i32>(this, 4 * i as isize) == ev {
-                wr::<u16>(task, 0, rd::<u16>(this, 4 * i as isize));
-                wr::<i32>(index, 0, i);
-                break;
+#[hook]
+impl DecisionSimple {
+    /// `CDecisionSimple::MakeDecision(int event, int16* task, int* index)` (0x6007A0): `*task = 200`,
+    /// `*index = -1`; an exact match of `event` in the first `count (+0x30)` dwords wins (the word at
+    /// that slot is stored, as the bytes do); otherwise one `rand()` (site 0x6007F2) picks the first
+    /// slot whose probability (+0x18) is `>=` `rand * 3.0518509e-5` (stored as f32).
+    #[hook(addr = 0x6007A0, conv = thiscall, name = "CDecisionSimple::MakeDecision", expect = "8B 54 24 04 83 FA FF")]
+    pub fn make_decision(self, ev: i32, task: GPtr<u8>, index: GPtr<u8>) {
+        wr::<u16>(task, 0, 200);
+        wr::<i32>(index, 0, -1);
+        let n = self.count().read() as i32;
+        if ev != -1 {
+            for i in 0..n.max(0) {
+                if rd::<i32>(self.ptr(), 4 * i as isize) == ev {
+                    wr::<u16>(task, 0, rd::<u16>(self.ptr(), 4 * i as isize));
+                    wr::<i32>(index, 0, i);
+                    break;
+                }
             }
         }
-    }
-    if rd::<u16>(task, 0) != 200 {
-        return;
-    }
-    let r = at_site(0x6007F2, rand);
-    let f = xi(r).fmul_m(f32::from_bits(0x3800_0100)).to_f32();
-    let n = rd::<i32>(this, 0x30);
-    for i in 0..n.max(0) {
-        let c = x(f).fcom(x(rd::<f32>(this, 0x18 + 4 * i as isize)));
-        if !c.test_parity(0x41) {
-            wr::<u16>(task, 0, rd::<u16>(this, 4 * i as isize));
-            wr::<i32>(index, 0, i);
+        if rd::<u16>(task, 0) != 200 {
             return;
+        }
+        let r = at_site(0x6007F2, rand);
+        let f = xi(r).fmul_m(f32::from_bits(0x3800_0100)).to_f32();
+        let n = self.count().read() as i32;
+        for i in 0..n.max(0) {
+            let c = x(f).fcom(x(rd::<f32>(self.ptr(), 0x18 + 4 * i as isize)));
+            if !c.test_parity(0x41) {
+                wr::<u16>(task, 0, rd::<u16>(self.ptr(), 4 * i as isize));
+                wr::<i32>(index, 0, i);
+                return;
+            }
         }
     }
 }
@@ -1057,17 +1053,7 @@ pub fn decision_simple_make_decision_6007a0(this: GPtr<u8>, ev: i32, task: GPtr<
 /// `task = 200`; returns `(int16) task`.
 #[hook(addr = 0x606F80, conv = thiscall, name = "CDecisionMakerTypes::MakeDecision-pedgroup-ptr", expect = "8B 54 24 08 8B 94 91 34 C0 00 00")]
 #[allow(clippy::too_many_arguments)]
-pub fn decision_maker_types_make_decision_group_606f80(
-    this: GPtr<u8>,
-    group: GPtr<u8>,
-    ev: i32,
-    a2: u32,
-    a3: u32,
-    a4: u32,
-    a5: u32,
-    a6: u32,
-    a7: u32,
-) -> i32 {
+pub fn decision_maker_types_make_decision_group_606f80(this: GPtr<u8>, group: GPtr<u8>, ev: i32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32) -> i32 {
     let idx = rd::<i32>(this, 0xC034 + 4 * ev as isize);
     let dm = rd::<i32>(group, 0x2C8);
     let mut task: u32 = 0xC8;
@@ -1094,25 +1080,12 @@ pub fn decision_maker_types_make_decision_group_606f80(
 /// player (+0xCB50, `+0x484 == 2`) or ped (+0xC1B4) default tables; else the maker's entry.
 #[hook(addr = 0x606E70, conv = thiscall, name = "CDecisionMakerTypes::MakeDecision-ped-ptr", expect = "8A 44 24 24 84 C0")]
 #[allow(clippy::too_many_arguments)]
-pub fn decision_maker_types_make_decision_ped_606e70(
-    this: GPtr<u8>,
-    ped: GPtr<u8>,
-    ev: i32,
-    a2: u32,
-    a3: u32,
-    a4: u32,
-    a5: u32,
-    a6: u32,
-    a7: u32,
-    a8: u8,
-    task: GPtr<u8>,
-    facial: GPtr<u8>,
-) {
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
+pub fn decision_maker_types_make_decision_ped_606e70(this: GPtr<u8>, ped: Ped, ev: i32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u8, task: GPtr<u8>, facial: GPtr<u8>) {
+    let intel = PedIntelligence::from(ped.intelligence().read());
     let dm = if a8 != 0 {
-        rd::<i32>(intel, 0xB8)
+        intel.decision_maker_type_in_group().read()
     } else {
-        rd::<i32>(intel, 0xB4)
+        intel.decision_maker_type().read()
     };
     let idx = rd::<i32>(this, 0xC034 + 4 * ev as isize);
     wr::<u16>(task, 0, 200);
@@ -1131,7 +1104,7 @@ pub fn decision_maker_types_make_decision_ped_606e70(
             f,
         ),
         -1 => {
-            let off: isize = if rd::<u8>(ped, 0x484) == 2 { 0xCB50 } else { 0xC1B4 };
+            let off: isize = if ped.created_by().read() == 2 { 0xCB50 } else { 0xC1B4 };
             fun_00606060_call(this.byte_add(off), idx, a2, a3, a4, a5, a6, a7, t, f)
         }
         _ => decision_make_decision(
@@ -1158,12 +1131,7 @@ orig! {
 /// first free slot (`bool[0xC0B01C]`) of 15..20 (group) or 0..15 gets active, its type (0xC0AFE0),
 /// and the 0x29 decisions copied (`CDecision::From`); `++count (+0)`; returns the slot or -1.
 #[hook(addr = 0x607050, conv = thiscall, name = "CDecisionMakerTypes::AddDecisionMaker", expect = "51 8A 54 24 10")]
-pub fn decision_maker_types_add_decision_maker_607050(
-    this: GPtr<u8>,
-    src: GPtr<u8>,
-    kind: u8,
-    group: u8,
-) -> i32 {
+pub fn decision_maker_types_add_decision_maker_607050(this: GPtr<u8>, src: GPtr<u8>, kind: u8, group: u8) -> i32 {
     let (lo, hi) = if group != 0 { (0xF, 0x14) } else { (0, 0xF) };
     for k in lo..hi {
         let act = g::<u8>(0xC0B01C + k);
@@ -1234,17 +1202,13 @@ pub fn decision_maker_types_remove_decision_maker_6043a0(this: GPtr<u8>, idx: i3
 use crate::bindings::vehicle_set_getting_out_flags;
 use sa_stream::bindings::ped_is_player as ped_is_player_m;
 use crate::bindings::car_enter_exit_compute_door_flag as compute_door_flag;
-orig! {
-    /// `CDecisionSimple::MakeDecision(int, int16*, int*)` (0x6007A0), through its hook toggle
-    fn decision_simple_make_decision(this: GPtr<u8>, ev: i32, task: GPtr<u8>, index: GPtr<u8>) = thiscall 0x6007A0 => unported;
-}
 
 /// `FUN_0063ba00` (0x63BA00): car-exit start: `+0x20 = ComputeDoorFlag(veh +0xC, door +0x10, 1)`,
 /// `veh->SetGettingOutFlags` (the pushed dword is that byte over the upper bytes of the saved
 /// `this`), `+0x21 = 1`, `++veh[+0x485]`; a non-player driver that is `ped` with `+0x18` set clears
 /// `veh[+0x3D0]`/`[+0x3BA]`; a player driver that is `ped` gets `veh[+0x36] = (x & 7) | 0x48`.
 #[hook(addr = 0x63BA00, conv = thiscall, name = "FUN_0063ba00", expect = "51 56 57 8B F1")]
-pub fn fun_0063ba00(this: GPtr<u8>, ped: GPtr<u8>) {
+pub fn fun_0063ba00(this: GPtr<u8>, ped: Ped) {
     let veh = rd::<GPtr<u8>>(this, 0xC);
     let f = compute_door_flag(veh, rd::<u32>(this, 0x10), 1) as u8;
     wr::<u8>(this, 0x20, f);
@@ -1258,79 +1222,72 @@ pub fn fun_0063ba00(this: GPtr<u8>, ped: GPtr<u8>) {
     let drv = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x460);
     if !drv.is_null() && ped_is_player_m(drv) == 0 {
         let veh = rd::<GPtr<u8>>(this, 0xC);
-        if ped.addr() as u32 == rd::<u32>(veh, 0x460) && rd::<u8>(this, 0x18) != 0 {
+        if ped.ptr().addr() as u32 == rd::<u32>(veh, 0x460) && rd::<u8>(this, 0x18) != 0 {
             wr::<u8>(veh, 0x3D0, 0);
             wr::<u8>(rd::<GPtr<u8>>(this, 0xC), 0x3BA, 0);
         }
     }
-    if ped_is_player_m(ped) != 0 {
+    if ped_is_player_m(ped.into()) != 0 {
         let veh = rd::<GPtr<u8>>(this, 0xC);
-        if ped.addr() as u32 == rd::<u32>(veh, 0x460) {
+        if ped.ptr().addr() as u32 == rd::<u32>(veh, 0x460) {
             wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x48);
         }
     }
 }
 
-/// `CDecision::MakeDecision(int type, bool b, int x1, int x2, int x3, int ev, int16* task,
-/// int16* facial)` (0x6040D0, `ret 0x20`): collects the slots with a non-zero probability
-/// (`byte[+0x18 + type + 4i]`), a task not -1 / x1 / x2 / x3 and the flag `byte[+0x30 + b + 2i]`
-/// into a local `CDecisionSimple` (unused slots task 200, probability 0), `*task = 200`; none →
-/// `*facial = -1`. Otherwise all six probabilities become cumulative sums (x87 `fiadd` from 0.0,
-/// each stored as f32), scaled by `1 / total`, `CDecisionSimple::MakeDecision(ev, task, &tmp)`,
-/// `*facial = -1`.
-#[hook(addr = 0x6040D0, conv = thiscall, name = "CDecision::MakeDecision", expect = "83 EC 60 53 55")]
-#[allow(clippy::too_many_arguments)]
-pub fn decision_make_decision_6040d0(
-    this: GPtr<u8>,
-    kind: i32,
-    b: u8,
-    x1: i32,
-    x2: i32,
-    x3: i32,
-    ev: i32,
-    task: GPtr<u8>,
-    facial: GPtr<u8>,
-) {
-    let mut tasks = [0xC8i32; 6];
-    let mut probs = [0u8; 6];
-    let mut n = 0usize;
-    for i in 0..6isize {
-        let p = rd::<u8>(this, 0x18 + kind as isize + 4 * i);
-        if p == 0 {
-            continue;
+#[hook]
+impl Decision {
+    /// `CDecision::MakeDecision(int type, bool b, int x1, int x2, int x3, int ev, int16* task,
+    /// int16* facial)` (0x6040D0, `ret 0x20`): collects the slots with a non-zero probability
+    /// (`byte[+0x18 + type + 4i]`), a task not -1 / x1 / x2 / x3 and the flag `byte[+0x30 + b + 2i]`
+    /// into a local `CDecisionSimple` (unused slots task 200, probability 0), `*task = 200`; none →
+    /// `*facial = -1`. Otherwise all six probabilities become cumulative sums (x87 `fiadd` from 0.0,
+    /// each stored as f32), scaled by `1 / total`, `CDecisionSimple::MakeDecision(ev, task, &tmp)`,
+    /// `*facial = -1`.
+    #[hook(addr = 0x6040D0, conv = thiscall, name = "CDecision::MakeDecision", expect = "83 EC 60 53 55")]
+    #[allow(clippy::too_many_arguments)]
+    pub fn make_decision(self, kind: i32, b: u8, x1: i32, x2: i32, x3: i32, ev: i32, task: GPtr<u8>, facial: GPtr<u8>) {
+        let mut tasks = [0xC8i32; 6];
+        let mut probs = [0u8; 6];
+        let mut n = 0usize;
+        for i in 0..6isize {
+            let p = rd::<u8>(self.ptr(), 0x18 + kind as isize + 4 * i);
+            if p == 0 {
+                continue;
+            }
+            let t = rd::<i32>(self.ptr(), 4 * i);
+            if t == -1 || t == x1 || t == x2 || t == x3 || rd::<u8>(self.ptr(), 0x30 + isize::from(b != 0) + 2 * i) == 0
+            {
+                continue;
+            }
+            tasks[n] = t;
+            probs[n] = p;
+            n += 1;
         }
-        let t = rd::<i32>(this, 4 * i);
-        if t == -1 || t == x1 || t == x2 || t == x3 || rd::<u8>(this, 0x30 + isize::from(b != 0) + 2 * i) == 0
-        {
-            continue;
+        wr::<u16>(task, 0, 0xC8);
+        if n == 0 {
+            wr::<u16>(facial, 0, 0xFFFF);
+            return;
         }
-        tasks[n] = t;
-        probs[n] = p;
-        n += 1;
-    }
-    wr::<u16>(task, 0, 0xC8);
-    if n == 0 {
+        // local CDecisionSimple: tasks[6] +0, probs[6] +0x18, count +0x30
+        let mut obj = [0u32; 13];
+        obj[12] = 6;
+        let mut sum = x(0.0);
+        for e in 0..6 {
+            obj[e] = tasks[e] as u32;
+            sum = sum.fadd(xi(i32::from(probs[e])));
+            obj[6 + e] = sum.to_f32().to_bits();
+        }
+        let inv = sum.fdivr_m(1.0);
+        for e in 0..6 {
+            obj[6 + e] = inv.fmul_m(f32::from_bits(obj[6 + e])).to_f32().to_bits();
+        }
+        let mut idx = 0u32;
+        let op: GPtr<u8> = GPtr::from_raw(&mut obj as *mut [u32; 13]).cast();
+        let ip: GPtr<u8> = GPtr::from_raw(&mut idx as *mut u32).cast();
+        DecisionSimple::from(op).make_decision(ev, task, ip);
         wr::<u16>(facial, 0, 0xFFFF);
-        return;
     }
-    // local CDecisionSimple: tasks[6] +0, probs[6] +0x18, count +0x30
-    let mut obj = [0u32; 13];
-    obj[12] = 6;
-    let mut sum = x(0.0);
-    for e in 0..6 {
-        obj[e] = tasks[e] as u32;
-        sum = sum.fadd(xi(i32::from(probs[e])));
-        obj[6 + e] = sum.to_f32().to_bits();
-    }
-    let inv = sum.fdivr_m(1.0);
-    for e in 0..6 {
-        obj[6 + e] = inv.fmul_m(f32::from_bits(obj[6 + e])).to_f32().to_bits();
-    }
-    let mut idx = 0u32;
-    let op: GPtr<u8> = GPtr::from_raw(&mut obj as *mut [u32; 13]).cast();
-    let ip: GPtr<u8> = GPtr::from_raw(&mut idx as *mut u32).cast();
-    decision_simple_make_decision(op, ev, task, ip);
-    wr::<u16>(facial, 0, 0xFFFF);
 }
 
 /// `CInterestingEvents::Constructor` (0x6023A0): flags byte `+0x12C = (x & ~1) | 0xE`, `+0x154 = 0xFF`,
@@ -1390,51 +1347,56 @@ pub fn interesting_events_ctor_6023a0(this: GPtr<u8>) -> GPtr<u8> {
 
 use crate::bindings::attractor_get_head_of_queue as ped_attractor_get_head_of_queue;
 use crate::views::TaskManager;
+use crate::views::{Acquaintance, Decision, DecisionSimple, PedAttractor, PedAttractorManager, PedIntelligence};
+use sa_world::views::Ped;
+use sa_core::view::View;
+use crate::views::PedGroupMembership;
 orig! {
-    /// `CPedAttractor::GetTailOfQueue` (0x5EB5B0)
-    fn ped_attractor_get_tail_of_queue(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x5EB5B0 => unported;
+    impl PedAttractor {
+        /// `CPedAttractor::GetTailOfQueue` (0x5EB5B0)
+        pub fn get_tail_of_queue(self) -> GPtr<u8> = thiscall 0x5EB5B0 => unported;
+    }
 }
 
-/// `CPedAttractorManager::HasQueueTailArrivedAtSlot(const C2dEffect*, const CEntity*)` (0x5EBBA0):
-/// non-attractor effect → false; list by type as in `HasEmptySlot` (others → true); no attractor or
-/// empty queue tail → true; tail == head → it has an active task 0xEB; otherwise its active task
-/// 0xEA has `+0x10 == queue size - 1` (EAX = 1/0).
-#[hook(addr = 0x5EBBA0, conv = thiscall, name = "CPedAttractorManager::HasQueueTailArrivedAtSlot", expect = "8B 44 24 04 85 C0")]
-pub fn ped_attractor_manager_has_queue_tail_arrived_at_slot_5ebba0(
-    this: GPtr<u8>,
-    effect: GPtr<u8>,
-    entity: u32,
-) -> u8 {
-    if effect.is_null() || rd::<u8>(effect, 0xC) != 3 {
-        return 0;
+#[hook]
+impl PedAttractorManager {
+    /// `CPedAttractorManager::HasQueueTailArrivedAtSlot(const C2dEffect*, const CEntity*)` (0x5EBBA0):
+    /// non-attractor effect → false; list by type as in `HasEmptySlot` (others → true); no attractor or
+    /// empty queue tail → true; tail == head → it has an active task 0xEB; otherwise its active task
+    /// 0xEA has `+0x10 == queue size - 1` (EAX = 1/0).
+    #[hook(addr = 0x5EBBA0, conv = thiscall, name = "CPedAttractorManager::HasQueueTailArrivedAtSlot", expect = "8B 44 24 04 85 C0")]
+    pub fn has_queue_tail_arrived_at_slot(self, effect: GPtr<u8>, entity: u32) -> u8 {
+        if effect.is_null() || rd::<u8>(effect, 0xC) != 3 {
+            return 0;
+        }
+        let off: isize = match rd::<u8>(effect, 0x34) {
+            0 => 0x10,
+            1 => 0,
+            t @ 2..=9 => 0x10 * t as isize,
+            _ => return 1,
+        };
+        let a = find_associated_attractor(self.into(), effect, entity, self.ptr().byte_add(off));
+        if a.is_null() {
+            return 1;
+        }
+        let begin = rd::<u32>(a, 0x20);
+        let n = if begin == 0 {
+            0
+        } else {
+            (rd::<u32>(a, 0x24).wrapping_sub(begin) as i32) >> 2
+        };
+        let tail = PedAttractor::from(a).get_tail_of_queue();
+        if tail.is_null() {
+            return 1;
+        }
+        let head = ped_attractor_get_head_of_queue(a);
+        let tm = rd::<GPtr<u8>>(tail, 0x47C).byte_add(4);
+        if tail.addr() == head.addr() {
+            return u8::from(TaskManager::from(tm).find_active_task_by_type(0xEB).is_some());
+        }
+        let t = GPtr::<u8>::from(TaskManager::from(tm).find_active_task_by_type(0xEA));
+        u8::from(!t.is_null() && rd::<i32>(t, 0x10) == n.wrapping_sub(1))
     }
-    let off: isize = match rd::<u8>(effect, 0x34) {
-        0 => 0x10,
-        1 => 0,
-        t @ 2..=9 => 0x10 * t as isize,
-        _ => return 1,
-    };
-    let a = find_associated_attractor(this, effect, entity, this.byte_add(off));
-    if a.is_null() {
-        return 1;
-    }
-    let begin = rd::<u32>(a, 0x20);
-    let n = if begin == 0 {
-        0
-    } else {
-        (rd::<u32>(a, 0x24).wrapping_sub(begin) as i32) >> 2
-    };
-    let tail = ped_attractor_get_tail_of_queue(a);
-    if tail.is_null() {
-        return 1;
-    }
-    let head = ped_attractor_get_head_of_queue(a);
-    let tm = rd::<GPtr<u8>>(tail, 0x47C).byte_add(4);
-    if tail.addr() == head.addr() {
-        return u8::from(TaskManager::from(tm).find_active_task_by_type(0xEB).is_some());
-    }
-    let t = GPtr::<u8>::from(TaskManager::from(tm).find_active_task_by_type(0xEA));
-    u8::from(!t.is_null() && rd::<i32>(t, 0x10) == n.wrapping_sub(1))
 }
 
 pub const HOOKS: &[HookReg] = &[
@@ -1462,9 +1424,9 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_INIT_G_C1A4DC,
     HOOK_SET_FIELD_34_66B150,
     HOOK_DECISION_MAKER_TYPES_LOAD_EVENT_INDICES_600840,
-    HOOK_PED_ATTRACTOR_IS_AT_HEAD_OF_QUEUE_5EB530,
+    HOOK_PED_ATTRACTOR_IS_AT_HEAD_OF_QUEUE,
     HOOK_FUN_0065EE90,
-    HOOK_ACQUAINTANCE_CTOR_608AE0,
+    HOOK_ACQUAINTANCE_CONSTRUCTOR,
     HOOK_FUN_0065E710,
     HOOK_PLAYER_RELATIONSHIP_RECORDER_CLEAR_61A150,
     HOOK_GET_PLAYER_RELATIONSHIP_RECORDER_61A2E0,
@@ -1498,8 +1460,8 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_PED_GROUPS_INIT_5FB8C0,
     HOOK_PED_GROUPS_GET_PEDS_GROUP_5F7E80,
     HOOK_PED_GROUPS_ADD_GROUP_5FB800,
-    HOOK_PED_ATTRACTOR_MANAGER_CTOR_5EDF10,
-    HOOK_PED_ATTRACTOR_MANAGER_HAS_EMPTY_SLOT_5EBB00,
+    HOOK_PED_ATTRACTOR_MANAGER_CONSTRUCTOR,
+    HOOK_PED_ATTRACTOR_MANAGER_HAS_EMPTY_SLOT,
     HOOK_PED_ATTRACTOR_MANAGER_IS_PED_REGISTERED_WITH_EFFECT_5EB690,
     HOOK_FUN_0061AEB0,
     HOOK_PED_GROUPS_ARE_IN_SAME_GROUP_5F7F40,
@@ -1507,13 +1469,13 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_EVENT_SCANNER_CTOR_605300,
     HOOK_VEHICLE_SCANNER_SCAN_FOR_VEHICLES_IN_RANGE_5FFE60,
     HOOK_FUN_00691630,
-    HOOK_DECISION_SIMPLE_MAKE_DECISION_6007A0,
+    HOOK_DECISION_SIMPLE_MAKE_DECISION,
     HOOK_DECISION_MAKER_TYPES_MAKE_DECISION_GROUP_606F80,
     HOOK_DECISION_MAKER_TYPES_MAKE_DECISION_PED_606E70,
     HOOK_DECISION_MAKER_TYPES_ADD_DECISION_MAKER_607050,
     HOOK_DECISION_MAKER_TYPES_REMOVE_DECISION_MAKER_6043A0,
     HOOK_FUN_0063BA00,
-    HOOK_DECISION_MAKE_DECISION_6040D0,
+    HOOK_DECISION_MAKE_DECISION,
     HOOK_INTERESTING_EVENTS_CTOR_6023A0,
-    HOOK_PED_ATTRACTOR_MANAGER_HAS_QUEUE_TAIL_ARRIVED_AT_SLOT_5EBBA0,
+    HOOK_PED_ATTRACTOR_MANAGER_HAS_QUEUE_TAIL_ARRIVED_AT_SLOT,
 ];

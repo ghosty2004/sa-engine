@@ -30,8 +30,6 @@ const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 const SEED_RANDOMISER: usize = 0x8D5028;
 /// `CWeather::SunGlare` (0xC812E0, float)
 const SUN_GLARE: usize = 0xC812E0;
-/// `CWeather::WetRoads` (0xC81308, float)
-const WET_ROADS: usize = 0xC81308;
 /// `CWeather::Rain` (0xC81324, float)
 const RAIN: usize = 0xC81324;
 /// `CTimeCycle::m_CurrentStoredValue` (0xB79FD0, int32)
@@ -44,10 +42,6 @@ const SUN_CORE_GREEN: usize = 0xB7C4D2;
 const SUN_CORE_BLUE: usize = 0xB7C4D4;
 /// `CTimeCycle::m_CurrentColours.m_fSpriteBrightness` (0xB7C4E4, float)
 const SPRITE_BRIGHTNESS: usize = 0xB7C4E4;
-/// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
-const TIME_MS: usize = 0xB7CB84;
-/// `CTimer::m_FrameCounter` (0xB7CB4C)
-const FRAME_COUNTER: usize = 0xB7CB4C;
 /// `gpCoronaTexture[0]` (0xC3E000, the shiny star)
 const CORONA_TEX_STAR: usize = 0xC3E000;
 /// `MODEL_RCBARON`
@@ -79,6 +73,9 @@ use crate::bindings::store_static_shadow;
 use crate::bindings::transform_from_object_space as transform_ref;
 use crate::bindings::update_corona_coors;
 use crate::bindings::register_corona_6fc180 as register_corona;
+use crate::collision::surface::WET_ROADS;
+use sa_core::timer::TIME_MS;
+use sa_core::timer::FRAME_COUNTER;
 orig! {
     /// `Light::GetDayNightBalance()` (0x6FAB30, ST0)
     fn get_day_night_balance() -> f64 = cdecl 0x6fab30 => unported;
@@ -308,8 +305,8 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
         off = true;
     }
     let flash = rd::<u8>(eff, 0x26);
-    let wet = flash == 2 && !cmp(g::<f32>(WET_ROADS).read(), cf(F_0_5)).jne(0x41);
-    let time = g::<u32>(TIME_MS).read();
+    let wet = flash == 2 && !cmp(WET_ROADS.get(), cf(F_0_5)).jne(0x41);
+    let time = TIME_MS.get();
     let cu = c as u32;
     if (wet || off) && flash <= 0xD {
         let flicker = |s: u32, apply: &mut bool, on: &mut bool| {
@@ -425,7 +422,7 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
                 f32::from(rd::<i8>(eff, 0x2D)),
             ); // +0x8C
             if rd::<GPtr<u8>>(this, 0x14).is_null() {
-                allocate_matrix(this);
+                allocate_matrix(this.into());
                 simple_transform_update_matrix(this.byte_add(4), rd::<GPtr<u8>>(this, 0x14));
             }
             let mut out = CVector::new(0.0, 0.0, 0.0); // +0x98
@@ -462,7 +459,7 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
             } else {
                 f.fld(time_fade);
             }
-            let fc = g::<u32>(FRAME_COUNTER).read();
+            let fc = FRAME_COUNTER.get();
             if flags & 0x200 != 0 && seed.wrapping_add(fc) & 3 != 0 {
                 f.fstp_st(0);
                 f.fld(cf(F_0));

@@ -33,7 +33,7 @@ pub fn leave_car_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32, delay: u32, sens
     wr::<u32>(this, 0x2C, 0x3F80_0000);
     wr::<u8>(this, 0x30, 0);
     if !veh.is_null() {
-        entity_register_reference(veh, this.byte_add(0xC));
+        entity_register_reference(veh.into(), this.byte_add(0xC));
     }
     this
 }

@@ -21,7 +21,7 @@ use crate::bindings::task_new as task_new_c;
 use sa_world::bindings::hold_entity_ctor;
 orig! {
     /// `CTaskComplexPassObject::AbortIK(CPed*)` (0x661290)
-    fn pass_object_abort_ik(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x661290 => unported;
+    fn pass_object_abort_ik(t: GPtr<u8>, ped: Ped) = thiscall 0x661290 => unported;
 }
 
 /// `CEventPassObject::~CEventPassObject()` body (0x65DCF0, SEH frame, no `delete`): vtable 0x86F8B8,
@@ -33,13 +33,14 @@ pub fn event_pass_object_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_F8B8);
     let e = rd::<GPtr<u8>>(this, 0xC);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.byte_add(0xC));
+        entity_clean_up_old_reference(e.into(), this.byte_add(0xC));
     }
     event_dtor(this);
 }
 
 use sa_world::world::common::entity_pos as pos;
 use crate::views::TaskManager;
+use sa_world::views::Ped;
 
 /// `CTaskComplexPassObject::CreateFirstSubTask(CPed* ped)` (0x6613A0, `ret 4`, SEH frame).
 ///
@@ -52,7 +53,7 @@ use crate::views::TaskManager;
        expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "keeps dy / 2 in the ped argument slot")]
-pub fn pass_object_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn pass_object_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let fail = |ped: GPtr<u8>| {
         let ik = GPtr::<u8>::from_addr(0xC1_5448);
         if ik_is_arm_pointing(ik, 0, ped) != 0 {
@@ -60,16 +61,16 @@ pub fn pass_object_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<
         }
         GPtr::NULL
     };
-    if rd::<u32>(this, 0xC) == 0 || ped_is_player(ped) != 0 || ped_is_player(rd::<GPtr<u8>>(this, 0xC)) != 0 {
-        return fail(ped);
+    if rd::<u32>(this, 0xC) == 0 || ped_is_player(ped.into()) != 0 || ped_is_player(rd::<GPtr<u8>>(this, 0xC)) != 0 {
+        return fail(ped.into());
     }
-    let holder = if rd::<u8>(this, 0x10) != 0 { ped } else { rd::<GPtr<u8>>(this, 0xC) };
-    let held = ped_get_entity_held(holder);
+    let holder = if rd::<u8>(this, 0x10) != 0 { ped } else { Ped::from(rd::<GPtr<u8>>(this, 0xC)) };
+    let held = ped_get_entity_held(holder.into());
     wr::<GPtr<u8>>(this, 0x2C, held);
     if !held.is_null() {
-        entity_register_reference(held, this.byte_add(0x2C));
+        entity_register_reference(held.into(), this.byte_add(0x2C));
     }
-    let pp = pos(ped);
+    let pp = pos(ped.into());
     let qp = pos(rd::<GPtr<u8>>(this, 0xC));
     let dz = x(rd::<f32>(qp, 8)).fsub_m(rd::<f32>(pp, 8));
     let dy = x(rd::<f32>(qp, 4)).fsub_m(rd::<f32>(pp, 4)).to_f32();
@@ -77,7 +78,7 @@ pub fn pass_object_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<
     let dx = dx80.to_f32();
     let d2 = dx80.fmul_m(dx).fadd(x(dy).fmul_m(dy)).fadd(dz.fmul(dz));
     if d2.fcom(x(f32::from_bits(0x4010_0000))).test_parity(0x41) {
-        return fail(ped);
+        return fail(ped.into());
     }
     let hz = dz.fmul_m(0.5);
     wr::<u32>(this, 0x20, g::<u32>(0xB7_CB84).read());
@@ -109,11 +110,11 @@ pub fn pass_object_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<
 #[hook(addr = 0x661570, conv = thiscall, name = "CTaskComplexPassObject::ControlSubTask",
        expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn pass_object_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn pass_object_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if rd::<u32>(this, 0xC) == 0 {
         let ik = GPtr::<u8>::from_addr(0xC1_5448);
-        if ik_is_arm_pointing(ik, 0, ped) != 0 {
-            ik_abort_point_arm(ik, 0, ped, 0x1F4);
+        if ik_is_arm_pointing(ik, 0, ped.into()) != 0 {
+            ik_abort_point_arm(ik, 0, ped.into(), 0x1F4);
         }
         return GPtr::NULL;
     }
@@ -141,7 +142,7 @@ pub fn pass_object_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
             } else {
                 hold_entity_ctor(t, entity, GPtr::from_raw(zero.as_mut_ptr()).cast(), 6, 0x10, 0xBF, 0, 1)
             };
-            TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task_secondary(t.into(), 4);
+            TaskManager::from(ped.intelligence().read().byte_add(4)).set_task_secondary(t.into(), 4);
         }
     }
     pass_object_abort_ik(this, ped);

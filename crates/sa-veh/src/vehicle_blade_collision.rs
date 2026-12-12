@@ -34,6 +34,8 @@ orig! {
 }
 
 use sa_math::fpu::floor_f64;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use sa_core::timer::TIME_MS;
 /// (the sector index the original computes).
 fn sector(c: f32, r: f32, plus: bool) -> i32 {
     let v = if plus { x(c).fadd_m(r) } else { x(c).fsub_m(r) };
@@ -102,7 +104,7 @@ pub fn vehicle_do_blade_collision(this: Vehicle, px: f32, py: f32, pz: f32, matr
     let y0 = if sector(cy, r, false) > 0 { sector(cy, r, false) } else { 0 };
     let x1 = if sector(cx, r, true) < 0x78 { sector(cx, r, true) } else { 0x78 };
     let y1 = if sector(cy, r, true) < 0x78 { sector(cy, r, true) } else { 0x78 };
-    let scan = g::<u16>(0xB7_CD78);
+    let scan = CURRENT_SCAN_CODE.ptr();
     if scan.read() < 0xFFFF {
         scan.write(scan.read() + 1);
     } else {
@@ -144,8 +146,6 @@ pub fn vehicle_do_blade_collision(this: Vehicle, px: f32, py: f32, pz: f32, matr
 const TEMP_COL_PTS: usize = 0xB9_ACD0;
 const G_FX: usize = 0xA9_AE00;
 const AUDIO_ENGINE: usize = 0xB6_BC90;
-const SCAN_CODE: usize = 0xB7_CD78;
-const TIME_MS: usize = 0xB7_CB84;
 const ROTOR_DMG_TIME: usize = 0xC1_CC1C;
 
 
@@ -240,7 +240,7 @@ pub fn blade_col_sector_list(this: Vehicle, list: GPtr<u8>, col: GPtr<u8>, matri
         if e == this.ptr() || rd::<u8>(e, 0x1C) & 1 == 0 {
             continue;
         }
-        let scan = g::<u16>(SCAN_CODE).read();
+        let scan = CURRENT_SCAN_CODE.get();
         if rd::<u16>(e, 0x2C) == scan {
             continue;
         }
@@ -340,7 +340,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
         physical_set_damaged_piece_record(this, f32_of(d.fmul_m(f32::from_bits(mult))).to_bits(), e, cp, 1.0);
     }
     if any && rd::<u8>(e, 0x36) & 7 != 3 {
-        let now = g::<u32>(TIME_MS).read();
+        let now = TIME_MS.get();
         let t = g::<u32>(ROTOR_DMG_TIME).read();
         if now > t || now < t.wrapping_sub(2000) {
             let status = rd::<u8>(this, 0x36) >> 3;
@@ -357,7 +357,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
             } else if status == 8 {
                 report_collision(ae, this, e, 0x40, 0x3F, vp(&mut p), GPtr::NULL, gf(0x87_1DB4), 1.0, 0, 0);
             }
-            let now = g::<u32>(TIME_MS).read();
+            let now = TIME_MS.get();
             let r = general_random_int_in_range(g::<i32>(0x8D_34F0).read(), g::<i32>(0x8D_34F4).read());
             g::<u32>(ROTOR_DMG_TIME).write((r as u32).wrapping_add(now));
         }

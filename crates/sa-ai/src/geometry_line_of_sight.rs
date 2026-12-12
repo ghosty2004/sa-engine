@@ -26,7 +26,7 @@ pub fn geometry_is_line_of_sight_clear(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) ->
     let mi = sa_core::pools::MODEL_INFO_PTRS.ptr().cast::<GPtr<u8>>().wrapping_index(i32::from(rd::<i16>(e, 0x22))).read();
     let col = rd::<GPtr<u8>>(mi, 0x14);
     if rd::<u32>(e, 0x14) == 0 {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     u32::from(test_line_of_sight(lp, rd::<GPtr<u8>>(e, 0x14), col, 0, 0) == 0)

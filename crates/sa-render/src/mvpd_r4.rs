@@ -672,7 +672,7 @@ pub fn stencil_object_setup(this: GPtr<u8>, owner: GPtr<u8>, ty: u32) -> GPtr<u8
     this.byte_add(0xC).cast::<u32>().write(0);
     let buf = memory_mgr_malloc(n15.wrapping_mul(12) as u32, 0);
     this.byte_add(0x10).cast::<u32>().write(buf.addr() as u32);
-    entity_register_reference(GPtr::from_addr(rd::<u32>(this, 0) as usize), this);
+    entity_register_reference(GPtr::<u8>::from_addr(rd::<u32>(this, 0) as usize).into(), this);
     stencil_update_hierarchy(g(0xC6A168), g(0xC6A16C), this);
     this
 }

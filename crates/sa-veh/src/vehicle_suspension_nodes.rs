@@ -2,6 +2,7 @@
 //! monster truck's suspension extension, the car pitch/roll/in-air queries and the heading matrix
 //! helper. Ported from the 1.0 US bytes; gta-reversed as a reading aid (the bytes win).
 
+use sa_world::views::Vehicle;
 use crate::rdata::{WHEEL_EXTENSION_RATE};
 use sa_core::rdata::{FIFTY_SEVEN_POINT_295776, MINUS_ONE};
 use sa_core::views::{MatrixLink};
@@ -12,13 +13,15 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{b, g, rd, wr, x};
+use crate::common::{b, rd, wr, x};
 
 use crate::bindings::vehicle_set_model_index;
 use sa_rwcore::bindings::frame_get_ltm as rw_frame_get_ltm;
 use sa_stream::bindings::fill_frame_array;
 use crate::bindings::automobile_reset_suspension;
 use crate::bindings::call_extend_suspension;
+use sa_core::timer::TIME_STEP;
+use sa_core::view::View;
 orig! {
     fn printf2(fmt: u32, a: i32, c: i32) -> i32 = cdecl 0x821982 => unported;
     fn automobile_pccc(car: GPtr<u8>, apply_speed: u32) = thiscall 0x6A29C0 => crate::views::Automobile::process_control_collision_check_port;
@@ -30,11 +33,11 @@ fn jp(a: X87, m: f32, mask: u8) -> bool {
     a.fcom(x(m)).test_parity(mask)
 }
 
-fn setup_nodes(this: GPtr<u8>, off: isize, n: isize) {
+fn setup_nodes(this: Vehicle, off: isize, n: isize) {
     for k in 0..n {
-        wr::<u32>(this, off + 4 * k, 0);
+        wr::<u32>(this.ptr(), off + 4 * k, 0);
     }
-    fill_frame_array(rd::<GPtr<u8>>(this, 0x18), this.byte_add(off));
+    fill_frame_array(this.rw_object().read(), this.ptr().byte_add(off));
 }
 
 #[hook]
@@ -116,7 +119,7 @@ impl Boat {
            expect = "8B 44 24 04 8B 8C 81 B0 05 00 00",
            route = "L2", hazards = "none")]
     pub fn get_component_world_position(self, comp: i32, out: GPtr<u8>) {
-        let node = rd::<GPtr<u8>>(self.into(), 0x5B0 + (comp as isize) * 4);
+        let node = rd::<GPtr<u8>>(self.ptr(), 0x5B0 + (comp as isize) * 4);
         copy_ltm_pos(node, out);
     }
 }
@@ -127,7 +130,7 @@ impl Bike {
            expect = "8B 54 24 04 8B 84 91 A0 05 00 00",
            route = "L2", hazards = "none")]
     pub fn get_component_world_position(self, comp: i32, out: GPtr<u8>) {
-        let node = rd::<GPtr<u8>>(self.into(), 0x5A0 + (comp as isize) * 4);
+        let node = rd::<GPtr<u8>>(self.ptr(), 0x5A0 + (comp as isize) * 4);
         if node.is_null() {
             printf2(0x0087_146C, i32::from(self.model_index().read() as i16), comp);
             return;
@@ -144,8 +147,8 @@ impl MonsterTruck {
     pub fn reset_suspension(self) {
         automobile_reset_suspension(self.into());
         for k in 0..4 {
-            wr::<u32>(self.into(), 0x838 + 4 * k, rd::<u32>(self.into(), 0x888 + 4 * k));
-            wr::<u32>(self.into(), 0x988 + 4 * k, 0x3F80_0000);
+            wr::<u32>(self.ptr(), 0x838 + 4 * k, rd::<u32>(self.ptr(), 0x888 + 4 * k));
+            wr::<u32>(self.ptr(), 0x988 + 4 * k, 0x3F80_0000);
         }
     }
 }
@@ -157,12 +160,12 @@ impl Bike {
            route = "L2", hazards = "none", recs = "driving")]
     pub fn reset_suspension(self) {
         for k in 0..2 {
-            wr::<u32>(self.into(), 0x750 + 4 * k, 0);
-            wr::<u32>(self.into(), 0x80C + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x750 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x80C + 4 * k, 0);
         }
         for k in 0..4 {
-            wr::<u32>(self.into(), 0x710 + 4 * k, 0x3F80_0000);
-            wr::<u32>(self.into(), 0x730 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x710 + 4 * k, 0x3F80_0000);
+            wr::<u32>(self.ptr(), 0x730 + 4 * k, 0);
         }
     }
 }
@@ -178,7 +181,7 @@ impl Trailer {
         automobile_reset_suspension(self.into());
         self.support_ratios().at(0).write(1.0);
         self.support_ratios().at(1).write(1.0);
-        if rd::<u32>(self.into(), 0x4C4) != 0 && !x(self.trailer_towed_ratio().read()).fcom(x(-1000.0)).test_any(0x41) {
+        if rd::<u32>(self.ptr(), 0x4C4) != 0 && !x(self.trailer_towed_ratio().read()).fcom(x(-1000.0)).test_any(0x41) {
             self.trailer_towed_ratio().write(0.0);
             return;
         }
@@ -189,7 +192,7 @@ impl Trailer {
 pub fn monster_truck_extend_suspension_port(this: GPtr<u8>) {
     for k in 0..4isize {
         let o = 0x838 + 4 * k;
-        let v = x(g::<f32>(0xB7_CB5C).read())
+        let v = x(TIME_STEP.get())
             .fmul_m(rd::<f32>(this, 0x998))
             .fmul_m(WHEEL_EXTENSION_RATE.get())
             .fsubr_m(rd::<f32>(this, o))
@@ -222,27 +225,27 @@ impl MonsterTruck {
         automobile_pccc(self.into(), apply_speed);
         for k in 0..4isize {
             let r = 0x7D4 + 4 * k;
-            if jp(x(rd::<f32>(self.into(), r)), 1.0, 0x05) {
-                wr::<u32>(self.into(), r, 0x3F80_0000);
+            if jp(x(rd::<f32>(self.ptr(), r)), 1.0, 0x05) {
+                wr::<u32>(self.ptr(), r, 0x3F80_0000);
             } else {
                 let o = 0x878 + 4 * k;
-                let a = x(rd::<f32>(self.into(), o)).fsub_m(rd::<f32>(self.into(), o - 0x40));
-                let d = x(rd::<f32>(self.into(), o)).fsub_m(rd::<f32>(self.into(), o + 0x10));
-                wr::<f32>(self.into(), r, a.fdiv(d).to_f32());
+                let a = x(rd::<f32>(self.ptr(), o)).fsub_m(rd::<f32>(self.ptr(), o - 0x40));
+                let d = x(rd::<f32>(self.ptr(), o)).fsub_m(rd::<f32>(self.ptr(), o + 0x10));
+                wr::<f32>(self.ptr(), r, a.fdiv(d).to_f32());
             }
         }
     }
 }
 
-fn tilt(this: GPtr<u8>, a: isize, c: isize, z: isize) -> X87 {
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let fa = x(rd::<f32>(m, a));
-    let fc = x(rd::<f32>(m, c));
+fn tilt(this: Automobile, a: isize, c: isize, z: isize) -> X87 {
+    let m = this.matrix().get();
+    let fa = x(rd::<f32>(m.ptr(), a));
+    let fc = x(rd::<f32>(m.ptr(), c));
     let mut s = fa.fmul(fa).fadd(fc.fmul(fc)).fsqrt();
-    if !jp(x(rd::<f32>(m, 0x28)), 0.0, 0x05) {
+    if !jp(x(m.up().z().read()), 0.0, 0x05) {
         s = s.fmul_m(MINUS_ONE.get());
     }
-    x(rd::<f32>(m, z)).fpatan(s)
+    x(rd::<f32>(m.ptr(), z)).fpatan(s)
 }
 
 #[hook]
@@ -253,7 +256,7 @@ impl Automobile {
            expect = "8B 49 14 D9 41 14",
            route = "L2", hazards = "x87-transcendental")]
     pub fn get_car_pitch(self) -> X87 {
-        tilt(self.into(), 0x10, 0x14, 0x18)
+        tilt(self, 0x10, 0x14, 0x18)
     }
 
     /// `atan2(right.z, ±|right.xy|) * 57.295776` in degrees (ST0).
@@ -261,7 +264,7 @@ impl Automobile {
            expect = "8B 49 14 D9 41 04",
            route = "L2", hazards = "x87-transcendental")]
     pub fn get_car_roll(self) -> X87 {
-        tilt(self.into(), 0x0, 0x4, 0x8).fmul_m(FIFTY_SEVEN_POINT_295776.get())
+        tilt(self, 0x0, 0x4, 0x8).fmul_m(FIFTY_SEVEN_POINT_295776.get())
     }
 }
 
@@ -302,7 +305,7 @@ impl Automobile {
         }
         for k in 0..4isize {
             // jnp: exactly one of C0/C2 = below 1.0
-            if !jp(x(rd::<f32>(self.into(), 0x7D4 + 4 * k)), 1.0, 0x05) {
+            if !jp(x(rd::<f32>(self.ptr(), 0x7D4 + 4 * k)), 1.0, 0x05) {
                 return 0;
             }
         }

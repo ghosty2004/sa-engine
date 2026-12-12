@@ -30,6 +30,8 @@ use crate::bindings::plane_set_gear_up;
 use sa_pop::bindings::get_car_gun_up_down as pad_get_car_gun_up_down;
 
 use sa_pop::carctrl3::time_step as ts;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_world::views::VehicleFlags;
 fn decay() -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(
         0x822130,
@@ -54,8 +56,8 @@ fn clamp1(v: X87) -> f32 {
     }
 }
 
-fn speed(this: GPtr<u8>) -> X87 {
-    let (mx, my, mz) = (x(rd::<f32>(this, 0x44)), x(rd::<f32>(this, 0x48)), x(rd::<f32>(this, 0x4C)));
+fn speed(this: Plane) -> X87 {
+    let (mx, my, mz) = (x(this.move_speed().x().read()), x(this.move_speed().y().read()), x(this.move_speed().z().read()));
     mx.fmul(mx).fadd(my.fmul(my)).fadd(mz.fmul(mz)).fsqrt()
 }
 
@@ -93,7 +95,7 @@ impl Plane {
             let ud = pad_get_steering_up_down(pad_get_pad((id as u32) as i32));
             ease(self.into(), 0x98C, xi(i32::from(ud)).fmul_m(ONE_OVER_128.get()), *step_local);
         };
-        if g::<u8>(0xB6_EC2E).read() != 0 && g::<u8>(0xC1_CC03).read() != 0 {
+        if USE_MOUSE_3RD_PERSON.get() != 0 && g::<u8>(0xC1_CC03).read() != 0 {
             pad_get_pad((id as u32) as i32);
             let mut mouse = x(g::<f32>(0xB7_3424).read()).fcom(x(0.0)).test_parity(0x44);
             if !mouse {
@@ -178,9 +180,9 @@ impl Plane {
         self.acceleration_break_status().write(f32_of(xi(acc - brk).fmul_m(ONE_OVER_255.get())));
         gear(self.into(), id);
         if (self.model_index().read() as i16) == 0x208 {
-            thrust(self.into(), id);
+            thrust(self, id);
         }
-        wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_HANDBRAKE_ON);
         self.gas_pedal().write(0.0);
         let mut braked = false;
         if !jne_mask(x(fwd), x(0.0), 0x41) && pad_get_brake(pad_get_pad((id as u32) as i32)) as i16 != 0 {
@@ -190,16 +192,16 @@ impl Plane {
             braked = true;
         }
         if !braked {
-            let slow = speed(self.into()).fcom(x(ONE_TENTH.get())) == Cmp::Less;
+            let slow = speed(self).fcom(x(ONE_TENTH.get())) == Cmp::Less;
             let idle = slow && (pad_get_brake(pad_get_pad((id as u32) as i32)) as i16) < 10 && (pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16) < 10;
             self.brake_pedal().write(f32::from_bits(if idle { 0x3F00_0000 } else { 0 }));
         }
         if rd::<u16>(pad_get_pad((id as u32) as i32), 0x10E) != 0 {
             self.brake_pedal().write(1.0);
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+            self.vehicle_flags().byte_insert(VehicleFlags::IS_HANDBRAKE_ON);
             self.gas_pedal().write(0.0);
             keep_area_around_player_clear(find_player_ped(-1));
-            let s = speed(self.into());
+            let s = speed(self);
             let cap = SEVEN_TWENTY_FIFTHS.get();
             if !jne_mask(s, x(cap), 0x41) {
                 let f = s.fdivr_m(cap);
@@ -259,19 +261,19 @@ fn gear(this: GPtr<u8>, id: i32) {
     }
 }
 
-fn thrust(this: GPtr<u8>, id: i32) {
+fn thrust(this: Plane, id: i32) {
     if !jne_mask(xi(i32::from(pad_get_car_gun_up_down(pad_get_pad((id as u32) as i32)))).fabs(), x(10.0), 0x41) {
-        wr::<u16>(this, 0x86E, rd::<u16>(this, 0x86C));
+        this.misc_component_angle_prev().write(this.misc_component_angle().read());
         let delta = || {
             let ud = pad_get_car_gun_up_down(pad_get_pad((id as u32) as i32));
             let d = ftol32(xi(i32::from(ud)).fmul_m(ts()).fmul_m(g::<f32>(0x8D_33DC).read()).fmul_m(ONE_OVER_128.get()));
-            i32::from(d as i16) + i32::from(rd::<u16>(this, 0x86C))
+            i32::from(d as i16) + i32::from(this.misc_component_angle().read())
         };
         let v = if delta() < 0 { 0 } else { delta() };
-        wr::<u16>(this, 0x86C, v as u16);
+        this.misc_component_angle().write(v as u16);
         let cap = g::<i16>(0x8D_33C4).read();
         if i32::from(v as u16) > i32::from(cap) {
-            wr::<i16>(this, 0x86C, cap);
+            this.misc_component_angle().write(cap as u16);
         }
     }
 }

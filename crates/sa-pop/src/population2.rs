@@ -256,12 +256,12 @@ pub fn test_safe_for_real_object(d: GPtr<u8>) -> u8 {
                 }
                 wr(e, 0x2C, scan.read());
                 if rd::<GPtr<u8>>(e, 0x14).is_null() {
-                    placeable_allocate_matrix(e);
+                    placeable_allocate_matrix(e.into());
                     simple_transform_update_matrix(e.byte_add(4), rd(e, 0x14));
                 }
                 let mb: GPtr<u8> = rd(e, 0x14);
                 if rd::<GPtr<u8>>(d, 0x14).is_null() {
-                    placeable_allocate_matrix(d);
+                    placeable_allocate_matrix(d.into());
                     simple_transform_update_matrix(d.byte_add(4), rd(d, 0x14));
                 }
                 let ma: GPtr<u8> = rd(d, 0x14);
@@ -289,7 +289,7 @@ pub fn convert_to_real_object(d: GPtr<u8>) {
     }
     world_remove(d);
     wr(d, 0x1C, rd::<u32>(d, 0x1C) & 0xFFFF_FF7F);
-    entity_resolve_references(d);
+    entity_resolve_references(d.into());
     object_set_related_dummy(obj, d);
     world_add(obj);
     let glass = glass_is_object_glass(obj) != 0;
@@ -371,7 +371,7 @@ pub fn manage_object(obj: GPtr<u8>, centre: GPtr<u8>) {
                 if jne_mask(dist, x(35.0), 0x41) {
                     return;
                 }
-                if entity_get_is_on_screen(obj) != 0 {
+                if entity_get_is_on_screen(obj.into()) != 0 {
                     return;
                 }
             }
@@ -382,7 +382,7 @@ pub fn manage_object(obj: GPtr<u8>, centre: GPtr<u8>) {
             delete(obj);
             return;
         }
-        if !jne_mask(dist, x(25.0), 0x41) && entity_get_is_on_screen(obj) == 0 {
+        if !jne_mask(dist, x(25.0), 0x41) && entity_get_is_on_screen(obj.into()) == 0 {
             delete(obj);
             return;
         }
@@ -469,7 +469,7 @@ pub fn manage_ped(ped: GPtr<u8>, centre: GPtr<u8>) {
             wr(ped, 0x54C, t.wrapping_add(add));
             return;
         }
-        let vis = entity_get_is_on_screen(ped);
+        let vis = entity_get_is_on_screen(ped.into());
         let t = time_ms();
         if t <= rd::<u32>(ped, 0x54C) {
             if vis == 0 {
@@ -495,7 +495,7 @@ pub fn manage_ped(ped: GPtr<u8>, centre: GPtr<u8>) {
             return;
         }
     }
-    if entity_get_is_on_screen(ped) == 0 {
+    if entity_get_is_on_screen(ped.into()) == 0 {
         remove_ped_call(ped);
         return;
     }
@@ -1198,7 +1198,7 @@ pub fn generate_peds_at_attractors(
                 }
                 let mut local = [rd::<u32>(eff, 0), rd::<u32>(eff, 4), rd::<u32>(eff, 8)];
                 if rd::<GPtr<u8>>(e, 0x14).is_null() {
-                    placeable_allocate_matrix(e);
+                    placeable_allocate_matrix(e.into());
                     simple_transform_update_matrix(e.byte_add(4), rd(e, 0x14));
                 }
                 let mut out = [0f32; 3];

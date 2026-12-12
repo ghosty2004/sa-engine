@@ -12,6 +12,11 @@ use crate::common::{g, rd, wr, x, xi};
 type Ptr = GPtr<u8>;
 
 use sa_pop::carctrl3::time_ms as now;
+use sa_core::game::CURR_AREA;
+use sa_core::timer::TIME_STEP;
+use sa_world::world::common::FX_SMOKE_HUGE;
+use sa_stream::modelinfo::vehicle::NEW_WEATHER_TYPE;
+use sa_stream::modelinfo::vehicle::OLD_WEATHER_TYPE;
 sa_core::globals! {
     list GLOBALS;
     pub static TEST_FOR_NEW_RANDOM_HELIS_TIMER @ 0xC1C960: u32 = 0;
@@ -396,7 +401,7 @@ pub fn plane_process_control(p: Ptr) {
         return;
     }
     let add = crate::common::ftol32(
-        x(g::<f32>(0xB7CB5C).read())
+        x(TIME_STEP.get())
             .fmul_m(ONE_FIFTIETH.get())
             .fmul_m(MINUS_THOUSAND.get()),
     );
@@ -417,7 +422,7 @@ pub fn plane_process_control(p: Ptr) {
     fx_prt_mult_ctor(mlt, f32::from_bits(0), f32::from_bits(0), f32::from_bits(0), f32::from_bits(0x3E4C_CCCD), f32::from_bits(0x3F80_0000), f32::from_bits(0x3F80_0000), f32::from_bits(0x3DCC_CCCD));
     for time in [0, 0x3D4C_CCCD] {
         fx_add_particle(
-            g::<GPtr<u8>>(0xA9AE20).read(),
+            FX_SMOKE_HUGE.get(),
             mp.byte_add(0x30),
             vp,
             f32::from_bits(time).to_bits(),
@@ -455,13 +460,13 @@ pub fn update_helis() {
             }
         }
     }
-    if player_no_rain() != 0 || g::<i32>(0xB72914).read() != 0 {
+    if player_no_rain() != 0 || CURR_AREA.get() != 0 {
         required = 0;
     }
     if POLICE_HELIS_ALLOWED.get() == 0 {
         required = 0;
     }
-    if g::<u16>(0xC81320).read() == 0x13 || g::<u16>(0xC8131C).read() == 0x13 {
+    if (OLD_WEATHER_TYPE.get() as u16) == 0x13 || (NEW_WEATHER_TYPE.get() as u16) == 0x13 {
         required = 0;
     }
     for k in 0..2 {
@@ -492,7 +497,7 @@ pub fn update_helis() {
                 for k in 0..2 {
                     if slots.wrapping_index(k).read().is_null() {
                         slots.wrapping_index(k).write(h);
-                        entity_register_reference(h, slots.wrapping_index(k).cast());
+                        entity_register_reference(h.into(), slots.wrapping_index(k).cast());
                         break;
                     }
                 }

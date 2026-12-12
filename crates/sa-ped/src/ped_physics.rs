@@ -762,7 +762,7 @@ pub fn teleport(this: GPtr<u8>, dx: u32, dy: u32, dz: u32, _reset_rotation: u32)
     let r = at::<GPtr<u8>>(this, 0xDC);
     let e = r.read();
     if !e.is_null() {
-        crate::ped::clean_up_old_reference(e, r.cast::<u8>());
+        crate::ped::clean_up_old_reference(e.into(), r.cast::<u8>());
     }
     r.write(GPtr::from_addr(0));
     world_add(this);

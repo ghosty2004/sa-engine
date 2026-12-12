@@ -23,6 +23,7 @@ orig! {
 }
 
 use sa_pop::carctrl3::time_ms as now;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
 fn crosshair(r: u8, gb: u8, size: u32) {
     g::<u8>(0xC8_A84C).write(r);
     g::<u8>(0xC8_A84D).write(gb);
@@ -76,7 +77,7 @@ pub fn vehicle_get_plane_weapon_firing_status(this: Vehicle, is_firing: GPtr<u8>
             }
             if model == 464
                 && g::<u8>(0xC1_CC00).read() != 0
-                && g::<u8>(0xB6_EC2E).read() != 0
+                && USE_MOUSE_3RD_PERSON.get() != 0
                 && pad_get_car_gun_fired(pad) == 1
             {
                 wr::<u8>(is_firing, 0, 1);

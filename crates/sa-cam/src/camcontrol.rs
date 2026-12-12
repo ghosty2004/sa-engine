@@ -319,11 +319,11 @@ fn jump_cut_copies(this: GPtr<u8>, looking_at_vector: Option<u8>) {
     let slot = cam(this).ptr().byte_add(0x21C);
     let old = rd::<GPtr<u8>>(slot, 0);
     if !old.is_null() {
-        clean_up_old_reference(old, slot.cast::<u8>());
+        clean_up_old_reference(old.into(), slot.cast::<u8>());
     }
     cam(this).cam_target_entity().set(tgt(this).into());
     let slot = cam(this).ptr().byte_add(0x21C);
-    register_reference(rd::<GPtr<u8>>(slot, 0), slot);
+    register_reference(rd::<GPtr<u8>>(slot, 0).into(), slot);
     copy3(cam(this).ptr().byte_add(0x160), this.byte_add(0x86C));
     copy3(cam(this).ptr().byte_add(0x16C), this.byte_add(0x878));
     cam(this).cam_looking_at_vector().write_raw(looking_at_vector.unwrap_or(0));
@@ -390,7 +390,7 @@ pub fn cam_control_in(this: Camera, l90: i32) {
     if cam(this.ptr()).cam_target_entity().get().is_null() && tgt(this.ptr()).is_null() {
         let slot = this.target_entity().ptr();
         this.target_entity().set(focus_ped().into());
-        register_reference(rd::<GPtr<u8>>(slot, 0), slot);
+        register_reference(rd::<GPtr<u8>>(slot, 0).into(), slot);
     }
     let n = (this.zone_cull_frame_num_were_at().read() as i32).wrapping_add(1);
     let lim = this.check_cull_zone_this_num_frames().read() as i32;
@@ -1685,7 +1685,7 @@ fn tail(this: Camera, l12: bool, l90: i32) {
     if cam(this.ptr()).cam_target_entity().get().is_null() {
         cam(this.ptr()).cam_target_entity().set(tgt(this.ptr()).into());
         let slot = cam(this.ptr()).ptr().byte_add(0x21C);
-        register_reference(rd::<GPtr<u8>>(slot, 0), slot);
+        register_reference(rd::<GPtr<u8>>(slot, 0).into(), slot);
     }
     let m = cam_mode(this.ptr());
     let vis_path = m == 0x11 || (etype(tgt(this.ptr())) == 3 && [0x10, 7, 0x22, 0x2E, 0x2D, 8, 0x33].contains(&m));

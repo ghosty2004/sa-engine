@@ -20,7 +20,7 @@ pub fn event_stuck_in_air_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85B508);
     let ped = rd::<GPtr<u8>>(this, 0xC);
     if !ped.is_null() {
-        entity_clean_up_old_reference(ped, this.byte_add(0xC));
+        entity_clean_up_old_reference(ped.into(), this.byte_add(0xC));
     }
     wr::<u32>(this, 0, 0x85AB38);
 }

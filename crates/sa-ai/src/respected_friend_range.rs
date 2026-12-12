@@ -69,7 +69,7 @@ pub fn walk_into_object_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85AF18);
     let e = rd::<GPtr<u8>>(this, 0x14);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.byte_add(0x14));
+        entity_clean_up_old_reference(e.into(), this.byte_add(0x14));
     }
     wr::<u32>(this, 0, 0x85AB38);
 }

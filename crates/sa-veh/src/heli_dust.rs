@@ -8,7 +8,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::Cmp;
 
-use crate::common::{f32_of, g, jne_mask, jp5, rd, wr, x};
+use crate::common::{f32_of, jne_mask, jp5, rd, x};
 
 use crate::bindings::event_danger_ctor;
 use crate::bindings::event_danger_dtor;
@@ -28,6 +28,9 @@ use sa_world::bindings::world_process_vertical_line as process_vertical_line;
 use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::view::View;
+use sa_world::world::common::CAM_ENTITY;
 
 #[hook]
 impl Automobile {
@@ -41,7 +44,7 @@ impl Automobile {
             let fx = self.dust_particle().read();
             if !fx.is_null() {
                 fx_kill(fx);
-                wr::<u32>(self.into(), 0x580, 0);
+                self.dust_particle().write(GPtr::NULL);
                 self.heli_dust_fx_time_const().write(0.0);
             }
         };
@@ -69,7 +72,7 @@ impl Automobile {
         let model = self.model_index().read() as i16;
         let base = if model == 0x1F5 || model == 0x1D1 { 3.0f32 } else { 30.0 };
         let max_h = f32_of(x(base).fmul_m(height));
-        let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+        let cm = CAM_ENTITY.get();
         let cam = if cm.is_null() { GPtr::<u8>::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
         let vp = pos_ptr(self.into());
         let dz = x(rd::<f32>(vp, 8)).fsub_m(rd::<f32>(cam, 8));
@@ -81,7 +84,7 @@ impl Automobile {
             kill();
             return;
         }
-        if g::<u32>(0xB7_CB4C).read().is_multiple_of(20) {
+        if FRAME_COUNTER.get().is_multiple_of(20) {
             let dist = if model == 0x208 { 30.0f32 } else { 20.0 };
             if alt().fcom(x(dist)) == Cmp::Less {
                 let mut ev = [0u32; 0x10];
@@ -91,7 +94,7 @@ impl Automobile {
                 event_danger_dtor(ep);
             }
         }
-        if rd::<u32>(self.into(), 0x580) == 0 {
+        if rd::<u32>(self.ptr(), 0x580) == 0 {
             let mut zero = [0u32; 3];
             let fx = create_fx_system(GPtr::from_addr(0xA9_AE80), GPtr::from_addr(0x85_AA04), buf(&mut zero), GPtr::NULL, 1);
             self.dust_particle().write(fx);

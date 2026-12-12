@@ -19,25 +19,29 @@ use crate::bindings::{
 };
 use crate::common::*;
 use crate::views::TaskManager;
+use crate::views::TaskSimpleUseGun;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `CTimer::m_snTimeInMilliseconds`, `CTimer::ms_fTimeStep`.
 const TIME_MS: usize = 0xB7_CB84;
 const TIME_STEP: usize = 0xB7_CB5C;
 
 orig! {
-    /// `CTaskSimpleUseGun::Reset(CPed*, CEntity*, CVector, int8 command, int16 burst)` (0x624DC0)
-    fn use_gun_reset(t: GPtr<u8>, ped: GPtr<u8>, target: GPtr<u8>, x: u32, y: u32, z: u32, cmd: u32, burst: u32) -> u8
-        = thiscall 0x624DC0 => unported;
     /// virtual `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
     /// virtual `CTask::MakeAbortable(CPed*, int32, const CEvent*)` (vtable +0x18)
-    fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    fn v_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    impl TaskSimpleUseGun {
+        /// `CTaskSimpleUseGun::Reset(CPed*, CEntity*, CVector, int8 command, int16 burst)` (0x624DC0)
+        pub fn reset(self, ped: Ped, target: GPtr<u8>, x: u32, y: u32, z: u32, cmd: u32, burst: u32) -> u8 = thiscall 0x624DC0 => unported;
+    }
 }
 
 /// The original's `ForceStopDuckingMove`: a ducking ped (+0x46C bit 26) with a duck task stops its move.
-fn force_stop_ducking_move(ped: GPtr<u8>) {
-    if rd::<u32>(ped, 0x46C) & 0x400_0000 != 0 && !intel_get_task_duck(rd::<GPtr<u8>>(ped, 0x47C), 1).is_null() {
-        duck_force_stop_move(intel_get_task_duck(rd::<GPtr<u8>>(ped, 0x47C), 1));
+fn force_stop_ducking_move(ped: Ped) {
+    if ped.ped_flags().read().bits() & 0x400_0000 != 0 && !intel_get_task_duck(ped.intelligence().read(), 1).is_null() {
+        duck_force_stop_move(intel_get_task_duck(ped.intelligence().read(), 1));
     }
 }
 
@@ -50,8 +54,8 @@ fn force_stop_ducking_move(ped: GPtr<u8>) {
        route = "L2", hazards = "x87-transcendental,heap-writes,stack-residue",
        note = "rand at_site 0x62573E; the leisure flag and two temporaries live in the argument slot; the SEH frame is not reproduced")]
 #[allow(clippy::too_many_lines, clippy::cognitive_complexity)]
-pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let intel = || rd::<GPtr<u8>>(ped, 0x47C);
+pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
+    let intel = || ped.intelligence().read();
     let tm = || intel().byte_add(4);
     if rd::<u8>(this, 8) != 0 {
         let ug = intel_get_task_use_gun(intel());
@@ -63,7 +67,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         force_stop_ducking_move(ped);
         return 1;
     }
-    ped_set_move_state(ped, 1);
+    ped_set_move_state(ped.into(), 1);
     let mut cmd: u32 = 0;
     let mut dont_check = false;
     let target_pos = || (rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), rd::<u32>(this, 0x18));
@@ -89,26 +93,26 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             wr::<u8>(this, 0x38, 0);
             let sec = GPtr::<u8>::from(TaskManager::from(tm()).get_task_secondary(0));
             let (px, py, pz) = target_pos();
-            use_gun_reset(sec, ped, rd::<GPtr<u8>>(this, 0xC), px, py, pz, 1, u32::from(rd::<u16>(this, 0x2C)));
+            TaskSimpleUseGun::from(sec).reset(ped, rd::<GPtr<u8>>(this, 0xC), px, py, pz, 1, u32::from(rd::<u16>(this, 0x2C)));
         }
     }
     let ug = intel_get_task_use_gun(intel());
-    let ty = rd::<i32>(ped, 0x598);
+    let ty = ped.ped_type().read();
     let gunstand = if (7..=15).contains(&ty) {
         true
-    } else if ty == 6 && rd::<u32>(ped, 0x534) == 1 && rd::<u32>(ped, 0x538) == 1 && !ug.is_null() {
+    } else if ty == 6 && (ped.move_state().read() as u32) == 1 && (ped.swimming_move_state().read() as u32) == 1 && !ug.is_null() {
         let wi = rd::<GPtr<u8>>(ug, 0x30);
         !wi.is_null() && (rd::<u32>(wi, 0x18) >> 1) & 1 != 0
     } else {
         false
     };
     if gunstand {
-        let a = clump_get_association(rd::<GPtr<u8>>(ped, 0x18), 0xBE);
+        let a = clump_get_association(ped.rw_object().read(), 0xBE);
         let blend = a.is_null()
             || (!ge_or_nan(x(rd::<f32>(a, 0x18)), x(gf(0x85_8624)))
                 && !x(rd::<f32>(a, 0x1C)).fcom(x(gf(0x85_8B50))).test_parity(0x41));
         if blend {
-            anim_blend_animation(rd::<GPtr<u8>>(ped, 0x18), 0, 0xBE, 4.0);
+            anim_blend_animation(ped.rw_object().read(), 0, 0xBE, 4.0);
         }
     }
     let mut winfo = GPtr::<u8>::NULL;
@@ -117,12 +121,12 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         winfo = rd::<GPtr<u8>>(ug, 0x30);
     }
     if winfo.is_null() {
-        let slot = isize::from(rd::<i8>(ped, 0x718));
-        let wt = rd::<i32>(ped, 0x5A0 + slot * 0x1C);
-        winfo = get_weapon_info(wt, ped_get_weapon_skill(ped));
+        let slot = isize::from(ped.active_weapon_slot().read());
+        let wt = rd::<i32>(ped.ptr(), 0x5A0 + slot * 0x1C);
+        winfo = get_weapon_info(wt, ped_get_weapon_skill(ped.into()));
     }
-    let slot = isize::from(rd::<i8>(ped, 0x718));
-    if rd::<u32>(ped, 0x5A4 + slot * 0x1C) == 2 && (rd::<u32>(winfo, 0x18) >> 12) & 1 != 0 {
+    let slot = isize::from(ped.active_weapon_slot().read());
+    if rd::<u32>(ped.ptr(), 0x5A4 + slot * 0x1C) == 2 && (rd::<u32>(winfo, 0x18) >> 12) & 1 != 0 {
         cmd = 4;
     } else {
         let fc = rd::<i8>(this, 0x2E);
@@ -150,8 +154,8 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
                     wr::<u32>(this, 0x34, u32::MAX);
                     let clip = rd::<i16>(winfo, 0x20);
                     wr(this, 0x2C, clip);
-                    if clip > 1 && rd::<u8>(ped, 0x719) < 100 {
-                        let v = i32::from(rd::<u8>(ped, 0x719)) * 4 / 30;
+                    if clip > 1 && ped.weapon_shooting_rate().read() < 100 {
+                        let v = i32::from(ped.weapon_shooting_rate().read()) * 4 / 30;
                         let m = if i32::from(clip) < v { i32::from(clip) } else { v };
                         wr(this, 0x2C, m as i16);
                         let r = general_random_int_in_range(0, 2);
@@ -210,7 +214,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         }
         if rd::<i32>(this, 0x28) == 0 && !ug.is_null() {
             wr::<i8>(this, 0x2E, 6);
-            use_gun_control_gun(ug, ped, rd::<GPtr<u8>>(this, 0xC), 6);
+            use_gun_control_gun(ug, ped.into(), rd::<GPtr<u8>>(this, 0xC), 6);
         }
     }
     if rd::<u32>(this, 0x34) == 0 {
@@ -226,23 +230,23 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         if (n as i32) < 0 {
             b = b.fadd_m(gf(0x85_8C54));
         }
-        let c = xi(i32::from(rd::<u8>(ped, 0x719))).fmul_m(rd::<f32>(this, 0x30)).fmul_m(gf(0x85_8CEC));
+        let c = xi(i32::from(ped.weapon_shooting_rate().read())).fmul_m(rd::<f32>(this, 0x30)).fmul_m(gf(0x85_8CEC));
         let t = ftol32(a.fmul(b).fdiv(c));
         wr(this, 0x34, (t as u32).wrapping_add(g::<u32>(TIME_MS).read()));
     }
     let mut blocked = false;
-    if cmd as u16 == 3 && use_gun_require_pistol_whip(ped, rd::<GPtr<u8>>(this, 0xC)) != 0 {
+    if cmd as u16 == 3 && use_gun_require_pistol_whip(ped.into(), rd::<GPtr<u8>>(this, 0xC)) != 0 {
         cmd = 5;
     } else {
-        let ducking = (rd::<u32>(ped, 0x46C) >> 0x1A) & 1 != 0;
-        let arm = if ducking { rd::<u32>(ped, 0x474) & 0x4_0000 != 0 } else { rd::<u8>(ped, 0x476) & 1 != 0 };
+        let ducking = (ped.ped_flags().read().bits() >> 0x1A) & 1 != 0;
+        let arm = if ducking { ped.ped_flags3().read().bits() & 0x4_0000 != 0 } else { rd::<u8>(ped.ptr(), 0x476) & 1 != 0 };
         if arm {
             cmd = 1;
             blocked = true;
         }
     }
     if !ug.is_null() {
-        use_gun_control_gun(ug, ped, rd::<GPtr<u8>>(this, 0xC), cmd);
+        use_gun_control_gun(ug, ped.into(), rd::<GPtr<u8>>(this, 0xC), cmd);
     }
     let target = rd::<GPtr<u8>>(this, 0xC);
     let zero = x(gf(0x85_8B50));
@@ -252,14 +256,14 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         {
             return 0;
         }
-        let pp = entity_pos(ped);
+        let pp = entity_pos(ped.into());
         [
             x(rd::<f32>(this, 0x10)).fsub_m(rd::<f32>(pp, 0)).to_f32(),
             x(rd::<f32>(this, 0x14)).fsub_m(rd::<f32>(pp, 4)).to_f32(),
             x(rd::<f32>(this, 0x18)).fsub_m(rd::<f32>(pp, 8)).to_f32(),
         ]
     } else {
-        let pp = entity_pos(ped);
+        let pp = entity_pos(ped.into());
         let tp = entity_pos(target);
         [
             x(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(pp, 0)).to_f32(),
@@ -267,19 +271,19 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             x(rd::<f32>(tp, 8)).fsub_m(rd::<f32>(pp, 8)).to_f32(),
         ]
     };
-    wr(ped, 0x55C, x(d[0]).fchs().fpatan(x(d[1])).to_f32());
+    wr(ped.into(), 0x55C, x(d[0]).fchs().fpatan(x(d[1])).to_f32());
     let sq = x(d[2]).fmul_m(d[2]).fadd(x(d[0]).fmul_m(d[0])).fadd(x(d[1]).fmul_m(d[1])).to_f32();
     if !ug.is_null() {
         let near = !ge_or_nan(x(sq), x(gf(0x85_8B44)));
         let fire_still = rd::<u8>(ug, 0x10) == 3 && (rd::<u32>(winfo, 0x18) >> 5) & 1 == 0;
         let moves = (near && !fire_still) || blocked;
-        if moves && rd::<u32>(ped, 0x46C) & 0x20_0000 == 0 {
+        if moves && ped.ped_flags().read().bits() & 0x20_0000 == 0 {
             let mut v = [0f32, 1.0];
             use_gun_control_gun_move(ug, GPtr::from_raw(v.as_mut_ptr()).cast());
             return 0;
         }
     }
-    if !rd::<GPtr<u8>>(this, 0xC).is_null() && rd::<u32>(ped, 0x478) & 0x200 == 0 {
+    if !rd::<GPtr<u8>>(this, 0xC).is_null() && rd::<u32>(ped.ptr(), 0x478) & 0x200 == 0 {
         let r = x(rd::<f32>(winfo, 8));
         if !le_or_nan(x(sq), r.fmul(r)) {
             wr::<i32>(this, 0x28, 0);

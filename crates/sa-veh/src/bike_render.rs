@@ -50,7 +50,6 @@ orig! {
     fn v_do_burst_and_soft_ground_ratios(v: GPtr<u8>) = thiscall vslot 0xD0 => unported;
 }
 
-const TIME_STEP: usize = 0xB7_CB5C;
 const F1: u32 = 0x3F80_0000;
 
 fn rv(p: GPtr<u8>, off: isize) -> CVector {
@@ -68,7 +67,7 @@ use sa_core::field::ldx as ld;
 use sa_math::fpu::xc as c;
 
 fn ts() -> f32 {
-    g::<f32>(TIME_STEP).read()
+    TIME_STEP.get()
 }
 
 use sa_math::fpu::le_or_nan as le;
@@ -79,11 +78,15 @@ fn gp<T>(v: &mut T) -> GPtr<u8> {
     GPtr::from_raw(v).cast()
 }
 
-fn mat(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0x14)
+fn mat(this: Vehicle) -> GPtr<u8> {
+    this.matrix().get().ptr()
 }
 
 use sa_core::field::rdp as frame_at;
+use sa_core::timer::TIME_MS;
+use sa_world::views::VehicleFlags;
+use sa_world::views::VehicleFlags2;
+use sa_core::timer::TIME_STEP;
 
 /// A stack `CMatrix` (0x48 bytes) with the inline constructor (attach / owns zero).
 struct StackMatrix([u32; 0x12]);
@@ -145,7 +148,7 @@ impl Bike {
         // L114: the collision model, L13c: its data
         let col = get_col_model(self.into());
         let col_data = rd::<GPtr<u8>>(col, 0x2C);
-        if rd::<u8>(self.into(), 0x42B) & 1 != 0 {
+        if self.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) {
             v_do_burst_and_soft_ground_ratios(self.into());
             suspension_display(self.into(), col_data, 0x770, 0x780, 0x710, 0x714, 8, 0x760);
             suspension_display(self.into(), col_data, 0x778, 0x788, 0x718, 0x71C, 0x48, 0x764);
@@ -162,17 +165,17 @@ impl Bike {
             .fadd(ld(m, 0x14).fmul_m(self.move_speed().y().read()))
             .fadd(ld(m, 0x10).fmul_m(self.move_speed().x().read()))
             .fdiv_m(g::<f32>(0xC1_C81C).read());
-        if rd::<u8>(self.into(), 0x428) & 0x10 != 0
+        if self.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON)
             && !HandlingData::from(Vehicle::from(self).handling_data().read()).model_flags().read().contains(HandlingModelFlags::NO_EXHAUST)
             && !ge(fwd_speed, c(0x4302_0000))
-            && rd::<u8>(self.into(), 0x42B) & 0x40 == 0
+            && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING)
         {
             add_exhaust_particles(self.into());
         }
         add_damaged_vehicle_particles(self.into());
         if self.model_index().read() == 0x20B
-            && rd::<u8>(self.into(), 0x42D) & 0x80 != 0
-            && rd::<u8>(self.into(), 0x428) & 0x10 != 0
+            && self.vehicle_flags2().byte_intersects(VehicleFlags2::SIREN_OR_ALARM)
+            && self.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON)
             && !self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED)
         {
             police_lights(self.into());
@@ -194,8 +197,8 @@ fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
     let mut d = CVector::new(steer.fsin().fchs().to_f32(), steer.fcos().to_f32(), 0.0);
     // Lf8: the front wheel direction, L110: the rear (forward)
     let mut front_dir = CVector::default();
-    multiply3x3(gp(&mut front_dir), mat(this), gp(&mut d));
-    let mut rear_dir = rv(mat(this), 0x10);
+    multiply3x3(gp(&mut front_dir), mat(this.into()), gp(&mut d));
+    let mut rear_dir = rv(mat(this.into()), 0x10);
     let lines = rd::<GPtr<u8>>(col_data, 0x10);
     if !le(ld(this, 0x730), X87::zero()) || !le(ld(this, 0x734), X87::zero()) {
         let p = wheel_point(this.into(), lines, 0x24, 4, 8, 0x720, 0x724, 0x770, mi);
@@ -259,7 +262,7 @@ fn wheel_point(
         ld(this.into(), pa)
     };
     let zz = cmin
-        .fmul_m(rd::<f32>(this.into(), spring))
+        .fmul_m(rd::<f32>(this.ptr(), spring))
         .fsubr_m(rd::<f32>(lines, z))
         .fsub(ld(mi, 0x40).fmul_m(HALF.get()))
         .to_f32();
@@ -300,7 +303,7 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
             .fmul_m(rd::<f32>(col, 8))
             .fmul_m(FOUR_FIFTHS.get());
         let cp = this.byte_add(0x660 + 0x2C * wheel);
-        let m = mat(this);
+        let m = mat(this.into());
         let mut from = CVector::new(
             s.fmul_m(rd::<f32>(m, 0)).fadd_m(rd::<f32>(cp, 0)).to_f32(),
             ld(cp, 4).fadd(s.fmul_m(rd::<f32>(m, 4))).to_f32(),
@@ -335,8 +338,8 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
 }
 
 fn police_lights(this: GPtr<u8>) {
-    let t = (g::<u32>(0xB7_CB84).read() & 0x1FF) as u8;
-    let phase_low = g::<u32>(0xB7_CB84).read() & 0x1FF < 0x100;
+    let t = (TIME_MS.get() & 0x1FF) as u8;
+    let phase_low = TIME_MS.get() & 0x1FF < 0x100;
     let b = ftol32(x(g::<f32>(0xB7_C4E4).read()).fmul_m(TWENTY_FIVE_POINT_5.get())) as u32;
     // L148: right lamp, L104: left lamp; L1a5 / bl: the two colour bytes
     let mut right_lamp = CVector::new(
@@ -401,7 +404,7 @@ fn police_lights(this: GPtr<u8>) {
         );
         (n, 0xFFu8.wrapping_sub(n))
     };
-    let m = mat(this);
+    let m = mat(this.into());
     let uz = ld(m, 0x28).fmul_m(HALF.get());
     let uy = ld(m, 0x24).fmul_m(HALF.get()).to_f32();
     let ux = ld(m, 0x20).fmul_m(HALF.get()).to_f32();
@@ -575,7 +578,7 @@ impl Bmx {
         // L108: the collision model, L170: its data
         let col = get_col_model(self.into());
         let col_data = rd::<GPtr<u8>>(col, 0x2C);
-        if rd::<u8>(self.into(), 0x42B) & 1 != 0 {
+        if self.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) {
             v_do_burst_and_soft_ground_ratios(self.into());
             suspension_display(self.into(), col_data, 0x770, 0x780, 0x710, 0x714, 8, 0x760);
             suspension_display(self.into(), col_data, 0x778, 0x788, 0x718, 0x71C, 0x48, 0x764);

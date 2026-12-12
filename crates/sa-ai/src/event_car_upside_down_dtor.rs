@@ -16,7 +16,7 @@ pub fn event_car_upside_down_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85B660);
     let v = rd::<GPtr<u8>>(this, 0xC);
     if !v.is_null() {
-        entity_clean_up_old_reference(v, this.byte_add(0xC));
+        entity_clean_up_old_reference(v.into(), this.byte_add(0xC));
     }
     wr::<u32>(this, 0, 0x85AB38);
 }

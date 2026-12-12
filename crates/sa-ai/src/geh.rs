@@ -79,6 +79,10 @@ use sa_world::bindings::task_walk_alongside_ctor as walk_alongside_ctor;
 use sa_world::bindings::use_sequence_ctor;
 use sa_world::bindings::weapon_is_type_melee as weapon_is_melee;
 use crate::views::{EventGroup, TaskManager};
+use sa_anim::ik::G_IK_CHAIN_MAN;
+use sa_core::rdata;
+use crate::views::PedGroupMembership;
+use sa_world::views::Ped;
 orig! {
     /// `CTask::operator delete`-style virtual destructor (vtable +0, `ret 4`)
     fn v_delete(o: P, flags: u32) -> P = thiscall vslot 0x0 => unported;
@@ -488,7 +492,7 @@ fn entering_vehicle(m: P) -> P {
 /// `_ftol((float)(rand() & 0xFFFF) * 3.0517578e-05f * [k])` with the rand drawn at return address `site`.
 fn rand_scaled(site: u32, k: usize) -> i32 {
     let r = at_site(site, rand) & 0xFFFF;
-    ftol32(xi(r).fmul_m(g::<f32>(0x858B14).read()).fmul_m(g::<f32>(k).read()))
+    ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(g::<f32>(k).read()))
 }
 
 /// `new CTaskComplexSmartFleeEntity(veh, false, 15.0f, [0x86F674], [0x86F678], [0xC18CF0])` (the vehicle flee of
@@ -699,7 +703,7 @@ pub fn geh_compute_response_gather(_e: P, pg: P, orig: P) -> P {
         wr::<u32>(t, 0, 0x859DF8);
         let ent = p(t, 0xC);
         if !ent.is_null() {
-            entity_clean_up_old_reference(ent, t.byte_add(0xC));
+            entity_clean_up_old_reference(ent.into(), t.byte_add(0xC));
         }
         wr::<u32>(t, 0x40, 0x859DC4);
         task_complex_dtor(t);
@@ -745,7 +749,7 @@ pub fn geh_compute_stare_response(pg: P, stare_at: P, _orig: P, timeout: i32, bi
         }
         let neg = bias.wrapping_neg();
         let r = at_site(0x5F9C85, rand) & 0xFFFF;
-        let scaled = xi(r).fmul_m(g::<f32>(0x858B14).read());
+        let scaled = xi(r).fmul_m(rdata::ONE_OVER_32768.get());
         let span = xi(bias.wrapping_sub(neg));
         let time = ftol32(span.fmul(scaled)).wrapping_add(neg).wrapping_add(timeout);
         let mut lt = Local::new();
@@ -779,7 +783,7 @@ fn closest_partner(pg: P, ped: P) -> P {
         }
     }
     if best.is_null()
-        || x(min).fcom(x(g::<f32>(0x8599D0).read())) == sa_math::x87::Cmp::Less
+        || x(min).fcom(x(rdata::SIXTEEN.get())) == sa_math::x87::Cmp::Less
         || !le_m(x(min), 0x858628)
     {
         return GPtr::NULL;
@@ -813,7 +817,7 @@ fn partner_finish(pg: P, ped: P, closest: P, ty: i32, tag: u32, ev: P) {
             continue;
         }
         let time = random_in_range(3000, 6000);
-        ik_look_at(GPtr::from_addr(0xC15448), GPtr::from_addr(tag as usize), m, closest, (time as u32) as i32, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
+        ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(tag as usize), m, closest, (time as u32) as i32, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
     }
     wr::<P>(pg, 0, ped);
     create_partner_event_dtor(ev);
@@ -883,7 +887,7 @@ pub fn geh_compute_response_sexy_ped(e: P, pg: P, orig: P) -> P {
         let gi = rd::<u32>(p(find_player_ped(-1), 0x480), 0x38) as usize;
         GPtr::from_addr(gi.wrapping_mul(0x2D4).wrapping_add(off))
     };
-    if pg == player_group(0xC09920) || membership_is_member(player_group(0xC09928), ped) as u8 != 0 {
+    if pg == player_group(0xC09920) || membership_is_member(PedGroupMembership::from(player_group(0xC09928)), Ped::from(ped)) as u8 != 0 {
         return GPtr::NULL;
     }
     match task_id {
@@ -1108,9 +1112,9 @@ pub fn geh_compute_response_ped_friend(e: P, pg: P, orig: P) -> P {
         GPtr::from_addr(gi.wrapping_mul(0x2D4).wrapping_add(off))
     };
     if pg == player_group(0xC09920)
-        || membership_is_member(player_group(0xC09928), ped) as u8 != 0
+        || membership_is_member(PedGroupMembership::from(player_group(0xC09928)), Ped::from(ped)) as u8 != 0
         || p(pg, 0) == ped
-        || membership_is_member(pg.byte_add(8), ped) as u8 != 0
+        || membership_is_member(PedGroupMembership::from(pg.byte_add(8)), Ped::from(ped)) as u8 != 0
     {
         return GPtr::NULL;
     }

@@ -12,9 +12,8 @@ use super::common::{cam_pos, entity_pos, f32_of, ftol32, g, rd, wr, x, xi};
 
 use super::entity::get_matrix;
 use crate::bindings::{register_corona, store_static_shadow};
+use sa_core::timer::TIME_MS;
 
-/// `CTimer::m_snTimeInMilliseconds`
-const TIME_MS: usize = 0xB7_CB84;
 /// `gpShadowExplosionTex`
 const SHADOW_EXPLOSION_TEX: usize = 0xC4_03F4;
 
@@ -23,19 +22,19 @@ const SHADOW_EXPLOSION_TEX: usize = 0xC4_03F4;
 /// right = (c, s, 0), forward = (-s, c, 0), up = (0, 0, 1), each field written through its own inlined
 /// `GetMatrix()` (the port of 0x411990). The position is kept.
 fn spin_about_z(e: GPtr<u8>, mask: u32, k: f32) {
-    let t = (g::<u32>(TIME_MS).read() & mask) as i32;
+    let t = (TIME_MS.get() & mask) as i32;
     let a = xi(t).fmul_m(k);
     let c = f32_of(a.fcos());
     let s = f32_of(a.fsin());
-    wr::<f32>(get_matrix(e), 0x0, c);
-    wr::<f32>(get_matrix(e), 0x4, s);
-    wr::<u32>(get_matrix(e), 0x8, 0);
-    wr::<f32>(get_matrix(e), 0x10, f32_of(x(s).fchs()));
-    wr::<f32>(get_matrix(e), 0x14, c);
-    wr::<u32>(get_matrix(e), 0x18, 0);
-    wr::<u32>(get_matrix(e), 0x20, 0);
-    wr::<u32>(get_matrix(e), 0x24, 0);
-    wr::<f32>(get_matrix(e), 0x28, 1.0);
+    wr::<f32>(get_matrix(e.into()), 0x0, c);
+    wr::<f32>(get_matrix(e.into()), 0x4, s);
+    wr::<u32>(get_matrix(e.into()), 0x8, 0);
+    wr::<f32>(get_matrix(e.into()), 0x10, f32_of(x(s).fchs()));
+    wr::<f32>(get_matrix(e.into()), 0x14, c);
+    wr::<u32>(get_matrix(e.into()), 0x18, 0);
+    wr::<u32>(get_matrix(e.into()), 0x20, 0);
+    wr::<u32>(get_matrix(e.into()), 0x24, 0);
+    wr::<f32>(get_matrix(e.into()), 0x28, 1.0);
 }
 
 /// The glow of [`pickups_do_collectable_effects`] / [`pickups_do_mine_effects`]: the entity position is copied (bits),
@@ -55,7 +54,7 @@ fn glow(e: GPtr<u8>, radius: u32, mask: u32, k: u32, inv_radius: u32, max: u32, 
     if !lt(d, x(fbits(radius))) {
         return;
     }
-    let i = (g::<u32>(TIME_MS).read().wrapping_add(e.addr() as u32) & mask) as i32;
+    let i = (TIME_MS.get().wrapping_add(e.addr() as u32) & mask) as i32;
     let a = xi(i).fmul_m(fbits(k)).fsin().fadd_m(1.0).fmul_m(0.5);
     let t = ftol32(a.fmul(x(fbits(radius)).fsub(d)).fmul_m(fbits(inv_radius)).fmul_m(fbits(max))) as u8 as u32;
     let (gb, b) = if grey { (t, t) } else { (0, 0) };

@@ -21,7 +21,7 @@ pub fn event_pass_object_ctor(this: GPtr<u8>, giver: GPtr<u8>, dont_pass: u32) -
     wr::<u32>(this, 0, 0x86_F8B8);
     wr::<GPtr<u8>>(this, 0xC, giver);
     if !giver.is_null() {
-        entity_register_reference(giver, this.byte_add(0xC));
+        entity_register_reference(giver.into(), this.byte_add(0xC));
     }
     wr::<u8>(this, 0x10, dont_pass as u8);
     this

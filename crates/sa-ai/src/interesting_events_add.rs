@@ -134,12 +134,12 @@ pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
         }
         let old = rd::<GPtr<u8>>(slot, 8);
         if !old.is_null() {
-            entity_clean_up_old_reference(old, slot.byte_add(8));
+            entity_clean_up_old_reference(old.into(), slot.byte_add(8));
         }
         wr::<i32>(slot, 0, ty);
         wr::<GPtr<u8>>(slot, 8, entity);
         wr::<u32>(slot, 4, now);
-        entity_register_reference(entity, slot.byte_add(8));
+        entity_register_reference(entity.into(), slot.byte_add(8));
         let next = if rd::<u8>(this, 0x12C) & 8 != 0 {
             (u32::from(rd::<u16>(this, 0x7E + 2 * ty as isize)) >> 1).wrapping_add(now)
         } else {

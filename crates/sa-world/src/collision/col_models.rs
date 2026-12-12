@@ -40,8 +40,6 @@ const COLL_BOX_A: usize = 0x965A30;
 const NO_TOUCH: u32 = 0x6753C21C;
 /// `-1.0f`, the "unused" colpoint depth.
 const DEPTH_UNUSED: u32 = 0xBF800000;
-/// f32 at 0x858C1C (`-1.0f`): the normal flip of B-vs-A points.
-const K_FLIP: usize = 0x858C1C;
 const CP: isize = 0x2C;
 
 use sa_core::bindings::atexit;
@@ -139,11 +137,15 @@ fn sphere_box_inline(c: [f32; 3], r: f32, bx: GPtr<u8>) -> bool {
 }
 
 use sa_core::field::rd3f as v3;
+use sa_core::rdata::HALF;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::rdata::THREE_TENTHS;
 
 /// `normal = normal * [0x858C1C]` per component through f32 stores (x, y, z), written back after all
 /// three are computed (the original stores x and y before computing z, which reads only z).
 fn flip_normal(cp: GPtr<u8>) {
-    let k = g::<f32>(K_FLIP).read();
+    let k = MINUS_ONE.get();
     let n = cp.byte_add(0x10);
     for o in [0isize, 4, 8] {
         let mut f = Fpu::new();
@@ -774,11 +776,11 @@ fn disk_pass(cda: GPtr<u8>, cdb: GPtr<u8>, cmb: GPtr<u8>, tb: GPtr<u8>, sphere_c
     }
     let mut cp = sphere_cps.byte_add(n_cps as isize * CP);
     let mut depth = cp.byte_add(0x28);
-    let k_half = g::<f32>(0x858B8C).read();
+    let k_half = HALF.get();
     let k_rise = g::<f32>(0x858C0C).read();
     let k_plane = g::<f32>(0x858BFC).read();
-    let k_nz = g::<f32>(0x858C24).read();
-    let k_atz = g::<f32>(0x858C20).read();
+    let k_nz = THREE_TENTHS.get();
+    let k_atz = NINE_TENTHS.get();
     let mut i = 0i32;
     while i < rd::<i8>(cda, 6) as i32 {
         let hit = g::<u8>(LINE_HIT + i as usize);

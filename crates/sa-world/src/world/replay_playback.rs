@@ -46,6 +46,11 @@ use sa_core::bindings::replay_init;
 use crate::bindings::turn_on_radio_for_vehicle;
 use sa_core::bindings::camera_fade;
 use sa_core::bindings::streaming_load_scene as load_scene;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::pools::PLAYER0_PED;
+use sa_stream::modelinfo::vehicle::NEW_WEATHER_TYPE;
+use sa_stream::modelinfo::vehicle::OLD_WEATHER_TYPE;
 orig! {
     /// `CReplay::RestoreStuffFromMem()` (0x45ECD0)
     fn restore_stuff_from_mem() = cdecl 0x45ECD0 => replay_restore_stuff_from_mem;
@@ -186,10 +191,10 @@ pub fn replay_restore_stuff_from_mem() {
     }
     g::<u8>(0x97_FAEE).write(minutes);
     set_game_clock(u32::from(hours), u32::from(minutes), 0);
-    g::<u16>(0xC8_1320).write(g::<u16>(0x97_FAEC).read());
-    g::<u16>(0xC8_131C).write(g::<u16>(0x97_FAE8).read());
+    OLD_WEATHER_TYPE.set((g::<u16>(0x97_FAEC).read()) as i16);
+    NEW_WEATHER_TYPE.set((g::<u16>(0x97_FAE8).read()) as i16);
     g::<u32>(0xC8_130C).write(g::<u32>(0x97_FAE4).read());
-    g::<u32>(CURR_AREA).write(u32::from(g::<u8>(0x97_FAB8).read()));
+    sa_core::game::CURR_AREA.set((u32::from(g::<u8>(0x97_FAB8).read())) as i32);
 }
 
 /// `CReplay::StoreStuffInMem()` (stub 0x45F180 → 0x15689D0, cdecl), the counterpart of
@@ -216,10 +221,10 @@ pub fn replay_store_stuff_in_mem() {
     for (live, stored) in TIMER_CELLS.into_iter().chain(POPULATION_CELLS).chain(saved_only) {
         g::<u32>(stored).write(g::<u32>(live).read());
     }
-    g::<u8>(0x97_FAEF).write(g::<u8>(0xB7_0153).read());
-    g::<u8>(0x97_FAEE).write(g::<u8>(0xB7_0152).read());
-    g::<u16>(0x97_FAEC).write(g::<u16>(0xC8_1320).read());
-    g::<u16>(0x97_FAE8).write(g::<u16>(0xC8_131C).read());
+    g::<u8>(0x97_FAEF).write(CLOCK_HOURS.get());
+    g::<u8>(0x97_FAEE).write(CLOCK_MINUTES.get());
+    g::<u16>(0x97_FAEC).write(OLD_WEATHER_TYPE.get() as u16);
+    g::<u16>(0x97_FAE8).write(NEW_WEATHER_TYPE.get() as u16);
     g::<u32>(0x97_FAE4).write(g::<u32>(0xC8_130C).read());
 }
 
@@ -290,7 +295,7 @@ pub fn trigger_playback(mode: u32, x: f32, y: f32, z: f32, keep_scene: u32) {
     empty_peds_and_vehicle_pools_no_destructors();
     skidmarks_clear();
     replay_stream_all_necessary_cars_and_peds();
-    g::<GPtr<u8>>(PLAYER_INFO).write(create_player_ped());
+    PLAYER0_PED.set(create_player_ped());
     if keep_scene as u8 == 0 {
         g::<u8>(DO_LOAD_SCENE_WHEN_DONE).write(1);
         let matrix = g::<GPtr<u8>>(THE_CAMERA + 0x14).read();

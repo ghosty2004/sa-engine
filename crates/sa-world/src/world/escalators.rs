@@ -16,6 +16,9 @@ use sa_math::x87::X87;
 use super::common::{cam_pos, ftol32, g, rd, wr, x, xi};
 use super::pickups::{entity_vdelete, world_remove};
 use crate::bindings::physical_remove_and_add;
+use crate::views::Object;
+use crate::world::replay_playback::REPLAY_MODE;
+use sa_core::view::View;
 
 pub const NUM_ESCALATORS: usize = 32;
 pub const ESCALATOR_SIZE: usize = 0x150;
@@ -198,14 +201,14 @@ fn camera_offset(this: GPtr<u8>) -> [X87; 3] {
 
 /// One step object moved for this frame: the escalator's rotation (+0x30), the position, the move speed, the RW
 /// matrix and frame, then `RemoveAndAdd`.
-fn place_step(this: GPtr<u8>, obj: GPtr<u8>, pos: [f32; 3], speed: [f32; 3]) {
-    matrix_assign(rd::<GPtr<u8>>(obj, 0x14), this.byte_add(0x30));
+fn place_step(this: GPtr<u8>, obj: Object, pos: [f32; 3], speed: [f32; 3]) {
+    matrix_assign(obj.matrix().get().ptr(), this.byte_add(0x30));
     for k in 0..3 {
-        wr::<f32>(rd::<GPtr<u8>>(obj, 0x14), 0x30 + 4 * k as isize, pos[k]);
-        wr::<f32>(obj, 0x44 + 4 * k as isize, speed[k]);
+        wr::<f32>(obj.matrix().get().ptr(), 0x30 + 4 * k as isize, pos[k]);
+        wr::<f32>(obj.ptr(), 0x44 + 4 * k as isize, speed[k]);
     }
-    super::mvpb_world2::update_rw(obj);
-    physical_remove_and_add(obj);
+    super::mvpb_world2::update_rw(obj.into());
+    physical_remove_and_add(obj.into());
 }
 
 /// `to - from` normalised, and that direction times 0.016 (negated when the escalator moves down).
@@ -297,7 +300,7 @@ pub fn escalator_update(this: GPtr<u8>) {
             let (oy, oz) = (x(d[1]).fmul(t).to_f32(), x(d[2]).fmul(t).to_f32());
             let px = x(top(0)).fsub(x(d[0]).fmul(t)).to_f32();
             let pos = [px, x(top(4)).fsub_m(oy).to_f32(), x(top(8)).fsub_m(oz).to_f32()];
-            place_step(this, o, pos, speed);
+            place_step(this, o.into(), pos, speed);
         }
         i += 1;
     }
@@ -323,7 +326,7 @@ pub fn escalator_update(this: GPtr<u8>) {
                     x(oy).fadd_m(base(4)).to_f32(),
                     x(oz).fadd_m(base(8)).to_f32(),
                 ];
-                place_step(this, o, pos, speed);
+                place_step(this, o.into(), pos, speed);
             }
             k += 1;
             c += 8;
@@ -352,7 +355,7 @@ pub fn add_one(a0: u32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32) {
 /// else `CEscalator::Update` of every existing escalator.
 #[hook(addr = 0x718580, conv = cdecl, name = "CEscalators::Update", expect = "80 3D 88 30 A4 00 01")]
 pub fn update() {
-    if g::<u8>(0xA43088).read() == 1 {
+    if REPLAY_MODE.get() == 1 {
         return;
     }
     for i in 0..NUM_ESCALATORS {

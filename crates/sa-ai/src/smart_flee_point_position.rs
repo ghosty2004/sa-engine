@@ -7,6 +7,8 @@ use sa_core::hook;
 use sa_core::bindings::general_get_node_heading_from_vector as node_heading_from_vector;
 
 use crate::common::*;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `CTaskComplexSmartFleePoint::SetFleePosition(const CVector& pos, float safeDistance, bool scream)` (0x65C3C0,
 /// thiscall, `ret 0xC`). Unless the position (+0x18) and the distance (+0x2C) are all equal (`fcomp; test ah, 0x44`;
@@ -35,9 +37,9 @@ pub fn smart_flee_point_set_flee_position(this: GPtr<u8>, pos: GPtr<u8>, dist: f
 /// `GetNodeHeadingFromVector(f32(ped.x - flee.x), f32(ped.y - flee.y))` (flee point +0x18), its EAX returned.
 #[hook(addr = 0x65BE40, conv = thiscall, name = "CTaskComplexSmartFleePoint::ComputeFleeDir", expect = "8B 54 24 04 8B 42 14",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn smart_flee_point_compute_flee_dir(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let p = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
+pub fn smart_flee_point_compute_flee_dir(this: GPtr<u8>, ped: Ped) -> u32 {
+    let m = ped.matrix().get();
+    let p = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     let dy = x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(this, 0x1C)).to_f32();
     let dx = x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(this, 0x18)).to_f32();
     node_heading_from_vector(f32::from_bits(dx.to_bits()), f32::from_bits(dy.to_bits())) as u32

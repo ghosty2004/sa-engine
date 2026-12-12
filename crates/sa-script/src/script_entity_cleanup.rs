@@ -267,7 +267,7 @@ pub fn add_to_waiting_for_script_brain_array(entity: GPtr<u8>, brain: i16) {
     }
     let slot = WAITING_FOR_BRAIN + (free as u32) * 8;
     GPtr::<u32>::from_addr(slot as usize).write(entity.addr() as u32);
-    entity_register_reference(entity, GPtr::from_addr(slot as usize));
+    entity_register_reference(entity.into(), GPtr::from_addr(slot as usize));
     GPtr::<i16>::from_addr((slot + 4) as usize).write(brain);
 }
 

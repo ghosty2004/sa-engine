@@ -56,7 +56,7 @@ pub fn fx_trigger_gunshot(this: GPtr<u8>, entity: GPtr<u8>, origin: GPtr<u8>, ta
             *o = X87::from_f32(rd::<f32>(origin, off)).fsub_m(rd::<f32>(pos, off)).to_f32();
         }
         if mat.is_null() {
-            placeable_allocate_matrix(entity);
+            placeable_allocate_matrix(entity.into());
             simple_transform_update_matrix(entity.byte_add(4), rd::<GPtr<u8>>(entity, 0x14));
         }
         let mut out = [0f32; 3];

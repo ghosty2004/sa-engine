@@ -18,7 +18,7 @@ use sa_core::{hook, orig};
 use sa_math::vector::CVector;
 use sa_math::x87::X87;
 
-use crate::common::{g, rd, wr, x};
+use crate::common::{rd, wr, x};
 
 use sa_world::bindings::get_wheel_status;
 use sa_world::bindings::get_adhesion_group;
@@ -39,7 +39,6 @@ orig! {
     fn process_wheel(v: GPtr<u8>, fwd: GPtr<u8>, right: GPtr<u8>, speed: GPtr<u8>, point: GPtr<u8>, wheels: i32, thrust: f32, brake: f32, adhesion: f32, wheel: u32, wheel_speed: GPtr<u8>, state: GPtr<i32>, status: u32) = thiscall 0x6D6C00 => crate::mvpd_v1::vehicle_process_wheel;
 }
 
-const TIME_STEP: usize = 0xB7_CB5C;
 const SURFACE_INFOS: usize = 0xB7_9538;
 const HANDLING_MGR: usize = 0xC2_B9C8;
 const F1: u32 = 0x3F80_0000;
@@ -60,12 +59,13 @@ use sa_core::field::ldx as ld;
 use sa_math::fpu::xc as c;
 
 fn ts() -> f32 {
-    g::<f32>(TIME_STEP).read()
+    TIME_STEP.get()
 }
 
 use sa_math::fpu::le_or_nan as le;
 
 use sa_math::fpu::ge_or_nan as ge;
+use sa_core::timer::TIME_STEP;
 
 fn min_f(a: f32, b: f32) -> f32 {
     if ge(x(a), x(b)) { b } else { a }

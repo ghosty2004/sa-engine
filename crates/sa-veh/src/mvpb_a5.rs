@@ -59,7 +59,7 @@ impl Automobile {
     pub fn process_swinging_door(self, node: i32, door: i32) {
         let dm = self.ptr().byte_add(0x5A0);
         let mut st = dm_get_door_status(dm.into(), door) as u8;
-        let frame = rd::<GPtr<u8>>(self.into(), 0x648 + 4 * node as isize);
+        let frame = rd::<GPtr<u8>>(self.ptr(), 0x648 + 4 * node as isize);
         if frame.is_null() {
             return;
         }
@@ -91,10 +91,10 @@ impl Automobile {
         if st == 1 || st == 3 {
             let mut m2 = [0u32; 18];
             let m2p = GPtr::from_raw(m2.as_mut_ptr()).cast::<u8>();
-            matrix_ctor_attach(m2p, rd::<GPtr<u8>>(self.into(), 0x648 + 4 * node as isize).byte_add(0x10), 0);
+            matrix_ctor_attach(m2p, rd::<GPtr<u8>>(self.ptr(), 0x648 + 4 * node as isize).byte_add(0x10), 0);
             // the original's frame: rotation vector [0..3] followed by the saved position [3..6]
             let mut rq = [0.0, 0.0, 0.0, rd::<f32>(m2p, 0x30), rd::<f32>(m2p, 0x34), rd::<f32>(m2p, 0x38)];
-            if door == 0 && rd::<u8>(self.into(), 0x5C0) & 0xF == 1 {
+            if door == 0 && rd::<u8>(self.ptr(), 0x5C0) & 0xF == 1 {
                 let mat: MatrixLink = self.matrix().get();
                 let s = x(self.doors().at(0).angle().read())
                     .fsin()
@@ -284,12 +284,12 @@ pub fn create_mission_train(
         }
         wr::<GPtr<u8>>(t, 0x5D0, prev);
         if !prev.is_null() {
-            entity_register_reference(prev, t.byte_add(0x5D0));
+            entity_register_reference(prev.into(), t.byte_add(0x5D0));
         }
         wr::<u32>(t, 0x5D4, 0);
         if !prev.is_null() {
             wr::<GPtr<u8>>(prev, 0x5D4, t);
-            entity_register_reference(t, prev.byte_add(0x5D4));
+            entity_register_reference(t.into(), prev.byte_add(0x5D4));
         }
         process_control_virtual(t);
         prev = t;
@@ -365,7 +365,7 @@ impl Automobile {
                 let c = f32::from_bits(0x3E19_999A);
                 p[0] = if !x(p[0]).fcom(x(0.0)).test_any(0x41) { f32_of(x(p[0]).fadd_m(c)) } else { f32_of(x(p[0]).fsub_m(c)) };
             }
-            wr::<f32>(self.into(), 0x838 + 4 * i, p[2]);
+            wr::<f32>(self.ptr(), 0x838 + 4 * i, p[2]);
             p[2] = f32_of(x(p[2]).fadd_m(rd::<f32>(hd(), 0xB8)));
             let l = lines().byte_add(i * 0x20);
             wr::<f32>(l, 0, p[0]);
@@ -380,9 +380,9 @@ impl Automobile {
             wr::<f32>(e, 4, p[1]);
             wr::<f32>(e, 8, p[2]);
             let h = hd();
-            wr::<f32>(self.into(), 0x878 + 4 * i, f32_of(x(rd::<f32>(h, 0xB8)).fsub_m(rd::<f32>(h, 0xBC))));
+            wr::<f32>(self.ptr(), 0x878 + 4 * i, f32_of(x(rd::<f32>(h, 0xB8)).fsub_m(rd::<f32>(h, 0xBC))));
             let l = lines().byte_add(i * 0x20);
-            wr::<f32>(self.into(), 0x888 + 4 * i, f32_of(x(rd::<f32>(l, 8)).fsub_m(rd::<f32>(l, 0x18))));
+            wr::<f32>(self.ptr(), 0x888 + 4 * i, f32_of(x(rd::<f32>(l, 8)).fsub_m(rd::<f32>(l, 0x18))));
         }
         if get_vehicle_appearance(self.into()) != 5 {
             get_vehicle_appearance(self.into());
@@ -399,7 +399,7 @@ impl Automobile {
         self.rear_height_above_road().write(f32_of(rear));
         for i in 0..4isize {
             let size = rd::<f32>(mi, if i == 0 || i == 2 { 0x40 } else { 0x44 });
-            wr::<f32>(self.into(), 0x838 + 4 * i, f32_of(x(size).fmul_m(HALF.get()).fsub_m(self.front_height_above_road().read())));
+            wr::<f32>(self.ptr(), 0x838 + 4 * i, f32_of(x(size).fmul_m(HALF.get()).fsub_m(self.front_height_above_road().read())));
         }
         let l0 = lines();
         if !x(rd::<f32>(l0, 0x18)).fcom(x(rd::<f32>(cm, 8))).test_parity(0x05) {

@@ -117,7 +117,7 @@ fn create_object_no_offset(s: Scr) {
     set_posn(obj, f32::from_bits(x), f32::from_bits(y), f32::from_bits(z));
     set_orientation(obj, f32::from_bits(0), f32::from_bits(0), f32::from_bits(0));
     update_rw_matrix(obj);
-    update_rw_frame(obj);
+    update_rw_frame(obj.into());
     if !model_info_vslot_0c(mi).is_null() {
         setup_big_building(obj);
     }

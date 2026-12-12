@@ -23,6 +23,7 @@ use sa_world::bindings::{
 use crate::bindings::can_vehicle_be_damaged;
 use crate::common::*;
 use sa_core::mem::GPtr;
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
 
 orig! {
     fn v_burst_tyre(v: GPtr<u8>, piece: u32, b: u32) -> u8 = thiscall vslot 0xB0 => unported;
@@ -30,7 +31,7 @@ orig! {
 }
 
 fn player_info() -> GPtr<u8> {
-    g::<u8>(0xB7_CD98 + 0x190 * usize::from(g::<u8>(0xB7_CD74).read()))
+    g::<u8>(0xB7_CD98 + 0x190 * usize::from(PLAYER_IN_FOCUS.get()))
 }
 
 /// See the module docs and gta-reversed's reading. With health left: the weapon (+0x508) and

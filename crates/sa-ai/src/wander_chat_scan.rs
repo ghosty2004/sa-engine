@@ -25,8 +25,6 @@ orig! {
     fn surface_is_pavement(si: GPtr<u8>, surface: u32) -> u8 = thiscall 0x55E7F0 => unported;
     /// `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
-    /// `CTaskComplexWanderStandard::WillChat(const CPed&, const CPed&)` (0x66AED0, `ret 8`)
-    fn wander_will_chat(t: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) -> u8 = thiscall 0x66AED0 => unported;
 }
 
 /// `g_surfaceInfos` (0xB79538)
@@ -44,6 +42,9 @@ const K_ZERO: usize = 0x858B50;
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
+use crate::views::{PedIntelligence, TaskComplexWanderStandard};
+use sa_world::views::Ped;
+use sa_core::view::View;
 /// `(d.y*F.y + d.z*F.z) + d.x*F.x` with `F` = the matrix forward row (+0x10).
 fn forward_dot(d: GPtr<u8>, m: GPtr<u8>) -> X87 {
     x(rd::<f32>(d, 4))
@@ -68,9 +69,9 @@ fn forward_dot(d: GPtr<u8>, m: GPtr<u8>) -> X87 {
 #[hook(addr = 0x66fda0, conv = thiscall, name = "CTaskComplexWanderStandard::LookForChatPartners", expect = "6A FF 68 90 55 84 00",
        route = "L2", hazards = "ax-al-return,stack-residue", recs = "grove-walk",
        note = "AL result (upper EAX bytes from the last callee); the events live on the Rust stack; the ped argument slot holds its position pointer")]
-pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: Ped) -> u8 {
     let si: GPtr<u8> = GPtr::from_addr(SURFACE_INFOS);
-    if surface_is_pavement(si, u32::from(rd::<u8>(ped, 0xBA))) == 0 || rd::<i32>(this, 0xC) > 4 {
+    if surface_is_pavement(si, u32::from(ped.contact_surface().read())) == 0 || rd::<i32>(this, 0xC) > 4 {
         return 0;
     }
     let focus = u32::from(g::<u8>(PLAYER_IN_FOCUS).read());
@@ -86,13 +87,13 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if streaming_is_very_busy() as u8 != 0 || la_riots_active_here() != 0 {
         return 0;
     }
-    let ped_pos = entity_pos(ped);
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
+    let ped_pos = entity_pos(ped.into());
+    let intel = PedIntelligence::from(ped.intelligence().read());
     let mut d = [0f32; 3];
     let d_p: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
     let mut found = GPtr::<u8>::NULL;
     for i in 0..16 {
-        let other = rd::<GPtr<u8>>(intel, 0x130 + 4 * i);
+        let other = rd::<GPtr<u8>>(intel.ptr(), 0x130 + 4 * i);
         if other.is_null() || surface_is_pavement(si, u32::from(rd::<u8>(other, 0xBA))) == 0 {
             continue;
         }
@@ -104,7 +105,7 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         if t1 != v_task_type(this) {
             continue;
         }
-        let pi = || rd::<GPtr<u8>>(ped, 0x47C);
+        let pi = || ped.intelligence().read();
         let oi = || rd::<GPtr<u8>>(other, 0x47C);
         if !intel_find_task_by_type(pi(), 0x4B4).is_null()
             || !intel_find_task_by_type(oi(), 0x4B4).is_null()
@@ -115,7 +116,7 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         {
             continue;
         }
-        if wander_will_chat(this, ped, other) == 0 {
+        if TaskComplexWanderStandard::from(this).will_chat(ped.into(), other) == 0 {
             continue;
         }
         let om = rd::<GPtr<u8>>(other, 0x14);
@@ -126,7 +127,7 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         if x(r).fmul_m(r).fcom(m2).test_any(0x41) {
             continue;
         }
-        if forward_dot(d_p, rd::<GPtr<u8>>(ped, 0x14)).fcom(x(k(K_ZERO))).test_any(0x41) {
+        if forward_dot(d_p, ped.matrix().read().into()).fcom(x(k(K_ZERO))).test_any(0x41) {
             continue;
         }
         if forward_dot(d_p, om).fcom(x(k(K_ZERO))).test_parity(5) {
@@ -146,10 +147,10 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let e1: GPtr<u8> = GPtr::from_raw(ev1.as_mut_ptr()).cast();
     let e2: GPtr<u8> = GPtr::from_raw(ev2.as_mut_ptr()).cast();
     event_chat_partner_ctor(e1, 1, other);
-    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e1.into(), 0);
-    event_chat_partner_ctor(e2, 0, ped);
+    EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(e1.into(), 0);
+    event_chat_partner_ctor(e2, 0, ped.into());
     EventGroup::from(rd::<GPtr<u8>>(other, 0x47C).byte_add(0x68)).add(e2.into(), 0);
-    wander_set_next_min_scan_time(this, ped);
+    wander_set_next_min_scan_time(this, ped.into());
     wander_set_next_min_scan_time(this, other);
     event_chat_partner_dtor(e2);
     event_chat_partner_dtor(e1);

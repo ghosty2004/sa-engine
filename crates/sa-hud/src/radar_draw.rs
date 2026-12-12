@@ -71,7 +71,7 @@ fn trace(i: i32) -> GPtr<u8> {
 fn target_forward(i: usize) -> [u32; 3] {
     let ent: GPtr<u8> = g::<GPtr<u8>>(CAM_TARGET_ENTITY + i * CAM_STRIDE).read();
     if rd::<u32>(ent, 0x14) == 0 {
-        placeable_allocate_matrix(ent);
+        placeable_allocate_matrix(ent.into());
         simple_transform_update_matrix(ent.byte_add(4), rd(ent, 0x14));
     }
     let m: GPtr<u8> = rd(ent, 0x14);

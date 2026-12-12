@@ -24,6 +24,8 @@ use sa_core::bindings::matrix_mul_vec;
 use sa_core::bindings::cross_product;
 
 use crate::world::common::entity_pos;
+use crate::views::Garage;
+use sa_core::view::View;
 
 /// `CGarage::IsEntityEntirelyInside3D(CEntity*, float margin)` (0x448BE0, `ret 8`): AL = 0 when the entity's
 /// position is outside the box shrunk by the margin on any axis (x87: `min - m > p` or `max + m < p`, x/y/z with
@@ -31,14 +33,14 @@ use crate::world::common::entity_pos;
 /// `GetMatrix`, radius `margin - r`) is not inside (`IsPointInsideGarage(c, r)`); else 1.
 #[hook(addr = 0x448BE0, conv = thiscall, name = "CGarage::IsEntityEntirelyInside3D", this = "CGarage",
        expect = "83 EC 10 53 55", route = "L2", hazards = "heap-writes")]
-pub fn garage_is_entity_entirely_inside_3d(this: GPtr<u8>, e: GPtr<u8>, m: f32) -> u8 {
+pub fn garage_is_entity_entirely_inside_3d(this: Garage, e: GPtr<u8>, m: f32) -> u8 {
     for (lo, hi, k) in [(0x28isize, 0x2Cisize, 0isize), (0x30, 0x34, 4), (8, 0x1C, 8)] {
         let p = x(rd::<f32>(entity_pos(e), k));
-        if x(rd::<f32>(this, lo)).fsub_m(m).fcom(p) == Cmp::Greater {
+        if x(rd::<f32>(this.ptr(), lo)).fsub_m(m).fcom(p) == Cmp::Greater {
             return 0;
         }
         let p = x(rd::<f32>(entity_pos(e), k));
-        if x(m).fadd_m(rd::<f32>(this, hi)).fcom(p) == Cmp::Less {
+        if x(m).fadd_m(rd::<f32>(this.ptr(), hi)).fcom(p) == Cmp::Less {
             return 0;
         }
     }
@@ -53,7 +55,7 @@ pub fn garage_is_entity_entirely_inside_3d(this: GPtr<u8>, e: GPtr<u8>, m: f32) 
         let mut out = [0.0f32; 3];
         let c = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())), mat, sphere));
         let r = x(m).fsub_m(rd::<f32>(rd::<GPtr<u8>>(cd, 8), 0x14 * i as isize + 0xC)).to_f32();
-        if garage_is_point_inside_r(this, sa_math::vector::CVector::new(c.read(), c.wrapping_index(1).read(), c.wrapping_index(2).read()), r) == 0 {
+        if garage_is_point_inside_r(this.into(), sa_math::vector::CVector::new(c.read(), c.wrapping_index(1).read(), c.wrapping_index(2).read()), r) == 0 {
             return 0;
         }
         i += 1;
@@ -115,7 +117,7 @@ pub fn garage_is_static_player_car_entirely_inside(this: GPtr<u8>) -> u8 {
 
 fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(e, 0x14) == 0 {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     rd::<GPtr<u8>>(e, 0x14)
@@ -148,12 +150,12 @@ pub fn garage_build_rotated_door_matrix(door: GPtr<u8>, t: f32) {
 
 /// The axis-aligned entry-exit box test: `x` in [+8, +0x10], `y` in [+0x14, +0xC] (Less / Greater fail, x87,
 /// unordered passes) and `|pos.z - +0x18| < 1`.
-fn entry_exit_box(this: GPtr<u8>, px: X87, py: X87, pz: f32) -> bool {
-    px.fcom(x(rd::<f32>(this, 8))) != Cmp::Less
-        && px.fcom(x(rd::<f32>(this, 0x10))) != Cmp::Greater
-        && py.fcom(x(rd::<f32>(this, 0x14))) != Cmp::Less
-        && py.fcom(x(rd::<f32>(this, 0xC))) != Cmp::Greater
-        && x(pz).fsub_m(rd::<f32>(this, 0x18)).fabs().fcom(x(1.0)) == Cmp::Less
+fn entry_exit_box(this: Garage, px: X87, py: X87, pz: f32) -> bool {
+    px.fcom(x(this.base().z().read())) != Cmp::Less
+        && px.fcom(x(this.front().y().read())) != Cmp::Greater
+        && py.fcom(x(this.side().x().read())) != Cmp::Less
+        && py.fcom(x(this.front().x().read())) != Cmp::Greater
+        && x(pz).fsub_m(this.side().y().read()).fabs().fcom(x(1.0)) == Cmp::Less
 }
 
 /// `CEntryExit::IsInArea(const CVector&)` (0x43E460, `ret 4`): with no rotation (+0x1C == 0) the box test on the
@@ -161,12 +163,12 @@ fn entry_exit_box(this: GPtr<u8>, px: X87, py: X87, pz: f32) -> bool {
 /// (`centre + M * (pos.xy - centre, pos.z)`, results stored as f32), tested, and the matrix destroyed. AL = result.
 #[hook(addr = 0x43E460, conv = thiscall, name = "CEntryExit::IsInArea", expect = "64 A1 00 00 00 00",
        route = "L2", hazards = "none")]
-pub fn entry_exit_is_in_area(this: GPtr<u8>, pos: GPtr<u8>) -> u8 {
-    if !x(rd::<f32>(this, 0x1C)).fcom(X87::zero()).test_parity(0x44) {
+pub fn entry_exit_is_in_area(this: Garage, pos: GPtr<u8>) -> u8 {
+    if !x(this.top_z().read()).fcom(X87::zero()).test_parity(0x44) {
         return u8::from(entry_exit_box(this, x(rd::<f32>(pos, 0)), x(rd::<f32>(pos, 4)), rd::<f32>(pos, 8)));
     }
-    let cy = x(rd::<f32>(this, 0xC)).fsub_m(rd::<f32>(this, 0x14)).fmul_m(0.5).fadd_m(rd::<f32>(this, 0x14)).to_f32();
-    let cx = x(rd::<f32>(this, 0x10)).fsub_m(rd::<f32>(this, 8)).fmul_m(0.5).fadd_m(rd::<f32>(this, 8)).to_f32();
+    let cy = x(this.front().x().read()).fsub_m(this.side().x().read()).fmul_m(0.5).fadd_m(this.side().x().read()).to_f32();
+    let cx = x(this.front().y().read()).fsub_m(this.base().z().read()).fmul_m(0.5).fadd_m(this.base().z().read()).to_f32();
     let mut d = [
         x(rd::<f32>(pos, 0)).fsub_m(cx).to_f32(),
         x(rd::<f32>(pos, 4)).fsub_m(cy).to_f32(),
@@ -174,7 +176,7 @@ pub fn entry_exit_is_in_area(this: GPtr<u8>, pos: GPtr<u8>) -> u8 {
     ];
     let mut mat = [0u32; 18];
     let m: GPtr<u8> = GPtr::from_raw(mat.as_mut_ptr().cast());
-    matrix_set_rotate_z(m, rd::<f32>(this, 0x1C));
+    matrix_set_rotate_z(m, this.top_z().read());
     let mut out = [0.0f32; 3];
     let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())), m, GPtr::from_raw(d.as_mut_ptr()).cast()));
     let rx = x(r.read()).fadd_m(cx).to_f32();

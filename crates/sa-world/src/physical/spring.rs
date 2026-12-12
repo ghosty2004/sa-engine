@@ -9,6 +9,9 @@ use sa_math::vector::CVector;
 use super::forces::{apply_force_call, get_speed_call};
 use super::shared::*;
 use crate::collision::fpu::Fpu;
+use sa_core::view::View;
+use sa_core::views::Physical;
+use sa_core::views::PhysicalFlags;
 
 /// `t = timeStep < 3.0f ? timeStep : 3.0f` (NaN gives 3.0f), pushed.
 pub fn push_capped_time_step(f: &mut Fpu) {
@@ -64,7 +67,7 @@ fn dot_yzx(f: &mut Fpu, a: [f32; 3], b: [f32; 3], x_first_b: bool) {
 /// `c > 0` (or NaN) nothing; `F = ((((c*mass)*level)*0.016f)*t)*bias` (t = capped time step),
 /// `springForce = F`, `ApplyForce(-F*dir, point, true)` (F in a register).
 #[hook(addr = 0x543C90, conv = thiscall, name = "CPhysical::ApplySpringCollision", expect = "D9 05 24 86 85 00", this = "CPhysical")]
-pub fn apply_spring_collision(this: Ent, level: f32, dir: Ent, point: Ent, len: f32, bias: f32, out: GPtr<f32>) -> u8 {
+pub fn apply_spring_collision(this: Physical, level: f32, dir: Ent, point: Ent, len: f32, bias: f32, out: GPtr<f32>) -> u8 {
     let mut f = Fpu::new();
     f.fld(cf(k::K_858624));
     f.fsub_m(len);
@@ -74,7 +77,7 @@ pub fn apply_spring_collision(this: Ent, level: f32, dir: Ent, point: Ent, len: 
     }
     push_capped_time_step(&mut f);
     f.fxch(1);
-    f.fmul_m(rf(this, MASS));
+    f.fmul_m(this.mass().read());
     f.fmul_m(level);
     f.fmul_m(cf(k::K_863C00));
     f.fmul_st(1);
@@ -83,7 +86,7 @@ pub fn apply_spring_collision(this: Ent, level: f32, dir: Ent, point: Ent, len: 
     out.write(f.fst());
     f.fchs();
     let v = scale_pop(&mut f, dir);
-    apply_force_at(this, v, point);
+    apply_force_at(this.into(), v, point);
     1
 }
 
@@ -94,16 +97,14 @@ pub fn apply_spring_collision(this: Ent, level: f32, dir: Ent, point: Ent, len: 
 /// `bMakeMassTwiceAsBig`), and the force is `springForce * normal` (the stored f32).
 #[hook(addr = 0x543D60, conv = thiscall, name = "CPhysical::ApplySpringCollisionAlt", expect = "D9 05 24 86 85 00", this = "CPhysical")]
 #[allow(clippy::too_many_arguments)]
-pub fn apply_spring_collision_alt(
-    this: Ent,
+pub fn apply_spring_collision_alt(this: Physical,
     level: f32,
     dir: Ent,
     point: Ent,
     len: f32,
     bias: f32,
     normal: Ent,
-    out: GPtr<f32>,
-) -> u8 {
+    out: GPtr<f32>) -> u8 {
     let mut f = Fpu::new();
     f.fld(cf(k::K_858624));
     f.fsub_m(len);
@@ -121,13 +122,13 @@ pub fn apply_spring_collision_alt(
         }
     }
     push_capped_time_step(&mut f);
-    f.fmul_m(rf(this, MASS));
+    f.fmul_m(this.mass().read());
     f.fmulp(1);
     f.fmul_m(level);
     f.fmul_m(bias);
     f.fmul_m(cf(k::K_863C00));
     out.write(f.fst());
-    if rb(this, PFLAGS) & 1 != 0 {
+    if this.physical_flags().byte_intersects(PhysicalFlags::MAKE_MASS_TWICE_AS_BIG) {
         f.fmul_m(cf(k::K_858F34));
         out.write(f.fstp());
     } else {
@@ -135,13 +136,13 @@ pub fn apply_spring_collision_alt(
     }
     f.fld(out.read());
     let v = scale_pop(&mut f, normal);
-    apply_force_at(this, v, point);
+    apply_force_at(this.into(), v, point);
     1
 }
 
 /// The collision mass of `c` times `imp` (registers): `(1 / ((((c.x*c.x) + c.y*c.y) + c.z*c.z) /
 /// turnMass + 1/mass)) * imp`, left in st0.
-fn mass_times(f: &mut Fpu, this: Ent, c: [f32; 3], imp: f32) {
+fn mass_times(f: &mut Fpu, this: Physical, c: [f32; 3], imp: f32) {
     f.fld(c[2]);
     f.fld(c[1]);
     f.fld(c[0]);
@@ -153,9 +154,9 @@ fn mass_times(f: &mut Fpu, this: Ent, c: [f32; 3], imp: f32) {
     f.fld_st(3);
     f.fmul_st(4);
     f.faddp(1);
-    f.fdiv_m(rf(this, TURN_MASS));
+    f.fdiv_m(this.turn_mass().read());
     f.fld(cf(k::K_858624));
-    f.fdiv_m(rf(this, MASS));
+    f.fdiv_m(this.mass().read());
     f.faddp(1);
     f.fdivr_m(cf(k::K_858624));
     f.fmul_m(imp);
@@ -172,17 +173,17 @@ fn mass_times(f: &mut Fpu, this: Ent, c: [f32; 3], imp: f32) {
 /// (register), capped above at `|limit| * DAMPING_LIMIT_OF_SPRING_FORCE`; `ApplyForce(imp*dir,
 /// point, true)`.
 #[hook(addr = 0x543E90, conv = thiscall, name = "CPhysical::ApplySpringDampening", expect = "83 EC 28 8B 44 24 3C", this = "CPhysical")]
-pub fn apply_spring_dampening(this: Ent, damping: f32, limit: f32, dir: Ent, point: Ent, speed: Ent) -> u8 {
+pub fn apply_spring_dampening(this: Physical, damping: f32, limit: f32, dir: Ent, point: Ent, speed: Ent) -> u8 {
     let mut f = Fpu::new();
     dot_yzx(&mut f, rv(speed, 0), rv(dir, 0), true);
     let s1 = f.fstp();
     let mut vo = CVector::new(0.0, 0.0, 0.0);
-    let v = rv(get_speed_call(this, lp(&mut vo), cv(rv(point, 0))).cast(), 0);
+    let v = rv(get_speed_call(this.into(), lp(&mut vo), cv(rv(point, 0))).cast(), 0);
     dot_yzx(&mut f, v, rv(dir, 0), true);
     let s2 = f.fstp();
     push_capped_time_step(&mut f);
     f.fmul_m(damping);
-    if rb(this, PFLAGS) & 1 != 0 {
+    if this.physical_flags().byte_intersects(PhysicalFlags::MAKE_MASS_TWICE_AS_BIG) {
         f.fld_st(0);
         f.faddp(1);
     }
@@ -248,7 +249,7 @@ pub fn apply_spring_dampening(this: Ent, damping: f32, limit: f32, dir: Ent, poi
         _ => {}
     }
     let mut co = CVector::new(0.0, 0.0, 0.0);
-    let com = rv(multiply3x3(lp(&mut co).cast(), matrix(this), this.byte_add(CENTRE_OF_MASS).cast()).cast(), 0);
+    let com = rv(multiply3x3(lp(&mut co).cast(), matrix(this.into()), this.ptr().byte_add(CENTRE_OF_MASS).cast()).cast(), 0);
     let mut d = [0f32; 3];
     for (i, d) in d.iter_mut().enumerate() {
         f.fld(rf(point, 4 * i as isize));
@@ -269,29 +270,29 @@ pub fn apply_spring_dampening(this: Ent, damping: f32, limit: f32, dir: Ent, poi
         f.fld(cap);
     }
     let v = scale_pop(&mut f, dir);
-    apply_force_at(this, v, point);
+    apply_force_at(this.into(), v, point);
     1
 }
 
 /// `CPhysical::ApplySpringDampeningOld(float damping, float limit, CVector& dir, CVector& point,
 /// CVector& speed)` (0x544100, `ret 0x14`, AL = 1; spec CPhysical.md; `limit` unused).
 #[hook(addr = 0x544100, conv = thiscall, name = "CPhysical::ApplySpringDampeningOld", expect = "83 EC 0C 8B 44 24 20", this = "CPhysical")]
-pub fn apply_spring_dampening_old(this: Ent, damping: f32, _limit: f32, dir: Ent, point: Ent, speed: Ent) -> u8 {
+pub fn apply_spring_dampening_old(this: Physical, damping: f32, _limit: f32, dir: Ent, point: Ent, speed: Ent) -> u8 {
     let mut f = Fpu::new();
     dot_yzx(&mut f, rv(speed, 0), rv(dir, 0), true);
     let s1 = f.fstp();
     let mut vo = CVector::new(0.0, 0.0, 0.0);
-    let v = rv(get_speed_call(this, lp(&mut vo), cv(rv(point, 0))).cast(), 0);
+    let v = rv(get_speed_call(this.into(), lp(&mut vo), cv(rv(point, 0))).cast(), 0);
     dot_yzx(&mut f, v, rv(dir, 0), false);
     let s2 = f.fst();
     f.fadd_m(s1);
     f.fmul_m(cf(k::K_858B8C));
     push_capped_time_step(&mut f);
-    f.fmul_m(rf(this, MASS));
+    f.fmul_m(this.mass().read());
     f.fmulp(1);
     f.fmul_m(damping);
     f.fmul_m(cf(k::K_863C04));
-    if rb(this, PFLAGS) & 1 != 0 {
+    if this.physical_flags().byte_intersects(PhysicalFlags::MAKE_MASS_TWICE_AS_BIG) {
         f.fld_st(0);
         f.faddp(1);
     }
@@ -307,9 +308,9 @@ pub fn apply_spring_dampening_old(this: Ent, damping: f32, _limit: f32, dir: Ent
     f.fmul_st(4);
     f.faddp(1);
     f.fadd_m(cf(k::K_858624));
-    f.fmul_m(rf(this, MASS));
+    f.fmul_m(this.mass().read());
     f.fadd_st(0);
-    f.fdivr_m(rf(this, TURN_MASS));
+    f.fdivr_m(this.turn_mass().read());
     f.fstp_st(3);
     f.fstp_st(0);
     f.fstp_st(0);
@@ -319,7 +320,7 @@ pub fn apply_spring_dampening_old(this: Ent, damping: f32, _limit: f32, dir: Ent
         f.fld(cf(k::K_858624));
     }
     f.fld(s2);
-    f.fmul_m(rf(this, MASS));
+    f.fmul_m(this.mass().read());
     f.fdivr_st(2);
     f.fcom_m(cf(k::K_858B50));
     if !f.jp(5) {
@@ -335,7 +336,7 @@ pub fn apply_spring_dampening_old(this: Ent, damping: f32, _limit: f32, dir: Ent
     }
     f.fstp_st(0);
     let v = scale_pop(&mut f, dir);
-    apply_force_at(this, v, point);
+    apply_force_at(this.into(), v, point);
     1
 }
 

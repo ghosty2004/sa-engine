@@ -27,12 +27,12 @@ use sa_world::bindings::{
     audio_add_event, fx_add_particle, fx_prt_mult_default_ctor, localisation_blood, localisation_shoot_limbs, object_damage,
     physical_45afb0 as set_turn_speed, placeable_set_matrix, placeable_set_posn,
 };
+use sa_world::world::object::NO_TEMP_OBJECTS;
 
 const STREAM_HARVESTER: usize = 0x8E_4B9D;
 const FRAME_COUNTER: usize = 0xB7_CB4C;
 const PED_POOL: usize = 0xB7_4490;
 const OBJECT_POOL: usize = 0xB7_449C;
-const NO_TEMP_OBJECTS: usize = 0xBB_4A70;
 const FX_SMOKE_II3_EXPAND: usize = 0xA9_AE24;
 const MI_BODY_PART: [u32; 4] = [0x8C_D6E4, 0x8C_D6E8, 0x8C_D6EC, 0x8C_D6F0];
 const MI_GRASS_HOUSE: u32 = 0x8C_D6F4;
@@ -178,10 +178,10 @@ impl Automobile {
             let xc = f32_of(xi(rand_at(0x6A_9B7A)).fmul_m(k).fmul_m(scale).fsub_m(offset));
             set_turn_speed(limb, xc.to_bits(), yb.to_bits(), za.to_bits());
             wr::<u8>(limb, 0x13C, 3);
-            entity_update_rw_matrix(limb);
+            entity_update_rw_matrix(limb.into());
             entity_update_rw_frame(limb);
             v_set_is_static(limb, 0);
-            let n = g::<u16>(NO_TEMP_OBJECTS);
+            let n = NO_TEMP_OBJECTS.ptr();
             n.write(n.read().wrapping_add(1));
             world_add(limb);
         }

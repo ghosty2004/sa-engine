@@ -65,7 +65,7 @@ pub fn extract_vehicle_update_data(this: GPtr<u8>, veh: GPtr<u8>, t: u32) {
     if veh.is_null() {
         return;
     }
-    blend_replay_matrix(veh, this.byte_add(4), f32::from_bits(t), || apply_vehicle_update(this, veh));
+    blend_replay_matrix(veh.into(), this.byte_add(4), f32::from_bits(t), || apply_vehicle_update(this, veh));
 }
 
 /// The part of [`extract_vehicle_update_data`] between the matrix blend and the stack matrices'
@@ -157,13 +157,13 @@ pub fn extract_train_update_data(this: GPtr<u8>, train: GPtr<u8>, t: u32) {
         let slot = train.byte_add(slot_off);
         let old = rd::<GPtr<u8>>(slot, 0);
         if !old.is_null() {
-            entity_clean_up_old_reference(old, slot);
+            entity_clean_up_old_reference(old.into(), slot);
         }
         let entry = (VEHICLE_POOL_CONVERSION as u32).wrapping_add(index.wrapping_sub(1).wrapping_mul(4));
         let carriage = pool_slot(VEHICLE_POOL, 0xA18, g::<i32>(entry as usize).read());
         wr::<GPtr<u8>>(slot, 0, carriage);
         if !carriage.is_null() {
-            entity_register_reference(carriage, slot);
+            entity_register_reference(carriage.into(), slot);
         }
     }
 }

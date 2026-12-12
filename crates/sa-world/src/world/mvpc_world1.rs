@@ -18,14 +18,9 @@ use crate::collision::fpu::Fpu;
 use crate::collision::mvpc_coll1::local;
 use crate::physical::base::floor_f64;
 
-/// `CWorld::ms_fWeaponSpreadRate`... the float at 0xB7CD64 the line-of-sight sector code saves,
-/// clears and restores
-const SPREAD_RATE: usize = 0xB7CD64;
 /// `CWorld::ms_nTotalCrossings`... the dword at 0xB7CD60 the vertical-line and line-of-sight lists add
 /// `CCollision::ms_iProcessLineNumCrossings` to
 const TOTAL_CROSSINGS: usize = 0xB7CD60;
-/// `CCollision::ms_iProcessLineNumCrossings`
-const NUM_CROSSINGS: usize = 0x9655D0;
 /// `CWorld::m_aTempColPts` (0xB9B250)
 const TEMP_COL_PTS: u32 = 0xB9B250;
 /// `CModelInfo::ms_modelInfoPtrs`
@@ -46,6 +41,15 @@ use sa_core::bindings::matrix_set_translate;
 use crate::bindings::world_clear_scan_codes as clear_scan_codes;
 use crate::bindings::find_of_type_in_range_list as objects_of_type_in_range_list;
 use crate::bindings::process_col_models;
+use crate::collision::prim::PROCESS_LINE_NUM_CROSSINGS;
+use sa_core::rdata::FIFTEEN;
+use sa_core::rdata::FIFTY;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::ONE_OVER_200;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ZERO;
+use crate::world::cworld::WEAPON_SPREAD_RATE;
 orig! {
     /// `CCollision::ProcessVerticalLine(...)` (0x417BF0, AL)
     #[allow(clippy::too_many_arguments)]
@@ -95,7 +99,7 @@ fn next_scan_code() {
 
 /// `_ftol(floor((double)(v * 0.02f + 60.0f)))` of an x87 value.
 fn sector_coord(v: X87) -> i32 {
-    let s = v.fmul_m(g::<f32>(0x858B38).read()).fadd_m(g::<f32>(0x858B34).read());
+    let s = v.fmul_m(ONE_FIFTIETH.get()).fadd_m(SIXTY.get());
     X87::from_f64_exact(floor_f64(s.to_f64())).ftol() as u32 as i32
 }
 
@@ -116,7 +120,7 @@ fn repeat_at(x: i32, y: i32) -> GPtr<u8> {
 /// The entity's matrix, allocated and filled from its placement first when it has none.
 fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(e, 0x14) == 0 {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     rd::<GPtr<u8>>(e, 0x14)
@@ -132,7 +136,7 @@ pub fn less(a: f32, b: f32) -> bool {
 
 fn add_crossings() {
     let t = g::<u32>(TOTAL_CROSSINGS);
-    t.write(t.read().wrapping_add(g::<u32>(NUM_CROSSINGS).read()));
+    t.write(t.read().wrapping_add(PROCESS_LINE_NUM_CROSSINGS.get()));
 }
 
 /// `CWorld::ProcessVerticalLine(const CVector& origin, float distance, CColPoint& colPoint,
@@ -190,7 +194,7 @@ pub fn process_vertical_line_sector(s: GPtr<u8>, r: GPtr<u8>, line: GPtr<u8>, cp
     if d != 0 {
         run(s.byte_add(4));
     }
-    less(f32::from_bits(minb[0]), g::<f32>(0x858624).read()) as u8
+    less(f32::from_bits(minb[0]), ONE.get()) as u8
 }
 
 /// `CWorld::ProcessVerticalLineSectorList(CPtrListDoubleLink&, const CColLine&, CColPoint&,
@@ -311,19 +315,19 @@ pub fn process_line_of_sight_sector(s: GPtr<u8>, r: GPtr<u8>, line: GPtr<u8>, cp
     let lm = local(&mut lmb);
     let dead = INCLUDE_DEAD_PEDS.get() != 0;
     let bikers = INCLUDE_BIKERS.get() != 0;
-    let spread = g::<u32>(SPREAD_RATE).read();
+    let spread = WEAPON_SPREAD_RATE.get().to_bits();
     INCLUDE_DEAD_PEDS.set(0);
     INCLUDE_BIKERS.set(0);
-    g::<u32>(SPREAD_RATE).write(0);
+    WEAPON_SPREAD_RATE.set(f32::from_bits(0));
     let (see, shoot) = (see as u32, shoot as u32);
     if b != 0 {
         los_sector_list(s, line, cp, lm, out, see, 0, shoot);
     }
     let mut f = Fpu::new();
     f.fld(f32::from_bits(spread));
-    f.fcomp_m(g::<f32>(0x858B50).read());
+    f.fcomp_m(ZERO.get());
     if !f.jne(0x41) {
-        g::<u32>(SPREAD_RATE).write(spread);
+        WEAPON_SPREAD_RATE.set(f32::from_bits(spread));
     }
     if v != 0 {
         los_sector_list(r, line, cp, lm, out, see, 0, shoot);
@@ -571,7 +575,7 @@ fn walk_sectors(o: GPtr<u8>, t: GPtr<u8>, mut visit: impl FnMut(i32, i32) -> boo
     let disp = dy.fdiv(dx).to_f32();
     let end_y = |col: i32| -> i32 {
         let v = X87::from_i32(col - 60)
-            .fmul_m(g::<f32>(0x858B40).read())
+            .fmul_m(FIFTY.get())
             .fsub_m(rd::<f32>(o, 0))
             .fmul_m(disp)
             .fadd_m(rd::<f32>(o, 4));
@@ -660,7 +664,7 @@ pub fn process_line_of_sight(o: GPtr<u8>, t: GPtr<u8>, cp: GPtr<u8>, out: GPtr<u
     if single {
         return last;
     }
-    less(f32::from_bits(touchb[0]), g::<f32>(0x858624).read()) as u8
+    less(f32::from_bits(touchb[0]), ONE.get()) as u8
 }
 
 /// `CWorld::FindObjectsKindaColliding(const CVector& centre, float radius, bool b2D, int16* outCount,
@@ -781,8 +785,8 @@ pub fn find_objects_kinda_colliding_sector_list(list: GPtr<u8>, c: GPtr<u8>, rad
        note = "stores the first LOD-list x into its point argument slot (S+8)")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_lod_of_type_in_range(model: i32, pt: GPtr<u8>, radius: f32, two_d: u8, count: GPtr<u8>, max: i16, out: GPtr<u8>) {
-    let k = g::<f32>(0x858B4C).read();
-    let c = g::<f32>(0x858B48).read();
+    let k = ONE_OVER_200.get();
+    let c = FIFTEEN.get();
     let lod = |v: X87| v.fmul_m(k).fadd_m(c).ftol() as u32 as i32;
     let px = rd::<f32>(pt, 0);
     let py = rd::<f32>(pt, 4);

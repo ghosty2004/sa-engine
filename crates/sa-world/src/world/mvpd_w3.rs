@@ -31,7 +31,7 @@ fn col_model(e: GPtr<u8>) -> GPtr<u8> {
 /// The inlined `GetMatrix`: allocates and fills the matrix from the simple transform when there is none.
 pub fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        placeable_allocate_matrix(e);
+        placeable_allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
     rd::<GPtr<u8>>(e, 0x14)
@@ -66,9 +66,9 @@ fn transform(m: GPtr<u8>, mut v: [f32; 3]) -> [f32; 3] {
 /// max.z) and (max.x, min.y, max.z) must be hidden too.
 #[hook(addr = 0x71FAE0, conv = thiscall, name = "CEntity::IsEntityOccluded", this = "CEntity", expect = "81 EC AC 00 00 00",
        route = "L2", hazards = "none")]
-pub fn entity_is_entity_occluded(this: GPtr<u8>) -> u8 {
+pub fn entity_is_entity_occluded(this: Entity) -> u8 {
     let mut c = [0f32; 3];
-    entity_get_bound_centre(this, GPtr::from_raw(&mut c).cast());
+    entity_get_bound_centre(this.into(), GPtr::from_raw(&mut c).cast());
     let n = || g::<i32>(0xC73CC0).read();
     if n() == 0 {
         return 0;
@@ -85,12 +85,12 @@ pub fn entity_is_entity_occluded(this: GPtr<u8>) -> u8 {
         return 0;
     }
     let m = if x(w).fcom(x(h)).test_any(0x41) { h } else { w };
-    let r = x(rd::<f32>(col_model(this), 0x24)).fmul_m(m).fmul_m(g::<f32>(0x858C20).read()).to_f32();
+    let r = x(rd::<f32>(col_model(this.into()), 0x24)).fmul_m(m).fmul_m(NINE_TENTHS.get()).to_f32();
     let mut i = 0;
     while i < n() {
         let occ = GPtr::<u8>::from_addr(0xC78610 + 0xAC * i as usize);
         i += 1;
-        let col = col_model(this);
+        let col = col_model(this.into());
         let depth = x(s[2]).fsub_m(rd::<f32>(col, 0x24));
         if X87::from_i32(rd::<i16>(occ, 0x78) as i32).fcom(depth).test_parity(5) {
             continue;
@@ -103,12 +103,12 @@ pub fn entity_is_entity_occluded(this: GPtr<u8>) -> u8 {
         if occluder_is_point_within_area(occ, s[0], s[1], 0.0) == 0 {
             continue;
         }
-        let cv = |o: isize| rd::<f32>(col_model(this), o);
+        let cv = |o: isize| rd::<f32>(col_model(this.into()), o);
         // min, max, (min.x, max.y, max.z), (max.x, min.y, min.z): every corner is transformed, the test
         // stops at the first one that is not hidden
         let mut ok = true;
         for (a, b, c) in [(0, 4, 8), (0xC, 0x10, 0x14), (0, 0x10, 0x14), (0xC, 4, 8)] {
-            let mut p = transform(ensure_matrix(this), [cv(a), cv(b), cv(c)]);
+            let mut p = transform(ensure_matrix(this.into()), [cv(a), cv(b), cv(c)]);
             if ok {
                 ok = corner_hidden(occ, &mut p);
             }
@@ -116,18 +116,18 @@ pub fn entity_is_entity_occluded(this: GPtr<u8>) -> u8 {
         if !ok {
             continue;
         }
-        let col = col_model(this);
-        let sixty = x(g::<f32>(0x858B34).read());
+        let col = col_model(this.into());
+        let sixty = x(SIXTY.get());
         let big_x = !x(rd::<f32>(col, 0xC)).fsub_m(rd::<f32>(col, 0)).fcom(sixty).test_any(0x41);
         if !big_x && x(rd::<f32>(col, 0x10)).fsub_m(rd::<f32>(col, 4)).fcom(sixty).test_any(0x41) {
             return 1;
         }
-        if x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 8)).fcom(x(g::<f32>(0x858CA4).read())).test_any(0x41) {
+        if x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 8)).fcom(x(THIRTY.get())).test_any(0x41) {
             return 1;
         }
-        let mut p = transform(placeable_get_matrix(this), [cv(0), cv(4), cv(0x14)]);
+        let mut p = transform(placeable_get_matrix(this.into()), [cv(0), cv(4), cv(0x14)]);
         let ok = corner_hidden(occ, &mut p);
-        let mut p = transform(placeable_get_matrix(this), [cv(0xC), cv(4), cv(0x14)]);
+        let mut p = transform(placeable_get_matrix(this.into()), [cv(0xC), cv(4), cv(0x14)]);
         if ok && corner_hidden(occ, &mut p) {
             return 1;
         }
@@ -235,7 +235,7 @@ pub fn world_clear_exciting_stuff_from_area(point: GPtr<u8>, r: f32, projectiles
             population_remove_ped(driver);
             let d = rd::<GPtr<u8>>(v, 0x460);
             if !d.is_null() {
-                entity_clean_up_old_reference(d, v.byte_add(0x460));
+                entity_clean_up_old_reference(d.into(), v.byte_add(0x460));
             }
             wr::<u32>(v, 0x460, 0);
         }
@@ -294,7 +294,7 @@ orig! {
 
 /// The camera position the original reads (`TheCamera` entity +0x30 when set, else 0xB6F02C).
 pub fn cam_position() -> GPtr<u8> {
-    let e = g::<GPtr<u8>>(0xB6F03C).read();
+    let e = CAM_ENTITY.get();
     if e.is_null() { GPtr::from_addr(0xB6F02C) } else { e.byte_add(0x30) }
 }
 
@@ -316,13 +316,13 @@ pub fn entry_exit_manager_update() {
     let blocked = g::<u8>(0xB5F852).read() != 0
         || rd::<u16>(pad_get_pad(0), 0x10E) != 0
         || game_logic_is_coop_game_going_on() != 0
-        || g::<u8>(0xA43088).read() == 1
+        || REPLAY_MODE.get() == 1
         || g::<u8>(0x96A7C8).read() != 0;
     let tree = || g::<GPtr<u8>>(0x96A7D0).read();
     let cam_obj = GPtr::<u8>::from_addr(0xB6F028);
-    if g::<u32>(0x96A7CC).read() == 0 {
+    if (EXIT_ENTER_STATE.get() as u32) == 0 {
         let mut list: u32 = 0;
-        let k = g::<f32>(0x858CA4).read();
+        let k = THIRTY.get();
         let y = x(g::<f32>(0xB6F9B0).read()).fmul_m(k);
         let v0 = x(g::<f32>(0xB6F9AC).read()).fmul_m(k).to_f32();
         let cp = cam_position();
@@ -339,11 +339,11 @@ pub fn entry_exit_manager_update() {
                 continue;
             }
             let linked = rd::<u32>(ee, 0x38) != 0;
-            let here = rd::<u8>(ee, 0x32) as u32 == g::<u32>(0xB72914).read();
+            let here = rd::<u8>(ee, 0x32) as u32 == (CURR_AREA.get() as u32);
             if linked != here {
                 continue;
             }
-            let half = g::<f32>(0x858B8C).read();
+            let half = HALF.get();
             let mut s = [
                 x(rd::<f32>(ee, 0x10)).fadd_m(rd::<f32>(ee, 8)).fmul_m(half).to_f32(),
                 x(rd::<f32>(ee, 0x14)).fadd_m(rd::<f32>(ee, 0xC)).fmul_m(half).to_f32(),
@@ -351,7 +351,7 @@ pub fn entry_exit_manager_update() {
             ];
             let sp = GPtr::from_raw(&mut s).cast::<u8>();
             if camera_is_sphere_visible(cam_obj, sp, 1.0, GPtr::from_addr(0xB6FA74)) == 0
-                && (g::<u8>(0xB6F998).read() == 0
+                && (CAMERA_MIRROR_ACTIVE.get() == 0
                     || camera_is_sphere_visible(cam_obj, sp, 1.0, GPtr::from_addr(0xB6FABC)) == 0)
             {
                 continue;
@@ -365,7 +365,7 @@ pub fn entry_exit_manager_update() {
             if b.fmul(b).fadd(a.fmul(a)).fcom(x(g::<f32>(0x859600).read())).test_parity(5) {
                 continue;
             }
-            wr::<f32>(sp, 8, x(rd::<f32>(sp, 8)).fadd_m(g::<f32>(0x858624).read()).to_f32());
+            wr::<f32>(sp, 8, x(rd::<f32>(sp, 8)).fadd_m(ONE.get()).to_f32());
             markers_place_marker_cone(ee, sp, 2.0, 0xFF, 0xFF, 0, 0xFF, 0x400, 1.0, 5, 0);
         }
         single_list_flush(lp);
@@ -431,11 +431,10 @@ orig! {
 /// 0xA9A891, timer 0xA9A894, state 0xA9A898, jump count 0xA9A89C, completed count 0xA9A8A0.
 const SJ_ACTIVE: usize = 0xA9A88C;
 const SJ_TIMER: usize = 0xA9A894;
-const SJ_STATE: usize = 0xA9A898;
 
 /// `_ftol(timestep * 0.02 * 1000)`: the frame time in ms.
 fn frame_ms() -> i32 {
-    ftol32(x(g::<f32>(0xB7CB5C).read()).fmul_m(g::<f32>(0x858B38).read()).fmul_m(g::<f32>(0x858C4C).read()))
+    ftol32(x(TIME_STEP.get()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()))
 }
 
 /// `CStuntJumpManager::Update()` (0x49C490, cdecl): nothing without a pool or in replay playback. State 0
@@ -451,20 +450,20 @@ fn frame_ms() -> i32 {
 #[hook(addr = 0x49C490, conv = cdecl, name = "CStuntJumpManager::Update", expect = "A1 88 A8 A9 00",
        route = "L2", hazards = "heap-writes")]
 pub fn stunt_jump_manager_update() {
-    if g::<GPtr<u8>>(0xA9A888).read().is_null() || g::<u8>(0xA43088).read() == 1 {
+    if POOL_STUNT_JUMPS.get().is_null() || REPLAY_MODE.get() == 1 {
         return;
     }
     let ped = find_player_ped(-1);
-    let pinfo = GPtr::<u8>::from_addr(0xB7CD98 + 0x190 * g::<u8>(0xB7CD74).read() as usize);
+    let pinfo = GPtr::<u8>::from_addr(0xB7CD98 + 0x190 * PLAYER_IN_FOCUS.get() as usize);
     let veh = rd::<GPtr<u8>>(ped, 0x58C);
-    let state = g::<u32>(SJ_STATE);
+    let state = SJ_STATE.ptr();
     let active = g::<GPtr<u8>>(SJ_ACTIVE);
     let timer = g::<i32>(SJ_TIMER);
     let text = GPtr::<u8>::from_addr(0xC1B340);
     let cam = GPtr::<u8>::from_addr(0xB6F028);
     match state.read() {
         0 => {
-            if g::<u8>(0xA9A890).read() == 0
+            if SJ_ENABLED.get() == 0
                 || rd::<u8>(pinfo, 0xDC) != 0
                 || rd::<u32>(ped, 0x46C) & 0x100 == 0
                 || veh.is_null()
@@ -476,11 +475,11 @@ pub fn stunt_jump_manager_update() {
             {
                 return;
             }
-            let sp = X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(veh.byte_add(0x44)))).fmul_m(g::<f32>(0x858B40).read());
-            if !sp.fcom(x(g::<f32>(0x858BA4).read())).test_parity(5) {
+            let sp = X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(veh.byte_add(0x44)))).fmul_m(FIFTY.get());
+            if !sp.fcom(x(TWENTY.get())).test_parity(5) {
                 return;
             }
-            let mut pool = g::<GPtr<u8>>(0xA9A888).read();
+            let mut pool = POOL_STUNT_JUMPS.get();
             for i in 0..0x100 {
                 if (rd::<u8>(rd::<GPtr<u8>>(pool, 4), i as isize) as i8) < 0 {
                     continue;
@@ -492,16 +491,16 @@ pub fn stunt_jump_manager_update() {
                 state.write(1);
                 active.write(jump);
                 timer.write(0);
-                g::<u8>(0xA9A891).write(0);
+                SJ_HIT_REWARD.set(0);
                 if rd::<u8>(jump, 0x41) == 0 {
                     wr::<u8>(jump, 0x41, 1);
                     stats_increment_stat(0x90, 1.0);
                 }
                 let mut up = [0f32; 3];
-                g::<f32>(0xB7CB64).write(f32::from_bits(0x3E99_999A));
+                TIME_SCALE.set(f32::from_bits(0x3E99_999A));
                 camera_set_cam_position_for_fixed_mode(cam, active.read().byte_add(0x30), GPtr::from_raw(&mut up).cast());
                 camera_take_control(cam, veh, 0xF, 2, 1);
-                pool = g::<GPtr<u8>>(0xA9A888).read();
+                pool = POOL_STUNT_JUMPS.get();
             }
         }
         1 => {
@@ -523,7 +522,7 @@ pub fn stunt_jump_manager_update() {
                     fail = true;
                 }
                 if bounding_box_is_point_within(a.byte_add(0x18), ent_pos(veh)) != 0 {
-                    g::<u8>(0xA9A891).write(1);
+                    SJ_HIT_REWARD.set(1);
                 }
             }
             let old = if landed || fail {
@@ -547,22 +546,22 @@ pub fn stunt_jump_manager_update() {
             if t < 0x12C {
                 return;
             }
-            g::<f32>(0xB7CB64).write(1.0);
+            TIME_SCALE.set(1.0);
             camera_restore_with_jump_cut(cam);
             let a = active.read();
-            if g::<u8>(0xA9A891).read() != 0 && rd::<u8>(a, 0x40) == 0 {
+            if SJ_HIT_REWARD.get() != 0 && rd::<u8>(a, 0x40) == 0 {
                 wr::<u8>(a, 0x40, 1);
                 let done = g::<i32>(0xA9A8A0);
                 done.write(done.read().wrapping_add(1));
                 stats_increment_stat(0x91, 1.0);
-                let reward = if done.read() == g::<i32>(0xA9A89C).read() { 10000 } else { rd::<i32>(active.read(), 0x3C) };
+                let reward = if done.read() == SJ_NUM_JUMPS.get() { 10000 } else { rd::<i32>(active.read(), 0x3C) };
                 wr::<i32>(pinfo, 0xB8, rd::<i32>(pinfo, 0xB8).wrapping_add(reward));
                 audio_report_frontend_audio_event(GPtr::from_addr(0xB6BC90), 0x2B, 0.0, 1.0);
                 let s = text_get(text, GPtr::from_addr(0x85A57C));
                 if !s.is_null() {
                     messages_add_big_message_q(s, 0x1388, 4);
                 }
-                if g::<i32>(0xA9A8A0).read() == g::<i32>(0xA9A89C).read() {
+                if (SJ_NUM_COMPLETED.get() as i32) == SJ_NUM_JUMPS.get() {
                     let s = text_get(text, GPtr::from_addr(0x85A574));
                     if !s.is_null() {
                         hud_set_help_message(s, 0, 0, 0);
@@ -695,7 +694,7 @@ pub fn interior_manager_update(this: GPtr<u8>) -> u8 {
             created = 1;
         }
         interior_group_setup(gr);
-        wr::<u32>(this, 0x4754, g::<u32>(0xB7CB84).read());
+        wr::<u32>(this, 0x4754, TIME_MS.get());
     }
     let mut gr = rd::<GPtr<u8>>(active, 0);
     while !gr.is_null() {
@@ -726,7 +725,7 @@ pub fn interior_manager_prune_visible_effects(_this: GPtr<u8>, fx: GPtr<u8>, n: 
         while i < rd::<i32>(ek, 4) {
             let ent = rd::<GPtr<u8>>(ek, 0);
             if rd::<GPtr<u8>>(ent, 0x14).is_null() {
-                placeable_allocate_matrix(ent);
+                placeable_allocate_matrix(ent.into());
                 simple_transform_update_matrix(ent.byte_add(4), rd::<GPtr<u8>>(ent, 0x14));
             }
             let mut out = [0f32; 3];
@@ -786,8 +785,8 @@ orig! {
 /// `rand() * (1/32768) * 2 - 1` at a call site.
 fn rand_signed(site: u32) -> f32 {
     let r = sa_core::orig::at_site(site, sa_core::crt::rand);
-    let v = X87::from_i32(r).fmul_m(g::<f32>(0x858C7C).read());
-    v.fadd(v).fsub_m(g::<f32>(0x858624).read()).to_f32()
+    let v = X87::from_i32(r).fmul_m(ONE_OVER_32767.get());
+    v.fadd(v).fsub_m(ONE.get()).to_f32()
 }
 
 /// `WaterCreatureManager_c::Update(float timeStep)` (0x6E4F10, `ret 4`): when the player's stat byte
@@ -808,7 +807,7 @@ pub fn water_creature_manager_update(this: GPtr<u8>, dt: f32) {
         if stat <= 0x32 {
             break 'spawn;
         }
-        let now = g::<i32>(0xB7CB84).read();
+        let now = TIME_MS.get() as i32;
         if now.wrapping_sub(rd::<i32>(this, 0x1A18)) <= 1000 || (list_get_num_items(free) as i32) <= 0 {
             break 'spawn;
         }
@@ -819,9 +818,9 @@ pub fn water_creature_manager_update(this: GPtr<u8>, dt: f32) {
         vector_normalise(vp.cast::<[f32;3]>());
         let r = sa_core::orig::at_site(0x6E4FC7, sa_core::crt::rand);
         let s = X87::from_i32(r)
-            .fmul_m(g::<f32>(0x858C7C).read())
-            .fmul_m(g::<f32>(0x858B48).read())
-            .fadd_m(g::<f32>(0x858FE8).read());
+            .fmul_m(ONE_OVER_32767.get())
+            .fmul_m(FIFTEEN.get())
+            .fadd_m(TWENTY_FIVE.get());
         for k in 0..3isize {
             wr::<f32>(vp, 4 * k, s.fmul_m(rd::<f32>(vp, 4 * k)).to_f32());
         }
@@ -882,7 +881,7 @@ pub fn water_creature_manager_update(this: GPtr<u8>, dt: f32) {
                 v_delete(o, 1);
             }
             wr::<u32>(wc, 8, 0);
-            let c = g::<u16>(0xBB4A70);
+            let c = NO_TEMP_OBJECTS.ptr();
             c.write(c.read().wrapping_sub(1));
         }
         wc = next;
@@ -903,24 +902,62 @@ use sa_stream::bindings::get_anim_hierarchy_from_clump;
 use crate::bindings::physical_process_control;
 use crate::bindings::world_process_vertical_line;
 use sa_core::bindings::matrix_ctor_rw;
+use crate::views::CutsceneObject;
+use crate::world::common::ANIM_BLEND_CLUMP_OFFSET;
+use crate::world::common::CAMERA_MIRROR_ACTIVE;
+use crate::world::common::CAM_ENTITY;
+use crate::world::cworld::PLAYER_IN_FOCUS;
+use crate::world::escalators::POOL_STUNT_JUMPS;
+use crate::world::escalators::SJ_ENABLED;
+use crate::world::escalators::SJ_HIT_REWARD;
+use crate::world::escalators::SJ_NUM_JUMPS;
+use crate::world::object::NO_TEMP_OBJECTS;
+use crate::world::replay_playback::REPLAY_MODE;
+use sa_core::rdata::FIFTEEN;
+use sa_core::rdata::FIFTY;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::HALF;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::ONE_TENTH;
+use sa_core::rdata::ONE_THIRTIETH;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::THIRTY;
+use sa_core::rdata::THOUSAND;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::TWENTY_FIVE;
+use sa_core::timer::TIME_MS;
+use sa_core::timer::TIME_SCALE;
+use sa_core::timer::TIME_STEP;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use sa_core::views::EntityFlags;
+use crate::world::escalators::SJ_STATE;
+use crate::world::entryexit::EXIT_ENTER_STATE;
+use crate::world::escalators::SJ_NUM_COMPLETED;
+use sa_core::game::CURR_AREA;
 
 /// The attached cutscene object's matrix (`+0x17C` bone index on the `+0x180` entity's hierarchy, or `+0x17C`
 /// as an RW frame whose LTM is used), assigned through a temporary `CMatrix(RwMatrix*, false)`.
-fn cutscene_object_attach_matrix(this: GPtr<u8>, with_anim_update: bool) {
+fn cutscene_object_attach_matrix(this: CutsceneObject, with_anim_update: bool) {
     let mut tmp = [0u32; 0x12];
     let t = GPtr::from_raw(&mut tmp).cast::<u8>();
-    let owner = rd::<GPtr<u8>>(this, 0x180);
+    let owner = this.attachment_object().get();
     let rw = if !owner.is_null() {
         if with_anim_update {
-            entity_update_rp_h_anim(owner);
+            entity_update_rp_h_anim(owner.into());
         }
-        let h = get_anim_hierarchy_from_clump(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x180), 0x18));
-        rp_h_anim_hierarchy_get_matrix_array(h).byte_add(rd::<i32>(this, 0x17C).wrapping_shl(6) as isize)
+        let h = get_anim_hierarchy_from_clump(rd::<GPtr<u8>>(this.attachment_object().get().ptr(), 0x18));
+        rp_h_anim_hierarchy_get_matrix_array(h).byte_add((this.attach_bone().read() as i32).wrapping_shl(6) as isize)
     } else {
-        rw_frame_get_ltm(rd::<GPtr<u8>>(this, 0x17C))
+        rw_frame_get_ltm(this.attach_to_frame().read())
     };
     matrix_ctor_rw(t, rw, 0);
-    matrix_assign(rd::<GPtr<u8>>(this, 0x14), t);
+    matrix_assign(this.matrix().get().ptr(), t);
     matrix_dtor(t);
 }
 
@@ -932,55 +969,55 @@ fn cutscene_object_attach_matrix(this: GPtr<u8>, with_anim_update: bool) {
 /// `+0x190 + +0x184`.
 #[hook(addr = 0x5B1B90, conv = thiscall, name = "CCutsceneObject::ProcessControl", this = "CCutsceneObject",
        expect = "64 A1 00 00 00 00", route = "L2", hazards = "heap-writes")]
-pub fn cutscene_object_process_control(this: GPtr<u8>) {
-    if rd::<u32>(this, 0x17C) != 0 && rd::<u32>(this, 0x180) != 0 {
-        let f = rd::<u32>(this, 0x1C);
+pub fn cutscene_object_process_control(this: CutsceneObject) {
+    if this.attach_bone().read() != 0 && rd::<u32>(this.ptr(), 0x180) != 0 {
+        let f = this.flags().read().bits();
         if (f >> 6) & 1 == 0 {
-            wr::<u32>(this, 0x1C, f | 0x40);
+            this.flags().write(EntityFlags::from_bits_retain(f | 0x40));
             return;
         }
     }
-    physical_process_control(this);
-    if rd::<u32>(this, 0x17C) != 0 {
-        let attached = rd::<u32>(this, 0x180) != 0;
+    physical_process_control(this.into());
+    if this.attach_bone().read() != 0 {
+        let attached = rd::<u32>(this.ptr(), 0x180) != 0;
         cutscene_object_attach_matrix(this, true);
         if attached {
-            wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & !0x40);
+            this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() & !0x40));
         }
         return;
     }
-    let ts = g::<f32>(0xB7CB5C).read();
-    if !x(ts).fcom(x(g::<f32>(0x858C58).read())).test_parity(5) {
-        let k = g::<f32>(0x858628).read();
+    let ts = TIME_STEP.get();
+    if !x(ts).fcom(x(ONE_HUNDREDTH.get())).test_parity(5) {
+        let k = HUNDRED.get();
         for o in [0x44, 0x48, 0x4C] {
-            wr::<f32>(this, o, x(rd::<f32>(this, o)).fmul_m(k).to_f32());
+            wr::<f32>(this.ptr(), o, x(rd::<f32>(this.ptr(), o)).fmul_m(k).to_f32());
         }
     } else {
-        let k = x(g::<f32>(0x858624).read()).fdiv_m(ts);
+        let k = x(ONE.get()).fdiv_m(ts);
         for o in [0x44, 0x48, 0x4C] {
-            wr::<f32>(this, o, k.fmul_m(rd::<f32>(this, o)).to_f32());
+            wr::<f32>(this.ptr(), o, k.fmul_m(rd::<f32>(this.ptr(), o)).to_f32());
         }
     }
-    let fl = rd::<u32>(this, 0x40);
+    let fl = this.physical_flags().read().bits();
     if fl & 0x2000 != 0 || fl & 0x20 != 0 {
-        wr::<u32>(this, 0x4C, 0);
-        wr::<u32>(this, 0x48, 0);
-        wr::<u32>(this, 0x44, 0);
+        this.move_speed().z().write(f32::from_bits(0));
+        this.move_speed().y().write(f32::from_bits(0));
+        this.move_speed().x().write(f32::from_bits(0));
         return;
     }
-    let ts = g::<f32>(0xB7CB5C).read();
-    let dx = x(ts).fmul_m(rd::<f32>(this, 0x44));
-    let dy = x(ts).fmul_m(rd::<f32>(this, 0x48));
-    let dz = x(ts).fmul_m(rd::<f32>(this, 0x4C)).to_f32();
-    wr::<f32>(this, 0x190, dx.fadd_m(rd::<f32>(this, 0x190)).to_f32());
-    wr::<f32>(this, 0x194, dy.fadd_m(rd::<f32>(this, 0x194)).to_f32());
-    wr::<f32>(this, 0x198, x(dz).fadd_m(rd::<f32>(this, 0x198)).to_f32());
-    let px = x(rd::<f32>(this, 0x190)).fadd_m(rd::<f32>(this, 0x184)).to_f32();
-    let py = x(rd::<f32>(this, 0x194)).fadd_m(rd::<f32>(this, 0x188)).to_f32();
-    let pz = x(rd::<f32>(this, 0x198)).fadd_m(rd::<f32>(this, 0x18C)).to_f32();
-    wr::<f32>(rd::<GPtr<u8>>(this, 0x14), 0x30, px);
-    wr::<f32>(rd::<GPtr<u8>>(this, 0x14), 0x34, py);
-    wr::<f32>(rd::<GPtr<u8>>(this, 0x14), 0x38, pz);
+    let ts = TIME_STEP.get();
+    let dx = x(ts).fmul_m(this.move_speed().x().read());
+    let dy = x(ts).fmul_m(this.move_speed().y().read());
+    let dz = x(ts).fmul_m(this.move_speed().z().read()).to_f32();
+    this.force().x().write(dx.fadd_m(this.force().x().read()).to_f32());
+    this.force().y().write(dy.fadd_m(this.force().y().read()).to_f32());
+    this.force().z().write(x(dz).fadd_m(this.force().z().read()).to_f32());
+    let px = x(this.force().x().read()).fadd_m(this.world_position().x().read()).to_f32();
+    let py = x(this.force().y().read()).fadd_m(this.world_position().y().read()).to_f32();
+    let pz = x(this.force().z().read()).fadd_m(this.world_position().z().read()).to_f32();
+    wr::<f32>(this.matrix().get().ptr(), 0x30, px);
+    wr::<f32>(this.matrix().get().ptr(), 0x34, py);
+    wr::<f32>(this.matrix().get().ptr(), 0x38, pz);
 }
 
 /// `CCutsceneObject::PreRender()` (0x5B1E00, SEH frame for the temporary matrices): attached objects take the
@@ -992,15 +1029,15 @@ pub fn cutscene_object_process_control(this: GPtr<u8>) {
 /// (DN balance 0x8D12C0, factor `timestep * 0x858B1C`) into +0x12C.
 #[hook(addr = 0x5B1E00, conv = thiscall, name = "CCutsceneObject::PreRender", this = "CCutsceneObject",
        expect = "64 A1 00 00 00 00", route = "L2", hazards = "heap-writes")]
-pub fn cutscene_object_pre_render(this: GPtr<u8>) {
-    if rd::<u32>(this, 0x17C) != 0 {
+pub fn cutscene_object_pre_render(this: CutsceneObject) {
+    if this.attach_bone().read() != 0 {
         cutscene_object_attach_matrix(this, false);
-        let clump = rd::<GPtr<u8>>(this, 0x18);
+        let clump = this.rw_object().read();
         if rd::<u8>(clump, 0) == 2 {
             let a = get_first_atomic(clump);
             if !a.is_null() && !GPtr::<u8>::from_addr(rp_skin_geometry_get_skin(rd::<GPtr<u8>>(a, 0x18)) as usize).is_null() {
                 let a = get_first_atomic(clump);
-                let data = rd::<GPtr<u8>>(clump, g::<u32>(0xB5F878).read() as isize);
+                let data = rd::<GPtr<u8>>(clump, ANIM_BLEND_CLUMP_OFFSET.get() as isize);
                 let src = rd::<GPtr<u8>>(rd::<GPtr<u8>>(data, 0x10), 0x10).byte_add(0x10);
                 let dst = rd::<GPtr<u8>>(rd::<GPtr<u8>>(a, 0x18), 0x5C).byte_add(4);
                 wr::<u32>(dst, 0, rd::<u32>(src, 0));
@@ -1009,23 +1046,23 @@ pub fn cutscene_object_pre_render(this: GPtr<u8>) {
             }
         }
     }
-    if rd::<u8>(rd::<GPtr<u8>>(this, 0x18), 0) == 2 {
-        entity_update_rp_h_anim(this);
+    if rd::<u8>(this.rw_object().read(), 0) == 2 {
+        entity_update_rp_h_anim(this.into());
     }
-    shadow_manager_do_shadow_this_frame(GPtr::from_addr(0xC40350), this);
-    if rd::<u32>(this, 0x134) == 0 {
+    shadow_manager_do_shadow_this_frame(GPtr::from_addr(0xC40350), this.into());
+    if rd::<u32>(this.ptr(), 0x134) == 0 {
         let i = 4 * g::<u32>(0xB79FD0).read() as usize;
         let t = |a: usize| g::<u32>(a + i).read();
-        shadows_store_shadow_for_ped_object(this, t(0xB79E90), t(0xB79E50), t(0xB79F90), t(0xB79F50), t(0xB79F10), t(0xB79ED0));
+        shadows_store_shadow_for_ped_object(this.into(), t(0xB79E90), t(0xB79E50), t(0xB79F90), t(0xB79F50), t(0xB79F10), t(0xB79ED0));
     }
-    if rd::<i16>(this, 0x22) == 1 {
-        ped_shoulder_bone_rotation(rd::<GPtr<u8>>(this, 0x18));
-        wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x80_0000);
+    if (this.model_index().read() as i16) == 1 {
+        ped_shoulder_bone_rotation(this.rw_object().read());
+        this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() | 0x80_0000));
     }
-    let p = ent_pos(this);
+    let p = ent_pos(this.into());
     let mut o = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
-    o[2] = x(o[2]).fadd_m(g::<f32>(0x858B8C).read()).to_f32();
-    let z = x(o[2]).fsub_m(g::<f32>(0x858C80).read()).to_f32();
+    o[2] = x(o[2]).fadd_m(HALF.get()).to_f32();
+    let z = x(o[2]).fsub_m(FIVE.get()).to_f32();
     let mut cp = [0u8; 0x2C];
     let mut hit = 0u32;
     let cpp = GPtr::from_raw(&mut cp).cast::<u8>();
@@ -1034,14 +1071,14 @@ pub fn cutscene_object_pre_render(this: GPtr<u8>) {
     }
     let l = rd::<u8>(cpp, 0x25);
     let b = x(g::<f32>(0x8D12C0).read());
-    let t = x(g::<f32>(0xB7CB5C).read()).fmul_m(g::<f32>(0x858B1C).read());
-    let kf = g::<f32>(0x858F10).read();
-    let one = g::<f32>(0x858624).read();
+    let t = x(TIME_STEP.get()).fmul_m(ONE_TENTH.get());
+    let kf = ONE_THIRTIETH.get();
+    let one = ONE.get();
     let day = X87::from_i32((l & 0xF) as i32).fmul_m(kf).fmul(x(one).fsub(b));
     let night = X87::from_i32((l >> 4) as i32).fmul_m(kf).fmul(b);
     let lt = day.fadd(night).fmul(t);
-    let keep = x(one).fsub(t).fmul_m(rd::<f32>(this, 0x12C));
-    wr::<f32>(this, 0x12C, lt.fadd(keep).to_f32());
+    let keep = x(one).fsub(t).fmul_m(this.contact_surface_brightness().read());
+    this.contact_surface_brightness().write(lt.fadd(keep).to_f32());
 }
 
 /// Every registration of this module.

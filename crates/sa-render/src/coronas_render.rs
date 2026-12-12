@@ -117,7 +117,7 @@ pub fn render_reflections() {
         // [esp+0x20]
         let mut pos = if !e.is_null() {
             if rd::<u32>(e, 0x14) == 0 {
-                placeable_allocate_matrix(e);
+                placeable_allocate_matrix(e.into());
                 simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
             }
             let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(tmp.as_mut_ptr())), rd::<GPtr<u8>>(e, 0x14), c));
@@ -491,7 +491,7 @@ pub fn coronas_render() {
                 ent.byte_add(0x5CC)
             } else {
                 if rd::<u32>(ent, 0x14) == 0 {
-                    cr_allocate_matrix(ent);
+                    cr_allocate_matrix(ent.into());
                     cr_update_matrix(ent.byte_add(4), rd::<GPtr<u8>>(ent, 0x14));
                 }
                 rd::<GPtr<u8>>(ent, 0x14)

@@ -19,6 +19,8 @@ use sa_core::bindings::{entity_register_reference, matrix_mul_vec, vector_normal
 use sa_core::field::gf;
 use sa_world::world::common::entity_pos as pos_of;
 use crate::bindings::{find_cover_points_behind_box_b, point_list_empty_b};
+use crate::views::PointList;
+use sa_core::view::View;
 
 orig! {
     /// `CCover::FindVectorFromDir(uint8)` (0x698D60, cdecl, the vector returned through a hidden pointer)
@@ -42,13 +44,16 @@ fn remove_if_entity_lost(cp: GPtr<u8>) {
     }
 }
 
-/// `CPointList::Empty()` (0x699F00): count 0 and the 24 claimed flags cleared.
-#[hook(addr = 0x699F00, conv = thiscall, name = "CPointList::Empty", expect = "57 C7 01 00 00 00 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn point_list_empty(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0);
-    for i in 0..6 {
-        wr::<u32>(this, 0x124 + 4 * i, 0);
+#[hook]
+impl PointList {
+    /// `CPointList::Empty()` (0x699F00): count 0 and the 24 claimed flags cleared.
+    #[hook(addr = 0x699F00, conv = thiscall, name = "CPointList::Empty", expect = "57 C7 01 00 00 00 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn empty(self) {
+        self.count().write(0);
+        for i in 0..6 {
+            wr::<u32>(self.ptr(), 0x124 + 4 * i, 0);
+        }
     }
 }
 

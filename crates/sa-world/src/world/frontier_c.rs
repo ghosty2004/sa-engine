@@ -44,6 +44,7 @@ use crate::bindings::{matrix_dtor};
 use sa_core::bindings::find_player_ped;
 use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::{eh_vector_dtor, list_dtor};
+use sa_core::timer::TIME_MS;
 
 orig! {
     /// virtual slot +0xC8 (`CVehicle::Fix()`)
@@ -80,7 +81,7 @@ pub fn health_cheat() {
 /// CTimer::m_snTimeInMilliseconds`. Not in the catalogue (CAT-12), so a phase B native.
 #[sa_core::native(addr = 0x6E76E0, conv = cdecl, name = "CWaterLevel::SyncWater")]
 pub fn sync_water() {
-    g::<u32>(0xC228A4).write(g::<u32>(0xB7CB84).read());
+    g::<u32>(0xC228A4).write(TIME_MS.get());
 }
 
 /// Every `#[native]` of this module.

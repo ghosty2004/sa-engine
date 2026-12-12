@@ -40,26 +40,26 @@ const TWO_PI: usize = 0x85_8CBC;
 /// The turret's lowest elevation, -7 degrees.
 const H_MIN: usize = 0x87_1078;
 
-fn rc_tiger(this: GPtr<u8>) {
+fn rc_tiger(this: Automobile) {
     if car_gun_just_down(get_pad(0)) == 0 {
         return;
     }
-    if gr32(TIME_MS) <= rd::<u32>(this, 0x4D4).wrapping_add(gr32(0x8D_316C)) {
+    if gr32(TIME_MS) <= this.gun_firing_time().read().wrapping_add(gr32(0x8D_316C)) {
         return;
     }
     let mut weapon = [0u32; 7];
     weapon_ctor(vp(&mut weapon), 0x26, 0x1388);
     let ts = gf(TIME_STEP);
-    let ms = [f32_of(x(ts).fmul_m(rd::<f32>(this, 0x44))), f32_of(x(ts).fmul_m(rd::<f32>(this, 0x48))), f32_of(x(ts).fmul_m(rd::<f32>(this, 0x4C)))];
+    let ms = [f32_of(x(ts).fmul_m(this.move_speed().x().read())), f32_of(x(ts).fmul_m(this.move_speed().y().read())), f32_of(x(ts).fmul_m(this.move_speed().z().read()))];
     let mut gun = read_vec(GPtr::from_addr(0x8D_31A4));
     let mut out = CVector::default();
-    let o = read_vec(matrix_mul_vec(vp(&mut out), rd::<GPtr<u8>>(this, 0x14), vp(&mut gun)));
+    let o = read_vec(matrix_mul_vec(vp(&mut out), this.matrix().get().ptr(), vp(&mut gun)));
     let mut p = CVector::new(f32_of(x(ms[0]).fadd_m(o.x)), f32_of(x(ms[1]).fadd_m(o.y)), f32_of(x(ms[2]).fadd_m(o.z)));
-    fire_instant_hit(vp(&mut weapon), this, vp(&mut p), vp(&mut p), GPtr::NULL, GPtr::NULL, GPtr::NULL, 0, 1);
+    fire_instant_hit(vp(&mut weapon), this.into(), vp(&mut p), vp(&mut p), GPtr::NULL, GPtr::NULL, GPtr::NULL, 0, 1);
     let mut dir = [0.0f32, f32::from_bits(0x3DCC_CCCD)];
-    add_gunshell(vp(&mut weapon), this, vp(&mut p), GPtr::from_raw(dir.as_mut_ptr()), f32::from_bits(0x3CCC_CCCD));
-    report_weapon_event(GPtr::from_addr(0xB6_BC90), 0x91, 0x26, this.addr() as u32);
-    wr::<u32>(this, 0x4D4, gr32(TIME_MS));
+    add_gunshell(vp(&mut weapon), this.into(), vp(&mut p), GPtr::from_raw(dir.as_mut_ptr()), f32::from_bits(0x3CCC_CCCD));
+    report_weapon_event(GPtr::from_addr(0xB6_BC90), 0x91, 0x26, this.ptr().addr() as u32);
+    this.gun_firing_time().write(gr32(TIME_MS));
 }
 
 /// The turret follows the on-a-string camera: the camera's front in the tank's space gives the
@@ -109,28 +109,28 @@ fn stick(v: i16, k: usize) -> X87 {
 /// The heading wrap to (-pi, pi] and the elevation limits: at most 35 degrees; with the turret over
 /// the back (heading beyond +-90 degrees) at least `-7 - max(-1, cos(heading) * 1.3) * 4` degrees,
 /// else at least -7.
-fn limit_turret(this: GPtr<u8>) {
-    let f = x(rd::<f32>(this, 0x94C));
+fn limit_turret(this: Automobile) {
+    let f = x(this.doom_vertical_rotation().read());
     if lt(f, x(gf(0x85_8CC0))) {
-        wr::<f32>(this, 0x94C, f32_of(f.fadd_m(gf(TWO_PI))));
+        this.doom_vertical_rotation().write(f32_of(f.fadd_m(gf(TWO_PI))));
     } else if gt(f, x(gf(PI))) {
-        wr::<f32>(this, 0x94C, f32_of(f.fsub_m(gf(TWO_PI))));
+        this.doom_vertical_rotation().write(f32_of(f.fsub_m(gf(TWO_PI))));
     }
-    let g = x(rd::<f32>(this, 0x950));
+    let g = x(this.doom_horizontal_rotation().read());
     if gt(g, x(gf(0x87_1074))) {
-        wr::<u32>(this, 0x950, gr32(0x87_1074));
+        this.doom_horizontal_rotation().write(f32::from_bits(gr32(0x87_1074)));
         return;
     }
-    let f = x(rd::<f32>(this, 0x94C));
+    let f = x(this.doom_vertical_rotation().read());
     if gt(f, x(gf(0x85_8FE4))) || lt(f, x(gf(0x85_9998))) {
         let c = f32_of(f.fcos().fmul_m(gf(0x85_9918)));
         let k = x(gf(0x87_107C)).fsub_m(gf(H_MIN));
         let val = max_f(-1.0, c).fmul(k).fsubr_m(gf(H_MIN));
-        if gt(val, x(rd::<f32>(this, 0x950))) {
-            wr::<f32>(this, 0x950, f32_of(val));
+        if gt(val, x(this.doom_horizontal_rotation().read())) {
+            this.doom_horizontal_rotation().write(f32_of(val));
         }
     } else if lt(g, x(gf(H_MIN))) {
-        wr::<u32>(this, 0x950, gr32(H_MIN));
+        this.doom_horizontal_rotation().write(f32::from_bits(gr32(H_MIN)));
     }
 }
 
@@ -141,15 +141,15 @@ fn limit_turret(this: GPtr<u8>) {
 /// recoil `ApplyForce(dir * (-0.1 * mass), T - position, true)`, the aim correction, the line of
 /// sight to `T + dir * 60` (ignoring the tank), the explosion (type 10, by the player) at the end
 /// or 4% back from the hit, and the tank fire effect.
-fn fire_cannon(this: GPtr<u8>) {
-    let f = x(rd::<f32>(this, 0x94C));
-    let mut pt = CVector::new(f32_of(f.fchs().fsin()), f32_of(f.fcos()), f32_of(x(rd::<f32>(this, 0x950)).fsin()));
+fn fire_cannon(this: Automobile) {
+    let f = x(this.doom_vertical_rotation().read());
+    let mut pt = CVector::new(f32_of(f.fchs().fsin()), f32_of(f.fcos()), f32_of(x(this.doom_horizontal_rotation().read()).fsin()));
     let mut out = CVector::default();
-    let mut dir = read_vec(multiply3x3(vp(&mut out), rd::<GPtr<u8>>(this, 0x14), vp(&mut pt)));
+    let mut dir = read_vec(multiply3x3(vp(&mut out), this.matrix().get().ptr(), vp(&mut pt)));
     let mut t = CVector::default();
-    let node = rd::<GPtr<u8>>(this, 0x6A0);
+    let node = this.car_nodes().at(22).read();
     if node.is_null() {
-        let fv = x(rd::<f32>(this, 0x94C));
+        let fv = x(this.doom_vertical_rotation().read());
         let (s, c) = (fv.fsin(), fv.fcos());
         let (dx, dy, dz) = (gf(0xC1_C208), gf(0xC1_C20C), gf(0xC1_C210));
         let ox = f32_of(x(dx).fmul(c).fsub(s.fmul_m(dy)));
@@ -161,23 +161,23 @@ fn fire_cannon(this: GPtr<u8>) {
             f32_of(x(gf(0x8D_3194)).fadd(oz)),
         );
         let mut unread = CVector::default();
-        matrix_mul_vec(vp(&mut unread), rd::<GPtr<u8>>(this, 0x14), vp(&mut off));
+        matrix_mul_vec(vp(&mut unread), this.matrix().get().ptr(), vp(&mut off));
     } else {
         t = read_vec(frame_get_ltm(node).byte_add(0x30));
         let mut rel = CVector::default();
-        let r = read_vec(vector_sub(vp(&mut rel), vp(&mut t), entity_pos(this)));
+        let r = read_vec(vector_sub(vp(&mut rel), vp(&mut t), entity_pos(this.into())));
         let mut sp = CVector::default();
-        let mut s = read_vec(get_speed(this, GPtr::from_raw(&mut sp), r).cast());
+        let mut s = read_vec(get_speed(this.into(), GPtr::from_raw(&mut sp), r).cast());
         let mut tmp = CVector::default();
         let st = vector_mul_scalar(vp(&mut tmp), vp(&mut s), gf(TIME_STEP));
         vector_add_assign(vp(&mut t), st);
     }
     let mut rel = CVector::default();
-    let dist = read_vec(vector_sub(vp(&mut rel), vp(&mut t), entity_pos(this)));
-    let k = f32_of(x(gf(0x87_1080)).fmul_m(rd::<f32>(this, 0x8C)));
+    let dist = read_vec(vector_sub(vp(&mut rel), vp(&mut t), entity_pos(this.into())));
+    let k = f32_of(x(gf(0x87_1080)).fmul_m(this.mass().read()));
     let mut fo = CVector::default();
     let force = read_vec(vector_scale(vp(&mut fo), k, vp(&mut dir)));
-    apply_force(this, force, dist, 1);
+    apply_force(this.into(), force, dist, 1);
     let sixty = gf(0x85_8B34);
     let dz60 = f32_of(x(dir.z).fmul_m(sixty));
     let mut end = CVector::new(
@@ -185,10 +185,10 @@ fn fire_cannon(this: GPtr<u8>) {
         f32_of(x(t.y).fadd(x(dir.y).fmul_m(sixty))),
         f32_of(x(t.z).fadd_m(dz60)),
     );
-    do_tank_doom_aiming(this, rd::<GPtr<u8>>(this, 0x460), vp(&mut t), vp(&mut end));
+    do_tank_doom_aiming(this.into(), this.driver().get().ptr(), vp(&mut t), vp(&mut end));
     let mut hit = GPtr::<u8>::NULL;
     let mut cp = [0u32; 11];
-    GPtr::<GPtr<u8>>::from_addr(0xB7_CD68).write(this);
+    GPtr::<GPtr<u8>>::from_addr(0xB7_CD68).write(this.into());
     process_line_of_sight(vp(&mut t), vp(&mut end), vp(&mut cp), vp(&mut hit), 1, 1, 1, 1, 1, 1, 0, 0);
     GPtr::<u32>::from_addr(0xB7_CD68).write(0);
     if !hit.is_null() {
@@ -218,7 +218,7 @@ impl Automobile {
     pub fn tank_control(self) {
         let model = self.model_index().read();
         if model == 0x234 && self.info().status().get() == 8 {
-            rc_tiger(self.into());
+            rc_tiger(self);
             return;
         }
         if self.info().status().get() != 0 || model != 0x1B0 || gr8(0x96_A8B0) != 0 {
@@ -241,7 +241,7 @@ impl Automobile {
             let ud = get_car_gun_up_down(pad);
             self.doom_horizontal_rotation().write(f32_of(stick(ud, 0x87_1070).fadd_m(self.doom_horizontal_rotation().read())));
         }
-        limit_turret(self.into());
+        limit_turret(self);
         if car_gun_just_down(pad) == 0 {
             return;
         }
@@ -251,7 +251,7 @@ impl Automobile {
             return;
         }
         last.write(now);
-        fire_cannon(self.into());
+        fire_cannon(self);
     }
 }
 

@@ -22,7 +22,7 @@ orig! {
     /// `CObjectScanner::CObjectScanner()` (0x606010)
     fn object_scanner_ctor(s: GPtr<u8>) -> GPtr<u8> = thiscall 0x606010 => unported;
     /// `CObjectScanner::ScanForObjectsInRange(CPed&)` (0x5FFF30, `ret 4`)
-    fn object_scanner_scan_in_range(s: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x5FFF30 => unported;
+    fn object_scanner_scan_in_range(s: GPtr<u8>, ped: Ped) = thiscall 0x5FFF30 => unported;
     /// `CPedGeometryAnalyser::GetIsLineOfSightClear(const CVector&, const CVector&, CEntity&)` (0x5F2F00)
     fn los_clear_v3d(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u8 = cdecl 0x5F2F00 => unported;
     /// `CEventPotentialWalkIntoObject::CEventPotentialWalkIntoObject(CObject*, int32 moveState)` (0x4AE5D0, `ret 8`)
@@ -47,6 +47,7 @@ const K_ONE: usize = 0x858624;
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
+use sa_world::views::Ped;
 
 /// `FUN_00606890(CPed* ped)` (thiscall, `ret 4`; `this` = a task timer: +0 start, +4 period, +8 set, +9 reset): unset →
 /// start = now, set, period 500 (the set byte is re-read: 0 → nothing); reset → start = now, cleared; not `now >= start +
@@ -98,24 +99,24 @@ pub fn walk_into_object_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>) {
     let mut scanner = [0u32; 0x14];
     let sc: GPtr<u8> = GPtr::from_raw(scanner.as_mut_ptr()).cast();
     object_scanner_ctor(sc);
-    object_scanner_scan_in_range(sc, ped);
+    object_scanner_scan_in_range(sc, Ped::from(ped));
     let obj = rd::<GPtr<u8>>(sc, 0x4C);
     if !obj.is_null() {
-        test_object(ped, task, obj, ms);
+        test_object(Ped::from(ped), task, obj, ms);
     }
     wr::<u32>(sc, 0, ENTITY_SCANNER_VTABLE);
     entity_scanner_clear(sc);
 }
 
 /// The object tests and the event (0x6069AC..0x606B5B) of [`walk_into_object_scanner_scan`].
-fn test_object(ped: GPtr<u8>, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
+fn test_object(ped: Ped, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
     let flags = rd::<u32>(obj, 0x140);
     if flags & 0x400 != 0 || flags & 1 != 0 || rd::<u8>(obj, 0x1C) & 1 == 0 {
         return;
     }
     let mut v = [0f32; 3];
     let v_p: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
-    vector_difference(v_p, entity_pos(ped), entity_pos(obj));
+    vector_difference(v_p, entity_pos(ped.into()), entity_pos(obj));
     let m2 = X87::from_f64_exact(vector_magnitude_sqr(v_p.cast::<u8>()).to_f64());
     let range = k(K_RANGE);
     if x(range).fmul_m(range).fcom(m2).test_any(0x41) {
@@ -124,8 +125,8 @@ fn test_object(ped: GPtr<u8>, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
     let target = task.byte_add(0xC);
     let bc = entity_get_bound_centre(obj, v_p);
     let mut slot = rd::<f32>(bc, 8);
-    let low = x(rd::<f32>(entity_pos(ped), 8)).fsub_m(k(K_ONE));
-    let high = x(rd::<f32>(entity_pos(ped), 8)).fadd_m(k(K_ONE)).to_f32();
+    let low = x(rd::<f32>(entity_pos(ped.into()), 8)).fsub_m(k(K_ONE));
+    let high = x(rd::<f32>(entity_pos(ped.into()), 8)).fadd_m(k(K_ONE)).to_f32();
     let idx = i32::from(rd::<i16>(obj, 0x22));
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS.wrapping_add((idx as u32).wrapping_mul(4)) as usize).read();
     let col = rd::<GPtr<u8>>(mi, 0x14);
@@ -140,7 +141,7 @@ fn test_object(ped: GPtr<u8>, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
     }
     slot = 0.0;
     let slot_p: GPtr<u8> = GPtr::from_raw(&mut slot as *mut f32).cast();
-    if los_clear_ped(ped, target, obj, slot_p) != 0 {
+    if los_clear_ped(ped.into(), target, obj, slot_p) != 0 {
         return;
     }
     if x(slot).fcom(x(k(K_MIN_DIST))).test_any(0x41) {
@@ -150,7 +151,7 @@ fn test_object(ped: GPtr<u8>, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
     let mut start = [0f32; 3];
     let s = vector_sub(
         GPtr::from_raw(start.as_mut_ptr()).cast(),
-        entity_pos(ped),
+        entity_pos(ped.into()),
         GPtr::from_raw(down.as_mut_ptr()).cast(),
     );
     if los_clear_v3d(s, target, obj) != 0 {
@@ -159,7 +160,7 @@ fn test_object(ped: GPtr<u8>, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
     let mut ev = [0u32; 7];
     let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
     walk_into_object_ctor(ev_p, obj, ms);
-    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ev_p.into(), 0);
+    EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(ev_p.into(), 0);
     walk_into_object_dtor(ev_p);
 }
 

@@ -31,14 +31,10 @@ orig! {
     fn investigate_dead_ped_ctor(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x696DF0 => unported;
 }
 
-/// `g_ikChainMan`
-const IK_CHAIN_MANAGER: usize = 0xC15448;
 /// "CompDeadPedResp"-style look-at name
 const S_DEAD_PED: u32 = 0x85B9E4;
 /// The squared distance below which a player looks at a dead ped
 const K_DEAD_PED_LOOK_DIST2: usize = 0x85B9F4;
-/// `TheCamera.ActiveCam` (u8) and `TheCamera.Cams` (0x238 bytes each, +0xC the mode)
-const ACTIVE_CAM: usize = 0xB6F081;
 const CAMS: usize = 0xB6F19C;
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
 const FLEE_TIME: usize = 0x86F674;
@@ -55,6 +51,10 @@ fn ped(this: GPtr<u8>) -> GPtr<u8> {
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use crate::views::EventHandler;
+use sa_core::view::View;
+use sa_anim::ik::G_IK_CHAIN_MAN;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 
 fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     let t = task_new(size);
@@ -69,121 +69,124 @@ fn smart_flee(other: GPtr<u8>, b: u32) -> GPtr<u8> {
     new_task(0x40, |t| smart_flee_entity_ctor(t, other, b, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)))
 }
 
-/// `CEventHandler::ComputeDeadPedResponse` (0x4B9470, thiscall, `ret 0xC`): with the dead ped (+0x14). `d2` = the
-/// 2D squared distance (x87, f32; the original stores it over its event argument slot).
-/// - A player: `d2` below the threshold (0x85B9F4), no fighting task, not already looking, the active camera's mode
-///   not 7 / 0x2E / 8 / 0x33 / 0x22 / 0x10 / 0x2D and not first-person weapon mode → `LookAt(0x85B9E4, ped, dead,
-///   500, 5, NULL, true, 0.25, 500, 3, false)`. No response write.
-/// - Else by task: 200 → NULL; 0x258 → `CTaskComplexInvestigateDeadPed(dead)`; 0x1AB → `CTaskSimpleDuck(0, 0xE0FF,
-///   -1)`; 0x38F → smart flee `(dead, true, <defaults>)`; others: nothing.
-#[hook(addr = 0x4b9470, conv = thiscall, name = "CEventHandler::ComputeDeadPedResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn handler_compute_dead_ped_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-    let dead = rd::<GPtr<u8>>(e, 0x14);
-    if dead.is_null() {
-        return;
-    }
-    let dp = pos_ptr(dead);
-    let p = ped(this);
-    let mp = pos_ptr(p);
-    let dx = x(rd::<f32>(mp, 0)).fsub_m(rd::<f32>(dp, 0));
-    let dy = x(rd::<f32>(mp, 4)).fsub_m(rd::<f32>(dp, 4));
-    let d2 = f32_of(dy.fmul(dy).fadd(dx.fmul(dx)));
-    if ped_is_player(p) != 0 {
-        if x(d2).fcom(x(g::<f32>(K_DEAD_PED_LOOK_DIST2).read())).test_parity(0x05) {
+#[hook]
+impl EventHandler {
+    /// `CEventHandler::ComputeDeadPedResponse` (0x4B9470, thiscall, `ret 0xC`): with the dead ped (+0x14). `d2` = the
+    /// 2D squared distance (x87, f32; the original stores it over its event argument slot).
+    /// - A player: `d2` below the threshold (0x85B9F4), no fighting task, not already looking, the active camera's mode
+    ///   not 7 / 0x2E / 8 / 0x33 / 0x22 / 0x10 / 0x2D and not first-person weapon mode → `LookAt(0x85B9E4, ped, dead,
+    ///   500, 5, NULL, true, 0.25, 500, 3, false)`. No response write.
+    /// - Else by task: 200 → NULL; 0x258 → `CTaskComplexInvestigateDeadPed(dead)`; 0x1AB → `CTaskSimpleDuck(0, 0xE0FF,
+    ///   -1)`; 0x38F → smart flee `(dead, true, <defaults>)`; others: nothing.
+    #[hook(addr = 0x4b9470, conv = thiscall, name = "CEventHandler::ComputeDeadPedResponse", expect = "64 A1 00 00 00 00",
+           this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn compute_dead_ped_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
+        let dead = rd::<GPtr<u8>>(e, 0x14);
+        if dead.is_null() {
             return;
         }
-        if !intel_get_task_fighting(rd::<GPtr<u8>>(ped(this), 0x47C)).is_null() {
-            return;
-        }
-        if ik_is_looking(GPtr::from_addr(IK_CHAIN_MANAGER), ped(this)) != 0 {
-            return;
-        }
-        let cam = GPtr::<u8>::from_addr(CAMS + 0x238 * usize::from(g::<u8>(ACTIVE_CAM).read()));
-        let mode = rd::<u16>(cam, 0xC);
-        if [7u16, 0x2E, 8, 0x33, 0x22, 0x10, 0x2D].contains(&mode) || cam_get_weapon_first_person_on(cam) != 0 {
-            return;
-        }
-        ik_look_at(GPtr::from_addr(IK_CHAIN_MANAGER), GPtr::from_addr(S_DEAD_PED as usize), ped(this), dead, 500, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
-        return;
-    }
-    match i32::from(rd::<i16>(e, 0xE)) {
-        200 => set(this, GPtr::NULL),
-        0x258 => set(this, new_task(0x3C, |t| investigate_dead_ped_ctor(t, dead))),
-        0x1AB => set(this, new_task(0x28, |t| duck_ctor(t, 0, 0xE0FF, -1i32 as u32))),
-        0x38F => set(this, smart_flee(dead, 1)),
-        _ => {}
-    }
-}
-
-/// `CEventHandler::ComputeGotKnockedOverByCarResponse` (0x4C3430): with the vehicle (+0x14); `driver` = its +0x460.
-/// Task 200 → NULL; 0x38F → smart flee from the driver, or from the vehicle without one; 0x3E8 → with a driver,
-/// `IsKillTaskAppropriate(ped, driver, event)` → `CTaskComplexKillPedOnFoot(driver, -1, 0, 0, 0, true)`, else smart
-/// flee from the driver; 0x451 → with a driver: a player → NULL, else `CTaskComplexKillCriminal(driver, false)`.
-/// Others (and the driver cases without a driver): nothing.
-#[hook(addr = 0x4c3430, conv = thiscall, name = "CEventHandler::ComputeGotKnockedOverByCarResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn handler_compute_got_knocked_over_by_car_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-    let veh = rd::<GPtr<u8>>(e, 0x14);
-    if veh.is_null() {
-        return;
-    }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
-    match i32::from(rd::<i16>(e, 0xE)) {
-        200 => set(this, GPtr::NULL),
-        0x38F => set(this, smart_flee(if driver.is_null() { veh } else { driver }, 0)),
-        0x3E8 => {
-            if driver.is_null() {
+        let dp = pos_ptr(dead);
+        let p = ped(self.ptr());
+        let mp = pos_ptr(p);
+        let dx = x(rd::<f32>(mp, 0)).fsub_m(rd::<f32>(dp, 0));
+        let dy = x(rd::<f32>(mp, 4)).fsub_m(rd::<f32>(dp, 4));
+        let d2 = f32_of(dy.fmul(dy).fadd(dx.fmul(dx)));
+        if ped_is_player(p) != 0 {
+            if x(d2).fcom(x(g::<f32>(K_DEAD_PED_LOOK_DIST2).read())).test_parity(0x05) {
                 return;
             }
-            if handler_is_kill_task_appropriate(ped(this), driver, e) != 0 {
-                set(this, new_task(0x38, |t| kill_ped_on_foot_ctor(t, driver, -1, 0, 0, 0, 1)));
-            } else {
-                set(this, smart_flee(driver, 0));
-            }
-        }
-        0x451 => {
-            if driver.is_null() {
+            if !intel_get_task_fighting(rd::<GPtr<u8>>(ped(self.ptr()), 0x47C)).is_null() {
                 return;
             }
-            if ped_is_player(driver) != 0 {
-                set(this, GPtr::NULL);
-            } else {
-                set(this, new_task(0x20, |t| kill_criminal_ctor(t, driver, 0)));
+            if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), ped(self.ptr())) != 0 {
+                return;
             }
+            let cam = GPtr::<u8>::from_addr(CAMS + 0x238 * usize::from(CAMERA_ACTIVE_CAM.get()));
+            let mode = rd::<u16>(cam, 0xC);
+            if [7u16, 0x2E, 8, 0x33, 0x22, 0x10, 0x2D].contains(&mode) || cam_get_weapon_first_person_on(cam) != 0 {
+                return;
+            }
+            ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(S_DEAD_PED as usize), ped(self.ptr()), dead, 500, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
+            return;
         }
-        _ => {}
+        match i32::from(rd::<i16>(e, 0xE)) {
+            200 => set(self.ptr(), GPtr::NULL),
+            0x258 => set(self.ptr(), new_task(0x3C, |t| investigate_dead_ped_ctor(t, dead))),
+            0x1AB => set(self.ptr(), new_task(0x28, |t| duck_ctor(t, 0, 0xE0FF, -1i32 as u32))),
+            0x38F => set(self.ptr(), smart_flee(dead, 1)),
+            _ => {}
+        }
     }
-}
 
-/// `CEventHandler::ComputeSeenPanickedPedResponse` (0x4C35F0): the panicking ped = the event's source entity; its
-/// intelligence's current event (+0x40, else +0x3C) must exist and have a source entity `threat`. Task 0x1AB →
-/// `CTaskSimpleDuck(0, 0xE0FF, -1)`; 0x38D → `CTaskComplexFleeEntity(threat, true, 45.0, <defaults>)`; 0x38F →
-/// `CTaskComplexSmartFleeEntity(threat, true, 45.0, <defaults>)`; others: nothing.
-#[hook(addr = 0x4c35f0, conv = thiscall, name = "CEventHandler::ComputeSeenPanickedPedResponse", expect = "64 A1 00 00 00 00",
-       this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn handler_compute_seen_panicked_ped_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-    let src = v_event_source(e);
-    if src.is_null() {
-        return;
+    /// `CEventHandler::ComputeGotKnockedOverByCarResponse` (0x4C3430): with the vehicle (+0x14); `driver` = its +0x460.
+    /// Task 200 → NULL; 0x38F → smart flee from the driver, or from the vehicle without one; 0x3E8 → with a driver,
+    /// `IsKillTaskAppropriate(ped, driver, event)` → `CTaskComplexKillPedOnFoot(driver, -1, 0, 0, 0, true)`, else smart
+    /// flee from the driver; 0x451 → with a driver: a player → NULL, else `CTaskComplexKillCriminal(driver, false)`.
+    /// Others (and the driver cases without a driver): nothing.
+    #[hook(addr = 0x4c3430, conv = thiscall, name = "CEventHandler::ComputeGotKnockedOverByCarResponse", expect = "64 A1 00 00 00 00",
+           this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn compute_got_knocked_over_by_car_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
+        let veh = rd::<GPtr<u8>>(e, 0x14);
+        if veh.is_null() {
+            return;
+        }
+        let driver = rd::<GPtr<u8>>(veh, 0x460);
+        match i32::from(rd::<i16>(e, 0xE)) {
+            200 => set(self.ptr(), GPtr::NULL),
+            0x38F => set(self.ptr(), smart_flee(if driver.is_null() { veh } else { driver }, 0)),
+            0x3E8 => {
+                if driver.is_null() {
+                    return;
+                }
+                if handler_is_kill_task_appropriate(ped(self.ptr()), driver, e) != 0 {
+                    set(self.ptr(), new_task(0x38, |t| kill_ped_on_foot_ctor(t, driver, -1, 0, 0, 0, 1)));
+                } else {
+                    set(self.ptr(), smart_flee(driver, 0));
+                }
+            }
+            0x451 => {
+                if driver.is_null() {
+                    return;
+                }
+                if ped_is_player(driver) != 0 {
+                    set(self.ptr(), GPtr::NULL);
+                } else {
+                    set(self.ptr(), new_task(0x20, |t| kill_criminal_ctor(t, driver, 0)));
+                }
+            }
+            _ => {}
+        }
     }
-    let intel = rd::<GPtr<u8>>(src, 0x47C);
-    let mut cur = rd::<GPtr<u8>>(intel, 0x40);
-    if cur.is_null() {
-        cur = rd::<GPtr<u8>>(intel, 0x3C);
+
+    /// `CEventHandler::ComputeSeenPanickedPedResponse` (0x4C35F0): the panicking ped = the event's source entity; its
+    /// intelligence's current event (+0x40, else +0x3C) must exist and have a source entity `threat`. Task 0x1AB →
+    /// `CTaskSimpleDuck(0, 0xE0FF, -1)`; 0x38D → `CTaskComplexFleeEntity(threat, true, 45.0, <defaults>)`; 0x38F →
+    /// `CTaskComplexSmartFleeEntity(threat, true, 45.0, <defaults>)`; others: nothing.
+    #[hook(addr = 0x4c35f0, conv = thiscall, name = "CEventHandler::ComputeSeenPanickedPedResponse", expect = "64 A1 00 00 00 00",
+           this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn compute_seen_panicked_ped_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
+        let src = v_event_source(e);
+        if src.is_null() {
+            return;
+        }
+        let intel = rd::<GPtr<u8>>(src, 0x47C);
+        let mut cur = rd::<GPtr<u8>>(intel, 0x40);
         if cur.is_null() {
+            cur = rd::<GPtr<u8>>(intel, 0x3C);
+            if cur.is_null() {
+                return;
+            }
+        }
+        let threat = v_event_source(cur);
+        if threat.is_null() {
             return;
         }
-    }
-    let threat = v_event_source(cur);
-    if threat.is_null() {
-        return;
-    }
-    match i32::from(rd::<i16>(e, 0xE)) {
-        0x1AB => set(this, new_task(0x28, |t| duck_ctor(t, 0, 0xE0FF, -1i32 as u32))),
-        0x38D => set(this, new_task(0x3C, |t| flee_entity_ctor(t, threat, 1, 0x4234_0000, gu(FLEE_ENT_A), gu(FLEE_ENT_B), gu(FLEE_ENT_C)))),
-        0x38F => set(this, new_task(0x40, |t| smart_flee_entity_ctor(t, threat, 1, f32::from_bits(0x4234_0000), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)))),
-        _ => {}
+        match i32::from(rd::<i16>(e, 0xE)) {
+            0x1AB => set(self.ptr(), new_task(0x28, |t| duck_ctor(t, 0, 0xE0FF, -1i32 as u32))),
+            0x38D => set(self.ptr(), new_task(0x3C, |t| flee_entity_ctor(t, threat, 1, 0x4234_0000, gu(FLEE_ENT_A), gu(FLEE_ENT_B), gu(FLEE_ENT_C)))),
+            0x38F => set(self.ptr(), new_task(0x40, |t| smart_flee_entity_ctor(t, threat, 1, f32::from_bits(0x4234_0000), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)))),
+            _ => {}
+        }
     }
 }
 
@@ -236,9 +239,9 @@ pub fn handler_compute_event_response_task_for_ped(p: GPtr<u8>, e: GPtr<u8>) -> 
 
 /// Every registration of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_HANDLER_COMPUTE_DEAD_PED_RESPONSE,
-    HOOK_HANDLER_COMPUTE_GOT_KNOCKED_OVER_BY_CAR_RESPONSE,
-    HOOK_HANDLER_COMPUTE_SEEN_PANICKED_PED_RESPONSE,
+    HOOK_EVENT_HANDLER_COMPUTE_DEAD_PED_RESPONSE,
+    HOOK_EVENT_HANDLER_COMPUTE_GOT_KNOCKED_OVER_BY_CAR_RESPONSE,
+    HOOK_EVENT_HANDLER_COMPUTE_SEEN_PANICKED_PED_RESPONSE,
     HOOK_HANDLER_FLUSH,
     HOOK_HANDLER_COMPUTE_EVENT_RESPONSE_TASK_FOR_PED,
 ];

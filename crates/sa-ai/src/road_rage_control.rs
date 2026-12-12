@@ -12,12 +12,15 @@ use crate::bindings::task_complex_ctor;
 use crate::bindings::road_rage_create_sub_task;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable slot 0x18)
-    fn task_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    fn task_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
 use sa_world::world::common::entity_pos as pos;
+use crate::views::TaskComplexLeaveAnyCar;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `CTaskComplexRoadRage::ControlSubTask(CPed*)` (0x62E3F0, `ret 4`).
 ///
@@ -29,7 +32,7 @@ use sa_world::world::common::entity_pos as pos;
 #[hook(addr = 0x62E3F0, conv = thiscall, name = "CTaskComplexRoadRage::ControlSubTask",
        expect = "53 56 8B F1 8B 46 0C",
        route = "L2", hazards = "none", recs = "grove-walk,car-ai")]
-pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let sub = rd::<GPtr<u8>>(this, 8);
     if rd::<u32>(this, 0xC) == 0 {
         task_make_abortable(sub, ped, 0, GPtr::NULL);
@@ -38,10 +41,10 @@ pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let far = x(f32::from_bits(0x43C8_0000));
     match task_get_type(sub) {
         0x3E8 => {
-            if rd::<u32>(ped, 0x58C) == 0 {
+            if rd::<u32>(ped.ptr(), 0x58C) == 0 {
                 return sub;
             }
-            let p = pos(ped);
+            let p = pos(ped.into());
             let t = pos(rd::<GPtr<u8>>(this, 0xC));
             let dx = x(rd::<f32>(t, 0)).fsub_m(rd::<f32>(p, 0));
             let dy = x(rd::<f32>(t, 4)).fsub_m(rd::<f32>(p, 4));
@@ -50,18 +53,18 @@ pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
             if d.fcom(far).test_any(0x41) {
                 sub
             } else {
-                road_rage_create_sub_task(this, 0x2BD, ped)
+                road_rage_create_sub_task(this, 0x2BD, ped.into())
             }
         }
         0x3EB => {
             let target = rd::<GPtr<u8>>(this, 0xC);
             if rd::<u32>(target, 0x46C) & 0x100 == 0 {
-                return road_rage_create_sub_task(this, 0x3E8, ped);
+                return road_rage_create_sub_task(this, 0x3E8, ped.into());
             }
-            if rd::<u32>(ped, 0x58C) == 0 {
+            if rd::<u32>(ped.ptr(), 0x58C) == 0 {
                 return sub;
             }
-            let p = pos(ped);
+            let p = pos(ped.into());
             let t = pos(target);
             let dx = x(rd::<f32>(t, 0)).fsub_m(rd::<f32>(p, 0));
             let dy = x(rd::<f32>(t, 4)).fsub_m(rd::<f32>(p, 4));
@@ -70,27 +73,30 @@ pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
             if d.fcom(far).test_any(0x41) {
                 sub
             } else {
-                road_rage_create_sub_task(this, 0x2BD, ped)
+                road_rage_create_sub_task(this, 0x2BD, ped.into())
             }
         }
         _ => sub,
     }
 }
 
-/// `CTaskComplexLeaveAnyCar::CTaskComplexLeaveAnyCar(int32 delay, bool sensible, bool forceGetOut)` (0x421150,
-/// `jmp` to the `.HOODLUM` body 0x15667C0, `ret 0xC`): `CTaskComplex` base, +0xC = delay, vtable 0x858EB0, +0x10 /
-/// +0x11 = the two bytes. Returns `this`.
-#[hook(addr = 0x421150, conv = thiscall, name = "CTaskComplexLeaveAnyCar::Constructor",
-       expect = "E9 6B 56 14 01",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
-pub fn leave_any_car_ctor(this: GPtr<u8>, delay: u32, sensible: u32, force: u32) -> GPtr<u8> {
-    task_complex_ctor(this.addr() as u32);
-    wr::<u32>(this, 0xC, delay);
-    wr::<u32>(this, 0, 0x85_8EB0);
-    wr::<u8>(this, 0x10, sensible as u8);
-    wr::<u8>(this, 0x11, force as u8);
-    this
+#[hook]
+impl TaskComplexLeaveAnyCar {
+    /// `CTaskComplexLeaveAnyCar::CTaskComplexLeaveAnyCar(int32 delay, bool sensible, bool forceGetOut)` (0x421150,
+    /// `jmp` to the `.HOODLUM` body 0x15667C0, `ret 0xC`): `CTaskComplex` base, +0xC = delay, vtable 0x858EB0, +0x10 /
+    /// +0x11 = the two bytes. Returns `this`.
+    #[hook(addr = 0x421150, conv = thiscall, name = "CTaskComplexLeaveAnyCar::Constructor",
+           expect = "E9 6B 56 14 01",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
+    pub fn constructor(self, delay: u32, sensible: u32, force: u32) -> GPtr<u8> {
+        task_complex_ctor(self.ptr().addr() as u32);
+        self.delay_time().write(delay as i32);
+        self.vtable().write(0x85_8EB0);
+        self.sensible_leave_car().write_raw(sensible as u8);
+        self.force_get_out().write_raw(force as u8);
+        self.into()
+    }
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_ROAD_RAGE_CONTROL_SUB_TASK, HOOK_LEAVE_ANY_CAR_CTOR];
+pub const HOOKS: &[HookReg] = &[HOOK_ROAD_RAGE_CONTROL_SUB_TASK, HOOK_TASK_COMPLEX_LEAVE_ANY_CAR_CONSTRUCTOR];

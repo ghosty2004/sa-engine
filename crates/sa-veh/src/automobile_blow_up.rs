@@ -35,6 +35,10 @@ orig! {
 }
 
 use sa_world::world::water_creature::rand_unit;
+use sa_core::timer::TIME_MS;
+use sa_world::views::VehicleFlags;
+use sa_world::views::VehicleFlags2;
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
 #[hook]
 impl Automobile {
     /// Passengers count bits, health and +0x4DE cleared; a 0.4 camera shake; occupants and peds
@@ -49,11 +53,11 @@ impl Automobile {
            route = "L2", hazards = "heap-writes",
            note = "rand at_site 0x6B37E4 (stat), 0x6B3A41/0x6B3AB3/0x6B3B0F (explosion point); spawns the bonnet, starts a fire and an explosion; the hide flag dword is passed on as the caller pushed it")]
     pub fn blow_up_car(self, damager: GPtr<u8>, hide: u32) {
-        if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
         if damager == find_player_ped(-1) || damager == find_player_vehicle(-1, 0) {
-            let pi = 0xB7_CD98 + 0x190 * usize::from(g::<u8>(0xB7_CD74).read());
+            let pi = 0xB7_CD98 + 0x190 * usize::from(PLAYER_IN_FOCUS.get());
             let money = g::<i32>(pi + 0x140);
             money.write(money.read().wrapping_add(20));
             let f = g::<f32>(pi + 0x148);
@@ -68,7 +72,7 @@ impl Automobile {
         self.info().status().set(5);
         self.move_speed().z().write(f32_of(x(self.move_speed().z().read()).fadd_m(THIRTEEN_HUNDREDTHS.get())));
         self.physical_flags().update(|f| f | PhysicalFlags::RENDER_SCORCHED);
-        self.time_when_blowed_up().write(g::<u32>(0xB7_CB84).read());
+        self.time_when_blowed_up().write(TIME_MS.get());
         clump_set_flags_7322f0(self.rw_object().read(), 0x4000);
         damage_fuck_car_completely(self.ptr().byte_add(0x5A0), 0);
         let model = self.model_index().read() as i16;
@@ -86,9 +90,9 @@ impl Automobile {
                 wr::<u8>(GPtr::from_addr(atomic[0] as usize), 2, 0);
             }
         }
-        wr::<u8>(self.into(), 0x4A8, rd::<u8>(self.into(), 0x4A8) & 0xF8);
+        self.bomb_on_board().set(0);
         self.health().write(0.0);
-        self.bomb_timer().write(0_i16);
+        self.bomb_timer().write(0);
         let pos = || {
             let m: MatrixLink = self.matrix().get();
             if m.is_null() { self.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) }
@@ -97,17 +101,17 @@ impl Automobile {
         cam_shake(GPtr::from_addr(0xB6_F028), f32::from_bits(0x3ECC_CCCD), f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8)));
         kill_peds_in_vehicle(self.into());
         kill_peds_getting_in_vehicle(self.into());
-        wr::<u8>(self.into(), 0x4A8, rd::<u8>(self.into(), 0x4A8) & 0xE7);
-        wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xAF);
-        wr::<u8>(self.into(), 0x42D, rd::<u8>(self.into(), 0x42D) & 0x7F);
+        self.override_lights().set(0);
+        self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON | VehicleFlags::LIGHTS_ON);
+        self.vehicle_flags2().byte_remove(VehicleFlags2::SIREN_OR_ALARM);
         self.automobile_flags().update(|f| f.difference(AutomobileFlags::TAXI_LIGHT));
-        if rd::<u8>(self.into(), 0x428) & 2 != 0 {
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xFD);
+        if self.vehicle_flags().byte_intersects(VehicleFlags::IS_AMBULANCE_ON_DUTY) {
+            self.vehicle_flags().byte_remove(VehicleFlags::IS_AMBULANCE_ON_DUTY);
             let c = g::<i32>(0x96_90A8);
             c.write(c.read().wrapping_sub(1));
         }
-        if rd::<u8>(self.into(), 0x428) & 4 != 0 {
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xFB);
+        if self.vehicle_flags().byte_intersects(VehicleFlags::IS_FIRE_TRUCK_ON_DUTY) {
+            self.vehicle_flags().byte_remove(VehicleFlags::IS_FIRE_TRUCK_ON_DUTY);
             let c = g::<i32>(0x96_90AC);
             c.write(c.read().wrapping_sub(1));
         }
@@ -156,7 +160,7 @@ impl Bike {
            expect = "56 8B F1 F6 86 2A 04 00 00 20",
            route = "L2", hazards = "heap-writes")]
     pub fn blow_up_car(self, damager: GPtr<u8>, hide: u32) {
-        if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
         let z = f32_of(x(self.move_speed().z().read()).fadd_m(THIRTEEN_HUNDREDTHS.get()));
@@ -165,7 +169,7 @@ impl Bike {
         self.physical_flags().update(|f| f | PhysicalFlags::RENDER_SCORCHED);
         clump_set_flags_7322f0(self.rw_object().read(), 0x4000);
         self.health().write(0.0);
-        self.bomb_timer().write(0_i16);
+        self.bomb_timer().write(0);
         let pos = || {
             let m: MatrixLink = self.matrix().get();
             if m.is_null() { self.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) }
@@ -173,8 +177,8 @@ impl Bike {
         let p = pos();
         cam_shake(GPtr::from_addr(0xB6_F028), f32::from_bits(0x3ECC_CCCD), f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8)));
         kill_peds_in_vehicle(self.into());
-        wr::<u8>(self.into(), 0x4A8, rd::<u8>(self.into(), 0x4A8) & 0xE7);
-        wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xAF);
+        self.override_lights().set(0);
+        self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON | VehicleFlags::LIGHTS_ON);
         change_law_enforcer_state(self.into(), 0);
         let p = pos();
         add_explosion(self.into(), damager, 4, f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8)), 0, 1, f32::from_bits(0xBF80_0000), hide as u8);
@@ -198,13 +202,13 @@ impl Automobile {
            route = "L2", hazards = "heap-writes",
            note = "spawns the bonnet, starts a fire and an explosion")]
     pub fn blow_up_car_cut_scene_no_extras(self, no_cam_shake: u32, no_flying: u32, detach: u32, sound: u32) {
-        if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
         if (self.sub_kind().read().into_raw() as u32) == 4 && self.info().status().get() != 0 {
-            let k = (i32::from(rd::<i8>(self.into(), 0x3BA)) - 0x16) as u32;
+            let k = (i32::from(rd::<i8>(self.ptr(), 0x3BA)) - 0x16) as u32;
             if k <= 0x29 && matches!(k, 0 | 13 | 14 | 15 | 37 | 40 | 41) {
-                wr::<u8>(self.into(), 0x3BA, 0x39);
+                wr::<u8>(self.ptr(), 0x3BA, 0x39);
                 return;
             }
         }
@@ -217,7 +221,7 @@ impl Automobile {
         }
         self.info().status().set(5);
         self.physical_flags().update(|f| f | PhysicalFlags::RENDER_SCORCHED);
-        self.time_when_blowed_up().write(g::<u32>(0xB7_CB84).read());
+        self.time_when_blowed_up().write(TIME_MS.get());
         clump_set_flags_7322f0(self.rw_object().read(), 0x4000);
         damage_fuck_car_completely(self.ptr().byte_add(0x5A0), u32::from(detach));
         if (self.model_index().read() as i16) != 0x1B9 {
@@ -238,8 +242,8 @@ impl Automobile {
             }
         }
         self.health().write(0.0);
-        self.bomb_timer().write(0_i16);
-        wr::<u8>(self.into(), 0x4A8, rd::<u8>(self.into(), 0x4A8) & 0xF8);
+        self.bomb_timer().write(0);
+        self.bomb_on_board().set(0);
         let pos = || {
             let m: MatrixLink = self.matrix().get();
             if m.is_null() { self.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) }
@@ -249,17 +253,17 @@ impl Automobile {
             cam_shake(GPtr::from_addr(0xB6_F028), f32::from_bits(0x3ECC_CCCD), rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8));
         }
         kill_peds_in_vehicle(self.into());
-        wr::<u8>(self.into(), 0x4A8, rd::<u8>(self.into(), 0x4A8) & 0xE7);
-        wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xAF);
-        wr::<u8>(self.into(), 0x42D, rd::<u8>(self.into(), 0x42D) & 0x7F);
+        self.override_lights().set(0);
+        self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON | VehicleFlags::LIGHTS_ON);
+        self.vehicle_flags2().byte_remove(VehicleFlags2::SIREN_OR_ALARM);
         self.automobile_flags().update(|f| f.difference(AutomobileFlags::TAXI_LIGHT));
-        if rd::<u8>(self.into(), 0x428) & 2 != 0 {
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xFD);
+        if self.vehicle_flags().byte_intersects(VehicleFlags::IS_AMBULANCE_ON_DUTY) {
+            self.vehicle_flags().byte_remove(VehicleFlags::IS_AMBULANCE_ON_DUTY);
             let c = g::<i32>(0x96_90A8);
             c.write(c.read().wrapping_sub(1));
         }
-        if rd::<u8>(self.into(), 0x428) & 4 != 0 {
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xFB);
+        if self.vehicle_flags().byte_intersects(VehicleFlags::IS_FIRE_TRUCK_ON_DUTY) {
+            self.vehicle_flags().byte_remove(VehicleFlags::IS_FIRE_TRUCK_ON_DUTY);
             let c = g::<i32>(0x96_90AC);
             c.write(c.read().wrapping_sub(1));
         }

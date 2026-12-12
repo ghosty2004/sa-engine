@@ -19,10 +19,6 @@ const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 const SCRIPTS_FOR_BRAINS: u32 = 0xA90CF0;
 /// `g_fx` (`Fx_c`, 0xA9AE00)
 const G_FX: u32 = 0xA9AE00;
-/// `CEntryExitManager::mp_poolEntryExits`
-const ENTRY_EXIT_POOL: usize = 0x96A7D8;
-/// `RADTODEG(1)` (0x859878, f32 57.29578)
-const K_RAD_TO_DEG: usize = 0x859878;
 
 use crate::bindings::rw_frame_set_identity;
 use sa_rwcore::bindings::rw_frame_update_objects;
@@ -163,15 +159,15 @@ fn create_enex(this: GPtr<u8>, eff: GPtr<u8>) {
     if rd::<u8>(eff, 0x3A) & 4 != 0 {
         let off = rd::<u8>(eff, 0x39);
         let mut h = u32::from(g::<u8>(0xB70154).read());
-        if rd::<u8>(eff, 0x38) > off && g::<u8>(0xB70153).read() < off {
+        if rd::<u8>(eff, 0x38) > off && CLOCK_HOURS.get() < off {
             h = h.wrapping_sub(1);
         }
         let seed = h.wrapping_add(this.addr() as u32);
         sa_core::orig::at_site(0x53_39F5, || srand(seed));
     }
-    let h1 = get_heading(this);
-    let h2 = get_heading(this);
-    let k = g::<f32>(K_RAD_TO_DEG).read();
+    let h1 = get_heading(this.into());
+    let h2 = get_heading(this.into());
+    let k = FIFTY_SEVEN_POINT_295776.get();
     let exit_ang = f32_of(h1.fmul_m(k).fadd_m(rd::<f32>(eff, 0x28)));
     let ang = f32_of(h2.fmul_m(k).fadd_m(rd::<f32>(eff, 0x10)));
     let flags = (u32::from(rd::<u8>(eff, 0x3A)) << 8).wrapping_add(u32::from(rd::<u8>(eff, 0x2E)));
@@ -198,7 +194,7 @@ fn create_enex(this: GPtr<u8>, eff: GPtr<u8>) {
     if idx == -1 {
         return;
     }
-    let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+    let pool = POOL_ENTRY_EXITS.get();
     let ee = if rd::<u8>(rd::<GPtr<u8>>(pool, 4), idx as isize) & 0x80 != 0 {
         GPtr::<u8>::NULL
     } else {
@@ -277,8 +273,6 @@ pub fn ci_pow(base: X87, exp: f32) -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(0x822130, base.to_f64(), f64::from(exp)))
 }
 
-/// `CTimer::ms_fTimeStep`
-const TIME_STEP: usize = 0xB7CB5C;
 
 use crate::world::common::entity_pos as epos;
 
@@ -293,6 +287,19 @@ fn cv(p: GPtr<u8>) -> CVector {
 }
 
 use sa_math::fpu::gt;
+use crate::world::entryexit::POOL_ENTRY_EXITS;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::rdata::FIFTY_SEVEN_POINT_295776;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::MINUS_THOUSAND;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::PI;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::THREE_THOUSANDTHS;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ZERO;
+use sa_core::timer::TIME_STEP;
 
 /// `fcom; fnstsw; test ah, 5; jnp` taken: exactly C0 of C0/C2, `a < b` (ordered).
 fn lt(a: X87, b: X87) -> bool {
@@ -333,7 +340,7 @@ fn lt(a: X87, b: X87) -> bool {
 pub fn object_process_control(this: GPtr<u8>) {
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
     let virt = v_model_type(mi) == 2 && rd::<u8>(mi, 0x13) & 1 != 0 && !rd::<GPtr<u8>>(this, 0x18).is_null();
-    let zero = g::<f32>(0x858B50).read();
+    let zero = ZERO.get();
     attach_to_damager(this, zero);
     // 2. coming to rest
     let fl = rd::<u32>(this, 0x1C);
@@ -349,7 +356,7 @@ pub fn object_process_control(this: GPtr<u8>) {
                 wr::<u32>(this, avg + o, rd::<u32>(r, o));
             }
         }
-        let t = f32_of(x(g::<f32>(TIME_STEP).read()).fmul_m(g::<f32>(0x859CD8).read()));
+        let t = f32_of(x(TIME_STEP.get()).fmul_m(THREE_THOUSANDTHS.get()));
         let below = |v: GPtr<u8>| {
             let m = X87::from_f64_exact(vector_sq_mag(v.cast::<u8>()).to_f64());
             gt(x(t).fmul_m(t), m)
@@ -393,7 +400,7 @@ pub fn object_process_control(this: GPtr<u8>) {
         v_set_is_static(this, 0);
         apply_move_force(this, force);
         apply_turn_force(this, force, turn);
-        let f = ci_pow(X87::from_f64_exact(g::<f64>(0x866FD0).read()), g::<f32>(TIME_STEP).read());
+        let f = ci_pow(X87::from_f64_exact(g::<f64>(0x866FD0).read()), TIME_STEP.get());
         for o in [0x44, 0x48, 0x4C, 0x50, 0x54, 0x58] {
             wr::<f32>(this, o, f32_of(f.fmul_m(rd::<f32>(this, o))));
         }
@@ -430,8 +437,8 @@ pub fn object_process_control(this: GPtr<u8>) {
         apply_turn_force(this, f, p);
         let (vx, vy, vz) = (rd::<f32>(this, 0x44), rd::<f32>(this, 0x48), rd::<f32>(this, 0x4C));
         let s = x(vx).fmul_m(vx).fadd(x(vy).fmul_m(vy)).fadd(x(vz).fmul_m(vz));
-        let b = s.fmul_m(g::<f32>(0x866F4C).read()).fsubr_m(g::<f32>(0x858624).read());
-        let f2 = ci_pow(b, g::<f32>(TIME_STEP).read());
+        let b = s.fmul_m(g::<f32>(0x866F4C).read()).fsubr_m(ONE.get());
+        let f2 = ci_pow(b, TIME_STEP.get());
         for o in [0x44, 0x48, 0x4C] {
             wr::<f32>(this, o, f32_of(f2.fmul_m(rd::<f32>(this, o))));
         }
@@ -442,7 +449,7 @@ pub fn object_process_control(this: GPtr<u8>) {
         wr::<u32>(this, 0x1C, fl | 0x20);
     }
     // 7. swinging door
-    if rd::<u8>(this, 0x40) & 0x20 != 0 && gt(x(rd::<f32>(this, 0x158)), x(g::<f32>(0x859948).read())) {
+    if rd::<u8>(this, 0x40) & 0x20 != 0 && gt(x(rd::<f32>(this, 0x158)), x(MINUS_THOUSAND.get())) {
         swing_door(this, zero);
     }
 }
@@ -469,10 +476,10 @@ fn attach_to_damager(this: GPtr<u8>, zero: f32) {
     if ropes_is_carried_by_rope(this) != 0 {
         return;
     }
-    if rd::<u8>(this, 0x144) != 0 && gt(x(rd::<f32>(this, 0xD8)), x(g::<f32>(0x858C80).read())) {
+    if rd::<u8>(this, 0x144) != 0 && gt(x(rd::<f32>(this, 0xD8)), x(FIVE.get())) {
         object_damage(this, f32::from_bits(rd::<u32>(this, 0xD8)), this.byte_add(0xEC), this.byte_add(0xE0), rd::<GPtr<u8>>(this, 0xDC), 0x31);
     }
-    if !gt(x(rd::<f32>(this, 0xE8)), x(g::<f32>(0x858C24).read())) {
+    if !gt(x(rd::<f32>(this, 0xE8)), x(THREE_TENTHS.get())) {
         return;
     }
     let d = rd::<GPtr<u8>>(this, 0xDC);
@@ -495,10 +502,10 @@ fn attach_to_damager(this: GPtr<u8>, zero: f32) {
 
 /// Step 7 of [`object_process_control`] (door swing towards +0x158).
 fn swing_door(this: GPtr<u8>, zero: f32) {
-    let pi = g::<f32>(0x858CB8).read();
-    let two_pi = g::<f32>(0x858CBC).read();
+    let pi = PI.get();
+    let two_pi = TWO_PI.get();
     let tgt = rd::<f32>(this, 0x158);
-    let mut h = get_heading(this);
+    let mut h = get_heading(this.into());
     if gt(h, x(tgt).fadd_m(pi)) {
         h = h.fsub_m(two_pi);
     } else if !h.fcom(x(tgt).fsub_m(pi)).test_parity(5) {
@@ -522,7 +529,7 @@ fn swing_door(this: GPtr<u8>, zero: f32) {
     let apply = (gt(x(d), x(zero)) && lt(x(v58), x(vlim)))
         || (!x(d).fcom(x(zero)).test_parity(5) && !x(vlim).fchs().fcom(x(v58)).test_parity(5));
     if apply {
-        let v = x(g::<f32>(TIME_STEP).read()).fmul_m(g::<f32>(0x8D0A2C).read()).fmul_m(d).fadd_m(v58);
+        let v = x(TIME_STEP.get()).fmul_m(g::<f32>(0x8D0A2C).read()).fmul_m(d).fadd_m(v58);
         wr::<f32>(this, 0x58, f32_of(v));
     }
     // `test ah, 0x44; jnp` skips only when equal (C3 without C2)
@@ -535,7 +542,7 @@ fn swing_door(this: GPtr<u8>, zero: f32) {
     if fl & 0x10 != 0 || fl & 4 != 0 || fl & 0x40000 != 0 {
         return;
     }
-    let small = g::<f32>(0x858C58).read();
+    let small = ONE_HUNDREDTH.get();
     if x(d).fabs().fcom(x(small)).test_parity(5) {
         return;
     }

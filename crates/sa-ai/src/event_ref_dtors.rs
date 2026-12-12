@@ -20,7 +20,7 @@ const CEVENT_VTABLE: u32 = 0x85_AB38;
 fn release_ref(this: GPtr<u8>, off: isize) {
     let e = rd::<GPtr<u8>>(this, off);
     if !e.is_null() {
-        clean_up_old_reference(e, this.byte_add(off));
+        clean_up_old_reference(e.into(), this.byte_add(off));
     }
 }
 

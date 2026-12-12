@@ -27,6 +27,12 @@ use sa_core::bindings::{
     monster_truck_ctor, plane_ctor, quad_bike_ctor, rw_frame_update_objects, rw_matrix_update, streaming_request_model,
     trailer_ctor, train_ctor, vector_normalise,
 };
+use sa_core::timer::TIME_MS;
+use sa_core::rdata::ONE;
+use sa_core::platform::SCENE_CAMERA;
+use sa_core::game::CURR_AREA;
+use sa_stream::modelinfo::vehicle::NEW_WEATHER_TYPE;
+use sa_stream::modelinfo::vehicle::OLD_WEATHER_TYPE;
 
 orig! {
     /// `CBulletTraces::Init()` (0x721D50)
@@ -63,7 +69,6 @@ const FIXED_Z: usize = 0x97_FB24;
 const CAMERA_MODE: usize = 0x97_FB30;
 /// `CReplay::bIsUsingRemoteCar`.
 pub const IS_USING_REMOTE_CAR: usize = 0x97_F66D;
-const ONE: usize = 0x85_8624;
 const FIFTEEN: usize = 0x85_8B48;
 
 /// The RW frame of `TheCamera.m_pRwCamera`.
@@ -134,7 +139,7 @@ pub fn process_replay_camera() {
     match g::<u8>(CAMERA_MODE).read() {
         1 => {
             let f = focus();
-            write3(CAM_POS, [f[0], f[1], x(f[2]).fadd_m(g::<f32>(FIFTEEN).read()).to_f32()]);
+            write3(CAM_POS, [f[0], f[1], x(f[2]).fadd_m(sa_core::rdata::FIFTEEN.get()).to_f32()]);
             write3(CAM_FORWARD, [0.0, 0.0, -1.0]);
             write3(CAM_UP, [0.0, 1.0, 0.0]);
             write3(CAM_RIGHT, [1.0, 0.0, 0.0]);
@@ -324,7 +329,7 @@ pub fn play_back_this_frame_interpolation(buffer: GPtr<u8>, interpolation: f32, 
             }
             4 => {
                 let ped = pool_slot(PED_POOL, 0x7C4, ped_conversion(rd::<u8>(packet, 1)));
-                process_ped_update(ped, interpolation, buffer);
+                process_ped_update(ped.into(), interpolation, buffer);
             }
             5 => play_back_camera_packet(buffer, packet, interpolation),
             6 => {
@@ -332,8 +337,8 @@ pub fn play_back_this_frame_interpolation(buffer: GPtr<u8>, interpolation: f32, 
                 advance(buffer, 4);
             }
             7 => {
-                g::<u16>(0xC8_1320).write(u16::from(rd::<u8>(packet, 1)));
-                g::<u16>(0xC8_131C).write(u16::from(rd::<u8>(packet, 2)));
+                OLD_WEATHER_TYPE.set((u16::from(rd::<u8>(packet, 1))) as i16);
+                NEW_WEATHER_TYPE.set((u16::from(rd::<u8>(packet, 2))) as i16);
                 g::<u32>(0xC8_130C).write(rd::<u32>(packet, 4));
                 advance(buffer, 8);
             }
@@ -341,7 +346,7 @@ pub fn play_back_this_frame_interpolation(buffer: GPtr<u8>, interpolation: f32, 
                 if !out_timer.is_null() {
                     out_timer.write(rd::<u32>(packet, 4));
                 }
-                g::<u32>(0xB7_CB84).write(rd::<u32>(packet, 4));
+                TIME_MS.set(rd::<u32>(packet, 4));
                 advance(buffer, 8);
             }
             10 => {
@@ -358,7 +363,7 @@ pub fn play_back_this_frame_interpolation(buffer: GPtr<u8>, interpolation: f32, 
                 let bits = rd::<u8>(packet, 0xD);
                 g::<u8>(0xC7_C70C).write(bits & 1);
                 g::<u8>(0xC7_C70D).write((bits >> 1) & 1);
-                g::<u32>(0xB7_2914).write(u32::from(rd::<u8>(packet, 0xC)));
+                CURR_AREA.set((u32::from(rd::<u8>(packet, 0xC))) as i32);
                 advance(buffer, 0x10);
             }
             13 => {
@@ -399,7 +404,7 @@ fn table_entry(table: usize, packet: GPtr<u8>) -> usize {
 /// the packet's matrix (+4) scaled by `t` and added, the rows copied to RW; the focus = `t * packet + focus * (1 - t)`
 /// with `1 - t` rounded to an f32; `bIsUsingRemoteCar`; the offset advanced before the copy is destroyed.
 fn play_back_camera_packet(buffer: GPtr<u8>, packet: GPtr<u8>, t: f32) {
-    let rest = x(g::<f32>(ONE).read()).fsub_m(t);
+    let rest = x(ONE.get()).fsub_m(t);
     let rest_f32 = rest.to_f32();
     for row in [CAM_RIGHT, CAM_FORWARD, CAM_UP, CAM_POS] {
         for c in 0..3 {
@@ -439,8 +444,6 @@ const MOUSE_LEFT: usize = 0xB7_3418;
 const MOUSE_RIGHT: usize = 0xB7_3419;
 const MOUSE_X: usize = 0xB7_3424;
 const MOUSE_Y: usize = 0xB7_3428;
-/// `Scene.m_pRwCamera`.
-const SCENE_CAMERA: usize = 0xC1_703C;
 
 /// `|v| > 0.01` as the original tests it (the sign flipped unless `v >= 0`).
 fn moved(v: f32) -> bool {
@@ -590,7 +593,7 @@ pub fn process_look_around_cam() {
             refresh_camera_frame(frame);
         }
     }
-    rw_camera_set_near_clip_plane(g::<GPtr<u8>>(SCENE_CAMERA).read(), 0.5);
+    rw_camera_set_near_clip_plane(SCENE_CAMERA.get(), 0.5);
     if g::<u32>(FRAMES_ACTIVE).read() != 0 {
         if !find_player_ped(-1).is_null() {
             let ped = find_player_ped(-1);

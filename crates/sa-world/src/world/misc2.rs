@@ -30,8 +30,6 @@ sa_core::globals! {
 
 /// `CEntryExitManager::ms_visibleEntityList` (`CEntity*[32]`)
 const VISIBLE_ENTITY_LIST: usize = 0x96A738;
-/// `CGame::currArea`
-const CURR_AREA: usize = 0xB72914;
 
 pub use crate::bindings::get_engine_status;
 pub use crate::bindings::get_task_jet_pack;
@@ -148,11 +146,11 @@ pub fn garages_player_arrested_or_died() {
 /// the original's f32 roundings) is nearest in 3D (strictly nearer than 99999.9 and than the previous
 /// best); -1 when none.
 #[hook(addr = 0x44A240, conv = cdecl, name = "CGarages::FindGarageForObject", expect = "83 EC 30 8B 0D 24 C0 96 00")]
-pub fn find_garage_for_object(obj: GPtr<u8>) -> i32 {
+pub fn find_garage_for_object(obj: Object) -> i32 {
     let mut best = f32::from_bits(0x47C3_4FF3);
     let mut best_i = -1;
-    let m = rd::<GPtr<u8>>(obj, 0x14);
-    let pos = if m.is_null() { obj.byte_add(4) } else { m.byte_add(0x30) };
+    let m = obj.matrix().get();
+    let pos = if m.is_null() { obj.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     let mut i = 0u32;
     while i < NUM_GARAGES.get() {
         let garage = garages::garage(i as i32);
@@ -238,7 +236,7 @@ pub fn set_area_code_for_visible_objects() {
     let mut n = get_objects_in_frustum(arr, 6.0, GPtr::NULL) as u32;
     let player = super::common::find_player_ped(-1);
     NUM_VISIBLE_ENTITIES.set(0);
-    let mut area = g::<u32>(CURR_AREA).read();
+    let mut area = CURR_AREA.get() as u32;
     let mut k = 0;
     let mut cnt = 0u32;
     while n != 0 {
@@ -252,7 +250,7 @@ pub fn set_area_code_for_visible_objects() {
             NUM_VISIBLE_ENTITIES.set(cnt + 1);
             wr::<u8>(e, 0x2F, 13);
             cnt = NUM_VISIBLE_ENTITIES.get();
-            area = g::<u32>(CURR_AREA).read();
+            area = CURR_AREA.get() as u32;
         }
         k += 1;
     }
@@ -769,7 +767,7 @@ fn forbidden_area(pts: usize, n: i32, immediately: u8) {
 /// 0x8A5E58 (9 points) give wanted level 4 (the stat is read again for the second test).
 #[hook(addr = 0x441770, conv = cdecl, name = "CGameLogic::SetPlayerWantedLevelForForbiddenTerritories", expect = "83 EC 0C 53 8A 5C 24 14")]
 pub fn set_player_wanted_level_for_forbidden_territories(immediately: u8) {
-    if immediately == 0 && g::<u32>(0xB7CB4C).read() as u8 & 0x1F != 0x12 {
+    if immediately == 0 && FRAME_COUNTER.get() as u8 & 0x1F != 0x12 {
         return;
     }
     let mut c = [0f32; 3];
@@ -1609,6 +1607,10 @@ pub fn interior_get_random_tile(this: GPtr<u8>, status: i32, out_x: GPtr<i32>, o
 }
 
 use sa_math::fpu::fabs;
+use crate::views::Object;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::view::View;
+use sa_core::game::CURR_AREA;
 
 /// `Interior_c::IsPtInside(const CVector* pt, CVector margin)` (0x5913E0, thiscall, `ret 0x10`): the point
 /// relative to the centre (+0x48, each component stored as f32) projected on the three matrix axes

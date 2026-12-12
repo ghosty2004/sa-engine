@@ -46,10 +46,8 @@ orig! {
     fn std_seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x46FEE0 => unported;
     /// `FUN_00665dc0` (0x665DC0, `ret 8`): the XYOffset instance's seek position into `out`
     fn xy_seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x665DC0 => unported;
-    /// `CTaskComplexGoToPointAndStandStill::GoToPoint(const CVector&, float, float, bool)` (0x46FE60)
-    fn go_to_point_and_stand_still_go_to_point(t: GPtr<u8>, pos: GPtr<u8>, a: u32, b: u32, c: u32) = thiscall 0x46FE60 => unported;
     /// `CTask::MakeAbortable(CPed*, int, const CEvent*)` (vtable +0x18, AL)
-    fn task_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, e: u32) -> u8 = thiscall vslot 0x18 => unported;
+    fn task_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, e: u32) -> u8 = thiscall vslot 0x18 => unported;
     /// `CTaskComplexSeekEntityStandard::CreateSubTask(int, CPed*)` (0x46F1E0)
     fn std_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x46F1E0 => unported;
     /// `CTaskComplexSeekEntity<XYOffset>::CreateSubTask(int, CPed*)` (0x665270)
@@ -58,9 +56,9 @@ orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn task_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
     /// `CTaskComplex::CreateFirstSubTask(CPed*)` (vtable +0x24)
-    fn task_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
+    fn task_create_first_sub_task(t: GPtr<u8>, ped: Ped) -> GPtr<u8> = thiscall vslot 0x24 => unported;
     /// `CEntitySeekPosCalculator::ComputeEntitySeekPos(const CPed&, const CEntity&, CVector&)` (vtable +0)
-    fn calc_compute_pos(c: GPtr<u8>, ped: GPtr<u8>, e: u32, out: GPtr<u8>) = thiscall vslot 0x0 => unported;
+    fn calc_compute_pos(c: GPtr<u8>, ped: Ped, e: u32, out: GPtr<u8>) = thiscall vslot 0x0 => unported;
 }
 
 /// `CTimer::m_snTimeInMilliseconds`
@@ -77,15 +75,7 @@ use sa_core::field::gx as gf;
 /// calculator vtable at +0x40 (`extra` zeroed dwords after it), flags byte `(old & 0xF0) | b8 << 1 |
 /// b7`, move state 6 just before it, and the entity reference registered when set.
 #[allow(clippy::too_many_arguments)]
-fn seek_ctor(
-    this: GPtr<u8>,
-    vtbl: u32,
-    calc_vtbl: u32,
-    extra: isize,
-    args: [u32; 6],
-    b7: u32,
-    b8: u32,
-) -> GPtr<u8> {
+fn seek_ctor(this: GPtr<u8>, vtbl: u32, calc_vtbl: u32, extra: isize, args: [u32; 6], b7: u32, b8: u32) -> GPtr<u8> {
     task_complex_ctor(this.addr() as u32);
     for (off, a) in [0xC, 0x10, 0x14, 0x18].into_iter().zip(&args[..4]) {
         wr::<u32>(this, off, *a);
@@ -115,36 +105,42 @@ fn seek_ctor(
     wr::<u32>(this, fo - 4, 6);
     let e = rd::<GPtr<u8>>(this, 0xC);
     if !e.is_null() {
-        entity_register_reference(e, this.byte_add(0xC));
+        entity_register_reference(e.into(), this.byte_add(0xC));
     }
     this
 }
 
-/// `CTaskComplexSeekEntityStandard::Constructor(CEntity*, int, int, float, float, float, bool, bool)`
-/// (0x46AC10: `.HOODLUM` stub to 0x156E100, `ret 0x20`): vtbl 0x859DF8, calculator vtbl 0x859DC8,
-/// move state (+0x44) = 6, flags at +0x48.
-#[hook(addr = 0x46AC10, conv = thiscall, name = "CTaskComplexSeekEntityStandard::Constructor", expect = "E9 EB 34 10 01")]
-#[allow(clippy::too_many_arguments)]
-pub fn seek_entity_standard_ctor_46ac10(this: GPtr<u8>, e: u32, a: u32, b: u32, c: u32, d: u32, f: u32, b7: u32, b8: u32) -> GPtr<u8> {
-    seek_ctor(this, 0x859DF8, 0x859DC8, 0, [e, a, b, c, d, f], b7, b8)
+#[hook]
+impl TaskComplexSeekEntityStandard {
+    /// `CTaskComplexSeekEntityStandard::Constructor(CEntity*, int, int, float, float, float, bool, bool)`
+    /// (0x46AC10: `.HOODLUM` stub to 0x156E100, `ret 0x20`): vtbl 0x859DF8, calculator vtbl 0x859DC8,
+    /// move state (+0x44) = 6, flags at +0x48.
+    #[hook(addr = 0x46AC10, conv = thiscall, name = "CTaskComplexSeekEntityStandard::Constructor", expect = "E9 EB 34 10 01")]
+    #[allow(clippy::too_many_arguments)]
+    pub fn constructor(self, e: u32, a: u32, b: u32, c: u32, d: u32, f: u32, b7: u32, b8: u32) -> GPtr<u8> {
+        seek_ctor(self.into(), 0x859DF8, 0x859DC8, 0, [e, a, b, c, d, f], b7, b8)
+    }
 }
 
-/// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::Constructor` (0x661DC0, `ret 0x20`):
-/// vtbl 0x86FBB4, calculator vtbl 0x86F8F8 with its offset (+0x44..+0x4C) zeroed, move state (+0x50)
-/// = 6, flags at +0x54.
-#[hook(addr = 0x661DC0, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::Constructor", expect = "6A FF 68 53 49 84 00")]
-#[allow(clippy::too_many_arguments)]
-pub fn seek_entity_xy_ctor_661dc0(this: GPtr<u8>, e: u32, a: u32, b: u32, c: u32, d: u32, f: u32, b7: u32, b8: u32) -> GPtr<u8> {
-    seek_ctor(this, 0x86FBB4, 0x86F8F8, 0xC, [e, a, b, c, d, f], b7, b8)
+#[hook]
+impl TaskComplexSeekEntityXyOffset {
+    /// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::Constructor` (0x661DC0, `ret 0x20`):
+    /// vtbl 0x86FBB4, calculator vtbl 0x86F8F8 with its offset (+0x44..+0x4C) zeroed, move state (+0x50)
+    /// = 6, flags at +0x54.
+    #[hook(addr = 0x661DC0, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::Constructor", expect = "6A FF 68 53 49 84 00")]
+    #[allow(clippy::too_many_arguments)]
+    pub fn constructor(self, e: u32, a: u32, b: u32, c: u32, d: u32, f: u32, b7: u32, b8: u32) -> GPtr<u8> {
+        seek_ctor(self.into(), 0x86FBB4, 0x86F8F8, 0xC, [e, a, b, c, d, f], b7, b8)
+    }
 }
 
 /// `d² = dx² + dy²` (x87 order) from the ped to the calculator's seek position (computed into a
 /// stack vector through the calculator at +0x40).
-fn seek_dist2(this: GPtr<u8>, ped: GPtr<u8>) -> X87 {
+fn seek_dist2(this: GPtr<u8>, ped: Ped) -> X87 {
     let mut l = [0u32; 3];
     let lp = buf(&mut l);
     calc_compute_pos(this.byte_add(0x40), ped, rd::<u32>(this, 0xC), lp);
-    let pp = ent_pos(ped);
+    let pp = ent_pos(ped.into());
     let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(lp, 0));
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(lp, 4));
     dx.fmul(dx).fadd(dy.fmul(dy))
@@ -166,14 +162,9 @@ fn far_task_type(this: GPtr<u8>, d2: X87) -> i32 {
 
 /// The shared `CreateNextSubTask(CPed*)` body (`ret 4`); `fo` = flags offset, `create` = the
 /// instance's `CreateSubTask`.
-pub(crate) fn seek_create_next_sub_task(
-    this: GPtr<u8>,
-    ped: GPtr<u8>,
-    fo: isize,
-    create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>,
-) -> GPtr<u8> {
+pub(crate) fn seek_create_next_sub_task(this: GPtr<u8>, ped: Ped, fo: isize, create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     if rd::<u32>(this, 0xC) == 0 {
-        return create(this, 0x516, ped);
+        return create(this, 0x516, ped.into());
     }
     let t = task_get_task_type(rd::<GPtr<u8>>(this, 8));
     match t {
@@ -182,21 +173,21 @@ pub(crate) fn seek_create_next_sub_task(
             let r = x(rd::<f32>(this, 0x18));
             if !d2.fcom(r.fmul(r)).test_any(0x41) {
                 let ty = far_task_type(this, d2);
-                return create(this, ty, ped);
+                return create(this, ty, ped.into());
             }
             let f = rd::<u8>(this, fo);
             wr::<u8>(this, fo, f | 4);
-            create(this, if f & 2 != 0 { 0x398 } else { 0x516 }, ped)
+            create(this, if f & 2 != 0 { 0x398 } else { 0x516 }, ped.into())
         }
-        0x398 | 0xF4 => create(this, 0x516, ped),
+        0x398 | 0xF4 => create(this, 0x516, ped.into()),
         0x2CF => task_create_first_sub_task(this, ped),
         0x2C0 => {
-            let ty = if rd::<u32>(ped, 0x46C) & 0x100 != 0 { 0x516 } else { 0x2CF };
-            create(this, ty, ped)
+            let ty = if ped.ped_flags().read().bits() & 0x100 != 0 { 0x516 } else { 0x2CF };
+            create(this, ty, ped.into())
         }
         0xCB => {
-            if rd::<u32>(ped, 0xFC) != 0 {
-                create(this, 0xCB, ped)
+            if rd::<u32>(ped.ptr(), 0xFC) != 0 {
+                create(this, 0xCB, ped.into())
             } else {
                 task_create_first_sub_task(this, ped)
             }
@@ -205,39 +196,40 @@ pub(crate) fn seek_create_next_sub_task(
             let mut l = [0u32; 8];
             let st = buf(&mut l);
             stand_still_ctor(st, 0xFFFF_FFFFu32 as i32, 0, 0, f32::from_bits(0x4100_0000));
-            stand_still_process_ped(st, ped);
+            stand_still_process_ped(st, ped.into());
             stand_still_dtor(st);
-            create(this, 0x516, ped)
+            create(this, 0x516, ped.into())
         }
         _ => GPtr::NULL,
     }
 }
 
-/// `CTaskComplexSeekEntityStandard::CreateNextSubTask(CPed*)` (0x46EFF0, `ret 4`): by the finished
-/// sub task: no entity → 0x516; 0xDB → a stack `CTaskSimpleStandStill(-1, 0, 0, 8.0)` processed once
-/// (0x20 bytes), then 0x516; 0xCB → attached ? 0xCB : `CreateFirstSubTask`; 0xF4 / 0x398 → 0x516;
-/// 0x2C0 → in a vehicle ? 0x516 : 0x2CF; 0x2CF → `CreateFirstSubTask`; 0x387 / 0x38A → arrived
-/// (`d² <= r²`, NaN arrives) sets flag 4 and gives 0x398 (flag 2) or 0x516, else 0x387 / 0x38A by
-/// the slow-down radius; others null.
-#[hook(addr = 0x46EFF0, conv = thiscall, name = "CTaskComplexSeekEntityStandard::CreateNextSubTask", expect = "64 A1 00 00 00 00")]
-pub fn seek_entity_standard_create_next_sub_task_46eff0(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    seek_create_next_sub_task(this, ped, 0x48, std_create_sub_task)
+#[hook]
+impl TaskComplexSeekEntityStandard {
+    /// `CTaskComplexSeekEntityStandard::CreateNextSubTask(CPed*)` (0x46EFF0, `ret 4`): by the finished
+    /// sub task: no entity → 0x516; 0xDB → a stack `CTaskSimpleStandStill(-1, 0, 0, 8.0)` processed once
+    /// (0x20 bytes), then 0x516; 0xCB → attached ? 0xCB : `CreateFirstSubTask`; 0xF4 / 0x398 → 0x516;
+    /// 0x2C0 → in a vehicle ? 0x516 : 0x2CF; 0x2CF → `CreateFirstSubTask`; 0x387 / 0x38A → arrived
+    /// (`d² <= r²`, NaN arrives) sets flag 4 and gives 0x398 (flag 2) or 0x516, else 0x387 / 0x38A by
+    /// the slow-down radius; others null.
+    #[hook(addr = 0x46EFF0, conv = thiscall, name = "CTaskComplexSeekEntityStandard::CreateNextSubTask", expect = "64 A1 00 00 00 00")]
+    pub fn create_next_sub_task(self, ped: Ped) -> GPtr<u8> {
+        seek_create_next_sub_task(self.into(), ped, 0x48, std_create_sub_task)
+    }
 }
 
-/// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateNextSubTask(CPed*)` (0x665080,
-/// `ret 4`): as 0x46EFF0 with flags at +0x54 and `CreateSubTask` 0x665270.
-#[hook(addr = 0x665080, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateNextSubTask", expect = "64 A1 00 00 00 00")]
-pub fn seek_entity_xy_create_next_sub_task_665080(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    seek_create_next_sub_task(this, ped, 0x54, xy_create_sub_task)
+#[hook]
+impl TaskComplexSeekEntityXyOffset {
+    /// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateNextSubTask(CPed*)` (0x665080,
+    /// `ret 4`): as 0x46EFF0 with flags at +0x54 and `CreateSubTask` 0x665270.
+    #[hook(addr = 0x665080, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateNextSubTask", expect = "64 A1 00 00 00 00")]
+    pub fn create_next_sub_task(self, ped: Ped) -> GPtr<u8> {
+        seek_create_next_sub_task(self.into(), ped, 0x54, xy_create_sub_task)
+    }
 }
 
 /// The shared `CreateFirstSubTask(CPed*)` body (`ret 4`).
-pub(crate) fn seek_create_first_sub_task(
-    this: GPtr<u8>,
-    ped: GPtr<u8>,
-    fo: isize,
-    create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>,
-) -> GPtr<u8> {
+pub(crate) fn seek_create_first_sub_task(this: GPtr<u8>, ped: Ped, fo: isize, create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     let iv = rd::<u32>(this, 0x14);
     wr::<u32>(this, 0x28, g::<u32>(TIME_MS).read());
     wr::<u32>(this, 0x2C, iv);
@@ -249,51 +241,60 @@ pub(crate) fn seek_create_first_sub_task(
         wr::<u8>(this, 0x3C, 1);
     }
     if rd::<u32>(this, 0xC) == 0 {
-        return create(this, 0xDB, ped);
+        return create(this, 0xDB, ped.into());
     }
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 && rd::<u32>(ped, 0x58C) != 0 {
-        return create(this, 0x2C0, ped);
+    if ped.ped_flags().read().bits() & 0x100 != 0 && rd::<u32>(ped.ptr(), 0x58C) != 0 {
+        return create(this, 0x2C0, ped.into());
     }
     let d2 = seek_dist2(this, ped);
     let r = x(rd::<f32>(this, 0x18));
     if !d2.fcom(r.fmul(r)).test_parity(5) {
         wr::<u8>(this, fo, rd::<u8>(this, fo) | 4);
-        ped_set_move_state(ped, 1);
-        return create(this, 0xF4, ped);
+        ped_set_move_state(ped.into(), 1);
+        return create(this, 0xF4, ped.into());
     }
     let ty = far_task_type(this, d2);
-    create(this, ty, ped)
+    create(this, ty, ped.into())
 }
 
-/// `CTaskComplexSeekEntityStandard::CreateFirstSubTask(CPed*)` (0x46F6A0, `ret 4`): starts the
-/// seek timer (`+0x28 = now, +0x2C = +0x14`) and, when `+0x10 != -1`, the give-up timer; no entity →
-/// 0xDB; in a vehicle → 0x2C0; within the radius (`d² < r²`, NaN not) → flag 4, move state 1, 0xF4;
-/// else 0x387 / 0x38A as in `CreateNextSubTask`.
-#[hook(addr = 0x46F6A0, conv = thiscall, name = "CTaskComplexSeekEntityStandard::CreateFirstSubTask", expect = "83 EC 0C 56 8B F1")]
-pub fn seek_entity_standard_create_first_sub_task_46f6a0(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    seek_create_first_sub_task(this, ped, 0x48, std_create_sub_task)
+#[hook]
+impl TaskComplexSeekEntityStandard {
+    /// `CTaskComplexSeekEntityStandard::CreateFirstSubTask(CPed*)` (0x46F6A0, `ret 4`): starts the
+    /// seek timer (`+0x28 = now, +0x2C = +0x14`) and, when `+0x10 != -1`, the give-up timer; no entity →
+    /// 0xDB; in a vehicle → 0x2C0; within the radius (`d² < r²`, NaN not) → flag 4, move state 1, 0xF4;
+    /// else 0x387 / 0x38A as in `CreateNextSubTask`.
+    #[hook(addr = 0x46F6A0, conv = thiscall, name = "CTaskComplexSeekEntityStandard::CreateFirstSubTask", expect = "83 EC 0C 56 8B F1")]
+    pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
+        seek_create_first_sub_task(self.into(), ped, 0x48, std_create_sub_task)
+    }
 }
 
-/// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateFirstSubTask(CPed*)` (0x665600,
-/// `ret 4`): as 0x46F6A0 with flags at +0x54 and `CreateSubTask` 0x665270.
-#[hook(addr = 0x665600, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateFirstSubTask", expect = "83 EC 0C 56 8B F1")]
-pub fn seek_entity_xy_create_first_sub_task_665600(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    seek_create_first_sub_task(this, ped, 0x54, xy_create_sub_task)
+#[hook]
+impl TaskComplexSeekEntityXyOffset {
+    /// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateFirstSubTask(CPed*)` (0x665600,
+    /// `ret 4`): as 0x46F6A0 with flags at +0x54 and `CreateSubTask` 0x665270.
+    #[hook(addr = 0x665600, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateFirstSubTask", expect = "83 EC 0C 56 8B F1")]
+    pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
+        seek_create_first_sub_task(self.into(), ped, 0x54, xy_create_sub_task)
+    }
 }
 
-/// `CTaskComplexSeekEntityStandard::CreateSubTask(int, CPed*)` (0x46F1E0, `ret 8`): 0xDB →
-/// `CTaskSimpleTired(1000)`; 0xCB → `CTaskSimpleStandStill(2000, 0, 0, 8.0)`; 0xF4 → a sequence of
-/// (flag 2: turn to face the entity with `[0x86FC7C]`, `[0x86FC80]`) and a stand still (100 ms) —
-/// `AddTask` is called even on a null sequence; 0x2C0 → `CTaskComplexLeaveCar(vehicle, 0, 0, 1, 0)`;
-/// 0x2CF → `CTaskSimpleCarDrive(vehicle, 0, 0)` re-tabled as vtbl 0x859E50 with `+0x60 = 2000`,
-/// `+0x64..+0x6D = 0`; 0x387 → `CTaskComplexGoToPointAndStandStill(moveState, seekPos, +0x18, +0x1C,
-/// 0, 0)` with its `+0x24` bit 3 copied from the flags (on a null task too, as the original); 0x38A
-/// → `CTaskComplexFollowNodeRoute(moveState, seekPos, +0x18, +0x1C, +0x24, 0, -1, 1)`; 0x398 → turn
-/// to face; others (0x516 included) null. The seek position is computed into a stack vector and
-/// copied into a second one for the constructor.
-#[hook(addr = 0x46F1E0, conv = thiscall, name = "CTaskComplexSeekEntityStandard::CreateSubTask", expect = "64 A1 00 00 00 00")]
-pub fn seek_entity_standard_create_sub_task_46f1e0(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
-    seek_create_sub_task(this, ty, ped, 0x48)
+#[hook]
+impl TaskComplexSeekEntityStandard {
+    /// `CTaskComplexSeekEntityStandard::CreateSubTask(int, CPed*)` (0x46F1E0, `ret 8`): 0xDB →
+    /// `CTaskSimpleTired(1000)`; 0xCB → `CTaskSimpleStandStill(2000, 0, 0, 8.0)`; 0xF4 → a sequence of
+    /// (flag 2: turn to face the entity with `[0x86FC7C]`, `[0x86FC80]`) and a stand still (100 ms) —
+    /// `AddTask` is called even on a null sequence; 0x2C0 → `CTaskComplexLeaveCar(vehicle, 0, 0, 1, 0)`;
+    /// 0x2CF → `CTaskSimpleCarDrive(vehicle, 0, 0)` re-tabled as vtbl 0x859E50 with `+0x60 = 2000`,
+    /// `+0x64..+0x6D = 0`; 0x387 → `CTaskComplexGoToPointAndStandStill(moveState, seekPos, +0x18, +0x1C,
+    /// 0, 0)` with its `+0x24` bit 3 copied from the flags (on a null task too, as the original); 0x38A
+    /// → `CTaskComplexFollowNodeRoute(moveState, seekPos, +0x18, +0x1C, +0x24, 0, -1, 1)`; 0x398 → turn
+    /// to face; others (0x516 included) null. The seek position is computed into a stack vector and
+    /// copied into a second one for the constructor.
+    #[hook(addr = 0x46F1E0, conv = thiscall, name = "CTaskComplexSeekEntityStandard::CreateSubTask", expect = "64 A1 00 00 00 00")]
+    pub fn create_sub_task(self, ty: i32, ped: Ped) -> GPtr<u8> {
+        seek_create_sub_task(self.into(), ty, ped, 0x48)
+    }
 }
 
 /// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateSubTask(int, CPed*)` (0x665270: `nop; jmp`
@@ -302,13 +303,13 @@ pub fn seek_entity_standard_create_sub_task_46f1e0(this: GPtr<u8>, ty: i32, ped:
 // Not hookable: its entry bytes (0x665271..) are a code key protection code reads (0x407DF5 / 0x15650F8 `sub reg,
 // [0x665271]`); a phase B native.
 #[sa_core::native(addr = 0x665270, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateSubTask")]
-pub fn seek_entity_xy_create_sub_task_665270(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn seek_entity_xy_create_sub_task_665270(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> {
     seek_create_sub_task(this, ty, ped, 0x54)
 }
 
 /// The shared body of the two `CreateSubTask` instances: the flags at `flags` (+0x48 / +0x54) and the move state at
 /// `flags - 4` (+0x44 / +0x50); otherwise the bytes are the same.
-pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>, flags: isize) -> GPtr<u8> {
+pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isize) -> GPtr<u8> {
     match ty {
         0xDB => {
             let e = task_new(0x1C);
@@ -341,7 +342,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>, flags
             if e.is_null() {
                 GPtr::NULL
             } else {
-                leave_car_ctor(e, GPtr::from_addr(rd::<u32>(ped, 0x58C) as usize), 0, 0, 1, 0)
+                leave_car_ctor(e, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0, 0, 1, 0)
             }
         }
         0x2CF => {
@@ -349,7 +350,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>, flags
             if e.is_null() {
                 return GPtr::NULL;
             }
-            car_drive_simple_ctor(e, GPtr::from_addr(rd::<u32>(ped, 0x58C) as usize), GPtr::NULL, 0);
+            car_drive_simple_ctor(e, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), GPtr::NULL, 0);
             wr::<u32>(e, 0, 0x859E50);
             wr::<u32>(e, 0x60, 0x7D0);
             wr::<u32>(e, 0x64, 0);
@@ -416,13 +417,18 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>, flags
 }
 
 use sa_core::field::copy3;
+use crate::views::{TaskComplexGoToPointAndStandStill, TaskComplexSeekEntityStandard, TaskComplexSeekEntityXyOffset};
+use sa_world::views::Ped;
+use sa_core::view::View;
+use crate::views::PedGroupMembership;
+use sa_core::rdata;
 
 /// A boat (`+0x590 == 5`) entity `v` the ped stands on / touches (`ped +0x568` or `+0x584`).
-fn boat_under(ped: GPtr<u8>, v: GPtr<u8>) -> Option<bool> {
+fn boat_under(ped: Ped, v: GPtr<u8>) -> Option<bool> {
     if v.is_null() || rd::<u8>(v, 0x36) & 7 != 2 {
         return None;
     }
-    if rd::<GPtr<u8>>(ped, 0x568) != v && rd::<GPtr<u8>>(ped, 0x584) != v {
+    if ped.standing_on_entity().get() != v && ped.contact_entity().get() != v {
         return None;
     }
     Some(rd::<u32>(v, 0x590) == 5)
@@ -433,7 +439,7 @@ fn boat_under(ped: GPtr<u8>, v: GPtr<u8>) -> Option<bool> {
 /// found), offset in the boat's frame through a stack `CMatrix` (inverse of the boat matrix,
 /// attach fields zeroed, destroyed at the end), heading `_ftol(LimitRadianAngle(angle(dir.x,
 /// dir.y, 0, 0)))`, 0.2 and the current weapon; returns a new `CTaskSimpleStandStill(2000)`.
-fn attach_to_boat(ped: GPtr<u8>, boat: GPtr<u8>, xy: bool) -> GPtr<u8> {
+fn attach_to_boat(ped: Ped, boat: GPtr<u8>, xy: bool) -> GPtr<u8> {
     let mut l = [0u32; 40];
     let lp = buf(&mut l);
     let v1 = lp.byte_add(4);
@@ -441,7 +447,7 @@ fn attach_to_boat(ped: GPtr<u8>, boat: GPtr<u8>, xy: bool) -> GPtr<u8> {
     let p = lp.byte_add(0x1C);
     let o = lp.byte_add(0x40);
     let m = lp.byte_add(0x58);
-    let pp = ent_pos(ped);
+    let pp = ent_pos(ped.into());
     let bp = ent_pos(boat);
     if xy {
         vector_difference(v1, bp, pp);
@@ -452,7 +458,7 @@ fn attach_to_boat(ped: GPtr<u8>, boat: GPtr<u8>, xy: bool) -> GPtr<u8> {
     }
     copy3(n, v1);
     vector_normalise(n.cast::<[f32;3]>());
-    let c = g::<f32>(0x858C84).read();
+    let c = rdata::QUARTER.get();
     let a = x(rd::<f32>(n, 8)).fmul_m(c);
     let b = x(rd::<f32>(n, 4)).fmul_m(c);
     let cc = x(rd::<f32>(n, 0)).fmul_m(c);
@@ -478,68 +484,68 @@ fn attach_to_boat(ped: GPtr<u8>, boat: GPtr<u8>, xy: bool) -> GPtr<u8> {
     vector_from_multiply3x3(o, m, v1);
     let ang = general_get_radian_angle_between_points(rd::<f32>(n, 0), rd::<f32>(n, 4), 0.0, 0.0);
     let lim = general_limit_radian_angle(f32_of(ang));
-    let slot = i32::from(rd::<i8>(ped, 0x718));
-    let w = rd::<u32>(ped, 0x5A0 + slot as isize * 0x1C);
+    let slot = i32::from(ped.active_weapon_slot().read());
+    let w = rd::<u32>(ped.ptr(), 0x5A0 + slot as isize * 0x1C);
     let dir = ftol32(lim) as u32;
-    ped_attach_to_entity(ped, boat, f32::from_bits(rd::<u32>(o, 0)).to_bits(), f32::from_bits(rd::<u32>(o, 4)).to_bits(), f32::from_bits(rd::<u32>(o, 8)).to_bits(), dir, f32::from_bits(0x3E4C_CCCD).to_bits(), w as i32);
+    ped_attach_to_entity(ped.into(), boat, f32::from_bits(rd::<u32>(o, 0)).to_bits(), f32::from_bits(rd::<u32>(o, 4)).to_bits(), f32::from_bits(rd::<u32>(o, 8)).to_bits(), dir, f32::from_bits(0x3E4C_CCCD).to_bits(), w as i32);
     let t = task_new(0x20);
     let t = if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 0x7D0, 0, 0, f32::from_bits(0x4100_0000)) };
     matrix_dtor(m);
     t
 }
 
-/// `CTaskComplexSeekEntityStandard::ControlSubTask(CPed*)` (0x46F800, `ret 4`; the epilogue goes
-/// through the straight protection stub 0x403979). In order:
-/// - a ped target of the same group standing on a boat the ped also touches (`+0x568`, then
-///   `+0x584`; target `+0x40` bit 8 skips): attached peds stay; else, unless the sub task is 0xCB,
-///   an abortable sub task is replaced by the attach-to-boat stand still (returned directly);
-///   attached without a boat → `DettachPedFromEntity`;
-/// - for a 0x38A / 0x387 sub task: no target → abort and return null; the give-up timer (+0x34,
-///   +0x38, started by +0x3C, restarted by +0x3D) expired → abort, then `CTaskSimpleTired(1000)`
-///   with flag 1 or null; the seek timer (+0x28) expired → restart it, recompute the seek position
-///   (stack) and `d² = dx² + dy²` (stored as f32): a route (0x38A) within `(slow - [0x858624])²`
-///   (`d² < q²`) aborts into a go-to-point (0x387, returned directly), else `SetTarget`; a go-to
-///   (flag `+0x24` bit 4 clear) beyond `(slow + [0x858624])²` aborts into a new follow-node-route
-///   (returned directly), else `GoToPoint`;
-/// - a player target whose group holds the ped, with ped `+0x534` in 5..7, says 0x5B every 0x4000
-///   frames (`(u16 +0x20 + CTimer::m_FrameCounter) & 0x3FFF == 0`).
-#[hook(addr = 0x46F800, conv = thiscall, name = "CTaskComplexSeekEntityStandard::ControlSubTask", expect = "6A FF 68 F2 80 83 00")]
-pub fn seek_entity_standard_control_sub_task_46f800(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    seek_control_sub_task(this, ped, false)
+#[hook]
+impl TaskComplexSeekEntityStandard {
+    /// `CTaskComplexSeekEntityStandard::ControlSubTask(CPed*)` (0x46F800, `ret 4`; the epilogue goes
+    /// through the straight protection stub 0x403979). In order:
+    /// - a ped target of the same group standing on a boat the ped also touches (`+0x568`, then
+    ///   `+0x584`; target `+0x40` bit 8 skips): attached peds stay; else, unless the sub task is 0xCB,
+    ///   an abortable sub task is replaced by the attach-to-boat stand still (returned directly);
+    ///   attached without a boat → `DettachPedFromEntity`;
+    /// - for a 0x38A / 0x387 sub task: no target → abort and return null; the give-up timer (+0x34,
+    ///   +0x38, started by +0x3C, restarted by +0x3D) expired → abort, then `CTaskSimpleTired(1000)`
+    ///   with flag 1 or null; the seek timer (+0x28) expired → restart it, recompute the seek position
+    ///   (stack) and `d² = dx² + dy²` (stored as f32): a route (0x38A) within `(slow - [0x858624])²`
+    ///   (`d² < q²`) aborts into a go-to-point (0x387, returned directly), else `SetTarget`; a go-to
+    ///   (flag `+0x24` bit 4 clear) beyond `(slow + [0x858624])²` aborts into a new follow-node-route
+    ///   (returned directly), else `GoToPoint`;
+    /// - a player target whose group holds the ped, with ped `+0x534` in 5..7, says 0x5B every 0x4000
+    ///   frames (`(u16 +0x20 + CTimer::m_FrameCounter) & 0x3FFF == 0`).
+    #[hook(addr = 0x46F800, conv = thiscall, name = "CTaskComplexSeekEntityStandard::ControlSubTask", expect = "6A FF 68 F2 80 83 00")]
+    pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
+        seek_control_sub_task(self.into(), ped.into(), false)
+    }
 }
 
-/// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::ControlSubTask(CPed*)` (0x665760,
-/// `ret 4`; epilogue through the straight stub 0x40149E): as 0x46F800 with flags at +0x54, move
-/// state at +0x50, `CreateSubTask` 0x665270 and seek position 0x665DC0; differences in the bytes:
-/// the boat direction comes from a `CVector::Difference` call, the seek timer test is inlined
-/// (`+0x30` started, `+0x31` restart, `now >= +0x28 + +0x2C`) instead of `CTaskTimer::IsOutOfTime`,
-/// and `d² = dx² + dy²` is computed inline from the ped position (no `Difference` call, no stored
-/// difference vector).
-#[hook(addr = 0x665760, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::ControlSubTask", expect = "6A FF 68 42 4D 84 00")]
-pub fn seek_entity_xy_control_sub_task_665760(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    seek_control_sub_task(this, ped, true)
+#[hook]
+impl TaskComplexSeekEntityXyOffset {
+    /// `CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::ControlSubTask(CPed*)` (0x665760,
+    /// `ret 4`; epilogue through the straight stub 0x40149E): as 0x46F800 with flags at +0x54, move
+    /// state at +0x50, `CreateSubTask` 0x665270 and seek position 0x665DC0; differences in the bytes:
+    /// the boat direction comes from a `CVector::Difference` call, the seek timer test is inlined
+    /// (`+0x30` started, `+0x31` restart, `now >= +0x28 + +0x2C`) instead of `CTaskTimer::IsOutOfTime`,
+    /// and `d² = dx² + dy²` is computed inline from the ped position (no `Difference` call, no stored
+    /// difference vector).
+    #[hook(addr = 0x665760, conv = thiscall, name = "CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::ControlSubTask", expect = "6A FF 68 42 4D 84 00")]
+    pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
+        seek_control_sub_task(self.into(), ped.into(), true)
+    }
 }
 
 /// The shared `ControlSubTask` body; `xy` selects the XYOffset instance.
 fn seek_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>, xy: bool) -> GPtr<u8> {
     let create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8> = if xy { xy_create_sub_task } else { std_create_sub_task };
     let seek_pos: fn(GPtr<u8>, GPtr<u8>, GPtr<u8>) -> GPtr<u8> = if xy { xy_seek_pos } else { std_seek_pos };
-    seek_control_sub_task_with(this, ped, xy, create, seek_pos)
+    seek_control_sub_task_with(this, Ped::from(ped), xy, create, seek_pos)
 }
 
 /// [`seek_control_sub_task`] with the instance's own `CreateSubTask` and seek-position function (instances with the
 /// XYOffset layout and bytes but their own copies of those two, e.g. vt_87004c).
-pub(crate) fn seek_control_sub_task_with(
-    this: GPtr<u8>,
-    ped: GPtr<u8>,
-    xy: bool,
-    create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>,
-    seek_pos: fn(GPtr<u8>, GPtr<u8>, GPtr<u8>) -> GPtr<u8>,
-) -> GPtr<u8> {
+pub(crate) fn seek_control_sub_task_with(this: GPtr<u8>, ped: Ped, xy: bool, create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>, seek_pos: fn(GPtr<u8>, GPtr<u8>, GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     let (fo, mso): (isize, isize) = if xy { (0x54, 0x50) } else { (0x48, 0x44) };
     let mut r = rd::<GPtr<u8>>(this, 8);
     let e = rd::<GPtr<u8>>(this, 0xC);
-    if !e.is_null() && rd::<u8>(e, 0x36) & 7 == 3 && ped_groups_are_in_same_group(ped, e) != 0 {
+    if !e.is_null() && rd::<u8>(e, 0x36) & 7 == 3 && ped_groups_are_in_same_group(ped.into(), e) != 0 {
         let mut boat = GPtr::NULL;
         if rd::<u32>(e, 0x40) & 0x100 == 0 {
             match boat_under(ped, rd::<GPtr<u8>>(e, 0x568)) {
@@ -552,9 +558,9 @@ pub(crate) fn seek_control_sub_task_with(
                 }
             }
         }
-        if rd::<u32>(ped, 0xFC) != 0 {
+        if rd::<u32>(ped.ptr(), 0xFC) != 0 {
             if boat.is_null() {
-                ped_dettach_from_entity(ped);
+                ped_dettach_from_entity(ped.into());
             }
         } else if !boat.is_null()
             && task_get_task_type(rd::<GPtr<u8>>(this, 8)) != 0xCB
@@ -614,28 +620,28 @@ pub(crate) fn seek_control_sub_task_with(
         wr::<u32>(this, 0x28, now);
         wr::<u32>(this, 0x2C, iv);
         wr::<u8>(this, 0x30, 1);
-        seek_pos(this, out, ped);
+        seek_pos(this, out, ped.into());
         let d2 = if xy {
-            let pp = ent_pos(ped);
+            let pp = ent_pos(ped.into());
             let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(out, 0));
             let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(out, 4));
             f32_of(dx.fmul(dx).fadd(dy.fmul(dy)))
         } else {
             let d = lp.byte_add(0x28);
-            vector_difference(d, ent_pos(ped), out);
+            vector_difference(d, ent_pos(ped.into()), out);
             let dx = x(rd::<f32>(d, 0)).fmul_m(rd::<f32>(d, 0));
             let dy = x(rd::<f32>(d, 4)).fmul_m(rd::<f32>(d, 4));
             wr::<u32>(d, 8, 0);
             f32_of(dx.fadd(dy))
         };
-        let near = g::<f32>(0x858624).read();
+        let near = rdata::ONE.get();
         if task_get_task_type(rd::<GPtr<u8>>(this, 8)) == 0x38A {
             let s = rd::<f32>(this, 0x20);
             if x(s).fcom(gf(0x858B50)).test_parity(0x44) {
                 let q = x(s).fsub_m(near);
                 if !x(d2).fcom(q.fmul(q)).test_parity(5) {
                     if task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, 0) != 0 {
-                        return create(this, 0x387, ped);
+                        return create(this, 0x387, ped.into());
                     }
                     r = rd::<GPtr<u8>>(this, 8);
                     break 'f;
@@ -643,7 +649,7 @@ pub(crate) fn seek_control_sub_task_with(
             }
             follow_node_route_set_target(
                 rd::<GPtr<u8>>(this, 8),
-                ped,
+                ped.into(),
                 out,
                 rd::<u32>(this, 0x18),
                 rd::<u32>(this, 0x1C),
@@ -666,11 +672,11 @@ pub(crate) fn seek_control_sub_task_with(
                             return GPtr::NULL;
                         }
                         let (a, b, c) = (rd::<u32>(this, 0x24), rd::<u32>(this, 0x1C), rd::<u32>(this, 0x18));
-                        let pos = seek_pos(this, lp.byte_add(0x4C), ped);
+                        let pos = seek_pos(this, lp.byte_add(0x4C), ped.into());
                         return follow_node_route_ctor(t, rd::<u32>(this, mso), pos, c, b, a, 0, 0xFFFF_FFFF, 1);
                     }
                 } else {
-                    go_to_point_and_stand_still_go_to_point(sub, out, rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C), 0);
+                    TaskComplexGoToPointAndStandStill::from(sub).go_to_point(out, rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C), 0);
                 }
             }
         }
@@ -681,12 +687,12 @@ pub(crate) fn seek_control_sub_task_with(
         let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
         let id = rd::<i32>(pd, 0x38);
         let gm = GPtr::<u8>::from_addr(id.wrapping_mul(0x2D4).wrapping_add(0xC09928) as u32 as usize);
-        if membership_is_member(gm, ped) as u8 != 0 {
-            let ms = rd::<u32>(ped, 0x534);
+        if membership_is_member(PedGroupMembership::from(gm), ped) as u8 != 0 {
+            let ms = ped.move_state().read() as u32;
             if (5..=7).contains(&ms)
-                && u32::from(rd::<u16>(ped, 0x20)).wrapping_add(g::<u32>(0xB7CB4C).read()) & 0x3FFF == 0
+                && u32::from(ped.random_seed().read()).wrapping_add(g::<u32>(0xB7CB4C).read()) & 0x3FFF == 0
             {
-                ped_say(ped, 0x5B, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
+                ped_say(ped.into(), 0x5B, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }
         }
     }
@@ -695,15 +701,15 @@ pub(crate) fn seek_control_sub_task_with(
 
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_SEEK_ENTITY_STANDARD_CTOR_46AC10,
-    HOOK_SEEK_ENTITY_XY_CTOR_661DC0,
-    HOOK_SEEK_ENTITY_STANDARD_CREATE_NEXT_SUB_TASK_46EFF0,
-    HOOK_SEEK_ENTITY_XY_CREATE_NEXT_SUB_TASK_665080,
-    HOOK_SEEK_ENTITY_STANDARD_CREATE_FIRST_SUB_TASK_46F6A0,
-    HOOK_SEEK_ENTITY_XY_CREATE_FIRST_SUB_TASK_665600,
-    HOOK_SEEK_ENTITY_STANDARD_CREATE_SUB_TASK_46F1E0,
-    HOOK_SEEK_ENTITY_STANDARD_CONTROL_SUB_TASK_46F800,
-    HOOK_SEEK_ENTITY_XY_CONTROL_SUB_TASK_665760,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_STANDARD_CONSTRUCTOR,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_XY_OFFSET_CONSTRUCTOR,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_STANDARD_CREATE_NEXT_SUB_TASK,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_XY_OFFSET_CREATE_NEXT_SUB_TASK,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_STANDARD_CREATE_FIRST_SUB_TASK,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_XY_OFFSET_CREATE_FIRST_SUB_TASK,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_STANDARD_CREATE_SUB_TASK,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_STANDARD_CONTROL_SUB_TASK,
+    HOOK_TASK_COMPLEX_SEEK_ENTITY_XY_OFFSET_CONTROL_SUB_TASK,
 ];
 
 /// `general_get_radian_angle_between_points_st0` with its ST0 result as `X87` (orig! returns stay register-sized).

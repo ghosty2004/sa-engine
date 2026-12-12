@@ -595,7 +595,7 @@ pub fn process_commands_300_to_399(s: Scr, command: u32) -> i8 {
             let r = wrap_heading_deg(sp(1)).fmul_m(f(K_DEG2RAD)).to_f32();
             set_heading(obj, r);
             update_rw_matrix(obj);
-            update_rw_frame(obj);
+            update_rw_frame(obj.into());
             world_add(obj);
         }
         // 0179 IS_CHAR_TOUCHING_OBJECT (0x47CD71): no null checks; both lookups first; flag =

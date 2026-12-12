@@ -26,6 +26,7 @@ use crate::bindings::damage_calc_ctor;
 use crate::bindings::event_damage_ctor;
 use crate::bindings::funhouse_cheat;
 use sa_core::bindings::ped_give_weapon as give_weapon;
+use sa_core::timer::TIME_MS;
 
 /// Toggles a cheat's state byte (`test dl, dl; sete al`), returning the new state.
 fn toggle(addr: usize) -> bool {
@@ -66,7 +67,7 @@ pub fn suicide_cheat() {
     let c = GPtr::from_raw(&mut calc as *mut [u32; 8]).cast::<u8>();
     let e = GPtr::from_raw(&mut ev as *mut [u32; 0x20]).cast::<u8>();
     damage_calc_ctor(c, GPtr::<u8>::addr(GPtr::NULL) as u32, 1000.0f32.to_bits(), 0, 3, 0);
-    event_damage_ctor(e, GPtr::NULL, g::<u32>(0xB7_CB84).read(), 0, 3, 0, 0, 0);
+    event_damage_ctor(e, GPtr::NULL, TIME_MS.get(), 0, 3, 0, 0, 0);
     if event_damage_affects_ped(e, find_player_ped(-1)) != 0 {
         compute_damage_response(c, find_player_ped(-1), e.byte_add(0x38), 1);
     } else {

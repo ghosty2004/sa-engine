@@ -20,15 +20,19 @@ use sa_world::bindings::task_use_atm_ctor as use_atm_ctor;
 use crate::bindings::sit_ctor_o;
 use sa_world::bindings::stand_still_ctor;
 use sa_world::bindings::sunbathe_ctor;
+use crate::views::{PedAttractor, PedAttractorManager, TaskComplexGoToAttractor};
+use sa_world::views::{Ped, PedFlags3};
+use sa_core::view::View;
+use sa_core::rdata;
 orig! {
     /// `CPedAttractor::GetType()` (vtable slot 0)
     fn attractor_get_type(a: GPtr<u8>) -> u32 = thiscall vslot 0x0 => unported;
     /// `CPedAttractor` deleting destructor (vtable slot 4)
     fn attractor_delete(a: GPtr<u8>, flags: u32) = thiscall vslot 0x4 => unported;
     /// `CPedAttractor::BroadcastDeparture(CPed*)` (vtable slot 0x14, `ret 4`)
-    fn broadcast_departure_v(a: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall vslot 0x14 => unported;
+    fn broadcast_departure_v(a: GPtr<u8>, ped: Ped) -> u8 = thiscall vslot 0x14 => unported;
     /// `CTask::MakeAbortable(CPed*, int priority, const CEvent*)` (vtable slot 0x18, `ret 0xC`)
-    fn task_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    fn task_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
     /// `CTaskComplexWaitForBus()` (0x632900)
     fn wait_for_bus_ctor(t: GPtr<u8>) -> GPtr<u8> = thiscall 0x632900 => unported;
     /// `CTaskComplexWaitForDryWeather()` (0x632800)
@@ -36,15 +40,14 @@ orig! {
     /// `CScriptsForBrains::HasAttractorScriptBrainWithThisNameLoaded(const char*)` (0x46AB20, on 0xA90CF0)
     fn brain_loaded(s: GPtr<u8>, name: GPtr<u8>) -> u8 = thiscall 0x46AB20 => unported;
     /// `CScriptsForBrains::StartAttractorScriptBrainWithThisName(const char*, CPed*, bool)` (0x46B390, `ret 0xC`)
-    fn brain_start(s: GPtr<u8>, name: GPtr<u8>, ped: GPtr<u8>, flag: u32) = thiscall 0x46B390 => unported;
+    fn brain_start(s: GPtr<u8>, name: GPtr<u8>, ped: Ped, flag: u32) = thiscall 0x46B390 => unported;
     /// `CScriptedBrainTaskStore::Clear(CPed*)` (0x635850)
-    fn brain_task_store_clear(ped: GPtr<u8>) = cdecl 0x635850 => unported;
+    fn brain_task_store_clear(ped: Ped) = cdecl 0x635850 => unported;
     /// `CTaskComplexUseScriptedBrain(const char*)` (0x6358B0, `ret 4`)
     fn use_scripted_brain_ctor(t: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> = thiscall 0x6358B0 => unported;
     /// `CTaskComplexUseScriptedAttractor(CPedAttractor*)` (0x633330, `ret 4`)
     fn use_scripted_attractor_ctor(t: GPtr<u8>, a: GPtr<u8>) -> GPtr<u8> = thiscall 0x633330 => unported;
-    fn broadcast_departure_t_o(m: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: GPtr<u8>) -> u8 = thiscall 0x5EC660 => broadcast_departure_t;
-    fn manager_broadcast_departure_o(m: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>) -> u8 = thiscall 0x5EC980 => manager_broadcast_departure;
+    fn broadcast_departure_t_o(m: GPtr<u8>, ped: Ped, a: GPtr<u8>, arr: GPtr<u8>) -> u8 = thiscall 0x5EC660 => broadcast_departure_t;
 }
 
 /// `g_InterestingEvents`
@@ -57,22 +60,28 @@ fn count4(a: GPtr<u8>, first: isize) -> i32 {
     if f == 0 { 0 } else { (rd::<u32>(a, first + 4).wrapping_sub(f) as i32) >> 2 }
 }
 
-/// `CTaskComplexGoToAttractor::MakeAbortable(CPed*, int, const CEvent*)` (0x66B6B0, thiscall, `ret 0xC`): the sub-task's
-/// (+8) `MakeAbortable` with the same arguments (tail jump).
-#[hook(addr = 0x66B6B0, conv = thiscall, name = "CTaskComplexGoToAttractor::MakeAbortable", expect = "8B 49 08 8B 01 FF 60 18",
-       route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn go_to_attractor_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 {
-    task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, prio, ev)
+#[hook]
+impl TaskComplexGoToAttractor {
+    /// `CTaskComplexGoToAttractor::MakeAbortable(CPed*, int, const CEvent*)` (0x66B6B0, thiscall, `ret 0xC`): the sub-task's
+    /// (+8) `MakeAbortable` with the same arguments (tail jump).
+    #[hook(addr = 0x66B6B0, conv = thiscall, name = "CTaskComplexGoToAttractor::MakeAbortable", expect = "8B 49 08 8B 01 FF 60 18",
+           route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn make_abortable(self, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 {
+        task_make_abortable(self.sub_task().read().into(), ped, prio, ev)
+    }
 }
 
-/// `CPedAttractor::GetHeadOfQueue()` (0x5EB590, thiscall): the first queued ped (+0x20), null for an empty queue.
-#[hook(addr = 0x5EB590, conv = thiscall, name = "CPedAttractor::GetHeadOfQueue", expect = "8B 51 20 85 D2 74 0C",
-       route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn get_head_of_queue(this: GPtr<u8>) -> GPtr<u8> {
-    if count4(this, 0x20) == 0 {
-        return GPtr::NULL;
+#[hook]
+impl PedAttractor {
+    /// `CPedAttractor::GetHeadOfQueue()` (0x5EB590, thiscall): the first queued ped (+0x20), null for an empty queue.
+    #[hook(addr = 0x5EB590, conv = thiscall, name = "CPedAttractor::GetHeadOfQueue", expect = "8B 51 20 85 D2 74 0C",
+           route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn get_head_of_queue(self) -> GPtr<u8> {
+        if count4(self.into(), 0x20) == 0 {
+            return GPtr::NULL;
+        }
+        GPtr::<GPtr<u8>>::from_addr(rd::<u32>(self.ptr(), 0x20) as usize).read()
     }
-    GPtr::<GPtr<u8>>::from_addr(rd::<u32>(this, 0x20) as usize).read()
 }
 
 /// `CPedAttractor::GetTailOfQueue()` (0x5EB5B0, thiscall): the last queued ped, null for an empty queue.
@@ -108,22 +117,22 @@ pub fn sit_down_then_idle_then_stand_up_ctor(this: GPtr<u8>, ms: i32, on_step: u
 #[hook(addr = 0x632730, conv = thiscall, name = "CTaskComplexUseAttractor::CreateNextSubTask",
        expect = "56 57 8B F9 8B 4F 0C 8B 01", route = "L2", hazards = "none",
        recs = "grove-walk", note = "rand() at 0x63276E")]
-pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let a = rd::<GPtr<u8>>(this, 0xC);
     match attractor_get_type(a) {
         0 => {
             let r = at_site(0x632773, rand) & 0xFFFF;
-            let v = ftol32(xi(r).fmul_m(g::<f32>(0x858B14).read()).fmul_m(g::<f32>(0x859B60).read()));
+            let v = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(g::<f32>(0x859B60).read()));
             let d = 20i32.wrapping_sub(v.wrapping_mul(20));
-            wr::<u16>(ped, 0x756, rd::<u16>(ped, 0x756).wrapping_add(d as u16));
+            ped.money_count().write(((ped.money_count().read() as u16).wrapping_add(d as u16)) as i16);
         }
         3 => {
-            let w = rd::<u16>(ped, 0x756);
-            wr::<u16>(ped, 0x756, w.saturating_sub(10));
+            let w = ped.money_count().read() as u16;
+            ped.money_count().write(w.saturating_sub(10) as i16);
         }
         _ => {}
     }
-    manager_broadcast_departure_o(get_ped_attractor_manager(), ped, rd::<GPtr<u8>>(this, 0xC));
+    PedAttractorManager::from(get_ped_attractor_manager()).broadcast_departure(ped, rd::<GPtr<u8>>(this, 0xC));
     GPtr::NULL
 }
 
@@ -133,7 +142,7 @@ pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr
 #[hook(addr = 0x6327C0, conv = thiscall, name = "CTaskComplexUseAttractor::ControlSubTask",
        expect = "56 8B F1 8B 46 0C 85 C0", route = "L2", hazards = "none",
        recs = "grove-walk")]
-pub fn use_attractor_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn use_attractor_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let a = rd::<GPtr<u8>>(this, 0xC);
     if !a.is_null() {
         let e = rd::<GPtr<u8>>(a, 8);
@@ -155,10 +164,10 @@ pub fn use_attractor_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
 #[hook(addr = 0x6385D0, conv = thiscall, name = "CTaskComplexUseAttractor::CreateFirstSubTask",
        expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "the sit task's flag arguments carry register residue above their low byte")]
-pub fn use_attractor_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    interesting_events_add(GPtr::from_addr(INTERESTING_EVENTS), 3, ped);
+pub fn use_attractor_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    interesting_events_add(GPtr::from_addr(INTERESTING_EVENTS), 3, ped.into());
     let a = rd::<GPtr<u8>>(this, 0xC);
-    let flag21 = (rd::<u32>(ped, 0x474) >> 21) & 1;
+    let flag21 = (ped.ped_flags3().read().bits() >> 21) & 1;
     let new = |size: u32, f: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {
         let t = task_new(size);
         if t.is_null() { GPtr::NULL } else { f(t) }
@@ -191,15 +200,15 @@ pub fn use_attractor_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPt
         _ => GPtr::NULL,
     };
     if task.is_null() {
-        manager_broadcast_departure_o(get_ped_attractor_manager(), ped, rd::<GPtr<u8>>(this, 0xC));
+        PedAttractorManager::from(get_ped_attractor_manager()).broadcast_departure(ped, rd::<GPtr<u8>>(this, 0xC));
     }
-    wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) & 0xFFDF_FFFF);
+    ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & 0xFFDF_FFFF));
     task
 }
 
 /// Type 5 of `CreateFirstSubTask`: the attractor's script brain.
-fn use_scripted_brain(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(ped, 0x474) & 0x80_0000 != 0 {
+fn use_scripted_brain(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    if ped.ped_flags3().read().bits() & 0x80_0000 != 0 {
         return GPtr::NULL;
     }
     let brains = GPtr::<u8>::from_addr(SCRIPTS_FOR_BRAINS);
@@ -213,7 +222,7 @@ fn use_scripted_brain(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
         return GPtr::NULL;
     }
     if rd::<u8>(e, 0x36) & 7 != 4 || rd::<u8>(e, 0x143) & 1 != 0 {
-        brain_start(brains, a.byte_add(0x84), ped, (rd::<u32>(ped, 0x474) >> 21) & 1);
+        brain_start(brains, a.byte_add(0x84), ped, (ped.ped_flags3().read().bits() >> 21) & 1);
     }
     brain_task_store_clear(ped);
     let t = task_new(0x1C);
@@ -227,7 +236,7 @@ fn use_scripted_brain(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x5EC660, conv = thiscall, name = "CPedAttractorManager::BroadcastDeparture<CPedAttractor>",
        expect = "53 56 57 8B 7C 24 14 85 FF", route = "L2",
        hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
-pub fn broadcast_departure_t(_this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: GPtr<u8>) -> u8 {
+pub fn broadcast_departure_t(_this: GPtr<u8>, ped: Ped, a: GPtr<u8>, arr: GPtr<u8>) -> u8 {
     if a.is_null() {
         return 0;
     }
@@ -264,36 +273,39 @@ pub fn broadcast_departure_t(_this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>, arr: G
     1
 }
 
-/// `CPedAttractorManager::BroadcastDeparture(CPed*, CPedAttractor*)` (0x5EC980, thiscall, `ret 8`): AL = 0 for a null
-/// attractor, a ped not registered with an effect or a type above 9; else the template on the type's vector.
-#[hook(addr = 0x5EC980, conv = thiscall, name = "CPedAttractorManager::BroadcastDeparture-",
-       expect = "56 57 8B 7C 24 10 85 FF", route = "L2", hazards = "ax-al-return",
-       recs = "grove-walk")]
-pub fn manager_broadcast_departure(this: GPtr<u8>, ped: GPtr<u8>, a: GPtr<u8>) -> u8 {
-    if a.is_null() || is_ped_registered_with_effect(this, ped) == 0 {
-        return 0;
+#[hook]
+impl PedAttractorManager {
+    /// `CPedAttractorManager::BroadcastDeparture(CPed*, CPedAttractor*)` (0x5EC980, thiscall, `ret 8`): AL = 0 for a null
+    /// attractor, a ped not registered with an effect or a type above 9; else the template on the type's vector.
+    #[hook(addr = 0x5EC980, conv = thiscall, name = "CPedAttractorManager::BroadcastDeparture-",
+           expect = "56 57 8B 7C 24 10 85 FF", route = "L2", hazards = "ax-al-return",
+           recs = "grove-walk")]
+    pub fn broadcast_departure(self, ped: Ped, a: GPtr<u8>) -> u8 {
+        if a.is_null() || is_ped_registered_with_effect(self.into(), ped.into()) == 0 {
+            return 0;
+        }
+        let t = attractor_get_type(a);
+        if t > 9 {
+            return 0;
+        }
+        let arr = match t {
+            0 => self.ptr().byte_add(0x10),
+            1 => self.into(),
+            _ => self.ptr().byte_add(0x10 * t as isize),
+        };
+        broadcast_departure_t_o(self.into(), ped, a, arr)
     }
-    let t = attractor_get_type(a);
-    if t > 9 {
-        return 0;
-    }
-    let arr = match t {
-        0 => this.byte_add(0x10),
-        1 => this,
-        _ => this.byte_add(0x10 * t as isize),
-    };
-    broadcast_departure_t_o(this, ped, a, arr)
 }
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_GO_TO_ATTRACTOR_MAKE_ABORTABLE,
-    HOOK_GET_HEAD_OF_QUEUE,
+    HOOK_TASK_COMPLEX_GO_TO_ATTRACTOR_MAKE_ABORTABLE,
+    HOOK_PED_ATTRACTOR_GET_HEAD_OF_QUEUE,
     HOOK_GET_TAIL_OF_QUEUE,
     HOOK_SIT_DOWN_THEN_IDLE_THEN_STAND_UP_CTOR,
     HOOK_USE_ATTRACTOR_CREATE_NEXT_SUB_TASK,
     HOOK_USE_ATTRACTOR_CONTROL_SUB_TASK,
     HOOK_USE_ATTRACTOR_CREATE_FIRST_SUB_TASK,
     HOOK_BROADCAST_DEPARTURE_T,
-    HOOK_MANAGER_BROADCAST_DEPARTURE,
+    HOOK_PED_ATTRACTOR_MANAGER_BROADCAST_DEPARTURE,
 ];

@@ -19,6 +19,8 @@ use crate::bindings::{
     find_objects_kinda_colliding, vehicle_change_law_enforcer_state, vehicle_new, world_add, world_process_vertical_line,
 };
 use sa_stream::bindings::{get_default_cop_car_model, simple_transform_update_matrix};
+use crate::views::Object;
+use sa_core::view::View;
 
 orig! {
     /// `CVehicle::GetHeightAboveRoad()` (vtable +0xD4, ST0)
@@ -45,8 +47,8 @@ const F_RAND: f32 = f32::from_bits(0x3800_0100);
        expect = "83 EC 78 53 8B D9",
        route = "L2", hazards = "heap-writes",
        note = "particles; rand sites 0x59FBE5 / 0x59FC04 / 0x59FC23")]
-pub fn object_do_burn_effect(this: GPtr<u8>) {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(this, 0x22) as usize).read();
+pub fn object_do_burn_effect(this: Object) {
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (this.model_index().read() as i16) as usize).read();
     let bb = rd::<GPtr<u8>>(mi, 0x14);
     let mn = [rd::<f32>(bb, 0), rd::<f32>(bb, 4), rd::<f32>(bb, 8)];
     let mx = [rd::<f32>(bb, 0xC), rd::<f32>(bb, 0x10), rd::<f32>(bb, 0x14)];
@@ -54,14 +56,14 @@ pub fn object_do_burn_effect(this: GPtr<u8>) {
     let sy = x(mx[1]).fsub_m(mn[1]).to_f32();
     let sx80 = x(mx[0]).fsub_m(mn[0]);
     let sx = sx80.to_f32();
-    let n = ftol32(sx80.fmul_m(sy).fmul_m(sz).fmul_m(rd::<f32>(this, 0x178)).fmul_m(F_20TH));
+    let n = ftol32(sx80.fmul_m(sy).fmul_m(sz).fmul_m(this.burn_damage().read()).fmul_m(F_20TH));
     for _ in 0..n.max(0) {
         let px = xi(rand_at(0x59FBE5)).fmul_m(F_RAND).fmul_m(sx).fadd_m(mn[0]).to_f32();
         let py = xi(rand_at(0x59FC04)).fmul_m(F_RAND).fmul_m(sy).fadd_m(mn[1]).to_f32();
         let pz = xi(rand_at(0x59FC23)).fmul_m(F_RAND).fmul_m(sz).fadd_m(mn[2]).to_f32();
         let mut pt = [px, py, pz];
         let mut pos = [0f32; 3];
-        matrix_mul_vec(p(&mut pos), rd::<GPtr<u8>>(this, 0x14), p(&mut pt));
+        matrix_mul_vec(p(&mut pos), this.matrix().get().ptr(), p(&mut pt));
         let mut mult = [0u32; 7];
         fx_prt_mult_ctor(p(&mut mult), 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, f32::from_bits(0x3ECC_CCCD));
         let mut vel = [0.0f32, 0.0, f32::from_bits(0x3CA3_D70A)];
@@ -118,7 +120,7 @@ pub fn world_spray_paint_world(pos: GPtr<u8>, out_dir: GPtr<u32>, radius: f32, p
         }
         found = true;
         if rd::<GPtr<u8>>(e, 0x14).is_null() {
-            placeable_allocate_matrix(e);
+            placeable_allocate_matrix(e.into());
             simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
         }
         let f = rd::<GPtr<u8>>(e, 0x14).byte_add(0x10);

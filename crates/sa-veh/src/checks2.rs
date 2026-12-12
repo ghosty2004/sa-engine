@@ -64,6 +64,9 @@ orig! {
 }
 
 use sa_pop::carctrl3::time_ms as now;
+use sa_core::rdata::QUARTER;
+use sa_core::timer::PPPP_TIME_MS;
+use sa_world::world::replay_playback::REPLAY_MODE;
 fn fild_u(v: u32) -> X87 {
     let r = xi(v as i32);
     if (v as i32) < 0 {
@@ -135,7 +138,7 @@ pub fn auto_pilot_ctor(a: GPtr<u8>) -> GPtr<u8> {
 /// `MarkSurroundingEntitiesForCollisionWithTrain(pos, 5.0, vehicle, true)`.
 #[hook(addr = 0x45A610, conv = cdecl, name = "CVehicleRecording::SaveOrRetrieveDataForThisFrame", expect = "51 80 3D 88 30 A4 00 01")]
 pub fn save_or_retrieve_data_for_this_frame() {
-    if g::<u8>(0xA43088).read() == 1 {
+    if REPLAY_MODE.get() == 1 {
         return;
     }
     let going = PLAYBACK_GOING_ON.ptr().cast::<u8>();
@@ -148,7 +151,7 @@ pub fn save_or_retrieve_data_for_this_frame() {
     let idx = PLAYBACK_INDEX.ptr().cast::<u32>();
     let size = PLAYBACK_BUFFER_SIZE.ptr().cast::<u32>();
     let looped = PLAYBACK_LOOPED.ptr().cast::<u8>();
-    let q = g::<f32>(0x858C84);
+    let q = QUARTER.ptr();
     let p = |a: u32| GPtr::<u8>::from_addr(a as usize);
     for i in 0..16i32 {
         if going.wrapping_index(i).read() == 0 {
@@ -163,12 +166,12 @@ pub fn save_or_retrieve_data_for_this_frame() {
             continue;
         }
         if paused.wrapping_index(i).read() == 0 {
-            let dt = now().wrapping_sub(g::<u32>(0xB7CB6C).read());
+            let dt = now().wrapping_sub(PPPP_TIME_MS.get());
             let step = fild_u(dt).fmul_m(speed.wrapping_index(i).read()).fmul_m(q.read());
             if !jne_mask(step, x(FIVE_HUNDRED.get()), 0x41) {
                 printf(0x0085_9BE8);
             }
-            let dt = now().wrapping_sub(g::<u32>(0xB7CB6C).read());
+            let dt = now().wrapping_sub(PPPP_TIME_MS.get());
             let t = fild_u(dt)
                 .fmul_m(speed.wrapping_index(i).read())
                 .fmul_m(q.read())
@@ -229,7 +232,7 @@ pub fn save_or_retrieve_data_for_this_frame() {
         process_control_collision_check(veh.wrapping_index(i).read(), 0);
         remove_and_add(veh.wrapping_index(i).read());
         update_rw_matrix(veh.wrapping_index(i).read());
-        update_rw_frame(veh.wrapping_index(i).read());
+        update_rw_frame(veh.wrapping_index(i).read().into());
         let v = veh.wrapping_index(i).read();
         let m = rd::<GPtr<u8>>(v, 0x14);
         let pos = if m.is_null() {

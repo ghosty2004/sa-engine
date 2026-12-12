@@ -47,7 +47,6 @@ orig! {
     fn blow_up_car_virtual(v: GPtr<u8>, damager: GPtr<u8>, in_cutscene: u32) = thiscall vslot 0xA4 => unported;
 }
 
-const TIME_STEP: usize = 0xB7_CB5C;
 
 use sa_math::fpu::lt;
 
@@ -57,9 +56,9 @@ fn all_extended(this: GPtr<u8>) -> bool {
     (0..4).all(|k| !x(rd::<f32>(this, 0x7D4 + 4 * k)).fcom(x(ONE.get())).test_parity(0x44))
 }
 
-fn occupant(this: GPtr<u8>, ped: GPtr<u8>, is_driver: bool) {
-    wr::<u32>(ped, 0x40, rd::<u32>(ped, 0x40) | 0x800_0000);
-    if ped_is_player(ped) == 0 && rd::<u8>(this, 0x868) & 4 != 0 {
+fn occupant(this: GPtr<u8>, ped: Ped, is_driver: bool) {
+    ped.physical_flags().write(PhysicalFlags::from_bits_retain(ped.physical_flags().read().bits() | 0x800_0000));
+    if ped_is_player(ped.into()) == 0 && rd::<u8>(this, 0x868) & 4 != 0 {
         return;
     }
     let group = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C).byte_add(0x68);
@@ -74,9 +73,9 @@ fn occupant(this: GPtr<u8>, ped: GPtr<u8>, is_driver: bool) {
         let mut ev = [0u32; 0x20];
         let evp = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
         kob_ctor(evp, this, this.byte_add(0x44), GPtr::from_raw(&mut v).cast(), f.to_bits(), f32::from_bits(0), 0x35, 0, 0, GPtr::NULL, 0, 0);
-        event_group_add(group(ped), evp, 0);
-        if ped_is_player(ped) != 0 {
-            player_handle_breath(ped, 1, 0x3F80_0000);
+        event_group_add(group(ped.into()), evp, 0);
+        if ped_is_player(ped.into()) != 0 {
+            player_handle_breath(ped.into(), 1, 0x3F80_0000);
         }
         if is_driver {
             wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xEF);
@@ -84,7 +83,7 @@ fn occupant(this: GPtr<u8>, ped: GPtr<u8>, is_driver: bool) {
         kob_dtor(evp);
         return;
     }
-    drown_occupant(this, ped);
+    drown_occupant(this, ped.into());
 }
 
 pub(crate) fn drown_occupant(this: GPtr<u8>, ped: GPtr<u8>) {
@@ -92,7 +91,7 @@ pub(crate) fn drown_occupant(this: GPtr<u8>, ped: GPtr<u8>) {
         player_handle_breath(ped, 1, 0x3F80_0000);
         return;
     }
-    ped_damage_event(this, ped, g::<u32>(TIME_STEP).read(), 0x35, 0, 1, || {});
+    ped_damage_event(this, ped, TIME_STEP.get().to_bits(), 0x35, 0, 1, || {});
 }
 
 pub(crate) fn ped_damage_event(src: GPtr<u8>, ped: GPtr<u8>, damage: u32, weapon: u32, dir: u32, b: u32, then: impl FnOnce()) {
@@ -102,7 +101,7 @@ pub(crate) fn ped_damage_event(src: GPtr<u8>, ped: GPtr<u8>, damage: u32, weapon
     damage_calc_ctor(cp, src.addr() as u32, damage, weapon, 3, 0);
     let mut ev = [0u32; 0x20];
     let evp = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
-    event_damage_ctor(evp, src, g::<u32>(0xB7_CB84).read(), weapon, 3, dir, 0, b);
+    event_damage_ctor(evp, src, TIME_MS.get(), weapon, 3, dir, 0, b);
     if event_damage_affects_ped(evp, ped) != 0 {
         damage_calc_compute_damage_response(cp, ped, evp.byte_add(0x38), 1);
     } else {
@@ -143,11 +142,11 @@ impl Automobile {
             GPtr::<u8>::cast::<sa_math::vector::CVector>(GPtr::from_raw(&mut force).cast()),
         );
         if ok == 0 {
-            wr::<u8>(self.into(), 0x42B, rd::<u8>(self.into(), 0x42B) & 0xBF);
+            self.vehicle_flags().byte_remove(VehicleFlags::IS_DROWNING);
             self.physical_flags().update(|f| f.difference(PhysicalFlags::SUBMERGED_IN_WATER | PhysicalFlags::TOUCHING_WATER));
             self.buoyancy_constant().write(f32::from_bits(rd::<u32>(Vehicle::from(self).handling_data().read(), 0x24)));
             for i in 0..4isize {
-                if !lt(x(rd::<f32>(self.into(), 0x7D4 + 4 * i)), x(ONE.get())) {
+                if !lt(x(rd::<f32>(self.ptr(), 0x7D4 + 4 * i)), x(ONE.get())) {
                     continue;
                 }
                 let cpt = self.ptr().byte_add(0x724 + 0x2C * i);
@@ -178,7 +177,7 @@ impl Automobile {
         }
         let fl = self.physical_flags().read().bits() | 0x800_0000;
         self.physical_flags().write(PhysicalFlags::from_bits_retain(fl));
-        let ts = g::<f32>(TIME_STEP).read();
+        let ts = TIME_STEP.get();
         let t = if x(ONE_HUNDREDTH.get()).fcom(x(ts)).test_any(0x41) { x(ts) } else { x(ONE_HUNDREDTH.get()) };
         let mut imm = f32_of(t.fmul_m(self.mass().read()).fmul_m(ONE_OVER_125.get()).fdivr_m(force.z));
         let lim = x(self.mass().read()).fmul_m(ONE_OVER_125.get());
@@ -194,10 +193,10 @@ impl Automobile {
         let model = self.model_index().read();
         let upright_vortex = model == 0x21B
             && gt(x(rd::<f32>(self.matrix().get().into(), 0x28)), x(f32::from_bits(0x3E99_999A)))
-            && rd::<u8>(self.into(), 0x42B) & 0x40 == 0;
+            && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING);
         if !upright_vortex {
             for off in [0x44, 0x48, 0x4C, 0x50, 0x54, 0x58] {
-                wr::<f32>(self.into(), off, f32_of(x(p).fmul_m(rd::<f32>(self.into(), off))));
+                wr::<f32>(self.ptr(), off, f32_of(x(p).fmul_m(rd::<f32>(self.ptr(), off))));
             }
         }
         let heli_boat = |m: u16| m == 0x1BF || m == 0x1A1;
@@ -240,7 +239,7 @@ impl Automobile {
         if (g::<u8>(0x96_9152).read() != 0 || model == 0x21B)
             && self.info().status().get() == 0
             && gt(x(rd::<f32>(self.matrix().get().into(), 0x28)), x(f32::from_bits(0x3E99_999A)))
-            && rd::<u8>(self.into(), 0x42B) & 0x40 == 0
+            && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING)
         {
             clear_in_water(self.into());
             return;
@@ -250,13 +249,13 @@ impl Automobile {
                 clear_in_water(self.into());
                 return;
             }
-            let any_full = (0..4).any(|k| !x(rd::<f32>(self.into(), 0x7D4 + 4 * k)).fcom(x(ONE.get())).test_parity(0x44));
+            let any_full = (0..4).any(|k| !x(rd::<f32>(self.ptr(), 0x7D4 + 4 * k)).fcom(x(ONE.get())).test_parity(0x44));
             if !any_full {
                 clear_in_water(self.into());
                 return;
             }
         }
-        wr::<u8>(self.into(), 0x42B, rd::<u8>(self.into(), 0x42B) | 0x40);
+        self.vehicle_flags().byte_insert(VehicleFlags::IS_DROWNING);
         self.physical_flags().update(|f| f | PhysicalFlags::SUBMERGED_IN_WATER);
         if lt(x(self.move_speed().z().read()), x(f32::from_bits(0xBDCC_CCCD))) {
             self.move_speed().z().write(f32::from_bits(0xBDCC_CCCD));
@@ -266,17 +265,17 @@ impl Automobile {
             self.buoyancy_constant().write(f32_of(x(mass).fmul_m(ZERO_POINT_000008000001.get()).fsubr_m(self.buoyancy_constant().read())));
         }
         if lt(x(self.buoyancy_constant().read()), x(self.mass().read()).fmul_m(ONE_OVER_125.get())) {
-            wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xEF);
+            self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON);
         }
         let driver: Ped = self.driver().get();
         if !driver.is_null() {
-            occupant(self.into(), driver.into(), true);
+            occupant(self.into(), driver, true);
         }
         let mut i = 0u32;
         while i < u32::from(self.max_passengers().read()) {
-            let p = rd::<GPtr<u8>>(self.into(), 0x464 + 4 * i as isize);
+            let p = rd::<GPtr<u8>>(self.ptr(), 0x464 + 4 * i as isize);
             if !p.is_null() {
-                occupant(self.into(), p, false);
+                occupant(self.into(), p.into(), false);
             }
             i += 1;
         }
@@ -302,6 +301,10 @@ use sa_pop::bindings::steer_ai_car_with_physics;
 use sa_pop::bindings::update_car_ai;
 use sa_pop::bindings::update_car_on_rails;
 use sa_world::bindings::physical_process_control;
+use sa_core::pools::PLAYER0_PED;
+use sa_core::timer::TIME_MS;
+use sa_world::views::VehicleFlags;
+use sa_core::timer::TIME_STEP;
 orig! {
     fn process_control_inputs_virtual(v: GPtr<u8>, pad: u32) = thiscall vslot 0x60 => unported;
     fn play_car_horn_virtual(v: GPtr<u8>) = thiscall vslot 0xD8 => unported;
@@ -317,8 +320,8 @@ impl Bike {
            note = "the original keeps the wheelie torque / the time step in its own flags-pointer argument slot (it holds the pointer in ebx)")]
     pub fn process_ai(self, flags: GPtr<u32>) -> u8 {
         let mi = model_info(i32::from(self.model_index().read() as i16));
-        wr::<u8>(self.into(), 0x3DB, rd::<u8>(self.into(), 0x3DB) & 0xFC);
-        let idx = rd::<i8>(self.into(), 0x424);
+        wr::<u8>(self.ptr(), 0x3DB, rd::<u8>(self.ptr(), 0x3DB) & 0xFC);
+        let idx = rd::<i8>(self.ptr(), 0x424);
         if idx >= 0 && g::<u8>((0x97_D6C0 + idx as i32) as usize).read() == 0 {
             flags.write(flags.read().wrapping_add(2));
             return 0;
@@ -346,20 +349,20 @@ impl Bike {
                 update_car_ai(self.into());
                 physical_process_control(self.into());
                 update_car_on_rails(self.into());
-                let speed = f32_of(x(rd::<f32>(self.into(), 0x3C8)).fmul_m(ONE_FIFTIETH.get()));
+                let speed = f32_of(x(rd::<f32>(self.ptr(), 0x3C8)).fmul_m(ONE_FIFTIETH.get()));
                 let old = self.num_drive_wheels_on_ground().read();
                 self.num_drive_wheels_on_ground_last_frame().write(old);
                 self.no_of_contact_wheels().write(2);
                 self.num_drive_wheels_on_ground().write(2);
                 calculate_gear_for_simple_car(Vehicle::from(self).handling_data().read().byte_add(0x2C), speed, self.ptr().byte_add(0x4B4));
                 for (k, off) in [(0x40, 0x750), (0x44, 0x754)] {
-                    let ts = g::<f32>(0xB7_CB5C).read();
+                    let ts = TIME_STEP.get();
                     let r = f32_of(x(rd::<f32>(mi, k)).fmul_m(HALF.get()));
                     let fwd = GPtr::<u8>::from(self.matrix().read()).byte_add(0x10);
                     let w = X87::from_f64_exact(process_wheel_rotation(self.into(), 0, fwd, self.ptr().byte_add(0x44), r));
-                    wr::<f32>(self.into(), off, f32_of(w.fmul_m(ts).fadd_m(rd::<f32>(self.into(), off))));
+                    wr::<f32>(self.ptr(), off, f32_of(w.fmul_m(ts).fadd_m(rd::<f32>(self.ptr(), off))));
                 }
-                if rd::<u8>(self.into(), 0x3DB) & 3 != 0 {
+                if rd::<u8>(self.ptr(), 0x3DB) & 3 != 0 {
                     play_car_horn_virtual(self.into());
                 }
                 let t = self.horn_counter().read();
@@ -367,43 +370,43 @@ impl Bike {
                     self.horn_counter().write(t - 1);
                 }
                 self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
-                wr::<u8>(self.into(), 0x42B, rd::<u8>(self.into(), 0x42B) & 0xDE);
+                self.vehicle_flags().byte_remove(VehicleFlags::VEHICLE_COL_PROCESSED | VehicleFlags::AUDIO_CHANGING_GEAR);
                 1
             }
             3 | 12 => {
                 update_car_ai(self.into());
                 steer_ai_car_with_physics(self.into());
-                if rd::<u8>(self.into(), 0x3DB) & 3 != 0 {
+                if rd::<u8>(self.ptr(), 0x3DB) & 3 != 0 {
                     play_car_horn_virtual(self.into());
                 }
                 add2();
-                let b614 = rd::<u8>(self.into(), 0x614) & 0x7F;
-                wr::<u8>(self.into(), 0x614, b614);
-                if rd::<u8>(self.into(), 0x42A) & 8 != 0 {
-                    wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+                let b614 = self.bike_flags().read().bits() & 0x7F;
+                self.bike_flags().write(BikeFlags::from_bits_retain(b614));
+                if self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED) {
+                    self.vehicle_flags().byte_insert(VehicleFlags::IS_HANDBRAKE_ON);
                     self.gas_pedal().write(0.0);
                     self.brake_pedal().write(1.0);
                 } else {
-                    wr::<u8>(self.into(), 0x614, b614 & 0xF7);
+                    self.bike_flags().write(BikeFlags::from_bits_retain(b614 & 0xF7));
                 }
                 1
             }
             4 => {
                 self.brake_pedal().write(0.0);
                 let still = !X87::from_f64_exact(vector_magnitude_sqr(self.ptr().byte_add(0x44)).to_f64()).fcom(x(0.01)).test_parity(0x05);
-                let hb = if still || self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) { rd::<u8>(self.into(), 0x428) | 0x20 } else { rd::<u8>(self.into(), 0x428) & 0xDF };
-                wr::<u8>(self.into(), 0x428, hb);
+                let hb = if still || self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) { rd::<u8>(self.ptr(), 0x428) | 0x20 } else { rd::<u8>(self.ptr(), 0x428) & 0xDF };
+                wr::<u8>(self.ptr(), 0x428, hb);
                 self.gas_pedal().write(0.0);
                 self.horn_counter().write(0);
-                let occupied = rd::<u32>(self.into(), 0x460) != 0 || rd::<u32>(self.into(), 0x464) != 0 || rd::<u8>(self.into(), 0x42A) & 8 != 0;
+                let occupied = rd::<u32>(self.ptr(), 0x460) != 0 || rd::<u32>(self.ptr(), 0x464) != 0 || self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED);
                 if occupied && !self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) {
                     add2();
                 }
-                wr::<u32>(self.into(), 0x654, 0);
-                wr::<u32>(self.into(), 0x658, 0);
+                wr::<u32>(self.ptr(), 0x654, 0);
+                wr::<u32>(self.ptr(), 0x658, 0);
                 self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
-                if rd::<u8>(self.into(), 0x42A) & 8 != 0 {
-                    wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+                if self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED) {
+                    self.vehicle_flags().byte_insert(VehicleFlags::IS_HANDBRAKE_ON);
                     self.gas_pedal().write(0.0);
                     self.brake_pedal().write(1.0);
                 }
@@ -411,10 +414,10 @@ impl Bike {
             }
             9 => {
                 if !X87::from_f64_exact(vector_magnitude_sqr(self.ptr().byte_add(0x44)).to_f64()).fcom(x(0.01)).test_parity(0x05) {
-                    wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x20);
+                    self.vehicle_flags().byte_insert(VehicleFlags::IS_HANDBRAKE_ON);
                     self.brake_pedal().write(1.0);
                 } else {
-                    wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) & 0xDF);
+                    self.vehicle_flags().byte_remove(VehicleFlags::IS_HANDBRAKE_ON);
                     self.brake_pedal().write(0.0);
                 }
                 self.steer_angle().write(0.0);
@@ -425,16 +428,16 @@ impl Bike {
                 1
             }
             5 => {
-                let hb = rd::<u8>(self.into(), 0x428) | 0x20;
-                let b614 = rd::<u8>(self.into(), 0x614) & 0x7F;
+                let hb = rd::<u8>(self.ptr(), 0x428) | 0x20;
+                let b614 = self.bike_flags().read().bits() & 0x7F;
                 self.brake_pedal().write(f32::from_bits(0x3D4C_CCCD));
-                wr::<u8>(self.into(), 0x428, hb);
+                wr::<u8>(self.ptr(), 0x428, hb);
                 self.steer_angle().write(0.0);
                 self.gas_pedal().write(0.0);
                 self.horn_counter().write(0);
-                wr::<u8>(self.into(), 0x614, b614);
-                wr::<u32>(self.into(), 0x654, 0);
-                wr::<u32>(self.into(), 0x658, 0);
+                self.bike_flags().write(BikeFlags::from_bits_retain(b614));
+                wr::<u32>(self.ptr(), 0x654, 0);
+                wr::<u32>(self.ptr(), 0x658, 0);
                 1
             }
             _ => 1,
@@ -445,7 +448,7 @@ impl Bike {
 fn player_ai(this: GPtr<u8>, flags: GPtr<u32>) {
     let driver = rd::<GPtr<u8>>(this, 0x460);
     if !driver.is_null() {
-        if g::<GPtr<u8>>(0xB7_CD98).read() == driver {
+        if PLAYER0_PED.get() == driver {
             process_control_inputs_virtual(this, 0);
         } else if g::<GPtr<u8>>(0xB7_CF28).read() == driver {
             process_control_inputs_virtual(this, 1);
@@ -476,7 +479,7 @@ fn player_ai(this: GPtr<u8>, flags: GPtr<u32>) {
         let mut point = [0f32; 3];
         let pp = GPtr::from_raw(point.as_mut_ptr()).cast::<u8>();
         vector_add(pp, this.byte_add(0xA4), mat.byte_add(0x10));
-        let s = f32_of(x(g::<f32>(0xB7_CB5C).read()).fmul_m(torque).fchs());
+        let s = f32_of(x(TIME_STEP.get()).fmul_m(torque).fchs());
         let mut force = [0f32; 3];
         let fp = GPtr::from_raw(force.as_mut_ptr()).cast::<u8>();
         vector_scale(fp, s, mat.byte_add(0x20));
@@ -486,7 +489,7 @@ fn player_ai(this: GPtr<u8>, flags: GPtr<u32>) {
             CVector::new(rd::<f32>(pp, 0), rd::<f32>(pp, 4), rd::<f32>(pp, 8)),
         );
     }
-    prune_references(this);
+    prune_references(this.into());
     if rd::<u8>(this, 0x36) & 0xF8 == 0 {
         do_drive_by_shootings(this);
     }

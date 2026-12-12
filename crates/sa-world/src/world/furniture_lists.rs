@@ -16,6 +16,7 @@ use sa_core::bindings::list_remove_item;
 use crate::bindings::world_remove;
 use crate::bindings::furniture_group_init;
 use crate::bindings::furniture_load_furniture as load_furniture;
+use crate::world::object::NO_TEMP_OBJECTS;
 orig! {
     /// the deleting destructor (vtable +0)
     fn v_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -89,7 +90,7 @@ pub fn water_creature_exit(this: GPtr<u8>) {
         v_delete(o, 1);
     }
     wr::<u32>(this, 8, 0);
-    let c = g::<u16>(0xBB_4A70);
+    let c = NO_TEMP_OBJECTS.ptr();
     c.write(c.read().wrapping_sub(1));
 }
 

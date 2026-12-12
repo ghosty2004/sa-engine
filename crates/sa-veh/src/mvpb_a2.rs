@@ -32,12 +32,12 @@ orig! {
 
 #[hook(addr = 0x6D0530, conv = thiscall, name = "cTransmission::CalculateGearForSimpleCar", this = "cTransmission", expect = "8B 44 24 04 D9 44 24 04",
        route = "L2", hazards = "none")]
-pub fn calculate_gear_for_simple_car(this: GPtr<u8>, speed: f32, gear: GPtr<u8>) {
-    wr::<f32>(this, 0x64, speed);
+pub fn calculate_gear_for_simple_car(this: Transmission, speed: f32, gear: GPtr<u8>) {
+    this.velocity().write(speed);
     let g = u32::from(gear.read());
-    let e = this.byte_add((g * 0xC) as isize);
+    let e = this.ptr().byte_add((g * 0xC) as isize);
     if !x(speed).fcom(x(rd::<f32>(e, 4))).test_any(0x41) {
-        let n = u32::from(rd::<u8>(this, 0x4A));
+        let n = u32::from(this.number_of_gears().read());
         gear.write(if n as i32 >= (g + 1) as i32 { (g + 1) as u8 } else { n as u8 });
     } else if !x(speed).fcom(x(rd::<f32>(e, 8))).test_parity(0x05) {
         let c = g as i32 - 1;
@@ -57,6 +57,11 @@ impl Train {
 }
 
 use sa_world::world::common::entity_pos;
+use crate::views::Transmission;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
+use sa_world::views::VehicleFlags;
 
 /// With `P` = the vehicle struct's first dummy (model info +0x5C, +0/+4/+8), `n` = the matrix
 /// forward xy normalised (`inv = 1/sqrt(fy² + fx²)`, or the zero sum itself; nx stored as f32 into
@@ -201,7 +206,7 @@ impl Automobile {
         if d.fcom(x(400.0)).test_parity(0x05) {
             return;
         }
-        let idx = usize::from(g::<u8>(0xB7CD74).read());
+        let idx = usize::from(PLAYER_IN_FOCUS.get());
         let ped = g::<GPtr<u8>>(0xB7CD98 + idx * 0x190).read();
         player_set_wanted_level_no_drop(ped, 1);
     }
@@ -289,7 +294,7 @@ pub fn do_tail_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
     if x(dot).fcom(x(0.0)).test_any(0x41) {
         return 0;
     }
-    let active = usize::from(g::<u8>(0xB6F081).read());
+    let active = usize::from(CAMERA_ACTIVE_CAM.get());
     if g::<u16>(0xB6F1A8 + active * 0x238).read() == 0x10 && sa_world::world::common::find_player_vehicle(-1, 0) == this.ptr() {
         return 0;
     }
@@ -312,7 +317,7 @@ pub fn do_tail_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
     let mut red: u32 = 0;
     let mut done = false;
     if !x(this.brake_pedal().read()).fcom(x(0.0)).test_any(0x41)
-        && rd::<u8>(this.into(), 0x428) & 0x20 == 0
+        && !this.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON)
         && !GPtr::<u8>::from(this.driver().read()).is_null()
     {
         red = crate::common::ftol32(a.fmul_m(ONE_HUNDRED_TWENTY_EIGHT.get())) as u32;
@@ -321,7 +326,7 @@ pub fn do_tail_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
         red = crate::common::ftol32(a.fmul_m(NINETY_SIX.get())) as u32;
         done = true;
     }
-    let far = f32_of(x(g::<f32>(0xB6F118).read()).fmul_m(ONE_HUNDRED_FIFTY.get()));
+    let far = f32_of(x(LOD_DIST_MULTIPLIER.get()).fmul_m(ONE_HUNDRED_FIFTY.get()));
     let cid = (this.ptr().addr() as u32).wrapping_add(u32::from(right)).wrapping_add((id as u32).wrapping_mul(2)).wrapping_add(8);
     register_corona(cid, GPtr::from_addr((this.ptr().addr() as u32) as usize), red, 0, 0, 0x80, qptr, size.to_bits(), far.to_bits(), 1, 0, 1, 0, 0, sdot.to_bits(), 0, 0.5f32.to_bits(), 0, 15.0f32.to_bits(), 0, 0);
     u8::from(done)

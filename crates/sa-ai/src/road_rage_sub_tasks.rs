@@ -21,6 +21,8 @@ use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::ped_set_current_weapon;
 use sa_world::bindings::kill_ped_on_foot_ctor;
 use sa_world::bindings::seek_entity_standard_ctor;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
@@ -35,18 +37,18 @@ const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
 #[hook(addr = 0x62E170, conv = thiscall, name = "CTaskComplexRoadRage::CreateFirstSubTask",
        expect = "53 8B D9 8B 43 0C 85 C0",
        route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
-pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let target = rd::<GPtr<u8>>(this, 0xC);
     if target.is_null() {
         return target;
     }
-    if rd::<u32>(ped, 0x58C) == 0 || rd::<u32>(ped, 0x46C) & 0x100 == 0 || rd::<u32>(target, 0x598) == 6 {
+    if rd::<u32>(ped.ptr(), 0x58C) == 0 || ped.ped_flags().read().bits() & 0x100 == 0 || rd::<u32>(target, 0x598) == 6 {
         return GPtr::NULL;
     }
-    let ty = rd::<i32>(ped, 0x598);
+    let ty = ped.ped_type().read();
     if (7..=0x10).contains(&ty) {
-        ped_give_delayed_weapon(ped, 0x16, 0x7D0);
-        ped_set_current_weapon(ped, 0x16);
+        ped_give_delayed_weapon(ped.into(), 0x16, 0x7D0);
+        ped_set_current_weapon(ped.into(), 0x16);
     } else if general_random_int_in_range(0, 0x64) < 0x32 {
         let r = general_random_int_in_range(0, 0x64);
         let w = if r <= 0x21 {
@@ -56,13 +58,13 @@ pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
         } else {
             2
         };
-        ped_give_delayed_weapon(ped, w as i32, 1);
-        ped_set_current_weapon(ped, w as i32);
+        ped_give_delayed_weapon(ped.into(), w as i32, 1);
+        ped_set_current_weapon(ped.into(), w as i32);
     }
-    interesting_events_add(GPtr::from_addr(0xC0_B058), 0x12, ped);
+    interesting_events_add(GPtr::from_addr(0xC0_B058), 0x12, ped.into());
     let t = rd::<GPtr<u8>>(this, 0xC);
     let sub = if rd::<u32>(t, 0x46C) & 0x100 != 0 { 0x2C0 } else { 0x3E8 };
-    road_rage_create_sub_task_c(this, sub, ped)
+    road_rage_create_sub_task_c(this, sub, ped.into())
 }
 
 /// `CTaskComplexRoadRage::CreateSubTask(int32 taskType, CPed*)` (0x629080, `ret 8`, SEH frame).
@@ -77,7 +79,7 @@ pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8
        expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai",
        note = "the 0x38B case keeps the bound radius in the ped argument slot")]
-pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> {
     let target = rd::<GPtr<u8>>(this, 0xC);
     if target.is_null() {
         return GPtr::NULL;
@@ -95,7 +97,7 @@ pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr
             if t.is_null() {
                 return GPtr::NULL;
             }
-            enter_car_as_driver_ctor(t, rd::<GPtr<u8>>(ped, 0x58C))
+            enter_car_as_driver_ctor(t, ped.vehicle().read().into())
         }
         0x12E => {
             let t = task_new_c(0x10);
@@ -109,7 +111,7 @@ pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr
             if t.is_null() {
                 return GPtr::NULL;
             }
-            leave_car_ctor(t, rd::<GPtr<u8>>(ped, 0x58C), 0, 0, 1, 0)
+            leave_car_ctor(t, ped.vehicle().read().into(), 0, 0, 1, 0)
         }
         0x38B => {
             let v = rd::<GPtr<u8>>(target, 0x58C);

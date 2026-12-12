@@ -35,6 +35,8 @@ const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 type V3 = [f32; 3];
 
 use sa_core::field::vec3f_ptr as p3;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 fn pa<T, const N: usize>(v: &mut [T; N]) -> GPtr<u8> {
     GPtr::from_raw(v.as_mut_ptr()).cast()
@@ -94,7 +96,7 @@ fn hit_side_at(pos: GPtr<u8>, e: GPtr<u8>) -> i32 {
 
 /// One candidate route checked for blockers (the `force == 0` loops 0x5F50C0 / 0x5F5390). Returns (clear, last
 /// point index reached, blocking entity output).
-fn check_route(pts: &[V3; 8], count: i32, centre: V3, ped: GPtr<u8>, e: GPtr<u8>) -> (bool, i32, u32) {
+fn check_route(pts: &[V3; 8], count: i32, centre: V3, ped: Ped, e: GPtr<u8>) -> (bool, i32, u32) {
     let mut ent = 0u32;
     let mut cp = [0u32; 0x2C / 4];
     let mut k = 1;
@@ -135,11 +137,11 @@ fn check_route(pts: &[V3; 8], count: i32, centre: V3, ped: GPtr<u8>, e: GPtr<u8>
             || process_line_of_sight(p3(&mut a), p3(&mut b), pa(&mut cp), entp, 1, 1, 1, 1, 0, 0, 0, 0) != 0;
         if hit {
             let h: GPtr<u8> = GPtr::from_addr(ent as usize);
-            if h == e || h == ped {
+            if h == e || h == ped.ptr() {
                 ent = 0;
             } else if rd::<u8>(h, 0x36) & 7 == 3 && rd::<u32>(h, 0x534) != 1 {
                 if rd::<u32>(h, 0x14) == 0 {
-                    placeable_allocate_matrix(h);
+                    placeable_allocate_matrix(h.into());
                     simple_transform_update_matrix(h.byte_add(4), rd::<GPtr<u8>>(h, 0x14));
                 }
                 let f = rd::<GPtr<u8>>(h, 0x14).byte_add(0x10);
@@ -213,24 +215,17 @@ fn route_length(pts: &[V3; 8], count: i32) -> X87 {
 #[hook(addr = 0x5F3DD0, conv = cdecl, name = "CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox-2",
        expect = "81 EC F0 01 00 00", route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "grove-walk", note = "writes the caller's CPointRoute (task memory) and restores ms_fPedNominalRadius")]
-pub fn compute_route_round_entity_bounding_box(
-    ped: GPtr<u8>,
-    from: GPtr<u8>,
-    e: GPtr<u8>,
-    to: GPtr<u8>,
-    route: GPtr<u8>,
-    force: i32,
-) -> i32 {
+pub fn compute_route_round_entity_bounding_box(ped: Ped, from: GPtr<u8>, e: GPtr<u8>, to: GPtr<u8>, route: GPtr<u8>, force: i32) -> i32 {
     wr::<u32>(route, 0, 0);
     let radius = g::<u32>(PED_NOMINAL_RADIUS);
     let saved = radius.read();
     radius.write(0x3E33_3333);
     let ped_pos = || {
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+        let m = ped.matrix().get();
         if m.is_null() {
-            ped.byte_add(4)
+            ped.ptr().byte_add(4)
         } else {
-            m.byte_add(0x30)
+            m.ptr().byte_add(0x30)
         }
     };
     let pz = rd::<f32>(ped_pos(), 8);
@@ -332,7 +327,7 @@ pub fn compute_route_round_entity_bounding_box(
     }
     if !flag {
         let mut sphere = [0u32; 5];
-        bounding_sphere(ped, e, pa(&mut sphere));
+        bounding_sphere(ped.into(), e, pa(&mut sphere));
         let mut d2 = [
             x(tv[0]).fsub_m(fv[0]).to_f32(),
             x(tv[1]).fsub_m(fv[1]).to_f32(),

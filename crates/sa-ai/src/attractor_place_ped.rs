@@ -22,6 +22,8 @@ use sa_core::bindings::matrix_assign;
 use sa_core::bindings::vector_from_multiply;
 
 use sa_core::field::ptr_of as pa;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `LimitRadianAngle(f32(GetRadianAngleBetweenPoints(x, y, 0, 0)))` stored as f32.
 fn use_angle(dx: u32, dy: u32) -> f32 {
@@ -41,13 +43,13 @@ fn use_angle(dx: u32, dy: u32) -> f32 {
 #[hook(addr = 0x5EA390, conv = cdecl, name = "CPedAttractorPedPlacer::PlacePedAtEffect", expect = "6A FF 68 78 DA 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the ped's matrix (heap) and its position / rotation fields")]
-pub fn place_ped_at_effect(fx: GPtr<u8>, entity: GPtr<u8>, ped: GPtr<u8>, forward: f32) {
+pub fn place_ped_at_effect(fx: GPtr<u8>, entity: GPtr<u8>, ped: Ped, forward: f32) {
     let mut mat = [0u32; 0x48 / 4];
     if entity.is_null() {
         matrix_set_unity(pa(&mut mat));
     } else {
         if rd::<u32>(entity, 0x14) == 0 {
-            placeable_allocate_matrix(entity);
+            placeable_allocate_matrix(entity.into());
             simple_transform_update_matrix(entity.byte_add(4), rd::<GPtr<u8>>(entity, 0x14));
         }
         matrix_assign(pa(&mut mat), rd::<GPtr<u8>>(entity, 0x14));
@@ -73,28 +75,28 @@ pub fn place_ped_at_effect(fx: GPtr<u8>, entity: GPtr<u8>, ped: GPtr<u8>, forwar
         x(pf(2)).fadd_m(fz).to_f32().to_bits(),
     ];
     find_z_coor_for_ped(GPtr::<u8>::cast::<f32>(pa(&mut p)));
-    let m = rd::<GPtr<u8>>(ped, 0x14);
+    let m = ped.matrix().get().ptr();
     if m.is_null() {
-        wr::<u32>(ped, 4, p[0]);
-        wr::<u32>(ped, 8, p[1]);
-        wr::<u32>(ped, 0xC, p[2]);
+        wr::<u32>(ped.ptr(), 4, p[0]);
+        wr::<u32>(ped.ptr(), 8, p[1]);
+        wr::<u32>(ped.ptr(), 0xC, p[2]);
     } else {
         wr::<u32>(m, 0x30, p[0]);
-        wr::<f32>(rd::<GPtr<u8>>(ped, 0x14), 0x34, x(f32::from_bits(p[1])).to_f32());
-        wr::<f32>(rd::<GPtr<u8>>(ped, 0x14), 0x38, x(f32::from_bits(p[2])).to_f32());
+        wr::<f32>(ped.matrix().get().ptr(), 0x34, x(f32::from_bits(p[1])).to_f32());
+        wr::<f32>(ped.matrix().get().ptr(), 0x38, x(f32::from_bits(p[2])).to_f32());
     }
     let a = use_angle(use_dir[0], use_dir[1]);
-    wr::<f32>(ped, 0x55C, a);
-    wr::<f32>(ped, 0x558, a);
-    let m = rd::<GPtr<u8>>(ped, 0x14);
+    ped.aiming_rotation().write(a);
+    ped.current_rotation().write(a);
+    let m = ped.matrix().get().ptr();
     if m.is_null() {
-        wr::<f32>(ped, 0x10, a);
+        ped.placement().heading().write(a);
     } else {
         matrix_set_rotate_z_only(m, f32::from_bits(a.to_bits()));
     }
     let a = use_angle(use_dir[0], use_dir[1]);
-    wr::<f32>(ped, 0x55C, a);
-    wr::<f32>(ped, 0x558, a);
+    ped.aiming_rotation().write(a);
+    ped.current_rotation().write(a);
     matrix_dtor(pa(&mut mat));
 }
 

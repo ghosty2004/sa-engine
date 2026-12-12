@@ -42,6 +42,8 @@ use sa_pop::bindings::population_remove_ped as remove_ped;
 use sa_world::bindings::set_as_acquaintance as acquaintance_set;
 use crate::bindings::vehicle_remove_passenger as remove_passenger;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
+use sa_core::timer::TIME_STEP;
+use sa_world::views::VehicleFlags2;
 orig! {
     fn add_replacement_upgrade(v: GPtr<u8>, model: i32, node: u32) = thiscall 0x6D3830 => crate::frontier_b2_veh::vehicle_add_replacement_upgrade;
     fn add_upgrade(v: GPtr<u8>, model: i32, node: u32) = thiscall 0x6DFA20 => unported;
@@ -51,9 +53,7 @@ orig! {
     pub(crate) fn flying_control(v: GPtr<u8>, model: u32, a: f32, b: f32, c: f32, d: f32) = thiscall 0x6D85F0 => crate::flying_control::vehicle_flying_control;
 }
 
-fn task_manager(ped: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)
-}
+use sa_world::world::common::task_manager;
 
 fn set_respect(of: GPtr<u8>, with: GPtr<u8>) {
     if rd::<u8>(of, 0x484) != 2 {
@@ -88,7 +88,7 @@ pub fn set_ped_in_car_direct(ped: GPtr<u8>, veh: GPtr<u8>, door: i32, as_driver:
             wander = car_drive_wander_ctor(wander, veh, style as u32, speed);
         }
         wr::<u8>(wander, 0x1C, 1);
-        tm_set_task(task_manager(ped), wander, 3, 0);
+        tm_set_task(task_manager(ped.into()), wander, 3, 0);
         set_in_as_driver_dtor(t);
         return 1;
     }
@@ -104,7 +104,7 @@ pub fn set_ped_in_car_direct(ped: GPtr<u8>, veh: GPtr<u8>, door: i32, as_driver:
             drive = car_drive_ctor(drive, veh);
         }
         wr::<u8>(drive, 0x1C, 0);
-        tm_set_task(task_manager(ped), drive, 3, 0);
+        tm_set_task(task_manager(ped.into()), drive, 3, 0);
     }
     let driver = rd::<GPtr<u8>>(veh, 0x460);
     if !driver.is_null() {
@@ -145,7 +145,7 @@ pub fn physical_apply_turn_force_copy(this: Physical, force: CVector, point: CVe
        unverified = "mvpb-veh-1-r", route = "L2", hazards = "heap-writes",
        note = "the original stores the new ped's model index into its own seat argument slot (entry esp+4); the port does not")]
 pub fn setup_passenger(this: Vehicle, seat: i32, gang: i32, male: u8, criminal: u8) -> GPtr<u8> {
-    let existing = rd::<GPtr<u8>>(this.into(), 0x464 + 4 * seat as isize);
+    let existing = rd::<GPtr<u8>>(this.ptr(), 0x464 + 4 * seat as isize);
     if !existing.is_null() {
         return existing;
     }
@@ -168,7 +168,7 @@ pub fn setup_passenger(this: Vehicle, seat: i32, gang: i32, male: u8, criminal: 
     }
     let mut i = 0;
     while i < seat {
-        let p = rd::<GPtr<u8>>(this.into(), 0x464 + 4 * i as isize);
+        let p = rd::<GPtr<u8>>(this.ptr(), 0x464 + 4 * i as isize);
         if !p.is_null() && !ped.is_null() && p != ped && rd::<i16>(p, 0x22) as i32 == model {
             remove_passenger(this, ped);
             remove_ped(ped);
@@ -257,14 +257,14 @@ pub fn add_vehicle_upgrade(this: Vehicle, model: i32) -> i32 {
     }
     for i in 0..15 {
         let off = 0x43A + 2 * i;
-        let slot = rd::<u16>(this.into(), off);
+        let slot = rd::<u16>(this.ptr(), off);
         let r = rp.read();
         if slot as i16 as i32 == r {
-            wr::<u16>(this.into(), off, 0xFFFF);
-            wr::<u16>(this.into(), off, upgrade as u16);
+            wr::<u16>(this.ptr(), off, 0xFFFF);
+            wr::<u16>(this.ptr(), off, upgrade as u16);
             upgrade = -1;
         } else if slot == 0xFFFF {
-            wr::<u16>(this.into(), off, upgrade as u16);
+            wr::<u16>(this.ptr(), off, upgrade as u16);
             upgrade = -1;
         }
     }
@@ -291,21 +291,21 @@ pub fn set_vehicle_upgrade_flags(this: Vehicle, model: i32, node: u32, out: GPtr
             1
         }
         0x11 => {
-            if rd::<u8>(this.into(), 0x1D3) != 0 || rd::<u8>(this.into(), 0x42E) & 0x10 != 0 {
+            if rd::<u8>(this.ptr(), 0x1D3) != 0 || this.vehicle_flags2().byte_intersects(VehicleFlags2::UPGRADED_STEREO) {
                 out.write(model);
                 return 1;
             }
-            let bass = rd::<u8>(this.into(), 0x1BE);
+            let bass = rd::<u8>(this.ptr(), 0x1BE);
             if bass == 1 {
                 return 1;
             }
             if bass == 0 {
-                wr::<u8>(this.into(), 0x1BE, 1);
+                wr::<u8>(this.ptr(), 0x1BE, 1);
             } else if bass == 2 {
-                wr::<u8>(this.into(), 0x1BE, 0);
+                wr::<u8>(this.ptr(), 0x1BE, 0);
             }
-            audio_set_radio_bass_setting(g::<u8>(0xB6BC90), u32::from(rd::<u8>(this.into(), 0x1BE)));
-            wr::<u8>(this.into(), 0x42E, rd::<u8>(this.into(), 0x42E) | 0x10);
+            audio_set_radio_bass_setting(g::<u8>(0xB6BC90), u32::from(rd::<u8>(this.ptr(), 0x1BE)));
+            this.vehicle_flags2().byte_insert(VehicleFlags2::UPGRADED_STEREO);
             1
         }
         0xF if (this.kind().read().into_raw() as u32) == 0 => {
@@ -345,7 +345,7 @@ pub fn can_be_deleted(this: Vehicle) -> u8 {
         return 0;
     }
     for i in 0..8 {
-        let p = rd::<GPtr<u8>>(this.into(), 0x464 + 4 * i);
+        let p = rd::<GPtr<u8>>(this.ptr(), 0x464 + 4 * i);
         if !p.is_null() && !ok(p) {
             return 0;
         }
@@ -374,7 +374,7 @@ impl Train {
         let total = || g::<f32>(0xC37FEC).read();
         let hi = x(total()).fmul_m(HALF.get());
         let lo = x(total()).fmul_m(MINUS_HALF.get());
-        let fwd = (rd::<u8>(self.into(), 0x5B8) >> 6) & 1 != 0;
+        let fwd = (rd::<u8>(self.ptr(), 0x5B8) >> 6) & 1 != 0;
         for s in 0..6usize {
             let mut d = x(g::<f32>(0xC38034 + 4 * s).read()).fsub_m(self.current_rail_distance().read());
             d = if fwd { d.fadd_m(FORTY.get()) } else { d.fsub_m(FORTY.get()) };
@@ -458,7 +458,7 @@ impl Automobile {
         if r < 2 {
             self.horn_counter().write(0x2D);
         } else if r < 4 {
-            if !driver.is_null() && rd::<u8>(self.into(), 0x3DB) & 1 != 0 {
+            if !driver.is_null() && rd::<u8>(self.ptr(), 0x3DB) & 1 != 0 {
                 ped_say(driver.into(), 0x16, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }
             self.horn_counter().write(0x2D);
@@ -472,7 +472,7 @@ impl Automobile {
     #[hook(addr = 0x6A3820, conv = thiscall, name = "CAutomobile::PlayHornIfNecessary", this = "CAutomobile", expect = "56 8B F1 F6 86 DB 03 00 00 03",
            route = "L2", hazards = "none")]
     pub fn play_horn_if_necessary(self) {
-        if rd::<u8>(self.into(), 0x3DB) & 3 != 0 && has_car_stopped_because_of_light_call(self.into()) == 0 {
+        if rd::<u8>(self.ptr(), 0x3DB) & 3 != 0 && has_car_stopped_because_of_light_call(self.into()) == 0 {
             play_car_horn_virtual(self.into());
         }
     }
@@ -526,22 +526,22 @@ impl Automobile {
         if st != 2 && st != 3 {
             return 0;
         }
-        let cur = rd::<u32>(self.into(), 0x390);
-        if path_nodes(cur & 0xFFFF) == 0 || path_nodes(u32::from(rd::<u16>(self.into(), 0x394))) == 0 {
+        let cur = rd::<u32>(self.ptr(), 0x390);
+        if path_nodes(cur & 0xFFFF) == 0 || path_nodes(u32::from(rd::<u16>(self.ptr(), 0x394))) == 0 {
             return 0;
         }
-        if link_has_light(cur, || rd::<u16>(self.into(), 0x394), || rd::<u16>(self.into(), 0x396)) {
+        if link_has_light(cur, || rd::<u16>(self.ptr(), 0x394), || rd::<u16>(self.ptr(), 0x396)) {
             return 1;
         }
-        if rd::<u16>(self.into(), 0x398) == 0xFFFF {
+        if rd::<u16>(self.ptr(), 0x398) == 0xFFFF {
             return 0;
         }
-        let end = rd::<u32>(self.into(), 0x398);
+        let end = rd::<u32>(self.ptr(), 0x398);
         if path_nodes(end & 0xFFFF) == 0 {
             return 0;
         }
-        let cur_area = rd::<u16>(self.into(), 0x390);
-        u8::from(link_has_light(end, || cur_area, || rd::<u16>(self.into(), 0x392)))
+        let cur_area = rd::<u16>(self.ptr(), 0x390);
+        u8::from(link_has_light(end, || cur_area, || rd::<u16>(self.ptr(), 0x392)))
     }
 
     /// For status 0, 8 or 3 (+0x36 >> 3) with the flying-cars cheat (0x969160), a moving car
@@ -564,7 +564,7 @@ impl Automobile {
         if m.fcom(x(0.0)).test_any(0x41) {
             return;
         }
-        if x(g::<f32>(0xB7CB5C).read()).fcom(x(0.0)).test_any(0x41) {
+        if x(TIME_STEP.get()).fcom(x(0.0)).test_any(0x41) {
             return;
         }
         let v = f32::from_bits(0xC61C_3FF6);

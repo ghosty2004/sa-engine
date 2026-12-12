@@ -29,18 +29,18 @@ use crate::bindings::sequence_flush;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 orig! {
     /// `CPedIntelligence::RestorePedDecisionMakerType` (0x600BC0)
-    fn intel_restore_ped_decision_maker_type(i: GPtr<u8>) -> u32 = thiscall 0x600BC0 => crate::intelrest::intel_restore_ped_decision_maker_type;
-    /// `CPedTaskPair::Flush` (0x5E95B0)
-    fn task_pair_flush(p: GPtr<u8>) = thiscall 0x5E95B0 => crate::mvpa_ai1::ped_task_pair_flush;
+    fn intel_restore_ped_decision_maker_type(i: GPtr<u8>) -> u32 = thiscall 0x600BC0 => crate::views::PedIntelligence::restore_ped_decision_maker_type_port;
     /// `CTaskPool::New` (0x61A500, thiscall on the pool)
     fn task_pool_new_o(pool: GPtr<u8>) -> GPtr<u8> = thiscall 0x61A500 => crate::mvpa_ai1::task_pool_new;
-    /// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90)
-    fn task_simple_ik_chain_dtor(t: GPtr<u8>) = thiscall 0x633A90 => unported;
     /// scalar deleting destructor (vtable +0)
     fn v_delete(t: GPtr<u8>, flags: u32) -> GPtr<u8> = thiscall vslot 0x0 => unported;
     /// `CPedGeometryAnalyser::CanPedTargetPoint(const CPed&, const CVector&, bool)` (0x5F1B70, cdecl; AL, full EAX
     /// passed on)
-    fn can_ped_target_point_o(ped: GPtr<u8>, point: GPtr<u8>, check: u32) -> u8 = cdecl 0x5F1B70 => unported;
+    fn can_ped_target_point_o(ped: Ped, point: GPtr<u8>, check: u32) -> u8 = cdecl 0x5F1B70 => unported;
+    impl TaskSimpleIkChain {
+        /// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90)
+        pub fn destructor(self) = thiscall 0x633A90 => unported;
+    }
 }
 
 /// `CPools::ms_pPedPool`
@@ -52,50 +52,63 @@ use sa_core::field::ptr_of as local;
 
 use sa_world::world::common::entity_pos as pos;
 use crate::views::TaskManager;
+use crate::views::{Decision, PedGroupIntelligence, PedGroupMembership, PedIntelligence, PedTaskPair, TaskSimpleIkChain, TaskSimpleIkLookAt, TaskSimpleIkPointArm};
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_core::rdata;
 
-/// `CPedIntelligence::SetPedDecisionMakerType(int32)` (0x600B50, `ret 4`): with no current type (+0xB4 == 0) the
-/// argument goes to the saved type (+0xB8); else a non-zero argument replaces +0xB4 and 0 moves +0xB4 to +0xB8 and
-/// clears +0xB4. When +0xB4 is then 7: +0xC8 = 5.0f, +0xC4 = 15.
-#[hook(addr = 0x600B50, conv = thiscall, name = "CPedIntelligence::SetPedDecisionMakerType", expect = "8B 81 B4 00 00 00 85 C0",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn intel_set_ped_decision_maker_type(this: GPtr<u8>, ty: i32) {
-    let cur = rd::<i32>(this, 0xB4);
-    if cur == 0 {
-        wr::<i32>(this, 0xB8, ty);
-    } else if ty == 0 {
-        wr::<i32>(this, 0xB8, cur);
-        wr::<i32>(this, 0xB4, 0);
-    } else {
-        wr::<i32>(this, 0xB4, ty);
-    }
-    if rd::<i32>(this, 0xB4) == 7 {
-        wr::<u32>(this, 0xC8, 0x40A0_0000);
-        wr::<u32>(this, 0xC4, 0xF);
-    }
-}
-
-/// `CPedGroupIntelligence::SetGroupDecisionMakerType(int32)` (0x5F7340, `ret 4`): +0x298 = the argument (the store
-/// sits in a protection chunk at 0x4037E0 that jumps back to the `ret 4`).
-#[hook(addr = 0x5F7340, conv = thiscall, name = "CPedGroupIntelligence::SetGroupDecisionMakerType", expect = "8B 44 24 04 90 E9 96 C4 E0 FF",
-       route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn pgi_set_group_decision_maker_type(this: GPtr<u8>, ty: i32) {
-    wr::<i32>(this, 0x298, ty);
-}
-
-/// `CDecision::From(const CDecision&)` (0x6006B0, `ret 4`; the loop body is the chunk 0x6006D0, entered through the
-/// protection chunk 0x40394C that sets the count 6): copies the 0x3C-byte decision in six steps, each copying
-/// dword `+4i` (task types), the four bytes `+0x18+4i` (probabilities) and the two bytes `+0x30+2i` (facial
-/// flags), in that order.
-#[hook(addr = 0x6006B0, conv = thiscall, name = "CDecision::From", expect = "53 55 56 57 8B 7C 24 14",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn decision_from(this: GPtr<u8>, src: GPtr<u8>) {
-    for i in 0..6isize {
-        wr::<u32>(this, 4 * i, rd::<u32>(src, 4 * i));
-        for k in 0..4 {
-            wr::<u8>(this, 0x18 + 4 * i + k, rd::<u8>(src, 0x18 + 4 * i + k));
+#[hook]
+impl PedIntelligence {
+    /// `CPedIntelligence::SetPedDecisionMakerType(int32)` (0x600B50, `ret 4`): with no current type (+0xB4 == 0) the
+    /// argument goes to the saved type (+0xB8); else a non-zero argument replaces +0xB4 and 0 moves +0xB4 to +0xB8 and
+    /// clears +0xB4. When +0xB4 is then 7: +0xC8 = 5.0f, +0xC4 = 15.
+    #[hook(addr = 0x600B50, conv = thiscall, name = "CPedIntelligence::SetPedDecisionMakerType", expect = "8B 81 B4 00 00 00 85 C0",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn set_ped_decision_maker_type(self, ty: i32) {
+        let cur = self.decision_maker_type().read();
+        if cur == 0 {
+            self.decision_maker_type_in_group().write(ty);
+        } else if ty == 0 {
+            self.decision_maker_type_in_group().write(cur);
+            self.decision_maker_type().write(0);
+        } else {
+            self.decision_maker_type().write(ty);
         }
-        wr::<u8>(this, 0x30 + 2 * i, rd::<u8>(src, 0x30 + 2 * i));
-        wr::<u8>(this, 0x31 + 2 * i, rd::<u8>(src, 0x31 + 2 * i));
+        if self.decision_maker_type().read() == 7 {
+            self.dm_radius().write(f32::from_bits(0x40A0_0000));
+            self.dm_num_peds_to_scan().write(0xF);
+        }
+    }
+}
+
+#[hook]
+impl PedGroupIntelligence {
+    /// `CPedGroupIntelligence::SetGroupDecisionMakerType(int32)` (0x5F7340, `ret 4`): +0x298 = the argument (the store
+    /// sits in a protection chunk at 0x4037E0 that jumps back to the `ret 4`).
+    #[hook(addr = 0x5F7340, conv = thiscall, name = "CPedGroupIntelligence::SetGroupDecisionMakerType", expect = "8B 44 24 04 90 E9 96 C4 E0 FF",
+           route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn set_group_decision_maker_type(self, ty: i32) {
+        self.decision_maker_type().write(ty);
+    }
+}
+
+#[hook]
+impl Decision {
+    /// `CDecision::From(const CDecision&)` (0x6006B0, `ret 4`; the loop body is the chunk 0x6006D0, entered through the
+    /// protection chunk 0x40394C that sets the count 6): copies the 0x3C-byte decision in six steps, each copying
+    /// dword `+4i` (task types), the four bytes `+0x18+4i` (probabilities) and the two bytes `+0x30+2i` (facial
+    /// flags), in that order.
+    #[hook(addr = 0x6006B0, conv = thiscall, name = "CDecision::From", expect = "53 55 56 57 8B 7C 24 14",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn from(self, src: GPtr<u8>) {
+        for i in 0..6isize {
+            wr::<u32>(self.ptr(), 4 * i, rd::<u32>(src, 4 * i));
+            for k in 0..4 {
+                wr::<u8>(self.ptr(), 0x18 + 4 * i + k, rd::<u8>(src, 0x18 + 4 * i + k));
+            }
+            wr::<u8>(self.ptr(), 0x30 + 2 * i, rd::<u8>(src, 0x30 + 2 * i));
+            wr::<u8>(self.ptr(), 0x31 + 2 * i, rd::<u8>(src, 0x31 + 2 * i));
+        }
     }
 }
 
@@ -151,97 +164,106 @@ pub fn task_sequences_init() {
     }
 }
 
-/// `CPedGroupMembership::RemoveMember(int32 memberIndex)` (0x5F80D0, `ret 4`): releases the reference of slot
-/// `+4 + 4*i` (when set), then, unless that ped is a player (`IsPlayer` is called even on a null slot): a ped with
-/// flag 0x2000 at +0x474 loses its blip (`ClearBlipForEntity(2, pool handle)`) and the flag; its intelligence
-/// (+0x47C) restores its decision maker type; when the leader slot (+0x20) is set and the leader has player data
-/// (+0x480), ped flag 0x100000 at +0x470 is set. The slot becomes 0 in every case.
-#[hook(addr = 0x5F80D0, conv = thiscall, name = "CPedGroupMembership::RemoveMember-ByMemIdx", expect = "8B 44 24 04 56 57 8B F9",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn membership_remove_member(this: GPtr<u8>, idx: i32) {
-    let slot = this.byte_add(4 + 4 * idx as isize);
-    let p = rd::<GPtr<u8>>(slot, 0);
-    if !p.is_null() {
-        entity_clean_up_old_reference(p, slot.cast::<u8>());
-    }
-    if ped_is_player(rd::<GPtr<u8>>(slot, 0)) == 0 {
-        let ped = rd::<GPtr<u8>>(slot, 0);
-        if rd::<u32>(ped, 0x474) & 0x2000 != 0 {
-            let pool = g::<GPtr<u8>>(PED_POOL).read();
-            let i = (ped.addr() as i32).wrapping_sub(rd::<i32>(pool, 0)) / 0x7C4;
-            let flags = rd::<GPtr<u8>>(pool, 4);
-            let handle = (i << 8).wrapping_add(rd::<u8>(flags, i as isize) as i32);
-            radar_clear_blip_for_entity(2, handle);
-            let ped = rd::<GPtr<u8>>(slot, 0);
-            wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) & 0xFFFF_DFFF);
+#[hook]
+impl PedGroupMembership {
+    /// `CPedGroupMembership::RemoveMember(int32 memberIndex)` (0x5F80D0, `ret 4`): releases the reference of slot
+    /// `+4 + 4*i` (when set), then, unless that ped is a player (`IsPlayer` is called even on a null slot): a ped with
+    /// flag 0x2000 at +0x474 loses its blip (`ClearBlipForEntity(2, pool handle)`) and the flag; its intelligence
+    /// (+0x47C) restores its decision maker type; when the leader slot (+0x20) is set and the leader has player data
+    /// (+0x480), ped flag 0x100000 at +0x470 is set. The slot becomes 0 in every case.
+    #[hook(addr = 0x5F80D0, conv = thiscall, name = "CPedGroupMembership::RemoveMember-ByMemIdx", expect = "8B 44 24 04 56 57 8B F9",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn remove_member_by_mem_idx(self, idx: i32) {
+        let slot = self.ptr().byte_add(4 + 4 * idx as isize);
+        let p = rd::<GPtr<u8>>(slot, 0);
+        if !p.is_null() {
+            entity_clean_up_old_reference(p.into(), slot.cast::<u8>());
         }
-        intel_restore_ped_decision_maker_type(rd::<GPtr<u8>>(rd::<GPtr<u8>>(slot, 0), 0x47C));
-        let leader = rd::<GPtr<u8>>(this, 0x20);
-        if !leader.is_null() && rd::<u32>(leader, 0x480) != 0 {
+        if ped_is_player(rd::<GPtr<u8>>(slot, 0)) == 0 {
             let ped = rd::<GPtr<u8>>(slot, 0);
-            wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x10_0000);
+            if rd::<u32>(ped, 0x474) & 0x2000 != 0 {
+                let pool = g::<GPtr<u8>>(PED_POOL).read();
+                let i = (ped.addr() as i32).wrapping_sub(rd::<i32>(pool, 0)) / 0x7C4;
+                let flags = rd::<GPtr<u8>>(pool, 4);
+                let handle = (i << 8).wrapping_add(rd::<u8>(flags, i as isize) as i32);
+                radar_clear_blip_for_entity(2, handle);
+                let ped = rd::<GPtr<u8>>(slot, 0);
+                wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) & 0xFFFF_DFFF);
+            }
+            intel_restore_ped_decision_maker_type(rd::<GPtr<u8>>(rd::<GPtr<u8>>(slot, 0), 0x47C));
+            let leader = self.members().at(7).get();
+            if !leader.is_null() && rd::<u32>(leader.ptr(), 0x480) != 0 {
+                let ped = rd::<GPtr<u8>>(slot, 0);
+                wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x10_0000);
+            }
         }
+        wr::<u32>(slot, 0, 0);
     }
-    wr::<u32>(slot, 0, 0);
 }
 
-/// `CPedGroupIntelligence::Flush` (0x5F7350): flushes the four task-pair arrays (8 x 0x14 at +0xC, +0xAC, +0x1EC,
-/// +0x14C, interleaved in that order per index), deletes the old (+4) and new (+8) events (once when they are the
-/// same object) and the default task allocator's tasks (+0x290, +0x294), clearing each; +0x298 and +0x29C = -1.
-#[hook(addr = 0x5F7350, conv = thiscall, name = "CPedGroupIntelligence::Flush", expect = "53 56 57 8B F9",
-       route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn pgi_flush(this: GPtr<u8>) {
-    for i in 0..8isize {
-        task_pair_flush(this.byte_add(0xC + 0x14 * i));
-        task_pair_flush(this.byte_add(0xAC + 0x14 * i));
-        task_pair_flush(this.byte_add(0x1EC + 0x14 * i));
-        task_pair_flush(this.byte_add(0x14C + 0x14 * i));
-    }
-    let new = rd::<GPtr<u8>>(this, 8);
-    let old = rd::<GPtr<u8>>(this, 4);
-    if new == old {
-        if !new.is_null() {
-            v_delete(new, 1);
+#[hook]
+impl PedGroupIntelligence {
+    /// `CPedGroupIntelligence::Flush` (0x5F7350): flushes the four task-pair arrays (8 x 0x14 at +0xC, +0xAC, +0x1EC,
+    /// +0x14C, interleaved in that order per index), deletes the old (+4) and new (+8) events (once when they are the
+    /// same object) and the default task allocator's tasks (+0x290, +0x294), clearing each; +0x298 and +0x29C = -1.
+    #[hook(addr = 0x5F7350, conv = thiscall, name = "CPedGroupIntelligence::Flush", expect = "53 56 57 8B F9",
+           route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn flush(self) {
+        for i in 0..8isize {
+            PedTaskPair::from(self.ptr().byte_add(0xC + 0x14 * i)).flush();
+            PedTaskPair::from(self.ptr().byte_add(0xAC + 0x14 * i)).flush();
+            PedTaskPair::from(self.ptr().byte_add(0x1EC + 0x14 * i)).flush();
+            PedTaskPair::from(self.ptr().byte_add(0x14C + 0x14 * i)).flush();
         }
-        wr::<u32>(this, 4, 0);
-    } else {
-        if !old.is_null() {
-            v_delete(old, 1);
+        let new = self.highest_priority_event().get();
+        let old = self.current_event().get();
+        if new == old {
+            if !new.is_null() {
+                v_delete(new.into(), 1);
+            }
+            wr::<u32>(self.ptr(), 4, 0);
+        } else {
+            if !old.is_null() {
+                v_delete(old.into(), 1);
+            }
+            let new = self.highest_priority_event().get();
+            wr::<u32>(self.ptr(), 4, 0);
+            if !new.is_null() {
+                v_delete(new.into(), 1);
+            }
         }
-        let new = rd::<GPtr<u8>>(this, 8);
-        wr::<u32>(this, 4, 0);
-        if !new.is_null() {
-            v_delete(new, 1);
+        let t = self.primary_task_allocator().get();
+        wr::<u32>(self.ptr(), 8, 0);
+        if !t.is_null() {
+            v_delete(t.into(), 1);
         }
+        let t = self.event_response_task_allocator().get();
+        wr::<u32>(self.ptr(), 0x290, 0);
+        if !t.is_null() {
+            v_delete(t.into(), 1);
+        }
+        wr::<u32>(self.ptr(), 0x294, 0);
+        self.decision_maker_type().write(-1);
+        self.task_seq_id().write(-1);
     }
-    let t = rd::<GPtr<u8>>(this, 0x290);
-    wr::<u32>(this, 8, 0);
-    if !t.is_null() {
-        v_delete(t, 1);
-    }
-    let t = rd::<GPtr<u8>>(this, 0x294);
-    wr::<u32>(this, 0x290, 0);
-    if !t.is_null() {
-        v_delete(t, 1);
-    }
-    wr::<u32>(this, 0x294, 0);
-    wr::<u32>(this, 0x298, 0xFFFF_FFFF);
-    wr::<u32>(this, 0x29C, 0xFFFF_FFFF);
 }
 
-/// `CPedTaskPair::Flush` (0x5E95B0; the test continues in the protection chunk 0x403956 and back at 0x5E95BE):
-/// the chunk clears the ped (+0 = 0, a plain store, no reference release), then the task (+4) is deleted when
-/// set, +4 = 0 and +8 (slot) = -1.
-#[hook(addr = 0x5E95B0, conv = thiscall, name = "CPedTaskPair::Flush", expect = "56 8B F1 8B 4E 04",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn ped_task_pair_flush(this: GPtr<u8>) {
-    let t = rd::<GPtr<u8>>(this, 4);
-    wr::<u32>(this, 0, 0);
-    if !t.is_null() {
-        v_delete(t, 1);
+#[hook]
+impl PedTaskPair {
+    /// `CPedTaskPair::Flush` (0x5E95B0; the test continues in the protection chunk 0x403956 and back at 0x5E95BE):
+    /// the chunk clears the ped (+0 = 0, a plain store, no reference release), then the task (+4) is deleted when
+    /// set, +4 = 0 and +8 (slot) = -1.
+    #[hook(addr = 0x5E95B0, conv = thiscall, name = "CPedTaskPair::Flush", expect = "56 8B F1 8B 4E 04",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn flush(self) {
+        let t = self.task().get();
+        wr::<u32>(self.ptr(), 0, 0);
+        if !t.is_null() {
+            v_delete(t.into(), 1);
+        }
+        wr::<u32>(self.ptr(), 4, 0);
+        self.slot().write(-1);
     }
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 8, 0xFFFF_FFFF);
 }
 
 /// `CInformFriendsEventQueue::Flush` (0x4AC2A0): each of the 8 entries (0xA9AFB8, 0xC each: +0 ped, +4 event, +8
@@ -253,7 +275,7 @@ pub fn inform_friends_event_queue_flush() {
         let e = g::<u8>(0xA9AFB8 + 0xC * i);
         let p = rd::<GPtr<u8>>(e, 0);
         if !p.is_null() {
-            entity_clean_up_old_reference(p, e.cast::<u8>());
+            entity_clean_up_old_reference(p.into(), e.cast::<u8>());
             wr::<u32>(e, 0, 0);
         }
         let ev = rd::<GPtr<u8>>(e, 4);
@@ -421,22 +443,28 @@ pub fn task_complex_car_drive_wander_dtor(this: GPtr<u8>) {
     task_complex_car_drive_dtor(this);
 }
 
-/// `CTaskSimpleIKLookAt::~CTaskSimpleIKLookAt` (0x633EF0): vtable 0x86E37C, then
-/// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90, tail jump).
-#[hook(addr = 0x633EF0, conv = thiscall, name = "CTaskSimpleIKLookAt::Destructor-", expect = "C7 01 7C E3 86 00",
-       unverified = "mvpa-ai-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
-pub fn task_simple_ik_look_at_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86E37C);
-    task_simple_ik_chain_dtor(this);
+#[hook]
+impl TaskSimpleIkLookAt {
+    /// `CTaskSimpleIKLookAt::~CTaskSimpleIKLookAt` (0x633EF0): vtable 0x86E37C, then
+    /// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90, tail jump).
+    #[hook(addr = 0x633EF0, conv = thiscall, name = "CTaskSimpleIKLookAt::Destructor-", expect = "C7 01 7C E3 86 00",
+           unverified = "mvpa-ai-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86E37C);
+        TaskSimpleIkChain::from(self).destructor();
+    }
 }
 
-/// `CTaskSimpleIKPointArm::~CTaskSimpleIKPointArm` (0x634240): vtable 0x86E3A4, then
-/// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90, tail jump). User-hit in free roam (FRONTIER-2 part 3).
-#[hook(addr = 0x634240, conv = thiscall, name = "CTaskSimpleIKPointArm::Destructor", expect = "C7 01 A4 E3 86 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn task_simple_ik_point_arm_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86E3A4);
-    task_simple_ik_chain_dtor(this);
+#[hook]
+impl TaskSimpleIkPointArm {
+    /// `CTaskSimpleIKPointArm::~CTaskSimpleIKPointArm` (0x634240): vtable 0x86E3A4, then
+    /// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90, tail jump). User-hit in free roam (FRONTIER-2 part 3).
+    #[hook(addr = 0x634240, conv = thiscall, name = "CTaskSimpleIKPointArm::Destructor", expect = "C7 01 A4 E3 86 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86E3A4);
+        TaskSimpleIkChain::from(self).destructor();
+    }
 }
 
 /// `CPedGroupDefaultTaskAllocatorFollowAnyMeans::ctor` (0x5F6450): stores vtable 0x86C75C. Returns this.
@@ -508,7 +536,7 @@ pub fn compute_entity_bounding_box_centre_uncached(z: u32, corners: GPtr<u8>, ou
         wr::<f32>(out, 0, f32_of(x(rd::<f32>(corners, 0xC * k)).fadd_m(rd::<f32>(out, 0))));
         wr::<f32>(out, 4, f32_of(x(rd::<f32>(corners, 0xC * k + 4)).fadd_m(rd::<f32>(out, 4))));
     }
-    let q = g::<f32>(0x858C84).read();
+    let q = rdata::QUARTER.get();
     wr::<f32>(out, 0, f32_of(x(rd::<f32>(out, 0)).fmul_m(q)));
     wr::<f32>(out, 4, f32_of(x(rd::<f32>(out, 4)).fmul_m(q)));
 }
@@ -587,16 +615,16 @@ pub fn compute_entity_hit_side_3(p: GPtr<u8>, e: GPtr<u8>) -> u32 {
 /// its first argument slot with that pointer; callers do not read it back.
 #[hook(addr = 0x5F3BC0, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityHitSide-1", expect = "8B 4C 24 04 8B 41 14",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn compute_entity_hit_side_1(ped: GPtr<u8>, e: GPtr<u8>) -> u32 {
-    entity_hit_side_3(pos(ped), e)
+pub fn compute_entity_hit_side_1(ped: Ped, e: GPtr<u8>) -> u32 {
+    entity_hit_side_3(pos(ped.into()), e)
 }
 
 /// `CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox(const CPed&, CEntity&, const CVector&, CPointRoute&,
 /// int32)` (0x5F6110, cdecl): the 6-argument overload with the ped's position inserted second (EAX passed on).
 #[hook(addr = 0x5F6110, conv = cdecl, name = "CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox-Entity", expect = "8B 4C 24 04 8B 41 14",
        unverified = "mvpa-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn compute_route_round_entity_bounding_box_entity(ped: GPtr<u8>, e: GPtr<u8>, target: u32, route: u32, flag: u32) -> u32 {
-    route_round_entity_bbox_2(ped, pos(ped), e, GPtr::from_addr(target as usize), GPtr::from_addr(route as usize), flag)
+pub fn compute_route_round_entity_bounding_box_entity(ped: Ped, e: GPtr<u8>, target: u32, route: u32, flag: u32) -> u32 {
+    route_round_entity_bbox_2(ped.into(), pos(ped.into()), e, GPtr::from_addr(target as usize), GPtr::from_addr(route as usize), flag)
 }
 
 /// `CPedGeometryAnalyser::CanPedTargetPed(const CPed& ped, const CPed& target, bool checkDirection)` (0x5F1C40,
@@ -605,7 +633,7 @@ pub fn compute_route_round_entity_bounding_box_entity(ped: GPtr<u8>, e: GPtr<u8>
 /// caller tests AL only; the upper bytes are whatever the line-of-sight test left).
 #[hook(addr = 0x5F1C40, conv = cdecl, name = "CPedGeometryAnalyser::CanPedTargetPed", expect = "8B 4C 24 08 8B 41 14",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn can_ped_target_ped(ped: GPtr<u8>, target: GPtr<u8>, check: u32) -> u8 {
+pub fn can_ped_target_ped(ped: Ped, target: GPtr<u8>, check: u32) -> u8 {
     let p = pos(target);
     let mut pt = [0u32; 3];
     let pp = local(&mut pt);
@@ -628,17 +656,17 @@ pub fn can_ped_target_ped(ped: GPtr<u8>, target: GPtr<u8>, check: u32) -> u8 {
 /// caller (CanPedTargetPed, whose callers test AL) uses AL.
 #[hook(addr = 0x5F1B70, conv = cdecl, name = "CPedGeometryAnalyser::CanPedTargetPoint", expect = "83 EC 0C 56 8B 74 24 14",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
-pub fn can_ped_target_point(ped: GPtr<u8>, point: GPtr<u8>, check: u32) -> u8 {
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let p = pos(ped);
+pub fn can_ped_target_point(ped: Ped, point: GPtr<u8>, check: u32) -> u8 {
+    let m = ped.matrix().get();
+    let p = pos(ped.into());
     let dx = x(rd::<f32>(point, 0)).fsub_m(rd::<f32>(p, 0));
     let dy = x(rd::<f32>(point, 4)).fsub_m(rd::<f32>(p, 4));
     let dz = x(rd::<f32>(point, 8)).fsub_m(rd::<f32>(p, 8));
     if check as u8 != 0 {
         let dot = dz
-            .fmul_m(rd::<f32>(m, 0x18))
-            .fadd(dy.fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(dx.fmul_m(rd::<f32>(m, 0x10)));
+            .fmul_m(m.forward().z().read())
+            .fadd(dy.fmul_m(m.forward().y().read()))
+            .fadd(dx.fmul_m(m.forward().x().read()));
         if !dot.fcom(cf(0x858B50)).test_parity(5) {
             return 0;
         }
@@ -648,7 +676,7 @@ pub fn can_ped_target_point(ped: GPtr<u8>, point: GPtr<u8>, check: u32) -> u8 {
     if !c.fmul(c).fcom(d2).test_parity(5) {
         return 0;
     }
-    let p = pos(ped);
+    let p = pos(ped.into());
     let mut o = [0u32; 3];
     let op = local(&mut o);
     let z = f32_of(x(rd::<f32>(p, 8)).fadd(cf(0x858F34)));
@@ -660,14 +688,14 @@ pub fn can_ped_target_point(ped: GPtr<u8>, point: GPtr<u8>, check: u32) -> u8 {
 
 /// Every registration of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_INTEL_SET_PED_DECISION_MAKER_TYPE,
-    HOOK_PGI_SET_GROUP_DECISION_MAKER_TYPE,
+    HOOK_PED_INTELLIGENCE_SET_PED_DECISION_MAKER_TYPE,
+    HOOK_PED_GROUP_INTELLIGENCE_SET_GROUP_DECISION_MAKER_TYPE,
     HOOK_DECISION_FROM,
     HOOK_CONVERSATIONS_CLEAR,
     HOOK_COVER_INIT,
     HOOK_TASK_SEQUENCES_INIT,
-    HOOK_MEMBERSHIP_REMOVE_MEMBER,
-    HOOK_PGI_FLUSH,
+    HOOK_PED_GROUP_MEMBERSHIP_REMOVE_MEMBER_BY_MEM_IDX,
+    HOOK_PED_GROUP_INTELLIGENCE_FLUSH,
     HOOK_PED_TASK_PAIR_FLUSH,
     HOOK_INFORM_FRIENDS_EVENT_QUEUE_FLUSH,
     HOOK_TASK_OPERATOR_NEW,
@@ -684,8 +712,8 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_TASK_SIMPLE_STAND_STILL_DTOR,
     HOOK_TASK_SIMPLE_GO_TO_DTOR,
     HOOK_TASK_COMPLEX_CAR_DRIVE_WANDER_DTOR,
-    HOOK_TASK_SIMPLE_IK_LOOK_AT_DTOR,
-    HOOK_TASK_SIMPLE_IK_POINT_ARM_DTOR,
+    HOOK_TASK_SIMPLE_IK_LOOK_AT_DESTRUCTOR,
+    HOOK_TASK_SIMPLE_IK_POINT_ARM_DESTRUCTOR,
     HOOK_ALLOCATOR_FOLLOW_ANY_MEANS_CTOR,
     HOOK_ALLOCATOR_FOLLOW_LIMITED_CTOR,
     HOOK_ALLOCATOR_STAND_STILL_CTOR,

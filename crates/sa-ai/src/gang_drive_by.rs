@@ -37,6 +37,10 @@ use sa_world::bindings::vehicle_can_ped_lean_out;
 use crate::bindings::gang_drive_by_fire as drive_by_fire;
 use crate::bindings::vehicle_set_window_open_flag;
 use sa_world::bindings::add_weapon_model as ped_add_weapon_model;
+use crate::views::TaskSimpleGangDriveBy;
+use sa_core::view::View;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_world::views::Ped;
 orig! {
     /// the player's anim choice (0x621960, `ret 4`)
     fn drive_by_player_choose(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x621960 => gang_drive_by_player_choose_anim;
@@ -48,13 +52,6 @@ orig! {
     fn drive_by_point_gun(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x628350 => gang_drive_by_point_gun;
 }
 
-/// `CTimer::m_snTimeInMilliseconds`
-const TIME_MS: usize = 0xB7CB84;
-/// `CTimer::ms_fTimeStep`
-const TIME_STEP: usize = 0xB7CB5C;
-/// `TheCamera` (0xB6F028), its `ActiveCam` byte (+0x59) and `Cams[]` (+0x174, stride 0x238)
-const THE_CAMERA: usize = 0xB6F028;
-const ACTIVE_CAM: usize = 0xB6F081;
 const CAMS: usize = 0xB6F19C;
 /// `CWorld::pIgnoreEntity`
 const IGNORE_ENTITY: usize = 0xB7CD68;
@@ -77,13 +74,13 @@ const T_AIM: f32 = fbits(0x3E99999A);
 
 /// The active camera (`TheCamera.Cams[ActiveCam]`).
 fn active_cam() -> GPtr<u8> {
-    GPtr::from_addr(CAMS + usize::from(g::<u8>(ACTIVE_CAM).read()) * 0x238)
+    GPtr::from_addr(CAMS + usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238)
 }
 
 
 /// `CTimer::GetTimeStepInMS()` as the bytes inline it: `ftol(ms_fTimeStep * 0.02 * 1000)`.
 fn time_step_ms() -> i32 {
-    ftol32(x(g::<f32>(TIME_STEP).read()).fmul_m(fbits(0x3CA3D70A)).fmul_m(1000.0))
+    ftol32(x(sa_core::timer::TIME_STEP.get()).fmul_m(fbits(0x3CA3D70A)).fmul_m(1000.0))
 }
 
 /// `fld a; fcomp b; test ah, 0x41; jp skip`: taken (true) when `a <= b` (ordered).
@@ -132,231 +129,234 @@ fn target_world_coords(this: GPtr<u8>, target: GPtr<u8>, out: &mut [f32; 3]) {
     matrix_mul_vec(vec3f_ptr(out), m, this.byte_add(0x38));
 }
 
-/// `CTaskSimpleGangDriveBy::ProcessPed(CPed*)` (0x62D3B0, `ret 4`, AL). Done (true) when the current weapon's info
-/// is not instant-hit, the ped cannot lean out of its vehicle or the task finished. The LOS check time (+0x18) starts
-/// at now + rand(0, 1000), the weapon info (+0x30) is taken once. Out of a vehicle, or below 1.0 health: the task
-/// aborts itself (`MakeAbortable(ped, 1, null)`), true. A non-player gets ped flag 0x100000 (+0x478). Without an anim
-/// group: 0x4B for vehicle sub-type 2, 0x4A for a bike's driver with +0x640 == 2 (else 0x49), 0x48 otherwise, with the
-/// passenger seats' window opened (doors 8 / 0xB / 9) and the seat side; a non-player without a weapon model gets the
-/// current weapon's model. Then the player's / the AI's anim choice, the bike flag +0x7B4, the anim start, the shot
-/// when the anim crosses 0.3, the command state machine (+0xF / +0x10 / +0x11 / +0x16, the anim crossing 0.2667 and
-/// 0.4333), the gun pointing, the attack timer, the player's pad, the finished flag and the player's weapon update;
-/// last `Say(0x1F)` above a squared horizontal speed of 0.5 or `Say(0x1E)` below 0.01; false.
-#[hook(addr = 0x62D3B0, conv = thiscall, name = "CTaskSimpleGangDriveBy::ProcessPed", expect = "55 8B 6C 24 08 0F BE 85",
-       route = "L2", hazards = "heap-writes,ax-al-return", recs = "police-gang",
-       note = "calls the x87-transcendental helpers 0x621960 / 0x627600 / 0x628350")]
-pub fn gang_drive_by_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let wt = rd::<i32>(current_weapon(ped), 0);
-    let wi = get_weapon_info(wt, ped_get_weapon_skill(ped));
-    if !wi.is_null() && rd::<u32>(wi, 0) != 1 {
-        return 1;
-    }
-    let veh = rd::<GPtr<u8>>(ped, 0x58C);
-    if !veh.is_null() && vehicle_can_ped_lean_out(veh, ped) == 0 {
-        return 1;
-    }
-    if rd::<u8>(this, 8) != 0 {
-        return 1;
-    }
-    if rd::<u32>(this, 0x18) == 0 {
-        let now = g::<u32>(TIME_MS).read();
-        let r = general_random_int_in_range(0, 1000);
-        wr::<u32>(this, 0x18, (r as u32).wrapping_add(now));
-    }
-    if rd::<u32>(this, 0x30) == 0 {
-        let wt = rd::<i32>(current_weapon(ped), 0);
-        wr::<GPtr<u8>>(this, 0x30, get_weapon_info(wt, ped_get_weapon_skill(ped)));
-    }
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0
-        || rd::<u32>(ped, 0x58C) == 0
-        || lt(x(rd::<f32>(ped, 0x540)), x(1.0))
-    {
-        task_make_abortable(this, ped, 1, GPtr::NULL);
-        return 1;
-    }
-    if ped_is_player(ped) == 0 {
-        wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) | 0x100000);
-    }
-    if rd::<u32>(this, 0x28) == 0 {
-        let veh = rd::<GPtr<u8>>(ped, 0x58C);
-        let sub = rd::<u32>(veh, 0x594);
-        if sub == 2 {
-            wr::<u32>(this, 0x28, 0x4B);
-            wr::<u8>(this, 0xA, 0);
-        } else if rd::<u32>(veh, 0x590) == 9 {
-            let grp = if rd::<u32>(veh, 0x640) == 2 && rd::<GPtr<u8>>(veh, 0x460) == ped { 0x4A } else { 0x49 };
-            wr::<u32>(this, 0x28, grp);
-            wr::<u8>(this, 0xA, 0);
-        } else {
-            if sub == 0 {
-                let door = if rd::<GPtr<u8>>(veh, 0x464) == ped {
-                    wr::<u8>(this, 0xA, 1);
-                    Some(8)
-                } else if rd::<GPtr<u8>>(veh, 0x468) == ped {
-                    wr::<u8>(this, 0xA, 0);
-                    Some(0xB)
-                } else if rd::<GPtr<u8>>(veh, 0x46C) == ped {
-                    wr::<u8>(this, 0xA, 1);
-                    Some(9)
-                } else {
-                    None
-                };
-                if let Some(d) = door {
-                    vehicle_set_window_open_flag(rd::<GPtr<u8>>(ped, 0x58C), d);
-                }
-            }
-            wr::<u32>(this, 0x28, 0x48);
+#[hook]
+impl TaskSimpleGangDriveBy {
+    /// `CTaskSimpleGangDriveBy::ProcessPed(CPed*)` (0x62D3B0, `ret 4`, AL). Done (true) when the current weapon's info
+    /// is not instant-hit, the ped cannot lean out of its vehicle or the task finished. The LOS check time (+0x18) starts
+    /// at now + rand(0, 1000), the weapon info (+0x30) is taken once. Out of a vehicle, or below 1.0 health: the task
+    /// aborts itself (`MakeAbortable(ped, 1, null)`), true. A non-player gets ped flag 0x100000 (+0x478). Without an anim
+    /// group: 0x4B for vehicle sub-type 2, 0x4A for a bike's driver with +0x640 == 2 (else 0x49), 0x48 otherwise, with the
+    /// passenger seats' window opened (doors 8 / 0xB / 9) and the seat side; a non-player without a weapon model gets the
+    /// current weapon's model. Then the player's / the AI's anim choice, the bike flag +0x7B4, the anim start, the shot
+    /// when the anim crosses 0.3, the command state machine (+0xF / +0x10 / +0x11 / +0x16, the anim crossing 0.2667 and
+    /// 0.4333), the gun pointing, the attack timer, the player's pad, the finished flag and the player's weapon update;
+    /// last `Say(0x1F)` above a squared horizontal speed of 0.5 or `Say(0x1E)` below 0.01; false.
+    #[hook(addr = 0x62D3B0, conv = thiscall, name = "CTaskSimpleGangDriveBy::ProcessPed", expect = "55 8B 6C 24 08 0F BE 85",
+           route = "L2", hazards = "heap-writes,ax-al-return", recs = "police-gang",
+           note = "calls the x87-transcendental helpers 0x621960 / 0x627600 / 0x628350")]
+    pub fn process_ped(self, ped: Ped) -> u8 {
+        let wt = rd::<i32>(current_weapon(ped.ptr()), 0);
+        let wi = get_weapon_info(wt, ped_get_weapon_skill(ped.ptr()));
+        if !wi.is_null() && rd::<u32>(wi, 0) != 1 {
+            return 1;
         }
-        if ped_is_player(ped) == 0 && rd::<u32>(ped, 0x4F4) == 0 {
-            let wi = get_weapon_info(rd::<i32>(current_weapon(ped), 0), 1);
-            ped_add_weapon_model(ped, rd::<i32>(wi, 0xC));
+        let veh = ped.vehicle().get().ptr();
+        if !veh.is_null() && vehicle_can_ped_lean_out(veh, ped.ptr()) == 0 {
+            return 1;
         }
-    }
-    if ped_is_player(ped) != 0 {
-        drive_by_player_choose(this, ped);
-    } else {
-        drive_by_ai_choose(this, ped);
-    }
-    if rd::<u32>(this, 0x28) == 0x4A {
-        let veh = rd::<GPtr<u8>>(ped, 0x58C);
-        if rd::<u32>(veh, 0x590) == 9 {
-            wr::<u8>(veh, 0x7B4, 1);
+        if self.is_finished().read() {
+            return 1;
         }
-    }
-    if drive_by_start_anim(this, ped) != 0 {
-        let a = rd::<GPtr<u8>>(this, 0x2C);
-        if rd::<u8>(a, 0x2E) & 1 != 0
-            && gt(x(rd::<f32>(a, 0x20)), x(T_AIM))
-            && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_AIM))
-            && matches!(rd::<i8>(this, 0x10), 2 | 3)
+        if self.los_check_time().read() == 0 {
+            let now = sa_core::timer::TIME_MS.get();
+            let r = general_random_int_in_range(0, 1000);
+            self.los_check_time().write((r as u32).wrapping_add(now));
+        }
+        if !self.weapon_info().is_some() {
+            let wt = rd::<i32>(current_weapon(ped.ptr()), 0);
+            self.weapon_info().write((get_weapon_info(wt, ped_get_weapon_skill(ped.ptr()))).into());
+        }
+        if ped.ped_flags().read().bits() & 0x100 == 0
+            || !ped.vehicle().is_some()
+            || lt(x(ped.health().read()), x(1.0))
         {
-            drive_by_fire(this, ped);
+            task_make_abortable(self.ptr(), ped.ptr(), 1, GPtr::NULL);
+            return 1;
         }
-        let a = rd::<GPtr<u8>>(this, 0x2C);
-        let held = rd::<u8>(a, 0x2E) & 1;
-        let mut handled = false;
-        if held == 0 && rd::<i16>(this, 0x16) <= 0 && matches!(rd::<i8>(this, 0xF), 2 | 3) {
-            let len = x(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
-            if gt(len, x(rd::<f32>(a, 0x20))) || !x(rd::<f32>(a, 0x1C)).fcom(x(0.0)).test_any(1) {
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
-                let wi = rd::<GPtr<u8>>(this, 0x30);
-                let n = ftol32(xi(i32::from(rd::<i16>(wi, 0x20))).fmul_m(0.5));
-                wr::<u8>(this, 0x11, general_random_int_in_range(1, n) as u8);
-                wr::<u8>(this, 0x10, rd::<u8>(this, 0xF));
-                wr::<u8>(this, 0xF, 0);
-                handled = true;
-            }
+        if ped_is_player(ped.ptr()) == 0 {
+            wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) | 0x100000);
         }
-        if !handled {
-            if held == 0 && rd::<i8>(this, 0xF) == 7 {
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
-                wr::<u8>(this, 0x10, rd::<u8>(this, 0xF));
-                wr::<u8>(this, 0xF, 7);
-            } else if held == 0 && i32::from(rd::<i16>(a, 0x2C)) != rd::<i32>(this, 0x24) {
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
-            } else if rd::<i8>(this, 0x10) == 1
-                && held != 0
-                && i32::from(rd::<i16>(a, 0x2C)) == rd::<i32>(this, 0x24)
-                && gt(x(rd::<f32>(a, 0x20)), x(T_RESTART))
-                && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_RESTART))
-            {
-                wr::<u16>(a, 0x2E, rd::<u16>(a, 0x2E) & 0xFFFE);
-                assoc_set_current_time(rd::<GPtr<u8>>(this, 0x2C), T_RESTART);
-            }
-        }
-        let a = rd::<GPtr<u8>>(this, 0x2C);
-        if i32::from(rd::<i16>(a, 0x2C)) == rd::<i32>(this, 0x24)
-            && gt(x(rd::<f32>(a, 0x20)), x(T_FIRE))
-            && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_FIRE))
-        {
-            if rd::<u32>(current_weapon(ped), 4) == 2 && rd::<i8>(this, 0xF) <= 2 {
-                wr::<u8>(this, 0xF, 2);
-                wr::<u16>(this, 0x16, 2000);
+        if rd::<u32>(self.ptr(), 0x28) == 0 {
+            let veh = ped.vehicle().get().ptr();
+            let sub = rd::<u32>(veh, 0x594);
+            if sub == 2 {
+                wr::<u32>(self.ptr(), 0x28, 0x4B);
+                self.seat_rhs().write(false);
+            } else if rd::<u32>(veh, 0x590) == 9 {
+                let grp = if rd::<u32>(veh, 0x640) == 2 && rd::<GPtr<u8>>(veh, 0x460) == ped.ptr() { 0x4A } else { 0x49 };
+                wr::<u32>(self.ptr(), 0x28, grp);
+                self.seat_rhs().write(false);
             } else {
-                let next = rd::<i8>(this, 0xF);
-                let shoot = matches!(next, 2 | 3) || (rd::<i8>(this, 0x10) == 3 && rd::<i8>(this, 0x11) > 0);
-                if shoot && rd::<u8>(this, 0xB) != 0 {
-                    assoc_set_current_time(a, T_RESTART);
-                    let a2 = rd::<GPtr<u8>>(this, 0x2C);
-                    wr::<u8>(a2, 0x2E, rd::<u8>(a2, 0x2E) | 1);
-                    let next = rd::<i8>(this, 0xF);
-                    if next > rd::<i8>(this, 0x10) {
-                        wr::<i8>(this, 0x10, next);
-                    }
-                    wr::<u8>(this, 0xF, 0);
-                    if rd::<i8>(this, 0x10) == 3 {
-                        wr::<u8>(this, 0x11, rd::<u8>(this, 0x11).wrapping_sub(1));
+                if sub == 0 {
+                    let door = if rd::<GPtr<u8>>(veh, 0x464) == ped.ptr() {
+                        self.seat_rhs().write(true);
+                        Some(8)
+                    } else if rd::<GPtr<u8>>(veh, 0x468) == ped.ptr() {
+                        self.seat_rhs().write(false);
+                        Some(0xB)
+                    } else if rd::<GPtr<u8>>(veh, 0x46C) == ped.ptr() {
+                        self.seat_rhs().write(true);
+                        Some(9)
                     } else {
-                        wr::<u8>(this, 0x11, 0);
+                        None
+                    };
+                    if let Some(d) = door {
+                        vehicle_set_window_open_flag(ped.vehicle().get().ptr(), d);
                     }
-                } else if next == 1 {
-                    assoc_set_current_time(a, T_RESTART);
-                    let a2 = rd::<GPtr<u8>>(this, 0x2C);
-                    wr::<u16>(a2, 0x2E, rd::<u16>(a2, 0x2E) & 0xFFFE);
-                    wr::<u8>(this, 0x10, 1);
-                    wr::<u8>(this, 0xF, 0);
-                    wr::<u16>(this, 0x16, 0xFFFF);
+                }
+                wr::<u32>(self.ptr(), 0x28, 0x48);
+            }
+            if ped_is_player(ped.ptr()) == 0 && ped.weapon_object().read().is_null() {
+                let wi = get_weapon_info(rd::<i32>(current_weapon(ped.ptr()), 0), 1);
+                ped_add_weapon_model(ped.ptr(), rd::<i32>(wi, 0xC));
+            }
+        }
+        if ped_is_player(ped.ptr()) != 0 {
+            drive_by_player_choose(self.ptr(), ped.ptr());
+        } else {
+            drive_by_ai_choose(self.ptr(), ped.ptr());
+        }
+        if rd::<u32>(self.ptr(), 0x28) == 0x4A {
+            let veh = ped.vehicle().get().ptr();
+            if rd::<u32>(veh, 0x590) == 9 {
+                wr::<u8>(veh, 0x7B4, 1);
+            }
+        }
+        if drive_by_start_anim(self.ptr(), ped.ptr()) != 0 {
+            let a = self.anim_assoc().get().ptr();
+            if rd::<u8>(a, 0x2E) & 1 != 0
+                && gt(x(rd::<f32>(a, 0x20)), x(T_AIM))
+                && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_AIM))
+                && matches!(self.last_command().read(), 2 | 3)
+            {
+                drive_by_fire(self.ptr(), ped.ptr());
+            }
+            let a = self.anim_assoc().get().ptr();
+            let held = rd::<u8>(a, 0x2E) & 1;
+            let mut handled = false;
+            if held == 0 && self.attack_timer().read() <= 0 && matches!(self.next_command().read(), 2 | 3) {
+                let len = x(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
+                if gt(len, x(rd::<f32>(a, 0x20))) || !x(rd::<f32>(a, 0x1C)).fcom(x(0.0)).test_any(1) {
+                    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+                    let wi = self.weapon_info().get().ptr();
+                    let n = ftol32(xi(i32::from(rd::<i16>(wi, 0x20))).fmul_m(0.5));
+                    self.burst_shots().write((general_random_int_in_range(1, n) as u8) as i8);
+                    self.last_command().write((self.next_command().read() as u8) as i8);
+                    self.next_command().write(0);
+                    handled = true;
+                }
+            }
+            if !handled {
+                if held == 0 && self.next_command().read() == 7 {
+                    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+                    self.last_command().write((self.next_command().read() as u8) as i8);
+                    self.next_command().write(7);
+                } else if held == 0 && i32::from(rd::<i16>(a, 0x2C)) != self.required_anim_id().read() {
+                    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+                } else if self.last_command().read() == 1
+                    && held != 0
+                    && i32::from(rd::<i16>(a, 0x2C)) == self.required_anim_id().read()
+                    && gt(x(rd::<f32>(a, 0x20)), x(T_RESTART))
+                    && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_RESTART))
+                {
+                    wr::<u16>(a, 0x2E, rd::<u16>(a, 0x2E) & 0xFFFE);
+                    assoc_set_current_time(self.anim_assoc().get().ptr(), T_RESTART);
+                }
+            }
+            let a = self.anim_assoc().get().ptr();
+            if i32::from(rd::<i16>(a, 0x2C)) == self.required_anim_id().read()
+                && gt(x(rd::<f32>(a, 0x20)), x(T_FIRE))
+                && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_FIRE))
+            {
+                if rd::<u32>(current_weapon(ped.ptr()), 4) == 2 && self.next_command().read() <= 2 {
+                    self.next_command().write(2);
+                    self.attack_timer().write(2000);
+                } else {
+                    let next = self.next_command().read();
+                    let shoot = matches!(next, 2 | 3) || (self.last_command().read() == 3 && self.burst_shots().read() > 0);
+                    if shoot && self.in_range_to_shoot().read() {
+                        assoc_set_current_time(a, T_RESTART);
+                        let a2 = self.anim_assoc().get().ptr();
+                        wr::<u8>(a2, 0x2E, rd::<u8>(a2, 0x2E) | 1);
+                        let next = self.next_command().read();
+                        if next > self.last_command().read() {
+                            self.last_command().write(next);
+                        }
+                        self.next_command().write(0);
+                        if self.last_command().read() == 3 {
+                            self.burst_shots().write(((self.burst_shots().read() as u8).wrapping_sub(1)) as i8);
+                        } else {
+                            self.burst_shots().write(0);
+                        }
+                    } else if next == 1 {
+                        assoc_set_current_time(a, T_RESTART);
+                        let a2 = self.anim_assoc().get().ptr();
+                        wr::<u16>(a2, 0x2E, rd::<u16>(a2, 0x2E) & 0xFFFE);
+                        self.last_command().write(1);
+                        self.next_command().write(0);
+                        self.attack_timer().write(-1);
+                    }
                 }
             }
         }
-    }
-    let last = rd::<i8>(this, 0x10);
-    if last != 0 && last < 4 {
-        let a = rd::<GPtr<u8>>(this, 0x2C);
-        if !a.is_null()
-            && (gt(x(rd::<f32>(a, 0x18)), x(0.5))
-                || (gt(x(rd::<f32>(a, 0x1C)), x(0.0)) && rd::<u8>(a, 0x2E) & 1 == 0))
-        {
-            drive_by_point_gun(this, ped);
-        }
-    }
-    let timer = rd::<i16>(this, 0x16);
-    if timer < 0 {
-        let hi = (100 - i32::from(rd::<i8>(this, 0x13))).wrapping_mul(100);
-        wr::<u16>(this, 0x16, general_random_int_in_range(200, hi) as u16);
-    } else {
-        wr::<u16>(this, 0x16, (timer as u16).wrapping_sub(time_step_ms() as u16));
-    }
-    if ped_is_player(ped) != 0 && rd::<i8>(this, 0xF) < 4 {
-        wr::<u16>(this, 0x16, 0);
-        let pad = get_pad_from_player(ped);
-        wr::<u8>(this, 0xF, u8::from(pad_get_weapon(pad, ped) != 0) + 1);
-    } else if rd::<i8>(this, 0xF) == 0 {
-        match rd::<i8>(this, 0x10) {
-            1 => {
-                if rd::<u8>(this, 0x13) == 0 && rd::<u8>(this, 0xC) != 0 {
-                    wr::<u8>(this, 0xF, 1);
-                } else if rd::<u8>(this, 0xB) != 0 {
-                    wr::<u8>(this, 0xF, 3);
-                } else if rd::<i16>(this, 0x16) <= 0 {
-                    wr::<u16>(this, 0x16, (time_step_ms() << 1) as u16);
-                }
-            }
-            6 | 7 => wr::<u8>(this, 0xF, 7),
-            _ => {
-                if rd::<u8>(this, 0xC) != 0 {
-                    wr::<u8>(this, 0xF, 1);
-                }
+        let last = self.last_command().read();
+        if last != 0 && last < 4 {
+            let a = self.anim_assoc().get().ptr();
+            if !a.is_null()
+                && (gt(x(rd::<f32>(a, 0x18)), x(0.5))
+                    || (gt(x(rd::<f32>(a, 0x1C)), x(0.0)) && rd::<u8>(a, 0x2E) & 1 == 0))
+            {
+                drive_by_point_gun(self.ptr(), ped.ptr());
             }
         }
+        let timer = self.attack_timer().read();
+        if timer < 0 {
+            let hi = (100 - i32::from(self.frequency_percentage().read())).wrapping_mul(100);
+            self.attack_timer().write((general_random_int_in_range(200, hi) as u16) as i16);
+        } else {
+            self.attack_timer().write(((timer as u16).wrapping_sub(time_step_ms() as u16)) as i16);
+        }
+        if ped_is_player(ped.ptr()) != 0 && self.next_command().read() < 4 {
+            self.attack_timer().write(0);
+            let pad = get_pad_from_player(ped.ptr());
+            self.next_command().write((u8::from(pad_get_weapon(pad, ped.ptr()) != 0) + 1) as i8);
+        } else if self.next_command().read() == 0 {
+            match self.last_command().read() {
+                1 => {
+                    if self.frequency_percentage().read() as u8 == 0 && self.in_weapon_range().read() {
+                        self.next_command().write(1);
+                    } else if self.in_range_to_shoot().read() {
+                        self.next_command().write(3);
+                    } else if self.attack_timer().read() <= 0 {
+                        self.attack_timer().write(((time_step_ms() << 1) as u16) as i16);
+                    }
+                }
+                6 | 7 => self.next_command().write(7),
+                _ => {
+                    if self.in_weapon_range().read() {
+                        self.next_command().write(1);
+                    }
+                }
+            }
+        }
+        let last = self.last_command().read();
+        if last != 4 && !self.anim_assoc().is_some() && (last == 7 || self.next_command().read() == 7) {
+            self.is_finished().write(true);
+        }
+        if ped_is_player(ped.ptr()) != 0 {
+            weapon_update(current_weapon(ped.ptr()), ped.ptr());
+        }
+        let veh = ped.vehicle().get().ptr();
+        let vx = x(rd::<f32>(veh, 0x44));
+        let vy = x(rd::<f32>(veh, 0x48));
+        let sq = vx.fmul(vx).fadd(vy.fmul(vy));
+        if gt(sq, x(0.5)) {
+            ped_say(ped.ptr(), 0x1F, 0, 1.0, 0, 0, 0);
+        } else if lt(sq, x(fbits(0x3C23D70A))) {
+            ped_say(ped.ptr(), 0x1E, 0, 1.0, 0, 0, 0);
+        }
+        0
     }
-    let last = rd::<i8>(this, 0x10);
-    if last != 4 && rd::<u32>(this, 0x2C) == 0 && (last == 7 || rd::<i8>(this, 0xF) == 7) {
-        wr::<u8>(this, 8, 1);
-    }
-    if ped_is_player(ped) != 0 {
-        weapon_update(current_weapon(ped), ped);
-    }
-    let veh = rd::<GPtr<u8>>(ped, 0x58C);
-    let vx = x(rd::<f32>(veh, 0x44));
-    let vy = x(rd::<f32>(veh, 0x48));
-    let sq = vx.fmul(vx).fadd(vy.fmul(vy));
-    if gt(sq, x(0.5)) {
-        ped_say(ped, 0x1F, 0, 1.0, 0, 0, 0);
-    } else if lt(sq, x(fbits(0x3C23D70A))) {
-        ped_say(ped, 0x1E, 0, 1.0, 0, 0, 0);
-    }
-    0
 }
 
 /// The player's drive-by anim choice (0x621960, `ret 4`). Outside the camera modes 0x37 (aim from car) / 0x31 (two
@@ -367,7 +367,7 @@ pub fn gang_drive_by_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 #[hook(addr = 0x621960, conv = thiscall, name = "FUN_00621960", expect = "0F B6 05 81 F0 B6 00 69",
        route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FPATAN of the camera front and the vehicle heading")]
-pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
+pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: Ped) {
     let cam = active_cam();
     let mode = rd::<u16>(cam, 0xC);
     if mode != 0x37 && mode != 0x31 {
@@ -382,7 +382,7 @@ pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
             cam_get_two_player_aim_vector(cam, vec3f_ptr(&mut front));
         }
         let a = x(front[0]).fchs().fpatan(x(front[1]));
-        let veh = rd::<GPtr<u8>>(ped, 0x58C);
+        let veh = ped.vehicle().get().ptr();
         let mut d = a.fsub(placeable_heading(veh));
         if gt(d, x(PI)) {
             d = d.fsub_m(TWO_PI);
@@ -399,14 +399,14 @@ pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
         }
     }
     if is_coop_game_going_on() == 0 {
-        camera_set_new_player_weapon_mode(GPtr::from_addr(THE_CAMERA), 0x37, 0, 0);
+        camera_set_new_player_weapon_mode(sa_world::world::common::THE_CAMERA.ptr().cast(), 0x37, 0, 0);
     }
-    let pd = rd::<GPtr<u8>>(ped, 0x480);
+    let pd = ped.player_data().read();
     if !pd.is_null() {
         wr::<u32>(pd, 0x34, rd::<u32>(pd, 0x34) | 8);
     }
-    if ped_is_player(ped) != 0 {
-        wr::<u8>(get_player_info(ped), 0x153, 0);
+    if ped_is_player(ped.ptr()) != 0 {
+        wr::<u8>(get_player_info(ped.ptr()), 0x153, 0);
     }
 }
 
@@ -420,10 +420,10 @@ pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 #[hook(addr = 0x627600, conv = thiscall, name = "FUN_00627600", expect = "83 EC 34 53 55 8B 6C 24",
        route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FPATAN / FSQRT of the target offset; the original keeps its side flag in its ped argument slot")]
-pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
+pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
     let range = rd::<f32>(rd::<GPtr<u8>>(this, 0x30), 8);
     let target = rd::<GPtr<u8>>(this, 0x34);
-    let pp = entity_pos(ped);
+    let pp = entity_pos(ped.ptr());
     let (dx, dy, dz) = if !target.is_null() {
         let mut w = [0f32; 3];
         target_world_coords(this, target, &mut w);
@@ -439,7 +439,7 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
             x(rd::<f32>(this, 0x40)).fsub_m(rd::<f32>(pp, 8)).to_f32(),
         )
     };
-    let veh = rd::<GPtr<u8>>(ped, 0x58C);
+    let veh = ped.vehicle().get().ptr();
     let dist = x(dz).fmul_m(dz).fadd(x(dx).fmul_m(dx)).fadd(x(dy).fmul_m(dy)).fsqrt().to_f32();
     let ang = x(dx).fchs().fpatan(x(dy));
     let mut rel = ang.fsub(placeable_heading(veh)).to_f32();
@@ -474,13 +474,13 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
         wr::<u8>(this, 0xF, 7);
         return;
     }
-    let pp = entity_pos(ped);
+    let pp = entity_pos(ped.ptr());
     let mut pt = [
         x(dx).fadd_m(rd::<f32>(pp, 0)).to_f32(),
         x(dy).fadd_m(rd::<f32>(pp, 4)).to_f32(),
         x(dz).fadd_m(rd::<f32>(pp, 8)).to_f32(),
     ];
-    if drive_by_los_clear(this, ped, vec3f_ptr(&mut pt)) as u8 == 0 {
+    if drive_by_los_clear(this, ped.ptr(), vec3f_ptr(&mut pt)) as u8 == 0 {
         wr::<u8>(this, 0xB, 0);
         return;
     }
@@ -556,13 +556,13 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 #[hook(addr = 0x621B10, conv = thiscall, name = "FUN_00621b10", expect = "A1 84 CB B7 00 83 EC 0C",
        route = "L2", hazards = "heap-writes")]
 pub fn gang_drive_by_los_clear(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u32 {
-    if g::<u32>(TIME_MS).read() > rd::<u32>(this, 0x18) {
+    if sa_core::timer::TIME_MS.get() > rd::<u32>(this, 0x18) {
         let t = rd::<GPtr<u8>>(this, 0x34);
         wr::<u8>(this, 0x1C, 0);
         if !t.is_null() {
             let p = entity_pos(ped);
             let mut from = [rd::<f32>(p, 0), x(rd::<f32>(p, 4)).to_f32(), x(rd::<f32>(p, 8)).fadd_m(0.5).to_f32()];
-            g::<GPtr<u8>>(IGNORE_ENTITY).write(t);
+            sa_world::world::cworld::IGNORE_ENTITY.set(t);
             if world_get_is_line_of_sight_clear(vec3f_ptr(&mut from), pos, 1, 0, 0, 0, 0, 1, 0) == 0 {
                 wr::<u8>(this, 0x1C, 1);
             }
@@ -570,7 +570,7 @@ pub fn gang_drive_by_los_clear(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> 
         }
         let r = sa_core::orig::at_site(0x621B99, rand) as u32 & 0xFFFF;
         let d = ftol32(xi(r as i32).fmul_m(fbits(0x38000000)).fmul_m(-500.0));
-        let now = g::<u32>(TIME_MS).read();
+        let now = sa_core::timer::TIME_MS.get();
         wr::<u32>(this, 0x18, now.wrapping_sub(d as u32).wrapping_add(1750));
     }
     u32::from(rd::<u8>(this, 0x1C) == 0)
@@ -623,7 +623,7 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
         };
         let mut cam_pos = [0f32; 3];
         camera_find_3rd_person_cam_target_vector(
-            GPtr::from_addr(THE_CAMERA),
+            sa_world::world::common::THE_CAMERA.ptr().cast(),
             range,
             m[0],
             m[1],
@@ -749,7 +749,7 @@ pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
         ];
         let (sx, sy, sz) = (src[0], src[1], src[2]);
         camera_find_3rd_person_cam_target_vector(
-            GPtr::from_addr(THE_CAMERA),
+            sa_world::world::common::THE_CAMERA.ptr().cast(),
             range,
             sx,
             sy,
@@ -829,7 +829,7 @@ pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
 
 /// Registrations of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_GANG_DRIVE_BY_PROCESS_PED,
+    HOOK_TASK_SIMPLE_GANG_DRIVE_BY_PROCESS_PED,
     HOOK_GANG_DRIVE_BY_PLAYER_CHOOSE_ANIM,
     HOOK_GANG_DRIVE_BY_AI_CHOOSE_ANIM,
     HOOK_GANG_DRIVE_BY_LOS_CLEAR,

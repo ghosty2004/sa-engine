@@ -73,7 +73,7 @@ fn search_light_orient(obj: GPtr<u8>, pitch: u32, heading: u32, base: [f32; 3]) 
             matrix_update_rw_matrix(mat, rwm);
         }
     }
-    entity_update_rw_frame(obj);
+    entity_update_rw_frame(obj.into());
 }
 
 /// `CTheScripts::ProcessAllSearchLights()` (0x4939F0, cdecl). x87 (FSQRT, FPATAN). For each of the 8 lights that is

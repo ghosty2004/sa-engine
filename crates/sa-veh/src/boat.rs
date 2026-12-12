@@ -7,7 +7,9 @@ use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::GPtr;
 
-use crate::common::{g, jne_mask, rd, wr, x};
+use crate::common::{jne_mask, rd, wr, x};
+use sa_core::timer::TIME_STEP;
+use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
@@ -19,18 +21,18 @@ sa_core::globals! {
 
 /// Callers keep ECX across the call (0x6F179A).
 pub fn prune_wake_trail(b: Boat) {
-    let step = g::<f32>(0xB7CB5C);
+    let step = TIME_STEP.ptr();
     let mut i: u16 = 0;
     loop {
         let off = 0x748 + 4 * i as isize;
-        if jne_mask(x(rd::<f32>(b.into(), off)), x(0.0), 0x41) {
+        if jne_mask(x(rd::<f32>(b.ptr(), off)), x(0.0), 0x41) {
             break;
         }
-        if jne_mask(x(rd::<f32>(b.into(), off)), x(step.read()), 0x41) {
-            wr::<u32>(b.into(), off, 0);
+        if jne_mask(x(rd::<f32>(b.ptr(), off)), x(step.read()), 0x41) {
+            wr::<u32>(b.ptr(), off, 0);
             break;
         }
-        wr::<f32>(b.into(), off, x(rd::<f32>(b.into(), off)).fsub_m(step.read()).to_f32());
+        wr::<f32>(b.ptr(), off, x(rd::<f32>(b.ptr(), off)).fsub_m(step.read()).to_f32());
         i += 1;
         if i >= 0x20 {
             return;

@@ -9,6 +9,7 @@ use sa_math::vector::CVector;
 use super::common::{g, rd, x};
 
 use sa_core::bindings::stricmp as crt_stricmp;
+use sa_core::game::CURR_AREA;
 orig! {
     /// `CPopulation::CreateWaitingCoppers(CVector, float)` (0x6133F0)
     fn create_waiting_coppers(pos: CVector, angle: f32) = cdecl 0x6133F0 => unported;
@@ -25,7 +26,7 @@ orig! {
        expect = "A1 14 29 B7 00",
        route = "L2", hazards = "heap-writes")]
 pub fn generate_ambient_peds(this: GPtr<u8>, pos: GPtr<u8>) {
-    let curr_area = g::<i32>(0xB7_2914).read();
+    let curr_area = CURR_AREA.get();
     g::<u8>(0xC0_FCB6).write(0);
     let p = CVector::new(rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8));
     if curr_area == 0 {

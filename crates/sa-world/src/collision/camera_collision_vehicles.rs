@@ -16,12 +16,11 @@ use crate::world::common::{g, rd, wr};
 use crate::bindings::is_this_vehicle_sitting_on_me;
 use crate::bindings::sphere_cast_vs_entity;
 use crate::bindings::test_sphere_sphere;
+use crate::world::cworld::CURRENT_SCAN_CODE;
+use crate::world::cworld::IGNORE_ENTITY;
 
 /// `CWorld::ms_aRepeatSectors` vehicle lists (0xB992B8, 12 bytes per sector)
 const REPEAT_SECTOR_VEHICLES: usize = 0xB992B8;
-/// `CWorld::ms_nCurrentScanCode` (u16), `CWorld::pIgnoreEntity`
-const SCAN_CODE: usize = 0xB7CD78;
-const IGNORE_ENTITY: usize = 0xB7CD68;
 /// `gpLastSittingOnEntity`, `gFramesSittingOnTimeOut`, `gFramesToConsiderSittingOnStillTrue` (30)
 const LAST_SITTING_ON: usize = 0x9689D8;
 const SITTING_TIME_OUT: usize = 0x9689D4;
@@ -50,10 +49,10 @@ pub fn check_camera_collision_vehicles(x: i32, y: i32, _bb: GPtr<u8>, sps: GPtr<
     let mut hit = 0u8;
     while !node.is_null() {
         let v = rd::<GPtr<u8>>(node, 0);
-        let sc = g::<u16>(SCAN_CODE).read();
+        let sc = CURRENT_SCAN_CODE.get();
         if rd::<u16>(v, 0x2C) != sc {
             wr::<u16>(v, 0x2C, sc);
-            let ignore = g::<GPtr<u8>>(IGNORE_ENTITY).read();
+            let ignore = IGNORE_ENTITY.get();
             if ignore != v {
                 if is_this_vehicle_sitting_on_me(ignore, v) != 0 {
                     g::<GPtr<u8>>(LAST_SITTING_ON).write(v);

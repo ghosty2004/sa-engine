@@ -410,7 +410,7 @@ pub fn interior_group_update_office_peds(this: GPtr<u8>) {
     let ent = rd::<GPtr<u8>>(this, 8);
     let mut origin = [0u32; 3];
     let mut out = [0u32; 3];
-    let m = crate::world::entity::get_matrix(ent);
+    let m = crate::world::entity::get_matrix(ent.into());
     let r = matrix_mul_vec(p(&mut out).cast(), m, p(&mut origin).cast());
     let mut pos = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
     let n = get_num_interior_infos(this, 6);
@@ -472,7 +472,7 @@ pub fn interior_group_setup_house_peds(this: GPtr<u8>) {
     let ent = rd::<GPtr<u8>>(this, 8);
     let mut origin = [0u32; 3];
     let mut out = [0u32; 3];
-    let m = crate::world::entity::get_matrix(ent);
+    let m = crate::world::entity::get_matrix(ent.into());
     let r = matrix_mul_vec(p(&mut out).cast(), m, p(&mut origin).cast());
     let mut pos = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
     // [esp+0x18]: the first roll's masked rand, overwritten by the picked gang

@@ -24,6 +24,9 @@ const TWO_PI: u32 = 0x40C9_0FDB;
 const HALF_PI: u32 = 0x3FC9_0FDB;
 
 use sa_math::fpu::fbits as f;
+use sa_core::timer::TIME_MS;
+use sa_core::view::View;
+use sa_world::views::Ped;
 /// The task kinds the test applies to: `Some(melee)` (melee = the attack button quits instead of
 /// the stick timeout), `None` for any other task.
 fn kind(t: i32) -> Option<bool> {
@@ -38,9 +41,9 @@ fn kind(t: i32) -> Option<bool> {
        expect = "83 EC 08 53 55",
        route = "L2", hazards = "x87-transcendental",
        note = "fpatan/fsqrt; the original keeps the angle and the stick values in its argument slots")]
-pub fn is_player_to_quit_car_enter(ped: GPtr<u8>, veh: GPtr<u8>, start: u32, task: GPtr<u8>) -> u8 {
-    let pad = get_pad_from_player(ped);
-    let mut a = rd::<f32>(ped, 0x558);
+pub fn is_player_to_quit_car_enter(ped: Ped, veh: GPtr<u8>, start: u32, task: GPtr<u8>) -> u8 {
+    let pad = get_pad_from_player(ped.into());
+    let mut a = ped.current_rotation().read();
     let mut melee = false;
     let k = if task.is_null() { None } else { kind(v_task_type(task)) };
     {
@@ -48,8 +51,8 @@ pub fn is_player_to_quit_car_enter(ped: GPtr<u8>, veh: GPtr<u8>, start: u32, tas
             melee = m;
             let mm = rd::<GPtr<u8>>(veh, 0x14);
             let vp = if mm.is_null() { veh.byte_add(4) } else { mm.byte_add(0x30) };
-            let pm = rd::<GPtr<u8>>(ped, 0x14);
-            let pp = if pm.is_null() { ped.byte_add(4) } else { pm.byte_add(0x30) };
+            let pm = ped.matrix().get();
+            let pp = if pm.is_null() { ped.ptr().byte_add(4) } else { pm.ptr().byte_add(0x30) };
             let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(vp, 0));
             let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(vp, 4));
             let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(vp, 8));
@@ -98,7 +101,7 @@ pub fn is_player_to_quit_car_enter(ped: GPtr<u8>, veh: GPtr<u8>, start: u32, tas
             return 1;
         }
     } else {
-        let dt = g::<u32>(0xB7_CB84).read().wrapping_sub(start);
+        let dt = TIME_MS.get().wrapping_sub(start);
         let mut df = xi(dt as i32);
         if (dt as i32) < 0 {
             df = df.fadd_m(TWO_TO_THE_32.get());

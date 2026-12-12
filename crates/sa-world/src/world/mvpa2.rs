@@ -19,6 +19,10 @@ use crate::bindings::placeable_allocate_matrix;
 use crate::bindings::flush_single as single_link_flush;
 use sa_core::bindings::matrix_assign;
 use crate::bindings::world_process_vertical_line;
+use crate::world::entryexit::POOL_ENTRY_EXITS;
+use sa_core::rdata::ZERO;
+use sa_core::view::View;
+use sa_core::views::Placeable;
 orig! {
     /// virtual deleting destructor (vtable +0)
     fn v_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -33,21 +37,21 @@ orig! {
 #[hook(addr = 0x54F610, conv = thiscall, name = "CPlaceable::SetMatrix", expect = "83 EC 10 56 8B 74 24 18",
        this = "CPlaceable", route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "grove-walk")]
-pub fn placeable_set_matrix(this: GPtr<u8>, m: GPtr<u8>) {
-    if rd::<GPtr<u8>>(this, 0x14).is_null() {
+pub fn placeable_set_matrix(this: Placeable, m: GPtr<u8>) {
+    if this.matrix().get().ptr().is_null() {
         if rd::<u32>(m, 0x28) == 0x3F80_0000 {
             let y = x(rd::<f32>(m, 0x34)).to_f32();
             let z = x(rd::<f32>(m, 0x38)).to_f32();
             let h = x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)));
-            wr::<u32>(this, 4, rd::<u32>(m, 0x30));
-            wr::<f32>(this, 8, y);
-            wr::<f32>(this, 0xC, z);
-            wr::<f32>(this, 0x10, h.to_f32());
+            this.placement().posn().x().write(f32::from_bits(rd::<u32>(m, 0x30)));
+            this.placement().posn().y().write(y);
+            this.placement().posn().z().write(z);
+            this.placement().heading().write(h.to_f32());
             return;
         }
         placeable_allocate_matrix(this);
     }
-    matrix_assign(rd::<GPtr<u8>>(this, 0x14), m);
+    matrix_assign(this.matrix().get().ptr(), m);
 }
 
 /// `CWorld::FindGroundZFor3DCoord(float x, float y, float z, bool* found, CEntity** entity)` (0x5696C0,
@@ -82,7 +86,7 @@ pub fn find_ground_z_for_3d_coord(px: f32, py: f32, pz: f32, found: GPtr<u8>, en
         if !entity.is_null() {
             entity.cast::<u32>().write(0);
         }
-        return x(g::<f32>(0x858B50).read());
+        return x(ZERO.get());
     }
     if !found.is_null() {
         found.write(1);
@@ -237,7 +241,7 @@ pub fn find_nearest_entry_exit(pos: GPtr<u8>, range: f32, ignore_area: i32) -> i
         single_link_flush(lp);
         return -1;
     }
-    let base = rd::<u32>(g::<GPtr<u8>>(0x96A7D8).read(), 0);
+    let base = rd::<u32>(POOL_ENTRY_EXITS.get(), 0);
     let idx = (found.addr() as u32).wrapping_sub(base) as i32 / 0x3C;
     single_link_flush(lp);
     idx

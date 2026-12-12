@@ -21,6 +21,9 @@ use sa_world::bindings::vehicle_can_be_driven;
 use sa_world::bindings::vehicle_is_on_its_side;
 use crate::bindings::vehicle_is_upside_down;
 use sa_world::bindings::process_line_of_sight as world_process_line_of_sight;
+use sa_core::view::View;
+use sa_world::views::Ped;
+use sa_world::views::Vehicle;
 orig! {
     fn group_is_anyone_using_car_c(g: GPtr<u8>, v: GPtr<u8>) -> u8 = thiscall 0x5F7DB0 => group_is_anyone_using_car;
     fn is_clear_to_drive_away_c(v: GPtr<u8>) -> u8 = cdecl 0x6509B0 => is_clear_to_drive_away;
@@ -36,7 +39,7 @@ orig! {
        expect = "83 EC 30 56 8B 74 24 38",
        route = "L2", hazards = "ax-al-return,uninit-locals", recs = "grove-walk,car-ai",
        note = "IsCarUpsideDown runs on an uninitialised local object (it does not read it)")]
-pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: Ped) -> u8 {
     let class = rd::<u32>(veh, 0x594);
     if class == 4 || class == 3 {
         return 0;
@@ -46,7 +49,7 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         return 0;
     }
     let state = rd::<u8>(veh, 0x4A4);
-    if state != 1 && state != 3 && rd::<GPtr<u8>>(ped, 0x58C) != veh {
+    if state != 1 && state != 3 && ped.vehicle().get().ptr() != veh {
         return 0;
     }
     let mut check = [0u32; 12];
@@ -61,14 +64,14 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         if rd::<u8>(driver, 0x484) == 2 || ped_is_player(driver) != 0 {
             return 0;
         }
-        if intel_is_friendly_with(rd::<GPtr<u8>>(ped, 0x47C), rd::<GPtr<u8>>(veh, 0x460)) != 0 {
+        if intel_is_friendly_with(ped.intelligence().read(), rd::<GPtr<u8>>(veh, 0x460)) != 0 {
             return 0;
         }
-        if groups_are_in_same_group(ped, rd::<GPtr<u8>>(veh, 0x460)) != 0 {
+        if groups_are_in_same_group(ped.into(), rd::<GPtr<u8>>(veh, 0x460)) != 0 {
             return 0;
         }
     }
-    let group = GPtr::from_addr(groups_get_peds_group(ped.addr() as u32) as usize);
+    let group = GPtr::from_addr(groups_get_peds_group(ped.ptr().addr() as u32) as usize);
     if !group.is_null() && group_is_anyone_using_car_c(group, veh) != 0 {
         return 0;
     }
@@ -90,17 +93,17 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 #[hook(addr = 0x6509B0, conv = cdecl, name = "CCarEnterExit::IsClearToDriveAway",
        expect = "83 EC 44 56 8B 74 24 4C",
        route = "L2", hazards = "ax-al-return,stack-residue", recs = "grove-walk,car-ai")]
-pub fn is_clear_to_drive_away(veh: GPtr<u8>) -> u8 {
-    let info = model_info(i32::from(rd::<i16>(veh, 0x22)));
+pub fn is_clear_to_drive_away(veh: Vehicle) -> u8 {
+    let info = model_info(i32::from(veh.model_index().read() as i16));
     let col = rd::<GPtr<u8>>(info, 0x14);
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    let pos = if m.is_null() { veh.byte_add(4) } else { m.byte_add(0x30) };
+    let m = veh.matrix().get();
+    let pos = if m.is_null() { veh.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     let len = x(rd::<f32>(col, 0x10))
         .fsub_m(rd::<f32>(col, 4))
         .fmul_m(HALF.get())
         .fadd_m(ONE_AND_A_HALF.get());
     // the original reads the forward row through `m + 0x10` (null matrix: address 0x10)
-    let fwd = m.byte_add(0x10);
+    let fwd = m.ptr().byte_add(0x10);
     let fy = x(rd::<f32>(fwd, 4)).fmul(len).to_f32();
     let fz = x(rd::<f32>(fwd, 8)).fmul(len).to_f32();
     let mut start = [
@@ -124,7 +127,7 @@ pub fn is_clear_to_drive_away(veh: GPtr<u8>) -> u8 {
         1,
         0,
     );
-    u8::from(r == 0 || hit == veh)
+    u8::from(r == 0 || hit == veh.ptr())
 }
 
 #[hook(addr = 0x5F7DB0, conv = thiscall, name = "CPedGroup::IsAnyoneUsingCar",

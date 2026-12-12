@@ -64,20 +64,26 @@ orig! {
     fn game_logic_stop_player_moving_from_direction(id: i32, x: f32, y: f32, z: f32) = cdecl 0x441290 => unported;
 }
 
-/// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
-const NOW: usize = 0xB7CB84;
-/// `CGameLogic::GameState` (0x96A8B0): 0 normal, 1 wasted, 2 busted, 3/4 respawn
-const GAME_STATE: usize = 0x96A8B0;
-/// `CGameLogic::TimeOfLastEvent` (0x96A8AC)
-const LAST_EVENT: usize = 0x96A8AC;
 
 use crate::world::common::entity_pos as ent_pos;
+use crate::world::cworld::PLAYER_IN_FOCUS;
+use crate::world::gamelogic::PRINT_FOCUS_HELP_COUNTER;
+use crate::world::gamelogic::PRINT_FOCUS_HELP_TIMER;
+use crate::world::gamelogic::TIME_OF_LAST_EVENT;
+use crate::world::restart::FADE_IN_AFTER_NEXT_ARREST;
+use crate::world::restart::FADE_IN_AFTER_NEXT_DEATH;
+use sa_core::pools::PLAYER0_PED;
+use sa_core::rdata::FIFTY_SEVEN_POINT_295776;
+use sa_core::rdata::HUNDRED;
+use sa_core::timer::PREV_TIME_MS;
+use sa_core::timer::TIME_MS;
+use crate::world::gamelogic::GAME_STATE;
 
 /// The fade-out the three resurrection states start 3 s after the event, while the previous frame was still
 /// within those 3 s (`CTimer::m_snPreviousTimeInMilliseconds` 0xB7CB78).
 fn fade_out_once() {
-    let t = g::<u32>(LAST_EVENT).read();
-    if g::<u32>(0xB7CB78).read().wrapping_sub(t) <= 0xBB8 {
+    let t = TIME_OF_LAST_EVENT.get();
+    if PREV_TIME_MS.get().wrapping_sub(t) <= 0xBB8 {
         let cam = GPtr::<u8>::from_addr(0xB6F028);
         camera_set_fade_colour(cam, 0, 0, 0);
         camera_fade(cam, 2.0, 0);
@@ -87,7 +93,7 @@ fn fade_out_once() {
 /// Takes the player out of his vehicle: as the driver (reference cleaned, driver cleared, the vehicle's status
 /// set to abandoned unless wrecked) or as a passenger (`RemovePassenger`).
 fn take_player_out_of_vehicle() {
-    let p0 = g::<GPtr<u8>>(0xB7CD98).read();
+    let p0 = PLAYER0_PED.get();
     if rd::<u32>(p0, 0x46C) & 0x100 == 0 {
         return;
     }
@@ -101,11 +107,11 @@ fn take_player_out_of_vehicle() {
         return;
     }
     if !drv.is_null() {
-        entity_clean_up_old_reference(drv, veh.byte_add(0x460));
+        entity_clean_up_old_reference(drv.into(), veh.byte_add(0x460));
     }
-    let p0 = g::<GPtr<u8>>(0xB7CD98).read();
+    let p0 = PLAYER0_PED.get();
     wr::<u32>(rd::<GPtr<u8>>(p0, 0x58C), 0x460, 0);
-    let v = rd::<GPtr<u8>>(g::<GPtr<u8>>(0xB7CD98).read(), 0x58C);
+    let v = rd::<GPtr<u8>>(PLAYER0_PED.get(), 0x58C);
     let s = rd::<u8>(v, 0x36);
     if s & 0xF8 != 0x28 {
         wr::<u8>(v, 0x36, (s & 7) | 0x20);
@@ -122,7 +128,7 @@ fn resurrect(hospital: bool, pass_time: bool, clear_144: bool) {
     let mut tmp = [0f32; 3];
     let pos = GPtr::<u32>::cast::<u8>(player_info_get_pos(GPtr::from_addr(0xB7CD98), GPtr::<u8>::cast::<u32>(GPtr::from_raw(&mut tmp).cast())));
     world_clear_exciting_stuff_from_area(pos, 4000.0, 1);
-    let p0 = g::<GPtr<u8>>(0xB7CD98).read();
+    let p0 = PLAYER0_PED.get();
     let pp = ent_pos(p0);
     let mut v = [rd::<f32>(pp, 0), rd::<f32>(pp, 4), rd::<f32>(pp, 8)];
     let ee = rd::<GPtr<u8>>(p0, 0x78C);
@@ -136,8 +142,8 @@ fn resurrect(hospital: bool, pass_time: bool, clear_144: bool) {
     } else {
         restart_find_closest_police(v[0], v[1], v[2], GPtr::from_raw(&mut r).cast(), GPtr::from_raw(&mut heading).cast());
     }
-    if !g::<GPtr<u8>>(0xB7CD98).read().is_null() && !g::<GPtr<u8>>(0xB7CF28).read().is_null() {
-        heading = x(g::<f32>(0x96A840).read()).fmul_m(g::<f32>(0x859878).read()).to_f32();
+    if !PLAYER0_PED.get().is_null() && !g::<GPtr<u8>>(0xB7CF28).read().is_null() {
+        heading = x(g::<f32>(0x96A840).read()).fmul_m(FIFTY_SEVEN_POINT_295776.get()).to_f32();
         r = [g::<f32>(0x96A9AC).read(), g::<f32>(0x96A9B0).read(), g::<f32>(0x96A9B4).read()];
         game_logic_restore_peds_weapons(find_player_ped(0));
     }
@@ -146,11 +152,11 @@ fn resurrect(hospital: bool, pass_time: bool, clear_144: bool) {
         game_logic_pass_time(0x2D0);
     }
     if clear_144 {
-        let idx = g::<u8>(0xB7CD74).read() as usize;
+        let idx = PLAYER_IN_FOCUS.get() as usize;
         g::<u16>(0xB7CEDC + 0x190 * idx).write(0);
     }
-    game_logic_restore_player_stuff(g::<GPtr<u8>>(0xB7CD98).read(), r[0], r[1], r[2], heading);
-    let p0 = g::<GPtr<u8>>(0xB7CD98).read();
+    game_logic_restore_player_stuff(PLAYER0_PED.get(), r[0], r[1], r[2], heading);
+    let p0 = PLAYER0_PED.get();
     let m = rd::<GPtr<u8>>(p0, 0x14);
     let h = if m.is_null() {
         rd::<f32>(p0, 0x10)
@@ -164,7 +170,7 @@ fn resurrect(hospital: bool, pass_time: bool, clear_144: bool) {
     references_remove_references_to_player();
     g::<u8>(0x9690C0).write(10);
     g::<u8>(0xC0EC23).write(10);
-    let pad = pad_get_pad(((g::<u8>(0xB7CD74).read() as i32) as u32) as i32);
+    let pad = pad_get_pad(((PLAYER_IN_FOCUS.get() as i32) as u32) as i32);
     wr::<u16>(pad, 0x10E, 0);
 }
 
@@ -198,8 +204,8 @@ pub fn game_logic_update() {
         return;
     }
     let text = GPtr::<u8>::from_addr(0xC1B340);
-    let now = || g::<u32>(NOW).read();
-    let p0 = g::<GPtr<u8>>(0xB7CD98).read();
+    let now = || TIME_MS.get();
+    let p0 = PLAYER0_PED.get();
     let p1 = g::<GPtr<u8>>(0xB7CF28).read();
     if p0.is_null() || p1.is_null() {
         game_logic_update_skip();
@@ -209,12 +215,12 @@ pub fn game_logic_update() {
         let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(b, 0));
         let dy = x(rd::<f32>(a, 4)).fsub_m(rd::<f32>(b, 4));
         let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt().to_f32();
-        let help_timer = g::<u32>(0x96A8B4);
+        let help_timer = PRINT_FOCUS_HELP_TIMER.ptr();
         'msg: {
-            if !x(d).fcom(x(g::<f32>(0x858628).read())).test_any(0x41) {
-                if g::<u8>(GAME_STATE).read() != 3 {
-                    g::<u8>(GAME_STATE).write(3);
-                    g::<u32>(LAST_EVENT).write(now());
+            if !x(d).fcom(x(HUNDRED.get())).test_any(0x41) {
+                if GAME_STATE.get() != 3 {
+                    GAME_STATE.set(3);
+                    TIME_OF_LAST_EVENT.set(now());
                 }
                 break 'msg;
             }
@@ -226,7 +232,7 @@ pub fn game_logic_update() {
                 break 'msg;
             }
             let kfar = g::<f32>(0x8A5E4C).read();
-            if x(d).fcom(x(kfar)).test_any(0x41) || g::<u32>(0x96A8B8).read() >= 5 {
+            if x(d).fcom(x(kfar)).test_any(0x41) || PRINT_FOCUS_HELP_COUNTER.get() >= 5 {
                 break 'msg;
             }
             if !x(g::<f32>(0x96AB24).read()).fcom(x(kfar)).test_parity(0x41) {
@@ -242,7 +248,7 @@ pub fn game_logic_update() {
                 hud_set_help_message(text_get(text, GPtr::from_addr(0x859884)), 0, 0, 0);
                 help_timer.write(now().wrapping_add(0xEA60));
             }
-            let c = g::<u32>(0x96A8B8);
+            let c = PRINT_FOCUS_HELP_COUNTER.ptr();
             c.write(c.read().wrapping_add(1));
         }
         if g::<u32>(0x8A5E50).read() != 2 && help_timer.read() != 0 {
@@ -263,33 +269,33 @@ pub fn game_logic_update() {
         if st == 0x37 || (st == 0x36 && rd::<u8>(ped, 0x478) & 0x20 != 0) {
             player_ped_clear_adrenaline(ped);
             player_info_kill_player(info);
-            g::<u8>(GAME_STATE).write(1);
-            g::<u32>(LAST_EVENT).write(now());
+            GAME_STATE.set(1);
+            TIME_OF_LAST_EVENT.set(now());
         }
         let ped = rd::<GPtr<u8>>(info, 0);
         if rd::<u32>(ped, 0x530) == 0x3F {
             player_ped_clear_adrenaline(ped);
             player_info_arrest_player(info);
             ped_say(rd::<GPtr<u8>>(info, 0), 0xF, 0x8FC, 1.0, 1, 1, 1);
-            g::<u8>(GAME_STATE).write(2);
-            g::<u32>(LAST_EVENT).write(now());
+            GAME_STATE.set(2);
+            TIME_OF_LAST_EVENT.set(now());
             if i == 1 && g::<u8>(0xBAADC0).read() == 0 {
                 messages_add_big_message(text_get(text, GPtr::from_addr(0x85987C)), 0x1388, 2);
             }
         }
     }
 
-    match g::<u8>(GAME_STATE).read() {
+    match GAME_STATE.get() {
         1 => 'w: {
             weapon_effects_clear_cross_hairs();
-            if now().wrapping_sub(g::<u32>(LAST_EVENT).read()) <= 0xBB8 {
+            if now().wrapping_sub(TIME_OF_LAST_EVENT.get()) <= 0xBB8 {
                 break 'w;
             }
             fade_out_once();
             if g::<u8>(0xB6F079).read() != 0 {
                 break 'w;
             }
-            let p0 = g::<GPtr<u8>>(0xB7CD98).read();
+            let p0 = PLAYER0_PED.get();
             if (p0.is_null() || g::<GPtr<u8>>(0xB7CF28).read().is_null()) && g::<u8>(0x8A5E48).read() != 0 {
                 if g::<u8>(0xB7CEEA).read() != 0 {
                     g::<u8>(0xB7CEEA).write(0);
@@ -302,22 +308,22 @@ pub fn game_logic_update() {
                 }
             }
             g::<u8>(0xB7CE74).write(0);
-            g::<u8>(GAME_STATE).write(0);
+            GAME_STATE.set(0);
             take_player_out_of_vehicle();
             messages_clear_messages(0);
             hud_set_help_message(GPtr::NULL, 1, 0, 0);
             car_ctrl_clear_interesting_vehicle_list();
             garages_close_hide_out_garages_before_save();
             resurrect(true, true, true);
-            if g::<u8>(0xA4325D).read() != 0 {
+            if FADE_IN_AFTER_NEXT_DEATH.get() != 0 {
                 fade_in();
             } else {
-                g::<u8>(0xA4325D).write(1);
+                FADE_IN_AFTER_NEXT_DEATH.set(1);
             }
         }
         2 => 'b: {
             weapon_effects_clear_cross_hairs();
-            let elapsed = now().wrapping_sub(g::<u32>(LAST_EVENT).read());
+            let elapsed = now().wrapping_sub(TIME_OF_LAST_EVENT.get());
             if elapsed > 0xBB8 {
                 fade_out_once();
             }
@@ -333,9 +339,9 @@ pub fn game_logic_update() {
             if elapsed < 0xFA0 || g::<u8>(0xB6F079).read() != 0 {
                 break 'b;
             }
-            let p0 = g::<GPtr<u8>>(0xB7CD98).read();
+            let p0 = PLAYER0_PED.get();
             g::<u8>(0xB7CE74).write(0);
-            g::<u8>(GAME_STATE).write(0);
+            GAME_STATE.set(0);
             if p0.is_null() || g::<GPtr<u8>>(0xB7CF28).read().is_null() {
                 let lvl = rd::<u32>(g::<GPtr<u8>>(0xB7CD9C).read(), 0x2C);
                 let fine = match lvl {
@@ -364,14 +370,14 @@ pub fn game_logic_update() {
             car_ctrl_clear_interesting_vehicle_list();
             garages_close_hide_out_garages_before_save();
             resurrect(false, true, false);
-            if g::<u8>(0xA4325C).read() != 0 {
+            if FADE_IN_AFTER_NEXT_ARREST.get() != 0 {
                 fade_in();
             } else {
-                g::<u8>(0xA4325C).write(1);
+                FADE_IN_AFTER_NEXT_ARREST.set(1);
             }
         }
         3 | 4 => 'r: {
-            if now().wrapping_sub(g::<u32>(LAST_EVENT).read()) <= 0xBB8 {
+            if now().wrapping_sub(TIME_OF_LAST_EVENT.get()) <= 0xBB8 {
                 break 'r;
             }
             fade_out_once();
@@ -379,7 +385,7 @@ pub fn game_logic_update() {
                 break 'r;
             }
             g::<u8>(0xB7CE74).write(0);
-            g::<u8>(GAME_STATE).write(0);
+            GAME_STATE.set(0);
             take_player_out_of_vehicle();
             messages_clear_messages(0);
             car_ctrl_clear_interesting_vehicle_list();
@@ -393,7 +399,7 @@ pub fn game_logic_update() {
     if g::<u8>(0x8A5E4A).read() == 0 {
         return;
     }
-    let p0 = g::<GPtr<u8>>(0xB7CD98).read();
+    let p0 = PLAYER0_PED.get();
     let p1 = g::<GPtr<u8>>(0xB7CF28).read();
     if p0.is_null() || p1.is_null() {
         return;

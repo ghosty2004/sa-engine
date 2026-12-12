@@ -101,7 +101,7 @@ pub fn cover_remove_points_for_entity(e: GPtr<u8>) {
             continue;
         }
         if !ent.is_null() {
-            clean_up_old_reference(ent, pt.byte_add(0x10));
+            clean_up_old_reference(ent.into(), pt.byte_add(0x10));
         }
         let n = rd::<i32>(GPtr::from_addr(COVER_NUM_POINTS), 0);
         wr::<u8>(pt, 0, 0);
@@ -131,7 +131,7 @@ pub fn cover_find_points_for_building(b: GPtr<u8>) {
         let vy = f32_of(x(rd::<f32>(eff, 0x14)));
         let mut v = [rd::<f32>(eff, 0x10), vy, 0.0f32];
         if rd::<u32>(b, 0x14) == 0 {
-            allocate_matrix(b);
+            allocate_matrix(b.into());
             simple_transform_update_matrix(b.byte_add(4), rd::<GPtr<u8>>(b, 0x14));
         }
         let mut out = [0.0f32; 3];
@@ -142,7 +142,7 @@ pub fn cover_find_points_for_building(b: GPtr<u8>) {
         let ang = x(v[0]).fchs().fpatan(x(v[1])).fmul_m(40.743_664);
         slot = (slot & 0xFFFF_FF00) | (ftol32(ang) as u32 & 0xFF);
         if rd::<u32>(b, 0x14) == 0 {
-            allocate_matrix(b);
+            allocate_matrix(b.into());
             simple_transform_update_matrix(b.byte_add(4), rd::<GPtr<u8>>(b, 0x14));
         }
         let mut pos = [0.0f32; 3];
@@ -151,21 +151,24 @@ pub fn cover_find_points_for_building(b: GPtr<u8>) {
     }
 }
 
-/// `CTaskComplexFacial::Constructor` (0x690D20): `CTaskComplex` base, vtable 0x870ADC, +0x10 = +0x18 = -1, +0xC =
-/// `(int)((rand() & 0xFFFF) * 3.0517578e-5 * 100) > 70`, +0xD = +0xE = 0. Returns this.
-#[hook(addr = 0x690D20, conv = thiscall, name = "CTaskComplexFacial::Constructor", this = "CTaskComplexFacial",
-       expect = "51 56 8B F1 E8 87 96 F8 FF", route = "L2", hazards = "heap-writes")]
-pub fn task_complex_facial_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    task_complex_ctor(this.addr() as u32);
-    wr::<u32>(this, 0, 0x870ADC);
-    wr::<u32>(this, 0x10, 0xFFFF_FFFF);
-    wr::<u32>(this, 0x18, 0xFFFF_FFFF);
-    let r = sa_core::orig::at_site(0x690D3D, rand) & 0xFFFF;
-    let v = ftol32(xi(r).fmul_m(3.051_757_8e-5).fmul_m(100.0));
-    wr::<u8>(this, 0xC, u8::from(v > 0x46));
-    wr::<u8>(this, 0xD, 0);
-    wr::<u8>(this, 0xE, 0);
-    this
+#[hook]
+impl TaskComplexFacial {
+    /// `CTaskComplexFacial::Constructor` (0x690D20): `CTaskComplex` base, vtable 0x870ADC, +0x10 = +0x18 = -1, +0xC =
+    /// `(int)((rand() & 0xFFFF) * 3.0517578e-5 * 100) > 70`, +0xD = +0xE = 0. Returns this.
+    #[hook(addr = 0x690D20, conv = thiscall, name = "CTaskComplexFacial::Constructor", this = "CTaskComplexFacial",
+           expect = "51 56 8B F1 E8 87 96 F8 FF", route = "L2", hazards = "heap-writes")]
+    pub fn constructor(self) -> GPtr<u8> {
+        task_complex_ctor(self.ptr().addr() as u32);
+        self.vtable().write(0x870ADC);
+        self.request_a().write(-1);
+        self.request_b().write(-1);
+        let r = sa_core::orig::at_site(0x690D3D, rand) & 0xFFFF;
+        let v = ftol32(xi(r).fmul_m(3.051_757_8e-5).fmul_m(100.0));
+        self.is_chewing().write_raw(u8::from(v > 0x46));
+        self.talking_last_frame().write_raw(0);
+        self.is_aborting().write_raw(0);
+        self.into()
+    }
 }
 
 /// Shared shape of the reference-holding event/task destructors: vtable `vt`, release the entity reference at
@@ -174,7 +177,7 @@ fn ref_dtor(this: GPtr<u8>, vt: u32, off: isize, last: u32) {
     wr::<u32>(this, 0, vt);
     let e = rd::<GPtr<u8>>(this, off);
     if !e.is_null() {
-        clean_up_old_reference(e, this.byte_add(off));
+        clean_up_old_reference(e.into(), this.byte_add(off));
     }
     if last != 0 {
         wr::<u32>(this, 0, last);
@@ -227,7 +230,7 @@ pub fn event_ctor_4aedf0(this: GPtr<u8>, e: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0, 0x85B0B0);
     wr(this, 0x14, e);
     if !e.is_null() {
-        register_reference(e, this.byte_add(0x14));
+        register_reference(e.into(), this.byte_add(0x14));
     }
     this
 }
@@ -251,7 +254,7 @@ pub fn event_ctor_4aecd0(this: GPtr<u8>, a: u8, e: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0, 0x85B070);
     wr(this, 0x10, e);
     if !e.is_null() {
-        register_reference(e, this.byte_add(0x10));
+        register_reference(e.into(), this.byte_add(0x10));
     }
     this
 }
@@ -280,7 +283,7 @@ pub fn car_set_ped_in_as_driver_ctor(this: GPtr<u8>, veh: GPtr<u8>, a: u32) -> G
     wr::<u8>(this, 0x19, 0);
     wr::<u8>(this, 0x1A, 0);
     if !veh.is_null() {
-        register_reference(veh, this.byte_add(0x10));
+        register_reference(veh.into(), this.byte_add(0x10));
     }
     this
 }
@@ -311,85 +314,94 @@ pub fn car_set_ped_in_as_passenger_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32
     wr::<u8>(this, 0x1D, 0);
     wr::<u8>(this, 0x1E, 0);
     if !veh.is_null() {
-        register_reference(veh, this.byte_add(0x10));
+        register_reference(veh.into(), this.byte_add(0x10));
     }
     this
 }
 
-/// `CTaskComplexWander::Constructor(int32 moveState, uint8 dir, bool, float)` (0x66F450, `ret 0x10`):
-/// `CTaskComplex` base, +0xC = move state, +0x10 = direction byte, vtable 0x86FE84, +0x14 = fourth argument,
-/// +0x18 = +0x1C = 0xFFFF (words), +0x24 = (+0x24 & 0xF0) | (flag & 1), +0x20 = 0. Returns this.
-#[hook(addr = 0x66F450, conv = thiscall, name = "CTaskComplexWander::Constructor", this = "CTaskComplexWander",
-       expect = "56 8B F1 E8 58 AF FA FF", route = "L2", hazards = "heap-writes")]
-pub fn task_complex_wander_ctor(this: GPtr<u8>, ms: u32, dir: u8, flag: u8, f: u32) -> GPtr<u8> {
-    task_complex_ctor(this.addr() as u32);
-    wr::<u32>(this, 0xC, ms);
-    wr::<u8>(this, 0x10, dir);
-    wr::<u32>(this, 0, 0x86FE84);
-    wr::<u32>(this, 0x14, f);
-    wr::<u16>(this, 0x18, 0xFFFF);
-    wr::<u16>(this, 0x1C, 0xFFFF);
-    let b = rd::<u8>(this, 0x24);
-    wr::<u8>(this, 0x24, (b & 0xF0) | (flag & 1));
-    wr::<u32>(this, 0x20, 0);
-    this
+#[hook]
+impl TaskComplexWander {
+    /// `CTaskComplexWander::Constructor(int32 moveState, uint8 dir, bool, float)` (0x66F450, `ret 0x10`):
+    /// `CTaskComplex` base, +0xC = move state, +0x10 = direction byte, vtable 0x86FE84, +0x14 = fourth argument,
+    /// +0x18 = +0x1C = 0xFFFF (words), +0x24 = (+0x24 & 0xF0) | (flag & 1), +0x20 = 0. Returns this.
+    #[hook(addr = 0x66F450, conv = thiscall, name = "CTaskComplexWander::Constructor", this = "CTaskComplexWander",
+           expect = "56 8B F1 E8 58 AF FA FF", route = "L2", hazards = "heap-writes")]
+    pub fn constructor(self, ms: u32, dir: u8, flag: u8, f: u32) -> GPtr<u8> {
+        task_complex_ctor(self.ptr().addr() as u32);
+        self.move_state().write(ms as i32);
+        self.dir().write(dir);
+        self.vtable().write(0x86FE84);
+        self.target_radius().write(f32::from_bits(f));
+        self.last_node().area_id().write(0xFFFF);
+        self.next_node().area_id().write(0xFFFF);
+        let b = self.flags().read().bits();
+        self.flags().write(TaskComplexWanderFlags::from_bits_retain((b & 0xF0) | (flag & 1)));
+        self.last_update_dir_frame_count().write(0);
+        self.into()
+    }
 }
 
-/// `CPedGroupMembership::IsLeader(const CPed*)` (0x5F69C0, `ret 4`): ped non-null and equal to the leader (+0x20).
-#[hook(addr = 0x5F69C0, conv = thiscall, name = "CPedGroupMembership::IsLeader", this = "CPedGroupMembership",
-       expect = "8B 44 24 04 85 C0", route = "L2", hazards = "none")]
-pub fn group_membership_is_leader(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
-    u32::from(!ped.is_null() && rd::<u32>(this, 0x20) == ped.addr() as u32)
+#[hook]
+impl PedGroupMembership {
+    /// `CPedGroupMembership::IsLeader(const CPed*)` (0x5F69C0, `ret 4`): ped non-null and equal to the leader (+0x20).
+    #[hook(addr = 0x5F69C0, conv = thiscall, name = "CPedGroupMembership::IsLeader", this = "CPedGroupMembership",
+           expect = "8B 44 24 04 85 C0", route = "L2", hazards = "none")]
+    pub fn is_leader(self, ped: Ped) -> u32 {
+        u32::from(!ped.is_null() && rd::<u32>(self.ptr(), 0x20) == ped.ptr().addr() as u32)
+    }
 }
 
-/// `CPedGroupIntelligence::AddEvent(CEvent*)` (0x5F7470, `ret 4`): only `CEventGroupEvent` (type 0x2F) that affects
-/// the group (outer and inner event, `AffectsPedGroup`); rejected when the inner event's source is a ped (type 3)
-/// that is a member of the group; editable inner events compute their group response and must `WillRespond`. With no
-/// current event (+8) the clone is stored; otherwise the new one must `BaseEventTakesPriorityOverBaseEvent` the
-/// current one, which is deleted and replaced by the clone. Returns AL = stored.
-#[hook(addr = 0x5F7470, conv = thiscall, name = "CPedGroupIntelligence::AddEvent-", this = "CPedGroupIntelligence",
-       expect = "56 8B 74 24 08 8B 06", route = "L2", hazards = "heap-writes")]
-pub fn pgi_add_event(this: GPtr<u8>, ev: GPtr<u8>) -> u8 {
-    if v_get_event_type(ev) != 0x2F {
-        return 0;
-    }
-    if v_affects_ped_group(ev, rd::<GPtr<u8>>(this, 0)) == 0 {
-        return 0;
-    }
-    let inner = rd::<GPtr<u8>>(ev, 0x10);
-    if v_affects_ped_group(inner, rd::<GPtr<u8>>(this, 0)) == 0 {
-        return 0;
-    }
-    let src = v_get_source_entity(rd::<GPtr<u8>>(ev, 0x10));
-    if !src.is_null()
-        && rd::<u8>(src, 0x36) & 7 == 3
-        && group_membership_is_member(rd::<GPtr<u8>>(this, 0).byte_add(8), src) as u8 != 0
-    {
-        return 0;
-    }
-    let inner = rd::<GPtr<u8>>(ev, 0x10);
-    if v_has_editable_response(inner) != 0 {
-        compute_response_task_type_group(inner, rd::<GPtr<u8>>(this, 0));
-        if will_respond(inner) == 0 {
+#[hook]
+impl PedGroupIntelligence {
+    /// `CPedGroupIntelligence::AddEvent(CEvent*)` (0x5F7470, `ret 4`): only `CEventGroupEvent` (type 0x2F) that affects
+    /// the group (outer and inner event, `AffectsPedGroup`); rejected when the inner event's source is a ped (type 3)
+    /// that is a member of the group; editable inner events compute their group response and must `WillRespond`. With no
+    /// current event (+8) the clone is stored; otherwise the new one must `BaseEventTakesPriorityOverBaseEvent` the
+    /// current one, which is deleted and replaced by the clone. Returns AL = stored.
+    #[hook(addr = 0x5F7470, conv = thiscall, name = "CPedGroupIntelligence::AddEvent-", this = "CPedGroupIntelligence",
+           expect = "56 8B 74 24 08 8B 06", route = "L2", hazards = "heap-writes")]
+    pub fn add_event(self, ev: GPtr<u8>) -> u8 {
+        if v_get_event_type(ev) != 0x2F {
             return 0;
         }
-    }
-    let cur = rd::<GPtr<u8>>(this, 8);
-    if cur.is_null() {
+        if v_affects_ped_group(ev, self.ped_group().read().into()) == 0 {
+            return 0;
+        }
+        let inner = rd::<GPtr<u8>>(ev, 0x10);
+        if v_affects_ped_group(inner, self.ped_group().read().into()) == 0 {
+            return 0;
+        }
+        let src = v_get_source_entity(rd::<GPtr<u8>>(ev, 0x10));
+        if !src.is_null()
+            && rd::<u8>(src, 0x36) & 7 == 3
+            && group_membership_is_member(PedGroupMembership::from(self.ped_group().get().ptr().byte_add(8)), Ped::from(src)) as u8 != 0
+        {
+            return 0;
+        }
+        let inner = rd::<GPtr<u8>>(ev, 0x10);
+        if v_has_editable_response(inner) != 0 {
+            compute_response_task_type_group(inner.into(), self.ped_group().read().into());
+            if will_respond(inner) == 0 {
+                return 0;
+            }
+        }
+        let cur = self.highest_priority_event().get();
+        if cur.is_null() {
+            let c = v_event_clone(ev);
+            wr(self.into(), 8, c);
+            return 1;
+        }
+        if base_event_takes_priority(ev, cur.into()) == 0 {
+            return 0;
+        }
+        let cur = self.highest_priority_event().get();
+        if !cur.is_null() {
+            v_delete(cur.into(), 1);
+        }
         let c = v_event_clone(ev);
-        wr(this, 8, c);
-        return 1;
+        wr(self.into(), 8, c);
+        1
     }
-    if base_event_takes_priority(ev, cur) == 0 {
-        return 0;
-    }
-    let cur = rd::<GPtr<u8>>(this, 8);
-    if !cur.is_null() {
-        v_delete(cur, 1);
-    }
-    let c = v_event_clone(ev);
-    wr(this, 8, c);
-    1
 }
 
 /// `FUN_0061a3a0` (0x61A3A0): `CTaskSimple` base destructor: vtable 0x86D48C.
@@ -461,34 +473,43 @@ pub fn conversation_node_clear_recursively(this: GPtr<u8>) {
 }
 
 use crate::bindings::conversation_node_clear_recursively as conversation_node_clear_recursively_call;
+use crate::views::{EntityScanner, PedGroupIntelligence, PedGroupMembership, TaskComplexFacial, TaskComplexWander, TaskComplexWanderFlags};
+use sa_world::views::Ped;
+use sa_core::view::View;
 
-/// `CTaskComplexFacial::StopAll` (0x691250): sets the stop flag (+0xE) when the sub-task (+8) is a
-/// `CTaskSimpleFacial` (type 0x12F).
-#[hook(addr = 0x691250, conv = thiscall, name = "CTaskComplexFacial::StopAll", this = "CTaskComplexFacial",
-       expect = "56 8B F1 8B 4E 08", route = "L2", hazards = "heap-writes")]
-pub fn task_complex_facial_stop_all(this: GPtr<u8>) {
-    if v_get_task_type(rd::<GPtr<u8>>(this, 8)) == 0x12F {
-        wr::<u8>(this, 0xE, 1);
+#[hook]
+impl TaskComplexFacial {
+    /// `CTaskComplexFacial::StopAll` (0x691250): sets the stop flag (+0xE) when the sub-task (+8) is a
+    /// `CTaskSimpleFacial` (type 0x12F).
+    #[hook(addr = 0x691250, conv = thiscall, name = "CTaskComplexFacial::StopAll", this = "CTaskComplexFacial",
+           expect = "56 8B F1 8B 4E 08", route = "L2", hazards = "heap-writes")]
+    pub fn stop_all(self) {
+        if v_get_task_type(self.sub_task().read().into()) == 0x12F {
+            self.is_aborting().write_raw(1);
+        }
     }
 }
 
-/// `CEntityScanner::Clear` (0x5FF9D0): releases and clears the 16 entity slots (+0xC) and the closest entity
-/// (+0x4C).
-#[hook(addr = 0x5FF9D0, conv = thiscall, name = "CEntityScanner::Clear", this = "CEntityScanner",
-       expect = "53 56 8B D9 57", route = "L2", hazards = "heap-writes")]
-pub fn entity_scanner_clear(this: GPtr<u8>) {
-    for i in 0..16isize {
-        let off = 0xC + 4 * i;
-        let e = rd::<GPtr<u8>>(this, off);
-        if !e.is_null() {
-            clean_up_old_reference(e, this.byte_add(off));
-            wr::<u32>(this, off, 0);
+#[hook]
+impl EntityScanner {
+    /// `CEntityScanner::Clear` (0x5FF9D0): releases and clears the 16 entity slots (+0xC) and the closest entity
+    /// (+0x4C).
+    #[hook(addr = 0x5FF9D0, conv = thiscall, name = "CEntityScanner::Clear", this = "CEntityScanner",
+           expect = "53 56 8B D9 57", route = "L2", hazards = "heap-writes")]
+    pub fn clear(self) {
+        for i in 0..16isize {
+            let off = 0xC + 4 * i;
+            let e = rd::<GPtr<u8>>(self.ptr(), off);
+            if !e.is_null() {
+                clean_up_old_reference(e.into(), self.ptr().byte_add(off));
+                wr::<u32>(self.ptr(), off, 0);
+            }
         }
-    }
-    let e = rd::<GPtr<u8>>(this, 0x4C);
-    if !e.is_null() {
-        clean_up_old_reference(e, this.byte_add(0x4C));
-        wr::<u32>(this, 0x4C, 0);
+        let e = self.closest_entity_in_range().get();
+        if !e.is_null() {
+            clean_up_old_reference(e, self.ptr().byte_add(0x4C));
+            wr::<u32>(self.ptr(), 0x4C, 0);
+        }
     }
 }
 
@@ -545,7 +566,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_COVER_SHOULD_BUILDING_HAVE_COVER_POINTS,
     HOOK_COVER_REMOVE_POINTS_FOR_ENTITY,
     HOOK_COVER_FIND_POINTS_FOR_BUILDING,
-    HOOK_TASK_COMPLEX_FACIAL_CTOR,
+    HOOK_TASK_COMPLEX_FACIAL_CONSTRUCTOR,
     HOOK_EVENT_DTOR_4AF890,
     HOOK_EVENT_VEHICLE_TO_STEAL_DTOR,
     HOOK_EVENT_VEHICLE_COLLISION_DTOR,
@@ -557,9 +578,9 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_CAR_SET_PED_IN_AS_DRIVER_CTOR,
     HOOK_CAR_SET_PED_IN_AS_DRIVER_DTOR,
     HOOK_CAR_SET_PED_IN_AS_PASSENGER_CTOR,
-    HOOK_TASK_COMPLEX_WANDER_CTOR,
-    HOOK_GROUP_MEMBERSHIP_IS_LEADER,
-    HOOK_PGI_ADD_EVENT,
+    HOOK_TASK_COMPLEX_WANDER_CONSTRUCTOR,
+    HOOK_PED_GROUP_MEMBERSHIP_IS_LEADER,
+    HOOK_PED_GROUP_INTELLIGENCE_ADD_EVENT,
     HOOK_TASK_SIMPLE_DTOR_61A3A0,
     HOOK_TASK_COMPLEX_DTOR_61A3D0,
     HOOK_DTOR_48E600,

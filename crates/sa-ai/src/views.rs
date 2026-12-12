@@ -290,17 +290,17 @@ impl PedIntelligence {
     }
 
     #[inline(always)]
-    pub fn vehicle_scanner(self) -> Field<[u8; 80]> {
+    pub fn vehicle_scanner(self) -> VehicleScanner {
         self.field(0xd4)
     }
 
     #[inline(always)]
-    pub fn ped_scanner(self) -> Field<[u8; 80]> {
+    pub fn ped_scanner(self) -> PedScanner {
         self.field(0x124)
     }
 
     #[inline(always)]
-    pub fn mental_state(self) -> Field<[u8; 20]> {
+    pub fn mental_state(self) -> MentalState {
         self.field(0x174)
     }
 
@@ -310,17 +310,17 @@ impl PedIntelligence {
     }
 
     #[inline(always)]
-    pub fn event_scanner(self) -> Field<[u8; 212]> {
+    pub fn event_scanner(self) -> EventScanner {
         self.field(0x18c)
     }
 
     #[inline(always)]
-    pub fn collision_scanner(self) -> Field<[u8; 1]> {
+    pub fn collision_scanner(self) -> CollisionEventScanner {
         self.field(0x260)
     }
 
     #[inline(always)]
-    pub fn ped_stuck_checker(self) -> Field<[u8; 16]> {
+    pub fn ped_stuck_checker(self) -> PedStuckChecker {
         self.field(0x264)
     }
 
@@ -993,6 +993,8794 @@ impl TaskSimpleUseGun {
     pub fn flags_d(self) -> Field<TaskSimpleUseGunFlags> {
         self.field(0xd)
     }
+}
+
+sa_core::view!(pub struct AttractorScanner, size 0x90);
+
+impl AttractorScanner {
+    #[inline(always)]
+    pub fn field_0(self) -> Field<i8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn pad(self) -> Field<[u8; 3]> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn field_4(self) -> TaskTimer {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn effect_in_use(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn field_14(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn field_18(self) -> Array<Field<i32>, 10> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn field_40(self) -> Array<Field<i32>, 10> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn field_68(self) -> Array<Field<i32>, 10> {
+        self.field(0x68)
+    }
+}
+
+sa_core::view!(pub struct CollisionEventScanner, size 0x1);
+
+impl CollisionEventScanner {
+    #[inline(always)]
+    pub fn already_hit_by_car(self) -> Field<bool> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct ConversationForPed, size 0x1c);
+
+impl ConversationForPed {
+    #[inline(always)]
+    pub fn first_node(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn current_node(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn last_change(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn last_time_we_were_close_enough(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn status(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn enabled(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn suppress_subtitles(self) -> Field<bool> {
+        self.field(0x19)
+    }
+}
+
+sa_core::view!(pub struct ConversationNode, size 0x18);
+
+impl ConversationNode {
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 8]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn node_yes(self) -> Field<i16> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn node_no(self) -> Field<i16> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn speech(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn speech_y(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn speech_n(self) -> Field<i32> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct CoverPoint, size 0x1c);
+
+impl CoverPoint {
+    #[inline(always)]
+    pub fn type_(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn usage(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn dir(self) -> Field<u8> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn point_on_map(self) -> Vector {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn cover_entity(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn covered_peds(self) -> Array<Field<[u8; 4]>, 2> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct Decision, size 0x3c);
+
+impl Decision {
+    #[inline(always)]
+    pub fn tasks(self) -> Array<Field<i32>, 6> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn probs(self) -> Array<Array<Field<u8>, 4>, 6> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn bools(self) -> Array<Array<Field<bool>, 2>, 6> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct DecisionMaker, size 0x99c);
+
+impl DecisionMaker {
+    #[inline(always)]
+    pub fn decisions(self) -> Array<Decision, 41> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct EntityScanner, size 0x50);
+
+impl EntityScanner {
+    #[inline(always)]
+    pub fn vtable(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> Field<[u8; 8]> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn entities(self) -> Array<Field<Option<Entity>>, 16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn closest_entity_in_range(self) -> Field<Option<Entity>> {
+        self.field(0x4c)
+    }
+}
+
+sa_core::view!(pub struct EntitySeekPosCalculator, size 0x4);
+
+impl EntitySeekPosCalculator {
+    #[inline(always)]
+    pub fn vtable(self) -> Field<u32> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct EntitySeekPosCalculatorRadiusAngleOffset: EntitySeekPosCalculator, size 0xc);
+
+impl EntitySeekPosCalculatorRadiusAngleOffset {
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn angle(self) -> Field<f32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct EventAcquaintancePed: EventEditableResponse, size 0x18);
+sa_core::view_upcasts!(EventAcquaintancePed => Event);
+
+impl EventAcquaintancePed {
+    #[inline(always)]
+    pub fn acquaintance_ped(self) -> Field<Option<Ped>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct EventAcquaintancePedHate: EventAcquaintancePed, size 0x18);
+sa_core::view_upcasts!(EventAcquaintancePedHate => EventEditableResponse, Event);
+
+impl EventAcquaintancePedHate {
+
+}
+
+sa_core::view!(pub struct EventAcquaintancePedHateBadlyLit: EventAcquaintancePed, size 0x28);
+sa_core::view_upcasts!(EventAcquaintancePedHateBadlyLit => EventEditableResponse, Event);
+
+impl EventAcquaintancePedHateBadlyLit {
+    #[inline(always)]
+    pub fn start_time_in_ms(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn point(self) -> Vector {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct EventAreaCodes: Event, size 0x10);
+
+impl EventAreaCodes {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct EventAttractor: EventEditableResponse, size 0x20);
+sa_core::view_upcasts!(EventAttractor => Event);
+
+impl EventAttractor {
+    #[inline(always)]
+    pub fn f2d_effect(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn avoid_looking_at_attractor(self) -> Field<bool> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct EventBuildingCollision: Event, size 0x30);
+
+impl EventBuildingCollision {
+    #[inline(always)]
+    pub fn piece_type(self) -> Field<i16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i16> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn damage_intensity(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn building(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn impact_normal(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn impact_pos(self) -> Vector {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct EventCopCarBeingStolen: Event, size 0x14);
+
+impl EventCopCarBeingStolen {
+    #[inline(always)]
+    pub fn hijacker(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct EventDanger: EventEditableResponse, size 0x1c);
+sa_core::view_upcasts!(EventDanger => Event);
+
+impl EventDanger {
+    #[inline(always)]
+    pub fn danger_from(self) -> Field<Option<Entity>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn danger_radius(self) -> Field<f32> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct EventDeadPed: EventEditableResponse, size 0x20);
+sa_core::view_upcasts!(EventDeadPed => Event);
+
+impl EventDeadPed {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn field_18(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn death_time_in_ms(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct EventDeath: Event, size 0x14);
+
+impl EventDeath {
+    #[inline(always)]
+    pub fn drowning(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn death_time_in_ms(self) -> Field<u32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct EventDontJoinPlayerGroup: Event, size 0x10);
+
+impl EventDontJoinPlayerGroup {
+    #[inline(always)]
+    pub fn player(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct EventEscalator: Event, size 0xc);
+
+impl EventEscalator {
+
+}
+
+sa_core::view!(pub struct EventFireNearby: EventEditableResponse, size 0x20);
+sa_core::view_upcasts!(EventFireNearby => Event);
+
+impl EventFireNearby {
+    #[inline(always)]
+    pub fn position(self) -> Vector {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct EventGroupEvent: Event, size 0x14);
+
+impl EventGroupEvent {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn event(self) -> Field<Option<Event>> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct EventGunAimedAt: EventEditableResponse, size 0x18);
+sa_core::view_upcasts!(EventGunAimedAt => Event);
+
+impl EventGunAimedAt {
+    #[inline(always)]
+    pub fn aimed_by(self) -> Field<Option<Ped>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct EventGunShot: EventEditableResponse, size 0x34);
+sa_core::view_upcasts!(EventGunShot => Event);
+
+impl EventGunShot {
+    #[inline(always)]
+    pub fn fired_by(self) -> Field<Option<Entity>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn start_point(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn end_point(self) -> Vector {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn has_no_sound(self) -> Field<bool> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct EventGunShotWhizzedBy: EventGunShot, size 0x34);
+sa_core::view_upcasts!(EventGunShotWhizzedBy => EventEditableResponse, Event);
+
+impl EventGunShotWhizzedBy {
+
+}
+
+sa_core::view!(pub struct EventHealthLow: EventEditableResponse, size 0x14);
+sa_core::view_upcasts!(EventHealthLow => Event);
+
+impl EventHealthLow {
+
+}
+
+sa_core::view!(pub struct EventHealthReallyLow: EventEditableResponse, size 0x14);
+sa_core::view_upcasts!(EventHealthReallyLow => Event);
+
+impl EventHealthReallyLow {
+
+}
+
+sa_core::view!(pub struct EventHitByWaterCannon: Event, size 0x24);
+
+impl EventHitByWaterCannon {
+    #[inline(always)]
+    pub fn point(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn move_speed(self) -> Vector {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct EventInAir: Event, size 0xc);
+
+impl EventInAir {
+
+}
+
+sa_core::view!(pub struct EventInteriorUseInfo: Event, size 0x1c);
+
+impl EventInteriorUseInfo {
+    #[inline(always)]
+    pub fn interior_info(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn interior(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn action_anim_time(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn loop_action(self) -> Field<i8> {
+        self.field(0x18)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct EventKnockOffBikeFlags: u8 {
+        const IS_VICTIM_DRIVER = 1 << 0;
+        const FORCE_KNOCK_OFF = 1 << 1;
+    }
+}
+sa_core::flags_value!(EventKnockOffBikeFlags);
+
+sa_core::view!(pub struct EventKnockOffBike: Event, size 0x3c);
+
+impl EventKnockOffBike {
+    #[inline(always)]
+    pub fn move_speed(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn collision_impact_velocity(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn damage_intensity(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn field_28(self) -> Field<f32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn knock_off_direction(self) -> Field<u8> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn knock_off_type(self) -> Field<u8> {
+        self.field(0x36)
+    }
+
+    #[inline(always)]
+    pub fn exit_door(self) -> Field<u8> {
+        self.field(0x37)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn flags_35(self) -> Field<EventKnockOffBikeFlags> {
+        self.field(0x35)
+    }
+}
+
+sa_core::view!(pub struct EventLeaderEnteredCarAsDriver: EventEditableResponse, size 0x18);
+sa_core::view_upcasts!(EventLeaderEnteredCarAsDriver => Event);
+
+impl EventLeaderEnteredCarAsDriver {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct EventLeaderExitedCarAsDriver: EventEditableResponse, size 0x14);
+sa_core::view_upcasts!(EventLeaderExitedCarAsDriver => Event);
+
+impl EventLeaderExitedCarAsDriver {
+
+}
+
+sa_core::view!(pub struct EventLeanOnVehicle: Event, size 0x14);
+
+impl EventLeanOnVehicle {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn lean_anim_duration_in_ms(self) -> Field<i32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct EventLowAngerAtPlayer: EventEditableResponse, size 0x14);
+sa_core::view_upcasts!(EventLowAngerAtPlayer => Event);
+
+impl EventLowAngerAtPlayer {
+
+}
+
+sa_core::view!(pub struct EventObjectCollision: Event, size 0x30);
+
+impl EventObjectCollision {
+    #[inline(always)]
+    pub fn piece_type(self) -> Field<i16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i16> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn damage_intensity(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn object(self) -> Field<Option<Object>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn impact_normal(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn impact_pos(self) -> Vector {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct EventOnFire: Event, size 0xc);
+
+impl EventOnFire {
+
+}
+
+sa_core::view!(pub struct EventPassObject: Event, size 0x14);
+
+impl EventPassObject {
+    #[inline(always)]
+    pub fn giver(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn dont_pass_object(self) -> Field<bool> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct EventPedCollisionWithPed: Event, size 0x34);
+
+impl EventPedCollisionWithPed {
+    #[inline(always)]
+    pub fn piece_type(self) -> Field<i16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn field_e(self) -> Field<[u8; 2]> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn damage_intensity(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn victim(self) -> Field<Option<Ped>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn collision_impact_velocity(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn collision_pos(self) -> Vector {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn movestate(self) -> Field<u16> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn victim_move_state(self) -> Field<u16> {
+        self.field(0x32)
+    }
+}
+
+sa_core::view!(pub struct EventPedCollisionWithPlayer: EventPedCollisionWithPed, size 0x34);
+sa_core::view_upcasts!(EventPedCollisionWithPlayer => Event);
+
+impl EventPedCollisionWithPlayer {
+
+}
+
+sa_core::view!(pub struct EventPedToFlee: Event, size 0x10);
+
+impl EventPedToFlee {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct EventPlayerCollisionWithPed: EventPedCollisionWithPed, size 0x34);
+sa_core::view_upcasts!(EventPlayerCollisionWithPed => Event);
+
+impl EventPlayerCollisionWithPed {
+
+}
+
+sa_core::view!(pub struct EventPlayerCommandToGroup: EventEditableResponse, size 0x1c);
+sa_core::view_upcasts!(EventPlayerCommandToGroup => Event);
+
+impl EventPlayerCommandToGroup {
+    #[inline(always)]
+    pub fn command(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn target(self) -> Field<Option<Ped>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct EventPlayerCommandToGroupAttack: EventPlayerCommandToGroup, size 0x1c);
+sa_core::view_upcasts!(EventPlayerCommandToGroupAttack => EventEditableResponse, Event);
+
+impl EventPlayerCommandToGroupAttack {
+
+}
+
+sa_core::view!(pub struct EventPotentialWalkIntoFire: EventEditableResponse, size 0x2c);
+sa_core::view_upcasts!(EventPotentialWalkIntoFire => Event);
+
+impl EventPotentialWalkIntoFire {
+    #[inline(always)]
+    pub fn fire_pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn fire_size(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct EventPotentialWalkIntoObject: EventEditableResponse, size 0x1c);
+sa_core::view_upcasts!(EventPotentialWalkIntoObject => Event);
+
+impl EventPotentialWalkIntoObject {
+    #[inline(always)]
+    pub fn object(self) -> Field<Option<Object>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct EventPotentialWalkIntoPed: EventEditableResponse, size 0x28);
+sa_core::view_upcasts!(EventPotentialWalkIntoPed => Event);
+
+impl EventPotentialWalkIntoPed {
+    #[inline(always)]
+    pub fn target_point(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct EventPotentialWalkIntoVehicle: EventEditableResponse, size 0x1c);
+sa_core::view_upcasts!(EventPotentialWalkIntoVehicle => Event);
+
+impl EventPotentialWalkIntoVehicle {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct EventScanner, size 0xd4);
+
+impl EventScanner {
+    #[inline(always)]
+    pub fn next_scan_time(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_potential_collision_scanner(self) -> VehiclePotentialCollisionScanner {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn object_potential_collision_scanner(self) -> Field<[u8; 12]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn attractor_scanner(self) -> AttractorScanner {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn ped_acquaintance_scanner(self) -> Field<[u8; 16]> {
+        self.field(0xac)
+    }
+
+    #[inline(always)]
+    pub fn sexy_ped_scanner(self) -> Field<[u8; 12]> {
+        self.field(0xbc)
+    }
+
+    #[inline(always)]
+    pub fn nearby_fire_scanner(self) -> Field<[u8; 12]> {
+        self.field(0xc8)
+    }
+}
+
+sa_core::view!(pub struct EventScriptedAttractor: EventAttractor, size 0x20);
+sa_core::view_upcasts!(EventScriptedAttractor => EventEditableResponse, Event);
+
+impl EventScriptedAttractor {
+
+}
+
+sa_core::view!(pub struct EventSeenCop: EventAcquaintancePed, size 0x18);
+sa_core::view_upcasts!(EventSeenCop => EventEditableResponse, Event);
+
+impl EventSeenCop {
+
+}
+
+sa_core::view!(pub struct EventSexyVehicle: Event, size 0x10);
+
+impl EventSexyVehicle {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct EventSpecial: EventEditableResponse, size 0x14);
+sa_core::view_upcasts!(EventSpecial => Event);
+
+impl EventSpecial {
+
+}
+
+sa_core::view!(pub struct EventStuckInAir: Event, size 0x10);
+
+impl EventStuckInAir {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct EventVehicleCollision: Event, size 0x34);
+
+impl EventVehicleCollision {
+    #[inline(always)]
+    pub fn piece_type(self) -> Field<i16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn evade_type(self) -> Field<i16> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn damage_intensity(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn impact_normal(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn impact_pos(self) -> Vector {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i8> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn direction_to_walk_round_car(self) -> Field<u8> {
+        self.field(0x31)
+    }
+}
+
+sa_core::view!(pub struct EventVehicleDamage: EventEditableResponse, size 0x20);
+sa_core::view_upcasts!(EventVehicleDamage => Event);
+
+impl EventVehicleDamage {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn attacker(self) -> Field<Option<Entity>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn weapon_type(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct EventVehicleDamageWeapon: EventVehicleDamage, size 0x20);
+sa_core::view_upcasts!(EventVehicleDamageWeapon => EventEditableResponse, Event);
+
+impl EventVehicleDamageWeapon {
+
+}
+
+sa_core::view!(pub struct EventVehicleDied: Event, size 0x14);
+
+impl EventVehicleDied {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn is_occupant_leaving_car(self) -> Field<bool> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct EventVehicleHitAndRun: Event, size 0x14);
+
+impl EventVehicleHitAndRun {
+    #[inline(always)]
+    pub fn victim(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct EventVehicleOnFire: EventEditableResponse, size 0x18);
+sa_core::view_upcasts!(EventVehicleOnFire => Event);
+
+impl EventVehicleOnFire {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct EventVehicleThreat: EventEditableResponse, size 0x18);
+sa_core::view_upcasts!(EventVehicleThreat => Event);
+
+impl EventVehicleThreat {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct MentalState, size 0x14);
+
+impl MentalState {
+    #[inline(always)]
+    pub fn anger_at_player(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn last_anger_at_player(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn anger_timer(self) -> TaskTimer {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn ped_health(self) -> Field<u8> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn old_ped_health(self) -> Field<u8> {
+        self.field(0x11)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_health(self) -> Field<u8> {
+        self.field(0x12)
+    }
+
+    #[inline(always)]
+    pub fn old_vehicle_health(self) -> Field<u8> {
+        self.field(0x13)
+    }
+}
+
+sa_core::view!(pub struct PedAttractor, size 0x8c);
+
+impl PedAttractor {
+    #[inline(always)]
+    pub fn vtable(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn fx(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<[u8; 4]> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn attract_peds(self) -> Field<[u8; 16]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn arrived_peds(self) -> Field<[u8; 16]> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn ped_task_pairs(self) -> Field<[u8; 16]> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn max_num_peds(self) -> Field<[u8; 4]> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn spacing(self) -> Field<f32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn achieve_queue_time(self) -> Field<f32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn achieve_queue_shuffle_time(self) -> Field<f32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn arrive_range(self) -> Field<f32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn heading_range(self) -> Field<f32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn delta_pos(self) -> Field<f32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn delta_heading(self) -> Field<f32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn queue_dir(self) -> Vector {
+        self.field(0x68)
+    }
+
+    #[inline(always)]
+    pub fn use_dir(self) -> Vector {
+        self.field(0x74)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x80)
+    }
+
+    #[inline(always)]
+    pub fn script_name(self) -> Field<[u8; 8]> {
+        self.field(0x84)
+    }
+}
+
+sa_core::view!(pub struct PedAttractorManager, size 0xa0);
+
+impl PedAttractorManager {
+    #[inline(always)]
+    pub fn seats(self) -> Field<[u8; 16]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn at_ms(self) -> Field<[u8; 16]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn stops(self) -> Field<[u8; 16]> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn pizzas(self) -> Field<[u8; 16]> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn shelters(self) -> Field<[u8; 16]> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn trigger_scripts(self) -> Field<[u8; 16]> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn look_ats(self) -> Field<[u8; 16]> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn scripted(self) -> Field<[u8; 16]> {
+        self.field(0x70)
+    }
+
+    #[inline(always)]
+    pub fn parks(self) -> Field<[u8; 16]> {
+        self.field(0x80)
+    }
+
+    #[inline(always)]
+    pub fn steps(self) -> Field<[u8; 16]> {
+        self.field(0x90)
+    }
+}
+
+sa_core::view!(pub struct PedGroup, size 0x2d4);
+
+impl PedGroup {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn members_enter_leaders_vehicle(self) -> Field<bool> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn group_membership(self) -> PedGroupMembership {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn group_intelligence(self) -> PedGroupIntelligence {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn is_mission_group(self) -> Field<bool> {
+        self.field(0x2d0)
+    }
+}
+
+sa_core::view!(pub struct PedGroupDefaultTaskAllocator, size 0x4);
+
+impl PedGroupDefaultTaskAllocator {
+    #[inline(always)]
+    pub fn vtable(self) -> Field<u32> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct PedGroupDefaultTaskAllocatorChat: PedGroupDefaultTaskAllocator, size 0x4);
+
+impl PedGroupDefaultTaskAllocatorChat {
+
+}
+
+sa_core::view!(pub struct PedGroupDefaultTaskAllocatorFollowAnyMeans: PedGroupDefaultTaskAllocator, size 0x4);
+
+impl PedGroupDefaultTaskAllocatorFollowAnyMeans {
+
+}
+
+sa_core::view!(pub struct PedGroupDefaultTaskAllocatorFollowLimited: PedGroupDefaultTaskAllocator, size 0x4);
+
+impl PedGroupDefaultTaskAllocatorFollowLimited {
+
+}
+
+sa_core::view!(pub struct PedGroupDefaultTaskAllocatorRandom: PedGroupDefaultTaskAllocator, size 0x4);
+
+impl PedGroupDefaultTaskAllocatorRandom {
+
+}
+
+sa_core::view!(pub struct PedGroupDefaultTaskAllocatorSitInLeaderCar: PedGroupDefaultTaskAllocator, size 0x4);
+
+impl PedGroupDefaultTaskAllocatorSitInLeaderCar {
+
+}
+
+sa_core::view!(pub struct PedGroupDefaultTaskAllocatorStandStill: PedGroupDefaultTaskAllocator, size 0x4);
+
+impl PedGroupDefaultTaskAllocatorStandStill {
+
+}
+
+sa_core::view!(pub struct PedGroupMembership, size 0x28);
+
+impl PedGroupMembership {
+    #[inline(always)]
+    pub fn group(self) -> Field<Option<PedGroup>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn members(self) -> Array<Field<Option<Ped>>, 8> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn separation_range(self) -> Field<f32> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct PedList, size 0x7c);
+
+impl PedList {
+    #[inline(always)]
+    pub fn count(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn peds(self) -> Array<Field<Option<Ped>>, 30> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct PointList, size 0x13c);
+
+impl PointList {
+    #[inline(always)]
+    pub fn count(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn points(self) -> Array<Vector, 24> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn point_has_been_claimed(self) -> Array<Field<bool>, 24> {
+        self.field(0x124)
+    }
+}
+
+sa_core::view!(pub struct TaskAllocator, size 0x4);
+
+impl TaskAllocator {
+    #[inline(always)]
+    pub fn vtable(self) -> Field<u32> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct TaskAllocatorKillThreatsBasic: TaskAllocator, size 0x14);
+
+impl TaskAllocatorKillThreatsBasic {
+    #[inline(always)]
+    pub fn threat(self) -> Field<[u8; 4]> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct TaskAllocatorKillThreatsDriveby: TaskAllocatorKillThreatsBasic, size 0x14);
+sa_core::view_upcasts!(TaskAllocatorKillThreatsDriveby => TaskAllocator);
+
+impl TaskAllocatorKillThreatsDriveby {
+
+}
+
+sa_core::view!(pub struct TaskComplexArrestPed: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexArrestPed => Task);
+
+impl TaskComplexArrestPed {
+    #[inline(always)]
+    pub fn sub_task_needs_to_be_created(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn ped_to_arrest(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn field_14(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn field_18(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn field_1_c(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x20)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexAvoidOtherPedWhileWanderingFlags: u8 {
+        const IS_DOING_IK = 1 << 0;
+        const WANTS_TO_QUIT = 1 << 1;
+        const IS_MOVING_TARGET = 1 << 2;
+    }
+}
+sa_core::flags_value!(TaskComplexAvoidOtherPedWhileWanderingFlags);
+
+sa_core::view!(pub struct TaskComplexAvoidOtherPedWhileWandering: TaskComplex, size 0x60);
+sa_core::view_upcasts!(TaskComplexAvoidOtherPedWhileWandering => Task);
+
+impl TaskComplexAvoidOtherPedWhileWandering {
+    #[inline(always)]
+    pub fn ped_to_avoid(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn start_pt(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_pt(self) -> Vector {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn detour_target_pt(self) -> Vector {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn new_target_pt(self) -> Vector {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn dont_quit_yet_timer(self) -> TaskTimer {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn flags_5c(self) -> Field<TaskComplexAvoidOtherPedWhileWanderingFlags> {
+        self.field(0x5c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexWanderFlags: u8 {
+        const WANDER_SENSIBLY = 1 << 0;
+        const NEW_DIR = 1 << 1;
+        const NEW_NODES = 1 << 2;
+        const ALL_NODES_BLOCKED = 1 << 3;
+    }
+}
+sa_core::flags_value!(TaskComplexWanderFlags);
+
+sa_core::view!(pub struct TaskComplexWander: TaskComplex, size 0x28);
+sa_core::view_upcasts!(TaskComplexWander => Task);
+
+impl TaskComplexWander {
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn dir(self) -> Field<u8> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_radius(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn last_node(self) -> NodeAddress {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn next_node(self) -> NodeAddress {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn last_update_dir_frame_count(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<TaskComplexWanderFlags> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexWanderCop: TaskComplexWander, size 0x50);
+sa_core::view_upcasts!(TaskComplexWanderCop => TaskComplex, Task);
+
+impl TaskComplexWanderCop {
+    #[inline(always)]
+    pub fn go_to_point_and_stand_still_task(self) -> Field<Option<TaskComplexGoToPointAndStandStill>> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn scan_for_stuff_timer(self) -> TaskTimer {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn time_passed_since_last_looked_for_criminals(self) -> Field<u32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn time_passed_since_last_looked_for_car_alarms_and_stolen_cop_cars(self) -> Field<u32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn last_criminal_ped_looked_for(self) -> Field<Option<Ped>> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn sub_task_created_timer(self) -> TaskTimer {
+        self.field(0x44)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexBeCop: TaskComplexWanderCop, size 0x50);
+sa_core::view_upcasts!(TaskComplexBeCop => TaskComplexWander, TaskComplex, Task);
+
+impl TaskComplexBeCop {
+
+}
+
+sa_core::view!(pub struct TaskComplexBeInCouple: TaskComplex, size 0x20);
+sa_core::view_upcasts!(TaskComplexBeInCouple => Task);
+
+impl TaskComplexBeInCouple {
+    #[inline(always)]
+    pub fn walk_on_side(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn partner(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_leader(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn hold_hands(self) -> Field<bool> {
+        self.field(0x15)
+    }
+
+    #[inline(always)]
+    pub fn look_at_each_other(self) -> Field<bool> {
+        self.field(0x16)
+    }
+
+    #[inline(always)]
+    pub fn give_up_dist(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn prev_side(self) -> Field<i8> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexBeInGroup: TaskComplex, size 0x28);
+sa_core::view_upcasts!(TaskComplexBeInGroup => Task);
+
+impl TaskComplexBeInGroup {
+    #[inline(always)]
+    pub fn group_id(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn is_leader(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn main_task(self) -> Field<Option<Task>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn main_task_id(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn secondary_task(self) -> Field<Option<Task>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn secondary_task_slot(self) -> Field<i32> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexCarDrive: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexCarDrive => Task);
+
+impl TaskComplexCarDrive {
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn cruise_speed(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn desired_car_model(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn car_driving_style(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn as_driver(self) -> Field<bool> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn original_driving_style(self) -> Field<u8> {
+        self.field(0x1d)
+    }
+
+    #[inline(always)]
+    pub fn original_mission(self) -> Field<i8> {
+        self.field(0x1e)
+    }
+
+    #[inline(always)]
+    pub fn original_speed(self) -> Field<u8> {
+        self.field(0x1f)
+    }
+
+    #[inline(always)]
+    pub fn is_car_set_up(self) -> Field<bool> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexCarDriveMission: TaskComplexCarDrive, size 0x2c);
+sa_core::view_upcasts!(TaskComplexCarDriveMission => TaskComplex, Task);
+
+impl TaskComplexCarDriveMission {
+    #[inline(always)]
+    pub fn target_vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn car_mission(self) -> Field<u8> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexCarSlowBeDraggedOut: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexCarSlowBeDraggedOut => Task);
+
+impl TaskComplexCarSlowBeDraggedOut {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_dragged_by_self(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn line_up_utility(self) -> Field<[u8; 4]> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexChat: TaskComplex, size 0x20);
+sa_core::view_upcasts!(TaskComplexChat => Task);
+
+impl TaskComplexChat {
+    #[inline(always)]
+    pub fn is_chatter(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn chat_partner(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn stage(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn global_speech_context(self) -> Field<u16> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn task_finished(self) -> Field<bool> {
+        self.field(0x1a)
+    }
+
+    #[inline(always)]
+    pub fn no_chat_timeout(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexCopInCarFlags: u8 {
+        const IS_DRIVER = 1 << 0;
+        const FLAG0X2 = 1 << 1;
+        const FLAG0X4 = 1 << 2;
+        const IS_SUSPECT_IN_CAR = 1 << 3;
+    }
+}
+sa_core::flags_value!(TaskComplexCopInCarFlags);
+
+sa_core::view!(pub struct TaskComplexCopInCar: TaskComplex, size 0x34);
+sa_core::view_upcasts!(TaskComplexCopInCar => Task);
+
+impl TaskComplexCopInCar {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn cop(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn suspect(self) -> Field<Option<Ped>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn timer1(self) -> TaskTimer {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn timer2(self) -> TaskTimer {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn flags_30(self) -> Field<TaskComplexCopInCarFlags> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexDestroyCarArmed: TaskComplex, size 0x64);
+sa_core::view_upcasts!(TaskComplexDestroyCarArmed => Task);
+
+impl TaskComplexDestroyCarArmed {
+    #[inline(always)]
+    pub fn needs_to_createfirst_sub_task(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn veh_to_destroy(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn ped_pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_pos(self) -> Vector {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn ped_to_veh_dir_unnorm(self) -> Vector {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn weapon_range(self) -> Field<f32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn dword3_c(self) -> Field<i32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn weapon_range_clamped(self) -> Field<f32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn dword44(self) -> Field<i32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn ped_veh_dist(self) -> Field<f32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn dword4_c(self) -> Field<f32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn goto_point_and_stand_still(self) -> Field<bool> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn dword54(self) -> Field<i32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn ctor58(self) -> Field<u32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn ctor5_c(self) -> Field<u32> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn ctor60(self) -> Field<u32> {
+        self.field(0x60)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexDestroyCarMelee: TaskComplex, size 0x34);
+sa_core::view_upcasts!(TaskComplexDestroyCarMelee => Task);
+
+impl TaskComplexDestroyCarMelee {
+    #[inline(always)]
+    pub fn abort_at_leisure(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn has_new_target(self) -> Field<bool> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn veh_to_destroy(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn veh_pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn max_atk_range(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn max_atk_angle_rad(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn max_arrive_range(self) -> Field<f32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn last_atk_time(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn pause_timer(self) -> Field<i32> {
+        self.field(0x30)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexDieFlags: u32 {
+        const BEING_KILLED_BY_STEALTH = 1 << 0;
+        const FALLING_TO_DEATH = 1 << 1;
+        const FALL_TO_DEATH_OVER_RAILING = 1 << 2;
+    }
+}
+sa_core::flags_value!(TaskComplexDieFlags);
+
+sa_core::view!(pub struct TaskComplexDie: TaskComplex, size 0x28);
+sa_core::view_upcasts!(TaskComplexDie => Task);
+
+impl TaskComplexDie {
+    #[inline(always)]
+    pub fn weapon_type(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn anim_group(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<[u8; 4]> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn blend_delta(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn anim_speed(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<TaskComplexDieFlags> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn fall_to_death_dir(self) -> Field<u8> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexDieInCar: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexDieInCar => Task);
+
+impl TaskComplexDieInCar {
+    #[inline(always)]
+    pub fn weapon_type(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn time_ms(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn offset(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn prepared_for_death(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn update_time(self) -> Field<bool> {
+        self.field(0x19)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexDriveToPoint: TaskComplexCarDrive, size 0x3c);
+sa_core::view_upcasts!(TaskComplexDriveToPoint => TaskComplex, Task);
+
+impl TaskComplexDriveToPoint {
+    #[inline(always)]
+    pub fn point(self) -> Vector {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn field_30(self) -> Field<[u8; 4]> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn field_38(self) -> Field<bool> {
+        self.field(0x38)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexEnterCarFlags: u8 {
+        const AS_DRIVER = 1 << 0;
+        const QUIT_AFTER_OPENING_DOOR = 1 << 1;
+        const QUIT_AFTER_DRAGGING_PED_OUT = 1 << 2;
+        const CARRY_ON_AFTER_FALLING_OFF = 1 << 3;
+    }
+}
+sa_core::flags_value!(TaskComplexEnterCarFlags);
+
+sa_core::view!(pub struct TaskComplexEnterCar: TaskComplex, size 0x50);
+sa_core::view_upcasts!(TaskComplexEnterCar => Task);
+
+impl TaskComplexEnterCar {
+    #[inline(always)]
+    pub fn car(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn target_door_opposite_to_flag(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn target_seat(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn dragged_ped_down_time(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn num_getting_in_set(self) -> Field<u8> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn cam_movement_choice(self) -> Field<u8> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn target_door_pos(self) -> Vector {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn line_up_utility(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn aborting(self) -> Field<bool> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn dragged_ped(self) -> Field<Option<Ped>> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn door_flags_set(self) -> Field<u8> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn cruise_speed(self) -> Field<f32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn enter_car_start_time(self) -> Field<i32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn flags_10(self) -> Field<TaskComplexEnterCarFlags> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexEnterCarAsDriver: TaskComplexEnterCar, size 0x50);
+sa_core::view_upcasts!(TaskComplexEnterCarAsDriver => TaskComplex, Task);
+
+impl TaskComplexEnterCarAsDriver {
+
+}
+
+sa_core::view!(pub struct TaskComplexEvasiveCower: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexEvasiveCower => Task);
+
+impl TaskComplexEvasiveCower {
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexEvasiveStep: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexEvasiveStep => Task);
+
+impl TaskComplexEvasiveStep {
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexFacial: TaskComplex, size 0x20);
+sa_core::view_upcasts!(TaskComplexFacial => Task);
+
+impl TaskComplexFacial {
+    #[inline(always)]
+    pub fn is_chewing(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn talking_last_frame(self) -> Field<bool> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn is_aborting(self) -> Field<bool> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn request_a(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn duration_a(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn request_b(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn duration_b(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexFallAndGetUp: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskComplexFallAndGetUp => Task);
+
+impl TaskComplexFallAndGetUp {
+    #[inline(always)]
+    pub fn fall_anim_id(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn fall_anim_group(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn fall_down_time(self) -> Field<i32> {
+        self.field(0x14)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexFallToDeathFlags: u8 {
+        const B0X1 = 1 << 0;
+        const B0X2 = 1 << 1;
+        const B0X4 = 1 << 2;
+        const B0X8 = 1 << 3;
+        const B0X10 = 1 << 4;
+    }
+}
+sa_core::flags_value!(TaskComplexFallToDeathFlags);
+
+sa_core::view!(pub struct TaskComplexFallToDeath: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexFallToDeath => Task);
+
+impl TaskComplexFallToDeath {
+    #[inline(always)]
+    pub fn posn(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<[u8; 4]> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn anim_id1(self) -> Field<[u8; 4]> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn fall_to_death_dir(self) -> Field<u8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<TaskComplexFallToDeathFlags> {
+        self.field(0x21)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexFollowLeaderInFormation: TaskComplex, size 0x28);
+sa_core::view_upcasts!(TaskComplexFollowLeaderInFormation => Task);
+
+impl TaskComplexFollowLeaderInFormation {
+    #[inline(always)]
+    pub fn group(self) -> Field<Option<PedGroup>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn leader(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn int(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn dist(self) -> Field<f32> {
+        self.field(0x24)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexFollowNodeRouteFlags: u8 {
+        const KEEP_NODES_HEADING_AWAY_FROM_TARGET = 1 << 0;
+        const LAST_ROUTE_POINT_IS_TARGET = 1 << 1;
+        const NEW_TARGET = 1 << 2;
+        const USE_BLENDING = 1 << 3;
+        const WILL_SLOW_DOWN = 1 << 4;
+        const SLOWING_DOWN = 1 << 5;
+        const SPEEDING_UP = 1 << 6;
+    }
+}
+sa_core::flags_value!(TaskComplexFollowNodeRouteFlags);
+
+sa_core::view!(pub struct TaskComplexFollowNodeRoute: TaskComplex, size 0x60);
+sa_core::view_upcasts!(TaskComplexFollowNodeRoute => Task);
+
+impl TaskComplexFollowNodeRoute {
+    #[inline(always)]
+    pub fn target_pt(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn target_tolerance(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn slow_down_dist(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn follow_node_threshold_height_change(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn start_node(self) -> NodeAddress {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn node_route(self) -> Field<GPtr<u8>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn pt_route(self) -> Field<GPtr<u8>> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn curr_node(self) -> NodeAddress {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn curr_pt_idx(self) -> Field<u32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn time_to_finish_ms(self) -> Field<i32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn finished_timer(self) -> TaskTimer {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn speed_decrease_dist(self) -> Field<f32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn speed_increase_dist(self) -> Field<f32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn speed_decrease_amt(self) -> Field<f32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn speed_increase_amt(self) -> Field<f32> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn flags_4c(self) -> Field<TaskComplexFollowNodeRouteFlags> {
+        self.field(0x4c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexFollowPedFootstepsFlags: u8 {
+        const UPDATE_GO_TO_POINT = 1 << 0;
+    }
+}
+sa_core::flags_value!(TaskComplexFollowPedFootstepsFlags);
+
+sa_core::view!(pub struct TaskComplexFollowPedFootsteps: TaskComplex, size 0x20);
+sa_core::view_upcasts!(TaskComplexFollowPedFootsteps => Task);
+
+impl TaskComplexFollowPedFootsteps {
+    #[inline(always)]
+    pub fn target_ped(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn sub_task_create_check_timer(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn line_of_sight_check_timer(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn point_route(self) -> Field<GPtr<u8>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i16> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn flags_1e(self) -> Field<TaskComplexFollowPedFootstepsFlags> {
+        self.field(0x1e)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGangFollower: TaskComplex, size 0x4c);
+sa_core::view_upcasts!(TaskComplexGangFollower => Task);
+
+impl TaskComplexGangFollower {
+    #[inline(always)]
+    pub fn ped_group(self) -> Field<Option<PedGroup>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn leader(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn ped_posn(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn dword20(self) -> Vector {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn dword2_c(self) -> Vector {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn dword38(self) -> Field<f32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn byte3_c(self) -> Field<u8> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u8> {
+        self.field(0x3d)
+    }
+
+    #[inline(always)]
+    pub fn dword40(self) -> Field<i32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn dword44(self) -> Field<i32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn byte48(self) -> Field<u8> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn byte49(self) -> Field<u8> {
+        self.field(0x49)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGangJoinRespond: TaskComplex, size 0x14);
+sa_core::view_upcasts!(TaskComplexGangJoinRespond => Task);
+
+impl TaskComplexGangJoinRespond {
+    #[inline(always)]
+    pub fn response(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn anims_referenced(self) -> Field<bool> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn attempts(self) -> Field<i32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGoPickUpEntity: TaskComplex, size 0x34);
+sa_core::view_upcasts!(TaskComplexGoPickUpEntity => Task);
+
+impl TaskComplexGoPickUpEntity {
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn position(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pickup_position(self) -> Vector {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn time_passed_since_last_sub_task_created_in_ms(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn anim_group_id(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn anim_block_referenced(self) -> Field<bool> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn pad(self) -> Field<[u8; 3]> {
+        self.field(0x31)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGoToAttractor: TaskComplex, size 0x2c);
+sa_core::view_upcasts!(TaskComplexGoToAttractor => Task);
+
+impl TaskComplexGoToAttractor {
+    #[inline(always)]
+    pub fn attractor(self) -> Field<Option<PedAttractor>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn attr_posn(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn attr_heading(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn attr_time(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn queue_number(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGoToCarDoorAndStandStill: TaskComplex, size 0x50);
+sa_core::view_upcasts!(TaskComplexGoToCarDoorAndStandStill => Task);
+
+impl TaskComplexGoToCarDoorAndStandStill {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_driver(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn target_radius(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn slow_down_dist(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn max_seek_dist(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn max_seek_time(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn seek_timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn target_pt(self) -> Vector {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn target_seat(self) -> Field<i32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn trying_to_enter_in_water(self) -> Field<bool> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn achieved_target_door(self) -> Field<bool> {
+        self.field(0x49)
+    }
+
+    #[inline(always)]
+    pub fn route_to_door(self) -> Field<GPtr<u8>> {
+        self.field(0x4c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexGoToPointAndStandStillFlags: u8 {
+        const MUST_OVER_SHOOT_TARGET = 1 << 0;
+        const STOP_EXACTLY = 1 << 1;
+        const NEW_TARGET = 1 << 2;
+        const TRACKING_ENTITY = 1 << 3;
+        const WAS_SUCCESSFUL = 1 << 4;
+    }
+}
+sa_core::flags_value!(TaskComplexGoToPointAndStandStillFlags);
+
+sa_core::view!(pub struct TaskComplexGoToPointAndStandStill: TaskComplex, size 0x28);
+sa_core::view_upcasts!(TaskComplexGoToPointAndStandStill => Task);
+
+impl TaskComplexGoToPointAndStandStill {
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_point(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn move_state_radius(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn flags_24(self) -> Field<TaskComplexGoToPointAndStandStillFlags> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGoToPointAndStandStillTimed: TaskComplexGoToPointAndStandStill, size 0x38);
+sa_core::view_upcasts!(TaskComplexGoToPointAndStandStillTimed => TaskComplex, Task);
+
+impl TaskComplexGoToPointAndStandStillTimed {
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x2c)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGoToPointAnyMeans: TaskComplex, size 0x34);
+sa_core::view_upcasts!(TaskComplexGoToPointAnyMeans => Task);
+
+impl TaskComplexGoToPointAnyMeans {
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn model_id(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn start_time_in_ms(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn time_offset_in_ms(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn refresh_time(self) -> Field<bool> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn reset_start_time(self) -> Field<bool> {
+        self.field(0x31)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGotoDoorAndOpen: TaskComplex, size 0x38);
+sa_core::view_upcasts!(TaskComplexGotoDoorAndOpen => Task);
+
+impl TaskComplexGotoDoorAndOpen {
+    #[inline(always)]
+    pub fn object(self) -> Field<Option<Object>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn start(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn end(self) -> Vector {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn start_time(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn offset_time(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn byte30(self) -> Field<u8> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn refresh_time(self) -> Field<bool> {
+        self.field(0x31)
+    }
+
+    #[inline(always)]
+    pub fn align(self) -> Field<[u8; 2]> {
+        self.field(0x32)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u8> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexInAirAndLand: TaskComplex, size 0x10);
+sa_core::view_upcasts!(TaskComplexInAirAndLand => Task);
+
+impl TaskComplexInAirAndLand {
+    #[inline(always)]
+    pub fn using_jump_glide(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn using_fall_glide(self) -> Field<bool> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn invalid_climb(self) -> Field<bool> {
+        self.field(0xe)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexLeaveCar: TaskComplex, size 0x34);
+sa_core::view_upcasts!(TaskComplexLeaveCar => Task);
+
+impl TaskComplexLeaveCar {
+    #[inline(always)]
+    pub fn target_vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn delay_time(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn sensible_leave_car(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn force_get_out(self) -> Field<bool> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn die(self) -> Field<bool> {
+        self.field(0x1a)
+    }
+
+    #[inline(always)]
+    pub fn task_utility_line_up_ped_with_car(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn door_flags_set(self) -> Field<u8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn num_getting_in_set(self) -> Field<u8> {
+        self.field(0x21)
+    }
+
+    #[inline(always)]
+    pub fn die_anim_id(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn die_anim_blend_delta(self) -> Field<f32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn die_anim_speed(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn is_in_air(self) -> Field<bool> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexMedicTreatInjuredPed: TaskComplex, size 0x2c);
+sa_core::view_upcasts!(TaskComplexMedicTreatInjuredPed => Task);
+
+impl TaskComplexMedicTreatInjuredPed {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn partner_medic(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_driver(self) -> Field<u8> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn accident(self) -> Field<GPtr<u8>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn accident_position(self) -> Vector {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn left_car_once(self) -> Field<u8> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexObserveTrafficLights: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskComplexObserveTrafficLights => Task);
+
+impl TaskComplexObserveTrafficLights {
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexObserveTrafficLightsAndAchieveHeading: TaskComplex, size 0x14);
+sa_core::view_upcasts!(TaskComplexObserveTrafficLightsAndAchieveHeading => Task);
+
+impl TaskComplexObserveTrafficLightsAndAchieveHeading {
+    #[inline(always)]
+    pub fn duration_in_ms(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_heading(self) -> Field<f32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexPartner: TaskComplex, size 0x70);
+sa_core::view_upcasts!(TaskComplexPartner => Task);
+
+impl TaskComplexPartner {
+    #[inline(always)]
+    pub fn field_c(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn field_10(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn command_name(self) -> Field<[u8; 32]> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn task_id(self) -> Field<i32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn partner(self) -> Field<Option<Ped>> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn distance_multiplier(self) -> Field<f32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn point(self) -> Vector {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn target_point(self) -> Vector {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn lead_speaker(self) -> Field<bool> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn partner_state(self) -> Field<u8> {
+        self.field(0x59)
+    }
+
+    #[inline(always)]
+    pub fn first_to_target_flag(self) -> Field<i8> {
+        self.field(0x5a)
+    }
+
+    #[inline(always)]
+    pub fn update_direction_count(self) -> Field<i8> {
+        self.field(0x5b)
+    }
+
+    #[inline(always)]
+    pub fn task_completed(self) -> Field<bool> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn make_ped_always_face_partner(self) -> Field<bool> {
+        self.field(0x5d)
+    }
+
+    #[inline(always)]
+    pub fn block_name(self) -> Field<[u8; 16]> {
+        self.field(0x5e)
+    }
+
+    #[inline(always)]
+    pub fn required_anims_streamed_in(self) -> Field<bool> {
+        self.field(0x6e)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexPartnerChat: TaskComplexPartner, size 0x78);
+sa_core::view_upcasts!(TaskComplexPartnerChat => TaskComplex, Task);
+
+impl TaskComplexPartnerChat {
+    #[inline(always)]
+    pub fn field_70(self) -> Field<i32> {
+        self.field(0x70)
+    }
+
+    #[inline(always)]
+    pub fn conversation_enabled(self) -> Field<bool> {
+        self.field(0x74)
+    }
+
+    #[inline(always)]
+    pub fn field_75(self) -> Field<i8> {
+        self.field(0x75)
+    }
+
+    #[inline(always)]
+    pub fn ped_conversation_loaded(self) -> Field<bool> {
+        self.field(0x76)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexPartnerDeal: TaskComplexPartner, size 0x74);
+sa_core::view_upcasts!(TaskComplexPartnerDeal => TaskComplex, Task);
+
+impl TaskComplexPartnerDeal {
+    #[inline(always)]
+    pub fn field_70(self) -> Field<i32> {
+        self.field(0x70)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSequence: TaskComplex, size 0x40);
+sa_core::view_upcasts!(TaskComplexSequence => Task);
+
+impl TaskComplexSequence {
+    #[inline(always)]
+    pub fn curr_task_idx(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn tasks(self) -> Array<Field<Option<Task>>, 8> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn repeat_mode(self) -> Field<i32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn repeated_cnt(self) -> Field<i32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn flush_tasks(self) -> Field<bool> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn ref_cnt(self) -> Field<u32> {
+        self.field(0x3c)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSmartFleeEntity: TaskComplex, size 0x40);
+sa_core::view_upcasts!(TaskComplexSmartFleeEntity => Task);
+
+impl TaskComplexSmartFleeEntity {
+    #[inline(always)]
+    pub fn flee_from(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn safe_distance(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn ped_scream(self) -> Field<bool> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn pos_check_period(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn pos_change_tolerance(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn pos_check_timer(self) -> TaskTimer {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSunbathe: TaskComplex, size 0x38);
+sa_core::view_upcasts!(TaskComplexSunbathe => Task);
+
+impl TaskComplexSunbathe {
+    #[inline(always)]
+    pub fn start_standing(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn bathing(self) -> Field<bool> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn beach_anims_referenced(self) -> Field<bool> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn sunbathe_anims_referenced(self) -> Field<bool> {
+        self.field(0xf)
+    }
+
+    #[inline(always)]
+    pub fn aborted(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn bathing_timer(self) -> TaskTimer {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn sunbather_type(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn beach_anim_block(self) -> Field<Option<AnimBlock>> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn sunbathe_anim_block(self) -> Field<Option<AnimBlock>> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn beach_anim_block_index(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn sunbathe_anim_block_index(self) -> Field<i32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn towel(self) -> Field<Option<Object>> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexTrackEntity: TaskComplex, size 0x54);
+sa_core::view_upcasts!(TaskComplexTrackEntity => Task);
+
+impl TaskComplexTrackEntity {
+    #[inline(always)]
+    pub fn to_track(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn offset_posn(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn a(self) -> Field<u8> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn b(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn range_min(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn range_max(self) -> Field<f32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn f(self) -> Field<u8> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn some_start_time_ms(self) -> Field<u32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn expiration_interval(self) -> Field<u32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn gap2(self) -> Field<bool> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn gap3(self) -> Field<bool> {
+        self.field(0x39)
+    }
+
+    #[inline(always)]
+    pub fn move_ratio(self) -> Field<f32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn float40(self) -> Field<f32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn go_to_pos(self) -> Vector {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn dist_to_target_sq(self) -> Field<f32> {
+        self.field(0x50)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexTreatAccident: TaskComplex, size 0x10);
+sa_core::view_upcasts!(TaskComplexTreatAccident => Task);
+
+impl TaskComplexTreatAccident {
+    #[inline(always)]
+    pub fn accident(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexTurnToFaceEntityOrCoord: TaskComplex, size 0x28);
+sa_core::view_upcasts!(TaskComplexTurnToFaceEntityOrCoord => Task);
+
+impl TaskComplexTurnToFaceEntityOrCoord {
+    #[inline(always)]
+    pub fn entity_to_face(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn face_entity(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn coords_to_face(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn change_rate_mult(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn max_heading(self) -> Field<f32> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexUseMobilePhone: TaskComplex, size 0x20);
+sa_core::view_upcasts!(TaskComplexUseMobilePhone => Task);
+
+impl TaskComplexUseMobilePhone {
+    #[inline(always)]
+    pub fn duration(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_aborting(self) -> Field<bool> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn quit(self) -> Field<bool> {
+        self.field(0x1d)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexUseSwatRope: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexUseSwatRope => Task);
+
+impl TaskComplexUseSwatRope {
+    #[inline(always)]
+    pub fn rope_id(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn coor_along_rope(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_on_heli(self) -> Field<u8> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn heli(self) -> Field<GPtr<u8>> {
+        self.field(0x18)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexWalkRoundCarFlags: u8 {
+        const IS_PED_GOING_FOR_CAR_DOOR = 1 << 0;
+        const FIRST_SUB_TASK_NEEDS_TO_BE_CREATED = 1 << 1;
+    }
+}
+sa_core::flags_value!(TaskComplexWalkRoundCarFlags);
+
+sa_core::view!(pub struct TaskComplexWalkRoundCar: TaskComplex, size 0x58);
+sa_core::view_upcasts!(TaskComplexWalkRoundCar => Task);
+
+impl TaskComplexWalkRoundCar {
+    #[inline(always)]
+    pub fn move_state(self) -> Field<u8> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_pt(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn route(self) -> Field<GPtr<u8>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn veh_pos(self) -> Vector {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn veh_mat_fwd(self) -> Vector {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn veh_mat_right(self) -> Vector {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn enter_car_start_time(self) -> Field<i32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn flags_d(self) -> Field<TaskComplexWalkRoundCarFlags> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn direction_going_round_car(self) -> Bits<u8, 2, 4> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn force_this_direction_round_car(self) -> Bits<u8, 0, 4> {
+        self.field(0xe)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexWalkRoundFire: TaskComplex, size 0x38);
+sa_core::view_upcasts!(TaskComplexWalkRoundFire => Task);
+
+impl TaskComplexWalkRoundFire {
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn fire_bound_sphere(self) -> Sphere {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_pos(self) -> Vector {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn initial_ped_pos(self) -> Vector {
+        self.field(0x2c)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexWalkRoundObject: TaskComplex, size 0x34);
+sa_core::view_upcasts!(TaskComplexWalkRoundObject => Task);
+
+impl TaskComplexWalkRoundObject {
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_point(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn object(self) -> Field<Option<Entity>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn point_route(self) -> Field<GPtr<u8>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn field_24(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn field_28(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn field_2_c(self) -> Field<i8> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn field_2_d(self) -> Field<i8> {
+        self.field(0x2d)
+    }
+
+    #[inline(always)]
+    pub fn field_30(self) -> Field<i32> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexWanderGang: TaskComplexWander, size 0x38);
+sa_core::view_upcasts!(TaskComplexWanderGang => TaskComplex, Task);
+
+impl TaskComplexWanderGang {
+    #[inline(always)]
+    pub fn task_timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn next_scan_time(self) -> Field<u32> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexWanderStandard: TaskComplexWander, size 0x38);
+sa_core::view_upcasts!(TaskComplexWanderStandard => TaskComplex, Task);
+
+impl TaskComplexWanderStandard {
+    #[inline(always)]
+    pub fn task_timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn min_next_scan_time(self) -> Field<u32> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct TaskGangHasslePed: TaskComplex, size 0x2c);
+sa_core::view_upcasts!(TaskGangHasslePed => Task);
+
+impl TaskGangHasslePed {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn dword10(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn rnd_min(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn rnd_max(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn anim_block_ref_added(self) -> Field<bool> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn some_random_shit(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn first_sub_task_initialised(self) -> Field<u8> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn refresh_time(self) -> Field<bool> {
+        self.field(0x29)
+    }
+}
+
+sa_core::view!(pub struct TaskGangHassleVehicle: TaskComplex, size 0x44);
+sa_core::view_upcasts!(TaskGangHassleVehicle => Task);
+
+impl TaskGangHassleVehicle {
+    #[inline(always)]
+    pub fn gap_c(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn hassle_pos_id(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn byte18(self) -> Field<u8> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn dword1_c(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn offset_x(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn posn(self) -> Vector {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn remove_anim(self) -> Field<bool> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn b31(self) -> Field<bool> {
+        self.field(0x31)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<u32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn dword3_c(self) -> Field<i32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn byte40(self) -> Field<bool> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn byte41(self) -> Field<u8> {
+        self.field(0x41)
+    }
+}
+
+sa_core::view!(pub struct TaskGoToVehicleAndLean: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskGoToVehicleAndLean => Task);
+
+impl TaskGoToVehicleAndLean {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn lean_anim_duration_in_ms(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn lean_on_vehicle(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn field_15(self) -> Field<bool> {
+        self.field(0x15)
+    }
+
+    #[inline(always)]
+    pub fn field_16(self) -> Field<[u8; 2]> {
+        self.field(0x16)
+    }
+}
+
+sa_core::view!(pub struct TaskLeanOnVehicle: TaskSimple, size 0x2c);
+sa_core::view_upcasts!(TaskLeanOnVehicle => Task);
+
+impl TaskLeanOnVehicle {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn lean_anim_duration_in_ms(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn field_10(self) -> Field<i8> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn lean_anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn last_anim_id(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn lean_timer(self) -> TaskTimer {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn finished(self) -> Field<bool> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn lean_anim_id(self) -> Field<i8> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn stop_leaning(self) -> Field<bool> {
+        self.field(0x2a)
+    }
+
+    #[inline(always)]
+    pub fn field_2_b(self) -> Field<i8> {
+        self.field(0x2b)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleAchieveHeadingFlags: u8 {
+        const IS_DOING_IK = 1 << 0;
+    }
+}
+sa_core::flags_value!(TaskSimpleAchieveHeadingFlags);
+
+sa_core::view!(pub struct TaskSimpleAchieveHeading: TaskSimple, size 0x18);
+sa_core::view_upcasts!(TaskSimpleAchieveHeading => Task);
+
+impl TaskSimpleAchieveHeading {
+    #[inline(always)]
+    pub fn desired_heading_rad(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn heading_change_rate(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn heading_tolerance_rad(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn flags_14(self) -> Field<TaskSimpleAchieveHeadingFlags> {
+        self.field(0x14)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleAnimFlags: u8 {
+        const IS_FINISHED = 1 << 0;
+        const DONT_INTERRUPT = 1 << 1;
+        const HOLD_LAST_FRAME = 1 << 2;
+        const DONT_BLEND_OUT = 1 << 3;
+        const RUN_IN_SEQUENCE = 1 << 4;
+        const OFFSET_AT_END = 1 << 5;
+        const OFFSET_AVAILABLE = 1 << 6;
+    }
+}
+sa_core::flags_value!(TaskSimpleAnimFlags);
+
+sa_core::view!(pub struct TaskSimpleAnim: TaskSimple, size 0x10);
+sa_core::view_upcasts!(TaskSimpleAnim => Task);
+
+impl TaskSimpleAnim {
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<TaskSimpleAnimFlags> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleArrestPed: TaskSimple, size 0x14);
+sa_core::view_upcasts!(TaskSimpleArrestPed => Task);
+
+impl TaskSimpleArrestPed {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn finished(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn assoc(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x10)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleCarDriveFlags: u8 {
+        const B01 = 1 << 0;
+        const B02 = 1 << 1;
+        const UPDATE_CURRENT_VEHICLE = 1 << 2;
+        const B08 = 1 << 3;
+        const B10 = 1 << 4;
+        const B20 = 1 << 5;
+    }
+}
+sa_core::flags_value!(TaskSimpleCarDriveFlags);
+
+sa_core::view!(pub struct TaskSimpleCarDrive: TaskSimple, size 0x60);
+sa_core::view_upcasts!(TaskSimpleCarDrive => Task);
+
+impl TaskSimpleCarDrive {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim_close_door_rolling(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn task_utility_line_up_ped_with_car(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn task_timer(self) -> Field<Option<TaskTimer>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn field_18(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn field_1_c(self) -> Field<i8> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn field_1_d(self) -> Field<i8> {
+        self.field(0x1d)
+    }
+
+    #[inline(always)]
+    pub fn bopping_start_time(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn field_24(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn bopping_end_time(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn bopping_progress(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn bopping_completed_times(self) -> Field<i32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn head_bopping_start_time(self) -> Field<i32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn head_bopping_direction(self) -> Field<i32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn head_bopping_orientation(self) -> Field<f32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn random_head_bopping_multiplier(self) -> Field<f32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn head_bopping_factor(self) -> Field<f32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn arm_bopping_start_time(self) -> Field<i32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn time_passed_since_car_up_side_down(self) -> Field<i32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn cop_car_stolen_timer(self) -> TaskTimer {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn flags_5c(self) -> Field<TaskSimpleCarDriveFlags> {
+        self.field(0x5c)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarDriveTimed: TaskSimpleCarDrive, size 0x70);
+sa_core::view_upcasts!(TaskSimpleCarDriveTimed => TaskSimple, Task);
+
+impl TaskSimpleCarDriveTimed {
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x64)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarGetIn: TaskSimple, size 0x24);
+sa_core::view_upcasts!(TaskSimpleCarGetIn => Task);
+
+impl TaskSimpleCarGetIn {
+    #[inline(always)]
+    pub fn finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn unk(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn unk2(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn line_up_task(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarSetPedInAsDriver: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleCarSetPedInAsDriver => Task);
+
+impl TaskSimpleCarSetPedInAsDriver {
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn utility(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn warping_in_to_car(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn door_flags_to_clear(self) -> Field<u8> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn num_getting_in_to_clear(self) -> Field<u8> {
+        self.field(0x1a)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarSetPedInAsPassenger: TaskSimple, size 0x20);
+sa_core::view_upcasts!(TaskSimpleCarSetPedInAsPassenger => Task);
+
+impl TaskSimpleCarSetPedInAsPassenger {
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn utility(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn warping_in_to_car(self) -> Field<bool> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn door_flags_to_clear(self) -> Field<u8> {
+        self.field(0x1d)
+    }
+
+    #[inline(always)]
+    pub fn num_getting_in_to_clear(self) -> Field<u8> {
+        self.field(0x1e)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarSetPedOut: TaskSimple, size 0x18);
+sa_core::view_upcasts!(TaskSimpleCarSetPedOut => Task);
+
+impl TaskSimpleCarSetPedOut {
+    #[inline(always)]
+    pub fn target_vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn switch_off_engine(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn warping_out_of_car(self) -> Field<bool> {
+        self.field(0x11)
+    }
+
+    #[inline(always)]
+    pub fn falling_out_of_car(self) -> Field<bool> {
+        self.field(0x12)
+    }
+
+    #[inline(always)]
+    pub fn knocked_off_bike(self) -> Field<bool> {
+        self.field(0x13)
+    }
+
+    #[inline(always)]
+    pub fn door_flags_to_clear(self) -> Field<u8> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn num_getting_in_to_clear(self) -> Field<u8> {
+        self.field(0x15)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarSlowDragPedOut: TaskSimple, size 0x20);
+sa_core::view_upcasts!(TaskSimpleCarSlowDragPedOut => Task);
+
+impl TaskSimpleCarSlowDragPedOut {
+    #[inline(always)]
+    pub fn anim_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim_assoc(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn line_up_ped_with_car_task(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn was_ped_static(self) -> Field<bool> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarWaitToSlowDown: TaskSimple, size 0x14);
+sa_core::view_upcasts!(TaskSimpleCarWaitToSlowDown => Task);
+
+impl TaskSimpleCarWaitToSlowDown {
+    #[inline(always)]
+    pub fn target_vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn slow_type(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleChoking: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleChoking => Task);
+
+impl TaskSimpleChoking {
+    #[inline(always)]
+    pub fn attacker(self) -> Field<Option<Ped>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn time_remaining(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn time_started(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn is_teargas(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x19)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCreateCarAndGetIn: TaskSimple, size 0x34);
+sa_core::view_upcasts!(TaskSimpleCreateCarAndGetIn => Task);
+
+impl TaskSimpleCreateCarAndGetIn {
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn model(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn created_veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn veh_creation_pos(self) -> Vector {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn time_ms(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn wait_time(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn wait_time_set(self) -> Field<bool> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn reset_wait_time(self) -> Field<bool> {
+        self.field(0x31)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleDeadFlags: u8 {
+        const FIRST_TIME = 1 << 0;
+        const HAS_DROWNED = 1 << 1;
+        const BLOOD_PUDDLE_CREATED = 1 << 2;
+    }
+}
+sa_core::flags_value!(TaskSimpleDeadFlags);
+
+sa_core::view!(pub struct TaskSimpleDead: TaskSimple, size 0x10);
+sa_core::view_upcasts!(TaskSimpleDead => Task);
+
+impl TaskSimpleDead {
+    #[inline(always)]
+    pub fn death_time_ms(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn flags_c(self) -> Field<TaskSimpleDeadFlags> {
+        self.field(0xc)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleDieFlags: u8 {
+        const DIE_ANIM_FINISHED = 1 << 0;
+        const ALREADY_DEAD = 1 << 1;
+    }
+}
+sa_core::flags_value!(TaskSimpleDieFlags);
+
+sa_core::view!(pub struct TaskSimpleDie: TaskSimple, size 0x28);
+sa_core::view_upcasts!(TaskSimpleDie => Task);
+
+impl TaskSimpleDie {
+    #[inline(always)]
+    pub fn group_id(self) -> Field<[u8; 4]> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn id(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn hierarchy(self) -> Field<Option<AnimBlendHierarchy>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim_flags(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn blend_delta(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<TaskSimpleDieFlags> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn association(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleDieInCar: TaskSimpleDie, size 0x28);
+sa_core::view_upcasts!(TaskSimpleDieInCar => TaskSimple, Task);
+
+impl TaskSimpleDieInCar {
+
+}
+
+sa_core::view!(pub struct TaskSimpleDuck: TaskSimple, size 0x28);
+sa_core::view_upcasts!(TaskSimpleDuck => Task);
+
+impl TaskSimpleDuck {
+    #[inline(always)]
+    pub fn start_time(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn length_of_duck(self) -> Field<u16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn shot_whizzing_counter(self) -> Field<i16> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn duck_anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn move_anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<i8> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn is_aborting(self) -> Field<i8> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn need_to_set_duck_flag(self) -> Field<bool> {
+        self.field(0x1a)
+    }
+
+    #[inline(always)]
+    pub fn is_in_control(self) -> Field<i8> {
+        self.field(0x1b)
+    }
+
+    #[inline(always)]
+    pub fn move_cmd(self) -> Vector2D {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn duck_control_type(self) -> Field<u8> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn count_down_frames(self) -> Field<i8> {
+        self.field(0x25)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleEvasiveStep: TaskSimple, size 0x14);
+sa_core::view_upcasts!(TaskSimpleEvasiveStep => Task);
+
+impl TaskSimpleEvasiveStep {
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn finished(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn assoc(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleFacial: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleFacial => Task);
+
+impl TaskSimpleFacial {
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn type_(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn duration(self) -> Field<i32> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleFall: TaskSimple, size 0x20);
+sa_core::view_upcasts!(TaskSimpleFall => Task);
+
+impl TaskSimpleFall {
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn anim_group(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn total_down_time(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn current_down_time(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleFightingControl: TaskSimple, size 0x24);
+sa_core::view_upcasts!(TaskSimpleFightingControl => Task);
+
+impl TaskSimpleFightingControl {
+    #[inline(always)]
+    pub fn bool(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn bool2(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn uint16(self) -> Field<u16> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn target(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn angle_rad(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn max_attack_range(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn unk3(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn next_attack_time(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn some_time(self) -> Field<u32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleGangDriveBy: TaskSimple, size 0x44);
+sa_core::view_upcasts!(TaskSimpleGangDriveBy => Task);
+
+impl TaskSimpleGangDriveBy {
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anims_referenced(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn seat_rhs(self) -> Field<bool> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn in_range_to_shoot(self) -> Field<bool> {
+        self.field(0xb)
+    }
+
+    #[inline(always)]
+    pub fn in_weapon_range(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn reached_abort_range(self) -> Field<bool> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn from_script_command(self) -> Field<bool> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn next_command(self) -> Field<i8> {
+        self.field(0xf)
+    }
+
+    #[inline(always)]
+    pub fn last_command(self) -> Field<i8> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn burst_shots(self) -> Field<i8> {
+        self.field(0x11)
+    }
+
+    #[inline(always)]
+    pub fn driveby_style(self) -> Field<u8> {
+        self.field(0x12)
+    }
+
+    #[inline(always)]
+    pub fn frequency_percentage(self) -> Field<i8> {
+        self.field(0x13)
+    }
+
+    #[inline(always)]
+    pub fn fake_shoot_dirn(self) -> Field<i8> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn attack_timer(self) -> Field<i16> {
+        self.field(0x16)
+    }
+
+    #[inline(always)]
+    pub fn los_check_time(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn los_blocked(self) -> Field<bool> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn abort_range(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn required_anim_id(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn required_anim_group(self) -> Field<[u8; 4]> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn anim_assoc(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn weapon_info(self) -> Field<Option<WeaponInfo>> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn target_entity(self) -> Field<Option<Entity>> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn coords(self) -> Vector {
+        self.field(0x38)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleGetUp: TaskSimple, size 0x10);
+sa_core::view_upcasts!(TaskSimpleGetUp => Task);
+
+impl TaskSimpleGetUp {
+    #[inline(always)]
+    pub fn has_ped_got_up(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleGiveCprFlags: u32 {
+        const NO_HEALTH_VALUE = 1 << 0;
+        const ANIMATION_FINISHED = 1 << 1;
+    }
+}
+sa_core::flags_value!(TaskSimpleGiveCprFlags);
+
+sa_core::view!(pub struct TaskSimpleGiveCpr: TaskSimple, size 0x18);
+sa_core::view_upcasts!(TaskSimpleGiveCpr => Task);
+
+impl TaskSimpleGiveCpr {
+    #[inline(always)]
+    pub fn flags(self) -> Field<TaskSimpleGiveCprFlags> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn accident(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn initial_health(self) -> Field<f32> {
+        self.field(0x14)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleGoToPointFlags: u8 {
+        const MOVE_TOWARDS_TARGET_POINT = 1 << 0;
+        const B02 = 1 << 1;
+        const B03 = 1 << 2;
+        const B04 = 1 << 3;
+        const B05 = 1 << 4;
+    }
+}
+sa_core::flags_value!(TaskSimpleGoToPointFlags);
+
+sa_core::view!(pub struct TaskSimpleGoToPoint: TaskSimpleGoTo, size 0x30);
+sa_core::view_upcasts!(TaskSimpleGoToPoint => TaskSimple, Task);
+
+impl TaskSimpleGoToPoint {
+    #[inline(always)]
+    pub fn go_to_point_flags(self) -> Field<TaskSimpleGoToPointFlags> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn last_ped_pos(self) -> Vector {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleGoToPointFine: TaskSimpleGoTo, size 0x24);
+sa_core::view_upcasts!(TaskSimpleGoToPointFine => TaskSimple, Task);
+
+impl TaskSimpleGoToPointFine {
+    #[inline(always)]
+    pub fn move_ratio(self) -> Field<f32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleHoldEntity: TaskSimple, size 0x3c);
+sa_core::view_upcasts!(TaskSimpleHoldEntity => Task);
+
+impl TaskSimpleHoldEntity {
+    #[inline(always)]
+    pub fn entity_to_hold(self) -> Field<Option<Entity>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn position(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn bone_frame_id(self) -> Field<u8> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn bone_flags(self) -> Field<u8> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn field_1_a(self) -> Array<Field<bool>, 2> {
+        self.field(0x1a)
+    }
+
+    #[inline(always)]
+    pub fn rotation(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<[u8; 4]> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn anim_group_id(self) -> Field<[u8; 4]> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn anim_block(self) -> Field<Option<AnimBlock>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn anim_blend_hierarchy(self) -> Field<Option<AnimBlendHierarchy>> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn entity_dropped(self) -> Field<bool> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn entity_requires_processing(self) -> Field<bool> {
+        self.field(0x35)
+    }
+
+    #[inline(always)]
+    pub fn disallow_dropping_on_anim_end(self) -> Field<bool> {
+        self.field(0x36)
+    }
+
+    #[inline(always)]
+    pub fn field_37(self) -> Field<bool> {
+        self.field(0x37)
+    }
+
+    #[inline(always)]
+    pub fn anim_blend_association(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x38)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleIkChain: TaskSimple, size 0x58);
+sa_core::view_upcasts!(TaskSimpleIkChain => Task);
+
+impl TaskSimpleIkChain {
+    #[inline(always)]
+    pub fn duration(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn blend_duration(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn ik_chain(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn slot_id(self) -> Field<i16> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn pivot_bone(self) -> Field<u16> {
+        self.field(0x16)
+    }
+
+    #[inline(always)]
+    pub fn effector_bone(self) -> Field<u16> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn effector_offset(self) -> Vector {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn target_entity(self) -> Field<[u8; 4]> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn offset_bone(self) -> Field<u16> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn offset_pos(self) -> Vector {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Field<f32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn target_entity_existed(self) -> Field<bool> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn blend(self) -> Field<f32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn end_time(self) -> Field<i32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn target_blend(self) -> Field<f32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn target_time(self) -> Field<i32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn is_blending_out(self) -> Field<i32> {
+        self.field(0x54)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleIkLookAt: TaskSimpleIkChain, size 0x5c);
+sa_core::view_upcasts!(TaskSimpleIkLookAt => TaskSimple, Task);
+
+impl TaskSimpleIkLookAt {
+    #[inline(always)]
+    pub fn use_torso(self) -> Field<bool> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn priority(self) -> Field<i8> {
+        self.field(0x59)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleIkManager: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleIkManager => Task);
+
+impl TaskSimpleIkManager {
+    #[inline(always)]
+    pub fn ik_chain_tasks(self) -> Array<Field<Option<TaskSimpleIkChain>>, 4> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn is_aborting(self) -> Field<bool> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleIkPointArm: TaskSimpleIkChain, size 0x5c);
+sa_core::view_upcasts!(TaskSimpleIkPointArm => TaskSimple, Task);
+
+impl TaskSimpleIkPointArm {
+    #[inline(always)]
+    pub fn arm(self) -> Field<i32> {
+        self.field(0x58)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleInAirFlags: u8 {
+        const USING_JUMP_GLIDE = 1 << 0;
+        const USING_FALL_GLIDE = 1 << 1;
+        const USING_CLIMB_JUMP = 1 << 2;
+    }
+}
+sa_core::flags_value!(TaskSimpleInAirFlags);
+
+sa_core::view!(pub struct TaskSimpleInAir: TaskSimple, size 0x3c);
+sa_core::view_upcasts!(TaskSimpleInAir => Task);
+
+impl TaskSimpleInAir {
+    #[inline(always)]
+    pub fn posn(self) -> Vector {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn angle(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn surface_type(self) -> Field<u8> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn min_z_speed(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<TaskSimpleInAirFlags> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn process_counter(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn climb_entity(self) -> Field<Option<Entity>> {
+        self.field(0x38)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleJetPack: TaskSimple, size 0x70);
+sa_core::view_upcasts!(TaskSimpleJetPack => Task);
+
+impl TaskSimpleJetPack {
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn added_idle_anim(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn anims_referenced(self) -> Field<bool> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn attack_button_pressed(self) -> Field<bool> {
+        self.field(0xb)
+    }
+
+    #[inline(always)]
+    pub fn switched_weapons(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn thrust_stop(self) -> Field<bool> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn thrust_fwd(self) -> Field<i8> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn thrust_strafe(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn thrust_angle(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn leg_swing_fwd(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn leg_swing_side(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn leg_twist(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn leg_swing_fwd_speed(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn leg_swing_side_speed(self) -> Field<f32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn leg_twist_speed(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn prev_velocity(self) -> Vector {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn prev_heading(self) -> Field<f32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn jet_pack_clump(self) -> Field<GPtr<u8>> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn target_pos(self) -> Vector {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn cruise_height(self) -> Field<f32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn hover_time(self) -> Field<i32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn start_hover(self) -> Field<u32> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn target_entity(self) -> Field<Option<Entity>> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn thruster_fx(self) -> Array<Field<GPtr<u8>>, 2> {
+        self.field(0x64)
+    }
+
+    #[inline(always)]
+    pub fn fx_key_time(self) -> Field<f32> {
+        self.field(0x6c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleLandFlags: u8 {
+        const IS_FINISHED = 1 << 0;
+        const NO_ANIMATION = 1 << 1;
+        const PED_NOT_UPDATED = 1 << 2;
+    }
+}
+sa_core::flags_value!(TaskSimpleLandFlags);
+
+sa_core::view!(pub struct TaskSimpleLand: TaskSimple, size 0x14);
+sa_core::view_upcasts!(TaskSimpleLand => Task);
+
+impl TaskSimpleLand {
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<TaskSimpleLandFlags> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskSimplePlayHandSignalAnim: TaskSimpleAnim, size 0x24);
+sa_core::view_upcasts!(TaskSimplePlayHandSignalAnim => TaskSimple, Task);
+
+impl TaskSimplePlayHandSignalAnim {
+    #[inline(always)]
+    pub fn player_idles_anim_block_id(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim_blen_delta(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn do_use_fat_hands(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn left_hand(self) -> Field<Option<HandObject>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn right_hand(self) -> Field<Option<HandObject>> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskSimplePlayerOnFoot: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimplePlayerOnFoot => Task);
+
+impl TaskSimplePlayerOnFoot {
+    #[inline(always)]
+    pub fn player_idles_anim_block_id(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn frame_counter(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn dword_14(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn looking_at_entity(self) -> Field<Option<Entity>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleRunNamedAnim: TaskSimpleAnim, size 0x64);
+sa_core::view_upcasts!(TaskSimpleRunNamedAnim => TaskSimple, Task);
+
+impl TaskSimpleRunNamedAnim {
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 24]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn group_name(self) -> Field<[u8; 16]> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn blend_delta(self) -> Field<f32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn anim_hierarchy(self) -> Field<Option<AnimBlendHierarchy>> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<u32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn offset_at_end(self) -> Vector {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn anim_flags(self) -> Field<u32> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<i16> {
+        self.field(0x60)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleStandStill: TaskSimple, size 0x20);
+sa_core::view_upcasts!(TaskSimpleStandStill => Task);
+
+impl TaskSimpleStandStill {
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn looped(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn use_anim_idle_stance(self) -> Field<bool> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn blend_data(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleStealthKill: TaskSimple, size 0x20);
+sa_core::view_upcasts!(TaskSimpleStealthKill => Task);
+
+impl TaskSimpleStealthKill {
+    #[inline(always)]
+    pub fn keep_target_alive(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn target(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn grp_id(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_aborting(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x15)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn spent_waiting_ms(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleSwim: TaskSimple, size 0x64);
+sa_core::view_upcasts!(TaskSimpleSwim => Task);
+
+impl TaskSimpleSwim {
+    #[inline(always)]
+    pub fn finished_blending(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim_block_ref_added(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn swim_state(self) -> Field<u16> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn anim_speed(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn rotation_x(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn turning_rotation_y(self) -> Field<f32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn upper_torso_rotation_x(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn aiming_rotation(self) -> Field<f32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn state_changer(self) -> Field<f32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn climb_pos(self) -> Vector {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn angle(self) -> Field<f32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn surface_type(self) -> Field<u8> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn random_move_blend_ratio(self) -> Field<f32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn swim_stop_time(self) -> Field<f32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn time_step(self) -> Field<u32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn fx_system(self) -> Field<GPtr<u8>> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn trigger_water_splash(self) -> Field<bool> {
+        self.field(0x60)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleThrowControl: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleThrowControl => Task);
+
+impl TaskSimpleThrowControl {
+    #[inline(always)]
+    pub fn byte8(self) -> Field<u8> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn is_attacking(self) -> Field<u8> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleThrowProjectile: TaskSimple, size 0x24);
+sa_core::view_upcasts!(TaskSimpleThrowProjectile => Task);
+
+impl TaskSimpleThrowProjectile {
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn start_throw_finished(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn button_released(self) -> Field<bool> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_entity(self) -> Field<Option<Entity>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn button_counter(self) -> Field<u32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleTogglePedThreatScanner: TaskSimple, size 0xc);
+sa_core::view_upcasts!(TaskSimpleTogglePedThreatScanner => Task);
+
+impl TaskSimpleTogglePedThreatScanner {
+    #[inline(always)]
+    pub fn scan_allowed_script_ped(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn scan_allowed_in_vehicle(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn scan_allowed_scripted_task(self) -> Field<bool> {
+        self.field(0xa)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleTriggerLookAt: TaskSimple, size 0x30);
+sa_core::view_upcasts!(TaskSimpleTriggerLookAt => Task);
+
+impl TaskSimpleTriggerLookAt {
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn offset_bone_tag(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn offset_pos(self) -> RwV3d {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn use_torso(self) -> Field<bool> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn blend_time(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn entity_exist(self) -> Field<bool> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn priority(self) -> Field<i8> {
+        self.field(0x2d)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleWaitUntilPedIsOutCar: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleWaitUntilPedIsOutCar => Task);
+
+impl TaskSimpleWaitUntilPedIsOutCar {
+    #[inline(always)]
+    pub fn ped_to_wait_for(self) -> Field<Option<Ped>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn is_not_going_towards_pos(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct EventGlobalGroup: EventGroup, size 0x4c);
+
+impl EventGlobalGroup {
+
+}
+
+sa_core::view!(pub struct EventPool, size 0x14);
+
+impl EventPool {
+
+}
+
+sa_core::view!(pub struct EventSoundQuiet: EventEditableResponse, size 0x2c);
+sa_core::view_upcasts!(EventSoundQuiet => Event);
+
+impl EventSoundQuiet {
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn local_sound_level(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn start_time_in_ms(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn position(self) -> Vector {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct EventVehicleDamageCollision: EventVehicleDamage, size 0x20);
+sa_core::view_upcasts!(EventVehicleDamageCollision => EventEditableResponse, Event);
+
+impl EventVehicleDamageCollision {
+
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct InterestingEventsFlags: u8 {
+        const B1 = 1 << 0;
+        const B2 = 1 << 1;
+        const B4 = 1 << 2;
+        const B8 = 1 << 3;
+    }
+}
+sa_core::flags_value!(InterestingEventsFlags);
+
+sa_core::view!(pub struct InterestingEvents, size 0x158);
+
+impl InterestingEvents {
+    #[inline(always)]
+    pub fn events(self) -> Array<Field<[u8; 12]>, 8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn priorities(self) -> Array<Field<u8>, 29> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn delays(self) -> Array<Field<u16>, 29> {
+        self.field(0x7e)
+    }
+
+    #[inline(always)]
+    pub fn ends_of_time(self) -> Array<Field<u32>, 29> {
+        self.field(0xb8)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<InterestingEventsFlags> {
+        self.field(0x12c)
+    }
+
+    #[inline(always)]
+    pub fn current_frame_counter(self) -> Field<u32> {
+        self.field(0x130)
+    }
+
+    #[inline(always)]
+    pub fn last_scan_time_update(self) -> Field<u32> {
+        self.field(0x134)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0x138)
+    }
+
+    #[inline(always)]
+    pub fn center(self) -> Vector {
+        self.field(0x13c)
+    }
+
+    #[inline(always)]
+    pub fn vec148(self) -> Vector {
+        self.field(0x148)
+    }
+
+    #[inline(always)]
+    pub fn interesting_event(self) -> Field<i8> {
+        self.field(0x154)
+    }
+}
+
+sa_core::view!(pub struct PedShelterAttractor: PedAttractor, size 0x8c);
+
+impl PedShelterAttractor {
+
+}
+
+sa_core::view!(pub struct TaskAllocatorAttack: TaskAllocator, size 0x1c);
+
+impl TaskAllocatorAttack {
+    #[inline(always)]
+    pub fn target(self) -> Field<[u8; 4]> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn group_target_id(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn originator(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn next_update_timer(self) -> TaskTimer {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskAllocatorKillOnFoot: TaskAllocator, size 0xc);
+
+impl TaskAllocatorKillOnFoot {
+    #[inline(always)]
+    pub fn target(self) -> Field<[u8; 4]> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn group_target_id(self) -> Field<i32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct TaskAllocatorKillThreatsBasicRandomGroup: TaskAllocatorKillThreatsBasic, size 0x14);
+sa_core::view_upcasts!(TaskAllocatorKillThreatsBasicRandomGroup => TaskAllocator);
+
+impl TaskAllocatorKillThreatsBasicRandomGroup {
+
+}
+
+sa_core::view!(pub struct TaskAllocatorPlayerCommandAttack: TaskAllocatorAttack, size 0x20);
+sa_core::view_upcasts!(TaskAllocatorPlayerCommandAttack => TaskAllocator);
+
+impl TaskAllocatorPlayerCommandAttack {
+    #[inline(always)]
+    pub fn ped_type_to_attack(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskAllocatorPool, size 0x14);
+
+impl TaskAllocatorPool {
+
+}
+
+sa_core::view!(pub struct TaskComplexCarDriveWander: TaskComplexCarDrive, size 0x24);
+sa_core::view_upcasts!(TaskComplexCarDriveWander => TaskComplex, Task);
+
+impl TaskComplexCarDriveWander {
+
+}
+
+sa_core::view!(pub struct TaskComplexCarSlowBeDraggedOutAndStandUp: TaskComplex, size 0x14);
+sa_core::view_upcasts!(TaskComplexCarSlowBeDraggedOutAndStandUp => Task);
+
+impl TaskComplexCarSlowBeDraggedOutAndStandUp {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexEvasiveDiveAndGetUp: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexEvasiveDiveAndGetUp => Task);
+
+impl TaskComplexEvasiveDiveAndGetUp {
+    #[inline(always)]
+    pub fn evade_veh(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn unconscious_time(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn dive_dir(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn achieve_heading_first(self) -> Field<bool> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexDiveFromAttachedEntityAndGetUp: TaskComplexEvasiveDiveAndGetUp, size 0x24);
+sa_core::view_upcasts!(TaskComplexDiveFromAttachedEntityAndGetUp => TaskComplex, Task);
+
+impl TaskComplexDiveFromAttachedEntityAndGetUp {
+
+}
+
+sa_core::view!(pub struct TaskComplexEnterAnyCarAsDriver: TaskComplex, size 0xc);
+sa_core::view_upcasts!(TaskComplexEnterAnyCarAsDriver => Task);
+
+impl TaskComplexEnterAnyCarAsDriver {
+
+}
+
+sa_core::view!(pub struct TaskComplexEnterCarAsDriverTimed: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexEnterCarAsDriverTimed => Task);
+
+impl TaskComplexEnterCarAsDriverTimed {
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn enter_max_interval(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn enter_began_timer(self) -> TaskTimer {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexEnterCarAsPassengerWait: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexEnterCarAsPassengerWait => Task);
+
+impl TaskComplexEnterCarAsPassengerWait {
+    #[inline(always)]
+    pub fn car(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn wait_for_ped(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn enter_car_fails(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn force_front_seat(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn played_sample(self) -> Field<bool> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexFleeAnyMeans: TaskComplexSmartFleeEntity, size 0x54);
+sa_core::view_upcasts!(TaskComplexFleeAnyMeans => TaskComplex, Task);
+
+impl TaskComplexFleeAnyMeans {
+    #[inline(always)]
+    pub fn shoot_while_fleeing(self) -> Field<bool> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn shoot_time(self) -> Field<i32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn shoot_recover_time(self) -> Field<i32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn min_dist_from_flee_entity_to_steal_car(self) -> Field<f32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn steal_veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x50)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexFleeEntity: TaskComplex, size 0x3c);
+sa_core::view_upcasts!(TaskComplexFleeEntity => Task);
+
+impl TaskComplexFleeEntity {
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn pos_check_timer(self) -> TaskTimer {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn safe_distance(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn ped_scream(self) -> Field<bool> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn pos_check_period(self) -> Field<i32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn pos_change_tolerance(self) -> Field<f32> {
+        self.field(0x38)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexFleePoint: TaskComplex, size 0x3c);
+sa_core::view_upcasts!(TaskComplexFleePoint => Task);
+
+impl TaskComplexFleePoint {
+    #[inline(always)]
+    pub fn flee_from_pos(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn flee_to_pos(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn duration_ms(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn safe_dist(self) -> Field<f32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn scream(self) -> Field<bool> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn new_flee_pos_was_set(self) -> Field<bool> {
+        self.field(0x39)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexFleeShooting: TaskComplexSmartFleeEntity, size 0x54);
+sa_core::view_upcasts!(TaskComplexFleeShooting => TaskComplex, Task);
+
+impl TaskComplexFleeShooting {
+    #[inline(always)]
+    pub fn shoot_time(self) -> Field<i32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn shoot_recover_time(self) -> Field<i32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn gun_timer(self) -> TaskTimer {
+        self.field(0x48)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexFollowPointRouteFlags: u8 {
+        const MUST_OVERSHOOT_TARGET = 1 << 0;
+        const NEW_ROUTE = 1 << 1;
+        const STAND_STILL_AFTER_MOVE = 1 << 2;
+        const USE_BLENDING = 1 << 3;
+        const WILL_SLOW_DOWN = 1 << 4;
+        const SLOWING_DOWN = 1 << 5;
+        const SPEEDING_UP = 1 << 6;
+    }
+}
+sa_core::flags_value!(TaskComplexFollowPointRouteFlags);
+
+sa_core::view!(pub struct TaskComplexFollowPointRoute: TaskComplex, size 0x3c);
+sa_core::view_upcasts!(TaskComplexFollowPointRoute => Task);
+
+impl TaskComplexFollowPointRoute {
+    #[inline(always)]
+    pub fn mode(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn route_traversals(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn target_radius(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn slow_down_distance(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn route(self) -> Field<GPtr<u8>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn curr_point_idx(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn speed_decrease_dist(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn speed_increase_dist(self) -> Field<f32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn speed_decrease_amt(self) -> Field<f32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn speed_increase_amt(self) -> Field<f32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn flags_28(self) -> Field<TaskComplexFollowPointRouteFlags> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGangLeader: TaskComplex, size 0x38);
+sa_core::view_upcasts!(TaskComplexGangLeader => Task);
+
+impl TaskComplexGangLeader {
+    #[inline(always)]
+    pub fn gang(self) -> Field<Option<PedGroup>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn wander_timer(self) -> TaskTimer {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn scan_timer(self) -> TaskTimer {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn exhale_timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn anims_referenced(self) -> Field<bool> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGetOnBoatSeat: TaskComplex, size 0x10);
+sa_core::view_upcasts!(TaskComplexGetOnBoatSeat => Task);
+
+impl TaskComplexGetOnBoatSeat {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexGoToPointAimingFlags: u8 {
+        const NEW_TARGET_SET = 1 << 0;
+    }
+}
+sa_core::flags_value!(TaskComplexGoToPointAimingFlags);
+
+sa_core::view!(pub struct TaskComplexGoToPointAiming: TaskComplex, size 0x38);
+sa_core::view_upcasts!(TaskComplexGoToPointAiming => Task);
+
+impl TaskComplexGoToPointAiming {
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn aim_at_entity(self) -> Field<Option<Entity>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn aim_pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn move_pos(self) -> Vector {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn move_target_radius(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn slow_down_distance(self) -> Field<f32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn flags_34(self) -> Field<TaskComplexGoToPointAimingFlags> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexGoToPointShooting: TaskComplexGoToPointAiming, size 0x38);
+sa_core::view_upcasts!(TaskComplexGoToPointShooting => TaskComplex, Task);
+
+impl TaskComplexGoToPointShooting {
+
+}
+
+sa_core::view!(pub struct TaskComplexInWater: TaskComplex, size 0xc);
+sa_core::view_upcasts!(TaskComplexInWater => Task);
+
+impl TaskComplexInWater {
+
+}
+
+sa_core::view!(pub struct TaskComplexInvestigateDisturbance: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexInvestigateDisturbance => Task);
+
+impl TaskComplexInvestigateDisturbance {
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexKillPedFromBoat: TaskComplex, size 0x10);
+sa_core::view_upcasts!(TaskComplexKillPedFromBoat => Task);
+
+impl TaskComplexKillPedFromBoat {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexKillPedGroupOnFoot: TaskComplex, size 0x14);
+sa_core::view_upcasts!(TaskComplexKillPedGroupOnFoot => Task);
+
+impl TaskComplexKillPedGroupOnFoot {
+    #[inline(always)]
+    pub fn grp_id(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn curr_ped_to_kill(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexKillPedOnFootFlags: u8 {
+        const SHOT_FIRED_BY_PLAYER_FLAG = 1 << 0;
+        const NEW_TARGET = 1 << 1;
+        const ROOM_TO_DRAG_PED_OUT_OF_CAR = 1 << 2;
+        const TARGET_KILLED = 1 << 3;
+        const AIM_IMMEDIATE = 1 << 4;
+        const WAIT_FOR_PLAYER_TO_BE_SAFE = 1 << 5;
+        const WAITING_FOR_PLAYER_TO_BE_SAFE = 1 << 6;
+    }
+}
+sa_core::flags_value!(TaskComplexKillPedOnFootFlags);
+
+sa_core::view!(pub struct TaskComplexKillPedOnFoot: TaskComplex, size 0x38);
+sa_core::view_upcasts!(TaskComplexKillPedOnFoot => Task);
+
+impl TaskComplexKillPedOnFoot {
+    #[inline(always)]
+    pub fn target(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn ped_flags(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn action_delay(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn action_chance(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn competence(self) -> Field<u8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn start_time(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn flags_c(self) -> Field<TaskComplexKillPedOnFootFlags> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexKillPedOnFootStealth: TaskComplexKillPedOnFoot, size 0x48);
+sa_core::view_upcasts!(TaskComplexKillPedOnFootStealth => TaskComplex, Task);
+
+impl TaskComplexKillPedOnFootStealth {
+    #[inline(always)]
+    pub fn target_pos(self) -> Vector {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn target_unreachable_time_ms(self) -> Field<u32> {
+        self.field(0x44)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexLeaveBoat: TaskComplex, size 0x14);
+sa_core::view_upcasts!(TaskComplexLeaveBoat => Task);
+
+impl TaskComplexLeaveBoat {
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn delay_time_ms(self) -> Field<u32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexLeaveCarAndWander: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexLeaveCarAndWander => Task);
+
+impl TaskComplexLeaveCarAndWander {
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn leave_delay_ms(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn sensible_leave_car(self) -> Field<bool> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexLeaveCarAsPassengerWait: TaskComplex, size 0x10);
+sa_core::view_upcasts!(TaskComplexLeaveCarAsPassengerWait => Task);
+
+impl TaskComplexLeaveCarAsPassengerWait {
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexOnFire: TaskComplex, size 0xc);
+sa_core::view_upcasts!(TaskComplexOnFire => Task);
+
+impl TaskComplexOnFire {
+
+}
+
+sa_core::view!(pub struct TaskComplexOpenDriverDoor: TaskComplexEnterCar, size 0x50);
+sa_core::view_upcasts!(TaskComplexOpenDriverDoor => TaskComplex, Task);
+
+impl TaskComplexOpenDriverDoor {
+
+}
+
+sa_core::view!(pub struct TaskComplexOpenPassengerDoor: TaskComplexEnterCar, size 0x50);
+sa_core::view_upcasts!(TaskComplexOpenPassengerDoor => TaskComplex, Task);
+
+impl TaskComplexOpenPassengerDoor {
+
+}
+
+sa_core::view!(pub struct TaskComplexReactToGunAimedAt: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexReactToGunAimedAt => Task);
+
+impl TaskComplexReactToGunAimedAt {
+    #[inline(always)]
+    pub fn aimed_by(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn wander_begin_timer(self) -> TaskTimer {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexScreamInCarThenLeave: TaskComplex, size 0x20);
+sa_core::view_upcasts!(TaskComplexScreamInCarThenLeave => Task);
+
+impl TaskComplexScreamInCarThenLeave {
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSeekCoverUntilTargetDead: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskComplexSeekCoverUntilTargetDead => Task);
+
+impl TaskComplexSeekCoverUntilTargetDead {
+    #[inline(always)]
+    pub fn group_id(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn target_ped(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn cover_ped(self) -> Field<Option<Ped>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSeekEntityAiming: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskComplexSeekEntityAiming => Task);
+
+impl TaskComplexSeekEntityAiming {
+    #[inline(always)]
+    pub fn to_seek(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn seek_radius(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn aim_radius(self) -> Field<f32> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSeekEntityAnyMeansXyOffset, size 0x34);
+sa_core::view_upcasts!(TaskComplexSeekEntityAnyMeansXyOffset => TaskComplex, Task);
+
+impl TaskComplexSeekEntityAnyMeansXyOffset {
+
+}
+
+sa_core::view!(pub struct TaskComplexShuffleSeats: TaskComplex, size 0x2c);
+sa_core::view_upcasts!(TaskComplexShuffleSeats => Task);
+
+impl TaskComplexShuffleSeats {
+    #[inline(always)]
+    pub fn veh(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn origin_door(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn target_door_pos(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn task_utility_line_up_ped_with_car(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn abort(self) -> Field<bool> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSignalAtPed: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskComplexSignalAtPed => Task);
+
+impl TaskComplexSignalAtPed {
+    #[inline(always)]
+    pub fn ped_to_signal_at(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn initial_pause(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn play_anim_at_end(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn are_anims_referenced(self) -> Field<bool> {
+        self.field(0x15)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSmartFleePoint: TaskComplex, size 0x44);
+sa_core::view_upcasts!(TaskComplexSmartFleePoint => Task);
+
+impl TaskComplexSmartFleePoint {
+    #[inline(always)]
+    pub fn inital_pos(self) -> Vector {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn flee_point(self) -> Vector {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn do_scream(self) -> Field<bool> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn flee_time_ms(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn safe_dist(self) -> Field<f32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn flee_dir(self) -> Field<u8> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn has_flee_point_changed(self) -> Field<bool> {
+        self.field(0x41)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexUseClosestFreeScriptedAttractor: TaskComplex, size 0x10);
+sa_core::view_upcasts!(TaskComplexUseClosestFreeScriptedAttractor => Task);
+
+impl TaskComplexUseClosestFreeScriptedAttractor {
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexUseEffect: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexUseEffect => Task);
+
+impl TaskComplexUseEffect {
+    #[inline(always)]
+    pub fn f2d_fx(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<Option<Entity>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn ped_attractor(self) -> Field<Option<PedAttractor>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn abort(self) -> Field<bool> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexUsePairedAttractor: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexUsePairedAttractor => Task);
+
+impl TaskComplexUsePairedAttractor {
+    #[inline(always)]
+    pub fn attractor(self) -> Field<Option<PedAttractor>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn partner(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_leader(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn current_fx_pair(self) -> Field<GPtr<u8>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn partner_progress(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn solo_progress(self) -> Field<i32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexUseScriptedAttractor: TaskComplex, size 0x10);
+sa_core::view_upcasts!(TaskComplexUseScriptedAttractor => Task);
+
+impl TaskComplexUseScriptedAttractor {
+    #[inline(always)]
+    pub fn attractor(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexUseScriptedBrain: TaskComplex, size 0x1c);
+sa_core::view_upcasts!(TaskComplexUseScriptedBrain => Task);
+
+impl TaskComplexUseScriptedBrain {
+    #[inline(always)]
+    pub fn aborting(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 8]> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn curr_task(self) -> Field<Option<Task>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexWaitForBackup: TaskComplex, size 0x24);
+sa_core::view_upcasts!(TaskComplexWaitForBackup => Task);
+
+impl TaskComplexWaitForBackup {
+    #[inline(always)]
+    pub fn wait_distance(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn aggressor(self) -> Field<Option<Ped>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn backup(self) -> Field<Option<Ped>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexWanderCriminal: TaskComplexWander, size 0x38);
+sa_core::view_upcasts!(TaskComplexWanderCriminal => TaskComplex, Task);
+
+impl TaskComplexWanderCriminal {
+    #[inline(always)]
+    pub fn task_timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn min_next_scan_time(self) -> Field<u32> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexWanderFlee: TaskComplexWander, size 0x28);
+sa_core::view_upcasts!(TaskComplexWanderFlee => TaskComplex, Task);
+
+impl TaskComplexWanderFlee {
+
+}
+
+sa_core::view!(pub struct TaskComplexWanderMedic: TaskComplexWander, size 0x28);
+sa_core::view_upcasts!(TaskComplexWanderMedic => TaskComplex, Task);
+
+impl TaskComplexWanderMedic {
+
+}
+
+sa_core::view!(pub struct TaskInteriorBeInHouse: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskInteriorBeInHouse => Task);
+
+impl TaskInteriorBeInHouse {
+    #[inline(always)]
+    pub fn int_grp(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn int(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn int_info(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct TaskInteriorBeInOffice: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskInteriorBeInOffice => Task);
+
+impl TaskInteriorBeInOffice {
+    #[inline(always)]
+    pub fn int_grp(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn curr_int(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn curr_int_info(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct TaskInteriorBeInShop: TaskComplexWander, size 0x34);
+sa_core::view_upcasts!(TaskInteriorBeInShop => TaskComplex, Task);
+
+impl TaskInteriorBeInShop {
+    #[inline(always)]
+    pub fn curr_int_grp(self) -> Field<GPtr<u8>> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn curr_int_info(self) -> Field<GPtr<u8>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn scan_for_stuff(self) -> Field<bool> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct TaskInteriorGoToInfo: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskInteriorGoToInfo => Task);
+
+impl TaskInteriorGoToInfo {
+    #[inline(always)]
+    pub fn int_info(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn int(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn do_instantly(self) -> Field<bool> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct TaskInteriorLieInBed: TaskSimple, size 0x30);
+sa_core::view_upcasts!(TaskInteriorLieInBed => Task);
+
+impl TaskInteriorLieInBed {
+    #[inline(always)]
+    pub fn get_out_after_interval(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn int_info(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn rght_hand_side(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn do_instantly(self) -> Field<bool> {
+        self.field(0x11)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn prev_anim_id(self) -> Field<[u8; 4]> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn get_out_timer(self) -> TaskTimer {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn update_ped_pos(self) -> Field<bool> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn last_anim_finished(self) -> Field<bool> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn task_aborting(self) -> Field<bool> {
+        self.field(0x2a)
+    }
+
+    #[inline(always)]
+    pub fn base_anim_id(self) -> Field<[u8; 4]> {
+        self.field(0x2c)
+    }
+}
+
+sa_core::view!(pub struct TaskInteriorShopKeeper: TaskComplex, size 0x20);
+sa_core::view_upcasts!(TaskInteriorShopKeeper => Task);
+
+impl TaskInteriorShopKeeper {
+    #[inline(always)]
+    pub fn start_serve_anim(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn int_grp(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn is_setup(self) -> Field<bool> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn int_info(self) -> Field<GPtr<u8>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn int(self) -> Field<GPtr<u8>> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskInteriorSitAtDesk: TaskSimple, size 0x38);
+sa_core::view_upcasts!(TaskInteriorSitAtDesk => Task);
+
+impl TaskInteriorSitAtDesk {
+    #[inline(always)]
+    pub fn duration(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn interior_info(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn do_instantly(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn prev_anim_id(self) -> Field<[u8; 4]> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn task_timer(self) -> TaskTimer {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn anim_timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn update_ped_pos(self) -> Field<bool> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn task_finished(self) -> Field<bool> {
+        self.field(0x35)
+    }
+
+    #[inline(always)]
+    pub fn task_aborting(self) -> Field<bool> {
+        self.field(0x36)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleAffectSecondaryBehaviour: TaskSimple, size 0x14);
+sa_core::view_upcasts!(TaskSimpleAffectSecondaryBehaviour => Task);
+
+impl TaskSimpleAffectSecondaryBehaviour {
+    #[inline(always)]
+    pub fn add(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn sec_task_type(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn task(self) -> Field<Option<Task>> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleBikeJacked: TaskSimple, size 0x2c);
+sa_core::view_upcasts!(TaskSimpleBikeJacked => Task);
+
+impl TaskSimpleBikeJacked {
+    #[inline(always)]
+    pub fn was_played(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn first_anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn second_anim_id(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn jacker(self) -> Field<Option<Ped>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn is_victim_driver(self) -> Field<bool> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn task_utility_line_up_ped_with_car(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarAlign: TaskSimple, size 0x28);
+sa_core::view_upcasts!(TaskSimpleCarAlign => Task);
+
+impl TaskSimpleCarAlign {
+    #[inline(always)]
+    pub fn has_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn door_pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn line_up_task(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarCloseDoorFromInside: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleCarCloseDoorFromInside => Task);
+
+impl TaskSimpleCarCloseDoorFromInside {
+    #[inline(always)]
+    pub fn has_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn line_up_task(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarCloseDoorFromOutside: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleCarCloseDoorFromOutside => Task);
+
+impl TaskSimpleCarCloseDoorFromOutside {
+    #[inline(always)]
+    pub fn has_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn line_up_task(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarFallOut: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleCarFallOut => Task);
+
+impl TaskSimpleCarFallOut {
+    #[inline(always)]
+    pub fn has_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn line_up_utility(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarGetOut: TaskSimple, size 0x20);
+sa_core::view_upcasts!(TaskSimpleCarGetOut => Task);
+
+impl TaskSimpleCarGetOut {
+    #[inline(always)]
+    pub fn finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn veh_has_door_to_open(self) -> Field<bool> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn is_upside_down(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn task_line_up(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarJumpOut: TaskSimple, size 0x24);
+sa_core::view_upcasts!(TaskSimpleCarJumpOut => Task);
+
+impl TaskSimpleCarJumpOut {
+    #[inline(always)]
+    pub fn finished_anim(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn initial_veh_speed(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn door_flags_to_clear(self) -> Field<u8> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn num_getting_in_to_clear(self) -> Field<u8> {
+        self.field(0x1d)
+    }
+
+    #[inline(always)]
+    pub fn line_up_task(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarOpenDoorFromOutside: TaskSimple, size 0x24);
+sa_core::view_upcasts!(TaskSimpleCarOpenDoorFromOutside => Task);
+
+impl TaskSimpleCarOpenDoorFromOutside {
+    #[inline(always)]
+    pub fn finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn disallow_player_driver_to_exit_car(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn has_set_player_can_exit_car_flag(self) -> Field<bool> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn line_up_task(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn door_open_angle_ratio(self) -> Field<f32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarSetPedSlowDraggedOut: TaskSimple, size 0x10);
+sa_core::view_upcasts!(TaskSimpleCarSetPedSlowDraggedOut => Task);
+
+impl TaskSimpleCarSetPedSlowDraggedOut {
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<[u8; 4]> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarShuffle: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimpleCarShuffle => Task);
+
+impl TaskSimpleCarShuffle {
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn car(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn line_up_utility(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleCarSlowBeDraggedOut: TaskSimple, size 0x20);
+sa_core::view_upcasts!(TaskSimpleCarSlowBeDraggedOut => Task);
+
+impl TaskSimpleCarSlowBeDraggedOut {
+    #[inline(always)]
+    pub fn has_anim_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vehicle(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn is_dragged_by_self(self) -> Field<bool> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn front_anim(self) -> Field<bool> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn line_up_utility(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleDrown: TaskSimpleDie, size 0x2c);
+sa_core::view_upcasts!(TaskSimpleDrown => TaskSimple, Task);
+
+impl TaskSimpleDrown {
+    #[inline(always)]
+    pub fn should_execute(self) -> Field<bool> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleDrownInCar: TaskSimple, size 0x8);
+sa_core::view_upcasts!(TaskSimpleDrownInCar => Task);
+
+impl TaskSimpleDrownInCar {
+
+}
+
+sa_core::view!(pub struct TaskSimpleDuckToggle: TaskSimple, size 0xc);
+sa_core::view_upcasts!(TaskSimpleDuckToggle => Task);
+
+impl TaskSimpleDuckToggle {
+    #[inline(always)]
+    pub fn toggle_mode(self) -> Field<i32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleKillPedWithCar: TaskSimple, size 0x10);
+sa_core::view_upcasts!(TaskSimpleKillPedWithCar => Task);
+
+impl TaskSimpleKillPedWithCar {
+    #[inline(always)]
+    pub fn car(self) -> Field<[u8; 4]> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn impulse_mag(self) -> Field<f32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleNone: TaskSimple, size 0x8);
+sa_core::view_upcasts!(TaskSimpleNone => Task);
+
+impl TaskSimpleNone {
+
+}
+
+sa_core::view!(pub struct TaskSimpleLeaveGroup: TaskSimpleNone, size 0x8);
+sa_core::view_upcasts!(TaskSimpleLeaveGroup => TaskSimple, Task);
+
+impl TaskSimpleLeaveGroup {
+
+}
+
+sa_core::view!(pub struct TaskSimplePickUpBike: TaskSimple, size 0x1c);
+sa_core::view_upcasts!(TaskSimplePickUpBike => Task);
+
+impl TaskSimplePickUpBike {
+    #[inline(always)]
+    pub fn has_anim_finished(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn veh(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_door(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn line_up_util(self) -> Field<Option<TaskUtilityLineUpPedWithCar>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct TaskSimplePlayerOnFire: TaskSimple, size 0x18);
+sa_core::view_upcasts!(TaskSimplePlayerOnFire => Task);
+
+impl TaskSimplePlayerOnFire {
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn added_damage_event(self) -> Field<bool> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleRunAnim: TaskSimpleAnim, size 0x20);
+sa_core::view_upcasts!(TaskSimpleRunAnim => TaskSimple, Task);
+
+impl TaskSimpleRunAnim {
+    #[inline(always)]
+    pub fn anim_group(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<[u8; 4]> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn blend_delta(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn task_type(self) -> Field<u16> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleScratchHead: TaskSimpleRunAnim, size 0x20);
+sa_core::view_upcasts!(TaskSimpleScratchHead => TaskSimpleAnim, TaskSimple, Task);
+
+impl TaskSimpleScratchHead {
+
+}
+
+sa_core::view!(pub struct TaskSimpleWaitForBus: TaskSimple, size 0xc);
+sa_core::view_upcasts!(TaskSimpleWaitForBus => Task);
+
+impl TaskSimpleWaitForBus {
+    #[inline(always)]
+    pub fn bus(self) -> Field<Option<Vehicle>> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleWaitUntilAreaCodesMatch: TaskSimpleStandStill, size 0x24);
+sa_core::view_upcasts!(TaskSimpleWaitUntilAreaCodesMatch => TaskSimple, Task);
+
+impl TaskSimpleWaitUntilAreaCodesMatch {
+    #[inline(always)]
+    pub fn ped_to_wait_for(self) -> Field<Option<Ped>> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleWaitUntilLeaderAreaCodesMatch: TaskSimpleWaitUntilAreaCodesMatch, size 0x38);
+sa_core::view_upcasts!(TaskSimpleWaitUntilLeaderAreaCodesMatch => TaskSimpleStandStill, TaskSimple, Task);
+
+impl TaskSimpleWaitUntilLeaderAreaCodesMatch {
+    #[inline(always)]
+    pub fn grabbed_start_pos(self) -> Field<bool> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn start_pos(self) -> Vector {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn b(self) -> Field<bool> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct NodeAddress, size 0x4);
+
+impl NodeAddress {
+    #[inline(always)]
+    pub fn area_id(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn node_id(self) -> Field<u16> {
+        self.field(0x2)
+    }
+}
+
+sa_core::view!(pub struct Acquaintance, size 0x14);
+
+impl Acquaintance {
+    #[inline(always)]
+    pub fn respect(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn like(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn ignore(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn dislike(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn hate(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn acquaintances(self) -> Array<Field<u32>, 5> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct DecisionSimple, size 0x34);
+
+impl DecisionSimple {
+    #[inline(always)]
+    pub fn tasks(self) -> Array<Field<i32>, 6> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn chances(self) -> Array<Field<f32>, 6> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn count(self) -> Field<u32> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct EntitySeekPosCalculatorStandard: EntitySeekPosCalculator, size 0x4);
+
+impl EntitySeekPosCalculatorStandard {
+
+}
+
+sa_core::view!(pub struct EntitySeekPosCalculatorXyOffset: EntitySeekPosCalculator, size 0x10);
+
+impl EntitySeekPosCalculatorXyOffset {
+    #[inline(always)]
+    pub fn offset_xy(self) -> Vector {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct InformGroupEvent, size 0x10);
+
+impl InformGroupEvent {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn ped_group(self) -> Field<Option<PedGroup>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn event(self) -> Field<Option<Event>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct PedGroupIntelligence, size 0x2a0);
+
+impl PedGroupIntelligence {
+    #[inline(always)]
+    pub fn ped_group(self) -> Field<Option<PedGroup>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn current_event(self) -> Field<Option<EventGroupEvent>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn highest_priority_event(self) -> Field<Option<EventGroupEvent>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn ped_task_pairs(self) -> Array<PedTaskPair, 8> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn secondary_ped_task_pairs(self) -> Array<PedTaskPair, 8> {
+        self.field(0xac)
+    }
+
+    #[inline(always)]
+    pub fn script_command_ped_task_pairs(self) -> Array<PedTaskPair, 8> {
+        self.field(0x14c)
+    }
+
+    #[inline(always)]
+    pub fn default_ped_task_pairs(self) -> Array<PedTaskPair, 8> {
+        self.field(0x1ec)
+    }
+
+    #[inline(always)]
+    pub fn default_task_allocator(self) -> Field<GPtr<u8>> {
+        self.field(0x28c)
+    }
+
+    #[inline(always)]
+    pub fn primary_task_allocator(self) -> Field<Option<TaskAllocator>> {
+        self.field(0x290)
+    }
+
+    #[inline(always)]
+    pub fn event_response_task_allocator(self) -> Field<Option<TaskAllocator>> {
+        self.field(0x294)
+    }
+
+    #[inline(always)]
+    pub fn decision_maker_type(self) -> Field<i32> {
+        self.field(0x298)
+    }
+
+    #[inline(always)]
+    pub fn task_seq_id(self) -> Field<i32> {
+        self.field(0x29c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct PedIkFlags: u32 {
+        const GUN_REACHED_TARGET = 1 << 0;
+        const TORSO_USED = 1 << 1;
+        const USE_ARM = 1 << 2;
+        const SLOPE_PITCH = 1 << 3;
+        const EVERYTHING_USED = 1 << 4;
+    }
+}
+sa_core::flags_value!(PedIkFlags);
+
+sa_core::view!(pub struct PedIk, size 0x20);
+
+impl PedIk {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn torso_orient(self) -> Field<[u8; 8]> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn slope_pitch(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn slope_pitch_limit_mult(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn slope_roll(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn body_roll(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<PedIkFlags> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct PedScanner: EntityScanner, size 0x50);
+
+impl PedScanner {
+
+}
+
+sa_core::view!(pub struct PedScriptedTaskRecordData, size 0x14);
+
+impl PedScriptedTaskRecordData {
+    #[inline(always)]
+    pub fn opcode(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn event(self) -> Field<Option<EventScriptCommand>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn task(self) -> Field<Option<Task>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn status(self) -> Field<i32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct PedStuckChecker, size 0x10);
+
+impl PedStuckChecker {
+    #[inline(always)]
+    pub fn last_non_stuck_point(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<u16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn state(self) -> Field<u16> {
+        self.field(0xe)
+    }
+}
+
+sa_core::view!(pub struct PedTaskPair, size 0x14);
+
+impl PedTaskPair {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn task(self) -> Field<Option<Task>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn slot(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn match_id(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn used_task(self) -> Field<bool> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct PlayerRelationshipRecorder, size 0x80);
+
+impl PlayerRelationshipRecorder {
+    #[inline(always)]
+    pub fn relationships(self) -> Array<Field<[u8; 8]>, 16> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexAttractorPartnerWait: TaskComplex, size 0x14);
+sa_core::view_upcasts!(TaskComplexAttractorPartnerWait => Task);
+
+impl TaskComplexAttractorPartnerWait {
+    #[inline(always)]
+    pub fn is_leader(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn current_fx_pair(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexDestroyCar: TaskComplex, size 0x20);
+sa_core::view_upcasts!(TaskComplexDestroyCar => Task);
+
+impl TaskComplexDestroyCar {
+    #[inline(always)]
+    pub fn needs_to_create_first_sub_task(self) -> Field<bool> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_to_destroy(self) -> Field<Option<Vehicle>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn unused(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn unused2(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn unused3(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexDragPedFromCar: TaskComplexEnterCar, size 0x54);
+sa_core::view_upcasts!(TaskComplexDragPedFromCar => TaskComplex, Task);
+
+impl TaskComplexDragPedFromCar {
+    #[inline(always)]
+    pub fn ped(self) -> Field<Option<Ped>> {
+        self.field(0x50)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexJump: TaskComplex, size 0x14);
+sa_core::view_upcasts!(TaskComplexJump => Task);
+
+impl TaskComplexJump {
+    #[inline(always)]
+    pub fn force_climb(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn use_player_launch_force(self) -> Field<bool> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexKillPedOnFootArmed: TaskComplex, size 0x5c);
+sa_core::view_upcasts!(TaskComplexKillPedOnFootArmed => Task);
+
+impl TaskComplexKillPedOnFootArmed {
+    #[inline(always)]
+    pub fn target(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn shoot_timer(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn last_attack_time(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn last_roll_time(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn ducking_conditions(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn length_of_duck(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn duck_chance_perc(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn last_duck_time(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn last_strafe_time(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn competence(self) -> Field<i8> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn strafe_dir(self) -> Field<u8> {
+        self.field(0x31)
+    }
+
+    #[inline(always)]
+    pub fn strafe_back(self) -> Field<bool> {
+        self.field(0x32)
+    }
+
+    #[inline(always)]
+    pub fn shot_fired_by_player(self) -> Field<bool> {
+        self.field(0x33)
+    }
+
+    #[inline(always)]
+    pub fn new_target(self) -> Field<bool> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn aim_immediate(self) -> Field<bool> {
+        self.field(0x35)
+    }
+
+    #[inline(always)]
+    pub fn los_blocked_our_pos(self) -> Vector {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn los_blocked_target_pos(self) -> Vector {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn los_blocked_time(self) -> Field<u32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn los_clear_time(self) -> Field<u32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn need_to_move_in_closer_time(self) -> Field<i32> {
+        self.field(0x58)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexLeaveAnyCar: TaskComplex, size 0x14);
+sa_core::view_upcasts!(TaskComplexLeaveAnyCar => Task);
+
+impl TaskComplexLeaveAnyCar {
+    #[inline(always)]
+    pub fn delay_time(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn sensible_leave_car(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn force_get_out(self) -> Field<bool> {
+        self.field(0x11)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexPartnerGreet: TaskComplexPartner, size 0x78);
+sa_core::view_upcasts!(TaskComplexPartnerGreet => TaskComplex, Task);
+
+impl TaskComplexPartnerGreet {
+    #[inline(always)]
+    pub fn field_70(self) -> Field<i32> {
+        self.field(0x70)
+    }
+
+    #[inline(always)]
+    pub fn hand_shake_type(self) -> Field<i32> {
+        self.field(0x74)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexPartnerShove: TaskComplexPartner, size 0x74);
+sa_core::view_upcasts!(TaskComplexPartnerShove => TaskComplex, Task);
+
+impl TaskComplexPartnerShove {
+    #[inline(always)]
+    pub fn field_70(self) -> Field<i32> {
+        self.field(0x70)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexPlayHandSignalAnimFlags: u8 {
+        const LEFT_HAND_LOADED = 1 << 0;
+        const RIGHT_HAND_LOADED = 1 << 1;
+        const ANIMATION_LOADED = 1 << 2;
+        const DO_USE_FAT_HANDS = 1 << 3;
+    }
+}
+sa_core::flags_value!(TaskComplexPlayHandSignalAnimFlags);
+
+sa_core::view!(pub struct TaskComplexPlayHandSignalAnim: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskComplexPlayHandSignalAnim => Task);
+
+impl TaskComplexPlayHandSignalAnim {
+    #[inline(always)]
+    pub fn animation_id(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn anim_blen_delta(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn flags_14(self) -> Field<TaskComplexPlayHandSignalAnimFlags> {
+        self.field(0x14)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexPolicePursuitFlags: u8 {
+        const IS_ROAD_BLOCK_COP = 1 << 0;
+        const IS_PLAYER_IN_CULL_ZONE = 1 << 1;
+        const COULD_JOIN_PURSUIT = 1 << 2;
+    }
+}
+sa_core::flags_value!(TaskComplexPolicePursuitFlags);
+
+sa_core::view!(pub struct TaskComplexPolicePursuit: TaskComplex, size 0x18);
+sa_core::view_upcasts!(TaskComplexPolicePursuit => Task);
+
+impl TaskComplexPolicePursuit {
+    #[inline(always)]
+    pub fn pursuer(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pursued(self) -> Field<[u8; 4]> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn flags_c(self) -> Field<TaskComplexPolicePursuitFlags> {
+        self.field(0xc)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexProstituteSolicitFlags: u16 {
+        const SEARCHING_FOR_SECLUDED_PLACE = 1 << 0;
+        const SEX_PROCESS_STARTED = 1 << 1;
+        const TASK_CAN_BE_FINISHED = 1 << 2;
+        const PEDS_CAN_POTENTIALLY_SEE_THIS = 1 << 3;
+        const PEDS_CAN_SEE_THIS = 1 << 4;
+        const COPS_CAN_SEE_THIS = 1 << 5;
+        const B07 = 1 << 6;
+        const B08 = 1 << 7;
+        const MOVE_CAMERA_DOWN = 1 << 8;
+        const B10 = 1 << 9;
+        const PLAYER_HAS_ACCEPTED_SEX_PROPOSITION = 1 << 10;
+        const VEHICLE_SHIFTED = 1 << 11;
+        const SECLUDED_PLACE_MESSAGE_SHOWN = 1 << 12;
+    }
+}
+sa_core::flags_value!(TaskComplexProstituteSolicitFlags);
+
+sa_core::view!(pub struct TaskComplexProstituteSolicit: TaskComplex, size 0x30);
+sa_core::view_upcasts!(TaskComplexProstituteSolicit => Task);
+
+impl TaskComplexProstituteSolicit {
+    #[inline(always)]
+    pub fn client(self) -> Field<Option<Ped>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_posn(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn last_saved_time(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn next_time_to_check_for_secluded_place(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn last_payment_time(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_movement_timer(self) -> Field<i16> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn current_timer(self) -> Field<i16> {
+        self.field(0x2a)
+    }
+
+    #[inline(always)]
+    pub fn flags_2c(self) -> Field<TaskComplexProstituteSolicitFlags> {
+        self.field(0x2c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexSeekEntityXyOffsetFlags: u8 {
+        const PLAY_TIRED_ANIM = 1 << 0;
+        const FACE_ENTITY_WHEN_DONE = 1 << 1;
+        const ACHIEVED_SEEK_ENTITY = 1 << 2;
+        const TRACKING_ENTITY = 1 << 3;
+    }
+}
+sa_core::flags_value!(TaskComplexSeekEntityXyOffsetFlags);
+
+sa_core::view!(pub struct TaskComplexSeekEntityXyOffset: TaskComplex, size 0x58);
+sa_core::view_upcasts!(TaskComplexSeekEntityXyOffset => Task);
+
+impl TaskComplexSeekEntityXyOffset {
+    #[inline(always)]
+    pub fn entity_to_seek(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn seek_interval(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn scan_interval(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn max_entity_dist2_d(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn move_state_radius(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn min_entity_dist2_d(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn follow_node_threshold_height_change(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn scan_timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn seek_timer(self) -> TaskTimer {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn entity_seek_pos_calculator(self) -> EntitySeekPosCalculatorXyOffset {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn flags_54(self) -> Field<TaskComplexSeekEntityXyOffsetFlags> {
+        self.field(0x54)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexSeekEntityFlags: u8 {
+        const PLAY_TIRED_ANIM = 1 << 0;
+        const FACE_ENTITY_WHEN_DONE = 1 << 1;
+        const ACHIEVED_SEEK_ENTITY = 1 << 2;
+        const TRACKING_ENTITY = 1 << 3;
+    }
+}
+sa_core::flags_value!(TaskComplexSeekEntityFlags);
+
+sa_core::view!(pub struct TaskComplexSeekEntity: TaskComplex, size 0x4c);
+sa_core::view_upcasts!(TaskComplexSeekEntity => Task);
+
+impl TaskComplexSeekEntity {
+    #[inline(always)]
+    pub fn entity_to_seek(self) -> Field<Option<Entity>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn seek_interval(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn scan_interval(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn max_entity_dist2_d(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn move_state_radius(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn min_entity_dist2_d(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn follow_node_threshold_height_change(self) -> Field<f32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn scan_timer(self) -> TaskTimer {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn seek_timer(self) -> TaskTimer {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn entity_seek_pos_calculator(self) -> EntitySeekPosCalculatorStandard {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn flags_48(self) -> Field<TaskComplexSeekEntityFlags> {
+        self.field(0x48)
+    }
+}
+
+sa_core::view!(pub struct TaskComplexSeekEntityStandard: TaskComplexSeekEntity, size 0x4c);
+sa_core::view_upcasts!(TaskComplexSeekEntityStandard => TaskComplex, Task);
+
+impl TaskComplexSeekEntityStandard {
+
+}
+
+sa_core::view!(pub struct TaskComplexStuckInAir: TaskComplex, size 0xc);
+sa_core::view_upcasts!(TaskComplexStuckInAir => Task);
+
+impl TaskComplexStuckInAir {
+
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskComplexWalkRoundBuildingAttemptFlags: u8 {
+        const IS_HEAD_ON_COLLISION = 1 << 0;
+        const ROUTE_HAS_POINTS = 1 << 1;
+        const IS_WALKING_AROUND_ENTITY = 1 << 2;
+        const CRAP_ROUTE_HAS_POINTS = 1 << 3;
+        const JUST_ABORT = 1 << 4;
+        const IS_FOLLOWING_ROUTE_NOW = 1 << 5;
+    }
+}
+sa_core::flags_value!(TaskComplexWalkRoundBuildingAttemptFlags);
+
+sa_core::view!(pub struct TaskComplexWalkRoundBuildingAttempt: TaskComplex, size 0x4c);
+sa_core::view_upcasts!(TaskComplexWalkRoundBuildingAttempt => Task);
+
+impl TaskComplexWalkRoundBuildingAttempt {
+    #[inline(always)]
+    pub fn route(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn crap_route(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn target_pos(self) -> Vector {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn normal(self) -> Vector {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn target_entity(self) -> Field<Option<Entity>> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn offset(self) -> Vector {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i8> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn attempts(self) -> Field<i8> {
+        self.field(0x4a)
+    }
+
+    #[inline(always)]
+    pub fn flags_49(self) -> Field<TaskComplexWalkRoundBuildingAttemptFlags> {
+        self.field(0x49)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleJump: TaskSimple, size 0x2c);
+sa_core::view_upcasts!(TaskSimpleJump => Task);
+
+impl TaskSimpleJump {
+    #[inline(always)]
+    pub fn climb_pos(self) -> Vector {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn climb_angle(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn climb_surface_type(self) -> Field<u8> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn climb_entity(self) -> Field<Option<Entity>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn is_finished(self) -> Field<u8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn is_jump_blocked(self) -> Field<u8> {
+        self.field(0x21)
+    }
+
+    #[inline(always)]
+    pub fn climb_jump(self) -> Field<u8> {
+        self.field(0x22)
+    }
+
+    #[inline(always)]
+    pub fn launch_anim_started(self) -> Field<u8> {
+        self.field(0x23)
+    }
+
+    #[inline(always)]
+    pub fn can_climb(self) -> Field<u8> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn high_jump(self) -> Field<u8> {
+        self.field(0x25)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct TaskSimplePause: TaskSimple, size 0x18);
+sa_core::view_upcasts!(TaskSimplePause => Task);
+
+impl TaskSimplePause {
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn pause_interval_ms(self) -> Field<i32> {
+        self.field(0x14)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct TaskSimpleSlideToCoordFlags: u8 {
+        const FIRST_TIME = 1 << 0;
+        const RUNNING_ANIM = 1 << 1;
+    }
+}
+sa_core::flags_value!(TaskSimpleSlideToCoordFlags);
+
+sa_core::view!(pub struct TaskSimpleSlideToCoord: TaskSimpleRunNamedAnim, size 0x80);
+sa_core::view_upcasts!(TaskSimpleSlideToCoord => TaskSimpleAnim, TaskSimple, Task);
+
+impl TaskSimpleSlideToCoord {
+    #[inline(always)]
+    pub fn slide_to_pos(self) -> Vector {
+        self.field(0x64)
+    }
+
+    #[inline(always)]
+    pub fn aiming_rotation(self) -> Field<f32> {
+        self.field(0x70)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Field<f32> {
+        self.field(0x74)
+    }
+
+    #[inline(always)]
+    pub fn end_time(self) -> Field<i32> {
+        self.field(0x7c)
+    }
+
+    #[inline(always)]
+    pub fn flags_78(self) -> Field<TaskSimpleSlideToCoordFlags> {
+        self.field(0x78)
+    }
+}
+
+sa_core::view!(pub struct TaskUtilityLineUpPedWithCar, size 0x1c);
+
+impl TaskUtilityLineUpPedWithCar {
+    #[inline(always)]
+    pub fn offset(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn door_open_pos_z(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn door_open_pos_type(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn door_idx(self) -> Field<i32> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct VehiclePotentialCollisionScanner, size 0xc);
+
+impl VehiclePotentialCollisionScanner {
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct VehicleScanner: EntityScanner, size 0x50);
+
+impl VehicleScanner {
+
 }
 
 pub mod task_type {

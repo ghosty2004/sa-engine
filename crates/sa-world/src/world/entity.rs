@@ -17,6 +17,17 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use super::common::{ftol32, g, rd, wr, x, xi};
+use crate::views::BoundingBox;
+use crate::views::Dummy;
+use crate::world::common::CAMERA_MIRROR_ACTIVE;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use sa_core::views::EntityFlags;
+use sa_core::views::Placeable;
+use sa_core::views::SimpleTransform;
+use sa_core::timer::TIME_STEP;
+use sa_core::timer::TIME_STEP_NON_CLIPPED;
+use sa_core::timer::TIME_MS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -34,11 +45,6 @@ pub const OBJECT_POOL: usize = 0xB7449C;
 pub const DUMMY_POOL: usize = 0xB744A0;
 /// `TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
-/// `CTimer::ms_fTimeStep`, `CTimer::m_snTimeInMilliseconds`
-const TIME_STEP: usize = 0xB7CB5C;
-const TIME_MS: usize = 0xB7CB84;
-/// `CTimer::ms_fTimeStepNonClipped`
-const TIME_STEP_NON_CLIPPED: usize = 0xB7CB58;
 /// 0x858B38: 0.02; 0x863980: 0.0061328127 (2pi / 1024)
 const F_0_02: f32 = f32::from_bits(0x3CA3_D70A);
 const F_CRANE: f32 = f32::from_bits(0x3BC8_F5C3);
@@ -194,51 +200,51 @@ pub fn as_xxx(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `CPlaceable::GetMatrix` (0x41BD80, `mov eax, [ecx+0x14]; ret`, 4 bytes). Ported, unhookable.
 #[sa_core::native(addr = 0x41BD80, conv = thiscall, name = "FUN_0041bd80")]
-pub fn placeable_get_matrix_raw(this: GPtr<u8>) -> GPtr<u8> {
-    rd(this, 0x14)
+pub fn placeable_get_matrix_raw(this: Placeable) -> GPtr<u8> {
+    this.matrix().get().ptr()
 }
 
 /// `CEntity::GetModelIndex` (stub 0x404420 → 0x1563A40): `movsx eax, word [ecx+0x22]`.
 #[hook(addr = 0x404420, conv = thiscall, name = "thunk_FUN_01563a40", expect = "E9 1B F6 15 01", this = "CEntity")]
-pub fn get_model_index(this: GPtr<u8>) -> i32 {
-    i32::from(rd::<i16>(this, 0x22))
+pub fn get_model_index(this: Entity) -> i32 {
+    i32::from(this.model_index().read() as i16)
 }
 
 /// `CEntity::GetStatus` (stub 0x4043E0 → 0x15700F0): `movzx eax, byte [ecx+0x36]; shr eax, 3`.
 #[hook(addr = 0x4043E0, conv = thiscall, name = "thunk_FUN_015700f0", expect = "E9 0B BD 16 01", this = "CEntity")]
-pub fn get_status(this: GPtr<u8>) -> u32 {
-    u32::from(rd::<u8>(this, 0x36)) >> 3
+pub fn get_status(this: Entity) -> u32 {
+    u32::from(rd::<u8>(this.ptr(), 0x36)) >> 3
 }
 
 /// `CEntity::TreatAsPlayerForCollisions` (0x541F70): status bits all zero (`STATUS_PLAYER`).
 #[hook(addr = 0x541F70, conv = thiscall, name = "CEntity::TreatAsPlayerForCollisions", expect = "8A 41 36 24 F8", this = "CEntity")]
-pub fn treat_as_player_for_collisions(this: GPtr<u8>) -> u8 {
-    u8::from(rd::<u8>(this, 0x36) & 0xF8 == 0)
+pub fn treat_as_player_for_collisions(this: Entity) -> u8 {
+    u8::from(rd::<u8>(this.ptr(), 0x36) & 0xF8 == 0)
 }
 
 /// `CEntity::SetIsStatic(bool)` (0x403E20, `ret 4`): flags bit 2.
 #[hook(addr = 0x403E20, conv = thiscall, name = "CEntity::SetIsStatic", expect = "0F B6 44 24 04", this = "CEntity")]
-pub fn set_is_static(this: GPtr<u8>, v: u8) {
-    let f = rd::<u32>(this, 0x1C);
-    wr::<u32>(this, 0x1C, f ^ (((u32::from(v) << 2) ^ f) & 4));
+pub fn set_is_static(this: Entity, v: u8) {
+    let f = this.flags().read().bits();
+    this.flags().write(EntityFlags::from_bits_retain(f ^ (((u32::from(v) << 2) ^ f) & 4)));
 }
 
 /// `CPlaceable::SetHeading(float)` (0x43E0C0, `ret 4`): `CMatrix::SetRotateZOnly` (tail jump) with a
 /// matrix, else the placement heading.
 #[hook(addr = 0x43E0C0, conv = thiscall, name = "CPlaceable::SetHeading", expect = "8B C1 8B 48 14", this = "CPlaceable")]
-pub fn set_heading(this: GPtr<u8>, h: f32) {
-    let m = rd::<GPtr<u8>>(this, 0x14);
+pub fn set_heading(this: Placeable, h: f32) {
+    let m = this.matrix().get();
     if !m.is_null() {
-        matrix_set_rotate_z_only(m, h);
+        matrix_set_rotate_z_only(m.into(), h);
         return;
     }
-    wr::<f32>(this, 0x10, h);
+    this.placement().heading().write(h);
 }
 
 /// `CEntity::UpdateRwFrame` (0x532B00): `RwFrameUpdateObjects(parent frame)` when there is an RwObject.
 #[hook(addr = 0x532B00, conv = thiscall, name = "CEntity::UpdateRwFrame", expect = "8B 41 18 85 C0", this = "CEntity")]
-pub fn update_rw_frame(this: GPtr<u8>) {
-    let o = rd::<GPtr<u8>>(this, 0x18);
+pub fn update_rw_frame(this: Entity) {
+    let o = this.rw_object().read();
     if !o.is_null() {
         rw_frame_update_objects(rd(o, 4));
     }
@@ -247,16 +253,16 @@ pub fn update_rw_frame(this: GPtr<u8>) {
 /// `CEntity::SetupBigBuilding` (0x533150): clears `bUsesCollision`, sets `bIsBIGBuilding` and bit 16
 /// (`bStreamingDontDelete`), and the model info flag 0x20 at +0x12.
 #[hook(addr = 0x533150, conv = thiscall, name = "CEntity::SetupBigBuilding", expect = "8B 41 1C 83 E0 FE", this = "CEntity")]
-pub fn setup_big_building(this: GPtr<u8>) {
-    wr::<u32>(this, 0x1C, (rd::<u32>(this, 0x1C) & !1) | 0x10100);
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+pub fn setup_big_building(this: Entity) {
+    this.flags().write(EntityFlags::from_bits_retain((this.flags().read().bits() & !1) | 0x10100));
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     wr::<u8>(mi, 0x12, rd::<u8>(mi, 0x12) | 0x20);
 }
 
 /// `CEntity::GetModellingMatrix` (stub 0x46A2D0 → 0x1565110): parent frame + 0x10, or null.
 #[hook(addr = 0x46A2D0, conv = thiscall, name = "CEntity::GetModellingMatrix", expect = "E9 3B AE 0F 01", this = "CEntity")]
-pub fn get_modelling_matrix(this: GPtr<u8>) -> GPtr<u8> {
-    let o = rd::<GPtr<u8>>(this, 0x18);
+pub fn get_modelling_matrix(this: Entity) -> GPtr<u8> {
+    let o = this.rw_object().read();
     if o.is_null() {
         return GPtr::NULL;
     }
@@ -265,12 +271,12 @@ pub fn get_modelling_matrix(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `CPlaceable::CPlaceable` (0x54F1E0): vtable 0x863C40, placement and matrix zero; returns `this`.
 #[hook(addr = 0x54F1E0, conv = thiscall, name = "FUN_0054f1e0", expect = "8B C1 33 C9 C7 00 40 3C 86 00", this = "CPlaceable")]
-pub fn placeable_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x863C40);
+pub fn placeable_ctor(this: Placeable) -> GPtr<u8> {
+    this.vtable().write(0x863C40);
     for o in [4, 8, 0xC, 0x10, 0x14] {
-        wr::<u32>(this, o, 0);
+        wr::<u32>(this.ptr(), o, 0);
     }
-    this
+    this.into()
 }
 
 /// `atan2(-m.forward.x, m.forward.y)` (`fld [m+0x10]; fchs; fld [m+0x14]; fpatan`).
@@ -282,34 +288,34 @@ pub fn matrix_heading(m: GPtr<u8>) -> X87 {
 /// Returns the raw FPATAN result: all 64 bits through `X87` (X87-2; WORLD-2 had withdrawn the hook
 /// while sa-math modelled FPATAN at 53 bits).
 #[hook(addr = 0x441DB0, conv = thiscall, name = "CPlaceable::GetHeading", expect = "8B 41 14 85 C0 74 0B", this = "CPlaceable")]
-pub fn get_heading(this: GPtr<u8>) -> X87 {
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    if m.is_null() { x(rd(this, 0x10)) } else { matrix_heading(m) }
+pub fn get_heading(this: Placeable) -> X87 {
+    let m = this.matrix().get();
+    if m.is_null() { x(this.placement().heading().read()) } else { matrix_heading(m.into()) }
 }
 
 /// `CEntity::GetIsStatic` (stub 0x4633E0 → 0x15619F0): `bIsStatic || bIsStaticWaitingForCollision`.
 #[hook(addr = 0x4633E0, conv = thiscall, name = "CEntity::GetIsStatic", expect = "E9 0B E6 0F 01", this = "CEntity")]
-pub fn get_is_static(this: GPtr<u8>) -> u32 {
-    let f = rd::<u32>(this, 0x1C);
+pub fn get_is_static(this: Entity) -> u32 {
+    let f = this.flags().read().bits();
     u32::from(f & 4 != 0 || f & 0x40000 != 0)
 }
 
 /// `CEntity::GetIsTypePhysical` (0x4DA030): type 2..4 (vehicle, ped, object).
 #[hook(addr = 0x4DA030, conv = thiscall, name = "CEntity::GetIsTypePhysical", expect = "8A 41 36 24 07", this = "CEntity")]
-pub fn get_is_type_physical(this: GPtr<u8>) -> u32 {
-    let t = rd::<u8>(this, 0x36) & 7;
+pub fn get_is_type_physical(this: Entity) -> u32 {
+    let t = this.info().kind().get();
     u32::from(t > 1 && t < 5)
 }
 
 /// `CPlaceable::SetPosn(const CVector&)` (0x4241C0, `ret 4`): the three components are loaded (x87,
 /// sNaN quieted) before any store.
 #[hook(addr = 0x4241C0, conv = thiscall, name = "CPlaceable::SetPosn-vector", expect = "8B 44 24 04 D9 40 08", this = "CPlaceable")]
-pub fn set_posn_vector(this: GPtr<u8>, v: GPtr<f32>) {
+pub fn set_posn_vector(this: Placeable, v: GPtr<f32>) {
     let v = v.cast::<u8>();
     let z = x(rd(v, 8));
     let y = x(rd(v, 4));
     let xx = x(rd(v, 0));
-    let d = pos_ptr(this);
+    let d = pos_ptr(this.into());
     wr::<f32>(d, 0, xx.to_f32());
     wr::<f32>(d, 4, y.to_f32());
     wr::<f32>(d, 8, z.to_f32());
@@ -317,8 +323,8 @@ pub fn set_posn_vector(this: GPtr<u8>, v: GPtr<f32>) {
 
 /// `CPlaceable::SetPosn(float, float, float)` (stub 0x420B80 → 0x1566E30, `ret 0xC`): dword copies.
 #[hook(addr = 0x420B80, conv = thiscall, name = "CPlaceable::SetPosn-xyz", expect = "E9 AB 62 14 01", this = "CPlaceable")]
-pub fn set_posn_xyz(this: GPtr<u8>, px: u32, py: u32, pz: u32) {
-    let d = pos_ptr(this);
+pub fn set_posn_xyz(this: Placeable, px: u32, py: u32, pz: u32) {
+    let d = pos_ptr(this.into());
     wr::<u32>(d, 0, px);
     wr::<u32>(d, 4, py);
     wr::<u32>(d, 8, pz);
@@ -345,17 +351,17 @@ pub fn building_new(_size: u32) -> GPtr<u8> {
 /// `CEntity::GetColModel` (0x535300; the vehicle branch goes through the protection chunk at 0x401644
 /// and back): a vehicle's special col model when its index is >= 0, else the model info's.
 #[hook(addr = 0x535300, conv = thiscall, name = "CEntity::GetColModel", expect = "8A 41 36 24 07", this = "CEntity")]
-pub fn get_col_model(this: GPtr<u8>) -> GPtr<u8> {
-    col_model_of(this)
+pub fn get_col_model(this: Entity) -> GPtr<u8> {
+    col_model_of(this.into())
 }
 
 /// `CEntity::RemoveEscalatorsForEntity` (0x717900): switches off (and clears `m_bExist` of) every
 /// existing escalator whose entity is `this`.
 #[hook(addr = 0x717900, conv = thiscall, name = "CEntity::RemoveEscalatorsForEntity", expect = "56 57 8B F9 BE 20 EA C6 00", this = "CEntity")]
-pub fn remove_escalators_for_entity(this: GPtr<u8>) {
+pub fn remove_escalators_for_entity(this: Entity) {
     for i in 0..NUM_ESCALATORS {
         let e = g::<u8>(ESCALATORS + i * ESCALATOR_SIZE);
-        if rd::<u8>(e, 0x78) != 0 && rd::<GPtr<u8>>(e, 0xA4) == this {
+        if rd::<u8>(e, 0x78) != 0 && rd::<GPtr<u8>>(e, 0xA4) == this.ptr() {
             escalator_switch_off(e);
             wr::<u8>(e, 0x78, 0);
         }
@@ -364,8 +370,8 @@ pub fn remove_escalators_for_entity(this: GPtr<u8>) {
 
 /// `CEntity::GetDistanceFromCentreOfMassToBaseOfModel` (0x536BE0): `-colModel->bbox.min.z` (ST0).
 #[hook(addr = 0x536BE0, conv = thiscall, name = "CEntity::GetDistanceFromCentreOfMassToBaseOfModel", expect = "8A 41 36 24 07", this = "CEntity")]
-pub fn get_distance_from_centre_of_mass_to_base_of_model(this: GPtr<u8>) -> X87 {
-    x(rd(col_model_of(this), 8)).fchs()
+pub fn get_distance_from_centre_of_mass_to_base_of_model(this: Entity) -> X87 {
+    x(rd(col_model_of(this.into()), 8)).fchs()
 }
 
 /// Unlinks `node` (whose predecessor's `next` field is at `prev`) and pushes it on
@@ -382,8 +388,8 @@ fn free_reference(prev: GPtr<u8>, node: GPtr<u8>) -> GPtr<u8> {
 /// `CEntity::CleanUpOldReference(CEntity**)` (0x571A00, `ret 4`): frees the first reference node whose
 /// `ref` is the argument.
 #[hook(addr = 0x571A00, conv = thiscall, name = "CEntity::CleanUpOldReference-", expect = "8B 41 24 83 C1 24", this = "CEntity")]
-pub fn clean_up_old_reference(this: GPtr<u8>, r: GPtr<u8>) {
-    let mut prev = this.byte_add(0x24);
+pub fn clean_up_old_reference(this: Entity, r: GPtr<u8>) {
+    let mut prev = this.ptr().byte_add(0x24);
     let mut n = rd::<GPtr<u8>>(prev, 0);
     while !n.is_null() {
         if rd::<GPtr<u8>>(n, 4) == r {
@@ -398,17 +404,17 @@ pub fn clean_up_old_reference(this: GPtr<u8>, r: GPtr<u8>) {
 /// `CPlaceable::GetRightDirection(CVector* out)` (0x41CC70, `ret 4`): matrix right, else
 /// `(cos h, sin h, 0)`. Returns `out`.
 #[hook(addr = 0x41CC70, conv = thiscall, name = "CPlaceable::GetRightDirection", expect = "8B 51 14 85 D2", this = "CPlaceable")]
-pub fn get_right_direction(this: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> {
+pub fn get_right_direction(this: Placeable, out: GPtr<f32>) -> GPtr<f32> {
     let o = out.cast::<u8>();
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get();
     if !m.is_null() {
         for k in [0, 4, 8] {
-            wr::<u32>(o, k, rd::<u32>(m, k));
+            wr::<u32>(o, k, rd::<u32>(m.ptr(), k));
         }
         return out;
     }
-    let s = x(rd(this, 0x10)).fsin();
-    let c = x(rd(this, 0x10)).fcos();
+    let s = x(this.placement().heading().read()).fsin();
+    let c = x(this.placement().heading().read()).fcos();
     wr::<u32>(o, 8, 0);
     wr::<f32>(o, 0, c.to_f32());
     wr::<f32>(o, 4, s.to_f32());
@@ -418,17 +424,17 @@ pub fn get_right_direction(this: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> {
 /// `CPlaceable::GetTopDirection(CVector* out)` (0x41CCB0, `ret 4`): matrix forward (+0x10), else
 /// `(-sin h, cos h, 0)`. Returns `out`.
 #[hook(addr = 0x41CCB0, conv = thiscall, name = "CPlaceable::GetTopDirection", expect = "8B 41 14 85 C0", this = "CPlaceable")]
-pub fn get_top_direction(this: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> {
+pub fn get_top_direction(this: Placeable, out: GPtr<f32>) -> GPtr<f32> {
     let o = out.cast::<u8>();
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get();
     if !m.is_null() {
         for k in [0, 4, 8] {
-            wr::<u32>(o, k, rd::<u32>(m, 0x10 + k));
+            wr::<u32>(o, k, rd::<u32>(m.ptr(), 0x10 + k));
         }
         return out;
     }
-    let c = x(rd(this, 0x10)).fcos();
-    let s = x(rd(this, 0x10)).fsin();
+    let c = x(this.placement().heading().read()).fcos();
+    let s = x(this.placement().heading().read()).fsin();
     wr::<u32>(o, 8, 0);
     wr::<f32>(o, 0, s.fchs().to_f32());
     wr::<f32>(o, 4, c.to_f32());
@@ -437,12 +443,12 @@ pub fn get_top_direction(this: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> {
 
 /// `CPlaceable::GetAtDirection(CVector* out)` (0x50E420, `ret 4`): matrix up (+0x20), else (0, 0, 1).
 #[hook(addr = 0x50E420, conv = thiscall, name = "CPlaceable::GetAtDirection", expect = "8B 41 14 85 C0", this = "CPlaceable")]
-pub fn get_at_direction(this: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> {
+pub fn get_at_direction(this: Placeable, out: GPtr<f32>) -> GPtr<f32> {
     let o = out.cast::<u8>();
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get();
     if !m.is_null() {
         for k in [0, 4, 8] {
-            wr::<u32>(o, k, rd::<u32>(m, 0x20 + k));
+            wr::<u32>(o, k, rd::<u32>(m.ptr(), 0x20 + k));
         }
         return out;
     }
@@ -500,26 +506,26 @@ pub fn transform_vectors(out: GPtr<f32>, n: i32, t: GPtr<f32>, v: GPtr<f32>) {
 /// `CSimpleTransform::Invert(const CSimpleTransform& src)` (0x54EF90, thiscall on the destination,
 /// `ret 4`): original store order (`this` may alias `src`).
 #[hook(addr = 0x54EF90, conv = thiscall, name = "CSimpleTransform::Invert", expect = "8B 44 24 04 D9 40 0C", this = "CSimpleTransform")]
-pub fn simple_transform_invert(this: GPtr<u8>, src: GPtr<u8>) {
+pub fn simple_transform_invert(this: SimpleTransform, src: GPtr<u8>) {
     let c = x(rd(src, 0xC)).fcos();
     let s = x(rd(src, 0xC)).fsin();
     let a = c.fmul_m(rd(src, 0)).fchs();
     let b = s.fmul_m(rd(src, 4));
-    wr::<f32>(this, 0, a.fsub(b).to_f32());
+    this.posn().x().write(a.fsub(b).to_f32());
     let a = s.fmul_m(rd(src, 0));
     let b = c.fmul_m(rd(src, 4));
-    wr::<f32>(this, 4, a.fsub(b).to_f32());
-    wr::<f32>(this, 8, x(rd(src, 8)).fchs().to_f32());
-    wr::<f32>(this, 0xC, x(rd(src, 0xC)).fchs().to_f32());
+    this.posn().y().write(a.fsub(b).to_f32());
+    this.posn().z().write(x(rd(src, 8)).fchs().to_f32());
+    this.heading().write(x(rd(src, 0xC)).fchs().to_f32());
 }
 
 /// `CEntity::PruneReferences` (0x571A90): frees every reference node whose `*ref` is no longer `this`.
 #[hook(addr = 0x571A90, conv = thiscall, name = "CEntity::PruneReferences", expect = "8B 41 24 85 C0", this = "CEntity")]
-pub fn prune_references(this: GPtr<u8>) {
-    let mut prev = this.byte_add(0x24);
+pub fn prune_references(this: Entity) {
+    let mut prev = this.ptr().byte_add(0x24);
     let mut n = rd::<GPtr<u8>>(prev, 0);
     while !n.is_null() {
-        if rd::<GPtr<u8>>(rd::<GPtr<u8>>(n, 4), 0) == this {
+        if rd::<GPtr<u8>>(rd::<GPtr<u8>>(n, 4), 0) == this.ptr() {
             prev = n;
             n = rd(n, 0);
         } else {
@@ -531,16 +537,16 @@ pub fn prune_references(this: GPtr<u8>) {
 /// `CEntity::ResolveReferences` (0x571A40): nulls every `*ref` still pointing at `this`, then nulls the
 /// nodes' `ref` and splices the whole list onto `CReferences::pEmptyList`.
 #[hook(addr = 0x571A40, conv = thiscall, name = "CEntity::ResolveReferences", expect = "8B 41 24 56 33 F6", this = "CEntity")]
-pub fn resolve_references(this: GPtr<u8>) {
-    let mut n = rd::<GPtr<u8>>(this, 0x24);
+pub fn resolve_references(this: Entity) {
+    let mut n = this.references().read();
     while !n.is_null() {
         let r = rd::<GPtr<u8>>(n, 4);
-        if rd::<GPtr<u8>>(r, 0) == this {
+        if rd::<GPtr<u8>>(r, 0) == this.ptr() {
             wr::<u32>(r, 0, 0);
         }
         n = rd(n, 0);
     }
-    let head = rd::<GPtr<u8>>(this, 0x24);
+    let head = this.references().read();
     if head.is_null() {
         return;
     }
@@ -551,25 +557,25 @@ pub fn resolve_references(this: GPtr<u8>) {
         wr::<u32>(last, 4, 0);
     }
     wr::<GPtr<u8>>(last, 0, g::<GPtr<u8>>(REFS_EMPTY_LIST).read());
-    g::<GPtr<u8>>(REFS_EMPTY_LIST).write(rd(this, 0x24));
-    wr::<u32>(this, 0x24, 0);
+    g::<GPtr<u8>>(REFS_EMPTY_LIST).write(this.references().read());
+    this.references().write(GPtr::NULL);
 }
 
 /// `CPlaceable::SetOrientation(float, float, float)` (0x439A80, `ret 0xC`): with a matrix,
 /// `SetRotate(x, y, z)` keeping the position (`saved + m.pos`, x87); else the heading = `z`.
 #[hook(addr = 0x439A80, conv = thiscall, name = "CPlaceable::SetOrientation-xyz", expect = "83 EC 0C 56 8B F1", this = "CPlaceable")]
-pub fn set_orientation(this: GPtr<u8>, ax: f32, ay: f32, az: f32) {
-    let m = rd::<GPtr<u8>>(this, 0x14);
+pub fn set_orientation(this: Placeable, ax: f32, ay: f32, az: f32) {
+    let m = this.matrix().get().ptr();
     if m.is_null() {
-        wr::<f32>(this, 0x10, az);
+        this.placement().heading().write(az);
         return;
     }
     let p = [rd::<f32>(m, 0x30), rd::<f32>(m, 0x34), rd::<f32>(m, 0x38)];
     matrix_set_rotate(m, ax, ay, az);
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get();
     for (k, v) in p.into_iter().enumerate() {
         let o = 0x30 + 4 * k as isize;
-        wr::<f32>(m, o, x(v).fadd_m(rd(m, o)).to_f32());
+        wr::<f32>(m.ptr(), o, x(v).fadd_m(rd(m.ptr(), o)).to_f32());
     }
 }
 
@@ -613,25 +619,25 @@ pub fn matrix_link_list_add_to_list1_port(this: GPtr<u8>) -> GPtr<u8> {
 /// `CPlaceable::RemoveMatrix` (0x54F3B0): placement = matrix position (y, z through x87) and heading;
 /// the link loses its owner and moves to the free list of `gMatrixList`.
 #[hook(addr = 0x54F3B0, conv = thiscall, name = "CPlaceable::RemoveMatrix", expect = "83 EC 10 8B 41 14", this = "CPlaceable")]
-pub fn remove_matrix(this: GPtr<u8>) {
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let py = x(rd(m, 0x34)).to_f32();
-    let px = rd::<u32>(m, 0x30);
-    let pz = x(rd(m, 0x38)).to_f32();
-    let h = matrix_heading(m).to_f32();
-    wr::<u32>(this, 4, px);
-    wr::<f32>(this, 8, py);
-    wr::<f32>(this, 0xC, pz);
-    wr::<f32>(this, 0x10, h);
-    wr::<u32>(this, 0x14, 0);
-    wr::<u32>(m, 0x48, 0);
-    relink_matrix(m, MATRIX_FREE_HEAD);
+pub fn remove_matrix(this: Placeable) {
+    let m = this.matrix().get();
+    let py = x(m.pos().y().read()).to_f32();
+    let px = m.pos().x().read().to_bits();
+    let pz = x(m.pos().z().read()).to_f32();
+    let h = matrix_heading(m.into()).to_f32();
+    this.placement().posn().x().write(f32::from_bits(px));
+    this.placement().posn().y().write(py);
+    this.placement().posn().z().write(pz);
+    this.placement().heading().write(h);
+    this.matrix().write(None);
+    m.owner().write(None);
+    relink_matrix(m.into(), MATRIX_FREE_HEAD);
 }
 
 /// `CPlaceable::FreeStaticMatrix` (0x54F010): moves the matrix link after the node at 0xB74288.
 #[hook(addr = 0x54F010, conv = thiscall, name = "CPlaceable::FreeStaticMatrix", expect = "8B 41 14 8B 48 50", this = "CPlaceable")]
-pub fn free_static_matrix(this: GPtr<u8>) {
-    relink_matrix(rd(this, 0x14), MATRIX_STATIC_HEAD);
+pub fn free_static_matrix(this: Placeable) {
+    relink_matrix(this.matrix().get().ptr(), MATRIX_STATIC_HEAD);
 }
 
 /// `CDummyPool::New` (0x532630, thiscall on the pool): `CPool<CDummy>::New`. Scans from `firstFree + 1`
@@ -669,9 +675,9 @@ pub fn pool_new(pool: GPtr<u8>, size: i32) -> GPtr<u8> {
 
 /// `CPtrListDoubleLink::CPtrListDoubleLink` (0x563180): head null; returns `this`.
 #[hook(addr = 0x563180, conv = thiscall, name = "(missed by ghidra: data-code-immediate)", expect = "8B C1 C7 00 00 00 00 00")]
-pub fn ptr_list_double_link_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0);
-    this
+pub fn ptr_list_double_link_ctor(this: Entity) -> GPtr<u8> {
+    this.vtable().write(0);
+    this.into()
 }
 
 /// `CEntity::SetCompAlphaCB(RpMaterial*, void* alpha)` (0x533280, cdecl): material colour alpha (+7)
@@ -713,33 +719,33 @@ pub fn is_building_pointer_valid(p: GPtr<u8>) -> u8 {
 /// without a matrix.
 /// Returns the raw FPATAN result: all 64 bits through `X87` (X87-2; WORLD-2 had withdrawn the hook).
 #[hook(addr = 0x420B30, conv = thiscall, name = "CPlaceable::GetRoll", expect = "8B 49 14 85 C9 74 33", this = "CPlaceable", route = "L2", hazards = "x87-transcendental", note = "no call on grove, car-ai or driving")]
-pub fn get_roll(this: GPtr<u8>) -> X87 {
-    let m = rd::<GPtr<u8>>(this, 0x14);
+pub fn get_roll(this: Placeable) -> X87 {
+    let m = this.matrix().get();
     if m.is_null() {
         return x(F0);
     }
-    let ry = x(rd(m, 4));
-    let rx = x(rd(m, 0));
+    let ry = x(m.right().y().read());
+    let rx = x(m.right().x().read());
     let mut xy = rx.fmul(rx).fadd(ry.fmul(ry)).fsqrt();
     // fcomp 0.0; test ah,5; jp: multiply by -1 only when Less
-    if !x(rd(m, 0x28)).fcom(x(F0)).test_parity(0x05) {
+    if !x(m.up().z().read()).fcom(x(F0)).test_parity(0x05) {
         xy = xy.fmul_m(FM1);
     }
-    x(rd(m, 8)).fpatan(xy)
+    x(m.right().z().read()).fpatan(xy)
 }
 
 /// `CBoundingBox::IsPointWithin(const CVector&)` (0x49C300, `ret 4`): `min <= p <= max` per axis
 /// (NaN → false).
 #[hook(addr = 0x49C300, conv = thiscall, name = "CBoundingBox::IsPointWithin", preserve = "ecx", expect = "8B 54 24 04 D9 02", this = "CBoundingBox")]
-pub fn bounding_box_is_point_within(this: GPtr<u8>, p: GPtr<f32>) -> u8 {
+pub fn bounding_box_is_point_within(this: BoundingBox, p: GPtr<f32>) -> u8 {
     let p = p.cast::<u8>();
     for k in [0, 4, 8] {
-        if x(rd(p, k)).fcom(x(rd(this, k))).test_any(0x01) {
+        if x(rd(p, k)).fcom(x(rd(this.ptr(), k))).test_any(0x01) {
             return 0;
         }
     }
     for k in [0, 4, 8] {
-        if x(rd(p, k)).fcom(x(rd(this, 0xC + k))).test_parity(0x41) {
+        if x(rd(p, k)).fcom(x(rd(this.ptr(), 0xC + k))).test_parity(0x41) {
             return 0;
         }
     }
@@ -759,8 +765,8 @@ fn within(v: f32, lo: f32, hi: f32) -> bool {
 
 /// `CPlaceable::IsWithinArea(float x1, float y1, float x2, float y2)` (0x54F200, `ret 0x10`).
 #[hook(addr = 0x54F200, conv = thiscall, name = "CPlaceable::IsWithinArea-xy", expect = "8B 41 14 83 EC 0C", this = "CPlaceable")]
-pub fn is_within_area_xy(this: GPtr<u8>, x1: f32, y1: f32, x2: f32, y2: f32) -> u8 {
-    let p = pos_ptr(this);
+pub fn is_within_area_xy(this: Placeable, x1: f32, y1: f32, x2: f32, y2: f32) -> u8 {
+    let p = pos_ptr(this.into());
     let (px, py) = (rd::<f32>(p, 0), rd::<f32>(p, 4));
     let (x1, x2) = order(x1, x2);
     let (y1, y2) = order(y1, y2);
@@ -770,8 +776,8 @@ pub fn is_within_area_xy(this: GPtr<u8>, x1: f32, y1: f32, x2: f32, y2: f32) -> 
 /// `CPlaceable::IsWithinArea(float x1, float y1, float z1, float x2, float y2, float z2)` (0x54F2B0,
 /// `ret 0x18`).
 #[hook(addr = 0x54F2B0, conv = thiscall, name = "CPlaceable::IsWithinArea-xyz", expect = "8B 41 14 83 EC 0C", this = "CPlaceable")]
-pub fn is_within_area_xyz(this: GPtr<u8>, x1: f32, y1: f32, z1: f32, x2: f32, y2: f32, z2: f32) -> u8 {
-    let p = pos_ptr(this);
+pub fn is_within_area_xyz(this: Placeable, x1: f32, y1: f32, z1: f32, x2: f32, y2: f32, z2: f32) -> u8 {
+    let p = pos_ptr(this.into());
     let (px, py, pz) = (rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8));
     let (x1, x2) = order(x1, x2);
     let (y1, y2) = order(y1, y2);
@@ -794,8 +800,8 @@ pub fn special_entity_calc_collision_steps(_this: GPtr<u8>, _a: GPtr<u8>, _b: GP
 /// `CEntity::DoesNotCollideWithFlyers` (0x532D40): model info flags (+0x12) special type 1 or 2 (bits
 /// 11-14 == 0x800 / 0x1000), else flag bit 10.
 #[hook(addr = 0x532D40, conv = thiscall, name = "CEntity::DoesNotCollideWithFlyers", expect = "0F BF 41 22 8B 0C 85 C8 B0 A9 00", this = "CEntity")]
-pub fn does_not_collide_with_flyers(this: GPtr<u8>) -> u8 {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+pub fn does_not_collide_with_flyers(this: Entity) -> u8 {
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     let f = rd::<u16>(mi, 0x12);
     let t = f & 0x7800;
     if t == 0x800 || t == 0x1000 {
@@ -808,8 +814,8 @@ pub fn does_not_collide_with_flyers(this: GPtr<u8>) -> u8 {
 /// the model's 2d effects of `type` (with `mustBeFree`, only those whose attractor has an empty slot)
 /// and returns one picked with `rand()`; null when none.
 #[hook(addr = 0x533410, conv = thiscall, name = "CEntity::GetRandom2dEffect", expect = "81 EC 88 00 00 00", this = "CEntity")]
-pub fn get_random_2d_effect(this: GPtr<u8>, ty: i32, must_be_free: u8) -> GPtr<u8> {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+pub fn get_random_2d_effect(this: Entity, ty: i32, must_be_free: u8) -> GPtr<u8> {
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     let mut found = [GPtr::<u8>::NULL; 32];
     let mut n = 0i32;
     let mut i = 0i32;
@@ -819,7 +825,7 @@ pub fn get_random_2d_effect(this: GPtr<u8>, ty: i32, must_be_free: u8) -> GPtr<u
     loop {
         let e = model_info_get_2d_effect(mi, i);
         if i32::from(rd::<u8>(e, 0xC)) == ty
-            && (must_be_free == 0 || attractor_has_empty_slot(get_ped_attractor_manager(), e, this) != 0)
+            && (must_be_free == 0 || attractor_has_empty_slot(get_ped_attractor_manager(), e, this.into()) != 0)
             && n < 32
         {
             found[n as usize] = e;
@@ -846,15 +852,15 @@ pub fn building_dtor(this: GPtr<u8>) {
 
 /// `CDummy::~CDummy` (0x532560): vtable 0x8638C0, then `CEntity::~CEntity` (tail jump).
 #[hook(addr = 0x532560, conv = thiscall, name = "FUN_00532560", expect = "C7 01 C0 38 86 00", this = "CDummy")]
-pub fn dummy_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x8638C0);
-    entity_destructor(this);
+pub fn dummy_dtor(this: Dummy) {
+    this.vtable().write(0x8638C0);
+    entity_destructor(this.into());
 }
 
 /// `CDummyPed::~CDummyPed` (0x5DE300): vtable 0x86C198, then `CDummy::~CDummy`.
 #[hook(addr = 0x5DE300, conv = thiscall, name = "FUN_005de300", expect = "C7 01 98 C1 86 00", this = "CDummyPed")]
-pub fn dummy_ped_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C198);
+pub fn dummy_ped_dtor(this: Dummy) {
+    this.vtable().write(0x86C198);
     dummy_dtor(this);
 }
 
@@ -875,39 +881,39 @@ pub fn building_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
 
 /// `CDummy` scalar deleting destructor (0x532770, `ret 4`).
 #[hook(addr = 0x532770, conv = thiscall, name = "CDummy::`scalar deleting destructor'", expect = "56 57 8B F9 E8 E7 FD FF FF", this = "CDummy")]
-pub fn dummy_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
+pub fn dummy_scalar_dtor(this: Dummy, flags: u32) -> GPtr<u8> {
     dummy_dtor(this);
-    scalar_delete(this, flags, DUMMY_POOL, 0x38)
+    scalar_delete(this.into(), flags, DUMMY_POOL, 0x38)
 }
 
 /// `CEntity::CEntity` (0x532A90): `CPlaceable` base, vtable 0x863928, type/status byte 0x20, flags
 /// 0x8000080, model -1, random seed (+0x20) = `rand()`; the other fields zero. Returns `this`.
 #[hook(addr = 0x532A90, conv = thiscall, name = "CEntity::Constructor", expect = "53 56 8B F1 E8 47 C7 01 00", this = "CEntity")]
-pub fn entity_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    placeable_ctor(this);
-    wr::<u32>(this, 0, 0x863928);
-    wr::<u8>(this, 0x36, 0x20);
-    wr::<u32>(this, 0x1C, 0x0800_0080);
-    wr::<u16>(this, 0x2C, 0);
-    wr::<i16>(this, 0x22, -1);
-    wr::<u32>(this, 0x18, 0);
-    wr::<u8>(this, 0x2F, 0);
-    wr::<u8>(this, 0x2E, 0);
+pub fn entity_ctor(this: Entity) -> GPtr<u8> {
+    placeable_ctor(this.into());
+    this.vtable().write(0x863928);
+    wr::<u8>(this.ptr(), 0x36, 0x20);
+    this.flags().write(EntityFlags::from_bits_retain(0x0800_0080));
+    this.scan_code().write(0);
+    this.model_index().write(u16::MAX);
+    this.rw_object().write(GPtr::NULL);
+    this.area_code().write(0);
+    this.ipl_index().write(0);
     let r = sa_core::orig::at_site(0x532AC4, sa_core::crt::rand);
-    wr::<u16>(this, 0x20, r as u16);
-    wr::<u32>(this, 0x24, 0);
-    wr::<u32>(this, 0x28, 0);
-    wr::<u8>(this, 0x34, 0);
-    wr::<u8>(this, 0x35, 0);
-    wr::<u32>(this, 0x30, 0);
-    this
+    this.random_seed().write(r as u16);
+    this.references().write(GPtr::NULL);
+    this.streaming_link().write(GPtr::NULL);
+    this.num_lod_children().write(0);
+    this.num_lod_children_rendered().write(0);
+    this.lod_index().write(0);
+    this.into()
 }
 
 /// `CBuilding::CBuilding` (stub 0x403E00 → 0x156CFD0): `CEntity`, type 1 (`& 0xF9 | 1`),
 /// `bUsesCollision`, vtable 0x8585C8. Returns `this`.
 #[hook(addr = 0x403E00, conv = thiscall, name = "CBuilding", expect = "E9 CB 91 16 01", this = "CBuilding")]
 pub fn building_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    entity_ctor(this);
+    entity_ctor(this.into());
     wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 0xF9) | 1);
     wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 1);
     wr::<u32>(this, 0, 0x8585C8);
@@ -916,33 +922,33 @@ pub fn building_ctor(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `CDummy::CDummy` (0x532540): `CEntity`, type bits `& 0xFD | 5`, vtable 0x8638C0. Returns `this`.
 #[hook(addr = 0x532540, conv = thiscall, name = "CDummy::CDummy", expect = "56 8B F1 E8 48 05 00 00", this = "CDummy")]
-pub fn dummy_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    entity_ctor(this);
-    wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 0xFD) | 5);
-    wr::<u32>(this, 0, 0x8638C0);
-    this
+pub fn dummy_ctor(this: Dummy) -> GPtr<u8> {
+    entity_ctor(this.into());
+    wr::<u8>(this.ptr(), 0x36, (rd::<u8>(this.ptr(), 0x36) & 0xFD) | 5);
+    this.vtable().write(0x8638C0);
+    this.into()
 }
 
 /// `CDummyPed::CDummyPed` (0x5DE2E0): `CDummy`, vtable 0x86C198. Returns `this`.
 #[hook(addr = 0x5DE2E0, conv = thiscall, name = "FUN_005de2e0", expect = "56 8B F1 E8 58 42 F5 FF", this = "CDummyPed")]
-pub fn dummy_ped_ctor(this: GPtr<u8>) -> GPtr<u8> {
+pub fn dummy_ped_ctor(this: Dummy) -> GPtr<u8> {
     dummy_ctor(this);
-    wr::<u32>(this, 0, 0x86C198);
-    this
+    this.vtable().write(0x86C198);
+    this.into()
 }
 
 /// `CPlaceable::~CPlaceable` (0x54F490): vtable 0x863C40; with a matrix, `RemoveMatrix` and
 /// `--numMatrices` (0xB74238); the matrix pointer is then set to 0xB74240 (original).
 #[hook(addr = 0x54F490, conv = thiscall, name = "FUN_0054f490", expect = "56 8B F1 8B 46 14", this = "CPlaceable")]
-pub fn placeable_dtor(this: GPtr<u8>) {
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    wr::<u32>(this, 0, 0x863C40);
+pub fn placeable_dtor(this: Placeable) {
+    let m = this.matrix().get();
+    this.vtable().write(0x863C40);
     if !m.is_null() {
         remove_matrix(this);
         let n = g::<i32>(0xB74238);
         n.write(n.read().wrapping_sub(1));
     }
-    wr::<u32>(this, 0x14, 0xB74240);
+    wr::<u32>(this.ptr(), 0x14, 0xB74240);
 }
 
 /// `CPlaceable::InitMatrixArray` (0x54F3A0): `gMatrixList.Init(900)` (or the count a host raised it to).
@@ -955,8 +961,8 @@ pub fn init_matrix_array() {
 /// 0xB74288) or, with none free (next == tail node 0xB7442C), removes the matrix of the owner of the
 /// last used link (0xB74328) and uses `AddToList1`. Returns the matrix (EAX).
 #[hook(addr = 0x54F560, conv = thiscall, name = "CPlaceable::AllocateMatrix", expect = "56 8B F1 8B 46 14", this = "CPlaceable")]
-pub fn allocate_matrix(this: GPtr<u8>) -> GPtr<u8> {
-    let m = rd::<GPtr<u8>>(this, 0x14);
+pub fn allocate_matrix(this: Placeable) -> GPtr<u8> {
+    let m = this.matrix().get().ptr();
     if !m.is_null() {
         return m;
     }
@@ -969,8 +975,8 @@ pub fn allocate_matrix(this: GPtr<u8>) -> GPtr<u8> {
         remove_matrix(rd(last, 0x48));
         matrix_link_list_add_to_list1(g(MATRIX_STATIC_HEAD))
     };
-    wr::<GPtr<u8>>(m, 0x48, this);
-    wr::<GPtr<u8>>(this, 0x14, m);
+    wr::<GPtr<u8>>(m, 0x48, this.into());
+    this.matrix().set(m.into());
     m
 }
 
@@ -978,15 +984,15 @@ pub fn allocate_matrix(this: GPtr<u8>) -> GPtr<u8> {
 /// `out = matrix * offset`, or `TransformPoint(out, placement, offset)`. EAX is what the original
 /// leaves: the z bits of the product, or the placement address.
 #[hook(addr = 0x5334F0, conv = thiscall, name = "CEntity::TransformFromObjectSpace-ref", expect = "8B 41 14 83 EC 18", this = "CEntity")]
-pub fn transform_from_object_space_ref(this: GPtr<u8>, out: GPtr<u8>, off: GPtr<u8>) -> GPtr<u8> {
-    let m = rd::<GPtr<u8>>(this, 0x14);
+pub fn transform_from_object_space_ref(this: Entity, out: GPtr<u8>, off: GPtr<u8>) -> GPtr<u8> {
+    let m = this.matrix().get();
     if m.is_null() {
-        transform_point(out.cast(), this.byte_add(4).cast(), off.cast());
-        return this.byte_add(4);
+        transform_point(out.cast(), this.ptr().byte_add(4).cast(), off.cast());
+        return this.ptr().byte_add(4);
     }
     let mut tmp = [rd::<u32>(off, 0), rd::<u32>(off, 4), rd::<u32>(off, 8)];
     let mut res = [0u32; 3];
-    let r = matrix_mul_vec(GPtr::from_raw(res.as_mut_ptr()).cast(), m, GPtr::from_raw(tmp.as_mut_ptr()).cast());
+    let r = matrix_mul_vec(GPtr::from_raw(res.as_mut_ptr()).cast(), m.into(), GPtr::from_raw(tmp.as_mut_ptr()).cast());
     wr::<u32>(out, 0, rd::<u32>(r, 0));
     wr::<u32>(out, 4, rd::<u32>(r, 4));
     let z = rd::<u32>(r, 8);
@@ -997,16 +1003,16 @@ pub fn transform_from_object_space_ref(this: GPtr<u8>, out: GPtr<u8>, off: GPtr<
 /// `CEntity::TransformFromObjectSpace(const CVector& offset)` (0x533560, returns the vector through
 /// the hidden pointer `out`, `ret 8`).
 #[hook(addr = 0x533560, conv = thiscall, name = "CEntity::TransformFromObjectSpace-ptr", expect = "8B 41 14 83 EC 24", this = "CEntity")]
-pub fn transform_from_object_space_ptr(this: GPtr<u8>, out: GPtr<u8>, off: GPtr<u8>) -> GPtr<u8> {
+pub fn transform_from_object_space_ptr(this: Entity, out: GPtr<u8>, off: GPtr<u8>) -> GPtr<u8> {
     let mut v = [0u32; 3];
     let vp = GPtr::from_raw(v.as_mut_ptr()).cast::<u8>();
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get();
     if m.is_null() {
-        transform_point(vp.cast(), this.byte_add(4).cast(), off.cast());
+        transform_point(vp.cast(), this.ptr().byte_add(4).cast(), off.cast());
     } else {
         let mut tmp = [rd::<u32>(off, 0), rd::<u32>(off, 4), rd::<u32>(off, 8)];
         let mut res = [0u32; 3];
-        let r = matrix_mul_vec(GPtr::from_raw(res.as_mut_ptr()).cast(), m, GPtr::from_raw(tmp.as_mut_ptr()).cast());
+        let r = matrix_mul_vec(GPtr::from_raw(res.as_mut_ptr()).cast(), m.into(), GPtr::from_raw(tmp.as_mut_ptr()).cast());
         for k in [0, 4, 8] {
             wr::<u32>(vp, k, rd::<u32>(r, k));
         }
@@ -1020,15 +1026,15 @@ pub fn transform_from_object_space_ptr(this: GPtr<u8>, out: GPtr<u8>, off: GPtr<
 /// `CEntity::GetBoundCentre(CVector& out)` (0x534290, `ret 4`): `TransformFromObjectSpace(out,
 /// modelInfo->colModel->boundSphere.centre)` (model info's col model, not `GetColModel`); EAX as it.
 #[hook(addr = 0x534290, conv = thiscall, name = "CEntity::GetBoundCentre-ref", expect = "0F BF 41 22 8B 14 85 C8 B0 A9 00", this = "CEntity")]
-pub fn get_bound_centre_ref(this: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+pub fn get_bound_centre_ref(this: Entity, out: GPtr<u8>) -> GPtr<u8> {
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     let c = rd::<GPtr<u8>>(mi, 0x14).byte_add(0x18);
     transform_from_object_space_ref(this, out, c)
 }
 
 /// `CEntity::GetBoundCentre()` (0x534250, hidden return pointer, `ret 4`): returns `out`.
 #[hook(addr = 0x534250, conv = thiscall, name = "CEntity::GetBoundCentre-vec", expect = "0F BF 41 22 8B 14 85 C8 B0 A9 00", this = "CEntity")]
-pub fn get_bound_centre_vec(this: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> {
+pub fn get_bound_centre_vec(this: Entity, out: GPtr<u8>) -> GPtr<u8> {
     let mut v = [0u32; 3];
     let vp = GPtr::from_raw(v.as_mut_ptr()).cast::<u8>();
     get_bound_centre_ref(this, vp);
@@ -1052,12 +1058,12 @@ pub fn remove_lighting(_this: GPtr<u8>, reset: u8) {
 /// `CEntity::SetupLighting` (0x553DC0): for `bLightObject` entities, directional light on and
 /// `SetLightColoursForPedsCarsAndObjects(GenerateLightsAffectingObject(pos, null, this) * 0.5)`; true.
 #[hook(addr = 0x553DC0, conv = thiscall, name = "CEntity::SetupLighting", expect = "56 8B F1 F7 46 1C 00 00 00 10", this = "CEntity")]
-pub fn entity_setup_lighting(this: GPtr<u8>) -> u8 {
-    if rd::<u32>(this, 0x1C) & 0x1000_0000 == 0 {
+pub fn entity_setup_lighting(this: Entity) -> u8 {
+    if this.flags().read().bits() & 0x1000_0000 == 0 {
         return 0;
     }
     activate_directional();
-    let v = generate_lights_affecting_object(pos_ptr(this), GPtr::NULL, this);
+    let v = generate_lights_affecting_object(pos_ptr(this.into()), GPtr::NULL, this.into());
     set_light_colours_for_peds_cars_and_objects(X87::from_f64_exact(v).fmul_m(0.5).to_f32());
     1
 }
@@ -1134,7 +1140,7 @@ pub fn is_visible(this: GPtr<u8>) -> u8 {
     if rd::<GPtr<u8>>(this, 0x18).is_null() || (rd::<u8>(this, 0x1C) as i8) >= 0 {
         return 0;
     }
-    get_is_on_screen(this)
+    get_is_on_screen(this.into())
 }
 
 /// `CEntity::SetAtomicAlpha(RpAtomic*, int32 alpha)` (0x533290, cdecl): geometry flag
@@ -1150,26 +1156,26 @@ pub fn set_atomic_alpha(atomic: GPtr<u8>, alpha: u32) -> GPtr<u8> {
 /// `CEntity::PreRenderForGlassWindow` (0x533240): unless the model is special type 5 (0x2800),
 /// `CGlass::AskForObjectToBeRenderedInGlass(this)` and `bIsVisible` cleared.
 #[hook(addr = 0x533240, conv = thiscall, name = "CEntity::PreRenderForGlassWindow", expect = "56 8B F1 0F BF 46 22", this = "CEntity")]
-pub fn pre_render_for_glass_window(this: GPtr<u8>) {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+pub fn pre_render_for_glass_window(this: Entity) {
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     if rd::<u16>(mi, 0x12) & 0x7800 == 0x2800 {
         return;
     }
-    ask_for_object_to_be_rendered_in_glass(this);
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFFFF_FF7F);
+    ask_for_object_to_be_rendered_in_glass(this.into());
+    this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() & 0xFFFF_FF7F));
 }
 
 /// `CBuilding::ReplaceWithNewModel(int32)` (0x403EC0, `ret 4`): `DeleteRwObject()`, removes the old
 /// model when its ref count (+8) is 0, then stores the new index.
 #[hook(addr = 0x403EC0, conv = thiscall, name = "CBuilding::ReplaceWithNewModel", expect = "56 8B F1 8B 06", this = "CBuilding")]
-pub fn replace_with_new_model(this: GPtr<u8>, model: i32) {
-    entity_delete_rw_object(this);
-    let old = i32::from(rd::<i16>(this, 0x22));
+pub fn replace_with_new_model(this: Entity, model: i32) {
+    entity_delete_rw_object(this.into());
+    let old = i32::from(this.model_index().read() as i16);
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(old).read();
     if rd::<u16>(mi, 8) == 0 {
         streaming_remove_model(old);
     }
-    wr::<u16>(this, 0x22, model as u16);
+    this.model_index().write(model as u16);
 }
 
 /// `CEntity::RegisterReference(CEntity** ref)` (0x571B70, `ret 4`): not for plain buildings (type 1
@@ -1182,13 +1188,13 @@ pub fn replace_with_new_model(this: GPtr<u8>, model: i32) {
 /// node; a new registration returns the node; no free node after pruning leaves `[gEmptyList]` = 0.
 #[hook(addr = 0x571B70, conv = thiscall, name = "CEntity::RegisterReference-", expect = "55 8B E9 8A 45 36", this = "CEntity",
        entry_eax)]
-pub fn register_reference(this: GPtr<u8>, r: GPtr<u8>) -> u32 {
+pub fn register_reference(this: Entity, r: GPtr<u8>) -> u32 {
     // read before any call: a nested `entry_eax` port overwrites it
     let entry = sa_core::abi::entry_eax();
-    if rd::<u8>(this, 0x36) & 7 == 1 && rd::<u32>(this, 0x1C) & 0x0440_0000 == 0 && rd::<u8>(this, 0x2E) == 0 {
+    if rd::<u8>(this.ptr(), 0x36) & 7 == 1 && this.flags().read().bits() & 0x0440_0000 == 0 && this.ipl_index().read() == 0 {
         return entry & 0xFFFF_FF00;
     }
-    let mut n = rd::<GPtr<u8>>(this, 0x24);
+    let mut n = this.references().read();
     while !n.is_null() {
         if rd::<GPtr<u8>>(n, 4) == r {
             return n.addr() as u32;
@@ -1207,7 +1213,7 @@ pub fn register_reference(this: GPtr<u8>, r: GPtr<u8>) -> u32 {
                 if (b as i8) >= 0 {
                     let ent = GPtr::<u8>::from_addr(rd::<u32>(p, 0).wrapping_add(i.wrapping_mul(size)) as usize);
                     if !ent.is_null() {
-                        prune_references(ent);
+                        prune_references(ent.into());
                         e = empty.read();
                         if !e.is_null() {
                             break 'pools;
@@ -1221,26 +1227,26 @@ pub fn register_reference(this: GPtr<u8>, r: GPtr<u8>) -> u32 {
         }
     }
     empty.write(rd(e, 0));
-    wr::<GPtr<u8>>(e, 0, rd(this, 0x24));
-    wr::<GPtr<u8>>(this, 0x24, e);
+    wr::<GPtr<u8>>(e, 0, this.references().read());
+    this.references().write(e);
     wr::<GPtr<u8>>(e, 4, r);
     e.addr() as u32
 }
 
 /// `CEntity` scalar deleting destructor (0x536C20, `ret 4`): `~CEntity`, then `operator delete`.
 #[hook(addr = 0x536C20, conv = thiscall, name = "CEntity::`scalar deleting destructor'", expect = "56 8B F1 E8 68 F2 FF FF", this = "CEntity")]
-pub fn entity_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
-    entity_destructor(this);
+pub fn entity_scalar_dtor(this: Entity, flags: u32) -> GPtr<u8> {
+    entity_destructor(this.into());
     if flags & 1 != 0 {
-        crt_free(this);
+        crt_free(this.into());
     }
-    this
+    this.into()
 }
 
 /// `CDummyPed` scalar deleting destructor (0x5DE310, `ret 4`): `~CDummyPed`, then the dummy pool.
 #[hook(addr = 0x5DE310, conv = thiscall, name = "FUN_005de310", expect = "56 8B F1 E8 E8 FF FF FF", this = "CDummyPed")]
 pub fn dummy_ped_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
-    dummy_ped_dtor(this);
+    dummy_ped_dtor(this.into());
     if flags & 1 != 0 {
         dummy_delete(this);
     }
@@ -1250,12 +1256,12 @@ pub fn dummy_ped_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
 /// `CPlaceable` scalar deleting destructor (0x54F5D0, catalogue `CPlaceable::~CPlaceable`, `ret 4`):
 /// the destructor body inlined, then `operator delete`.
 #[hook(addr = 0x54F5D0, conv = thiscall, name = "CPlaceable::~CPlaceable", expect = "56 8B F1 8B 46 14", this = "CPlaceable")]
-pub fn placeable_scalar_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
+pub fn placeable_scalar_dtor(this: Placeable, flags: u32) -> GPtr<u8> {
     placeable_dtor(this);
     if flags & 1 != 0 {
-        crt_free(this);
+        crt_free(this.into());
     }
-    this
+    this.into()
 }
 
 /// `CPlaceable::ShutdownMatrixArray` (0x54EFD0): destroys and frees the matrix link array (0xB74480,
@@ -1274,8 +1280,8 @@ pub fn shutdown_matrix_array() {
 /// `CEntity::SetRwObjectAlpha(int32)` (0x5332C0, `ret 4`): atomic (type 1) → geometry flag and
 /// material alphas; clump (type 2) → `SetAtomicAlpha` for every atomic.
 #[hook(addr = 0x5332C0, conv = thiscall, name = "CEntity::SetRwObjectAlpha", expect = "8B 41 18 85 C0", this = "CEntity")]
-pub fn set_rw_object_alpha(this: GPtr<u8>, alpha: u32) {
-    let o = rd::<GPtr<u8>>(this, 0x18);
+pub fn set_rw_object_alpha(this: Entity, alpha: u32) {
+    let o = this.rw_object().read();
     if o.is_null() {
         return;
     }
@@ -1295,21 +1301,21 @@ pub fn set_rw_object_alpha(this: GPtr<u8>, alpha: u32) {
 /// `CPlaceable::GetMatrix` (0x411990): allocates the matrix (and fills it from the placement,
 /// `CSimpleTransform::UpdateMatrix`) when there is none; returns it.
 #[hook(addr = 0x411990, conv = thiscall, name = "CPlaceable::GetMatrix", expect = "56 8B F1 8B 46 14", this = "CPlaceable")]
-pub fn get_matrix(this: GPtr<u8>) -> GPtr<u8> {
-    if rd::<GPtr<u8>>(this, 0x14).is_null() {
+pub fn get_matrix(this: Placeable) -> GPtr<u8> {
+    if this.matrix().get().ptr().is_null() {
         allocate_matrix(this);
-        simple_transform_update_matrix(this.byte_add(4), rd(this, 0x14));
+        simple_transform_update_matrix(this.ptr().byte_add(4), this.matrix().get().ptr());
     }
-    rd(this, 0x14)
+    this.matrix().get().ptr()
 }
 
 /// `CEntity::Add()` (0x533020): `Add(GetBoundRect())` through the vtable (slots 0x24 and 4).
 #[hook(addr = 0x533020, conv = thiscall, name = "CEntity::Add-void", expect = "83 EC 10 56 8B F1", this = "CEntity")]
-pub fn add_void(this: GPtr<u8>) {
+pub fn add_void(this: Entity) {
     let mut rect = [0u32; 4];
     let rp = GPtr::from_raw(rect.as_mut_ptr()).cast::<u8>();
-    entity_get_bound_rect(this, rp);
-    entity_add_rect(this, rp);
+    entity_get_bound_rect(this.into(), rp);
+    entity_add_rect(this.into(), rp);
 }
 
 /// `CPtrListSingleLink::~CPtrListSingleLink` (0x43E1A0, `jmp Flush`; non-HOODLUM jump, expect + 1).
@@ -1326,8 +1332,8 @@ pub fn double_link_dtor(this: GPtr<u8>) {
 
 /// The model info's col model bounding sphere centre (+0x18) and radius (+0x24) (`GetIsTouching`,
 /// `GetIsOnScreen` read the model info's, not `GetColModel`).
-fn mi_col(this: GPtr<u8>) -> GPtr<u8> {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+fn mi_col(this: Entity) -> GPtr<u8> {
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     rd(mi, 0x14)
 }
 
@@ -1335,7 +1341,7 @@ fn mi_col(this: GPtr<u8>) -> GPtr<u8> {
 /// goes through the protection chunk at 0x40122A and back): `(r + radius)^2 > |c - pos|^2`, the sum
 /// as `(dz^2 + dx^2) + dy^2` (EAX 0/1).
 #[hook(addr = 0x5344B0, conv = thiscall, name = "CEntity::GetIsTouching-vec", expect = "83 EC 0C 56 8B F1", this = "CEntity")]
-pub fn get_is_touching_vec(this: GPtr<u8>, pos: GPtr<u8>, radius: f32) -> u32 {
+pub fn get_is_touching_vec(this: Entity, pos: GPtr<u8>, radius: f32) -> u32 {
     let mut c = [0u32; 3];
     let cp = GPtr::from_raw(c.as_mut_ptr()).cast::<u8>();
     transform_from_object_space_ref(this, cp, mi_col(this).byte_add(0x18));
@@ -1350,14 +1356,14 @@ pub fn get_is_touching_vec(this: GPtr<u8>, pos: GPtr<u8>, radius: f32) -> u32 {
 /// `CEntity::GetIsTouching(CEntity* other)` (0x5343F0, `ret 4`): `(r_other + r_this)^2 > |c - c_other|^2`,
 /// the sum as `(dz^2 + dy^2) + dx^2` (EAX 0/1).
 #[hook(addr = 0x5343F0, conv = thiscall, name = "CEntity::GetIsTouching-ent", expect = "83 EC 18 56 8B F1", this = "CEntity")]
-pub fn get_is_touching_ent(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
+pub fn get_is_touching_ent(this: Entity, other: GPtr<u8>) -> u32 {
     let mut c = [0u32; 3];
     let mut o = [0u32; 3];
     let cp = GPtr::from_raw(c.as_mut_ptr()).cast::<u8>();
     let op = GPtr::from_raw(o.as_mut_ptr()).cast::<u8>();
     transform_from_object_space_ref(this, cp, mi_col(this).byte_add(0x18));
-    transform_from_object_space_ref(other, op, mi_col(other).byte_add(0x18));
-    let r = x(rd(mi_col(other), 0x24)).fadd_m(rd(mi_col(this), 0x24));
+    transform_from_object_space_ref(other.into(), op, mi_col(other.into()).byte_add(0x18));
+    let r = x(rd(mi_col(other.into()), 0x24)).fadd_m(rd(mi_col(this), 0x24));
     let dx = x(rd(cp, 0)).fsub_m(rd(op, 0));
     let dy = x(rd(cp, 4)).fsub_m(rd(op, 4));
     let dz = x(rd(cp, 8)).fsub_m(rd(op, 8));
@@ -1368,7 +1374,7 @@ pub fn get_is_touching_ent(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
 /// `CEntity::GetIsOnScreen` (0x534540): `TheCamera.IsSphereVisible(centre, radius, mat 0xB6FA74)`, else
 /// with the mirror flag (0xB6F998) the second matrix (0xB6FABC).
 #[hook(addr = 0x534540, conv = thiscall, name = "CEntity::GetIsOnScreen", expect = "83 EC 10 56 8B F1", this = "CEntity")]
-pub fn get_is_on_screen_port(this: GPtr<u8>) -> u8 {
+pub fn get_is_on_screen_port(this: Entity) -> u8 {
     let mut c = [0u32; 3];
     let cp = GPtr::from_raw(c.as_mut_ptr()).cast::<u8>();
     transform_from_object_space_ref(this, cp, mi_col(this).byte_add(0x18));
@@ -1376,7 +1382,7 @@ pub fn get_is_on_screen_port(this: GPtr<u8>) -> u8 {
     if camera_is_sphere_visible(g(THE_CAMERA), cp, r, g(0xB6FA74)) != 0 {
         return 1;
     }
-    if g::<u8>(0xB6F998).read() == 0 {
+    if CAMERA_MIRROR_ACTIVE.get() == 0 {
         return 0;
     }
     camera_is_sphere_visible(g(THE_CAMERA), cp, r, g(0xB6FABC))
@@ -1386,7 +1392,7 @@ pub fn get_is_on_screen_port(this: GPtr<u8>) -> u8 {
 /// 1e6)` stretched to the four xy corners (min, max, (max.x, min.y), (min.x, max.y) with the
 /// original's swap: the max slot gets `fstp(min.x)`) of the col box in world space.
 #[hook(addr = 0x534120, conv = thiscall, name = "CEntity::GetBoundRect", expect = "83 EC 34 56 8B F1", this = "CEntity")]
-pub fn get_bound_rect(this: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> {
+pub fn get_bound_rect(this: Entity, out: GPtr<u8>) -> GPtr<u8> {
     let col = mi_col(this);
     let mut lo = [rd::<u32>(col, 0), rd::<u32>(col, 4), rd::<u32>(col, 8)];
     let mut hi = [rd::<u32>(col, 0xC), rd::<u32>(col, 0x10), rd::<u32>(col, 0x14)];
@@ -1416,9 +1422,9 @@ pub fn get_bound_rect(this: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> {
 /// `CEntity::SetModelIndex(uint32)` (0x532AE0, `ret 4`): `SetModelIndexNoCreate` then
 /// `CreateRwObject` through the vtable (slots 0x18 and 0x1C).
 #[hook(addr = 0x532AE0, conv = thiscall, name = "CEntity::SetModelIndex", expect = "56 8B F1 8B 4C 24 08", this = "CEntity")]
-pub fn set_model_index(this: GPtr<u8>, model: u32) {
-    entity_vset_model_index_no_create(this, model);
-    entity_vcreate_rw_object(this);
+pub fn set_model_index(this: Entity, model: u32) {
+    entity_vset_model_index_no_create(this.into(), model);
+    entity_vcreate_rw_object(this.into());
 }
 
 /// The `ModelIndices` `HasPreRenderEffects` compares against (in its order, after the special types).
@@ -1476,18 +1482,18 @@ pub fn has_pre_render_effects(this: GPtr<u8>) -> u8 {
 /// `HasPreRenderEffects`, bit 14 from model flag 0x2, bit 27 cleared without model flag 0x40; tag
 /// atomics (`AsAtomicModelInfoPtr`, no flag 0x80 at +0x13, special type 6) are added to `CTagManager`.
 #[hook(addr = 0x533700, conv = thiscall, name = "CEntity::SetModelIndexNoCreate", expect = "8B 44 24 04 56 57", this = "CEntity")]
-pub fn set_model_index_no_create(this: GPtr<u8>, model: u32) {
+pub fn set_model_index_no_create(this: Entity, model: u32) {
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(model as i32).read();
-    wr::<u16>(this, 0x22, model as u16);
-    let hp = has_pre_render_effects(this);
-    let f = rd::<u32>(this, 0x1C);
+    this.model_index().write(model as u16);
+    let hp = has_pre_render_effects(this.into());
+    let f = this.flags().read().bits();
     let f = f ^ (((u32::from(hp) << 21) ^ f) & 0x20_0000);
-    wr::<u32>(this, 0x1C, f);
+    this.flags().write(EntityFlags::from_bits_retain(f));
     if rd::<u8>(mi, 0x12) & 2 != 0 {
-        wr::<u32>(this, 0x1C, f | 0x4000);
+        this.flags().write(EntityFlags::from_bits_retain(f | 0x4000));
     }
     if rd::<u8>(mi, 0x12) & 0x40 == 0 {
-        wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xF7FF_FFFF);
+        this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() & 0xF7FF_FFFF));
     }
     if model_info_as_atomic(mi).is_null() {
         return;
@@ -1496,7 +1502,7 @@ pub fn set_model_index_no_create(this: GPtr<u8>, model: u32) {
         return;
     }
     if rd::<u16>(model_info_as_atomic(mi), 0x12) & 0x7800 == 0x3000 {
-        tag_manager_add_tag(this);
+        tag_manager_add_tag(this.into());
     }
 }
 
@@ -1522,14 +1528,14 @@ pub fn is_entity_pointer_valid(e: GPtr<u8>) -> u8 {
 /// (`GetMatrix() * effect.pos`) of the first trigger-point 2d effect (type 8) with that index (+0x10);
 /// zero when none. Returns `out`.
 #[hook(addr = 0x533380, conv = thiscall, name = "CEntity::FindTriggerPointCoors", expect = "51 53 8B D9 0F BF 43 22", this = "CEntity")]
-pub fn find_trigger_point_coors(this: GPtr<u8>, out: GPtr<u8>, index: i32) -> GPtr<u8> {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+pub fn find_trigger_point_coors(this: Entity, out: GPtr<u8>, index: i32) -> GPtr<u8> {
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     let n = i32::from(rd::<u8>(mi, 0xD));
     let mut i = 0;
     while i < n {
         let e = model_info_get_2d_effect(mi, i);
         if rd::<u8>(e, 0xC) == 8 && rd::<i32>(e, 0x10) == index {
-            let m = get_matrix(this);
+            let m = get_matrix(this.into());
             matrix_mul_vec(out.cast::<u8>(), m, e);
             return out;
         }
@@ -1545,19 +1551,19 @@ pub fn find_trigger_point_coors(this: GPtr<u8>, out: GPtr<u8>, index: i32) -> GP
 /// link (+0x28) removed, animated-UV atomics (model type 5 with flag 0x100 at +0x12, not objects)
 /// leave `CWorld::ms_listMovingEntityPtrs` (0xB9ACC8), effects destroyed; then the RwObject is null.
 #[hook(addr = 0x533FB0, conv = thiscall, name = "CEntity::DetachFromRwObject", expect = "56 8B F1 8B 46 18", this = "CEntity")]
-pub fn detach_from_rw_object(this: GPtr<u8>) {
-    if !rd::<GPtr<u8>>(this, 0x18).is_null() {
-        let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+pub fn detach_from_rw_object(this: Entity) {
+    if !this.rw_object().read().is_null() {
+        let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
         model_info_remove_ref(mi.cast::<sa_stream::shared::CBaseModelInfo>());
-        streaming_remove_entity(rd(this, 0x28));
-        wr::<u32>(this, 0x28, 0);
-        let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
-        if model_info_get_type(mi) == 5 && rd::<u8>(mi, 0x13) & 1 != 0 && rd::<u8>(this, 0x36) & 7 != 4 {
-            double_link_delete_item(g(0xB9ACC8), this);
+        streaming_remove_entity(this.streaming_link().read());
+        this.streaming_link().write(GPtr::NULL);
+        let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
+        if model_info_get_type(mi) == 5 && rd::<u8>(mi, 0x13) & 1 != 0 && this.info().kind().get() != 4 {
+            double_link_delete_item(g(0xB9ACC8), this.into());
         }
-        entity_destroy_effects(this);
+        entity_destroy_effects(this.into());
     }
-    wr::<u32>(this, 0x18, 0);
+    this.rw_object().write(GPtr::NULL);
 }
 
 /// `CEntity::MaterialUpdateUVAnimCB(RpMaterial*, void*)` (0x532D70, cdecl): advances an animated
@@ -1565,7 +1571,7 @@ pub fn detach_from_rw_object(this: GPtr<u8>) {
 #[hook(addr = 0x532D70, conv = cdecl, name = "CEntity::MaterialUpdateUVAnimCB", expect = "56 8B 74 24 08")]
 pub fn material_update_uv_anim_cb(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
     if rp_material_uv_anim_exists(m) != 0 {
-        let dt = x(g::<f32>(TIME_STEP).read()).fmul_m(F_0_02).to_f32();
+        let dt = x(TIME_STEP.get()).fmul_m(F_0_02).to_f32();
         rp_material_uv_anim_add_anim_time(m, dt);
         rp_material_uv_anim_apply_update(m);
     }
@@ -1575,37 +1581,37 @@ pub fn material_update_uv_anim_cb(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
 /// `CEntity::UpdateRpHAnim` (0x532B20; the flag test runs in the protection chunk at 0x401E1A): for
 /// skinned clumps without flag 0x800000 (+0x1C), `RpHAnimHierarchyUpdateMatrices`.
 #[hook(addr = 0x532B20, conv = thiscall, name = "CEntity::UpdateRpHAnim", expect = "56 8B F1 8B 46 18", this = "CEntity")]
-pub fn update_rp_h_anim(this: GPtr<u8>) {
-    let a = rw_get_first_atomic(rd(this, 0x18));
+pub fn update_rp_h_anim(this: Entity) {
+    let a = rw_get_first_atomic(this.rw_object().read());
     if a.is_null() || GPtr::<u8>::from_addr(rp_skin_geometry_get_skin(rd(a, 0x18)) as usize).is_null() {
         return;
     }
-    if rd::<u32>(this, 0x1C) & 0x80_0000 != 0 {
+    if this.flags().read().bits() & 0x80_0000 != 0 {
         return;
     }
-    rp_h_anim_hierarchy_update_matrices(rw_get_anim_hierarchy_from_skin_clump(rd(this, 0x18)));
+    rp_h_anim_hierarchy_update_matrices(rw_get_anim_hierarchy_from_skin_clump(this.rw_object().read()));
 }
 
 /// `CEntity::ModifyMatrixForCrane` (0x533170): unless paused (0xB7CB49 / 0xB7CB48), rotates the RW
 /// frame about z by `(timeMs & 0x3FF) * 0.0061328127` through a temporary `CMatrix` attached to it.
 /// (The SEH frame around the temporary is not built: stack only.)
 #[hook(addr = 0x533170, conv = thiscall, name = "CEntity::ModifyMatrixForCrane", expect = "64 A1 00 00 00 00", this = "CEntity")]
-pub fn modify_matrix_for_crane(this: GPtr<u8>) {
+pub fn modify_matrix_for_crane(this: Entity) {
     if g::<u8>(0xB7CB49).read() != 0 || g::<u8>(0xB7CB48).read() != 0 {
         return;
     }
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let rw = this.rw_object().read();
     if rw.is_null() || rd::<GPtr<u8>>(rw, 4).byte_add(0x10).is_null() {
         return;
     }
     let mut tmp = [0u32; 0x12];
     let tp = GPtr::from_raw(tmp.as_mut_ptr()).cast::<u8>();
     matrix_ctor_attach(tp, rd::<GPtr<u8>>(rw, 4).byte_add(0x10), 0);
-    let t = g::<i32>(TIME_MS).read() & 0x3FF;
+    let t = (TIME_MS.get() as i32) & 0x3FF;
     let a = xi(t).fmul_m(F_CRANE).to_f32();
     matrix_set_rotate_z_only(tp, a);
     matrix_update_rw_attached(tp);
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let rw = this.rw_object().read();
     if !rw.is_null() {
         rw_frame_update_objects(rd(rw, 4));
     }
@@ -1623,15 +1629,15 @@ pub fn update_anim(this: GPtr<u8>) {
         return;
     }
     let (ts, flag) = if rd::<u8>(this, 0x36) & 7 == 4 && rd::<u8>(this, 0x13C) == 4 {
-        (g::<f32>(TIME_STEP_NON_CLIPPED).read(), 1u32)
+        (TIME_STEP_NON_CLIPPED.get(), 1u32)
     } else {
         if rd::<u32>(this, 0x1C) & 0x2_0000 == 0 {
-            let off = u32::from(get_is_on_screen(this) == 0);
+            let off = u32::from(get_is_on_screen(this.into()) == 0);
             let f = rd::<u32>(this, 0x1C);
             wr::<u32>(this, 0x1C, f ^ (((off << 17) ^ f) & 0x2_0000));
         }
         let s = rd::<u32>(this, 0x1C) >> 17;
-        (g::<f32>(TIME_STEP).read(), (s ^ 1) & 0xFFFF_FF01)
+        (TIME_STEP.get(), (s ^ 1) & 0xFFFF_FF01)
     };
     let step = x(ts).fmul_m(F_0_02).to_f32();
     rp_anim_blend_clump_update_animations(rd(this, 0x18), step, flag);
@@ -1652,7 +1658,7 @@ pub fn attach_to_rw_object(this: GPtr<u8>, rw: GPtr<u8>, update: u8) {
         return;
     }
     if update != 0 {
-        let m = get_matrix(this);
+        let m = get_matrix(this.into());
         matrix_update_matrix(m, rd::<GPtr<u8>>(rd(this, 0x18), 4).byte_add(0x10));
     }
     if rd::<u8>(rd(this, 0x18), 0) == 2 {
@@ -1684,8 +1690,8 @@ pub fn attach_to_rw_object(this: GPtr<u8>, rw: GPtr<u8>, update: u8) {
 /// link, buildings decrement 0xB71804, moving-list node, effects) and finally
 /// `RemoveEscalatorsForEntity` (tail jump).
 #[hook(addr = 0x534030, conv = thiscall, name = "CEntity::DeleteRwObject", expect = "56 8B F1 57 8B 7E 18", this = "CEntity")]
-pub fn delete_rw_object(this: GPtr<u8>) {
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+pub fn delete_rw_object(this: Entity) {
+    let rw = this.rw_object().read();
     if rw.is_null() {
         return;
     }
@@ -1704,20 +1710,20 @@ pub fn delete_rw_object(this: GPtr<u8>) {
         }
         _ => {}
     }
-    wr::<u32>(this, 0x18, 0);
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+    this.rw_object().write(GPtr::NULL);
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     model_info_remove_ref(mi.cast::<sa_stream::shared::CBaseModelInfo>());
-    streaming_remove_entity(rd(this, 0x28));
-    wr::<u32>(this, 0x28, 0);
-    if rd::<u8>(this, 0x36) & 7 == 1 {
+    streaming_remove_entity(this.streaming_link().read());
+    this.streaming_link().write(GPtr::NULL);
+    if rd::<u8>(this.ptr(), 0x36) & 7 == 1 {
         let n = g::<i32>(0xB71804);
         n.write(n.read().wrapping_sub(1));
     }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
-    if model_info_get_type(mi) == 5 && rd::<u8>(mi, 0x13) & 1 != 0 && rd::<u8>(this, 0x36) & 7 != 4 {
-        double_link_delete_item(g(0xB9ACC8), this);
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
+    if model_info_get_type(mi) == 5 && rd::<u8>(mi, 0x13) & 1 != 0 && this.info().kind().get() != 4 {
+        double_link_delete_item(g(0xB9ACC8), this.into());
     }
-    entity_destroy_effects(this);
+    entity_destroy_effects(this.into());
     remove_escalators_for_entity(this);
 }
 

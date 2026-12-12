@@ -791,7 +791,7 @@ pub fn setup_map_entity_visibility(e: GPtr<u8>, mi: GPtr<u8>, dist: f32, time_in
         if rd::<u8>(e, 0x1C) & 0x80 == 0 {
             return 0;
         }
-        if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e) != 0 {
+        if entity_get_is_on_screen(e.into()) == 0 || entity_is_entity_occluded(e) != 0 {
             mark_model_offscreen(mi);
             return 2;
         }
@@ -828,7 +828,7 @@ pub fn setup_map_entity_visibility(e: GPtr<u8>, mi: GPtr<u8>, dist: f32, time_in
         if rd::<u8>(e, 0x1C) & 0x80 == 0 {
             return 0;
         }
-        if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e) != 0 {
+        if entity_get_is_on_screen(e.into()) == 0 || entity_is_entity_occluded(e) != 0 {
             mark_model_offscreen(mi);
             return 0;
         }
@@ -906,7 +906,7 @@ pub fn setup_entity_visibility(e: GPtr<u8>, out: GPtr<f32>) -> i32 {
             if flags & 0x80 == 0 && (rd::<u32>(g(0xC7C724), 0) == 0 || rd::<u16>(e, 0x22) != 0) {
                 return 0;
             }
-            if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e) != 0 {
+            if entity_get_is_on_screen(e.into()) == 0 || entity_is_entity_occluded(e) != 0 {
                 return 2;
             }
             if rd::<u32>(e, 0x1C) & 0x4000 == 0 {
@@ -983,7 +983,7 @@ fn setup_entity_visibility_dynamic(e: GPtr<u8>) -> i32 {
     if fun_407000(e) == 0 && etype(e) == 2 {
         return 0;
     }
-    if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e) != 0 {
+    if entity_get_is_on_screen(e.into()) == 0 || entity_is_entity_occluded(e) != 0 {
         return 2;
     }
     let f = rd::<u32>(e, 0x1C);
@@ -1141,7 +1141,7 @@ pub fn scan_sector_list(sx: i32, sy: i32) {
                 2 => add_invisible_if_near(e),
                 3 => {
                     if rd::<u8>(g(0x9654B0), 0) != 0
-                        || entity_get_is_on_screen(e) == 0
+                        || entity_get_is_on_screen(e.into()) == 0
                         || rd::<u8>(g(0xB76851), 0) != 0
                     {
                         continue;

@@ -171,7 +171,7 @@ pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, en
             get_triangle_point(cd.cast(), GPtr::<f32>::from_raw(p.as_mut_ptr()).cast(), i32::from(rd::<u16>(tri, 2 * j as isize)));
         }
         if rd::<u32>(ent, 0x14) == 0 {
-            allocate_matrix(ent);
+            allocate_matrix(ent.into());
             simple_transform_update_matrix(ent.byte_add(4), rd::<GPtr<u8>>(ent, 0x14));
         }
         let mut v = [[0f32; 3]; 3];

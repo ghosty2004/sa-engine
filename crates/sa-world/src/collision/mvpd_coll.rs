@@ -17,6 +17,8 @@ use crate::world::common::{g, rd, wr, x, xi};
 
 use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise;
+use sa_core::rdata::ONE_OVER_128;
+use sa_core::rdata::ZERO;
 
 /// The values the six-way switch puts in place for the shared 2D test: the first vertex's two coordinates in
 /// ST0/ST1 (`a`, `b`) and six stack slots.
@@ -47,7 +49,7 @@ fn axis_case(dir: u32, v: &[[f32; 3]; 3], p: &[f32; 3]) -> Tri2d {
 /// `(c38 - b)(c0 - a) - (c2c - a)(c8 - b) < 0`, when `(c4 - b)(c0 - a) - (cc - a)(c8 - b) > 0`, or when
 /// `(c0 - c2c)(c4 - c38) - (c8 - c38)(cc - c2c) < 0` (ordered compares; NaN passes every test).
 fn tri_2d_inside(t: &Tri2d) -> bool {
-    let zero = g::<f32>(0x858B50).read();
+    let zero = ZERO.get();
     let ca = x(t.c0).fsub(t.a);
     let q = x(t.c8).fsub(t.b);
     let r1 = x(t.c38).fsub(t.b).fmul(ca);
@@ -96,8 +98,8 @@ fn intersect(nx: X87, ny: f32, nz: f32, d: f32, s: [f32; 3], e: [f32; 3], pxs: f
        note = "overwrites its line/plane argument slots; dir > 5 reads two uninitialised locals")]
 pub fn test_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>) -> u8 {
     let k1 = g::<f32>(0x858BFC).read();
-    let k2 = g::<f32>(0x858B88).read();
-    let zero = g::<f32>(0x858B50).read();
+    let k2 = ONE_OVER_128.get();
+    let zero = ZERO.get();
     let nx = xi(rd::<i16>(plane, 0) as i32).fmul_m(k1);
     let ny = xi(rd::<i16>(plane, 2) as i32).fmul_m(k1).to_f32();
     let nz = xi(rd::<i16>(plane, 4) as i32).fmul_m(k1).to_f32();
@@ -129,7 +131,7 @@ pub fn test_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane:
 
 /// `|v|` as the original computes it (`fchs` when `v < 0`, ordered).
 fn fabs_cmp(v: f32) -> X87 {
-    if x(v).fcom(x(g::<f32>(0x858B50).read())).test_parity(5) { x(v) } else { x(v).fchs() }
+    if x(v).fcom(x(ZERO.get())).test_parity(5) { x(v) } else { x(v).fchs() }
 }
 
 /// `CCollision::IsStoredPolyStillValidVerticalLine(const CVector& pos, float z, CColPoint&, CStoredCollPoly*)`
@@ -157,7 +159,7 @@ pub fn is_stored_poly_still_valid_vertical_line(pos: GPtr<u8>, z: f32, cp: GPtr<
     let mut n = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(GPtr::from_raw(&mut n).cast()));
     let d = x(n[2]).fmul_m(v[0][2]).fadd(x(n[1]).fmul_m(v[0][1])).fadd(x(n[0]).fmul_m(v[0][0])).to_f32();
-    let zero = x(g::<f32>(0x858B50).read());
+    let zero = x(ZERO.get());
     let le = |p: X87, q: X87| p.fcom(q).test_any(0x41);
     let dir: u32 = if !le(fabs_cmp(n[0]), fabs_cmp(n[1])) && !le(fabs_cmp(n[0]), fabs_cmp(n[2])) {
         if x(n[0]).fcom(zero).test_any(0x41) { 1 } else { 0 }

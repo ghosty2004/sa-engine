@@ -20,6 +20,7 @@ use sa_world::world::common::entity_pos;
 use sa_core::bindings::find_player_ped;
 use sa_core::bindings::find_player_vehicle;
 use sa_world::bindings::can_physical_be_damaged as physical_can_be_damaged;
+use sa_world::views::VehicleFlags;
 
 /// The wheel quadrant of the point relative to the vehicle (forward and right components, z ignored
 /// as `axis.z * 0.0`): a bike gives 0 (front) or 2 (rear); a car 0/1 (front left/right) or 2/3
@@ -76,16 +77,16 @@ impl Automobile {
         }
         let model = self.model_index().read() as i16;
         let k = |bits: u32| xi(i32::from(v)).fmul_m(f32::from_bits(bits));
-        if model == 0x196 && rd::<u32>(self.into(), 0x6A0) != 0 {
+        if model == 0x196 && rd::<u32>(self.ptr(), 0x6A0) != 0 {
             return k(0x3951_B717);
         }
         if model == 0x1BB {
             return k(0xB8D1_B717);
         }
-        if model == 0x1E6 && rd::<u32>(self.into(), 0x698) != 0 {
+        if model == 0x1E6 && rd::<u32>(self.ptr(), 0x698) != 0 {
             return k(0x3951_B717);
         }
-        if model == 0x250 && rd::<u32>(self.into(), 0x6A8) != 0 {
+        if model == 0x250 && rd::<u32>(self.ptr(), 0x6A8) != 0 {
             return k(0x391D_4952);
         }
         if model == 0x212 {
@@ -103,7 +104,7 @@ impl Automobile {
        expect = "56 8B F1 F6 86 2A 04 00 00 20",
        route = "L2", hazards = "none")]
 pub fn vehicle_can_vehicle_be_damaged(this: Vehicle, damager: GPtr<u8>, weapon: u32, out: GPtr<u8>) -> u8 {
-    if rd::<u8>(this.into(), 0x42A) & 0x20 == 0 {
+    if !this.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
         return 0;
     }
     if this.info().status().get() != 0

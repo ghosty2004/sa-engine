@@ -13,6 +13,7 @@ use sa_core::{hook, orig};
 use crate::common::{b, rd, wr, x};
 use sa_core::bindings::rw_matrix_transform;
 use sa_world::bindings::col_sphere_set;
+use sa_world::views::VehicleFlags;
 
 
 orig! {
@@ -108,12 +109,12 @@ impl Bike {
     /// `m_aBikeNodes[comp] != null` (+0x5A0, no range check).
     #[hook(addr = 0x6B59E0, conv = thiscall, name = "CBike::IsComponentPresent", expect = "8B 44 24 04 8B 94 81 A0 05 00 00", this = "CBike")]
     pub fn is_component_present(self, comp: i32) -> u8 {
-        b(rd::<u32>(self.into(), (comp as isize).wrapping_mul(4).wrapping_add(0x5A0)) != 0)
+        b(rd::<u32>(self.ptr(), (comp as isize).wrapping_mul(4).wrapping_add(0x5A0)) != 0)
     }
 
     #[hook(addr = 0x6B7130, conv = thiscall, name = "CBike::PlayHornIfNecessary", expect = "F6 81 DB 03 00 00 03", this = "CBike")]
     pub fn play_horn_if_necessary(self) {
-        if rd::<u8>(self.into(), 0x3DB) & 3 != 0 {
+        if rd::<u8>(self.ptr(), 0x3DB) & 3 != 0 {
             v_play_car_horn(self.into());
         }
     }
@@ -128,7 +129,7 @@ impl Bike {
 
     #[hook(addr = 0x6B7050, conv = thiscall, name = "CBike::Fix", expect = "80 A1 2A 04 00 00 FE", this = "CBike")]
     pub fn fix(self) {
-        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_DAMAGED);
         self.bike_flags().update(|f| f.difference(BikeFlags::ENGINE_ON_FIRE));
         self.wheel_status().at(0).write(0);
         self.wheel_status().at(1).write(0);
@@ -137,8 +138,8 @@ impl Bike {
     #[hook(addr = 0x6B67B0, conv = thiscall, name = "CBike::RemoveRefsToVehicle", expect = "8B 54 24 04 8D 81 C0 07 00 00", this = "CBike")]
     pub fn remove_refs_to_vehicle(self, e: u32) {
         for k in 0..4 {
-            if rd::<u32>(self.into(), 0x7C0 + 4 * k) == e {
-                wr::<u32>(self.into(), 0x7C0 + 4 * k, 0);
+            if rd::<u32>(self.ptr(), 0x7C0 + 4 * k) == e {
+                wr::<u32>(self.ptr(), 0x7C0 + 4 * k, 0);
             }
         }
     }
@@ -160,7 +161,7 @@ impl Bike {
             wr::<u32>(wheel_col, 4 * k, rd::<u32>(cm, 4 * k));
         }
         let wheel = |frame_off: isize, size: isize, slot: isize, piece: u32| {
-            let frame = rd::<GPtr<u8>>(self.into(), frame_off);
+            let frame = rd::<GPtr<u8>>(self.ptr(), frame_off);
             let mut m = [0u32; 16];
             let mp: GPtr<u8> = GPtr::from_raw(m.as_mut_ptr()).cast();
             for k in 0..16 {

@@ -48,6 +48,9 @@ use sa_core::field::rd3f as read3;
 
 use sa_core::field::write3;
 use sa_world::world::common::entity_pos;
+use sa_core::view::View;
+use sa_world::views::Ped;
+use sa_world::views::Vehicle;
 
 fn front_dummy(mi: GPtr<u8>) -> [f32; 3] {
     let s = rd::<GPtr<u8>>(mi, 0x5C);
@@ -327,7 +330,7 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
     if (vtype == 9 && sub != 10) || sub == 2 {
         drv_off = GPtr::NULL;
         psg_off = GPtr::NULL;
-        if bike_side_entry(ped, veh, door) && is_room_for_ped_to_leave_car_o(veh, 0x12, GPtr::NULL) != 0 {
+        if bike_side_entry(ped.into(), veh.into(), door) && is_room_for_ped_to_leave_car_o(veh, 0x12, GPtr::NULL) != 0 {
             wr::<i32>(door, 0, 0x12);
             let mut p = [0f32; 3];
             get_position_to_open_car_door_o(vp(&mut p), veh, 0x12);
@@ -425,28 +428,28 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
     take(8, rf)
 }
 
-fn bike_side_entry(ped: GPtr<u8>, veh: GPtr<u8>, door: GPtr<u8>) -> bool {
-    let task = task_manager_get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
+fn bike_side_entry(ped: Ped, veh: Vehicle, door: GPtr<u8>) -> bool {
+    let task = task_manager_get_active_task(ped.intelligence().read().byte_add(4));
     if task_get_type(task) == 0x2BC {
         return false;
     }
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    if jp5(x(rd::<f32>(m, 8)).fabs(), x(kf(0x858B1C))) {
+    let m = veh.matrix().get();
+    if jp5(x(m.right().z().read()).fabs(), x(kf(0x858B1C))) {
         return false;
     }
     let vp_ = read3(if m.is_null() {
-        veh.byte_add(4)
+        veh.ptr().byte_add(4)
     } else {
-        m.byte_add(0x30)
+        m.ptr().byte_add(0x30)
     });
-    let pp = read3(entity_pos(ped));
+    let pp = read3(entity_pos(ped.into()));
     let dx = x(pp[0]).fsub_m(vp_[0]);
     let dy = x(pp[1]).fsub_m(vp_[1]);
     let bearing = dx.fchs().fpatan(dy);
     let heading = if m.is_null() {
-        x(rd::<f32>(veh, 0x10))
+        x(veh.placement().heading().read())
     } else {
-        x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)))
+        x(m.forward().x().read()).fchs().fpatan(x(m.forward().y().read()))
     };
     let mut d = bearing.fsub(heading);
     let pi = x(kf(0x858CB8));
@@ -459,16 +462,16 @@ fn bike_side_entry(ped: GPtr<u8>, veh: GPtr<u8>, door: GPtr<u8>) -> bool {
         return false;
     }
     let want = rd::<i32>(door, 0);
-    if ped_is_player(ped) != 0 {
-        let pd = rd::<GPtr<u8>>(ped, 0x480);
+    if ped_is_player(ped.into()) != 0 {
+        let pd = ped.player_data().read();
         if !jne_mask(x(rd::<f32>(pd, 0x14)), x(kf(0x858CE8)), 0x41) && want == 0 {
             return true;
         }
     }
-    if ped_is_player(ped) == 0
-        && rd::<u32>(ped, 0x598) != 6
-        && rd::<u32>(ped, 0x534) == 6
-        && rd::<i8>(rd::<GPtr<u8>>(ped, 0x59C), 0x25) > 0x41
+    if ped_is_player(ped.into()) == 0
+        && (ped.ped_type().read() as u32) != 6
+        && (ped.move_state().read() as u32) == 6
+        && rd::<i8>(ped.stats().read(), 0x25) > 0x41
         && want == 0
     {
         return true;

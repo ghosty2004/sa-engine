@@ -42,12 +42,12 @@ pub fn idle_cam_set_target(this: IdleCam, target: GPtr<u8>) {
     }
     if !target.is_null() {
         if !old.is_null() {
-            entity_clean_up_old_reference(old.ptr(), this.ptr().cast::<u8>());
+            entity_clean_up_old_reference(old.ptr().into(), this.ptr().cast::<u8>());
         }
         this.target().set(target.into());
-        entity_register_reference(target, this.ptr());
+        entity_register_reference(target.into(), this.ptr());
     } else if !old.is_null() {
-        entity_clean_up_old_reference(old.ptr(), this.ptr().cast::<u8>());
+        entity_clean_up_old_reference(old.ptr().into(), this.ptr().cast::<u8>());
         this.target().write(None);
     }
     this.time_slerp_started().write(now);

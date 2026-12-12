@@ -66,10 +66,9 @@ orig! {
     fn v_get_tow_bar_pos(v: GPtr<u8>, out: GPtr<u8>, b: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xF0 => unported;
 }
 
-const TIME_STEP: usize = 0xB7_CB5C;
 const F1: u32 = 0x3F80_0000;
 fn corona_range() -> u32 {
-    x(g::<f32>(0xB6_F118).read()).fmul_m(ONE_HUNDRED_FIFTY.get()).to_f32().to_bits()
+    x(LOD_DIST_MULTIPLIER.get()).fmul_m(ONE_HUNDRED_FIFTY.get()).to_f32().to_bits()
 }
 
 fn rv(p: GPtr<u8>, off: isize) -> CVector {
@@ -83,7 +82,7 @@ use sa_math::fpu::xc as c;
 use sa_math::fpu::st0;
 
 fn ts() -> f32 {
-    g::<f32>(TIME_STEP).read()
+    TIME_STEP.get()
 }
 
 use sa_math::fpu::le_or_nan as le;
@@ -91,6 +90,15 @@ use sa_math::fpu::le_or_nan as le;
 use sa_math::fpu::ge_or_nan as ge;
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use sa_core::rdata::MINUS_TWO;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::timer::TIME_MS;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_world::views::VehicleFlags;
+use sa_world::views::VehicleFlags2;
+use sa_core::timer::TIME_STEP;
+use crate::views::AutomobileFlags;
+use sa_core::game::CURR_AREA;
 
 fn frame(this: GPtr<u8>, node: isize) -> GPtr<u8> {
     rd::<GPtr<u8>>(this, 0x648 + 4 * node)
@@ -129,27 +137,27 @@ impl Automobile {
         }
         // L124: the collision data
         let col_data = rd::<GPtr<u8>>(get_col_model(self.into()), 0x2C);
-        if rd::<u8>(self.into(), 0x42B) & 1 != 0 && (self.sub_kind().read().into_raw() as u32) != 1 {
+        if self.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) && (self.sub_kind().read().into_raw() as u32) != 1 {
             v_do_burst_and_soft_ground_ratios(self.into());
             for i in 0..4isize {
                 let r = ld(self.into(), 0x878 + 4 * i)
-                    .fdiv_m(rd::<f32>(self.into(), 0x888 + 4 * i))
+                    .fdiv_m(rd::<f32>(self.ptr(), 0x888 + 4 * i))
                     .fsubr_m(ONE.get());
                 let q = ld(self.into(), 0x7D4 + 4 * i).fsub(r).fdiv(c(F1).fsub(r)).to_f32();
                 let lines = rd::<GPtr<u8>>(col_data, 0x10);
                 let mut v = ld(lines, 0x20 * i + 8);
                 if !le(x(q), X87::zero()) {
-                    v = v.fsub(x(q).fmul_m(rd::<f32>(self.into(), 0x878 + 4 * i)));
+                    v = v.fsub(x(q).fmul_m(rd::<f32>(self.ptr(), 0x878 + 4 * i)));
                 }
                 let cur = 0x838 + 4 * i;
                 let direct = !ge(ld(self.into(), 0x7D4 + 4 * i), c(F1)) && !v.fcom(ld(self.into(), cur)).test_any(0x41);
                 if !direct {
                     v = v
-                        .fsub_m(rd::<f32>(self.into(), cur))
+                        .fsub_m(rd::<f32>(self.ptr(), cur))
                         .fmul_m(THREE_QUARTERS.get())
-                        .fadd_m(rd::<f32>(self.into(), cur));
+                        .fadd_m(rd::<f32>(self.ptr(), cur));
                 }
-                wr::<f32>(self.into(), cur, v.to_f32());
+                wr::<f32>(self.ptr(), cur, v.to_f32());
             }
         }
         let m: MatrixLink = self.matrix().get();
@@ -165,40 +173,40 @@ impl Automobile {
         let model = self.model_index().read();
         if model != 0xFFFE && model != 0x21B && model != 0x1B9 {
             if self.info().status().get() == 2 {
-                simple_wheel_contacts(self.into());
+                simple_wheel_contacts(self);
             }
             let st = self.info().status().get();
             if st <= 3 {
                 wheel_particles(self.into(), speed);
             }
         }
-        if rd::<u32>(self.into(), 0x654) != 0 {
-            middle_wheel_particles(self.into(), speed);
+        if rd::<u32>(self.ptr(), 0x654) != 0 {
+            middle_wheel_particles(self, speed);
         }
         if cam_no_rain() == 0
             && player_no_rain() == 0
             && !ge(x(fwd_speed).fabs(), c(0x41A0_0000))
             && !le(x(g::<f32>(0xC8_1324).read()), c(0x3CA3_D70A))
-            && g::<u32>(0xB7_2914).read() == 0
+            && (CURR_AREA.get() as u32) == 0
         {
             add_water_splash_particles(self.into());
         }
-        if rd::<u8>(self.into(), 0x428) & 0x10 != 0
+        if self.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON)
             && !HandlingData::from(Vehicle::from(self).handling_data().read()).model_flags().read().contains(HandlingModelFlags::NO_EXHAUST)
             && !ge(x(fwd_speed), c(0x4302_0000))
-            && rd::<u8>(self.into(), 0x42B) & 0x40 == 0
-            && rd::<u8>(self.into(), 0x42E) & 0x80 == 0
+            && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING)
+            && !self.vehicle_flags2().byte_intersects(VehicleFlags2::DISABLE_PARTICLES)
         {
             add_exhaust_particles(self.into());
         }
         add_damaged_vehicle_particles(self.into());
-        model_lights(self.into(), model);
+        model_lights(self, model);
 
         let model = self.model_index().read();
         if model != 0x1B9
             && model != 0xFFFE
             && model != 0x1B0
-            && rd::<u8>(self.into(), 0x42C) & 0x80 == 0
+            && !self.vehicle_flags2().byte_intersects(VehicleFlags2::IS_RC_VEHICLE)
             && get_vehicle_appearance(self.into()) != 3
         {
             let model = self.model_index().read();
@@ -208,7 +216,7 @@ impl Automobile {
         if !(find_player_vehicle(-1, 0) == self.ptr()
             && get_looking_forward_first_person(GPtr::from_addr(0xB6_F028)) != 0)
         {
-            let k = if rd::<u8>(self.into(), 0x42C) & 0x80 != 0 && (self.sub_kind().read().into_raw() as u32) != 0 {
+            let k = if self.vehicle_flags2().byte_intersects(VehicleFlags2::IS_RC_VEHICLE) && (self.sub_kind().read().into_raw() as u32) != 0 {
                 4
             } else {
                 0
@@ -222,19 +230,19 @@ impl Automobile {
         if self.model_index().read() == 0x1B0 {
             set_component_rotation(self.into(), frame(self.into(), 0x10), 2, self.doom_vertical_rotation().read(), 1);
         }
-        wheels(self.into(), mi);
+        wheels(self, mi);
         let edi = if self.model_index().read() == 0x1B0 { 7 } else { 0 };
         for node in [2, 5, 4, 7] {
             update_wheel_matrix(self.into(), node, edi);
         }
-        if rd::<u32>(self.into(), 0x654) != 0 {
+        if rd::<u32>(self.ptr(), 0x654) != 0 {
             update_wheel_matrix(self.into(), 3, edi);
         }
-        if rd::<u32>(self.into(), 0x660) != 0 {
+        if rd::<u32>(self.ptr(), 0x660) != 0 {
             update_wheel_matrix(self.into(), 6, edi);
         }
         if self.model_index().read() != 0x1B0 {
-            doors_and_panels(self.into(), &mut l100);
+            doors_and_panels(self, &mut l100);
         }
         // the speeds of self frame for the next frame's panels and doors
         let vz = ld(self.into(), 0x4C).fadd_m(self.friction_move_speed().z().read());
@@ -283,7 +291,7 @@ impl Automobile {
     }
 }
 
-fn simple_wheel_contacts(this: GPtr<u8>) {
+fn simple_wheel_contacts(this: Automobile) {
     // L84: the stack matrix of this block
     let mut l84 = StackMatrix::new();
     for (node, comp, out, surf) in [
@@ -292,24 +300,24 @@ fn simple_wheel_contacts(this: GPtr<u8>) {
         (2, 0x840, 0x77C, 0x79F),
         (5, 0x838, 0x724, 0x747),
     ] {
-        matrix_attach(l84.ptr(), frame(this, node).byte_add(0x10), 0);
+        matrix_attach(l84.ptr(), frame(this.into(), node).byte_add(0x10), 0);
         let mp = l84.ptr();
         let mut local = CVector::new(
             rd::<f32>(mp, 0x30),
             rd::<f32>(mp, 0x34),
-            ld(this, comp).fmul_m(ONE_AND_A_HALF.get()).to_f32(),
+            ld(this.into(), comp).fmul_m(ONE_AND_A_HALF.get()).to_f32(),
         );
         let mut o = CVector::default();
         let r = matrix_mul_vector(
             GPtr::from_raw(&mut o).cast(),
-            rd::<GPtr<u8>>(this, 0x14),
+            this.matrix().get().ptr(),
             GPtr::from_raw(&mut local).cast(),
         );
         let v = rv(r, 0);
-        wr::<f32>(this, out, v.x);
-        wr::<f32>(this, out + 4, v.y);
-        wr::<f32>(this, out + 8, v.z);
-        wr::<u8>(this, surf, 0);
+        wr::<f32>(this.ptr(), out, v.x);
+        wr::<f32>(this.ptr(), out + 4, v.y);
+        wr::<f32>(this.ptr(), out + 8, v.z);
+        wr::<u8>(this.ptr(), surf, 0);
     }
     matrix_dtor(l84.ptr());
 }
@@ -345,59 +353,59 @@ fn wheel_particles(this: GPtr<u8>, speed: f32) {
     }
 }
 
-fn middle_wheel_particles(this: GPtr<u8>, speed: f32) {
+fn middle_wheel_particles(this: Automobile, speed: f32) {
     for (blood, b2, cp_off, state, wheel, comp, skid, id) in [
         (
             0x821isize, 0x825isize, 0x750isize, 0x96Cisize, 1i32, 0x7E8isize, 0x814isize, 5i32,
         ),
         (0x823, 0x827, 0x7A8, 0x974, 3, 0x7F0, 0x81C, 6),
     ] {
-        let mut flags = u32::from(rd::<u8>(this, blood) != 0);
-        if rd::<u8>(this, b2) != 0 {
+        let mut flags = u32::from(rd::<u8>(this.ptr(), blood) != 0);
+        if rd::<u8>(this.ptr(), b2) != 0 {
             flags += 2;
         }
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        let fz = ld(m, 0x18).fadd(ld(m, 0x18));
-        let fy = ld(m, 0x14).fadd(ld(m, 0x14)).to_f32();
-        let fx = ld(m, 0x10).fadd(ld(m, 0x10)).to_f32();
-        let cp = this.byte_add(cp_off);
+        let m = this.matrix().get();
+        let fz = ld(m.into(), 0x18).fadd(ld(m.into(), 0x18));
+        let fy = ld(m.into(), 0x14).fadd(ld(m.into(), 0x14)).to_f32();
+        let fx = ld(m.into(), 0x10).fadd(ld(m.into(), 0x10)).to_f32();
+        let cp = this.ptr().byte_add(cp_off);
         let mut from = CVector::new(
             x(fx).fadd_m(rd::<f32>(cp, 0)).to_f32(),
             x(fy).fadd_m(rd::<f32>(cp, 4)).to_f32(),
             fz.fadd_m(rd::<f32>(cp, 8)).to_f32(),
         );
-        let status = get_wheel_status(this.byte_add(0x5A0), wheel as u32);
+        let status = get_wheel_status(this.ptr().byte_add(0x5A0), wheel as u32);
         add_single_wheel_particles(
-            this,
-            rd::<u32>(this, state),
+            this.into(),
+            rd::<u32>(this.ptr(), state),
             status,
-            rd::<f32>(this, comp),
+            rd::<f32>(this.ptr(), comp),
             speed,
             cp,
             GPtr::from_raw(&mut from).cast(),
             F1 as i32,
             id,
-            rd::<u32>(this, skid),
-            this.byte_add(blood),
+            rd::<u32>(this.ptr(), skid),
+            this.ptr().byte_add(blood),
             flags,
         );
     }
 }
 
-fn model_lights(this: GPtr<u8>, model: u16) {
+fn model_lights(this: Automobile, model: u16) {
     let k = model.wrapping_sub(0x197);
     if k > 0xC0 {
         return;
     }
     match model {
         0x197 | 0x1A0 | 0x1AB | 0x254 | 0x255 | 0x256 | 0x257 => {
-            if rd::<u8>(this, 0x42D) & 0x80 == 0 {
+            if !this.vehicle_flags2().byte_intersects(VehicleFlags2::SIREN_OR_ALARM) {
                 return;
             }
             light_bar(this, model);
         }
         0x1A4 | 0x1B6 => {
-            if rd::<u8>(this, 0x868) & 1 == 0 {
+            if !this.automobile_flags().byte_intersects(AutomobileFlags::TAXI_LIGHT) {
                 return;
             }
             let (ly, lz) = if model == 0x1A4 {
@@ -408,12 +416,12 @@ fn model_lights(this: GPtr<u8>, model: u16) {
             let mut local = CVector::new(0.0, f32::from_bits(ly), f32::from_bits(lz));
             let lp = GPtr::from_raw(&mut local).cast::<u8>();
             let mut w = CVector::default();
-            let wp = matrix_mul_vector(GPtr::from_raw(&mut w).cast(), rd::<GPtr<u8>>(this, 0x14), lp);
+            let wp = matrix_mul_vector(GPtr::from_raw(&mut w).cast(), this.matrix().get().ptr(), lp);
             let world = rv(wp, 0);
             let b = ftol32(x(g::<f32>(0xB7_C4E4).read()).fmul_m(TEN.get())) as u32;
             register_corona(
-                (this.addr() as u32).wrapping_add(0x11),
-                this,
+                (this.ptr().addr() as u32).wrapping_add(0x11),
+                this.into(),
                 b,
                 b,
                 0,
@@ -452,27 +460,27 @@ fn model_lights(this: GPtr<u8>, model: u16) {
             );
         }
         0x1EA => {
-            if rd::<u8>(this, 0x42D) & 0x80 == 0 {
+            if !this.vehicle_flags2().byte_intersects(VehicleFlags2::SIREN_OR_ALARM) {
                 return;
             }
             let mut local = CVector::new(0.0, f32::from_bits(0x3F99_999A), 0.5);
-            if g::<u32>(0xB7_CB84).read() & 0x100 == 0 {
+            if TIME_MS.get() & 0x100 == 0 {
                 return;
             }
-            let m = rd::<GPtr<u8>>(this, 0x14);
+            let m = this.matrix().get();
             let mut top = [0f32; 3];
             let t =
                 get_top_direction(GPtr::from_addr(0xB6_F028), GPtr::from_raw(top.as_mut_ptr())).cast::<u8>();
-            let d = ld(m, 0x18)
+            let d = ld(m.into(), 0x18)
                 .fmul_m(rd::<f32>(t, 8))
-                .fadd(ld(m, 0x14).fmul_m(rd::<f32>(t, 4)))
-                .fadd(ld(m, 0x10).fmul_m(rd::<f32>(t, 0)));
+                .fadd(ld(m.into(), 0x14).fmul_m(rd::<f32>(t, 4)))
+                .fadd(ld(m.into(), 0x10).fmul_m(rd::<f32>(t, 0)));
             if ge(d, X87::zero()) {
                 return;
             }
             register_corona(
-                (this.addr() as u32).wrapping_add(0x15),
-                this,
+                (this.ptr().addr() as u32).wrapping_add(0x15),
+                this.into(),
                 0,
                 0,
                 0xFF,
@@ -498,7 +506,7 @@ fn model_lights(this: GPtr<u8>, model: u16) {
     }
 }
 
-fn light_bar(this: GPtr<u8>, model: u16) {
+fn light_bar(this: Automobile, model: u16) {
     // p1 (L150..), p2 (L140..) and the four colour bytes L144, L15c, L154, L158
     let (p1, p2, c144, c15c, c154, c158) = match model {
         0x257 => (
@@ -544,7 +552,7 @@ fn light_bar(this: GPtr<u8>, model: u16) {
     };
     let fv = |b: u32| f32::from_bits(b);
     // registers al = c144, cl = c158, dl = c15c
-    let time = g::<u32>(0xB7_CB84).read();
+    let time = TIME_MS.get();
     let mut edi = time & 0x3FF;
     let div6 = |v: u8| (i32::from(v) / 6) as u8;
     let (mut bl, mut c181, mut c175) = if edi < 0x200 {
@@ -565,12 +573,12 @@ fn light_bar(this: GPtr<u8>, model: u16) {
         c181 = scale(c181, f);
         c175 = scale(c175, f);
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let p = pos_ptr(this);
+    let m = this.matrix().get();
+    let p = pos_ptr(this.into());
     let (px, py, pz) = (rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8));
-    let uy2 = ld(m, 0x24).fadd(ld(m, 0x24)).to_f32();
-    let ux2 = ld(m, 0x20).fadd(ld(m, 0x20)).to_f32();
-    let uz2 = ld(m, 0x28).fadd(ld(m, 0x28));
+    let uy2 = ld(m.into(), 0x24).fadd(ld(m.into(), 0x24)).to_f32();
+    let ux2 = ld(m.into(), 0x20).fadd(ld(m.into(), 0x20)).to_f32();
+    let uz2 = ld(m.into(), 0x28).fadd(ld(m.into(), 0x28));
     let lz = uz2.fadd_m(pz).to_f32();
     let ly = x(py).fadd_m(uy2).to_f32();
     let lx = x(px).fadd_m(ux2).to_f32();
@@ -624,8 +632,8 @@ fn light_bar(this: GPtr<u8>, model: u16) {
             _ => continue,
         };
         register_corona(
-            (this.addr() as u32).wrapping_add(0x15 + i),
-            this,
+            (this.ptr().addr() as u32).wrapping_add(0x15 + i),
+            this.into(),
             u32::from(r),
             u32::from(gg),
             u32::from(b),
@@ -649,10 +657,10 @@ fn light_bar(this: GPtr<u8>, model: u16) {
     }
 }
 
-fn wheels(this: GPtr<u8>, mi: GPtr<u8>) {
-    let heli = HandlingData::from(rd::<GPtr<u8>>(this, 0x384)).model_flags().read().contains(HandlingModelFlags::IS_HELI);
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let steer = ld(this, 0x494);
+fn wheels(this: Automobile, mi: GPtr<u8>) {
+    let heli = HandlingData::from(Vehicle::from(this).handling_data().read()).model_flags().read().contains(HandlingModelFlags::IS_HELI);
+    let m = this.matrix().get().ptr();
+    let steer = ld(this.into(), 0x494);
     let mut d = CVector::new(steer.fsin().fchs().to_f32(), steer.fcos().to_f32(), 0.0);
     // La8: front wheel direction, L118: rear wheel direction
     let mut front = CVector::default();
@@ -661,15 +669,15 @@ fn wheels(this: GPtr<u8>, mi: GPtr<u8>) {
         m,
         GPtr::from_raw(&mut d).cast(),
     );
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let mut rear = rv(m, 0x10);
-    let f = rd::<u32>(this, 0x38C);
+    let m = this.matrix().get();
+    let mut rear = rv(m.into(), 0x10);
+    let f = this.handling_flags_int_value().read() as u32;
     let rear_dir = if f & 0x20 != 0 {
-        front = rv(m, 0x10);
-        let s = ld(this, 0x494);
+        front = rv(m.into(), 0x10);
+        let s = ld(this.into(), 0x494);
         Some((s.fsin().to_f32(), s.fcos().to_f32()))
-    } else if f & 0x40 != 0 && ld(this, 0x498).fcom(X87::zero()).test_parity(0x44) {
-        let s = ld(this, 0x498);
+    } else if f & 0x40 != 0 && ld(this.into(), 0x498).fcom(X87::zero()).test_parity(0x44) {
+        let s = ld(this.into(), 0x498);
         Some((s.fsin().fchs().to_f32(), s.fcos().to_f32()))
     } else {
         None
@@ -678,61 +686,61 @@ fn wheels(this: GPtr<u8>, mi: GPtr<u8>) {
         let mut d = CVector::new(a, b, 0.0);
         let mut o = CVector::default();
         rear = rv(
-            multiply3x3(GPtr::from_raw(&mut o).cast(), m, GPtr::from_raw(&mut d).cast()),
+            multiply3x3(GPtr::from_raw(&mut o).cast(), m.into(), GPtr::from_raw(&mut d).cast()),
             0,
         );
     }
     for i in 0..4isize {
-        if le(ld(this, 0x7F4 + 4 * i), X87::zero()) {
+        if le(ld(this.into(), 0x7F4 + 4 * i), X87::zero()) {
             continue;
         }
         if heli && i != 0 && i != 2 {
             continue;
         }
-        let p = pos_ptr(this);
-        let cp = this.byte_add(0x724 + 0x2C * i);
+        let p = pos_ptr(this.into());
+        let cp = this.ptr().byte_add(0x724 + 0x2C * i);
         let rel = CVector::new(
             ld(cp, 0).fsub_m(rd::<f32>(p, 0)).to_f32(),
             ld(cp, 4).fsub_m(rd::<f32>(p, 4)).to_f32(),
             ld(cp, 8).fsub_m(rd::<f32>(p, 8)).to_f32(),
         );
         let mut tmp = CVector::default();
-        let mut sp = rv(get_speed(this, GPtr::from_raw(&mut tmp), rel).cast(), 0);
+        let mut sp = rv(get_speed(this.into(), GPtr::from_raw(&mut tmp), rel).cast(), 0);
         let (radius, dir) = if i == 0 || i == 2 {
             (ld(mi, 0x40).fmul_m(HALF.get()).to_f32(), &mut front)
         } else {
             (ld(mi, 0x44).fmul_m(HALF.get()).to_f32(), &mut rear)
         };
         let w = st0(process_wheel_rotation(
-            this,
-            rd::<u32>(this, 0x968 + 4 * i),
+            this.into(),
+            rd::<u32>(this.ptr(), 0x968 + 4 * i),
             GPtr::from_raw(dir).cast(),
             GPtr::from_raw(&mut sp).cast(),
             radius,
         ))
         .to_f32();
-        wr::<f32>(this, 0x848 + 4 * i, w);
-        let rot = x(ts()).fmul_m(w).fadd_m(rd::<f32>(this, 0x828 + 4 * i)).to_f32();
-        wr::<f32>(this, 0x828 + 4 * i, rot);
+        wr::<f32>(this.ptr(), 0x848 + 4 * i, w);
+        let rot = x(ts()).fmul_m(w).fadd_m(rd::<f32>(this.ptr(), 0x828 + 4 * i)).to_f32();
+        wr::<f32>(this.ptr(), 0x828 + 4 * i, rot);
     }
 }
 
-fn doors_and_panels(this: GPtr<u8>, l100: &mut StackMatrix) {
+fn doors_and_panels(this: Automobile, l100: &mut StackMatrix) {
     for (node, door) in [(0xA, 2), (8, 3), (0xB, 4), (9, 5), (0x10, 0), (0x11, 1)] {
-        process_swinging_door(this, node, door);
+        process_swinging_door(this.into(), node, door);
     }
     for k in 0..3isize {
-        let pn = this.byte_add(0x6AC + 0x20 * k);
+        let pn = this.ptr().byte_add(0x6AC + 0x20 * k);
         let comp = rd::<i16>(pn, 0);
         if comp <= -1 {
             continue;
         }
-        let ms = rv(this, 0x8B4);
-        let tsp = rv(this, 0x8C0);
+        let ms = rv(this.into(), 0x8B4);
+        let tsp = rv(this.into(), 0x8C0);
         process_panel(
             pn,
-            this,
-            frame(this, isize::from(comp)),
+            this.into(),
+            frame(this.into(), isize::from(comp)),
             ms.x.to_bits(),
             ms.y.to_bits(),
             ms.z.to_bits(),
@@ -743,11 +751,11 @@ fn doors_and_panels(this: GPtr<u8>, l100: &mut StackMatrix) {
             0xBF80_0000,
         );
     }
-    let node = if rd::<u16>(this, 0x22) == 0x220 { 0x15 } else { 1 };
-    if rd::<u8>(this, 0x717) != 1 {
+    let node = if this.model_index().read() == 0x220 { 0x15 } else { 1 };
+    if this.swinging_chassis().door_state().read() != 1 {
         return;
     }
-    let fr = frame(this, node);
+    let fr = frame(this.into(), node);
     if fr.is_null() {
         return;
     }
@@ -758,18 +766,18 @@ fn doors_and_panels(this: GPtr<u8>, l100: &mut StackMatrix) {
     let mut off = CVector::default();
     let offp = GPtr::from_raw(&mut off).cast::<u8>();
     let mut ang = [0f32; 3];
-    multiply3x3(offp, rd::<GPtr<u8>>(this, 0x14), GPtr::from_raw(&mut pos).cast());
+    multiply3x3(offp, this.matrix().get().ptr(), GPtr::from_raw(&mut pos).cast());
     door_process(
-        this.byte_add(0x70C),
-        this,
-        this.byte_add(0x8B4),
-        this.byte_add(0x8C0),
+        this.ptr().byte_add(0x70C),
+        this.into(),
+        this.ptr().byte_add(0x8B4),
+        this.ptr().byte_add(0x8C0),
         offp,
     );
-    ang[usize::from(rd::<u8>(this, 0x716))] = rd::<f32>(this, 0x718);
+    ang[usize::from(this.swinging_chassis().axis().read())] = this.swinging_chassis().angle().read();
     matrix_set_rotate(mp, ang[0], ang[1], ang[2]);
-    if rd::<u16>(this, 0x22) == 0x220 {
-        let a = xi(i32::from(rd::<u16>(this, 0x86C)))
+    if this.model_index().read() == 0x220 {
+        let a = xi(i32::from(this.misc_component_angle().read()))
             .fmul_m(MINUS_ONE_OVER_10000.get())
             .to_f32();
         matrix_rotate_x(mp, a);
@@ -804,7 +812,7 @@ fn strut(
     let den = ld(line, along).fsub_m(rd::<f32>(mp, pos_off));
     let num = ld(line, 8)
         .fsub_m(rd::<f32>(h, 0xB8))
-        .fsubr_m(rd::<f32>(this.into(), 0x838 + 4 * wheel));
+        .fsubr_m(rd::<f32>(this.ptr(), 0x838 + 4 * wheel));
     wr::<f32>(mp, slot, num.fdiv(den).to_f32());
     matrix_update_rw(mp);
 }
@@ -872,7 +880,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             let a = u86c().fmul_m(MINUS_ONE_OVER_10000.get()).to_f32();
             set_component_rotation(this, frame(this, 0x14), 0, a, 1);
         }
-        0x20D => tow_arm(this, l100),
+        0x20D => tow_arm(this.into(), l100),
         0x213 => {
             let a = u86c()
                 .fmul_m(g::<f32>(0x8D_3144).read())
@@ -892,7 +900,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             matrix_set_translate_only(l100.ptr(), px, py, z);
             matrix_update_rw(l100.ptr());
         }
-        0x214 => combine(this, mi, l100),
+        0x214 => combine(this.into(), mi, l100),
         0x238 | 0x1B2 => {
             get_col_model(this);
             for (k, node) in [20isize, 22, 21, 23].into_iter().enumerate() {
@@ -916,38 +924,38 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
     }
 }
 
-fn tow_arm(this: GPtr<u8>, l100: &mut StackMatrix) {
+fn tow_arm(this: Automobile, l100: &mut StackMatrix) {
     // L144: the arm angle
-    let mut a = xi(i32::from(rd::<u16>(this, 0x86C)))
+    let mut a = xi(i32::from(this.misc_component_angle().read()))
         .fmul_m(g::<f32>(0x8D_3144).read())
         .fdiv(xi(i32::from(g::<u16>(0x8D_313C).read())))
         .to_f32();
-    set_component_rotation(this, frame(this, 0x14), 0, a, 1);
-    let trailer = rd::<GPtr<u8>>(this, 0x4C8);
+    set_component_rotation(this.into(), frame(this.into(), 0x14), 0, a, 1);
+    let trailer = this.vehicle_being_towed().get();
     if trailer.is_null() {
-        set_component_rotation(this, frame(this, 0x15), 0, x(a).fchs().to_f32(), 1);
-        if rd::<u16>(this, 0x6AC) != 0x15 {
+        set_component_rotation(this.into(), frame(this.into(), 0x15), 0, x(a).fchs().to_f32(), 1);
+        if this.panels().at(0).frame_id().read() != 0x15 {
             return;
         }
-        matrix_attach(l100.ptr(), frame(this, 0x15).byte_add(0x10), 0);
+        matrix_attach(l100.ptr(), frame(this.into(), 0x15).byte_add(0x10), 0);
         let mp = l100.ptr();
-        wr::<f32>(mp, 0x24, ld(mp, 0x24).fadd_m(rd::<f32>(this, 0x6B4)).to_f32());
-        wr::<f32>(mp, 0x20, ld(mp, 0x20).fadd_m(rd::<f32>(this, 0x6B8)).to_f32());
+        wr::<f32>(mp, 0x24, ld(mp, 0x24).fadd_m(this.panels().at(0).rotation().x().read()).to_f32());
+        wr::<f32>(mp, 0x20, ld(mp, 0x20).fadd_m(this.panels().at(0).rotation().y().read()).to_f32());
         matrix_update_rw(mp);
         return;
     }
     a = x(a).fmul_m(MINUS_ONE.get()).to_f32();
     let mut hitch = CVector::default();
     let hp = GPtr::from_raw(&mut hitch).cast::<u8>();
-    if v_get_tow_hitch_pos(trailer, hp, 1, this) == 0 {
+    if v_get_tow_hitch_pos(trailer.into(), hp, 1, this.into()) == 0 {
         return;
     }
     let mut bar = CVector::default();
     if v_get_tow_bar_pos(
-        this,
+        this.into(),
         GPtr::from_raw(&mut bar).cast(),
         1,
-        rd::<GPtr<u8>>(this, 0x4C8),
+        this.vehicle_being_towed().get().ptr(),
     ) == 0
     {
         return;
@@ -957,7 +965,7 @@ fn tow_arm(this: GPtr<u8>, l100: &mut StackMatrix) {
         x(hitch.y).fsub_m(bar.y).to_f32(),
         x(hitch.z).fsub_m(bar.z).to_f32(),
     );
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get().ptr();
     let gl = g::<f32>(0x8D_3148).read();
     let v = x(d.z)
         .fmul_m(rd::<f32>(m, 0x18))
@@ -967,28 +975,28 @@ fn tow_arm(this: GPtr<u8>, l100: &mut StackMatrix) {
         .to_f32();
     let asin = |v: f32| st0(sa_core::orig::x87_unary(0x82_1E70, x(v).to_f64()));
     let r = asin(v).fadd_m(a).to_f32();
-    set_component_rotation(this, frame(this, 0x15), 0, r, 1);
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    set_component_rotation(this.into(), frame(this.into(), 0x15), 0, r, 1);
+    let m = this.matrix().get();
     let s = x(d.z)
-        .fmul_m(rd::<f32>(m, 8))
-        .fadd(x(d.y).fmul_m(rd::<f32>(m, 4)))
-        .fadd(x(d.x).fmul_m(rd::<f32>(m, 0)));
+        .fmul_m(m.right().z().read())
+        .fadd(x(d.y).fmul_m(m.right().y().read()))
+        .fadd(x(d.x).fmul_m(m.right().x().read()));
     let v2 = c(0xBF80_0000).fdiv_m(gl).fmul(s).to_f32();
     let r2 = asin(v2).to_f32();
-    set_component_rotation(this, frame(this, 0x15), 1, r2, 0);
+    set_component_rotation(this.into(), frame(this.into(), 0x15), 1, r2, 0);
 }
 
-fn combine(this: GPtr<u8>, mi: GPtr<u8>, l100: &mut StackMatrix) {
+fn combine(this: Automobile, mi: GPtr<u8>, l100: &mut StackMatrix) {
     let two_pi = c(0x40C9_0FDB);
-    if !le(ld(this, 0x958), two_pi) {
-        wr::<f32>(this, 0x958, ld(this, 0x958).fsub(two_pi).to_f32());
+    if !le(ld(this.into(), 0x958), two_pi) {
+        this.prop_rotate().write(ld(this.into(), 0x958).fsub(two_pi).to_f32());
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get().ptr();
     let sp = || {
-        ld(this, 0x4C)
+        ld(this.into(), 0x4C)
             .fmul_m(rd::<f32>(m, 0x18))
-            .fadd(ld(this, 0x48).fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(ld(this, 0x44).fmul_m(rd::<f32>(m, 0x10)))
+            .fadd(ld(this.into(), 0x48).fmul_m(rd::<f32>(m, 0x14)))
+            .fadd(ld(this.into(), 0x44).fmul_m(rd::<f32>(m, 0x10)))
     };
     let v = if !le(sp(), c(0x3DCC_CCCD)) {
         if le(sp(), c(0x3DCC_CCCD)) {
@@ -1003,32 +1011,32 @@ fn combine(this: GPtr<u8>, mi: GPtr<u8>, l100: &mut StackMatrix) {
     } else {
         c(0x3DCC_CCCD)
     };
-    let r = v.fmul_m(ts()).fsubr_m(rd::<f32>(this, 0x958)).to_f32();
-    wr::<f32>(this, 0x958, r);
-    set_component_rotation(this, frame(this, 0x15), 0, r, 1);
+    let r = v.fmul_m(ts()).fsubr_m(this.prop_rotate().read()).to_f32();
+    this.prop_rotate().write(r);
+    set_component_rotation(this.into(), frame(this.into(), 0x15), 0, r, 1);
     // Lb4: the front wheel position
     let mut wp = CVector::default();
     get_wheel_posn(mi, 0, GPtr::from_raw(&mut wp).cast(), 0);
-    matrix_attach(l100.ptr(), frame(this, 0x14).byte_add(0x10), 0);
+    matrix_attach(l100.ptr(), frame(this.into(), 0x14).byte_add(0x10), 0);
     let mp = l100.ptr();
-    let avg = ld(this, 0x838).fadd_m(rd::<f32>(this, 0x840)).fmul_m(HALF.get());
-    let diff = ld(this, 0x838).fsub_m(rd::<f32>(this, 0x840));
+    let avg = ld(this.into(), 0x838).fadd_m(this.wheel_position().at(2).read()).fmul_m(HALF.get());
+    let diff = ld(this.into(), 0x838).fsub_m(this.wheel_position().at(2).read());
     let dy = ld(mp, 0x34).fsub_m(wp.y);
     let r1 = avg.fsub_m(wp.z).fpatan(dy).fchs().to_f32();
     let r2 = diff.fpatan(x(wp.x).fabs().fadd(x(wp.x).fabs())).to_f32();
     set_component_rotation(
-        this,
-        frame(this, 0x14),
+        this.into(),
+        frame(this.into(), 0x14),
         0,
         x(r1).fadd_m(PI.get()).to_f32(),
         1,
     );
-    set_component_rotation(this, frame(this, 0x14), 1, r2, 0);
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    set_component_rotation(this.into(), frame(this.into(), 0x14), 1, r2, 0);
+    let m = this.matrix().get();
     // L154: the target roll
     let mut roll = 0.0f32;
-    if !le(ld(m, 0x28), X87::zero()) && rd::<u8>(this, 0x486) == 0 && rd::<u8>(this, 0x487) == 0 {
-        let a = st0(sa_core::orig::x87_unary(0x82_1E70, ld(m, 8).to_f64()));
+    if !le(ld(m.into(), 0x28), X87::zero()) && this.getting_in_flags().read() == 0 && this.getting_out_flags().read() == 0 {
+        let a = st0(sa_core::orig::x87_unary(0x82_1E70, ld(m.into(), 8).to_f64()));
         roll = a.to_f32();
         let lim = g::<f32>(0x8D_31EC).read();
         if !le(a, x(lim)) {
@@ -1045,10 +1053,10 @@ fn combine(this: GPtr<u8>, mi: GPtr<u8>, l100: &mut StackMatrix) {
     let v = c(F1)
         .fsub(p)
         .fmul_m(roll)
-        .fadd(p.fmul_m(rd::<f32>(this, 0x94C)))
+        .fadd(p.fmul_m(this.doom_vertical_rotation().read()))
         .to_f32();
-    wr::<f32>(this, 0x94C, v);
-    set_component_rotation(this, frame(this, 1), 1, v, 1);
+    this.doom_vertical_rotation().write(v);
+    set_component_rotation(this.into(), frame(this.into(), 1), 1, v, 1);
 }
 
 #[hook]
@@ -1061,7 +1069,7 @@ impl Automobile {
         if !fcom_parity(x(rd::<f32>(self.matrix().get().into(), 0x28)), x(k(0x3E99_999A)), 5) {
             return;
         }
-        if rd::<u8>(self.into(), 0x42B) & 0x40 != 0 {
+        if self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING) {
             return;
         }
         let col_data = rd::<GPtr<u8>>(get_col_model(self.into()), 0x2C);
@@ -1113,8 +1121,6 @@ const RAIN: usize = 0xC8_1324;
 const FX_SPLASH: usize = 0xA9_AE30;
 const CAMERA: usize = 0xB6_F028;
 const K_SPLASH_RANGE_SQ: f64 = 100.0;
-const K_MINUS_TWO: usize = 0x85_8B18;
-const K_RAND: usize = 0x85_8C7C;
 
 /// Only within 10 of the camera (`(dz*dz + dy*dy) + dx*dx` of camera - vehicle against the double
 /// 100; NaN passes). For every triangle of the col model: its corners through the matrix (`V0 / V1
@@ -1156,10 +1162,10 @@ pub fn add_water_splash_particles(this: Vehicle) {
         let sub = |a: f32, b: f32| f32_of(x(a).fsub_m(b));
         let e1 = CVector::new(sub(v1.x, v0.x), sub(v1.y, v0.y), sub(v1.z, v0.z));
         let e2 = CVector::new(sub(v2.x, v1.x), sub(v2.y, v1.y), sub(v2.z, v1.z));
-        let count = 1i32.wrapping_sub(ftol32(x(g::<f32>(RAIN).read()).fmul_m(g::<f32>(K_MINUS_TWO).read())));
+        let count = 1i32.wrapping_sub(ftol32(x(g::<f32>(RAIN).read()).fmul_m(MINUS_TWO.get())));
         let mut left = count;
         while left > 0 {
-            let k = g::<f32>(K_RAND).read();
+            let k = ONE_OVER_32767.get();
             let t1 = f32_of(xi(rand_at(0x6D_E10D)).fmul_m(k));
             let s = xi(rand_at(0x6D_E124)).fmul_m(k).fmul_m(t1);
             let e2x = x(e2.x).fmul(s);

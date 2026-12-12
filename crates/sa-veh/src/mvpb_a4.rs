@@ -52,16 +52,16 @@ impl Bike {
         if lt(x(self.damage_intensity().read()), x(1.0)) {
             return;
         }
-        if rd::<u8>(self.into(), 0x42A) & 0x20 == 0 {
+        if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
         let mut d = self.damage_intensity().read();
         if self.info().status().get() == 0 && !lt(st0(get_percentage_progress().to_f64()), x(100.0)) {
             d = f32_of(x(d).fmul_m(HALF.get()));
         }
-        let cl = rd::<u8>(self.into(), 0x614);
+        let cl = self.bike_flags().read().bits();
         if cl & 0x10 != 0 && gt(x(d), x(20.0)) {
-            wr::<u8>(self.into(), 0x614, cl & 0xEF);
+            self.bike_flags().write(BikeFlags::from_bits_retain(cl & 0xEF));
         }
         damage_knock_off_rider(
             self.into(),
@@ -74,8 +74,8 @@ impl Bike {
         let dmg: Entity = self.damage_entity().get();
         if !dmg.is_null() && rd::<u8>(dmg.into(), 0x36) & 7 == 2 {
             self.last_weapon_damage_type().write(0x31);
-            wr::<GPtr<u8>>(self.into(), 0x50C, dmg.into());
-            entity_register_reference(dmg.into(), self.ptr().byte_add(0x50C));
+            self.last_damage_entity().set(dmg);
+            entity_register_reference(dmg, self.ptr().byte_add(0x50C));
         }
         if self.physical_flags().read().contains(PhysicalFlags::COLLISION_PROOF) {
             return;
@@ -88,7 +88,7 @@ impl Bike {
             }
         }
         if gt(x(d), x(25.0)) && self.info().status().get() != 5 {
-            if rd::<u8>(self.into(), 0x428) & 1 != 0
+            if self.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER)
                 && !fpv().is_null()
                 && GPtr::<u8>::from(self.damage_entity().read()) == fpv()
                 && self.info().status().get() != 4
@@ -115,7 +115,7 @@ impl Bike {
                     }
                 }
                 let old = self.health().read();
-                let less = rd::<u8>(self.into(), 0x429) & 0x80 != 0;
+                let less = self.vehicle_flags().byte_intersects(VehicleFlags::TAKE_LESS_DAMAGE);
                 let k = if fpv() == self.ptr() {
                     if less { x(d2).fmul_m(ONE_SIXTH.get()) } else { x(d2).fmul_m(HALF.get()) }
                 } else if less {
@@ -137,14 +137,14 @@ impl Bike {
             }
         }
         if lt(x(self.health().read()), x(250.0)) {
-            let al = rd::<u8>(self.into(), 0x614);
+            let al = self.bike_flags().read().bits();
             if al & 0x40 == 0 {
                 let e: Entity = self.damage_entity().get();
-                wr::<u8>(self.into(), 0x614, al | 0x40);
+                self.bike_flags().write(BikeFlags::from_bits_retain(al | 0x40));
                 self.blow_up_timer().write(0.0);
-                wr::<GPtr<u8>>(self.into(), 0x800, e.into());
+                self.damager().set(e);
                 if !e.is_null() {
-                    entity_register_reference(e.into(), self.ptr().byte_add(0x800));
+                    entity_register_reference(e, self.ptr().byte_add(0x800));
                 }
             }
         }
@@ -152,6 +152,8 @@ impl Bike {
 }
 
 use sa_world::bindings::get_adhesion_group;
+use crate::views::BikeFlags;
+use sa_world::views::VehicleFlags;
 
 /// CRT `floor` (0x8219F0, catalogue-excluded) of the double the original stores with `fstp qword`.
 fn x87_floor(v: X87) -> X87 {
@@ -188,12 +190,12 @@ impl Bike {
                 .fabs(),
         );
         let mut soft = [1u8; 4];
-        let ratio = |l: isize| rd::<f32>(self.into(), 0x710 + 4 * l);
-        let set_ratio = |l: isize, v: X87| wr::<f32>(self.into(), 0x710 + 4 * l, f32_of(v));
+        let ratio = |l: isize| rd::<f32>(self.ptr(), 0x710 + 4 * l);
+        let set_ratio = |l: isize, v: X87| wr::<f32>(self.ptr(), 0x710 + 4 * l, f32_of(v));
         let one = x(1.0);
         for i in 0..2isize {
             let (a, b) = if i == 0 { (0, 1) } else { (2, 3) };
-            let status = rd::<u8>(self.into(), 0x65C + i);
+            let status = rd::<u8>(self.ptr(), 0x65C + i);
             if status == 2 {
                 set_ratio(a, one);
                 set_ratio(b, one);
@@ -210,7 +212,7 @@ impl Bike {
                     set_ratio(b, if lt(v, one) { v } else { one });
                 }
             } else {
-                let rail = |l: isize| lt(x(ratio(l)), one) && rd::<u8>(self.into(), 0x683 + l * 0x2C) == 0xB2;
+                let rail = |l: isize| lt(x(ratio(l)), one) && rd::<u8>(self.ptr(), 0x683 + l * 0x2C) == 0xB2;
                 if !rail(a) && !rail(b) {
                     continue;
                 }
@@ -221,12 +223,12 @@ impl Bike {
                     v = v.fmul(x(spd).fdiv_m(c03));
                 }
                 let per = f32_of(x(1.0).fdiv(v));
-                let rot = rd::<f32>(self.into(), 0x750 + 4 * i);
+                let rot = rd::<f32>(self.ptr(), 0x750 + 4 * i);
                 let x1 = x(per).fmul_m(rot);
                 let f1 = f32_of(x87_floor(x1).fsubr_m(f32_of(x1)));
-                let x2 = x(g_f32(0xB7CB5C)).fmul_m(rd::<f32>(self.into(), 0x758 + 4 * i)).fadd_m(rot).fmul_m(per);
+                let x2 = x(g_f32(0xB7CB5C)).fmul_m(rd::<f32>(self.ptr(), 0x758 + 4 * i)).fadd_m(rot).fmul_m(per);
                 let f2 = x87_floor(x2).fsubr_m(f32_of(x2));
-                let av = x(rd::<f32>(self.into(), 0x758 + 4 * i));
+                let av = x(rd::<f32>(self.ptr(), 0x758 + 4 * i));
                 let bump = (gt(av, x(0.0)) && lt(f2, x(f1))) || (lt(av, x(0.0)) && gt(f2, x(f1)));
                 if bump {
                     let t = compression(self.into(), a).fmul_m(THREE_TENTHS_871324.get());
@@ -244,7 +246,7 @@ impl Bike {
             if soft[j as usize] == 0 || !lt(x(ratio(j)), one) {
                 continue;
             }
-            let surf = u32::from(rd::<u8>(self.into(), 0x683 + j * 0x2C));
+            let surf = u32::from(rd::<u8>(self.ptr(), 0x683 + j * 0x2C));
             if get_adhesion_group(GPtr::from_addr(0xB79538), surf) != 4 || self.model_index().read() == 0x1B0 {
                 continue;
             }
@@ -270,7 +272,7 @@ impl Bike {
             let v = x(k).fmul(u.fmul(s)).fadd_m(ratio(j));
             set_ratio(j, v);
             if gt(v, one) {
-                wr::<u32>(self.into(), 0x710 + 4 * j, 0x3F80_0000);
+                wr::<u32>(self.ptr(), 0x710 + 4 * j, 0x3F80_0000);
             }
         }
     }

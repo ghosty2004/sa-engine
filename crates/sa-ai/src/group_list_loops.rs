@@ -21,6 +21,9 @@ use crate::bindings::membership_add_member;
 use crate::bindings::membership_remove_member;
 use sa_world::bindings::entity_register_reference;
 use sa_world::bindings::membership_get_member;
+use crate::views::{CoverPoint, EventPlayerCommandToGroup, PedGroupMembership, PedList};
+use sa_core::view::View;
+use crate::views::{TaskComplexLeaveCarAsPassengerWait, TaskComplexUseScriptedBrain};
 orig! {
     /// `CPedList::FillUpHoles` (0x699E20)
     fn ped_list_fill_up_holes(l: GPtr<u8>) -> u32 = thiscall 0x699E20 => unported;
@@ -72,67 +75,70 @@ pub fn membership_remove_all_members(this: GPtr<u8>) {
     }
 }
 
-/// `CPedGroupMembership::From(const CPedGroupMembership&)` (0x5F7FE0, `ret 4`): `AddMember(other.members[i], i)`
-/// for the 8 slots, then copies the group pointer (+0) and +0x24. EAX = the last `AddMember` result.
-#[hook(addr = 0x5F7FE0, conv = thiscall, name = "CPedGroupMembership::From", expect = "53 55 8B 6C 24 0C",
-       route = "L2", hazards = "heap-writes")]
-pub fn membership_from(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
-    let mut r = 0;
-    for i in 0..8 {
-        r = membership_add_member(this, GPtr::from_addr(rd::<u32>(other, 4 + 4 * i as isize) as usize), i);
+#[hook]
+impl PedGroupMembership {
+    /// `CPedGroupMembership::From(const CPedGroupMembership&)` (0x5F7FE0, `ret 4`): `AddMember(other.members[i], i)`
+    /// for the 8 slots, then copies the group pointer (+0) and +0x24. EAX = the last `AddMember` result.
+    #[hook(addr = 0x5F7FE0, conv = thiscall, name = "CPedGroupMembership::From", expect = "53 55 8B 6C 24 0C",
+           route = "L2", hazards = "heap-writes")]
+    pub fn membership_from(self, other: GPtr<u8>) -> u32 {
+        let mut r = 0;
+        for i in 0..8 {
+            r = membership_add_member(self.ptr(), GPtr::from_addr(rd::<u32>(other, 4 + 4 * i as isize) as usize), i);
+        }
+        wr::<u32>(self.ptr(), 0, rd::<u32>(other, 0));
+        wr::<u32>(self.ptr(), 0x24, rd::<u32>(other, 0x24));
+        r
     }
-    wr::<u32>(this, 0, rd::<u32>(other, 0));
-    wr::<u32>(this, 0x24, rd::<u32>(other, 0x24));
-    r
-}
 
-/// `CPedGroupMembership::RemoveNFollowers(int32 n)` (0x5FB1D0, `ret 4`): walks the 7 follower slots and removes
-/// set members whose +0x484 byte is not 2 while `n > 0` (signed), counting `n` down.
-#[hook(addr = 0x5FB1D0, conv = thiscall, name = "CPedGroupMembership::RemoveNFollowers", expect = "53 55 8B 6C 24 0C 56",
-       route = "L2", hazards = "heap-writes")]
-pub fn membership_remove_n_followers(this: GPtr<u8>, n: i32) {
-    let mut n = n;
-    for i in 0..7 {
-        let m = rd::<GPtr<u8>>(this, 4 + 4 * i as isize);
-        if !m.is_null() && n > 0 && rd::<u8>(m, 0x484) != 2 {
-            membership_remove_member(this, i);
-            n -= 1;
+    /// `CPedGroupMembership::RemoveNFollowers(int32 n)` (0x5FB1D0, `ret 4`): walks the 7 follower slots and removes
+    /// set members whose +0x484 byte is not 2 while `n > 0` (signed), counting `n` down.
+    #[hook(addr = 0x5FB1D0, conv = thiscall, name = "CPedGroupMembership::RemoveNFollowers", expect = "53 55 8B 6C 24 0C 56",
+           route = "L2", hazards = "heap-writes")]
+    pub fn remove_n_followers(self, n: i32) {
+        let mut n = n;
+        for i in 0..7 {
+            let m = rd::<GPtr<u8>>(self.ptr(), 4 + 4 * i as isize);
+            if !m.is_null() && n > 0 && rd::<u8>(m, 0x484) != 2 {
+                membership_remove_member(self.ptr(), i);
+                n -= 1;
+            }
         }
     }
-}
 
-/// `CPedGroupMembership::RemoveAllFollowers(bool keepMissionPeds)` (0x5FB190, `ret 4`): removes every set member
-/// of slots 0..6 (not the leader slot 7), except, with the flag, those whose +0x484 byte is 2.
-#[hook(addr = 0x5FB190, conv = thiscall, name = "CPedGroupMembership::RemoveAllFollowers", expect = "53 8A 5C 24 08 55",
-       route = "L2", hazards = "heap-writes")]
-pub fn membership_remove_all_followers(this: GPtr<u8>, keep: u8) {
-    for i in 0..8 {
-        let m = rd::<GPtr<u8>>(this, 4 + 4 * i as isize);
-        if m.is_null() || i == 7 || (keep != 0 && rd::<u8>(m, 0x484) == 2) {
-            continue;
-        }
-        membership_remove_member(this, i);
-    }
-}
-
-/// `CPedGroupMembership::AppointNewLeader` (0x5FB240): without a leader (+0x20) the first set follower slot
-/// (0..6) is removed and added back as the leader (slot 7). EAX: the leader when there is one, 7 without
-/// followers, else the `AddMember` result.
-#[hook(addr = 0x5FB240, conv = thiscall, name = "CPedGroupMembership::AppointNewLeader", expect = "56 8B F1 8B 46 20",
-       route = "L2", hazards = "heap-writes")]
-pub fn membership_appoint_new_leader(this: GPtr<u8>) -> u32 {
-    let leader = rd::<u32>(this, 0x20);
-    if leader != 0 {
-        return leader;
-    }
-    for i in 0..7 {
-        let m = rd::<u32>(this, 4 + 4 * i as isize);
-        if m != 0 {
-            membership_remove_member(this, i);
-            return membership_add_member(this, GPtr::from_addr(m as usize), 7);
+    /// `CPedGroupMembership::RemoveAllFollowers(bool keepMissionPeds)` (0x5FB190, `ret 4`): removes every set member
+    /// of slots 0..6 (not the leader slot 7), except, with the flag, those whose +0x484 byte is 2.
+    #[hook(addr = 0x5FB190, conv = thiscall, name = "CPedGroupMembership::RemoveAllFollowers", expect = "53 8A 5C 24 08 55",
+           route = "L2", hazards = "heap-writes")]
+    pub fn remove_all_followers(self, keep: u8) {
+        for i in 0..8 {
+            let m = rd::<GPtr<u8>>(self.ptr(), 4 + 4 * i as isize);
+            if m.is_null() || i == 7 || (keep != 0 && rd::<u8>(m, 0x484) == 2) {
+                continue;
+            }
+            membership_remove_member(self.ptr(), i);
         }
     }
-    7
+
+    /// `CPedGroupMembership::AppointNewLeader` (0x5FB240): without a leader (+0x20) the first set follower slot
+    /// (0..6) is removed and added back as the leader (slot 7). EAX: the leader when there is one, 7 without
+    /// followers, else the `AddMember` result.
+    #[hook(addr = 0x5FB240, conv = thiscall, name = "CPedGroupMembership::AppointNewLeader", expect = "56 8B F1 8B 46 20",
+           route = "L2", hazards = "heap-writes")]
+    pub fn appoint_new_leader(self) -> u32 {
+        let leader = rd::<u32>(self.ptr(), 0x20);
+        if leader != 0 {
+            return leader;
+        }
+        for i in 0..7 {
+            let m = rd::<u32>(self.ptr(), 4 + 4 * i as isize);
+            if m != 0 {
+                membership_remove_member(self.ptr(), i);
+                return membership_add_member(self.ptr(), GPtr::from_addr(m as usize), 7);
+            }
+        }
+        7
+    }
 }
 
 /// `CPedList::RemovePedsThatDontListenToPlayer` (0x69A420): for the list's count (+0) entries (+4), a ped with
@@ -266,40 +272,43 @@ pub fn formation_return_destination_for_ped(ped: u32, out: GPtr<u8>) -> u8 {
     0
 }
 
-/// `CCoverPoint::ReserveCoverPointForPed(CPed*)` (0x698EB0, `ret 4`): over the two user slots (+0x14): a slot
-/// already holding the ped returns its index; the first empty slot takes the ped and registers the reference
-/// (tail call, its EAX); with both taken by others EAX = 2.
-#[hook(addr = 0x698EB0, conv = thiscall, name = "CCoverPoint::ReserveCoverPointForPed", expect = "56 57 8B F9 8B 4C 24 0C",
-       route = "L2", hazards = "heap-writes")]
-pub fn cover_point_reserve_cover_point_for_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
-    for i in 0..2u32 {
-        let slot = this.byte_add(0x14 + 4 * i as isize);
-        let v = rd::<GPtr<u8>>(slot, 0);
-        if v == ped {
-            return i;
-        }
-        if v.is_null() {
-            wr::<GPtr<u8>>(slot, 0, ped);
-            return entity_register_reference(ped, slot);
-        }
-    }
-    2
-}
-
-/// `CCoverPoint::ReleaseCoverPointForPed(CPed*)` (0x698EF0, `ret 4`; the loop counter is set in a fragment at
-/// 0x403A1B): each of the two user slots (+0x14) holding the ped drops its reference (when non-null) and is
-/// cleared.
-#[hook(addr = 0x698EF0, conv = thiscall, name = "CCoverPoint::ReleaseCoverPointForPed", expect = "53 8B 5C 24 08 56",
-       route = "L2", hazards = "heap-writes")]
-pub fn cover_point_release_cover_point_for_ped(this: GPtr<u8>, ped: GPtr<u8>) {
-    for i in 0..2 {
-        let slot = this.byte_add(0x14 + 4 * i);
-        let v = rd::<GPtr<u8>>(slot, 0);
-        if v == ped {
-            if !v.is_null() {
-                entity_clean_up_old_reference(v, slot.cast::<u8>());
+#[hook]
+impl CoverPoint {
+    /// `CCoverPoint::ReserveCoverPointForPed(CPed*)` (0x698EB0, `ret 4`): over the two user slots (+0x14): a slot
+    /// already holding the ped returns its index; the first empty slot takes the ped and registers the reference
+    /// (tail call, its EAX); with both taken by others EAX = 2.
+    #[hook(addr = 0x698EB0, conv = thiscall, name = "CCoverPoint::ReserveCoverPointForPed", expect = "56 57 8B F9 8B 4C 24 0C",
+           route = "L2", hazards = "heap-writes")]
+    pub fn reserve_cover_point_for_ped(self, ped: GPtr<u8>) -> u32 {
+        for i in 0..2u32 {
+            let slot = self.ptr().byte_add(0x14 + 4 * i as isize);
+            let v = rd::<GPtr<u8>>(slot, 0);
+            if v == ped {
+                return i;
             }
-            wr::<u32>(slot, 0, 0);
+            if v.is_null() {
+                wr::<GPtr<u8>>(slot, 0, ped);
+                return entity_register_reference(ped.into(), slot);
+            }
+        }
+        2
+    }
+
+    /// `CCoverPoint::ReleaseCoverPointForPed(CPed*)` (0x698EF0, `ret 4`; the loop counter is set in a fragment at
+    /// 0x403A1B): each of the two user slots (+0x14) holding the ped drops its reference (when non-null) and is
+    /// cleared.
+    #[hook(addr = 0x698EF0, conv = thiscall, name = "CCoverPoint::ReleaseCoverPointForPed", expect = "53 8B 5C 24 08 56",
+           route = "L2", hazards = "heap-writes")]
+    pub fn release_cover_point_for_ped(self, ped: GPtr<u8>) {
+        for i in 0..2 {
+            let slot = self.ptr().byte_add(0x14 + 4 * i);
+            let v = rd::<GPtr<u8>>(slot, 0);
+            if v == ped {
+                if !v.is_null() {
+                    entity_clean_up_old_reference(v.into(), slot.cast::<u8>());
+                }
+                wr::<u32>(slot, 0, 0);
+            }
         }
     }
 }
@@ -327,112 +336,127 @@ pub fn node_list_reverse(this: GPtr<u8>) {
     }
 }
 
-/// `CTaskComplexUseScriptedBrain::CTaskComplexUseScriptedBrain(const char* name)` (0x6358B0, `ret 4`): the
-/// `CTaskComplex` base, vtable 0x86E568, +0xC = 0, +0x18 = 0, and the name copied byte by byte (with its NUL) to
-/// +0xD. Returns `this`.
-#[hook(addr = 0x6358B0, conv = thiscall, name = "CTaskComplexUseScriptedBrain::Constructor", expect = "56 8B F1 E8 F8 4A FE FF",
-       route = "L2", hazards = "heap-writes")]
-pub fn use_scripted_brain_ctor(this: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
-    task_complex_ctor(this.addr() as u32);
-    wr::<u32>(this, 0, 0x86E568);
-    wr::<u8>(this, 0xC, 0);
-    wr::<u32>(this, 0x18, 0);
-    let mut i = 0isize;
-    loop {
-        let c = rd::<u8>(name, i);
-        wr::<u8>(this, 0xD + i, c);
-        i += 1;
-        if c == 0 {
-            break;
-        }
-    }
-    this
-}
-
-/// `CTaskComplexLeaveCarAsPassengerWait::GetNextPassengerToLeave` (0x63B500): the first set passenger slot
-/// (+0x464) below the vehicle's (+0xC) passenger count byte (+0x488), else null.
-#[hook(addr = 0x63B500, conv = thiscall, name = "CTaskComplexLeaveCarAsPassengerWait::GetNextPassengerToLeave", expect = "56 57 8B 79 0C",
-       route = "L2", hazards = "none")]
-pub fn leave_car_as_passenger_wait_get_next_passenger(this: GPtr<u8>) -> u32 {
-    let v = rd::<GPtr<u8>>(this, 0xC);
-    let n = i32::from(rd::<u8>(v, 0x488));
-    for i in 0..n.max(0) as isize {
-        let p = rd::<u32>(v, 0x464 + 4 * i);
-        if p != 0 {
-            return p;
-        }
-    }
-    0
-}
-
-/// `CEventPlayerCommandToGroup::AffectsPedGroup(CPedGroup*)` (0x4B24D0, `ret 4`; AL): the group's leader (+8
-/// membership) must be a player, and every set member of slots 0..6 must share the leader's +0x2F byte.
-#[hook(addr = 0x4B24D0, conv = thiscall, name = "CEventPlayerCommandToGroup::AffectsPedGroup", expect = "53 56 57 8B 7C 24 10",
-       route = "L2", hazards = "ax-al-return")]
-pub fn player_command_to_group_affects_ped_group(_this: GPtr<u8>, group: GPtr<u8>) -> u8 {
-    let m = group.byte_add(8);
-    let leader = membership_get_leader(m);
-    if leader.is_null() || ped_is_player(leader) == 0 {
-        return 0;
-    }
-    for i in 0..7 {
-        let p = GPtr::<u8>::addr(membership_get_member(m, i)) as u32;
-        if p != 0 && rd::<u8>(GPtr::from_addr(p as usize), 0x2F) != rd::<u8>(leader, 0x2F) {
-            return 0;
-        }
-    }
-    1
-}
-
-/// `CPedList::BuildListFromGroup_NotInCar_NoLeader(CPedGroupMembership&)` (0x69A340, `ret 4`): like
-/// `BuildListFromGroup_NoLeader`, skipping members in or entering a car, appending only below 30 entries.
-#[hook(addr = 0x69A340, conv = thiscall, name = "CPedList::BuildListFromGroup_NotInCar_NoLeader", expect = "53 8B 5C 24 08 56",
-       route = "L2", hazards = "heap-writes")]
-pub fn ped_list_build_list_from_group_not_in_car_no_leader(this: GPtr<u8>, m: GPtr<u8>) -> u32 {
-    wr::<u32>(this, 0, 0);
-    for i in 0..7 {
-        let p = GPtr::<u8>::addr(membership_get_member(m, i)) as u32;
-        if p != 0 && intel_is_in_a_car_or_entering_one(rd::<GPtr<u8>>(GPtr::from_addr(p as usize), 0x47C)) == 0 {
-            let p = GPtr::<u8>::addr(membership_get_member(m, i)) as u32;
-            let n = rd::<i32>(this, 0);
-            if n < 0x1E {
-                wr::<u32>(this, 4 + 4 * n as isize, p);
-                wr::<i32>(this, 0, n + 1);
+#[hook]
+impl TaskComplexUseScriptedBrain {
+    /// `CTaskComplexUseScriptedBrain::CTaskComplexUseScriptedBrain(const char* name)` (0x6358B0, `ret 4`): the
+    /// `CTaskComplex` base, vtable 0x86E568, +0xC = 0, +0x18 = 0, and the name copied byte by byte (with its NUL) to
+    /// +0xD. Returns `this`.
+    #[hook(addr = 0x6358B0, conv = thiscall, name = "CTaskComplexUseScriptedBrain::Constructor", expect = "56 8B F1 E8 F8 4A FE FF",
+           route = "L2", hazards = "heap-writes")]
+    pub fn constructor(self, name: GPtr<u8>) -> GPtr<u8> {
+        task_complex_ctor(self.ptr().addr() as u32);
+        self.vtable().write(0x86E568);
+        self.aborting().write(false);
+        self.curr_task().write(None);
+        let mut i = 0isize;
+        loop {
+            let c = rd::<u8>(name, i);
+            wr::<u8>(self.ptr(), 0xD + i, c);
+            i += 1;
+            if c == 0 {
+                break;
             }
         }
+        self.ptr()
     }
-    let n = rd::<i32>(this, 0);
-    if n >= 0x1E {
-        return n as u32;
-    }
-    for k in n..0x1E {
-        wr::<u32>(this, 4 + 4 * k as isize, 0);
-    }
-    0
 }
 
-/// `CTaskComplexUseScriptedBrain::ControlSubTask(CPed*)` (0x635B60, `ret 4`): looks the ped's brain task up in
-/// `CScriptedBrainTaskStore` (inline, as `GetTask`); when it differs from the current one (+0x18) and the
-/// sub-task (+8) agrees to an urgent abort, it becomes current and the result is its `Clone()` (null without
-/// one). Otherwise the sub-task.
-#[hook(addr = 0x635B60, conv = thiscall, name = "CTaskComplexUseScriptedBrain::ControlSubTask", expect = "8B 54 24 04 56 57",
-       route = "L2", hazards = "heap-writes")]
-pub fn use_scripted_brain_control_sub_task(this: GPtr<u8>, ped: u32) -> u32 {
-    let mut t = 0u32;
-    for i in 0..0x30usize {
-        if g::<u32>(0xC188F0 + i * 0x10).read() == ped {
-            t = g::<u32>(0xC188FC + i * 0x10).read();
-            break;
+#[hook]
+impl TaskComplexLeaveCarAsPassengerWait {
+    /// `CTaskComplexLeaveCarAsPassengerWait::GetNextPassengerToLeave` (0x63B500): the first set passenger slot
+    /// (+0x464) below the vehicle's (+0xC) passenger count byte (+0x488), else null.
+    #[hook(addr = 0x63B500, conv = thiscall, name = "CTaskComplexLeaveCarAsPassengerWait::GetNextPassengerToLeave", expect = "56 57 8B 79 0C",
+           route = "L2", hazards = "none")]
+    pub fn get_next_passenger_to_leave(self) -> u32 {
+        let v = self.veh().get().ptr();
+        let n = i32::from(rd::<u8>(v, 0x488));
+        for i in 0..n.max(0) as isize {
+            let p = rd::<u32>(v, 0x464 + 4 * i);
+            if p != 0 {
+                return p;
+            }
         }
+        0
     }
-    if t != rd::<u32>(this, 0x18) && v_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, 0) != 0 {
-        wr::<u32>(this, 0x18, t);
-        if t == 0 {
+}
+
+#[hook]
+impl EventPlayerCommandToGroup {
+    /// `CEventPlayerCommandToGroup::AffectsPedGroup(CPedGroup*)` (0x4B24D0, `ret 4`; AL): the group's leader (+8
+    /// membership) must be a player, and every set member of slots 0..6 must share the leader's +0x2F byte.
+    #[hook(addr = 0x4B24D0, conv = thiscall, name = "CEventPlayerCommandToGroup::AffectsPedGroup", expect = "53 56 57 8B 7C 24 10",
+           route = "L2", hazards = "ax-al-return")]
+    pub fn affects_ped_group(self, group: GPtr<u8>) -> u8 {
+        let m = group.byte_add(8);
+        let leader = membership_get_leader(m);
+        if leader.is_null() || ped_is_player(leader) == 0 {
             return 0;
         }
-        return v_clone(GPtr::from_addr(t as usize));
+        for i in 0..7 {
+            let p = GPtr::<u8>::addr(membership_get_member(m, i)) as u32;
+            if p != 0 && rd::<u8>(GPtr::from_addr(p as usize), 0x2F) != rd::<u8>(leader, 0x2F) {
+                return 0;
+            }
+        }
+        1
     }
-    rd::<u32>(this, 8)
+}
+
+#[hook]
+impl PedList {
+    /// `CPedList::BuildListFromGroup_NotInCar_NoLeader(CPedGroupMembership&)` (0x69A340, `ret 4`): like
+    /// `BuildListFromGroup_NoLeader`, skipping members in or entering a car, appending only below 30 entries.
+    #[hook(addr = 0x69A340, conv = thiscall, name = "CPedList::BuildListFromGroup_NotInCar_NoLeader", expect = "53 8B 5C 24 08 56",
+           route = "L2", hazards = "heap-writes")]
+    pub fn build_list_from_group_not_in_car_no_leader(self, m: GPtr<u8>) -> u32 {
+        self.count().write(0);
+        for i in 0..7 {
+            let p = GPtr::<u8>::addr(membership_get_member(m, i)) as u32;
+            if p != 0 && intel_is_in_a_car_or_entering_one(rd::<GPtr<u8>>(GPtr::from_addr(p as usize), 0x47C)) == 0 {
+                let p = GPtr::<u8>::addr(membership_get_member(m, i)) as u32;
+                let n = self.count().read() as i32;
+                if n < 0x1E {
+                    wr::<u32>(self.ptr(), 4 + 4 * n as isize, p);
+                    self.count().write((n + 1) as u32);
+                }
+            }
+        }
+        let n = self.count().read() as i32;
+        if n >= 0x1E {
+            return n as u32;
+        }
+        for k in n..0x1E {
+            wr::<u32>(self.ptr(), 4 + 4 * k as isize, 0);
+        }
+        0
+    }
+}
+
+#[hook]
+impl TaskComplexUseScriptedBrain {
+    /// `CTaskComplexUseScriptedBrain::ControlSubTask(CPed*)` (0x635B60, `ret 4`): looks the ped's brain task up in
+    /// `CScriptedBrainTaskStore` (inline, as `GetTask`); when it differs from the current one (+0x18) and the
+    /// sub-task (+8) agrees to an urgent abort, it becomes current and the result is its `Clone()` (null without
+    /// one). Otherwise the sub-task.
+    #[hook(addr = 0x635B60, conv = thiscall, name = "CTaskComplexUseScriptedBrain::ControlSubTask", expect = "8B 54 24 04 56 57",
+           route = "L2", hazards = "heap-writes")]
+    pub fn control_sub_task(self, ped: u32) -> u32 {
+        let mut t = 0u32;
+        for i in 0..0x30usize {
+            if g::<u32>(0xC188F0 + i * 0x10).read() == ped {
+                t = g::<u32>(0xC188FC + i * 0x10).read();
+                break;
+            }
+        }
+        if t != rd::<u32>(self.ptr(), 0x18) && v_make_abortable(self.sub_task().get().ptr(), ped, 1, 0) != 0 {
+            wr::<u32>(self.ptr(), 0x18, t);
+            if t == 0 {
+                return 0;
+            }
+            return v_clone(GPtr::from_addr(t as usize));
+        }
+        rd::<u32>(self.ptr(), 8)
+    }
 }
 
 /// `CTaskAllocatorPool::New` (0x69D8E0): the pool's next free slot from the cursor (+0xC) on (flag bytes +4, bit
@@ -482,19 +506,19 @@ orig! {
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_USE_SCRIPTED_BRAIN_CONTROL_SUB_TASK,
+    HOOK_TASK_COMPLEX_USE_SCRIPTED_BRAIN_CONTROL_SUB_TASK,
     HOOK_TASK_ALLOCATOR_POOL_NEW,
-    HOOK_USE_SCRIPTED_BRAIN_CTOR,
-    HOOK_LEAVE_CAR_AS_PASSENGER_WAIT_GET_NEXT_PASSENGER,
-    HOOK_PLAYER_COMMAND_TO_GROUP_AFFECTS_PED_GROUP,
+    HOOK_TASK_COMPLEX_USE_SCRIPTED_BRAIN_CONSTRUCTOR,
+    HOOK_TASK_COMPLEX_LEAVE_CAR_AS_PASSENGER_WAIT_GET_NEXT_PASSENGER_TO_LEAVE,
+    HOOK_EVENT_PLAYER_COMMAND_TO_GROUP_AFFECTS_PED_GROUP,
     HOOK_PED_LIST_BUILD_LIST_FROM_GROUP_NOT_IN_CAR_NO_LEADER,
     HOOK_SCRIPTED_TASK_RECORD_GET_STATUS,
     HOOK_SCRIPTED_BRAIN_TASK_STORE_GET_TASK,
     HOOK_MEMBERSHIP_REMOVE_ALL_MEMBERS,
-    HOOK_MEMBERSHIP_FROM,
-    HOOK_MEMBERSHIP_REMOVE_N_FOLLOWERS,
-    HOOK_MEMBERSHIP_REMOVE_ALL_FOLLOWERS,
-    HOOK_MEMBERSHIP_APPOINT_NEW_LEADER,
+    HOOK_PED_GROUP_MEMBERSHIP_MEMBERSHIP_FROM,
+    HOOK_PED_GROUP_MEMBERSHIP_REMOVE_N_FOLLOWERS,
+    HOOK_PED_GROUP_MEMBERSHIP_REMOVE_ALL_FOLLOWERS,
+    HOOK_PED_GROUP_MEMBERSHIP_APPOINT_NEW_LEADER,
     HOOK_PED_LIST_REMOVE_PEDS_THAT_DONT_LISTEN_TO_PLAYER,
     HOOK_PED_LIST_REMOVE_PEDS_ATTACKING_PED_TYPE,
     HOOK_PED_LIST_EXTRACT_PEDS_WITH_GUNS,

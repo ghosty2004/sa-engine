@@ -43,7 +43,7 @@ pub fn interior_group_are_paths_loaded(this: GPtr<u8>) -> u32 {
     for c in corners.iter_mut() {
         let e = rd::<GPtr<u8>>(this, 8);
         if rd::<u32>(e, 0x14) == 0 {
-            placeable_allocate_matrix(e);
+            placeable_allocate_matrix(e.into());
             simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
         }
         let mut out = [0u32; 3];

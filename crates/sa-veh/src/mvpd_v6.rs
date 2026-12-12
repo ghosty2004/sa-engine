@@ -27,14 +27,16 @@ orig! {
     fn get_hydraulic_jump(p: GPtr<u8>) -> u8 = thiscall 0x53FF70 => unported;
 }
 
-fn hyd(this: GPtr<u8>) -> GPtr<u8> {
-    let idx = i32::from(rd::<i8>(this, 0x48B));
+fn hyd(this: Automobile) -> GPtr<u8> {
+    let idx = i32::from(this.vehicle_special_col_index().read());
     GPtr::from_addr((0xC1_CB60 + 0x28 * idx) as u32 as usize)
 }
 
 use sa_math::fpu::lt;
 
 use sa_math::fpu::gt;
+use sa_core::timer::TIME_STEP;
+use sa_world::world::gamelogic::GAME_STATE;
 
 #[allow(clippy::too_many_arguments)]
 fn hyd_wheel(this: GPtr<u8>, mi: GPtr<u8>, cd: GPtr<u8>, i: isize, factor: f32, scale: f32, base: f32, zk: f32, zb: f32, half: f32, md: f32, old_z: &mut [f32; 4]) -> f32 {
@@ -134,7 +136,7 @@ impl Automobile {
             if !d.is_null() && ped_is_player(d.into()) != 0 {
                 player = GPtr::<u8>::from(self.driver().read());
             }
-            if g::<u8>(0x96_A8B0).read() != 0 {
+            if GAME_STATE.get() != 0 {
                 return;
             }
         }
@@ -143,7 +145,7 @@ impl Automobile {
         }
         let slot = i32::from(self.vehicle_special_col_index().read());
         let cd = g::<GPtr<u8>>((0xC1_CCA4 + 0x30 * slot) as u32 as usize).read();
-        let h = hyd(self.into());
+        let h = hyd(self);
         let (mut a, mut b, mut c, mut d, e, low);
         if !lt(x(rd::<f32>(h, 8)), x(100.0)) {
             let mut lowest = 0f32;
@@ -303,7 +305,7 @@ impl Automobile {
             } else if lt(v, x(0.4)) || gt(v, x(0.6)) {
                 sound = true;
             }
-            let ts = g::<f32>(0xB7_CB5C).read();
+            let ts = TIME_STEP.get();
             let lo = x(ts).fmul_m(g::<f32>(0x8D_31B8).read()).fsubr_m(HALF.get());
             if lt(v, lo) {
                 audio_add_event(audio, 0x6B, 0.0);
@@ -336,7 +338,7 @@ fn rescale(this: GPtr<u8>) {
 
 fn clear_factors(this: GPtr<u8>) {
     for k in 0..4isize {
-        wr::<u32>(hyd(this), 0x18 + 4 * k, 0);
+        wr::<u32>(hyd(this.into()), 0x18 + 4 * k, 0);
     }
 }
 

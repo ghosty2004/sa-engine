@@ -166,7 +166,7 @@ pub fn remove_criminal_to_kill(this: GPtr<u8>, _ped: GPtr<u8>, i: i32) {
     let r = criminal(this, i);
     let e = r.read();
     if !e.is_null() {
-        clean_up_old_reference(e, r.cast::<u8>());
+        clean_up_old_reference(e.into(), r.cast::<u8>());
         r.write(GPtr::NULL);
     }
 }
@@ -186,7 +186,7 @@ pub fn clear_criminals_to_kill(this: GPtr<u8>) {
         wr::<u32>(r.read(), 0x790, 0x3F80_0000);
         let e = r.read();
         if !e.is_null() {
-            clean_up_old_reference(e, r.cast::<u8>());
+            clean_up_old_reference(e.into(), r.cast::<u8>());
         }
         r.write(GPtr::NULL);
     }
@@ -198,11 +198,11 @@ pub fn set_partner(this: GPtr<u8>, p: GPtr<u8>) {
     let r: GPtr<GPtr<u8>> = this.byte_add(0x7A8).cast();
     let e = r.read();
     if !e.is_null() {
-        clean_up_old_reference(e, r.cast::<u8>());
+        clean_up_old_reference(e.into(), r.cast::<u8>());
     }
     r.write(p);
     if !p.is_null() {
-        register_reference(p, r.cast::<u8>());
+        register_reference(p.into(), r.cast::<u8>());
     }
 }
 

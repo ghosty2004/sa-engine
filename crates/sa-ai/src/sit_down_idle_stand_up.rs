@@ -37,16 +37,16 @@ orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> u32 = thiscall vslot 0x10 => unported;
     /// `CTask::MakeAbortable(CPed*, int priority, const CEvent*)` (vtable slot 0x18, `ret 0xC`)
-    fn task_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
+    fn task_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
     /// `CTaskSimpleSitDown(bool sitOnStep)` (0x631030, `ret 4`)
     fn sit_down_ctor(t: GPtr<u8>, on_step: u32) -> GPtr<u8> = thiscall 0x631030 => unported;
     /// `CTaskSimpleSitIdle(int durationMs, bool sitAfterStep)` (0x631160, `ret 8`)
     fn sit_idle_ctor(t: GPtr<u8>, ms: u32, on_step: u32) -> GPtr<u8> = thiscall 0x631160 => unported;
     /// `CTaskSimpleSitIdle::StartAnim(CPed*)` (0x631260, `ret 4`)
-    fn sit_idle_start_anim(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x631260 => unported;
+    fn sit_idle_start_anim(t: GPtr<u8>, ped: Ped) = thiscall 0x631260 => unported;
     fn create_sub_task_o(t: GPtr<u8>, ty: u32) -> GPtr<u8> = thiscall 0x631550 => sit_create_sub_task;
-    fn sit_down_start_anim_o(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x6379F0 => sit_down_start_anim;
-    fn stand_up_start_anim_o(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x631410 => stand_up_start_anim;
+    fn sit_down_start_anim_o(t: GPtr<u8>, ped: Ped) = thiscall 0x6379F0 => sit_down_start_anim;
+    fn stand_up_start_anim_o(t: GPtr<u8>, ped: Ped) = thiscall 0x631410 => stand_up_start_anim;
 }
 
 /// `"attractors"` (the anim block name)
@@ -67,6 +67,9 @@ fn ik() -> GPtr<u8> {
 }
 
 use sa_world::world::common::entity_pos as pos_of;
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_core::rdata;
 
 // ---------------------------------------------------------------------------------------------------------------
 // CTaskComplexSitDownThenIdleThenStandUp
@@ -90,7 +93,7 @@ pub fn sit_complex_dtor(this: GPtr<u8>) {
 /// 0 and the sub-task's `MakeAbortable(ped, 0, event)` (priority 0, not the caller's), result false.
 #[hook(addr = 0x631510, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::MakeAbortable",
        expect = "83 7C 24 08 02 75 10", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn sit_complex_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: GPtr<u8>) -> u8 {
+pub fn sit_complex_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 {
     if prio == 2 {
         return task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 2, ev);
     }
@@ -211,8 +214,8 @@ pub fn sit_control_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
 // ---------------------------------------------------------------------------------------------------------------
 // CTaskSimpleSitDown / CTaskSimpleStandUp
 
-fn blend_with_callback(this: GPtr<u8>, ped: GPtr<u8>, step_anim: u32, seat_anim: u32, cb: u32) {
-    let clump = rd::<u32>(ped, 0x18);
+fn blend_with_callback(this: GPtr<u8>, ped: Ped, step_anim: u32, seat_anim: u32, cb: u32) {
+    let clump = rd::<u32>(ped.ptr(), 0x18);
     let a = if rd::<u8>(this, 8) != 0 {
         anim_blend_animation(GPtr::from_addr(clump as usize), 0x35, step_anim, f32::from_bits(0x4080_0000))
     } else {
@@ -226,7 +229,7 @@ fn blend_with_callback(this: GPtr<u8>, ped: GPtr<u8>, step_anim: u32, seat_anim:
 /// 0x94), delta 4.0, into +0xC; finish callback 0x631150 with the task (no null check).
 #[hook(addr = 0x6379F0, conv = thiscall, name = "CTaskSimpleSitDown::StartAnim", expect = "56 8B F1 8A 46 08 84 C0",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn sit_down_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
+pub fn sit_down_start_anim(this: GPtr<u8>, ped: Ped) {
     blend_with_callback(this, ped, 0x134, 0x94, 0x631150);
 }
 
@@ -234,7 +237,7 @@ pub fn sit_down_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// (0, 0x95) and callback 0x631400.
 #[hook(addr = 0x631410, conv = thiscall, name = "CTaskSimpleStandUp::StartAnim", expect = "56 8B F1 8A 46 08 84 C0",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn stand_up_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
+pub fn stand_up_start_anim(this: GPtr<u8>, ped: Ped) {
     blend_with_callback(this, ped, 0x135, 0x95, 0x631400);
 }
 
@@ -242,7 +245,7 @@ pub fn stand_up_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
 /// the anim when there is none.
 #[hook(addr = 0x639960, conv = thiscall, name = "CTaskSimpleSitDown::ProcessPed", expect = "8A 41 09 84 C0 74 05 B0",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn sit_down_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn sit_down_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if rd::<u8>(this, 9) != 0 {
         return 1;
     }
@@ -255,7 +258,7 @@ pub fn sit_down_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// `CTaskSimpleStandUp::ProcessPed(CPed*)` (0x637D60, thiscall, `ret 4`): as the sit-down one.
 #[hook(addr = 0x637D60, conv = thiscall, name = "CTaskSimpleStandUp::ProcessPed", expect = "8A 41 09 84 C0 74 05 B0",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn stand_up_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn stand_up_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if rd::<u8>(this, 9) != 0 {
         return 1;
     }
@@ -325,7 +328,7 @@ pub fn sit_idle_clone(this: GPtr<u8>) -> GPtr<u8> {
 /// overwrites the duration too), the timer starts now; false.
 #[hook(addr = 0x6311E0, conv = thiscall, name = "CTaskSimpleSitIdle::MakeAbortable", expect = "83 7C 24 08 02 56 8B F1",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn sit_idle_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, _ev: GPtr<u8>) -> u8 {
+pub fn sit_idle_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, _ev: GPtr<u8>) -> u8 {
     if prio != 2 {
         wr::<i32>(this, 0xC, -1);
         let now = g::<u32>(TIME_MS).read();
@@ -340,8 +343,8 @@ pub fn sit_idle_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, _ev: GP
         anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x10), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
         wr::<u32>(this, 0x10, 0);
     }
-    if ik_is_looking(ik(), ped) != 0 {
-        ik_abort_look_at(ik(), ped, 750);
+    if ik_is_looking(ik(), ped.into()) != 0 {
+        ik_abort_look_at(ik(), ped.into(), 750);
     }
     1
 }
@@ -356,48 +359,48 @@ pub fn sit_idle_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, prio: i32, _ev: GP
 #[hook(addr = 0x637A60, conv = thiscall, name = "CTaskSimpleSitIdle::ProcessPed", expect = "83 EC 1C 53 8B D9 8B 43",
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "rand() at 0x637A91, 0x637AD0, 0x637BCF, 0x637C38; GetRandomNumberInRange at 0x637B76")]
-pub fn sit_idle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+pub fn sit_idle_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if rd::<u32>(this, 0x10) == 0 {
         sit_idle_start_anim(this, ped);
     }
-    if ik_is_looking(ik(), ped) == 0 {
+    if ik_is_looking(ik(), ped.into()) == 0 {
         let r = at_site(0x637A91, rand) & 0xFFFF;
-        let v = ftol32(xi(r).fmul_m(g::<f32>(0x858B14).read()).fmul_m(g::<f32>(0x858628).read()));
+        let v = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(rdata::HUNDRED.get()));
         if v < 5 {
-            let scanner = rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x124);
+            let scanner = ped.intelligence().read().byte_add(0x124);
             let other = scanner_closest_ped(scanner);
             let r = at_site(0x637AD0, rand) & 0xFFFF;
-            let t = ftol32(xi(r).fmul_m(g::<f32>(0x858B14).read()).fmul_m(g::<f32>(0x86E630).read()));
+            let t = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(g::<f32>(0x86E630).read()));
             let look_time = f32_of(xi(3000i32.wrapping_sub(t)));
             let mut buf = [0f32; 3];
             let out = GPtr::from_raw(buf.as_mut_ptr()).cast::<u8>();
             let mut looked = false;
             if !other.is_null() {
-                let pp = pos_of(ped);
+                let pp = pos_of(ped.into());
                 let op = pos_of(other);
                 let d = [
                     f32_of(x(rd::<f32>(op, 0)).fsub_m(rd::<f32>(pp, 0))),
                     f32_of(x(rd::<f32>(op, 4)).fsub_m(rd::<f32>(pp, 4))),
                     f32_of(x(rd::<f32>(op, 8)).fsub_m(rd::<f32>(pp, 8))),
                 ];
-                let f = GPtr::<f32>::cast::<u8>(placeable_get_forward(ped, out.cast::<f32>()));
+                let f = GPtr::<f32>::cast::<u8>(placeable_get_forward(ped.into(), out.cast::<f32>()));
                 let dot = x(d[2])
                     .fmul_m(rd::<f32>(f, 8))
                     .fadd(x(d[1]).fmul_m(rd::<f32>(f, 4)))
                     .fadd(x(d[0]).fmul_m(rd::<f32>(f, 0)));
-                if !dot.fcom(x(g::<f32>(0x858CC4).read())).test_any(0x41) && random_int(0, 100) < 25 {
-                    ik_look_at(ik(), GPtr::from_addr(TASK_SIT_IDLE as usize), ped, other, (ftol32(x(look_time)) as u32) as i32, 5, GPtr::NULL, 0, f32::from_bits(0x3E80_0000), 750, 3, 0);
+                if !dot.fcom(x(rdata::ONE_FIFTH.get())).test_any(0x41) && random_int(0, 100) < 25 {
+                    ik_look_at(ik(), GPtr::from_addr(TASK_SIT_IDLE as usize), ped.into(), other, (ftol32(x(look_time)) as u32) as i32, 5, GPtr::NULL, 0, f32::from_bits(0x3E80_0000), 750, 3, 0);
                     looked = true;
                 }
             }
             if !looked {
-                let pp = pos_of(ped);
+                let pp = pos_of(ped.into());
                 let mut p = [rd::<f32>(pp, 0), rd::<f32>(pp, 4), rd::<f32>(pp, 8)];
                 let r = at_site(0x637BCF, rand);
                 let s1 = f32_of(
-                    xi(r).fmul_m(g::<f32>(0x858C7C).read()).fmul_m(g::<f32>(0x858B90).read()).fadd_m(g::<f32>(0x858624).read()),
+                    xi(r).fmul_m(rdata::ONE_OVER_32767.get()).fmul_m(rdata::FOUR.get()).fadd_m(rdata::ONE.get()),
                 );
-                let f = GPtr::<f32>::cast::<u8>(placeable_get_forward(ped, out.cast::<f32>()));
+                let f = GPtr::<f32>::cast::<u8>(placeable_get_forward(ped.into(), out.cast::<f32>()));
                 let fx = x(s1).fmul_m(rd::<f32>(f, 0));
                 let fy = x(s1).fmul_m(rd::<f32>(f, 4));
                 let fz = f32_of(x(s1).fmul_m(rd::<f32>(f, 8)));
@@ -406,9 +409,9 @@ pub fn sit_idle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
                 p[2] = f32_of(x(p[2]).fadd_m(fz));
                 let r = at_site(0x637C38, rand);
                 let s2 = f32_of(
-                    xi(r).fmul_m(g::<f32>(0x858C7C).read()).fmul_m(g::<f32>(0x859000).read()).fsub_m(g::<f32>(0x858B90).read()),
+                    xi(r).fmul_m(rdata::ONE_OVER_32767.get()).fmul_m(rdata::EIGHT.get()).fsub_m(rdata::FOUR.get()),
                 );
-                let rv = GPtr::<f32>::cast::<u8>(placeable_get_right(ped, out.cast::<f32>()));
+                let rv = GPtr::<f32>::cast::<u8>(placeable_get_right(ped.into(), out.cast::<f32>()));
                 let rx = x(s2).fmul_m(rd::<f32>(rv, 0));
                 let ry = x(s2).fmul_m(rd::<f32>(rv, 4));
                 let rz = f32_of(x(s2).fmul_m(rd::<f32>(rv, 8)));
@@ -416,7 +419,7 @@ pub fn sit_idle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
                 p[1] = f32_of(ry.fadd_m(p[1]));
                 p[2] = f32_of(x(rz).fadd_m(p[2]));
                 let pg = GPtr::from_raw(p.as_mut_ptr()).cast::<u8>();
-                ik_look_at(ik(), GPtr::from_addr(TASK_SIT_IDLE as usize), ped, GPtr::NULL, (ftol32(x(look_time)) as u32) as i32, (-1i32 as u32) as i32, pg, 0, f32::from_bits(0x3E80_0000), 750, 3, 0);
+                ik_look_at(ik(), GPtr::from_addr(TASK_SIT_IDLE as usize), ped.into(), GPtr::NULL, (ftol32(x(look_time)) as u32) as i32, (-1i32 as u32) as i32, pg, 0, f32::from_bits(0x3E80_0000), 750, 3, 0);
             }
         }
     }
@@ -431,8 +434,8 @@ pub fn sit_idle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if g::<u32>(TIME_MS).read() < end {
         return 0;
     }
-    if ik_is_looking(ik(), ped) != 0 {
-        ik_abort_look_at(ik(), ped, 750);
+    if ik_is_looking(ik(), ped.into()) != 0 {
+        ik_abort_look_at(ik(), ped.into(), 750);
     }
     1
 }

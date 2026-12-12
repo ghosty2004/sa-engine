@@ -78,7 +78,7 @@ use sa_core::field::copy3;
 /// The inlined `GetMatrix()`: allocates the matrix from the placement when missing.
 fn ensure_matrix(e: GPtr<u8>) {
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
     }
 }
@@ -1461,7 +1461,7 @@ impl Cam {
                         break 'next;
                     }
                     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-                        allocate_matrix(e);
+                        allocate_matrix(e.into());
                         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
                     }
                     if jne(x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28)), x(k(K_0_9)), 0x41) {

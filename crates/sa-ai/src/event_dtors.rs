@@ -27,22 +27,30 @@ orig! {
     fn event_special_dtor_b(e: GPtr<u8>) = thiscall 0x4B1B50 => event_special_dtor;
 }
 use crate::bindings::event_fire_nearby_dtor;
+use crate::views::{EventAcquaintancePedHateBadlyLit, EventHealthReallyLow, EventInteriorUseInfo, EventLowAngerAtPlayer, EventOnFire, EventPlayerCommandToGroupAttack, EventScriptedAttractor, EventSexyVehicle, EventVehicleDamageWeapon, EventVehicleDied, EventVehicleThreat};
+use sa_core::view::View;
 
-/// `CEventVehicleDamageWeapon::Destructor` (0x61C310): `vtbl = 0x86D640`, then a tail jump into
-/// `CEventVehicleDamage`'s destructor (0x4B1990). User-hit (free roam, shooting a driven car).
-#[hook(addr = 0x61C310, conv = thiscall, name = "CEventVehicleDamageWeapon::Destructor", expect = "C7 01 40 D6 86 00 E9",
-       route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
-pub fn event_vehicle_damage_weapon_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_D640);
-    event_vehicle_damage_dtor(this);
+#[hook]
+impl EventVehicleDamageWeapon {
+    /// `CEventVehicleDamageWeapon::Destructor` (0x61C310): `vtbl = 0x86D640`, then a tail jump into
+    /// `CEventVehicleDamage`'s destructor (0x4B1990). User-hit (free roam, shooting a driven car).
+    #[hook(addr = 0x61C310, conv = thiscall, name = "CEventVehicleDamageWeapon::Destructor", expect = "C7 01 40 D6 86 00 E9",
+           route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86_D640);
+        event_vehicle_damage_dtor(self.ptr());
+    }
 }
 
-/// `CEventVehicleDied::Destructor` (0x4B0DA0): vtable 0x85B400, releases the vehicle reference (+0xC), then the
-/// `CEvent` vtable.
-#[hook(addr = 0x4B0DA0, conv = thiscall, name = "CEventVehicleDied::Destructor", expect = "6A FF 68 58 A0 83 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_vehicle_died_dtor(this: GPtr<u8>) {
-    event_dtor_with_ref(this, 0x85_B400, 0xC);
+#[hook]
+impl EventVehicleDied {
+    /// `CEventVehicleDied::Destructor` (0x4B0DA0): vtable 0x85B400, releases the vehicle reference (+0xC), then the
+    /// `CEvent` vtable.
+    #[hook(addr = 0x4B0DA0, conv = thiscall, name = "CEventVehicleDied::Destructor", expect = "6A FF 68 58 A0 83 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        event_dtor_with_ref(self.ptr(), 0x85_B400, 0xC);
+    }
 }
 
 /// `CEventRevive::Destructor` (0x4AECA0, vtable 0x85B030, event type 18; folded): only the `CEvent` vtable. Its
@@ -53,20 +61,26 @@ pub fn event_revive_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AB38);
 }
 
-/// `CEventSexyVehicle::Destructor` (0x4AF0A0, vtable 0x85B0F8, event type 21): releases the vehicle reference
-/// (+0xC), then the `CEvent` vtable.
-#[hook(addr = 0x4AF0A0, conv = thiscall, name = "CEventSexyVehicle::Destructor", expect = "6A FF 68 A8 9D 83 00",
-       unverified = "frontier2-7-r", route = "L2", hazards = "heap-writes")]
-pub fn event_sexy_vehicle_dtor(this: GPtr<u8>) {
-    event_dtor_with_ref(this, 0x85_B0F8, 0xC);
+#[hook]
+impl EventSexyVehicle {
+    /// `CEventSexyVehicle::Destructor` (0x4AF0A0, vtable 0x85B0F8, event type 21): releases the vehicle reference
+    /// (+0xC), then the `CEvent` vtable.
+    #[hook(addr = 0x4AF0A0, conv = thiscall, name = "CEventSexyVehicle::Destructor", expect = "6A FF 68 A8 9D 83 00",
+           unverified = "frontier2-7-r", route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        event_dtor_with_ref(self.ptr(), 0x85_B0F8, 0xC);
+    }
 }
 
-/// `CEventVehicleThreat::Destructor` (0x4AFBF0, vtable 0x85B298, event type 30): releases the vehicle reference
-/// (+0x14), then the `CEvent` vtable.
-#[hook(addr = 0x4AFBF0, conv = thiscall, name = "CEventVehicleThreat::Destructor", expect = "6A FF 68 28 9F 83 00",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_vehicle_threat_dtor(this: GPtr<u8>) {
-    event_dtor_with_ref(this, 0x85_B298, 0x14);
+#[hook]
+impl EventVehicleThreat {
+    /// `CEventVehicleThreat::Destructor` (0x4AFBF0, vtable 0x85B298, event type 30): releases the vehicle reference
+    /// (+0x14), then the `CEvent` vtable.
+    #[hook(addr = 0x4AFBF0, conv = thiscall, name = "CEventVehicleThreat::Destructor", expect = "6A FF 68 28 9F 83 00",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        event_dtor_with_ref(self.ptr(), 0x85_B298, 0x14);
+    }
 }
 
 /// `CEventVehicleHitAndRun::Destructor` (0x4AEA50; `push -1; jmp 0x40218C`, the fragment pushes the SEH handler):
@@ -78,7 +92,7 @@ pub fn event_vehicle_hit_and_run_dtor(this: GPtr<u8>) {
     for off in [0x10, 0xC] {
         let e = rd::<GPtr<u8>>(this, off);
         if !e.is_null() {
-            entity_clean_up_old_reference(e, this.byte_add(off));
+            entity_clean_up_old_reference(e.into(), this.byte_add(off));
         }
     }
     wr::<u32>(this, 0, 0x85_AB38);
@@ -92,44 +106,56 @@ pub fn event_dont_join_player_group_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86_D0E0);
     let e = rd::<GPtr<u8>>(this, 0xC);
     if !e.is_null() {
-        entity_clean_up_old_reference(e, this.byte_add(0xC));
+        entity_clean_up_old_reference(e.into(), this.byte_add(0xC));
     }
     event_base_dtor(this);
 }
 
-/// `CEventScriptedAttractor::Destructor` (0x5FEF70): vtable 0x86C9F0, then `CEventAttractor`'s destructor 0x4AF400.
-#[hook(addr = 0x5FEF70, conv = thiscall, name = "CEventScriptedAttractor::Destructor", expect = "C7 01 F0 C9 86 00 E9",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_scripted_attractor_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_C9F0);
-    event_attractor_dtor(this);
+#[hook]
+impl EventScriptedAttractor {
+    /// `CEventScriptedAttractor::Destructor` (0x5FEF70): vtable 0x86C9F0, then `CEventAttractor`'s destructor 0x4AF400.
+    #[hook(addr = 0x5FEF70, conv = thiscall, name = "CEventScriptedAttractor::Destructor", expect = "C7 01 F0 C9 86 00 E9",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86_C9F0);
+        event_attractor_dtor(self.ptr());
+    }
 }
 
-/// `CEventAcquaintancePedHateBadlyLit::Destructor` (0x5FF2C0): vtable 0x86CB10, then `CEventAcquaintancePed`'s
-/// destructor 0x4AF890.
-#[hook(addr = 0x5FF2C0, conv = thiscall, name = "CEventAcquaintancePedHateBadlyLit::Destructor",
-       expect = "C7 01 10 CB 86 00 E9", route = "L2", hazards = "heap-writes")]
-pub fn event_acquaintance_ped_hate_badly_lit_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_CB10);
-    event_acquaintance_ped_dtor(this.cast());
+#[hook]
+impl EventAcquaintancePedHateBadlyLit {
+    /// `CEventAcquaintancePedHateBadlyLit::Destructor` (0x5FF2C0): vtable 0x86CB10, then `CEventAcquaintancePed`'s
+    /// destructor 0x4AF890.
+    #[hook(addr = 0x5FF2C0, conv = thiscall, name = "CEventAcquaintancePedHateBadlyLit::Destructor",
+           expect = "C7 01 10 CB 86 00 E9", route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86_CB10);
+        event_acquaintance_ped_dtor(self.ptr().cast());
+    }
 }
 
-/// `CEventHealthReallyLow::Destructor` (0x5FF520, vtable 0x86CBE8, event type 52): then `CEventEditableResponse`'s
-/// destructor 0x4AC480.
-#[hook(addr = 0x5FF520, conv = thiscall, name = "CEventHealthReallyLow::Destructor", expect = "C7 01 E8 CB 86 00 E9",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_health_really_low_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_CBE8);
-    editable_response_dtor(this);
+#[hook]
+impl EventHealthReallyLow {
+    /// `CEventHealthReallyLow::Destructor` (0x5FF520, vtable 0x86CBE8, event type 52): then `CEventEditableResponse`'s
+    /// destructor 0x4AC480.
+    #[hook(addr = 0x5FF520, conv = thiscall, name = "CEventHealthReallyLow::Destructor", expect = "C7 01 E8 CB 86 00 E9",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86_CBE8);
+        editable_response_dtor(self.ptr());
+    }
 }
 
-/// `CEventLowAngerAtPlayer::Destructor` (0x5FF5E0, vtable 0x86CC30, event type 50): then `CEventEditableResponse`'s
-/// destructor 0x4AC480.
-#[hook(addr = 0x5FF5E0, conv = thiscall, name = "CEventLowAngerAtPlayer::Destructor", expect = "C7 01 30 CC 86 00 E9",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_low_anger_at_player_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_CC30);
-    editable_response_dtor(this);
+#[hook]
+impl EventLowAngerAtPlayer {
+    /// `CEventLowAngerAtPlayer::Destructor` (0x5FF5E0, vtable 0x86CC30, event type 50): then `CEventEditableResponse`'s
+    /// destructor 0x4AC480.
+    #[hook(addr = 0x5FF5E0, conv = thiscall, name = "CEventLowAngerAtPlayer::Destructor", expect = "C7 01 30 CC 86 00 E9",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86_CC30);
+        editable_response_dtor(self.ptr());
+    }
 }
 
 /// `CEventHealthLow::Destructor` (0x5FF460, vtable 0x86CBA0, event type 53; `nop; jmp 0x401A42`, the fragment stores
@@ -141,30 +167,39 @@ pub fn event_health_low_dtor(this: GPtr<u8>) {
     editable_response_dtor(this);
 }
 
-/// `CEventOnFire::Destructor` (0x5FF760): vtable 0x86CCC0, then `CEvent`'s destructor 0x4AC010.
-#[hook(addr = 0x5FF760, conv = thiscall, name = "CEventOnFire::Destructor", expect = "C7 01 C0 CC 86 00 E9",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_on_fire_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_CCC0);
-    event_base_dtor(this);
+#[hook]
+impl EventOnFire {
+    /// `CEventOnFire::Destructor` (0x5FF760): vtable 0x86CCC0, then `CEvent`'s destructor 0x4AC010.
+    #[hook(addr = 0x5FF760, conv = thiscall, name = "CEventOnFire::Destructor", expect = "C7 01 C0 CC 86 00 E9",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86_CCC0);
+        event_base_dtor(self.ptr());
+    }
 }
 
-/// `CEventPlayerCommandToGroupAttack::Destructor` (0x5F63F0; `nop; jmp 0x40A472`): vtable 0x86C710, then
-/// `CEventPlayerCommandToGroup`'s destructor 0x4B2470.
-#[hook(addr = 0x5F63F0, conv = thiscall, name = "CEventPlayerCommandToGroupAttack::Destructor", expect = "90 E9 7C 40 E1 FF",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_player_command_to_group_attack_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_C710);
-    event_player_command_to_group_dtor(this);
+#[hook]
+impl EventPlayerCommandToGroupAttack {
+    /// `CEventPlayerCommandToGroupAttack::Destructor` (0x5F63F0; `nop; jmp 0x40A472`): vtable 0x86C710, then
+    /// `CEventPlayerCommandToGroup`'s destructor 0x4B2470.
+    #[hook(addr = 0x5F63F0, conv = thiscall, name = "CEventPlayerCommandToGroupAttack::Destructor", expect = "90 E9 7C 40 E1 FF",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x86_C710);
+        event_player_command_to_group_dtor(self.ptr());
+    }
 }
 
-/// `CEventInteriorUseInfo::Destructor` (0x674ED0, vtable 0x8701A8, event type 81; `nop; jmp 0x401AC8`): then
-/// `CEvent`'s destructor 0x4AC010.
-#[hook(addr = 0x674ED0, conv = thiscall, name = "CEventInteriorUseInfo::Destructor", expect = "90 E9 F2 CB D8 FF",
-       route = "L2", hazards = "heap-writes")]
-pub fn event_interior_use_info_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x87_01A8);
-    event_base_dtor(this);
+#[hook]
+impl EventInteriorUseInfo {
+    /// `CEventInteriorUseInfo::Destructor` (0x674ED0, vtable 0x8701A8, event type 81; `nop; jmp 0x401AC8`): then
+    /// `CEvent`'s destructor 0x4AC010.
+    #[hook(addr = 0x674ED0, conv = thiscall, name = "CEventInteriorUseInfo::Destructor", expect = "90 E9 F2 CB D8 FF",
+           route = "L2", hazards = "heap-writes")]
+    pub fn destructor(self) {
+        self.vtable().write(0x87_01A8);
+        event_base_dtor(self.ptr());
+    }
 }
 
 /// `CEventEscalator::Destructor` (0x5FF860): a bare `jmp` into `CEvent`'s destructor 0x4AC010. Not hookable (the
@@ -225,21 +260,21 @@ pub fn event_fire_nearby_sdd(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_EVENT_VEHICLE_DAMAGE_WEAPON_DTOR,
-    HOOK_EVENT_VEHICLE_DIED_DTOR,
+    HOOK_EVENT_VEHICLE_DAMAGE_WEAPON_DESTRUCTOR,
+    HOOK_EVENT_VEHICLE_DIED_DESTRUCTOR,
     HOOK_EVENT_REVIVE_DTOR,
-    HOOK_EVENT_SEXY_VEHICLE_DTOR,
-    HOOK_EVENT_VEHICLE_THREAT_DTOR,
+    HOOK_EVENT_SEXY_VEHICLE_DESTRUCTOR,
+    HOOK_EVENT_VEHICLE_THREAT_DESTRUCTOR,
     HOOK_EVENT_VEHICLE_HIT_AND_RUN_DTOR,
 
-    HOOK_EVENT_SCRIPTED_ATTRACTOR_DTOR,
-    HOOK_EVENT_ACQUAINTANCE_PED_HATE_BADLY_LIT_DTOR,
-    HOOK_EVENT_HEALTH_REALLY_LOW_DTOR,
-    HOOK_EVENT_LOW_ANGER_AT_PLAYER_DTOR,
+    HOOK_EVENT_SCRIPTED_ATTRACTOR_DESTRUCTOR,
+    HOOK_EVENT_ACQUAINTANCE_PED_HATE_BADLY_LIT_DESTRUCTOR,
+    HOOK_EVENT_HEALTH_REALLY_LOW_DESTRUCTOR,
+    HOOK_EVENT_LOW_ANGER_AT_PLAYER_DESTRUCTOR,
 
-    HOOK_EVENT_ON_FIRE_DTOR,
-    HOOK_EVENT_PLAYER_COMMAND_TO_GROUP_ATTACK_DTOR,
-    HOOK_EVENT_INTERIOR_USE_INFO_DTOR,
+    HOOK_EVENT_ON_FIRE_DESTRUCTOR,
+    HOOK_EVENT_PLAYER_COMMAND_TO_GROUP_ATTACK_DESTRUCTOR,
+    HOOK_EVENT_INTERIOR_USE_INFO_DESTRUCTOR,
     HOOK_EVENT_HIT_BY_WATER_CANNON_DTOR,
     HOOK_EVENT_SPECIAL_DTOR,
     HOOK_EVENT_EDITABLE_RESPONSE_SDD,

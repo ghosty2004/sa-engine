@@ -7,10 +7,12 @@ use sa_core::mem::GPtr;
 use sa_math::fpu::{ge_or_nan, gt};
 
 use super::mvpb_world::{advance_scan_code, cell, sector_index};
-use super::common::{entity_pos, f32_of, find_player_ped, find_player_vehicle, g, rd, wr, x};
+use super::common::{entity_pos, f32_of, find_player_ped, find_player_vehicle, rd, wr, x};
 use crate::bindings::{entity_get_col_model, event_group_add, event_script_command_ctor, event_script_command_dtor, membership_get_leader, ped_groups_get_peds_group, stand_still_ctor, tm_find_active_task_by_type, wanted_remove_cop};
 use sa_stream::bindings::find_player_wanted;
 use sa_core::bindings::{matrix_mul_vec, ped_is_alive, task_new};
+use crate::world::cworld::CURRENT_SCAN_CODE;
+use sa_core::timer::TIME_MS;
 
 sa_core::orig! {
     /// `CReplay::FindSizeOfPacket(uint8)` (0x45C850)
@@ -20,8 +22,6 @@ sa_core::orig! {
     fn list_scan(list: GPtr<u8>, bx: GPtr<u8>, transform: GPtr<u8>, point: GPtr<u8>, count: GPtr<i16>, max: i16, out: GPtr<GPtr<u8>>) = cdecl 0x565200 => super::protected_world_queries::find_objects_intersecting_angled_collision_box_sector_list;
 }
 
-/// `CWorld::ms_nCurrentScanCode`
-const SCAN_CODE: usize = 0xB7_CD78;
 
 /// The entity's position strictly inside the open rectangle (`x > x0`, `x < x1`, `y > y0`, `y < y1`, as the x87
 /// compares do; NaN is outside).
@@ -32,7 +32,7 @@ fn pos_inside(e: GPtr<u8>, x0: f32, y0: f32, x1: f32, y1: f32) -> bool {
 
 /// Marks the entity with the current scan code; false when it was already marked.
 fn take_scan_code(e: GPtr<u8>) -> bool {
-    let code = g::<u16>(SCAN_CODE).read();
+    let code = CURRENT_SCAN_CODE.get();
     if rd::<u16>(e, 0x2C) == code {
         return false;
     }
@@ -62,7 +62,7 @@ pub fn call_off_chase_sector_list_vehicles(list: GPtr<u8>, x1: f32, y1: f32, x2:
             continue;
         }
         wr::<u8>(v, 0x3BB, 1);
-        wr::<u32>(v, 0x3BC, g::<u32>(0xB7_CB84).read().wrapping_add(2000));
+        wr::<u32>(v, 0x3BC, TIME_MS.get().wrapping_add(2000));
         let mut hit = false;
         let data = rd::<GPtr<u8>>(entity_get_col_model(v), 0x2C);
         let n = i32::from(rd::<i16>(data, 0));

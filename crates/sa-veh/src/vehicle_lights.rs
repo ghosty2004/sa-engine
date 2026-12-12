@@ -47,7 +47,6 @@ pub fn matrix_mul_vector_native(out: GPtr<u8>, m: GPtr<u8>, v: GPtr<u8>) -> GPtr
     out
 }
 
-const TIME_STEP: usize = 0xB7_CB5C;
 
 fn rv(p: GPtr<u8>, off: isize) -> CVector {
     CVector::new(rd::<f32>(p, off), rd::<f32>(p, off + 4), rd::<f32>(p, off + 8))
@@ -70,6 +69,10 @@ use sa_math::fpu::ge_or_nan as ge;
 use sa_world::world::common::entity_pos as pos_ptr;
 
 use sa_world::world::mvpd_w3::cam_position as cam_pos;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::TIME_MS;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_core::timer::TIME_STEP;
 /// The original reuses its matrix argument slot for the facing value (`A4`).
 #[hook(addr = 0x6e1a60, conv = thiscall, name = "CVehicle::DoVehicleLights", this = "CVehicle",
        expect = "A0 18 CC C1 00",
@@ -113,7 +116,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
     }
     let horn = this.alarm_state().read();
     if horn != 0 && horn != 0xFFFF && this.info().status().get() != 5 {
-        if g::<u32>(0xB7_CB84).read() & 0x100 != 0 {
+        if TIME_MS.get() & 0x100 != 0 {
             flash = true;
         } else {
             off_phase = true;
@@ -124,7 +127,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
         && this.info().status().get() != 5
         && rd::<u8>(this.into(), 0x428) & 0x10 != 0
     {
-        let ts = g::<f32>(TIME_STEP).read();
+        let ts = TIME_STEP.get();
         if rd::<u8>(this.into(), 0x428) & 0x40 == 0 && !flash && has_valid_45c(this.into()) as u8 == 0 {
             if !le(x(Automobile::from(this.ptr()).prop_rotate().read()), X87::zero()) {
                 let v = x(ts)
@@ -345,7 +348,7 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
     if off || le(x(facing), z) {
         return;
     }
-    let cam_mode = usize::from(g::<u8>(0xB6_F081).read()) * 0x238;
+    let cam_mode = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
     if g::<u16>(0xB6_F1A8 + cam_mode).read() == 0x10 && find_player_vehicle(-1, 0) == this {
         return;
     }
@@ -354,7 +357,7 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
     let th = if sub6 { c(0x3F59_999A) } else { c(0x3F66_6666) };
     let angle = facing.to_bits();
     let bright = HandlingData::from(rd::<GPtr<u8>>(this, 0x384)).handling_flags().read().contains(HandlingFlags::HALOGEN_LIGHTS);
-    let range = || x(g::<f32>(0xB6_F118).read()).fmul_m(ONE_HUNDRED_FIFTY.get()).to_f32().to_bits();
+    let range = || x(LOD_DIST_MULTIPLIER.get()).fmul_m(ONE_HUNDRED_FIFTY.get()).to_f32().to_bits();
     let (id_far, id_glow) = if right { (6u32, 2u32) } else { (7, 3) };
     if !le(x(facing), th) && !ge(x(dist), c(0x4220_0000)) {
         let (rg, b) = if bright { (0x96, 0xC3) } else { (0xA0, 0x8C) };

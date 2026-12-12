@@ -236,7 +236,7 @@ fn set_car_escort(s: Scr, mission: u8) {
     let b = vehicle_at_ref(vp, spi(1));
     let slot = a.byte_add(0x41C);
     slot.cast::<GPtr<u8>>().write(b);
-    register_reference(b, slot);
+    register_reference(b.into(), slot);
     let m = a.byte_add(0x3BA);
     let cur = m.read();
     if cur != 0x39 && cur != 0x3A {
@@ -612,7 +612,7 @@ fn leader_entered_car_response(g: u32, p: GPtr<u8>, leader: GPtr<u8>, v: GPtr<u8
     let mut ev2 = [0u32; 18];
     let e2 = GPtr::from_raw(ev2.as_mut_ptr()).cast::<u8>();
     event_leader_entered_car_ctor(e2, v);
-    compute_response_task_type_group(e2, group(g, 0));
+    compute_response_task_type_group(e2.into(), group(g, 0));
     let rt = i32::from(e2.byte_add(0xE).cast::<i16>().read());
     let gi = group(g, 0x30);
     if rt == 0x5E8 {
@@ -643,7 +643,7 @@ fn leader_entered_car_response(g: u32, p: GPtr<u8>, leader: GPtr<u8>, v: GPtr<u8
         let mut gev = [0u32; 8];
         let ge = GPtr::from_raw(gev.as_mut_ptr()).cast::<u8>();
         event_group_event_ctor(ge, leader, ne);
-        group_intel_add_event(gi, ge);
+        group_intel_add_event(gi.into(), ge);
         event_group_event_dtor(ge);
     }
     event_leader_entered_car_dtor_48e220(e2);

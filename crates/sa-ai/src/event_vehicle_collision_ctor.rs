@@ -46,7 +46,7 @@ pub fn event_vehicle_collision_ctor(
     wr::<u8>(this, 0x30, move_state as u8);
     wr::<u8>(this, 0x31, 0);
     if !veh.is_null() {
-        entity_register_reference(veh, this.byte_add(0x14));
+        entity_register_reference(veh.into(), this.byte_add(0x14));
     }
     this
 }
@@ -61,7 +61,7 @@ pub fn event_vehicle_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85_AE88);
     let v = rd::<GPtr<u8>>(this, 0x14);
     if !v.is_null() {
-        entity_clean_up_old_reference(v, this.byte_add(0x14));
+        entity_clean_up_old_reference(v.into(), this.byte_add(0x14));
     }
     wr::<u32>(this, 0, 0x85_AB38);
 }

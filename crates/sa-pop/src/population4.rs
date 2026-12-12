@@ -744,7 +744,7 @@ fn sunbathe(ped: GPtr<u8>, cpos: &mut [f32; 3]) -> bool {
                 m.wrapping_index(4 + k as i32).write(*v);
             }
             update_rw_matrix(toy);
-            update_rw_frame(toy);
+            update_rw_frame(toy.into());
             if rand_at(0x61568F) & 3 == 0 {
                 let mut bpos = tp;
                 let bp = GPtr::from_raw(bpos.as_mut_ptr());
@@ -1257,7 +1257,7 @@ pub fn add_dead_ped_in_front_of_car(pos: GPtr<f32>, vehicle: GPtr<u8>) -> GPtr<u
     wr::<u16>(ped, 0x756, 0);
     wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x40_0000);
     wr::<GPtr<u8>>(ped, 0x590, vehicle);
-    register_reference(vehicle, ped.byte_add(0x590));
+    register_reference(vehicle.into(), ped.byte_add(0x590));
     let mut ents = [0u32; 3];
     if is_position_clear_for_ped(pos.cast::<u8>(), 2.0, 3, GPtr::<u32>::cast::<u8>(GPtr::from_raw(ents.as_mut_ptr())), 1, 1, 1) == 0 {
         for &e in &ents {

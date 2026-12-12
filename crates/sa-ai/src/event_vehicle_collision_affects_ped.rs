@@ -24,17 +24,17 @@ orig! {
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
-/// The facing threshold (0.35) and 0.0.
-const FACING_MIN: usize = 0x858F9C;
-const ZERO: usize = 0x858B50;
 
 use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use sa_core::rdata;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `DotProduct(a, b) + d < 0.0` (x87: the ST0 dot plus the float, `fcomp` C0 alone).
 fn behind(a: GPtr<u8>, b: GPtr<u8>, d: u32) -> bool {
-    X87::from_f64_exact(vector_dot_product(a, b).to_f64()).fadd_m(f32::from_bits(d)).fcom(x(g::<f32>(ZERO).read())) == Cmp::Less
+    X87::from_f64_exact(vector_dot_product(a, b).to_f64()).fadd_m(f32::from_bits(d)).fcom(x(rdata::ZERO.get())) == Cmp::Less
 }
 
 /// `CEventVehicleCollision::AffectsPed(CPed*)` (0x4B2EE0, `ret 4`). A dead ped: false. Word +0xE set: true. No
@@ -48,26 +48,26 @@ fn behind(a: GPtr<u8>, b: GPtr<u8>, d: u32) -> bool {
 /// (0x1F9) with this vehicle (+0xC) → false. Otherwise true.
 #[hook(addr = 0x4B2EE0, conv = thiscall, name = "CEventVehicleCollision::AffectsPed", expect = "83 EC 48 53 8B 5C 24 50",
        route = "L2", hazards = "ax-al-return,uninit-locals", recs = "carjack")]
-pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    if ped_is_alive(ped) as u8 == 0 {
+pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
+    if ped_is_alive(ped.ptr()) as u8 == 0 {
         return 0;
     }
     if rd::<u16>(this, 0xE) != 0 {
         return 1;
     }
     let veh = rd::<GPtr<u8>>(this, 0x14);
-    if veh.is_null() || rd::<u32>(ped, 0x46C) & 0x100 != 0 || rd::<u32>(veh, 0x590) == 5 {
+    if veh.is_null() || ped.ped_flags().read().bits() & 0x100 != 0 || rd::<u32>(veh, 0x590) == 5 {
         return 0;
     }
-    let fwd = rd::<GPtr<u8>>(ped, 0x14).byte_add(0x10);
+    let fwd = ped.matrix().get().ptr().byte_add(0x10);
     let d = X87::from_f64_exact(vector_dot_product(this.byte_add(0x18), fwd).to_f64()).fchs();
-    if d.fcom(x(g::<f32>(FACING_MIN).read())) == Cmp::Less {
+    if d.fcom(x(rdata::SEVEN_TWENTIETHS.get())) == Cmp::Less {
         return 0;
     }
-    let simplest = get_simplest_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
+    let simplest = get_simplest_active_task(ped.intelligence().read().byte_add(4));
     if !simplest.is_null() && task_is_go_to_task(simplest) != 0 {
         let target = simplest.byte_add(0xC);
-        let side = compute_entity_hit_side_ped(ped, rd::<GPtr<u8>>(this, 0x14));
+        let side = compute_entity_hit_side_ped(ped.ptr(), rd::<GPtr<u8>>(this, 0x14));
         if side == compute_entity_hit_side_pos(target, rd::<GPtr<u8>>(this, 0x14)) as i32 {
             let v = rd::<GPtr<u8>>(this, 0x14);
             if rd::<u32>(v, 0x4C4) == 0 && rd::<u32>(v, 0x4C8) == 0 {
@@ -76,7 +76,7 @@ pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 
             let mut planes = [0u32; 12];
             let mut dots = [0u32; 4];
             vector_ctor_iterator(buf(&mut planes), 0xC, 4, 0x404350);
-            let z = rd::<u32>(pos_ptr(ped), 8);
+            let z = rd::<u32>(pos_ptr(ped.ptr()), 8);
             compute_entity_bbox_planes(z, rd::<GPtr<u8>>(this, 0x14), buf(&mut planes), buf(&mut dots));
             let (mut n_target, mut n_ped) = (0, 0);
             for i in 0..4usize {
@@ -84,7 +84,7 @@ pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 
                 if behind(target, plane, dots[i]) {
                     n_target += 1;
                 }
-                if behind(pos_ptr(ped), plane, dots[i]) {
+                if behind(pos_ptr(ped.ptr()), plane, dots[i]) {
                     n_ped += 1;
                 }
             }
@@ -93,7 +93,7 @@ pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 
             }
         }
     }
-    let active = get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
+    let active = get_active_task(ped.intelligence().read().byte_add(4));
     if active.is_null() {
         return 1;
     }

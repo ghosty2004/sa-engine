@@ -3,6 +3,7 @@
 //! win: the x87 operand order, the f32 stores of the intermediate vectors and the argument slot used
 //! as a temporary are reproduced).
 
+use sa_world::views::Vehicle;
 use crate::rdata::{RAIL_TRACK_RESISTANCE, ONE_OVER_200_87102C, ONE_FIFTIETH_871330, THREE_TENTHS_871320};
 use sa_core::rdata::{ONE, ONE_AND_ONE_FIFTH, ONE_FIFTH, THREE_FIFTHS};
 use sa_core::views::{MatrixLink};
@@ -14,10 +15,13 @@ use sa_core::hook;
 use sa_math::vector::CVector;
 use sa_math::x87::X87;
 
-use crate::common::{g, rd, x};
+use crate::common::{rd, x};
 
 use sa_world::bindings::get_adhesion_group;
 use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
+use sa_core::timer::TIME_STEP;
+use sa_world::collision::surface::WET_ROADS;
+use sa_core::view::View;
 
 fn any_wheel(this: GPtr<u8>, ratio: isize, surface: isize, mut pred: impl FnMut(u8) -> bool) -> bool {
     (0..4isize).any(|k| {
@@ -29,17 +33,17 @@ fn is_sand(s: u8) -> bool {
     get_adhesion_group(GPtr::from_addr(0xB7_9538), u32::from(s)) == 4
 }
 
-fn exempt(this: GPtr<u8>) -> bool {
-    let m = rd::<u16>(this, 0x22);
+fn exempt(this: Automobile) -> bool {
+    let m = this.model_index().read();
     m == 0x1B9 || m == 0x1B0
 }
 
-fn dot_row(this: GPtr<u8>, ms: [X87; 3], row: isize) -> X87 {
-    let m = rd::<GPtr<u8>>(this, 0x14);
+fn dot_row(this: Vehicle, ms: [X87; 3], row: isize) -> X87 {
+    let m = this.matrix().get();
     ms[2]
-        .fmul_m(rd::<f32>(m, row + 8))
-        .fadd(ms[1].fmul_m(rd::<f32>(m, row + 4)))
-        .fadd(ms[0].fmul_m(rd::<f32>(m, row)))
+        .fmul_m(rd::<f32>(m.ptr(), row + 8))
+        .fadd(ms[1].fmul_m(rd::<f32>(m.ptr(), row + 4)))
+        .fadd(ms[0].fmul_m(rd::<f32>(m.ptr(), row)))
 }
 
 fn move_speed(this: GPtr<u8>) -> [X87; 3] {
@@ -48,22 +52,22 @@ fn move_speed(this: GPtr<u8>) -> [X87; 3] {
 
 /// The "mud" drag (surface 178): the horizontal move speed (the part along up.z removed) times
 /// `-(timestep * mass * 0.003)` (the factor rounded to f32 through the argument slot).
-fn mud_drag(this: GPtr<u8>) {
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let ms = move_speed(this);
-    let d = dot_row(this, ms, 0x20);
-    let dy = d.fmul_m(rd::<f32>(m, 0x24)).to_f32();
-    let dz = d.fmul_m(rd::<f32>(m, 0x28)).to_f32();
-    let hx = d.fmul_m(rd::<f32>(m, 0x20)).fsubr_m(rd::<f32>(this, 0x44));
-    let hy = x(rd::<f32>(this, 0x48)).fsub_m(dy);
-    let hz = x(rd::<f32>(this, 0x4C)).fsub_m(dz).to_f32();
-    let k = x(g::<f32>(0xB7_CB5C).read())
-        .fmul_m(rd::<f32>(this, 0x8C))
+fn mud_drag(this: Automobile) {
+    let m = this.matrix().get();
+    let ms = move_speed(this.into());
+    let d = dot_row(this.into(), ms, 0x20);
+    let dy = d.fmul_m(m.up().y().read()).to_f32();
+    let dz = d.fmul_m(m.up().z().read()).to_f32();
+    let hx = d.fmul_m(m.up().x().read()).fsubr_m(this.move_speed().x().read());
+    let hy = x(this.move_speed().y().read()).fsub_m(dy);
+    let hz = x(this.move_speed().z().read()).fsub_m(dz).to_f32();
+    let k = x(TIME_STEP.get())
+        .fmul_m(this.mass().read())
         .fmul_m(RAIL_TRACK_RESISTANCE.get())
         .fchs()
         .to_f32();
     let f = CVector::new(hx.fmul_m(k).to_f32(), hy.fmul_m(k).to_f32(), x(hz).fmul_m(k).to_f32());
-    apply_move_force(this, f);
+    apply_move_force(this.into(), f);
 }
 
 #[hook]
@@ -75,13 +79,13 @@ impl Automobile {
            recs = "driving", note = "fsqrt; the mud path keeps its factor in the argument slot")]
     pub fn do_soft_ground_resistance(self, flags: GPtr<u32>) {
         if !any_wheel(self.into(), 0x7D4, 0x747, is_sand) {
-            if any_wheel(self.into(), 0x7D4, 0x747, |s| s == 0xB2) && !exempt(self.into()) {
-                mud_drag(self.into());
+            if any_wheel(self.into(), 0x7D4, 0x747, |s| s == 0xB2) && !exempt(self) {
+                mud_drag(self);
             }
             return;
         }
         // the exempt models fall through to the mud test, which exempts them again
-        if exempt(self.into()) {
+        if exempt(self) {
             return;
         }
         let m: MatrixLink = self.matrix().get();
@@ -125,11 +129,11 @@ impl Automobile {
         } else if hf & 0x10_0000 != 0 {
             f = f.fmul_m(THREE_FIFTHS.get());
         }
-        let storm = g::<f32>(0xC8_1308).read();
+        let storm = WET_ROADS.get();
         if !x(storm).fcom(x(ONE_FIFTH.get())).test_any(0x41) {
             f = f.fmul(x(ONE_AND_ONE_FIFTH.get()).fsub_m(storm));
         }
-        let tm = x(g::<f32>(0xB7_CB5C).read()).fmul_m(self.mass().read());
+        let tm = x(TIME_STEP.get()).fmul_m(self.mass().read());
         let k = f.fmul(tm).fchs();
         let force = CVector::new(x(h[0]).fmul(k).to_f32(), x(h[1]).fmul(k).to_f32(), x(h[2]).fmul(k).to_f32());
         apply_move_force(self.into(), force);
@@ -138,7 +142,7 @@ impl Automobile {
 }
 
 fn bike_mud(this: GPtr<u8>) {
-    mud_drag(this);
+    mud_drag(this.into());
 }
 
 #[hook]
@@ -181,7 +185,7 @@ impl Bike {
             hy = hy.fsub_m(l14);
             hz = x(hz).fsub(dz).to_f32();
         }
-        let k = x(g::<f32>(0xB7_CB5C).read())
+        let k = x(TIME_STEP.get())
             .fmul_m(self.mass().read())
             .fmul_m(ONE_FIFTIETH_871330.get())
             .fchs();

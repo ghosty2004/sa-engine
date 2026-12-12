@@ -26,19 +26,19 @@ orig! {
 }
 
 /// Transformed by the vehicle's matrix (`CMatrix * CVector` into a temporary, then copied).
-fn hitch(this: GPtr<u8>, out: GPtr<u8>, y: f32) {
+fn hitch(this: Automobile, out: GPtr<u8>, y: f32) {
     wr::<u32>(out, 0, 0);
     wr::<f32>(out, 4, y);
-    wr::<f32>(out, 8, x(HALF.get()).fsub_m(rd::<f32>(this, 0x898)).to_f32());
+    wr::<f32>(out, 8, x(HALF.get()).fsub_m(this.front_height_above_road().read()).to_f32());
     let mut tmp = [0u32; 3];
-    let r = matrix_mul_vec(GPtr::from_raw(&mut tmp as *mut [u32; 3]).cast(), rd::<GPtr<u8>>(this, 0x14), out);
+    let r = matrix_mul_vec(GPtr::from_raw(&mut tmp as *mut [u32; 3]).cast(), this.matrix().get().ptr(), out);
     for k in 0..3 {
         wr::<u32>(out, 4 * k, rd::<u32>(r, 4 * k));
     }
 }
 
-fn col_box(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(this, 0x22))), 0x14)
+fn col_box(this: Automobile) -> GPtr<u8> {
+    rd::<GPtr<u8>>(model_info(i32::from(this.model_index().read() as i16)), 0x14)
 }
 
 #[hook]
@@ -52,8 +52,8 @@ impl Automobile {
         if check == 0 {
             return 0;
         }
-        let y = x(rd::<f32>(col_box(self.into()), 0x10)).fsub_m(HALF.get()).to_f32();
-        hitch(self.into(), out, y);
+        let y = x(rd::<f32>(col_box(self), 0x10)).fsub_m(HALF.get()).to_f32();
+        hitch(self, out, y);
         1
     }
 }
@@ -88,18 +88,18 @@ impl Trailer {
         if !tractor.is_null() {
             let t = GPtr::<u8>::from(tractor.vehicle_being_towed().read());
             if !t.is_null() {
-                clean_up_old_reference(t, tractor.ptr().byte_add(0x4C8));
+                clean_up_old_reference(t.into(), tractor.ptr().byte_add(0x4C8));
                 wr::<u32>(self.towing_vehicle().get().into(), 0x4C8, 0);
             }
-            clean_up_old_reference(GPtr::<u8>::from(self.towing_vehicle().read()), self.ptr().byte_add(0x4C4));
+            clean_up_old_reference(GPtr::<u8>::from(self.towing_vehicle().read()).into(), self.ptr().byte_add(0x4C4));
             self.towing_vehicle().write(None);
         }
-        let s = rd::<u8>(self.into(), 0x36);
+        let s = rd::<u8>(self.ptr(), 0x36);
         let st = s >> 3;
         if st != 10 && st != 11 {
             return 0;
         }
-        wr::<u8>(self.into(), 0x36, (s & 7) | 0x20);
+        wr::<u8>(self.ptr(), 0x36, (s & 7) | 0x20);
         1
     }
 }
@@ -114,7 +114,7 @@ impl MonsterTruck {
         automobile_ctor(self.into(), (mi as i32) as u32, created_by, 0);
         self.vtable().write(0x0087_17D8);
         for k in 0..4 {
-            wr::<u32>(self.into(), 0x988 + 4 * k, 0x3F80_0000);
+            wr::<u32>(self.ptr(), 0x988 + 4 * k, 0x3F80_0000);
         }
         monster_truck_setup_suspension_lines(self.into());
         self.automobile_flags().update(|f| f | AutomobileFlags::IS_MONSTER_TRUCK);
@@ -132,7 +132,7 @@ impl Trailer {
     pub fn constructor(self, mi: u32, created_by: u32) -> GPtr<u8> {
         automobile_ctor(self.into(), (mi as i32) as u32, created_by, 0);
         for o in [0x9E0, 0x9E4, 0x9EC, 0x9F0] {
-            wr::<u32>(self.into(), o, 0x3F80_0000);
+            wr::<u32>(self.ptr(), o, 0x3F80_0000);
         }
         self.vtable().write(0x0087_1C28);
         self.sub_kind().write(VehicleKind::from_raw(0xB_i32));

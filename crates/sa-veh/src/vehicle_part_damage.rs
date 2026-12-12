@@ -29,6 +29,7 @@ use sa_rwcore::bindings::rp_clump_for_all_atomics;
 use sa_core::bindings::matrix_ctor_rw;
 use sa_core::bindings::matrix_set_rotate;
 use crate::bindings::damage_get_door_status as dm_get_door_status;
+use sa_world::views::VehicleFlags;
 
 const DM: isize = 0x5A0;
 
@@ -124,8 +125,8 @@ impl Automobile {
         dm_set_panel_status(self.ptr().byte_add(DM).into(), panel, 0);
         for k in 0..4isize {
             let o = 0x6AC + 0x20 * k;
-            if i32::from(rd::<i16>(self.into(), o)) == n {
-                wr::<u16>(self.into(), o, 0xFFFF);
+            if i32::from(rd::<i16>(self.ptr(), o)) == n {
+                wr::<u16>(self.ptr(), o, 0xFFFF);
             }
         }
         let f = node(self.into(), n);
@@ -139,19 +140,19 @@ impl Automobile {
 
 /// Set door 1 (the boot, +0x5D0) to the angle at `this + angle_off` and rotate the boot node
 /// (+0x68C, no null check) about the door's axis byte (+0x5DA), keeping its position.
-fn set_boot_angle(this: GPtr<u8>, angle_off: isize) {
-    wr::<u32>(this, 0x5DC, rd::<u32>(this, angle_off));
+fn set_boot_angle(this: Automobile, angle_off: isize) {
+    this.doors().at(1).angle().write(f32::from_bits(rd::<u32>(this.ptr(), angle_off)));
     let mut buf = [0u32; 0x12];
     let m: GPtr<u8> = GPtr::from_raw(&mut buf as *mut [u32; 0x12]).cast();
-    matrix_ctor_rw(m, rd::<GPtr<u8>>(this, 0x68C).byte_add(0x10), 0);
+    matrix_ctor_rw(m, this.car_nodes().at(17).read().byte_add(0x10), 0);
     // locals [esp+4..]: rot x/y/z (zeroed), the saved position x/y/z; the angle is stored with
     // `fstp [esp + axis*4 + 4]` after x/y were saved and before z is: axis 3/4 overwrite the saved
     // x/y, axis 5 is overwritten by z (axes above 5 hit other stack slots: not modelled, the
     // shipped data uses 0..2)
     let mut loc = [0u32, 0, 0, rd::<u32>(m, 0x30), rd::<u32>(m, 0x34), 0];
-    let axis = rd::<u8>(this, 0x5DA) as usize;
+    let axis = this.doors().at(1).axis().read() as usize;
     if axis < loc.len() {
-        loc[axis] = rd::<u32>(this, 0x5DC);
+        loc[axis] = this.doors().at(1).angle().read().to_bits();
     }
     loc[5] = rd::<u32>(m, 0x38);
     matrix_set_rotate(m, f32::from_bits(loc[0]), f32::from_bits(loc[1]), f32::from_bits(loc[2]));
@@ -172,7 +173,7 @@ impl Automobile {
     pub fn pop_boot(self) {
         let s = dm_get_door_status(self.ptr().byte_add(DM).into(), 1);
         if s == 0 || s == 2 {
-            set_boot_angle(self.into(), 0x5D0);
+            set_boot_angle(self, 0x5D0);
         }
     }
 
@@ -181,7 +182,7 @@ impl Automobile {
            route = "L2", hazards = "heap-writes",
            note = "writes the boot node's RwFrame modelling matrix; the SEH frame is not reproduced")]
     pub fn close_boot(self) {
-        set_boot_angle(self.into(), 0x5D4);
+        set_boot_angle(self, 0x5D4);
     }
 
     #[hook(addr = 0x6AA200, conv = thiscall, name = "CAutomobile::RemoveBonnetInPedCollision", this = "CAutomobile",
@@ -189,7 +190,7 @@ impl Automobile {
            route = "L2", hazards = "heap-writes",
            note = "SpawnFlyingComponent creates an object (pool, world lists)")]
     pub fn remove_bonnet_in_ped_collision(self) -> GPtr<u8> {
-        if rd::<u32>(self.into(), 0x688) == 0 {
+        if rd::<u32>(self.ptr(), 0x688) == 0 {
             return GPtr::from_addr(0);
         }
         let dm = self.ptr().byte_add(DM);
@@ -221,7 +222,7 @@ impl Plane {
                 dm_set_door_status(dm, d as u32, 4);
             }
         }
-        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_DAMAGED);
     }
 }
 
@@ -237,7 +238,7 @@ impl QuadBike {
         for d in 2..6 {
             dm_set_door_status(dm, d as u32, 4);
         }
-        wr::<u8>(self.into(), 0x42A, rd::<u8>(self.into(), 0x42A) & 0xFE);
+        self.vehicle_flags().byte_remove(VehicleFlags::IS_DAMAGED);
         rp_clump_for_all_atomics(self.rw_object().read(), 0x004C_7790, GPtr::<u8>::addr(GPtr::from_addr(2)) as u32);
         for w in 0..4 {
             dm_set_wheel_status(dm, w, 0);

@@ -721,7 +721,7 @@ fn driveby_source(this: Cam, b: GPtr<u8>, f: &mut Fpu, t: GPtr<u8>) {
     st(f, b, 0x20);
     ped_position_attached_ped(t);
     update_ped_rw(t);
-    entity_update_rw_frame(t);
+    entity_update_rw_frame(t.into());
     entity_update_rp_h_anim(t);
     wr::<u32>(b, 0x2C, 0);
     wr::<u32>(b, 0x30, 0);
@@ -1013,7 +1013,7 @@ fn on_foot_source(this: Cam, b: GPtr<u8>, f: &mut Fpu, t: GPtr<u8>) {
         }
     }
     update_ped_rw(t);
-    entity_update_rw_frame(this.cam_target_entity().get().ptr());
+    entity_update_rw_frame(this.cam_target_entity().get().ptr().into());
     entity_update_rp_h_anim(this.cam_target_entity().get().ptr());
     wr::<u32>(b, 0x2C, 0);
     wr::<u32>(b, 0x30, 0);

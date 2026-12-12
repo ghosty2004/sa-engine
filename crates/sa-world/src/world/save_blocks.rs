@@ -35,6 +35,15 @@ use crate::bindings::stats_populate_favorite_radio_station_list;
 use crate::bindings::store_and_remove_cars as store_and_remove_cars_for_this_hide_out;
 use sa_core::bindings::load_data_from_work_buffer as load_data;
 use sa_core::bindings::save_data_to_work_buffer as save_data;
+use crate::world::entryexit::ENTRY_EXIT_STACK_POSN;
+use crate::world::entryexit::POOL_ENTRY_EXITS;
+use crate::world::escalators::POOL_STUNT_JUMPS;
+use crate::world::escalators::SJ_NUM_JUMPS;
+use crate::world::garages::CAM_SHOULD_BE_OUTSIDE;
+use crate::world::garages::MESSAGE_END_TIME;
+use crate::world::garages::MESSAGE_START_TIME;
+use crate::world::pickups::NUM_MESSAGES;
+use crate::world::shopping::NUM_BUYABLE_ITEMS;
 orig! {
     /// `CSaveGarage::CopyGarageIntoSaveGarage(const CGarage&)` (0x5D3020)
     fn copy_garage_into_save_garage(s: GPtr<u8>, garage: GPtr<u8>) = thiscall 0x5D3020 => super::misc2::copy_garage_into_save_garage;
@@ -93,7 +102,7 @@ pub fn garages_save() -> u8 {
     }
     let lp = GPtr::<u8>::from_raw(local.as_mut_ptr());
     let mut i = 0u32;
-    while i < g::<u32>(NUM_GARAGES).read() {
+    while i < crate::world::garages::NUM_GARAGES.get() {
         copy_garage_into_save_garage(lp, g(GARAGES + i as usize * 0xD8));
         save_data(lp, 0x50);
         i += 1;
@@ -120,14 +129,14 @@ pub fn garages_load() -> u8 {
     let mut local = [0u8; 0x50];
     let lp = GPtr::<u8>::from_raw(local.as_mut_ptr());
     let mut i = 0u32;
-    while i < g::<u32>(NUM_GARAGES).read() {
+    while i < crate::world::garages::NUM_GARAGES.get() {
         load_data(lp, 0x50);
         copy_garage_out_of_save_garage(lp, g(GARAGES + i as usize * 0xD8));
         i += 1;
     }
-    g::<u32>(0x96C01C).write(0);
-    g::<u32>(0x96C020).write(0);
-    g::<u8>(0x96BFE4).write(0);
+    MESSAGE_END_TIME.set(0);
+    MESSAGE_START_TIME.set(0);
+    CAM_SHOULD_BE_OUTSIDE.set(0);
     1
 }
 
@@ -184,7 +193,7 @@ fn game_logic_blocks(io: fn(usize, i32)) {
     io(0x96A8B0, 1);
     io(0x96A8AC, 4);
     let mut i = 0i32;
-    while i < g::<i32>(NUM_AFTER_DEATH_START_POINTS).read() {
+    while i < crate::world::gamelogic::NUM_AFTER_DEATH_START_POINTS.get() {
         io(0x96A8E0 + 0xC * i as usize, 0xC);
         io(0x96A850 + 4 * i as usize, 4);
         i += 1;
@@ -227,7 +236,7 @@ pub fn pickups_load() -> u8 {
             p.byte_add(0x1D).write(flags);
         }
     }
-    g::<u16>(0x978678).write(0);
+    NUM_MESSAGES.set(0);
     load(0x978624, 2);
     load(0x8A5F48, 1);
     for k in 0..20usize {
@@ -374,13 +383,11 @@ fn shopping_blocks(io: fn(usize, i32)) {
         i += 1;
     }
     io(0xA9A310, 4);
-    io(0xA972A0, g::<i32>(0xA9A310).read());
+    io(0xA972A0, NUM_BUYABLE_ITEMS.get());
 }
 
 // ---------------------------------------------------------------------- CStuntJumpManager ------
 
-/// `CStuntJumpManager::mp_poolStuntJumps` (`CPool<CStuntJump>*`, 0x100 x 0x44)
-const STUNT_JUMP_POOL: usize = 0xA9A888;
 /// `CStuntJumpManager::m_iNumJumps`
 const NUM_JUMPS: usize = 0xA9A89C;
 
@@ -391,7 +398,7 @@ const NUM_JUMPS: usize = 0xA9A89C;
 pub fn stunt_jumps_save() -> u8 {
     save(NUM_JUMPS, 4);
     for k in 0..0x100usize {
-        let pool = g::<GPtr<u8>>(STUNT_JUMP_POOL).read();
+        let pool = POOL_STUNT_JUMPS.get();
         let flags = pool.byte_add(4).cast::<GPtr<u8>>().read();
         if (flags.byte_add(k as isize).read() as i8) < 0 {
             continue;
@@ -411,11 +418,11 @@ pub fn stunt_jumps_load() -> u8 {
     load_data(GPtr::from_raw(&mut count).cast(), 4);
     let mut i = 0i32;
     while i < count {
-        let p = stunt_jump_pool_new(g::<GPtr<u8>>(STUNT_JUMP_POOL).read());
+        let p = stunt_jump_pool_new(POOL_STUNT_JUMPS.get());
         load_data(p, 0x44);
         i += 1;
     }
-    g::<i32>(NUM_JUMPS).write(count);
+    SJ_NUM_JUMPS.set(count);
     1
 }
 
@@ -439,7 +446,7 @@ pub fn entry_exit_index(p: u32, objects: u32) -> i32 {
 /// The pool slot for a saved index: null when the slot's flag byte is negative (free), else `objects +
 /// 0x3C * idx` (no bounds check).
 fn entry_exit_at(idx: i32) -> u32 {
-    let pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+    let pool = POOL_ENTRY_EXITS.get();
     let flags = pool.byte_add(4).cast::<GPtr<u8>>().read();
     if (flags.byte_add(idx as isize).read() as i8) < 0 {
         return 0;
@@ -459,14 +466,14 @@ pub fn entry_exits_save() -> u8 {
     let ip = GPtr::<u8>::from_raw(idx.as_mut_ptr().cast());
     save(NUM_VISIBLE_ENTRIES, 4);
     let mut i = 0i32;
-    while i < g::<i32>(NUM_VISIBLE_ENTRIES).read() {
+    while i < ENTRY_EXIT_STACK_POSN.get() {
         let objects = g::<GPtr<u32>>(ENTRY_EXIT_POOL).read().read();
         let p = g::<u32>(VISIBLE_ENTRY_EXITS + 4 * i as usize).read();
         ip.cast::<i32>().write(entry_exit_index(p, objects));
         save_data(ip, 2);
         i += 1;
     }
-    let mut pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+    let mut pool = POOL_ENTRY_EXITS.get();
     for k in 0..0x190i32 {
         let flags = pool.byte_add(4).cast::<GPtr<u8>>().read();
         if (flags.byte_add(k as isize).read() as i8) < 0 {
@@ -490,7 +497,7 @@ pub fn entry_exits_save() -> u8 {
         save_data(ip, 2);
         save_data(g(ee as usize + 0x30), 2);
         save_data(ip.byte_add(4), 2);
-        pool = g::<GPtr<u8>>(ENTRY_EXIT_POOL).read();
+        pool = POOL_ENTRY_EXITS.get();
     }
     ip.cast::<i32>().write(-1);
     save_data(ip, 2);
@@ -509,7 +516,7 @@ pub fn entry_exits_load() -> u8 {
     let ip = GPtr::<u8>::from_raw(idx.as_mut_ptr().cast());
     load(NUM_VISIBLE_ENTRIES, 4);
     let mut i = 0i32;
-    while i < g::<i32>(NUM_VISIBLE_ENTRIES).read() {
+    while i < ENTRY_EXIT_STACK_POSN.get() {
         load_data(ip, 2);
         let p = entry_exit_at(i32::from(ip.cast::<i16>().read()));
         g::<u32>(VISIBLE_ENTRY_EXITS + 4 * i as usize).write(p);

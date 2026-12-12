@@ -35,6 +35,7 @@ fn station_dist(k: i32) -> f32 {
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use sa_core::view::View;
 
 /// Every vehicle of the pool, from the last slot down (the original loops), as `f(vehicle)`.
 fn for_each_vehicle_rev(mut f: impl FnMut(GPtr<u8>)) {
@@ -280,7 +281,7 @@ impl Train {
             set_orientation(self.into(), f32::from_bits(0), f32::from_bits(0), f32::from_bits(0));
         }
         for o in [0x44, 0x48, 0x4C, 0x50, 0x54, 0x58] {
-            wr::<u32>(self.into(), o, 0);
+            wr::<u32>(self.ptr(), o, 0);
         }
         world_add(self.into());
     }

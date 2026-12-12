@@ -20,20 +20,20 @@ use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 use sa_world::bindings::vector_scale as scalar_mul_vector;
 
-fn kick(this: GPtr<u8>, mass_off: isize) -> CVector {
+fn kick(this: Bike, mass_off: isize) -> CVector {
     let c = sa_core::field::gf(0x8D322C);
-    let k: X87 = random_float_in_range(-c, c).fmul_m(rd::<f32>(this, mass_off));
+    let k: X87 = random_float_in_range(-c, c).fmul_m(rd::<f32>(this.ptr(), mass_off));
     let kf = f32_of(k);
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let z = f32_of(k.fmul_m(rd::<f32>(m, 8)));
-    let y = f32_of(x(kf).fmul_m(rd::<f32>(m, 4)));
-    let xx = f32_of(x(kf).fmul_m(rd::<f32>(m, 0)));
+    let m = this.matrix().get();
+    let z = f32_of(k.fmul_m(m.right().z().read()));
+    let y = f32_of(x(kf).fmul_m(m.right().y().read()));
+    let xx = f32_of(x(kf).fmul_m(m.right().x().read()));
     CVector::new(xx, y, z)
 }
 
-fn forward(this: GPtr<u8>) -> CVector {
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    CVector::new(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14), rd::<f32>(m, 0x18))
+fn forward(this: Bike) -> CVector {
+    let m = this.matrix().get();
+    CVector::new(m.forward().x().read(), m.forward().y().read(), m.forward().z().read())
 }
 
 #[hook]
@@ -46,7 +46,7 @@ impl Bike {
            this = "CBike", route = "L2", hazards = "none",
            note = "GetRandomNumberInRange consumes rand(); the unreachable knock-off event branch (wheel 13) is not ported")]
     pub fn burst_tyre(self, comp: u8, apply_forces: u8) -> u8 {
-        if (rd::<u8>(self.into(), 0x42B) as i8) < 0 || self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
+        if (rd::<u8>(self.ptr(), 0x42B) as i8) < 0 || self.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
             return 0;
         }
         let w = match comp {
@@ -63,10 +63,10 @@ impl Bike {
                 switch_vehicle_to_real_physics(self.into());
             }
             if apply_forces != 0 {
-                let f = kick(self.into(), 0x8C);
+                let f = kick(self, 0x8C);
                 apply_move_force(self.into(), f);
-                let t = kick(self.into(), 0x90);
-                apply_turn_force(self.into(), t, forward(self.into()));
+                let t = kick(self, 0x90);
+                apply_turn_force(self.into(), t, forward(self));
             }
             result = 1;
         }
@@ -75,7 +75,7 @@ impl Bike {
         }
         let one = x(sa_core::field::gf(0x871284));
         // `fcomp 1.0; test ah, 5; jnp`: below 1.0
-        let below = |off: isize| !fcom_parity(x(rd::<f32>(self.into(), off)), one, 5);
+        let below = |off: isize| !fcom_parity(x(rd::<f32>(self.ptr(), off)), one, 5);
         let go = match w {
             13 => below(0x720) || below(0x724),
             14 => below(0x728) || below(0x72C),
@@ -103,7 +103,7 @@ impl Bike {
         let mut out = [0f32; 3];
         let r = scalar_mul_vector(sa_core::field::ptr_of(&mut out), k, GPtr::<u8>::from(self.matrix().read()));
         let force = CVector::new(rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8));
-        apply_turn_force(self.into(), force, forward(self.into()));
+        apply_turn_force(self.into(), force, forward(self));
         result
     }
 }

@@ -29,14 +29,17 @@ orig! {
     fn file_loader_load_decision_maker_ptr(name: u32, dm: GPtr<u8>) = cdecl 0x6076B0 => unported;
 }
 
-/// `CDecision::SetDefault` (0x600530): types -1, probabilities 0, flags 0. The caller `CDecision::CDecision`
-/// (0x6040C0) returns ECX after the call, so the hook keeps ECX.
-#[hook(addr = 0x600530, conv = thiscall, name = "CDecision::SetDefault", expect = "33 C0 8D 51 30", preserve = "ecx")]
-pub fn decision_set_default_port(this: GPtr<u8>) {
-    for i in 0..6 {
-        wr::<u32>(this, 4 * i, 0xFFFF_FFFF);
-        wr::<u32>(this, 0x18 + 4 * i, 0);
-        wr::<u16>(this, 0x30 + 2 * i, 0);
+#[hook]
+impl Decision {
+    /// `CDecision::SetDefault` (0x600530): types -1, probabilities 0, flags 0. The caller `CDecision::CDecision`
+    /// (0x6040C0) returns ECX after the call, so the hook keeps ECX.
+    #[hook(addr = 0x600530, conv = thiscall, name = "CDecision::SetDefault", expect = "33 C0 8D 51 30", preserve = "ecx")]
+    pub fn set_default(self) {
+        for i in 0..6 {
+            wr::<u32>(self.ptr(), 4 * i, 0xFFFF_FFFF);
+            wr::<u32>(self.ptr(), 0x18 + 4 * i, 0);
+            wr::<u16>(self.ptr(), 0x30 + 2 * i, 0);
+        }
     }
 }
 
@@ -60,17 +63,20 @@ pub fn decision_maker_ctor_port(this: GPtr<u8>) -> GPtr<u8> {
     this
 }
 
-/// `CDecision::Set(int32* types, float* probs, int32* bools, float*)` (0x600570, `ret 0x10`; the fourth argument is
-/// unused): for each of the 6 responses the type, the four probabilities `_ftol`'d to bytes and the two flags (!= 0).
-#[hook(addr = 0x600570, conv = thiscall, name = "CDecision::Set", expect = "51 53 55 8B 6C 24 18")]
-pub fn decision_set(this: GPtr<u8>, types: GPtr<u8>, probs: GPtr<u8>, bools: GPtr<u8>, _facial: u32) {
-    for i in 0..6isize {
-        wr::<u32>(this, 4 * i, rd::<u32>(types, 4 * i));
-        for k in 0..4isize {
-            wr::<u8>(this, 0x18 + 4 * i + k, ftol32(x(rd::<f32>(probs, 0x10 * i + 4 * k))) as u8);
+#[hook]
+impl Decision {
+    /// `CDecision::Set(int32* types, float* probs, int32* bools, float*)` (0x600570, `ret 0x10`; the fourth argument is
+    /// unused): for each of the 6 responses the type, the four probabilities `_ftol`'d to bytes and the two flags (!= 0).
+    #[hook(addr = 0x600570, conv = thiscall, name = "CDecision::Set", expect = "51 53 55 8B 6C 24 18")]
+    pub fn set(self, types: GPtr<u8>, probs: GPtr<u8>, bools: GPtr<u8>, _facial: u32) {
+        for i in 0..6isize {
+            wr::<u32>(self.ptr(), 4 * i, rd::<u32>(types, 4 * i));
+            for k in 0..4isize {
+                wr::<u8>(self.ptr(), 0x18 + 4 * i + k, ftol32(x(rd::<f32>(probs, 0x10 * i + 4 * k))) as u8);
+            }
+            wr::<u8>(self.ptr(), 0x30 + 2 * i, (rd::<u32>(bools, 8 * i) != 0) as u8);
+            wr::<u8>(self.ptr(), 0x31 + 2 * i, (rd::<u32>(bools, 8 * i + 4) != 0) as u8);
         }
-        wr::<u8>(this, 0x30 + 2 * i, (rd::<u32>(bools, 8 * i) != 0) as u8);
-        wr::<u8>(this, 0x31 + 2 * i, (rd::<u32>(bools, 8 * i + 4) != 0) as u8);
     }
 }
 
@@ -97,72 +103,75 @@ pub fn file_loader_load_decision_maker_enum(name: u32, ty: u32, b: u32) -> u32 {
 
 /// Adds an editable-response event with vtable `vtbl`, built on the stack (a Rust local here), to the ped's event
 /// group, then destroys it (vtable stored again before the destructor, as the original does).
-fn add_event(ped: GPtr<u8>, vtbl: u32) {
+fn add_event(ped: Ped, vtbl: u32) {
     let mut ev = [0u32; 8];
     let e: GPtr<u8> = GPtr::from_raw(&mut ev as *mut [u32; 8]).cast();
     editable_response_ctor(e);
     wr::<u32>(e, 0, vtbl);
-    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
+    EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(e.into(), 0);
     wr::<u32>(e, 0, vtbl);
     editable_response_dtor(e);
 }
 
-/// `CMentalState::Process(const CPed&)` (0x6008A0, `ret 4`): records the ped's health (`_ftol` of +0x540, low byte)
-/// and, in a vehicle, the vehicle's (+0x4C0). On foot, health falling below 50 / 10 raises the events with vtables
-/// 0x86CBA0 / 0x86CBE8; in a vehicle the original compares the zero-extended health bytes with 600 and 300, which no
-/// byte reaches, so nothing is raised (kept). Anger (+0) rising above 3 / 6 raises 0x86CC30 / 0x86CC78. Then the
-/// current values become the last ones.
-#[hook(addr = 0x6008A0, conv = thiscall, name = "CMentalState::Process", expect = "6A FF 64 A1 00 00 00 00")]
-pub fn mental_state_process(this: GPtr<u8>, ped: GPtr<u8>) {
-    wr::<u8>(this, 0x10, ftol32(x(rd::<f32>(ped, 0x540))) as u8);
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-        let v = rd::<GPtr<u8>>(ped, 0x58C);
-        if !v.is_null() {
-            wr::<u8>(this, 0x12, ftol32(x(rd::<f32>(v, 0x4C0))) as u8);
-        }
-    }
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0 {
-        let last = rd::<u8>(this, 0x11);
-        if last >= 0x32 {
-            let cur = rd::<u8>(this, 0x10);
-            if cur < 0xA {
-                add_event(ped, 0x86CBE8);
-            } else if cur < 0x32 {
-                add_event(ped, 0x86CBA0);
+#[hook]
+impl MentalState {
+    /// `CMentalState::Process(const CPed&)` (0x6008A0, `ret 4`): records the ped's health (`_ftol` of +0x540, low byte)
+    /// and, in a vehicle, the vehicle's (+0x4C0). On foot, health falling below 50 / 10 raises the events with vtables
+    /// 0x86CBA0 / 0x86CBE8; in a vehicle the original compares the zero-extended health bytes with 600 and 300, which no
+    /// byte reaches, so nothing is raised (kept). Anger (+0) rising above 3 / 6 raises 0x86CC30 / 0x86CC78. Then the
+    /// current values become the last ones.
+    #[hook(addr = 0x6008A0, conv = thiscall, name = "CMentalState::Process", expect = "6A FF 64 A1 00 00 00 00")]
+    pub fn process(self, ped: GPtr<u8>) {
+        self.ped_health().write(ftol32(x(rd::<f32>(ped, 0x540))) as u8);
+        if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
+            let v = rd::<GPtr<u8>>(ped, 0x58C);
+            if !v.is_null() {
+                self.vehicle_health().write(ftol32(x(rd::<f32>(v, 0x4C0))) as u8);
             }
-        } else if last >= 0xA && rd::<u8>(this, 0x10) < 0xA {
-            add_event(ped, 0x86CBE8);
         }
-    } else {
-        let last = rd::<u8>(this, 0x13) as i32;
-        if last >= 0x258 {
-            let cur = rd::<u8>(this, 0x12) as i32;
-            if cur < 0x12C {
-                add_event(ped, 0x86CBE8);
-            } else if cur < 0x258 {
-                add_event(ped, 0x86CBA0);
+        if rd::<u32>(ped, 0x46C) & 0x100 == 0 {
+            let last = self.old_ped_health().read();
+            if last >= 0x32 {
+                let cur = self.ped_health().read();
+                if cur < 0xA {
+                    add_event(ped.into(), 0x86CBE8);
+                } else if cur < 0x32 {
+                    add_event(ped.into(), 0x86CBA0);
+                }
+            } else if last >= 0xA && self.ped_health().read() < 0xA {
+                add_event(ped.into(), 0x86CBE8);
             }
-        } else if last >= 0x12C && (rd::<u8>(this, 0x12) as i32) < 0x12C {
-            add_event(ped, 0x86CBE8);
+        } else {
+            let last = self.old_vehicle_health().read() as i32;
+            if last >= 0x258 {
+                let cur = self.vehicle_health().read() as i32;
+                if cur < 0x12C {
+                    add_event(ped.into(), 0x86CBE8);
+                } else if cur < 0x258 {
+                    add_event(ped.into(), 0x86CBA0);
+                }
+            } else if last >= 0x12C && (self.vehicle_health().read() as i32) < 0x12C {
+                add_event(ped.into(), 0x86CBE8);
+            }
         }
-    }
-    let last = rd::<u8>(this, 1);
-    if last <= 3 {
-        let cur = rd::<u8>(this, 0);
-        if cur > 6 {
-            add_event(ped, 0x86CC78);
-        } else if cur > 3 {
-            add_event(ped, 0x86CC30);
+        let last = self.last_anger_at_player().read();
+        if last <= 3 {
+            let cur = self.anger_at_player().read();
+            if cur > 6 {
+                add_event(ped.into(), 0x86CC78);
+            } else if cur > 3 {
+                add_event(ped.into(), 0x86CC30);
+            }
+        } else if last <= 6 && self.anger_at_player().read() > 6 {
+            add_event(ped.into(), 0x86CC78);
         }
-    } else if last <= 6 && rd::<u8>(this, 0) > 6 {
-        add_event(ped, 0x86CC78);
+        let a = self.anger_at_player().read();
+        let h = self.ped_health().read();
+        let vh = self.vehicle_health().read();
+        self.last_anger_at_player().write(a);
+        self.old_ped_health().write(h);
+        self.old_vehicle_health().write(vh);
     }
-    let a = rd::<u8>(this, 0);
-    let h = rd::<u8>(this, 0x10);
-    let vh = rd::<u8>(this, 0x12);
-    wr::<u8>(this, 1, a);
-    wr::<u8>(this, 0x11, h);
-    wr::<u8>(this, 0x13, vh);
 }
 
 use crate::bindings::decision_from as dm_decision_from;
@@ -172,6 +181,9 @@ use sa_core::bindings::file_set_dir as dm_set_dir;
 use sa_core::bindings::open_file as dm_open_file;
 use sa_core::bindings::read_line as dm_read_line;
 use crate::views::EventGroup;
+use crate::views::{Decision, MentalState};
+use sa_core::view::View;
+use sa_world::views::Ped;
 orig! {
     /// CRT `sscanf(line, [0x86CDA0], 80 pointers)` (0x8220AD)
     fn dm_sscanf(line: GPtr<u8>, fmt: GPtr<u8>, a0: u32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32, a9: u32, a10: u32, a11: u32, a12: u32, a13: u32, a14: u32, a15: u32, a16: u32, a17: u32, a18: u32, a19: u32, a20: u32, a21: u32, a22: u32, a23: u32, a24: u32, a25: u32, a26: u32, a27: u32, a28: u32, a29: u32, a30: u32, a31: u32, a32: u32, a33: u32, a34: u32, a35: u32, a36: u32, a37: u32, a38: u32, a39: u32, a40: u32, a41: u32, a42: u32, a43: u32, a44: u32, a45: u32, a46: u32, a47: u32, a48: u32, a49: u32, a50: u32, a51: u32, a52: u32, a53: u32, a54: u32, a55: u32, a56: u32, a57: u32, a58: u32, a59: u32, a60: u32, a61: u32, a62: u32, a63: u32, a64: u32, a65: u32, a66: u32, a67: u32, a68: u32, a69: u32, a70: u32, a71: u32, a72: u32, a73: u32, a74: u32, a75: u32, a76: u32, a77: u32, a78: u32, a79: u32) -> i32 = cdecl 0x8220AD => unported;
@@ -361,7 +373,7 @@ pub fn load_event_index_file(indices: GPtr<u8>, file: u32) {
 
 /// Every registration of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_DECISION_SET_DEFAULT_PORT,
+    HOOK_DECISION_SET_DEFAULT,
     HOOK_DECISION_CTOR_PORT,
     HOOK_DECISION_MAKER_CTOR_PORT,
     HOOK_DECISION_SET,

@@ -141,11 +141,11 @@ fn for_a_ped(this: GPtr<u8>, ped: GPtr<u8>, flag: isize) {
     tc.target_entity().set(ped.into());
     let old = slot.cast::<GPtr<u8>>().read();
     if !old.is_null() {
-        clean_up_old_reference(old, slot.cast::<u8>());
+        clean_up_old_reference(old.into(), slot.cast::<u8>());
     }
     active_cam(tc).ptr().byte_add(0x21C).cast::<GPtr<u8>>().write(ped);
     let slot = active_cam(tc).ptr().byte_add(0x21C);
-    register_reference(slot.cast::<GPtr<u8>>().read(), slot);
+    register_reference(slot.cast::<GPtr<u8>>().read().into(), slot);
     store_ped_orient(this, ped);
 }
 
@@ -519,10 +519,10 @@ impl Camera {
         let old = self.target_entity().get();
         self.looking_at_vector().write(false);
         if !old.is_null() {
-            clean_up_old_reference(old.ptr(), slot.cast::<u8>());
+            clean_up_old_reference(old.ptr().into(), slot.cast::<u8>());
         }
         self.target_entity().set(target.into());
-        register_reference(target, slot);
+        register_reference(target.into(), slot);
         self.mode_to_go_to().write(mode);
         self.type_of_switch().write(switch_type);
         self.looking_at_player().write(false);
@@ -864,7 +864,7 @@ fn restore_target(this: Camera) {
     let target = if veh.is_null() {
         this.mode_to_go_to().write(4);
         if !old.is_null() {
-            clean_up_old_reference(old.ptr(), slot.cast::<u8>());
+            clean_up_old_reference(old.ptr().into(), slot.cast::<u8>());
         }
         let p = focus_ped();
         this.target_entity().set(p.into());
@@ -872,13 +872,13 @@ fn restore_target(this: Camera) {
     } else {
         this.mode_to_go_to().write(0x12);
         if !old.is_null() {
-            clean_up_old_reference(old.ptr(), slot.cast::<u8>());
+            clean_up_old_reference(old.ptr().into(), slot.cast::<u8>());
         }
         let v = find_player_vehicle(-1, 0);
         this.target_entity().set(v.into());
         v
     };
-    register_reference(target, slot);
+    register_reference(target.into(), slot);
     if rd::<u32>(focus_ped(), 0x530) == 0x3B {
         this.mode_to_go_to().write(0x12);
     }
@@ -890,11 +890,11 @@ fn restore_target(this: Camera) {
         let old = this.target_entity().get();
         this.mode_to_go_to().write(4);
         if !old.is_null() {
-            clean_up_old_reference(old.ptr(), slot.cast::<u8>());
+            clean_up_old_reference(old.ptr().into(), slot.cast::<u8>());
         }
         let p = focus_ped();
         this.target_entity().set(p.into());
-        register_reference(p, slot);
+        register_reference(p.into(), slot);
     }
 }
 
@@ -919,7 +919,7 @@ impl Camera {
         let sslot = self.attached_entity().ptr();
         let st = self.attached_entity().get();
         if !st.is_null() {
-            clean_up_old_reference(st.ptr(), sslot.cast::<u8>());
+            clean_up_old_reference(st.ptr().into(), sslot.cast::<u8>());
             self.attached_entity().write(None);
         }
         self.enable1rst_person_cam_cntrls_script().write(false);
@@ -957,7 +957,7 @@ impl Camera {
         if self.cooperative_cam_mode().read() && !p0().is_null() && !p1().is_null() {
             let old = self.target_entity().get();
             if !old.is_null() {
-                clean_up_old_reference(old.ptr(), slot.cast::<u8>());
+                clean_up_old_reference(old.ptr().into(), slot.cast::<u8>());
             }
             let (a, b) = (p0(), p1());
             let (va, vb) = (rd::<GPtr<u8>>(a, 0x58C), rd::<GPtr<u8>>(b, 0x58C));
@@ -977,7 +977,7 @@ impl Camera {
                 p0()
             };
             self.target_entity().set(target.into());
-            register_reference(target, slot);
+            register_reference(target.into(), slot);
         }
         self.use_script_zoom_value_ped().write(false);
         self.use_script_zoom_value_car().write(false);
@@ -1316,7 +1316,7 @@ impl Camera {
         };
         self.target_entity().set(target.into());
         if !target.is_null() {
-            register_reference(target, self.target_entity().ptr());
+            register_reference(target.into(), self.target_entity().ptr());
         }
         apply(
             self.ptr(),
@@ -1433,10 +1433,10 @@ impl Camera {
             let slot = self.target_entity().ptr();
             let old = self.target_entity().get();
             if !old.is_null() {
-                clean_up_old_reference(old.ptr(), slot.cast::<u8>());
+                clean_up_old_reference(old.ptr().into(), slot.cast::<u8>());
             }
             self.target_entity().set(target.into());
-            register_reference(target, slot);
+            register_reference(target.into(), slot);
             self.looking_at_vector().write(false);
         } else {
             self.looking_at_vector().write(true);
@@ -1461,10 +1461,10 @@ impl Camera {
         let slot = self.attached_entity().ptr();
         let old = self.attached_entity().get();
         if !old.is_null() {
-            clean_up_old_reference(old.ptr(), slot.cast::<u8>());
+            clean_up_old_reference(old.ptr().into(), slot.cast::<u8>());
         }
         self.attached_entity().set(attached.into());
-        register_reference(attached, slot);
+        register_reference(attached.into(), slot);
         self.mode_to_go_to().write(0x2F);
         self.type_of_switch().write(switch_type);
         self.looking_at_player().write(false);

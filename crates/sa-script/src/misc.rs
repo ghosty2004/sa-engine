@@ -30,7 +30,7 @@ fn clean_up_entity(l: GPtr<u8>) {
     let slot = l.byte_add(0x48);
     let e = slot.cast::<GPtr<u8>>().read();
     if !e.is_null() {
-        clean_up_old_reference(e, slot.cast::<u8>());
+        clean_up_old_reference(e.into(), slot.cast::<u8>());
     }
 }
 
@@ -86,7 +86,7 @@ pub fn move_search_light_to_entity(h: i32, e: GPtr<u8>, speed: u32) {
     clean_up_entity(l);
     let slot = l.byte_add(0x48);
     slot.cast::<GPtr<u8>>().write(e);
-    register_reference(e, slot);
+    register_reference(e.into(), slot);
 }
 
 /// `CTheScripts::MoveSearchLightToPointAndStop(int32 h, CVector p, float speed)` (stub 0x493480 → 0x1562220,

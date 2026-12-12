@@ -76,7 +76,7 @@ pub fn reset_made_invisible_objects() {
             f.write(f.read() | 0x80);
             let e = slot.read();
             if !e.is_null() {
-                clean_up_old_reference(e, slot.cast::<u8>());
+                clean_up_old_reference(e.into(), slot.cast::<u8>());
             }
             slot.write(GPtr::NULL);
         }
@@ -103,6 +103,8 @@ pub fn temp_col_models_shutdown() {
 }
 
 use sa_core::field::pa as temp_model;
+use crate::views::ColBox;
+use sa_core::view::View;
 
 pub use sa_stream::bindings::col_model_allocate_data as col_model_allocate_data_call;
 pub use crate::bindings::col_line_set as col_line_set_call;
@@ -402,16 +404,16 @@ pub fn temp_col_models_initialise() {
 /// (stub 0x40EE70, body 0x1567850, `ret 0x14`): min +0, max +0xC, surface bytes +0x18..+0x1A (STD-6).
 #[hook(addr = 0x40EE70, conv = thiscall, name = "CColBox::Set", expect = "E9 DB 89 15 01", this = "CColBox",
        route = "L1-pure", hazards = "none", recs = "new-game")]
-pub fn col_box_set(this: GPtr<u8>, min: GPtr<u8>, max: GPtr<u8>, material: u32, piece: u32, lighting: u32) {
+pub fn col_box_set(this: ColBox, min: GPtr<u8>, max: GPtr<u8>, material: u32, piece: u32, lighting: u32) {
     for i in 0..3isize {
-        this.byte_add(i * 4).cast::<u32>().write(min.byte_add(i * 4).cast::<u32>().read());
+        this.ptr().byte_add(i * 4).cast::<u32>().write(min.byte_add(i * 4).cast::<u32>().read());
     }
     for i in 0..3isize {
-        this.byte_add(0xC + i * 4).cast::<u32>().write(max.byte_add(i * 4).cast::<u32>().read());
+        this.ptr().byte_add(0xC + i * 4).cast::<u32>().write(max.byte_add(i * 4).cast::<u32>().read());
     }
-    this.byte_add(0x18).write(material as u8);
-    this.byte_add(0x19).write(piece as u8);
-    this.byte_add(0x1A).write(lighting as u8);
+    this.ptr().byte_add(0x18).write(material as u8);
+    this.ptr().byte_add(0x19).write(piece as u8);
+    this.ptr().byte_add(0x1A).write(lighting as u8);
 }
 
 pub const HOOKS: &[HookReg] = &[

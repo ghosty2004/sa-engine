@@ -58,6 +58,8 @@ pub fn rand_unit(site: u32) -> X87 {
 use sa_math::fpu::fcom_parity as jp;
 
 use sa_core::field::ptr_of as buf;
+use crate::views::Object;
+use sa_core::view::View;
 
 /// Group `i` of the array at +8 (re-read, as the original does on every access).
 fn group(this: GPtr<u8>, i: i32) -> GPtr<u8> {
@@ -553,8 +555,8 @@ pub fn break_object_render(this: GPtr<u8>, draw_last: u8) {
        expect = "83 EC 50 53 55 56 57",
        route = "L2", hazards = "heap-writes",
        note = "the CEntity* out-parameter of ProcessVerticalLine is the original's object-argument slot (a local here)")]
-pub fn break_object_init(this: GPtr<u8>, obj: GPtr<u8>, vel: GPtr<u8>, vel_rand: f32, just_faces: i32) -> u8 {
-    let rw = rd::<GPtr<u8>>(obj, 0x18);
+pub fn break_object_init(this: GPtr<u8>, obj: Object, vel: GPtr<u8>, vel_rand: f32, just_faces: i32) -> u8 {
+    let rw = obj.rw_object().read();
     if rw.is_null() || rd::<u8>(rw, 0) != 1 {
         return 0;
     }
@@ -569,9 +571,9 @@ pub fn break_object_init(this: GPtr<u8>, obj: GPtr<u8>, vel: GPtr<u8>, vel_rand:
     wr::<u8>(this, 0, just_faces as u8);
     wr::<u8>(this, 1, 1);
     wr::<u32>(this, 0xC, 0);
-    wr::<u8>(this, 2, rd::<u8>(rd::<GPtr<u8>>(obj, 0x160), 0x4C));
-    wr::<u8>(this, 3, ((rd::<u32>(obj, 0x1C) >> 14) & 1) as u8);
-    let mi = i32::from(rd::<i16>(obj, 0x22));
+    wr::<u8>(this, 2, rd::<u8>(obj.object_info().get().ptr(), 0x4C));
+    wr::<u8>(this, 3, ((obj.flags().read().bits() >> 14) & 1) as u8);
+    let mi = i32::from(obj.model_index().read() as i16);
     let col = || {
         let m = g::<GPtr<u8>>(0xA9_B0C8 + 4 * mi as usize).read();
         rd::<GPtr<u8>>(m, 0x14)
@@ -596,7 +598,7 @@ pub fn break_object_init(this: GPtr<u8>, obj: GPtr<u8>, vel: GPtr<u8>, vel_rand:
             centre[k] = f32_of(v).to_bits();
         }
         let mut out = [0u32; 3];
-        let r = matrix_mul_vec(buf(&mut out), rd::<GPtr<u8>>(obj, 0x14), buf(&mut centre));
+        let r = matrix_mul_vec(buf(&mut out), obj.matrix().get().ptr(), buf(&mut centre));
         for (k, o) in [(0usize, 0isize), (1, 4), (2, 8)] {
             origin[k] = rd::<u32>(r, o);
         }

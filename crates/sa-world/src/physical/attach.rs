@@ -11,6 +11,11 @@ use sa_math::x87::X87;
 use super::base::get_bound_rect_v;
 use super::shared::*;
 use crate::collision::fpu::Fpu;
+use sa_core::view::View;
+use sa_core::views::Physical;
+use sa_core::views::Entity;
+use sa_core::views::EntityFlags;
+use sa_core::views::PhysicalFlags;
 
 /// A `CMatrix` local of the original (0x48 bytes; `m_pAttachMatrix` +0x40 and `m_bOwnsAttachedMatrix`
 /// +0x44 are 0 as the original's inlined default constructor leaves them).
@@ -86,7 +91,7 @@ fn local_matrix() -> LocalMatrix {
 /// `if (!e->m_matrix) { e->AllocateMatrix(); e->m_placement.UpdateMatrix(e->m_matrix); }`
 pub fn ensure_matrix(e: Ent) {
     if matrix(e).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(PLACEMENT_POS), matrix(e));
     }
 }
@@ -249,37 +254,37 @@ pub fn dettach_entity_from_entity(this: Ent, x: u32, y: u32, z: f32, apply_turn:
 /// `CPhysical::AttachEntityToEntity(CPhysical* entity, CVector offset, CVector rotation)` (0x54D570,
 /// `ret 0x1C`, returns the entity or 0).
 #[hook(addr = 0x54D570, conv = thiscall, name = "CPhysical::AttachEntityToEntity-vec", expect = "55 8B 6C 24 08", this = "CPhysical")]
-pub fn attach_entity_to_entity_vec(this: Ent, entity: Ent, offset: CVector, rotation: CVector) -> Ent {
+pub fn attach_entity_to_entity_vec(this: Physical, entity: Ent, offset: CVector, rotation: CVector) -> Ent {
     if entity.is_null() {
         return GPtr::NULL;
     }
-    wp(this, ATTACHED_TO, entity);
-    register_reference(entity, this.byte_add(ATTACHED_TO).cast());
-    wv_bits(this, ATTACH_OFFSET, bits(offset));
-    let fl = ru(this, PFLAGS);
+    this.attached_to().set(entity.into());
+    register_reference(entity.into(), this.ptr().byte_add(ATTACHED_TO).cast());
+    wv_bits(this.into(), ATTACH_OFFSET, bits(offset));
+    let fl = this.physical_flags().read().bits();
     let infinite = (fl >> 6) & 1;
     if infinite != 0 {
-        wv_bits(this, ATTACH_ROTATION, rv_bits(pos_ptr(this), 0));
+        wv_bits(this.into(), ATTACH_ROTATION, rv_bits(pos_ptr(this.into()), 0));
     } else {
-        wv_bits(this, ATTACH_ROTATION, bits(rotation));
+        wv_bits(this.into(), ATTACH_ROTATION, bits(rotation));
     }
-    let att = rp(this, ATTACHED_TO);
-    wu(this, ATTACH_QUAT + 0xC, 0);
-    wu(this, ATTACH_QUAT, 0);
-    wu(this, ATTACH_QUAT + 4, 0);
-    wu(this, ATTACH_QUAT + 8, 0);
-    wp(this, IGNORED_COLLISION, att);
+    let att = this.attached_to().get();
+    wu(this.ptr(), ATTACH_QUAT + 0xC, 0);
+    wu(this.ptr(), ATTACH_QUAT, 0);
+    wu(this.ptr(), ATTACH_QUAT + 4, 0);
+    wu(this.ptr(), ATTACH_QUAT + 8, 0);
+    this.entity_ignored_collision().set(att.into());
     if fl & 4 != 0 {
-        wu(this, PFLAGS, fl & 0xFFFF_FFF7);
+        this.physical_flags().write(PhysicalFlags::from_bits_retain(fl & 0xFFFF_FFF7));
     } else {
         let t = etype(entity);
-        if t > 1 && t < 5 && rb(entity, PFLAGS) & 4 != 0 && etype(this) == ty::OBJECT && infinite == 0 {
-            wu(this, PFLAGS, fl | 4);
-            wu(this, MASS, MASS_NEARLY_INFINITE);
-            wu(this, TURN_MASS, MASS_NEARLY_INFINITE);
+        if t > 1 && t < 5 && rb(entity, PFLAGS) & 4 != 0 && etype(this.into()) == ty::OBJECT && infinite == 0 {
+            this.physical_flags().write(PhysicalFlags::from_bits_retain(fl | 4));
+            this.mass().write(f32::from_bits(MASS_NEARLY_INFINITE));
+            this.turn_mass().write(f32::from_bits(MASS_NEARLY_INFINITE));
         }
     }
-    position_attached_entity(this);
+    position_attached_entity(this.into());
     entity
 }
 
@@ -288,16 +293,16 @@ pub fn attach_entity_to_entity_vec(this: Ent, entity: Ent, offset: CVector, rota
 /// relative to the entity's matrix (transposed rotation of `pos - m.pos`; the forklift's (0x212)
 /// fork frame matrix for an object); without a rotation the quaternion of `Invert(m) * matrix`.
 #[hook(addr = 0x54D690, conv = thiscall, name = "CPhysical::AttachEntityToEntity-quat", expect = "90 E9 66 4C EB FF", this = "CPhysical")]
-pub fn attach_entity_to_entity_quat(this: Ent, entity: Ent, offset: Ent, rotation: Ent) -> Ent {
+pub fn attach_entity_to_entity_quat(this: Physical, entity: Ent, offset: Ent, rotation: Ent) -> Ent {
     if entity.is_null() {
         return GPtr::NULL;
     }
-    wp(this, ATTACHED_TO, entity);
-    register_reference(entity, this.byte_add(ATTACHED_TO).cast());
+    this.attached_to().set(entity.into());
+    register_reference(entity.into(), this.ptr().byte_add(ATTACHED_TO).cast());
     ensure_matrix(entity);
     let mut m = local_matrix();
     matrix_copy_ctor(lp(&mut m).cast(), matrix(entity));
-    if etype(this) == ty::OBJECT && rh(entity, MODEL_INDEX) == 0x212 {
+    if etype(this.into()) == ty::OBJECT && rh(entity, MODEL_INDEX) == 0x212 {
         let frame = rp(entity, 0x698);
         if !frame.is_null() {
             let ltm = rw_frame_get_ltm(frame);
@@ -305,9 +310,9 @@ pub fn attach_entity_to_entity_quat(this: Ent, entity: Ent, offset: Ent, rotatio
         }
     }
     if !offset.is_null() {
-        wv_bits(this, ATTACH_OFFSET, rv_bits(offset, 0));
+        wv_bits(this.into(), ATTACH_OFFSET, rv_bits(offset, 0));
     } else {
-        let p = pos_ptr(this);
+        let p = pos_ptr(this.into());
         let mf = |i: usize| f32::from_bits(m[i]);
         let mut f = Fpu::new();
         f.fld(rf(p, 8));
@@ -325,7 +330,7 @@ pub fn attach_entity_to_entity_quat(this: Ent, entity: Ent, offset: Ent, rotatio
         f.fld_st(1);
         f.fmul_m(mf(0));
         f.faddp(1);
-        wf(this, ATTACH_OFFSET, f.fstp());
+        this.attach_offset().x().write(f.fstp());
         for (row, off) in [(4usize, 4isize), (8, 8)] {
             f.fld(mf(row));
             f.fmul_st(1);
@@ -335,7 +340,7 @@ pub fn attach_entity_to_entity_quat(this: Ent, entity: Ent, offset: Ent, rotatio
             f.fld(mf(row + 2));
             f.fmul_st(4);
             f.faddp(1);
-            wf(this, ATTACH_OFFSET + off, f.fstp());
+            wf(this.ptr(), ATTACH_OFFSET + off, f.fstp());
         }
         f.fstp_st(0);
         f.fstp_st(0);
@@ -343,33 +348,33 @@ pub fn attach_entity_to_entity_quat(this: Ent, entity: Ent, offset: Ent, rotatio
     }
     if !rotation.is_null() {
         for i in 0..4 {
-            wu(this, ATTACH_QUAT + 4 * i, ru(rotation, 4 * i));
+            wu(this.ptr(), ATTACH_QUAT + 4 * i, ru(rotation, 4 * i));
         }
     } else {
         let mut m2 = local_matrix();
         let mut rw = [0u32; 16];
         matrix_invert(lp(&mut m).cast(), lp(&mut m2).cast());
-        matrix_mul_assign(lp(&mut m2).cast(), matrix(this));
+        matrix_mul_assign(lp(&mut m2).cast(), matrix(this.into()));
         matrix_copy_to_rw(lp(&mut m2).cast(), lp(&mut rw).cast());
-        rt_quat_convert_from_matrix(this.byte_add(ATTACH_QUAT), lp(&mut rw).cast());
+        rt_quat_convert_from_matrix(this.ptr().byte_add(ATTACH_QUAT), lp(&mut rw).cast());
         matrix_dtor(lp(&mut m2).cast());
     }
-    let fl = ru(this, PFLAGS);
+    let fl = this.physical_flags().read().bits();
     if fl & 4 != 0 {
-        wu(this, PFLAGS, fl & 0xFFFF_FFF7);
+        this.physical_flags().write(PhysicalFlags::from_bits_retain(fl & 0xFFFF_FFF7));
     } else {
         let t = etype(entity);
-        if t > 1 && t < 5 && rb(entity, PFLAGS) & 4 != 0 && etype(this) == ty::OBJECT && fl & 0x40 == 0 {
-            wu(this, PFLAGS, fl | 4);
-            wu(this, MASS, MASS_NEARLY_INFINITE);
-            wu(this, TURN_MASS, MASS_NEARLY_INFINITE);
+        if t > 1 && t < 5 && rb(entity, PFLAGS) & 4 != 0 && etype(this.into()) == ty::OBJECT && fl & 0x40 == 0 {
+            this.physical_flags().write(PhysicalFlags::from_bits_retain(fl | 4));
+            this.mass().write(f32::from_bits(MASS_NEARLY_INFINITE));
+            this.turn_mass().write(f32::from_bits(MASS_NEARLY_INFINITE));
         }
     }
-    if rb(this, PFLAGS) & 0x40 != 0 {
-        wv_bits(this, ATTACH_ROTATION, rv_bits(pos_ptr(this), 0));
+    if this.physical_flags().byte_intersects(PhysicalFlags::INFINITE_MASS) {
+        wv_bits(this.into(), ATTACH_ROTATION, rv_bits(pos_ptr(this.into()), 0));
     }
-    wp(this, IGNORED_COLLISION, rp(this, ATTACHED_TO));
-    position_attached_entity(this);
+    this.entity_ignored_collision().set((this.attached_to().get().ptr()).into());
+    position_attached_entity(this.into());
     matrix_dtor(lp(&mut m).cast());
     entity
 }
@@ -424,7 +429,7 @@ pub fn place_physical_relative_to_other_physical(rel: Ent, to_place: Ent, offset
             simple_transform_update_rw_matrix(to_place.byte_add(PLACEMENT_POS), frame_matrix);
         }
     }
-    update_rw_frame(to_place);
+    update_rw_frame(to_place.into());
     world_add(to_place);
 }
 
@@ -433,9 +438,9 @@ pub fn place_physical_relative_to_other_physical(rel: Ent, to_place: Ent, offset
 /// than point and normal are uninitialised stack in the original; here they are 0 (no original
 /// caller: gta-reversed wrapper only).
 #[hook(addr = 0x546ED0, conv = thiscall, name = "CPhysical::ApplyScriptCollision", expect = "83 EC 4C 8B 54 24 54", this = "CPhysical")]
-pub fn apply_script_collision(this: Ent, normal: CVector, elasticity: u32, friction: u32, point: Ent) -> X87 {
+pub fn apply_script_collision(this: Physical, normal: CVector, elasticity: u32, friction: u32, point: Ent) -> X87 {
     let normal = bits(normal);
-    let saved = ru(this, ELASTICITY);
+    let saved = this.elasticity().read().to_bits();
     let mut impulse: f32 = 0.0;
     let mut cp = [0u32; 11];
     cp[4] = normal[0];
@@ -447,8 +452,8 @@ pub fn apply_script_collision(this: Ent, normal: CVector, elasticity: u32, frict
         cp[1] = p[1];
         cp[2] = p[2];
     } else {
-        let pos = rv_bits(pos_ptr(this), 0);
-        let r = rf(get_col_model(this), 0x24);
+        let pos = rv_bits(pos_ptr(this.into()), 0);
+        let r = rf(get_col_model(this.into()), 0x24);
         let n = |i: usize| f32::from_bits(normal[i]);
         let mut f = Fpu::new();
         f.fld(r);
@@ -472,17 +477,17 @@ pub fn apply_script_collision(this: Ent, normal: CVector, elasticity: u32, frict
         f.fsub_m(tz);
         cp[2] = f.fstp().to_bits();
     }
-    wu(this, ELASTICITY, elasticity);
+    this.elasticity().write(f32::from_bits(elasticity));
     let cpp: Ent = lp(&mut cp).cast();
-    if apply_collision_call(this, this, cpp, lp(&mut impulse)) != 0 {
+    if apply_collision_call(this.into(), this.into(), cpp, lp(&mut impulse)) != 0 {
         let mut f = Fpu::new();
         f.fld(f32::from_bits(friction));
         f.fcomp_m(cf(k::K_858B50));
         if !f.jne(0x41) {
-            apply_friction_self(this, f32::from_bits(friction), cpp);
+            apply_friction_self(this.into(), f32::from_bits(friction), cpp);
         }
     }
-    wu(this, ELASTICITY, saved);
+    this.elasticity().write(f32::from_bits(saved));
     X87::from_f32(impulse)
 }
 
@@ -491,23 +496,23 @@ pub fn apply_script_collision(this: Ent, normal: CVector, elasticity: u32, frict
 /// entity)`; on contact both record the collision (a building does not) and a building, a static
 /// entity (flag 4) or one with flag 0x40000 sets this entity's flag 0x1000.
 #[hook(addr = 0x546D00, conv = thiscall, name = "CPhysical::ProcessEntityCollision", expect = "53 55 56 8B 74 24 10", this = "CPhysical")]
-pub fn process_entity_collision(this: Ent, entity: Ent, cps: Ent) -> i32 {
-    ensure_matrix(entity);
-    let model = rh(this, MODEL_INDEX) as i16 as i32;
+pub fn process_entity_collision(this: Physical, entity: Entity, cps: Ent) -> i32 {
+    ensure_matrix(entity.into());
+    let model = this.model_index().read() as i16 as i32;
     let mi = sa_core::pools::MODEL_INFO_PTRS.ptr().cast::<GPtr<u8>>().wrapping_index(model).read();
-    let this_matrix = matrix(this);
-    let ent_matrix = matrix(entity);
+    let this_matrix = matrix(this.into());
+    let ent_matrix = matrix(entity.into());
     let this_col = rp(mi, 0x14);
-    let ent_col = get_col_model(entity);
+    let ent_col = get_col_model(entity.into());
     let n = process_col_models(this_matrix, this_col, ent_matrix, ent_col, cps, GPtr::NULL, GPtr::NULL, 0);
     if n > 0 {
-        add_collision_record_call(this, entity);
-        if etype(entity) != ty::BUILDING {
-            add_collision_record_call(entity, this);
+        add_collision_record_call(this.into(), entity.into());
+        if etype(entity.into()) != ty::BUILDING {
+            add_collision_record_call(entity.into(), this.into());
         }
-        let ef = ru(entity, EFLAGS);
-        if etype(entity) == ty::BUILDING || ef & 4 != 0 || ef & 0x40000 != 0 {
-            wu(this, EFLAGS, ru(this, EFLAGS) | 0x1000);
+        let ef = entity.flags().read().bits();
+        if etype(entity.into()) == ty::BUILDING || ef & 4 != 0 || ef & 0x40000 != 0 {
+            this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() | 0x1000));
         }
     }
     n
@@ -572,12 +577,12 @@ fn next_scan_code() {
 /// `CPhysical::CheckCollision_SimpleCar()` (0x54DAB0, AL): clears entity flag 2, next scan code,
 /// `ProcessCollisionSectorList_SimpleCar` on the repeat sector of every collision-list node.
 #[hook(addr = 0x54DAB0, conv = thiscall, name = "CPhysical::CheckCollision_SimpleCar", expect = "56 57 8B F9 83 67 1C FD", this = "CPhysical")]
-pub fn check_collision_simple_car(this: Ent) -> u8 {
-    wu(this, EFLAGS, ru(this, EFLAGS) & 0xFFFF_FFFD);
+pub fn check_collision_simple_car(this: Physical) -> u8 {
+    this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() & 0xFFFF_FFFD));
     next_scan_code();
-    let mut node = rp(this, COLLISION_LIST);
+    let mut node = rp(this.ptr(), COLLISION_LIST);
     while !node.is_null() {
-        if process_collision_sector_list_simple_car(this, rp(node, 8)) != 0 {
+        if process_collision_sector_list_simple_car(this.into(), rp(node, 8)) != 0 {
             return 1;
         }
         node = rp(node, 0x10);
@@ -637,7 +642,7 @@ pub fn process_control(this: Ent) {
     wu(this, DAMAGE_INTENSITY, 0);
     let de = rp(this, DAMAGE_ENTITY);
     if !de.is_null() {
-        clean_up_old_reference(de, this.byte_add(DAMAGE_ENTITY).cast());
+        clean_up_old_reference(de.into(), this.byte_add(DAMAGE_ENTITY).cast());
     }
     wu(this, DAMAGE_ENTITY, 0);
     apply_friction_void_call(this);
@@ -948,27 +953,27 @@ fn restore_time_step(saved: f32) {
 /// One axis of ApplySpeed's bounded-door path (0x547D49 for x, 0x547EA5 for y): `t` the time to the
 /// bound; the other axis' position is checked against its bounds (bounce) or the component flips
 /// (x: flips only when `bl`; y: when `!bl`). Returns `saved - t` (f32), the time left.
-fn speed_axis(this: Ent, axis: isize, t: f32, saved: f32, bl: bool, v: &mut [f32; 3], a: &mut f32) -> f32 {
+fn speed_axis(this: Physical, axis: isize, t: f32, saved: f32, bl: bool, v: &mut [f32; 3], a: &mut f32) -> f32 {
     let ms_off = MOVE_SPEED + 4 * axis;
     let mut f = Fpu::new();
     v[axis as usize] = -1.0;
-    f.fld(rf(this, ms_off));
+    f.fld(rf(this.ptr(), ms_off));
     f.fabs();
     *a = f.fstp();
-    f.fld(rf(this, ms_off));
+    f.fld(rf(this.ptr(), ms_off));
     f.fcomp_m(cf(k::K_858B50));
     if f.jne(0x41) {
         v[axis as usize] = 1.0;
     }
     update_time_step(t.to_bits());
-    apply_move_speed_call(this);
-    apply_turn_speed_call(this);
+    apply_move_speed_call(this.into());
+    apply_turn_speed_call(this.into());
     let (hi, lo, poff) = if axis == 0 {
         (SPEED_Y_MAX.get(), SPEED_Y_MIN.get(), 0x34)
     } else {
         (SPEED_X_MAX.get(), SPEED_X_MIN.get(), 0x30)
     };
-    let p = rf(matrix(this), poff);
+    let p = rf(matrix(this.into()), poff);
     let d = cf(k::K_863B64);
     let mut bounce = false;
     f.fld(hi);
@@ -1001,14 +1006,14 @@ fn speed_axis(this: Ent, axis: isize, t: f32, saved: f32, bl: bool, v: &mut [f32
     }
     if bounce {
         f.fld(t);
-        f.fmul_m(rf(this, ms_off));
-        wu(this, PFLAGS, ru(this, PFLAGS) | 2);
+        f.fmul_m(rf(this.ptr(), ms_off));
+        this.physical_flags().write(PhysicalFlags::from_bits_retain(this.physical_flags().read().bits() | 2));
         f.fcom_m(cf(k::K_863B6C));
         if !f.jne(0x41) {
             f.fstp_st(0);
             f.fld(cf(k::K_863B6C));
             f.fdiv_m(t);
-            wf(this, ms_off, f.fstp());
+            wf(this.ptr(), ms_off, f.fstp());
         } else {
             f.fld(cf(k::K_863B6C));
             f.fchs();
@@ -1018,13 +1023,13 @@ fn speed_axis(this: Ent, axis: isize, t: f32, saved: f32, bl: bool, v: &mut [f32
                 f.fld(cf(k::K_863B6C));
                 f.fdiv_m(t);
                 f.fchs();
-                wf(this, ms_off, f.fstp());
+                wf(this.ptr(), ms_off, f.fstp());
             }
         }
     } else {
-        f.fld(rf(this, ms_off));
+        f.fld(rf(this.ptr(), ms_off));
         f.fmul_m(cf(k::K_858C1C));
-        wf(this, ms_off, f.fstp());
+        wf(this.ptr(), ms_off, f.fstp());
     }
     f.fld(saved);
     f.fsub_m(t);
@@ -1093,14 +1098,14 @@ fn speed_door(this: Ent, saved: f32) {
         x_first = !f.jp(5);
     }
     let rest = if x_first {
-        speed_axis(this, 0, tx, saved, bl, &mut v, &mut a)
+        speed_axis(this.into(), 0, tx, saved, bl, &mut v, &mut a)
     } else {
         f.fld(ty);
         f.fcomp_m(cf(k::K_858C4C));
         if f.jp(5) {
             return;
         }
-        speed_axis(this, 1, ty, saved, bl, &mut v, &mut a)
+        speed_axis(this.into(), 1, ty, saved, bl, &mut v, &mut a)
     };
     update_time_step(rest.to_bits());
     f.fld(a);

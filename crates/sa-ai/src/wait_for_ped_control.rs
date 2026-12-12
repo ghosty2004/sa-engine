@@ -24,6 +24,9 @@ use sa_world::bindings::vector_sub;
 
 use sa_world::world::common::entity_pos as pos;
 use crate::views::EventGroup;
+use crate::views::PedIntelligence;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 /// `CTaskComplexWaitForPed::ControlSubTask(CPed* ped)` (0x6834E0, thiscall, `ret 4`):
 /// - no ped to wait for → null;
@@ -37,7 +40,7 @@ use crate::views::EventGroup;
 #[hook(addr = 0x6834E0, conv = thiscall, name = "vt_8706f8::ControlSubTask", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "x87-transcendental,heap-writes", recs = "pause-restart",
        note = "reached after New Game from the pause menu (--start-in-world run, frame 484); the dead-ped event is a stack local")]
-pub fn wait_for_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn wait_for_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let target = rd::<GPtr<u8>>(this, 0xC);
     if target.is_null() {
         return GPtr::NULL;
@@ -47,22 +50,22 @@ pub fn wait_for_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
         let e: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
         let now = g::<u32>(0xB7CB84).read();
         event_dead_ped_ctor(e, rd::<GPtr<u8>>(this, 0xC), 0, now);
-        let intel = rd::<GPtr<u8>>(ped, 0x47C);
+        let intel = PedIntelligence::from(ped.intelligence().read());
         wr::<u16>(e, 0xE, 600);
-        EventGroup::from(intel.byte_add(0x68)).add(e.into(), 0);
+        EventGroup::from(intel.ptr().byte_add(0x68)).add(e.into(), 0);
         event_dead_ped_dtor(e);
         return GPtr::NULL;
     }
     if rd::<u8>(this, 0x24) != 0 && task_timer_is_out_of_time(this.byte_add(0x1C)) != 0 {
         return GPtr::NULL;
     }
-    let task = intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 0x4B8);
+    let task = intel_find_task_by_type(ped.intelligence().read(), 0x4B8);
     let (dx, dy, dz) = if !task.is_null() {
         let mut v = [rd::<u32>(task, 0x14), rd::<u32>(task, 0x18), rd::<u32>(task, 0x1C)];
         let mut out = [0u32; 3];
         let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
         let op: GPtr<u8> = GPtr::from_raw(out.as_mut_ptr()).cast();
-        matrix_mul_vec(op.cast::<u8>(), rd::<GPtr<u8>>(ped, 0x14), vp);
+        matrix_mul_vec(op.cast::<u8>(), ped.matrix().read().into(), vp);
         let t = pos(rd::<GPtr<u8>>(this, 0xC));
         (
             x(f32::from_bits(out[0])).fsub_m(rd::<f32>(t, 0)),
@@ -71,7 +74,7 @@ pub fn wait_for_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
         )
     } else {
         let t = pos(rd::<GPtr<u8>>(this, 0xC));
-        let p = pos(ped);
+        let p = pos(ped.into());
         (
             x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(t, 0)),
             x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(t, 4)),
@@ -85,14 +88,14 @@ pub fn wait_for_ped_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> 
         return GPtr::NULL;
     }
     if rd::<u8>(this, 0x18) != 0 && rd::<u32>(this, 0x28) == 0 {
-        let p = pos(ped);
+        let p = pos(ped.into());
         let t = pos(rd::<GPtr<u8>>(this, 0xC));
         let mut out = [0u32; 3];
         let op: GPtr<u8> = GPtr::from_raw(out.as_mut_ptr()).cast();
         vector_sub(op, t, p);
         let a = f32_of(X87::from_f64_exact(radian_angle_between_points(f32::from_bits(out[0]), f32::from_bits(out[1]), f32::from_bits(0), f32::from_bits(0)).to_f64()));
         let h = f32_of(X87::from_f64_exact(limit_radian_angle(f32::from_bits(a.to_bits()))));
-        wr::<f32>(ped, 0x55C, h);
+        ped.aiming_rotation().write(h);
     }
     let n = rd::<i32>(this, 0x28).wrapping_add(1);
     wr::<i32>(this, 0x28, n);

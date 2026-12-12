@@ -605,7 +605,7 @@ pub fn possibly_remove_vehicle(veh: GPtr<u8>) {
         let dx = x(p.read()).fsub_m(cen[0]);
         let dy = x(p.wrapping_index(1).read()).fsub_m(cen[1]);
         let dist = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt().to_f32();
-        let small = entity_get_is_on_screen(veh) == 0 && {
+        let small = entity_get_is_on_screen(veh.into()) == 0 && {
             let cam = (u32::from(g::<u8>(0xB6F081).read()) * 0x238) as usize;
             g::<u8>(cam + 0xB6F1A4).read() == 0
                 && g::<u8>(cam + 0xB6F1A5).read() == 0
@@ -635,7 +635,7 @@ pub fn possibly_remove_vehicle(veh: GPtr<u8>) {
                 wr::<u8>(veh, 0xB8, 10);
                 return;
             }
-            if entity_get_is_on_screen(veh) != 0 {
+            if entity_get_is_on_screen(veh.into()) != 0 {
                 wr::<u8>(veh, 0x42A, rd::<u8>(veh, 0x42A) | 4);
                 return;
             }
@@ -671,7 +671,7 @@ pub fn possibly_remove_vehicle(veh: GPtr<u8>) {
             let ok = t.wrapping_sub(rd::<u32>(veh, 0x3B0)) > 5000
                 && rd::<u32>(veh, 0x4D0) == 0
                 && t != 0
-                && entity_get_is_on_screen(veh) == 0
+                && entity_get_is_on_screen(veh.into()) == 0
                 && {
                     let mut d = [0f32; 3];
                     let dp = GPtr::<u8>::cast::<f32>(vector_sub(GPtr::<f32>::cast::<u8>(GPtr::from_raw(d.as_mut_ptr())), GPtr::<f32>::cast::<u8>(entity_pos(veh)), cenp.cast::<u8>()));
@@ -701,7 +701,7 @@ pub fn possibly_remove_vehicle(veh: GPtr<u8>) {
         return;
     }
     let t = now();
-    if t <= blown.wrapping_add(60000) || t <= rd::<u32>(veh, 0x4D0) || entity_get_is_on_screen(veh) != 0 {
+    if t <= blown.wrapping_add(60000) || t <= rd::<u32>(veh, 0x4D0) || entity_get_is_on_screen(veh.into()) != 0 {
         return;
     }
     let mut d = [0f32; 3];
@@ -1504,7 +1504,7 @@ pub fn generate_one_random_car() {
     // Block J: visibility and acceptance
     let k = g::<f32>(0xB6F11C).read();
     let ext = xi(i32::from(rd::<i16>(veh, 0x4A6))).to_f32();
-    if entity_get_is_on_screen(veh) != 0 {
+    if entity_get_is_on_screen(veh.into()) != 0 {
         let dp = len2d_sub(GPtr::from_raw(cen.as_mut_ptr()), pos_of(veh)).to_f32();
         let vmax = X87::from_f64_exact(float_max(170.0, ext).to_f64());
         if !vmax.fmul_m(k).fcom(x(dp)).test_parity(0x05) {

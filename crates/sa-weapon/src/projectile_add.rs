@@ -291,7 +291,7 @@ pub fn add_projectile(creator: GPtr<u8>, ty: u32, ox: f32, oy: f32, oz: f32, for
     let info: GPtr<u8> = g(INFOS + slot_i * 0x24);
     wu(info, 0, ty);
     wp(info, 4, creator);
-    entity_register_reference(creator, info.byte_add(4));
+    entity_register_reference(creator.into(), info.byte_add(4));
     placeable_set_matrix(slot.read(), mp);
     let o = slot.read();
     wf(o, 0x44, vel[0]);
@@ -306,11 +306,11 @@ pub fn add_projectile(creator: GPtr<u8>, ty: u32, ox: f32, oy: f32, oz: f32, for
     }
     wp(info, 8, target);
     if !target.is_null() {
-        entity_register_reference(target, info.byte_add(8));
+        entity_register_reference(target.into(), info.byte_add(8));
     }
     wb(info, 0x10, 1);
     world_add(slot.read());
-    entity_register_reference(slot.read(), slot.cast());
+    entity_register_reference(slot.read().into(), slot.cast());
     let o = slot.read();
     let m = rp(o, 0x14);
     let p = if m.is_null() { o.byte_add(4) } else { m.byte_add(0x30) };

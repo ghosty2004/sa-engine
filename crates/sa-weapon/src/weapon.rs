@@ -443,7 +443,7 @@ pub fn pick_target_for_heat_seeking_missile(ox: f32, oy: f32, oz: f32, dx: f32, 
 /// (0.6, 0.1, 0.1) for shotgun / spas12).
 #[hook(addr = 0x73A3E0, conv = thiscall, name = "CWeapon::AddGunshell", expect = "83 EC 28 56 8B 74 24 30", this = "CWeapon")]
 pub fn add_gunshell(this: GPtr<u8>, creator: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<f32>, size: f32) {
-    if creator.is_null() || entity_get_is_on_screen(creator) == 0 {
+    if creator.is_null() || entity_get_is_on_screen(creator.into()) == 0 {
         return;
     }
     let cp = pos_ptr(creator);

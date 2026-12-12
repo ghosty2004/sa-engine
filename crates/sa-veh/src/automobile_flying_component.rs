@@ -47,6 +47,9 @@ orig! {
 use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use sa_core::timer::TIME_MS;
+use sa_world::world::common::CAM_ENTITY;
+use sa_world::world::object::NO_TEMP_OBJECTS;
 
 #[hook]
 impl Automobile {
@@ -58,11 +61,11 @@ impl Automobile {
            recs = "driving",
            note = "entry is `push -1; nop; jmp 0x406044` (the SEH frame setup in a protection fragment, not reproduced); creates a CObject, an RW frame and an atomic clone, adds it to the world")]
     pub fn spawn_flying_component(self, node: i32, kind: u32) -> GPtr<u8> {
-        let temp = g::<u16>(0xBB_4A70);
+        let temp = NO_TEMP_OBJECTS.ptr();
         if temp.read() >= 0x96 {
             return GPtr::NULL;
         }
-        let frame = rd::<GPtr<u8>>(self.into(), 0x648 + 4 * node as isize);
+        let frame = rd::<GPtr<u8>>(self.ptr(), 0x648 + 4 * node as isize);
         if frame.is_null() {
             return GPtr::NULL;
         }
@@ -79,7 +82,7 @@ impl Automobile {
         if obj.is_null() {
             return GPtr::NULL;
         }
-        let ltm = frame_get_ltm(rd::<GPtr<u8>>(self.into(), 0x648 + 4 * node as isize));
+        let ltm = frame_get_ltm(rd::<GPtr<u8>>(self.ptr(), 0x648 + 4 * node as isize));
         if node == 0x12 {
             v_set_model_index_no_create(obj, 0x179);
         } else {
@@ -133,10 +136,10 @@ impl Automobile {
         wr::<u32>(obj, 0x140, (rd::<u32>(obj, 0x140) & 0xFFFF_FFFE) | 0x80);
         wr::<u8>(obj, 0x14C, self.primary_color().read());
         wr::<u8>(obj, 0x14D, self.secondary_color().read());
-        object_set_remap_texture(obj, rd::<u32>(self.into(), 0x59C), i32::from(self.previous_remap_txd().read()));
+        object_set_remap_texture(obj, rd::<u32>(self.ptr(), 0x59C), i32::from(self.previous_remap_txd().read()));
         let n = temp.read().wrapping_add(1);
         temp.write(n);
-        let now = g::<u32>(0xB7_CB84).read();
+        let now = TIME_MS.get();
         let life = |add: f32| {
             let mut t = xi(now as i32);
             if (now as i32) < 0 {
@@ -153,7 +156,7 @@ impl Automobile {
         };
         wr::<u32>(obj, 0x150, dies);
         for o in [0x44isize, 0x48, 0x4C] {
-            wr::<u32>(obj, o, rd::<u32>(self.into(), o));
+            wr::<u32>(obj, o, rd::<u32>(self.ptr(), o));
         }
         let wheelish = kind == 3 || kind == 4 || node == 0x12;
         let vz = rd::<f32>(obj, 0x4C);
@@ -168,7 +171,7 @@ impl Automobile {
         wr::<f32>(obj, 0x44, f32_of(x(rd::<f32>(obj, 0x44)).fmul_m(THREE_QUARTERS.get())));
         wr::<f32>(obj, 0x48, f32_of(x(rd::<f32>(obj, 0x48)).fmul_m(THREE_QUARTERS.get())));
         for o in [0x50isize, 0x54, 0x58] {
-            let v = f32_of(x(rd::<f32>(self.into(), o)).fdouble());
+            let v = f32_of(x(rd::<f32>(self.ptr(), o)).fdouble());
             wr::<f32>(obj, o, v);
         }
         let vp = pos_ptr(self.into());
@@ -201,7 +204,7 @@ impl Automobile {
             wr::<u32>(obj, 0x98, 0x3F7D_70A4);
         }
         if self.info().status().get() == 5 && entity_is_visible(self.into()) != 0 {
-            let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+            let cm = CAM_ENTITY.get();
             let cp = if cm.is_null() { GPtr::<u8>::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
             let vp = pos_ptr(self.into());
             let mut e = [0u32; 3];

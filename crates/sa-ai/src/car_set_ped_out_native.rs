@@ -34,7 +34,7 @@ pub fn car_set_ped_out_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: i32, switch_off
         wr::<u8>(this, off, 0);
     }
     if !veh.is_null() {
-        entity_register_reference(veh, this.byte_add(8));
+        entity_register_reference(veh.into(), this.byte_add(8));
     }
     this
 }
@@ -48,7 +48,7 @@ pub fn car_set_ped_out_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, VTABLE);
     let v = rd::<GPtr<u8>>(this, 8);
     if !v.is_null() {
-        entity_clean_up_old_reference(v, this.byte_add(8));
+        entity_clean_up_old_reference(v.into(), this.byte_add(8));
     }
     task_simple_dtor(this);
 }
@@ -65,7 +65,7 @@ pub fn car_set_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
 /// parking cars' drivers and the enter-car task on the native walk).
 #[sa_core::native(addr = 0x6479B0, conv = cdecl, name = "CTaskSimpleCarSetPedOut::PositionPedOutOfCollision")]
 pub fn car_set_ped_out_position_ped_out_of_collision(ped: GPtr<u8>, veh: GPtr<u8>, door: u32) {
-    crate::car_exit::car_set_ped_out_position_ped_out_of_collision_port(ped, veh, door)
+    crate::car_exit::car_set_ped_out_position_ped_out_of_collision_port(ped.into(), veh, door)
 }
 
 /// This module's registrations.

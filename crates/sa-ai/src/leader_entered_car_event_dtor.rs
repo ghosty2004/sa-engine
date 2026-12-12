@@ -19,7 +19,7 @@ pub fn leader_entered_car_as_driver_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x85A198);
     let v = rd::<GPtr<u8>>(this, 0x14);
     if !v.is_null() {
-        entity_clean_up_old_reference(v, this.byte_add(0x14));
+        entity_clean_up_old_reference(v.into(), this.byte_add(0x14));
     }
     event_dtor(this);
 }

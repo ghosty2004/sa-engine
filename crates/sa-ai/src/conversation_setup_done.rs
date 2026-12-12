@@ -21,8 +21,6 @@ const CONVERSATIONS: usize = 0x9691D8;
 const TEMP_NODES: usize = 0x969360;
 /// `CConversations::m_aNodes` (50 x 0x18: +0 name (8), +8 yes (i16), +0xA no (i16), +0xC / +0x10 / +0x14 speech)
 const NODES: usize = 0x969570;
-/// `CTimer::m_snTimeInMilliseconds`
-const TIME_MS: usize = 0xB7CB84;
 
 /// `strcmp(a, b) == 0` as the inlined byte loop compares.
 fn same_name(a: GPtr<u8>, b: GPtr<u8>) -> bool {
@@ -119,8 +117,8 @@ pub fn conversations_done_setting_up_conversation(suppress: u32) {
     wr::<u32>(conv, 4, first);
     let ped = g::<GPtr<u8>>(SETUP_PED).read();
     wr::<GPtr<u8>>(conv, 8, ped);
-    entity_register_reference(ped, conv.byte_add(8));
-    wr::<u32>(conv, 0xC, g::<u32>(TIME_MS).read());
+    entity_register_reference(ped.into(), conv.byte_add(8));
+    wr::<u32>(conv, 0xC, sa_core::timer::TIME_MS.get());
     wr::<u32>(conv, 0x10, 0);
     wr::<u8>(conv, 0x18, 1);
     wr::<u8>(conv, 0x19, suppress as u8);

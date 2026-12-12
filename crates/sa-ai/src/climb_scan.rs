@@ -33,6 +33,7 @@ use sa_world::views::{Ped, Vehicle, VehicleKind};
 use crate::climb_test::{AT_EDGE_OFFSET_HORZ, AT_EDGE_OFFSET_VERT};
 use crate::common::*;
 use crate::views::{PedIntelligence, TaskSimpleClimb};
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
 
 orig! {
     /// `CTaskSimpleClimb::CreateColModel()` (0x67A890)
@@ -65,8 +66,6 @@ const SECTOR_GRID_CENTRE: Global<f32> = rdata::SIXTY;
 
 /// `CWorld::m_aTempColPts` (`CColPoint`s: point +0, normal +0x10, piece +0x21, surface +0x23).
 const TEMP_COL_POINTS: usize = 0xB9_ACD0;
-/// `CWorld::ms_nCurrentScanCode`
-const SCAN_CODE: usize = 0xB7_CD78;
 /// `CWorld::ms_aSectors` (120 x 120, 8 bytes) and `ms_aRepeatSectors` (16 x 16, 12 bytes: vehicles +0, peds +4,
 /// objects +8)
 const SECTORS: usize = 0xB7_D0B8;
@@ -266,7 +265,7 @@ impl TaskSimpleClimb {
         while !node.is_null() {
             let entity = Entity::from(rd::<GPtr<u8>>(node, 0));
             node = rd::<GPtr<u8>>(node, 4);
-            let code = g::<u16>(SCAN_CODE).read();
+            let code = CURRENT_SCAN_CODE.get();
             if entity.scan_code().read() == code {
                 continue;
             }
@@ -319,7 +318,7 @@ impl TaskSimpleClimb {
                 wr::<i16>(rd::<GPtr<u8>>(entity_get_col_model(entity.ptr()), 0x2C), 0, 0);
             }
             if entity.matrix().read().is_none() {
-                placeable_allocate_matrix(entity.ptr());
+                placeable_allocate_matrix(entity.ptr().into());
                 simple_transform_update_matrix(entity.placement().ptr(), entity.matrix().read().into());
             }
             let entity_matrix: GPtr<u8> = entity.matrix().read().into();
@@ -470,7 +469,7 @@ impl TaskSimpleClimb {
         let start_y = sector_of(x(py).fsub_m(r));
         let end_x = sector_of(x(r).fadd_m(px));
         let end_y = sector_of(x(r).fadd_m(py));
-        let code = g::<u16>(SCAN_CODE);
+        let code = CURRENT_SCAN_CODE.ptr();
         if code.read() == 0xFFFF {
             world_clear_scan_codes();
             code.write(1);
@@ -518,7 +517,7 @@ impl TaskSimpleClimb {
             let kind = entity.info().kind().get();
             if kind > ENTITY_TYPE_BUILDING && kind < ENTITY_TYPE_LAST_MOVABLE {
                 if entity.matrix().read().is_none() {
-                    placeable_allocate_matrix(entity.ptr());
+                    placeable_allocate_matrix(entity.ptr().into());
                     simple_transform_update_matrix(entity.placement().ptr(), entity.matrix().read().into());
                 }
                 let mut inverse = [0u32; 18];

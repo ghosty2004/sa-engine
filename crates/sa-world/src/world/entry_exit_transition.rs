@@ -113,6 +113,11 @@ orig! {
 }
 
 use sa_core::field::ptr_of as buf;
+use crate::views::Ped;
+use crate::world::common::CAM_ENTITY;
+use crate::world::entryexit::POOL_ENTRY_EXITS;
+use crate::world::misc2::NUM_VISIBLE_ENTITIES;
+use crate::world::entryexit::EXIT_ENTER_STATE;
 
 /// `CEntryExit::ms_spawnPoint` (0x96A7C0).
 fn spawn_point() -> GPtr<GPtr<u8>> {
@@ -126,11 +131,11 @@ fn warping() -> GPtr<u8> {
 
 /// Adds `CEventScriptCommand(3, task, false)` to the ped's event group (intelligence +0x68) through a
 /// local event, then destroys the local.
-fn add_script_command(ped: GPtr<u8>, task: GPtr<u8>) {
+fn add_script_command(ped: Ped, task: GPtr<u8>) {
     let mut ev = [0u32; 8];
     let ep = buf(&mut ev);
     event_script_command_ctor(ep, 3, task, 0);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ep, 0);
+    event_group_add(ped.intelligence().read().byte_add(0x68), ep, 0);
     event_script_command_dtor(ep.cast::<u32>());
 }
 
@@ -154,7 +159,7 @@ fn add_script_command(ped: GPtr<u8>, task: GPtr<u8>) {
        note = "allocates tasks (task pool) and adds script-command events (built on the Rust stack); writes TheCamera, pad 0, ms_spawnPoint/ms_pDoor/ms_bWarping; the SEH frame is not reproduced")]
 pub fn entry_exit_transition_started(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if rd::<u8>(this, 0x31) & 0x40 == 0
-        || g::<u32>(0x96_A7CC).read() != 0
+        || (EXIT_ENTER_STATE.get() as u32) != 0
         || clock_get_is_time_in_range(u32::from(rd::<u8>(this, 0x34)), u32::from(rd::<u8>(this, 0x35))) == 0
     {
         return 0;
@@ -220,7 +225,7 @@ pub fn entry_exit_transition_started(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         if !door.is_null() {
             let mem = task_new(0x38);
             let task = if mem.is_null() { mem } else { task_goto_door_ctor_door(mem, door) };
-            add_script_command_keep(ped, task, |ep| {
+            add_script_command_keep(ped.into(), task, |ep| {
                 g::<GPtr<u8>>(0x96_A7BC).write(door);
                 let mtx = rd::<GPtr<u8>>(door, 0x14);
                 let dp = if mtx.is_null() { door.byte_add(4) } else { mtx.byte_add(0x30) };
@@ -250,7 +255,7 @@ pub fn entry_exit_transition_started(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
                 let mut end = [f32_of(ex).to_bits(), f32_of(ey).to_bits(), f32_of(ez).to_bits()];
                 task_goto_door_ctor_points(mem, buf(&mut centre), buf(&mut end))
             };
-            add_script_command(ped, task);
+            add_script_command(ped.into(), task);
         }
         let mut dk1 = [0u32; 3];
         let r1 = vec_mul_scalar(buf(&mut dk1), buf(&mut d), g::<f32>(0x8A_5E40).read());
@@ -273,18 +278,18 @@ pub fn entry_exit_transition_started(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if !in_vehicle() {
         let mem = task_new(8);
         let task = if mem.is_null() { mem } else { task_uninterruptable_ctor(mem) };
-        add_script_command(ped, task);
+        add_script_command(ped.into(), task);
     }
     1
 }
 
 /// Like [`add_script_command`], with `between` run after the event is added and before it is
 /// destroyed (the door branch computes its direction there, as the original does).
-fn add_script_command_keep(ped: GPtr<u8>, task: GPtr<u8>, between: impl FnOnce(GPtr<u8>) -> GPtr<u8>) {
+fn add_script_command_keep(ped: Ped, task: GPtr<u8>, between: impl FnOnce(GPtr<u8>) -> GPtr<u8>) {
     let mut ev = [0u32; 8];
     let ep = buf(&mut ev);
     event_script_command_ctor(ep, 3, task, 0);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), ep, 0);
+    event_group_add(ped.intelligence().read().byte_add(0x68), ep, 0);
     let ep = between(ep);
     event_script_command_dtor(ep.cast::<u32>());
 }
@@ -384,7 +389,7 @@ pub fn entry_exit_transition_finished(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             }
             _ => {
                 curr_area().write(u32::from(rd::<u8>(spawn_point().read(), 0x32)));
-                g::<u32>(0x96_A7DC).write(0);
+                NUM_VISIBLE_ENTITIES.set(0);
             }
         }
     } else {
@@ -451,15 +456,15 @@ fn transition_finish(this: GPtr<u8>, ped: GPtr<u8>, pos: &mut [u32; 3]) -> u8 {
         wr::<u8>(sp, 0x31, rd::<u8>(sp, 0x31) & 0xDF);
         return 1;
     }
-    let m = g::<GPtr<u8>>(0xB6_F03C).read();
+    let m = CAM_ENTITY.get();
     if m.is_null() {
         g::<u32>(0xB6_F02C).write(pos[0]);
         g::<u32>(0xB6_F030).write(pos[1]);
         g::<u32>(0xB6_F034).write(pos[2]);
     } else {
         wr::<u32>(m, 0x30, pos[0]);
-        wr::<u32>(g::<GPtr<u8>>(0xB6_F03C).read(), 0x34, pos[1]);
-        wr::<u32>(g::<GPtr<u8>>(0xB6_F03C).read(), 0x38, pos[2]);
+        wr::<u32>(CAM_ENTITY.get(), 0x34, pos[1]);
+        wr::<u32>(CAM_ENTITY.get(), 0x38, pos[2]);
     }
     camera_restore_with_jump_cut(camera());
     audio_zones_update(1, pos[0], pos[1], pos[2]);
@@ -546,7 +551,7 @@ fn transition_finish(this: GPtr<u8>, ped: GPtr<u8>, pos: &mut [u32; 3]) -> u8 {
     wr::<u8>(sp, 0x31, rd::<u8>(sp, 0x31) & 0xDF);
     let sp = spawn_point().read();
     if rd::<u8>(sp, 0x31) & 0x80 != 0 {
-        let base = rd::<GPtr<u8>>(g::<GPtr<u8>>(0x96_A7D8).read(), 0);
+        let base = rd::<GPtr<u8>>(POOL_ENTRY_EXITS.get(), 0);
         let diff = (sp.addr() as u32).wrapping_sub(base.addr() as u32) as i32;
         entry_exit_manager_delete_one(diff / 0x3C);
     }

@@ -392,7 +392,7 @@ pub fn attach_ped_to_entity(this: GPtr<u8>, e: GPtr<u8>, ox: u32, oy: u32, oz: u
         return GPtr::from_addr(0);
     }
     wr::<GPtr<u8>>(this, 0xFC, e);
-    register_reference(e, this.byte_add(0xFC));
+    register_reference(e.into(), this.byte_add(0xFC));
     wr::<u32>(this, 0x76C, ox);
     wr::<u32>(this, 0x770, oy);
     wr::<u32>(this, 0x774, oz);
@@ -451,7 +451,7 @@ pub fn dettach_ped_from_entity(this: GPtr<u8>) {
     if st == 0x36 {
         wr::<GPtr<u8>>(this, 0x128, e);
         if rd::<GPtr<u8>>(e, 0x14).is_null() {
-            allocate_matrix(e);
+            allocate_matrix(e.into());
             simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
         }
         let f = rd::<GPtr<u8>>(e, 0x14).byte_add(0x10);
@@ -654,7 +654,7 @@ pub fn position_attached_ped(this: GPtr<u8>) {
         off[2] = x(rd::<f32>(this, 0x774)).fadd_m(1000.0).to_f32().to_bits();
     } else {
         if rd::<GPtr<u8>>(att, 0x14).is_null() {
-            allocate_matrix(att);
+            allocate_matrix(att.into());
             simple_transform_update_matrix(att.byte_add(4), rd::<GPtr<u8>>(att, 0x14));
         }
         matrix_assign(m, rd::<GPtr<u8>>(att, 0x14));

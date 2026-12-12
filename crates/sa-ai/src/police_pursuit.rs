@@ -47,37 +47,35 @@ orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18, `ret 0xC`)
-    fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: u32) -> u8 = thiscall vslot 0x18 => unported;
+    fn v_make_abortable(t: GPtr<u8>, ped: Ped, prio: i32, ev: u32) -> u8 = thiscall vslot 0x18 => unported;
     /// `CWanted::RemoveExcessPursuitCops` (0x562C40)
     fn wanted_remove_excess_pursuit_cops(w: GPtr<u8>) = thiscall 0x562C40 => unported;
     /// `CWanted::SetPursuitCop(CCopPed*)` (0x563060, `ret 4`; AL)
     fn wanted_set_pursuit_cop(w: GPtr<u8>, cop: GPtr<u8>) -> u8 = thiscall 0x563060 => unported;
-    /// `CTaskComplexPolicePursuit::SetPursuit(CPed*)` (0x68BBD0, `ret 4`)
-    fn o_set_pursuit(t: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x68BBD0 => unported;
-    /// `CTaskComplexPolicePursuit::ClearPursuit(CCopPed*)` (0x68BD90, `ret 4`)
-    fn o_clear_pursuit(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x68BD90 => unported;
-    /// `CTaskComplexPolicePursuit::PersistPursuit(CCopPed*)` (0x68BDC0, `ret 4`)
-    fn o_persist_pursuit(t: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x68BDC0 => unported;
-    /// `CTaskComplexPolicePursuit::SetWeapon(CPed*)` (0x68BAD0, `ret 4`)
-    fn o_set_weapon(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x68BAD0 => unported;
-    /// `CTaskComplexPolicePursuit::CreateSubTask(int32 type, CPed*)` (0x68D910, `ret 8`)
-    fn o_create_sub_task(t: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x68D910 => unported;
+    impl TaskComplexPolicePursuit {
+        /// `CTaskComplexPolicePursuit::CreateSubTask(int32 type, CPed*)` (0x68D910, `ret 8`)
+        pub fn create_sub_task(self, ty: i32, ped: Ped) -> GPtr<u8> = thiscall 0x68D910 => unported;
+    }
 }
 
 use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
+use crate::views::{TaskComplexPolicePursuit, TaskComplexPolicePursuitFlags};
+use sa_world::views::{Ped, PedFlags};
+use sa_core::view::View;
+use sa_core::rdata;
 
 /// The weapon type of the ped's current weapon slot (`m_aWeapons[m_nActiveWeaponSlot].m_eWeaponType`).
-fn current_weapon_type(ped: GPtr<u8>) -> u32 {
-    let slot = rd::<u8>(ped, 0x718) as i8 as isize;
-    rd::<u32>(ped, slot * 0x1C + 0x5A0)
+fn current_weapon_type(ped: Ped) -> u32 {
+    let slot = (ped.active_weapon_slot().read() as u8) as i8 as isize;
+    rd::<u32>(ped.ptr(), slot * 0x1C + 0x5A0)
 }
 
 /// `(dz·dz + dx·dx) + dy·dy` of `player - ped` (each difference an x87 `fld; fsub` of the f32 coordinates), stored
 /// to an f32 local as the original does.
-fn dist_sq(player: GPtr<u8>, ped: GPtr<u8>) -> f32 {
+fn dist_sq(player: GPtr<u8>, ped: Ped) -> f32 {
     let a = entity_pos(player);
-    let b = entity_pos(ped);
+    let b = entity_pos(ped.into());
     let d = |o: isize| x(rd::<f32>(a, o)).fsub_m(rd::<f32>(b, o));
     let (dx, dy, dz) = (d(0), d(4), d(8));
     dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy)).to_f32()
@@ -96,143 +94,146 @@ fn too_fast(player: GPtr<u8>, d: f32) -> bool {
     s.fcom(x(g::<f32>(K_SPEED_DIST).read())).test_parity(0x05)
 }
 
-/// `CTaskComplexPolicePursuit::SetPursuit(CPed*)` (0x68BBD0, `ret 4`): picks the nearest player (player 1 only when
-/// its distance² is below [0x863A3C], player 2 only when below the best so far, both skipped when in a fast
-/// vehicle), drops the old reference at +0x14, and when `CWanted::SetPursuitCop` accepts the cop stores and
-/// registers the player there (AL = 1); otherwise +0x14 = null and AL = 0.
-#[hook(addr = 0x68BBD0, conv = thiscall, name = "CTaskComplexPolicePursuit::SetPursuit", expect = "8B 15 98 CD B7 00",
-       route = "L2", hazards = "ax-al-return,heap-writes", recs = "police-gang",
-       note = "x87 distance gates; registers an entity reference")]
-pub fn police_pursuit_set_pursuit(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let mut best = x(g::<f32>(K_PURSUIT_RANGE_SQ).read());
-    let mut chosen = GPtr::<u8>::NULL;
-    let p0 = g::<GPtr<u8>>(PLAYER0_PED).read();
-    if !p0.is_null() {
-        let d = dist_sq(p0, ped);
-        if !x(d).fcom(x(g::<f32>(K_PURSUIT_RANGE_SQ).read())).test_parity(0x05) && !too_fast(p0, d) {
-            chosen = p0;
-            best = x(d);
-        }
-    }
-    let p1 = g::<GPtr<u8>>(PLAYER1_PED).read();
-    if !p1.is_null() {
-        let d = dist_sq(p1, ped);
-        if !x(d).fcom(best).test_parity(0x05) && !too_fast(p1, d) {
-            chosen = p1;
-        }
-    }
-    let slot = this.byte_add(0x14);
-    let old = rd::<GPtr<u8>>(slot, 0);
-    if !old.is_null() {
-        entity_clean_up_old_reference(old, slot.cast::<u8>());
-    }
-    let wanted = find_player_wanted(-1);
-    if !chosen.is_null() && wanted_set_pursuit_cop(wanted, ped) != 0 {
-        wr::<GPtr<u8>>(slot, 0, chosen);
-        entity_register_reference(chosen, slot);
-        return 1;
-    }
-    wr::<u32>(slot, 0, 0);
-    0
-}
-
-/// `CTaskComplexPolicePursuit::ClearPursuit(CCopPed*)` (0x68BD90, `ret 4`; `this` unused): with a player ped,
-/// removes the cop from the player's pursuit list (tail jump to `CWanted::RemovePursuitCop`).
-#[hook(addr = 0x68BD90, conv = thiscall, name = "CTaskComplexPolicePursuit::ClearPursuit", expect = "6A FF E8 79 24 EE FF",
-       route = "L2", hazards = "heap-writes", recs = "police-gang")]
-pub fn police_pursuit_clear_pursuit(_this: GPtr<u8>, cop: GPtr<u8>) {
-    if !find_player_ped(-1).is_null() {
-        wanted_remove_pursuit_cop(find_player_wanted(-1), cop);
-    }
-}
-
-/// `CTaskComplexPolicePursuit::PersistPursuit(CCopPed*)` (0x68BDC0, `ret 4`): a dead cop (health +0x540 not above
-/// 0.0) leaves the pursuit; in a no-police zone a cop not yet in pursuit marks +0xC bits 0|1 and clears it when its
-/// flag 0x800 (+0x46C) is set; leaving such a zone clears bits 0|1 and the pursuit; with wanted level 0 a cop in
-/// pursuit (bit 0, not bit 1) clears both bits and the pursuit. Always then `RemoveExcessPursuitCops` and returns
-/// `IsInPursuit(cop)` (its whole EAX).
-#[hook(addr = 0x68BDC0, conv = thiscall, name = "CTaskComplexPolicePursuit::PersistPursuit", expect = "53 56 57 6A FF",
-       route = "L2", hazards = "heap-writes", recs = "police-gang")]
-pub fn police_pursuit_persist_pursuit(this: GPtr<u8>, cop: GPtr<u8>) -> u32 {
-    let wanted = find_player_wanted(-1);
-    // `test ah, 0x41; jnp`: health below or equal to 0.0 leaves the pursuit
-    let dead = !x(rd::<f32>(cop, 0x540)).fcom(x(g::<f32>(K_ZERO).read())).test_parity(0x41);
-    'done: {
-        let mut leave = dead;
-        if !dead {
-            let mut clear_with: Option<u8> = None;
-            let no_police = cull_zones_no_police() != 0;
-            let flags = rd::<u8>(this, 0xC);
-            if no_police && flags & 1 == 0 {
-                if rd::<u32>(cop, 0x46C) & 0x800 == 0 {
-                    break 'done;
-                }
-                clear_with = Some(flags | 3);
-            } else if rd::<u8>(this, 0xC) & 2 != 0 && cull_zones_no_police() == 0 {
-                wr::<u8>(this, 0xC, rd::<u8>(this, 0xC) & 0xFC);
-                leave = true;
-            } else {
-                if rd::<u32>(wanted, 0x2C) != 0 {
-                    break 'done;
-                }
-                let f = rd::<u8>(this, 0xC);
-                if f & 1 == 0 || f & 2 != 0 {
-                    break 'done;
-                }
-                clear_with = Some(f & 0xFC);
-            }
-            if let Some(f) = clear_with {
-                wr::<u8>(this, 0xC, f);
-                o_clear_pursuit(this, cop);
-                break 'done;
+#[hook]
+impl TaskComplexPolicePursuit {
+    /// `CTaskComplexPolicePursuit::SetPursuit(CPed*)` (0x68BBD0, `ret 4`): picks the nearest player (player 1 only when
+    /// its distance² is below [0x863A3C], player 2 only when below the best so far, both skipped when in a fast
+    /// vehicle), drops the old reference at +0x14, and when `CWanted::SetPursuitCop` accepts the cop stores and
+    /// registers the player there (AL = 1); otherwise +0x14 = null and AL = 0.
+    #[hook(addr = 0x68BBD0, conv = thiscall, name = "CTaskComplexPolicePursuit::SetPursuit", expect = "8B 15 98 CD B7 00",
+           route = "L2", hazards = "ax-al-return,heap-writes", recs = "police-gang",
+           note = "x87 distance gates; registers an entity reference")]
+    pub fn set_pursuit(self, ped: Ped) -> u8 {
+        let mut best = x(g::<f32>(K_PURSUIT_RANGE_SQ).read());
+        let mut chosen = GPtr::<u8>::NULL;
+        let p0 = g::<GPtr<u8>>(PLAYER0_PED).read();
+        if !p0.is_null() {
+            let d = dist_sq(p0, ped);
+            if !x(d).fcom(x(g::<f32>(K_PURSUIT_RANGE_SQ).read())).test_parity(0x05) && !too_fast(p0, d) {
+                chosen = p0;
+                best = x(d);
             }
         }
-        if leave && !find_player_ped(-1).is_null() {
+        let p1 = g::<GPtr<u8>>(PLAYER1_PED).read();
+        if !p1.is_null() {
+            let d = dist_sq(p1, ped);
+            if !x(d).fcom(best).test_parity(0x05) && !too_fast(p1, d) {
+                chosen = p1;
+            }
+        }
+        let slot = self.ptr().byte_add(0x14);
+        let old = rd::<GPtr<u8>>(slot, 0);
+        if !old.is_null() {
+            entity_clean_up_old_reference(old.into(), slot.cast::<u8>());
+        }
+        let wanted = find_player_wanted(-1);
+        if !chosen.is_null() && wanted_set_pursuit_cop(wanted, ped.into()) != 0 {
+            wr::<GPtr<u8>>(slot, 0, chosen);
+            entity_register_reference(chosen.into(), slot);
+            return 1;
+        }
+        wr::<u32>(slot, 0, 0);
+        0
+    }
+
+    /// `CTaskComplexPolicePursuit::ClearPursuit(CCopPed*)` (0x68BD90, `ret 4`; `this` unused): with a player ped,
+    /// removes the cop from the player's pursuit list (tail jump to `CWanted::RemovePursuitCop`).
+    #[hook(addr = 0x68BD90, conv = thiscall, name = "CTaskComplexPolicePursuit::ClearPursuit", expect = "6A FF E8 79 24 EE FF",
+           route = "L2", hazards = "heap-writes", recs = "police-gang")]
+    pub fn clear_pursuit(self, cop: GPtr<u8>) {
+        if !find_player_ped(-1).is_null() {
             wanted_remove_pursuit_cop(find_player_wanted(-1), cop);
         }
     }
-    wanted_remove_excess_pursuit_cops(wanted);
-    wanted_is_in_pursuit(wanted, cop) as u32
-}
 
-/// `CTaskComplexPolicePursuit::SetWeapon(CPed*)` (0x68BAD0, `ret 4`; `this` unused): wanted level above 1 keeps an
-/// armed cop's weapon; level 1 (player on foot, cop not in state 0x31) gives the nightstick (3) unless the player's
-/// weapon fire type is 1 or 2 or the cop has none; otherwise the shotgun-style fallback: weapon 0x19 if the cop has
-/// it, else 0x16. Level 0, or level 1 with the player in a vehicle (+0x568) or the cop in state 0x31: nothing.
-#[hook(addr = 0x68BAD0, conv = thiscall, name = "CTaskComplexPolicePursuit::SetWeapon", expect = "56 6A FF E8 58 27 EE FF",
-       route = "L2", hazards = "heap-writes", recs = "police-gang")]
-pub fn police_pursuit_set_weapon(_this: GPtr<u8>, ped: GPtr<u8>) {
-    let level = rd::<i32>(find_player_wanted(-1), 0x2C);
-    let fallback = if level > 1 {
-        if current_weapon_type(ped) != 0 {
-            return;
+    /// `CTaskComplexPolicePursuit::PersistPursuit(CCopPed*)` (0x68BDC0, `ret 4`): a dead cop (health +0x540 not above
+    /// 0.0) leaves the pursuit; in a no-police zone a cop not yet in pursuit marks +0xC bits 0|1 and clears it when its
+    /// flag 0x800 (+0x46C) is set; leaving such a zone clears bits 0|1 and the pursuit; with wanted level 0 a cop in
+    /// pursuit (bit 0, not bit 1) clears both bits and the pursuit. Always then `RemoveExcessPursuitCops` and returns
+    /// `IsInPursuit(cop)` (its whole EAX).
+    #[hook(addr = 0x68BDC0, conv = thiscall, name = "CTaskComplexPolicePursuit::PersistPursuit", expect = "53 56 57 6A FF",
+           route = "L2", hazards = "heap-writes", recs = "police-gang")]
+    pub fn persist_pursuit(self, cop: GPtr<u8>) -> u32 {
+        let wanted = find_player_wanted(-1);
+        // `test ah, 0x41; jnp`: health below or equal to 0.0 leaves the pursuit
+        let dead = !x(rd::<f32>(cop, 0x540)).fcom(x(g::<f32>(K_ZERO).read())).test_parity(0x41);
+        'done: {
+            let mut leave = dead;
+            if !dead {
+                let mut clear_with: Option<u8> = None;
+                let no_police = cull_zones_no_police() != 0;
+                let flags = self.flags_c().read().bits();
+                if no_police && flags & 1 == 0 {
+                    if rd::<u32>(cop, 0x46C) & 0x800 == 0 {
+                        break 'done;
+                    }
+                    clear_with = Some(flags | 3);
+                } else if self.flags_c().read().bits() & 2 != 0 && cull_zones_no_police() == 0 {
+                    self.flags_c().write(TaskComplexPolicePursuitFlags::from_bits_retain(self.flags_c().read().bits() & 0xFC));
+                    leave = true;
+                } else {
+                    if rd::<u32>(wanted, 0x2C) != 0 {
+                        break 'done;
+                    }
+                    let f = self.flags_c().read().bits();
+                    if f & 1 == 0 || f & 2 != 0 {
+                        break 'done;
+                    }
+                    clear_with = Some(f & 0xFC);
+                }
+                if let Some(f) = clear_with {
+                    self.flags_c().write(TaskComplexPolicePursuitFlags::from_bits_retain(f));
+                    self.clear_pursuit(cop);
+                    break 'done;
+                }
+            }
+            if leave && !find_player_ped(-1).is_null() {
+                wanted_remove_pursuit_cop(find_player_wanted(-1), cop);
+            }
         }
-        true
-    } else {
-        if level != 1 {
-            return;
-        }
-        if rd::<u32>(find_player_ped(-1), 0x568) != 0 || rd::<u32>(ped, 0x530) == 0x31 {
-            return;
-        }
-        if ped_do_we_have_weapon_available(ped, 3) == 0 {
+        wanted_remove_excess_pursuit_cops(wanted);
+        wanted_is_in_pursuit(wanted, cop) as u32
+    }
+
+    /// `CTaskComplexPolicePursuit::SetWeapon(CPed*)` (0x68BAD0, `ret 4`; `this` unused): wanted level above 1 keeps an
+    /// armed cop's weapon; level 1 (player on foot, cop not in state 0x31) gives the nightstick (3) unless the player's
+    /// weapon fire type is 1 or 2 or the cop has none; otherwise the shotgun-style fallback: weapon 0x19 if the cop has
+    /// it, else 0x16. Level 0, or level 1 with the player in a vehicle (+0x568) or the cop in state 0x31: nothing.
+    #[hook(addr = 0x68BAD0, conv = thiscall, name = "CTaskComplexPolicePursuit::SetWeapon", expect = "56 6A FF E8 58 27 EE FF",
+           route = "L2", hazards = "heap-writes", recs = "police-gang")]
+    pub fn set_weapon(self, ped: Ped) {
+        let level = rd::<i32>(find_player_wanted(-1), 0x2C);
+        let fallback = if level > 1 {
+            if current_weapon_type(ped) != 0 {
+                return;
+            }
             true
         } else {
-            let p = find_player_ped(-1);
-            if rd::<u32>(weapon_info_get(current_weapon_type(p) as i32, 1), 0) == 1 {
+            if level != 1 {
+                return;
+            }
+            if rd::<u32>(find_player_ped(-1), 0x568) != 0 || (ped.ped_state().read() as u32) == 0x31 {
+                return;
+            }
+            if ped_do_we_have_weapon_available(ped.into(), 3) == 0 {
                 true
             } else {
                 let p = find_player_ped(-1);
-                rd::<u32>(weapon_info_get(current_weapon_type(p) as i32, 1), 0) == 2
+                if rd::<u32>(weapon_info_get(current_weapon_type(Ped::from(p)) as i32, 1), 0) == 1 {
+                    true
+                } else {
+                    let p = find_player_ped(-1);
+                    rd::<u32>(weapon_info_get(current_weapon_type(Ped::from(p)) as i32, 1), 0) == 2
+                }
             }
+        };
+        if !fallback {
+            ped_set_current_weapon(ped.into(), 3);
+        } else if ped_do_we_have_weapon_available(ped.into(), 0x19) != 0 {
+            ped_set_current_weapon(ped.into(), 0x19);
+        } else {
+            ped_set_current_weapon(ped.into(), 0x16);
         }
-    };
-    if !fallback {
-        ped_set_current_weapon(ped, 3);
-    } else if ped_do_we_have_weapon_available(ped, 0x19) != 0 {
-        ped_set_current_weapon(ped, 0x19);
-    } else {
-        ped_set_current_weapon(ped, 0x16);
     }
 }
 
@@ -243,7 +244,7 @@ pub fn police_pursuit_set_weapon(_this: GPtr<u8>, ped: GPtr<u8>) {
 /// ped at +0x14) → `CTaskComplexArrestPed(+0x14)`; anything else (0x516 included) or a failed allocation → null.
 /// Not hookable: protection code reads the patched bytes (0x406A63 `sbb edx, [0x68D911]`); phase B only.
 #[sa_core::native(addr = 0x68D910, conv = thiscall, name = "CTaskComplexPolicePursuit::CreateSubTask")]
-pub fn police_pursuit_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn police_pursuit_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> {
     match ty {
         0x1A5 => {
             let t = task_new(0x20);
@@ -258,11 +259,11 @@ pub fn police_pursuit_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) ->
             if t.is_null() {
                 return t;
             }
-            let veh = rd::<GPtr<u8>>(ped, 0x58C);
-            let mi = g::<GPtr<u8>>(MODEL_INFOS + rd::<u16>(veh, 0x22) as i16 as isize as usize * 4).read();
+            let veh = ped.vehicle().get();
+            let mi = g::<GPtr<u8>>(MODEL_INFOS + veh.model_index().read() as i16 as isize as usize * 4).read();
             let col = rd::<GPtr<u8>>(mi, 0x14);
-            let radius = x(rd::<f32>(col, 0x24)).fadd_m(g::<f32>(0x858624).read()).to_f32();
-            seek_entity_standard_ctor(t, veh, 0xC350, 0x3E8, f32::from_bits(radius.to_bits()), g::<u32>(0x859E30).read(),
+            let radius = x(rd::<f32>(col, 0x24)).fadd_m(rdata::ONE.get()).to_f32();
+            seek_entity_standard_ctor(t, veh.into(), 0xC350, 0x3E8, f32::from_bits(radius.to_bits()), g::<u32>(0x859E30).read(),
                                       g::<u32>(0x859E34).read(), 1, 1)
         }
         0x44D => {
@@ -276,89 +277,92 @@ pub fn police_pursuit_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) ->
     }
 }
 
-/// `CTaskComplexPolicePursuit::CreateFirstSubTask(CPed*)` (0x6908E0, `ret 4`): stores the cop (+0x10); with a
-/// pursuit (`SetPursuit`) the arrest task 0x44D, otherwise clears flag bit 2 (+0xC) and asks for 0x516 (null).
-#[hook(addr = 0x6908E0, conv = thiscall, name = "CTaskComplexPolicePursuit::CreateFirstSubTask", expect = "56 57 8B 7C 24 0C",
-       route = "L2", hazards = "heap-writes", recs = "police-gang")]
-pub fn police_pursuit_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    wr::<GPtr<u8>>(this, 0x10, ped);
-    if o_set_pursuit(this, ped) != 0 {
-        return o_create_sub_task(this, 0x44D, ped);
+#[hook]
+impl TaskComplexPolicePursuit {
+    /// `CTaskComplexPolicePursuit::CreateFirstSubTask(CPed*)` (0x6908E0, `ret 4`): stores the cop (+0x10); with a
+    /// pursuit (`SetPursuit`) the arrest task 0x44D, otherwise clears flag bit 2 (+0xC) and asks for 0x516 (null).
+    #[hook(addr = 0x6908E0, conv = thiscall, name = "CTaskComplexPolicePursuit::CreateFirstSubTask", expect = "56 57 8B 7C 24 0C",
+           route = "L2", hazards = "heap-writes", recs = "police-gang")]
+    pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
+        wr::<GPtr<u8>>(self.ptr(), 0x10, ped.into());
+        if self.set_pursuit(ped) != 0 {
+            return self.create_sub_task(0x44D, ped);
+        }
+        self.flags_c().write(TaskComplexPolicePursuitFlags::from_bits_retain(self.flags_c().read().bits() & 0xFB));
+        self.create_sub_task(0x516, ped)
     }
-    wr::<u8>(this, 0xC, rd::<u8>(this, 0xC) & 0xFB);
-    o_create_sub_task(this, 0x516, ped)
-}
 
-/// `CTaskComplexPolicePursuit::ControlSubTask(CPed*)` (0x690920, `ret 4`): unless the cop is still in pursuit
-/// (`PersistPursuit`): a cop flagged in pursuit draws weapon 0x16 once (sets +0x46C bit 0x200000) and goes for the
-/// arrest (0x44D); while arresting, a cop in a vehicle gives up (0x516), one without a vehicle (+0x58C) stands
-/// (0xCB), with wanted level 0 reports its vehicle as one to steal, else seeks its vehicle when it is nearer than
-/// [0x858FE8] (0x38B) or stands. `SetWeapon` runs when the sub-task or the choice is 0x44D. A new task replaces the
-/// sub-task only when it agrees to abort (`MakeAbortable(ped, 1, null)`).
-#[hook(addr = 0x690920, conv = thiscall, name = "CTaskComplexPolicePursuit::ControlSubTask", expect = "6A FF 64 A1 00 00 00 00",
-       route = "L2", hazards = "heap-writes", recs = "police-gang",
-       note = "a stack CEventVehicleToSteal (Rust local) is added to the cop's event group")]
-pub fn police_pursuit_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let mut choice: i32 = 0xC8;
-    let wanted = find_player_wanted(-1);
-    if o_persist_pursuit(this, ped) == 0 {
-        let mut decided = false;
-        if rd::<u8>(this, 0xC) & 1 != 0 {
-            let armed = rd::<u32>(ped, 0x46C) & 0x20_0000 != 0 && current_weapon_type(ped) == 0x16;
-            if !armed {
-                ped_set_current_weapon(ped, 0x16);
-                wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) | 0x20_0000);
-                choice = 0x44D;
-                decided = true;
+    /// `CTaskComplexPolicePursuit::ControlSubTask(CPed*)` (0x690920, `ret 4`): unless the cop is still in pursuit
+    /// (`PersistPursuit`): a cop flagged in pursuit draws weapon 0x16 once (sets +0x46C bit 0x200000) and goes for the
+    /// arrest (0x44D); while arresting, a cop in a vehicle gives up (0x516), one without a vehicle (+0x58C) stands
+    /// (0xCB), with wanted level 0 reports its vehicle as one to steal, else seeks its vehicle when it is nearer than
+    /// [0x858FE8] (0x38B) or stands. `SetWeapon` runs when the sub-task or the choice is 0x44D. A new task replaces the
+    /// sub-task only when it agrees to abort (`MakeAbortable(ped, 1, null)`).
+    #[hook(addr = 0x690920, conv = thiscall, name = "CTaskComplexPolicePursuit::ControlSubTask", expect = "6A FF 64 A1 00 00 00 00",
+           route = "L2", hazards = "heap-writes", recs = "police-gang",
+           note = "a stack CEventVehicleToSteal (Rust local) is added to the cop's event group")]
+    pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
+        let mut choice: i32 = 0xC8;
+        let wanted = find_player_wanted(-1);
+        if self.persist_pursuit(ped.into()) as u8 == 0 {
+            let mut decided = false;
+            if self.flags_c().read().bits() & 1 != 0 {
+                let armed = ped.ped_flags().read().bits() & 0x20_0000 != 0 && current_weapon_type(ped) == 0x16;
+                if !armed {
+                    ped_set_current_weapon(ped.into(), 0x16);
+                    ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() | 0x20_0000));
+                    choice = 0x44D;
+                    decided = true;
+                }
+            }
+            if !decided && v_task_type(self.sub_task().read().into()) == 0x44D {
+                choice = if ped.ped_flags().read().bits() & 0x100 != 0 {
+                    0x516
+                } else {
+                    let veh = ped.vehicle().get();
+                    if veh.is_null() {
+                        0xCB
+                    } else if rd::<u32>(wanted, 0x2C) == 0 {
+                        0x2BD
+                    } else {
+                        let mut v = [0f32; 3];
+                        let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
+                        vector_difference(vp, entity_pos(veh.into()), entity_pos(ped.into()));
+                        let m = X87::from_f64_exact(vector_magnitude_sqr(vp.cast::<u8>()).to_f64());
+                        if m.fcom(x(rdata::TWENTY_FIVE.get())).test_parity(0x05) { 0xCB } else { 0x38B }
+                    }
+                };
             }
         }
-        if !decided && v_task_type(rd::<GPtr<u8>>(this, 8)) == 0x44D {
-            choice = if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-                0x516
-            } else {
-                let veh = rd::<GPtr<u8>>(ped, 0x58C);
-                if veh.is_null() {
-                    0xCB
-                } else if rd::<u32>(wanted, 0x2C) == 0 {
-                    0x2BD
-                } else {
-                    let mut v = [0f32; 3];
-                    let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
-                    vector_difference(vp, entity_pos(veh), entity_pos(ped));
-                    let m = X87::from_f64_exact(vector_magnitude_sqr(vp.cast::<u8>()).to_f64());
-                    if m.fcom(x(g::<f32>(0x858FE8).read())).test_parity(0x05) { 0xCB } else { 0x38B }
-                }
-            };
+        if v_task_type(self.sub_task().read().into()) == 0x44D || choice == 0x44D {
+            self.set_weapon(ped);
         }
+        let sub = self.sub_task().get();
+        if choice == 0xC8 || v_make_abortable(sub.into(), ped, 1, 0) == 0 {
+            return sub.into();
+        }
+        if choice != 0x2BD {
+            return self.create_sub_task(choice, ped);
+        }
+        let mut ev = [0u32; 8];
+        let e: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
+        event_vehicle_to_steal_ctor(e, ped.vehicle().read().into());
+        EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(e.into(), 0);
+        let t = task_new(0x20);
+        let r = if t.is_null() { t } else { task_1a5_ctor(t) };
+        event_vehicle_to_steal_dtor(e);
+        r
     }
-    if v_task_type(rd::<GPtr<u8>>(this, 8)) == 0x44D || choice == 0x44D {
-        o_set_weapon(this, ped);
-    }
-    let sub = rd::<GPtr<u8>>(this, 8);
-    if choice == 0xC8 || v_make_abortable(sub, ped, 1, 0) == 0 {
-        return sub;
-    }
-    if choice != 0x2BD {
-        return o_create_sub_task(this, choice, ped);
-    }
-    let mut ev = [0u32; 8];
-    let e: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
-    event_vehicle_to_steal_ctor(e, rd::<GPtr<u8>>(ped, 0x58C));
-    EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
-    let t = task_new(0x20);
-    let r = if t.is_null() { t } else { task_1a5_ctor(t) };
-    event_vehicle_to_steal_dtor(e);
-    r
 }
 
 /// Every hook of this module.
 pub const HOOKS: &[HookReg] = &[
-    HOOK_POLICE_PURSUIT_SET_PURSUIT,
-    HOOK_POLICE_PURSUIT_CLEAR_PURSUIT,
-    HOOK_POLICE_PURSUIT_PERSIST_PURSUIT,
-    HOOK_POLICE_PURSUIT_SET_WEAPON,
-    HOOK_POLICE_PURSUIT_CREATE_FIRST_SUB_TASK,
-    HOOK_POLICE_PURSUIT_CONTROL_SUB_TASK,
+    HOOK_TASK_COMPLEX_POLICE_PURSUIT_SET_PURSUIT,
+    HOOK_TASK_COMPLEX_POLICE_PURSUIT_CLEAR_PURSUIT,
+    HOOK_TASK_COMPLEX_POLICE_PURSUIT_PERSIST_PURSUIT,
+    HOOK_TASK_COMPLEX_POLICE_PURSUIT_SET_WEAPON,
+    HOOK_TASK_COMPLEX_POLICE_PURSUIT_CREATE_FIRST_SUB_TASK,
+    HOOK_TASK_COMPLEX_POLICE_PURSUIT_CONTROL_SUB_TASK,
 ];
 
 /// The `#[native]` registrations of this module (entries phase A cannot hook).

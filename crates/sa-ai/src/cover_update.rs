@@ -8,18 +8,12 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 
-/// `CReplay::Mode`
-const REPLAY_MODE: usize = 0xA43088;
 /// `CCover::m_aPoints` (100 x 0x1C; +0 type (int8), +0x10 entity) and `CCover::m_NumPoints`
 const COVER_POINTS: usize = 0xC197C8;
 const COVER_POINTS_END: usize = 0xC1A2B8;
 const COVER_NUM_POINTS: usize = 0xC197A4;
 /// `CCover::m_ListOfProcessedBuildings` (head of a `CPtrListDoubleLink`: node +0 item, +4 next, +8 prev)
 const PROCESSED_BUILDINGS: usize = 0xC1A2B8;
-/// `CTimer::m_FrameCounter`, `CWorld::ms_nCurrentScanCode`, the sectors (120 x 120, 8 bytes: buildings
-/// list first)
-const FRAME_COUNTER: usize = 0xB7CB4C;
-const SCAN_CODE: usize = 0xB7CD78;
 const SECTORS: usize = 0xB7D0B8;
 /// The vehicle and object pools
 const VEHICLE_POOL: usize = 0xB74494;
@@ -47,6 +41,7 @@ orig! {
 }
 
 use sa_core::field::gf as ldf;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
 
 /// `|v|` of the vector at `p` (x87: `x*x + y*y + z*z`, `fsqrt`).
 pub(crate) fn speed(p: GPtr<u8>) -> X87 {
@@ -97,7 +92,7 @@ fn sector_bound(c: f32, low: bool) -> i32 {
 #[hook(addr = 0x6997E0, conv = cdecl, name = "CCover::Update", expect = "55 8B EC 83 E4 F8 83 EC 28",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn cover_update() {
-    if g::<u8>(REPLAY_MODE).read() == 1 {
+    if sa_world::world::replay_playback::REPLAY_MODE.get() == 1 {
         return;
     }
     let mut p = COVER_POINTS;
@@ -110,7 +105,7 @@ pub fn cover_update() {
                     true
                 } else {
                     if rd::<u32>(e, 0x14) == 0 {
-                        allocate_matrix(e);
+                        allocate_matrix(e.into());
                         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
                     }
                     let upz = x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28));
@@ -128,7 +123,7 @@ pub fn cover_update() {
         }
         p += 0x1C;
     }
-    let fc = g::<u32>(FRAME_COUNTER).read();
+    let fc = sa_core::timer::FRAME_COUNTER.get();
     match fc & 0x1F {
         0x1A => {
             let pool = g::<GPtr<u8>>(VEHICLE_POOL).read();
@@ -225,7 +220,7 @@ pub fn cover_update() {
     let y0 = sector_bound(bottom, true);
     let x1 = sector_bound(right, false);
     let y1 = sector_bound(top, false);
-    let sc = g::<u16>(SCAN_CODE);
+    let sc = CURRENT_SCAN_CODE.ptr();
     let mut code = sc.read();
     if code == 0xFFFF {
         world_clear_scan_codes();
@@ -350,7 +345,7 @@ pub fn add_cover_point(kind: i32, entity: GPtr<u8>, pos: GPtr<u8>, usage: u32, d
     n.write(n.read().wrapping_add(1));
     wr::<u32>(pt, 0x10, entity.addr() as u32);
     if !entity.is_null() && !(rd::<u8>(entity, 0x36) & 7 == 1 && rd::<u8>(entity, 0x2E) == 0) {
-        register_reference(entity, pt.byte_add(0x10));
+        register_reference(entity.into(), pt.byte_add(0x10));
     }
     if !pos.is_null() {
         for o in [0, 4, 8] {

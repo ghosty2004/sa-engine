@@ -677,10 +677,10 @@ fn follow_entity(s: Scr, mission: u8, plane: bool) {
     let field = v.byte_add(0x41C);
     let old = field.cast::<GPtr<u8>>().read();
     if !old.is_null() {
-        clean_up_old_reference(old, field.cast::<u8>());
+        clean_up_old_reference(old.into(), field.cast::<u8>());
     }
     field.cast::<GPtr<u8>>().write(t);
-    register_reference(t, field);
+    register_reference(t.into(), field);
     if plane {
         set_engine_on(v, 1);
     }

@@ -76,11 +76,11 @@ fn set_ref(p: GPtr<u8>, off: usize, e: GPtr<u8>, reg: bool) {
     let slot = p.byte_add(off as isize);
     let old = rd::<GPtr<u8>>(p, off);
     if !old.is_null() {
-        clean_up_old_reference(old, slot.cast::<u8>());
+        clean_up_old_reference(old.into(), slot.cast::<u8>());
     }
     wr(p, off, e);
     if reg && !e.is_null() {
-        register_reference(e, slot);
+        register_reference(e.into(), slot);
     }
 }
 
@@ -198,7 +198,7 @@ pub fn add_script_search_light(px: u32, py: u32, pz: u32, entity: GPtr<u8>, tx: 
     set_ref(l, 0x50, GPtr::NULL, false);
     let bulb = rd::<GPtr<u8>>(l, 0x54);
     if !bulb.is_null() {
-        clean_up_old_reference(bulb, l.byte_add(0x54));
+        clean_up_old_reference(bulb.into(), l.byte_add(0x54));
     }
     let n = gp::<u16>(NUM_SEARCH_LIGHTS);
     n.write(n.read().wrapping_add(1));
@@ -318,7 +318,7 @@ pub fn render_all_search_lights() {
         } else {
             let mut v = [rd::<u32>(l, 8), rd::<u32>(l, 0xC), rd::<u32>(l, 0x10)];
             if rd::<u32>(e, 0x14) == 0 {
-                placeable_allocate_matrix(e);
+                placeable_allocate_matrix(e.into());
                 simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
             }
             let mut out = [0u32; 3];

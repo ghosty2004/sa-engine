@@ -43,33 +43,33 @@ impl Bike {
     pub fn constructor(self, mi: u32, created_by: u32) -> GPtr<u8> {
         vehicle_ctor(self.into(), created_by);
         self.vtable().write(0x0087_1360);
-        wr::<u32>(self.into(), 0x60C, 0);
-        wr::<u32>(self.into(), 0x610, 0);
+        self.lean_matrix().attach_matrix().write(GPtr::NULL);
+        wr::<u32>(self.ptr(), 0x610, 0);
         ride_anim_data_ctor(self.ptr().byte_add(0x640));
         let mip = model_info(mi as i32);
         let hid = i32::from(rd::<i16>(mip, 0x4A)) as u32;
         if rd::<u32>(mip, 0x3C) == 9 {
             let idx = mi_get_anim_file_index(mip);
             let v = g::<i32>((idx << 5).wrapping_add(0xB5_D4BC) as u32 as usize).read();
-            wr::<i32>(self.into(), 0x640, v);
+            wr::<i32>(self.ptr(), 0x640, v);
             if !(2..=6).contains(&v) {
-                wr::<u32>(self.into(), 0x640, 2);
+                wr::<u32>(self.ptr(), 0x640, 2);
             }
         }
         self.sub_kind().write(VehicleKind::from_raw(9_i32));
         self.kind().write(VehicleKind::from_raw(9_i32));
         self.blow_up_timer().write(0.0);
         self.brakes_on().write(0);
-        wr::<u8>(self.into(), 0x614, 0);
+        self.bike_flags().write(BikeFlags::from_bits_retain(0));
         vehicle_set_model_index(self.into(), mi);
         for k in 0..10 {
-            wr::<u32>(self.into(), 0x5A0 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x5A0 + 4 * k, 0);
         }
         fill_frame_array(self.rw_object().read(), self.ptr().byte_add(0x5A0));
         let id = (hid & 0xFF) as usize;
         let h = GPtr::<u8>::from_addr(0xC2_B9DC + 0xE0 * id);
         Vehicle::from(self).handling_data().write(h);
-        wr::<u32>(self.into(), 0x63C, (0xC3_491C + 0x40 * id) as u32);
+        wr::<u32>(self.ptr(), 0x63C, (0xC3_491C + 0x40 * id) as u32);
         self.handling_flags_int_value().write((rd::<u32>(h, 0xD0)) as i32);
         let fp = get_flying_pointer(GPtr::from_addr(0xC2_B9C8), hid);
         Vehicle::from(self).flying_handling_data().write(fp);
@@ -92,7 +92,7 @@ impl Bike {
         self.mass().write(f32::from_bits(rd::<u32>(h, 4)));
         self.turn_mass().write(f32::from_bits(rd::<u32>(h, 0xC)));
         for k in 0..3 {
-            wr::<u32>(self.into(), 0xA4 + 4 * k, rd::<u32>(h, 0x14 + 4 * k));
+            wr::<u32>(self.ptr(), 0xA4 + 4 * k, rd::<u32>(h, 0x14 + 4 * k));
         }
         self.centre_of_mass().z().write(f32::from_bits(0x3DCC_CCCD));
         if !x(rd::<f32>(h, 0x10)).fcom(x(0.01)).test_any(0x41) {
@@ -103,28 +103,28 @@ impl Bike {
         self.elasticity().write(f32::from_bits(0x3D4C_CCCD));
         self.buoyancy_constant().write(f32::from_bits(rd::<u32>(h, 0x24)));
         for off in [0x494, 0x49C, 0x4A0, 0x800, 0x4CC, 0x808] {
-            wr::<u32>(self.into(), off, 0);
+            wr::<u32>(self.ptr(), off, 0);
         }
         self.tyre_temp().write(1.0);
         self.braking_slide().write(0.0);
         self.prev_speed().write(0.0);
         for k in 0..2 {
-            wr::<u32>(self.into(), 0x750 + 4 * k, 0);
-            wr::<u32>(self.into(), 0x758 + 4 * k, 0);
-            wr::<u32>(self.into(), 0x80C + 4 * k, 0);
-            wr::<u32>(self.into(), 0x744 + 4 * k, 0);
-            wr::<u8>(self.into(), 0x74C + k, 0);
-            wr::<u8>(self.into(), 0x74E + k, 0);
-            wr::<u8>(self.into(), 0x65C + k, 0);
+            wr::<u32>(self.ptr(), 0x750 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x758 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x80C + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x744 + 4 * k, 0);
+            wr::<u8>(self.ptr(), 0x74C + k, 0);
+            wr::<u8>(self.ptr(), 0x74E + k, 0);
+            wr::<u8>(self.ptr(), 0x65C + k, 0);
         }
         for k in 0..4 {
             for c in 0..3 {
-                wr::<u32>(self.into(), 0x7D0 + 12 * k + 4 * c, 0);
+                wr::<u32>(self.ptr(), 0x7D0 + 12 * k + 4 * c, 0);
             }
-            wr::<u32>(self.into(), 0x7C0 + 4 * k, 0);
-            wr::<u32>(self.into(), 0x710 + 4 * k, 0x3F80_0000);
-            wr::<u32>(self.into(), 0x720 + 4 * k, 0x3F80_0000);
-            wr::<u32>(self.into(), 0x730 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x7C0 + 4 * k, 0);
+            wr::<u32>(self.ptr(), 0x710 + 4 * k, 0x3F80_0000);
+            wr::<u32>(self.ptr(), 0x720 + 4 * k, 0x3F80_0000);
+            wr::<u32>(self.ptr(), 0x730 + 4 * k, 0);
         }
         self.no_of_contact_wheels().write(0);
         self.num_drive_wheels_on_ground().write(0);
@@ -141,15 +141,15 @@ impl Bike {
         }
         wr::<u32>(rd::<GPtr<u8>>(cd, 0x10), 8, FAR);
         setup_suspension_lines_call(self.into());
-        let f3db = rd::<u8>(self.into(), 0x3DB) & 0xFB;
-        wr::<u8>(self.into(), 0x3BA, 0);
-        wr::<u8>(self.into(), 0x3BB, 0);
-        wr::<u8>(self.into(), 0x3DB, f3db);
+        let f3db = rd::<u8>(self.ptr(), 0x3DB) & 0xFB;
+        wr::<u8>(self.ptr(), 0x3BA, 0);
+        wr::<u8>(self.ptr(), 0x3BB, 0);
+        wr::<u8>(self.ptr(), 0x3DB, f3db);
         self.info().status().set(2);
-        let f429 = rd::<u8>(self.into(), 0x429) & 0xF0;
-        wr::<u32>(self.into(), 0x3AC, g::<u32>(0xB7_CB84).read());
+        let f429 = rd::<u8>(self.ptr(), 0x429) & 0xF0;
+        wr::<u32>(self.ptr(), 0x3AC, TIME_MS.get());
         self.num_passengers().write(0);
-        wr::<u8>(self.into(), 0x429, f429);
+        wr::<u8>(self.ptr(), 0x429, f429);
         self.lean_matrix_calculated().write_raw(0);
         matrix_assign(self.ptr().byte_add(0x5CC), GPtr::<u8>::from(self.matrix().read()));
         self.old_speed_for_playback().x().write(0.0);
@@ -209,7 +209,7 @@ impl Bike {
                 let line = rd::<GPtr<u8>>(cd, 0x10).byte_add(32 * i);
                 px = rd::<u32>(line, 0);
                 py = rd::<u32>(line, 4);
-                pz = rd::<u32>(self.into(), if i < 2 { 0x768 } else { 0x76C });
+                pz = rd::<u32>(self.ptr(), if i < 2 { 0x768 } else { 0x76C });
             } else {
                 let (o, frame) = match i {
                     0 => (x(rd::<f32>(mi, 0x40)).fmul_m(QUARTER.get()), self.bike_nodes().at(4).read()),
@@ -254,9 +254,9 @@ impl Bike {
             pz = f32_of(d.fsub(scale.fmul_m(HALF.get())).fadd_m(f32::from_bits(pz))).to_bits();
             wr::<u32>(line, 0x18, pz);
             let h = Vehicle::from(self).handling_data().read();
-            wr::<f32>(self.into(), 0x770 + 4 * i, f32_of(x(rd::<f32>(h, 0xB8)).fsub_m(rd::<f32>(h, 0xBC))));
+            wr::<f32>(self.ptr(), 0x770 + 4 * i, f32_of(x(rd::<f32>(h, 0xB8)).fsub_m(rd::<f32>(h, 0xBC))));
             let line = rd::<GPtr<u8>>(cd, 0x10).byte_add(32 * i);
-            wr::<f32>(self.into(), 0x780 + 4 * i, f32_of(x(rd::<f32>(line, 8)).fsub_m(rd::<f32>(line, 0x18))));
+            wr::<f32>(self.ptr(), 0x780 + 4 * i, f32_of(x(rd::<f32>(line, 8)).fsub_m(rd::<f32>(line, 0x18))));
         }
         if !already {
             let f = self.bike_nodes().at(2).read();
@@ -271,7 +271,7 @@ impl Bike {
         self.height_above_road().write(f32_of(a.fadd(b)));
         for k in 0..2isize {
             let s = x(rd::<f32>(mi, if k == 0 { 0x40 } else { 0x44 }));
-            wr::<f32>(self.into(), 0x760 + 4 * k, f32_of(s.fmul_m(HALF.get()).fsub_m(self.height_above_road().read())));
+            wr::<f32>(self.ptr(), 0x760 + 4 * k, f32_of(s.fmul_m(HALF.get()).fsub_m(self.height_above_road().read())));
         }
         let lines = rd::<GPtr<u8>>(cd, 0x10);
         if lt(x(rd::<f32>(lines, 0x18)), x(rd::<f32>(colm, 8))) {
@@ -327,7 +327,7 @@ orig! {
 
 /// Reloaded with `fild` as unsigned (+2^32 when negative).
 fn step_ms() -> X87 {
-    let t = crate::common::ftol32(x(g::<f32>(0xB7_CB5C).read()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()));
+    let t = crate::common::ftol32(x(TIME_STEP.get()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()));
     let v = crate::common::xi(t);
     if t < 0 {
         v.fadd_m(TWO_TO_THE_32.get())
@@ -338,8 +338,8 @@ fn step_ms() -> X87 {
 
 use sa_world::world::common::entity_pos;
 
-fn is_rc(this: GPtr<u8>) -> bool {
-    matches!(rd::<u16>(this, 0x22), 0x1D0 | 0x1D1 | 0x1F5 | 0x1B9 | 0x234)
+fn is_rc(this: Vehicle) -> bool {
+    matches!(this.model_index().read(), 0x1D0 | 0x1D1 | 0x1F5 | 0x1B9 | 0x234)
 }
 
 #[hook]
@@ -353,10 +353,10 @@ impl Automobile {
         let eng = dm_get_engine_status(self.ptr().byte_add(0x5A0).into()) as u8;
         let burning = !x(self.health().read()).fcom(x(250.0)).test_parity(0x05)
             && self.info().status().get() != 5
-            && rd::<u8>(self.into(), 0x42B) & 0x40 == 0;
+            && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING);
         if burning {
             let sub = self.sub_kind().read().into_raw() as u32;
-            let mut kind = u32::from(rd::<u32>(self.into(), 0x57C) == 0 && sub != 4 && sub != 3);
+            let mut kind = u32::from(rd::<u32>(self.ptr(), 0x57C) == 0 && sub != 4 && sub != 3);
             let mut player_check = false;
             if sub != 4 && sub != 3 {
                 let burn = step_ms().fadd_m(self.burn_timer().read());
@@ -403,7 +403,7 @@ impl Automobile {
                             pos[0] = f32_of(X87::from_f64_exact(random_float(-o, o).to_f64()).fadd_m(pos[0]));
                             pos[1] = f32_of(X87::from_f64_exact(random_float(-o, o).to_f64()).fadd_m(pos[1]));
                             fx_add_particle(
-                                g::<GPtr<u8>>(0xA9_AE20).read(),
+                                FX_SMOKE_HUGE.get(),
                                 GPtr::from_raw(pos.as_mut_ptr()).cast(),
                                 GPtr::from_raw(vel.as_mut_ptr()).cast(),
                                 f32::from_bits(0).to_bits(),
@@ -417,7 +417,7 @@ impl Automobile {
                     }
                     let st = self.info().status().get();
                     if st == 0 || st == 8 {
-                        if rd::<u32>(self.into(), 0x57C) == 0 && !x(self.burn_timer().read()).fcom(x(2500.0)).test_any(0x41) {
+                        if rd::<u32>(self.ptr(), 0x57C) == 0 && !x(self.burn_timer().read()).fcom(x(2500.0)).test_any(0x41) {
                             kind = 2;
                         }
                     } else {
@@ -472,7 +472,7 @@ impl Automobile {
             let fx = self.fire_particle().read();
             if !fx.is_null() {
                 fx_kill(fx);
-                wr::<u32>(self.into(), 0x57C, 0);
+                self.fire_particle().write(GPtr::NULL);
             }
         }
         if eng > 0xE1 && !x(self.health().read()).fcom(x(250.0)).test_any(0x41) {
@@ -489,6 +489,13 @@ use sa_world::bindings::get_water_level;
 use sa_world::bindings::vector_ne;
 use crate::bindings::bike_calculate_lean_matrix as calculate_lean_matrix;
 use sa_world::bindings::matrix_copy_ctor;
+use crate::views::BikeFlags;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::timer::TIME_MS;
+use sa_core::timer::TIME_STEP;
+use sa_world::views::VehicleFlags;
+use sa_world::world::common::CAM_ENTITY;
+use sa_world::world::common::FX_SMOKE_HUGE;
 
 const EXHAUST_GUARD: usize = 0xC1_CDB8;
 const EXHAUST_BACK: usize = 0xC1_CDB4;
@@ -516,7 +523,7 @@ pub fn vehicle_add_exhaust_particles(this: Vehicle) {
     }
     let m: MatrixLink = this.matrix().get();
     let p = if m.is_null() { this.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
-    let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+    let cm = CAM_ENTITY.get();
     let c = if cm.is_null() { GPtr::<u8>::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
     let dz = x(rd::<f32>(c, 8)).fsub_m(rd::<f32>(p, 8));
     let dy = x(rd::<f32>(c, 4)).fsub_m(rd::<f32>(p, 4));
@@ -526,8 +533,8 @@ pub fn vehicle_add_exhaust_particles(this: Vehicle) {
         return;
     }
     if !d2.fcom(x(64.0)).test_any(0x41) {
-        let fc = g::<u32>(0xB7_CB4C).read();
-        if (u32::from(rd::<u8>(this.into(), 0x22)).wrapping_add(fc)) & 1 == 0 {
+        let fc = FRAME_COUNTER.get();
+        if (u32::from(rd::<u8>(this.ptr(), 0x22)).wrapping_add(fc)) & 1 == 0 {
             return;
         }
     }

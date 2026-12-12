@@ -32,7 +32,7 @@ orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
     /// `CPedGeometryAnalyser::ComputeMoveDirToAvoidEntity(const CPed&, CEntity&, CVector& out)` (0x5F3730)
-    fn geometry_compute_move_dir_to_avoid_entity(ped: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) = cdecl 0x5F3730 => unported;
+    fn geometry_compute_move_dir_to_avoid_entity(ped: Ped, e: GPtr<u8>, out: GPtr<u8>) = cdecl 0x5F3730 => unported;
 }
 
 /// `g_ikChainMan`
@@ -66,6 +66,7 @@ fn ped(this: GPtr<u8>) -> GPtr<u8> {
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
+use sa_world::views::Ped;
 
 fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     let t = task_new(size);
@@ -143,7 +144,7 @@ pub fn handler_compute_vehicle_potential_collision_response(this: GPtr<u8>, e: G
     geometry_compute_entity_bbox_corners(rd::<u32>(pos_ptr(ped(this)), 8), veh, cp);
     geometry_compute_entity_bbox_planes(rd::<u32>(pos_ptr(ped(this)), 8), veh, GPtr::from_raw(normals.as_mut_ptr()).cast(),
                                         GPtr::from_raw(ds.as_mut_ptr()).cast());
-    geometry_compute_move_dir_to_avoid_entity(ped(this), veh, dirp);
+    geometry_compute_move_dir_to_avoid_entity(Ped::from(ped(this)), veh, dirp);
     let c = |i: isize, k: isize| rd::<f32>(cp, 0xC * i + 4 * k);
     let half = gf(K_HALF);
     let mid = |a: isize, b: isize| {

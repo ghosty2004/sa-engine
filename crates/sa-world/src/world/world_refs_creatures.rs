@@ -7,6 +7,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use super::common::{g, rd, wr, x};
+use crate::world::common::CAM_ENTITY;
 
 orig! {
     /// `CPhysical::RemoveRefsToEntity(CEntity*)` (0x544280)
@@ -78,7 +79,7 @@ pub fn water_creature_try_to_exit_group(this: GPtr<u8>, c: GPtr<u8>) {
         node = next;
     }
     for &m in &group[..n] {
-        let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+        let cm = CAM_ENTITY.get();
         let cp = if cm.is_null() { GPtr::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
         let ent = rd::<GPtr<u8>>(m, 8);
         let em = rd::<GPtr<u8>>(ent, 0x14);

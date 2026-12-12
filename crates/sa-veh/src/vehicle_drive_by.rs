@@ -24,6 +24,9 @@ use sa_core::bindings::clump_get_association;
 use sa_world::bindings::anim_blend_animation as blend_animation;
 use sa_world::bindings::ped_do_gun_flash;
 use sa_world::bindings::weapon_update;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::TIME_MS;
+use sa_world::views::VehicleFlags;
 orig! {
     fn v_get_ride_anim_data(v: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0xBC => unported;
     /// ; the flags as the dwords the original pushes
@@ -67,13 +70,13 @@ pub fn vehicle_do_drive_by_shootings(this: Vehicle) {
     let (a1, a2, a3) = if ride {
         group = rd::<u32>(v_get_ride_anim_data(this.into()), 0);
         (0xCAu32, 0xCBu32, 0xCCu32)
-    } else if rd::<u8>(this.into(), 0x429) & 8 != 0 {
+    } else if this.vehicle_flags().byte_intersects(VehicleFlags::LOW_VEHICLE) {
         (0x4C, 0x4D, 0xBF)
     } else {
         (0x4A, 0x4B, 0xBF)
     };
     weapon_update(weapon, GPtr::NULL);
-    let cam = 0xB6_F1A8 + 0x238 * usize::from(g::<u8>(0xB6_F081).read());
+    let cam = 0xB6_F1A8 + 0x238 * usize::from(CAMERA_ACTIVE_CAM.get());
     let mode = g::<u16>(cam).read();
     let (left, right) = if mode == 1 || g::<u8>(0xB6_F057).read() != 0 || mode == 0x31 {
         let l = pad_get_look_left(pad) != 0;
@@ -109,12 +112,12 @@ pub fn vehicle_do_drive_by_shootings(this: Vehicle) {
         blended = true;
     }
     if blended {
-        let now = g::<u32>(0xB7_CB84).read();
+        let now = TIME_MS.get();
         if !fire || now <= rd::<u32>(weapon, 0x10) {
             return;
         }
         weapon_fire_from_car(weapon, this.into(), u32::from(left), u32::from(right));
-        wr::<u32>(weapon, 0x10, g::<u32>(0xB7_CB84).read().wrapping_add(0x46));
+        wr::<u32>(weapon, 0x10, TIME_MS.get().wrapping_add(0x46));
         ped_do_gun_flash(driver.into(), 0xFA, 0);
         return;
     }

@@ -14,6 +14,9 @@ use sa_world::bindings::entity_register_reference;
 use crate::bindings::task_complex_ctor;
 use sa_world::bindings::wander_get_wander_task_by_ped_type;
 use crate::views::TaskManager;
+use crate::views::PedIntelligence;
+use sa_world::views::Ped;
+use sa_core::view::View;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -44,7 +47,7 @@ pub fn leave_car_and_flee_ctor(this: GPtr<u8>, veh: GPtr<u8>, point: GPtr<u8>, d
     wr::<u32>(this, 0x20, delay);
     wr::<u8>(this, 0x24, wait as u8);
     if !veh.is_null() {
-        entity_register_reference(veh, this.byte_add(0xC));
+        entity_register_reference(veh.into(), this.byte_add(0xC));
     }
     this
 }
@@ -56,23 +59,23 @@ pub fn leave_car_and_flee_ctor(this: GPtr<u8>, veh: GPtr<u8>, point: GPtr<u8>, d
 /// task (slot 4) becomes `GetWanderTaskByPedType(ped)` (the intelligence read first). Any other type: NULL.
 #[hook(addr = 0x642390, conv = thiscall, name = "CTaskComplexLeaveCarAndFlee::CreateNextSubTask", expect = "83 EC 0C 56 8B F1",
        route = "L2", hazards = "heap-writes", recs = "carjack")]
-pub fn leave_car_and_flee_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub fn leave_car_and_flee_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     match v_get_task_type(rd::<GPtr<u8>>(this, 8)) {
         0x2C0 => {
-            let v = rd::<GPtr<u8>>(ped, 0x58C);
-            if v.is_null() || rd::<u32>(v, 0x590) != 5 {
+            let v = ped.vehicle().get();
+            if v.is_null() || rd::<u32>(v.ptr(), 0x590) != 5 {
                 return leave_car_and_flee_create_sub_task(this, 0x38E);
             }
-            let fwd = rd::<GPtr<u8>>(v, 0x14).byte_add(0x10);
+            let fwd = v.matrix().get().ptr().byte_add(0x10);
             let (fx, fy, fz) = (rd::<f32>(fwd, 0), rd::<f32>(fwd, 4), rd::<f32>(fwd, 8));
-            let mi = g::<u32>(MODEL_INFO_PTRS + rd::<i16>(v, 0x22) as isize as usize * 4).read();
+            let mi = g::<u32>(MODEL_INFO_PTRS + (v.model_index().read() as i16) as isize as usize * 4).read();
             let col = rd::<GPtr<u8>>(GPtr::from_addr(mi as usize), 0x14);
             let k = x(rd::<f32>(col, 0x24)).fmul_m(g::<f32>(BEHIND_SCALE).read());
             let dx = f32_of(x(fx).fmul(k));
             let dy = f32_of(x(fy).fmul(k));
             let dz = k.fmul_m(fz);
-            let m = rd::<GPtr<u8>>(v, 0x14);
-            let pos = if m.is_null() { v.byte_add(4) } else { m.byte_add(0x30) };
+            let m = v.matrix().get();
+            let pos = if m.is_null() { v.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
             wr::<f32>(this, 0x14, f32_of(x(dx).fadd_m(rd::<f32>(pos, 0))));
             wr::<f32>(this, 0x18, f32_of(x(dy).fadd_m(rd::<f32>(pos, 4))));
             wr::<f32>(this, 0x1C, f32_of(dz.fadd_m(rd::<f32>(pos, 8))));
@@ -81,9 +84,9 @@ pub fn leave_car_and_flee_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
         0x384 => leave_car_and_flee_create_sub_task(this, 0x38E),
         0x38E => {
             let r = leave_car_and_flee_create_sub_task(this, 0x516);
-            let intel = rd::<GPtr<u8>>(ped, 0x47C);
-            let w = wander_get_wander_task_by_ped_type(ped);
-            TaskManager::from(intel.byte_add(4)).set_task(w.into(), 4, 0);
+            let intel = PedIntelligence::from(ped.intelligence().read());
+            let w = wander_get_wander_task_by_ped_type(ped.into());
+            TaskManager::from(intel.ptr().byte_add(4)).set_task(w.into(), 4, 0);
             r
         }
         _ => GPtr::NULL,

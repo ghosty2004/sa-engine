@@ -105,222 +105,231 @@ pub fn car_get_out_finish_anim_cb(_assoc: GPtr<u8>, data: GPtr<u8>) {
     wr::<u8>(data, 8, 1);
 }
 
-/// `CTaskSimpleCarGetOut::SetPedPosition(CPed*)` (0x6472F0): with an anim (+0xC) whose blend amount (+0x18)
-/// is not equal to [0x858B50] (`test ah, 0x44; jnp`: NaN counts as not equal) the line-up utility (+0x1C)
-/// runs `ProcessPed(ped, veh +0x14, anim)`; otherwise `ped->SetPedPositionInCar()`. Always true.
-#[hook(addr = 0x6472F0, conv = thiscall, name = "CTaskSimpleCarGetOut::SetPedPosition", expect = "8B 51 0C 85 D2")]
-pub fn car_get_out_set_ped_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let a = rd::<GPtr<u8>>(this, 0xC);
-    if !a.is_null() && x(rd::<f32>(a, 0x18)).fcom(x(g::<f32>(0x858B50).read())) != Cmp::Equal {
-        line_up_ped_with_car_process_ped(rd::<GPtr<u8>>(this, 0x1C), ped, rd::<GPtr<u8>>(this, 0x14), a);
-        return 1;
-    }
-    ped_set_ped_position_in_car(ped);
-    1
-}
-
-/// `CTaskSimpleCarGetOut::StartAnim(CPed*)` (0x64BDE0): `RemoveCarSitAnim(ped)`; `ComputeAnimID(&group, &anim)`
-/// where `anim` is the original's ped argument slot, so it still holds the ped pointer when the door is
-/// none of 8..11 (kept); `BlendAnimation(clump, group, anim, 1000.0)` stored in +0xC with finish callback
-/// 0x647480 (data = this).
-#[hook(addr = 0x64BDE0, conv = thiscall, name = "CTaskSimpleCarGetOut::StartAnim", expect = "51 56 57 8B 7C 24 10")]
-pub fn car_get_out_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
-    car_enter_exit_remove_car_sit_anim(ped);
-    let mut l = [0u32, ped.addr() as u32];
-    let p = buf(&mut l);
-    car_get_out_compute_anim_id(this, p, p.byte_add(4));
-    let (grp, anim) = (rd::<u32>(p, 0), rd::<u32>(p, 4));
-    let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), grp, anim, f32::from_bits(0x447A_0000));
-    wr::<GPtr<u8>>(this, 0xC, a);
-    anim_set_finish_callback(a, 0x647480, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-}
-
-/// `CTaskSimpleCarGetOut::ProcessPed(CPed*)` (0x64DC70). No vehicle (+0x14): true. Finished (+8): when the
-/// byte [0x969164] is set, the ped is a player and the vehicle exists: vehicle +0x40 loses 0x800000 and
-/// 0x40000, +0x42A gains 0x20; true. No anim yet: `StartAnim`, `SetPedPositionInCar`,
-/// `ReplaceWeaponWhenExitingVehicle`, +9 = `CarHasDoorToOpen(veh, door +0x18)`; false. Otherwise: blend
-/// amount == [0x858624] sets ped flag 0x2000 (+0x46C); with +9 set and +0x10 clear: `ComputeAnimID(&group,
-/// &anim)` (group in the ped argument slot, anim in the slot that holds the pushed ECX = `this`, which
-/// stays when the door is none of 8..11) and `veh->ProcessOpenDoor(ped, door, group, anim, time)` with the
-/// anim id (movsx +0x2C) and time (+0x20) of the playing assoc; false.
-#[hook(addr = 0x64DC70, conv = thiscall, name = "CTaskSimpleCarGetOut::ProcessPed", expect = "51 56 8B F1 8B 46 14")]
-pub fn car_get_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    if rd::<u32>(this, 0x14) == 0 {
-        return 1;
-    }
-    if rd::<u8>(this, 8) != 0 {
-        if g::<u8>(0x969164).read() != 0 && ped_is_player(ped) != 0 && rd::<u32>(this, 0x14) != 0 {
-            let v = rd::<GPtr<u8>>(this, 0x14);
-            wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) & 0xFF7F_FFFF);
-            let v = rd::<GPtr<u8>>(this, 0x14);
-            wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) & 0xFFFB_FFFF);
-            let v = rd::<GPtr<u8>>(this, 0x14);
-            wr::<u8>(v, 0x42A, rd::<u8>(v, 0x42A) | 0x20);
+#[hook]
+impl TaskSimpleCarGetOut {
+    /// `CTaskSimpleCarGetOut::SetPedPosition(CPed*)` (0x6472F0): with an anim (+0xC) whose blend amount (+0x18)
+    /// is not equal to [0x858B50] (`test ah, 0x44; jnp`: NaN counts as not equal) the line-up utility (+0x1C)
+    /// runs `ProcessPed(ped, veh +0x14, anim)`; otherwise `ped->SetPedPositionInCar()`. Always true.
+    #[hook(addr = 0x6472F0, conv = thiscall, name = "CTaskSimpleCarGetOut::SetPedPosition", expect = "8B 51 0C 85 D2")]
+    pub fn set_ped_position(self, ped: GPtr<u8>) -> u8 {
+        let a = self.anim().get().ptr();
+        if !a.is_null() && x(rd::<f32>(a, 0x18)).fcom(x(rdata::ZERO.get())) != Cmp::Equal {
+            line_up_ped_with_car_process_ped(self.task_line_up().read().into(), ped, self.veh().get().ptr(), a);
+            return 1;
         }
-        return 1;
-    }
-    let a = rd::<GPtr<u8>>(this, 0xC);
-    if a.is_null() {
-        car_get_out_start_anim_orig(this, ped);
         ped_set_ped_position_in_car(ped);
-        ped_replace_weapon_when_exiting_vehicle(ped);
-        let r = car_enter_exit_car_has_door_to_open(rd::<GPtr<u8>>(this, 0x14), rd::<u32>(this, 0x18));
-        wr::<u8>(this, 9, r);
-        return 0;
+        1
     }
-    if x(rd::<f32>(a, 0x18)).fcom(x(g::<f32>(0x858624).read())) == Cmp::Equal {
-        wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) | 0x2000);
-    }
-    if rd::<u8>(this, 9) != 0 && rd::<u8>(this, 0x10) == 0 {
-        // [0] = group (the ped argument slot), [1] = anim (the slot holding the pushed ECX = this)
-        let mut l = [ped.addr() as u32, this.addr() as u32];
+
+    /// `CTaskSimpleCarGetOut::StartAnim(CPed*)` (0x64BDE0): `RemoveCarSitAnim(ped)`; `ComputeAnimID(&group, &anim)`
+    /// where `anim` is the original's ped argument slot, so it still holds the ped pointer when the door is
+    /// none of 8..11 (kept); `BlendAnimation(clump, group, anim, 1000.0)` stored in +0xC with finish callback
+    /// 0x647480 (data = this).
+    #[hook(addr = 0x64BDE0, conv = thiscall, name = "CTaskSimpleCarGetOut::StartAnim", expect = "51 56 57 8B 7C 24 10")]
+    pub fn start_anim(self, ped: Ped) {
+        car_enter_exit_remove_car_sit_anim(ped.ptr());
+        let mut l = [0u32, ped.ptr().addr() as u32];
         let p = buf(&mut l);
-        car_get_out_compute_anim_id(this, p, p.byte_add(4));
-        let a = rd::<GPtr<u8>>(this, 0xC);
-        let time = rd::<u32>(a, 0x20);
-        let id = rd::<i16>(a, 0x2C) as i32 as u32;
-        let v = rd::<GPtr<u8>>(this, 0x14);
-        v_vehicle_process_open_door(v, ped, rd::<u32>(this, 0x18), rd::<u32>(p, 0), id, time);
+        car_get_out_compute_anim_id(self.ptr(), p, p.byte_add(4));
+        let (grp, anim) = (rd::<u32>(p, 0), rd::<u32>(p, 4));
+        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), grp, anim, f32::from_bits(0x447A_0000));
+        self.anim().write(a.into());
+        anim_set_finish_callback(a, 0x647480, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
-    0
-}
 
-/// `CTaskSimpleCarJumpOut::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x647510). Priority 2: the
-/// anim (+0xC), if any, gets blend delta -1000.0 (+0x1C); true. Priority 1 with an event of type 0x21 or
-/// 0x42 (one virtual call, a second for the 0x42 test), an anim and a ped not in a vehicle (bit 8 of
-/// +0x46C): blend delta -2.0, +8 = 1 (finished); true. Otherwise false.
-#[hook(addr = 0x647510, conv = thiscall, name = "CTaskSimpleCarJumpOut::MakeAbortable", expect = "8B 44 24 08 83 F8 02")]
-pub fn car_jump_out_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
-    if priority == 2 {
-        let a = rd::<GPtr<u8>>(this, 0xC);
-        if !a.is_null() {
-            wr::<u32>(a, 0x1C, 0xC47A_0000);
+    /// `CTaskSimpleCarGetOut::ProcessPed(CPed*)` (0x64DC70). No vehicle (+0x14): true. Finished (+8): when the
+    /// byte [0x969164] is set, the ped is a player and the vehicle exists: vehicle +0x40 loses 0x800000 and
+    /// 0x40000, +0x42A gains 0x20; true. No anim yet: `StartAnim`, `SetPedPositionInCar`,
+    /// `ReplaceWeaponWhenExitingVehicle`, +9 = `CarHasDoorToOpen(veh, door +0x18)`; false. Otherwise: blend
+    /// amount == [0x858624] sets ped flag 0x2000 (+0x46C); with +9 set and +0x10 clear: `ComputeAnimID(&group,
+    /// &anim)` (group in the ped argument slot, anim in the slot that holds the pushed ECX = `this`, which
+    /// stays when the door is none of 8..11) and `veh->ProcessOpenDoor(ped, door, group, anim, time)` with the
+    /// anim id (movsx +0x2C) and time (+0x20) of the playing assoc; false.
+    #[hook(addr = 0x64DC70, conv = thiscall, name = "CTaskSimpleCarGetOut::ProcessPed", expect = "51 56 8B F1 8B 46 14")]
+    pub fn process_ped(self, ped: Ped) -> u8 {
+        if !self.veh().is_some() {
+            return 1;
         }
-        return 1;
-    }
-    if priority != 1 || event.is_null() {
-        return 0;
-    }
-    if v_event_get_type(event) != 0x21 && v_event_get_type(event) != 0x42 {
-        return 0;
-    }
-    let a = rd::<GPtr<u8>>(this, 0xC);
-    if a.is_null() || rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-        return 0;
-    }
-    wr::<u32>(a, 0x1C, 0xC000_0000);
-    wr::<u8>(this, 8, 1);
-    1
-}
-
-/// `CTaskSimpleCarJumpOut::SetPedPosition(CPed*)` (0x647590). Not in a vehicle: false. Otherwise
-/// `SetPedPositionInCar`; with an anim (+0xC): a copy of the ped position goes through
-/// `CPedPlacement::FindZCoorForPed` with `CWorld::pIgnoreEntity` [0xB7CD68] = the vehicle (+0x10), reset to
-/// null after. Rate = 0.07 (0x3D8F5C29), 0.27 (0x3E8A3D71) for bikes (+0x590 == 9) or +0x594 == 2. For anims
-/// 0x180/0x181 when the found z is above the ped's z (strict; NaN skips): matrix z (+0x38, the matrix used
-/// without a null check as in the original) = `(time / rate) * (z - mz) + mz`. True.
-#[hook(addr = 0x647590, conv = thiscall, name = "CTaskSimpleCarJumpOut::SetPedPosition", expect = "83 EC 0C 56 57")]
-pub fn car_jump_out_set_ped_position(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0 {
-        return 0;
-    }
-    ped_set_ped_position_in_car(ped);
-    if rd::<u32>(this, 0xC) == 0 {
-        return 1;
-    }
-    let src = ent_pos(ped);
-    let mut pos = [rd::<u32>(src, 0), rd::<u32>(src, 4), rd::<u32>(src, 8)];
-    let pp = buf(&mut pos);
-    g::<u32>(0xB7CD68).write(rd::<u32>(this, 0x10));
-    ped_placement_find_z_coor_for_ped(pp.cast::<f32>());
-    g::<u32>(0xB7CD68).write(0);
-    let v = rd::<GPtr<u8>>(this, 0x10);
-    let rate = if rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2 {
-        0x3E8A_3D71u32
-    } else {
-        0x3D8F_5C29
-    };
-    let a = rd::<GPtr<u8>>(this, 0xC);
-    if a.is_null() {
-        return 1;
-    }
-    let id = rd::<u16>(a, 0x2C);
-    if id != 0x180 && id != 0x181 {
-        return 1;
-    }
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let pz = rd::<f32>(pp, 8);
-    if x(pz).fcom(x(rd::<f32>(ent_pos(ped), 8))) != Cmp::Greater {
-        return 1;
-    }
-    let mz = rd::<f32>(m, 0x38);
-    let r = x(rd::<f32>(a, 0x20))
-        .fdiv_m(f32::from_bits(rate))
-        .fmul(x(pz).fsub_m(mz))
-        .fadd_m(mz);
-    wr::<f32>(m, 0x38, f32_of(r));
-    1
-}
-
-/// `CTaskSimpleCarJumpOut::ComputeAnimID_ToHook(int32* group, int32* anim)` (0x647690): doors 8/9 ->
-/// `*anim = 0x181`, 10/11 -> 0x180 (others leave it); `*group = vehicle (+0x10) anim group.GetGroup(*anim)`.
-#[hook(addr = 0x647690, conv = thiscall, name = "CTaskSimpleCarJumpOut::ComputeAnimID_ToHook", expect = "8B 41 18 8B 54 24 08")]
-pub fn car_jump_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u8>) {
-    match rd::<i32>(this, 0x18).wrapping_sub(8) {
-        0 | 1 => wr::<u32>(anim, 0, 0x181),
-        2 | 3 => wr::<u32>(anim, 0, 0x180),
-        _ => {}
-    }
-    let v = rd::<GPtr<u8>>(this, 0x10);
-    let grp = u32::from(rd::<u8>(rd::<GPtr<u8>>(v, 0x384), 0xDE));
-    let r = vehicle_anim_group_get_group(
-        GPtr::from_addr((grp * 0x94).wrapping_add(0xC1CDC0) as usize),
-        rd::<u32>(anim, 0) as i32,
-    ) as u32;
-    wr::<u32>(group, 0, r);
-}
-
-/// `CTaskSimpleCarJumpOut::StartAnim(CPed*)` (0x64BF00): `ComputeAnimID(&group, &anim)` on two
-/// uninitialised locals (the anim local stays uninitialised for doors other than 8..11; zeroed here),
-/// `BlendAnimation(clump, group, anim, 8.0)` stored in +0xC with finish callback 0x647700 (data = this).
-#[hook(addr = 0x64BF00, conv = thiscall, name = "CTaskSimpleCarJumpOut::StartAnim", expect = "83 EC 08 56 8B F1")]
-pub fn car_jump_out_start_anim(this: GPtr<u8>, ped: GPtr<u8>) {
-    let mut l = [0u32; 2];
-    let p = buf(&mut l);
-    car_jump_out_compute_anim_id_orig(this, p, p.byte_add(4));
-    let (grp, anim) = (rd::<u32>(p, 0), rd::<u32>(p, 4));
-    let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), grp, anim, f32::from_bits(0x4100_0000));
-    wr::<GPtr<u8>>(this, 0xC, a);
-    anim_set_finish_callback(a, 0x647700, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-}
-
-/// `CTaskSimpleCarWaitToSlowDown::ProcessPed(CPed*)` (0x646AD0). No vehicle (+8) or mode (+0x10) 2: true.
-/// When the vehicle has a non-player driver and the ped is that driver: vehicle +0x3D0 = 0, +0x3BA = 0
-/// (mission). Mode 0: `CanPedStepOutCar(false)` or `CanPedJumpOutCar(ped)`; mode 1: `CanPedStepOutCar(false)`
-/// (a tail call); other modes false.
-#[hook(addr = 0x646AD0, conv = thiscall, name = "CTaskSimpleCarWaitToSlowDown::ProcessPed", expect = "56 8B F1 8B 46 08")]
-pub fn car_wait_to_slow_down_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let v = rd::<GPtr<u8>>(this, 8);
-    if v.is_null() || rd::<i32>(this, 0x10) == 2 {
-        return 1;
-    }
-    let d = rd::<GPtr<u8>>(v, 0x460);
-    if !d.is_null() && ped_is_player(d) == 0 {
-        let v = rd::<GPtr<u8>>(this, 8);
-        if ped == rd::<GPtr<u8>>(v, 0x460) {
-            wr::<u8>(v, 0x3D0, 0);
-            wr::<u8>(rd::<GPtr<u8>>(this, 8), 0x3BA, 0);
-        }
-    }
-    match rd::<i32>(this, 0x10) {
-        0 => {
-            if v_vehicle_can_ped_step_out_car(rd::<GPtr<u8>>(this, 8), 0) != 0 {
-                return 1;
+        if self.finished().read() {
+            if g::<u8>(0x969164).read() != 0 && ped_is_player(ped.ptr()) != 0 && self.veh().is_some() {
+                let v = self.veh().get().ptr();
+                wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) & 0xFF7F_FFFF);
+                let v = self.veh().get().ptr();
+                wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) & 0xFFFB_FFFF);
+                let v = self.veh().get().ptr();
+                wr::<u8>(v, 0x42A, rd::<u8>(v, 0x42A) | 0x20);
             }
-            u8::from(v_vehicle_can_ped_jump_out_car(rd::<GPtr<u8>>(this, 8), ped) != 0)
+            return 1;
         }
-        1 => v_vehicle_can_ped_step_out_car(rd::<GPtr<u8>>(this, 8), 0),
-        _ => 0,
+        let a = self.anim().get().ptr();
+        if a.is_null() {
+            car_get_out_start_anim_orig(self.ptr(), ped.ptr());
+            ped_set_ped_position_in_car(ped.ptr());
+            ped_replace_weapon_when_exiting_vehicle(ped.ptr());
+            let r = car_enter_exit_car_has_door_to_open(self.veh().get().ptr(), self.door().read());
+            self.veh_has_door_to_open().write_raw(r);
+            return 0;
+        }
+        if x(rd::<f32>(a, 0x18)).fcom(x(rdata::ONE.get())) == Cmp::Equal {
+            ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() | 0x2000));
+        }
+        if self.veh_has_door_to_open().read() && !self.is_upside_down().read() {
+            // [0] = group (the ped argument slot), [1] = anim (the slot holding the pushed ECX = this)
+            let mut l = [ped.ptr().addr() as u32, self.ptr().addr() as u32];
+            let p = buf(&mut l);
+            car_get_out_compute_anim_id(self.ptr(), p, p.byte_add(4));
+            let a = self.anim().get().ptr();
+            let time = rd::<u32>(a, 0x20);
+            let id = rd::<i16>(a, 0x2C) as i32 as u32;
+            let v = self.veh().get().ptr();
+            v_vehicle_process_open_door(v, ped.ptr(), self.door().read(), rd::<u32>(p, 0), id, time);
+        }
+        0
+    }
+}
+
+#[hook]
+impl TaskSimpleCarJumpOut {
+    /// `CTaskSimpleCarJumpOut::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x647510). Priority 2: the
+    /// anim (+0xC), if any, gets blend delta -1000.0 (+0x1C); true. Priority 1 with an event of type 0x21 or
+    /// 0x42 (one virtual call, a second for the 0x42 test), an anim and a ped not in a vehicle (bit 8 of
+    /// +0x46C): blend delta -2.0, +8 = 1 (finished); true. Otherwise false.
+    #[hook(addr = 0x647510, conv = thiscall, name = "CTaskSimpleCarJumpOut::MakeAbortable", expect = "8B 44 24 08 83 F8 02")]
+    pub fn make_abortable(self, ped: Ped, priority: i32, event: GPtr<u8>) -> u8 {
+        if priority == 2 {
+            let a = self.anim().get().ptr();
+            if !a.is_null() {
+                wr::<u32>(a, 0x1C, 0xC47A_0000);
+            }
+            return 1;
+        }
+        if priority != 1 || event.is_null() {
+            return 0;
+        }
+        if v_event_get_type(event) != 0x21 && v_event_get_type(event) != 0x42 {
+            return 0;
+        }
+        let a = self.anim().get().ptr();
+        if a.is_null() || ped.ped_flags().read().bits() & 0x100 != 0 {
+            return 0;
+        }
+        wr::<u32>(a, 0x1C, 0xC000_0000);
+        self.finished_anim().write(true);
+        1
+    }
+
+    /// `CTaskSimpleCarJumpOut::SetPedPosition(CPed*)` (0x647590). Not in a vehicle: false. Otherwise
+    /// `SetPedPositionInCar`; with an anim (+0xC): a copy of the ped position goes through
+    /// `CPedPlacement::FindZCoorForPed` with `CWorld::pIgnoreEntity` [0xB7CD68] = the vehicle (+0x10), reset to
+    /// null after. Rate = 0.07 (0x3D8F5C29), 0.27 (0x3E8A3D71) for bikes (+0x590 == 9) or +0x594 == 2. For anims
+    /// 0x180/0x181 when the found z is above the ped's z (strict; NaN skips): matrix z (+0x38, the matrix used
+    /// without a null check as in the original) = `(time / rate) * (z - mz) + mz`. True.
+    #[hook(addr = 0x647590, conv = thiscall, name = "CTaskSimpleCarJumpOut::SetPedPosition", expect = "83 EC 0C 56 57")]
+    pub fn set_ped_position(self, ped: Ped) -> u8 {
+        if ped.ped_flags().read().bits() & 0x100 == 0 {
+            return 0;
+        }
+        ped_set_ped_position_in_car(ped.ptr());
+        if !self.anim().is_some() {
+            return 1;
+        }
+        let src = ent_pos(ped.ptr());
+        let mut pos = [rd::<u32>(src, 0), rd::<u32>(src, 4), rd::<u32>(src, 8)];
+        let pp = buf(&mut pos);
+        g::<u32>(0xB7CD68).write(rd::<u32>(self.ptr(), 0x10));
+        ped_placement_find_z_coor_for_ped(pp.cast::<f32>());
+        g::<u32>(0xB7CD68).write(0);
+        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+        let rate = if rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2 {
+            0x3E8A_3D71u32
+        } else {
+            0x3D8F_5C29
+        };
+        let a = self.anim().get().ptr();
+        if a.is_null() {
+            return 1;
+        }
+        let id = rd::<u16>(a, 0x2C);
+        if id != 0x180 && id != 0x181 {
+            return 1;
+        }
+        let m = ped.matrix().get().ptr();
+        let pz = rd::<f32>(pp, 8);
+        if x(pz).fcom(x(rd::<f32>(ent_pos(ped.ptr()), 8))) != Cmp::Greater {
+            return 1;
+        }
+        let mz = rd::<f32>(m, 0x38);
+        let r = x(rd::<f32>(a, 0x20))
+            .fdiv_m(f32::from_bits(rate))
+            .fmul(x(pz).fsub_m(mz))
+            .fadd_m(mz);
+        wr::<f32>(m, 0x38, f32_of(r));
+        1
+    }
+
+    /// `CTaskSimpleCarJumpOut::ComputeAnimID_ToHook(int32* group, int32* anim)` (0x647690): doors 8/9 ->
+    /// `*anim = 0x181`, 10/11 -> 0x180 (others leave it); `*group = vehicle (+0x10) anim group.GetGroup(*anim)`.
+    #[hook(addr = 0x647690, conv = thiscall, name = "CTaskSimpleCarJumpOut::ComputeAnimID_ToHook", expect = "8B 41 18 8B 54 24 08")]
+    pub fn compute_anim_id_to_hook(self, group: GPtr<u8>, anim: GPtr<u8>) {
+        match (self.door().read() as i32).wrapping_sub(8) {
+            0 | 1 => wr::<u32>(anim, 0, 0x181),
+            2 | 3 => wr::<u32>(anim, 0, 0x180),
+            _ => {}
+        }
+        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+        let grp = u32::from(rd::<u8>(rd::<GPtr<u8>>(v, 0x384), 0xDE));
+        let r = vehicle_anim_group_get_group(
+            GPtr::from_addr((grp * 0x94).wrapping_add(0xC1CDC0) as usize),
+            rd::<u32>(anim, 0) as i32,
+        ) as u32;
+        wr::<u32>(group, 0, r);
+    }
+
+    /// `CTaskSimpleCarJumpOut::StartAnim(CPed*)` (0x64BF00): `ComputeAnimID(&group, &anim)` on two
+    /// uninitialised locals (the anim local stays uninitialised for doors other than 8..11; zeroed here),
+    /// `BlendAnimation(clump, group, anim, 8.0)` stored in +0xC with finish callback 0x647700 (data = this).
+    #[hook(addr = 0x64BF00, conv = thiscall, name = "CTaskSimpleCarJumpOut::StartAnim", expect = "83 EC 08 56 8B F1")]
+    pub fn start_anim(self, ped: Ped) {
+        let mut l = [0u32; 2];
+        let p = buf(&mut l);
+        car_jump_out_compute_anim_id_orig(self.ptr(), p, p.byte_add(4));
+        let (grp, anim) = (rd::<u32>(p, 0), rd::<u32>(p, 4));
+        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), grp, anim, f32::from_bits(0x4100_0000));
+        self.anim().write(a.into());
+        anim_set_finish_callback(a, 0x647700, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
+    }
+}
+
+#[hook]
+impl TaskSimpleCarWaitToSlowDown {
+    /// `CTaskSimpleCarWaitToSlowDown::ProcessPed(CPed*)` (0x646AD0). No vehicle (+8) or mode (+0x10) 2: true.
+    /// When the vehicle has a non-player driver and the ped is that driver: vehicle +0x3D0 = 0, +0x3BA = 0
+    /// (mission). Mode 0: `CanPedStepOutCar(false)` or `CanPedJumpOutCar(ped)`; mode 1: `CanPedStepOutCar(false)`
+    /// (a tail call); other modes false.
+    #[hook(addr = 0x646AD0, conv = thiscall, name = "CTaskSimpleCarWaitToSlowDown::ProcessPed", expect = "56 8B F1 8B 46 08")]
+    pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
+        let v = self.target_vehicle().get().ptr();
+        if v.is_null() || rd::<i32>(self.ptr(), 0x10) == 2 {
+            return 1;
+        }
+        let d = rd::<GPtr<u8>>(v, 0x460);
+        if !d.is_null() && ped_is_player(d) == 0 {
+            let v = self.target_vehicle().get().ptr();
+            if ped == rd::<GPtr<u8>>(v, 0x460) {
+                wr::<u8>(v, 0x3D0, 0);
+                wr::<u8>(self.target_vehicle().get().ptr(), 0x3BA, 0);
+            }
+        }
+        match rd::<i32>(self.ptr(), 0x10) {
+            0 => {
+                if v_vehicle_can_ped_step_out_car(self.target_vehicle().get().ptr(), 0) != 0 {
+                    return 1;
+                }
+                u8::from(v_vehicle_can_ped_jump_out_car(self.target_vehicle().get().ptr(), ped) != 0)
+            }
+            1 => v_vehicle_can_ped_step_out_car(self.target_vehicle().get().ptr(), 0),
+            _ => 0,
+        }
     }
 }
 
@@ -434,339 +443,350 @@ pub fn car_set_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     1
 }
 
-/// `CTaskSimpleCarJumpOut::ProcessPed(CPed*)` (0x64DD60). Finished (+8) or no vehicle (+0x10): true.
-/// Without an anim (+0xC), or when its time (+0x20) is below [0x86F0E8] on a bike (+0x590 == 9) or +0x594 == 2,
-/// or below [0x8631D0] on an automobile (+0x590 == 0) (strict; NaN skips), the factor +0x14 is multiplied by
-/// `_CIpow([0x86F0E0] f64, timestep)` (stored) and `factor * timestep` is added to ped +0x4DC. Not in a
-/// vehicle: automobile vehicles set ped +0x528 bit 8 and +0x474 bit 0x100000; returns "no anim". No anim:
-/// `StartAnim`; false. Otherwise the jump threshold is [0x858CA8], [0x858F9C] for bikes / +0x594 == 2,
-/// [0x86EC48] for +0x594 == 4. Time above it (strict): a stack `CTaskSimpleCarSetPedOut(veh, door +0x18,
-/// true)` with door flags +0x1C / getting-in count +0x1D runs `ProcessPed`; `RemoveCarSitAnim`; heading =
-/// vehicle heading (+pi [0x858CB8] through `LimitRadianAngle` when the vehicle up.z (matrix +0x28) is below
-/// [0x858B50]) into +0x55C, +0x558 and `SetHeading`; ped move speed = vehicle move speed; ped +0x128 = the
-/// vehicle (no reference); +0x470 bit 31; automobiles bump the door damage status by one when it is 0 or
-/// 2 (`GetDoorStatus` re-read each time); the stack task is destroyed; false. Otherwise automobiles
-/// call `ComputeAnimID(&group, &anim)` (anim in the ped argument slot: the ped pointer stays for doors
-/// other than 8..11) and `veh->ProcessOpenDoor(ped, door, group, anim, time)`; false.
-#[hook(addr = 0x64DD60, conv = thiscall, name = "CTaskSimpleCarJumpOut::ProcessPed", expect = "64 A1 00 00 00 00")]
-pub fn car_jump_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    if rd::<u8>(this, 8) != 0 {
-        return 1;
-    }
-    let v = rd::<GPtr<u8>>(this, 0x10);
-    if v.is_null() {
-        return 1;
-    }
-    let a = rd::<GPtr<u8>>(this, 0xC);
-    {
-        // no anim jumps straight into the factor update (0x64DD9C `je 0x64DDDA`)
-        let apply = a.is_null() || {
-            let t = x(rd::<f32>(a, 0x20));
-            let bike = rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2;
-            (t.fcom(x(g::<f32>(0x86F0E8).read())) == Cmp::Less && bike)
-                || (t.fcom(x(g::<f32>(0x8631D0).read())) == Cmp::Less && rd::<i32>(v, 0x590) == 0)
-        };
-        if apply {
-            let ts = g::<f32>(0xB7CB5C).read();
-            let p = sa_world::physical::shared::ci_pow(X87::from_f64_exact(g::<f64>(0x86F0E0).read()), x(ts));
-            let f = p.fmul_m(rd::<f32>(this, 0x14));
-            wr::<f32>(this, 0x14, f32_of(f));
-            let r = f.fmul_m(ts).fadd_m(rd::<f32>(ped, 0x4DC));
-            wr::<f32>(ped, 0x4DC, f32_of(r));
+#[hook]
+impl TaskSimpleCarJumpOut {
+    /// `CTaskSimpleCarJumpOut::ProcessPed(CPed*)` (0x64DD60). Finished (+8) or no vehicle (+0x10): true.
+    /// Without an anim (+0xC), or when its time (+0x20) is below [0x86F0E8] on a bike (+0x590 == 9) or +0x594 == 2,
+    /// or below [0x8631D0] on an automobile (+0x590 == 0) (strict; NaN skips), the factor +0x14 is multiplied by
+    /// `_CIpow([0x86F0E0] f64, timestep)` (stored) and `factor * timestep` is added to ped +0x4DC. Not in a
+    /// vehicle: automobile vehicles set ped +0x528 bit 8 and +0x474 bit 0x100000; returns "no anim". No anim:
+    /// `StartAnim`; false. Otherwise the jump threshold is [0x858CA8], [0x858F9C] for bikes / +0x594 == 2,
+    /// [0x86EC48] for +0x594 == 4. Time above it (strict): a stack `CTaskSimpleCarSetPedOut(veh, door +0x18,
+    /// true)` with door flags +0x1C / getting-in count +0x1D runs `ProcessPed`; `RemoveCarSitAnim`; heading =
+    /// vehicle heading (+pi [0x858CB8] through `LimitRadianAngle` when the vehicle up.z (matrix +0x28) is below
+    /// [0x858B50]) into +0x55C, +0x558 and `SetHeading`; ped move speed = vehicle move speed; ped +0x128 = the
+    /// vehicle (no reference); +0x470 bit 31; automobiles bump the door damage status by one when it is 0 or
+    /// 2 (`GetDoorStatus` re-read each time); the stack task is destroyed; false. Otherwise automobiles
+    /// call `ComputeAnimID(&group, &anim)` (anim in the ped argument slot: the ped pointer stays for doors
+    /// other than 8..11) and `veh->ProcessOpenDoor(ped, door, group, anim, time)`; false.
+    #[hook(addr = 0x64DD60, conv = thiscall, name = "CTaskSimpleCarJumpOut::ProcessPed", expect = "64 A1 00 00 00 00")]
+    pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
+        if self.finished_anim().read() {
+            return 1;
         }
-    }
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0 {
-        let v = rd::<GPtr<u8>>(this, 0x10);
-        if !v.is_null() && rd::<i32>(v, 0x590) == 0 {
-            wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
-            wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x10_0000);
+        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+        if v.is_null() {
+            return 1;
         }
-        return u8::from(rd::<u32>(this, 0xC) == 0);
-    }
-    let a = rd::<GPtr<u8>>(this, 0xC);
-    if a.is_null() {
-        car_jump_out_start_anim_orig(this, ped);
-        return 0;
-    }
-    let v = rd::<GPtr<u8>>(this, 0x10);
-    let ty = rd::<i32>(v, 0x590);
-    let c = if ty == 9 || rd::<i32>(v, 0x594) == 2 {
-        0x858F9C
-    } else if rd::<i32>(v, 0x594) == 4 {
-        0x86EC48
-    } else {
-        0x858CA8
-    };
-    if x(g::<f32>(c).read()).fcom(x(rd::<f32>(a, 0x20))) == Cmp::Less {
-        let mut so = [0u32; 6];
-        let sp = buf(&mut so);
-        car_set_ped_out_ctor(sp, GPtr::from_addr((v.addr() as u32) as usize), rd::<u32>(this, 0x18), 1);
-        wr::<u8>(sp, 0x14, rd::<u8>(this, 0x1C));
-        wr::<u8>(sp, 0x15, rd::<u8>(this, 0x1D));
-        car_set_ped_out_process_ped_orig(sp, ped);
-        car_enter_exit_remove_car_sit_anim(ped);
-        let v = rd::<GPtr<u8>>(this, 0x10);
-        let upz = x(rd::<f32>(rd::<GPtr<u8>>(v, 0x14), 0x28));
-        let h = if upz.fcom(x(g::<f32>(0x858B50).read())) == Cmp::Less {
-            let s = X87::from_f64_exact(placeable_get_heading(v)).fadd_m(g::<f32>(0x858CB8).read());
-            X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(f32_of(s).to_bits())))
-        } else {
-            X87::from_f64_exact(placeable_get_heading(v))
-        };
-        wr::<f32>(ped, 0x55C, f32_of(h));
-        let h = rd::<f32>(ped, 0x55C);
-        wr::<f32>(ped, 0x558, h);
-        placeable_set_heading(ped, f32::from_bits(h.to_bits()));
-        let v = rd::<GPtr<u8>>(this, 0x10);
-        for i in 0..3 {
-            wr::<u32>(ped, 0x44 + i * 4, rd::<u32>(v, 0x44 + i * 4));
-        }
-        wr::<u32>(ped, 0x128, rd::<u32>(this, 0x10));
-        wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x8000_0000);
-        let v = rd::<GPtr<u8>>(this, 0x10);
-        if rd::<i32>(v, 0x590) == 0 {
-            let dm = || rd::<GPtr<u8>>(this, 0x10).byte_add(0x5A0);
-            let door = rd::<u32>(this, 0x18);
-            if damage_manager_get_door_status(dm(), door) == 0
-                || damage_manager_get_door_status(dm(), rd::<u32>(this, 0x18)) == 2
-            {
-                let s = damage_manager_get_door_status(dm(), rd::<u32>(this, 0x18));
-                damage_manager_set_door_status(dm(), rd::<u32>(this, 0x18), s.wrapping_add(1));
-            }
-        }
-        car_set_ped_out_dtor(sp);
-        return 0;
-    }
-    if ty != 0 {
-        return 0;
-    }
-    // [0] = group (a local), [1] = anim (the ped argument slot)
-    let mut l = [0u32, ped.addr() as u32];
-    let p = buf(&mut l);
-    car_jump_out_compute_anim_id_orig(this, p, p.byte_add(4));
-    let time = rd::<u32>(rd::<GPtr<u8>>(this, 0xC), 0x20);
-    let v = rd::<GPtr<u8>>(this, 0x10);
-    v_vehicle_process_open_door(
-        v,
-        ped,
-        rd::<u32>(this, 0x18),
-        rd::<u32>(p, 0),
-        rd::<u32>(p, 4),
-        time,
-    );
-    0
-}
-
-/// `CTaskComplexLeaveCar::CreateSubTask(int32 taskType, CPed*)` (0x641530; the entry is `nop; jmp` to the
-/// island 0x40181E, which loads the SEH head and jumps back to 0x641536). Allocates from the task pool and
-/// constructs (null when the pool is full; unknown types null): 0xCA `CTaskSimplePause(-1)` (0x18); 0xCE
-/// `CTaskComplexGetUpAndStandStill` (0xC); 0xD4 `CTaskSimpleDie(0, +0x24, +0x28, +0x2C)` (0x28); 0x2CC
-/// `CTaskComplexLeaveBoat(veh +0xC, 0)` (0x14); 0x2CF `CTaskSimpleCarDriveTimed(veh, +0x14)` (0x70); 0x326
-/// `CTaskSimpleCarCloseDoorFromOutside(veh, door +0x10, +0x1C)` (0x1C); 0x329 `CTaskSimpleCarWaitToSlowDown(veh,
-/// mode)` (0x14) with mode 2 when +0x1A, else with +0x18 0 for players / 1 for others (`IsPlayer` before the
-/// allocation), else 2; 0x32A `CTaskSimpleCarWaitForDoorNotToBeInUse(veh, door, null)` (0x14); 0x32D
-/// `CTaskSimpleCarGetOut(veh, door, +0x1C)` (0x20); 0x32E `CTaskSimpleCarJumpOut(veh, door, +0x1C)` (0x24);
-/// 0x32F `CTaskSimpleCarForcePedOut(veh, door)` (0x10); 0x330 `CTaskSimpleCarSetPedOut(veh, door, (u8)+0x18)`
-/// (0x18); 0x337 `CTaskComplexCarSlowBeDraggedOut(veh, door, true)` (0x1C).
-#[hook(addr = 0x641530, conv = thiscall, name = "CTaskComplexLeaveCar::CreateSubTask", expect = "90 E9 E8 02 DC FF")]
-pub fn leave_car_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
-    let f = |o: isize| rd::<u32>(this, o);
-    let alloc = |size: u32, ctor: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {
-        let t = task_new(size);
-        if t.is_null() { GPtr::NULL } else { ctor(t) }
-    };
-    match ty {
-        0xCA => alloc(0x18, &|t| pause_ctor(t, -1i32 as u32)),
-        0xCE => alloc(0xC, &get_up_and_stand_still_ctor),
-        0xD4 => alloc(0x28, &|t| simple_die_ctor1(t, 0, f(0x24), f(0x28), f(0x2C))),
-        0x2CC => alloc(0x14, &|t| leave_boat_ctor(t, f(0xC), 0)),
-        0x2CF => alloc(0x70, &|t| car_drive_timed_ctor(t, GPtr::from_addr(f(0xC) as usize), f(0x14))),
-        0x326 => alloc(0x1C, &|t| {
-            close_door_from_outside_ctor(t, GPtr::from_addr(f(0xC) as usize), f(0x10), f(0x1C))
-        }),
-        0x329 => {
-            let mode = if rd::<u8>(this, 0x1A) != 0 {
-                2
-            } else if rd::<u8>(this, 0x18) != 0 {
-                if ped_is_player(ped) != 0 { 0 } else { 1 }
-            } else {
-                2
+        let a = self.anim().get().ptr();
+        {
+            // no anim jumps straight into the factor update (0x64DD9C `je 0x64DDDA`)
+            let apply = a.is_null() || {
+                let t = x(rd::<f32>(a, 0x20));
+                let bike = rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2;
+                (t.fcom(x(g::<f32>(0x86F0E8).read())) == Cmp::Less && bike)
+                    || (t.fcom(x(g::<f32>(0x8631D0).read())) == Cmp::Less && rd::<i32>(v, 0x590) == 0)
             };
-            alloc(0x14, &|t| wait_to_slow_down_ctor(t, f(0xC), mode))
-        }
-        0x32A => alloc(0x14, &|t| wait_for_door_ctor(t, GPtr::from_addr(f(0xC) as usize), f(0x10), 0)),
-        0x32D => alloc(0x20, &|t| car_get_out_ctor(t, f(0xC), f(0x10), f(0x1C))),
-        0x32E => alloc(0x24, &|t| car_jump_out_ctor(t, f(0xC), f(0x10), f(0x1C))),
-        0x32F => alloc(0x10, &|t| car_force_ped_out_ctor(t, f(0xC), f(0x10))),
-        0x330 => alloc(0x18, &|t| {
-            car_set_ped_out_ctor(t, GPtr::from_addr(f(0xC) as usize), f(0x10), u32::from(rd::<u8>(this, 0x18)))
-        }),
-        0x337 => alloc(0x1C, &|t| car_slow_be_dragged_out_ctor(t, f(0xC), f(0x10), 1)),
-        _ => GPtr::NULL,
-    }
-}
-
-/// "ClearFlags" of `CTaskComplexLeaveCar::MakeAbortable`: `veh->ClearGettingOutFlags(+0x20)`, +0x20 = 0,
-/// `veh->+0x485 -= +0x21`, +0x21 = 0.
-fn leave_car_clear_flags(this: GPtr<u8>) {
-    vehicle_clear_getting_out_flags(rd::<GPtr<u8>>(this, 0xC), u32::from(rd::<u8>(this, 0x20)));
-    let v = rd::<GPtr<u8>>(this, 0xC);
-    let n = rd::<u8>(this, 0x21);
-    wr::<u8>(this, 0x20, 0);
-    wr::<u8>(v, 0x485, rd::<u8>(v, 0x485).wrapping_sub(n));
-    wr::<u8>(this, 0x21, 0);
-}
-
-/// `CTaskComplexLeaveCar::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x641100). No vehicle (+0xC):
-/// true. Priority 2: the sub-task is asked (result ignored); a ped still in the vehicle gets
-/// `ComputeTargetDoor` when the door (+0x10) is 0, a stack `CTaskSimpleCarCloseDoorFromOutside(veh, door,
-/// null)` asked to abort (priority 2), then a stack `CTaskSimpleCarSetPedOut(veh, door, (u8)+0x18)` runs
-/// `ProcessPed`; both are destroyed (set-ped-out first); ClearFlags; true. Priority 1 (sub-task type
-/// re-queried for each test): 0xD4 (a dead re-test against 0x2CF), or 0x329 / 0xCE with a damage event (type
-/// 9) that `HasKilledPed`: the sub-task's answer, ClearFlags when true. 0x32E with an event of type 0x21 / 0x42:
-/// type 0x21 sets +0x30; when the sub-task aborts: parachute weapon (0x2E in the current slot) + type 0x21 +
-/// no contact wheels: planes (+0x594 == 4) moving faster than [0x858CC4] blend anim 0x7D (group 0) at 8.0,
-/// otherwise non-players stop, players blend at 8.0 unless `ProcessVerticalLine(pos, -10.0, ...)` hits;
-/// else type 0x42 with move z < [0x858EE4] blends at 16.0; false in every case. A remaining event with sub-task
-/// 0x2CF returns the sub-task's answer (no ClearFlags). Everything else (also priority 0) false.
-#[hook(addr = 0x641100, conv = thiscall, name = "CTaskComplexLeaveCar::MakeAbortable", expect = "64 A1 00 00 00 00")]
-pub fn leave_car_make_abortable(this: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 {
-    if rd::<u32>(this, 0xC) == 0 {
-        return 1;
-    }
-    let sub = || rd::<GPtr<u8>>(this, 8);
-    if priority == 2 {
-        v_make_abortable(sub(), ped, 2, event);
-        if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-            if rd::<u32>(this, 0x10) == 0 {
-                leave_car_compute_target_door(this, ped);
+            if apply {
+                let ts = TIME_STEP.get();
+                let p = sa_world::physical::shared::ci_pow(X87::from_f64_exact(g::<f64>(0x86F0E0).read()), x(ts));
+                let f = p.fmul_m(self.initial_veh_speed().read());
+                self.initial_veh_speed().write(f32_of(f));
+                let r = f.fmul_m(ts).fadd_m(rd::<f32>(ped, 0x4DC));
+                wr::<f32>(ped, 0x4DC, f32_of(r));
             }
-            let mut cd = [0u32; 7];
-            let cp = buf(&mut cd);
-            close_door_from_outside_ctor(cp, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), rd::<u32>(this, 0x10), 0);
-            close_door_from_outside_make_abortable(cp, ped, 2, event);
+        }
+        if rd::<u32>(ped, 0x46C) & 0x100 == 0 {
+            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+            if !v.is_null() && rd::<i32>(v, 0x590) == 0 {
+                wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
+                wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x10_0000);
+            }
+            return u8::from(!self.anim().is_some());
+        }
+        let a = self.anim().get().ptr();
+        if a.is_null() {
+            car_jump_out_start_anim_orig(self.ptr(), ped);
+            return 0;
+        }
+        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+        let ty = rd::<i32>(v, 0x590);
+        let c = if ty == 9 || rd::<i32>(v, 0x594) == 2 {
+            0x858F9C
+        } else if rd::<i32>(v, 0x594) == 4 {
+            0x86EC48
+        } else {
+            0x858CA8
+        };
+        if x(g::<f32>(c).read()).fcom(x(rd::<f32>(a, 0x20))) == Cmp::Less {
             let mut so = [0u32; 6];
             let sp = buf(&mut so);
-            car_set_ped_out_ctor(
-                sp,
-                GPtr::from_addr(rd::<u32>(this, 0xC) as usize),
-                rd::<u32>(this, 0x10),
-                u32::from(rd::<u8>(this, 0x18)),
-            );
+            car_set_ped_out_ctor(sp, GPtr::from_addr((v.addr() as u32) as usize), self.door().read(), 1);
+            wr::<u8>(sp, 0x14, self.door_flags_to_clear().read());
+            wr::<u8>(sp, 0x15, self.num_getting_in_to_clear().read());
             car_set_ped_out_process_ped_orig(sp, ped);
-            car_set_ped_out_dtor(sp);
-            close_door_from_outside_dtor(cp);
-        }
-        leave_car_clear_flags(this);
-        return 1;
-    }
-    if priority != 1 {
-        return 0;
-    }
-    let abort_and_clear = || {
-        let r = v_make_abortable(sub(), ped, 1, event);
-        if r != 0 {
-            leave_car_clear_flags(this);
-        }
-        r
-    };
-    if v_get_task_type(sub()) == 0xD4 {
-        if v_get_task_type(sub()) == 0x2CF {
-            return 0;
-        }
-        return abort_and_clear();
-    }
-    let killed =
-        || !event.is_null() && v_event_get_type(event) == 9 && event_damage_has_killed_ped(event) != 0;
-    if v_get_task_type(sub()) == 0x329 && killed() {
-        return abort_and_clear();
-    }
-    if v_get_task_type(sub()) == 0xCE && killed() {
-        return abort_and_clear();
-    }
-    if v_get_task_type(sub()) == 0x32E {
-        if event.is_null() {
-            return 0;
-        }
-        if v_event_get_type(event) == 0x21 || v_event_get_type(event) == 0x42 {
-            if v_event_get_type(event) == 0x21 {
-                wr::<u8>(this, 0x30, 1);
+            car_enter_exit_remove_car_sit_anim(ped);
+            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+            let upz = x(rd::<f32>(rd::<GPtr<u8>>(v, 0x14), 0x28));
+            let h = if upz.fcom(x(rdata::ZERO.get())) == Cmp::Less {
+                let s = X87::from_f64_exact(placeable_get_heading(v)).fadd_m(rdata::PI.get());
+                X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(f32_of(s).to_bits())))
+            } else {
+                X87::from_f64_exact(placeable_get_heading(v))
+            };
+            wr::<f32>(ped, 0x55C, f32_of(h));
+            let h = rd::<f32>(ped, 0x55C);
+            wr::<f32>(ped, 0x558, h);
+            placeable_set_heading(ped, f32::from_bits(h.to_bits()));
+            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+            for i in 0..3 {
+                wr::<u32>(ped, 0x44 + i * 4, rd::<u32>(v, 0x44 + i * 4));
             }
-            if v_make_abortable(sub(), ped, 1, event) == 0 {
+            wr::<u32>(ped, 0x128, rd::<u32>(self.ptr(), 0x10));
+            wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x8000_0000);
+            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+            if rd::<i32>(v, 0x590) == 0 {
+                let dm = || rd::<GPtr<u8>>(self.ptr(), 0x10).byte_add(0x5A0);
+                let door = self.door().read();
+                if damage_manager_get_door_status(dm(), door) == 0
+                    || damage_manager_get_door_status(dm(), self.door().read()) == 2
+                {
+                    let s = damage_manager_get_door_status(dm(), self.door().read());
+                    damage_manager_set_door_status(dm(), self.door().read(), s.wrapping_add(1));
+                }
+            }
+            car_set_ped_out_dtor(sp);
+            return 0;
+        }
+        if ty != 0 {
+            return 0;
+        }
+        // [0] = group (a local), [1] = anim (the ped argument slot)
+        let mut l = [0u32, ped.addr() as u32];
+        let p = buf(&mut l);
+        car_jump_out_compute_anim_id_orig(self.ptr(), p, p.byte_add(4));
+        let time = rd::<u32>(self.anim().get().ptr(), 0x20);
+        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+        v_vehicle_process_open_door(
+            v,
+            ped,
+            self.door().read(),
+            rd::<u32>(p, 0),
+            rd::<u32>(p, 4),
+            time,
+        );
+        0
+    }
+}
+
+#[hook]
+impl TaskComplexLeaveCar {
+    /// `CTaskComplexLeaveCar::CreateSubTask(int32 taskType, CPed*)` (0x641530; the entry is `nop; jmp` to the
+    /// island 0x40181E, which loads the SEH head and jumps back to 0x641536). Allocates from the task pool and
+    /// constructs (null when the pool is full; unknown types null): 0xCA `CTaskSimplePause(-1)` (0x18); 0xCE
+    /// `CTaskComplexGetUpAndStandStill` (0xC); 0xD4 `CTaskSimpleDie(0, +0x24, +0x28, +0x2C)` (0x28); 0x2CC
+    /// `CTaskComplexLeaveBoat(veh +0xC, 0)` (0x14); 0x2CF `CTaskSimpleCarDriveTimed(veh, +0x14)` (0x70); 0x326
+    /// `CTaskSimpleCarCloseDoorFromOutside(veh, door +0x10, +0x1C)` (0x1C); 0x329 `CTaskSimpleCarWaitToSlowDown(veh,
+    /// mode)` (0x14) with mode 2 when +0x1A, else with +0x18 0 for players / 1 for others (`IsPlayer` before the
+    /// allocation), else 2; 0x32A `CTaskSimpleCarWaitForDoorNotToBeInUse(veh, door, null)` (0x14); 0x32D
+    /// `CTaskSimpleCarGetOut(veh, door, +0x1C)` (0x20); 0x32E `CTaskSimpleCarJumpOut(veh, door, +0x1C)` (0x24);
+    /// 0x32F `CTaskSimpleCarForcePedOut(veh, door)` (0x10); 0x330 `CTaskSimpleCarSetPedOut(veh, door, (u8)+0x18)`
+    /// (0x18); 0x337 `CTaskComplexCarSlowBeDraggedOut(veh, door, true)` (0x1C).
+    #[hook(addr = 0x641530, conv = thiscall, name = "CTaskComplexLeaveCar::CreateSubTask", expect = "90 E9 E8 02 DC FF")]
+    pub fn create_sub_task(self, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
+        let f = |o: isize| rd::<u32>(self.ptr(), o);
+        let alloc = |size: u32, ctor: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {
+            let t = task_new(size);
+            if t.is_null() { GPtr::NULL } else { ctor(t) }
+        };
+        match ty {
+            0xCA => alloc(0x18, &|t| pause_ctor(t, -1i32 as u32)),
+            0xCE => alloc(0xC, &get_up_and_stand_still_ctor),
+            0xD4 => alloc(0x28, &|t| simple_die_ctor1(t, 0, f(0x24), f(0x28), f(0x2C))),
+            0x2CC => alloc(0x14, &|t| leave_boat_ctor(t, f(0xC), 0)),
+            0x2CF => alloc(0x70, &|t| car_drive_timed_ctor(t, GPtr::from_addr(f(0xC) as usize), f(0x14))),
+            0x326 => alloc(0x1C, &|t| {
+                close_door_from_outside_ctor(t, GPtr::from_addr(f(0xC) as usize), f(0x10), f(0x1C))
+            }),
+            0x329 => {
+                let mode = if self.die().read() {
+                    2
+                } else if self.sensible_leave_car().read() {
+                    if ped_is_player(ped) != 0 { 0 } else { 1 }
+                } else {
+                    2
+                };
+                alloc(0x14, &|t| wait_to_slow_down_ctor(t, f(0xC), mode))
+            }
+            0x32A => alloc(0x14, &|t| wait_for_door_ctor(t, GPtr::from_addr(f(0xC) as usize), f(0x10), 0)),
+            0x32D => alloc(0x20, &|t| car_get_out_ctor(t, f(0xC), f(0x10), f(0x1C))),
+            0x32E => alloc(0x24, &|t| car_jump_out_ctor(t, f(0xC), f(0x10), f(0x1C))),
+            0x32F => alloc(0x10, &|t| car_force_ped_out_ctor(t, f(0xC), f(0x10))),
+            0x330 => alloc(0x18, &|t| {
+                car_set_ped_out_ctor(t, GPtr::from_addr(f(0xC) as usize), f(0x10), u32::from(self.sensible_leave_car().read_raw()))
+            }),
+            0x337 => alloc(0x1C, &|t| car_slow_be_dragged_out_ctor(t, f(0xC), f(0x10), 1)),
+            _ => GPtr::NULL,
+        }
+    }
+}
+
+impl TaskComplexLeaveCar {
+    /// "ClearFlags" of `CTaskComplexLeaveCar::MakeAbortable`: `veh->ClearGettingOutFlags(+0x20)`, +0x20 = 0,
+    /// `veh->+0x485 -= +0x21`, +0x21 = 0.
+    fn clear_flags(self) {
+        vehicle_clear_getting_out_flags(self.target_vehicle().get().ptr(), u32::from(self.door_flags_set().read()));
+        let v = self.target_vehicle().get().ptr();
+        let n = self.num_getting_in_set().read();
+        self.door_flags_set().write(0);
+        wr::<u8>(v, 0x485, rd::<u8>(v, 0x485).wrapping_sub(n));
+        self.num_getting_in_set().write(0);
+    }
+}
+
+#[hook]
+impl TaskComplexLeaveCar {
+    /// `CTaskComplexLeaveCar::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x641100). No vehicle (+0xC):
+    /// true. Priority 2: the sub-task is asked (result ignored); a ped still in the vehicle gets
+    /// `ComputeTargetDoor` when the door (+0x10) is 0, a stack `CTaskSimpleCarCloseDoorFromOutside(veh, door,
+    /// null)` asked to abort (priority 2), then a stack `CTaskSimpleCarSetPedOut(veh, door, (u8)+0x18)` runs
+    /// `ProcessPed`; both are destroyed (set-ped-out first); ClearFlags; true. Priority 1 (sub-task type
+    /// re-queried for each test): 0xD4 (a dead re-test against 0x2CF), or 0x329 / 0xCE with a damage event (type
+    /// 9) that `HasKilledPed`: the sub-task's answer, ClearFlags when true. 0x32E with an event of type 0x21 / 0x42:
+    /// type 0x21 sets +0x30; when the sub-task aborts: parachute weapon (0x2E in the current slot) + type 0x21 +
+    /// no contact wheels: planes (+0x594 == 4) moving faster than [0x858CC4] blend anim 0x7D (group 0) at 8.0,
+    /// otherwise non-players stop, players blend at 8.0 unless `ProcessVerticalLine(pos, -10.0, ...)` hits;
+    /// else type 0x42 with move z < [0x858EE4] blends at 16.0; false in every case. A remaining event with sub-task
+    /// 0x2CF returns the sub-task's answer (no ClearFlags). Everything else (also priority 0) false.
+    #[hook(addr = 0x641100, conv = thiscall, name = "CTaskComplexLeaveCar::MakeAbortable", expect = "64 A1 00 00 00 00")]
+    pub fn make_abortable(self, ped: Ped, priority: i32, event: GPtr<u8>) -> u8 {
+        if !self.target_vehicle().is_some() {
+            return 1;
+        }
+        let sub = || self.sub_task().get().ptr();
+        if priority == 2 {
+            v_make_abortable(sub(), ped.ptr(), 2, event);
+            if ped.ped_flags().read().bits() & 0x100 != 0 {
+                if self.target_door().read() as u32 == 0 {
+                    leave_car_compute_target_door(self.ptr(), ped.ptr());
+                }
+                let mut cd = [0u32; 7];
+                let cp = buf(&mut cd);
+                close_door_from_outside_ctor(cp, GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), self.target_door().read() as u32, 0);
+                close_door_from_outside_make_abortable(cp, ped.ptr(), 2, event);
+                let mut so = [0u32; 6];
+                let sp = buf(&mut so);
+                car_set_ped_out_ctor(
+                    sp,
+                    GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize),
+                    self.target_door().read() as u32,
+                    u32::from(self.sensible_leave_car().read_raw()),
+                );
+                car_set_ped_out_process_ped_orig(sp, ped.ptr());
+                car_set_ped_out_dtor(sp);
+                close_door_from_outside_dtor(cp);
+            }
+            self.clear_flags();
+            return 1;
+        }
+        if priority != 1 {
+            return 0;
+        }
+        let abort_and_clear = || {
+            let r = v_make_abortable(sub(), ped.ptr(), 1, event);
+            if r != 0 {
+                self.clear_flags();
+            }
+            r
+        };
+        if v_get_task_type(sub()) == 0xD4 {
+            if v_get_task_type(sub()) == 0x2CF {
                 return 0;
             }
-            let slot = rd::<i8>(ped, 0x718) as i32;
-            let wt = rd::<i32>(ped, (slot * 0x1C) as isize + 0x5A0);
-            let speed = if wt == 0x2E
-                && v_event_get_type(event) == 0x21
-                && v_vehicle_get_num_contact_wheels(rd::<GPtr<u8>>(this, 0xC)) == 0
-            {
-                let v = rd::<GPtr<u8>>(this, 0xC);
-                let fast = rd::<i32>(v, 0x594) == 4
-                    && X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(v.byte_add(0x44))))
-                        .fcom(x(g::<f32>(0x858CC4).read()))
-                        == Cmp::Greater;
-                if fast {
-                    0x4100_0000
+            return abort_and_clear();
+        }
+        let killed =
+            || !event.is_null() && v_event_get_type(event) == 9 && event_damage_has_killed_ped(event) != 0;
+        if v_get_task_type(sub()) == 0x329 && killed() {
+            return abort_and_clear();
+        }
+        if v_get_task_type(sub()) == 0xCE && killed() {
+            return abort_and_clear();
+        }
+        if v_get_task_type(sub()) == 0x32E {
+            if event.is_null() {
+                return 0;
+            }
+            if v_event_get_type(event) == 0x21 || v_event_get_type(event) == 0x42 {
+                if v_event_get_type(event) == 0x21 {
+                    self.is_in_air().write(true);
+                }
+                if v_make_abortable(sub(), ped.ptr(), 1, event) == 0 {
+                    return 0;
+                }
+                let slot = ped.active_weapon_slot().read() as i32;
+                let wt = rd::<i32>(ped.ptr(), (slot * 0x1C) as isize + 0x5A0);
+                let speed = if wt == 0x2E
+                    && v_event_get_type(event) == 0x21
+                    && v_vehicle_get_num_contact_wheels(self.target_vehicle().get().ptr()) == 0
+                {
+                    let v = self.target_vehicle().get().ptr();
+                    let fast = rd::<i32>(v, 0x594) == 4
+                        && X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(v.byte_add(0x44))))
+                            .fcom(x(rdata::ONE_FIFTH.get()))
+                            == Cmp::Greater;
+                    if fast {
+                        0x4100_0000
+                    } else {
+                        if ped_is_player(ped.ptr()) == 0 {
+                            return 0;
+                        }
+                        let pos = ent_pos(ped.ptr());
+                        let mut cpb = [0u32; 0xB];
+                        // the entity out-pointer is the original's priority argument slot (holding 1)
+                        let mut ent = [1u32];
+                        let hit = world_process_vertical_line(
+                            pos,
+                            f32::from_bits(0xC120_0000),
+                            buf(&mut cpb),
+                            buf(&mut ent),
+                            1,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                            GPtr::NULL,
+                        );
+                        if hit != 0 {
+                            return 0;
+                        }
+                        0x4100_0000
+                    }
                 } else {
-                    if ped_is_player(ped) == 0 {
+                    if v_event_get_type(event) != 0x42 {
                         return 0;
                     }
-                    let pos = ent_pos(ped);
-                    let mut cpb = [0u32; 0xB];
-                    // the entity out-pointer is the original's priority argument slot (holding 1)
-                    let mut ent = [1u32];
-                    let hit = world_process_vertical_line(
-                        pos,
-                        f32::from_bits(0xC120_0000),
-                        buf(&mut cpb),
-                        buf(&mut ent),
-                        1,
-                        0,
-                        0,
-                        0,
-                        1,
-                        0,
-                        GPtr::NULL,
-                    );
-                    if hit != 0 {
+                    if x(ped.move_speed().z().read()).fcom(x(rdata::MINUS_THREE_TENTHS.get())) != Cmp::Less {
                         return 0;
                     }
-                    0x4100_0000
-                }
-            } else {
-                if v_event_get_type(event) != 0x42 {
-                    return 0;
-                }
-                if x(rd::<f32>(ped, 0x4C)).fcom(x(g::<f32>(0x858EE4).read())) != Cmp::Less {
-                    return 0;
-                }
-                0x4180_0000
-            };
-            anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 0x7D, f32::from_bits(speed));
+                    0x4180_0000
+                };
+                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x7D, f32::from_bits(speed));
+                return 0;
+            }
+        }
+        if event.is_null() || v_get_task_type(sub()) != 0x2CF {
             return 0;
         }
+        v_make_abortable(sub(), ped.ptr(), 1, event)
     }
-    if event.is_null() || v_get_task_type(sub()) != 0x2CF {
-        return 0;
-    }
-    v_make_abortable(sub(), ped, 1, event)
 }
 
 /// Every registration of this module.
 pub const HOOKS: &[HookReg] = &[
     HOOK_CAR_GET_OUT_FINISH_ANIM_CB,
-    HOOK_CAR_GET_OUT_SET_PED_POSITION,
-    HOOK_CAR_GET_OUT_START_ANIM,
-    HOOK_CAR_GET_OUT_PROCESS_PED,
-    HOOK_CAR_JUMP_OUT_MAKE_ABORTABLE,
-    HOOK_CAR_JUMP_OUT_SET_PED_POSITION,
-    HOOK_CAR_JUMP_OUT_COMPUTE_ANIM_ID,
-    HOOK_CAR_JUMP_OUT_START_ANIM,
-    HOOK_CAR_WAIT_TO_SLOW_DOWN_PROCESS_PED,
-    HOOK_CAR_JUMP_OUT_PROCESS_PED,
-    HOOK_LEAVE_CAR_CREATE_SUB_TASK,
-    HOOK_LEAVE_CAR_MAKE_ABORTABLE,
+    HOOK_TASK_SIMPLE_CAR_GET_OUT_SET_PED_POSITION,
+    HOOK_TASK_SIMPLE_CAR_GET_OUT_START_ANIM,
+    HOOK_TASK_SIMPLE_CAR_GET_OUT_PROCESS_PED,
+    HOOK_TASK_SIMPLE_CAR_JUMP_OUT_MAKE_ABORTABLE,
+    HOOK_TASK_SIMPLE_CAR_JUMP_OUT_SET_PED_POSITION,
+    HOOK_TASK_SIMPLE_CAR_JUMP_OUT_COMPUTE_ANIM_ID_TO_HOOK,
+    HOOK_TASK_SIMPLE_CAR_JUMP_OUT_START_ANIM,
+    HOOK_TASK_SIMPLE_CAR_WAIT_TO_SLOW_DOWN_PROCESS_PED,
+    HOOK_TASK_SIMPLE_CAR_JUMP_OUT_PROCESS_PED,
+    HOOK_TASK_COMPLEX_LEAVE_CAR_CREATE_SUB_TASK,
+    HOOK_TASK_COMPLEX_LEAVE_CAR_MAKE_ABORTABLE,
     HOOK_LEAVE_CAR_CREATE_NEXT_SUB_TASK,
 ];
 
@@ -798,9 +818,9 @@ orig! {
 /// veh, true)`; pIgnoreEntity = null.
 // Not registered (PORT-AI-3): split L2 FAIL on every recording (window writes at 0x967F50, CCollision::ProcessColModels
 // statics, differ), unresolved; was hooked with `addr = 0x6479B0, conv = cdecl, expect = "83 EC 0C 53 56"`.
-pub fn car_set_ped_out_position_ped_out_of_collision_port(ped: GPtr<u8>, veh: GPtr<u8>, door: u32) {
+pub fn car_set_ped_out_position_ped_out_of_collision_port(ped: Ped, veh: GPtr<u8>, door: u32) {
     let veh = if veh.is_null() {
-        rd::<GPtr<u8>>(ped, 0x58C)
+        ped.vehicle().get().ptr()
     } else {
         veh
     };
@@ -813,37 +833,37 @@ pub fn car_set_ped_out_position_ped_out_of_collision_port(ped: GPtr<u8>, veh: GP
     } else {
         f32_of(x(rd::<f32>(vm, 0x10)).fchs().fpatan(x(rd::<f32>(vm, 0x14)))).to_bits()
     };
-    wr::<u32>(ped, 0x55C, h);
-    wr::<u32>(ped, 0x558, h);
-    let pm = rd::<GPtr<u8>>(ped, 0x14);
+    wr::<u32>(ped.ptr(), 0x55C, h);
+    wr::<u32>(ped.ptr(), 0x558, h);
+    let pm = ped.matrix().get().ptr();
     if pm.is_null() {
-        wr::<u32>(ped, 0x10, h);
+        wr::<u32>(ped.ptr(), 0x10, h);
     } else {
         matrix_set_rotate_z_only(pm, f32::from_bits(h));
     }
     if rd::<i32>(veh, 0x590) == 5 {
-        let c5 = g::<f32>(0x858B8C).read();
-        let c3 = g::<f32>(0x858C24).read();
+        let c5 = rdata::HALF.get();
+        let c3 = rdata::THREE_TENTHS.get();
         if rd::<u32>(rd::<GPtr<u8>>(veh, 0x384), 0xCC) & 0x400 != 0 {
             let vm = rd::<GPtr<u8>>(veh, 0x14);
             let a = x(rd::<f32>(vm, 0x20)).fmul_m(c5);
             let b = x(rd::<f32>(vm, 0x24)).fmul_m(c5);
             let c = f32_of(x(rd::<f32>(vm, 0x28)).fmul_m(c5));
-            let pm = rd::<GPtr<u8>>(ped, 0x14);
+            let pm = ped.matrix().get().ptr();
             wr::<f32>(pm, 0x30, f32_of(a.fadd_m(rd::<f32>(pm, 0x30))));
             wr::<f32>(pm, 0x34, f32_of(b.fadd_m(rd::<f32>(pm, 0x34))));
             wr::<f32>(pm, 0x38, f32_of(x(c).fadd_m(rd::<f32>(pm, 0x38))));
         }
-        if v_entity_test_collision(ped, 0) != 0 {
-            let pm = rd::<GPtr<u8>>(ped, 0x14);
+        if v_entity_test_collision(ped.ptr(), 0) != 0 {
+            let pm = ped.matrix().get().ptr();
             if rd::<u8>(veh, 0x42B) & 0x40 != 0 {
                 wr::<f32>(pm, 0x38, f32_of(x(rd::<f32>(pm, 0x38)).fsub_m(c3)));
-                if v_entity_test_collision(ped, 0) == 0 {
+                if v_entity_test_collision(ped.ptr(), 0) == 0 {
                     return;
                 }
-                let pm = rd::<GPtr<u8>>(ped, 0x14);
+                let pm = ped.matrix().get().ptr();
                 wr::<f32>(pm, 0x38, f32_of(x(rd::<f32>(pm, 0x38)).fadd_m(c3)));
-                ped_position_ped_out_of_collision(ped, door, veh, 1);
+                ped_position_ped_out_of_collision(ped.ptr(), door, veh, 1);
                 return;
             }
             let a = x(rd::<f32>(pm, 0x10)).fmul_m(c3);
@@ -852,39 +872,35 @@ pub fn car_set_ped_out_position_ped_out_of_collision_port(ped: GPtr<u8>, veh: GP
             wr::<f32>(pm, 0x30, f32_of(x(rd::<f32>(pm, 0x30)).fsub(a)));
             wr::<f32>(pm, 0x34, f32_of(x(rd::<f32>(pm, 0x34)).fsub(b)));
             wr::<f32>(pm, 0x38, f32_of(x(rd::<f32>(pm, 0x38)).fsub_m(c)));
-            if v_entity_test_collision(ped, 0) != 0 {
-                let m = rd::<GPtr<u8>>(ped, 0x14);
+            if v_entity_test_collision(ped.ptr(), 0) != 0 {
+                let m = ped.matrix().get().ptr();
                 let mut t = [0u32; 3];
                 let r = vector_scale(buf(&mut t), f32::from_bits(0x3E99_999A), m.byte_add(0x10));
                 vector_add_assign(m.byte_add(0x30), r);
-                ped_position_ped_out_of_collision(ped, door, veh, 1);
+                ped_position_ped_out_of_collision(ped.ptr(), door, veh, 1);
                 return;
             }
         }
-        let c9 = g::<f32>(0x858C20).read();
+        let c9 = rdata::NINE_TENTHS.get();
         let mx = f32_of(x(rd::<f32>(veh, 0x44)).fmul_m(c9));
         let my = f32_of(x(rd::<f32>(veh, 0x48)).fmul_m(c9));
         let mz = f32_of(x(rd::<f32>(veh, 0x4C)).fmul_m(c9));
-        wr::<f32>(ped, 0x44, mx);
-        wr::<f32>(ped, 0x48, my);
-        wr::<f32>(ped, 0x4C, mz);
-        wr::<f32>(
-            ped,
-            0x4C,
-            f32_of(x(rd::<f32>(ped, 0x4C)).fsub_m(g::<f32>(0x858B1C).read())),
-        );
-        wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) | 1);
-        if rd::<u32>(ped, 0x568) == 0 {
-            wr::<GPtr<u8>>(ped, 0x568, veh);
-            entity_register_reference(veh, ped.byte_add(0x568));
+        ped.move_speed().x().write(mx);
+        ped.move_speed().y().write(my);
+        ped.move_speed().z().write(mz);
+        ped.move_speed().z().write(f32_of(x(ped.move_speed().z().read()).fsub_m(rdata::ONE_TENTH.get())));
+        ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() | 1));
+        if !ped.standing_on_entity().is_some() {
+            ped.standing_on_entity().write(veh.into());
+            entity_register_reference(veh.into(), ped.standing_on_entity().ptr());
         }
         return;
     }
     g::<u32>(0xB7CD68).write(veh.addr() as u32);
     let mut hit = false;
-    let dz = g::<f32>(0x858CC4).read();
+    let dz = rdata::ONE_FIFTH.get();
     for up in [false, true] {
-        let p = ent_pos(ped);
+        let p = ent_pos(ped.ptr());
         let y = f32_of(x(rd::<f32>(p, 4))).to_bits();
         let z = x(rd::<f32>(p, 8));
         let z = f32_of(if up { z.fadd_m(dz) } else { z.fsub_m(dz) }).to_bits();
@@ -893,10 +909,10 @@ pub fn car_set_ped_out_position_ped_out_of_collision_port(ped: GPtr<u8>, veh: GP
             hit = true;
         }
     }
-    let pp = ent_pos(ped);
+    let pp = ent_pos(ped.ptr());
     let vp = ent_pos(veh);
     if world_get_is_line_of_sight_clear(vp, pp, 1, 0, 0, 1, 0, 0, 0) == 0 || hit {
-        ped_position_ped_out_of_collision(ped, door, veh, 1);
+        ped_position_ped_out_of_collision(ped.ptr(), door, veh, 1);
     }
     g::<u32>(0xB7CD68).write(0);
 }
@@ -908,6 +924,13 @@ use sa_pop::bindings::vehicle_is_driver;
 use crate::bindings::vehicle_is_passenger;
 use sa_world::bindings::ped_set_ped_state;
 use crate::views::TaskManager;
+use crate::views::{TaskComplexLeaveCar, TaskSimpleCarWaitToSlowDown};
+use sa_core::view::View;
+use sa_core::rdata;
+use sa_core::timer::TIME_STEP;
+use sa_world::views::Ped;
+use sa_world::views::PedFlags;
+use crate::views::{TaskSimpleCarGetOut, TaskSimpleCarJumpOut};
 orig! {
     /// 0x646CF0 (cdecl `(CVehicle*, int32 door, bool* in, bool* out)`: the door-in-use check of the leave-car task)
     fn car_door_in_use_646cf0(v: GPtr<u8>, door: u32, a: GPtr<u8>, b: GPtr<u8>) = cdecl 0x646CF0 => unported;
@@ -935,16 +958,16 @@ orig! {
 /// ClearFlags and C(0xCE). 0x32F -> C(0x330). 0x330 -> die ? C(0xD4) : C(0x516). 0x337 -> +0x24 = 0x24,
 /// +0x28 = 1000.0, +0x2C = 0.5, vehicle +0x4F8 5 -> 1, C(0xD4). Other types: null.
 #[hook(addr = 0x6419F0, conv = thiscall, name = "CTaskComplexLeaveCar::CreateNextSubTask", expect = "51 53 56 8B F1")]
-pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let c = |ty: i32| leave_car_create_sub_task_orig(this, ty, ped);
+pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let c = |ty: i32| leave_car_create_sub_task_orig(this, ty, ped.ptr());
     let veh = || rd::<GPtr<u8>>(this, 0xC);
-    let in_veh = || rd::<u32>(ped, 0x46C) & 0x100 != 0;
+    let in_veh = || ped.ped_flags().read().bits() & 0x100 != 0;
     let die = || rd::<u8>(this, 0x1A) != 0;
     let force = |this: GPtr<u8>| {
-        leave_car_set_vehicle_flags(this, ped);
-        ped_set_ped_state(ped, 0);
-        leave_car_create_line_up_task(this, ped);
-        leave_car_create_sub_task_orig(this, 0x32F, ped)
+        leave_car_set_vehicle_flags(this, ped.ptr());
+        ped_set_ped_state(ped.ptr(), 0);
+        leave_car_create_line_up_task(this, ped.ptr());
+        leave_car_create_sub_task_orig(this, 0x32F, ped.ptr())
     };
     let door_status_bump = |this: GPtr<u8>| {
         let dm = || rd::<GPtr<u8>>(this, 0xC).byte_add(0x5A0);
@@ -967,17 +990,17 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
             if !in_veh() {
                 return c(0x516);
             }
-            if vehicle_is_passenger(rd::<GPtr<u8>>(ped, 0x58C), ped) == 0
-                && vehicle_is_driver(rd::<GPtr<u8>>(ped, 0x58C), ped) == 0
+            if vehicle_is_passenger(ped.vehicle().get().ptr(), ped.ptr()) == 0
+                && vehicle_is_driver(ped.vehicle().get().ptr(), ped.ptr()) == 0
             {
-                wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFFFF_FEFF);
+                ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFFFF_FEFF));
                 return c(0x516);
             }
-            leave_car_compute_target_door(this, ped);
+            leave_car_compute_target_door(this, ped.ptr());
             // [0] = the pushed-ECX slot (its byte 3 is `in`), [1] = the ped argument slot (its byte 0 is `out`)
             let mut l = [
                 (this.addr() as u32) & 0x00FF_FFFF,
-                (ped.addr() as u32) & 0xFFFF_FF00,
+                (ped.ptr().addr() as u32) & 0xFFFF_FF00,
             ];
             let p = buf(&mut l);
             car_door_in_use_646cf0(veh(), rd::<u32>(this, 0x10), p.byte_add(3), p.byte_add(4));
@@ -991,8 +1014,8 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
         }
         0x329 => {
             if v_vehicle_can_ped_step_out_car(veh(), 0) == 0 {
-                leave_car_set_vehicle_flags(this, ped);
-                ped_set_ped_state(ped, 0);
+                leave_car_set_vehicle_flags(this, ped.ptr());
+                ped_set_ped_state(ped.ptr(), 0);
                 return c(0x32E);
             }
             if car_enter_exit_is_room_for_ped_to_leave_car(veh(), rd::<u32>(this, 0x10) as i32, GPtr::NULL) == 0 {
@@ -1039,12 +1062,12 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
                 }
                 wr::<u32>(this, 0x10, alt);
             }
-            leave_car_set_vehicle_flags(this, ped);
-            ped_set_ped_state(ped, 0);
+            leave_car_set_vehicle_flags(this, ped.ptr());
+            ped_set_ped_state(ped.ptr(), 0);
             if die() {
                 return c(0x337);
             }
-            leave_car_create_line_up_task(this, ped);
+            leave_car_create_line_up_task(this, ped.ptr());
             c(0x32D)
         }
         0x32A => c(0x329),
@@ -1073,10 +1096,10 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8>
             if v.is_null() || rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2 {
                 return c(0x516);
             }
-            if rd::<u8>(this, 0x30) != 0 || rd::<u32>(ped, 0x470) & 0x8_0000 != 0 {
+            if rd::<u8>(this, 0x30) != 0 || ped.ped_flags2().read().bits() & 0x8_0000 != 0 {
                 return c(0x330);
             }
-            leave_car_clear_flags(this);
+            TaskComplexLeaveCar::from(this).clear_flags();
             c(0xCE)
         }
         0x32F => c(0x330),

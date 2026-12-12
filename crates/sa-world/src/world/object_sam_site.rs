@@ -12,7 +12,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::fpu::st0;
 
-use super::common::{entity_pos as pos, g, rd, wr, x, xi};
+use super::common::{entity_pos as pos, g, rd, x, xi};
 use super::mvpb_world::entity_update_rw_matrix;
 
 use crate::bindings::add_explosion;
@@ -34,6 +34,12 @@ use sa_core::bindings::get_atan_of_xy;
 use sa_core::bindings::matrix_mul_vec;
 use sa_core::bindings::matrix_set_rotate_z_only;
 use sa_core::crt::rand_at;
+use crate::views::Object;
+use sa_core::view::View;
+use sa_core::views::PhysicalFlags;
+use sa_core::timer::TIME_STEP;
+use sa_core::timer::TIME_MS;
+use sa_core::timer::PREV_TIME_MS;
 orig! {
     /// `CEntity::SetIsStatic(bool)` (vtable +0x10)
     fn v_set_is_static(e: GPtr<u8>, v: u8) = thiscall vslot 0x10 => unported;
@@ -42,10 +48,6 @@ orig! {
 /// `bAircraftCarrierSamSiteDisabled` (0x8D0A24) and `bArea51SamSiteDisabled` (0xBB4A72), bytes.
 const SAM_CARRIER_OFF: usize = 0x8D_0A24;
 const SAM_AREA51_OFF: usize = 0xBB_4A72;
-/// `CTimer::ms_fTimeStep`, `m_snTimeInMilliseconds`, `m_snPreviousTimeInMilliseconds`
-const TIME_STEP: usize = 0xB7_CB5C;
-const TIME_MS: usize = 0xB7_CB84;
-const PREV_TIME_MS: usize = 0xB7_CB78;
 /// `g_fxMan`
 const FX_MAN: usize = 0xA9_AE80;
 
@@ -69,10 +71,10 @@ const F_RAND: f32 = f32::from_bits(0x3951_B717);
 
 /// The heading write of `ProcessSamSiteBehaviour` (0x5A0A0A..0x5A0A47): `SetRotateZOnly(h - pi/2)` on the
 /// matrix (no null test, as the bytes), the RW matrix, `UpdateRwFrame`.
-fn sam_set_heading(this: GPtr<u8>, h: sa_math::x87::X87) {
-    matrix_set_rotate_z_only(rd::<GPtr<u8>>(this, 0x14), h.fsub_m(F_HALF_PI).to_f32());
-    entity_update_rw_matrix(this);
-    entity_update_rw_frame(this);
+fn sam_set_heading(this: Object, h: sa_math::x87::X87) {
+    matrix_set_rotate_z_only(this.matrix().get().ptr(), h.fsub_m(F_HALF_PI).to_f32());
+    entity_update_rw_matrix(this.into());
+    entity_update_rw_frame(this.into());
 }
 
 /// `CObject::ProcessSamSiteBehaviour()` (0x5A07D0, thiscall). Broken objects (+0x140 bit 10) do nothing; the
@@ -86,11 +88,11 @@ fn sam_set_heading(this: GPtr<u8>, h: sa_math::x87::X87) {
        expect = "83 EC 34 53 56 57",
        route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "atan through GetATanOfXY (ST0 kept extended); SAM sites at Area 51 and the carrier")]
-pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
-    if rd::<u32>(this, 0x140) & 0x400 != 0 {
+pub fn object_process_sam_site_behaviour(this: Object) {
+    if this.object_flags().read().bits() & 0x400 != 0 {
         return;
     }
-    let me = pos(this);
+    let me = pos(this.into());
     let off = if !x(rd::<f32>(me, 0)).fcom(x(F_M1000)).test_parity(0x05) {
         g::<u8>(SAM_CARRIER_OFF).read()
     } else {
@@ -99,7 +101,7 @@ pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
     if off != 0 {
         return;
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get().ptr();
     let heading = st0(get_atan_of_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14))).to_f32();
     let mut target = GPtr::<u8>::NULL;
     let veh = find_player_vehicle(-1, 0);
@@ -116,7 +118,7 @@ pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
             break 'track None;
         }
         let tp = pos(target);
-        let me = pos(this);
+        let me = pos(this.into());
         if !x(rd::<f32>(me, 8)).fsub_m(F_2).fcom(x(rd::<f32>(tp, 8))).test_any(0x41)
             || !x(rd::<f32>(tp, 4)).fcom(x(F_2100)).test_any(0x41)
         {
@@ -141,7 +143,7 @@ pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
             }
             stored = diff.to_f32();
         }
-        let ts = x(g::<f32>(TIME_STEP).read()).fmul_m(F_20TH).to_f32();
+        let ts = x(TIME_STEP.get()).fmul_m(F_20TH).to_f32();
         let abs = if diff.fcom(x(0.0)).test_parity(0x05) { diff } else { diff.fchs() };
         let h = if abs.fcom(x(ts)).test_any(0x41) {
             x(angle)
@@ -153,7 +155,7 @@ pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
         Some((h, stored))
     };
     let Some((h, diff)) = turn else {
-        sam_set_heading(this, x(g::<f32>(TIME_STEP).read()).fmul_m(F_200TH).fadd_m(heading));
+        sam_set_heading(this, x(TIME_STEP.get()).fmul_m(F_200TH).fadd_m(heading));
         return;
     };
     sam_set_heading(this, h);
@@ -161,8 +163,8 @@ pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
         return;
     }
     let tp = pos(target);
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let me = pos(this);
+    let m = this.matrix().get();
+    let me = pos(this.into());
     let dx = x(rd::<f32>(me, 0)).fsub_m(rd::<f32>(tp, 0));
     let dy = x(rd::<f32>(me, 4)).fsub_m(rd::<f32>(tp, 4));
     let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
@@ -173,15 +175,15 @@ pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
     if ad.fcom(x(F_0_1)).test_parity(0x05) {
         return;
     }
-    if g::<u32>(TIME_MS).read() / 4000 == g::<u32>(PREV_TIME_MS).read() / 4000 {
+    if TIME_MS.get() / 4000 == PREV_TIME_MS.get() / 4000 {
         return;
     }
     let mut dir = [0u32; 3];
-    vector_add(p(&mut dir), m.byte_add(0x10), m.byte_add(0x20));
+    vector_add(p(&mut dir), m.ptr().byte_add(0x10), m.ptr().byte_add(0x20));
     let mut src = [0f32; 3];
     let mut ofs = [0.0f32, 2.0, 4.0];
-    matrix_mul_vec(p(&mut src), m, p(&mut ofs));
-    add_projectile(this, 20, src[0], src[1], src[2], 0.0, p(&mut dir), target);
+    matrix_mul_vec(p(&mut src), m.into(), p(&mut ofs));
+    add_projectile(this.into(), 20, src[0], src[1], src[2], 0.0, p(&mut dir), target);
 }
 
 /// `CObject::Explode()` (0x5A1340, thiscall). An object explosion (type 9, 100 ms, sound, no shake value
@@ -194,45 +196,45 @@ pub fn object_process_sam_site_behaviour(this: GPtr<u8>) {
        expect = "64 A1 00 00 00 00",
        route = "L2", hazards = "heap-writes",
        note = "the damage point is (x, z - 1, z) as the bytes (gta-reversed: z - 0.5)")]
-pub fn object_explode(this: GPtr<u8>) {
-    let pp = pos(this);
+pub fn object_explode(this: Object) {
+    let pp = pos(this.into());
     let mut v = [rd::<f32>(pp, 0), rd::<f32>(pp, 4), rd::<f32>(pp, 8)];
     let z = x(v[2]).fadd_m(F_0_5).to_f32();
-    add_explosion(this, find_player_ped(-1), 9, v[0], v[1], z, 100, 1, -1.0, 0);
-    let fx = rd::<u8>(this, 0x144);
+    add_explosion(this.into(), find_player_ped(-1), 9, v[0], v[1], z, 100, 1, -1.0, 0);
+    let fx = this.col_damage_effect().read();
     if fx == 0xCA || fx == 0xC8 {
         v[1] = x(v[2]).fsub_m(F_1).to_f32();
         let mut dir = [0.0f32, 0.0, 1.0];
-        object_damage(this, 10000.0, p(&mut v), p(&mut dir), this, 0x33);
-    } else if rd::<u8>(this, 0x40) & 4 == 0 {
-        wr::<f32>(this, 0x4C, x(rd::<f32>(this, 0x4C)).fadd_m(F_0_5).to_f32());
+        object_damage(this.into(), 10000.0, p(&mut v), p(&mut dir), this.into(), 0x33);
+    } else if !this.physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE) {
+        this.move_speed().z().write(x(this.move_speed().z().read()).fadd_m(F_0_5).to_f32());
         let r = (rand_at(0x5A13EE) & 0xFF) - 0x80;
-        wr::<f32>(this, 0x44, xi(r).fmul_m(F_RAND).fadd_m(rd::<f32>(this, 0x44)).to_f32());
+        this.move_speed().x().write(xi(r).fmul_m(F_RAND).fadd_m(this.move_speed().x().read()).to_f32());
         let r = (rand_at(0x5A1411) & 0xFF) - 0x80;
-        let f = rd::<u32>(this, 0x1C);
-        wr::<f32>(this, 0x48, xi(r).fmul_m(F_RAND).fadd_m(rd::<f32>(this, 0x48)).to_f32());
+        let f = this.flags().read().bits();
+        this.move_speed().y().write(xi(r).fmul_m(F_RAND).fadd_m(this.move_speed().y().read()).to_f32());
         if f & 4 != 0 || f & 0x4_0000 != 0 {
-            v_set_is_static(this, 0);
-            physical_add_to_moving_list(this);
+            v_set_is_static(this.into(), 0);
+            physical_add_to_moving_list(this.into());
         }
     }
-    let info = rd::<GPtr<u8>>(this, 0x160);
+    let info = this.object_info().get().ptr();
     if rd::<u8>(info, 0x20) != 2 {
         return;
     }
     let mut m = [0u32; 0x12];
-    matrix_copy_ctor(p(&mut m), rd::<GPtr<u8>>(this, 0x14));
-    let info = rd::<GPtr<u8>>(this, 0x160);
-    let mut off = [rd::<u32>(info, 0x24), rd::<u32>(info, 0x28), rd::<u32>(info, 0x2C)];
+    matrix_copy_ctor(p(&mut m), this.matrix().get().ptr());
+    let info = this.object_info().get();
+    let mut off = [info.fx_offset().x().read().to_bits(), info.fx_offset().y().read().to_bits(), info.fx_offset().z().read().to_bits()];
     let mut out = [0f32; 3];
     multiply3x3(p(&mut out), p(&mut m), p(&mut off));
-    let pp = pos(this);
+    let pp = pos(this.into());
     let mut at = [
         x(out[0]).fadd_m(rd::<f32>(pp, 0)).to_f32(),
         x(out[1]).fadd_m(rd::<f32>(pp, 4)).to_f32(),
         x(out[2]).fadd_m(rd::<f32>(pp, 8)).to_f32(),
     ];
-    let bp = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x160), 0x30);
+    let bp = rd::<GPtr<u8>>(this.object_info().get().ptr(), 0x30);
     let sys = create_fx_system_bp(g(FX_MAN), bp, p(&mut at), GPtr::NULL, 0);
     if !sys.is_null() {
         fx_play_and_kill(sys);

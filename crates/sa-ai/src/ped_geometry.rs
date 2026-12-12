@@ -40,32 +40,32 @@ orig! {
 /// reproduced. Its colpoint and entity outputs are stack locals (zero-initialised here).
 #[hook(addr = 0x5f1cb0, conv = cdecl, name = "CPedGeometryAnalyser::IsInAir", expect = "83 EC 40 53 56",
        route = "L2", hazards = "stack-residue,uninit-locals", recs = "grove-walk")]
-pub fn is_in_air(ped: GPtr<u8>) -> u32 {
-    let fl = rd::<u32>(ped, 0x46C);
+pub fn is_in_air(ped: Ped) -> u32 {
+    let fl = ped.ped_flags().read().bits();
     if fl & 0x100 != 0 {
         return fl & 0xFFFF_FF00;
     }
     let tm = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C).byte_add(4);
-    if !tm_get_active_task(tm(ped)).is_null() {
-        let t = intel_get_task_swim(rd::<GPtr<u8>>(ped, 0x47C));
+    if !tm_get_active_task(tm(ped.into())).is_null() {
+        let t = intel_get_task_swim(ped.intelligence().read());
         if !t.is_null() {
             return t.addr() as u32 & 0xFFFF_FF00;
         }
-        let t = intel_get_task_jet_pack(rd::<GPtr<u8>>(ped, 0x47C));
+        let t = intel_get_task_jet_pack(ped.intelligence().read());
         if !t.is_null() {
             return t.addr() as u32 & 0xFFFF_FF00;
         }
-        let ty = task_get_type(tm_get_simplest_active_task(tm(ped)));
+        let ty = task_get_type(tm_get_simplest_active_task(tm(ped.into())));
         if ty == 0xFE {
             return 0;
         }
     }
     let mut falling = false;
-    if !tm_get_active_task(tm(ped)).is_null() && task_get_type(tm_get_active_task(tm(ped))) == 0xD3 {
+    if !tm_get_active_task(tm(ped.into())).is_null() && task_get_type(tm_get_active_task(tm(ped.into()))) == 0xD3 {
         falling = true;
     }
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let p: GPtr<f32> = if m.is_null() { ped.byte_add(4).cast() } else { m.byte_add(0x30).cast() };
+    let m = ped.matrix().get();
+    let p: GPtr<f32> = if m.is_null() { ped.ptr().byte_add(4).cast() } else { m.ptr().byte_add(0x30).cast() };
     let mut pos = [p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()];
     let z_end = x(p.wrapping_index(2).read()).fsub_m(1.5).to_f32();
     let mut cp = [0u32; 0x2C / 4];
@@ -85,7 +85,7 @@ pub fn is_in_air(ped: GPtr<u8>) -> u32 {
     ) != 0;
     if !hit && !falling {
         pos[2] = x(pos[2]).fsub_m(1.0).to_f32();
-        let e = world_test_sphere_against_world(sa_math::vector::CVector::new(f32::from_bits(pos[0].to_bits()), f32::from_bits(pos[1].to_bits()), f32::from_bits(pos[2].to_bits())), f32::from_bits(0x3E19_999A), ped.addr() as u32, 1, 0, 0, 0, 0, 0);
+        let e = world_test_sphere_against_world(sa_math::vector::CVector::new(f32::from_bits(pos[0].to_bits()), f32::from_bits(pos[1].to_bits()), f32::from_bits(pos[2].to_bits())), f32::from_bits(0x3E19_999A), ped.ptr().addr() as u32, 1, 0, 0, 0, 0, 0);
         if !e.is_null() {
             hit = true;
         }
@@ -104,7 +104,7 @@ use sa_world::world::common::entity_pos_f as ent_pos;
 /// (`fnstsw ax`).
 #[hook(addr = 0x5f3880, conv = cdecl, name = "CPedGeometryAnalyser::LiesInsideBoundingBox", expect = "8B 4C 24 0C 8B 41 14",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
-pub fn lies_inside_bounding_box(ped: GPtr<u8>, pos: GPtr<f32>, e: GPtr<u8>) -> u8 {
+pub fn lies_inside_bounding_box(ped: Ped, pos: GPtr<f32>, e: GPtr<u8>) -> u8 {
     let ep = ent_pos(e);
     let c = |i: i32| x(pos.wrapping_index(i).read()).fsub_m(ep.wrapping_index(i).read());
     let (dx, dy, dz) = (c(0), c(1), c(2));
@@ -114,7 +114,7 @@ pub fn lies_inside_bounding_box(ped: GPtr<u8>, pos: GPtr<f32>, e: GPtr<u8>) -> u
     if !matches!(r.fmul(r).fcom(sum), Cmp::Greater) {
         return 0;
     }
-    let z = rd::<u32>(ent_pos(ped).cast::<u8>(), 8);
+    let z = rd::<u32>(ent_pos(ped.into()).cast::<u8>(), 8);
     let mut corners = [0f32; 12];
     let mut normals = [0f32; 12];
     let mut ds = [0f32; 4];
@@ -156,6 +156,10 @@ use sa_world::bindings::process_line_of_sight as world_process_line_of_sight;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 
 use sa_core::field::ptr_of as fp;
+use crate::views::PedIntelligence;
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_core::rdata;
 
 /// `CPedGeometryAnalyser::ComputeClosestSurfacePoint(const CVector& pos, const CVector corners[4], CVector& out)`
 /// (0x5F2C10, cdecl). x87, best = `FLT_MAX` (kept in a register; f32 after the first update). For each edge
@@ -324,12 +328,12 @@ pub fn is_wander_path_clear(a: GPtr<f32>, b: GPtr<f32>, max_height_diff: f32, ma
 #[hook(addr = 0x5f5a30, conv = cdecl, name = "CPedGeometryAnalyser::GetIsLineOfSightClear-ped",
        expect = "90 E9 E0 47 E1 FF", route = "L2", hazards = "x87-transcendental,ax-al-return",
        recs = "grove-walk")]
-pub fn get_is_line_of_sight_clear_ped(ped: GPtr<u8>, target: GPtr<f32>, e: GPtr<u8>, dist: GPtr<f32>) -> u8 {
-    let pp = ent_pos(ped);
+pub fn get_is_line_of_sight_clear_ped(ped: Ped, target: GPtr<f32>, e: GPtr<u8>, dist: GPtr<f32>) -> u8 {
+    let pp = ent_pos(ped.into());
     let mut p = [pp.read(), pp.wrapping_index(1).read(), pp.wrapping_index(2).read()];
     let mut t = [target.read(), target.wrapping_index(1).read(), target.wrapping_index(2).read()];
     let mut sphere = [0u32; 5];
-    compute_entity_bounding_sphere(ped, e, fp(&mut sphere));
+    compute_entity_bounding_sphere(ped.into(), e, fp(&mut sphere));
     let mut dir = [
         x(t[0]).fsub_m(p[0]).to_f32(),
         x(t[1]).fsub_m(p[1]).to_f32(),
@@ -341,7 +345,7 @@ pub fn get_is_line_of_sight_clear_ped(ped: GPtr<u8>, target: GPtr<f32>, e: GPtr<
     if col_sphere_intersect_ray(fp(&mut sphere), fp(&mut p), fp(&mut dir), fp(&mut p1), fp(&mut p2)) == 0 {
         return 1;
     }
-    let z = rd::<u32>(ent_pos(ped).cast::<u8>(), 8);
+    let z = rd::<u32>(ent_pos(ped.into()).cast::<u8>(), 8);
     let mut corners = [0f32; 12];
     let mut normals = [0f32; 12];
     let mut ds = [0f32; 4];
@@ -424,10 +428,10 @@ fn clear_target_pass(ped: GPtr<u8>, pp: GPtr<f32>, list: GPtr<GPtr<u8>>, out: GP
         if x(r).fmul_m(r).fcom(dsq).test_any(0x41) {
             continue;
         }
-        if lies_inside_bounding_box(ped, out, e) == 0 {
+        if lies_inside_bounding_box(Ped::from(ped), out, e) == 0 {
             continue;
         }
-        if get_is_line_of_sight_clear_ped(ped, out, e, GPtr::from_raw(dist as *mut f32)) != 0 {
+        if get_is_line_of_sight_clear_ped(Ped::from(ped), out, e, GPtr::from_raw(dist as *mut f32)) != 0 {
             continue;
         }
         let mut u = [
@@ -473,7 +477,7 @@ pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32)
         x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(point, 4)).to_f32(),
     ];
     let dz = x(rd::<f32>(p, 8)).fsub_m(rd::<f32>(point, 8)).fabs();
-    if !dz.fcom(x(g::<f32>(0x85_8B3C).read())).test_any(0x41) {
+    if !dz.fcom(x(rdata::THREE.get())).test_any(0x41) {
         return 0;
     }
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(entity, 0x22) as isize as usize).read();
@@ -486,7 +490,7 @@ pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32)
     let mut normals = [0u32; 12];
     let np: GPtr<u8> = GPtr::from_raw(normals.as_mut_ptr()).cast();
     vector_ctor_iterator(np, 0xC, 4, 0x40_4350);
-    let k = x(radius).fmul_m(g::<f32>(0x85_8B8C).read()).to_f32();
+    let k = x(radius).fmul_m(rdata::HALF.get()).to_f32();
     let z = rd::<u32>(entity_pos(entity), 8);
     let mut corners = [0u32; 12];
     let cp: GPtr<u8> = GPtr::from_raw(corners.as_mut_ptr()).cast();
@@ -502,7 +506,7 @@ pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32)
             .fadd(x(rd::<f32>(point, 4)).fmul_m(rd::<f32>(n, 4)))
             .fadd_m(rd::<f32>(dp, 4 * i))
             .fadd_m(k);
-        if !v.fcom(x(g::<f32>(0x85_8B50).read())).test_any(0x41) {
+        if !v.fcom(x(rdata::ZERO.get())).test_any(0x41) {
             return 0;
         }
     }
@@ -513,15 +517,15 @@ pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32)
 #[hook(addr = 0x5f5d80, conv = cdecl, name = "CPedGeometryAnalyser::ComputeClearTarget", expect = "8B 44 24 08 8B 10 83 EC 44",
        unverified = "mvpj-ai-2-r", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "the original overwrites its own argument slots (see doc)")]
-pub fn compute_clear_target(ped: GPtr<u8>, target: GPtr<f32>, out: GPtr<f32>) {
+pub fn compute_clear_target(ped: Ped, target: GPtr<f32>, out: GPtr<f32>) {
     for i in 0..3 {
         out.wrapping_index(i).write(target.wrapping_index(i).read());
     }
-    let pp = ent_pos(ped);
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
+    let pp = ent_pos(ped.into());
+    let intel = PedIntelligence::from(ped.intelligence().read());
     let mut dist = 0f32;
-    clear_target_pass(ped, pp, intel.byte_add(0xE0).cast(), out, &mut dist);
-    clear_target_pass(ped, pp, intel.byte_add(0x130).cast(), out, &mut dist);
+    clear_target_pass(ped.into(), pp, intel.ptr().byte_add(0xE0).cast(), out, &mut dist);
+    clear_target_pass(ped.into(), pp, intel.ptr().byte_add(0x130).cast(), out, &mut dist);
     let mut u = [
         x(pp.read()).fsub_m(out.read()).to_f32(),
         x(pp.wrapping_index(1).read()).fsub_m(out.wrapping_index(1).read()).to_f32(),
@@ -567,16 +571,16 @@ pub fn compute_clear_target(ped: GPtr<u8>, target: GPtr<f32>, out: GPtr<f32>) {
        expect = "8B 54 24 04 8B 42 14",
        route = "L2", hazards = "x87-transcendental",
        note = "FPATAN modelled (sa_math::x87)")]
-pub fn compute_ped_shot_side(ped: GPtr<u8>, pos: GPtr<u8>) -> i32 {
-    let p = entity_pos(ped);
+pub fn compute_ped_shot_side(ped: Ped, pos: GPtr<u8>) -> i32 {
+    let p = entity_pos(ped.into());
     let y = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(p, 0)).fchs();
     let xx = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(p, 4));
     let mut a = y
         .fpatan(xx)
-        .fsub_m(rd::<f32>(ped, 0x558))
-        .fadd_m(g::<f32>(0x85_9AB0).read());
-    if !a.fcom(x(g::<f32>(0x85_8B50).read())).test_parity(0x05) {
-        a = a.fadd_m(g::<f32>(0x85_8CBC).read());
+        .fsub_m(ped.current_rotation().read())
+        .fadd_m(rdata::QUARTER_PI.get());
+    if !a.fcom(x(rdata::ZERO.get())).test_parity(0x05) {
+        a = a.fadd_m(rdata::TWO_PI.get());
     }
     ftol32(a.fmul_m(g::<f32>(0x85_8FB8).read()))
 }
@@ -587,8 +591,8 @@ pub fn compute_ped_shot_side(ped: GPtr<u8>, pos: GPtr<u8>) -> i32 {
 #[hook(addr = 0x5F3640, conv = cdecl, name = "CPedGeometryAnalyser::ComputePedHitSide-physical", expect = "8B 44 24 08 83 C0 44",
        route = "L2", hazards = "stack-residue",
        note = "the original rewrites its caller's argument slot (physical + 0x44); not reproduced")]
-pub fn compute_ped_hit_side_physical(ped: GPtr<u8>, physical: GPtr<u8>) -> i32 {
-    crate::bindings::compute_ped_hit_side_pos(ped, physical.byte_add(0x44))
+pub fn compute_ped_hit_side_physical(ped: Ped, physical: GPtr<u8>) -> i32 {
+    crate::bindings::compute_ped_hit_side_pos(ped.into(), physical.byte_add(0x44))
 }
 
 pub const HOOKS: &[HookReg] = &[

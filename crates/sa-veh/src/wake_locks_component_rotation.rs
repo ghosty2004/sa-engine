@@ -7,7 +7,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-use crate::common::{f32_of, g, jne_mask, rd, wr, x};
+use crate::common::{f32_of, jne_mask, rd, wr, x};
 
 use sa_core::bindings::matrix_attach;
 use sa_world::bindings::matrix_dtor;
@@ -19,13 +19,14 @@ use sa_core::bindings::matrix_set_rotate_z;
 use sa_core::bindings::matrix_update_rw;
 use sa_stream::bindings::ped_is_player;
 use sa_core::bindings::matrix_rotate_z;
+use sa_core::timer::TIME_STEP;
 
 /// Kept as in the original: when all 32 points stay alive the count is not written. A phase B
 /// native: the loop branches back to 0x6F0E23, inside the 5 bytes a hook would patch (and a caller
 /// keeps ECX across the call).
 #[sa_core::native(addr = 0x6F0E20, conv = thiscall, name = "CBoat::PruneWakeTrail")]
 pub fn boat_prune_wake_trail(this: GPtr<u8>) {
-    let ts = || g::<f32>(0xB7_CB5C).read();
+    let ts = || TIME_STEP.get();
     let mut i: u16 = 0;
     loop {
         let o = 0x748 + 4 * isize::from(i as i16);

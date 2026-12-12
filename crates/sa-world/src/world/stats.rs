@@ -25,8 +25,6 @@ sa_core::globals! {
 
 /// `gString` (0xB71670), the shared text buffer `GetStatID` prints into.
 const G_STRING: usize = 0xB71670;
-/// the byte `FindCriminalRatingNumber` tests at 0x96918C (gr: `CCheat::...`-independent flag; unnamed)
-const RATING_FLAG_96918C: usize = 0x96918C;
 
 pub use crate::bindings::german_game;
 pub use sa_core::bindings::sprintf1 as sprintf_i;
@@ -142,7 +140,7 @@ pub fn find_criminal_rating_number() -> i32 {
     st = st.fadd(xi(si(0x80)));
     st = st.fadd(xi(si(0x7C)));
     let mut r = ftol32(st);
-    let penalty = g::<u8>(RATING_FLAG_96918C).read() != 0
+    let penalty = HAS_PLAYER_CHEATED.get() != 0
         || !xi(si(0x44)).fcom(X87::zero()).test_any(0x41);
     if penalty {
         r = ftol32(xi(r).fsub(xi(si(0x44)).fmul_m(10.0)));
@@ -371,7 +369,7 @@ fn update_counter(reaction_fat: usize, counter: usize, threshold: usize, amount:
         display_script_stat_update_message(1, 0x16, f32::from_bits(g::<u32>(amount).read()));
         return;
     }
-    let step = g::<f32>(0xB7CB5C).read();
+    let step = TIME_STEP.get();
     let add = ftol32(x(step).fmul_m(f32::from_bits(0x3CA3_D70A)).fmul_m(1000.0));
     g::<u32>(counter).write(g::<u32>(counter).read().wrapping_add(add as u32));
 }
@@ -437,6 +435,8 @@ const STAT_FAT: usize = 0xB793D4;
 const STAT_MUSCLE: usize = 0xB793DC;
 
 use sa_core::field::gf;
+use crate::world::cheat::HAS_PLAYER_CHEATED;
+use sa_core::timer::TIME_STEP;
 
 /// `fild dword` of an accumulator, plus 2^32 when negative (the unsigned conversion).
 fn units(addr: usize) -> X87 {

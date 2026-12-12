@@ -20,6 +20,9 @@ use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::ped_mi_can_be_created_at_this_attractor;
 use sa_world::bindings::placeable_get_matrix;
 use sa_world::bindings::ik_look_at;
+use sa_anim::ik::G_IK_CHAIN_MAN;
+use sa_world::views::Ped;
+use sa_core::view::View;
 orig! {
     /// `CEvent::GetEventType()` (vtable slot 4)
     fn event_get_type(e: GPtr<u8>) -> u32 = thiscall vslot 0x4 => unported;
@@ -29,8 +32,6 @@ orig! {
     fn weather_is_rainy() -> u8 = cdecl 0x4ABF50 => unported;
 }
 
-/// `g_ikChainMan`
-const IK_CHAIN_MAN: usize = 0xC15448;
 
 /// `CEventAttractor::AffectsPed(CPed*)` (0x4AF4B0, thiscall, `ret 4`). Not alive → 0. For an `EVENT_ATTRACTOR` (0x1B):
 /// no entity (+0x18) or an inactive effect → 0. A `TASK_COMPLEX_BE_IN_COUPLE` (0x4BF) → 0. A cop (ped type 6) with an
@@ -43,8 +44,8 @@ const IK_CHAIN_MAN: usize = 0xC15448;
 /// Returns AL; EAX's upper bytes are callee residue in the original (not reproduced).
 #[hook(addr = 0x4AF4B0, conv = thiscall, name = "CEventAttractor::AffectsPed", expect = "83 EC 0C 53 8B 5C 24 14",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
-pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    if ped_is_alive(ped) as u8 == 0 {
+pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
+    if ped_is_alive(ped.ptr()) as u8 == 0 {
         return 0;
     }
     if event_get_type(this) == 0x1B && rd::<u32>(this, 0x18) == 0 {
@@ -53,10 +54,10 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if event_get_type(this) == 0x1B && is_effect_active(rd::<GPtr<u8>>(this, 0x18), rd::<GPtr<u8>>(this, 0x14)) == 0 {
         return 0;
     }
-    if !intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 0x4BF).is_null() {
+    if !intel_find_task_by_type(ped.intelligence().read(), 0x4BF).is_null() {
         return 0;
     }
-    if rd::<u32>(ped, 0x598) == 6 && event_get_type(this) == 0x1B {
+    if ped.ped_type().read() as u32 == 6 && event_get_type(this) == 0x1B {
         if rd::<u32>(find_player_wanted(-1), 0x2C) != 0 {
             return 0;
         }
@@ -64,11 +65,11 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         if rd::<u8>(fx, 0x34) != 5 {
             return 0;
         }
-        if ped_mi_can_be_created_at_this_attractor(i32::from(rd::<i16>(ped, 0x22)), fx.byte_add(0x38)) == 0 {
+        if ped_mi_can_be_created_at_this_attractor(i32::from(ped.model_index().read() as i16), fx.byte_add(0x38)) == 0 {
             return 0;
         }
     }
-    let active = tm_get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
+    let active = tm_get_active_task(ped.intelligence().read().byte_add(4));
     if !active.is_null() && rd::<u8>(this, 0x1C) == 0 && task_get_type(active) == 0xE9 {
         return 0;
     }
@@ -84,8 +85,8 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if random_in_range(0, 100) >= i32::from(rd::<u8>(rd::<GPtr<u8>>(this, 0x14), 0x36)) {
         return 1;
     }
-    let ik = GPtr::<u8>::from_addr(IK_CHAIN_MAN);
-    if ik_is_looking(ik, ped) != 0 {
+    let ik = G_IK_CHAIN_MAN.ptr().cast();
+    if ik_is_looking(ik, ped.ptr()) != 0 {
         return 0;
     }
     let time = random_in_range(2000, 4000);
@@ -94,7 +95,7 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mut point = [0f32; 3];
     let pp: GPtr<u8> = GPtr::from_raw(point.as_mut_ptr()).cast();
     matrix_mul_vector(pp.cast::<u8>(), m, fx);
-    ik_look_at(ik, GPtr::from_addr(0x85B1FC), ped, GPtr::NULL, (time as u32) as i32, (-1i32 as u32) as i32, pp, 0, f32::from_bits(0x3E80_0000), 500, 3, 0);
+    ik_look_at(ik, GPtr::from_addr(0x85B1FC), ped.ptr(), GPtr::NULL, (time as u32) as i32, (-1i32 as u32) as i32, pp, 0, f32::from_bits(0x3E80_0000), 500, 3, 0);
     0
 }
 

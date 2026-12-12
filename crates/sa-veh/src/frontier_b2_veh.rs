@@ -38,6 +38,8 @@ use sa_stream::modelinfo::clump::set_frame_hierarchy_id;
 use sa_stream::bindings::{get_frame_from_id, model_info_add_ref, ped_is_player, set_atomic_render_callback};
 use sa_stream::modelinfo::vehicle::call::set_atomic_flag;
 use sa_world::bindings::{get_pad_from_player, physical_apply_move_force_5429f0, physical_apply_turn_force, vector_scale};
+use sa_stream::modelinfo::atomic::CREATE_DAMAGED_VERSION;
+use sa_world::world::replay_playback::REPLAY_MODE;
 
 orig! {
     fn v_get_tow_hitch_pos(v: GPtr<u8>, out: GPtr<u8>, always: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xEC => unported;
@@ -78,12 +80,12 @@ fn upgrade_atomic_rendering(atomic: GPtr<u8>, mi: GPtr<u8>, flag_alpha: bool) {
 pub fn vehicle_create_replacement_atomic(this: Vehicle, mi: GPtr<u8>, frame: GPtr<u8>, id: u32, damaged: u32, wheel: u32) -> GPtr<u8> {
     let damaged = damaged as u8 != 0;
     if damaged {
-        g::<u8>(0xA9_B0B0).write(1);
+        CREATE_DAMAGED_VERSION.set(1);
     }
     let atomic = v_create_instance(mi);
     model_info_add_ref(mi.cast());
     let own = rd::<GPtr<u8>>(atomic, 4);
-    rp_clump_add_atomic(rd(this.into(), 0x18), atomic);
+    rp_clump_add_atomic(this.rw_object().read(), atomic);
     if wheel as u8 != 0 {
         let m = own.byte_add(0x10);
         for (o, v) in [(0x28, 0x3F80_0000u32), (0x14, 0x3F80_0000), (0, 0x3F80_0000)] {
@@ -104,7 +106,7 @@ pub fn vehicle_create_replacement_atomic(this: Vehicle, mi: GPtr<u8>, frame: GPt
     set_atomic_id(atomic, id & !3);
     set_atomic_flag(atomic, if damaged { 2 } else { 1 });
     upgrade_atomic_rendering(atomic, mi, false);
-    g::<u8>(0xA9_B0B0).write(0);
+    CREATE_DAMAGED_VERSION.set(0);
     atomic
 }
 
@@ -112,7 +114,7 @@ pub fn vehicle_create_replacement_atomic(this: Vehicle, mi: GPtr<u8>, frame: GPt
        this = "CVehicle", route = "L2", hazards = "heap-writes,stack-residue",
        note = "the alpha flag lives in the low byte of the caller's modelIndex argument slot")]
 pub fn vehicle_add_replacement_upgrade(this: Vehicle, model: i32, node: u32) {
-    let frame = get_frame_from_id(rd(this.into(), 0x18), node as i32);
+    let frame = get_frame_from_id(this.rw_object().read(), node as i32);
     let mut removed = 0u32;
     let rp = addr32(GPtr::from_raw(&mut removed as *mut u32).cast::<u8>());
     frame_for_all_objects(frame, 0x6D_33B0, rp);
@@ -121,13 +123,13 @@ pub fn vehicle_add_replacement_upgrade(this: Vehicle, model: i32, node: u32) {
     let atomic = v_create_instance(mi);
     model_info_add_ref(mi.cast());
     let own = rd::<GPtr<u8>>(atomic, 4);
-    rp_clump_add_atomic(rd(this.into(), 0x18), atomic);
+    rp_clump_add_atomic(this.rw_object().read(), atomic);
     rp_atomic_set_frame(atomic, frame);
     rw_frame_destroy(own);
     set_atomic_id(atomic, removed & !3);
     set_atomic_flag(atomic, 1);
     upgrade_atomic_rendering(atomic, GPtr::from_addr(model as u32 as usize), false);
-    g::<u8>(0xA9_B0B0).write(0);
+    CREATE_DAMAGED_VERSION.set(0);
     if node == 0x13 {
         if HandlingData::from(this.handling_data().read()).model_flags().read().contains(HandlingModelFlags::DOUBLE_EXHAUST) {
             let a = create_replacement_atomic_call(this.into(), mi, frame, removed, 0, 1);
@@ -137,7 +139,7 @@ pub fn vehicle_add_replacement_upgrade(this: Vehicle, model: i32, node: u32) {
         }
     } else if node == 0xC || node == 0xD {
         let vmi = model_info(i32::from(this.model_index().read() as i16));
-        setup_clump_after_vehicle_upgrade(rd(this.into(), 0x18), rd(vmi, 0x24), u32::from(rd::<u8>(vmi, 0x31)));
+        setup_clump_after_vehicle_upgrade(this.rw_object().read(), rd(vmi, 0x24), u32::from(rd::<u8>(vmi, 0x31)));
     }
     if !v_as_damage_atomic_model_info(mi).is_null() {
         create_replacement_atomic_call(this.into(), mi, frame, removed, 1, 0);
@@ -161,7 +163,7 @@ pub fn vehicle_add_replacement_upgrade(this: Vehicle, model: i32, node: u32) {
        note = "the alpha flag lives in the low byte of the caller's model-info argument slot")]
 pub fn vehicle_create_upgrade_atomic(this: Vehicle, mi: GPtr<u8>, desc: GPtr<u8>, parent: GPtr<u8>, damaged: u32) -> GPtr<u8> {
     if damaged as u8 != 0 {
-        g::<u8>(0xA9_B0B0).write(1);
+        CREATE_DAMAGED_VERSION.set(1);
     }
     let atomic = v_create_instance(mi);
     let frame = rd::<GPtr<u8>>(atomic, 4);
@@ -171,14 +173,14 @@ pub fn vehicle_create_upgrade_atomic(this: Vehicle, mi: GPtr<u8>, desc: GPtr<u8>
         wr::<u32>(m, 0x30 + o, rd(desc, o));
     }
     rw_matrix_update(m);
-    rp_clump_add_atomic(rd(this.into(), 0x18), atomic);
+    rp_clump_add_atomic(this.rw_object().read(), atomic);
     rw_frame_add_child(parent, frame);
     model_info_add_ref(mi.cast());
     set_atomic_id(atomic, if damaged as u8 != 0 { 2 } else { 1 });
     set_atomic_flag(atomic, 0x800);
     set_atomic_flag(atomic, 0x400);
     upgrade_atomic_rendering(atomic, mi, true);
-    g::<u8>(0xA9_B0B0).write(0);
+    CREATE_DAMAGED_VERSION.set(0);
     atomic
 }
 
@@ -190,8 +192,8 @@ pub fn vehicle_add_upgrade(this: Vehicle, model: i32, index: i32) {
     let vmi = model_info(i32::from(this.model_index().read() as i16));
     let umi = model_info(model);
     let mut desc = rd::<GPtr<u8>>(vmi, 0x5C).byte_add(0xB4 + 0x20 * index as isize);
-    let frame = get_frame_from_id(rd(this.into(), 0x18), rd(desc, 0x1C));
-    rp_clump_for_all_atomics(rd(this.into(), 0x18), 0x6D_3300, index as u32);
+    let frame = get_frame_from_id(this.rw_object().read(), rd(desc, 0x1C));
+    rp_clump_for_all_atomics(this.rw_object().read(), 0x6D_3300, index as u32);
     vehicle_create_upgrade_atomic(this, umi, desc, frame, 0);
     if rd::<i32>(desc, 0x1C) == 1 {
         return;
@@ -216,7 +218,7 @@ pub fn vehicle_add_upgrade(this: Vehicle, model: i32, index: i32) {
         frame_for_all_children(frame, 0x6D_26D0, 1);
     }
     let vmi = model_info(i32::from(this.model_index().read() as i16));
-    setup_clump_after_vehicle_upgrade(rd(this.into(), 0x18), rd(vmi, 0x24), u32::from(rd::<u8>(vmi, 0x31)));
+    setup_clump_after_vehicle_upgrade(this.rw_object().read(), rd(vmi, 0x24), u32::from(rd::<u8>(vmi, 0x31)));
 }
 
 #[hook]
@@ -228,10 +230,10 @@ impl Automobile {
         if driver.is_null() || ped_is_player(driver.into()) == 0 {
             return;
         }
-        if get_pad_from_player(rd(self.into(), 0x460)).is_null() {
+        if get_pad_from_player(self.driver().get().ptr()).is_null() {
             return;
         }
-        if horn_just_down(get_pad_from_player(rd(self.into(), 0x460))) == 0 {
+        if horn_just_down(get_pad_from_player(self.driver().get().ptr())) == 0 {
             return;
         }
         let below = || !x(self.wheels_suspension_compression().at(0).read()).fcom(x(ONE_870FD0.get())).test_parity(5);
@@ -264,7 +266,7 @@ impl Train {
     #[hook(addr = 0x6F6850, conv = thiscall, name = "CTrain::RemoveRandomPassenger", expect = "6A FF 68 1B 8B 84 00",
            this = "CTrain", route = "L2", hazards = "heap-writes", note = "rand site 0x6F6969")]
     pub fn remove_random_passenger(self) {
-        if g::<u8>(0xA4_3088).read() == 1 {
+        if REPLAY_MODE.get() == 1 {
             return;
         }
         let p = find_player_ped(-1);
@@ -275,7 +277,7 @@ impl Train {
         if !task.is_null() && (v_get_task_type(task) == 0x2BD || v_get_task_type(task) == 0x2BC) && rd::<GPtr<u8>>(task, 0xC) == self.ptr() {
             return;
         }
-        let dir = (u32::from(rd::<u8>(self.into(), 0x5B8)) >> 6) & 1;
+        let dir = (u32::from(rd::<u8>(self.ptr(), 0x5B8)) >> 6) & 1;
         let p = find_player_ped(-1);
         if rd::<u32>(p, 0x46C) & 0x100 != 0 && rd::<GPtr<u8>>(p, 0x58C) == self.ptr() {
             let drives = GPtr::<u8>::from(self.driver().read()) == p;
@@ -283,7 +285,7 @@ impl Train {
                 return;
             }
         }
-        if rd::<u8>(self.into(), 0x5CB) & 0xF == 0 {
+        if rd::<u8>(self.ptr(), 0x5CB) & 0xF == 0 {
             return;
         }
         let slot = self.ptr().byte_add(0x5CC);
@@ -307,8 +309,8 @@ impl Train {
             return;
         }
         wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) | 0x4_0000);
-        let c = rd::<u8>(self.into(), 0x5CB);
-        wr::<u8>(self.into(), 0x5CB, ((c.wrapping_sub(1) ^ c) & 0xF) ^ c);
+        let c = rd::<u8>(self.ptr(), 0x5CB);
+        wr::<u8>(self.ptr(), 0x5CB, ((c.wrapping_sub(1) ^ c) & 0xF) ^ c);
         wr::<GPtr<u8>>(slot, 0, ped);
         entity_register_reference(ped, slot);
         let t = task_new(0x1C);
@@ -333,13 +335,13 @@ fn link_trailer(this: GPtr<u8>, tractor: GPtr<u8>) {
 }
 
 /// The original keeps it in the caller's `placeOnRoad` argument slot (not modelled).
-fn copy_heading(this: GPtr<u8>, tractor: GPtr<u8>) {
+fn copy_heading(this: Automobile, tractor: GPtr<u8>) {
     let h = placeable_heading(tractor).to_f32();
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = this.matrix().get();
     if m.is_null() {
-        wr::<f32>(this, 0x10, h);
+        this.placement().heading().write(h);
     } else {
-        matrix_set_rotate_z_only(m, h);
+        matrix_set_rotate_z_only(m.into(), h);
     }
 }
 
@@ -374,9 +376,9 @@ impl Automobile {
         let hp = GPtr::from_raw(hitch.as_mut_ptr()).cast::<u8>();
         let model = rd::<i16>(tractor, 0x22);
         if model == 0x20D || model == 0x213 {
-            wr::<u16>(rd(self.into(), 0x4C4), 0x86C, g::<u16>(0x8D_3140).read());
+            wr::<u16>(self.towing_vehicle().get().ptr(), 0x86C, g::<u16>(0x8D_3140).read());
         }
-        copy_heading(self.into(), tractor);
+        copy_heading(self, tractor);
         if v_get_tow_hitch_pos(self.into(), hp, 1, self.into()) == 0 || v_get_tow_bar_pos(tractor, bp, 1, self.into()) == 0 {
             return 0;
         }
@@ -403,7 +405,7 @@ impl Trailer {
            this = "CTrailer", route = "L2", hazards = "heap-writes,x87-transcendental",
            note = "FPATAN heading kept in the caller's placeOnRoad argument slot")]
     pub fn set_tow_link(self, tractor: GPtr<u8>, place: u32) -> u8 {
-        if tractor.is_null() || !matches!(rd::<u8>(self.into(), 0x36) >> 3, 3 | 0xA | 4) {
+        if tractor.is_null() || !matches!(self.info().status().get(), 3 | 0xA | 4) {
             return 0;
         }
         link_trailer(self.into(), tractor);
@@ -434,7 +436,7 @@ impl Trailer {
             ];
             placeable_set_posn(self.into(), GPtr::from_raw(np.as_mut_ptr()));
             for o in [0x44isize, 0x48, 0x4C] {
-                wr::<u32>(self.into(), o, rd(tractor, o));
+                wr::<u32>(self.ptr(), o, rd(tractor, o));
             }
             automobile_place_on_road_properly(self.into());
         }

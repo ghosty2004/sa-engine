@@ -41,7 +41,7 @@ pub(crate) fn find_orientation_abi(e: GPtr<u8>) -> f64 {
 /// The inlined `CPlaceable::GetMatrix`: `AllocateMatrix` + `CSimpleTransform::UpdateMatrix` when +0x14 is null.
 fn matrix(e: GPtr<u8>) -> GPtr<u8> {
     if rd::<GPtr<u8>>(e, 0x14).is_null() {
-        allocate_matrix(e);
+        allocate_matrix(e.into());
         update_matrix(e.byte_add(4), rd(e, 0x14));
     }
     rd(e, 0x14)
