@@ -22,6 +22,11 @@
                                             (regenerate both generators afterwards); catalog/state.csv gets L2 / L3
                                             for the rows with evidence (progress.py set), NOCALLS rows keep their state
   batch-l2.py record                        queue.py statuses: L2 for every hook with evidence (bulk)
+  batch-l2.py plan-hooks @FILE...           plan registered hooks by address, verified ones too (batch column
+                                            `verified`): the per-hook sweep for the `implemented` / `L1` rows of
+                                            the default set; every row split, route L3-only l3
+  batch-l2.py promote-hooks [@FILE]         catalog/state.csv L2 / L3 for the planned verified hooks with evidence
+                                            (no source change: they are in the default set already)
 
 Run kinds (from the queue row; a writer's `route` is a hint, the hazards decide how it can run; route
 L1-pure rows run as l2 too: an L2 result is evidence, `sa-oracle l1` stays the route for those without calls):
@@ -145,6 +150,60 @@ def plan(args):
     for r in out:
         n[r["kind"]] = n.get(r["kind"], 0) + 1
     print(f"batch-l2: {len(out)} hooks in {len(want)} batches: " + ", ".join(f"{k} {v}" for k, v in sorted(n.items())))
+
+
+def plan_hooks(args):
+    """Plan registered hooks by address (`@FILE`: one 0x address per line, `#` comments), verified ones too:
+    their batch column is `verified` (an unverified hook keeps its batch id). Every row runs as split, route
+    L3-only as l3 (the VERIFY-PROMOTE-1 choice for L2 rows)."""
+    want = set()
+    for a in args:
+        for k in hookattrs_items(a):
+            want.add(int(k, 16))
+    rows, seen = [], set()
+    for h in vqueue.hookattrs.hooks(ROOT):
+        if h["addr"] not in want or h["addr"] in seen:
+            continue
+        seen.add(h["addr"])
+        r = {"address": f"0x{h['addr']:X}", "name": h["name"], "batch": h.get("unverified") or "verified",
+             "route": h.get("route", ""), "hazards": h.get("hazards", "none") or "none"}
+        r["kind"] = "l3" if r["route"] == "L3-only" else "split"
+        rows.append(r)
+    missing = want - seen
+    if missing:
+        sys.exit(f"batch-l2: not a registered hook: {', '.join(f'0x{a:X}' for a in sorted(missing))}")
+    write_tsv(PLAN, rows, ["address", "name", "batch", "route", "hazards", "kind"])
+    n = {}
+    for r in rows:
+        n[r["kind"]] = n.get(r["kind"], 0) + 1
+    print(f"batch-l2: {len(rows)} hooks: " + ", ".join(f"{k} {v}" for k, v in sorted(n.items())))
+
+
+def hookattrs_items(value):
+    return list(vqueue.hookattrs.list_items(value))
+
+
+def promote_hooks(args):
+    """Verified hooks (batch `verified` in the plan) with L2 / L3 evidence in verdicts.tsv: catalog/state.csv
+    gets L2 / L3 (progress.py set); a row already at that state or above is left alone. Only the addresses of
+    `@FILE` when given. Nothing changes in the sources: the hooks are in the default set already."""
+    only = set()
+    for a in args:
+        only |= {int(k, 16) for k in hookattrs_items(a)}
+    rank = {"L2": 1, "L3": 2}
+    state = {int(r["address"], 16): r["state"] for r in csv.DictReader((ROOT / "catalog/state.csv").open())}
+    n = {}
+    for r in read_tsv(OUT / "verdicts.tsv"):
+        a = int(r["address"], 16)
+        if r["batch"] != "verified" or r["verdict"] not in rank or (only and a not in only):
+            continue
+        if rank.get(state.get(a, ""), 0) >= rank[r["verdict"]]:
+            continue
+        subprocess.run([sys.executable, "-I", str(ROOT / "tools/catalog/progress.py"), "set", r["address"],
+                        r["verdict"], f"batch-l2 per-hook evidence (verified hook): {r['evidence']}"], check=True,
+                       cwd=ROOT, stdout=subprocess.DEVNULL)
+        n[r["verdict"]] = n.get(r["verdict"], 0) + 1
+    print("batch-l2: verified hooks promoted: " + (", ".join(f"{k} {v}" for k, v in sorted(n.items())) or "none"))
 
 
 def verdicts():
@@ -294,7 +353,7 @@ def l3_hookoff(hooks, recname, recpath, lane, tag):
     rep.unlink(missing_ok=True)
     addrs = ",".join(h["address"] for h in hooks)
     env = dict(os.environ, LANE=str(lane), SA_ROOT=str(sa_root()), L3_REPORT_COPY=str(rep),
-               SA_UNVERIFIED=",".join(sorted({h["batch"] for h in hooks})))
+               SA_UNVERIFIED=",".join(sorted({h["batch"] for h in hooks} - {"verified"})))
     log = OUT / "logs" / f"{tag}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("w") as f:
@@ -365,6 +424,8 @@ def run(args):
     ap.add_argument("--kind", default="l2", choices=("l2", "heap", "split", "l3"))
     ap.add_argument("--chunk", type=int, default=150)
     ap.add_argument("--only", default="")
+    ap.add_argument("--subset", default="", help="@FILE or 0xA,...: only these planned hooks, skipping as usual "
+                    "(those with evidence, uncalled on REC): one lane per part of a plan")
     ap.add_argument("--rerun", action="store_true", help="also hooks already run on this recording")
     o = ap.parse_args(args)
     recs = recordings()
@@ -374,10 +435,13 @@ def run(args):
     v = verdicts()
     nocall = uncalled()
     only = {int(x, 16) for x in o.only.split(",") if x}
+    subset = {int(x, 16) for x in hookattrs_items(o.subset)} if o.subset else None
     todo = []
     for h in read_tsv(PLAN):
         a = int(h["address"], 16)
         if only and a not in only:
+            continue
+        if subset is not None and a not in subset:
             continue
         if h["kind"] != o.kind:
             continue
@@ -532,6 +596,10 @@ def main():
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "plan" and args:
         return plan(args)
+    if cmd == "plan-hooks" and args:
+        return plan_hooks(args)
+    if cmd == "promote-hooks":
+        return promote_hooks(args)
     if cmd == "run":
         return run(args)
     if cmd == "report":
