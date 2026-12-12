@@ -43,6 +43,8 @@ const DEFAULT_FIND_CB: u32 = 0x7F53D0;
 const DEFAULT_READ_CB: u32 = 0x7F40F0;
 const DEFAULT_MIPMAP_GENERATE_CB: u32 = 0x7F5140;
 const DEFAULT_MIPMAP_NAME_CB: u32 = 0x7F4080;
+/// The mipmap level characters of the default mipmap names.
+const MIPMAP_LEVEL_CHARS: usize = 0x8846D8;
 
 const E_RW_BADVERSION: u32 = 0x8000_0004;
 /// E_RW_TEXTURENOTFOUND-style core code raised by `RwTextureRead`.
@@ -65,6 +67,7 @@ use crate::bindings::rw_texture_set_auto_mipmapping as set_auto_mipmapping_call;
 use crate::bindings::rw_texture_set_mipmapping as set_mipmapping_call;
 use crate::bindings::stream_read as rw_stream_read_call;
 use crate::bindings::rw_texture_destroy as rw_texture_destroy_call;
+use crate::image2::rw_strcat;
 orig! {
     /// `_rwerror(code, a, b)` (0x8088D0, varargs; three arguments)
     fn rw_error3(code: u32, a: u32, b: u32) -> u32 = cdecl 0x8088D0 => unported;
@@ -626,8 +629,164 @@ pub fn rw_texture_stream_read(s: GPtr<u8>) -> GPtr<u8> {
     }
 }
 
+/// `cb_TEXTUREMODULE_RwEngine_Close(instance, offset, size)` (0x7F3D00): frees the scratch buffer (+0x24, its
+/// word +0x28 cleared); when both freelists exist and the default dictionary is still in the module's ring, it
+/// stops being current (+0x10), its textures are destroyed (until one refuses), its plugins deinitialised and it
+/// is unlinked and freed; then both freelists are destroyed and the instance count drops. Returns `instance`.
+#[hook(addr = 0x7F3D00, conv = cdecl, name = "cb_TEXTUREMODULE_RwEngine_Close", expect = "8B 15 24 7B C9 00 A1 4C 7B C9 00 55",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
+pub fn texture_module_close(instance: u32, _offset: u32, _size: u32) -> u32 {
+    let scratch = p8(rd::<u32>(tmod(), 0x24));
+    if !scratch.is_null() {
+        crate::common::rw_free(scratch);
+        wr::<u32>(tmod(), 0x24, 0);
+        wr::<u16>(tmod(), 0x28, 0);
+    }
+    let m = tmod();
+    if rd::<u32>(m, 8) != 0 && rd::<u32>(m, 0xC) != 0 {
+        let def = p8(g::<u32>(DEFAULT_DICTIONARY).read());
+        let mut l = p8(rd::<u32>(m, 0));
+        while l != m && l.byte_add(-0x10) != def {
+            l = p8(rd::<u32>(l, 0));
+        }
+        if l != m {
+            if rd::<u32>(m, 0x10) == def.addr() as u32 {
+                wr::<u32>(m, 0x10, 0);
+            }
+            let head = def.byte_add(8);
+            let mut t = p8(rd::<u32>(def, 8));
+            while t != head {
+                let next = p8(rd::<u32>(t, 0));
+                if rw_texture_destroy(t.byte_add(-8)) == 0 {
+                    break;
+                }
+                t = next;
+            }
+            plugin_deinit_object(p8(DICT_REGISTRY), def);
+            llink::remove(def.byte_add(0x10));
+            rw_memory_free(p8(rd::<u32>(tmod(), 0xC)), def);
+            g::<u32>(DEFAULT_DICTIONARY).write(0);
+        }
+    }
+    for o in [8, 0xC] {
+        let fl = p8(rd::<u32>(tmod(), o));
+        if !fl.is_null() {
+            rw_free_list_destroy(fl);
+            wr::<u32>(tmod(), o, 0);
+        }
+    }
+    let c = g::<u32>(TEXTURE_INSTANCES);
+    c.write(c.read().wrapping_sub(1));
+    instance
+}
+
+/// `RwTextureGenerateMipmapName`-style default callback (0x7F4080, cdecl `(name, mask, level)`): the suffix `"m"`
+/// plus the level's character (table 0x8846D8, levels 1..15) is appended (`RwGlobals` +0x100, `strcat`) to the
+/// name and to a non-empty mask name; levels without a character change nothing. Returns 1.
+#[hook(addr = 0x7F4080, conv = cdecl, name = "FUN_007f4080", expect = "51 8B 44 24 10 C6 44 24 00 6D",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
+pub fn default_mipmap_name(name: GPtr<u8>, mask: GPtr<u8>, level: u32) -> u32 {
+    let l = level as u8;
+    let c = if l > 0 && l < 0x10 { g::<u8>(MIPMAP_LEVEL_CHARS + l as usize).read() } else { 0 };
+    let mut suffix = [b'm', c, 0, 0];
+    if c != 0 {
+        let sp: GPtr<u8> = GPtr::from_raw(suffix.as_mut_ptr());
+        rw_strcat(name, sp);
+        if !mask.is_null() && rd::<u8>(mask, 0) != 0 {
+            rw_strcat(mask, sp);
+        }
+    }
+    1
+}
+
+/// The default mipmap generation callback (0x7F5140, cdecl `(raster, image)`): the 32-bit base image (created
+/// from the raster, converted from `image`, or `image` itself), one resampled image per further raster level,
+/// palettised together (4 or 8 bits) for palettised rasters or else gamma-corrected, then written into each
+/// level and destroyed (except `image`). The raster's private flag 0x10 is cleared meanwhile and restored. Returns
+/// the raster, or null (images already made are then leaked as by the original, except on a failed resample).
+#[hook(addr = 0x7F5140, conv = cdecl, name = "FUN_007f5140", expect = "81 EC 40 04 00 00 53 8B 9C 24 4C 04 00 00",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
+pub fn default_mipmap_generate(r: GPtr<u8>, image: GPtr<u8>) -> GPtr<u8> {
+    use crate::image::{rw_image_allocate_pixels, rw_image_copy_port, rw_image_create, rw_image_create_resample_port,
+        rw_image_destroy, rw_image_gamma_correct, rw_image_set_from_raster, rw_raster_set_from_image};
+    let (w, h) = (rd::<i32>(r, 0xC), rd::<i32>(r, 0x10));
+    let base = if !image.is_null() && rd::<i32>(image, 0xC) == 32 {
+        image
+    } else {
+        let img = rw_image_create(w, h, 32);
+        if img.is_null() || rw_image_allocate_pixels(img).is_null() {
+            return GPtr::NULL;
+        }
+        if image.is_null() {
+            rw_image_set_from_raster(img, r);
+        } else {
+            rw_image_copy_port(img, image);
+        }
+        img
+    };
+    let flags = rd::<u8>(r, 0x23);
+    let private = flags & 0x10;
+    wr::<u8>(r, 0x23, flags & !private);
+    let restore = || wr::<u8>(r, 0x23, rd::<u8>(r, 0x23) | private);
+    let n = crate::raster::rw_raster_get_num_levels(r);
+    let mut imgs = [0u32; 0x10];
+    imgs[0] = base.addr() as u32;
+    let mut i = 1;
+    while i < n {
+        imgs[i as usize] = 0;
+        if crate::bindings::rw_raster_lock(r, i as u32, 2) != 0 {
+            let img = rw_image_create_resample_port(p8(imgs[i as usize - 1]), rd::<i32>(r, 0xC), rd::<i32>(r, 0x10));
+            imgs[i as usize] = img.addr() as u32;
+            crate::bindings::rw_raster_unlock(r);
+        }
+        if imgs[i as usize] == 0 {
+            for k in (0..i).rev() {
+                if imgs[k as usize] != image.addr() as u32 {
+                    rw_image_destroy(p8(imgs[k as usize]));
+                }
+            }
+            restore();
+            return GPtr::NULL;
+        }
+        i += 1;
+    }
+    let f = rd::<u8>(r, 0x23);
+    if f & 0x60 != 0 {
+        let mut palette = [0u8; 0x400];
+        let bits = if f & 0x40 != 0 { 4 } else { 8 };
+        let ok = crate::image2::images_make_shared_palette(GPtr::from_raw(palette.as_mut_ptr()), image.addr() as u32,
+            GPtr::from_raw(imgs.as_mut_ptr()), n, bits);
+        if ok == 0 && n > 0 {
+            if imgs[0] != image.addr() as u32 {
+                rw_image_destroy(p8(imgs[0]));
+            }
+            restore();
+            return GPtr::NULL;
+        }
+        rw_image_gamma_correct(p8(imgs[0]));
+    } else {
+        for k in 0..n.max(0) {
+            rw_image_gamma_correct(p8(imgs[k as usize]));
+        }
+    }
+    for k in 0..n.max(0) {
+        if crate::bindings::rw_raster_lock(r, k as u32, 5) != 0 {
+            rw_raster_set_from_image(r, p8(imgs[k as usize]));
+            crate::bindings::rw_raster_unlock(r);
+        }
+        if imgs[k as usize] != image.addr() as u32 {
+            rw_image_destroy(p8(imgs[k as usize]));
+        }
+    }
+    restore();
+    r
+}
+
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_DEFAULT_MIPMAP_NAME,
+    HOOK_DEFAULT_MIPMAP_GENERATE,
+    HOOK_TEXTURE_MODULE_CLOSE,
     HOOK_RW_TEXTURE_SET_FIND_CALLBACK,
     HOOK_RW_TEXTURE_GET_FIND_CALLBACK,
     HOOK_RW_TEXTURE_SET_READ_CALLBACK,

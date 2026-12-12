@@ -392,6 +392,43 @@ pub fn resources_module_open(instance: u32, offset: u32, _size: u32) -> u32 {
     instance
 }
 
+/// `RwResourcesEmptyArena()` (0x8081F0): the used list is spliced onto the free list's head and every entry
+/// destroyed; both lists are emptied and the used size cleared. Returns 1.
+#[hook(addr = 0x8081F0, conv = cdecl, name = "RwResourcesEmptyArena", expect = "A1 58 BC C9 00 8B 0D 24 7B C9 00 53 57",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
+pub fn rw_resources_empty_arena() -> u32 {
+    let m = rmod();
+    wr::<u32>(p8(rd::<u32>(m, 0x14)), 0, rd::<u32>(m, 0x18));
+    let end = m.byte_add(0x18);
+    let mut e = p8(rd::<u32>(m, 0x10));
+    while e != end {
+        let next = p8(rd::<u32>(e, 0));
+        destroy_entry(e);
+        e = next;
+    }
+    for o in [0x10, 0x18] {
+        let l = m.byte_add(o);
+        wr::<u32>(l, 0, l.addr() as u32);
+        wr::<u32>(m, o + 4, l.addr() as u32);
+    }
+    wr::<u32>(m, 8, 0);
+    1
+}
+
+/// `cb_RESOURCESMODULE_RwEngine_Close(instance, offset, size)` (0x807D80): empties the arena, releases and frees
+/// its memory (+0xC; the arena release 0x810030 only returns 1) and drops the instance count. Returns `instance`.
+#[hook(addr = 0x807D80, conv = cdecl, name = "cb_RESOURCESMODULE_RwEngine_Close", expect = "E8 6B 04 00 00 A1 58 BC C9 00",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
+pub fn resources_module_close(instance: u32, _offset: u32, _size: u32) -> u32 {
+    rw_resources_empty_arena();
+    crate::generated::generated_leaves::g_fun_00810030_810030();
+    rw_free(p8(rd::<u32>(rmod(), 0xC)));
+    wr::<u32>(rmod(), 0xC, 0);
+    let c = g::<u32>(RESOURCES_INSTANCES);
+    c.write(c.read().wrapping_sub(1));
+    instance
+}
+
 /// Destroys a resource entry as `RwResourcesFreeResEntry` and the purge loop of
 /// `RwResourcesAllocateResEntry` do.
 fn destroy_entry(e: GPtr<u8>) {
@@ -654,6 +691,8 @@ pub fn rw_freelist_create_and_preallocate_space(
 }
 
 pub const HOOKS: &[HookReg] = &[
+    HOOK_RESOURCES_MODULE_CLOSE,
+    HOOK_RW_RESOURCES_EMPTY_ARENA,
     HOOK_RW_FREELIST_SET_FLAGS,
     HOOK_RW_FREELIST_CREATE,
     HOOK_RW_FREELIST_CREATE_INTERNAL,

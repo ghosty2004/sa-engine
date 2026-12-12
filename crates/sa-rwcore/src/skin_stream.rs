@@ -16,6 +16,8 @@ use crate::bindings::engine_get_plugin_offset;
 use crate::bindings::skin_initialize;
 use crate::bindings::rw_stream_skip as stream_skip;
 use crate::bindings::stream_read;
+use crate::bindings::{rw_stream_write, rw_stream_write_int32, stream_write_chunk_header};
+use crate::stream::rw_stream_write_real;
 orig! {
     /// `_rpSkinGeometryNativeRead(stream, geometry)` (0x7C88B0)
     fn geometry_native_read(s: GPtr<u8>, geom: GPtr<u8>) -> GPtr<u8> = cdecl 0x7C88B0 => unported;
@@ -291,8 +293,150 @@ pub fn skin_atomic_always_cb(atomic: GPtr<u8>, _offset: i32, _size: i32, extra: 
     1
 }
 
+fn skin_of(geom: GPtr<u8>) -> GPtr<u8> {
+    p8(rd::<u32>(geom, g::<i32>(SKIN_GEOMETRY_OFFSET).read() as isize))
+}
+
+/// `_rpSkinSplitDataStreamWrite(stream, skin)` (0x7C8B50): the bone limit, mesh and RLE counts (+0x24, +0x28,
+/// +0x2C), then with meshes the remap data (+0x30: one byte per bone, two per mesh and RLE entry). The stream,
+/// or null on a failed write.
+#[hook(addr = 0x7C8B50, conv = cdecl, name = "FUN_007c8b50", expect = "8B 44 24 08 53 55 56 57 8B 7C 24 14 8D 70 24",
+       unverified = "frontier2-rw2", route = "L2", hazards = "none", note = "writes a stream")]
+pub fn rp_skin_split_data_stream_write(s: GPtr<u8>, skin: GPtr<u8>) -> GPtr<u8> {
+    for o in [0x24, 0x28, 0x2C] {
+        if rw_stream_write_int32(s, skin.byte_add(o), 4).is_null() {
+            return GPtr::NULL;
+        }
+    }
+    if rd::<u32>(skin, 0x28) != 0 {
+        let len = rd::<u32>(skin, 0).wrapping_add(rd::<u32>(skin, 0x28).wrapping_add(rd::<u32>(skin, 0x2C)).wrapping_mul(2));
+        if rw_stream_write(s, p8(rd::<u32>(skin, 0x30)), len).is_null() {
+            return GPtr::NULL;
+        }
+    }
+    s
+}
+
+/// `_rpSkinGeometryNativeWrite(stream, geometry)` (0x7C8840): a struct chunk (size -0xC, as the original), the
+/// platform id 9 and the first word of the geometry's skin. The stream, or null on a failed write.
+#[hook(addr = 0x7C8840, conv = cdecl, name = "FUN_007c8840", expect = "51 56 8B 74 24 0C 68 FF FF 00 00",
+       unverified = "frontier2-rw2", route = "L2", hazards = "none", note = "writes a stream")]
+pub fn skin_geometry_native_write(s: GPtr<u8>, geom: GPtr<u8>) -> GPtr<u8> {
+    let mut platform = 9u32;
+    if stream_write_chunk_header(s, 1, 0xFFFF_FFF4, 0x36003, 0xFFFF).is_null()
+        || rw_stream_write_int32(s, GPtr::from_raw(&mut platform as *mut u32).cast(), 4).is_null()
+        || rw_stream_write_int32(s, skin_of(geom), 4).is_null()
+    {
+        return GPtr::NULL;
+    }
+    s
+}
+
+/// `cb_SKINPLUGIN_RpGeometry_StreamWrite(stream, len, geometry, offset, size)` (0x7C6C30): nothing without a skin;
+/// native geometries (flag 0x1000000) write the native form; else the bone, used-bone and weight counts packed in
+/// one word, the used-bone list, the indices, weights and inverse matrices and the split data. The stream, or null
+/// on a failed write.
+#[hook(addr = 0x7C6C30, conv = cdecl, name = "cb_SKINPLUGIN_RpGeometry_StreamWrite", expect = "8B 44 24 0C 8B 0D A8 78 C9 00",
+       unverified = "frontier2-rw2", route = "L2", hazards = "none", note = "writes a stream")]
+pub fn skin_geometry_stream_write(s: GPtr<u8>, _len: i32, geom: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
+    let skin = skin_of(geom);
+    if skin.is_null() {
+        return s;
+    }
+    if rd::<u32>(geom, 8) & 0x100_0000 != 0 {
+        return skin_geometry_native_write(s, geom);
+    }
+    let nv = rd::<u32>(geom, 0x14);
+    let mut counts = u32::from(rd::<u8>(skin, 0)) | u32::from(rd::<u8>(skin, 4)) << 8 | u32::from(rd::<u8>(skin, 0x10)) << 16;
+    if rw_stream_write_int32(s, GPtr::from_raw(&mut counts as *mut u32).cast(), 4).is_null()
+        || rw_stream_write(s, p8(rd::<u32>(skin, 8)), rd::<u32>(skin, 4)).is_null()
+        || rw_stream_write_int32(s, p8(rd::<u32>(skin, 0x14)), nv.wrapping_mul(4)).is_null()
+        || rw_stream_write_real(s, p8(rd::<u32>(skin, 0x18)), nv.wrapping_mul(16)).is_null()
+        || rw_stream_write_real(s, p8(rd::<u32>(skin, 0xC)), rd::<u32>(skin, 0).wrapping_mul(64)).is_null()
+    {
+        return GPtr::NULL;
+    }
+    rp_skin_split_data_stream_write(s, skin)
+}
+
+/// `cb_SKINPLUGIN_RpAtomic_StreamRead(stream, len, atomic, offset, size)` (0x7C72A0): the legacy skin stored with
+/// the atomic. A geometry that already has a skin skips the chunk. Else the bone count, a new skin (its used-bone
+/// list computed when the count is 0), the indices, weights and inverse matrices (each after a skipped 12-byte
+/// header), the weights per vertex (the highest count of non-zero weights, 1..4), the used bones; the skin then
+/// replaces the geometry's. The stream, or null on a failed read. With a non-zero bone count the original hands
+/// `_rpSkinCreateData` its uninitialised 256-byte list; the port's is zeroed.
+#[hook(addr = 0x7C72A0, conv = cdecl, name = "cb_SKINPLUGIN_RpAtomic_StreamRead", expect = "81 EC 10 01 00 00 8B 84 24 1C 01 00 00",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes", note = "reads a stream, allocates the skin")]
+pub fn skin_atomic_stream_read(s: GPtr<u8>, len: i32, atomic: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
+    let geom = p8(rd::<u32>(atomic, 0x18));
+    if !skin_of(geom).is_null() {
+        return if stream_skip(s, len as u32).is_null() { GPtr::NULL } else { s };
+    }
+    let mut nbones = 0u32;
+    if read_int32(s, GPtr::from_raw(&mut nbones as *mut u32).cast(), 4).is_null() {
+        return GPtr::NULL;
+    }
+    let nv = rd::<u32>(geom, 0x14);
+    let mut skin = rw_memory_alloc(p8(g::<u32>(SKIN_FREELIST).read()), HINT);
+    for k in 0..0x10 {
+        wr::<u32>(skin, k * 4, 0);
+    }
+    let mut list = [0u8; 0x100];
+    let lp: GPtr<u8> = GPtr::from_raw(list.as_mut_ptr());
+    let mut nused = nbones;
+    if nbones == 0 {
+        bones_used_call(skin, GPtr::NULL, GPtr::NULL, lp, GPtr::from_raw(&mut nused as *mut u32), nv);
+    }
+    if create_data_call(skin, nbones, nused, nv, lp, GPtr::NULL, GPtr::NULL, GPtr::NULL) == 0 {
+        rw_memory_free(p8(g::<u32>(SKIN_FREELIST).read()), skin);
+        skin = GPtr::NULL;
+    }
+    if stream_skip(s, 4).is_null()
+        || read_int32(s, p8(rd::<u32>(skin, 0x14)), nv.wrapping_mul(4)).is_null()
+        || read_real(s, p8(rd::<u32>(skin, 0x18)), nv.wrapping_mul(16)).is_null()
+    {
+        return GPtr::NULL;
+    }
+    let mut i = 0u32;
+    while i < rd::<u32>(skin, 0) {
+        if stream_skip(s, 0xC).is_null() || read_real(s, p8(rd::<u32>(skin, 0xC)).byte_add(i as isize * 0x40), 0x40).is_null() {
+            return GPtr::NULL;
+        }
+        i += 1;
+    }
+    let weights = p8(rd::<u32>(skin, 0x18));
+    wr::<u32>(skin, 0x10, 1);
+    'verts: for v in 0..nv {
+        let mut k = rd::<u32>(skin, 0x10);
+        while k < 4 {
+            if rd::<u32>(weights, ((v * 4 + k) * 4) as isize) == 0 {
+                break;
+            }
+            wr::<u32>(skin, 0x10, rd::<u32>(skin, 0x10) + 1);
+            if rd::<u32>(skin, 0x10) == 4 {
+                break 'verts;
+            }
+            k += 1;
+        }
+    }
+    bones_used_call(skin, p8(rd::<u32>(skin, 0x14)), weights, p8(rd::<u32>(skin, 8)), skin.byte_add(4).cast(), nv);
+    let cur = skin_of(geom);
+    if skin != cur {
+        if !cur.is_null() {
+            skin_deinitialize(geom);
+        }
+        wr::<u32>(geom, g::<i32>(SKIN_GEOMETRY_OFFSET).read() as isize, skin.addr() as u32);
+        skin_initialize(geom);
+    }
+    s
+}
+
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_RP_SKIN_SPLIT_DATA_STREAM_WRITE,
+    HOOK_SKIN_GEOMETRY_NATIVE_WRITE,
+    HOOK_SKIN_GEOMETRY_STREAM_WRITE,
+    HOOK_SKIN_ATOMIC_STREAM_READ,
     HOOK_RP_SKIN_GET_BONES_USED,
     HOOK_RP_SKIN_CREATE_DATA,
     HOOK_RP_SKIN_SPLIT_DATA_STREAM_READ,

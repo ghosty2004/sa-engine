@@ -839,6 +839,16 @@ orig! {
 }
 
 orig! {
+    /// `RwTextureStreamGetSize` (0x8045A0)
+    pub fn texture_stream_get_size(t: GPtr<u8>) -> u32 = cdecl 0x8045A0 => crate::raster::rw_texture_stream_get_size;
+}
+
+orig! {
+    /// `RwTextureStreamWrite` (0x8045E0)
+    pub fn texture_stream_write(t: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> = cdecl 0x8045E0 => crate::raster::rw_texture_stream_write;
+}
+
+orig! {
     /// `RwTextureStreamRead` (0x8046E0)
     pub fn rw_texture_stream_read_call(s: GPtr<u8>) -> GPtr<u8> = cdecl 0x8046E0 => crate::texture::rw_texture_stream_read;
 }

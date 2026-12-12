@@ -27,7 +27,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{error1, error2, g, p8, rw_error_set, rw_free, rw_globals, rw_malloc, rw_realloc, RwError};
+use crate::common::{error1, error2, g, p8, rd, wr, rw_error_set, rw_free, rw_globals, rw_malloc, rw_realloc, RwError};
 
 sa_core::globals! {
     list RXC_GLOBALS;
@@ -1755,8 +1755,24 @@ pub fn radix_sort(base: u32, count: u32, stride: u32, key: u32, key_min: u32, ke
     }
 }
 
+/// The node callback `FUN_0080fc30` hands its walk (0x80FFB0, cdecl `(node, data, first)`): an 8-byte record from
+/// the bottom of the scratch area holding the node and its +8 word, stored in `*first` when that is still null.
+/// Returns the record.
+#[hook(addr = 0x80FFB0, conv = cdecl, name = "FUN_0080ffb0", expect = "6A 08 E8 39 59 FF FF",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
+pub fn unlock_node_record(node: GPtr<u8>, _data: u32, first: GPtr<u8>) -> GPtr<u8> {
+    let rec = p8(scratch_alloc_bottom(8));
+    if rd::<u32>(first, 0) == 0 {
+        wr::<u32>(first, 0, rec.addr() as u32);
+    }
+    wr::<u32>(rec, 0, node.addr() as u32);
+    wr::<u32>(rec, 4, rd::<u32>(node, 8));
+    rec
+}
+
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_UNLOCK_NODE_RECORD,
     HOOK_NODE_DEF_WORLD_SECTOR_ALL_IN_ONE,
     HOOK_SCRATCH_ALLOC_TOP,
     HOOK_SCRATCH_ALLOC_BOTTOM,

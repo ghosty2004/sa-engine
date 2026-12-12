@@ -1510,6 +1510,8 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x803FE0,sa-rwcore,image_set_gamma,cdecl,,gamma:f32,i32,sa_rwcore::imagemod::rw_image_set_gamma,RwImageSetGamma,
 0x804290,sa-rwcore,raster_set_from_image,cdecl,,r:GPtr<u8>;img:GPtr<u8>,GPtr<u8>,sa_rwcore::image::rw_raster_set_from_image,RwRasterSetFromImage,
 0x8042C0,sa-rwcore,rw_image_find_raster_format,cdecl,,img:GPtr<u8>;ty:u32;w:GPtr<u32>;h:GPtr<u32>;depth:GPtr<u32>;format:GPtr<u32>,GPtr<u8>,sa_rwcore::image::rw_image_find_raster_format,RwImageFindRasterFormat,
+0x8045A0,sa-rwcore,texture_stream_get_size,cdecl,,t:GPtr<u8>,u32,sa_rwcore::raster::rw_texture_stream_get_size,RwTextureStreamGetSize,
+0x8045E0,sa-rwcore,texture_stream_write,cdecl,,t:GPtr<u8>;s:GPtr<u8>,GPtr<u8>,sa_rwcore::raster::rw_texture_stream_write,RwTextureStreamWrite,
 0x8046E0,sa-rwcore,rw_texture_stream_read_call,cdecl,,s:GPtr<u8>,GPtr<u8>,sa_rwcore::texture::rw_texture_stream_read,RwTextureStreamRead,
 0x804F40,sa-rwcore,object_release_frame,cdecl,,obj:GPtr<u8>,GPtr<u8>,sa_rwcore::frame::object_has_frame_release_frame,_rwObjectHasFrameReleaseFrame,
 0x8050C0,sa-rwcore,node_destroy_call,cdecl,,node:u32;pipe:u32,u32,sa_rwcore::rxcompile::pipeline_node_destroy,FUN_008050c0,

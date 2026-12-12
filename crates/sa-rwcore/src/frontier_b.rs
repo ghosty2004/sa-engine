@@ -755,6 +755,21 @@ pub fn rw_resources_close() -> u32 {
     1
 }
 
+/// The per-entry callback of `_rwResourcesClose` (0x8083F0, cdecl `(entry, list)`): the arena's last-entry record
+/// (+0x38) is reset when it holds one (+0x10 = 0, +0 = +4, +0x14 = 0), then the entry goes back through
+/// `G->memoryFree(list, entry)`, whose result is returned.
+#[hook(addr = 0x8083F0, conv = cdecl, name = "FUN_008083f0", expect = "8B 4C 24 04 56 33 D2 8B 41 38",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
+pub fn rw_resources_close_entry(entry: GPtr<u8>, list: GPtr<u8>) -> GPtr<u8> {
+    let last: GPtr<u8> = rd(entry, 0x38);
+    if rd::<u32>(last, 0x10) != 0 {
+        wr::<u32>(last, 0, rd(last, 4));
+        wr::<u32>(last, 0x10, 0);
+        wr::<u32>(last, 0x14, 0);
+    }
+    rw_memory_free(list, entry)
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Files, images, MatFX
 
@@ -1089,6 +1104,7 @@ pub fn rt_dict_schema_stream_read_dict(schema: GPtr<u8>, stream: GPtr<u8>) -> GP
 }
 
 pub const HOOKS: &[HookReg] = &[
+    HOOK_RW_RESOURCES_CLOSE_ENTRY,
     HOOK_RP_WORLD_SECTOR_DEINSTANCE_ALL,
     HOOK_RP_WORLD_SECTOR_DESTROY_RECURSE,
     HOOK_RP_WORLD_SECTOR_GET_WORLD,
