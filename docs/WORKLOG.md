@@ -5449,3 +5449,13 @@
   face, the room behind the camera, furniture in front of the mirror covering it); a run without the mirrors file is
   unchanged elsewhere.
 
+
+## 2026-12-12 — mod API 1.17-1.19 on master
+
+- Rebased mod-api-119 (archives replacing game entries 1.17, the wide-only menu video mode, mod object data 1.18,
+  mirror surfaces 1.19) onto master after the READ-1 integration; only WORKLOG conflicted. Master fast-forwarded to
+  da4a5869.
+- Verified: writer-gate.sh PASS except l1test, whose two failing tests (register_entry_conventions,
+  x87_model_matches_the_cpu_on_special_values) pass when run alone (flaky under load, recorded in ROADMAP);
+  verify-all `modapi119` (lanes 1-3) IDENTICAL 13/13.
+- ROADMAP "Lanes now" / "Next up" rewritten for the current state.

@@ -11,29 +11,27 @@ Function counts come from `catalog/subsystems.md` (regenerate with `tools/catalo
 
 ## Lanes now
 
-| Slot | Running (2026-11-10) | Lane |
-|---|---|---|
-| impl-1 | PORT-PHYS (worktree) | 1 |
-| impl-2 | PORT-WORLD part 1 (worktree) | 2 |
-| main session | FPU-GUARD done; INF-17 split-L2 re-run | 3 |
-| harness | STREAM sR300 crash at frame 4,096 + STREAM-L2 remainder (worktree) | 4 |
-| measurement / REA | INF-10 coverage finish + `--rust ports` (worktree, only REA user) | 5 |
+| Slot | Running (2026-12-12) |
+|---|---|
+| agent 1 | FRONTIER-2 rest: the reachable unported rows of docs/verify/frontier-rest.md (77 left) |
+| agent 2 | VERIFY-PROMOTE-1: per-hook L2 / split evidence and promotions (RW, STREAM, AUDIO, HUD, CORE, ANIM, INPUT) |
+| agent 3 | READ-1: the three lanes stopped on 2026-12-06 (sa-pop; sa-script / sa-weapon / sa-anim; sa-render) |
+| main session | integration, verify-all, catalogue and docs |
 
-## Next up (ordered queue; the scheduler takes from the top)
+## Next up (ordered queue)
 
-2. CORE-L2b: in-game L2/L3 for the 191 PORT-CORE `implemented` functions with
-   `tools/e2e/port-l2.sh state:implemented-needs-L2:core-port`. First add the heap regions of the other
-   pool / operator new/delete hooks to `tools/e2e/l2-extras.txt` (as done for the pilots).
-3. STREAM-L2: the same for the 434 PORT-STREAM `implemented` functions (after STREAM-FIX-1); confirm the
-   values decided at run time by the protection VM (docs/arch/stream-port.md open questions).
-4. INF-10: finish coverage — `tools/e2e/cov-bisect.py` on `target/e2e/lane-3/inf10/points.txt` until the
-   grove-walk coverage run reaches frame 5,200; then the `--rust ports` run and multi-recording merge.
-5. Verifier: adversarial audit of PORT-CORE/PORT-STREAM L1 claims (as done for INF-7/MATH, docs/re/verify-l1.md).
-6. CAT-17 (name corrections from RE-SPEC-1/2), VER-1, INF-16, MATH-FPTAN, CORE-L2 leftovers (save-game
-   recording for CPools::Get*Ref).
-7. Porting, leaves first, using docs/re/specs/: COLL → PHYS → WORLD (specs ready), then RW (docs/re/rw/),
-   then ANIM/INPUT/CAM/PED/WEAPON/VEH (specs ready), then RE-SPEC-3 for RENDER/AI/POP/SCRIPT/HUD/AUDIO/SAVE.
-8. SAMP-1D (dynamic SA:MP measurement, needs INF-10).
+1. Integrate the finished branches: the main-loop report bound (OOM while the logo waits for input), RENDER-2 R2a
+   native (streaming reads off the platform lock), MOD-2 M1 graphics settings (API 1.20, `mods/graphics`), the
+   FRONTIER-2 data frontier and the dead-code triage (`tools/catalog/reachability.py`).
+2. FRONTIER-2: empty docs/verify/frontier-rest.md; then an exit recording for the shutdown ports.
+3. Verification: every `implemented` / `L1` row to L2 or L3 (VERIFY-PROMOTE-1 sweeps over all crates).
+4. READ-1 + PURE-2 on every crate (rawoffsets coverage of all crates, baseline to zero where views exist; no
+   image.bin / generated.rs blob).
+5. MOD-2 M2-M5 (SA:MP as a mod), then remove crates/sa-samp and the `samp` feature; first-party mods in mods/.
+6. RENDER-2 batching, PERF-1, STD-3, MOD-1.
+7. The pure single-player build natively and on the web (WebGPU, WebGL2) without gta_sa.exe.
+Known flaky: sa-oracle l1 `register_entry_conventions` and `x87_model_matches_the_cpu_on_special_values` failed
+once in a full run under heavy machine load and pass alone (2026-12-12); to investigate.
 
 ## Phase 0: catalogue (M0)
 
