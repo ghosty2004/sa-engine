@@ -37,7 +37,7 @@ pub fn draw_quad(px: f32, py: f32, w: f32, h: f32, r: u32, g: u32, b: u32, a: u3
     rw_render_state_set(1, raster);
     let xw = x(px).fadd_m(w).to_f32();
     let yh = x(py).fadd_m(h).to_f32();
-    let z = gu(0xC40150);
+    let z = IMF.ptr().cast::<u32>().read();
     let c = ((a & 0xFF) << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
     sf(VERTS, px);
     sf(VERTS + 4, py);
@@ -68,7 +68,7 @@ pub fn draw_quad(px: f32, py: f32, w: f32, h: f32, r: u32, g: u32, b: u32, a: u3
 #[hook(addr = 0x7030A0, conv = cdecl, name = "CPostEffects::SpeedFX", expect = "83 EC 3C 0F B6 05 81 F0 B6 00",
        route = "L2", hazards = "none", recs = "car-drive")]
 pub fn speed_fx(speed: f32) {
-    let active = u32::from(GPtr::<u8>::from_addr(0xB6F081).read());
+    let active = u32::from(CAMERA_ACTIVE_CAM.get());
     let mode = gu(0xB6F1C4 + (active * 0x238) as usize);
     let mode1 = mode == 1;
     let mode2 = mode == 2;
@@ -108,13 +108,13 @@ pub fn speed_fx(speed: f32) {
     // the shake block runs after `pop ebp`: its `[esp+0x44]` is the shake slot (B + 0x38), where both `rand()`
     // results land, and the jitter (B + 0x34) is left as it was
     if shake > 0 {
-        let k = X87::from_i32(s[0x38 / 4] as i32).fmul_m(gf(0x859CE0));
+        let k = X87::from_i32(s[0x38 / 4] as i32).fmul_m(rdata::FOUR_THOUSANDTHS.get());
         s[0x30 / 4] = x(gf(0xC4016C)).fmul(k).to_f32().to_bits();
         s[0x2C / 4] = x(gf(0xC40170)).fmul(k).to_f32().to_bits();
         let r1 = sa_core::orig::at_site(0x70_31A5, sa_core::crt::rand);
         s[0x38 / 4] = r1 as u32;
         s[0x10 / 4] = X87::from_i32(r1)
-            .fmul_m(gf(0x858C7C))
+            .fmul_m(rdata::ONE_OVER_32767.get())
             .fmul_m(f(&s, 0x30))
             .to_f32()
             .to_bits();
@@ -122,16 +122,16 @@ pub fn speed_fx(speed: f32) {
         s[0x38 / 4] = r2 as u32;
         s[0x14 / 4] = s[0x10 / 4];
         s[0xC / 4] = X87::from_i32(r2)
-            .fmul_m(gf(0x858C7C))
+            .fmul_m(rdata::ONE_OVER_32767.get())
             .fmul_m(f(&s, 0x2C))
             .to_f32()
             .to_bits();
         s[0x28 / 4] = s[0xC / 4];
     }
     let m = X87::from_i32(s[0x34 / 4] as i32);
-    let dx = x(gf(0xC4016C)).fmul(m).fmul_m(gf(0x86C340)).to_f32();
+    let dx = x(gf(0xC4016C)).fmul(m).fmul_m(rdata::ONE_OVER_400.get()).to_f32();
     s[1] = dx.to_bits();
-    let dy = m.fmul_m(gf(0xC40170)).fmul_m(gf(0x86C340)).to_f32();
+    let dy = m.fmul_m(gf(0xC40170)).fmul_m(rdata::ONE_OVER_400.get()).to_f32();
     s[0x2C / 4] = dx.to_bits();
     s[0x38 / 4] = dx.to_bits();
     s[2] = dy.to_bits();
@@ -156,7 +156,7 @@ pub fn speed_fx(speed: f32) {
             }
         }
         let raster = gu(0xC402D8);
-        let alpha = u32::from(GPtr::<u8>::from_addr(0x8D5104).read());
+        let alpha = u32::from(SPEED_FX_ALPHA.get());
         let (u0, v0, u1, v1) = (0xC40164, 0xC40168, 0xC4016C, 0xC40170);
         sf(
             0xC401EC,
@@ -233,6 +233,15 @@ pub fn speed_fx(speed: f32) {
 }
 
 use crate::bindings::draw_quad as draw_quad_call;
+use crate::posteffects::IMF;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::rdata;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static SPEED_FX_ALPHA @ 0x8D5104: u8 = 36;
+}
+
 
 #[allow(clippy::too_many_arguments)]
 // reached only through `draw_quad_call` in phases B/C (phase A calls the original address)

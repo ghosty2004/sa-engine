@@ -19,6 +19,13 @@ use sa_core::bindings::find_txd_slot;
 use sa_stream::bindings::load_line;
 use sa_core::bindings::open_file;
 use sa_rwcore::bindings::rw_texture_read;
+use sa_core::game::STR_RB;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static WATER_LINE_FORMAT @ 0x872050: [u8; 66] = *b"%f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d\0";
+}
+
 orig! {
     /// CRT `sscanf(line, fmt, 29 pointers)` (0x8220AD)
     fn sscanf29(s: GPtr<u8>, fmt: GPtr<u8>, a0: u32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32, a8: u32, a9: u32, a10: u32, a11: u32, a12: u32, a13: u32, a14: u32, a15: u32, a16: u32, a17: u32, a18: u32, a19: u32, a20: u32, a21: u32, a22: u32, a23: u32, a24: u32, a25: u32, a26: u32, a27: u32, a28: u32) -> i32 = cdecl 0x8220AD => unported;
@@ -67,7 +74,7 @@ pub fn water_level_initialise() {
     };
     name[..src.len()].copy_from_slice(src);
     let f = loop {
-        let f = GPtr::<u8>::addr(open_file(GPtr::from_raw(name.as_mut_ptr()), GPtr::from_addr(0x859C6C))) as i32;
+        let f = GPtr::<u8>::addr(open_file(GPtr::from_raw(name.as_mut_ptr()), STR_RB.ptr().cast())) as i32;
         if f >= 0 {
             break f;
         }
@@ -107,7 +114,7 @@ pub fn water_level_initialise() {
             } else {
                 let p21 = fl;
                 sscanf29(
-                    line, GPtr::from_addr(0x872050), p(0), p(1), p(2), p(3), p(4), p(5), p(6), p(7), p(8), p(9), p(10),
+                    line, WATER_LINE_FORMAT.ptr().cast(), p(0), p(1), p(2), p(3), p(4), p(5), p(6), p(7), p(8), p(9), p(10),
                     p(11), p(12), p(13), p(14), p(15), p(16), p(17), p(18), p(19), p(20), p21, 0, 0, 0, 0, 0, 0, 0,
                 );
                 let (a, b, c) = (args(&vtx(0)), args(&vtx(1)), args(&vtx(2)));

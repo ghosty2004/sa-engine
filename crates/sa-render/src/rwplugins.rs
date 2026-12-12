@@ -48,8 +48,6 @@ sa_core::globals! {
     pub static BREAKABLE_OFFSET @ 0xBB4238: i32 = 0;
     /// `CCollisionPlugin::ms_offset` (RpClump, .bss)
     pub static COLLISION_OFFSET @ 0x9689DC: i32 = 0;
-    /// `RpAnimBlend` clump data offset (`ClumpOffset`, .bss)
-    pub static ANIM_BLEND_CLUMP_OFFSET @ 0xB5F878: i32 = 0;
     /// `CVisibilityPlugins` sorted lists (`m_alphaList` 0xC88070 … `ms_weaponPedsForPC` 0xC88224,
     /// `CLinkList` = used head / tail, free head / tail links, `links` pointer)
     pub static VIS_LISTS @ 0xC88070: [u8; 0x1E8] = [0; 0x1E8];
@@ -57,6 +55,7 @@ sa_core::globals! {
 
 /// `C2dEffect` plugin offset in RpGeometry (`g2dEffectPluginOffset`, declared by sa-stream).
 use sa_stream::modelinfo::base::G2D_EFFECT_PLUGIN_OFFSET;
+use sa_world::world::common::ANIM_BLEND_CLUMP_OFFSET;
 
 // plugin ids (rwID_* of Rockstar's vendor 0x253F2xx)
 const ID_VIS_ATOMIC: u32 = 0x253F200;
@@ -149,7 +148,7 @@ pub fn visibility_plugins_attach() -> i32 {
 #[hook(addr = 0x4D6150, conv = cdecl, name = "RpAnimBlend::RpAnimBlendPluginAttach", expect = "83 EC 30 68 90 5F 4D 00")]
 pub fn rp_anim_blend_plugin_attach() -> i32 {
     let off = rp_clump_register_plugin(4, ID_ANIM_BLEND, 0x4D5F40, 0x4D6110, 0x4D5F90);
-    ANIM_BLEND_CLUMP_OFFSET.set(off);
+    ANIM_BLEND_CLUMP_OFFSET.set(off as u32);
     if off < 0 {
         return 0;
     }
@@ -527,12 +526,12 @@ pub fn clump_anim_construct(obj: GPtr<u8>, off: i32, _size: i32) -> GPtr<u8> {
 /// associations, destroy and delete the data, clear the pointer (offset reloaded).
 #[hook(addr = 0x4D6110, conv = cdecl, name = "RpAnimBlend::ClumpAnimDestruct", expect = "A1 78 F8 B5 00")]
 pub fn clump_anim_destruct(obj: GPtr<u8>, _off: i32, _size: i32) -> GPtr<u8> {
-    let data = rd::<GPtr<u8>>(at_off(obj, ANIM_BLEND_CLUMP_OFFSET.get()), 0);
+    let data = rd::<GPtr<u8>>(at_off(obj, ANIM_BLEND_CLUMP_OFFSET.get() as i32), 0);
     if !data.is_null() {
         anim_blend_clump_remove_all_associations(obj);
         anim_blend_clump_data_dtor(data);
         operator_delete(data);
-        wr::<u32>(at_off(obj, ANIM_BLEND_CLUMP_OFFSET.get()), 0, 0);
+        wr::<u32>(at_off(obj, ANIM_BLEND_CLUMP_OFFSET.get() as i32), 0, 0);
     }
     obj
 }

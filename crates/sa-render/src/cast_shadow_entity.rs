@@ -22,6 +22,9 @@ use sa_core::bindings::rw_matrix_rotate;
 use sa_world::bindings::placeable_allocate_matrix as allocate_matrix;
 use crate::bindings::simple_transform_update_matrix;
 use sa_world::bindings::get_triangle_point;
+use sa_core::views::Entity;
+use sa_core::view::View;
+use sa_stream::views::BaseModelInfo;
 orig! {
     /// `CRealTimeShadow::GetShadowCamera()` (0x7059E0)
     fn get_shadow_camera(rt: GPtr<u8>) -> GPtr<u8> = thiscall 0x7059E0 => unported;
@@ -45,12 +48,12 @@ const LIFT: u32 = 0x3CE5_6042;
 
 /// `e->GetMatrix()` made current (`AllocateMatrix` + `m_placement.UpdateMatrix` when it has none),
 /// copied into the RwMatrix `out`.
-fn entity_rw_matrix(e: GPtr<u8>, out: GPtr<u8>) {
-    if rd::<u32>(e, 0x14) == 0 {
+fn entity_rw_matrix(e: Entity, out: GPtr<u8>) {
+    if rd::<u32>(e.into(), 0x14) == 0 {
         allocate_matrix(e.into());
-        simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+        simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
     }
-    copy_to_rw_matrix(rd::<GPtr<u8>>(e, 0x14), out);
+    copy_to_rw_matrix(e.matrix().get().into(), out);
 }
 
 /// `CShadows::CastShadowEntityXYZ(CEntity* e, CVector* posn, float frontX, float frontY, float sideX,
@@ -71,7 +74,7 @@ fn entity_rw_matrix(e: GPtr<u8>, out: GPtr<u8>) {
        note = "calls ShadowRenderTriangleCB (EAX/EBX/EDI) through orig! reg; the projection param's numIm3DBatch dword (+0x54) and bytes +0x4D..+0x4F stay uninitialised in the original (not read by the callback)")]
 #[allow(clippy::too_many_arguments)]
 pub fn cast_shadow_entity_xyz(
-    e: GPtr<u8>,
+    e: Entity,
     _posn: GPtr<u8>,
     front_x: f32,
     front_y: f32,
@@ -90,8 +93,8 @@ pub fn cast_shadow_entity_xyz(
         return;
     }
     let cam = get_shadow_camera(rt);
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(e, 0x22) as isize as usize).read();
-    let cm = rd::<GPtr<u8>>(mi, 0x14);
+    let mi = BaseModelInfo::from(g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (e.model_index().read() as i16) as isize as usize).read());
+    let cm = mi.col_model().read();
     let cd = rd::<GPtr<u8>>(cm, 0x2C);
     if cd.is_null() {
         return;

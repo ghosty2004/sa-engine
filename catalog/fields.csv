@@ -52,7 +52,7 @@ AnimationState,m_nTime,time,0x2,1,uint8,,,,source/game_sa/ReplayBlockType.h:20
 AnimationState,m_nSpeed,speed,0x3,1,uint8,,,,source/game_sa/ReplayBlockType.h:21
 AnimationState,m_nGroupId1,group_id1,0x4,1,uint8,,,,source/game_sa/ReplayBlockType.h:22
 AnimationState,m_nGroupId2,group_id2,0x5,1,uint8,,,,source/game_sa/ReplayBlockType.h:23
-BoneInfo_t,,BoneInfo_t,0x0,40,class,,,,source/game_sa/Ragdoll/BoneInfo.h:6
+BoneInfo_t,,BoneInfo,0x0,40,class,,,,source/game_sa/Ragdoll/BoneInfo.h:6
 BoneInfo_t,BoneTag,bone_tag,0x0,2,eBoneTag,,,,source/game_sa/Ragdoll/BoneInfo.h:7
 BoneInfo_t,ParentBoneTag,parent_bone_tag,0x2,2,eBoneTag,,,,source/game_sa/Ragdoll/BoneInfo.h:8
 BoneInfo_t,PoseRots,pose_rots,0x4,12,class CVector,,,,source/game_sa/Ragdoll/BoneInfo.h:9
@@ -62,10 +62,10 @@ BoneInfo_t,MinY,min_y,0x18,4,float,,,,source/game_sa/Ragdoll/BoneInfo.h:11
 BoneInfo_t,MaxY,max_y,0x1c,4,float,,,,source/game_sa/Ragdoll/BoneInfo.h:11
 BoneInfo_t,MinZ,min_z,0x20,4,float,,,,source/game_sa/Ragdoll/BoneInfo.h:12
 BoneInfo_t,MaxZ,max_z,0x24,4,float,,,,source/game_sa/Ragdoll/BoneInfo.h:12
-BoneNodeManager_c,,BoneNodeManager_c,0x0,19468,class,,,,source/game_sa/Ragdoll/BoneNodeManager.h:10
+BoneNodeManager_c,,BoneNodeManager,0x0,19468,class,,,,source/game_sa/Ragdoll/BoneNodeManager.h:10
 BoneNodeManager_c,m_Space,space,0x0,19456,"struct std::array<class BoneNode_c, 128>",,128,,source/game_sa/Ragdoll/BoneNodeManager.h:12
 BoneNodeManager_c,m_Bones,bones,0x4c00,12,class TList_c<class BoneNode_c>,,,,source/game_sa/Ragdoll/BoneNodeManager.h:13
-BoneNode_c,,BoneNode_c,0x0,152,class,,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:19
+BoneNode_c,,BoneNode,0x0,152,class,,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:19
 BoneNode_c,m_BoneTag,bone_tag,0x8,4,"struct notsa::WEnum<enum eBoneTag, int>",,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:62
 BoneNode_c,m_InterpFrame,interp_frame,0xc,4,RpHAnimBlendInterpFrame *,,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:71
 BoneNode_c,m_Orientation,orientation,0x10,16,struct RtQuat,,,ListItem_c<BoneNode_c>,source/game_sa/Ragdoll/BoneNode.h:64
@@ -133,7 +133,7 @@ C2dEffect,escalator,escalator,0x10,40,struct tEffectEscalator,,,C2dEffectBase,so
 C2dEffectBase,,C2dEffectBase,0x0,16,class,,,,source/game_sa/Plugins/TwoDEffectPlugin/2dEffect.h:222
 C2dEffectBase,m_Pos,pos,0x0,12,class CVector,,,,source/game_sa/Plugins/TwoDEffectPlugin/2dEffect.h:223
 C2dEffectBase,m_Type,type_,0xc,1,e2dEffectType,,,,source/game_sa/Plugins/TwoDEffectPlugin/2dEffect.h:224
-C3dMarker,,C3dMarker,0x0,160,class,,,,source/game_sa/3dMarker.h:34
+C3dMarker,,Marker3d,0x0,160,class,,,,source/game_sa/3dMarker.h:34
 C3dMarker,m_Mat,mat,0x0,72,class CMatrix,,,,source/game_sa/3dMarker.h:50
 C3dMarker,m_Atomic,atomic,0x48,4,RpAtomic *,,,,source/game_sa/3dMarker.h:51
 C3dMarker,m_Material,material,0x4c,4,RpMaterial *,,,,source/game_sa/3dMarker.h:52
@@ -149,7 +149,7 @@ C3dMarker,m_PulseFraction,pulse_fraction,0x64,4,float,,,,source/game_sa/3dMarker
 C3dMarker,m_StdSize,std_size,0x68,4,float,,,,source/game_sa/3dMarker.h:62
 C3dMarker,m_Size,size,0x6c,4,float,,,,source/game_sa/3dMarker.h:63
 C3dMarker,m_Brightness,brightness,0x70,4,float,,,,source/game_sa/3dMarker.h:64
-C3dMarker,m_DistToCam2D,dist_to_cam2_d,0x74,4,float,,,,source/game_sa/3dMarker.h:65
+C3dMarker,m_DistToCam2D,dist_to_cam_2d,0x74,4,float,,,,source/game_sa/3dMarker.h:65
 C3dMarker,m_Normal,normal,0x78,12,class CVector,,,,source/game_sa/3dMarker.h:66
 C3dMarker,m_LastMapReadX,last_map_read_x,0x84,2,uint16,,,,source/game_sa/3dMarker.h:67
 C3dMarker,m_LastMapReadY,last_map_read_y,0x86,2,uint16,,,,source/game_sa/3dMarker.h:68
@@ -890,7 +890,7 @@ CAutoPilot,,AutoPilot,0x0,152,class,,,,source/game_sa/AutoPilot.h:48
 CAutoPilot,m_currentAddress,current_address,0x0,4,class CNodeAddress,,,,source/game_sa/AutoPilot.h:50
 CAutoPilot,m_startingRouteNode,starting_route_node,0x4,4,class CNodeAddress,,,,source/game_sa/AutoPilot.h:51
 CAutoPilot,m_endingRouteNode,ending_route_node,0x8,4,class CNodeAddress,,,,source/game_sa/AutoPilot.h:52
-CAutoPilot,field_C,field_c,0xc,4,int32,,,,source/game_sa/AutoPilot.h:53
+CAutoPilot,field_C,curve_start_time,0xc,4,int32,,,,source/game_sa/AutoPilot.h:53
 CAutoPilot,m_nSpeedScaleFactor,speed_scale_factor,0x10,4,uint32,,,,source/game_sa/AutoPilot.h:54
 CAutoPilot,m_nCurrentPathNodeInfo,current_path_node_info,0x14,2,class CCarPathLinkAddress,,,,source/game_sa/AutoPilot.h:55
 CAutoPilot,m_nNextPathNodeInfo,next_path_node_info,0x16,2,class CCarPathLinkAddress,,,,source/game_sa/AutoPilot.h:56
@@ -898,9 +898,9 @@ CAutoPilot,m_nPreviousPathNodeInfo,previous_path_node_info,0x18,2,class CCarPath
 CAutoPilot,field_1A,field_1_a,0x1a,2,char[2],,2,,source/game_sa/AutoPilot.h:58
 CAutoPilot,m_nTimeToStartMission,time_to_start_mission,0x1c,4,uint32,,,,source/game_sa/AutoPilot.h:59
 CAutoPilot,m_nTimeSwitchedToRealPhysics,time_switched_to_real_physics,0x20,4,uint32,,,,source/game_sa/AutoPilot.h:60
-CAutoPilot,_smthPrev,smth_prev,0x24,1,int8,,,,source/game_sa/AutoPilot.h:61
-CAutoPilot,_smthCurr,smth_curr,0x25,1,int8,,,,source/game_sa/AutoPilot.h:62
-CAutoPilot,_smthNext,smth_next,0x26,1,int8,,,,source/game_sa/AutoPilot.h:63
+CAutoPilot,_smthPrev,previous_direction,0x24,1,int8,,,,source/game_sa/AutoPilot.h:61
+CAutoPilot,_smthCurr,current_direction,0x25,1,int8,,,,source/game_sa/AutoPilot.h:62
+CAutoPilot,_smthNext,next_direction,0x26,1,int8,,,,source/game_sa/AutoPilot.h:63
 CAutoPilot,m_nCurrentLane,current_lane,0x27,1,int8,,,,source/game_sa/AutoPilot.h:64
 CAutoPilot,m_nNextLane,next_lane,0x28,1,int8,,,,source/game_sa/AutoPilot.h:65
 CAutoPilot,m_nCarDrivingStyle,car_driving_style,0x29,1,eCarDrivingStyle,,,,source/game_sa/AutoPilot.h:66
@@ -2932,8 +2932,8 @@ CNodeAddress,m_wAreaId,area_id,0x0,2,uint16,,,,source/game_sa/NodeAddress.h:11
 CNodeAddress,m_wNodeId,node_id,0x2,2,uint16,,,,source/game_sa/NodeAddress.h:12
 CNodeRoute,,NodeRoute,0x0,36,class,,,notsa::Route<CNodeAddress>,source/game_sa/NodeRoute.h:6
 CNodesSwitchedOnOrOff,,NodesSwitchedOnOrOff,0x0,28,class,,,,source/game_sa/PathFind.h:36
-CNodesSwitchedOnOrOff,xMin,min,0x0,4,float,,,,source/game_sa/PathFind.h:38
-CNodesSwitchedOnOrOff,xMax,max,0x4,4,float,,,,source/game_sa/PathFind.h:39
+CNodesSwitchedOnOrOff,xMin,x_min,0x0,4,float,,,,source/game_sa/PathFind.h:38
+CNodesSwitchedOnOrOff,xMax,x_max,0x4,4,float,,,,source/game_sa/PathFind.h:39
 CNodesSwitchedOnOrOff,yMin,y_min,0x8,4,float,,,,source/game_sa/PathFind.h:40
 CNodesSwitchedOnOrOff,yMax,y_max,0xc,4,float,,,,source/game_sa/PathFind.h:41
 CNodesSwitchedOnOrOff,zMin,z_min,0x10,4,float,,,,source/game_sa/PathFind.h:42
@@ -3130,7 +3130,7 @@ CPath,m_nSize,size,0x8,4,int32,,,,source/game_sa/VehicleRecording.h:31
 CPath,m_nRefCount,ref_count,0xc,1,int8,,,,source/game_sa/VehicleRecording.h:32
 CPathFind,,PathFind,0x0,15488,class,,,,source/game_sa/PathFind.h:182
 CPathFind,m_Info,info,0x0,4,class CNodeAddress,,,,source/game_sa/PathFind.h:185
-CPathFind,m_pathFindHashTable,path_find_hash_table,0x4,2048,CPathNode *[512],,512,,source/game_sa/PathFind.h:187
+CPathFind,m_pathFindHashTable,hash_table,0x4,2048,CPathNode *[512],,512,,source/game_sa/PathFind.h:187
 CPathFind,m_pPathNodes,path_nodes,0x804,288,CPathNode *[72],,72,,source/game_sa/PathFind.h:194
 CPathFind,m_pNaviNodes,navi_nodes,0x924,288,CCarPathLink *[72],,72,,source/game_sa/PathFind.h:197
 CPathFind,m_pNodeLinks,node_links,0xa44,288,CNodeAddress *[72],,72,,source/game_sa/PathFind.h:198
@@ -3145,8 +3145,8 @@ CPathFind,m_anNumCarPathLinks,num_car_path_links,0x1304,288,uint32[72],,72,,sour
 CPathFind,m_anNumAddresses,num_addresses,0x1424,288,uint32[72],,72,,source/game_sa/PathFind.h:207
 CPathFind,m_aDynamicLinksBaseIds,dynamic_links_base_ids,0x1544,4096,int32[64][16],,16,,source/game_sa/PathFind.h:208
 CPathFind,m_aDynamicLinksIds,dynamic_links_ids,0x2544,4096,int32[64][16],,16,,source/game_sa/PathFind.h:209
-CPathFind,m_totalNumNodesInPathFindHashTable,total_num_nodes_in_path_find_hash_table,0x3544,4,uint32,,,,source/game_sa/PathFind.h:210
-CPathFind,m_interiorIDs,interior_i_ds,0x3548,32,uint32[8],,8,,source/game_sa/PathFind.h:211
+CPathFind,m_totalNumNodesInPathFindHashTable,num_hash_table_nodes,0x3544,4,uint32,,,,source/game_sa/PathFind.h:210
+CPathFind,m_interiorIDs,interior_ids,0x3548,32,uint32[8],,8,,source/game_sa/PathFind.h:211
 CPathFind,m_nNumNodeSwitches,num_node_switches,0x3568,4,uint32,,,,source/game_sa/PathFind.h:212
 CPathFind,m_aNodeSwitches,node_switches,0x356c,1792,CNodesSwitchedOnOrOff[64],,64,,source/game_sa/PathFind.h:213
 CPathFind,m_loadAreaRequestPending,load_area_request_pending,0x3c6c,1,_Bool,,,,source/game_sa/PathFind.h:215
@@ -6524,14 +6524,14 @@ CustomEnvMapPipeMaterialData,Texture,texture,0x8,4,RwTexture *,,,,source/game_sa
 CustomSpecMapPipeMaterialData,,CustomSpecMapPipeMaterialData,0x0,8,class,,,,source/game_sa/Pipelines/CustomCarEnvMap/CustomCarEnvMapPipeline.h:66
 CustomSpecMapPipeMaterialData,Specularity,specularity,0x0,4,float,,,,source/game_sa/Pipelines/CustomCarEnvMap/CustomCarEnvMapPipeline.h:67
 CustomSpecMapPipeMaterialData,Texture,texture,0x4,4,RwTexture *,,,,source/game_sa/Pipelines/CustomCarEnvMap/CustomCarEnvMapPipeline.h:68
-D3DIndexDataBuffer,,D3DIndexDataBuffer,0x0,24,class,,,,source/game_sa/RenderWare/D3DIndexDataBuffer.h:13
+D3DIndexDataBuffer,,D3dIndexDataBuffer,0x0,24,class,,,,source/game_sa/RenderWare/D3DIndexDataBuffer.h:13
 D3DIndexDataBuffer,m_nFormat,format,0x0,4,uint32,,,,source/game_sa/RenderWare/D3DIndexDataBuffer.h:15
 D3DIndexDataBuffer,field_4,field_4,0x4,4,int32,,,,source/game_sa/RenderWare/D3DIndexDataBuffer.h:16
 D3DIndexDataBuffer,m_nCapcacity,capcacity,0x8,4,uint32,,,,source/game_sa/RenderWare/D3DIndexDataBuffer.h:17
 D3DIndexDataBuffer,m_nNumDatasInBuffer,num_datas_in_buffer,0xc,4,uint32,,,,source/game_sa/RenderWare/D3DIndexDataBuffer.h:18
 D3DIndexDataBuffer,m_nSize,size,0x10,4,uint32,,,,source/game_sa/RenderWare/D3DIndexDataBuffer.h:19
 D3DIndexDataBuffer,m_apIndexData,index_data,0x14,4,IDirect3DIndexBuffer9 **,,,,source/game_sa/RenderWare/D3DIndexDataBuffer.h:21
-D3DTextureBuffer,,D3DTextureBuffer,0x0,28,class,,,,source/game_sa/RenderWare/D3DTextureBuffer.h:13
+D3DTextureBuffer,,D3dTextureBuffer,0x0,28,class,,,,source/game_sa/RenderWare/D3DTextureBuffer.h:13
 D3DTextureBuffer,m_nFormat,format,0x0,4,uint32,,,,source/game_sa/RenderWare/D3DTextureBuffer.h:15
 D3DTextureBuffer,m_nWidth,width,0x4,4,uint32,,,,source/game_sa/RenderWare/D3DTextureBuffer.h:16
 D3DTextureBuffer,m_nLevels,levels,0x8,4,int32,,,,source/game_sa/RenderWare/D3DTextureBuffer.h:17
@@ -6570,7 +6570,7 @@ DIJOYSTATE2,lFRx,f_rx,0xfc,4,LONG,,,,
 DIJOYSTATE2,lFRy,f_ry,0x100,4,LONG,,,,
 DIJOYSTATE2,lFRz,f_rz,0x104,4,LONG,,,,
 DIJOYSTATE2,rglFSlider,rgl_f_slider,0x108,8,LONG[2],,2,,
-EmissionInfo_t,,EmissionInfo_t,0x0,104,class,,,,source/game_sa/Fx/EmissionInfo.h:5
+EmissionInfo_t,,EmissionInfo,0x0,104,class,,,,source/game_sa/Fx/EmissionInfo.h:5
 EmissionInfo_t,m_fCount,count,0x0,4,float,,,,source/game_sa/Fx/EmissionInfo.h:6
 EmissionInfo_t,m_fRadius,radius,0x4,4,float,,,,source/game_sa/Fx/EmissionInfo.h:7
 EmissionInfo_t,m_SizeMin,size_min,0x8,12,class CVector,,,,source/game_sa/Fx/EmissionInfo.h:9
@@ -6642,10 +6642,10 @@ ExtraVertColour,DNBalance,dn_balance,0x8,4,float,,,,source/game_sa/Pipelines/Cus
 "FixedVector2D<short,4.000000e+00>",,,0x0,4,class,,,,source/extensions/FixedVector.hpp:19
 "FixedVector2D<short,4.000000e+00>",x,x,0x0,2,"class FixedFloat<short, 4.000000e+00>",,,,source/extensions/FixedVector.hpp:22
 "FixedVector2D<short,4.000000e+00>",y,y,0x2,2,"class FixedFloat<short, 4.000000e+00>",,,,source/extensions/FixedVector.hpp:28
-"FixedVector2D<short,8.000000e+00>",,,0x0,4,class,,,,source/extensions/FixedVector.hpp:19
+"FixedVector2D<short,8.000000e+00>",,FixedVector2D8,0x0,4,class,,,,source/extensions/FixedVector.hpp:19
 "FixedVector2D<short,8.000000e+00>",x,x,0x0,2,"class FixedFloat<short, 8.000000e+00>",,,,source/extensions/FixedVector.hpp:22
 "FixedVector2D<short,8.000000e+00>",y,y,0x2,2,"class FixedFloat<short, 8.000000e+00>",,,,source/extensions/FixedVector.hpp:28
-"FixedVector2D<signedchar,1.000000e+02>",,,0x0,2,class,,,,source/extensions/FixedVector.hpp:19
+"FixedVector2D<signedchar,1.000000e+02>",,FixedDirection2D,0x0,2,class,,,,source/extensions/FixedVector.hpp:19
 "FixedVector2D<signedchar,1.000000e+02>",x,x,0x0,1,"class FixedFloat<signed char, 1.000000e+02>",,,,source/extensions/FixedVector.hpp:22
 "FixedVector2D<signedchar,1.000000e+02>",y,y,0x1,1,"class FixedFloat<signed char, 1.000000e+02>",,,,source/extensions/FixedVector.hpp:28
 "FixedVector2D<signedchar,8.000000e+00>",,,0x0,2,class,,,,source/extensions/FixedVector.hpp:19
@@ -6706,7 +6706,7 @@ Furniture_c,m_bCanPlaceInFrontOfWindow,can_place_in_front_of_window,0x10,1,_Bool
 Furniture_c,m_bIsTall,is_tall,0x11,1,_Bool,,,ListItem_c<Furniture_c>,source/game_sa/Interior/Furniture_c.h:14
 Furniture_c,m_bCanSteal,can_steal,0x12,1,_Bool,,,ListItem_c<Furniture_c>,source/game_sa/Interior/Furniture_c.h:15
 Furniture_c,m_nMaxAng,max_ang,0x13,1,int8,,,ListItem_c<Furniture_c>,source/game_sa/Interior/Furniture_c.h:16
-FxBox_c,,FxBox_c,0x0,24,class,,,,source/game_sa/Fx/FxBox.h:5
+FxBox_c,,FxBox,0x0,24,class,,,,source/game_sa/Fx/FxBox.h:5
 FxBox_c,minX,min_x,0x0,4,float,,,,source/game_sa/Fx/FxBox.h:7
 FxBox_c,maxX,max_x,0x4,4,float,,,,source/game_sa/Fx/FxBox.h:8
 FxBox_c,minY,min_y,0x8,4,float,,,,source/game_sa/Fx/FxBox.h:9
@@ -6718,12 +6718,12 @@ FxBufferedMatrix,right,right,0x0,6,"struct FixedVector<short, 3.276700e+04>",,,,
 FxBufferedMatrix,up,up,0x6,6,"struct FixedVector<short, 3.276700e+04>",,,,source/game_sa/Fx/FxPrimBP.h:26
 FxBufferedMatrix,at,at,0xc,6,"struct FixedVector<short, 3.276700e+04>",,,,source/game_sa/Fx/FxPrimBP.h:27
 FxBufferedMatrix,pos,pos,0x12,6,"struct FixedVector<short, 3.276700e+04>",,,,source/game_sa/Fx/FxPrimBP.h:28
-FxEmitterBP_c,,FxEmitterBP_c,0x0,72,class,,,FxPrimBP_c,
+FxEmitterBP_c,,FxEmitterBp,0x0,72,class,,,FxPrimBP_c,
 FxEmitterBP_c,m_nLodStart,lod_start,0x40,2,uint16,,,FxPrimBP_c,
 FxEmitterBP_c,m_nLodEnd,lod_end,0x42,2,uint16,,,FxPrimBP_c,
 FxEmitterBP_c,m_bHasInfoFlatData,has_info_flat_data,0x44,1,_Bool,,,FxPrimBP_c,
 FxEmitterBP_c,m_bHasInfoHeatHazeData,has_info_heat_haze_data,0x45,1,_Bool,,,FxPrimBP_c,
-FxEmitterPrt_c,,FxEmitterPrt_c,0x0,68,class,,,Particle_c,source/game_sa/Fx/FxEmitterPrt.h:11
+FxEmitterPrt_c,,FxEmitterPrt,0x0,68,class,,,Particle_c,source/game_sa/Fx/FxEmitterPrt.h:11
 FxEmitterPrt_c,m_MultColor,mult_color,0x34,4,class CRGBA,,,Particle_c,source/game_sa/Fx/FxEmitterPrt.h:13
 FxEmitterPrt_c,m_MultSize,mult_size,0x38,1,"class FixedFloat<unsigned char, 2.550000e+02>",,,Particle_c,source/game_sa/Fx/FxEmitterPrt.h:14
 FxEmitterPrt_c,m_MultRot,mult_rot,0x39,1,"class FixedFloat<unsigned char, 2.550000e+02>",,,Particle_c,source/game_sa/Fx/FxEmitterPrt.h:15
@@ -6734,12 +6734,12 @@ FxEmitterPrt_c,m_Brightness,brightness,0x3d,1,"class FixedFloat<unsigned char, 1
 FxEmitterPrt_c,m_RotZ,rot_z,0x3e,1,int8,,,Particle_c,source/game_sa/Fx/FxEmitterPrt.h:20
 FxEmitterPrt_c,m_bLocalToSystem,local_to_system,0x3f,1,_Bool,,,Particle_c,source/game_sa/Fx/FxEmitterPrt.h:21
 FxEmitterPrt_c,m_CurrentRotation,current_rotation,0x40,4,float,,,Particle_c,source/game_sa/Fx/FxEmitterPrt.h:22
-FxEmitter_c,,FxEmitter_c,0x0,20,class,,,FxPrim_c,
+FxEmitter_c,,FxEmitter,0x0,20,class,,,FxPrim_c,
 FxEmitter_c,m_fEmissionIntensity,emission_intensity,0x10,4,float,,,FxPrim_c,
-FxFrustumInfo_c,,FxFrustumInfo_c,0x0,84,class,,,,source/game_sa/Fx/FxFrustumInfo.h:12
+FxFrustumInfo_c,,FxFrustumInfo,0x0,84,class,,,,source/game_sa/Fx/FxFrustumInfo.h:12
 FxFrustumInfo_c,m_Sphere,sphere,0x0,20,class FxSphere_c,,,,source/game_sa/Fx/FxFrustumInfo.h:14
 FxFrustumInfo_c,m_Planes,planes,0x14,64,"struct std::array<class FxPlane_c, 4>",,4,,source/game_sa/Fx/FxFrustumInfo.h:15
-FxInfoManager_c,,FxInfoManager_c,0x0,20,class,,,,source/game_sa/Fx/FxInfoManager.h:14
+FxInfoManager_c,,FxInfoManager,0x0,20,class,,,,source/game_sa/Fx/FxInfoManager.h:14
 FxInfoManager_c,m_nNumInfos,num_infos,0x0,4,int32,,,,source/game_sa/Fx/FxInfoManager.h:16
 FxInfoManager_c,m_pInfos,infos,0x4,4,FxInfo_c **,,,,source/game_sa/Fx/FxInfoManager.h:17
 FxInfoManager_c,m_MovementOffset,movement_offset,0x8,1,int8,,,,source/game_sa/Fx/FxInfoManager.h:18
@@ -6751,12 +6751,12 @@ FxInfoManager_c,m_bHasFlatParticleEmitter,has_flat_particle_emitter,0x10,1,_Bool
 FxInfoManager_c,m_bHasHeatHazeParticleEmitter,has_heat_haze_particle_emitter,0x11,1,_Bool,,,,source/game_sa/Fx/FxInfoManager.h:26
 FxInfoManager_c,field_12,field_12,0x12,1,char,,,,source/game_sa/Fx/FxInfoManager.h:27
 FxInfoManager_c,field_13,field_13,0x13,1,char,,,,source/game_sa/Fx/FxInfoManager.h:28
-FxInfo_c,,FxInfo_c,0x0,8,class,,,,
+FxInfo_c,,FxInfo,0x0,8,class,,,,
 FxInfo_c,vtable,vtable,0x0,4,void *,,,,
 FxInfo_c,m_nType,type_,0x4,2,eFxInfoType,,,,
 FxInfo_c,m_bTimeModeParticle,time_mode_particle,0x6,1,_Bool,,,,
-FxManager_c,,FxManager_c,0x0,188,class,,,,source/game_sa/Fx/FxManager.h:21
-FxManager_c,m_FxSystemBPs,fx_system_b_ps,0x0,12,class TList_c<class FxSystemBP_c>,,,,source/game_sa/Fx/FxManager.h:23
+FxManager_c,,FxManager,0x0,188,class,,,,source/game_sa/Fx/FxManager.h:21
+FxManager_c,m_FxSystemBPs,system_blueprints,0x0,12,class TList_c<class FxSystemBP_c>,,,,source/game_sa/Fx/FxManager.h:23
 FxManager_c,m_FxSystems,fx_systems,0xc,12,class TList_c<class FxSystem_c>,,,,source/game_sa/Fx/FxManager.h:24
 FxManager_c,m_FxEmitters,fx_emitters,0x18,4,FxEmitterPrt_c *,,,,source/game_sa/Fx/FxManager.h:25
 FxManager_c,m_FxEmitterParticles,fx_emitter_particles,0x1c,12,class TList_c<struct Particle_c>,,,,source/game_sa/Fx/FxManager.h:26
@@ -6768,12 +6768,12 @@ FxManager_c,m_nCurrentMatrix,current_matrix,0x88,4,uint32,,,,source/game_sa/Fx/F
 FxManager_c,m_apMatrices,matrices,0x8c,32,"struct std::array<struct RwMatrixTag *, 8>",,8,,source/game_sa/Fx/FxManager.h:32
 FxManager_c,m_Pool,pool,0xac,12,class FxMemoryPool_c,,,,source/game_sa/Fx/FxManager.h:33
 FxManager_c,m_bHeatHazeEnabled,heat_haze_enabled,0xb8,1,_Bool,,,,source/game_sa/Fx/FxManager.h:34
-FxMemoryPool_c,,FxMemoryPool_c,0x0,12,class,,,,source/game_sa/Fx/FxMemoryPool.h:12
+FxMemoryPool_c,,FxMemoryPool,0x0,12,class,,,,source/game_sa/Fx/FxMemoryPool.h:12
 FxMemoryPool_c,m_pData,data,0x0,4,uint8 *,,,,source/game_sa/Fx/FxMemoryPool.h:14
 FxMemoryPool_c,m_nSize,size,0x4,4,size_t,,,,source/game_sa/Fx/FxMemoryPool.h:15
 FxMemoryPool_c,m_nPosition,position,0x8,4,size_t,,,,source/game_sa/Fx/FxMemoryPool.h:16
-FxPlane_c,,FxPlane_c,0x0,16,class,,,RwPlane,source/game_sa/Fx/FxPlane.h:5
-FxPrimBP_c,,FxPrimBP_c,0x0,64,class,,,,source/game_sa/Fx/FxPrimBP.h:50
+FxPlane_c,,FxPlane,0x0,16,class,,,RwPlane,source/game_sa/Fx/FxPlane.h:5
+FxPrimBP_c,,FxPrimBp,0x0,64,class,,,,source/game_sa/Fx/FxPrimBP.h:50
 FxPrimBP_c,vtable,vtable,0x0,4,void *,,,,source/game_sa/Fx/FxPrimBP.h:50
 FxPrimBP_c,m_Type,type_,0x4,1,int8,,,,source/game_sa/Fx/FxPrimBP.h:52
 FxPrimBP_c,m_nSrcBlendId,src_blend_id,0x5,1,uint8,,,,source/game_sa/Fx/FxPrimBP.h:53
@@ -6784,19 +6784,19 @@ FxPrimBP_c,m_apTextures,textures,0xc,16,"struct std::array<struct RwTexture *, 4
 FxPrimBP_c,m_TxdIndex,txd_index,0x1c,4,int32,,,,source/game_sa/Fx/FxPrimBP.h:58
 FxPrimBP_c,m_Particles,particles,0x20,12,class TList_c<struct Particle_c>,,,,source/game_sa/Fx/FxPrimBP.h:59
 FxPrimBP_c,m_FxInfoManager,fx_info_manager,0x2c,20,class FxInfoManager_c,,,,source/game_sa/Fx/FxPrimBP.h:60
-FxPrim_c,,FxPrim_c,0x0,16,class,,,,
+FxPrim_c,,FxPrim,0x0,16,class,,,,
 FxPrim_c,vtable,vtable,0x0,4,void *,,,,
 FxPrim_c,m_PrimBP,prim_bp,0x4,4,FxPrimBP_c *,,,,
 FxPrim_c,m_System,system,0x8,4,FxSystem_c *,,,,
 FxPrim_c,m_bEnabled,enabled,0xc,1,_Bool,,,,
-FxPrtMult_c,,FxPrtMult_c,0x0,28,class,,,,source/game_sa/Fx/FxPrtMult.h:5
+FxPrtMult_c,,FxPrtMult,0x0,28,class,,,,source/game_sa/Fx/FxPrtMult.h:5
 FxPrtMult_c,m_Color,color,0x0,16,struct RwRGBAReal,,,,source/game_sa/Fx/FxPrtMult.h:7
 FxPrtMult_c,m_fSize,size,0x10,4,float,,,,source/game_sa/Fx/FxPrtMult.h:8
 FxPrtMult_c,m_Rot,rot,0x14,4,float,,,,source/game_sa/Fx/FxPrtMult.h:9
 FxPrtMult_c,m_fLife,life,0x18,4,float,,,,source/game_sa/Fx/FxPrtMult.h:10
-FxSphere_c,,FxSphere_c,0x0,20,class,,,CSphere,source/game_sa/Fx/FxSphere.h:6
+FxSphere_c,,FxSphere,0x0,20,class,,,CSphere,source/game_sa/Fx/FxSphere.h:6
 FxSphere_c,m_nNumPlanesPassed,num_planes_passed,0x10,4,uint32,,,CSphere,source/game_sa/Fx/FxSphere.h:8
-FxSystemBP_c,,FxSystemBP_c,0x0,36,class,,,ListItem_c<FxSystemBP_c>,source/game_sa/Fx/FxSystemBP.h:17
+FxSystemBP_c,,FxSystemBp,0x0,36,class,,,ListItem_c<FxSystemBP_c>,source/game_sa/Fx/FxSystemBP.h:17
 FxSystemBP_c,m_nNameKey,name_key,0x8,4,uint32,,,ListItem_c<FxSystemBP_c>,source/game_sa/Fx/FxSystemBP.h:19
 FxSystemBP_c,m_fLength,length,0xc,4,float,,,ListItem_c<FxSystemBP_c>,source/game_sa/Fx/FxSystemBP.h:20
 FxSystemBP_c,m_fLoopIntervalMin,loop_interval_min,0x10,4,float,,,ListItem_c<FxSystemBP_c>,source/game_sa/Fx/FxSystemBP.h:21
@@ -6806,7 +6806,7 @@ FxSystemBP_c,m_nPlayMode,play_mode,0x1a,1,uint8,,,ListItem_c<FxSystemBP_c>,sourc
 FxSystemBP_c,m_nNumPrims,num_prims,0x1b,1,uint8,,,ListItem_c<FxSystemBP_c>,source/game_sa/Fx/FxSystemBP.h:25
 FxSystemBP_c,m_Prims,prims,0x1c,4,FxPrimBP_c **,,,ListItem_c<FxSystemBP_c>,source/game_sa/Fx/FxSystemBP.h:26
 FxSystemBP_c,m_BoundingSphere,bounding_sphere,0x20,4,FxSphere_c *,,,ListItem_c<FxSystemBP_c>,source/game_sa/Fx/FxSystemBP.h:27
-Fx_c,,Fx_c,0x0,112,class,,,,source/game_sa/Fx/Fx.h:36
+Fx_c,,Fx,0x0,112,class,,,,source/game_sa/Fx/Fx.h:36
 Fx_c,m_Blood,blood,0x0,4,FxSystem_c *,,,,source/game_sa/Fx/Fx.h:38
 Fx_c,m_BoatSplash,boat_splash,0x4,4,FxSystem_c *,,,,source/game_sa/Fx/Fx.h:39
 Fx_c,m_Bubble,bubble,0x8,4,FxSystem_c *,,,,source/game_sa/Fx/Fx.h:40
@@ -6840,11 +6840,11 @@ HeapBlockDesc,m_nMemId,mem_id,0x6,2,int16,,,,source/game_sa/Memory/HeapBlockDesc
 HeapBlockDesc,m_pDebugInfo,debug_info,0x8,4,void *,,,,source/game_sa/Memory/HeapBlockDesc.h:48
 HeapBlockDesc,m_upDebugInfo,up_debug_info,0x8,4,const uint8 *,,,,source/game_sa/Memory/HeapBlockDesc.h:49
 HeapBlockDesc,m_PrevBlock,prev_block,0xc,4,HeapBlockDesc *,,,,source/game_sa/Memory/HeapBlockDesc.h:51
-IKChainManager_c,,IkChainManager_c,0x0,2840,class,,,,source/game_sa/Ragdoll/IKChainManager.h:12
+IKChainManager_c,,IkChainManager,0x0,2840,class,,,,source/game_sa/Ragdoll/IKChainManager.h:12
 IKChainManager_c,m_IKChains,ik_chains,0x0,2816,"struct std::array<class IKChain_c, 32>",,32,,source/game_sa/Ragdoll/IKChainManager.h:141
 IKChainManager_c,m_ActiveList,active_list,0xb00,12,class TList_c<class IKChain_c>,,,,source/game_sa/Ragdoll/IKChainManager.h:142
 IKChainManager_c,m_FreeList,free_list,0xb0c,12,class TList_c<class IKChain_c>,,,,source/game_sa/Ragdoll/IKChainManager.h:143
-IKChain_c,,IkChain_c,0x0,88,class,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:18
+IKChain_c,,IkChain,0x0,88,class,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:18
 IKChain_c,m_Ped,ped,0x8,4,struct notsa::EntityRef<class CPed>,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:47
 IKChain_c,m_BonesCount,bones_count,0xc,4,int32,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:70
 IKChain_c,m_Bones,bones,0x10,4,BoneNode_c **,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:51
@@ -6858,7 +6858,7 @@ IKChain_c,m_OffsetBone,offset_bone,0x34,4,"struct notsa::WEnum<enum eBoneTag, in
 IKChain_c,m_OffsetPos,offset_pos,0x38,12,class CVector,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:82
 IKChain_c,m_Speed,speed,0x44,4,float,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:87
 IKChain_c,m_OffsetPosWS,offset_pos_ws,0x48,12,class CVector,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:89
-IKChain_c,m_UpdateTarget,update_target,0x54,1,_Bool,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:90
+IKChain_c,m_UpdateTarget,needs_target_update,0x54,1,_Bool,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:90
 IKChain_c,m_IKSlot,ik_slot,0x55,1,"struct notsa::WEnum<enum eIKChainSlot, signed char>",,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:54
 IKChain_c,m_Priority,priority,0x56,1,int8,,,ListItem_c<IKChain_c>,source/game_sa/Ragdoll/IKChain.h:92
 ISequentialStream,,ISequentialStream,0x0,4,class,,,IUnknown,
@@ -6992,7 +6992,7 @@ LimbMovementInfo,pitchD,pitch_d,0x14,4,float,,,,source/game_sa/PedIK.h:32
 LimbOrientation,,LimbOrientation,0x0,8,class,,,,source/game_sa/PedIK.h:18
 LimbOrientation,m_fYaw,yaw,0x0,4,float,,,,source/game_sa/PedIK.h:20
 LimbOrientation,m_fPitch,pitch,0x4,4,float,,,,source/game_sa/PedIK.h:21
-ListItem_c<BoneNode_c>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
+ListItem_c<BoneNode_c>,,BoneNodeLink,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
 ListItem_c<BoneNode_c>,m_pPrev,prev,0x0,4,class BoneNode_c *,,,,source/game_sa/Core/ListItem_c.h:23
 ListItem_c<BoneNode_c>,m_pNext,next,0x4,4,class BoneNode_c *,,,,source/game_sa/Core/ListItem_c.h:24
 ListItem_c<FurnitureItem>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
@@ -7010,7 +7010,7 @@ ListItem_c<FxEmitterPrt_c>,m_pNext,next,0x4,4,class FxEmitterPrt_c *,,,,source/g
 ListItem_c<FxSystemBP_c>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
 ListItem_c<FxSystemBP_c>,m_pPrev,prev,0x0,4,class FxSystemBP_c *,,,,source/game_sa/Core/ListItem_c.h:23
 ListItem_c<FxSystemBP_c>,m_pNext,next,0x4,4,class FxSystemBP_c *,,,,source/game_sa/Core/ListItem_c.h:24
-ListItem_c<IKChain_c>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
+ListItem_c<IKChain_c>,,IkChainLink,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
 ListItem_c<IKChain_c>,m_pPrev,prev,0x0,4,class IKChain_c *,,,,source/game_sa/Core/ListItem_c.h:23
 ListItem_c<IKChain_c>,m_pNext,next,0x4,4,class IKChain_c *,,,,source/game_sa/Core/ListItem_c.h:24
 ListItem_c<InteriorGroup_c>,,,0x0,8,class,,,,source/game_sa/Core/ListItem_c.h:17
@@ -7031,7 +7031,7 @@ ListItem_c<WaterCreature_c>,m_pNext,next,0x4,4,class WaterCreature_c *,,,,source
 MPack,,MPack,0x0,261,class,,,,source/game_sa/MenuManager.h:44
 MPack,m_Id,id,0x0,1,uint8,,,,source/game_sa/MenuManager.h:45
 MPack,m_Name,name,0x1,260,char[260],,260,,source/game_sa/MenuManager.h:46
-MovementInfo_t,,MovementInfo_t,0x0,44,class,,,,source/game_sa/Fx/MovementInfo.h:5
+MovementInfo_t,,MovementInfo,0x0,44,class,,,,source/game_sa/Fx/MovementInfo.h:5
 MovementInfo_t,m_Pos,pos,0x0,12,class CVector,,,,source/game_sa/Fx/MovementInfo.h:6
 MovementInfo_t,m_Vel,vel,0xc,12,class CVector,,,,source/game_sa/Fx/MovementInfo.h:7
 MovementInfo_t,m_Rot,rot,0x18,16,"struct std::array<float, 4>",,4,,source/game_sa/Fx/MovementInfo.h:8
@@ -7071,13 +7071,13 @@ ProcObjectListItem,,ProcObjectListItem,0x0,20,class,,,ListItem_c<ProcObjectListI
 ProcObjectListItem,m_Obj,obj,0x8,4,CEntity *,,,ListItem_c<ProcObjectListItem>,source/game_sa/Plant/ProcObjectMan.h:13
 ProcObjectListItem,m_LocTri,loc_tri,0xc,4,CPlantLocTri *,,,ListItem_c<ProcObjectListItem>,source/game_sa/Plant/ProcObjectMan.h:14
 ProcObjectListItem,m_bAllocatedMatrix,allocated_matrix,0x10,1,_Bool,,,ListItem_c<ProcObjectListItem>,source/game_sa/Plant/ProcObjectMan.h:15
-ProcObjectMan_c,,ProcObjectMan_c,0x0,19476,class,,,,source/game_sa/Plant/ProcObjectMan.h:19
+ProcObjectMan_c,,ProcObjectMan,0x0,19476,class,,,,source/game_sa/Plant/ProcObjectMan.h:19
 ProcObjectMan_c,m_numAllocatedMatrices,num_allocated_matrices,0x0,4,int32,,,,source/game_sa/Plant/ProcObjectMan.h:21
 ProcObjectMan_c,m_numProcSurfaceInfos,num_proc_surface_infos,0x4,4,int32,,,,source/game_sa/Plant/ProcObjectMan.h:22
 ProcObjectMan_c,m_ProcObjSurfaceInfos,proc_obj_surface_infos,0x8,9216,ProcSurfaceInfo_c[128],,128,,source/game_sa/Plant/ProcObjectMan.h:23
 ProcObjectMan_c,m_Objects,objects,0x2408,10240,ProcObjectListItem[512],,512,,source/game_sa/Plant/ProcObjectMan.h:24
 ProcObjectMan_c,m_ObjectsList,objects_list,0x4c08,12,class TList_c<class ProcObjectListItem>,,,,source/game_sa/Plant/ProcObjectMan.h:25
-ProcSurfaceInfo_c,,ProcSurfaceInfo_c,0x0,72,class,,,,source/game_sa/Plant/ProcSurfaceInfo.h:8
+ProcSurfaceInfo_c,,ProcSurfaceInfo,0x0,72,class,,,,source/game_sa/Plant/ProcSurfaceInfo.h:8
 ProcSurfaceInfo_c,m_SurfaceId,surface_id,0x0,1,uint8,,,,source/game_sa/Plant/ProcSurfaceInfo.h:10
 ProcSurfaceInfo_c,field_1,field_1,0x1,1,uint8,,,,source/game_sa/Plant/ProcSurfaceInfo.h:11
 ProcSurfaceInfo_c,field_2,field_2,0x2,1,uint8,,,,source/game_sa/Plant/ProcSurfaceInfo.h:12
@@ -7102,7 +7102,7 @@ Queue,m_queue,queue,0x0,4,int32 *,,,,source/game_sa/Queue.h:19
 Queue,m_head,head,0x4,4,int32,,,,source/game_sa/Queue.h:20
 Queue,m_tail,tail,0x8,4,int32,,,,source/game_sa/Queue.h:21
 Queue,m_size,size,0xc,4,int32,,,,source/game_sa/Queue.h:22
-RenderInfo_t,,RenderInfo_t,0x0,164,class,,,,source/game_sa/Fx/RenderInfo.h:12
+RenderInfo_t,,RenderInfo,0x0,164,class,,,,source/game_sa/Fx/RenderInfo.h:12
 RenderInfo_t,m_Color1,color1,0x0,4,struct RwRGBA,,,,source/game_sa/Fx/RenderInfo.h:13
 RenderInfo_t,m_Color2,color2,0x4,4,struct RwRGBA,,,,source/game_sa/Fx/RenderInfo.h:14
 RenderInfo_t,m_nColorType,color_type,0x8,4,ERenderColorType,,,,source/game_sa/Fx/RenderInfo.h:15
@@ -7295,7 +7295,7 @@ TInterestingEvent,,TInterestingEvent,0x0,12,class,,,,source/game_sa/InterestingE
 TInterestingEvent,type,type_,0x0,4,int32,,,,source/game_sa/InterestingEvents.h:8
 TInterestingEvent,time,time,0x4,4,uint32,,,,source/game_sa/InterestingEvents.h:9
 TInterestingEvent,entity,entity,0x8,4,CEntity *,,,,source/game_sa/InterestingEvents.h:10
-TList_c<BoneNode_c>,,,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
+TList_c<BoneNode_c>,,BoneNodeList,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
 TList_c<BoneNode_c>,m_head,head,0x0,4,class BoneNode_c *,,,,source/game_sa/Core/List_c.h:64
 TList_c<BoneNode_c>,m_tail,tail,0x4,4,class BoneNode_c *,,,,source/game_sa/Core/List_c.h:63
 TList_c<BoneNode_c>,m_cnt,cnt,0x8,4,size_t,,,,source/game_sa/Core/List_c.h:62
@@ -7323,7 +7323,7 @@ TList_c<FxSystem_c>,,,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
 TList_c<FxSystem_c>,m_head,head,0x0,4,class FxSystem_c *,,,,source/game_sa/Core/List_c.h:64
 TList_c<FxSystem_c>,m_tail,tail,0x4,4,class FxSystem_c *,,,,source/game_sa/Core/List_c.h:63
 TList_c<FxSystem_c>,m_cnt,cnt,0x8,4,size_t,,,,source/game_sa/Core/List_c.h:62
-TList_c<IKChain_c>,,,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
+TList_c<IKChain_c>,,IkChainList,0x0,12,class,,,,source/game_sa/Core/List_c.h:15
 TList_c<IKChain_c>,m_head,head,0x0,4,class IKChain_c *,,,,source/game_sa/Core/List_c.h:64
 TList_c<IKChain_c>,m_tail,tail,0x4,4,class IKChain_c *,,,,source/game_sa/Core/List_c.h:63
 TList_c<IKChain_c>,m_cnt,cnt,0x8,4,size_t,,,,source/game_sa/Core/List_c.h:62
@@ -7559,13 +7559,13 @@ sItemDefinitionFlags,bIsUnknown,IS_UNKNOWN,0x2,4,uint32,3-3,,,source/game_sa/Enu
 sItemDefinitionFlags,bIsTag,IS_TAG,0x2,4,uint32,4-4,,,source/game_sa/Enums/eItemDefinitionFlags.h:56
 sItemDefinitionFlags,bDisableBackfaceCulling,DISABLE_BACKFACE_CULLING,0x2,4,uint32,5-5,,,source/game_sa/Enums/eItemDefinitionFlags.h:57
 sItemDefinitionFlags,bisBreakableStatue,BIS_BREAKABLE_STATUE,0x2,4,uint32,6-6,,,source/game_sa/Enums/eItemDefinitionFlags.h:58
-sVehAnimGroupGeneralTiming,,SVehAnimGroupGeneralTiming,0x0,20,class,,,,source/game_sa/VehicleAnimGroupData.h:59
+sVehAnimGroupGeneralTiming,,VehAnimGroupGeneralTiming,0x0,20,class,,,,source/game_sa/VehicleAnimGroupData.h:59
 sVehAnimGroupGeneralTiming,m_fGetInTime,get_in_time,0x0,4,float,,,,source/game_sa/VehicleAnimGroupData.h:60
 sVehAnimGroupGeneralTiming,m_fJumpOutTime,jump_out_time,0x4,4,float,,,,source/game_sa/VehicleAnimGroupData.h:61
 sVehAnimGroupGeneralTiming,m_fGetOutTime,get_out_time,0x8,4,float,,,,source/game_sa/VehicleAnimGroupData.h:62
 sVehAnimGroupGeneralTiming,m_fCarJackTime,car_jack_time,0xc,4,float,,,,source/game_sa/VehicleAnimGroupData.h:63
 sVehAnimGroupGeneralTiming,m_fFallOutTime,fall_out_time,0x10,4,float,,,,source/game_sa/VehicleAnimGroupData.h:64
-sVehAnimGroupInOutTiming,,SVehAnimGroupInOutTiming,0x0,16,class,,,,source/game_sa/VehicleAnimGroupData.h:78
+sVehAnimGroupInOutTiming,,VehAnimGroupInOutTiming,0x0,16,class,,,,source/game_sa/VehicleAnimGroupData.h:78
 sVehAnimGroupInOutTiming,OpenOut,open_out,0x0,4,float,,,,source/game_sa/VehicleAnimGroupData.h:79
 sVehAnimGroupInOutTiming,CloseIn,close_in,0x4,4,float,,,,source/game_sa/VehicleAnimGroupData.h:80
 sVehAnimGroupInOutTiming,OpenIn,open_in,0x8,4,float,,,,source/game_sa/VehicleAnimGroupData.h:81

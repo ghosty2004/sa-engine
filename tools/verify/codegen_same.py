@@ -89,6 +89,8 @@ def segments(sym):
     """The identifiers of a mangled Rust symbol, in order (legacy `_ZN6sa_ped6wanted5reset17h...E` or v0
     `_RNvNtC6sa_ped6wanted5reset`): every length-prefixed identifier."""
     s = DISAMBIGUATOR.sub('C', sym)
+    # an inherent impl's disambiguator (`Ms7_N...`, the module's eighth impl block) is no identifier
+    s = re.sub(r'(?<=M)s[0-9A-Za-z]*_(?=N)', '', s)
     out, i = [], 0
     while i < len(s):
         if s[i].isdigit() and (i == 0 or not s[i - 1].isdigit()):

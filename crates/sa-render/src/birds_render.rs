@@ -15,13 +15,19 @@ use sa_core::bindings::calc_screen_coors;
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::matrix_mul_vec;
 use sa_core::bindings::matrix_set_translate;
+use crate::views::Bird;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static TEMP_INDICES_STORED @ 0xC4B954: u32 = 0;
+    pub static NUM_BIRDS @ 0xC6A8A4: i32 = 0;
+}
+
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
-/// `CBirds::NumberOfBirds`, `CBirds::aBirds` (6 x 0x44).
-const NUMBER_OF_BIRDS: usize = 0xC6_A8A4;
 const BIRDS: usize = 0xC6_A8B0;
 /// `CTimer::m_snTimeInMilliseconds`.
 const TIME_MS: usize = 0xB7_CB84;
@@ -32,7 +38,6 @@ const BIRD_V: usize = 0x8D_5298;
 const BIRD_INDICES: usize = 0x8D_52F8;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
-const TEMP_INDICES_STORED: usize = 0xC4_B954;
 const TEMP_BUFFER_INDICES: usize = 0xC4_B958;
 const TEMP_RENDER_VERTICES: usize = 0xC4_D958;
 /// `gpCloudMaskTex` (its raster is the birds' texture).
@@ -80,23 +85,23 @@ fn fild_u(v: u32) -> X87 {
        recs = "grove-walk",
        note = "FSIN/FCOS/FSQRT; SEH frame for the local CMatrix (not reproduced: nothing in it throws); writes TempBufferRenderVertices / aTempBufferIndices and both counts")]
 pub fn birds_render() {
-    if g::<u32>(NUMBER_OF_BIRDS).read() == 0 {
+    if NUM_BIRDS.ptr().cast::<u32>().read() == 0 {
         return;
     }
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
     let mut offset: u32 = 0;
     for b in 0..6usize {
-        let bird = GPtr::<u8>::from_addr(BIRDS + 0x44 * b);
+        let bird = Bird::from(GPtr::<u8>::from_addr(BIRDS + 0x44 * b));
         let cur = offset;
         offset = offset.wrapping_add(0x64);
-        if rd::<u8>(bird, 0x3F) == 0 {
+        if bird.created().read_raw() == 0 {
             continue;
         }
         let mut m = [0u32; 18];
-        matrix_set_translate(GPtr::<u32>::from_raw(m.as_mut_ptr()).cast(), f32::from_bits(rd::<u32>(bird, 0)), f32::from_bits(rd::<u32>(bird, 4)), f32::from_bits(rd::<u32>(bird, 8)));
-        let mode = rd::<u8>(bird, 0x38);
-        let period = rd::<u32>(bird, 0x2C);
+        matrix_set_translate(GPtr::<u32>::from_raw(m.as_mut_ptr()).cast(), f32::from_bits(rd::<u32>(bird.into(), 0)), f32::from_bits(rd::<u32>(bird.into(), 4)), f32::from_bits(rd::<u32>(bird.into(), 8)));
+        let mode = bird.bird_mode().read();
+        let period = bird.wing_stillness().read();
         let ms = g::<u32>(TIME_MS).read();
         // 6.28 (0x872828), 0.1 (0x858B1C)
         let two_pi = k(0x40C8_F5C3);
@@ -117,8 +122,8 @@ pub fn birds_render() {
             1,
         );
         if ok != 0 {
-            let angle = rd::<f32>(bird, 0x24);
-            let size = rd::<f32>(bird, 0x30);
+            let angle = bird.angle().read();
+            let size = bird.size().read();
             let c = x(angle).fcos();
             let s = x(angle).fsin();
             let cs = c.fmul_m(size);
@@ -137,7 +142,7 @@ pub fn birds_render() {
         }
         matrix_dtor(GPtr::<u32>::from_raw(m.as_mut_ptr()).cast());
     }
-    if g::<u32>(TEMP_INDICES_STORED).read() == 0 {
+    if TEMP_INDICES_STORED.get() == 0 {
         return;
     }
     rw_render_state_set(10, 5);
@@ -150,8 +155,8 @@ pub fn birds_render() {
 }
 
 /// The geometry part of one bird (0x712985..0x712D72).
-fn render_bird(bird: GPtr<u8>, m: &mut [u32; 18], offset: u32, period: u32, size: f32) {
-    let ni = g::<u32>(TEMP_INDICES_STORED).read();
+fn render_bird(bird: Bird, m: &mut [u32; 18], offset: u32, period: u32, size: f32) {
+    let ni = TEMP_INDICES_STORED.get();
     let nv = g::<u32>(TEMP_VERTICES_STORED).read();
     for j in 0..30usize {
         let base = g::<u16>(BIRD_INDICES + 4 * j).read().wrapping_add(nv as u16);
@@ -173,11 +178,11 @@ fn render_bird(bird: GPtr<u8>, m: &mut [u32; 18], offset: u32, period: u32, size
     let c2 = (a2.fcos().fmul_m(0.5).to_f32(), a2.fsin().fmul_m(0.5).to_f32());
 
     let cp = sa_world::world::common::cam_pos().cast::<u8>();
-    let dz = x(rd::<f32>(bird, 8)).fsub_m(rd::<f32>(cp, 8));
-    let dy = x(rd::<f32>(bird, 4)).fsub_m(rd::<f32>(cp, 4));
-    let dx = x(rd::<f32>(bird, 0)).fsub_m(rd::<f32>(cp, 0));
+    let dz = x(bird.posn().z().read()).fsub_m(rd::<f32>(cp, 8));
+    let dy = x(bird.posn().y().read()).fsub_m(rd::<f32>(cp, 4));
+    let dx = x(bird.posn().x().read()).fsub_m(rd::<f32>(cp, 0));
     let d = dx.fmul(dx).fadd(dy.fmul(dy)).fadd(dz.fmul(dz)).fsqrt();
-    let maxd = rd::<f32>(bird, 0x34);
+    let maxd = bird.max_bird_distance().read();
     // 0.7 (0x858CB0), 0.3 (0x858C24), 255 (0x859AAC)
     let near = x(maxd).fmul_m(k(0x3F33_3333));
     let mut alpha: u32 = 0xFF;
@@ -190,7 +195,7 @@ fn render_bird(bird: GPtr<u8>, m: &mut [u32; 18], offset: u32, period: u32, size
     for kk in 0..8usize {
         let (xo, zo, second) = wing_offset(kk, c1, c2);
         let co = if second { 0x3C } else { 0x39 };
-        let (r, gg, bb) = (rd::<u8>(bird, co), rd::<u8>(bird, co + 1), rd::<u8>(bird, co + 2));
+        let (r, gg, bb) = (rd::<u8>(bird.into(), co), rd::<u8>(bird.into(), co + 1), rd::<u8>(bird.into(), co + 2));
         let y = x(g::<f32>(BIRD_Y + 4 * kk).read()).to_f32();
         let mut v = [xo.to_bits(), y.to_bits(), zo.to_bits()];
         let mut res = [0u32; 3];
@@ -221,7 +226,7 @@ fn render_bird(bird: GPtr<u8>, m: &mut [u32; 18], offset: u32, period: u32, size
         wr::<u32>(mv, 0x1C, u);
         wr::<u32>(mv, 0x20, vv);
     }
-    g::<u32>(TEMP_INDICES_STORED).write(g::<u32>(TEMP_INDICES_STORED).read().wrapping_add(0x3C));
+    TEMP_INDICES_STORED.set(TEMP_INDICES_STORED.get().wrapping_add(0x3C));
     g::<u32>(TEMP_VERTICES_STORED).write(g::<u32>(TEMP_VERTICES_STORED).read().wrapping_add(0x10));
 }
 
@@ -237,7 +242,7 @@ pub fn birds_shutdown() {
             used.write(0);
         }
     }
-    g::<u32>(NUMBER_OF_BIRDS).write(0);
+    NUM_BIRDS.set(0);
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_BIRDS_RENDER, HOOK_BIRDS_SHUTDOWN];

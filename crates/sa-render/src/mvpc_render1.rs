@@ -23,7 +23,7 @@ use sa_core::field::g;
        route = "L2", hazards = "entry-protection-read", recs = "grove-walk",
        note = "protection code reads 0x6FF415 (inside the patched entry) as a key")]
 pub fn draw_set_fov(fov: u32) {
-    g::<u32>(0x8D5038).write(fov);
+    DRAW_FOV.ptr().cast::<u32>().write(fov);
 }
 
 /// `(missed by ghidra: data-code-immediate)` (0x4AC0D0, thiscall): the
@@ -102,7 +102,7 @@ pub fn plant_mgr_reload_config() -> u8 {
     for a in [0xC03988, 0xC0398C, 0xC03990, 0xC03994] {
         g::<u32>(a).write(0);
     }
-    g::<u32>(0xC03984).write(0xC03A48);
+    UNUSED_LOC_TRI_HEAD.ptr().cast::<u32>().write(0xC03A48);
     for i in 0..0x100usize {
         let e = g::<u8>(0xC03A48 + i * 0x54);
         for o in 0..12isize {
@@ -122,8 +122,8 @@ pub fn plant_mgr_reload_config() -> u8 {
         }
         wr::<u32>(e, 0x4C, (e.addr() + 0x54) as u32);
     }
-    g::<u32>(0xC0399C).write(0);
-    g::<u32>(0xC03998).write(0xC08E48);
+    CLOSE_HEAD.ptr().cast::<u32>().write(0);
+    UNUSED_HEAD.set(0xC08E48);
     for i in 0..0x28usize {
         let e = g::<u8>(0xC08E48 + i * 0x14);
         wr::<u32>(e, 0, 0);
@@ -324,17 +324,17 @@ pub fn special_fx_init() {
         a += 0x54;
     }
     g::<u32>(0xC7C6FC).write(0);
-    g::<u32>(0xC7C6F8).write(0);
+    NUM_SHINY_TEXTS.ptr().cast::<u32>().write(0);
     markers_init();
     checkpoints_init();
-    g::<u8>(0xC7C70C).write(0);
-    g::<u8>(0xC7C70D).write(0);
-    g::<u32>(0xC7C710).write(0);
-    g::<u8>(0xC7C714).write(0);
+    VIDEO_CAM.set(0);
+    LIFT_CAM.set(0);
+    SNAPSHOT_FRAMES.set(0);
+    SNAPSHOT_ACTIVE.ptr().cast::<u8>().write(0);
     txd_push_current();
     txd_set_current(txd_find_slot(g(PARTICLE_TXD)));
-    if g::<GPtr<u8>>(0xC7C718).read().is_null() {
-        g::<GPtr<u8>>(0xC7C718).write(rw_texture_read(g(0x872A04), GPtr::NULL));
+    if FINISH_FLAG_TEX.get().is_null() {
+        FINISH_FLAG_TEX.set(rw_texture_read(TEX_FINISH_FLAG.ptr().cast(), GPtr::NULL));
     }
     txd_pop_current();
     for a in [0xC7C71Cusize, 0xC7C720] {
@@ -344,15 +344,15 @@ pub fn special_fx_init() {
             g::<u32>(a).write(0);
         }
     }
-    g::<u32>(0xC7C724).write(0);
-    g::<u32>(0xC7C618).write(0);
+    M_TYPE.set(0);
+    M_FLAGS.set(0);
 }
 
 /// The camera position the light registrations measure from: `TheCamera.m_matrix` (0xB6F03C) + 0x30
 /// when set, else `TheCamera.m_placement.pos` (0xB6F02C).
 fn camera_pos() -> GPtr<f32> {
     let m = g::<GPtr<u8>>(0xB6F03C).read();
-    if m.is_null() { g(0xB6F02C) } else { m.byte_add(0x30).cast() }
+    if m.is_null() { CAM_VECTOR.ptr().cast() } else { m.byte_add(0x30).cast() }
 }
 
 /// `sqrt(dz*dz + dy*dy + dx*dx)` on the x87 stack, `d = pos - cam` (`fsub` from the f32 arguments).
@@ -382,19 +382,19 @@ pub fn bright_lights_register_one(
     if col == 0 || n >= 0x20 {
         return;
     }
-    let e = g::<u8>(0xC7CB58 + (n as usize) * 0x38);
-    let d = cam_dist(px, py, pz).fdiv_m(g::<f32>(0xB6F118).read());
-    wr::<f32>(e, 0x30, d.to_f32());
+    let e = Entity::from(g::<u8>(0xC7CB58 + (n as usize) * 0x38));
+    let d = cam_dist(px, py, pz).fdiv_m(LOD_DIST_MULTIPLIER.get());
+    wr::<f32>(e.into(), 0x30, d.to_f32());
     if crate::common::jp(d, X87::from_f32(f32::from_bits(0x4270_0000)), 0x41) {
         return;
     }
     for (i, v) in [px, py, pz, ux, uy, uz, rx, ry, rz, fx, fy, fz].iter().enumerate() {
-        wr::<u32>(e, 4 * i as isize, *v);
+        wr::<u32>(e.into(), 4 * i as isize, *v);
     }
-    wr::<u8>(e, 0x34, col);
-    wr::<u8>(e, 0x35, a as u8);
-    wr::<u8>(e, 0x36, b as u8);
-    wr::<u8>(e, 0x37, c as u8);
+    e.num_lod_children().write(col);
+    e.num_lod_children_rendered().write((a as u8) as i8);
+    wr::<u8>(e.into(), 0x36, b as u8);
+    wr::<u8>(e.into(), 0x37, c as u8);
     g::<i32>(0xC7C6FC).write(n + 1);
 }
 
@@ -413,7 +413,7 @@ pub fn shiny_texts_register_one(
     u0: u32, v0: u32, u1: u32, v1: u32, u2: u32, v2: u32, u3: u32, v3: u32, ty: u32, r: u32, gr: u32, b: u32,
     max_dist: u32,
 ) {
-    let n = g::<i32>(0xC7C6F8).read();
+    let n = NUM_SHINY_TEXTS.get();
     if n >= 0x20 {
         return;
     }
@@ -442,10 +442,42 @@ pub fn shiny_texts_register_one(
             wr::<u8>(e, o, crate::common::ftol32(c.fmul(m)) as u8);
         }
     }
-    g::<i32>(0xC7C6F8).write(n + 1);
+    NUM_SHINY_TEXTS.set(n + 1);
 }
 
 use sa_math::fpu::fbits as kf;
+use crate::carplates::MODE_READ;
+use crate::checkpoint_render::FINISH_FLAG_TEX;
+use crate::mirrors_render::M_FLAGS;
+use crate::mirrors_render::M_TYPE;
+use crate::mvpa_render1::CHARSET_TEX;
+use crate::plant_col_entity_cache::CLOSE_HEAD;
+use crate::plant_col_entity_cache::UNUSED_HEAD;
+use crate::plant_loc_tris::UNUSED_LOC_TRI_HEAD;
+use crate::postfx_render::SNAPSHOT_FRAMES;
+use crate::quad_marker_wind_index_buffer::WIND_NUMBER;
+use crate::specialfx_render::LIFT_CAM;
+use crate::specialfx_render::VIDEO_CAM;
+use sa_core::common::DRAW_FOV;
+use sa_core::game::SCENE_WORLD;
+use sa_core::timer::SNAPSHOT_ACTIVE;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_world::world::common::CAM_VECTOR;
+use crate::views::ProcObjectMan;
+use sa_core::view::View;
+use sa_core::views::Entity;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static PROC_OBJECT_LINE_FORMAT @ 0x866FE8: [u8; 42] = *b"%s %s %f %f %d %d %f %f %f %f %f %f %d %d\0";
+    pub static PROC_OBJECT_DAT @ 0x867014: [u8; 17] = *b"data\\procobj.dat\0";
+    pub static TEX_FINISH_FLAG @ 0x872A04: [u8; 11] = *b"finishFlag\0";
+    /// `RpClumpGetBoundingSphere`'s "use the LTM" flag (byte 0x8D60BC).
+    pub static SPHERE_USE_LTM @ 0x8D60BC: u8 = 1;
+    pub static SHADOW_PED_TEX @ 0xC403E4: u32 = 0;
+    pub static NUM_SHINY_TEXTS @ 0xC7C6F8: i32 = 0;
+}
+
 
 /// `CWindModifiers::FindWindModifier(CVector pos, float* outX, float* outY)` (0x72C950, cdecl, bool in
 /// AL; pos by value). Over the `[0xC81450]` modifiers (0x14 bytes from 0xC81458: x, y, z, int type,
@@ -459,7 +491,7 @@ use sa_math::fpu::fbits as kf;
        note = "one rand() call when a modifier matches; fsqrt")]
 pub fn find_wind_modifier(x: u32, y: u32, z: u32, out_x: GPtr<f32>, out_y: GPtr<f32>) -> u8 {
     let (x, y, z) = (kf(x), kf(y), kf(z));
-    let n = g::<i32>(0xC81450).read();
+    let n = WIND_NUMBER.get();
     let mut wx = 0f32;
     let mut wy = 0f32;
     let mut found = false;
@@ -530,7 +562,7 @@ pub fn roadsign_create_texture(text: GPtr<u8>, n: i32) -> GPtr<u8> {
     if raster.is_null() {
         return GPtr::NULL;
     }
-    let charset = g::<GPtr<u32>>(0xC3EF84).read().read();
+    let charset = CHARSET_TEX.ptr().cast::<GPtr<u32>>().read().read();
     if charset == 0 {
         rw_raster_destroy(raster);
         return GPtr::NULL;
@@ -563,42 +595,45 @@ orig! {
         a6: u32, a7: u32, a8: u32, a9: u32, a10: u32, a11: u32, a12: u32, a13: u32, a14: u32) = thiscall 0x5A2EB0 => unported;
 }
 
-/// `ProcObjectMan_c::LoadDataFile()` (0x5A3140, thiscall): `OpenFile("data\\procobj.dat", "r")`; for each
-/// `CFileLoader::LoadLine` line not starting with `#` or NUL: `sscanf(line, "%s %s %f %f %d %d %f %f %f %f
-/// %f %f %d %d")` into locals that persist across lines (a short line keeps the previous values),
-/// `ProcSurfaceInfo_c::Init(surface, model, the 12 values)` on entry `this + 8 + 0x48 * count`, count
-/// (+4) + 1. `CloseFile`.
-#[hook(addr = 0x5A3140, conv = thiscall, name = "ProcObjectMan_c::LoadDataFile", expect = "81 EC B0 00 00 00",
-       route = "split", hazards = "heap-writes,uninit-locals", recs = "grove-walk",
-       note = "loads procobj.dat (file effects)")]
-pub fn proc_object_man_load_data_file(this: GPtr<u8>) {
-    let f = cfm_open_file(g(0x867014), g(0x85A53C));
-    let mut surface = [0u8; 0x40];
-    let mut model = [0u8; 0x40];
-    let mut v = [0u32; 12];
-    loop {
-        let line = file_loader_load_line(f);
-        if line.is_null() {
-            break;
+#[hook]
+impl ProcObjectMan {
+    /// `ProcObjectMan_c::LoadDataFile()` (0x5A3140, thiscall): `OpenFile("data\\procobj.dat", "r")`; for each
+    /// `CFileLoader::LoadLine` line not starting with `#` or NUL: `sscanf(line, "%s %s %f %f %d %d %f %f %f %f
+    /// %f %f %d %d")` into locals that persist across lines (a short line keeps the previous values),
+    /// `ProcSurfaceInfo_c::Init(surface, model, the 12 values)` on entry `this + 8 + 0x48 * count`, count
+    /// (+4) + 1. `CloseFile`.
+    #[hook(addr = 0x5A3140, conv = thiscall, name = "ProcObjectMan_c::LoadDataFile", expect = "81 EC B0 00 00 00",
+           route = "split", hazards = "heap-writes,uninit-locals", recs = "grove-walk",
+           note = "loads procobj.dat (file effects)")]
+    pub fn load_data_file(self) {
+        let f = cfm_open_file(PROC_OBJECT_DAT.ptr().cast(), MODE_READ.ptr().cast());
+        let mut surface = [0u8; 0x40];
+        let mut model = [0u8; 0x40];
+        let mut v = [0u32; 12];
+        loop {
+            let line = file_loader_load_line(f);
+            if line.is_null() {
+                break;
+            }
+            let c = line.read();
+            if c == b'#' || c == 0 {
+                continue;
+            }
+            let vp = GPtr::from_raw(v.as_mut_ptr()).cast::<u8>();
+            let mut outs = [GPtr::<u8>::NULL; 14];
+            outs[0] = GPtr::from_raw(surface.as_mut_ptr());
+            outs[1] = GPtr::from_raw(model.as_mut_ptr());
+            for (j, o) in outs.iter_mut().skip(2).enumerate() {
+                *o = vp.byte_add(4 * j as isize);
+            }
+            sa_stream::modelinfo::vehicle::sscanf_n(line, PROC_OBJECT_LINE_FORMAT.ptr().cast(), &outs);
+            let n = crate::common::rd::<i32>(self.into(), 4);
+            let e = self.ptr().byte_add(8 + 0x48 * n as isize);
+            proc_surface_info_init(e, outs[0], outs[1], v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
+            self.num_proc_surface_infos().write(crate::common::rd::<i32>(self.into(), 4) + 1);
         }
-        let c = line.read();
-        if c == b'#' || c == 0 {
-            continue;
-        }
-        let vp = GPtr::from_raw(v.as_mut_ptr()).cast::<u8>();
-        let mut outs = [GPtr::<u8>::NULL; 14];
-        outs[0] = GPtr::from_raw(surface.as_mut_ptr());
-        outs[1] = GPtr::from_raw(model.as_mut_ptr());
-        for (j, o) in outs.iter_mut().skip(2).enumerate() {
-            *o = vp.byte_add(4 * j as isize);
-        }
-        sa_stream::modelinfo::vehicle::sscanf_n(line, g(0x866FE8), &outs);
-        let n = crate::common::rd::<i32>(this, 4);
-        let e = this.byte_add(8 + 0x48 * n as isize);
-        proc_surface_info_init(e, outs[0], outs[1], v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]);
-        wr::<i32>(this, 4, crate::common::rd::<i32>(this, 4) + 1);
+        cfm_close_file(f);
     }
-    cfm_close_file(f);
 }
 
 pub use sa_rwcore::bindings::frame_get_ltm as rw_frame_get_ltm;
@@ -611,15 +646,13 @@ orig! {
     pub fn rp_clump_get_num_atomics(c: GPtr<u8>) -> i32 = cdecl 0x7498E0 => unported;
 }
 
-/// `RpClumpGetBoundingSphere`'s "use the LTM" flag (byte 0x8D60BC).
-const SPHERE_USE_LTM: usize = 0x8D60BC;
 
 /// The atomic's bounding-sphere centre (+0x1C) in the clump frame's space (`[atomic+0x3C]` + 4): with
 /// the LTM flag through `RwFrameGetLTM`, else the frame's modelling matrix (+0x10). An interpolated
 /// sphere (+0x4C & 2) is resynced first.
 fn atomic_centre(atomic: GPtr<u8>, out: GPtr<u8>) {
     let clump = crate::common::rd::<GPtr<u8>>(atomic, 0x3C);
-    let use_ltm = g::<u8>(SPHERE_USE_LTM).read() != 0;
+    let use_ltm = SPHERE_USE_LTM.get() != 0;
     if crate::common::rd::<u8>(atomic, 0x4C) & 2 != 0 {
         rp_atomic_resync_interpolated_sphere(atomic);
     }
@@ -678,7 +711,7 @@ pub fn clump_sphere_radius_cb(atomic: GPtr<u8>, s: GPtr<f32>) -> GPtr<u8> {
        route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "keeps the atomic count (f32) in its own third argument slot (no footprint recorded)")]
 pub fn rp_clump_get_bounding_sphere(clump: GPtr<u8>, sphere: GPtr<u8>, use_ltm: u32) -> GPtr<u8> {
-    g::<u8>(SPHERE_USE_LTM).write(use_ltm as u8);
+    SPHERE_USE_LTM.set(use_ltm as u8);
     if clump.is_null() || sphere.is_null() {
         return GPtr::NULL;
     }
@@ -703,7 +736,7 @@ pub fn rp_clump_get_bounding_sphere(clump: GPtr<u8>, sphere: GPtr<u8>, use_ltm: 
     let mut m = [0u32; 16];
     let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
     let frame = crate::common::rd::<GPtr<u8>>(clump, 4);
-    if g::<u8>(SPHERE_USE_LTM).read() != 0 {
+    if SPHERE_USE_LTM.get() != 0 {
         rw_matrix_invert(mp, rw_frame_get_ltm(frame));
     } else {
         rw_matrix_invert(mp, frame.byte_add(0x10));
@@ -763,7 +796,7 @@ pub fn shadows_store_shadow_for_ped_object(ped: GPtr<u8>, disp_x: u32, disp_y: u
     wr::<f32>(pp, 0, px);
     let py = X87::from_f32(crate::common::rd::<f32>(pp, 4)).fadd_m(f32::from_bits(disp_y)).to_f32();
     wr::<f32>(pp, 4, py);
-    let tex = g::<u32>(0xC403E4).read();
+    let tex = SHADOW_PED_TEX.get();
     store_shadow_to_be_rendered(1, GPtr::from_addr(tex as usize), pp, fx, fy, sx, sy, i, i, i, i, 0x4080_0000, 0, 0x3F80_0000, GPtr::NULL, u32::from(is_player));
 }
 
@@ -857,7 +890,7 @@ pub fn point_lights_generate_lights_affecting_object(pos: GPtr<f32>, total: GPtr
             let cb = fx.fmul_m(lf(0x24)).to_f32();
             let cg = fx.fmul_m(lf(0x20)).to_f32();
             let cr = fx.fmul_m(lf(0x1C)).to_f32();
-            add_extra_directional_light(g::<u32>(0xC17038).read(), nx.to_bits(), ny.to_bits(), nz.to_bits(), cr.to_bits(), cg.to_bits(), cb.to_bits());
+            add_extra_directional_light(SCENE_WORLD.ptr().cast::<u32>().read(), nx.to_bits(), ny.to_bits(), nz.to_bits(), cr.to_bits(), cg.to_bits(), cb.to_bits());
         }
     }
     result

@@ -7,6 +7,7 @@ use sa_core::hook;
 
 use crate::common::{g, rd, wr};
 
+
 use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_script_command_ctor;
 use sa_world::bindings::event_script_command_dtor;
@@ -14,6 +15,8 @@ use sa_world::bindings::get_ped_type_acquaintances as ped_type_acquaintances;
 use sa_world::bindings::set_char_created_by as ped_set_char_created_by;
 use sa_world::bindings::wander_get_wander_task_by_ped_type as wander_task_by_ped_type;
 use sa_world::bindings::clear_blip_for_entity as radar_clear_blip_for_entity;
+use sa_core::view::View;
+use sa_world::views::{Ped, PedFlags3};
 
 /// `CPools::ms_pPedPool` (0xB74490)
 const PED_POOL: usize = 0xB74490;
@@ -52,33 +55,33 @@ pub fn release_peds_in_attack_wave(is_end_of_war: u32, restore: u32) -> u32 {
         i -= 1;
         let pool = g::<GPtr<u8>>(PED_POOL).read();
         let free = rd::<GPtr<u8>>(pool, 4).byte_add(i as isize).read() & 0x80 != 0;
-        let ped = if free {
+        let ped = Ped::from(if free {
             GPtr::NULL
         } else {
             GPtr::<u8>::from_addr(rd::<u32>(pool, 0).wrapping_add(i as u32 * PED_SIZE) as usize)
-        };
-        if !ped.is_null() && rd::<u32>(ped, 0x474) & 0x1000 != 0 {
-            wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) & !0x1000);
-            ped_set_char_created_by(ped, 1);
+        });
+        if !ped.is_null() && ped.ped_flags3().read().bits() & 0x1000 != 0 {
+            ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & !0x1000));
+            ped_set_char_created_by(ped.into(), 1);
             count += 1;
-            radar_clear_blip_for_entity(2, ped_handle(g::<GPtr<u8>>(PED_POOL).read(), ped) as i32);
-            wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) & CLEAR_BLIP_ON_DEATH_OFF);
+            radar_clear_blip_for_entity(2, ped_handle(g::<GPtr<u8>>(PED_POOL).read(), ped.into()) as i32);
+            ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & CLEAR_BLIP_ON_DEATH_OFF));
             if restore as u8 != 0 {
-                let task = wander_task_by_ped_type(ped);
+                let task = wander_task_by_ped_type(ped.into());
                 let mut ev = [0u32; 10];
                 let e = GPtr::<u8>::from_raw(ev.as_mut_ptr().cast());
                 event_script_command_ctor(e, 3, task, 0);
-                event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
-                let acq = ped_type_acquaintances(rd::<u32>(ped, 0x598));
+                event_group_add(ped.intelligence().read().byte_add(0x68), e, 0);
+                let acq = ped_type_acquaintances(ped.ped_type().read() as u32);
                 for o in [0, 4, 8, 0xC, 0x10] {
-                    wr::<u32>(ped, 0x4E0 + o, rd::<u32>(acq, o));
+                    wr::<u32>(ped.into(), 0x4E0 + o, rd::<u32>(acq, o));
                 }
                 event_script_command_dtor(e.cast::<u32>());
             }
         }
-        if is_end_of_war as u8 != 0 && !ped.is_null() && rd::<u32>(ped, 0x474) & 0x2000 != 0 {
-            radar_clear_blip_for_entity(2, ped_handle(g::<GPtr<u8>>(PED_POOL).read(), ped) as i32);
-            wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) & CLEAR_BLIP_ON_DEATH_OFF);
+        if is_end_of_war as u8 != 0 && !ped.is_null() && ped.ped_flags3().read().bits() & 0x2000 != 0 {
+            radar_clear_blip_for_entity(2, ped_handle(g::<GPtr<u8>>(PED_POOL).read(), ped.into()) as i32);
+            ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & CLEAR_BLIP_ON_DEATH_OFF));
         }
     }
     count

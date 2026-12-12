@@ -2,6 +2,12 @@
 //! machine-gun round. Ported from the 1.0 US bytes with gta-reversed (Weapon.cpp `FireOneInstantHitRound`) as a
 //! reading aid; unverified (docs/verify/HOWTO.md).
 
+use sa_core::views::Vector;
+use sa_world::views::Ped;
+use sa_core::view::View;
+use sa_core::views::Physical;
+use sa_world::views::ColPoint;
+use sa_anim::views::AnimBlendAssociation;
 use sa_core::abi::HookReg;
 use sa_core::field::{rd3f as v3, v3_ptr as vp};
 use sa_core::hook;
@@ -14,7 +20,7 @@ use sa_core::bindings::vector_normalise;
 use sa_world::bindings::{
     add_animation, bullet_traces_add_trace, add_light, get_local_direction, get_water_level, process_line_of_sight, vehicle_inflict_damage,
 };
-use sa_world::world::common::{entity_pos, rd, wr};
+use sa_world::world::common::entity_pos;
 
 /// `AudioEngine` (CAudioEngine, 0xB6BC90).
 const AUDIO_ENGINE: usize = 0xB6_BC90;
@@ -60,11 +66,11 @@ pub fn fire_one_instant_hit_round(start: GPtr<u8>, end: GPtr<u8>, intensity: i32
         0,
         GPtr::NULL,
     );
-    let mut hit: GPtr<u8> = GPtr::NULL;
+    let mut hit: Ped = Ped::from(GPtr::<u8>::NULL);
     let mut cp = [0u32; 11];
-    let cpp = GPtr::<u32>::from_raw(cp.as_mut_ptr()).cast::<u8>();
-    process_line_of_sight(start, end, cpp, GPtr::from_raw(&mut hit).cast(), 1, 1, 1, 1, 1, 1, 0, 0);
-    bullet_traces_add_trace(start.cast(), if hit.is_null() { end } else { cpp }.cast(), K_TRACE_RADIUS, 750, 150);
+    let cpp = ColPoint::from(GPtr::<u32>::from_raw(cp.as_mut_ptr()).cast::<u8>());
+    process_line_of_sight(start, end, cpp.ptr(), GPtr::from_raw(&mut hit).cast(), 1, 1, 1, 1, 1, 1, 0, 0);
+    bullet_traces_add_trace(start.cast(), if hit.is_null() { end } else { cpp.ptr() }.cast(), K_TRACE_RADIUS, 750, 150);
     if hit.is_null() {
         let e = v3(end);
         let mut level = 0f32;
@@ -75,36 +81,36 @@ pub fn fire_one_instant_hit_round(start: GPtr<u8>, end: GPtr<u8>, intensity: i32
         }
         return;
     }
-    match rd::<u8>(hit, 0x36) & 7 {
+    match hit.info().kind().get() {
         3 => {
-            let state = rd::<i32>(hit, 0x530);
+            let state = hit.ped_state().read();
             if state != 0x36 && state != 0x37 {
-                let p = entity_pos(hit);
-                let px = rd::<f32>(p, 0);
-                let mut d = [f32_of(x(s[0]).fsub_m(px)), f32_of(x(s[1]).fsub_m(rd::<f32>(p, 4))), px];
-                let dir = get_local_direction(hit, GPtr::from_raw(d.as_mut_ptr()));
-                let assoc = add_animation(rd::<GPtr<u8>>(hit, 0x18), 0, (dir + 0x1C) as u32);
-                wr::<u32>(assoc, 0x18, 0);
-                wr::<u32>(assoc, 0x1C, 0x4100_0000);
-                generate_damage_event(hit, GPtr::NULL, WEAPON_PED, intensity, i32::from(rd::<u8>(cpp, 0x24)), dir as u32);
+                let p = Vector::from(entity_pos(hit.ptr()));
+                let px = p.x().read();
+                let mut d = [f32_of(x(s[0]).fsub_m(px)), f32_of(x(s[1]).fsub_m(p.y().read())), px];
+                let dir = get_local_direction(hit.ptr(), GPtr::from_raw(d.as_mut_ptr()));
+                let assoc = AnimBlendAssociation::from(add_animation(hit.rw_object().read(), 0, (dir + 0x1C) as u32));
+                assoc.blend_amount().write(0.0);
+                assoc.blend_delta().write(f32::from_bits(0x4100_0000));
+                generate_damage_event(Physical::from(hit), GPtr::NULL, WEAPON_PED, intensity, i32::from(cpp.piece_type_b().read()), dir as u32);
             }
         }
         2 => {
             let dmg = f32_of(xi(intensity));
-            vehicle_inflict_damage(hit, GPtr::NULL, WEAPON_VEHICLE, dmg, 0.0, 0.0, 0.0);
+            vehicle_inflict_damage(hit.ptr(), GPtr::NULL, WEAPON_VEHICLE, dmg, 0.0, 0.0, 0.0);
         }
         _ => {}
     }
     let e = v3(end);
     let mut d = [f32_of(x(e[0]).fsub_m(s[0])), f32_of(x(e[1]).fsub_m(s[1])), f32_of(x(e[2]).fsub_m(s[2]))];
     vector_normalise(GPtr::from_raw(&mut d));
-    let n = [rd::<f32>(cpp, 0x10), rd::<f32>(cpp, 0x14), rd::<f32>(cpp, 0x18)];
+    let n = [cpp.normal().x().read(), cpp.normal().y().read(), cpp.normal().z().read()];
     let dot = x(n[2]).fmul_m(d[2]).fadd(x(n[1]).fmul_m(d[1])).fadd(x(n[0]).fmul_m(d[0]));
     if ge_or_nan(dot, x(0.0)) {
         return;
     }
     let angle = f32_of(ci_asin(x(f32_of(dot)).fchs()).fmul_m(f32::from_bits(K_RAD2DEG)));
-    audio_report_bullet_hit(GPtr::from_addr(AUDIO_ENGINE), hit, u32::from(rd::<u8>(cpp, 0x23)), cpp, angle);
+    audio_report_bullet_hit(GPtr::from_addr(AUDIO_ENGINE), hit.ptr(), u32::from(cpp.surface_type_b().read()), cpp.ptr(), angle);
 }
 
 /// Every `#[hook]` of this module.

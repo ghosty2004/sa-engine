@@ -55,25 +55,25 @@ orig! {
     #[allow(clippy::too_many_arguments)]
     fn im2d_render_quad_o(x1: u32, y1: u32, x2: u32, y2: u32, z: u32, recip_z: u32, uv: u32) -> u32 = cdecl 0x705A20 => crate::mvpd_r1::im2d_render_quad;
     /// `CShadowCamera::DrawOutlineBorder(const CRGBA&)` (0x705790)
-    fn draw_outline_border_o(this: GPtr<u8>, colour: GPtr<u8>) -> GPtr<u8> = thiscall 0x705790 => crate::mvpd_r1::draw_outline_border;
+    fn draw_outline_border_o(this: GPtr<u8>, colour: GPtr<u8>) -> GPtr<u8> = thiscall 0x705790 => ShadowCamera::draw_outline_border_port;
     /// `CShadowCamera::InvertRaster()` (0x705660)
-    fn invert_raster_o(this: GPtr<u8>) = thiscall 0x705660 => crate::mvpd_r1::invert_raster;
+    fn invert_raster_o(this: GPtr<u8>) = thiscall 0x705660 => ShadowCamera::invert_raster_port;
     /// `CShadowCamera::Update(RpClump*)` (0x705BF0)
-    fn update_clump_o(this: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> = thiscall 0x705BF0 => crate::mvpd_r1::update_clump;
+    fn update_clump_o(this: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> = thiscall 0x705BF0 => ShadowCamera::update_clump_port;
     /// `CShadowCamera::RasterResample(RwRaster*)` (0x706070)
-    fn raster_resample_o(this: GPtr<u8>, r: GPtr<u8>) -> GPtr<u8> = thiscall 0x706070 => crate::mvpd_r1::raster_resample;
+    fn raster_resample_o(this: GPtr<u8>, r: GPtr<u8>) -> GPtr<u8> = thiscall 0x706070 => ShadowCamera::raster_resample_port;
     /// `CShadowCamera::RasterBlur(RwRaster*, int32)` (0x706170)
-    fn raster_blur_o(this: GPtr<u8>, r: GPtr<u8>, passes: i32) -> GPtr<u8> = thiscall 0x706170 => crate::mvpd_r1::raster_blur;
+    fn raster_blur_o(this: GPtr<u8>, r: GPtr<u8>, passes: i32) -> GPtr<u8> = thiscall 0x706170 => ShadowCamera::raster_blur_port;
     /// `CShadowCamera::DrawBlurryRaster2(RwRaster*)` (0x706330)
-    fn draw_blurry_raster2_o(this: GPtr<u8>, r: GPtr<u8>) -> GPtr<u8> = thiscall 0x706330 => crate::mvpd_r1::draw_blurry_raster2;
+    fn draw_blurry_raster2_o(this: GPtr<u8>, r: GPtr<u8>) -> GPtr<u8> = thiscall 0x706330 => ShadowCamera::draw_blurry_raster2_port;
     /// `CRealTimeShadow::Update()` (0x706600)
-    fn rts_update_o(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x706600 => crate::mvpd_r1::rts_update;
+    fn rts_update_o(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x706600 => crate::views::RealTimeShadow::update_port;
     /// `CRealTimeShadow::GetShadowRwTexture()` (0x7059F0)
-    fn get_shadow_rw_texture_o(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x7059F0 => crate::mvpd_r1::get_shadow_rw_texture;
+    fn get_shadow_rw_texture_o(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x7059F0 => RealTimeShadow::get_shadow_rw_texture_port;
     /// `CRealTimeShadow::DrawBorderAroundTexture(const CRGBA&)` (0x705A00)
-    fn draw_border_around_texture_o(this: GPtr<u8>, c: GPtr<u8>) -> GPtr<u8> = thiscall 0x705A00 => crate::mvpd_r1::draw_border_around_texture;
+    fn draw_border_around_texture_o(this: GPtr<u8>, c: GPtr<u8>) -> GPtr<u8> = thiscall 0x705A00 => RealTimeShadow::draw_border_around_texture_port;
     /// `CRealTimeShadow::SetLightProperties(float, float, bool)` (0x705900)
-    fn set_light_properties_o(this: GPtr<u8>, angle: u32, unused: u32, set_light: u32) -> GPtr<u8> = thiscall 0x705900 => crate::mvpd_r1::set_light_properties;
+    fn set_light_properties_o(this: GPtr<u8>, angle: u32, unused: u32, set_light: u32) -> GPtr<u8> = thiscall 0x705900 => RealTimeShadow::set_light_properties_port;
     /// `CShadows::StoreRealTimeShadow(CPhysical*, 6 floats)` (0x707CA0)
     #[allow(clippy::too_many_arguments)]
     fn store_real_time_shadow_o(e: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32) = cdecl 0x707CA0 => crate::mvpd_r1::store_real_time_shadow;
@@ -81,7 +81,7 @@ orig! {
 
 /// `RwEngineInstance` (0xC97B24): its +0x18 is the Im2D near screen z.
 fn near_screen_z() -> u32 {
-    g::<GPtr<u8>>(0xC97B24).read().byte_add(0x18).cast::<u32>().read()
+    RW_ENGINE_INSTANCE.get().byte_add(0x18).cast::<u32>().read()
 }
 
 use sa_core::field::ptr_of as lp;
@@ -95,147 +95,165 @@ const K_HALF_B: u32 = 0x3F00_0000;
 
 // ------------------------------------------------------------------ CShadowCamera -----------------
 
-/// `CShadowCamera::SetCenter(RwV3d* center)` (0x705590, thiscall, `ret 4`): the camera frame's
-/// modelling matrix (`[[this]+4]+0x10`) gets `pos = center`, then each component
-/// `pos.c += (camera farPlane (+0x84) * -0.5) * at.c` (f32 stores, x, y, z in turn);
-/// `RwMatrixUpdate`, `RwFrameUpdateObjects`, `RwFrameOrthoNormalize`. Returns the RwCamera.
-#[hook(addr = 0x705590, conv = thiscall, name = "CShadowCamera::SetCenter", this = "CShadowCamera", expect = "8B 54 24 04 53",
-       route = "L2", hazards = "heap-writes",
-       recs = "grove-walk", note = "writes the shadow camera's RwFrame matrix (RW heap)")]
-pub fn set_center(this: GPtr<u8>, center: GPtr<u8>) -> GPtr<u8> {
-    let cam = rd::<GPtr<u8>>(this, 0);
-    let frame = rd::<GPtr<u8>>(cam, 4);
-    let m = frame.byte_add(0x10);
-    let pos = m.byte_add(0x30);
-    wr::<u32>(pos, 0, rd::<u32>(center, 0));
-    wr::<u32>(pos, 4, rd::<u32>(center, 4));
-    wr::<u32>(pos, 8, rd::<u32>(center, 8));
-    for c in 0..3isize {
-        let far = rd::<f32>(rd::<GPtr<u8>>(this, 0), 0x84);
-        let v = x(far).fmul_m(k(0xBF00_0000)).fmul_m(rd::<f32>(m, 0x20 + c * 4)).fadd_m(rd::<f32>(pos, c * 4));
-        wr::<f32>(pos, c * 4, v.to_f32());
+#[hook]
+impl ShadowCamera {
+    /// `CShadowCamera::SetCenter(RwV3d* center)` (0x705590, thiscall, `ret 4`): the camera frame's
+    /// modelling matrix (`[[this]+4]+0x10`) gets `pos = center`, then each component
+    /// `pos.c += (camera farPlane (+0x84) * -0.5) * at.c` (f32 stores, x, y, z in turn);
+    /// `RwMatrixUpdate`, `RwFrameUpdateObjects`, `RwFrameOrthoNormalize`. Returns the RwCamera.
+    #[hook(addr = 0x705590, conv = thiscall, name = "CShadowCamera::SetCenter", this = "CShadowCamera", expect = "8B 54 24 04 53",
+           route = "L2", hazards = "heap-writes",
+           recs = "grove-walk", note = "writes the shadow camera's RwFrame matrix (RW heap)")]
+    pub fn set_center(self, center: GPtr<u8>) -> GPtr<u8> {
+        let cam = self.rw_camera().read();
+        let frame = rd::<GPtr<u8>>(cam, 4);
+        let m = frame.byte_add(0x10);
+        let pos = m.byte_add(0x30);
+        wr::<u32>(pos, 0, rd::<u32>(center, 0));
+        wr::<u32>(pos, 4, rd::<u32>(center, 4));
+        wr::<u32>(pos, 8, rd::<u32>(center, 8));
+        for c in 0..3isize {
+            let far = rd::<f32>(self.rw_camera().read(), 0x84);
+            let v = x(far).fmul_m(k(0xBF00_0000)).fmul_m(rd::<f32>(m, 0x20 + c * 4)).fadd_m(rd::<f32>(pos, c * 4));
+            wr::<f32>(pos, c * 4, v.to_f32());
+        }
+        rw_matrix_update(m);
+        rw_frame_update_objects(frame);
+        rw_frame_ortho_normalize(frame);
+        self.rw_camera().read()
     }
-    rw_matrix_update(m);
-    rw_frame_update_objects(frame);
-    rw_frame_ortho_normalize(frame);
-    rd::<GPtr<u8>>(this, 0)
 }
 
 /// One `RwIm2DVertex` (0x1C bytes): x, y, z, rhw, emissive colour, u, v.
 type Vtx = [u32; 7];
 
-/// `CShadowCamera::InvertRaster()` (0x705660, thiscall): an untextured 4-vertex strip over the camera's
-/// frame buffer (`[cam+0x60]`; x 0 / width, y 0 / height from `fild`, z = Im2D near z, rhw =
-/// 1 / nearPlane (+0x80), colour 0xFFFFFFFF; u/v left unwritten by the original) drawn with
-/// z-test off (6,0), no raster (1,0), vertex alpha on (12,1), blend INVDESTCOLOR/ZERO (10,10)(11,1);
-/// then (6,1), (10,5), (11,6).
-#[hook(addr = 0x705660, conv = thiscall, name = "CShadowCamera::InvertRaster", this = "CShadowCamera", expect = "83 EC 74 8B 01",
-       route = "L2", hazards = "uninit-locals",
-       note = "the original leaves the vertices' u/v unwritten (stack garbage, untextured)")]
-pub fn invert_raster(this: GPtr<u8>) {
-    let cam = rd::<GPtr<u8>>(this, 0);
-    let fb = rd::<GPtr<u8>>(cam, 0x60);
-    let w = X87::from_i32(rd::<i32>(fb, 0xC)).to_f32().to_bits();
-    let h = X87::from_i32(rd::<i32>(fb, 0x10)).to_f32().to_bits();
-    let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
-    let z = near_screen_z();
-    let mut v: [Vtx; 4] = [
-        [0, 0, z, r, 0xFFFF_FFFF, 0, 0],
-        [0, h, z, r, 0xFFFF_FFFF, 0, 0],
-        [w, 0, z, r, 0xFFFF_FFFF, 0, 0],
-        [w, h, z, r, 0xFFFF_FFFF, 0, 0],
-    ];
-    rs(6, 0);
-    rs(1, 0);
-    rs(0xC, 1);
-    rs(0xA, 0xA);
-    rs(0xB, 1);
-    im2d_render_primitive(4, lp(&mut v), 4);
-    rs(6, 1);
-    rs(0xA, 5);
-    rs(0xB, 6);
-}
-
-/// `CShadowCamera::DrawOutlineBorder(const CRGBA& colour)` (0x705790, thiscall, `ret 4`): a closed
-/// polyline (indices 0,1,2,3,0) around the frame buffer raster: corners (0,0), (w-1,0), (w-1,w-1),
-/// (0,w-1) — the original uses the width minus one for both axes —, z = Im2D near z, rhw =
-/// 1 / nearPlane, colour packed 0xAARRGGBB, u/v unwritten. Inside `RwCameraBeginUpdate`: (6,0),
-/// (12,0), (1,0), `RwIm2DRenderIndexedPrimitive(2, …, 4, …, 5)`, (6,1), (12,1), `RwCameraEndUpdate`.
-/// Returns the frame buffer raster.
-#[hook(addr = 0x705790, conv = thiscall, name = "CShadowCamera::DrawOutlineBorder", this = "CShadowCamera", expect = "81 EC 80 00 00 00",
-       route = "L2", hazards = "uninit-locals",
-       note = "the original leaves the vertices' u/v unwritten (stack garbage, untextured)")]
-pub fn draw_outline_border(this: GPtr<u8>, colour: GPtr<u8>) -> GPtr<u8> {
-    let cam = rd::<GPtr<u8>>(this, 0);
-    let fb = rd::<GPtr<u8>>(cam, 0x60);
-    let wm1 = X87::from_i32(rd::<i32>(fb, 0xC)).fsub_m(k(K_ONE)).to_f32().to_bits();
-    let z = near_screen_z();
-    let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
-    let c = colour.cast::<[u8; 4]>().read();
-    let col = (u32::from(c[3]) << 24) | (u32::from(c[0]) << 16) | (u32::from(c[1]) << 8) | u32::from(c[2]);
-    let mut idx: [u16; 5] = [0, 1, 2, 3, 0];
-    let mut v: [Vtx; 4] = [
-        [0, 0, z, r, col, 0, 0],
-        [wm1, 0, z, r, col, 0, 0],
-        [wm1, wm1, z, r, col, 0, 0],
-        [0, wm1, z, r, col, 0, 0],
-    ];
-    if !rw_camera_begin_update(cam).is_null() {
+#[hook]
+impl ShadowCamera {
+    /// `CShadowCamera::InvertRaster()` (0x705660, thiscall): an untextured 4-vertex strip over the camera's
+    /// frame buffer (`[cam+0x60]`; x 0 / width, y 0 / height from `fild`, z = Im2D near z, rhw =
+    /// 1 / nearPlane (+0x80), colour 0xFFFFFFFF; u/v left unwritten by the original) drawn with
+    /// z-test off (6,0), no raster (1,0), vertex alpha on (12,1), blend INVDESTCOLOR/ZERO (10,10)(11,1);
+    /// then (6,1), (10,5), (11,6).
+    #[hook(addr = 0x705660, conv = thiscall, name = "CShadowCamera::InvertRaster", this = "CShadowCamera", expect = "83 EC 74 8B 01",
+           route = "L2", hazards = "uninit-locals",
+           note = "the original leaves the vertices' u/v unwritten (stack garbage, untextured)")]
+    pub fn invert_raster(self) {
+        let cam = self.rw_camera().read();
+        let fb = rd::<GPtr<u8>>(cam, 0x60);
+        let w = X87::from_i32(rd::<i32>(fb, 0xC)).to_f32().to_bits();
+        let h = X87::from_i32(rd::<i32>(fb, 0x10)).to_f32().to_bits();
+        let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
+        let z = near_screen_z();
+        let mut v: [Vtx; 4] = [
+            [0, 0, z, r, 0xFFFF_FFFF, 0, 0],
+            [0, h, z, r, 0xFFFF_FFFF, 0, 0],
+            [w, 0, z, r, 0xFFFF_FFFF, 0, 0],
+            [w, h, z, r, 0xFFFF_FFFF, 0, 0],
+        ];
         rs(6, 0);
-        rs(0xC, 0);
         rs(1, 0);
-        im2d_render_indexed_primitive(2, lp(&mut v), 4, lp(&mut idx), 5);
-        rs(6, 1);
         rs(0xC, 1);
-        rw_camera_end_update(rd::<GPtr<u8>>(this, 0));
-    }
-    fb
-}
-
-/// `CRealTimeShadow::SetLightProperties(float angle, float unused, bool setLight)` (0x705900, thiscall,
-/// `ret 0xC`): with the light's frame (`[[this+0x28]+4]`; NULL returns NULL),
-/// `RwFrameRotate(frame, (0,1,0), angle, REPLACE)` then `RwFrameRotate(frame, (1,0,0), -90, POSTCONCAT)`;
-/// with `setLight`, `m_Camera.SetLight(m_pLight)`. Returns the frame. The second float is ignored.
-#[hook(addr = 0x705900, conv = thiscall, name = "CRealTimeShadow::SetLightProperties", this = "CRealTimeShadow", expect = "83 EC 18 56 57",
-       route = "L2", hazards = "heap-writes",
-       note = "rotates the shadow light's RwFrame (RW heap)")]
-pub fn set_light_properties(this: GPtr<u8>, angle: u32, _unused: u32, set_light: u32) -> GPtr<u8> {
-    let mut x_axis: [u32; 3] = [K_ONE, 0, 0];
-    let mut y_axis: [u32; 3] = [0, K_ONE, 0];
-    let frame = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x28), 4);
-    if frame.is_null() {
-        return GPtr::NULL;
-    }
-    rw_frame_rotate(frame, lp(&mut y_axis), f32::from_bits(angle), 0);
-    rw_frame_rotate(frame, lp(&mut x_axis), f32::from_bits(0xC2B4_0000), 2);
-    if set_light as u8 != 0 {
-        shadow_camera_set_light(this.byte_add(8), rd::<GPtr<u8>>(this, 0x28));
-    }
-    frame
-}
-
-/// `CRealTimeShadow::GetShadowRwTexture()` (0x7059F0, thiscall): `m_bBlurred` (+0x10) ?
-/// `m_pRwTexture` of the blurred camera (+0x18) : that of the main camera (+0xC).
-#[hook(addr = 0x7059F0, conv = thiscall, name = "CRealTimeShadow::GetShadowRwTexture", this = "CRealTimeShadow", expect = "8A 41 10 84 C0",
-       route = "L2", hazards = "none")]
-pub fn get_shadow_rw_texture(this: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u8>(this, 0x10) != 0 {
-        rd::<GPtr<u8>>(this, 0x18)
-    } else {
-        rd::<GPtr<u8>>(this, 0xC)
+        rs(0xA, 0xA);
+        rs(0xB, 1);
+        im2d_render_primitive(4, lp(&mut v), 4);
+        rs(6, 1);
+        rs(0xA, 5);
+        rs(0xB, 6);
     }
 }
 
-/// `CRealTimeShadow::DrawBorderAroundTexture(const CRGBA&)` (0x705A00, thiscall, tail jumps):
-/// `DrawOutlineBorder` of the blurred camera (+0x14) when `m_bBlurred`, else of `m_Camera` (+8).
-#[hook(addr = 0x705A00, conv = thiscall, name = "CRealTimeShadow::DrawBorderAroundTexture", this = "CRealTimeShadow", expect = "8A 41 10 84 C0",
-       route = "L2", hazards = "uninit-locals",
-       note = "through DrawOutlineBorder (unwritten u/v)")]
-pub fn draw_border_around_texture(this: GPtr<u8>, colour: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u8>(this, 0x10) != 0 {
-        draw_outline_border_o(this.byte_add(0x14), colour)
-    } else {
-        draw_outline_border_o(this.byte_add(8), colour)
+#[hook]
+impl ShadowCamera {
+    /// `CShadowCamera::DrawOutlineBorder(const CRGBA& colour)` (0x705790, thiscall, `ret 4`): a closed
+    /// polyline (indices 0,1,2,3,0) around the frame buffer raster: corners (0,0), (w-1,0), (w-1,w-1),
+    /// (0,w-1) — the original uses the width minus one for both axes —, z = Im2D near z, rhw =
+    /// 1 / nearPlane, colour packed 0xAARRGGBB, u/v unwritten. Inside `RwCameraBeginUpdate`: (6,0),
+    /// (12,0), (1,0), `RwIm2DRenderIndexedPrimitive(2, …, 4, …, 5)`, (6,1), (12,1), `RwCameraEndUpdate`.
+    /// Returns the frame buffer raster.
+    #[hook(addr = 0x705790, conv = thiscall, name = "CShadowCamera::DrawOutlineBorder", this = "CShadowCamera", expect = "81 EC 80 00 00 00",
+           route = "L2", hazards = "uninit-locals",
+           note = "the original leaves the vertices' u/v unwritten (stack garbage, untextured)")]
+    pub fn draw_outline_border(self, colour: GPtr<u8>) -> GPtr<u8> {
+        let cam = self.rw_camera().read();
+        let fb = rd::<GPtr<u8>>(cam, 0x60);
+        let wm1 = X87::from_i32(rd::<i32>(fb, 0xC)).fsub_m(k(K_ONE)).to_f32().to_bits();
+        let z = near_screen_z();
+        let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
+        let c = colour.cast::<[u8; 4]>().read();
+        let col = (u32::from(c[3]) << 24) | (u32::from(c[0]) << 16) | (u32::from(c[1]) << 8) | u32::from(c[2]);
+        let mut idx: [u16; 5] = [0, 1, 2, 3, 0];
+        let mut v: [Vtx; 4] = [
+            [0, 0, z, r, col, 0, 0],
+            [wm1, 0, z, r, col, 0, 0],
+            [wm1, wm1, z, r, col, 0, 0],
+            [0, wm1, z, r, col, 0, 0],
+        ];
+        if !rw_camera_begin_update(cam).is_null() {
+            rs(6, 0);
+            rs(0xC, 0);
+            rs(1, 0);
+            im2d_render_indexed_primitive(2, lp(&mut v), 4, lp(&mut idx), 5);
+            rs(6, 1);
+            rs(0xC, 1);
+            rw_camera_end_update(self.rw_camera().read());
+        }
+        fb
+    }
+}
+
+#[hook]
+impl RealTimeShadow {
+    /// `CRealTimeShadow::SetLightProperties(float angle, float unused, bool setLight)` (0x705900, thiscall,
+    /// `ret 0xC`): with the light's frame (`[[this+0x28]+4]`; NULL returns NULL),
+    /// `RwFrameRotate(frame, (0,1,0), angle, REPLACE)` then `RwFrameRotate(frame, (1,0,0), -90, POSTCONCAT)`;
+    /// with `setLight`, `m_Camera.SetLight(m_pLight)`. Returns the frame. The second float is ignored.
+    #[hook(addr = 0x705900, conv = thiscall, name = "CRealTimeShadow::SetLightProperties", this = "CRealTimeShadow", expect = "83 EC 18 56 57",
+           route = "L2", hazards = "heap-writes",
+           note = "rotates the shadow light's RwFrame (RW heap)")]
+    pub fn set_light_properties(self, angle: u32, _unused: u32, set_light: u32) -> GPtr<u8> {
+        let mut x_axis: [u32; 3] = [K_ONE, 0, 0];
+        let mut y_axis: [u32; 3] = [0, K_ONE, 0];
+        let frame = rd::<GPtr<u8>>(self.light().read(), 4);
+        if frame.is_null() {
+            return GPtr::NULL;
+        }
+        rw_frame_rotate(frame, lp(&mut y_axis), f32::from_bits(angle), 0);
+        rw_frame_rotate(frame, lp(&mut x_axis), f32::from_bits(0xC2B4_0000), 2);
+        if set_light as u8 != 0 {
+            shadow_camera_set_light(self.ptr().byte_add(8), self.light().read());
+        }
+        frame
+    }
+}
+
+#[hook]
+impl RealTimeShadow {
+    /// `CRealTimeShadow::GetShadowRwTexture()` (0x7059F0, thiscall): `m_bBlurred` (+0x10) ?
+    /// `m_pRwTexture` of the blurred camera (+0x18) : that of the main camera (+0xC).
+    #[hook(addr = 0x7059F0, conv = thiscall, name = "CRealTimeShadow::GetShadowRwTexture", this = "CRealTimeShadow", expect = "8A 41 10 84 C0",
+           route = "L2", hazards = "none")]
+    pub fn get_shadow_rw_texture(self) -> GPtr<u8> {
+        if self.blurred().read_raw() != 0 {
+            self.blur_camera().rw_render_texture().read()
+        } else {
+            self.camera().rw_render_texture().read()
+        }
+    }
+}
+
+#[hook]
+impl RealTimeShadow {
+    /// `CRealTimeShadow::DrawBorderAroundTexture(const CRGBA&)` (0x705A00, thiscall, tail jumps):
+    /// `DrawOutlineBorder` of the blurred camera (+0x14) when `m_bBlurred`, else of `m_Camera` (+8).
+    #[hook(addr = 0x705A00, conv = thiscall, name = "CRealTimeShadow::DrawBorderAroundTexture", this = "CRealTimeShadow", expect = "8A 41 10 84 C0",
+           route = "L2", hazards = "uninit-locals",
+           note = "through DrawOutlineBorder (unwritten u/v)")]
+    pub fn draw_border_around_texture(self, colour: GPtr<u8>) -> GPtr<u8> {
+        if self.blurred().read_raw() != 0 {
+            draw_outline_border_o(self.ptr().byte_add(0x14), colour)
+        } else {
+            draw_outline_border_o(self.ptr().byte_add(8), colour)
+        }
     }
 }
 
@@ -258,265 +276,286 @@ pub fn im2d_render_quad(x1: u32, y1: u32, x2: u32, y2: u32, z: u32, recip_z: u32
     1
 }
 
-/// `CShadowCamera::Update(RpClump*)` (0x705BF0, thiscall, `ret 4`): `RwCameraClear(cam, {255,255,255,0},
-/// IMAGE|Z)`; inside `RwCameraBeginUpdate`: the first atomic's geometry flags (+8) are masked with
-/// 0xFFFFFF13 while `RpClumpForAllAtomics(clump, atomicQuickRender 0x705620, NULL)` runs, then restored;
-/// `InvertRaster()`, `RwCameraEndUpdate`. Returns the RwCamera.
-#[hook(addr = 0x705BF0, conv = thiscall, name = "CShadowCamera::Update-Clump", this = "CShadowCamera", expect = "51 B0 FF 56 88 44 24 04",
-       route = "L2", hazards = "heap-writes",
-       note = "masks and restores the first atomic's geometry flags (RW heap)")]
-pub fn update_clump(this: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> {
-    let mut col: [u8; 4] = [0xFF, 0xFF, 0xFF, 0];
-    rw_camera_clear(rd::<GPtr<u8>>(this, 0), lp(&mut col), 3);
-    if !rw_camera_begin_update(rd::<GPtr<u8>>(this, 0)).is_null() {
-        let atomic = get_first_atomic(clump);
-        let geom = rd::<GPtr<u8>>(atomic, 0x18);
-        let flags = rd::<u32>(geom, 8);
-        wr::<u32>(geom, 8, flags & 0xFFFF_FF13);
-        rp_clump_for_all_atomics(clump, 0x705620, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        wr::<u32>(geom, 8, flags);
-        invert_raster_o(this);
-        rw_camera_end_update(rd::<GPtr<u8>>(this, 0));
+#[hook]
+impl ShadowCamera {
+    /// `CShadowCamera::Update(RpClump*)` (0x705BF0, thiscall, `ret 4`): `RwCameraClear(cam, {255,255,255,0},
+    /// IMAGE|Z)`; inside `RwCameraBeginUpdate`: the first atomic's geometry flags (+8) are masked with
+    /// 0xFFFFFF13 while `RpClumpForAllAtomics(clump, atomicQuickRender 0x705620, NULL)` runs, then restored;
+    /// `InvertRaster()`, `RwCameraEndUpdate`. Returns the RwCamera.
+    #[hook(addr = 0x705BF0, conv = thiscall, name = "CShadowCamera::Update-Clump", this = "CShadowCamera", expect = "51 B0 FF 56 88 44 24 04",
+           route = "L2", hazards = "heap-writes",
+           note = "masks and restores the first atomic's geometry flags (RW heap)")]
+    pub fn update_clump(self, clump: GPtr<u8>) -> GPtr<u8> {
+        let mut col: [u8; 4] = [0xFF, 0xFF, 0xFF, 0];
+        rw_camera_clear(self.rw_camera().read(), lp(&mut col), 3);
+        if !rw_camera_begin_update(self.rw_camera().read()).is_null() {
+            let atomic = get_first_atomic(clump);
+            let geom = rd::<GPtr<u8>>(atomic, 0x18);
+            let flags = rd::<u32>(geom, 8);
+            wr::<u32>(geom, 8, flags & 0xFFFF_FF13);
+            rp_clump_for_all_atomics(clump, 0x705620, GPtr::<u8>::addr(GPtr::NULL) as u32);
+            wr::<u32>(geom, 8, flags);
+            invert_raster_o(self.into());
+            rw_camera_end_update(self.rw_camera().read());
+        }
+        self.rw_camera().read()
     }
-    rd::<GPtr<u8>>(this, 0)
 }
 
-/// `CShadowCamera::Update(RpAtomic*)` (0x705C80, thiscall, `ret 4`; FRONTIER-2 lane B): as the clump form, but the
-/// atomic's own geometry flags (+8) are masked with 0xFFFFFF03 while its render callback (+0x48) is set to
-/// `AtomicDefaultRenderCallBack` (0x7491C0) and that callback is called directly; the old callback is put back (null:
-/// the default). Returns the RwCamera.
-#[hook(addr = 0x705C80, conv = thiscall, name = "CShadowCamera::Update-Atomic", this = "CShadowCamera", expect = "51 B0 FF 53 88 44 24 04",
-       route = "L2", hazards = "heap-writes",
-       note = "masks and restores the atomic's geometry flags (RW heap)")]
-pub fn update_atomic(this: GPtr<u8>, atomic: GPtr<u8>) -> GPtr<u8> {
-    let mut col: [u8; 4] = [0xFF, 0xFF, 0xFF, 0];
-    rw_camera_clear(rd::<GPtr<u8>>(this, 0), lp(&mut col), 3);
-    if !rw_camera_begin_update(rd::<GPtr<u8>>(this, 0)).is_null() {
-        let geom = rd::<GPtr<u8>>(atomic, 0x18);
-        let flags = rd::<u32>(geom, 8);
-        wr::<u32>(geom, 8, flags & 0xFFFF_FF03);
-        let cb = rd::<u32>(atomic, 0x48);
-        wr::<u32>(atomic, 0x48, 0x7491C0);
-        crate::bindings::atomic_default_render(atomic);
-        wr::<u32>(atomic, 0x48, cb);
-        if cb == 0 {
+#[hook]
+impl ShadowCamera {
+    /// `CShadowCamera::Update(RpAtomic*)` (0x705C80, thiscall, `ret 4`; FRONTIER-2 lane B): as the clump form, but the
+    /// atomic's own geometry flags (+8) are masked with 0xFFFFFF03 while its render callback (+0x48) is set to
+    /// `AtomicDefaultRenderCallBack` (0x7491C0) and that callback is called directly; the old callback is put back (null:
+    /// the default). Returns the RwCamera.
+    #[hook(addr = 0x705C80, conv = thiscall, name = "CShadowCamera::Update-Atomic", this = "CShadowCamera", expect = "51 B0 FF 53 88 44 24 04",
+           route = "L2", hazards = "heap-writes",
+           note = "masks and restores the atomic's geometry flags (RW heap)")]
+    pub fn update_atomic(self, atomic: GPtr<u8>) -> GPtr<u8> {
+        let mut col: [u8; 4] = [0xFF, 0xFF, 0xFF, 0];
+        rw_camera_clear(self.rw_camera().read(), lp(&mut col), 3);
+        if !rw_camera_begin_update(self.rw_camera().read()).is_null() {
+            let geom = rd::<GPtr<u8>>(atomic, 0x18);
+            let flags = rd::<u32>(geom, 8);
+            wr::<u32>(geom, 8, flags & 0xFFFF_FF03);
+            let cb = rd::<u32>(atomic, 0x48);
             wr::<u32>(atomic, 0x48, 0x7491C0);
-        }
-        wr::<u32>(geom, 8, flags);
-        invert_raster_o(this);
-        rw_camera_end_update(rd::<GPtr<u8>>(this, 0));
-    }
-    rd::<GPtr<u8>>(this, 0)
-}
-
-/// `CShadowCamera::RasterResample(RwRaster* src)` (0x706070, thiscall, `ret 4`): NULL without a camera.
-/// Inside `RwCameraBeginUpdate`: (10,2), (11,1), (6,0), (9,2), (1,src), `Im2DRenderQuad(0, 0, w, w,
-/// nearZ, 1/nearPlane, 0.5/w)` with w the frame buffer width as f32 (used for both axes), (6,1),
-/// (10,5), (11,6), `RwCameraEndUpdate`. Returns the frame buffer raster.
-#[hook(addr = 0x706070, conv = thiscall, name = "CShadowCamera::RasterResample", this = "CShadowCamera", expect = "83 EC 0C 56 8B F1",
-       route = "L2", hazards = "none")]
-pub fn raster_resample(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
-    let cam = rd::<GPtr<u8>>(this, 0);
-    if cam.is_null() {
-        return GPtr::NULL;
-    }
-    let fb = rd::<GPtr<u8>>(cam, 0x60);
-    let w = X87::from_i32(rd::<i32>(fb, 0xC)).to_f32();
-    let uv = x(k(K_HALF_A)).fdiv_m(w).to_f32().to_bits();
-    let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
-    if !rw_camera_begin_update(cam).is_null() {
-        rs(0xA, 2);
-        rs(0xB, 1);
-        rs(6, 0);
-        rs(9, 2);
-        rs(1, src.addr() as u32);
-        let wb = w.to_bits();
-        im2d_render_quad_o(0, 0, wb, wb, near_screen_z(), r, uv);
-        rs(6, 1);
-        rs(0xA, 5);
-        rs(0xB, 6);
-        rw_camera_end_update(rd::<GPtr<u8>>(this, 0));
-    }
-    fb
-}
-
-/// `CShadowCamera::RasterBlur(RwRaster* src, int32 passes)` (0x706170, thiscall, `ret 8`): NULL without
-/// a camera. With w = src width (f32) and r = 1/nearPlane, each pass: the camera renders `src` into
-/// its own frame buffer with uv offset `(0.5 + 0.5) * (1/w)` (blend state (10,2)(11,1)(6,0)(9,2)
-/// set on the first pass only), then the frame buffer is switched to `src` and the original buffer
-/// is drawn back with uv `(0.5 - 0.5) * (1/w)`; after the last pass's second quad (6,1)(10,5)(11,6)
-/// are restored. Each half only inside a successful `RwCameraBeginUpdate`. Quads are
-/// `(0, 0, w, w, nearZ, r, uv)`. The camera's frame buffer is restored; returns `src`.
-#[hook(addr = 0x706170, conv = thiscall, name = "CShadowCamera::RasterBlur", this = "CShadowCamera", expect = "83 EC 10 57 8B F9",
-       unverified = "mvpd-render-1-r", route = "L2", hazards = "heap-writes",
-       note = "switches the RwCamera frame buffer (+0x60) back and forth (RW heap)")]
-pub fn raster_blur(this: GPtr<u8>, src: GPtr<u8>, passes: i32) -> GPtr<u8> {
-    let cam0 = rd::<GPtr<u8>>(this, 0);
-    if cam0.is_null() {
-        return GPtr::NULL;
-    }
-    let w = X87::from_i32(rd::<i32>(src, 0xC)).to_f32();
-    let orig_fb = rd::<u32>(cam0, 0x60);
-    let inv_w = x(k(K_ONE)).fdiv_m(w).to_f32();
-    let r = x(rd::<f32>(cam0, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
-    let wb = w.to_bits();
-    let mut i = 0i32;
-    while i < passes {
-        wr::<u32>(rd::<GPtr<u8>>(this, 0), 0x60, orig_fb);
-        if !rw_camera_begin_update(rd::<GPtr<u8>>(this, 0)).is_null() {
-            if i == 0 {
-                rs(0xA, 2);
-                rs(0xB, 1);
-                rs(6, 0);
-                rs(9, 2);
+            crate::bindings::atomic_default_render(atomic);
+            wr::<u32>(atomic, 0x48, cb);
+            if cb == 0 {
+                wr::<u32>(atomic, 0x48, 0x7491C0);
             }
+            wr::<u32>(geom, 8, flags);
+            invert_raster_o(self.into());
+            rw_camera_end_update(self.rw_camera().read());
+        }
+        self.rw_camera().read()
+    }
+}
+
+#[hook]
+impl ShadowCamera {
+    /// `CShadowCamera::RasterResample(RwRaster* src)` (0x706070, thiscall, `ret 4`): NULL without a camera.
+    /// Inside `RwCameraBeginUpdate`: (10,2), (11,1), (6,0), (9,2), (1,src), `Im2DRenderQuad(0, 0, w, w,
+    /// nearZ, 1/nearPlane, 0.5/w)` with w the frame buffer width as f32 (used for both axes), (6,1),
+    /// (10,5), (11,6), `RwCameraEndUpdate`. Returns the frame buffer raster.
+    #[hook(addr = 0x706070, conv = thiscall, name = "CShadowCamera::RasterResample", this = "CShadowCamera", expect = "83 EC 0C 56 8B F1",
+           route = "L2", hazards = "none")]
+    pub fn raster_resample(self, src: GPtr<u8>) -> GPtr<u8> {
+        let cam = self.rw_camera().read();
+        if cam.is_null() {
+            return GPtr::NULL;
+        }
+        let fb = rd::<GPtr<u8>>(cam, 0x60);
+        let w = X87::from_i32(rd::<i32>(fb, 0xC)).to_f32();
+        let uv = x(k(K_HALF_A)).fdiv_m(w).to_f32().to_bits();
+        let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
+        if !rw_camera_begin_update(cam).is_null() {
+            rs(0xA, 2);
+            rs(0xB, 1);
+            rs(6, 0);
+            rs(9, 2);
             rs(1, src.addr() as u32);
-            let uv = x(k(K_HALF_A)).fadd_m(k(K_HALF_B)).fmul_m(inv_w).to_f32().to_bits();
+            let wb = w.to_bits();
             im2d_render_quad_o(0, 0, wb, wb, near_screen_z(), r, uv);
-            rw_camera_end_update(rd::<GPtr<u8>>(this, 0));
+            rs(6, 1);
+            rs(0xA, 5);
+            rs(0xB, 6);
+            rw_camera_end_update(self.rw_camera().read());
         }
-        wr::<u32>(rd::<GPtr<u8>>(this, 0), 0x60, src.addr() as u32);
-        if !rw_camera_begin_update(rd::<GPtr<u8>>(this, 0)).is_null() {
-            rs(1, orig_fb);
-            let uv = x(k(K_HALF_A)).fsub_m(k(K_HALF_B)).fmul_m(inv_w).to_f32().to_bits();
-            im2d_render_quad_o(0, 0, wb, wb, near_screen_z(), r, uv);
-            if i == passes - 1 {
-                rs(6, 1);
-                rs(0xA, 5);
-                rs(0xB, 6);
-            }
-            rw_camera_end_update(rd::<GPtr<u8>>(this, 0));
-        }
-        i += 1;
+        fb
     }
-    wr::<u32>(rd::<GPtr<u8>>(this, 0), 0x60, orig_fb);
-    src
 }
 
-/// `CShadowCamera::DrawBlurryRaster2(RwRaster* raster)` (0x706330, thiscall, `ret 4`): the camera's
-/// frame buffer is set to `raster`; inside `RwCameraBeginUpdate`: (10,1), (11,3), (6,0), (9,2),
-/// (1, original frame buffer), `Im2DRenderQuad(0, 0, w, w, nearZ, 1/nearPlane, 0)` (w = raster width,
-/// both axes), (6,1), (10,5), (11,6), `RwCameraEndUpdate`; the frame buffer is restored. Returns
-/// `raster`. The original keeps 1/nearPlane in its own argument slot (stack residue).
-#[hook(addr = 0x706330, conv = thiscall, name = "CShadowCamera::DrawBlurryRaster2", this = "CShadowCamera", expect = "51 53 8B 5C 24 0C",
-       route = "L2", hazards = "heap-writes,stack-residue",
-       note = "overwrites its argument slot with 1/nearPlane (f32); switches the RwCamera frame buffer")]
-pub fn draw_blurry_raster2(this: GPtr<u8>, raster: GPtr<u8>) -> GPtr<u8> {
-    let w = X87::from_i32(rd::<i32>(raster, 0xC)).to_f32().to_bits();
-    let cam = rd::<GPtr<u8>>(this, 0);
-    let orig_fb = rd::<u32>(cam, 0x60);
-    let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
-    wr::<u32>(cam, 0x60, raster.addr() as u32);
-    if !rw_camera_begin_update(rd::<GPtr<u8>>(this, 0)).is_null() {
-        rs(0xA, 1);
-        rs(0xB, 3);
-        rs(6, 0);
-        rs(9, 2);
-        rs(1, orig_fb);
-        im2d_render_quad_o(0, 0, w, w, near_screen_z(), r, 0);
-        rs(6, 1);
-        rs(0xA, 5);
-        rs(0xB, 6);
-        rw_camera_end_update(rd::<GPtr<u8>>(this, 0));
+#[hook]
+impl ShadowCamera {
+    /// `CShadowCamera::RasterBlur(RwRaster* src, int32 passes)` (0x706170, thiscall, `ret 8`): NULL without
+    /// a camera. With w = src width (f32) and r = 1/nearPlane, each pass: the camera renders `src` into
+    /// its own frame buffer with uv offset `(0.5 + 0.5) * (1/w)` (blend state (10,2)(11,1)(6,0)(9,2)
+    /// set on the first pass only), then the frame buffer is switched to `src` and the original buffer
+    /// is drawn back with uv `(0.5 - 0.5) * (1/w)`; after the last pass's second quad (6,1)(10,5)(11,6)
+    /// are restored. Each half only inside a successful `RwCameraBeginUpdate`. Quads are
+    /// `(0, 0, w, w, nearZ, r, uv)`. The camera's frame buffer is restored; returns `src`.
+    #[hook(addr = 0x706170, conv = thiscall, name = "CShadowCamera::RasterBlur", this = "CShadowCamera", expect = "83 EC 10 57 8B F9",
+           unverified = "mvpd-render-1-r", route = "L2", hazards = "heap-writes",
+           note = "switches the RwCamera frame buffer (+0x60) back and forth (RW heap)")]
+    pub fn raster_blur(self, src: GPtr<u8>, passes: i32) -> GPtr<u8> {
+        let cam0 = self.rw_camera().read();
+        if cam0.is_null() {
+            return GPtr::NULL;
+        }
+        let w = X87::from_i32(rd::<i32>(src, 0xC)).to_f32();
+        let orig_fb = rd::<u32>(cam0, 0x60);
+        let inv_w = x(k(K_ONE)).fdiv_m(w).to_f32();
+        let r = x(rd::<f32>(cam0, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
+        let wb = w.to_bits();
+        let mut i = 0i32;
+        while i < passes {
+            wr::<u32>(self.rw_camera().read(), 0x60, orig_fb);
+            if !rw_camera_begin_update(self.rw_camera().read()).is_null() {
+                if i == 0 {
+                    rs(0xA, 2);
+                    rs(0xB, 1);
+                    rs(6, 0);
+                    rs(9, 2);
+                }
+                rs(1, src.addr() as u32);
+                let uv = x(k(K_HALF_A)).fadd_m(k(K_HALF_B)).fmul_m(inv_w).to_f32().to_bits();
+                im2d_render_quad_o(0, 0, wb, wb, near_screen_z(), r, uv);
+                rw_camera_end_update(self.rw_camera().read());
+            }
+            wr::<u32>(self.rw_camera().read(), 0x60, src.addr() as u32);
+            if !rw_camera_begin_update(self.rw_camera().read()).is_null() {
+                rs(1, orig_fb);
+                let uv = x(k(K_HALF_A)).fsub_m(k(K_HALF_B)).fmul_m(inv_w).to_f32().to_bits();
+                im2d_render_quad_o(0, 0, wb, wb, near_screen_z(), r, uv);
+                if i == passes - 1 {
+                    rs(6, 1);
+                    rs(0xA, 5);
+                    rs(0xB, 6);
+                }
+                rw_camera_end_update(self.rw_camera().read());
+            }
+            i += 1;
+        }
+        wr::<u32>(self.rw_camera().read(), 0x60, orig_fb);
+        src
     }
-    wr::<u32>(rd::<GPtr<u8>>(this, 0), 0x60, orig_fb);
-    raster
+}
+
+#[hook]
+impl ShadowCamera {
+    /// `CShadowCamera::DrawBlurryRaster2(RwRaster* raster)` (0x706330, thiscall, `ret 4`): the camera's
+    /// frame buffer is set to `raster`; inside `RwCameraBeginUpdate`: (10,1), (11,3), (6,0), (9,2),
+    /// (1, original frame buffer), `Im2DRenderQuad(0, 0, w, w, nearZ, 1/nearPlane, 0)` (w = raster width,
+    /// both axes), (6,1), (10,5), (11,6), `RwCameraEndUpdate`; the frame buffer is restored. Returns
+    /// `raster`. The original keeps 1/nearPlane in its own argument slot (stack residue).
+    #[hook(addr = 0x706330, conv = thiscall, name = "CShadowCamera::DrawBlurryRaster2", this = "CShadowCamera", expect = "51 53 8B 5C 24 0C",
+           route = "L2", hazards = "heap-writes,stack-residue",
+           note = "overwrites its argument slot with 1/nearPlane (f32); switches the RwCamera frame buffer")]
+    pub fn draw_blurry_raster2(self, raster: GPtr<u8>) -> GPtr<u8> {
+        let w = X87::from_i32(rd::<i32>(raster, 0xC)).to_f32().to_bits();
+        let cam = self.rw_camera().read();
+        let orig_fb = rd::<u32>(cam, 0x60);
+        let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
+        wr::<u32>(cam, 0x60, raster.addr() as u32);
+        if !rw_camera_begin_update(self.rw_camera().read()).is_null() {
+            rs(0xA, 1);
+            rs(0xB, 3);
+            rs(6, 0);
+            rs(9, 2);
+            rs(1, orig_fb);
+            im2d_render_quad_o(0, 0, w, w, near_screen_z(), r, 0);
+            rs(6, 1);
+            rs(0xA, 5);
+            rs(0xB, 6);
+            rw_camera_end_update(self.rw_camera().read());
+        }
+        wr::<u32>(self.rw_camera().read(), 0x60, orig_fb);
+        raster
+    }
 }
 
 // ------------------------------------------------------------------ CRealTimeShadow ---------------
 
-/// `CRealTimeShadow::Update()` (0x706600, thiscall): for an atomic (`m_nRwObjectType` +0x24 == 1) or
-/// clump (2) owner object (`[[this]+0x18]`), `RwV3dTransformPoints(&m_vecCenter +0x3C,
-/// &m_BoundingSphere.center +0x2C, 1, &frame->modelling)`; `m_Camera.SetCenter(+0x3C)`;
-/// `m_Camera.Update(atomic | clump)`. The frame buffer raster then goes through
-/// `m_BlurCamera.RasterResample` (+0x14) when `m_bBlurred` (+0x10), the manager's `m_BlurCamera`
-/// (0xC40394) `RasterBlur(…, m_nBlurPasses +0x1C)` when passes > 0, and its `m_GradientCamera`
-/// (0xC4039C) `DrawBlurryRaster2` when `m_bDrawMoreBlur` (+0x20). Returns `GetShadowRwTexture()`.
-#[hook(addr = 0x706600, conv = thiscall, name = "CRealTimeShadow::Update", this = "CRealTimeShadow", expect = "56 8B F1 8B 46 24",
-       route = "L2", hazards = "heap-writes",
-       recs = "grove-walk", note = "renders into the shadow cameras (RW heap state)")]
-pub fn rts_update(this: GPtr<u8>) -> GPtr<u8> {
-    let ty = rd::<i32>(this, 0x24);
-    if ty == 1 || ty == 2 {
-        let obj = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x18);
-        let frame = rd::<GPtr<u8>>(obj, 4);
-        rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(this.byte_add(0x3C)), GPtr::<u8>::cast::<f32>(this.byte_add(0x2C)), 1, frame.byte_add(0x10));
-    }
-    let camera = this.byte_add(8);
-    set_center_o(camera, this.byte_add(0x3C));
-    let ty = rd::<i32>(this, 0x24);
-    if ty == 1 {
-        shadow_camera_update_atomic(camera, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x18));
-    } else if ty == 2 {
-        update_clump_o(camera, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x18));
-    }
-    let mut r = rd::<GPtr<u8>>(rd::<GPtr<u8>>(camera, 0), 0x60);
-    if rd::<u8>(this, 0x10) != 0 {
-        r = raster_resample_o(this.byte_add(0x14), r);
-    }
-    let passes = rd::<i32>(this, 0x1C);
-    if passes != 0 {
-        r = raster_blur_o(g::<u8>(0xC40394), r, passes);
-    }
-    if rd::<u8>(this, 0x20) != 0 {
-        draw_blurry_raster2_o(g::<u8>(0xC4039C), r);
-    }
-    if rd::<u8>(this, 0x10) != 0 {
-        rd::<GPtr<u8>>(this, 0x18)
-    } else {
-        rd::<GPtr<u8>>(this, 0xC)
+#[hook]
+impl RealTimeShadow {
+    /// `CRealTimeShadow::Update()` (0x706600, thiscall): for an atomic (`m_nRwObjectType` +0x24 == 1) or
+    /// clump (2) owner object (`[[this]+0x18]`), `RwV3dTransformPoints(&m_vecCenter +0x3C,
+    /// &m_BoundingSphere.center +0x2C, 1, &frame->modelling)`; `m_Camera.SetCenter(+0x3C)`;
+    /// `m_Camera.Update(atomic | clump)`. The frame buffer raster then goes through
+    /// `m_BlurCamera.RasterResample` (+0x14) when `m_bBlurred` (+0x10), the manager's `m_BlurCamera`
+    /// (0xC40394) `RasterBlur(…, m_nBlurPasses +0x1C)` when passes > 0, and its `m_GradientCamera`
+    /// (0xC4039C) `DrawBlurryRaster2` when `m_bDrawMoreBlur` (+0x20). Returns `GetShadowRwTexture()`.
+    #[hook(addr = 0x706600, conv = thiscall, name = "CRealTimeShadow::Update", this = "CRealTimeShadow", expect = "56 8B F1 8B 46 24",
+           route = "L2", hazards = "heap-writes",
+           recs = "grove-walk", note = "renders into the shadow cameras (RW heap state)")]
+    pub fn update(self) -> GPtr<u8> {
+        let ty = self.rw_object_type().read() as i32;
+        if ty == 1 || ty == 2 {
+            let obj = self.owner().get().rw_object().read();
+            let frame = rd::<GPtr<u8>>(obj, 4);
+            rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(self.ptr().byte_add(0x3C)), GPtr::<u8>::cast::<f32>(self.ptr().byte_add(0x2C)), 1, frame.byte_add(0x10));
+        }
+        let camera = self.ptr().byte_add(8);
+        set_center_o(camera, self.ptr().byte_add(0x3C));
+        let ty = self.rw_object_type().read() as i32;
+        if ty == 1 {
+            shadow_camera_update_atomic(camera, self.owner().get().rw_object().read());
+        } else if ty == 2 {
+            update_clump_o(camera, self.owner().get().rw_object().read());
+        }
+        let mut r = rd::<GPtr<u8>>(rd::<GPtr<u8>>(camera, 0), 0x60);
+        if self.blurred().read_raw() != 0 {
+            r = raster_resample_o(self.ptr().byte_add(0x14), r);
+        }
+        let passes = self.blur_passes().read() as i32;
+        if passes != 0 {
+            r = raster_blur_o(g::<u8>(0xC40394), r, passes);
+        }
+        if self.draw_more_blur().read_raw() != 0 {
+            draw_blurry_raster2_o(g::<u8>(0xC4039C), r);
+        }
+        if self.blurred().read_raw() != 0 {
+            self.blur_camera().rw_render_texture().read()
+        } else {
+            self.camera().rw_render_texture().read()
+        }
     }
 }
 
-/// `CRealTimeShadowManager::Update()` (0x706AB0, thiscall): `ReInit()` when initialised (+0) and
-/// `m_bNeedsReinit` (+1), which is then cleared. For each of the 16 shadows (`m_apShadows` +4): with an
-/// owner, the intensity (+5, signed byte) goes up by 3 (max 100) when `m_bKeepAlive` (+4), else down
-/// by 3 (min 0). At 0 and initialised the owner's `m_pShadowData` (+0x134) and the owner are cleared;
-/// otherwise `shadow->Update()` and `CShadows::StoreRealTimeShadow(owner, ...)` with the current
-/// time-cycle shadow values (index `[0xB79FD0]`: 0xB79E90, 0xB79E50, 0xB79F90, 0xB79F50, 0xB79F10,
-/// 0xB79ED0). Finally every shadow's keep-alive flag is cleared.
-#[hook(addr = 0x706AB0, conv = thiscall, name = "CRealTimeShadowManager::Update", this = "CRealTimeShadowManager", expect = "51 53 57 8B F9",
-       route = "L2", hazards = "heap-writes",
-       recs = "grove-walk", note = "writes the CRealTimeShadow objects (heap) and entities' +0x134")]
-pub fn rts_manager_update(this: GPtr<u8>) {
-    if rd::<u8>(this, 0) != 0 && rd::<u8>(this, 1) != 0 {
-        rts_manager_reinit(this);
-        wr::<u8>(this, 1, 0);
-    }
-    for i in 0..16isize {
-        let slot = this.byte_add(4 + i * 4);
-        let s = slot.cast::<GPtr<u8>>().read();
-        if rd::<u32>(s, 0) == 0 {
-            continue;
+#[hook]
+impl RealTimeShadowManager {
+    /// `CRealTimeShadowManager::Update()` (0x706AB0, thiscall): `ReInit()` when initialised (+0) and
+    /// `m_bNeedsReinit` (+1), which is then cleared. For each of the 16 shadows (`m_apShadows` +4): with an
+    /// owner, the intensity (+5, signed byte) goes up by 3 (max 100) when `m_bKeepAlive` (+4), else down
+    /// by 3 (min 0). At 0 and initialised the owner's `m_pShadowData` (+0x134) and the owner are cleared;
+    /// otherwise `shadow->Update()` and `CShadows::StoreRealTimeShadow(owner, ...)` with the current
+    /// time-cycle shadow values (index `[0xB79FD0]`: 0xB79E90, 0xB79E50, 0xB79F90, 0xB79F50, 0xB79F10,
+    /// 0xB79ED0). Finally every shadow's keep-alive flag is cleared.
+    #[hook(addr = 0x706AB0, conv = thiscall, name = "CRealTimeShadowManager::Update", this = "CRealTimeShadowManager", expect = "51 53 57 8B F9",
+           route = "L2", hazards = "heap-writes",
+           recs = "grove-walk", note = "writes the CRealTimeShadow objects (heap) and entities' +0x134")]
+    pub fn update(self) {
+        if (self.initialised().read() as u8) != 0 && (self.needs_reinit().read() as u8) != 0 {
+            rts_manager_reinit(self.into());
+            self.needs_reinit().write(0_i8);
         }
-        let cur = i32::from(rd::<i8>(s, 5));
-        let nv = if rd::<u8>(s, 4) != 0 {
-            let v = cur + 3;
-            if v < 100 { v } else { 100 }
-        } else {
-            let v = cur - 3;
-            if v <= 0 { 0 } else { v }
-        };
-        wr::<u8>(s, 5, nv as u8);
-        let s = slot.cast::<GPtr<u8>>().read();
-        if rd::<u8>(s, 5) == 0 {
-            if rd::<u8>(this, 0) != 0 {
-                let owner = rd::<GPtr<u8>>(s, 0);
-                wr::<u32>(owner, 0x134, 0);
-                wr::<u32>(s, 0, 0);
+        for i in 0..16isize {
+            let slot = self.ptr().byte_add(4 + i * 4);
+            let s = slot.cast::<GPtr<u8>>().read();
+            if rd::<u32>(s, 0) == 0 {
+                continue;
             }
-            continue;
+            let cur = i32::from(rd::<i8>(s, 5));
+            let nv = if rd::<u8>(s, 4) != 0 {
+                let v = cur + 3;
+                if v < 100 { v } else { 100 }
+            } else {
+                let v = cur - 3;
+                if v <= 0 { 0 } else { v }
+            };
+            wr::<u8>(s, 5, nv as u8);
+            let s = slot.cast::<GPtr<u8>>().read();
+            if rd::<u8>(s, 5) == 0 {
+                if (self.initialised().read() as u8) != 0 {
+                    let owner = rd::<GPtr<u8>>(s, 0);
+                    wr::<u32>(owner, 0x134, 0);
+                    wr::<u32>(s, 0, 0);
+                }
+                continue;
+            }
+            rts_update_o(s);
+            let t = CURRENT_STORED_VALUE.ptr().cast::<i32>().read() as isize;
+            let tc = |base: usize| g::<u32>(base).byte_add(t * 4).read();
+            let (a7, a6, a5, a4, a3, a2) = (tc(0xB79ED0), tc(0xB79F10), tc(0xB79F50), tc(0xB79F90), tc(0xB79E50), tc(0xB79E90));
+            let owner = rd::<GPtr<u8>>(slot.cast::<GPtr<u8>>().read(), 0);
+            store_real_time_shadow_o(owner, a2, a3, a4, a5, a6, a7);
         }
-        rts_update_o(s);
-        let t = g::<i32>(0xB79FD0).read() as isize;
-        let tc = |base: usize| g::<u32>(base).byte_add(t * 4).read();
-        let (a7, a6, a5, a4, a3, a2) = (tc(0xB79ED0), tc(0xB79F10), tc(0xB79F50), tc(0xB79F90), tc(0xB79E50), tc(0xB79E90));
-        let owner = rd::<GPtr<u8>>(slot.cast::<GPtr<u8>>().read(), 0);
-        store_real_time_shadow_o(owner, a2, a3, a4, a5, a6, a7);
-    }
-    for i in 0..16isize {
-        let s = this.byte_add(4 + i * 4).cast::<GPtr<u8>>().read();
-        wr::<u8>(s, 4, 0);
+        for i in 0..16isize {
+            let s = self.ptr().byte_add(4 + i * 4).cast::<GPtr<u8>>().read();
+            wr::<u8>(s, 4, 0);
+        }
     }
 }
 
@@ -569,30 +608,30 @@ pub fn rts_manager_reinit_port(this: GPtr<u8>) {
        unverified = "mvpd-render-1-r", route = "L2", hazards = "entry-protection-read",
        recs = "grove-walk", note = "entry is a SecuROM fragment jump (`nop nop jmp 0x401384`)")]
 pub fn store_shadow_to_be_rendered_tex(ty: u32, tex: GPtr<u8>, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, intensity: u32, r: u32, gg: u32, b: u32, zd: u32, water: u32, scale: u32, rts: GPtr<u8>, bld: u32) {
-    let n = g::<u16>(0xC403DC).read();
+    let n = SHADOWS_STORED_COUNT.get();
     if n >= 0x30 {
         return;
     }
-    let e = g::<u8>(0xC40430).byte_add(n as isize * 0x34);
-    wr::<u8>(e, 0x2E, ty as u8);
-    wr::<u32>(e, 0x24, tex.addr() as u32);
-    wr::<u32>(e, 0, rd::<u32>(pos, 0));
-    wr::<u32>(e, 4, rd::<u32>(pos, 4));
-    wr::<u32>(e, 8, rd::<u32>(pos, 8));
-    wr::<u32>(e, 0xC, fx);
-    wr::<u32>(e, 0x10, fy);
-    wr::<u32>(e, 0x14, sx);
-    wr::<u32>(e, 0x18, sy);
-    wr::<u16>(e, 0x2C, intensity as u16);
-    wr::<u8>(e, 0x2F, r as u8);
-    wr::<u8>(e, 0x30, gg as u8);
-    wr::<u8>(e, 0x31, b as u8);
-    wr::<u32>(e, 0x1C, zd);
-    let fl = (((bld as u8) & 1) << 2) | (rd::<u8>(e, 0x32) & 0xFA) | ((water as u8) & 1);
-    wr::<u8>(e, 0x32, fl);
-    wr::<u32>(e, 0x20, scale);
-    wr::<u32>(e, 0x28, rts.addr() as u32);
-    g::<u16>(0xC403DC).write(n + 1);
+    let e = Entity::from(g::<u8>(0xC40430).byte_add(n as isize * 0x34));
+    e.ipl_index().write(ty as u8);
+    wr::<u32>(e.into(), 0x24, tex.addr() as u32);
+    e.vtable().write(rd::<u32>(pos, 0));
+    wr::<u32>(e.into(), 4, rd::<u32>(pos, 4));
+    wr::<u32>(e.into(), 8, rd::<u32>(pos, 8));
+    wr::<u32>(e.into(), 0xC, fx);
+    wr::<u32>(e.into(), 0x10, fy);
+    wr::<u32>(e.into(), 0x14, sx);
+    wr::<u32>(e.into(), 0x18, sy);
+    e.scan_code().write(intensity as u16);
+    e.area_code().write(r as u8);
+    wr::<u8>(e.into(), 0x30, gg as u8);
+    wr::<u8>(e.into(), 0x31, b as u8);
+    e.flags().write(EntityFlags::from_bits_retain(zd));
+    let fl = (((bld as u8) & 1) << 2) | (rd::<u8>(e.into(), 0x32) & 0xFA) | ((water as u8) & 1);
+    wr::<u8>(e.into(), 0x32, fl);
+    wr::<u32>(e.into(), 0x20, scale);
+    wr::<u32>(e.into(), 0x28, rts.addr() as u32);
+    SHADOWS_STORED_COUNT.set(n + 1);
 }
 
 /// `CShadows::StoreRealTimeShadow(CPhysical*, float a2..a7)` (0x707CA0, cdecl): with shadow data
@@ -623,7 +662,7 @@ pub fn store_real_time_shadow(e: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a
         ped_get_bone_position(e, lp(&mut pos), 0, 0);
     }
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
+    let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dy = x(pos[1]).fsub_m(rd::<f32>(cam, 4));
     let dy2 = dy.fmul(x(pos[1]).fsub_m(rd::<f32>(cam, 4)));
     let dx = x(pos[0]).fsub_m(rd::<f32>(cam, 0));
@@ -650,7 +689,7 @@ pub fn store_real_time_shadow(e: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a
     let tex = get_shadow_rw_texture_o(rts);
     let mut col: [u8; 4] = [0, 0, 0, 0xFF];
     draw_border_around_texture_o(rts, lp(&mut col));
-    let t = g::<i32>(0xB79FD0).read() as isize;
+    let t = CURRENT_STORED_VALUE.ptr().cast::<i32>().read() as isize;
     let sun = g::<f32>(0xB7CA50).byte_add(t * 12);
     let nx = x(sun.read()).fchs();
     let ny = x(sun.byte_add(4).read()).fchs();
@@ -686,21 +725,21 @@ orig! {
 /// (`m_nScanCode` +0x2C against `CWorld::ms_nCurrentScanCode` 0xB7CD78, then set), `bUsesCollision`
 /// (+0x1C bit 0) set, +0x1E bit 0 clear, area (+0x2F) the current one (0xB72914) or 13.
 fn sector_entity_ok(e: GPtr<u8>) -> bool {
-    sector_entity_ok_flags(e, true)
+    sector_entity_ok_flags(e.into(), true)
 }
 
 /// [`sector_entity_ok`]; `test_1e` = the player walk's extra `+0x1E bit 0` exclusion (0x70A4B7), which
 /// `CastShadowSectorList` (0x70A630) does not have.
-fn sector_entity_ok_flags(e: GPtr<u8>, test_1e: bool) -> bool {
-    let sc = g::<u16>(0xB7CD78).read();
-    if rd::<u16>(e, 0x2C) == sc {
+fn sector_entity_ok_flags(e: Entity, test_1e: bool) -> bool {
+    let sc = CURRENT_SCAN_CODE.get();
+    if e.scan_code().read() == sc {
         return false;
     }
-    wr::<u16>(e, 0x2C, sc);
-    if rd::<u8>(e, 0x1C) & 1 == 0 || (test_1e && rd::<u8>(e, 0x1E) & 1 != 0) {
+    e.scan_code().write(sc);
+    if rd::<u8>(e.into(), 0x1C) & 1 == 0 || (test_1e && rd::<u8>(e.into(), 0x1E) & 1 != 0) {
         return false;
     }
-    let area = rd::<u8>(e, 0x2F);
+    let area = e.area_code().read();
     u32::from(area) == g::<u32>(0xB72914).read() || area == 0xD
 }
 
@@ -708,25 +747,25 @@ fn sector_entity_ok_flags(e: GPtr<u8>, test_1e: bool) -> bool {
 /// `maxX > left`, `minY < bottom'` (+4), `maxY > top'` (+0xC) as the original compares them; then
 /// `colModel.max.z + z > pos.z - zDistance` and `colModel.min.z + z < pos.z` (model info
 /// `ms_modelInfoPtrs` 0xA9B0C8, col model +0x14, box min z +8, max z +0x14).
-fn sector_bounds_ok(e: GPtr<u8>, a: &[u32; 20]) -> bool {
+fn sector_bounds_ok(e: Entity, a: &[u32; 20]) -> bool {
     let mut rect = [0f32; 4];
-    v_get_bound_rect(e, lp(&mut rect));
+    v_get_bound_rect(e.into(), lp(&mut rect));
     let f = |i: usize| f32::from_bits(a[i]);
     if jp(x(f(2)), x(rect[2]), 5) || jne_(x(f(4)), x(rect[0])) || jp(x(f(3)), x(rect[1]), 5) || jne_(x(f(5)), x(rect[3])) {
         return false;
     }
-    let m = rd::<GPtr<u8>>(e, 0x14);
-    let epos = if m.is_null() { e.byte_add(4) } else { m.byte_add(0x30) };
-    let mi = g::<GPtr<u8>>(0xA9B0C8).wrapping_index(i32::from(rd::<i16>(e, 0x22))).read();
-    let col = rd::<GPtr<u8>>(mi, 0x14);
+    let m = e.matrix().get();
+    let epos = if m.is_null() { e.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
+    let mi = BaseModelInfo::from(g::<GPtr<u8>>(0xA9B0C8).wrapping_index(i32::from(e.model_index().read() as i16)).read());
+    let col = mi.col_model().read();
     let pos = GPtr::<u8>::from_addr(a[6] as usize);
     let lo = x(rd::<f32>(pos, 8)).fsub_m(f(15));
     let hi = x(rd::<f32>(col, 0x14)).fadd_m(rd::<f32>(epos, 8));
     if jne_(hi, lo) {
         return false;
     }
-    let m = rd::<GPtr<u8>>(e, 0x14);
-    let epos = if m.is_null() { e.byte_add(4) } else { m.byte_add(0x30) };
+    let m = e.matrix().get();
+    let epos = if m.is_null() { e.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     !jp(x(rd::<f32>(col, 8)).fadd_m(rd::<f32>(epos, 8)), x(rd::<f32>(pos, 8)), 5)
 }
 
@@ -745,22 +784,22 @@ pub fn cast_player_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32,
     let a = [0, 0, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19];
     let mut node = rd::<GPtr<u8>>(list, 0);
     while !node.is_null() {
-        let e = rd::<GPtr<u8>>(node, 0);
+        let e = Entity::from(rd::<GPtr<u8>>(node, 0));
         node = rd::<GPtr<u8>>(node, 4);
-        if !sector_entity_ok(e) {
+        if !sector_entity_ok(e.into()) {
             continue;
         }
-        if rd::<u32>(e, 0x14) == 0 {
+        if rd::<u32>(e.into(), 0x14) == 0 {
             placeable_allocate_matrix(e.into());
-            simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+            simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
         }
-        if jne_(x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28)), x(k(0x3F78_51EC))) {
+        if jne_(x(e.matrix().get().up().z().read()), x(k(0x3F78_51EC))) {
             continue;
         }
         if !sector_bounds_ok(e, &a) {
             continue;
         }
-        cast_shadow_entity_xy(e, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19);
+        cast_shadow_entity_xy(e.into(), a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19);
     }
 }
 
@@ -775,22 +814,22 @@ pub fn cast_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u3
     let a = [0, 0, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19];
     let mut node = rd::<GPtr<u8>>(list, 0);
     while !node.is_null() {
-        let e = rd::<GPtr<u8>>(node, 0);
+        let e = Entity::from(rd::<GPtr<u8>>(node, 0));
         node = rd::<GPtr<u8>>(node, 4);
         if !sector_entity_ok_flags(e, false) {
             continue;
         }
-        if rd::<u32>(e, 0x14) == 0 {
+        if rd::<u32>(e.into(), 0x14) == 0 {
             placeable_allocate_matrix(e.into());
-            simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+            simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
         }
-        if jne_(x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28)), x(k(0x3F78_51EC))) {
+        if jne_(x(e.matrix().get().up().z().read()), x(k(0x3F78_51EC))) {
             continue;
         }
         if !sector_bounds_ok(e, &a) {
             continue;
         }
-        cast_shadow_entity_xy(e, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19);
+        cast_shadow_entity_xy(e.into(), a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19);
     }
 }
 
@@ -807,7 +846,7 @@ pub fn cast_real_time_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
         node = rd::<GPtr<u8>>(node, 4);
-        if !sector_entity_ok(e) || !sector_bounds_ok(e, &a) {
+        if !sector_entity_ok(e) || !sector_bounds_ok(e.into(), &a) {
             continue;
         }
         cast_shadow_entity_xyz(e, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19);
@@ -850,7 +889,7 @@ const TIME_MS: usize = 0xB7CB84;
 pub fn store_static_shadow(id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, intensity: u32, r: u32, gg: u32, b: u32, zd: u32, scale: u32, dd: u32, temp: u32, up: u32) -> u8 {
     let (mut intensity, mut r, mut gg, mut b) = (intensity, r, gg, b);
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
+    let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4));
     let dy2 = dy.fmul(x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4)));
     let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(cam, 0));
@@ -880,47 +919,47 @@ pub fn store_static_shadow(id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32, f
     let mut idx: i16 = 0;
     let mut found = false;
     while idx < 0x30 {
-        let e = ent(idx);
-        if rd::<u32>(e, 0) == id && rd::<u32>(e, 4) != 0 {
+        let e = Entity::from(ent(idx));
+        if e.vtable().read() == id && rd::<u32>(e.into(), 4) != 0 {
             found = true;
             break;
         }
         idx += 1;
     }
     if found {
-        let e = ent(idx);
+        let e = Entity::from(ent(idx));
         let upf = f32::from_bits(up);
-        let adx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(e, 0xC)).fabs();
+        let adx = x(rd::<f32>(pos, 0)).fsub_m(e.placement().posn().z().read()).fabs();
         let mut same_spot = false;
         if !jp(adx, x(upf), 5) {
-            let ady = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(e, 0x10)).fabs();
+            let ady = x(rd::<f32>(pos, 4)).fsub_m(e.placement().heading().read()).fabs();
             same_spot = !ady.fcom(x(upf)).test_parity(5);
         }
         if !same_spot {
             let k05 = x(k(0x3D4C_CCCD));
             let ok = !jp(adx, k05, 5)
-                && !jp(x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(e, 0x10)).fabs(), k05, 5)
-                && !jp(x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(e, 0x14)).fabs(), x(k(0x4000_0000)), 5)
-                && !jp(x(f32::from_bits(fx)), x(rd::<f32>(e, 0x18)), 0x44)
-                && !jp(x(f32::from_bits(fy)), x(rd::<f32>(e, 0x1C)), 0x44)
-                && !jp(x(f32::from_bits(sx)), x(rd::<f32>(e, 0x20)), 0x44)
-                && !jp(x(f32::from_bits(sy)), x(rd::<f32>(e, 0x24)), 0x44);
+                && !jp(x(rd::<f32>(pos, 4)).fsub_m(e.placement().heading().read()).fabs(), k05, 5)
+                && !jp(x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(e.into(), 0x14)).fabs(), x(k(0x4000_0000)), 5)
+                && !jp(x(f32::from_bits(fx)), x(rd::<f32>(e.into(), 0x18)), 0x44)
+                && !jp(x(f32::from_bits(fy)), x(rd::<f32>(e.into(), 0x1C)), 0x44)
+                && !jp(x(f32::from_bits(sx)), x(rd::<f32>(e.into(), 0x20)), 0x44)
+                && !jp(x(f32::from_bits(sy)), x(rd::<f32>(e.into(), 0x24)), 0x44);
             if !ok {
-                static_shadow_free(e);
+                static_shadow_free(e.into());
                 return store_new_static(idx, id, ty, tex, pos, fx, fy, sx, sy, intensity, r, gg, b, zd, scale, temp);
             }
         }
-        wr::<u32>(e, 0x30, tex);
-        wr::<u8>(e, 0x36, ty as u8);
-        wr::<u8>(e, 0x37, r as u8);
-        wr::<u16>(e, 0x34, intensity as u16);
-        wr::<u8>(e, 0x39, b as u8);
-        wr::<u8>(e, 0x38, gg as u8);
-        wr::<u32>(e, 0x2C, scale);
-        wr::<u32>(e, 0x28, zd);
-        wr::<u32>(e, 8, g::<u32>(TIME_MS).read());
-        wr::<u8>(e, 0x3A, 1);
-        wr::<u8>(e, 0x3C, temp as u8);
+        e.lod_index().write(tex as i32);
+        wr::<u8>(e.into(), 0x36, ty as u8);
+        wr::<u8>(e.into(), 0x37, r as u8);
+        wr::<u16>(e.into(), 0x34, intensity as u16);
+        wr::<u8>(e.into(), 0x39, b as u8);
+        wr::<u8>(e.into(), 0x38, gg as u8);
+        wr::<u32>(e.into(), 0x2C, scale);
+        wr::<u32>(e.into(), 0x28, zd);
+        wr::<u32>(e.into(), 8, g::<u32>(TIME_MS).read());
+        wr::<u8>(e.into(), 0x3A, 1);
+        wr::<u8>(e.into(), 0x3C, temp as u8);
         return 1;
     }
     idx = 0;
@@ -936,28 +975,28 @@ pub fn store_static_shadow(id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32, f
 /// The fill-and-generate tail of `StoreStaticShadow` (0x70BB71).
 #[allow(clippy::too_many_arguments)]
 fn store_new_static(idx: i16, id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, intensity: u32, r: u32, gg: u32, b: u32, zd: u32, scale: u32, temp: u32) -> u8 {
-    let e = g::<u8>(STATIC_SHADOWS).byte_add(isize::from(idx) * 0x40);
-    wr::<u8>(e, 0x36, ty as u8);
-    wr::<u32>(e, 0x30, tex);
-    wr::<u16>(e, 0x34, intensity as u16);
-    wr::<u8>(e, 0x37, r as u8);
-    wr::<u8>(e, 0x38, gg as u8);
-    wr::<u8>(e, 0x39, b as u8);
-    wr::<u32>(e, 0x28, zd);
-    wr::<u32>(e, 0x2C, scale);
-    wr::<u32>(e, 0, id);
-    wr::<u32>(e, 0xC, rd::<u32>(pos, 0));
-    wr::<u32>(e, 0x10, rd::<u32>(pos, 4));
-    wr::<u32>(e, 0x14, rd::<u32>(pos, 8));
-    wr::<u32>(e, 0x18, fx);
-    wr::<u32>(e, 0x1C, fy);
-    wr::<u32>(e, 0x20, sx);
-    wr::<u32>(e, 0x24, sy);
-    wr::<u8>(e, 0x3A, 1);
-    wr::<u8>(e, 0x3C, temp as u8);
-    wr::<u32>(e, 8, g::<u32>(TIME_MS).read());
+    let e = Entity::from(g::<u8>(STATIC_SHADOWS).byte_add(isize::from(idx) * 0x40));
+    wr::<u8>(e.into(), 0x36, ty as u8);
+    e.lod_index().write(tex as i32);
+    wr::<u16>(e.into(), 0x34, intensity as u16);
+    wr::<u8>(e.into(), 0x37, r as u8);
+    wr::<u8>(e.into(), 0x38, gg as u8);
+    wr::<u8>(e.into(), 0x39, b as u8);
+    wr::<u32>(e.into(), 0x28, zd);
+    wr::<u32>(e.into(), 0x2C, scale);
+    e.vtable().write(id);
+    wr::<u32>(e.into(), 0xC, rd::<u32>(pos, 0));
+    wr::<u32>(e.into(), 0x10, rd::<u32>(pos, 4));
+    wr::<u32>(e.into(), 0x14, rd::<u32>(pos, 8));
+    wr::<u32>(e.into(), 0x18, fx);
+    e.flags().write(EntityFlags::from_bits_retain(fy));
+    wr::<u32>(e.into(), 0x20, sx);
+    wr::<u32>(e.into(), 0x24, sy);
+    wr::<u8>(e.into(), 0x3A, 1);
+    wr::<u8>(e.into(), 0x3C, temp as u8);
+    wr::<u32>(e.into(), 8, g::<u32>(TIME_MS).read());
     generate_polys_for_static_shadow(idx as u16 as u32);
-    u8::from(rd::<u32>(e, 4) != 0)
+    u8::from(rd::<u32>(e.into(), 4) != 0)
 }
 
 /// `fild dword` of an unsigned value as MSVC does it: `fild`, plus 2^32 (0x858C54) when negative.
@@ -1024,7 +1063,7 @@ pub fn update_permanent_shadows() {
     let fire = |j: isize| {
         let p = ent(j);
         wr::<u8>(p, 0x32, 7);
-        fire_manager_start_fire(g::<u8>(0xB71F80), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8))), f32::from_bits(0x3FE6_6666), 0, GPtr::<u8>::addr(GPtr::NULL) as u32, 2000, 0, 1);
+        fire_manager_start_fire(FIRE_MANAGER.ptr(), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8))), f32::from_bits(0x3FE6_6666), 0, GPtr::<u8>::addr(GPtr::NULL) as u32, 2000, 0, 1);
     };
     for j in 0..48isize {
         let bj = ent(j);
@@ -1117,10 +1156,10 @@ fn sector_bound(v: f32, is_max: bool) -> i32 {
        route = "L2", hazards = "stack-residue",
        recs = "grove-walk", note = "keeps sector temporaries in its own argument slot")]
 pub fn generate_polys_for_static_shadow_port(index: u32) {
-    let e = g::<u8>(STATIC_SHADOWS).byte_add(isize::from(index as u16 as i16) * 0x40);
-    let mut pos: [u32; 3] = e.byte_add(0xC).cast::<[u32; 3]>().read();
-    let ax = x(rd::<f32>(e, 0x20)).fabs().fadd(x(rd::<f32>(e, 0x18)).fabs());
-    let ay = x(rd::<f32>(e, 0x24)).fabs().fadd(x(rd::<f32>(e, 0x1C)).fabs());
+    let e = Entity::from(g::<u8>(STATIC_SHADOWS).byte_add(isize::from(index as u16 as i16) * 0x40));
+    let mut pos: [u32; 3] = e.ptr().byte_add(0xC).cast::<[u32; 3]>().read();
+    let ax = x(rd::<f32>(e.into(), 0x20)).fabs().fadd(x(rd::<f32>(e.into(), 0x18)).fabs());
+    let ay = x(rd::<f32>(e.into(), 0x24)).fabs().fadd(x(rd::<f32>(e.into(), 0x1C)).fabs());
     let px = f32::from_bits(pos[0]);
     let py = f32::from_bits(pos[1]);
     let min_x = x(px).fsub(ax).to_f32();
@@ -1131,7 +1170,7 @@ pub fn generate_polys_for_static_shadow_port(index: u32) {
     let y0 = sector_bound(min_y, false);
     let x1 = sector_bound(max_x, true);
     let y1 = sector_bound(max_y, true);
-    let sc = g::<u16>(0xB7CD78);
+    let sc = CURRENT_SCAN_CODE.ptr();
     if sc.read() == 0xFFFF {
         world_clear_scan_codes();
         sc.write(1);
@@ -1147,8 +1186,8 @@ pub fn generate_polys_for_static_shadow_port(index: u32) {
             let list = g::<u8>(0xB7D0B8).byte_add(((cy * 0x78 + cx) * 8) as isize);
             cast_player_shadow_sector_list_o(
                 list, min_x.to_bits(), min_y.to_bits(), max_x.to_bits(), max_y.to_bits(), lp(&mut pos).addr() as u32,
-                rd::<u32>(e, 0x18), rd::<u32>(e, 0x1C), rd::<u32>(e, 0x20), rd::<u32>(e, 0x24), 0, 0, 0, 0,
-                rd::<u32>(e, 0x28), rd::<u32>(e, 0x2C), e.byte_add(4).addr() as u32, e.byte_add(0x3D).addr() as u32, 0,
+                rd::<u32>(e.into(), 0x18), e.flags().read().bits(), rd::<u32>(e.into(), 0x20), rd::<u32>(e.into(), 0x24), 0, 0, 0, 0,
+                rd::<u32>(e.into(), 0x28), rd::<u32>(e.into(), 0x2C), e.ptr().byte_add(4).addr() as u32, e.ptr().byte_add(0x3D).addr() as u32, 0,
             );
             xx += 1;
         }
@@ -1169,26 +1208,26 @@ pub fn generate_polys_for_static_shadow_port(index: u32) {
 #[hook(addr = 0x70C500, conv = cdecl, name = "CShadows::StoreCarLightShadow", expect = "8B 0D 3C F0 B6 00",
        route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "driving", note = "FSQRT; distance and faded colours written into its own argument slots")]
-pub fn store_car_light_shadow(veh: GPtr<u8>, id: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, r: u32, gg: u32, b: u32, max_angle: u32) {
+pub fn store_car_light_shadow(veh: Vehicle, id: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, r: u32, gg: u32, b: u32, max_angle: u32) {
     let (mut r, mut gg, mut b) = (r, gg, b);
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
+    let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let (cx, cy) = (rd::<f32>(cam, 0), rd::<f32>(cam, 4));
     let dy = x(rd::<f32>(pos, 4)).fsub_m(cy);
     let dx = x(rd::<f32>(pos, 0)).fsub_m(cx);
     let d2 = dx.fmul(dx).fadd(dy.fmul(dy)).to_f32();
-    let active = u32::from(g::<u8>(0xB6F081).read());
-    let mode = g::<u16>(0xB6F1A8).byte_add((active * 0x238) as isize).read();
-    let forced = mode == 1 || mode == 0x25 || g::<u8>(0xB5F851).read() != 0;
+    let active = u32::from(CAMERA_ACTIVE_CAM.get());
+    let mode = CAM0_MODE.ptr().cast::<u16>().byte_add((active * 0x238) as isize).read();
+    let forced = mode == 1 || mode == 0x25 || CUTSCENE_RUNNING.get() != 0;
     let near = !x(d2).fcom(x(k(0x4436_4000))).test_parity(5);
     if !near && !forced {
         return;
     }
     if near && !forced {
         let cm = g::<GPtr<u8>>(0xB6F03C).read();
-        let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
-        let dot = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4)).fmul_m(g::<f32>(0xB6F108).read())
-            .fadd(x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(cam, 0)).fmul_m(g::<f32>(0xB6F104).read()));
+        let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
+        let dot = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4)).fmul_m(CAM_FORWARD_Y.get())
+            .fadd(x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(cam, 0)).fmul_m(CAM_FORWARD_X.get()));
         if jp(x(f32::from_bits(max_angle)).fchs(), dot, 5) {
             return;
         }
@@ -1202,11 +1241,11 @@ pub fn store_car_light_shadow(veh: GPtr<u8>, id: u32, tex: u32, pos: GPtr<u8>, f
         gg = sc(gg);
         b = sc(b);
     }
-    let sp = x(rd::<f32>(veh, 0x44));
-    let sp = sp.fmul(sp).fadd(x(rd::<f32>(veh, 0x48)).fmul(x(rd::<f32>(veh, 0x48)))).fadd(x(rd::<f32>(veh, 0x4C)).fmul(x(rd::<f32>(veh, 0x4C)))).fsqrt();
+    let sp = x(veh.move_speed().x().read());
+    let sp = sp.fmul(sp).fadd(x(veh.move_speed().y().read()).fmul(x(veh.move_speed().y().read()))).fadd(x(veh.move_speed().z().read()).fmul(x(veh.move_speed().z().read()))).fsqrt();
     let slow = sp.fmul_m(g::<f32>(0xB7CB5C).read()).fcom(x(k(0x3ECC_CCCD))).test_any(0x41);
     if slow && veh != find_player_vehicle(-1, 0) {
-        store_static_shadow_o(veh.addr() as u32 + id, 2, tex, pos, f32::from_bits(fx).to_bits(), f32::from_bits(fy).to_bits(), f32::from_bits(sx).to_bits(), f32::from_bits(sy).to_bits(), 0x80, r, gg, b, f32::from_bits(0x40C0_0000).to_bits(), f32::from_bits(K_ONE).to_bits(), f32::from_bits(0).to_bits(), 0, f32::from_bits(0x3ECC_CCCD).to_bits());
+        store_static_shadow_o(veh.ptr().addr() as u32 + id, 2, tex, pos, f32::from_bits(fx).to_bits(), f32::from_bits(fy).to_bits(), f32::from_bits(sx).to_bits(), f32::from_bits(sy).to_bits(), 0x80, r, gg, b, f32::from_bits(0x40C0_0000).to_bits(), f32::from_bits(K_ONE).to_bits(), f32::from_bits(0).to_bits(), 0, f32::from_bits(0x3ECC_CCCD).to_bits());
         return;
     }
     let mine = u32::from(veh == find_player_vehicle(-1, 0));
@@ -1222,7 +1261,6 @@ use crate::bindings::affect_colour_with_lighting;
 
 /// `TempBufferVerticesStored` / `TempBufferIndicesStored` / index list / `TempVertexBuffer`.
 const TB_VERTS: usize = 0xC4B950;
-const TB_INDICES: usize = 0xC4B954;
 const TB_INDEX_LIST: usize = 0xC4B958;
 const TB_VERTEX_BUF: usize = 0xC4D958;
 
@@ -1231,10 +1269,10 @@ const TB_VERTEX_BUF: usize = 0xC4D958;
 fn flush_temp_buffer() {
     let nv = g::<u32>(TB_VERTS).read();
     if nv != 0 && !rw_im3d_transform(g(TB_VERTEX_BUF), nv, GPtr::NULL, 1).is_null() {
-        rw_im3d_render_indexed_primitive(3, g(TB_INDEX_LIST), (g::<u32>(TB_INDICES).read()) as i32);
+        rw_im3d_render_indexed_primitive(3, g(TB_INDEX_LIST), (TEMP_INDICES_STORED.get()) as i32);
         rw_im3d_end();
     }
-    g::<u32>(TB_INDICES).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TB_VERTS).write(0);
 }
 
@@ -1251,7 +1289,7 @@ fn flush_temp_buffer() {
        route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "AffectColourWithLighting may leave the colour locals unwritten")]
 pub fn render_static_shadows() {
-    g::<u32>(TB_INDICES).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TB_VERTS).write(0);
     rs(8, 0);
     rs(6, 1);
@@ -1284,7 +1322,7 @@ pub fn render_static_shadows() {
                 );
                 let n = i32::from(rd::<i16>(pb, 0x58));
                 let ni = (n * 3 - 6) as u32;
-                if g::<u32>(TB_INDICES).read().wrapping_add(ni) as i32 >= 0x1000 {
+                if TEMP_INDICES_STORED.get().wrapping_add(ni) as i32 >= 0x1000 {
                     flush_temp_buffer();
                 }
                 if (g::<u32>(TB_VERTS).read().wrapping_add(n as u32) as i32) >= 0x800 {
@@ -1293,9 +1331,9 @@ pub fn render_static_shadows() {
                 let alpha = x(g::<f32>(0xC81300).read()).fmul_m(k(K_HALF_B)).fsubr_m(k(K_ONE))
                     .fmul(X87::from_i32(i32::from(rd::<i16>(ej, 0x34)))).ftol() as u32;
                 let vbase = g::<u8>(TB_VERTEX_BUF).byte_add(g::<u32>(TB_VERTS).read() as isize * 0x24);
-                let ibase = g::<u16>(TB_INDEX_LIST).byte_add(g::<u32>(TB_INDICES).read() as isize * 2);
-                g::<u32>(0xC40410).write(ni);
-                g::<u32>(0xC40414).write(n as u32);
+                let ibase = g::<u16>(TB_INDEX_LIST).byte_add(TEMP_INDICES_STORED.get() as isize * 2);
+                PENDING_INDICES.ptr().cast::<u32>().write(ni);
+                PENDING_VERTICES.set(n as u32);
                 if rd::<i16>(pb, 0x58) > 0 {
                     let col = (((((alpha << 8) | u32::from(out[1])) << 8) | u32::from(out[2])) << 8) | u32::from(out[3]);
                     let mut kk = 0i32;
@@ -1338,6 +1376,27 @@ use sa_world::bindings::entity_get_col_model as get_col_model;
 use sa_world::bindings::get_vehicle_appearance;
 use sa_world::bindings::vector_sub;
 use sa_world::bindings::vec_mul_assign as vector_mul_assign;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::bullettraces::CAM0_MODE;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::render_buffer_store::PENDING_INDICES;
+use crate::render_buffer_store::PENDING_VERTICES;
+use crate::shadows_indicator_oil_birds::FIRE_MANAGER;
+use crate::shadows_render::SHADOWS_STORED_COUNT;
+use crate::shadows_store::TEX_CAR;
+use crate::sprite::CAM_FORWARD_X;
+use crate::sprite::CAM_FORWARD_Y;
+use crate::timecycle::CURRENT_STORED_VALUE;
+use sa_anim::cutscene::CUTSCENE_RUNNING;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_world::world::common::CAM_VECTOR;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use crate::views::{RealTimeShadow, RealTimeShadowManager, ShadowCamera};
+use sa_core::views::Entity;
+use sa_world::views::Vehicle;
+use sa_core::view::View;
+use sa_stream::views::BaseModelInfo;
+use sa_core::views::EntityFlags;
 
 /// `CShadows::RenderExtraPlayerShadows()` (0x707FA0): with a non-zero time-cycle light shadow
 /// strength (i16 0xB7C4EA) and a player vehicle that is not the RC bandit (0x1B9), not a bike
@@ -1354,11 +1413,11 @@ pub fn render_extra_player_shadows() {
     if g::<i16>(0xB7C4EA).read() == 0 {
         return;
     }
-    let veh = find_player_vehicle(-1, 0);
-    if veh.is_null() || rd::<u16>(veh, 0x22) == 0x1B9 || get_vehicle_appearance(veh) as i32 == 2 {
+    let veh = Vehicle::from(find_player_vehicle(-1, 0));
+    if veh.is_null() || veh.model_index().read() == 0x1B9 || get_vehicle_appearance(veh.into()) as i32 == 2 {
         return;
     }
-    let sub = rd::<u32>(veh, 0x590);
+    let sub = rd::<u32>(veh.into(), 0x590);
     if sub == 9 || sub == 8 || sub == 5 {
         return;
     }
@@ -1399,34 +1458,34 @@ pub fn render_extra_player_shadows() {
         let mut v: [f32; 3] = src.cast::<[f32; 3]>().read();
         v[0] = x(dir[0]).fmul_m(k(0x3F99_999A)).fsubr_m(v[0]).to_f32();
         v[1] = x(dir[1]).fmul_m(k(0x3F99_999A)).fsubr_m(v[1]).to_f32();
-        let c1 = get_col_model(veh);
-        let c2 = get_col_model(veh);
+        let c1 = get_col_model(veh.into());
+        let c2 = get_col_model(veh.into());
         let len_y = x(rd::<f32>(c1, 0x10)).fsub_m(rd::<f32>(c2, 4)).to_f32();
-        let c3 = get_col_model(veh);
-        let c4 = get_col_model(veh);
+        let c3 = get_col_model(veh.into());
+        let c4 = get_col_model(veh.into());
         let len_x = x(rd::<f32>(c3, 0xC)).fsub_m(rd::<f32>(c4, 0)).to_f32();
-        let c5 = get_col_model(veh);
-        let mat = rd::<GPtr<u8>>(veh, 0x14);
+        let c5 = get_col_model(veh.into());
+        let mat = veh.matrix().get();
         let hy = x(len_y).fmul_m(k(K_HALF_B));
         let t = hy.fsub_m(rd::<f32>(c5, 0x10));
-        v[0] = t.fmul_m(rd::<f32>(mat, 0x10)).fsubr_m(v[0]).to_f32();
-        v[1] = t.fmul_m(rd::<f32>(mat, 0x14)).fsubr_m(v[1]).to_f32();
-        let upright = !x(rd::<f32>(mat, 0x28)).fcom(X87::zero()).test_any(0x41);
+        v[0] = t.fmul_m(mat.forward().x().read()).fsubr_m(v[0]).to_f32();
+        v[1] = t.fmul_m(mat.forward().y().read()).fsubr_m(v[1]).to_f32();
+        let upright = !x(mat.up().z().read()).fcom(X87::zero()).test_any(0x41);
         let hx = x(len_x).fmul_m(k(K_HALF_B));
-        let (mut sy, mut sx) = (hx.fmul_m(rd::<f32>(mat, 4)), hx.fmul_m(rd::<f32>(mat, 0)));
+        let (mut sy, mut sx) = (hx.fmul_m(mat.right().y().read()), hx.fmul_m(mat.right().x().read()));
         if !upright {
             sy = sy.fchs();
             sx = sx.fchs();
         }
-        let fy = hy.fmul_m(rd::<f32>(mat, 0x14)).to_f32().to_bits();
-        let fx = hy.fmul_m(rd::<f32>(mat, 0x10)).to_f32().to_bits();
-        let tex = g::<GPtr<u8>>(0xC403E0).read();
+        let fy = hy.fmul_m(mat.forward().y().read()).to_f32().to_bits();
+        let fx = hy.fmul_m(mat.forward().x().read()).to_f32().to_bits();
+        let tex = TEX_CAR.ptr().cast::<GPtr<u8>>().read();
         store_shadow_to_be_rendered_tex_o(1, tex, lp(&mut v), fx, fy, sx.to_f32().to_bits(), sy.to_f32().to_bits(), inten as u32, 0, 0, 0, 0x4090_0000, 0, K_ONE, GPtr::NULL, 0);
     }
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_UPDATE_ATOMIC,
+    HOOK_SHADOW_CAMERA_UPDATE_ATOMIC,
     HOOK_RENDER_EXTRA_PLAYER_SHADOWS,
     HOOK_RENDER_STATIC_SHADOWS,
     HOOK_GENERATE_POLYS_FOR_STATIC_SHADOW_PORT,
@@ -1436,19 +1495,19 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_CAST_PLAYER_SHADOW_SECTOR_LIST,
     HOOK_CAST_SHADOW_SECTOR_LIST,
     HOOK_CAST_REAL_TIME_SHADOW_SECTOR_LIST,
-    HOOK_SET_CENTER,
-    HOOK_INVERT_RASTER,
-    HOOK_DRAW_OUTLINE_BORDER,
-    HOOK_SET_LIGHT_PROPERTIES,
-    HOOK_GET_SHADOW_RW_TEXTURE,
-    HOOK_DRAW_BORDER_AROUND_TEXTURE,
+    HOOK_SHADOW_CAMERA_SET_CENTER,
+    HOOK_SHADOW_CAMERA_INVERT_RASTER,
+    HOOK_SHADOW_CAMERA_DRAW_OUTLINE_BORDER,
+    HOOK_REAL_TIME_SHADOW_SET_LIGHT_PROPERTIES,
+    HOOK_REAL_TIME_SHADOW_GET_SHADOW_RW_TEXTURE,
+    HOOK_REAL_TIME_SHADOW_DRAW_BORDER_AROUND_TEXTURE,
     HOOK_IM2D_RENDER_QUAD,
-    HOOK_UPDATE_CLUMP,
-    HOOK_RASTER_RESAMPLE,
-    HOOK_RASTER_BLUR,
-    HOOK_DRAW_BLURRY_RASTER2,
-    HOOK_RTS_UPDATE,
-    HOOK_RTS_MANAGER_UPDATE,
+    HOOK_SHADOW_CAMERA_UPDATE_CLUMP,
+    HOOK_SHADOW_CAMERA_RASTER_RESAMPLE,
+    HOOK_SHADOW_CAMERA_RASTER_BLUR,
+    HOOK_SHADOW_CAMERA_DRAW_BLURRY_RASTER2,
+    HOOK_REAL_TIME_SHADOW_UPDATE,
+    HOOK_REAL_TIME_SHADOW_MANAGER_UPDATE,
     HOOK_RTS_MANAGER_REINIT_PORT,
     HOOK_STORE_SHADOW_TO_BE_RENDERED_TEX,
     HOOK_STORE_REAL_TIME_SHADOW,

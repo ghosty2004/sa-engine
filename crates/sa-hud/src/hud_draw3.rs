@@ -750,7 +750,7 @@ pub fn draw_cross_hairs() {
             oy = 0.0;
             ox = 0.0;
             let info = get_weapon_info(weapon_type(ped) as i32, 1);
-            let model = rd::<i32>(info, 0xC);
+            let model = info.model_id1().read();
             if model <= 0 {
                 draw_cross_hairs_end();
                 return;

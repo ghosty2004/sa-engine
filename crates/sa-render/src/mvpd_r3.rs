@@ -32,7 +32,7 @@ orig! {
     /// `FxSystemBP_c::Render(RwCamera*, float brightness, bool heatHaze)` (0x4AA160)
     fn fx_system_bp_render(this: GPtr<u8>, cam: u32, bright: u32, haze: u32) = thiscall 0x4AA160 => unported;
     /// `FxManager_c::Render(RwCamera*, bool)` (0x4A92A0)
-    fn fx_manager_render_o(this: GPtr<u8>, cam: u32, haze: u32) = thiscall 0x4A92A0 => crate::mvpd_r3::fx_manager_render;
+    fn fx_manager_render_o(this: GPtr<u8>, cam: u32, haze: u32) = thiscall 0x4A92A0 => crate::views::FxManager::render_port;
     /// `CPlaneTrail::Render(float)` (0x717180)
     fn plane_trail_render_o(this: GPtr<u8>, intensity: u32) = thiscall 0x717180 => crate::mvpd_r3::plane_trail_render;
     /// `RpAtomic::renderCallBack` (the atomic's +0x48 function pointer, cdecl)
@@ -86,17 +86,17 @@ pub fn ropes_render() {
 #[hook(addr = 0x556800, conv = thiscall, name = "CRope::Render", this = "CRope", expect = "56 57 8B F1 68 74 FA B6 00",
        route = "L2", hazards = "x87-transcendental",
        recs = "grove-walk", note = "FSQRT distance; writes the Im3D temp vertex buffer")]
-pub fn rope_render(this: GPtr<u8>) {
-    let sph = this.byte_add(0xC0);
-    if camera_is_sphere_visible_m(g(THE_CAMERA), sph, f32::from_bits(0x41A0_0000), GPtr::from_addr(0xB6FA74)) == 0
-        && (g::<u8>(0xB6F998).read() == 0 || camera_is_sphere_visible_m(g(THE_CAMERA), sph, f32::from_bits(0x41A0_0000), GPtr::from_addr(0xB6FABC)) == 0)
+pub fn rope_render(this: Rope) {
+    let sph = this.ptr().byte_add(0xC0);
+    if camera_is_sphere_visible_m(g(THE_CAMERA), sph, f32::from_bits(0x41A0_0000), CAMERA_VIEW_MATRIX.ptr().cast()) == 0
+        && (CAMERA_MIRROR_ACTIVE.get() == 0 || camera_is_sphere_visible_m(g(THE_CAMERA), sph, f32::from_bits(0x41A0_0000), CAMERA_MIRROR_VIEW_MATRIX.ptr().cast()) == 0)
     {
         return;
     }
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
-    let dx = x(rd::<f32>(cam, 0)).fsub_m(rd::<f32>(this, 0));
-    let dy = x(rd::<f32>(cam, 4)).fsub_m(rd::<f32>(this, 4));
+    let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
+    let dx = x(rd::<f32>(cam, 0)).fsub_m(this.segments().at(0).x().read());
+    let dy = x(rd::<f32>(cam, 4)).fsub_m(this.segments().at(0).y().read());
     let d = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt();
     if jp(d, x(k(0x42F0_0000)), 5) {
         return;
@@ -105,9 +105,9 @@ pub fn rope_render(this: GPtr<u8>) {
     for i in 0..32isize {
         let v = g::<u8>(TEMP_VERTS).byte_add(i * 0x24);
         wr::<u32>(v, 0x18, 0x8000_0000);
-        wr::<u32>(v, 0, rd::<u32>(this, i * 12));
-        wr::<u32>(v, 4, rd::<u32>(this, i * 12 + 4));
-        wr::<u32>(v, 8, rd::<u32>(this, i * 12 + 8));
+        wr::<u32>(v, 0, rd::<u32>(this.into(), i * 12));
+        wr::<u32>(v, 4, rd::<u32>(this.into(), i * 12 + 4));
+        wr::<u32>(v, 8, rd::<u32>(this.into(), i * 12 + 8));
     }
     rs(8, 1);
     rs(0xC, 1);
@@ -119,13 +119,13 @@ pub fn rope_render(this: GPtr<u8>) {
         rw_im3d_render_indexed_primitive(1, g(0x8CD818), 0x3E);
         rw_im3d_end();
     }
-    if rd::<u8>(this, 0x325) != 6 {
+    if this.kind().read() != 6 {
         return;
     }
     g::<u32>(0xC4D970).write(0x8000_0000);
-    g::<u32>(0xC4D958).write(rd::<u32>(this, 0));
-    g::<u32>(0xC4D95C).write(rd::<u32>(this, 4));
-    g::<u32>(0xC4D960).write(rd::<u32>(this, 8));
+    g::<u32>(0xC4D958).write(rd::<u32>(this.into(), 0));
+    g::<u32>(0xC4D95C).write(rd::<u32>(this.into(), 4));
+    g::<u32>(0xC4D960).write(rd::<u32>(this.into(), 8));
     g::<u32>(0xC4D994).write(0x8000_0000);
     g::<u32>(0xC4D97C).write(0x4431_547B);
     g::<u32>(0xC4D980).write(0x4465_0CCD);
@@ -144,7 +144,7 @@ pub fn rope_render(this: GPtr<u8>) {
 pub fn immediate_mode_render_states_store() {
     let states = [0xA, 0xB, 0xE, 0x14, 6, 8, 7, 0xC, 2, 9];
     for (i, s) in states.iter().enumerate() {
-        rs_get(*s, g::<u8>(0xC40280).byte_add(i as isize * 4));
+        rs_get(*s, SAVED_RENDER_STATES.ptr().cast::<u8>().byte_add(i as isize * 4));
     }
 }
 
@@ -182,24 +182,27 @@ pub fn motion_blur_streaks_render() {
     }
 }
 
-/// `FxManager_c::Render(RwCamera*, bool heatHaze)` (0x4A92A0, thiscall, `ret 8`): +0xB8 = 0; brightness
-/// `(1 - [0x8D12C0]) * 0.6 + 0.4`; states (6,1), (8,0), (30,0); every system blueprint of the list (+0,
-/// linked through +4) `Render(camera, brightness, heatHaze)`; then (8,1), (6,1).
-#[hook(addr = 0x4A92A0, conv = thiscall, name = "FxManager_c::Render", this = "FxManager_c", expect = "51 D9 05 24 86 85 00",
-       route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn fx_manager_render(this: GPtr<u8>, cam: u32, haze: u32) {
-    let bright = X87::one().fsub_m(g::<f32>(0x8D12C0).read()).fmul_m(k(0x3F19_999A)).fadd_m(k(0x3ECC_CCCD)).to_f32().to_bits();
-    wr::<u8>(this, 0xB8, 0);
-    rs(6, 1);
-    rs(8, 0);
-    rs(0x1E, 0);
-    let mut s = rd::<GPtr<u8>>(this, 0);
-    while !s.is_null() {
-        fx_system_bp_render(s, cam, bright, haze);
-        s = rd::<GPtr<u8>>(s, 4);
+#[hook]
+impl FxManager {
+    /// `FxManager_c::Render(RwCamera*, bool heatHaze)` (0x4A92A0, thiscall, `ret 8`): +0xB8 = 0; brightness
+    /// `(1 - [0x8D12C0]) * 0.6 + 0.4`; states (6,1), (8,0), (30,0); every system blueprint of the list (+0,
+    /// linked through +4) `Render(camera, brightness, heatHaze)`; then (8,1), (6,1).
+    #[hook(addr = 0x4A92A0, conv = thiscall, name = "FxManager_c::Render", this = "FxManager_c", expect = "51 D9 05 24 86 85 00",
+           route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn render(self, cam: u32, haze: u32) {
+        let bright = X87::one().fsub_m(DN_BALANCE.get()).fmul_m(k(0x3F19_999A)).fadd_m(k(0x3ECC_CCCD)).to_f32().to_bits();
+        self.heat_haze_enabled().write_raw(0);
+        rs(6, 1);
+        rs(8, 0);
+        rs(0x1E, 0);
+        let mut s = rd::<GPtr<u8>>(self.into(), 0);
+        while !s.is_null() {
+            fx_system_bp_render(s, cam, bright, haze);
+            s = rd::<GPtr<u8>>(s, 4);
+        }
+        rs(8, 1);
+        rs(6, 1);
     }
-    rs(8, 1);
-    rs(6, 1);
 }
 
 /// `Fx_c::Render(RwCamera*, bool heatHaze)` (0x49E650; its entry is a SecuROM fragment jump that loads
@@ -238,7 +241,7 @@ pub fn plane_trails_render() {
         return;
     }
     for i in 0..3isize {
-        plane_trail_render_o(g::<u8>(0xC713A8).byte_add(i * 0x100), s.to_bits());
+        plane_trail_render_o(PLANE_TRAILS.ptr().byte_add(i * 0x100), s.to_bits());
     }
 }
 
@@ -328,8 +331,6 @@ orig! {
     fn sprite_set4_vertices_2d_rect(v: GPtr<u8>, rect: GPtr<u8>, c1: GPtr<u8>, c2: GPtr<u8>, c3: GPtr<u8>, c4: GPtr<u8>) = cdecl 0x70E1C0 => unported;
 }
 
-/// `CSprite::nSpriteBufferIndex`, the sprite vertex buffer (4 × 0x1C per sprite) and the shared index list.
-const SPRITE_INDEX: usize = 0xC6A158;
 const SPRITE_VERTS: usize = 0xC5F958;
 const SPRITE_IDX_LIST: usize = 0xC4B958;
 
@@ -340,7 +341,7 @@ fn sprite_buffer_tail(i: u32) {
     let c = (i * 4) as u16;
     b.wrapping_index(1).write(c + 1);
     b.wrapping_index(3).write(c + 3);
-    g::<u32>(SPRITE_INDEX).write(i + 1);
+    SPRITE_BUFFER_INDEX.ptr().cast::<u32>().write(i + 1);
     b.wrapping_index(0).write(c);
     b.wrapping_index(2).write(c + 2);
     b.wrapping_index(4).write(c);
@@ -361,7 +362,7 @@ fn sprite_buffer_tail(i: u32) {
        recs = "grove-walk", note = "writes the scaled colour into its own intensity argument slot")]
 pub fn render_buffered_one_xlu_sprite_2d(px: f32, py: f32, w: f32, h: f32, colour: GPtr<u8>, intensity: u32, alpha: u32) {
     let ii = i32::from(intensity as u16 as i16);
-    g::<u32>(0xC6A15C).write(1);
+    FLUSH_SWITCH_Z_TEST.set(1);
     let mut rect: [f32; 4] = [
         x(px).fsub_m(w).to_f32(),
         x(py).fadd_m(h).to_f32(),
@@ -375,7 +376,7 @@ pub fn render_buffered_one_xlu_sprite_2d(px: f32, py: f32, w: f32, h: f32, colou
         ((i32::from(c[2]) * ii) >> 8) as u8,
         alpha as u8,
     ];
-    let i = g::<u32>(SPRITE_INDEX).read();
+    let i = SPRITE_BUFFER_INDEX.ptr().cast::<u32>().read();
     let cp = lp(&mut col);
     sprite_set4_vertices_2d_rect(g::<u8>(SPRITE_VERTS).byte_add(i as isize * 0x70), lp(&mut rect), cp, cp, cp, cp);
     sprite_buffer_tail(i);
@@ -393,7 +394,7 @@ pub fn render_buffered_one_xlu_sprite_2d(px: f32, py: f32, w: f32, h: f32, colou
        route = "L2", hazards = "stack-residue",
        recs = "grove-walk", note = "writes the scaled blue into its own r argument slot (byte +2)")]
 pub fn render_buffered_one_xlu_sprite(px: f32, py: f32, pz: f32, w: f32, h: f32, r: u32, gg: u32, b: u32, intensity: u32, recip_z: u32, alpha: u32) {
-    g::<u32>(0xC6A15C).write(0);
+    FLUSH_SWITCH_Z_TEST.set(0);
     let mut xs = [x(px).fsub_m(w).to_f32(), 0.0, x(px).fadd_m(w).to_f32(), 0.0];
     xs[1] = xs[0];
     xs[3] = xs[2];
@@ -424,27 +425,27 @@ pub fn render_buffered_one_xlu_sprite(px: f32, py: f32, pz: f32, w: f32, h: f32,
             ys[i] = hmax.to_f32();
         }
     }
-    let idx = g::<u32>(SPRITE_INDEX).read();
-    let a = x(g::<f32>(0xC4B8D4).read()).fsub_m(g::<f32>(0xC4B8D8).read());
-    let bz = x(pz).fsub_m(g::<f32>(0xC3EFA0).read());
+    let idx = SPRITE_BUFFER_INDEX.ptr().cast::<u32>().read();
+    let a = x(FAR_SCREEN_Z_2D.get()).fsub_m(NEAR_SCREEN_Z_2D.get());
+    let bz = x(pz).fsub_m(NEAR_CLIP_Z.get());
     let v = g::<u8>(SPRITE_VERTS).byte_add(idx as isize * 0x70);
     let ii = i32::from(intensity as u16 as i16);
-    let num = a.fmul(bz).fmul_m(g::<f32>(0xC3EF9C).read());
-    let den = x(g::<f32>(0xC3EF9C).read()).fsub_m(g::<f32>(0xC3EFA0).read()).fmul_m(pz);
-    let z = num.fdiv(den).fadd_m(g::<f32>(0xC4B8D8).read()).to_f32();
+    let num = a.fmul(bz).fmul_m(FAR_CLIP_Z.get());
+    let den = x(FAR_CLIP_Z.get()).fsub_m(NEAR_CLIP_Z.get()).fmul_m(pz);
+    let z = num.fdiv(den).fadd_m(NEAR_SCREEN_Z_2D.get()).to_f32();
     let cr = ((i32::from(r as u8) * ii) >> 8) as u8;
     let cg = ((i32::from(gg as u8) * ii) >> 8) as u8;
     let cb = ((i32::from(b as u8) * ii) >> 8) as u8;
     let col = (u32::from(alpha as u8) << 24) | (u32::from(cr) << 16) | (u32::from(cg) << 8) | u32::from(cb);
     for c in 0..4isize {
-        let e = v.byte_add(c * 0x1C);
-        wr::<f32>(e, 0, xs[c as usize]);
-        wr::<f32>(e, 4, ys[c as usize]);
-        wr::<f32>(e, 8, z);
-        wr::<u32>(e, 0xC, recip_z);
-        wr::<u32>(e, 0x10, col);
-        wr::<f32>(e, 0x14, us[c as usize]);
-        wr::<f32>(e, 0x18, vs[c as usize]);
+        let e = Entity::from(v.byte_add(c * 0x1C));
+        wr::<f32>(e.into(), 0, xs[c as usize]);
+        e.placement().posn().x().write(ys[c as usize]);
+        e.placement().posn().y().write(z);
+        wr::<u32>(e.into(), 0xC, recip_z);
+        wr::<u32>(e.into(), 0x10, col);
+        wr::<f32>(e.into(), 0x14, us[c as usize]);
+        wr::<f32>(e.into(), 0x18, vs[c as usize]);
     }
     sprite_buffer_tail(idx);
 }
@@ -489,7 +490,7 @@ pub fn tri_plant_buffer_flush(this: GPtr<u8>) {
 #[hook(addr = 0x5DB1D0, conv = cdecl, name = "CGrassRenderer::AddTriPlant", expect = "A1 6C 39 C0 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn grass_add_tri_plant(plant: GPtr<u8>, mode: u32) {
-    let buf = g::<u8>(0xC02DE8);
+    let buf = TRI_PLANT_BUFFER.ptr();
     if g::<u32>(0xC0396C).read() != mode {
         tri_plant_buffer_flush_o(buf);
         g::<u32>(0xC0396C).write(mode);
@@ -533,7 +534,7 @@ pub fn colour_filter(pass1: u32, pass2: u32) {
         for v in 0..4isize {
             g::<u32>(0xC400E8).byte_add(v * 0x1C).write(col);
         }
-        im2d_render_indexed(3, g(0xC400D8), 4, g(0x8D5174), 6);
+        im2d_render_indexed(3, BACK_BUFFER_VERTICES.ptr().cast(), 4, g(0x8D5174), 6);
     }
     rs(9, 2);
     rs(6, 1);
@@ -552,7 +553,7 @@ pub fn colour_filter(pass1: u32, pass2: u32) {
        route = "L2", hazards = "entry-protection-read",
        recs = "grove-walk", note = "entry is a SecuROM fragment jump (reads the water-fog flag)")]
 pub fn set_up_water_fog(x0: i32, y0: i32, x1: i32, y1: i32) {
-    if g::<u8>(0x8D37D4).read() == 0 || g::<i32>(0xC228E4).read() >= 0x46 {
+    if WATER_FOG.get() == 0 || WATER_FOG_INDEX.get() >= 0x46 {
         return;
     }
     let mut p = [0f32; 3];
@@ -568,19 +569,19 @@ pub fn set_up_water_fog(x0: i32, y0: i32, x1: i32, y1: i32) {
     } else {
         return;
     };
-    let below = !x(g::<f32>(0x8D37E4).read()).fadd(h).fcom(x(p[2])).test_any(0x41);
+    let below = !x(WATER_FOG_HEIGHT.ptr().cast::<f32>().read()).fadd(h).fcom(x(p[2])).test_any(0x41);
     let inx = !x(p[0]).fcom(x(x0f)).c0() && !X87::from_i32(x1).fcom(x(p[0])).c0();
     let iny = !x(p[1]).fcom(x(y0f)).c0() && !X87::from_i32(y1).fcom(x(p[1])).c0();
     if below && inx && iny {
-        g::<u8>(0xC228E8).write(1);
+        PLAYER_INSIDE_WATER_FOG.set(1);
     }
-    let n = g::<i32>(0xC228E4).read() as isize;
-    g::<i16>(0xC21188).byte_add(n * 2).write(x0 as i16);
+    let n = WATER_FOG_INDEX.get() as isize;
+    WATER_FOG_DATA.ptr().cast::<i16>().byte_add(n * 2).write(x0 as i16);
     g::<i16>(0xC21214).byte_add(n * 2).write(y0 as i16);
     g::<i16>(0xC212A0).byte_add(n * 2).write(x1 as i16);
     g::<i16>(0xC2132C).byte_add(n * 2).write(y1 as i16);
     g::<f32>(0xC213B8).byte_add(n * 4).write(h.to_f32());
-    g::<i32>(0xC228E4).write(n as i32 + 1);
+    WATER_FOG_INDEX.set(n as i32 + 1);
 }
 
 /// 0x6FBA20 (`thunk_FUN_004064a7`, called by `CCoronas::RenderSunReflection`; the entry is a SecuROM
@@ -592,7 +593,7 @@ pub fn set_up_water_fog(x0: i32, y0: i32, x1: i32, y1: i32) {
        recs = "grove-walk", note = "FSQRT; distance written into its own first argument slot; SecuROM entry jump")]
 pub fn sun_reflection_fade(px: f32, py: f32, _unused: u32, r: f32) -> X87 {
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
+    let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dx = x(rd::<f32>(cam, 0)).fsub_m(px);
     let dy = x(rd::<f32>(cam, 4)).fsub_m(py);
     let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt().to_f32();
@@ -621,7 +622,7 @@ orig! {
 #[hook(addr = 0x724890, conv = cdecl, name = "CShinyTexts::Render", expect = "83 EC 08 A1 F8 C6 C7 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn shiny_texts_render() {
-    let count = g::<i32>(0xC7C6F8);
+    let count = NUM_SHINY_TEXTS.ptr();
     if count.read() == 0 {
         return;
     }
@@ -630,7 +631,7 @@ pub fn shiny_texts_render() {
     rs(8, 0);
     rs(0xA, 2);
     rs(0xB, 2);
-    let tbi = g::<u32>(0xC4B954);
+    let tbi = TEMP_INDICES_STORED.ptr();
     let tbv = g::<u32>(0xC4B950);
     tbi.write(0);
     tbv.write(0);
@@ -639,18 +640,18 @@ pub fn shiny_texts_render() {
         let mut verts = 0u32;
         let mut i = 0i32;
         while i < count.read() {
-            let e = g::<u8>(0xC7D258).byte_add(i as isize * 0x58);
+            let e = SHINY_TEXTS.ptr().byte_add(i as isize * 0x58);
             if idx as i32 > 0xFC0 || verts as i32 > 0x7C0 {
                 shiny_render_out_geometry_buffer();
                 idx = tbi.read();
                 verts = tbv.read();
             }
             if rd::<u8>(e, 0x54) == 1 {
-                let white = g::<u32>(0xC40404).read();
+                let white = HAND_MAN_TEX.get();
                 if last_tex != white {
                     shiny_render_out_geometry_buffer();
-                    rs(1, GPtr::<u32>::from_addr(g::<u32>(0xC40404).read() as usize).read());
-                    last_tex = g::<u32>(0xC40404).read();
+                    rs(1, GPtr::<u32>::from_addr(HAND_MAN_TEX.get() as usize).read());
+                    last_tex = HAND_MAN_TEX.get();
                     verts = tbv.read();
                     idx = tbi.read();
                 }
@@ -694,36 +695,39 @@ pub fn shiny_texts_render() {
     rs(0xB, 6);
 }
 
-/// `FxManager_c::CalcFrustumInfo(RwCamera*)` (0x4A9140, thiscall, `ret 4`): with s = |view window|
-/// (+0x68/+0x6C, FSQRT), the half angle `a = atan2(s, 1.0) * 57.2958` (kept in the camera argument
-/// slot) and `r = sqrt(s² + 1) * farPlane / sin((180 - 2a) * π/180) * sin(a * π/180)`, the frustum
-/// sphere centre `pos + at * r` goes to +0x34 and r to +0x40; four of the camera's frustum planes
-/// (normal + distance at +0xBC/+0xD0/+0xE4/+0xF8) are copied to +0x48.. (0x10 apart).
-#[hook(addr = 0x4A9140, conv = thiscall, name = "FxManager_c::CalcFrustumInfo", this = "FxManager_c", expect = "83 EC 0C 8B 44 24 10",
-       route = "L2", hazards = "x87-transcendental,stack-residue",
-       recs = "grove-walk", note = "FSQRT/FPATAN/FSIN; the angle is stored into its own argument slot")]
-pub fn calc_frustum_info(this: GPtr<u8>, cam: GPtr<u8>) {
-    let m = rd::<GPtr<u8>>(cam, 4).byte_add(0x10);
-    let vx = x(rd::<f32>(cam, 0x68));
-    let vy = x(rd::<f32>(cam, 0x6C));
-    let s = vx.fmul(vx).fadd(vy.fmul(vy)).fsqrt();
-    let a = s.fpatan(X87::from_f64_exact(1.0)).fmul_m(k(0x4265_2EED)).to_f32();
-    let d = s.fmul(s).fadd_m(k(0x3F80_0000)).fsqrt().fmul_m(rd::<f32>(cam, 0x84));
-    let den = x(a).fdouble().fsubr_m(k(0x4334_0000)).fmul_m(k(0x3C8E_FA2E)).fsin();
-    let r = d.fdiv(den).fmul(x(a).fmul_m(k(0x3C8E_FA2E)).fsin());
-    let ax = r.fmul_m(rd::<f32>(m, 0x20));
-    let ay = r.fmul_m(rd::<f32>(m, 0x24));
-    let az = r.fmul_m(rd::<f32>(m, 0x28)).to_f32();
-    let cx = x(rd::<f32>(m, 0x30)).fadd(ax).to_f32();
-    let cy = x(rd::<f32>(m, 0x34)).fadd(ay).to_f32();
-    let cz = x(rd::<f32>(m, 0x38)).fadd_m(az).to_f32();
-    wr::<f32>(this, 0x34, cx);
-    wr::<f32>(this, 0x38, cy);
-    wr::<f32>(this, 0x3C, cz);
-    wr::<f32>(this, 0x40, r.to_f32());
-    for p in 0..4isize {
-        for w in 0..4isize {
-            wr::<u32>(this, 0x48 + p * 0x10 + w * 4, rd::<u32>(cam, 0xBC + p * 0x14 + w * 4));
+#[hook]
+impl FxManager {
+    /// `FxManager_c::CalcFrustumInfo(RwCamera*)` (0x4A9140, thiscall, `ret 4`): with s = |view window|
+    /// (+0x68/+0x6C, FSQRT), the half angle `a = atan2(s, 1.0) * 57.2958` (kept in the camera argument
+    /// slot) and `r = sqrt(s² + 1) * farPlane / sin((180 - 2a) * π/180) * sin(a * π/180)`, the frustum
+    /// sphere centre `pos + at * r` goes to +0x34 and r to +0x40; four of the camera's frustum planes
+    /// (normal + distance at +0xBC/+0xD0/+0xE4/+0xF8) are copied to +0x48.. (0x10 apart).
+    #[hook(addr = 0x4A9140, conv = thiscall, name = "FxManager_c::CalcFrustumInfo", this = "FxManager_c", expect = "83 EC 0C 8B 44 24 10",
+           route = "L2", hazards = "x87-transcendental,stack-residue",
+           recs = "grove-walk", note = "FSQRT/FPATAN/FSIN; the angle is stored into its own argument slot")]
+    pub fn calc_frustum_info(self, cam: GPtr<u8>) {
+        let m = rd::<GPtr<u8>>(cam, 4).byte_add(0x10);
+        let vx = x(rd::<f32>(cam, 0x68));
+        let vy = x(rd::<f32>(cam, 0x6C));
+        let s = vx.fmul(vx).fadd(vy.fmul(vy)).fsqrt();
+        let a = s.fpatan(X87::from_f64_exact(1.0)).fmul_m(k(0x4265_2EED)).to_f32();
+        let d = s.fmul(s).fadd_m(k(0x3F80_0000)).fsqrt().fmul_m(rd::<f32>(cam, 0x84));
+        let den = x(a).fdouble().fsubr_m(k(0x4334_0000)).fmul_m(k(0x3C8E_FA2E)).fsin();
+        let r = d.fdiv(den).fmul(x(a).fmul_m(k(0x3C8E_FA2E)).fsin());
+        let ax = r.fmul_m(rd::<f32>(m, 0x20));
+        let ay = r.fmul_m(rd::<f32>(m, 0x24));
+        let az = r.fmul_m(rd::<f32>(m, 0x28)).to_f32();
+        let cx = x(rd::<f32>(m, 0x30)).fadd(ax).to_f32();
+        let cy = x(rd::<f32>(m, 0x34)).fadd(ay).to_f32();
+        let cz = x(rd::<f32>(m, 0x38)).fadd_m(az).to_f32();
+        self.frustum().sphere().center().x().write(cx);
+        self.frustum().sphere().center().y().write(cy);
+        self.frustum().sphere().center().z().write(cz);
+        self.frustum().sphere().radius().write(r.to_f32());
+        for p in 0..4isize {
+            for w in 0..4isize {
+                wr::<u32>(self.into(), 0x48 + p * 0x10 + w * 4, rd::<u32>(cam, 0xBC + p * 0x14 + w * 4));
+            }
         }
     }
 }
@@ -745,7 +749,7 @@ pub fn skidmarks_render() {
     rs(0xA, 5);
     rs(0xB, 6);
     rs(0xE, 1);
-    rs(1, g::<GPtr<u32>>(0xC79A88).read().read());
+    rs(1, SKIDMARK_TEXTURE.ptr().cast::<GPtr<u32>>().read().read());
     for m in 0..32isize {
         let b = g::<u8>(0xC79AA8).byte_add(m * 0x158);
         let state = rd::<u8>(b, 0x156);
@@ -764,7 +768,7 @@ pub fn skidmarks_render() {
             _ => 0,
         };
         let c = tbl.to_le_bytes();
-        let f = X87::one().fsub_m(g::<f32>(0x8D12C0).read()).fmul_m(k(0x3F19_999A)).fadd_m(k(0x3ECC_CCCD));
+        let f = X87::one().fsub_m(DN_BALANCE.get()).fmul_m(k(0x3F19_999A)).fadd_m(k(0x3ECC_CCCD));
         let cr = X87::from_i32(i32::from(c[0])).fmul(f).ftol() as u8;
         let cg = X87::from_i32(i32::from(c[1])).fmul(f).ftol() as u8;
         let cb = X87::from_i32(i32::from(c[2])).fmul(f).ftol() as u8;
@@ -819,6 +823,40 @@ use sa_core::bindings::rw_v3d_length;
 use crate::bindings::fx_rw_matrix_create;
 use crate::bindings::fx_rw_matrix_destroy;
 use sa_core::bindings::get_uppercase_key as key_gen_get_uppercase_key;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::building_dn::DN_BALANCE;
+use crate::clouds_render::FAR_CLIP_Z;
+use crate::mvpa_render1::SKIDMARK_TEXTURE;
+use crate::mvpc_render1::NUM_SHINY_TEXTS;
+use crate::posteffects::BACK_BUFFER_VERTICES;
+use crate::posteffects::SAVED_RENDER_STATES;
+use crate::sprite::FAR_SCREEN_Z_2D;
+use crate::sprite::FLUSH_SWITCH_Z_TEST;
+use crate::sprite::NEAR_CLIP_Z;
+use crate::sprite::NEAR_SCREEN_Z_2D;
+use crate::sprite::SPRITE_BUFFER_INDEX;
+use crate::waterlevel::PLAYER_INSIDE_WATER_FOG;
+use crate::waterlevel::WATER_FOG;
+use crate::waterlevel::WATER_FOG_DATA;
+use crate::waterlevel::WATER_FOG_HEIGHT;
+use crate::waterlevel::WATER_FOG_INDEX;
+use sa_world::world::common::CAMERA_MIRROR_ACTIVE;
+use sa_world::world::common::CAMERA_MIRROR_VIEW_MATRIX;
+use sa_world::world::common::CAMERA_VIEW_MATRIX;
+use sa_world::world::common::CAM_VECTOR;
+use crate::views::FxManager;
+use sa_world::views::Rope;
+use sa_core::view::View;
+use sa_core::views::Entity;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static TRI_PLANT_BUFFER @ 0xC02DE8: u8 = 0;
+    pub static HAND_MAN_TEX @ 0xC40404: u32 = 0;
+    pub static PLANE_TRAILS @ 0xC713A8: u8 = 0;
+    pub static SHINY_TEXTS @ 0xC7D258: u8 = 0;
+}
+
 orig! {
     /// `FxSystem_c::IsVisible()` (0x4AAF30, bool in AL)
     fn fx_system_is_visible(this: GPtr<u8>) -> u8 = thiscall 0x4AAF30 => unported;
@@ -976,7 +1014,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_FX_SYSTEM_UPDATE,
     HOOK_SKIDMARKS_RENDER,
     HOOK_SHINY_TEXTS_RENDER,
-    HOOK_CALC_FRUSTUM_INFO,
+    HOOK_FX_MANAGER_CALC_FRUSTUM_INFO,
     HOOK_TRI_PLANT_BUFFER_FLUSH,
     HOOK_GRASS_ADD_TRI_PLANT,
     HOOK_COLOUR_FILTER,

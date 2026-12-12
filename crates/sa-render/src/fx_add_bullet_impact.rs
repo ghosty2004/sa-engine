@@ -10,6 +10,14 @@ use crate::common::{ftol32, g, k, rd, wr, x, xi};
 use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;
 use sa_world::bindings::fx_add_sparks;
+use sa_world::world::common::CAM_VECTOR;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static SYS_DUST @ 0xA9AE18: GPtr<u8> = GPtr::NULL;
+    pub static SYS_SMOKE @ 0xA9AE24: GPtr<u8> = GPtr::NULL;
+}
+
 orig! {
     /// `SurfaceInfos_c::GetBulletFx(uint32 surface)` (0x55E670, thiscall on `g_surfaceInfos` 0xB79538)
     fn surface_get_bullet_fx(si: GPtr<u8>, surface: u32) -> i32 = thiscall 0x55E670 => unported;
@@ -19,8 +27,6 @@ orig! {
 
 /// `g_fx` (0xA9AE00) and its particle systems: sparks-impact smoke 0xA9AE24, dust 0xA9AE18.
 const G_FX: usize = 0xA9_AE00;
-const SYS_SMOKE: usize = 0xA9_AE24;
-const SYS_DUST: usize = 0xA9_AE18;
 
 /// `Fx_c::AddBulletImpact(CVector& pos, CVector& dir, int32 surface, int32 amount, float lighting)`
 /// (0x49F3D0, thiscall `ret 0x14`; `this` unused).
@@ -40,7 +46,7 @@ const SYS_DUST: usize = 0xA9_AE18;
 pub fn fx_add_bullet_impact(_this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, surface: u32, amount: i32, lighting: f32) {
     let fx = surface_get_bullet_fx(g(0xB7_9538), surface);
     let m = g::<u32>(0xB6_F03C).read();
-    let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { g::<u8>(0xB6_F02C) };
+    let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() };
     let dx = x(rd::<f32>(cam, 0)).fsub_m(rd::<f32>(pos, 0));
     let dy = x(rd::<f32>(cam, 4)).fsub_m(rd::<f32>(pos, 4));
     let dz = x(rd::<f32>(cam, 8)).fsub_m(rd::<f32>(pos, 8));
@@ -65,7 +71,7 @@ pub fn fx_add_bullet_impact(_this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, surfa
             };
             for i in 0..n {
                 let t = xi(i).fmul_m(k(0x3D4C_CCCD)).to_f32();
-                fx_add_particle(g::<GPtr<u8>>(SYS_SMOKE).read(), pos, dir, t.to_bits(), mp, (-1.0f32).to_bits(), lighting, k(0x3F19_999A), 0);
+                fx_add_particle(SYS_SMOKE.get(), pos, dir, t.to_bits(), mp, (-1.0f32).to_bits(), lighting, k(0x3F19_999A), 0);
             }
         }
         2 | 4 => {
@@ -89,7 +95,7 @@ pub fn fx_add_bullet_impact(_this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, surfa
                     x(rd::<f32>(dir, 8)).fmul_m(k(0x3E99_999A)).to_f32(),
                 ];
                 let t = xi(i).fmul_m(k(0x3D4C_CCCD)).to_f32();
-                fx_add_particle(g::<GPtr<u8>>(SYS_DUST).read(), pos, GPtr::from_raw(vel.as_mut_ptr()).cast(), t.to_bits(), mp,
+                fx_add_particle(SYS_DUST.get(), pos, GPtr::from_raw(vel.as_mut_ptr()).cast(), t.to_bits(), mp,
                     (-1.0f32).to_bits(), lighting, k(0x3F19_999A), 0);
             }
         }

@@ -10,87 +10,87 @@ use sa_core::orig;
 
 orig! {
     /// `CAnimBlendAssocGroup::DestroyAssociations` (0x4CDFF0)
-    pub fn assoc_group_destroy_associations(g: GPtr<u8>) = thiscall 0x4CDFF0 => crate::group::destroy_associations;
+    pub fn assoc_group_destroy_associations(g: GPtr<u8>) = thiscall 0x4CDFF0 => crate::views::AnimBlendAssocGroup::destroy_associations_port;
 }
 
 orig! {
     /// `CAnimBlendAssocGroup::GetAnimation-Name` (0x4CE040)
-    pub fn assoc_group_get_animation(gr: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> = thiscall 0x4CE040 => crate::group::get_animation_name;
+    pub fn assoc_group_get_animation(gr: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> = thiscall 0x4CE040 => crate::views::AnimBlendAssocGroup::get_animation_name_port;
 }
 
 orig! {
     /// `CAnimBlendAssocGroup::GetAnimation-AnimationId` (0x4CE090)
-    pub fn assoc_group_get_animation_4ce090(g: GPtr<u8>, id: i32) -> GPtr<u8> = thiscall 0x4CE090 => crate::group::get_animation_id;
+    pub fn assoc_group_get_animation_4ce090(g: GPtr<u8>, id: i32) -> GPtr<u8> = thiscall 0x4CE090 => crate::views::AnimBlendAssocGroup::get_animation_id_port;
 }
 
 orig! {
     /// `CAnimBlendAssociation::SetCurrentTime` (0x4CEA80)
-    pub fn assoc_set_current_time(a: GPtr<u8>, t: f32) = thiscall 0x4CEA80 => crate::assoc::set_current_time;
+    pub fn assoc_set_current_time(a: GPtr<u8>, t: f32) = thiscall 0x4CEA80 => crate::views::AnimBlendAssociation::set_current_time_port;
 }
 
 orig! {
     /// `CAnimBlendAssociation::Start` (0x4CEB70)
-    pub fn assoc_start(a: GPtr<u8>, t: f32) = thiscall 0x4CEB70 => crate::assoc::start;
+    pub fn assoc_start(a: GPtr<u8>, t: f32) = thiscall 0x4CEB70 => crate::views::AnimBlendAssociation::start_port;
 }
 
 orig! {
     /// `CAnimBlendAssociation::SetDeleteCallback` (0x4CEBC0)
-    pub fn anim_set_delete_callback(a: GPtr<u8>, cb: u32, data: u32) = thiscall 0x4CEBC0 => crate::assoc::set_delete_callback;
+    pub fn anim_set_delete_callback(a: GPtr<u8>, cb: u32, data: u32) = thiscall 0x4CEBC0 => crate::views::AnimBlendAssociation::set_delete_callback_port;
 }
 
 orig! {
     /// `CAnimBlendAssociation::SetFinishCallback` (0x4CEBE0)
-    pub fn assoc_set_finish_callback(a: GPtr<u8>, cb: u32, data: u32) = thiscall 0x4CEBE0 => crate::assoc::set_finish_callback;
+    pub fn assoc_set_finish_callback(a: GPtr<u8>, cb: u32, data: u32) = thiscall 0x4CEBE0 => crate::views::AnimBlendAssociation::set_finish_callback_port;
 }
 
 orig! {
     /// `CAnimBlendClumpData::Destructor` (0x4CF100)
-    pub fn anim_blend_clump_data_dtor(this: GPtr<u8>) = thiscall 0x4CF100 => crate::clumpdata::destructor;
+    pub fn anim_blend_clump_data_dtor(this: GPtr<u8>) = thiscall 0x4CF100 => crate::views::AnimBlendClumpData::destructor_port;
 }
 
 orig! {
     /// `CAnimBlendClumpData::SetNumberOfBones` (0x4CF140)
-    pub fn clump_data_set_number_of_bones(d: GPtr<u8>, n: i32) = thiscall 0x4CF140 => crate::clumpdata::set_number_of_bones;
+    pub fn clump_data_set_number_of_bones(d: GPtr<u8>, n: i32) = thiscall 0x4CF140 => crate::views::AnimBlendClumpData::set_number_of_bones_port;
 }
 
 orig! {
     /// `CAnimBlendClumpData::ForAllFrames` (0x4CF190)
-    pub fn clump_data_for_all_frames(d: GPtr<u8>, cb: u32, data: u32) = thiscall 0x4CF190 => crate::clumpdata::for_all_frames;
+    pub fn clump_data_for_all_frames(d: GPtr<u8>, cb: u32, data: u32) = thiscall 0x4CF190 => crate::views::AnimBlendClumpData::for_all_frames_port;
 }
 
 orig! {
     /// `CAnimBlendHierarchy::SetName` (0x4CF2D0)
-    pub fn call_set_name(h: GPtr<u8>, name: GPtr<u8>) = thiscall 0x4CF2D0 => crate::hierarchy::set_name;
+    pub fn call_set_name(h: GPtr<u8>, name: GPtr<u8>) = thiscall 0x4CF2D0 => crate::views::AnimBlendHierarchy::set_name_port;
 }
 
 orig! {
     /// `CAnimBlendHierarchy::CalcTotalTime` (0x4CF2F0)
-    pub fn call_calc_total_time(h: GPtr<u8>) = thiscall 0x4CF2F0 => crate::hierarchy::calc_total_time;
+    pub fn call_calc_total_time(h: GPtr<u8>) = thiscall 0x4CF2F0 => crate::views::AnimBlendHierarchy::calc_total_time_port;
 }
 
 orig! {
     /// `CAnimBlendHierarchy::CalcTotalTimeCompressed` (0x4CF3E0)
-    pub fn call_calc_total_time_compressed(this: GPtr<u8>) = thiscall 0x4CF3E0 => crate::hierarchy::calc_total_time_compressed;
+    pub fn call_calc_total_time_compressed(this: GPtr<u8>) = thiscall 0x4CF3E0 => crate::views::AnimBlendHierarchy::calc_total_time_compressed_port;
 }
 
 orig! {
     /// `CAnimBlendHierarchy::RemoveQuaternionFlips` (0x4CF4E0)
-    pub fn call_remove_quaternion_flips(h: GPtr<u8>) = thiscall 0x4CF4E0 => crate::hierarchy::remove_quaternion_flips;
+    pub fn call_remove_quaternion_flips(h: GPtr<u8>) = thiscall 0x4CF4E0 => crate::views::AnimBlendHierarchy::remove_quaternion_flips_port;
 }
 
 orig! {
     /// `CAnimBlendHierarchy::Uncompress` (0x4CF5F0)
-    pub fn call_uncompress(this: GPtr<u8>) = thiscall 0x4CF5F0 => crate::hierarchy::uncompress;
+    pub fn call_uncompress(this: GPtr<u8>) = thiscall 0x4CF5F0 => crate::views::AnimBlendHierarchy::uncompress_port;
 }
 
 orig! {
     /// `CAnimBlendHierarchy::RemoveUncompressedData` (0x4CF760)
-    pub fn call_remove_uncompressed_data(this: GPtr<u8>) = thiscall 0x4CF760 => crate::hierarchy::remove_uncompressed_data;
+    pub fn call_remove_uncompressed_data(this: GPtr<u8>) = thiscall 0x4CF760 => crate::views::AnimBlendHierarchy::remove_uncompressed_data_port;
 }
 
 orig! {
     /// `CAnimBlendHierarchy::Shutdown` (0x4CF980)
-    pub fn call_shutdown(this: GPtr<u8>) = thiscall 0x4CF980 => crate::hierarchy::shutdown;
+    pub fn call_shutdown(this: GPtr<u8>) = thiscall 0x4CF980 => crate::views::AnimBlendHierarchy::shutdown_port;
 }
 
 orig! {
@@ -115,7 +115,7 @@ orig! {
 
 orig! {
     /// `CAnimBlendNode::FindKeyFrame` (0x4D0240)
-    pub fn anim_blend_node_find_key_frame(this: GPtr<u8>, t: f32) -> u8 = thiscall 0x4D0240 => crate::node::find_key_frame;
+    pub fn anim_blend_node_find_key_frame(this: GPtr<u8>, t: f32) -> u8 = thiscall 0x4D0240 => crate::views::AnimBlendNode::find_key_frame_port;
 }
 
 orig! {
@@ -225,7 +225,7 @@ orig! {
 
 orig! {
     /// `BoneNode_c::CalcWldMat` (0x616CD0)
-    pub fn bone_calc_wld_mat(this: GPtr<u8>, parent: GPtr<u8>) = thiscall 0x616CD0 => crate::bones::calc_wld_mat;
+    pub fn bone_calc_wld_mat(this: GPtr<u8>, parent: GPtr<u8>) = thiscall 0x616CD0 => crate::views::BoneNode::calc_wld_mat_port;
 }
 
 orig! {
@@ -240,12 +240,12 @@ orig! {
 
 orig! {
     /// `CVehicleAnimGroup::GetGroup` (0x6E3B00)
-    pub fn vehicle_anim_group_get_group(g: GPtr<u8>, anim: i32) -> i32 = thiscall 0x6E3B00 => crate::vehgroup::get_group;
+    pub fn vehicle_anim_group_get_group(g: GPtr<u8>, anim: i32) -> i32 = thiscall 0x6E3B00 => crate::views::VehicleAnimGroup::get_group_port;
 }
 
 orig! {
     /// `CVehicleAnimGroup::ComputeAnimDoorOffsets` (0x6E3D10)
-    pub fn anim_door_offsets(g: GPtr<u8>, out: GPtr<u8>, door: i32) -> GPtr<u8> = thiscall 0x6E3D10 => crate::vehgroup::compute_anim_door_offsets;
+    pub fn anim_door_offsets(g: GPtr<u8>, out: GPtr<u8>, door: i32) -> GPtr<u8> = thiscall 0x6E3D10 => crate::views::VehicleAnimGroup::compute_anim_door_offsets_port;
 }
 
 orig! {

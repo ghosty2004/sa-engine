@@ -31,12 +31,6 @@ orig! {
 const FOGGYNESS_SF: usize = 0xC8_12FC;
 /// `CGame::currArea`.
 const CURR_AREA: usize = 0xB7_2914;
-/// `CWeather::UnderWaterness`.
-const UNDER_WATERNESS: usize = 0xC8_132C;
-/// The moving-fog fade (`.data`, initially 1.0).
-const MF_FADE: usize = 0x8D_5798;
-/// The 0.535 the underwaterness is compared with (0x8D514C, `.data`).
-const MF_UNDERWATER_LIMIT: usize = 0x8D_514C;
 /// `CTimeCycle::m_CurrentColours` fog red / green / blue words.
 const FOG_RED: usize = 0xB7_C4CA;
 const FOG_GREEN: usize = 0xB7_C4CC;
@@ -87,7 +81,7 @@ pub fn moving_fog_render() {
     }
     // 1/300 (0x864E08)
     let step = x(g::<f32>(TIME_STEP).read()).fmul_m(k(0x3B5A_740E)).to_f32();
-    let fade = g::<f32>(MF_FADE);
+    let fade = MF_FADE.ptr();
     if cam_no_rain() != 0 && player_no_rain() != 0 {
         let v = x(fade.read()).fsub_m(step);
         fade.write(v.to_f32());
@@ -101,7 +95,7 @@ pub fn moving_fog_render() {
             fade.write(1.0);
         }
     }
-    if !x(g::<f32>(UNDER_WATERNESS).read()).fcom(x(g::<f32>(MF_UNDERWATER_LIMIT).read())).test_any(1) {
+    if !x(UNDER_WATERNESS.get()).fcom(x(WATER_FX_START.get())).test_any(1) {
         fade.write(0.0);
         return;
     }
@@ -220,22 +214,9 @@ orig! {
     fn render_buffered_one_xlu_sprite_rotate_dimension(px: f32, py: f32, pz: f32, w: f32, h: f32, r: u32, gg: u32, b: u32, intensity: u32, recip_z: u32, angle: f32, alpha: u32) = cdecl 0x70EAB0 => crate::mvpd_r5::render_buffered_one_xlu_sprite_rotate_dimension;
 }
 
-/// `CClock` game clock: seconds (u16), minutes, hours, days (bytes).
-const CLOCK_SECONDS: usize = 0xB7_0150;
-const CLOCK_MINUTES: usize = 0xB7_0152;
-const CLOCK_HOURS: usize = 0xB7_0153;
-const CLOCK_DAYS: usize = 0xB7_0154;
-/// `CCoronas::SunBlockedByClouds` (bool).
-const SUN_BLOCKED_BY_CLOUDS: usize = 0xC3_E030;
-/// `CCoronas::MoonSize` (int32, converted as unsigned).
-const MOON_SIZE: usize = 0x8D_4B60;
-/// `CDraw::ms_fFarClipZ`.
-const FAR_CLIP_Z: usize = 0xC3_EF9C;
 /// `CWeather::Foggyness`, `CWeather::CloudCoverage`, `CWeather::ExtraSunnyness`, `CWeather::Rainbow`.
 const FOGGYNESS: usize = 0xC8_1300;
 const CLOUD_COVERAGE: usize = 0xC8_1304;
-const EXTRA_SUNNYNESS: usize = 0xC8_12F8;
-const RAINBOW: usize = 0xC8_12E4;
 /// `CWeather::OldWeatherType`, `CWeather::NewWeatherType` (int16).
 const OLD_WEATHER_TYPE: usize = 0xC8_1320;
 const NEW_WEATHER_TYPE: usize = 0xC8_131C;
@@ -244,8 +225,6 @@ const CORONA_TEX_STAR: usize = 0xC3_E000;
 const CORONA_TEX_MOON: usize = 0xC3_E008;
 const MOON_MASK_TEX: usize = 0xC6_AA74;
 const CLOUD_TEX: usize = 0xC6_AA78;
-/// `CClouds::ms_cameraRoll`.
-const CAMERA_ROLL: usize = 0xC6_AA64;
 /// `TheCamera.m_matrix` (CMatrix*).
 const CAM_MATRIX: usize = 0xB6_F03C;
 /// The R* logo star tables (9 floats each, `.data`): y and z offsets, sizes.
@@ -262,10 +241,6 @@ const RAINBOW_G: usize = 0x8D_5378;
 const RAINBOW_B: usize = 0x8D_5380;
 /// The streak line's two vertex indices (`.data`, RwImVertexIndex[2]).
 const STREAK_INDICES: u32 = 0x8D_579C;
-/// `CTimeCycle::m_CurrentColours` low-cloud red / green / blue words.
-const LOW_CLOUDS_RED: usize = 0xB7_C4FC;
-const LOW_CLOUDS_GREEN: usize = 0xB7_C4FE;
-const LOW_CLOUDS_BLUE: usize = 0xB7_C500;
 /// `CTimer::m_snTimeInMilliseconds`.
 const TIME_IN_MS: usize = 0xB7_CB84;
 
@@ -288,7 +263,7 @@ fn pick_larger(a: usize, b: usize) -> X87 {
 
 /// `fild` of the moon size dword as unsigned (`+ 2^32` when negative), doubled, `+ 4`.
 fn moon_size() -> X87 {
-    let m = g::<u32>(MOON_SIZE).read();
+    let m = MOON_SIZE.get();
     let mut v = xi(m as i32);
     if (m as i32) < 0 {
         v = v.fadd_m(k(0x4F80_0000));
@@ -354,7 +329,7 @@ pub fn clouds_render() {
     if can_see_outside_from_curr_area() as u8 == 0 {
         return;
     }
-    g::<u8>(SUN_BLOCKED_BY_CLOUDS).write(0);
+    SUN_BLOCKED_BY_CLOUDS.set(0);
     rs(8, 0);
     rs(6, 0);
     rs(12, 1);
@@ -362,7 +337,7 @@ pub fn clouds_render() {
     rs(11, 2);
     init_sprite_buffer();
 
-    let far = || g::<u32>(FAR_CLIP_Z).read();
+    let far = || FAR_CLIP_Z.ptr().cast::<u32>().read();
     let mut inp = [0u32; 3];
     let mut out = [0u32; 3];
     let mut w = 0f32;
@@ -372,9 +347,9 @@ pub fn clouds_render() {
     let cam = |off: isize| rd::<f32>(sa_world::world::common::cam_pos().cast(), off);
 
     // ---- moon (0x7139B2..0x713D2A)
-    let hours = g::<u8>(CLOCK_HOURS).read();
-    let hm = i32::from(hours) * 60 + i32::from(g::<u8>(CLOCK_MINUTES).read());
-    let secs = i32::from(g::<u16>(CLOCK_SECONDS).read());
+    let hours = CLOCK_HOURS.get();
+    let hm = i32::from(hours) * 60 + i32::from(CLOCK_MINUTES.get());
+    let secs = i32::from(CLOCK_SECONDS.get());
     // 1/60 (0x859044), 220 (0x863994)
     let mut dt = xi(hm).fadd(xi(secs).fmul_m(k(0x3C88_8889))).fsub_m(220.0);
     if !jp(dt, x(0.0), 5) {
@@ -389,7 +364,7 @@ pub fn clouds_render() {
             inp[2] = bits(x(cam(8)).fadd_m(15.0));
             if calc(&mut inp, &mut out, &mut w, &mut h) {
                 // 1/31 (0x87287C)
-                let days = xi(i32::from(g::<u8>(CLOCK_DAYS).read())).fmul_m(k(0x3D04_2108)).to_f32();
+                let days = xi(i32::from(DAY.get())).fmul_m(k(0x3D04_2108)).to_f32();
                 rs(1, 0);
                 rs(10, 5);
                 rs(11, 2);
@@ -429,10 +404,10 @@ pub fn clouds_render() {
     }
 
     // ---- R* logo (0x713D2A..0x71401E)
-    let hours = g::<u8>(CLOCK_HOURS).read();
+    let hours = CLOCK_HOURS.get();
     if !(6..22).contains(&hours) {
         let t = if hours == 22 || hours == 5 {
-            let m = i32::from(g::<u8>(CLOCK_MINUTES).read());
+            let m = i32::from(CLOCK_MINUTES.get());
             let n = if hours == 22 { m } else { 60 - m };
             (n * 0xFF) / 60
         } else {
@@ -478,12 +453,12 @@ pub fn clouds_render() {
 
     // ---- low clouds (0x71401E..0x71422F)
     let bal1 = pick_larger(FOGGYNESS, CLOUD_COVERAGE);
-    let es = x(g::<f32>(EXTRA_SUNNYNESS).read());
+    let es = x(EXTRA_SUNNYNESS.get());
     let bal = if jne(es, bal1, 0x41) { pick_larger(FOGGYNESS, CLOUD_COVERAGE) } else { es };
     let inv = bal.fsubr_m(1.0);
-    let cr = ftol32(xi(i32::from(g::<u16>(LOW_CLOUDS_RED).read())).fmul(inv)) as u8;
-    let cg = ftol32(xi(i32::from(g::<u16>(LOW_CLOUDS_GREEN).read())).fmul(inv)) as u8;
-    let cb = ftol32(xi(i32::from(g::<u16>(LOW_CLOUDS_BLUE).read())).fmul(inv)) as u8;
+    let cr = ftol32(xi(i32::from(LOW_CLOUDS_RED.get())).fmul(inv)) as u8;
+    let cg = ftol32(xi(i32::from(LOW_CLOUDS_GREEN.get())).fmul(inv)) as u8;
+    let cb = ftol32(xi(i32::from(LOW_CLOUDS_BLUE.get())).fmul(inv)) as u8;
     rs(1, raster_of(CLOUD_TEX));
     let m = g::<GPtr<u8>>(CAM_MATRIX).read();
     let roll = if m.is_null() {
@@ -497,7 +472,7 @@ pub fn clouds_render() {
         }
         x(rd::<f32>(m, 8)).fpatan(s)
     };
-    g::<f32>(CAMERA_ROLL).write(roll.to_f32());
+    CAMERA_ROLL.set(roll.to_f32());
     for i in 0..12usize {
         // 800 (0x8594DC), 60 (0x858B34), 40 (0x858A10)
         inp[0] = bits(x(g::<f32>(LOW_CLOUD_X + 4 * i).read()).fmul_m(800.0).fadd_m(cam(0)));
@@ -509,13 +484,13 @@ pub fn clouds_render() {
         let rhw = bits(one().fdiv_m(f(out[2])));
         let hh = x(h).fmul_m(40.0).to_f32();
         let hw = x(w).fmul_m(320.0).to_f32();
-        let angle = g::<f32>(CAMERA_ROLL).read();
+        let angle = CAMERA_ROLL.get();
         render_buffered_one_xlu_sprite_rotate_dimension(f(out[0]), f(out[1]), f(out[2]), hw, hh, cr.into(), cg.into(), cb.into(), 0xFF, rhw, angle, 0xFF);
     }
     flush_sprite_buffer();
 
     // ---- rainbow (0x71422F..0x71438C)
-    let rb = || g::<f32>(RAINBOW).read();
+    let rb = || RAINBOW.get();
     if jp(x(rb()), x(0.0), 0x44) {
         rs(1, raster_of(CORONA_TEX_STAR));
         for i in 0..6usize {
@@ -541,7 +516,7 @@ pub fn clouds_render() {
     // ---- streak (0x71438C..)
     rs(10, 5);
     rs(11, 6);
-    if g::<u8>(CLOCK_HOURS).read() >= 5 {
+    if CLOCK_HOURS.get() >= 5 {
         return;
     }
     let sunny = |t: i16| matches!(t, 0 | 2 | 0xD | 6 | 0xB | 0x11);
@@ -594,8 +569,6 @@ pub fn clouds_render() {
     rw_im3d_end();
 }
 
-/// `TheCamera.m_placement.m_fHeading`.
-const CAM_HEADING: usize = 0xB6_F038;
 /// `CTimeCycle::m_BelowHorizonGrey` (RGBA bytes).
 const BELOW_HORIZON_GREY: usize = 0xB7_CB10;
 /// `CTimeCycle::m_CurrentColours` sky top / bottom red, green, blue words (read as words or low bytes).
@@ -605,8 +578,6 @@ const SKY_TOP_BLUE: usize = 0xB7_C4C8;
 const SKY_BOTTOM_RED: usize = 0xB7_C4CA;
 const SKY_BOTTOM_GREEN: usize = 0xB7_C4CC;
 const SKY_BOTTOM_BLUE: usize = 0xB7_C4CE;
-/// `uiTempBufferIndicesStored`, `uiTempBufferVerticesStored`.
-const TEMP_INDICES_STORED: usize = 0xC4_B954;
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
 
 use crate::bindings::bright_lights_render_out_geometry_buffer;
@@ -636,7 +607,7 @@ pub fn render_sky_polys() {
     let m = g::<GPtr<u8>>(CAM_MATRIX).read();
     let mut n = [0u32; 3];
     if m.is_null() {
-        let hd = g::<f32>(CAM_HEADING).read();
+        let hd = CAM_HEADING.get();
         n[0] = bits(x(hd).fsin().fchs());
         n[1] = bits(x(hd).fcos());
     } else {
@@ -681,7 +652,7 @@ pub fn render_sky_polys() {
     rs(11, 6);
     rs(14, 0);
     rs(20, 1);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
     let top = (g::<u8>(SKY_TOP_RED).read(), g::<u8>(SKY_TOP_GREEN).read(), g::<u8>(SKY_TOP_BLUE).read());
     let bot = (g::<u8>(SKY_BOTTOM_RED).read(), g::<u8>(SKY_BOTTOM_GREEN).read(), g::<u8>(SKY_BOTTOM_BLUE).read());
@@ -864,14 +835,6 @@ pub fn render_sky_polys() {
     bright_lights_render_out_geometry_buffer();
 }
 
-/// `CTimeCycle::m_CurrentColours` fluffy-cloud bottom red / green / blue words.
-const FLUFFY_BOTTOM_RED: usize = 0xB7_C502;
-const FLUFFY_BOTTOM_GREEN: usize = 0xB7_C504;
-const FLUFFY_BOTTOM_BLUE: usize = 0xB7_C506;
-/// `CTimeCycle::m_CurrentColours.m_fCloudAlpha` (float).
-const CLOUD_ALPHA: usize = 0xB7_C538;
-/// The bottom-cloud wind shift (float, `.bss`).
-const WIND_SHIFT: usize = 0xC6_E954;
 /// `CWeather::Wind`.
 const WIND: usize = 0xC8_12F0;
 /// `gpCloudMaskTex`.
@@ -934,9 +897,9 @@ fn height(i: i32) -> f32 {
        recs = "grove-walk",
        note = "writes the wind shift 0xC6E954, TempBufferRenderVertices 0xC4D958.. (112 x 0x24), TempBufferIndices 0xC4B958.., the counts 0xC4B950/0xC4B954 and the sprite buffer")]
 pub fn render_bottom_from_height() {
-    let raw_r = u32::from(g::<u16>(FLUFFY_BOTTOM_RED).read());
-    let raw_g = u32::from(g::<u16>(FLUFFY_BOTTOM_GREEN).read());
-    let raw_b = u32::from(g::<u16>(FLUFFY_BOTTOM_BLUE).read());
+    let raw_r = u32::from(FLUFFY_BOTTOM_RED.get());
+    let raw_g = u32::from(FLUFFY_BOTTOM_GREEN.get());
+    let raw_b = u32::from(FLUFFY_BOTTOM_BLUE.get());
     // 20 (0x858BA4), 255 (0x859AAC), 1.5 (0x858CE8)
     let clamp255 = |v: X87| if jp(x(255.0), v, 5) { v } else { x(255.0) };
     let r2 = xi(raw_r as i32);
@@ -957,8 +920,8 @@ pub fn render_bottom_from_height() {
         high = h.fadd_m(190.0).to_f32();
     }
     // 0.25 (0x858C84)
-    let ws = x(g::<f32>(TIME_STEP).read()).fmul_m(g::<f32>(WIND).read()).fmul_m(0.25).fadd_m(g::<f32>(WIND_SHIFT).read());
-    g::<f32>(WIND_SHIFT).write(ws.to_f32());
+    let ws = x(g::<f32>(TIME_STEP).read()).fmul_m(g::<f32>(WIND).read()).fmul_m(0.25).fadd_m(WIND_SHIFT.get());
+    WIND_SHIFT.set(ws.to_f32());
     rs(8, 0);
     rs(6, 1);
     rs(12, 1);
@@ -966,16 +929,16 @@ pub fn render_bottom_from_height() {
     rs(10, 5);
     rs(11, 6);
     rs(1, raster_of(CLOUD_MASK_TEX));
-    let base = ftol32(x(g::<f32>(CLOUD_ALPHA).read()));
+    let base = ftol32(x(CLOUD_ALPHA.get()));
     let f = f32::from_bits;
     if base != 0 {
         let dz = x(high).fsub_m(low);
         let (mut ni, mut nv) = (0u32, 0u32);
-        g::<u32>(TEMP_INDICES_STORED).write(0);
+        TEMP_INDICES_STORED.set(0);
         g::<u32>(TEMP_VERTICES_STORED).write(0);
         for i in 1..=28i32 {
             // 0.5 (0x858B8C), 512 (0x8594D8)
-            let shift = x(height(i + 5)).fmul_m(0.5).fadd_m(1.0).fmul_m(g::<f32>(WIND_SHIFT).read()).to_f32();
+            let shift = x(height(i + 5)).fmul_m(0.5).fadd_m(1.0).fmul_m(WIND_SHIFT.get()).to_f32();
             let a = x(height(i - 1)).fmul_m(512.0).fadd_m(shift).fsub_m(cam(0));
             let b = x(height(i)).fmul_m(512.0).fadd_m(shift).fsub_m(cam(4));
             let sa = (ftol32(a) & !0x1FF).wrapping_add(0x100);
@@ -1033,14 +996,14 @@ pub fn render_bottom_from_height() {
             }
             ni += 6;
             nv += 4;
-            g::<u32>(TEMP_INDICES_STORED).write(ni);
+            TEMP_INDICES_STORED.set(ni);
             g::<u32>(TEMP_VERTICES_STORED).write(nv);
         }
         if ni != 0 && !rw_im3d_transform(GPtr::from_addr(TEMP_RENDER_VERTICES as usize), nv, GPtr::NULL, 0x19).is_null() {
-            rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (g::<u32>(TEMP_INDICES_STORED).read()) as i32);
+            rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (TEMP_INDICES_STORED.get()) as i32);
             rw_im3d_end();
         }
-        g::<u32>(TEMP_INDICES_STORED).write(0);
+        TEMP_INDICES_STORED.set(0);
         g::<u32>(TEMP_VERTICES_STORED).write(0);
     }
     init_sprite_buffer();
@@ -1052,7 +1015,7 @@ pub fn render_bottom_from_height() {
         let mut w = 0f32;
         let mut hh = 0f32;
         for j in 0..30i32 {
-            let half = x(g::<f32>(WIND_SHIFT).read()).fmul_m(0.5);
+            let half = x(WIND_SHIFT.get()).fmul_m(0.5);
             let a = half.fadd_m(g::<f32>(FLUFFY_X + 4 * j as usize).read()).fsub_m(cam(0)).to_f32();
             let b = half.fadd_m(g::<f32>(FLUFFY_Y + 4 * j as usize).read()).fsub_m(cam(4));
             let sa = (ftol32(x(a)) & !0xFF).wrapping_add(0x80);
@@ -1111,6 +1074,57 @@ use sa_world::bindings::vector_ne;
 use sa_core::bindings::find_player_coors;
 use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::random_float_in_range as random_float;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::clock_misc::DAY;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::light::CLOCK_SECONDS;
+use sa_world::views::Vehicle;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CCoronas::MoonSize` (int32, converted as unsigned).
+    pub static MOON_SIZE @ 0x8D4B60: u32 = 3;
+    pub static WATER_FX_START @ 0x8D514C: f32 = 0.535;
+    /// The volumetric cloud quality factor (`.data`, 1.0 initially) and the "follow the player" flag byte.
+    pub static VC_QUALITY @ 0x8D5388: u32 = 0x3f800000;
+    pub static VC_ENABLED @ 0x8D538C: u8 = 1;
+    /// The wind drift factor (`.data`, 0.1).
+    pub static VC_DRIFT @ 0x8D5390: f32 = 0.1;
+    /// The moving-fog fade (`.data`, initially 1.0).
+    pub static MF_FADE @ 0x8D5798: f32 = 1.0;
+    /// `TheCamera.m_placement.m_fHeading`.
+    pub static CAM_HEADING @ 0xB6F038: f32 = 0.0;
+    /// `CTimeCycle::m_CurrentColours` low-cloud red / green / blue words.
+    pub static LOW_CLOUDS_RED @ 0xB7C4FC: u16 = 0;
+    pub static LOW_CLOUDS_GREEN @ 0xB7C4FE: u16 = 0;
+    pub static LOW_CLOUDS_BLUE @ 0xB7C500: u16 = 0;
+    /// `CTimeCycle::m_CurrentColours` fluffy-cloud bottom red / green / blue words.
+    pub static FLUFFY_BOTTOM_RED @ 0xB7C502: u16 = 0;
+    pub static FLUFFY_BOTTOM_GREEN @ 0xB7C504: u16 = 0;
+    pub static FLUFFY_BOTTOM_BLUE @ 0xB7C506: u16 = 0;
+    /// `CTimeCycle::m_CurrentColours.m_fCloudAlpha` (float).
+    pub static CLOUD_ALPHA @ 0xB7C538: f32 = 0.0;
+    /// `CCoronas::SunBlockedByClouds` (bool).
+    pub static SUN_BLOCKED_BY_CLOUDS @ 0xC3E030: u8 = 0;
+    /// `CDraw::ms_fFarClipZ`.
+    pub static FAR_CLIP_Z @ 0xC3EF9C: f32 = 0.0;
+    /// `CClouds::ms_cameraRoll`.
+    pub static CAMERA_ROLL @ 0xC6AA64: f32 = 0.0;
+    /// The bottom-cloud wind shift (float, `.bss`).
+    pub static WIND_SHIFT @ 0xC6E954: f32 = 0.0;
+    pub static VC_FADE @ 0xC6E970: f32 = 0.0;
+    /// The function's static guard dword (bits 1, 2) and statics: the old camera position, the old player
+    /// position, the altitude fade.
+    pub static VC_GUARD @ 0xC6E974: u32 = 0;
+    pub static RAINBOW @ 0xC812E4: f32 = 0.0;
+    pub static EXTRA_SUNNYNESS @ 0xC812F8: f32 = 0.0;
+    /// `CWeather::UnderWaterness`.
+    pub static UNDER_WATERNESS @ 0xC8132C: f32 = 0.0;
+    pub static WIND_DIR_Y @ 0xC813E4: f32 = 0.0;
+}
+
 orig! {
     /// `CClouds::VolumetricCloudsGetMaxDistance()` (0x713630, ST0)
     fn volumetric_clouds_get_max_distance() -> f64 = cdecl 0x713630 => self::max_distance_port;
@@ -1129,20 +1143,11 @@ fn max_distance_port() -> f64 {
 const CURR_AREA_V: usize = 0xB7_2914;
 /// `g_fx` (Fx_c).
 const G_FX: usize = 0xA9_AE00;
-/// The volumetric cloud quality factor (`.data`, 1.0 initially) and the "follow the player" flag byte.
-const VC_QUALITY: usize = 0x8D_5388;
-const VC_ENABLED: usize = 0x8D_538C;
-/// The wind drift factor (`.data`, 0.1).
-const VC_DRIFT: usize = 0x8D_5390;
 /// `CClouds::m_VolumetricCloudsUsedNum`, `CClouds::m_fVolumetricCloudMaxDistance`.
 const VC_USED_NUM: usize = 0xC6_AA5C;
 const VC_MAX_DISTANCE: usize = 0xC6_AA58;
-/// The function's static guard dword (bits 1, 2) and statics: the old camera position, the old player
-/// position, the altitude fade.
-const VC_GUARD: usize = 0xC6_E974;
 const VC_OLD_CAM: usize = 0xC6_E964;
 const VC_OLD_PLAYER: usize = 0xC6_E958;
-const VC_FADE: usize = 0xC6_E970;
 /// `ms_vc`: slot flags, "just created" flags, positions (CVector), sizes (CVector), alphas (int32).
 const VC_SLOTS: usize = 0xC6_AAB0;
 const VC_JUST_CREATED: usize = 0xC6_AB64;
@@ -1156,7 +1161,6 @@ const VC_LIGHTS: usize = 0xC6_BFCC;
 const VC_MODEL: usize = 0xC6_BFF0;
 /// `CWeather::WindDir` x, y.
 const WIND_DIR_X: usize = 0xC8_13E0;
-const WIND_DIR_Y: usize = 0xC8_13E4;
 /// The camera front the clouds are spawned along without a vehicle (`TheCamera.m_aCams[0].Front`).
 const CAM_FRONT: u32 = 0xB6_F9AC;
 
@@ -1199,14 +1203,14 @@ pub fn volumetric_clouds_render() {
         return;
     }
     let q = get_fx_quality(GPtr::from_addr(G_FX));
-    g::<u32>(VC_QUALITY).write(0x3F80_0000);
+    VC_QUALITY.set(0x3F80_0000);
     if q == 1 {
-        g::<u32>(VC_QUALITY).write(0x3F28_F5C3);
+        VC_QUALITY.set(0x3F28_F5C3);
     } else if q == 0 {
-        g::<u32>(VC_QUALITY).write(0x3F00_0000);
+        VC_QUALITY.set(0x3F00_0000);
     }
     // 180 (0x85A994)
-    let n = ftol32(x(g::<f32>(VC_QUALITY).read()).fmul_m(180.0));
+    let n = ftol32(x(VC_QUALITY.ptr().cast::<f32>().read()).fmul_m(180.0));
     g::<i32>(VC_USED_NUM).write(n);
     if n <= 0 {
         return;
@@ -1218,12 +1222,12 @@ pub fn volumetric_clouds_render() {
     let cp = sa_world::world::common::cam_pos().cast::<u8>();
     let mut cam = [rd::<u32>(cp, 0), rd::<u32>(cp, 4), rd::<u32>(cp, 8)];
     let f = f32::from_bits;
-    let guard = g::<u32>(VC_GUARD);
+    let guard = VC_GUARD.ptr();
     if guard.read() & 1 == 0 {
         guard.write(guard.read() | 1);
     }
-    let fade = g::<f32>(VC_FADE);
-    if g::<u8>(VC_ENABLED).read() == 0 {
+    let fade = VC_FADE.ptr();
+    if VC_ENABLED.get() == 0 {
         fade.write(0.0);
     } else {
         let z = x(f(cam[2]));
@@ -1249,7 +1253,7 @@ pub fn volumetric_clouds_render() {
     rs(6, 1);
     rs(1, raster_of(VC_TEX));
     rs(9, 2);
-    let veh = find_player_vehicle(-1, 0);
+    let veh = Vehicle::from(find_player_vehicle(-1, 0));
     let mut player = [0u32; 3];
     find_player_coors(GPtr::<u32>::from_raw(player.as_mut_ptr()).cast(), -1);
     if guard.read() & 2 == 0 {
@@ -1280,11 +1284,11 @@ pub fn volumetric_clouds_render() {
             v[1] = bits(x(f(cam[1])).fadd_m(f(r[1])));
             v[2] = bits(x(f(r[2])).fadd_m(f(cam[2])));
         } else {
-            let m = rd::<GPtr<u8>>(veh, 0x14);
-            let fwd = if m.is_null() { GPtr::<u8>::from_addr(0x10) } else { m.byte_add(0x10) };
+            let m = veh.matrix().get();
+            let fwd = if m.is_null() { GPtr::<u8>::from_addr(0x10) } else { m.ptr().byte_add(0x10) };
             let r = GPtr::<u8>::cast::<f32>(vector_mul(ptmp.cast::<u8>(), GPtr::<f32>::cast::<u8>(fwd.cast()), f32::from_bits(dist)));
             v = [rd::<u32>(r.cast(), 0), rd::<u32>(r.cast(), 4), rd::<u32>(r.cast(), 8)];
-            let pos = if m.is_null() { veh.byte_add(4) } else { m.byte_add(0x30) };
+            let pos = if m.is_null() { veh.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
             vector_add_assign(GPtr::<f32>::cast::<u8>(GPtr::<u32>::from_raw(v.as_mut_ptr()).cast()), GPtr::<f32>::cast::<u8>(pos.cast()));
         }
         v[0] = bits(X87::from_f64_exact(random_float(-200.0, 200.0).to_f64()).fadd_m(f(v[0])));
@@ -1311,9 +1315,9 @@ pub fn volumetric_clouds_render() {
         let dy = x(g::<f32>(p + 4).read()).fsub_m(f(cam[1]));
         let dz = x(g::<f32>(p + 8).read()).fsub_m(f(cam[2]));
         let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt().to_f32();
-        let drift = || g::<f32>(VC_DRIFT).read();
+        let drift = || VC_DRIFT.get();
         g::<f32>(p).write(x(drift()).fmul_m(g::<f32>(WIND_DIR_X).read()).fadd_m(g::<f32>(p).read()).to_f32());
-        g::<f32>(p + 4).write(x(g::<f32>(WIND_DIR_Y).read()).fmul_m(drift()).fadd_m(g::<f32>(p + 4).read()).to_f32());
+        g::<f32>(p + 4).write(x(WIND_DIR_Y.get()).fmul_m(drift()).fadd_m(g::<f32>(p + 4).read()).to_f32());
         let jc = g::<u8>(VC_JUST_CREATED + slot);
         if jc.read() == 0 && !jne(x(d), x(max_d()), 0x41) {
             volumetric_clouds_delete(slot as i32);

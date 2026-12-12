@@ -8,6 +8,9 @@
 //! C-string readers). Dead stack writes not ported: the flag bytes in the command-argument slot.
 
 #[allow(unused_imports)]
+use sa_core::views::Physical;
+use sa_world::views::Weapon;
+use sa_core::views::Entity;
 use crate::cmdlib::*;
 use crate::vm::Scr;
 use sa_core::abi::HookReg;
@@ -29,23 +32,15 @@ pub const PORTED: &[u16] = &[
 const K_MINUS_100: u32 = 0xC2C8_0000;
 /// `.rdata` 0x858B8C: 0.5f
 const K_HALF: u32 = 0x3F00_0000;
-/// `TheText` (`CText`) 0xC1B340.
-const THE_TEXT: usize = 0xC1B340;
-/// `AudioEngine` (`CAudioEngine`) 0xB6BC90.
-const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `ModelIndices` slots read as int16 by the property pickups: 0x8CD5E8 (locked), 0x8CD5EC (for sale).
 const MI_PROPERTY_LOCKED: usize = 0x8CD5E8;
 const MI_PROPERTY_FORSALE: usize = 0x8CD5EC;
-/// `CPopulation::ms_nTotalMissionPeds` 0xC0EC24.
-const TOTAL_MISSION_PEDS: usize = 0xC0EC24;
 /// `CCutsceneMgr::ms_wasCutsceneSkipped` (byte) 0xB5F854.
 const WAS_CUTSCENE_SKIPPED: usize = 0xB5F854;
 /// Byte 0x96918B (`CCheat::m_aCheatsActive[0x5B]`, the taxi nitro cheat, cleared by 0572).
 const TAXI_NITRO_CHEAT: usize = 0x96918B;
 /// The Hunter gun offset `CVector` FIRE_HUNTER_GUN copies (`.data` 0x8D3394).
 const HUNTER_GUN_OFFSET: usize = 0x8D3394;
-/// `CTimer::ms_fTimeStep` 0xB7CB5C.
-const TIME_STEP: usize = 0xB7CB5C;
 
 pub use sa_world::bindings::clear_drunk_blur;
 use sa_weapon::bindings::add_explosion;
@@ -100,7 +95,7 @@ fn fire_hunter_gun(s: Scr) {
     let off = GPtr::<u32>::from_addr(HUNTER_GUN_OFFSET);
     let ofs = [off.read(), off.wrapping_index(1).read(), off.wrapping_index(2).read()];
     let mat = veh.byte_add(0x14).cast::<GPtr<u8>>().read();
-    let step = GPtr::<u32>::from_addr(TIME_STEP).read();
+    let step = sa_core::timer::TIME_STEP.ptr().cast::<u32>().read();
     let mut t1 = [0u32; 3];
     let a = GPtr::<u8>::cast::<u32>(vector_mul_float(GPtr::<u32>::cast::<u8>(GPtr::from_raw(t1.as_mut_ptr())), veh.byte_add(0x44), f32::from_bits(step)));
     let mut t2 = [0u32; 3];
@@ -111,8 +106,8 @@ fn fire_hunter_gun(s: Scr) {
     let pp = GPtr::from_raw(pos.as_ptr().cast_mut());
     fire_instant_hit(w, veh, pp.cast::<u8>(), pp.cast::<u8>(), GPtr::NULL, GPtr::NULL, GPtr::NULL, 0, 1);
     let dir = [0u32, 0x3DCC_CCCD];
-    add_gunshell(w, veh, pp.cast::<u8>(), GPtr::<u32>::cast::<f32>(GPtr::from_raw(dir.as_ptr().cast_mut())), f32::from_bits(0x3CCC_CCCD));
-    report_weapon_event(GPtr::from_addr(AUDIO_ENGINE), 0x95, 0x26, veh.addr() as u32);
+    add_gunshell(Weapon::from(w), veh, pp.cast::<u8>(), GPtr::<u32>::cast::<f32>(GPtr::from_raw(dir.as_ptr().cast_mut())), f32::from_bits(0x3CCC_CCCD));
+    report_weapon_event(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), 0x95, 0x26, veh.addr() as u32);
     veh.byte_add(0x4D4).cast::<u32>().write(sa_core::timer::TIME_MS.get());
 }
 
@@ -139,7 +134,7 @@ fn property_pickup(s: Scr, forsale: bool) {
     let mut buf = [0u8; 16];
     let l = GPtr::from_raw(buf.as_mut_ptr());
     read_text_label(s, l, 8);
-    text_get(GPtr::from_addr(THE_TEXT), l);
+    text_get(sa_world::world::common::THE_TEXT.ptr().cast(), l);
     get_actual_pickup_index(collect_next_parameter_without_increasing_pc(s));
     let (mi, ty, ammo) = if forsale {
         (MI_PROPERTY_FORSALE, 0x12, sp(3))
@@ -178,7 +173,7 @@ fn random_char_in_car(s: Scr, driver: bool) {
         crate::cmd0::task_manager_set_task(intel.byte_add(4).into(), GPtr::NULL, 3, 0);
     }
     set_bits(ped, 0x46C, 0x8000_0000, false);
-    let n = GPtr::<u32>::from_addr(TOTAL_MISSION_PEDS);
+    let n = sa_pop::population::PED_COUNTS.ptr().cast::<u32>();
     n.write(n.read().wrapping_add(1));
     let h = ped_get_ref(pool(PED_POOL), ped);
     set_sp(0, h as u32);
@@ -386,7 +381,7 @@ pub fn process_commands_1300_to_1399(s: Scr, command: u32) -> i8 {
         // 051E GET_RADIO_CHANNEL (0x48D1C6, gr: unregistered): no operands; P0 =
         // (int8)AudioEngine.GetCurrentRadioStationID() - 1; StoreParameters(1).
         0x051E => {
-            let r = i32::from((get_current_radio_station_id(GPtr::from_addr(AUDIO_ENGINE)) as u8) as i8) - 1;
+            let r = i32::from((get_current_radio_station_id(sa_world::world::common::AUDIO_ENGINE.ptr().cast()) as u8) as i8) - 1;
             set_sp(0, r as u32);
             store(s, 1);
             0
@@ -436,7 +431,7 @@ pub fn process_commands_1300_to_1399(s: Scr, command: u32) -> i8 {
             let mut buf = [0u8; 16];
             let l = GPtr::from_raw(buf.as_mut_ptr());
             read_text_label(s, l, 8);
-            load_mission_text(GPtr::from_addr(THE_TEXT), l);
+            load_mission_text(sa_world::world::common::THE_TEXT.ptr().cast(), l);
             0
         }
         // 054E CLEAR_CHAR_LAST_DAMAGE_ENTITY (0x48D5B0) / 054F CLEAR_CAR_LAST_DAMAGE_ENTITY (0x48D5E8, gr:
@@ -535,7 +530,7 @@ pub fn process_commands_1300_to_1399(s: Scr, command: u32) -> i8 {
         // 0, 0, -1.0f, 0).
         0x0565 => {
             collect(s, 4);
-            add_explosion(GPtr::NULL, GPtr::NULL, sp(3) as i32, f32::from_bits(sp(0)), f32::from_bits(sp(1)), f32::from_bits(sp(2)), 0, 0, f32::from_bits(0xBF80_0000), 0);
+            add_explosion(Entity::from(GPtr::<u8>::NULL), Entity::from(GPtr::<u8>::NULL), sp(3) as i32, f32::from_bits(sp(0)), f32::from_bits(sp(1)), f32::from_bits(sp(2)), 0, 0, f32::from_bits(0xBF80_0000), 0);
             0
         }
         // 0566 SET_OBJECT_AREA_VISIBLE (0x48D9B2, gr: unregistered): no null check; byte +0x2F = (u8)P1.

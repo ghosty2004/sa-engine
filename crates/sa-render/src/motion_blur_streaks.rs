@@ -26,6 +26,7 @@ const VERTS: usize = 0xC7_C628;
 const INDICES: u32 = 0xC7_C6B8;
 
 use sa_core::field::g as gp;
+use crate::views::RegisteredMotionBlurStreak;
 
 /// The record fields `RegisterStreak` writes: colour bytes +4..+7, start point +8, end point +0x2C, valid[0] = 1.
 fn fill(s: GPtr<u8>, rgba: [u8; 4], start: [u32; 3], end: [u32; 3]) {
@@ -72,67 +73,73 @@ pub fn motion_blur_streaks_register_streak(id: u32, r: u32, g: u32, b: u32, a: u
     }
 }
 
-/// `CRegisteredMotionBlurStreak::Update()` (0x721EE0, thiscall): the history moves one step older (start, end and
-/// valid flag of entry 1 to 2, then 0 to 1); valid[0] := 0; when neither moved flag was set the id := 0.
-#[hook(addr = 0x721EE0, conv = thiscall, name = "CRegisteredMotionBlurStreak::Update", expect = "83 EC 08 53 55",
-       route = "L2", hazards = "none", recs = "driving")]
-pub fn registered_motion_blur_streak_update(this: GPtr<u8>) {
-    let mut any = false;
-    for i in [2isize, 1] {
-        for j in 0..3 {
-            wr::<u32>(this, 8 + 0xC * i + 4 * j, rd::<u32>(this, 8 + 0xC * (i - 1) + 4 * j));
+#[hook]
+impl RegisteredMotionBlurStreak {
+    /// `CRegisteredMotionBlurStreak::Update()` (0x721EE0, thiscall): the history moves one step older (start, end and
+    /// valid flag of entry 1 to 2, then 0 to 1); valid[0] := 0; when neither moved flag was set the id := 0.
+    #[hook(addr = 0x721EE0, conv = thiscall, name = "CRegisteredMotionBlurStreak::Update", expect = "83 EC 08 53 55",
+           route = "L2", hazards = "none", recs = "driving")]
+    pub fn update(self) {
+        let mut any = false;
+        for i in [2isize, 1] {
+            for j in 0..3 {
+                wr::<u32>(self.into(), 8 + 0xC * i + 4 * j, rd::<u32>(self.into(), 8 + 0xC * (i - 1) + 4 * j));
+            }
+            for j in 0..3 {
+                wr::<u32>(self.into(), 0x2C + 0xC * i + 4 * j, rd::<u32>(self.into(), 0x2C + 0xC * (i - 1) + 4 * j));
+            }
+            let v = rd::<u8>(self.into(), 0x50 + i - 1);
+            wr::<u8>(self.into(), 0x50 + i, v);
+            if any || v != 0 {
+                any = true;
+            }
         }
-        for j in 0..3 {
-            wr::<u32>(this, 0x2C + 0xC * i + 4 * j, rd::<u32>(this, 0x2C + 0xC * (i - 1) + 4 * j));
+        self.render_history().at(0).write_raw(0);
+        if !any {
+            self.id().write(0);
         }
-        let v = rd::<u8>(this, 0x50 + i - 1);
-        wr::<u8>(this, 0x50 + i, v);
-        if any || v != 0 {
-            any = true;
-        }
-    }
-    wr::<u8>(this, 0x50, 0);
-    if !any {
-        wr::<u32>(this, 0, 0);
     }
 }
 
-/// `CRegisteredMotionBlurStreak::Render()` (0x721F70, thiscall): for the segments i = 0, 1 whose two ends are valid:
-/// alphas `a0 = _ftol(((0xFF - 0x55 i) / 3 * alpha) * (1/255))` and `a1 = _ftol(((0xAA - 0x55 i) / 3 * alpha) *
-/// (1/255))` (integer division, then `fild`/`fmul`), the four vertices' colours `a << 24 | r << 16 | g << 8 | b`
-/// (a0 for the newer pair), positions start[i], end[i], start[i+1], end[i+1]; `Common::LittleTest()`;
-/// `RwIm3DTransform(verts, 4, nullptr, 1)`; when it succeeds `RwIm3DRenderIndexedPrimitive(3, indices, 12)` and
-/// `RwIm3DEnd()`.
-#[hook(addr = 0x721F70, conv = thiscall, name = "CRegisteredMotionBlurStreak::Render", expect = "83 EC 0C 53 55 56",
-       route = "L2", hazards = "none", recs = "driving")]
-pub fn registered_motion_blur_streak_render(this: GPtr<u8>) {
-    let mut e = 0xAAi32;
-    let mut i = 0isize;
-    while e > 0 {
-        if rd::<u8>(this, 0x50 + i) != 0 && rd::<u8>(this, 0x51 + i) != 0 {
-            let alpha = i32::from(rd::<u8>(this, 7));
-            let a0 = ftol32(X87::from_i32(((e + 0x55) / 3).wrapping_mul(alpha)).fmul_m(k(0x3B80_8081)));
-            let a1 = ftol32(X87::from_i32((e / 3).wrapping_mul(alpha)).fmul_m(k(0x3B80_8081)));
-            let (r, g, b) = (u32::from(rd::<u8>(this, 4)), u32::from(rd::<u8>(this, 5)), u32::from(rd::<u8>(this, 6)));
-            let col = |a: i32| ((((a as u32) << 8 | r) << 8 | g) << 8) | b;
-            let v = gp::<u8>(VERTS);
-            wr::<u32>(v, 0x18, col(a0));
-            wr::<u32>(v, 0x3C, col(a0));
-            wr::<u32>(v, 0x60, col(a1));
-            wr::<u32>(v, 0x84, col(a1));
-            for (vo, so) in [(0, 8), (0x24, 0x2C), (0x48, 0x14), (0x6C, 0x38)] {
-                for j in 0..3 {
-                    wr::<u32>(v, vo + 4 * j, rd::<u32>(this, so + 0xC * i + 4 * j));
+#[hook]
+impl RegisteredMotionBlurStreak {
+    /// `CRegisteredMotionBlurStreak::Render()` (0x721F70, thiscall): for the segments i = 0, 1 whose two ends are valid:
+    /// alphas `a0 = _ftol(((0xFF - 0x55 i) / 3 * alpha) * (1/255))` and `a1 = _ftol(((0xAA - 0x55 i) / 3 * alpha) *
+    /// (1/255))` (integer division, then `fild`/`fmul`), the four vertices' colours `a << 24 | r << 16 | g << 8 | b`
+    /// (a0 for the newer pair), positions start[i], end[i], start[i+1], end[i+1]; `Common::LittleTest()`;
+    /// `RwIm3DTransform(verts, 4, nullptr, 1)`; when it succeeds `RwIm3DRenderIndexedPrimitive(3, indices, 12)` and
+    /// `RwIm3DEnd()`.
+    #[hook(addr = 0x721F70, conv = thiscall, name = "CRegisteredMotionBlurStreak::Render", expect = "83 EC 0C 53 55 56",
+           route = "L2", hazards = "none", recs = "driving")]
+    pub fn render(self) {
+        let mut e = 0xAAi32;
+        let mut i = 0isize;
+        while e > 0 {
+            if rd::<u8>(self.into(), 0x50 + i) != 0 && rd::<u8>(self.into(), 0x51 + i) != 0 {
+                let alpha = i32::from(self.color().a().read());
+                let a0 = ftol32(X87::from_i32(((e + 0x55) / 3).wrapping_mul(alpha)).fmul_m(k(0x3B80_8081)));
+                let a1 = ftol32(X87::from_i32((e / 3).wrapping_mul(alpha)).fmul_m(k(0x3B80_8081)));
+                let (r, g, b) = (u32::from(self.color().r().read()), u32::from(self.color().g().read()), u32::from(self.color().b().read()));
+                let col = |a: i32| ((((a as u32) << 8 | r) << 8 | g) << 8) | b;
+                let v = gp::<u8>(VERTS);
+                wr::<u32>(v, 0x18, col(a0));
+                wr::<u32>(v, 0x3C, col(a0));
+                wr::<u32>(v, 0x60, col(a1));
+                wr::<u32>(v, 0x84, col(a1));
+                for (vo, so) in [(0, 8), (0x24, 0x2C), (0x48, 0x14), (0x6C, 0x38)] {
+                    for j in 0..3 {
+                        wr::<u32>(v, vo + 4 * j, rd::<u32>(self.into(), so + 0xC * i + 4 * j));
+                    }
+                }
+                little_test();
+                if GPtr::<u8>::addr(rw_im3d_transform(GPtr::from_addr((VERTS as u32) as usize), 4, GPtr::NULL, 1)) as u32 != 0 {
+                    rw_im3d_render_indexed_primitive(3, GPtr::from_addr(INDICES as usize), 0xC);
+                    rw_im3d_end();
                 }
             }
-            little_test();
-            if GPtr::<u8>::addr(rw_im3d_transform(GPtr::from_addr((VERTS as u32) as usize), 4, GPtr::NULL, 1)) as u32 != 0 {
-                rw_im3d_render_indexed_primitive(3, GPtr::from_addr(INDICES as usize), 0xC);
-                rw_im3d_end();
-            }
+            i += 1;
+            e -= 0x55;
         }
-        i += 1;
-        e -= 0x55;
     }
 }
 

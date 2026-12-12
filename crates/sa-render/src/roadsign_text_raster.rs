@@ -9,13 +9,18 @@ use sa_core::{hook, orig};
 
 use sa_rwcore::bindings::rw_raster_lock;
 use sa_rwcore::bindings::rw_raster_unlock;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CCustomRoadsignMgr::pCharsetLockedRaster` (0xC3EF88)
+    pub static CHARSET_PIXELS @ 0xC3EF88: u32 = 0;
+}
+
 orig! {
     /// `RoadsignGetLineAndRow(char c (AL), int32* col, int32* row)` (0x6FE260, register convention, caller pops)
     fn roadsign_get_line_and_row(c: u8, col: GPtr<i32>, row: GPtr<i32>) = reg("args = al stack stack") 0x6FE260 => crate::roadsign_line_row::roadsign_get_line_and_row;
 }
 
-/// `CCustomRoadsignMgr::pCharsetLockedRaster` (0xC3EF88)
-const CHARSET_PIXELS: usize = 0xC3EF88;
 
 /// `RoadsignGenerateTextRaster(char* text, int32 numLetters, RwRaster* charset, int32 unused, RwRaster* sign)` (0x6FEB70,
 /// cdecl), AL.
@@ -32,7 +37,7 @@ pub fn roadsign_generate_text_raster(text: GPtr<u8>, num: i32, charset: GPtr<u8>
     if lock == 0 {
         return 0;
     }
-    let pixels = GPtr::<u32>::from_addr(CHARSET_PIXELS).read();
+    let pixels = CHARSET_PIXELS.get();
     if pixels == 0 {
         return 0;
     }
@@ -50,7 +55,7 @@ pub fn roadsign_generate_text_raster(text: GPtr<u8>, num: i32, charset: GPtr<u8>
         let mut row: i32 = 1;
         let c = text.byte_add(i as isize).read();
         roadsign_get_line_and_row(c, GPtr::from_raw(&mut col), GPtr::from_raw(&mut row));
-        let mut src = GPtr::<u32>::from_addr(CHARSET_PIXELS).read().wrapping_add((((row << 6).wrapping_add(col)) << 5) as u32);
+        let mut src = CHARSET_PIXELS.get().wrapping_add((((row << 6).wrapping_add(col)) << 5) as u32);
         let mut dst = dst_letter;
         for _ in 0..16 {
             for k in 0..8u32 {

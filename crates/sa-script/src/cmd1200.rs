@@ -8,6 +8,7 @@
 //! They differ only for a label that leaves its terminator to stale stack bytes (not observed).
 
 #[allow(unused_imports)]
+use sa_world::views::Ped;
 use crate::cmdlib::*;
 use crate::vm::Scr;
 use sa_core::abi::HookReg;
@@ -29,8 +30,6 @@ pub const PORTED: &[u16] = &[
     0x0513,
 ];
 
-/// `CGame::currArea` 0xB72914.
-const CURR_AREA: usize = 0xB72914;
 /// `CScriptResourceManager ScriptResourceManager` 0xA485A8.
 const SCRIPT_RESOURCE_MANAGER: usize = 0xA485A8;
 
@@ -115,10 +114,7 @@ const K_2PI: u32 = 0x40C9_0FDB;
 const K_999999: u32 = 0x4974_23FE;
 /// `ThePaths` 0x96F050, `TheText` 0xC1B340, `CUserDisplay::OnscnTimer` 0xBA1788.
 const THE_PATHS: usize = 0x96F050;
-const THE_TEXT: usize = 0xC1B340;
 const ONSCN_TIMER: usize = 0xBA1788;
-/// `CWanted::MaximumWantedLevel` 0x8CDEE4.
-const MAX_WANTED_LEVEL: usize = 0x8CDEE4;
 /// `CTheScripts::bDisplayNonMiniGameHelpMessages` 0xA444A7, `bMiniGameInProgress` 0xA444A8,
 /// `bAddNextMessageToPreviousBriefs` 0xA4448B.
 const DISPLAY_NON_MINIGAME_HELP: usize = 0xA444A7;
@@ -141,8 +137,6 @@ fn ground_rule(x: u32, y: u32, z: u32) -> u32 {
 
 /// `.rdata` 0x859044: 0.016666668f
 const K_ONE_SIXTIETH: u32 = 0x3C88_8889;
-/// `CWorld::PlayerInFocus` (byte) 0xB7CD74.
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 /// Byte 0xC1CC01 (SET_ENABLE_RC_DETONATE_ON_CONTACT's flag).
 const RC_DETONATE_ON_CONTACT_DISABLED: usize = 0xC1CC01;
 
@@ -171,7 +165,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
         0x04BB => {
             collect(s, 1);
             let a = spi(0);
-            GPtr::<i32>::from_addr(CURR_AREA).write(a);
+            sa_core::game::CURR_AREA.ptr().write(a);
             remove_buildings_not_in_area(a);
             0
         }
@@ -194,7 +188,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
         // CGame::currArea)`. gr: unregistered.
         0x04E4 => {
             collect(s, 2);
-            let area = GPtr::<i32>::from_addr(CURR_AREA).read();
+            let area = sa_core::game::CURR_AREA.get();
             let v = [sp(0), sp(1), 0u32];
             request_collision(GPtr::from_raw(v.as_ptr().cast_mut()).cast(), area);
             0
@@ -512,7 +506,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
             let mut buf = [0u8; 16];
             let l = GPtr::from_raw(buf.as_mut_ptr());
             read_text_label(s, l, 8);
-            text_get(GPtr::from_addr(THE_TEXT), l);
+            text_get(sa_world::world::common::THE_TEXT.ptr().cast(), l);
             add_counter(GPtr::from_addr(ONSCN_TIMER), idx, sp(0) & 0xFFFF, l, sp(1).wrapping_sub(1));
             0
         }
@@ -616,7 +610,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
         // 050F GET_MAX_WANTED_LEVEL (0x48CB51, gr: unregistered): no operands; P0 = CWanted::MaximumWantedLevel
         // (0x8CDEE4); StoreParameters(1).
         0x050F => {
-            set_sp(0, GPtr::<u32>::from_addr(MAX_WANTED_LEVEL).read());
+            set_sp(0, sa_ped::wanted::MAXIMUM_WANTED_LEVEL.ptr().cast::<u32>().read());
             store(s, 1);
             0
         }
@@ -630,7 +624,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
             let mut buf = [0u8; 16];
             let l = GPtr::from_raw(buf.as_mut_ptr());
             read_text_label(s, l, 8);
-            let t = text_get(GPtr::from_addr(THE_TEXT), l);
+            let t = text_get(sa_world::world::common::THE_TEXT.ptr().cast(), l);
             if command == 0x0513 {
                 collect(s, 1);
             }
@@ -728,7 +722,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
         }
         // 04DB REMOVE_RC_BUGGY (0x48C109): no operands; Players[(u8)PlayerInFocus].BlowUpRCBuggy(false).
         0x04DB => {
-            let i = u32::from(GPtr::<u8>::from_addr(PLAYER_IN_FOCUS).read());
+            let i = u32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get());
             blow_up_rc_buggy(player_info(i), 0);
             0
         }
@@ -866,7 +860,7 @@ fn create_swat_rope(s: Scr, command: u32) {
     let t = if t.is_null() { GPtr::NULL } else { use_swat_rope_ctor(t, rope) };
     let tm = ped.byte_add(0x47C).cast::<GPtr<u8>>().read().byte_add(4);
     crate::cmd0::task_manager_set_task(tm.into(), t, 3, 0);
-    crate::script_tasks::record_scripted_task(ped, command, t);
+    crate::script_tasks::record_scripted_task(Ped::from(ped), command, t);
     crate::cmd0::set_char_created_by(ped, 2);
     let fl = ped.byte_add(0x46C).cast::<u32>();
     fl.write(fl.read() & 0x7FFF_FFFF);

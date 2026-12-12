@@ -20,17 +20,22 @@ use sa_world::bindings::rw_im3d_transform;
 const VERTS: usize = 0xC4_D958;
 const INDICES: usize = 0xC4_B958;
 const NVERTS: usize = 0xC4_B950;
-const NINDICES: usize = 0xC4_B954;
 /// `ALPHA_MULTS` (0.4, 1, 0.2, 1, 0.4 at 0x8D390C), the texture shift (0xC228D4 / 0xC228D8),
 /// `CWeather::WindClipped` (0xC812EC).
 const ALPHA_MULTS: usize = 0x8D_390C;
-const UV_SHIFT_X: usize = 0xC2_28D4;
-const UV_SHIFT_Y: usize = 0xC2_28D8;
-const WIND_CLIPPED: usize = 0xC8_12EC;
 
 use sa_core::field::gf;
 
 use sa_core::field::rdf as rf;
+use crate::birds_render::TEMP_INDICES_STORED;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static UV_SHIFT_X @ 0xC228D4: f32 = 0.0;
+    pub static UV_SHIFT_Y @ 0xC228D8: f32 = 0.0;
+    pub static WIND_CLIPPED @ 0xC812EC: f32 = 0.0;
+}
+
 
 /// `fstp qword; call floor` (CRT 0x8219F0, exact).
 fn floor_x(v: X87) -> X87 {
@@ -51,7 +56,7 @@ fn corner_z(cx: f32, cy: f32, angle: f32, z: f32) -> f32 {
     let fy = x(cy).fadd_m(k(0x4540_0000)).fmul_m(k(0x3D00_0000));
     let fracy = x(fy.to_f32()).fsub(floor_x(fy));
     let s = fracy.fadd_m(fracx).fmul_m(k(0x40C9_0FDB)).fadd_m(angle).fsin();
-    let w = x(gf(WIND_CLIPPED)).fmul_m(k(0x3ECC_CCCD)).fadd_m(k(0x3E4C_CCCD));
+    let w = x(WIND_CLIPPED.get()).fmul_m(k(0x3ECC_CCCD)).fadd_m(k(0x3E4C_CCCD));
     s.fmul(w).fadd_m(z).to_f32()
 }
 
@@ -75,16 +80,16 @@ pub fn render_wake_segment(a: GPtr<u8>, b: GPtr<u8>, c: GPtr<u8>, d: GPtr<u8>, _
     let angle = xi(ms as i32).fmul_m(k(0x3AC9_0E56)).to_f32();
     for i in 0..4i32 {
         let mut nv = g::<u32>(NVERTS).read();
-        if g::<i32>(NINDICES).read() >= 0xFFA || nv as i32 >= 0x7FC {
+        if TEMP_INDICES_STORED.ptr().cast::<i32>().read() >= 0xFFA || nv as i32 >= 0x7FC {
             if nv != 0 {
                 little_test();
                 if !rw_im3d_transform(g(VERTS), g::<u32>(NVERTS).read(), GPtr::NULL, 1).is_null() {
-                    rw_im3d_render_indexed_primitive(3, g(INDICES), g::<i32>(NINDICES).read());
+                    rw_im3d_render_indexed_primitive(3, g(INDICES), TEMP_INDICES_STORED.ptr().cast::<i32>().read());
                     rw_im3d_end();
                 }
             }
             g::<u32>(NVERTS).write(0);
-            g::<u32>(NINDICES).write(0);
+            TEMP_INDICES_STORED.set(0);
             nv = 0;
         }
         let v = VERTS + nv as usize * 0x24;
@@ -118,8 +123,8 @@ pub fn render_wake_segment(a: GPtr<u8>, b: GPtr<u8>, c: GPtr<u8>, d: GPtr<u8>, _
         let corners = [c0, c1, c2, c3];
         let uv = corners.map(|p| {
             [
-                x(p[0]).fmul_m(k(0x3E80_0000)).fadd_m(gf(UV_SHIFT_X)).to_f32(),
-                x(p[1]).fmul_m(k(0x3E80_0000)).fadd_m(gf(UV_SHIFT_Y)).to_f32(),
+                x(p[0]).fmul_m(k(0x3E80_0000)).fadd_m(UV_SHIFT_X.get()).to_f32(),
+                x(p[1]).fmul_m(k(0x3E80_0000)).fadd_m(UV_SHIFT_Y.get()).to_f32(),
             ]
         });
         let min_u = floor_x(x(min2(uv[0][0], min2(uv[1][0], min2(uv[2][0], uv[3][0]))))).to_f32();
@@ -136,13 +141,13 @@ pub fn render_wake_segment(a: GPtr<u8>, b: GPtr<u8>, c: GPtr<u8>, d: GPtr<u8>, _
             g::<f32>(o + 4).write(p[1]);
             g::<f32>(o + 8).write(z);
         }
-        let ni = g::<u32>(NINDICES).read() as usize;
+        let ni = TEMP_INDICES_STORED.get() as usize;
         let base = nv as u16;
         for (j, add) in [0u16, 2, 1, 0, 3, 2].iter().enumerate() {
             g::<u16>(INDICES + (ni + j) * 2).write(base.wrapping_add(*add));
         }
         g::<u32>(NVERTS).write(nv + 4);
-        g::<u32>(NINDICES).write(ni as u32 + 6);
+        TEMP_INDICES_STORED.set(ni as u32 + 6);
     }
 }
 

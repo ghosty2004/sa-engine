@@ -17,12 +17,6 @@ orig! {
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
-/// `CMirrors::pBuffer`, its raster dword, `CMirrors::TypeOfMirror`-style flags byte and the
-/// `bRenderingReflection` byte.
-const MIRROR_BUFFER: usize = 0xC7_C724;
-const MIRROR_RASTER: usize = 0xC7_C71C;
-const MIRROR_FLAGS: usize = 0xC7_C618;
-const MIRROR_FLAG2: usize = 0xC7_C72A;
 /// The four screen vertices (RwIm2DVertex, 0x1C bytes).
 const SCREEN_VERTS: u32 = 0xC7_C5A8;
 /// The six quad indices (u16) and the two mirror quads' corner positions (4 x CVector each, `.data`).
@@ -30,7 +24,6 @@ const QUAD_INDICES: u32 = 0x8D_5E38;
 const MIRROR_QUADS: u32 = 0x8D_5DD8;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
-const TEMP_INDICES_STORED: usize = 0xC4_B954;
 const TEMP_BUFFER_INDICES: u32 = 0xC4_B958;
 const TEMP_RENDER_VERTICES: u32 = 0xC4_D958;
 /// `Scene.camera`.
@@ -38,6 +31,17 @@ const SCENE_CAMERA: usize = 0xC1_703C;
 const CAM_MATRIX: usize = 0xB6_F03C;
 
 use sa_core::field::gw32u as gw;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::mirrors::BUFFER;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static M_FLAGS @ 0xC7C618: u32 = 0;
+    pub static M_TYPE @ 0xC7C724: u32 = 0;
+    pub static MIRROR_FLAG2 @ 0xC7C72A: u8 = 0;
+}
+
 
 /// Copies the six quad indices into `aTempBufferIndices`, sets the four vertex colours to white and
 /// the UVs (0,0) (1,0) (1,1) (0,1), the counts 6 / 4, and draws the temp buffer as an indexed
@@ -52,10 +56,10 @@ fn draw_temp_quad() {
         gw(b + 0x1C, *u);
         gw(b + 0x20, *v);
     }
-    g::<u32>(TEMP_INDICES_STORED).write(6);
+    TEMP_INDICES_STORED.set(6);
     g::<u32>(TEMP_VERTICES_STORED).write(4);
     if !rw_im3d_transform(GPtr::from_addr(TEMP_RENDER_VERTICES as usize), 4, GPtr::NULL, 1).is_null() {
-        rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (g::<u32>(TEMP_INDICES_STORED).read()) as i32);
+        rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (TEMP_INDICES_STORED.get()) as i32);
         rw_im3d_end();
     }
 }
@@ -74,7 +78,7 @@ fn draw_temp_quad() {
        recs = "grove-walk",
        note = "fsqrt for the camera distance; writes the 2D vertices 0xC7C5A8.., TempBufferRenderVertices and aTempBufferIndices")]
 pub fn render_mirror_buffer() {
-    if g::<u32>(MIRROR_BUFFER).read() == 0 {
+    if M_TYPE.get() == 0 {
         return;
     }
     let fb = rd::<GPtr<u8>>(g::<GPtr<u8>>(SCENE_CAMERA).read(), 0x60);
@@ -85,12 +89,12 @@ pub fn render_mirror_buffer() {
     rw_render_state_set(0xE, 0);
     rw_render_state_set(6, 0);
     rw_render_state_set(8, 0);
-    rw_render_state_set(1, g::<u32>(MIRROR_RASTER).read());
+    rw_render_state_set(1, BUFFER.get());
     rw_render_state_set(0xC, 0);
     rw_render_state_set(0xA, 2);
     rw_render_state_set(0xB, 1);
-    if g::<u8>(MIRROR_FLAGS).read() & 2 == 0 && g::<u8>(MIRROR_FLAG2).read() == 0 {
-        let rw = GPtr::<u8>::from_addr(g::<u32>(0xC9_7B24).read() as usize);
+    if M_FLAGS.ptr().cast::<u8>().read() & 2 == 0 && MIRROR_FLAG2.get() == 0 {
+        let rw = GPtr::<u8>::from_addr(RW_ENGINE_INSTANCE.ptr().cast::<u32>().read() as usize);
         let rhw = || x(1.0).fdiv_m(rd::<f32>(g::<GPtr<u8>>(SCENE_CAMERA).read(), 0x80)).to_f32().to_bits();
         let (w, h) = (width.to_bits(), height.to_bits());
         let one = 0x3F80_0000;

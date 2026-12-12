@@ -10,8 +10,6 @@ use sa_core::{hook, orig};
 /// `CTheScripts::OnAMissionFlag` (offset into the script space) and `CTheScripts::ScriptSpace`
 const ON_A_MISSION_FLAG: usize = 0xA476AC;
 const SCRIPT_SPACE: usize = 0xA49960;
-/// `CWorld::PlayerInFocus` and `CWorld::Players` (0x190 each)
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 const PLAYERS: usize = 0xB7CD98;
 
 use sa_world::bindings::clear_small_messages_only;
@@ -44,7 +42,7 @@ pub fn do_death_arrest_check(this: GPtr<u8>) {
     if mission_flag_cell().read() != 1 {
         return;
     }
-    let player = GPtr::<u8>::from_addr(PLAYERS + GPtr::<u8>::from_addr(PLAYER_IN_FOCUS).read() as usize * 0x190);
+    let player = GPtr::<u8>::from_addr(PLAYERS + sa_world::world::cworld::PLAYER_IN_FOCUS.get() as usize * 0x190);
     if is_restarting_after_death(player) == 0 && is_restarting_after_arrest(player) == 0 {
         return;
     }

@@ -7,6 +7,9 @@ use crate::mspec::*;
 use crate::specs::{ExpRet, RetKind::*, Spec};
 use sa_core::mem::GPtr;
 use sa_render::fx;
+use sa_render::views::FxEmitter;
+use sa_render::views::FxPrimBp;
+use sa_render::views::FxSystemBp;
 
 fn tp<T>(c: &mut Ctx, r: usize) -> GPtr<T> {
     GPtr::from_raw(c.mem.as_mut_ptr().wrapping_add(c.lay.off[r]).cast())
@@ -147,7 +150,7 @@ pub fn all() -> Vec<Spec> {
         .args(vec![A::P(0), A::I(g_rand), A::I(g_rand)])
         .rust(|c| {
             let (a, b2) = (c.i(1), c.i(2));
-            ExpRet::Al(fx::fx_emitter_init(tp(c, 0), a, b2))
+            ExpRet::Al(FxEmitter::from(tp::<u8>(c, 0)).init(a, b2))
         }),
         b(
             "FxInterpInfoFloatCtor",
@@ -189,7 +192,7 @@ pub fn all() -> Vec<Spec> {
         .callees(&[0x4A8DB0])
         .rust(|c| {
             let t = tp::<u8>(c, 0);
-            let r = fx::fx_system_bp_constructor(t);
+            let r = FxSystemBp::from(t).constructor();
             ExpRet::Eax(if r == t { c.addr(0) } else { r.addr() as u32 })
         }),
         b("FxPrimBPCtor", "FxPrimBP_c::FxPrimBP_c", 0x4A9CF0, Thiscall, Eax)
@@ -198,7 +201,7 @@ pub fn all() -> Vec<Spec> {
             .callees(&[0x4A8DD0])
             .rust(|c| {
                 let t = tp::<u8>(c, 0);
-                let r = fx::fx_prim_bp_constructor(t);
+                let r = FxPrimBp::from(t).constructor();
                 ExpRet::Eax(if r == t { c.addr(0) } else { r.addr() as u32 })
             }),
     ]

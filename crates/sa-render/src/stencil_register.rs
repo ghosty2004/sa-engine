@@ -9,12 +9,15 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{ftol32, g, k, rd, wr, x};
+use crate::common::{ftol32, g, k, rd, x};
 use crate::stencilshadows::{ACTIVE_OBJECTS, FREE_OBJECTS};
 
 use sa_world::bindings::entity_get_col_model as get_col_model;
 use crate::bindings::call_destroy as destroy;
 use sa_world::bindings::world_clear_scan_codes as clear_scan_codes;
+use sa_core::pool::VEHICLE_POOL;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use sa_core::views::Entity;
 orig! {
     /// `CStencilShadowObject::CreateFor(CEntity*, uint8 type)` (0x711280, `ret 8`)
     fn create_for(o: GPtr<u8>, e: GPtr<u8>, ty: u32) -> u8 = thiscall 0x711280 => unported;
@@ -28,11 +31,7 @@ orig! {
     fn mi_get_model_type(mi: GPtr<u8>) -> u8 = thiscall vslot 0x10 => unported;
 }
 
-/// `CPools::ms_pVehiclePool`, `CGame::currArea`, `CWorld::ms_nCurrentScanCode`, `CWorld::ms_aSectors`,
-/// `CWorld::ms_aRepeatSectors` + 8 (the object lists), `CModelInfo::ms_modelInfoPtrs`.
-const VEHICLE_POOL: usize = 0xB7_4494;
 const CURR_AREA: usize = 0xB7_2914;
-const SCAN_CODE: usize = 0xB7_CD78;
 const SECTORS: usize = 0xB7_D0B8;
 const REPEAT_OBJECTS: usize = 0xB9_92C0;
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
@@ -50,8 +49,8 @@ fn bad_object(e: GPtr<u8>) -> bool {
 }
 
 /// In the current area (`+0x2F == CGame::currArea`, or 13).
-fn in_area(e: GPtr<u8>) -> bool {
-    let a = rd::<u8>(e, 0x2F);
+fn in_area(e: Entity) -> bool {
+    let a = e.area_code().read();
     u32::from(a) == g::<u32>(CURR_AREA).read() || a == 0xD
 }
 
@@ -91,37 +90,37 @@ fn sector_bound(v: X87, is_max: bool) -> i32 {
 }
 
 /// One entity of a sector list (step 4a of the spec). `Err(())`: the free list ran out (return 0).
-fn consider(e: GPtr<u8>, cam: GPtr<u8>) -> Result<(), ()> {
-    if rd::<u32>(e, 0x1C) & 0x400_0000 != 0 || bad_object(e) || !has_shadow_mesh(e) {
+fn consider(e: Entity, cam: GPtr<u8>) -> Result<(), ()> {
+    if e.flags().read().bits() & 0x400_0000 != 0 || bad_object(e.into()) || !has_shadow_mesh(e.into()) {
         return Ok(());
     }
-    let code = g::<u16>(SCAN_CODE).read();
-    if rd::<u16>(e, 0x2C) == code {
+    let code = CURRENT_SCAN_CODE.get();
+    if e.scan_code().read() == code {
         return Ok(());
     }
-    wr::<u16>(e, 0x2C, code);
+    e.scan_code().write(code);
     if !in_area(e) {
         return Ok(());
     }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(e, 0x22) as isize as usize).read();
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (e.model_index().read() as i16) as isize as usize).read();
     if mi_get_model_type(mi) != 1 {
         return Ok(());
     }
     let mut a = GPtr::<u8>::from_addr(ACTIVE_OBJECTS.get() as usize);
     while !a.is_null() {
-        if rd::<GPtr<u8>>(a, 0) == e {
+        if e == rd::<GPtr<u8>>(a, 0) {
             return Ok(());
         }
         a = rd::<GPtr<u8>>(a, 0x14);
     }
-    if !within(sq_dist_object(e, cam)) {
+    if !within(sq_dist_object(e.into(), cam)) {
         return Ok(());
     }
     let free = GPtr::<u8>::from_addr(FREE_OBJECTS.get() as usize);
     if free.is_null() {
         return Err(());
     }
-    create_for(free, e, 1);
+    create_for(free, e.into(), 1);
     if FREE_OBJECTS.get() == 0 {
         return Err(());
     }
@@ -133,7 +132,7 @@ fn consider_list(mut node: GPtr<u8>, cam: GPtr<u8>) -> Result<(), ()> {
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
         node = rd::<GPtr<u8>>(node, 4);
-        consider(e, cam)?;
+        consider(e.into(), cam)?;
     }
     Ok(())
 }
@@ -173,7 +172,7 @@ pub fn register_stencil_shadows(cam: GPtr<u8>, do_not_create_new: u8) -> u8 {
             true
         } else {
             match rd::<u8>(o, 6) {
-                1 => !sq_dist_object(owner, cam).fcom(x(k(RANGE_SQ))).test_any(0x41) || !in_area(owner),
+                1 => !sq_dist_object(owner, cam).fcom(x(k(RANGE_SQ))).test_any(0x41) || !in_area(owner.into()),
                 2 => !sq_dist_vehicle(owner, cam).fcom(x(k(RANGE_SQ))).test_any(0x41),
                 _ => false,
             }
@@ -186,7 +185,7 @@ pub fn register_stencil_shadows(cam: GPtr<u8>, do_not_create_new: u8) -> u8 {
     if FREE_OBJECTS.get() == 0 {
         return 1;
     }
-    let pool = g::<GPtr<u8>>(VEHICLE_POOL).read();
+    let pool = VEHICLE_POOL.ptr().cast::<GPtr<u8>>().read();
     let size = rd::<i32>(pool, 8);
     for i in 0..size.max(0) {
         if rd::<i8>(rd::<GPtr<u8>>(pool, 4), i as isize) < 0 {
@@ -220,12 +219,12 @@ pub fn register_stencil_shadows(cam: GPtr<u8>, do_not_create_new: u8) -> u8 {
     let y0 = sector_bound(x(min_y), false);
     let x1 = sector_bound(x(max_x), true);
     let y1 = sector_bound(x(max_y), true);
-    let code = g::<u16>(SCAN_CODE).read();
+    let code = CURRENT_SCAN_CODE.get();
     if code == 0xFFFF {
         clear_scan_codes();
-        g::<u16>(SCAN_CODE).write(1);
+        CURRENT_SCAN_CODE.set(1);
     } else {
-        g::<u16>(SCAN_CODE).write(code + 1);
+        CURRENT_SCAN_CODE.set(code + 1);
     }
     let mut yi = y0;
     while yi <= y1 {

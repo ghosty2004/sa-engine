@@ -8,8 +8,6 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-/// `CTheScripts::LocalVariablesForCurrentMission` (0xA48960, 0x400 dwords)
-const MISSION_LOCALS: usize = 0xA48960;
 /// `CTheScripts::SwitchJumpTable` (0xA43CF8, 75 of (int32 value, int32 offset))
 const SWITCH_JUMP_TABLE: usize = 0xA43CF8;
 /// `CTheScripts::NumberOfEntriesInSwitchTable` (0xA43F50, u16)
@@ -44,7 +42,7 @@ use sa_core::field::g as ga;
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn wipe_local_variable_memory_for_mission_script() {
     for i in 0..0x400 {
-        ga::<u32>(MISSION_LOCALS).wrapping_index(i).write(0);
+        crate::vm::MISSION_LOCALS.ptr().cast::<u32>().wrapping_index(i).write(0);
     }
 }
 
@@ -242,12 +240,8 @@ const S2D_WORDS: usize = 0xC3A120;
 const S2D_BYTES_B: usize = 0xC3A1A0;
 const S2D_RECORDS: usize = 0xC3A200;
 const S2D_EFFECTS: usize = 0xC3BB00;
-/// `CTheScripts::ScriptsForBrains` (0xA90CF0, 0x46 brains of 0x14)
-const SCRIPTS_FOR_BRAINS: usize = 0xA90CF0;
 /// `CTheScripts::EntitiesWaitingForScriptBrain` (0xA476B0, 150 of (CEntity*, int16 brain))
 const ENTITIES_WAITING_FOR_BRAIN: usize = 0xA476B0;
-/// `CWorld::PlayerInFocus` (0xB7CD74)
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 /// `CWorld::Players` (0xB7CD98, 0x190 each; +0 the ped)
 const PLAYERS: usize = 0xB7CD98;
 /// `CStreaming::ms_aInfoForModel[0x6676].m_nLoadState` (0x964E08; 0x14 per model)
@@ -323,13 +317,13 @@ pub fn scripts_for_brains_add_new_script_brain(this: GPtr<u8>, script: u32, mode
        route = "L2", hazards = "uninit-locals", recs = "grove-walk",
        note = "byte arguments pushed as dwords with stale upper bytes")]
 pub fn process_waiting_for_script_brain_array() {
-    let focus = ga::<u8>(PLAYER_IN_FOCUS).read();
+    let focus = sa_world::world::cworld::PLAYER_IN_FOCUS.get();
     if ga::<u32>(PLAYERS + usize::from(focus) * 0x190).read() == 0 {
         return;
     }
     let c = find_player_centre_of_world(i32::from(focus));
     let mut centre = [c.cast::<u32>().read(), c.cast::<u32>().wrapping_index(1).read(), c.cast::<u32>().wrapping_index(2).read()];
-    let brains = ga::<u8>(SCRIPTS_FOR_BRAINS);
+    let brains = sa_world::world::common::SCRIPTS_FOR_BRAINS.ptr().cast::<u8>();
     for k in 0..150usize {
         let ent = ga::<GPtr<u8>>(ENTITIES_WAITING_FOR_BRAIN + k * 8);
         let e = ent.read();
@@ -412,8 +406,6 @@ pub fn streamed_scripts_read_streamed_script_data(this: GPtr<u8>) {
 /// `CPools::ms_pPedPool` (0xB74490; 0x7C4 per ped), `ms_pVehiclePool` (0xB74494; 0xA18 per vehicle)
 const PED_POOL: usize = 0xB74490;
 const VEHICLE_POOL: usize = 0xB74494;
-/// -100.0f (0x859014): the "find the ground" z sentinel
-const K_GROUND_Z_SENTINEL: usize = 0x859014;
 
 use sa_world::bindings::automobile_place_on_road_properly;
 use sa_world::bindings::bike_place_on_road_properly;
@@ -453,7 +445,7 @@ pub fn running_script_set_char_coordinates(_this: GPtr<u8>, ped: GPtr<u8>, px: f
         GPtr::NULL
     };
     let mut z = pz;
-    if !X87::from_f32(z).fcom(X87::from_f32(ga::<f32>(K_GROUND_Z_SENTINEL).read())).test_parity(0x41) {
+    if !X87::from_f32(z).fcom(X87::from_f32(sa_core::rdata::MINUS_HUNDRED.get())).test_parity(0x41) {
         z = X87::from_f64_exact(find_ground_z_for_coord(f32::from_bits(px.to_bits()), f32::from_bits(py.to_bits()))).to_f32();
     }
     if !veh.is_null() {

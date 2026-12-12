@@ -9,10 +9,13 @@
 //! `ms_aWeaponAimOffsets[21]` (0x18 each) at 0xC8A8A8: +0x10/+0x12/+0x14/+0x16 the reload anim
 //! loop times (int16).
 
+use sa_world::views::WeaponInfoFlags;
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::view::View;
+use sa_world::views::WeaponInfo;
 
 pub const WEAPON_INFO_SIZE: usize = 0x70;
 pub const NUM_WEAPON_INFOS: usize = 80;
@@ -32,8 +35,8 @@ sa_core::globals! {
 }
 
 /// `aWeaponInfo[i]` (no bounds check, as the original's `imul`/`add`).
-pub fn info(i: i32) -> GPtr<u8> {
-    WEAPON_INFOS.ptr().cast::<u8>().byte_add((i as isize).wrapping_mul(WEAPON_INFO_SIZE as isize))
+pub fn info(i: i32) -> WeaponInfo {
+    WeaponInfo::from(WEAPON_INFOS.ptr()).offset(i as isize)
 }
 
 fn aim_offsets() -> GPtr<u8> {
@@ -75,8 +78,8 @@ pub fn find_weapon_fire_type(s: GPtr<u8>) -> u32 {
 /// `CWeaponInfo::GetCrouchReloadAnimationID()` (0x685700, thiscall): 0xE3 when flags bits 13 and 12
 /// are both set, else 0.
 #[hook(addr = 0x685700, conv = thiscall, name = "CWeaponInfo::GetCrouchReloadAnimationID", expect = "8B 41 18 8B C8", this = "CWeaponInfo")]
-pub fn get_crouch_reload_animation_id(this: GPtr<u8>) -> u32 {
-    let f = ru(this, 0x18);
+pub fn get_crouch_reload_animation_id(this: WeaponInfo) -> u32 {
+    let f = this.flags().read().bits();
     if (f >> 13) & 1 != 0 && (f >> 12) & 1 != 0 { 0xE3 } else { 0 }
 }
 
@@ -84,7 +87,7 @@ pub fn get_crouch_reload_animation_id(this: GPtr<u8>) -> u32 {
 /// 0x4075C9`, which loads EAX = 0x2F before jumping back). Index `(int16)(type + k)` with k = 25 / 0 /
 /// 36 / 47 for skill 0..3; any other skill uses the EAX of the split chunk: index 0x2F (original bug).
 #[hook(addr = 0x743C60, conv = cdecl, name = "CWeaponInfo::GetWeaponInfo-original", expect = "8A 4C 24 08 84 C9")]
-pub fn get_weapon_info(ty: i32, skill: u8) -> GPtr<u8> {
+pub fn get_weapon_info(ty: i32, skill: u8) -> WeaponInfo {
     let idx = match skill {
         0 => ty.wrapping_add(0x19),
         1 => ty,
@@ -127,23 +130,23 @@ pub fn find_weapon_type(name: GPtr<u8>) -> i32 {
 
 /// `CWeaponInfo::GetTargetHeadRange()` (0x743D50, thiscall, ST0): `(float)(+0x30 + 2) * +8 * 0.04f`.
 #[hook(addr = 0x743D50, conv = thiscall, name = "CWeaponInfo::GetTargetHeadRange", expect = "51 8B 41 30 83 C0 02", this = "CWeaponInfo")]
-pub fn get_target_head_range(this: GPtr<u8>) -> X87 {
-    xi(ru(this, 0x30).wrapping_add(2) as i32).fmul_m(rf(this, 8)).fmul_m(cf(0x3D23_D70A))
+pub fn get_target_head_range(this: WeaponInfo) -> X87 {
+    xi((this.skill_level().read() as u32).wrapping_add(2) as i32).fmul_m(this.weapon_range().read()).fmul_m(cf(0x3D23_D70A))
 }
 
 /// `CWeaponInfo::GetWeaponReloadTime()` (0x743D70, thiscall): flag 12 → 1000 (+1000 with flag 11);
 /// flag 15 → 1000; else the largest of the anim group's four reload loop times + 100 that exceeds
 /// 400 in the order +0x10, +0x14, +0x12, +0x16, else 400.
 #[hook(addr = 0x743D70, conv = thiscall, name = "CWeaponInfo::GetWeaponReloadTime", expect = "8B 41 18 8B D0", this = "CWeaponInfo")]
-pub fn get_weapon_reload_time(this: GPtr<u8>) -> u32 {
-    let f = ru(this, 0x18);
+pub fn get_weapon_reload_time(this: WeaponInfo) -> u32 {
+    let f = this.flags().read().bits();
     if (f >> 12) & 1 != 0 {
         return if (f >> 11) & 1 != 0 { 2000 } else { 1000 };
     }
     if (f >> 15) & 1 != 0 {
         return 1000;
     }
-    let a = aim_offsets().byte_add((i32::from(rh(this, 0x6C) as i16) * AIM_OFFSET_SIZE as i32) as isize);
+    let a = aim_offsets().byte_add((i32::from(this.aim_offset_index().read() as i16) * AIM_OFFSET_SIZE as i32) as isize);
     for off in [0x10, 0x14, 0x12] {
         let t = u32::from(rh(a, off)) + 100;
         if t as i32 > 400 {
@@ -160,29 +163,29 @@ pub fn get_weapon_reload_time(this: GPtr<u8>) -> u32 {
 pub fn initialise() {
     for i in 0..NUM_WEAPON_INFOS as i32 {
         let e = info(i);
-        wu(e, 0x24, 0);
-        wu(e, 0x28, 0);
-        wu(e, 0x2C, 0);
-        wu(e, 0, 0);
-        wu(e, 4, 0);
-        wu(e, 8, 0);
-        wu(e, 0xC, u32::MAX);
-        wu(e, 0x10, u32::MAX);
-        wu(e, 0x14, u32::MAX);
-        wu(e, 0x1C, 0);
-        wh(e, 0x20, 0);
-        wh(e, 0x22, 0);
-        wu(e, 0x30, 1);
-        wu(e, 0x34, 0);
-        wu(e, 0x38, 0x3F80_0000);
-        wu(e, 0x3C, 0x3F80_0000);
+        e.fire_offset().x().write(0.0);
+        e.fire_offset().y().write(0.0);
+        e.fire_offset().z().write(0.0);
+        e.weapon_fire().write(0);
+        e.target_range().write(0.0);
+        e.weapon_range().write(0.0);
+        e.model_id1().write((u32::MAX) as i32);
+        e.model_id2().write((u32::MAX) as i32);
+        e.slot().write((u32::MAX) as i32);
+        e.anim_group().ptr().cast::<u32>().write(0);
+        e.ammo_clip().write(0);
+        e.damage().write(0);
+        e.skill_level().write(1);
+        e.req_stat_level().write(0);
+        e.accuracy().write(f32::from_bits(0x3F80_0000));
+        e.move_speed().write(f32::from_bits(0x3F80_0000));
         for off in (0x40..=0x68).step_by(4) {
-            wu(e, off, 0);
+            wu(e.ptr(), off, 0);
         }
-        wh(e, 0x6C, 0);
-        wu(e, 0x18, 0);
-        wb(e, 0x6E, 4);
-        wb(e, 0x6F, 1);
+        e.aim_offset_index().write(0);
+        e.flags().write(WeaponInfoFlags::from_bits_retain(0));
+        e.base_combo().write(4);
+        e.num_combos().write(1);
     }
     for i in 0..NUM_AIM_OFFSETS {
         let a = aim_offsets().byte_add((i * AIM_OFFSET_SIZE) as isize);
@@ -203,8 +206,8 @@ pub fn shutdown() {}
 /// the info's anim group: `+0x14` when `flag`, else `+0x10`, in AX over the upper half of the index
 /// arithmetic (EAX = `idx*3` resp. `idx`).
 #[hook(addr = 0x73A280, conv = thiscall, name = "FUN_0073a280", expect = "8A 44 24 04 84 C0", this = "CWeaponInfo")]
-pub fn reload_loop_time_a(this: GPtr<u8>, flag: u8) -> u32 {
-    let idx = i32::from(rh(this, 0x6C) as i16) as u32;
+pub fn reload_loop_time_a(this: WeaponInfo, flag: u8) -> u32 {
+    let idx = i32::from(this.aim_offset_index().read() as i16) as u32;
     let i3 = idx.wrapping_mul(3);
     let base = aim_offsets().byte_add((i3.wrapping_mul(8)) as i32 as isize);
     if flag != 0 {
@@ -216,8 +219,8 @@ pub fn reload_loop_time_a(this: GPtr<u8>, flag: u8) -> u32 {
 
 /// `FUN_0073a2b0` (0x73A2B0, thiscall `ret 4`): as [`reload_loop_time_a`] with `+0x16` / `+0x12`.
 #[hook(addr = 0x73A2B0, conv = thiscall, name = "FUN_0073a2b0", expect = "8A 44 24 04 84 C0", this = "CWeaponInfo")]
-pub fn reload_loop_time_b(this: GPtr<u8>, flag: u8) -> u32 {
-    let idx = i32::from(rh(this, 0x6C) as i16) as u32;
+pub fn reload_loop_time_b(this: WeaponInfo, flag: u8) -> u32 {
+    let idx = i32::from(this.aim_offset_index().read() as i16) as u32;
     let i3 = idx.wrapping_mul(3);
     let base = aim_offsets().byte_add((i3.wrapping_mul(8)) as i32 as isize);
     if flag != 0 {

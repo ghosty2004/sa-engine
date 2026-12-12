@@ -7,6 +7,12 @@
 //! active +4, model index int16 +0xC, percentage int16 +0xE.
 #![allow(clippy::unreadable_literal)]
 
+use crate::views::RunningScript;
+use sa_world::views::Object;
+use sa_core::view::View;
+use sa_world::views::PedFlags3;
+use sa_world::views::Ped;
+use sa_world::views::ObjectFlags;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -19,8 +25,6 @@ const STREAMED_SCRIPTS: usize = 0xA47B60;
 /// `CPools::ms_pPedPool` (0xB74490, 0x7C4-byte peds) and `ms_pObjectPool` (0xB7449C, 0x19C-byte objects)
 const PED_POOL: usize = 0xB74490;
 const OBJECT_POOL: usize = 0xB7449C;
-/// `CTheScripts::LocalVariablesForCurrentMission` (0xA48960)
-const MISSION_LOCALS: usize = 0xA48960;
 
 use crate::bindings::brain_task_store_set_task;
 use sa_ai::bindings::task_new;
@@ -169,15 +173,15 @@ fn pool_ref(pool_cell: usize, e: GPtr<u8>, magic: i32, shift: u32) -> i32 {
        expect = "0F B6 44 24 04", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn start_new_streamed_script_brain_port(this: GPtr<u8>, index: u32, e: GPtr<u8>, has_brain: u32) {
     let b = brain(this, index as u8);
-    let s = start_new_streamed_script(GPtr::from_addr(STREAMED_SCRIPTS), i32::from(at::<i16>(b, 0).read()));
-    at::<u8>(s, 0xC9).write(at::<u8>(b, 2).read());
+    let s = RunningScript::from(start_new_streamed_script(GPtr::from_addr(STREAMED_SCRIPTS), i32::from(at::<i16>(b, 0).read())));
+    s.external_type().write((at::<u8>(b, 2).read()) as i8);
     match at::<i8>(b, 2).read() {
         0 | 3 | 5 => {
-            at::<i32>(s, 0x3C).write(pool_ref(PED_POOL, e, 0x41EE_7CA7, 9));
+            s.local_vars().at(0).ptr().cast::<i32>().write(pool_ref(PED_POOL, e, 0x41EE_7CA7, 9));
             let f = at::<u32>(e, 0x474).read();
             at::<u32>(e, 0x474).write(f | 0x80_0000);
             if at::<u8>(b, 2).read() == 5 {
-                at::<u32>(s, 0x40).write(has_brain & 0xFF);
+                s.local_vars().at(1).ptr().cast::<u32>().write(has_brain & 0xFF);
             }
             let f = at::<u32>(e, 0x474).read() & 0xFEFF_FFFF;
             let idx = u32::from(at::<u16>(e, 0x794).read());
@@ -186,7 +190,7 @@ pub fn start_new_streamed_script_brain_port(this: GPtr<u8>, index: u32, e: GPtr<
             at::<u16>(e, 0x794).write(0xFFFF);
         }
         1 | 4 => {
-            at::<i32>(s, 0x3C).write(pool_ref(OBJECT_POOL, e, 0x13E2_2CBD, 5));
+            s.local_vars().at(0).ptr().cast::<i32>().write(pool_ref(OBJECT_POOL, e, 0x13E2_2CBD, 5));
             let f = at::<u32>(e, 0x140).read();
             at::<u32>(e, 0x140).write(f | 0x30_0000);
         }
@@ -226,30 +230,30 @@ pub fn shutdown_this_script(this: GPtr<u8>) {
     let ty = at::<i8>(this, 0xC9).read();
     let local0 = || {
         let locals: GPtr<u8> =
-            if at::<u8>(this, 0xDC).read() != 0 { GPtr::from_addr(MISSION_LOCALS) } else { this.byte_add(0x3C) };
+            if at::<u8>(this, 0xDC).read() != 0 { crate::vm::MISSION_LOCALS.ptr().cast() } else { this.byte_add(0x3C) };
         at::<i32>(locals, 0).read()
     };
     match ty {
         0 | 2 | 3 | 5 => {
-            let ped = pool_at(PED_POOL, 0x7C4, local0());
+            let ped = Ped::from(pool_at(PED_POOL, 0x7C4, local0()));
             if ped.is_null() {
                 return;
             }
-            let f = at::<u32>(ped, 0x474).read();
-            at::<u32>(ped, 0x474).write(f & 0xFF7F_FFFF);
+            let f = ped.ped_flags3().read().bits();
+            ped.ped_flags3().write(PedFlags3::from_bits_retain(f & 0xFF7F_FFFF));
             if at::<u8>(this, 0xC9).read() == 5 {
                 let mem = task_new(8);
                 let t = if mem.is_null() { GPtr::NULL } else { brain_finish_task_ctor(mem) };
-                brain_task_store_set_task(ped, t);
+                brain_task_store_set_task(ped.ptr(), t);
             }
         }
         1 | 4 => {
-            let obj = pool_at(OBJECT_POOL, 0x19C, local0());
+            let obj = Object::from(pool_at(OBJECT_POOL, 0x19C, local0()));
             if obj.is_null() {
                 return;
             }
-            let f = at::<u32>(obj, 0x140).read();
-            at::<u32>(obj, 0x140).write((f & 0xFFDF_FFFF) | 0x10_0000);
+            let f = obj.object_flags().read().bits();
+            obj.object_flags().write(ObjectFlags::from_bits_retain((f & 0xFFDF_FFFF) | 0x10_0000));
         }
         _ => {}
     }
@@ -327,15 +331,15 @@ pub fn mark_attractor_script_brain_with_this_name_as_no_longer_needed(this: GPtr
 /// (0x46B270, reached through an obfuscated call; the index is pushed as the whole EAX of the lookup).
 #[hook(addr = 0x46B390, conv = thiscall, name = "CScriptsForBrains::StartAttractorScriptBrainWithThisName",
        expect = "E9 AB EF 0F 01", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn start_attractor_script_brain_with_this_name(this: GPtr<u8>, name: GPtr<u8>, ped: GPtr<u8>, has_brain: u32) {
-    if at::<u32>(ped, 0x474).read() & 0x0180_0000 != 0 {
+pub fn start_attractor_script_brain_with_this_name(this: GPtr<u8>, name: GPtr<u8>, ped: Ped, has_brain: u32) {
+    if ped.ped_flags3().read().intersects(PedFlags3::HAS_A_SCRIPT_BRAIN | PedFlags3::WAITING_FOR_SCRIPT_BRAIN_TO_LOAD) {
         return;
     }
     let eax = get_index_of_script_brain_with_this_name_o(this, name, 5);
     if (eax as u16 as i16) < 0 {
         return;
     }
-    start_new_streamed_script_brain(this, eax, ped, has_brain);
+    start_new_streamed_script_brain(this, eax, ped.ptr(), has_brain);
 }
 
 /// `CTheScripts::DrawDebugSquare(float x1, float y1, float x2, float y2)` (0x486840, cdecl): what is left of the debug

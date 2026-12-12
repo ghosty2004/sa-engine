@@ -21,23 +21,11 @@ use crate::common::{g, rd, wr, x, xi};
 
 /// `g_fxMan` (`FxManager_c`) and its smoke system pointer `[0xA9AE20]`; `m_bHeatHazeEnabled` 0xA9AF38.
 const FX_MAN: usize = 0xA9AE80;
-const FX_SMOKE_SYSTEM: usize = 0xA9AE20;
-const HEAT_HAZE_ENABLED: usize = 0xA9AF38;
 /// The emitter blend-function table (`RwBlendFunction`, int32 per blend id).
 const BLEND_FUNCTIONS: usize = 0x8A6230;
-/// `.rdata` constants: 1/255, 1.0, 0.0, 0.5, 255.0, 2pi, the rand scale, the brightness-byte scale,
-/// the bright-colour scale, the rotation-to-angle scale, the trail time-step scale.
-const C_INV255: usize = 0x859A3C;
 const C_ONE: usize = 0x858624;
 const C_ZERO: usize = 0x858B50;
 const C_HALF: usize = 0x858B8C;
-const C_255: usize = 0x859AAC;
-const C_TWO_PI: usize = 0x859E2C;
-const C_RAND: usize = 0x858C7C;
-const C_BRIGHT_BYTE: usize = 0x858C58;
-const C_BRIGHT_COLOUR: usize = 0x858B88;
-const C_ROT_ANGLE: usize = 0x85A7BC;
-const C_TRAIL_STEP: usize = 0x858B38;
 /// `CTimer::ms_fTimeStep`; the camera-relative position subtracted by trail mode 2 (0xB6FA14..1C).
 const TIME_STEP: usize = 0xB7CB5C;
 const TRAIL_CAM: usize = 0xB6FA14;
@@ -61,9 +49,9 @@ orig! {
     /// `RwRenderStateSet(state, value)` (`RwEngineInstance` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
     /// `FxEmitterBP_c::RenderHeatHaze(RwCamera*, uint32 txdHash, float brightness)` (0x4A1940)
-    fn render_heat_haze_call(this: GPtr<u8>, camera: u32, txd: u32, brightness: u32) = thiscall 0x4A1940 => fx_emitter_bp_render_heat_haze;
+    fn render_heat_haze_call(this: GPtr<u8>, camera: u32, txd: u32, brightness: u32) = thiscall 0x4A1940 => crate::views::FxEmitterBp::render_heat_haze_port;
     /// `FxInfoManager_c::ProcessRenderInfo(currTime, lifeRatio, timeStep, totalTime, useConst, out)` (0x4A4A80)
-    fn process_render_info(this: GPtr<u8>, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, out: GPtr<u8>) = thiscall 0x4A4A80 => crate::mvpc_fx1::info_manager_process_render_info;
+    fn process_render_info(this: GPtr<u8>, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, out: GPtr<u8>) = thiscall 0x4A4A80 => crate::views::FxInfoManager::process_render_info_port;
     /// `Fx_c::RotateVecAboutVec(out, in, axis, angle)` (0x4A1780)
     fn rotate_vec_about_vec(out: GPtr<u8>, inp: GPtr<u8>, axis: GPtr<u8>, angle: u32) = cdecl 0x4A1780 => crate::mvpc_fx1::fx_rotate_vec_about_vec;
 }
@@ -71,6 +59,16 @@ orig! {
 use sa_core::field::gf;
 
 use sa_core::field::vec3 as fv;
+use sa_world::world::common::FX_SMOKE_HUGE;
+use sa_core::rdata;
+use crate::views::FxEmitterBp;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static HEAT_HAZE_ENABLED @ 0xA9AF38: u8 = 0;
+}
+
 fn ptr(v: &mut [f32; 3]) -> GPtr<u8> {
     GPtr::from_raw(v.as_mut_ptr().cast::<u8>())
 }
@@ -83,7 +81,7 @@ fn is_zero(v: f32) -> bool {
 /// The smoke colour component clamp: `v = c * (1/255) + rb`; 1.0 when `1.0 < v` (full width), else
 /// `f32(v)`, then 0.0 when `0.0 > f32(v)`.
 fn smoke_component(c: f32, rb: f32) -> f32 {
-    let v = x(c).fmul_m(gf(C_INV255)).fadd_m(rb);
+    let v = x(c).fmul_m(rdata::ONE_OVER_255.get()).fadd_m(rb);
     if !x(gf(C_ONE)).fcom(v).test_parity(5) {
         return f32::from_bits(0x3F80_0000);
     }
@@ -113,115 +111,121 @@ fn set_basis(m: GPtr<u8>, b: [f32; 3], a: [f32; 3], c: [f32; 3]) {
     }
 }
 
-/// `FxEmitterBP_c::Render(RwCamera* camera, uint32 txdHash, float brightness, bool heatHaze)`
-/// (0x4A2C40, thiscall, `ret 0x10`).
-///
-/// - `heatHaze`: only `RenderHeatHaze(camera, txdHash, brightness)` when byte +0x3D is set.
-/// - An info of type 0x4008 (heat haze) among the manager's infos (+0x2C count, +0x30 array): only
-///   `g_fxMan.m_bHeatHazeEnabled = 1` when the particle list (+0x20) is not empty.
-/// - Else, with particles: render states 0xC = alpha flag (byte +7), 0xA / 0xB = the blend table
-///   entries of bytes +5 / +6 (without alpha: entries 1 / 0); `RenderBegin(texture0 raster, 0, 1)`.
-///   Per particle: its position (local-to-system particles: through `GetCompositeMatrix` of a temporary
-///   FX matrix); `ProcessRenderInfo(system time, f32(life / total life), 0, system length, 0, info)`;
-///   a smoke type > -1 adds a smoke particle (random brightness from the direct `rand()` at 0x4A2E64,
-///   colour clamped to [0, 1]) to the smoke system `[0xA9AE20]`. The orientation matrix (a temporary
-///   FX matrix): trail modes 1 / 2 (velocity trail; mode 2 against the camera motion 0xB6FA14), the
-///   direction info (velocity or fixed direction, against the camera-to-particle vector), the flat
-///   matrix or the camera matrix; then the particle rotation (byte +0x36 * 2 when not 0xFF, wrapped
-///   to [0, 2pi) with full-width loops) rotates the right vector about the at vector. Size, colour
-///   (range / bright modes, byte multipliers +0x2C..+0x2F, brightness unless self-lit) and texture
-///   (animated id 1 → texture 0, 2..4 → texture 1..3 or texture 0) follow; a texture change flushes
-///   (`RenderEnd` + `RenderBegin`). Two triangles go to `RenderAddTri_`.
-/// - `RenderEnd()`.
-#[hook(addr = 0x4A2C40, conv = thiscall, name = "FxEmitterBP_c::Render", expect = "81 EC E8 01 00 00",
-       route = "L2", hazards = "uninit-locals,heap-writes",
-       recs = "grove-walk,driving",
-       note = "direct rand() at 0x4A2E64; writes particle +0x38 (rotation); x87-heavy (full-width intermediates)")]
-pub fn fx_emitter_bp_render(this: GPtr<u8>, camera: u32, txd: u32, brightness: u32, heat: u32) {
-    let n = rd::<i32>(this, 0x2C);
-    let infos = rd::<u32>(this, 0x30);
-    let mut haze = false;
-    for i in 0..n.max(0) {
-        let info = g::<u32>(infos as usize + 4 * i as usize).read();
-        if rd::<u16>(g::<u8>(info as usize), 4) == 0x4008 {
-            haze = true;
-            break;
+#[hook]
+impl FxEmitterBp {
+    /// `FxEmitterBP_c::Render(RwCamera* camera, uint32 txdHash, float brightness, bool heatHaze)`
+    /// (0x4A2C40, thiscall, `ret 0x10`).
+    ///
+    /// - `heatHaze`: only `RenderHeatHaze(camera, txdHash, brightness)` when byte +0x3D is set.
+    /// - An info of type 0x4008 (heat haze) among the manager's infos (+0x2C count, +0x30 array): only
+    ///   `g_fxMan.m_bHeatHazeEnabled = 1` when the particle list (+0x20) is not empty.
+    /// - Else, with particles: render states 0xC = alpha flag (byte +7), 0xA / 0xB = the blend table
+    ///   entries of bytes +5 / +6 (without alpha: entries 1 / 0); `RenderBegin(texture0 raster, 0, 1)`.
+    ///   Per particle: its position (local-to-system particles: through `GetCompositeMatrix` of a temporary
+    ///   FX matrix); `ProcessRenderInfo(system time, f32(life / total life), 0, system length, 0, info)`;
+    ///   a smoke type > -1 adds a smoke particle (random brightness from the direct `rand()` at 0x4A2E64,
+    ///   colour clamped to [0, 1]) to the smoke system `[0xA9AE20]`. The orientation matrix (a temporary
+    ///   FX matrix): trail modes 1 / 2 (velocity trail; mode 2 against the camera motion 0xB6FA14), the
+    ///   direction info (velocity or fixed direction, against the camera-to-particle vector), the flat
+    ///   matrix or the camera matrix; then the particle rotation (byte +0x36 * 2 when not 0xFF, wrapped
+    ///   to [0, 2pi) with full-width loops) rotates the right vector about the at vector. Size, colour
+    ///   (range / bright modes, byte multipliers +0x2C..+0x2F, brightness unless self-lit) and texture
+    ///   (animated id 1 → texture 0, 2..4 → texture 1..3 or texture 0) follow; a texture change flushes
+    ///   (`RenderEnd` + `RenderBegin`). Two triangles go to `RenderAddTri_`.
+    /// - `RenderEnd()`.
+    #[hook(addr = 0x4A2C40, conv = thiscall, name = "FxEmitterBP_c::Render", expect = "81 EC E8 01 00 00",
+           route = "L2", hazards = "uninit-locals,heap-writes",
+           recs = "grove-walk,driving",
+           note = "direct rand() at 0x4A2E64; writes particle +0x38 (rotation); x87-heavy (full-width intermediates)")]
+    pub fn render(self, camera: u32, txd: u32, brightness: u32, heat: u32) {
+        let n = self.fx_info_manager().num_infos().read();
+        let infos = rd::<u32>(self.into(), 0x30);
+        let mut haze = false;
+        for i in 0..n.max(0) {
+            let info = g::<u32>(infos as usize + 4 * i as usize).read();
+            if rd::<u16>(g::<u8>(info as usize), 4) == 0x4008 {
+                haze = true;
+                break;
+            }
         }
-    }
-    if heat as u8 != 0 {
-        if rd::<u8>(this, 0x3D) != 0 {
-            render_heat_haze_call(this, camera, txd, brightness);
+        if heat as u8 != 0 {
+            if self.fx_info_manager().has_heat_haze_particle_emitter().read_raw() != 0 {
+                render_heat_haze_call(self.into(), camera, txd, brightness);
+            }
+            return;
         }
-        return;
-    }
-    let list = this.byte_add(0x20);
-    if haze {
-        if list_get_num_items(list) as i32 > 0 {
-            g::<u8>(HEAT_HAZE_ENABLED).write(1);
+        let list = self.ptr().byte_add(0x20);
+        if haze {
+            if list_get_num_items(list) as i32 > 0 {
+                HEAT_HAZE_ENABLED.set(1);
+            }
+            return;
         }
-        return;
+        if list_get_num_items(list) == 0 {
+            return;
+        }
+        let tex0 = || rd::<u32>(g::<u8>(rd::<u32>(self.into(), 0xC) as usize), 0);
+        let mut cur_raster = tex0();
+        if list_get_num_items(list) == 0 {
+            return;
+        }
+        let alpha = self.alpha_on().read_raw();
+        rw_render_state_set(0xC, alpha as u32);
+        let blend = |i: isize| g::<u32>((BLEND_FUNCTIONS as isize + 4 * i) as usize).read();
+        if alpha != 0 {
+            rw_render_state_set(0xA, blend((self.src_blend_id().read() as i8) as isize));
+            rw_render_state_set(0xB, blend((self.dst_blend_id().read() as i8) as isize));
+        } else {
+            rw_render_state_set(0xA, blend(1));
+            rw_render_state_set(0xB, blend(0));
+        }
+        render_begin(GPtr::<u8>::addr(GPtr::from_addr(cur_raster as usize)) as u32, GPtr::<u8>::addr(GPtr::NULL) as u32, 1);
+        let cam_m: GPtr<u8> = g(rd::<u32>(g::<u8>(camera as usize), 4) as usize + 0x10);
+        let mut prt = rd::<u32>(list, 0);
+        let mut st = Frame { bright: f32::from_bits(brightness), raster: 0, info: [0; INFO_SIZE / 4], mult: [0; 7] };
+        while prt != 0 {
+            let p: GPtr<u8> = g(prt as usize);
+            render_particle(self.into(), p, cam_m, &mut cur_raster, &mut st, false);
+            prt = rd::<u32>(p, 4);
+        }
+        render_end();
     }
-    if list_get_num_items(list) == 0 {
-        return;
-    }
-    let tex0 = || rd::<u32>(g::<u8>(rd::<u32>(this, 0xC) as usize), 0);
-    let mut cur_raster = tex0();
-    if list_get_num_items(list) == 0 {
-        return;
-    }
-    let alpha = rd::<u8>(this, 7);
-    rw_render_state_set(0xC, alpha as u32);
-    let blend = |i: isize| g::<u32>((BLEND_FUNCTIONS as isize + 4 * i) as usize).read();
-    if alpha != 0 {
-        rw_render_state_set(0xA, blend(rd::<i8>(this, 5) as isize));
-        rw_render_state_set(0xB, blend(rd::<i8>(this, 6) as isize));
-    } else {
-        rw_render_state_set(0xA, blend(1));
-        rw_render_state_set(0xB, blend(0));
-    }
-    render_begin(GPtr::<u8>::addr(GPtr::from_addr(cur_raster as usize)) as u32, GPtr::<u8>::addr(GPtr::NULL) as u32, 1);
-    let cam_m: GPtr<u8> = g(rd::<u32>(g::<u8>(camera as usize), 4) as usize + 0x10);
-    let mut prt = rd::<u32>(list, 0);
-    let mut st = Frame { bright: f32::from_bits(brightness), raster: 0, info: [0; INFO_SIZE / 4], mult: [0; 7] };
-    while prt != 0 {
-        let p: GPtr<u8> = g(prt as usize);
-        render_particle(this, p, cam_m, &mut cur_raster, &mut st, false);
-        prt = rd::<u32>(p, 4);
-    }
-    render_end();
 }
 
-/// `FxEmitterBP_c::RenderHeatHaze(RwCamera* camera, uint32 txdHash, float brightness)` (0x4A1940,
-/// thiscall, `ret 0xC`): with particles (+0x20, the count read twice): render states 0xC = 1, 0xA = 5,
-/// 0xB = 2, `RenderBegin(texture0 raster, 0, 1)`; every particle as in [`fx_emitter_bp_render`] without
-/// smoke and trails, its direction-info velocity used as is, colour bytes r/g/b = 0 (alpha from the
-/// render info); then `RenderEnd()`. `txdHash` and `brightness` are not read.
-#[hook(addr = 0x4A1940, conv = thiscall, name = "FxEmitterBP_c::RenderHeatHaze", expect = "81 EC 2C 01 00 00",
-       route = "L2", hazards = "uninit-locals,heap-writes",
-       recs = "grove-walk",
-       note = "writes particle +0x38 (rotation); x87-heavy (full-width intermediates)")]
-pub fn fx_emitter_bp_render_heat_haze(this: GPtr<u8>, camera: u32, _txd: u32, brightness: u32) {
-    let list = this.byte_add(0x20);
-    if list_get_num_items(list) == 0 {
-        return;
+#[hook]
+impl FxEmitterBp {
+    /// `FxEmitterBP_c::RenderHeatHaze(RwCamera* camera, uint32 txdHash, float brightness)` (0x4A1940,
+    /// thiscall, `ret 0xC`): with particles (+0x20, the count read twice): render states 0xC = 1, 0xA = 5,
+    /// 0xB = 2, `RenderBegin(texture0 raster, 0, 1)`; every particle as in [`fx_emitter_bp_render`] without
+    /// smoke and trails, its direction-info velocity used as is, colour bytes r/g/b = 0 (alpha from the
+    /// render info); then `RenderEnd()`. `txdHash` and `brightness` are not read.
+    #[hook(addr = 0x4A1940, conv = thiscall, name = "FxEmitterBP_c::RenderHeatHaze", expect = "81 EC 2C 01 00 00",
+           route = "L2", hazards = "uninit-locals,heap-writes",
+           recs = "grove-walk",
+           note = "writes particle +0x38 (rotation); x87-heavy (full-width intermediates)")]
+    pub fn render_heat_haze(self, camera: u32, _txd: u32, brightness: u32) {
+        let list = self.ptr().byte_add(0x20);
+        if list_get_num_items(list) == 0 {
+            return;
+        }
+        let mut cur_raster = rd::<u32>(g::<u8>(rd::<u32>(self.into(), 0xC) as usize), 0);
+        if list_get_num_items(list) == 0 {
+            return;
+        }
+        rw_render_state_set(0xC, 1);
+        rw_render_state_set(0xA, 5);
+        rw_render_state_set(0xB, 2);
+        render_begin(GPtr::<u8>::addr(GPtr::from_addr(cur_raster as usize)) as u32, GPtr::<u8>::addr(GPtr::NULL) as u32, 1);
+        let cam_m: GPtr<u8> = g(rd::<u32>(g::<u8>(camera as usize), 4) as usize + 0x10);
+        let mut prt = rd::<u32>(list, 0);
+        let mut st = Frame { bright: f32::from_bits(brightness), raster: 0, info: [0; INFO_SIZE / 4], mult: [0; 7] };
+        while prt != 0 {
+            let p: GPtr<u8> = g(prt as usize);
+            render_particle(self.into(), p, cam_m, &mut cur_raster, &mut st, true);
+            prt = rd::<u32>(p, 4);
+        }
+        render_end();
     }
-    let mut cur_raster = rd::<u32>(g::<u8>(rd::<u32>(this, 0xC) as usize), 0);
-    if list_get_num_items(list) == 0 {
-        return;
-    }
-    rw_render_state_set(0xC, 1);
-    rw_render_state_set(0xA, 5);
-    rw_render_state_set(0xB, 2);
-    render_begin(GPtr::<u8>::addr(GPtr::from_addr(cur_raster as usize)) as u32, GPtr::<u8>::addr(GPtr::NULL) as u32, 1);
-    let cam_m: GPtr<u8> = g(rd::<u32>(g::<u8>(camera as usize), 4) as usize + 0x10);
-    let mut prt = rd::<u32>(list, 0);
-    let mut st = Frame { bright: f32::from_bits(brightness), raster: 0, info: [0; INFO_SIZE / 4], mult: [0; 7] };
-    while prt != 0 {
-        let p: GPtr<u8> = g(prt as usize);
-        render_particle(this, p, cam_m, &mut cur_raster, &mut st, true);
-        prt = rd::<u32>(p, 4);
-    }
-    render_end();
 }
 
 /// The locals that live across particles (see the module docs).
@@ -276,7 +280,7 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
             let a = x(raw[0]).fsub_m(cam[0]);
             let b = x(raw[1]).fsub_m(cam[1]);
             let cz = x(raw[2]).fsub_m(cam[2]).to_f32();
-            let t = x(gf(TIME_STEP)).fmul_m(gf(C_TRAIL_STEP));
+            let t = x(gf(TIME_STEP)).fmul_m(rdata::ONE_FIFTIETH.get());
             let vel = fv(prt, 0x1C);
             let vxt = x(vel[0]).fmul(t);
             let vyt = x(vel[1]).fmul(t).to_f32();
@@ -340,7 +344,7 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
         wr::<f32>(prt, 0x38, v.fadd(v).to_f32());
     }
     let zero = x(gf(C_ZERO));
-    let two_pi = gf(C_TWO_PI);
+    let two_pi = rdata::THREE_HUNDRED_SIXTY.get();
     if !x(rd::<f32>(prt, 0x38)).fcom(zero).test_parity(5) {
         let mut v = x(rd::<f32>(prt, 0x38));
         loop {
@@ -365,7 +369,7 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
     let (a, b) = if !x(rot).fcom(zero).test_any(0x41) {
         let mut b = [0f32; 3];
         let mut cc = c;
-        let angle = x(rot).fmul_m(gf(C_ROT_ANGLE)).to_f32();
+        let angle = x(rot).fmul_m(rdata::ZERO_POINT_01745328.get()).to_f32();
         rotate_vec_about_vec(ptr(&mut b), m, ptr(&mut cc), angle.to_bits());
         let a = [
             x(c[1]).fmul_m(b[2]).fsub(x(c[2]).fmul_m(b[1])).to_f32(),
@@ -379,7 +383,7 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
     matrix_destroy(fxm, mb);
 
     // size
-    let inv255 = gf(C_INV255);
+    let inv255 = rdata::ONE_OVER_255.get();
     let half = gf(C_HALF);
     let sx = xi(rd::<u8>(prt, 0x32) as i32).fmul_m(inv255).fsub_m(half).fmul_m(rd::<f32>(info, 0x14)).fadd_m(rd::<f32>(info, 0xC)).to_f32();
     wr::<f32>(info, 0xC, sx);
@@ -412,7 +416,7 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
 /// The colour of [`fx_emitter_bp_render`] (0x4A37C0..0x4A3A97): red, green and alpha as f32 locals,
 /// blue on the x87 stack; written back as the info's colour bytes (`_ftol`).
 fn colour(prt: GPtr<u8>, info: GPtr<u8>, st: &mut Frame) {
-    let inv255 = gf(C_INV255);
+    let inv255 = rdata::ONE_OVER_255.get();
     let zero = x(gf(C_ZERO));
     let byte = |p: GPtr<u8>, o: isize| xi(rd::<u8>(p, o) as i32);
     let mut red = byte(info, 0).to_f32();
@@ -426,7 +430,7 @@ fn colour(prt: GPtr<u8>, info: GPtr<u8>, st: &mut Frame) {
             blue = blue.fadd(byte(info, 6).fsub(blue).fmul(byte(prt, 0x34).fmul_m(inv255)));
         }
         2 => {
-            let k = byte(prt, 0x32).fmul_m(gf(C_BRIGHT_COLOUR)).fsub_m(gf(C_ONE)).fmul(byte(info, 7));
+            let k = byte(prt, 0x32).fmul_m(rdata::ONE_OVER_128.get()).fsub_m(gf(C_ONE)).fmul(byte(info, 7));
             red = x(red).fadd(k).to_f32();
             green = x(green).fadd(k).to_f32();
             blue = blue.fadd(k);
@@ -439,7 +443,7 @@ fn colour(prt: GPtr<u8>, info: GPtr<u8>, st: &mut Frame) {
             if !zero.fcom(blue).test_any(0x41) {
                 blue = zero;
             }
-            let top = x(gf(C_255));
+            let top = x(rdata::TWO_HUNDRED_FIFTY_FIVE.get());
             if !top.fcom(x(red)).test_parity(5) {
                 red = f32::from_bits(0x437F_0000);
             }
@@ -473,7 +477,7 @@ fn colour(prt: GPtr<u8>, info: GPtr<u8>, st: &mut Frame) {
     } else {
         let b35 = rd::<u8>(prt, 0x35);
         if b35 <= 100 {
-            st.bright = xi(b35 as i32).fmul_m(gf(C_BRIGHT_BYTE)).to_f32();
+            st.bright = xi(b35 as i32).fmul_m(rdata::ONE_HUNDREDTH.get()).to_f32();
         }
         (x(red).fmul_m(st.bright).ftol() as u8, x(green).fmul_m(st.bright).ftol() as u8, blue.fmul_m(st.bright).ftol() as u8)
     };
@@ -562,7 +566,7 @@ fn smoke(prt: GPtr<u8>, info: GPtr<u8>, st: &mut Frame) {
     let b = rd::<f32>(info, 0x98);
     let neg = x(b).fchs().to_f32();
     let r = sa_core::orig::at_site(0x4A2E64, sa_core::crt::rand);
-    let rb = xi(r).fmul_m(gf(C_RAND)).fmul(x(b).fsub_m(neg)).fadd_m(neg).fmul_m(gf(C_INV255)).to_f32();
+    let rb = xi(r).fmul_m(rdata::ONE_OVER_32767.get()).fmul(x(b).fsub_m(neg)).fadd_m(neg).fmul_m(rdata::ONE_OVER_255.get()).to_f32();
     let mult = GPtr::from_raw(st.mult.as_mut_ptr().cast::<u8>());
     prt_mult_ctor(mult.addr() as u32);
     let red = smoke_component(rd::<f32>(info, 0x88), rb);
@@ -571,14 +575,14 @@ fn smoke(prt: GPtr<u8>, info: GPtr<u8>, st: &mut Frame) {
     wr::<f32>(mult, 4, green);
     let blue = smoke_component(rd::<f32>(info, 0x90), rb);
     wr::<f32>(mult, 8, blue);
-    wr::<f32>(mult, 0xC, x(rd::<f32>(info, 0x94)).fmul_m(gf(C_INV255)).to_f32());
+    wr::<f32>(mult, 0xC, x(rd::<f32>(info, 0x94)).fmul_m(rdata::ONE_OVER_255.get()).to_f32());
     wr::<u32>(mult, 0x10, rd::<u32>(info, 0x9C));
     wr::<u32>(mult, 0x14, 0x3F80_0000);
     wr::<u32>(mult, 0x18, rd::<u32>(info, 0xA0));
     let mut pos = fv(prt, 0x10);
     let mut vel = [0f32; 3];
     add_particle(
-        g(g::<u32>(FX_SMOKE_SYSTEM).read() as usize),
+        g(FX_SMOKE_HUGE.ptr().cast::<u32>().read() as usize),
         ptr(&mut pos),
         ptr(&mut vel),
         f32::from_bits(0).to_bits(),

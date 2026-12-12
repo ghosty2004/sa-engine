@@ -53,8 +53,6 @@ orig! {
     pub fn vehicle_delete(v: GPtr<u8>, flags: i32) = thiscall vslot 0x00 => unported;
 }
 
-/// `CTimer::ms_fTimeStep` 0xB7CB5C.
-const TIME_STEP: usize = 0xB7CB5C;
 /// `.rdata` 0x859D5C: 1/65536 (0x37800000)
 const K_INV_65536: u32 = 0x3780_0000;
 
@@ -85,17 +83,10 @@ orig! {
     fn get_game_clock_minutes_until(h: u32, m: u32) -> u32 = cdecl 0x52CEB0 => unported;
 }
 
-/// `CTimer::m_snTimeInMilliseconds` 0xB7CB84.
-const TIME_MS: usize = 0xB7CB84;
-/// `TheText` 0xC1B340.
-const THE_TEXT: usize = 0xC1B340;
 /// `CTheScripts::bAddNextMessageToPreviousBriefs` (byte) 0xA4448B.
 const ADD_NEXT_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
 /// Byte 0xBA678C (the "~z~" subtitle switch PRINT / PRINT_NOW test; `FrontEndMenuManager.m_bShowSubtitles`).
 const SHOW_SUBTITLES: usize = 0xBA678C;
-/// `CClock::ms_nGameClockHours` / `ms_nGameClockMinutes` (bytes) 0xB70153 / 0xB70152.
-const CLOCK_HOURS: usize = 0xB70153;
-const CLOCK_MINUTES: usize = 0xB70152;
 /// `.rdata` 0x858B8C: 0.5f; 0x858B34: 60.0f
 const K_HALF: u32 = 0x3F00_0000;
 const K_60: u32 = 0x4270_0000;
@@ -148,7 +139,7 @@ fn car_mission_tail(v: GPtr<u8>) {
     let p = v.byte_add(0x3D0);
     let c = p.read();
     p.write(if c > 1 { c } else { 1 });
-    v.byte_add(0x3AC).cast::<u32>().write(GPtr::<u32>::from_addr(TIME_MS).read());
+    v.byte_add(0x3AC).cast::<u32>().write(sa_core::timer::TIME_MS.get());
 }
 
 /// An 8-byte text label read with `ReadTextLabelFromScript` into a zeroed 16-byte buffer, then
@@ -157,7 +148,7 @@ fn label_text(s: Scr) -> GPtr<u8> {
     let mut buf = [0u8; 16];
     let b = GPtr::from_raw(buf.as_mut_ptr());
     read_text_label(s, b, 8);
-    text_get(GPtr::from_addr(THE_TEXT), b)
+    text_get(sa_world::world::common::THE_TEXT.ptr().cast(), b)
 }
 
 /// PRINT / PRINT_NOW: nothing printed when the text starts with "~z~" (not null) and byte 0xBA678C is
@@ -198,7 +189,7 @@ fn idiv(a: u32, b: u32) -> u32 {
 /// `CTimer::ms_fTimeStep` as an x87 load.
 #[inline]
 fn time_step() -> X87 {
-    X87::from_f32(f(GPtr::<u32>::from_addr(TIME_STEP).read()))
+    X87::from_f32(f(sa_core::timer::TIME_STEP.ptr().cast::<u32>().read()))
 }
 
 /// `CRunningScript::ProcessCommands100To199(int32 command)` (0x466DE0, thiscall, `ret 4`): AL = 0
@@ -529,7 +520,7 @@ pub fn process_commands_100_to_199(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let v = vehicle_at_ref(pool(VEHICLE_POOL), spi(0));
             autopilot_463490(v.byte_add(0x390), sp(1) & 0xFF);
-            v.byte_add(0x3AC).cast::<u32>().write(GPtr::<u32>::from_addr(TIME_MS).read());
+            v.byte_add(0x3AC).cast::<u32>().write(sa_core::timer::TIME_MS.get());
             vehicle_41bdd0(v, 1);
             0
         }
@@ -564,8 +555,8 @@ pub fn process_commands_100_to_199(s: Scr, command: u32) -> i8 {
         }
         // 00BF GET_TIME_OF_DAY (0x468201): P0 = hours, P1 = minutes (bytes, zero-extended); StoreParameters(2).
         0x00BF => {
-            set_sp(0, u32::from(GPtr::<u8>::from_addr(CLOCK_HOURS).read()));
-            set_sp(1, u32::from(GPtr::<u8>::from_addr(CLOCK_MINUTES).read()));
+            set_sp(0, u32::from(sa_core::light::CLOCK_HOURS.get()));
+            set_sp(1, u32::from(sa_core::light::CLOCK_MINUTES.get()));
             store(s, 2);
             0
         }

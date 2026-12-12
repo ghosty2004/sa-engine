@@ -22,7 +22,6 @@ use crate::bindings::create_number_of_birds as create_number_of_birds_o;
 use sa_core::bindings::random_float_in_range;
 
 const BIRDS: usize = 0xC6A8B0;
-const NUM_BIRDS: usize = 0xC6A8A4;
 
 use sa_core::field::ptr_of as lp;
 
@@ -153,7 +152,7 @@ pub fn create_number_of_birds(sx: u32, sy: u32, sz: u32, tx: u32, ty: u32, tz: u
             }
             _ => {}
         }
-        g::<i32>(NUM_BIRDS).write(g::<i32>(NUM_BIRDS).read() + 1);
+        NUM_BIRDS.set(NUM_BIRDS.get() + 1);
         i += 1;
     }
 }
@@ -175,17 +174,17 @@ pub fn create_number_of_birds(sx: u32, sy: u32, sz: u32, tx: u32, ty: u32, tz: u
        recs = "grove-walk", note = "FSIN/FCOS/FPATAN; rand sites 0x7123FE, 0x712403, 0x71247E, 0x712487, 0x7124FB")]
 pub fn birds_update() {
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
+    let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let c: [f32; 3] = cam.cast::<[f32; 3]>().read();
     'spawn: {
         if g::<i32>(0xB72914).read() != 0 {
             break 'spawn;
         }
-        let nb = g::<i32>(NUM_BIRDS).read();
+        let nb = NUM_BIRDS.get();
         if nb >= 6 {
             break 'spawn;
         }
-        let hour = g::<u8>(0xB70153).read();
+        let hour = CLOCK_HOURS.get();
         if hour >= 0x16 || hour <= 5 {
             break 'spawn;
         }
@@ -193,10 +192,10 @@ pub fn birds_update() {
             break 'spawn;
         }
         let mut n = random_int_in_range(1, 7 - nb);
-        let kind = if !jp(x(g::<f32>(0xB6F10C).read()), x(k(0x41F0_0000)), 5) {
+        let kind = if !jp(x(CAM_DIST_TO_WATER.get()), x(k(0x41F0_0000)), 5) {
             0
-        } else if g::<u16>(0xC81314).read() == 4 {
-            let m = 3 - g::<i32>(NUM_BIRDS).read();
+        } else if WEATHER_REGION.ptr().cast::<u16>().read() == 4 {
+            let m = 3 - NUM_BIRDS.get();
             if n >= m {
                 n = m;
             }
@@ -251,7 +250,7 @@ pub fn birds_update() {
         let m = x(rd::<f32>(b, 0x34));
         let d2 = dx.fmul(dx).fadd(dy.fmul(dy));
         if !jp(m.fmul(m), d2, 5) {
-            g::<i32>(NUM_BIRDS).write(g::<i32>(NUM_BIRDS).read() - 1);
+            NUM_BIRDS.set(NUM_BIRDS.get() - 1);
             wr::<u8>(b, 0x3F, 0);
         }
     }
@@ -323,27 +322,21 @@ orig! {
     fn camera_restore_after_mirror(this: GPtr<u8>) = thiscall 0x51A5A0 => unported;
 }
 
-/// `CMirrors::pBuffer`, `pZBuffer`, `TypeOfMirror`, `MirrorFlags`, `MirrorV`, `MirrorNormal`.
-const M_BUFFER: usize = 0xC7C71C;
-const M_ZBUFFER: usize = 0xC7C720;
-const M_TYPE: usize = 0xC7C724;
-const M_FLAGS: usize = 0xC7C618;
-const M_V: usize = 0xC7C61C;
 const M_NORMAL: usize = 0xC803D8;
 const THE_CAMERA: usize = 0xB6F028;
 /// `Scene.m_pRwCamera`
 const SCENE_CAMERA: usize = 0xC1703C;
 
 fn destroy_mirror_buffers() {
-    let b = g::<GPtr<u8>>(M_BUFFER).read();
+    let b = BUFFER.ptr().cast::<GPtr<u8>>().read();
     if !b.is_null() {
         rw_raster_destroy(b);
-        g::<u32>(M_BUFFER).write(0);
+        BUFFER.set(0);
     }
-    let z = g::<GPtr<u8>>(M_ZBUFFER).read();
+    let z = Z_BUFFER.ptr().cast::<GPtr<u8>>().read();
     if !z.is_null() {
         rw_raster_destroy(z);
-        g::<u32>(M_ZBUFFER).write(0);
+        Z_BUFFER.set(0);
     }
 }
 
@@ -362,22 +355,22 @@ fn destroy_mirror_buffers() {
        note = "raster create/destroy (RW heap); the active flag is passed as a dword whose upper bytes the original leaves unwritten; SEH frame for the local CMatrix")]
 pub fn mirrors_before_construct_render_list() {
     let mut active = 0u32;
-    if g::<u8>(0xC7C729).read() != 0 {
-        g::<u8>(0xC7C729).write(0);
+    if MIRRORS_D3D_RESTORED.ptr().cast::<u8>().read() != 0 {
+        MIRRORS_D3D_RESTORED.ptr().cast::<u8>().write(0);
         destroy_mirror_buffers();
-        g::<u32>(M_TYPE).write(0);
-        g::<u32>(M_FLAGS).write(0);
+        M_TYPE.set(0);
+        M_FLAGS.set(0);
     }
     'found: {
-        let veh = find_player_vehicle(-1, 0);
+        let veh = Vehicle::from(find_player_vehicle(-1, 0));
         if !veh.is_null() {
-            let t = rd::<u32>(veh, 0x594);
+            let t = rd::<u32>(veh.into(), 0x594);
             if t == 3 || t == 4 {
                 break 'found;
             }
         }
         let cm = g::<GPtr<u8>>(0xB6F03C).read();
-        let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
+        let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
         let attrs = find_mirror_attributes(rd::<u32>(cam, 0), rd::<u32>(cam, 4), rd::<u32>(cam, 8));
         if attrs.is_null() {
             break 'found;
@@ -390,12 +383,12 @@ pub fn mirrors_before_construct_render_list() {
                 let q = k(0x3E80_0000);
                 let f = |o: isize| rd::<f32>(e, o);
                 let z = x(f(-0x18)).fadd_m(f(-0xC)).fadd_m(f(0xC)).fadd_m(f(0)).fmul_m(q);
-                g::<u8>(0xB6F998).write(0);
+                CAMERA_MIRROR_ACTIVE.set(0);
                 let y = x(f(-0x1C)).fadd_m(f(-0x10)).fadd_m(f(8)).fadd_m(f(-4)).fmul_m(q);
                 let xx = x(f(-0x20)).fadd_m(f(-0x14)).fadd_m(f(-8)).fadd_m(f(4)).fmul_m(q);
                 let mut c: [f32; 3] = [xx.to_f32(), y.to_f32(), z.to_f32()];
-                if camera_is_sphere_visible_m(g(THE_CAMERA), lp(&mut c), f32::from_bits(0x4100_0000), GPtr::from_addr(0xB6FA74)) != 0
-                    || (g::<u8>(0xB6F998).read() != 0 && camera_is_sphere_visible_m(g(THE_CAMERA), lp(&mut c), f32::from_bits(0x4100_0000), GPtr::from_addr(0xB6FABC)) != 0)
+                if camera_is_sphere_visible_m(g(THE_CAMERA), lp(&mut c), f32::from_bits(0x4100_0000), CAMERA_VIEW_MATRIX.ptr().cast()) != 0
+                    || (CAMERA_MIRROR_ACTIVE.get() != 0 && camera_is_sphere_visible_m(g(THE_CAMERA), lp(&mut c), f32::from_bits(0x4100_0000), CAMERA_MIRROR_VIEW_MATRIX.ptr().cast()) != 0)
                 {
                     active = 1;
                 }
@@ -404,7 +397,7 @@ pub fn mirrors_before_construct_render_list() {
                 break 'found;
             }
         }
-        g::<u32>(M_V).write(rd::<u32>(attrs, 0x10));
+        M_V.set(rd::<u32>(attrs, 0x10));
         let s = |o: isize| X87::from_i32(i32::from(rd::<i8>(attrs, o))).fmul_m(k(0x3C23_D70A));
         let nz = s(0x16);
         let ny = s(0x15);
@@ -412,32 +405,32 @@ pub fn mirrors_before_construct_render_list() {
         g::<f32>(M_NORMAL).write(nx.to_f32());
         g::<f32>(M_NORMAL + 4).write(ny.to_f32());
         g::<f32>(M_NORMAL + 8).write(nz.to_f32());
-        g::<i32>(M_FLAGS).write(i32::from(rd::<i8>(attrs, 0x17)));
+        M_FLAGS.ptr().cast::<i32>().write(i32::from(rd::<i8>(attrs, 0x17)));
         let az = if jp(nz, X87::zero(), 5) { nz } else { nz.fchs() };
-        g::<u32>(M_TYPE).write(2);
+        M_TYPE.set(2);
         if az.fcom(x(k(0x3F33_3333))).test_any(0x41) {
-            g::<u32>(M_TYPE).write(1);
+            M_TYPE.set(1);
         }
         mirrors_create_buffer();
         return deal(active);
     }
-    g::<u32>(M_TYPE).write(0);
+    M_TYPE.set(0);
     destroy_mirror_buffers();
-    g::<u32>(M_TYPE).write(0);
-    g::<u32>(M_FLAGS).write(0);
+    M_TYPE.set(0);
+    M_FLAGS.set(0);
     deal(active)
 }
 
 /// The tail of `BeforeConstructRenderList` (0x727066).
 fn deal(active: u32) {
     let n = |o: usize| g::<u32>(M_NORMAL + o).read();
-    if g::<u8>(M_FLAGS).read() & 2 == 0 && g::<u8>(0xC7C72A).read() == 0 {
-        camera_deal_with_mirror(g(THE_CAMERA), active, n(0), n(4), n(8), g::<u32>(M_V).read(), GPtr::NULL);
+    if M_FLAGS.ptr().cast::<u8>().read() & 2 == 0 && MIRROR_FLAG2.get() == 0 {
+        camera_deal_with_mirror(g(THE_CAMERA), active, n(0), n(4), n(8), M_V.get(), GPtr::NULL);
         return;
     }
     let mut m = [0u32; 0x12];
     mirrors_build_camera_matrix_for_screens(lp(&mut m));
-    camera_deal_with_mirror(g(THE_CAMERA), active, n(0), n(4), n(8), g::<u32>(M_V).read(), lp(&mut m));
+    camera_deal_with_mirror(g(THE_CAMERA), active, n(0), n(4), n(8), M_V.get(), lp(&mut m));
     matrix_dtor(lp(&mut m));
 }
 
@@ -452,14 +445,14 @@ fn deal(active: u32) {
        unverified = "mvpd-render-2-r", route = "L3-only", hazards = "none",
        recs = "grove-walk", note = "renders the whole scene into the mirror buffer (nested RenderScene)")]
 pub fn mirrors_before_main_render() {
-    if g::<u32>(M_TYPE).read() == 0 {
+    if M_TYPE.get() == 0 {
         return;
     }
     let cam = g::<GPtr<u8>>(SCENE_CAMERA).read();
     let fb = rd::<u32>(cam, 0x60);
     let zb = rd::<u32>(cam, 0x64);
-    wr::<u32>(cam, 0x60, g::<u32>(M_BUFFER).read());
-    wr::<u32>(g::<GPtr<u8>>(SCENE_CAMERA).read(), 0x64, g::<u32>(M_ZBUFFER).read());
+    wr::<u32>(cam, 0x60, BUFFER.get());
+    wr::<u32>(g::<GPtr<u8>>(SCENE_CAMERA).read(), 0x64, Z_BUFFER.get());
     camera_set_up_for_mirror(g(THE_CAMERA));
     let mut col: [u8; 4] = [0, 0, 0, 0xFF];
     let mode = if stencil_graphics_high_quality() != 0 { 7 } else { 3 };
@@ -467,12 +460,12 @@ pub fn mirrors_before_main_render() {
     if rs_camera_begin_update(g::<GPtr<u8>>(SCENE_CAMERA).read()) == 0 {
         return;
     }
-    g::<u8>(0xC7C728).write(1);
+    RENDERING_REFLECTION.set(1);
     defined_state();
     render_scene();
     render_weapon_peds_for_pc();
     fun_53e8d0(g(0xC88224));
-    g::<u8>(0xC7C728).write(0);
+    RENDERING_REFLECTION.set(0);
     rw_camera_end_update(g::<GPtr<u8>>(SCENE_CAMERA).read());
     wr::<u32>(g::<GPtr<u8>>(SCENE_CAMERA).read(), 0x60, fb);
     wr::<u32>(g::<GPtr<u8>>(SCENE_CAMERA).read(), 0x64, zb);
@@ -485,6 +478,34 @@ use crate::bindings::player_no_rain;
 use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line;
+use crate::birds_render::NUM_BIRDS;
+use crate::clouds::CAM_ORIENTATION;
+use crate::clouds_render::UNDER_WATERNESS;
+use crate::clouds_render::WIND_DIR_Y;
+use crate::mirrors::BUFFER;
+use crate::mirrors::Z_BUFFER;
+use crate::mirrors_render::MIRROR_FLAG2;
+use crate::mirrors_render::M_FLAGS;
+use crate::mirrors_render::M_TYPE;
+use crate::waterlevel::CAM_DIST_TO_WATER;
+use sa_core::game::MIRRORS_D3D_RESTORED;
+use sa_core::light::CLOCK_HOURS;
+use sa_world::world::common::CAMERA_MIRROR_ACTIVE;
+use sa_world::world::common::CAMERA_MIRROR_VIEW_MATRIX;
+use sa_world::world::common::CAMERA_VIEW_MATRIX;
+use sa_world::world::common::CAM_VECTOR;
+use sa_world::world::common::WEATHER_REGION;
+use sa_world::views::Vehicle;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static M_V @ 0xC7C61C: u32 = 0;
+    pub static RENDERING_REFLECTION @ 0xC7C728: u8 = 0;
+    pub static RAINED_RECENTLY @ 0xC81328: u32 = 0;
+    pub static RAIN_HAZE_ALPHA @ 0xC81410: f32 = 0.0;
+}
+
 orig! {
     /// `CCamera::GetLookingLRBFirstPerson()` (0x50AE60, bool in AL)
     fn camera_looking_lrb_first_person(this: GPtr<u8>) -> u8 = thiscall 0x50AE60 => unported;
@@ -514,7 +535,7 @@ pub fn add_rain() {
     if cam_no_rain() != 0 || player_no_rain() != 0 {
         return;
     }
-    if !x(g::<f32>(0xC8132C).read()).fcom(X87::zero()).test_any(0x41) {
+    if !x(UNDER_WATERNESS.get()).fcom(X87::zero()).test_any(0x41) {
         return;
     }
     if g::<i32>(0xB72914).read() != 0 {
@@ -525,7 +546,7 @@ pub fn add_rain() {
     }
     let cam_pos = || {
         let cm = g::<GPtr<u8>>(0xB6F03C).read();
-        if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) }
+        if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) }
     };
     if !x(rd::<f32>(cam_pos(), 8)).fcom(x(k(0x4461_0000))).test_any(0x41) {
         return;
@@ -536,7 +557,7 @@ pub fn add_rain() {
             return;
         }
     }
-    let flag = g::<u32>(0xC81328);
+    let flag = RAINED_RECENTLY.ptr();
     let hold = g::<i32>(0x8D5EAC);
     if !x(g::<f32>(RAIN).read()).fcom(X87::zero()).test_any(0x41) {
         flag.write(1);
@@ -552,11 +573,11 @@ pub fn add_rain() {
     if !x(g::<f32>(0xC812F0).read()).fcom(x(k(0x3F81_47AE))).test_any(0x41)
         && cam_no_rain() == 0
         && player_no_rain() == 0
-        && !x(g::<f32>(0xC8132C).read()).fcom(X87::zero()).test_parity(0x41)
+        && !x(UNDER_WATERNESS.get()).fcom(X87::zero()).test_parity(0x41)
     {
         add_sand_storm_particles();
     }
-    if x(g::<f32>(RAIN).read()).fcom(x(k(0x3DCC_CCCD))).test_any(0x41) && !jp(x(g::<f32>(0xC81410).read()), X87::zero(), 0x44) {
+    if x(g::<f32>(RAIN).read()).fcom(x(k(0x3DCC_CCCD))).test_any(0x41) && !jp(x(RAIN_HAZE_ALPHA.get()), X87::zero(), 0x44) {
         return;
     }
     let mut cols = X87::from_f32(g::<f32>(RAIN).read()).fmul_m(k(0x40A0_0000)).ftol() as u32 as i32;
@@ -579,7 +600,7 @@ pub fn add_rain() {
             let angle = if a & 1 != 0 {
                 X87::from_i32(rand_at(0x72_ABDE) & 0xFF).fmul_m(k(0x3CC8_F5C3))
             } else {
-                X87::from_i32((a & 0xFF) - 0x80).fmul_m(k(0x3BCC_CCCD)).fadd_m(g::<f32>(0xB6F178).read())
+                X87::from_i32((a & 0xFF) - 0x80).fmul_m(k(0x3BCC_CCCD)).fadd_m(CAM_ORIENTATION.get())
             };
             let px = angle.fsin().fmul_m(rad).fadd_m(rd::<f32>(cam_pos(), 0)).to_f32();
             let py = angle.fcos().fmul_m(rad).fadd_m(rd::<f32>(cam_pos(), 4)).to_f32();
@@ -607,7 +628,7 @@ pub fn add_rain() {
             cols -= 1;
         }
     }
-    let mut v = x(g::<f32>(0xC81410).read());
+    let mut v = x(RAIN_HAZE_ALPHA.get());
     let t = x(g::<f32>(RAIN).read()).fmul_m(k(0x3E4C_CCCD));
     if !jp(v, t, 5) {
         v = v.fadd_m(k(0x3B23_D70A));
@@ -620,12 +641,12 @@ pub fn add_rain() {
     }
     let w = v.fmul_m(g::<f32>(0x8D5FF0).read());
     if jp(X87::one(), w, 5) {
-        g::<f32>(0xC81410).write(w.to_f32());
+        RAIN_HAZE_ALPHA.set(w.to_f32());
     } else {
-        g::<u32>(0xC81410).write(0x3F80_0000);
+        RAIN_HAZE_ALPHA.ptr().cast::<u32>().write(0x3F80_0000);
     }
     let mut prt = [0u8; 0x40];
-    fx_prt_mult_ctor(lp(&mut prt), f32::from_bits(0x3F66_6666), f32::from_bits(0x3F66_6666), f32::from_bits(0x3F80_0000), f32::from_bits(g::<u32>(0xC81410).read()), f32::from_bits(0x3F80_0000), f32::from_bits(0), f32::from_bits(0x3E4C_CCCD));
+    fx_prt_mult_ctor(lp(&mut prt), f32::from_bits(0x3F66_6666), f32::from_bits(0x3F66_6666), f32::from_bits(0x3F80_0000), f32::from_bits(RAIN_HAZE_ALPHA.ptr().cast::<u32>().read()), f32::from_bits(0x3F80_0000), f32::from_bits(0), f32::from_bits(0x3E4C_CCCD));
     add_wind_particle(lp(&mut prt), [0x72_AE79, 0x72_AEA0, 0x72_AEC7], k(0x4170_0000));
 }
 
@@ -645,7 +666,7 @@ fn add_wind_particle(prt: GPtr<u8>, sites: [u32; 3], wind: f32) {
     p[2] = X87::from_i32(rand_at(sites[2])).fmul_m(k(0x3800_0100)).fmul_m(k(0x40E0_0000)).fadd_m(p[2]).fsub_m(k(0x4000_0000)).to_f32();
     let mut wv: [f32; 3] = [
         x(g::<f32>(0xC813E0).read()).fmul_m(wind).to_f32(),
-        x(g::<f32>(0xC813E4).read()).fmul_m(wind).to_f32(),
+        x(WIND_DIR_Y.get()).fmul_m(wind).to_f32(),
         x(g::<f32>(0xC813E8).read()).fmul_m(wind).to_f32(),
     ];
     fx_add_particle(g::<GPtr<u8>>(0xA9AE1C).read(), lp(&mut p), lp(&mut wv), f32::from_bits(0).to_bits(), prt, f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);

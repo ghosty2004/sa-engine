@@ -10,10 +10,15 @@ use sa_core::hook;
 use sa_core::bindings::atexit;
 use sa_core::bindings::rgba_ctor;
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `CPlantMgr::m_AmbientColor` (`CRGBA`, 0xC03A44).
+    pub static AMBIENT_COLOR @ 0xC03A44: u8 = 0;
+}
+
+
 /// `CGrassRenderer::PlantModelsTab` (`RpAtomic*[4]`, 0xC03970; catalogue `g_c03970`).
 const PLANT_MODELS_TAB: usize = 0xC0_3970;
-/// `CPlantMgr::m_AmbientColor` (`CRGBA`, 0xC03A44).
-const AMBIENT_COLOR: usize = 0xC0_3A44;
 /// The empty `atexit` destructors `__dtor_g_c03970` (0x856700) and `__dtor_CPlantMgr__m_AmbientColor` (0x856710).
 const DTOR_PLANT_MODELS_TAB: u32 = 0x85_6700;
 const DTOR_AMBIENT_COLOR: u32 = 0x85_6710;
@@ -37,7 +42,7 @@ pub fn init_plant_models_tab() -> i32 {
        route = "split", hazards = "none", recs = "boot",
        note = "C++ static initialiser: runs once from _initterm before WinMain; registers an atexit destructor")]
 pub fn init_plant_ambient_color() -> i32 {
-    rgba_ctor(GPtr::from_addr(AMBIENT_COLOR), 0xFF, 0xFF, 0xFF, 0xFF);
+    rgba_ctor(AMBIENT_COLOR.ptr(), 0xFF, 0xFF, 0xFF, 0xFF);
     atexit(DTOR_AMBIENT_COLOR)
 }
 

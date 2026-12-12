@@ -4,6 +4,10 @@
 //! the 1.0 US `.HOODLUM` bodies behind the stubs; unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
+use sa_core::view::View;
+use crate::views::StreamedScripts;
+use crate::views::ScriptResourceManager;
+use crate::views::RunningScript;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -15,14 +19,17 @@ use sa_core::field::at;
 
 use sa_core::field::g as ga;
 
-/// `CStreamedScripts::RemoveStreamedScriptFromMemory(int32 index)` (stub 0x4708E0 → 0x156F710, `ret 4`):
-/// `free(m_aScripts[index].data)` (entry `index << 5`, data +0), then the pointer is cleared.
-#[hook(addr = 0x4708e0, conv = thiscall, name = "CStreamedScripts::RemoveStreamedScriptFromMemory", expect = "E9 2B EE 0F 01",
-       this = "CStreamedScripts", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn remove_streamed_script_from_memory(this: GPtr<u8>, index: i32) {
-    let e = this.byte_add(index.wrapping_shl(5) as isize);
-    crt_free(at::<GPtr<u8>>(e, 0).read());
-    at::<u32>(e, 0).write(0);
+#[hook]
+impl StreamedScripts {
+    /// `CStreamedScripts::RemoveStreamedScriptFromMemory(int32 index)` (stub 0x4708E0 → 0x156F710, `ret 4`):
+    /// `free(m_aScripts[index].data)` (entry `index << 5`, data +0), then the pointer is cleared.
+    #[hook(addr = 0x4708e0, conv = thiscall, name = "CStreamedScripts::RemoveStreamedScriptFromMemory", expect = "E9 2B EE 0F 01",
+           this = "CStreamedScripts", route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn remove_streamed_script_from_memory(self, index: i32) {
+        let e = self.ptr().byte_add(index.wrapping_shl(5) as isize);
+        crt_free(at::<GPtr<u8>>(e, 0).read());
+        at::<u32>(e, 0).write(0);
+    }
 }
 
 /// `CRunningScript::Init()` (stub 0x4648E0 → 0x15626B0): name "noname" (7 bytes from 0x859D44) at +8,
@@ -31,31 +38,31 @@ pub fn remove_streamed_script_from_memory(this: GPtr<u8>, index: i32) {
 /// +0xD4 = 0, +0xD8 = 0, +0xDC = 0, +0xD3 = 1 (in that order).
 #[hook(addr = 0x4648e0, conv = thiscall, name = "CRunningScript::Init", expect = "E9 CB DD 0F 01",
        this = "CRunningScript", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn running_script_init(this: GPtr<u8>) {
-    at::<u32>(this, 8).write(ga::<u32>(0x859D44).read());
-    at::<u16>(this, 0xC).write(ga::<u16>(0x859D48).read());
-    at::<u8>(this, 0xE).write(ga::<u8>(0x859D4A).read());
+pub fn running_script_init(this: RunningScript) {
+    this.name().ptr().cast::<u32>().write(ga::<u32>(0x859D44).read());
+    at::<u16>(this.ptr(), 0xC).write(ga::<u16>(0x859D48).read());
+    at::<u8>(this.ptr(), 0xE).write(ga::<u8>(0x859D4A).read());
     for o in [0x10isize, 4, 0, 0x14] {
-        at::<u32>(this, o).write(0);
+        at::<u32>(this.ptr(), o).write(0);
     }
     for k in 0..8 {
-        at::<u32>(this, 0x18 + 4 * k).write(0);
+        at::<u32>(this.ptr(), 0x18 + 4 * k).write(0);
     }
-    at::<u16>(this, 0x38).write(0);
-    at::<u32>(this, 0xCC).write(0);
+    this.stack_depth().write(0);
+    this.wake_time().write(0);
     for o in 0xC4isize..=0xC8 {
-        at::<u8>(this, o).write(0);
+        at::<u8>(this.ptr(), o).write(0);
     }
-    at::<u8>(this, 0xC9).write(0xFF);
+    this.external_type().write(-1);
     for k in 0..0x22 {
-        at::<u32>(this, 0x3C + 4 * k).write(0);
+        at::<u32>(this.ptr(), 0x3C + 4 * k).write(0);
     }
-    at::<u16>(this, 0xD0).write(0);
-    at::<u8>(this, 0xD2).write(0);
-    at::<u8>(this, 0xD4).write(0);
-    at::<u32>(this, 0xD8).write(0);
-    at::<u8>(this, 0xDC).write(0);
-    at::<u8>(this, 0xD3).write(1);
+    this.and_or_state().write(0);
+    this.not_flag().write_raw(0);
+    this.done_death_arrest().write_raw(0);
+    this.scene_skip_ip().write(0);
+    this.this_must_be_the_only_mission_running().write_raw(0);
+    this.is_death_arrest_check_enabled().write_raw(1);
 }
 
 /// `CTheScripts::ClearAllSuppressedCarModels()` (stub 0x46A7C0 → 0x156F400): the 0x28 dwords at 0xA44940
@@ -78,58 +85,64 @@ pub fn clear_all_vehicle_models_blocked_by_script() {
     }
 }
 
-/// `CScriptResourceManager::Initialise()` (stub 0x470480 → 0x1565710): 0x4B entries of 0xC bytes, each
-/// id +0 = -1, u16 type +8 = 0, script +4 = 0.
-#[hook(addr = 0x470480, conv = thiscall, name = "CScriptResourceManager::Initialise", expect = "E9 8B 52 0F 01",
-       this = "CScriptResourceManager", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn script_resource_manager_initialise(this: GPtr<u8>) {
-    for k in 0..0x4Bisize {
-        let e = this.byte_add(0xC * k);
-        at::<i32>(e, 0).write(-1);
-        at::<u16>(e, 8).write(0);
-        at::<u32>(e, 4).write(0);
-    }
-}
-
-/// `CStreamedScripts::Initialise()` (stub 0x470660 → 0x1562430): 0x52 entries of 0x20 bytes, each data +0
-/// = 0, byte +4 = 0, u16 +6 = 0xFFFF, byte +8 = 0, +0x1C = 0; then +0xA40 = 0 and the u16 count
-/// +0xA44 = 0. The body leaves ECX untouched.
-#[hook(addr = 0x470660, conv = thiscall, name = "CStreamedScripts::Initialise", expect = "E9 CB 1D 0F 01",
-       this = "CStreamedScripts", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn streamed_scripts_initialise(this: GPtr<u8>) {
-    for k in 0..0x52isize {
-        let e = this.byte_add(0x20 * k);
-        at::<u32>(e, 0).write(0);
-        at::<u8>(e, 4).write(0);
-        at::<u16>(e, 6).write(0xFFFF);
-        at::<u8>(e, 8).write(0);
-        at::<u32>(e, 0x1C).write(0);
-    }
-    at::<u32>(this, 0xA40).write(0);
-    at::<u16>(this, 0xA44).write(0);
-}
-
-/// `CStreamedScripts::RegisterScript(const char* name)` (stub 0x4706C0 → 0x156B7A0, `ret 4`): copies
-/// `name` with its terminator to `m_aScripts[count].name` (`this + count*0x20 + 8`, no length check),
-/// increments the u16 count (+0xA44) and returns `count - 1` (the new index, from the zero-extended
-/// count).
-#[hook(addr = 0x4706c0, conv = thiscall, name = "CStreamedScripts::RegisterScript", expect = "E9 DB B0 0F 01",
-       this = "CStreamedScripts", route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn streamed_scripts_register_script(this: GPtr<u8>, name: GPtr<u8>) -> i32 {
-    let cnt = at::<u16>(this, 0xA44);
-    let mut d = this.byte_add((cnt.read() as isize) << 5).byte_add(8);
-    let mut s = name;
-    loop {
-        let c = s.cast::<u8>().read();
-        d.cast::<u8>().write(c);
-        s = s.byte_add(1);
-        d = d.byte_add(1);
-        if c == 0 {
-            break;
+#[hook]
+impl ScriptResourceManager {
+    /// `CScriptResourceManager::Initialise()` (stub 0x470480 → 0x1565710): 0x4B entries of 0xC bytes, each
+    /// id +0 = -1, u16 type +8 = 0, script +4 = 0.
+    #[hook(addr = 0x470480, conv = thiscall, name = "CScriptResourceManager::Initialise", expect = "E9 8B 52 0F 01",
+           this = "CScriptResourceManager", route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn initialise(self) {
+        for k in 0..0x4Bisize {
+            let e = self.ptr().byte_add(0xC * k);
+            at::<i32>(e, 0).write(-1);
+            at::<u16>(e, 8).write(0);
+            at::<u32>(e, 4).write(0);
         }
     }
-    cnt.write(cnt.read().wrapping_add(1));
-    cnt.read() as i32 - 1
+}
+
+#[hook]
+impl StreamedScripts {
+    /// `CStreamedScripts::Initialise()` (stub 0x470660 → 0x1562430): 0x52 entries of 0x20 bytes, each data +0
+    /// = 0, byte +4 = 0, u16 +6 = 0xFFFF, byte +8 = 0, +0x1C = 0; then +0xA40 = 0 and the u16 count
+    /// +0xA44 = 0. The body leaves ECX untouched.
+    #[hook(addr = 0x470660, conv = thiscall, name = "CStreamedScripts::Initialise", expect = "E9 CB 1D 0F 01",
+           this = "CStreamedScripts", route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn initialise(self) {
+        for k in 0..0x52isize {
+            let e = self.ptr().byte_add(0x20 * k);
+            at::<u32>(e, 0).write(0);
+            at::<u8>(e, 4).write(0);
+            at::<u16>(e, 6).write(0xFFFF);
+            at::<u8>(e, 8).write(0);
+            at::<u32>(e, 0x1C).write(0);
+        }
+        self.largest_external_size().write(0);
+        self.count_of_scripts().write(0);
+    }
+
+    /// `CStreamedScripts::RegisterScript(const char* name)` (stub 0x4706C0 → 0x156B7A0, `ret 4`): copies
+    /// `name` with its terminator to `m_aScripts[count].name` (`this + count*0x20 + 8`, no length check),
+    /// increments the u16 count (+0xA44) and returns `count - 1` (the new index, from the zero-extended
+    /// count).
+    #[hook(addr = 0x4706c0, conv = thiscall, name = "CStreamedScripts::RegisterScript", expect = "E9 DB B0 0F 01",
+           this = "CStreamedScripts", route = "L2", hazards = "none", recs = "grove-walk")]
+    pub fn register_script(self, name: GPtr<u8>) -> i32 {
+        let cnt = self.count_of_scripts().ptr().cast::<u16>();
+        let mut d = self.ptr().byte_add((cnt.read() as isize) << 5).byte_add(8);
+        let mut s = name;
+        loop {
+            let c = s.cast::<u8>().read();
+            d.cast::<u8>().write(c);
+            s = s.byte_add(1);
+            d = d.byte_add(1);
+            if c == 0 {
+                break;
+            }
+        }
+        cnt.write(cnt.read().wrapping_add(1));
+        cnt.read() as i32 - 1
+    }
 }
 
 /// `CTheScripts::ReadMultiScriptFileOffsetsFromScript()` (stub 0x4867C0 → 0x1565E20): follows the
@@ -175,7 +188,7 @@ pub fn update_object_indices() {
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_REMOVE_STREAMED_SCRIPT_FROM_MEMORY,
+    HOOK_STREAMED_SCRIPTS_REMOVE_STREAMED_SCRIPT_FROM_MEMORY,
     HOOK_RUNNING_SCRIPT_INIT,
     HOOK_CLEAR_ALL_SUPPRESSED_CAR_MODELS,
     HOOK_CLEAR_ALL_VEHICLE_MODELS_BLOCKED_BY_SCRIPT,

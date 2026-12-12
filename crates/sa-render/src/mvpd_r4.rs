@@ -33,7 +33,6 @@ orig! {
     fn weather_audio_service(this: GPtr<u8>) = thiscall 0x5052F0 => unported;
 }
 
-const INTERP: usize = 0xC8130C;
 const OLD: usize = 0xC81320;
 const NEW: usize = 0xC8131C;
 const RAIN: usize = 0xC81324;
@@ -50,7 +49,7 @@ const FOGGY: &[i16] = &[9, 0x13];
 const HEAT: &[i16] = &[0x12, 0x11, 0xB, 0];
 
 fn interp() -> f32 {
-    g::<f32>(INTERP).read()
+    INTERPOLATION_VALUE.get()
 }
 
 fn one_minus_interp() -> f32 {
@@ -113,71 +112,71 @@ pub fn weather_update() {
     if g::<u8>(FRAME).read() & 0xF == 0 {
         update_weather_region(GPtr::NULL);
     }
-    if g::<u8>(0xA43088).read() != 1 {
-        let sec = X87::from_i32(i32::from(g::<u8>(0xB70150).read()));
-        let min = X87::from_i32(i32::from(g::<u8>(0xB70152).read()));
+    if REPLAY_MODE.get() != 1 {
+        let sec = X87::from_i32(i32::from(CLOCK_SECONDS.ptr().cast::<u8>().read()));
+        let min = X87::from_i32(i32::from(CLOCK_MINUTES.get()));
         let fv = sec.fmul_m(k(0x3C88_8889)).fadd(min).fmul_m(k(0x3C88_8889));
         let f = fv.to_f32();
         if jp(fv, x(interp()), 5) {
-            g::<f32>(INTERP).write(f);
+            INTERPOLATION_VALUE.set(f);
         } else {
             update_weather_region(GPtr::NULL);
             let new = g::<i16>(NEW).read();
-            let forced = g::<i16>(0xC81318).read();
+            let forced = FORCED_WEATHER_TYPE.get();
             g::<i16>(OLD).write(new);
             if forced >= 0 {
                 g::<i16>(NEW).write(forced);
-                g::<f32>(INTERP).write(f);
+                INTERPOLATION_VALUE.set(f);
             } else {
                 let cm = g::<GPtr<u8>>(0xB6F03C).read();
-                let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
+                let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
                 if jp(x(rd::<f32>(cam, 8)), x(k(0x446D_8000)), 5) {
-                    g::<f32>(INTERP).write(f);
+                    INTERPOLATION_VALUE.set(f);
                 } else {
-                    let idx = (g::<i32>(0xC81310).read() + 1) % 64;
-                    g::<i32>(0xC81310).write(idx);
+                    let idx = (WEATHER_TYPE_IN_LIST.get() + 1) % 64;
+                    WEATHER_TYPE_IN_LIST.set(idx);
                     let list = find_weather_types_list();
                     g::<i16>(NEW).write(i16::from(list.byte_add(idx as isize).cast::<i8>().read()));
-                    g::<f32>(INTERP).write(f);
+                    INTERPOLATION_VALUE.set(f);
                 }
             }
         }
     }
-    let burst = g::<u8>(0xC812CD);
-    let flash = g::<u8>(0xC812CC);
-    let when = g::<u32>(0xC812C0);
+    let burst = LIGHTNING_BURST.ptr();
+    let flash = WEATHER_LIGHTNING_FLASH.ptr().cast::<u8>();
+    let when = WHEN_TO_PLAY_LIGHTNING_SOUND.ptr();
     let both_rainy = RAINY.contains(&g::<i16>(NEW).read()) && RAINY.contains(&g::<i16>(OLD).read());
     if both_rainy
         && cam_no_rain() == 0
         && player_no_rain() == 0
-        && !x(g::<f32>(0xC8132C).read()).fcom(X87::zero()).test_parity(0x41)
+        && !x(UNDER_WATERNESS.get()).fcom(X87::zero()).test_parity(0x41)
         && g::<i32>(0xB72914).read() == 0
     {
         if burst.read() != 0 {
             if rand_at(0x72_B9E0) & 0xFF < 0x18 {
-                let diff = g::<u32>(FRAME).read().wrapping_sub(g::<u32>(0xC812C8).read());
+                let diff = g::<u32>(FRAME).read().wrapping_sub(LIGHTNING_START.get());
                 burst.write(0);
                 let d = if diff > 0x14 { 0x14 } else { diff };
-                g::<u32>(0xC812C4).write(d);
+                LIGHTNING_DURATION.set(d);
                 when.write((0x14 - d).wrapping_mul(0x96).wrapping_add(g::<u32>(TIME_MS).read()));
                 flash.write(0);
             } else {
                 let now = g::<u32>(TIME_MS).read();
-                if now.wrapping_sub(g::<u32>(0xC812BC).read()) > 0x32 {
+                if now.wrapping_sub(LIGHTNING_FLASH_LAST_CHANGE.get()) > 0x32 {
                     let was = flash.read();
                     let r = rand_at(0x72_BA5A);
                     let nf = (r as u8) & 1;
                     flash.write(nf);
                     if was != nf {
-                        g::<u32>(0xC812BC).write(g::<u32>(TIME_MS).read());
+                        LIGHTNING_FLASH_LAST_CHANGE.set(g::<u32>(TIME_MS).read());
                     }
                 }
             }
         } else {
             let r = rand_at(0x72_BA8D) & 0xFFFF;
             if r < 0xC8 {
-                g::<u32>(0xC812C8).write(g::<u32>(FRAME).read());
-                g::<u32>(0xC812BC).write(g::<u32>(TIME_MS).read());
+                LIGHTNING_START.set(g::<u32>(FRAME).read());
+                LIGHTNING_FLASH_LAST_CHANGE.set(g::<u32>(TIME_MS).read());
                 burst.write(1);
                 flash.write(1);
             } else {
@@ -191,14 +190,14 @@ pub fn weather_update() {
     let w = when.read();
     if w != 0 && g::<u32>(TIME_MS).read() > w {
         weather_audio_add_event(g(0xC81360), 0x8D);
-        let d = g::<u32>(0xC812C4).read();
+        let d = LIGHTNING_DURATION.get();
         let freq = u32::from(((d as u8).wrapping_add(0x28)) << 1);
         pad_start_shake(pad_get_pad(0), d.wrapping_mul(40).wrapping_add(0x64), freq, 0);
         when.write(0);
     }
     let old = g::<i16>(OLD).read();
     let new = g::<i16>(NEW).read();
-    let wet = g::<f32>(0xC81308);
+    let wet = WET_ROADS.ptr();
     if RAINY.contains(&old) {
         wet.write(if RAINY.contains(&new) { 1.0 } else { one_minus_interp() });
     } else {
@@ -227,8 +226,8 @@ pub fn weather_update() {
     lerp_store(0xC81300, FOGGY.contains(&old), FOGGY.contains(&new));
     lerp_store(0xC812FC, old == 9, new == 9);
     lerp_store(0xC812F8, EXTRA.contains(&old), EXTRA.contains(&new));
-    let hours = g::<u8>(0xB70153).read();
-    let rainbow = g::<f32>(0xC812E4);
+    let hours = CLOCK_HOURS.get();
+    let rainbow = RAINBOW.ptr();
     if CLOUDY.contains(&old) && SUNNY.contains(&new) && !jp(x(interp()), x(k(0x3F00_0000)), 5) && hours > 6 && hours < 0x15 {
         let v = x(interp()).fsub_m(k(0x3E80_0000));
         let a = if jp(v, X87::zero(), 5) { v } else { v.fchs() };
@@ -237,9 +236,9 @@ pub fn weather_update() {
         rainbow.write(0.0);
     }
     lerp_store(0xC812E0, SUNNY_OR_EXTRA.contains(&old), SUNNY_OR_EXTRA.contains(&new));
-    let glare = g::<f32>(0xC812E0);
+    let glare = SUN_GLARE.ptr();
     if !x(glare.read()).fcom(X87::zero()).test_any(0x41) {
-        let t = g::<i32>(0xB79FD0).read() as isize;
+        let t = CURRENT_STORED_VALUE.ptr().cast::<i32>().read() as isize;
         let mut sz = x(g::<f32>(0xB7CA58).byte_add(t * 12).read()).fmul_m(k(0x40E0_0000));
         if !jp(X87::one(), sz, 5) {
             sz = X87::one();
@@ -250,24 +249,24 @@ pub fn weather_update() {
         } else if !jp(X87::one(), x(glare.read()), 5) {
             glare.write(1.0);
         }
-        if g::<u8>(0xC7C714).read() == 0 {
+        if SNAPSHOT_ACTIVE.ptr().cast::<u8>().read() == 0 {
             let r = rand_at(0x72_C0BE) & 0x1F;
             glare.write(X87::from_i32(r).fmul_m(k(0x3BE5_6042)).fsubr_m(k(ONE)).fmul_m(glare.read()).to_f32());
         }
     }
     lerp_store(0xC812DC, HEAT.contains(&old), HEAT.contains(&new));
-    let mut speed = g::<u32>(0x8D50DC).read();
-    let haze = g::<f32>(0xC812DC);
+    let mut speed = HEAT_HAZE_FX_FADE_SPEED.get();
+    let haze = WEATHER_HEAT_HAZE.ptr();
     if !x(haze.read()).fcom(X87::zero()).test_any(0x41) {
-        let minutes = u32::from(g::<u8>(0xB70152).read());
-        let hstart = g::<i32>(0x8D50D4).read();
-        let hend = g::<i32>(0x8D50D8).read();
+        let minutes = u32::from(CLOCK_MINUTES.get());
+        let hstart = HEAT_HAZE_FX_HOUR_OF_DAY_START.get();
+        let hend = HEAT_HAZE_FX_HOUR_OF_DAY_END.get();
         let h = i32::from(hours);
-        let changed = minutes != g::<u32>(0x8D6078).read();
-        g::<u32>(0xC812D8).write(0);
+        let changed = minutes != HEAT_HAZE_FX_LAST_MINUTE.get();
+        WEATHER_HEAT_HAZE_CONTROL.set(0);
         let fade_in = h >= hstart && h < hend;
         let fade_out = h >= hend;
-        let fade = g::<f32>(0xC81448);
+        let fade = HEAT_HAZE_FX_FADE.ptr();
         let outside = g::<i32>(0xB72914).read() == 0
             && rd::<u8>(find_player_ped(-1), 0x2F) == 0
             && cam_no_rain() == 0
@@ -284,11 +283,11 @@ pub fn weather_update() {
                 }
                 ctl = x(fade.read());
             } else {
-                ctl = x(g::<f32>(0xC812D8).read());
+                ctl = x(WEATHER_HEAT_HAZE_CONTROL.ptr().cast::<f32>().read());
             }
             do_out = fade_out;
         } else {
-            speed = g::<u32>(0x8D50E0).read();
+            speed = HEAT_HAZE_FX_INSIDE_BUILDING_FADE_SPEED.get();
             ctl = X87::zero();
         }
         if do_out {
@@ -300,13 +299,13 @@ pub fn weather_update() {
             }
             ctl = x(fade.read());
         }
-        g::<f32>(0xC812D8).write(ctl.fmul_m(haze.read()).to_f32());
-        g::<u32>(0x8D6078).write(minutes);
+        WEATHER_HEAT_HAZE_CONTROL.ptr().cast::<f32>().write(ctl.fmul_m(haze.read()).to_f32());
+        HEAT_HAZE_FX_LAST_MINUTE.set(minutes);
     }
     let wf = g::<u16>(0xB7C540).read();
     let v = X87::from_i32(i32::from(wf)).fmul_m(k(0x3C23_D70A));
-    let ctl = g::<f32>(0xC81444);
-    let active = g::<u8>(0xC81440);
+    let ctl = WATER_FOG_FX_FADE.ptr();
+    let active = WATER_FOG_FX_FADING_OUT.ptr();
     if wf == 0 {
         ctl.write(0.0);
     }
@@ -325,7 +324,7 @@ pub fn weather_update() {
             active.write(0);
         }
     }
-    let wfx = g::<f32>(0xC81338);
+    let wfx = WATER_FOG_FX.ptr();
     let u = x(ctl.read()).fmul_m(k(0x3FB3_3333));
     wfx.write(u.to_f32());
     if !jp(u, X87::zero(), 5) {
@@ -336,7 +335,7 @@ pub fn weather_update() {
     let wind_t = |i: i16| g::<f32>(0x8D5E50).byte_add(isize::from(i) * 4).read();
     let wind = x(wind_t(old)).fmul(X87::one().fsub_m(interp())).fadd(x(wind_t(new)).fmul_m(interp())).to_f32();
     g::<f32>(0xC812F0).write(wind);
-    let wc = g::<f32>(0xC812EC);
+    let wc = WIND_CLIPPED.ptr();
     if jp(X87::one(), x(wind), 5) {
         wc.write(wind);
     } else {
@@ -347,13 +346,13 @@ pub fn weather_update() {
     let scl = |i: u32| g::<f32>(0x8D5FF8).byte_add((i & 0xF) as isize * 4).read();
     let wd = x(wc.read()).fmul_m(k(0x3F33_3333)).to_f32();
     g::<f32>(0xC813E0).write(wd);
-    g::<f32>(0xC813E4).write(wd);
+    WIND_DIR_Y.set(wd);
     let e = (now >> 10) & 0xF;
     let a = fild_u32(now & 0x3FF).fmul_m(k(0x3A80_0000)).fmul_m(k(0x4049_0FDB)).fcos().fmul_m(k(0x3F00_0000)).fsubr_m(k(0x3F00_0000)).to_f32();
     let b = X87::one().fsub_m(a).to_f32();
     let wcv = wc.read();
     let mut wx = x(a).fmul_m(off(e + 1)).fadd(x(b).fmul_m(off(e))).fmul_m(wcv).fmul_m(k(0x3ECC_CCCD)).fadd_m(g::<f32>(0xC813E0).read());
-    let mut wy = x(b).fmul_m(off(e + 3)).fadd(x(a).fmul_m(off(e + 4))).fmul_m(wcv).fmul_m(k(0x3ECC_CCCD)).fadd_m(g::<f32>(0xC813E4).read());
+    let mut wy = x(b).fmul_m(off(e + 3)).fadd(x(a).fmul_m(off(e + 4))).fmul_m(wcv).fmul_m(k(0x3ECC_CCCD)).fadd_m(WIND_DIR_Y.get());
     let wz = x(b).fmul_m(off(e + 6)).fadd(x(a).fmul_m(off(e + 7))).fmul_m(wcv).fmul_m(k(0x3E4C_CCCD)).to_f32();
     g::<f32>(0xC813E8).write(wz);
     let gust = x(wcv).fsub_m(k(0x3F00_0000)).fmul_m(k(0x3ECC_CCCD));
@@ -371,21 +370,21 @@ pub fn weather_update() {
     let m = X87::one().fsub(a3).fmul_m(scl(e3)).fadd(a3.fmul_m(scl(e3 + 1)));
     let mf = m.to_f32();
     g::<f32>(0xC813E0).write(m.fmul(wx).to_f32());
-    g::<f32>(0xC813E4).write(x(mf).fmul(wy).to_f32());
+    WIND_DIR_Y.set(x(mf).fmul(wy).to_f32());
     g::<f32>(0xC813E8).write(x(mf).fmul_m(g::<f32>(0xC813E8).read()).to_f32());
     let wc2 = x(wc.read()).fadd_m(k(0x3E99_999A));
     if jp(X87::one(), wc2, 5) {
-        g::<f32>(0xC812E8).write(wc2.to_f32());
+        RW_WAVYNESS.set(wc2.to_f32());
     } else {
-        g::<f32>(0xC812E8).write(1.0);
+        RW_WAVYNESS.set(1.0);
     }
-    let cap = X87::one().fsub_m(g::<f32>(0xC8132C).read());
+    let cap = X87::one().fsub_m(UNDER_WATERNESS.get());
     if jp(x(g::<f32>(RAIN).read()), cap, 5) {
         g::<f32>(RAIN).write(cap.to_f32());
     }
-    let hours = g::<u8>(0xB70153).read();
-    let night = g::<f32>(0xC812A8);
-    let minf = || X87::from_i32(i32::from(g::<u8>(0xB70152).read())).fmul_m(k(0x3C88_8889));
+    let hours = CLOCK_HOURS.get();
+    let night = TRAFFIC_LIGHTS_BRIGHTNESS.ptr();
+    let minf = || X87::from_i32(i32::from(CLOCK_MINUTES.get())).fmul_m(k(0x3C88_8889));
     if hours > 0x14 || hours <= 5 {
         night.write(1.0);
     } else if hours > 0x13 {
@@ -400,9 +399,9 @@ pub fn weather_update() {
     let mx = if x(fog()).fcom(x(rain())).test_any(0x41) { rain() } else { fog() };
     if jp(X87::one(), x(mx), 5) {
         let v = if x(fog()).fcom(x(rain())).test_any(0x41) { rain() } else { fog() };
-        g::<f32>(0xC812D0).write(v);
+        HEADLIGHTS_SPECTRUM.set(v);
     } else {
-        g::<f32>(0xC812D0).write(1.0);
+        HEADLIGHTS_SPECTRUM.set(1.0);
     }
     for src in [0xC81308usize, 0xC81300, RAIN] {
         if x(night.read()).fcom(x(g::<f32>(src).read())).test_any(0x41) {
@@ -420,7 +419,7 @@ pub fn weather_update() {
     }
     if SUNNY_OR_EXTRA.contains(&g::<i16>(NEW).read())
         && g::<i32>(0xB72914).read() == 0
-        && g::<u8>(0xB5F851).read() == 0
+        && CUTSCENE_RUNNING.get() == 0
         && g::<u8>(FRAME).read() & 7 == 0
         && talking
     {
@@ -561,7 +560,7 @@ pub fn plant_mgr_render() {
     rs(0x1E, 0);
     rs(0x1D, 8);
     for mode in 0..4u32 {
-        let tex_tbl = g::<GPtr<u8>>(0xC039E0).byte_add(mode as isize * 4).read();
+        let tex_tbl = GRASS_TEXTURES_PTR.ptr().byte_add(mode as isize * 4).read();
         let mut t = g::<GPtr<u8>>(0xC03988).byte_add(mode as isize * 4).read();
         while !t.is_null() {
             if rd::<u8>(t, 0x48) & 1 != 0 {
@@ -570,8 +569,8 @@ pub fn plant_mgr_render() {
                     let slot = sp.byte_add(0x14 + j * 0x28);
                     let r = rd::<u32>(t, 0x30);
                     let centre = t.byte_add(0x24);
-                    if camera_is_sphere_visible_m(g(0xB6F028), centre, f32::from_bits(r), GPtr::from_addr(0xB6FA74)) == 0
-                        && (g::<u8>(0xB6F998).read() == 0 || camera_is_sphere_visible_m(g(0xB6F028), centre, f32::from_bits(r), GPtr::from_addr(0xB6FABC)) == 0)
+                    if camera_is_sphere_visible_m(g(0xB6F028), centre, f32::from_bits(r), CAMERA_VIEW_MATRIX.ptr().cast()) == 0
+                        && (CAMERA_MIRROR_ACTIVE.get() == 0 || camera_is_sphere_visible_m(g(0xB6F028), centre, f32::from_bits(r), CAMERA_MIRROR_VIEW_MATRIX.ptr().cast()) == 0)
                     {
                         continue;
                     }
@@ -588,7 +587,7 @@ pub fn plant_mgr_render() {
                     pl[13] = rd::<u32>(slot, -4);
                     pl[14] = rd::<u32>(slot, 0);
                     pl[15] = tex_tbl.cast::<u32>().wrapping_index(i32::from(slot.byte_add(-0xE).cast::<u16>().read())).read();
-                    let d = x(g::<f32>(0x8D12C0).read());
+                    let d = x(DN_BALANCE.get());
                     let lv = rd::<u8>(t, 0x47);
                     let lo = X87::from_i32(i32::from(lv & 0xF)).fmul_m(k(0x3D08_8889));
                     let hi = X87::from_i32(i32::from(lv >> 4)).fmul_m(k(0x3D08_8889));
@@ -620,6 +619,55 @@ pub fn plant_mgr_render() {
 use sa_world::bindings::entity_register_reference;
 use sa_core::bindings::memory_malloc as memory_mgr_malloc;
 use sa_world::bindings::entity_get_col_model as get_col_model;
+use crate::building_dn::DN_BALANCE;
+use crate::clouds_render::RAINBOW;
+use crate::clouds_render::UNDER_WATERNESS;
+use crate::clouds_render::WIND_DIR_Y;
+use crate::coronas_render::HEADLIGHTS_SPECTRUM;
+use crate::postfx_render::WEATHER_HEAT_HAZE;
+use crate::postfx_render::WEATHER_HEAT_HAZE_CONTROL;
+use crate::stencilshadows::ACTIVE_OBJECTS;
+use crate::stencilshadows::FREE_OBJECTS;
+use crate::timecycle::CURRENT_STORED_VALUE;
+use crate::water_render::RW_WAVYNESS;
+use crate::water_wake_segment::WIND_CLIPPED;
+use crate::waterlevel::SUN_GLARE;
+use crate::waterlevel::WATER_FOG_FX;
+use crate::weather::FORCED_WEATHER_TYPE;
+use crate::weather::INTERPOLATION_VALUE;
+use crate::weather::WEATHER_TYPE_IN_LIST;
+use crate::weather::WHEN_TO_PLAY_LIGHTNING_SOUND;
+use sa_anim::cutscene::CUTSCENE_RUNNING;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::light::CLOCK_SECONDS;
+use sa_core::light::WEATHER_LIGHTNING_FLASH;
+use sa_core::timer::SNAPSHOT_ACTIVE;
+use sa_world::collision::surface::WET_ROADS;
+use sa_world::world::common::CAMERA_MIRROR_ACTIVE;
+use sa_world::world::common::CAMERA_MIRROR_VIEW_MATRIX;
+use sa_world::world::common::CAMERA_VIEW_MATRIX;
+use sa_world::world::common::CAM_VECTOR;
+use sa_world::world::replay_playback::REPLAY_MODE;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static HEAT_HAZE_FX_HOUR_OF_DAY_START @ 0x8D50D4: i32 = 10;
+    pub static HEAT_HAZE_FX_HOUR_OF_DAY_END @ 0x8D50D8: i32 = 19;
+    pub static HEAT_HAZE_FX_FADE_SPEED @ 0x8D50DC: u32 = 0x3d4ccccd;
+    pub static HEAT_HAZE_FX_INSIDE_BUILDING_FADE_SPEED @ 0x8D50E0: u32 = 0x3f000000;
+    pub static HEAT_HAZE_FX_LAST_MINUTE @ 0x8D6078: u32 = 0xffffffff;
+    pub static GRASS_TEXTURES_PTR @ 0xC039E0: GPtr<u8> = GPtr::NULL;
+    pub static TRAFFIC_LIGHTS_BRIGHTNESS @ 0xC812A8: f32 = 0.0;
+    pub static LIGHTNING_FLASH_LAST_CHANGE @ 0xC812BC: u32 = 0;
+    pub static LIGHTNING_DURATION @ 0xC812C4: u32 = 0;
+    pub static LIGHTNING_START @ 0xC812C8: u32 = 0;
+    pub static LIGHTNING_BURST @ 0xC812CD: u8 = 0;
+    pub static WATER_FOG_FX_FADING_OUT @ 0xC81440: u8 = 0;
+    pub static WATER_FOG_FX_FADE @ 0xC81444: f32 = 0.0;
+    pub static HEAT_HAZE_FX_FADE @ 0xC81448: f32 = 0.0;
+}
+
 orig! {
     /// `CStencilShadows::UpdateHierarchy(CStencilShadowObject** first, CStencilShadowObject** last,
     /// CStencilShadowObject*)` (0x710BC0)
@@ -632,7 +680,7 @@ orig! {
 #[hook(addr = 0x710BA0, conv = cdecl, name = "FUN_00710ba0", expect = "A1 6C A1 C6 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn stencil_find_object(owner: u32) -> GPtr<u8> {
-    let mut o = g::<GPtr<u8>>(0xC6A16C).read();
+    let mut o = ACTIVE_OBJECTS.ptr().cast::<GPtr<u8>>().read();
     while !o.is_null() {
         if rd::<u32>(o, 0) == owner {
             return o;
@@ -673,7 +721,7 @@ pub fn stencil_object_setup(this: GPtr<u8>, owner: GPtr<u8>, ty: u32) -> GPtr<u8
     let buf = memory_mgr_malloc(n15.wrapping_mul(12) as u32, 0);
     this.byte_add(0x10).cast::<u32>().write(buf.addr() as u32);
     entity_register_reference(GPtr::<u8>::from_addr(rd::<u32>(this, 0) as usize).into(), this);
-    stencil_update_hierarchy(g(0xC6A168), g(0xC6A16C), this);
+    stencil_update_hierarchy(FREE_OBJECTS.ptr().cast(), ACTIVE_OBJECTS.ptr().cast(), this);
     this
 }
 

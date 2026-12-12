@@ -2,11 +2,13 @@
 
 use sa_core::abi::HookReg;
 use crate::bindings::{find_police_boat_mission, find_police_car_mission, find_police_car_speed};
+
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne_mask, jp5, model_info, rand_at, rand_frac, rd, wr, x, xi};
+
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -14,9 +16,13 @@ pub const GLOBALS: &[GlobalDesc] = &[];
 use sa_core::bindings::boat_ctor;
 use sa_world::bindings::camera_is_sphere_visible;
 use crate::bindings::choose_police_car_model;
+
 use crate::bindings::find_node_closest_to_coors;
+
 use crate::bindings::get_position;
+
 use crate::bindings::pick_gang_car;
+
 use sa_core::bindings::train_ctor;
 use sa_core::bindings::general_random_int_in_range as random_int_in_range;
 use sa_stream::bindings::pick_random_car;
@@ -30,6 +36,7 @@ use sa_core::bindings::quad_bike_ctor;
 use sa_core::bindings::trailer_ctor;
 use sa_world::bindings::vehicle_new;
 use crate::bindings::gang_war_fighting_going_on;
+
 use sa_world::bindings::vector_ctor_iterator as eh_vector_ctor_iter;
 orig! {
     /// `CPathFind::Find2NodesForCarCreation(CVector, CNodeAddress*, CNodeAddress*, bool)` (0x452090, `ret 0x18`)
@@ -37,7 +44,7 @@ orig! {
     /// `CompressedVector2D` → `CVector` (0x420A60, `ret 4`)
     fn uncompress(v: GPtr<i16>, out: GPtr<f32>) -> GPtr<f32> = thiscall 0x420A60 => crate::pathfind::compressed_vector2d_uncompress;
     /// `CPathFind::ThisNodeWillLeadIntoADeadEnd(CPathNode*, CPathNode*)` (0x44D310, `ret 8`)
-    fn this_node_will_lead_into_a_dead_end(this: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) -> u8 = thiscall 0x44D310 => crate::pathfind::this_node_will_lead_into_a_dead_end;
+    fn this_node_will_lead_into_a_dead_end(this: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) -> u8 = thiscall 0x44D310 => crate::views::PathFind::this_node_will_lead_into_a_dead_end_port;
     /// CRT `sprintf` (0x821BB5) with four int arguments
     fn sprintf4(buf: GPtr<u8>, fmt: GPtr<u8>, a: u32, b: u32, c: u32, d: u32) -> i32 = cdecl 0x821BB5 => unported;
 }
@@ -156,10 +163,10 @@ pub fn choose_model(zone_type: GPtr<i32>) -> i32 {
     let c23 = x(p(0xC0BC38)).fadd_m(p(0xC0BC3C)).fdiv_m(tot);
     if !le(c23) || gang_flag {
         // 0x424E52: gang car
-        if g::<u8>(0xC0FCB2).read() != 0 {
+        if crate::population::POP_FLAGS.ptr().cast::<u8>().read() != 0 {
             return -1;
         }
-        let dens = g::<GPtr<u8>>(0xC0BC68).read();
+        let dens = crate::popcycle::CURR_ZONE_INFO.get();
         let sum: i32 = (0..10).map(|i| i32::from(dens.byte_add(i).read())).sum();
         if sum <= 0 {
             return -1;
@@ -200,7 +207,7 @@ pub fn choose_model(zone_type: GPtr<i32>) -> i32 {
     }
     let c123 = x(p(0xC0BC34)).fadd_m(p(0xC0BC38)).fadd_m(p(0xC0BC3C)).fdiv_m(tot);
     if !le(c123) {
-        if gang_war_fighting_going_on() != 0 || g::<u8>(0xC0FCB4).read() != 0 {
+        if gang_war_fighting_going_on() != 0 || crate::population::POP_FLAGS.ptr().cast::<u8>().wrapping_index(2).read() != 0 {
             return -1;
         }
         zone_type.write(0xD);
@@ -268,7 +275,7 @@ pub fn generate_car_creation_coors2(
     let dx = x(px).fsub_m(g::<f32>(0x9690EC).read());
     let dy = x(py).fsub_m(g::<f32>(0x9690F0).read());
     let d = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt();
-    let now = || g::<u32>(0xB7CB84).read();
+    let now = || sa_core::timer::TIME_MS.get();
     if !jne_mask(d, x(10.0), 0x41) || now() > g::<u32>(0x9690E8).read() {
         find_2_nodes_for_car_creation(the_paths(), px, py, pz, g(0x969104), g(0x969100), 1);
         find_2_nodes_for_car_creation(the_paths(), px, py, pz, g(0x9690FC), g(0x9690F8), 0);
@@ -278,20 +285,20 @@ pub fn generate_car_creation_coors2(
         g::<f32>(0x9690F4).write(pz);
         let a = u32::from(g::<u16>(0x969104).read());
         if a != 0xFFFF && !path_nodes(a).is_null() {
-            let n = path_nodes(a).byte_add((u32::from(g::<u16>(0x969106).read()) * 0x1C) as isize);
-            let navi_links = g::<GPtr<u16>>((0x96FDF4 + u32::from(rd::<u16>(n, 0x12)) * 4) as usize).read();
-            let nl = u32::from(navi_links.wrapping_index(i32::from(rd::<i16>(n, 0x10))).read());
+            let n = PathNode::from(path_nodes(a).byte_add((u32::from(g::<u16>(0x969106).read()) * 0x1C) as isize));
+            let navi_links = g::<GPtr<u16>>((0x96FDF4 + u32::from(n.area_id().read()) * 4) as usize).read();
+            let nl = u32::from(navi_links.wrapping_index(i32::from(n.base_link_id().read())).read());
             let ar = nl >> 10;
             if !path_nodes(ar).is_null() {
                 let navi = g::<GPtr<u8>>((0x96F974 + ar * 4) as usize).read();
-                let link = navi.byte_add(((nl & 0x3FF) * 0xE) as isize);
-                let b = rd::<u8>(link, 0xB);
-                let flag = g::<u8>(0xC0FCB5);
+                let link = CarPathLink::from(navi.byte_add(((nl & 0x3FF) * 0xE) as isize));
+                let b = link.lanes().read().bits();
+                let flag = crate::population::POP_FLAGS.ptr().cast::<u8>().wrapping_index(3);
                 if b & 7 < 2 && b & 0x38 < 0x10 {
                     flag.write(0);
                 } else {
                     let mut tmp = [0f32; 3];
-                    let c = uncompress(link.cast(), GPtr::from_raw(tmp.as_mut_ptr()));
+                    let c = uncompress(link.ptr().cast(), GPtr::from_raw(tmp.as_mut_ptr()));
                     let ex = x(c.read()).fsub_m(px);
                     let ey = x(c.wrapping_index(1).read()).fsub_m(py);
                     let e = ey.fmul(ey).fadd(ex.fmul(ex)).fsqrt();
@@ -299,7 +306,7 @@ pub fn generate_car_creation_coors2(
                         flag.write(0);
                     } else {
                         flag.write(1);
-                        if rd::<u8>(n, 0x19) & 0x30 < 0x20 {
+                        if rd::<u8>(n.into(), 0x19) & 0x30 < 0x20 {
                             flag.write(0);
                         }
                     }
@@ -346,7 +353,7 @@ pub fn generate_car_creation_coors2(
     visited[0] = start;
     let mut count = 1usize;
     let mut acc = 0f32;
-    let cam = g::<u8>(0xB6F028);
+    let cam = sa_world::world::common::THE_CAMERA.ptr().cast::<u8>();
     let outp = |i: i32| out.wrapping_index(i);
     loop {
         // 0x4244F0: outer loop
@@ -360,21 +367,21 @@ pub fn generate_car_creation_coors2(
         }
         let cn = nodes.byte_add(((cur >> 16) * 0x1C) as isize);
         let num = i32::from(rd::<u8>(cn, 0x18) & 0xF);
-        g::<i32>(0x969078).write(num);
-        let off = rand_at(0x424540) % g::<i32>(0x969078).read();
-        g::<i32>(0x969074).write(off);
+        crate::carctrl::SEQUENCE_ELEMENTS.set(num);
+        let off = rand_at(0x424540) % crate::carctrl::SEQUENCE_ELEMENTS.get();
+        crate::carctrl::SEQUENCE_RANDOM_OFFSET.set(off);
         let other_way = ((rand_at(0x424552) as u8) >> 4) & 1;
-        g::<u8>(0x969070).write(other_way);
+        crate::carctrl::SEQUENCE_OTHER_WAY.set(other_way);
         let mut i = 0i32;
-        let mut j = g::<i32>(0x969074).read() + g::<i32>(0x969078).read();
+        let mut j = crate::carctrl::SEQUENCE_RANDOM_OFFSET.get() + crate::carctrl::SEQUENCE_ELEMENTS.get();
         let (next, nn) = loop {
             // 0x424578: inner loop over the links
             if i >= num {
                 return 0;
             }
-            let elems = g::<i32>(0x969078).read();
-            let k = if g::<u8>(0x969070).read() != 0 {
-                (i + g::<i32>(0x969074).read()) % elems
+            let elems = crate::carctrl::SEQUENCE_ELEMENTS.get();
+            let k = if crate::carctrl::SEQUENCE_OTHER_WAY.get() != 0 {
+                (i + crate::carctrl::SEQUENCE_RANDOM_OFFSET.get()) % elems
             } else {
                 j % elems
             };
@@ -546,7 +553,9 @@ pub fn generate_car_creation_coors2(
 }
 
 use crate::bindings::should_car_stop_for_bridge;
+
 use crate::bindings::should_car_stop_for_light;
+
 use sa_world::bindings::entity_get_is_on_screen;
 use sa_world::bindings::camera_get_look_direction;
 use sa_world::bindings::get_clump_alpha;
@@ -582,42 +591,42 @@ fn in_hideout(veh: GPtr<u8>) -> bool {
 /// abandoned cars (> 5 s real physics, 2D > 22 m, ...), and burnt wrecks (60 s, 3D > 6.5 m). The original keeps
 /// the range in its own argument slot (not visible to callers).
 #[hook(addr = 0x424F80, conv = cdecl, name = "CCarCtrl::PossiblyRemoveVehicle", expect = "83 EC 2C 56 8B 74 24 34")]
-pub fn possibly_remove_vehicle(veh: GPtr<u8>) {
-    if rd::<u8>(veh, 0x485) != 0 {
+pub fn possibly_remove_vehicle(veh: Vehicle) {
+    if veh.num_getting_in().read() != 0 {
         return;
     }
-    if rd::<u8>(veh, 0x42B) & 8 != 0 && !rd::<GPtr<u8>>(veh, 0x41C).is_null() {
+    if veh.vehicle_flags().byte_intersects(VehicleFlags::PART_OF_CONVOY) && !veh.auto_pilot().target_entity().get().is_null() {
         return;
     }
-    let now = || g::<u32>(0xB7CB84).read();
+    let now = || sa_core::timer::TIME_MS.get();
     let mut cen = [0f32; 3];
-    let deletable = rd::<u8>(veh, 0x428) & 8 == 0
-        && vehicle_can_be_deleted(veh) != 0
-        && is_this_car_being_targetted_by_any_crane(veh) == 0;
+    let deletable = !veh.vehicle_flags().byte_intersects(VehicleFlags::IS_LOCKED)
+        && vehicle_can_be_deleted(veh.into()) != 0
+        && is_this_car_being_targetted_by_any_crane(veh.into()) == 0;
     if deletable {
-        if rd::<u8>(veh, 0x42A) & 4 != 0 && get_clump_alpha(rd::<GPtr<u8>>(veh, 0x18)) == 0 {
-            kill(veh);
+        if veh.vehicle_flags().byte_intersects(VehicleFlags::FADE_OUT) && get_clump_alpha(veh.rw_object().read()) == 0 {
+            kill(veh.into());
             return;
         }
-        let c = find_player_centre_of_world(i32::from(g::<u8>(0xB7CD74).read())).cast::<f32>();
+        let c = find_player_centre_of_world(i32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get())).cast::<f32>();
         cen = [c.read(), c.wrapping_index(1).read(), c.wrapping_index(2).read()];
-        let p = entity_pos(veh);
+        let p = entity_pos(veh.into());
         let dx = x(p.read()).fsub_m(cen[0]);
         let dy = x(p.wrapping_index(1).read()).fsub_m(cen[1]);
         let dist = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt().to_f32();
         let small = entity_get_is_on_screen(veh.into()) == 0 && {
-            let cam = (u32::from(g::<u8>(0xB6F081).read()) * 0x238) as usize;
+            let cam = (u32::from(sa_core::input::CAMERA_ACTIVE_CAM.get()) * 0x238) as usize;
             g::<u8>(cam + 0xB6F1A4).read() == 0
                 && g::<u8>(cam + 0xB6F1A5).read() == 0
                 && g::<u8>(cam + 0xB6F1A3).read() == 0
                 && camera_get_look_direction(g(0xB6F028)) != 0
-                && rd::<u8>(veh, 0x4A4) != 3
-                && rd::<u16>(veh, 0x22) != 0x1A0
-                && rd::<u16>(veh, 0x22) != 0x197
-                && rd::<u8>(veh, 0x428) & 1 == 0
-                && rd::<u8>(veh, 0x42B) & 2 == 0
-                && now() >= rd::<u32>(veh, 0x4D0)
-                && rd::<u8>(veh, 0x42C) & 0x40 == 0
+                && veh.created_by().read() != 3
+                && veh.model_index().read() != 0x1A0
+                && veh.model_index().read() != 0x197
+                && !veh.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER)
+                && !veh.vehicle_flags().byte_intersects(VehicleFlags::IS_CAR_PARK_VEHICLE)
+                && now() >= veh.time_till_we_need_this_car().read()
+                && !veh.vehicle_flags2().byte_intersects(VehicleFlags2::NEVER_USE_SMALLER_REMOVAL_RANGE)
         };
         let mut r = if small {
             45.0
@@ -627,101 +636,107 @@ pub fn possibly_remove_vehicle(veh: GPtr<u8>) {
         if !jp5(x(g::<f32>(0xB6F9B4).read()), x(f32::from_bits(0xBF66_6666))) {
             r = 70.0;
         }
-        let ext = xi(i32::from(rd::<i16>(veh, 0x4A6))).to_f32();
+        let ext = xi(i32::from(veh.extended_removal_range().read())).to_f32();
         let e = X87::from_f64_exact(float_max(ext, 170.0).to_f64());
         let thr = e.fmul_m(r).fmul_m(f32::from_bits(0x3BC0_C0C1));
-        if !jp5(thr, x(dist)) && rd::<u8>(veh, 0x3BA) != 0x3B && !in_hideout(veh) {
-            if is_this_vehicle_interesting(veh) != 0 {
-                wr::<u8>(veh, 0xB8, 10);
+        if !jp5(thr, x(dist)) && veh.auto_pilot().car_mission().read() != 0x3B && !in_hideout(veh.into()) {
+            if is_this_vehicle_interesting(veh.into()) != 0 {
+                veh.fake_physics().write(10);
                 return;
             }
             if entity_get_is_on_screen(veh.into()) != 0 {
-                wr::<u8>(veh, 0x42A, rd::<u8>(veh, 0x42A) | 4);
+                veh.vehicle_flags().byte_insert(VehicleFlags::FADE_OUT);
                 return;
             }
-            kill(veh);
+            kill(veh.into());
             return;
         }
         // 0x4251B5
-        let s = rd::<u8>(veh, 0x36) >> 3;
+        let s = veh.info().status().get();
         if s == 2 {
-            let uz = x(rd::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x28));
+            let uz = x(veh.matrix().get().up().z().read());
             let a = if jp5(uz, x(0.0)) { uz } else { uz.fchs() };
             if !jp5(a, x(f32::from_bits(0x3F3D_70A4))) {
-                kill(veh);
+                kill(veh.into());
                 return;
             }
         }
         if (s == 3 || s == 5)
-            && matches!(rd::<u32>(veh, 0x594), 3 | 4)
-            && (rd::<u32>(veh, 0x1C) >> 4) & 1 != 0
+            && matches!( veh.sub_kind().read().into_raw() as u32, 3 | 4)
+            && (Entity::from(veh).flags().read().bits() >> 4) & 1 != 0
         {
-            kill(veh);
+            kill(veh.into());
             return;
         }
     }
     // 0x425236: stuck / abandoned
-    let sub = rd::<u32>(veh, 0x594);
+    let sub = veh.sub_kind().read().into_raw() as u32;
     let cenp = GPtr::from_raw(cen.as_mut_ptr());
-    if sub != 3 && sub != 4 && rd::<u8>(veh, 0x3BB) != 0xC {
-        let s = rd::<u8>(veh, 0x36) >> 3;
-        let style = rd::<u8>(veh, 0x3B9);
+    if sub != 3 && sub != 4 && veh.auto_pilot().temp_action().read() != 0xC {
+        let s = veh.info().status().get();
+        let style = veh.auto_pilot().car_driving_style().read();
         if s == 2 || (s == 3 && (style == 0 || style == 4)) {
             let t = now();
-            let ok = t.wrapping_sub(rd::<u32>(veh, 0x3B0)) > 5000
-                && rd::<u32>(veh, 0x4D0) == 0
+            let ok = t.wrapping_sub(veh.auto_pilot().time_switched_to_real_physics().read()) > 5000
+                && veh.time_till_we_need_this_car().read() == 0
                 && t != 0
                 && entity_get_is_on_screen(veh.into()) == 0
                 && {
                     let mut d = [0f32; 3];
-                    let dp = GPtr::<u8>::cast::<f32>(vector_sub(GPtr::<f32>::cast::<u8>(GPtr::from_raw(d.as_mut_ptr())), GPtr::<f32>::cast::<u8>(entity_pos(veh)), cenp.cast::<u8>()));
+                    let dp = GPtr::<u8>::cast::<f32>(vector_sub(GPtr::<f32>::cast::<u8>(GPtr::from_raw(d.as_mut_ptr())), GPtr::<f32>::cast::<u8>(entity_pos(veh.into())), cenp.cast::<u8>()));
                     let dy = x(dp.wrapping_index(1).read());
                     let dx = x(dp.read());
                     let l = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt();
                     !jne_mask(l, x(22.0), 0x41)
                 }
-                && is_this_vehicle_interesting(veh) == 0
-                && rd::<u8>(veh, 0x428) & 8 == 0
-                && vehicle_can_be_deleted(veh) != 0
-                && should_car_stop_for_light(veh, 1) == 0
-                && should_car_stop_for_bridge(veh) == 0
-                && !in_hideout(veh);
+                && is_this_vehicle_interesting(veh.into()) == 0
+                && !veh.vehicle_flags().byte_intersects(VehicleFlags::IS_LOCKED)
+                && vehicle_can_be_deleted(veh.into()) != 0
+                && should_car_stop_for_light(veh.into(), 1) == 0
+                && should_car_stop_for_bridge(veh.into()) == 0
+                && !in_hideout(veh.into());
             if ok {
-                kill(veh);
+                kill(veh.into());
                 return;
             }
         }
     }
     // 0x425379: burnt wrecks
-    if rd::<u8>(veh, 0x36) & 0xF8 != 0x28 {
+    if veh.info().status().get() != 5 {
         return;
     }
-    let blown = rd::<u32>(veh, 0x4D8);
+    let blown = veh.time_when_blowed_up().read();
     if blown == 0 {
         return;
     }
     let t = now();
-    if t <= blown.wrapping_add(60000) || t <= rd::<u32>(veh, 0x4D0) || entity_get_is_on_screen(veh.into()) != 0 {
+    if t <= blown.wrapping_add(60000) || t <= veh.time_till_we_need_this_car().read() || entity_get_is_on_screen(veh.into()) != 0 {
         return;
     }
     let mut d = [0f32; 3];
-    let dp = GPtr::<u8>::cast::<f32>(vector_sub(GPtr::<f32>::cast::<u8>(GPtr::from_raw(d.as_mut_ptr())), GPtr::<f32>::cast::<u8>(entity_pos(veh)), cenp.cast::<u8>()));
+    let dp = GPtr::<u8>::cast::<f32>(vector_sub(GPtr::<f32>::cast::<u8>(GPtr::from_raw(d.as_mut_ptr())), GPtr::<f32>::cast::<u8>(entity_pos(veh.into())), cenp.cast::<u8>()));
     let sq = X87::from_f64_exact(vector_squared_magnitude(dp.cast::<u8>()).to_f64());
-    if jne_mask(sq, x(42.25), 0x41) || in_hideout(veh) {
+    if jne_mask(sq, x(42.25), 0x41) || in_hideout(veh.into()) {
         return;
     }
-    kill(veh);
+    kill(veh.into());
 }
 
 use sa_world::bindings::add_police_car_occupants;
 use sa_world::bindings::add_vehicle_upgrade as vehicle_add_upgrade;
 use crate::bindings::calc_curve_point;
+
 use crate::bindings::calc_speed_scale_factor;
+
 use crate::bindings::find_speed_multiplier_with_speed_from_nodes;
+
 use sa_world::bindings::node_eq;
 use crate::bindings::node_lt;
+
 use crate::bindings::one_way_lane_offset;
+
 use crate::bindings::set_up_driver_and_passengers_for_vehicle;
+
 use sa_core::bindings::random_float_in_range;
 use sa_world::bindings::world_add;
 use sa_stream::bindings::car_group_pick_least_used_model as pick_least_used_model;
@@ -735,8 +750,10 @@ use sa_world::bindings::player_get_wanted_level;
 use sa_world::bindings::set_clump_alpha;
 use sa_world::bindings::vehicle_change_law_enforcer_state as change_law_enforcer_state;
 use crate::bindings::get_new_vehicle_call;
+
 use crate::bindings::node_address_ne as node_ne;
 use crate::bindings::pick_next_node_randomly;
+
 use sa_stream::bindings::streaming_request_model as request_model;
 use sa_core::bindings::vector_magnitude;
 use sa_world::bindings::find_objects_kinda_colliding;
@@ -826,7 +843,7 @@ fn len2d_sub(a: GPtr<f32>, b: GPtr<f32>) -> X87 {
 #[hook(addr = 0x430050, conv = cdecl, name = "CCarCtrl::GenerateOneRandomCar", expect = "90 E9 98 3A FD FF")]
 pub fn generate_one_random_car() {
     // Block A: budget
-    let c = find_player_centre_of_world(i32::from(g::<u8>(0xB7CD74).read())).cast::<f32>();
+    let c = find_player_centre_of_world(i32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get())).cast::<f32>();
     let mut cen = [c.read(), c.wrapping_index(1).read(), c.wrapping_index(2).read()];
     let s = GPtr::<u8>::cast::<f32>(find_player_speed(-1));
     let spd = [s.read(), s.wrapping_index(1).read(), s.wrapping_index(2).read()];
@@ -836,13 +853,13 @@ pub fn generate_one_random_car() {
         .wrapping_add(gi(0x96909C))
         .wrapping_add(gi(0x969098))
         .wrapping_add(gi(0x969094));
-    let mut dens = g::<f32>(0x8A5B20).read();
+    let mut dens = crate::carctrl::CAR_DENSITY_MULTIPLIER.get();
     if cull_zones_fewer_cars() != 0 {
         dens = x(dens).fmul_m(f32::from_bits(0x3F19_999A)).to_f32();
     }
     let tf = xi(total).to_f32();
     let m1 = X87::from_f64_exact(find_car_multiplier_motorway())
-        .fmul(xi(g::<i32>(0x8A5B24).read()))
+        .fmul(xi(sa_core::inifile::MAX_NUMBER_OF_CARS_IN_USE.get() as i32))
         .fmul_m(dens);
     if !m1.fcom(x(tf)).test_parity(0x41) {
         return;
@@ -858,21 +875,21 @@ pub fn generate_one_random_car() {
     }
     // Block B: model
     let wl = || rd::<i32>(find_player_wanted(-1), 0x2C);
-    let now = || g::<u32>(0xB7CB84).read();
+    let now = || sa_core::timer::TIME_MS.get();
     let mut ty = [0i32; 1];
     let mut model: i32;
     let police = wl() > 1
-        && g::<i32>(0x969098).read() < i32::from(rd::<u8>(find_player_wanted(-1), 0x1A))
+        && crate::carctrl::num_law_enforcer_cars().read() < i32::from(rd::<u8>(find_player_wanted(-1), 0x1A))
         && {
             let w1 = find_player_wanted(-1);
             let w2 = find_player_wanted(-1);
             rd::<u8>(w2, 0x18) < rd::<u8>(w1, 0x19)
         }
-        && g::<i32>(0xB72914).read() == 0
+        && sa_core::game::CURR_AREA.get() == 0
         && gang_war_fighting_going_on() == 0
         && (wl() > 3 || {
             let l = wl();
-            let last = g::<u32>(0x9690B8).read();
+            let last = crate::carctrl::last_time_law_enforcer_created().read();
             let t = now();
             (l > 2 && t > last.wrapping_add(5000)) || t > last.wrapping_add(8000)
         });
@@ -898,7 +915,7 @@ pub fn generate_one_random_car() {
     // Block C: search direction
     let mut top_down = false;
     let (dir_x, dir_y, dot_limit, want_ahead): (f32, f32, f32, u8);
-    let frame = || g::<u32>(0xB7CB4C).read();
+    let frame = || sa_core::timer::FRAME_COUNTER.get();
     let cam_dir = || (g::<f32>(0xB6F104).read(), g::<f32>(0xB6F108).read());
     let by_frame_parity = |d: (f32, f32)| {
         if frame() & 1 == 0 {
@@ -912,12 +929,12 @@ pub fn generate_one_random_car() {
         (dir_x, dir_y, dot_limit, want_ahead) =
             (f32::from_bits(0x3F34_FDF4), f32::from_bits(0x3F34_FDF4), -1.0, 1);
     } else {
-        let pv = find_player_vehicle(-1, 0);
+        let pv = Vehicle::from(find_player_vehicle(-1, 0));
         if pv.is_null() {
             (dir_x, dir_y, dot_limit, want_ahead) = by_frame_parity(cam_dir());
         } else {
-            let my = x(rd::<f32>(pv, 0x48));
-            let mx = rd::<f32>(pv, 0x44);
+            let my = x(pv.move_speed().y().read());
+            let mx = pv.move_speed().x().read();
             let sp = my.fmul(my).fadd(x(mx).fmul_m(mx)).fsqrt();
             let k85 = f32::from_bits(0x3F59_999A);
             let k707 = f32::from_bits(0x3F34_FDF4);
@@ -1068,83 +1085,83 @@ pub fn generate_one_random_car() {
         return;
     }
     let mut gang_zone = false;
-    if !g::<GPtr<u8>>(0xC0BC64).read().is_null() {
-        let zi = get_zone_info(cp, GPtr::<GPtr<u8>>::cast::<u8>(GPtr::NULL));
-        let z = i32::from(rd::<u8>(zi, 0xF) & 0x1F);
+    if !crate::popcycle::CURR_ZONE.get().is_null() {
+        let zi = ZoneInfo::from(get_zone_info(cp, GPtr::<GPtr<u8>>::cast::<u8>(GPtr::NULL)));
+        let z = i32::from(zi.flags().read().bits() & 0x1F);
         if (0x11..=0x13).contains(&z) {
-            if z != g::<i32>(0xC0BC6C).read() {
+            if z != crate::popcycle::CURRENT_ZONE_TYPE.get() {
                 return;
             }
             gang_zone = true;
         }
     }
     // Block F: vehicle and driving parameters
-    let veh = get_new_vehicle_call(model, 1);
+    let veh = Vehicle::from(get_new_vehicle_call(model, 1));
     let t = ty[0];
-    wr::<u16>(veh, 0x398, 0xFFFF);
-    wr::<u32>(veh, 0x390, n1);
-    wr::<u32>(veh, 0x394, n2);
+    veh.auto_pilot().ending_route_node().area_id().write(0xFFFF);
+    veh.auto_pilot().current_address().packed().write(n1);
+    veh.auto_pilot().starting_route_node().packed().write(n2);
     let rnd = |a: f32, b: f32| ftol32(X87::from_f64_exact(random_float_in_range(a, b).to_f64())) as u8;
     if t == 13 {
-        wr::<u8>(veh, 0x3BB, 0);
+        veh.auto_pilot().temp_action().write(0);
         if wl() == 0 {
-            wr::<u8>(veh, 0x3D0, rnd(18.0, 24.0));
-            wr::<u8>(veh, 0x3B9, 0);
-            wr::<u8>(veh, 0x3BA, 1);
+            veh.auto_pilot().cruise_speed().write(rnd(18.0, 24.0));
+            veh.auto_pilot().car_driving_style().write(0);
+            veh.auto_pilot().car_mission().write(1);
         } else {
-            wr::<u8>(veh, 0x3D0, find_police_car_speed(veh) as u8);
-            let m = if get_vehicle_appearance(veh) as i32 == 2 {
+            veh.auto_pilot().cruise_speed().write(find_police_car_speed(veh.into()) as u8);
+            let m = if get_vehicle_appearance(veh.into()) as i32 == 2 {
                 find_police_bike_mission()
             } else {
                 find_police_car_mission()
             };
-            wr::<u8>(veh, 0x3BA, m);
-            wr::<u8>(veh, 0x3B9, 2);
+            veh.auto_pilot().car_mission().write(m);
+            veh.auto_pilot().car_driving_style().write(2);
         }
         if model == 0x1EA {
-            wr::<u8>(veh, 0x434, 0);
-            wr::<u8>(veh, 0x435, 0);
+            veh.primary_color().write(0);
+            veh.secondary_color().write(0);
         }
-        wr::<u8>(veh, 0x42C, rd::<u8>(veh, 0x42C) | 1);
+        veh.vehicle_flags2().byte_insert(VehicleFlags2::CREATED_AS_POLICE_VEHICLE);
     } else if t == 0x18 {
-        wr::<u8>(veh, 0x3BB, 0);
-        wr::<u8>(veh, 0x3D0, rnd(14.0, 18.0));
-        wr::<u8>(veh, 0x3B9, 2);
-        wr::<u8>(veh, 0x3BA, find_police_boat_mission());
-        wr::<u8>(veh, 0x42C, rd::<u8>(veh, 0x42C) | 1);
+        veh.auto_pilot().temp_action().write(0);
+        veh.auto_pilot().cruise_speed().write(rnd(14.0, 18.0));
+        veh.auto_pilot().car_driving_style().write(2);
+        veh.auto_pilot().car_mission().write(find_police_boat_mission());
+        veh.vehicle_flags2().byte_insert(VehicleFlags2::CREATED_AS_POLICE_VEHICLE);
     } else {
-        wr::<u8>(veh, 0x3D0, rnd(13.0, 21.0));
+        veh.auto_pilot().cruise_speed().write(rnd(13.0, 21.0));
         if t == 3 {
-            wr::<u8>(veh, 0x3D0, rnd(18.0, 27.0));
+            veh.auto_pilot().cruise_speed().write(rnd(18.0, 27.0));
         } else if t == 1 {
-            wr::<u8>(veh, 0x3D0, rnd(10.0, 15.0));
+            veh.auto_pilot().cruise_speed().write(rnd(10.0, 15.0));
         }
-        let vm = rd::<i16>(veh, 0x22);
-        let col = rd::<GPtr<u8>>(model_info(i32::from(vm)), 0x14);
-        let long = !jne_mask(x(rd::<f32>(col, 0x10)).fsub_m(rd::<f32>(col, 4)), x(10.0), 0x41);
+        let vm = veh.model_index().read() as i16;
+        let col = ColModel::from(rd::<GPtr<u8>>(model_info(i32::from(vm)), 0x14));
+        let long = !jne_mask(x(col.bound_box().max().y().read()).fsub_m(col.bound_box().min().y().read()), x(10.0), 0x41);
         if long || t == 5 {
-            let c3 = i32::from(rd::<u8>(veh, 0x3D0)) * 3;
-            wr::<u8>(veh, 0x3D0, (c3 / 4) as u8);
+            let c3 = i32::from(veh.auto_pilot().cruise_speed().read()) * 3;
+            veh.auto_pilot().cruise_speed().write((c3 / 4) as u8);
         }
         if is_boat {
             let fast = vm == 0x1BE || vm == 0x1C4 || vm == 0x1ED;
-            wr::<u8>(veh, 0x3D0, if fast { rnd(25.0, 35.0) } else { rnd(15.0, 24.0) });
+            veh.auto_pilot().cruise_speed().write(if fast { rnd(25.0, 35.0) } else { rnd(15.0, 24.0) });
         }
-        wr::<u8>(veh, 0x3BA, 1);
-        wr::<u8>(veh, 0x3BB, 0);
-        wr::<u8>(veh, 0x3B9, 0);
+        veh.auto_pilot().car_mission().write(1);
+        veh.auto_pilot().temp_action().write(0);
+        veh.auto_pilot().car_driving_style().write(0);
     }
-    if rd::<u16>(veh, 0x22) == 0x1A7 {
-        wr::<u8>(veh, 0x42D, rd::<u8>(veh, 0x42D) | 0x80);
+    if veh.model_index().read() == 0x1A7 {
+        veh.vehicle_flags2().byte_insert(VehicleFlags2::SIREN_OR_ALARM);
     }
-    wr::<u16>(veh, 0x3A6, nav);
+    veh.auto_pilot().next_path_node_info().packed().write(nav);
     let lane = (rand_at(0x4308C1) % i32::from(lanes)) as u8;
-    wr::<u8>(veh, 0x3B7, lane);
-    wr::<u8>(veh, 0x3B8, lane);
+    veh.auto_pilot().current_lane().write(lane as i8);
+    veh.auto_pilot().next_lane().write(lane as i8);
     let n = if la_riots_active_here() != 0 {
         0x50
     } else {
-        match get_vehicle_appearance(veh) as i32 {
+        match get_vehicle_appearance(veh.into()) as i32 {
             2 => 0x32,
             4 => 0xA,
             _ => 0xC8,
@@ -1157,7 +1174,7 @@ pub fn generate_one_random_car() {
         frac[0] = 1.0;
     }
     // Block G: position on the link
-    let vcol = rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(veh, 0x22))), 0x14);
+    let vcol = rd::<GPtr<u8>>(model_info(i32::from(veh.model_index().read() as i16)), 0x14);
     let node1 = nodes(n1).byte_add(n1node as isize);
     let half = x(rd::<f32>(vcol, 0x10))
         .fsub_m(rd::<f32>(vcol, 4))
@@ -1190,19 +1207,15 @@ pub fn generate_one_random_car() {
             frac[0] = r.to_f32();
         }
     }
-    wr::<u8>(
-        veh,
-        0x3B6,
-        if node_lt(n1p.cast(), n2p.cast()) & 0xFF != 0 {
+    veh.auto_pilot().next_direction().write((if node_lt(n1p.cast(), n2p.cast()) & 0xFF != 0 {
             0xFF
         } else {
             1
-        },
-    );
+        }) as i8);
     let node1 = nodes(n1).byte_add(n1node as isize);
     let nl1 = i32::from(rd::<u8>(node1, 0x18) & 0xF);
     if nl1 == 1 {
-        gorc_delete(veh);
+        gorc_delete(veh.into());
         return;
     }
     let (a, k) = loop {
@@ -1212,28 +1225,24 @@ pub fn generate_one_random_car() {
             .read()
             .wrapping_index(idx)
             .read();
-        if a != rd::<u16>(veh, 0x3A6) {
+        if a != veh.auto_pilot().next_path_node_info().packed().read() {
             break (a, k);
         }
     };
-    wr::<u16>(veh, 0x3A4, a);
+    veh.auto_pilot().current_path_node_info().packed().write(a);
     if nodes(u32::from(a >> 10)).is_null() {
-        gorc_delete(veh);
+        gorc_delete(veh.into());
         return;
     }
     let idx = i32::from(rd::<i16>(nodes(n1).byte_add(n1node as isize), 0x10)) + i32::from(k as i16);
     let lk = g::<GPtr<u32>>((0x96FA94 + (n1 & 0xFFFF) * 4) as usize)
         .read()
         .wrapping_index(idx);
-    wr::<u8>(
-        veh,
-        0x3B5,
-        if node_lt(lk.cast(), n1p.cast()) & 0xFF != 0 {
+    veh.auto_pilot().current_direction().write((if node_lt(lk.cast(), n1p.cast()) & 0xFF != 0 {
             0xFF
         } else {
             1
-        },
-    );
+        }) as i8);
     // orientation
     let node2 = nodes(n2).byte_add(n2node as isize);
     let node1 = nodes(n1).byte_add(n1node as isize);
@@ -1253,7 +1262,7 @@ pub fn generate_one_random_car() {
         (x(ddx).fmul(inv).to_f32(), inv.fmul_m(ddy).to_f32())
     };
     vector_normalise(GPtr::<f32>::cast::<[f32;3]>(GPtr::from_raw(d3.as_mut_ptr())));
-    let mat = |o: isize, v: f32| rd::<GPtr<u8>>(veh, 0x14).byte_add(o).cast::<f32>().write(v);
+    let mat = |o: isize, v: f32| veh.matrix().get().ptr().byte_add(o).cast::<f32>().write(v);
     let neg = x(d2x).fchs().to_f32();
     mat(0x10, d3[0]);
     mat(0x14, d3[1]);
@@ -1265,15 +1274,15 @@ pub fn generate_one_random_car() {
     mat(0x24, 0.0);
     mat(0x28, 1.0);
     // frac2
-    let nc = rd::<u32>(veh, 0x390);
-    let ln = u32::from(rd::<u16>(veh, 0x3A6));
+    let nc = veh.auto_pilot().current_address().packed().read();
+    let ln = u32::from(veh.auto_pilot().next_path_node_info().packed().read());
     let lp = |l: u32, buf: &mut [f32; 3]| uncompress(navi_link(l).cast(), GPtr::from_raw(buf.as_mut_ptr()));
     let npos = |n: u32, buf: &mut [f32; 3]| get_position(node_of(n), GPtr::from_raw(buf.as_mut_ptr()));
     let (mut q1, mut q2) = ([0f32; 3], [0f32; 3]);
     let pnc = npos(nc, &mut q1);
     let lnc = lp(ln, &mut q2);
     let d_a = len2d_sub(lnc, pnc).to_f32();
-    let nn = rd::<u32>(veh, 0x394);
+    let nn = veh.auto_pilot().starting_route_node().packed().read();
     let (mut q3, mut q4) = ([0f32; 3], [0f32; 3]);
     let pnn = npos(nn, &mut q3);
     let lnn = lp(ln, &mut q4);
@@ -1282,7 +1291,7 @@ pub fn generate_one_random_car() {
     let lc: u32;
     let ln2: u32;
     let frac2_x = if !jne_mask(ratio, x(frac[0]), 0x41) {
-        lc = u32::from(rd::<u16>(veh, 0x3A4));
+        lc = u32::from(veh.auto_pilot().current_path_node_info().packed().read());
         ln2 = ln;
         let (mut q5, mut q6) = ([0f32; 3], [0f32; 3]);
         let pc = npos(nc, &mut q5);
@@ -1293,15 +1302,15 @@ pub fn generate_one_random_car() {
         let e = len2d_sub(cp, pc2);
         e.fadd_m(d_c).fdiv(x(d_c).fadd_m(d_a))
     } else {
-        pick_next_node_randomly(veh);
-        let nc = rd::<u32>(veh, 0x390);
-        ln2 = u32::from(rd::<u16>(veh, 0x3A6));
+        pick_next_node_randomly(veh.into());
+        let nc = veh.auto_pilot().current_address().packed().read();
+        ln2 = u32::from(veh.auto_pilot().next_path_node_info().packed().read());
         let (mut q5, mut q6) = ([0f32; 3], [0f32; 3]);
         let pc = npos(nc, &mut q5);
         let lnc = lp(ln2, &mut q6);
         let mut vb = [0f32; 3];
         let v = GPtr::<u8>::cast::<f32>(vector_sub(GPtr::<f32>::cast::<u8>(GPtr::from_raw(vb.as_mut_ptr())), lnc.cast::<u8>(), pc.cast::<u8>()));
-        lc = u32::from(rd::<u16>(veh, 0x3A4));
+        lc = u32::from(veh.auto_pilot().current_path_node_info().packed().read());
         let (mut q7, mut q8) = ([0f32; 3], [0f32; 3]);
         let pc2 = npos(nc, &mut q7);
         let lcc = lp(lc, &mut q8);
@@ -1321,47 +1330,47 @@ pub fn generate_one_random_car() {
         frac2 = 1.0;
     }
     // Block H: curve setup
-    let lcl = navi_link(lc);
-    let lnl = navi_link(ln2);
-    let s1 = xi(i32::from(rd::<i8>(veh, 0x3B5)));
+    let lcl = CarPathLink::from(navi_link(lc));
+    let lnl = CarPathLink::from(navi_link(ln2));
+    let s1 = xi(i32::from(veh.auto_pilot().current_direction().read()));
     let k01 = f32::from_bits(0x3C23_D70A);
-    let d1x = xi(i32::from(rd::<i8>(lcl, 8))).fmul_m(k01).fmul(s1).to_f32();
-    let d1y = xi(i32::from(rd::<i8>(lcl, 9))).fmul_m(k01).fmul(s1).to_f32();
-    let s2 = xi(i32::from(rd::<i8>(veh, 0x3B6)));
-    let d2x = xi(i32::from(rd::<i8>(lnl, 8))).fmul_m(k01).fmul(s2).to_f32();
-    let d2y = xi(i32::from(rd::<i8>(lnl, 9))).fmul_m(k01).fmul(s2).to_f32();
+    let d1x = xi(i32::from(lcl.dir().x().read())).fmul_m(k01).fmul(s1).to_f32();
+    let d1y = xi(i32::from(lcl.dir().y().read())).fmul_m(k01).fmul(s1).to_f32();
+    let s2 = xi(i32::from(veh.auto_pilot().next_direction().read()));
+    let d2x = xi(i32::from(lnl.dir().x().read())).fmul_m(k01).fmul(s2).to_f32();
+    let d2y = xi(i32::from(lnl.dir().y().read())).fmul_m(k01).fmul(s2).to_f32();
     let k54 = f32::from_bits(0x40AC_CCCD);
-    let mut lo1 = X87::from_f64_exact(one_way_lane_offset(lcl).to_f64())
-        .fadd(xi(i32::from(rd::<i8>(veh, 0x3B7))))
+    let mut lo1 = X87::from_f64_exact(one_way_lane_offset(lcl.into()).to_f64())
+        .fadd(xi(i32::from(veh.auto_pilot().current_lane().read())))
         .fmul_m(k54)
         .to_f32();
-    let mut lo2 = X87::from_f64_exact(one_way_lane_offset(navi_link(u32::from(rd::<u16>(veh, 0x3A6)))).to_f64())
-        .fadd(xi(i32::from(rd::<i8>(veh, 0x3B8))))
+    let mut lo2 = X87::from_f64_exact(one_way_lane_offset(navi_link(u32::from(veh.auto_pilot().next_path_node_info().packed().read()))).to_f64())
+        .fadd(xi(i32::from(veh.auto_pilot().next_lane().read())))
         .fmul_m(k54)
         .to_f32();
-    if rd::<u32>(veh, 0x594) == 10 {
+    if (veh.sub_kind().read().into_raw() as u32) == 10 {
         let k = f32::from_bits(0x3FBA_9FBF);
         lo1 = x(lo1).fadd_m(k).to_f32();
         lo2 = x(lo2).fadd_m(k).to_f32();
     }
-    let nnv = rd::<u32>(veh, 0x394);
+    let nnv = veh.auto_pilot().starting_route_node().packed().read();
     let sb = (rd::<u8>(node_of(nnv), 0x19) >> 4) & 3;
-    wr::<u8>(veh, 0x3D1, sb);
+    veh.auto_pilot().field_41().write(sb as i8);
     let m = X87::from_f64_exact(find_speed_multiplier_with_speed_from_nodes(u32::from(sb)));
-    wr::<f32>(veh, 0x3D4, m.to_f32());
-    let speed = xi(i32::from(rd::<u8>(veh, 0x3D0))).fmul(m).to_f32();
-    wr::<f32>(veh, 0x3C8, speed);
-    let lnl = navi_link(u32::from(rd::<u16>(veh, 0x3A6)));
-    let lcl = navi_link(u32::from(rd::<u16>(veh, 0x3A4)));
+    veh.auto_pilot().speed_mult().write(m.to_f32());
+    let speed = xi(i32::from(veh.auto_pilot().cruise_speed().read())).fmul(m).to_f32();
+    veh.auto_pilot().speed().write(speed);
+    let lnl = CarPathLink::from(navi_link(u32::from(veh.auto_pilot().next_path_node_info().packed().read())));
+    let lcl = CarPathLink::from(navi_link(u32::from(veh.auto_pilot().current_path_node_info().packed().read())));
     let lo2_d2x = x(lo2).fmul_m(d2x).to_f32();
-    let end_y = xi(i32::from(rd::<i16>(lnl, 2))).fmul_m(0.125).fsub_m(lo2_d2x);
+    let end_y = xi(i32::from(lnl.posn().y().read())).fmul_m(0.125).fsub_m(lo2_d2x);
     let lo2_d2y = x(lo2).fmul_m(d2y).to_f32();
-    let end_x = xi(i32::from(rd::<i16>(lnl, 0))).fmul_m(0.125).fadd_m(lo2_d2y);
+    let end_x = xi(i32::from(lnl.posn().x().read())).fmul_m(0.125).fadd_m(lo2_d2y);
     let mut end = [end_x.to_f32(), end_y.to_f32(), 0.0];
     let lo1_d1x = x(lo1).fmul_m(d1x).to_f32();
-    let start_y = xi(i32::from(rd::<i16>(lcl, 2))).fmul_m(0.125).fsub_m(lo1_d1x);
+    let start_y = xi(i32::from(lcl.posn().y().read())).fmul_m(0.125).fsub_m(lo1_d1x);
     let lo1_d1y = x(lo1).fmul_m(d1y).to_f32();
-    let start_x = xi(i32::from(rd::<i16>(lcl, 0))).fmul_m(0.125).fadd_m(lo1_d1y);
+    let start_x = xi(i32::from(lcl.posn().x().read())).fmul_m(0.125).fadd_m(lo1_d1y);
     let mut start = [start_x.to_f32(), start_y.to_f32(), 0.0];
     let scale = X87::from_f64_exact(calc_speed_scale_factor(
         GPtr::from_raw(start.as_mut_ptr()),
@@ -1371,8 +1380,8 @@ pub fn generate_one_random_car() {
         d2x,
         d2y,
     ));
-    let ss = ftol32(scale.fmul(x(1000.0).fdiv_m(rd::<f32>(veh, 0x3C8))));
-    wr::<i32>(veh, 0x3A0, ss);
+    let ss = ftol32(scale.fmul(x(1000.0).fdiv_m(veh.auto_pilot().speed().read())));
+    veh.auto_pilot().speed_scale_factor().write(ss as u32);
     let ss_f = xi(ss);
     let u32f = |v: u32| {
         let f = xi(v as i32);
@@ -1383,7 +1392,7 @@ pub fn generate_one_random_car() {
         }
     };
     let t0 = ftol32(u32f(now()).fsub(x(frac2).fmul(ss_f)));
-    wr::<i32>(veh, 0x39C, t0);
+    veh.auto_pilot().curve_start_time().write(t0);
     let mut d1v = [d1x, d1y, 0.0];
     let mut d2v = [d2x, d2y, 0.0];
     let mut end2 = end;
@@ -1430,7 +1439,7 @@ pub fn generate_one_random_car() {
     if is_boat {
         let mut wlv = [0f32; 1];
         if get_water_level(pp[0], pp[1], pp[2], GPtr::<f32>::cast::<u8>(GPtr::from_raw(wlv.as_mut_ptr())), 1, GPtr::NULL) == 0 {
-            gorc_delete(veh);
+            gorc_delete(veh.into());
             return;
         }
         gz = wlv[0];
@@ -1451,27 +1460,27 @@ pub fn generate_one_random_car() {
         }
     }
     if !x(gz).fcom(x(f32::from_bits(0x4E6E_6B28))).test_parity(0x44) {
-        gorc_delete(veh);
+        gorc_delete(veh.into());
         return;
     }
     if !abs_fchs(x(gz).fsub_m(pp[2])).fcom(x(7.0)).test_any(0x41) {
-        gorc_delete(veh);
+        gorc_delete(veh.into());
         return;
     }
-    if is_boat_model(i32::from(rd::<i16>(veh, 0x22))) {
+    if is_boat_model(i32::from(veh.model_index().read() as i16)) {
         ppp.wrapping_index(2).write(gz);
-        wr::<u16>(veh, 0x4A6, 0xFF);
+        veh.extended_removal_range().write(0xFF);
     } else {
         ppp.wrapping_index(2).write(
-            X87::from_f64_exact(vehicle_get_height_above_road(veh))
+            X87::from_f64_exact(vehicle_get_height_above_road(veh.into()))
                 .fadd_m(gz)
                 .to_f32(),
         );
     }
-    placeable_set_posn_v(veh, ppp);
-    wr::<f32>(veh, 0x44, 0.0);
-    wr::<f32>(veh, 0x48, 0.0);
-    wr::<f32>(veh, 0x4C, 0.0);
+    placeable_set_posn_v(veh.into(), ppp);
+    veh.move_speed().x().write(0.0);
+    veh.move_speed().y().write(0.0);
+    veh.move_speed().z().write(0.0);
     let mut spd_l = spd;
     let (mut r6, mut r7) = ([0f32; 3], [0f32; 3]);
     let sdiv = GPtr::<u8>::cast::<f32>(vector_div(
@@ -1488,60 +1497,60 @@ pub fn generate_one_random_car() {
     let (relx, rely) = (rel.read(), rel.wrapping_index(1).read());
     let cp2y = x(coors[1]).fsub_m(cen[1]).to_f32();
     let t = ty[0];
-    let st = rd::<u8>(veh, 0x36);
-    let status = |v: u8| wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | v);
+    let st = rd::<u8>(veh.into(), 0x36);
+    let status = |v: u8| wr::<u8>(veh.into(), 0x36, veh.info().kind().get() | v);
     if t == 13 {
-        status(if rd::<u8>(veh, 0x3BA) == 1 { 0x10 } else { 0x18 });
+        status(if veh.auto_pilot().car_mission().read() == 1 { 0x10 } else { 0x18 });
     } else if t == 0x18 || is_boat {
         status(0x18);
     } else if st & 0xF8 != 0x18 {
         status(0x10);
     }
-    set_clump_alpha(rd::<GPtr<u8>>(veh, 0x18), 0);
-    if g::<u8>(0x969176).read() != 0 && rd::<u32>(veh, 0x590) == 0 {
-        vehicle_add_upgrade(veh, i32::from(g::<u16>(0x8CD76C).read()));
+    set_clump_alpha(veh.rw_object().read(), 0);
+    if g::<u8>(0x969176).read() != 0 && (veh.kind().read().into_raw() as u32) == 0 {
+        vehicle_add_upgrade(veh.into(), i32::from(sa_stream::modelinfo::model_indices::MODEL_INDICES_B.ptr().cast::<u16>().wrapping_index(22).read()));
     }
     // Block J: visibility and acceptance
     let k = g::<f32>(0xB6F11C).read();
-    let ext = xi(i32::from(rd::<i16>(veh, 0x4A6))).to_f32();
+    let ext = xi(i32::from(veh.extended_removal_range().read())).to_f32();
     if entity_get_is_on_screen(veh.into()) != 0 {
-        let dp = len2d_sub(GPtr::from_raw(cen.as_mut_ptr()), pos_of(veh)).to_f32();
+        let dp = len2d_sub(GPtr::from_raw(cen.as_mut_ptr()), pos_of(veh.into())).to_f32();
         let vmax = X87::from_f64_exact(float_max(170.0, ext).to_f64());
         if !vmax.fmul_m(k).fcom(x(dp)).test_parity(0x05) {
-            gorc_delete(veh);
+            gorc_delete(veh.into());
             return;
         }
         if !x(k).fmul_m(150.0).fcom(x(dp)).test_any(0x41) {
-            gorc_delete(veh);
+            gorc_delete(veh.into());
             return;
         }
-        let cm = g::<GPtr<u8>>(0xB6F03C).read();
+        let cm = sa_world::world::common::CAM_ENTITY.get();
         let camp: GPtr<f32> = if cm.is_null() {
             g(0xB6F02C)
         } else {
             cm.byte_add(0x30).cast()
         };
-        let dc = len2d_sub(camp, pos_of(veh));
-        if !x(k).fmul_m(120.0).fcom(dc).test_any(0x41) || top_down || rd::<u16>(veh, 0x22) == 0x1E4 {
-            gorc_delete(veh);
+        let dc = len2d_sub(camp, pos_of(veh.into()));
+        if !x(k).fmul_m(120.0).fcom(dc).test_any(0x41) || top_down || veh.model_index().read() == 0x1E4 {
+            gorc_delete(veh.into());
             return;
         }
     } else {
-        let dp = len2d_sub(GPtr::from_raw(cen.as_mut_ptr()), pos_of(veh)).to_f32();
+        let dp = len2d_sub(GPtr::from_raw(cen.as_mut_ptr()), pos_of(veh.into())).to_f32();
         let v = X87::from_f64_exact(float_max(ext, 170.0).to_f64())
             .fmul_m(f32::from_bits(0x3BC0_C0C1))
             .fmul_m(45.0);
         if !jp5(v, x(dp)) && !top_down {
-            gorc_delete(veh);
+            gorc_delete(veh.into());
             return;
         }
     }
     let r = rd::<f32>(
-        rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(veh, 0x22))), 0x14),
+        rd::<GPtr<u8>>(model_info(i32::from(veh.model_index().read() as i16)), 0x14),
         0x24,
     );
     find_objects_kinda_colliding(
-        pos_of(veh),
+        pos_of(veh.into()),
         r,
         1,
         GPtr::from_raw(cnt.as_mut_ptr()),
@@ -1554,111 +1563,112 @@ pub fn generate_one_random_car() {
         0,
     );
     if cnt[0] != 0 {
-        gorc_delete(veh);
+        gorc_delete(veh.into());
         return;
     }
     if jp5(x(relx).fmul_m(cp2x).fadd(x(rely).fmul_m(cp2y)), x(0.0)) {
-        gorc_delete(veh);
+        gorc_delete(veh.into());
         return;
     }
     choose_vehicle_colour(
-        model_info(i32::from(rd::<i16>(veh, 0x22))),
-        veh.byte_add(0x434),
-        veh.byte_add(0x435),
-        veh.byte_add(0x436),
-        veh.byte_add(0x437),
+        model_info(i32::from(veh.model_index().read() as i16)),
+        veh.ptr().byte_add(0x434),
+        veh.ptr().byte_add(0x435),
+        veh.ptr().byte_add(0x436),
+        veh.ptr().byte_add(0x437),
         1,
     );
-    world_add(veh);
+    world_add(veh.into());
     // Block K: post-add
-    let vm = rd::<u16>(veh, 0x22);
-    if vm == 0x213 || vm == 0x214 || rd::<u32>(veh, 0x594) == 10 {
-        wr::<u8>(veh, 0x3D0, (i32::from(rd::<u8>(veh, 0x3D0)) / 3) as u8);
+    let vm = veh.model_index().read();
+    if vm == 0x213 || vm == 0x214 || (veh.sub_kind().read().into_raw() as u32) == 10 {
+        veh.auto_pilot().cruise_speed().write((i32::from(veh.auto_pilot().cruise_speed().read()) / 3) as u8);
     }
     if la_riots_active_here() != 0 {
         let h = rand_at(0x431C30) % 1000;
-        wr::<f32>(veh, 0x4C0, xi(h).to_f32());
+        veh.health().write(xi(h).to_f32());
     }
     if t == 13 {
-        g::<u32>(0x9690B8).write(now());
+        crate::carctrl::last_time_law_enforcer_created().write(now());
     }
-    if rd::<u16>(veh, 0x22) == 0x1C9 {
+    if veh.model_index().read() == 0x1C9 {
         status(0x18);
-        wr::<u8>(veh, 0x3B9, 2);
+        veh.auto_pilot().car_driving_style().write(2);
     }
-    if rd::<u32>(veh, 0x590) == 0 && (0..=0x17).contains(&t) {
+    if (veh.kind().read().into_raw() as u32) == 0 && (0..=0x17).contains(&t) {
         const DAMAGE: [u8; 24] = [
             0, 1, 2, 2, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         ];
         match DAMAGE[t as usize] {
-            0 if random_int_in_range(0, 0x14) == 0 => automobile_set_random_damage(veh, 0),
-            1 if random_int_in_range(0, 8) == 0 => automobile_set_random_damage(veh, 1),
+            0 if random_int_in_range(0, 0x14) == 0 => automobile_set_random_damage(veh.into(), 0),
+            1 if random_int_in_range(0, 8) == 0 => automobile_set_random_damage(veh.into(), 1),
             _ => {}
         }
     }
-    if rd::<u32>(veh, 0x594) == 9 && rd::<u8>(veh, 0x3B9) == 0 {
+    if (veh.sub_kind().read().into_raw() as u32) == 9 && veh.auto_pilot().car_driving_style().read() == 0 {
         status(0x18);
-        wr::<u8>(veh, 0x3B9, 6);
+        veh.auto_pilot().car_driving_style().write(6);
     }
     let chase = !is_boat
         && t != 13
         && player_get_wanted_level(find_player_ped(-1)) == 0
-        && (g::<u8>(0x96914F).read() != 0 || !x(g::<f32>(0x9690BC).read()).fcom(x(0.0)).test_parity(0x41))
+        && (g::<u8>(0x96914F).read() != 0 || !x(crate::carctrl::TIME_NEXT_MAD_DRIVER_CHASE_CREATED.get()).fcom(x(0.0)).test_parity(0x41))
         && !gang_zone
-        && create_police_chase(veh, t, n1) != 0;
+        && create_police_chase(veh.into(), t, n1) != 0;
     if chase {
         let v = if la_riots_active_here() != 0 {
             random_float_in_range(240.0, 480.0).to_f64()
         } else {
             random_float_in_range(600.0, 1200.0).to_f64()
         };
-        g::<f32>(0x9690BC).write(X87::from_f64_exact(v).to_f32());
+        crate::carctrl::TIME_NEXT_MAD_DRIVER_CHASE_CREATED.set(X87::from_f64_exact(v).to_f32());
     } else if mad {
         let convoy_model = matches!(vm, 0x1CF | 0x1CD | 0x209 | 0x20A | 0x245 | 0x24A);
         if convoy_model
             && g::<u8>(0xB72958).read() == 0
             && random_int_in_range(0, 7) == 0
-            && create_convoy(veh, t) != 0
+            && create_convoy(veh.into(), t) != 0
         {
-            set_up_driver_and_passengers_for_vehicle(veh, t, 1, 1, 0, 0x63);
+            set_up_driver_and_passengers_for_vehicle(veh.into(), t, 1, 1, 0, 0x63);
         } else {
-            set_up_driver_and_passengers_for_vehicle(veh, t, 1, 1, 0, 0x63);
+            set_up_driver_and_passengers_for_vehicle(veh.into(), t, 1, 1, 0, 0x63);
             status(0x18);
-            wr::<u8>(veh, 0x3B9, 2);
-            let cr = ftol32(xi(i32::from(rd::<u8>(veh, 0x3D0))).fadd_m(10.0)) as u8;
-            wr::<u8>(veh, 0x3D0, cr);
+            veh.auto_pilot().car_driving_style().write(2);
+            let cr = ftol32(xi(i32::from(veh.auto_pilot().cruise_speed().read())).fadd_m(10.0)) as u8;
+            veh.auto_pilot().cruise_speed().write(cr);
             let crf = xi(i32::from(cr)).to_f32();
             let (mut r8, mut r9, mut r10) = ([0f32; 3], [0f32; 3], [0f32; 3]);
-            let top = placeable_get_top_direction(veh, GPtr::from_raw(r8.as_mut_ptr()));
+            let top = placeable_get_top_direction(veh.into(), GPtr::from_raw(r8.as_mut_ptr()));
             let a1 = GPtr::<u8>::cast::<f32>(vector_scale(GPtr::<f32>::cast::<u8>(GPtr::from_raw(r9.as_mut_ptr())), top.cast::<u8>(), crf));
             let a2 = GPtr::<u8>::cast::<f32>(vector_scale(GPtr::<f32>::cast::<u8>(GPtr::from_raw(r10.as_mut_ptr())), a1.cast::<u8>(), f32::from_bits(0x3CA3_D70A)));
-            wr::<f32>(veh, 0x44, a2.read());
-            wr::<f32>(veh, 0x48, a2.wrapping_index(1).read());
-            wr::<f32>(veh, 0x4C, a2.wrapping_index(2).read());
+            veh.move_speed().x().write(a2.read());
+            veh.move_speed().y().write(a2.wrapping_index(1).read());
+            veh.move_speed().z().write(a2.wrapping_index(2).read());
             if la_riots_active_here() != 0 || g::<u8>(0x96914F).read() != 0 {
-                let drv = rd::<GPtr<u8>>(veh, 0x460);
+                let drv = veh.driver().get();
                 if !drv.is_null() {
-                    wr::<u32>(drv, 0x478, rd::<u32>(drv, 0x478) | 0x800);
+                    wr::<u32>(drv.into(), 0x478, rd::<u32>(drv.into(), 0x478) | 0x800);
                 }
             }
-            wr::<u8>(veh, 0x42E, rd::<u8>(veh, 0x42E) | 8);
+            veh.vehicle_flags2().byte_insert(VehicleFlags2::MAD_DRIVER);
         }
     } else if t == 13 || t == 0x18 {
-        add_police_car_occupants(veh, 0);
+        add_police_car_occupants(veh.into(), 0);
     } else {
-        g::<u8>(0x9690CC).write(1);
-        set_up_driver_and_passengers_for_vehicle(veh, t, 0, 0, 0, 0x63);
-        g::<u8>(0x9690CC).write(0);
+        crate::carctrl::CAR_IS_BEING_CREATED.set(1);
+        set_up_driver_and_passengers_for_vehicle(veh.into(), t, 0, 0, 0, 0x63);
+        crate::carctrl::CAR_IS_BEING_CREATED.set(0);
     }
     if t == 13 || t == 0x18 {
-        change_law_enforcer_state(veh, 1);
+        change_law_enforcer_state(veh.into(), 1);
     }
-    possibly_stream_car_out_after_creation(i32::from(rd::<i16>(veh, 0x22)));
-    model_info_use_counter(model_info(i32::from(rd::<i16>(veh, 0x22))));
+    possibly_stream_car_out_after_creation(i32::from(veh.model_index().read() as i16));
+    model_info_use_counter(model_info(i32::from(veh.model_index().read() as i16)));
 }
 
 use sa_world::bindings::join_car_with_road_system_goto_coors;
 use crate::bindings::generate_one_emergency_services_car;
+
 
 /// `CCarCtrl::ScriptGenerateOneEmergencyServicesCar(uint32 model, CVector target)` (stub 0x42FBC0 -> 0x1570100,
 /// AL): false unless the model is loaded; `GenerateOneEmergencyServicesCar(model, target)` (false on null);
@@ -1671,16 +1681,16 @@ pub fn script_generate_one_emergency_services_car(model: u32, tx: f32, ty: f32, 
     if !model_loaded(model) {
         return 0;
     }
-    let veh = generate_one_emergency_services_car(model as i32, tx, ty, tz);
+    let veh = Vehicle::from(generate_one_emergency_services_car(model as i32, tx, ty, tz));
     if veh.is_null() {
         return 0;
     }
-    wr::<f32>(veh, 0x3EC, tx);
-    wr::<f32>(veh, 0x3F0, ty);
-    wr::<f32>(veh, 0x3F4, tz);
+    veh.auto_pilot().destination_coors().x().write(tx);
+    veh.auto_pilot().destination_coors().y().write(ty);
+    veh.auto_pilot().destination_coors().z().write(tz);
     let mut t = [tx, ty, tz];
-    let r = join_car_with_road_system_goto_coors(veh, GPtr::<f32>::cast::<u32>(GPtr::from_raw(t.as_mut_ptr())), 0, 0);
-    wr::<u8>(veh, 0x3BA, if r != 0 { 9 } else { 8 });
+    let r = join_car_with_road_system_goto_coors(veh.into(), GPtr::<f32>::cast::<u32>(GPtr::from_raw(t.as_mut_ptr())), 0, 0);
+    veh.auto_pilot().car_mission().write(if r != 0 { 9 } else { 8 });
     1
 }
 
@@ -1688,13 +1698,14 @@ use sa_world::bindings::automobile_place_on_road_properly;
 use sa_world::bindings::bike_place_on_road_properly;
 use sa_world::bindings::get_distance_from_centre_of_mass_to_base_of_model;
 use crate::bindings::join_car_with_road_system;
+
 use sa_world::bindings::clear_space_for_mission_entity;
 use sa_world::bindings::find_ground_z_for_coord;
 use sa_world::bindings::mission_cleanup_add as mission_cleanup_add_entity_to_list;
 
 /// The vehicle pool handle `(index << 8) | flags[index]` (index = (veh - objects) / 0xA18).
 fn vehicle_handle(veh: GPtr<u8>) -> i32 {
-    let pool = g::<GPtr<u8>>(0xB74494).read();
+    let pool = sa_core::pool::VEHICLE_POOL.get().cast::<u8>();
     let index = (veh.addr() as i32).wrapping_sub(rd::<i32>(pool, 0)) / 0xA18;
     i32::from(rd::<GPtr<u8>>(pool, 4).wrapping_index(index).read()) + (index << 8)
 }
@@ -1712,84 +1723,91 @@ fn vehicle_handle(veh: GPtr<u8>) -> i32 {
 #[hook(addr = 0x431F80, conv = cdecl, name = "CCarCtrl::CreateCarForScript", expect = "6A FF 68 BB 74 83 00")]
 pub fn create_car_for_script(model: i32, px: f32, py: f32, pz: f32, mission_cleanup: u8) -> GPtr<u8> {
     let boat = is_boat_model(model);
-    let veh = if boat {
+    let veh = Vehicle::from(if boat {
         let m = vehicle_new(0x7E8);
         if m.is_null() { m } else { boat_ctor(m, model, 2) }
     } else {
         get_new_vehicle_call(model, 2)
-    };
+    });
     let mut z = pz;
     if !x(z).fcom(x(-100.0)).test_parity(0x41) {
         z = X87::from_f64_exact(find_ground_z_for_coord(px, py)).to_f32();
     }
-    z = X87::from_f64_exact(get_distance_from_centre_of_mass_to_base_of_model(veh))
+    z = X87::from_f64_exact(get_distance_from_centre_of_mass_to_base_of_model(veh.into()))
         .fadd_m(z)
         .to_f32();
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    let m = veh.matrix().get();
     if m.is_null() {
-        wr::<f32>(veh, 8, py);
-        wr::<f32>(veh, 4, px);
-        wr::<f32>(veh, 0xC, z);
+        veh.placement().posn().y().write(py);
+        veh.placement().posn().x().write(px);
+        veh.placement().posn().z().write(z);
     } else {
-        wr::<f32>(m, 0x30, px);
-        wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x34, py);
-        wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x38, z);
+        wr::<f32>(m.into(), 0x30, px);
+        veh.matrix().get().pos().y().write(py);
+        veh.matrix().get().pos().z().write(z);
     }
     if !boat && mission_cleanup == 0 {
-        match rd::<u32>(veh, 0x590) {
-            0 => automobile_place_on_road_properly(veh),
-            9 => bike_place_on_road_properly(veh),
+        match veh.kind().read().into_raw() as u32 {
+            0 => automobile_place_on_road_properly(veh.into()),
+            9 => bike_place_on_road_properly(veh.into()),
             _ => {}
         }
     }
-    if !boat && rd::<u32>(veh, 0x590) == 6 {
-        wr::<u8>(veh, 0x5B9, rd::<u8>(veh, 0x5B9) | 1);
+    if !boat && (veh.kind().read().into_raw() as u32) == 6 {
+        wr::<u8>(veh.into(), 0x5B9, rd::<u8>(veh.into(), 0x5B9) | 1);
     }
     let mut pos = [px, py, z];
-    clear_space_for_mission_entity(GPtr::<f32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())), veh);
-    wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x20);
+    clear_space_for_mission_entity(GPtr::<f32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())), veh.into());
+    veh.info().status().set(4);
     if boat {
-        wr::<u8>(veh, 0x428, (rd::<u8>(veh, 0x428) & 0xEF) | 8);
-        join_car_with_road_system(veh);
-        wr::<u8>(veh, 0x3BA, 0);
-        wr::<u8>(veh, 0x3BB, 0);
-        wr::<f32>(veh, 0x3C8, 20.0);
-        wr::<u8>(veh, 0x3D0, 0x14);
+        wr::<u8>(veh.into(), 0x428, (rd::<u8>(veh.into(), 0x428) & 0xEF) | 8);
+        join_car_with_road_system(veh.into());
+        veh.auto_pilot().car_mission().write(0);
+        veh.auto_pilot().temp_action().write(0);
+        veh.auto_pilot().speed().write(20.0);
+        veh.auto_pilot().cruise_speed().write(0x14);
         if mission_cleanup != 0 {
-            wr::<u32>(veh, 0x1C, rd::<u32>(veh, 0x1C) | 0x40000);
+            Entity::from(veh).flags().write(EntityFlags::from_bits_retain(Entity::from(veh).flags().read().bits() | 0x40000));
         }
-        wr::<u8>(veh, 0x3DC, rd::<u8>(veh, 0x3DC) | 1);
-        world_add(veh);
+        veh.auto_pilot().movement_flags().write(AutoPilotMovementFlags::from_bits_retain(veh.auto_pilot().movement_flags().read().bits() | 1));
+        world_add(veh.into());
         if mission_cleanup != 0 {
-            mission_cleanup_add_entity_to_list(g(0xA90850), vehicle_handle(veh), 1);
+            mission_cleanup_add_entity_to_list(g(0xA90850), vehicle_handle(veh.into()), 1);
         }
-        return veh;
+        return veh.into();
     }
-    wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) | 8);
-    join_car_with_road_system(veh);
-    wr::<u8>(veh, 0x3BA, 0);
-    wr::<u8>(veh, 0x3BB, 0);
-    wr::<u8>(veh, 0x3B9, 0);
-    wr::<f32>(veh, 0x3C8, 13.0);
-    wr::<u8>(veh, 0x3D0, 0xD);
-    wr::<u8>(veh, 0x3B7, 0);
-    wr::<u8>(veh, 0x3B8, 0);
-    wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xEF);
-    wr::<u8>(veh, 0x42A, rd::<u8>(veh, 0x42A) | 2);
+    veh.vehicle_flags().byte_insert(VehicleFlags::IS_LOCKED);
+    join_car_with_road_system(veh.into());
+    veh.auto_pilot().car_mission().write(0);
+    veh.auto_pilot().temp_action().write(0);
+    veh.auto_pilot().car_driving_style().write(0);
+    veh.auto_pilot().speed().write(13.0);
+    veh.auto_pilot().cruise_speed().write(0xD);
+    veh.auto_pilot().current_lane().write(0);
+    veh.auto_pilot().next_lane().write(0);
+    veh.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON);
+    veh.vehicle_flags().byte_insert(VehicleFlags::HAS_BEEN_OWNED_BY_PLAYER);
     if mission_cleanup != 0 {
-        wr::<u32>(veh, 0x1C, rd::<u32>(veh, 0x1C) | 0x40000);
+        Entity::from(veh).flags().write(EntityFlags::from_bits_retain(Entity::from(veh).flags().read().bits() | 0x40000));
     }
-    world_add(veh);
+    world_add(veh.into());
     if mission_cleanup != 0 {
-        mission_cleanup_add_entity_to_list(g(0xA90850), vehicle_handle(veh), 1);
+        mission_cleanup_add_entity_to_list(g(0xA90850), vehicle_handle(veh.into()), 1);
     }
-    if !matches!(rd::<u32>(veh, 0x594), 3 | 4 | 6) {
-        wr::<u8>(veh, 0x3DC, rd::<u8>(veh, 0x3DC) | 1);
+    if !matches!( veh.sub_kind().read().into_raw() as u32, 3 | 4 | 6) {
+        veh.auto_pilot().movement_flags().write(AutoPilotMovementFlags::from_bits_retain(veh.auto_pilot().movement_flags().read().bits() | 1));
     }
-    veh
+    veh.into()
 }
 
 use crate::bindings::join_car_with_road_according_to_mission;
+
+use sa_core::view::Value;
+use sa_core::view::View;
+use sa_core::views::{Entity, EntityFlags};
+use crate::views::{CarPathLink, PathNode, ZoneInfo};
+
+use sa_world::views::{AutoPilotMovementFlags, ColModel, Vehicle, VehicleFlags, VehicleFlags2};
 orig! {
     /// `CEntity` vtable slot 0x10 with one argument (0)
     fn entity_vslot_10(e: GPtr<u8>, a: u32) = thiscall vslot 0x10 => unported;
@@ -1806,34 +1824,34 @@ orig! {
 /// (+0x590 == 5) then only `ClearSpaceForMissionEntity`; others are placed on the road (automobiles 0 / 11,
 /// bikes 9), `ClearSpaceForMissionEntity`, `JoinCarWithRoadAccordingToMission`; temp action (+0x3BB) = 0.
 #[hook(addr = 0x4342A0, conv = cdecl, name = "CCarCtrl::SetCoordsOfScriptCar", expect = "D9 44 24 10 83 EC 0C")]
-pub fn set_coords_of_script_car(veh: GPtr<u8>, px: f32, py: f32, pz: f32, reset_rotation: u32, add_base: u8) {
-    let handle = vehicle_handle(veh);
+pub fn set_coords_of_script_car(veh: Vehicle, px: f32, py: f32, pz: f32, reset_rotation: u32, add_base: u8) {
+    let handle = vehicle_handle(veh.into());
     let mut z = pz;
     if !x(z).fcom(x(-100.0)).test_parity(0x41) {
         z = X87::from_f64_exact(find_ground_z_for_coord(px, py)).to_f32();
     }
     if add_base != 0 {
-        z = X87::from_f64_exact(get_distance_from_centre_of_mass_to_base_of_model(veh))
+        z = X87::from_f64_exact(get_distance_from_centre_of_mass_to_base_of_model(veh.into()))
             .fadd_m(z)
             .to_f32();
     }
-    entity_vslot_10(veh, 0);
+    entity_vslot_10(veh.into(), 0);
     stuck_car_check_clear_stuck_flag_for_car(g(0xA90AB0), handle);
-    let train = rd::<u32>(veh, 0x590) == 5;
-    entity_teleport(veh, px, py, z, reset_rotation);
+    let train = (veh.kind().read().into_raw() as u32) == 5;
+    entity_teleport(veh.into(), px, py, z, reset_rotation);
     let mut pos = [px, py, z];
     if train {
-        clear_space_for_mission_entity(GPtr::<f32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())), veh);
+        clear_space_for_mission_entity(GPtr::<f32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())), veh.into());
     } else {
-        match rd::<u32>(veh, 0x590) {
-            0 | 11 => automobile_place_on_road_properly(veh),
-            9 => bike_place_on_road_properly(veh),
+        match veh.kind().read().into_raw() as u32 {
+            0 | 11 => automobile_place_on_road_properly(veh.into()),
+            9 => bike_place_on_road_properly(veh.into()),
             _ => {}
         }
-        clear_space_for_mission_entity(GPtr::<f32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())), veh);
-        join_car_with_road_according_to_mission(veh);
+        clear_space_for_mission_entity(GPtr::<f32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())), veh.into());
+        join_car_with_road_according_to_mission(veh.into());
     }
-    wr::<u8>(veh, 0x3BB, 0);
+    veh.auto_pilot().temp_action().write(0);
 }
 
 orig! {
@@ -1859,7 +1877,7 @@ orig! {
 #[sa_core::native(addr = 0x42B7D0, conv = cdecl, name = "CCarCtrl::GenerateOneEmergencyServicesCar")]
 pub fn generate_one_emergency_services_car_port(model: u32, tx: f32, ty: f32, _tz: f32) -> GPtr<u8> {
     // (the original also stores `target.z - coors.z` at [E+0x40]; nothing reads it)
-    let c = find_player_centre_of_world(i32::from(g::<u8>(0xB7CD74).read())).cast::<f32>();
+    let c = find_player_centre_of_world(i32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get())).cast::<f32>();
     let cen = [c.read(), c.wrapping_index(1).read(), c.wrapping_index(2).read()];
     let mut coors = [0f32; 3];
     let mut n1 = [0x0000_FFFFu32; 1];
@@ -1905,20 +1923,20 @@ pub fn generate_one_emergency_services_car_port(model: u32, tx: f32, ty: f32, _t
         return GPtr::NULL;
     }
     let m = vehicle_new(0x988);
-    let veh = if m.is_null() {
+    let veh = Vehicle::from(if m.is_null() {
         m
     } else {
         automobile_ctor(m, (model as i32) as u32, 1, 1)
-    };
-    let mt = rd::<GPtr<u8>>(veh, 0x14);
+    });
+    let mt = veh.matrix().get();
     if mt.is_null() {
-        wr::<f32>(veh, 8, coors[1]);
-        wr::<f32>(veh, 4, coors[0]);
-        wr::<f32>(veh, 0xC, coors[2]);
+        veh.placement().posn().y().write(coors[1]);
+        veh.placement().posn().x().write(coors[0]);
+        veh.placement().posn().z().write(coors[2]);
     } else {
-        wr::<f32>(mt, 0x30, coors[0]);
-        wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x34, coors[1]);
-        wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x38, coors[2]);
+        wr::<f32>(mt.into(), 0x30, coors[0]);
+        veh.matrix().get().pos().y().write(coors[1]);
+        veh.matrix().get().pos().z().write(coors[2]);
     }
     let dx = x(tx).fsub_m(coors[0]).to_f32();
     let dy = x(ty).fsub_m(coors[1]).to_f32();
@@ -1929,7 +1947,7 @@ pub fn generate_one_emergency_services_car_port(model: u32, tx: f32, ty: f32, _t
         let inv = x(1.0).fdiv(len).to_f32();
         (x(inv).fmul_m(dx), x(inv).fmul_m(dy))
     };
-    let mat = |o: isize, v: f32| rd::<GPtr<u8>>(veh, 0x14).byte_add(o).cast::<f32>().write(v);
+    let mat = |o: isize, v: f32| veh.matrix().get().ptr().byte_add(o).cast::<f32>().write(v);
     mat(0x10, fx.to_f32());
     mat(0x14, fy.to_f32());
     mat(0x18, 0.0);
@@ -1960,47 +1978,47 @@ pub fn generate_one_emergency_services_car_port(model: u32, tx: f32, ty: f32, _t
         }
     }
     if !x(gz).fcom(x(f32::from_bits(0x4E6E_6B28))).test_parity(0x44) {
-        entity_vdelete(veh, 1);
+        entity_vdelete(veh.into(), 1);
         return GPtr::NULL;
     }
-    let z = X87::from_f64_exact(get_distance_from_centre_of_mass_to_base_of_model(veh))
+    let z = X87::from_f64_exact(get_distance_from_centre_of_mass_to_base_of_model(veh.into()))
         .fadd_m(gz)
         .to_f32();
     let (px, py) = (cp.read(), cp.wrapping_index(1).read());
     cp.wrapping_index(2).write(z);
-    let mt = rd::<GPtr<u8>>(veh, 0x14);
+    let mt = veh.matrix().get();
     if mt.is_null() {
-        wr::<f32>(veh, 8, py);
-        wr::<f32>(veh, 4, px);
-        wr::<f32>(veh, 0xC, z);
+        veh.placement().posn().y().write(py);
+        veh.placement().posn().x().write(px);
+        veh.placement().posn().z().write(z);
     } else {
-        wr::<f32>(mt, 0x30, px);
-        wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x34, py);
-        wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x38, z);
+        wr::<f32>(mt.into(), 0x30, px);
+        veh.matrix().get().pos().y().write(py);
+        veh.matrix().get().pos().z().write(z);
     }
-    wr::<f32>(veh, 0x44, 0.0);
-    wr::<f32>(veh, 0x48, 0.0);
-    wr::<f32>(veh, 0x4C, 0.0);
-    automobile_place_on_road_properly(veh);
-    world_add(veh);
+    veh.move_speed().x().write(0.0);
+    veh.move_speed().y().write(0.0);
+    veh.move_speed().z().write(0.0);
+    automobile_place_on_road_properly(veh.into());
+    world_add(veh.into());
     match model {
         407 => {
-            wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) | 4);
-            let n = g::<i32>(0x9690AC);
+            veh.vehicle_flags().byte_insert(VehicleFlags::IS_FIRE_TRUCK_ON_DUTY);
+            let n = crate::carctrl::num_fire_trucks_on_duty();
             n.write(n.read().wrapping_add(1));
-            add_firetruck_occupants(veh);
+            add_firetruck_occupants(veh.into());
         }
         416 => {
-            wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) | 2);
-            let n = g::<i32>(0x9690A8);
+            veh.vehicle_flags().byte_insert(VehicleFlags::IS_AMBULANCE_ON_DUTY);
+            let n = crate::carctrl::num_ambulances_on_duty();
             n.write(n.read().wrapping_add(1));
-            add_ambulance_occupants(veh);
+            add_ambulance_occupants(veh.into());
         }
-        427 | 523 | 596..=599 => add_police_car_occupants(veh, 0),
-        _ => return veh,
+        427 | 523 | 596..=599 => add_police_car_occupants(veh.into(), 0),
+        _ => return veh.into(),
     }
-    wr::<u8>(veh, 0x42D, rd::<u8>(veh, 0x42D) | 0x80);
-    veh
+    veh.vehicle_flags2().byte_insert(VehicleFlags2::SIREN_OR_ALARM);
+    veh.into()
 }
 
 pub const HOOKS: &[HookReg] = &[

@@ -8,9 +8,13 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, jne_mask, jp5, rand_at, rd, wr, x, xi};
+
 use crate::gangs::{GANG, GANG_ATTACK_WITH_COPS, GANG_WARS_ACTIVE, NUM_SPECIFIC_ZONES, PROVOCATION, SPECIFIC_ZONES};
+
 use crate::misc::{NUM_TAGS, TAG_DESC};
+
 use crate::population::TRANSLATION_ARRAY;
+
 
 /// Globals owned by this module: none (they belong to the classes declared in gangs.rs and friends).
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -25,6 +29,7 @@ use sa_world::bindings::is_player_on_a_mission;
 use sa_world::bindings::set_gang_wars_active as set_gang_wars_active_o;
 use sa_world::bindings::vehicle_set_created_by;
 use crate::bindings::release_cars_in_attack_wave_o;
+
 orig! {
     /// `CGangWars::ReleasePedsInAttackWave(bool, bool)` (0x445C30)
     pub(crate) fn release_peds_in_attack_wave(a: u32, b: u32) -> i32 = cdecl 0x445C30 => unported;
@@ -108,15 +113,15 @@ pub fn gang_info_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// `CGangs::SetGangWeapons(int16 gang, int32, int32, int32)` (0x5DE550): negative weapons are kept.
 #[hook(addr = 0x5DE550, conv = cdecl, name = "CGangs::SetGangWeapons", expect = "0F BF 44 24 04")]
 pub fn set_gang_weapons(gang: i16, w1: i32, w2: i32, w3: i32) {
-    let p = gang_base(gang);
+    let p = GangInfo::from(gang_base(gang));
     if w1 >= 0 {
-        wr(p, 4, w1);
+        p.gang_weapons().at(0).write(w1);
     }
     if w2 >= 0 {
-        wr(p, 8, w2);
+        p.gang_weapons().at(1).write(w2);
     }
     if w3 >= 0 {
-        wr(p, 0xC, w3);
+        p.gang_weapons().at(2).write(w3);
     }
 }
 
@@ -342,7 +347,7 @@ pub fn make_player_gain_influence_in_zone(removal: f32) -> u32 {
 /// lose it and become random vehicles (`SetVehicleCreatedBy(1)`).
 #[hook(addr = 0x445E20, conv = cdecl, name = "CGangWars::ReleaseCarsInAttackWave", expect = "53 8B 1D 94 44 B7 00")]
 pub fn release_cars_in_attack_wave() {
-    let pool = g::<GPtr<u8>>(0xB74494).read();
+    let pool = sa_core::pool::VEHICLE_POOL.get().cast::<u8>();
     let mut i = rd::<i32>(pool, 8);
     while i != 0 {
         let flags = rd::<GPtr<u8>>(pool, 4);
@@ -384,6 +389,7 @@ pub fn end_gang_war(b: u32) {
 }
 
 use crate::bindings::tell_gang_members_to;
+
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::get_stat_value;
 use sa_world::bindings::tm_find_active_task_by_type as find_active_task_by_type;
@@ -403,7 +409,7 @@ orig! {
 /// sorted by count, descending, with the bytes' bubble sort (signed compares, restart after the second swap).
 #[hook(addr = 0x443DE0, conv = cdecl, name = "CGangWars::UpdateTerritoryUnderControlPercentage", expect = "83 EC 0C 0F B7 05 94 37 BA 00")]
 pub fn update_territory_under_control_percentage() {
-    let n = i32::from(g::<u16>(0xBA3794).read());
+    let n = i32::from(sa_world::world::zones::TOTAL_NAV_ZONES.get());
     let (mut player, mut a, mut b) = (0i32, 0i32, 0i32);
     for j in 0..n {
         let zi = g::<u16>((0xBA37B4 + j * 0x20) as usize).read();
@@ -436,10 +442,10 @@ pub fn update_territory_under_control_percentage() {
     set_stat_value(0xED, m);
     let total = b.wrapping_add(a).wrapping_add(player);
     if total == 0 {
-        g::<i32>(0x96AB9C).write(0);
+        crate::gangs::TERRITORY_UNDER_CONTROL_PERCENTAGE.ptr().cast::<i32>().write(0);
         return;
     }
-    g::<f32>(0x96AB9C).write(xi(total).fdivr_m(f).to_f32());
+    crate::gangs::TERRITORY_UNDER_CONTROL_PERCENTAGE.set(xi(total).fdivr_m(f).to_f32());
     // counts (esi, eax, ebx) and gangs (edi, ecx, ebp) as the bytes keep them
     let (mut c0, mut c1, mut c2) = (player, a, b);
     let (mut g0, mut g1, mut g2) = (1i32, 0i32, 2i32);
@@ -469,7 +475,7 @@ pub fn update_territory_under_control_percentage() {
 /// walked downwards) with an active task 0x390 gets its +0xC set to 7.
 #[hook(addr = 0x4444B0, conv = cdecl, name = "CGangWars::ClearTheStreets", expect = "E9 4B FD 11 01")]
 pub fn clear_the_streets() {
-    let pool = g::<GPtr<u8>>(0xB74490).read();
+    let pool = sa_core::pool::PED_POOL.get().cast::<u8>();
     let mut i = rd::<i32>(pool, 8);
     while i != 0 {
         let flags = rd::<GPtr<u8>>(pool, 4);
@@ -477,15 +483,15 @@ pub fn clear_the_streets() {
         if (flags.wrapping_index(i).read() as i8) < 0 {
             continue;
         }
-        let ped = rd::<GPtr<u8>>(pool, 0).byte_add((i as isize).wrapping_mul(0x7C4));
-        if ped.is_null() || ped_is_player(ped) != 0 {
+        let ped = Ped::from(rd::<GPtr<u8>>(pool, 0).byte_add((i as isize).wrapping_mul(0x7C4)));
+        if ped.is_null() || ped_is_player(ped.into()) != 0 {
             continue;
         }
-        let pt = rd::<i32>(ped, 0x598);
+        let pt = ped.ped_type().read();
         if pt != 4 && pt != 5 {
             continue;
         }
-        let tm = rd::<GPtr<u8>>(ped, 0x47C).byte_add(4);
+        let tm = ped.intelligence().read().byte_add(4);
         let t = find_active_task_by_type(tm, 0x390);
         if !t.is_null() {
             wr::<i32>(t, 0xC, 7);
@@ -521,6 +527,7 @@ pub fn do_stuff_when_player_victorious() {
 // ---- CDarkel ---------------------------------------------------------------------------------------
 
 use crate::bindings::deal_with_weapon_change_at_end_of_frenzy;
+
 use sa_core::bindings::display_script_stat_update_message;
 use sa_core::bindings::find_player_ped;
 use sa_core::bindings::hud_set_help_message as set_help_message;
@@ -596,8 +603,8 @@ pub fn check_damaged_weapon_type(weapon: i32, ty: i32) -> u8 {
 pub fn fail_kill_frenzy() {
     if d_status() == 4 {
         let now = g::<u32>(TIME_MS).read();
-        g::<u8>(0x96A8B0).write(3);
-        g::<u32>(0x96A8AC).write(now);
+        sa_world::world::gamelogic::GAME_STATE.set(3);
+        sa_world::world::gamelogic::TIME_OF_LAST_EVENT.set(now);
     }
     set_help_message(GPtr::NULL, 1, 0, 0);
     let st = d_status();
@@ -634,36 +641,36 @@ pub fn reset_models_killed_by_player(player: i32) {
 
 /// `CDarkel::ThisPedShouldBeKilledForFrenzy(CPed*)` (stub 0x43D2F0 → 0x1567170).
 #[hook(addr = 0x43D2F0, conv = cdecl, name = "CDarkel::ThisPedShouldBeKilledForFrenzy", expect = "E9 7B 9E 12 01")]
-pub fn this_ped_should_be_killed_for_frenzy(ped: GPtr<u8>) -> u8 {
+pub fn this_ped_should_be_killed_for_frenzy(ped: Ped) -> u8 {
     let st = d_status();
     if st != 1 && st != 4 {
         return 0;
     }
     if g::<i32>(D_MODELS[0]).read() != -1 {
-        let m = i32::from(rd::<i16>(ped, 0x22));
+        let m = i32::from(ped.model_index().read() as i16);
         if !D_MODELS.iter().any(|a| g::<i32>(*a).read() == m) {
             return 0;
         }
     }
-    let pt = rd::<i32>(ped, 0x598);
+    let pt = ped.ped_type().read();
     u8::from(pt != 0 && pt != 1)
 }
 
 /// `CDarkel::RegisterKillNotByPlayer(const CPed*)` (0x43D210).
 #[hook(addr = 0x43D210, conv = cdecl, name = "CDarkel::RegisterKillNotByPlayer", expect = "56 6A FF E8 F8 0F 13 00")]
-pub fn register_kill_not_by_player(ped: GPtr<u8>) {
+pub fn register_kill_not_by_player(ped: Ped) {
     if ped != find_player_ped(-1) {
-        let p = find_player_ped(-1);
-        let grp = rd::<i32>(rd::<GPtr<u8>>(p, 0x480), 0x38);
+        let p = Ped::from(find_player_ped(-1));
+        let grp = rd::<i32>(p.player_data().read(), 0x38);
         let m = g::<u8>((grp.wrapping_mul(0x2D4) as u32).wrapping_add(0xC09928) as usize);
-        if group_is_member(m, ped) as u8 != 0 {
+        if group_is_member(m, ped.into()) as u8 != 0 {
             decrement_stat(0x44, 2.0f32.to_bits());
             increment_stat(0xA3, 1.0);
             display_script_stat_update_message(0, 0x150, 1.0);
         }
     }
     increment_stat(0x78, 1.0);
-    let pt = rd::<i32>(ped, 0x598).wrapping_sub(7) as u32;
+    let pt = ped.ped_type().read().wrapping_sub(7) as u32;
     if pt <= 9 {
         increment_stat(if pt == 1 { 0xF0 } else { 0xEF }, 1.0);
     }
@@ -671,16 +678,16 @@ pub fn register_kill_not_by_player(ped: GPtr<u8>) {
 
 /// `CDarkel::RegisterCarBlownUpByPlayer(CVehicle*, int32 player)` (0x43DF20).
 #[hook(addr = 0x43DF20, conv = cdecl, name = "CDarkel::RegisterCarBlownUpByPlayer", expect = "56 8B 74 24 08 56")]
-pub fn register_car_blown_up_by_player(veh: GPtr<u8>, player: i32) {
-    if this_vehicle_should_be_killed_for_frenzy(veh) != 0 {
+pub fn register_car_blown_up_by_player(veh: Vehicle, player: i32) {
+    if this_vehicle_should_be_killed_for_frenzy(veh.into()) != 0 {
         let k = g::<i32>(D_KILLS_NEEDED);
         k.write(k.read().wrapping_sub(1));
         report_frontend_audio_event(g(AUDIO_ENGINE), 0x2B, 0.0, 1.0);
     }
-    let model = i32::from(rd::<i16>(veh, 0x22));
+    let model = i32::from(veh.model_index().read() as i16);
     let c = kills_cell(player, model as u32);
     c.write(c.read().wrapping_add(1));
-    match (get_vehicle_appearance(veh) as i32).wrapping_sub(1) {
+    match (get_vehicle_appearance(veh.into()) as i32).wrapping_sub(1) {
         0 | 1 => increment_stat(0x7A, 1.0),
         2 | 4 => increment_stat(0x7C, 1.0),
         3 => increment_stat(0x7B, 1.0),
@@ -688,9 +695,9 @@ pub fn register_car_blown_up_by_player(veh: GPtr<u8>, player: i32) {
     }
     let st = d_status();
     if st == 1 || st == 4 {
-        if rd::<i16>(veh, 0x22) == 0x1B0 {
+        if (veh.model_index().read() as i16) == 0x1B0 {
             increment_stat(0xD1, 1.0);
-        } else if is_law_enforcement_vehicle(veh) != 0 {
+        } else if is_law_enforcement_vehicle(veh.into()) != 0 {
             increment_stat(0xD0, 1.0);
         } else {
             increment_stat(0xCF, 1.0);
@@ -712,8 +719,8 @@ pub fn darkel_update() {
     let timed_out = if rem > 0 || limit < 0 { bx == 4 && g::<i32>(0xB7CF28).read() == 0 } else { true };
     if timed_out {
         if bx == 4 {
-            g::<u8>(0x96A8B0).write(3);
-            g::<u32>(0x96A8AC).write(now);
+            sa_world::world::gamelogic::GAME_STATE.set(3);
+            sa_world::world::gamelogic::TIME_OF_LAST_EVENT.set(now);
         }
         g::<u16>(D_STATUS).write(3);
         g::<i32>(ALL_RANDOM_PEDS_THIS_TYPE).write(-1);
@@ -737,12 +744,12 @@ pub fn darkel_update() {
         return;
     }
     if bx == 4 {
-        g::<u8>(0x96A8B0).write(bx as u8);
-        g::<u32>(0x96A8AC).write(now);
+        sa_world::world::gamelogic::GAME_STATE.set(bx as u8);
+        sa_world::world::gamelogic::TIME_OF_LAST_EVENT.set(now);
     }
     g::<u16>(D_STATUS).write(2);
     g::<i32>(ALL_RANDOM_PEDS_THIS_TYPE).write(-1);
-    if g::<u8>(0x969A48).read() != 0 {
+    if crate::misc::PROPER_KILL_FRENZY.get() != 0 {
         increment_stat(0xA8, 1.0);
         now = g::<u32>(TIME_MS).read();
     }
@@ -785,12 +792,12 @@ pub fn find_tag_desc(e: GPtr<u8>) -> GPtr<u8> {
 /// `CTagManager::GetAlpha(CEntity*)` (0x49CF90): the atomic's user value, else the entry's alpha (a
 /// missing entry reads address 4, as the bytes).
 #[hook(addr = 0x49CF90, conv = cdecl, name = "CTagManager::GetAlpha-Entity", expect = "8B 4C 24 04 8B 41 18")]
-pub fn get_alpha_entity(e: GPtr<u8>) -> u8 {
-    let a = rd::<GPtr<u8>>(e, 0x18);
+pub fn get_alpha_entity(e: Entity) -> u8 {
+    let a = e.rw_object().read();
     if !a.is_null() {
         return get_user_value(a) as u8;
     }
-    rd::<u8>(find_tag_desc_inline(e), 4)
+    rd::<u8>(find_tag_desc_inline(e.into()), 4)
 }
 
 fn find_tag_desc_inline(e: GPtr<u8>) -> GPtr<u8> {
@@ -900,20 +907,20 @@ pub fn set_alpha_atomic(atomic: GPtr<u8>, a: u8) {
 /// alpha; when the alpha crosses 0xE4 upwards (and no other message is shown, 0xB6F065) a garage-style
 /// message reports the count ("TAG_ALL" 0x85A5A4 / "TAG_UPD" 0x85A59C).
 #[hook(addr = 0x49CEC0, conv = cdecl, name = "CTagManager::SetAlpha-Entity", expect = "51 53 8A 5C 24 10")]
-pub fn set_alpha_entity(e: GPtr<u8>, a: u8) {
-    let atomic = rd::<GPtr<u8>>(e, 0x18);
+pub fn set_alpha_entity(e: Entity, a: u8) {
+    let atomic = e.rw_object().read();
     if !atomic.is_null() {
         set_user_value(atomic, u32::from(a));
     }
     let n = NUM_TAGS.get();
-    let d = find_tag_desc_inline(e);
+    let d = find_tag_desc_inline(e.into());
     let mut became = false;
     if a > 0xE4 && rd::<u8>(d, 4) <= 0xE4 {
         became = true;
     }
     wr::<u8>(d, 4, a);
     let tagged = count_tagged();
-    if became && g::<u8>(0xB6F065).read() == 0 {
+    if became && sa_world::world::common::CAMERA_WIDE_SCREEN_ON.get() == 0 {
         if tagged == n {
             garages_trigger_message(0x85A5A4, -1, 5000, -1);
         } else {
@@ -928,9 +935,9 @@ pub fn set_alpha_in_area(r: GPtr<f32>, a: u8) {
     let mut i = NUM_TAGS.get();
     while i != 0 {
         i -= 1;
-        let e = rd::<GPtr<u8>>(tag(i), 0);
-        if in_rect(entity_pos(e), r) {
-            let atomic = rd::<GPtr<u8>>(e, 0x18);
+        let e = Entity::from(rd::<GPtr<u8>>(tag(i), 0));
+        if in_rect(entity_pos(e.into()), r) {
+            let atomic = e.rw_object().read();
             if !atomic.is_null() {
                 set_user_value(atomic, u32::from(a));
             }
@@ -958,6 +965,7 @@ pub fn render_tag_for_pc(atomic: GPtr<u8>) {
 use sa_world::bindings::find_player_train;
 use crate::bindings::find_orientation_call as find_orientation_for_traffic_light_type;
 use crate::bindings::find_traffic_light_type_from_orientation;
+
 use sa_core::bindings::file_close;
 use sa_core::bindings::file_read;
 use sa_core::bindings::open_file as file_open;
@@ -1007,15 +1015,15 @@ fn navi_flags(addr: u16) -> u8 {
 /// both autopilot links (+0x3A6, +0x3A4) loaded, the current one a bridge (navi flags bit 2) and the next
 /// one not.
 #[hook(addr = 0x49D420, conv = cdecl, name = "CTrafficLights::ShouldCarStopForBridge", expect = "53 56 8B 74 24 0C")]
-pub fn should_car_stop_for_bridge(veh: GPtr<u8>) -> u8 {
-    if get_vehicle_appearance(veh) as i32 == 3 || get_vehicle_appearance(veh) as i32 == 5 {
+pub fn should_car_stop_for_bridge(veh: Vehicle) -> u8 {
+    if get_vehicle_appearance(veh.into()) as i32 == 3 || get_vehicle_appearance(veh.into()) as i32 == 5 {
         return 0;
     }
-    let cur = rd::<u16>(veh, 0x3A6);
+    let cur = veh.auto_pilot().next_path_node_info().packed().read();
     if cur == 0xFFFF || g::<u32>((0x96F854 + (u32::from(cur) >> 10) * 4) as usize).read() == 0 {
         return 0;
     }
-    let next = rd::<u16>(veh, 0x3A4);
+    let next = veh.auto_pilot().current_path_node_info().packed().read();
     if next == 0xFFFF || g::<u32>((0x96F854 + (u32::from(next) >> 10) * 4) as usize).read() == 0 {
         return 0;
     }
@@ -1026,6 +1034,7 @@ pub fn should_car_stop_for_bridge(veh: GPtr<u8>) -> u8 {
 }
 
 use crate::bindings::node_address_ne;
+
 use sa_world::bindings::node_eq as node_address_eq;
 orig! {
     /// `CTrafficLights::LightForCars1()` (0x49D2D0)
@@ -1045,34 +1054,34 @@ fn stop_for_light_link(veh: GPtr<u8>, ignore_lights: u8, link_off: isize, node_o
     if g::<u32>((0x96F854 + (a >> 10) * 4) as usize).read() == 0 {
         return if needs_physics { Some(0) } else { None };
     }
-    let navi = g::<GPtr<u8>>((0x96F974 + (a >> 10) * 4) as usize).read().byte_add(((a & 0x3FF) * 14) as isize);
+    let navi = CarPathLink::from(g::<GPtr<u8>>((0x96F974 + (a >> 10) * 4) as usize).read().byte_add(((a & 0x3FF) * 14) as isize));
     if needs_physics && rd::<u8>(veh, 0x36) & 0xF8 != 0x18 {
         return Some(0);
     }
-    let ty = rd::<u8>(navi, 0xC) & 3;
+    let ty = rd::<u8>(navi.into(), 0xC) & 3;
     let skip = if needs_physics { Some(0) } else { None };
     if ty == 0 {
         return skip;
     }
-    let bl = (rd::<u8>(navi, 0xB) >> 6) & 1;
+    let bl = (navi.lanes().read().bits() >> 6) & 1;
     let node = veh.byte_add(node_off);
-    if bl != 0 && node_address_eq(navi.byte_add(4), node) == 0 {
+    if bl != 0 && node_address_eq(navi.ptr().byte_add(4), node) == 0 {
         return skip;
     }
-    if bl == 0 && node_address_ne(GPtr::<u8>::cast::<u16>(navi.byte_add(4)), node.cast::<u16>()) as u8 == 0 {
+    if bl == 0 && node_address_ne(GPtr::<u8>::cast::<u16>(navi.ptr().byte_add(4)), node.cast::<u16>()) as u8 == 0 {
         return skip;
     }
     if ignore_lights == 0
         && !(ty == 1 && light_for_cars1() != 0)
-        && (rd::<u8>(navi, 0xC) & 3 != 2 || light_for_cars2() == 0)
+        && (rd::<u8>(navi.into(), 0xC) & 3 != 2 || light_for_cars2() == 0)
     {
         return Some(0);
     }
     let p = entity_pos(veh);
-    let dy = xi(i32::from(rd::<i16>(navi, 2))).fmul_m(0.125).fsubr_m(p.wrapping_index(1).read());
-    let ky = xi(i32::from(rd::<i8>(navi, 9))).fmul_m(f32::from_bits(0x3C23_D70A));
-    let dx = xi(i32::from(rd::<i16>(navi, 0))).fmul_m(0.125).fsubr_m(p.read());
-    let kx = xi(i32::from(rd::<i8>(navi, 8))).fmul_m(f32::from_bits(0x3C23_D70A));
+    let dy = xi(i32::from(navi.posn().y().read())).fmul_m(0.125).fsubr_m(p.wrapping_index(1).read());
+    let ky = xi(i32::from(navi.dir().y().read())).fmul_m(f32::from_bits(0x3C23_D70A));
+    let dx = xi(i32::from(navi.posn().x().read())).fmul_m(0.125).fsubr_m(p.read());
+    let kx = xi(i32::from(navi.dir().x().read())).fmul_m(f32::from_bits(0x3C23_D70A));
     let v = dy.fmul(ky).fadd(dx.fmul(kx));
     if rd::<u8>(veh, dir_off) == 0xFF {
         if jne_mask(v, x(0.0), 0x41) {
@@ -1301,7 +1310,7 @@ pub fn accident_manager_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// obfuscated `sbb`) has no other effect.
 #[hook(addr = 0x56CF20, conv = cdecl, name = "CAccidentManager::GetInstance", expect = "6A FF E9 06 A7 E9 FF")]
 pub fn accident_manager_get_instance() -> GPtr<u8> {
-    let inst = g::<GPtr<u8>>(0xB9B7D0);
+    let inst = crate::misc::ACCIDENT_MANAGER_INSTANCE.ptr();
     let cur = inst.read();
     if !cur.is_null() {
         return cur;
@@ -1326,161 +1335,175 @@ pub fn get_nearest_free_accident_except_this_one(this: GPtr<u8>, pos: GPtr<f32>,
     let mut best = f32::MAX;
     let mut res = GPtr::NULL;
     for k in 0..16isize {
-        let acc = this.byte_add(8 * k);
-        let ped = rd::<GPtr<u8>>(acc, 0);
-        if ped.is_null() || rd::<u8>(acc, 4) != 0 || rd::<u8>(acc, 5) != 0 {
+        let acc = Accident::from(this.byte_add(8 * k));
+        let ped = acc.ped().get();
+        if ped.is_null() || acc.is_treated().read_raw() != 0 || acc.is_revived().read_raw() != 0 {
             continue;
         }
-        if rd::<u32>(ped, 0x40) & 0x100 != 0 {
+        if ped.physical_flags().read().bits() & 0x100 != 0 {
             continue;
         }
-        if b != 0 && (rd::<u32>(ped, 0x46C) >> 8) as u8 & 0x80 != 0 {
+        if b != 0 && (ped.ped_flags().read().bits() >> 8) as u8 & 0x80 != 0 {
             continue;
         }
-        if !except.is_null() && except == acc {
+        if !except.is_null() && except == acc.ptr() {
             continue;
         }
-        let p = entity_pos(ped);
+        let p = entity_pos(ped.into());
         let dx = x(pos.read()).fsub_m(p.read());
         let dy = x(pos.wrapping_index(1).read()).fsub_m(p.wrapping_index(1).read());
         let dz = x(pos.wrapping_index(2).read()).fsub_m(p.wrapping_index(2).read());
         let d = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy));
         if !crate::common::jp5(d, x(best)) {
             best = d.to_f32();
-            res = acc;
+            res = acc.into();
         }
     }
     res
 }
 
-/// `CCarGenerator::CalcNextGen()` (0x6F2E40): now + 4.
-#[hook(addr = 0x6F2E40, conv = thiscall, name = "CCarGenerator::CalcNextGen", expect = "A1 84 CB B7 00", this = "CCarGenerator")]
-pub fn cargen_calc_next_gen(_this: GPtr<u8>) -> u32 {
-    g::<u32>(TIME_MS).read().wrapping_add(4)
+#[hook]
+impl CarGenerator {
+    /// `CCarGenerator::CalcNextGen()` (0x6F2E40): now + 4.
+    #[hook(addr = 0x6F2E40, conv = thiscall, name = "CCarGenerator::CalcNextGen", expect = "A1 84 CB B7 00", this = "CCarGenerator")]
+    pub fn cargen_calc_next_gen(self) -> u32 {
+        g::<u32>(TIME_MS).read().wrapping_add(4)
+    }
 }
 
-/// `CCarGenerator::Process()` (0x6F3E90): generate when due (or forced by
-/// `GenerateEvenIfPlayerIsCloseCounter` 0xC279D0) and in range; release a generated vehicle once it is no
-/// longer standing as created (+0x36 status bits), 60 s later the next one.
-#[hook(addr = 0x6F3E90, conv = thiscall, name = "CCarGenerator::Process", expect = "56 8B F1 66 83 7E 18 FF", this = "CCarGenerator")]
-pub fn cargen_process(this: GPtr<u8>) {
-    if rd::<i16>(this, 0x18) == -1
-        && (g::<u8>(0xC279D0).read() != 0 || g::<u32>(TIME_MS).read() >= rd::<u32>(this, 0x14))
-        && rd::<u16>(this, 0x1A) != 0
-        && cargen_check_if_within_range(this) != 0
-    {
-        cargen_do_internal_processing(this);
-    }
-    let h = rd::<i16>(this, 0x18);
-    if h == -1 {
-        return;
-    }
-    let h = i32::from(h);
-    let idx = h >> 8;
-    let pool = g::<GPtr<u8>>(0xB74494).read();
-    let ok = rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize).read() == h as u8;
-    let veh = if ok { rd::<GPtr<u8>>(pool, 0).byte_add((idx as isize).wrapping_mul(0xA18)) } else { GPtr::NULL };
-    if veh.is_null() {
-        wr::<i16>(this, 0x18, -1);
-        return;
-    }
-    if rd::<u8>(veh, 0x36) & 0xF8 != 0 {
-        return;
-    }
-    wr::<u32>(this, 0x14, rd::<u32>(this, 0x14).wrapping_add(60_000));
-    wr::<i16>(this, 0x18, -1);
-    wr::<u8>(this, 0xD, rd::<u8>(this, 0xD) | 1);
-    wr::<u16>(veh, 0x4A6, 0);
-    if rd::<i16>(this, 0) < 0 {
-        wr::<i16>(this, 0, -1);
+#[hook]
+impl CarGenerator {
+    /// `CCarGenerator::Process()` (0x6F3E90): generate when due (or forced by
+    /// `GenerateEvenIfPlayerIsCloseCounter` 0xC279D0) and in range; release a generated vehicle once it is no
+    /// longer standing as created (+0x36 status bits), 60 s later the next one.
+    #[hook(addr = 0x6F3E90, conv = thiscall, name = "CCarGenerator::Process", expect = "56 8B F1 66 83 7E 18 FF", this = "CCarGenerator")]
+    pub fn cargen_process(self) {
+        if self.vehicle_handle().read() == -1
+            && (crate::cargen::COUNTERS.ptr().cast::<u8>().read() != 0 || g::<u32>(TIME_MS).read() >= self.next_gen_time().read())
+            && self.generate_count().read() != 0
+            && cargen_check_if_within_range(self.into()) != 0
+        {
+            cargen_do_internal_processing(self.into());
+        }
+        let h = self.vehicle_handle().read();
+        if h == -1 {
+            return;
+        }
+        let h = i32::from(h);
+        let idx = h >> 8;
+        let pool = sa_core::pool::VEHICLE_POOL.get().cast::<u8>();
+        let ok = rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize).read() == h as u8;
+        let veh = Vehicle::from(if ok { rd::<GPtr<u8>>(pool, 0).byte_add((idx as isize).wrapping_mul(0xA18)) } else { GPtr::NULL });
+        if veh.is_null() {
+            self.vehicle_handle().write(-1);
+            return;
+        }
+        if veh.info().status().get() != 0 {
+            return;
+        }
+        self.next_gen_time().write(self.next_gen_time().read().wrapping_add(60_000));
+        self.vehicle_handle().write(-1);
+        self.flags().write(CarGeneratorFlags::from_bits_retain(self.flags().read().bits() | 1));
+        veh.extended_removal_range().write(0);
+        if self.model_id().read() < 0 {
+            self.model_id().write(-1);
+        }
     }
 }
 
 use sa_world::bindings::camera_is_sphere_visible;
 use sa_world::bindings::find_player_centre_of_world;
 use sa_world::bindings::find_player_speed;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use crate::views::{Accident, CarGenerator, CarGeneratorFlags, CarPathLink, GangInfo};
+
+use sa_world::views::{Ped, Vehicle};
 orig! {
     /// `COcclusion::IsPositionOccluded(CVector, float)` (0x7200B0; the vector by value)
     fn is_position_occluded(x: f32, y: f32, z: f32, r: f32) -> u8 = cdecl 0x7200B0 => unported;
 }
 
-/// `CCarGenerator::CheckIfWithinRangeOfAnyPlayers()` (0x6F2F40): within 50 vertically; boat-type models
-/// (+0x3C == 5) closer than `240 * LOD multiplier` that are visible and not occluded count as "seen"; within
-/// `160 * multiplier` (unless seen) the generator only fires when forced (0xC279D0) or after a reset
-/// (+0xD bit 0 clear), on the right side of z 950 for the interior state (0xB72914), and either farther
-/// than `limit - 20` or flagged +0xD bit 1, and only while the player moves towards it
-/// (`speed · (player - gen) <= 0`); beyond the limit +0xD bit 0 is cleared.
-#[hook(addr = 0x6F2F40, conv = thiscall, name = "CCarGenerator::CheckIfWithinRangeOfAnyPlayers", expect = "83 EC 24 0F B6 05 74 CD B7 00", this = "CCarGenerator")]
-pub fn cargen_check_if_within_range_of_any_players(this: GPtr<u8>) -> u8 {
-    let pc = GPtr::<u8>::cast::<f32>(find_player_centre_of_world(i32::from(g::<u8>(0xB7CD74).read())));
-    let gc = |off: isize| xi(i32::from(rd::<i16>(this, off))).fmul_m(0.125).to_f32();
-    let gx = gc(4);
-    let dxf = x(pc.read()).fsub_m(gx).to_f32();
-    let gy = gc(6);
-    let dyf = x(pc.wrapping_index(1).read()).fsub_m(gy).to_f32();
-    let gz = gc(8);
-    let dz = X87::from_f64_exact(x(pc.wrapping_index(2).read()).fsub_m(gz).to_f64().abs());
-    if !jne_mask(dz, x(50.0), 0x41) {
-        return 0;
-    }
-    let d = x(dyf).fmul_m(dyf).fadd(x(dxf).fmul_m(dxf)).fsqrt().to_f32();
-    let lod = g::<f32>(0xB6F11C);
-    let mut seen = false;
-    let model = rd::<i16>(this, 0);
-    if model > 0
-        && rd::<i32>(crate::common::model_info(i32::from(model)), 0x3C) == 5
-        && !jne_mask(x(lod.read()).fmul_m(240.0), x(d), 0x41)
-    {
-        let mut c = [gx, gy, gz];
-        if camera_is_sphere_visible(g(0xB6F028), GPtr::<f32>::cast::<u8>(GPtr::from_raw(c.as_mut_ptr())), 0.0) != 0
-            && is_position_occluded(gc(4), gc(6), gc(8), 0.0) == 0
-        {
-            seen = true;
-        }
-    }
-    let lim = x(lod.read()).fmul_m(160.0).to_f32();
-    if jp5(x(d), x(lim)) && !seen {
-        let f = rd::<u8>(this, 0xD);
-        if f & 1 != 0 {
-            wr::<u8>(this, 0xD, f & 0xFE);
-        }
-        return 0;
-    }
-    if g::<u8>(0xC279D0).read() != 0 {
-        return 1;
-    }
-    let dl = rd::<u8>(this, 0xD);
-    if dl & 1 != 0 {
-        return 0;
-    }
-    let zf = xi(i32::from(rd::<i16>(this, 8))).fmul_m(0.125);
-    let interior = g::<u32>(0xB72914).read();
-    if !zf.fcom(x(950.0)).test_any(1) {
-        if interior == 0 {
+#[hook]
+impl CarGenerator {
+    /// `CCarGenerator::CheckIfWithinRangeOfAnyPlayers()` (0x6F2F40): within 50 vertically; boat-type models
+    /// (+0x3C == 5) closer than `240 * LOD multiplier` that are visible and not occluded count as "seen"; within
+    /// `160 * multiplier` (unless seen) the generator only fires when forced (0xC279D0) or after a reset
+    /// (+0xD bit 0 clear), on the right side of z 950 for the interior state (0xB72914), and either farther
+    /// than `limit - 20` or flagged +0xD bit 1, and only while the player moves towards it
+    /// (`speed · (player - gen) <= 0`); beyond the limit +0xD bit 0 is cleared.
+    #[hook(addr = 0x6F2F40, conv = thiscall, name = "CCarGenerator::CheckIfWithinRangeOfAnyPlayers", expect = "83 EC 24 0F B6 05 74 CD B7 00", this = "CCarGenerator")]
+    pub fn cargen_check_if_within_range_of_any_players(self) -> u8 {
+        let pc = GPtr::<u8>::cast::<f32>(find_player_centre_of_world(i32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get())));
+        let gc = |off: isize| xi(i32::from(rd::<i16>(self.into(), off))).fmul_m(0.125).to_f32();
+        let gx = gc(4);
+        let dxf = x(pc.read()).fsub_m(gx).to_f32();
+        let gy = gc(6);
+        let dyf = x(pc.wrapping_index(1).read()).fsub_m(gy).to_f32();
+        let gz = gc(8);
+        let dz = X87::from_f64_exact(x(pc.wrapping_index(2).read()).fsub_m(gz).to_f64().abs());
+        if !jne_mask(dz, x(50.0), 0x41) {
             return 0;
         }
-    } else if !jp5(zf, x(950.0)) && interior != 0 {
-        return 0;
+        let d = x(dyf).fmul_m(dyf).fadd(x(dxf).fmul_m(dxf)).fsqrt().to_f32();
+        let lod = g::<f32>(0xB6F11C);
+        let mut seen = false;
+        let model = self.model_id().read();
+        if model > 0
+            && rd::<i32>(crate::common::model_info(i32::from(model)), 0x3C) == 5
+            && !jne_mask(x(lod.read()).fmul_m(240.0), x(d), 0x41)
+        {
+            let mut c = [gx, gy, gz];
+            if camera_is_sphere_visible(g(0xB6F028), GPtr::<f32>::cast::<u8>(GPtr::from_raw(c.as_mut_ptr())), 0.0) != 0
+                && is_position_occluded(gc(4), gc(6), gc(8), 0.0) == 0
+            {
+                seen = true;
+            }
+        }
+        let lim = x(lod.read()).fmul_m(160.0).to_f32();
+        if jp5(x(d), x(lim)) && !seen {
+            let f = self.flags().read().bits();
+            if f & 1 != 0 {
+                self.flags().write(CarGeneratorFlags::from_bits_retain(f & 0xFE));
+            }
+            return 0;
+        }
+        if crate::cargen::COUNTERS.ptr().cast::<u8>().read() != 0 {
+            return 1;
+        }
+        let dl = self.flags().read().bits();
+        if dl & 1 != 0 {
+            return 0;
+        }
+        let zf = xi(i32::from(self.posn().z().read())).fmul_m(0.125);
+        let interior = sa_core::game::CURR_AREA.get() as u32;
+        if !zf.fcom(x(950.0)).test_any(1) {
+            if interior == 0 {
+                return 0;
+            }
+        } else if !jp5(zf, x(950.0)) && interior != 0 {
+            return 0;
+        }
+        if !jne_mask(x(lim).fsub_m(20.0), x(d), 0x41) && dl & 2 == 0 {
+            return 0;
+        }
+        let sp = GPtr::<u8>::cast::<f32>(find_player_speed(-1));
+        let v = x(dyf).fmul_m(sp.wrapping_index(1).read()).fadd(x(dxf).fmul_m(sp.read()));
+        if !jne_mask(v, x(0.0), 0x41) {
+            return 0;
+        }
+        1
     }
-    if !jne_mask(x(lim).fsub_m(20.0), x(d), 0x41) && dl & 2 == 0 {
-        return 0;
-    }
-    let sp = GPtr::<u8>::cast::<f32>(find_player_speed(-1));
-    let v = x(dyf).fmul_m(sp.wrapping_index(1).read()).fadd(x(dxf).fmul_m(sp.read()));
-    if !jne_mask(v, x(0.0), 0x41) {
-        return 0;
-    }
-    1
 }
 
 /// `CTheCarGenerators::Process()` (0x6F3F40): unless the player is in a train, a cutscene runs (0xB5F852)
 /// or 0xA43088 == 1: every 4th generator from `ProcessCounter` (0xC279D1, cycling 0..3).
 #[hook(addr = 0x6F3F40, conv = cdecl, name = "CTheCarGenerators::Process", expect = "6A FF E8 19 A2 E7 FF")]
 pub fn the_car_generators_process() {
-    if !find_player_train(-1).is_null() || g::<u8>(0xB5F852).read() != 0 || g::<u8>(0xA43088).read() == 1 {
+    if !find_player_train(-1).is_null() || g::<u8>(0xB5F852).read() != 0 || sa_world::world::replay_playback::REPLAY_MODE.get() == 1 {
         return;
     }
-    let c = g::<u8>(0xC279D1);
+    let c = crate::cargen::COUNTERS.ptr().cast::<u8>().wrapping_index(1);
     let mut v = c.read().wrapping_add(1);
     c.write(v);
     if v == 4 {
@@ -1489,13 +1512,13 @@ pub fn the_car_generators_process() {
     }
     let mut i = u32::from(v);
     while i < 500 {
-        let cg = g::<u8>((0xC27AD0 + i * 0x20) as usize);
-        if rd::<u8>(cg, 0x1D) != 0 {
-            cargen_process_o(cg);
+        let cg = CarGenerator::from(g::<u8>((0xC27AD0 + i * 0x20) as usize));
+        if cg.is_used().read_raw() != 0 {
+            cargen_process_o(cg.into());
         }
         i += 4;
     }
-    let f = g::<u8>(0xC279D0);
+    let f = crate::cargen::COUNTERS.ptr().cast::<u8>();
     let n = f.read();
     if n != 0 {
         f.write(n - 1);
@@ -1516,7 +1539,7 @@ pub fn road_blocks_init() {
     for k in 0..0x145 {
         g::<u8>(0xA43438 + k).write(1);
     }
-    g::<u8>(0xA43584).write(0);
+    crate::misc::GENERATE_DYNAMIC_ROAD_BLOCKS.set(0);
     let f = GPtr::<u8>::addr(file_open(GPtr::from_addr(0x859CBC), GPtr::from_addr(0x859C6C))) as i32;
     file_read(GPtr::from_addr(f as usize), g(0xA43580), 4);
     file_read(GPtr::from_addr(f as usize), g(0xA435A0), 0x514);
@@ -1585,9 +1608,9 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_ACCIDENT_MANAGER_GET_INSTANCE,
     HOOK_GET_NEAREST_FREE_ACCIDENT,
     HOOK_GET_NEAREST_FREE_ACCIDENT_EXCEPT_THIS_ONE,
-    HOOK_CARGEN_CALC_NEXT_GEN,
-    HOOK_CARGEN_CHECK_IF_WITHIN_RANGE_OF_ANY_PLAYERS,
-    HOOK_CARGEN_PROCESS,
+    HOOK_CAR_GENERATOR_CARGEN_CALC_NEXT_GEN,
+    HOOK_CAR_GENERATOR_CARGEN_CHECK_IF_WITHIN_RANGE_OF_ANY_PLAYERS,
+    HOOK_CAR_GENERATOR_CARGEN_PROCESS,
     HOOK_THE_CAR_GENERATORS_PROCESS,
     HOOK_THE_CAR_GENERATORS_GET,
     HOOK_ROAD_BLOCKS_INIT,

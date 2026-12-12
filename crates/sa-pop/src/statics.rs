@@ -6,6 +6,7 @@ use sa_core::hook;
 
 use crate::common::{g, x};
 
+
 /// `__init_g_a9a8b8` (0x84B350): `[0xA9A8B8] = 0.277778 / 50.0` (a CTagManager-area f32).
 #[hook(addr = 0x84B350, conv = cdecl, name = "__init_g_a9a8b8", expect = "D9 05 30 86 85 00")]
 pub fn init_g_a9a8b8() {

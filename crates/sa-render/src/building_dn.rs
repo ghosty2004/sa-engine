@@ -22,22 +22,31 @@ orig! {
 }
 
 const EXT_OFFSET: usize = 0x8D12BC;
-/// `CCustomBuildingDNPipeline::m_fDNBalanceParam`, the DN pipeline, the update slot and "update all".
-const DN_BALANCE: usize = 0x8D12C0;
-const DN_PIPE: usize = 0xC02C1C;
-const UPDATE_SLOT: usize = 0xC02C14;
-const UPDATE_ALL: usize = 0xC02C18;
 
 use sa_core::field::g;
 
 use sa_core::field::rd;
+use crate::custompipes::BUILDING_DN_PIPE;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::light::CLOCK_SECONDS;
+use sa_core::rdata;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CCustomBuildingDNPipeline::m_fDNBalanceParam`, the DN pipeline, the update slot and "update all".
+    pub static DN_BALANCE @ 0x8D12C0: f32 = 1.0;
+    pub static UPDATE_SLOT @ 0xC02C14: u32 = 0;
+    pub static UPDATE_ALL @ 0xC02C18: u32 = 0;
+}
+
 
 /// The frame-slot advance (0x5D6830): slot = (slot + 1) & 15, "update all" = the argument.
 #[hook(addr = 0x5D6830, conv = cdecl, name = "FUN_005d6830", expect = "A1 14 2C C0 00 8B 4C 24 04",
        route = "L1-pure", hazards = "none")]
 pub fn advance_update_slot(force_all: u32) {
-    g::<u32>(UPDATE_SLOT).write(g::<u32>(UPDATE_SLOT).read().wrapping_add(1) & 0xF);
-    g::<u32>(UPDATE_ALL).write(force_all);
+    UPDATE_SLOT.set(UPDATE_SLOT.get().wrapping_add(1) & 0xF);
+    UPDATE_ALL.set(force_all);
 }
 
 /// `CCustomBuildingDNPipeline::NVCPipelineProcess(atomic, balance)` (0x5D6850): the balance is stored in
@@ -72,25 +81,25 @@ pub fn nvc_pipeline_process(atomic: GPtr<u8>, balance: f32) {
 #[hook(addr = 0x5D7200, conv = cdecl, name = "CCustomBuildingDNPipeline::PreRenderUpdate-Atomic", expect = "8B 4C 24 04 85 C9",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn pre_render_update_atomic(atomic: GPtr<u8>, force: u32) {
-    if atomic.is_null() || rd::<u32>(atomic, 0x6C) != g::<u32>(DN_PIPE).read() {
+    if atomic.is_null() || rd::<u32>(atomic, 0x6C) != BUILDING_DN_PIPE.get() {
         return;
     }
     let geom = GPtr::<u8>::from_addr(rd::<u32>(atomic, 0x18) as usize);
     let stored = rd::<f32>(geom, g::<i32>(EXT_OFFSET).read() as isize + 8);
-    let diff = X87::from_f32(stored).fsub_m(g::<f32>(DN_BALANCE).read()).fabs();
+    let diff = X87::from_f32(stored).fsub_m(DN_BALANCE.get()).fabs();
     let d = diff.to_f32();
     let big = matches!(diff.fcom(X87::from_f32(0.01)), Cmp::Greater);
     if !big && force == 0 {
         return;
     }
     let slot = ((atomic.addr() as u32) / 112) & 0xF;
-    let go = slot == g::<u32>(UPDATE_SLOT).read()
-        || g::<u32>(UPDATE_ALL).read() != 0
+    let go = slot == UPDATE_SLOT.get()
+        || UPDATE_ALL.get() != 0
         || force != 0
         // `fcomp 0.3; test ah, 0x41; jne skip`: only "greater" (C0 = C3 = 0) updates
         || matches!(X87::from_f32(d).fcom(X87::from_f32(0.3)), Cmp::Greater);
     if go {
-        nvc_pipeline_process_call(atomic, g::<f32>(DN_BALANCE).read());
+        nvc_pipeline_process_call(atomic, DN_BALANCE.get());
     }
 }
 
@@ -115,12 +124,12 @@ pub fn pre_render_update_clump(clump: GPtr<u8>, mut force: u32) {
 #[hook(addr = 0x5D7F80, conv = cdecl, name = "CCustomBuildingRenderer::UpdateDayNightBalanceParam", expect = "51 0F B6 05 53 01 B7 00",
        route = "L1-pure", hazards = "none", recs = "new-game")]
 pub fn update_day_night_balance_param() {
-    let minutes = g::<u8>(0xB70153).read() as i32 * 60 + g::<u8>(0xB70152).read() as i32;
-    let secs = g::<u16>(0xB70150).read() as i32;
-    let sixtieth = g::<f32>(0x859044).read();
+    let minutes = CLOCK_HOURS.get() as i32 * 60 + CLOCK_MINUTES.get() as i32;
+    let secs = CLOCK_SECONDS.get() as i32;
+    let sixtieth = rdata::ONE_SIXTIETH.get();
     let t = X87::from_i32(minutes).fadd(X87::from_i32(secs).fmul_m(sixtieth));
     let tf = t.to_f32();
-    let out = g::<f32>(DN_BALANCE);
+    let out = DN_BALANCE.ptr();
     if matches!(t.fcom(X87::from_f32(360.0)), Cmp::Less) {
         out.write(1.0);
         return;

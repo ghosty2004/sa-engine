@@ -50,7 +50,7 @@ impl AnimBlendHierarchy {
     }
 
     #[inline(always)]
-    pub fn sequences(self) -> Field<GPtr<u8>> {
+    pub fn sequences(self) -> Field<Option<AnimBlendSequence>> {
         self.field(0x4)
     }
 
@@ -117,7 +117,7 @@ impl AnimBlendAssociation {
     }
 
     #[inline(always)]
-    pub fn link(self) -> Field<[u8; 8]> {
+    pub fn link(self) -> AnimBlendLink {
         self.field(0x4)
     }
 
@@ -132,7 +132,7 @@ impl AnimBlendAssociation {
     }
 
     #[inline(always)]
-    pub fn blend_nodes(self) -> Field<GPtr<u8>> {
+    pub fn blend_nodes(self) -> Field<Option<AnimBlendNode>> {
         self.field(0x10)
     }
 
@@ -201,7 +201,7 @@ impl AnimBlendAssocGroup {
     }
 
     #[inline(always)]
-    pub fn anims(self) -> Field<GPtr<u8>> {
+    pub fn anims(self) -> Field<Option<AnimBlendStaticAssociation>> {
         self.field(0x4)
     }
 
@@ -218,6 +218,799 @@ impl AnimBlendAssocGroup {
     #[inline(always)]
     pub fn group_id(self) -> Field<[u8; 4]> {
         self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct AnimBlendLink, size 0x8);
+
+impl AnimBlendLink {
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<AnimBlendLink>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn prev(self) -> Field<Option<AnimBlendLink>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct AnimBlendNode, size 0x18);
+
+impl AnimBlendNode {
+    #[inline(always)]
+    pub fn theta(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn inv_sin_theta(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn kf_curr(self) -> Field<i16> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn kf_prev(self) -> Field<i16> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn kf_remaining_time(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn seq(self) -> Field<Option<AnimBlendSequence>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn blend_assoc(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x14)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct AnimBlendSequenceFlags: u16 {
+        const HAS_ROTATION = 1 << 0;
+        const HAS_TRANSLATION = 1 << 1;
+        const IS_COMPRESSED = 1 << 2;
+        const USING_EXTERNAL_MEMORY = 1 << 3;
+        const IS_USING_BONE_TAG = 1 << 4;
+    }
+}
+sa_core::flags_value!(AnimBlendSequenceFlags);
+
+sa_core::view!(pub struct AnimBlendSequence, size 0xc);
+
+impl AnimBlendSequence {
+    #[inline(always)]
+    pub fn bone_tag(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn name_hash_key(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn frames_num(self) -> Field<u16> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn frames(self) -> Field<GPtr<u8>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn flags_4(self) -> Field<AnimBlendSequenceFlags> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct AnimBlendStaticAssociation, size 0x14);
+
+impl AnimBlendStaticAssociation {
+    #[inline(always)]
+    pub fn vtable(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_blend_nodes(self) -> Field<u16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<u16> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn anim_group_id(self) -> Field<u16> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u16> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn blend_seqs(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn blend_hier(self) -> Field<Option<AnimBlendHierarchy>> {
+        self.field(0x10)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct AnimBlendFrameDataFlags: u8 {
+        const BF1 = 1 << 0;
+        const KEY_FRAMES_IGNORE_NODE_ORIENTATION = 1 << 1;
+        const KEY_FRAMES_IGNORE_NODE_TRANSLATION = 1 << 2;
+        const HAS_VELOCITY = 1 << 3;
+        const HAS_Z_VELOCITY = 1 << 4;
+        const NEEDS_KEY_FRAME_UPDATE = 1 << 5;
+        const IS_COMPRESSED = 1 << 6;
+        const IS_UPDATING_FRAME = 1 << 7;
+    }
+}
+sa_core::flags_value!(AnimBlendFrameDataFlags);
+
+sa_core::view!(pub struct AnimBlendFrameData, size 0x18);
+
+impl AnimBlendFrameData {
+    #[inline(always)]
+    pub fn flags(self) -> Field<AnimBlendFrameDataFlags> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn bone_pos(self) -> Vector {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn frame_pos(self) -> Vector {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn key_frame(self) -> Field<Option<RpHAnimBlendInterpFrame>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn frame(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn bone_tag(self) -> Field<u32> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct AnimBlendClumpData, size 0x14);
+
+impl AnimBlendClumpData {
+    #[inline(always)]
+    pub fn anim_list(self) -> AnimBlendLink {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_frame_data(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn num_bones(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn ped_position(self) -> Field<Option<Vector>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn frame_datas(self) -> Field<Option<AnimBlendFrameData>> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RpHAnimBlendInterpFrame, size 0x1c);
+
+impl RpHAnimBlendInterpFrame {
+    #[inline(always)]
+    pub fn q(self) -> Field<[u8; 16]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn t(self) -> Vector {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct KeyFrame, size 0x14);
+
+impl KeyFrame {
+    #[inline(always)]
+    pub fn rot(self) -> Field<[u8; 16]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn delta_time(self) -> Field<f32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct KeyFrameTrans: KeyFrame, size 0x20);
+
+impl KeyFrameTrans {
+    #[inline(always)]
+    pub fn trans(self) -> Vector {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct KeyFrameCompressed, size 0xa);
+
+impl KeyFrameCompressed {
+    #[inline(always)]
+    pub fn rot(self) -> Field<[u8; 8]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn delta_time(self) -> Field<i16> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct KeyFrameTransCompressed: KeyFrameCompressed, size 0x10);
+
+impl KeyFrameTransCompressed {
+    #[inline(always)]
+    pub fn trans(self) -> Field<[u8; 6]> {
+        self.field(0xa)
+    }
+}
+
+sa_core::view!(pub struct AnimAssocDefinition, size 0x30);
+
+impl AnimAssocDefinition {
+    #[inline(always)]
+    pub fn group_name(self) -> Field<[u8; 16]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn block_name(self) -> Field<[u8; 16]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn model_index(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn num_anims(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn anim_names(self) -> Field<GPtr<u8>> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn anim_descr(self) -> Field<GPtr<u8>> {
+        self.field(0x2c)
+    }
+}
+
+sa_core::view!(pub struct VehAnimGroupGeneralTiming, size 0x14);
+
+impl VehAnimGroupGeneralTiming {
+    #[inline(always)]
+    pub fn get_in_time(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn jump_out_time(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn get_out_time(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn car_jack_time(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn fall_out_time(self) -> Field<f32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct VehAnimGroupInOutTiming, size 0x10);
+
+impl VehAnimGroupInOutTiming {
+    #[inline(always)]
+    pub fn open_out(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn close_in(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn open_in(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn close_out(self) -> Field<f32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct VehicleAnimGroup, size 0x94);
+
+impl VehicleAnimGroup {
+    #[inline(always)]
+    pub fn first_group(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn second_group(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn pad(self) -> Field<[u8; 2]> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<[u8; 4]> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn special_flags(self) -> Field<[u8; 4]> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn general_timing(self) -> VehAnimGroupGeneralTiming {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn in_out_timing(self) -> Array<VehAnimGroupInOutTiming, 2> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn vec_door_offsets(self) -> Array<Vector, 7> {
+        self.field(0x40)
+    }
+}
+
+sa_core::view!(pub struct BoneNodeLink, size 0x8);
+
+impl BoneNodeLink {
+    #[inline(always)]
+    pub fn prev(self) -> Field<Option<BoneNode>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<BoneNode>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct BoneNodeList, size 0xc);
+
+impl BoneNodeList {
+    #[inline(always)]
+    pub fn head(self) -> Field<Option<BoneNode>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn tail(self) -> Field<Option<BoneNode>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn cnt(self) -> Field<[u8; 4]> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct BoneNode: BoneNodeLink, size 0x98);
+
+impl BoneNode {
+    #[inline(always)]
+    pub fn bone_tag(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn interp_frame(self) -> Field<Option<RpHAnimBlendInterpFrame>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn orientation(self) -> Field<[u8; 16]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn parent(self) -> Field<Option<BoneNode>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn childs(self) -> BoneNodeList {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn world_mat(self) -> Field<[u8; 64]> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn limit_min(self) -> Vector {
+        self.field(0x7c)
+    }
+
+    #[inline(always)]
+    pub fn limit_max(self) -> Vector {
+        self.field(0x88)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Field<f32> {
+        self.field(0x94)
+    }
+}
+
+sa_core::view!(pub struct BoneNodeManager, size 0x4c0c);
+
+impl BoneNodeManager {
+    #[inline(always)]
+    pub fn space(self) -> Array<BoneNode, 128> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn bones(self) -> BoneNodeList {
+        self.field(0x4c00)
+    }
+}
+
+sa_core::view!(pub struct BoneInfo, size 0x28);
+
+impl BoneInfo {
+    #[inline(always)]
+    pub fn bone_tag(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn parent_bone_tag(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn pose_rots(self) -> Vector {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn min_x(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn max_x(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn min_y(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn max_y(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn min_z(self) -> Field<f32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn max_z(self) -> Field<f32> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct IkChainLink, size 0x8);
+
+impl IkChainLink {
+    #[inline(always)]
+    pub fn prev(self) -> Field<Option<IkChain>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<IkChain>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct IkChainList, size 0xc);
+
+impl IkChainList {
+    #[inline(always)]
+    pub fn head(self) -> Field<Option<IkChain>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn tail(self) -> Field<Option<IkChain>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn cnt(self) -> Field<[u8; 4]> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct IkChain: IkChainLink, size 0x58);
+
+impl IkChain {
+    #[inline(always)]
+    pub fn ped(self) -> Field<[u8; 4]> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn bones_count(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn bones(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pivot_bone_matrix(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn blend(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn effector_bone(self) -> Field<u16> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn effector_pos(self) -> Vector {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn pivot_bone(self) -> Field<u16> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn target_entity(self) -> Field<[u8; 4]> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn offset_bone(self) -> Field<i32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn offset_pos(self) -> Vector {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Field<f32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn offset_pos_ws(self) -> Vector {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn needs_target_update(self) -> Field<bool> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn ik_slot(self) -> Field<u8> {
+        self.field(0x55)
+    }
+
+    #[inline(always)]
+    pub fn priority(self) -> Field<i8> {
+        self.field(0x56)
+    }
+}
+
+sa_core::view!(pub struct IkChainManager, size 0xb18);
+
+impl IkChainManager {
+    #[inline(always)]
+    pub fn ik_chains(self) -> Array<IkChain, 32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn active_list(self) -> IkChainList {
+        self.field(0xb00)
+    }
+
+    #[inline(always)]
+    pub fn free_list(self) -> IkChainList {
+        self.field(0xb0c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct PedIkFlags: u32 {
+        const GUN_REACHED_TARGET = 1 << 0;
+        const TORSO_USED = 1 << 1;
+        const USE_ARM = 1 << 2;
+        const SLOPE_PITCH = 1 << 3;
+        const EVERYTHING_USED = 1 << 4;
+    }
+}
+sa_core::flags_value!(PedIkFlags);
+
+sa_core::view!(pub struct PedIk, size 0x20);
+
+impl PedIk {
+    #[inline(always)]
+    pub fn ped(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn torso_orient(self) -> Field<[u8; 8]> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn slope_pitch(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn slope_pitch_limit_mult(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn slope_roll(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn body_roll(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<PedIkFlags> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct CutsceneParticleEffect, size 0x6c);
+
+impl CutsceneParticleEffect {
+    #[inline(always)]
+    pub fn effect_name(self) -> Field<[u8; 32]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn fx_system(self) -> Field<GPtr<u8>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn start_time(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn end_time(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn object_id(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn object_part(self) -> Field<[u8; 32]> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn posn(self) -> Vector {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn direction(self) -> Vector {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn playing(self) -> Field<bool> {
+        self.field(0x68)
+    }
+
+    #[inline(always)]
+    pub fn stopped(self) -> Field<bool> {
+        self.field(0x69)
     }
 }
 

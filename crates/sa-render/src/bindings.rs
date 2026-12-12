@@ -40,7 +40,7 @@ orig! {
 
 orig! {
     /// `FxEmitter_c::CreateParticle` (0x4A2580)
-    pub fn create_particle(this: GPtr<u8>, ei: GPtr<u8>, m: GPtr<u8>, a2: GPtr<u8>, a3: u32, a4: GPtr<u8>, a6: u32, a7: u32) -> GPtr<u8> = thiscall 0x4A2580 => crate::mvpc_fx2::emitter_create_particle;
+    pub fn create_particle(this: GPtr<u8>, ei: GPtr<u8>, m: GPtr<u8>, a2: GPtr<u8>, a3: u32, a4: GPtr<u8>, a6: u32, a7: u32) -> GPtr<u8> = thiscall 0x4A2580 => crate::views::FxEmitter::create_particle_port;
 }
 
 orig! {
@@ -150,7 +150,7 @@ orig! {
 
 orig! {
     /// `CRenderer::ShouldModelBeStreamed` (0x554EB0)
-    pub fn call_should_model_be_streamed(e: GPtr<u8>, p: GPtr<f32>, far: f32) -> u8 = cdecl 0x554EB0 => crate::renderer::should_model_be_streamed;
+    pub fn call_should_model_be_streamed(e: sa_core::views::Entity, point: GPtr<f32>, far_clip: f32) -> u8 = cdecl 0x554EB0 => crate::renderer::should_model_be_streamed;
 }
 
 orig! {
@@ -160,7 +160,7 @@ orig! {
 
 orig! {
     /// `CRope::Remove` (0x556780)
-    pub fn rope_remove(rope: GPtr<u8>) = thiscall 0x556780 => crate::mvpa_render1::rope_remove;
+    pub fn rope_remove(this: sa_world::views::Rope) = thiscall 0x556780 => crate::mvpa_render1::rope_remove;
 }
 
 orig! {
@@ -320,27 +320,27 @@ orig! {
 
 orig! {
     /// `CShadowCamera::Destroy` (0x705400)
-    pub fn shadow_camera_destroy(this: GPtr<u8>) = thiscall 0x705400 => crate::mvpa_render2::shadow_camera_destroy;
+    pub fn shadow_camera_destroy(this: GPtr<u8>) = thiscall 0x705400 => crate::views::ShadowCamera::destroy_port;
 }
 
 orig! {
     /// `CShadowCamera::SetLight` (0x705520)
-    pub fn shadow_camera_set_light(this: GPtr<u8>, l: GPtr<u8>) -> GPtr<u8> = thiscall 0x705520 => crate::mvpa_render2::shadow_camera_set_light;
+    pub fn shadow_camera_set_light(this: GPtr<u8>, l: GPtr<u8>) -> GPtr<u8> = thiscall 0x705520 => crate::views::ShadowCamera::set_light_port;
 }
 
 orig! {
     /// `CShadowCamera::SetCenter` (0x705590)
-    pub fn set_center_o(this: GPtr<u8>, c: GPtr<u8>) -> GPtr<u8> = thiscall 0x705590 => crate::mvpd_r1::set_center;
+    pub fn set_center_o(this: GPtr<u8>, c: GPtr<u8>) -> GPtr<u8> = thiscall 0x705590 => crate::views::ShadowCamera::set_center_port;
 }
 
 orig! {
     /// `CRealTimeShadow::Destroy` (0x705990)
-    pub fn real_time_shadow_destroy(this: GPtr<u8>) = thiscall 0x705990 => crate::mvpa_render2::real_time_shadow_destroy;
+    pub fn real_time_shadow_destroy(this: GPtr<u8>) = thiscall 0x705990 => crate::views::RealTimeShadow::destroy_port;
 }
 
 orig! {
     /// `CShadowCamera::Create` (0x705B60)
-    pub fn shadow_camera_create(this: GPtr<u8>, n: u32) -> GPtr<u8> = thiscall 0x705B60 => crate::mvpa_render2::shadow_camera_create;
+    pub fn shadow_camera_create(this: GPtr<u8>, n: u32) -> GPtr<u8> = thiscall 0x705B60 => crate::views::ShadowCamera::create_port;
 }
 
 orig! {
@@ -395,7 +395,7 @@ orig! {
 
 orig! {
     /// `CStencilShadowObject::Destroy` (0x711310)
-    pub fn call_destroy(o: GPtr<u8>) = thiscall 0x711310 => crate::stencilshadows::destroy;
+    pub fn call_destroy(o: GPtr<u8>) = thiscall 0x711310 => crate::views::StencilShadowObject::destroy_port;
 }
 
 orig! {

@@ -328,12 +328,12 @@ impl TaskSimpleIkLookAt {
         wr::<u32>(self.ptr(), 0x4C, 0x3F80_0000);
         self.target_time().write((now.wrapping_add(blend)) as i32);
         self.is_blending_out().write(0);
-        let chain = self.ik_chain().read();
+        let chain: GPtr<u8> = self.ik_chain().read().into();
         if !chain.is_null() {
             ik_chain_update_entity(chain, rd::<u32>(slot, 0));
             let (x0, y0, z0) = (rd::<u32>(self.ptr(), 0x30), rd::<u32>(self.ptr(), 0x34), rd::<u32>(self.ptr(), 0x38));
-            ik_chain_update_offset(self.ik_chain().read(), rd::<u32>(self.ptr(), 0x2C), x0, y0, z0);
-            ik_chain_update_target(self.ik_chain().read(), 1);
+            ik_chain_update_offset(self.ik_chain().read().into(), rd::<u32>(self.ptr(), 0x2C), x0, y0, z0);
+            ik_chain_update_target(self.ik_chain().read().into(), 1);
         }
     }
 }
@@ -373,12 +373,12 @@ impl TaskSimpleIkPointArm {
         wr::<u32>(self.ptr(), 0x4C, 0x3F80_0000);
         self.target_time().write((now.wrapping_add(blend)) as i32);
         self.is_blending_out().write(0);
-        let chain = self.ik_chain().read();
+        let chain: GPtr<u8> = self.ik_chain().read().into();
         if !chain.is_null() {
             ik_chain_update_entity(chain, rd::<u32>(slot, 0));
             let (x0, y0, z0) = (rd::<u32>(self.ptr(), 0x30), rd::<u32>(self.ptr(), 0x34), rd::<u32>(self.ptr(), 0x38));
-            ik_chain_update_offset(self.ik_chain().read(), rd::<u32>(self.ptr(), 0x2C), x0, y0, z0);
-            ik_chain_update_target(self.ik_chain().read(), 1);
+            ik_chain_update_offset(self.ik_chain().read().into(), rd::<u32>(self.ptr(), 0x2C), x0, y0, z0);
+            ik_chain_update_target(self.ik_chain().read().into(), 1);
         }
     }
 }

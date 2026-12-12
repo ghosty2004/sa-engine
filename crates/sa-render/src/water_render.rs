@@ -26,19 +26,16 @@ orig! {
 
 /// `CBoat::apFrameWakeGeneratingBoats[4]`.
 const WAKE_BOATS: usize = 0xC2_7994;
-/// The wake lifetime (`.data` f32, 150.0 in the image).
-const WAKE_LIFETIME: usize = 0x8D_3940;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
-const TEMP_INDICES_STORED: usize = 0xC4_B954;
 const TEMP_BUFFER_INDICES: u32 = 0xC4_B958;
 const TEMP_RENDER_VERTICES: u32 = 0xC4_D958;
 
 /// The wake width at a point: `(lifetime - age) * (intensity * 0.04 + 0.5) / lifetime * half + half`
 /// (x87, left on the stack by the original).
 fn wake_width(age: f32, intensity: f32, half: f32) -> X87 {
-    let t = x(g::<f32>(WAKE_LIFETIME).read()).fsub_m(age);
-    let q = x(intensity).fmul_m(k(0x3D23_D70A)).fadd_m(0.5).fdiv_m(g::<f32>(WAKE_LIFETIME).read());
+    let t = x(WAKE_LIFETIME.get()).fsub_m(age);
+    let q = x(intensity).fmul_m(k(0x3D23_D70A)).fadd_m(0.5).fdiv_m(WAKE_LIFETIME.get());
     t.fmul(q).fmul_m(half).fadd_m(half)
 }
 
@@ -65,7 +62,7 @@ fn wake_width(age: f32, intensity: f32, half: f32) -> X87 {
        recs = "air-water",
        note = "fsqrt for the camera distance and segment length; RenderWakeSegment fills TempBufferRenderVertices / aTempBufferIndices; zeroes the two counts")]
 pub fn render_boat_wakes() {
-    rw_render_state_set(1, g::<u32>(0xC2_28B8).read());
+    rw_render_state_set(1, WATERWAKE_RASTER.get());
     fill_boat_list();
     let mut minus003 = k(0xBCF5_C28F); // [esp+0x34]
     for b in 0..4usize {
@@ -85,7 +82,7 @@ pub fn render_boat_wakes() {
         let mut width = wake_width(rd::<f32>(boat, 0x748), i0, half); // st0
         let mut alpha = x(i0).fmul_m(k(0x3C23_D70A)).fmul_m(0.0).to_f32(); // [esp+0x20]
         let cm = g::<GPtr<u8>>(0xB6_F03C).read();
-        let cp: GPtr<u8> = if cm.is_null() { GPtr::from_addr(0xB6_F02C) } else { cm.byte_add(0x30) };
+        let cp: GPtr<u8> = if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30) };
         let bm = rd::<GPtr<u8>>(boat, 0x14);
         let bp: GPtr<u8> = if bm.is_null() { boat.byte_add(4) } else { bm.byte_add(0x30) };
         let dx = x(rd::<f32>(bp, 0)).fsub_m(rd::<f32>(cp, 0));
@@ -172,12 +169,12 @@ pub fn render_boat_wakes() {
         little_test();
         let n = g::<u32>(TEMP_VERTICES_STORED).read();
         if !rw_im3d_transform(GPtr::from_addr(TEMP_RENDER_VERTICES as usize), n, GPtr::NULL, 1).is_null() {
-            rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (g::<u32>(TEMP_INDICES_STORED).read()) as i32);
+            rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (TEMP_INDICES_STORED.get()) as i32);
             rw_im3d_end();
         }
     }
     g::<u32>(TEMP_VERTICES_STORED).write(0);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
 }
 
 /// This module's registrations.
@@ -198,44 +195,17 @@ orig! {
     fn rw_segment(bx: i32, by: i32, fx0: f32, fx1: f32, fy0: f32, fy1: f32) = cdecl 0x6E6870 => crate::waterlevel::render_sea_bed_segment;
 }
 
-/// The visible water blocks (count, x and y as int16).
-const RW_BLOCK_COUNT: usize = 0xC2_15EC;
 const RW_BLOCK_X: usize = 0xC2_1560;
 const RW_BLOCK_Y: usize = 0xC2_14D0;
-/// The detailed-segment distance (`.data`, 600).
-const RW_DETAIL_DIST: usize = 0x8D_3934;
-/// The water rasters: the one the protection chunk 0x407EE4 decodes (`[[0x15608B0] + [0x42952A]]` =
-/// `[0xC228B0]`) and the second pass's.
-const RW_RASTER: usize = 0xC2_28B0;
-const RW_RASTER2: usize = 0xC2_28A8;
-/// TEXTUREADDRESS value (`.data`), the scroll speeds and the four texture offsets (`.data`).
-const RW_ADDRESS_MODE: usize = 0x8D_3930;
-const RW_SCROLL_SCALE: usize = 0x8D_392C;
 const RW_OFFSETS: usize = 0x8D_3824;
-const RW_WIND_X: usize = 0xC2_2890;
-const RW_WIND_Y: usize = 0xC2_2894;
-/// `CWeather::Wavyness`.
-const RW_WAVYNESS: usize = 0xC8_12E8;
-/// Random amplitude and wave factor (`.data`).
-const RW_RAND_AMP: usize = 0x8D_3928;
-const RW_WAVE_AMP: usize = 0x8D_3834;
 /// Outputs: the shader offsets 0xC21170..0xC21184, the colour 0xC2116C (bytes) / 0xC21168 (dword), the
 /// alpha 0x8D380C and the scaled alpha 0x8D3808.
 const RW_COLOUR: usize = 0xC2_116C;
-const RW_COLOUR_DW: usize = 0xC2_1168;
-const RW_ALPHA: usize = 0x8D_380C;
-const RW_ALPHA_SCALED: usize = 0x8D_3808;
 /// `CTimeCycle::m_CurrentColours` water red / green / blue / alpha (floats).
 const RW_WATER_RGBA: usize = 0xB7_C508;
-/// Triangles (count, 8-byte records: vertex indices at +0/+2/+4, flags at +6) and quads (count, 10-byte
-/// records: indices +0..+6, flags +8); vertices: 20 bytes (x, y int16, CRenPar 16 bytes).
-const RW_TRI_COUNT: usize = 0xC2_2884;
 const RW_TRIS: usize = 0xC2_2854;
-const RW_QUAD_COUNT: usize = 0xC2_2888;
 const RW_QUADS: usize = 0xC2_1C90;
 const RW_VERTS: usize = 0xC2_2910;
-/// The debug "colour every quad" byte.
-const RW_DEBUG_COLOURS: usize = 0xC2_28DC;
 
 fn rw_rs(state: u32, value: u32) {
     rw_render_state_set(state, value);
@@ -264,13 +234,51 @@ fn rw_flush() {
     if g::<u32>(TEMP_VERTICES_STORED).read() != 0 {
         little_test_rw();
         if !rw_im3d_transform(GPtr::from_addr(TEMP_RENDER_VERTICES as usize), g::<u32>(TEMP_VERTICES_STORED).read(), GPtr::NULL, 1).is_null() {
-            rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (g::<u32>(TEMP_INDICES_STORED).read()) as i32);
+            rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (TEMP_INDICES_STORED.get()) as i32);
             rw_im3d_end();
         }
     }
 }
 
 use sa_core::bindings::little_test as little_test_rw;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::waterlevel::CURRENT_FLOW;
+use crate::waterlevel::HD_GLARE_SHIFT_U;
+use crate::waterlevel::HD_GLARE_SHIFT_V;
+use crate::waterlevel::NUM_BLOCKS_OUTSIDE;
+use crate::waterlevel::NUM_WATER_QUADS;
+use crate::waterlevel::NUM_WATER_TRIANGLES;
+use crate::waterlevel::SEABD32_RASTER;
+use crate::waterlevel::TEXTURE_SHIFT_FIRST_U;
+use crate::waterlevel::TEXTURE_SHIFT_FIRST_V;
+use crate::waterlevel::TEXTURE_SHIFT_SECOND_U;
+use crate::waterlevel::TEXTURE_SHIFT_SECOND_V;
+use crate::waterlevel::WATERCLEAR256_RASTER;
+use crate::waterlevel::WATERWAKE_RASTER;
+use crate::waterlevel::WATER_COLOR_TRIANGLE;
+use crate::waterlevel::WATER_LAYER_ALPHA;
+use sa_world::world::common::CAM_VECTOR;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static RW_ALPHA @ 0x8D380C: i32 = 90;
+    pub static RW_WAVE_AMP @ 0x8D3834: f32 = 0.1;
+    /// Random amplitude and wave factor (`.data`).
+    pub static RW_RAND_AMP @ 0x8D3928: f32 = 0.01;
+    pub static RW_SCROLL_SCALE @ 0x8D392C: f32 = 0.04;
+    /// TEXTUREADDRESS value (`.data`), the scroll speeds and the four texture offsets (`.data`).
+    pub static RW_ADDRESS_MODE @ 0x8D3930: u32 = 1;
+    /// The detailed-segment distance (`.data`, 600).
+    pub static RW_DETAIL_DIST @ 0x8D3934: f32 = 600.0;
+    /// The wake lifetime (`.data` f32, 150.0 in the image).
+    pub static WAKE_LIFETIME @ 0x8D3940: f32 = 150.0;
+    pub static RW_WIND_Y @ 0xC22894: f32 = 0.0;
+    /// The debug "colour every quad" byte.
+    pub static RW_DEBUG_COLOURS @ 0xC228DC: u8 = 0;
+    /// `CWeather::Wavyness`.
+    pub static RW_WAVYNESS @ 0xC812E8: f32 = 0.0;
+}
+
 
 /// `CWaterLevel::RenderWater()` (0x6EF650). Nothing unless `CGame::CanSeeWaterFromCurrArea`.
 /// `SetCameraRange`, `App::DefinedState`; the protection chunk at 0x407EE4 loads the raster from
@@ -314,8 +322,8 @@ pub fn render_water() {
     }
     rw_set_camera_range();
     rw_defined_state();
-    rw_rs(1, g::<u32>(RW_RASTER).read());
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    rw_rs(1, SEABD32_RASTER.get());
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
     rw_rs(14, 1);
     rw_rs(10, 5);
@@ -324,7 +332,7 @@ pub fn render_water() {
     rw_rs(12, 1);
     let cpos = || sa_world::world::common::cam_pos().cast::<u8>();
     let mut n = 0i32;
-    while n < g::<i32>(RW_BLOCK_COUNT).read() {
+    while n < NUM_BLOCKS_OUTSIDE.get() {
         let bx = i32::from(g::<i16>(RW_BLOCK_X + 2 * n as usize).read());
         let by = i32::from(g::<i16>(RW_BLOCK_Y + 2 * n as usize).read());
         n += 1;
@@ -334,7 +342,7 @@ pub fn render_water() {
         let dx = cx.fsubr_m(rd::<f32>(cpos(), 0));
         let dy = x(rd::<f32>(cpos(), 4)).fsub_m(cy);
         let dist = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
-        let near = !jp(dist, x(g::<f32>(RW_DETAIL_DIST).read()), 5);
+        let near = !jp(dist, x(RW_DETAIL_DIST.get()), 5);
         let seg = |fx0: f32, fx1: f32, fy0: f32, fy1: f32| {
             if near {
                 rw_detailed_segment(bx, by, fx0, fx1, fy0, fy1);
@@ -376,15 +384,15 @@ pub fn render_water() {
     }
     rw_flush();
     g::<u32>(TEMP_VERTICES_STORED).write(0);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     rw_rs(8, 0);
-    rw_rs(2, g::<u32>(RW_ADDRESS_MODE).read());
+    rw_rs(2, RW_ADDRESS_MODE.get());
 
     // 0.08 (0x859018), 0.04 (0x858CEC)
     let ts = || g::<f32>(TIME_STEP).read();
-    let t1 = x(ts()).fmul_m(g::<f32>(RW_WIND_X).read()).fmul_m(g::<f32>(RW_SCROLL_SCALE).read());
+    let t1 = x(ts()).fmul_m(CURRENT_FLOW.ptr().cast::<f32>().read()).fmul_m(RW_SCROLL_SCALE.get());
     g::<f32>(RW_OFFSETS).write(x(k(0x3DA3_D70A)).fmul(t1).fadd_m(g::<f32>(RW_OFFSETS).read()).to_f32());
-    let t2 = x(ts()).fmul_m(g::<f32>(RW_WIND_Y).read()).fmul_m(g::<f32>(RW_SCROLL_SCALE).read());
+    let t2 = x(ts()).fmul_m(RW_WIND_Y.get()).fmul_m(RW_SCROLL_SCALE.get());
     g::<f32>(RW_OFFSETS + 4).write(x(k(0x3DA3_D70A)).fmul(t2).fadd_m(g::<f32>(RW_OFFSETS + 4).read()).to_f32());
     rw_wrap(RW_OFFSETS);
     rw_wrap(RW_OFFSETS + 4);
@@ -396,44 +404,44 @@ pub fn render_water() {
     let ms = g::<u32>(TIME_MS_RW).read();
     // 0.0015339808 (0x872174), 0.00076699 (0x872170), 0.024 (0x87216C), 1/32767 (0x858C7C)
     let a = xi((ms & 0xFFF) as i32).fmul_m(k(0x3AC9_0FDB));
-    let wav = || g::<f32>(RW_WAVYNESS).read();
-    g::<f32>(0xC2_1184).write(a.fsin().fmul_m(wav()).fmul_m(k(0x3DA3_D70A)).fadd_m(g::<f32>(RW_OFFSETS).read()).to_f32());
-    g::<f32>(0xC2_1180).write(a.fcos().fmul_m(wav()).fmul_m(k(0x3DA3_D70A)).fadd_m(g::<f32>(RW_OFFSETS + 4).read()).to_f32());
+    let wav = || RW_WAVYNESS.get();
+    TEXTURE_SHIFT_SECOND_U.set(a.fsin().fmul_m(wav()).fmul_m(k(0x3DA3_D70A)).fadd_m(g::<f32>(RW_OFFSETS).read()).to_f32());
+    TEXTURE_SHIFT_SECOND_V.set(a.fcos().fmul_m(wav()).fmul_m(k(0x3DA3_D70A)).fadd_m(g::<f32>(RW_OFFSETS + 4).read()).to_f32());
     let b = xi((ms & 0x1FFF) as i32).fmul_m(k(0x3A49_0FDB)).to_f32();
-    g::<u32>(0xC2_117C).write(g::<u32>(RW_OFFSETS + 8).read());
-    let amp = g::<f32>(RW_RAND_AMP).read();
+    TEXTURE_SHIFT_FIRST_U.ptr().cast::<u32>().write(g::<u32>(RW_OFFSETS + 8).read());
+    let amp = RW_RAND_AMP.get();
     let cb = x(b).fcos().to_f32();
-    g::<f32>(0xC2_1178).write(x(b).fcos().fmul_m(k(0x3CC4_9BA6)).fadd_m(g::<f32>(RW_OFFSETS + 0xC).read()).to_f32());
+    TEXTURE_SHIFT_FIRST_V.set(x(b).fcos().fmul_m(k(0x3CC4_9BA6)).fadd_m(g::<f32>(RW_OFFSETS + 0xC).read()).to_f32());
     let r1 = rw_rand_at(0x6E_FA9C);
-    let amp2 = g::<f32>(RW_RAND_AMP).read();
-    g::<f32>(0xC2_1174).write(xi(r1).fmul_m(k(0x3800_0100)).fmul_m(amp).to_f32());
+    let amp2 = RW_RAND_AMP.get();
+    HD_GLARE_SHIFT_U.set(xi(r1).fmul_m(k(0x3800_0100)).fmul_m(amp).to_f32());
     let r2 = rw_rand_at(0x6E_FAC3);
     let rr = xi(r2).fmul_m(k(0x3800_0100));
-    let wa = || g::<f32>(RW_WAVE_AMP).read();
-    g::<f32>(0xC2_1174).write(x(b).fsin().fmul_m(wa()).fadd_m(g::<f32>(0xC2_1174).read()).to_f32());
-    g::<f32>(0xC2_1170).write(rr.fmul_m(amp2).fadd(x(cb).fmul_m(wa())).to_f32());
+    let wa = || RW_WAVE_AMP.get();
+    HD_GLARE_SHIFT_U.set(x(b).fsin().fmul_m(wa()).fadd_m(HD_GLARE_SHIFT_U.get()).to_f32());
+    HD_GLARE_SHIFT_V.set(rr.fmul_m(amp2).fadd(x(cb).fmul_m(wa())).to_f32());
 
     let col = |i: usize| ftol32(x(g::<f32>(RW_WATER_RGBA + 4 * i).read())) as u8;
     g::<u8>(RW_COLOUR).write(col(0));
     g::<u8>(RW_COLOUR + 1).write(col(1));
     g::<u8>(RW_COLOUR + 2).write(col(2));
-    g::<u32>(RW_COLOUR_DW).write(g::<u32>(RW_COLOUR).read());
+    WATER_COLOR_TRIANGLE.set(g::<u32>(RW_COLOUR).read());
     let alpha = ftol32(x(g::<f32>(RW_WATER_RGBA + 0xC).read()).fmul_m(0.5));
-    g::<i32>(RW_ALPHA).write(alpha);
+    RW_ALPHA.set(alpha);
     let q = (alpha << 8) / (0x100 - alpha);
-    g::<i32>(RW_ALPHA_SCALED).write(0xFF);
+    WATER_LAYER_ALPHA.ptr().cast::<i32>().write(0xFF);
     if q <= 0xFF {
-        g::<i32>(RW_ALPHA_SCALED).write(q);
+        WATER_LAYER_ALPHA.ptr().cast::<i32>().write(q);
     }
 
-    rw_rs(1, g::<u32>(RW_RASTER2).read());
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    rw_rs(1, WATERCLEAR256_RASTER.get());
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
     rw_rs(14, 1);
     rw_rs(10, 5);
     rw_rs(11, 6);
     let mut i = 0usize;
-    while (i as i32) < g::<i32>(RW_TRI_COUNT).read() {
+    while (i as i32) < NUM_WATER_TRIANGLES.ptr().cast::<i32>().read() {
         let t = RW_TRIS + 8 * i;
         i += 1;
         if g::<u8>(t + 6).read() & 1 == 0 {
@@ -446,17 +454,17 @@ pub fn render_water() {
         g::<u8>(t + 6).write(g::<u8>(t + 6).read() & 0xFE);
     }
     let mut i = 0i32;
-    while i < g::<i32>(RW_QUAD_COUNT).read() {
+    while i < NUM_WATER_QUADS.ptr().cast::<i32>().read() {
         let qd = RW_QUADS + 10 * i as usize;
         if g::<u8>(qd + 8).read() & 1 != 0 {
-            if g::<u8>(RW_DEBUG_COLOURS).read() != 0 {
+            if RW_DEBUG_COLOURS.get() != 0 {
                 // 1/16 (0x858620), 255 (0x859AAC)
                 let c = |v: i32| ftol32(xi(v & 0xF).fmul_m(0.0625).fmul_m(255.0)) as u8;
                 g::<u8>(RW_COLOUR).write(c(i));
                 g::<u8>(RW_COLOUR + 1).write(c(i / 16));
                 g::<u8>(RW_COLOUR + 2).write(c(i / 256));
                 g::<u8>(RW_COLOUR + 3).write(ftol32(x(g::<f32>(RW_WATER_RGBA + 0xC).read())) as u8);
-                g::<u32>(RW_COLOUR_DW).write(g::<u32>(RW_COLOUR).read());
+                WATER_COLOR_TRIANGLE.set(g::<u32>(RW_COLOUR).read());
             }
             let (x1, y1, p1) = rw_vertex(g::<i16>(qd).read());
             let (x2, _, p2) = rw_vertex(g::<i16>(qd + 2).read());
@@ -468,7 +476,7 @@ pub fn render_water() {
         i += 1;
     }
     let mut n = 0usize;
-    while (n as i32) < g::<i32>(RW_BLOCK_COUNT).read() {
+    while (n as i32) < NUM_BLOCKS_OUTSIDE.get() {
         let bx = g::<i16>(RW_BLOCK_X + 2 * n).read();
         let by = g::<i16>(RW_BLOCK_Y + 2 * n).read();
         n += 1;
@@ -486,7 +494,7 @@ pub fn render_water() {
     }
     rw_flush();
     g::<u32>(TEMP_VERTICES_STORED).write(0);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     rw_render_boat_wakes();
     rw_defined_state();
 }

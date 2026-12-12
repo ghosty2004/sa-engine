@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use sa_core::mem::GPtr;
 use sa_core::orig::observe::{Observed, Phase, Raw};
 use sa_mod_host::data::{dot, Mirror};
-use sa_render::cullzones::{MIRROR_BASE, MIRROR_STRIDE, MIRROR_ZONES_MAX, NUM_MIRROR_ZONES};
+use sa_render::cullzones::{MIRROR_STRIDE, MIRROR_ZONES, MIRROR_ZONES_MAX, NUM_MIRROR_ZONES};
 
 /// `CMirrors::BeforeMainRender()`: the reflection's pass.
 pub const BEFORE_MAIN_RENDER: u32 = 0x727140;
@@ -143,7 +143,7 @@ pub fn install(mirrors: Vec<(String, Mirror)>, log: &mut dyn FnMut(String)) {
         hi[2] += 1.5;
         let (x0, y0, z0) = (lo[0].floor() as i16, lo[1].floor() as i16, lo[2].floor() as i16);
         let (x1, y1, z1) = (hi[0].ceil() as i16, hi[1].ceil() as i16, hi[2].ceil() as i16);
-        let z = GPtr::<u8>::from_addr(MIRROR_BASE).byte_add(count as isize * MIRROR_STRIDE);
+        let z = MIRROR_ZONES.ptr().cast::<u8>().byte_add(count as isize * MIRROR_STRIDE);
         let w16 = |o: isize, v: i16| z.byte_add(o).cast::<i16>().write(v);
         // CZoneDef: corner, vec1 (along x), vec2 (along y), min / max z
         w16(0, x0);
@@ -182,7 +182,7 @@ fn find_active(s: &State) -> Option<usize> {
     if z.is_null() {
         return None;
     }
-    let i = (z.addr() - MIRROR_BASE) as isize / MIRROR_STRIDE - s.first as isize;
+    let i = (z.addr() - MIRROR_ZONES.ptr().addr()) as isize / MIRROR_STRIDE - s.first as isize;
     usize::try_from(i).ok().filter(|&i| i < s.mirrors.len())
 }
 

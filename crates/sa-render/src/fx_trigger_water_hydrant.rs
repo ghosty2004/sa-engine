@@ -9,6 +9,7 @@ use crate::common::{g, rd};
 
 use crate::bindings::fx_create_system;
 use crate::bindings::fx_play_and_kill as fx_system_play_and_kill;
+use sa_world::world::common::CAM_VECTOR;
 
 /// `g_fxMan` (0xA9AE80) and the effect name "water_hydrant" (0x85A70C).
 const FX_MAN: usize = 0xA9_AE80;
@@ -25,7 +26,7 @@ const WATER_HYDRANT: u32 = 0x85_A70C;
 #[native(addr = 0x4A0D70, conv = thiscall, name = "Fx_c::TriggerWaterHydrant")]
 pub fn fx_trigger_water_hydrant(_this: GPtr<u8>, pos: GPtr<u8>) {
     let m = g::<u32>(0xB6_F03C).read();
-    let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { g::<u8>(0xB6_F02C) };
+    let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() };
     let dx = X87::from_f32(rd::<f32>(cam, 0)).fsub_m(rd::<f32>(pos, 0));
     let dy = X87::from_f32(rd::<f32>(cam, 4)).fsub_m(rd::<f32>(pos, 4));
     let dz = X87::from_f32(rd::<f32>(cam, 8)).fsub_m(rd::<f32>(pos, 8));

@@ -29,11 +29,11 @@ use crate::bindings::get_animation_block;
 use sa_core::bindings::crt_new as operator_new;
 orig! {
     /// `CAnimBlendSequence::SetName(name)` (0x4D0C50)
-    fn seq_set_name(s: GPtr<u8>, name: GPtr<u8>) = thiscall 0x4D0C50 => crate::sequence::set_name;
+    fn seq_set_name(s: GPtr<u8>, name: GPtr<u8>) = thiscall 0x4D0C50 => crate::views::AnimBlendSequence::set_name_port;
     /// `CAnimBlendSequence::SetBoneTag(tag)` (0x4D0C70)
-    fn seq_set_bone_tag(s: GPtr<u8>, tag: i32) = thiscall 0x4D0C70 => crate::sequence::set_bone_tag;
+    fn seq_set_bone_tag(s: GPtr<u8>, tag: i32) = thiscall 0x4D0C70 => crate::views::AnimBlendSequence::set_bone_tag_port;
     /// `CAnimBlendSequence::SetNumFrames(count, hasTranslation, compressed, data)` (0x4D0CD0)
-    fn seq_set_num_frames(s: GPtr<u8>, n: i32, trans: u8, compressed: u8, data: GPtr<u8>) = thiscall 0x4D0CD0 => crate::sequence::set_num_frames;
+    fn seq_set_num_frames(s: GPtr<u8>, n: i32, trans: u8, compressed: u8, data: GPtr<u8>) = thiscall 0x4D0CD0 => crate::views::AnimBlendSequence::set_num_frames_port;
 }
 
 /// `CAnimManager::ms_aAnimations`.

@@ -3,14 +3,14 @@
 //! from the 1.0 US bytes; unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
+use sa_core::view::View;
+use sa_core::views::Entity;
+use sa_world::views::PedFlags3;
+use sa_world::views::Ped;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-/// `CPools::ms_pPedPool` (0xB74490): peds +0, flag bytes +4; peds are 0x7C4 bytes.
-const PED_POOL: usize = 0xB74490;
-/// `CTheScripts::LocalVariablesForCurrentMission` (0xA48960)
-const MISSION_LOCALS: usize = 0xA48960;
 /// `CTaskSequences::ms_iActiveSequence` (0x8D2E98)
 const ACTIVE_SEQUENCE: usize = 0x8D2E98;
 /// `CTaskSequences::ms_taskSequence` (0xC178F0, 0x40 bytes each)
@@ -51,7 +51,7 @@ use sa_core::field::g as ga;
 
 /// The ped of pool handle `h` (`h >> 8` arithmetic, its flag byte equal to `h`'s low byte), else null.
 fn ped_at(h: i32) -> GPtr<u8> {
-    let pool = ga::<GPtr<u8>>(PED_POOL).read();
+    let pool = sa_core::pool::PED_POOL.ptr().cast::<GPtr<u8>>().read();
     let flags = at::<GPtr<u8>>(pool, 4).read();
     let i = h >> 8;
     if at::<u8>(flags, i as isize).read() == h as u8 {
@@ -90,34 +90,34 @@ pub fn give_ped_scripted_task(this: GPtr<u8>, ped_handle: i32, task: GPtr<u8>, o
         sequence_add_task(GPtr::from_addr(seq as usize), task);
         return;
     }
-    let ped = ped_at(ped_handle);
-    let group = GPtr::from_addr(get_peds_group(ped.addr() as u32) as usize);
+    let ped = Ped::from(ped_at(ped_handle));
+    let group = GPtr::from_addr(get_peds_group(ped.ptr().addr() as u32) as usize);
     let ty = at::<u8>(this, 0xC9).read();
     let brain = if matches!(ty, 5 | 2 | 0 | 3) {
         let locals: GPtr<u8> =
-            if at::<u8>(this, 0xDC).read() != 0 { GPtr::from_addr(MISSION_LOCALS) } else { this.byte_add(0x3C) };
+            if at::<u8>(this, 0xDC).read() != 0 { crate::vm::MISSION_LOCALS.ptr().cast() } else { this.byte_add(0x3C) };
         ped_at(at::<i32>(locals, 0).read())
     } else {
         GPtr::NULL
     };
-    if at::<u32>(ped, 0x474).read() & 0x80_0000 != 0 && brain != ped {
+    if ped.ped_flags3().read().contains(PedFlags3::HAS_A_SCRIPT_BRAIN) && ped != brain {
         if !task.is_null() {
             task_delete_virtual(task, 1);
         }
         return;
     }
     if !brain.is_null() && ty == 5 {
-        if brain_task_store_set_task(ped, task).is_null() {
+        if brain_task_store_set_task(ped.ptr(), task).is_null() {
             return;
         }
-        record_set_as_attractor_script_task(vacant_record(), ped, opcode, task);
+        record_set_as_attractor_script_task(vacant_record(), ped.ptr(), opcode, task);
         return;
     }
-    if !group.is_null() && ped_is_player(ped) == 0 {
+    if !group.is_null() && ped_is_player(ped.ptr()) == 0 {
         let gi = group.byte_add(0x30);
-        group_intel_set_script_command_task(gi, ped, task);
-        let t = group_intel_get_task_script_command(gi, ped);
-        record_set_as_group_task(vacant_record(), ped, opcode, t);
+        group_intel_set_script_command_task(gi, ped.ptr(), task);
+        let t = group_intel_get_task_script_command(gi, ped.ptr());
+        record_set_as_group_task(vacant_record(), ped.ptr(), opcode, t);
         if !task.is_null() {
             task_delete_virtual(task, 1);
         }
@@ -126,10 +126,10 @@ pub fn give_ped_scripted_task(this: GPtr<u8>, ped_handle: i32, task: GPtr<u8>, o
     let mut buf = [0u32; 0x18 / 4];
     let ev = GPtr::from_raw(buf.as_mut_ptr().cast::<u8>());
     event_script_command_ctor(ev, 3, task, 0);
-    let intel = at::<GPtr<u8>>(ped, 0x47C).read();
+    let intel = ped.intelligence().read();
     let copy = GPtr::<u8>::from(event_group_add(intel.byte_add(0x68).into(), ev.into(), 0));
     if !copy.is_null() {
-        record_set_event(vacant_record(), ped, opcode, copy);
+        record_set_event(vacant_record(), ped.ptr(), opcode, copy);
     }
     event_script_command_dtor(ev.cast::<u32>());
 }
@@ -145,10 +145,6 @@ orig! {
     fn record_set_task(r: GPtr<u8>, ped: GPtr<u8>, opcode: u32, task: GPtr<u8>) = thiscall 0x6083E0 => unported;
 }
 
-/// `CTheScripts::ScriptParams` (0xA43C78), the collected parameters.
-const SCRIPT_PARAMS: usize = 0xA43C78;
-/// `CPools::ms_pObjectPool` (0xB7449C): objects +0, flag bytes +4.
-const OBJECT_POOL: usize = 0xB7449C;
 
 /// `CRunningScript::ScriptTaskPickUpObject(int32 opcode)` (stub 0x46AF50 → .HOODLUM 0x156B440, thiscall, `ret 4`; SEH
 /// frame for the `new` expressions, not modelled). Seven parameters: ped handle, object handle, an offset vector
@@ -167,9 +163,9 @@ const OBJECT_POOL: usize = 0xB7449C;
        note = "the bone bytes are pushed as stack dwords with uninitialised upper bytes; allocates tasks; the three protection pushes and the AddTask trampoline evaluated on the exe image")]
 pub fn script_task_pick_up_object(this: GPtr<u8>, opcode: u32) {
     crate::vm::collect_parameters_call(this, 7);
-    let params = ga::<u8>(SCRIPT_PARAMS);
+    let params = crate::vm::SCRIPT_PARAMS.ptr().cast::<u8>();
     let ped_handle = at::<i32>(params, 0).read();
-    let pool = ga::<GPtr<u8>>(OBJECT_POOL).read();
+    let pool = sa_core::pool::OBJECT_POOL.ptr().cast::<GPtr<u8>>().read();
     let obj = crate::script_objects::object_at(pool, at::<GPtr<u8>>(pool, 4).read(), at::<i32>(params, 4).read());
     let off = [at::<u32>(params, 8).read(), at::<u32>(params, 12).read(), at::<u32>(params, 16).read()];
     let mut off2 = off;
@@ -202,15 +198,15 @@ pub fn script_task_pick_up_object(this: GPtr<u8>, opcode: u32) {
         }
         return;
     }
-    let ped = ped_at(ped_handle);
-    let tm = at::<GPtr<u8>>(ped, 0x47C).read().byte_add(4);
+    let ped = Ped::from(ped_at(ped_handle));
+    let tm = ped.intelligence().read().byte_add(4);
     tm_set_task_secondary(tm, task, if opcode == 0x70A { 4 } else { 0 });
     record_scripted_task(ped, opcode, task);
 }
 
 /// `CPedScriptedTaskRecord::ms_scriptedTasks[GetVacantSlot()].Set(ped, opcode, task)` (0x608540 + 0x6083E0).
-pub(crate) fn record_scripted_task(ped: GPtr<u8>, opcode: u32, task: GPtr<u8>) {
-    record_set_task(vacant_record(), ped, opcode, task);
+pub(crate) fn record_scripted_task(ped: Ped, opcode: u32, task: GPtr<u8>) {
+    record_set_task(vacant_record(), ped.ptr(), opcode, task);
 }
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
@@ -262,8 +258,8 @@ pub fn find_closest_attractor(
     let n = |c: &[u32; 1]| i32::from(c[0] as u16 as i16);
     let mut i = 0i32;
     while i < n(&count) {
-        let ent = ga::<u8>(list[i as usize] as usize);
-        let m = i32::from(at::<i16>(ent, 0x22).read());
+        let ent = Entity::from(ga::<u8>(list[i as usize] as usize));
+        let m = i32::from(ent.model_index().read() as i16);
         if model == -1 || model == m {
             let mi = ga::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * m as usize).read();
             let mut j = 0i32;
@@ -274,18 +270,18 @@ pub fn find_closest_attractor(
                     && u32::from(at::<u8>(effect, 0x34).read()) == attractor_type
                     && (name.is_null() || stricmp(name, effect.byte_add(0x38)) == 0)
                     && (check_slot as u8 == 0
-                        || attractor_manager_has_empty_slot(get_ped_attractor_manager(), effect, ent) != 0);
+                        || attractor_manager_has_empty_slot(get_ped_attractor_manager(), effect, ent.ptr()) != 0);
                 if take {
                     let mut w = [0u32; 3];
                     let wp = GPtr::from_raw(w.as_mut_ptr().cast::<u8>());
-                    transform_from_object_space(ent, wp, effect);
+                    transform_from_object_space(ent.ptr(), wp, effect);
                     let p = |k: isize| x(at::<f32>(pos, k).read()).fsub_m(at::<f32>(wp, k).read());
                     let (dx, dy, dz) = (p(0), p(4), p(8));
                     let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
                     if d.fcom(x(best)) == sa_math::x87::Cmp::Less {
                         best = d.to_f32();
                         at::<u32>(out_effect, 0).write(effect.addr() as u32);
-                        at::<u32>(out_entity, 0).write(ent.addr() as u32);
+                        at::<u32>(out_entity, 0).write(ent.ptr().addr() as u32);
                         found = 1;
                     }
                 }

@@ -16,6 +16,9 @@ use sa_core::bindings::calc_screen_coors;
 use sa_world::bindings::init_sprite_buffer;
 use crate::bindings::sprite_flush_sprite_buffer as flush_sprite_buffer;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line;
+use sa_anim::cutscene::CUTSCENE_RUNNING;
+use sa_world::world::common::CAM_VECTOR;
+use crate::views::PointLight;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -28,16 +31,12 @@ orig! {
 
 const NUM_LIGHTS: usize = 0xc3_f0d0;
 const LIGHTS: usize = 0xc3_f0e0;
-/// `CCutsceneMgr::ms_running`, `CWeather::Foggyness` (0xC81300), `gpPointLightFogTex` (texture pointer),
-/// `CTimer::m_snTimeInMilliseconds`, the 8 fog sprite size factors.
-const CUTSCENE_RUNNING: usize = 0xb5_f851;
 const FOGGYNESS: usize = 0xc8_1300;
 const FOG_TEX: usize = 0xc6_aa78;
 const TIME_MS: usize = 0xb7_cb84;
 const SIZE_FACTORS: usize = 0x8d_5068;
 /// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
 const CAMERA_MATRIX: usize = 0xb6_f03c;
-const CAMERA_PLACEMENT_POS: usize = 0xb6_f02c;
 
 /// `(int16)_ftol(v)`.
 fn ftol16(v: X87) -> i32 {
@@ -47,12 +46,12 @@ fn ftol16(v: X87) -> i32 {
 /// The `RenderBufferedOneXLUSprite_Rotate_Aspect` tail shared by both fog kinds: `intensity` C, colour
 /// `ftol(C * r / g / b)`, `recipZ = 1 / out.z`, size `w * s`, `h * s * hmul` (`s` the size factor).
 #[allow(clippy::too_many_arguments)]
-fn emit(light: GPtr<u8>, out: &[f32; 3], w: f32, h: f32, c: f32, s: f32, hmul: Option<f32>, rot: f32) {
+fn emit(light: PointLight, out: &[f32; 3], w: f32, h: f32, c: f32, s: f32, hmul: Option<f32>, rot: f32) {
     let recip = x(1.0).fdiv_m(out[2]).to_f32();
     let inten = ftol32(x(c)) as u32;
-    let bb = ftol32(x(c).fmul_m(rd::<f32>(light, 0x24))) as u32;
-    let gg = ftol32(x(c).fmul_m(rd::<f32>(light, 0x20))) as u32;
-    let rr = ftol32(x(c).fmul_m(rd::<f32>(light, 0x1c))) as u32;
+    let bb = ftol32(x(c).fmul_m(light.color_blue().read())) as u32;
+    let gg = ftol32(x(c).fmul_m(light.color_green().read())) as u32;
+    let rr = ftol32(x(c).fmul_m(light.color_red().read())) as u32;
     let mut hh = x(h).fmul_m(s);
     if let Some(m) = hmul {
         hh = hh.fmul_m(m);
@@ -89,7 +88,7 @@ fn emit(light: GPtr<u8>, out: &[f32; 3], w: f32, h: f32, c: f32, s: f32, hmul: O
        recs = "grove-walk,driving",
        note = "FSQRT; ProcessVerticalLine per grid point of beam lights")]
 pub fn render_fog_effect() {
-    if g::<u8>(CUTSCENE_RUNNING).read() != 0 {
+    if CUTSCENE_RUNNING.get() != 0 {
         return;
     }
     for (s, v) in [(14, 0), (8, 0), (6, 1), (12, 1), (10, 2), (11, 2)] {
@@ -99,9 +98,9 @@ pub fn render_fog_effect() {
     init_sprite_buffer();
     let mut n = 0;
     while n < g::<i32>(NUM_LIGHTS).read() {
-        let light = GPtr::<u8>::from_addr(LIGHTS + 0x30 * n as usize);
+        let light = PointLight::from(GPtr::<u8>::from_addr(LIGHTS + 0x30 * n as usize));
         n += 1;
-        let fog = rd::<u8>(light, 0x2d);
+        let fog = light.fog_type().read();
         let (strength, radius) = match fog {
             1 => {
                 let f = g::<f32>(FOGGYNESS).read();
@@ -113,7 +112,7 @@ pub fn render_fog_effect() {
             2 => (k(0x3ecc_cccd), k(0x4040_0000)),
             _ => continue,
         };
-        match rd::<u8>(light, 0x2c) {
+        match light.type_().read() {
             1 => beam(light, strength),
             0 | 3 | 4 => ground(light, strength, radius),
             _ => {}
@@ -123,9 +122,9 @@ pub fn render_fog_effect() {
 }
 
 /// The beam-light fog (0x7003AB..0x700851).
-fn beam(light: GPtr<u8>, strength: f32) {
-    let (px, py, pz) = (rd::<f32>(light, 0), rd::<f32>(light, 4), rd::<f32>(light, 8));
-    let (dx, dy, dz) = (rd::<f32>(light, 0xc), rd::<f32>(light, 0x10), rd::<f32>(light, 0x14));
+fn beam(light: PointLight, strength: f32) {
+    let (px, py, pz) = (light.posn().x().read(), light.posn().y().read(), light.posn().z().read());
+    let (dx, dy, dz) = (light.direction().x().read(), light.direction().y().read(), light.direction().z().read());
     // 12 (0x858CCC), 5 (0x858C80)
     let twelve = k(0x4140_0000);
     let five = k(0x40a0_0000);
@@ -153,7 +152,7 @@ fn beam(light: GPtr<u8>, strength: f32) {
         while gy <= y1 {
             let hash = ((gy >> 2) ^ (gx >> 2)) & 0xf;
             if hash & 1 != 0 {
-                beam_point(light, strength, gx, gy, (hash as i16 >> 1) as usize, (px, py, pz), (dx, dy, dz));
+                beam_point(light.into(), strength, gx, gy, (hash as i16 >> 1) as usize, (px, py, pz), (dx, dy, dz));
             }
             gy += 4;
         }
@@ -228,12 +227,12 @@ fn beam_point(light: GPtr<u8>, strength: f32, gx: i32, gy: i32, size: usize, p: 
     // 6.28 / 8192 (0x872610, double)
     let rot = xi(ms as i32).fmul(X87::from_f64_exact(f64::from_bits(0x3f49_1eb8_51eb_851f))).to_f32();
     let s = g::<f32>(SIZE_FACTORS + 4 * size).read();
-    emit(light, &out, w, h, c, s, None, rot);
+    emit(light.into(), &out, w, h, c, s, None, rot);
 }
 
 /// The fog around ground lights (0x700856..0x700BA5).
-fn ground(light: GPtr<u8>, strength: f32, radius: f32) {
-    let (px, py, pz) = (rd::<f32>(light, 0), rd::<f32>(light, 4), rd::<f32>(light, 8));
+fn ground(light: PointLight, strength: f32, radius: f32) {
+    let (px, py, pz) = (light.posn().x().read(), light.posn().y().read(), light.posn().z().read());
     let mut gz = 0u32;
     if process_vertical_line_using_cache(px, py, pz, GPtr::from_raw(&mut gz)) == 0 {
         return;
@@ -267,18 +266,18 @@ fn ground(light: GPtr<u8>, strength: f32, radius: f32) {
 }
 
 /// One ground-light grid point (0x70096B..0x700B73).
-fn ground_point(light: GPtr<u8>, strength: f32, radius: f32, ground_z: f32, gx: i32, gy: i32, idx: i32) {
+fn ground_point(light: PointLight, strength: f32, radius: f32, ground_z: f32, gx: i32, gy: i32, idx: i32) {
     let fyv = xi(gy);
-    let ry = fyv.fsub_m(rd::<f32>(light, 4));
+    let ry = fyv.fsub_m(light.posn().y().read());
     let fx = xi(gx).to_f32();
-    let rx = x(fx).fsub_m(rd::<f32>(light, 0));
+    let rx = x(fx).fsub_m(light.posn().x().read());
     let d = rx.fmul(rx).fadd(ry.fmul(ry)).fsqrt();
     let df = d.to_f32();
     if jp(d, x(radius), 0x5) {
         return;
     }
     let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
-    let cp = if m.is_null() { GPtr::<u8>::from_addr(CAMERA_PLACEMENT_POS) } else { m.byte_add(0x30) };
+    let cp = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     let cy = rd::<f32>(cp, 4);
     let cx = rd::<f32>(cp, 0);
     let cd = fyv.fsub_m(cy).fmul(fyv.fsub_m(cy)).fadd(x(fx).fsub_m(cx).fmul(x(fx).fsub_m(cx))).fsqrt();

@@ -14,6 +14,19 @@ use sa_math::x87::X87;
 use sa_world::physical::base::floor_f64;
 
 use crate::common::{Fpu, f32_of, ftol32, g, k, rd, wr, x, xi};
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::clouds_render::UNDER_WATERNESS;
+use crate::clouds_render::WATER_FX_START;
+use crate::posteffects::SPEED_FX;
+use crate::postfx_render::THE_CAMERA_RW;
+use crate::water_render::RW_WAVE_AMP;
+use crate::water_render::RW_WAVYNESS;
+use sa_world::world::common::CAMERA_MIRROR_ACTIVE;
+use sa_world::world::common::CAMERA_MIRROR_VIEW_MATRIX;
+use sa_world::world::common::CAMERA_VIEW_MATRIX;
+use sa_world::world::common::CAM_VECTOR;
+use sa_world::views::Ped;
+use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
@@ -111,6 +124,18 @@ sa_core::globals! {
     pub static NUM_WATER_VERTICES @ 0xC2288C: u32 = 0;
     /// `CWaterLevel::m_aVertices[1021]` (0x14 bytes each)
     pub static VERTICES @ 0xC22910: [u8; 1021 * 0x14] = [0; 1021 * 0x14];
+    pub static HD_GLARE_ALPHA @ 0x8D3810: i32 = 255;
+    /// TheCamera +0xE4 / +0xE8 (distance to the nearest wavy water quad, that quad's z)
+    pub static CAM_DIST_TO_WATER @ 0xB6F10C: f32 = 0.0;
+    pub static CAM_HEIGHT_OF_WATER @ 0xB6F110: u32 = 0;
+    /// `CMaths::ms_SinTable[256]` (.bss, filled by `InitMathsTables`)
+    pub static SIN_TABLE @ 0xBB3E00: f32 = 0.0;
+    pub static HD_COLOUR_COUNT @ 0xC1F960: i32 = 0;
+    pub static HD_GLARE_SHIFT_V @ 0xC21170: f32 = 0.0;
+    pub static HD_GLARE_SHIFT_U @ 0xC21174: f32 = 0.0;
+    pub static HD_NO_COUNT @ 0xC278E0: u8 = 0;
+    pub static SUN_GLARE @ 0xC812E0: f32 = 0.0;
+    pub static WATER_FOG_FX @ 0xC81338: f32 = 0.0;
 }
 
 const VERTICES_BASE: usize = 0xC22910;
@@ -118,11 +143,6 @@ const QUADS_BASE: usize = 0xC21C90;
 const TRIANGLES_BASE: usize = 0xC22854;
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
-/// `CWeather::Wavyness`, `CWeather::SunGlare`
-const WAVYNESS: usize = 0xC812E8;
-const SUN_GLARE: usize = 0xC812E0;
-/// `CMaths::ms_SinTable[256]` (.bss, filled by `InitMathsTables`)
-const SIN_TABLE: usize = 0xBB3E00;
 
 /// 1.0 (0x858624), 0.0 (0x858B50), 3.0 (0x858B3C), 6.0 (0x858B44), 20.0 (0x858BA4), 0.002 (0x858F44),
 /// 0.5 (0x858B8C), 2^32 (0x858C54)
@@ -158,16 +178,11 @@ const TIME_STEP: usize = 0xB7CB5C;
 /// 0.001 (0x858CDC), 500.0 (0x858B58)
 const FLOW_RATE: u32 = 0x3A83_126F;
 const BLOCK_SIZE: u32 = 0x43FA_0000;
-/// TheCamera +0xE4 / +0xE8 (distance to the nearest wavy water quad, that quad's z)
-const CAM_DIST_TO_WATER: usize = 0xB6F10C;
-const CAM_HEIGHT_OF_WATER: usize = 0xB6F110;
 /// 1e7 (immediate), 1/64 (0x85A7D4)
 const NEAREST_START: u32 = 0x4B18_9680;
 const FLOW_SCALE: u32 = 0x3C80_0000;
 /// `CGame::currArea`
 const CURR_AREA: usize = 0xB72914;
-/// `TheCamera.m_pRwCamera`
-const RW_CAMERA: usize = 0xB6F97C;
 /// 950.0 (0x858F4C), 30.0 (pushed), -100.0 (0x859014)
 const MARK_Z: u32 = 0x446D_8000;
 const GROUND_PROBE: u32 = 0x41F0_0000;
@@ -283,7 +298,7 @@ fn wave_step(p: u32) -> u32 {
 /// `CMaths::ms_SinTable[ftol(v) & 0xFF]`.
 fn sin_lut(v: X87) -> f32 {
     let i = ftol32(v) & 0xFF;
-    g::<f32>(SIN_TABLE).wrapping_index(i).read()
+    SIN_TABLE.ptr().wrapping_index(i).read()
 }
 
 /// `|x|`, `|y|` (`neg` when negative) and the wave multiplier `WaveMulX[(x / 2) & 7] * WaveMulY[(y / 2)
@@ -295,7 +310,7 @@ fn wave_base(x0: i32, y0: i32) -> (i32, i32, X87) {
     let iy = (ay / 2) & 7;
     let m = x(f32::from_bits(WAVE_MUL_X.ptr().cast::<u32>().wrapping_index(ix).read()))
         .fmul_m(f32::from_bits(WAVE_MUL_Y.ptr().cast::<u32>().wrapping_index(iy).read()))
-        .fmul_m(g::<f32>(WAVYNESS).read());
+        .fmul_m(RW_WAVYNESS.get());
     (ax, ay, m)
 }
 
@@ -459,17 +474,17 @@ pub fn calculate_waves_only_for_coordinate(
     let c = x(k(P099)).fcom(t);
     if !c.test_parity(0x05) {
         // 0.99 < t
-        glare.write(f32_of(x(k(P099)).fmul_m(g::<f32>(SUN_GLARE).read())));
+        glare.write(f32_of(x(k(P099)).fmul_m(SUN_GLARE.get())));
         return;
     }
     if !x(k(ZERO)).fcom(t).test_any(0x41) {
         // t < 0
-        glare.write(f32_of(x(k(ZERO)).fmul_m(g::<f32>(SUN_GLARE).read())));
+        glare.write(f32_of(x(k(ZERO)).fmul_m(SUN_GLARE.get())));
         return;
     }
     // 0x6E71E7: re-tests 0.99 against t (keeps t: greater, equal or unordered)
     let t = if x(k(P099)).fcom(t).test_parity(0x05) { t } else { x(k(P099)) };
-    glare.write(f32_of(t.fmul_m(g::<f32>(SUN_GLARE).read())));
+    glare.write(f32_of(t.fmul_m(SUN_GLARE.get())));
 }
 
 /// `CWaterLevel::AddWaveToResult(float x, float y, float* level, float big, float small, CVector*
@@ -818,7 +833,7 @@ pub fn block_hit(bx: i32, by: i32) {
 /// `CWorldScan::ScanWorld(points, 5, BlockHit)`.
 #[hook(addr = 0x6E6D10, conv = cdecl, name = "CWaterLevel::ScanThroughBlocks", expect = "83 EC 64 A1 7C F9 B6 00")]
 pub fn scan_through_blocks() {
-    let cam = g::<GPtr<u8>>(RW_CAMERA).read();
+    let cam = THE_CAMERA_RW.get();
     NUM_BLOCKS_OUTSIDE.set(0);
     let f = rd::<f32>(cam, 0x84);
     let vw = rd::<f32>(cam, 0x68);
@@ -944,7 +959,7 @@ fn ceil_f64(v: f64) -> f64 {
 pub fn set_camera_range() {
     let pos = || {
         let m = g::<GPtr<u8>>(0xB6F03C).read();
-        if m.is_null() { g::<u8>(0xB6F02C) } else { m.byte_add(0x30) }
+        if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) }
     };
     let d = || xi(DETAILED_WATER_DIST.get());
     let lo = |v: X87| ftol32(floor_x(v.fmul_m(k(HALF)))).wrapping_shl(1);
@@ -1242,9 +1257,9 @@ pub fn pre_render_water() {
     let step = x(g::<f32>(TIME_STEP).read()).fmul_m(k(FLOW_RATE));
     flow_axis(0, step);
     flow_axis(1, step);
-    let ped = find_player_ped(-1);
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let pos = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
+    let ped = Ped::from(find_player_ped(-1));
+    let m = ped.matrix().get();
+    let pos = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     let guard = PRE_RENDER_STATIC_GUARD.get();
     if guard & 1 == 0 {
         PRE_RENDER_STATIC_GUARD.set(guard | 1);
@@ -1264,15 +1279,15 @@ pub fn pre_render_water() {
 #[hook(addr = 0x6E9D70, conv = cdecl, name = "CWaterLevel::FindNearestWaterAndItsFlow", expect = "E9 B5 CD D1 FF 83")]
 pub fn find_nearest_water_and_its_flow() {
     let m = g::<GPtr<u8>>(0xB6F03C).read();
-    let pos = if m.is_null() { g::<u8>(0xB6F02C) } else { m.byte_add(0x30) };
+    let pos = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     let px = rd::<f32>(pos, 0);
     let py = rd::<f32>(pos, 4);
     let outside = |v: f32| {
         !x(v).fcom(x(k(MIN_COORD))).test_parity(0x41) || !x(v).fcom(x(k(MAX_COORD))).test_any(0x01)
     };
     if outside(px) || outside(py) {
-        g::<u32>(CAM_DIST_TO_WATER).write(0);
-        g::<u32>(CAM_HEIGHT_OF_WATER).write(0);
+        CAM_DIST_TO_WATER.ptr().cast::<u32>().write(0);
+        CAM_HEIGHT_OF_WATER.set(0);
         CURRENT_DESIRED_FLOW.ptr().cast::<u32>().wrapping_index(1).write(0);
         CURRENT_DESIRED_FLOW.ptr().cast::<u32>().write(0);
         return;
@@ -1339,8 +1354,8 @@ pub fn find_nearest_water_and_its_flow() {
         }
         i += 1;
     }
-    g::<f32>(CAM_DIST_TO_WATER).write(wavy);
-    g::<u32>(CAM_HEIGHT_OF_WATER).write(wavy_z);
+    CAM_DIST_TO_WATER.set(wavy);
+    CAM_HEIGHT_OF_WATER.set(wavy_z);
 }
 
 /// `CWaterLevel::Shutdown()` (0x6E59E0): `RwTextureDestroy` and clear each of `texWaterclear256`,
@@ -1417,7 +1432,6 @@ pub fn set_up_water_fog(x1: i32, y1: i32, x2: i32, y2: i32) {
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempVertexBuffer`
 /// (RxObjSpace3DVertex, 0x24 bytes: +0 pos, +0xC normal, +0x18 colour, +0x1C u, +0x20 v)
 const TEMP_VERTICES_STORED: usize = 0xC4B950;
-const TEMP_INDICES_STORED: usize = 0xC4B954;
 const TEMP_INDICES: usize = 0xC4B958;
 const TEMP_VERTICES: usize = 0xC4D958;
 /// -70.0 (immediate), the sea bed colour 0xFF505050
@@ -1455,13 +1469,13 @@ pub fn render_sea_bed_segment(bx: i32, by: i32, fx0: f32, fx1: f32, fy0: f32, fy
         wr::<f32>(p, 0x1C, u);
         wr::<f32>(p, 0x20, w);
     }
-    let m = g::<i32>(TEMP_INDICES_STORED).read();
+    let m = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     let ix = g::<u16>(TEMP_INDICES).wrapping_index(m);
     for (j, d) in [0, 1, 2, 3, 1, 2].into_iter().enumerate() {
         ix.wrapping_index(j as i32).write(n.wrapping_add(d) as u16);
     }
     g::<i32>(TEMP_VERTICES_STORED).write(n.wrapping_add(4));
-    g::<i32>(TEMP_INDICES_STORED).write(m.wrapping_add(6));
+    TEMP_INDICES_STORED.ptr().cast::<i32>().write(m.wrapping_add(6));
 }
 
 /// Appends the four sea-bed vertices `(x0, y0) (x0, y1) (x1, y0) (x1, y1)` (z -70, colour 0xFF505050,
@@ -1497,7 +1511,7 @@ pub fn render_detailed_sea_bed_segment(bx: i32, by: i32, fx0: f32, fx1: f32, fy0
     let dy = f32_of(ddy);
     let ny = ftol32(ddy.fmul_m(k(FOUR))).max(1);
     let mut n = g::<i32>(TEMP_VERTICES_STORED).read();
-    let mut m = g::<i32>(TEMP_INDICES_STORED).read();
+    let mut m = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     let world = |c: X87| f32_of(c.fmul_m(k(BLOCK_SIZE)).fsub_m(k(MAX_COORD)));
     let mut i = 0;
     while i < nx {
@@ -1524,7 +1538,7 @@ pub fn render_detailed_sea_bed_segment(bx: i32, by: i32, fx0: f32, fx1: f32, fy0
         }
         i += 1;
     }
-    g::<i32>(TEMP_INDICES_STORED).write(m);
+    TEMP_INDICES_STORED.ptr().cast::<i32>().write(m);
     g::<i32>(TEMP_VERTICES_STORED).write(n);
 }
 
@@ -1586,10 +1600,10 @@ pub fn render_flat_water_rectangle_one_layer(
     p4z: u32, _p4b: u32, _p4s: u32, _p4f: u32,
     layer: i32,
 ) {
-    if g::<i32>(TEMP_INDICES_STORED).read() >= 0xFFA || g::<i32>(TEMP_VERTICES_STORED).read() >= 0x7FC {
+    if TEMP_INDICES_STORED.ptr().cast::<i32>().read() >= 0xFFA || g::<i32>(TEMP_VERTICES_STORED).read() >= 0x7FC {
         render_buffer_render_if_doesnt_fit();
     }
-    let m = g::<i32>(TEMP_INDICES_STORED).read();
+    let m = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     let n = g::<i32>(TEMP_VERTICES_STORED).read();
     let (u0, v0, scale, alpha, zoff) = flat_water_layer(0x6E9940, -0xC, -8, layer, x1, y1);
     let u0 = f32_of(x(u0).fsub_m(k(UV_SHIFT)));
@@ -1616,7 +1630,7 @@ pub fn render_flat_water_rectangle_one_layer(
         ix.wrapping_index(j as i32).write(n.wrapping_add(d) as u16);
     }
     g::<i32>(TEMP_VERTICES_STORED).write(n.wrapping_add(4));
-    g::<i32>(TEMP_INDICES_STORED).write(m.wrapping_add(6));
+    TEMP_INDICES_STORED.ptr().cast::<i32>().write(m.wrapping_add(6));
 }
 
 /// Writes temp vertex `n + i` for each `(x, y, z, u, v)` with `colour`.
@@ -1647,7 +1661,7 @@ pub fn render_flat_water_triangle_one_layer(
     x3: i32, y3: i32, p3z: u32, _p3b: u32, _p3s: u32, _p3f: u32,
     layer: i32,
 ) {
-    if g::<i32>(TEMP_INDICES_STORED).read() >= 0xFFD || g::<i32>(TEMP_VERTICES_STORED).read() >= 0x7FD {
+    if TEMP_INDICES_STORED.ptr().cast::<i32>().read() >= 0xFFD || g::<i32>(TEMP_VERTICES_STORED).read() >= 0x7FD {
         render_buffer_render_if_doesnt_fit();
     }
     let n = g::<i32>(TEMP_VERTICES_STORED).read();
@@ -1669,13 +1683,13 @@ pub fn render_flat_water_triangle_one_layer(
             (f(x3), f(y3), z(p3z), u(x3), v(y3)),
         ],
     );
-    let m = g::<i32>(TEMP_INDICES_STORED).read();
+    let m = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     let ix = g::<u16>(TEMP_INDICES).wrapping_index(m);
     for j in 0..3 {
         ix.wrapping_index(j).write(n.wrapping_add(j) as u16);
     }
     g::<i32>(TEMP_VERTICES_STORED).write(n.wrapping_add(3));
-    g::<i32>(TEMP_INDICES_STORED).write(m.wrapping_add(3));
+    TEMP_INDICES_STORED.ptr().cast::<i32>().write(m.wrapping_add(3));
 }
 
 /// `CRenPar` lerp 0x6E5280 at t = 0.5 (pushed `0x3F000000`) into a local.
@@ -1880,11 +1894,6 @@ pub fn render_water_rectangle(
     water_rect(x1, x2, ys, y2, [m13, m24, p[2], p[3]]);
 }
 
-/// `CWeather::UnderWaterness`, the water-fog weather factor (0xC81338), the fog threshold (.data
-/// 0x8D514C), `RsGlobal.maximumWidth` / `maximumHeight`
-const UNDER_WATERNESS: usize = 0xC8132C;
-const WATER_FOG_FX: usize = 0xC81338;
-const WATER_FOG_THRESHOLD: usize = 0x8D514C;
 const RS_MAX_WIDTH: usize = 0xC17044;
 const RS_MAX_HEIGHT: usize = 0xC17048;
 /// 40.0 (immediate)
@@ -1910,15 +1919,15 @@ fn flush_fog(n: i32) {
 /// render states are restored (tail `jmp`).
 #[hook(addr = 0x6E7760, conv = cdecl, name = "CWaterLevel::RenderWaterFog", expect = "A0 D4 37 8D 00")]
 pub fn render_water_fog() {
-    if WATER_FOG.get() == 0 || g::<u8>(0x8D37D5).read() == 0 {
+    if WATER_FOG.get() == 0 || SPEED_FX.get() == 0 {
         return;
     }
     let ts = g::<f32>(TIME_STEP).read();
-    if !x(g::<f32>(UNDER_WATERNESS).read()).fcom(x(g::<f32>(WATER_FOG_THRESHOLD).read())).test_any(0x01) {
+    if !x(UNDER_WATERNESS.get()).fcom(x(WATER_FX_START.get())).test_any(0x01) {
         WATER_FOG_INDEX.set(0);
         return;
     }
-    let density = ftol32(xi(WATER_FOG_DENSITY.get()).fmul_m(g::<f32>(WATER_FOG_FX).read()));
+    let density = ftol32(xi(WATER_FOG_DENSITY.get()).fmul_m(WATER_FOG_FX.get()));
     if density == 0 {
         WATER_FOG_INDEX.set(0);
         return;
@@ -1951,7 +1960,7 @@ pub fn render_water_fog() {
     if !x(WATER_FOG_FADE.get()).fcom(x(k(ZERO))).test_any(0x41) {
         let c = WATER_FOG_INSIDE_COLOUR.get();
         let a = ftol32(xi((c >> 24) as i32).fmul_m(WATER_FOG_FADE.get()));
-        let a = ftol32(xi(a).fmul_m(g::<f32>(WATER_FOG_FX).read()));
+        let a = ftol32(xi(a).fmul_m(WATER_FOG_FX.get()));
         post_fx_states_store();
         post_fx_states_set();
         let h = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()));
@@ -2014,10 +2023,6 @@ pub fn render_water_fog() {
 /// 1/3 (0x8594EC), 0.71 (0x872168)
 const THIRD: u32 = 0x3EAA_AAAA;
 const SPHERE_RADIUS_SCALE: u32 = 0x3F35_C28F;
-/// TheCamera's frustum plane sets (+0xA4C, +0xA94) and `m_bMirrorActive`-style flag (+0x970)
-const CAM_FRUSTUM: u32 = 0xB6FA74;
-const CAM_FRUSTUM_MIRROR: u32 = 0xB6FABC;
-const CAM_MIRROR_FLAG: usize = 0xB6F998;
 
 /// `CWaterLevel::RenderHighDetailWaterTriangle(int32 x1, int32 y1, CRenPar p1, x2, y2, p2, x3, y3, p3)`
 /// (0x6EDDC0): visible when `TheCamera.IsSphereVisible((sum x / 3, sum y / 3, p1.z), (x2 - x1) * 0.71,
@@ -2039,8 +2044,8 @@ pub fn render_high_detail_water_triangle(
     let r = f32_of(xi(w).fmul_m(k(SPHERE_RADIUS_SCALE))).to_bits();
     let cam = GPtr::<u8>::from_addr(crate::common::THE_CAMERA);
     let c = GPtr::from_raw(centre.as_mut_ptr()).cast::<u8>();
-    if is_sphere_visible(cam, c, f32::from_bits(r), GPtr::from_addr(CAM_FRUSTUM as usize)) == 0
-        && (g::<u8>(CAM_MIRROR_FLAG).read() == 0 || is_sphere_visible(cam, c, f32::from_bits(r), GPtr::from_addr(CAM_FRUSTUM_MIRROR as usize)) == 0)
+    if is_sphere_visible(cam, c, f32::from_bits(r), CAMERA_VIEW_MATRIX.ptr().cast()) == 0
+        && (CAMERA_MIRROR_ACTIVE.get() == 0 || is_sphere_visible(cam, c, f32::from_bits(r), CAMERA_MIRROR_VIEW_MATRIX.ptr().cast()) == 0)
     {
         return;
     }
@@ -2071,13 +2076,9 @@ pub fn render_high_detail_water_triangle(
 const HD_COLOUR_R: usize = 0xC20968;
 const HD_COLOUR_G: usize = 0xC20168;
 const HD_COLOUR_B: usize = 0xC1F968;
-const HD_COLOUR_COUNT: usize = 0xC1F960;
 /// The wave normal `CalculateWavesOnlyForCoordinate` writes for the grid (0xC278D4) and the flag that suppresses
 /// the grid's vertex and index counters (0xC278E0).
 const HD_WAVE_NORMAL: usize = 0xC278D4;
-const HD_NO_COUNT: usize = 0xC278E0;
-/// The high-detail fade distance (int, .data 48)
-const HD_FADE_DIST: usize = 0x8D37D0;
 /// 0.08 (0x859018), 0.04 (0x858CEC), 0.75 (0x858F34), 4.0 (0x858B90)
 const HD_SCALE0: u32 = 0x3DA3_D70A;
 const HD_SCALE1: u32 = 0x3D23_D70A;
@@ -2109,7 +2110,7 @@ fn hd_camera_xy() -> (f32, f32) {
 fn hd_wave_fade(cam: (f32, f32), xp: i32, yp: i32) -> X87 {
     let dxc = f32_of(x(cam.0).fsub(xi(xp)));
     let dyc = f32_of(x(cam.1).fsub(xi(yp)));
-    let d = x(dyc).fmul_m(dyc).fadd(x(dxc).fmul_m(dxc)).fsqrt().fdiv(xi(g::<i32>(HD_FADE_DIST).read()));
+    let d = x(dyc).fmul_m(dyc).fadd(x(dxc).fmul_m(dxc)).fsqrt().fdiv(xi(DETAILED_WATER_DIST.get()));
     let d32 = f32_of(d);
     if !d.fcom(x(k(ONE))).test_any(0x41) {
         x(0.0)
@@ -2154,7 +2155,7 @@ pub fn render_high_detail_rectangle_layer(
     p4z: u32, p4b: u32, p4s: u32, _p4f: u32,
     layer: i32, _cells: i32, _verts: i32, nx: i32, ny: i32,
 ) {
-    g::<u32>(HD_COLOUR_COUNT).write(0);
+    HD_COLOUR_COUNT.ptr().cast::<u32>().write(0);
     render_buffer_render_if_doesnt_fit();
     let f = f32::from_bits;
     let a = f32_of(xi(nx).fdivr_m(k(ONE)));
@@ -2173,8 +2174,8 @@ pub fn render_high_detail_rectangle_layer(
     let (u0, v0) = hd_uv_origin(layer, x1, y1);
     let cam = hd_camera_xy();
     let mut vtx = g::<i32>(TEMP_VERTICES_STORED).read();
-    let mut idx = g::<i32>(TEMP_INDICES_STORED).read();
-    let mut c = g::<i32>(HD_COLOUR_COUNT).read();
+    let mut idx = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
+    let mut c = HD_COLOUR_COUNT.get();
     let mut row_down = y2.wrapping_add(back_y.wrapping_mul(ny));
     let mut rows_left = ny;
     let mut jq = 0i32;
@@ -2237,7 +2238,7 @@ pub fn render_high_detail_rectangle_layer(
                         g::<u8>(HD_COLOUR_R + c as usize).write(r);
                         g::<u8>(HD_COLOUR_B + c as usize).write(bb);
                         c = c.wrapping_add(1);
-                        g::<i32>(HD_COLOUR_COUNT).write(c);
+                        HD_COLOUR_COUNT.set(c);
                     }
                     1 => {
                         wr::<f32>(vp, 0x1C, f32_of(xi(ix).fmul_m(k(HD_SCALE1)).fadd_m(u0)));
@@ -2248,11 +2249,11 @@ pub fn render_high_detail_rectangle_layer(
                         wr::<f32>(vp, 0x20, f32_of(xi(jq).fmul_m(k(HD_SCALE1)).fadd_m(v0)));
                         wr::<u32>(vp, 0x18, hd_colour(alpha, r, gg, bb));
                         c = c.wrapping_add(1);
-                        g::<i32>(HD_COLOUR_COUNT).write(c);
+                        HD_COLOUR_COUNT.set(c);
                     }
                     _ => {}
                 }
-                if g::<u8>(HD_NO_COUNT).read() == 0 {
+                if HD_NO_COUNT.get() == 0 {
                     if j != 0 && i != 0 {
                         let e = vtx.wrapping_sub(nx);
                         let ix16 = g::<u16>(TEMP_INDICES).wrapping_index(idx);
@@ -2261,7 +2262,7 @@ pub fn render_high_detail_rectangle_layer(
                             ix16.wrapping_index(n as i32).write(v as u16);
                         }
                         idx = idx.wrapping_add(6);
-                        g::<i32>(TEMP_INDICES_STORED).write(idx);
+                        TEMP_INDICES_STORED.ptr().cast::<i32>().write(idx);
                     }
                     vtx = vtx.wrapping_add(1);
                     g::<i32>(TEMP_VERTICES_STORED).write(vtx);
@@ -2279,12 +2280,6 @@ pub fn render_high_detail_rectangle_layer(
     }
 }
 
-/// The glare layer's texture scale and shifts (`.data` 0.1, then two `.bss` floats), its alpha (`.data` 255) and
-/// its z lift (0.1, 0x858B1C).
-const HD_GLARE_SCALE: usize = 0x8D3834;
-const HD_GLARE_SHIFT_U: usize = 0xC21174;
-const HD_GLARE_SHIFT_V: usize = 0xC21170;
-const HD_GLARE_ALPHA: usize = 0x8D3810;
 const HD_GLARE_LIFT: u32 = 0x3DCC_CCCD;
 
 /// `FUN_006e8780` (0x6E8780, cdecl): one layer of a high-detail water triangle, `n + 1` rows of `n + 1 - j`
@@ -2314,7 +2309,7 @@ pub fn render_high_detail_triangle_layer(
     x3: i32, y3: i32, p3z: u32, p3b: u32, p3s: u32, _p3f: u32,
     layer: i32, _sq: i32, _sum: i32, n: i32,
 ) {
-    g::<u32>(HD_COLOUR_COUNT).write(0);
+    HD_COLOUR_COUNT.ptr().cast::<u32>().write(0);
     render_buffer_render_if_doesnt_fit();
     let f = f32::from_bits;
     let a = xi(n).fdivr_m(k(ONE));
@@ -2333,16 +2328,16 @@ pub fn render_high_detail_triangle_layer(
     if n < 0 {
         return;
     }
-    let mut c = g::<i32>(HD_COLOUR_COUNT).read();
+    let mut c = HD_COLOUR_COUNT.get();
     let mut vtx = g::<i32>(TEMP_VERTICES_STORED).read();
-    let mut idx = g::<i32>(TEMP_INDICES_STORED).read();
+    let mut idx = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     let push_indices = |idx: &mut i32, list: &[i32]| {
         let ix16 = g::<u16>(TEMP_INDICES).wrapping_index(*idx);
         for (m, v) in list.iter().enumerate() {
             ix16.wrapping_index(m as i32).write(*v as u16);
         }
         *idx = idx.wrapping_add(list.len() as i32);
-        g::<i32>(TEMP_INDICES_STORED).write(*idx);
+        TEMP_INDICES_STORED.ptr().cast::<i32>().write(*idx);
     };
     let (mut j, mut yc, mut jq, mut cols) = (0i32, y0, 0i32, n);
     loop {
@@ -2389,7 +2384,7 @@ pub fn render_high_detail_triangle_layer(
                         c = c.wrapping_add(1);
                         let alpha = WATER_LAYER_ALPHA.get()[0];
                         wr::<u32>(vp, 0x18, hd_colour(alpha, u32::from(r), u32::from(gg), u32::from(bb)));
-                        g::<i32>(HD_COLOUR_COUNT).write(c);
+                        HD_COLOUR_COUNT.set(c);
                     }
                     1 => {
                         wr::<f32>(vp, 0x1C, f32_of(xi(iq).fmul_m(k(HD_SCALE1)).fadd_m(u0)));
@@ -2397,19 +2392,19 @@ pub fn render_high_detail_triangle_layer(
                         let gg = u32::from(g::<u8>(HD_COLOUR_G + c as usize).read());
                         let bb = u32::from(g::<u8>(HD_COLOUR_B + c as usize).read());
                         c = c.wrapping_add(1);
-                        g::<i32>(HD_COLOUR_COUNT).write(c);
+                        HD_COLOUR_COUNT.set(c);
                         wr::<f32>(vp, 0x20, f32_of(xi(jq).fmul_m(k(HD_SCALE1)).fadd_m(v0)));
                         wr::<u32>(vp, 0x18, hd_colour(WATER_LAYER_ALPHA.get()[1], r, gg, bb));
                     }
                     2 => {
-                        let scale = g::<f32>(HD_GLARE_SCALE).read();
-                        wr::<f32>(vp, 0x1C, f32_of(xi(iq).fmul_m(scale).fadd_m(g::<f32>(HD_GLARE_SHIFT_U).read())));
-                        wr::<f32>(vp, 0x20, f32_of(xi(jq).fmul_m(scale).fadd_m(g::<f32>(HD_GLARE_SHIFT_V).read())));
+                        let scale = RW_WAVE_AMP.get();
+                        wr::<f32>(vp, 0x1C, f32_of(xi(iq).fmul_m(scale).fadd_m(HD_GLARE_SHIFT_U.get())));
+                        wr::<f32>(vp, 0x20, f32_of(xi(jq).fmul_m(scale).fadd_m(HD_GLARE_SHIFT_V.get())));
                         wr::<f32>(vp, 0, fx);
                         wr::<f32>(vp, 4, fy);
                         wr::<f32>(vp, 8, f32_of(x(z).fadd_m(k(HD_GLARE_LIFT))));
                         let glare = f32::from_bits(sa_core::abi::peek_stack(0x6E8780, -0x10).unwrap_or(0));
-                        let v = ftol32(xi(g::<i32>(HD_GLARE_ALPHA).read()).fmul_m(glare)) as u32 & 0xFF;
+                        let v = ftol32(xi(HD_GLARE_ALPHA.get()).fmul_m(glare)) as u32 & 0xFF;
                         wr::<u32>(vp, 0x18, hd_colour(0xFF, v, v, v));
                     }
                     _ => {}
@@ -2479,8 +2474,8 @@ pub fn render_high_detail_water_rectangle(
     let r = f32_of(b.fmul(b).fadd(a.fmul(a)).fsqrt()).to_bits();
     let cam = GPtr::<u8>::from_addr(crate::common::THE_CAMERA);
     let c = GPtr::from_raw(centre.as_mut_ptr()).cast::<u8>();
-    if is_sphere_visible(cam, c, f32::from_bits(r), GPtr::from_addr(CAM_FRUSTUM as usize)) == 0
-        && (g::<u8>(CAM_MIRROR_FLAG).read() == 0 || is_sphere_visible(cam, c, f32::from_bits(r), GPtr::from_addr(CAM_FRUSTUM_MIRROR as usize)) == 0)
+    if is_sphere_visible(cam, c, f32::from_bits(r), CAMERA_VIEW_MATRIX.ptr().cast()) == 0
+        && (CAMERA_MIRROR_ACTIVE.get() == 0 || is_sphere_visible(cam, c, f32::from_bits(r), CAMERA_MIRROR_VIEW_MATRIX.ptr().cast()) == 0)
     {
         return;
     }

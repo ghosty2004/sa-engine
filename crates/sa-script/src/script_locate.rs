@@ -4,6 +4,10 @@
 //! (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
+use sa_core::view::View;
+use crate::views::RunningScript;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -62,16 +66,16 @@ fn within(c: f32, r: f32, p: f32) -> bool {
 #[hook(addr = 0x486d80, conv = thiscall, name = "CRunningScript::LocateCharCommand", expect = "83 EC 2C 53 55",
        this = "CRunningScript", route = "L2", hazards = "stack-residue,uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_locate_char_command(this: Scr, command: i32) {
+pub fn running_script_locate_char_command(this: RunningScript, command: i32) {
     let is3d = (0xFE..=0x103).contains(&command);
-    collect_parameters_call(this, if is3d { 8 } else { 6 });
-    let ped = pool_at(PED_POOL, 0x7C4, param_u32(0) as i32);
-    let in_veh = rd::<u32>(ped, 0x46C) & 0x100 != 0;
-    let pos = if in_veh && !rd::<GPtr<u8>>(ped, 0x58C).is_null() { entity_pos(rd::<GPtr<u8>>(ped, 0x58C)) } else { entity_pos(ped) };
+    collect_parameters_call(this.ptr(), if is3d { 8 } else { 6 });
+    let ped = Ped::from(pool_at(PED_POOL, 0x7C4, param_u32(0) as i32));
+    let in_veh = ped.ped_flags().read().contains(PedFlags::IN_VEHICLE);
+    let pos = if in_veh && ped.vehicle().read().is_some() { entity_pos(ped.vehicle().get().ptr()) } else { entity_pos(ped.ptr()) };
     let p = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)];
     let t = command.wrapping_sub(0xEF) as u32;
     let stopped_cmd = t <= 0x14 && !(3..=17).contains(&t);
-    let stopped_fail = stopped_cmd && is_ped_stopped(ped) == 0;
+    let stopped_fail = stopped_cmd && is_ped_stopped(ped.ptr()) == 0;
     let (px, py) = (param_f32(1), param_f32(2));
     let (z, rx, ry, rz, show) = if is3d {
         (param_f32(3), param_f32(4), param_f32(5), param_f32(6), param_u32(7))
@@ -80,7 +84,7 @@ pub fn running_script_locate_char_command(this: Scr, command: i32) {
     };
     let mut result = false;
     if !stopped_fail && within(px, rx, p[0]) && within(py, ry, p[1]) && (!is3d || within(z, rz, p[2])) {
-        let in_vehicle = rd::<u32>(ped, 0x46C) & 0x100 != 0;
+        let in_vehicle = ped.ped_flags().read().contains(PedFlags::IN_VEHICLE);
         result = match command.wrapping_sub(0xEC) {
             0 | 3 | 18 | 21 => true,
             1 | 4 | 19 | 22 => !in_vehicle,
@@ -88,11 +92,11 @@ pub fn running_script_locate_char_command(this: Scr, command: i32) {
             _ => false,
         };
     }
-    update_compare_flag_call(this, u32::from(result));
+    update_compare_flag_call(this.ptr(), u32::from(result));
     let (x1, y1) = (x(px).fsub_m(rx).to_f32(), x(py).fsub_m(ry).to_f32());
     let (x2, y2) = (x(rx).fadd_m(px).to_f32(), x(ry).fadd_m(py).to_f32());
     if show != 0 {
-        let id = (this.addr() as u32).wrapping_add(rd::<u32>(this, 0x14));
+        let id = (this.ptr().addr() as u32).wrapping_add(this.ip().ptr().cast::<u32>().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { z.to_bits() } else { K_MINUS_100 });
     }
     if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
@@ -118,13 +122,13 @@ const OBJECT_POOL: usize = 0xB7449C;
 #[hook(addr = 0x487720, conv = thiscall, name = "CRunningScript::LocateCharObjectCommand", expect = "8B 44 24 04 83 EC 30",
        this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_locate_char_object_command(this: Scr, command: i32) {
+pub fn running_script_locate_char_object_command(this: RunningScript, command: i32) {
     let is3d = (0x474..=0x476).contains(&command);
-    collect_parameters_call(this, if is3d { 6 } else { 5 });
-    let ped = pool_at(PED_POOL, 0x7C4, param_u32(0) as i32);
+    collect_parameters_call(this.ptr(), if is3d { 6 } else { 5 });
+    let ped = Ped::from(pool_at(PED_POOL, 0x7C4, param_u32(0) as i32));
     let obj = pool_at(OBJECT_POOL, 0x19C, param_u32(1) as i32);
-    let in_vehicle = rd::<u32>(ped, 0x46C) & 0x100 != 0;
-    let pos = if in_vehicle && !rd::<GPtr<u8>>(ped, 0x58C).is_null() { entity_pos(rd::<GPtr<u8>>(ped, 0x58C)) } else { entity_pos(ped) };
+    let in_vehicle = ped.ped_flags().read().contains(PedFlags::IN_VEHICLE);
+    let pos = if in_vehicle && ped.vehicle().read().is_some() { entity_pos(ped.vehicle().get().ptr()) } else { entity_pos(ped.ptr()) };
     let p = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)];
     let op = entity_pos(obj);
     let o = [rd::<f32>(op, 0), rd::<f32>(op, 4), rd::<f32>(op, 8)];
@@ -142,12 +146,12 @@ pub fn running_script_locate_char_object_command(this: Scr, command: i32) {
             2 | 5 => in_vehicle,
             _ => false,
         };
-    update_compare_flag_call(this, u32::from(result));
+    update_compare_flag_call(this.ptr(), u32::from(result));
     let y1 = x(o[1]).fsub_m(ry).to_f32();
     let x2 = x(o[0]).fadd_m(rx).to_f32();
     let y2 = x(o[1]).fadd_m(ry).to_f32();
     if show != 0 {
-        let id = (this.addr() as u32).wrapping_add(rd::<u32>(this, 0x14));
+        let id = (this.ptr().addr() as u32).wrapping_add(this.ip().ptr().cast::<u32>().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { o[2].to_bits() } else { K_MINUS_100 });
     }
     if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
@@ -161,19 +165,15 @@ pub fn running_script_locate_char_object_command(this: Scr, command: i32) {
 const VEHICLE_POOL: usize = 0xB74494;
 
 use crate::bindings::is_vehicle_stopped as the_scripts_is_vehicle_stopped_call;
-/// `CTimer::ms_fTimeStep` (0xB7CB5C)
-const TIME_STEP: usize = 0xB7CB5C;
-/// `CTimer::ms_fOldTimeStep` (0xB7CB54)
-const OLD_TIME_STEP: usize = 0xB7CB54;
 /// `.rdata` 0x858C58: 0.01f
 const K_0_01: u32 = 0x3C23_D70A;
 
 /// A char's in-vehicle bit (+0x46C bit 8, read once) and its position: the vehicle's (+0x58C) when the bit is set and
 /// the vehicle is non-null, else its own.
-fn char_pos(ped: GPtr<u8>) -> (bool, [f32; 3]) {
-    let in_veh = rd::<u32>(ped, 0x46C) & 0x100 != 0;
-    let v = rd::<GPtr<u8>>(ped, 0x58C);
-    let pos = if in_veh && !v.is_null() { entity_pos(v) } else { entity_pos(ped) };
+fn char_pos(ped: Ped) -> (bool, [f32; 3]) {
+    let in_veh = ped.ped_flags().read().contains(PedFlags::IN_VEHICLE);
+    let v = ped.vehicle().get().ptr();
+    let pos = if in_veh && !v.is_null() { entity_pos(v) } else { entity_pos(ped.ptr()) };
     (in_veh, [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)])
 }
 
@@ -186,8 +186,8 @@ fn pos3(e: GPtr<u8>) -> [f32; 3] {
 /// `m = ms_fTimeStep < ms_fOldTimeStep ? ms_fTimeStep : ms_fOldTimeStep` (`test ah, 5; jp`: NaN takes the old step),
 /// then `speed (+0xD4) <= 0.01f * m` with the product kept on the x87 stack (`test ah, 0x41; jp` = false).
 fn vehicle_stopped(v: GPtr<u8>) -> bool {
-    let ts = GPtr::<f32>::from_addr(TIME_STEP).read();
-    let old = GPtr::<f32>::from_addr(OLD_TIME_STEP).read();
+    let ts = sa_core::timer::TIME_STEP.get();
+    let old = sa_core::timer::OLD_TIME_STEP.get();
     let m = if x(ts).fcom(x(old)).test_parity(5) { old } else { ts };
     let km = X87::from_f32(f32::from_bits(K_0_01)).fmul_m(m);
     !x(rd::<f32>(v, 0xD4)).fcom(km).test_parity(0x41)
@@ -239,20 +239,20 @@ fn locate_char_vs(this: Scr, is3d: bool, in_veh: bool, p: [f32; 3], o: [f32; 3],
 #[hook(addr = 0x4870f0, conv = thiscall, name = "CRunningScript::LocateCharCharCommand", expect = "8B 44 24 04 83 EC 30",
        this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_locate_char_char_command(this: Scr, command: i32) {
+pub fn running_script_locate_char_char_command(this: RunningScript, command: i32) {
     let is3d = (0x104..=0x106).contains(&command);
-    collect_parameters_call(this, if is3d { 6 } else { 5 });
+    collect_parameters_call(this.ptr(), if is3d { 6 } else { 5 });
     let a = pool_at(PED_POOL, 0x7C4, param_u32(0) as i32);
     let b = pool_at(PED_POOL, 0x7C4, param_u32(1) as i32);
-    let (in_veh, p) = char_pos(a);
-    let (_, o) = char_pos(b);
+    let (in_veh, p) = char_pos(Ped::from(a));
+    let (_, o) = char_pos(Ped::from(b));
     let kind = match command.wrapping_sub(0xF2) as u32 {
         0 | 18 => 0,
         1 | 19 => 1,
         2 | 20 => 2,
         _ => 3,
     };
-    locate_char_vs(this, is3d, in_veh, p, o, kind);
+    locate_char_vs(this.ptr(), is3d, in_veh, p, o, kind);
 }
 
 /// `CRunningScript::LocateCharCarCommand(int32 command)` (0x487420, thiscall, `ret 4`).
@@ -264,12 +264,12 @@ pub fn running_script_locate_char_char_command(this: Scr, command: i32) {
 #[hook(addr = 0x487420, conv = thiscall, name = "CRunningScript::LocateCharCarCommand", expect = "8B 44 24 04 83 EC 30",
        this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_locate_char_car_command(this: Scr, command: i32) {
+pub fn running_script_locate_char_car_command(this: RunningScript, command: i32) {
     let is3d = (0x205..=0x207).contains(&command);
-    collect_parameters_call(this, if is3d { 6 } else { 5 });
+    collect_parameters_call(this.ptr(), if is3d { 6 } else { 5 });
     let ped = pool_at(PED_POOL, 0x7C4, param_u32(0) as i32);
     let veh = pool_at(VEHICLE_POOL, 0xA18, param_u32(1) as i32);
-    let (in_veh, p) = char_pos(ped);
+    let (in_veh, p) = char_pos(Ped::from(ped));
     let o = pos3(veh);
     let kind = match command.wrapping_sub(0x202) as u32 {
         0 | 3 => 0,
@@ -277,7 +277,7 @@ pub fn running_script_locate_char_car_command(this: Scr, command: i32) {
         2 | 5 => 2,
         _ => 3,
     };
-    locate_char_vs(this, is3d, in_veh, p, o, kind);
+    locate_char_vs(this.ptr(), is3d, in_veh, p, o, kind);
 }
 
 /// `CRunningScript::LocateCarCommand(int32 command)` (0x487A20, thiscall, `ret 4`).
@@ -291,9 +291,9 @@ pub fn running_script_locate_char_car_command(this: Scr, command: i32) {
 #[hook(addr = 0x487a20, conv = thiscall, name = "CRunningScript::LocateCarCommand", expect = "83 EC 28 53 56",
        this = "CRunningScript", route = "L2", hazards = "uninit-locals,stack-residue",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_locate_car_command(this: Scr, command: i32) {
+pub fn running_script_locate_car_command(this: RunningScript, command: i32) {
     let is3d = (0x1AF..=0x1B0).contains(&command);
-    collect_parameters_call(this, if is3d { 8 } else { 6 });
+    collect_parameters_call(this.ptr(), if is3d { 8 } else { 6 });
     let veh = pool_at(VEHICLE_POOL, 0xA18, param_u32(0) as i32);
     let not_stopped = (command == 0x1AE || command == 0x1B0) && !vehicle_stopped(veh);
     let (px, py) = (param_f32(1), param_f32(2));
@@ -307,13 +307,13 @@ pub fn running_script_locate_car_command(this: Scr, command: i32) {
         let p = pos3(veh);
         result = within(px, rx, p[0]) && within(py, ry, p[1]) && (!is3d || within(z, rz, p[2]));
     }
-    update_compare_flag_call(this, u32::from(result));
+    update_compare_flag_call(this.ptr(), u32::from(result));
     let y2 = x(ry).fadd_m(py).to_f32();
     let x2 = x(rx).fadd_m(px).to_f32();
     let y1 = x(py).fsub_m(ry).to_f32();
     let x1 = x(px).fsub_m(rx).to_f32();
     if show != 0 {
-        let id = (this.addr() as u32).wrapping_add(rd::<u32>(this, 0x14));
+        let id = (this.ptr().addr() as u32).wrapping_add(this.ip().ptr().cast::<u32>().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { z.to_bits() } else { K_MINUS_100 });
     }
     if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
@@ -331,9 +331,9 @@ pub fn running_script_locate_car_command(this: Scr, command: i32) {
 #[hook(addr = 0x487d10, conv = thiscall, name = "CRunningScript::LocateObjectCommand", expect = "8B 44 24 04 83 EC 28",
        this = "CRunningScript", route = "L2", hazards = "uninit-locals,stack-residue",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_locate_object_command(this: Scr, command: i32) {
+pub fn running_script_locate_object_command(this: RunningScript, command: i32) {
     let is3d = command == 0x4E6;
-    collect_parameters_call(this, if is3d { 8 } else { 6 });
+    collect_parameters_call(this.ptr(), if is3d { 8 } else { 6 });
     let obj = pool_at(OBJECT_POOL, 0x19C, param_u32(0) as i32);
     let (px, py) = (param_f32(1), param_f32(2));
     let (z, rx, ry, rz, show) = if is3d {
@@ -347,12 +347,12 @@ pub fn running_script_locate_object_command(this: Scr, command: i32) {
         && !x(rx).fadd_m(px).fcom(x(p[0])).c0()
         && within(py, ry, p[1])
         && (!is3d || within(z, rz, p[2]));
-    update_compare_flag_call(this, u32::from(result));
+    update_compare_flag_call(this.ptr(), u32::from(result));
     let y2 = x(ry).fadd_m(py).to_f32();
     let x2 = x(rx).fadd_m(px).to_f32();
     let y1 = x(py).fsub_m(ry).to_f32();
     if show != 0 {
-        let id = (this.addr() as u32).wrapping_add(rd::<u32>(this, 0x14));
+        let id = (this.ptr().addr() as u32).wrapping_add(this.ip().ptr().cast::<u32>().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { z.to_bits() } else { K_MINUS_100 });
     }
     if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
@@ -382,29 +382,29 @@ use sa_core::bindings::clump_get_association;
 #[hook(addr = 0x486110, conv = cdecl, name = "CTheScripts::IsPedStopped", expect = "56 8B 74 24 08 90 E9",
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "AL only; the original's upper EAX holds the flags, a status word or a callee's result")]
-pub fn the_scripts_is_ped_stopped(ped: GPtr<u8>) -> u8 {
-    let flags = rd::<u32>(ped, 0x46C);
-    let v = rd::<GPtr<u8>>(ped, 0x58C);
+pub fn the_scripts_is_ped_stopped(ped: Ped) -> u8 {
+    let flags = ped.ped_flags().read().bits();
+    let v = ped.vehicle().get().ptr();
     if flags & 0x100 != 0 && !v.is_null() {
         let speed = rd::<f32>(v, 0xD4);
-        let k = x(GPtr::<f32>::from_addr(TIME_STEP).read()).fmul_m(f32::from_bits(K_0_01));
+        let k = x(sa_core::timer::TIME_STEP.get()).fmul_m(f32::from_bits(K_0_01));
         return u8::from(!k.fcom(x(speed)).c0());
     }
-    if ped_is_player(ped) != 0 {
+    if ped_is_player(ped.ptr()) != 0 {
         for id in [6, 7, 0x74, 0x76] {
-            if !clump_get_association(rd::<GPtr<u8>>(ped, 0x18), id).is_null() {
+            if !clump_get_association(ped.rw_object().read(), id).is_null() {
                 return 0;
             }
         }
     }
-    if rd::<i32>(ped, 0x534) >= 4 {
+    if ped.move_state().read() >= 4 {
         return 0;
     }
-    let flags = rd::<u32>(ped, 0x46C);
+    let flags = ped.ped_flags().read().bits();
     if flags & 0x600 != 0 || flags & 1 == 0 {
         return 0;
     }
-    let zero = |off: isize| !x(rd::<f32>(ped, off)).fcom(x(0.0)).test_parity(0x44);
+    let zero = |off: isize| !x(rd::<f32>(ped.ptr(), off)).fcom(x(0.0)).test_parity(0x44);
     u8::from(zero(0x4D8) && zero(0x4DC))
 }
 
@@ -474,17 +474,17 @@ fn area_check(this: Scr, is3d: bool, p: [f32; 3], failed: bool, pass: impl Fn() 
 #[hook(addr = 0x488B50, conv = thiscall, name = "CRunningScript::CharInAreaCheckCommand", expect = "83 EC 2C 53 55 56",
        this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_char_in_area_check_command(this: Scr, command: i32) {
+pub fn running_script_char_in_area_check_command(this: RunningScript, command: i32) {
     let is3d = command == 0xA4 || (0x1A6..=0x1AA).contains(&command);
-    collect_parameters_call(this, if is3d { 8 } else { 6 });
-    let ped = pool_at(PED_POOL, 0x7C4, param_u32(0) as i32);
-    let in_vehicle = rd::<u32>(ped, 0x46C) & 0x100 != 0;
-    let pos = if in_vehicle && !rd::<GPtr<u8>>(ped, 0x58C).is_null() { entity_pos(rd::<GPtr<u8>>(ped, 0x58C)) } else { entity_pos(ped) };
+    collect_parameters_call(this.ptr(), if is3d { 8 } else { 6 });
+    let ped = Ped::from(pool_at(PED_POOL, 0x7C4, param_u32(0) as i32));
+    let in_vehicle = ped.ped_flags().read().contains(PedFlags::IN_VEHICLE);
+    let pos = if in_vehicle && ped.vehicle().read().is_some() { entity_pos(ped.vehicle().get().ptr()) } else { entity_pos(ped.ptr()) };
     let p = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)];
     let t = command.wrapping_sub(0x1A3) as u32;
-    let failed = t <= 7 && [0u8, 0, 0, 1, 1, 0, 0, 0][t as usize] == 0 && is_ped_stopped(ped) == 0;
-    area_check(this, is3d, p, failed, || {
-        let on_foot = rd::<u32>(ped, 0x46C) & 0x100 == 0;
+    let failed = t <= 7 && [0u8, 0, 0, 1, 1, 0, 0, 0][t as usize] == 0 && is_ped_stopped(ped.ptr()) == 0;
+    area_check(this.ptr(), is3d, p, failed, || {
+        let on_foot = !ped.ped_flags().read().contains(PedFlags::IN_VEHICLE);
         match command {
             0xA3 | 0xA4 | 0x1A3 | 0x1A8 => true,
             0x1A1 | 0x1A4 | 0x1A6 | 0x1A9 => on_foot,
@@ -501,14 +501,14 @@ pub fn running_script_char_in_area_check_command(this: Scr, command: i32) {
 #[hook(addr = 0x488EC0, conv = thiscall, name = "CRunningScript::CarInAreaCheckCommand", expect = "83 EC 28 53 55 56 57",
        this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_car_in_area_check_command(this: Scr, command: i32) {
+pub fn running_script_car_in_area_check_command(this: RunningScript, command: i32) {
     let is3d = command == 0xB1 || command == 0x1AC;
-    collect_parameters_call(this, if is3d { 8 } else { 6 });
+    collect_parameters_call(this.ptr(), if is3d { 8 } else { 6 });
     let car = pool_at(VEHICLE_POOL, 0xA18, param_u32(0) as i32);
     let failed = (0x1AB..=0x1AC).contains(&command) && the_scripts_is_vehicle_stopped_call(car) == 0;
     let pos = entity_pos(car);
     let p = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)];
-    area_check(this, is3d, p, failed, || true);
+    area_check(this.ptr(), is3d, p, failed, || true);
 }
 
 /// `CRunningScript::ObjectInAreaCheckCommand(int32 command)` (0x489150, thiscall, `ret 4`; unreversed in
@@ -517,13 +517,13 @@ pub fn running_script_car_in_area_check_command(this: Scr, command: i32) {
 #[hook(addr = 0x489150, conv = thiscall, name = "CRunningScript::ObjectInAreaCheckCommand", expect = "8B 44 24 04 83 EC 28",
        this = "CRunningScript", route = "L2", hazards = "uninit-locals",
        recs = "grove-walk", note = "UpdateCompareFlag gets the result byte over an uninitialised dword (upper bytes)")]
-pub fn running_script_object_in_area_check_command(this: Scr, command: i32) {
+pub fn running_script_object_in_area_check_command(this: RunningScript, command: i32) {
     let is3d = command == 0x4EA;
-    collect_parameters_call(this, if is3d { 8 } else { 6 });
+    collect_parameters_call(this.ptr(), if is3d { 8 } else { 6 });
     let obj = pool_at(OBJECT_POOL, 0x19C, param_u32(0) as i32);
     let pos = entity_pos(obj);
     let p = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)];
-    area_check(this, is3d, p, false, || true);
+    area_check(this.ptr(), is3d, p, false, || true);
 }
 
 pub const HOOKS: &[HookReg] = &[

@@ -46,8 +46,6 @@ const DEATH_ARREST_EXECUTED: isize = 0xD4;
 /// `CTheScripts::StoreVehicleIndex` 0xA447EC (int32) and `StoreVehicleWasRandomlyCreated` (byte) 0xA447F0.
 const STORE_VEHICLE_INDEX: usize = 0xA447EC;
 const STORE_VEHICLE_WAS_RANDOM: usize = 0xA447F0;
-/// `CPopulation::ms_nTotalMissionPeds` 0xC0EC24.
-const TOTAL_MISSION_PEDS: usize = 0xC0EC24;
 /// `CTheScripts::ScriptSpace` 0xA49960.
 const SCRIPT_SPACE: usize = 0xA49960;
 /// `CPed::m_nPedFlags` first dword (+0x46C; bit 8 = bInVehicle) and `m_pVehicle` (+0x58C).
@@ -483,7 +481,7 @@ fn create_char_inside_car(s: Scr) {
     set_ped_in_as_driver_process_ped(t, ped);
     set_ped_in_as_driver_dtor(t);
     world_add(ped);
-    let n = GPtr::<u32>::from_addr(TOTAL_MISSION_PEDS);
+    let n = sa_pop::population::PED_COUNTS.ptr().cast::<u32>();
     n.write(n.read().wrapping_add(1));
     let h = ped_get_ref(pool(PED_POOL), ped);
     set_sp(0, h as u32);

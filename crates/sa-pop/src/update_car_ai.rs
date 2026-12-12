@@ -22,10 +22,16 @@ use crate::bindings::{
     find_speed_multiplier_with_speed_from_nodes, join_car_with_road_system, should_car_stop_for_bridge,
     switch_vehicle_to_real_physics, tell_occupants_to_leave_car as tell,
 };
+
 use crate::carctrl3::time_ms as now;
 use crate::common::{find_player_coors, find_player_ped, ftol32, g, rand_at, rd, wr, x, xi};
+
 use sa_core::bindings::vector_dot_product as dot_product;
 use sa_core::field::gf as kf;
+use sa_core::view::Value;
+use sa_core::view::View;
+use sa_core::views::MatrixLink;
+use sa_world::views::{Ped, Vehicle, VehicleFlags2};
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -79,8 +85,8 @@ fn mag(v: GPtr<u8>) -> X87 {
     X87::from_f64_exact(vector_magnitude(v.cast::<u32>()))
 }
 
-fn straight(veh: GPtr<u8>) -> X87 {
-    xi(i32::from(rd::<u8>(veh, 0x3DD)))
+fn straight(veh: Vehicle) -> X87 {
+    xi(i32::from(veh.auto_pilot().straight_line_distance().read()))
 }
 
 fn clear_siren(veh: GPtr<u8>) {
@@ -125,18 +131,18 @@ fn dist_target(veh: GPtr<u8>, t: GPtr<u8>) -> X87 {
     dist2d(entity_pos(t), entity_pos(veh))
 }
 
-fn set_temp(veh: GPtr<u8>, action: u8, ms: u32) {
-    wr::<u8>(veh, 0x3BB, action);
-    wr(veh, 0x3BC, now().wrapping_add(ms));
+fn set_temp(veh: Vehicle, action: u8, ms: u32) {
+    veh.auto_pilot().temp_action().write(action);
+    veh.auto_pilot().temp_action_time().write(now().wrapping_add(ms));
 }
 
 /// TellOccupantsToLeaveCar, cruise speed 0, mission 0, and the siren off at wanted level <= 1.
-fn give_up_chase(veh: GPtr<u8>) {
-    tell(veh);
-    wr::<u8>(veh, 0x3D0, 0);
-    wr::<u8>(veh, 0x3BA, 0);
+fn give_up_chase(veh: Vehicle) {
+    tell(veh.into());
+    veh.auto_pilot().cruise_speed().write(0);
+    veh.auto_pilot().car_mission().write(0);
     if wanted_level() <= 1 {
-        clear_siren(veh);
+        clear_siren(veh.into());
     }
 }
 
@@ -149,36 +155,36 @@ fn give_up_chase(veh: GPtr<u8>) {
 #[hook(addr = 0x41DA30, conv = cdecl, name = "CCarAI::UpdateCarAI", expect = "90 E9 12 62 FE FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
        note = "whole port (was the std12-pop-1 partial port); the police path is new; TellOccupantsToLeaveCar 0x41C760 is ported with it")]
-pub fn update_car_ai(veh: GPtr<u8>) {
-    let rec = rd::<i8>(veh, 0x424);
+pub fn update_car_ai(veh: Vehicle) {
+    let rec = veh.auto_pilot().vehicle_recording_id().read();
     if rec >= 0 && g::<u8>(0x97D6C0 + rec as usize).read() == 0 {
         return;
     }
-    if rd::<u32>(veh, 0x594) == 3 {
+    if (veh.sub_kind().read().into_raw() as u32) == 3 {
         return;
     }
-    if rd::<u8>(veh, 0x3BA) == 0x3B && (wanted_inline() < 3 || fpv().is_null()) {
-        wr::<u32>(veh, 0x3EC, 0xC5BB_8000);
-        wr::<u32>(veh, 0x3F0, 0x461C_4000);
-        wr::<u8>(veh, 0x3BA, 0x16);
-        wr::<u32>(veh, 0x3F4, 0x43FA_0000);
+    if veh.auto_pilot().car_mission().read() == 0x3B && (wanted_inline() < 3 || fpv().is_null()) {
+        veh.auto_pilot().destination_coors().x().write(f32::from_bits(0xC5BB_8000));
+        veh.auto_pilot().destination_coors().y().write(f32::from_bits(0x461C_4000));
+        veh.auto_pilot().car_mission().write(0x16);
+        veh.auto_pilot().destination_coors().z().write(f32::from_bits(0x43FA_0000));
     }
-    if law(veh) && matches!(rd::<u8>(veh, 0x3BA), 4 | 2 | 5 | 3 | 0x2B | 0x2C | 0x36 | 0x37) {
-        wr(veh, 0x3D0, find_police_car_speed(veh) as u8);
+    if law(veh.into()) && matches!(veh.auto_pilot().car_mission().read(), 4 | 2 | 5 | 3 | 0x2B | 0x2C | 0x36 | 0x37) {
+        veh.auto_pilot().cruise_speed().write(find_police_car_speed(veh.into()) as u8);
     }
-    match rd::<u8>(veh, 0x36) >> 3 {
+    match veh.info().status().get() {
         2 | 3 | 12 => mission_switch(veh),
         4 | 5 => {
-            wr::<u8>(veh, 0x3D0, 0);
-            wr::<u8>(veh, 0x3BA, 0);
+            veh.auto_pilot().cruise_speed().write(0);
+            veh.auto_pilot().car_mission().write(0);
         }
         _ => {}
     }
     // 0x41FA92 (the law-enforcer test through the no-CD chunk at 0x40A4AD)
-    if law(veh) && wanted_inline() >= 1 && cull_zones_police_abandon_cars() != 0 {
-        tell(veh);
-        wr::<u8>(veh, 0x3D0, 0);
-        wr::<u8>(veh, 0x3BA, 0);
+    if law(veh.into()) && wanted_inline() >= 1 && cull_zones_police_abandon_cars() != 0 {
+        tell(veh.into());
+        veh.auto_pilot().cruise_speed().write(0);
+        veh.auto_pilot().car_mission().write(0);
     }
     tail(veh);
 }
@@ -186,16 +192,16 @@ pub fn update_car_ai(veh: GPtr<u8>) {
 /// The mission switch of status 2 / 3 / 12 (jump tables 0x420694 / 0x420708, `movsx` of the mission: 0, 1 and
 /// missions >= 0x80 take the default). Every case ends at 0x41FA92 (or 0x41FADB, which skips the law-enforcer test
 /// only for vehicles that are not law enforcers, so the two are the same).
-fn mission_switch(veh: GPtr<u8>) {
-    let m = rd::<u8>(veh, 0x3BA);
+fn mission_switch(veh: Vehicle) {
+    let m = veh.auto_pilot().car_mission().read();
     match m {
         2 => ram_or_block_far(veh, 3),
         4 => ram_or_block_far(veh, 5),
         3 => ram_or_block_close(veh, true),
         5 => ram_or_block_close(veh, false),
         8 | 12 => {
-            if gt(straight(veh), dist_dest(veh)) {
-                wr::<u8>(veh, 0x3BA, m + 1);
+            if gt(straight(veh), dist_dest(veh.into())) {
+                veh.auto_pilot().car_mission().write(m + 1);
             }
         }
         9 | 13 => goto_straight_line(veh, m),
@@ -203,56 +209,56 @@ fn mission_switch(veh: GPtr<u8>) {
         16 | 18 | 53 | 55 | 60 => target_close(veh, m),
         24 => {
             // fcomp 1.5; test ah, 5; jp: only less switches
-            if lt(dist_dest(veh), x(kf(0x858CE8))) {
-                wr::<u8>(veh, 0x3BA, 0x19);
+            if lt(dist_dest(veh.into()), x(kf(0x858CE8))) {
+                veh.auto_pilot().car_mission().write(0x19);
             }
-            back_to_cruising(veh);
+            back_to_cruising(veh.into());
         }
         25 => drive_towards_player_2(veh),
         26 => block_forward_and_back(veh),
         21 => {
-            if !law(veh) {
+            if !law(veh.into()) {
                 return;
             }
             if fpv().is_null() {
-                wr::<u8>(veh, 0x3BA, 0x40);
+                veh.auto_pilot().car_mission().write(0x40);
             }
-            mellow_out_boat(veh);
-            back_to_cruising(veh);
+            mellow_out_boat(veh.into());
+            back_to_cruising(veh.into());
         }
         64 => {
-            if !law(veh) {
+            if !law(veh.into()) {
                 return;
             }
             if !fpv().is_null() {
-                wr::<u8>(veh, 0x3BA, 0x15);
+                veh.auto_pilot().car_mission().write(0x15);
             }
-            wr::<u8>(veh, 0x3D0, 0xA);
-            back_to_cruising(veh);
+            veh.auto_pilot().cruise_speed().write(0xA);
+            back_to_cruising(veh.into());
         }
         43 => {
-            if gt(straight(veh), dist_player4(veh)) {
-                wr::<u8>(veh, 0x3BA, 0x2C);
-                siren_on_if_used(veh);
+            if gt(straight(veh), dist_player4(veh.into())) {
+                veh.auto_pilot().car_mission().write(0x2C);
+                siren_on_if_used(veh.into());
             }
-            back_to_cruising(veh);
+            back_to_cruising(veh.into());
         }
         44 => approach_player_close(veh),
         65..=68 => {
             // add byte [esi+0x3BA], 0xDC: back to 29..32
-            if gt(straight(veh), dist_player4(veh)) {
-                wr(veh, 0x3BA, m.wrapping_add(0xDC));
+            if gt(straight(veh), dist_player4(veh.into())) {
+                veh.auto_pilot().car_mission().write(m.wrapping_add(0xDC));
             }
         }
         29..=32 => {
-            if rd::<u8>(veh, 0x3DD) >= 0xF0 {
+            if veh.auto_pilot().straight_line_distance().read() >= 0xF0 {
                 return;
             }
-            let d = dist_player4(veh).to_f32();
-            if lt(switch_distance_far(veh), x(d)) {
+            let d = dist_player4(veh.into()).to_f32();
+            if lt(switch_distance_far(veh.into()), x(d)) {
                 let mut c = [0f32; 3];
-                if join_car_with_road_system_goto_coors(veh, fpc(&mut c).cast(), 1, 0) == 0 {
-                    wr(veh, 0x3BA, m.wrapping_add(0x24));
+                if join_car_with_road_system_goto_coors(veh.into(), fpc(&mut c).cast(), 1, 0) == 0 {
+                    veh.auto_pilot().car_mission().write(m.wrapping_add(0x24));
                 }
             }
         }
@@ -264,17 +270,17 @@ fn mission_switch(veh: GPtr<u8>) {
 /// Missions 2 / 4 (ram / block the player, far away, 0x41DB72 / 0x41DF54): closer than the straight-line distance
 /// byte, or `EntitiesGoHeadOn(FindPlayerEntity(-1), veh)` and closer than 40 → the close mission, siren on when the
 /// vehicle uses one. Then `BackToCruisingIfNoWantedLevel`.
-fn ram_or_block_far(veh: GPtr<u8>, close: u8) {
-    let d = dist_player4(veh);
+fn ram_or_block_far(veh: Vehicle, close: u8) {
+    let d = dist_player4(veh.into());
     let df = d.to_f32();
     // fild straight; fxch; fcompp; test ah, 5; jnp: d < straight switches
     let switch = lt(d, straight(veh))
-        || (entities_go_head_on(find_player_entity(-1), veh) != 0 && lt(x(df), x(kf(0x858A10))));
+        || (entities_go_head_on(find_player_entity(-1), veh.into()) != 0 && lt(x(df), x(kf(0x858A10))));
     if switch {
-        wr::<u8>(veh, 0x3BA, close);
-        siren_on_if_used(veh);
+        veh.auto_pilot().car_mission().write(close);
+        siren_on_if_used(veh.into());
     }
-    back_to_cruising(veh);
+    back_to_cruising(veh.into());
 }
 
 /// Missions 3 / 5 (ram / block the player, close, 0x41DC92 / 0x41E07D). Further than `FindSwitchDistanceFar`: when
@@ -285,88 +291,88 @@ fn ram_or_block_far(veh: GPtr<u8>, close: u8) {
 /// with no player vehicle, an upside-down one, or a slow one for more than 2.5 s, a law enforcer (not a Rhino with
 /// seed <= 10000) closer than 10 gives up the chase. Law enforcers then `MellowOutChaseSpeed` and
 /// `BackToCruisingIfNoWantedLevel`.
-fn ram_or_block_close(veh: GPtr<u8>, ram: bool) {
-    let d = dist_player4(veh).to_f32();
+fn ram_or_block_close(veh: Vehicle, ram: bool) {
+    let d = dist_player4(veh.into()).to_f32();
     // fcomp d; test ah, 5; jp: far < d goes on
-    if lt(switch_distance_far(veh), x(d)) {
+    if lt(switch_distance_far(veh.into()), x(d)) {
         let mut c = [0f32; 3];
-        if join_car_with_road_system_goto_coors(veh, fpc(&mut c).cast(), 1, 0) == 0 {
-            wr::<u8>(veh, 0x3BA, if ram { 2 } else { 4 });
-            wr::<u32>(veh, 0x514, 0);
-            clear_siren(veh);
+        if join_car_with_road_system_goto_coors(veh.into(), fpc(&mut c).cast(), 1, 0) == 0 {
+            veh.auto_pilot().car_mission().write(if ram { 2 } else { 4 });
+            veh.horn_counter().write(0);
+            clear_siren(veh.into());
         }
     } else {
         let k = kf(if ram { 0x858C28 } else { 0x858CEC });
-        if ram && !fpv().is_null() && get_has_collided_with(veh, fpv()) != 0 {
-            let t = rd::<u8>(veh, 0x3BB);
+        if ram && !fpv().is_null() && get_has_collided_with(veh.into(), fpv()) != 0 {
+            let t = veh.auto_pilot().temp_action().read();
             if t != 7 && t != 8 {
                 let slow = lt(mag(fpv().byte_add(0x44)), x(k));
-                wr::<u8>(veh, 0x3BB, 3);
-                wr(veh, 0x3BC, now().wrapping_add(if slow { 800 } else { 50 }));
+                veh.auto_pilot().temp_action().write(3);
+                veh.auto_pilot().temp_action_time().write(now().wrapping_add(if slow { 800 } else { 50 }));
             }
         }
         if !fpv().is_null() && lt(mag(fpv().byte_add(0x44)), x(k)) {
-            let t = x(g::<f32>(0xB7CB5C).read())
+            let t = x(sa_core::timer::TIME_STEP.get())
                 .fmul_m(kf(0x858CF0))
-                .fadd(xi(i32::from(rd::<u16>(veh, 0x4DC))));
-            wr(veh, 0x4DC, ftol32(t) as u16);
+                .fadd(xi(i32::from(veh.cops_in_car_timer().read() as u16)));
+            veh.cops_in_car_timer().write(ftol32(t) as u16 as i16);
         } else {
-            wr::<u16>(veh, 0x4DC, 0);
+            veh.cops_in_car_timer().write(0);
         }
         let stop = fpv().is_null()
             || vehicle_is_upside_down(fpv()) != 0
-            || (lt(mag(fpv().byte_add(0x44)), x(k)) && rd::<u16>(veh, 0x4DC) > 0x9C4);
+            || (lt(mag(fpv().byte_add(0x44)), x(k)) && (veh.cops_in_car_timer().read() as u16) > 0x9C4);
         if stop {
-            if !law(veh) {
+            if !law(veh.into()) {
                 return;
             }
-            if (rd::<u16>(veh, 0x22) != 0x1B0 || rd::<u16>(veh, 0x20) > 0x2710) && lt(x(d), x(kf(0x85862C))) {
+            if (veh.model_index().read() != 0x1B0 || veh.random_seed().read() > 0x2710) && lt(x(d), x(kf(0x85862C))) {
                 give_up_chase(veh);
             }
         }
     }
-    if !law(veh) {
+    if !law(veh.into()) {
         return;
     }
-    mellow_out(veh);
-    back_to_cruising(veh);
+    mellow_out(veh.into());
+    back_to_cruising(veh.into());
 }
 
 /// Missions 9 / 13 (go to coordinates in a straight line, plain / accurate; 0x41E3B1 / 0x41E473): closer than 3 (1
 /// for 13) → temp action 0 and mission 0 (13: parking cars (+0x42C bit 2) tell their occupants to leave and clear
 /// the bit). Otherwise further than the straight-line distance + 5 on frames with `(frameCounter & 7) == 0` → temp
 /// action 0 and mission `8 / 12 + (JoinCarWithRoadSystemGotoCoors(veh, &destination, true, false) != 0)`.
-fn goto_straight_line(veh: GPtr<u8>, m: u8) {
-    let d = dist_dest(veh);
+fn goto_straight_line(veh: Vehicle, m: u8) {
+    let d = dist_dest(veh.into());
     let near = kf(if m == 9 { 0x858C74 } else { 0x858C78 });
     if lt(d, x(near)) {
-        let parking = rd::<u8>(veh, 0x42C);
-        wr::<u8>(veh, 0x3BB, 0);
-        wr::<u8>(veh, 0x3BA, 0);
+        let parking = rd::<u8>(veh.into(), 0x42C);
+        veh.auto_pilot().temp_action().write(0);
+        veh.auto_pilot().car_mission().write(0);
         if m == 13 && parking & 4 != 0 {
-            tell(veh);
-            wr(veh, 0x42C, rd::<u8>(veh, 0x42C) & 0xFB);
+            tell(veh.into());
+            veh.vehicle_flags2().byte_remove(VehicleFlags2::PARKING);
         }
         return;
     }
     // fild straight; fadd 5.0; fxch; fcompp; test ah, 0x41; jne: only greater goes on
     if gt(d, straight(veh).fadd_m(kf(0x858C80))) && g::<u8>(0xB7CB4C).read() & 7 == 0 {
-        wr::<u8>(veh, 0x3BB, 0);
-        let r = join_car_with_road_system_goto_coors(veh, veh.byte_add(0x3EC).cast(), 1, 0);
-        wr::<u8>(veh, 0x3BA, u8::from(r != 0) + m - 1);
+        veh.auto_pilot().temp_action().write(0);
+        let r = join_car_with_road_system_goto_coors(veh.into(), veh.ptr().byte_add(0x3EC).cast(), 1, 0);
+        veh.auto_pilot().car_mission().write(u8::from(r != 0) + m - 1);
     }
 }
 
 /// The far-away target missions 15 (ram car), 17 (block car), 52 (follow car), 54 (kill ped), 61 (drive-by): no
 /// target (+0x41C) → mission 0; closer than the straight-line distance byte → the close mission (16, 18, 53, 55, 60;
 /// 17 also turns the siren on when the vehicle uses one).
-fn target_far(veh: GPtr<u8>, m: u8) {
-    let t = rd::<GPtr<u8>>(veh, 0x41C);
+fn target_far(veh: Vehicle, m: u8) {
+    let t = veh.auto_pilot().target_entity().get();
     if t.is_null() {
-        wr::<u8>(veh, 0x3BA, 0);
+        veh.auto_pilot().car_mission().write(0);
         return;
     }
-    if gt(straight(veh), dist_target(veh, t)) {
+    if gt(straight(veh), dist_target(veh.into(), t.into())) {
         let close = match m {
             15 => 0x10,
             17 => 0x12,
@@ -374,9 +380,9 @@ fn target_far(veh: GPtr<u8>, m: u8) {
             54 => 0x37,
             _ => 0x3C,
         };
-        wr::<u8>(veh, 0x3BA, close);
+        veh.auto_pilot().car_mission().write(close);
         if m == 17 {
-            siren_on_if_used(veh);
+            siren_on_if_used(veh.into());
         }
     }
 }
@@ -386,32 +392,32 @@ fn target_far(veh: GPtr<u8>, m: u8) {
 /// Further than `FindSwitchDistanceFar` → the far mission (15, 17, 52, 54, 61; 17 also turns the siren off and the
 /// horn counter to 0) and `JoinCarWithRoadSystem`. 16 otherwise reverses (temp action 3) for 800 ms after a collision
 /// with the target while slower than 0.04.
-fn target_close(veh: GPtr<u8>, m: u8) {
-    let t = rd::<GPtr<u8>>(veh, 0x41C);
+fn target_close(veh: Vehicle, m: u8) {
+    let t = veh.auto_pilot().target_entity().get();
     if t.is_null() {
-        wr::<u8>(veh, 0x3BA, u8::from(m == 16));
+        veh.auto_pilot().car_mission().write(u8::from(m == 16));
         return;
     }
     if m == 16 && t == fpv() {
-        back_to_cruising(veh);
+        back_to_cruising(veh.into());
     }
-    let t = rd::<GPtr<u8>>(veh, 0x41C);
-    let d = dist_target(veh, t).to_f32();
-    if lt(switch_distance_far(veh), x(d)) {
+    let t = veh.auto_pilot().target_entity().get();
+    let d = dist_target(veh.into(), t.into()).to_f32();
+    if lt(switch_distance_far(veh.into()), x(d)) {
         match m {
-            16 => wr::<u8>(veh, 0x3BA, 0xF),
+            16 => veh.auto_pilot().car_mission().write(0xF),
             18 => {
-                let s = rd::<u8>(veh, 0x42D) & 0x7F;
-                wr::<u8>(veh, 0x3BA, 0x11);
-                wr(veh, 0x42D, s);
-                wr::<u32>(veh, 0x514, 0);
+                let s = rd::<u8>(veh.into(), 0x42D) & 0x7F;
+                veh.auto_pilot().car_mission().write(0x11);
+                wr(veh.into(), 0x42D, s);
+                veh.horn_counter().write(0);
             }
-            53 => wr::<u8>(veh, 0x3BA, 0x34),
-            55 => wr::<u8>(veh, 0x3BA, 0x36),
-            _ => wr::<u8>(veh, 0x3BA, 0x3D),
+            53 => veh.auto_pilot().car_mission().write(0x34),
+            55 => veh.auto_pilot().car_mission().write(0x36),
+            _ => veh.auto_pilot().car_mission().write(0x3D),
         }
-        join_car_with_road_system(veh);
-    } else if m == 16 && get_has_collided_with(veh, t) != 0 && lt(mag(veh.byte_add(0x44)), x(kf(0x858CEC))) {
+        join_car_with_road_system(veh.into());
+    } else if m == 16 && get_has_collided_with(veh.into(), t.into()) != 0 && lt(mag(veh.ptr().byte_add(0x44)), x(kf(0x858CEC))) {
         set_temp(veh, 3, 800);
     }
 }
@@ -419,13 +425,13 @@ fn target_close(veh: GPtr<u8>, m: u8) {
 /// Mission 25 (slowly drive towards the player 2, 0x41EBB9): closer than 13 → occupants out, cruise speed 0, mission
 /// 0xB; then further than 70, the wanted flags +0x1E bit 2, or (law enforcers) wanted level 0, any of bits 0..2 or
 /// `CCullZones::NoPolice()` → the same again.
-fn drive_towards_player_2(veh: GPtr<u8>) {
-    let d = dist_player4(veh);
+fn drive_towards_player_2(veh: Vehicle) {
+    let d = dist_player4(veh.into());
     let df = d.to_f32();
-    let stop = |veh: GPtr<u8>| {
-        tell(veh);
-        wr::<u8>(veh, 0x3D0, 0);
-        wr::<u8>(veh, 0x3BA, 0xB);
+    let stop = |veh: Vehicle| {
+        tell(veh.into());
+        veh.auto_pilot().cruise_speed().write(0);
+        veh.auto_pilot().car_mission().write(0xB);
     };
     if lt(d, x(kf(0x858CE4))) {
         stop(veh);
@@ -435,7 +441,7 @@ fn drive_towards_player_2(veh: GPtr<u8>) {
         stop(veh);
         return;
     }
-    if !law(veh) {
+    if !law(veh.into()) {
         return;
     }
     if wanted_level() == 0 || rd::<u8>(find_player_wanted(-1), 0x1E) & 7 != 0 || cull_zones_no_police() != 0 {
@@ -446,11 +452,11 @@ fn drive_towards_player_2(veh: GPtr<u8>) {
 /// Mission 26 (block the player forward and back, 0x41ED1C): `d = player - veh` (2D, f32 slots), its length clamped
 /// below at 0.001; on foot, or when the player's speed along `d / |d|` (`inv * dy * s.y + inv * dx * s.x`) is above
 /// 0.05 → mission 5. Then `BackToCruisingIfNoWantedLevel`.
-fn block_forward_and_back(veh: GPtr<u8>) {
-    let p = entity_pos(veh);
+fn block_forward_and_back(veh: Vehicle) {
+    let p = entity_pos(veh.into());
     let mut c1 = [0f32; 3];
     let dx = x(fpc(&mut c1).read()).fsub_m(p.read()).to_f32();
-    let p = entity_pos(veh);
+    let p = entity_pos(veh.into());
     let mut c2 = [0f32; 3];
     let dyx = x(fpc(&mut c2).wrapping_index(1).read()).fsub_m(p.wrapping_index(1).read());
     let dy = dyx.to_f32();
@@ -466,9 +472,9 @@ fn block_forward_and_back(veh: GPtr<u8>) {
         gt(a.fadd(b), x(kf(0x858C28)))
     };
     if switch {
-        wr::<u8>(veh, 0x3BA, 5);
+        veh.auto_pilot().car_mission().write(5);
     }
-    back_to_cruising(veh);
+    back_to_cruising(veh.into());
 }
 
 /// Mission 44 (approach the player, close, 0x41F12D). Further than `FindSwitchDistanceFar`: when
@@ -478,45 +484,45 @@ fn block_forward_and_back(veh: GPtr<u8>) {
 /// than 10 gives up the chase; otherwise a cop bike's driver whose primary task is not a sequence containing task
 /// 701 or 1022 gets `CEventScriptCommand(3, sequence { EnterCarAsDriver(bike), GangDriveBy(player, null, 50, 50,
 /// 8, false) })` and weapon 0x16. Law enforcers then `MellowOutChaseSpeed`; `BackToCruisingIfNoWantedLevel`.
-fn approach_player_close(veh: GPtr<u8>) {
-    let d = dist_player4(veh).to_f32();
-    if lt(switch_distance_far(veh), x(d)) {
+fn approach_player_close(veh: Vehicle) {
+    let d = dist_player4(veh.into()).to_f32();
+    if lt(switch_distance_far(veh.into()), x(d)) {
         let mut c = [0f32; 3];
-        if join_car_with_road_system_goto_coors(veh, fpc(&mut c).cast(), 1, 0) == 0 {
-            let s = rd::<u8>(veh, 0x42D) & 0x7F;
-            wr::<u8>(veh, 0x3BA, 0x2B);
-            wr(veh, 0x42D, s);
-            wr::<u32>(veh, 0x514, 0);
+        if join_car_with_road_system_goto_coors(veh.into(), fpc(&mut c).cast(), 1, 0) == 0 {
+            let s = rd::<u8>(veh.into(), 0x42D) & 0x7F;
+            veh.auto_pilot().car_mission().write(0x2B);
+            wr(veh.into(), 0x42D, s);
+            veh.horn_counter().write(0);
         }
     } else {
         if !fpv().is_null() && lt(mag(fpv().byte_add(0x44)), x(kf(0x858C28))) {
-            let t = x(g::<f32>(0xB7CB5C).read()).fmul_m(kf(0x858B38)).fmul_m(kf(0x858C4C));
-            wr(veh, 0x4DC, rd::<u16>(veh, 0x4DC).wrapping_add(ftol32(t) as u16));
+            let t = x(sa_core::timer::TIME_STEP.get()).fmul_m(kf(0x858B38)).fmul_m(kf(0x858C4C));
+            veh.cops_in_car_timer().write((veh.cops_in_car_timer().read() as u16).wrapping_add(ftol32(t) as u16) as i16);
         } else {
-            wr::<u16>(veh, 0x4DC, 0);
+            veh.cops_in_car_timer().write(0);
         }
-        let limit = if rd::<u16>(veh, 0x22) == 0x20B { 20000.0f32 } else { 2500.0 };
+        let limit = if veh.model_index().read() == 0x20B { 20000.0f32 } else { 2500.0 };
         let exit = fpv().is_null()
             || vehicle_is_upside_down(fpv()) != 0
-            || gt(xi(i32::from(rd::<u16>(veh, 0x4DC))), x(limit));
-        if exit && law(veh) && lt(x(d), x(kf(0x85862C))) {
+            || gt(xi(i32::from(veh.cops_in_car_timer().read() as u16)), x(limit));
+        if exit && law(veh.into()) && lt(x(d), x(kf(0x85862C))) {
             give_up_chase(veh);
         } else {
             cop_bike_drive_by(veh);
         }
     }
-    if law(veh) {
-        mellow_out(veh);
+    if law(veh.into()) {
+        mellow_out(veh.into());
     }
-    back_to_cruising(veh);
+    back_to_cruising(veh.into());
 }
 
 /// The cop bike's drive-by order of mission 44 (0x41F34D..0x41F4B2).
-fn cop_bike_drive_by(veh: GPtr<u8>) {
-    if rd::<u16>(veh, 0x22) != 0x20B || rd::<GPtr<u8>>(veh, 0x460).is_null() {
+fn cop_bike_drive_by(veh: Vehicle) {
+    if veh.model_index().read() != 0x20B || veh.driver().get().is_null() {
         return;
     }
-    let primary = rd::<GPtr<u8>>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(veh, 0x460), 0x47C), 0x10);
+    let primary = rd::<GPtr<u8>>(veh.driver().get().intelligence().read(), 0x10);
     if !primary.is_null()
         && task_get_type(primary) == 0xF4
         && (sequence_contains(primary, 0x2BD) != 0 || sequence_contains(primary, 0x3FE) != 0)
@@ -526,7 +532,7 @@ fn cop_bike_drive_by(veh: GPtr<u8>) {
     let t = task_new(0x40);
     let seq = if t.is_null() { GPtr::NULL } else { sequence_ctor(t) };
     let t = task_new(0x50);
-    let enter = if t.is_null() { GPtr::NULL } else { enter_car_as_driver_ctor(t, veh) };
+    let enter = if t.is_null() { GPtr::NULL } else { enter_car_as_driver_ctor(t, veh.into()) };
     sequence_add_task(seq, enter);
     let t = task_new(0x44);
     let dby = if t.is_null() {
@@ -538,9 +544,9 @@ fn cop_bike_drive_by(veh: GPtr<u8>) {
     let mut ev = [0u32; 8];
     let e = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
     event_script_command_ctor(e, 3, seq, 0);
-    let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(veh, 0x460), 0x47C);
+    let intel = veh.driver().get().intelligence().read();
     event_group_add(intel.byte_add(0x68), e, 0);
-    ped_set_current_weapon(rd::<GPtr<u8>>(veh, 0x460), 0x16);
+    ped_set_current_weapon(veh.driver().get().into(), 0x16);
     event_script_command_dtor(e.cast());
 }
 
@@ -550,93 +556,93 @@ fn cop_bike_drive_by(veh: GPtr<u8>) {
 /// the police mission for the vehicle's appearance (boat: `FindPoliceBoatMissionForWantedLevel`, bike: 0x2B, else
 /// `FindPoliceCarMissionForWantedLevel`), temp action 0, driving style 2. Within 10 while cruising: status 3 unless
 /// 12 and the chase is given up.
-fn police_default(veh: GPtr<u8>) {
-    if !law(veh) || wanted_level() <= 0 || cull_zones_no_police() != 0 {
+fn police_default(veh: Vehicle) {
+    if !law(veh.into()) || wanted_level() <= 0 || cull_zones_no_police() != 0 {
         return;
     }
     let far = |k: i32| {
-        let p = entity_pos(veh);
+        let p = entity_pos(veh.into());
         let mut c = [0f32; 3];
         let v = x(fpc(&mut c).wrapping_index(k).read()).fsub_m(p.wrapping_index(k).read());
-        let p = entity_pos(veh);
+        let p = entity_pos(veh.into());
         let mut c = [0f32; 3];
         let a = x(fpc(&mut c).wrapping_index(k).read()).fsub_m(p.wrapping_index(k).read());
         let a = if lt(v, x(0.0)) { a.fchs() } else { a };
         gt(a, x(kf(0x85862C)))
     };
-    let to_physics = |veh: GPtr<u8>| {
-        let s = rd::<u8>(veh, 0x36);
+    let to_physics = |veh: Vehicle| {
+        let s = rd::<u8>(veh.into(), 0x36);
         if s & 0xF8 != 0x60 {
-            wr(veh, 0x36, (s & 7) | 0x18);
+            wr(veh.into(), 0x36, (s & 7) | 0x18);
         }
     };
     if far(0) || far(1) {
-        wr(veh, 0x3D0, find_police_car_speed(veh) as u8);
+        veh.auto_pilot().cruise_speed().write(find_police_car_speed(veh.into()) as u8);
         to_physics(veh);
-        let m = if get_vehicle_appearance(veh) == 4 {
+        let m = if get_vehicle_appearance(veh.into()) == 4 {
             find_police_boat_mission()
-        } else if get_vehicle_appearance(veh) == 2 {
+        } else if get_vehicle_appearance(veh.into()) == 2 {
             0x2B
         } else {
             find_police_car_mission()
         };
-        wr::<u8>(veh, 0x3BA, m);
-        wr::<u8>(veh, 0x3BB, 0);
-        wr::<u8>(veh, 0x3B9, 2);
-    } else if rd::<u8>(veh, 0x3BA) == 1 {
+        veh.auto_pilot().car_mission().write(m);
+        veh.auto_pilot().temp_action().write(0);
+        veh.auto_pilot().car_driving_style().write(2);
+    } else if veh.auto_pilot().car_mission().read() == 1 {
         to_physics(veh);
         give_up_chase(veh);
     }
 }
 
 /// The tail of `UpdateCarAI` (0x41FADB..0x420660).
-fn tail(veh: GPtr<u8>) {
-    let (vx, vy) = (rd::<f32>(veh, 0x44), rd::<f32>(veh, 0x48));
+fn tail(veh: Vehicle) {
+    let (vx, vy) = (veh.move_speed().x().read(), veh.move_speed().y().read());
     let ms2 = x(vx).fmul_m(vx).fadd(x(vy).fmul_m(vy)).to_f32();
     // fcomp 0.0025; test ah, 0x41; jne: only greater restarts the timers
     if gt(x(ms2), x(kf(0x858CD8))) {
-        wr(veh, 0x3B0, now());
-        wr(veh, 0x3AC, now());
+        veh.auto_pilot().time_switched_to_real_physics().write(now());
+        veh.auto_pilot().time_to_start_mission().write(now());
     }
-    let m = rd::<u8>(veh, 0x3BA);
-    if rd::<u8>(veh, 0x3BB) == 0
+    let m = veh.auto_pilot().car_mission().read();
+    if veh.auto_pilot().temp_action().read() == 0
         && !matches!(m, 0 | 0xB | 6)
-        && rd::<u8>(veh, 0x3D0) != 0
+        && veh.auto_pilot().cruise_speed().read() != 0
         && !matches!(m, 0x1B..=0x20 | 0x35)
     {
         stuck_test(veh, m, ms2);
     }
-    if rd::<u8>(veh, 0x20) & 7 == 0 {
-        let sw = rd::<u32>(veh, 0x3B0);
+    if rd::<u8>(veh.into(), 0x20) & 7 == 0 {
+        let sw = veh.auto_pilot().time_switched_to_real_physics().read();
         if now().wrapping_sub(sw) > 30000
-            && g::<u32>(0xB7CB78).read().wrapping_sub(sw) <= 30000
-            && rd::<u8>(veh, 0x3BA) == 1
-            && should_car_stop_for_bridge(veh) == 0
+            && sa_core::timer::PREV_TIME_MS.get().wrapping_sub(sw) <= 30000
+            && veh.auto_pilot().car_mission().read() == 1
+            && should_car_stop_for_bridge(veh.into()) == 0
         {
             switch_vehicle_to_real_physics(veh);
-            wr::<u8>(veh, 0x3B9, 2);
+            veh.auto_pilot().car_driving_style().write(2);
             set_temp(veh, 3, 400);
         }
     }
-    if law(veh) && matches!(rd::<u8>(veh, 0x3BA), 2 | 3) && !fpv().is_null() && get_vehicle_appearance(fpv()) == 2 {
-        wr::<u8>(veh, 0x3BA, 4);
+    if law(veh.into()) && matches!(veh.auto_pilot().car_mission().read(), 2 | 3) && !fpv().is_null() && get_vehicle_appearance(fpv()) == 2 {
+        veh.auto_pilot().car_mission().write(4);
     }
     // fcomp -0.7; test ah, 5; jp: below waits 1 s
-    if lt(x(rd::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x28)), x(kf(0x858CD0))) {
+    if lt(x(veh.matrix().get().up().z().read()), x(kf(0x858CD0))) {
         set_temp(veh, 1, 1000);
     }
-    if matches!(rd::<u8>(veh, 0x3BB), 0 | 0x17) && matches!(rd::<u8>(veh, 0x3BA), 2..=5 | 0x2B | 0x2C) && !fpv().is_null() {
+    if matches!(veh.auto_pilot().temp_action().read(), 0 | 0x17) && matches!(veh.auto_pilot().car_mission().read(), 2..=5 | 0x2B | 0x2C) && !fpv().is_null() {
         chase_steering(veh);
     }
-    if rd::<u8>(veh, 0x42D) & 0x80 != 0 {
-        let r = rand_at(0x4203AB) as u32 ^ u32::from(rd::<u16>(veh, 0x20));
+    if veh.vehicle_flags2().byte_intersects(VehicleFlags2::SIREN_OR_ALARM) {
+        let r = rand_at(0x4203AB) as u32 ^ u32::from(veh.random_seed().read());
         if r as u8 == 0xAD {
-            wr::<u32>(veh, 0x514, 0x2D);
+            veh.horn_counter().write(0x2D);
         }
     }
     speed_multiplier(veh);
-    if law(veh) && wanted_inline() > 0 {
-        player_vehicle_kind(veh);
+    if law(veh.into()) && wanted_inline() > 0 {
+        player_vehicle_kind(veh.into());
     }
     police_gang_area_cruise_speed(veh);
 }
@@ -645,30 +651,30 @@ fn tail(veh: GPtr<u8>) {
 /// 0xF) + 40) * 500` ms with styles 0 / 4, else 1000 ms: the reverse mode cycles (reset after 10 s), a cruising
 /// ambient car reverses for 0.7 s, others by mode 3 / 1.5 s, 3 / 4 s, 0xD / 2.5 s, 0xE / 2.5 s; random cars with
 /// styles 0, 1, 4, 6 switch to style 2; simple status → physics; the horn.
-fn stuck_test(veh: GPtr<u8>, m: u8, ms2: f32) {
-    if now().wrapping_sub(rd::<u32>(veh, 0x3C)) > 500 {
-        wr(veh, 0x3AC, now());
+fn stuck_test(veh: Vehicle, m: u8, ms2: f32) {
+    if now().wrapping_sub(veh.last_collision_time().read()) > 500 {
+        veh.auto_pilot().time_to_start_mission().write(now());
     }
     // fcomp 0.000144; test ah, 5; jp: only less
     if !lt(x(ms2), x(kf(0x858CD4))) {
         return;
     }
-    let style = rd::<u8>(veh, 0x3B9);
-    let interval = if style == 0 || style == 4 { ((rd::<u8>(veh, 0x20) & 0xF) as i32 + 40) * 500 } else { 1000 };
+    let style = veh.auto_pilot().car_driving_style().read();
+    let interval = if style == 0 || style == 4 { ((rd::<u8>(veh.into(), 0x20) & 0xF) as i32 + 40) * 500 } else { 1000 };
     let t = now();
-    if (t.wrapping_sub(rd::<u32>(veh, 0x3AC)) as i32) <= interval {
+    if (t.wrapping_sub(veh.auto_pilot().time_to_start_mission().read()) as i32) <= interval {
         return;
     }
-    if t < rd::<u32>(veh, 0x3C0).wrapping_add(10000) {
-        wr(veh, 0x3C4, ((i32::from(rd::<u8>(veh, 0x3C4)) + 1) % 4) as u8);
+    if t < veh.auto_pilot().last_update_time_ms().read().wrapping_add(10000) {
+        veh.auto_pilot().temp_action_mode().write(((i32::from(veh.auto_pilot().temp_action_mode().read()) + 1) % 4) as u8);
     } else {
-        wr::<u8>(veh, 0x3C4, 0);
+        veh.auto_pilot().temp_action_mode().write(0);
     }
-    wr(veh, 0x3C0, now());
-    if m == 1 && rd::<u8>(veh, 0x4A4) != 2 && rd::<u8>(veh, 0x42E) & 8 == 0 {
+    veh.auto_pilot().last_update_time_ms().write(now());
+    if m == 1 && veh.created_by().read() != 2 && !veh.vehicle_flags2().byte_intersects(VehicleFlags2::MAD_DRIVER) {
         set_temp(veh, 3, 700);
     } else {
-        match rd::<u8>(veh, 0x3C4) {
+        match veh.auto_pilot().temp_action_mode().read() {
             0 => set_temp(veh, 3, 1500),
             1 => set_temp(veh, 3, 4000),
             2 => set_temp(veh, 0xD, 2500),
@@ -676,15 +682,15 @@ fn stuck_test(veh: GPtr<u8>, m: u8, ms2: f32) {
             _ => {}
         }
     }
-    wr(veh, 0x3AC, now());
-    if rd::<u8>(veh, 0x4A4) == 1 && matches!(style as i8, 0 | 1 | 4 | 6) {
-        wr::<u8>(veh, 0x3B9, 2);
+    veh.auto_pilot().time_to_start_mission().write(now());
+    if veh.created_by().read() == 1 && matches!(style as i8, 0 | 1 | 4 | 6) {
+        veh.auto_pilot().car_driving_style().write(2);
     }
-    let s = rd::<u8>(veh, 0x36);
+    let s = rd::<u8>(veh.into(), 0x36);
     if s & 0xF8 == 0x10 {
-        wr(veh, 0x36, (s & 7) | 0x18);
+        wr(veh.into(), 0x36, (s & 7) | 0x18);
     }
-    play_car_horn(veh);
+    play_car_horn(veh.into());
 }
 
 /// The chase steering of missions 2..5, 0x2B, 0x2C (0x41FE46..0x42039C) with temp action 0 / 0x17 and the player in
@@ -697,17 +703,17 @@ fn stuck_test(veh: GPtr<u8>, m: u8, ms2: f32) {
 /// to `FindMaxSteerAngle`. Then, head-on (`V · P < -0.8`), the player faster than 0.3, closer than 45 and this
 /// vehicle faster than 0.5: a handbrake turn to the side of the player (temp action 4 left of the right vector, else
 /// 5) when the side distance is below 15, and the temp action timer 2 s ahead in any case.
-fn chase_steering(veh: GPtr<u8>) {
-    let pm = rd::<GPtr<u8>>(fpv(), 0x14);
+fn chase_steering(veh: Vehicle) {
+    let pm = MatrixLink::from(rd::<GPtr<u8>>(fpv(), 0x14));
     let mut p = [0f32; 3];
     let pp = lp(&mut p).cast::<u32>();
-    pp.write(rd::<u32>(pm, 0x10));
-    pp.wrapping_index(1).write(rd::<u32>(pm, 0x14));
-    pp.wrapping_index(2).write(rd::<u32>(pm, 0x18));
+    pp.write(pm.forward().x().read().to_bits());
+    pp.wrapping_index(1).write(pm.forward().y().read().to_bits());
+    pp.wrapping_index(2).write(pm.forward().z().read().to_bits());
     pp.wrapping_index(2).write(0);
     vector_normalise(lp(&mut p).cast());
     let mut v = [0f32; 3];
-    placeable_get_top_direction(veh, lp(&mut v));
+    placeable_get_top_direction(veh.into(), lp(&mut v));
     v[2] = 0.0;
     vector_normalise(lp(&mut v).cast());
     let pspd = mag(find_player_speed(-1)).to_f32();
@@ -715,23 +721,23 @@ fn chase_steering(veh: GPtr<u8>) {
     let mut tmp = [0f32; 3];
     let mut c = [0f32; 3];
     let to_player = |tmp: &mut [f32; 3], c: &mut [f32; 3]| {
-        let pos = entity_pos(veh);
+        let pos = entity_pos(veh.into());
         mag(vector_sub(lp(tmp).cast(), fpc(c).cast(), pos.cast()))
     };
     'steer: {
-        if !lt(mag(veh.byte_add(0x44)), x(pspd)) || !gt(mag(find_player_speed(-1)), x(kf(0x858B1C))) {
+        if !lt(mag(veh.ptr().byte_add(0x44)), x(pspd)) || !gt(mag(find_player_speed(-1)), x(kf(0x858B1C))) {
             break 'steer;
         }
-        let pm = rd::<GPtr<u8>>(fpv(), 0x14);
-        let vm = rd::<GPtr<u8>>(veh, 0x14);
-        let fdot = x(rd::<f32>(pm, 0x14)).fmul_m(rd::<f32>(vm, 0x14)).fadd(x(rd::<f32>(vm, 0x10)).fmul_m(rd::<f32>(pm, 0x10)));
+        let pm = MatrixLink::from(rd::<GPtr<u8>>(fpv(), 0x14));
+        let vm = veh.matrix().get();
+        let fdot = x(pm.forward().y().read()).fmul_m(vm.forward().y().read()).fadd(x(vm.forward().x().read()).fmul_m(pm.forward().x().read()));
         if !gt(fdot, x(0.0)) {
             break 'steer;
         }
-        let pos = entity_pos(veh);
+        let pos = entity_pos(veh.into());
         let mut c1 = [0f32; 3];
         let dx = x(pos.read()).fsub_m(fpc(&mut c1).read()).to_f32();
-        let pos = entity_pos(veh);
+        let pos = entity_pos(veh.into());
         let mut c2 = [0f32; 3];
         let dy = x(pos.wrapping_index(1).read()).fsub_m(fpc(&mut c2).wrapping_index(1).read()).to_f32();
         let spx = find_player_speed(-1).cast::<f32>().read();
@@ -752,7 +758,7 @@ fn chase_steering(veh: GPtr<u8>) {
         {
             break 'steer;
         }
-        let own = mag(veh.byte_add(0x44)).to_f32();
+        let own = mag(veh.ptr().byte_add(0x44)).to_f32();
         if !gt(mag(find_player_speed(-1)).fsub_m(kf(0x858CC4)), x(own)) {
             break 'steer;
         }
@@ -762,12 +768,12 @@ fn chase_steering(veh: GPtr<u8>) {
         let mut c4 = [0f32; 3];
         let mut aim = [0f32; 3];
         let aim = vector_add(lp(&mut aim).cast(), fpc(&mut c4).cast(), lead).cast::<f32>();
-        let pos = entity_pos(veh);
+        let pos = entity_pos(veh.into());
         let ay = x(aim.wrapping_index(1).read()).fsub_m(pos.wrapping_index(1).read()).to_f32();
         let ax = x(aim.read()).fsub_m(pos.read()).to_f32();
         let a1 = X87::from_f64_exact(get_atan_of_xy(ax, ay)).to_f32();
-        let vm = rd::<GPtr<u8>>(veh, 0x14);
-        let a2 = X87::from_f64_exact(get_atan_of_xy(rd::<f32>(vm, 0x10), rd::<f32>(vm, 0x14)));
+        let vm = veh.matrix().get();
+        let a2 = X87::from_f64_exact(get_atan_of_xy(vm.forward().x().read(), vm.forward().y().read()));
         // fsubr a1; then brought into [-pi, pi] (fst after each loop, fstp only when the second loop ran)
         let mut a = a2.fsubr_m(a1);
         let mut angle = a.to_f32();
@@ -789,7 +795,7 @@ fn chase_steering(veh: GPtr<u8>) {
             }
             angle = a.to_f32();
         }
-        let max = find_max_steer_angle(veh);
+        let max = find_max_steer_angle(veh.into());
         let maxf = max.to_f32();
         let minf = max.fchs().to_f32();
         let mut s = x(angle);
@@ -799,7 +805,7 @@ fn chase_steering(veh: GPtr<u8>) {
         if gt(s, x(maxf)) {
             s = x(maxf);
         }
-        wr(veh, 0x494, s.to_f32());
+        veh.steer_angle().write(s.to_f32());
     }
     if !lt(dot3(&v, &p), x(kf(0x858C9C)))
         || !gt(mag(find_player_speed(-1)), x(kf(0x858C24)))
@@ -807,32 +813,32 @@ fn chase_steering(veh: GPtr<u8>) {
     {
         return;
     }
-    let pos = entity_pos(veh);
+    let pos = entity_pos(veh.into());
     let mut r = [0f32; 3];
-    let right = get_right_direction(veh, lp(&mut r));
+    let right = get_right_direction(veh.into(), lp(&mut r));
     let mut c3 = [0f32; 3];
     let mut diff = [0f32; 3];
     let d = vector_sub(lp(&mut diff).cast(), fpc(&mut c3).cast(), pos.cast());
     let rdot = dot_product(d, right.cast()).to_f32();
-    if !gt(mag(veh.byte_add(0x44)), x(kf(0x858B8C))) {
+    if !gt(mag(veh.ptr().byte_add(0x44)), x(kf(0x858B8C))) {
         return;
     }
     if lt(x(rdot).fabs(), x(kf(0x858B48))) {
-        wr::<u8>(veh, 0x3BB, if lt(x(rdot), x(0.0)) { 4 } else { 5 });
+        veh.auto_pilot().temp_action().write(if lt(x(rdot), x(0.0)) { 4 } else { 5 });
     }
-    wr(veh, 0x3BC, now().wrapping_add(2000));
+    veh.auto_pilot().temp_action_time().write(now().wrapping_add(2000));
 }
 
 /// The speed multiplier (+0x3D4) moves towards the node speed (cruise) or 1.0 by `timestep * 0.01`, snapping to the
 /// target when closer (0x4203C1).
-fn speed_multiplier(veh: GPtr<u8>) {
-    let target = if rd::<u8>(veh, 0x3BA) == 1 {
-        X87::from_f64_exact(find_speed_multiplier_with_speed_from_nodes(u32::from(rd::<u8>(veh, 0x3D1))))
+fn speed_multiplier(veh: Vehicle) {
+    let target = if veh.auto_pilot().car_mission().read() == 1 {
+        X87::from_f64_exact(find_speed_multiplier_with_speed_from_nodes(u32::from(veh.auto_pilot().field_41().read() as u8)))
     } else {
         x(kf(0x858624))
     };
-    let step = x(g::<f32>(0xB7CB5C).read()).fmul_m(kf(0x858C58)).to_f32();
-    let mult = rd::<f32>(veh, 0x3D4);
+    let step = x(sa_core::timer::TIME_STEP.get()).fmul_m(kf(0x858C58)).to_f32();
+    let mult = veh.auto_pilot().speed_mult().read();
     let mut delta = x(mult).fsub(target);
     if lt(delta, x(0.0)) {
         delta = delta.fchs();
@@ -844,7 +850,7 @@ fn speed_multiplier(veh: GPtr<u8>) {
     } else {
         x(step).fadd_m(mult)
     };
-    wr(veh, 0x3D4, new.to_f32());
+    veh.auto_pilot().speed_mult().write(new.to_f32());
 }
 
 /// Law enforcers with wanted level > 0 (0x420445): with the player in a car or bike, a police boat waits 1 s; in a
@@ -862,10 +868,10 @@ fn player_vehicle_kind(veh: GPtr<u8>) {
     let on_foot_dry = fpv().is_null() && !water;
     if land || on_foot_dry {
         if get_vehicle_appearance(veh) == 4 {
-            set_temp(veh, 1, 1000);
+            set_temp(Vehicle::from(veh), 1, 1000);
         }
     } else if water && (get_vehicle_appearance(veh) == 1 || get_vehicle_appearance(veh) == 2) {
-        set_temp(veh, 1, 1000);
+        set_temp(Vehicle::from(veh), 1, 1000);
     }
 }
 
@@ -873,17 +879,17 @@ fn player_vehicle_kind(veh: GPtr<u8>) {
 /// cruising (mission 1) law-enforcer automobile (+0x594 == 0) with status 2 or 3 in a gang area (`CPopCycle::
 /// m_bCurrentZoneIsGangArea` 0xC0BC5C) counts the peds of types 7..=17 (gangs, dealers) closer than 10 (the pool
 /// walked from the last slot down) and cruises at `max(10 - count, 1)`.
-fn police_gang_area_cruise_speed(veh: GPtr<u8>) {
-    if g::<u32>(0xB7CB4C).read() & 0xF != 0xE
-        || !law(veh)
-        || !matches!(rd::<u8>(veh, 0x36) >> 3, 2 | 3)
-        || rd::<u8>(veh, 0x3BA) != 1
-        || rd::<u32>(veh, 0x594) != 0
-        || g::<u8>(0xC0BC5C).read() == 0
+fn police_gang_area_cruise_speed(veh: Vehicle) {
+    if sa_core::timer::FRAME_COUNTER.get() & 0xF != 0xE
+        || !law(veh.into())
+        || !matches!(veh.info().status().get(), 2 | 3)
+        || veh.auto_pilot().car_mission().read() != 1
+        || (veh.sub_kind().read().into_raw() as u32) != 0
+        || crate::popcycle::CURRENT_ZONE_IS_GANG_AREA.get() == 0
     {
         return;
     }
-    let pool = g::<GPtr<u8>>(0xB74490).read();
+    let pool = sa_core::pool::PED_POOL.get().cast::<u8>();
     let mut i = rd::<i32>(pool, 8);
     let mut count = 0i32;
     let mut tmp = [0f32; 3];
@@ -893,16 +899,16 @@ fn police_gang_area_cruise_speed(veh: GPtr<u8>) {
         if flag < 0 {
             continue;
         }
-        let ped = rd::<GPtr<u8>>(pool, 0).byte_add(i as isize * 0x7C4);
-        if ped.is_null() || !(7..=0x11).contains(&rd::<i32>(ped, 0x598)) {
+        let ped = Ped::from(rd::<GPtr<u8>>(pool, 0).byte_add(i as isize * 0x7C4));
+        if ped.is_null() || !(7..=0x11).contains(&ped.ped_type().read()) {
             continue;
         }
-        let d = vector_sub(lp(&mut tmp).cast(), entity_pos(veh).cast(), entity_pos(ped).cast());
+        let d = vector_sub(lp(&mut tmp).cast(), entity_pos(veh.into()).cast(), entity_pos(ped.into()).cast());
         if lt(mag(d), x(kf(0x85862C))) {
             count += 1;
         }
     }
-    wr::<u8>(veh, 0x3D0, (10 - count).max(1) as u8);
+    veh.auto_pilot().cruise_speed().write((10 - count).max(1) as u8);
 }
 
 /// `CCarAI::TellOccupantsToLeaveCar(CVehicle*)` (stub 0x41C760 → 0x1569A30): the driver (+0x460) and every passenger
@@ -913,25 +919,25 @@ fn police_gang_area_cruise_speed(veh: GPtr<u8>) {
 /// 0xCB73E0, taken as the passengers' constant 1, as gta-reversed has it).
 #[hook(addr = 0x41C760, conv = cdecl, name = "CCarAI::TellOccupantsToLeaveCar", expect = "E9 CB D2 14 01",
        route = "L2", hazards = "heap-writes", recs = "driving")]
-pub fn tell_occupants_to_leave_car(veh: GPtr<u8>) {
+pub fn tell_occupants_to_leave_car(veh: Vehicle) {
     let order = |ped: GPtr<u8>| -> bool {
-        let cop = intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 0x452);
-        if !cop.is_null() {
-            wr(cop, 0x30, rd::<u8>(cop, 0x30) | 2);
+        let task = intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 0x452);
+        if !task.is_null() {
+            wr(task, 0x30, rd::<u8>(task, 0x30) | 2);
             return false;
         }
         let t = task_new(0x34);
-        let t = if t.is_null() { GPtr::NULL } else { leave_car_ctor(t, veh, 0, 0, 1, 0) };
+        let t = if t.is_null() { GPtr::NULL } else { leave_car_ctor(t, veh.into(), 0, 0, 1, 0) };
         tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 3, 0);
         true
     };
-    let drv = rd::<GPtr<u8>>(veh, 0x460);
+    let drv = veh.driver().get();
     if !drv.is_null() {
-        order(drv);
+        order(drv.into());
     }
     let mut i = 0i32;
-    while i < i32::from(rd::<u8>(veh, 0x488)) {
-        let p = rd::<GPtr<u8>>(veh, 0x464 + 4 * i as isize);
+    while i < i32::from(veh.max_passengers().read()) {
+        let p = rd::<GPtr<u8>>(veh.into(), 0x464 + 4 * i as isize);
         if !p.is_null() && order(p) {
             rand_at(0x1569B68);
         }

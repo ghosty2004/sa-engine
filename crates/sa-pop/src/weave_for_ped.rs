@@ -9,6 +9,7 @@ use sa_math::x87::X87;
 
 use crate::common::{g, rd};
 
+
 use sa_core::bindings::find_player_ped;
 use sa_core::bindings::get_atan_of_xy as general_get_atan_of_xy;
 
@@ -22,6 +23,7 @@ const PI: u32 = 0x4049_0FDB;
 use sa_math::fpu::x;
 
 use sa_world::world::common::entity_pos as pos;
+use sa_world::views::Vehicle;
 
 /// `(a - b)` wrapped into [-pi, pi] by the original's add / subtract loops, then made non-negative (`fchs`
 /// below 0, ordered).
@@ -51,15 +53,15 @@ fn wrapped_abs(mut d: X87) -> X87 {
        unverified = "native-17", route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "grove-walk,car-ai",
        note = "fsqrt; GetATanOfXY; rewrites its vehicle argument slot")]
-pub fn weave_for_ped(ped: GPtr<u8>, veh: GPtr<u8>, a: GPtr<f32>, b: GPtr<f32>) {
-    let mission = rd::<u8>(veh, 0x3BA);
+pub fn weave_for_ped(ped: GPtr<u8>, veh: Vehicle, a: GPtr<f32>, b: GPtr<f32>) {
+    let mission = veh.auto_pilot().car_mission().read();
     if mission == 3 && ped == find_player_ped(-1) {
         return;
     }
-    if rd::<u8>(veh, 0x3BA) == 0x37 && ped == rd::<GPtr<u8>>(veh, 0x41C) {
+    if veh.auto_pilot().car_mission().read() == 0x37 && ped == veh.auto_pilot().target_entity().read() {
         return;
     }
-    let (pp, vp) = (pos(ped), pos(veh));
+    let (pp, vp) = (pos(ped), pos(veh.into()));
     let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(vp, 0)).to_f32();
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(vp, 4)).to_f32();
     let angle = X87::from_f64_exact(general_get_atan_of_xy(dx, dy)).to_f32();
@@ -67,7 +69,7 @@ pub fn weave_for_ped(ped: GPtr<u8>, veh: GPtr<u8>, a: GPtr<f32>, b: GPtr<f32>) {
     if !dist.fcom(x(1.0)).test_parity(0x05) {
         return;
     }
-    let info = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(veh, 0x22))).read();
+    let info = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(veh.model_index().read() as i16)).read();
     let max_x = rd::<f32>(rd::<GPtr<u8>>(info, 0x14), 0xC);
     let ratio = x(max_x)
         .fmul_m(f32::from_bits(0x4019_999A))

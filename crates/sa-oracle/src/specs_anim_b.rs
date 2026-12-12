@@ -5,11 +5,17 @@
 //! maps too). FPATAN / FSIN / FCOS functions are routed to L2 (Unicorn unfaithful; the native
 //! backend decides them when it is available).
 
+use sa_anim::views::VehicleAnimGroup;
+use sa_anim::views::PedIk;
+use sa_anim::views::IkChain;
+use sa_core::views::Entity;
+use sa_anim::views::BoneNode;
+use sa_core::view::View;
 use crate::call::Conv::*;
 use crate::generate::Rng;
 use crate::mspec::*;
 use crate::specs::{ExpRet, FPATAN_REASON, Inputs, RetKind::*, Route, Spec};
-use sa_anim::{bones, ik, pedik, vehgroup};
+use sa_anim::bones;
 use sa_core::mem::GPtr;
 
 const FPATAN: Route = Route::L2 {
@@ -38,7 +44,7 @@ fn seed(v: &[u32]) -> u64 {
 /// A bone tag: 75 % one of the 32 tags of `ms_boneInfos`, else small or random.
 fn g_tag(r: &mut Rng) -> u32 {
     match r.below(8) {
-        0..=5 => i32::from(bones::bone_info(r.below(32) as i32).cast::<i16>().read()) as u32,
+        0..=5 => i32::from(bones::bone_info(r.below(32) as i32).ptr().cast::<i16>().read()) as u32,
         6 => r.below(64),
         _ => r.next_u32(),
     }
@@ -108,14 +114,14 @@ pub fn all() -> Vec<Spec> {
             .args(vec![A::P(0), A::P(1)])
             .route(FSIN)
             .rust(|c| {
-                bones::euler_to_quat(tp(c, 0), tp(c, 1));
+                sa_anim::views::BoneNode::euler_to_quat_port(tp(c, 0), tp(c, 1));
                 ExpRet::Void
             }),
         b("BoneGetLimits", "BoneNode_c::GetLimits", 0x616BF0, Thiscall, Void)
             .regions(vec![bone_region(), raw(1), raw(1)])
             .args(vec![A::P(0), A::I(g_axis), A::P(1), A::P(2)])
             .rust(|c| {
-                bones::get_limits(tp(c, 0), c.i(1) as i32, tp(c, 1), tp(c, 2));
+                sa_anim::views::BoneNode::get_limits_port(BoneNode::from(tp::<u8>(c, 0)), c.i(1) as i32, tp(c, 1), tp(c, 2));
                 ExpRet::Void
             }),
         b("BoneSetLimits", "BoneNode_c::SetLimits", 0x616C50, Thiscall, Void)
@@ -123,32 +129,32 @@ pub fn all() -> Vec<Spec> {
             .args(vec![A::P(0), A::I(g_axis), A::F, A::F])
             .rust(|c| {
                 let (a, mn, mx) = (c.i(1) as i32, c.i(2), c.i(3));
-                bones::set_limits(tp(c, 0), a, mn, mx);
+                sa_anim::views::BoneNode::set_limits_port(BoneNode::from(tp::<u8>(c, 0)), a, mn, mx);
                 ExpRet::Void
             }),
         b("BoneGetSpeed", "BoneNode_c::GetSpeed", 0x616CB0, Thiscall, St0)
             .regions(vec![bone_region()])
             .args(vec![A::P(0)])
-            .rust(|c| st0(bones::get_speed(tp(c, 0)))),
+            .rust(|c| st0(sa_anim::views::BoneNode::get_speed_port(BoneNode::from(tp::<u8>(c, 0))))),
         b("BoneSetSpeed", "BoneNode_c::SetSpeed", 0x616CC0, Thiscall, Void)
             .regions(vec![bone_region()])
             .args(vec![A::P(0), A::F])
             .rust(|c| {
                 let s = c.i(1);
-                bones::set_speed(tp(c, 0), s);
+                sa_anim::views::BoneNode::set_speed_port(BoneNode::from(tp::<u8>(c, 0)), s);
                 ExpRet::Void
             }),
         b("BoneGetIdFromBoneTag", "BoneNode_c::GetIdFromBoneTag", 0x617050, Cdecl, Eax)
             .args(vec![A::I(g_tag)])
             .reads(vec![BONE_INFOS])
-            .rust(|c| ExpRet::Eax(bones::get_id_from_bone_tag(c.i(0) as i32) as u32)),
+            .rust(|c| ExpRet::Eax(sa_anim::views::BoneNode::get_id_from_bone_tag_port(c.i(0) as i32) as u32)),
         b("BoneInitLimits", "BoneNode_c::InitLimits", 0x617490, Thiscall, Void)
             .regions(vec![bone_region()])
             .args(vec![A::P(0)])
             .fix(|v, l| fix_bone_tag(v, l, 0))
             .reads(vec![BONE_INFOS])
             .rust(|c| {
-                bones::init_limits(tp(c, 0));
+                sa_anim::views::BoneNode::init_limits_port(BoneNode::from(tp::<u8>(c, 0)));
                 ExpRet::Void
             }),
         b("BoneClampLimitsDefault", "BoneNode_c::ClampLimitsDefault", 0x617530, Thiscall, Void)
@@ -158,19 +164,19 @@ pub fn all() -> Vec<Spec> {
             .reads(vec![BONE_INFOS])
             .rust(|c| {
                 let (a, b2, d) = (c.i(1) as u8, c.i(2) as u8, c.i(3) as u8);
-                bones::clamp_limits_default(tp(c, 0), a, b2, d);
+                sa_anim::views::BoneNode::clamp_limits_default_port(BoneNode::from(tp::<u8>(c, 0)), a, b2, d);
                 ExpRet::Void
             }),
         b("VehAnimGroupCopyAnimGroup", "CVehicleAnimGroup::CopyAnimGroup", 0x5B9E40, Thiscall, Eax)
             .regions(vec![raw(37), raw(37)])
             .args(vec![A::P(0), A::P(1)])
-            .rust(|c| ExpRet::Eax(vehgroup::copy_anim_group(tp(c, 0), tp(c, 1)))),
+            .rust(|c| ExpRet::Eax(sa_anim::views::VehicleAnimGroup::copy_anim_group_port(VehicleAnimGroup::from(tp::<u8>(c, 0)), VehicleAnimGroup::from(tp::<u8>(c, 1))))),
         b("VehAnimGroupInitAnimGroup", "CVehicleAnimGroup::InitAnimGroup", 0x5B9EB0, Thiscall, Eax)
             .regions(vec![raw(37), raw(5), raw(4), raw(4)])
             .args(vec![A::P(0), A::I(g_byte), A::I(g_byte), A::I(g_rand), A::I(g_rand), A::P(1), A::P(2), A::P(3)])
             .rust(|c| {
                 let (f, s, af, sf) = (c.i(1) as u8, c.i(2) as u8, c.i(3), c.i(4));
-                ExpRet::Eax(vehgroup::init_anim_group(tp(c, 0), f, s, af, sf, tp(c, 1), tp(c, 2), tp(c, 3)))
+                ExpRet::Eax(sa_anim::views::VehicleAnimGroup::init_anim_group_port(VehicleAnimGroup::from(tp::<u8>(c, 0)), f, s, af, sf, tp(c, 1), tp(c, 2), tp(c, 3)))
             }),
         b(
             "VehAnimGroupComputeCriticalBlendTime",
@@ -188,7 +194,7 @@ pub fn all() -> Vec<Spec> {
         })])
         .rust(|c| {
             let a = c.i(1) as i32;
-            st0(vehgroup::compute_critical_blend_time(tp(c, 0), a))
+            st0(sa_anim::views::VehicleAnimGroup::compute_critical_blend_time_port(VehicleAnimGroup::from(tp::<u8>(c, 0)), a))
         }),
         b("VehAnimGroupGetGroup", "CVehicleAnimGroup::GetGroup", 0x6E3B00, Thiscall, Eax)
             .regions(vec![veh_group_region()])
@@ -200,14 +206,14 @@ pub fn all() -> Vec<Spec> {
             .reads(vec![(SSE2_AVAILABLE, SSE2_AVAILABLE + 4)])
             .rust(|c| {
                 let a = c.i(1) as i32;
-                ExpRet::Eax(vehgroup::get_group(tp(c, 0), a) as u32)
+                ExpRet::Eax(sa_anim::views::VehicleAnimGroup::get_group_port(VehicleAnimGroup::from(tp::<u8>(c, 0)), a) as u32)
             }),
         b("IKChainSetBlend", "IKChain_c::SetBlend", 0x617C10, Thiscall, Void)
             .regions(vec![raw(22)])
             .args(vec![A::P(0), A::F])
             .rust(|c| {
                 let v = c.i(1);
-                ik::set_blend(tp(c, 0), v);
+                sa_anim::views::IkChain::set_blend_port(IkChain::from(tp::<u8>(c, 0)), v);
                 ExpRet::Void
             }),
         b("IKChainSetOffsetBoneTag", "IKChain_c::SetOffsetBoneTag", 0x617C20, Thiscall, Void)
@@ -215,7 +221,7 @@ pub fn all() -> Vec<Spec> {
             .args(vec![A::P(0), A::I(g_tag)])
             .rust(|c| {
                 let v = c.i(1) as i32;
-                ik::set_offset_bone_tag(tp(c, 0), v);
+                sa_anim::views::IkChain::set_offset_bone_tag_port(IkChain::from(tp::<u8>(c, 0)), v);
                 ExpRet::Void
             }),
         b("IKChainSetOffsetPos", "IKChain_c::SetOffsetPos", 0x617C30, Thiscall, Void)
@@ -223,7 +229,7 @@ pub fn all() -> Vec<Spec> {
             .args(vec![A::P(0), A::F, A::F, A::F])
             .rust(|c| {
                 let (x, y, z) = (c.i(1), c.i(2), c.i(3));
-                ik::set_offset_pos(tp(c, 0), x, y, z);
+                sa_anim::views::IkChain::set_offset_pos_port(IkChain::from(tp::<u8>(c, 0)), x, y, z);
                 ExpRet::Void
             }),
         b("IKChainUpdateOffset", "IKChain_c::UpdateOffset", 0x617E20, Thiscall, Void)
@@ -231,7 +237,7 @@ pub fn all() -> Vec<Spec> {
             .args(vec![A::P(0), A::I(g_tag), A::F, A::F, A::F])
             .rust(|c| {
                 let (t, x, y, z) = (c.i(1) as i32, c.i(2), c.i(3), c.i(4));
-                ik::update_offset(tp(c, 0), t, x, y, z);
+                sa_anim::views::IkChain::update_offset_port(IkChain::from(tp::<u8>(c, 0)), t, x, y, z);
                 ExpRet::Void
             }),
         b("IKChainUpdateTarget", "IKChain_c::UpdateTarget", 0x617E50, Thiscall, Void)
@@ -239,7 +245,7 @@ pub fn all() -> Vec<Spec> {
             .args(vec![A::P(0), A::I(g_rand)])
             .rust(|c| {
                 let v = c.i(1) as u8;
-                ik::update_target(tp(c, 0), v);
+                sa_anim::views::IkChain::update_target_port(IkChain::from(tp::<u8>(c, 0)), v);
                 ExpRet::Void
             }),
         b("PedIKConstructor", "CPedIK::Constructor", 0x5FD8C0, Thiscall, Eax)
@@ -247,7 +253,7 @@ pub fn all() -> Vec<Spec> {
             .args(vec![A::P(0), A::I(g_rand)])
             .rust(|c| {
                 let p = c.i(1);
-                pedik::constructor(tp(c, 0), GPtr::from_addr(p as usize));
+                sa_anim::views::PedIk::constructor_port(PedIk::from(tp::<u8>(c, 0)), Entity::from(GPtr::<u8>::from_addr(p as usize)));
                 ExpRet::Eax(c.addr(0))
             }),
         b("PedIKMoveLimb", "CPedIK::MoveLimb-non-normalized", 0x5FDA60, Stdcall, Eax)
@@ -255,14 +261,14 @@ pub fn all() -> Vec<Spec> {
             .args(vec![A::P(0), A::F, A::F, A::P(1)])
             .rust(|c| {
                 let (y, p) = (c.f(1), c.f(2));
-                ExpRet::Eax(pedik::move_limb(tp(c, 0), y, p, tp(c, 1)) as u32)
+                ExpRet::Eax(sa_anim::views::PedIk::move_limb_port(tp(c, 0), y, p, tp(c, 1)) as u32)
             }),
         b("PedIKMoveLimbNormalized", "CPedIK::MoveLimb-normalized", 0x5FDB60, Stdcall, Eax)
             .regions(vec![floats(2), floats(6)])
             .args(vec![A::P(0), A::F, A::F, A::P(1), A::F])
             .rust(|c| {
                 let (y, p, r) = (c.f(1), c.f(2), c.f(4));
-                ExpRet::Eax(pedik::move_limb_normalized(tp(c, 0), y, p, tp(c, 1), r) as u32)
+                ExpRet::Eax(sa_anim::views::PedIk::move_limb_normalized_port(tp(c, 0), y, p, tp(c, 1), r) as u32)
             }),
     ]
 }
@@ -287,7 +293,7 @@ pub fn ledger_specs() -> Vec<Spec> {
         .route(FPATAN)
         .fix(|v, l| fix_gimbal(v, l, 0, 0))
         .rust(|c| {
-            bones::quat_to_euler(tp(c, 0), tp(c, 1));
+            sa_anim::views::BoneNode::quat_to_euler_port(tp(c, 0), tp(c, 1));
             ExpRet::Void
         }),
         b("BoneLimit", "BoneNode_c::Limit", 0x617650, Thiscall, Void)
@@ -307,7 +313,7 @@ pub fn ledger_specs() -> Vec<Spec> {
             .reads(vec![BONE_INFOS])
             .rust(|c| {
                 let bl = c.f(1);
-                bones::limit(tp(c, 0), bl);
+                sa_anim::views::BoneNode::limit_port(BoneNode::from(tp::<u8>(c, 0)), bl);
                 ExpRet::Void
             }),
     ]

@@ -113,10 +113,6 @@ orig! {
     fn stats_update_stats_when_swimming(under: u32, sprint: u32) = cdecl 0x55C990 => unported;
     impl TaskSimpleSwim {
     }
-    impl PedIk {
-        /// `CPedIK::RotateTorso(AnimBlendFrameData*, LimbOrientation&, bool)` (0x5FDDB0, `ret 0xC`)
-        pub fn rotate_torso(self, frame: u32, orient: GPtr<u8>, b: u32) -> u8 = thiscall 0x5FDDB0 => unported;
-    }
 }
 
 use sa_core::field::ptr_of as local;
@@ -130,7 +126,8 @@ fn bits(v: X87) -> u32 {
 
 use sa_world::world::common::entity_pos as pos_of;
 use crate::views::EventGroup;
-use crate::views::{PedIk, TaskSimpleSwim};
+use crate::views::TaskSimpleSwim;
+use sa_anim::views::PedIk;
 use sa_world::views::{Ped, PedFlags};
 use sa_core::view::View;
 
@@ -1197,7 +1194,7 @@ impl TaskSimpleSwim {
            route = "L2", hazards = "heap-writes", recs = "air-water")]
     pub fn apply_roll_and_pitch(self, ped: Ped) {
         let mut orient = [self.aiming_rotation().read().to_bits(), self.upper_torso_rotation_x().read().to_bits()];
-        PedIk::from(ped.ptr().byte_add(0x50C)).rotate_torso(rd::<u32>(ped.ptr(), 0x48C), local(&mut orient), 0);
+        PedIk::from(ped.ptr().byte_add(0x50C)).rotate_torso(rd::<GPtr<u8>>(ped.ptr(), 0x48C), local(&mut orient).cast(), 0);
         let rw = ped.rw_object().read();
         let frame_m = if rw.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(rw, 4).byte_add(0x10) };
         let mut mat = [0u32; 0x12];

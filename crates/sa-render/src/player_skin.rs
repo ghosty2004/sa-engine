@@ -16,6 +16,13 @@ use sa_rwcore::bindings::rw_raster_create as raster_create;
 use sa_core::bindings::rw_tex_dictionary_add_texture as tex_dictionary_add_texture;
 use sa_rwcore::bindings::rw_texture_read as texture_read;
 use sa_stream::bindings::set_current_txd as txd_set_current;
+use sa_stream::shared::TXD_POOL;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static STR_DOLLAR_DOLLAR_QUOTE_QUOTE @ 0x8725F0: [u8; 5] = *b"$$\"\"\0";
+}
+
 orig! {
     /// CRT `sprintf(buf, fmt, s)` (0x821BB5)
     fn sprintf1(buf: u32, fmt: u32, s: GPtr<u8>) -> i32 = cdecl 0x821BB5 => unported;
@@ -25,7 +32,6 @@ orig! {
 
 /// The player TXD slot (0xC3F03C), the TXD pool (0xC8800C), the path buffer (0xB71670).
 const PLAYER_TXD: usize = 0xC3F03C;
-const TXD_POOL: usize = 0xC8800C;
 const PATH: u32 = 0xB71670;
 
 /// `CPlayerSkin::GetSkinTexture(const char* name)` (0x6FFA10): `RwTextureRead(name)` in the player TXD;
@@ -42,7 +48,7 @@ pub fn get_skin_texture(name: GPtr<u8>) -> GPtr<u8> {
     if !tex.is_null() {
         return tex;
     }
-    let same = (0..5isize).all(|i| name.byte_add(i).read() == GPtr::<u8>::from_addr(0x8725F0).byte_add(i).read());
+    let same = (0..5isize).all(|i| name.byte_add(i).read() == STR_DOLLAR_DOLLAR_QUOTE_QUOTE.ptr().cast::<u8>().byte_add(i).read());
     let fmt = if same || name.read() == 0 { 0x8725C4 } else { 0x8725E0 };
     sprintf1(PATH, fmt, name);
     let img = bmp_image_read(PATH);
@@ -58,7 +64,7 @@ pub fn get_skin_texture(name: GPtr<u8>) -> GPtr<u8> {
     let t = texture_create(r);
     texture_set_name(t, name);
     t.byte_add(0x50).write(2);
-    let pool = GPtr::<u8>::from_addr(GPtr::<u32>::from_addr(TXD_POOL).read() as usize);
+    let pool = GPtr::<u8>::from_addr(TXD_POOL.ptr().cast::<u32>().read() as usize);
     let idx = GPtr::<u32>::from_addr(PLAYER_TXD).read() as i32;
     let map = GPtr::<i8>::from_addr(pool.byte_add(4).cast::<u32>().read() as usize);
     let slot = if map.byte_add(idx as isize).read() < 0 {

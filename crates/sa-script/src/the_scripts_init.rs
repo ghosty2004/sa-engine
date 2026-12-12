@@ -51,8 +51,6 @@ orig! {
 /// `CTheScripts::ScriptSpace` and `CGame::bMissionPackGame`.
 const SCRIPT_SPACE: usize = 0xA49960;
 const MISSION_PACK: usize = 0xB72910;
-/// `RsGlobal.maximumWidth`
-const MAXIMUM_WIDTH: usize = 0xC17044;
 
 use sa_core::field::g;
 
@@ -217,7 +215,7 @@ pub fn the_scripts_init() {
         w32(t, 0x3EF5_C28F);
         w32(t + 4, 0x3F8F_5C29);
         rgba(t + 8, [0xE1, 0xE1, 0xE1, 0xFF]);
-        let width = g::<i32>(MAXIMUM_WIDTH).read() as f32;
+        let width = sa_core::platform::RS_MAXIMUM_WIDTH.get() as f32;
         g::<f32>(t + 0x10).write(width);
         g::<f32>(t + 0x14).write(width);
         w8(t + 0xC, 0);

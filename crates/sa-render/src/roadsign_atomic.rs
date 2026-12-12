@@ -9,7 +9,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{g, rd, wr};
+use crate::common::{rd, wr};
 
 use sa_rwcore::bindings::rp_atomic_create;
 use sa_core::bindings::rp_atomic_set_frame;
@@ -32,17 +32,16 @@ orig! {
     fn create_roadsign_texture(text: GPtr<u8>, n: i32) -> GPtr<u8> = cdecl 0x6FECA0 => crate::mvpc_render1::roadsign_create_texture;
 }
 
-/// 0.95f (0x858EF0), 0.0f (0x858B50), -0.5f (0x858F40), -2.0f (0x858B18), 0.5f (0x858B8C), -1.0f (0x858C1C),
-/// -1.5 (double, 0x8725A0)
-const K_USED: usize = 0x858EF0;
 const K_ZERO: usize = 0x858B50;
-const K_NEG_HALF: usize = 0x858F40;
-const K_NEG_TWO: usize = 0x858B18;
 const K_HALF: usize = 0x858B8C;
-const K_NEG_ONE: usize = 0x858C1C;
-const K_NEG_ONE_HALF_D: usize = 0x8725A0;
 
 use sa_core::field::gf as kf;
+use sa_core::rdata;
+
+sa_core::globals! {
+    list GLOBALS;
+}
+
 
 /// Destroys every non-null material of the four slots (the original's cleanup loops).
 fn destroy_materials(mats: &[GPtr<u8>; 4]) {
@@ -58,14 +57,14 @@ fn destroy_materials(mats: &[GPtr<u8>; 4]) {
 fn line_y(n: i32, i: i32, line_h: f32) -> X87 {
     let h = X87::from_f32(line_h);
     match (n, i) {
-        (1, _) => h.fmul_m(kf(K_NEG_HALF)),
+        (1, _) => h.fmul_m(rdata::MINUS_HALF.get()),
         (2, 0) | (4, 1) => h.fmul_m(kf(K_ZERO)),
-        (2, 1) | (4, 2) => h.fmul_m(kf(K_NEG_ONE)),
+        (2, 1) | (4, 2) => h.fmul_m(rdata::MINUS_ONE.get()),
         (3, 0) => h.fmul_m(kf(K_HALF)),
-        (3, 1) => h.fmul_m(kf(K_NEG_HALF)),
-        (3, 2) => h.fmul(X87::from_f64_exact(g::<f64>(K_NEG_ONE_HALF_D).read())),
+        (3, 1) => h.fmul_m(rdata::MINUS_HALF.get()),
+        (3, 2) => h.fmul(X87::from_f64_exact(rdata::MINUS_ONE_AND_A_HALF_DOUBLE.get())),
         (4, 0) => h,
-        (4, 3) => h.fmul_m(kf(K_NEG_TWO)),
+        (4, 3) => h.fmul_m(rdata::MINUS_TWO.get()),
         _ => X87::from_f32(kf(K_ZERO)),
     }
 }
@@ -131,11 +130,11 @@ pub fn create_roadsign_atomic_a(width: f32, height: f32, n: i32, l1: GPtr<u8>, l
     let verts = rd::<GPtr<u8>>(mt, 0x14);
     let q = X87::from_i32(n).fdivr_m(height);
     let line_h = q.to_f32();
-    let used_h = q.fmul_m(kf(K_USED)).to_f32();
+    let used_h = q.fmul_m(rdata::NINETEEN_TWENTIETHS.get()).to_f32();
     if n > 0 {
         let u0 = X87::from_f32(used_h).fmul_m(kf(K_ZERO));
         let w0 = X87::from_f32(width).fmul_m(kf(K_ZERO));
-        let neg_half = X87::from_f32(width).fmul_m(kf(K_NEG_HALF));
+        let neg_half = X87::from_f32(width).fmul_m(rdata::MINUS_HALF.get());
         for i in 0..n {
             let v = verts.byte_add(i as isize * 0x30);
             let y = line_y(n, i, line_h);

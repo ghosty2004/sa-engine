@@ -20,6 +20,17 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, jne, jp, k, rd, wr, x, xi};
+use crate::clouds_render::UNDER_WATERNESS;
+use crate::weather::INTERPOLATION_VALUE;
+use crate::weather::SCRIPTS_FORCE_RAIN;
+use sa_anim::cutscene::CUTSCENE_RUNNING;
+use sa_core::game::STR_RB;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::light::CLOCK_SECONDS;
+use sa_core::light::CORONAS_LIGHTS_MULT;
+use sa_core::light::TC_DIRN_LIGHT_TO_SUN;
+use crate::views::ColourSet;
 
 sa_core::globals! {
     list GLOBALS;
@@ -52,6 +63,8 @@ sa_core::globals! {
     /// `CTimeCycle::m_fShadowDisplacementY[16]`, `..X`, `m_fShadowSideY`, `..X`, `m_fShadowFrontY`,
     /// `..X` (16 floats each, 0xB79E50..0xB79FD0; written by `CShadows::CalcPedShadowValues`)
     pub static SHADOW_VALUES @ 0xB79E50: [f32; 6 * 16] = [0.0; 6 * 16];
+    pub static TIMECYC_DAT @ 0x86A778: [u8; 12] = *b"TIMECYC.DAT\0";
+    pub static TUNNEL_EXTRA_COLOUR @ 0x8CDEE0: i32 = 9;
 }
 
 /// `CTimeCycle::m_CurrentColours` (CColourSet).
@@ -107,13 +120,8 @@ const K_100: u32 = 0x42C8_0000;
 /// `TimeSamples` (0x8CDECC, 9 bytes), `GreyValuesDuringDay` (0x8CDED8, 8 bytes), `TunnelWeather` (0x8CDEE0)
 const TIME_TABLE: u32 = 0x8CDECC;
 const HORIZON_TABLE: u32 = 0x8CDED8;
-const TUNNEL_EXTRA_COLOUR: usize = 0x8CDEE0;
-/// `CWeather::InterpolationValue` (0xC8130C), `OldWeatherType` (0xC81320), `NewWeatherType` (0xC8131C),
-/// `UnderWaterness` (0xC8132C), `InTunnelness` (0xC81334)
-const WEATHER_INTERPOLATION: usize = 0xC8130C;
 const OLD_WEATHER: usize = 0xC81320;
 const NEW_WEATHER: usize = 0xC8131C;
-const UNDER_WATERNESS: usize = 0xC8132C;
 const IN_TUNNELNESS: usize = 0xC81334;
 /// The extra-colour box blend: sky words, then the float groups before / after far clip and fog start.
 const CALC_BOX_WORDS: [(isize, u32); 6] =
@@ -502,9 +510,9 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
     }
     let (mut wbox, mut wi) = (0u32, 0u32);
     find_time_cycle_box_call(px, py, pz, ptr(&mut wbox), ptr(&mut wi), 0, 0, 0);
-    let minutes = g::<u8>(0xB70152).read();
-    let seconds = g::<u8>(0xB70150).read();
-    let hours = g::<u8>(0xB70153).read();
+    let minutes = CLOCK_MINUTES.get();
+    let seconds = CLOCK_SECONDS.ptr().cast::<u8>().read();
+    let hours = CLOCK_HOURS.get();
     let mut time = xi(i32::from(minutes))
         .fmul_m(k(K_1_60))
         .fadd(xi(i32::from(seconds)).fmul_m(k(K_1_3600)))
@@ -527,7 +535,7 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
     let t1 = g::<u8>(TIME_TABLE as usize + cur as usize + 1).read();
     let ti = f32_of(time.fsub(xi(i32::from(t0))).fdiv(xi(i32::from(t1) - i32::from(t0))));
     let omti = f32_of(x(k(K_ONE)).fsub_m(ti));
-    let wiv = g::<u32>(WEATHER_INTERPOLATION).read();
+    let wiv = INTERPOLATION_VALUE.ptr().cast::<u32>().read();
     let old_w = g::<i16>(OLD_WEATHER).read();
     let new_w = g::<i16>(NEW_WEATHER).read();
     CURRENT_OLD_WEATHER.set(old_w);
@@ -585,7 +593,7 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
     colour_set_interpolate_call(out, pold, ptmp, omwi.to_bits(), wiv, 0);
 
     // sky colours scaled and clamped
-    let f = x(k(K_ONE)).fdiv_m(g::<f32>(0x8D4B5C).read()).fadd_m(k(K_THREE)).fmul_m(k(K_0_25));
+    let f = x(k(K_ONE)).fdiv_m(CORONAS_LIGHTS_MULT.get()).fadd_m(k(K_THREE)).fmul_m(k(K_0_25));
     let mut v = [0u16; 6];
     for (i, vi) in v.iter_mut().enumerate() {
         let o = 0x24 + i as isize * 2;
@@ -605,7 +613,7 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
 
     // the next sun vector
     let hm = i32::from(hours) * 60 + i32::from(minutes);
-    let secs16 = g::<u16>(0xB70150).read();
+    let secs16 = CLOCK_SECONDS.get();
     let idx = CURRENT_STORED_VALUE.get().wrapping_add(1) & 0xF;
     CURRENT_STORED_VALUE.set(idx);
     let ang = xi(hm).fadd(xi(i32::from(secs16)).fmul_m(k(K_1_60))).fmul_m(k(K_SUN_ANGLE));
@@ -710,21 +718,21 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
     }
 
     // underwater
-    let uw = g::<f32>(UNDER_WATERNESS).read();
+    let uw = UNDER_WATERNESS.get();
     if !jne(x(uw), x(0.0), 0x41) {
         let mut s1 = [0u32; 0x2C];
         let p1 = GPtr::<u8>::from_raw(s1.as_mut_ptr().cast());
         colour_set_ctor_call(ptmp, cur as i32, 20);
         colour_set_ctor_call(pold, next as i32, 20);
         colour_set_interpolate_call(p1, ptmp, pold, omti.to_bits(), ti.to_bits(), 0);
-        let fa = f32_of(x(k(K_ONE)).fsub_m(g::<f32>(UNDER_WATERNESS).read()));
-        colour_set_interpolate_call(out, out, p1, fa.to_bits(), g::<u32>(UNDER_WATERNESS).read(), 0);
+        let fa = f32_of(x(k(K_ONE)).fsub_m(UNDER_WATERNESS.get()));
+        colour_set_interpolate_call(out, out, p1, fa.to_bits(), UNDER_WATERNESS.ptr().cast::<u32>().read(), 0);
     }
     // tunnel
     let tn = g::<f32>(IN_TUNNELNESS).read();
     if !jne(x(tn), x(0.0), 0x41) {
         let fa = f32_of(x(k(K_ONE)).fsub_m(tn));
-        let val = g::<i32>(TUNNEL_EXTRA_COLOUR).read();
+        let val = TUNNEL_EXTRA_COLOUR.get();
         let ec = val.wrapping_rem(8);
         let adj = val.wrapping_add((val >> 31) & 7);
         let ew = (adj >> 3).wrapping_add(21);
@@ -753,8 +761,8 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
         a4(0xB79E50),
     );
     let inc = !jp(x(g::<f32>(0xB6F9B4).read()), x(k(K_M0_9)), 0x05)
-        || (g::<u8>(0xC812AC).read() == 0
-            && (player_no_rain() != 0 || cam_no_rain() != 0 || g::<u8>(0xB5F851).read() != 0));
+        || (SCRIPTS_FORCE_RAIN.get() == 0
+            && (player_no_rain() != 0 || cam_no_rain() != 0 || CUTSCENE_RUNNING.get() != 0));
     if inc {
         let n = FOG_REDUCTION.get().wrapping_add(1);
         FOG_REDUCTION.set(if n >= 0x40 { 0x40 } else { n });
@@ -777,9 +785,9 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
     }
     // the below-horizon grey
     let hg = ftol32(tab8(HORIZON_TABLE, cur).fmul_m(omti).fadd(tab8(HORIZON_TABLE, next).fmul_m(ti)));
-    let base = x(k(K_ONE)).fsub_m(g::<f32>(UNDER_WATERNESS).read()).fmul(xi(i32::from(hg as u8)));
+    let base = x(k(K_ONE)).fsub_m(UNDER_WATERNESS.get()).fmul(xi(i32::from(hg as u8)));
     for (j, a) in [0xB7C4CAusize, 0xB7C4CC, 0xB7C4CE].into_iter().enumerate() {
-        let r = xi(i32::from(g::<u16>(a).read())).fmul_m(g::<f32>(UNDER_WATERNESS).read()).fadd(base);
+        let r = xi(i32::from(g::<u16>(a).read())).fmul_m(UNDER_WATERNESS.get()).fadd(base);
         BELOW_HORIZON_GREY.ptr().cast::<u8>().wrapping_index(j as i32).write(ftol32(r) as u8);
     }
     let amb = [rd::<u32>(out, 0), rd::<u32>(out, 4), rd::<u32>(out, 8)];
@@ -874,7 +882,7 @@ fn tc_ftol(v: u32) -> i32 {
 #[hook(addr = 0x5BBAC0, conv = cdecl, name = "CTimeCycle::Initialise", expect = "81 EC E0 00 00 00")]
 pub fn initialise() {
     file_mgr_set_dir(GPtr::from_addr(0x86A784));
-    let f = GPtr::<u8>::addr(file_mgr_open_file(GPtr::from_addr(0x86A778), GPtr::from_addr(0x859C6C))) as u32;
+    let f = GPtr::<u8>::addr(file_mgr_open_file(TIMECYC_DAT.ptr().cast(), STR_RB.ptr().cast())) as u32;
     file_mgr_set_dir(GPtr::from_addr(0x858B54));
     let mut v = [0u32; 52];
     let vp = GPtr::<u32>::from_raw(v.as_mut_ptr());
@@ -963,7 +971,7 @@ pub fn initialise() {
     let a1 = X87::from_f64_exact(f64::from_bits(0x3FE9_21FB_6000_0000));
     let a2 = X87::from_f64_exact(f64::from_bits(0xC002_D97C_8000_0000));
     let c1 = a1.fcos();
-    let dir = g::<f32>(0xB7CB14);
+    let dir = TC_DIRN_LIGHT_TO_SUN.ptr().cast::<f32>();
     dir.write(f32_of(a2.fcos().fmul(c1)));
     dir.wrapping_index(1).write(f32_of(a2.fsin().fmul(c1)));
     dir.wrapping_index(2).write(f32_of(a1.fsin()));
@@ -1015,90 +1023,96 @@ const CTOR_F_U8_B: [(usize, u32); 13] = [
     (0x98, 0xB7A200),
 ];
 
-/// `CColourSet::CColourSet(int32 timeId, int32 weatherId)` (0x55F4B0, thiscall, returns `this`): every
-/// field from the `[timeId * 23 + weatherId]` entry of its table (bytes converted through `fild`;
-/// far clip / fog start from i16 tables), +0x9C as an int, +0xA8 = 1.0, +0xA4 = directional mult * 0.01.
-/// The entry jumps into the protection chunk 0x4058B7 (`movzx edi, [ecx+0xB7C3C8]`), which jumps back to
-/// 0x55F4C9.
-#[hook(addr = 0x55F4B0, conv = thiscall, name = "CColourSet::Constructor", expect = "8B 54 24 04 8B C1")]
-pub fn colour_set_ctor(this: GPtr<u8>, time_id: i32, weather_id: i32) -> GPtr<u8> {
-    let i = time_id.wrapping_mul(0x17).wrapping_add(weather_id) as u32;
-    let b = |t: u32| g::<u8>(t.wrapping_add(i) as usize).read();
-    let sb = |t: u32| g::<i8>(t.wrapping_add(i) as usize).read();
-    let sw = |t: u32| g::<i16>(t.wrapping_add(i.wrapping_mul(2)) as usize).read();
-    for (o, t) in CTOR_F_U8_A {
-        wr::<f32>(this, o as isize, f32_of(xi(i32::from(b(t)))));
+#[hook]
+impl ColourSet {
+    /// `CColourSet::CColourSet(int32 timeId, int32 weatherId)` (0x55F4B0, thiscall, returns `this`): every
+    /// field from the `[timeId * 23 + weatherId]` entry of its table (bytes converted through `fild`;
+    /// far clip / fog start from i16 tables), +0x9C as an int, +0xA8 = 1.0, +0xA4 = directional mult * 0.01.
+    /// The entry jumps into the protection chunk 0x4058B7 (`movzx edi, [ecx+0xB7C3C8]`), which jumps back to
+    /// 0x55F4C9.
+    #[hook(addr = 0x55F4B0, conv = thiscall, name = "CColourSet::Constructor", expect = "8B 54 24 04 8B C1")]
+    pub fn constructor(self, time_id: i32, weather_id: i32) -> GPtr<u8> {
+        let i = time_id.wrapping_mul(0x17).wrapping_add(weather_id) as u32;
+        let b = |t: u32| g::<u8>(t.wrapping_add(i) as usize).read();
+        let sb = |t: u32| g::<i8>(t.wrapping_add(i) as usize).read();
+        let sw = |t: u32| g::<i16>(t.wrapping_add(i.wrapping_mul(2)) as usize).read();
+        for (o, t) in CTOR_F_U8_A {
+            wr::<f32>(self.into(), o as isize, f32_of(xi(i32::from(b(t)))));
+        }
+        for (o, t) in CTOR_W_A {
+            wr::<u16>(self.into(), o as isize, u16::from(b(t)));
+        }
+        for (o, t) in CTOR_F_I8 {
+            wr::<f32>(self.into(), o as isize, f32_of(xi(i32::from(sb(t)))));
+        }
+        for (o, t) in CTOR_W_B {
+            wr::<u16>(self.into(), o as isize, u16::from(b(t)));
+        }
+        self.far_clip().write(f32_of(xi(i32::from(sw(0xB7B1D0)))));
+        self.fog_start().write(f32_of(xi(i32::from(sw(0xB7B060)))));
+        self.lights_on_ground_brightness().write(f32_of(xi(i32::from(b(0xB7AFA8)))));
+        for (o, t) in CTOR_W_C {
+            wr::<u16>(self.into(), o as isize, u16::from(b(t)));
+        }
+        for (o, t) in CTOR_F_U8_B {
+            wr::<f32>(self.into(), o as isize, f32_of(xi(i32::from(b(t)))));
+        }
+        self.high_light_min_intensity().write((u32::from(b(0xB7A148))) as i32);
+        self.water_fog_alpha().write(u16::from(b(0xB7A090)));
+        let dm = b(0xB79FD8);
+        wr::<u32>(self.into(), 0xA8, K_ONE);
+        self.illumination().write(f32_of(xi(i32::from(dm)).fmul_m(k(K_0_01))));
+        self.into()
     }
-    for (o, t) in CTOR_W_A {
-        wr::<u16>(this, o as isize, u16::from(b(t)));
-    }
-    for (o, t) in CTOR_F_I8 {
-        wr::<f32>(this, o as isize, f32_of(xi(i32::from(sb(t)))));
-    }
-    for (o, t) in CTOR_W_B {
-        wr::<u16>(this, o as isize, u16::from(b(t)));
-    }
-    wr::<f32>(this, 0x50, f32_of(xi(i32::from(sw(0xB7B1D0)))));
-    wr::<f32>(this, 0x54, f32_of(xi(i32::from(sw(0xB7B060)))));
-    wr::<f32>(this, 0x58, f32_of(xi(i32::from(b(0xB7AFA8)))));
-    for (o, t) in CTOR_W_C {
-        wr::<u16>(this, o as isize, u16::from(b(t)));
-    }
-    for (o, t) in CTOR_F_U8_B {
-        wr::<f32>(this, o as isize, f32_of(xi(i32::from(b(t)))));
-    }
-    wr::<u32>(this, 0x9C, u32::from(b(0xB7A148)));
-    wr::<u16>(this, 0xA0, u16::from(b(0xB7A090)));
-    let dm = b(0xB79FD8);
-    wr::<u32>(this, 0xA8, K_ONE);
-    wr::<f32>(this, 0xA4, f32_of(xi(i32::from(dm)).fmul_m(k(K_0_01))));
-    this
 }
 
-/// `CColourSet::Interpolate(CColourSet* a, CColourSet* b, float fa, float fb, bool ignoreSky)`
-/// (0x55F870, thiscall): every field `fa * a + fb * b` (`(a * fa) + (b * fb)` on the x87; integer fields
-/// through `fild` and `_ftol`, stored truncated to their width; the shadow strengths sign-extended). The sky
-/// group (sky / sun colours, sun size, cloud colours) only without `ignoreSky`; the ambient-before-
-/// brightness floats (+0x18..+0x20) are not touched. Field order as the original's (matters when `this`
-/// aliases an input). The original uses its `ignoreSky` argument slot as scratch (stack only).
-#[hook(addr = 0x55F870, conv = thiscall, name = "CColourSet::Interpolate", expect = "8A 44 24 14 84 C0")]
-pub fn colour_set_interpolate(this: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>, fa: u32, fb: u32, ignore_sky: u32) {
-    let (fa, fb) = (f32::from_bits(fa), f32::from_bits(fb));
-    let wu = |o: isize| {
-        let r = xi(i32::from(rd::<u16>(a, o))).fmul_m(fa).fadd(xi(i32::from(rd::<u16>(b, o))).fmul_m(fb));
-        wr::<u16>(this, o, ftol32(r) as u16);
-    };
-    let ws = |o: isize| {
-        let r = xi(i32::from(rd::<i16>(a, o))).fmul_m(fa).fadd(xi(i32::from(rd::<i16>(b, o))).fmul_m(fb));
-        wr::<u16>(this, o, ftol32(r) as u16);
-    };
-    let fl = |o: isize| {
-        let r = x(fa).fmul_m(rd::<f32>(a, o)).fadd(x(fb).fmul_m(rd::<f32>(b, o)));
-        wr::<f32>(this, o, f32_of(r));
-    };
-    if ignore_sky as u8 == 0 {
-        for o in (0x24..=0x3A).step_by(2) {
-            wu(o);
+#[hook]
+impl ColourSet {
+    /// `CColourSet::Interpolate(CColourSet* a, CColourSet* b, float fa, float fb, bool ignoreSky)`
+    /// (0x55F870, thiscall): every field `fa * a + fb * b` (`(a * fa) + (b * fb)` on the x87; integer fields
+    /// through `fild` and `_ftol`, stored truncated to their width; the shadow strengths sign-extended). The sky
+    /// group (sky / sun colours, sun size, cloud colours) only without `ignoreSky`; the ambient-before-
+    /// brightness floats (+0x18..+0x20) are not touched. Field order as the original's (matters when `this`
+    /// aliases an input). The original uses its `ignoreSky` argument slot as scratch (stack only).
+    #[hook(addr = 0x55F870, conv = thiscall, name = "CColourSet::Interpolate", expect = "8A 44 24 14 84 C0")]
+    pub fn interpolate(self, a: GPtr<u8>, b: GPtr<u8>, fa: u32, fb: u32, ignore_sky: u32) {
+        let (fa, fb) = (f32::from_bits(fa), f32::from_bits(fb));
+        let wu = |o: isize| {
+            let r = xi(i32::from(rd::<u16>(a, o))).fmul_m(fa).fadd(xi(i32::from(rd::<u16>(b, o))).fmul_m(fb));
+            wr::<u16>(self.into(), o, ftol32(r) as u16);
+        };
+        let ws = |o: isize| {
+            let r = xi(i32::from(rd::<i16>(a, o))).fmul_m(fa).fadd(xi(i32::from(rd::<i16>(b, o))).fmul_m(fb));
+            wr::<u16>(self.into(), o, ftol32(r) as u16);
+        };
+        let fl = |o: isize| {
+            let r = x(fa).fmul_m(rd::<f32>(a, o)).fadd(x(fb).fmul_m(rd::<f32>(b, o)));
+            wr::<f32>(self.into(), o, f32_of(r));
+        };
+        if ignore_sky as u8 == 0 {
+            for o in (0x24..=0x3A).step_by(2) {
+                wu(o);
+            }
+            fl(0x3C);
+            for o in (0x5C..=0x66).step_by(2) {
+                wu(o);
+            }
         }
-        fl(0x3C);
-        for o in (0x5C..=0x66).step_by(2) {
-            wu(o);
+        for o in [0x0, 0x4, 0x8, 0xC, 0x10, 0x14, 0x40, 0x44] {
+            fl(o);
         }
-    }
-    for o in [0x0, 0x4, 0x8, 0xC, 0x10, 0x14, 0x40, 0x44] {
-        fl(o);
-    }
-    for o in [0x48, 0x4A, 0x4C] {
-        ws(o);
-    }
-    for o in [0x50, 0x54, 0x78, 0x7C, 0x80, 0x84, 0x88, 0x8C, 0x90, 0x94, 0x58, 0x98] {
-        fl(o);
-    }
-    let r = xi(rd::<i32>(a, 0x9C)).fmul_m(fa).fadd(xi(rd::<i32>(b, 0x9C)).fmul_m(fb));
-    wr::<i32>(this, 0x9C, ftol32(r));
-    wu(0xA0);
-    for o in [0xA4, 0xA8, 0x68, 0x6C, 0x70, 0x74] {
-        fl(o);
+        for o in [0x48, 0x4A, 0x4C] {
+            ws(o);
+        }
+        for o in [0x50, 0x54, 0x78, 0x7C, 0x80, 0x84, 0x88, 0x8C, 0x90, 0x94, 0x58, 0x98] {
+            fl(o);
+        }
+        let r = xi(rd::<i32>(a, 0x9C)).fmul_m(fa).fadd(xi(rd::<i32>(b, 0x9C)).fmul_m(fb));
+        self.high_light_min_intensity().write(ftol32(r));
+        wu(0xA0);
+        for o in [0xA4, 0xA8, 0x68, 0x6C, 0x70, 0x74] {
+            fl(o);
+        }
     }
 }
 
@@ -1134,7 +1148,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_INITIALISE,
     HOOK_FIND_FAR_CLIP_FOR_COORS,
     HOOK_UPDATE,
-    HOOK_COLOUR_SET_CTOR,
+    HOOK_COLOUR_SET_CONSTRUCTOR,
     HOOK_COLOUR_SET_INTERPOLATE,
     HOOK_INIT_BELOW_HORIZON_GREY,
 ];

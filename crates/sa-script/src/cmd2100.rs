@@ -29,8 +29,6 @@ pub const PORTED: &[u16] = &[
     0x0891, 0x0892, 0x0893, 0x0894, 0x0895, 0x0896, 0x0897,
 ];
 
-/// `CEntryExitManager::ms_entryExitStackPosn` 0x96A7C4 (owned by sa-world; written by address as the original does).
-const ENTRY_EXIT_STACK_POSN: usize = 0x96A7C4;
 /// `.rdata`: 0x858B38 0.02f, 0x858B40 50.0f, 0x8595EC 0.017453292f, 0x858B50 0.0f, 0x858B54 "" (a zero byte)
 const K_0_02: u32 = 0x3CA3_D70A;
 const K_50: u32 = 0x4248_0000;
@@ -436,7 +434,7 @@ pub fn process_commands_2100_to_2199(s: Scr, command: u32) -> i8 {
             if sp(1) == 0 {
                 p.byte_add(0x78C).cast::<u32>().write(0);
                 if ped_is_player(p) != 0 {
-                    GPtr::<u32>::from_addr(ENTRY_EXIT_STACK_POSN).write(0);
+                    sa_world::world::entryexit::ENTRY_EXIT_STACK_POSN.ptr().cast::<u32>().write(0);
                     stop_extra_colour(0);
                 }
             }

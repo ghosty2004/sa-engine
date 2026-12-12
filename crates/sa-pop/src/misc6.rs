@@ -7,7 +7,9 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne_mask, jp5, model_info, rd, x, xi};
+
 use crate::misc::{allocate_matrix, update_matrix};
+
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -15,10 +17,14 @@ pub const GLOBALS: &[GlobalDesc] = &[];
 use sa_stream::bindings::get_2d_effect;
 use sa_world::bindings::add_light as point_lights_add_light;
 use crate::bindings::find_orientation_call;
+
 use crate::bindings::find_traffic_light_type_from_orientation as find_type_from_orientation_call;
 use sa_core::bindings::matrix_mul_vec;
 use sa_world::bindings::register_corona;
 use sa_world::bindings::store_static_shadow;
+use sa_core::view::View;
+use sa_core::views::{Entity, MatrixLink};
+use sa_stream::views::BaseModelInfo;
 orig! {
     /// `CTrafficLights::LightForCars1_Visual()` (0x49D350)
     fn light_for_cars1_visual_call() -> u8 = cdecl 0x49D350 => crate::misc::light_for_cars1_visual;
@@ -35,16 +41,16 @@ orig! {
 /// The `orig!` routing target of 0x49D520 (an ST0 result crosses `orig!` as an f64).
 #[cfg_attr(sa_phase_a, allow(dead_code))]
 pub(crate) fn find_orientation_abi(e: GPtr<u8>) -> f64 {
-    crate::misc::find_orientation_for_traffic_light_type(e).to_f64()
+    crate::misc::find_orientation_for_traffic_light_type(Entity::from(e)).to_f64()
 }
 
 /// The inlined `CPlaceable::GetMatrix`: `AllocateMatrix` + `CSimpleTransform::UpdateMatrix` when +0x14 is null.
-fn matrix(e: GPtr<u8>) -> GPtr<u8> {
-    if rd::<GPtr<u8>>(e, 0x14).is_null() {
+fn matrix(e: Entity) -> GPtr<u8> {
+    if e.matrix().get().is_null() {
         allocate_matrix(e.into());
-        update_matrix(e.byte_add(4), rd(e, 0x14));
+        update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
     }
-    rd(e, 0x14)
+    e.matrix().get().into()
 }
 
 /// `operator*(m, v)` into a fresh local, returned as bits.
@@ -109,12 +115,12 @@ fn mid(a: f32, b: f32) -> f32 {
        route = "L2", hazards = "heap-writes",
        recs = "driving,car-ai,grove-walk,police-gang",
        note = "every frame per visible traffic light; writes coronas / bright lights / point lights / static shadows / shiny texts tables and may allocate the entity matrix")]
-pub fn display_actual_light(e: GPtr<u8>) {
-    let m = matrix(e);
-    if !jp5(x(rd::<f32>(m, 0x28)), x(f32::from_bits(0x3F75_C28F))) || rd::<u32>(e, 0x1C) & 0x200 != 0 {
+pub fn display_actual_light(e: Entity) {
+    let m = MatrixLink::from(matrix(e));
+    if !jp5(x(m.up().z().read()), x(f32::from_bits(0x3F75_C28F))) || e.flags().read().bits() & 0x200 != 0 {
         return;
     }
-    let model = i32::from(rd::<i16>(e, 0x22));
+    let model = i32::from(e.model_index().read() as i16);
     let idx = |a: usize| i32::from(g::<u16>(a).read());
     let base: u32 = if [0x8CD508, 0x8CD50C, 0x8CD510, 0x8CD514, 0x8CD4FC]
         .iter()
@@ -124,26 +130,26 @@ pub fn display_actual_light(e: GPtr<u8>) {
     } else {
         1
     };
-    let orient = X87::from_f64_exact(find_orientation_call(e)).to_f32();
+    let orient = X87::from_f64_exact(find_orientation_call(e.into())).to_f32();
     let state = u32::from(if find_type_from_orientation_call(orient) == 1 {
         light_for_cars1_visual_call()
     } else {
         light_for_cars2_visual_call()
     });
-    let mi = model_info(i32::from(rd::<i16>(e, 0x22)));
-    let m = matrix(e);
+    let mi = BaseModelInfo::from(model_info(i32::from(e.model_index().read() as i16)));
+    let m = MatrixLink::from(matrix(e));
     let dot = x(g::<f32>(0xB6F9B0).read())
-        .fmul_m(rd::<f32>(m, 0x14))
-        .fadd(x(g::<f32>(0xB6F9B4).read()).fmul_m(rd::<f32>(m, 0x18)))
-        .fadd(x(g::<f32>(0xB6F9AC).read()).fmul_m(rd::<f32>(m, 0x10)));
+        .fmul_m(m.forward().y().read())
+        .fadd(x(g::<f32>(0xB6F9B4).read()).fmul_m(m.forward().z().read()))
+        .fadd(x(g::<f32>(0xB6F9AC).read()).fmul_m(m.forward().x().read()));
     let same_dir = !jne_mask(dot, X87::zero(), 0x41);
-    let count = i32::from(rd::<u8>(mi, 0xD));
+    let count = i32::from(mi.n2dfx_count().read());
     let tr = |s: u32| i32::from(g::<u8>(0x8A6214 + s as usize).read());
     let tg = |s: u32| i32::from(g::<u8>(0x8A6218 + s as usize).read());
     let tb = |s: u32| i32::from(g::<u8>(0xA9AD94 + s as usize).read());
     let mut centre = [0f32; 3];
     for i in 0..count {
-        let eff = get_2d_effect(mi, i);
+        let eff = get_2d_effect(mi.into(), i);
         if rd::<u8>(eff, 0xC) != 0 {
             continue;
         }
@@ -171,7 +177,7 @@ pub fn display_actual_light(e: GPtr<u8>) {
         let cg = ftol32(xi(tg(cs)).fmul(bright)) as u32;
         let cr = ftol32(xi(tr(cs)).fmul(bright)) as u32;
         register_corona(
-            e.addr() as u32 + i as u32,
+            e.ptr().addr() as u32 + i as u32,
             GPtr::NULL,
             cr,
             cg,
@@ -258,7 +264,7 @@ pub fn display_actual_light(e: GPtr<u8>) {
                 let gg = col(tg(state));
                 let r = col(tr(state));
                 store_static_shadow(
-                    e.addr() as u32,
+                    e.ptr().addr() as u32,
                     2,
                     g::<u32>(0xC403F4).read(),
                     GPtr::<f32>::cast::<u8>(GPtr::from_raw(centre.as_mut_ptr())),
@@ -304,7 +310,7 @@ pub fn display_actual_light(e: GPtr<u8>) {
     } else {
         return;
     };
-    let ms = g::<u32>(0xB7CB84).read();
+    let ms = sa_core::timer::TIME_MS.get();
     let t = (ms >> 1) & 0x3FFF;
     let peds = if t < 0x2EE0 {
         2

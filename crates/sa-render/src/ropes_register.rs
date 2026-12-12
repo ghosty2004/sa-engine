@@ -12,6 +12,17 @@ use crate::common::{ftol32, g, rd, wr};
 use sa_core::bindings::matrix_mul_vec;
 use sa_world::bindings::{entity_register_reference, physical_add_to_moving_list};
 use sa_world::world::entity::entity_vset_is_static;
+use sa_core::rdata;
+use sa_world::views::Rope;
+use sa_core::views::EntityFlags;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CRopes::m_nRopeIdCreationCounter` (0xB781F8).
+    pub static ROPE_ID_COUNTER @ 0xB781F8: u32 = 0;
+}
+
 orig! {
     /// `CRope::CreateHookObjectForRope()` (0x556070)
     fn rope_create_hook_object(rope: GPtr<u8>) = thiscall 0x556070 => crate::mvpb_r1::rope_create_hook_object;
@@ -33,34 +44,34 @@ fn fcopy(v: f32) -> f32 {
 /// `segments[k] = (segments[k-1].x op len, y, z)` or, `along_z`, `(x, y, z - len)` (the x87 operand order of the
 /// two unrolled loops: `len + x`, `x - len`, `z - len`; x87 results stored as f32, the untouched x copied raw
 /// in the vertical case and through `fld`/`fstp` in the horizontal one, y and z always through `fld`/`fstp`).
-fn place_segment(rope: GPtr<u8>, k: usize, along_z: bool) {
-    let len = X87::from_f32(rd::<f32>(rope, 0x30C));
+fn place_segment(rope: Rope, k: usize, along_z: bool) {
+    let len = X87::from_f32(rope.total_length().read());
     let prev = (k as isize - 1) * 12;
     let cur = k as isize * 12;
     if along_z {
-        let xb = rd::<u32>(rope, prev);
-        let y = fcopy(rd::<f32>(rope, prev + 4));
-        let z = X87::from_f32(rd::<f32>(rope, prev + 8)).fsub(len).to_f32();
-        wr::<u32>(rope, cur, xb);
-        wr::<f32>(rope, cur + 4, y);
-        wr::<f32>(rope, cur + 8, z);
+        let xb = rd::<u32>(rope.into(), prev);
+        let y = fcopy(rd::<f32>(rope.into(), prev + 4));
+        let z = X87::from_f32(rd::<f32>(rope.into(), prev + 8)).fsub(len).to_f32();
+        wr::<u32>(rope.into(), cur, xb);
+        wr::<f32>(rope.into(), cur + 4, y);
+        wr::<f32>(rope.into(), cur + 8, z);
     } else {
-        let px = rd::<f32>(rope, prev);
+        let px = rd::<f32>(rope.into(), prev);
         let xv = if k & 1 != 0 {
             len.fadd_m(px)
         } else {
             X87::from_f32(px).fsub(len)
         }
         .to_f32();
-        let y = fcopy(rd::<f32>(rope, prev + 4));
-        let z = fcopy(rd::<f32>(rope, prev + 8));
-        wr::<f32>(rope, cur, xv);
-        wr::<f32>(rope, cur + 4, y);
-        wr::<f32>(rope, cur + 8, z);
+        let y = fcopy(rd::<f32>(rope.into(), prev + 4));
+        let z = fcopy(rd::<f32>(rope.into(), prev + 8));
+        wr::<f32>(rope.into(), cur, xv);
+        wr::<f32>(rope.into(), cur + 4, y);
+        wr::<f32>(rope.into(), cur + 8, z);
         let rel = 0x180 + cur;
-        wr::<u32>(rope, rel, 0);
-        wr::<u32>(rope, rel + 4, 0);
-        wr::<u32>(rope, rel + 8, 0);
+        wr::<u32>(rope.into(), rel, 0);
+        wr::<u32>(rope.into(), rel + 4, 0);
+        wr::<u32>(rope.into(), rel + 8, 0);
     }
 }
 
@@ -165,7 +176,7 @@ pub fn ropes_register_rope(
     wr::<u32>(r, 0x30C, len);
     let along_z = (4..=7).contains(&ty);
     for k in 1..32 {
-        place_segment(r, k, along_z);
+        place_segment(r.into(), k, along_z);
     }
     rope_create_hook_object(r);
     1
@@ -221,14 +232,14 @@ pub fn ropes_find_coors_along_rope(id: u32, along: f32, pos: GPtr<f32>, speed: G
         return 0;
     };
     let zero = g::<f32>(0x858B50).read();
-    let top = g::<f32>(0x863E2C).read();
+    let top = rdata::NINE_HUNDRED_NINETY_NINE_THOUSANDTHS.get();
     let mut s = X87::from_f32(along);
     if !X87::from_f32(zero).fcom(s).test_any(0x41) {
         s = X87::from_f32(zero);
     } else if !X87::from_f32(top).fcom(s).test_parity(5) {
         s = X87::from_f32(top);
     }
-    let s = s.fmul_m(g::<f32>(0x863E28).read());
+    let s = s.fmul_m(rdata::THIRTY_ONE.get());
     let n = ftol32(s);
     let f = s.fsub(X87::from_i32(n));
     let next = (n as isize * 3 + 3) * 4;
@@ -249,8 +260,6 @@ pub fn ropes_find_coors_along_rope(id: u32, along: f32, pos: GPtr<f32>, speed: G
     1
 }
 
-/// `CRopes::m_nRopeIdCreationCounter` (0xB781F8).
-const ROPE_ID_COUNTER: usize = 0xB781F8;
 
 /// `CRopes::CreateRopeForSwatPed(const CVector& pos)` (0x558D10, cdecl): id = counter + 0x64,
 /// `RegisterRope(id, 8, pos, true, 0, false, null, 4000)`; a negative result → -1, else the counter goes up
@@ -258,12 +267,12 @@ const ROPE_ID_COUNTER: usize = 0xB781F8;
 #[hook(addr = 0x558D10, conv = cdecl, name = "CRopes::CreateRopeForSwatPed", expect = "8B 44 24 04 8B 10 56",
        route = "L2", hazards = "heap-writes")]
 pub fn ropes_create_rope_for_swat_ped(pos: GPtr<u32>) -> i32 {
-    let id = g::<u32>(ROPE_ID_COUNTER).read().wrapping_add(0x64);
+    let id = ROPE_ID_COUNTER.get().wrapping_add(0x64);
     let (x, y, z) = (pos.read(), pos.wrapping_index(1).read(), pos.wrapping_index(2).read());
     if (ropes_register_rope(id, 8, x, y, z, 1, 0, 0, GPtr::NULL, 0xFA0) as i32) < 0 {
         return -1;
     }
-    let c = g::<u32>(ROPE_ID_COUNTER);
+    let c = ROPE_ID_COUNTER.ptr();
     c.write(c.read().wrapping_add(1) & 0xFF);
     id as i32
 }
@@ -287,14 +296,14 @@ pub const HOOKS: &[HookReg] = &[
 /// original's argument is passed on without a null test, as here.)
 #[hook(addr = 0x5569C0, conv = thiscall, name = "CRope::PickUpObject", this = "CRope", expect = "83 EC 18 53 56 8B D9",
        unverified = "frontier2-c19", route = "L2", hazards = "heap-writes")]
-pub fn rope_pick_up_object(this: GPtr<u8>, obj: GPtr<u8>) {
-    let slot = this.byte_add(0x318);
+pub fn rope_pick_up_object(this: Rope, obj: GPtr<u8>) {
+    let slot = this.ptr().byte_add(0x318);
     let cur = rd::<GPtr<u8>>(slot, 0);
     if cur == obj {
         return;
     }
     if !cur.is_null() {
-        crate::generated::generated_leaf_logic::g_crope_release_picked_up_object_556030(this.addr() as u32);
+        crate::generated::generated_leaf_logic::g_crope_release_picked_up_object_556030(this.ptr().addr() as u32);
     }
     wr::<u32>(slot, 0, obj.addr() as u32);
     entity_register_reference(obj.into(), slot);
@@ -305,14 +314,14 @@ pub fn rope_pick_up_object(this: GPtr<u8>, obj: GPtr<u8>) {
     let held = rd::<GPtr<u8>>(slot, 0);
     let r = matrix_mul_vec(GPtr::from_raw(out.as_mut_ptr()).cast(), rd(held, 0x14), GPtr::from_raw(v.as_mut_ptr()).cast());
     let (px, py, pz) = (rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8));
-    let hook_obj = rd::<GPtr<u8>>(this, 0x314);
-    let m = rd::<GPtr<u8>>(hook_obj, 0x14);
-    let (dst, o) = if m.is_null() { (hook_obj, 4) } else { (m, 0x30) };
+    let hook_obj = this.attached_entity().get();
+    let m = hook_obj.matrix().get();
+    let (dst, o) = if m.is_null() { (GPtr::<u8>::from(hook_obj), 4) } else { (GPtr::from(m), 0x30) };
     wr::<f32>(dst, o, fcopy(px));
     wr::<f32>(dst, o + 4, fcopy(py));
     wr::<f32>(dst, o + 8, fcopy(pz));
-    let h = rd::<GPtr<u8>>(this, 0x314);
-    wr::<u32>(h, 0x1C, rd::<u32>(h, 0x1C) & !1);
+    let h = this.attached_entity().get();
+    h.flags().write(EntityFlags::from_bits_retain(h.flags().read().bits() & !1));
     let held = rd::<GPtr<u8>>(slot, 0);
     wr::<u32>(held, 0x40, rd::<u32>(held, 0x40) | 0x200_0000);
     let ty = rd::<u8>(obj, 0x36);

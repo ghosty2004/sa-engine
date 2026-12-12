@@ -8,6 +8,10 @@ use sa_core::{hook, orig};
 
 use crate::common::{ftol32, g, jne, k, rd, wr, x, xi};
 use sa_core::timer::TIME_MS;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use sa_world::world::cworld::PLAYER_IN_FOCUS;
+use crate::views::{RealTimeShadowManager, StaticShadow};
+use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
@@ -41,8 +45,6 @@ const K_ONE: u32 = 0x3F80_0000;
 const K_HALF: u32 = 0x3F00_0000;
 /// 0.09 (0x85B324): `GetRealTimeShadow`'s squared vehicle speed limit.
 const K_SPEED2: u32 = 0x3DB8_51EC;
-/// `CWorld::PlayerInFocus` (u8).
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 /// `CWorld::Players` (CPlayerInfo, 0x190 bytes; `m_pPed` at +0).
 const PLAYERS: usize = 0xB7CD98;
 
@@ -66,7 +68,7 @@ pub fn shadow_camera_make_gradient_raster(this: GPtr<u8>) -> GPtr<u8> {
     let raster: GPtr<u8> = rd(cam, 0x60);
     let width: i32 = rd(raster, 0xC);
     let height: i32 = rd(raster, 0x10);
-    let engine: GPtr<u8> = g::<GPtr<u8>>(0xC97B24).read();
+    let engine: GPtr<u8> = RW_ENGINE_INSTANCE.get();
     let z: f32 = rd(engine, 0x18);
     if height < 1 {
         return GPtr::NULL;
@@ -100,26 +102,29 @@ pub fn shadow_camera_make_gradient_raster(this: GPtr<u8>) -> GPtr<u8> {
     raster
 }
 
-/// `CStaticShadow::Free()` (0x707670): the poly bunch chain (+4, linked through +0x54) is prepended
-/// to `pEmptyBunchList`; +4 and the id +0 cleared.
-#[hook(addr = 0x707670, conv = thiscall, name = "CStaticShadow::Free", expect = "8B 41 04 85 C0", this = "CStaticShadow")]
-pub fn static_shadow_free(this: GPtr<u8>) {
-    let first: GPtr<u8> = rd(this, 4);
-    if !first.is_null() {
-        let old = EMPTY_BUNCH_LIST.get();
-        EMPTY_BUNCH_LIST.set(first.addr() as u32);
-        let mut last = first;
-        loop {
-            let next: GPtr<u8> = rd(last, 0x54);
-            if next.is_null() {
-                break;
+#[hook]
+impl StaticShadow {
+    /// `CStaticShadow::Free()` (0x707670): the poly bunch chain (+4, linked through +0x54) is prepended
+    /// to `pEmptyBunchList`; +4 and the id +0 cleared.
+    #[hook(addr = 0x707670, conv = thiscall, name = "CStaticShadow::Free", expect = "8B 41 04 85 C0", this = "CStaticShadow")]
+    pub fn free(self) {
+        let first: GPtr<u8> = rd(self.into(), 4);
+        if !first.is_null() {
+            let old = EMPTY_BUNCH_LIST.get();
+            EMPTY_BUNCH_LIST.set(first.addr() as u32);
+            let mut last = first;
+            loop {
+                let next: GPtr<u8> = rd(last, 0x54);
+                if next.is_null() {
+                    break;
+                }
+                last = next;
             }
-            last = next;
+            wr(last, 0x54, old);
         }
-        wr(last, 0x54, old);
+        wr::<u32>(self.into(), 4, 0);
+        self.id().write(0);
     }
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 0, 0);
 }
 
 /// `CShadows::TidyUpShadows()` (0x707770): every permanent shadow's type byte (+0x32) = 0.
@@ -186,36 +191,39 @@ pub fn set_render_mode_for_shadow_type(ty: u32) {
     rw_render_state_set(0xB, dst);
 }
 
-/// `CRealTimeShadowManager::Init()` (0x7067C0): once (`m_bInitialised` +0): 16 `new CRealTimeShadow`
-/// (0x4C bytes, constructor inlined: +0 / +8 / +0xC / +0x14 / +0x18 / +0x1C / +0x28 = 0, +0x24 = -1, bytes
-/// +4 / +5 / +0x10 / +0x20 = 0; a failed allocation stores null and still calls `Create` on it) into
-/// +4.., each `Create(true, 4, true)`; the two shadow cameras +0x44 / +0x4C created with size power 6,
-/// the gradient raster of +0x4C made; +0 = 1.
-#[hook(addr = 0x7067C0, conv = thiscall, name = "CRealTimeShadowManager::Init", expect = "53 57 8B F9 8A 07", this = "CRealTimeShadowManager")]
-pub fn real_time_shadow_manager_init(this: GPtr<u8>) {
-    if rd::<u8>(this, 0) != 0 {
-        return;
-    }
-    for i in 0..16 {
-        let p = operator_new(0x4C);
-        if !p.is_null() {
-            for o in [8, 0xC, 0x14, 0x18, 0] {
-                wr::<u32>(p, o, 0);
-            }
-            wr::<i32>(p, 0x24, -1);
-            wr::<u32>(p, 0x28, 0);
-            wr::<u32>(p, 0x1C, 0);
-            for o in [0x10, 0x20, 4, 5] {
-                wr::<u8>(p, o, 0);
-            }
+#[hook]
+impl RealTimeShadowManager {
+    /// `CRealTimeShadowManager::Init()` (0x7067C0): once (`m_bInitialised` +0): 16 `new CRealTimeShadow`
+    /// (0x4C bytes, constructor inlined: +0 / +8 / +0xC / +0x14 / +0x18 / +0x1C / +0x28 = 0, +0x24 = -1, bytes
+    /// +4 / +5 / +0x10 / +0x20 = 0; a failed allocation stores null and still calls `Create` on it) into
+    /// +4.., each `Create(true, 4, true)`; the two shadow cameras +0x44 / +0x4C created with size power 6,
+    /// the gradient raster of +0x4C made; +0 = 1.
+    #[hook(addr = 0x7067C0, conv = thiscall, name = "CRealTimeShadowManager::Init", expect = "53 57 8B F9 8A 07", this = "CRealTimeShadowManager")]
+    pub fn init(self) {
+        if (self.initialised().read() as u8) != 0 {
+            return;
         }
-        wr(this, 4 + i * 4, p);
-        real_time_shadow_create(p, 1, 4, 1);
+        for i in 0..16 {
+            let p = operator_new(0x4C);
+            if !p.is_null() {
+                for o in [8, 0xC, 0x14, 0x18, 0] {
+                    wr::<u32>(p, o, 0);
+                }
+                wr::<i32>(p, 0x24, -1);
+                wr::<u32>(p, 0x28, 0);
+                wr::<u32>(p, 0x1C, 0);
+                for o in [0x10, 0x20, 4, 5] {
+                    wr::<u8>(p, o, 0);
+                }
+            }
+            wr(self.into(), 4 + i * 4, p);
+            real_time_shadow_create(p, 1, 4, 1);
+        }
+        shadow_camera_create(self.ptr().byte_add(0x44), 6);
+        shadow_camera_create(self.ptr().byte_add(0x4C), 6);
+        shadow_camera_make_gradient_raster(self.ptr().byte_add(0x4C));
+        self.initialised().write(1_i8);
     }
-    shadow_camera_create(this.byte_add(0x44), 6);
-    shadow_camera_create(this.byte_add(0x4C), 6);
-    shadow_camera_make_gradient_raster(this.byte_add(0x4C));
-    wr::<u8>(this, 0, 1);
 }
 
 /// `CShadows::CalcPedShadowValues(CVector sunPos, float* frontX, float* frontY, float* sideX,
@@ -256,55 +264,58 @@ pub fn calc_ped_shadow_values(
     }
 }
 
-/// `CRealTimeShadowManager::GetRealTimeShadow(CPhysical*)` (0x706970): a shadow for the entity unless
-/// the manager is not initialised or the player's vehicle moves faster than `0.09` (squared speed,
-/// x87 order x, y, z; `test ah, 0x41`: unordered allows). A ped (type 3) whose +0x598 is null skips the
-/// speed test and takes shadow 0 (+4); everything else takes the last free one (owner +0 null) of
-/// shadows 1..15 (+8..+0x40). The chosen shadow is set up for the entity, stored in the entity's
-/// +0x134, flags +4 = 1, +5 = 0. Returns it (or null). gta-reversed has the shadow-0 test inverted.
-#[hook(addr = 0x706970, conv = thiscall, name = "CRealTimeShadowManager::GetRealTimeShadow", expect = "53 55 8B 6C 24 0C", this = "CRealTimeShadowManager")]
-pub fn get_real_time_shadow(this: GPtr<u8>, e: GPtr<u8>) -> GPtr<u8> {
-    let mut allow = true;
-    let first = rd::<u8>(e, 0x36) & 7 == 3 && rd::<u32>(e, 0x598) == 0;
-    if !first {
-        let focus = u32::from(g::<u8>(PLAYER_IN_FOCUS).read());
-        let ped: GPtr<u8> = g::<GPtr<u8>>(PLAYERS + (focus * 0x190) as usize).read();
-        let veh: GPtr<u8> = rd(ped, 0x58C);
-        if rd::<u8>(ped, 0x46D) & 1 != 0 && !veh.is_null() {
-            let (vx, vy, vz) = (x(rd(veh, 0x44)), x(rd(veh, 0x48)), x(rd(veh, 0x4C)));
-            let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
-            if !jne(s, x(k(K_SPEED2)), 0x41) {
-                allow = false;
+#[hook]
+impl RealTimeShadowManager {
+    /// `CRealTimeShadowManager::GetRealTimeShadow(CPhysical*)` (0x706970): a shadow for the entity unless
+    /// the manager is not initialised or the player's vehicle moves faster than `0.09` (squared speed,
+    /// x87 order x, y, z; `test ah, 0x41`: unordered allows). A ped (type 3) whose +0x598 is null skips the
+    /// speed test and takes shadow 0 (+4); everything else takes the last free one (owner +0 null) of
+    /// shadows 1..15 (+8..+0x40). The chosen shadow is set up for the entity, stored in the entity's
+    /// +0x134, flags +4 = 1, +5 = 0. Returns it (or null). gta-reversed has the shadow-0 test inverted.
+    #[hook(addr = 0x706970, conv = thiscall, name = "CRealTimeShadowManager::GetRealTimeShadow", expect = "53 55 8B 6C 24 0C", this = "CRealTimeShadowManager")]
+    pub fn get_real_time_shadow(self, e: GPtr<u8>) -> GPtr<u8> {
+        let mut allow = true;
+        let first = rd::<u8>(e, 0x36) & 7 == 3 && rd::<u32>(e, 0x598) == 0;
+        if !first {
+            let focus = u32::from(PLAYER_IN_FOCUS.get());
+            let ped: GPtr<u8> = g::<GPtr<u8>>(PLAYERS + (focus * 0x190) as usize).read();
+            let veh: GPtr<u8> = rd(ped, 0x58C);
+            if rd::<u8>(ped, 0x46D) & 1 != 0 && !veh.is_null() {
+                let (vx, vy, vz) = (x(rd(veh, 0x44)), x(rd(veh, 0x48)), x(rd(veh, 0x4C)));
+                let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
+                if !jne(s, x(k(K_SPEED2)), 0x41) {
+                    allow = false;
+                }
             }
         }
-    }
-    if rd::<u8>(this, 0) == 0 || !allow {
-        return GPtr::NULL;
-    }
-    let mut sh = GPtr::<u8>::NULL;
-    if first {
-        sh = rd(this, 4);
-    } else {
-        for i in 1..16 {
-            let c: GPtr<u8> = rd(this, 4 + i * 4);
-            if rd::<u32>(c, 0) == 0 {
-                sh = c;
+        if (self.initialised().read() as u8) == 0 || !allow {
+            return GPtr::NULL;
+        }
+        let mut sh = GPtr::<u8>::NULL;
+        if first {
+            sh = rd(self.into(), 4);
+        } else {
+            for i in 1..16 {
+                let c: GPtr<u8> = rd(self.into(), 4 + i * 4);
+                if rd::<u32>(c, 0) == 0 {
+                    sh = c;
+                }
             }
         }
+        if !sh.is_null() {
+            real_time_shadow_setup_for_this_entity(sh, e);
+            wr(e, 0x134, sh);
+            wr::<u8>(sh, 4, 1);
+            wr::<u8>(sh, 5, 0);
+        }
+        sh
     }
-    if !sh.is_null() {
-        real_time_shadow_setup_for_this_entity(sh, e);
-        wr(e, 0x134, sh);
-        wr::<u8>(sh, 4, 1);
-        wr::<u8>(sh, 5, 0);
-    }
-    sh
 }
 
 pub const HOOKS: &[HookReg] = &[
     HOOK_SHADOW_CAMERA_MAKE_GRADIENT_RASTER,
     HOOK_CALC_PED_SHADOW_VALUES,
-    HOOK_GET_REAL_TIME_SHADOW,
+    HOOK_REAL_TIME_SHADOW_MANAGER_GET_REAL_TIME_SHADOW,
     HOOK_STATIC_SHADOW_FREE,
     HOOK_TIDY_UP_SHADOWS,
     HOOK_UPDATE_STATIC_SHADOWS,

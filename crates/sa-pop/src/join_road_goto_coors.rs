@@ -9,11 +9,15 @@ use sa_core::hook;
 
 use crate::common::{g, rd, wr, x};
 
+
 use crate::bindings::get_position as node_get_position;
 use crate::bindings::join_car_with_road_system;
+
 use crate::bindings::find_links_to_go_with_these_nodes;
+
 use crate::bindings::remove_one_path_node as auto_pilot_remove_one_path_node;
 use crate::bindings::do_path_search;
+
 
 /// `ThePaths`: the `this` of `RemoveBadStartNode` comes out of the no-CD VM 0xCB73E0 (descriptor 0x155FFEC, called
 /// at 0x156A590 with the flags and EAX saved around it). Evaluated on the exe image (unicorn, 293 instructions, no
@@ -24,6 +28,8 @@ const THE_PATHS_FROM_VM: usize = 0x96F050;
 const EMPTY_NODE_ADDRESS: usize = 0x8A5F44;
 
 use sa_world::world::common::entity_pos;
+use sa_core::view::View;
+use sa_world::views::{AutoPilot, Vehicle};
 
 /// `CPathFind::RemoveBadStartNode(CVector pos, CNodeAddress* nodes, int16* count)` (0x44E4F0, thiscall, `ret 0x14`;
 /// not in the catalogue: its only caller is 0x156A596 below, with `this` from the VM).
@@ -58,7 +64,7 @@ fn remove_bad_start_node(this: GPtr<u8>, px: f32, py: f32, nodes: GPtr<u32>, cou
     let dx1 = x(ra.read()).fsub_m(px);
     let dx0 = x(rb.read()).fsub_m(px);
     let sum = yprod.fadd(dx1.fmul(dx0));
-    if sum.fcom(x(g::<f32>(0x858B50).read())).test_parity(0x05) {
+    if sum.fcom(x(sa_core::rdata::ZERO.get())).test_parity(0x05) {
         return;
     }
     let n = count.read().wrapping_sub(1);
@@ -83,13 +89,13 @@ fn remove_bad_start_node(this: GPtr<u8>, px: f32, py: f32, nodes: GPtr<u32>, cou
 #[hook(addr = 0x42F870, conv = cdecl, name = "CCarCtrl::JoinCarWithRoadSystemGotoCoors", expect = "E9 2B AC 13 01",
        route = "L2", hazards = "heap-writes", recs = "intro",
        note = "RemoveBadStartNode (0x44E4F0, not catalogued) is ported inline; its this comes from the no-CD VM (evaluated: 0x96F050)")]
-pub fn join_car_with_road_system_goto_coors(veh: GPtr<u8>, coors: GPtr<u32>, _unused: u32, for_boats: u32) -> u8 {
+pub fn join_car_with_road_system_goto_coors(veh: Vehicle, coors: GPtr<u32>, _unused: u32, for_boats: u32) -> u8 {
     for i in 0..3 {
-        wr::<u32>(veh, 0x3EC + 4 * i, coors.wrapping_index(i as i32).read());
+        wr::<u32>(veh.into(), 0x3EC + 4 * i, coors.wrapping_index(i as i32).read());
     }
-    let p = entity_pos(veh);
-    let water = (for_boats & 0xFFFF_FF00) | u32::from(rd::<u16>(veh, 0x22) == 0x21B);
-    let one_side = u32::from((rd::<u8>(veh, 0x3DB) >> 6) & 1);
+    let p = entity_pos(veh.into());
+    let water = (for_boats & 0xFFFF_FF00) | u32::from(veh.model_index().read() == 0x21B);
+    let one_side = u32::from((veh.auto_pilot().car_ctrl_flags().read().bits() >> 6) & 1);
     let empty = g::<u32>(EMPTY_NODE_ADDRESS).read();
     let far = f32::from_bits(0x4974_23FE);
     do_path_search(
@@ -102,8 +108,8 @@ pub fn join_car_with_road_system_goto_coors(veh: GPtr<u8>, coors: GPtr<u32>, _un
         f32::from_bits(coors.read()),
         f32::from_bits(coors.wrapping_index(1).read()),
         f32::from_bits(coors.wrapping_index(2).read()),
-        veh.byte_add(0x3F8).cast(),
-        veh.byte_add(0x418).cast(),
+        veh.ptr().byte_add(0x3F8).cast(),
+        veh.ptr().byte_add(0x418).cast(),
         8,
         GPtr::NULL,
         far,
@@ -114,28 +120,28 @@ pub fn join_car_with_road_system_goto_coors(veh: GPtr<u8>, coors: GPtr<u32>, _un
         water,
         for_boats,
     );
-    let p = entity_pos(veh);
+    let p = entity_pos(veh.into());
     remove_bad_start_node(
         g(THE_PATHS_FROM_VM),
         rd::<f32>(p, 0),
         rd::<f32>(p, 4),
-        veh.byte_add(0x3F8).cast(),
-        veh.byte_add(0x418).cast(),
+        veh.ptr().byte_add(0x3F8).cast(),
+        veh.ptr().byte_add(0x418).cast(),
     );
-    if rd::<i16>(veh, 0x418) >= 2 {
-        let ap = veh.byte_add(0x390);
-        wr::<u32>(ap, 0, rd::<u32>(veh, 0x3F8));
-        wr::<u16>(veh, 0x398, 0xFFFF);
-        auto_pilot_remove_one_path_node(ap);
-        wr::<u32>(veh, 0x394, rd::<u32>(veh, 0x3F8));
-        auto_pilot_remove_one_path_node(ap);
-        find_links_to_go_with_these_nodes(veh);
-        wr::<u8>(veh, 0x3B7, 0);
-        wr::<u8>(veh, 0x3B8, 0);
+    if (veh.auto_pilot().path_find_nodes_count().read() as i16) >= 2 {
+        let ap = AutoPilot::from(veh.ptr().byte_add(0x390));
+        ap.current_address().packed().write(veh.auto_pilot().path_find_nodes_info().at(0).packed().read());
+        veh.auto_pilot().ending_route_node().area_id().write(0xFFFF);
+        auto_pilot_remove_one_path_node(ap.into());
+        veh.auto_pilot().starting_route_node().packed().write(veh.auto_pilot().path_find_nodes_info().at(0).packed().read());
+        auto_pilot_remove_one_path_node(ap.into());
+        find_links_to_go_with_these_nodes(veh.into());
+        veh.auto_pilot().current_lane().write(0);
+        veh.auto_pilot().next_lane().write(0);
         0
     } else {
-        join_car_with_road_system(veh);
-        wr::<i16>(veh, 0x418, 0);
+        join_car_with_road_system(veh.into());
+        veh.auto_pilot().path_find_nodes_count().write(0);
         1
     }
 }

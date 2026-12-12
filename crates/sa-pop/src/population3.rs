@@ -6,6 +6,7 @@ use sa_core::{hook, orig};
 
 use crate::common::{g, jne_mask, jp5, model_info, rand_at, rd, wr, x};
 
+
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
@@ -76,7 +77,7 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
         return GPtr::from_addr(0);
     }
     let cheat = |a: usize| g::<u8>(a).read() != 0;
-    let ped = match ty {
+    let ped = Ped::from(match ty {
         _ if !(4..=31).contains(&ty) || ty == 21 => GPtr::from_addr(make_wander_slot as usize),
         6 => {
             let m = ped_new(0x7C4);
@@ -98,7 +99,7 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
                 civilian_ped_ctor(m, ty, model)
             }
         }
-    };
+    });
     if (ty == 4 || ty == 5) && (cheat(0x969140) || cheat(0x96913E)) {
         // armed civilians: `rand() % 5` (idiv) through the jump table 0x612CB4
         let weapon = match rand_at(0x61279C) % 5 {
@@ -110,11 +111,11 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
             _ => make_wander_slot,
         };
         if weapon != 0 {
-            give_weapon(ped, weapon);
+            give_weapon(ped.into(), weapon);
         }
     }
     if ty == 0xD && cheat(0x96915C) {
-        give_weapon(ped, 8);
+        give_weapon(ped.into(), 8);
     } else if (7..=16).contains(&ty) && random_int_in_range(0, 100) < 0x21 {
         let r = random_int_in_range(0, 100);
         let off = ((ty - 7) * 16) as usize;
@@ -134,7 +135,7 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
             w0
         };
         if weapon != 0 {
-            give_weapon(ped, weapon);
+            give_weapon(ped.into(), weapon);
         }
     }
     // 0x6129D5
@@ -143,22 +144,22 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
         pos.wrapping_index(1).read(),
         pos.wrapping_index(2).read(),
     );
-    let m = rd::<GPtr<u8>>(ped, 0x14);
+    let m = ped.matrix().get();
     if m.is_null() {
-        ped.byte_add(4).cast::<f32>().write(px);
-        ped.byte_add(8).cast::<f32>().write(py);
-        ped.byte_add(0xC).cast::<f32>().write(pz);
+        ped.ptr().byte_add(4).cast::<f32>().write(px);
+        ped.ptr().byte_add(8).cast::<f32>().write(py);
+        ped.ptr().byte_add(0xC).cast::<f32>().write(pz);
     } else {
-        m.byte_add(0x30).cast::<f32>().write(px);
-        rd::<GPtr<u8>>(ped, 0x14).byte_add(0x34).cast::<f32>().write(py);
-        rd::<GPtr<u8>>(ped, 0x14).byte_add(0x38).cast::<f32>().write(pz);
+        m.ptr().byte_add(0x30).cast::<f32>().write(px);
+        ped.matrix().get().ptr().byte_add(0x34).cast::<f32>().write(py);
+        ped.matrix().get().ptr().byte_add(0x38).cast::<f32>().write(pz);
     }
-    placeable_set_orientation(ped, 0.0, 0.0, 0.0);
-    world_add(ped);
+    placeable_set_orientation(ped.into(), 0.0, 0.0, 0.0);
+    world_add(ped.into());
     if make_wander == 0 {
-        return ped;
+        return ped.into();
     }
-    if rd::<u32>(ped, 0x598) == 6 {
+    if (ped.ped_type().read() as u32) == 6 {
         let t = task_new(0x50);
         let t = if t.is_null() {
             t
@@ -166,17 +167,17 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
             let dir = random_int_in_range(0, 8);
             task_wander_cop_ctor(t, 4, dir as u32)
         };
-        task_manager_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 3, 0);
+        task_manager_set_task(ped.intelligence().read().byte_add(4), t, 3, 0);
         let t2 = task_new(0x20);
         let t2 = if t2.is_null() {
             t2
         } else {
             task_stand_still_ctor(t2, 0, 1, 0, 8.0)
         };
-        task_manager_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t2, 4, 0);
+        task_manager_set_task(ped.intelligence().read().byte_add(4), t2, 4, 0);
     } else {
-        let intel = rd::<GPtr<u8>>(ped, 0x47C);
-        let t = get_wander_task_by_ped_type(ped);
+        let intel = ped.intelligence().read();
+        let t = get_wander_task_by_ped_type(ped.into());
         task_manager_set_task(intel.byte_add(4), t, 4, 0);
     }
     if cheat(0x96915D) && ty == 0x16 {
@@ -185,17 +186,17 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
         let evp = GPtr::from_raw(ev.as_mut_ptr());
         event_player_ctor(evp.cast::<u8>(), find_player_ped(-1));
         wr::<u16>(evp.cast(), 0xE, 0x4BC);
-        event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp.cast(), 0);
+        event_group_add(ped.intelligence().read().byte_add(0x68), evp.cast(), 0);
         let w = random_int_in_range(0xA, 0xE) as u32;
-        ped_give_delayed_weapon(ped, w as i32, 0);
-        ped_set_current_weapon_type(ped, w as i32);
+        ped_give_delayed_weapon(ped.into(), w as i32, 0);
+        ped_set_current_weapon_type(ped.into(), w as i32);
         event_player_dtor(evp.cast::<u8>());
     }
     if cheat(0x96913E) {
         // 0x612B6B: the nearest other ped of the pool (descending slots, squared 3D distance, `jp` keeps the
         // first of equals) gets a hate-acquaintance event (vtable 0x858E68, type word 0x3E8). The original keeps
         // the best distance in its own `type` argument slot (callers only pop it; not reproduced).
-        let pool = g::<GPtr<u8>>(0xB74490).read();
+        let pool = sa_core::pool::PED_POOL.get().cast::<u8>();
         let flags = rd::<GPtr<u8>>(pool, 4);
         let mut best = GPtr::<u8>::NULL;
         let mut best_d = 0f32;
@@ -205,12 +206,12 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
             if flags.byte_add(i as isize).read() & 0x80 != 0 {
                 continue;
             }
-            let other = rd::<GPtr<u8>>(g::<GPtr<u8>>(0xB74490).read(), 0).byte_add(i as isize * 0x7C4);
-            if other.is_null() || other == ped {
+            let other = rd::<GPtr<u8>>(sa_core::pool::PED_POOL.get().cast::<u8>(), 0).byte_add(i as isize * 0x7C4);
+            if other.is_null() || other == ped.ptr() {
                 continue;
             }
             let c = ped_pos(other);
-            let a = ped_pos(ped);
+            let a = ped_pos(ped.into());
             let dz = x(a.wrapping_index(2).read()).fsub_m(c.wrapping_index(2).read());
             let dy = x(a.wrapping_index(1).read()).fsub_m(c.wrapping_index(1).read());
             let dx = x(a.read()).fsub_m(c.read());
@@ -226,12 +227,12 @@ pub fn add_ped(ty: u32, model: u32, pos: GPtr<f32>, make_wander_slot: u32) -> GP
             event_acquaintance_ped_ctor(GPtr::<u8>::addr(evp.cast::<u8>()) as u32, best.addr() as u32);
             evp.write(0x0085_8E68);
             wr::<u16>(evp.cast(), 0xE, 0x3E8);
-            event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp.cast(), 0);
+            event_group_add(ped.intelligence().read().byte_add(0x68), evp.cast(), 0);
             evp.write(0x0085_8E68);
             event_acquaintance_ped_dtor(evp);
         }
     }
-    ped
+    ped.into()
 }
 
 use sa_world::world::common::entity_pos_f as ped_pos;
@@ -242,6 +243,8 @@ use sa_world::bindings::dtor_4aeea0 as event_player_dtor;
 use sa_world::bindings::event_acquaintance_ped_dtor;
 use sa_world::bindings::ped_set_current_weapon as ped_set_current_weapon_type;
 use sa_core::bindings::find_player_ped;
+use sa_core::view::View;
+use sa_world::views::{Ped, PedFlags3};
 
 /// `_stricmp(name, s) == 0` against a string of the exe.
 fn name_is(name: GPtr<u8>, s: usize) -> bool {
@@ -314,7 +317,7 @@ pub fn add_ped_at_attractor(
     entity: GPtr<u8>,
     decision_maker: i32,
 ) -> u8 {
-    let pool = g::<GPtr<u8>>(0xB74490).read();
+    let pool = sa_core::pool::PED_POOL.get().cast::<u8>();
     let n = rd::<i32>(pool, 8);
     if n != 0 {
         let mut best = x(f32::from_bits(0x7F7F_FFFF));
@@ -323,15 +326,15 @@ pub fn add_ped_at_attractor(
             if flags.wrapping_index(i).read() & 0x80 != 0 {
                 continue;
             }
-            let ped = rd::<GPtr<u8>>(pool, 0).byte_add((i as isize) * 0x7C4);
+            let ped = Ped::from(rd::<GPtr<u8>>(pool, 0).byte_add((i as isize) * 0x7C4));
             if ped.is_null() {
                 continue;
             }
-            let m = rd::<GPtr<u8>>(ped, 0x14);
+            let m = ped.matrix().get();
             let p: GPtr<f32> = if m.is_null() {
-                ped.byte_add(4).cast()
+                ped.ptr().byte_add(4).cast()
             } else {
-                m.byte_add(0x30).cast()
+                m.ptr().byte_add(0x30).cast()
             };
             let dx = x(px).fsub_m(p.read());
             let dy = x(py).fsub_m(p.wrapping_index(1).read());
@@ -349,25 +352,25 @@ pub fn add_ped_at_attractor(
         return 0;
     }
     let mut pos = [px, py, pz];
-    let ped = add_ped_call(rd::<u32>(model_info(mi), 0x28), mi as u32, GPtr::from_raw(pos.as_mut_ptr()), 0);
+    let ped = Ped::from(add_ped_call(rd::<u32>(model_info(mi), 0x28), mi as u32, GPtr::from_raw(pos.as_mut_ptr()), 0));
     if ped.is_null() {
         return 0;
     }
-    ped_set_char_created_by(ped, 1);
+    ped_set_char_created_by(ped.into(), 1);
     let dm = if decision_maker == -1 { 2 } else { decision_maker };
-    intel_set_ped_decision_maker_type(rd::<GPtr<u8>>(ped, 0x47C), dm);
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
-    let task = get_wander_task_by_ped_type(ped);
+    intel_set_ped_decision_maker_type(ped.intelligence().read(), dm);
+    let intel = ped.intelligence().read();
+    let task = get_wander_task_by_ped_type(ped.into());
     task_manager_set_task(intel.byte_add(4), task, 4, 0);
-    place_ped_at_effect(attractor, entity, ped, f32::from_bits(0x3CA3_D70A));
-    wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x20_0000);
+    place_ped_at_effect(attractor, entity, ped.into(), f32::from_bits(0x3CA3_D70A));
+    ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 0x20_0000));
     let mut ev = [0u32; 8];
     let evp = GPtr::<u8>::from_raw(ev.as_mut_ptr().cast());
     event_attractor_ctor(evp, attractor, entity, 1);
     wr::<u16>(evp, 0xE, 0xE9);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp, 0);
-    intel_process_event_handler(rd::<GPtr<u8>>(ped, 0x47C));
-    intel_process(rd::<GPtr<u8>>(ped, 0x47C));
+    event_group_add(ped.intelligence().read().byte_add(0x68), evp, 0);
+    intel_process_event_handler(ped.intelligence().read());
+    intel_process(ped.intelligence().read());
     event_attractor_dtor(evp);
     1
 }

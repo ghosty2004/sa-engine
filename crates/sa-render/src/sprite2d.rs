@@ -27,6 +27,7 @@ sa_core::globals! {
     pub static RECIP_NEAR_CLIP @ 0xC80464: f32 = 0.0;
     /// `CSprite2d::maVertices[4]` (RwIm2DVertex)
     pub static MA_VERTICES @ 0xC80468: [u8; 4 * 0x1C] = [0; 4 * 0x1C];
+    pub static FORMAT_PERCENT @ 0x872A14: [u8; 5] = *b"%d%%\0";
 }
 
 /// `&maVertices[0]`.
@@ -35,8 +36,6 @@ const VERTICES: usize = 0xC80468;
 /// arguments.
 const TEMP_BUFFER_INDICES: u32 = 0xC4B958;
 const RADIOSITY_VERTEX_BUFFER: u32 = 0xC5F958;
-/// `RwEngineInstance`
-const RW_ENGINE_INSTANCE: usize = 0xC97B24;
 
 /// u / v constants of the CRect overload: 1/1024 and 1 + 1/1024.
 const UV_LO: u32 = 0x3A80_0000;
@@ -103,77 +102,95 @@ fn vtx(i: isize) -> GPtr<u8> {
     GPtr::from_addr(VERTICES).byte_add(i * 0x1C)
 }
 
-/// `CSprite2d::CSprite2d()` (0x727230): texture = null, returns `this`.
-#[hook(addr = 0x727230, conv = thiscall, name = "CSprite2d::Constructor", expect = "8B C1 C7 00 00 00 00 00", this = "CSprite2d")]
-pub fn constructor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0);
-    this
-}
-
-/// `CSprite2d::Delete()` (0x727240): destroys the texture when set and clears it (the clear is in the
-/// protection chunk 0x404875, which jumps back to the epilogue).
-#[hook(addr = 0x727240, conv = thiscall, name = "CSprite2d::Delete", expect = "56 8B F1 8B 06", this = "CSprite2d")]
-pub fn delete(this: GPtr<u8>) {
-    let tex = rd::<GPtr<u8>>(this, 0);
-    if !tex.is_null() {
-        rw_texture_destroy(tex);
-        wr::<u32>(this, 0, 0);
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::CSprite2d()` (0x727230): texture = null, returns `this`.
+    #[hook(addr = 0x727230, conv = thiscall, name = "CSprite2d::Constructor", expect = "8B C1 C7 00 00 00 00 00", this = "CSprite2d")]
+    pub fn constructor(self) -> GPtr<u8> {
+        wr::<u32>(self.into(), 0, 0);
+        self.into()
     }
 }
 
-/// `CSprite2d::SetTexture(const char* name)` (0x727270): `Delete()` inlined, then
-/// `texture = RwTextureRead(name, NULL)` when `name` is set.
-#[hook(addr = 0x727270, conv = thiscall, name = "CSprite2d::SetTexture-", expect = "56 8B F1 8B 06", this = "CSprite2d")]
-pub fn set_texture(this: GPtr<u8>, name: GPtr<u8>) {
-    let tex = rd::<GPtr<u8>>(this, 0);
-    if !tex.is_null() {
-        rw_texture_destroy(tex);
-        wr::<u32>(this, 0, 0);
-    }
-    if !name.is_null() {
-        let t = rw_texture_read(name, GPtr::NULL);
-        wr::<GPtr<u8>>(this, 0, t);
-    }
-}
-
-/// `CSprite2d::SetTexture(const char* name, const char* mask)` (0x7272B0): when both are set,
-/// `texture = RwTextureRead(name, mask)` (the old texture is not destroyed).
-#[hook(addr = 0x7272B0, conv = thiscall, name = "CSprite2d::SetTexture-mask", expect = "56 8B F1 8B 4C 24 08", this = "CSprite2d")]
-pub fn set_texture_mask(this: GPtr<u8>, name: GPtr<u8>, mask: GPtr<u8>) {
-    if !name.is_null() && !mask.is_null() {
-        let t = rw_texture_read(name, mask);
-        wr::<GPtr<u8>>(this, 0, t);
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::Delete()` (0x727240): destroys the texture when set and clears it (the clear is in the
+    /// protection chunk 0x404875, which jumps back to the epilogue).
+    #[hook(addr = 0x727240, conv = thiscall, name = "CSprite2d::Delete", expect = "56 8B F1 8B 06", this = "CSprite2d")]
+    pub fn delete(self) {
+        let tex = self.texture().read();
+        if !tex.is_null() {
+            rw_texture_destroy(tex);
+            wr::<u32>(self.into(), 0, 0);
+        }
     }
 }
 
-/// `CSprite2d::SetAddressingUV(RwTextureAddressMode u, v)` (0x7272E0): the texture's filterAddressing
-/// (+0x50) bits 8..11 = u, 12..15 = v; returns the texture (EAX), 0 without one.
-#[hook(addr = 0x7272E0, conv = thiscall, name = "CSprite2d::SetAddressingUV", expect = "8B 01 85 C0 74 35", this = "CSprite2d")]
-pub fn set_addressing_uv(this: GPtr<u8>, u: u32, v: u32) -> GPtr<u8> {
-    let tex = rd::<GPtr<u8>>(this, 0);
-    if tex.is_null() {
-        return GPtr::NULL;
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::SetTexture(const char* name)` (0x727270): `Delete()` inlined, then
+    /// `texture = RwTextureRead(name, NULL)` when `name` is set.
+    #[hook(addr = 0x727270, conv = thiscall, name = "CSprite2d::SetTexture-", expect = "56 8B F1 8B 06", this = "CSprite2d")]
+    pub fn set_texture(self, name: GPtr<u8>) {
+        let tex = self.texture().read();
+        if !tex.is_null() {
+            rw_texture_destroy(tex);
+            wr::<u32>(self.into(), 0, 0);
+        }
+        if !name.is_null() {
+            let t = rw_texture_read(name, GPtr::NULL);
+            self.texture().write(t);
+        }
     }
-    let f = rd::<u32>(tex, 0x50);
-    wr::<u32>(tex, 0x50, f ^ ((u << 8 ^ f) & 0xF00));
-    let tex = rd::<GPtr<u8>>(this, 0);
-    let f = rd::<u32>(tex, 0x50);
-    wr::<u32>(tex, 0x50, f ^ ((v << 12 ^ f) & 0xF000));
-    tex
 }
 
-/// `CSprite2d::SetAddressing(RwTextureAddressMode m)` (0x727320): filterAddressing bits 8..15 =
-/// `(m & 0xF) * 0x11`; returns the texture, 0 without one.
-#[hook(addr = 0x727320, conv = thiscall, name = "CSprite2d::SetAddressing", expect = "8B 11 85 D2 74 25", this = "CSprite2d")]
-pub fn set_addressing(this: GPtr<u8>, mode: u32) -> GPtr<u8> {
-    let tex = rd::<GPtr<u8>>(this, 0);
-    if tex.is_null() {
-        return GPtr::NULL;
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::SetTexture(const char* name, const char* mask)` (0x7272B0): when both are set,
+    /// `texture = RwTextureRead(name, mask)` (the old texture is not destroyed).
+    #[hook(addr = 0x7272B0, conv = thiscall, name = "CSprite2d::SetTexture-mask", expect = "56 8B F1 8B 4C 24 08", this = "CSprite2d")]
+    pub fn set_texture_mask(self, name: GPtr<u8>, mask: GPtr<u8>) {
+        if !name.is_null() && !mask.is_null() {
+            let t = rw_texture_read(name, mask);
+            self.texture().write(t);
+        }
     }
-    let m = mode & 0xF;
-    let f = rd::<u32>(tex, 0x50);
-    wr::<u32>(tex, 0x50, ((m << 4 | m) << 8) | (f & 0xFFFF_00FF));
-    rd::<GPtr<u8>>(this, 0)
+}
+
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::SetAddressingUV(RwTextureAddressMode u, v)` (0x7272E0): the texture's filterAddressing
+    /// (+0x50) bits 8..11 = u, 12..15 = v; returns the texture (EAX), 0 without one.
+    #[hook(addr = 0x7272E0, conv = thiscall, name = "CSprite2d::SetAddressingUV", expect = "8B 01 85 C0 74 35", this = "CSprite2d")]
+    pub fn set_addressing_uv(self, u: u32, v: u32) -> GPtr<u8> {
+        let tex = self.texture().read();
+        if tex.is_null() {
+            return GPtr::NULL;
+        }
+        let f = rd::<u32>(tex, 0x50);
+        wr::<u32>(tex, 0x50, f ^ ((u << 8 ^ f) & 0xF00));
+        let tex = self.texture().read();
+        let f = rd::<u32>(tex, 0x50);
+        wr::<u32>(tex, 0x50, f ^ ((v << 12 ^ f) & 0xF000));
+        tex
+    }
+}
+
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::SetAddressing(RwTextureAddressMode m)` (0x727320): filterAddressing bits 8..15 =
+    /// `(m & 0xF) * 0x11`; returns the texture, 0 without one.
+    #[hook(addr = 0x727320, conv = thiscall, name = "CSprite2d::SetAddressing", expect = "8B 11 85 D2 74 25", this = "CSprite2d")]
+    pub fn set_addressing(self, mode: u32) -> GPtr<u8> {
+        let tex = self.texture().read();
+        if tex.is_null() {
+            return GPtr::NULL;
+        }
+        let m = mode & 0xF;
+        let f = rd::<u32>(tex, 0x50);
+        wr::<u32>(tex, 0x50, ((m << 4 | m) << 8) | (f & 0xFFFF_00FF));
+        self.texture().read()
+    }
 }
 
 /// `CSprite2d::InitPerFrame()` (0x727350): both buffer counters 0, `RecipNearClip = 1.0f /
@@ -183,7 +200,7 @@ pub fn init_per_frame() {
     NEXT_BUFFER_VERTEX.set(0);
     NEXT_BUFFER_INDEX.set(0);
     let cam = SCENE_CAMERA.get();
-    let eng = g::<GPtr<u8>>(RW_ENGINE_INSTANCE).read();
+    let eng = RW_ENGINE_INSTANCE.get();
     RECIP_NEAR_CLIP.set(f32_of(x(rd::<f32>(cam, 0x80)).fdivr_m(f32::from_bits(ONE))));
     NEAR_SCREEN_Z.set(f32_of(x(rd::<f32>(eng, 0x18))));
 }
@@ -411,13 +428,16 @@ pub fn set_vertices_d3d9(
     set_vertices_uv_into(v, r, c1, c2, c3, c4, [u1, v1, u2, v2, u3, v3, u4, v4]);
 }
 
-/// `CSprite2d::SetRenderState()` (0x727B30): `RwRenderStateSet(TEXTURERASTER, texture ? texture->raster
-/// : NULL)`.
-#[hook(addr = 0x727B30, conv = thiscall, name = "CSprite2d::SetRenderState", expect = "8B 01 85 C0 75 0F", this = "CSprite2d")]
-pub fn set_render_state(this: GPtr<u8>) {
-    let tex = rd::<GPtr<u8>>(this, 0);
-    let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
-    rw_render_state_set(RS_TEXTURERASTER, raster);
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::SetRenderState()` (0x727B30): `RwRenderStateSet(TEXTURERASTER, texture ? texture->raster
+    /// : NULL)`.
+    #[hook(addr = 0x727B30, conv = thiscall, name = "CSprite2d::SetRenderState", expect = "8B 01 85 C0 75 0F", this = "CSprite2d")]
+    pub fn set_render_state(self) {
+        let tex = self.texture().read();
+        let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
+        rw_render_state_set(RS_TEXTURERASTER, raster);
+    }
 }
 
 /// `CSprite2d::DrawRect(const CRect& r, const CRGBA& c)` (0x727B60): no texture, the quad in colour c,
@@ -492,32 +512,38 @@ pub fn draw_any_rect(
 pub use crate::bindings::set_vertices_d3d9 as set_vertices_d3d9_call;
 pub use crate::bindings::render_vertex_buffer as render_vertex_buffer_call;
 
-/// `CSprite2d::Draw(const CRect& r, const CRGBA& c)` (0x728350, thiscall, `ret 8`): the quad in
-/// colour c (`SetVertices(r, c, c, c, c)`), texture raster = `texture ? texture->raster : NULL` (the
-/// NULL branch reads `RwEngineInstance` through the protection chunk 0x409B78, `[0x15608EC] ^
-/// [0x700CC1]` = 0xC97B24), one triangle fan, then texture raster NULL.
-#[hook(addr = 0x728350, conv = thiscall, name = "CSprite2d::Draw-CRectCRGBA", expect = "8B 44 24 08 56", this = "CSprite2d", preserve = "ecx")]
-pub fn draw_rect_coloured(this: GPtr<u8>, r: GPtr<u8>, c: GPtr<u8>) {
-    set_vertices_rect_call(r, c, c, c, c);
-    let tex = rd::<GPtr<u8>>(this, 0);
-    let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
-    rw_render_state_set(RS_TEXTURERASTER, raster);
-    rw_im2d_render_primitive(5, GPtr::from_addr(VERTICES), 4);
-    rw_render_state_set(RS_TEXTURERASTER, 0);
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::Draw(const CRect& r, const CRGBA& c)` (0x728350, thiscall, `ret 8`): the quad in
+    /// colour c (`SetVertices(r, c, c, c, c)`), texture raster = `texture ? texture->raster : NULL` (the
+    /// NULL branch reads `RwEngineInstance` through the protection chunk 0x409B78, `[0x15608EC] ^
+    /// [0x700CC1]` = 0xC97B24), one triangle fan, then texture raster NULL.
+    #[hook(addr = 0x728350, conv = thiscall, name = "CSprite2d::Draw-CRectCRGBA", expect = "8B 44 24 08 56", this = "CSprite2d", preserve = "ecx")]
+    pub fn draw_rect_coloured(self, r: GPtr<u8>, c: GPtr<u8>) {
+        set_vertices_rect_call(r, c, c, c, c);
+        let tex = self.texture().read();
+        let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
+        rw_render_state_set(RS_TEXTURERASTER, raster);
+        rw_im2d_render_primitive(5, GPtr::from_addr(VERTICES), 4);
+        rw_render_state_set(RS_TEXTURERASTER, 0);
+    }
 }
 
-/// `CSprite2d::Draw(float x, float y, float w, float h, const CRGBA& c)` (0x7282C0, thiscall, `ret 0x14`; FRONTIER-2
-/// lane B): the rect `{left x, bottom y + h, right x + w, top y}` (sums stored as f32) drawn as 0x728350 does.
-#[hook(addr = 0x7282C0, conv = thiscall, name = "CSprite2d::Draw-ffffCRGBA", expect = "83 EC 10 8B 44 24 14",
-       this = "CSprite2d", route = "L2", hazards = "none")]
-pub fn draw_xywh_coloured(this: GPtr<u8>, px: f32, py: f32, w: f32, h: f32, c: GPtr<u8>) {
-    let mut r = [px, sa_math::fpu::x(py).fadd_m(h).to_f32(), sa_math::fpu::x(px).fadd_m(w).to_f32(), py];
-    set_vertices_rect_call(GPtr::from_raw(r.as_mut_ptr()).cast(), c, c, c, c);
-    let tex = rd::<GPtr<u8>>(this, 0);
-    let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
-    rw_render_state_set(RS_TEXTURERASTER, raster);
-    rw_im2d_render_primitive(5, GPtr::from_addr(VERTICES), 4);
-    rw_render_state_set(RS_TEXTURERASTER, 0);
+#[hook]
+impl Sprite2d {
+    /// `CSprite2d::Draw(float x, float y, float w, float h, const CRGBA& c)` (0x7282C0, thiscall, `ret 0x14`; FRONTIER-2
+    /// lane B): the rect `{left x, bottom y + h, right x + w, top y}` (sums stored as f32) drawn as 0x728350 does.
+    #[hook(addr = 0x7282C0, conv = thiscall, name = "CSprite2d::Draw-ffffCRGBA", expect = "83 EC 10 8B 44 24 14",
+           this = "CSprite2d", route = "L2", hazards = "none")]
+    pub fn draw_xywh_coloured(self, px: f32, py: f32, w: f32, h: f32, c: GPtr<u8>) {
+        let mut r = [px, sa_math::fpu::x(py).fadd_m(h).to_f32(), sa_math::fpu::x(px).fadd_m(w).to_f32(), py];
+        set_vertices_rect_call(GPtr::from_raw(r.as_mut_ptr()).cast(), c, c, c, c);
+        let tex = self.texture().read();
+        let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
+        rw_render_state_set(RS_TEXTURERASTER, raster);
+        rw_im2d_render_primitive(5, GPtr::from_addr(VERTICES), 4);
+        rw_render_state_set(RS_TEXTURERASTER, 0);
+    }
 }
 
 /// `CSprite2d::AddToBuffer(const CRect& r, const CRGBA& c, u1, v1, u2, v2, u3, v3, u4, v4)` (0x728200):
@@ -564,6 +590,9 @@ use crate::bindings::sprite_draw_rect as bc_draw_rect;
 use sa_core::bindings::font_set_right_justify_wrap as bc_font_set_right_justify_wrap;
 use sa_core::bindings::font_set_scale as bc_font_set_scale;
 use sa_core::bindings::font_set_wrapx as bc_font_set_wrapx;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::views::Sprite2d;
+use sa_core::views::Entity;
 
 /// `CSprite2d::DrawBarChart(float x, float y, uint16 width, uint8 height, float progress, int8 progressAdd,
 /// uint8 drawPercentage, uint8 drawBlackBorder, CRGBA color, CRGBA addColor)` (0x728640, cdecl). Texture raster
@@ -657,7 +686,7 @@ pub fn draw_bar_chart(x: f32, y: f32, width: u32, height: u32, progress: f32, pr
         let mut text = [0u8; 64];
         let bp = GPtr::<u8>::from_raw(buf.as_mut_ptr());
         let tp = GPtr::<u8>::from_raw(text.as_mut_ptr());
-        bc_sprintf(bp, GPtr::from_addr(0x872A14), X87::from_f32(progress).ftol() as i32);
+        bc_sprintf(bp, FORMAT_PERCENT.ptr().cast(), X87::from_f32(progress).ftol() as i32);
         bc_ascii_to_gxt_char(bp, tp);
         bc_font_set_wrapx(x);
         bc_font_set_right_justify_wrap(right);
@@ -719,16 +748,16 @@ pub fn draw_circle_at_near_clip(pos: GPtr<u32>, radius: f32, colour: GPtr<u8>, n
     for i in 0..n {
         let a = X87::from_i32(i).fmul_m(step).fmul_m(deg).fmul_m(units);
         for (o, a) in [(0x1C, a), (0x38, a.fadd_m(step_units))] {
-            let e = v.byte_add(o);
+            let e = Entity::from(v.byte_add(o));
             let c = table(x(quarter).fadd(a));
             let s = table(a);
-            wr::<f32>(e, 0, x(radius).fmul_m(c).fadd_m(rd::<f32>(pos, 0)).to_f32());
-            wr::<f32>(e, 4, x(radius).fmul_m(s).fadd_m(rd::<f32>(pos, 4)).to_f32());
-            wr::<u32>(e, 8, near_z_bits());
-            wr::<u32>(e, 0xC, recip_bits());
-            wr::<u32>(e, 0x10, argb(colour));
-            wr::<f32>(e, 0x14, x(c).fadd_m(one).fmul_m(half).to_f32());
-            wr::<f32>(e, 0x18, x(s).fadd_m(one).fmul_m(half).to_f32());
+            wr::<f32>(e.into(), 0, x(radius).fmul_m(c).fadd_m(rd::<f32>(pos, 0)).to_f32());
+            e.placement().posn().x().write(x(radius).fmul_m(s).fadd_m(rd::<f32>(pos, 4)).to_f32());
+            wr::<u32>(e.into(), 8, near_z_bits());
+            wr::<u32>(e.into(), 0xC, recip_bits());
+            wr::<u32>(e.into(), 0x10, argb(colour));
+            wr::<f32>(e.into(), 0x14, x(c).fadd_m(one).fmul_m(half).to_f32());
+            wr::<f32>(e.into(), 0x18, x(s).fadd_m(one).fmul_m(half).to_f32());
         }
         rw_im2d_render_triangle(v, 3, 2, 1, 0);
     }
@@ -736,15 +765,15 @@ pub fn draw_circle_at_near_clip(pos: GPtr<u32>, radius: f32, colour: GPtr<u8>, n
 
 pub const HOOKS: &[HookReg] = &[
     HOOK_DRAW_BAR_CHART,
-    HOOK_DRAW_RECT_COLOURED,
-    HOOK_DRAW_XYWH_COLOURED,
+    HOOK_SPRITE2D_DRAW_RECT_COLOURED,
+    HOOK_SPRITE2D_DRAW_XYWH_COLOURED,
     HOOK_ADD_TO_BUFFER,
-    HOOK_CONSTRUCTOR,
-    HOOK_DELETE,
-    HOOK_SET_TEXTURE,
-    HOOK_SET_TEXTURE_MASK,
-    HOOK_SET_ADDRESSING_UV,
-    HOOK_SET_ADDRESSING,
+    HOOK_SPRITE2D_CONSTRUCTOR,
+    HOOK_SPRITE2D_DELETE,
+    HOOK_SPRITE2D_SET_TEXTURE,
+    HOOK_SPRITE2D_SET_TEXTURE_MASK,
+    HOOK_SPRITE2D_SET_ADDRESSING_UV,
+    HOOK_SPRITE2D_SET_ADDRESSING,
     HOOK_INIT_PER_FRAME,
     HOOK_IS_VERTEX_BUFFER_EMPTY,
     HOOK_IS_VERTEX_BUFFER_FULL,
@@ -756,7 +785,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_SET_VERTICES_N_COLORS,
     HOOK_SET_MASK_VERTICES,
     HOOK_SET_VERTICES_D3D9,
-    HOOK_SET_RENDER_STATE,
+    HOOK_SPRITE2D_SET_RENDER_STATE,
     HOOK_DRAW_TX_RECT,
     HOOK_DRAW_RECT4,
     HOOK_DRAW_RECT_XLU,

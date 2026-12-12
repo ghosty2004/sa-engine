@@ -3,7 +3,23 @@
 
 use sa_core::view::{Bits, Field, View};
 
-use crate::views::{Object, Pickup, Vehicle};
+use crate::views::{CarPathLinkAddress, NodeAddress, Object, Pickup, Vehicle};
+
+impl NodeAddress {
+    /// The area and node index as the one dword the original copies and compares.
+    #[inline(always)]
+    pub fn packed(self) -> Field<u32> {
+        self.field(0x0)
+    }
+}
+
+impl CarPathLinkAddress {
+    /// The link and area bits as the one word the original copies and compares.
+    #[inline(always)]
+    pub fn packed(self) -> Field<u16> {
+        self.field(0x0)
+    }
+}
 
 impl Pickup {
     /// The low byte of the ammo (`GiveUsAPickUpObject` copies it into the object's bonus value).

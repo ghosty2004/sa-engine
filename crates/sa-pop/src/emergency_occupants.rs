@@ -10,7 +10,9 @@ use sa_core::{hook, orig};
 use sa_world::bindings::{simple_car_drive_ctor, tm_set_task};
 
 use crate::bindings::{set_up_driver, setup_passenger};
+
 use crate::common::rd;
+
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];

@@ -9,6 +9,8 @@
 //! writes not ported: the EH state slot of 0223 and the flag byte in the command-argument slot.
 
 #[allow(unused_imports)]
+use sa_core::views::Physical;
+use sa_core::views::Entity;
 use crate::cmdlib::*;
 use crate::vm::Scr;
 use sa_core::abi::HookReg;
@@ -101,11 +103,8 @@ orig! {
 }
 
 /// `TheText` 0xC1B340.
-const THE_TEXT: usize = 0xC1B340;
 /// `ThePaths` 0x96F050.
 const THE_PATHS: usize = 0x96F050;
-/// `CAnimManager::ms_numAnimAssocDefinitions` (int) 0xB4EA28.
-const NUM_ANIM_ASSOC_DEFINITIONS: usize = 0xB4EA28;
 /// `.rdata` 0x858C24: 0.3f
 const K_0_3: u32 = 0x3E99_999A;
 /// `.rdata` 0x859A90: -3000.0f
@@ -209,7 +208,7 @@ pub fn process_commands_500_to_599(s: Scr, command: u32) -> i8 {
             let text = if stricmp(b, GPtr::from_raw(DUMMY.as_ptr().cast_mut())) == 0 {
                 GPtr::NULL
             } else {
-                text_get(GPtr::from_addr(THE_TEXT), b)
+                text_get(sa_world::world::common::THE_TEXT.ptr().cast(), b)
             };
             collect(s, 8);
             start_frenzy(sp(0), sp(1), sp(2) & 0xFFFF, sp(3), text, sp(4), sp(5), sp(6), u32::from(sp(7) != 0), 0);
@@ -261,7 +260,7 @@ pub fn process_commands_500_to_599(s: Scr, command: u32) -> i8 {
         // gr: unregistered.
         0x020C => {
             collect(s, 4);
-            add_explosion(GPtr::NULL, GPtr::NULL, sp(3) as i32, f32::from_bits(sp(0)), f32::from_bits(sp(1)), f32::from_bits(sp(2)), 0, 1, f32::from_bits(0xBF80_0000), 0);
+            add_explosion(Entity::from(GPtr::<u8>::NULL), Entity::from(GPtr::<u8>::NULL), sp(3) as i32, f32::from_bits(sp(0)), f32::from_bits(sp(1)), f32::from_bits(sp(2)), 0, 1, f32::from_bits(0xBF80_0000), 0);
         }
         // 020D IS_CAR_UPRIGHT (0x47E500): no null checks; flag = `m_matrix->up.z >= 0.0f` (`fcomp
         // [0x858B50]; test ah,1; je`, ordered). gr: unregistered.
@@ -314,7 +313,7 @@ pub fn process_commands_500_to_599(s: Scr, command: u32) -> i8 {
         0x0217 => {
             let mut buf = [0u8; 16];
             let b = label8(s, &mut buf);
-            let text = text_get(GPtr::from_addr(THE_TEXT), b);
+            let text = text_get(sa_world::world::common::THE_TEXT.ptr().cast(), b);
             collect(s, 2);
             add_big_message_q(text, sp(0), sp(1).wrapping_sub(1));
         }
@@ -490,7 +489,7 @@ pub fn process_commands_500_to_599(s: Scr, command: u32) -> i8 {
             let mut buf = [0u8; 17];
             let b = GPtr::from_raw(buf.as_mut_ptr());
             read_text_label(s, b, 16);
-            let n = GPtr::<i32>::from_addr(NUM_ANIM_ASSOC_DEFINITIONS);
+            let n = sa_anim::manager::NUM_ANIM_ASSOC_DEFINITIONS.ptr();
             let mut i: u16 = 0;
             if n.read() > 0 {
                 loop {

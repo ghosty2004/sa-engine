@@ -1,5 +1,9 @@
 //! `CWeapon::FireAreaEffect`: the flamethrower, spraycan and fire extinguisher shot.
 
+use sa_core::view::View;
+use sa_world::views::Weapon;
+use sa_world::views::Ped;
+use sa_core::views::Entity;
 use sa_core::abi::HookReg;
 use sa_core::field::{rd, rd3f};
 use sa_core::field::gf;
@@ -19,7 +23,7 @@ orig! {
     /// `CShotInfo::AddShot(CEntity* creator, eWeaponType, CVector origin, CVector target)` (0x739C30)
     #[allow(clippy::too_many_arguments)]
     fn add_shot(creator: GPtr<u8>, ty: i32, ox: f32, oy: f32, oz: f32, tx: f32, ty_: f32, tz: f32) -> u8
-        = cdecl 0x739C30 => crate::bullet_shot::add_shot;
+        = cdecl 0x739C30 => crate::views::ShotInfo::add_shot_port;
     /// `CWeapon::DoWeaponEffect(CVector origin, CVector target)` (0x73E690)
     #[allow(clippy::too_many_arguments)]
     fn do_weapon_effect(this: GPtr<u8>, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, tz: f32)
@@ -58,30 +62,30 @@ fn sub3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
        expect = "83 EC 40 53 55 56 57 8B E9",
        unverified = "frontier2-a26", route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FSIN/FCOS/FPTAN aim; shot / fire pools; rand sites 0x73EB61, 0x73EB70")]
-pub fn fire_area_effect(this: GPtr<u8>, firer: GPtr<u8>, origin: GPtr<u8>, target_ent: GPtr<u8>, target: GPtr<u8>) -> u8 {
-    let ty = rd::<i32>(this, 0);
+pub fn fire_area_effect(this: Weapon, firer: Ped, origin: GPtr<u8>, target_ent: Entity, target: GPtr<u8>) -> u8 {
+    let ty = this.weapon_type().read();
     let wi = get_weapon_info(ty, 1);
     let o = rd3f(origin);
     let mut d: [f32; 3];
     let t: [f32; 3];
     if !target_ent.is_null() || !target.is_null() {
-        let a = if !target_ent.is_null() { rd3f(entity_pos(target_ent)) } else { rd3f(target) };
+        let a = if !target_ent.is_null() { rd3f(entity_pos(target_ent.ptr())) } else { rd3f(target) };
         general_angle_between_points(a[0], a[1], o[0], o[1]);
         t = if !target.is_null() {
             rd3f(target)
-        } else if rd::<u8>(target_ent, 0x36) & 7 == 3 {
+        } else if target_ent.info().kind().get() == 3 {
             let mut b = [0f32; 3];
-            ped_get_bone_position(target_ent, GPtr::from_raw(b.as_mut_ptr()).cast(), 3, 0);
+            ped_get_bone_position(target_ent.ptr(), GPtr::from_raw(b.as_mut_ptr()).cast(), 3, 0);
             b
         } else {
-            rd3f(entity_pos(target_ent))
+            rd3f(entity_pos(target_ent.ptr()))
         };
         d = sub3(t, o);
         vector_normalise(GPtr::from_raw(&mut d as *mut [f32; 3]));
     } else {
-        let deg = placeable_heading(firer).fmul_m(gf(K_DEG)).to_f32();
+        let deg = placeable_heading(firer.ptr()).fmul_m(gf(K_DEG)).to_f32();
         if firer == find_player_ped(-1) && cam_using_3rd_person_mouse_cam(GPtr::from_addr(CAM0)) != 0 {
-            let range = rd::<f32>(wi, 8);
+            let range = wi.weapon_range().read();
             let mut s = [0f32; 3];
             let mut tt = [0f32; 3];
             camera_find_3rd_person_cam_target_vector(
@@ -91,15 +95,15 @@ pub fn fire_area_effect(this: GPtr<u8>, firer: GPtr<u8>, origin: GPtr<u8>, targe
             let mut diff = sub3(tt, s);
             let mut q = [0f32; 3];
             let r = vector_div(
-                GPtr::from_raw(q.as_mut_ptr()).cast(), GPtr::from_raw(diff.as_mut_ptr()).cast(), rd::<f32>(wi, 8),
+                GPtr::from_raw(q.as_mut_ptr()).cast(), GPtr::from_raw(diff.as_mut_ptr()).cast(), wi.weapon_range().read(),
             );
             d = rd3f(r);
             t = tt;
         } else {
             let r: X87 = x(deg).fmul_m(gf(K_RAD));
             d = [r.fsin().fchs().to_f32(), r.fcos().to_f32(), 0.0];
-            if rd::<u8>(firer, 0x36) & 7 == 3 {
-                let pd = rd::<GPtr<u8>>(firer, 0x480);
+            if firer.info().kind().get() == 3 {
+                let pd = firer.player_data().read();
                 if !pd.is_null() {
                     let a = x(rd::<f32>(pd, 0x54));
                     let tan = a.fptan().map_or(a, |(v, _one)| v);
@@ -110,9 +114,9 @@ pub fn fire_area_effect(this: GPtr<u8>, firer: GPtr<u8>, origin: GPtr<u8>, targe
             t = [x(d[0]).fadd_m(o[0]).to_f32(), x(d[1]).fadd_m(o[1]).to_f32(), x(o[2]).fadd_m(d[2]).to_f32()];
         }
     }
-    add_shot(firer, ty, o[0], o[1], o[2], t[0], t[1], t[2]);
-    do_weapon_effect(this, o[0], o[1], o[2], d[0], d[1], d[2]);
-    if rd::<i32>(this, 0) == 0x25 && sa_core::orig::at_site(0x73_EB61, rand) & 3 == 2 {
+    add_shot(firer.ptr(), ty, o[0], o[1], o[2], t[0], t[1], t[2]);
+    do_weapon_effect(this.ptr(), o[0], o[1], o[2], d[0], d[1], d[2]);
+    if this.weapon_type().read() == 0x25 && sa_core::orig::at_site(0x73_EB61, rand) & 3 == 2 {
         let r = sa_core::orig::at_site(0x73_EB70, rand);
         let f = xi(r).fmul_m(gf(K_RAND)).fmul_m(gf(K_2_5)).fadd_m(gf(K_3_5));
         let p: [f32; 3] = core::array::from_fn(|k| x(f.fmul_m(d[k]).to_f32()).fadd_m(o[k]).to_f32());
@@ -121,7 +125,7 @@ pub fn fire_area_effect(this: GPtr<u8>, firer: GPtr<u8>, origin: GPtr<u8>, targe
             stats_increment_stat(0xD8, 1.0);
         }
     }
-    report_crime(1, GPtr::NULL, firer);
+    report_crime(1, GPtr::NULL, firer.ptr());
     1
 }
 

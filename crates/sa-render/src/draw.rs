@@ -7,14 +7,21 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
-/// `FrontEndMenuManager.m_bWidescreenOn` (+0x4B).
-const MENU_WIDESCREEN: usize = 0xBA6793;
-/// `TheCamera.m_bWideScreenOn` (+0x3D).
-const CAMERA_WIDESCREEN: usize = 0xB6F065;
 /// `CDraw::ms_fAspectRatio`.
 const ASPECT_RATIO: usize = 0xC3EFA4;
 
 use sa_core::field::gf as rdf;
+use crate::render_buffer_store::CAMERA_POSN;
+use sa_core::rdata;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_world::world::common::CAMERA_WIDE_SCREEN_ON;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `FrontEndMenuManager.m_bWidescreenOn` (+0x4B).
+    pub static MENU_WIDESCREEN @ 0xBA6793: u8 = 0;
+}
+
 fn wrf(a: usize, v: f32) {
     GPtr::<f32>::from_addr(a).write(v);
 }
@@ -25,12 +32,12 @@ fn wrf(a: usize, v: f32) {
 ///
 /// Not registered: 0x6FF420 is hooked by sa-render mvpb_r1.rs (duplicate port left unregistered when STD-5 merged both).
 pub fn calculate_aspect_ratio() -> f32 {
-    let r = if GPtr::<u8>::from_addr(MENU_WIDESCREEN).read() != 0 {
-        rdf(0x862CE4)
-    } else if GPtr::<u8>::from_addr(CAMERA_WIDESCREEN).read() != 0 {
-        rdf(0x8595F0)
+    let r = if MENU_WIDESCREEN.get() != 0 {
+        rdata::SIXTEEN_NINTHS.get()
+    } else if CAMERA_WIDE_SCREEN_ON.get() != 0 {
+        rdata::ONE_AND_A_QUARTER.get()
     } else {
-        rdf(0x85F09C)
+        rdata::FOUR_THIRDS.get()
     };
     wrf(ASPECT_RATIO, r);
     r
@@ -51,10 +58,10 @@ fn sq(base: f32, k: usize) -> X87 {
 #[hook(addr = 0x7328C0, conv = cdecl, name = "CVisibilityPlugins::SetRenderWareCamera", expect = "D9 05 18 F1 B6 00",
        route = "L2", hazards = "none", recs = "boot")]
 pub fn set_render_ware_camera(camera: GPtr<u8>) {
-    let m1 = rdf(0xB6F118);
+    let m1 = LOD_DIST_MULTIPLIER.get();
     GPtr::<u32>::from_addr(0xC8804C).write(camera.addr() as u32);
     let frame = camera.byte_add(4).cast::<u32>().read();
-    GPtr::<u32>::from_addr(0xC88050).write(frame.wrapping_add(0x40));
+    CAMERA_POSN.ptr().cast::<u32>().write(frame.wrapping_add(0x40));
     wrf(0xC8802C, sq(m1, 0x858BA4).to_f32());
     wrf(0xC88028, sq(m1, 0x858B40).to_f32());
     let m2 = rdf(0xB6F11C);
@@ -66,7 +73,7 @@ pub fn set_render_ware_camera(camera: GPtr<u8>) {
     let v = v.fadd(v).to_f32();
     wrf(0xC8803C, v);
     wrf(0xC88038, v);
-    let m1 = rdf(0xB6F118);
+    let m1 = LOD_DIST_MULTIPLIER.get();
     let v = sq(m1, 0x858B34);
     wrf(0xC88034, v.fadd(v).to_f32());
     let v = sq(m1, 0x858CE0);

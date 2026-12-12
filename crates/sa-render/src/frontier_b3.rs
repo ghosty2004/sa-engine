@@ -13,6 +13,8 @@ use sa_core::bindings::matrix_mul_vec;
 use sa_world::bindings::uncompress_vector;
 use sa_world::world::common::entity_pos;
 use sa_world::world::mvpd_w3::ensure_matrix as matrix_of;
+use sa_world::world::common::AUDIO_ENGINE;
+use sa_stream::views::BaseModelInfo;
 
 /// `CGlass::WindowRespondsToCollision(CEntity*, float damage, CVector moveSpeed, CVector point, bool max1)` (0x71BC40,
 /// cdecl). Nothing once the glass is broken altogether (+0x140 bit 5); else +0x140 bit 4 (broken). For a collision
@@ -32,8 +34,8 @@ pub fn glass_window_responds_to_collision(e: GPtr<u8>, damage: f32, sx: f32, sy:
         return;
     }
     wr::<u32>(e, 0x140, flags | 0x10);
-    let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(e, 0x22) as usize).read();
-    let data = rd::<GPtr<u8>>(rd::<GPtr<u8>>(mi, 0x14), 0x2C);
+    let mi = BaseModelInfo::from(g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(e, 0x22) as usize).read());
+    let data = rd::<GPtr<u8>>(mi.col_model().read(), 0x2C);
     if !data.is_null() && rd::<i16>(data, 4) == 2 {
         let cv = rd::<GPtr<u8>>(data, 0x14);
         let mut v = [[0f32; 3]; 4];
@@ -71,7 +73,7 @@ pub fn glass_window_responds_to_collision(e: GPtr<u8>, damage: f32, sx: f32, sy:
         let m = matrix_of(e);
         matrix_mul_vec(GPtr::from_raw(p1.as_mut_ptr()).cast(), m, GPtr::from_raw(q.as_mut_ptr()).cast());
         let ty = if le_or_nan(x(damage), x(300.0)) { 1 } else { 0 };
-        report_glass_collision_event(GPtr::from_addr(0xB6_BC90), 0x7E, entity_pos(e).cast());
+        report_glass_collision_event(AUDIO_ENGINE.ptr().cast(), 0x7E, entity_pos(e).cast());
         let rx = f32_of(x(p1[0]).fsub_m(p0[0]));
         let ry = f32_of(x(p1[1]).fsub_m(p0[1]));
         let rz = f32_of(x(p1[2]).fsub_m(p0[2]));

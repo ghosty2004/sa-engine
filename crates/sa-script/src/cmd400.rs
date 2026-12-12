@@ -26,11 +26,8 @@ pub const PORTED: &[u16] = &[
 ];
 
 /// `TheText` (`CText`) 0xC1B340.
-const THE_TEXT: usize = 0xC1B340;
 /// `CTheScripts::bAddNextMessageToPreviousBriefs` 0xA4448B.
 const ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
-/// `CPopulation::ms_nTotalMissionPeds` 0xC0EC24.
-const TOTAL_MISSION_PEDS: usize = 0xC0EC24;
 /// `.rdata` 0x858B3C: 3.0f
 const K_3: u32 = 0x4040_0000;
 /// `.rdata` 0x858C80: 5.0f
@@ -41,8 +38,6 @@ const UPSIDE_DOWN_CARS: usize = 0xA4892C;
 
 /// `ThePaths` (`CPathFind`) 0x96F050.
 const THE_PATHS: usize = 0x96F050;
-/// `CCarCtrl::CarDensityMultiplier` 0x8A5B20 (written by address as the original does).
-const CAR_DENSITY_MULTIPLIER: usize = 0x8A5B20;
 /// The immediate 01B4 pushes as the radius: 10.0f (`push 0x41200000`).
 const K_10: u32 = 0x4120_0000;
 
@@ -100,7 +95,7 @@ fn text_from_label(s: Scr) -> GPtr<u8> {
     let mut buf = [0u8; 16];
     let b = GPtr::from_raw(buf.as_mut_ptr());
     read_text_label(s, b, 8);
-    text_get(GPtr::from_addr(THE_TEXT), b)
+    text_get(sa_world::world::common::THE_TEXT.ptr().cast(), b)
 }
 
 /// 01E4 PRINT_WITH_NUMBER (0x47DA71) / 01E5 PRINT_WITH_NUMBER_NOW (0x47DAEC): text, `CollectParameters(3)`
@@ -139,7 +134,7 @@ fn give_weapon_to_char(s: Scr) {
     {
         let i = i32::from(ped.byte_add(0x718).cast::<i8>().read());
         let ty = ped.byte_add(0x5A0 + i.wrapping_mul(0x1C) as isize).cast::<u32>().read();
-        let model = get_weapon_info(ty as i32, 1).byte_add(0xC).cast::<u32>().read();
+        let model = get_weapon_info(ty as i32, 1).model_id1().read() as u32;
         remove_weapon_model(ped, model as i32);
     }
 }
@@ -205,7 +200,7 @@ fn create_char_as_passenger(s: Scr) {
     t.byte_add(0x1C).write(1);
     set_ped_in_as_passenger_process_ped(t, ped);
     set_ped_in_as_passenger_dtor(t);
-    let n = GPtr::<u32>::from_addr(TOTAL_MISSION_PEDS);
+    let n = sa_pop::population::PED_COUNTS.ptr().cast::<u32>();
     n.write(n.read().wrapping_add(1));
     world_add(ped);
     let h = ped_get_ref(pool(PED_POOL), ped);
@@ -426,7 +421,7 @@ pub fn process_commands_400_to_499(s: Scr, command: u32) -> i8 {
         // 01EB SET_CAR_DENSITY_MULTIPLIER (0x47DDBB): raw dword copy.
         0x01EB => {
             collect(s, 1);
-            GPtr::<u32>::from_addr(CAR_DENSITY_MULTIPLIER).write(sp(0));
+            sa_pop::carctrl::CAR_DENSITY_MULTIPLIER.ptr().cast::<u32>().write(sp(0));
         }
         // 01F0 SET_MAX_WANTED_LEVEL (0x47DE9A)
         0x01F0 => {

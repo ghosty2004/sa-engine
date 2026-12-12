@@ -42,29 +42,19 @@ const RENDER_FADING_CLUMP_CB: u32 = 0x733630;
 const MODEL_INFO_PTRS: u32 = 0xA9B0C8;
 /// `mod_HandlingManager.m_aVehicleHandling[0]` dword +0xCC (0xC2BAAC; 0xE0-byte entries): the model flags.
 const HANDLING_MODEL_FLAGS: u32 = 0xC2BAAC;
-/// `RsGlobal.maximumWidth` / `maximumHeight` (int32) 0xC17044 / 0xC17048.
-const MAXIMUM_WIDTH: usize = 0xC17044;
-const MAXIMUM_HEIGHT: usize = 0xC17048;
 /// `.rdata` 0x859520: 1/640; 0x859524: 1/448
 const K_1_640: u32 = 0x3ACC_CCCD;
 const K_1_448: u32 = 0x3B12_4925;
 /// `.rdata` 0x859EE0: "DUMMY"
 const DUMMY: usize = 0x859EE0;
-/// `AudioEngine` 0xB6BC90; `gFireManager` 0xB71F80; `ThePaths` 0x96F050; `g_fxMan` 0xA9AE80; `g_fx` 0xA9AE00.
-const AUDIO_ENGINE: usize = 0xB6BC90;
-const FIRE_MANAGER: usize = 0xB71F80;
 const THE_PATHS: usize = 0x96F050;
 const FX_MANAGER: usize = 0xA9AE80;
 const FX: usize = 0xA9AE00;
-/// `CTheScripts::ScriptsForBrains` 0xA90CF0; `CTheScripts::ScriptResourceManager` 0xA485A8.
-const SCRIPTS_FOR_BRAINS: usize = 0xA90CF0;
 const SCRIPT_RESOURCE_MANAGER: usize = 0xA485A8;
 /// `CTheScripts::ScriptEffectSystemArray[0]` (8 bytes) dword +4 (0xA44114): the `FxSystem_c*`.
 const SCRIPT_EFFECT_SYSTEMS: u32 = 0xA44114;
 /// `CTheScripts::ScriptCheckpointArray[0]` (8 bytes) dword +4 (0xA44074): the checkpoint.
 const SCRIPT_CHECKPOINTS: u32 = 0xA44074;
-/// `CWorld::PlayerInFocus` (byte) 0xB7CD74.
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 /// `CLoadedCarGroup` of the population (`CPopulation::m_LoadedCars`) 0xC0E9F8.
 const LOADED_CARS: usize = 0xC0E9F8;
 /// `CTheZones::ZoneInfoArray[0]` (0x11 bytes) byte +0x10 (0xBA1DFF); `CTheZones::NavigationZoneArray[0]` (0x20 bytes)
@@ -235,10 +225,10 @@ fn create_menu_grid(s: Scr) {
         }
     }
     collect(s, 7);
-    let a = X87::from_i32(GPtr::<i32>::from_addr(MAXIMUM_WIDTH).read()).fmul_m(f(K_1_640));
+    let a = X87::from_i32(sa_core::platform::RS_MAXIMUM_WIDTH.get()).fmul_m(f(K_1_640));
     let x = X87::from_f32(spf(0)).fmul(a).to_f32().to_bits();
     let w = a.fmul_m(spf(2)).to_f32().to_bits();
-    let y = X87::from_i32(GPtr::<i32>::from_addr(MAXIMUM_HEIGHT).read())
+    let y = X87::from_i32(sa_core::platform::RS_MAXIMUM_HEIGHT.get())
         .fmul_m(f(K_1_448))
         .fmul_m(spf(1))
         .to_f32()
@@ -311,12 +301,12 @@ fn kill_fx_system_now(s: Scr) {
 fn is_object_within_brain_activation_range_case(s: Scr) {
     collect(s, 1);
     let o = obj(sp(0));
-    let i = u32::from(GPtr::<u8>::from_addr(PLAYER_IN_FOCUS).read());
+    let i = u32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get());
     let mut b = false;
     if player_info(i).cast::<u32>().read() != 0 && !o.is_null() {
         let c = GPtr::<u8>::cast::<u32>(find_player_centre_of_world(i as i32));
         let mut pos = [c.read(), c.byte_add(4).read(), c.byte_add(8).read()];
-        b = is_object_within_brain_activation_range(GPtr::from_addr(SCRIPTS_FOR_BRAINS), o, GPtr::<u32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr()))) != 0;
+        b = is_object_within_brain_activation_range(sa_world::world::common::SCRIPTS_FOR_BRAINS.ptr().cast(), o, GPtr::<u32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr()))) != 0;
     }
     set_flag(s, b);
 }
@@ -710,19 +700,19 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         0x097A => {
             collect(s, 4);
             let mut pos = [sp(0), sp(1), sp(2)];
-            report_mission_audio_event_pos(GPtr::from_addr(AUDIO_ENGINE), sp(3) & 0xFFFF, GPtr::from_raw(pos.as_mut_ptr()));
+            report_mission_audio_event_pos(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(3) & 0xFFFF, GPtr::from_raw(pos.as_mut_ptr()));
         }
         // 097B REPORT_MISSION_AUDIO_EVENT_AT_OBJECT (0x47884B): `ReportMissionAudioEvent((u16)SP1, OBJ(SP0))`
         0x097B => {
             collect(s, 2);
             let o = obj(sp(0));
-            report_mission_audio_event_obj(GPtr::from_addr(AUDIO_ENGINE), sp(1) & 0xFFFF, o);
+            report_mission_audio_event_obj(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(1) & 0xFFFF, o);
         }
         // 097C ATTACH_MISSION_AUDIO_TO_OBJECT (0x478881): `AttachMissionAudioToObject((u8)(SP0 - 1), OBJ(SP1))`
         0x097C => {
             collect(s, 2);
             let o = obj(sp(1));
-            attach_mission_audio_to_object(GPtr::from_addr(AUDIO_ENGINE), sp(0).wrapping_sub(1) & 0xFF, o);
+            attach_mission_audio_to_object(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(0).wrapping_sub(1) & 0xFF, o);
         }
         // 097D GET_NUM_CAR_COLOURS (0x4788B8): SP0 = byte `ms_modelInfoPtrs[VEH(SP0) model]` +0x2D0
         0x097D => {
@@ -734,7 +724,7 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         // 0980 EXTINGUISH_FIRE_AT_POINT (0x4788FB): `gFireManager.ExtinguishPoint(CVector(SP0, SP1, SP2), SP3)`
         0x0980 => {
             collect(s, 4);
-            extinguish_point(GPtr::from_addr(FIRE_MANAGER), f32::from_bits(sp(0)), f32::from_bits(sp(1)), f32::from_bits(sp(2)), f32::from_bits(sp(3)));
+            extinguish_point(sa_weapon::fire::FIRE_MANAGER.ptr().cast(), f32::from_bits(sp(0)), f32::from_bits(sp(1)), f32::from_bits(sp(2)), f32::from_bits(sp(3)));
         }
         // 0981 HAS_TRAIN_DERAILED (0x478952): pushes `(u8)VEH(SP0)->+0x5B9 & 0xFFFFFF01` (exact dword)
         0x0981 => {
@@ -763,7 +753,7 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         // 0985 SET_CHAR_USES_COLLISION_CLOSEST_OBJECT_OF_TYPE (0x478A13)
         0x0985 => set_char_uses_collision_closest_object_of_type(s),
         // 0986 CLEAR_ALL_SCRIPT_FIRE_FLAGS (0x478BB7)
-        0x0986 => clear_all_script_fire_flags(GPtr::from_addr(FIRE_MANAGER)),
+        0x0986 => clear_all_script_fire_flags(sa_weapon::fire::FIRE_MANAGER.ptr().cast()),
         // 0987 GET_CAR_BLOCKING_CAR (0x478BC8): `b = VEH(SP0)->+0x420`; SP0 = b and `(b->+0x36 & 7) == 2` (a vehicle)
         // ? `GetRef(b)` : -1 (the pool pointer read once)
         0x0987 => {
@@ -814,7 +804,7 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         // 0991 PAUSE_CURRENT_BEAT_TRACK (0x478DA5): `AudioEngine.PauseBeatTrack((u8)SP0)`
         0x0991 => {
             collect(s, 1);
-            pause_beat_track(GPtr::from_addr(AUDIO_ENGINE), sp(0) & 0xFF);
+            pause_beat_track(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(0) & 0xFF);
         }
         // 0992 SET_PLAYER_CYCLE_WEAPON_BUTTON (0x478DC7): `CPad::GetPad(SP0)` byte +0x11D = SP1 == 0
         0x0992 => {

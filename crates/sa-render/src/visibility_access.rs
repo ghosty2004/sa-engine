@@ -16,6 +16,9 @@ use sa_rwcore::bindings::frame_get_ltm;
 use sa_rwcore::bindings::rp_clump_for_all_atomics as clump_for_all_atomics;
 use sa_core::bindings::rw_v3d_transform_points as v3d_transform_points;
 use sa_rwcore::bindings::camera_frustum_test_sphere;
+use crate::rwplugins::VIS_ATOMIC_OFFSET;
+use crate::rwplugins::VIS_CLUMP_OFFSET;
+use crate::rwplugins::VIS_FRAME_OFFSET;
 orig! {
     /// `CBaseModelInfo::GetModelType` (vtable slot 0x10)
     fn mi_get_model_type(mi: GPtr<u8>) -> u8 = thiscall vslot 0x10 => unported;
@@ -23,9 +26,6 @@ orig! {
     fn call_visibility_cb(f: u32, clump: GPtr<u8>) -> u32 = cdecl dyn => unported;
 }
 
-const ATOMIC_OFFSET: usize = 0x8D608C;
-const FRAME_OFFSET: usize = 0x8D6090;
-const CLUMP_OFFSET: usize = 0x8D6094;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `Scene.m_pRwCamera`
@@ -34,15 +34,15 @@ const SCENE_CAMERA: usize = 0xC8804C;
 const ATOMIC_DEFAULT_RENDER_CB: u32 = 0x7491C0;
 
 fn adata(atomic: GPtr<u8>) -> GPtr<u8> {
-    atomic.byte_add(g::<i32>(ATOMIC_OFFSET).read() as isize)
+    atomic.byte_add(VIS_ATOMIC_OFFSET.get() as isize)
 }
 
 fn cdata(clump: GPtr<u8>) -> GPtr<u8> {
-    clump.byte_add(g::<i32>(CLUMP_OFFSET).read() as isize)
+    clump.byte_add(VIS_CLUMP_OFFSET.get() as isize)
 }
 
 fn frame_slot(frame: u32) -> GPtr<u32> {
-    g::<u32>(frame.wrapping_add(g::<u32>(FRAME_OFFSET).read()) as usize)
+    g::<u32>(frame.wrapping_add(VIS_FRAME_OFFSET.ptr().cast::<u32>().read()) as usize)
 }
 
 /// `CVisibilityPlugins::SetModelInfoIndex(atomic, index)` (0x732230): the i16 at +0.

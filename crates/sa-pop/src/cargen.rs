@@ -13,6 +13,11 @@ use sa_core::timer::TIME_MS;
 
 use crate::common::{ftol32, rd, wr, x};
 
+use crate::views::CarGenerator;
+
+use crate::views::CarGeneratorFlags;
+
+
 pub const NUM_CAR_GENERATORS: usize = 500;
 pub const CAR_GENERATOR_SIZE: usize = 0x20;
 
@@ -37,70 +42,79 @@ fn generator(i: i32) -> GPtr<u8> {
         .byte_add((i as isize) * CAR_GENERATOR_SIZE as isize)
 }
 
-/// `CCarGenerator::SwitchOff()` (0x6F2E30): generate count 0.
-#[hook(addr = 0x6F2E30, conv = thiscall, name = "CCarGenerator::SwitchOff", expect = "66 C7 41 1A 00 00", this = "CCarGenerator")]
-pub fn switch_off(this: GPtr<u8>) {
-    wr::<u16>(this, 0x1A, 0);
+#[hook]
+impl CarGenerator {
+    /// `CCarGenerator::SwitchOff()` (0x6F2E30): generate count 0.
+    #[hook(addr = 0x6F2E30, conv = thiscall, name = "CCarGenerator::SwitchOff", expect = "66 C7 41 1A 00 00", this = "CCarGenerator")]
+    pub fn switch_off(self) {
+        self.generate_count().write(0);
+    }
 }
 
-/// `CCarGenerator::SwitchOn()` (0x6F32C0): generate count 0xFFFF, next time = now + 4.
-#[hook(addr = 0x6F32C0, conv = thiscall, name = "CCarGenerator::SwitchOn", expect = "66 C7 41 1A FF FF", this = "CCarGenerator")]
-pub fn switch_on(this: GPtr<u8>) {
-    wr::<u16>(this, 0x1A, 0xFFFF);
-    wr(this, 0x14, TIME_MS.get().wrapping_add(4));
+#[hook]
+impl CarGenerator {
+    /// `CCarGenerator::SwitchOn()` (0x6F32C0): generate count 0xFFFF, next time = now + 4.
+    #[hook(addr = 0x6F32C0, conv = thiscall, name = "CCarGenerator::SwitchOn", expect = "66 C7 41 1A FF FF", this = "CCarGenerator")]
+    pub fn switch_on(self) {
+        self.generate_count().write(0xFFFF);
+        self.next_gen_time().write(TIME_MS.get().wrapping_add(4));
+    }
 }
 
-/// `CCarGenerator::Setup(...)` (0x6F2E50, thiscall, 14 stack words).
-#[hook(addr = 0x6F2E50, conv = thiscall, name = "CCarGenerator::Setup", expect = "D9 44 24 04 56", this = "CCarGenerator")]
-#[allow(clippy::too_many_arguments)]
-pub fn setup(
-    this: GPtr<u8>,
-    px: f32,
-    py: f32,
-    pz: f32,
-    angle: f32,
-    model: i32,
-    c1: i32,
-    c2: i32,
-    force: u32,
-    alarm: u32,
-    door: u32,
-    min_delay: u32,
-    max_delay: u32,
-    ipl: u32,
-    ignore_limit: u32,
-) {
-    let eight = f32::from_bits(0x4100_0000);
-    let vx = ftol32(x(px).fmul_m(eight));
-    let vy = ftol32(x(py).fmul_m(eight));
-    wr(this, 0x4, vx as u16);
-    let vz = ftol32(x(pz).fmul_m(eight));
-    wr(this, 0x6, vy as u16);
-    let va = ftol32(x(angle).fmul_m(f32::from_bits(0x3F36_0B60)));
-    wr(this, 0x8, vz as u16);
-    wr(this, 0xA, va as u8);
-    wr(this, 0x0, model as u16);
-    wr::<u8>(this, 0x2, if c1 as u16 == 0xFFFF { 0xFF } else { c1 as u8 });
-    wr::<u8>(this, 0x3, if c2 as u16 == 0xFFFF { 0xFF } else { c2 as u8 });
-    wr(this, 0xE, min_delay as u16);
-    wr(this, 0xC, door as u8);
-    wr(this, 0xB, alarm as u8);
-    wr(this, 0x10, max_delay as u16);
-    let old = rd::<u8>(this, 0xD);
-    let f = ((((ignore_limit as u8) & 1) << 3 | (force as u8 & 1)) << 1) | (old & 0xE5);
-    wr(this, 0xD, f);
-    wr::<u16>(this, 0x18, 0xFFFF);
-    wr(this, 0xD, f & 0xFE);
-    wr(this, 0x14, TIME_MS.get().wrapping_add(1));
-    wr::<u16>(this, 0x1A, 0);
-    wr(this, 0x1C, ipl as u8);
-    wr::<u8>(this, 0x1D, 1);
+#[hook]
+impl CarGenerator {
+    /// `CCarGenerator::Setup(...)` (0x6F2E50, thiscall, 14 stack words).
+    #[hook(addr = 0x6F2E50, conv = thiscall, name = "CCarGenerator::Setup", expect = "D9 44 24 04 56", this = "CCarGenerator")]
+    #[allow(clippy::too_many_arguments)]
+    pub fn setup(
+        self,
+        px: f32,
+        py: f32,
+        pz: f32,
+        angle: f32,
+        model: i32,
+        c1: i32,
+        c2: i32,
+        force: u32,
+        alarm: u32,
+        door: u32,
+        min_delay: u32,
+        max_delay: u32,
+        ipl: u32,
+        ignore_limit: u32,
+    ) {
+        let eight = f32::from_bits(0x4100_0000);
+        let vx = ftol32(x(px).fmul_m(eight));
+        let vy = ftol32(x(py).fmul_m(eight));
+        self.posn().x().write(vx as u16 as i16);
+        let vz = ftol32(x(pz).fmul_m(eight));
+        self.posn().y().write(vy as u16 as i16);
+        let va = ftol32(x(angle).fmul_m(f32::from_bits(0x3F36_0B60)));
+        self.posn().z().write(vz as u16 as i16);
+        self.angle().write(va as u8 as i8);
+        self.model_id().write(model as u16 as i16);
+        self.primary_color().write((if c1 as u16 == 0xFFFF { 0xFF } else { c1 as u8 }) as i8);
+        self.secondary_color().write((if c2 as u16 == 0xFFFF { 0xFF } else { c2 as u8 }) as i8);
+        self.min_delay().write(min_delay as u16);
+        self.door_lock_chance().write(door as u8);
+        self.alarm_chance().write(alarm as u8);
+        self.max_delay().write(max_delay as u16);
+        let old = self.flags().read().bits();
+        let f = ((((ignore_limit as u8) & 1) << 3 | (force as u8 & 1)) << 1) | (old & 0xE5);
+        self.flags().write(CarGeneratorFlags::from_bits_retain(f));
+        self.vehicle_handle().write(-1);
+        self.flags().write(CarGeneratorFlags::from_bits_retain(f & 0xFE));
+        self.next_gen_time().write(TIME_MS.get().wrapping_add(1));
+        self.generate_count().write(0);
+        self.ipl_id().write(ipl as u8);
+        self.is_used().write_raw(1);
+    }
 }
 
 sa_core::orig! {
     /// `CCarGenerator::Setup` (0x6F2E50)
     #[allow(clippy::too_many_arguments)]
-    pub fn setup_call(this: GPtr<u8>, px: f32, py: f32, pz: f32, angle: f32, model: i32, c1: i32, c2: i32, force: u32, alarm: u32, door: u32, min_delay: u32, max_delay: u32, ipl: u32, ignore_limit: u32) = thiscall 0x6F2E50 => setup;
+    pub fn setup_call(this: GPtr<u8>, px: f32, py: f32, pz: f32, angle: f32, model: i32, c1: i32, c2: i32, force: u32, alarm: u32, door: u32, min_delay: u32, max_delay: u32, ipl: u32, ignore_limit: u32) = thiscall 0x6F2E50 => crate::views::CarGenerator::setup_port;
 }
 
 /// `CTheCarGenerators::CreateCarGenerator(...)` (0x6F31A0, cdecl, 14 words): -1 for a model outside
@@ -186,9 +200,9 @@ pub fn init() {
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_SWITCH_OFF,
-    HOOK_SWITCH_ON,
-    HOOK_SETUP,
+    HOOK_CAR_GENERATOR_SWITCH_OFF,
+    HOOK_CAR_GENERATOR_SWITCH_ON,
+    HOOK_CAR_GENERATOR_SETUP,
     HOOK_CREATE_CAR_GENERATOR,
     HOOK_REMOVE_CAR_GENERATORS,
     HOOK_INIT,

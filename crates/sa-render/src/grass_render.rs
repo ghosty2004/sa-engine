@@ -28,16 +28,21 @@ orig! {
 /// `CGrassRenderer::m_vecCameraPos`, `m_closeDist`, `m_farDist` (.data), `m_windBending`;
 /// `RenderGrassTexture`; `g_fx`; `CPPTriPlantBuffer::SetGrassMaterialCB`.
 const CAMERA_POS: usize = 0xc0_2ddc;
-const CLOSE_DIST: usize = 0xc0_2dbc;
-const FAR_DIST: usize = 0x8d_132c;
-const WIND_BENDING: usize = 0xc0_2db8;
-const RENDER_GRASS_TEXTURE: usize = 0xc0_2dc0;
 const G_FX: usize = 0xa9_ae00;
 const SET_GRASS_MATERIAL_CB: u32 = 0x5d_ac10;
 
 use sa_core::field::gf;
 
 use sa_core::crt::rand_at;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static FAR_DIST @ 0x8D132C: f32 = 10.0;
+    pub static WIND_BENDING @ 0xC02DB8: u32 = 0;
+    pub static CLOSE_DIST @ 0xC02DBC: f32 = 0.0;
+    pub static RENDER_GRASS_TEXTURE @ 0xC02DC0: u32 = 0;
+}
+
 
 /// `rand() * (1 / 32767)` (0x858C7C).
 fn rand_unit(ret: u32) -> X87 {
@@ -74,9 +79,9 @@ pub fn draw_tri_plants(plants: GPtr<u8>, count: i32, models: GPtr<u32>) -> u32 {
         i += 1;
         let d = cam_dist(p.byte_add(0x24)).to_f32();
         let far = if get_fx_quality(GPtr::from_addr(G_FX)) as i32 >= 2 {
-            gf(FAR_DIST)
+            FAR_DIST.get()
         } else {
-            x(gf(FAR_DIST)).fmul_m(0.5).to_f32()
+            x(FAR_DIST.get()).fmul_m(0.5).to_f32()
         };
         // 20 (0x858BA4)
         let far20 = x(far).fadd_m(k(0x41a0_0000)).to_f32();
@@ -107,7 +112,7 @@ pub fn draw_tri_plants(plants: GPtr<u8>, count: i32, models: GPtr<u32>) -> u32 {
         let mult = ftol32(if !jp(iv, c255, 0x5) { iv } else { c255 }) as u16 as i32;
         let sc = |off: isize| ((i32::from(rd::<u8>(p, off)) * mult) >> 8) as u8;
         let mut colour = u32::from_le_bytes([sc(0x40), sc(0x41), sc(0x42), alpha]);
-        g::<u32>(RENDER_GRASS_TEXTURE).write(rd::<u32>(p, 0x3c));
+        RENDER_GRASS_TEXTURE.set(rd::<u32>(p, 0x3c));
         rp_geometry_for_all_materials(rd::<GPtr<u8>>(atomic, 0x18), SET_GRASS_MATERIAL_CB, GPtr::<u32>::from_raw(&mut colour).cast());
         let n = i32::from(rd::<u16>(p, 0x32));
         for _ in 0..n {
@@ -117,7 +122,7 @@ pub fn draw_tri_plants(plants: GPtr<u8>, count: i32, models: GPtr<u32>) -> u32 {
             gen_point_in_triangle(GPtr::from_raw(pos.as_mut_ptr()), p.cast(), p.byte_add(0xc).cast(), p.byte_add(0x18).cast(), r1, r2);
             let pd = cam_dist(GPtr::<f32>::from_raw(pos.as_mut_ptr()).cast());
             // 2 (0x858CA0)
-            let close = x(gf(CLOSE_DIST)).fsub_m(k(0x4000_0000));
+            let close = x(CLOSE_DIST.get()).fsub_m(k(0x4000_0000));
             if !jne(close, pd, 0x41) {
                 rand_at(0x5d_af90);
                 rand_at(0x5d_af95);
@@ -131,7 +136,7 @@ pub fn draw_tri_plants(plants: GPtr<u8>, count: i32, models: GPtr<u32>) -> u32 {
             let z = rand_unit(0x5d_afe5).fmul_m(rd::<f32>(p, 0x50)).fadd_m(rd::<f32>(p, 0x38));
             wr::<f32>(m, 0x28, z.fmul_m(rd::<f32>(m, 0x28)).to_f32());
             let w1 = rand_unit(0x5d_b00c).fmul_m(rd::<f32>(p, 0x58)).fadd_m(1.0);
-            let w = w1.fmul(x(gf(WIND_BENDING)).fmul_m(rd::<f32>(p, 0x54))).to_f32();
+            let w = w1.fmul(x(WIND_BENDING.ptr().cast::<f32>().read()).fmul_m(rd::<f32>(p, 0x54))).to_f32();
             wr::<f32>(m, 0x20, w);
             wr::<f32>(m, 0x24, w);
             rw_matrix_update(m);

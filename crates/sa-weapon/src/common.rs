@@ -12,11 +12,7 @@ pub use sa_world::world::common::{ftol32, g, x, xi};
 pub use sa_math::fpu::fbits as cf;
 
 pub use sa_pop::population2::time_ms;
-/// `CTimer::ms_fTimeStep` (0xB7CB5C), owned by sa-core.
-#[inline]
-pub fn time_step() -> f32 {
-    sa_core::timer::TIME_STEP.get()
-}
+pub use sa_pop::carctrl3::time_step;
 
 /// `CTimer::m_FrameCounter` (0xB7CB4C).
 #[inline]

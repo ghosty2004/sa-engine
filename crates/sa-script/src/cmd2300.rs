@@ -13,6 +13,8 @@
 //! written by the callee).
 
 #[allow(unused_imports)]
+use sa_core::views::Physical;
+use sa_core::views::Entity;
 use crate::cmdlib::*;
 use crate::vm::{self, Scr};
 use sa_core::abi::HookReg;
@@ -43,13 +45,10 @@ const CAMERA_CINEMA: usize = 0xB6FD18;
 const STREAMED_SCRIPTS: usize = 0xA47B60;
 const STREAMED_SCRIPT_INSTANCES: u32 = 0xA47B64;
 /// `CTheScripts::ScriptsForBrains` 0xA90CF0.
-const SCRIPTS_FOR_BRAINS: usize = 0xA90CF0;
 /// `CHudColours HudColour` 0xBAB22C.
 const HUD_COLOUR: usize = 0xBAB22C;
 /// `ThePaths` 0x96F050.
 const THE_PATHS: usize = 0x96F050;
-/// `AudioEngine` 0xB6BC90.
-const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CPedGroups::ms_groups[0]` (`CPedGroup`, 0x2D4 bytes): membership at +4 (0xC09928), follow-status byte at +0
 /// (0xC09924).
 const PED_GROUPS: u32 = 0xC09924;
@@ -60,9 +59,6 @@ const GARAGE_FLAGS: u32 = 0x96C096;
 /// `CTheScripts::NumberOfIntroRectanglesThisFrame` (u16) 0xA44B5C; `IntroRectangles[0]` (0x3C bytes) 0xA92D68.
 const NUM_SCRIPT_RECTS: usize = 0xA44B5C;
 const INTRO_RECTANGLES: u32 = 0xA92D68;
-/// `RsGlobal.maximumWidth` / `maximumHeight` (int32) 0xC17044 / 0xC17048.
-const MAXIMUM_WIDTH: usize = 0xC17044;
-const MAXIMUM_HEIGHT: usize = 0xC17048;
 /// `.rdata` 0x859520: 1/640; 0x859524: 1/448; 0x8595EC: pi/180 (0x3C8EFA35); 0x858B8C: 0.5f; 0x858B50: 0.0f
 const K_1_640: u32 = 0x3ACC_CCCD;
 const K_1_448: u32 = 0x3B12_4925;
@@ -71,8 +67,6 @@ const K_HALF: u32 = 0x3F00_0000;
 const K_ZERO: u32 = 0;
 /// `.rdata` 0x859EE0: "DUMMY"
 const DUMMY: usize = 0x859EE0;
-/// `FxSystem_c* g_fxMan`-style smoke system pointer read by 095C (0xA9AE20).
-const SMOKE_FX_SYSTEM: usize = 0xA9AE20;
 /// `MI_PICKUP_CAMERA` / `MI_PICKUP_HORSESHOE` / `MI_PICKUP_OYSTER` (u16 model ids in `.data`).
 const MI_SNAPSHOT: usize = 0x8CD5D8;
 const MI_HORSESHOE: usize = 0x8CD754;
@@ -326,12 +320,12 @@ fn draw_window(s: Scr) {
     collect(s, 1);
     let n = GPtr::<u16>::from_addr(NUM_SCRIPT_RECTS);
     let r = GPtr::<u8>::from_addr(INTRO_RECTANGLES.wrapping_add(u32::from(n.read()) * 0x3C) as usize);
-    let a = X87::from_i32(GPtr::<i32>::from_addr(MAXIMUM_WIDTH).read()).fmul_m(f(K_1_640));
+    let a = X87::from_i32(sa_core::platform::RS_MAXIMUM_WIDTH.get()).fmul_m(f(K_1_640));
     r.cast::<u32>().write(2);
     r.byte_add(6).cast::<u16>().write(0xFFFF);
     let style = sp(0);
     r.byte_add(8).cast::<f32>().write(X87::from_f32(x1).fmul(a).to_f32());
-    let b = X87::from_i32(GPtr::<i32>::from_addr(MAXIMUM_HEIGHT).read()).fmul_m(f(K_1_448));
+    let b = X87::from_i32(sa_core::platform::RS_MAXIMUM_HEIGHT.get()).fmul_m(f(K_1_448));
     r.byte_add(0xC).cast::<f32>().write(X87::from_f32(y1).fmul(b).to_f32());
     r.byte_add(0x10).cast::<f32>().write(a.fmul_m(x2).to_f32());
     r.byte_add(0x14).cast::<f32>().write(b.fmul_m(y2).to_f32());
@@ -428,7 +422,7 @@ fn add_smoke_particle(s: Scr) {
     let mut prt = [0u32; 8];
     let pp = GPtr::from_raw(prt.as_mut_ptr()).cast::<u8>();
     fx_prt_mult_ctor(pp, f32::from_bits(sp(6)), f32::from_bits(sp(7)), f32::from_bits(sp(8)), f32::from_bits(sp(9)), f32::from_bits(sp(10)), f32::from_bits(0x3F80_0000), f32::from_bits(sp(11)));
-    let fx = GPtr::<GPtr<u8>>::from_addr(SMOKE_FX_SYSTEM).read();
+    let fx = sa_world::world::common::FX_SMOKE_HUGE.get();
     fx_add_particle(
         fx,
         GPtr::<u32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())),
@@ -682,7 +676,7 @@ pub fn process_commands_2300_to_2399(s: Scr, command: u32) -> i8 {
             collect(s, 3);
             let i = streamed_index();
             set_sp(0, i as u32);
-            add_new_script_brain(GPtr::from_addr(SCRIPTS_FOR_BRAINS), i as u32, sp(1) & 0xFFFF, sp(2) & 0xFFFF, 0, u32::MAX, 0xBF80_0000);
+            add_new_script_brain(sa_world::world::common::SCRIPTS_FOR_BRAINS.ptr().cast(), i as u32, sp(1) & 0xFFFF, sp(2) & 0xFFFF, 0, u32::MAX, 0xBF80_0000);
         }
         // 0929 ALLOCATE_STREAMED_SCRIPT_TO_OBJECT (0x476D99): `SP0 = i`; model rule on SP1; `AddNewScriptBrain(i, m,
         // (u16)SP2, 1, (u8)SP4, SP3)`
@@ -691,7 +685,7 @@ pub fn process_commands_2300_to_2399(s: Scr, command: u32) -> i8 {
             let i = streamed_index();
             set_sp(0, i as u32);
             let m = model_operand(sp(1));
-            add_new_script_brain(GPtr::from_addr(SCRIPTS_FOR_BRAINS), i as u32, m, sp(2) & 0xFFFF, 1, sp(4) & 0xFF, sp(3));
+            add_new_script_brain(sa_world::world::common::SCRIPTS_FOR_BRAINS.ptr().cast(), i as u32, m, sp(2) & 0xFFFF, 1, sp(4) & 0xFF, sp(3));
         }
         // 092B GET_GROUP_MEMBER (0x476E09): `m = ms_groups[GetActualScriptThingIndex(SP0, 8)].m_groupMembership
         // .GetMember(SP1)` (no range check); SP0 = m ? PEDREF(m) : -1
@@ -824,13 +818,13 @@ pub fn process_commands_2300_to_2399(s: Scr, command: u32) -> i8 {
         // true, SP4 (raw f32), false)`
         0x0948 => {
             collect(s, 5);
-            add_explosion(GPtr::NULL, GPtr::NULL, sp(3) as i32, f32::from_bits(sp(0)), f32::from_bits(sp(1)), f32::from_bits(sp(2)), 0, 1, f32::from_bits(sp(4)), 0);
+            add_explosion(Entity::from(GPtr::<u8>::NULL), Entity::from(GPtr::<u8>::NULL), sp(3) as i32, f32::from_bits(sp(0)), f32::from_bits(sp(1)), f32::from_bits(sp(2)), 0, 1, f32::from_bits(sp(4)), 0);
         }
         // 0949 ATTACH_MISSION_AUDIO_TO_CHAR (0x477545): `AudioEngine.AttachMissionAudioToPed((u8)(SP0 - 1), PED(SP1))`
         0x0949 => {
             collect(s, 2);
             let p = ped_at_ref(pool(PED_POOL), spi(1));
-            attach_mission_audio_to_ped(GPtr::from_addr(AUDIO_ENGINE), sp(0).wrapping_sub(1) & 0xFF, p);
+            attach_mission_audio_to_ped(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(0).wrapping_sub(1) & 0xFF, p);
         }
         // 094A UPDATE_PICKUP_MONEY_PER_DAY (0x477584): `CPickups::UpdateMoneyPerDay(SP0, (u16)SP1)`
         0x094A => {
@@ -888,17 +882,17 @@ pub fn process_commands_2300_to_2399(s: Scr, command: u32) -> i8 {
         // 0952 PRELOAD_BEAT_TRACK (0x4777E6): `AudioEngine.PreloadBeatTrack((u16)SP0)`
         0x0952 => {
             collect(s, 1);
-            preload_beat_track(GPtr::from_addr(AUDIO_ENGINE), sp(0) & 0xFFFF);
+            preload_beat_track(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), sp(0) & 0xFFFF);
         }
         // 0953 GET_BEAT_TRACK_STATUS (0x477811): SP0 = (i8)`GetBeatTrackStatus()`, protected store
         0x0953 => {
-            let r = get_beat_track_status(GPtr::from_addr(AUDIO_ENGINE));
+            let r = get_beat_track_status(sa_world::world::common::AUDIO_ENGINE.ptr().cast());
             store_sp0(s, i32::from(r as i8) as u32);
         }
         // 0954 PLAY_BEAT_TRACK (0x477823): `PlayPreloadedBeatTrack(false)`
-        0x0954 => play_preloaded_beat_track(GPtr::from_addr(AUDIO_ENGINE), 0),
+        0x0954 => play_preloaded_beat_track(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), 0),
         // 0955 STOP_BEAT_TRACK (0x47783D)
-        0x0955 => stop_beat_track(GPtr::from_addr(AUDIO_ENGINE)),
+        0x0955 => stop_beat_track(sa_world::world::common::AUDIO_ENGINE.ptr().cast()),
         // 0956 FIND_MAX_NUMBER_OF_GROUP_MEMBERS (0x477855): SP0 = `CStats::FindMaxNumberOfGroupMembers()`
         0x0956 => {
             let n = find_max_number_of_group_members();

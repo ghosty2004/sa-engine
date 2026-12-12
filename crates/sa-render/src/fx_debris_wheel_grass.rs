@@ -23,6 +23,8 @@ use sa_core::bindings::find_player_vehicle;
 use sa_pop::bindings::fx_enable_prim;
 use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;
+use crate::fx_add_bullet_impact::SYS_DUST;
+use sa_world::world::common::CAM_VECTOR;
 
 /// `TheCamera` matrix (+0x14); null: the placement position `TheCamera` +4 (0xB6F02C).
 fn camera_pos() -> GPtr<f32> {
@@ -30,7 +32,7 @@ fn camera_pos() -> GPtr<f32> {
     if m != 0 {
         GPtr::from_addr(m as usize + 0x30)
     } else {
-        g::<f32>(0xB6F02C)
+        CAM_VECTOR.ptr().cast::<f32>()
     }
 }
 
@@ -472,7 +474,7 @@ fn wheel_cloud(this: GPtr<u8>, veh: GPtr<u8>, p: [f32; 3], spin: u8, bright: f32
             .fmul_m(z)
             .fadd_m(gf(0x858CC4))
             .to_f32();
-        let sys = g::<GPtr<u8>>(0xA9AE18).read();
+        let sys = SYS_DUST.get();
         let t = xi(i).fdiv_m(nf).fsubr_m(gf(0x858624));
         let ox = x(vxt).fmul(t);
         let oy = x(vyt).fmul(t).to_f32();

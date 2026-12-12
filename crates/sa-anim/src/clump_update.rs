@@ -2,6 +2,8 @@
 //! Ported from the 1.0 US bytes; unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
+use sa_core::view::View;
+use crate::views::AnimBlendAssociation;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -76,23 +78,23 @@ pub fn rp_anim_blend_clump_update_animations(clump: GPtr<u8>, step: f32, on_scre
     let mut blend = 0f32;
     let mut n = 0usize;
     while !link.is_null() {
-        let a = link.byte_add(-4);
+        let a = AnimBlendAssociation::from(link.byte_add(-4));
         link = rd::<GPtr<u8>>(link, 0);
-        if assoc_update_blend(a, step) == 0 {
+        if assoc_update_blend(a.ptr(), step) == 0 {
             continue;
         }
-        let h = rd::<GPtr<u8>>(a, 0x14);
+        let h = a.hierarchy().get().ptr();
         if rd::<u32>(h, 4) == 0 {
             continue;
         }
         uncompress_animation(h);
         if n < 11 {
-            wr::<u32>(up, 4 + 4 * n as isize, assoc_get_node(a, 0));
+            wr::<u32>(up, 4 + 4 * n as isize, assoc_get_node(a.ptr(), 0));
             n += 1;
         }
-        if (rd::<u8>(a, 0x2E) >> 5) & 1 != 0 {
-            length = x(rd::<f32>(h, 0x10)).fdiv_m(rd::<f32>(a, 0x24)).fmul_m(rd::<f32>(a, 0x18)).fadd_m(length).to_f32();
-            blend = x(blend).fadd_m(rd::<f32>(a, 0x18)).to_f32();
+        if (rd::<u8>(a.ptr(), 0x2E) >> 5) & 1 != 0 {
+            length = x(rd::<f32>(h, 0x10)).fdiv_m(a.speed().read()).fmul_m(a.blend_amount().read()).fadd_m(length).to_f32();
+            blend = x(blend).fadd_m(a.blend_amount().read()).to_f32();
         } else {
             wr::<u32>(up, 0, 1);
         }

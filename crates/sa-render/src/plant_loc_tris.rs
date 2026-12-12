@@ -20,113 +20,122 @@ use sa_world::bindings::entity_get_col_model as get_col_model;
 use sa_world::bindings::creates_objects;
 use sa_world::bindings::creates_plants;
 use sa_world::bindings::get_triangle_point;
+use crate::views::PlantLocTri;
+use crate::views::PlantLocTriFlags;
+use sa_core::view::View;
+use sa_core::views::Entity;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static PROC_OBJ_MAN @ 0xBB7CB0: i32 = 0;
+    /// `CPlantMgr::m_UnusedLocTriListHead`, `g_surfaceInfos`, `g_procObjMan`.
+    pub static UNUSED_LOC_TRI_HEAD @ 0xC03984: u8 = 0;
+    pub static OBJECTS_ONLY_HEAD @ 0xC03994: u8 = 0;
+}
+
 orig! {
     /// `CPlantLocTri::Add(const CVector&, const CVector&, const CVector&, uint8 surface, uint8 light,
     /// bool plants, bool objects)` (0x5dc290; dwords as pushed)
-    fn loc_tri_add(this: GPtr<u8>, v0: GPtr<u8>, v1: GPtr<u8>, v2: GPtr<u8>, surface: u32, light: u32, plants: u32, objects: u32) -> u32 = thiscall 0x5dc290 => plant_loc_tri_add;
+    fn loc_tri_add(this: GPtr<u8>, v0: GPtr<u8>, v1: GPtr<u8>, v2: GPtr<u8>, surface: u32, light: u32, plants: u32, objects: u32) -> u32 = thiscall 0x5dc290 => crate::views::PlantLocTri::add_port;
     /// `CPlantLocTri::GetPlantDensity()` (0x5DC210): `this` in EAX, the area in ST0 (80 bits)
     fn get_plant_density(this: GPtr<u8>) -> X87 = reg("args = eax") 0x5DC210 => crate::mvpb_r1::plant_loc_tri_get_plant_density;
     /// `CPlantMgr::MoveLocTriToList(CPlantLocTri** from, CPlantLocTri** to, CPlantLocTri*)` (0x5DB590)
     fn move_loc_tri_to_list(from: GPtr<u8>, to: GPtr<u8>, tri: GPtr<u8>) = cdecl 0x5DB590 => unported;
 }
 
-/// `CPlantMgr::m_UnusedLocTriListHead`, `g_surfaceInfos`, `g_procObjMan`.
-const UNUSED_LOC_TRI_HEAD: usize = 0xc0_3984;
 const SURFACE_INFOS: usize = 0xb7_9538;
-const PROC_OBJ_MAN: usize = 0xbb_7cb0;
 
 /// `CPlantMgr::m_CloseLocTriListHead` (by surface slot, 0xC03988..) and `m_UnusedLocTriListHead[3]`
 /// (0xC03994, loc tris that only create objects).
 const CLOSE_LOC_TRI_HEADS: usize = 0xc0_3988;
-const OBJECTS_ONLY_HEAD: usize = 0xc0_3994;
 
-/// `CPlantLocTri::Add(const CVector& p1, const CVector& p2, const CVector& p3, uint8 surface, uint8
-/// light, bool createsPlants, bool createsObjects)` (0x5DC290, thiscall, `ret 0x1C`; spec
-/// `CPlantLocTri.deviations.md`). Stores the three points (+0, +0xC, +0x18), surface (+0x46), light
-/// (+0x47) and the flag byte +0x48 = `(objects & 1) << 1 | (old & 0xF8) | (plants & 1)`; the centre
-/// (+0x24) `((p2 + p1) + p3) * 0.33333334f` (x and y summed on the x87 stack, z through the stored
-/// f32 `p2.z + p1.z`), the radius (+0x30) `sqrt((dz² + dy²) + dx²) * 1.75f` of `centre - V1`. A loc
-/// tri that only creates objects joins the objects-only list (0xC03994) and returns `this`.
-/// Otherwise the surface properties give the densities `n_k = (u16)_ftol(area * density_k)` (+0x20,
-/// +0x48, +0x70; `area` = `GetPlantDensity` 0x5DC210 in ST0, all 80 bits); a zero total drops the
-/// plants bit (an objects tri then goes to the objects-only list, else NULL is returned); otherwise
-/// three seeds `rand() * (1/32767)` (+0x34..+0x3C, rand at 0x5DC458 / 0x5DC46E / 0x5DC484), the
-/// densities (+0x40..+0x44) and the move from the unused list to the surface slot's close list.
-/// The id passed to `GetSurfProperties` is `movzx ax, cl` pushed: EAX's upper half is that of
-/// `this + 0x24`.
-#[hook(addr = 0x5DC290, conv = thiscall, name = "CPlantLocTri::Add", expect = "83 EC 24 8B 44 24 28",
-       this = "CPlantLocTri",
-       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk,driving",
-       note = "calls GetPlantDensity (this in EAX, 80-bit ST0) through orig! reg; three direct rand() calls (at_site)")]
-#[allow(clippy::too_many_arguments)]
-pub fn plant_loc_tri_add(
-    this: GPtr<u8>,
-    p1: GPtr<u8>,
-    p2: GPtr<u8>,
-    p3: GPtr<u8>,
-    surface: u32,
-    light: u32,
-    plants: u32,
-    objects: u32,
-) -> u32 {
-    let v = |p: GPtr<u8>| [rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8)];
-    let (a, b, c) = (v(p1), v(p2), v(p3));
-    for (i, w) in a.iter().chain(b.iter()).chain(c.iter()).enumerate() {
-        wr::<u32>(this, 4 * i as isize, *w);
-    }
-    wr::<u8>(this, 0x47, light as u8);
-    let fl = ((objects as u8 & 1) << 1) | (rd::<u8>(this, 0x48) & 0xF8) | (plants as u8 & 1);
-    wr::<u8>(this, 0x46, surface as u8);
-    wr::<u8>(this, 0x48, fl);
-    let f = |w: u32| f32::from_bits(w);
-    let sx = x(f(b[0])).fadd_m(f(a[0]));
-    let sy = x(f(b[1])).fadd_m(f(a[1]));
-    let sz = x(f(b[2])).fadd_m(f(a[2])).to_f32();
-    let cx = sx.fadd_m(f(c[0])).to_f32();
-    let cy = x(f(c[1])).fadd(sy).to_f32();
-    let cz = x(f(c[2])).fadd_m(sz).to_f32();
-    let third = k(0x3EAA_AAAB);
-    let centre = [x(cx).fmul_m(third).to_f32(), x(cy).fmul_m(third).to_f32(), x(cz).fmul_m(third).to_f32()];
-    for (i, w) in centre.iter().enumerate() {
-        wr::<f32>(this, 0x24 + 4 * i as isize, *w);
-    }
-    let dx = x(centre[0]).fsub_m(rd::<f32>(this, 0));
-    let dy = x(centre[1]).fsub_m(rd::<f32>(this, 4));
-    let dz = x(centre[2]).fsub_m(rd::<f32>(this, 8));
-    let r = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
-    wr::<f32>(this, 0x30, r.fmul_m(k(0x3FE0_0000)).to_f32());
-    let fl = rd::<u8>(this, 0x48);
-    if fl & 2 != 0 && fl & 1 == 0 {
-        move_loc_tri_to_list(g::<u8>(UNUSED_LOC_TRI_HEAD), g::<u8>(OBJECTS_ONLY_HEAD), this);
-        return this.addr() as u32;
-    }
-    let id = ((this.addr() as u32).wrapping_add(0x24) & 0xFFFF_0000) | (surface & 0xFF);
-    let props = get_surf_properties(id);
-    let area = get_plant_density(this);
-    let n0 = ftol32(area.fmul_m(rd::<f32>(props, 0x20)));
-    let n1 = ftol32(area.fmul_m(rd::<f32>(props, 0x48)));
-    let n2 = ftol32(area.fmul_m(rd::<f32>(props, 0x70)));
-    let total = i32::from(n2 as u16) + i32::from(n1 as u16) + i32::from(n0 as u16);
-    if total <= 0 {
-        let fl = rd::<u8>(this, 0x48);
-        if fl & 2 == 0 {
-            return 0;
+#[hook]
+impl PlantLocTri {
+    /// `CPlantLocTri::Add(const CVector& p1, const CVector& p2, const CVector& p3, uint8 surface, uint8
+    /// light, bool createsPlants, bool createsObjects)` (0x5DC290, thiscall, `ret 0x1C`; spec
+    /// `CPlantLocTri.deviations.md`). Stores the three points (+0, +0xC, +0x18), surface (+0x46), light
+    /// (+0x47) and the flag byte +0x48 = `(objects & 1) << 1 | (old & 0xF8) | (plants & 1)`; the centre
+    /// (+0x24) `((p2 + p1) + p3) * 0.33333334f` (x and y summed on the x87 stack, z through the stored
+    /// f32 `p2.z + p1.z`), the radius (+0x30) `sqrt((dz² + dy²) + dx²) * 1.75f` of `centre - V1`. A loc
+    /// tri that only creates objects joins the objects-only list (0xC03994) and returns `this`.
+    /// Otherwise the surface properties give the densities `n_k = (u16)_ftol(area * density_k)` (+0x20,
+    /// +0x48, +0x70; `area` = `GetPlantDensity` 0x5DC210 in ST0, all 80 bits); a zero total drops the
+    /// plants bit (an objects tri then goes to the objects-only list, else NULL is returned); otherwise
+    /// three seeds `rand() * (1/32767)` (+0x34..+0x3C, rand at 0x5DC458 / 0x5DC46E / 0x5DC484), the
+    /// densities (+0x40..+0x44) and the move from the unused list to the surface slot's close list.
+    /// The id passed to `GetSurfProperties` is `movzx ax, cl` pushed: EAX's upper half is that of
+    /// `this + 0x24`.
+    #[hook(addr = 0x5DC290, conv = thiscall, name = "CPlantLocTri::Add", expect = "83 EC 24 8B 44 24 28",
+           this = "CPlantLocTri",
+           route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk,driving",
+           note = "calls GetPlantDensity (this in EAX, 80-bit ST0) through orig! reg; three direct rand() calls (at_site)")]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add(self, p1: GPtr<u8>,
+        p2: GPtr<u8>,
+        p3: GPtr<u8>,
+        surface: u32,
+        light: u32,
+        plants: u32,
+        objects: u32,) -> u32 {
+        let v = |p: GPtr<u8>| [rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8)];
+        let (a, b, c) = (v(p1), v(p2), v(p3));
+        for (i, w) in a.iter().chain(b.iter()).chain(c.iter()).enumerate() {
+            wr::<u32>(self.into(), 4 * i as isize, *w);
         }
-        wr::<u8>(this, 0x48, fl & 0xFE);
-        move_loc_tri_to_list(g::<u8>(UNUSED_LOC_TRI_HEAD), g::<u8>(OBJECTS_ONLY_HEAD), this);
-        return this.addr() as u32;
+        wr::<u8>(self.into(), 0x47, light as u8);
+        let fl = ((objects as u8 & 1) << 1) | (self.flags_48().read().bits() & 0xF8) | (plants as u8 & 1);
+        self.surface_id().write(surface as u8);
+        self.flags_48().write(PlantLocTriFlags::from_bits_retain(fl));
+        let f = |w: u32| f32::from_bits(w);
+        let sx = x(f(b[0])).fadd_m(f(a[0]));
+        let sy = x(f(b[1])).fadd_m(f(a[1]));
+        let sz = x(f(b[2])).fadd_m(f(a[2])).to_f32();
+        let cx = sx.fadd_m(f(c[0])).to_f32();
+        let cy = x(f(c[1])).fadd(sy).to_f32();
+        let cz = x(f(c[2])).fadd_m(sz).to_f32();
+        let third = k(0x3EAA_AAAB);
+        let centre = [x(cx).fmul_m(third).to_f32(), x(cy).fmul_m(third).to_f32(), x(cz).fmul_m(third).to_f32()];
+        for (i, w) in centre.iter().enumerate() {
+            wr::<f32>(self.into(), 0x24 + 4 * i as isize, *w);
+        }
+        let dx = x(centre[0]).fsub_m(self.v1().x().read());
+        let dy = x(centre[1]).fsub_m(self.v1().y().read());
+        let dz = x(centre[2]).fsub_m(self.v1().z().read());
+        let r = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
+        self.sphere_radius().write(r.fmul_m(k(0x3FE0_0000)).to_f32());
+        let fl = self.flags_48().read().bits();
+        if fl & 2 != 0 && fl & 1 == 0 {
+            move_loc_tri_to_list(UNUSED_LOC_TRI_HEAD.ptr(), OBJECTS_ONLY_HEAD.ptr(), self.into());
+            return self.ptr().addr() as u32;
+        }
+        let id = ((self.ptr().addr() as u32).wrapping_add(0x24) & 0xFFFF_0000) | (surface & 0xFF);
+        let props = get_surf_properties(id);
+        let area = get_plant_density(self.into());
+        let n0 = ftol32(area.fmul_m(rd::<f32>(props, 0x20)));
+        let n1 = ftol32(area.fmul_m(rd::<f32>(props, 0x48)));
+        let n2 = ftol32(area.fmul_m(rd::<f32>(props, 0x70)));
+        let total = i32::from(n2 as u16) + i32::from(n1 as u16) + i32::from(n0 as u16);
+        if total <= 0 {
+            let fl = self.flags_48().read().bits();
+            if fl & 2 == 0 {
+                return 0;
+            }
+            self.flags_48().write(PlantLocTriFlags::from_bits_retain(fl & 0xFE));
+            move_loc_tri_to_list(UNUSED_LOC_TRI_HEAD.ptr(), OBJECTS_ONLY_HEAD.ptr(), self.into());
+            return self.ptr().addr() as u32;
+        }
+        let seed = |site: u32| xi(sa_core::orig::at_site(site, sa_core::crt::rand)).fmul_m(k(0x3800_0100)).to_f32();
+        self.seed().at(0).write(seed(0x5D_C45D));
+        self.seed().at(1).write(seed(0x5D_C473));
+        let s2 = seed(0x5D_C489);
+        self.max_num_plants().at(0).write(n0 as u16);
+        self.max_num_plants().at(1).write(n1 as u16);
+        self.max_num_plants().at(2).write(n2 as u16);
+        self.seed().at(2).write(s2);
+        let slot = rd::<u16>(props, 0) as usize;
+        move_loc_tri_to_list(UNUSED_LOC_TRI_HEAD.ptr(), g::<u8>(CLOSE_LOC_TRI_HEADS + 4 * slot), self.into());
+        self.ptr().addr() as u32
     }
-    let seed = |site: u32| xi(sa_core::orig::at_site(site, sa_core::crt::rand)).fmul_m(k(0x3800_0100)).to_f32();
-    wr::<f32>(this, 0x34, seed(0x5D_C45D));
-    wr::<f32>(this, 0x38, seed(0x5D_C473));
-    let s2 = seed(0x5D_C489);
-    wr::<u16>(this, 0x40, n0 as u16);
-    wr::<u16>(this, 0x42, n1 as u16);
-    wr::<u16>(this, 0x44, n2 as u16);
-    wr::<f32>(this, 0x3C, s2);
-    let slot = rd::<u16>(props, 0) as usize;
-    move_loc_tri_to_list(g::<u8>(UNUSED_LOC_TRI_HEAD), g::<u8>(CLOSE_LOC_TRI_HEADS + 4 * slot), this);
-    this.addr() as u32
 }
 
 /// `CPlantMgr::_ProcessEntryCollisionDataSections_AddLocTris(CPlantColEntEntry* entry, const CVector&
@@ -146,8 +155,8 @@ pub fn plant_loc_tri_add(
        recs = "grove-walk",
        note = "the plants / objects flags are pushed as dwords whose upper bytes are stack residue (Add reads bit 0); writes the entry's object array and loc-tri lists")]
 pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, end: i32) {
-    let ent = rd::<GPtr<u8>>(entry, 0);
-    let cd = rd::<GPtr<u8>>(get_col_model(ent), 0x2c);
+    let ent = Entity::from(rd::<GPtr<u8>>(entry, 0));
+    let cd = rd::<GPtr<u8>>(get_col_model(ent.into()), 0x2c);
     if cd.is_null() {
         return;
     }
@@ -162,7 +171,7 @@ pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, en
         if g::<u32>(objs.addr() + 4 * cur as usize).read() != 0 {
             continue;
         }
-        if g::<u32>(UNUSED_LOC_TRI_HEAD).read() == 0 {
+        if UNUSED_LOC_TRI_HEAD.ptr().cast::<u32>().read() == 0 {
             continue;
         }
         let tri = rd::<GPtr<u8>>(cd, 0x18).byte_add(8 * cur as isize);
@@ -170,15 +179,15 @@ pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, en
         for (j, p) in pin.iter_mut().enumerate() {
             get_triangle_point(cd.cast(), GPtr::<f32>::from_raw(p.as_mut_ptr()).cast(), i32::from(rd::<u16>(tri, 2 * j as isize)));
         }
-        if rd::<u32>(ent, 0x14) == 0 {
+        if rd::<u32>(ent.into(), 0x14) == 0 {
             allocate_matrix(ent.into());
-            simple_transform_update_matrix(ent.byte_add(4), rd::<GPtr<u8>>(ent, 0x14));
+            simple_transform_update_matrix(ent.ptr().byte_add(4), ent.matrix().get().into());
         }
         let mut v = [[0f32; 3]; 3];
         transform_points(
             GPtr::<f32>::from_raw(v[0].as_mut_ptr()).cast(),
             3,
-            rd::<GPtr<u8>>(ent, 0x14),
+            ent.matrix().get().into(),
             GPtr::<f32>::from_raw(pin[0].as_mut_ptr()).cast(),
         );
         if !near_any(centre, &v) {
@@ -190,7 +199,7 @@ pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, en
         if plants == 0 && objects == 0 {
             continue;
         }
-        let head = g::<GPtr<u8>>(UNUSED_LOC_TRI_HEAD).read();
+        let head = UNUSED_LOC_TRI_HEAD.ptr().cast::<GPtr<u8>>().read();
         let mut vp = |n: usize| GPtr::<f32>::from_raw(v[n].as_mut_ptr()).cast::<u8>();
         let (p0, p1, p2) = (vp(0), vp(1), vp(2));
         if loc_tri_add(head, p0, p1, p2, surface, u32::from(rd::<u8>(tri, 7)), u32::from(plants), u32::from(objects)) == 0 {
@@ -200,7 +209,7 @@ pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, en
         if rd::<u8>(head, 0x48) & 2 == 0 {
             continue;
         }
-        if process_triangle_added(GPtr::from_addr(PROC_OBJ_MAN), head) != 0 {
+        if process_triangle_added(PROC_OBJ_MAN.ptr().cast(), head) != 0 {
             wr::<u8>(head, 0x48, rd::<u8>(head, 0x48) | 4);
         } else if rd::<u8>(head, 0x48) & 1 == 0 {
             loc_tri_release(head);

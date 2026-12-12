@@ -32,6 +32,9 @@ sa_core::globals! {
     /// Unnamed flag read by `CCustomBuildingDNPipeline::CreateCustomObjPipe` (0 in the image, never
     /// written by the game; with 0 the DN pipe keeps the node's own reinstance callback)
     pub static BUILDING_DN_FLAG @ 0xC02C20: u32 = 0;
+    pub static SPEC_MAP_MATERIAL_POOL_NAME @ 0x86BEA8: [u8; 34] = *b"CustomSpecMapPipeMaterialDataPool\0";
+    pub static ENV_MAP_ATOMIC_POOL_NAME @ 0x86BECC: [u8; 28] = *b"CustomEnvMapPipeAtmDataPool\0";
+    pub static ENV_MAP_MATERIAL_POOL_NAME @ 0x86BEE8: [u8; 28] = *b"CustomEnvMapPipeMatDataPool\0";
 }
 
 /// `CCustomCarEnvMapPipeline::m_gEnvMapPipeMatDataPool` / `AtmDataPool` / `SpecMapPipeMatDataPool`
@@ -70,6 +73,7 @@ use sa_core::bindings::rx_pipeline_destroy;
 use sa_core::bindings::rx_pipeline_find_node_by_name;
 use sa_core::bindings::rx_pipeline_lock;
 use sa_core::bindings::crt_new as operator_new;
+
 orig! {
     /// `RxD3D9AllInOneGetReinstanceCallBack(node)` (0x7573B0)
     fn all_in_one_get_reinstance_cb(node: u32) -> u32 = cdecl 0x7573B0 => unported;
@@ -198,13 +202,13 @@ pub fn car_env_map_create_pipe() -> u32 {
     }
     CAR_ENV_MAP_STATE.set([0; 0x1A]);
     let m = operator_new(0x14);
-    let m = if m.is_null() { GPtr::NULL } else { env_mat_pool_ctor_call(m.cast(), 0x1000, GPtr::from_addr(0x86BEE8)).cast() };
+    let m = if m.is_null() { GPtr::NULL } else { env_mat_pool_ctor_call(m.cast(), 0x1000, ENV_MAP_MATERIAL_POOL_NAME.ptr().cast()).cast() };
     ENV_MAT_POOL.set(m);
     let a = operator_new(0x14);
-    let a = if a.is_null() { GPtr::NULL } else { env_atm_pool_ctor_call(a.cast(), 0x400, GPtr::from_addr(0x86BECC)).cast() };
+    let a = if a.is_null() { GPtr::NULL } else { env_atm_pool_ctor_call(a.cast(), 0x400, ENV_MAP_ATOMIC_POOL_NAME.ptr().cast()).cast() };
     ENV_ATM_POOL.set(a);
     let s = operator_new(0x14);
-    let s = if s.is_null() { GPtr::NULL } else { spec_mat_pool_ctor_call(s.cast(), 0x1000, GPtr::from_addr(0x86BEA8)).cast() };
+    let s = if s.is_null() { GPtr::NULL } else { spec_mat_pool_ctor_call(s.cast(), 0x1000, SPEC_MAP_MATERIAL_POOL_NAME.ptr().cast()).cast() };
     SPEC_MAT_POOL.set(s);
     1
 }

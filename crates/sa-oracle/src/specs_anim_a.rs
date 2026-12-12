@@ -5,10 +5,17 @@
 //! in the host build, so they are left to L2. `CAnimBlendNode::CalcTheta` calls `_CIacos` and FSIN
 //! (not faithful under Unicorn, no native backend in this pass): L2 only.
 
+use sa_anim::views::AnimBlendStaticAssociation;
+use sa_anim::views::AnimBlendSequence;
+use sa_anim::views::AnimBlendNode;
+use sa_anim::views::AnimBlendHierarchy;
+use sa_anim::views::AnimBlendClumpData;
+use sa_anim::views::AnimBlendAssociation;
+use sa_anim::views::AnimBlendAssocGroup;
 use crate::call::Conv::*;
 use crate::mspec::*;
 use crate::specs::{ExpRet, RetKind::*, Spec};
-use sa_anim::{assoc, clumpdata, group, hierarchy, node, sequence};
+use sa_anim::hierarchy;
 use sa_core::mem::GPtr;
 
 fn tp<T>(c: &mut Ctx, r: usize) -> GPtr<T> {
@@ -27,7 +34,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(3)])
         .args(vec![A::P(0)])
         .rust(|c| {
-            let r = sequence::constructor(tp(c, 0));
+            let r = sa_anim::views::AnimBlendSequence::constructor_port(AnimBlendSequence::from(tp::<u8>(c, 0)));
             ExpRet::Eax(
                 (r.addr() as u32)
                     .wrapping_sub(c.mem.as_ptr() as u32)
@@ -47,7 +54,7 @@ pub fn all() -> Vec<Spec> {
             A::I(|r| if r.chance(30) { u32::MAX } else { r.next_u32() }),
         ])
         .rust(|c| {
-            sequence::set_bone_tag(tp(c, 0), c.i(1) as i32);
+            sa_anim::views::AnimBlendSequence::set_bone_tag_port(AnimBlendSequence::from(tp::<u8>(c, 0)), c.i(1) as i32);
             ExpRet::Void
         }),
         b(
@@ -59,7 +66,7 @@ pub fn all() -> Vec<Spec> {
         )
         .regions(vec![raw(3)])
         .args(vec![A::P(0), A::I(g_bool)])
-        .rust(|c| ExpRet::Eax(sequence::get_data_size(tp(c, 0), c.i(1) as u8))),
+        .rust(|c| ExpRet::Eax(sa_anim::views::AnimBlendSequence::get_data_size_port(AnimBlendSequence::from(tp::<u8>(c, 0)), c.i(1) as u8))),
         b(
             "AnimHierConstructor",
             "CAnimBlendHierarchy::Constructor",
@@ -70,7 +77,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(6)])
         .args(vec![A::P(0)])
         .rust(|c| {
-            let r = hierarchy::constructor(tp(c, 0));
+            let r = sa_anim::views::AnimBlendHierarchy::constructor_port(AnimBlendHierarchy::from(tp::<u8>(c, 0)));
             ExpRet::Eax(
                 (r.addr() as u32)
                     .wrapping_sub(c.mem.as_ptr() as u32)
@@ -89,7 +96,7 @@ pub fn all() -> Vec<Spec> {
             .regions(vec![raw(6)])
             .args(vec![A::P(0)])
             .rust(|c| {
-                node::init(tp(c, 0));
+                sa_anim::views::AnimBlendNode::init_port(AnimBlendNode::from(tp::<u8>(c, 0)));
                 ExpRet::Void
             }),
         b(
@@ -102,7 +109,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(15)])
         .args(vec![A::P(0)])
         .rust(|c| {
-            let r = assoc::constructor0(tp(c, 0));
+            let r = sa_anim::views::AnimBlendAssociation::constructor0_port(AnimBlendAssociation::from(tp::<u8>(c, 0)));
             ExpRet::Eax(
                 (r.addr() as u32)
                     .wrapping_sub(c.mem.as_ptr() as u32)
@@ -120,7 +127,7 @@ pub fn all() -> Vec<Spec> {
         .args(vec![A::P(0), A::F, A::F])
         .rust(|c| {
             let (t, d) = (c.f(1), c.f(2));
-            assoc::set_blend_to(tp(c, 0), t, d);
+            sa_anim::views::AnimBlendAssociation::set_blend_to_port(AnimBlendAssociation::from(tp::<u8>(c, 0)), t, d);
             ExpRet::Void
         }),
         b(
@@ -134,7 +141,7 @@ pub fn all() -> Vec<Spec> {
         .args(vec![A::P(0), A::I(g_rand), A::I(g_rand)])
         .rust(|c| {
             let (a, d) = (c.i(1), c.i(2));
-            assoc::set_blend(tp(c, 0), a, d);
+            sa_anim::views::AnimBlendAssociation::set_blend_port(AnimBlendAssociation::from(tp::<u8>(c, 0)), a, d);
             ExpRet::Void
         }),
         b(
@@ -148,7 +155,7 @@ pub fn all() -> Vec<Spec> {
         .args(vec![A::P(0), A::I(g_rand), A::I(g_rand)])
         .rust(|c| {
             let (a, d) = (c.i(1), c.i(2));
-            assoc::set_delete_callback(tp(c, 0), a, d);
+            sa_anim::views::AnimBlendAssociation::set_delete_callback_port(AnimBlendAssociation::from(tp::<u8>(c, 0)), a, d);
             ExpRet::Void
         }),
         b(
@@ -162,7 +169,7 @@ pub fn all() -> Vec<Spec> {
         .args(vec![A::P(0), A::I(g_rand), A::I(g_rand)])
         .rust(|c| {
             let (a, d) = (c.i(1), c.i(2));
-            assoc::set_finish_callback(tp(c, 0), a, d);
+            sa_anim::views::AnimBlendAssociation::set_finish_callback_port(AnimBlendAssociation::from(tp::<u8>(c, 0)), a, d);
             ExpRet::Void
         }),
         b(
@@ -175,7 +182,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(5)])
         .args(vec![A::P(0)])
         .rust(|c| {
-            let r = assoc::static_constructor1(tp(c, 0));
+            let r = sa_anim::views::AnimBlendStaticAssociation::static_constructor1_port(AnimBlendStaticAssociation::from(tp::<u8>(c, 0)));
             ExpRet::Eax(
                 (r.addr() as u32)
                     .wrapping_sub(c.mem.as_ptr() as u32)
@@ -192,7 +199,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(5)])
         .args(vec![A::P(0)])
         .rust(|c| {
-            let r = clumpdata::constructor(tp(c, 0));
+            let r = sa_anim::views::AnimBlendClumpData::constructor_port(AnimBlendClumpData::from(tp::<u8>(c, 0)));
             ExpRet::Eax(
                 (r.addr() as u32)
                     .wrapping_sub(c.mem.as_ptr() as u32)
@@ -209,7 +216,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(5)])
         .args(vec![A::P(0)])
         .rust(|c| {
-            let r = group::constructor(tp(c, 0));
+            let r = sa_anim::views::AnimBlendAssocGroup::constructor_port(AnimBlendAssocGroup::from(tp::<u8>(c, 0)));
             ExpRet::Eax(
                 (r.addr() as u32)
                     .wrapping_sub(c.mem.as_ptr() as u32)

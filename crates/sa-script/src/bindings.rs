@@ -205,7 +205,7 @@ orig! {
 
 orig! {
     /// `CStreamedScripts::StartNewStreamedScript` (0x470890)
-    pub fn start_new_streamed_script(m: GPtr<u8>, i: i32) -> GPtr<u8> = thiscall 0x470890 => crate::script_brains::start_new_streamed_script;
+    pub fn start_new_streamed_script(m: GPtr<u8>, i: i32) -> GPtr<u8> = thiscall 0x470890 => crate::views::StreamedScripts::start_new_streamed_script_port;
 }
 
 orig! {
@@ -460,5 +460,5 @@ orig! {
 
 orig! {
     /// `CShotInfo::GetFlameThrowerShotPosn` (0x739DE0)
-    pub fn shot_info_get_flame_thrower_shot_posn(id: u8, out: GPtr<u8>) -> u8 = cdecl 0x739DE0 => sa_weapon::bullet_shot::get_flame_thrower_shot_posn;
+    pub fn shot_info_get_flame_thrower_shot_posn(id: u8, out: GPtr<u8>) -> u8 = cdecl 0x739DE0 => sa_weapon::views::ShotInfo::get_flame_thrower_shot_posn_port;
 }

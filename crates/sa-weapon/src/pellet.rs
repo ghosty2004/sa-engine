@@ -1,5 +1,8 @@
 //! `CWeapon::SetUpPelletCol`: the shotgun's pellet lines as a collision model, placed at the hit.
 
+use sa_core::view::View;
+use sa_core::views::Vector;
+use sa_core::views::Entity;
 use sa_core::abi::HookReg;
 use sa_core::field::{rd, rd3f, wr};
 use sa_core::hook;
@@ -29,10 +32,10 @@ const COL: usize = PELLET_TEST_COL;
 const COL_DATA: usize = COL + 0x2C;
 
 
-fn put3(p: GPtr<u8>, v: [f32; 3]) {
-    wr::<f32>(p, 0, v[0]);
-    wr::<f32>(p, 4, v[1]);
-    wr::<f32>(p, 8, v[2]);
+fn put3(p: Vector, v: [f32; 3]) {
+    p.x().write(v[0]);
+    p.y().write(v[1]);
+    p.z().write(v[2]);
 }
 
 
@@ -40,7 +43,7 @@ fn put3(p: GPtr<u8>, v: [f32; 3]) {
 fn cross_into(out: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) {
     let mut t = [0f32; 3];
     let r = cross_product(GPtr::from_raw(t.as_mut_ptr()).cast(), a, b);
-    put3(out, rd3f(r));
+    put3(Vector::from(out), rd3f(r));
 }
 
 /// [`cross_into`] with a constant axis vector as `b`.
@@ -64,10 +67,10 @@ fn cross_axis(out: GPtr<u8>, a: GPtr<u8>, mut axis: [f32; 3]) {
        unverified = "frontier2-a26", route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FSIN/FCOS pellet spread; rand sites 0x73C875, 0x73C898; allocates the pellet col data once")]
 #[allow(clippy::too_many_arguments)]
-pub fn set_up_pellet_col(_this: GPtr<u8>, n: i32, owner: GPtr<u8>, victim: GPtr<u8>, point: GPtr<u8>, cp: GPtr<u8>, mat: GPtr<u8>) {
+pub fn set_up_pellet_col(_this: GPtr<u8>, n: i32, owner: Entity, victim: Entity, point: GPtr<u8>, cp: GPtr<u8>, mat: GPtr<u8>) {
     if g::<u32>(COL_DATA).read() == 0 {
         col_model_allocate_data(GPtr::from_addr(COL), 0, 0, 15, 0, 0, 0);
-        put3(GPtr::from_addr(COL + 0x18), [0.0; 3]);
+        put3(Vector::from(GPtr::<u8>::from_addr(COL + 0x18)), [0.0; 3]);
         g::<f32>(COL + 0x24).write(1.0);
         g::<u8>(COL + 0x28).write(0);
     }
@@ -82,8 +85,8 @@ pub fn set_up_pellet_col(_this: GPtr<u8>, n: i32, owner: GPtr<u8>, victim: GPtr<
     let depth = len.fmul_m(gf(SPREAD_RATE)).fmul_m(gf(SCALE_MULT)).to_f32();
     let neg = x(depth).fchs().to_f32();
     let lines = rd::<GPtr<u8>>(data, 0x10);
-    put3(lines, [0.0, neg, 0.0]);
-    put3(lines.byte_add(0x10), [0.0, depth, 0.0]);
+    put3(Vector::from(lines), [0.0, neg, 0.0]);
+    put3(Vector::from(lines.byte_add(0x10)), [0.0, depth, 0.0]);
     if n > 1 {
         let lo = x(depth).fmul_m(gf(K_0_2)).to_f32();
         let w = x(depth).fsub_m(lo).to_f32();
@@ -97,40 +100,40 @@ pub fn set_up_pellet_col(_this: GPtr<u8>, n: i32, owner: GPtr<u8>, victim: GPtr<
             let px = x(angle).fcos().fmul(spread).to_f32();
             let pz = x(angle).fsin().fmul(spread).to_f32();
             let l = lines.byte_add(0x20 * i);
-            put3(l, [px, y0, pz]);
-            put3(l.byte_add(0x10), [px, y1, pz]);
+            put3(Vector::from(l), [px, y0, pz]);
+            put3(Vector::from(l.byte_add(0x10)), [px, y1, pz]);
         }
     }
     g::<f32>(COL + 0x24).write(x(depth).fmul_m(gf(K_2_5)).to_f32());
     wr::<u8>(data, 6, n as u8);
-    put3(GPtr::from_addr(COL), [neg, x(depth).fmul_m(gf(K_M2)).to_f32(), neg]);
-    put3(GPtr::from_addr(COL + 0xC), [depth, x(depth).fadd(x(depth)).to_f32(), depth]);
+    put3(Vector::from(GPtr::<u8>::from_addr(COL)), [neg, x(depth).fmul_m(gf(K_M2)).to_f32(), neg]);
+    put3(Vector::from(GPtr::<u8>::from_addr(COL + 0xC)), [depth, x(depth).fadd(x(depth)).to_f32(), depth]);
 
     let normal = cp.byte_add(0x10);
     let fwd = mat.byte_add(0x10);
-    let building = rd::<u8>(victim, 0x36) & 7 == 1;
+    let building = victim.info().kind().get() == 1;
     let dp = GPtr::from_raw(dir.as_mut_ptr()).cast::<u8>();
     if building {
         let nv = rd3f(normal);
-        put3(fwd, [x(nv[0]).fchs().to_f32(), x(nv[1]).fchs().to_f32(), x(nv[2]).fchs().to_f32()]);
+        put3(Vector::from(fwd), [x(nv[0]).fchs().to_f32(), x(nv[1]).fchs().to_f32(), x(nv[2]).fchs().to_f32()]);
         let nx = x(nv[0]).fabs();
         let axis = if nx.fcom(x(gf(K_0_9))).test_parity(0x05) { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
         cross_axis(mat, normal, axis);
     } else {
         vector_normalise(GPtr::from_raw(&mut dir as *mut [f32; 3]));
-        put3(fwd, dir);
+        put3(Vector::from(fwd), dir);
         if x(dir[2]).fabs().fcom(x(gf(K_0_9))).test_any(0x41) {
             cross_axis(mat, dp, [0.0, 0.0, 1.0]);
-        } else if rd::<u8>(owner, 0x36) & 7 == 3 {
+        } else if owner.info().kind().get() == 3 {
             ensure_matrix(owner);
-            cross_into(mat, rd::<GPtr<u8>>(owner, 0x14).byte_add(0x10), dp);
+            cross_into(mat, owner.matrix().get().ptr().byte_add(0x10), dp);
         } else {
             cross_axis(mat, dp, [1.0, 0.0, 0.0]);
         }
     }
     vector_normalise(mat.cast());
     cross_into(mat.byte_add(0x20), mat, fwd);
-    let pos = mat.byte_add(0x30);
+    let pos = Vector::from(mat.byte_add(0x30));
     put3(pos, c);
     if !building {
         let f = rd3f(fwd);
@@ -140,10 +143,10 @@ pub fn set_up_pellet_col(_this: GPtr<u8>, n: i32, owner: GPtr<u8>, victim: GPtr<
         let pz = x(neg).fmul_m(f[2]).to_f32();
         let dot = x(nv[2]).fmul_m(f[2]).fadd(x(nv[1]).fmul_m(f[1])).fadd(x(nv[0]).fmul_m(f[0])).to_f32();
         let pz = x(pz).fmul_m(dot).to_f32();
-        let p0 = rd3f(pos);
-        wr::<f32>(pos, 0, px.fmul_m(dot).fadd_m(p0[0]).to_f32());
-        wr::<f32>(pos, 4, x(py).fmul_m(dot).fadd_m(p0[1]).to_f32());
-        wr::<f32>(pos, 8, x(pz).fadd_m(p0[2]).to_f32());
+        let p0 = rd3f(pos.ptr());
+        pos.x().write(px.fmul_m(dot).fadd_m(p0[0]).to_f32());
+        pos.y().write(x(py).fmul_m(dot).fadd_m(p0[1]).to_f32());
+        pos.z().write(x(pz).fadd_m(p0[2]).to_f32());
     }
 }
 

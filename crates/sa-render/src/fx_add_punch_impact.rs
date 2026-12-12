@@ -11,6 +11,8 @@ use sa_math::fpu::x;
 
 use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;
+use crate::fx_add_bullet_impact::SYS_SMOKE;
+use sa_world::world::common::CAM_VECTOR;
 
 /// `Fx_c::AddPunchImpact(const CVector& pos, const CVector& velocity, int32 num)` (0x49F670, `ret 0xC`; `this`
 /// and `num` unused).
@@ -24,7 +26,7 @@ use sa_world::bindings::fx_prt_mult_ctor;
        note = "particles go to the FX pools")]
 pub fn fx_add_punch_impact(_this: GPtr<u8>, pos: GPtr<f32>, vel: GPtr<f32>, _num: i32) {
     let m = g::<u32>(0xB6_F03C).read();
-    let cam: GPtr<f32> = if m != 0 { GPtr::from_addr(m as usize + 0x30) } else { g::<f32>(0xB6_F02C) };
+    let cam: GPtr<f32> = if m != 0 { GPtr::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<f32>() };
     let dx = x(cam.read()).fsub_m(pos.read());
     let dy = x(cam.wrapping_index(1).read()).fsub_m(pos.wrapping_index(1).read());
     let dz = x(cam.wrapping_index(2).read()).fsub_m(pos.wrapping_index(2).read());
@@ -37,8 +39,8 @@ pub fn fx_add_punch_impact(_this: GPtr<u8>, pos: GPtr<f32>, vel: GPtr<f32>, _num
     let tenth = f32::from_bits(0x3DCC_CCCD);
     fx_prt_mult_ctor(mp, 1.0, 1.0, 1.0, f32::from_bits(0x3ECC_CCCD), tenth, 0.0, tenth);
     let (bright, camf) = (f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A));
-    fx_add_particle(g::<GPtr<u8>>(0xA9_AE24).read(), pos.cast(), vel.cast(), 0.0f32.to_bits(), mp, (-1.0f32).to_bits(), bright, camf, 0);
-    fx_add_particle(g::<GPtr<u8>>(0xA9_AE24).read(), pos.cast(), vel.cast(), f32::from_bits(0x3D4C_CCCD).to_bits(), mp, (-1.0f32).to_bits(), bright, camf, 0);
+    fx_add_particle(SYS_SMOKE.get(), pos.cast(), vel.cast(), 0.0f32.to_bits(), mp, (-1.0f32).to_bits(), bright, camf, 0);
+    fx_add_particle(SYS_SMOKE.get(), pos.cast(), vel.cast(), f32::from_bits(0x3D4C_CCCD).to_bits(), mp, (-1.0f32).to_bits(), bright, camf, 0);
 }
 
 /// This module's registrations.

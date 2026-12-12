@@ -57,8 +57,6 @@ orig! {
 
 /// 1/1024 (0x85C6D4): the compressed key frame translation scale
 const K_TRANS: usize = 0x85C6D4;
-/// 1.0 (0x858624)
-const K_ONE: usize = 0x858624;
 
 /// `CCutsceneMgr` state: offset (CVector, 0xBC4034), load status (0xB5F84C), play status (0xBC3FE0), running (u8
 /// 0xB5F851), timer seconds (0xBC3F08), cutscene name (0xBC3F0C), data file loaded (u8 0xBC4006), finishing (u8
@@ -93,10 +91,6 @@ const THE_TEXT: usize = 0xC1B340;
 const THE_CAMERA: usize = 0xB6F028;
 const ACTIVE_CAM: usize = 0xB6F081;
 const CAM_MODE: u32 = 0xB6F1A8;
-/// `CTimer::ms_fTimeStepNonClipped` (0xB7CB58), 1/50 (0x858B38), 1000 (0x858C4C)
-const TIME_STEP_NON_CLIPPED: usize = 0xB7CB58;
-const K_STEP_SECONDS: usize = 0x858B38;
-const K_MS: usize = 0x858C4C;
 /// `CPad` skip flags written when the skip button finishes the cutscene (0xBAAD40, 0xB5F854)
 const SKIP_A: usize = 0xBAAD40;
 const SKIP_B: usize = 0xB5F854;
@@ -152,11 +146,11 @@ pub fn cutscene_update_overlay() {
         return;
     }
     let tm = GPtr::<f32>::from_addr(TIMER);
-    let s = X87::from_f32(GPtr::<f32>::from_addr(TIME_STEP_NON_CLIPPED).read())
-        .fmul_m(GPtr::<f32>::from_addr(K_STEP_SECONDS).read())
+    let s = X87::from_f32(sa_core::timer::TIME_STEP_NON_CLIPPED.get())
+        .fmul_m(sa_core::rdata::ONE_FIFTIETH.get())
         .fadd_m(tm.read());
     tm.write(s.to_f32());
-    let t = s.fmul_m(GPtr::<f32>::from_addr(K_MS).read()).ftol() as u32;
+    let t = s.fmul_m(sa_core::rdata::THOUSAND.get()).ftol() as u32;
     let mut i = 0u32;
     while (i as i32) < gu32(FX_COUNT).read() as i32 {
         let fx = GPtr::<u8>::from_addr((FX + i * 0x6C) as usize);
@@ -236,7 +230,7 @@ use sa_core::field::wr32 as wu;
 pub fn cutscene_setup_cutscene_to_start() {
     let off = GPtr::<u8>::from_addr(OFFSET);
     let rf = |o: isize| off.byte_add(o).cast::<f32>().read();
-    wf(off, 8, X87::from_f32(rf(8)).fadd_m(GPtr::<f32>::from_addr(K_ONE).read()).to_f32());
+    wf(off, 8, X87::from_f32(rf(8)).fadd_m(sa_core::rdata::ONE.get()).to_f32());
     let mut i = gu32(OBJ_COUNT).read();
     while i != 0 {
         let first = GPtr::<u8>::from_addr(gu32((OBJS + (i - 1) * 4) as usize).read() as usize);

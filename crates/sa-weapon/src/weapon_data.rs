@@ -3,6 +3,8 @@
 //! US bytes (gta-reversed `WeaponInfo.cpp` a reading aid only). Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
+use sa_world::views::WeaponInfo;
+use sa_world::views::WeaponInfoFlags;
 use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
@@ -153,22 +155,22 @@ pub fn load_weapon_data() {
                     sscanf12(line, ga(F_MELEE), s(0x98), s(0xC0), s(0xE0), s(0x10), s(0x14), s(0x1C), s(0x24), s(0x28),
                         s(0x100), s(0x64), s(0x20), s(0xA0));
                     let ty = (find_weapon_type(s(0xC0)) as u32) as i32;
-                    let info = g::<u8>(WEAPON_INFOS).byte_add((ty as isize).wrapping_mul(0x70));
+                    let info = WeaponInfo::from(g::<u8>(WEAPON_INFOS).byte_add((ty as isize).wrapping_mul(0x70)));
                     let ft = find_weapon_fire_type(s(0xE0));
-                    wu(info, 4, ru(base, 0x10));
-                    wu(info, 0, ft);
-                    wu(info, 0x10, ru(base, 0x24));
-                    wu(info, 8, ru(base, 0x14));
-                    wu(info, 0xC, ru(base, 0x1C));
-                    wu(info, 0x14, ru(base, 0x28));
-                    wb(info, 0x6F, rb(base, 0x64));
+                    info.target_range().write(f32::from_bits(ru(base, 0x10)));
+                    info.weapon_fire().write(ft as i32);
+                    info.model_id2().write((ru(base, 0x24)) as i32);
+                    info.weapon_range().write(f32::from_bits(ru(base, 0x14)));
+                    info.model_id1().write((ru(base, 0x1C)) as i32);
+                    info.slot().write((ru(base, 0x28)) as i32);
+                    info.num_combos().write(rb(base, 0x64));
                     let mg = melee_anim_group(s(0x100));
-                    wb(info, 0x6E, mg as u8);
-                    wu(info, 0x18, ru(base, 0x20));
+                    info.base_combo().write(mg as u8);
+                    info.flags().write(WeaponInfoFlags::from_bits_retain(ru(base, 0x20)));
                     if strncmp(s(0xA0), ga(S_NULL), 4) != 0 {
                         let (gi, found) = find_anim_group(s(0xA0));
                         if found {
-                            wu(info, 0x1C, gi as u32);
+                            info.anim_group().ptr().cast::<u32>().write(gi as u32);
                         }
                     }
                     set_model = Some(ty);
@@ -198,49 +200,49 @@ pub fn load_weapon_data() {
                         wu(base, 0x18, ty as u32);
                     }
                     let idx = i32::from(rh(base, 0x18) as i16);
-                    let info = g::<u8>(WEAPON_INFOS).byte_add((idx as isize).wrapping_mul(0x70));
+                    let info = WeaponInfo::from(g::<u8>(WEAPON_INFOS).byte_add((idx as isize).wrapping_mul(0x70)));
                     let ft = find_weapon_fire_type(s(0xE0));
                     let t30 = |k: isize| xi(si(k)).fmul_m(cf(K_1_30)).to_f32();
-                    wu(info, 0, ft);
-                    wu(info, 4, ru(base, 0x10));
-                    wu(info, 8, ru(base, 0x14));
-                    wf(info, 0x40, t30(0x4C));
-                    wu(info, 0xC, ru(base, 0x1C));
-                    wu(info, 0x10, ru(base, 0x24));
-                    wu(info, 0x14, ru(base, 0x28));
-                    wh(info, 0x20, rh(base, 0x90));
-                    wf(info, 0x44, t30(0x88));
-                    wh(info, 0x22, rh(base, 0x54));
-                    wu(info, 0x24, ru(base, 0x30));
-                    wu(info, 0x28, ru(base, 0x34));
-                    wu(info, 0x2C, ru(base, 0x38));
-                    wf(info, 0x48, t30(0x6C));
-                    wu(info, 0x34, ru(base, 0x8C));
-                    wf(info, 0x4C, t30(0x80));
-                    wu(info, 0x3C, ru(base, 0x94));
-                    wu(info, 0x38, ru(base, 0x5C));
-                    wu(info, 0x60, ru(base, 0x48));
-                    wu(info, 0x18, ru(base, 0x20));
-                    wf(info, 0x50, t30(0x74));
-                    wu(info, 0x5C, ru(base, 0x3C));
-                    wu(info, 0x30, skill as u32);
-                    wu(info, 0x64, ru(base, 0x44));
-                    wf(info, 0x54, t30(0x84));
-                    wu(info, 0x68, ru(base, 0x40));
-                    wf(info, 0x58, t30(0x7C));
+                    info.weapon_fire().write(ft as i32);
+                    info.target_range().write(f32::from_bits(ru(base, 0x10)));
+                    info.weapon_range().write(f32::from_bits(ru(base, 0x14)));
+                    info.anim_loop_start().write(t30(0x4C));
+                    info.model_id1().write((ru(base, 0x1C)) as i32);
+                    info.model_id2().write((ru(base, 0x24)) as i32);
+                    info.slot().write((ru(base, 0x28)) as i32);
+                    info.ammo_clip().write(rh(base, 0x90));
+                    info.anim_loop_end().write(t30(0x88));
+                    info.damage().write(rh(base, 0x54));
+                    info.fire_offset().x().write(f32::from_bits(ru(base, 0x30)));
+                    info.fire_offset().y().write(f32::from_bits(ru(base, 0x34)));
+                    info.fire_offset().z().write(f32::from_bits(ru(base, 0x38)));
+                    info.anim_loop_fire().write(t30(0x6C));
+                    info.req_stat_level().write(ru(base, 0x8C));
+                    info.anim_loop2_start().write(t30(0x80));
+                    info.move_speed().write(f32::from_bits(ru(base, 0x94)));
+                    info.accuracy().write(f32::from_bits(ru(base, 0x5C)));
+                    info.radius().write(f32::from_bits(ru(base, 0x48)));
+                    info.flags().write(WeaponInfoFlags::from_bits_retain(ru(base, 0x20)));
+                    info.anim_loop2_end().write(t30(0x74));
+                    info.speed().write(f32::from_bits(ru(base, 0x3C)));
+                    info.skill_level().write(skill);
+                    info.lifespan().write(f32::from_bits(ru(base, 0x44)));
+                    info.anim_loop2_fire().write(t30(0x84));
+                    info.spread().write(f32::from_bits(ru(base, 0x40)));
+                    info.breakout_time().write(t30(0x7C));
                     if strncmp(s(0xA0), ga(S_NULL), 4) != 0 {
                         let (gi, found) = find_anim_group(s(0xA0));
                         if found {
-                            wu(info, 0x1C, gi as u32);
+                            info.anim_group().ptr().cast::<u32>().write(gi as u32);
                         }
                     }
-                    let grp = ru(info, 0x1C) as i32;
+                    let grp = info.anim_group().ptr().cast::<u32>().read() as i32;
                     if (0xB..=0x1F).contains(&grp) {
-                        wh(info, 0x6C, (grp as u16).wrapping_sub(0xB));
+                        info.aim_offset_index().write((grp as u16).wrapping_sub(0xB));
                     }
                     let model = si(0x2C) == 1 && ty != 0x28;
-                    wf(info, 0x44, snap(rf(info, 0x40), rf(info, 0x44)));
-                    wf(info, 0x50, snap(rf(info, 0x4C), rf(info, 0x50)));
+                    info.anim_loop_end().write(snap(info.anim_loop_start().read(), info.anim_loop_end().read()));
+                    info.anim_loop2_end().write(snap(info.anim_loop2_start().read(), info.anim_loop2_end().read()));
                     if model {
                         set_model = Some(si(0x70));
                     }

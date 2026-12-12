@@ -38,8 +38,6 @@ const K_HALF: u32 = 0x3F00_0000;
 /// `ThePaths` (`CPathFind`) 0x96F050 and its `m_pPathNodes[]` (+0x804) 0x96F854.
 const THE_PATHS: usize = 0x96F050;
 const PATH_NODES: usize = 0x96F854;
-/// `TheText` (`CText`) 0xC1B340.
-const THE_TEXT: usize = 0xC1B340;
 /// `CTheScripts::bAddNextMessageToPreviousBriefs` 0xA4448B.
 const ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
 /// `CTheScripts::LastRandomPedId` 0xA476A4.
@@ -48,8 +46,6 @@ const LAST_RANDOM_PED_ID: usize = 0xA476A4;
 const LAST_MISSION_PASSED_TIME: usize = 0xA476A8;
 /// `CStats::LastMissionPassedName` 0xB78A00.
 const LAST_MISSION_PASSED_NAME: usize = 0xB78A00;
-/// `CPopulation::ms_nTotalMissionPeds` 0xC0EC24.
-const TOTAL_MISSION_PEDS: usize = 0xC0EC24;
 /// `CTheScripts::DbgFlag` (byte in `.rdata`, 0) 0x859CF8.
 const DBG_FLAG: usize = 0x859CF8;
 /// `ModelIndices::MI_MONEY` (int16) 0x8CD59C.
@@ -57,12 +53,8 @@ const MI_MONEY: usize = 0x8CD59C;
 /// `CModelInfo::ms_modelInfoPtrs` 0xA9B0C8.
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 
-/// `gFireManager` (`CFireManager`) 0xB71F80.
-const FIRE_MANAGER: usize = 0xB71F80;
 /// `.rdata` 0x858B40: 50.0f
 const K_50: u32 = 0x4248_0000;
-/// `CWorld::PlayerInFocus` (byte) 0xB7CD74.
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 
 /// `.rdata` 0x858624: 1.0f
 const K_ONE: u32 = 0x3F80_0000;
@@ -274,7 +266,7 @@ fn get_random_char_in_zone(s: Scr) {
         h = ped_get_ref(pool(PED_POOL), ped) as i32;
         GPtr::<i32>::from_addr(LAST_RANDOM_PED_ID).write(h);
         set_char_created_by(ped, 2);
-        let n = GPtr::<u32>::from_addr(TOTAL_MISSION_PEDS);
+        let n = sa_pop::population::PED_COUNTS.ptr().cast::<u32>();
         n.write(n.read().wrapping_add(1));
         if uses_mission_cleanup(s) {
             mission_cleanup_add(GPtr::from_addr(MISSION_CLEANUP), h, 2);
@@ -341,7 +333,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
             collect(s, 1);
             let i = get_actual_script_thing_index(spi(0) as u32, 5);
             let b =
-                (0..0x3C).contains(&i) && is_script_fire_extinguished(GPtr::from_addr(FIRE_MANAGER), i) != 0;
+                (0..0x3C).contains(&i) && is_script_fire_extinguished(sa_weapon::fire::FIRE_MANAGER.ptr().cast(), i) != 0;
             set_flag(s, b);
         }
         // 02D1 REMOVE_SCRIPT_FIRE (0x47FFC3): i as above; gFireManager.RemoveScriptFire(i) when 0 <= i < 60.
@@ -349,7 +341,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
             collect(s, 1);
             let i = get_actual_script_thing_index(spi(0) as u32, 5);
             if (0..0x3C).contains(&i) {
-                remove_script_fire(GPtr::from_addr(FIRE_MANAGER), i);
+                remove_script_fire(sa_weapon::fire::FIRE_MANAGER.ptr().cast(), i);
             }
         }
         // 02DB SET_BOAT_CRUISE_SPEED (0x480288): `_ftol2(P1)` (low byte) before the lookup; no null check;
@@ -402,7 +394,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
         // (+0xC4) = P0.
         0x02ED => {
             collect(s, 1);
-            let i = u32::from(GPtr::<u8>::from_addr(PLAYER_IN_FOCUS).read());
+            let i = u32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get());
             player_info(i).byte_add(0xC4).cast::<u32>().write(sp(0));
         }
         // 02F2 IS_CHAR_MODEL (0x480913): no null check; flag = (int16)m_nModelIndex (+0x22) == P1.
@@ -425,7 +417,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
         // 0317 REGISTER_MISSION_GIVEN (0x480D54): CStats::IncrementStat(0x92, 1.0f).
         0x0317 => increment_stat(0x92, f32::from_bits(0x3F80_0000)),
         // 031A REMOVE_ALL_SCRIPT_FIRES (0x480DFB)
-        0x031A => remove_all_script_fires(GPtr::from_addr(FIRE_MANAGER)),
+        0x031A => remove_all_script_fires(sa_weapon::fire::FIRE_MANAGER.ptr().cast()),
         // 02C0 GET_CLOSEST_CHAR_NODE (0x47FAE6) / 02C1 GET_CLOSEST_CAR_NODE (0x47FBDE, gr: unregistered):
         // -100 ground rule on z; a = ThePaths.FindNodeClosestToCoors((x,y,z), 1, 999999.0, 1, 0, 0, 0, 0)
         // (02C1: (x,y,z), 0, 999999.0, 0, 1, 0, 0, 0). 02C0: `(u16)a == 0xFFFF` -> not found, else the
@@ -499,7 +491,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
             let (x, y) = (sp(0), sp(1));
             let pos = [x, y, ground_rule(x, y, sp(2))];
             let h = start_script_fire(
-                GPtr::from_addr(FIRE_MANAGER),
+                sa_weapon::fire::FIRE_MANAGER.ptr().cast(),
                 vec_ptr(&pos),
                 GPtr::NULL,
                 0x3F4C_CCCD,
@@ -663,7 +655,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
         // rest, bAddNextMessageToPreviousBriefs != 0); then bAddNextMessageToPreviousBriefs = 1.
         0x02FD | 0x02FF | 0x0302 | 0x0303 | 0x0308 => {
             let mut buf = [0u8; 16];
-            let t = text_get(GPtr::from_addr(THE_TEXT), label8(s, &mut buf));
+            let t = text_get(sa_world::world::common::THE_TEXT.ptr().cast(), label8(s, &mut buf));
             let n: i32 = if command == 0x02FD {
                 2
             } else if command == 0x02FF {
@@ -693,7 +685,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
         0x0318 => {
             let mut buf = [0u8; 16];
             let l = label8(s, &mut buf);
-            text_get(GPtr::from_addr(THE_TEXT), l);
+            text_get(sa_world::world::common::THE_TEXT.ptr().cast(), l);
             crate::vm::strncpy(GPtr::from_addr(LAST_MISSION_PASSED_NAME), l, 8);
             increment_stat(0x93, f32::from_bits(0x3F80_0000));
             let v = X87::from_f64_exact(get_stat_value(0xB0)).to_f32().to_bits();

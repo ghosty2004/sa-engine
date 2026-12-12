@@ -13,6 +13,7 @@
 //! are computed with `X87` (PC=24, memory operand) and rounded to f32 the same way.
 
 #[allow(unused_imports)]
+use sa_world::views::WeaponInfoFlags;
 use crate::cmdlib::*;
 use crate::vm::Scr;
 use sa_core::abi::HookReg;
@@ -148,7 +149,6 @@ const CTASK_VTABLE: u32 = 0x85A334;
 const S_TASK_LOOK_AT_OBJECT: usize = 0x85A3D4;
 
 /// `g_ikChainMan` 0xC15448.
-const IK_CHAIN_MAN: usize = 0xC15448;
 /// `CTaskSequences::ms_taskSequence[0]` 0xC178F0 (0x40 bytes each).
 const TASK_SEQUENCES: u32 = 0xC178F0;
 /// The 2d-effect array of the script attractors (0x40 bytes each) 0xC3AB00.
@@ -245,9 +245,6 @@ const PICKUPS: u32 = 0x9788C0;
 /// `.rdata` 0x858B40: 50.0f
 const K_50: u32 = 0x4248_0000;
 
-/// `TheCamera.m_nActiveCam` (byte) 0xB6F081; `TheCamera.m_aCams[0].Front` 0xB6F32C and `.Source` 0xB6F338
-/// (0x238 bytes per cam).
-const ACTIVE_CAM: usize = 0xB6F081;
 const CAM0_FRONT: u32 = 0xB6F32C;
 const CAM0_SOURCE: u32 = 0xB6F338;
 /// `CTaskSequences::ms_iActiveSequence` 0x8D2E98 and the `m_bRepeatSequence` dword of sequence 0 at
@@ -260,7 +257,7 @@ const SCRIPT_ATTRACTORS: u32 = 0xC3A200;
 /// `cam = TheCamera.m_aCams[m_nActiveCam]` field address.
 #[inline]
 fn active_cam_field(base: u32) -> GPtr<u32> {
-    let i = u32::from(GPtr::<u8>::from_addr(ACTIVE_CAM).read());
+    let i = u32::from(sa_core::input::CAMERA_ACTIVE_CAM.get());
     GPtr::from_addr(base.wrapping_add(i * 0x238) as usize)
 }
 
@@ -670,7 +667,7 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
                 sequence_add_task(GPtr::from_addr(TASK_SEQUENCES.wrapping_add(a << 6) as usize), t);
             } else {
                 let ped = ped_at_ref(pool(PED_POOL), spi(0));
-                let ik = GPtr::from_addr(IK_CHAIN_MAN);
+                let ik = sa_anim::ik::G_IK_CHAIN_MAN.ptr().cast();
                 if ik_is_looking(ik, ped) != 0 {
                     ik_abort_look_at(ik, ped, 500);
                 }
@@ -839,7 +836,7 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
             if h != u32::MAX {
                 let ped = ped_lookup(h as i32);
                 ik_look_at(
-                    GPtr::from_addr(IK_CHAIN_MAN),
+                    sa_anim::ik::G_IK_CHAIN_MAN.ptr().cast(),
                     GPtr::from_addr(S_TASK_LOOK_AT_OBJECT),
                     ped,
                     obj,
@@ -878,7 +875,7 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
                 let slot = i32::from(ped.byte_add(0x718).read() as i8);
                 let ty = ped.byte_add(0x5A0 + slot as isize * 0x1C).cast::<u32>().read();
                 let info = get_weapon_info(ty as i32, 1);
-                if (info.byte_add(0x18).cast::<u32>().read() >> 8) & 1 != 0 {
+                if info.flags().read().contains(WeaponInfoFlags::THROW) {
                     let mem = task_new(0x1C);
                     let t = if mem.is_null() { GPtr::NULL } else { throw_control_ctor(mem, 0, vp) };
                     if !t.is_null() {

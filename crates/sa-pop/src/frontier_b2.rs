@@ -8,23 +8,29 @@ use sa_core::mem::GPtr;
 
 use crate::common::{g, rd, wr};
 
-/// `CPathFind::RemoveInteriorLinks(int32 node)` (stub 0x44DF60 → .HOODLUM 0x1562390, thiscall (`this` unused: ECX is
-/// replaced by the protection VM's result, descriptor 0x155FF20, evaluated: `ConnectsToGiven` 0x96EAC0), `ret 4`): for
-/// each of the `NumNodesGiven` (0x96EF80) given nodes, the six link bytes (6 per node; gta-reversed declares 8): all set
-/// to -1 for the node itself, else each that names the node (signed byte compare).
-#[hook(addr = 0x44DF60, conv = thiscall, name = "CPathFind::RemoveInteriorLinks", expect = "E9 2B 44 11 01",
-       this = "CPathFind", route = "L2", hazards = "none",
-       note = "VM 0xCB73E0 (descriptor 0x155FF20) evaluated: 0x96EAC0")]
-pub fn path_find_remove_interior_links(_this: GPtr<u8>, node: i32) {
-    let n = g::<i32>(0x96_EF80).read();
-    let mut links = GPtr::<u8>::from_addr(0x96_EAC0);
-    for i in 0..n.max(0) {
-        for k in 0..6isize {
-            if i == node || i32::from(rd::<i8>(links, k)) == node {
-                wr::<u8>(links, k, 0xFF);
+use crate::views::PathFind;
+use sa_world::views::Vehicle;
+
+#[hook]
+impl PathFind {
+    /// `CPathFind::RemoveInteriorLinks(int32 node)` (stub 0x44DF60 → .HOODLUM 0x1562390, thiscall (`this` unused: ECX is
+    /// replaced by the protection VM's result, descriptor 0x155FF20, evaluated: `ConnectsToGiven` 0x96EAC0), `ret 4`): for
+    /// each of the `NumNodesGiven` (0x96EF80) given nodes, the six link bytes (6 per node; gta-reversed declares 8): all set
+    /// to -1 for the node itself, else each that names the node (signed byte compare).
+    #[hook(addr = 0x44DF60, conv = thiscall, name = "CPathFind::RemoveInteriorLinks", expect = "E9 2B 44 11 01",
+           this = "CPathFind", route = "L2", hazards = "none",
+           note = "VM 0xCB73E0 (descriptor 0x155FF20) evaluated: 0x96EAC0")]
+    pub fn path_find_remove_interior_links(self, node: i32) {
+        let n = crate::pathfind::NUM_NODES_GIVEN.get();
+        let mut links = GPtr::<u8>::from_addr(0x96_EAC0);
+        for i in 0..n.max(0) {
+            for k in 0..6isize {
+                if i == node || i32::from(rd::<i8>(links, k)) == node {
+                    wr::<u8>(links, k, 0xFF);
+                }
             }
+            links = links.byte_add(6);
         }
-        links = links.byte_add(6);
     }
 }
 
@@ -53,11 +59,11 @@ pub fn road_blocks_register_script_road_block(ax: u32, ay: u32, az: u32, bx: u32
 /// the protection calls through its entry dwords as data). The result goes back as an f64.
 #[sa_core::native(addr = 0x41D0E0, conv = cdecl, name = "CCarAI::GetCarToGoToCoorsAccurate")]
 pub fn get_car_to_go_to_coors_accurate_native(veh: GPtr<u8>, c: GPtr<f32>, style: u8, cruise: u8) -> f64 {
-    crate::carctrl4::get_car_to_go_to_coors_accurate(veh, c, style, cruise).to_f64()
+    crate::carctrl4::get_car_to_go_to_coors_accurate(Vehicle::from(veh), c, style, cruise).to_f64()
 }
 
 /// This module's registrations.
-pub const HOOKS: &[HookReg] = &[HOOK_PATH_FIND_REMOVE_INTERIOR_LINKS, HOOK_ROAD_BLOCKS_REGISTER_SCRIPT_ROAD_BLOCK];
+pub const HOOKS: &[HookReg] = &[HOOK_PATH_FIND_PATH_FIND_REMOVE_INTERIOR_LINKS, HOOK_ROAD_BLOCKS_REGISTER_SCRIPT_ROAD_BLOCK];
 
 /// This module's phase B natives.
 pub const NATIVES: &[sa_core::abi::NativeReg] = &[NATIVE_GET_CAR_TO_GO_TO_COORS_ACCURATE_NATIVE];

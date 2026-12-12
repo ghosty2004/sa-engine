@@ -65,10 +65,6 @@ const EFFECT_SEQUENCE_IDS: u32 = 0xC3A020;
 const EFFECT_ACTIVATED: u32 = 0xC3A1A0;
 /// `CPedScriptedTaskRecord::ms_scriptedTasks[0]` (0x14 bytes) 0xC0B1E8.
 const SCRIPTED_TASK_RECORDS: u32 = 0xC0B1E8;
-/// The mission-ped counter 0xC0EC24.
-const MISSION_PED_COUNT: usize = 0xC0EC24;
-/// The list head 0xB9ACC8 walked by SET_SENSE_RANGE (nodes: +0 the entity, +4 the next node).
-const SENSE_RANGE_LIST: usize = 0xB9ACC8;
 /// `CTheScripts::IntroTextLines[0]` (0x44 bytes): drop-shadow colour bytes at 0xA91405..0xA91408, shadow size byte
 /// 0xA91409; `NumberOfIntroTextLinesThisFrame` (u16) 0xA44B68.
 const INTRO_TEXT_SHADOW: u32 = 0xA91405;
@@ -312,7 +308,7 @@ fn set_sense_range(s: Scr) {
         set_hearing_range(intel(p), r);
         return;
     }
-    let mut node = GPtr::<GPtr<u8>>::from_addr(SENSE_RANGE_LIST).read();
+    let mut node = sa_world::physical::shared::MOVING_LIST_HEAD.get();
     while !node.is_null() {
         let e = node.cast::<GPtr<u8>>().read();
         node = node.byte_add(4).cast::<GPtr<u8>>().read();
@@ -497,7 +493,7 @@ fn create_char_at_attractor(s: Scr, command: u32) {
     let slot = scripted_task_record_get_vacant_slot();
     let rec = GPtr::<u8>::from_addr(SCRIPTED_TASK_RECORDS.wrapping_add(slot.wrapping_mul(20)) as usize);
     scripted_task_record_set(rec, p, command, added);
-    let c = GPtr::<u32>::from_addr(MISSION_PED_COUNT);
+    let c = sa_pop::population::PED_COUNTS.ptr().cast::<u32>();
     c.write(c.read().wrapping_add(1));
     let h = ped_get_ref(pool(PED_POOL), p);
     set_sp(0, h as u32);

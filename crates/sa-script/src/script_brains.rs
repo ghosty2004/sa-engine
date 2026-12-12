@@ -10,14 +10,14 @@
 //! script index int16 +6). Resource entries 0xC bytes (0x4B): id +0, owner +4, type u16 +8.
 #![allow(clippy::unreadable_literal)]
 
+use sa_core::view::View;
+use crate::views::RunningScript;
+use crate::views::StreamedScripts;
+use crate::views::ScriptResourceManager;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-/// `CTheScripts::pIdleScripts` (0xA8B428)
-const IDLE_SCRIPTS: usize = 0xA8B428;
-/// `CTheScripts::pActiveScripts` (0xA8B42C)
-const ACTIVE_SCRIPTS: usize = 0xA8B42C;
 /// `CTheScripts::EntitiesWaitingForScriptBrain` (0xA476B0, 0x96 entries of 8 bytes)
 const WAITING_FOR_BRAIN: usize = 0xA476B0;
 /// The default script-brain activation radius (0x859D9C, f32 read as a dword).
@@ -40,27 +40,27 @@ use sa_core::field::g as ga;
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "moves a CRunningScript (ScriptsArray 0xA8B430) from the idle to the active list")]
 pub fn start_new_script(ip: GPtr<u8>) -> GPtr<u8> {
-    let s = ga::<GPtr<u8>>(IDLE_SCRIPTS).read();
-    let prev = at::<GPtr<u8>>(s, 4).read();
+    let s = RunningScript::from(crate::cmd0::IDLE_SCRIPTS.get());
+    let prev = s.prev().get().ptr();
     if !prev.is_null() {
-        at::<GPtr<u8>>(prev, 0).write(at::<GPtr<u8>>(s, 0).read());
+        at::<GPtr<u8>>(prev, 0).write(s.next().get().ptr());
     }
-    ga::<GPtr<u8>>(IDLE_SCRIPTS).write(at::<GPtr<u8>>(s, 0).read());
-    let next = at::<GPtr<u8>>(s, 0).read();
+    crate::cmd0::IDLE_SCRIPTS.ptr().write(s.next().get().ptr());
+    let next = s.next().get().ptr();
     if !next.is_null() {
-        at::<GPtr<u8>>(next, 4).write(at::<GPtr<u8>>(s, 4).read());
+        at::<GPtr<u8>>(next, 4).write(s.prev().get().ptr());
     }
-    running_script_init(s);
-    at::<GPtr<u8>>(s, 0x14).write(ip);
-    at::<GPtr<u8>>(s, 0).write(ga::<GPtr<u8>>(ACTIVE_SCRIPTS).read());
-    at::<u32>(s, 4).write(0);
-    let head = ga::<GPtr<u8>>(ACTIVE_SCRIPTS).read();
+    running_script_init(s.ptr());
+    s.ip().write(ip);
+    s.next().write(crate::cmd0::ACTIVE_SCRIPTS.get().into());
+    s.prev().write(None);
+    let head = crate::cmd0::ACTIVE_SCRIPTS.get();
     if !head.is_null() {
-        at::<GPtr<u8>>(head, 4).write(s);
+        at::<GPtr<u8>>(head, 4).write(s.ptr());
     }
-    ga::<GPtr<u8>>(ACTIVE_SCRIPTS).write(s);
-    at::<u8>(s, 0xC4).write(1);
-    s
+    crate::cmd0::ACTIVE_SCRIPTS.ptr().write(s.ptr());
+    s.is_active().write_raw(1);
+    s.ptr()
 }
 
 /// `CTheScripts::RemoveFromWaitingForScriptBrainArray(CEntity* entity, int16 modelIndex)` (stub
@@ -134,71 +134,77 @@ pub fn add_new_streamed_script_brain_for_code_use(this: GPtr<u8>, index: u32, na
     at::<u32>(e, 8).write(radius);
 }
 
-/// `CStreamedScripts::GetProperIndexFromIndexUsedByScript(int16 index)` (0x470810, entry `jmp` into
-/// the no-CD fragment 0x401F5F, `ret 4`, AX): the first of the 0x52 streamed scripts whose int16 +6
-/// equals `index` (entries 0x20 bytes); else 0xFFFF. EAX's upper half is 0 on both paths.
-#[hook(addr = 0x470810, conv = thiscall, name = "CStreamedScripts::GetProperIndexFromIndexUsedByScript",
-       expect = "E9 4A 17 F9 FF 33 C0 56", this = "CStreamedScripts", route = "L2",
-       hazards = "none", recs = "grove-walk", note = "entry jmp goes to a no-CD fragment (not .HOODLUM); expect covers 8 bytes")]
-pub fn get_proper_index_from_index_used_by_script(this: GPtr<u8>, index: u32) -> u32 {
-    let want = index as u16;
-    for i in 0..0x52u32 {
-        if at::<u16>(this, (i << 5) as isize + 6).read() == want {
-            return i;
+#[hook]
+impl StreamedScripts {
+    /// `CStreamedScripts::GetProperIndexFromIndexUsedByScript(int16 index)` (0x470810, entry `jmp` into
+    /// the no-CD fragment 0x401F5F, `ret 4`, AX): the first of the 0x52 streamed scripts whose int16 +6
+    /// equals `index` (entries 0x20 bytes); else 0xFFFF. EAX's upper half is 0 on both paths.
+    #[hook(addr = 0x470810, conv = thiscall, name = "CStreamedScripts::GetProperIndexFromIndexUsedByScript",
+           expect = "E9 4A 17 F9 FF 33 C0 56", this = "CStreamedScripts", route = "L2",
+           hazards = "none", recs = "grove-walk", note = "entry jmp goes to a no-CD fragment (not .HOODLUM); expect covers 8 bytes")]
+    pub fn get_proper_index_from_index_used_by_script(self, index: u32) -> u32 {
+        let want = index as u16;
+        for i in 0..0x52u32 {
+            if at::<u16>(self.ptr(), (i << 5) as isize + 6).read() == want {
+                return i;
+            }
         }
+        0xFFFF
     }
-    0xFFFF
-}
 
-/// `CStreamedScripts::StartNewStreamedScript(int32 index)` (stub 0x470890 → 0x156BFB0, `ret 4`):
-/// entry `index << 5`; no data (+0): 0. Else `StartNewScript(data)`, the script's base ip (+0x10) =
-/// data, +0xC7 (streamed) = 1, the entry's status byte (+4) incremented and
-/// `SetMissionDoesntRequireModel(index + 0x6676)`; returns the script.
-#[hook(addr = 0x470890, conv = thiscall, name = "CStreamedScripts::StartNewStreamedScript", expect = "E9 1B B7 0F 01",
-       this = "CStreamedScripts", route = "L2", hazards = "none",
-       recs = "grove-walk", note = "StartNewScript moves a CRunningScript between the script lists")]
-pub fn start_new_streamed_script(this: GPtr<u8>, index: i32) -> GPtr<u8> {
-    let e = this.byte_add((index << 5) as isize);
-    let data = at::<GPtr<u8>>(e, 0).read();
-    if data.is_null() {
-        return GPtr::NULL;
+    /// `CStreamedScripts::StartNewStreamedScript(int32 index)` (stub 0x470890 → 0x156BFB0, `ret 4`):
+    /// entry `index << 5`; no data (+0): 0. Else `StartNewScript(data)`, the script's base ip (+0x10) =
+    /// data, +0xC7 (streamed) = 1, the entry's status byte (+4) incremented and
+    /// `SetMissionDoesntRequireModel(index + 0x6676)`; returns the script.
+    #[hook(addr = 0x470890, conv = thiscall, name = "CStreamedScripts::StartNewStreamedScript", expect = "E9 1B B7 0F 01",
+           this = "CStreamedScripts", route = "L2", hazards = "none",
+           recs = "grove-walk", note = "StartNewScript moves a CRunningScript between the script lists")]
+    pub fn start_new_streamed_script(self, index: i32) -> GPtr<u8> {
+        let e = self.ptr().byte_add((index << 5) as isize);
+        let data = at::<GPtr<u8>>(e, 0).read();
+        if data.is_null() {
+            return GPtr::NULL;
+        }
+        let s = RunningScript::from(start_new_script_call(data));
+        s.base_ip().write(data);
+        s.is_external().write_raw(1);
+        let st = at::<u8>(e, 4).read().wrapping_add(1);
+        at::<u8>(e, 4).write(st);
+        set_mission_doesnt_require_model(index.wrapping_add(0x6676));
+        s.ptr()
     }
-    let s = start_new_script_call(data);
-    at::<GPtr<u8>>(s, 0x10).write(data);
-    at::<u8>(s, 0xC7).write(1);
-    let st = at::<u8>(e, 4).read().wrapping_add(1);
-    at::<u8>(e, 4).write(st);
-    set_mission_doesnt_require_model(index.wrapping_add(0x6676));
-    s
 }
 
 use crate::bindings::start_new_script as start_new_script_call;
 
-/// `CScriptResourceManager::AddToResourceManager(int32 id, uint32 type, CRunningScript* owner)` (stub
-/// 0x4704B0 → 0x156ACE0, `ret 0xC`): over the 0x4B entries (id +0, owner +4, u16 type +8): an entry
-/// with this id, `(uint32)type16 == type` (the full argument dword) and owner ends it; every free
-/// entry (type 0) is remembered, the last one wins. Then the remembered entry, if any, gets id, the
-/// low 16 bits of `type` and owner.
-#[hook(addr = 0x4704b0, conv = thiscall, name = "CScriptResourceManager::AddToResourceManager", expect = "E9 2B A8 0F 01",
-       this = "CScriptResourceManager", route = "L2", hazards = "none",
-       recs = "grove-walk")]
-pub fn add_to_resource_manager(this: GPtr<u8>, id: i32, ty: u32, owner: GPtr<u8>) {
-    let mut free: i32 = -1;
-    for i in 0..0x4Bi32 {
-        let e = this.byte_add(0xC * i as isize);
-        let t = u32::from(at::<u16>(e, 8).read());
-        if at::<i32>(e, 0).read() == id && t == ty && at::<GPtr<u8>>(e, 4).read() == owner {
-            return;
+#[hook]
+impl ScriptResourceManager {
+    /// `CScriptResourceManager::AddToResourceManager(int32 id, uint32 type, CRunningScript* owner)` (stub
+    /// 0x4704B0 → 0x156ACE0, `ret 0xC`): over the 0x4B entries (id +0, owner +4, u16 type +8): an entry
+    /// with this id, `(uint32)type16 == type` (the full argument dword) and owner ends it; every free
+    /// entry (type 0) is remembered, the last one wins. Then the remembered entry, if any, gets id, the
+    /// low 16 bits of `type` and owner.
+    #[hook(addr = 0x4704b0, conv = thiscall, name = "CScriptResourceManager::AddToResourceManager", expect = "E9 2B A8 0F 01",
+           this = "CScriptResourceManager", route = "L2", hazards = "none",
+           recs = "grove-walk")]
+    pub fn add_to_resource_manager(self, id: i32, ty: u32, owner: GPtr<u8>) {
+        let mut free: i32 = -1;
+        for i in 0..0x4Bi32 {
+            let e = self.ptr().byte_add(0xC * i as isize);
+            let t = u32::from(at::<u16>(e, 8).read());
+            if at::<i32>(e, 0).read() == id && t == ty && at::<GPtr<u8>>(e, 4).read() == owner {
+                return;
+            }
+            if t == 0 {
+                free = i;
+            }
         }
-        if t == 0 {
-            free = i;
+        if free != -1 {
+            let e = self.ptr().byte_add(0xC * free as isize);
+            at::<i32>(e, 0).write(id);
+            at::<u16>(e, 8).write(ty as u16);
+            at::<GPtr<u8>>(e, 4).write(owner);
         }
-    }
-    if free != -1 {
-        let e = this.byte_add(0xC * free as isize);
-        at::<i32>(e, 0).write(id);
-        at::<u16>(e, 8).write(ty as u16);
-        at::<GPtr<u8>>(e, 4).write(owner);
     }
 }
 
@@ -207,7 +213,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_REMOVE_FROM_WAITING_FOR_SCRIPT_BRAIN_ARRAY,
     HOOK_SCRIPTS_FOR_BRAINS_INIT,
     HOOK_ADD_NEW_STREAMED_SCRIPT_BRAIN_FOR_CODE_USE,
-    HOOK_GET_PROPER_INDEX_FROM_INDEX_USED_BY_SCRIPT,
-    HOOK_START_NEW_STREAMED_SCRIPT,
-    HOOK_ADD_TO_RESOURCE_MANAGER,
+    HOOK_STREAMED_SCRIPTS_GET_PROPER_INDEX_FROM_INDEX_USED_BY_SCRIPT,
+    HOOK_STREAMED_SCRIPTS_START_NEW_STREAMED_SCRIPT,
+    HOOK_SCRIPT_RESOURCE_MANAGER_ADD_TO_RESOURCE_MANAGER,
 ];

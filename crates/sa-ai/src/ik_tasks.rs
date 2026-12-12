@@ -54,7 +54,7 @@ impl TaskSimpleIkLookAt {
             self.speed().read().to_bits(),
             i32::from(self.priority().read()),
         );
-        self.ik_chain().write(c);
+        self.ik_chain().write(c.into());
         if c.is_null() {
             return 0;
         }
@@ -93,7 +93,7 @@ impl TaskSimpleIkPointArm {
             self.speed().read().to_bits(),
             3,
         );
-        self.ik_chain().write(c);
+        self.ik_chain().write(c.into());
         if c.is_null() {
             return 0;
         }
@@ -118,7 +118,7 @@ impl TaskSimpleIkLookAt {
                 self.offset_pos().x().read().to_bits(), self.offset_pos().y().read().to_bits(), self.offset_pos().z().read().to_bits(), u32::from(self.use_torso().read_raw()),
                 self.speed().read().to_bits(), self.blend_duration().read() as u32, self.priority().read() as i32 as u32)
         };
-        if !self.ik_chain().read().is_null() {
+        if self.ik_chain().read().is_some() {
             for k in 0..4 {
                 wr::<u32>(t, 0x44 + 4 * k, rd::<u32>(self.ptr(), 0x44 + 4 * k));
             }
@@ -143,7 +143,7 @@ impl TaskSimpleIkPointArm {
             point_arm_task_ctor(t, STR_EMPTY as u32, self.arm().read() as u32, rd::<u32>(self.ptr(), 0x28), rd::<u32>(self.ptr(), 0x2C),
                 self.offset_pos().x().read().to_bits(), self.offset_pos().y().read().to_bits(), self.offset_pos().z().read().to_bits(), self.speed().read().to_bits(), self.blend_duration().read() as u32)
         };
-        if !self.ik_chain().read().is_null() {
+        if self.ik_chain().read().is_some() {
             for k in 0..4 {
                 wr::<u32>(t, 0x44 + 4 * k, rd::<u32>(self.ptr(), 0x44 + 4 * k));
             }
@@ -190,7 +190,7 @@ impl TaskSimpleIkChain {
     pub fn process_ped(self, ped: Ped) -> u8 {
         let step = x(g::<f32>(TIMER_TIME_STEP).read()).fmul_m(0.02).fmul_m(1000.0).ftol() as u32 as i32;
         let now = g::<i32>(TIMER_TIME_MS).read();
-        let chain = self.ik_chain().read();
+        let chain: GPtr<u8> = self.ik_chain().read().into();
         if chain.is_null() {
             if self.target_entity_existed().read_raw() != 0 && rd::<u32>(self.ptr(), 0x28) == 0 {
                 return 1;
@@ -203,7 +203,7 @@ impl TaskSimpleIkChain {
             self.end_time().write(if d == -1 { -1 } else { d.wrapping_add(t) });
             self.target_blend().write(f32::from_bits(0x3F80_0000));
             self.target_time().write(self.blend_duration().read().wrapping_add(t));
-            ik_chain_set_blend(self.ik_chain().read(), self.blend().read().to_bits());
+            ik_chain_set_blend(self.ik_chain().read().into(), self.blend().read().to_bits());
             return 0;
         }
         if self.duration().read() != -1 && now > self.end_time().read() {
@@ -227,7 +227,7 @@ impl TaskSimpleIkChain {
         if now > bend {
             let tb = self.target_blend().read().to_bits();
             self.blend().write(f32::from_bits(tb));
-            ik_chain_set_blend(self.ik_chain().read(), tb);
+            ik_chain_set_blend(self.ik_chain().read().into(), tb);
             return 0;
         }
         let div = bend.wrapping_sub(step).wrapping_sub(now);
@@ -238,7 +238,7 @@ impl TaskSimpleIkChain {
         let cur = self.blend().read();
         let nb = x(self.target_blend().read()).fsub_m(cur).fmul(f).fadd_m(cur).to_f32();
         self.blend().write(nb);
-        ik_chain_set_blend(self.ik_chain().read(), nb.to_bits());
+        ik_chain_set_blend(self.ik_chain().read().into(), nb.to_bits());
         0
     }
 }
@@ -273,7 +273,7 @@ impl TaskSimpleIkChain {
             self.speed().read().to_bits(),
             3,
         );
-        self.ik_chain().write(c);
+        self.ik_chain().write(c.into());
         (c.addr() as u32 & 0xFFFF_FF00) | u32::from(!c.is_null())
     }
 }

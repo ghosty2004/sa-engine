@@ -11,6 +11,7 @@
 //! dword whose low byte only was written are passed as 0/1. The SEH state stores are not ported.
 
 #[allow(unused_imports)]
+use sa_core::view::View;
 use crate::cmdlib::*;
 use crate::vm::Scr;
 use sa_core::abi::HookReg;
@@ -31,7 +32,6 @@ pub const PORTED: &[u16] = &[
 ];
 
 /// `CGame::currArea` 0xB72914 (owned by the game module; read by address as the original does).
-const CURR_AREA: usize = 0xB72914;
 /// `.rdata` 0x859878: 57.295776f; 0x859E2C: 360.0f; 0x858B50: 0.0f; 0x8595EC: 0.017453292f
 const K_RAD2DEG: u32 = 0x4265_2EE0;
 const K_360: u32 = 0x43B4_0000;
@@ -309,7 +309,7 @@ pub fn process_commands_1900_to_1999(s: Scr, command: u32) -> i8 {
         }
         // 077E GET_AREA_VISIBLE (0x46B88C): `SP0 = CGame::currArea`; `StoreParameters(1)`
         0x077E => {
-            set_sp(0, GPtr::<u32>::from_addr(CURR_AREA).read());
+            set_sp(0, sa_core::game::CURR_AREA.ptr().cast::<u32>().read());
             store(s, 1);
         }
         // 0780 HELI_KEEP_ENTITY_IN_VIEW (0x46B8A6)
@@ -320,7 +320,7 @@ pub fn process_commands_1900_to_1999(s: Scr, command: u32) -> i8 {
             collect(s, 1);
             let wi = get_weapon_info(sp(0) as i32, 1);
             let off = if command == 0x0781 { 0xC } else { 0x14 };
-            set_sp(0, wi.byte_add(off).cast::<u32>().read());
+            set_sp(0, wi.ptr().byte_add(off).cast::<u32>().read());
             store(s, 1);
         }
         // 0783 GET_SHOPPING_EXTRA_INFO (0x46B9C5): P0 = `CShopping::GetExtraInfo(P0, P1)`; store 1.

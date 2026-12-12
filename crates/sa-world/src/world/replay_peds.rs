@@ -32,7 +32,7 @@ orig! {
     /// `CMatrix::operator+=(const CMatrix&)` (0x59ADF0)
     pub(crate) fn matrix_add_assign(m: GPtr<u8>, rhs: GPtr<u8>) -> GPtr<u8> = thiscall 0x59ADF0 => sa_core::matrix_more::add_assign;
     /// `CAnimBlendAssociation::SetBlend(float amount, float delta)` (0x4CEBA0)
-    fn assoc_set_blend(a: GPtr<u8>, amount: u32, delta: u32) = thiscall 0x4CEBA0 => sa_anim::assoc::set_blend;
+    fn assoc_set_blend(a: GPtr<u8>, amount: u32, delta: u32) = thiscall 0x4CEBA0 => sa_anim::views::AnimBlendAssociation::set_blend_port;
     /// `RpAnimBlendClumpRemoveAssociations(RpClump*, uint32 mask)` (0x4D6820)
     fn clump_remove_associations(clump: GPtr<u8>, mask: u32) = cdecl 0x4D6820 => sa_anim::rp_anim_blend::rp_anim_blend_clump_remove_associations;
 }

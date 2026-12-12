@@ -15,23 +15,26 @@ use sa_stream::bindings::load_col_v2_call as load_collision_model_ver2;
 use sa_stream::bindings::load_col_v3_call as load_collision_model_ver3;
 use crate::bindings::lock_scratch_pad;
 use crate::bindings::release_scratch_pad;
+use sa_stream::fileloader::PC_SCRATCH;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CCollisionPlugin::ms_currentModel` (the model info the collision stream read attaches to)
+    pub static CURRENT_MODEL @ 0x9689E0: u32 = 0;
+}
+
 orig! {
     /// `CColModel::MakeMultipleAlloc()` (0x40F740)
     fn make_multiple_alloc(this: GPtr<u8>) = thiscall 0x40F740 => unported;
 }
 
-/// The collision chunk buffer (`gCollisionFileBuffer`-style static at 0xC8E0C8: fourcc, size, name,
-/// model data from +0x20).
-const COL_BUFFER: usize = 0xC8E0C8;
 
-/// `CCollisionPlugin::ms_currentModel` (the model info the collision stream read attaches to)
-const CURRENT_MODEL: usize = 0x9689E0;
 
 /// `CCollisionPlugin::SetModelInfo(modelInfo)` (0x41B350): stores the model info.
 #[hook(addr = 0x41B350, conv = cdecl, name = "CCollisionPlugin::SetModelInfo", expect = "8B 44 24 04 A3 E0 89 96 00 C3",
        route = "L1-pure", hazards = "none", recs = "new-game")]
 pub fn collision_plugin_set_model_info(mi: GPtr<u8>) {
-    GPtr::<u32>::from_addr(CURRENT_MODEL).write(mi.addr() as u32);
+    CURRENT_MODEL.set(mi.addr() as u32);
 }
 
 /// `CMemoryMgr::LockScratchPad` (0x72F4A0): a lone `ret`.
@@ -53,7 +56,7 @@ pub fn release_scratch_pad_port() {}
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn collision_clump_stream_read(s: GPtr<u8>, len: u32, _clump: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     lock_scratch_pad();
-    let buf = GPtr::<u8>::from_addr(COL_BUFFER);
+    let buf = PC_SCRATCH.ptr().cast::<u8>();
     stream_read(s, buf, len);
     let mem = GPtr::<sa_core::pools::ColModelSlot>::cast::<u8>(col_model_new(0x30));
     let cm = if mem.is_null() { GPtr::NULL } else { col_model_ctor(mem) };
@@ -72,9 +75,9 @@ pub fn collision_clump_stream_read(s: GPtr<u8>, len: u32, _clump: GPtr<u8>, _off
         _ => load_collision_model(buf, cm, GPtr::NULL),
     }
     make_multiple_alloc(cm);
-    let mi = GPtr::<u8>::from_addr(GPtr::<u32>::from_addr(CURRENT_MODEL).read() as usize);
+    let mi = GPtr::<u8>::from_addr(CURRENT_MODEL.get() as usize);
     set_col_model(mi.cast(), cm, 1);
-    let mi = GPtr::<u8>::from_addr(GPtr::<u32>::from_addr(CURRENT_MODEL).read() as usize);
+    let mi = GPtr::<u8>::from_addr(CURRENT_MODEL.get() as usize);
     let f = mi.byte_add(0x13);
     f.write(f.read() | 8);
     release_scratch_pad();

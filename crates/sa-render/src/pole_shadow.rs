@@ -16,24 +16,30 @@ use crate::bindings::store_static_shadow;
 
 /// `CTimeCycle::m_CurrentColours.m_nShadowStrength` (0xB7C4EC, i16)
 const SHADOW_STRENGTH: usize = 0xB7C4EC;
-/// `CTimeCycle::m_CurrentStoredValue` (0xB79FD0): the sun direction index
-const SUN_INDEX: usize = 0xB79FD0;
 /// `CTimeCycle::m_VectorToSun` (0xB7CA50, 12 bytes each), `m_fShadowSideX` (0xB79ED0), `m_fShadowSideY` (0xB79F10)
 const VECTOR_TO_SUN: usize = 0xB7CA50;
 const SHADOW_SIDE_X: usize = 0xB79ED0;
 const SHADOW_SIDE_Y: usize = 0xB79F10;
-/// `gpPostShadowTex` (0xC4040C)
-const POST_SHADOW_TEX: usize = 0xC4040C;
 
 use sa_core::field::gf as kf;
+use crate::timecycle::CURRENT_STORED_VALUE;
+use sa_core::views::Entity;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `gpPostShadowTex` (0xC4040C)
+    pub static POST_SHADOW_TEX @ 0xC4040C: u32 = 0;
+}
+
 
 /// The entity matrix, allocated from the placement first when missing (the inlined `CPlaceable::GetMatrix`).
-fn matrix_of(e: GPtr<u8>) -> GPtr<u8> {
-    if rd::<GPtr<u8>>(e, 0x14).is_null() {
+fn matrix_of(e: Entity) -> GPtr<u8> {
+    if e.matrix().get().is_null() {
         placeable_allocate_matrix(e.into());
-        simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+        simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
     }
-    rd::<GPtr<u8>>(e, 0x14)
+    e.matrix().get().into()
 }
 
 /// `CShadows::StoreShadowForPole(CEntity*, float offX, float offY, float offZ, float poleHeight, float poleWidth, uint32
@@ -48,21 +54,21 @@ fn matrix_of(e: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x70c750, conv = cdecl, name = "CShadows::StoreShadowForPole", expect = "83 EC 14 E8 58 32 00 00",
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "the chunk at 0x70C760 is a no-CD fragment (the shadow strength compare)")]
-pub fn shadows_store_shadow_for_pole(ent: GPtr<u8>, off_x: f32, off_y: f32, off_z: f32, height: f32, width: f32, local_id: u32) {
+pub fn shadows_store_shadow_for_pole(ent: Entity, off_x: f32, off_y: f32, off_z: f32, height: f32, width: f32, local_id: u32) {
     if stencil_graphics_high_quality() != 0 {
         return;
     }
     if g::<i16>(SHADOW_STRENGTH).read() == 0 {
         return;
     }
-    let m0 = rd::<GPtr<u8>>(ent, 0x14);
-    if !m0.is_null() && !x(rd::<f32>(m0, 0x28)).fcom(x(kf(0x858B8C))).test_parity(5) {
+    let m0 = ent.matrix().get();
+    if !m0.is_null() && !x(m0.up().z().read()).fcom(x(kf(0x858B8C))).test_parity(5) {
         return;
     }
     let m = matrix_of(ent);
     let strength = i32::from(g::<i16>(SHADOW_STRENGTH).read());
     let k = x(rd::<f32>(m, 0x28)).fsub_m(kf(0x858B8C)).fmul(X87::from_i32(strength)).fdouble().ftol() as u32 as i32;
-    let p = if m.is_null() { ent.byte_add(4) } else { m.byte_add(0x30) };
+    let p = if m.is_null() { ent.ptr().byte_add(4) } else { m.byte_add(0x30) };
     let pos = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
     let f = matrix_of(ent);
     let r = matrix_of(ent);
@@ -70,7 +76,7 @@ pub fn shadows_store_shadow_for_pole(ent: GPtr<u8>, off_x: f32, off_y: f32, off_
     let f = matrix_of(ent);
     let r = matrix_of(ent);
     let py1 = x(off_x).fmul_m(rd::<f32>(r, 4)).fadd(x(off_y).fmul_m(rd::<f32>(f, 0x14))).fadd_m(pos[1]);
-    let i = g::<u32>(SUN_INDEX).read() as usize;
+    let i = CURRENT_STORED_VALUE.get() as usize;
     let pz = x(pos[2]).fadd_m(off_z).to_f32();
     let h = x(height).fmul_m(kf(0x858B8C));
     let fx = h.fmul_m(kf(VECTOR_TO_SUN + 12 * i)).fchs().to_f32();
@@ -80,9 +86,9 @@ pub fn shadows_store_shadow_for_pole(ent: GPtr<u8>, off_x: f32, off_y: f32, off_
     let side_x = x(width).fmul_m(kf(SHADOW_SIDE_Y + 4 * i)).to_f32();
     let intensity = k.wrapping_mul(2) / 3;
     store_static_shadow(
-        (ent.addr() as u32).wrapping_add(local_id).wrapping_add(0x33),
+        (ent.ptr().addr() as u32).wrapping_add(local_id).wrapping_add(0x33),
         1,
-        g::<u32>(POST_SHADOW_TEX).read(),
+        POST_SHADOW_TEX.get(),
         GPtr::from_raw(out.as_mut_ptr()).cast(),
         f32::from_bits(fx.to_bits()).to_bits(),
         f32::from_bits(fy.to_bits()).to_bits(),

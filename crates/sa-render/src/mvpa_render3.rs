@@ -8,6 +8,17 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{Fpu, ftol32, g, k, rd, wr};
+use crate::plant_col_entity_cache::CLOSE_HEAD;
+use crate::views::RealTimeShadow;
+use sa_core::views::Physical;
+use sa_core::view::View;
+use crate::views::ShadowCamera;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static PLANT_SCAN_CODE @ 0xC03980: u16 = 0;
+}
+
 
 pub use crate::bindings::grass_set_global_camera_pos;
 pub use crate::bindings::grass_set_global_wind_bending;
@@ -27,7 +38,7 @@ orig! {
     /// `RpClumpGetBoundingSphere(RpClump*, RwSphere*, bool useLTM)` (0x734FC0)
     pub fn rp_clump_get_bounding_sphere(c: GPtr<u8>, s: GPtr<u8>, ltm: u32) -> GPtr<u8> = cdecl 0x734FC0 => unported;
     /// `CShadowCamera::SetFrustum(float)` (0x7054C0)
-    pub fn shadow_camera_set_frustum(this: GPtr<u8>, size: u32) -> GPtr<u8> = thiscall 0x7054C0 => crate::mvpa_render2::shadow_camera_set_frustum;
+    pub fn shadow_camera_set_frustum(this: GPtr<u8>, size: u32) -> GPtr<u8> = thiscall 0x7054C0 => crate::views::ShadowCamera::set_frustum_port;
 }
 
 /// `FxFrustumInfo_c::IsCollision(FxSphere_c* s)` (0x4AA030, thiscall, `ret 4`): this = the frustum
@@ -98,15 +109,15 @@ pub fn fx_frustum_is_collision(this: GPtr<u8>, s: GPtr<u8>) -> u32 {
        route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
        note = "callers (0x5B14B5, 0x5B14C2) return EAX to their own callers; upper bits differ from the original's")]
 pub fn plant_mgr_pre_update_once_for_new_camera_pos(cam: GPtr<u8>) -> u8 {
-    let code = g::<u16>(0xC03980).read().wrapping_add(1);
-    g::<u16>(0xC03980).write(code);
+    let code = PLANT_SCAN_CODE.get().wrapping_add(1);
+    PLANT_SCAN_CODE.set(code);
     grass_set_current_scan_code(u32::from(code));
     grass_set_global_camera_pos(cam);
     plant_update_ambient_color();
     let wind = X87::from_f64_exact(f64::from(plant_calculate_wind_bending())).to_f32();
     grass_set_global_wind_bending(wind.to_bits());
     plant_col_entity_cache_update(cam, 0);
-    let mut e = g::<GPtr<u8>>(0xC0399C).read();
+    let mut e = CLOSE_HEAD.get();
     while !e.is_null() {
         plant_process_entry_col_data_sections(e, cam, 0xFAFA_FAFA);
         e = rd::<GPtr<u8>>(e, 0xC);
@@ -155,46 +166,49 @@ pub fn fx_render_end() {
     g::<u32>(0xA9AE6C).write(0xC4D958);
 }
 
-/// `CRealTimeShadow::SetupForThisEntity(CPhysical* e)` (0x706520, thiscall, `ret 4`): +0 = e; no RW
-/// object (e+0x18) → AL = 0 (EAX = e with AL cleared). +0x24 = RW object type byte; not 1 or 2 →
-/// `Destroy()`, AL = 0. Atomic: resync its interpolated sphere when flagged (+0x4C bit 1), copy the
-/// bounding sphere (+0x1C) to +0x2C; clump: `RpClumpGetBoundingSphere(clump, this+0x2C, true)`. Both:
-/// +0x48 = radius (+0x38), centre transformed by the frame's matrix (frame +0x10) into +0x3C;
-/// `SetFrustum(radius * 1.1f)`, `SetCenter(this+0x3C)` on the camera (+8); AL = 1 (upper EAX from
-/// SetCenter). The only caller ignores the result.
-#[hook(addr = 0x706520, conv = thiscall, name = "CRealTimeShadow::SetupForThisEntity", expect = "8B 44 24 04 56 8B F1",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk",
-       note = "writes the shadow object (heap)")]
-pub fn real_time_shadow_setup_for_this_entity(this: GPtr<u8>, e: GPtr<u8>) -> u8 {
-    wr::<GPtr<u8>>(this, 0, e);
-    let rw = rd::<GPtr<u8>>(e, 0x18);
-    if rw.is_null() {
-        return 0;
-    }
-    let ty = u32::from(rd::<u8>(rw, 0));
-    wr::<u32>(this, 0x24, ty);
-    if ty == 0 || ty > 2 {
-        real_time_shadow_destroy(this);
-        return 0;
-    }
-    let sphere = this.byte_add(0x2C);
-    if ty == 1 {
-        if rd::<u8>(rw, 0x4C) & 2 != 0 {
-            rp_atomic_resync_interpolated_sphere(rw);
+#[hook]
+impl RealTimeShadow {
+    /// `CRealTimeShadow::SetupForThisEntity(CPhysical* e)` (0x706520, thiscall, `ret 4`): +0 = e; no RW
+    /// object (e+0x18) → AL = 0 (EAX = e with AL cleared). +0x24 = RW object type byte; not 1 or 2 →
+    /// `Destroy()`, AL = 0. Atomic: resync its interpolated sphere when flagged (+0x4C bit 1), copy the
+    /// bounding sphere (+0x1C) to +0x2C; clump: `RpClumpGetBoundingSphere(clump, this+0x2C, true)`. Both:
+    /// +0x48 = radius (+0x38), centre transformed by the frame's matrix (frame +0x10) into +0x3C;
+    /// `SetFrustum(radius * 1.1f)`, `SetCenter(this+0x3C)` on the camera (+8); AL = 1 (upper EAX from
+    /// SetCenter). The only caller ignores the result.
+    #[hook(addr = 0x706520, conv = thiscall, name = "CRealTimeShadow::SetupForThisEntity", expect = "8B 44 24 04 56 8B F1",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk",
+           note = "writes the shadow object (heap)")]
+    pub fn setup_for_this_entity(self, e: Physical) -> u8 {
+        self.owner().write(e.into());
+        let rw = e.rw_object().read();
+        if rw.is_null() {
+            return 0;
         }
-        for o in [0, 4, 8, 0xC] {
-            wr::<u32>(sphere, o, rd::<u32>(rw, 0x1C + o));
+        let ty = u32::from(rd::<u8>(rw, 0));
+        self.rw_object_type().write(ty);
+        if ty == 0 || ty > 2 {
+            real_time_shadow_destroy(self.into());
+            return 0;
         }
-    } else {
-        rp_clump_get_bounding_sphere(rw, sphere, 1);
+        let sphere = self.ptr().byte_add(0x2C);
+        if ty == 1 {
+            if rd::<u8>(rw, 0x4C) & 2 != 0 {
+                rp_atomic_resync_interpolated_sphere(rw);
+            }
+            for o in [0, 4, 8, 0xC] {
+                wr::<u32>(sphere, o, rd::<u32>(rw, 0x1C + o));
+            }
+        } else {
+            rp_clump_get_bounding_sphere(rw, sphere, 1);
+        }
+        wr::<u32>(self.into(), 0x48, rd::<u32>(self.into(), 0x38));
+        let m = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
+        rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(self.ptr().byte_add(0x3C)), sphere.cast::<f32>(), 1, m);
+        let size = X87::from_f32(self.bounding_sphere().radius().read()).fmul_m(k(0x3F8C_CCCD)).to_f32();
+        ShadowCamera::from(self.ptr().byte_add(8)).set_frustum(size.to_bits());
+        shadow_camera_set_center(self.ptr().byte_add(8), self.ptr().byte_add(0x3C));
+        1
     }
-    wr::<u32>(this, 0x48, rd::<u32>(this, 0x38));
-    let m = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-    rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(this.byte_add(0x3C)), sphere.cast::<f32>(), 1, m);
-    let size = X87::from_f32(rd::<f32>(this, 0x38)).fmul_m(k(0x3F8C_CCCD)).to_f32();
-    shadow_camera_set_frustum(this.byte_add(8), size.to_bits());
-    shadow_camera_set_center(this.byte_add(8), this.byte_add(0x3C));
-    1
 }
 
 /// This module's registrations.

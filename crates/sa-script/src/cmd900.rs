@@ -25,18 +25,12 @@ pub const PORTED: &[u16] = &[
     0x03E1, 0x03E3, 0x03E4, 0x03E5, 0x03E6, 0x03E7,
 ];
 
-/// `AudioEngine` (`CAudioEngine`) 0xB6BC90.
-const AUDIO_ENGINE: usize = 0xB6BC90;
 /// Byte 0xBA18D9 (FREEZE_ONSCREEN_TIMER's flag, `CUserDisplay::OnscnTimer` + 0x151).
 const ONSCN_TIMER_FROZEN: usize = 0xBA18D9;
-/// `CStreaming::ms_disableStreaming` (byte) 0x9654B0.
-const DISABLE_STREAMING: usize = 0x9654B0;
 /// `CWorld::bProcessCutsceneOnly` (byte) 0xB7CD6D.
 const PROCESS_CUTSCENE_ONLY: usize = 0xB7CD6D;
 /// `CTheScripts::StuckCars` (`CStuckCarCheck`) 0xA90AB0.
 const STUCK_CARS: usize = 0xA90AB0;
-/// Bytes read by HAS_SAVE_GAME_FINISHED (0xBA67A4, 0xBA67A7).
-const SAVE_BUSY_A: usize = 0xBA67A4;
 const SAVE_BUSY_B: usize = 0xBA67A7;
 /// `CTheScripts::NumberOfIntroTextLinesThisFrame` (u16) 0xA44B68.
 const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
@@ -48,8 +42,6 @@ const SCRIPT_RECTS_DRAW_BEFORE_FADE: u32 = 0xA92D6C;
 /// `CHud::m_ItemToFlash` (int16) 0xBAB1DC.
 const ITEM_TO_FLASH: usize = 0xBAB1DC;
 
-/// `CPopulation::PedDensityMultiplier` 0x8D2530 (written by address as the original does).
-const PED_DENSITY_MULTIPLIER: usize = 0x8D2530;
 
 use crate::bindings::play_preloaded_beat_track;
 use crate::bindings::preload_beat_track;
@@ -162,8 +154,6 @@ orig! {
     fn set_mission_audio_position(a: GPtr<u8>, slot: u32, v: GPtr<u32>) = thiscall 0x507300 => unported;
 }
 
-/// `TheText` 0xC1B340.
-const THE_TEXT: usize = 0xC1B340;
 /// `ThePaths` 0x96F050.
 const THE_PATHS: usize = 0x96F050;
 /// `CUserDisplay::OnscnTimer` 0xBA1788.
@@ -192,9 +182,6 @@ use sa_core::bindings::rgba_ctor;
 
 /// `CTheScripts::IntroRectangles[0]` (`tScriptRectangle`, 0x3C bytes) 0xA92D68.
 const INTRO_RECTANGLES: u32 = 0xA92D68;
-/// `RsGlobal.maximumWidth` / `maximumHeight` (int) 0xC17044 / 0xC17048.
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// `.rdata` 0x858B8C: 0.5f; 0x859520: 1/640 (0x3ACCCCCD); 0x859524: 1/448 (0x3B124925)
 const K_HALF: u32 = 0x3F00_0000;
 const K_INV_640: u32 = 0x3ACC_CCCD;
@@ -214,12 +201,12 @@ fn script_rect(ty: u32, sprite: u16, x: u32, y: u32, w: u32, h: u32, c: [u32; 4]
     let (x, y) = (X87::from_f32(f(x)), X87::from_f32(f(y)));
     let w2 = X87::from_f32(f(w)).fmul_m(f(K_HALF));
     let h2 = X87::from_f32(f(h)).fmul_m(f(K_HALF)).to_f32();
-    let sx = X87::from_i32(GPtr::<i32>::from_addr(RS_MAX_WIDTH).read()).fmul_m(f(K_INV_640));
+    let sx = X87::from_i32(sa_core::platform::RS_MAXIMUM_WIDTH.get()).fmul_m(f(K_INV_640));
     r.cast::<u32>().write(ty);
     r.byte_add(6).cast::<u16>().write(sprite);
     let left = x.fsub(w2).fmul(sx).to_f32();
     r.byte_add(8).cast::<u32>().write(left.to_bits());
-    let sy = X87::from_i32(GPtr::<i32>::from_addr(RS_MAX_HEIGHT).read()).fmul_m(f(K_INV_448)).to_f32();
+    let sy = X87::from_i32(sa_core::platform::RS_MAXIMUM_HEIGHT.get()).fmul_m(f(K_INV_448)).to_f32();
     let top = y.fsub_m(h2).fmul_m(sy).to_f32();
     r.byte_add(0xC).cast::<u32>().write(top.to_bits());
     let right = w2.fadd(x).fmul(sx).to_f32();
@@ -273,8 +260,6 @@ orig! {
     fn distance_to_base(e: GPtr<u8>) -> f64 = thiscall vslot 0xD4 => unported;
 }
 
-/// `CCarCtrl::NumMissionCars`... the int 0x969094 CREATE_RANDOM_CAR_FOR_CAR_PARK compares with 45.
-const CAR_PARK_CAR_COUNT: usize = 0x969094;
 /// The `CLoadedCarGroup` 0xC0E9F8 (`CPopulation::m_LoadedCars`... as the case passes it).
 const LOADED_CAR_GROUP: usize = 0xC0E9F8;
 /// `CModelInfo::ms_modelInfoPtrs` 0xA9B0C8.
@@ -295,7 +280,7 @@ fn label8(s: Scr, buf: &mut [u8; 16]) -> GPtr<u8> {
 /// `TheText.Get(label)`.
 #[inline]
 fn text(b: GPtr<u8>) -> GPtr<u8> {
-    text_get(GPtr::from_addr(THE_TEXT), b)
+    text_get(sa_world::world::common::THE_TEXT.ptr().cast(), b)
 }
 
 /// The coordinate triple of the CLEAR_AREA / DRAW_SPHERE / ADD_SPHERE / GET_CLOSEST_CAR_NODE_WITH_HEADING
@@ -350,8 +335,8 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
             collect(s, 1);
             let t = sp(0);
             if t == 1 || t == 2 {
-                preload_beat_track(GPtr::from_addr(AUDIO_ENGINE), t.wrapping_add(10));
-                play_preloaded_beat_track(GPtr::from_addr(AUDIO_ENGINE), 1);
+                preload_beat_track(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), t.wrapping_add(10));
+                play_preloaded_beat_track(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), 1);
             }
         }
         // 0396 FREEZE_ONSCREEN_TIMER (0x484370): byte 0xBA18D9 = P0 != 0.
@@ -413,7 +398,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         // 03AF SWITCH_STREAMING (0x48478E): CStreaming::ms_disableStreaming = P0 == 0.
         0x03AF => {
             collect(s, 1);
-            GPtr::<u8>::from_addr(DISABLE_STREAMING).write(u8::from(sp(0) == 0));
+            sa_stream::streaming::DISABLE_STREAMING.ptr().cast::<u8>().write(u8::from(sp(0) == 0));
         }
         // 03B7 SWITCH_WORLD_PROCESSING (0x4849CC): CWorld::bProcessCutsceneOnly = P0 == 0.
         0x03B7 => {
@@ -473,35 +458,35 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         // 03CF LOAD_MISSION_AUDIO (0x48519B): AudioEngine.PreloadMissionAudio((u8)P0 - 1, P1).
         0x03CF => {
             collect(s, 2);
-            preload_mission_audio(GPtr::from_addr(AUDIO_ENGINE), audio_slot(), spi(1));
+            preload_mission_audio(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), audio_slot(), spi(1));
         }
         // 03D0 HAS_MISSION_AUDIO_LOADED (0x4851C7): flag = GetMissionAudioLoadingStatus((u8)P0 - 1) == 1.
         0x03D0 => {
             collect(s, 1);
-            let st = get_mission_audio_loading_status(GPtr::from_addr(AUDIO_ENGINE), audio_slot());
+            let st = get_mission_audio_loading_status(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), audio_slot());
             set_flag(s, st == 1);
         }
         // 03D1 PLAY_MISSION_AUDIO (0x485203)
         0x03D1 => {
             collect(s, 1);
-            play_loaded_mission_audio(GPtr::from_addr(AUDIO_ENGINE), audio_slot());
+            play_loaded_mission_audio(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), audio_slot());
         }
         // 03D2 HAS_MISSION_AUDIO_FINISHED (0x485228): flag = IsMissionAudioSampleFinished((u8)P0 - 1) != 0.
         0x03D2 => {
             collect(s, 1);
-            let b = is_mission_audio_sample_finished(GPtr::from_addr(AUDIO_ENGINE), audio_slot()) != 0;
+            let b = is_mission_audio_sample_finished(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), audio_slot()) != 0;
             set_flag(s, b);
         }
         // 03D9 HAS_SAVE_GAME_FINISHED (0x48548A): flag = byte 0xBA67A4 == 0 && byte 0xBA67A7 == 0.
         0x03D9 => {
-            let b = GPtr::<u8>::from_addr(SAVE_BUSY_A).read() == 0
+            let b = sa_core::game::MENU_ACTIVE.ptr().cast::<u8>().read() == 0
                 && GPtr::<u8>::from_addr(SAVE_BUSY_B).read() == 0;
             set_flag(s, b);
         }
         // 03DE SET_PED_DENSITY_MULTIPLIER (0x485516): raw dword copy.
         0x03DE => {
             collect(s, 1);
-            GPtr::<u32>::from_addr(PED_DENSITY_MULTIPLIER).write(sp(0));
+            sa_pop::population::PED_DENSITY_MULTIPLIER.ptr().cast::<u32>().write(sp(0));
         }
         // 03E0 SET_TEXT_DRAW_BEFORE_FADE (0x485532) / 03E4 SET_TEXT_RIGHT_JUSTIFY (0x4855B6): intro text
         // line byte +0x23 / +0x24 = P0 != 0.
@@ -738,7 +723,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let veh = vehicle_at_ref(pool(VEHICLE_POOL), spi(0));
             if veh.byte_add(0x36).read() & 0xF8 == 0x10 && sp(1) != 2 {
-                switch_vehicle_to_real_physics(veh);
+                switch_vehicle_to_real_physics(sa_world::views::Vehicle::from(veh));
             }
             let p = veh.byte_add(0x36);
             p.write(((sp(1) as u8) << 3) | (p.read() & 7));
@@ -898,7 +883,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         // gr: unregistered. Dead stack writes not ported: the EH state slot.
         0x03C5 => {
             collect(s, 4);
-            if GPtr::<i32>::from_addr(CAR_PARK_CAR_COUNT).read() >= 0x2D {
+            if sa_core::pools::NUM_RANDOM_CARS.get() >= 0x2D {
                 return 0;
             }
             let model = pick_random_car(GPtr::<u8>::cast::<sa_stream::loaded_car_group::CLoadedCarGroup>(GPtr::from_addr(LOADED_CAR_GROUP)), 0, 1);
@@ -1013,7 +998,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         0x03D7 => {
             collect(s, 4);
             let v = [sp(1), sp(2), sp(3)];
-            set_mission_audio_position(GPtr::from_addr(AUDIO_ENGINE), audio_slot(), GPtr::from_raw(v.as_ptr().cast_mut()));
+            set_mission_audio_position(sa_world::world::common::AUDIO_ENGINE.ptr().cast(), audio_slot(), GPtr::from_raw(v.as_ptr().cast_mut()));
         }
         // 03D8 ACTIVATE_SAVE_MENU (0x48542C): no operands; FindPlayerPed(-1) is called again for every use: when
         // it is not null and not "in vehicle" (+0x46C bit 8): byte 0xBA67A7 = 1, `SetVelocity(0, 0, 0)` and

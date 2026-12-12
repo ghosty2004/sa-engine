@@ -32,6 +32,9 @@ sa_core::globals! {
     pub static LOD_RENDER_LIST @ 0xB745D0: u32 = 0;
     /// `CRenderer::ms_pLodDontRenderList` (tRenderListEntry*)
     pub static LOD_DONT_RENDER_LIST @ 0xB745CC: u32 = 0;
+    pub static LOW_LOD_DIST_SCALE @ 0x8CD804: f32 = 1.0;
+    /// `CRenderer::ms_vecCameraPosition` (CVector).
+    pub static CAMERA_POSITION @ 0xB76870: u8 = 0;
 }
 
 /// `CRenderer::ms_aVisibleLodPtrs` (CEntity*[1000]).
@@ -42,9 +45,6 @@ pub const VISIBLE_ENTITY_PTRS: usize = 0xB75898;
 pub const VISIBLE_SUPER_LOD_PTRS: usize = 0xB74830;
 /// `CRenderer::ms_aInVisibleEntityPtrs` (CEntity*[150]).
 pub const INVISIBLE_ENTITY_PTRS: usize = 0xB745D8;
-/// `PC_Scratch` (0xC8E0C8): the five scan lists (`CPtrList*`) of `SetupScanLists` live in its first 0x14
-/// bytes, the LOD render list at +0x18, the LOD don't-render list at +0x2000.
-pub const SCAN_LISTS: usize = 0xC8E0C8;
 /// `CRenderer::GetLodRenderListBase()` result.
 pub const LOD_RENDER_LIST_BASE: u32 = 0xC8E0E0;
 /// `CRenderer::GetLodDontRenderListBase()` result.
@@ -53,12 +53,8 @@ pub const LOD_DONT_RENDER_LIST_BASE: u32 = 0xC900C8;
 pub const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CWorld::ms_aRepeatSectors` (16x16 `CRepeatSector`, 0xC bytes).
 pub const REPEAT_SECTORS: usize = 0xB992B8;
-/// `CWorld::ms_nCurrentScanCode` (u16).
-pub const CURRENT_SCAN_CODE: usize = 0xB7CD78;
 /// `CGame::currArea` (int32).
 pub const CURR_AREA: usize = 0xB72914;
-/// `RwEngineInstance` (RwGlobals*).
-pub const RW_ENGINE_INSTANCE: usize = 0xC97B24;
 
 pub use sa_core::bindings::deactivate_directional as de_activate_directional;
 pub use sa_world::bindings::entity_get_is_on_screen;
@@ -178,20 +174,20 @@ orig! {
 
 /// Phase B/C path of `call_should_model_be_streamed`.
 pub fn should_model_be_streamed_b(e: GPtr<u8>, p: GPtr<f32>, far: u32) -> u8 {
-    should_model_be_streamed(e, p, f32::from_bits(far))
+    should_model_be_streamed(e.into(), p, f32::from_bits(far))
 }
 
 /// Phase B/C path of `call_setup_map_entity_visibility` (the float argument as its dword).
 pub fn setup_map_entity_visibility_b(e: GPtr<u8>, mi: GPtr<u8>, dist: u32, t: u8) -> i32 {
-    setup_map_entity_visibility(e, mi, f32::from_bits(dist), t)
+    setup_map_entity_visibility(e.into(), mi.into(), f32::from_bits(dist), t)
 }
 
 use sa_world::world::common::entity_type as etype;
 
 /// `CModelInfo::ms_modelInfoPtrs[e->m_nModelIndex]` (movsx of the int16 index).
 #[inline]
-fn model_info_of(e: GPtr<u8>) -> GPtr<u8> {
-    let idx = i32::from(rd::<i16>(e, 0x22));
+fn model_info_of(e: Entity) -> GPtr<u8> {
+    let idx = i32::from(e.model_index().read() as i16);
     g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(idx).read()
 }
 
@@ -235,18 +231,18 @@ pub fn render_one_road(e: GPtr<u8>) {
 /// `CRenderer::RenderOneNonRoad(CEntity*)` (0x553260). The `SetupLighting` result is stored into the low
 /// byte of the argument slot, and `RemoveLighting` gets that whole dword (entity pointer's upper bytes).
 #[hook(addr = 0x553260, conv = cdecl, name = "CRenderer::RenderOneNonRoad", expect = "56 8B 74 24 08")]
-pub fn render_one_non_road(e: GPtr<u8>) {
-    if etype(e) == 3 && rd::<i32>(e, 0x530) == 0x32 {
+pub fn render_one_non_road(e: Entity) {
+    if etype(e.into()) == 3 && rd::<i32>(e.into(), 0x530) == 0x32 {
         return;
     }
-    let lit = entity_setup_lighting(e);
-    let slot = (e.addr() as u32 & 0xFFFF_FF00) | u32::from(lit);
-    if etype(e) == 2 {
-        vp_setup_vehicle_variables(rd::<GPtr<u8>>(e, 0x18));
+    let lit = entity_setup_lighting(e.into());
+    let slot = (e.ptr().addr() as u32 & 0xFFFF_FF00) | u32::from(lit);
+    if etype(e.into()) == 2 {
+        vp_setup_vehicle_variables(e.rw_object().read());
         vp_init_alpha_atomic_list();
-        vehicle_render_driver_and_passengers(e);
-        vehicle_setup_render(e);
-    } else if rd::<u32>(e, 0x1C) & 0x800_0000 == 0 {
+        vehicle_render_driver_and_passengers(e.into());
+        vehicle_setup_render(e.into());
+    } else if e.flags().read().bits() & 0x800_0000 == 0 {
         rw_render_state_set(0x14, 1); // CULLNONE
     }
     if is_vision_fx_active() != 0 {
@@ -257,22 +253,22 @@ pub fn render_one_non_road(e: GPtr<u8>) {
             infrared_vision_set_lights_for_default_objects();
         }
         filter_fx_store_and_set_day_night_balance();
-        entity_render(e);
+        entity_render(e.into());
         filter_fx_restore_day_night_balance();
     } else {
-        entity_render(e);
+        entity_render(e.into());
     }
-    if etype(e) == 2 {
-        wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) | 0x2000);
+    if etype(e.into()) == 2 {
+        e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() | 0x2000));
         vp_render_alpha_atomics();
-        wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFFFF_DFFF);
-        vehicle_reset_after_render(e);
-        entity_remove_lighting(e, slot);
+        e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() & 0xFFFF_DFFF));
+        vehicle_reset_after_render(e.into());
+        entity_remove_lighting(e.into(), slot);
     } else {
-        if rd::<u32>(e, 0x1C) & 0x800_0000 == 0 {
+        if e.flags().read().bits() & 0x800_0000 == 0 {
             rw_render_state_set(0x14, 2); // CULLBACK
         }
-        entity_remove_lighting(e, slot);
+        entity_remove_lighting(e.into(), slot);
     }
 }
 
@@ -287,25 +283,25 @@ pub fn remove_vehicle_ped_lights(e: GPtr<u8>) {
 /// `CRenderer::AddEntityToRenderList(CEntity*, float)` (0x5534B0). The model-info lookup runs in the
 /// protection chunk 0x406B11 (`eax = ms_modelInfoPtrs[eax]`); inlined.
 #[hook(addr = 0x5534B0, conv = cdecl, name = "CRenderer::AddEntityToRenderList", expect = "56 8B 74 24 08")]
-pub fn add_entity_to_render_list(e: GPtr<u8>, dist: u32) {
-    let mi = model_info_of(e);
-    wr::<u8>(mi, 0x12, rd::<u8>(mi, 0x12) & 0xFE);
-    let flags = rd::<u32>(e, 0x1C);
+pub fn add_entity_to_render_list(e: Entity, dist: u32) {
+    let mi = BaseModelInfo::from(model_info_of(e));
+    mi.flags_upper_byte().write(mi.flags_upper_byte().read() & 0xFE);
+    let flags = e.flags().read().bits();
     if flags & 0x8000 != 0 {
-        if vp_insert_entity_into_sorted_list(e, dist) != 0 {
+        if vp_insert_entity_into_sorted_list(e.into(), dist) != 0 {
             return;
         }
-    } else if flags & 0x4000 != 0 && vp_insert_entity_into_sorted_list(e, dist) != 0 {
-        wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFFFF_7FFF);
+    } else if flags & 0x4000 != 0 && vp_insert_entity_into_sorted_list(e.into(), dist) != 0 {
+        e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() & 0xFFFF_7FFF));
         return;
     }
-    if rd::<u8>(e, 0x34) > 0 && rd::<u32>(e, 0x1C) & 0x10_0000 == 0 {
+    if e.num_lod_children().read() > 0 && e.flags().read().bits() & 0x10_0000 == 0 {
         let n = NO_OF_VISIBLE_LODS.get();
-        g::<GPtr<u8>>(VISIBLE_LOD_PTRS).wrapping_index(n).write(e);
+        g::<GPtr<u8>>(VISIBLE_LOD_PTRS).wrapping_index(n).write(e.into());
         NO_OF_VISIBLE_LODS.set(n.wrapping_add(1));
     } else {
         let n = NO_OF_VISIBLE_ENTITIES.get();
-        g::<GPtr<u8>>(VISIBLE_ENTITY_PTRS).wrapping_index(n).write(e);
+        g::<GPtr<u8>>(VISIBLE_ENTITY_PTRS).wrapping_index(n).write(e.into());
         NO_OF_VISIBLE_ENTITIES.set(n.wrapping_add(1));
     }
 }
@@ -316,7 +312,7 @@ pub fn add_entity_to_render_list(e: GPtr<u8>, dist: u32) {
 #[hook(addr = 0x553540, conv = cdecl, name = "CRenderer::SetupScanLists", expect = "8B 54 24 08 8B 4C 24 04")]
 pub fn setup_scan_lists(x: i32, y: i32) {
     let rep = REPEAT_SECTORS as u32 + ((((y & 0xF) << 4) + (x & 0xF)) as u32).wrapping_mul(12);
-    let lists = g::<u32>(SCAN_LISTS);
+    let lists = PC_SCRATCH.ptr().cast::<u32>();
     let (s0, s4) = if x < 0 || y < 0 || x >= 120 || y >= 120 {
         (0u32, 0u32)
     } else {
@@ -333,7 +329,7 @@ pub fn setup_scan_lists(x: i32, y: i32) {
 /// The scan loop shared by `ScanSectorList_ListModels` / `_ListModelsVisible`: every entity of the five
 /// lists not yet seen in this scan (scan code), in the current area or area 13.
 fn scan_lists_for_models(visible_only: bool) {
-    let lists = g::<u32>(SCAN_LISTS);
+    let lists = PC_SCRATCH.ptr().cast::<u32>();
     for i in 0..5 {
         let list = lists.wrapping_index(i).read();
         if list == 0 {
@@ -341,22 +337,22 @@ fn scan_lists_for_models(visible_only: bool) {
         }
         let mut node = GPtr::<u8>::from_addr(rd::<u32>(GPtr::from_addr(list as usize), 0) as usize);
         while !node.is_null() {
-            let e = rd::<GPtr<u8>>(node, 0);
-            let code = rd::<u16>(g(CURRENT_SCAN_CODE), 0);
+            let e = Entity::from(rd::<GPtr<u8>>(node, 0));
+            let code = CURRENT_SCAN_CODE.get();
             node = rd::<GPtr<u8>>(node, 4);
-            if rd::<u16>(e, 0x2C) == code {
+            if e.scan_code().read() == code {
                 continue;
             }
-            wr::<u16>(e, 0x2C, code);
-            let area = rd::<u8>(e, 0x2F);
+            e.scan_code().write(code);
+            let area = e.area_code().read();
             if i32::from(area) != rd::<i32>(g(CURR_AREA), 0) && area != 13 {
                 continue;
             }
-            if visible_only && entity_is_visible(e) == 0 {
+            if visible_only && entity_is_visible(e.into()) == 0 {
                 continue;
             }
             let out = OUT_ENTITIES.get();
-            GPtr::<GPtr<u8>>::from_addr(out as usize).write(e);
+            GPtr::<GPtr<u8>>::from_addr(out as usize).write(e.into());
             OUT_ENTITIES.set(out.wrapping_add(4));
         }
     }
@@ -427,9 +423,9 @@ pub fn process_lod_render_lists() {
     // 1: drop the LODs that are not visible.
     let mut p = base;
     while p != LOD_RENDER_LIST.get() {
-        let e = rd::<GPtr<u8>>(slot(p), 0);
-        if !e.is_null() && rd::<u8>(e, 0x1C) & 0x80 == 0 {
-            wr::<u8>(e, 0x35, 0);
+        let e = Entity::from(rd::<GPtr<u8>>(slot(p), 0));
+        if !e.is_null() && rd::<u8>(e.into(), 0x1C) & 0x80 == 0 {
+            e.num_lod_children_rendered().write(0);
             wr::<u32>(slot(p), 0, 0);
         }
         p = p.wrapping_add(8);
@@ -442,30 +438,30 @@ pub fn process_lod_render_lists() {
             break;
         }
         loop {
-            let e = rd::<GPtr<u8>>(slot(p), 0);
+            let e = Entity::from(rd::<GPtr<u8>>(slot(p), 0));
             if !e.is_null() {
-                let children = rd::<u8>(e, 0x34);
-                if children > 0 && i32::from(rd::<i8>(e, 0x35)) == i32::from(children) {
-                    wr::<u8>(e, 0x35, 0);
+                let children = e.num_lod_children().read();
+                if children > 0 && i32::from(e.num_lod_children_rendered().read()) == i32::from(children) {
+                    e.num_lod_children_rendered().write(0);
                     wr::<u32>(slot(p), 0, 0);
                     changed = true;
                 } else {
-                    let lod = rd::<GPtr<u8>>(e, 0x30);
+                    let lod = Entity::from(rd::<GPtr<u8>>(e.into(), 0x30));
                     if !lod.is_null() {
-                        let mi = model_info_of(e);
-                        if rd::<u8>(mi, 0xC) < 0xFF
-                            && rd::<u8>(lod, 0x35) != 0x80
-                            && rd::<u32>(lod, 0x1C) & 0x200_0000 != 0
+                        let mi = BaseModelInfo::from(model_info_of(e));
+                        if mi.alpha().read() < 0xFF
+                            && (lod.num_lod_children_rendered().read() as u8) != 0x80
+                            && lod.flags().read().bits() & 0x200_0000 != 0
                         {
-                            wr::<u8>(lod, 0x35, 0);
+                            lod.num_lod_children_rendered().write(0);
                         }
-                        if rd::<u32>(e, 0x18) == 0 {
-                            if rd::<u32>(lod, 0x1C) & 0x200_0000 != 0 {
-                                wr::<u8>(lod, 0x35, 0x80);
+                        if rd::<u32>(e.into(), 0x18) == 0 {
+                            if lod.flags().read().bits() & 0x200_0000 != 0 {
+                                lod.num_lod_children_rendered().write(-128);
                             }
                             wr::<u32>(slot(p), 0, 0);
-                            wr::<u8>(e, 0x35, 0);
-                            request_model(i32::from(rd::<i16>(e, 0x22)), 0);
+                            e.num_lod_children_rendered().write(0);
+                            request_model(i32::from(e.model_index().read() as i16), 0);
                         }
                     }
                 }
@@ -482,10 +478,10 @@ pub fn process_lod_render_lists() {
     // 3: LODs with rendered children are not drawn themselves.
     let mut p = base;
     while p != LOD_RENDER_LIST.get() {
-        let e = rd::<GPtr<u8>>(slot(p), 0);
-        if !e.is_null() && rd::<i8>(e, 0x35) > 0 {
-            wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFDFF_FFFF);
-            wr::<u8>(e, 0x35, 0);
+        let e = Entity::from(rd::<GPtr<u8>>(slot(p), 0));
+        if !e.is_null() && e.num_lod_children_rendered().read() > 0 {
+            e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() & 0xFDFF_FFFF));
+            e.num_lod_children_rendered().write(0);
             wr::<u32>(slot(p), 0, 0);
         }
         p = p.wrapping_add(8);
@@ -493,20 +489,20 @@ pub fn process_lod_render_lists() {
     // 4: what is left goes to the render list.
     let mut p = base;
     while p != LOD_RENDER_LIST.get() {
-        let e = rd::<GPtr<u8>>(slot(p), 0);
+        let e = Entity::from(rd::<GPtr<u8>>(slot(p), 0));
         if !e.is_null() {
-            let c = rd::<u8>(e, 0x35);
+            let c = e.num_lod_children_rendered().read() as u8;
             if c == 0x80 || c == 0 {
-                let mi = model_info_of(e);
-                let mut f = rd::<u32>(e, 0x1C) | 0x200_0000;
-                wr::<u32>(e, 0x1C, f);
-                if rd::<u8>(mi, 0xC) != 0xFF {
+                let mi = BaseModelInfo::from(model_info_of(e));
+                let mut f = e.flags().read().bits() | 0x200_0000;
+                e.flags().write(EntityFlags::from_bits_retain(f));
+                if mi.alpha().read() != 0xFF {
                     f |= 0x8000;
-                    wr::<u32>(e, 0x1C, f);
+                    e.flags().write(EntityFlags::from_bits_retain(f));
                 }
-                call_add_entity_to_render_list(e, rd::<u32>(slot(p), 4));
+                call_add_entity_to_render_list(e.into(), rd::<u32>(slot(p), 4));
             }
-            wr::<u8>(e, 0x35, 0);
+            e.num_lod_children_rendered().write(0);
         }
         p = p.wrapping_add(8);
     }
@@ -535,8 +531,8 @@ pub fn pre_render() {
         while link != tail {
             let l = GPtr::<u8>::from_addr(link as usize);
             if rd::<u32>(l, 4) == 0x732B40 {
-                let e = rd::<GPtr<u8>>(l, 0);
-                wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFFFD_FFFF);
+                let e = Entity::from(rd::<GPtr<u8>>(l, 0));
+                e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() & 0xFFFD_FFFF));
                 entity_pre_render(rd::<GPtr<u8>>(l, 0));
             }
             link = rd::<u32>(l, 0x10);
@@ -558,7 +554,7 @@ pub fn render_roads() {
     let mut i = 0i32;
     while i < NO_OF_VISIBLE_ENTITIES.get() {
         let e = g::<GPtr<u8>>(VISIBLE_ENTITY_PTRS).wrapping_index(i).read();
-        if etype(e) == 1 && rd::<u8>(model_info_of(e), 0x13) & 1 != 0 {
+        if etype(e) == 1 && rd::<u8>(model_info_of(e.into()), 0x13) & 1 != 0 {
             if is_vision_fx_active() != 0 {
                 filter_fx_store_and_set_day_night_balance();
                 entity_render(e);
@@ -571,21 +567,19 @@ pub fn render_roads() {
     }
 }
 
-/// `CRenderer::ms_vecCameraPosition` (CVector).
-pub const CAMERA_POSITION: usize = 0xB76870;
 /// `Scene.m_pRwCamera` (RwCamera*).
 pub const SCENE_CAMERA: usize = 0xC1703C;
 
 /// `sqrt` of the squared camera-to-entity components in the original's summation order:
 /// `(dz*dz + dy*dy) + dx*dx` for the sorted list, `(dz*dz + dx*dx) + dy*dy` for the underwater list.
-fn camera_distance(e: GPtr<u8>, underwater: bool) -> u32 {
-    let m = rd::<GPtr<u8>>(e, 0x14);
+fn camera_distance(e: Entity, underwater: bool) -> u32 {
+    let m = e.matrix().get();
     let pos = if m.is_null() {
-        e.byte_add(4)
+        e.ptr().byte_add(4)
     } else {
-        m.byte_add(0x30)
+        m.ptr().byte_add(0x30)
     };
-    let cam = g::<u8>(CAMERA_POSITION);
+    let cam = CAMERA_POSITION.ptr();
     let dx = x(rd::<f32>(cam, 0)).fsub_m(rd::<f32>(pos, 0));
     let dy = x(rd::<f32>(cam, 4)).fsub_m(rd::<f32>(pos, 4));
     let dz = x(rd::<f32>(cam, 8)).fsub_m(rd::<f32>(pos, 8));
@@ -613,20 +607,20 @@ pub fn render_everything_bar_roads() {
     }
     let mut i = 0i32;
     while i < NO_OF_VISIBLE_ENTITIES.get() {
-        let e = g::<GPtr<u8>>(VISIBLE_ENTITY_PTRS).wrapping_index(i).read();
+        let e = Entity::from(g::<GPtr<u8>>(VISIBLE_ENTITY_PTRS).wrapping_index(i).read());
         i += 1;
-        let t = etype(e);
+        let t = etype(e.into());
         if t == 1 && rd::<u8>(model_info_of(e), 0x13) & 1 != 0 {
             continue;
         }
-        if t != 2 && (t != 3 || vp_get_clump_alpha(rd::<GPtr<u8>>(e, 0x18)) == 0xFF) {
-            render_one_non_road_call(e);
+        if t != 2 && (t != 3 || vp_get_clump_alpha(e.rw_object().read()) == 0xFF) {
+            render_one_non_road_call(e.into());
             continue;
         }
-        let underwater = if etype(e) != 2 {
+        let underwater = if etype(e.into()) != 2 {
             false
-        } else if rd::<i32>(e, 0x590) != 5 {
-            rd::<u32>(e, 0x40) & 0x800_0000 != 0
+        } else if rd::<i32>(e.into(), 0x590) != 5 {
+            rd::<u32>(e.into(), 0x40) & 0x800_0000 != 0
         } else {
             let cam = g::<u8>(crate::common::THE_CAMERA);
             let active = u32::from(rd::<u8>(cam, 0x59));
@@ -634,15 +628,15 @@ pub fn render_everything_bar_roads() {
             // Wheel cam, or first person not looking left / right: sorted list.
             let sorted =
                 mode == 0xE || (mode == 0x10 && get_look_direction(cam) != 3 && get_look_direction(cam) != 0);
-            !sorted && vp_get_clump_alpha(rd::<GPtr<u8>>(e, 0x18)) == 0xFF
+            !sorted && vp_get_clump_alpha(e.rw_object().read()) == 0xFF
         };
         let inserted = if underwater {
-            vp_insert_entity_into_underwater_entities(e, camera_distance(e, true))
+            vp_insert_entity_into_underwater_entities(e.into(), camera_distance(e, true))
         } else {
-            vp_insert_entity_into_sorted_list(e, camera_distance(e, false))
+            vp_insert_entity_into_sorted_list(e.into(), camera_distance(e, false))
         };
         if inserted == 0 {
-            render_one_non_road_call(e);
+            render_one_non_road_call(e.into());
         }
     }
     let old = rd::<f32>(rd::<GPtr<u8>>(g(SCENE_CAMERA), 0), 0x90);
@@ -703,7 +697,7 @@ use sa_math::fpu::st0;
 pub fn setup_lighting_for_entity(e: GPtr<u8>) -> u8 {
     set_fx_env_map_light_mult(0x3F80_0000);
     if rd::<u32>(e, 0x40) & 0x2000_0000 != 0 {
-        world_replace_normal_lights_with_scorched(rd::<GPtr<u8>>(g(0xC17038), 0), f32::from_bits(0x3E38_51EC));
+        world_replace_normal_lights_with_scorched(SCENE_WORLD.get(), f32::from_bits(0x3E38_51EC));
         return 0;
     }
     let pos = entity_pos(e);
@@ -728,30 +722,48 @@ pub fn setup_lighting_for_entity(e: GPtr<u8>) -> u8 {
 use sa_math::fpu::lt as jnp5;
 
 use sa_world::world::common::entity_pos;
+use crate::clouds_render::CAM_HEADING;
+use crate::mirrors_render::M_TYPE;
+use crate::postfx_render::THE_CAMERA_RW;
+use crate::visibility_entity::FADE_OFFSET;
+use sa_core::game::SCENE_WORLD;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_stream::fileloader::PC_SCRATCH;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_stream::streaming::DISABLE_STREAMING;
+use sa_stream::streaming::NUM_MODELS_REQUESTED;
+use sa_world::world::common::CAM_VECTOR;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use sa_world::world::replay_playback::REPLAY_MODE;
+use sa_core::views::Entity;
+use sa_stream::views::BaseModelInfo;
+use sa_core::views::EntityFlags;
+use sa_stream::views::BaseModelInfoFlags;
+use sa_core::view::View;
 
 /// The "not on screen or occluded" exit of the visibility functions: the model info's alpha is reset
 /// to 255 unless bit 0 of `+0x12` is set, then that bit is cleared.
-fn mark_model_offscreen(mi: GPtr<u8>) {
-    let w = rd::<u16>(mi, 0x12);
+fn mark_model_offscreen(mi: BaseModelInfo) {
+    let w = mi.flags().read().bits();
     if w & 1 == 0 {
-        wr::<u8>(mi, 0xC, 0xFF);
+        mi.alpha().write(0xFF);
     }
-    wr::<u16>(mi, 0x12, w & 0xFFFE);
+    mi.flags().write(BaseModelInfoFlags::from_bits_retain(w & 0xFFFE));
 }
 
 /// `CRenderer::SetupMapEntityVisibility(CEntity*, CBaseModelInfo*, float dist, bool timeInRange)`
 /// (0x553F60). Returns 0 invisible, 1 visible, 2 off screen, 3 streaming (eRendererVisibility). The
 /// original keeps the fade and draw distances in the argument slots of `entity` / `mi` (f32 stores).
 #[hook(addr = 0x553F60, conv = cdecl, name = "CRenderer::SetupMapEntityVisibility", expect = "55 56 8B 74 24 0C")]
-pub fn setup_map_entity_visibility(e: GPtr<u8>, mi: GPtr<u8>, dist: f32, time_in_range: u8) -> i32 {
-    let lod = rd::<GPtr<u8>>(e, 0x30);
-    let col = rd::<GPtr<u8>>(mi, 0x14);
-    let a = x(rd::<f32>(col, 0x24)).fadd_m(rd::<f32>(g(0xB76848), 0));
-    let mi_rw = rd::<u32>(mi, 0x1C);
+pub fn setup_map_entity_visibility(e: Entity, mi: BaseModelInfo, dist: f32, time_in_range: u8) -> i32 {
+    let lod = Entity::from(rd::<GPtr<u8>>(e.into(), 0x30));
+    let col = mi.col_model().read();
+    let a = x(rd::<f32>(col, 0x24)).fadd_m(FADE_OFFSET.get());
+    let mi_rw = rd::<u32>(mi.into(), 0x1C);
     let mut fade = k(0x41A0_0000); // 20.0
-    let b = x(rd::<f32>(g(0xB6F118), 0)).fmul_m(rd::<f32>(mi, 0x18));
+    let b = x(LOD_DIST_MULTIPLIER.get()).fmul_m(mi.draw_distance().read());
     let mut draw = if jp(b, a, 5) { a.to_f32() } else { b.to_f32() };
-    let flags = rd::<u32>(e, 0x1C);
+    let flags = e.flags().read().bits();
     if flags & 0x8000_0000 == 0 {
         if rd::<u8>(g(0xB745C0), 0) == 0 && flags & 0x4000_0000 != 0 {
             return 0;
@@ -761,7 +773,7 @@ pub fn setup_map_entity_visibility(e: GPtr<u8>, mi: GPtr<u8>, dist: f32, time_in
         }
     }
     if lod.is_null() {
-        let mut v = x(rd::<f32>(mi, 0x18));
+        let mut v = x(mi.draw_distance().read());
         if !jnp5(v, x(draw)) {
             v = x(draw);
         }
@@ -770,46 +782,46 @@ pub fn setup_map_entity_visibility(e: GPtr<u8>, mi: GPtr<u8>, dist: f32, time_in
             fade = v.fmul_m(k(0x3D88_8889)).fadd_m(k(0x4120_0000)).to_f32();
         }
         if flags & 0x100 != 0 {
-            draw = x(rd::<f32>(g(0x8CD804), 0)).fmul_m(draw).to_f32();
+            draw = x(LOW_LOD_DIST_SCALE.get()).fmul_m(draw).to_f32();
         }
     }
     // `t < draw` as `fcomp [draw]` + `test ah, 5` + `jp` not taken.
     let near = |t: X87| !jp(t, x(draw), 5);
     let faded = x(fade).fadd_m(dist).fsub_m(k(0x41A0_0000));
     if mi_rw == 0 {
-        if !lod.is_null() && rd::<u8>(lod, 0x34) > 1 && near(faded) {
-            add_to_lod_render_list_call(e, dist.to_bits());
+        if !lod.is_null() && lod.num_lod_children().read() > 1 && near(faded) {
+            add_to_lod_render_list_call(e.into(), dist.to_bits());
             return 3;
         }
     } else if near(faded) {
-        if rd::<u32>(e, 0x18) == 0 {
-            entity_create_rw_object(e);
-            if rd::<u32>(e, 0x18) == 0 {
+        if rd::<u32>(e.into(), 0x18) == 0 {
+            entity_create_rw_object(e.into());
+            if rd::<u32>(e.into(), 0x18) == 0 {
                 return 0;
             }
         }
-        if rd::<u8>(e, 0x1C) & 0x80 == 0 {
+        if rd::<u8>(e.into(), 0x1C) & 0x80 == 0 {
             return 0;
         }
-        if entity_get_is_on_screen(e.into()) == 0 || entity_is_entity_occluded(e) != 0 {
+        if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e.into()) != 0 {
             mark_model_offscreen(mi);
             return 2;
         }
-        let mut f = rd::<u32>(e, 0x1C);
-        if rd::<u8>(mi, 0xC) != 0xFF {
+        let mut f = e.flags().read().bits();
+        if mi.alpha().read() != 0xFF {
             f |= 0x8000;
         } else {
             f &= 0xFFFF_7FFF;
         }
-        wr::<u32>(e, 0x1C, f);
+        e.flags().write(EntityFlags::from_bits_retain(f));
         if lod.is_null() {
             return 1;
         }
-        if rd::<u8>(mi, 0xC) == 0xFF {
-            wr::<u8>(lod, 0x35, rd::<u8>(lod, 0x35).wrapping_add(1));
+        if mi.alpha().read() == 0xFF {
+            lod.num_lod_children_rendered().write(((lod.num_lod_children_rendered().read() as u8).wrapping_add(1)) as i8);
         }
-        if rd::<u8>(lod, 0x34) > 1 {
-            add_to_lod_render_list_call(e, dist.to_bits());
+        if lod.num_lod_children().read() > 1 {
+            add_to_lod_render_list_call(e.into(), dist.to_bits());
             return 0;
         }
         return 1;
@@ -819,25 +831,25 @@ pub fn setup_map_entity_visibility(e: GPtr<u8>, mi: GPtr<u8>, dist: f32, time_in
         return 0;
     }
     if mi_rw != 0 && near(x(dist).fsub_m(k(0x41A0_0000))) {
-        if rd::<u32>(e, 0x18) == 0 {
-            entity_create_rw_object(e);
-            if rd::<u32>(e, 0x18) == 0 {
+        if rd::<u32>(e.into(), 0x18) == 0 {
+            entity_create_rw_object(e.into());
+            if rd::<u32>(e.into(), 0x18) == 0 {
                 return 0;
             }
         }
-        if rd::<u8>(e, 0x1C) & 0x80 == 0 {
+        if rd::<u8>(e.into(), 0x1C) & 0x80 == 0 {
             return 0;
         }
-        if entity_get_is_on_screen(e.into()) == 0 || entity_is_entity_occluded(e) != 0 {
+        if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e.into()) != 0 {
             mark_model_offscreen(mi);
             return 0;
         }
-        wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) | 0x8000);
-        let lod2 = rd::<GPtr<u8>>(e, 0x30);
+        e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() | 0x8000));
+        let lod2 = rd::<GPtr<u8>>(e.into(), 0x30);
         if !lod2.is_null() && rd::<u8>(lod2, 0x34) > 1 {
-            add_to_lod_render_list_call(e, dist.to_bits());
+            add_to_lod_render_list_call(e.into(), dist.to_bits());
         } else {
-            call_add_entity_to_render_list(e, dist.to_bits());
+            call_add_entity_to_render_list(e.into(), dist.to_bits());
         }
         return 0;
     }
@@ -848,8 +860,8 @@ pub fn setup_map_entity_visibility(e: GPtr<u8>, mi: GPtr<u8>, dist: f32, time_in
     if time_in_range == 0 || flags & 0x80 == 0 {
         return 0;
     }
-    if rd::<u32>(e, 0x18) == 0 {
-        entity_create_rw_object(e);
+    if rd::<u32>(e.into(), 0x18) == 0 {
+        entity_create_rw_object(e.into());
     }
     3
 }
@@ -858,18 +870,18 @@ pub fn setup_map_entity_visibility(e: GPtr<u8>, mi: GPtr<u8>, dist: f32, time_in
 /// `CVector::Magnitude` (0x4082C0), stored as f32.
 fn distance_to_camera_call(pos: GPtr<u8>) -> f32 {
     let mut tmp = [0u32; 3];
-    let t = vector_sub(GPtr::from_raw(tmp.as_mut_ptr()).cast(), pos, g(CAMERA_POSITION));
+    let t = vector_sub(GPtr::from_raw(tmp.as_mut_ptr()).cast(), pos, CAMERA_POSITION.ptr());
     st0(vector_magnitude(t.cast::<u32>())).to_f32()
 }
 
 /// `CRenderer::SetupEntityVisibility(CEntity*, float& outDistance)` (0x554230).
 #[hook(addr = 0x554230, conv = cdecl, name = "CRenderer::SetupEntityVisibility", expect = "83 EC 14 56 8B 74 24 1C")]
-pub fn setup_entity_visibility(e: GPtr<u8>, out: GPtr<f32>) -> i32 {
-    let mi = model_info_of(e);
-    let atomic = mi_as_atomic_model_info_ptr(mi);
+pub fn setup_entity_visibility(e: Entity, out: GPtr<f32>) -> i32 {
+    let mi = BaseModelInfo::from(model_info_of(e));
+    let atomic = mi_as_atomic_model_info_ptr(mi.into());
     let mut time_in_range = 1u8;
-    if etype(e) == 2 {
-        let flags = rd::<u32>(e, 0x1C);
+    if etype(e.into()) == 2 {
+        let flags = e.flags().read().bits();
         if flags & 0x8000_0000 == 0 {
             let day = rd::<u8>(g(0xB745C0), 0) == 0 && flags & 0x4000_0000 != 0;
             if day || (rd::<u8>(g(0xB745C1), 0) == 0 && flags & 0x4000_0000 == 0) {
@@ -878,11 +890,11 @@ pub fn setup_entity_visibility(e: GPtr<u8>, out: GPtr<f32>) -> i32 {
         }
     }
     if atomic.is_null() {
-        if mi_get_model_type(mi) != 5 && mi_get_model_type(mi) != 4 {
+        if mi_get_model_type(mi.into()) != 5 && mi_get_model_type(mi.into()) != 4 {
             return setup_entity_visibility_dynamic(e);
         }
-    } else if mi_get_model_type(mi) == 3 {
-        let ti = mi_get_time_info(mi);
+    } else if mi_get_model_type(mi.into()) == 3 {
+        let ti = mi_get_time_info(mi.into());
         let other = i32::from(rd::<i16>(ti, 2));
         let off = u32::from(rd::<u8>(ti, 1));
         let on = u32::from(rd::<u8>(ti, 0));
@@ -890,46 +902,46 @@ pub fn setup_entity_visibility(e: GPtr<u8>, out: GPtr<f32>) -> i32 {
             |o: i32| rd::<u32>(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(o).read(), 0x1C) != 0;
         if get_is_time_in_range(on, off) == 0 {
             if other == -1 || other_loaded(other) {
-                entity_delete_rw_object(e);
+                entity_delete_rw_object(e.into());
                 return 0;
             }
             time_in_range = 0;
         } else if other != -1 && other_loaded(other) {
-            wr::<u8>(mi, 0xC, 0xFF);
+            mi.alpha().write(0xFF);
         }
     } else {
-        let flags = rd::<u32>(e, 0x1C);
+        let flags = e.flags().read().bits();
         if flags & 0x8_0000 != 0 {
-            if rd::<u32>(e, 0x18) == 0 {
+            if rd::<u32>(e.into(), 0x18) == 0 {
                 return 0;
             }
-            if flags & 0x80 == 0 && (rd::<u32>(g(0xC7C724), 0) == 0 || rd::<u16>(e, 0x22) != 0) {
+            if flags & 0x80 == 0 && (M_TYPE.get() == 0 || e.model_index().read() != 0) {
                 return 0;
             }
-            if entity_get_is_on_screen(e.into()) == 0 || entity_is_entity_occluded(e) != 0 {
+            if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e.into()) != 0 {
                 return 2;
             }
-            if rd::<u32>(e, 0x1C) & 0x4000 == 0 {
+            if e.flags().read().bits() & 0x4000 == 0 {
                 return 1;
             }
-            let d = distance_to_camera_call(entity_pos(e));
-            vp_insert_entity_into_sorted_list(e, d.to_bits());
-            wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFFFF_7FFF);
+            let d = distance_to_camera_call(entity_pos(e.into()));
+            vp_insert_entity_into_sorted_list(e.into(), d.to_bits());
+            e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() & 0xFFFF_7FFF));
             return 0;
         }
     }
     // 0x554476
-    let area = rd::<u8>(e, 0x2F);
+    let area = e.area_code().read();
     if i32::from(area) != rd::<i32>(g(CURR_AREA), 0) && area != 13 {
         return 0;
     }
-    let lod = rd::<GPtr<u8>>(e, 0x30);
+    let lod = rd::<GPtr<u8>>(e.into(), 0x30);
     let pos = if lod.is_null() {
-        entity_pos(e)
+        entity_pos(e.into())
     } else {
         entity_pos(lod)
     };
-    let cam = g::<u8>(CAMERA_POSITION);
+    let cam = CAMERA_POSITION.ptr();
     let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(cam, 0));
     let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4));
     let dz = x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(cam, 8));
@@ -937,69 +949,69 @@ pub fn setup_entity_visibility(e: GPtr<u8>, out: GPtr<f32>) -> i32 {
     out.write(quiet(d));
     if !jne(x(d), x(k(0x4396_0000)), 0x41) {
         // d > 300.0
-        let l = x(rd::<f32>(g(0xB6F118), 0)).fmul_m(rd::<f32>(mi, 0x18)).to_f32();
+        let l = x(LOD_DIST_MULTIPLIER.get()).fmul_m(mi.draw_distance().read()).to_f32();
         if !jp(x(k(0x4396_0000)), x(l), 5) && !jne(x(l).fadd_m(k(0x41A0_0000)), x(d), 0x41) {
             out.write(x(l).fsub_m(k(0x4396_0000)).fadd_m(d).to_f32());
         }
     }
-    call_setup_map_entity_visibility(e, mi, out.read().to_bits(), time_in_range)
+    call_setup_map_entity_visibility(e.into(), mi.into(), out.read().to_bits(), time_in_range)
 }
 
 /// The dynamic-model path of `SetupEntityVisibility` (0x5542B5..0x554430): vehicles, peds and objects
 /// without an atomic / clump-weapon model; the player's vehicle in first-person views is set aside as
 /// `m_pFirstPersonVehicle`.
-fn setup_entity_visibility_dynamic(e: GPtr<u8>) -> i32 {
-    if find_player_vehicle(-1, 0) == e && rd::<u8>(g(0xB6EC20), 0) != 0 && rd::<u8>(g(0xA43088), 0) != 1 {
-        let active = u32::from(rd::<u8>(g(0xB6F081), 0));
+fn setup_entity_visibility_dynamic(e: Entity) -> i32 {
+    if e == find_player_vehicle(-1, 0) && rd::<u8>(g(0xB6EC20), 0) != 0 && REPLAY_MODE.get() != 1 {
+        let active = u32::from(CAMERA_ACTIVE_CAM.get());
         let dir = rd::<i32>(g(0xB6F1C4 + (active * 0x238) as usize), 0);
         let leaning = rd::<i32>(find_player_vehicle(-1, 0), 0x590) == 9
             && rd::<u8>(find_player_vehicle(-1, 0), 0x614) & 0x80 != 0;
         if !leaning {
-            let mid = rd::<u16>(e, 0x22);
+            let mid = e.model_index().read();
             if dir == 3 || mid == 0x1B0 || mid == 0x1B5 || rd::<u8>(g(0xB6F04A), 0) != 0 {
                 return 2;
             }
             let set = if dir != 0 {
                 true
-            } else if rd::<u32>(rd::<GPtr<u8>>(e, 0x384), 0xCC) & 0x4000 != 0 {
+            } else if rd::<u32>(rd::<GPtr<u8>>(e.into(), 0x384), 0xCC) & 0x4000 != 0 {
                 return 2;
-            } else if rd::<i32>(e, 0x590) != 5 {
+            } else if rd::<i32>(e.into(), 0x590) != 5 {
                 true
             } else {
                 matches!(mid, 0x1C5 | 0x1C6 | 0x1AE | 0x1CC)
             };
             if set {
-                wr::<GPtr<u8>>(g(FIRST_PERSON_VEHICLE), 0, e);
+                wr::<GPtr<u8>>(g(FIRST_PERSON_VEHICLE), 0, e.into());
                 return 2;
             }
         }
     }
-    if rd::<u32>(e, 0x18) == 0 {
+    if rd::<u32>(e.into(), 0x18) == 0 {
         return 0;
     }
-    if rd::<u8>(e, 0x1C) & 0x80 == 0 && (rd::<u32>(g(0xC7C724), 0) == 0 || rd::<u16>(e, 0x22) != 0) {
+    if rd::<u8>(e.into(), 0x1C) & 0x80 == 0 && (M_TYPE.get() == 0 || e.model_index().read() != 0) {
         return 0;
     }
-    if fun_407000(e) == 0 && etype(e) == 2 {
+    if fun_407000(e.into()) == 0 && etype(e.into()) == 2 {
         return 0;
     }
-    if entity_get_is_on_screen(e.into()) == 0 || entity_is_entity_occluded(e) != 0 {
+    if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e.into()) != 0 {
         return 2;
     }
-    let f = rd::<u32>(e, 0x1C);
+    let f = e.flags().read().bits();
     if f & 0x4000 == 0 {
         return 1;
     }
-    wr::<u32>(e, 0x1C, f & 0xFFFF_7FFF);
-    let d = distance_to_camera_call(entity_pos(e));
-    call_add_entity_to_render_list(e, d.to_bits());
+    e.flags().write(EntityFlags::from_bits_retain(f & 0xFFFF_7FFF));
+    let d = distance_to_camera_call(entity_pos(e.into()));
+    call_add_entity_to_render_list(e.into(), d.to_bits());
     0
 }
 
 /// `sqrt((dz*dz + dy*dy) + dx*dx)` of `pos - ms_vecCameraPosition` (operands as the visibility
 /// functions load them: the position minus the camera).
 fn pos_minus_camera_distance(pos: GPtr<u8>) -> f32 {
-    let cam = g::<u8>(CAMERA_POSITION);
+    let cam = CAMERA_POSITION.ptr();
     let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(cam, 0));
     let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4));
     let dz = x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(cam, 8));
@@ -1011,15 +1023,15 @@ fn pos_minus_camera_distance(pos: GPtr<u8>) -> f32 {
 /// `SetupMapEntityVisibility` receives; the callee reads only the byte, so the port passes the byte (its
 /// hook declares the argument as `u8`, compared as one byte by L2).
 #[hook(addr = 0x554650, conv = cdecl, name = "CRenderer::SetupBigBuildingVisibility", expect = "83 EC 10 8B 15 14 29 B7 00")]
-pub fn setup_big_building_visibility(e: GPtr<u8>, out: GPtr<f32>) -> i32 {
-    let mi = model_info_of(e);
+pub fn setup_big_building_visibility(e: Entity, out: GPtr<f32>) -> i32 {
+    let mi = BaseModelInfo::from(model_info_of(e));
     let mut time_in_range = 1u8;
-    let area = rd::<u8>(e, 0x2F);
+    let area = e.area_code().read();
     if i32::from(area) != rd::<i32>(g(CURR_AREA), 0) && area != 13 {
         return 0;
     }
-    if mi_get_model_type(mi) == 3 {
-        let ti = mi_get_time_info(mi);
+    if mi_get_model_type(mi.into()) == 3 {
+        let ti = mi_get_time_info(mi.into());
         let other = i32::from(rd::<i16>(ti, 2));
         let off = u32::from(rd::<u8>(ti, 1));
         let on = u32::from(rd::<u8>(ti, 0));
@@ -1027,47 +1039,47 @@ pub fn setup_big_building_visibility(e: GPtr<u8>, out: GPtr<f32>) -> i32 {
             |o: i32| rd::<u32>(g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(o).read(), 0x1C) != 0;
         if get_is_time_in_range(on, off) == 0 {
             if other == -1 || other_loaded(other) {
-                entity_delete_rw_object(e);
+                entity_delete_rw_object(e.into());
                 return 0;
             }
             time_in_range = 0;
         } else if other != -1 && other_loaded(other) {
-            wr::<u8>(mi, 0xC, 0xFF);
+            mi.alpha().write(0xFF);
         }
-    } else if mi_get_model_type(mi) == 6 {
-        if entity_is_visible(e) == 0 || entity_is_entity_occluded(e) != 0 {
+    } else if mi_get_model_type(mi.into()) == 6 {
+        if entity_is_visible(e.into()) == 0 || entity_is_entity_occluded(e.into()) != 0 {
             return 0;
         }
         return 1;
     }
-    let lod = rd::<GPtr<u8>>(e, 0x30);
+    let lod = Entity::from(rd::<GPtr<u8>>(e.into(), 0x30));
     let pos = if lod.is_null() {
-        entity_pos(e)
+        entity_pos(e.into())
     } else {
-        entity_pos(lod)
+        entity_pos(lod.into())
     };
     let d = pos_minus_camera_distance(pos);
     out.write(quiet(d));
-    if rd::<i8>(e, 0x35) > 0 {
+    if e.num_lod_children_rendered().read() > 0 {
         if !lod.is_null() {
-            wr::<u8>(lod, 0x35, rd::<u8>(lod, 0x35).wrapping_add(1));
+            lod.num_lod_children_rendered().write(((lod.num_lod_children_rendered().read() as u8).wrapping_add(1)) as i8);
         }
-        if rd::<u8>(e, 0x34) > 1 {
-            add_to_list(&LOD_RENDER_LIST, e, out.read());
+        if e.num_lod_children().read() > 1 {
+            add_to_list(&LOD_RENDER_LIST, e.into(), out.read());
         } else {
-            wr::<u8>(e, 0x35, 0);
+            e.num_lod_children_rendered().write(0_i8);
         }
-        if rd::<u32>(e, 0x18) == 0 {
-            entity_create_rw_object(e);
+        if rd::<u32>(e.into(), 0x18) == 0 {
+            entity_create_rw_object(e.into());
         }
         return 3;
     }
-    let r = call_setup_map_entity_visibility(e, mi, d.to_bits(), time_in_range);
-    if r == 1 && rd::<u8>(e, 0x34) > 1 {
-        if !lod.is_null() && rd::<u8>(mi, 0xC) == 0xFF {
-            wr::<u8>(lod, 0x35, rd::<u8>(lod, 0x35).wrapping_add(1));
+    let r = call_setup_map_entity_visibility(e.into(), mi.into(), d.to_bits(), time_in_range);
+    if r == 1 && e.num_lod_children().read() > 1 {
+        if !lod.is_null() && mi.alpha().read() == 0xFF {
+            lod.num_lod_children_rendered().write(((lod.num_lod_children_rendered().read() as u8).wrapping_add(1)) as i8);
         }
-        add_to_lod_render_list_call(e, out.read().to_bits());
+        add_to_lod_render_list_call(e.into(), out.read().to_bits());
         return 0;
     }
     r
@@ -1089,11 +1101,11 @@ pub fn scan_sector_list(sx: i32, sy: i32) {
     let dx = xi(sx.wrapping_sub(60))
         .fmul_m(k(0x4248_0000))
         .fadd_m(k(0x41C8_0000))
-        .fsub_m(rd::<f32>(g(CAMERA_POSITION), 0));
+        .fsub_m(CAMERA_POSITION.ptr().cast::<f32>().read());
     let dy = xi(sy.wrapping_sub(60))
         .fmul_m(k(0x4248_0000))
         .fadd_m(k(0x41C8_0000))
-        .fsub_m(rd::<f32>(g(CAMERA_POSITION), 4));
+        .fsub_m(rd::<f32>(CAMERA_POSITION.ptr(), 4));
     let sum = dy.fmul(dy).fadd(dx.fmul(dx));
     // The distance local lives for the whole call: a visibility result of 1 that did not write it
     // passes the previous entity's distance (the first one is uninitialised stack in the original).
@@ -1105,7 +1117,7 @@ pub fn scan_sector_list(sx: i32, sy: i32) {
         true
     };
     call_setup_scan_lists(sx, sy);
-    let lists = g::<u32>(SCAN_LISTS);
+    let lists = PC_SCRATCH.ptr().cast::<u32>();
     for i in 0..5 {
         let list = lists.wrapping_index(i).read();
         if list == 0 {
@@ -1113,18 +1125,18 @@ pub fn scan_sector_list(sx: i32, sy: i32) {
         }
         let mut node = rd::<GPtr<u8>>(GPtr::from_addr(list as usize), 0);
         while !node.is_null() {
-            let e = rd::<GPtr<u8>>(node, 0);
-            let code = rd::<u16>(g(CURRENT_SCAN_CODE), 0);
+            let e = Entity::from(rd::<GPtr<u8>>(node, 0));
+            let code = CURRENT_SCAN_CODE.get();
             node = rd::<GPtr<u8>>(node, 4);
-            if rd::<u16>(e, 0x2C) == code {
+            if e.scan_code().read() == code {
                 continue;
             }
-            wr::<u16>(e, 0x2C, code);
-            wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFFFD_FFFF);
-            let r = call_setup_entity_visibility(e, GPtr::from_raw(dist.as_mut_ptr()));
+            e.scan_code().write(code);
+            e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() & 0xFFFD_FFFF));
+            let r = call_setup_entity_visibility(e.into(), GPtr::from_raw(dist.as_mut_ptr()));
             match r {
                 0 => {
-                    if etype(e) != 4 {
+                    if etype(e.into()) != 4 {
                         continue;
                     }
                     let ami = mi_as_atomic_model_info_ptr(model_info_of(e));
@@ -1137,27 +1149,27 @@ pub fn scan_sector_list(sx: i32, sy: i32) {
                     }
                     add_invisible_if_near(e);
                 }
-                1 => call_add_entity_to_render_list(e, dist[0].to_bits()),
+                1 => call_add_entity_to_render_list(e.into(), dist[0].to_bits()),
                 2 => add_invisible_if_near(e),
                 3 => {
-                    if rd::<u8>(g(0x9654B0), 0) != 0
-                        || entity_get_is_on_screen(e.into()) == 0
+                    if DISABLE_STREAMING.ptr().cast::<u8>().read() != 0
+                        || entity_get_is_on_screen(e) == 0
                         || rd::<u8>(g(0xB76851), 0) != 0
                     {
                         continue;
                     }
-                    let mid = i32::from(rd::<i16>(e, 0x22));
+                    let mid = i32::from(e.model_index().read() as i16);
                     let loaded =
                         rd::<u8>(g::<u8>(0x8E4CD0).byte_add((mid.wrapping_mul(20)) as isize), 0) == 1;
                     let request_now = if loaded {
                         near
-                    } else if entity_is_entity_occluded(e) == 0 && near {
+                    } else if entity_is_entity_occluded(e.into()) == 0 && near {
                         wr::<u8>(g(0xB76850), 0, 1);
                         true
                     } else {
                         false
                     };
-                    if request_now || rd::<u8>(g(0xB76850), 0) == 0 || rd::<i32>(g(0x8E4CB8), 0) < 1 {
+                    if request_now || rd::<u8>(g(0xB76850), 0) == 0 || NUM_MODELS_REQUESTED.get() < 1 {
                         request_model(mid, 0);
                     }
                 }
@@ -1170,16 +1182,16 @@ pub fn scan_sector_list(sx: i32, sy: i32) {
 /// `ScanSectorList`'s cases 0 / 2 (0x554A1F): mark the entity off screen (`m_bOffscreen`, bit 17) and,
 /// for entities with bit 21 set within 30 (200 for flagged vehicles) units of the camera on x and y,
 /// append it to `ms_aInVisibleEntityPtrs` (at most 149).
-fn add_invisible_if_near(e: GPtr<u8>) {
-    let f = rd::<u32>(e, 0x1C) | 0x2_0000;
-    wr::<u32>(e, 0x1C, f);
+fn add_invisible_if_near(e: Entity) {
+    let f = e.flags().read().bits() | 0x2_0000;
+    e.flags().write(EntityFlags::from_bits_retain(f));
     if f & 0x20_0000 == 0 {
         return;
     }
-    let pos = entity_pos(e);
-    let dx = x(rd::<f32>(g(CAMERA_POSITION), 0)).fsub_m(rd::<f32>(pos, 0));
+    let pos = entity_pos(e.into());
+    let dx = x(CAMERA_POSITION.ptr().cast::<f32>().read()).fsub_m(rd::<f32>(pos, 0));
     let mut lim = k(0x41F0_0000); // 30.0
-    if etype(e) == 2 && rd::<u8>(e, 0x42D) & 1 != 0 {
+    if etype(e.into()) == 2 && rd::<u8>(e.into(), 0x42D) & 1 != 0 {
         lim = k(0x4348_0000); // 200.0
     }
     let neg = x(lim).fchs().to_f32();
@@ -1187,13 +1199,13 @@ fn add_invisible_if_near(e: GPtr<u8>) {
     if !inside(dx) {
         return;
     }
-    let dy = x(rd::<f32>(g(CAMERA_POSITION), 4)).fsub_m(rd::<f32>(pos, 4));
+    let dy = x(rd::<f32>(CAMERA_POSITION.ptr(), 4)).fsub_m(rd::<f32>(pos, 4));
     if !inside(dy) {
         return;
     }
     let n = NO_OF_INVISIBLE_ENTITIES.get();
     if n < 0x95 {
-        g::<GPtr<u8>>(INVISIBLE_ENTITY_PTRS).wrapping_index(n).write(e);
+        g::<GPtr<u8>>(INVISIBLE_ENTITY_PTRS).wrapping_index(n).write(e.into());
         NO_OF_INVISIBLE_ENTITIES.set(n + 1);
     }
 }
@@ -1209,11 +1221,11 @@ pub fn scan_big_building_list(sx: i32, sy: i32) {
     let dx = xi(sx - 15)
         .fmul_m(k(0x4348_0000))
         .fadd_m(k(0x42C8_0000))
-        .fsub_m(rd::<f32>(g(CAMERA_POSITION), 0));
+        .fsub_m(CAMERA_POSITION.ptr().cast::<f32>().read());
     let dy = xi(sy - 15)
         .fmul_m(k(0x4348_0000))
         .fadd_m(k(0x42C8_0000))
-        .fsub_m(rd::<f32>(g(CAMERA_POSITION), 4));
+        .fsub_m(rd::<f32>(CAMERA_POSITION.ptr(), 4));
     let sum = dy.fmul(dy).fadd(dx.fmul(dx));
     // The distance local lives for the whole call: a visibility result of 1 that did not write it
     // passes the previous entity's distance (the first one is uninitialised stack in the original).
@@ -1225,18 +1237,18 @@ pub fn scan_big_building_list(sx: i32, sy: i32) {
         true
     };
     while !node.is_null() {
-        let e = rd::<GPtr<u8>>(node, 0);
-        let code = rd::<u16>(g(CURRENT_SCAN_CODE), 0);
-        if rd::<u16>(e, 0x2C) != code {
-            wr::<u16>(e, 0x2C, code);
-            match call_setup_big_building_visibility(e, GPtr::from_raw(dist.as_mut_ptr())) {
+        let e = Entity::from(rd::<GPtr<u8>>(node, 0));
+        let code = CURRENT_SCAN_CODE.get();
+        if e.scan_code().read() != code {
+            e.scan_code().write(code);
+            match call_setup_big_building_visibility(e.into(), GPtr::from_raw(dist.as_mut_ptr())) {
                 1 => {
                     let d = x(dist[0]).fadd_m(k(0x3C23_D70A)).to_f32();
-                    call_add_entity_to_render_list(e, d.to_bits());
-                    wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFFFD_FFFF);
+                    call_add_entity_to_render_list(e.into(), d.to_bits());
+                    e.flags().write(EntityFlags::from_bits_retain(e.flags().read().bits() & 0xFFFD_FFFF));
                 }
-                3 if rd::<u8>(g(0x9654B0), 0) == 0 && near => {
-                    request_model(i32::from(rd::<i16>(e, 0x22)), 0);
+                3 if DISABLE_STREAMING.ptr().cast::<u8>().read() == 0 && near => {
+                    request_model(i32::from(e.model_index().read() as i16), 0);
                 }
                 _ => {}
             }
@@ -1249,13 +1261,13 @@ pub fn scan_big_building_list(sx: i32, sy: i32) {
 /// current area (or 13), time in range, within `bound radius + farClip` and within the scaled LOD
 /// distance. The distance stays unrounded on the x87 stack.
 #[hook(addr = 0x554EB0, conv = cdecl, name = "CRenderer::ShouldModelBeStreamed", expect = "8B 15 14 29 B7 00")]
-pub fn should_model_be_streamed(e: GPtr<u8>, point: GPtr<f32>, far_clip: f32) -> u8 {
-    let area = rd::<u8>(e, 0x2F);
+pub fn should_model_be_streamed(e: Entity, point: GPtr<f32>, far_clip: f32) -> u8 {
+    let area = e.area_code().read();
     if i32::from(area) != rd::<i32>(g(CURR_AREA), 0) && area != 13 {
         return 0;
     }
-    let mi = model_info_of(e);
-    let ti = mi_get_time_info(mi);
+    let mi = BaseModelInfo::from(model_info_of(e));
+    let ti = mi_get_time_info(mi.into());
     if !ti.is_null() {
         let off = u32::from(rd::<u8>(ti, 1));
         let on = u32::from(rd::<u8>(ti, 0));
@@ -1263,7 +1275,7 @@ pub fn should_model_be_streamed(e: GPtr<u8>, point: GPtr<f32>, far_clip: f32) ->
             return 0;
         }
     }
-    let pos = entity_pos(e);
+    let pos = entity_pos(e.into());
     let pt = point.cast::<u8>();
     let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(pt, 0));
     let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(pt, 4));
@@ -1274,7 +1286,7 @@ pub fn should_model_be_streamed(e: GPtr<u8>, point: GPtr<f32>, far_clip: f32) ->
     if !jne(d, r, 0x41) {
         return 0;
     }
-    let l = x(rd::<f32>(g(0xB6F118), 0)).fmul_m(rd::<f32>(mi, 0x18));
+    let l = x(LOD_DIST_MULTIPLIER.get()).fmul_m(mi.draw_distance().read());
     u8::from(!jne(l, d, 0x41))
 }
 
@@ -1284,15 +1296,15 @@ pub fn should_model_be_streamed(e: GPtr<u8>, point: GPtr<f32>, far_clip: f32) ->
 pub fn scan_ptr_list_request_models(list: GPtr<u8>) {
     let mut node = rd::<GPtr<u8>>(list, 0);
     while !node.is_null() {
-        let e = rd::<GPtr<u8>>(node, 0);
-        let code = rd::<u16>(g(CURRENT_SCAN_CODE), 0);
+        let e = Entity::from(rd::<GPtr<u8>>(node, 0));
+        let code = CURRENT_SCAN_CODE.get();
         node = rd::<GPtr<u8>>(node, 4);
-        if rd::<u16>(e, 0x2C) == code {
+        if e.scan_code().read() == code {
             continue;
         }
-        wr::<u16>(e, 0x2C, code);
-        if call_should_model_be_streamed(e, g(CAMERA_POSITION), f32::from_bits(rd::<u32>(g(0xB76848), 0))) != 0 {
-            request_model(i32::from(rd::<i16>(e, 0x22)), rd::<i32>(g(0xB745C4), 0));
+        e.scan_code().write(code);
+        if call_should_model_be_streamed(e, CAMERA_POSITION.ptr().cast(), f32::from_bits(FADE_OFFSET.ptr().cast::<u32>().read())) != 0 {
+            request_model(i32::from(e.model_index().read() as i16), rd::<i32>(g(0xB745C4), 0));
         }
     }
 }
@@ -1315,7 +1327,7 @@ pub fn scan_sector_list_request_models(sx: i32, sy: i32) {
 fn the_camera_pos() -> GPtr<u8> {
     let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
     if m.is_null() {
-        g(0xB6F02C)
+        CAM_VECTOR.ptr().cast()
     } else {
         m.byte_add(0x30)
     }
@@ -1331,7 +1343,7 @@ pub fn construct_render_list() {
     wr::<u8>(g(0xB745C0), 0, u8::from(attr & 0x880 != 0));
     let c1 = attr & 0x80 != 0 || attr & 0x800 == 0;
     wr::<u8>(g(0xB745C1), 0, u8::from(c1));
-    wr::<u32>(g(0x8CD804), 0, 0x3F80_0000);
+    LOW_LOD_DIST_SCALE.ptr().cast::<u32>().write(0x3F80_0000);
     wr::<u8>(g(0xB76851), 0, 0);
     let p = find_player_ped(-1);
     let mut mult: Option<X87> = None;
@@ -1357,9 +1369,9 @@ pub fn construct_render_list() {
         let s = x(rd::<f32>(g(0x8CD810), 0)).fsub_m(k(0x3F80_0000));
         mult = Some(t.fmul(s).fadd_m(k(0x3F80_0000)));
     }
-    let mult = mult.unwrap_or_else(|| x(rd::<f32>(g(0x8CD804), 0)));
+    let mult = mult.unwrap_or_else(|| x(LOW_LOD_DIST_SCALE.get()));
     let v = x(rd::<f32>(g(0xB7C548), 0)).fmul(mult).to_f32();
-    wr::<f32>(g(0x8CD804), 0, v);
+    LOW_LOD_DIST_SCALE.set(v);
     mirrors_before_construct_render_list();
     occlusion_process_before_rendering();
     NO_OF_VISIBLE_ENTITIES.set(0);
@@ -1367,19 +1379,19 @@ pub fn construct_render_list() {
     NO_OF_INVISIBLE_ENTITIES.set(0);
     let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
     let cp = the_camera_pos();
-    let cam = g::<u32>(CAMERA_POSITION);
+    let cam = CAMERA_POSITION.ptr().cast::<u32>();
     cam.write(rd::<u32>(cp, 0));
     cam.wrapping_index(1).write(rd::<u32>(cp, 4));
     cam.wrapping_index(2).write(rd::<u32>(cp, 8));
     let heading = if m.is_null() {
-        x(rd::<f32>(g(0xB6F038), 0))
+        x(CAM_HEADING.get())
     } else {
         x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)))
     };
     wr::<f32>(g(0xB7684C), 0, heading.to_f32());
-    let far = rd::<f32>(rd::<GPtr<u8>>(g(0xB6F97C), 0), 0x84);
+    let far = rd::<f32>(THE_CAMERA_RW.get(), 0x84);
     LOD_RENDER_LIST.set(LOD_RENDER_LIST_BASE);
-    wr::<f32>(g(0xB76848), 0, quiet(far));
+    FADE_OFFSET.set(quiet(far));
     LOD_DONT_RENDER_LIST.set(LOD_DONT_RENDER_LIST_BASE);
     scan_world();
     call_process_lod_render_lists();
@@ -1404,7 +1416,7 @@ pub fn scan_world_port() {
         guard |= 2;
         wr::<u32>(g(0xB76894), 0, guard);
     }
-    let rwcam = rd::<GPtr<u8>>(g(0xB6F97C), 0);
+    let rwcam = THE_CAMERA_RW.get();
     let far = x(rd::<f32>(rwcam, 0x84));
     let far32 = far.to_f32();
     let vwx = rd::<f32>(rwcam, 0x68);
@@ -1428,12 +1440,12 @@ pub fn scan_world_port() {
     let matrix = rd::<GPtr<u8>>(rwcam, 4).byte_add(0x10);
     wr::<u32>(g(FIRST_PERSON_VEHICLE), 0, 0);
     vp_init_alpha_entity_list();
-    let code = rd::<u16>(g(CURRENT_SCAN_CODE), 0);
+    let code = CURRENT_SCAN_CODE.get();
     if code < 0xFFFF {
-        wr::<u16>(g(CURRENT_SCAN_CODE), 0, code + 1);
+        CURRENT_SCAN_CODE.set(code + 1);
     } else {
         clear_scan_codes();
-        wr::<u16>(g(CURRENT_SCAN_CODE), 0, 1);
+        CURRENT_SCAN_CODE.set(1);
     }
     // Camera still?
     let cp = the_camera_pos();
@@ -1517,7 +1529,7 @@ pub fn scan_world_port() {
 /// used and only visible entities are listed. Returns the count (`sar` of the byte difference).
 #[hook(addr = 0x554C60, conv = cdecl, name = "CRenderer::GetObjectsInFrustum", expect = "81 EC BC 00 00 00")]
 pub fn get_objects_in_frustum(out: GPtr<u8>, far_plane: f32, transform: GPtr<u8>) -> i32 {
-    let rwcam = rd::<GPtr<u8>>(g(0xB6F97C), 0);
+    let rwcam = THE_CAMERA_RW.get();
     let far = x(far_plane);
     let fx = far.fmul_m(rd::<f32>(rwcam, 0x68));
     let fy = far.fmul_m(rd::<f32>(rwcam, 0x6C));
@@ -1528,23 +1540,23 @@ pub fn get_objects_in_frustum(out: GPtr<u8>, far_plane: f32, transform: GPtr<u8>
     v[6..9].copy_from_slice(&[fx.to_f32(), fy.to_f32(), far32]);
     v[9..12].copy_from_slice(&[fx.to_f32(), fy.fchs().to_f32(), far32]);
     v[12..15].copy_from_slice(&[fx.fchs().to_f32(), fy.fchs().to_f32(), far32]);
-    let code = rd::<u16>(g(CURRENT_SCAN_CODE), 0);
+    let code = CURRENT_SCAN_CODE.get();
     if code < 0xFFFF {
-        wr::<u16>(g(CURRENT_SCAN_CODE), 0, code + 1);
+        CURRENT_SCAN_CODE.set(code + 1);
     } else {
         clear_scan_codes();
-        wr::<u16>(g(CURRENT_SCAN_CODE), 0, 1);
+        CURRENT_SCAN_CODE.set(1);
     }
     let m = if transform.is_null() {
-        rd::<GPtr<u8>>(rd::<GPtr<u8>>(g(0xB6F97C), 0), 4).byte_add(0x10)
+        rd::<GPtr<u8>>(THE_CAMERA_RW.get(), 4).byte_add(0x10)
     } else {
         transform
     };
     let cp = the_camera_pos();
     for i in 0..3 {
-        wr::<u32>(g(CAMERA_POSITION), 4 * i, rd::<u32>(cp, 4 * i));
+        wr::<u32>(CAMERA_POSITION.ptr(), 4 * i, rd::<u32>(cp, 4 * i));
     }
-    wr::<u32>(g(0xB76848), 0, 0x4396_0000); // 300.0
+    FADE_OFFSET.ptr().cast::<u32>().write(0x4396_0000); // 300.0
     if !jne(x(rd::<f32>(m, 0x28)), x(k(0)), 0x41) {
         // Looking down: the bottom corners (v1 := v4, v2 := v3).
         let (v3, v4) = ([v[9], v[10], v[11]], [v[12], v[13], v[14]]);
@@ -1571,7 +1583,7 @@ pub fn get_objects_in_frustum(out: GPtr<u8>, far_plane: f32, transform: GPtr<u8>
 /// position becomes the transform's position.
 #[hook(addr = 0x555960, conv = cdecl, name = "CRenderer::RequestObjectsInFrustum", expect = "81 EC D8 00 00 00")]
 pub fn request_objects_in_frustum(transform: GPtr<u8>, flags: i32) {
-    let rwcam = rd::<GPtr<u8>>(g(0xB6F97C), 0);
+    let rwcam = THE_CAMERA_RW.get();
     let far32 = x(rd::<f32>(rwcam, 0x84)).to_f32();
     let far = x(far32);
     let fx = far.fmul_m(rd::<f32>(rwcam, 0x68));
@@ -1581,14 +1593,14 @@ pub fn request_objects_in_frustum(transform: GPtr<u8>, flags: i32) {
     v[6..9].copy_from_slice(&[fx.to_f32(), fy.to_f32(), far32]);
     v[9..12].copy_from_slice(&[fx.to_f32(), fy.fchs().to_f32(), far32]);
     v[12..15].copy_from_slice(&[fx.fchs().to_f32(), fy.fchs().to_f32(), far32]);
-    let code = rd::<u16>(g(CURRENT_SCAN_CODE), 0);
+    let code = CURRENT_SCAN_CODE.get();
     let mut rwcam = rwcam;
     if code < 0xFFFF {
-        wr::<u16>(g(CURRENT_SCAN_CODE), 0, code + 1);
+        CURRENT_SCAN_CODE.set(code + 1);
     } else {
         clear_scan_codes();
-        rwcam = rd::<GPtr<u8>>(g(0xB6F97C), 0);
-        wr::<u16>(g(CURRENT_SCAN_CODE), 0, 1);
+        rwcam = THE_CAMERA_RW.get();
+        CURRENT_SCAN_CODE.set(1);
     }
     let m = if transform.is_null() {
         rd::<GPtr<u8>>(rwcam, 4).byte_add(0x10)
@@ -1596,9 +1608,9 @@ pub fn request_objects_in_frustum(transform: GPtr<u8>, flags: i32) {
         transform
     };
     for i in 0..3 {
-        wr::<u32>(g(CAMERA_POSITION), 4 * i, rd::<u32>(m, 0x30 + 4 * i));
+        wr::<u32>(CAMERA_POSITION.ptr(), 4 * i, rd::<u32>(m, 0x30 + 4 * i));
     }
-    wr::<u32>(g(0xB76848), 0, 0x4396_0000); // 300.0
+    FADE_OFFSET.ptr().cast::<u32>().write(0x4396_0000); // 300.0
     wr::<i32>(g(0xB745C4), 0, flags);
     let k300 = k(0x4396_0000);
     // `test ah, 0x41` + `jp`: at.z > 0 (or NaN) takes the bottom corners.

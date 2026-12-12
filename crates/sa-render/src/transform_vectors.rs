@@ -6,15 +6,14 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-/// The shared work `RwMatrix*` (0xB72920)
-const WORK_RW_MATRIX: usize = 0xB72920;
 
 use sa_core::bindings::matrix_copy_to_rw_matrix;
 use sa_core::bindings::rw_matrix_update;
 use sa_core::bindings::rw_v3d_transform_vector;
+use sa_core::game::WORKING_MATRIX_1;
 
 fn work_matrix() -> GPtr<u8> {
-    GPtr::<GPtr<u8>>::from_addr(WORK_RW_MATRIX).read()
+    WORKING_MATRIX_1.get()
 }
 
 /// `TransformVectors(RwV3d* out, int32 count, const CMatrix& m, const RwV3d* in)` (stub 0x54EEA0, cdecl): `m` is copied

@@ -10,6 +10,7 @@ use crate::common::{fx_play_and_kill, g, x, xi, X87};
 use crate::weapon::{world_process_line_of_sight, PHOTOGRAPH_HAS_BEEN_TAKEN, TAKE_PHOTO};
 use sa_core::bindings::{calc_screen_coors, ped_get_bone_position, vector_normalise};
 use sa_world::bindings::{fx_create_system, stats_increment_stat};
+use sa_world::views::{Object, ObjectFlags, Ped, PedFlags2};
 use sa_world::world::common::{cam_pos, entity_pos};
 
 orig! {
@@ -146,8 +147,7 @@ pub fn weapon_take_photograph(_this: GPtr<u8>, _owner: GPtr<u8>, point: GPtr<u8>
             *h = x(*h).fadd_m(d).to_f32();
         }
         if camera_sees(&mut head, ped) {
-            let f = rd::<u32>(ped, 0x470) | 0x4_0000;
-            sa_core::field::wr::<u32>(ped, 0x470, f);
+            Ped::from(ped).ped_flags2().update(|f| f | PedFlags2::HAS_BEEN_PHOTOGRAPHED);
         }
     });
     each_in_pool(0xB7_449C, 0x19C, |obj| {
@@ -158,8 +158,7 @@ pub fn weapon_take_photograph(_this: GPtr<u8>, _owner: GPtr<u8>, point: GPtr<u8>
             return;
         }
         if camera_sees(&mut pos, obj) {
-            let f = rd::<u32>(obj, 0x140) | 0x1000;
-            sa_core::field::wr::<u32>(obj, 0x140, f);
+            Object::from(obj).object_flags().update(|f| f | ObjectFlags::IS_PHOTOGRAPHED);
         }
     });
     1

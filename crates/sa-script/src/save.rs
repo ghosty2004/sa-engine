@@ -21,8 +21,6 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 const SCRIPT_SPACE: u32 = 0xA49960;
-/// `CTheScripts::pActiveScripts`
-const ACTIVE_SCRIPTS: usize = 0xA8B42C;
 /// `CPools::ms_pBuildingPool` / `ms_pObjectPool` / `ms_pDummyPool`
 const BUILDING_POOL: usize = 0xB74498;
 const OBJECT_POOL: usize = 0xB7449C;
@@ -153,7 +151,7 @@ pub fn the_scripts_save() -> u8 {
     }
     let saved = |s: GPtr<u8>| s.byte_add(0xC7).read() == 0 && s.byte_add(0xC9).read() == 0xFF;
     loc(3).write(0);
-    let mut s = g::<GPtr<u8>>(ACTIVE_SCRIPTS).read();
+    let mut s = crate::cmd0::ACTIVE_SCRIPTS.get();
     while !s.is_null() {
         if saved(s) {
             loc(3).write(loc(3).read().wrapping_add(1));
@@ -161,7 +159,7 @@ pub fn the_scripts_save() -> u8 {
         s = s.cast::<GPtr<u8>>().read();
     }
     save_data(at(3), 4);
-    let mut s = g::<GPtr<u8>>(ACTIVE_SCRIPTS).read();
+    let mut s = crate::cmd0::ACTIVE_SCRIPTS.get();
     loop {
         let next = s.cast::<GPtr<u8>>().read();
         if next.is_null() {
@@ -287,7 +285,7 @@ pub fn the_scripts_load() -> u32 {
     load_data(dp.byte_add(4), 2);
     load_data(dp, 4);
     let mut count = 0u32;
-    let mut s = g::<GPtr<u8>>(ACTIVE_SCRIPTS).read();
+    let mut s = crate::cmd0::ACTIVE_SCRIPTS.get();
     while !s.is_null() {
         count = count.wrapping_add(1);
         s = s.cast::<GPtr<u8>>().read();

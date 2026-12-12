@@ -26,6 +26,7 @@ use sa_rwcore::bindings::set_render_state;
 use sa_rwcore::bindings::set_surface_properties;
 use sa_rwcore::bindings::set_tss;
 use sa_rwcore::bindings::set_vertex_shader;
+use sa_core::rdata;
 orig! {
     /// `G->dOpenDevice.fpRenderStateSet(state, value)` (`[G] + 0x20`)
     fn rw_render_state_set(state: u32, value: u32) -> u32 = cdecl table 0xC97B24 0x20 => unported;
@@ -149,13 +150,13 @@ fn building_render(st: &Stage1, entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flag
         set_tss(2, 1, 1);
         if dual {
             rw_render_state_set(2, 1);
-            let k = g::<f32>(0x858C48).read();
+            let k = rdata::ONE_EIGHTH.get();
             g::<f32>(st.u).write(f32_of(xi(i32::from(rd::<i8>(plug, 0))).fmul_m(k)));
             g::<u32>(st.one_a).write(0x3F80_0000);
             g::<u32>(st.one_b).write(0x3F80_0000);
             g::<f32>(st.v).write(f32_of(xi(i32::from(rd::<i8>(plug, 1))).fmul_m(k)));
             set_texture(GPtr::from_addr(rd::<u32>(plug, 8) as usize), 1);
-            let a = xi(i32::from(rd::<u8>(plug, 4))).fmul_m(g::<f32>(0x859A3C).read()).fmul_m(g::<f32>(0x86BE90).read());
+            let a = xi(i32::from(rd::<u8>(plug, 4))).fmul_m(rdata::ONE_OVER_255.get()).fmul_m(rdata::TWO_HUNDRED_FIFTY_FOUR.get());
             let mut v = ftol32(a);
             if v > 0xFF {
                 v = 0xFF;

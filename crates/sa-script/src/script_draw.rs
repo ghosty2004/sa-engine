@@ -23,8 +23,6 @@ const INTRO_RECTANGLES: usize = 0xA92D68;
 const SCRIPT_SPRITES: usize = 0xA94B68;
 /// `FrontEndMenuManager` (0xBA6748).
 const MENU_MANAGER: usize = 0xBA6748;
-/// 0.5f (0x858B8C).
-const HALF: usize = 0x858B8C;
 
 use sa_core::field::at;
 
@@ -107,7 +105,7 @@ pub fn draw_script_sprites_and_rectangles(before_fade: u32) {
 /// Type 5 of [`draw_script_sprites_and_rectangles`]: the x87 sequence 0x464A9A..0x464B7F.
 fn draw_rotated(e: GPtr<u8>, sprite: GPtr<u8>, colour: GPtr<u8>) {
     let f = |off: isize| at::<f32>(e, off).read();
-    let half = GPtr::<f32>::from_addr(HALF).read();
+    let half = sa_core::rdata::HALF.get();
     let cx = X87::from_f32(f(0x10)).fadd_m(f(8)).fmul_m(half);
     let cy = X87::from_f32(f(0x14)).fadd_m(f(0xC)).fmul_m(half);
     let w = cx.fsub_m(f(8));

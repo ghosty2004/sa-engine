@@ -6,7 +6,9 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{find_player_coors, jp5, rd, x};
+
 use crate::population::{CURRENT_WORLD_ZONE, NUM_PEDS_IN_GROUP, PED_GROUPS, TRANSLATION_ARRAY};
+
 
 sa_core::globals! {
     list GLOBALS;
@@ -36,6 +38,22 @@ sa_core::globals! {
     pub static IS_PLAYER_ON_A_MISSION @ 0x96ABA0: u8 = 0;
     /// `CGangWars::PointOfAttack`
     pub static POINT_OF_ATTACK @ 0x96ABC8: [f32; 3] = [0.0; 3];
+    /// `CGangWars::pDriveByCar`
+    pub static DRIVE_BY_CAR @ 0x96AB28: GPtr<u8> = GPtr::NULL;
+    /// `CGangWars::FightTimer`
+    pub static FIGHT_TIMER @ 0x96AB44: u32 = 0;
+    /// `CGangWars::TimeStarted`
+    pub static TIME_STARTED @ 0x96AB60: u32 = 0;
+    /// `CGangWars::Difficulty`
+    pub static DIFFICULTY @ 0x96AB80: u32 = 0;
+    /// `CGangWars::pZoneInfoToFightOver`
+    pub static ZONE_INFO_TO_FIGHT_OVER @ 0x96AB8C: GPtr<u8> = GPtr::NULL;
+    /// `CGangWars::bPlayerIsCloseby`
+    pub static PLAYER_IS_CLOSEBY @ 0x96AB92: u8 = 0;
+    /// `CGangWars::RadarBlip`
+    pub static RADAR_BLIP @ 0x96AB98: i32 = 0;
+    /// `CGangWars::TerritoryUnderControlPercentage`
+    pub static TERRITORY_UNDER_CONTROL_PERCENTAGE @ 0x96AB9C: f32 = 0.0;
 }
 
 /// `m_TranslationArray[18 + gang]` row (the gang popcycle groups).
@@ -90,6 +108,7 @@ pub fn initialise() {
 }
 
 pub use crate::bindings::init_sequence;
+
 pub use sa_world::bindings::zones_fill_zones_with_gang_colours as fill_zones_with_gang_colours;
 orig! {
     /// `CCarCtrl::FindSequenceElement(int32)` (0x421770)

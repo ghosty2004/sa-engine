@@ -14,7 +14,12 @@
 //! The `CAnimBlendHierarchy`/`CAnimBlock` arrays are only addressed here (their static initialisers
 //! live in `statics`); they are not declared with `globals!` because of their size.
 
+use crate::views::AnimFlags;
+use crate::views::AnimBlock;
+use crate::views::AnimBlendHierarchy;
+use crate::views::AnimBlendAssociation;
 use sa_core::abi::HookReg;
+use sa_core::view::View;
 use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_core::orig;
@@ -94,15 +99,15 @@ orig! {
     /// `CAnimManager::AddAnimToAssocDefinition` (0x4D3C80)
     pub fn call_add_anim_to_assoc_definition(def: GPtr<u8>, name: GPtr<u8>) = cdecl 0x4D3C80 => add_anim_to_assoc_definition;
     /// `CAnimBlendAssocGroup::CopyAnimation(int32)` (0x4CE130)
-    pub fn group_copy_animation_id(this: GPtr<u8>, id: i32) -> GPtr<u8> = thiscall 0x4CE130 => crate::group::copy_animation_id;
+    pub fn group_copy_animation_id(this: GPtr<u8>, id: i32) -> GPtr<u8> = thiscall 0x4CE130 => crate::views::AnimBlendAssocGroup::copy_animation_id_port;
     /// `CAnimBlendAssocGroup::CreateAssociations(const char*, RpClump*, char**, int32)` (0x4CE6E0)
-    pub fn group_create_associations_2(this: GPtr<u8>, block: GPtr<u8>, clump: GPtr<u8>, names: GPtr<u8>, n: i32) = thiscall 0x4CE6E0 => crate::group::create_associations_2;
+    pub fn group_create_associations_2(this: GPtr<u8>, block: GPtr<u8>, clump: GPtr<u8>, names: GPtr<u8>, n: i32) = thiscall 0x4CE6E0 => crate::views::AnimBlendAssocGroup::create_associations_2_port;
     /// `CAnimBlendAssociation::SyncAnimation(CAnimBlendAssociation*)` (0x4CEB40)
-    pub fn assoc_sync_animation(this: GPtr<u8>, other: GPtr<u8>) = thiscall 0x4CEB40 => crate::assoc::sync_animation;
+    pub fn assoc_sync_animation(this: GPtr<u8>, other: GPtr<u8>) = thiscall 0x4CEB40 => crate::views::AnimBlendAssociation::sync_animation_port;
     /// `CAnimBlendAssociation::ReferenceAnimBlock()` (0x4CEA50)
-    pub fn assoc_reference_anim_block(this: GPtr<u8>) = thiscall 0x4CEA50 => crate::assoc::reference_anim_block;
+    pub fn assoc_reference_anim_block(this: GPtr<u8>) = thiscall 0x4CEA50 => crate::views::AnimBlendAssociation::reference_anim_block_port;
     /// `CAnimBlendAssociation::CAnimBlendAssociation(RpClump*, CAnimBlendHierarchy*)` (0x4CEFC0)
-    pub fn assoc_constructor1(this: GPtr<u8>, clump: GPtr<u8>, h: GPtr<u8>) -> GPtr<u8> = thiscall 0x4CEFC0 => crate::assoc::constructor1;
+    pub fn assoc_constructor1(this: GPtr<u8>, clump: GPtr<u8>, h: GPtr<u8>) -> GPtr<u8> = thiscall 0x4CEFC0 => crate::views::AnimBlendAssociation::constructor1_port;
     /// `CBaseModelInfo::CreateInstance()` (vtable +0x2C)
     pub fn model_create_instance(mi: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x2C => unported;
     /// CRT `sprintf` (0x821BB5) with one argument
@@ -207,14 +212,14 @@ pub fn get_first_assoc_group(name: GPtr<u8>) -> i32 {
 
 /// `CAnimManager::GetAnimation(uint32 hash, const CAnimBlock*)` (0x4D39F0).
 #[hook(addr = 0x4D39F0, conv = cdecl, name = "CAnimManager::GetAnimation-0", expect = "8B 54 24 08 8B 42 14")]
-pub fn get_animation_hash(hash: u32, blk: GPtr<u8>) -> GPtr<u8> {
-    let first = rd::<i32>(blk, 0x14);
-    let n = rd::<i32>(blk, 0x18);
+pub fn get_animation_hash(hash: u32, blk: AnimBlock) -> GPtr<u8> {
+    let first = blk.first_anim_idx().read();
+    let n = blk.num_anims().read() as i32;
     let mut i = 0;
     while i < n {
-        let h = anim(first.wrapping_add(i));
-        if rd::<u32>(h, 0) == hash {
-            return h;
+        let h = AnimBlendHierarchy::from(anim(first.wrapping_add(i)));
+        if h.hash_key().read() == hash {
+            return h.ptr();
         }
         i += 1;
     }
@@ -252,8 +257,8 @@ pub fn get_anim_association_name(grp: i32, name: GPtr<u8>) -> GPtr<u8> {
 }
 
 /// Links association `a` at the head of the clump data's association list.
-fn link_assoc(cd: GPtr<u8>, a: GPtr<u8>) {
-    let l = a.byte_add(4);
+fn link_assoc(cd: GPtr<u8>, a: AnimBlendAssociation) {
+    let l = a.link().ptr();
     let head = rd::<GPtr<u8>>(cd, 0);
     if !head.is_null() {
         wr::<GPtr<u8>>(head, 4, l);
@@ -280,32 +285,32 @@ fn first_moving(cd: GPtr<u8>) -> GPtr<u8> {
 /// first into the clump's list.
 #[hook(addr = 0x4D3AA0, conv = cdecl, name = "CAnimManager::AddAnimation-id", expect = "8B 44 24 0C 8B 15 34 EA B4 00")]
 pub fn add_animation_id(clump: GPtr<u8>, grp: i32, id: i32) -> GPtr<u8> {
-    let a = group_copy_animation_id(group(grp), id);
+    let a = AnimBlendAssociation::from(group_copy_animation_id(group(grp), id));
     let cd = clump_data(clump);
-    let m = if rd::<u8>(a, 0x2E) & 0x20 != 0 { first_moving(cd) } else { GPtr::NULL };
+    let m = if a.flags().byte_intersects(AnimFlags::IS_SYNCRONISED) { first_moving(cd) } else { GPtr::NULL };
     if m.is_null() {
-        assoc_start(a, 0.0);
+        assoc_start(a.ptr(), 0.0);
     } else {
-        assoc_sync_animation(a, m);
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+        assoc_sync_animation(a.ptr(), m);
+        a.flags().byte_insert(AnimFlags::IS_PLAYING);
     }
     link_assoc(cd, a);
-    a
+    a.ptr()
 }
 
 /// `CAnimManager::AddAnimationAndSync(RpClump*, CAnimBlendAssociation* sync, group, anim)` (0x4D3B30).
 #[hook(addr = 0x4D3B30, conv = cdecl, name = "CAnimManager::AddAnimationAndSync", expect = "8B 44 24 10 8B 15 34 EA B4 00")]
 pub fn add_animation_and_sync(clump: GPtr<u8>, sync: GPtr<u8>, grp: i32, id: i32) -> GPtr<u8> {
-    let a = group_copy_animation_id(group(grp), id);
+    let a = AnimBlendAssociation::from(group_copy_animation_id(group(grp), id));
     let cd = clump_data(clump);
-    if rd::<u8>(a, 0x2E) & 0x20 != 0 && !sync.is_null() {
-        assoc_sync_animation(a, sync);
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+    if a.flags().byte_intersects(AnimFlags::IS_SYNCRONISED) && !sync.is_null() {
+        assoc_sync_animation(a.ptr(), sync);
+        a.flags().byte_insert(AnimFlags::IS_PLAYING);
     } else {
-        assoc_start(a, 0.0);
+        assoc_start(a.ptr(), 0.0);
     }
     link_assoc(cd, a);
-    a
+    a.ptr()
 }
 
 /// Inlined `strcpy`.
@@ -531,21 +536,21 @@ pub fn shutdown() {
 /// compressed ones get a cache link (evicting and recompressing the least recently used one when the
 /// cache is full) and are uncompressed.
 #[hook(addr = 0x4D41C0, conv = cdecl, name = "CAnimManager::UncompressAnimation", expect = "57 8B 7C 24 08")]
-pub fn uncompress_animation(h: GPtr<u8>) {
-    if rd::<u8>(h, 0xB) != 0 {
-        if x(rd::<f32>(h, 0x10)).fcom(X87::zero()) == Cmp::Equal {
-            hier_calc_total_time_compressed(h);
+pub fn uncompress_animation(h: AnimBlendHierarchy) {
+    if h.keep_compressed().read_raw() != 0 {
+        if x(h.total_time().read()).fcom(X87::zero()) == Cmp::Equal {
+            hier_calc_total_time_compressed(h.ptr());
         }
         return;
     }
-    if rd::<u8>(h, 0xA) == 0 {
-        let l = rd::<GPtr<u8>>(h, 0x14);
+    if h.is_compressed().read_raw() == 0 {
+        let l = h.link().read();
         if !l.is_null() {
             move_after(l, USED_HEAD);
         }
         return;
     }
-    let mut slot = [h.addr() as u32];
+    let mut slot = [h.ptr().addr() as u32];
     let cache = g::<u8>(ANIM_CACHE);
     let mut l = call_link_insert(cache, GPtr::from_raw(slot.as_mut_ptr()));
     if l.is_null() {
@@ -555,26 +560,26 @@ pub fn uncompress_animation(h: GPtr<u8>) {
         wr::<u32>(rd::<GPtr<u8>>(t, 0), 0x14, 0);
         l = call_link_insert(cache, GPtr::from_raw(slot.as_mut_ptr()));
     }
-    wr::<GPtr<u8>>(h, 0x14, l);
-    hier_uncompress(h);
+    h.link().write(l);
+    hier_uncompress(h.ptr());
 }
 
 /// `CAnimManager::RemoveFromUncompressedCache(CAnimBlendHierarchy*)` (0x4D42A0): its link moves to the
 /// free list, `m_Link = 0`.
 #[hook(addr = 0x4D42A0, conv = cdecl, name = "CAnimManager::RemoveFromUncompressedCache", expect = "8B 4C 24 04 8B 41 14")]
-pub fn remove_from_uncompressed_cache(h: GPtr<u8>) {
-    let l = rd::<GPtr<u8>>(h, 0x14);
+pub fn remove_from_uncompressed_cache(h: AnimBlendHierarchy) {
+    let l = h.link().read();
     if l.is_null() {
         return;
     }
     move_after(l, FREE_HEAD);
-    wr::<u32>(h, 0x14, 0);
+    h.link().write(GPtr::NULL);
 }
 
 /// `CAnimManager::GetAnimation(const char*, const CAnimBlock*)` (0x4D42F0): by
 /// `CKeyGen::GetUppercaseKey(name)`.
 #[hook(addr = 0x4D42F0, conv = cdecl, name = "CAnimManager::GetAnimation-1", expect = "8B 44 24 04 56")]
-pub fn get_animation_name(name: GPtr<u8>, blk: GPtr<u8>) -> GPtr<u8> {
+pub fn get_animation_name(name: GPtr<u8>, blk: AnimBlock) -> GPtr<u8> {
     let key = get_uppercase_key(name);
     get_animation_hash(key, blk)
 }
@@ -590,36 +595,36 @@ fn fade_delta(blend: f32, d: f32) -> f32 {
 /// association (`operator new` + constructor) with these flags, block referenced, hierarchy
 /// uncompressed, synced to the first moving association or started; linked first.
 #[hook(addr = 0x4D4330, conv = cdecl, name = "CAnimManager::AddAnimation-hier", expect = "6A FF 68 4B BD 83 00")]
-pub fn add_animation_hier(clump: GPtr<u8>, h: GPtr<u8>, fl: i32) -> GPtr<u8> {
+pub fn add_animation_hier(clump: GPtr<u8>, h: AnimBlendHierarchy, fl: i32) -> GPtr<u8> {
     let p = operator_new(0x3C);
-    let a = if p.is_null() { p } else { assoc_constructor1(p, clump, h) };
-    wr::<u16>(a, 0x2E, fl as u16);
-    assoc_reference_anim_block(a);
-    uncompress_animation_call(h);
+    let a = AnimBlendAssociation::from(if p.is_null() { p } else { assoc_constructor1(p, clump, h.ptr()) });
+    a.flags().write(AnimFlags::from_bits_retain(fl as u16));
+    assoc_reference_anim_block(a.ptr());
+    uncompress_animation_call(h.ptr());
     let cd = clump_data(clump);
-    let m = if rd::<u8>(a, 0x2E) & 0x20 != 0 { first_moving(cd) } else { GPtr::NULL };
+    let m = if a.flags().byte_intersects(AnimFlags::IS_SYNCRONISED) { first_moving(cd) } else { GPtr::NULL };
     if m.is_null() {
-        assoc_start(a, 0.0);
+        assoc_start(a.ptr(), 0.0);
     } else {
-        assoc_sync_animation(a, m);
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+        assoc_sync_animation(a.ptr(), m);
+        a.flags().byte_insert(AnimFlags::IS_PLAYING);
     }
     link_assoc(cd, a);
-    a
+    a.ptr()
 }
 
 pub use crate::bindings::uncompress_animation as uncompress_animation_call;
 
 /// The found-association tail of both `BlendAnimation`s.
-fn blend_found(a: GPtr<u8>, d: f32) -> GPtr<u8> {
-    let v = X87::one().fsub_m(rd::<f32>(a, 0x18)).fmul_m(d).to_f32();
-    wr::<f32>(a, 0x1C, v);
-    let h = rd::<GPtr<u8>>(a, 0x14);
-    if x(rd::<f32>(h, 0x10)).fcom(x(rd::<f32>(a, 0x20))) == Cmp::Equal {
-        assoc_start(a, 0.0);
+fn blend_found(a: AnimBlendAssociation, d: f32) -> GPtr<u8> {
+    let v = X87::one().fsub_m(a.blend_amount().read()).fmul_m(d).to_f32();
+    a.blend_delta().write(v);
+    let h = a.hierarchy().get();
+    if x(h.total_time().read()).fcom(x(a.current_time().read())) == Cmp::Equal {
+        assoc_start(a.ptr(), 0.0);
     }
-    uncompress_animation_call(rd::<GPtr<u8>>(a, 0x14));
-    a
+    uncompress_animation_call(a.hierarchy().get().ptr());
+    a.ptr()
 }
 
 /// `CAnimManager::BlendAnimation(RpClump*, CAnimBlendHierarchy*, int32 flags, float delta)` (0x4D4410):
@@ -628,61 +633,61 @@ fn blend_found(a: GPtr<u8>, d: f32) -> GPtr<u8> {
 /// with another anim block, -1 when not blended in); without one a new association is added (blend 1
 /// when nothing fades and not partial, else blend 0 rising by `delta`).
 #[hook(addr = 0x4D4410, conv = cdecl, name = "CAnimManager::BlendAnimation-hier", expect = "6A FF 68 6B BD 83 00")]
-pub fn blend_animation_hier(clump: GPtr<u8>, h: GPtr<u8>, fl: i32, d: f32) -> GPtr<u8> {
+pub fn blend_animation_hier(clump: GPtr<u8>, h: AnimBlendHierarchy, fl: i32, d: f32) -> GPtr<u8> {
     let cd = clump_data(clump);
     let partial = (fl >> 4) as u8 & 1;
     let mut fading = false;
-    let mut found = GPtr::NULL;
+    let mut found = GPtr::<u8>::NULL;
     let mut l = rd::<GPtr<u8>>(cd, 0);
     while !l.is_null() {
-        let a = l.byte_add(-4);
-        let ah = rd::<GPtr<u8>>(a, 0x14);
-        if !ah.is_null() && ah.addr() == h.addr() {
-            found = a;
+        let a = AnimBlendAssociation::from(l.byte_add(-4));
+        let ah = a.hierarchy().get().ptr();
+        if !ah.is_null() && ah.addr() == h.ptr().addr() {
+            found = a.ptr();
         } else {
-            let af = rd::<u16>(a, 0x2E);
+            let af = a.flags().read().bits();
             if (af >> 4) as u8 & 1 == partial {
                 let mut set = true;
-                if x(rd::<f32>(a, 0x18)).fcom(X87::zero()) != Cmp::Greater {
-                    wr::<u32>(a, 0x1C, 0xBF80_0000);
+                if x(a.blend_amount().read()).fcom(X87::zero()) != Cmp::Greater {
+                    a.blend_delta().write(f32::from_bits(0xBF80_0000));
                     set = false;
                 } else {
-                    let v = x(rd::<f32>(a, 0x18)).fmul_m(d).fchs();
-                    if v.fcom(x(rd::<f32>(a, 0x1C))) != Cmp::Less && partial != 0 {
+                    let v = x(a.blend_amount().read()).fmul_m(d).fchs();
+                    if v.fcom(x(a.blend_delta().read())) != Cmp::Less && partial != 0 {
                         let ab = rd::<u32>(ah, 0xC);
-                        if !(ab == rd::<u32>(h, 0xC) && ab != 0) {
+                        if !(ab == h.anim_block().read() && ab != 0) {
                             set = false;
                         }
                     }
                     if set {
-                        wr::<f32>(a, 0x1C, fade_delta(rd::<f32>(a, 0x18), d));
+                        a.blend_delta().write(fade_delta(a.blend_amount().read(), d));
                     }
                 }
                 let _ = set;
-                wr::<u16>(a, 0x2E, af | 4);
+                a.flags().write(AnimFlags::from_bits_retain(af | 4));
                 fading = true;
             }
         }
         l = rd::<GPtr<u8>>(l, 0);
     }
     if !found.is_null() {
-        return blend_found(found, d);
+        return blend_found(AnimBlendAssociation::from(found), d);
     }
     let p = operator_new(0x3C);
-    let a = if p.is_null() { p } else { assoc_constructor1(p, clump, h) };
-    wr::<u16>(a, 0x2E, fl as u16);
-    assoc_reference_anim_block(a);
-    uncompress_animation_call(h);
+    let a = AnimBlendAssociation::from(if p.is_null() { p } else { assoc_constructor1(p, clump, h.ptr()) });
+    a.flags().write(AnimFlags::from_bits_retain(fl as u16));
+    assoc_reference_anim_block(a.ptr());
+    uncompress_animation_call(h.ptr());
     link_assoc(cd, a);
-    assoc_start(a, 0.0);
+    assoc_start(a.ptr(), 0.0);
     if !fading && partial == 0 {
-        wr::<f32>(a, 0x18, 1.0);
-        return a;
+        a.blend_amount().write(1.0);
+        return a.ptr();
     }
-    wr::<u32>(a, 0x18, 0);
-    wr::<f32>(a, 0x1C, d);
-    uncompress_animation_call(rd::<GPtr<u8>>(a, 0x14));
-    a
+    a.blend_amount().write(0.0);
+    a.blend_delta().write(d);
+    uncompress_animation_call(a.hierarchy().get().ptr());
+    a.ptr()
 }
 
 /// `CAnimManager::BlendAnimation(RpClump*, group, anim, float delta)` (0x4D4610): as the hierarchy
@@ -694,48 +699,48 @@ pub fn blend_animation_id(clump: GPtr<u8>, grp: i32, id: i32, d: f32) -> GPtr<u8
     let moving = rd::<u8>(group_get_animation_id(group(grp), (id as u32) as i32), 0xA) >> 5 & 1;
     let partial = rd::<u8>(group_get_animation_id(group(grp), (id as u32) as i32), 0xA) >> 4 & 1;
     let hi = (rd::<u16>(group_get_animation_id(group(grp), (id as u32) as i32), 0xA) >> 15) as u8 & 1;
-    let mut sync = GPtr::NULL;
-    let mut found = GPtr::NULL;
+    let mut sync = GPtr::<u8>::NULL;
+    let mut found = GPtr::<u8>::NULL;
     let mut fading = false;
     let mut l = rd::<GPtr<u8>>(cd, 0);
     while !l.is_null() {
-        let a = l.byte_add(-4);
-        if moving != 0 && rd::<u8>(a, 0x2E) & 0x20 != 0 {
-            sync = a;
+        let a = AnimBlendAssociation::from(l.byte_add(-4));
+        if moving != 0 && a.flags().byte_intersects(AnimFlags::IS_SYNCRONISED) {
+            sync = a.ptr();
         }
-        if i32::from(rd::<i16>(a, 0x2C)) == id && i32::from(rd::<i16>(a, 0xE)) == grp {
-            found = a;
+        if i32::from(a.anim_id().read()) == id && i32::from(a.anim_group_id().read() as i16) == grp {
+            found = a.ptr();
         } else {
-            let af = rd::<u16>(a, 0x2E);
+            let af = a.flags().read().bits();
             if (af >> 4) as u8 & 1 == partial && (af >> 15) as u8 & 1 == hi {
-                if x(rd::<f32>(a, 0x18)).fcom(X87::zero()) != Cmp::Greater {
-                    wr::<u32>(a, 0x1C, 0xBF80_0000);
+                if x(a.blend_amount().read()).fcom(X87::zero()) != Cmp::Greater {
+                    a.blend_delta().write(f32::from_bits(0xBF80_0000));
                 } else {
-                    let v = x(d).fmul_m(rd::<f32>(a, 0x18)).fchs();
-                    if v.fcom(x(rd::<f32>(a, 0x1C))) == Cmp::Less || partial == 0 {
+                    let v = x(d).fmul_m(a.blend_amount().read()).fchs();
+                    if v.fcom(x(a.blend_delta().read())) == Cmp::Less || partial == 0 {
                         let c = x(f32::from_bits(0xBD4C_CCCD));
                         let r = if c.fcom(v) == Cmp::Less { c } else { v };
-                        wr::<f32>(a, 0x1C, r.to_f32());
+                        a.blend_delta().write(r.to_f32());
                     }
                 }
-                wr::<u16>(a, 0x2E, af | 4);
+                a.flags().write(AnimFlags::from_bits_retain(af | 4));
                 fading = true;
             }
         }
         l = rd::<GPtr<u8>>(l, 0);
     }
     if !found.is_null() {
-        return blend_found(found, d);
+        return blend_found(AnimBlendAssociation::from(found), d);
     }
-    let a = call_add_animation_and_sync(clump, sync, grp, id);
+    let a = AnimBlendAssociation::from(call_add_animation_and_sync(clump, sync, grp, id));
     if !fading && partial == 0 {
-        wr::<f32>(a, 0x18, 1.0);
-        return a;
+        a.blend_amount().write(1.0);
+        return a.ptr();
     }
-    wr::<u32>(a, 0x18, 0);
-    wr::<f32>(a, 0x1C, d);
-    uncompress_animation_call(rd::<GPtr<u8>>(a, 0x14));
-    a
+    a.blend_amount().write(0.0);
+    a.blend_delta().write(d);
+    uncompress_animation_call(a.hierarchy().get().ptr());
+    a.ptr()
 }
 
 /// `CAnimManager::LoadAnimFiles()` (0x4D5620): `ANIM\PED.IFP` loaded (compressed), the group array
@@ -866,7 +871,6 @@ impl crate::views::AnimBlock {
     /// The block's index in `ms_aAnimBlocks`, as the original computes it from the address (`sar 5`).
     #[inline(always)]
     pub fn index(self) -> i32 {
-        use sa_core::view::View;
         (self.ptr().addr() as u32).wrapping_sub(ANIM_BLOCK_TABLE.ptr().addr() as u32) as i32 >> 5
     }
 }

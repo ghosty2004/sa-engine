@@ -551,7 +551,7 @@ pub fn kicked_on_ground_start_anim(this: GPtr<u8>, ped: Ped) {
         let mut v = [0f32; 3];
         let vp: GPtr<f32> = GPtr::from_raw(&raw mut v).cast();
         let h = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
-        let idx = rp_hanim_id_get_index(h, rd::<u32>(ped.bones().at(2).read(), 0x14));
+        let idx = rp_hanim_id_get_index(h, rd::<u32>(ped.bones().at(2).read().into(), 0x14));
         let m = rp_hanim_hierarchy_get_matrix_array(h).byte_add(idx.wrapping_shl(6) as isize);
         rw_v3d_transform_points(vp, vp, 1, m);
     }

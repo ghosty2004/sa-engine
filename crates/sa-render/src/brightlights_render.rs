@@ -18,6 +18,14 @@ use sa_world::bindings::rw_im3d_render_indexed_primitive;
 use sa_world::bindings::rw_im3d_transform;
 use sa_core::bindings::little_test;
 use sa_world::bindings::rw_im3d_end;
+use crate::birds_render::TEMP_INDICES_STORED;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// The circle radius (`.data` f32).
+    pub static CIRCLE_RADIUS @ 0x8D5E48: f32 = 0.1;
+}
+
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -28,7 +36,6 @@ const NUM_LIGHTS: usize = 0xC7_C6FC;
 const LIGHTS: usize = 0xC7_CB58;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
-const TEMP_INDICES_STORED: usize = 0xC4_B954;
 const TEMP_BUFFER_INDICES: u32 = 0xC4_B958;
 const TEMP_RENDER_VERTICES: u32 = 0xC4_D958;
 /// The six box corners' factors along the two axes (`.data` f32 tables) and the twelve box indices
@@ -36,8 +43,6 @@ const TEMP_RENDER_VERTICES: u32 = 0xC4_D958;
 const BOX_FACTOR_A: usize = 0x8D_5DA4;
 const BOX_FACTOR_B: usize = 0x8D_5D8C;
 const BOX_INDICES: usize = 0x8D_5DBC;
-/// The circle radius (`.data` f32).
-const CIRCLE_RADIUS: usize = 0x8D_5E48;
 
 fn vert(n: u32) -> GPtr<u8> {
     GPtr::from_addr(TEMP_RENDER_VERTICES.wrapping_add(n.wrapping_mul(0x24)) as usize)
@@ -73,14 +78,14 @@ pub fn render() {
     rw_render_state_set(0xB, 6);
     rw_render_state_set(1, 0);
     rw_render_state_set(0x14, 1);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
     if (g::<u32>(NUM_LIGHTS).read() as i32) > 0 {
         let (mut red, mut green, mut blue) = (0u8, 0u8, 0u8); // bl, [esp+0x12], [esp+0x13]
         let mut i: i32 = 0;
         loop {
             let l = GPtr::<u8>::from_addr(LIGHTS + 0x38 * i as usize);
-            if g::<i32>(TEMP_INDICES_STORED).read() > 0xFD8 || g::<i32>(TEMP_VERTICES_STORED).read() > 0x7D8 {
+            if TEMP_INDICES_STORED.ptr().cast::<i32>().read() > 0xFD8 || g::<i32>(TEMP_VERTICES_STORED).read() > 0x7D8 {
                 render_out_geometry_buffer();
             }
             let r = sa_core::orig::at_site(0x72_426A, sa_core::crt::rand) as u32 & 0xFF;
@@ -128,18 +133,18 @@ pub fn render() {
                             wf(p, 4 * c, x(fa).fmul_m(ax(c)).fadd(x(fb).fmul_m(bx(c))).fadd_m(pos(c)));
                         }
                     }
-                    let ni = g::<u32>(TEMP_INDICES_STORED).read();
+                    let ni = TEMP_INDICES_STORED.get();
                     for j in 0..12u32 {
                         let v = g::<u16>(BOX_INDICES + 2 * j as usize).read().wrapping_add(base as u16);
                         g::<u16>((TEMP_BUFFER_INDICES + 2 * (ni + j)) as usize).write(v);
                     }
-                    g::<u32>(TEMP_INDICES_STORED).write(ni + 12);
+                    TEMP_INDICES_STORED.set(ni + 12);
                     g::<u32>(TEMP_VERTICES_STORED).write(base + 6);
                 }
                 13..=15 => {
                     let colour = u32::from_be_bytes([alpha, red, green, blue]);
                     let base = g::<u32>(TEMP_VERTICES_STORED).read();
-                    let rad = g::<f32>(CIRCLE_RADIUS).read();
+                    let rad = CIRCLE_RADIUS.get();
                     for kk in 0..8u32 {
                         let p = vert(base + kk);
                         crate::common::wr::<u32>(p, 0x18, colour);
@@ -150,14 +155,14 @@ pub fn render() {
                             wf(p, 4 * j, c.fmul_m(ax(j)).fadd(s.fmul_m(bx(j))).fadd_m(pos(j)));
                         }
                     }
-                    let ni = g::<u32>(TEMP_INDICES_STORED).read();
+                    let ni = TEMP_INDICES_STORED.get();
                     for j in 0..6u32 {
                         let at = |n: u32| g::<u16>((TEMP_BUFFER_INDICES + 2 * (ni + 3 * j + n)) as usize);
                         at(0).write(base as u16);
                         at(1).write((j + base + 1) as u16);
                         at(2).write((j + base + 2) as u16);
                     }
-                    g::<u32>(TEMP_INDICES_STORED).write(ni + 18);
+                    TEMP_INDICES_STORED.set(ni + 18);
                     g::<u32>(TEMP_VERTICES_STORED).write(base + 8);
                 }
                 _ => {}
@@ -167,14 +172,14 @@ pub fn render() {
                 break;
             }
         }
-        if g::<u32>(TEMP_INDICES_STORED).read() != 0 {
+        if TEMP_INDICES_STORED.get() != 0 {
             little_test();
             if !rw_im3d_transform(GPtr::from_addr(TEMP_RENDER_VERTICES as usize), g::<u32>(TEMP_VERTICES_STORED).read(), GPtr::NULL, 1).is_null() {
-                rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (g::<u32>(TEMP_INDICES_STORED).read()) as i32);
+                rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (TEMP_INDICES_STORED.get()) as i32);
                 rw_im3d_end();
             }
             g::<u32>(TEMP_VERTICES_STORED).write(0);
-            g::<u32>(TEMP_INDICES_STORED).write(0);
+            TEMP_INDICES_STORED.set(0);
         }
     }
     rw_render_state_set(0xC, 0);

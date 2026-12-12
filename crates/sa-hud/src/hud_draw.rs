@@ -692,7 +692,7 @@ pub fn draw_after_fade() {
 pub fn draw_weapon_icon(ped: GPtr<u8>, px: i32, py: i32, alpha: f32) {
     rw_render_state_set(9, 2);
     let ty = rd::<u32>(active_weapon(ped), 0);
-    let model = rd::<i32>(get_weapon_info(ty as i32, 1), 0xC);
+    let model = get_weapon_info(ty as i32, 1).model_id1().read();
     if model <= 0 {
         // Fist: CRect {left, bottom, right, top}
         let x0 = xi(px);
@@ -749,7 +749,7 @@ pub fn draw_ammo(ped: GPtr<u8>, px: i32, py: i32, alpha: f32) {
     let total = rd::<i32>(w, 0xC);
     let ty = rd::<u32>(w, 0);
     let skill = ped_get_weapon_skill(ped) as u32;
-    let clip_size = i32::from(rd::<i16>(get_weapon_info(ty as i32, (skill as i32) as u8), 0x20));
+    let clip_size = i32::from(get_weapon_info(ty as i32, (skill as i32) as u8).ammo_clip().read() as i16);
     if clip_size <= 1 || clip_size >= 1000 {
         sprintf1(g(G_STRING), g(STR_FMT_D), total);
     } else {
@@ -794,12 +794,12 @@ pub fn draw_ammo(ped: GPtr<u8>, px: i32, py: i32, alpha: f32) {
         font_set_edge(0);
         return;
     }
-    if rd::<u32>(get_weapon_info(ty as i32, 1), 0) == 5 {
+    if get_weapon_info(ty as i32, 1).weapon_fire().read() as u32 == 5 {
         font_set_edge(0);
         return;
     }
     let ty = rd::<u32>(active_weapon(ped), 0);
-    if rd::<i32>(get_weapon_info(ty as i32, 1), 0x14) <= 1 {
+    if get_weapon_info(ty as i32, 1).slot().read() <= 1 {
         font_set_edge(0);
         return;
     }

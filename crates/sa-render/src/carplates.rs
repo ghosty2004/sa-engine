@@ -25,6 +25,7 @@ sa_core::globals! {
     pub static PLATE_MATERIAL @ 0xC3EF7C: u32 = 0;
     /// `CCustomCarPlateMgr::CurrentPlateType` (the design `SetupClump` passes to the callbacks)
     pub static CURRENT_PLATE_TYPE @ 0xC3EF80: u8 = 0;
+    pub static MODE_READ @ 0x85A53C: [u8; 2] = *b"r\0";
 }
 
 /// Strings of the exe: "vehicle" (0x86982C), "platecharset" (0x872560), "plateback1".."3" (0x872554,
@@ -36,7 +37,6 @@ const S_CARPLATE: u32 = 0x872584;
 const S_CARPBACK: u32 = 0x872578;
 /// "DATA" (0x86A784), "r" (0x85A53C), "" (0x858B54), ";the end" (0x86A958, 9 bytes with the NUL).
 const S_DATA: u32 = 0x86A784;
-const S_MODE_R: u32 = 0x85A53C;
 const S_EMPTY: u32 = 0x858B54;
 const S_THE_END: u32 = 0x86A958;
 /// The callbacks the original passes by address.
@@ -414,7 +414,7 @@ pub fn setup_clump_after_vehicle_upgrade(c: GPtr<u8>, plate: u32, design: u32) -
 #[hook(addr = 0x6FDC00, conv = cdecl, name = "CCustomCarPlateMgr::LoadPlatecharsetDat", expect = "83 EC 08 53 55")]
 pub fn load_platecharset_dat(file: u32, out: GPtr<u32>) -> u8 {
     file_mgr_set_dir(GPtr::from_addr(S_DATA as usize));
-    let f = GPtr::<u8>::addr(file_mgr_open_file(GPtr::from_addr(file as usize), GPtr::from_addr(S_MODE_R as usize))) as u32;
+    let f = GPtr::<u8>::addr(file_mgr_open_file(GPtr::from_addr(file as usize), MODE_READ.ptr().cast())) as u32;
     file_mgr_set_dir(GPtr::from_addr(S_EMPTY as usize));
     let mut out = out;
     let mut rgb = [0u8; 3];

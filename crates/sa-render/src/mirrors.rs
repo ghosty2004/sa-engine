@@ -99,21 +99,21 @@ pub fn build_camera_matrix_for_screens(m: GPtr<u8>) {
     let s = ((ms / 1000) & 0x1F) as i32;
     let rem = (ms % 1000) as i32;
     let f = f32::from_bits;
-    let t = |sec: i32| xi(rem).fmul_m(g::<f32>(0x85_8CDC).read()).fadd(xi(sec));
+    let t = |sec: i32| xi(rem).fmul_m(rdata::ONE_THOUSANDTH.get()).fadd(xi(sec));
     match s {
         0..=3 => {
-            let a = t(s).fmul_m(g::<f32>(0x85_8B44).read()).fsub_m(g::<f32>(0x87_2A00).read()).to_f32();
+            let a = t(s).fmul_m(rdata::SIX.get()).fsub_m(rdata::ONE_THOUSAND_TWO_HUNDRED_FORTY_NINE_POINT_THREE.get()).to_f32();
             build_cam_matrix(m, a, f(0xC360_8000), f(0x4485_0666), f(0xC49E_2CCD), f(0xC34F_8000), f(0x4483_A666));
         }
         22..=25 => {
-            let z = t(s - 22).fmul_m(g::<f32>(0x85_8B3C).read()).fadd_m(g::<f32>(0x87_29FC).read()).to_f32();
+            let z = t(s - 22).fmul_m(rdata::THREE.get()).fadd_m(rdata::ONE_THOUSAND_FIFTY_SEVEN_POINT_THREE.get()).to_f32();
             build_cam_matrix(m, f(0xC4B8_E000), f(0xC391_4000), f(0x4489_7148), f(0xC4B2_8000), f(0xC380_599A), z);
         }
         10..=13 => {
             build_cam_matrix(m, f(0xC4AF_CCCD), f(0xC307_4CCD), f(0x4482_B4CD), f(0xC4AF_5000), f(0xC312_CCCD), f(0x4482_6333));
         }
         _ => {
-            let a = xi((ms & 0x3FFF) as i32).fmul_m(g::<f32>(0x87_29F8).read()).to_f32();
+            let a = xi((ms & 0x3FFF) as i32).fmul_m(rdata::PI_OVER_8192.get()).to_f32();
             matrix_set_rotate_z_only(m, a);
             matrix_set_translate_only(m, f(0xC4AE_A000), f(0xC35B_0000), f(0x4483_C000));
         }
@@ -125,3 +125,4 @@ pub const HOOKS: &[HookReg] = &[HOOK_CREATE_BUFFER, HOOK_BUILD_CAM_MATRIX, HOOK_
 use crate::common::{wr, x, xi};
 use sa_core::bindings::{cross_product, matrix_set_rotate_z_only, matrix_set_translate_only, vector_normalise};
 use sa_core::field::ptr_of as lp;
+use sa_core::rdata;

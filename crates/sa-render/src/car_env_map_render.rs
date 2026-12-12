@@ -58,16 +58,13 @@ orig! {
 
 /// `gSpecIntensity`-like factor (0x8D12D0) and the specular scale 1.85 (0x86BEA4).
 const SPEC_BASE: usize = 0x8D_12D0;
-const K_SPEC_SCALE: usize = 0x86_BEA4;
 /// The material / atomic plugin offsets: environment map (material), environment map (atomic), specular map.
 const ENV_MAT_OFFSET: usize = 0x8D_12C4;
-const ENV_ATM_OFFSET: usize = 0x8D_12C8;
 const SPEC_MAT_OFFSET: usize = 0x8D_12CC;
 /// The environment-map atomic data pool pointer.
 const ENV_ATM_POOL: usize = 0xC0_2D2C;
 /// `g_fx` (`Fx_c`), the specular light (`D3DLIGHT9`).
 const G_FX: usize = 0xA9_AE00;
-const SPEC_LIGHT: usize = 0xC0_2CB0;
 /// The two texture-transform matrices (`D3DMATRIX`): environment camera and environment wave.
 const CAM_MATRIX: usize = 0xC0_2D78;
 const WAVE_MATRIX: usize = 0xC0_2D38;
@@ -77,16 +74,8 @@ const MATERIAL: usize = 0x8D_12D8;
 const AMBIENT_LIGHT: usize = 0x8E_2418;
 /// `.rdata` constants: 1.0, 100.0, 0.0, 0.1, 0.125, 50.0, 1/255, 254.0, 24.0.
 const K_ONE: usize = 0x85_8624;
-const K_HUNDRED: usize = 0x85_8628;
 const K_ZERO: usize = 0x85_8B50;
 const K_TENTH: usize = 0x85_8B1C;
-const K_EIGHTH: usize = 0x85_8C48;
-const K_FIFTY: usize = 0x85_8B40;
-const K_INV255: usize = 0x85_9A3C;
-const K_254: usize = 0x86_BE90;
-const K_24: usize = 0x85_F114;
-/// `RwEngineInstance` (`G`); `G + 8` is the render frame word.
-const RW_ENGINE_INSTANCE: usize = 0xC9_7B24;
 
 use sa_core::field::gf as k;
 
@@ -95,10 +84,22 @@ fn kx(addr: usize) -> X87 {
 }
 
 use sa_core::field::ptr_of as ptr;
+use crate::custompipes::CAR_ENV_MAP_STATE;
+use crate::rwplugins::ENV_MAP_ATM_OFFSET;
+use sa_core::rdata;
+use sa_world::views::Object;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `RwEngineInstance` (`G`); `G + 8` is the render frame word.
+    pub static RW_ENGINE_INSTANCE @ 0xC97B24: GPtr<u8> = GPtr::NULL;
+}
+
 
 /// An int8 field times 0.125 times 50 (`fild; fmul [0x858C48]; fmul [0x858B40]; fstp dword`).
 fn scaled_i8(p: GPtr<u8>, off: isize) -> f32 {
-    xi(i32::from(rd::<i8>(p, off))).fmul_m(k(K_EIGHTH)).fmul_m(k(K_FIFTY)).to_f32()
+    xi(i32::from(rd::<i8>(p, off))).fmul_m(rdata::ONE_EIGHTH.get()).fmul_m(rdata::FIFTY.get()).to_f32()
 }
 
 /// The LTM of the atomic's clump frame, or of the atomic's own frame when it has no clump.
@@ -168,7 +169,7 @@ pub fn env_wave_uv(atomic: GPtr<u8>, env: GPtr<u8>, atm: GPtr<u8>, out: GPtr<u8>
     let ltm = atomic_or_clump_ltm(atomic);
     let tsx = scaled_i8(env, 2);
     let (pos_x, pos_y) = (rd::<f32>(ltm, 0x30), rd::<f32>(ltm, 0x34));
-    let frame = rd::<u16>(g::<GPtr<u8>>(RW_ENGINE_INSTANCE).read(), 8);
+    let frame = rd::<u16>(RW_ENGINE_INSTANCE.get(), 8);
     let tsy = scaled_i8(env, 3);
     let mut off_u = rd::<f32>(atm, 0);
     if rd::<u16>(env, 6) != frame {
@@ -253,12 +254,12 @@ pub fn set_material_props(surf: GPtr<u8>, color: GPtr<u8>, flags: u32, spec: u32
     let fl = flags & 0x48;
     let c = |i: isize| i32::from(rd::<u8>(color, i));
     if fl & 0x40 != 0 && rd::<u32>(color, 0) != 0xFFFF_FFFF {
-        let dd = x(rd::<f32>(surf, 8)).fmul_m(k(K_INV255));
+        let dd = x(rd::<f32>(surf, 8)).fmul_m(rdata::ONE_OVER_255.get());
         mf(0x0, xi(c(0)).fmul(dd));
         mf(0x4, xi(c(1)).fmul(dd));
         mf(0x8, xi(c(2)).fmul(dd));
-        mf(0xC, xi(c(3)).fmul_m(k(K_INV255)));
-        let amb = x(rd::<f32>(surf, 0)).fmul_m(k(K_INV255)).to_f32();
+        mf(0xC, xi(c(3)).fmul_m(rdata::ONE_OVER_255.get()));
+        let amb = x(rd::<f32>(surf, 0)).fmul_m(rdata::ONE_OVER_255.get()).to_f32();
         let lit = |i: isize| xi(c(i)).fmul_m(light(i as usize)).fmul_m(amb);
         if fl & 8 != 0 {
             let argb = (c(3) as u32) << 24 | (c(0) as u32) << 16 | (c(1) as u32) << 8 | c(2) as u32;
@@ -349,12 +350,12 @@ const PLACEHOLDER_COLOURS: [u32; 8] = [0xAF00FF, 0xFF3C, 0x3CFF, 0xAFFF, 0xFFB9,
 #[hook(addr = 0x5D9900, conv = cdecl, name = "CCustomCarEnvMapPipeline::CustomPipeRenderCB", expect = "83 EC 3C D9 05 D0 12 8D 00",
        unverified = "boot-render-2-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "allocates environment-map atomic data from its pool (0xC02D2C) and writes it and the material data's frame word; global transform matrices 0xC02D38 / 0xC02D78; argument slots reused by the original")]
-pub fn car_env_map_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: u32) {
-    let spec_intensity = kx(SPEC_BASE).fmul_m(k(K_SPEC_SCALE)).to_f32();
+pub fn car_env_map_render_cb(entry: GPtr<u8>, object: Object, ty: u32, flags: u32) {
+    let spec_intensity = kx(SPEC_BASE).fmul_m(rdata::ONE_AND_SEVENTEEN_TWENTIETHS.get()).to_f32();
     let mut lighting = 0u32;
-    let geo_flags = rd::<u32>(rd::<GPtr<u8>>(object, 0x18), 8);
-    let no_reflections = (get_atomic_id(object) >> 8) & 0x60 != 0;
-    enable_clipping_if_needed(object, ty & 0xFF);
+    let geo_flags = rd::<u32>(object.rw_object().read(), 8);
+    let no_reflections = (get_atomic_id(object.into()) >> 8) & 0x60 != 0;
+    enable_clipping_if_needed(object.into(), ty & 0xFF);
     get_render_state(0x89, GPtr::from_raw(&raw mut lighting));
     let unlit = lighting == 0 && flags & 8 == 0;
     if unlit {
@@ -382,12 +383,12 @@ pub fn car_env_map_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
         let use_spec = if get_fx_quality(g::<u8>(G_FX)) as i32 >= 2 { (mflags >> 2) & 1 != 0 } else { mflags & 4 != 0 && !no_reflections };
         let (spec, power) = if use_spec && lighting != 0 {
             let sp = rd::<GPtr<u8>>(mat, g::<i32>(SPEC_MAT_OFFSET).read() as isize);
-            set_light(1, g::<u8>(SPEC_LIGHT));
+            set_light(1, CAR_ENV_MAP_STATE.ptr().cast::<u8>());
             enable_light(1, 1);
             let s = x(spec_intensity).fmul_m(rd::<f32>(sp, 0));
             let s = s.fadd(s);
             let spec = if s.fcom(kx(K_ONE)).test_any(0x41) { s.to_f32().to_bits() } else { 0x3F80_0000 };
-            let power = x(rd::<f32>(sp, 0)).fmul_m(k(K_HUNDRED)).to_f32().to_bits();
+            let power = x(rd::<f32>(sp, 0)).fmul_m(rdata::HUNDRED.get()).to_f32().to_bits();
             set_render_state(0x1D, 1);
             set_render_state(0x8E, 0);
             set_render_state(0x92, 0);
@@ -400,17 +401,17 @@ pub fn car_env_map_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
         set_tss(2, 1, 1);
         if env_cam {
             rw_render_state_set(2, 1);
-            g::<f32>(CAM_MATRIX).write(xi(i32::from(rd::<i8>(env, 0))).fmul_m(k(K_EIGHTH)).to_f32());
+            g::<f32>(CAM_MATRIX).write(xi(i32::from(rd::<i8>(env, 0))).fmul_m(rdata::ONE_EIGHTH.get()).to_f32());
             g::<u32>(CAM_MATRIX + 0x3C).write(0x3F80_0000);
             g::<u32>(CAM_MATRIX + 0x28).write(0x3F80_0000);
-            g::<f32>(CAM_MATRIX + 0x14).write(xi(i32::from(rd::<i8>(env, 1))).fmul_m(k(K_EIGHTH)).to_f32());
+            g::<f32>(CAM_MATRIX + 0x14).write(xi(i32::from(rd::<i8>(env, 1))).fmul_m(rdata::ONE_EIGHTH.get()).to_f32());
             let mut uv = [0u32; 2];
-            env_cam_uv_call(env, object, ptr(&mut uv));
+            env_cam_uv_call(env, object.into(), ptr(&mut uv));
             g::<u32>(CAM_MATRIX + 0x20).write(uv[0]);
             g::<u32>(CAM_MATRIX + 0x24).write(uv[1]);
             set_transform(0x11, g::<u8>(CAM_MATRIX));
             set_texture(GPtr::from_addr(rd::<u32>(env, 8) as usize), 1);
-            let shine = xi(i32::from(rd::<u8>(env, 4))).fmul_m(k(K_INV255)).fmul_m(spec_intensity).fmul_m(k(K_254));
+            let shine = xi(i32::from(rd::<u8>(env, 4))).fmul_m(rdata::ONE_OVER_255.get()).fmul_m(spec_intensity).fmul_m(rdata::TWO_HUNDRED_FIFTY_FOUR.get());
             let c = clamp_byte(shine);
             set_render_state(0x3C, 0xFF00_0000 | c << 16 | c << 8 | c);
             for (t, v) in [(1, 0x19), (0x1A, 1), (2, 2), (3, 3), (4, 3), (5, 2), (6, 1), (0xB, 0x10001), (0x18, 0x103)] {
@@ -420,7 +421,7 @@ pub fn car_env_map_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
         }
         if env_wave {
             rw_render_state_set(2, 1);
-            let slot = object.byte_add(g::<i32>(ENV_ATM_OFFSET).read() as isize).cast::<GPtr<u8>>();
+            let slot = object.ptr().byte_add(ENV_MAP_ATM_OFFSET.get() as isize).cast::<GPtr<u8>>();
             let mut atm = slot.read();
             let mut uv = [0u32; 2];
             if atm.is_null() {
@@ -434,7 +435,7 @@ pub fn car_env_map_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
                 }
             }
             if !atm.is_null() {
-                env_wave_uv_call(object, env, atm, ptr(&mut uv));
+                env_wave_uv_call(object.into(), env, atm, ptr(&mut uv));
             }
             for off in [0x3C, 0x28, 0x14, 0x0] {
                 g::<u32>(WAVE_MATRIX + off).write(0x3F80_0000);
@@ -443,7 +444,7 @@ pub fn car_env_map_render_cb(entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
             g::<u32>(WAVE_MATRIX + 0x24).write(uv[1]);
             set_transform(0x11, g::<u8>(WAVE_MATRIX));
             set_texture(GPtr::from_addr(rd::<u32>(env, 8) as usize), 1);
-            let c = clamp_byte(x(spec_intensity).fmul_m(k(K_24)));
+            let c = clamp_byte(x(spec_intensity).fmul_m(rdata::TWENTY_FOUR.get()));
             set_render_state(0x3C, c << 24 | 0x00FF_FFFF);
             for (t, v) in [(1, 0xE), (2, 2), (3, 1), (4, 3), (5, 2), (6, 1), (0xB, 1), (0x18, 2)] {
                 set_tss(1, t, v);
