@@ -1165,7 +1165,7 @@ const ANISOT_TEXTURE_OFFSET: usize = 0xC92478;
 use sa_core::bindings::rw_stream_find_chunk_call as rw_stream_find_chunk;
 use crate::bindings::stream_write_chunk_header as write_chunk_header;
 use crate::bindings::rw_stream_skip;
-use crate::bindings::rw_stream_write;
+use sa_core::bindings::rw_stream_write;
 use crate::bindings::plugin_get_size;
 use crate::bindings::read_int32 as rw_stream_read_int32;
 use crate::bindings::registry_add_always_cb as plugin_add_stream_always_cb;

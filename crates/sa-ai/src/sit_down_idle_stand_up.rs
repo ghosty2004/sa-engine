@@ -19,7 +19,7 @@ use crate::common::*;
 use sa_world::bindings::anim_blend_animation;
 use sa_anim::bindings::assoc_set_finish_callback as anim_set_finish_callback;
 use sa_anim::bindings::ik_abort_look_at;
-use crate::bindings::ped_scanner_get_closest_ped_in_range as scanner_closest_ped;
+use sa_world::bindings::ped_scanner_get_closest_ped_in_range as scanner_closest_ped;
 use crate::bindings::task_complex_dtor;
 use sa_core::bindings::general_random_int_in_range as random_int;
 use sa_stream::bindings::streaming_request_model;

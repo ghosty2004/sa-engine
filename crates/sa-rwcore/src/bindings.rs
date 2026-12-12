@@ -444,6 +444,11 @@ orig! {
 }
 
 orig! {
+    /// `RwCameraFrustumTestSphere` (0x7EE2D0)
+    pub fn camera_frustum_test_sphere(cam: GPtr<u8>, sphere: GPtr<u8>) -> i32 = cdecl 0x7EE2D0 => crate::camera::frustum_test_sphere;
+}
+
+orig! {
     /// `RwCameraRegisterPlugin` (0x7EE450)
     pub fn camera_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 = cdecl 0x7EE450 => crate::camera::register_plugin;
 }
@@ -831,6 +836,16 @@ orig! {
 orig! {
     /// `RwImageFindRasterFormat` (0x8042C0)
     pub fn rw_image_find_raster_format(img: GPtr<u8>, ty: u32, w: GPtr<u32>, h: GPtr<u32>, depth: GPtr<u32>, format: GPtr<u32>) -> GPtr<u8> = cdecl 0x8042C0 => crate::image::rw_image_find_raster_format;
+}
+
+orig! {
+    /// `RwTextureStreamGetSize` (0x8045A0)
+    pub fn texture_stream_get_size(t: GPtr<u8>) -> u32 = cdecl 0x8045A0 => crate::raster::rw_texture_stream_get_size;
+}
+
+orig! {
+    /// `RwTextureStreamWrite` (0x8045E0)
+    pub fn texture_stream_write(t: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> = cdecl 0x8045E0 => crate::raster::rw_texture_stream_write;
 }
 
 orig! {

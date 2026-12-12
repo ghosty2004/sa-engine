@@ -110,6 +110,7 @@ use sa_world::bindings::tm_find_task_by_type as find_task_by_type;
 use sa_world::bindings::vehicle_set_created_by as set_vehicle_created_by;
 use sa_world::bindings::die_ctor as task_die_ctor;
 use sa_world::bindings::flee_any_means_ctor as task_flee_any_means_ctor;
+use sa_world::bindings::set_ped_type_as_acquaintance;
 orig! {
     /// A virtual `CTask` method without arguments returning EAX (`GetTaskType`, vtable +0x10), read at run time
     fn vcall_task_type(f: u32, this: GPtr<u8>) -> u32 = thiscall dyn => unported;
@@ -145,9 +146,6 @@ orig! {
     fn task_vslot_20(t: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall vslot 0x20 => unported;
     /// `CPlane::IsAlreadyFlying()` (0x6CAB90), AL (ignored)
     fn plane_is_already_flying(v: GPtr<u8>) -> u8 = thiscall 0x6CAB90 => unported;
-    /// `CPedType::SetPedTypeAsAcquaintance(int32, ePedType, int32)` (0x608E20) / `ClearPedTypeAsAcquaintance`
-    /// (0x6089F0)
-    fn set_ped_type_as_acquaintance(a: u32, t: u32, f: u32) = cdecl 0x608E20 => unported;
     /// `CPedIntelligence::IsRespondingToEvent(eEventType)` (0x600DB0), AL
     fn is_responding_to_event(intel: GPtr<u8>, ev: u32) -> u8 = thiscall 0x600DB0 => unported;
     /// 0x46A340 (thiscall on the 0x28-byte patrol-point anim record, `(const char* anim, const char* block)`;

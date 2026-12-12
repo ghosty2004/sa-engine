@@ -2869,6 +2869,11 @@ orig! {
 }
 
 orig! {
+    /// `RwStreamWrite` (0x7ECB30)
+    pub fn rw_stream_write(s: GPtr<u8>, buf: GPtr<u8>, len: u32) -> GPtr<u8> = cdecl 0x7ECB30 => unported;
+}
+
+orig! {
     /// `RwStreamSkip` (0x7ECD00)
     pub fn rw_stream_skip(s: GPtr<u8>, n: u32) -> GPtr<u8> = cdecl 0x7ECD00 => unported;
 }

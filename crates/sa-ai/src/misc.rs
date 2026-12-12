@@ -487,7 +487,7 @@ pub fn fun_00606060(
 
 /// The body of 0x46FEE0 / 0x665DC0: the seek-pos calculator at +0x40 computes into a local `CVector`
 /// (`ped`, target entity +0xC), copied to `out`; returns `out`.
-fn seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+pub(crate) fn seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     let mut tmp = [0u32; 3];
     let buf: GPtr<u8> = GPtr::from_raw(&mut tmp as *mut [u32; 3]).cast();
     seek_pos_compute(this.byte_add(0x40), ped, rd::<GPtr<u8>>(this, 0xC), buf);

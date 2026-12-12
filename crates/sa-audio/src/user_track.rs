@@ -30,7 +30,7 @@ orig! {
     /// `vector<tUserTracksInfo*>::push_back(const T&)` (0x4F4620, `ret 4`)
     fn offsets_push_back(v: GPtr<u8>, val: GPtr<u8>) = thiscall 0x4F4620 => offsets_push_back_port;
     /// `vector<tUserTracksInfo*>::_Xlen()` (0x4F41B0, throws `length_error`)
-    fn offsets_xlen(v: GPtr<u8>) = thiscall 0x4F41B0 => unported;
+    fn offsets_xlen(v: GPtr<u8>) = thiscall 0x4F41B0 => offsets_xlen_port;
     /// `vector<tUserTracksInfo*>::_Ucopy(first, last, dest)` (0x4F3CE0, `ret 0xC`)
     fn offsets_ucopy(v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 = thiscall 0x4F3CE0 => offsets_ucopy_port;
     /// `vector<tUserTracksInfo*>::_Ufill(dest, count, const T*)` (0x4F3D80, `ret 0xC`)
@@ -504,6 +504,16 @@ pub fn offsets_copy_backward_port(out: GPtr<u8>, first: u32, last: u32, dest_las
 pub fn offsets_fill_port(first: u32, last: u32, val: GPtr<u8>) {
     msvc_vector::fill_ptrs(first, last, val);
 }
+
+/// `vector<tUserTracksInfo*>::_Xlen()` (0x4F41B0): throws `length_error("vector<T> too long")`, which ends the
+/// game (no handler catches it). Phase B cannot raise a C++ exception; the native stops the game instead.
+#[sa_core::native(addr = 0x4F41B0, conv = thiscall, name = "std::vector<tUserTracksInfo*>::_Xlen")]
+pub fn offsets_xlen_port(_this: GPtr<u8>) {
+    panic!("std::vector<tUserTracksInfo*>::_Xlen: the original throws std::length_error(\"vector<T> too long\")")
+}
+
+/// Every `#[native]` of this module.
+pub const NATIVES: &[sa_core::abi::NativeReg] = &[NATIVE_OFFSETS_XLEN_PORT];
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[

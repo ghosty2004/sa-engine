@@ -90,7 +90,7 @@ pub use sa_rwcore::bindings::rp_geometry_register_plugin_stream;
 pub use sa_rwcore::bindings::rp_material_register_plugin;
 pub use sa_rwcore::bindings::rp_material_register_plugin_stream;
 pub use sa_core::bindings::rw_frame_destroy;
-pub use sa_rwcore::bindings::rw_stream_write;
+pub use sa_core::bindings::rw_stream_write;
 pub use sa_rwcore::bindings::stream_read as rw_stream_read;
 pub use sa_rwcore::bindings::rw_texture_destroy;
 pub use sa_anim::bindings::anim_blend_clump_remove_all_associations;

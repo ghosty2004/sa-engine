@@ -272,7 +272,13 @@ fn acos_ratio(z: Z) -> X87 {
 /// `s = _rwSqrt(f32((d + 1) / 2))`; else `2 (df + (r s + (z - df^2) / (df + s)))` with df = s's f32
 /// bits `& 0xFFFFF000`.
 pub fn acosf_inline(d: f32) -> X87 {
-    let bits = d.to_bits() as i32;
+    acos_inline_wide(X87::from_f32(d))
+}
+
+/// [`acosf_inline`] on a full-width `d` still in ST0 (the inlined slerps of the RpHAnim key frames): the
+/// branches test the bits of `f32(d)`, the arithmetic uses `d` itself.
+pub fn acos_inline_wide(d: X87) -> X87 {
+    let bits = d.to_f32().to_bits() as i32;
     let ab = bits & 0x7FFF_FFFF;
     if ab >= 0x3F80_0000 {
         X87::from_f32(f32::from_bits(if bits > 0 { 0 } else { 0x4049_0FDB }))
@@ -280,18 +286,18 @@ pub fn acosf_inline(d: f32) -> X87 {
         if ab <= 0x2300_0000 {
             X87::from_f32(f32::from_bits(0x3FC9_0FDB))
         } else {
-            let z = x(d).fmul_m(d);
+            let z = d.fmul(d);
             let r = acos_ratio(Z::Wide(z));
-            r.fmul_m(d).fsubr_m(c(0x874E6C)).fsubr_m(d).fsubr_m(c(0x874E68))
+            d.fsub(r.fmul(d).fsubr_m(c(0x874E6C))).fsubr_m(c(0x874E68))
         }
     } else if bits < 0 {
-        let zf = x(d).fadd_m(gf(C_ONE)).fmul_m(gf(C_HALF)).to_f32();
+        let zf = d.fadd_m(gf(C_ONE)).fmul_m(gf(C_HALF)).to_f32();
         let s = X87::from_f64_exact(rw_sqrt(zf));
         let r = acos_ratio(Z::Mem(zf));
         let w = r.fmul(s).fsub_m(c(0x874E6C)).fadd(s);
         w.fadd(w).fsubr_m(c(0x874E64))
     } else {
-        let zf = x(gf(C_ONE)).fsub_m(d).fmul_m(gf(C_HALF)).to_f32();
+        let zf = x(gf(C_ONE)).fsub(d).fmul_m(gf(C_HALF)).to_f32();
         let s = X87::from_f64_exact(rw_sqrt(zf));
         let df = f32::from_bits(s.to_f32().to_bits() & 0xFFFF_F000);
         let r = acos_ratio(Z::Mem(zf));
@@ -300,6 +306,14 @@ pub fn acosf_inline(d: f32) -> X87 {
         let w = rs.fadd(cc).fadd_m(df);
         w.fadd(w)
     }
+}
+
+/// The inlined sine of RW's slerps: `p(a^2) a^3 + a` with the 6-term polynomial
+/// `p = ((((c2B0 z - c2AC) z + c2A8) z - c2A4) z + c4E0C) z - c0A0`, full width.
+pub fn sin_inline(a: X87) -> X87 {
+    let z2 = a.fmul(a);
+    let p = x(c(0x86D2B0)).fmul(z2).fsub_m(c(0x86D2AC)).fmul(z2).fadd_m(c(0x86D2A8)).fmul(z2).fsub_m(c(0x86D2A4)).fmul(z2).fadd_m(c(0x864E0C)).fmul(z2).fsub_m(c(0x85F0A0));
+    p.fmul(z2.fmul(a)).fadd(a)
 }
 
 #[derive(Clone, Copy)]
@@ -353,11 +367,7 @@ pub fn rt_quat_setup_slerp_cache(from: GPtr<u8>, to: GPtr<u8>, cache: GPtr<u8>) 
     if near != 0 {
         return near;
     }
-    let om = x(f(cache, 0x20));
-    let z2 = om.fmul(om);
-    let p = x(c(0x86D2B0)).fmul(z2).fsub_m(c(0x86D2AC)).fmul(z2).fadd_m(c(0x86D2A8)).fmul(z2).fsub_m(c(0x86D2A4)).fmul(z2).fadd_m(c(0x864E0C)).fmul(z2).fsub_m(c(0x85F0A0));
-    let sin = p.fmul(z2.fmul(om)).fadd(om);
-    let inv = sin.fdivr_m(gf(C_ONE));
+    let inv = sin_inline(x(f(cache, 0x20))).fdivr_m(gf(C_ONE));
     wr::<f32>(cache, 0xC, inv.fmul_m(f(cache, 0xC)).to_f32());
     wr::<f32>(cache, 0, inv.fmul_m(f(cache, 0)).to_f32());
     for o in [4, 8] {

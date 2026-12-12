@@ -66,6 +66,7 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::vehicle_lights::HOOKS,
     crate::vehicle_wheel_particles::HOOKS,
     crate::bmx_ai::HOOKS,
+    crate::bmx_bunny_hop::HOOKS,
     crate::car_enter_exit_offsets::HOOKS,
     crate::automobile_render::HOOKS,
     crate::train_control::HOOKS,

@@ -3229,6 +3229,11 @@ orig! {
 }
 
 orig! {
+    /// `CPedScanner::GetClosestPedInRange` (0x5FFF20)
+    pub fn ped_scanner_get_closest_ped_in_range(s: GPtr<u8>) -> GPtr<u8> = thiscall 0x5FFF20 => unported;
+}
+
+orig! {
     /// `CPedIntelligence::SetPedDecisionMakerType` (0x600B50)
     pub fn set_ped_decision_maker_type(i: GPtr<u8>, ty: i32) = thiscall 0x600B50 => unported;
 }
@@ -3371,6 +3376,11 @@ orig! {
 orig! {
     /// `CAcquaintance::SetAsAcquaintance` (0x608DA0)
     pub fn set_as_acquaintance(a: GPtr<u8>, k: i32, flag: u32) = thiscall 0x608DA0 => unported;
+}
+
+orig! {
+    /// `CPedType::SetPedTypeAsAcquaintance` (0x608E20)
+    pub fn set_ped_type_as_acquaintance(a: u32, t: u32, f: u32) = cdecl 0x608E20 => unported;
 }
 
 orig! {

@@ -79,6 +79,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
 /// phase A); `sa_ports::NATIVES` lists each of these.
 pub const NATIVE_MODULES: &[&[sa_core::abi::NativeReg]] = &[
     crate::utility::NATIVES,
+    crate::user_track::NATIVES,
     crate::port4_hw::NATIVES,
     crate::port4_init::NATIVES,
     crate::port4_service::NATIVES,

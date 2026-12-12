@@ -25,7 +25,7 @@ use crate::bindings::go_to_point_update_point;
 use crate::bindings::ik_get_look_at_entity as ik_get_look_at_entity_ws;
 use crate::bindings::leave_group_ctor;
 use crate::bindings::path_take_width_for_wandering as path_take_width_into_account_for_wandering;
-use crate::bindings::ped_scanner_get_closest_ped_in_range;
+use sa_world::bindings::ped_scanner_get_closest_ped_in_range;
 use crate::bindings::point_route_assign as point_route_copy_63a040;
 use crate::bindings::point_route_new;
 use crate::bindings::police_pursuit_ctor;

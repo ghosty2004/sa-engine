@@ -101,7 +101,7 @@ orig! {
     /// `G->stringFuncs.rwstrcpy(dst, src)` (G+0xF8)
     fn rw_strcpy(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> = cdecl table 0xC97B24 0xF8 => unported;
     /// `G->stringFuncs.rwstrcat(dst, src)` (G+0x100)
-    fn rw_strcat(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> = cdecl table 0xC97B24 0x100 => unported;
+    pub(crate) fn rw_strcat(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> = cdecl table 0xC97B24 0x100 => unported;
     /// `G->stringFuncs.rwstrchr(s, c)` (G+0x10C)
     fn rw_strchr(s: GPtr<u8>, c: u32) -> GPtr<u8> = cdecl table 0xC97B24 0x10C => unported;
     /// `G->fileFuncs.rwfexist(name)` (G+0xC4)
