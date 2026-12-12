@@ -9232,3 +9232,12 @@ FUN_00746480@arg0:4:W
 0x7ED0F0@arg2:4:W
 0x7ED0F0@arg3:4:W
 0x7ED0F0@arg4:4:W
+# CWorld::FindObjectsInRange: the out entity array (arg5, up to 0x200 entries)
+0x564A20@arg5:0x800:D
+
+# CWorld::FindObjects* / FindLodOfTypeInRange / FindObjectsKindaColliding: the out entity arrays (up to 0x200 entries)
+0x563500@arg6:0x800:D
+0x5635C0@arg7:0x800:D
+0x564C70@arg6:0x800:D
+0x564ED0@arg6:0x800:D
+0x568B80@arg5:0x800:D

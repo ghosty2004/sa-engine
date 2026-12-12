@@ -643,6 +643,18 @@ pub const RULE_COL_SPHERE_SURFACE: &str = "ProcessColModels' static sphere scrat
     0x419D60); what it derives from the bytes (the colpoints' surface fields) stays compared where it is \
     written. Centre and radius stay compared";
 
+/// `gaTempSphereColPoints` (0xB9B250, 32 CColPoint of 0x2C).
+pub const TEMP_SPHERE_COL_POINTS: u32 = 0xB9B250;
+pub const TEMP_SPHERE_COL_POINTS_LEN: u32 = 32;
+
+pub const RULE_TEMP_SPHERE_COLPOINT_SURFACE: &str = "gaTempSphereColPoints (0xB9B250, 32 x 0x2C): the \
+    A-side surface, piece and lighting bytes (+0x20..+0x22) of each colpoint. TestSphereAgainstSectorList \
+    (0x566140, `push 0xB9B250` at 0x566331) passes the array to ProcessColModels with its stack sphere as \
+    model A, so these bytes come from the sphere scratch residue above (police-gang \
+    CCamera::AvoidTheGeometry frame 2933: 0xB9B270 plain 01 rust 00). Every other reference reads the \
+    point and the normal only (0x510151..0x510162, 0x514464..0x514554: +0x00..+0x18) or copies a whole \
+    colpoint in (CColPoint::operator= at 0x563806). Point, normal, depth and the B side stay compared";
+
 const fn all_exclusions<const N: usize>() -> [InputExclusion; N] {
     let mut out = [InputExclusion { addr: 0, len: 0, rule: "" }; N];
     let mut i = 0;
@@ -664,10 +676,21 @@ const fn all_exclusions<const N: usize>() -> [InputExclusion; N] {
         }
         a += 1;
     }
+    let mut k = 0;
+    while k < TEMP_SPHERE_COL_POINTS_LEN {
+        out[i] = InputExclusion {
+            addr: TEMP_SPHERE_COL_POINTS + k * 0x2C + 0x20,
+            len: 3,
+            rule: RULE_TEMP_SPHERE_COLPOINT_SURFACE,
+        };
+        i += 1;
+        k += 1;
+    }
     out
 }
 
-const N_EXCLUSIONS: usize = BASE_EXCLUSIONS.len() + 2 * COL_SPHERE_SCRATCH_LEN as usize;
+const N_EXCLUSIONS: usize =
+    BASE_EXCLUSIONS.len() + 2 * COL_SPHERE_SCRATCH_LEN as usize + TEMP_SPHERE_COL_POINTS_LEN as usize;
 static ALL_EXCLUSIONS: [InputExclusion; N_EXCLUSIONS] = all_exclusions::<N_EXCLUSIONS>();
 
 /// Every reviewed input exclusion (the list above and the sphere scratch surface bytes).
@@ -928,6 +951,11 @@ mod tests {
         assert!(!input_excluded(0x967F4C) && !input_excluded(0x967F53));
         assert!(input_excluded(0x967350) && !input_excluded(0x96734C));
         assert!(!input_excluded(0x967D40) && !input_excluded(0x968950));
+        // gaTempSphereColPoints: A-side surface bytes only
+        let got: Vec<u32> = (0xB9B250..0xB9B250 + 0x58).filter(|&a| input_excluded(a)).collect();
+        assert_eq!(got, vec![0xB9B270, 0xB9B271, 0xB9B272, 0xB9B29C, 0xB9B29D, 0xB9B29E]);
+        assert!(!input_excluded(0xB9B7A4 + 0x23) && input_excluded(0xB9B7A4 + 0x22));
+        assert!(!input_excluded(0xB9B7D0));
     }
 
     /// The D3DX assembler context pointer: exactly its four bytes.
