@@ -12,47 +12,43 @@
 
 use sa_core::abi::HookReg;
 use sa_core::hook;
+use sa_core::field::rdf;
 use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, rd, wr, x};
 
-/// The f32 at `m + off`.
-fn m(mat: GPtr<u8>, off: isize) -> f32 {
-    rd::<f32>(mat, off)
-}
-
 /// One point of `_rwV3dTransformPointDefault` / `_rwV3dTransformPointsDefault` (`inp` → `out`).
 fn x87_point(out: GPtr<u8>, inp: GPtr<u8>, mat: GPtr<u8>) {
     let vx = x(rd::<f32>(inp, 0));
     let (vy, vz) = (rd::<f32>(inp, 4), rd::<f32>(inp, 8));
-    let a = vx.fmul_m(m(mat, 0));
-    let t1 = f32_of(x(m(mat, 4)).fmul(vx));
-    let t2 = f32_of(x(m(mat, 8)).fmul(vx));
-    let s0 = x(m(mat, 0x10)).fmul_m(vy).fadd(a);
-    let s1 = x(m(mat, 0x14)).fmul_m(vy).fadd_m(t1);
-    let s2 = x(m(mat, 0x18)).fmul_m(vy).fadd_m(t2);
-    let t1 = f32_of(x(m(mat, 0x24)).fmul_m(vz).fadd(s1));
-    let s2 = x(m(mat, 0x28)).fmul_m(vz).fadd(s2);
-    let ox = x(m(mat, 0x20)).fmul_m(vz).fadd(s0).fadd_m(m(mat, 0x30));
+    let a = vx.fmul_m(rdf(mat, 0));
+    let t1 = f32_of(x(rdf(mat, 4)).fmul(vx));
+    let t2 = f32_of(x(rdf(mat, 8)).fmul(vx));
+    let s0 = x(rdf(mat, 0x10)).fmul_m(vy).fadd(a);
+    let s1 = x(rdf(mat, 0x14)).fmul_m(vy).fadd_m(t1);
+    let s2 = x(rdf(mat, 0x18)).fmul_m(vy).fadd_m(t2);
+    let t1 = f32_of(x(rdf(mat, 0x24)).fmul_m(vz).fadd(s1));
+    let s2 = x(rdf(mat, 0x28)).fmul_m(vz).fadd(s2);
+    let ox = x(rdf(mat, 0x20)).fmul_m(vz).fadd(s0).fadd_m(rdf(mat, 0x30));
     wr::<f32>(out, 0, f32_of(ox));
-    wr::<f32>(out, 4, f32_of(x(m(mat, 0x34)).fadd_m(t1)));
-    wr::<f32>(out, 8, f32_of(x(m(mat, 0x38)).fadd(s2)));
+    wr::<f32>(out, 4, f32_of(x(rdf(mat, 0x34)).fadd_m(t1)));
+    wr::<f32>(out, 8, f32_of(x(rdf(mat, 0x38)).fadd(s2)));
 }
 
 /// One vector of `_rwV3dTransformVectorDefault` / `_rwV3dTransformVectorsDefault` (`inp` → `out`).
 fn x87_vector(out: GPtr<u8>, inp: GPtr<u8>, mat: GPtr<u8>) {
     let vx = x(rd::<f32>(inp, 0));
     let (vy, vz) = (rd::<f32>(inp, 4), rd::<f32>(inp, 8));
-    let a = vx.fmul_m(m(mat, 0));
-    let t1 = f32_of(x(m(mat, 4)).fmul(vx));
-    let t2 = f32_of(x(m(mat, 8)).fmul(vx));
-    let s0: X87 = x(m(mat, 0x10)).fmul_m(vy).fadd(a);
-    let s1 = x(m(mat, 0x14)).fmul_m(vy).fadd_m(t1);
-    let t2 = f32_of(x(m(mat, 0x18)).fmul_m(vy).fadd_m(t2));
-    wr::<f32>(out, 0, f32_of(x(m(mat, 0x20)).fmul_m(vz).fadd(s0)));
-    wr::<f32>(out, 4, f32_of(x(m(mat, 0x24)).fmul_m(vz).fadd(s1)));
-    wr::<f32>(out, 8, f32_of(x(m(mat, 0x28)).fmul_m(vz).fadd_m(t2)));
+    let a = vx.fmul_m(rdf(mat, 0));
+    let t1 = f32_of(x(rdf(mat, 4)).fmul(vx));
+    let t2 = f32_of(x(rdf(mat, 8)).fmul(vx));
+    let s0: X87 = x(rdf(mat, 0x10)).fmul_m(vy).fadd(a);
+    let s1 = x(rdf(mat, 0x14)).fmul_m(vy).fadd_m(t1);
+    let t2 = f32_of(x(rdf(mat, 0x18)).fmul_m(vy).fadd_m(t2));
+    wr::<f32>(out, 0, f32_of(x(rdf(mat, 0x20)).fmul_m(vz).fadd(s0)));
+    wr::<f32>(out, 4, f32_of(x(rdf(mat, 0x24)).fmul_m(vz).fadd(s1)));
+    wr::<f32>(out, 8, f32_of(x(rdf(mat, 0x28)).fmul_m(vz).fadd_m(t2)));
 }
 
 /// `_rwV3dTransformPointsDefault(out, in, n, m)` (0x7ED670): `n <= 0` does nothing; returns `out`.
@@ -110,7 +106,7 @@ fn sse_rows(mat: GPtr<u8>, point: bool) -> [[f32; 3]; 4] {
     let mut rows = [[0f32; 3]; 4];
     for (i, row) in rows.iter_mut().enumerate().take(if point { 4 } else { 3 }) {
         for (k, v) in row.iter_mut().enumerate() {
-            *v = m(mat, (i * 0x10 + k * 4) as isize);
+            *v = rdf(mat, (i * 0x10 + k * 4) as isize);
         }
     }
     rows
