@@ -20,7 +20,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | boot-render-2-r | 1 | RW | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | carjack-1-r | 1 | UNK-game | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | clump-1 | 4 | RW | afcbf8cd | master | 0 | 0 | 0 | 4 | 0 | L2 3, split 1 |
-| frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | uncommitted | worktree-agent-a9fb4862a927a568a | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
+| frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | 208fed42 | worktree-agent-a9fb4862a927a568a | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
 | frontier2-6-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -368,7 +368,7 @@ SA_UNVERIFIED=frontier-rest-1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-res
 
 | address | name | status | route | hazards |
 |---|---|---|---|---|
-| 0x4DC2A0 | `CAEDataStream::Close` | written | split | none |
+| 0x4DC2A0 | `(missed by ghidra: cat7-call)` | written | split | none |
 | 0x4DC4D0 | `CAEDataStream::Write` | written | L2 | none |
 | 0x4DC4E0 | `CAEDataStream::SetSize` | written | L2 | none |
 | 0x4DC4F0 | `CAEDataStream::CopyTo` | written | L2 | none |
@@ -386,12 +386,12 @@ SA_UNVERIFIED=frontier-rest-1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-res
 | 0x502AD0 | `CAEWMADecoder::GetStreamLengthMs` | written | L2 | none |
 | 0x5D5AD0 | `CCarFXRenderer::Shutdown` | written | split | heap-writes |
 | 0x5DA130 | `CCustomCarEnvMapPipeline::DestroyPipe` | written | split | heap-writes |
-| 0x605FB0 | `CVehicleScanner::~CVehicleScanner` | written | L2 | heap-writes |
-| 0x606000 | `CPedScanner::~CPedScanner` | written | L2 | heap-writes |
+| 0x605FB0 | `FUN_00605fb0` | written | L2 | heap-writes |
+| 0x606000 | `FUN_00606000` | written | L2 | heap-writes |
 | 0x606050 | `CObjectScanner::~CObjectScanner` | written | L2 | heap-writes |
-| 0x61A350 | `CTask::~CTask` | written | L2 | heap-writes |
-| 0x65DE90 | `CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard` | written | L2 | none |
-| 0x667980 | `CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard-copy` | written | L2 | none |
+| 0x61A350 | `FUN_0061a350` | written | L2 | heap-writes |
+| 0x65DE90 | `FUN_0065de90` | written | L2 | none |
+| 0x667980 | `FUN_00667980` | written | L2 | none |
 | 0x706ED0 | `CShadows::Shutdown` | written | split | heap-writes |
 | 0x712300 | `CBirds::Shutdown` | written | L2 | none |
 

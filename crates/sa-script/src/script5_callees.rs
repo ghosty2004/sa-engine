@@ -511,14 +511,14 @@ pub fn ctor_492f60(this: GPtr<u8>) {
 
 /// `CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard` (0x65DE90, a seek task's unwind
 /// funclet): the vtable 0x859DC4 back, the same body as 0x492F60.
-#[hook(addr = 0x65de90, conv = thiscall, name = "CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard",
+#[hook(addr = 0x65de90, conv = thiscall, name = "FUN_0065de90",
        expect = "C7 01 C4 9D 85 00 C3", unverified = "frontier-rest-1", route = "L2", hazards = "none")]
 pub fn seek_pos_calculator_standard_dtor(this: GPtr<u8>) {
     ctor_492f60(this);
 }
 
 /// The second folded copy of that destructor (0x667980, the seek-entity tasks' unwind funclets).
-#[hook(addr = 0x667980, conv = thiscall, name = "CEntitySeekPosCalculatorStandard::~CEntitySeekPosCalculatorStandard-copy",
+#[hook(addr = 0x667980, conv = thiscall, name = "FUN_00667980",
        expect = "C7 01 C4 9D 85 00 C3", unverified = "frontier-rest-1", route = "L2", hazards = "none")]
 pub fn seek_pos_calculator_standard_dtor_copy(this: GPtr<u8>) {
     ctor_492f60(this);

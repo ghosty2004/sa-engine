@@ -314,14 +314,14 @@ pub const NATIVES: &[sa_core::abi::NativeReg] = &[NATIVE_BE_COP_DTOR, NATIVE_ANI
 /// Every `#[hook]` of this module.
 /// `CVehicleScanner::~CVehicleScanner` (0x605FB0, `CPedIntelligence` +0xD4 in its unwind funclet): the
 /// `CEntityScanner` destructor's body, folded into its own copy.
-#[hook(addr = 0x605FB0, conv = thiscall, name = "CVehicleScanner::~CVehicleScanner", expect = "C7 01 40 CD 86 00 E9",
+#[hook(addr = 0x605FB0, conv = thiscall, name = "FUN_00605fb0", expect = "C7 01 40 CD 86 00 E9",
        unverified = "frontier-rest-1", route = "L2", hazards = "heap-writes")]
 pub fn vehicle_scanner_dtor(this: GPtr<u8>) {
     crate::gen_dtors::g_centity_scanner_destructor_603480(this.addr() as u32);
 }
 
 /// `CPedScanner::~CPedScanner` (0x606000): the same folded `CEntityScanner` destructor body.
-#[hook(addr = 0x606000, conv = thiscall, name = "CPedScanner::~CPedScanner", expect = "C7 01 40 CD 86 00 E9",
+#[hook(addr = 0x606000, conv = thiscall, name = "FUN_00606000", expect = "C7 01 40 CD 86 00 E9",
        unverified = "frontier-rest-1", route = "L2", hazards = "heap-writes")]
 pub fn ped_scanner_dtor(this: GPtr<u8>) {
     crate::gen_dtors::g_centity_scanner_destructor_603480(this.addr() as u32);
@@ -336,7 +336,7 @@ pub fn object_scanner_dtor(this: GPtr<u8>) {
 
 /// `CTask::~CTask` (0x61A350, the unwind funclet of `CTaskComplex`'s destructor): the `CTask` vtable back, as
 /// the `CTaskSimple` copy 0x61A3A0.
-#[hook(addr = 0x61A350, conv = thiscall, name = "CTask::~CTask", expect = "C7 01 8C D4 86 00 C3",
+#[hook(addr = 0x61A350, conv = thiscall, name = "FUN_0061a350", expect = "C7 01 8C D4 86 00 C3",
        unverified = "frontier-rest-1", route = "L2", hazards = "heap-writes")]
 pub fn task_dtor(this: GPtr<u8>) {
     crate::mvpb_ai::task_simple_dtor_61a3a0(this);

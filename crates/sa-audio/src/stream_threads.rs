@@ -34,7 +34,7 @@ impl AeSmoothFadeThread {
 #[hook]
 impl AeStreamThread {
     /// `DeleteCriticalSection(&critical_section)`.
-    #[hook(addr = 0x4f11e0, conv = thiscall, name = "CAEStreamThread::~CAEStreamThread", expect = "83 C1 38 51 FF 15",
+    #[hook(addr = 0x4f11e0, conv = thiscall, name = "CAEStreamThread::~CAEStreamThread", expect = "83 C1 38 51 FF 15 E0 80 85 00",
            unverified = "frontier-rest-1", route = "split", hazards = "none",
            note = "deletes the OS critical section")]
     pub fn destructor(self) {
