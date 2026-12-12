@@ -21,7 +21,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | carjack-1-r | 1 | UNK-game | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | clump-1 | 4 | RW | afcbf8cd | master | 0 | 0 | 0 | 4 | 0 | L2 3, split 1 |
 | frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | 208fed42 | worktree-agent-a9fb4862a927a568a | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
-| frontier-rest-2 | 14 | AUDIO, CALLED-ONLY, CORE, RENDER, RW, WORLD | uncommitted | worktree-agent-a9fb4862a927a568a | 14 | 0 | 0 | 0 | 0 | L3-only 5, split 9 |
+| frontier-rest-2 | 14 | AUDIO, CALLED-ONLY, CORE, RENDER, RW, WORLD | ab33ddd4 | worktree-agent-a9fb4862a927a568a | 14 | 0 | 0 | 0 | 0 | L3-only 5, split 9 |
 | frontier2-6-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
