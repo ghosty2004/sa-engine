@@ -474,15 +474,21 @@ pub const RULE_COL_MATRIX_PADS: &str = "ProcessColModels' static CMatrix pads (0
 /// 0x48 apart, destructors 0x50A8C2..0x50A8F2).
 pub const CAMERA_MAT_INVERSE: u32 = 0xB6FA74;
 
-pub const RULE_CAMERA_MAT_INVERSE_PADS: &str = "TheCamera.m_mMatInverse pads (0xB6FA74 + 0x1C, 0x2C, 0x3C): \
+pub const RULE_CAMERA_MAT_INVERSE_PADS: &str = "TheCamera.m_mMatInverse pads and flags (0xB6FA74 + 0x0C, 0x1C, 0x2C, 0x3C): \
     uninitialised stack residue. 0x5150F0 sets it as `m_mMatInverse = Invert(m_mCameraMatrix)`: \
     CMatrix::Invert-2 (0x59BDD0) fills a local through Invert-1 (0x59B920, pads never written) and copies \
     16 dwords incl. the pads into its result (0x59BE10), then operator= (0x59BBC0) copies them into \
     TheCamera. Observed (Rs::RsEventHandler split run, frame 242): 0xB6FAA0 plain 0x0036F0CC rust \
-    0x0036F098. RenderWare treats these words as padding (RwMatrix pad1..pad3); +0x0C (RwMatrix \
-    `flags`, which RW functions may read) stays compared";
+    0x0036F098. RenderWare treats these words as padding (RwMatrix pad1..pad3). +0x0C (RwMatrix `flags`) \
+    is residue the same way (CCamera::Process split, car-ai frame 202: 0xB6FA80 plain 0x00527DB4, the \
+    return address after `call 0x509DF0` at 0x527DAF, rust 0x00B6F2E4) and no reader uses it: the matrix \
+    is only referenced as `this+0xA4C` by its writer (0x515110), its destructor (0x50A8D7: +0x40/+0x44) and \
+    CCamera::IsSphereVisible (0x420D4D -> 0x420C40 -> RwV3dTransformPoints 0x7EDD90), whose three \
+    installed transforms (_rwV3dTransformPointsDefault 0x7ED670 reads +0x00..+0x08, +0x10..+0x18, \
+    +0x20..+0x28, +0x30..+0x38; the SSE ones 0x80D070 / 0x80D440 load whole rows and drop lane 3 with \
+    `shufps 0xA4`; 0x857000 is x87 like the default) never read +0x0C, +0x1C, +0x2C, +0x3C";
 
-pub const INPUT_EXCLUSIONS: &[InputExclusion] = &[
+const BASE_EXCLUSIONS: &[InputExclusion] = &[
     InputExclusion {
         addr: 0x8E31BC,
         len: 4,
@@ -571,6 +577,11 @@ pub const INPUT_EXCLUSIONS: &[InputExclusion] = &[
         rule: RULE_COL_MATRIX_PADS,
     },
     InputExclusion {
+        addr: CAMERA_MAT_INVERSE + 0x0C,
+        len: 4,
+        rule: RULE_CAMERA_MAT_INVERSE_PADS,
+    },
+    InputExclusion {
         addr: CAMERA_MAT_INVERSE + 0x1C,
         len: 4,
         rule: RULE_CAMERA_MAT_INVERSE_PADS,
@@ -612,6 +623,55 @@ pub const INPUT_EXCLUSIONS: &[InputExclusion] = &[
                0x0036FA54 rust 0x0036FA00; VERIFIER-3 rw5v: _rpD3D9GetVertexShader)",
     },
 ];
+
+/// `CCollision::ProcessColModels` (0x4185C0)'s two function-local `static CColSphere[128]` scratch
+/// arrays (stride 0x14): A's spheres in B's space at 0x967F40 (filled at 0x418730..0x418795) and B's in
+/// A's space at 0x967340 (0x4187ED..); the next statics are 0x967D40 and the matrices 0x968940.
+pub const COL_SPHERE_SCRATCH: [u32; 2] = [0x967F40, 0x967340];
+/// Elements per scratch array.
+pub const COL_SPHERE_SCRATCH_LEN: u32 = 128;
+
+pub const RULE_COL_SPHERE_SURFACE: &str = "ProcessColModels' static sphere scratch arrays (0x967F40 / \
+    0x967340, 128 x 0x14): bytes +0x10..+0x12 of each element (surface, piece, lighting) are copied \
+    verbatim from the source col model's spheres (0x41876D: `mov ax,[ecx+esi+0x10]` / `mov cl,[edx+2]`). \
+    CWorld::TestSphereAgainstSectorList (0x566140) passes a stack-local CColModel whose one sphere \
+    ([esp+0x50]) gets centre and radius only (stores at 0x5661AE..0x5661FB; +0x10..+0x12 never written), \
+    so these bytes hold the caller's stack residue, which differs below a Rust ancestor (split, police-gang \
+    CPed::CreateDeadPedPickupCoors frame 1646: 0x967F50 plain 58ef36 rust f4ee36, the low bytes of a stack \
+    address; car-ai CCamera::AvoidTheGeometry: 01 vs 00; l2-oracle.md weapon-combat c8380c vs 00f4cb). Only \
+    ProcessColModels references the arrays (every immediate in 0x967340..0x968940 lies in 0x4185C0..\
+    0x419D60); what it derives from the bytes (the colpoints' surface fields) stays compared where it is \
+    written. Centre and radius stay compared";
+
+const fn all_exclusions<const N: usize>() -> [InputExclusion; N] {
+    let mut out = [InputExclusion { addr: 0, len: 0, rule: "" }; N];
+    let mut i = 0;
+    while i < BASE_EXCLUSIONS.len() {
+        out[i] = BASE_EXCLUSIONS[i];
+        i += 1;
+    }
+    let mut a = 0;
+    while a < COL_SPHERE_SCRATCH.len() {
+        let mut k = 0;
+        while k < COL_SPHERE_SCRATCH_LEN {
+            out[i] = InputExclusion {
+                addr: COL_SPHERE_SCRATCH[a] + k * 0x14 + 0x10,
+                len: 3,
+                rule: RULE_COL_SPHERE_SURFACE,
+            };
+            i += 1;
+            k += 1;
+        }
+        a += 1;
+    }
+    out
+}
+
+const N_EXCLUSIONS: usize = BASE_EXCLUSIONS.len() + 2 * COL_SPHERE_SCRATCH_LEN as usize;
+static ALL_EXCLUSIONS: [InputExclusion; N_EXCLUSIONS] = all_exclusions::<N_EXCLUSIONS>();
+
+/// Every reviewed input exclusion (the list above and the sphere scratch surface bytes).
+pub static INPUT_EXCLUSIONS: &[InputExclusion] = &ALL_EXCLUSIONS;
 
 // ------------------------------------------------------------------ OS handle words (HARNESS-2) ----
 //
@@ -858,6 +918,18 @@ mod tests {
         assert_eq!(&*fingerprint_bytes(0x8E31BE, &c), &[0, 0, 1, 1, 1, 1, 1, 1]);
     }
 
+    /// ProcessColModels' sphere scratch arrays: surface / piece / lighting of each element excluded,
+    /// centre and radius not.
+    #[test]
+    fn col_sphere_scratch_surface_bytes_are_excluded_and_nothing_else() {
+        let got: Vec<u32> = (0x967F40..0x967F40 + 0x28).filter(|&a| input_excluded(a)).collect();
+        assert_eq!(got, vec![0x967F50, 0x967F51, 0x967F52, 0x967F64, 0x967F65, 0x967F66]);
+        assert_eq!((0x968924..0x968940).filter(|&a| input_excluded(a)).collect::<Vec<u32>>(), vec![0x968928, 0x968929, 0x96892A, 0x96893C, 0x96893D, 0x96893E]);
+        assert!(!input_excluded(0x967F4C) && !input_excluded(0x967F53));
+        assert!(input_excluded(0x967350) && !input_excluded(0x96734C));
+        assert!(!input_excluded(0x967D40) && !input_excluded(0x968950));
+    }
+
     /// The D3DX assembler context pointer: exactly its four bytes.
     #[test]
     fn d3dx_assembler_context_word_is_excluded_and_nothing_around_it() {
@@ -897,19 +969,19 @@ mod tests {
         assert_ne!(fingerprint_bytes(page, &a), fingerprint_bytes(page, &b));
     }
 
-    /// TheCamera.m_mMatInverse: pad1..pad3 excluded, `flags` (+0x0C) and the vectors are not.
+    /// TheCamera.m_mMatInverse: `flags` (+0x0C) and pad1..pad3 excluded, the vectors are not.
     #[test]
     fn camera_mat_inverse_pads_are_excluded_and_nothing_else() {
         let excluded = |a: u32| INPUT_EXCLUSIONS.iter().any(|e| a.wrapping_sub(e.addr) < e.len);
         let got: Vec<u32> = (CAMERA_MAT_INVERSE..CAMERA_MAT_INVERSE + 0x48)
             .filter(|&a| excluded(a))
             .collect();
-        let want: Vec<u32> = [0xB6FA90, 0xB6FAA0, 0xB6FAB0]
+        let want: Vec<u32> = [0xB6FA80, 0xB6FA90, 0xB6FAA0, 0xB6FAB0]
             .iter()
             .flat_map(|&w| w..w + 4)
             .collect();
         assert_eq!(got, want);
-        assert!(!excluded(0xB6FA80) && !excluded(0xB6FAA4));
+        assert!(!excluded(0xB6FA7C) && !excluded(0xB6FA84) && !excluded(0xB6FAA4));
         // __NLG_Destination: only the frame word, not the signature/code/info words
         let got: Vec<u32> = (0x8E2B80..0x8E2B90).filter(|&a| excluded(a)).collect();
         assert_eq!(got, (0x8E2B8C..0x8E2B90).collect::<Vec<u32>>());
