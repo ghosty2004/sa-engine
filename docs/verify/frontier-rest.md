@@ -8,23 +8,4 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 
 | crate | subsystem | functions |
 |---|---|---|
-| sa-rwcore | RW | 4 |
-| sa-render | RENDER | 2 |
-| sa-veh | VEH | 1 |
-| **total** | | 7 |
-
-## sa-rwcore / RW (4)
-
-- 0x7f2930 (unnamed) (unknown)
-- 0x7cec40 (unnamed) (unknown)
-- 0x7f2720 RwMatrixQueryRotate (specified)
-- 0x7ce990 RtBMPImageWrite (specified)
-
-## sa-render / RENDER (2)
-
-- 0x4aa930 FxSystem_c::ForAllParticles (specified)
-- 0x4aa9a0 FxSystem_c::UpdateBoundingBoxCB (specified)
-
-## sa-veh / VEH (1)
-
-- 0x6f5f00 CTrain::FindNextStationPositionInDirection (specified)
+| **total** | | 0 |

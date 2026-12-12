@@ -248,3 +248,5 @@ address,name,subsystem,role,confidence,evidence
 0x5d0570,JPegPlugin::ScanlineToRaster,UNK-game,,high,"pixels [first,last) of the decoded scanline 0xbd0170 (4-byte slots) through RwRGBAToPixel 0x803740 to the locked raster cursor 0xbd0160; called per scanline by JPegDecompressToRaster 0x5d05f0 (FRONTIER-2 rest)"
 0x803740,RwRGBAToPixel,RW,,high,"RwGlobals standard function +0x50 (rwSTANDARDRGBTOPIXEL) called as (&pixel, rgba, format), the pixel returned; RW 3.6 RwRGBAToPixel (FRONTIER-2 rest)"
 0x407670,CDirectory::`scalar deleting destructor',CORE,,high,"CDirectory::Destructor 0x5322d0, operator delete when flags & 1 (FRONTIER-2 rest)"
+0x7cec40,_rtBMPImageWriteRow,RW,,medium,packs one image row (4/8/32-bit) into the buffer and writes it padded to 4 bytes; called per row by RtBMPImageWrite 0x7ce990 (FRONTIER-2 rest)
+0x7f2930,_rwMatrixQueryRotateHalfTurnAxis,RW,,medium,"half-turn axis from the largest diagonal element, normalised with _rwInvSqrt; called by RwMatrixQueryRotate 0x7f2720 when len <= 0.01 and w <= 0 (FRONTIER-2 rest)"

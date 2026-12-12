@@ -22,6 +22,8 @@ use sa_stream::bindings::remove_txd_slot;
 use sa_world::bindings::fx_prt_mult_ctor;
 
 orig! {
+    /// a `ForAllParticles` callback `(particle, 0, &data)` through its pointer
+    fn particle_cb(f: u32, p: GPtr<u8>, zero: u32, data: GPtr<u32>) = cdecl dyn => unported;
     /// `FxMemoryPool_c::~FxMemoryPool_c()` (0x4A9C20, a lone `ret`)
     fn memory_pool_dtor(this: GPtr<u8>) = thiscall 0x4A9C20 => unported;
     /// `List_c::GetItemOffset(bool fromHead, int32 n)` (0x4A9010)
@@ -353,7 +355,57 @@ pub fn fx_add_wood(this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, amount: i32, br
     }
 }
 
+/// `FxSystem_c::ForAllParticles(callback, data)` (0x4AA930, thiscall, `ret 8`): for each primitive of the
+/// blueprint (+8: count +0x1B, signed; array +0x1C) not flagged (+4), every particle of its list (+0x20, next
+/// +4) owned by this system (+0x28) goes to `callback(particle, 0, &data)`. The number of calls.
+#[hook(addr = 0x4AA930, conv = thiscall, name = "FxSystem_c::ForAllParticles", expect = "53 8B D9 8B 43 08",
+       unverified = "frontier-rest-8", route = "L2", hazards = "none")]
+pub fn for_all_particles(this: GPtr<u8>, callback: u32, data: u32) -> u32 {
+    let mut data = data;
+    let mut calls = 0u32;
+    let bp = |sys: GPtr<u8>| GPtr::<u8>::from_addr(rd::<u32>(sys, 8) as usize);
+    let prim = |i: i32| GPtr::<u8>::from_addr(rd::<u32>(GPtr::from_addr(rd::<u32>(bp(this), 0x1C) as usize), i as isize * 4) as usize);
+    let mut i = 0i32;
+    while i < rd::<i8>(bp(this), 0x1B) as i32 {
+        let mut p = rd::<u32>(prim(i), 0x20);
+        while p != 0 {
+            let particle = GPtr::<u8>::from_addr(p as usize);
+            if rd::<u8>(prim(i), 4) == 0 && rd::<u32>(particle, 0x28) == this.addr() as u32 {
+                particle_cb(callback, particle, 0, GPtr::from_raw(&mut data));
+                calls += 1;
+            }
+            p = rd::<u32>(particle, 4);
+        }
+        i += 1;
+    }
+    calls
+}
+
+/// `FxSystem_c::UpdateBoundingBoxCB(particle, flag, box)` (0x4AA9A0, cdecl): with `flag` 0 the box (`*box`:
+/// min x, max x, min y, max y, min z, max z) grows to the particle's position (+0x10). EAX is left as the
+/// original leaves it only for `flag` != 0 (the one caller ignores it).
+#[hook(addr = 0x4AA9A0, conv = cdecl, name = "FxSystem_c::UpdateBoundingBoxCB", expect = "8B 44 24 08 85 C0",
+       unverified = "frontier-rest-8", route = "L2", hazards = "none")]
+pub fn update_bounding_box_cb(particle: GPtr<u8>, flag: u32, bbox: GPtr<u32>) -> u32 {
+    if flag != 0 {
+        return flag;
+    }
+    for axis in 0..3isize {
+        let b = GPtr::<u8>::from_addr(bbox.read() as usize);
+        let v = rd::<f32>(particle, 0x10 + 4 * axis);
+        if v < rd::<f32>(b, 8 * axis) {
+            wr::<f32>(b, 8 * axis, v);
+        }
+        if v > rd::<f32>(b, 8 * axis + 4) {
+            wr::<f32>(b, 8 * axis + 4, v);
+        }
+    }
+    0
+}
+
 pub const HOOKS: &[HookReg] = &[
+    HOOK_FOR_ALL_PARTICLES,
+    HOOK_UPDATE_BOUNDING_BOX_CB,
     HOOK_FX_DESTRUCTOR,
     HOOK_FX_EXIT_STATIC_SYSTEMS,
     HOOK_FX_EXIT_ENTITY_SYSTEMS,
