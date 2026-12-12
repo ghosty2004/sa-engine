@@ -367,7 +367,119 @@ pub fn bmp_decode_row(img: GPtr<u8>, y: i32, src: GPtr<u8>, bpp: i32, rle: i32) 
 }
 
 /// Every `#[hook]` of this module.
-pub const HOOKS: &[HookReg] = &[HOOK_RT_BMP_IMAGE_READ, HOOK_BMP_DECODE_ROW];
+fn write_bytes(s: GPtr<u8>, bytes: &mut [u8]) {
+    crate::bindings::rw_stream_write(s, GPtr::from_raw(bytes.as_mut_ptr()), bytes.len() as u32);
+}
+
+fn write_i32(s: GPtr<u8>, v: u32) {
+    let mut v = v;
+    crate::bindings::rw_stream_write_int32(s, GPtr::from_raw(&mut v).cast(), 4);
+}
+
+fn write_i16(s: GPtr<u8>, v: u32) {
+    let mut v = v;
+    let p = GPtr::<u32>::from_raw(&mut v).addr() as u32;
+    crate::generated::rw_stream_generated::g_rw_stream_write_int16_7ed480(s.addr() as u32, p, 2);
+}
+
+/// The BMP palette size of a depth: `(1 << depth) * 4` up to 8 bits, else none.
+fn palette_bytes(depth: u32) -> u32 {
+    if depth <= 8 { (1u32 << depth) << 2 } else { 0 }
+}
+
+/// `RtBMPImageWrite(image, filename)` (0x7CE990): a file stream (null: null); `BM`, the file size (rows
+/// padded to 4 bytes, the palette, the 0x36-byte headers), the info header (depth 24 without a palette;
+/// 8 bits and below the palette as B, G, R, 0xFF), then the rows bottom-up through 0x7CEC40 into a
+/// `width * 3` buffer (RwMalloc hint 0x10000, not checked); the stream closed. The image.
+#[hook(addr = 0x7CE990, conv = cdecl, name = "RtBMPImageWrite", expect = "8B 44 24 08 83 EC 30",
+       unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes", note = "writes a file")]
+pub fn bmp_image_write(image: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
+    let s = stream_open(2, 2, filename);
+    if s.is_null() {
+        return GPtr::NULL;
+    }
+    let (width, height) = (rd::<u32>(image, 4), rd::<u32>(image, 8));
+    let palette = rd::<u32>(image, 0x18);
+    let depth = if palette != 0 { rd::<u32>(image, 0xC) } else { 0x18 };
+    write_bytes(s, &mut [b'B']);
+    write_bytes(s, &mut [b'M']);
+    let row = (width.wrapping_mul(depth).wrapping_add(0x1F) >> 3) & 0x1FFF_FFFC;
+    write_i32(s, row.wrapping_mul(height).wrapping_add(palette_bytes(depth)).wrapping_add(0x36));
+    write_i16(s, 0);
+    write_i16(s, 0);
+    write_i32(s, palette_bytes(depth) + 0x36);
+    for v in [0x28, width, height] {
+        write_i32(s, v);
+    }
+    write_i16(s, 1);
+    write_i16(s, depth);
+    for _ in 0..4 {
+        write_i32(s, 0);
+    }
+    if depth <= 8 {
+        let n = 1u32 << depth;
+        write_i32(s, n);
+        write_i32(s, n);
+        for k in 0..n {
+            let c = p8(palette.wrapping_add(4 * k));
+            write_bytes(s, &mut [rd::<u8>(c, 2), rd::<u8>(c, 1), rd::<u8>(c, 0), 0xFF]);
+        }
+    } else {
+        write_i32(s, 0);
+        write_i32(s, 0);
+    }
+    let buf = rw_malloc(width.wrapping_mul(3), 0x1_0000);
+    let mut y = height as i32 - 1;
+    while y >= 0 {
+        bmp_write_row(s, image, y, depth, buf);
+        y -= 1;
+    }
+    rw_free(buf);
+    stream_close(s, GPtr::NULL);
+    image
+}
+
+/// One BMP row (0x7CEC40, cdecl): row `y` of the image packed into `buf` (4 bits: pairs of pixels into
+/// nibbles, `width / 2` bytes; 8 bits: copied; else 32-bit RGBA to B, G, R), written, then zero bytes up
+/// to a multiple of 4. The bytes written.
+#[hook(addr = 0x7CEC40, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 44 24 10 53 55 56",
+       unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes")]
+pub fn bmp_write_row(s: GPtr<u8>, image: GPtr<u8>, y: i32, depth: u32, buf: GPtr<u8>) -> u32 {
+    let width = rd::<i32>(image, 4);
+    let src = p8(rd::<u32>(image, 0x10).wrapping_mul(y as u32).wrapping_add(rd::<u32>(image, 0x14)));
+    let mut n = match depth {
+        4 => {
+            let mut i = 0;
+            while i < width {
+                let v = (rd::<u8>(src, i as isize) << 4) | rd::<u8>(src, i as isize + 1);
+                buf.byte_add((i >> 1) as isize).write(v);
+                i += 2;
+            }
+            (width >> 1) as u32
+        }
+        8 => {
+            sa_core::field::copy_bytes(buf, src, width as u32);
+            width as u32
+        }
+        _ => {
+            for i in 0..width.max(0) as isize {
+                for c in 0..3 {
+                    buf.byte_add(3 * i + 2 - c).write(rd::<u8>(src, 4 * i + c));
+                }
+            }
+            (width as u32).wrapping_mul(3)
+        }
+    };
+    crate::bindings::rw_stream_write(s, buf, n);
+    while n & 3 != 0 {
+        write_bytes(s, &mut [0]);
+        n += 1;
+    }
+    n
+}
+
+pub const HOOKS: &[HookReg] =
+    &[HOOK_RT_BMP_IMAGE_READ, HOOK_BMP_DECODE_ROW, HOOK_BMP_IMAGE_WRITE, HOOK_BMP_WRITE_ROW];
 
 /// No globals.
 pub const GLOBALS: &[GlobalDesc] = &[];
