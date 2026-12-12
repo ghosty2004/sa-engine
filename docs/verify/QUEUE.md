@@ -27,6 +27,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-a23 | 1 | COLL | 1128c8a5 | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | frontier2-a26 | 5 | WEAPON | 09240e00 | master | 5 | 0 | 0 | 0 | 0 | L2 5 |
 | frontier2-a9-r | 2 | AI | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
+| frontier2-ai1 | 5 | AI | e3e6d31c | worktree-agent-a90964cdface79397 | 5 | 0 | 0 | 0 | 0 | L2 5 |
 | frontier2-b12-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-b16 | 3 | VEH | 830d7883 | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | frontier2-c1-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -35,8 +36,13 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-c2-r | 2 | AI, MATH | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
 | frontier2-c24 | 3 | RENDER | d2a69cfa | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | frontier2-c27 | 1 | RW | 315e3940 | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| frontier2-data-1 | 20 | AI, RW, UNK-game | db4658ed | worktree-agent-a68b96ec4c15e8b53 | 20 | 0 | 0 | 0 | 0 | L2 20 |
-| frontier2-data-2 | 21 | AI, RENDER, SCRIPT, UNK-game, WORLD | db4658ed | worktree-agent-a68b96ec4c15e8b53 | 21 | 0 | 0 | 0 | 0 | L3-only 21 |
+| frontier2-data-1 | 20 | AI, RW, UNK-game | db4658ed | master | 20 | 0 | 0 | 0 | 0 | L2 20 |
+| frontier2-data-2 | 21 | AI, RENDER, SCRIPT, UNK-game, WORLD | db4658ed | master | 21 | 0 | 0 | 0 | 0 | L3-only 21 |
+| frontier2-game1 | 12 | RW, UNK-game | ea4c9cd9 | worktree-agent-a90964cdface79397 | 12 | 0 | 0 | 0 | 0 | L2 11, split 1 |
+| frontier2-rw1 | 40 | RW | d7049ba2 | worktree-agent-a90964cdface79397 | 40 | 0 | 0 | 0 | 0 | L2 40 |
+| frontier2-rw2 | 16 | RW | 0546051e | worktree-agent-a90964cdface79397 | 16 | 0 | 0 | 0 | 0 | L2 16 |
+| frontier2-veh1 | 1 | VEH | 191d5c5a | worktree-agent-a90964cdface79397 | 1 | 0 | 0 | 0 | 0 | L2 1 |
+| frontier2-world1 | 3 | UNK-game, WORLD | eb71516d | worktree-agent-a90964cdface79397 | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | intro-ai-1 | 1 | AI | 0657df0a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | intro2-1-r | 4 | RW | db7aa84f | master | 4 | 0 | 0 | 0 | 0 | L2 4 |
 | intro3-11-r | 1 | WORLD | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -477,6 +483,25 @@ SA_UNVERIFIED=frontier2-a9-r LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-a9-
 | 0x67B7F0 | `CTaskSimpleJetPack::DoJetPackEffect` | written | L2 | heap-writes |
 | 0x67F6A0 | `CTaskSimpleJetPack::RenderJetPack` | written | L2 | x87-transcendental,heap-writes |
 
+## frontier2-ai1
+
+5 hooks in sa-ai; hazards: heap-writes (5); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-ai1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-ai1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-ai1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-ai1
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x496080 | `CTaskComplexSeekEntityRadiusAngleOffset::CreateNextSubTask` | written | L2 | heap-writes |
+| 0x496270 | `CTaskComplexSeekEntityRadiusAngleOffset::CreateSubTask` | written | L2 | heap-writes |
+| 0x496600 | `CTaskComplexSeekEntityRadiusAngleOffset::CreateFirstSubTask` | written | L2 | heap-writes |
+| 0x496760 | `CTaskComplexSeekEntityRadiusAngleOffset::ControlSubTask` | written | L2 | heap-writes |
+| 0x496DC0 | `FUN_00496dc0` | written | L2 | heap-writes |
+
 ## frontier2-b12-r
 
 1 hooks in sa-veh; hazards: heap-writes (1), x87-transcendental (1); recordings calling them: air-water (1), driving (1), police-gang (1), world-cheats (1).
@@ -672,6 +697,148 @@ SA_UNVERIFIED=frontier2-data-2 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-d
 | 0x856920 | `__dtor_CTaskSequences__ms_taskSequence` | written | L3-only | heap-writes |
 | 0x856A90 | `__dtor_CScripted2dEffects__ms_userLists` | written | L3-only | heap-writes |
 | 0x856AB0 | `__dtor_CScripted2dEffects__ms_effectPairs` | written | L3-only | heap-writes |
+
+## frontier2-game1
+
+12 hooks in sa-core, sa-render; hazards: heap-writes (7); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-game1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-game1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-game1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-game1
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x5617A0 | `GetOSWPerformanceTime` | written | split | none |
+| 0x59CDE0 | `BreakablePlugin::BreakableStreamWrite` | written | L2 | none |
+| 0x5D0280 | `FUN_005d0280` | written | L2 | heap-writes |
+| 0x5D02D0 | `FUN_005d02d0` | written | L2 | heap-writes |
+| 0x5D63E0 | `CCustomBuildingDNPipeline::CustomPipeReinstanceCB` | written | L2 | heap-writes |
+| 0x5D77A0 | `CCustomBuildingPipeline::CustomPipeReinstanceCB` | written | L2 | heap-writes |
+| 0x5D8490 | `CCustomCarEnvMapPipeline::CustomPipeInstanceCB` | written | L2 | heap-writes |
+| 0x5D8CD0 | `CCustomCarEnvMapPipeline::pluginEnvMatStreamWriteCB` | written | L2 | none |
+| 0x5D8D60 | `CCustomCarEnvMapPipeline::pluginSpecMatStreamWriteCB` | written | L2 | none |
+| 0x7336F0 | `CVisibilityPlugins::VehicleVisibilityCB` | written | L2 | none |
+| 0x734C60 | `RwHelper::atomicConvertGeometryToTL` | written | L2 | heap-writes |
+| 0x734CE0 | `RwHelper::atomicConvertGeometryToTS` | written | L2 | heap-writes |
+
+## frontier2-rw1
+
+40 hooks in sa-rwcore; hazards: heap-writes (26); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-rw1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-rw1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-rw1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-rw1
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x749520 | `_rpClumpDestructor` | written | L2 | heap-writes |
+| 0x7496A0 | `_rpAtomicDestructor` | written | L2 | heap-writes |
+| 0x74BCC0 | `FUN_0074bcc0` | written | L2 | heap-writes |
+| 0x74EEC0 | `_rpSectorDefaultRenderCallBack` | written | L2 | heap-writes |
+| 0x74F590 | `_rpWorldRenderSectorCB` | written | L2 | heap-writes |
+| 0x750EA0 | `cb_BINMESHPLUGIN_RpWorldSector_StreamWrite` | written | L2 | none |
+| 0x750ED0 | `cb_BINMESHPLUGIN_RpWorldSector_StreamRead` | written | L2 | heap-writes |
+| 0x750F00 | `cb_BINMESHPLUGIN_RpWorldSector_StreamGetSize` | written | L2 | none |
+| 0x751390 | `_rpWorldAddAtomicSetWorldCB` | written | L2 | heap-writes |
+| 0x751420 | `_rpWorldAddCameraCB` | written | L2 | heap-writes |
+| 0x751500 | `_rpWorldRemoveAtomicCB` | written | L2 | heap-writes |
+| 0x7515A0 | `_rpWorldRemoveLightCB` | written | L2 | heap-writes |
+| 0x75E230 | `_rpGeometrySortByMaterialCompare` | written | L2 | none |
+| 0x761C50 | `RpWorldSectorRender` | written | L2 | heap-writes |
+| 0x761DA0 | `cb_RIGHTTORENDER_RpWorld_StreamWrite` | written | L2 | none |
+| 0x761E40 | `cb_RIGHTTORENDER_RpWorldSector_StreamWrite` | written | L2 | none |
+| 0x7C48D0 | `cb_HANIMPLUGIN_RwFrame_StreamWrite` | written | L2 | none |
+| 0x7C5CA0 | `RpHAnimKeyFrameInterpolate` | written | L2 | heap-writes |
+| 0x7C60C0 | `RpHAnimKeyFrameBlend` | written | L2 | heap-writes |
+| 0x7C64C0 | `RpHAnimKeyFrameStreamRead` | written | L2 | heap-writes |
+| 0x7C6540 | `RpHAnimKeyFrameStreamWrite` | written | L2 | none |
+| 0x7C65C0 | `RpHAnimKeyFrameMulRecip` | written | L2 | heap-writes |
+| 0x7C6720 | `RpHAnimKeyFrameAdd` | written | L2 | heap-writes |
+| 0x7CBB70 | `cb_UVANIMPLUGIN_RpMaterial_StreamWrite` | written | L2 | none |
+| 0x7CBF20 | `cb_UVANIMPLUGIN_RpMaterial_StreamGetSize` | written | L2 | none |
+| 0x7CBFD0 | `_rpUVAnimCustomDataStreamWrite` | written | L2 | none |
+| 0x7CC6A0 | `RpUVAnimParamKeyFrameBlend` | written | L2 | heap-writes |
+| 0x7CC920 | `RpUVAnimKeyFrameStreamWrite` | written | L2 | none |
+| 0x7CC9D0 | `RpUVAnimKeyFrameStreamGetSize` | written | L2 | none |
+| 0x7CCB30 | `RpUVAnimLinearKeyFrameMulRecip` | written | L2 | heap-writes |
+| 0x7CD410 | `RtAnimAnimationStreamWrite` | written | L2 | none |
+| 0x7CD4D0 | `RtAnimAnimationStreamGetSize` | written | L2 | none |
+| 0x7ED670 | `_rwV3dTransformPointsDefault` | written | L2 | heap-writes |
+| 0x7ED730 | `_rwV3dTransformPointDefault` | written | L2 | heap-writes |
+| 0x7ED7D0 | `_rwV3dTransformVectorsDefault` | written | L2 | heap-writes |
+| 0x7ED880 | `_rwV3dTransformVectorDefault` | written | L2 | heap-writes |
+| 0x80D070 | `_rwSSEV3dTransformPoints` | written | L2 | heap-writes |
+| 0x80D180 | `_rwSSEV3dTransformVectors` | written | L2 | heap-writes |
+| 0x80D280 | `_rwSSEV3dTransformPoint` | written | L2 | heap-writes |
+| 0x80D370 | `_rwSSEV3dTransformVector` | written | L2 | heap-writes |
+
+## frontier2-rw2
+
+16 hooks in sa-rwcore; hazards: heap-writes (11); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-rw2 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-rw2 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-rw2 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-rw2
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x7C6C30 | `cb_SKINPLUGIN_RpGeometry_StreamWrite` | written | L2 | none |
+| 0x7C72A0 | `cb_SKINPLUGIN_RpAtomic_StreamRead` | written | L2 | heap-writes |
+| 0x7C8840 | `FUN_007c8840` | written | L2 | none |
+| 0x7C8B50 | `FUN_007c8b50` | written | L2 | none |
+| 0x7CFDE0 | `_rtPNGReadData` | written | L2 | heap-writes |
+| 0x7EDE20 | `cb_VECTORMODULE_RwEngine_Close` | written | L2 | heap-writes |
+| 0x7F3D00 | `cb_TEXTUREMODULE_RwEngine_Close` | written | L2 | heap-writes |
+| 0x7F4080 | `FUN_007f4080` | written | L2 | heap-writes |
+| 0x7F5140 | `FUN_007f5140` | written | L2 | heap-writes |
+| 0x804B70 | `_rwTexDictionaryTextureWriteCB` | written | L2 | heap-writes |
+| 0x807D80 | `cb_RESOURCESMODULE_RwEngine_Close` | written | L2 | heap-writes |
+| 0x8081F0 | `RwResourcesEmptyArena` | written | L2 | heap-writes |
+| 0x8083F0 | `FUN_008083f0` | written | L2 | heap-writes |
+| 0x80FFB0 | `FUN_0080ffb0` | written | L2 | heap-writes |
+| 0x8111F0 | `cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamWrite` | written | L2 | none |
+| 0x811970 | `cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamGetSize` | written | L2 | none |
+
+## frontier2-veh1
+
+1 hooks in sa-veh; hazards: heap-writes (1); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-veh1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-veh1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-veh1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-veh1
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x6C0390 | `CBmx::LaunchBunnyHopCB` | written | L2 | heap-writes |
+
+## frontier2-world1
+
+3 hooks in sa-world; hazards: heap-writes (3); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-world1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-world1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-world1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-world1
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x439B20 | `CCheat::MayhemCheat` | written | L2 | heap-writes |
+| 0x453E40 | `CPhoneInfo::PhonePickUpCB` | written | L2 | heap-writes |
+| 0x453F40 | `CPhoneInfo::PhonePutDownCB` | written | L2 | heap-writes |
 
 ## intro-ai-1
 
