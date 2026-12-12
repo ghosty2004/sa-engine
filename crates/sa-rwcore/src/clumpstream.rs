@@ -123,7 +123,7 @@ fn set_geometry_inline(a: GPtr<u8>, geo: u32) {
 /// than 16 bytes overflows the original's stack local; the port reads it into a buffer of its length
 /// and keeps the first 16 bytes (the rest read in further `RwStreamRead` calls).
 #[hook(addr = 0x74B060, conv = cdecl, name = "_rpClumpAtomicStreamRead", expect = "83 EC 20 8D 44 24 00",
-       unverified = "std4-load-2-r", route = "L2", hazards = "heap-writes", recs = "new-game")]
+       route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn atomic_stream_read(s: GPtr<u8>, fl: GPtr<u8>, gl: GPtr<u8>) -> GPtr<u8> {
     let mut len: u32 = 0;
     let mut ver: u32 = 0;

@@ -59,7 +59,6 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | mvpa-ai-1-r | 2 | AI | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
 | mvpa-ai-2-r | 3 | AI, UNK-game | db7aa84f | master | 0 | 0 | 0 | 3 | 0 | L2 3 |
 | mvpa-render-2 | 1 | RENDER | c4428cec | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
-| mvpb-anim-1-r | 1 | ANIM | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | mvpb-render-1-r | 8 | RENDER | db7aa84f | master | 0 | 0 | 0 | 8 | 0 | L2 4, L3-only 4 |
 | mvpb-veh-1-r | 2 | VEH | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
 | mvpb-veh-5 | 1 | VEH | c4428cec | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
@@ -89,7 +88,6 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | native-22-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | popw4-drive-1-r | 1 | POP | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | regconv-ped-1-r | 2 | PED, UNK-game | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
-| regconv-rw-1-r | 1 | UNK-game | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | renderbig2-3 | 1 | RENDER | 31535a95 | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | rw5-core-2 | 17 | RW | 396e15ef | master | 0 | 0 | 0 | 17 | 0 | L2 9, L3-only 5, split 3 |
 | samp-render-1-r | 1 | CALLED-ONLY | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -110,7 +108,6 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | std4-d3d9-4 | 1 | RW | 31535a95 | master | 1 | 0 | 0 | 0 | 0 | L3-only 1 |
 | std4-data-1-r | 1 | AI | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | std4-data-2-r | 2 | MATH | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L1-pure 2 |
-| std4-load-2-r | 1 | RW | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | std4-rxpipe-1-r | 1 | RW | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | std5-ctor-1-r | 1 | UNK-game | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | std5-math-1-r | 1 | MATH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -1198,21 +1195,6 @@ SA_UNVERIFIED=mvpa-render-2 LANE=$LANE tools/e2e/port-l2.sh batch:mvpa-render-2 
 |---|---|---|---|---|
 | 0x4A4460 | `FxEmitter_c::Update_Reversed` | L3-batch | L2 | none |
 
-## mvpb-anim-1-r
-
-1 hooks in sa-anim; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpb-anim-1-r $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpb-anim-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpb-anim-1-r $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag mvpb-anim-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5B04D0 | `CCutsceneMgr::FinishCutscene` | L3-batch | L2 | heap-writes |
-
 ## mvpb-render-1-r
 
 8 hooks in sa-render; hazards: heap-writes (2), x87-transcendental (1); recordings calling them: air-water (8), anim-input (8), c-bug (8), car-ai (8), driving (8), grove-walk (6), menus-hud (8), menus-map-controls (8), pause-restart (8), police-gang (8), save-load (8), weapon-combat (8), world-cheats (8).
@@ -1680,21 +1662,6 @@ SA_UNVERIFIED=regconv-ped-1-r LANE=$LANE tools/e2e/port-l2.sh batch:regconv-ped-
 | 0x561FF0 | `FUN_00561ff0` | L3-batch | L2 | none |
 | 0x5E37C0 | `FUN_005e37c0` | L3-batch | L2 | heap-writes |
 
-## regconv-rw-1-r
-
-1 hooks in sa-rwcore; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), boot (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh regconv-rw-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=regconv-rw-1-r LANE=$LANE tools/e2e/port-l2.sh batch:regconv-rw-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag regconv-rw-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x4CB7C0 | `FUN_004cb7c0` | L3-batch | L2 | heap-writes |
-
 ## renderbig2-3
 
 1 hooks in sa-render; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
@@ -2038,21 +2005,6 @@ SA_UNVERIFIED=std4-data-2-r LANE=$LANE tools/e2e/port-l2.sh batch:std4-data-2-r 
 |---|---|---|---|---|
 | 0x40EDE0 | `CBox::Set` | written | L1-pure | none |
 | 0x40FD10 | `CColSphere::Set` | written | L1-pure | none |
-
-## std4-load-2-r
-
-1 hooks in sa-rwcore; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), new-game (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh std4-load-2-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=std4-load-2-r LANE=$LANE tools/e2e/port-l2.sh batch:std4-load-2-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag std4-load-2-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x74B060 | `_rpClumpAtomicStreamRead` | L3-batch | L2 | heap-writes |
 
 ## std4-rxpipe-1-r
 

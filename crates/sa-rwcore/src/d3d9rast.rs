@@ -267,7 +267,7 @@ pub fn check_raster_format(flags: u32, r: GPtr<u8>) -> u32 {
 /// failure frees the palette (index released) and returns 0; a palettised success joins the
 /// video-memory list.
 #[hook(addr = 0x4CB7C0, conv = reg("args = stack edi"), name = "FUN_004cb7c0", expect = "8B 4C 24 04 33 C0",
-       unverified = "regconv-rw-1-r", route = "L2", hazards = "heap-writes", recs = "boot",
+       route = "L2", hazards = "heap-writes", recs = "boot",
        note = "register convention, raster on the stack (caller pops), EDI = extension (HARNESS-5; was a phase B #[native])")]
 pub fn create_texture_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
     let fmt = (rd::<u8>(r, 0x23) as u32) << 8;
