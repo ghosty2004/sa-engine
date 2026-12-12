@@ -3050,7 +3050,7 @@ pub fn g_task_complex_go_to_car_door_and_stand_still_constructor_645780(
 }
 
 /// `CTaskSimpleCarAlign::Constructor` (0x645B40): ctor, thiscall, `ret 16`; 46 instruction(s) matched.
-#[hook(addr = 0x645B40, conv = thiscall, name = "CTaskSimpleCarAlign::Constructor", expect = "6A FF 68 B8 23 84 00", unverified = "ai7-2-r", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x645B40, conv = thiscall, name = "CTaskSimpleCarAlign::Constructor", expect = "6A FF 68 B8 23 84 00")]
 pub fn g_task_simple_car_align_constructor_645b40(this: u32, a0: u32, a1: u32, a2: u32, a3: u32) -> u32 {
     c_61a390_t0(this);
     wr::<u32>(p(this), 0, 0x86_EC78);
@@ -3138,7 +3138,7 @@ pub fn g_task_simple_car_close_door_from_inside_constructor_646300(
 }
 
 /// `CTaskSimpleCarGetIn::Constructor` (0x646690): ctor, thiscall, `ret 12`; 34 instruction(s) matched.
-#[hook(addr = 0x646690, conv = thiscall, name = "CTaskSimpleCarGetIn::Constructor", expect = "6A FF 68 38 25 84 00", unverified = "ai7-2-r", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x646690, conv = thiscall, name = "CTaskSimpleCarGetIn::Constructor", expect = "6A FF 68 38 25 84 00")]
 pub fn g_task_simple_car_get_in_constructor_646690(this: u32, a0: u32, a1: u32, a2: u32) -> u32 {
     c_61a390_t0(this);
     wr::<u32>(p(this), 0x1C, a1);

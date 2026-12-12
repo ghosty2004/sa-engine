@@ -450,7 +450,7 @@ pub fn stats_display_script_stat_update_message(state: u32, stat: u32, change: f
 /// stores `(c.x - p.x, c.y - p.y, -p.z)` into `out`. Returns the minimum (initially 100000); a hit on the
 /// last crossing returns its unrounded `fsqrt` value.
 #[hook(addr = 0x4418E0, conv = cdecl, name = "CGameLogic::CalcDistanceToForbiddenTrainCrossing", expect = "83 EC 18 53 56",
-       unverified = "mvpd-world-2-r", route = "L2", hazards = "x87-transcendental",
+       route = "L2", hazards = "x87-transcendental",
        note = "returns the fsqrt result of the last crossing unrounded")]
 #[allow(clippy::too_many_arguments)]
 pub fn game_logic_calc_distance_to_forbidden_train_crossing(

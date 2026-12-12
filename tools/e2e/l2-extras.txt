@@ -8001,3 +8001,1076 @@ _rwD3D9VSGetInverseWorldMatrix@arg0:0x40:W
 CAERadioTrackManager::GetRadioStationNameKey@arg1:8:W
 SkinGetBonePositionsToTable@arg1:0x300:W
 FUN_00746480@arg0:4:W
+# VERIFY-PROMOTE-1 sa-ai/sa-veh/sa-world/sa-ped/sa-cam sweep: regions the split runs reported as undeclared writes.
+# Static memory as the whole .data/.bss (D: still compared as window writes); stack objects: `this` (class size
+# from catalog/fields.csv, else 0x100), pointer arguments (0x40) and the argument slots (locals reusing them).
+# CBuilding::~CBuilding
+0x404180@0x8A4000:0x3FA000:D
+# CBox::Set
+0x40EDE0@0x8A4000:0x3FA000:D
+0x40EDE0@ecx:0x18:D
+0x40EDE0@arg0:0x40:D
+0x40EDE0@slot0:4:D
+0x40EDE0@arg1:0x40:D
+0x40EDE0@slot1:4:D
+# CColSphere::IntersectRay
+0x40FF20@ecx:0x14:D
+0x40FF20@arg0:0x40:D
+0x40FF20@slot0:4:D
+0x40FF20@arg1:0x40:D
+0x40FF20@slot1:4:D
+0x40FF20@arg2:0x40:D
+0x40FF20@slot2:4:D
+0x40FF20@arg3:0x40:D
+0x40FF20@slot3:4:D
+# CColSphere::IntersectEdge
+0x4100E0@ecx:0x14:D
+0x4100E0@arg0:0x40:D
+0x4100E0@slot0:4:D
+0x4100E0@arg1:0x40:D
+0x4100E0@slot1:4:D
+0x4100E0@arg2:0x40:D
+0x4100E0@slot2:4:D
+0x4100E0@arg3:0x40:D
+0x4100E0@slot3:4:D
+# CCollision::ProcessLineTriangle
+0x4140F0@arg0:0x40:D
+0x4140F0@arg1:0x40:D
+0x4140F0@slot1:4:D
+0x4140F0@arg2:0x40:D
+0x4140F0@slot2:4:D
+0x4140F0@arg3:0x40:D
+0x4140F0@arg4:0x40:D
+0x4140F0@slot4:4:D
+0x4140F0@arg5:0x40:D
+0x4140F0@slot5:4:D
+0x4140F0@arg6:0x40:D
+0x4140F0@slot6:4:D
+# CEventEditableResponse::Clone
+0x420ED0@0x8A4000:0x3FA000:D
+# CCheat::StockCar2Cheat
+0x43A4C0@0x8A4000:0x3FA000:D
+# CGameLogic::CalcDistanceToForbiddenTrainCrossing
+0x4418E0@slot0:4:D
+0x4418E0@slot1:4:D
+0x4418E0@slot2:4:D
+0x4418E0@slot3:4:D
+0x4418E0@slot4:4:D
+0x4418E0@slot5:4:D
+0x4418E0@slot6:4:D
+0x4418E0@arg7:0x40:D
+0x4418E0@slot7:4:D
+# tReplayBikeBlock::MakeBikeUpdateData
+0x45C070@0x8A4000:0x3FA000:D
+# CTaskComplexSeekEntityStandard::ControlSubTask
+0x46F800@0x8A4000:0x3FA000:D
+# CEventGroup::Add-
+0x4AB420@0x8A4000:0x3FA000:D
+0x4AB420@ecx:0x4c:D
+0x4AB420@slot0:4:D
+0x4AB420@slot1:4:D
+# CInformGroupEvent::Constructor
+0x4AC350@0x8A4000:0x3FA000:D
+# CEventEditableResponse::Constructor
+0x4AC450@ecx:0x14:D
+# CEventGunShot::Constructor
+0x4AC610@ecx:0x34:D
+0x4AC610@slot0:4:D
+0x4AC610@slot1:4:D
+0x4AC610@slot2:4:D
+0x4AC610@slot3:4:D
+0x4AC610@slot4:4:D
+0x4AC610@slot5:4:D
+0x4AC610@slot6:4:D
+0x4AC610@slot7:4:D
+# CEventPedCollisionWithPed::Constructor
+0x4AC990@ecx:0x34:D
+0x4AC990@slot0:4:D
+0x4AC990@slot1:4:D
+0x4AC990@arg2:0x40:D
+0x4AC990@slot2:4:D
+0x4AC990@arg3:0x40:D
+0x4AC990@slot3:4:D
+0x4AC990@arg4:0x40:D
+0x4AC990@slot4:4:D
+0x4AC990@slot5:4:D
+0x4AC990@slot6:4:D
+# CEventObjectCollision::Constructor
+0x4ACCF0@ecx:0x30:D
+0x4ACCF0@slot0:4:D
+0x4ACCF0@slot1:4:D
+0x4ACCF0@arg2:0x40:D
+0x4ACCF0@slot2:4:D
+0x4ACCF0@arg3:0x40:D
+0x4ACCF0@slot3:4:D
+0x4ACCF0@arg4:0x40:D
+0x4ACCF0@slot4:4:D
+0x4ACCF0@slot5:4:D
+# CEventBuildingCollision::Constructor
+0x4ACF00@ecx:0x30:D
+0x4ACF00@slot0:4:D
+0x4ACF00@slot1:4:D
+0x4ACF00@arg2:0x40:D
+0x4ACF00@slot2:4:D
+0x4ACF00@arg3:0x40:D
+0x4ACF00@slot3:4:D
+0x4ACF00@arg4:0x40:D
+0x4ACF00@slot4:4:D
+0x4ACF00@slot5:4:D
+# CEventDraggedOutCar::~CEventDraggedOutCar
+0x4AD330@ecx:0x20:D
+# CEventDamage::Constructor-1
+0x4AD830@ecx:0x44:D
+0x4AD830@arg0:0x40:D
+0x4AD830@slot0:4:D
+0x4AD830@slot1:4:D
+0x4AD830@slot2:4:D
+0x4AD830@slot3:4:D
+0x4AD830@slot4:4:D
+0x4AD830@slot5:4:D
+0x4AD830@slot6:4:D
+# CEventDamage::WasHeadShot
+0x4ADD60@ecx:0x44:D
+0x4ADD60@arg0:0x40:D
+0x4ADD60@slot0:4:D
+# CEventDeath::CEventDeath
+0x4ADDF0@ecx:0x14:D
+0x4ADDF0@slot0:4:D
+# CEventDeadPed::~CEventDeadPed
+0x4ADF70@ecx:0x20:D
+# CEventGroupEvent::~CEventGroupEvent
+0x4AE070@ecx:0x14:D
+# CEventPotentialWalkIntoVehicle::Constructor
+0x4AE320@ecx:0x1c:D
+0x4AE320@slot0:4:D
+0x4AE320@slot1:4:D
+# CEventAcquaintancePed::Constructor
+0x4AF820@ecx:0x18:D
+0x4AF820@slot0:4:D
+# CEventScriptCommand::Constructor
+0x4B0A00@ecx:0x18:D
+0x4B0A00@slot0:4:D
+0x4B0A00@slot1:4:D
+0x4B0A00@slot2:4:D
+# CEventInAir::AffectsPed
+0x4B0C00@0x8A4000:0x3FA000:D
+# CEventGunShotWhizzedBy::Constructor
+0x4B1FD0@ecx:0x34:D
+0x4B1FD0@slot0:4:D
+0x4B1FD0@arg1:0x40:D
+0x4B1FD0@slot1:4:D
+0x4B1FD0@arg2:0x40:D
+0x4B1FD0@slot2:4:D
+0x4B1FD0@slot3:4:D
+# CEventAreaCodes::Constructor
+0x4B2190@ecx:0x10:D
+0x4B2190@slot0:4:D
+# CEventPlayerCommandToGroup::Constructor
+0x4B23D0@ecx:0x1c:D
+0x4B23D0@slot0:4:D
+0x4B23D0@slot1:4:D
+# CPedDamageResponseCalculator::ComputeWillKillPed
+0x4B3210@0x8A4000:0x3FA000:D
+# CEventEditableResponse::ComputeResponseTaskType-ped
+0x4B56C0@ecx:0x14:D
+0x4B56C0@arg0:0x40:D
+0x4B56C0@slot0:4:D
+0x4B56C0@slot1:4:D
+# CPedDamageResponseCalculator::ComputeDamageResponse
+0x4B5AC0@0x8A4000:0x3FA000:D
+# CEntity::SetModelIndex
+0x532AE0@0x8A4000:0x3FA000:D
+# CEntity::Add-void
+0x533020@0x8A4000:0x3FA000:D
+# CPtrListSingleLink::AddItem
+0x5335E0@0x8A4000:0x3FA000:D
+0x5335E0@ecx:0x100:D
+0x5335E0@arg0:0x40:D
+0x5335E0@slot0:4:D
+# CEntity::AttachToRwObject
+0x533ED0@0x8A4000:0x3FA000:D
+# CEntity::DetachFromRwObject
+0x533FB0@0x8A4000:0x3FA000:D
+# CEntity::DeleteRwObject
+0x534030@0x8A4000:0x3FA000:D
+# CPhysical::ProcessEntityCollision
+0x546D00@0x8A4000:0x3FA000:D
+# CPhysical::CheckCollision
+0x54D920@0x8A4000:0x3FA000:D
+# CPlaceable::InitMatrixArray
+0x54F3A0@0x8A4000:0x3FA000:D
+# CWorld::Add
+0x563220@0x8A4000:0x3FA000:D
+# CWorld::Remove
+0x563280@0x8A4000:0x3FA000:D
+# CWorld::FindObjectsInRangeSectorList<CPtrListDoubleLink<CPhysical*>>
+0x563500@arg0:0x40:D
+0x563500@slot0:4:D
+0x563500@arg1:0x40:D
+0x563500@slot1:4:D
+0x563500@slot2:4:D
+0x563500@slot3:4:D
+0x563500@arg4:0x40:D
+0x563500@slot4:4:D
+0x563500@slot5:4:D
+0x563500@arg6:0x40:D
+0x563500@slot6:4:D
+# CWorld::FindObjectsOfTypeInRangeSectorList<CPtrListDoubleLink<CPhysical*>>
+0x5635C0@slot0:4:D
+0x5635C0@arg1:0x40:D
+0x5635C0@slot1:4:D
+0x5635C0@arg2:0x40:D
+0x5635C0@slot2:4:D
+0x5635C0@slot3:4:D
+0x5635C0@slot4:4:D
+0x5635C0@arg5:0x40:D
+0x5635C0@slot5:4:D
+0x5635C0@slot6:4:D
+0x5635C0@arg7:0x40:D
+0x5635C0@slot7:4:D
+# CWorld::FindObjectsOfTypeInRange
+0x564C70@slot0:4:D
+0x564C70@arg1:0x40:D
+0x564C70@slot2:4:D
+0x564C70@slot3:4:D
+0x564C70@arg4:0x40:D
+0x564C70@slot4:4:D
+0x564C70@slot5:4:D
+0x564C70@arg6:0x40:D
+0x564C70@slot6:4:D
+0x564C70@slot7:4:D
+0x564C70@slot8:4:D
+0x564C70@slot9:4:D
+0x564C70@slot10:4:D
+0x564C70@slot11:4:D
+# CWorld::FindLodOfTypeInRange
+0x564ED0@slot0:4:D
+0x564ED0@arg1:0x40:D
+0x564ED0@slot2:4:D
+0x564ED0@slot3:4:D
+0x564ED0@arg4:0x40:D
+0x564ED0@slot4:4:D
+0x564ED0@slot5:4:D
+0x564ED0@arg6:0x40:D
+0x564ED0@slot6:4:D
+# CWorld::FindObjectsKindaColliding
+0x568B80@arg0:0x40:D
+0x568B80@slot0:4:D
+0x568B80@slot1:4:D
+0x568B80@slot2:4:D
+0x568B80@arg3:0x40:D
+0x568B80@slot3:4:D
+0x568B80@slot4:4:D
+0x568B80@arg5:0x40:D
+0x568B80@slot5:4:D
+0x568B80@slot6:4:D
+0x568B80@slot7:4:D
+0x568B80@slot8:4:D
+0x568B80@slot9:4:D
+0x568B80@slot10:4:D
+# CPlayerInfo::ArrestPlayer
+0x56E5D0@0x8A4000:0x3FA000:D
+# CPlayerInfo::MakePlayerSafe
+0x56E870@0x8A4000:0x3FA000:D
+# CPlayerInfo::FindClosestCarSectorList
+0x56F4E0@0x8A4000:0x3FA000:D
+# CEntity::ResolveReferences
+0x571A40@0x8A4000:0x3FA000:D
+# CTheZones::CreateZone
+0x5728A0@arg0:0x40:D
+0x5728A0@slot0:4:D
+0x5728A0@slot1:4:D
+0x5728A0@slot2:4:D
+0x5728A0@slot3:4:D
+0x5728A0@slot4:4:D
+0x5728A0@slot5:4:D
+0x5728A0@slot6:4:D
+0x5728A0@slot7:4:D
+0x5728A0@slot8:4:D
+0x5728A0@arg9:0x40:D
+0x5728A0@slot9:4:D
+# FurnitureGroup_c::AddSubGroup
+0x5910E0@0x8A4000:0x3FA000:D
+# BreakManager_c::Render
+0x59E6A0@0x8A4000:0x3FA000:D
+# BreakManager_c::Add
+0x59E9B0@0x8A4000:0x3FA000:D
+# CDummyObject::UpdateFromObject
+0x59EB70@0x8A4000:0x3FA000:D
+# CHandObject::ProcessControl
+0x59EC40@0x8A4000:0x3FA000:D
+# CHandObject::`scalar deleting destructor'
+0x59EFE0@0x8A4000:0x3FA000:D
+# thunk_FUN_0059f660
+0x59F000@0x8A4000:0x3FA000:D
+# CObject::CreateRwObject
+0x59F110@0x8A4000:0x3FA000:D
+# CObject::SetRelatedDummy
+0x59F160@0x8A4000:0x3FA000:D
+# CObject::RefModelInfo
+0x59F330@0x8A4000:0x3FA000:D
+# CObject::Teleport
+0x5A17B0@0x8A4000:0x3FA000:D
+# CObject
+0x5A1DF0@0x8A4000:0x3FA000:D
+# CObject::`scalar deleting destructor'
+0x5A2BD0@0x8A4000:0x3FA000:D
+# CClothesBuilder::GetTextureFromTxdAndLoadNextTxd
+0x5A5F70@arg0:0x40:D
+0x5A5F70@slot0:4:D
+0x5A5F70@slot1:4:D
+0x5A5F70@slot2:4:D
+0x5A5F70@arg3:0x40:D
+0x5A5F70@slot3:4:D
+# CClothesBuilder::ConstructGeometryAndSkinArrays
+0x5A6530@arg0:0x40:D
+0x5A6530@slot0:4:D
+0x5A6530@arg1:0x40:D
+0x5A6530@slot1:4:D
+0x5A6530@arg2:0x40:D
+0x5A6530@slot2:4:D
+0x5A6530@arg3:0x40:D
+0x5A6530@slot3:4:D
+0x5A6530@slot4:4:D
+0x5A6530@arg5:0x40:D
+0x5A6530@slot5:4:D
+0x5A6530@arg6:0x40:D
+0x5A6530@slot6:4:D
+# CCutsceneObject::SetupCarPipeAtomicsForClump
+0x5B1AB0@0x8A4000:0x3FA000:D
+# CCutsceneObject::SetModelIndex
+0x5B1B20@0x8A4000:0x3FA000:D
+# FUN_005b2090
+0x5B2090@0x8A4000:0x3FA000:D
+# FurnitureGroup_c::AddFurniture
+0x5C0230@0x8A4000:0x3FA000:D
+# CCopPed::Constructor
+0x5DDC60@0x8A4000:0x3FA000:D
+# CCopPed::Destructor
+0x5DE0D0@0x8A4000:0x3FA000:D
+# CCopPed::`scalar deleting destructor'
+0x5DE2C0@0x8A4000:0x3FA000:D
+# CPed::Initialise
+0x5DEBB0@0x8A4000:0x3FA000:D
+# CPed::DeleteRwObject
+0x5DEBF0@0x8A4000:0x3FA000:D
+# CPed::ReleaseCoverPoint
+0x5E0270@0x8A4000:0x3FA000:D
+# CEventSoundQuiet::Constructor
+0x5E05B0@ecx:0x100:D
+0x5E05B0@arg0:0x40:D
+0x5E05B0@slot0:4:D
+0x5E05B0@slot1:4:D
+0x5E05B0@slot2:4:D
+0x5E05B0@arg3:0x40:D
+0x5E05B0@slot3:4:D
+# CPed::SpecialEntityPreCollisionStuff
+0x5E3C30@ecx:0x79c:D
+0x5E3C30@arg0:0x40:D
+0x5E3C30@slot0:4:D
+0x5E3C30@slot1:4:D
+0x5E3C30@arg2:0x40:D
+0x5E3C30@slot2:4:D
+0x5E3C30@arg3:0x40:D
+0x5E3C30@slot3:4:D
+0x5E3C30@arg4:0x40:D
+0x5E3C30@slot4:4:D
+0x5E3C30@arg5:0x40:D
+0x5E3C30@slot5:4:D
+# CPed::Teleport
+0x5E4110@0x8A4000:0x3FA000:D
+# CPed::SetModelIndex
+0x5E4880@0x8A4000:0x3FA000:D
+# CPed::SetMoveAnim
+0x5E4A00@0x8A4000:0x3FA000:D
+# CPed::Render
+0x5E7680@0x8A4000:0x3FA000:D
+# CPedAttractor::ComputeAttractPos-v
+0x5EA110@ecx:0x8c:D
+0x5EA110@slot0:4:D
+0x5EA110@arg1:0x40:D
+0x5EA110@slot1:4:D
+# CPedLookAtAttractor::CPedLookAtAttractor
+0x5EE960@0x8A4000:0x3FA000:D
+# CPedGeometryAnalyser::ComputeClosestSurfacePoint-rect
+0x5F2C10@arg0:0x40:D
+0x5F2C10@slot0:4:D
+0x5F2C10@arg1:0x40:D
+0x5F2C10@slot1:4:D
+0x5F2C10@arg2:0x40:D
+0x5F2C10@slot2:4:D
+# CPedGeometryAnalyser::ComputeEntityBoundingBoxCorners
+0x5F3650@slot0:4:D
+0x5F3650@arg1:0x40:D
+0x5F3650@slot1:4:D
+0x5F3650@arg2:0x40:D
+0x5F3650@slot2:4:D
+# CPedGeometryAnalyser::ComputeEntityBoundingBoxPlanes
+0x5F3660@slot0:4:D
+0x5F3660@arg1:0x40:D
+0x5F3660@slot1:4:D
+0x5F3660@arg2:0x40:D
+0x5F3660@slot2:4:D
+0x5F3660@arg3:0x40:D
+0x5F3660@slot3:4:D
+# CPedGroupIntelligence::ComputeScriptCommandTasks
+0x5F7800@0x8A4000:0x3FA000:D
+# CPedGroupMembership::AddFollower
+0x5F8020@0x8A4000:0x3FA000:D
+# CPedGroupMembership::SetLeader
+0x5FB9C0@0x8A4000:0x3FA000:D
+# CEventPedCollisionWithPlayer::Constructor
+0x5FED40@ecx:0x34:D
+0x5FED40@slot0:4:D
+0x5FED40@slot1:4:D
+0x5FED40@slot2:4:D
+0x5FED40@slot3:4:D
+0x5FED40@slot4:4:D
+0x5FED40@slot5:4:D
+0x5FED40@slot6:4:D
+# CEventPlayerCollisionWithPed::Constructor
+0x5FEE40@ecx:0x34:D
+0x5FEE40@slot0:4:D
+0x5FEE40@slot1:4:D
+0x5FEE40@slot2:4:D
+0x5FEE40@slot3:4:D
+0x5FEE40@slot4:4:D
+0x5FEE40@slot5:4:D
+0x5FEE40@slot6:4:D
+# CDecisionSimple::MakeDecision
+0x6007A0@ecx:0x34:D
+0x6007A0@slot0:4:D
+0x6007A0@arg1:0x40:D
+0x6007A0@slot1:4:D
+0x6007A0@arg2:0x40:D
+0x6007A0@slot2:4:D
+# CDecisionMakerTypes::LoadEventIndices
+0x600840@0x8A4000:0x3FA000:D
+# CPedIntelligence::AddTaskEventResponseTemp
+0x600DE0@0x8A4000:0x3FA000:D
+# CPedIntelligence::AddTaskEventResponseNonTemp
+0x600E00@0x8A4000:0x3FA000:D
+# CPedIntelligence::SetTaskDuckSecondary
+0x601230@0x8A4000:0x3FA000:D
+# CPedIntelligence::FlushImmediately
+0x601640@0x8A4000:0x3FA000:D
+# CDecisionMakerTypesFileLoader::LoadDecisionMaker-ptr
+0x6076B0@slot0:4:D
+0x6076B0@arg1:0x40:D
+0x6076B0@slot1:4:D
+# FUN_00607a90
+0x607A90@0x8A4000:0x3FA000:D
+0x607A90@ecx:0x100:D
+0x607A90@arg0:0x40:D
+0x607A90@slot0:4:D
+0x607A90@slot1:4:D
+0x607A90@arg2:0x40:D
+0x607A90@slot2:4:D
+0x607A90@slot3:4:D
+0x607A90@arg4:0x40:D
+0x607A90@slot4:4:D
+0x607A90@arg5:0x40:D
+0x607A90@slot5:4:D
+# CPedScriptedTaskRecordData::Constructor
+0x608330@0x8A4000:0x3FA000:D
+# CPlayerPed::SetupPlayerPed
+0x60D790@0x8A4000:0x3FA000:D
+# CTaskSimpleRunAnim::ProcessPed
+0x61BAC0@0x8A4000:0x3FA000:D
+# CPed::CreateDeadPedPickupCoors-
+0x459180@0x8A4000:0x3FA000:D
+0x459180@ecx:0x79c:D
+0x459180@arg0:0x40:D
+0x459180@slot0:4:D
+0x459180@arg1:0x40:D
+0x459180@slot1:4:D
+0x459180@arg2:0x40:D
+0x459180@slot2:4:D
+# CEventDeadPed::CEventDeadPed
+0x4ADEA0@0x8A4000:0x3FA000:D
+0x4ADEA0@ecx:0x20:D
+0x4ADEA0@arg0:0x40:D
+0x4ADEA0@slot0:4:D
+0x4ADEA0@slot1:4:D
+0x4ADEA0@slot2:4:D
+# CEventPotentialWalkIntoObject::Constructor
+0x4AE5D0@0x8A4000:0x3FA000:D
+0x4AE5D0@ecx:0x1c:D
+0x4AE5D0@slot0:4:D
+0x4AE5D0@slot1:4:D
+# CEventPotentialWalkIntoPed::Constructor
+0x4AE6E0@0x8A4000:0x3FA000:D
+0x4AE6E0@ecx:0x28:D
+0x4AE6E0@slot0:4:D
+0x4AE6E0@slot1:4:D
+0x4AE6E0@slot2:4:D
+# CEventInAir::Constructor
+0x4B0CB0@ecx:0xc:D
+# CEventGotKnockedOverByCar::CEventGotKnockedOverByCar
+0x4B1B60@0x8A4000:0x3FA000:D
+0x4B1B60@ecx:0x18:D
+0x4B1B60@slot0:4:D
+# CEventEditableResponse::InformRespectedFriends
+0x4B2B00@0x8A4000:0x3FA000:D
+# CEventDamage::CloneEditable
+0x4B5D40@0x8A4000:0x3FA000:D
+# CEventEditableResponse::InformGroup
+0x4B7DF0@0x8A4000:0x3FA000:D
+# CEventHandler::ComputeDamageResponse
+0x4C0170@0x8A4000:0x3FA000:D
+# CCam::ProcessPedsDeadBaby
+0x519250@0x8A4000:0x3FA000:D
+# CWorld::FindObjectsInRange
+0x564A20@arg0:0x40:D
+0x564A20@slot0:4:D
+0x564A20@slot1:4:D
+0x564A20@slot2:4:D
+0x564A20@arg3:0x40:D
+0x564A20@slot3:4:D
+0x564A20@slot4:4:D
+0x564A20@arg5:0x40:D
+0x564A20@slot5:4:D
+0x564A20@slot6:4:D
+0x564A20@slot7:4:D
+0x564A20@slot8:4:D
+0x564A20@slot9:4:D
+0x564A20@slot10:4:D
+# CPlayerInfo::KillPlayer
+0x56E580@0x8A4000:0x3FA000:D
+# CObject::Create-dummy
+0x5A2070@0x8A4000:0x3FA000:D
+# CCivilianPed::~CCivilianPed
+0x5DDBE0@0x8A4000:0x3FA000:D
+# CPed::GiveDelayedWeapon
+0x5E89B0@0x8A4000:0x3FA000:D
+# CPedAttractor::Destructor
+0x5EC410@0x8A4000:0x3FA000:D
+# CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox-Entity
+0x5F6110@arg0:0x40:D
+0x5F6110@slot0:4:D
+0x5F6110@arg1:0x40:D
+0x5F6110@slot1:4:D
+0x5F6110@slot2:4:D
+0x5F6110@slot3:4:D
+0x5F6110@slot4:4:D
+# CPedGroupIntelligence::Process
+0x5FC4A0@0x8A4000:0x3FA000:D
+# CPedGroupPlacer::PlaceGroup
+0x5FD810@0x8A4000:0x3FA000:D
+# CPedIntelligence::Process
+0x608260@0x8A4000:0x3FA000:D
+# CPlayerPed::ProcessAnimGroups
+0x6098F0@0x8A4000:0x3FA000:D
+# CPlayerPed::ControlButtonSprint
+0x60A610@0x8A4000:0x3FA000:D
+# CPlayerPed::SetPlayerMoveBlendRatio
+0x60C520@0x8A4000:0x3FA000:D
+# CPlayerPed::SetInitialState
+0x60CD20@0x8A4000:0x3FA000:D
+# CTaskComplex
+0x61A3B0@0x8A4000:0x3FA000:D
+# CTaskSimplePlayHandSignalAnim::~CTaskSimplePlayHandSignalAnim
+0x61BD80@0x8A4000:0x3FA000:D
+# CTaskSimplePlayHandSignalAnim::ProcessPed
+0x61BDA0@0x8A4000:0x3FA000:D
+# CTaskSimpleUseGun::RemoveStanceAnims
+0x61E8E0@0x8A4000:0x3FA000:D
+# CTaskSimpleUseGun::SetPedPosition
+0x624ED0@0x8A4000:0x3FA000:D
+# CTaskSimpleUseGun::StartAnim
+0x624F30@0x8A4000:0x3FA000:D
+# CTaskComplexKillPedOnFoot::MakeAbortable
+0x625E40@0x8A4000:0x3FA000:D
+# CTaskSimpleFight::ProcessPed
+0x629920@0x8A4000:0x3FA000:D
+# CTaskSimpleUseGun::ProcessPed
+0x62A380@0x8A4000:0x3FA000:D
+# CTaskSimpleStandStill::Constructor
+0x62F310@ecx:0x20:D
+0x62F310@slot0:4:D
+0x62F310@slot1:4:D
+0x62F310@slot2:4:D
+0x62F310@slot3:4:D
+# CTaskSimpleStandStill::ProcessPed
+0x62F370@0x8A4000:0x3FA000:D
+# CTaskComplexSequence::Constructor
+0x632BD0@0x8A4000:0x3FA000:D
+# CTaskComplexBeInGroup::CreateNextSubTask
+0x632F40@0x8A4000:0x3FA000:D
+# CTaskComplexSequence
+0x6389F0@0x8A4000:0x3FA000:D
+# FUN_0063a380
+0x63A380@ecx:0x100:D
+0x63A380@slot0:4:D
+0x63A380@slot1:4:D
+0x63A380@arg2:0x40:D
+0x63A380@slot2:4:D
+0x63A380@arg3:0x40:D
+0x63A380@slot3:4:D
+0x63A380@arg4:0x40:D
+0x63A380@slot4:4:D
+0x63A380@arg5:0x40:D
+0x63A380@slot5:4:D
+# CTaskComplexEnterCar::CreateNextSubTask
+0x63E990@0x8A4000:0x3FA000:D
+# CTaskComplexLeaveCar::CreateNextSubTask
+0x6419F0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarDrive::ProcessArmBopping
+0x642AE0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarAlign::SetPedPosition
+0x645C70@0x8A4000:0x3FA000:D
+# CTaskSimpleCarOpenDoorFromOutside::SetPedPosition
+0x645F80@0x8A4000:0x3FA000:D
+# CTaskSimpleCarOpenDoorFromOutside::ComputeAnimID_ToHook
+0x645FA0@ecx:0x100:D
+0x645FA0@arg0:0x40:D
+0x645FA0@slot0:4:D
+0x645FA0@arg1:0x40:D
+0x645FA0@slot1:4:D
+# CTaskSimpleCarCloseDoorFromInside::SetPedPosition
+0x6463F0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarCloseDoorFromInside::ComputeAnimID
+0x646410@ecx:0x100:D
+0x646410@arg0:0x40:D
+0x646410@slot0:4:D
+0x646410@arg1:0x40:D
+0x646410@slot1:4:D
+# CTaskSimpleCarCloseDoorFromInside::FinishAnimCarCloseDoorFromInsideCB
+0x646490@0x8A4000:0x3FA000:D
+# CTaskSimpleCarCloseDoorFromOutside::SetPedPosition
+0x6465E0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarCloseDoorFromOutside::ComputeAnimID
+0x646600@ecx:0x100:D
+0x646600@arg0:0x40:D
+0x646600@slot0:4:D
+0x646600@arg1:0x40:D
+0x646600@slot1:4:D
+# CTaskSimpleCarGetIn::SetPedPosition
+0x6467A0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarSetPedInAsPassenger::~CTaskSimpleCarSetPedInAsPassenger
+0x647080@ecx:0x20:D
+# CTaskSimpleCarGetOut::SetPedPosition
+0x6472F0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarGetOut::ComputeAnimID_ToHook
+0x647330@ecx:0x100:D
+0x647330@arg0:0x40:D
+0x647330@slot0:4:D
+0x647330@arg1:0x40:D
+0x647330@slot1:4:D
+# CTaskSimpleCarAlign::StartAnim
+0x64AC00@0x8A4000:0x3FA000:D
+# CTaskSimpleCarOpenDoorFromOutside::StartAnim
+0x64AD90@0x8A4000:0x3FA000:D
+# CTaskSimpleCarCloseDoorFromInside::StartAnim
+0x64AFB0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarCloseDoorFromOutside::StartAnim
+0x64B080@0x8A4000:0x3FA000:D
+# CTaskSimpleCarGetIn::StartAnim
+0x64B2D0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarSetPedInAsPassenger::ProcessPed
+0x64B5D0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarSetPedInAsDriver::ProcessPed
+0x64B950@0x8A4000:0x3FA000:D
+# CTaskSimpleCarGetOut::StartAnim
+0x64BDE0@0x8A4000:0x3FA000:D
+# CTaskComplexGoToCarDoorAndStandStill::CreateFirstSubTask
+0x64D440@0x8A4000:0x3FA000:D
+# CTaskSimpleCarAlign::ProcessPed
+0x64D6D0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarOpenDoorFromOutside::ProcessPed
+0x64D710@0x8A4000:0x3FA000:D
+# CTaskSimpleCarCloseDoorFromInside::ProcessPed
+0x64D9A0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarCloseDoorFromOutside::ProcessPed
+0x64DA90@0x8A4000:0x3FA000:D
+# CTaskSimpleCarGetIn::ProcessPed
+0x64DB30@0x8A4000:0x3FA000:D
+# CTaskSimpleCarGetOut::ProcessPed
+0x64DC70@0x8A4000:0x3FA000:D
+# CCarEnterExit::RemoveCarSitAnim
+0x64F680@0x8A4000:0x3FA000:D
+# CCarEnterExit::AddInCarAnim
+0x64F720@0x8A4000:0x3FA000:D
+# CTaskUtilityLineUpPedWithCar::GetPositionToOpenCarDoor
+0x650A80@ecx:0x1c:D
+0x650A80@arg0:0x40:D
+0x650A80@slot0:4:D
+0x650A80@arg1:0x40:D
+0x650A80@slot1:4:D
+0x650A80@slot2:4:D
+0x650A80@slot3:4:D
+# CTaskComplexWalkRoundBuildingAttempt::ComputeMoveDir
+0x654B80@ecx:0x4c:D
+0x654B80@arg0:0x40:D
+0x654B80@slot0:4:D
+0x654B80@arg1:0x40:D
+0x654B80@slot1:4:D
+# CTaskSimpleEvasiveStep::StartAnim
+0x655EA0@0x8A4000:0x3FA000:D
+# CTaskSimpleEvasiveStep::ProcessPed
+0x657A60@0x8A4000:0x3FA000:D
+# CTaskComplexWalkRoundBuildingAttempt::ControlSubTask
+0x658020@0x8A4000:0x3FA000:D
+# CTaskComplexSmartFleePoint::ControlSubTask
+0x65C1E0@0x8A4000:0x3FA000:D
+# FUN_0065de60
+0x65DE60@ecx:0x100:D
+0x65DE60@arg0:0x40:D
+0x65DE60@slot0:4:D
+# CTaskComplexGangLeader::DoGangAbuseSpeech
+0x65E860@0x8A4000:0x3FA000:D
+# CTaskGangHasslePed::Constructor
+0x65FED0@ecx:0x2c:D
+0x65FED0@slot0:4:D
+0x65FED0@slot1:4:D
+0x65FED0@slot2:4:D
+0x65FED0@slot3:4:D
+# CTaskGangHasslePed::ControlSubTask
+0x65FFE0@0x8A4000:0x3FA000:D
+# CTaskComplexGangFollower::ControlSubTask
+0x662A10@0x8A4000:0x3FA000:D
+# CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateNextSubTask
+0x665080@0x8A4000:0x3FA000:D
+# CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::CreateFirstSubTask
+0x665600@0x8A4000:0x3FA000:D
+# CTaskComplexSeekEntity<CEntitySeekPosCalculatorXYOffset>::ControlSubTask
+0x665760@0x8A4000:0x3FA000:D
+# FUN_00665dc0
+0x665DC0@0x8A4000:0x3FA000:D
+# FUN_00667310
+0x667310@ecx:0x100:D
+0x667310@arg0:0x40:D
+0x667310@slot0:4:D
+# CTaskSimpleAchieveHeading::ProcessPed
+0x668060@0x8A4000:0x3FA000:D
+# CTaskComplexWander::ComputeTargetPos
+0x669F60@ecx:0x28:D
+0x669F60@arg0:0x40:D
+0x669F60@slot0:4:D
+0x669F60@arg1:0x40:D
+0x669F60@slot1:4:D
+0x669F60@arg2:0x40:D
+0x669F60@slot2:4:D
+# CTaskComplexAvoidOtherPedWhileWandering::ComputeRouteRoundSphere
+0x66A7B0@ecx:0x60:D
+0x66A7B0@arg0:0x40:D
+0x66A7B0@slot0:4:D
+0x66A7B0@arg1:0x40:D
+0x66A7B0@slot1:4:D
+# CTaskComplexTurnToFaceEntityOrCoord::Constructor-Coords
+0x66B890@0x8A4000:0x3FA000:D
+# CTaskSimpleGoToPoint::ProcessPed
+0x66D710@0x8A4000:0x3FA000:D
+# CTaskComplexFollowNodeRoute::CanGoStraightThere
+0x66EF20@0x8A4000:0x3FA000:D
+# CTaskComplexFollowNodeRoute::SetTarget
+0x671750@0x8A4000:0x3FA000:D
+# CTaskComplexFollowNodeRoute::ControlSubTask
+0x671AB0@0x8A4000:0x3FA000:D
+# CTaskComplexAvoidOtherPedWhileWandering::NearbyPedsInSphere
+0x671FE0@ecx:0x60:D
+0x671FE0@arg0:0x40:D
+0x671FE0@slot0:4:D
+0x671FE0@arg1:0x40:D
+0x671FE0@slot1:4:D
+0x671FE0@arg2:0x40:D
+0x671FE0@slot2:4:D
+0x671FE0@arg3:0x40:D
+0x671FE0@slot3:4:D
+# CTaskComplexAvoidOtherPedWhileWandering::ComputeAvoidSphere
+0x672080@ecx:0x60:D
+0x672080@arg0:0x40:D
+0x672080@slot0:4:D
+0x672080@arg1:0x40:D
+0x672080@slot1:4:D
+# CTaskSimpleGetUp::StartAnim
+0x67C770@0x8A4000:0x3FA000:D
+# CTaskSimpleFall::StartAnim
+0x67CA40@0x8A4000:0x3FA000:D
+# CTaskComplexInAirAndLand::CreateNextSubTask
+0x67CCB0@0x8A4000:0x3FA000:D
+# CTaskSimpleLand::ProcessPed
+0x67D380@0x8A4000:0x3FA000:D
+# CTaskSimpleGetUp::ProcessPed
+0x67FA80@0x8A4000:0x3FA000:D
+# CTaskSimpleFall::ProcessPed
+0x67FAF0@0x8A4000:0x3FA000:D
+# CTaskManager::FlushImmediately
+0x6818A0@0x8A4000:0x3FA000:D
+# CTaskManager::SetNextSubTask
+0x681920@0x8A4000:0x3FA000:D
+# CTaskManager::AddSubTasks
+0x681A30@0x8A4000:0x3FA000:D
+# CTaskManager::ParentsControlChildren
+0x681A80@0x8A4000:0x3FA000:D
+# CTaskManager::SetTask
+0x681AF0@0x8A4000:0x3FA000:D
+# CTaskManager::ManageTasks
+0x681C10@0x8A4000:0x3FA000:D
+# CTaskSimpleFacial::ProcessPed
+0x692E80@0x8A4000:0x3FA000:D
+# CTaskSimpleDuck::SetMoveAnim
+0x6939F0@0x8A4000:0x3FA000:D
+# CTaskSimpleDuck::ProcessPed
+0x694390@0x8A4000:0x3FA000:D
+# CTaskComplexInvestigateDeadPed::ComputeTargetPos
+0x696EE0@ecx:0x100:D
+0x696EE0@slot0:4:D
+0x696EE0@slot1:4:D
+# CEventVehicleDamageCollision::Constructor
+0x6A0620@ecx:0x100:D
+0x6A0620@slot0:4:D
+0x6A0620@slot1:4:D
+0x6A0620@slot2:4:D
+# CAutomobile::PlaceOnRoadProperly
+0x6AF420@0x8A4000:0x3FA000:D
+# CAutomobile::SetPanelDamage
+0x6B1480@0x8A4000:0x3FA000:D
+# CVehicle::DeleteRwObject
+0x6D6410@0x8A4000:0x3FA000:D
+# CVehicle::Destructor
+0x6E2B40@0x8A4000:0x3FA000:D
+# WaterCreatureManager_c::Init
+0x6E3F90@0x8A4000:0x3FA000:D
+# CSpecialPlateHandler::Find
+0x6F2D30@ecx:0xf4:D
+0x6F2D30@slot0:4:D
+0x6F2D30@arg1:0x40:D
+0x6F2D30@slot1:4:D
+# CTrain::~CTrain
+0x6F54D0@0x8A4000:0x3FA000:D
+# CTrainNode::GetLightingFromCollision
+0x6F5F80@0x8A4000:0x3FA000:D
+# CTrain::Constructor
+0x6F6030@0x8A4000:0x3FA000:D
+# CTrain::`scalar deleting destructor'
+0x6F6300@0x8A4000:0x3FA000:D
+# CTrain::InitTrains
+0x6F7440@0x8A4000:0x3FA000:D
+# CTrain::CreateMissionTrain
+0x6F7550@slot0:4:D
+0x6F7550@slot1:4:D
+0x6F7550@slot2:4:D
+0x6F7550@slot3:4:D
+0x6F7550@slot4:4:D
+0x6F7550@arg5:0x40:D
+0x6F7550@slot5:4:D
+0x6F7550@arg6:0x40:D
+0x6F7550@slot6:4:D
+0x6F7550@slot7:4:D
+0x6F7550@slot8:4:D
+0x6F7550@slot9:4:D
+# __init_CInformFriendsEventQueue__ms_informFriendsEvents
+0x84BA30@0x8A4000:0x3FA000:D
+# __init_CInformGroupEventQueue__ms_informGroupEvents
+0x84BA60@0x8A4000:0x3FA000:D
+# __init_g_c09870
+0x850F60@0x8A4000:0x3FA000:D
+# __init_CPedGroupDefaultTaskAllocators__ms_FollowAnyMeansAllocator
+0x851270@0x8A4000:0x3FA000:D
+# __init_CPedGroupDefaultTaskAllocators__ms_FollowLimitedAllocator
+0x851290@0x8A4000:0x3FA000:D
+# __init_CPedGroupDefaultTaskAllocators__ms_StandStillAllocator
+0x8512B0@0x8A4000:0x3FA000:D
+# __init_CPedGroupDefaultTaskAllocators__ms_ChatAllocator
+0x8512D0@0x8A4000:0x3FA000:D
+# __init_CPedGroupDefaultTaskAllocators__ms_RandomAllocator
+0x8512F0@0x8A4000:0x3FA000:D
+# __init_CPedGroupDefaultTaskAllocators__ms_SitInLeaderCarAllocator
+0x851310@0x8A4000:0x3FA000:D
+# __init_CPedGroups__ms_groups
+0x851330@0x8A4000:0x3FA000:D
+# __init_CPedScriptedTaskRecord__ms_scriptedTasks
+0x851680@0x8A4000:0x3FA000:D
+# __init_col1
+0x851FF0@0x8A4000:0x3FA000:D
+# __init_CTaskSequences__ms_taskSequence
+0x8520E0@0x8A4000:0x3FA000:D
+# __init_CScriptedBrainTaskStore__ms_entries
+0x852110@0x8A4000:0x3FA000:D
+# __init_ms_ClimbColModel
+0x852A10@0x8A4000:0x3FA000:D
+# __init_ms_StandUpColModel
+0x852A30@0x8A4000:0x3FA000:D
+# __init_ms_VaultColModel
+0x852A50@0x8A4000:0x3FA000:D
+# __init_ms_FindEdgeColModel
+0x852A70@0x8A4000:0x3FA000:D
+# __init_CTaskComplexFollowLeaderInFormation__ms_offsets
+0x852F10@0x8A4000:0x3FA000:D
+# __init_CCover__m_ListOfProcessedBuildings
+0x853170@0x8A4000:0x3FA000:D
+# __init_g_c1a43c
+0x853240@0x8A4000:0x3FA000:D
+# __init_g_c1a45c
+0x853260@0x8A4000:0x3FA000:D
+# __init_g_c1a4dc
+0x853280@0x8A4000:0x3FA000:D
+# CEventAcquaintancePedHate::Constructor2 (stack event object)
+0x420E70@ecx:0x18:D
+# CCheat::StockCarCheat
+0x43A4B0@0x8A4000:0x3FA000:D
+# CCheat::ApacheCheat
+0x43A550@0x8A4000:0x3FA000:D
+# CEvent::Constructor
+0x4ABFC0@ecx:0xc:D
+# CEventPedToChase::~CEventPedToChase
+0x4AF1C0@ecx:0x10:D
+# CEventPedToFlee::CEventPedToFlee
+0x4AF240@ecx:0x10:D
+0x4AF240@slot0:4:D
+# CEventKnockOffBike::Constructor-second
+0x4AFC70@ecx:0x3c:D
+# CEventKnockOffBike::Constructor-first
+0x4AFCF0@ecx:0x3c:D
+0x4AFCF0@arg0:0x40:D
+0x4AFCF0@slot0:4:D
+0x4AFCF0@arg1:0x40:D
+0x4AFCF0@slot1:4:D
+0x4AFCF0@arg2:0x40:D
+0x4AFCF0@slot2:4:D
+0x4AFCF0@slot3:4:D
+0x4AFCF0@slot4:4:D
+0x4AFCF0@slot5:4:D
+0x4AFCF0@slot6:4:D
+0x4AFCF0@slot7:4:D
+0x4AFCF0@arg8:0x40:D
+0x4AFCF0@slot8:4:D
+0x4AFCF0@slot9:4:D
+0x4AFCF0@slot10:4:D
+# CEventKnockOffBike::SetPedOutCar
+0x4AFF60@0x8A4000:0x3FA000:D
+# CEventVehicleDied::Constructor
+0x4B0D10@ecx:0x14:D
+0x4B0D10@slot0:4:D
+# CEventFireNearby::~CEventFireNearby
+0x4B1F80@ecx:0x20:D
+# CEventSeenPanickedPed::Constructor
+0x4B2080@0x8A4000:0x3FA000:D
+0x4B2080@ecx:0x18:D
+0x4B2080@slot0:4:D
+# CEventDanger::Constructor
+0x4B2600@ecx:0x1c:D
+0x4B2600@slot0:4:D
+0x4B2600@slot1:4:D
+# CEventKnockOffBike::Clone
+0x4B7590@0x8A4000:0x3FA000:D
+# CEventHandler::ComputeKnockOffBikeResponse
+0x4B9FF0@0x8A4000:0x3FA000:D
+# CPhysical::ProcessShift
+0x54DB10@0x8A4000:0x3FA000:D
+# CPhysical::TestCollision
+0x54DEC0@0x8A4000:0x3FA000:D
+# CCivilianPed::Destructor
+0x5DDC30@0x8A4000:0x3FA000:D
+# CEmergencyPed::~CEmergencyPed
+0x5DE3B0@0x8A4000:0x3FA000:D
+# CEmergencyPed::`scalar deleting destructor'
+0x5DE3E0@0x8A4000:0x3FA000:D
+# CEmergencyPed::ProcessControl
+0x5DE400@0x8A4000:0x3FA000:D
+# CPed::Destructor
+0x5E8620@0x8A4000:0x3FA000:D
+# CPedAttractor::Constructor
+0x5EDFB0@0x8A4000:0x3FA000:D
+# CPedAttractor::SetTaskForPed
+0x5EECA0@0x8A4000:0x3FA000:D
+# CPedScriptedTaskRecordData::Set-CEventScriptCommand
+0x608390@0x8A4000:0x3FA000:D
+# FUN_0061aeb0
+0x61AEB0@0x8A4000:0x3FA000:D
+# CTaskSimpleRunNamedAnim::StartAnim
+0x61BB10@0x8A4000:0x3FA000:D
+# CTaskSimpleRunNamedAnim::ProcessPed
+0x61BF20@0x8A4000:0x3FA000:D
+# CEventVehicleDamageWeapon::Constructor
+0x61C2E0@ecx:0x20:D
+0x61C2E0@slot0:4:D
+0x61C2E0@slot1:4:D
+0x61C2E0@slot2:4:D
+# FUN_00623b10
+0x623B10@0x8A4000:0x3FA000:D
+# FUN_006240b0
+0x6240B0@0x8A4000:0x3FA000:D
+# CTaskSimpleUseGun::MakeAbortable
+0x624E30@0x8A4000:0x3FA000:D
+# CTaskSimpleStandStill::ProcessPed
+0x62F370@ecx:0x20:D
+0x62F370@arg0:0x40:D
+0x62F370@slot0:4:D
+# CTaskComplexDriveToPoint::Drive
+0x645420@0x8A4000:0x3FA000:D
+# CTaskGoToVehicleAndLean::Constructor
+0x660E60@ecx:0x18:D
+0x660E60@slot0:4:D
+0x660E60@slot1:4:D
+# CTaskSimpleGoToPointFine::MakeAbortable
+0x663500@0x8A4000:0x3FA000:D
+# CTaskGoToVehicleAndLean::MakeAbortable
+0x664500@0x8A4000:0x3FA000:D
+# CTaskComplexWander::UpdatePathNodes
+0x669ED0@ecx:0x28:D
+0x669ED0@arg0:0x40:D
+0x669ED0@slot0:4:D
+0x669ED0@slot1:4:D
+0x669ED0@arg2:0x40:D
+0x669ED0@slot2:4:D
+0x669ED0@arg3:0x40:D
+0x669ED0@slot3:4:D
+0x669ED0@arg4:0x40:D
+0x669ED0@slot4:4:D
+# CTaskComplexPartnerDeal::Constructor
+0x684190@ecx:0x74:D
+0x684190@arg0:0x40:D
+0x684190@slot0:4:D
+0x684190@arg1:0x40:D
+0x684190@slot1:4:D
+0x684190@slot2:4:D
+0x684190@slot3:4:D
+0x684190@slot4:4:D
+0x684190@slot5:4:D
+0x684190@slot6:4:D
+# CHeli
+0x6C4190@0x8A4000:0x3FA000:D
+# CHeli::Render
+0x6C4400@0x8A4000:0x3FA000:D
+# CPlane::ProcessControl
+0x6C9260@0x8A4000:0x3FA000:D
+# CCheat::VortexCheat
+0x43A540@0x8A4000:0x3FA000:D
+# CCheat::QuadCheat
+0x43A560@0x8A4000:0x3FA000:D
+# CEventDeadPed::~CEventDeadPed
+0x4ADF70@0x8A4000:0x3FA000:D
+# CPedScriptedTaskRecordData::AssociateWithTask
+0x608520@0x8A4000:0x3FA000:D
+# CPlayerPed::ReApplyMoveAnims
+0x609650@0x8A4000:0x3FA000:D
+# CPlayerPed::MakeChangesForNewWeapon-
+0x60B460@0x8A4000:0x3FA000:D
+# CTaskComplexFollowNodeRoute::CreateFirstSubTask
+0x671800@0x8A4000:0x3FA000:D
+# CTaskComplexPartnerGreet::Destructor
+0x684280@ecx:0x78:D
+# CPlane::Constructor
+0x6C8E20@0x8A4000:0x3FA000:D
+# CPlane::Render
+0x6CAB70@0x8A4000:0x3FA000:D
+# CEventGroup::Add-
+0x4AB420@arg0:0x40:D
+# CEventPedToFlee::~CEventPedToFlee
+0x4B6210@0x8A4000:0x3FA000:D
+# CEventDanger::~CEventDanger
+0x4B6AD0@0x8A4000:0x3FA000:D
+# CEventPedToChase::Clone
+0x4B7360@0x8A4000:0x3FA000:D
+# CEventDanger::CloneEditable
+0x4B7C10@0x8A4000:0x3FA000:D
+# CTaskSimpleUseGun::FireGun
+0x61EB10@0x8A4000:0x3FA000:D
+# CTaskComplexEnterCar::CreateFirstSubTask
+0x643A60@0x8A4000:0x3FA000:D
+# CTaskComplexSmartFleeEntity::CreateFirstSubTask
+0x65C6F0@0x8A4000:0x3FA000:D
+# CTaskComplexPartner::CreateFirstSubTask
+0x681F20@0x8A4000:0x3FA000:D

@@ -53,7 +53,7 @@ fn copy_label(dst: GPtr<u8>, src: &[u8; 8]) {
 /// `AssignZoneInfoForThisZone(index)`), type 3: the next map zone (type byte 3); other types: nothing.
 /// The coordinates are truncated (`_ftol`) to int16 in the order x1, y1, z1, x2, y2, z2.
 #[hook(addr = 0x5728A0, conv = cdecl, name = "CTheZones::CreateZone", expect = "D9 44 24 0C 83 EC 10 D8 5C 24",
-       unverified = "std5-zones-1", route = "L2", hazards = "none", recs = "new-game")]
+       route = "L2", hazards = "none", recs = "new-game")]
 #[allow(clippy::too_many_arguments)]
 pub fn create_zone(
     label0: GPtr<u8>,

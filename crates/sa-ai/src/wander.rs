@@ -2304,7 +2304,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     /// `out.Set(radius, centre, 0, 0, 0xFF)`. The original keeps each `dy² + dx²` in its own `peds` argument slot (popped by
     /// `ret 8`).
     #[hook(addr = 0x66a320, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::ComputeSphere",
-           expect = "83 EC 10 53 56 57", unverified = "mvpk-ai-3-r", route = "L2", hazards = "x87-transcendental,stack-residue",
+           expect = "83 EC 10 53 56 57", route = "L2", hazards = "x87-transcendental,stack-residue",
            recs = "grove-walk", note = "FSQRT of the squared spread; argument slot overwritten (see doc)")]
     pub fn compute_sphere(self, out: GPtr<u8>, peds: GPtr<u8>) {
         let mut sum = [0f32; 3];

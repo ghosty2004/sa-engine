@@ -62,7 +62,7 @@ use sa_core::rdata;
 /// other, 0x100 | check)` (check = neither ped has flag 0x100; the original pushes the whole EAX) then `best =
 /// FUN_00607560(ped, type, best, other, outPed, outType)`.
 #[hook(addr = 0x607A90, conv = thiscall, name = "FUN_00607a90", expect = "83 EC 6C 8B 84 24 80 00 00 00",
-       unverified = "mvpc-ai-2-r", route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk",
+       route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk",
        note = "the fifth event type passed to FUN_006042b0 is an uninitialised stack local (modelled as 0)")]
 #[allow(clippy::too_many_arguments)]
 pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: Ped, ty: i32, ents: GPtr<u8>, n: i32, out_ped: GPtr<u8>, out_ty: GPtr<u8>) {

@@ -69,7 +69,7 @@ impl TaskSimpleCarWaitToSlowDown {
     /// `CTaskSimpleCarWaitToSlowDown::~CTaskSimpleCarWaitToSlowDown()` (0x646A00, SEH frame, no `delete`): vtable
     /// 0x86ED98, `CleanUpOldReference(&+8)` with a vehicle, then the `CTaskSimple` destructor (PORT-AI-8, ai7-3).
     #[hook(addr = 0x646A00, conv = thiscall, name = "CTaskSimpleCarWaitToSlowDown::Destructor", expect = "6A FF 68 D8 25 84 00",
-           unverified = "ai7-3-r", route = "L2", hazards = "heap-writes")]
+           route = "L2", hazards = "heap-writes")]
     pub fn destructor(self) {
         self.vtable().write(0x86_ED98);
         let v = self.target_vehicle().get().ptr();

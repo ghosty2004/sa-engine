@@ -7781,7 +7781,7 @@ pub fn g_task_complex_arrest_ped_make_abortable_68ba60(this: u32, a0: u32, a1: u
 }
 
 /// `CTaskComplexPolicePursuit::MakeAbortable` (0x68BAB0): make-abortable, thiscall, `ret 12`; 3 instruction(s) matched.
-#[hook(addr = 0x68BAB0, conv = thiscall, name = "CTaskComplexPolicePursuit::MakeAbortable", expect = "8B 49 08 8B 01", unverified = "ai7-5-r", route = "L2", hazards = "ax-al-return")]
+#[hook(addr = 0x68BAB0, conv = thiscall, name = "CTaskComplexPolicePursuit::MakeAbortable", expect = "8B 49 08 8B 01")]
 pub fn g_task_complex_police_pursuit_make_abortable_68bab0(this: u32, a0: u32, a1: u32, a2: u32) -> u8 {
     let v1 = rd::<u32>(p(this), 8);
     let _v2 = rd::<u32>(p(v1), 0);

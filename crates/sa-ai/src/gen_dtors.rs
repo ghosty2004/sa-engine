@@ -2015,7 +2015,7 @@ pub fn g_task_complex_use_closest_free_scripted_attractor_sprint_destructor_4b89
 }
 
 /// `CTaskComplexCarDriveMissionFleeScene::~CTaskComplexCarDriveMissionFleeScene` (0x4B89D0): dtor, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x4B89D0, conv = thiscall, name = "CTaskComplexCarDriveMissionFleeScene::~CTaskComplexCarDriveMissionFleeScene", expect = "56 8B F1 E8 18 00 00 00", unverified = "ai7-1-r", route = "L2", hazards = "none")]
+#[hook(addr = 0x4B89D0, conv = thiscall, name = "CTaskComplexCarDriveMissionFleeScene::~CTaskComplexCarDriveMissionFleeScene", expect = "56 8B F1 E8 18 00 00 00")]
 pub fn g_task_complex_car_drive_mission_flee_scene_ctask_complex_car_drive_mission_flee_scene_4b89d0(
     this: u32,
     a0: u32,
@@ -4575,7 +4575,7 @@ pub fn g_task_complex_scream_in_car_then_leave_destructor_63c2c0(this: u32) {
 }
 
 /// `CTaskComplexCarDriveMission::Destructor` (0x63CCC0): dtor, thiscall, `ret`; 25 instruction(s) matched.
-#[hook(addr = 0x63CCC0, conv = thiscall, name = "CTaskComplexCarDriveMission::Destructor", expect = "6A FF 68 F8 18 84 00", unverified = "ai7-1-r", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x63CCC0, conv = thiscall, name = "CTaskComplexCarDriveMission::Destructor", expect = "6A FF 68 F8 18 84 00")]
 pub fn g_task_complex_car_drive_mission_destructor_63ccc0(this: u32) {
     wr::<u32>(p(this), 0, 0x86_E9A4);
     let v1 = rd::<u32>(p(this), 0x24);
@@ -5674,7 +5674,7 @@ pub fn g_task_simple_car_set_ped_in_as_passenger_ctask_simple_car_set_ped_in_as_
 }
 
 /// `CTaskSimpleCarSetPedInAsDriver::~CTaskSimpleCarSetPedInAsDriver` (0x64B930): dtor, thiscall, `ret 4`; 11 instruction(s) matched.
-#[hook(addr = 0x64B930, conv = thiscall, name = "CTaskSimpleCarSetPedInAsDriver::~CTaskSimpleCarSetPedInAsDriver", expect = "56 8B F1 E8 38 B8 FF FF", unverified = "ai7-4-r", route = "L2", hazards = "none")]
+#[hook(addr = 0x64B930, conv = thiscall, name = "CTaskSimpleCarSetPedInAsDriver::~CTaskSimpleCarSetPedInAsDriver", expect = "56 8B F1 E8 38 B8 FF FF")]
 pub fn g_task_simple_car_set_ped_in_as_driver_ctask_simple_car_set_ped_in_as_driver_64b930(
     this: u32,
     a0: u32,

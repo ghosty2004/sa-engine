@@ -63,7 +63,7 @@ impl TaskSimpleCarDrive {
     /// The original keeps the anim id in its own `ped` argument slot and clears `enable` in its own slot (both popped by
     /// `ret 0xC`).
     #[hook(addr = 0x642ae0, conv = thiscall, name = "CTaskSimpleCarDrive::ProcessArmBopping", expect = "83 EC 18 56 8B 74 24 20",
-           unverified = "mvpk-ai-3-r", route = "L2", hazards = "stack-residue,heap-writes", recs = "driving",
+           route = "L2", hazards = "stack-residue,heap-writes", recs = "driving",
            note = "argument slots overwritten (see doc); rotates the ped's arm frame quaternion")]
     pub fn process_arm_bopping(self, ped: Ped, enable: u8, level: f32) {
         if ped_is_player(ped.ptr()) != 0 {

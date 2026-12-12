@@ -447,7 +447,7 @@ fn axle_probe(this: Ent, x: u32, y: u32, pz: u32, light_off: isize, rear: bool) 
 /// (products and sums on the x87 stack as the original orders them, `1/len` stored as f32 and
 /// multiplied).
 #[hook(addr = 0x6af420, conv = thiscall, name = "CAutomobile::PlaceOnRoadProperly", expect = "90 E9 31 28 D5 FF",
-       this = "CAutomobile", unverified = "mvpf-veh-1-r", route = "L2", hazards = "none", recs = "driving",
+       this = "CAutomobile", route = "L2", hazards = "none", recs = "driving",
        note = "entry is `nop; jmp 0x401C57` (SecuROM fragment with the frame setup)")]
 pub fn automobile_place_on_road_properly(this: Ent) {
     let lines = rp(rp(get_col_model(this), 0x2C), 0x10);

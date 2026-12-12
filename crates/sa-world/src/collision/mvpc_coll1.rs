@@ -304,7 +304,7 @@ fn inv_transform_point(p: GPtr<u8>, m: GPtr<u8>) -> [f32; 3] {
 /// and `storedCollPoly` is given, the 0x2C-byte poly is copied there (`rep movsd`) and its three
 /// vertices transformed by `transform`. `*maxTouchDistance = min` → true.
 #[hook(addr = 0x417BF0, conv = cdecl, name = "CCollision::ProcessVerticalLine", expect = "8B 4C 24 0C 83 EC 2C 56",
-       unverified = "mvpc-coll-1-r", route = "L2", hazards = "stack-residue,uninit-locals", recs = "grove-walk,driving",
+       route = "L2", hazards = "stack-residue,uninit-locals", recs = "grove-walk,driving",
        note = "minimum kept in the colModel argument slot (S+0xC); the local CColLine's padding is never written")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_vertical_line(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8>, cp: GPtr<u8>, max: GPtr<u8>,
@@ -401,7 +401,7 @@ pub fn process_vertical_line(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8
 /// Stack: the original stores intermediates into its `line` (S+4) and `plane` (S+0x10) argument
 /// slots (not reproduced; no caller reads them).
 #[hook(addr = 0x4140F0, conv = cdecl, name = "CCollision::ProcessLineTriangle", expect = "83 EC 44 8B 4C 24 54",
-       unverified = "mvpc-coll-1-r", route = "L2", hazards = "stack-residue", recs = "grove-walk,driving",
+       route = "L2", hazards = "stack-residue", recs = "grove-walk,driving",
        note = "overwrites its line/plane argument slots with intermediates; orientation > 5 reads uninitialised locals")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>, cp: GPtr<u8>,

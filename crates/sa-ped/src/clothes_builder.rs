@@ -749,7 +749,7 @@ pub fn blend_textures_tattoo(dst: GPtr<u8>, s1: GPtr<u8>, s2: GPtr<u8>, r1: f32,
 /// request, then the first texture of TXD `txd` is placed on top of dst (or copied when dst is null),
 /// TXD `txd` is removed and dst / the copy returned. A free slot crashes the original (null `TxdDef`).
 #[hook(addr = 0x5A5F70, conv = cdecl, name = "CClothesBuilder::GetTextureFromTxdAndLoadNextTxd", expect = "57 8B 7C 24 0C",
-       unverified = "clump-1", route = "split", hazards = "heap-writes", recs = "boot")]
+       route = "split", hazards = "heap-writes", recs = "boot")]
 pub fn get_texture_from_txd_and_load_next_txd(dst: GPtr<u8>, txd: i32, next_key: u32, next_txd: GPtr<i32>) -> GPtr<u8> {
     let request_next = || {
         if next_key != 0 {
@@ -916,7 +916,7 @@ pub fn construct_textures(dict: GPtr<u8>, keys: GPtr<u8>, normal: f32, fat: f32,
 /// clears, so entries past a model's bone list keep earlier values; zero-initialised here, 256 bytes so
 /// any index byte stays inside it).
 #[hook(addr = 0x5A6530, conv = cdecl, name = "CClothesBuilder::ConstructGeometryAndSkinArrays", expect = "81 EC 84 00 00 00",
-       unverified = "clump-1", route = "L2", hazards = "heap-writes,uninit-locals", recs = "boot")]
+       route = "L2", hazards = "heap-writes,uninit-locals", recs = "boot")]
 pub fn construct_geometry_and_skin_arrays(
     h: GPtr<u8>,
     out_geo: GPtr<u8>,

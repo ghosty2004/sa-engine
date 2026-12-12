@@ -1,21 +1,15 @@
 # Unverified generated AI hooks: `ADDR BATCH` (tools/gen/ai_patterns.py registers each with `unverified = BATCH`).
 # A verifier promotes a hook by setting its catalogue state and deleting its line (docs/verify/HOWTO.md 4.6).
 # New hooks: `ai_patterns.py --assign PREFIX` appends them in batches of at most 60.
-0x4B89D0 ai7-1-r
 0x63B8C0 ai7-1
-0x63CCC0 ai7-1-r
-0x645B40 ai7-2-r
-0x646690 ai7-2-r
 0x646990 ai7-3
 0x6469F0 ai7-3
 0x646A00 ai7-3
 0x646A60 ai7-3
 0x646AB0 ai7-3
 0x649CB0 ai7-4
-0x64B930 ai7-4-r
 0x5EC410 ai7-5
 0x66B6B0 ai7-5
-0x68BAB0 ai7-5-r
 0x421150 ai8g-1
 0x4B1A00 ai8g-1
 0x4B1A90 ai8g-1
