@@ -59,6 +59,11 @@ orig! {
 }
 
 orig! {
+    /// `CdStream::CdStreamRemoveImages` (0x406690)
+    pub fn cd_stream_remove_images() = cdecl 0x406690 => crate::cdstream::cd_stream_remove_images;
+}
+
+orig! {
     /// `CdStream::CdStreamOpen` (0x4067B0)
     pub fn cd_stream_open(name: GPtr<u8>, a: i32) -> u32 = cdecl 0x4067B0 => crate::cdstream::cd_stream_open_2;
 }

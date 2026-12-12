@@ -1764,8 +1764,8 @@ address,region,state,gr_name,ghidra_name,thunk,subsystem,class,name,name_source,
 0x452ccc,game-text,excluded,,FUN_00452ccc,no,X-mis-split,excluded:mis-split,,,,,
 0x452f00,game-text,gr-reversed,CPathFind::SwitchPedRoadsOffInArea,thunk_FUN_01565860,yes,POP,,CPathFind::SwitchPedRoadsOffInArea,gta-reversed,high,,
 0x452f40,game-text,gr-reversed,CPathFind::LoadPathFindData-Area,FUN_00452f40,no,POP,,CPathFind::LoadPathFindData-Area,gta-reversed,high,,
-0x453e40,game-text,unknown,,(missed by ghidra: data-fnptr-table-unreferenced),no,UNK-game,game,,,,,
-0x453f40,game-text,unknown,,FUN_00453f40,no,UNK-game,game,,,,,
+0x453e40,game-text,unknown,,(missed by ghidra: data-fnptr-table-unreferenced),no,UNK-game,game,CPhoneInfo::PhonePickUpCB,,,,
+0x453f40,game-text,unknown,,FUN_00453f40,no,UNK-game,game,CPhoneInfo::PhonePutDownCB,,,,
 0x453fa0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,,,,,
 0x453fb0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,,,,,
 0x4541e0,game-text,unknown,,thunk_FUN_01568bf0,yes,UNK-game,game,,,,,
@@ -7309,8 +7309,8 @@ address,region,state,gr_name,ghidra_name,thunk,subsystem,class,name,name_source,
 0x5d0110,game-text,excluded,,FUN_005d0110,no,X-libjpeg-6b,excluded:thirdparty:libjpeg-6b,,,,,
 0x5d01d0,game-text,excluded,,FUN_005d01d0,no,X-libjpeg-6b,excluded:thirdparty:libjpeg-6b,,,,,
 0x5d0260,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,,,,,
-0x5d0280,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,,,,,
-0x5d02d0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,,,,,
+0x5d0280,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,FUN_005d0280,,,,
+0x5d02d0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,FUN_005d02d0,,,,
 0x5d0320,game-text,gr-reversed,JPegPlugin::JPegDecompressToVramFromBuffer,(missed by ghidra: hook),no,RW,,JPegPlugin::JPegDecompressToVramFromBuffer,gta-reversed,high,,
 0x5d03e0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,,,,,
 0x5d0400,game-text,unknown,,(missed by ghidra: data-code-immediate),no,UNK-game,game,,,,,
@@ -15697,7 +15697,7 @@ address,region,state,gr_name,ghidra_name,thunk,subsystem,class,name,name_source,
 0x7f44c0,game-text,unknown,,FUN_007f44c0,no,RW,RW,,,,,"_rwTextureImageReadMipmaps (rw-names, low)"
 0x7f4690,game-text,unknown,,FUN_007f4690,no,RW,RW,,,,,"_rwTextureImageReadAndMask (rw-names, low)"
 0x7f4ae0,game-text,unknown,,FUN_007f4ae0,no,RW,RW,,,,,"_rwTextureReadAutoMipmap (rw-names, low)"
-0x7f5140,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,,,,,"_rwTextureDefaultMipmapGenerate (rw-names, low)"
+0x7f5140,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,FUN_007f5140,,,,"_rwTextureDefaultMipmapGenerate (rw-names, low)"
 0x7f53d0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,_rwTextureDefaultFindCallBack,rw-names,medium,,
 0x7f5500,game-text,gr-called-only,,FUN_007f5500,no,RW,,RwD3D9CreateVertexBuffer,rw-names,high,,
 0x7f56a0,game-text,gr-called-only,,FUN_007f56a0,no,RW,,RwD3D9DestroyVertexBuffer,rw-names,high,,
@@ -16036,7 +16036,7 @@ address,region,state,gr_name,ghidra_name,thunk,subsystem,class,name,name_source,
 0x8081f0,game-text,gr-called-only,,FUN_008081f0,no,RW,,RwResourcesEmptyArena,rw-names,high,,
 0x8082e0,game-text,unknown,,FUN_008082e0,no,RW,RW,,,,,"_rwResourcesOpen (rw-names, low)"
 0x808320,game-text,unknown,,FUN_00808320,no,RW,RW,,,,,"_rwResourcesClose (rw-names, low)"
-0x8083f0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,,,,,"_rwResourcesFreeEntryCB (rw-names, low)"
+0x8083f0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,FUN_008083f0,,,,"_rwResourcesFreeEntryCB (rw-names, low)"
 0x808430,game-text,gr-called-only,,(missed by ghidra: callee),no,RW,,_rwPluginRegistrySetStaticPluginsSize,rw-names,high,,
 0x808470,game-text,gr-called-only,,FUN_00808470,no,RW,,_rwPluginRegistryGetPluginOffset,rw-names,high,,
 0x8084a0,game-text,gr-called-only,,FUN_008084a0,no,RW,,_rwPluginRegistryAddPlugin,rw-names,high,,
@@ -16165,7 +16165,7 @@ address,region,state,gr_name,ghidra_name,thunk,subsystem,class,name,name_source,
 0x80f970,game-text,unknown,,FUN_0080f970,no,RW,RW,,,,,"_rxPipelineUnlockAssignSlots (rw-names, low)"
 0x80fba0,game-text,unknown,,FUN_0080fba0,no,RW,RW,,,,,"_rxPipelineUnlockCountRequirements (rw-names, low)"
 0x80fc30,game-text,unknown,,FUN_0080fc30,no,RW,RW,,,,,"_rxPipelineUnlockFinalise (rw-names, low)"
-0x80ffb0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,,,,,
+0x80ffb0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,FUN_0080ffb0,,,,
 0x80ffe0,game-text,unknown,,FUN_0080ffe0,no,RW,RW,_rwResourcesArenaInit,rw-names,medium,,
 0x810030,game-text,unknown,,FUN_00810030,no,RW,RW,,,,,"_rwResourcesArenaTerm (rw-names, low)"
 0x810040,game-text,unknown,,FUN_00810040,no,RW,RW,_rwResourcesArenaFreeBlock,rw-names,medium,,
@@ -16182,7 +16182,7 @@ address,region,state,gr_name,ghidra_name,thunk,subsystem,class,name,name_source,
 0x810ca0,game-text,unknown,,FUN_00810ca0,no,RW,RW,_rpMatFXMaterialDataDestroyEffects,rw-names,medium,,
 0x810d20,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy,rw-names,high,,
 0x811150,game-text,unknown,,FUN_00811150,no,RW,RW,_rpMatFXMaterialFindEffect,rw-names,medium,,
-0x8111a0,game-text,unknown,,FUN_008111a0,no,RW,RW,,,,,"_rpMatFXMaterialFindEffectCopy (rw-names, low)"
+0x8111a0,game-text,unknown,,FUN_008111a0,no,RW,RW,_rpMatFXMaterialGetConstEffect,,,,"_rpMatFXMaterialFindEffectCopy (rw-names, low)"
 0x8111f0,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamWrite,rw-names,high,,
 0x811410,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamRead,rw-names,high,,
 0x811970,game-text,unknown,,(missed by ghidra: data-code-immediate),no,RW,RW,cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamGetSize,rw-names,high,,

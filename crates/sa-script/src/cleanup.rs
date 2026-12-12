@@ -107,7 +107,7 @@ use crate::bindings::player_ped_force_group_to_never_follow;
 use crate::bindings::release_mission_trains as train_release_mission_trains;
 use crate::bindings::remove_script_checkpoint as scripts_remove_script_checkpoint;
 use crate::bindings::remove_script_effect_system as scripts_remove_script_effect_system;
-use crate::bindings::remove_script_texture_dictionary as scripts_remove_script_texture_dictionary;
+use sa_core::bindings::remove_script_texture_dictionary as scripts_remove_script_texture_dictionary;
 use crate::bindings::stuck_car_check_init;
 use sa_core::bindings::camera_fade;
 use sa_core::bindings::camera_set_wide_screen_off;

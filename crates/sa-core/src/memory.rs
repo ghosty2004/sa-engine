@@ -355,7 +355,49 @@ pub fn heap_malloc_port(heap: GPtr<u8>, size: u32) -> GPtr<u8> {
 }
 
 /// This module's registrations (collected by [`crate::hooks`]).
+/// `CMemoryHeap::IntegrityCheck()` (0x72E8E0, thiscall): walks the free list (+0x18 to its end +0x20), the 64
+/// common-size lists (+0x38, 0x3C each), every block (summing the used sizes per memory id into a local table)
+/// and the +0xC chain. Nothing is written outside its own frame; the walks are kept for their reads.
+#[hook(addr = 0x72E8E0, conv = thiscall, name = "CMemoryHeap::IntegrityCheck", expect = "8B D1 8B 42 18 8D 4A 20",
+       unverified = "frontier-rest-6", route = "L2", hazards = "none",
+       note = "a memory id outside 0..20 would index past the original's stack table; skipped here")]
+pub fn heap_integrity_check(heap: GPtr<u8>) {
+    let next = |p: u32, off: u32| crate::field::rd::<u32>(GPtr::from_addr(p as usize), off as isize);
+    let end = heap.addr() as u32 + 0x20;
+    let mut b = next(heap.addr() as u32, 0x18);
+    while b != end {
+        b = next(b, 0x10);
+    }
+    let sizes = next(heap.addr() as u32, 0x38);
+    if sizes != 0 {
+        for i in 0..0x40u32 {
+            let list_end = sizes + 0x18 + i * 0x3C;
+            let mut b = next(list_end, 0u32.wrapping_sub(8));
+            while b != list_end {
+                b = next(b, 0x10);
+            }
+        }
+    }
+    let mut used = [0u32; 0x14];
+    let (mut b, last) = (next(heap.addr() as u32, 0), next(heap.addr() as u32, 4));
+    while b != last {
+        let blk = GPtr::<u8>::from_addr(b as usize);
+        let id = crate::field::rd::<u16>(blk, 6) as i16;
+        if crate::field::rd::<u8>(blk, 4) != 0 && id != -1
+            && let Some(slot) = used.get_mut(id as usize)
+        {
+            *slot = slot.wrapping_add(next(b, 0).wrapping_add(0x10));
+        }
+        b = b.wrapping_add(next(b, 0)).wrapping_add(0x10);
+    }
+    let mut c = next(last, 0xC);
+    while c != 0 {
+        c = next(c, 0xC);
+    }
+}
+
 pub const HOOKS: &[crate::abi::HookReg] = &[
+    HOOK_HEAP_INTEGRITY_CHECK,
     HOOK_HEAP_COMBINE_FREE_BLOCKS_PORT,
     HOOK_HEAP_FILL_IN_BLOCK_DATA_PORT,
     HOOK_MGR_MALLOC,

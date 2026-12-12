@@ -5,6 +5,9 @@
 pub mod cheat;
 pub mod common;
 pub mod cworld;
+pub mod preset_views;
+pub mod remote_request;
+pub mod world_shutdown;
 pub mod entryexit;
 pub mod escalators;
 pub mod hand_object;
@@ -130,3 +133,4 @@ pub mod frontier_b2;
 pub mod frontier_b2b;
 pub mod frontier_b3;
 pub mod replay_setup;
+pub mod data_callbacks;

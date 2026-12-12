@@ -176,8 +176,6 @@ orig! {
     pub fn get_disk_free_space_a(root: GPtr<u8>, spc: GPtr<u32>, bps: GPtr<u32>, free: GPtr<u32>, total: GPtr<u32>) -> i32 = stdcall cell 0x8580C0 => unported;
     /// CRT `printf(fmt, s)` (0x821982)
     pub fn printf_s(fmt: GPtr<u8>, s: GPtr<u8>) -> i32 = cdecl 0x821982 => unported;
-    /// `CdStreamRemoveImages()` (0x406690)
-    pub fn cd_stream_remove_images_call() = cdecl 0x406690 => cd_stream_remove_images;
     /// `CdStreamInitThread()` (0x4068F0)
     pub fn cd_stream_init_thread_call() = cdecl 0x4068F0 => cd_stream_init_thread;
 }
@@ -570,7 +568,7 @@ pub fn cd_stream_init(count: i32) {
     CD_STREAMS.set(streams.cast());
     cd_stream_open_call(image(NAME_GTA3_IMG), 0);
     let ok = cd_stream_read_call(0, mem, 0, 1);
-    cd_stream_remove_images_call();
+    crate::bindings::cd_stream_remove_images();
     STREAMING_INITIALIZED.set(1);
     if ok != 1 {
         OVERLAPPED_IO.set(0);

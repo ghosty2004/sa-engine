@@ -55,7 +55,7 @@ orig! {
     /// `CReplay::RestoreStuffFromMem()` (0x45ECD0)
     fn restore_stuff_from_mem() = cdecl 0x45ECD0 => replay_restore_stuff_from_mem;
     /// `CPlayerPedData::DeAllocateData()` (0x56F890)
-    fn player_ped_data_deallocate(d: GPtr<u8>) = thiscall 0x56F890 => unported;
+    pub(crate) fn player_ped_data_deallocate(d: GPtr<u8>) = thiscall 0x56F890 => unported;
     /// `CFireManager::CreateAllFxSystems()` (0x539D50)
     fn fire_manager_create_all_fx_systems(m: GPtr<u8>) = thiscall 0x539D50 => unported;
     /// `CFireManager::DestroyAllFxSystems()` (0x539D10)

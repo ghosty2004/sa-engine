@@ -274,20 +274,39 @@ pub fn pool_delete_exact<T: 'static>(pool: GPtr<CPool<T>>, obj: GPtr<T>) {
 /// One pool of `CPools::ShutDown` (0x5519F0): the arrays are freed and the header cleared only when
 /// `size > 0` (and the arrays only when owned); the header is always deleted.
 pub fn shutdown_pool<T: 'static>(pool: GPtr<CPool<T>>) {
+    delete_pool(pool, call::operator_delete_array);
+}
+
+/// `delete pool` as the compiler inlines it, with `free_array` for the owned arrays (`CPools` uses
+/// `operator delete[]`, other owners plain `operator delete`).
+pub fn delete_pool<T: 'static>(pool: GPtr<CPool<T>>, free_array: fn(GPtr<u8>)) {
     if pool.is_null() {
         return;
     }
+    flush_pool(pool, free_array);
+    call::operator_delete(pool.cast());
+}
+
+/// The arrays freed (when owned) and the header cleared, only when `size > 0`.
+pub fn flush_pool<T: 'static>(pool: GPtr<CPool<T>>, free_array: fn(GPtr<u8>)) {
     if field::<T, i32>(pool, off!(T, size)).read() > 0 {
         if field::<T, u8>(pool, off!(T, owns_arrays)).read() != 0 {
-            call::operator_delete_array(field::<T, GPtr<u8>>(pool, off!(T, objects)).read());
-            call::operator_delete_array(field::<T, GPtr<u8>>(pool, off!(T, byte_map)).read());
+            free_array(field::<T, GPtr<u8>>(pool, off!(T, objects)).read());
+            free_array(field::<T, GPtr<u8>>(pool, off!(T, byte_map)).read());
         }
         field::<T, GPtr<u8>>(pool, off!(T, objects)).write(GPtr::NULL);
         field::<T, GPtr<u8>>(pool, off!(T, byte_map)).write(GPtr::NULL);
         field::<T, u32>(pool, off!(T, size)).write(0);
         field::<T, u32>(pool, off!(T, first_free)).write(0);
     }
-    call::operator_delete(pool.cast());
+}
+
+/// A `CPool<T>::Flush` instantiation referenced only from `.HOODLUM` data (0x731B30, thiscall):
+/// [`flush_pool`] with `operator delete`.
+#[hook(addr = 0x731B30, conv = thiscall, name = "FUN_00731b30", expect = "56 8B F1 8B 46 08 85 C0",
+       unverified = "frontier-rest-3", route = "L2", hazards = "heap-writes")]
+pub fn pool_flush_731b30(pool: GPtr<CPool<u8>>) {
+    flush_pool(pool, crate::bindings::crt_free_8214bd);
 }
 
 /// A pool constructor (`this, size, name`).
@@ -1373,6 +1392,7 @@ pub const NATIVES: &[crate::abi::NativeReg] = &[NATIVE_OCT_TREE_BASE_DTOR];
 
 /// This module's registrations (collected by [`crate::hooks`]).
 pub const HOOKS: &[crate::abi::HookReg] = &[
+    HOOK_POOL_FLUSH_731B30,
     HOOK_BUILDING_POOL_NEW,
     HOOK_COL_MODEL_POOL_NEW,
     HOOK_POINT_ROUTE_POOL_NEW,

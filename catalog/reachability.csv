@@ -1,0 +1,425 @@
+address,name,subsystem,crate,verdict,evidence,prev_state,prev_source,prev_evidence
+0x4049c0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x405960,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x405a60,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x410610,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x410fe0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4110e0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4147e0,CCollision::ProcessVerticalLineTriangle,COLL,sa-world,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4161d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x421a40,CCarCtrl::ChooseGangCarModel,POP,sa-pop,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,state_check: no Rust port (was implemented); pop-port-3 ported; not-ported
+0x43eeb0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x43f780,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x43f950,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x45d670,CReplay::NumberFramesAvailableToPlay,WORLD,sa-world,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x460350,CReplay::FastForwardToTime,WORLD,sa-world,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4634d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4637c0,CMissionCleanup::FindFree,SCRIPT,sa-script,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x4646d0,CTheScripts::PrintListSizes,SCRIPT,sa-script,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x46b200,CTheScripts::AddToVehicleModelsBlockedByScript,SCRIPT,sa-script,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x470940,CTheScripts::InitialiseConnectLodObjects,SCRIPT,sa-script,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x485c20,CTheScripts::ScriptDebugCircle2D,SCRIPT,sa-script,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
+0x49af90,CShopping::FindSectionInSection,WORLD,sa-world,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x49c440,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x49c950,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x49cd40,CTagManager::GetAlpha-RpAtomic,POP,sa-pop,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,state_check: no Rust port (was implemented); pop-port-3 ported; not-ported
+0x4a11c0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4a9340,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4a9ae0,FxManager_c::UnloadFxProject,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4a9f80,FxSphere_c::operator new,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4a9fb0,FxSphere_c::operator delete-,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4a9fc0,FxSphere_c::IsCollision,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4aa0f0,FxSystemBP_c::Destructor,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4aa370,FxSystem_c::Pause,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4aa540,FxSystem_c::AddParticle-mat,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
+0x4aa710,FxSystem_c::SetTimeMult,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4aab50,FxSystem_c::GetBoundingSphereLcl,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4aab80,FxSystem_c::SetBoundingSphere,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4aabf0,FxSystem_c::ResetBoundingSphere,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4aac50,FxSystem_c::SetZTestEnable,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4ac0f0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4ac130,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4ac160,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4ac370,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4ac3b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4ad800,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4b1680,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4b4a50,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4c3740,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4c3e30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4c54e0,C2dEffect::DestroyAtomic,RW,sa-rwcore,dead,only dead referrers: call from 0x4c57d0 (dead); rel32@0x4c5825 from 0x4c57d0 (dead); coverage 0 hits,specified,gta-reversed,"gta-reversed hook, reversed"
+0x4c57d0,C2dEffect::Shutdown,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4c6b10,CModelInfoAccelerator::FreeModelInfoIds,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game)
+0x4c6bd0,CModelInfoAccelerator::EndOfLoadPhase,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game)
+0x4cef30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4cf9b0,CQuaternion::Scale,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x4cf9e0,CQuaternion::Copy,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x4d37d0,CQuaternion::Conjugate,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x4d40a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x4dc550,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
+0x4f1200,CAEStreamThread::Pause,AUDIO,sa-audio,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4f1210,CAEStreamThread::Resume,AUDIO,sa-audio,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x4f32c0,CAEUserRadioTrackManager::IsShortcut,AUDIO,sa-audio,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
+0x4f32f0,CAEUserRadioTrackManager::DeleteUserTracksInfo,AUDIO,sa-audio,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,state_check: no Rust port (was implemented); audio-port-3 ported; not-ported
+0x4f3f30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x508a10,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x508b80,,UNK-game,,dead,only dead referrers: call from 0x509230 (dead); rel32@0x5092c7 from 0x509230 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
+0x508d30,,UNK-game,,dead,only dead referrers: call from 0x509230 (dead); rel32@0x50934e from 0x509230 (dead); rel32@0x5093ef from 0x509230 (dead); rel32@0x50948f from 0x509230 (dead); rel32@0x509514 from 0x509230 (dead); rel32@0x509591 from 0x509230 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
+0x508eb0,,UNK-game,,dead,only dead referrers: call from 0x509190 (dead); rel32@0x509206 from 0x509190 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
+0x509190,,UNK-game,,dead,only dead referrers: call from 0x509230 (dead); rel32@0x509603 from 0x509230 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
+0x509230,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5345d0,CEntity::GetIsBoundingBoxOnScreen,WORLD,sa-world,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x535040,CEntity::ModifyMatrixForBannerInWind,WORLD,sa-world,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x535340,CEntity::CalculateBBProjection,WORLD,sa-world,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x53c860,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x53c890,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54ed20,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fa10,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fa60,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fab0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fb00,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fb50,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fba0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fbf0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fc40,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fc90,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fce0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fd30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fd80,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fdd0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fe20,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fe70,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54fec0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x54ff10,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5501e0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5502b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550380,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550450,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550520,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5505d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5506a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550750,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550820,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5508f0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5509c0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550a90,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550b60,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550c30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550d00,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550dd0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x550ea0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5512f0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551350,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5513b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551410,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551470,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5514d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551530,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551590,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5515f0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551650,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5516b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551710,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551770,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5517d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551830,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x551890,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5518f0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x552ee0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x553010,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5636a0,CWorld::ProcessVerticalLineSectorList_FillGlobeColPoints<CPtrListDoubleLink<CPhysical*>>,WORLD,sa-world,dead,only dead referrers: call from 0x564420 (dead); rel32@0x56444b from 0x564420 (dead); rel32@0x56446d from 0x564420 (dead); rel32@0x564492 from 0x564420 (dead); rel32@0x5644b7 from 0x564420 (dead); rel32@0x5644dc from 0x564420 (dead); coverage 0 hits,specified,gta-reversed,"gta-reversed hook, reversed"
+0x564420,CWorld::ProcessVerticalLineSector_FillGlobeColPoints,WORLD,sa-world,dead,only dead referrers: call from 0x567620 (dead); rel32@0x56773d from 0x567620 (dead); coverage 0 hits,specified,gta-reversed,"gta-reversed hook, reversed"
+0x567620,CWorld::ProcessVerticalLine_FillGlobeColPoints,WORLD,sa-world,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x56f850,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x59bd90,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x59c160,CQuaternion::Get,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x59c230,CQuaternion::Get,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x59c270,CQuaternion::Multiply,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x59c530,CQuaternion::Set,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x59c630,CQuaternion::Slerp,MATH,sa-core,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x5a43a0,CClothesBuilder::nullptr,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
+0x5a47b0,CClothesBuilder::ReleaseGeometry,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
+0x5a4810,CClothesBuilder::GetAtomicWithName,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5a4f10,CClothesBuilder::BlendGeometry-2,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
+0x5a5340,CClothesBuilder::CopyGeometry,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
+0x5a56c0,CClothesBuilder::DestroySkinArrays,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5a6e60,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5a72b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ba020,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5bd4e0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5bd510,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5bd540,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5bd570,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5bd5a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5bd5d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d0740,JPegPlugin::JPegCompressScreenToBuffer,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5d28d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d6f40,CCustomCarEnvMapPipeline::SetFxEnvScale,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5d6ff0,CCustomCarEnvMapPipeline::SetFxEnvTransScl,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5d70a0,CCustomCarEnvMapPipeline::SetFxEnvShininess,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5d8bb0,CCustomCarEnvMapPipeline::SetCustomEnvMapPipeMaterialDataDefaults,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5d8f70,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d8fc0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d9010,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d90c0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d9210,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d9360,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d9450,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d94b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5d9510,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5db530,CPlantMgr::_ColEntityCache_FindInCache,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5dbeb0,CPlantMgr::_ColEntityCache_Add,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5dbef0,CPlantMgr::_ColEntityCache_Remove,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5dcf00,CPlantMgr::_UpdateLocTris,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5dd370,CPlantSurfPropMgr::AllocSurfProperties,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5deb90,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5eba30,CPedAttractorManager::RemoveEffect-,AI,sa-ai,dead,only dead referrers: call from 0x6f9e80 (dead); rel32@0x6f9e9b from 0x6f9e80 (dead); coverage 0 hits,specified,gta-reversed,"gta-reversed hook, reversed"
+0x5ec040,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ec0b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ec180,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ec2d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ec3b0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ec3e0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ec820,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ef710,CPedAttractorManager::RestoreStuffFromMem,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5f1e30,CPedGeometryAnalyser::ComputeBuildingHitPoints,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5f2bc0,CPedGeometryAnalyser::ComputeEntityBoundingBoxSegmentPlanesUncachedAll,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5f36a0,CPedGeometryAnalyser::ComputeEntityBoundingBoxSegmentPlanes,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5f6660,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5f68a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5fab60,CPedGroup::PlayerGaveCommand_Gather,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x5ff440,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ff500,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ff5c0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ff680,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ff740,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ff820,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x5ff990,CEntityScanner::Constructor,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x600710,CDecision::HasResponse,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
+0x602240,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x6198c0,RsDestroyPresetViews,UNK-game,,dead,only dead referrers: call from 0x619d60 (dead); rel32@0x619d6a from 0x619d60 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class game); name from cat6:src-addr-comment (high)
+0x619910,,UNK-game,,dead,only dead referrers: call from 0x619fa0 (dead); rel32@0x61a000 from 0x619fa0 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
+0x619d60,RsLoadPresetViews,CALLED-ONLY,,dead,only dead referrers: call from 0x619fa0 (dead); rel32@0x61a092 from 0x619fa0 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x619fa0,RsSavePresetView,CALLED-ONLY,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x61fc20,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x61fe30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x622180,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x62ec10,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x632b30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x63a2e0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x63d0d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x64f600,CCarEnterExit::MakeUndraggedDriverPedLeaveCar,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x650130,CCarEnterExit::QuitEnteringCar,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x653aa0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x659870,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x667460,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x66ba70,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x66c280,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x673ef0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x6789d0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x678a10,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x67ba10,CTaskSimpleJetPack::StopJetPackEffect,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x695b20,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x6986e0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x6987f0,CCover::CalculateHorizontalSize,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x698990,CCover::DoLineCheckWithinObject,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x698d40,CCover::FindDirFromVector,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x698db0,CCover::RemoveCoverPointIfEntityLost,AI,sa-ai,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x69a620,CFormation::GenerateGatherDestinations,AI,sa-ai,dead,only dead referrers: call from 0x5fab60 (dead); rel32@0x5fabcc from 0x5fab60 (dead); coverage 0 hits,specified,gta-reversed,"gta-reversed hook, reversed"
+0x69a770,CFormation::GenerateGatherDestinations_AroundCar,AI,sa-ai,dead,only dead referrers: call from 0x5fab60 (dead); rel32@0x5fabbf from 0x5fab60 (dead); coverage 0 hits,specified,gta-reversed,"gta-reversed hook, reversed"
+0x69b1b0,CFormation::FindNearestAvailableDestination,AI,sa-ai,dead,only dead referrers: call from 0x69b240 (dead); rel32@0x69b553 from 0x69b240 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class game)
+0x69b240,CFormation::DistributeDestinations,AI,sa-ai,dead,only dead referrers: call from 0x5fab60 (dead); rel32@0x5fabd9 from 0x5fab60 (dead); coverage 0 hits,specified,gta-reversed,"gta-reversed hook, reversed"
+0x6a2f80,CAutomobile::DebugCode,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game)
+0x6af110,CAutomobile::BlowUpCarsInPath,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6d0590,cTransmission::DisplayGearRatios,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6dd6f0,CVehicle::DoSunGlare,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6e2900,CVehicle::FillVehicleWithPeds,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6e67a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x6f0d00,CBoat::DebugCode,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6f0d90,CBoat::DisplayHandlingData,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6f0e80,CBoat::IsSectorAffectedByWake,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6f0f50,CBoat::IsVertexAffectedByWake,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6f59e0,CTrain::FindCoorsFromPositionOnTrack,VEH,sa-veh,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"gta-reversed hook, not reversed (.Reversed = false)"
+0x6f9e80,CScripted2dEffects::ReturnScripted2DEffect,SCRIPT,sa-script,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6ff460,CLines::RenderLineNoClipping-,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6ff4f0,CLines::RenderLineWithClipping-,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6ff790,CLines::ImmediateLine2D-,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x6ff900,CPlayerSkin::RenderFrontendSkinEdit,PED,sa-ped,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x7011b0,CPostEffects::ScriptCCTVSwitch,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x705480,CShadowCamera::CreateTexture,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game)
+0x706850,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x70ede0,CSprite::RenderBufferedOneXLUSprite_Rotate_2Colours,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x70f540,CSprite::RenderOneXLUSprite2D,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x717160,CPlaneTrail::Init,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x717370,CPlaneTrails::Init,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x7174c0,CPlaneTrails::RegisterPoint,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x71cb70,CGlass::HasGlassBeenShatteredAtCoors,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x720ec0,CSkidmarks::RegisterOne-EC0,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x721d90,CMotionBlurStreaks::Init,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x7233f0,CSpecialFX::AddWeaponStreak,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x7240c0,CMotionBlurStreaks::Update,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x727fd0,CSprite2d::SetVerticesForSniper,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x7283b0,CSprite2d::DrawWithBilinearOffset,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x7284b0,CSprite2d::Draw-CRectCRGBA4,RENDER,sa-render,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x72d5e0,CWorldScan::SetExtraRectangleToScan,CALLED-ONLY,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x72e080,,UNK-game,,dead,only dead referrers: call from 0x72e3a0 (dead); rel32@0x72e46e from 0x72e3a0 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
+0x72e3a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x72ec60,CMemoryHeap::Shutdown,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game); name from cat6:src-addr-comment (high)
+0x72fec0,D3DTextureBuffer::Clear,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game)
+0x72fef0,D3DTextureBuffer::Destroy,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game)
+0x7301d0,D3DIndexDataBuffer::Clear,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game)
+0x730200,D3DIndexDataBuffer::Destroy,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,named by CAT-5/CAT-12 (class game)
+0x730450,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x7304b0,,UNK-game,,dead,only dead referrers: call from 0x730b30 (dead); rel32@0x730b47 from 0x730b30 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
+0x730b30,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x7315a0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x731800,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x731c20,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x7323e0,CVisibilityPlugins::RenderObjNormalAtomic,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x732990,CVisibilityPlugins::IsAtomicVisible,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x732c80,CVisibilityPlugins::GetDistanceSquaredFromCamera-Frame,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x732cc0,CVisibilityPlugins::GetDistanceSquaredFromCamera-RwV3d,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x732d60,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x732d80,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x7337a0,CVisibilityPlugins::RenderOrderedList,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x733dd0,CVisibilityPlugins::InsertObjectIntoSortedList,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x733e10,CVisibilityPlugins::InsertAtomicIntoReallyDrawLastList,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x733e50,CVisibilityPlugins::InsertEntityIntoReallyDrawLastList,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x734be0,RwHelper::RpAtomicConvertGeometryToTL,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x734c20,RwHelper::RpAtomicConvertGeometryToTS,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x734cb0,RwHelper::RpClumpConvertGeometryToTL,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x734d30,RwHelper::RpClumpConvertGeometryToTS,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x735140,SkinGetBonePositions,CALLED-ONLY,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x7352d0,SkinSetBonePositions,CALLED-ONLY,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from cat6:src-wrapper (high)"
+0x73a8d0,CWeapon::LaserScopeDot,WEAPON,sa-weapon,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,gta-reversed,"gta-reversed hook, reversed"
+0x7457c0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x7457f0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x7467d0,,UNK-game,,dead,only dead referrers: call from 0x746800 (dead); rel32@0x74685e from 0x746800 (dead); coverage 0 hits,unknown,REA,unnamed (class game)
+0x746800,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x747db0,,UNK-game,,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,unnamed (class game)
+0x749970,RpClumpCreateSpace,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74a5e0,RpClumpStreamGetSize,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74a770,,RW,sa-rwcore,dead,only dead referrers: call from 0x74a5e0 (dead); rel32@0x74a62b from 0x74a5e0 (dead); call from 0x74aa10 (dead); rel32@0x74aa68 from 0x74aa10 (dead); rel32@0x74ac26 from 0x74aa10 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpClumpBuildFrameAndGeometryLists (rw-names, low)"
+0x74aa10,RpClumpStreamWrite,RW,sa-rwcore,dead,only dead referrers: call from 0x5a43a0 (dead); rel32@0x5a4431 from 0x5a43a0 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74aea0,_rpClumpLightStreamWrite,RW,sa-rwcore,dead,only dead referrers: call from 0x74aa10 (dead); rel32@0x74ad51 from 0x74aa10 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x74af20,_rpClumpCameraStreamWrite,RW,sa-rwcore,dead,only dead referrers: call from 0x74aa10 (dead); rel32@0x74ad96 from 0x74aa10 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x74bfe0,RpGeometryTransform,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74c130,RpGeometryCreateSpace,RW,sa-rwcore,dead,only dead referrers: call from 0x749970 (dead); rel32@0x749979 from 0x749970 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74c4e0,RpGeometryRemoveMorphTarget,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74d750,_rpGeometryChunkInfoRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74dcc0,_rpMaterialChunkInfoRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74e1f0,_rpMaterialListCopy,RW,sa-rwcore,dead,only dead referrers: call from 0x75dae0 (dead); rel32@0x75e0b4 from 0x75dae0 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74e2c0,_rpMaterialListSetSize,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74ef10,_rpWorldForAllGlobalLights,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74ef60,_rpWorldSectorForAllLocalLights,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74efa0,_rpWorldFindBBox,RW,sa-rwcore,dead,only dead referrers: call from 0x762960 (dead); rel32@0x762d9b from 0x762960 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74f020,_rpWorldSetupSectorBoundingBoxes,RW,sa-rwcore,dead,only dead referrers: call from 0x762960 (dead); rel32@0x762db4 from 0x762960 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74f0c0,_rpWorldRegisterWorld,RW,sa-rwcore,dead,only dead referrers: call from 0x762960 (dead); rel32@0x762b95 from 0x762960 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74f140,_rpWorldUnregisterWorld,RW,sa-rwcore,dead,only dead referrers: call from 0x762960 (dead); rel32@0x762e17 from 0x762960 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74f1a0,RpWorldLock,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x74fc00,RpWorldForAllLights,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x750fc0,RpWorldRemoveAtomic,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7510a0,RpWorldSectorForAllAtomics,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x751140,RpWorldSectorForAllCollisionAtomics,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7511e0,RpWorldSectorForAllLights,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x751460,RpWorldRemoveClump,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7516c0,RwCameraForAllClumpsInFrustum,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7517f0,RwCameraForAllAtomicsInFrustum,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7519f0,RpLightForAllWorldSectors,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x751e30,RpLightStreamWrite,RW,sa-rwcore,dead,only dead referrers: call from 0x74aea0 (dead); rel32@0x74aefa from 0x74aea0 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (high)
+0x752060,_rpLightChunkInfoRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x759100,RpBuildMeshGenerateTrivialTriStrip,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x75b500,RpTriStripDefaultCost,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x75b780,RpTriStripMeshTunnel,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x75bb20,,RW,sa-rwcore,dead,only dead referrers: call from 0x75b780 (dead); rel32@0x75b90c from 0x75b780 (dead); rel32@0x75b924 from 0x75b780 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpTriStripMeshToggleFlags (rw-names, low)"
+0x75bb50,,RW,sa-rwcore,dead,only dead referrers: call from 0x75b780 (dead); rel32@0x75baac from 0x75b780 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpTriStripPolygonCountMarked (rw-names, low)"
+0x75bb80,,RW,sa-rwcore,dead,only dead referrers: call from 0x75b780 (dead); rel32@0x75b8eb from 0x75b780 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpTriStripMeshTunnelStep (rw-names, low)"
+0x75bc80,,RW,sa-rwcore,dead,only dead referrers: call from 0x75b780 (dead); rel32@0x75b904 from 0x75b780 (dead); rel32@0x75b913 from 0x75b780 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpTriStripMeshTunnelSearch (rw-names, low)"
+0x75bd80,RpTriStripMeshQuick,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x75c290,,RW,sa-rwcore,dead,only dead referrers: call from 0x75bd80 (dead); rel32@0x75bebe from 0x75bd80 (dead); rel32@0x75bf9c from 0x75bd80 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpTriStripQuickFindNeighbour (rw-names, low)"
+0x75c330,RpTriStripPolygonFollowStrip,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x75c380,RpBuildMeshGenerateTriStrip,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x75c660,,RW,sa-rwcore,dead,only dead referrers: call from 0x75c380 (dead); rel32@0x75c490 from 0x75c380 (dead); rel32@0x75c4be from 0x75c380 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpBuildMeshTriStripVertexCount (rw-names, low)"
+0x75c9d0,,RW,sa-rwcore,dead,only dead referrers: call from 0x75c380 (dead); rel32@0x75c56b from 0x75c380 (dead); rel32@0x75c5c2 from 0x75c380 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpBuildMeshTriStripCore (rw-names, low)"
+0x75d240,,RW,sa-rwcore,dead,only dead referrers: call from 0x75c9d0 (dead); rel32@0x75ca3e from 0x75c9d0 (dead); rel32@0x75caff from 0x75c9d0 (dead); rel32@0x75cf4d from 0x75c9d0 (dead); rel32@0x75d00b from 0x75c9d0 (dead); rel32@0x75d074 from 0x75c9d0 (dead) +1 more; coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpBuildMeshTriStripExtend (rw-names, low)"
+0x75d9d0,RpGeometryIsCorrectlySorted,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x75dae0,RpGeometrySortByMaterial,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x761ea0,RpWorldStreamGetSize,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x762040,_rpWorldPlaneSectorStreamGetSize,RW,sa-rwcore,dead,only dead referrers: call from 0x761ea0 (dead); rel32@0x761f94 from 0x761ea0 (dead); rel32@0x762010 from 0x761ea0 (dead); call from 0x762040 (dead); call from 0x762150 (dead); rel32@0x76221d from 0x762150 (dead) +4 more; coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x762150,RpWorldStreamWrite,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x762440,_rpWorldAtomicSectorStructGetSize,RW,sa-rwcore,dead,only dead referrers: call from 0x762150 (dead); rel32@0x7621f8 from 0x762150 (dead); rel32@0x762239 from 0x762150 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x7624a0,_rpWorldAtomicSectorStreamWrite,RW,sa-rwcore,dead,only dead referrers: call from 0x762150 (dead); rel32@0x7623ed from 0x762150 (dead); call from 0x762740 (dead); rel32@0x7628ee from 0x762740 (dead); rel32@0x762923 from 0x762740 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x762740,_rpWorldPlaneSectorStreamWrite,RW,sa-rwcore,dead,only dead referrers: call from 0x762150 (dead); rel32@0x762404 from 0x762150 (dead); call from 0x762740 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x762960,RpWorldStreamRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x762f30,_rpWorldAtomicSectorStreamRead,RW,sa-rwcore,dead,only dead referrers: call from 0x762960 (dead); rel32@0x762cb7 from 0x762960 (dead); call from 0x763310 (dead); rel32@0x76343a from 0x763310 (dead); rel32@0x7634ca from 0x763310 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x763310,_rpWorldPlaneSectorStreamRead,RW,sa-rwcore,dead,only dead referrers: call from 0x762960 (dead); rel32@0x762d5d from 0x762960 (dead); call from 0x763310 (dead); coverage 0 hits,specified,REA,named by CAT-5/CAT-12 (class RW); name from rw-names (medium)
+0x7635b0,_rpWorldSectorChunkInfoRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x763620,_rpPlaneSectorChunkInfoRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x763690,_rpWorldChunkInfoRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7c4db0,RpHAnimHierarchyCreateSubHierarchy,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cb6a0,,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,"unnamed (class RW); low-confidence name hint: _rpSkinMatrixUpdateLoop (rw-names, low)"
+0x7cb828,,RW,sa-rwcore,dead,only dead referrers: call from 0x7cb6a0 (dead); rel32@0x7cb70a from 0x7cb6a0 (dead); rel32@0x7cb755 from 0x7cb6a0 (dead); rel32@0x7cb7a0 from 0x7cb6a0 (dead); rel32@0x7cb7e7 from 0x7cb6a0 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpSkinTransformPoint (rw-names, low)"
+0x7cb8b0,,RW,sa-rwcore,dead,only dead referrers: call from 0x7cb6a0 (dead); rel32@0x7cb720 from 0x7cb6a0 (dead); rel32@0x7cb76b from 0x7cb6a0 (dead); rel32@0x7cb7b6 from 0x7cb6a0 (dead); rel32@0x7cb7fd from 0x7cb6a0 (dead); coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rpSkinTransformNormal (rw-names, low)"
+0x7cc020,RpUVAnimCreate,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cc3b0,RpMaterialSetUVAnim,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cc470,RpMaterialUVAnimSetCurrentTime,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cc4f0,RpMaterialUVAnimSubAnimTime,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7ccf30,RtAnimAnimationRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cd160,RtAnimAnimationWrite,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cd760,RtAnimInterpolatorSubAnimTime,RW,sa-rwcore,dead,only dead referrers: call from 0x7cc4f0 (dead); rel32@0x7cc512 from 0x7cc4f0 (dead); call from 0x7cdab0 (dead); rel32@0x7cdad7 from 0x7cdab0 (dead); call from 0x7cdb00 (dead); rel32@0x7cdb52 from 0x7cdb00 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cdab0,RtAnimInterpolatorSetCurrentTime,RW,sa-rwcore,dead,only dead referrers: call from 0x7cc470 (dead); rel32@0x7cc492 from 0x7cc470 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cdb00,RtAnimAnimationMakeDelta,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cdbf0,RtAnimInterpolatorBlend,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cdc50,RtAnimInterpolatorAddTogether,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cdcb0,RtAnimInterpolatorCreateSubInterpolator,RW,sa-rwcore,dead,only dead referrers: call from 0x7c4db0 (dead); rel32@0x7c4e31 from 0x7c4db0 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cdcf0,RtAnimInterpolatorBlendSubInterpolator,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cdef0,RtAnimInterpolatorAddSubInterpolator,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cee80,RtDictSchemaRemoveDict,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cef00,_rtDictSchemaInitDict,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cef60,_rtDictDestruct,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cefb0,RtDictAddEntry,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cf060,RtDictForAllEntries,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cf0c0,RtDictRemoveEntry,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cf1f0,RtDictStreamGetSize,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cf490,RtDictStreamWrite,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cf5b0,RtDictSchemaForAllDictionaries,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7cf9b0,RtPNGImageRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7eba80,RtQuatQueryRotate,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7edc60,RwV2dNormalize,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7ef3b0,RwCameraClone,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7ef810,RwIm3DRenderTriangle,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7ef900,RwIm3DRenderLine,RW,sa-rwcore,dead,only dead referrers: call from 0x6ff460 (dead); rel32@0x6ff4e2 from 0x6ff460 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7ef9e0,RwIm3DGetRenderPipeline,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x7f3aa0,RwTextureGenerateMipmapName,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x804c30,RwTexDictionaryStreamRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x805330,RxClusterSetStride,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x805340,RxClusterSetExternalData,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8053a0,RxClusterSetData,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x805400,RxClusterInitializeData,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x805470,RxClusterResizeData,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8054f0,RxClusterLockWrite,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8055d0,RxPipelineNodeSendConfigMsg,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8055f0,RxPipelineNodeForAllConnectedOutputs,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8056b0,RxPipelineClusterGetCreationAttributes,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8056e0,RxClusterGetAttributes,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8059c0,RxPipelineNodeCloneDefinition,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x805a20,,RW,sa-rwcore,dead,only dead referrers: call from 0x8059c0 (dead); rel32@0x8059f3 from 0x8059c0 (dead); rel32@0x805a06 from 0x8059c0 (dead); call from 0x805db0 (dead); rel32@0x805df0 from 0x805db0 (dead); call from 0x805e20 (dead) +3 more; coverage 0 hits,unknown,REA,"unnamed (class RW); low-confidence name hint: _rxPipelineNodeClustersRealloc (rw-names, low)"
+0x805d10,RxPipelineNodeFindOutputByName,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x805db0,RxPipelineNodeRequestCluster,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x805e20,RxPipelineNodeReplaceCluster,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x805ea0,RxPipelineNodeCreateInitData,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x806ac0,RxPipelineClone,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x806f20,RxLockedPipeReplaceNode,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8071b0,RxPipelineInsertDebugNode,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8075d0,_rwFrameListInitialize,RW,sa-rwcore,dead,only dead referrers: call from 0x74a5e0 (dead); rel32@0x74a5f3 from 0x74a5e0 (dead); call from 0x74aa10 (dead); rel32@0x74aa2c from 0x74aa10 (dead); rel32@0x74abdb from 0x74aa10 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8077a0,_rwFrameListStreamWrite,RW,sa-rwcore,dead,only dead referrers: call from 0x74aa10 (dead); rel32@0x74abf5 from 0x74aa10 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8081c0,RwResourcesGetArenaUsage,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x808ef0,RwCameraChunkInfoRead,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x809060,RwBBoxAddPoint,RW,sa-rwcore,dead,only dead referrers: call from 0x74efa0 (dead); rel32@0x74efdb from 0x74efa0 (dead); rel32@0x74efe8 from 0x74efa0 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x8090e0,RwBBoxContainsPoint,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x809aa0,RxHeapAlloc,RW,sa-rwcore,dead,only dead referrers: call from 0x7ef810 (dead); rel32@0x7ef868 from 0x7ef810 (dead); call from 0x7ef900 (dead); rel32@0x7ef942 from 0x7ef900 (dead); call from 0x805400 (dead); rel32@0x80543e from 0x805400 (dead) +4 more; coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x809d10,RxHeapRealloc,RW,sa-rwcore,dead,only dead referrers: call from 0x805470 (dead); rel32@0x805491 from 0x805470 (dead); coverage 0 hits,specified,REA,"named, called from gta-reversed only (plugin::Call / thunk); name from rw-names (high)"
+0x80ce10,,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,"unnamed (class RW); low-confidence name hint: _rwSSEMatrixMultiply (rw-names, low)"
+0x80d100,,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,"unnamed (class RW); low-confidence name hint: _rwSSEV3dTransformPointsUnaligned (rw-names, low)"
+0x80d210,,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,"unnamed (class RW); low-confidence name hint: _rwSSEV3dTransformVectorsUnaligned (rw-names, low)"
+0x80d680,,RW,sa-rwcore,dead,"no reference (callgraph, image dwords, rel32, fall-through); coverage 0 hits",unknown,REA,"unnamed (class RW); low-confidence name hint: _rwCPUGetInfo (rw-names, low)"

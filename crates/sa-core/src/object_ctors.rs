@@ -442,8 +442,25 @@ pub fn break_manager_dtor(this: GPtr<u8>) {
     eh_vector_dtor(this, 0x20, 0x40, 0x59D180);
 }
 
+
+/// The ped save structure's destructor (0x5D28B0, thiscall; the unwind of `CPed::Load` / `CPed::Save`): the 13
+/// weapons at +0x14 (0x1C each) destroyed by `~CWeapon` (0x4411A0) through the EH vector destructor iterator.
+#[hook(addr = 0x5D28B0, conv = thiscall, name = "FUN_005d28b0", expect = "68 A0 11 44 00",
+       unverified = "frontier-rest-3", route = "L2", hazards = "none")]
+pub fn ped_save_structure_dtor(this: GPtr<u8>) {
+    eh_vector_dtor(this.byte_add(0x14), 0x1C, 13, 0x4411A0);
+}
+
+/// The vehicle save structure's destructor (0x5D28F0, thiscall; the unwind of `CVehicle::Load` / `CVehicle::Save`): a
+/// jump to `~CMatrix` of the matrix at +0. A bare `jmp` cannot be hooked: `#[native]`.
+#[crate::native(addr = 0x5D28F0, conv = thiscall, name = "CVehicleSaveStructure::~CVehicleSaveStructure")]
+pub fn vehicle_save_structure_dtor(this: GPtr<u8>) {
+    crate::bindings::matrix_dtor(this);
+}
+
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_PED_SAVE_STRUCTURE_DTOR,
     HOOK_BASE_MODEL_INFO_CTOR,
     HOOK_ATOMIC_MODEL_INFO_CTOR,
     HOOK_DAMAGE_ATOMIC_MODEL_INFO_CTOR,
@@ -478,6 +495,7 @@ pub const HOOKS: &[HookReg] = &[
 
 /// Every `#[native]` of this module.
 pub const NATIVES: &[NativeReg] = &[
+    NATIVE_VEHICLE_SAVE_STRUCTURE_DTOR,
     NATIVE_CAM_CTOR,
     NATIVE_LIST_ITEM_CTOR,
     NATIVE_RGBA_CTOR,

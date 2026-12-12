@@ -29,7 +29,7 @@ use crate::bindings::material_list_get_material_call as material_list_get;
 use sa_core::bindings::rw_stream_find_chunk_call as stream_find_chunk;
 use crate::bindings::stream_write_chunk_header;
 use sa_core::bindings::rw_error1 as rw_error;
-use crate::bindings::rw_stream_write as stream_write;
+use sa_core::bindings::rw_stream_write as stream_write;
 use crate::bindings::stream_read;
 orig! {
     /// `IDirect3DVertexDeclaration9::GetDeclaration(elements, count)` (+0x10)
@@ -41,7 +41,7 @@ orig! {
     /// The resource entry destroy notify `(entry)` (0x4C9990)
     fn entry_destroy(e: GPtr<u8>) = cdecl 0x4C9990 => unported;
     /// `RpWorldSectorGetWorld(sector)` (0x74F4E0)
-    fn world_sector_get_world(s: GPtr<u8>) -> GPtr<u8> = cdecl 0x74F4E0 => unported;
+    pub(crate) fn world_sector_get_world(s: GPtr<u8>) -> GPtr<u8> = cdecl 0x74F4E0 => unported;
 }
 
 /// The size `GetSize` reports for a native resource entry: the declaration element count from

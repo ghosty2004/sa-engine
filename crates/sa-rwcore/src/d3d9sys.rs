@@ -1008,6 +1008,59 @@ pub fn x87_matrix_multiply(dst: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) {
     }
 }
 
+/// One vector through the 3x3 part of `m` (x87 sums `(x*m[0][c] + y*m[1][c]) + z*m[2][c]`), plus the position
+/// row for a point; the inputs are read before the outputs are stored.
+fn x87_transform(out: GPtr<u8>, v: GPtr<u8>, m: GPtr<u8>, point: bool) {
+    let ld = |p: GPtr<u8>, o: isize| x(rd::<f32>(p, o));
+    let (vx, vy, vz) = (ld(v, 0), ld(v, 4), ld(v, 8));
+    let mut r = [0isize, 4, 8].map(|c| ld(m, c).fmul(vx).fadd(ld(m, 0x10 + c).fmul(vy)).fadd(ld(m, 0x20 + c).fmul(vz)));
+    if point {
+        for (c, s) in r.iter_mut().enumerate() {
+            *s = s.fadd(ld(m, 0x30 + 4 * c as isize));
+        }
+    }
+    for (c, s) in r.iter().enumerate() {
+        wr::<f32>(out, 4 * c as isize, f32_of(*s));
+    }
+}
+
+/// `_rwX87V3dTransformVectors(out, in, count, m)` (0x85707F): `count` (at least one: the loop tests after the
+/// body) vectors through the 3x3 part of `m`. Returns `in` (the original's `[esp+8]`).
+#[hook(addr = 0x85707F, conv = cdecl, name = "_rwX87V3dTransformVectors", expect = "55 8B EC 50 53 51",
+       unverified = "frontier-rest-5", route = "L2", hazards = "none",
+       note = "the original preserves EBX, ECX and EDX")]
+pub fn x87_v3d_transform_vectors(out: GPtr<u8>, v: GPtr<u8>, count: u32, m: GPtr<u8>) -> GPtr<u8> {
+    let mut n = count;
+    let (mut o, mut i) = (out, v);
+    loop {
+        x87_transform(o, i, m, false);
+        o = o.byte_add(0xC);
+        i = i.byte_add(0xC);
+        n = n.wrapping_sub(1);
+        if n == 0 {
+            break;
+        }
+    }
+    v
+}
+
+/// `_rwX87V3dTransformPoint(out, in, m)` (0x8570EF): one point through `m` (position added last per
+/// component). Returns `in`.
+#[hook(addr = 0x8570EF, conv = cdecl, name = "_rwX87V3dTransformPoint", expect = "55 8B EC 52 53 50",
+       unverified = "frontier-rest-5", route = "L2", hazards = "none")]
+pub fn x87_v3d_transform_point(out: GPtr<u8>, v: GPtr<u8>, m: GPtr<u8>) -> GPtr<u8> {
+    x87_transform(out, v, m, true);
+    v
+}
+
+/// `_rwX87V3dTransformVector(out, in, m)` (0x857160): one vector through the 3x3 part of `m`. Returns `in`.
+#[hook(addr = 0x857160, conv = cdecl, name = "_rwX87V3dTransformVector", expect = "55 8B EC 52 53 50",
+       unverified = "frontier-rest-5", route = "L2", hazards = "none")]
+pub fn x87_v3d_transform_vector(out: GPtr<u8>, v: GPtr<u8>, m: GPtr<u8>) -> GPtr<u8> {
+    x87_transform(out, v, m, false);
+    v
+}
+
 /// `FUN_00760cf0()` (0x760CF0, `_rpD3D9VertexShaderCacheReset`): the five cached shader keys
 /// (0xC926F8..0xC92708) -1, 0xC94BF8 0, the 0x100-byte descriptor at 0xC94AF8 zeroed then given its
 /// constants (+4, +8, +0x18, +0x1C, +0x24 = 2; +0xC, +0x28 = 4; +0x2C = 6; +0x104 = 0xC926F8). By the
@@ -1050,6 +1103,9 @@ pub fn vertex_shader_cache_reset() {
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_X87_V3D_TRANSFORM_VECTORS,
+    HOOK_X87_V3D_TRANSFORM_POINT,
+    HOOK_X87_V3D_TRANSFORM_VECTOR,
     HOOK_VERTEX_SHADER_CACHE_RESET,
     HOOK_MULTISAMPLE_PROBE,
     HOOK_BUILD_MODE_LIST,

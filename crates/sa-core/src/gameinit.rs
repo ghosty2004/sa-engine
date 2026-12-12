@@ -689,6 +689,7 @@ pub fn camera_fade(this: GPtr<u8>, time: f32, direction: u32) {
 
 pub use crate::bindings::stream_read as rw_stream_read;
 pub use crate::bindings::env_mat_pool_new as env_map_pool_new_call;
+use crate::bindings::rw_stream_write;
 orig! {
     pub fn env_map_from_buffer_call(buf: GPtr<u8>, out: GPtr<u8>) = cdecl 0x5D8BE0 => env_map_from_buffer;
 }
@@ -760,6 +761,27 @@ pub fn env_mat_stream_read_cb(s: GPtr<u8>, len: u32, obj: GPtr<u8>, offset: i32,
         }
     }
     ext.write(0xC02D18);
+    s
+}
+
+/// `BreakablePlugin::BreakableStreamWrite(stream, len, geometry, offset, size)` (0x59CDE0): the extension's
+/// header dword, then with break info its 0x34 bytes and the arrays [`breakable_stream_read`] reads, in that
+/// order (the textures excepted). Write results are not checked. Returns the stream.
+#[hook(addr = 0x59CDE0, conv = cdecl, name = "BreakablePlugin::BreakableStreamWrite", expect = "8B 44 24 0C 8B 0D 38 42 BB 00 56 57",
+       unverified = "frontier2-game1", route = "L2", hazards = "none", note = "writes a stream")]
+pub fn breakable_stream_write(s: GPtr<u8>, _len: i32, obj: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
+    let ext = obj.byte_add(g::<i32>(0xBB4238).read() as isize);
+    rw_stream_write(s, ext, 4);
+    let info = p8(ext.cast::<u32>().read());
+    if info.is_null() {
+        return s;
+    }
+    rw_stream_write(s, info, 0x34);
+    let w = |o: isize| u32::from(info.byte_add(o).cast::<u16>().read());
+    let (nv, nt, nm) = (w(4), w(0x14), w(0x20));
+    for (field, size) in [(0x8, nv * 12), (0xC, nv * 8), (0x10, nv * 4), (0x18, nt * 6), (0x1C, nt * 2), (0x28, nm * 32), (0x2C, nm * 32), (0x30, nm * 12)] {
+        rw_stream_write(s, p8(info.byte_add(field).cast::<u32>().read()), size);
+    }
     s
 }
 
@@ -850,6 +872,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_ENTRY_EXIT_POOL_CTOR,
     HOOK_ENV_MAT_STREAM_READ_CB,
     HOOK_BREAKABLE_STREAM_READ,
+    HOOK_BREAKABLE_STREAM_WRITE,
 ];
 
 /// `CTxdStore::TxdStoreLoadCB(name, mask)` (0x731710): the texture read callback while TXDs are

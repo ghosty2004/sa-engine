@@ -714,11 +714,6 @@ orig! {
 }
 
 orig! {
-    /// `CPedScanner::GetClosestPedInRange` (0x5FFF20)
-    pub fn ped_scanner_get_closest_ped_in_range(s: GPtr<u8>) -> GPtr<u8> = thiscall 0x5FFF20 => unported;
-}
-
-orig! {
     /// `CAttractorScanner::Clear` (0x5FFF90)
     pub fn attractor_scanner_clear(s: GPtr<u8>) = thiscall 0x5FFF90 => crate::views::AttractorScanner::clear_port;
 }

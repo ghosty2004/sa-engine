@@ -226,7 +226,7 @@
 11	crates/sa-audio/src/cj_mood.rs
 81	crates/sa-audio/src/entities.rs
 7	crates/sa-audio/src/explosion_audio.rs
-3	crates/sa-audio/src/frontier_c.rs
+2	crates/sa-audio/src/frontier_c.rs
 24	crates/sa-audio/src/global_weapon_ambient.rs
 3	crates/sa-audio/src/hardware.rs
 15	crates/sa-audio/src/mission_audio_event.rs

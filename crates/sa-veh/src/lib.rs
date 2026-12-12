@@ -90,6 +90,7 @@ pub mod automobile_ai;
 pub mod vehicle_lights;
 pub mod vehicle_wheel_particles;
 pub mod bmx_ai;
+pub mod bmx_bunny_hop;
 pub mod car_enter_exit_offsets;
 pub mod automobile_render;
 pub mod train_control;

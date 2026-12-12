@@ -29,6 +29,11 @@ orig! {
 }
 
 orig! {
+    /// `CdStream::CdStreamRemoveImages` (0x406690)
+    pub fn cd_stream_remove_images() = cdecl 0x406690 => unported;
+}
+
+orig! {
     /// `FUN_00406da0` (0x406DA0)
     pub fn vector_magnitude_sqr(v: GPtr<u8>) -> sa_math::x87::X87 = reg("args = ecx") 0x406DA0 => unported;
 }
@@ -386,6 +391,11 @@ orig! {
 orig! {
     /// `CTheScripts::StartTestScript` (0x464D40)
     pub fn scripts_start_test_script() = cdecl 0x464D40 => unported;
+}
+
+orig! {
+    /// `CTheScripts::RemoveScriptTextureDictionary` (0x465A40)
+    pub fn remove_script_texture_dictionary() = cdecl 0x465A40 => unported;
 }
 
 orig! {
@@ -1924,6 +1934,11 @@ orig! {
 }
 
 orig! {
+    /// `IKChainManager_c::Exit` (0x6180D0)
+    pub fn ik_chain_manager_exit(this: GPtr<u8>) = thiscall 0x6180D0 => unported;
+}
+
+orig! {
     /// `Rs::RsTimer` (0x619410)
     pub fn rs_timer() -> u32 = cdecl 0x619410 => unported;
 }
@@ -2514,6 +2529,11 @@ orig! {
 }
 
 orig! {
+    /// `CTxdStore::RemoveTxdSlot` (0x731CD0)
+    pub fn remove_txd_slot(slot: i32) = cdecl 0x731CD0 => unported;
+}
+
+orig! {
     /// `CTxdStore::LoadTxd-filename` (0x7320B0)
     pub fn load_txd(slot: i32, name: GPtr<u8>) -> u8 = cdecl 0x7320B0 => unported;
 }
@@ -2866,6 +2886,11 @@ orig! {
 orig! {
     /// `RwStreamRead` (0x7EC9D0)
     pub fn stream_read(s: GPtr<u8>, buf: GPtr<u8>, len: u32) -> u32 = cdecl 0x7EC9D0 => unported;
+}
+
+orig! {
+    /// `RwStreamWrite` (0x7ECB30)
+    pub fn rw_stream_write(s: GPtr<u8>, buf: GPtr<u8>, len: u32) -> GPtr<u8> = cdecl 0x7ECB30 => unported;
 }
 
 orig! {

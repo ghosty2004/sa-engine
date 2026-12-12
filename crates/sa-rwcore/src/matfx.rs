@@ -86,6 +86,9 @@ use sa_core::bindings::all_in_one_get_instance_cb;
 use sa_core::bindings::all_in_one_set_instance_cb;
 use sa_core::bindings::all_in_one_set_render_cb;
 use crate::bindings::rw_texture_destroy;
+use crate::bindings::world_sector_get_usage_flags as sector_get_usage_flags;
+use crate::bindings::find_effect as find_effect_call;
+use crate::bindings::rp_mat_fx_material_set_effects as rp_matfx_material_set_effects_call;
 use sa_core::bindings::rx_pipeline_find_node_by_name;
 use crate::bindings::set_render_state as rw_d3d9_set_render_state;
 use crate::bindings::set_surface_properties as rw_d3d9_set_surface_properties;
@@ -93,14 +96,15 @@ use crate::bindings::set_texture as rw_d3d9_set_texture;
 use crate::bindings::set_tss as rw_d3d9_set_texture_stage_state;
 use crate::bindings::set_transform as rw_d3d9_set_transform;
 orig! {
+    /// `_rpMatFXMaterialGetConstEffect(material, type)` (0x8111A0)
+    fn get_const_effect(m: GPtr<u8>, ty: u32) -> GPtr<u8> = cdecl 0x8111A0 => rp_matfx_material_get_const_effect;
     /// Bumped-texture builder (0x816290): (baseTexture, bumpTexture)
     fn matfx_create_bumped_texture(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> = cdecl 0x816290 => unported;
     /// `RwD3D9CreatePixelShader(function, &shader)` (0x7FACC0)
     fn rw_d3d9_create_pixel_shader(code: u32, out: u32) -> i32 = cdecl 0x7FACC0 => unported;
     /// `RwD3D9DeletePixelShader(shader)` (0x7FACF0)
     fn rw_d3d9_delete_pixel_shader(s: u32) = cdecl 0x7FACF0 => unported;
-    /// World-sector usage flags get (0x758900) / set (0x7588E0)
-    fn sector_get_usage_flags(s: GPtr<u8>) -> u32 = cdecl 0x758900 => unported;
+    /// World-sector usage flags set (0x7588E0)
     fn sector_set_usage_flags(s: GPtr<u8>, flags: u32) = cdecl 0x7588E0 => unported;
     /// A stored instance callback `(object, header, reinstance)`
     fn call_instance_cb(f: u32, object: GPtr<u8>, header: GPtr<u8>, reinstance: u32) -> u32 = cdecl dyn => unported;
@@ -210,6 +214,114 @@ pub fn rp_matfx_material_data_destroy_effects(d: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x811150, conv = cdecl, name = "_rpMatFXMaterialFindEffect", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_find_effect(m: GPtr<u8>, ty: u32) -> GPtr<u8> {
     find(m, ty)
+}
+
+/// `_rpMatFXMaterialFindEffect` for a const material (0x8111A0): the same search.
+#[hook(addr = 0x8111A0, conv = cdecl, name = "_rpMatFXMaterialGetConstEffect", expect = "8B 44 24 04 8B 0D 74 AB C9 00 53",
+       unverified = "frontier2-rw3", route = "L2", hazards = "none")]
+pub fn rp_matfx_material_get_const_effect(m: GPtr<u8>, ty: u32) -> GPtr<u8> {
+    find(m, ty)
+}
+
+/// Replaces the texture at `slot + off` by `t` (ref added; the old one destroyed).
+fn set_texture_ref(slot: GPtr<u8>, off: isize, t: GPtr<u8>) {
+    add_ref(t);
+    let old = rd::<u32>(slot, off);
+    if old != 0 {
+        rw_texture_destroy(p8(old));
+        wr::<u32>(slot, off, 0);
+    }
+    wr::<u32>(slot, off, t.addr() as u32);
+}
+
+/// `cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy(dst, src, offset, size)` (0x810D20): NULL without source
+/// effect data; the destination data is allocated (zeroed) when missing (failure -> NULL), then
+/// `RpMatFXMaterialSetEffects(dst, src flags)`. Per source slot by type: BUMPMAP: frame and coefficient
+/// through the searches (the coefficient negated twice through x87), the slot's bumped / bump textures
+/// copied position for position with refs added; ENVMAP: a texture is set with its ref (the old one
+/// destroyed), then frame, frame-buffer alpha and coefficient; DUAL: a texture is set likewise with the
+/// dual render-state setups 2 and 1, then the blend modes and setups 0xA and 0xB; UVTRANSFORM: both
+/// matrices. The inlined destination searches dereference NULL when the slot is missing, as the original.
+/// Returns dst.
+#[hook(addr = 0x810D20, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy", expect = "A1 74 AB C9 00 83 EC 34",
+       unverified = "frontier2-rw3", route = "L2", hazards = "heap-writes")]
+pub fn rp_matfx_material_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
+    let sd = ext_of(src);
+    if sd.is_null() {
+        return GPtr::NULL;
+    }
+    if ext_of(dst).is_null() {
+        let d = rw_memory_alloc(p8(g::<u32>(MATFX_FREELIST).read()), 0x30120);
+        if d.is_null() {
+            return GPtr::NULL;
+        }
+        for k in 0..13 {
+            wr::<u32>(d, k * 4, 0);
+        }
+        wr::<u32>(dst, g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize, d.addr() as u32);
+    }
+    rp_matfx_material_set_effects_call(dst, rd::<u32>(sd, 0x30));
+    let dd = ext_of(dst);
+    for k in 0..2isize {
+        let ss = sd.byte_add(k * 0x18);
+        let ds = dd.byte_add(k * 0x18);
+        match rd::<u32>(ss, 0x14) {
+            1 => {
+                let frame = rd::<u32>(get_const_effect(src, 1), 0);
+                let coef = f32_of(x(rd::<f32>(get_const_effect(src, 1), 0xC)).fchs());
+                wr::<u32>(find_effect_call(dst, 1), 0, frame);
+                wr::<f32>(find_effect_call(dst, 1), 0xC, f32_of(x(coef).fchs()));
+                for off in [4, 8] {
+                    let t = rd::<u32>(ss, off);
+                    wr::<u32>(ds, off, t);
+                }
+                for off in [4, 8] {
+                    let t = rd::<u32>(ds, off);
+                    if t != 0 {
+                        add_ref(p8(t));
+                    }
+                }
+            }
+            2 => {
+                let tex = p8(rd::<u32>(get_const_effect(src, 2), 4));
+                let frame = rd::<u32>(get_const_effect(src, 2), 0);
+                let coef = rd::<f32>(get_const_effect(src, 2), 8);
+                let fb_alpha = rd::<u32>(get_const_effect(src, 2), 0xC);
+                if !tex.is_null() {
+                    set_texture_ref(find_effect_call(dst, 2), 4, tex);
+                }
+                wr::<u32>(find(dst, 2), 0, frame);
+                wr::<u32>(find(dst, 2), 0xC, fb_alpha);
+                wr::<f32>(find(dst, 2), 8, coef);
+            }
+            4 => {
+                let s = find(src, 4);
+                let tex = p8(rd::<u32>(s, 0));
+                let s = find(src, 4);
+                let (src_blend, dst_blend) = (rd::<u32>(s, 4), rd::<u32>(s, 8));
+                if !tex.is_null() {
+                    let d = find_effect_call(dst, 4);
+                    set_texture_ref(d, 0, tex);
+                    matfx_setup_dual_state(d, 2);
+                    matfx_setup_dual_state(d, 1);
+                }
+                let d = find_effect_call(dst, 4);
+                wr::<u32>(d, 4, src_blend);
+                wr::<u32>(d, 8, dst_blend);
+                matfx_setup_dual_state(d, 0xA);
+                matfx_setup_dual_state(d, 0xB);
+            }
+            5 => {
+                let s = get_const_effect(src, 5);
+                let (m0, m1) = (rd::<u32>(s, 0), rd::<u32>(s, 4));
+                let d = find(dst, 5);
+                wr::<u32>(d, 0, m0);
+                wr::<u32>(d, 4, m1);
+            }
+            _ => {}
+        }
+    }
+    dst
 }
 
 /// `RpMatFXAtomicEnableEffects(atomic)` (0x811C00): sets the MatFX pipeline once (failure -> NULL) and
@@ -947,6 +1059,8 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_RP_MATFX_PLUGIN_ATTACH,
     HOOK_RP_MATFX_MATERIAL_DATA_DESTROY_EFFECTS,
     HOOK_RP_MATFX_MATERIAL_FIND_EFFECT,
+    HOOK_RP_MATFX_MATERIAL_GET_CONST_EFFECT,
+    HOOK_RP_MATFX_MATERIAL_COPY,
     HOOK_RP_MATFX_ATOMIC_ENABLE_EFFECTS,
     HOOK_RP_MATFX_ATOMIC_QUERY_EFFECTS,
     HOOK_RP_MATFX_WORLD_SECTOR_ENABLE_EFFECTS,

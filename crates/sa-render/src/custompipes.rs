@@ -14,7 +14,7 @@
 use sa_core::abi::{HookReg, NativeReg};
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::pool::CPool;
-use sa_core::pools::{pool_construct, Slot};
+use sa_core::pools::{delete_pool, pool_construct, Slot};
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd};
@@ -209,6 +209,55 @@ pub fn car_env_map_create_pipe() -> u32 {
     1
 }
 
+/// `CCustomCarEnvMapPipeline::DestroyPipe()` (0x5DA130): the material, atomic and specular data pools
+/// deleted (owned arrays through `free`) and cleared, then the pipeline destroyed and cleared when set.
+#[hook(addr = 0x5DA130, conv = cdecl, name = "CCustomCarEnvMapPipeline::DestroyPipe", expect = "A1 28 2D C0 00 53",
+       unverified = "frontier-rest-1", route = "split", hazards = "heap-writes",
+       note = "frees the pools and the pipeline (exit path)")]
+pub fn car_env_map_destroy_pipe() {
+    for pool in [&ENV_MAT_POOL, &ENV_ATM_POOL, &SPEC_MAT_POOL] {
+        delete_pool::<u8>(pool.get().cast(), sa_core::bindings::crt_free_8214bd);
+        pool.set(GPtr::NULL);
+    }
+    let pipe = CAR_ENV_MAP_PIPE.get();
+    if pipe != 0 {
+        rx_pipeline_destroy(GPtr::from_addr(pipe as usize));
+        CAR_ENV_MAP_PIPE.set(0);
+    }
+}
+
+/// `CCarFXRenderer::Shutdown()` (0x5D5AD0): the 16 dirt textures destroyed and cleared where set, then
+/// [`car_env_map_destroy_pipe`] (a tail jump).
+#[hook(addr = 0x5D5AD0, conv = cdecl, name = "CCarFXRenderer::Shutdown", expect = "56 BE D0 2B C0 00",
+       unverified = "frontier-rest-1", route = "split", hazards = "heap-writes",
+       note = "frees the textures, pools and pipeline (exit path)")]
+pub fn car_fx_renderer_shutdown() {
+    for i in 0..16 {
+        let t = g::<GPtr<u8>>(crate::car_dirt::DIRT_TEXTURES + 4 * i);
+        if !t.read().is_null() {
+            sa_rwcore::bindings::rw_texture_destroy(t.read());
+            t.write(GPtr::NULL);
+        }
+    }
+    car_env_map_destroy_pipe();
+}
+
+orig! {
+    /// `CCustomBuildingPipeline::DestroyPipe()` (0x5D7380)
+    fn building_destroy_pipe() = cdecl 0x5D7380 => unported;
+    /// `CCustomBuildingDNPipeline::DestroyPipe()` (0x5D5FA0)
+    fn building_dn_destroy_pipe() = cdecl 0x5D5FA0 => unported;
+}
+
+/// `CCustomBuildingRenderer::Shutdown()` (0x5D7EE0): both building pipelines destroyed (the DN one by a tail
+/// jump).
+#[hook(addr = 0x5D7EE0, conv = cdecl, name = "CCustomBuildingRenderer::Shutdown", expect = "E8 9B F4 FF FF E9",
+       unverified = "frontier-rest-2", route = "split", hazards = "heap-writes", note = "exit path")]
+pub fn custom_building_renderer_shutdown() {
+    building_destroy_pipe();
+    building_dn_destroy_pipe();
+}
+
 /// `CCarFXRenderer::Initialise()` (0x5D5AC0): `CCustomCarEnvMapPipeline::CreatePipe() != 0`.
 #[hook(addr = 0x5D5AC0, conv = cdecl, name = "CCarFXRenderer::Initialise", expect = "E8 5B 45 00 00 F7 D8",
        route = "L2", hazards = "none")]
@@ -313,6 +362,9 @@ pub fn grass_renderer_initialise() -> bool {
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_CUSTOM_BUILDING_RENDERER_SHUTDOWN,
+    HOOK_CAR_ENV_MAP_DESTROY_PIPE,
+    HOOK_CAR_FX_RENDERER_SHUTDOWN,
     HOOK_CAR_ENV_MAP_CREATE_CUSTOM_OBJ_PIPE,
     HOOK_CAR_ENV_MAP_CREATE_PIPE,
     HOOK_CAR_FX_RENDERER_INITIALISE,

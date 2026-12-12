@@ -20,14 +20,14 @@ use crate::common::{g, p8, rd, rw_free, rw_globals, rw_memory_free, wr};
 /// WORLDMODULE offset global.
 const WORLD_MODULE: usize = 0xC9254C;
 /// WORLDOBJMODULE offset global.
-const WORLDOBJ_MODULE: usize = 0xC9259C;
+pub(crate) const WORLDOBJ_MODULE: usize = 0xC9259C;
 /// Pipeline-module offset global (`P = G + [0xC9BC60]`).
-const PIPE_MODULE: usize = 0xC9BC60;
+pub(crate) const PIPE_MODULE: usize = 0xC9BC60;
 /// World-object plugin offsets (written by `_rpWorldObjRegisterPlugins`).
-const CAMERA_WORLD_OFFSET: usize = 0xC925A4;
-const ATOMIC_WORLD_OFFSET: usize = 0xC925A8;
+pub(crate) const CAMERA_WORLD_OFFSET: usize = 0xC925A4;
+pub(crate) const ATOMIC_WORLD_OFFSET: usize = 0xC925A8;
 const CLUMP_WORLD_OFFSET: usize = 0xC925AC;
-const LIGHT_WORLD_OFFSET: usize = 0xC925B0;
+pub(crate) const LIGHT_WORLD_OFFSET: usize = 0xC925B0;
 /// CLUMPMODULE offset global and instance count (clump.rs).
 const CLUMP_MODULE: usize = 0xC924AC;
 const CLUMP_INSTANCES: usize = 0xC924B0;
@@ -139,7 +139,7 @@ fn module(offset_global: usize) -> GPtr<u8> {
 }
 
 /// `obj + [plugin offset global]`.
-fn ext(obj: GPtr<u8>, offset_global: usize) -> GPtr<u8> {
+pub(crate) fn ext(obj: GPtr<u8>, offset_global: usize) -> GPtr<u8> {
     obj.byte_add(g::<i32>(offset_global).read() as isize)
 }
 

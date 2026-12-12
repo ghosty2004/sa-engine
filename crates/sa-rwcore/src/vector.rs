@@ -282,8 +282,26 @@ pub fn vector_module_open(instance: u32, offset: u32, _size: u32) -> u32 {
     instance
 }
 
+/// `cb_VECTORMODULE_RwEngine_Close(instance, offset, size)` (0x7EDE20): frees the inverse-sqrt and sqrt tables
+/// (+4, +0) and drops the instance count. Returns `instance`.
+#[hook(addr = 0x7EDE20, conv = cdecl, name = "cb_VECTORMODULE_RwEngine_Close", expect = "A1 24 7B C9 00 8B 0D 34 79 C9 00",
+       unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
+pub fn vector_module_close(instance: u32, _offset: u32, _size: u32) -> u32 {
+    for o in [4, 0] {
+        let t = p8(rd::<u32>(vmod(), o));
+        if !t.is_null() {
+            crate::common::rw_free(t);
+            wr::<u32>(vmod(), o, 0);
+        }
+    }
+    let c = g::<u32>(VECTOR_INSTANCES);
+    c.write(c.read().wrapping_sub(1));
+    instance
+}
+
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
+    HOOK_VECTOR_MODULE_CLOSE,
     HOOK_RW_SQRT,
     HOOK_RW_INV_SQRT,
     HOOK_RW_V3D_LENGTH,

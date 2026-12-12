@@ -36,6 +36,10 @@ pub const MODULES: &[&[HookReg]] = &[
     ped_events::HOOKS,
     crate::global_weapon_ambient::HOOKS,
     crate::audio_data_stream::HOOKS,
+    crate::stream_threads::HOOKS,
+    crate::audio_shutdown::HOOKS,
+    crate::channel_teardown::HOOKS,
+    crate::wma_decoder::HOOKS,
     crate::beat_info::HOOKS,
     crate::weather_update_parameters::HOOKS,
     crate::generated::HOOKS,
@@ -55,6 +59,9 @@ pub const MODULES: &[&[HookReg]] = &[
 /// Every module's globals (initial values checked against the exe image by a test).
 pub const GLOBALS: &[&[GlobalDesc]] = &[
     common::GLOBALS,
+    crate::stream_threads::GLOBALS,
+    crate::channel_teardown::GLOBALS,
+    crate::wma_decoder::GLOBALS,
     data::GLOBALS,
     engine::GLOBALS,
     hardware::GLOBALS,
@@ -79,6 +86,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
 /// phase A); `sa_ports::NATIVES` lists each of these.
 pub const NATIVE_MODULES: &[&[sa_core::abi::NativeReg]] = &[
     crate::utility::NATIVES,
+    crate::user_track::NATIVES,
     crate::port4_hw::NATIVES,
     crate::port4_init::NATIVES,
     crate::port4_service::NATIVES,

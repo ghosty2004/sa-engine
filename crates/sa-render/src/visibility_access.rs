@@ -15,13 +15,12 @@ use crate::common::{g, rd, wr};
 use sa_rwcore::bindings::frame_get_ltm;
 use sa_rwcore::bindings::rp_clump_for_all_atomics as clump_for_all_atomics;
 use sa_core::bindings::rw_v3d_transform_points as v3d_transform_points;
+use sa_rwcore::bindings::camera_frustum_test_sphere;
 orig! {
     /// `CBaseModelInfo::GetModelType` (vtable slot 0x10)
     fn mi_get_model_type(mi: GPtr<u8>) -> u8 = thiscall vslot 0x10 => unported;
     /// A clump visibility callback `cb(clump)`
     fn call_visibility_cb(f: u32, clump: GPtr<u8>) -> u32 = cdecl dyn => unported;
-    /// `RwCameraFrustumTestSphere(camera, sphere)` (0x7EE2D0)
-    fn camera_frustum_test_sphere(cam: GPtr<u8>, sphere: GPtr<f32>) -> u32 = cdecl 0x7EE2D0 => unported;
 }
 
 const ATOMIC_OFFSET: usize = 0x8D608C;
@@ -206,7 +205,7 @@ pub fn frustum_sphere_cb(clump: GPtr<u8>) -> u32 {
     let p = GPtr::from_raw(sphere.as_mut_ptr());
     let ltm = frame_get_ltm(GPtr::from_addr(frame as usize));
     v3d_transform_points(p, p, 1, ltm);
-    (camera_frustum_test_sphere(GPtr::from_addr(g::<u32>(SCENE_CAMERA).read() as usize), p) != 0) as u32
+    (camera_frustum_test_sphere(GPtr::from_addr(g::<u32>(SCENE_CAMERA).read() as usize), p.cast::<u8>()) as u32 != 0) as u32
 }
 
 /// `CVisibilityPlugins::VehicleVisibilityCB_BigVehicle(clump)` (0x732AB0): `jmp FrustumSphereCB`.

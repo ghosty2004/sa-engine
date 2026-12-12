@@ -843,7 +843,83 @@ pub fn matrix_ortho_normalize(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     dst
 }
 
+/// The half-turn axis of `m` (0x7F2930, cdecl; called by `RwMatrixQueryRotate`): from the largest diagonal
+/// element `d` (+0, +0x14, +0x28; ties go to the later one) the vector with `2(d + 1)` on that axis and the
+/// symmetric sums elsewhere, normalised with `_rwInvSqrt((y*y + x*x) + z*z)`. Returns `m`.
+#[hook(addr = 0x7F2930, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "83 EC 0C 56 8B 74 24 14",
+       unverified = "frontier-rest-5", route = "L2", hazards = "none")]
+pub fn rw_matrix_half_turn_axis(m: GPtr<u8>, axis: GPtr<u8>) -> GPtr<u8> {
+    let le = |a: isize, b: isize| ld(m, a).fcom(ld(m, b)).test_any(0x41);
+    let twice = |d: isize| f32_of({ let v = ld(m, d).fadd_m(1.0); v.fadd(v) });
+    let sum = |a: isize, b: isize| f32_of(ld(m, a).fadd_m(fm(m, b)));
+    let v = if !le(0, 0x14) && !le(0, 0x28) {
+        [twice(0), sum(0x10, 4), sum(0x20, 8)]
+    } else if le(0, 0x14) && !le(0x14, 0x28) {
+        [sum(0x10, 4), twice(0x14), sum(0x24, 0x18)]
+    } else {
+        [sum(0x20, 8), sum(0x24, 0x18), twice(0x28)]
+    };
+    let sq = f32_of(x(v[1]).fmul_m(v[1]).fadd(x(v[0]).fmul_m(v[0])).fadd(x(v[2]).fmul_m(v[2])));
+    let inv = crate::vector::rw_inv_sqrt(sq);
+    st(axis, 0, x(v[0]).fmul(inv));
+    st(axis, 4, x(v[1]).fmul(inv));
+    st(axis, 8, inv.fmul_m(v[2]));
+    m
+}
+
+/// `RwMatrixQueryRotate(m, unitAxis, angle, center)` (0x7F2720, cdecl): `w = trace - 1` and the skew vector;
+/// its `RwV3dLength` gives the axis (zero when not `> 0`) and the angle `atan2(len, w)` in degrees; for
+/// `len <= 0.01` with `w <= 0` the half-turn axis (0x7F2930). The center comes from the general inverse of
+/// `I - m` (3x3, position 0, flags 1 without bit 17): its position plus `m.pos` through its rows. Returns `m`.
+#[hook(addr = 0x7F2720, conv = cdecl, name = "RwMatrixQueryRotate", expect = "81 EC 90 00 00 00 56",
+       unverified = "frontier-rest-5", route = "L2", hazards = "none",
+       note = "the original leaves the pads (+0x1C, +0x2C) of its local I - m unset; zero here")]
+pub fn rw_matrix_query_rotate(m: GPtr<u8>, axis: GPtr<u8>, angle: GPtr<f32>, center: GPtr<u8>) -> GPtr<u8> {
+    let w = f32_of(ld(m, 0).fadd_m(fm(m, 0x14)).fadd_m(fm(m, 0x28)).fsub_m(1.0));
+    let mut v = [
+        f32_of(ld(m, 0x18).fsub_m(fm(m, 0x24))),
+        f32_of(ld(m, 0x20).fsub_m(fm(m, 8))),
+        f32_of(ld(m, 4).fsub_m(fm(m, 0x10))),
+    ];
+    let len = crate::vector::rw_v3d_length(GPtr::from_raw(v.as_mut_ptr()).cast());
+    if !len.fcom(x(0.0)).test_any(0x41) {
+        let r = x(1.0).fdiv(len);
+        st(axis, 0, x(v[0]).fmul(r));
+        st(axis, 4, x(v[1]).fmul(r));
+        st(axis, 8, r.fmul_m(v[2]));
+    } else {
+        for o in [0, 4, 8] {
+            wr::<u32>(axis, o, 0);
+        }
+    }
+    angle.write(f32_of(len.fpatan(x(w)).fmul_m(f32::from_bits(0x4265_2EE1))));
+    if !len.fcom(x(0.01)).test_parity(0x41) && !x(w).fcom(x(0.0)).test_parity(0x41) {
+        rw_matrix_half_turn_axis(m, axis);
+    }
+    let mut src = [0u32; 16];
+    let mut inv = [0u32; 16];
+    let sp = GPtr::from_raw(src.as_mut_ptr()).cast::<u8>();
+    let ip = GPtr::from_raw(inv.as_mut_ptr()).cast::<u8>();
+    for (o, diag) in [(0isize, true), (4, false), (8, false), (0x10, false), (0x14, true), (0x18, false),
+                      (0x20, false), (0x24, false), (0x28, true)] {
+        st(sp, o, if diag { x(1.0).fsub_m(fm(m, o)) } else { ld(m, o).fchs() });
+    }
+    wr::<u32>(sp, 0xC, 1);
+    rw_matrix_invert_general(ip, sp);
+    for o in [0, 4, 8] {
+        wr::<u32>(center, o, rd::<u32>(ip, 0x30 + o));
+    }
+    for (pos, row) in [(0x30isize, 0isize), (0x34, 0x10), (0x38, 0x20)] {
+        for o in [0, 4, 8] {
+            st(center, o, ld(m, pos).fmul_m(fm(ip, row + o)).fadd_m(fm(center, o)));
+        }
+    }
+    m
+}
+
 pub const HOOKS: &[HookReg] = &[
+    HOOK_RW_MATRIX_HALF_TURN_AXIS,
+    HOOK_RW_MATRIX_QUERY_ROTATE,
     HOOK_RW_MATRIX_SET_MULT_FN,
     HOOK_RW_MATRIX_DETERMINANT,
     HOOK_RW_MATRIX_ORTHOGONAL_ERROR,

@@ -345,7 +345,65 @@ pub fn duck_while_shots_whizzing_dtor(this: GPtr<u8>) {
 pub const NATIVES: &[sa_core::abi::NativeReg] = &[NATIVE_BE_COP_DTOR, NATIVE_ANIM_86D594_DTOR, NATIVE_ANIM_86F45C_DTOR];
 
 /// Every `#[hook]` of this module.
+/// `CVehicleScanner::~CVehicleScanner` (0x605FB0, `CPedIntelligence` +0xD4 in its unwind funclet): the
+/// `CEntityScanner` destructor's body, folded into its own copy.
+#[hook(addr = 0x605FB0, conv = thiscall, name = "FUN_00605fb0", expect = "C7 01 40 CD 86 00 E9",
+       unverified = "frontier-rest-1", route = "L2", hazards = "heap-writes")]
+pub fn vehicle_scanner_dtor(this: GPtr<u8>) {
+    crate::gen_dtors::g_centity_scanner_destructor_603480(this.addr() as u32);
+}
+
+/// `CPedScanner::~CPedScanner` (0x606000): the same folded `CEntityScanner` destructor body.
+#[hook(addr = 0x606000, conv = thiscall, name = "FUN_00606000", expect = "C7 01 40 CD 86 00 E9",
+       unverified = "frontier-rest-1", route = "L2", hazards = "heap-writes")]
+pub fn ped_scanner_dtor(this: GPtr<u8>) {
+    crate::gen_dtors::g_centity_scanner_destructor_603480(this.addr() as u32);
+}
+
+/// `CObjectScanner::~CObjectScanner` (0x606050): the same folded `CEntityScanner` destructor body.
+#[hook(addr = 0x606050, conv = thiscall, name = "CObjectScanner::~CObjectScanner", expect = "C7 01 40 CD 86 00 E9",
+       unverified = "frontier-rest-1", route = "L2", hazards = "heap-writes")]
+pub fn object_scanner_dtor(this: GPtr<u8>) {
+    crate::gen_dtors::g_centity_scanner_destructor_603480(this.addr() as u32);
+}
+
+/// `std::vector<CPed*>::_Tidy()` (0x5EC1F0, thiscall): `sa_core::msvc_vector::tidy`.
+#[hook(addr = 0x5EC1F0, conv = thiscall, name = "FUN_005ec1f0", expect = "56 8B F1 8B 46 04 85 C0",
+       unverified = "frontier-rest-3", route = "L2", hazards = "heap-writes")]
+pub fn vector_ped_tidy(v: GPtr<u8>) {
+    sa_core::msvc_vector::tidy(v);
+}
+
+/// `std::vector<CPedTaskPair>::_Tidy()` (0x5EC260, thiscall): `sa_core::msvc_vector::tidy`.
+#[hook(addr = 0x5EC260, conv = thiscall, name = "FUN_005ec260", expect = "56 8B F1 8B 46 04 85 C0",
+       unverified = "frontier-rest-3", route = "L2", hazards = "heap-writes")]
+pub fn vector_task_pair_tidy(v: GPtr<u8>) {
+    sa_core::msvc_vector::tidy(v);
+}
+
+/// `std::vector<CPedAttractor*>::_Tidy()` (0x5EC340, thiscall): `sa_core::msvc_vector::tidy`.
+#[hook(addr = 0x5EC340, conv = thiscall, name = "FUN_005ec340", expect = "56 8B F1 8B 46 04 85 C0",
+       unverified = "frontier-rest-3", route = "L2", hazards = "heap-writes")]
+pub fn vector_attractor_tidy(v: GPtr<u8>) {
+    sa_core::msvc_vector::tidy(v);
+}
+
+/// `CTask::~CTask` (0x61A350, the unwind funclet of `CTaskComplex`'s destructor): the `CTask` vtable back, as
+/// the `CTaskSimple` copy 0x61A3A0.
+#[hook(addr = 0x61A350, conv = thiscall, name = "FUN_0061a350", expect = "C7 01 8C D4 86 00 C3",
+       unverified = "frontier-rest-1", route = "L2", hazards = "heap-writes")]
+pub fn task_dtor(this: GPtr<u8>) {
+    crate::mvpb_ai::task_simple_dtor_61a3a0(this);
+}
+
 pub const HOOKS: &[HookReg] = &[
+    HOOK_VECTOR_PED_TIDY,
+    HOOK_VECTOR_TASK_PAIR_TIDY,
+    HOOK_VECTOR_ATTRACTOR_TIDY,
+    HOOK_VEHICLE_SCANNER_DTOR,
+    HOOK_PED_SCANNER_DTOR,
+    HOOK_OBJECT_SCANNER_DTOR,
+    HOOK_TASK_DTOR,
     HOOK_TASK_SIMPLE_TOGGLE_PED_THREAT_SCANNER_DESTRUCTOR,
     HOOK_ON_ESCALATOR_DTOR,
     HOOK_TASK_SIMPLE_WAIT_UNTIL_LEADER_AREA_CODES_MATCH_DESTRUCTOR,

@@ -30,7 +30,7 @@ orig! {
     /// `vector<tUserTracksInfo*>::push_back(const T&)` (0x4F4620, `ret 4`)
     fn offsets_push_back(v: GPtr<u8>, val: GPtr<u8>) = thiscall 0x4F4620 => offsets_push_back_port;
     /// `vector<tUserTracksInfo*>::_Xlen()` (0x4F41B0, throws `length_error`)
-    fn offsets_xlen(v: GPtr<u8>) = thiscall 0x4F41B0 => unported;
+    fn offsets_xlen(v: GPtr<u8>) = thiscall 0x4F41B0 => offsets_xlen_port;
     /// `vector<tUserTracksInfo*>::_Ucopy(first, last, dest)` (0x4F3CE0, `ret 0xC`)
     fn offsets_ucopy(v: GPtr<u8>, first: u32, last: u32, dest: u32) -> u32 = thiscall 0x4F3CE0 => offsets_ucopy_port;
     /// `vector<tUserTracksInfo*>::_Ufill(dest, count, const T*)` (0x4F3D80, `ret 0xC`)
@@ -67,9 +67,6 @@ orig! {
     fn shell_link_get_path(obj: GPtr<u8>, file: GPtr<u8>, cch: i32, data: GPtr<u8>, flags: u32) -> i32 = stdcall vslot 0xC => unported;
     /// `IPersistFile::Load(name, mode)` (vtable +0x14)
     fn persist_file_load(obj: GPtr<u8>, name: GPtr<u16>, mode: u32) -> i32 = stdcall vslot 0x14 => unported;
-    impl AeWmaDecoder {
-        pub fn constructor(self, stream: GPtr<u8>) -> u32 = thiscall 0x502720 => unported;
-    }
 }
 
 /// The empty directory string (0x858B54) `CFileMgr::SetDir` gets after the user-files work.
@@ -184,7 +181,7 @@ pub fn load_user_track(this: u32, track: u32) -> u32 {
         }
         3 => {
             let d = crt_new(0x20038);
-            if d.is_null() { 0 } else { AeWmaDecoder::from(d).constructor(stream) }
+            if d.is_null() { 0 } else { AeWmaDecoder::from(d).constructor(stream).addr() as u32 }
         }
         _ => 0,
     };
@@ -505,6 +502,23 @@ pub fn offsets_fill_port(first: u32, last: u32, val: GPtr<u8>) {
     msvc_vector::fill_ptrs(first, last, val);
 }
 
+/// `vector<tUserTracksInfo*>::_Tidy()` (0x4F4030, thiscall): `sa_core::msvc_vector::tidy`.
+#[hook(addr = 0x4F4030, conv = thiscall, name = "FUN_004f4030", expect = "56 8B F1 8B 46 04 85 C0",
+       unverified = "frontier-rest-3", route = "L2", hazards = "heap-writes")]
+pub fn offsets_tidy_port(v: GPtr<u8>) {
+    msvc_vector::tidy(v);
+}
+
+/// `vector<tUserTracksInfo*>::_Xlen()` (0x4F41B0): throws `length_error("vector<T> too long")`, which ends the
+/// game (no handler catches it). Phase B cannot raise a C++ exception; the native stops the game instead.
+#[sa_core::native(addr = 0x4F41B0, conv = thiscall, name = "std::vector<tUserTracksInfo*>::_Xlen")]
+pub fn offsets_xlen_port(_this: GPtr<u8>) {
+    panic!("std::vector<tUserTracksInfo*>::_Xlen: the original throws std::length_error(\"vector<T> too long\")")
+}
+
+/// Every `#[native]` of this module.
+pub const NATIVES: &[sa_core::abi::NativeReg] = &[NATIVE_OFFSETS_XLEN_PORT];
+
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
     HOOK_AE_USER_RADIO_TRACK_MANAGER_GET_TRACK_PATH,
@@ -518,6 +532,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_OFFSETS_PUSH_BACK_PORT,
     HOOK_OFFSETS_INSERT_N_PORT,
     HOOK_OFFSETS_FILL_N_PORT,
+    HOOK_OFFSETS_TIDY_PORT,
     HOOK_OFFSETS_COPY_PORT,
     HOOK_OFFSETS_UCOPY_PORT,
     HOOK_OFFSETS_UFILL_PORT,

@@ -23,9 +23,12 @@ sa_core::globals! {
     pub static EXIT_ENTER_STATE @ 0x96A7CC: i32 = 0;
     /// `CEntryExitManager::mp_poolEntryExits`
     pub static POOL_ENTRY_EXITS @ 0x96A7D8: GPtr<u8> = GPtr::NULL;
+    /// `CEntryExitManager::mp_QuadTree`
+    pub static ENTRY_EXIT_QUAD_TREE @ 0x96A7D0: GPtr<u8> = GPtr::NULL;
 }
 
 pub use crate::bindings::get_entry_exit_index;
+use sa_core::bindings::quad_tree_delete_item;
 pub use sa_stream::bindings::strnicmp;
 pub use crate::bindings::ee_get_position_relative_to_outside_world as ee_get_position_relative_to_outside_world_call;
 pub use crate::bindings::set_entry_exit_flag as set_entry_exit_flag_call;
@@ -43,6 +46,33 @@ fn pool_at(i: i32) -> GPtr<u8> {
         return GPtr::NULL;
     }
     rd::<GPtr<u8>>(pool, 0).byte_add(i as isize * 0x3C)
+}
+
+/// `CEntryExitManager::Shutdown` (stub 0x440B90 → 0x1563940): every used entry-exit, last slot first, is
+/// removed from the quad tree; the pool is deleted (`delete pool`, as `CPools::ShutDown` deletes its pools)
+/// and cleared; the quad tree, when set, destroyed and freed; tree and stack position cleared. The body's
+/// disguised call (`call $+5` / computed return) is the pool's `delete[]` of its objects.
+#[hook(addr = 0x440B90, conv = cdecl, name = "CEntryExitManager::Shutdown", expect = "E9 AB 2D 12 01",
+       unverified = "frontier-rest-2", route = "split", hazards = "heap-writes",
+       note = "frees the pool and the quad tree (exit path)")]
+pub fn entry_exit_shutdown() {
+    let mut i = POOL_ENTRY_EXITS.get().cast::<sa_core::pool::CPool<u8>>().read().size;
+    while i != 0 {
+        i -= 1;
+        let e = pool_at(i);
+        if !e.is_null() {
+            quad_tree_delete_item(ENTRY_EXIT_QUAD_TREE.get(), e);
+        }
+    }
+    sa_core::pools::shutdown_pool::<u8>(POOL_ENTRY_EXITS.get().cast());
+    POOL_ENTRY_EXITS.set(GPtr::NULL);
+    let tree = ENTRY_EXIT_QUAD_TREE.get();
+    if !tree.is_null() {
+        super::mvpa_math::quad_tree_node_dtor(tree);
+        sa_stream::bindings::quad_operator_delete(tree);
+    }
+    ENTRY_EXIT_QUAD_TREE.set(GPtr::NULL);
+    ENTRY_EXIT_STACK_POSN.set(0);
 }
 
 /// `CEntryExitManager::WeAreInInteriorTransition` (stub 0x43E400 → 0x1560F30): `ms_exitEnterState != 0`.
@@ -157,6 +187,7 @@ pub fn set_enabled_by_name(name: GPtr<u8>, enable: u32) {
 }
 
 pub const HOOKS: &[HookReg] = &[
+    HOOK_ENTRY_EXIT_SHUTDOWN,
     HOOK_WE_ARE_IN_INTERIOR_TRANSITION,
     HOOK_GET_POSITION_RELATIVE_TO_OUTSIDE_WORLD,
     HOOK_IS_TELEPORT_POINT_VALID,

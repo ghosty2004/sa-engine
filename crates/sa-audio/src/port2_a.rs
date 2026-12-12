@@ -3302,7 +3302,7 @@ use crate::bindings::player_vehicle_audio_settings_for_radio;
 use crate::bindings::sm_service;
 orig! {
     /// `CAEWeatherAudioEntity::StaticReset()` (0x5052B0)
-    fn weather_static_reset() = cdecl 0x5052B0 => unported;
+    pub(crate) fn weather_static_reset() = cdecl 0x5052B0 => unported;
     impl AeFrontendAudioEntity {
         pub fn reset(self) = thiscall 0x4DD440 => unported;
     }

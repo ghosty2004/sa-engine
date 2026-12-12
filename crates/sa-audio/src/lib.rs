@@ -56,6 +56,10 @@ pub mod statics;
 pub mod utility;
 pub mod vehicle;
 pub mod audio_data_stream;
+pub mod stream_threads;
+pub mod audio_shutdown;
+pub mod channel_teardown;
+pub mod wma_decoder;
 pub mod beat_info;
 
 pub mod std6_natives;

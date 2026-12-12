@@ -758,8 +758,8 @@ pub fn initialise_render_ware() -> bool {
 
 /// One recycling list's release as `CancelBuffering` inlines it: every pooled COM object (`count` at `count_cell`, the
 /// array pointer after it) released through its vtable (slot 8, the count re-read per step), count and counter
-/// (`count_cell - 4`) cleared, the array freed and cleared when set.
-fn d3d_res_release(count_cell: usize) {
+/// (`count_cell - 4`) cleared; with `free_array` the array freed and cleared when set (`Shutdown` keeps it).
+fn d3d_res_release(count_cell: usize, free_array: bool) {
     let count = GPtr::<i32>::from_addr(count_cell);
     let arr = GPtr::<GPtr<GPtr<u8>>>::from_addr(count_cell + 4);
     let mut j = 0;
@@ -770,7 +770,7 @@ fn d3d_res_release(count_cell: usize) {
     let a = arr.read();
     count.write(0);
     GPtr::<u32>::from_addr(count_cell - 4).write(0);
-    if !a.is_null() {
+    if free_array && !a.is_null() {
         crate::bindings::crt_free_8214bd(a.cast());
         arr.write(GPtr::NULL);
     }
@@ -783,17 +783,31 @@ fn d3d_res_release(count_cell: usize) {
 #[hook(addr = 0x730900, conv = cdecl, name = "D3DResourceSystem::CancelBuffering", expect = "A1 60 7C C8 00 53 55",
        route = "L2", hazards = "heap-writes", note = "CGame::ShutdownRenderWare")]
 pub fn d3d_resource_system_cancel_buffering() {
+    d3d_res_release_all(true);
+    D3D_RES_BUFFERING.set(0);
+}
+
+/// Every buffer list of the texture buffers (their number re-read per step, then cleared), the 16 index
+/// buffer buckets and the large-size one: [`d3d_res_release`].
+fn d3d_res_release_all(free_arrays: bool) {
     let mut i: i32 = 0;
     while i < D3D_RES_C87C60.get() as i32 {
-        d3d_res_release(0xC8_7C7C + i as usize * 0x1C);
+        d3d_res_release(0xC8_7C7C + i as usize * 0x1C, free_arrays);
         i += 1;
     }
     D3D_RES_C87C60.set(0);
     for k in 0..16 {
-        d3d_res_release(0xC8_7E58 + k * 0x18);
+        d3d_res_release(0xC8_7E58 + k * 0x18, free_arrays);
     }
-    d3d_res_release(0xC8_7FD8);
-    D3D_RES_BUFFERING.set(0);
+    d3d_res_release(0xC8_7FD8, free_arrays);
+}
+
+/// `D3DResourceSystem::Shutdown()` (0x730A00, cdecl): as `CancelBuffering` without freeing the lists' arrays
+/// and without turning buffering off.
+#[hook(addr = 0x730A00, conv = cdecl, name = "D3DResourceSystem::Shutdown", expect = "A1 60 7C C8 00 53 55",
+       unverified = "frontier-rest-2", route = "L3-only", hazards = "heap-writes", note = "exit path")]
+pub fn d3d_resource_system_shutdown() {
+    d3d_res_release_all(false);
 }
 
 /// One `D3DResourceSystem` buffer list (6 dwords: +0 type, +4 size, +8 capacity, +0xC / +0x10
@@ -1273,6 +1287,7 @@ pub fn no_disk_in_drive_message(menu: GPtr<u8>) {
 
 /// This module's registrations (collected by [`crate::hooks`]).
 pub const HOOKS: &[crate::abi::HookReg] = &[
+    HOOK_D3D_RESOURCE_SYSTEM_SHUTDOWN,
     HOOK_INITIALISE_ONCE_BEFORE_RW,
     HOOK_TEXTURE_BUFFER_PUSH,
     HOOK_TEXTURE_BUFFER_RESIZE,

@@ -97,6 +97,16 @@ orig! {
     pub fn query_performance_counter_cycles(out: GPtr<u64>) -> i32 = stdcall site 0x561A88 => unported;
 }
 
+/// `GetOSWPerformanceTime()` (0x5617A0): `QueryPerformanceCounter` into a local, returned in EDX:EAX (the
+/// timer function installed when a performance counter exists).
+#[hook(addr = 0x5617A0, conv = cdecl, name = "FUN_005617a0", expect = "83 EC 08 8D 44 24 00 50",
+       unverified = "frontier2-game1", route = "split", hazards = "none", note = "reads the performance counter")]
+pub fn get_os_performance_time() -> u64 {
+    let mut c: u64 = 0;
+    query_performance_counter_cycles(GPtr::from_raw(&raw mut c));
+    c
+}
+
 /// `fild dword [u32]` followed by `fadd [2^32]` when the sign bit is set: the original's
 /// unsigned-to-float conversion.
 pub fn fild_u32(v: u32) -> X87 {
@@ -186,9 +196,7 @@ fn timer_fn_at(addr: u32) -> TimerFn {
 #[cfg(not(sa_phase_a))]
 #[allow(unsafe_code)]
 unsafe extern "C" fn qpc_timer_function() -> u64 {
-    let mut c: u64 = 0;
-    query_performance_counter_cycles(GPtr::from_raw(&raw mut c));
-    c
+    get_os_performance_time()
 }
 
 /// Phases B/C: 0x5617C0 (`RsTimer()` zero-extended: milliseconds).
@@ -517,6 +525,7 @@ mod tests {
 /// This module's registrations (collected by [`crate::hooks`]); not `Update` (sa-hook's frame
 /// boundary passthrough).
 pub const HOOKS: &[crate::abi::HookReg] = &[
+    HOOK_GET_OS_PERFORMANCE_TIME,
     HOOK_INITIALISE,
     HOOK_SHUTDOWN,
     HOOK_UPDATE_VARIABLES,
