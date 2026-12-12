@@ -29,6 +29,9 @@ static initialisers and the atexit destructor callbacks they register.
       changes (date from $SA_STATE_DATE, default today), so a rerun on the same catalogue writes
       a byte-identical file.
 
+      An `excluded` row whose evidence starts with `dead-code:` (tools/catalog/reachability.py --apply: no
+      reference from reachable code) is kept the same way; reachability.py --undo restores it.
+
       `gr_deviations` (CAT-14) = number of catalog/gr-deviations.csv rows for the function whose
       `deviates` is yes or maybe (gta-reversed differs or may differ from the original there; check
       those rows before porting). Recomputed on every merge; it never changes `updated`.
@@ -62,6 +65,9 @@ ABOVE_SPECIFIED = ('implemented', 'L1', 'L2', 'L3')
 AT_LEAST_L2 = ('L2', 'L3')
 # Evidence prefixes written by hand-run tools (state_check.py --fix); merge keeps them while the state matches.
 HAND_NOTES = ('state_check:',)
+# Evidence of the rows tools/catalog/reachability.py --apply excluded as unreachable; merge keeps them (reversible
+# with reachability.py --undo).
+DEAD_CODE = 'dead-code:'
 RANK = {s: i for i, s in enumerate(STATES[:-1])}  # excluded is outside the order
 COLS = ['address', 'name', 'subsystem', 'state', 'source', 'evidence', 'updated', 'gr_deviations', 'role']
 
@@ -143,6 +149,10 @@ def merge(cat):
             rows[a] = {**o, 'name': r['name'] or o['name'], 'subsystem': r['subsystem'], 'role': r['role']}
             kept += 1
             continue
+        if o and o['state'] == 'excluded' and o['evidence'].startswith(DEAD_CODE):
+            rows[a] = {**o, 'name': r['name'] or o['name'], 'subsystem': r['subsystem'], 'role': r['role']}
+            kept += 1
+            continue
         if o and o['evidence'].startswith(HAND_NOTES) and RANK.get(r['state'], 99) <= RANK.get(o['state'], -1):
             rows[a] = {**o, 'name': r['name'] or o['name'], 'subsystem': r['subsystem'], 'role': r['role']}
             kept += 1
@@ -199,6 +209,8 @@ def report(cat):
         f.write('| **total** | ' + ' | '.join(str(tot[s]) for s in STATES) +
                 f' | {len(rows)} | {100.0 * done / live:.2f} |\n')
         src = Counter((r['state'], r['source']) for r in rows.values() if r['state'] == 'specified')
+        dead = sum(1 for r in rows.values() if r['state'] == 'excluded' and r['evidence'].startswith(DEAD_CODE))
+        f.write(f'\n`excluded` with reason `dead-code` (tools/catalog/reachability.py): {dead}\n')
         f.write('\n`specified` by source: ' + ', '.join(f'{s} {n}' for (_st, s), n in sorted(src.items())) + '\n')
         above = sorted((a, r) for a, r in rows.items() if r['state'] in ABOVE_SPECIFIED)
         f.write(f'\n## Functions above `specified` ({len(above)})\n\n| address | name | subsystem | state | '
