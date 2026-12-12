@@ -5459,3 +5459,41 @@
   x87_model_matches_the_cpu_on_special_values) pass when run alone (flaky under load, recorded in ROADMAP);
   verify-all `modapi119` (lanes 1-3) IDENTICAL 13/13.
 - ROADMAP "Lanes now" / "Next up" rewritten for the current state.
+
+## 2026-12-12 — FRONTIER-2 closed on master
+
+- Merged the frontier branch (data frontier, the 133 reachable rest rows, dead-code triage by
+  tools/catalog/reachability.py: 424 rows excluded with evidence in catalog/reachability.csv, reversible with
+  --undo; 1,514 rows whose port already existed set to implemented) as f66cf074, then master's READ-1 lanes into it
+  (5ced91e7). state.csv: 0 unknown, 0 specified; F1 43.68 % (6,496 / 14,871).
+- Merge fixes: seek-entity helpers and the threat-scanner destructor take the typed views; bindings.csv merged by
+  address (no address changed on both sides); the IK chain manager's exit uses the one sa-anim binding; birds and
+  the JPEG plugin use the render lane's named globals; eight hook names aligned with the catalogue (procedures.csv
+  name column, 0x496DC0 under gta-reversed's name); one collapsible `if` in sa-audio.
+- rawoffsets baseline 40,403 -> 40,449: the frontier's new code in the crates the READ-1 lanes added to the check.
+- progress.py: a `hand-excluded:` row is kept when the derived state is unknown / specified (excluded had no rank,
+  so a regeneration turned the 23 hand-excluded rows back into unknown / specified).
+- Verified: writer-gate.sh all steps PASS; verify-all int4 (lanes 1-2) IDENTICAL 13/13 (save-load: SAVE-1 residue).
+
+## 2026-12-12 — READ-1: the sa-pop, anim/weapon/script and render lanes integrated
+
+- Three commits on master e085a59b: sa-pop (2e0534f3), sa-anim / sa-weapon / sa-script (b0091991), sa-render
+  (26348477); rawoffsets now covers these five crates (sa-pop 3,463 -> 1,285, sa-anim 1,559 -> 940, sa-weapon
+  322 -> 237, sa-script 1,021 -> 818, sa-render 6,390 -> 4,820).
+- Ped / Vehicle flag words renamed to ped_flags* / vehicle_flags* at every lane call site (compiler-classified);
+  CPedIK owned by sa-anim; MIRROR_ZONES named global; TWO_THIRDS in sa_core::rdata; sa-core Field::clear() stores a
+  null pointer as the layout's 32-bit word (host L1 specs failed on 8-byte pointer stores otherwise).
+- Verified: writer-gate.sh all steps PASS; codegen_same per lane; verify-all int3-read1 IDENTICAL 13/13.
+
+## 2026-12-12 — MOD-2 M5: the samp-rs e2e suites on the mod host
+
+- Against a local open.mp 1.6.7 (loopback, headless). Native mod host: goal 6/6, connect screen + approval prompt
+  4/4, world, parity, keys and the CMDS scenarios (objects, remote-sync, adapter, deathmenu, trains, enex, floor,
+  samp-models) PASS (world / parity need FRAMES=7000). Browser mod host: goal 6/6. DLL host on the original exe:
+  join, world, parity, keys, remote-sync PASS. Table in docs/samp/README.md.
+- Fix (sa-mod-host, e6b9f30b): the browser fuel meter charged each loop pass for every operator up to the next loop
+  header, untaken branches included, so the samp mod's sa_init ran out of fuel in the browser only; it now charges
+  each straight-line run as it executes, as wasmtime counts natively.
+- Engine SA:MP-free confirmed: no crates/sa-samp, no samp feature; first-party mods in mods/.
+- Open: no SA:MP 0.3.7-R4 server binary is available, so that column is not run; the remaining scenarios in the
+  browser (WEB=1 UX=1 needs the script to press Enter in the page).
