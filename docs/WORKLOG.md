@@ -5497,3 +5497,19 @@
 - Engine SA:MP-free confirmed: no crates/sa-samp, no samp feature; first-party mods in mods/.
 - Open: no SA:MP 0.3.7-R4 server binary is available, so that column is not run; the remaining scenarios in the
   browser (WEB=1 UX=1 needs the script to press Enter in the page).
+
+## 2026-12-13 — VERIFY-PROMOTE-1: 1,148 hooks to L2 in two batches
+
+- tools/verify/batch-l2.py gained plan-hooks / promote-hooks: per-hook split runs for the implemented / L1 hooks
+  the INF-10 coverage of the 13 recordings shows called, then promotion of the ones whose split run passed.
+- Batch 1 (e973e5c1): 564 verified hooks of sa-rwcore, sa-stream, sa-audio, sa-hud, sa-core, sa-anim, sa-input plus
+  three unverified batches. Batch 2 (664952f6): 563 verified hooks of sa-ai, sa-world, sa-ped, sa-veh, sa-cam plus
+  13 unverified batches (18 hooks).
+- Fix (bb2fd932): CEventDeadPed::AffectsPed 0x4B4830 and CEventGunShotWhizzedBy::AffectsPed 0x4B5120 return u8
+  (AL); the split runs compared stale EAX upper bytes.
+- l2-extras: regions the split runs reported as undeclared writes (.data/.bss as D for static writes, stack `this`
+  and out-parameter regions).
+- F1 46.11 % -> 51.40 % (7644 of 14871).
+- Open: the RpAnimBlend FrameUpdateCallBack family and a handful of RW stream / D3D9 hooks mismatch in split runs;
+  ~130 RW rows (stack writes behind callback-data pointers) and ~288 AI/VEH hooks are still with the sweep lanes.
+- Verified: writer-gate.sh all steps PASS; verify-all int5b (lanes 3-4) IDENTICAL 13/13.
