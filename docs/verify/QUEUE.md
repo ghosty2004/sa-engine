@@ -23,6 +23,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | 208fed42 | worktree-agent-a9fb4862a927a568a | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
 | frontier-rest-2 | 14 | AUDIO, CALLED-ONLY, CORE, RENDER, RW, WORLD | ab33ddd4 | worktree-agent-a9fb4862a927a568a | 14 | 0 | 0 | 0 | 0 | L3-only 5, split 9 |
 | frontier-rest-3 | 28 | UNK-game | 7f085041 | worktree-agent-a9fb4862a927a568a | 28 | 0 | 0 | 0 | 0 | L2 28 |
+| frontier-rest-4 | 21 | AUDIO | 182288b7 | worktree-agent-a9fb4862a927a568a | 21 | 0 | 0 | 0 | 0 | L2 9, L3-only 8, split 4 |
 | frontier2-6-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -466,6 +467,41 @@ SA_UNVERIFIED=frontier-rest-3 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-res
 | 0x5EC340 | `FUN_005ec340` | written | L2 | heap-writes |
 | 0x619780 | `RsSetPresetView` | written | L2 | none |
 | 0x731B30 | `FUN_00731b30` | written | L2 | heap-writes |
+
+## frontier-rest-4
+
+21 hooks in sa-audio, sa-core; hazards: heap-writes (13); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier-rest-4 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier-rest-4 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-rest-4 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier-rest-4
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x4D7910 | `CAEAudioChannel::~CAEAudioChannel` | written | L2 | none |
+| 0x4D7C00 | `CAEAudioChannel::~CAEAudioChannel` | written | L2 | heap-writes |
+| 0x4F0B50 | `FUN_004f0b50` | written | L2 | none |
+| 0x4F1020 | `CAEAudioChannel::~CAEAudioChannel` | written | L2 | heap-writes |
+| 0x4F2200 | `CAEStreamingChannel::Destructor` | written | L2 | heap-writes |
+| 0x4F27F0 | `CAEStreamingChannel::~CAEStreamingChannel` | written | L2 | heap-writes |
+| 0x4F2860 | `CAEStreamingDecoder::~CAEStreamingDecoder` | written | split | heap-writes |
+| 0x502720 | `CAEWMADecoder::Constructor` | written | split | heap-writes |
+| 0x502760 | `CAEWMADecoder::Destructor` | written | split | heap-writes |
+| 0x5027D0 | `CAEWMADecoder::FillBuffer` | written | L3-only | heap-writes |
+| 0x502990 | `CAEWMADecoder::SelectStreamIndex` | written | L3-only | none |
+| 0x502AF0 | `CAEWMADecoder::GetStreamPlayTimeMs` | written | L2 | none |
+| 0x502B50 | `CAEWMADecoder::SetCursor` | written | L3-only | none |
+| 0x502C40 | `CAEWMADecoder::~CAEWMADecoder` | written | split | heap-writes |
+| 0x502C60 | `CAEWMADecoder::Initialise` | written | L3-only | heap-writes |
+| 0x59CB70 | `vt_866db0::Destructor` | written | L2 | heap-writes |
+| 0x59CC70 | `vt_866db0::SynchPlayback` | written | L3-only | none |
+| 0x59CCC0 | `vt_866db0::Stop` | written | L3-only | none |
+| 0x59CCE0 | `vt_866db0::SetFrequencyScalingFactor` | written | L3-only | none |
+| 0x59CD10 | `vt_866db0::vfunc_9` | written | L3-only | heap-writes |
+| 0x59CD50 | `vt_866db0::Play` | written | L2 | heap-writes |
 
 ## frontier2-6-r
 
