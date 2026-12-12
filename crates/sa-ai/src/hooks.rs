@@ -16,6 +16,7 @@ pub const MODULES: &[&[HookReg]] = &[
     crate::cover::HOOKS,
     crate::ai_frontier_p4::HOOKS,
     crate::misc::HOOKS,
+    crate::seek_radius_angle::HOOKS,
     crate::car_enter::HOOKS,
     crate::car_exit::HOOKS,
     crate::car_drive::HOOKS,

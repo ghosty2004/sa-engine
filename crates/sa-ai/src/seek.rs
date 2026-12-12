@@ -537,6 +537,20 @@ pub(crate) fn seek_control_sub_task_with(
     seek_pos: fn(GPtr<u8>, GPtr<u8>, GPtr<u8>) -> GPtr<u8>,
 ) -> GPtr<u8> {
     let (fo, mso): (isize, isize) = if xy { (0x54, 0x50) } else { (0x48, 0x44) };
+    seek_control_sub_task_at(this, ped, xy, fo, mso, create, seek_pos)
+}
+
+/// [`seek_control_sub_task_with`] with the flags (`fo`) and move state (`mso`) offsets given (instances with the
+/// standard bytes but a larger calculator, e.g. the RadiusAngleOffset one).
+pub(crate) fn seek_control_sub_task_at(
+    this: GPtr<u8>,
+    ped: GPtr<u8>,
+    xy: bool,
+    fo: isize,
+    mso: isize,
+    create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>,
+    seek_pos: fn(GPtr<u8>, GPtr<u8>, GPtr<u8>) -> GPtr<u8>,
+) -> GPtr<u8> {
     let mut r = rd::<GPtr<u8>>(this, 8);
     let e = rd::<GPtr<u8>>(this, 0xC);
     if !e.is_null() && rd::<u8>(e, 0x36) & 7 == 3 && ped_groups_are_in_same_group(ped, e) != 0 {
