@@ -738,7 +738,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let veh = vehicle_at_ref(pool(VEHICLE_POOL), spi(0));
             if veh.byte_add(0x36).read() & 0xF8 == 0x10 && sp(1) != 2 {
-                switch_vehicle_to_real_physics(veh);
+                switch_vehicle_to_real_physics(sa_world::views::Vehicle::from(veh));
             }
             let p = veh.byte_add(0x36);
             p.write(((sp(1) as u8) << 3) | (p.read() & 7));

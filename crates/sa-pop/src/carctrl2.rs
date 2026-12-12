@@ -9,6 +9,7 @@ use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne_mask, jp5, rand_at, rd, wr, x, xi};
 
+
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
@@ -18,6 +19,7 @@ use sa_core::bindings::random_float_in_range;
 use sa_stream::bindings::car_group_pick_least_used_model as loaded_car_group_pick_least_used_model;
 use sa_stream::bindings::find_player_wanted;
 use crate::bindings::join_car_with_road_system;
+
 
 /// `ThePaths.m_pPathNodes[area]` (0x96F854) is loaded.
 fn area_loaded(area: u32) -> bool {
@@ -30,17 +32,17 @@ fn wanted_level() -> i32 {
 
 /// `CCarAI::FindSwitchDistanceClose(CVehicle*)` (0x41BF50): `(float)` autopilot +0x3DD.
 #[hook(addr = 0x41BF50, conv = cdecl, name = "CCarAI::FindSwitchDistanceClose", expect = "8B 44 24 04 0F B6 88 DD 03 00 00")]
-pub fn find_switch_distance_close(veh: GPtr<u8>) -> X87 {
-    xi(i32::from(rd::<u8>(veh, 0x3DD)))
+pub fn find_switch_distance_close(veh: Vehicle) -> X87 {
+    xi(i32::from(veh.auto_pilot().straight_line_distance().read()))
 }
 
 /// `CCarAI::FindSwitchDistanceFar(CVehicle*)` (0x41BF70): 50 for law enforcers (+0x428 bit 0), else +0x3DD + 5.
 // Unhookable: 0x40248F holds 0x41BF79, inside the patched entry (sa-hook patch_refs test).
-pub fn find_switch_distance_far(veh: GPtr<u8>) -> X87 {
-    if rd::<u8>(veh, 0x428) & 1 != 0 {
+pub fn find_switch_distance_far(veh: Vehicle) -> X87 {
+    if veh.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER) {
         return x(50.0);
     }
-    xi(i32::from(rd::<u8>(veh, 0x3DD))).fadd_m(5.0)
+    xi(i32::from(veh.auto_pilot().straight_line_distance().read())).fadd_m(5.0)
 }
 
 /// `CCarAI::FindPoliceBoatMissionForWantedLevel()` (stub 0x41CA50 → 0x156FFB0): with wanted level 2..6, 0x15
@@ -61,38 +63,38 @@ pub fn find_police_boat_mission_for_wanted_level() -> u8 {
 
 /// `CCarAI::MellowOutChaseSpeedBoat(CVehicle*)` (0x41CB70): cruise speed by wanted level.
 #[hook(addr = 0x41CB70, conv = cdecl, name = "CCarAI::MellowOutChaseSpeedBoat", expect = "6A FF E8 B9 16 15 00")]
-pub fn mellow_out_chase_speed_boat(veh: GPtr<u8>) {
+pub fn mellow_out_chase_speed_boat(veh: Vehicle) {
     const SPEED: [u8; 7] = [8, 10, 15, 20, 25, 30, 40];
     let w = wanted_level() as u32;
     if w <= 6 {
-        wr::<u8>(veh, 0x3D0, SPEED[w as usize]);
+        veh.auto_pilot().cruise_speed().write(SPEED[w as usize]);
     }
 }
 
 /// The shared body of `TellCarTo{Ram,Block,Follow}OtherCar`: target entity (+0x41C, referenced), join the
 /// road system, mission, "avoid" bit 4 of +0x428 = !(+0x42D bit 1), cruise speed at least 6.
-fn tell_car(veh: GPtr<u8>, target: GPtr<u8>, mission: u8) {
-    let field = veh.byte_add(0x41C);
+fn tell_car(veh: Vehicle, target: GPtr<u8>, mission: u8) {
+    let field = veh.ptr().byte_add(0x41C);
     field.cast::<GPtr<u8>>().write(target);
     entity_register_reference(target.into(), field);
-    join_car_with_road_system(veh);
-    let b = rd::<u8>(veh, 0x428);
-    wr::<u8>(veh, 0x3BA, mission);
-    wr::<u8>(veh, 0x428, if rd::<u8>(veh, 0x42D) & 2 != 0 { b & 0xEF } else { b | 0x10 });
-    let s = rd::<u8>(veh, 0x3D0);
-    wr::<u8>(veh, 0x3D0, if s > 6 { s } else { 6 });
+    join_car_with_road_system(veh.into());
+    let b = rd::<u8>(veh.into(), 0x428);
+    veh.auto_pilot().car_mission().write(mission);
+    wr::<u8>(veh.into(), 0x428, if veh.vehicle_flags2().byte_intersects(VehicleFlags2::ENGINE_BROKEN) { b & 0xEF } else { b | 0x10 });
+    let s = veh.auto_pilot().cruise_speed().read();
+    veh.auto_pilot().cruise_speed().write(if s > 6 { s } else { 6 });
 }
 
 /// `CCarAI::TellCarToRamOtherCar(CVehicle*, CVehicle*)` (0x41C8A0): mission 0xF.
 #[hook(addr = 0x41C8A0, conv = cdecl, name = "CCarAI::TellCarToRamOtherCar", expect = "8B 4C 24 08 56")]
 pub fn tell_car_to_ram_other_car(veh: GPtr<u8>, target: GPtr<u8>) {
-    tell_car(veh, target, 0xF);
+    tell_car(Vehicle::from(veh), target, 0xF);
 }
 
 /// `CCarAI::TellCarToBlockOtherCar(CVehicle*, CVehicle*)` (0x41C900): mission 0x11.
 #[hook(addr = 0x41C900, conv = cdecl, name = "CCarAI::TellCarToBlockOtherCar", expect = "8B 4C 24 08 56")]
 pub fn tell_car_to_block_other_car(veh: GPtr<u8>, target: GPtr<u8>) {
-    tell_car(veh, target, 0x11);
+    tell_car(Vehicle::from(veh), target, 0x11);
 }
 
 /// `CCarAI::TellCarToFollowOtherCar(CVehicle*, CVehicle*, float radius)` (0x41C960): mission 0x34,
@@ -100,9 +102,9 @@ pub fn tell_car_to_block_other_car(veh: GPtr<u8>, target: GPtr<u8>) {
 // Unhookable: protection code reads and writes its entry bytes as data (0x14B4FBF, 0x14B5219, ...; sa-hook every_hook_installs_on_the_exe).
 // Phase B native (FRONTIER-2 lane B).
 #[sa_core::native(addr = 0x41C960, conv = cdecl, name = "CCarAI::TellCarToFollowOtherCar")]
-pub fn tell_car_to_follow_other_car(veh: GPtr<u8>, target: GPtr<u8>, radius: f32) {
+pub fn tell_car_to_follow_other_car(veh: Vehicle, target: GPtr<u8>, radius: f32) {
     tell_car(veh, target, 0x34);
-    wr::<u8>(veh, 0x3DE, ftol32(x(radius)) as u8);
+    veh.auto_pilot().car_follow_dist().write(ftol32(x(radius)) as u8);
 }
 
 /// `CCarCtrl::ChooseBoatModel()` (0x421970): `m_LoadedBoats.PickLeastUsedModel(1)`.
@@ -144,10 +146,10 @@ pub fn find_intersection_2_lines(
 /// `CCarCtrl::FindMaxSteerAngle(CVehicle*)` (0x427FE0): speed > 0.7 → 0.2, else `min(0.7, 0.9 - speed)` as
 /// the x87 compares order it.
 #[hook(addr = 0x427FE0, conv = cdecl, name = "CCarCtrl::FindMaxSteerAngle", expect = "8B 44 24 04 D9 40 4C")]
-pub fn find_max_steer_angle(veh: GPtr<u8>) -> X87 {
-    let vx = x(rd::<f32>(veh, 0x44));
-    let vy = x(rd::<f32>(veh, 0x48));
-    let vz = x(rd::<f32>(veh, 0x4C));
+pub fn find_max_steer_angle(veh: Vehicle) -> X87 {
+    let vx = x(veh.move_speed().x().read());
+    let vy = x(veh.move_speed().y().read());
+    let vz = x(veh.move_speed().z().read());
     let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt();
     let c = f32::from_bits(0x3F33_3333);
     if !jne_mask(s, x(c), 0x41) {
@@ -161,19 +163,19 @@ pub fn find_max_steer_angle(veh: GPtr<u8>) -> X87 {
 /// link addresses (+0x3A4, +0x3A6) or node addresses (+0x390, +0x394) unset or in an unloaded area → set
 /// +0x3DC bit 0 and return true.
 #[hook(addr = 0x422590, conv = cdecl, name = "CCarCtrl::StopCarIfNodesAreInvalid", expect = "E9 3B 55 14 01")]
-pub fn stop_car_if_nodes_are_invalid(veh: GPtr<u8>) -> u8 {
+pub fn stop_car_if_nodes_are_invalid(veh: Vehicle) -> u8 {
     let link_ok = |off: isize| {
-        let a = rd::<u16>(veh, off);
+        let a = rd::<u16>(veh.into(), off);
         a != 0xFFFF && area_loaded(u32::from(a) >> 10)
     };
     let node_ok = |off: isize| {
-        let a = rd::<u16>(veh, off);
+        let a = rd::<u16>(veh.into(), off);
         a != 0xFFFF && area_loaded(u32::from(a))
     };
     if link_ok(0x3A4) && link_ok(0x3A6) && node_ok(0x390) && node_ok(0x394) {
         return 0;
     }
-    wr::<u8>(veh, 0x3DC, rd::<u8>(veh, 0x3DC) | 1);
+    veh.auto_pilot().movement_flags().write(AutoPilotMovementFlags::from_bits_retain(veh.auto_pilot().movement_flags().read().bits() | 1));
     1
 }
 
@@ -217,6 +219,7 @@ use sa_world::bindings::is_law_enforcement_vehicle;
 use sa_world::bindings::la_riots_active_here;
 use sa_world::bindings::dm_set_wheel_status as damage_set_wheel_status;
 use crate::bindings::dont_create_civilians;
+
 orig! {
     /// `CRoadBlocks::GenerateRoadBlockPedsForCar(CVehicle*, int32, ePedType)` (0x461170)
     fn generate_road_block_peds_for_car(v: GPtr<u8>, n: i32, pt: i32) = cdecl 0x461170 => unported;
@@ -274,35 +277,35 @@ pub fn find_speed_multiplier(angle: f32, min: f32, max: f32, coef: f32) -> X87 {
 /// ghost (12) where collision is not loaded (automobiles also get the 4 wheels status 0), and back where it
 /// is (re-placed on the road: automobile / bike).
 #[hook(addr = 0x4222A0, conv = cdecl, name = "CCarCtrl::SwitchBetweenPhysicsAndGhost", expect = "56 8B 74 24 08")]
-pub fn switch_between_physics_and_ghost(veh: GPtr<u8>) {
-    if rd::<u32>(veh, 0x40) & 0x4000 == 0 || rd::<u8>(veh, 0x4A4) != 2 {
+pub fn switch_between_physics_and_ghost(veh: Vehicle) {
+    if veh.physical_flags().read().bits() & 0x4000 == 0 || veh.created_by().read() != 2 {
         return;
     }
-    let sub = rd::<i32>(veh, 0x594);
+    let sub = veh.sub_kind().read().into_raw();
     if sub == 5 || sub == 4 || sub == 3 {
         return;
     }
-    let st = rd::<u8>(veh, 0x36) >> 3;
+    let st = veh.info().status().get();
     if st == 3 {
-        if has_collision_loaded(GPtr::<f32>::cast::<u8>(entity_pos(veh)), 0) != 0 {
+        if has_collision_loaded(GPtr::<f32>::cast::<u8>(entity_pos(veh.into())), 0) != 0 {
             return;
         }
-        wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x60);
-        if rd::<i32>(veh, 0x594) != 0 {
+        veh.info().status().set(12);
+        if veh.sub_kind().read().into_raw() != 0 {
             return;
         }
-        let dm = veh.byte_add(0x5A0);
+        let dm = veh.ptr().byte_add(0x5A0);
         for i in 0..=3 {
             damage_set_wheel_status(dm, i, 0);
         }
     } else if st == 12 {
-        if has_collision_loaded(GPtr::<f32>::cast::<u8>(entity_pos(veh)), 0) == 0 {
+        if has_collision_loaded(GPtr::<f32>::cast::<u8>(entity_pos(veh.into())), 0) == 0 {
             return;
         }
-        wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x18);
-        match rd::<i32>(veh, 0x590) {
-            0 => automobile_place_on_road_properly(veh),
-            9 => bike_place_on_road_properly(veh),
+        veh.info().status().set(3);
+        match veh.kind().read().into_raw() {
+            0 => automobile_place_on_road_properly(veh.into()),
+            9 => bike_place_on_road_properly(veh.into()),
             _ => {}
         }
     }
@@ -313,7 +316,7 @@ pub fn switch_between_physics_and_ghost(veh: GPtr<u8>) {
 /// centre of the world get their road block peds (cops 6, else 7) and lose the bit.
 #[hook(addr = 0x42CD10, conv = cdecl, name = "CCarCtrl::RemoveDistantCars", expect = "83 EC 10 55 57")]
 pub fn remove_distant_cars() {
-    let pool = g::<GPtr<u8>>(0xB74494).read();
+    let pool = sa_core::pool::VEHICLE_POOL.get().cast::<u8>();
     let mut i = rd::<i32>(pool, 8);
     while i != 0 {
         let flags = rd::<GPtr<u8>>(pool, 4);
@@ -329,7 +332,7 @@ pub fn remove_distant_cars() {
         if rd::<u8>(veh, 0x42A) & 0x10 == 0 {
             continue;
         }
-        let c = GPtr::<u8>::cast::<f32>(find_player_centre_of_world(i32::from(g::<u8>(0xB7CD74).read())));
+        let c = GPtr::<u8>::cast::<f32>(find_player_centre_of_world(i32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get())));
         let (cx, cy) = (c.read(), c.wrapping_index(1).read());
         let p = entity_pos(veh);
         let dy = x(p.wrapping_index(1).read()).fsub_m(cy);
@@ -348,7 +351,7 @@ pub fn remove_distant_cars() {
 /// (0x2D, 0x2E, 0x31, 0x32).
 #[hook(addr = 0x42C250, conv = cdecl, name = "CCarCtrl::IsAnyoneParking", expect = "E9 7B 74 13 01")]
 pub fn is_anyone_parking() -> u8 {
-    let pool = g::<GPtr<u8>>(0xB74494).read();
+    let pool = sa_core::pool::VEHICLE_POOL.get().cast::<u8>();
     let mut i = rd::<i32>(pool, 8);
     while i != 0 {
         let flags = rd::<GPtr<u8>>(pool, 4);
@@ -356,11 +359,11 @@ pub fn is_anyone_parking() -> u8 {
         if (flags.wrapping_index(i).read() as i8) < 0 {
             continue;
         }
-        let veh = rd::<GPtr<u8>>(pool, 0).byte_add((i as isize).wrapping_mul(0xA18));
+        let veh = Vehicle::from(rd::<GPtr<u8>>(pool, 0).byte_add((i as isize).wrapping_mul(0xA18)));
         if veh.is_null() {
             continue;
         }
-        if matches!(rd::<u8>(veh, 0x3BA), 0x2D | 0x2E | 0x31 | 0x32) {
+        if matches!(veh.auto_pilot().car_mission().read(), 0x2D | 0x2E | 0x31 | 0x32) {
             return 1;
         }
     }
@@ -370,21 +373,21 @@ pub fn is_anyone_parking() -> u8 {
 /// `CCarCtrl::GenerateRandomCars()` (0x4341C0).
 #[hook(addr = 0x4341C0, conv = cdecl, name = "CCarCtrl::GenerateRandomCars", expect = "A0 51 F8 B5 00")]
 pub fn generate_random_cars() {
-    if g::<u8>(0xB5F851).read() != 0 {
-        g::<u8>(0x9690C0).write(2);
+    if sa_anim::cutscene::CUTSCENE_RUNNING.get() != 0 {
+        crate::carctrl::COUNT_DOWN_TO_CARS_AT_START.set(2);
         return;
     }
-    if dont_create_civilians() != 0 || g::<u32>(0xB72914).read() != 0 {
+    if dont_create_civilians() != 0 || (sa_core::game::CURR_AREA.get() as u32) != 0 {
         return;
     }
-    let mad = g::<f32>(0x9690BC);
+    let mad = crate::carctrl::TIME_NEXT_MAD_DRIVER_CHASE_CREATED.ptr();
     if la_riots_active_here() != 0 && !jne_mask(x(mad.read()), x(480.0), 0x41) {
         mad.write(random_float_in_range(240.0, 480.0).to_f64() as f32);
     }
-    let ts = g::<f32>(0xB7CB5C).read();
+    let ts = sa_core::timer::TIME_STEP.get();
     mad.write(x(ts).fmul_m(f32::from_bits(0x3CA3_D70A)).fsubr_m(mad.read()).to_f32());
-    if g::<i32>(0x969094).read() < 0x2D {
-        let c = g::<u8>(0x9690C0);
+    if sa_core::pools::NUM_RANDOM_CARS.get() < 0x2D {
+        let c = crate::carctrl::COUNT_DOWN_TO_CARS_AT_START.ptr();
         let n = c.read();
         if n != 0 {
             c.write(n - 1);
@@ -392,7 +395,7 @@ pub fn generate_random_cars() {
                 for _ in 0..100 {
                     generate_one_random_car();
                 }
-                g::<u8>(0xC279D0).write(20);
+                crate::cargen::COUNTERS.ptr().cast::<u8>().write(20);
             }
         } else {
             generate_one_random_car();
@@ -403,7 +406,7 @@ pub fn generate_random_cars() {
     if sa_core::options::enabled(sa_core::options::Feature::AmbientPlanes) {
         do_plane_generation_and_removal();
     }
-    if (g::<u32>(0xB7CB78).read() ^ g::<u32>(0xB7CB84).read()) & 0xFFFF_F000 != 0 {
+    if (sa_core::timer::PREV_TIME_MS.get() ^ sa_core::timer::TIME_MS.get()) & 0xFFFF_F000 != 0 {
         generate_emergency_services_car_o();
     }
 }
@@ -450,9 +453,9 @@ orig! {
 #[hook(addr = 0x422620, conv = cdecl, name = "CCarCtrl::FindPercDependingOnDistToLink", expect = "0F B7 44 24 08")]
 pub fn find_perc_depending_on_dist_to_link(veh: GPtr<u8>, link: u16) -> X87 {
     let a = u32::from(link);
-    let navi = g::<GPtr<u8>>((0x96F974 + (a >> 10) * 4) as usize).read().byte_add(((a & 0x3FF) * 14) as isize);
-    let ny = xi(i32::from(rd::<i16>(navi, 2))).fmul_m(0.125);
-    let nx = xi(i32::from(rd::<i16>(navi, 0))).fmul_m(0.125);
+    let navi = CarPathLink::from(g::<GPtr<u8>>((0x96F974 + (a >> 10) * 4) as usize).read().byte_add(((a & 0x3FF) * 14) as isize));
+    let ny = xi(i32::from(navi.posn().y().read())).fmul_m(0.125);
+    let nx = xi(i32::from(navi.posn().x().read())).fmul_m(0.125);
     let p = entity_pos(veh);
     let dy = ny.fsub_m(p.wrapping_index(1).read());
     let dx = nx.fsub_m(p.read());
@@ -473,10 +476,10 @@ pub fn find_perc_depending_on_dist_to_link(veh: GPtr<u8>, link: u16) -> X87 {
 /// downwards, strict `<`, start 1e7).
 #[hook(addr = 0x4322B0, conv = cdecl, name = "CCarCtrl::RemoveCarsIfThePoolGetsFull", expect = "A1 4C CB B7 00")]
 pub fn remove_cars_if_the_pool_gets_full() {
-    if g::<u32>(0xB7CB4C).read() & 7 != 3 {
+    if sa_core::timer::FRAME_COUNTER.get() & 7 != 3 {
         return;
     }
-    let pool = g::<GPtr<u8>>(0xB74494).read();
+    let pool = sa_core::pool::VEHICLE_POOL.get().cast::<u8>();
     let size = rd::<i32>(pool, 8);
     let mut used = 0;
     for i in 0..size {
@@ -510,7 +513,7 @@ pub fn remove_cars_if_the_pool_gets_full() {
             continue;
         }
         let p = entity_pos(veh);
-        let cm = g::<GPtr<u8>>(0xB6F03C).read();
+        let cm = sa_world::world::common::CAM_ENTITY.get();
         let c: GPtr<f32> = if cm.is_null() { g(0xB6F02C) } else { cm.byte_add(0x30).cast() };
         let dx = x(c.read()).fsub_m(p.read());
         let dy = x(c.wrapping_index(1).read()).fsub_m(p.wrapping_index(1).read());
@@ -532,13 +535,13 @@ pub fn remove_cars_if_the_pool_gets_full() {
 /// the minimum is added with `rand() * (1/32767.5) < 0.125`; one at most for car models whose anim file is
 /// the 0x858EE0 block; ped types 14..23 hold object `[0x8CD72C]` half of the time.
 #[hook(addr = 0x4217C0, conv = cdecl, name = "CCarCtrl::SetUpDriverAndPassengersForVehicle", expect = "8B 44 24 14 8B 4C 24 10")]
-pub fn set_up_driver_and_passengers_for_vehicle(veh: GPtr<u8>, pt: i32, min: i32, a: u32, b: u32, max: i32) {
-    vehicle_set_up_driver(veh, pt, a, b);
+pub fn set_up_driver_and_passengers_for_vehicle(veh: Vehicle, pt: i32, min: i32, a: u32, b: u32, max: i32) {
+    vehicle_set_up_driver(veh.into(), pt, a, b);
     let gang_like = (14..=23).contains(&pt);
     if gang_like && rand_at(0x4217ED) < 0x3FFF {
-        ped_give_object_to_hold(rd::<GPtr<u8>>(veh, 0x460), i32::from(g::<u16>(0x8CD72C).read()), 1);
+        ped_give_object_to_hold(veh.driver().get().into(), i32::from(sa_stream::modelinfo::model_indices::MODEL_INDICES_A.ptr().cast::<u16>().wrapping_index(284).read()), 1);
     }
-    let cap = i32::from(rd::<u8>(veh, 0x488));
+    let cap = i32::from(veh.max_passengers().read());
     let lim = if cap < max { cap } else { max };
     let mut n = min;
     if min < lim {
@@ -554,7 +557,7 @@ pub fn set_up_driver_and_passengers_for_vehicle(veh: GPtr<u8>, pt: i32, min: i32
     } else {
         n = lim;
     }
-    let model = i32::from(rd::<i16>(veh, 0x22));
+    let model = i32::from(veh.model_index().read() as i16);
     if is_car_model(model as u32) != 0 {
         let blk = get_animation_block_index(GPtr::from_addr(0x858EE0));
         if model_info_anim_file_index(crate::common::model_info(model)) == blk && n >= 1 {
@@ -562,28 +565,39 @@ pub fn set_up_driver_and_passengers_for_vehicle(veh: GPtr<u8>, pt: i32, min: i32
         }
     }
     for i in 0..n {
-        let p = vehicle_setup_passenger(veh, i, pt, a, b);
+        let p = vehicle_setup_passenger(veh.into(), i, pt, a, b);
         if p.is_null() {
             continue;
         }
         ped_update_stat_entering_vehicle(p);
         if gang_like && rand_at(0x4218D1) < 0x3FFF {
-            ped_give_object_to_hold(p, i32::from(g::<u16>(0x8CD72C).read()), 1);
+            ped_give_object_to_hold(p, i32::from(sa_stream::modelinfo::model_indices::MODEL_INDICES_A.ptr().cast::<u16>().wrapping_index(284).read()), 1);
         }
     }
 }
 
 use crate::bindings::auto_pilot_modify_speed;
+
 use sa_core::bindings::find_player_ped;
 use sa_world::bindings::accident_manager_get_instance;
 use crate::bindings::gang_war_fighting_going_on;
+
 use crate::bindings::car_has_reason_to_stop;
+
 use crate::bindings::find_maximum_speed_call as find_maximum_speed_for_this_car_in_traffic;
 use crate::bindings::generate_one_emergency_services_car;
+
 use crate::bindings::should_car_stop_for_bridge;
+
 use crate::bindings::should_car_stop_for_light;
+
 use sa_core::bindings::find_player_coors;
 use sa_world::bindings::fire_find_nearest_fire;
+use sa_core::view::Value;
+use sa_core::view::View;
+use crate::views::{Accident, CarPathLink};
+
+use sa_world::views::{AutoPilotMovementFlags, Vehicle, VehicleFlags, VehicleFlags2};
 orig! {
     /// `CAccidentManager::GetNumberOfFreeAccidents()` (0x56CEE0)
     fn accident_get_number_of_free_accidents(m: GPtr<u8>) -> i32 = thiscall 0x56CEE0 => unported;
@@ -606,22 +620,22 @@ orig! {
 /// traffic speed; the autopilot speed (+0x3C8) then moves towards it by `0.7 * timestep` down (below 0.1:
 /// straight to 0) or `0.05 * timestep` up (`CAutoPilot::ModifySpeed`).
 #[hook(addr = 0x434790, conv = cdecl, name = "CCarCtrl::SlowCarOnRailsDownForTrafficAndLights", expect = "8B 15 4C CB B7 00")]
-pub fn slow_car_on_rails_down_for_traffic_and_lights(veh: GPtr<u8>) {
-    let fc = g::<u32>(0xB7CB4C).read();
-    if u32::from(rd::<u8>(veh, 0x20)).wrapping_add(fc) & 3 == 0 {
-        if should_car_stop_for_light(veh, 0) != 0 || should_car_stop_for_bridge(veh) != 0 {
-            car_has_reason_to_stop(veh);
-            wr::<f32>(veh, 0x3CC, 0.0);
+pub fn slow_car_on_rails_down_for_traffic_and_lights(veh: Vehicle) {
+    let fc = sa_core::timer::FRAME_COUNTER.get();
+    if u32::from(rd::<u8>(veh.into(), 0x20)).wrapping_add(fc) & 3 == 0 {
+        if should_car_stop_for_light(veh.into(), 0) != 0 || should_car_stop_for_bridge(veh.into()) != 0 {
+            car_has_reason_to_stop(veh.into());
+            veh.auto_pilot().max_traffic_speed().write(0.0);
         } else {
-            let s = find_maximum_speed_for_this_car_in_traffic(veh);
-            wr::<f32>(veh, 0x3CC, s as f32);
+            let s = find_maximum_speed_for_this_car_in_traffic(veh.into());
+            veh.auto_pilot().max_traffic_speed().write(s as f32);
         }
     }
-    let target = rd::<f32>(veh, 0x3CC);
-    let ap = veh.byte_add(0x390);
-    let cur = || x(rd::<f32>(veh, 0x3C8));
+    let target = veh.auto_pilot().max_traffic_speed().read();
+    let ap = veh.ptr().byte_add(0x390);
+    let cur = || x(veh.auto_pilot().speed().read());
     let is_zero = |v: X87| !v.fcom(x(0.0)).test_parity(0x44);
-    let ts = || x(g::<f32>(0xB7CB5C).read());
+    let ts = || x(sa_core::timer::TIME_STEP.get());
     if !jp5(x(target), cur()) {
         if is_zero(cur()) {
             return;
@@ -633,7 +647,7 @@ pub fn slow_car_on_rails_down_for_traffic_and_lights(veh: GPtr<u8>) {
             auto_pilot_modify_speed(ap, 0.0);
             return;
         }
-        let v = ts().fmul_m(f32::from_bits(0x3F33_3333)).fsubr_m(rd::<f32>(veh, 0x3C8));
+        let v = ts().fmul_m(f32::from_bits(0x3F33_3333)).fsubr_m(veh.auto_pilot().speed().read());
         if jne_mask(v, x(target), 0x41) {
             auto_pilot_modify_speed(ap, target);
         } else {
@@ -643,7 +657,7 @@ pub fn slow_car_on_rails_down_for_traffic_and_lights(veh: GPtr<u8>) {
         if jne_mask(x(target), cur(), 0x41) {
             return;
         }
-        let v = ts().fmul_m(f32::from_bits(0x3D4C_CCCD)).fadd_m(rd::<f32>(veh, 0x3C8));
+        let v = ts().fmul_m(f32::from_bits(0x3D4C_CCCD)).fadd_m(veh.auto_pilot().speed().read());
         if jp5(v, x(target)) {
             auto_pilot_modify_speed(ap, target);
         } else {
@@ -659,7 +673,7 @@ pub fn slow_car_on_rails_down_for_traffic_and_lights(veh: GPtr<u8>) {
 /// are released (`Stream*(false)`).
 #[hook(addr = 0x42F9C0, conv = cdecl, name = "CCarCtrl::GenerateEmergencyServicesCar", expect = "A0 28 5B 8A 00")]
 pub fn generate_emergency_services_car() {
-    if g::<u8>(0x8A5B28).read() == 0 || gang_war_fighting_going_on() != 0 {
+    if crate::carctrl::ALLOW_EMERGENCY_SERVICES.get() == 0 || gang_war_fighting_going_on() != 0 {
         return;
     }
     let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
@@ -667,7 +681,7 @@ pub fn generate_emergency_services_car() {
     if rd::<i32>(wanted, 0x2C) > 3 {
         return;
     }
-    if g::<u32>(0xB72914).read() != 0 || g::<u32>(0xBA6718).read() == 0 {
+    if (sa_core::game::CURR_AREA.get() as u32) != 0 || (sa_world::world::zones::CURR_LEVEL.get() as u32) == 0 {
         return;
     }
     let c = |a: usize| g::<i32>(a).read();
@@ -687,16 +701,16 @@ pub fn generate_emergency_services_car() {
             stream_ambulance_and_medic(0);
         } else {
             let pos = find_player_coors(GPtr::from_raw(v.as_mut_ptr()), -1);
-            let acc = accident_get_nearest_free_accident(accident_manager_get_instance(), pos, 0);
+            let acc = Accident::from(accident_get_nearest_free_accident(accident_manager_get_instance(), pos, 0));
             if !acc.is_null()
                 && stream_ambulance_and_medic(1) != 0
-                && g::<u32>(0xB7CB84).read() > g::<u32>(0x9690B0).read().wrapping_add(30_000)
+                && sa_core::timer::TIME_MS.get() > crate::carctrl::last_time_ambulance_created().read().wrapping_add(30_000)
             {
-                let p = entity_pos(rd::<GPtr<u8>>(acc, 0));
+                let p = entity_pos(acc.ped().get().into());
                 let (px, py, pz) = (p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read());
                 let m = ambulance_model();
                 if GPtr::<u8>::addr(generate_one_emergency_services_car(m, px, py, pz)) as u32 != 0 {
-                    g::<u32>(0x9690B0).write(g::<u32>(0xB7CB84).read());
+                    crate::carctrl::last_time_ambulance_created().write(sa_core::timer::TIME_MS.get());
                 }
             }
         }
@@ -713,14 +727,14 @@ pub fn generate_emergency_services_car() {
     if fire.is_null() || stream_fire_engine_and_fireman(1) == 0 {
         return;
     }
-    if g::<u32>(0xB7CB84).read() <= g::<u32>(0x9690B4).read().wrapping_add(35_000) {
+    if sa_core::timer::TIME_MS.get() <= crate::carctrl::last_time_fire_truck_created().read().wrapping_add(35_000) {
         return;
     }
     let p = fire.byte_add(4).cast::<f32>();
     let (px, py, pz) = (p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read());
     let m = fire_engine_model();
     if GPtr::<u8>::addr(generate_one_emergency_services_car(m, px, py, pz)) as u32 != 0 {
-        g::<u32>(0x9690B4).write(g::<u32>(0xB7CB84).read());
+        crate::carctrl::last_time_fire_truck_created().write(sa_core::timer::TIME_MS.get());
     }
 }
 

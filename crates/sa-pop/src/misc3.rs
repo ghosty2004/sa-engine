@@ -8,6 +8,7 @@ use sa_math::x87::X87;
 
 use crate::common::{find_player_coors, g, jne_mask, jp5, model_info, rand_at, rd, wr, x, xi};
 
+
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
@@ -20,7 +21,9 @@ use sa_world::bindings::is_player_on_a_mission;
 use sa_world::bindings::set_char_created_by as ped_set_char_created_by;
 use sa_core::bindings::audio_report_frontend_event as report_frontend_audio_event;
 use crate::bindings::end_gang_war;
+
 use crate::bindings::check_damaged_weapon_type;
+
 use sa_world::bindings::decrement_stat;
 use sa_world::bindings::membership_is_member;
 use sa_core::bindings::find_player_ped;
@@ -48,11 +51,6 @@ fn col_model(mi: i32) -> GPtr<u8> {
     rd::<GPtr<u8>>(model_info(mi), 0x14)
 }
 
-/// `CTimer::m_FrameCounter` (0xB7CB4C).
-fn frame_counter() -> u32 {
-    g::<u32>(0xB7CB4C).read()
-}
-
 /// `CGangWars::Update()` (0x446610), whole port since FRONTIER-2 turn 4 lane A (the ADR-002 fallback is gone). The
 /// prologue: `EndGangWar(true)` when the player is on a mission, the previous-frame mission flag 0x96ABA0 is clear and
 /// 0x96AB94 is 0; `0x96ABA0 = IsPlayerOnAMission()`; return when 0xB5F852 is set; `UpdateTerritoryUnderControlPercentage()`
@@ -65,11 +63,11 @@ fn frame_counter() -> u32 {
        route = "L2", hazards = "heap-writes",
        note = "the war paths run only with gang wars on (0x96AB90); no corpus recording has one")]
 pub fn gang_wars_update() {
-    if is_player_on_a_mission() != 0 && g::<u8>(0x96ABA0).read() == 0 && g::<u32>(0x96AB94).read() == 0 {
+    if is_player_on_a_mission() != 0 && crate::gangs::IS_PLAYER_ON_A_MISSION.get() == 0 && (crate::gangs::NUM_SPECIFIC_ZONES.get() as u32) == 0 {
         end_gang_war(1);
     }
     let m = is_player_on_a_mission() != 0;
-    g::<u8>(0x96ABA0).write(u8::from(m));
+    crate::gangs::IS_PLAYER_ON_A_MISSION.set(u8::from(m));
     if g::<u8>(0xB5F852).read() != 0 {
         return;
     }
@@ -110,8 +108,8 @@ fn gang_war_cap_wanted() -> bool {
 
 /// `CText::Get(key)` queued as a message (4500 ms) and `CText::Get(brief)` recorded in the previous-brief array.
 fn gang_war_message(key: u32, brief: u32) {
-    add_message_q(text_get(g::<u8>(0xC1B340), GPtr::from_addr(key as usize)), 0x1194, 1, 1);
-    add_to_previous_brief_array(text_get(g::<u8>(0xC1B340), GPtr::from_addr(brief as usize)), -1, -1, -1, -1, -1, -1, GPtr::NULL);
+    add_message_q(text_get(sa_world::world::common::THE_TEXT.ptr().cast::<u8>(), GPtr::from_addr(key as usize)), 0x1194, 1, 1);
+    add_to_previous_brief_array(text_get(sa_world::world::common::THE_TEXT.ptr().cast::<u8>(), GPtr::from_addr(brief as usize)), -1, -1, -1, -1, -1, -1, GPtr::NULL);
 }
 
 /// `max(ferocity + k, 0)` as the bytes compute it (`setl; dec; and`).
@@ -192,13 +190,13 @@ fn gang_war_in_zone() -> bool {
 fn gang_war_presence() {
     let inside = gang_war_in_zone();
     let now = g::<u32>(TIME_MS).read();
-    if g::<u32>(0xB72914).read() != 0 || inside {
+    if (sa_core::game::CURR_AREA.get() as u32) != 0 || inside {
         g::<u32>(GW_LAST_SEEN).write(now);
         return;
     }
     let seen = g::<u32>(GW_LAST_SEEN).read();
     let d = now.wrapping_sub(seen);
-    let dp = g::<u32>(0xB7CB78).read().wrapping_sub(seen);
+    let dp = sa_core::timer::PREV_TIME_MS.get().wrapping_sub(seen);
     if d > 30_000 {
         g::<u32>(GW_STATE).write(0);
         g::<u32>(GW_PROVOCATION_TIMER).write(0);
@@ -244,7 +242,7 @@ fn defence_timer_runs_out() -> bool {
 fn gang_war_defensive() {
     match g::<u32>(GW_STATE2).read() {
         0 => {
-            if is_player_on_a_mission() != 0 || g::<u8>(0x96AB91).read() != 0 {
+            if is_player_on_a_mission() != 0 || crate::gangs::TRAINING_MISSION.get() != 0 {
                 return;
             }
             if !find_player_vehicle(-1, 0).is_null()
@@ -254,7 +252,7 @@ fn gang_war_defensive() {
             }
             if g::<u32>(GW_STATE).read() == 0 {
                 let mut f = fild_unsigned(step_ms(1000.0));
-                if g::<u16>(0xC81314).read() != 1 {
+                if (sa_world::world::common::WEATHER_REGION.get() as u16) != 1 {
                     f = f.fmul_m(fbits(0x3D75C28F));
                 }
                 let t = x(g::<f32>(GW_TIME_TILL_NEXT_ATTACK).read()).fsub(f);
@@ -347,15 +345,15 @@ fn gang_war_blip_and_streaming() {
     let dx = x(p.read()).fsub_m(g::<f32>(GW_START_COORS).read());
     let dy = x(p.wrapping_index(1).read()).fsub_m(g::<f32>(GW_START_COORS + 4).read());
     if ge_or_nan(dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt(), x(150.0)) {
-        g::<u8>(0x96AB92).write(0);
+        crate::gangs::PLAYER_IS_CLOSEBY.set(0);
         return;
     }
-    if g::<u8>(0x96AB92).read() != 0 {
+    if crate::gangs::PLAYER_IS_CLOSEBY.get() != 0 {
         return;
     }
     let mut t = [0f32; 3];
     call_stream_zone_models_gangs(find_player_coors(GPtr::from_raw(t.as_mut_ptr()), -1));
-    g::<u8>(0x96AB92).write(1);
+    crate::gangs::PLAYER_IS_CLOSEBY.set(1);
 }
 
 /// `CGangWars::bGangWarsActive` (0x96AB90)
@@ -411,8 +409,10 @@ orig! {
 }
 
 use crate::bindings::release_cars_in_attack_wave_o;
+
 use sa_core::bindings::text_get;
 use crate::misc2::{make_enemy_gain_influence_in_zone_o, release_peds_in_attack_wave};
+
 use sa_math::fpu::{fbits, ftol32, gt};
 use sa_stream::streaming::call_stream_zone_models_gangs;
 use sa_world::bindings::{
@@ -521,7 +521,7 @@ fn dynamic_road_blocks() {
             g::<u8>(IN_OR_OUT + k).write(1);
         }
     }
-    let f = (frame_counter() & 0xF) as i32 * 0x145;
+    let f = (sa_core::timer::FRAME_COUNTER.get() & 0xF) as i32 * 0x145;
     let mut i = f / 16;
     let hi = (f + 0x145) / 16;
     g::<u8>(GENERATE_DYNAMIC).write(1);
@@ -677,7 +677,7 @@ fn try_join(j: usize, main: GPtr<u8>, width: f32, dir: &mut V3) -> bool {
 
 /// The script road block of 0x4629E0 (0x462D9F); see [`generate_road_blocks`].
 fn script_road_block() {
-    let b = SCRIPT_ROAD_BLOCKS + ((frame_counter() & 0xF) * 0x1C) as usize;
+    let b = SCRIPT_ROAD_BLOCKS + ((sa_core::timer::FRAME_COUNTER.get() & 0xF) * 0x1C) as usize;
     if g::<u8>(b + 0x18).read() == 0 {
         return;
     }
@@ -706,60 +706,63 @@ fn script_road_block() {
     g::<u8>(b + 0x19).write(0);
 }
 
-/// `CCarGenerator::CheckForBlockage(int32 model)` (0x6F32E0, thiscall, `ret 4`, AL): up to 8 vehicles / peds
-/// within the model's bounding radius (2.0 without a col model) of the generator position (2D test) whose
-/// vertical extent overlaps the model's (`entZ + ent.max.z + 1 > genZ + min.z` and `entZ + ent.min.z - 1 <
-/// genZ + max.z`; ±1.0 around the generator z without a col model) block it: bit 0 of +0xD is set and 1
-/// returned. x87 compares as the bytes (`test ah, 0x41; jne` / `test ah, 5; jp`).
-#[hook(addr = 0x6F32E0, conv = thiscall, name = "CCarGenerator::CheckForBlockage", expect = "8B 44 24 04 83 EC 38", this = "CCarGenerator")]
-pub fn check_for_blockage(this: GPtr<u8>, model: i32) -> u8 {
-    let gen_col = col_model(model);
-    let radius = if gen_col.is_null() {
-        2.0
-    } else {
-        rd::<f32>(gen_col, 0x24)
-    };
-    let mut pos = [
-        ncoord(this, 4).to_f32(),
-        ncoord(this, 6).to_f32(),
-        ncoord(this, 8).to_f32(),
-    ];
-    let mut count = [0i16; 2];
-    let mut out = [0u32; 8];
-    find_objects_kinda_colliding(
-        GPtr::from_raw(pos.as_mut_ptr()),
-        radius,
-        1,
-        GPtr::from_raw(count.as_mut_ptr()),
-        8,
-        GPtr::<u32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())),
-        0,
-        1,
-        1,
-        0,
-        0,
-    );
-    for &e in out.iter().take(count[0].max(0) as usize) {
-        let e = GPtr::<u8>::from_addr(e as usize);
-        let ecol = col_model(i32::from(rd::<i16>(e, 0x22)));
-        let z = ncoord(this, 8);
-        let ez = || x(entity_pos(e).wrapping_index(2).read());
-        let (lo, hi_add) = if gen_col.is_null() {
-            (z.fsub_m(1.0), 1.0)
+#[hook]
+impl CarGenerator {
+    /// `CCarGenerator::CheckForBlockage(int32 model)` (0x6F32E0, thiscall, `ret 4`, AL): up to 8 vehicles / peds
+    /// within the model's bounding radius (2.0 without a col model) of the generator position (2D test) whose
+    /// vertical extent overlaps the model's (`entZ + ent.max.z + 1 > genZ + min.z` and `entZ + ent.min.z - 1 <
+    /// genZ + max.z`; ±1.0 around the generator z without a col model) block it: bit 0 of +0xD is set and 1
+    /// returned. x87 compares as the bytes (`test ah, 0x41; jne` / `test ah, 5; jp`).
+    #[hook(addr = 0x6F32E0, conv = thiscall, name = "CCarGenerator::CheckForBlockage", expect = "8B 44 24 04 83 EC 38", this = "CCarGenerator")]
+    pub fn check_for_blockage(self, model: i32) -> u8 {
+        let gen_col = col_model(model);
+        let radius = if gen_col.is_null() {
+            2.0
         } else {
-            let c = col_model(model);
-            (z.fadd_m(rd::<f32>(c, 8)), rd::<f32>(c, 0x14))
+            rd::<f32>(gen_col, 0x24)
         };
-        if jne_mask(ez().fadd_m(rd::<f32>(ecol, 0x14)).fadd_m(1.0), lo, 0x41) {
-            continue;
+        let mut pos = [
+            ncoord(self.into(), 4).to_f32(),
+            ncoord(self.into(), 6).to_f32(),
+            ncoord(self.into(), 8).to_f32(),
+        ];
+        let mut count = [0i16; 2];
+        let mut out = [0u32; 8];
+        find_objects_kinda_colliding(
+            GPtr::from_raw(pos.as_mut_ptr()),
+            radius,
+            1,
+            GPtr::from_raw(count.as_mut_ptr()),
+            8,
+            GPtr::<u32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())),
+            0,
+            1,
+            1,
+            0,
+            0,
+        );
+        for &e in out.iter().take(count[0].max(0) as usize) {
+            let e = Entity::from(GPtr::<u8>::from_addr(e as usize));
+            let ecol = col_model(i32::from(e.model_index().read() as i16));
+            let z = ncoord(self.into(), 8);
+            let ez = || x(entity_pos(e.into()).wrapping_index(2).read());
+            let (lo, hi_add) = if gen_col.is_null() {
+                (z.fsub_m(1.0), 1.0)
+            } else {
+                let c = ColModel::from(col_model(model));
+                (z.fadd_m(c.bound_box().min().z().read()), c.bound_box().max().z().read())
+            };
+            if jne_mask(ez().fadd_m(rd::<f32>(ecol, 0x14)).fadd_m(1.0), lo, 0x41) {
+                continue;
+            }
+            let hi = z.fadd_m(hi_add);
+            if !jp5(ez().fadd_m(rd::<f32>(ecol, 8)).fsub_m(1.0), hi) {
+                self.flags().write(CarGeneratorFlags::from_bits_retain(self.flags().read().bits() | 1));
+                return 1;
+            }
         }
-        let hi = z.fadd_m(hi_add);
-        if !jp5(ez().fadd_m(rd::<f32>(ecol, 8)).fsub_m(1.0), hi) {
-            wr::<u8>(this, 0xD, rd::<u8>(this, 0xD) | 1);
-            return 1;
-        }
+        0
     }
-    0
 }
 
 use sa_core::bindings::add_big_message;
@@ -788,14 +791,14 @@ orig! {
 /// `GetYPosBasedOnHealth(1, GetYPosBasedOnHealth(focusPlayer, y, 12), 12)` stored f32 (the first result is the
 /// second call's float argument, left in place on the stack).
 fn darkel_y(y: f32) -> f32 {
-    let pif = u32::from(g::<u8>(0xB7CD74).read());
+    let pif = u32::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get());
     let r = X87::from_f64_exact(get_y_pos_based_on_health(pif as u8, y, 0xC)).to_f32();
     X87::from_f64_exact(get_y_pos_based_on_health(1, r, 0xC)).to_f32()
 }
 
 /// `RsGlobal.width - RsGlobal.width * 0.0015625 * 32` (80-bit) as the f32 x of the HUD texts.
 fn darkel_text_x() -> f32 {
-    let w = xi(g::<i32>(0xC17044).read());
+    let w = xi(sa_core::platform::RS_MAXIMUM_WIDTH.get());
     w.fsub(x(f32::from_bits(0x3ACC_CCCD)).fmul(w).fmul_m(32.0))
         .to_f32()
 }
@@ -815,17 +818,17 @@ fn darkel_text_x() -> f32 {
        route = "L2", hazards = "none",
        note = "completed partial port: statuses 1, 2, 4 are new (frenzy HUD); the 0xA43088 / status exits were verified")]
 pub fn darkel_draw_messages() {
-    if g::<u8>(0xA43088).read() == 1 {
+    if sa_world::world::replay_playback::REPLAY_MODE.get() == 1 {
         return;
     }
-    let status = g::<u16>(0x96A704).read();
-    let now = g::<u32>(0xB7CB84).read();
-    let start = g::<u32>(0x96A6E0).read();
-    let flag = g::<u8>(0x969A4A).read() != 0;
+    let status = crate::misc::DARKEL_STATUS.get();
+    let now = sa_core::timer::TIME_MS.get();
+    let start = crate::misc::TIME_OF_FRENZY_START.get();
+    let flag = crate::misc::STANDARD_SOUND_AND_MESSAGES.get() != 0;
     match status {
         2 => {
             if flag && now.wrapping_sub(start) < 0x1388 {
-                add_big_message(text_get(g::<u8>(0xC1B340), g::<u8>(0x859500)), 0xBB8, 0);
+                add_big_message(text_get(sa_world::world::common::THE_TEXT.ptr().cast::<u8>(), g::<u8>(0x859500)), 0xBB8, 0);
             }
             return;
         }
@@ -838,12 +841,12 @@ pub fn darkel_draw_messages() {
     } else {
         t < 0x1F40
     };
-    let msg = g::<GPtr<u8>>(0x96A6D0).read();
+    let msg = crate::misc::START_MESSAGE.get();
     if show && !msg.is_null() {
         add_big_message(msg, 0xBB8, 0);
     }
-    let w = || xi(g::<i32>(0xC17044).read());
-    let h = || xi(g::<i32>(0xC17048).read()).fmul_m(f32::from_bits(0x3B12_4925));
+    let w = || xi(sa_core::platform::RS_MAXIMUM_WIDTH.get());
+    let h = || xi(sa_core::platform::RS_MAXIMUM_HEIGHT.get()).fmul_m(f32::from_bits(0x3B12_4925));
     font_set_proportional(1);
     font_set_background(0, 0);
     font_set_scale(
@@ -869,23 +872,23 @@ pub fn darkel_draw_messages() {
         y0 = x(y0).fadd(off).to_f32();
         y1 = off.fadd_m(y1).to_f32();
     }
-    let limit = g::<i32>(0x96A6E8).read();
+    let limit = crate::misc::DARKEL_TIME_LIMIT.get();
     if limit >= 0 {
         let left = (limit as u32).wrapping_sub(now).wrapping_add(start);
         sprintf2(
-            g::<u8>(0xB71670),
+            sa_stream::fileloader::G_STRING.ptr().cast::<u8>(),
             g::<u8>(0x859510),
             left / 60000,
             (left % 60000) / 1000,
         );
-        ascii_to_gxt_char(g::<u8>(0xB71670), g::<u8>(0xC1B100));
+        ascii_to_gxt_char(sa_stream::fileloader::G_STRING.ptr().cast::<u8>(), g::<u8>(0xC1B100));
         if left > 0xFA0 || g::<u8>(0xB7CB4C).read() & 1 != 0 {
             font_print_string(darkel_text_x(), y0, g::<u8>(0xC1B100));
         }
     }
-    let kills = g::<i32>(0x96A6EC).read().max(0);
-    sprintf1(g::<u8>(0xB71670), g::<u8>(0x859508), kills as u32);
-    ascii_to_gxt_char(g::<u8>(0xB71670), g::<u8>(0xC1B100));
+    let kills = crate::misc::KILLS_NEEDED.get().max(0);
+    sprintf1(sa_stream::fileloader::G_STRING.ptr().cast::<u8>(), g::<u8>(0x859508), kills as u32);
+    ascii_to_gxt_char(sa_stream::fileloader::G_STRING.ptr().cast::<u8>(), g::<u8>(0xC1B100));
     font_print_string(darkel_text_x(), y1, g::<u8>(0xC1B100));
 }
 
@@ -900,8 +903,8 @@ pub fn darkel_draw_messages() {
 /// `AddKillToProvocation` for player 0 unless the player's +0x46C bit 8, and `PlayerKilledADealer` (tail jump)
 /// for types >= 17.
 #[hook(addr = 0x43DCD0, conv = cdecl, name = "CDarkel::RegisterKillByPlayer", expect = "57 8B 7C 24 08")]
-pub fn register_kill_by_player(ped: GPtr<u8>, weapon: i32, head_shot: u8, player_id: i32) {
-    let ty = rd::<u32>(ped, 0x598);
+pub fn register_kill_by_player(ped: Ped, weapon: i32, head_shot: u8, player_id: i32) {
+    let ty = ped.ped_type().read() as u32;
     match ty.wrapping_sub(6) {
         0 | 11 => increment_stat(0x44, 1.5),
         2 => {
@@ -909,7 +912,7 @@ pub fn register_kill_by_player(ped: GPtr<u8>, weapon: i32, head_shot: u8, player
             increment_stat(0xF0, 1.0);
             let grp = rd::<i32>(rd::<GPtr<u8>>(find_player_ped(-1), 0x480), 0x38);
             let membership = g::<u8>((0xC09928 + grp * 0x2D4) as usize);
-            if (membership_is_member(membership, ped) as u8) as u32 & 0xFF != 0 {
+            if (membership_is_member(membership, ped.into()) as u8) as u32 & 0xFF != 0 {
                 increment_stat(0xA3, 1.0);
                 display_script_stat_update_message(0, 0x150, 1.0);
             }
@@ -920,9 +923,9 @@ pub fn register_kill_by_player(ped: GPtr<u8>, weapon: i32, head_shot: u8, player
         }
         _ => {}
     }
-    let status = g::<u16>(0x96A704).read();
+    let status = crate::misc::DARKEL_STATUS.get();
     if status == 1 || status == 4 {
-        let fw = g::<i32>(0x96A700).read();
+        let fw = crate::misc::DARKEL_WEAPON_TYPE.get();
         let counts = ((fw == 0x38 || fw == 0x39) && check_damaged_weapon_type(weapon, fw) != 0)
             || weapon == fw
             || weapon == 0x33
@@ -931,41 +934,43 @@ pub fn register_kill_by_player(ped: GPtr<u8>, weapon: i32, head_shot: u8, player
             || (weapon == 0x32 && fw == 0x31)
             || (weapon == 0x25 && fw == 0x12);
         if counts {
-            if this_ped_should_be_killed_for_frenzy(ped) != 0
-                && (g::<u8>(0x969A49).read() == 0 || head_shot != 0)
+            if this_ped_should_be_killed_for_frenzy(ped.into()) != 0
+                && (crate::misc::HEAD_SHOT_REQUIRED.get() == 0 || head_shot != 0)
             {
-                let k = g::<i32>(0x96A6EC);
+                let k = crate::misc::KILLS_NEEDED.ptr();
                 k.write(k.read().wrapping_sub(1));
                 report_frontend_audio_event(g(0xB6BC90), 0x2B, 0.0, 1.0);
             }
-            increment_stat(if rd::<u32>(ped, 0x598) == 6 { 0xCE } else { 0xCD }, 1.0);
+            increment_stat(if (ped.ped_type().read() as u32) == 6 { 0xCE } else { 0xCD }, 1.0);
         }
     }
-    let model = i32::from(rd::<i16>(ped, 0x22));
+    let model = i32::from(ped.model_index().read() as i16);
     let kc = g::<u16>((0x969A50 + (player_id + model * 2) * 2) as usize);
     kc.write(kc.read().wrapping_add(1));
     increment_stat(0x79, 1.0);
-    let c = if rd::<u32>(ped, 0x470) & 0x400 != 0 {
+    let c = if ped.ped_flags2().read().bits() & 0x400 != 0 {
         g::<u32>(0xB78EE0)
     } else {
-        g::<u32>((0xB78E90 + rd::<u32>(ped, 0x598) * 4) as usize)
+        g::<u32>((0xB78E90 + (ped.ped_type().read() as u32) * 4) as usize)
     };
     c.write(c.read().wrapping_add(1));
     if head_shot != 0 {
         increment_stat(0x82, 1.0);
     }
     increment_stat(0xB0, 1.0);
-    if player_id == 0 && rd::<u32>(g::<GPtr<u8>>(0xB7CD98).read(), 0x46C) & 0x100 == 0 {
-        add_kill_to_provocation(rd::<i32>(ped, 0x598));
+    if player_id == 0 && rd::<u32>(sa_core::pools::PLAYER0_PED.get(), 0x46C) & 0x100 == 0 {
+        add_kill_to_provocation(ped.ped_type().read());
     }
-    if rd::<i32>(ped, 0x598) >= 0x11 {
+    if ped.ped_type().read() >= 0x11 {
         player_killed_a_dealer();
     }
 }
 
 use sa_core::bindings::boat_ctor;
 use crate::bindings::find_node_closest_to_coors;
+
 use crate::bindings::set_up_driver_and_passengers_for_vehicle;
+
 use sa_core::bindings::train_ctor;
 use sa_core::bindings::general_random_int_in_range as random_int_in_range;
 use sa_world::bindings::world_add;
@@ -992,9 +997,14 @@ use sa_world::bindings::find_ground_z_for_coord;
 use sa_world::bindings::set_orientation as placeable_set_orientation;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line;
 use sa_world::bindings::{attach_ped_to_entity, brains_check_if_new_entity_needs_script};
+use sa_core::view::View;
+use sa_core::views::Entity;
+use crate::views::{CarGenerator, CarGeneratorFlags, PathNode};
+
+use sa_world::views::{ColModel, Ped, PedFlags3, Vehicle};
 orig! {
     /// `CCarGenerator::CheckForBlockage(int32)` (0x6F32E0)
-    fn check_for_blockage_call(this: GPtr<u8>, model: i32) -> u8 = thiscall 0x6F32E0 => check_for_blockage;
+    fn check_for_blockage_call(this: GPtr<u8>, model: i32) -> u8 = thiscall 0x6F32E0 => crate::views::CarGenerator::check_for_blockage_port;
     /// `CSpecialPlateHandler::Find(int32 index, char* out)` (0x6F2D30, `ret 8`)
     fn special_plate_find(this: GPtr<u8>, index: u32, out: GPtr<u8>) -> i32 = thiscall 0x6F2D30 => unported;
     /// `CVehicle::SetCollisionLighting(tColLighting)` (0x6D0CA0, `ret 4`)
@@ -1011,12 +1021,12 @@ fn model_loaded(mi: i32) -> bool {
 /// DoInternalProcessing's hotdog vendor (0x6F3CCD..0x6F3D7B): `pos - right * 3.0` (`operator*` 0x40FE90 on the
 /// matrix's right axis, `VectorSub` 0x40FE60 from the matrix position, or the placement position without a
 /// matrix), `AddPed(4, 0xA8, .., false)`, then the attach and the brains script check.
-fn add_hotdog_vendor(veh: GPtr<u8>) {
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    let pos = if m.is_null() { veh.byte_add(4) } else { m.byte_add(0x30) };
+fn add_hotdog_vendor(veh: Vehicle) {
+    let m = veh.matrix().get();
+    let pos = if m.is_null() { veh.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     let mut scaled = [0f32; 3];
     let mut at = [0f32; 3];
-    let s = vector_scale(GPtr::from_raw(scaled.as_mut_ptr()).cast(), f32::from_bits(0x4040_0000), m);
+    let s = vector_scale(GPtr::from_raw(scaled.as_mut_ptr()).cast(), f32::from_bits(0x4040_0000), m.into());
     let p = vector_sub(GPtr::from_raw(at.as_mut_ptr()).cast(), pos, s);
     let ped = crate::population3::add_ped(4, 0xA8, p.cast(), 0);
     if ped.is_null() {
@@ -1031,276 +1041,279 @@ fn add_hotdog_vendor(veh: GPtr<u8>) {
         g::<u32>(OFFSET + 8).write(0x3F19_999A);
     }
     let (ox, oy, oz) = (g::<u32>(OFFSET).read(), g::<u32>(OFFSET + 4).read(), g::<u32>(OFFSET + 8).read());
-    attach_ped_to_entity(ped, veh, ox, oy, oz, 3, 0, 0);
+    attach_ped_to_entity(ped, veh.into(), ox, oy, oz, 3, 0, 0);
     brains_check_if_new_entity_needs_script(GPtr::from_addr(0xA90CF0), ped, 0, 0);
 }
 
-/// `CCarGenerator::DoInternalProcessing()` (0x6F34D0, thiscall, SEH frame). Parked car limit `NumParkedCars` (0x9690A0) 10 at night (hour > 21
-/// or < 7), else 5, unless the generator ignores it (+0xD bit 4); a negative model is a random-car generator
-/// (`-model` if loaded, else `m_LoadedAppropriateCars.PickRandomCar(true, true)` after `GetZoneInfo` of the
-/// player position, rejecting model-info +0x4D == 5 and col-model lengths > 8.0, stored back as `-model` with
-/// colours 0xFF); `CheckForBlockage` pushes the next try 4 ms later; models are requested (priority 8) and
-/// must be loaded. Land vehicles: `ProcessVerticalLine` from 1.0 above the generator z (1000.0 when z <= -100)
-/// down to -1000.0, special plate text, the constructor by vehicle type with created-by 3 (bikes / BMXs set
-/// +0x614 bit 4; a failed allocation writes it through null as the original), the result of
-/// `GetDistanceFromCentreOfMassToBaseOfModel` discarded, +0x4A8 &= 0xE7, +0x428 &= 0xBF and
-/// `SetCollisionLighting` with the dword at colpoint +0x25. Boats / helis / planes (IsBoatModel or models 0x1CC,
-/// 0x1BF, 0x1A1): constructor by type 3 / 4 / 5 (other types take a stale stack slot in the original: null
-/// here, unreachable with the shipped models), `FindGroundZForCoord` above -100, +0x4A6 = 0xFF. Then vtable
-/// slot 0x10 (0), +0x428 &= 0xEF, position (ground + base distance), heading `+0xA * 2pi/256`, status 4,
-/// unlocked, +0x42A bit 1 = generator +0xD bit 3; by day tractors / combines (0x213 / 0x214) near a road node
-/// (`FindNodeClosestToCoors` 20.0) become driving cars with a farmer (ped type 4); `CWorld::Add`; alarm and
-/// door-lock chances (`GetRandomNumberInRange(0, 100)` x2); colours copied or saved back; clump alpha 0; the
-/// vehicle handle; the generate count is never decremented (signed compare with -1, original bug); next
-/// time = now + 4. Hotdog van generators (`m_nModelId` == 0x24C) also request the vendor model 0xA8, wait until it
-/// is loaded, and after the driver set-up create the vendor: `AddPed(4, 0xA8, pos - right * 3.0, false)` (the
-/// `false` is pushed first, before the position's temporaries: 0x6F3CDA), attached to the van with the function
-/// static offset (0, 0, 0.6) (guard 0xC2B974 bit 0), direction 3, then `CScriptsForBrains::
-/// CheckIfNewEntityNeedsScript(ped, 0, 0)`.
-#[hook(addr = 0x6F34D0, conv = thiscall, name = "CCarGenerator::DoInternalProcessing", expect = "6A FF 68 14 8A 84 00", this = "CCarGenerator",
-       route = "split", hazards = "heap-writes",
-       note = "was a partial port: the hotdog van path (vendor ped) is new; the rest was verified")]
-pub fn do_internal_processing(this: GPtr<u8>) {
-    let hours = g::<u8>(0xB70153).read();
-    let night = !(7..=0x15).contains(&hours);
-    if rd::<u8>(this, 0xD) & 0x10 == 0 && g::<i32>(0x9690A0).read() >= if night { 10 } else { 5 } {
-        return;
-    }
-    let next_try = |this: GPtr<u8>| wr::<u32>(this, 0x14, rd::<u32>(this, 0x14).wrapping_add(4));
-    let gm = rd::<i16>(this, 0);
-    let model: i32;
-    if gm < 0 {
-        if gm != -1 && model_loaded(-i32::from(gm)) {
-            model = -i32::from(gm);
-        } else {
-            let mut pc = [0f32; 3];
-            let pcp = GPtr::from_raw(pc.as_mut_ptr());
-            find_player_coors_out(pcp, -1);
-            get_zone_info(pcp, GPtr::<GPtr<u8>>::cast::<u8>(GPtr::NULL));
-            model = pick_random_car(GPtr::<u8>::cast::<sa_stream::loaded_car_group::CLoadedCarGroup>(g(0xC0E9F8)), 1, 1);
-            if model < 0 {
-                return;
-            }
-            let mi = model_info(model);
-            if rd::<u8>(mi, 0x4D) == 5 {
-                return;
-            }
-            let col = rd::<GPtr<u8>>(mi, 0x14);
-            if !col.is_null() && !jne_mask(x(rd::<f32>(col, 0x10)).fsub_m(rd::<f32>(col, 4)), x(8.0), 0x41) {
-                return;
-            }
-            wr::<i16>(this, 0, -(model as i16));
-            wr::<u8>(this, 2, 0xFF);
-            wr::<u8>(this, 3, 0xFF);
-        }
-        if check_for_blockage_call(this, model) != 0 {
-            next_try(this);
+#[hook]
+impl CarGenerator {
+    /// `CCarGenerator::DoInternalProcessing()` (0x6F34D0, thiscall, SEH frame). Parked car limit `NumParkedCars` (0x9690A0) 10 at night (hour > 21
+    /// or < 7), else 5, unless the generator ignores it (+0xD bit 4); a negative model is a random-car generator
+    /// (`-model` if loaded, else `m_LoadedAppropriateCars.PickRandomCar(true, true)` after `GetZoneInfo` of the
+    /// player position, rejecting model-info +0x4D == 5 and col-model lengths > 8.0, stored back as `-model` with
+    /// colours 0xFF); `CheckForBlockage` pushes the next try 4 ms later; models are requested (priority 8) and
+    /// must be loaded. Land vehicles: `ProcessVerticalLine` from 1.0 above the generator z (1000.0 when z <= -100)
+    /// down to -1000.0, special plate text, the constructor by vehicle type with created-by 3 (bikes / BMXs set
+    /// +0x614 bit 4; a failed allocation writes it through null as the original), the result of
+    /// `GetDistanceFromCentreOfMassToBaseOfModel` discarded, +0x4A8 &= 0xE7, +0x428 &= 0xBF and
+    /// `SetCollisionLighting` with the dword at colpoint +0x25. Boats / helis / planes (IsBoatModel or models 0x1CC,
+    /// 0x1BF, 0x1A1): constructor by type 3 / 4 / 5 (other types take a stale stack slot in the original: null
+    /// here, unreachable with the shipped models), `FindGroundZForCoord` above -100, +0x4A6 = 0xFF. Then vtable
+    /// slot 0x10 (0), +0x428 &= 0xEF, position (ground + base distance), heading `+0xA * 2pi/256`, status 4,
+    /// unlocked, +0x42A bit 1 = generator +0xD bit 3; by day tractors / combines (0x213 / 0x214) near a road node
+    /// (`FindNodeClosestToCoors` 20.0) become driving cars with a farmer (ped type 4); `CWorld::Add`; alarm and
+    /// door-lock chances (`GetRandomNumberInRange(0, 100)` x2); colours copied or saved back; clump alpha 0; the
+    /// vehicle handle; the generate count is never decremented (signed compare with -1, original bug); next
+    /// time = now + 4. Hotdog van generators (`m_nModelId` == 0x24C) also request the vendor model 0xA8, wait until it
+    /// is loaded, and after the driver set-up create the vendor: `AddPed(4, 0xA8, pos - right * 3.0, false)` (the
+    /// `false` is pushed first, before the position's temporaries: 0x6F3CDA), attached to the van with the function
+    /// static offset (0, 0, 0.6) (guard 0xC2B974 bit 0), direction 3, then `CScriptsForBrains::
+    /// CheckIfNewEntityNeedsScript(ped, 0, 0)`.
+    #[hook(addr = 0x6F34D0, conv = thiscall, name = "CCarGenerator::DoInternalProcessing", expect = "6A FF 68 14 8A 84 00", this = "CCarGenerator",
+           route = "split", hazards = "heap-writes",
+           note = "was a partial port: the hotdog van path (vendor ped) is new; the rest was verified")]
+    pub fn do_internal_processing(self) {
+        let hours = sa_core::light::CLOCK_HOURS.get();
+        let night = !(7..=0x15).contains(&hours);
+        if self.flags().read().bits() & 0x10 == 0 && crate::carctrl::num_parked_cars().read() >= if night { 10 } else { 5 } {
             return;
         }
-    } else {
-        if check_for_blockage_call(this, i32::from(gm)) != 0 {
-            next_try(this);
-            return;
-        }
-        request_model(i32::from(rd::<i16>(this, 0)), 8);
-        model = i32::from(rd::<i16>(this, 0));
-        if model == 0x24C {
-            request_model(0xA8, 8);
-        }
-    }
-    if !model_loaded(model) {
-        return;
-    }
-    if model == 0x24C && rd::<u16>(this, 0) == 0x24C && !model_loaded(0xA8) {
-        return;
-    }
-    let mi = model_info(model);
-    let veh: GPtr<u8>;
-    let mut ground: f32;
-    if is_boat_model(model) || model == 0x1CC || model == 0x1BF || model == 0x1A1 {
-        let v = match rd::<u32>(mi, 0x3C) {
-            3 => (0xA18, heli_ctor as fn(GPtr<u8>, i32, u32) -> GPtr<u8>),
-            4 => (0xA04, plane_ctor as fn(GPtr<u8>, i32, u32) -> GPtr<u8>),
-            5 => (0x7E8, boat_ctor as fn(GPtr<u8>, i32, u32) -> GPtr<u8>),
-            _ => (0, heli_ctor as fn(GPtr<u8>, i32, u32) -> GPtr<u8>),
-        };
-        veh = if v.0 == 0 {
-            GPtr::NULL
-        } else {
-            let m = vehicle_new(v.0);
-            if m.is_null() { m } else { (v.1)(m, model, 3) }
-        };
-        let z = xi(i32::from(rd::<i16>(this, 8))).fmul_m(0.125);
-        ground = z.to_f32();
-        if !z.fcom(x(-100.0)).test_parity(0x41) {
-            let gy = xi(i32::from(rd::<i16>(this, 6))).fmul_m(0.125).to_f32();
-            let gx = xi(i32::from(rd::<i16>(this, 4))).fmul_m(0.125).to_f32();
-            ground = X87::from_f64_exact(find_ground_z_for_coord(gx, gy)).to_f32();
-        }
-        wr::<u16>(veh, 0x4A6, 0xFF);
-    } else {
-        let z = xi(i32::from(rd::<i16>(this, 8))).fmul_m(0.125);
-        let px = xi(i32::from(rd::<i16>(this, 4))).fmul_m(0.125).to_f32();
-        let py = xi(i32::from(rd::<i16>(this, 6))).fmul_m(0.125).to_f32();
-        let top = if z.fcom(x(-100.0)).test_parity(0x41) {
-            z.fadd_m(1.0).to_f32()
-        } else {
-            1000.0
-        };
-        let mut pos = [px, py, top];
-        let mut cp = [0u32; 12];
-        let mut ent = [0u32; 1];
-        let cpp = GPtr::<u8>::from_raw(cp.as_mut_ptr().cast());
-        if process_vertical_line(
-            GPtr::<f32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())),
-            -1000.0,
-            cpp,
-            GPtr::<u32>::cast::<u8>(GPtr::from_raw(ent.as_mut_ptr())),
-            1,
-            0,
-            0,
-            0,
-            0,
-            0,
-            GPtr::NULL,
-        ) == 0
-        {
-            return;
-        }
-        ground = rd::<f32>(cpp, 8);
-        let mut plate = [0u8; 16];
-        let pp = GPtr::<u8>::from_raw(plate.as_mut_ptr());
-        let index = (this.addr() as u32).wrapping_sub(0xC27AD0) >> 5;
-        special_plate_find(g(0xC279D8), index, pp);
-        if plate[0] != 0 && rd::<u32>(model_info(model), 0x24) != 0 {
-            set_custom_car_plate_text(model_info(model), pp);
-        }
-        type Ctor = fn(GPtr<u8>, i32, u32) -> GPtr<u8>;
-        let (size, ctor, bike): (u32, Option<Ctor>, bool) = match rd::<u32>(model_info(model), 0x3C) {
-            1 => (0x99C, Some(monster_truck_ctor), false),
-            2 => (0x9BC, Some(quad_bike_ctor), false),
-            3 => (0xA18, Some(heli_ctor), false),
-            4 => (0xA04, Some(plane_ctor), false),
-            6 => (0x6AC, Some(|t, m, c| train_ctor(t, m as u32, c)), false),
-            9 => (0x814, Some(bike_ctor), true),
-            10 => (0x838, Some(bmx_ctor), true),
-            11 => (0x9F4, Some(trailer_ctor), false),
-            _ => (0x988, None, false),
-        };
-        let m = vehicle_new(size);
-        veh = if m.is_null() {
-            if bike {
-                let p = GPtr::<u8>::from_addr(0x614);
-                p.write(p.read() | 0x10);
+        let next_try = |cg: CarGenerator| cg.next_gen_time().write(cg.next_gen_time().read().wrapping_add(4));
+        let gm = self.model_id().read();
+        let model: i32;
+        if gm < 0 {
+            if gm != -1 && model_loaded(-i32::from(gm)) {
+                model = -i32::from(gm);
+            } else {
+                let mut pc = [0f32; 3];
+                let pcp = GPtr::from_raw(pc.as_mut_ptr());
+                find_player_coors_out(pcp, -1);
+                get_zone_info(pcp, GPtr::<GPtr<u8>>::cast::<u8>(GPtr::NULL));
+                model = pick_random_car(GPtr::<u8>::cast::<sa_stream::loaded_car_group::CLoadedCarGroup>(g(0xC0E9F8)), 1, 1);
+                if model < 0 {
+                    return;
+                }
+                let mi = model_info(model);
+                if rd::<u8>(mi, 0x4D) == 5 {
+                    return;
+                }
+                let col = ColModel::from(rd::<GPtr<u8>>(mi, 0x14));
+                if !col.is_null() && !jne_mask(x(col.bound_box().max().y().read()).fsub_m(col.bound_box().min().y().read()), x(8.0), 0x41) {
+                    return;
+                }
+                self.model_id().write(-(model as i16));
+                self.primary_color().write(-1);
+                self.secondary_color().write(-1);
             }
-            m
+            if check_for_blockage_call(self.into(), model) != 0 {
+                next_try(self);
+                return;
+            }
         } else {
-            match ctor {
-                Some(c) => {
-                    let v = c(m, model, 3);
-                    if bike {
-                        wr::<u8>(v, 0x614, rd::<u8>(v, 0x614) | 0x10);
+            if check_for_blockage_call(self.into(), i32::from(gm)) != 0 {
+                next_try(self);
+                return;
+            }
+            request_model(i32::from(self.model_id().read()), 8);
+            model = i32::from(self.model_id().read());
+            if model == 0x24C {
+                request_model(0xA8, 8);
+            }
+        }
+        if !model_loaded(model) {
+            return;
+        }
+        if model == 0x24C && (self.model_id().read() as u16) == 0x24C && !model_loaded(0xA8) {
+            return;
+        }
+        let mi = model_info(model);
+        let veh: GPtr<u8>;
+        let mut ground: f32;
+        if is_boat_model(model) || model == 0x1CC || model == 0x1BF || model == 0x1A1 {
+            let v = match rd::<u32>(mi, 0x3C) {
+                3 => (0xA18, heli_ctor as fn(GPtr<u8>, i32, u32) -> GPtr<u8>),
+                4 => (0xA04, plane_ctor as fn(GPtr<u8>, i32, u32) -> GPtr<u8>),
+                5 => (0x7E8, boat_ctor as fn(GPtr<u8>, i32, u32) -> GPtr<u8>),
+                _ => (0, heli_ctor as fn(GPtr<u8>, i32, u32) -> GPtr<u8>),
+            };
+            veh = if v.0 == 0 {
+                GPtr::NULL
+            } else {
+                let m = vehicle_new(v.0);
+                if m.is_null() { m } else { (v.1)(m, model, 3) }
+            };
+            let z = xi(i32::from(self.posn().z().read())).fmul_m(0.125);
+            ground = z.to_f32();
+            if !z.fcom(x(-100.0)).test_parity(0x41) {
+                let gy = xi(i32::from(self.posn().y().read())).fmul_m(0.125).to_f32();
+                let gx = xi(i32::from(self.posn().x().read())).fmul_m(0.125).to_f32();
+                ground = X87::from_f64_exact(find_ground_z_for_coord(gx, gy)).to_f32();
+            }
+            wr::<u16>(veh, 0x4A6, 0xFF);
+        } else {
+            let z = xi(i32::from(self.posn().z().read())).fmul_m(0.125);
+            let px = xi(i32::from(self.posn().x().read())).fmul_m(0.125).to_f32();
+            let py = xi(i32::from(self.posn().y().read())).fmul_m(0.125).to_f32();
+            let top = if z.fcom(x(-100.0)).test_parity(0x41) {
+                z.fadd_m(1.0).to_f32()
+            } else {
+                1000.0
+            };
+            let mut pos = [px, py, top];
+            let mut cp = [0u32; 12];
+            let mut ent = [0u32; 1];
+            let cpp = GPtr::<u8>::from_raw(cp.as_mut_ptr().cast());
+            if process_vertical_line(
+                GPtr::<f32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())),
+                -1000.0,
+                cpp,
+                GPtr::<u32>::cast::<u8>(GPtr::from_raw(ent.as_mut_ptr())),
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                GPtr::NULL,
+            ) == 0
+            {
+                return;
+            }
+            ground = rd::<f32>(cpp, 8);
+            let mut plate = [0u8; 16];
+            let pp = GPtr::<u8>::from_raw(plate.as_mut_ptr());
+            let index = (self.ptr().addr() as u32).wrapping_sub(0xC27AD0) >> 5;
+            special_plate_find(g(0xC279D8), index, pp);
+            if plate[0] != 0 && rd::<u32>(model_info(model), 0x24) != 0 {
+                set_custom_car_plate_text(model_info(model), pp);
+            }
+            type Ctor = fn(GPtr<u8>, i32, u32) -> GPtr<u8>;
+            let (size, ctor, bike): (u32, Option<Ctor>, bool) = match rd::<u32>(model_info(model), 0x3C) {
+                1 => (0x99C, Some(monster_truck_ctor), false),
+                2 => (0x9BC, Some(quad_bike_ctor), false),
+                3 => (0xA18, Some(heli_ctor), false),
+                4 => (0xA04, Some(plane_ctor), false),
+                6 => (0x6AC, Some(|t, m, c| train_ctor(t, m as u32, c)), false),
+                9 => (0x814, Some(bike_ctor), true),
+                10 => (0x838, Some(bmx_ctor), true),
+                11 => (0x9F4, Some(trailer_ctor), false),
+                _ => (0x988, None, false),
+            };
+            let m = vehicle_new(size);
+            veh = if m.is_null() {
+                if bike {
+                    let p = GPtr::<u8>::from_addr(0x614);
+                    p.write(p.read() | 0x10);
+                }
+                m
+            } else {
+                match ctor {
+                    Some(c) => {
+                        let v = c(m, model, 3);
+                        if bike {
+                            wr::<u8>(v, 0x614, rd::<u8>(v, 0x614) | 0x10);
+                        }
+                        v
                     }
-                    v
+                    None => automobile_ctor(m, model as u32, 3, 1),
                 }
-                None => automobile_ctor(m, model as u32, 3, 1),
-            }
-        };
-        get_distance_from_centre_of_mass_to_base_of_model(veh);
-        wr::<u8>(veh, 0x4A8, rd::<u8>(veh, 0x4A8) & 0xE7);
-        wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xBF);
-        vehicle_set_collision_lighting(veh, rd::<u32>(cpp, 0x25));
-    }
-    // 0x6F3ADA
-    entity_vslot_10(veh, 0);
-    wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xEF);
-    let z = X87::from_f64_exact(get_distance_from_centre_of_mass_to_base_of_model(veh))
-        .fadd_m(ground)
-        .to_f32();
-    let py = xi(i32::from(rd::<i16>(this, 6))).fmul_m(0.125).to_f32();
-    let px = xi(i32::from(rd::<i16>(this, 4))).fmul_m(0.125).to_f32();
-    placeable_set_posn(veh, px, py, z);
-    let heading = xi(i32::from(rd::<u8>(this, 0xA)))
-        .fmul_m(f32::from_bits(0x3CC9_0FDB))
-        .to_f32();
-    placeable_set_orientation(veh, 0.0, 0.0, heading);
-    wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x20);
-    wr::<u32>(veh, 0x4F8, 1);
-    let old = rd::<u8>(veh, 0x42A);
-    wr::<u8>(veh, 0x42A, old ^ (((rd::<u8>(this, 0xD) >> 2) ^ old) & 2));
-    let mut driver = -1i32;
-    let vm = rd::<u16>(veh, 0x22);
-    if !night && (vm == 0x213 || vm == 0x214) {
-        let p = entity_pos(veh);
-        let mut node = [0u32; 1];
-        let np = GPtr::from_raw(node.as_mut_ptr());
-        find_node_closest_to_coors(
-            g(0x96F050),
-            np,
-            p.read(),
-            p.wrapping_index(1).read(),
-            p.wrapping_index(2).read(),
-            0,
-            20.0,
-            0,
-            0,
-            0,
-            0,
-            1,
-        );
-        let a = node[0];
-        if a & 0xFFFF != 0xFFFF {
-            let nodes = g::<GPtr<u8>>((0x96F854 + (a & 0xFFFF) * 4) as usize).read();
-            let n = nodes.byte_add(((a >> 16) * 0x1C) as isize);
-            if rd::<u8>(n, 0x18) & 0xF != 0 {
-                let links = g::<GPtr<u32>>((0x96FA94 + (a & 0xFFFF) * 4) as usize).read();
-                let l0 = links.wrapping_index(i32::from(rd::<i16>(n, 0x10))).read();
-                if !g::<GPtr<u8>>((0x96F854 + (l0 & 0xFFFF) * 4) as usize)
-                    .read()
-                    .is_null()
-                {
-                    vehicle_set_created_by(veh, 1);
-                    wr::<u32>(veh, 0x390, node[0]);
-                    wr::<u8>(veh, 0x3D0, 7);
-                    wr::<u8>(veh, 0x3BA, 1);
-                    wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x18);
-                    wr::<u32>(veh, 0x394, l0);
-                    wr::<u8>(veh, 0x42C, rd::<u8>(veh, 0x42C) | 0x40);
-                    wr::<u16>(veh, 0x4A6, 0xFF);
-                    wr::<u8>(this, 0xD, rd::<u8>(this, 0xD) | 1);
-                    driver = 4;
+            };
+            get_distance_from_centre_of_mass_to_base_of_model(veh);
+            wr::<u8>(veh, 0x4A8, rd::<u8>(veh, 0x4A8) & 0xE7);
+            wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xBF);
+            vehicle_set_collision_lighting(veh, rd::<u32>(cpp, 0x25));
+        }
+        // 0x6F3ADA
+        entity_vslot_10(veh, 0);
+        wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xEF);
+        let z = X87::from_f64_exact(get_distance_from_centre_of_mass_to_base_of_model(veh))
+            .fadd_m(ground)
+            .to_f32();
+        let py = xi(i32::from(self.posn().y().read())).fmul_m(0.125).to_f32();
+        let px = xi(i32::from(self.posn().x().read())).fmul_m(0.125).to_f32();
+        placeable_set_posn(veh, px, py, z);
+        let heading = xi(i32::from(self.angle().read() as u8))
+            .fmul_m(f32::from_bits(0x3CC9_0FDB))
+            .to_f32();
+        placeable_set_orientation(veh, 0.0, 0.0, heading);
+        wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x20);
+        wr::<u32>(veh, 0x4F8, 1);
+        let old = rd::<u8>(veh, 0x42A);
+        wr::<u8>(veh, 0x42A, old ^ (((self.flags().read().bits() >> 2) ^ old) & 2));
+        let mut driver = -1i32;
+        let vm = rd::<u16>(veh, 0x22);
+        if !night && (vm == 0x213 || vm == 0x214) {
+            let p = entity_pos(veh);
+            let mut node = [0u32; 1];
+            let np = GPtr::from_raw(node.as_mut_ptr());
+            find_node_closest_to_coors(
+                g(0x96F050),
+                np,
+                p.read(),
+                p.wrapping_index(1).read(),
+                p.wrapping_index(2).read(),
+                0,
+                20.0,
+                0,
+                0,
+                0,
+                0,
+                1,
+            );
+            let a = node[0];
+            if a & 0xFFFF != 0xFFFF {
+                let nodes = g::<GPtr<u8>>((0x96F854 + (a & 0xFFFF) * 4) as usize).read();
+                let n = PathNode::from(nodes.byte_add(((a >> 16) * 0x1C) as isize));
+                if rd::<u8>(n.into(), 0x18) & 0xF != 0 {
+                    let links = g::<GPtr<u32>>((0x96FA94 + (a & 0xFFFF) * 4) as usize).read();
+                    let l0 = links.wrapping_index(i32::from(n.base_link_id().read())).read();
+                    if !g::<GPtr<u8>>((0x96F854 + (l0 & 0xFFFF) * 4) as usize)
+                        .read()
+                        .is_null()
+                    {
+                        vehicle_set_created_by(veh, 1);
+                        wr::<u32>(veh, 0x390, node[0]);
+                        wr::<u8>(veh, 0x3D0, 7);
+                        wr::<u8>(veh, 0x3BA, 1);
+                        wr::<u8>(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x18);
+                        wr::<u32>(veh, 0x394, l0);
+                        wr::<u8>(veh, 0x42C, rd::<u8>(veh, 0x42C) | 0x40);
+                        wr::<u16>(veh, 0x4A6, 0xFF);
+                        self.flags().write(CarGeneratorFlags::from_bits_retain(self.flags().read().bits() | 1));
+                        driver = 4;
+                    }
                 }
             }
         }
+        world_add(veh);
+        if driver != -1 {
+            set_up_driver_and_passengers_for_vehicle(veh, driver, 0, 0, 0, 0x63);
+        }
+        if model == 0x24C && (self.model_id().read() as u16) == 0x24C && model_loaded(0xA8) {
+            add_hotdog_vendor(Vehicle::from(veh));
+        }
+        if random_int_in_range(0, 100) < i32::from(self.alarm_chance().read()) {
+            wr::<u16>(veh, 0x45C, 0xFFFF);
+        }
+        if random_int_in_range(0, 100) < i32::from(self.door_lock_chance().read()) {
+            wr::<u32>(veh, 0x4F8, 2);
+        }
+        let c1 = self.primary_color().read() as u8;
+        if c1 != 0xFF && (self.secondary_color().read() as u8) != 0xFF {
+            wr::<u8>(veh, 0x434, c1);
+            wr::<u8>(veh, 0x435, self.secondary_color().read() as u8);
+        } else if self.model_id().read() < -1 {
+            self.primary_color().write((rd::<u8>(veh, 0x434)) as i8);
+            self.secondary_color().write((rd::<u8>(veh, 0x435)) as i8);
+        }
+        set_clump_alpha(rd::<GPtr<u8>>(veh, 0x18), 0);
+        let pool = sa_core::pool::VEHICLE_POOL.get().cast::<u8>();
+        let index = ((veh.addr() as i32).wrapping_sub(rd::<i32>(pool, 0))) / 0xA18;
+        let flag = rd::<GPtr<u8>>(pool, 4).wrapping_index(index).read();
+        self.vehicle_handle().write((((index << 8) as u16).wrapping_add(u16::from(flag))) as i16);
+        // `movzx ecx, m_nGenerateCount; cmp ecx, -1; jge`: never decremented
+        self.next_gen_time().write(sa_core::timer::TIME_MS.get().wrapping_add(4));
     }
-    world_add(veh);
-    if driver != -1 {
-        set_up_driver_and_passengers_for_vehicle(veh, driver, 0, 0, 0, 0x63);
-    }
-    if model == 0x24C && rd::<u16>(this, 0) == 0x24C && model_loaded(0xA8) {
-        add_hotdog_vendor(veh);
-    }
-    if random_int_in_range(0, 100) < i32::from(rd::<u8>(this, 0xB)) {
-        wr::<u16>(veh, 0x45C, 0xFFFF);
-    }
-    if random_int_in_range(0, 100) < i32::from(rd::<u8>(this, 0xC)) {
-        wr::<u32>(veh, 0x4F8, 2);
-    }
-    let c1 = rd::<u8>(this, 2);
-    if c1 != 0xFF && rd::<u8>(this, 3) != 0xFF {
-        wr::<u8>(veh, 0x434, c1);
-        wr::<u8>(veh, 0x435, rd::<u8>(this, 3));
-    } else if rd::<i16>(this, 0) < -1 {
-        wr::<u8>(this, 2, rd::<u8>(veh, 0x434));
-        wr::<u8>(this, 3, rd::<u8>(veh, 0x435));
-    }
-    set_clump_alpha(rd::<GPtr<u8>>(veh, 0x18), 0);
-    let pool = g::<GPtr<u8>>(0xB74494).read();
-    let index = ((veh.addr() as i32).wrapping_sub(rd::<i32>(pool, 0))) / 0xA18;
-    let flag = rd::<GPtr<u8>>(pool, 4).wrapping_index(index).read();
-    wr::<u16>(this, 0x18, ((index << 8) as u16).wrapping_add(u16::from(flag)));
-    // `movzx ecx, m_nGenerateCount; cmp ecx, -1; jge`: never decremented
-    wr::<u32>(this, 0x14, g::<u32>(0xB7CB84).read().wrapping_add(4));
 }
 
 /// `CGangWars::StrengthenPlayerInfluenceInZone(int32 amount)` (stub 0x445F50 -> 0x1565090): on the zone being
@@ -1310,7 +1323,7 @@ pub fn do_internal_processing(this: GPtr<u8>) {
 /// (decoded from the static image).
 #[hook(addr = 0x445F50, conv = cdecl, name = "CGangWars::StrengthenPlayerInfluenceInZone", expect = "E9 3B F1 11 01")]
 pub fn strengthen_player_influence_in_zone(amount: i32) {
-    let zi = g::<GPtr<u8>>(0x96AB8C).read();
+    let zi = crate::gangs::ZONE_INFO_TO_FIGHT_OVER.get();
     let strongest = |zi: GPtr<u8>| {
         let v = i32::from(rd::<u8>(zi, 1));
         v != 0 && v >= i32::from(rd::<u8>(zi, 2)) + i32::from(rd::<u8>(zi, 0))
@@ -1320,7 +1333,7 @@ pub fn strengthen_player_influence_in_zone(amount: i32) {
     let zi = if cur < 0x37 {
         let v = (i32::from(cur) + amount).min(0x37);
         wr::<u8>(zi, 1, v as u8);
-        g::<GPtr<u8>>(0x96AB8C).read()
+        crate::gangs::ZONE_INFO_TO_FIGHT_OVER.get()
     } else {
         zi
     };
@@ -1337,7 +1350,7 @@ pub fn strengthen_player_influence_in_zone(amount: i32) {
 /// decoded from the static image; the key byte 0x4B5588 is code).
 #[hook(addr = 0x445B30, conv = cdecl, name = "CGangWars::AttackWaveOvercome", expect = "83 EC 14 53 90")]
 pub fn attack_wave_overcome() -> u8 {
-    let pool = g::<GPtr<u8>>(0xB74490).read();
+    let pool = sa_core::pool::PED_POOL.get().cast::<u8>();
     let n = rd::<i32>(pool, 8);
     if n == 0 {
         return 1;
@@ -1347,22 +1360,22 @@ pub fn attack_wave_overcome() -> u8 {
         if rd::<GPtr<u8>>(pool, 4).wrapping_index(i).read() & 0x80 != 0 {
             continue;
         }
-        let ped = rd::<GPtr<u8>>(pool, 0).byte_add(i as isize * 0x7C4);
+        let ped = Ped::from(rd::<GPtr<u8>>(pool, 0).byte_add(i as isize * 0x7C4));
         if ped.is_null() {
             continue;
         }
-        let flags = rd::<u32>(ped, 0x474);
+        let flags = ped.ped_flags3().read().bits();
         if flags & 0x1000 == 0 {
             continue;
         }
-        let state = rd::<u32>(ped, 0x530);
+        let state = ped.ped_state().read() as u32;
         if state == 0x37 || state == 0x36 {
-            wr::<u32>(ped, 0x474, flags & 0xFFFF_EFFF);
-            ped_set_char_created_by(ped, 1);
+            ped.ped_flags3().write(PedFlags3::from_bits_retain(flags & 0xFFFF_EFFF));
+            ped_set_char_created_by(ped.into(), 1);
             continue;
         }
         count += 1;
-        let p = entity_pos(ped);
+        let p = entity_pos(ped.into());
         let mut pc = [0f32; 3];
         let c = find_player_coors_out(GPtr::from_raw(pc.as_mut_ptr()), -1);
         let dx = x(p.read()).fsub_m(c.read());
@@ -1378,10 +1391,10 @@ pub fn attack_wave_overcome() -> u8 {
 pub const HOOKS: &[HookReg] = &[
     HOOK_GANG_WARS_UPDATE,
     HOOK_GENERATE_ROAD_BLOCKS,
-    HOOK_CHECK_FOR_BLOCKAGE,
+    HOOK_CAR_GENERATOR_CHECK_FOR_BLOCKAGE,
     HOOK_DARKEL_DRAW_MESSAGES,
     HOOK_REGISTER_KILL_BY_PLAYER,
-    HOOK_DO_INTERNAL_PROCESSING,
+    HOOK_CAR_GENERATOR_DO_INTERNAL_PROCESSING,
     HOOK_STRENGTHEN_PLAYER_INFLUENCE_IN_ZONE,
     HOOK_ATTACK_WAVE_OVERCOME,
 ];

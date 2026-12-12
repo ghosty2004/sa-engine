@@ -11,7 +11,9 @@ use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, jp5, model_info, rand_at, rand_frac, rd, xi};
+
 use crate::population::{CURRENT_WORLD_ZONE, NUM_PEDS_IN_GROUP, PED_GROUPS, TRANSLATION_ARRAY};
+
 
 pub const PERC_ROWS: usize = 12 * 2 * 20;
 pub const GROUPS: usize = 18;
@@ -43,17 +45,29 @@ sa_core::globals! {
         0x3F19_999A, 0x3F26_6666, 0x3F33_3333, 0x3F33_3333, 0x3F33_3333, 0x3F33_3333, 0x3F33_3333,
         0x3F33_3333,
     ];
+    /// `CPopCycle::m_NumGangs_Cars`
+    pub static NUM_GANGS_CARS @ 0xC0BC38: f32 = 0.0;
+    /// `CPopCycle::m_NumOther_Peds`
+    pub static NUM_OTHER_PEDS @ 0xC0BC40: f32 = 0.0;
+    /// `CPopCycle::m_NumCops_Peds`
+    pub static NUM_COPS_PEDS @ 0xC0BC44: f32 = 0.0;
+    /// `CPopCycle::m_NumGangs_Peds`
+    pub static NUM_GANGS_PEDS @ 0xC0BC48: f32 = 0.0;
 }
 
 /// `CStreaming::ms_NextPedToLoadFromGroup` (sa-stream)
 use sa_stream::streaming::{NEXT_PED_TO_LOAD_FROM_GROUP, PEDS_LOADED};
+use sa_core::view::View;
+use crate::views::ZoneInfo;
+
+use sa_world::views::Ped;
 
 /// The `m_nPercTypeGroup` row of the current time and zone (byte pointer to its first entry).
 fn type_group_row() -> GPtr<u8> {
     let week = CURRENT_TIME_OF_WEEK.get();
     let time = CURRENT_TIME_INDEX.get();
-    let zi = CURR_ZONE_INFO.get();
-    let pop = i32::from(rd::<u8>(zi, 0xF)) & 0x1F;
+    let zi = ZoneInfo::from(CURR_ZONE_INFO.get());
+    let pop = i32::from(zi.flags().read().bits()) & 0x1F;
     let idx = (pop + (week.wrapping_add(time.wrapping_mul(2))).wrapping_mul(20)).wrapping_mul(18);
     PERC_TYPE_GROUP.ptr().cast::<u8>().byte_add(idx as isize)
 }
@@ -100,11 +114,11 @@ pub fn get_current_perc_other_peds() -> i32 {
         .fsubr_m(1.0)
         .to_f32();
     if is_player_on_a_mission() != 0 {
-        let ped = crate::common::find_player_ped(-1);
-        if !ped.is_null() && rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-            let veh: GPtr<u8> = rd(ped, 0x58C);
+        let ped = Ped::from(crate::common::find_player_ped(-1));
+        if !ped.is_null() && ped.ped_flags().read().bits() & 0x100 != 0 {
+            let veh = ped.vehicle().get();
             if !veh.is_null() {
-                let m = i32::from(rd::<i16>(veh, 0x22));
+                let m = i32::from(veh.model_index().read() as i16);
                 if m == 0x1A4 || m == 0x1B6 {
                     f = 1.0;
                 }
@@ -176,16 +190,16 @@ pub fn update_dealer_strengths() {
 /// through the f32 global as the original does, capped at 1.0.
 #[hook(addr = 0x610560, conv = cdecl, name = "CPopCycle::UpdateAreaDodgyness", expect = "51 A1 68 BC C0 00")]
 pub fn update_area_dodgyness() {
-    let zi = CURR_ZONE_INFO.get();
+    let zi = ZoneInfo::from(CURR_ZONE_INFO.get());
     CURRENT_ZONE_DODGYNESS.set(0.0);
     CURRENT_ZONE_DODGYNESS.set(
-        xi(i32::from(rd::<u8>(zi, 0xA)))
+        xi(i32::from(zi.dealer_strength().read()))
             .fmul_m(f32::from_bits(0x3D8F_5C29))
             .to_f32(),
     );
     let mut last = X87::from_f32(0.0);
     for k in 0..10 {
-        let v = xi(i32::from(rd::<u8>(zi, k)))
+        let v = xi(i32::from(rd::<u8>(zi.into(), k)))
             .fmul_m(f32::from_bits(0x3C23_D70A))
             .fadd_m(CURRENT_ZONE_DODGYNESS.get());
         CURRENT_ZONE_DODGYNESS.set(v.to_f32());
@@ -318,9 +332,9 @@ pub fn update() {
     ];
     let high = jp5(X87::from_f32(f32::from_bits(p[2])), X87::from_f32(950.0));
     if !high || CURR_ZONE_INFO.get().is_null() {
-        let zi = get_zone_info(GPtr::from_raw(p.as_mut_ptr()).cast(), GPtr::<GPtr<u8>>::cast::<u8>(CURR_ZONE.ptr()));
-        CURR_ZONE_INFO.set(zi);
-        CURRENT_ZONE_TYPE.set(i32::from(rd::<u8>(zi, 0xF)) & 0x1F);
+        let zi = ZoneInfo::from(get_zone_info(GPtr::from_raw(p.as_mut_ptr()).cast(), GPtr::<GPtr<u8>>::cast::<u8>(CURR_ZONE.ptr())));
+        CURR_ZONE_INFO.set(zi.into());
+        CURRENT_ZONE_TYPE.set(i32::from(zi.flags().read().bits()) & 0x1F);
     }
     update_percentages_call();
     update_dealer_strengths_call();

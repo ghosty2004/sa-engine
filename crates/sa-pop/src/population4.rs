@@ -2,12 +2,14 @@
 //! `docs/re/specs/POP/CPopulation.md` as reading aids.
 
 use crate::bindings::can_sunbathe;
+
 use sa_core::abi::{Fp, HookReg};
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, jne_mask, jp5, model_info, rand_at, rd, wr, x, xi};
+
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -40,15 +42,20 @@ use sa_world::bindings::set_posn;
 use sa_world::bindings::update_rw_matrix;
 use sa_world::bindings::wander_get_wander_task_by_ped_type as get_wander_task_by_ped_type;
 use crate::bindings::dont_create_civilians;
+
 use crate::bindings::generate_peds_at_attractors;
+
 use sa_core::bindings::general_random_int_in_range as grn_i;
 use sa_core::bindings::get_weapon_info;
 use sa_stream::bindings::load_all_requested_models;
 use sa_core::bindings::object_ctor_5a1d70 as object_ctor;
 use sa_stream::bindings::col_load_collision as load_collision;
 use crate::bindings::add_ped;
+
 use crate::bindings::frenzy_on_going;
+
 use crate::bindings::gang_war_fighting_going_on;
+
 use sa_world::bindings::hold_entity_ctor;
 use sa_world::bindings::is_position_clear_for_ped;
 use sa_world::bindings::placeable_set_heading as set_heading;
@@ -62,6 +69,7 @@ use sa_world::bindings::vector_mul_scalar as vec_mul;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line;
 use sa_core::bindings::find_player_ped;
 use crate::bindings::pdm_call;
+
 use sa_core::bindings::cross_product;
 orig! {
     /// `CPopCycle::FindNewPedType(ePedType*, int32*, bool, bool)` (0x60FBD0)
@@ -71,9 +79,9 @@ orig! {
     /// `FUN_00610DB0` (0x610DB0): a random gang size
     fn random_gang_size() -> i32 = cdecl 0x610DB0 => crate::population2::random_gang_size;
     /// `CPathFind::GeneratePedCreationCoors(...)` (0x44E790, thiscall)
-    fn generate_ped_creation_coors(this: GPtr<u8>, px: f32, py: f32, min1: f32, max1: f32, min2: f32, max2: f32, out: GPtr<f32>, a: GPtr<u32>, b: GPtr<u32>, orient: GPtr<f32>, low: u8, m: GPtr<u8>) -> u8 = thiscall 0x44E790 => crate::pathfind::generate_ped_creation_coors;
+    fn generate_ped_creation_coors(this: GPtr<u8>, px: f32, py: f32, min1: f32, max1: f32, min2: f32, max2: f32, out: GPtr<f32>, a: GPtr<u32>, b: GPtr<u32>, orient: GPtr<f32>, low: u8, m: GPtr<u8>) -> u8 = thiscall 0x44E790 => crate::views::PathFind::generate_ped_creation_coors_port;
     /// `FUN_0044DA30(CNodeAddress, CNodeAddress, int16, float*, float*)` (0x44DA30, thiscall)
-    fn add_wander_offset_between_nodes(this: GPtr<u8>, a: u32, b: u32, seed: u32, ox: GPtr<f32>, oy: GPtr<f32>) = thiscall 0x44DA30 => crate::pathfind::add_wander_offset_between_nodes;
+    fn add_wander_offset_between_nodes(this: GPtr<u8>, a: u32, b: u32, seed: u32, ox: GPtr<f32>, oy: GPtr<f32>) = thiscall 0x44DA30 => crate::views::PathFind::add_wander_offset_between_nodes_port;
     /// `CPopulation::PlaceGangMembers(ePedType, int32, const CVector&)` (0x6117D0)
     fn place_gang_members(t: i32, n: i32, pos: GPtr<f32>) -> u8 = cdecl 0x6117D0 => crate::population::place_gang_members;
     /// `CPed::GetWalkAnimSpeed()` (0x5E04B0, thiscall, ST0)
@@ -89,7 +97,7 @@ orig! {
     /// `CWaterLevel::CreateBeachToy(const CVector&, eBeachToy)` (0x6EABA0)
     fn create_beach_toy(pos: GPtr<f32>, toy: i32) -> GPtr<u8> = cdecl 0x6EABA0 => crate::misc4::create_beach_toy;
     /// `CPathFind::GeneratePedCreationCoors_Interior(float, float, CVector*, CNodeAddress*, CNodeAddress*, float*)` (0x44ECA0)
-    fn generate_ped_creation_coors_interior(this: GPtr<u8>, px: f32, py: f32, out: GPtr<f32>, a: GPtr<u32>, b: GPtr<u32>, orient: GPtr<f32>) -> u8 = thiscall 0x44ECA0 => crate::pathfind::generate_ped_creation_coors_interior;
+    fn generate_ped_creation_coors_interior(this: GPtr<u8>, px: f32, py: f32, out: GPtr<f32>, a: GPtr<u32>, b: GPtr<u32>, orient: GPtr<f32>) -> u8 = thiscall 0x44ECA0 => crate::views::PathFind::generate_ped_creation_coors_interior_port;
 }
 
 /// The `orig!` routing target of 0x6143E0.
@@ -190,7 +198,7 @@ pub fn add_to_population(r1: f32, r2: f32, r3: f32, r4: f32) -> u8 {
 #[allow(clippy::too_many_lines, clippy::needless_late_init, clippy::collapsible_match)]
 fn add_to_population_body(r1: f32, r2: f32, r3: f32, r4: f32, s: &mut Slots, touched: &mut bool) -> u8 {
     let (mut r1, mut r2) = (r1, r2);
-    let pif = g::<u8>(0xB7CD74).read();
+    let pif = sa_world::world::cworld::PLAYER_IN_FOCUS.get();
     let player = 0xB7CD98 + usize::from(pif) * 0x190;
     let mut husband = [-1i32];
     let mut wife = [-1i32];
@@ -208,27 +216,27 @@ fn add_to_population_body(r1: f32, r2: f32, r3: f32, r4: f32, s: &mut Slots, tou
         if w.is_null() { GPtr::NULL } else { w.read() }
     };
     if rd::<i32>(wanted(), 0x2C) > 2
-        && g::<i32>(0xC0EC68).read() < i32::from(rd::<u8>(wanted(), 0x19))
+        && crate::population::NUM_COP.get() < i32::from(rd::<u8>(wanted(), 0x19))
         && gang_war_fighting_going_on() == 0
         && rd::<u32>(ped(), 0x46C) & 0x100 == 0
     {
-        let law = g::<i32>(0x969098).read();
+        let law = crate::carctrl::num_law_enforcer_cars().read();
         let cops = if law >= i32::from(rd::<u8>(wanted(), 0x1A)) {
             true
         } else {
-            let random_cars = xi(g::<i32>(0x969094).read());
-            let want = xi(i32::from(g::<u16>(player + 0x130).read())).fmul_m(g::<f32>(0x8A5B20).read());
+            let random_cars = xi(sa_core::pools::NUM_RANDOM_CARS.get());
+            let want = xi(i32::from(g::<u16>(player + 0x130).read())).fmul_m(crate::carctrl::CAR_DENSITY_MULTIPLIER.get());
             if jnp(want, random_cars, 0x41) {
                 true
             } else {
-                let sum = g::<i32>(0x9690AC)
+                let sum = crate::carctrl::num_fire_trucks_on_duty()
                     .read()
-                    .wrapping_add(g::<i32>(0x9690A8).read())
-                    .wrapping_add(g::<i32>(0x9690A0).read())
-                    .wrapping_add(g::<i32>(0x96909C).read())
-                    .wrapping_add(g::<i32>(0x969094).read())
+                    .wrapping_add(crate::carctrl::num_ambulances_on_duty().read())
+                    .wrapping_add(crate::carctrl::num_parked_cars().read())
+                    .wrapping_add(crate::carctrl::num_mission_cars().read())
+                    .wrapping_add(sa_core::pools::NUM_RANDOM_CARS.get())
                     .wrapping_add(law);
-                sum >= g::<i32>(0x8A5B24).read()
+                sum >= (sa_core::inifile::MAX_NUMBER_OF_CARS_IN_USE.get() as i32)
             }
         };
         if cops {
@@ -238,30 +246,30 @@ fn add_to_population_body(r1: f32, r2: f32, r3: f32, r4: f32, s: &mut Slots, tou
         }
     }
     if la_riots_active_here() != 0
-        && !jne_mask(x(g::<f32>(0x8D2530).read()), x(f32::from_bits(0x3DCC_CCCD)), 0x41)
-        && g::<i32>(0xC0EC68).read() < 1
+        && !jne_mask(x(crate::population::PED_DENSITY_MULTIPLIER.get()), x(f32::from_bits(0x3DCC_CCCD)), 0x41)
+        && crate::population::NUM_COP.get() < 1
     {
         create_cops = true;
     }
-    let mut max_peds = xi(g::<i32>(0x8D2538).read()).to_f32();
+    let mut max_peds = xi(sa_core::inifile::MAX_NUMBER_OF_PEDS_IN_USE.get() as i32).to_f32();
     frenzy_on_going();
-    let t = x(g::<f32>(0xC0BC40).read())
-        .fadd_m(g::<f32>(0xC0BC44).read())
-        .fadd_m(g::<f32>(0xC0BC48).read())
-        .fadd_m(g::<f32>(0xC0E978).read());
+    let t = x(crate::popcycle::NUM_OTHER_PEDS.get())
+        .fadd_m(crate::popcycle::NUM_COPS_PEDS.get())
+        .fadd_m(crate::popcycle::NUM_GANGS_PEDS.get())
+        .fadd_m(crate::population2::NUM_DEALERS_PEDS.get());
     if x(max_peds).fcom(t).test_parity(5) {
         max_peds = t.to_f32();
     }
-    if g::<i32>(0xB72914).read() != 0 {
-        max_peds = xi(g::<i32>(0x8D253C).read()).to_f32();
+    if sa_core::game::CURR_AREA.get() != 0 {
+        max_peds = xi(crate::population::NUMBER_OF_PEDS_IN_USE_INTERIOR.get() as i32).to_f32();
     }
     let f = if fewer_peds() != 0 {
         x(f32::from_bits(0x3F19_999A))
     } else {
         x(1.0)
     };
-    let lim = f.fmul_m(g::<f32>(0x8D2530).read()).fmul_m(max_peds);
-    let total = xi(g::<i32>(0xC0EC28).read());
+    let lim = f.fmul_m(crate::population::PED_DENSITY_MULTIPLIER.get()).fmul_m(max_peds);
+    let total = xi(crate::population::TOTAL_PEDS.get());
     let less = !total.fcom(lim).test_parity(5);
     if less {
         room = 1;
@@ -303,7 +311,7 @@ fn add_to_population_body(r1: f32, r2: f32, r3: f32, r4: f32, s: &mut Slots, tou
                 s.ped_type = rd::<i32>(model_info(husband[0]), 0x28);
             }
         }
-        let all = g::<i32>(0x8D2534).read();
+        let all = crate::population::ALL_RANDOM_PEDS_THIS_TYPE.get();
         if all > 0 {
             s.ped_type = all;
         }
@@ -456,7 +464,7 @@ fn add_to_population_body(r1: f32, r2: f32, r3: f32, r4: f32, s: &mut Slots, tou
             ok = is_skateable(cp);
         }
         if is_sunbather(model) != 0 {
-            let h = g::<u8>(0xB70153).read();
+            let h = sa_core::light::CLOCK_HOURS.get();
             if !(8..=0x13).contains(&h) {
                 ok = 0;
             }
@@ -484,14 +492,14 @@ fn add_to_population_body(r1: f32, r2: f32, r3: f32, r4: f32, s: &mut Slots, tou
         {
             return room;
         }
-        let p = add_ped(pt as u32, model as u32, cp, 1);
+        let p = Ped::from(add_ped(pt as u32, model as u32, cp, 1));
         if !(is_sunbather(model) != 0 && rand_at(0x6153D1) & 3 != 0 && sunbathe(p, &mut cpos)) {
             others(p, pt);
         }
         if i == 0 {
-            leader = p;
+            leader = p.into();
         }
-        set_clump_alpha(rd(p, 0x18), 0);
+        set_clump_alpha(p.rw_object().read(), 0);
         if next > count || count <= 1 || next >= count {
             return room;
         }
@@ -545,11 +553,11 @@ fn add_couple(husband: i32, wife: i32, mut q: [f32; 3]) {
         return;
     }
     let mut at = [q[0], q[1], z];
-    let w = add_ped(5, wife as u32, GPtr::from_raw(at.as_mut_ptr()), 1);
+    let w = Ped::from(add_ped(5, wife as u32, GPtr::from_raw(at.as_mut_ptr()), 1));
     if w.is_null() {
         return;
     }
-    let sw = X87::from_f64_exact(get_walk_anim_speed(w)).to_f32();
+    let sw = X87::from_f64_exact(get_walk_anim_speed(w.into())).to_f32();
     let sh = X87::from_f64_exact(get_walk_anim_speed(h)).to_f32();
     if jnp(x(sw), x(0.75), 5) || jnp(x(sh), x(0.75), 5) {
         return;
@@ -567,11 +575,11 @@ fn add_couple(husband: i32, wife: i32, mut q: [f32; 3]) {
         set_task(rd::<GPtr<u8>>(owner, 0x47C).byte_add(4), t, 3, 0);
     };
     if !jne_mask(x(sw), x(sh), 0x41) {
-        couple(h, w, 0);
-        couple(w, h, 1);
+        couple(h, w.into(), 0);
+        couple(w.into(), h, 1);
     } else {
-        couple(w, h, 0);
-        couple(h, w, 1);
+        couple(w.into(), h, 0);
+        couple(h, w.into(), 1);
     }
     let mut off = [
         g::<f32>(0xC19708).read(),
@@ -595,7 +603,7 @@ fn add_couple(husband: i32, wife: i32, mut q: [f32; 3]) {
     .fadd_m(1.0);
     if found[0] == 0 {
         remove_ped(h);
-        remove_ped(w);
+        remove_ped(w.into());
         return;
     }
     let z = if jne_mask(x(wp[2]), gz, 0x41) {
@@ -603,7 +611,7 @@ fn add_couple(husband: i32, wife: i32, mut q: [f32; 3]) {
     } else {
         wp[2]
     };
-    set_posn(w, wp[0], wp[1], z);
+    set_posn(w.into(), wp[0], wp[1], z);
     let mut ents = [0u32; 3];
     is_position_clear_for_ped(
         GPtr::<f32>::cast::<u8>(GPtr::from_raw(wp.as_mut_ptr())),
@@ -615,19 +623,19 @@ fn add_couple(husband: i32, wife: i32, mut q: [f32; 3]) {
         1,
     );
     for &e in &ents {
-        if e != 0 && e != h.addr() as u32 && e != w.addr() as u32 {
+        if e != 0 && e != h.addr() as u32 && e != w.ptr().addr() as u32 {
             remove_ped(h);
-            remove_ped(w);
+            remove_ped(w.into());
             return;
         }
     }
-    set_clump_alpha(rd(w, 0x18), 0);
+    set_clump_alpha(w.rw_object().read(), 0);
 }
 
 /// The sunbather branch (0x6153D9..0x6157A5) after its `rand() & 3` test: false when it falls through to the
 /// other-peds code (no ground entity, wrong surface, no sunbathing, a blocking entity), true when done (task set,
 /// or no ground / too steep under the ped: nothing more).
-fn sunbathe(ped: GPtr<u8>, cpos: &mut [f32; 3]) -> bool {
+fn sunbathe(ped: Ped, cpos: &mut [f32; 3]) -> bool {
     let mut line = [cpos[0], cpos[1], x(cpos[2]).fadd_m(2.0).to_f32()];
     let zlow = x(cpos[2]).fsub_m(2.0).to_f32();
     let mut cp = [0u32; 11];
@@ -670,7 +678,7 @@ fn sunbathe(ped: GPtr<u8>, cpos: &mut [f32; 3]) -> bool {
     ) != 0
     {
         for &e in &ents {
-            if e != 0 && e != ped.addr() as u32 {
+            if e != 0 && e != ped.ptr().addr() as u32 {
                 ok = false;
             }
         }
@@ -679,7 +687,7 @@ fn sunbathe(ped: GPtr<u8>, cpos: &mut [f32; 3]) -> bool {
     if !ok {
         return false;
     }
-    let pp = entity_pos(ped);
+    let pp = entity_pos(ped.into());
     let (px, py, pz) = (
         pp.read(),
         pp.wrapping_index(1).read(),
@@ -715,19 +723,19 @@ fn sunbathe(ped: GPtr<u8>, cpos: &mut [f32; 3]) -> bool {
     let hd = X87::from_f64_exact(grn_f(0.0, 1.0).to_f64())
         .fmul_m(f32::from_bits(0x40C9_0FDB))
         .to_f32();
-    wr::<f32>(ped, 0x55C, hd);
-    wr::<f32>(ped, 0x558, hd);
-    set_heading(ped, hd);
+    ped.aiming_rotation().write(hd);
+    ped.current_rotation().write(hd);
+    set_heading(ped.into(), hd);
     let mut toy = GPtr::<u8>::NULL;
     if towel {
         let mut tp = [px, py, x(cp2[2]).fadd_m(f32::from_bits(0x3D23_D70A)).to_f32()];
         toy = create_beach_toy(GPtr::from_raw(tp.as_mut_ptr()), 11);
         if !toy.is_null() {
             set_heading(toy, hd);
-            let m = rd::<GPtr<u8>>(toy, 0x14);
-            wr::<f32>(m, 0x20, nx);
-            wr::<f32>(m, 0x24, ny);
-            wr::<f32>(m, 0x28, nz);
+            let m = MatrixLink::from(rd::<GPtr<u8>>(toy, 0x14));
+            m.up().x().write(nx);
+            m.up().y().write(ny);
+            m.up().z().write(nz);
             let m: GPtr<f32> = rd::<GPtr<u8>>(toy, 0x14).cast();
             let mut tmp = [0f32; 3];
             cross_product(
@@ -769,14 +777,14 @@ fn sunbathe(ped: GPtr<u8>, cpos: &mut [f32; 3]) -> bool {
     } else {
         sunbathe_ctor(t, toy, flag)
     };
-    set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 3, 0);
+    set_task(ped.intelligence().read().byte_add(4), t, 3, 0);
     true
 }
 
 /// The other-peds branch (0x6157A7..0x61590C): riot behaviour or the brain script check.
-fn others(ped: GPtr<u8>, pt: i32) {
+fn others(ped: Ped, pt: i32) {
     if la_riots_active_here() == 0 {
-        check_if_new_entity_needs_script(g::<u8>(0xA90CF0), ped, 0, 0);
+        check_if_new_entity_needs_script(sa_world::world::common::SCRIPTS_FOR_BRAINS.ptr().cast::<u8>(), ped.into(), 0, 0);
         return;
     }
     if rand_at(0x6157B9) & 3 != 0 {
@@ -787,7 +795,7 @@ fn others(ped: GPtr<u8>, pt: i32) {
             let dir = grn_i(0, 8);
             wander_criminal_ctor(t, 6, dir as u32, 1)
         };
-        set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4, 0);
+        set_task(ped.intelligence().read().byte_add(4), t, 4, 0);
         return;
     }
     if pt == 6 {
@@ -797,11 +805,11 @@ fn others(ped: GPtr<u8>, pt: i32) {
     let o = if o.is_null() {
         GPtr::NULL
     } else {
-        object_ctor(o, i32::from(g::<u16>(0x8CD5A8).read()), 1)
+        object_ctor(o, i32::from(sa_stream::modelinfo::model_indices::MODEL_INDICES_A.ptr().cast::<u16>().wrapping_index(90).read()), 1)
     };
     world_add(o);
-    let intel = rd::<GPtr<u8>>(ped, 0x47C);
-    let w = get_wander_task_by_ped_type(ped);
+    let intel = ped.intelligence().read();
+    let w = get_wander_task_by_ped_type(ped.into());
     set_task(intel.byte_add(4), w, 4, 0);
     let mut v = [0.0f32, f32::from_bits(0x3EE6_6666), f32::from_bits(0x3EB3_3333)];
     let t = task_new(0x3C);
@@ -810,14 +818,14 @@ fn others(ped: GPtr<u8>, pt: i32) {
     } else {
         hold_entity_ctor(t, o, GPtr::<f32>::cast::<u8>(GPtr::from_raw(v.as_mut_ptr())), 1, 1, 0x13E, 0x51, 0)
     };
-    set_task_secondary(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4);
+    set_task_secondary(ped.intelligence().read().byte_add(4), t, 4);
 }
 
 /// The first anim group index `< CAnimManager::ms_numAnimAssocDefinitions` (0xB4EA28, re-read every step) whose
 /// name equals `name` (`_stricmp`), or that count when none does.
 fn find_anim_group(name: usize) -> (i32, bool) {
     let mut i = 0;
-    while i < g::<i32>(0xB4EA28).read() {
+    while i < sa_anim::manager::NUM_ANIM_ASSOC_DEFINITIONS.get() {
         if stricmp(get_anim_group_name(i as u32), g::<u8>(name)) == 0 {
             return (i, true);
         }
@@ -889,14 +897,14 @@ pub fn populate_interior(num_peds: i32, px: f32, py: f32, pz: f32) {
             continue;
         }
         c[2] = x(c[2]).fadd_m(f32::from_bits(0x3F66_6666)).to_f32();
-        let ped = add_ped(ty as u32, model as u32, GPtr::from_raw(c.as_mut_ptr()), 1);
+        let ped = Ped::from(add_ped(ty as u32, model as u32, GPtr::from_raw(c.as_mut_ptr()), 1));
         left -= 1;
-        set_ped_decision_maker_type(rd(ped, 0x47C), 7);
+        set_ped_decision_maker_type(ped.intelligence().read(), 7);
         let (jogger, _) = find_anim_group(0x86D290);
-        if rd::<i32>(ped, 0x4D4) == jogger {
+        if (ped.anim_group().read() as i32) == jogger {
             let (man, found) = find_anim_group(0x86D28C);
             if found {
-                wr::<i32>(ped, 0x4D4, man);
+                ped.anim_group().write(man as u32);
             }
         }
     }
@@ -909,6 +917,7 @@ use sa_core::bindings::matrix_update_rw_matrix as matrix_update_rw;
 use sa_world::bindings::automobile_place_on_road_properly as place_on_road_properly;
 use sa_world::bindings::intel_process;
 use crate::bindings::join_car_with_road_system;
+
 use sa_world::bindings::kill_ped_on_foot_ctor;
 use sa_world::bindings::ped_new;
 use sa_world::bindings::ped_set_current_weapon as set_current_weapon;
@@ -925,6 +934,7 @@ use sa_world::bindings::event_group_add;
 use sa_world::bindings::event_script_command_ctor;
 use sa_world::bindings::event_script_command_dtor;
 use crate::bindings::find_nth_node_closest_to_coors;
+
 use sa_world::bindings::find_objects_in_range;
 use sa_core::bindings::vector_normalise;
 orig! {
@@ -965,57 +975,57 @@ fn create_waiting_cop_cars(mut n: i32, px: f32, py: f32, pz: f32) {
             continue;
         }
         let v = vehicle_new(0x988);
-        let v = if v.is_null() {
+        let v = Vehicle::from(if v.is_null() {
             GPtr::NULL
         } else {
             automobile_ctor(v, model as u32, 1, 1)
-        };
-        wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x20);
+        });
+        v.info().status().set(4);
         let base = g::<GPtr<u8>>(0x96F854 + (a & 0xFFFF) as usize * 4).read();
         let node = base.byte_add(((a >> 16) * 0x1C) as isize);
         let coord = |off: isize| xi(i32::from(rd::<i16>(node, off))).fmul_m(0.125).to_f32();
         let (nz, ny, nx) = (coord(0xC), coord(0xA), coord(8));
-        let m = rd::<GPtr<u8>>(v, 0x14);
+        let m = v.matrix().get();
         if m.is_null() {
-            wr::<f32>(v, 4, nx);
-            wr::<f32>(v, 8, ny);
-            wr::<f32>(v, 0xC, nz);
+            v.placement().posn().x().write(nx);
+            v.placement().posn().y().write(ny);
+            v.placement().posn().z().write(nz);
         } else {
-            wr::<f32>(m, 0x30, nx);
-            wr::<f32>(rd(v, 0x14), 0x34, ny);
-            wr::<f32>(rd(v, 0x14), 0x38, nz);
+            m.pos().x().write(nx);
+            v.matrix().get().pos().y().write(ny);
+            v.matrix().get().pos().z().write(nz);
         }
-        let pos = entity_pos(v);
+        let pos = entity_pos(v.into());
         let dy = x(py).fsub_m(pos.wrapping_index(1).read());
         let dx = x(px).fsub_m(pos.read());
         let mut d = [dx.to_f32(), dy.to_f32(), 0.0];
         vector_normalise(GPtr::<f32>::cast::<[f32;3]>(GPtr::from_raw(d.as_mut_ptr())));
-        let m = rd::<GPtr<u8>>(v, 0x14);
-        wr::<f32>(m, 0x10, d[0]);
-        wr::<f32>(m, 0x14, d[1]);
-        wr::<f32>(m, 0x18, d[2]);
+        let m = v.matrix().get();
+        m.forward().x().write(d[0]);
+        m.forward().y().write(d[1]);
+        m.forward().z().write(d[2]);
         let rx = x(d[1]).fchs().to_f32();
-        let m = rd::<GPtr<u8>>(v, 0x14);
-        wr::<f32>(m, 0, rx);
-        wr::<f32>(m, 4, d[0]);
-        wr::<u32>(m, 8, 0);
-        place_on_road_properly(v);
-        entity_set_is_static(v, 0);
-        let rw = rd::<GPtr<u8>>(v, 0x18);
+        let m = v.matrix().get();
+        m.right().x().write(rx);
+        m.right().y().write(d[0]);
+        m.right().z().write(f32::from_bits(0));
+        place_on_road_properly(v.into());
+        entity_set_is_static(v.into(), 0);
+        let rw = v.rw_object().read();
         if !rw.is_null() {
             let f = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-            let m = rd::<GPtr<u8>>(v, 0x14);
+            let m = v.matrix().get();
             if m.is_null() {
-                simple_transform_update_rw_matrix(v.byte_add(4), f);
+                simple_transform_update_rw_matrix(v.ptr().byte_add(4), f);
             } else {
-                matrix_update_rw(m, f);
+                matrix_update_rw(m.into(), f);
             }
         }
-        join_car_with_road_system(v);
-        if uses_siren(v) != 0 && rand_at(0x6136AB) & 1 != 0 {
-            wr::<u8>(v, 0x42D, rd::<u8>(v, 0x42D) | 0x80);
+        join_car_with_road_system(v.into());
+        if uses_siren(v.into()) != 0 && rand_at(0x6136AB) & 1 != 0 {
+            v.vehicle_flags2().byte_insert(VehicleFlags2::SIREN_OR_ALARM);
         }
-        world_add(v);
+        world_add(v.into());
         n -= 1;
     }
 }
@@ -1114,20 +1124,20 @@ pub fn create_waiting_coppers(px: f32, py: f32, pz: f32, angle: f32) {
 /// One cop of `CreateWaitingCoppers` (0x613810..0x6139A9) at `p`, facing `(px, py, pz)`.
 fn spawn_waiting_cop(p: &[f32; 3], px: f32, py: f32, pz: f32) {
     let c = ped_new(0x7C4);
-    let cop = if c.is_null() {
+    let cop = Ped::from(if c.is_null() {
         GPtr::NULL
     } else {
         cop_ped_ctor(c, 0)
-    };
-    let m = rd::<GPtr<u8>>(cop, 0x14);
+    });
+    let m = cop.matrix().get();
     if m.is_null() {
-        wr::<f32>(cop, 8, x(p[1]).to_f32());
-        wr::<f32>(cop, 4, p[0]);
-        wr::<f32>(cop, 0xC, x(p[2]).to_f32());
+        cop.placement().posn().y().write(x(p[1]).to_f32());
+        cop.placement().posn().x().write(p[0]);
+        cop.placement().posn().z().write(x(p[2]).to_f32());
     } else {
-        wr::<f32>(m, 0x30, p[0]);
-        wr::<f32>(rd(cop, 0x14), 0x34, x(p[1]).to_f32());
-        wr::<f32>(rd(cop, 0x14), 0x38, x(p[2]).to_f32());
+        m.pos().x().write(p[0]);
+        cop.matrix().get().pos().y().write(x(p[1]).to_f32());
+        cop.matrix().get().pos().z().write(x(p[2]).to_f32());
     }
     let mut v = [
         x(px).fsub_m(p[0]).to_f32(),
@@ -1136,20 +1146,20 @@ fn spawn_waiting_cop(p: &[f32; 3], px: f32, py: f32, pz: f32) {
     ];
     vector_normalise(GPtr::<f32>::cast::<[f32;3]>(GPtr::from_raw(v.as_mut_ptr())));
     let h = x(v[0]).fchs().fpatan(x(v[1])).to_f32();
-    wr::<f32>(cop, 0x55C, h);
-    wr::<f32>(cop, 0x558, h);
-    let m = rd::<GPtr<u8>>(cop, 0x14);
+    cop.aiming_rotation().write(h);
+    cop.current_rotation().write(h);
+    let m = cop.matrix().get();
     if m.is_null() {
-        wr::<f32>(cop, 0x10, h);
+        cop.placement().heading().write(h);
     } else {
-        matrix_set_rotate_z_only(m, h);
+        matrix_set_rotate_z_only(m.into(), h);
     }
-    world_add(cop);
+    world_add(cop.into());
     let w = rd::<GPtr<GPtr<u8>>>(find_player_ped(-1), 0x480);
     let wanted = if w.is_null() { GPtr::NULL } else { w.read() };
     if rd::<i32>(wanted, 0x2C) > 1 {
-        give_weapon(cop, 0x16, 30000, 1);
-        set_current_weapon(cop, 0x16);
+        give_weapon(cop.into(), 0x16, 30000, 1);
+        set_current_weapon(cop.into(), 0x16);
     }
     let player = find_player_ped(-1);
     let t = task_new(0x38);
@@ -1162,8 +1172,8 @@ fn spawn_waiting_cop(p: &[f32; 3], px: f32, py: f32, pz: f32) {
     let mut ev = [0u32; 8];
     let evp = GPtr::from_raw(ev.as_mut_ptr());
     event_script_command_ctor(evp.cast::<u8>(), 3, t, 0);
-    event_group_add(rd::<GPtr<u8>>(cop, 0x47C).byte_add(0x68), evp.cast::<u8>(), 0);
-    intel_process(rd(cop, 0x47C));
+    event_group_add(cop.intelligence().read().byte_add(0x68), evp.cast::<u8>(), 0);
+    intel_process(cop.intelligence().read());
     event_script_command_dtor(evp);
 }
 
@@ -1187,6 +1197,9 @@ use sa_world::bindings::entity_get_col_model;
 use sa_world::bindings::camera_is_sphere_visible_m;
 use sa_world::bindings::die_ctor as task_die_ctor;
 use sa_world::bindings::process_col_models;
+use sa_core::view::View;
+use sa_core::views::MatrixLink;
+use sa_world::views::{Ped, PedFlags2, Vehicle, VehicleFlags2};
 orig! {
     /// virtual slot 0 of a `CEntity`: the deleting destructor
     fn entity_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -1204,11 +1217,11 @@ orig! {
 #[hook(addr = 0x612CD0, conv = cdecl, name = "CPopulation::AddDeadPedInFrontOfCar", expect = "64 A1 00 00 00 00 6A FF",
        route = "split", hazards = "heap-writes,x87-transcendental",
        note = "car-crash accidents (CAccidentManager); creates a dead ped; fsqrt distance")]
-pub fn add_dead_ped_in_front_of_car(pos: GPtr<f32>, vehicle: GPtr<u8>) -> GPtr<u8> {
+pub fn add_dead_ped_in_front_of_car(pos: GPtr<f32>, vehicle: Vehicle) -> GPtr<u8> {
     let cam = g::<u8>(THE_CAMERA);
-    let visible = camera_is_sphere_visible_m(cam, pos.cast::<u8>(), 2.0, g::<u8>(0xB6FA74)) != 0
-        || (g::<u8>(0xB6F998).read() != 0
-            && camera_is_sphere_visible_m(cam, pos.cast::<u8>(), 2.0, g::<u8>(0xB6FABC)) != 0);
+    let visible = camera_is_sphere_visible_m(cam, pos.cast::<u8>(), 2.0, sa_world::world::common::CAMERA_VIEW_MATRIX.ptr().cast::<u8>()) != 0
+        || (sa_world::world::common::CAMERA_MIRROR_ACTIVE.get() != 0
+            && camera_is_sphere_visible_m(cam, pos.cast::<u8>(), 2.0, sa_world::world::common::CAMERA_MIRROR_VIEW_MATRIX.ptr().cast::<u8>()) != 0);
     if visible {
         let pp = entity_pos(find_player_ped(-1));
         let d = dist2d(
@@ -1243,7 +1256,7 @@ pub fn add_dead_ped_in_front_of_car(pos: GPtr<f32>, vehicle: GPtr<u8>) -> GPtr<u
         return GPtr::NULL;
     }
     let mut at = [px, x(py).to_f32(), z.to_f32()];
-    let ped = add_ped(4, 7, GPtr::from_raw(at.as_mut_ptr()), 0);
+    let ped = Ped::from(add_ped(4, 7, GPtr::from_raw(at.as_mut_ptr()), 0));
     let t = task_new(0x28);
     let t = if t.is_null() {
         GPtr::NULL
@@ -1253,30 +1266,30 @@ pub fn add_dead_ped_in_front_of_car(pos: GPtr<f32>, vehicle: GPtr<u8>) -> GPtr<u
     let mut ev = [0u32; 8];
     let evp = GPtr::from_raw(ev.as_mut_ptr());
     event_script_command_ctor(evp.cast::<u8>(), 4, t, 0);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp.cast::<u8>(), 0);
-    wr::<u16>(ped, 0x756, 0);
-    wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x40_0000);
-    wr::<GPtr<u8>>(ped, 0x590, vehicle);
-    register_reference(vehicle.into(), ped.byte_add(0x590));
+    event_group_add(ped.intelligence().read().byte_add(0x68), evp.cast::<u8>(), 0);
+    ped.money_count().write(0);
+    ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x40_0000));
+    ped.veh_dead_in_front_of().set(vehicle);
+    register_reference(vehicle.into(), ped.ptr().byte_add(0x590));
     let mut ents = [0u32; 3];
     if is_position_clear_for_ped(pos.cast::<u8>(), 2.0, 3, GPtr::<u32>::cast::<u8>(GPtr::from_raw(ents.as_mut_ptr())), 1, 1, 1) == 0 {
         for &e in &ents {
-            if e != 0 && e != vehicle.addr() as u32 && e != ped.addr() as u32 {
-                remove_ped(ped);
+            if e != 0 && e != vehicle.ptr().addr() as u32 && e != ped.ptr().addr() as u32 {
+                remove_ped(ped.into());
                 event_script_command_dtor(evp);
                 return GPtr::NULL;
             }
         }
     }
-    let ped_col = rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(ped, 0x22))), 0x14);
-    let ped_m = rd::<GPtr<u8>>(ped, 0x14);
-    let veh_m = rd::<GPtr<u8>>(vehicle, 0x14);
-    let veh_col = entity_get_col_model(vehicle);
+    let ped_col = rd::<GPtr<u8>>(model_info(i32::from(ped.model_index().read() as i16)), 0x14);
+    let ped_m = ped.matrix().get();
+    let veh_m = vehicle.matrix().get();
+    let veh_col = entity_get_col_model(vehicle.into());
     let mut pts = [0u32; 0x580 / 4];
     if process_col_models(
-        veh_m,
+        veh_m.into(),
         veh_col,
-        ped_m,
+        ped_m.into(),
         ped_col,
         GPtr::<u32>::cast::<u8>(GPtr::from_raw(pts.as_mut_ptr())),
         GPtr::NULL,
@@ -1284,14 +1297,14 @@ pub fn add_dead_ped_in_front_of_car(pos: GPtr<f32>, vehicle: GPtr<u8>) -> GPtr<u
         0,
     ) != 0
     {
-        world_remove(ped);
-        entity_delete(ped, 1);
+        world_remove(ped.into());
+        entity_delete(ped.into(), 1);
         event_script_command_dtor(evp);
         return GPtr::NULL;
     }
-    set_clump_alpha(rd(ped, 0x18), 0);
+    set_clump_alpha(ped.rw_object().read(), 0);
     event_script_command_dtor(evp);
-    ped
+    ped.into()
 }
 
 /// This module's hooks.

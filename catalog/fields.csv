@@ -890,7 +890,7 @@ CAutoPilot,,AutoPilot,0x0,152,class,,,,source/game_sa/AutoPilot.h:48
 CAutoPilot,m_currentAddress,current_address,0x0,4,class CNodeAddress,,,,source/game_sa/AutoPilot.h:50
 CAutoPilot,m_startingRouteNode,starting_route_node,0x4,4,class CNodeAddress,,,,source/game_sa/AutoPilot.h:51
 CAutoPilot,m_endingRouteNode,ending_route_node,0x8,4,class CNodeAddress,,,,source/game_sa/AutoPilot.h:52
-CAutoPilot,field_C,field_c,0xc,4,int32,,,,source/game_sa/AutoPilot.h:53
+CAutoPilot,field_C,curve_start_time,0xc,4,int32,,,,source/game_sa/AutoPilot.h:53
 CAutoPilot,m_nSpeedScaleFactor,speed_scale_factor,0x10,4,uint32,,,,source/game_sa/AutoPilot.h:54
 CAutoPilot,m_nCurrentPathNodeInfo,current_path_node_info,0x14,2,class CCarPathLinkAddress,,,,source/game_sa/AutoPilot.h:55
 CAutoPilot,m_nNextPathNodeInfo,next_path_node_info,0x16,2,class CCarPathLinkAddress,,,,source/game_sa/AutoPilot.h:56
@@ -898,9 +898,9 @@ CAutoPilot,m_nPreviousPathNodeInfo,previous_path_node_info,0x18,2,class CCarPath
 CAutoPilot,field_1A,field_1_a,0x1a,2,char[2],,2,,source/game_sa/AutoPilot.h:58
 CAutoPilot,m_nTimeToStartMission,time_to_start_mission,0x1c,4,uint32,,,,source/game_sa/AutoPilot.h:59
 CAutoPilot,m_nTimeSwitchedToRealPhysics,time_switched_to_real_physics,0x20,4,uint32,,,,source/game_sa/AutoPilot.h:60
-CAutoPilot,_smthPrev,smth_prev,0x24,1,int8,,,,source/game_sa/AutoPilot.h:61
-CAutoPilot,_smthCurr,smth_curr,0x25,1,int8,,,,source/game_sa/AutoPilot.h:62
-CAutoPilot,_smthNext,smth_next,0x26,1,int8,,,,source/game_sa/AutoPilot.h:63
+CAutoPilot,_smthPrev,previous_direction,0x24,1,int8,,,,source/game_sa/AutoPilot.h:61
+CAutoPilot,_smthCurr,current_direction,0x25,1,int8,,,,source/game_sa/AutoPilot.h:62
+CAutoPilot,_smthNext,next_direction,0x26,1,int8,,,,source/game_sa/AutoPilot.h:63
 CAutoPilot,m_nCurrentLane,current_lane,0x27,1,int8,,,,source/game_sa/AutoPilot.h:64
 CAutoPilot,m_nNextLane,next_lane,0x28,1,int8,,,,source/game_sa/AutoPilot.h:65
 CAutoPilot,m_nCarDrivingStyle,car_driving_style,0x29,1,eCarDrivingStyle,,,,source/game_sa/AutoPilot.h:66
@@ -2932,8 +2932,8 @@ CNodeAddress,m_wAreaId,area_id,0x0,2,uint16,,,,source/game_sa/NodeAddress.h:11
 CNodeAddress,m_wNodeId,node_id,0x2,2,uint16,,,,source/game_sa/NodeAddress.h:12
 CNodeRoute,,NodeRoute,0x0,36,class,,,notsa::Route<CNodeAddress>,source/game_sa/NodeRoute.h:6
 CNodesSwitchedOnOrOff,,NodesSwitchedOnOrOff,0x0,28,class,,,,source/game_sa/PathFind.h:36
-CNodesSwitchedOnOrOff,xMin,min,0x0,4,float,,,,source/game_sa/PathFind.h:38
-CNodesSwitchedOnOrOff,xMax,max,0x4,4,float,,,,source/game_sa/PathFind.h:39
+CNodesSwitchedOnOrOff,xMin,x_min,0x0,4,float,,,,source/game_sa/PathFind.h:38
+CNodesSwitchedOnOrOff,xMax,x_max,0x4,4,float,,,,source/game_sa/PathFind.h:39
 CNodesSwitchedOnOrOff,yMin,y_min,0x8,4,float,,,,source/game_sa/PathFind.h:40
 CNodesSwitchedOnOrOff,yMax,y_max,0xc,4,float,,,,source/game_sa/PathFind.h:41
 CNodesSwitchedOnOrOff,zMin,z_min,0x10,4,float,,,,source/game_sa/PathFind.h:42
@@ -3130,7 +3130,7 @@ CPath,m_nSize,size,0x8,4,int32,,,,source/game_sa/VehicleRecording.h:31
 CPath,m_nRefCount,ref_count,0xc,1,int8,,,,source/game_sa/VehicleRecording.h:32
 CPathFind,,PathFind,0x0,15488,class,,,,source/game_sa/PathFind.h:182
 CPathFind,m_Info,info,0x0,4,class CNodeAddress,,,,source/game_sa/PathFind.h:185
-CPathFind,m_pathFindHashTable,path_find_hash_table,0x4,2048,CPathNode *[512],,512,,source/game_sa/PathFind.h:187
+CPathFind,m_pathFindHashTable,hash_table,0x4,2048,CPathNode *[512],,512,,source/game_sa/PathFind.h:187
 CPathFind,m_pPathNodes,path_nodes,0x804,288,CPathNode *[72],,72,,source/game_sa/PathFind.h:194
 CPathFind,m_pNaviNodes,navi_nodes,0x924,288,CCarPathLink *[72],,72,,source/game_sa/PathFind.h:197
 CPathFind,m_pNodeLinks,node_links,0xa44,288,CNodeAddress *[72],,72,,source/game_sa/PathFind.h:198
@@ -3145,8 +3145,8 @@ CPathFind,m_anNumCarPathLinks,num_car_path_links,0x1304,288,uint32[72],,72,,sour
 CPathFind,m_anNumAddresses,num_addresses,0x1424,288,uint32[72],,72,,source/game_sa/PathFind.h:207
 CPathFind,m_aDynamicLinksBaseIds,dynamic_links_base_ids,0x1544,4096,int32[64][16],,16,,source/game_sa/PathFind.h:208
 CPathFind,m_aDynamicLinksIds,dynamic_links_ids,0x2544,4096,int32[64][16],,16,,source/game_sa/PathFind.h:209
-CPathFind,m_totalNumNodesInPathFindHashTable,total_num_nodes_in_path_find_hash_table,0x3544,4,uint32,,,,source/game_sa/PathFind.h:210
-CPathFind,m_interiorIDs,interior_i_ds,0x3548,32,uint32[8],,8,,source/game_sa/PathFind.h:211
+CPathFind,m_totalNumNodesInPathFindHashTable,num_hash_table_nodes,0x3544,4,uint32,,,,source/game_sa/PathFind.h:210
+CPathFind,m_interiorIDs,interior_ids,0x3548,32,uint32[8],,8,,source/game_sa/PathFind.h:211
 CPathFind,m_nNumNodeSwitches,num_node_switches,0x3568,4,uint32,,,,source/game_sa/PathFind.h:212
 CPathFind,m_aNodeSwitches,node_switches,0x356c,1792,CNodesSwitchedOnOrOff[64],,64,,source/game_sa/PathFind.h:213
 CPathFind,m_loadAreaRequestPending,load_area_request_pending,0x3c6c,1,_Bool,,,,source/game_sa/PathFind.h:215
@@ -6642,10 +6642,10 @@ ExtraVertColour,DNBalance,dn_balance,0x8,4,float,,,,source/game_sa/Pipelines/Cus
 "FixedVector2D<short,4.000000e+00>",,,0x0,4,class,,,,source/extensions/FixedVector.hpp:19
 "FixedVector2D<short,4.000000e+00>",x,x,0x0,2,"class FixedFloat<short, 4.000000e+00>",,,,source/extensions/FixedVector.hpp:22
 "FixedVector2D<short,4.000000e+00>",y,y,0x2,2,"class FixedFloat<short, 4.000000e+00>",,,,source/extensions/FixedVector.hpp:28
-"FixedVector2D<short,8.000000e+00>",,,0x0,4,class,,,,source/extensions/FixedVector.hpp:19
+"FixedVector2D<short,8.000000e+00>",,FixedVector2D8,0x0,4,class,,,,source/extensions/FixedVector.hpp:19
 "FixedVector2D<short,8.000000e+00>",x,x,0x0,2,"class FixedFloat<short, 8.000000e+00>",,,,source/extensions/FixedVector.hpp:22
 "FixedVector2D<short,8.000000e+00>",y,y,0x2,2,"class FixedFloat<short, 8.000000e+00>",,,,source/extensions/FixedVector.hpp:28
-"FixedVector2D<signedchar,1.000000e+02>",,,0x0,2,class,,,,source/extensions/FixedVector.hpp:19
+"FixedVector2D<signedchar,1.000000e+02>",,FixedDirection2D,0x0,2,class,,,,source/extensions/FixedVector.hpp:19
 "FixedVector2D<signedchar,1.000000e+02>",x,x,0x0,1,"class FixedFloat<signed char, 1.000000e+02>",,,,source/extensions/FixedVector.hpp:22
 "FixedVector2D<signedchar,1.000000e+02>",y,y,0x1,1,"class FixedFloat<signed char, 1.000000e+02>",,,,source/extensions/FixedVector.hpp:28
 "FixedVector2D<signedchar,8.000000e+00>",,,0x0,2,class,,,,source/extensions/FixedVector.hpp:19

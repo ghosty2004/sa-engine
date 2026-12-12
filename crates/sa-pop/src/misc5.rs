@@ -6,12 +6,15 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{find_player_coors, g, jne_mask, jp5, model_info, rand_at, rd, wr, x, xi};
+
 use crate::gangs::{find_sequence_element, init_sequence};
+
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 use crate::bindings::tell_gang_members_to;
+
 use sa_core::bindings::hud_set_help_message;
 use sa_core::bindings::stricmp;
 use sa_world::bindings::get_stat_value;
@@ -21,6 +24,7 @@ use sa_core::bindings::text_get;
 use sa_stream::bindings::get_zone_info;
 use sa_world::bindings::add_message_q;
 use crate::bindings::can_player_start_a_gang_war_here;
+
 use sa_world::bindings::group_find_distance_to_nearest_member as ped_group_find_distance_to_nearest_member;
 use sa_world::bindings::set_coord_blip;
 use sa_world::bindings::add_to_previous_brief_array;
@@ -205,7 +209,7 @@ pub fn start_defensive_gang_war() {
         store_time_till_next_attack(rand_at(0x444453));
         return;
     }
-    g::<u32>(0x96AB80).write(g::<u32>(TERRITORY_PERCENT).read());
+    crate::gangs::DIFFICULTY.set(g::<u32>(TERRITORY_PERCENT).read());
     let text = GPtr::<u8>::addr(text_get(gp(THE_TEXT), GPtr::from_addr(0x859900))) as u32;
     hud_set_help_message(GPtr::from_addr(text as usize), 1, 0, 1);
     g::<i32>(STATE2).write(1);
@@ -214,7 +218,7 @@ pub fn start_defensive_gang_war() {
     let dx = x(p.read()).fsub_m(g::<f32>(POINT_OF_ATTACK).read());
     let dy = x(p.wrapping_index(1).read()).fsub_m(g::<f32>(POINT_OF_ATTACK + 4).read());
     let v = dist2d(dx, dy).fmul_m(200.0).fadd_m(240_000.0).ftol() as u32;
-    g::<u32>(0x96AB44).write(v);
+    crate::gangs::FIGHT_TIMER.set(v);
     let gang = g::<i32>(GANG1).read() as usize;
     let colour = (u32::from(g::<u8>(0x8D1344usize.wrapping_add(gang)).read()) << 24)
         | (u32::from(g::<u8>(0x8D1350usize.wrapping_add(gang)).read()) << 16)
@@ -229,7 +233,7 @@ pub fn start_defensive_gang_war() {
         2,
         GPtr::from_addr(0x8598F4),
     );
-    g::<i32>(0x96AB98).write(blip);
+    crate::gangs::RADAR_BLIP.set(blip);
     let sprite = match g::<u32>(GANG1).read() {
         0 => 0x3B,
         2 | 4 => 0x3C,
@@ -238,7 +242,7 @@ pub fn start_defensive_gang_war() {
     };
     set_blip_sprite(blip, sprite);
     mark_zone_info_under_attack();
-    g::<u8>(0x96AB92).write(0);
+    crate::gangs::PLAYER_IS_CLOSEBY.set(0);
 }
 
 /// The zone info of `pZoneInfoToFightOver`: flags +0xF bit 5 cleared and bit 6 set, colour +0xB..+0xE =
@@ -274,9 +278,9 @@ pub fn start_offensive_gang_war() {
     g::<u32>(COORS_AT_START + 8).write(p.wrapping_index(2).read());
     let zi = get_zone_info(GPtr::<u32>::cast::<f32>(g::<u32>(COORS_AT_START)), gp(ZONE_TO_FIGHT_OVER));
     g::<u32>(ZONE_INFO_TO_FIGHT_OVER).write(zi.addr() as u32);
-    g::<u32>(0x96AB80).write(g::<u32>(TERRITORY_PERCENT).read());
+    crate::gangs::DIFFICULTY.set(g::<u32>(TERRITORY_PERCENT).read());
     if can_player_start_a_gang_war_here(zi) == 0 {
-        g::<i32>(0x96AB5C).write(0);
+        crate::gangs::PROVOCATION.ptr().cast::<i32>().write(0);
         return;
     }
     let d = |i: isize| i32::from(rd::<u8>(zi, i));
@@ -306,7 +310,7 @@ pub fn start_offensive_gang_war() {
             g::<i32>(GANG2).write(i);
         }
     }
-    g::<i32>(0x96AB5C).write(0);
+    crate::gangs::PROVOCATION.ptr().cast::<i32>().write(0);
     if total <= 0 || (gang1 != 0 && gang1 != 2) || g::<i32>(STATE2).read() != 0 {
         return;
     }
@@ -314,7 +318,7 @@ pub fn start_offensive_gang_war() {
     add_message_q(GPtr::from_addr(text as usize), 0x1194, 1, 1);
     let text = GPtr::<u8>::addr(text_get(gp(THE_TEXT), GPtr::from_addr(0x859920))) as u32;
     add_to_previous_brief_array(GPtr::from_addr(text as usize), -1, -1, -1, -1, -1, -1, GPtr::NULL);
-    g::<u32>(0x96AB60).write(g::<u32>(TIME_MS).read());
+    crate::gangs::TIME_STARTED.set(g::<u32>(TIME_MS).read());
     g::<i32>(STATE).write(1);
     clear_the_streets();
     let q = total / 15;
@@ -331,7 +335,7 @@ pub fn start_offensive_gang_war() {
             g::<i32>(WAR_FEROCITY).write(5);
         }
     }
-    if g::<u8>(0x96AB91).read() != 0 {
+    if crate::gangs::TRAINING_MISSION.get() != 0 {
         g::<i32>(WAR_FEROCITY).write(0);
     }
     if best > second / 3 {
@@ -339,12 +343,14 @@ pub fn start_offensive_gang_war() {
     }
     tell_gang_members_to(0);
     mark_zone_info_under_attack();
-    g::<i32>(0x96AB28).write(0);
+    crate::gangs::DRIVE_BY_CAR.ptr().cast::<i32>().write(0);
 }
 
 use crate::bindings::are_nodes_loaded_for_area;
+
 use crate::bindings::get_position as path_node_get_position;
 use crate::bindings::pick_gang_car;
+
 use sa_core::bindings::matrix_set_rotate_z_only;
 use sa_world::bindings::automobile_place_on_road_properly;
 use sa_world::bindings::change_blip_colour;
@@ -359,7 +365,9 @@ use sa_world::bindings::find_ground_z_for_3d_coord;
 use sa_world::bindings::set_entity_blip;
 use sa_stream::bindings::generate_new_one as generate_new_pickup;
 use crate::bindings::find_node_closest_to_coors;
+
 use crate::bindings::find_nth_node_closest_to_coors;
+
 orig! {
     /// `CGangWars::PedStreamedInForThisGang(int32)` (0x4439D0)
     fn ped_streamed_in_for_this_gang(gang: i32) -> u8 = cdecl 0x4439D0 => crate::misc2::ped_streamed_in_for_this_gang;
@@ -497,32 +505,32 @@ pub fn create_defending_group(_unused: i32) -> u8 {
         ));
         let ped_z = gz.fadd_m(1.0).to_f32();
         let p = ped_new(0x79C);
-        let ped = if p.is_null() {
+        let ped = Ped::from(if p.is_null() {
             GPtr::NULL
         } else {
             civilian_ped_ctor(p, (g::<i32>(GANG1).read() + 7) as u32, model[0] as u32)
-        };
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+        });
+        let m = ped.matrix().get();
         if m.is_null() {
-            wr::<f32>(ped, 4, ped_x);
-            wr::<f32>(ped, 8, ped_y);
-            wr::<f32>(ped, 0xC, ped_z);
+            ped.placement().posn().x().write(ped_x);
+            ped.placement().posn().y().write(ped_y);
+            ped.placement().posn().z().write(ped_z);
         } else {
-            wr::<f32>(m, 0x30, ped_x);
-            wr::<f32>(rd::<GPtr<u8>>(ped, 0x14), 0x34, ped_y);
-            wr::<f32>(rd::<GPtr<u8>>(ped, 0x14), 0x38, ped_z);
+            m.pos().x().write(ped_x);
+            ped.matrix().get().pos().y().write(ped_y);
+            ped.matrix().get().pos().z().write(ped_z);
         }
         let a = angle_f.to_bits();
-        wr::<u32>(ped, 0x55C, a);
-        wr::<u32>(ped, 0x558, a);
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+        ped.aiming_rotation().write(f32::from_bits(a));
+        ped.current_rotation().write(f32::from_bits(a));
+        let m = ped.matrix().get();
         if m.is_null() {
-            wr::<u32>(ped, 0x10, a);
+            ped.placement().heading().write(f32::from_bits(a));
         } else {
-            matrix_set_rotate_z_only(m, f32::from_bits(a));
+            matrix_set_rotate_z_only(m.into(), f32::from_bits(a));
         }
-        ped_set_char_created_by(ped, 2);
-        world_add(ped);
+        ped_set_char_created_by(ped.into(), 2);
+        world_add(ped.into());
         let t = task_new(0x38);
         let t = if t.is_null() {
             GPtr::NULL
@@ -532,18 +540,18 @@ pub fn create_defending_group(_unused: i32) -> u8 {
         let mut ev = [0u32; 12];
         let evp = GPtr::from_raw(ev.as_mut_ptr());
         event_script_command_ctor(evp.cast::<u8>(), 3, t, 0);
-        event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp.cast::<u8>(), 0);
+        event_group_add(ped.intelligence().read().byte_add(0x68), evp.cast::<u8>(), 0);
         let acc = x(g::<f32>(DIFFICULTY).read()).fmul_m(60.0).fsubr_m(90.0).ftol() as u8;
-        wr::<u8>(ped, 0x71A, acc);
+        ped.weapon_accuracy().write(acc);
         let flag = get_ped_flag(0);
-        set_as_acquaintance(ped.byte_add(0x4E0), 4, flag);
+        set_as_acquaintance(ped.ptr().byte_add(0x4E0), 4, flag);
         let w = [0x16, 0x1C, 0x19, 0x1D][(i & 3) as usize];
-        ped_give_delayed_weapon(ped, w, 0x1388);
-        ped_set_current_weapon(ped, (w as u32) as i32);
-        wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x3000);
+        ped_give_delayed_weapon(ped.into(), w, 0x1388);
+        ped_set_current_weapon(ped.into(), (w as u32) as i32);
+        ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 0x3000));
         let colour = gang1_colour();
-        let pool = g::<GPtr<u8>>(0xB74490).read();
-        let index = (ped.addr() as u32).wrapping_sub(rd::<u32>(pool, 0)) as i32 / 0x7C4;
+        let pool = sa_core::pool::PED_POOL.get().cast::<u8>();
+        let index = (ped.ptr().addr() as u32).wrapping_sub(rd::<u32>(pool, 0)) as i32 / 0x7C4;
         let handle = ((index << 8) as u32).wrapping_add(u32::from(
             g::<u8>(rd::<u32>(pool, 4).wrapping_add(index as u32) as usize).read(),
         ));
@@ -591,14 +599,14 @@ pub fn create_defending_group(_unused: i32) -> u8 {
         ];
         vector_normalise(GPtr::<f32>::cast::<[f32;3]>(GPtr::from_raw(dir.as_mut_ptr())));
         let veh = create_car_for_script(model as u32, cx.to_bits(), cy.to_bits(), cz.to_bits(), 0);
-        let m = rd::<GPtr<u8>>(veh, 0x14);
-        wr::<f32>(m, 0x10, dir[0]);
-        wr::<f32>(m, 0x14, dir[1]);
-        wr::<f32>(m, 0x18, dir[2]);
-        let m = rd::<GPtr<u8>>(veh, 0x14);
-        wr::<f32>(m, 0, dir[1]);
-        wr::<f32>(m, 4, x(dir[0]).fchs().to_f32());
-        wr::<u32>(m, 8, 0);
+        let m = MatrixLink::from(rd::<GPtr<u8>>(veh, 0x14));
+        m.forward().x().write(dir[0]);
+        m.forward().y().write(dir[1]);
+        m.forward().z().write(dir[2]);
+        let m = MatrixLink::from(rd::<GPtr<u8>>(veh, 0x14));
+        m.right().x().write(dir[1]);
+        m.right().y().write(x(dir[0]).fchs().to_f32());
+        m.right().z().write(f32::from_bits(0));
         automobile_place_on_road_properly(veh);
         wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xF7);
         vehicle_set_created_by(veh, 2);
@@ -619,9 +627,9 @@ pub fn create_defending_group(_unused: i32) -> u8 {
     ));
     let kz = gz.fadd_m(0.75).to_f32();
     let model = if rand_at(0x445ACE) & 1 != 0 {
-        g::<u16>(0x8CD5C8).read()
+        sa_stream::modelinfo::model_indices::MODEL_INDICES_A.ptr().cast::<u16>().wrapping_index(106).read()
     } else {
-        g::<u16>(0x8CD5C0).read()
+        sa_stream::modelinfo::model_indices::MODEL_INDICES_A.ptr().cast::<u16>().wrapping_index(102).read()
     };
     generate_new_pickup(
         f32::from_bits(kx.to_bits()),
@@ -760,6 +768,7 @@ use sa_world::bindings::stand_still_ctor;
 use sa_world::bindings::tm_set_task as task_manager_set_task;
 use sa_world::bindings::wander_ctor;
 use crate::bindings::choose_gang_ped_model;
+
 use sa_core::bindings::matrix_mul_vec as matrix_mul_vector;
 use sa_core::bindings::matrix_set_rotate;
 use sa_world::bindings::event_group_add;
@@ -823,8 +832,8 @@ fn road_block_cop_case(model: i32) -> (u32, i32, bool) {
 #[hook(addr = 0x461170, conv = cdecl, name = "CRoadBlocks::GenerateRoadBlockPedsForCar", expect = "6A FF 68 07 7C 83 00 64",
        route = "split", hazards = "heap-writes", recs = "police-gang",
        note = "was a partial port (popw4-gang-1): the out-of-table offsets no longer run the original")]
-pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32) -> u8 {
-    let set_b = ped_type == 6 && road_block_cop_case(i32::from(rd::<i16>(veh, 0x22))).2;
+pub fn generate_road_block_peds_for_car(veh: Vehicle, pair: i32, ped_type: i32) -> u8 {
+    let set_b = ped_type == 6 && road_block_cop_case(i32::from(veh.model_index().read() as i16)).2;
     let mut local_matrix = [0u32; 0x12];
     let mut model: i32 = 0;
     let mut cop_type: u32 = 0;
@@ -832,12 +841,12 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
         let _ = find_player_vehicle(-1, 0);
     }
     if ped_type == 6 {
-        let (t, m, _) = road_block_cop_case(i32::from(rd::<i16>(veh, 0x22)));
+        let (t, m, _) = road_block_cop_case(i32::from(veh.model_index().read() as i16));
         cop_type = t;
         model = m;
     } else if (7..=16).contains(&ped_type) {
         for gang in 0..10 {
-            let counts = g::<u32>(0xC0BC68).read();
+            let counts = crate::popcycle::CURR_ZONE_INFO.ptr().cast::<u32>().read();
             if g::<u8>(counts.wrapping_add(gang) as usize).read() != 0 {
                 model = choose_gang_ped_model((gang as i32) as i16);
                 if model != -1 {
@@ -850,14 +859,14 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
             return 0;
         }
     }
-    let veh_r = rd::<f32>(get_col_model(veh), 0x24);
+    let veh_r = rd::<f32>(get_col_model(veh.into()), 0x24);
     let cop_r = rd::<f32>(
         rd::<GPtr<u8>>(model_info(get_default_cop_car_model(0)), 0x14),
         0x24,
     );
     let ratio = x(veh_r).fdiv_m(cop_r).to_f32();
     let mut i = 0;
-    while i < i32::from(rd::<u8>(veh, 0x4AE)) {
+    while i < i32::from(veh.num_peds_for_road_block().read()) {
         let k = (pair * 2 + i) as usize + if set_b { 6 } else { 0 };
         let o = ROAD_BLOCK_PED_OFFSETS.get(k).copied().unwrap_or([0; 3]);
         let mut off = [0f32; 3];
@@ -867,11 +876,11 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
         let mut res = [0u32; 3];
         let r = GPtr::<u8>::cast::<u32>(matrix_mul_vector(
             GPtr::<u32>::cast::<u8>(GPtr::from_raw(res.as_mut_ptr())),
-            rd::<GPtr<u8>>(veh, 0x14),
+            veh.matrix().get().into(),
             GPtr::<f32>::cast::<u8>(GPtr::from_raw(off.as_mut_ptr())),
         ));
         let mut pos = [r.read(), r.wrapping_index(1).read(), r.wrapping_index(2).read()];
-        let ped = if ped_type == 6 {
+        let ped = Ped::from(if ped_type == 6 {
             let special = cop_type != 0 && g::<u8>(0x8E4CD0 + model as u32 as usize * 20).read() != 1;
             let p = ped_new(0x7C4);
             let p = if p.is_null() {
@@ -892,34 +901,34 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
             };
             ped_set_current_weapon(p, 0x16);
             p
-        };
+        });
         find_z_coor_for_ped(GPtr::<u32>::cast::<f32>(GPtr::from_raw(pos.as_mut_ptr())));
         let z = x(f32::from_bits(pos[2])).to_f32();
         let y = x(f32::from_bits(pos[1])).to_f32();
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+        let m = ped.matrix().get();
         if m.is_null() {
-            wr::<f32>(ped, 8, y);
-            wr::<u32>(ped, 4, pos[0]);
-            wr::<f32>(ped, 0xC, z);
+            ped.placement().posn().y().write(y);
+            ped.placement().posn().x().write(f32::from_bits(pos[0]));
+            ped.placement().posn().z().write(z);
         } else {
-            wr::<u32>(m, 0x30, pos[0]);
-            wr::<f32>(rd::<GPtr<u8>>(ped, 0x14), 0x34, y);
-            wr::<f32>(rd::<GPtr<u8>>(ped, 0x14), 0x38, z);
+            m.pos().x().write(f32::from_bits(pos[0]));
+            ped.matrix().get().pos().y().write(y);
+            ped.matrix().get().pos().z().write(z);
         }
-        let m = rd::<GPtr<u8>>(ped, 0x14);
+        let m = ped.matrix().get();
         if m.is_null() {
-            wr::<u32>(ped, 0x10, 0xBFC9_0FDB);
+            ped.placement().heading().write(f32::from_bits(0xBFC9_0FDB));
         } else {
-            let saved = [rd::<f32>(m, 0x30), rd::<f32>(m, 0x34), rd::<f32>(m, 0x38)];
-            matrix_set_rotate(m, f32::from_bits(0), f32::from_bits(0), f32::from_bits(0xBFC9_0FDB));
-            let m = rd::<GPtr<u8>>(ped, 0x14);
+            let saved = [m.pos().x().read(), m.pos().y().read(), m.pos().z().read()];
+            matrix_set_rotate(m.into(), f32::from_bits(0), f32::from_bits(0), f32::from_bits(0xBFC9_0FDB));
+            let m = ped.matrix().get();
             for (j, s) in saved.iter().enumerate() {
                 let o = 0x30 + j as isize * 4;
-                wr::<f32>(m, o, x(*s).fadd_m(rd::<f32>(m, o)).to_f32());
+                wr::<f32>(m.into(), o, x(*s).fadd_m(rd::<f32>(m.into(), o)).to_f32());
             }
         }
         if ped_type == 6 {
-            wr::<u8>(ped, 0x79C, 1);
+            wr::<u8>(ped.into(), 0x79C, 1);
             let t = task_new(0x50);
             if !t.is_null() {
                 let r = rand_at(0x46165D) & 0xFFFF;
@@ -933,7 +942,7 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
                     wr::<u8>(t, o, 0);
                 }
             }
-            task_manager_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 3, 0);
+            task_manager_set_task(ped.intelligence().read().byte_add(4), t, 3, 0);
         }
         let t = task_new(0x20);
         let t = if t.is_null() {
@@ -941,20 +950,20 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
         } else {
             stand_still_ctor(t, 0, 1, 0, f32::from_bits(0x4100_0000))
         };
-        task_manager_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 4, 0);
-        let f = rd::<u32>(ped, 0x46C) | 0x0120_0000;
-        wr::<u32>(ped, 0x46C, f);
-        wr::<u32>(ped, 0x54C, g::<u32>(TIME_MS).read().wrapping_add(10000));
+        task_manager_set_task(ped.intelligence().read().byte_add(4), t, 4, 0);
+        let f = ped.ped_flags().read().bits() | 0x0120_0000;
+        ped.ped_flags().write(PedFlags::from_bits_retain(f));
+        ped.time_till_we_need_this_ped().write(g::<u32>(TIME_MS).read().wrapping_add(10000));
         let f = if set_b && pair == 2 {
             f & 0xFDFF_FFFF
         } else {
             f | 0x0200_0000
         };
-        wr::<u32>(ped, 0x46C, f);
-        wr::<u32>(ped, 0x58C, veh.addr() as u32);
-        register_reference(veh.into(), ped.byte_add(0x58C));
-        wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x40);
-        set_clump_alpha(rd::<GPtr<u8>>(ped, 0x18), 0);
+        ped.ped_flags().write(PedFlags::from_bits_retain(f));
+        wr::<u32>(ped.into(), 0x58C, veh.ptr().addr() as u32);
+        register_reference(veh.into(), ped.ptr().byte_add(0x58C));
+        ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x40));
+        set_clump_alpha(ped.rw_object().read(), 0);
         if ped_type != 6 {
             let r = rand_at(0x4617A3) & 0xFFFF;
             let pct = xi(r).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(100.0).ftol() as i32;
@@ -978,11 +987,11 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
                 w1
             };
             if w != 0 {
-                ped_give_delayed_weapon(ped, w, 0x61A9);
-                ped_set_current_weapon_slot(ped, (rd::<i32>(weapon_info_get(w, 1), 0x14) as u32) as i32);
+                ped_give_delayed_weapon(ped.into(), w, 0x61A9);
+                ped_set_current_weapon_slot(ped.into(), (rd::<i32>(weapon_info_get(w, 1), 0x14) as u32) as i32);
             }
         }
-        world_add(ped);
+        world_add(ped.into());
         let t = task_new(0x38);
         let t = if t.is_null() {
             GPtr::NULL
@@ -992,7 +1001,7 @@ pub fn generate_road_block_peds_for_car(veh: GPtr<u8>, pair: i32, ped_type: i32)
         let mut ev = [0u32; 12];
         let evp = GPtr::from_raw(ev.as_mut_ptr());
         event_script_command_ctor(evp.cast::<u8>(), 3, t, 0);
-        event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp.cast::<u8>(), 0);
+        event_group_add(ped.intelligence().read().byte_add(0x68), evp.cast::<u8>(), 0);
         event_script_command_dtor(evp);
         i += 1;
     }
@@ -1025,8 +1034,8 @@ fn weapon(ped: GPtr<u8>, slot: i32) -> GPtr<u8> {
 }
 
 /// `ped->m_aWeapons[ped->m_nActiveWeaponSlot]` (slot byte +0x718, signed).
-fn cur_weapon(ped: GPtr<u8>) -> GPtr<u8> {
-    weapon(ped, i32::from(rd::<i8>(ped, 0x718)))
+fn cur_weapon(ped: Ped) -> GPtr<u8> {
+    weapon(ped.into(), i32::from(ped.active_weapon_slot().read()))
 }
 
 /// `CDarkel::StartFrenzy(eWeaponType, int32 timeLimit, uint16 killsNeeded, int32 model, const char* text,
@@ -1058,40 +1067,40 @@ pub fn start_frenzy(
     clear_skip(0);
     let w = if weapon_type == 0x34 { 0x1C } else { weapon_type };
     if is_coop_game_going_on() != 0 {
-        g::<u16>(0x96A704).write(4);
+        crate::misc::DARKEL_STATUS.set(4);
         do_weapon_stuff_at_start_of_2player_game(0);
     } else {
-        g::<u16>(0x96A704).write(1);
+        crate::misc::DARKEL_STATUS.set(1);
     }
-    g::<u32>(0x96A6EC).write(kills & 0xFFFF);
-    g::<i32>(0x96A6FC).write(model);
-    g::<i32>(0x96A6F8).write(model2);
-    g::<i32>(0x96A6F0).write(model4);
-    g::<i32>(0x96A700).write(weapon_type);
-    g::<i32>(0x96A6F4).write(model3);
-    g::<u32>(0x96A6D0).write(text);
-    if g::<u32>(0x96A6D0).read() == GPtr::<u8>::addr(text_get(gp(THE_TEXT), GPtr::from_addr(0x859528))) as u32 {
-        g::<u32>(0x96A6D0).write(0);
-        g::<u8>(0x969A48).write(1);
+    crate::misc::KILLS_NEEDED.ptr().cast::<u32>().write(kills & 0xFFFF);
+    crate::misc::MODEL_TO_KILL.ptr().cast::<i32>().wrapping_index(3).write(model);
+    crate::misc::MODEL_TO_KILL.ptr().cast::<i32>().wrapping_index(2).write(model2);
+    crate::misc::MODEL_TO_KILL.ptr().cast::<i32>().write(model4);
+    crate::misc::DARKEL_WEAPON_TYPE.set(weapon_type);
+    crate::misc::MODEL_TO_KILL.ptr().cast::<i32>().wrapping_index(1).write(model3);
+    crate::misc::START_MESSAGE.ptr().cast::<u32>().write(text);
+    if crate::misc::START_MESSAGE.ptr().cast::<u32>().read() == GPtr::<u8>::addr(text_get(gp(THE_TEXT), GPtr::from_addr(0x859528))) as u32 {
+        crate::misc::START_MESSAGE.ptr().cast::<u32>().write(0);
+        crate::misc::PROPER_KILL_FRENZY.set(1);
     } else {
-        g::<u8>(0x969A48).write(0);
+        crate::misc::PROPER_KILL_FRENZY.set(0);
     }
-    g::<u8>(0x969A4A).write(standard as u8);
-    g::<u8>(0x969A49).write(head_shot as u8);
-    g::<u32>(0x96A6E0).write(g::<u32>(TIME_MS).read());
-    g::<i32>(0x96A6E8).write(time);
-    g::<i32>(0x96A6E4).write(time / 1000);
+    crate::misc::STANDARD_SOUND_AND_MESSAGES.set(standard as u8);
+    crate::misc::HEAD_SHOT_REQUIRED.set(head_shot as u8);
+    crate::misc::TIME_OF_FRENZY_START.set(g::<u32>(TIME_MS).read());
+    crate::misc::DARKEL_TIME_LIMIT.set(time);
+    crate::misc::DARKEL_PREVIOUS_TIME.set(time / 1000);
     if w >= 0x2F {
         return;
     }
-    let interrupted = rd::<i32>(cur_weapon(player()), 0);
-    g::<i32>(0x96A6DC).write(interrupted);
+    let interrupted = rd::<i32>(cur_weapon(Ped::from(player())), 0);
+    crate::misc::INTERRUPTED_WEAPON_TYPE_SELECTED.set(interrupted);
     ped_remove_weapon_anims(player(), interrupted as u32, -1000.0);
     let slot = rd::<i32>(weapon_info_get(w, 1), 0x14);
-    g::<i32>(0x96A6D8).write(rd::<i32>(weapon(player(), slot), 0));
+    crate::misc::INTERRUPTED_WEAPON_TYPE.set(rd::<i32>(weapon(player(), slot), 0));
     let slot = rd::<i32>(weapon_info_get(w, 1), 0x14);
-    g::<i32>(0x96A6D4).write(rd::<i32>(weapon(player(), slot), 0xC));
-    let saved = g::<i32>(0x96A6D8).read();
+    crate::misc::AMMO_INTERRUPTED_WEAPON.set(rd::<i32>(weapon(player(), slot), 0xC));
+    let saved = crate::misc::INTERRUPTED_WEAPON_TYPE.get();
     if saved != 0 {
         model_add_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(model_info(rd::<i32>(weapon_info_get(saved, 1), 0xC))));
     }
@@ -1110,18 +1119,18 @@ pub fn start_frenzy(
     ped_set_current_weapon_slot(player(), (slot as u32) as i32);
     let p1 = player();
     let clip = i32::from(rd::<i16>(
-        weapon_info_get(rd::<i32>(cur_weapon(player()), 0), 1),
+        weapon_info_get(rd::<i32>(cur_weapon(Ped::from(player())), 0), 1),
         0x20,
     ));
-    let ammo = if rd::<i32>(cur_weapon(p1), 0xC) < clip {
-        rd::<i32>(cur_weapon(player()), 0xC)
+    let ammo = if rd::<i32>(cur_weapon(Ped::from(p1)), 0xC) < clip {
+        rd::<i32>(cur_weapon(Ped::from(player())), 0xC)
     } else {
         i32::from(rd::<i16>(
-            weapon_info_get(rd::<i32>(cur_weapon(player()), 0), 1),
+            weapon_info_get(rd::<i32>(cur_weapon(Ped::from(player())), 0), 1),
             0x20,
         ))
     };
-    wr::<i32>(cur_weapon(player()), 8, ammo);
+    wr::<i32>(cur_weapon(Ped::from(player())), 8, ammo);
     clear_weapon_target(player());
 }
 
@@ -1136,12 +1145,12 @@ pub fn start_frenzy(
 #[hook(addr = 0x43D7A0, conv = cdecl, name = "CDarkel::DealWithWeaponChangeAtEndOfFrenzy", expect = "53 57 90 E9 E2 62 FC FF",
        route = "L2", hazards = "heap-writes", recs = "grove")]
 pub fn deal_with_weapon_change_at_end_of_frenzy() {
-    let mut w = g::<i32>(0x96A700).read();
+    let mut w = crate::misc::DARKEL_WEAPON_TYPE.get();
     if w == 0x34 {
         w = 0x1C;
     }
     if w < 0x2F {
-        let saved = g::<i32>(0x96A6D8).read();
+        let saved = crate::misc::INTERRUPTED_WEAPON_TYPE.get();
         if saved != 0 {
             model_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(model_info(rd::<i32>(weapon_info_get(saved, 1), 0xC))));
         }
@@ -1154,39 +1163,46 @@ pub fn deal_with_weapon_change_at_end_of_frenzy() {
         wr::<i32>(weapon(player(), slot), 8, 0);
         wr::<i32>(weapon(player(), slot), 4, 0);
         ped_remove_weapon_anims(player(), w as u32, -1000.0);
-        let mi = model_info(rd::<i32>(weapon_info_get(w, 1), 0xC));
-        if rd::<i16>(mi, 8) > 0 {
+        let mi = BaseModelInfo::from(model_info(rd::<i32>(weapon_info_get(w, 1), 0xC)));
+        if (mi.ref_count().read() as i16) > 0 {
             model_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(model_info(rd::<i32>(weapon_info_get(w, 1), 0xC))));
         }
         let pd = rd::<GPtr<u8>>(player(), 0x480);
-        let s = rd::<u8>(weapon_info_get(g::<i32>(0x96A6DC).read(), 1), 0x14);
+        let s = rd::<u8>(weapon_info_get(crate::misc::INTERRUPTED_WEAPON_TYPE_SELECTED.get(), 1), 0x14);
         wr::<u8>(pd, 0x20, s);
-        let (ammo, ty) = (g::<u32>(0x96A6D4).read(), g::<i32>(0x96A6D8).read());
+        let (ammo, ty) = (crate::misc::AMMO_INTERRUPTED_WEAPON.ptr().cast::<u32>().read(), crate::misc::INTERRUPTED_WEAPON_TYPE.get());
         ped_give_weapon(player(), ty as u32, ammo, 1);
     }
     if sa_world::world::common::find_player_vehicle(-1, 0).is_null() {
         return;
     }
-    let m = rd::<i32>(weapon_info_get(rd::<i32>(cur_weapon(player()), 0), 1), 0xC);
+    let m = rd::<i32>(weapon_info_get(rd::<i32>(cur_weapon(Ped::from(player())), 0), 1), 0xC);
     ped_remove_weapon_model(player(), m);
     let v = if rd::<u32>(player(), 0x610) == 0 { 0 } else { 4 };
     wr::<u8>(rd::<GPtr<u8>>(player(), 0x480), 0x20, v);
     let slot = i32::from(rd::<i8>(rd::<GPtr<u8>>(player(), 0x480), 0x20));
     ped_set_current_weapon_slot(player(), (slot as u32) as i32);
-    let ty = rd::<i32>(cur_weapon(player()), 0);
+    let ty = rd::<i32>(cur_weapon(Ped::from(player())), 0);
     make_changes_for_new_weapon(player(), ty);
 }
 
 use sa_world::bindings::join_car_with_road_system_goto_coors;
 use crate::bindings::set_up_driver_and_passengers_for_vehicle;
+
 use sa_world::bindings::set_ped_decision_maker_type;
 use crate::bindings::generate_one_emergency_services_car;
+
 use sa_world::bindings::camera_is_sphere_visible;
 use sa_world::bindings::ped_get_ref as ped_pool_get_ref;
 use sa_world::bindings::placeable_set_posn;
 use crate::bindings::generate_car_creation_coors2;
+
 use sa_world::bindings::gang_drive_by_ctor;
 use sa_core::bindings::random_float_in_range;
+use sa_core::view::View;
+use sa_core::views::MatrixLink;
+use sa_stream::views::BaseModelInfo;
+use sa_world::views::{Ped, PedFlags, PedFlags2, PedFlags3, Vehicle};
 orig! {
     /// `0x406E80` (stub into `.HOODLUM`; uncatalogued): the model `CreateAttackWave` requests for `Gang2`
     /// (`f(Gang2 + 0x12, 0, 0)`)
@@ -1276,7 +1292,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     find_player_coors(GPtr::from_raw(pbuf.as_mut_ptr()), -1);
     let ppos = pbuf;
     let player_ped = crate::common::find_player_ped(-1);
-    if g::<u32>(0xB72914).read() != 0 {
+    if (sa_core::game::CURR_AREA.get() as u32) != 0 {
         return 0;
     }
     if !jne_mask(x(ppos[2]), x(950.0), 0x41) {
@@ -1328,7 +1344,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
         }
         _ => (player_ped.addr() as i32, player_ped.addr() as i32),
     };
-    if g::<u8>(0x96AB91).read() != 0 {
+    if crate::gangs::TRAINING_MISSION.get() != 0 {
         let (m, t) = match ferocity {
             0 => (0x150, 5),
             1 => (0x15A, 0x16),
@@ -1420,7 +1436,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
             .fadd_m(f32::from_bits(0x3F33_3333))
             .fmul(xi(ferocity.wrapping_add(3)))
             .ftol() as i32;
-        if g::<u8>(0x96AB91).read() != 0 {
+        if crate::gangs::TRAINING_MISSION.get() != 0 {
             count = 2;
         }
         if ferocity == 5 {
@@ -1454,14 +1470,14 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
                 ));
                 let mut pos = [px, py, gz.fadd_m(f32::from_bits(0x3FA6_6666)).to_f32()];
                 let p = ped_new(0x79C);
-                let ped = if p.is_null() {
+                let ped = Ped::from(if p.is_null() {
                     GPtr::NULL
                 } else {
                     civilian_ped_ctor(p, (g::<i32>(GANG1).read() + 7) as u32, model[0] as u32)
-                };
-                placeable_set_posn(ped, GPtr::from_raw(pos.as_mut_ptr()));
-                ped_set_char_created_by(ped, 2);
-                world_add(ped);
+                });
+                placeable_set_posn(ped.into(), GPtr::from_raw(pos.as_mut_ptr()));
+                ped_set_char_created_by(ped.into(), 2);
+                world_add(ped.into());
                 let t = task_new(0x38);
                 let t = if t.is_null() {
                     GPtr::NULL
@@ -1471,17 +1487,17 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
                 let mut ev = [0u32; 12];
                 let evp = GPtr::from_raw(ev.as_mut_ptr());
                 event_script_command_ctor(evp.cast::<u8>(), 3, t, 0);
-                event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp.cast::<u8>(), 0);
+                event_group_add(ped.intelligence().read().byte_add(0x68), evp.cast::<u8>(), 0);
                 let rnd = X87::from_f64_exact(random_float_in_range(f32::from_bits(0xBE99_999A), f32::from_bits(0x3FA6_6666)).to_f64());
                 let wt = if jne_mask(rnd, diff(), 0x41) { w.1 } else { w.0 };
-                ped_give_weapon(ped, wt as u32, 5000, 0);
-                ped_set_current_weapon(ped, (wt as u32) as i32);
-                wr::<u8>(ped, 0x71A, diff().fmul_m(25.0).fadd_m(70.0).ftol() as u8);
-                wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x3000);
-                wr::<u32>(ped, 0x544, 0x42F0_0000);
-                wr::<u32>(ped, 0x540, 0x42F0_0000);
+                ped_give_weapon(ped.into(), wt as u32, 5000, 0);
+                ped_set_current_weapon(ped.into(), (wt as u32) as i32);
+                ped.weapon_accuracy().write(diff().fmul_m(25.0).fadd_m(70.0).ftol() as u8);
+                ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 0x3000));
+                ped.max_health().write(f32::from_bits(0x42F0_0000));
+                ped.health().write(f32::from_bits(0x42F0_0000));
                 let colour = gang_colour(cur_gang);
-                let handle = ped_pool_get_ref(g::<GPtr<u8>>(0xB74490).read(), ped);
+                let handle = ped_pool_get_ref(sa_core::pool::PED_POOL.get().cast::<u8>(), ped.into());
                 let blip = set_entity_blip(2, handle, colour, 2, GPtr::from_addr(0x859910));
                 change_blip_scale(blip as u32, 2);
                 change_blip_colour(blip, colour);
@@ -1503,8 +1519,8 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
         ));
         let kz = gz.fadd_m(0.75).to_f32();
         let model = match wave {
-            0 if gi == 0 => Some(g::<u16>(0x8CD5C8).read()),
-            1 if gi == 0 => Some(g::<u16>(0x8CD5C0).read()),
+            0 if gi == 0 => Some(sa_stream::modelinfo::model_indices::MODEL_INDICES_A.ptr().cast::<u16>().wrapping_index(106).read()),
+            1 if gi == 0 => Some(sa_stream::modelinfo::model_indices::MODEL_INDICES_A.ptr().cast::<u16>().wrapping_index(102).read()),
             2 => Some(g::<u16>(if gi == 0 { 0x8CD5C8 } else { 0x8CD5C0 }).read()),
             _ => None,
         };
@@ -1525,7 +1541,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     if !any {
         return 0;
     }
-    if g::<u8>(0x96AB91).read() != 0 || g::<u32>(0x96AB28).read() != 0 {
+    if crate::gangs::TRAINING_MISSION.get() != 0 || crate::gangs::DRIVE_BY_CAR.ptr().cast::<u32>().read() != 0 {
         return 1;
     }
     let model = pick_gang_car(g::<i32>(GANG1).read());
@@ -1540,14 +1556,14 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
         f32::from_bits(c.wrapping_index(1).read()),
         f32::from_bits(c.wrapping_index(2).read()),
     );
-    g::<u32>(0x96AB28).write(veh.addr() as u32);
+    crate::gangs::DRIVE_BY_CAR.ptr().cast::<u32>().write(veh.addr() as u32);
     if veh.is_null() {
         return 1;
     }
     register_reference(veh.into(), gp(0x96AB28));
     let mut cbuf = [0f32; 3];
     let c = find_player_coors(GPtr::from_raw(cbuf.as_mut_ptr()), -1);
-    let car = || g::<GPtr<u8>>(0x96AB28).read();
+    let car = || crate::gangs::DRIVE_BY_CAR.get();
     join_car_with_road_system_goto_coors(car(), c.cast::<u32>(), 0, 0);
     wr::<u8>(car(), 0x42D, rd::<u8>(car(), 0x42D) | 8);
     wr::<u8>(car(), 0x3BA, 0x3D);
@@ -1559,9 +1575,9 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     wr::<u8>(car(), 0x42C, rd::<u8>(car(), 0x42C) | 0x40);
     wr::<u8>(car(), 0x3DD, 0x1E);
     set_up_driver_and_passengers_for_vehicle(car(), g::<i32>(GANG1).read() + 0xE, 1, 0, 0, 1);
-    let driver = rd::<GPtr<u8>>(car(), 0x460);
+    let driver = Ped::from(rd::<GPtr<u8>>(car(), 0x460));
     if !driver.is_null() {
-        set_ped_decision_maker_type(rd::<GPtr<u8>>(driver, 0x47C), -1);
+        set_ped_decision_maker_type(driver.intelligence().read(), -1);
     }
     for i in 0..8u32 {
         let slot = 0x464 + i as isize * 4;
@@ -1589,12 +1605,12 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
         let mut ev = [0u32; 12];
         let evp = GPtr::from_raw(ev.as_mut_ptr());
         event_script_command_ctor(evp.cast::<u8>(), 3, t, 0);
-        let p = rd::<GPtr<u8>>(car(), slot);
-        event_group_add(rd::<GPtr<u8>>(p, 0x47C).byte_add(0x68), evp.cast::<u8>(), 0);
+        let p = Ped::from(rd::<GPtr<u8>>(car(), slot));
+        event_group_add(p.intelligence().read().byte_add(0x68), evp.cast::<u8>(), 0);
         event_script_command_dtor(evp);
     }
     let colour = gang_colour(cur_gang);
-    let handle = ped_pool_get_ref(g::<GPtr<u8>>(0xB74490).read(), rd::<GPtr<u8>>(car(), 0x460));
+    let handle = ped_pool_get_ref(sa_core::pool::PED_POOL.get().cast::<u8>(), rd::<GPtr<u8>>(car(), 0x460));
     let blip = set_entity_blip(2, handle, colour, 2, GPtr::from_addr(0x859908));
     change_blip_scale(blip as u32, 3);
     change_blip_colour(blip, colour);

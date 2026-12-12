@@ -6,7 +6,10 @@ use sa_math::fpu::st0;
 use sa_math::x87::X87;
 
 use crate::common::{g, get_atan_of_xy, rd, x, xi};
+
 use sa_world::world::common::entity_pos;
+use crate::views::CarPathLink;
+
 
 /// `ThePaths.m_pNaviNodes[64]` (0x96F854) and the navi links per area (0x96F974).
 const NAVI_NODES: usize = 0x96_F854;
@@ -59,12 +62,12 @@ pub fn clip_target_orientation_to_link(veh: GPtr<u8>, link: u32, dir: u32, orien
     if g::<u32>(NAVI_NODES + 4 * area).read() == 0 {
         return;
     }
-    let nl = GPtr::<u8>::from_addr((g::<u32>(NAVI_LINKS + 4 * area).read() + (link & 0x3FF) * 0xE) as usize);
+    let nl = CarPathLink::from(GPtr::<u8>::from_addr((g::<u32>(NAVI_LINKS + 4 * area).read() + (link & 0x3FF) * 0xE) as usize));
     let d = xi(i32::from(dir as u8 as i8));
-    let fx = xi(i32::from(rd::<i8>(nl, 8))).fmul_m(F_0_01).fmul(d).to_f32();
-    let fy = xi(i32::from(rd::<i8>(nl, 9))).fmul_m(F_0_01).fmul(d).to_f32();
+    let fx = xi(i32::from(nl.dir().x().read())).fmul_m(F_0_01).fmul(d).to_f32();
+    let fy = xi(i32::from(nl.dir().y().read())).fmul_m(F_0_01).fmul(d).to_f32();
     let _ = angle_from(veh, px, x(py));
-    let lanes = rd::<u8>(nl, 0xB);
+    let lanes = nl.lanes().read().bits();
     let left = i32::from(lanes & 7);
     let right = i32::from((lanes >> 3) & 7);
     let (a, b) = if left == 0 {
@@ -76,7 +79,7 @@ pub fn clip_target_orientation_to_link(veh: GPtr<u8>, link: u32, dir: u32, orien
     } else {
         let (own, other) = if dir as u8 == 0 { (left, right) } else { (right, left) };
         let own = xi(own).to_f32();
-        (xi(i32::from(rd::<u8>(nl, 0xA))).fmul_m(F_WIDTH).fadd_m(own).to_f32(), xi(other))
+        (xi(i32::from(nl.path_node_width().read() as u8)).fmul_m(F_WIDTH).fadd_m(own).to_f32(), xi(other))
     };
     let am = x(a).fsub_m(F_0_3);
     let bm = b.fsub_m(F_0_3).to_f32();

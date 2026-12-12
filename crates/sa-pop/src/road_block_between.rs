@@ -13,7 +13,9 @@ use sa_math::fpu::{fbits, fcom_c0, fld_fst, ge_or_nan, le_or_nan, st0};
 use sa_math::x87::X87;
 
 use crate::bindings::join_car_with_road_system;
+
 use crate::common::{find_player_coors, ftol32, g, model_info, rand_at, rand_frac, rd, wr, x, xi};
+
 use sa_core::bindings::{
     automobile_ctor, matrix_assign, matrix_rotate_y, matrix_rotate_z, matrix_set_translate, matrix_set_translate_only,
     matrix_set_unity, object_ctor_5a1d70, object_new, vector_normalise,
@@ -22,8 +24,12 @@ use sa_stream::bindings::{are_army_required, are_fbi_required, are_swat_required
 use sa_world::bindings::{automobile_place_on_road_properly, find_ground_z_for_3d_coord, matrix_dtor, multiply3x3_vm, object_delete_all_temp_objects_in_area, set_clump_alpha, start_fire_on, uses_siren, vehicle_new, world_add};
 use sa_stream::bindings::find_player_wanted;
 use crate::bindings::get_car_node_index_from_door;
+
 use sa_world::world::common::entity_pos;
 use sa_world::world::mvpb_world::entity_update_rw_matrix;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use sa_world::views::{ColModel, Vehicle, VehicleFlags, VehicleFlags2};
 
 orig! {
     /// `CRoadBlocks::ClearSpaceForRoadBlockObject(CVector, CVector)` (0x461020, cdecl, both vectors by value, AL)
@@ -122,9 +128,9 @@ fn body(m: Mat, a: &V3, b: &V3, gang: u32) {
     let Some(model) = block_model(gang) else {
         return;
     };
-    let col = rd::<GPtr<u8>>(model_info(model), 0x14);
-    let min = [rd::<f32>(col, 0), rd::<f32>(col, 4), rd::<f32>(col, 8)];
-    let max = [rd::<f32>(col, 0xC), rd::<f32>(col, 0x10), rd::<f32>(col, 0x14)];
+    let col = ColModel::from(rd::<GPtr<u8>>(model_info(model), 0x14));
+    let min = [col.bound_box().min().x().read(), col.bound_box().min().y().read(), col.bound_box().min().z().read()];
+    let max = [col.bound_box().max().x().read(), col.bound_box().max().y().read(), col.bound_box().max().z().read()];
     let width = x(max[0]).fsub_m(min[0]).fadd_m(2.0).to_f32();
     let mut length = x(max[1]).fsub_m(min[1]).fadd_m(fbits(0x3E4CCCCD)).to_f32();
     if gang != 0 {
@@ -308,70 +314,70 @@ fn slot(m: Mat, line: &Line, gang: u32, model: i32, min: &V3, max: &V3, width: f
 /// 0.94 is deleted; else it is added invisible (alpha 0), with road block peds (count > 3: one row, else two) on the
 /// side facing the player (sideways: doors 2 and 3 opened).
 fn slot_car(m: Mat, gang: u32, model: i32, s: &Slot) {
-    let mut v = vehicle_new(0x988);
+    let mut v = Vehicle::from(vehicle_new(0x988));
     if !v.is_null() {
-        v = automobile_ctor(v, model as u32, 1, 1);
+        v = Vehicle::from(automobile_ctor(v.into(), model as u32, 1, 1));
     }
-    wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x20);
-    let h = st0(v_get_height_above_road(v));
+    v.info().status().set(4);
+    let h = st0(v_get_height_above_road(v.into()));
     m.setf(0x38, h.fsub_m(fbits(0x3F19999A)).fadd_m(m.f(0x38)).to_f32());
-    matrix_assign(rd::<GPtr<u8>>(v, 0x14), m.0);
-    automobile_place_on_road_properly(v);
-    v_set_is_static(v, 0);
+    matrix_assign(v.matrix().get().into(), m.0);
+    automobile_place_on_road_properly(v.into());
+    v_set_is_static(v.into(), 0);
     entity_update_rw_matrix(v.into());
-    wr::<u32>(v, 0x4F8, 1);
-    join_car_with_road_system(v);
-    let f42c = rd::<u8>(v, 0x42C) | 0x40;
-    let f428 = rd::<u8>(v, 0x428) & 0xE7;
+    v.door_lock().write(1);
+    join_car_with_road_system(v.into());
+    let f42c = rd::<u8>(v.into(), 0x42C) | 0x40;
+    let f428 = rd::<u8>(v.into(), 0x428) & 0xE7;
     for o in [0x3BA, 0x3BB, 0x3B7, 0x3B8] {
-        wr::<u8>(v, o, 0);
+        wr::<u8>(v.into(), o, 0);
     }
-    wr::<u32>(v, 0x3C8, 0);
-    wr::<u8>(v, 0x3D0, 0);
-    wr::<u8>(v, 0x42C, f42c);
-    wr::<u8>(v, 0x428, f428);
+    v.auto_pilot().speed().write(f32::from_bits(0));
+    v.auto_pilot().cruise_speed().write(0);
+    wr::<u8>(v.into(), 0x42C, f42c);
+    wr::<u8>(v.into(), 0x428, f428);
     let mut burn = false;
     if gang != 0 {
         let r = rand_at(0x4622F9);
         if ftol32(rand_frac(r).fmul_m(4.0)) == 0 {
-            automobile_set_total_damage(v, 1);
+            automobile_set_total_damage(v.into(), 1);
         } else {
-            v_blow_up_cut_scene(v, 1, 1, 1, 1);
-            wr::<u32>(v, 0x4D8, rd::<u32>(v, 0x4D8).wrapping_add(1_000_000));
+            v_blow_up_cut_scene(v.into(), 1, 1, 1, 1);
+            v.time_when_blowed_up().write(v.time_when_blowed_up().read().wrapping_add(1_000_000));
             burn = true;
         }
-    } else if uses_siren(v) != 0 && rand_at(0x462352) & 1 != 0 {
-        wr::<u8>(v, 0x42D, rd::<u8>(v, 0x42D) | 0x80);
+    } else if uses_siren(v.into()) != 0 && rand_at(0x462352) & 1 != 0 {
+        v.vehicle_flags2().byte_insert(VehicleFlags2::SIREN_OR_ALARM);
     }
-    let up_z = rd::<f32>(rd::<GPtr<u8>>(v, 0x14), 0x28);
+    let up_z = v.matrix().get().up().z().read();
     if le_or_nan(x(up_z), x(fbits(0x3F70A3D7))) {
-        v_delete(v, 1);
+        v_delete(v.into(), 1);
         return;
     }
-    set_clump_alpha(rd::<GPtr<u8>>(v, 0x18), 0);
-    world_add(v);
-    wr::<u8>(v, 0x42A, rd::<u8>(v, 0x42A) | 0x10);
-    wr::<u32>(v, 0x4D0, g::<u32>(TIME_MS).read().wrapping_add(7000));
-    wr::<u8>(v, 0x4AE, if s.count > 3 { 1 } else { 2 });
+    set_clump_alpha(v.rw_object().read(), 0);
+    world_add(v.into());
+    v.vehicle_flags().byte_insert(VehicleFlags::CREATE_ROAD_BLOCK_PEDS);
+    v.time_till_we_need_this_car().write(g::<u32>(TIME_MS).read().wrapping_add(7000));
+    v.num_peds_for_road_block().write(if s.count > 3 { 1 } else { 2 });
     if s.side {
-        wr::<u8>(v, 0x4AD, 2);
-        open_door(v, 2);
-        if rd::<u8>(v, 0x4AE) > 1 {
-            open_door(v, 3);
+        v.peds_position_for_road_block().write(2);
+        open_door(v.into(), 2);
+        if v.num_peds_for_road_block().read() > 1 {
+            open_door(v.into(), 3);
         }
     } else {
-        let pp = entity_pos(v);
+        let pp = entity_pos(v.into());
         let mut t = [0f32; 3];
         let p = find_player_coors(GPtr::from_raw(t.as_mut_ptr()), -1);
         let ez = x(rd::<f32>(pp, 8)).fsub_m(p.wrapping_index(2).read());
         let ey = x(rd::<f32>(pp, 4)).fsub_m(p.wrapping_index(1).read());
         let ex = x(rd::<f32>(pp, 0)).fsub_m(p.read());
-        let r = rd::<GPtr<u8>>(v, 0x14);
-        let dot = ey.fmul_m(rd::<f32>(r, 4)).fadd(ez.fmul_m(rd::<f32>(r, 8))).fadd(ex.fmul_m(rd::<f32>(r, 0)));
-        wr::<u8>(v, 0x4AD, u8::from(ge_or_nan(dot, x(0.0))));
+        let r = v.matrix().get();
+        let dot = ey.fmul_m(rd::<f32>(r.into(), 4)).fadd(ez.fmul_m(rd::<f32>(r.into(), 8))).fadd(ex.fmul_m(rd::<f32>(r.into(), 0)));
+        v.peds_position_for_road_block().write(u8::from(ge_or_nan(dot, x(0.0))));
     }
     if burn {
-        set_on_fire(v, 0x490);
+        set_on_fire(v.into(), 0x490);
     }
 }
 
@@ -395,17 +401,17 @@ fn set_on_fire(e: GPtr<u8>, fire_off: isize) {
 /// `new CObject(model, true)` (pool `new` 0x5A1EE0, size 0x17C; null stays null), its matrix assigned from the local
 /// and its position written as the inlined `SetPosn` does (x by integer move, y / z through the x87).
 fn new_object(model: i32, m: Mat) -> GPtr<u8> {
-    let mut o = object_new(0x17C);
+    let mut o = Entity::from(object_new(0x17C));
     if !o.is_null() {
-        o = object_ctor_5a1d70(o, model, 1);
+        o = Entity::from(object_ctor_5a1d70(o.into(), model, 1));
     }
-    matrix_assign(rd::<GPtr<u8>>(o, 0x14), m.0);
+    matrix_assign(o.matrix().get().into(), m.0);
     let (z, y, px) = (fld_fst(m.f(0x38)), fld_fst(m.f(0x34)), rd::<u32>(m.0, 0x30));
-    let p = entity_pos(o);
+    let p = entity_pos(o.into());
     wr::<u32>(p, 0, px);
     wr::<f32>(p, 4, y);
     wr::<f32>(p, 8, z);
-    o
+    o.into()
 }
 
 /// `++nNoTempObjects`, the object temporary (+0x13C = 3) for 600 s, `CWorld::Add`.
@@ -442,9 +448,9 @@ fn clear_box(m: Mat, min: &V3, max: &V3) -> bool {
 /// cone), its space cleared, then added as a temporary object.
 fn cones(m: Mat, line: &Line) {
     let model = i32::from(g::<u16>(MI_CONE).read());
-    let col = rd::<GPtr<u8>>(model_info(model), 0x14);
-    let min = [rd::<f32>(col, 0), rd::<f32>(col, 4), rd::<f32>(col, 8)];
-    let max = [rd::<f32>(col, 0xC), rd::<f32>(col, 0x10), rd::<f32>(col, 0x14)];
+    let col = ColModel::from(rd::<GPtr<u8>>(model_info(model), 0x14));
+    let min = [col.bound_box().min().x().read(), col.bound_box().min().y().read(), col.bound_box().min().z().read()];
+    let max = [col.bound_box().max().x().read(), col.bound_box().max().y().read(), col.bound_box().max().z().read()];
     let w = x(max[0]).fsub_m(min[0]).fadd_m(0.5).to_f32();
     let mut n = ftol32(x(line.len).fdiv_m(w));
     if n > 8 {

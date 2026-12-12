@@ -1076,7 +1076,7 @@ impl Vehicle {
     }
 
     #[inline(always)]
-    pub fn auto_pilot(self) -> Field<[u8; 152]> {
+    pub fn auto_pilot(self) -> AutoPilot {
         self.field(0x390)
     }
 
@@ -2727,5 +2727,311 @@ impl Rope {
     #[inline(always)]
     pub fn flags2(self) -> Field<u8> {
         self.field(0x327)
+    }
+}
+
+sa_core::view!(pub struct NodeAddress, size 0x4);
+
+impl NodeAddress {
+    #[inline(always)]
+    pub fn area_id(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn node_id(self) -> Field<u16> {
+        self.field(0x2)
+    }
+}
+
+sa_core::view!(pub struct CarPathLinkAddress, size 0x2);
+
+impl CarPathLinkAddress {
+    #[inline(always)]
+    pub fn car_path_link_id(self) -> Bits<u16, 0, 10> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn area_id(self) -> Bits<u16, 10, 6> {
+        self.field(0x0)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct AutoPilotCarCtrlFlags: u8 {
+        const HONK_AT_CAR = 1 << 0;
+        const HONK_AT_PED = 1 << 1;
+        const AVOID_LEVEL_TRANSITIONS = 1 << 2;
+        const STAY_IN_FAST_LANE = 1 << 3;
+        const STAY_IN_SLOW_LANE = 1 << 4;
+        const DO_TARGET_CATCHUP_CHECK = 1 << 5;
+        const CANT_GO_AGAINST_TRAFFIC = 1 << 6;
+        const HELI_FOLLOW_TARGET = 1 << 7;
+    }
+}
+sa_core::flags_value!(AutoPilotCarCtrlFlags);
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct AutoPilotMovementFlags: u8 {
+        const IS_STOPPED = 1 << 0;
+        const IS_PARKED = 1 << 1;
+    }
+}
+sa_core::flags_value!(AutoPilotMovementFlags);
+
+sa_core::view!(pub struct AutoPilot, size 0x98);
+
+impl AutoPilot {
+    #[inline(always)]
+    pub fn current_address(self) -> NodeAddress {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn starting_route_node(self) -> NodeAddress {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn ending_route_node(self) -> NodeAddress {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn curve_start_time(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn speed_scale_factor(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn current_path_node_info(self) -> CarPathLinkAddress {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn next_path_node_info(self) -> CarPathLinkAddress {
+        self.field(0x16)
+    }
+
+    #[inline(always)]
+    pub fn previous_path_node_info(self) -> CarPathLinkAddress {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn field_1_a(self) -> Field<[u8; 2]> {
+        self.field(0x1a)
+    }
+
+    #[inline(always)]
+    pub fn time_to_start_mission(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn time_switched_to_real_physics(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn previous_direction(self) -> Field<i8> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn current_direction(self) -> Field<i8> {
+        self.field(0x25)
+    }
+
+    #[inline(always)]
+    pub fn next_direction(self) -> Field<i8> {
+        self.field(0x26)
+    }
+
+    #[inline(always)]
+    pub fn current_lane(self) -> Field<i8> {
+        self.field(0x27)
+    }
+
+    #[inline(always)]
+    pub fn next_lane(self) -> Field<i8> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn car_driving_style(self) -> Field<u8> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn car_mission(self) -> Field<u8> {
+        self.field(0x2a)
+    }
+
+    #[inline(always)]
+    pub fn temp_action(self) -> Field<u8> {
+        self.field(0x2b)
+    }
+
+    #[inline(always)]
+    pub fn temp_action_time(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn last_update_time_ms(self) -> Field<u32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn temp_action_mode(self) -> Field<u8> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn car_mission_mode_counter(self) -> Field<u8> {
+        self.field(0x35)
+    }
+
+    #[inline(always)]
+    pub fn field_36(self) -> Field<[u8; 2]> {
+        self.field(0x36)
+    }
+
+    #[inline(always)]
+    pub fn speed(self) -> Field<f32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn max_traffic_speed(self) -> Field<f32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn cruise_speed(self) -> Field<u8> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn field_41(self) -> Field<i8> {
+        self.field(0x41)
+    }
+
+    #[inline(always)]
+    pub fn field_42(self) -> Field<[u8; 2]> {
+        self.field(0x42)
+    }
+
+    #[inline(always)]
+    pub fn speed_mult(self) -> Field<f32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn heli_target_dist(self) -> Field<u8> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn heli_speed_mult(self) -> Field<u8> {
+        self.field(0x49)
+    }
+
+    #[inline(always)]
+    pub fn field_4_a(self) -> Field<i8> {
+        self.field(0x4a)
+    }
+
+    #[inline(always)]
+    pub fn car_ctrl_flags(self) -> Field<AutoPilotCarCtrlFlags> {
+        self.field(0x4b)
+    }
+
+    #[inline(always)]
+    pub fn movement_flags(self) -> Field<AutoPilotMovementFlags> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn straight_line_distance(self) -> Field<u8> {
+        self.field(0x4d)
+    }
+
+    #[inline(always)]
+    pub fn car_follow_dist(self) -> Field<u8> {
+        self.field(0x4e)
+    }
+
+    #[inline(always)]
+    pub fn heli_target_dist2(self) -> Field<u8> {
+        self.field(0x4f)
+    }
+
+    #[inline(always)]
+    pub fn field_50(self) -> Field<i8> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn field_51(self) -> Field<i8> {
+        self.field(0x51)
+    }
+
+    #[inline(always)]
+    pub fn field_52(self) -> Field<[u8; 10]> {
+        self.field(0x52)
+    }
+
+    #[inline(always)]
+    pub fn destination_coors(self) -> Vector {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn path_find_nodes_info(self) -> Array<NodeAddress, 8> {
+        self.field(0x68)
+    }
+
+    #[inline(always)]
+    pub fn path_find_nodes_count(self) -> Field<u16> {
+        self.field(0x88)
+    }
+
+    #[inline(always)]
+    pub fn field_8_a(self) -> Field<[u8; 2]> {
+        self.field(0x8a)
+    }
+
+    #[inline(always)]
+    pub fn target_entity(self) -> Field<Option<Vehicle>> {
+        self.field(0x8c)
+    }
+
+    #[inline(always)]
+    pub fn obstructing_entity(self) -> Field<Option<Entity>> {
+        self.field(0x90)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_recording_id(self) -> Field<i8> {
+        self.field(0x94)
+    }
+
+    #[inline(always)]
+    pub fn plane_dogfight_something(self) -> Field<bool> {
+        self.field(0x95)
+    }
+
+    #[inline(always)]
+    pub fn field_96(self) -> Field<i16> {
+        self.field(0x96)
     }
 }

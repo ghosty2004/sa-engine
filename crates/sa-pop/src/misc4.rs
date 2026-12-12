@@ -8,13 +8,14 @@ use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr};
 
+
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 /// `CDarkel::ReadStatus()` (0x43D1E0): `mov ax, [Status]`, the upper half of EAX is the caller's.
 #[hook(addr = 0x43D1E0, conv = cdecl, name = "CDarkel::ReadStatus", expect = "66 A1 04 A7 96 00", entry_eax)]
 pub fn read_status() -> u32 {
-    sa_core::abi::with_entry_hi(g::<u16>(0x96A704).read())
+    sa_core::abi::with_entry_hi(crate::misc::DARKEL_STATUS.get())
 }
 
 /// `CDarkel::QueryModelsKilledByPlayer(int32 model, int32 player)` (stub 0x43D6C0 → 0x1564C20):
@@ -44,7 +45,7 @@ orig! {
 /// type, static flag, one more temporary object, removal in 12 h, `CWorld::Add`.
 #[hook(addr = 0x6EABA0, conv = cdecl, name = "CWaterLevel::CreateBeachToy", expect = "64 A1 00 00 00 00")]
 pub fn create_beach_toy(pos: GPtr<f32>, toy: i32) -> GPtr<u8> {
-    let temp = g::<u16>(0xBB4A70);
+    let temp = sa_world::world::object::NO_TEMP_OBJECTS.ptr();
     if temp.read() >= 0x96 {
         return GPtr::NULL;
     }
@@ -83,7 +84,7 @@ pub fn create_beach_toy(pos: GPtr<f32>, toy: i32) -> GPtr<u8> {
     if mem.is_null() {
         return GPtr::NULL;
     }
-    let obj = object_ctor(mem, u32::from(model) as i32, 1);
+    let obj = Object::from(object_ctor(mem, u32::from(model) as i32, 1));
     if obj.is_null() {
         return GPtr::NULL;
     }
@@ -92,40 +93,43 @@ pub fn create_beach_toy(pos: GPtr<f32>, toy: i32) -> GPtr<u8> {
         pos.wrapping_index(1).read(),
         pos.wrapping_index(2).read(),
     );
-    let m = rd::<GPtr<u8>>(obj, 0x14);
+    let m = obj.matrix().get();
     if m.is_null() {
-        wr(obj, 4, px);
-        wr(obj, 8, py);
-        wr(obj, 0xC, pz);
+        obj.placement().posn().x().write(px);
+        obj.placement().posn().y().write(py);
+        obj.placement().posn().z().write(pz);
     } else {
-        wr(m, 0x30, px);
-        wr(rd::<GPtr<u8>>(obj, 0x14), 0x34, py);
-        wr(rd::<GPtr<u8>>(obj, 0x14), 0x38, pz);
+        m.pos().x().write(px);
+        obj.matrix().get().pos().y().write(py);
+        obj.matrix().get().pos().z().write(pz);
     }
-    let rw = rd::<GPtr<u8>>(obj, 0x18);
+    let rw = obj.rw_object().read();
     if !rw.is_null() {
         let rwm = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-        let m = rd::<GPtr<u8>>(obj, 0x14);
+        let m = obj.matrix().get();
         if m.is_null() {
-            simple_transform_update_rw_matrix(obj.byte_add(4), rwm);
+            simple_transform_update_rw_matrix(obj.ptr().byte_add(4), rwm);
         } else {
-            matrix_update_rw_matrix(m, rwm);
+            matrix_update_rw_matrix(m.into(), rwm);
         }
     }
     for off in [0x44, 0x48, 0x4C, 0x50, 0x54, 0x58] {
-        wr(obj, off, 0f32);
+        wr(obj.into(), off, 0f32);
     }
-    wr::<u8>(obj, 0x13C, 3);
-    entity_set_is_static(obj, stat);
+    obj.object_type().write(ObjectType::Temporary);
+    entity_set_is_static(obj.into(), stat);
     temp.write(temp.read().wrapping_add(1));
-    wr(obj, 0x150, g::<u32>(0xB7CB84).read().wrapping_add(0x2932E00));
-    world_add(obj);
-    obj
+    obj.removal_time().write(sa_core::timer::TIME_MS.get().wrapping_add(0x2932E00));
+    world_add(obj.into());
+    obj.into()
 }
 
 use sa_core::bindings::load_data_from_work_buffer as load_data;
 use sa_core::bindings::save_data_to_work_buffer as save_data;
 use crate::bindings::car_generators_init;
+
+use sa_core::view::View;
+use sa_world::views::{Object, ObjectType};
 
 /// `CTheCarGenerators::CarGeneratorArray[i]` (0xC27AD0, 500 x 0x20).
 fn generator(i: u32) -> GPtr<u8> {
@@ -144,8 +148,8 @@ fn saved_generator(i: u32) -> bool {
 pub fn car_generators_save() -> u8 {
     let mut n = [(0..500).filter(|&i| saved_generator(i)).count() as u32];
     save_data(GPtr::from_raw(n.as_mut_ptr()).cast(), 4);
-    save_data(g::<u8>(0xC279D1), 1);
-    save_data(g::<u8>(0xC279D0), 1);
+    save_data(crate::cargen::COUNTERS.ptr().cast::<u8>().wrapping_index(1), 1);
+    save_data(crate::cargen::COUNTERS.ptr().cast::<u8>(), 1);
     for i in 0..500u32 {
         if saved_generator(i) {
             let mut idx = [i];
@@ -167,10 +171,10 @@ pub fn car_generators_save() -> u8 {
 pub fn car_generators_load() -> u8 {
     car_generators_init();
     load_data(g::<u8>(0xC279D4), 4);
-    load_data(g::<u8>(0xC279D1), 1);
-    load_data(g::<u8>(0xC279D0), 1);
+    load_data(crate::cargen::COUNTERS.ptr().cast::<u8>().wrapping_index(1), 1);
+    load_data(crate::cargen::COUNTERS.ptr().cast::<u8>(), 1);
     let mut i: u16 = 0;
-    while i32::from(i) < g::<i32>(0xC279D4).read() {
+    while i32::from(i) < (crate::cargen::NUM_OF_CAR_GENERATORS.get() as i32) {
         let mut idx = [0u16];
         load_data(GPtr::from_raw(idx.as_mut_ptr()).cast(), 2);
         if idx[0] < 500 {

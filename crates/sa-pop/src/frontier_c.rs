@@ -10,6 +10,7 @@ use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
 use crate::bindings::plane_probe_line;
+
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::process_line_of_sight;
 use sa_world::world::common::entity_pos;

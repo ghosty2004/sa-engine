@@ -7,7 +7,10 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 use sa_stream::loaded_car_group::CLoadedCarGroup;
 
-use crate::common::{jne_mask, jp5, model_info, rd, wr, x};
+use crate::common::{jne_mask, jp5, model_info, rd, x};
+
+use sa_world::views::Ped;
+use sa_world::views::PedFlags3;
 
 pub const CAR_GROUPS_N: usize = 34;
 pub const PED_GROUPS_N: usize = 57;
@@ -53,6 +56,14 @@ sa_core::globals! {
     pub static POP_FLAGS @ 0xC0FCB2: [u8; 5] = [0; 5];
     /// `CPopulation::CurrentWorldZone`
     pub static CURRENT_WORLD_ZONE @ 0xC0FCBC: u32 = 0;
+    /// `CPedGroupPlacer::ms_minGangSize`
+    pub static MIN_GANG_SIZE @ 0x86C6C4: i32 = 1;
+    /// `CPedGroupPlacer::ms_maxGangSize`
+    pub static MAX_GANG_SIZE @ 0x86C6C8: i32 = 5;
+    /// `CPopulation::ms_nTotalPeds`
+    pub static TOTAL_PEDS @ 0xC0EC28: i32 = 0;
+    /// `CPopulation::ms_nNumCop`
+    pub static NUM_COP @ 0xC0EC68: i32 = 0;
 }
 
 fn counter(off: usize) -> GPtr<u32> {
@@ -212,21 +223,21 @@ pub fn initialise() {
 /// +0x474), any other value removes it; the counter follows the ped type (+0x598, jump tables
 /// 0x611650/0x611634 and 0x611680/0x611664).
 #[hook(addr = 0x611570, conv = cdecl, name = "CPopulation::UpdatePedCount", expect = "8A 44 24 08 8B 4C 24 04")]
-pub fn update_ped_count(ped: GPtr<u8>, ty: u8) {
-    let flags = rd::<u32>(ped, 0x474);
+pub fn update_ped_count(ped: Ped, ty: u8) {
+    let flags = ped.ped_flags3().read().bits();
     let add = ty == 0;
     if add {
         if flags & 4 != 0 {
             return;
         }
-        wr(ped, 0x474, flags | 4);
+        ped.ped_flags3().write(PedFlags3::from_bits_retain(flags | 4));
     } else {
         if flags & 4 == 0 {
             return;
         }
-        wr(ped, 0x474, flags & !4);
+        ped.ped_flags3().write(PedFlags3::from_bits_retain(flags & !4));
     }
-    let pt = rd::<i32>(ped, 0x598);
+    let pt = ped.ped_type().read();
     let k = pt.wrapping_sub(4) as u32;
     if k > 0x12 {
         return;

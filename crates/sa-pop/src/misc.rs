@@ -10,7 +10,16 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, jne_mask, jp5, model_info, rd, wr, x};
+
 use crate::population::ALL_RANDOM_PEDS_THIS_TYPE;
+
+use sa_core::view::Value;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use crate::views::AccidentManager;
+
+use sa_stream::views::BaseModelInfo;
+use sa_world::views::{Ped, Vehicle};
 
 sa_core::globals! {
     list GLOBALS;
@@ -30,12 +39,41 @@ sa_core::globals! {
     pub static TAG_PIPELINE @ 0xA9AD78: GPtr<u8> = GPtr::NULL;
     /// `CRoadBlocks::aScriptRoadBlocks` (16 x 0x1C, +0 active)
     pub static SCRIPT_ROAD_BLOCKS @ 0xA43AD0: [u8; 16 * 0x1C] = [0; 16 * 0x1C];
+    /// `CDarkel::bProperKillFrenzy`
+    pub static PROPER_KILL_FRENZY @ 0x969A48: u8 = 0;
+    /// `CDarkel::bHeadShotRequired`
+    pub static HEAD_SHOT_REQUIRED @ 0x969A49: u8 = 0;
+    /// `CDarkel::bStandardSoundAndMessages`
+    pub static STANDARD_SOUND_AND_MESSAGES @ 0x969A4A: u8 = 0;
+    /// `CDarkel::pStartMessage`
+    pub static START_MESSAGE @ 0x96A6D0: GPtr<u8> = GPtr::NULL;
+    /// `CDarkel::AmmoInterruptedWeapon`
+    pub static AMMO_INTERRUPTED_WEAPON @ 0x96A6D4: i32 = 0;
+    /// `CDarkel::InterruptedWeaponType`
+    pub static INTERRUPTED_WEAPON_TYPE @ 0x96A6D8: i32 = 0;
+    /// `CDarkel::InterruptedWeaponTypeSelected`
+    pub static INTERRUPTED_WEAPON_TYPE_SELECTED @ 0x96A6DC: i32 = 0;
+    /// `CDarkel::PreviousTime`
+    pub static DARKEL_PREVIOUS_TIME @ 0x96A6E4: i32 = 0;
+    /// `CDarkel::TimeLimit`
+    pub static DARKEL_TIME_LIMIT @ 0x96A6E8: i32 = 0;
+    /// `CDarkel::KillsNeeded`
+    pub static KILLS_NEEDED @ 0x96A6EC: i32 = 0;
+    /// `CDarkel::WeaponType`
+    pub static DARKEL_WEAPON_TYPE @ 0x96A700: i32 = 0;
+    /// `CRoadBlocks::NumRoadBlocks`
+    pub static NUM_ROAD_BLOCKS @ 0xA43580: i32 = 0;
+    /// `CRoadBlocks::GenerateDynamicRoadBlocks`
+    pub static GENERATE_DYNAMIC_ROAD_BLOCKS @ 0xA43584: u8 = 0;
+    /// `CAccidentManager::mInstance`
+    pub static ACCIDENT_MANAGER_INSTANCE @ 0xB9B7D0: GPtr<u8> = GPtr::NULL;
 }
 
 /// `CCheat::m_aCheatsActive` entry 0x1E ("all traffic lights green"), 0x96914E (sa-world's cheat table)
 const CHEAT_GREEN_LIGHTS: usize = 0x96914E;
 
 pub use crate::bindings::deal_with_weapon_change_at_end_of_frenzy;
+
 pub use sa_world::bindings::entity_register_reference as register_reference;
 pub use sa_core::bindings::get_atan_of_xy;
 pub use sa_world::bindings::placeable_allocate_matrix as allocate_matrix;
@@ -83,7 +121,7 @@ pub fn reset_on_player_death() {
 
 /// `CDarkel::ThisVehicleShouldBeKilledForFrenzy(const CVehicle&)` (stub 0x43D350).
 #[hook(addr = 0x43D350, conv = cdecl, name = "CDarkel::ThisVehicleShouldBeKilledForFrenzy", expect = "E9 7B FB 12 01")]
-pub fn this_vehicle_should_be_killed_for_frenzy(veh: GPtr<u8>) -> u8 {
+pub fn this_vehicle_should_be_killed_for_frenzy(veh: Vehicle) -> u8 {
     if !frenzy_active() {
         return 0;
     }
@@ -91,11 +129,11 @@ pub fn this_vehicle_should_be_killed_for_frenzy(veh: GPtr<u8>) -> u8 {
     if mk[3] == -2 {
         return 1;
     }
-    let m = i32::from(rd::<i16>(veh, 0x22));
+    let m = i32::from(veh.model_index().read() as i16);
     if m == mk[3] || m == mk[2] || m == mk[1] || m == mk[0] {
         return 1;
     }
-    u8::from(mk[3] == -3 && rd::<i32>(veh, 0x594) == 9)
+    u8::from(mk[3] == -3 && veh.sub_kind().read().into_raw() == 9)
 }
 
 /// `CTagManager::Init()` (stub 0x49CC50).
@@ -146,15 +184,15 @@ pub fn get_percentage_tagged() -> i32 {
 /// `CTagManager::IsTag(const CEntity*)` (0x49CCE0): an atomic model info (type 1) whose flags +0x12 have
 /// special type 6 (`& 0x7800 == 0x3000`) and whose atomic info +0x13 bit 7 is clear.
 #[hook(addr = 0x49CCE0, conv = cdecl, name = "CTagManager::IsTag", expect = "8B 44 24 04 0F BF 48 22")]
-pub fn is_tag(e: GPtr<u8>) -> u8 {
-    let mi = model_info(i32::from(rd::<i16>(e, 0x22)));
-    if model_info_get_type(mi) != 1 {
+pub fn is_tag(e: Entity) -> u8 {
+    let mi = BaseModelInfo::from(model_info(i32::from(e.model_index().read() as i16)));
+    if model_info_get_type(mi.into()) != 1 {
         return 0;
     }
-    if u32::from(rd::<u16>(mi, 0x12)) & 0x7800 != 0x3000 {
+    if u32::from(mi.flags().read().bits()) & 0x7800 != 0x3000 {
         return 0;
     }
-    let a = model_info_as_atomic(mi);
+    let a = model_info_as_atomic(mi.into());
     if rd::<u8>(a, 0x13) & 0x80 != 0 { 0 } else { 1 }
 }
 
@@ -266,15 +304,15 @@ pub fn is_mi_traffic_light(mi: i32) -> u8 {
 /// +0x14) * 57.295776` of the entity matrix (allocated and updated from the simple transform when absent,
 /// checked twice as the bytes).
 #[hook(addr = 0x49D520, conv = cdecl, name = "CTrafficLights::FindOrientationForTrafficLightType", expect = "56 8B 74 24 08")]
-pub fn find_orientation_for_traffic_light_type(e: GPtr<u8>) -> X87 {
+pub fn find_orientation_for_traffic_light_type(e: Entity) -> X87 {
     for _ in 0..2 {
-        if rd::<GPtr<u8>>(e, 0x14).is_null() {
+        if e.matrix().get().is_null() {
             allocate_matrix(e.into());
-            update_matrix(e.byte_add(4), rd(e, 0x14));
+            update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
         }
     }
-    let m: GPtr<u8> = rd(e, 0x14);
-    let r = get_atan_of_xy(rd(m, 0x10), rd(m, 0x14));
+    let m = e.matrix().get();
+    let r = get_atan_of_xy(m.forward().x().read(), m.forward().y().read());
     X87::from_f64_exact(r).fmul_m(f32::from_bits(0x4265_2EE0))
 }
 
@@ -287,46 +325,52 @@ pub fn clear_script_road_blocks() {
     }
 }
 
-/// `CAccidentManager::GetNumberOfFreeAccidents()` (0x56CEE0, thiscall): entries with a ped, neither flag
-/// set, and the ped's +0x40 bit 8 clear.
-#[hook(addr = 0x56CEE0, conv = thiscall, name = "CAccidentManager::GetNumberOfFreeAccidents", expect = "56 57 33 C0 8B F1", this = "CAccidentManager")]
-pub fn get_number_of_free_accidents(this: GPtr<u8>) -> i32 {
-    let mut n = 0;
-    for i in 0..16 {
-        let a = this.byte_add(i * 8);
-        let ped: GPtr<u8> = rd(a, 0);
-        if !ped.is_null() && rd::<u8>(a, 4) == 0 && rd::<u8>(a, 5) == 0 && rd::<u32>(ped, 0x40) & 0x100 == 0 {
-            n += 1;
+#[hook]
+impl AccidentManager {
+    /// `CAccidentManager::GetNumberOfFreeAccidents()` (0x56CEE0, thiscall): entries with a ped, neither flag
+    /// set, and the ped's +0x40 bit 8 clear.
+    #[hook(addr = 0x56CEE0, conv = thiscall, name = "CAccidentManager::GetNumberOfFreeAccidents", expect = "56 57 33 C0 8B F1", this = "CAccidentManager")]
+    pub fn get_number_of_free_accidents(self) -> i32 {
+        let mut n = 0;
+        for i in 0..16 {
+            let a = self.ptr().byte_add(i * 8);
+            let ped = Ped::from(rd::<GPtr<u8>>(a, 0));
+            if !ped.is_null() && rd::<u8>(a, 4) == 0 && rd::<u8>(a, 5) == 0 && ped.physical_flags().read().bits() & 0x100 == 0 {
+                n += 1;
+            }
         }
+        n
     }
-    n
 }
 
-/// `CAccidentManager::ReportAccident(CPed*)` (0x56CE80, thiscall, `ret 4`): a ped not in state 2 (+0x484)
-/// with +0x46C bit 31 set goes into the first free entry (unless listed), then `ped->RegisterReference`.
-#[hook(addr = 0x56CE80, conv = thiscall, name = "CAccidentManager::ReportAccident", expect = "57 8B F9 8B 4C 24 08", this = "CAccidentManager")]
-pub fn report_accident(this: GPtr<u8>, ped: GPtr<u8>) {
-    if rd::<u8>(ped, 0x484) == 2 || rd::<i32>(ped, 0x46C) >= 0 {
-        return;
-    }
-    let mut free = -1i32;
-    for i in 0..16 {
-        let p: GPtr<u8> = rd(this, i * 8);
-        if p == ped {
+#[hook]
+impl AccidentManager {
+    /// `CAccidentManager::ReportAccident(CPed*)` (0x56CE80, thiscall, `ret 4`): a ped not in state 2 (+0x484)
+    /// with +0x46C bit 31 set goes into the first free entry (unless listed), then `ped->RegisterReference`.
+    #[hook(addr = 0x56CE80, conv = thiscall, name = "CAccidentManager::ReportAccident", expect = "57 8B F9 8B 4C 24 08", this = "CAccidentManager")]
+    pub fn report_accident(self, ped: Ped) {
+        if ped.created_by().read() == 2 || (ped.ped_flags().read().bits() as i32) >= 0 {
             return;
         }
-        if p.is_null() && free == -1 {
-            free = i as i32;
+        let mut free = -1i32;
+        for i in 0..16 {
+            let p: GPtr<u8> = rd(self.into(), i * 8);
+            if p == ped.ptr() {
+                return;
+            }
+            if p.is_null() && free == -1 {
+                free = i as i32;
+            }
         }
+        if free == -1 {
+            return;
+        }
+        let a = self.ptr().byte_add(free as isize * 8);
+        wr(a, 0, ped);
+        wr::<u8>(a, 4, 0);
+        wr::<u8>(a, 5, 0);
+        register_reference(ped.into(), a);
     }
-    if free == -1 {
-        return;
-    }
-    let a = this.byte_add(free as isize * 8);
-    wr(a, 0, ped);
-    wr::<u8>(a, 4, 0);
-    wr::<u8>(a, 5, 0);
-    register_reference(ped.into(), a);
 }
 
 pub const HOOKS: &[HookReg] = &[
@@ -348,6 +392,6 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_IS_MI_TRAFFIC_LIGHT,
     HOOK_FIND_ORIENTATION_FOR_TRAFFIC_LIGHT_TYPE,
     HOOK_CLEAR_SCRIPT_ROAD_BLOCKS,
-    HOOK_GET_NUMBER_OF_FREE_ACCIDENTS,
-    HOOK_REPORT_ACCIDENT,
+    HOOK_ACCIDENT_MANAGER_GET_NUMBER_OF_FREE_ACCIDENTS,
+    HOOK_ACCIDENT_MANAGER_REPORT_ACCIDENT,
 ];

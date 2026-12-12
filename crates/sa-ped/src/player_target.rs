@@ -351,7 +351,7 @@ pub fn does_target_have_to_be_broken(this: GPtr<u8>, target: GPtr<u8>, weapon: G
     if !r.fcom(d).test_parity(5) {
         return 1;
     }
-    if rd::<i32>(weapon, 0) == 0x29 && ent_type(target) == 1 && tag_is_tag(target) != 0 && tag_get_alpha(target) == 0xFF {
+    if rd::<i32>(weapon, 0) == 0x29 && ent_type(target) == 1 && tag_is_tag(target) != 0 && tag_get_alpha(sa_core::views::Entity::from(target)) == 0xFF {
         return 1;
     }
     let p = vec3(ent_pos(target));
@@ -1356,7 +1356,7 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
         while k < i32::from(n) {
             let e = list[k as usize];
             k += 1;
-            if tag_is_tag(e) == 0 || tag_get_alpha(e) == 0xFF {
+            if tag_is_tag(e) == 0 || tag_get_alpha(sa_core::views::Entity::from(e)) == 0xFF {
                 continue;
             }
             let sp = ent_pos(this);

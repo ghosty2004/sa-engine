@@ -7,13 +7,16 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 
 use crate::bindings::{vehicle_is_driver, wander_gang_ctor};
+
 use crate::common::{g, rd};
+
 
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::{
     car_drive_wander_ctor, event_group_add, event_script_command_ctor, event_script_command_dtor,
     kill_ped_on_foot_ctor, simple_car_drive_ctor,
 };
+use sa_world::views::Ped;
 
 /// `CPools::ms_pPedPool` (0xB74490)
 const PED_POOL: usize = 0xB74490;
@@ -28,11 +31,11 @@ const VM_EBX: i32 = -1;
 
 /// Adds a stack `CEventScriptCommand(TASK_PRIMARY_PRIMARY = 3, task, false)` to the ped's event group (`+0x47C` +
 /// 0x68) and destroys it (0x4B0A50).
-fn add_script_command(ped: GPtr<u8>, task: GPtr<u8>) {
+fn add_script_command(ped: Ped, task: GPtr<u8>) {
     let mut ev = [0u32; 6];
     let e = GPtr::<u8>::from_raw(ev.as_mut_ptr().cast());
     event_script_command_ctor(e, 3, task, 0);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), e, 0);
+    event_group_add(ped.intelligence().read().byte_add(0x68), e, 0);
     event_script_command_dtor(e.cast::<u32>());
 }
 
@@ -62,11 +65,11 @@ pub fn tell_gang_members_to(arg: u32) {
         if objects.wrapping_add(off) == 0 {
             continue;
         }
-        let ped = GPtr::<u8>::from_addr(objects.wrapping_add(off) as usize);
-        if ped_is_player(ped) != 0 {
+        let ped = Ped::from(GPtr::<u8>::from_addr(objects.wrapping_add(off) as usize));
+        if ped_is_player(ped.into()) != 0 {
             continue;
         }
-        let ty = rd::<i32>(ped, 0x598);
+        let ty = ped.ped_type().read();
         if !(7..=16).contains(&ty) || ty == 8 {
             continue;
         }
@@ -82,24 +85,24 @@ pub fn tell_gang_members_to(arg: u32) {
                 add_script_command(ped, t);
             }
             1 => {
-                if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-                    let veh = rd::<GPtr<u8>>(ped, 0x58C);
-                    if vehicle_is_driver(veh, ped) != 0 {
+                if ped.ped_flags().read().bits() & 0x100 != 0 {
+                    let veh = ped.vehicle().get();
+                    if vehicle_is_driver(veh.into(), ped.into()) != 0 {
                         let mem = task_new(0x24);
                         let t = if mem.is_null() {
                             GPtr::NULL
                         } else {
-                            car_drive_wander_ctor(mem, rd::<GPtr<u8>>(ped, 0x58C), 0, 10.0)
+                            car_drive_wander_ctor(mem, ped.vehicle().get().into(), 0, 10.0)
                         };
                         add_script_command(ped, t);
                         continue;
                     }
-                    if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
+                    if ped.ped_flags().read().bits() & 0x100 != 0 {
                         let mem = task_new(0x60);
                         let t = if mem.is_null() {
                             GPtr::NULL
                         } else {
-                            simple_car_drive_ctor(mem, rd::<GPtr<u8>>(ped, 0x58C), GPtr::NULL, 0)
+                            simple_car_drive_ctor(mem, ped.vehicle().get().into(), GPtr::NULL, 0)
                         };
                         add_script_command(ped, t);
                         continue;

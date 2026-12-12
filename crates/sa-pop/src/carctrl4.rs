@@ -8,14 +8,19 @@ use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, model_info, rand_at, rd, wr, x, xi};
 
+
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 use crate::bindings::auto_pilot_modify_speed as modify_speed;
 use crate::bindings::calc_speed_scale_factor;
+
 use crate::bindings::get_position;
+
 use crate::bindings::init_sequence;
+
 use crate::bindings::one_way_lane_offset;
+
 use sa_world::bindings::is_law_enforcement_vehicle;
 use sa_world::bindings::vector_sub;
 use sa_world::bindings::find_objects_kinda_colliding;
@@ -128,26 +133,26 @@ fn lp(v: &mut [f32; 3]) -> GPtr<f32> {
 }
 
 /// The vehicle class (`CVehicleModelInfo` +0x4D) of `veh`'s model.
-fn vehicle_class(veh: GPtr<u8>) -> u8 {
-    rd::<u8>(model_info(i32::from(rd::<i16>(veh, 0x22))), 0x4D)
+fn vehicle_class(veh: Vehicle) -> u8 {
+    rd::<u8>(model_info(i32::from(veh.model_index().read() as i16)), 0x4D)
 }
 
 /// The colmodel bounding box maximum component `off` (+0xC x, +0x10 y, +0x14 z) of `veh`'s model.
-fn bbox_max(veh: GPtr<u8>, off: isize) -> X87 {
+fn bbox_max(veh: Vehicle, off: isize) -> X87 {
     x(rd::<f32>(
-        rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(veh, 0x22))), 0x14),
+        rd::<GPtr<u8>>(model_info(i32::from(veh.model_index().read() as i16)), 0x14),
         off,
     ))
 }
 
 /// The shared tail of the parking cases: not for law enforcers, class 5 (big), criminal drivers, while
 /// anyone is parking, or when a vehicle is within 5 m (2D) of the candidate node.
-fn parking_tail(veh: GPtr<u8>, n3: GPtr<u8>) -> u8 {
-    if is_law_enforcement_vehicle(veh) != 0 || vehicle_class(veh) == 5 {
+fn parking_tail(veh: Vehicle, n3: GPtr<u8>) -> u8 {
+    if is_law_enforcement_vehicle(veh.into()) != 0 || vehicle_class(veh) == 5 {
         return 0;
     }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
-    if !driver.is_null() && rd::<i32>(driver, 0x598) == 0x14 {
+    let driver = veh.driver().get();
+    if !driver.is_null() && driver.ped_type().read() == 0x14 {
         return 0;
     }
     if is_anyone_parking() != 0 {
@@ -182,7 +187,7 @@ fn parking_tail(veh: GPtr<u8>, n3: GPtr<u8>) -> u8 {
 /// type and the passing size tests: mission cruisers keep off don't-wander nodes, nobody enters a dead end
 /// or switched-off nodes from outside, result `!wrongWay`. `cur`'s area is not NULL-checked (as the bytes).
 #[hook(addr = 0x42DAB0, conv = cdecl, name = "CCarCtrl::IsThisAnAppropriateNode", expect = "8B 4C 24 10 0F B7 C1")]
-pub fn is_this_an_appropriate_node(veh: GPtr<u8>, n1: u32, n2: u32, n3: u32, wrong_way: u8) -> u8 {
+pub fn is_this_an_appropriate_node(veh: Vehicle, n1: u32, n2: u32, n3: u32, wrong_way: u8) -> u8 {
     let p3 = path_nodes(area_of(n3));
     if p3.is_null() || n1 == n3 {
         return 0;
@@ -191,7 +196,7 @@ pub fn is_this_an_appropriate_node(veh: GPtr<u8>, n1: u32, n2: u32, n3: u32, wro
     let node3 = p3.byte_add(index_of(n3) as isize * 0x1C);
     let f2 = rd::<u8>(node2, 0x18);
     let f3 = rd::<u8>(node3, 0x18);
-    if (f2 ^ f3) & 0x80 != 0 && rd::<i16>(veh, 0x22) != 0x21B {
+    if (f2 ^ f3) & 0x80 != 0 && (veh.model_index().read() as i16) != 0x21B {
         return 0;
     }
     let t = u32::from(rd::<u8>(node3, 0x1A) >> 4);
@@ -202,12 +207,12 @@ pub fn is_this_an_appropriate_node(veh: GPtr<u8>, n1: u32, n2: u32, n3: u32, wro
         7 | 8 => 3,
         _ => 4,
     };
-    let mission_owned = |veh: GPtr<u8>| {
-        if rd::<u8>(veh, 0x4A4) == 2 {
+    let mission_owned = |veh: Vehicle| {
+        if veh.created_by().read() == 2 {
             return true;
         }
-        let d = rd::<GPtr<u8>>(veh, 0x460);
-        !d.is_null() && rd::<u8>(d, 0x484) == 2
+        let d = veh.driver().get();
+        !d.is_null() && rd::<u8>(d.into(), 0x484) == 2
     };
     match case {
         0 => {
@@ -215,7 +220,7 @@ pub fn is_this_an_appropriate_node(veh: GPtr<u8>, n1: u32, n2: u32, n3: u32, wro
                 return 0;
             }
             if wrong_way == 0 {
-                let vp = entity_pos(veh);
+                let vp = entity_pos(veh.into());
                 let (mut t3, mut b, mut t2, mut t3b, mut a, mut c) =
                     ([0f32; 3], [0f32; 3], [0f32; 3], [0f32; 3], [0f32; 3], [0f32; 3]);
                 let p = get_position(node3, lp(&mut t3));
@@ -236,11 +241,11 @@ pub fn is_this_an_appropriate_node(veh: GPtr<u8>, n1: u32, n2: u32, n3: u32, wro
                 return 0;
             }
             if wrong_way == 0 {
-                let vp = entity_pos(veh);
+                let vp = entity_pos(veh.into());
                 let (mut t3, mut d, mut r) = ([0f32; 3], [0f32; 3], [0f32; 3]);
                 let p = get_position(node3, lp(&mut t3));
                 vector_sub(GPtr::<f32>::cast::<u8>(lp(&mut d)), p.cast::<u8>(), vp.cast::<u8>());
-                let rp = get_right_direction(veh, lp(&mut r));
+                let rp = get_right_direction(veh.into(), lp(&mut r));
                 if !X87::from_f64_exact(dot_product(rp.cast::<u8>(), GPtr::<f32>::cast::<u8>(lp(&mut d))).to_f64())
                     .fcom(x(0.0))
                     .test_parity(0x05)
@@ -276,9 +281,9 @@ pub fn is_this_an_appropriate_node(veh: GPtr<u8>, n1: u32, n2: u32, n3: u32, wro
     }
 }
 
-fn default_tail(veh: GPtr<u8>, node2: GPtr<u8>, node3: GPtr<u8>, f2: u8, f3: u8, wrong_way: u8) -> u8 {
-    if rd::<u8>(veh, 0x4A4) == 2
-        && rd::<u8>(veh, 0x3BA) == 1
+fn default_tail(veh: Vehicle, node2: GPtr<u8>, node3: GPtr<u8>, f2: u8, f3: u8, wrong_way: u8) -> u8 {
+    if veh.created_by().read() == 2
+        && veh.auto_pilot().car_mission().read() == 1
         && rd::<u8>(node3, 0x19) & 4 != 0
         && rd::<u8>(node2, 0x19) & 4 == 0
     {
@@ -326,15 +331,15 @@ fn path_node(a: u32) -> GPtr<u8> {
 }
 
 /// `CCarPathLink` +4 / +6 (the node it is attached to) equal `a`.
-fn attached_to(l: GPtr<u8>, a: u32) -> bool {
-    rd::<u16>(l, 4) == (a & 0xFFFF) as u16 && rd::<u16>(l, 6) == (a >> 16) as u16
+fn attached_to(l: CarPathLink, a: u32) -> bool {
+    l.attached_to().area_id().read() == (a & 0xFFFF) as u16 && l.attached_to().node_id().read() == (a >> 16) as u16
 }
 
 /// The sequence index of loop counter `i` (`CCarCtrl::FindSequenceElement` inlined, signed `idiv`).
 fn seq_index(i: i32) -> i32 {
-    let off = g::<i32>(0x969074).read();
-    let n = g::<i32>(0x969078).read();
-    if g::<u8>(0x969070).read() != 0 {
+    let off = crate::carctrl::SEQUENCE_RANDOM_OFFSET.get();
+    let n = crate::carctrl::SEQUENCE_ELEMENTS.get();
+    if crate::carctrl::SEQUENCE_OTHER_WAY.get() != 0 {
         off.wrapping_add(i).wrapping_rem(n)
     } else {
         n.wrapping_sub(i).wrapping_add(off).wrapping_rem(n)
@@ -348,8 +353,8 @@ fn status_simple(veh: GPtr<u8>) -> bool {
 
 /// The `(wrongWay, otherNone)` lane flags of `link` seen from node `from`: attached → (B == 0, A == 0), else
 /// (A == 0, B == 0), A = bits 0..2 and B = bits 3..5 of +0xB.
-fn lane_flags(link: GPtr<u8>, from: u32) -> (bool, bool) {
-    let b = rd::<u8>(link, 0xB);
+fn lane_flags(link: CarPathLink, from: u32) -> (bool, bool) {
+    let b = link.lanes().read().bits();
     if attached_to(link, from) {
         (b & 0x38 == 0, b & 7 == 0)
     } else {
@@ -372,10 +377,10 @@ fn c8(p: GPtr<u8>, off: isize) -> X87 {
 
 /// Status → `STATUS_PHYSICS` (3) with the temp action cleared and the mission timer 2 s ahead (the inlined
 /// `SwitchVehicleToRealPhysics` stores).
-fn to_physics_status(veh: GPtr<u8>) {
-    wr(veh, 0x36, (rd::<u8>(veh, 0x36) & 7) | 0x18);
-    wr::<u8>(veh, 0x3BB, 0);
-    wr(veh, 0x3AC, now().wrapping_add(2000));
+fn to_physics_status(veh: Vehicle) {
+    veh.info().status().set(3);
+    veh.auto_pilot().temp_action().write(0);
+    veh.auto_pilot().time_to_start_mission().write(now().wrapping_add(2000));
 }
 
 /// `CCarCtrl::PickNextNodeRandomly(CVehicle*)` (0x42DE80): the vehicle's forced route seed (+0x45E) seeds
@@ -389,20 +394,20 @@ fn to_physics_status(veh: GPtr<u8>) {
 /// duration from `CalcSpeedScaleFactor` (at least 10). The original reuses its argument slot as scratch
 /// (turn mask, link word); nothing reads it after the call.
 #[hook(addr = 0x42DE80, conv = cdecl, name = "CCarCtrl::PickNextNodeRandomly", expect = "83 EC 44 56 8B 74 24 4C")]
-pub fn pick_next_node_randomly(veh: GPtr<u8>) {
-    let seed = rd::<u16>(veh, 0x45E);
+pub fn pick_next_node_randomly(veh: Vehicle) {
+    let seed = veh.forced_random_route_seed().read() as u16;
     if seed != 0 {
         sa_core::orig::at_site(0x42_DEA2, || sa_core::crt::srand(u32::from(seed)));
     }
-    let old_cur = rd::<u32>(veh, 0x390);
+    let old_cur = veh.auto_pilot().current_address().packed().read();
     if path_nodes(area_of(old_cur)).is_null() {
         return;
     }
-    let old_next = rd::<u32>(veh, 0x394);
+    let old_next = veh.auto_pilot().starting_route_node().packed().read();
     if path_nodes(area_of(old_next)).is_null() {
         return;
     }
-    let lk = rd::<u16>(veh, 0x3A6);
+    let lk = veh.auto_pilot().next_path_node_info().packed().read();
     if !link_area_loaded(lk) {
         return;
     }
@@ -412,12 +417,12 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
 
     let cl = navi_link(lk);
     let clb = rd::<u8>(cl, 0xB);
-    let (n_lanes, cur_one_way) = if attached_to(cl, old_next) {
+    let (n_lanes, cur_one_way) = if attached_to(CarPathLink::from(cl), old_next) {
         (i32::from(clb & 7), clb & 0x38 == 0)
     } else {
         (i32::from((clb >> 3) & 7), clb & 7 == 0)
     };
-    let lane = i32::from(rd::<i8>(veh, 0x3B8));
+    let lane = i32::from(veh.auto_pilot().next_lane().read());
     let mut mask: u8 = if lane == 0 { 4 } else { 0 };
     if lane == n_lanes - 1 {
         mask |= 2;
@@ -425,9 +430,9 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
     if n_lanes < 3 || mask == 0 {
         mask |= 1;
     }
-    wr(veh, 0x398, old_cur);
-    wr(veh, 0x390, old_next);
-    if this_vehicle_should_try_not_to_turn(veh) != 0 {
+    wr(veh.into(), 0x398, old_cur);
+    wr(veh.into(), 0x390, old_next);
+    if this_vehicle_should_try_not_to_turn(veh.into()) != 0 {
         mask = 1;
     }
     init_sequence(num_links);
@@ -437,13 +442,13 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
     for i in 0..num_links {
         let k = base(i);
         let cand = node_link_at(next_area, k);
-        wr(veh, 0x394, cand);
+        wr(veh.into(), 0x394, cand);
         if path_nodes(area_of(cand)).is_null() {
             continue;
         }
         let dir = find_path_direction_call(
             old_cur,
-            rd::<u32>(veh, 0x390),
+            veh.auto_pilot().current_address().packed().read(),
             cand,
             GPtr::from_raw(sharp.as_mut_ptr()),
         );
@@ -451,12 +456,12 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
         if !link_area_loaded(cand_link) {
             continue;
         }
-        if status_simple(veh) && sharp[0] != 0 {
+        if status_simple(veh.into()) && sharp[0] != 0 {
             continue;
         }
-        let (wrong, other_none) = lane_flags(navi_link(cand_link), old_next);
+        let (wrong, other_none) = lane_flags(CarPathLink::from(navi_link(cand_link)), old_next);
         let ok = is_this_an_appropriate_node_call(
-            veh,
+            veh.into(),
             old_cur,
             old_next,
             cand,
@@ -475,7 +480,7 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
         for i in 0..num_links {
             let k = base(i);
             let cand = node_link_at(next_area, k);
-            wr(veh, 0x394, cand);
+            wr(veh.into(), 0x394, cand);
             if path_nodes(area_of(cand)).is_null() {
                 continue;
             }
@@ -483,7 +488,7 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
             if !link_area_loaded(cand_link) {
                 continue;
             }
-            let (wrong, _) = lane_flags(navi_link(cand_link), old_next);
+            let (wrong, _) = lane_flags(CarPathLink::from(navi_link(cand_link)), old_next);
             if cand == old_cur || wrong {
                 continue;
             }
@@ -499,56 +504,52 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
     let new_link = match new_link {
         Some(l) => l,
         None => {
-            wr(veh, 0x394, old_cur);
-            rd::<u16>(veh, 0x3A6)
+            wr(veh.into(), 0x394, old_cur);
+            veh.auto_pilot().next_path_node_info().packed().read()
         }
     };
-    if rd::<u32>(veh, 0x394) == old_cur && rd::<u8>(veh, 0x36) & 0xF8 != 0x18 {
+    if veh.auto_pilot().starting_route_node().packed().read() == old_cur && veh.info().status().get() != 3 {
         to_physics_status(veh);
-        wr(veh, 0x3B0, now());
-        wr::<u8>(veh, 0xB8, 0);
+        veh.auto_pilot().time_switched_to_real_physics().write(now());
+        veh.fake_physics().write(0);
     }
-    let ap = veh.byte_add(0x390);
-    match rd::<u8>(path_node(rd::<u32>(veh, 0x394)), 0x1A) >> 4 {
+    let ap = veh.ptr().byte_add(0x390);
+    match rd::<u8>(path_node(veh.auto_pilot().starting_route_node().packed().read()), 0x1A) >> 4 {
         t @ (1 | 2) => {
             to_physics_status(veh);
-            wr::<u8>(veh, 0x3BA, if t == 1 { 0x2E } else { 0x2D });
-            wr(veh, 0x3B0, now());
-            wr::<u8>(veh, 0xB8, 0);
-            wr::<u8>(veh, 0x3B9, 0);
+            veh.auto_pilot().car_mission().write(if t == 1 { 0x2E } else { 0x2D });
+            veh.auto_pilot().time_switched_to_real_physics().write(now());
+            veh.fake_physics().write(0);
+            veh.auto_pilot().car_driving_style().write(0);
         }
         10 => {
-            wr::<u8>(veh, 0x3BB, 1);
-            wr(veh, 0x3BC, now().wrapping_add(10000));
-            if status_simple(veh) {
+            veh.auto_pilot().temp_action().write(1);
+            veh.auto_pilot().temp_action_time().write(now().wrapping_add(10000));
+            if status_simple(veh.into()) {
                 modify_speed(ap, 0.0);
             }
         }
         _ => {}
     }
-    if rd::<u8>(path_node(rd::<u32>(veh, 0x390)), 0x1A) & 0xF0 == 0x90 && rd::<u8>(veh, 0x4A4) != 2 {
-        wr::<u8>(veh, 0x3BB, 1);
-        wr(veh, 0x3BC, now().wrapping_add(4500));
-        if status_simple(veh) {
+    if rd::<u8>(path_node(veh.auto_pilot().current_address().packed().read()), 0x1A) & 0xF0 == 0x90 && veh.created_by().read() != 2 {
+        veh.auto_pilot().temp_action().write(1);
+        veh.auto_pilot().temp_action_time().write(now().wrapping_add(4500));
+        if status_simple(veh.into()) {
             modify_speed(ap, 0.0);
         }
     }
     // Shift the links.
-    wr(veh, 0x3A8, rd::<u16>(veh, 0x3A4));
-    wr(veh, 0x3A4, rd::<u16>(veh, 0x3A6));
-    wr(
-        veh,
-        0x39C,
-        rd::<u32>(veh, 0x39C).wrapping_add(rd::<u32>(veh, 0x3A0)),
-    );
-    wr(veh, 0x3B4, rd::<u8>(veh, 0x3B5));
-    wr(veh, 0x3B5, rd::<u8>(veh, 0x3B6));
-    wr(veh, 0x3B7, rd::<u8>(veh, 0x3B8));
-    wr(veh, 0x3A6, new_link);
-    let nn = rd::<u32>(veh, 0x394);
+    veh.auto_pilot().previous_path_node_info().packed().write(veh.auto_pilot().current_path_node_info().packed().read());
+    veh.auto_pilot().current_path_node_info().packed().write(veh.auto_pilot().next_path_node_info().packed().read());
+    veh.auto_pilot().curve_start_time().write((veh.auto_pilot().curve_start_time().read() as u32).wrapping_add(veh.auto_pilot().speed_scale_factor().read()) as i32);
+    veh.auto_pilot().previous_direction().write((veh.auto_pilot().current_direction().read() as u8) as i8);
+    veh.auto_pilot().current_direction().write((veh.auto_pilot().next_direction().read() as u8) as i8);
+    veh.auto_pilot().current_lane().write((veh.auto_pilot().next_lane().read() as u8) as i8);
+    veh.auto_pilot().next_path_node_info().packed().write(new_link);
+    let nn = veh.auto_pilot().starting_route_node().packed().read();
     let (oa, na) = (old_next & 0xFFFF, nn & 0xFFFF);
     let backwards = oa < na || (oa == na && (old_next >> 16) < (nn >> 16));
-    wr::<i8>(veh, 0x3B6, if backwards { -1 } else { 1 });
+    veh.auto_pilot().next_direction().write(if backwards { -1 } else { 1 });
     let lanes = if !link_area_loaded(new_link) {
         1
     } else {
@@ -561,54 +562,50 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
     };
     // The direction floats of the current (+0x3A4) and the new link, stored f32 (m_pNaviNodes of the new
     // link's area is read without a NULL check, as the bytes).
-    let cur = navi_link(rd::<u16>(veh, 0x3A4));
-    let s5 = xi(i32::from(rd::<i8>(veh, 0x3B5)));
+    let cur = navi_link(veh.auto_pilot().current_path_node_info().packed().read());
+    let s5 = xi(i32::from(veh.auto_pilot().current_direction().read()));
     let cdx = link_dir(cur, 8, s5).to_f32();
     let cdy = link_dir(cur, 9, s5).to_f32();
     let nl = navi_link(new_link);
-    let s6 = xi(i32::from(rd::<i8>(veh, 0x3B6)));
+    let s6 = xi(i32::from(veh.auto_pilot().next_direction().read()));
     let ndx = link_dir(nl, 8, s6).to_f32();
     let ndy = link_dir(nl, 9, s6).to_f32();
     // The lane change (its `lanes < 0` guard never skips it).
-    let a = path_node(rd::<u32>(veh, 0x394));
-    let c = path_node(rd::<u32>(veh, 0x390));
+    let a = path_node(veh.auto_pilot().starting_route_node().packed().read());
+    let c = path_node(veh.auto_pilot().current_address().packed().read());
     let dx = c8(a, 8).fsub(c8(c, 8));
     let dy = c8(a, 0xA).fsub(c8(c, 0xA));
     let d2 = dx.fmul(dx).fadd(dy.fmul(dy));
     // fcomp 256; test ah, 0x41; jne: only d2 > 256 goes on
     if !d2.fcom(x(256.0)).test_any(0x41) {
-        let cd = rd::<u8>(veh, 0x3E0).wrapping_sub(1);
-        wr(veh, 0x3E0, cd);
+        let cd = (veh.auto_pilot().field_50().read() as u8).wrapping_sub(1);
+        veh.auto_pilot().field_50().write(cd as i8);
         if cd == 0 {
-            wr(veh, 0x3E0, ((rand_at(0x42E969) as u8) & 3).wrapping_add(4));
+            veh.auto_pilot().field_50().write(((rand_at(0x42E969) as u8) & 3).wrapping_add(4) as i8);
             let r = rand_at(0x42E978);
-            let l = rd::<u8>(veh, 0x3B8);
-            wr(
-                veh,
-                0x3B8,
-                if r < 0x3FFF {
-                    l.wrapping_add(1)
+            let l = veh.auto_pilot().next_lane().read() as u8;
+            veh.auto_pilot().next_lane().write(if r < 0x3FFF {
+                    l.wrapping_add(1) as i8
                 } else {
-                    l.wrapping_sub(1)
-                },
-            );
+                    l.wrapping_sub(1) as i8
+                });
         }
     }
-    let mut l = i32::from(rd::<i8>(veh, 0x3B8));
+    let mut l = i32::from(veh.auto_pilot().next_lane().read());
     if l >= lanes - 1 {
         l = lanes - 1;
     }
-    wr(veh, 0x3B8, l as u8);
+    veh.auto_pilot().next_lane().write(l as u8 as i8);
     if (l as u8 as i8) <= 0 {
-        wr::<u8>(veh, 0x3B8, 0);
+        veh.auto_pilot().next_lane().write(0);
     }
-    let flags = rd::<u8>(veh, 0x3DB);
+    let flags = veh.auto_pilot().car_ctrl_flags().read().bits();
     if flags & 8 != 0 {
-        wr::<u8>(veh, 0x3B8, 0);
+        veh.auto_pilot().next_lane().write(0);
     } else if flags & 0x10 != 0 {
-        wr(veh, 0x3B8, if lanes - 1 < 0 { 0 } else { (lanes - 1) as u8 });
+        veh.auto_pilot().next_lane().write(if lanes - 1 < 0 { 0 } else { (lanes - 1) as u8 as i8 });
     }
-    if !status_simple(veh) {
+    if !status_simple(veh.into()) {
         return;
     }
     curve_timing(veh, cdx, cdy, ndx, ndy);
@@ -619,15 +616,15 @@ pub fn pick_next_node_randomly(veh: GPtr<u8>) {
 /// `link + offset * (dir.y, -dir.x)` with the stored f32 directions, `CalcSpeedScaleFactor` with the
 /// directions recomputed from the link bytes, `_ftol(f * (1000 / speed))`, then at least 10 (the unclamped
 /// value is stored first).
-fn curve_timing(veh: GPtr<u8>, cdx: f32, cdy: f32, ndx: f32, ndy: f32) {
-    let cur = navi_link(rd::<u16>(veh, 0x3A4));
+fn curve_timing(veh: Vehicle, cdx: f32, cdy: f32, ndx: f32, ndy: f32) {
+    let cur = navi_link(veh.auto_pilot().current_path_node_info().packed().read());
     let o1 = X87::from_f64_exact(one_way_lane_offset(cur).to_f64())
-        .fadd(xi(i32::from(rd::<i8>(veh, 0x3B7))))
+        .fadd(xi(i32::from(veh.auto_pilot().current_lane().read())))
         .fmul_m(f32::from_bits(0x40AC_CCCD))
         .to_f32();
-    let nl = navi_link(rd::<u16>(veh, 0x3A6));
+    let nl = navi_link(veh.auto_pilot().next_path_node_info().packed().read());
     let o2 = X87::from_f64_exact(one_way_lane_offset(nl).to_f64())
-        .fadd(xi(i32::from(rd::<i8>(veh, 0x3B8))))
+        .fadd(xi(i32::from(veh.auto_pilot().next_lane().read())))
         .fmul_m(f32::from_bits(0x40AC_CCCD));
     let mut p2 = [
         c8(nl, 0).fadd(o2.fmul_m(ndy)).to_f32(),
@@ -639,8 +636,8 @@ fn curve_timing(veh: GPtr<u8>, cdx: f32, cdy: f32, ndx: f32, ndy: f32) {
         c8(cur, 2).fsub(x(o1).fmul_m(cdx)).to_f32(),
         0.0,
     ];
-    let s6 = xi(i32::from(rd::<i8>(veh, 0x3B6)));
-    let s5 = xi(i32::from(rd::<i8>(veh, 0x3B5)));
+    let s6 = xi(i32::from(veh.auto_pilot().next_direction().read()));
+    let s5 = xi(i32::from(veh.auto_pilot().current_direction().read()));
     let d2y = link_dir(nl, 9, s6).to_f32();
     let d2x = link_dir(nl, 8, s6).to_f32();
     let d1y = link_dir(cur, 9, s5).to_f32();
@@ -653,9 +650,9 @@ fn curve_timing(veh: GPtr<u8>, cdx: f32, cdy: f32, ndx: f32, ndy: f32) {
         d2x,
         d2y,
     ));
-    let v = ftol32(s.fmul(x(1000.0).fdiv_m(rd::<f32>(veh, 0x3C8))));
-    wr(veh, 0x3A0, v);
-    wr(veh, 0x3A0, if v > 10 { v } else { 10 });
+    let v = ftol32(s.fmul(x(1000.0).fdiv_m(veh.auto_pilot().speed().read())));
+    veh.auto_pilot().speed_scale_factor().write(v as u32);
+    veh.auto_pilot().speed_scale_factor().write(if v > 10 { v as u32 } else { 10 });
 }
 
 use crate::bindings::pick_next_node_randomly as pick_next_node_randomly_call;
@@ -674,13 +671,13 @@ orig! {
 /// (+0x41C, its position read three times), every other mission picks randomly and returns 0. The next node
 /// is not validated (as the bytes).
 #[hook(addr = 0x432B10, conv = cdecl, name = "CCarCtrl::PickNextNodeAccordingStrategy", expect = "83 EC 24 56 8B 74 24 2C")]
-pub fn pick_next_node_according_strategy(veh: GPtr<u8>) -> u8 {
-    let n = path_node(rd::<u32>(veh, 0x394));
-    wr(veh, 0x3D1, (rd::<u8>(n, 0x19) >> 4) & 3);
+pub fn pick_next_node_according_strategy(veh: Vehicle) -> u8 {
+    let n = path_node(veh.auto_pilot().starting_route_node().packed().read());
+    veh.auto_pilot().field_41().write(((rd::<u8>(n, 0x19) >> 4) & (3_i8 as u8)) as i8);
     if matches!(rd::<u8>(n, 0x1A) >> 4, 8 | 9) {
-        wr::<u8>(veh, 0x3D1, 0xFF);
+        veh.auto_pilot().field_41().write(-1);
     }
-    let m = i32::from(rd::<i8>(veh, 0x3BA));
+    let m = i32::from(veh.auto_pilot().car_mission().read() as i8);
     match m {
         2 | 4 | 0x2B => {
             let mut a = [0f32; 3];
@@ -694,29 +691,31 @@ pub fn pick_next_node_according_strategy(veh: GPtr<u8>) -> u8 {
             let y = crate::common::find_player_coors(lp(&mut c), -1)
                 .wrapping_index(1)
                 .read();
-            pick_next_node_to_chase_car_call(veh, pa.read(), y, z, pv)
+            pick_next_node_to_chase_car_call(veh.into(), pa.read(), y, z, pv)
         }
-        8 | 0xC => pick_next_node_to_follow_path_call(veh),
+        8 | 0xC => pick_next_node_to_follow_path_call(veh.into()),
         0xF | 0x11 | 0x34 | 0x36 | 0x3D | 0x41..=0x44 => {
-            let t = rd::<GPtr<u8>>(veh, 0x41C);
-            let p = entity_pos(t);
+            let t = veh.auto_pilot().target_entity().get();
+            let p = entity_pos(t.into());
             pick_next_node_to_chase_car_call(
-                veh,
+                veh.into(),
                 p.read(),
                 p.wrapping_index(1).read(),
                 p.wrapping_index(2).read(),
-                t,
+                t.into(),
             )
         }
         _ => {
-            pick_next_node_randomly_call(veh);
+            pick_next_node_randomly_call(veh.into());
             0
         }
     }
 }
 
 use crate::bindings::stop_car_if_nodes_are_invalid;
+
 use crate::bindings::do_path_search;
+
 
 /// `ThePaths` (0x96F050).
 fn the_paths() -> GPtr<u8> {
@@ -727,18 +726,18 @@ use sa_core::field::gf as kf;
 
 /// `CWeather::WeatherRegion` is countryside (0) or desert (4).
 fn countryside() -> bool {
-    matches!(g::<i16>(0xC81314).read(), 0 | 4)
+    matches!(sa_world::world::common::WEATHER_REGION.get(), 0 | 4)
 }
 
 /// The lane clamp shared by the node pickers: `min((i8)nextLane, lanes - 1)`, 0 when not positive.
-fn clamp_next_lane(veh: GPtr<u8>, lanes: i32) {
-    let mut l = i32::from(rd::<i8>(veh, 0x3B8));
+fn clamp_next_lane(veh: Vehicle, lanes: i32) {
+    let mut l = i32::from(veh.auto_pilot().next_lane().read());
     if l >= lanes - 1 {
         l = lanes - 1;
     }
-    wr(veh, 0x3B8, l as u8);
+    veh.auto_pilot().next_lane().write(l as u8 as i8);
     if (l as u8 as i8) <= 0 {
-        wr::<u8>(veh, 0x3B8, 0);
+        veh.auto_pilot().next_lane().write(0);
     }
 }
 
@@ -751,14 +750,10 @@ fn link_dist2(c: GPtr<u8>, xl: GPtr<u8>) -> X87 {
 
 /// The commit step shared by the chase / follow pickers' link bookkeeping: previous ← current, current ←
 /// next link, the curve timer, the direction and lane bytes.
-fn shift_links(veh: GPtr<u8>) {
-    wr(
-        veh,
-        0x39C,
-        rd::<u32>(veh, 0x39C).wrapping_add(rd::<u32>(veh, 0x3A0)),
-    );
-    wr(veh, 0x3A8, rd::<u16>(veh, 0x3A4));
-    wr(veh, 0x3A4, rd::<u16>(veh, 0x3A6));
+fn shift_links(veh: Vehicle) {
+    veh.auto_pilot().curve_start_time().write((veh.auto_pilot().curve_start_time().read() as u32).wrapping_add(veh.auto_pilot().speed_scale_factor().read()) as i32);
+    veh.auto_pilot().previous_path_node_info().packed().write(veh.auto_pilot().current_path_node_info().packed().read());
+    veh.auto_pilot().current_path_node_info().packed().write(veh.auto_pilot().next_path_node_info().packed().read());
 }
 
 /// `CCarCtrl::PickNextNodeToChaseCar(CVehicle*, float x, float y, float z, CEntity*)` (0x426EF0): a two-node
@@ -772,14 +767,14 @@ fn shift_links(veh: GPtr<u8>) {
 /// argument is not read. With no acceptable link the chosen node keeps area 0xFFFF and the node word of
 /// the uninitialised local `[entry ESP - 0x3A]`: read from the footprint snapshot.
 #[hook(addr = 0x426EF0, conv = cdecl, name = "CCarCtrl::PickNextNodeToChaseCar", expect = "83 EC 40 53 55", footprint = 0x100)]
-pub fn pick_next_node_to_chase_car(veh: GPtr<u8>, dx: f32, dy: f32, dz: f32, _target: GPtr<u8>) -> u8 {
+pub fn pick_next_node_to_chase_car(veh: Vehicle, dx: f32, dy: f32, dz: f32, _target: GPtr<u8>) -> u8 {
     let mut res = [0xFFFFu32; 2];
-    let seed = rd::<u16>(veh, 0x45E);
+    let seed = veh.forced_random_route_seed().read() as u16;
     if seed != 0 {
         sa_core::orig::at_site(0x42_6F33, || sa_core::crt::srand(u32::from(seed)));
     }
-    let prev = rd::<u32>(veh, 0x390);
-    let s = rd::<u32>(veh, 0x394);
+    let prev = veh.auto_pilot().current_address().packed().read();
+    let s = veh.auto_pilot().starting_route_node().packed().read();
     let max_dist = if countryside() {
         50.0
     } else {
@@ -807,8 +802,8 @@ pub fn pick_next_node_to_chase_car(veh: GPtr<u8>, dx: f32, dy: f32, dz: f32, _ta
         GPtr::NULL,
         f32::from_bits(0x4974_23FE),
         0,
-        g::<u32>(0x8A5F44).read(),
-        u32::from(rd::<i16>(veh, 0x22) == 0x21B),
+        crate::pathfind::FORBIDDEN_NONE.get(),
+        u32::from((veh.model_index().read() as i16) == 0x21B),
         0,
     );
     let count = count[0];
@@ -816,7 +811,7 @@ pub fn pick_next_node_to_chase_car(veh: GPtr<u8>, dx: f32, dy: f32, dz: f32, _ta
         if count == 0 {
             return 1;
         }
-        let v = entity_pos(veh);
+        let v = entity_pos(veh.into());
         let a = x(dx).fsub_m(v.read());
         let b = x(dy).fsub_m(v.wrapping_index(1).read());
         let d = b.fmul(b).fadd(a.fmul(a)).fsqrt().fmul_m(3.0);
@@ -848,7 +843,7 @@ pub fn pick_next_node_to_chase_car(veh: GPtr<u8>, dx: f32, dy: f32, dz: f32, _ta
     let (chosen, k) = match chosen {
         Some(c) => c,
         None => {
-            let v = entity_pos(veh);
+            let v = entity_pos(veh.into());
             let target = X87::from_f64_exact(crate::common::get_atan_of_xy(
                 x(dx).fsub_m(v.read()).to_f32(),
                 x(dy).fsub_m(v.wrapping_index(1).read()).to_f32(),
@@ -892,68 +887,62 @@ pub fn pick_next_node_to_chase_car(veh: GPtr<u8>, dx: f32, dy: f32, dz: f32, _ta
             (chosen, best_k)
         }
     };
-    let old_cur = rd::<u32>(veh, 0x390);
-    wr(veh, 0x390, rd::<u32>(veh, 0x394));
-    wr(veh, 0x398, old_cur);
-    wr(veh, 0x394, chosen);
-    let b5 = rd::<u8>(veh, 0x3B5);
+    let old_cur = veh.auto_pilot().current_address().packed().read();
+    wr(veh.into(), 0x390, veh.auto_pilot().starting_route_node().packed().read());
+    wr(veh.into(), 0x398, old_cur);
+    wr(veh.into(), 0x394, chosen);
+    let b5 = veh.auto_pilot().current_direction().read() as u8;
     shift_links(veh);
-    wr(veh, 0x3B5, rd::<u8>(veh, 0x3B6));
-    wr(veh, 0x3B7, rd::<u8>(veh, 0x3B8));
-    wr(veh, 0x3B4, b5);
-    wr(
-        veh,
-        0x3A6,
-        navi_link_at(s_area, base.wrapping_add(i32::from(k as i16))),
-    );
-    if stop_car_if_nodes_are_invalid(veh) != 0 {
+    veh.auto_pilot().current_direction().write((veh.auto_pilot().next_direction().read() as u8) as i8);
+    veh.auto_pilot().current_lane().write((veh.auto_pilot().next_lane().read() as u8) as i8);
+    veh.auto_pilot().previous_direction().write(b5 as i8);
+    veh.auto_pilot().next_path_node_info().packed().write(navi_link_at(s_area, base.wrapping_add(i32::from(k as i16))));
+    if stop_car_if_nodes_are_invalid(veh.into()) != 0 {
         return 1;
     }
-    let nn = rd::<u32>(veh, 0x394);
+    let nn = veh.auto_pilot().starting_route_node().packed().read();
     let (sa, na) = (s & 0xFFFF, nn & 0xFFFF);
     let less = sa < na || (sa == na && (s >> 16) < (nn >> 16));
-    let xb = rd::<u8>(navi_link(rd::<u16>(veh, 0x3A6)), 0xB);
-    wr::<i8>(veh, 0x3B6, if less { -1 } else { 1 });
+    let xb = rd::<u8>(navi_link(veh.auto_pilot().next_path_node_info().packed().read()), 0xB);
+    veh.auto_pilot().next_direction().write(if less { -1 } else { 1 });
     let lanes = i32::from(if less { xb & 7 } else { (xb >> 3) & 7 });
-    let c = navi_link(rd::<u16>(veh, 0x3A4));
-    let xl = navi_link(rd::<u16>(veh, 0x3A6));
+    let c = navi_link(veh.auto_pilot().current_path_node_info().packed().read());
+    let xl = navi_link(veh.auto_pilot().next_path_node_info().packed().read());
     if !link_dist2(c, xl).fcom(x(256.0)).test_any(0x41)
         && !matches!(
-            rd::<u8>(veh, 0x3BA),
+            veh.auto_pilot().car_mission().read(),
             2 | 4 | 0xF | 0x34 | 0x11 | 0x36 | 0x2B | 0x3D
         )
     {
-        let cd = rd::<u8>(veh, 0x3E0).wrapping_sub(1);
-        wr(veh, 0x3E0, cd);
+        let cd = (veh.auto_pilot().field_50().read() as u8).wrapping_sub(1);
+        veh.auto_pilot().field_50().write(cd as i8);
         if cd == 0 {
-            wr(veh, 0x3E0, ((rand_at(0x42765C) as u8) & 3).wrapping_add(4));
+            veh.auto_pilot().field_50().write(((rand_at(0x42765C) as u8) & 3).wrapping_add(4) as i8);
             let r = rand_at(0x42766B);
-            let l = rd::<u8>(veh, 0x3B8);
-            wr(
-                veh,
-                0x3B8,
-                if r < 0x3FFF {
-                    l.wrapping_add(1)
+            let l = veh.auto_pilot().next_lane().read() as u8;
+            veh.auto_pilot().next_lane().write(if r < 0x3FFF {
+                    l.wrapping_add(1) as i8
                 } else {
-                    l.wrapping_sub(1)
-                },
-            );
+                    l.wrapping_sub(1) as i8
+                });
         }
     }
     clamp_next_lane(veh, lanes);
-    let flags = rd::<u8>(veh, 0x3DB);
+    let flags = veh.auto_pilot().car_ctrl_flags().read().bits();
     if flags & 8 != 0 {
-        wr::<u8>(veh, 0x3B8, 0);
-    } else if flags & 0x10 != 0 || rd::<i32>(veh, 0x594) == 10 {
-        wr(veh, 0x3B8, if lanes - 1 < 0 { 0 } else { (lanes - 1) as u8 });
+        veh.auto_pilot().next_lane().write(0);
+    } else if flags & 0x10 != 0 || veh.sub_kind().read().into_raw() == 10 {
+        veh.auto_pilot().next_lane().write(if lanes - 1 < 0 { 0 } else { (lanes - 1) as u8 as i8 });
     }
-    one_way_lane_offset(navi_link(rd::<u16>(veh, 0x3A4)));
-    one_way_lane_offset(navi_link(rd::<u16>(veh, 0x3A6)));
+    one_way_lane_offset(navi_link(veh.auto_pilot().current_path_node_info().packed().read()));
+    one_way_lane_offset(navi_link(veh.auto_pilot().next_path_node_info().packed().read()));
     0
 }
 
 use crate::bindings::remove_one_path_node;
+
 use crate::bindings::switch_vehicle_to_real_physics;
+
 
 /// `CCarCtrl::PickNextNodeToFollowPath(CVehicle*)` (0x427740): with no stored path nodes (+0x418 <= 0) an
 /// eight-node `DoPathSearch` from the vehicle to its destination (+0x3EC; same-lane-only from flag 0x40 of
@@ -966,25 +955,25 @@ use crate::bindings::switch_vehicle_to_real_physics;
 // Unhookable: protection code reads and calls its entry dwords as data (0x146C35E, 0x146C570, 0x146C585 `call [0x427744]`, ...; sa-hook every_hook_installs_on_the_exe).
 // Registered for phase B only (`#[native]`, INTRO-2: the Ballas car of the intro follows its path).
 #[native(addr = 0x427740, conv = cdecl, name = "CCarCtrl::PickNextNodeToFollowPath")]
-pub fn pick_next_node_to_follow_path(veh: GPtr<u8>) -> u8 {
-    let seed = rd::<u16>(veh, 0x45E);
+pub fn pick_next_node_to_follow_path(veh: Vehicle) -> u8 {
+    let seed = veh.forced_random_route_seed().read() as u16;
     if seed != 0 {
         sa_core::orig::at_site(0x42_7760, || sa_core::crt::srand(u32::from(seed)));
     }
-    let s0 = rd::<u32>(veh, 0x394);
-    let count = veh.byte_add(0x418).cast::<i16>();
-    let nodes = veh.byte_add(0x3F8).cast::<u32>();
-    let ap = veh.byte_add(0x390);
+    let s0 = veh.auto_pilot().starting_route_node().packed().read();
+    let count = veh.ptr().byte_add(0x418).cast::<i16>();
+    let nodes = veh.ptr().byte_add(0x3F8).cast::<u32>();
+    let ap = veh.ptr().byte_add(0x390);
     if count.read() <= 0 {
-        let v = entity_pos(veh);
-        let d = veh.byte_add(0x3EC).cast::<f32>();
+        let v = entity_pos(veh.into());
+        let d = veh.ptr().byte_add(0x3EC).cast::<f32>();
         do_path_search(
             the_paths(),
             0,
             v.read(),
             v.wrapping_index(1).read(),
             v.wrapping_index(2).read(),
-            rd::<u32>(veh, 0x394),
+            veh.auto_pilot().starting_route_node().packed().read(),
             d.read(),
             d.wrapping_index(1).read(),
             d.wrapping_index(2).read(),
@@ -995,16 +984,16 @@ pub fn pick_next_node_to_follow_path(veh: GPtr<u8>) -> u8 {
             f32::from_bits(0x4974_23FE),
             GPtr::NULL,
             f32::from_bits(0x4974_23FE),
-            u32::from((rd::<u8>(veh, 0x3DB) >> 6) & 1),
-            g::<u32>(0x8A5F44).read(),
-            u32::from(rd::<i16>(veh, 0x22) == 0x21B),
+            u32::from((veh.auto_pilot().car_ctrl_flags().read().bits() >> 6) & 1),
+            crate::pathfind::FORBIDDEN_NONE.get(),
+            u32::from((veh.model_index().read() as i16) == 0x21B),
             0,
         );
         if count.read() < 2 {
             return 1;
         }
         for _ in 0..2 {
-            if nodes.read() == rd::<u32>(veh, 0x394) {
+            if nodes.read() == veh.auto_pilot().starting_route_node().packed().read() {
                 remove_one_path_node(ap);
             }
         }
@@ -1013,67 +1002,59 @@ pub fn pick_next_node_to_follow_path(veh: GPtr<u8>) -> u8 {
         }
     }
     let first = nodes.read();
-    let old_next = rd::<u32>(veh, 0x394);
-    let old_cur = rd::<u32>(veh, 0x390);
-    wr(veh, 0x394, first);
-    wr(veh, 0x398, old_cur);
-    wr(veh, 0x390, old_next);
+    let old_next = veh.auto_pilot().starting_route_node().packed().read();
+    let old_cur = veh.auto_pilot().current_address().packed().read();
+    wr(veh.into(), 0x394, first);
+    wr(veh.into(), 0x398, old_cur);
+    wr(veh.into(), 0x390, old_next);
     remove_one_path_node(ap);
-    let b5 = rd::<u8>(veh, 0x3B5);
+    let b5 = veh.auto_pilot().current_direction().read() as u8;
     shift_links(veh);
-    wr(veh, 0x3B5, rd::<u8>(veh, 0x3B6));
-    wr(veh, 0x3B4, b5);
-    wr(veh, 0x3B7, rd::<u8>(veh, 0x3B8));
-    let s = rd::<u32>(veh, 0x390);
+    veh.auto_pilot().current_direction().write((veh.auto_pilot().next_direction().read() as u8) as i8);
+    veh.auto_pilot().previous_direction().write(b5 as i8);
+    veh.auto_pilot().current_lane().write((veh.auto_pilot().next_lane().read() as u8) as i8);
+    let s = veh.auto_pilot().current_address().packed().read();
     let base = i32::from(rd::<i16>(path_node(s), 0x10));
-    let target = rd::<u32>(veh, 0x394);
+    let target = veh.auto_pilot().starting_route_node().packed().read();
     let mut k: i32 = 0;
     while node_link_at(area_of(s), base.wrapping_add(i32::from(k as i16))) != target {
         k = k.wrapping_add(1);
     }
-    wr(
-        veh,
-        0x3A6,
-        navi_link_at(area_of(s), base.wrapping_add(i32::from(k as i16))),
-    );
+    veh.auto_pilot().next_path_node_info().packed().write(navi_link_at(area_of(s), base.wrapping_add(i32::from(k as i16))));
     let (sa, na) = (s0 & 0xFFFF, target & 0xFFFF);
     let less = sa < na || (sa == na && (s0 >> 16) < (target >> 16));
-    let xb = rd::<u8>(navi_link(rd::<u16>(veh, 0x3A6)), 0xB);
-    wr::<i8>(veh, 0x3B6, if less { -1 } else { 1 });
+    let xb = rd::<u8>(navi_link(veh.auto_pilot().next_path_node_info().packed().read()), 0xB);
+    veh.auto_pilot().next_direction().write(if less { -1 } else { 1 });
     let lanes = i32::from(if less { (xb >> 3) & 7 } else { xb & 7 });
-    let cur = navi_link(rd::<u16>(veh, 0x3A4));
-    let s5 = xi(i32::from(rd::<i8>(veh, 0x3B5)));
+    let cur = navi_link(veh.auto_pilot().current_path_node_info().packed().read());
+    let s5 = xi(i32::from(veh.auto_pilot().current_direction().read()));
     let cdx = link_dir(cur, 8, s5).to_f32();
     let cdy = link_dir(cur, 9, s5).to_f32();
-    let nl = navi_link(rd::<u16>(veh, 0x3A6));
-    let s6 = xi(i32::from(rd::<i8>(veh, 0x3B6)));
+    let nl = navi_link(veh.auto_pilot().next_path_node_info().packed().read());
+    let s6 = xi(i32::from(veh.auto_pilot().next_direction().read()));
     let ndx = link_dir(nl, 8, s6).to_f32();
     let ndy = link_dir(nl, 9, s6).to_f32();
     if !link_dist2(cur, nl).fcom(x(256.0)).test_any(0x41) && rand_at(0x427C79) & 0x600 == 0 {
         let r = rand_at(0x427C83);
-        let l = rd::<u8>(veh, 0x3B8);
-        wr(
-            veh,
-            0x3B8,
-            if r < 0x3FFF {
-                l.wrapping_add(1)
+        let l = veh.auto_pilot().next_lane().read() as u8;
+        veh.auto_pilot().next_lane().write(if r < 0x3FFF {
+                l.wrapping_add(1) as i8
             } else {
-                l.wrapping_sub(1)
-            },
-        );
+                l.wrapping_sub(1) as i8
+            });
     }
     clamp_next_lane(veh, lanes);
-    let flags = rd::<u8>(veh, 0x3DB);
+    let flags = veh.auto_pilot().car_ctrl_flags().read().bits();
     if flags & 8 != 0 {
-        wr::<u8>(veh, 0x3B8, 0);
+        veh.auto_pilot().next_lane().write(0);
     } else if flags & 0x10 != 0 {
-        wr(veh, 0x3B8, if lanes - 1 < 0 { 0 } else { (lanes - 1) as u8 });
+        veh.auto_pilot().next_lane().write(if lanes - 1 < 0 { 0 } else { (lanes - 1) as u8 as i8 });
     }
     curve_timing(veh, cdx, cdy, ndx, ndy);
-    let n = rd::<u32>(veh, 0x394);
+    let n = veh.auto_pilot().starting_route_node().packed().read();
     if !path_nodes(area_of(n)).is_null() && rd::<u8>(path_node(n), 0x1A) & 0xF0 == 0x20 {
         switch_vehicle_to_real_physics(veh);
-        wr::<u8>(veh, 0x3BA, 0x2D);
+        veh.auto_pilot().car_mission().write(0x2D);
     }
     0
 }
@@ -1105,16 +1086,16 @@ fn dest_moved(veh: GPtr<u8>, c: GPtr<f32>, k: f32) -> bool {
 
 /// The shared "new mission" prologue: driving style, temp action cleared, cruise speed 20 when asked,
 /// mission start time now, status physics unless ghost (6).
-fn start_goto(veh: GPtr<u8>, style: u8, cruise: u8) {
-    wr(veh, 0x3B9, style);
-    wr::<u8>(veh, 0x3BB, 0);
+fn start_goto(veh: Vehicle, style: u8, cruise: u8) {
+    veh.auto_pilot().car_driving_style().write(style);
+    veh.auto_pilot().temp_action().write(0);
     if cruise != 0 {
-        wr::<u8>(veh, 0x3D0, 0x14);
+        veh.auto_pilot().cruise_speed().write(0x14);
     }
-    wr(veh, 0x3AC, now());
-    let s = rd::<u8>(veh, 0x36);
+    veh.auto_pilot().time_to_start_mission().write(now());
+    let s = rd::<u8>(veh.into(), 0x36);
     if s & 0xF8 != 0x60 {
-        wr(veh, 0x36, (s & 7) | 0x18);
+        wr(veh.into(), 0x36, (s & 7) | 0x18);
     }
 }
 
@@ -1130,81 +1111,81 @@ fn set_dest(veh: GPtr<u8>, c: GPtr<f32>) {
 /// position instead); otherwise a new go-to mission (9 when `JoinCarWithRoadSystemGotoCoors` says straight
 /// line, else 8). Returns the 2D distance from the vehicle to the target.
 #[hook(addr = 0x41CE30, conv = cdecl, name = "CCarAI::GetCarToGoToCoors", expect = "53 56 8B 74 24 0C")]
-pub fn get_car_to_go_to_coors(veh: GPtr<u8>, c: GPtr<f32>, style: u8, cruise: u8) -> X87 {
-    let m = rd::<u8>(veh, 0x3BA);
+pub fn get_car_to_go_to_coors(veh: Vehicle, c: GPtr<f32>, style: u8, cruise: u8) -> X87 {
+    let m = veh.auto_pilot().car_mission().read();
     let keep = match m {
         0x2D | 0x2E | 0x31 | 0x32 => true,
-        8 | 9 => !dest_moved(veh, c, 5.0),
+        8 | 9 => !dest_moved(veh.into(), c, 5.0),
         _ => false,
     };
     if !keep {
         start_goto(veh, style, cruise);
-        let j = join_car_with_road_system_goto_coors(veh, c.cast::<u32>(), 0, 0);
-        wr(veh, 0x3BA, u8::from(j != 0) + 8);
+        let j = join_car_with_road_system_goto_coors(veh.into(), c.cast::<u32>(), 0, 0);
+        veh.auto_pilot().car_mission().write(u8::from(j != 0) + 8);
     }
-    dist2d_to(veh, c)
+    dist2d_to(veh.into(), c)
 }
 
 /// `CCarAI::GetCarToGoToCoorsStraightLine(CVehicle*, const CVector&, eCarDrivingStyle, bool)` (0x41CFB0, ST0):
 /// mission 9 only moves the destination when it is more than 2 away (x or y); otherwise a new straight-line
 /// mission 9 to the target (no road-system join).
 #[hook(addr = 0x41CFB0, conv = cdecl, name = "CCarAI::GetCarToGoToCoorsStraightLine", expect = "8B 4C 24 04 8A 81 BA 03 00 00")]
-pub fn get_car_to_go_to_coors_straight_line(veh: GPtr<u8>, c: GPtr<f32>, style: u8, cruise: u8) -> X87 {
-    if rd::<u8>(veh, 0x3BA) == 9 {
-        if dest_moved(veh, c, 2.0) {
-            set_dest(veh, c);
+pub fn get_car_to_go_to_coors_straight_line(veh: Vehicle, c: GPtr<f32>, style: u8, cruise: u8) -> X87 {
+    if veh.auto_pilot().car_mission().read() == 9 {
+        if dest_moved(veh.into(), c, 2.0) {
+            set_dest(veh.into(), c);
         }
     } else {
         start_goto(veh, style, cruise);
-        set_dest(veh, c);
-        wr::<u8>(veh, 0x3BA, 9);
+        set_dest(veh.into(), c);
+        veh.auto_pilot().car_mission().write(9);
     }
-    dist2d_to(veh, c)
+    dist2d_to(veh.into(), c)
 }
 
 /// `CCarAI::GetCarToGoToCoorsAccurate(CVehicle*, const CVector&, eCarDrivingStyle, bool)` (0x41D0E0, ST0):
 /// missions 0xC / 0xD move the destination when it is more than 2 away; otherwise a new accurate go-to
 /// (0xD straight line from `JoinCarWithRoadSystemGotoCoors`, else 0xC).
 // Unhookable: protection code calls through its entry dwords as data (`call [0x41D0E0]` at 0x1463AE5, 0x1463B0F, 0x146955E; sa-hook every_hook_installs_on_the_exe).
-pub fn get_car_to_go_to_coors_accurate(veh: GPtr<u8>, c: GPtr<f32>, style: u8, cruise: u8) -> X87 {
-    if matches!(rd::<u8>(veh, 0x3BA), 0xC | 0xD) {
-        if dest_moved(veh, c, 2.0) {
-            set_dest(veh, c);
+pub fn get_car_to_go_to_coors_accurate(veh: Vehicle, c: GPtr<f32>, style: u8, cruise: u8) -> X87 {
+    if matches!(veh.auto_pilot().car_mission().read(), 0xC | 0xD) {
+        if dest_moved(veh.into(), c, 2.0) {
+            set_dest(veh.into(), c);
         }
     } else {
         start_goto(veh, style, cruise);
-        let j = join_car_with_road_system_goto_coors(veh, c.cast::<u32>(), 0, 0);
-        wr(veh, 0x3BA, u8::from(j != 0) + 0xC);
+        let j = join_car_with_road_system_goto_coors(veh.into(), c.cast::<u32>(), 0, 0);
+        veh.auto_pilot().car_mission().write(u8::from(j != 0) + 0xC);
     }
-    dist2d_to(veh, c)
+    dist2d_to(veh.into(), c)
 }
 
 /// `CCarAI::GetCarToGoToCoorsRacing(CVehicle*, const CVector&, eCarDrivingStyle, bool)` (0x41D210, ST0):
 /// missions 0x21 / 9 move the destination when it is more than 2 away; otherwise destination, mission 0x21
 /// and a `JoinCarWithRoadSystemGotoCoors` whose result is ignored.
 #[hook(addr = 0x41D210, conv = cdecl, name = "CCarAI::GetCarToGoToCoorsRacing", expect = "53 56 8B 74 24 0C")]
-pub fn get_car_to_go_to_coors_racing(veh: GPtr<u8>, c: GPtr<f32>, style: u8, cruise: u8) -> X87 {
-    if matches!(rd::<u8>(veh, 0x3BA), 0x21 | 9) {
-        if dest_moved(veh, c, 2.0) {
-            set_dest(veh, c);
+pub fn get_car_to_go_to_coors_racing(veh: Vehicle, c: GPtr<f32>, style: u8, cruise: u8) -> X87 {
+    if matches!(veh.auto_pilot().car_mission().read(), 0x21 | 9) {
+        if dest_moved(veh.into(), c, 2.0) {
+            set_dest(veh.into(), c);
         }
     } else {
         start_goto(veh, style, cruise);
-        set_dest(veh, c);
-        wr::<u8>(veh, 0x3BA, 0x21);
-        join_car_with_road_system_goto_coors(veh, c.cast::<u32>(), 0, 0);
+        set_dest(veh.into(), c);
+        veh.auto_pilot().car_mission().write(0x21);
+        join_car_with_road_system_goto_coors(veh.into(), c.cast::<u32>(), 0, 0);
     }
-    dist2d_to(veh, c)
+    dist2d_to(veh.into(), c)
 }
 
 /// `CCarAI::GetCarToParkAtCoors(CVehicle*, const CVector&)` (0x41D350, ST0): `GetCarToGoToCoors(veh, c, 0,
 /// true)` (result dropped), +0x42C bit 2, cruise speed 10, the 2D distance.
 #[hook(addr = 0x41D350, conv = cdecl, name = "CCarAI::GetCarToParkAtCoors", expect = "53 56 8B 74 24 0C")]
-pub fn get_car_to_park_at_coors(veh: GPtr<u8>, c: GPtr<f32>) -> X87 {
-    get_car_to_go_to_coors_call(veh, c.cast::<f32>(), 0, 1);
-    wr(veh, 0x42C, rd::<u8>(veh, 0x42C) | 4);
-    wr::<u8>(veh, 0x3D0, 0xA);
-    dist2d_to(veh, c)
+pub fn get_car_to_park_at_coors(veh: Vehicle, c: GPtr<f32>) -> X87 {
+    get_car_to_go_to_coors_call(veh.into(), c.cast::<f32>(), 0, 1);
+    veh.vehicle_flags2().byte_insert(VehicleFlags2::PARKING);
+    veh.auto_pilot().cruise_speed().write(0xA);
+    dist2d_to(veh.into(), c)
 }
 
 use sa_stream::bindings::find_player_wanted;
@@ -1258,8 +1239,8 @@ pub fn entities_go_head_on(a: GPtr<u8>, b: GPtr<u8>) -> u8 {
 /// or `CCullZones::NoPolice()`: `JoinCarWithRoadSystem`, +0x42D bit 7 cleared, mission 1 (cruise), driving
 /// style 0, mission 0 in a no-police zone.
 #[hook(addr = 0x41BFA0, conv = cdecl, name = "CCarAI::BackToCruisingIfNoWantedLevel", expect = "E9 3B 53 14 01")]
-pub fn back_to_cruising_if_no_wanted_level(veh: GPtr<u8>) {
-    if rd::<u8>(veh, 0x428) & 1 == 0 {
+pub fn back_to_cruising_if_no_wanted_level(veh: Vehicle) {
+    if !veh.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER) {
         return;
     }
     let join = rd::<u8>(find_player_wanted(-1), 0x1E) & 4 != 0 || {
@@ -1276,12 +1257,12 @@ pub fn back_to_cruising_if_no_wanted_level(veh: GPtr<u8>) {
     if !join {
         return;
     }
-    join_car_with_road_system_call(veh);
-    wr::<u8>(veh, 0x3BA, 1);
-    wr::<u8>(veh, 0x3B9, 0);
-    wr(veh, 0x42D, rd::<u8>(veh, 0x42D) & 0x7F);
+    join_car_with_road_system_call(veh.into());
+    veh.auto_pilot().car_mission().write(1);
+    veh.auto_pilot().car_driving_style().write(0);
+    veh.vehicle_flags2().byte_remove(VehicleFlags2::SIREN_OR_ALARM);
     if cull_zones_no_police() != 0 {
-        wr::<u8>(veh, 0x3BA, 0);
+        veh.auto_pilot().car_mission().write(0);
     }
 }
 
@@ -1303,7 +1284,7 @@ pub fn lt_k(v: X87, k: f32) -> bool {
 /// on foot < 20 → 5, < 40 → 13, else 25; level 2 in a vehicle < 10 → 27, < 20 → 30, else 34; on foot < 20 →
 /// 5, < 40 → 18, else 34. Then a player on foot moving slower than 0.07 within 30 caps it at 10.
 #[hook(addr = 0x41D3D0, conv = cdecl, name = "CCarAI::MellowOutChaseSpeed", expect = "83 EC 10 56 57")]
-pub fn mellow_out_chase_speed(veh: GPtr<u8>) {
+pub fn mellow_out_chase_speed(veh: Vehicle) {
     // the original reads the wanted level a second time for the level 2 test
     let table: Option<[u8; 6]> = if rd::<i32>(find_player_wanted(-1), 0x2C) == 1 {
         Some([0xF, 0x16, 0x19, 5, 0xD, 0x19])
@@ -1315,7 +1296,7 @@ pub fn mellow_out_chase_speed(veh: GPtr<u8>) {
     if let Some(t) = table {
         let mut p = [0f32; 3];
         let pp = crate::common::find_player_coors(lp(&mut p), -1);
-        let d = dist3(entity_pos(veh), pp).to_f32();
+        let d = dist3(entity_pos(veh.into()), pp).to_f32();
         let s = if !find_player_vehicle(-1, 0).is_null() {
             if lt_k(x(d), kf(0x85862C)) {
                 t[0]
@@ -1331,16 +1312,16 @@ pub fn mellow_out_chase_speed(veh: GPtr<u8>) {
         } else {
             t[5]
         };
-        wr(veh, 0x3D0, s);
+        veh.auto_pilot().cruise_speed().write(s);
     }
     if !find_player_vehicle(-1, 0).is_null() {
         return;
     }
-    let ped = crate::common::find_player_ped(-1);
+    let ped = Ped::from(crate::common::find_player_ped(-1));
     let (sx, sy, sz) = (
-        x(rd::<f32>(ped, 0x44)),
-        x(rd::<f32>(ped, 0x48)),
-        x(rd::<f32>(ped, 0x4C)),
+        x(ped.move_speed().x().read()),
+        x(ped.move_speed().y().read()),
+        x(ped.move_speed().z().read()),
     );
     let speed = sx.fmul(sx).fadd(sy.fmul(sy)).fadd(sz.fmul(sz)).fsqrt();
     if !lt_k(speed, kf(0x858CA8)) {
@@ -1348,11 +1329,11 @@ pub fn mellow_out_chase_speed(veh: GPtr<u8>) {
     }
     let mut p = [0f32; 3];
     let pp = crate::common::find_player_coors(lp(&mut p), -1);
-    if !lt_k(dist3(pp, entity_pos(veh)), kf(0x858CA4)) {
+    if !lt_k(dist3(pp, entity_pos(veh.into())), kf(0x858CA4)) {
         return;
     }
-    let c = rd::<u8>(veh, 0x3D0);
-    wr(veh, 0x3D0, if c < 0xA { c } else { 0xA });
+    let c = veh.auto_pilot().cruise_speed().read();
+    veh.auto_pilot().cruise_speed().write(if c < 0xA { c } else { 0xA });
 }
 
 /// `CCarAI::MakeWayForCarWithSiren(CVehicle* siren)` (0x41D660): when the siren car moves faster (2D) than
@@ -1371,7 +1352,7 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
     if lt_k(x(speed), kf(0x858B1C)) {
         return;
     }
-    let pool = g::<GPtr<u8>>(0xB74494).read();
+    let pool = sa_core::pool::VEHICLE_POOL.get().cast::<u8>();
     let size = rd::<i32>(pool, 8);
     if size == 0 {
         return;
@@ -1388,34 +1369,34 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
         if (flags.byte_add(i as isize).read() as i8) < 0 {
             continue;
         }
-        let v = objects.byte_add(i as isize * 0xA18);
+        let v = Vehicle::from(objects.byte_add(i as isize * 0xA18));
         if v.is_null() {
             continue;
         }
-        let ty = rd::<u32>(v, 0x590);
+        let ty = v.kind().read().into_raw() as u32;
         if ty != 0 && ty != 9 {
             continue;
         }
-        let b36 = rd::<u8>(v, 0x36);
+        let b36 = rd::<u8>(v.into(), 0x36);
         let status = b36 >> 3;
         if status != 2 && status != 3 {
             continue;
         }
-        if rd::<u8>(v, 0x4A4) != 1 {
+        if v.created_by().read() != 1 {
             continue;
         }
-        let f428 = rd::<u8>(v, 0x428);
+        let f428 = rd::<u8>(v.into(), 0x428);
         if f428 & 1 != 0 {
             continue;
         }
-        let drv = rd::<GPtr<u8>>(v, 0x460);
-        if !drv.is_null() && rd::<u8>(drv, 0x484) != 1 {
+        let drv = v.driver().get();
+        if !drv.is_null() && drv.created_by().read() != 1 {
             continue;
         }
-        if v == siren || f428 & 6 != 0 || rd::<u8>(v, 0x42E) & 8 != 0 || vehicle_class(v) == 5 {
+        if v == siren || f428 & 6 != 0 || v.vehicle_flags2().byte_intersects(VehicleFlags2::MAD_DRIVER) || vehicle_class(v) == 5 {
             continue;
         }
-        let vp = entity_pos(v);
+        let vp = entity_pos(v.into());
         let mut dz = x(sp.wrapping_index(2).read()).fsub_m(vp.wrapping_index(2).read());
         if !dz.fcom(x(0.0)).test_parity(0x05) {
             dz = dz.fchs();
@@ -1437,8 +1418,8 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
         {
             continue;
         }
-        let vvx = rd::<f32>(v, 0x44);
-        let vvy = rd::<f32>(v, 0x48);
+        let vvx = v.move_speed().x().read();
+        let vvy = v.move_speed().y().read();
         if x(vvy)
             .fmul_m(vvy)
             .fadd(x(vvx).fmul_m(vvx))
@@ -1456,10 +1437,10 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
                 .test_parity(0x05)
         };
         let wait = |ms: u32| {
-            let t = rd::<u8>(v, 0x3BB);
+            let t = v.auto_pilot().temp_action().read();
             if t != 1 && t != 0x18 {
-                wr::<u8>(v, 0x3BB, 1);
-                wr(v, 0x3BC, now().wrapping_add(ms));
+                v.auto_pilot().temp_action().write(1);
+                v.auto_pilot().temp_action_time().write(now().wrapping_add(ms));
             }
         };
         let ahead = x(dy).fmul_m(diry).fadd(x(dx).fmul_m(dirx)).fdiv_m(dist);
@@ -1469,10 +1450,10 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
             }
             continue;
         }
-        let m = rd::<GPtr<u8>>(v, 0x14);
+        let m = v.matrix().get();
         let f = x(diry)
-            .fmul_m(rd::<f32>(m, 0x14))
-            .fadd(x(dirx).fmul_m(rd::<f32>(m, 0x10)))
+            .fmul_m(m.forward().y().read())
+            .fadd(x(dirx).fmul_m(m.forward().x().read()))
             .to_f32();
         let crossing = x(f).fcom(x(kf(0x858CB0))).test_any(0x41) && !lt_k(x(f), kf(0x858CAC));
         if crossing {
@@ -1481,35 +1462,33 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
             }
             continue;
         }
-        let t = rd::<u8>(v, 0x3BB);
+        let t = v.auto_pilot().temp_action().read();
         if t != 0x14 && t != 0x15 {
             let side = x(dx).fmul_m(diry).fsub(x(dy).fmul_m(dirx));
-            wr::<u8>(
-                v,
-                0x3BB,
-                if side.fcom(x(0.0)).test_any(0x41) {
+            v.auto_pilot().temp_action().write(if side.fcom(x(0.0)).test_any(0x41) {
                     0x15
                 } else {
                     0x14
-                },
-            );
+                });
             if lt_k(x(f), 0.0) {
-                let t = rd::<u8>(v, 0x3BB);
-                wr(v, 0x3BB, u8::from(t == 0x14) + 0x14);
+                let t = v.auto_pilot().temp_action().read();
+                v.auto_pilot().temp_action().write(u8::from(t == 0x14) + 0x14);
             }
-            if rd::<u8>(v, 0x3BB) == 0x15 {
-                wr::<u8>(v, 0x3BB, 1);
+            if v.auto_pilot().temp_action().read() == 0x15 {
+                v.auto_pilot().temp_action().write(1);
             }
-            wr(v, 0x3BC, now().wrapping_add(2500));
+            v.auto_pilot().temp_action_time().write(now().wrapping_add(2500));
         }
         if status != 0xC {
-            wr(v, 0x36, (b36 & 7) | 0x18);
+            wr(v.into(), 0x36, (b36 & 7) | 0x18);
         }
     }
 }
 
 use crate::bindings::set_up_driver;
+
 use crate::bindings::setup_passenger;
+
 use sa_core::bindings::car_set_ped_out_dtor as task_car_set_ped_out_dtor;
 use sa_core::bindings::car_set_ped_out_process_ped as task_car_set_ped_out_process_ped;
 use sa_core::bindings::general_random_int_in_range as random_int_in_range;
@@ -1529,15 +1508,15 @@ orig! {
 }
 
 /// The cop-in-car task for `ped` (intelligence +0x47C: ClearTasks, new 0x34-byte task, primary slot 3).
-fn give_cop_in_car(veh: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, driver: u32) {
-    intel_clear_tasks(rd::<GPtr<u8>>(ped, 0x47C), 1, 1);
+fn give_cop_in_car(veh: GPtr<u8>, ped: Ped, partner: GPtr<u8>, driver: u32) {
+    intel_clear_tasks(ped.intelligence().read(), 1, 1);
     let t = task_new(0x34);
     let t = if t.is_null() {
         t
     } else {
         task_cop_in_car_ctor(t, veh, partner, crate::common::find_player_ped(-1), driver)
     };
-    task_manager_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 3, 1);
+    task_manager_set_task(ped.intelligence().read().byte_add(4), t, 3, 1);
 }
 
 /// `CCarAI::AddPoliceCarOccupants(CVehicle*, bool alwaysCreatePassenger)` (0x41C070; entry `nop; jmp` into the
@@ -1563,20 +1542,20 @@ pub fn add_police_car_occupants(veh: GPtr<u8>, always: u8) {
         }
         430 => {
             if ped_get_wanted_level(crate::common::find_player_ped(-1)) > 1 {
-                let drv = set_up_driver(veh, -1, 0, 0);
+                let drv = Ped::from(set_up_driver(veh, -1, 0, 0));
                 let mut task = [0u32; 16];
                 let tp = GPtr::from_raw(task.as_mut_ptr()).cast::<u8>();
                 task_car_set_ped_out_ctor(tp, veh, 0xA, 1);
-                task_car_set_ped_out_process_ped(tp, drv);
-                attach_ped_to_entity(drv, veh, 0.0f32.to_bits(), 3.0f32.to_bits(), 2.0f32.to_bits(), 0, f32::from_bits(0x40C9_0FDB).to_bits(), 0x16);
-                wr(drv, 0x46C, rd::<u32>(drv, 0x46C) | 0x20_0000);
+                task_car_set_ped_out_process_ped(tp, drv.into());
+                attach_ped_to_entity(drv.into(), veh, 0.0f32.to_bits(), 3.0f32.to_bits(), 2.0f32.to_bits(), 0, f32::from_bits(0x40C9_0FDB).to_bits(), 0x16);
+                drv.ped_flags().write(PedFlags::from_bits_retain(drv.ped_flags().read().bits() | 0x20_0000));
                 let t = task_new(0x10);
                 let t = if t.is_null() {
                     t
                 } else {
                     task_kill_ped_from_boat_ctor(t, crate::common::find_player_ped(-1))
                 };
-                task_manager_set_task(rd::<GPtr<u8>>(drv, 0x47C).byte_add(4), t, 3, 0);
+                task_manager_set_task(drv.intelligence().read().byte_add(4), t, 3, 0);
                 task_car_set_ped_out_dtor(tp);
             }
             set_up_driver(veh, -1, 0, 0);
@@ -1608,14 +1587,15 @@ pub fn add_police_car_occupants(veh: GPtr<u8>, always: u8) {
                     give_delayed_weapon(psg, 0x19, 1000);
                 }
             }
-            give_cop_in_car(veh, drv, psg, 1);
-            give_cop_in_car(veh, psg, drv, 0);
+            give_cop_in_car(veh, Ped::from(drv), psg, 1);
+            give_cop_in_car(veh, Ped::from(psg), drv, 0);
         }
         _ => {}
     }
 }
 
 use crate::bindings::calc_curve_point;
+
 use crate::bindings::pick_next_node_according_strategy as pick_next_node_according_strategy_call;
 orig! {
     /// `CCarCtrl::SlowCarOnRailsDownForTrafficAndLights(CVehicle*)` (0x434790)
@@ -1637,25 +1617,25 @@ fn jitter(v: i32, shift: u32) -> X87 {
 /// points (lane offsets `(OneWayLaneOffset + lane) * 5.4`, +1.458 for BMX) with seed-jittered normalised
 /// directions, z 15, `DragCarToPoint`, and the curve speed / 60 as move speed when the links differ.
 #[hook(addr = 0x436540, conv = cdecl, name = "CCarCtrl::UpdateCarOnRails", expect = "83 EC 64 56 8B 74 24 6C")]
-pub fn update_car_on_rails(veh: GPtr<u8>) {
-    stop_car_if_nodes_are_invalid(veh);
-    if rd::<u8>(veh, 0x3DC) & 1 != 0 {
+pub fn update_car_on_rails(veh: Vehicle) {
+    stop_car_if_nodes_are_invalid(veh.into());
+    if veh.auto_pilot().movement_flags().read().bits() & 1 != 0 {
         return;
     }
-    let ap = veh.byte_add(0x390);
+    let ap = veh.ptr().byte_add(0x390);
     let stop = || {
         for i in 0..3 {
-            wr(veh, 0x44 + 4 * i, 0f32);
+            wr(veh.into(), 0x44 + 4 * i, 0f32);
         }
         modify_speed(ap, 0.0);
     };
-    match rd::<i8>(veh, 0x3BB) {
+    match veh.auto_pilot().temp_action().read() as i8 {
         1 | 24 => {
             stop();
-            if now() > rd::<u32>(veh, 0x3BC) {
-                wr::<u8>(veh, 0x3BB, 0);
-                wr(veh, 0x3AC, now());
-                wr(veh, 0x3B0, now());
+            if now() > veh.auto_pilot().temp_action_time().read() {
+                veh.auto_pilot().temp_action().write(0);
+                veh.auto_pilot().time_to_start_mission().write(now());
+                veh.auto_pilot().time_switched_to_real_physics().write(now());
             }
             return;
         }
@@ -1665,45 +1645,45 @@ pub fn update_car_on_rails(veh: GPtr<u8>) {
         }
         _ => {}
     }
-    slow_car_on_rails_down_for_traffic_and_lights(veh);
-    let end = rd::<i32>(veh, 0x39C).wrapping_add(rd::<i32>(veh, 0x3A0));
+    slow_car_on_rails_down_for_traffic_and_lights(veh.into());
+    let end = veh.auto_pilot().curve_start_time().read().wrapping_add(veh.auto_pilot().speed_scale_factor().read() as i32);
     let mut t_now = now();
     if i64::from(t_now) >= i64::from(end) {
-        pick_next_node_according_strategy_call(veh);
+        pick_next_node_according_strategy_call(veh.into());
         t_now = now();
     }
-    if rd::<u8>(veh, 0x36) & 0xF8 == 0x18 {
+    if veh.info().status().get() == 3 {
         return;
     }
-    let diff = t_now.wrapping_sub(rd::<u32>(veh, 0x39C)) as i32;
+    let diff = t_now.wrapping_sub(veh.auto_pilot().curve_start_time().read() as u32) as i32;
     let mut tv = xi(diff);
     if diff < 0 {
         tv = tv.fadd_m(kf(0x858C54));
     }
-    let t = tv.fdiv(xi(rd::<i32>(veh, 0x3A0))).to_f32();
-    let cur = rd::<u16>(veh, 0x3A4);
-    let next = rd::<u16>(veh, 0x3A6);
+    let t = tv.fdiv(xi(veh.auto_pilot().speed_scale_factor().read() as i32)).to_f32();
+    let cur = veh.auto_pilot().current_path_node_info().packed().read();
+    let next = veh.auto_pilot().next_path_node_info().packed().read();
     let (l1, l2) = (navi_link(cur), navi_link(next));
-    let s1 = xi(i32::from(rd::<i8>(veh, 0x3B5)));
+    let s1 = xi(i32::from(veh.auto_pilot().current_direction().read()));
     let d1x = link_dir(l1, 8, s1).to_f32();
     let d1y = link_dir(l1, 9, s1).to_f32();
-    let s2 = xi(i32::from(rd::<i8>(veh, 0x3B6)));
+    let s2 = xi(i32::from(veh.auto_pilot().next_direction().read()));
     let d2x = link_dir(l2, 8, s2).to_f32();
     let d2y = link_dir(l2, 9, s2).to_f32();
     let k54 = f32::from_bits(0x40AC_CCCD);
     let mut lo1 = X87::from_f64_exact(one_way_lane_offset(l1).to_f64())
-        .fadd(xi(i32::from(rd::<i8>(veh, 0x3B7))))
+        .fadd(xi(i32::from(veh.auto_pilot().current_lane().read())))
         .fmul_m(k54)
         .to_f32();
     let mut lo2 = X87::from_f64_exact(one_way_lane_offset(l2).to_f64())
-        .fadd(xi(i32::from(rd::<i8>(veh, 0x3B8))))
+        .fadd(xi(i32::from(veh.auto_pilot().next_lane().read())))
         .fmul_m(k54)
         .to_f32();
-    if rd::<i32>(veh, 0x594) == 10 {
+    if veh.sub_kind().read().into_raw() == 10 {
         lo1 = x(lo1).fadd_m(kf(0x859010)).to_f32();
         lo2 = x(lo2).fadd_m(kf(0x859010)).to_f32();
     }
-    let seed = i32::from(rd::<u16>(veh, 0x20));
+    let seed = i32::from(veh.random_seed().read());
     let a = seed + i32::from(cur);
     let b = seed + i32::from(next);
     let mut start_dir = [
@@ -1736,18 +1716,18 @@ pub fn update_car_on_rails(veh: GPtr<u8>) {
         lp(&mut start_dir),
         lp(&mut end_dir),
         t,
-        rd::<i32>(veh, 0x3A0),
+        veh.auto_pilot().speed_scale_factor().read() as i32,
         lp(&mut coor),
         lp(&mut speed),
     );
     coor[2] = 15.0;
-    drag_car_to_point(veh, lp(&mut coor));
+    drag_car_to_point(veh.into(), lp(&mut coor));
     for s in speed.iter_mut() {
         *s = x(*s).fmul_m(kf(0x859044)).to_f32();
     }
-    if rd::<u16>(veh, 0x3A4) != rd::<u16>(veh, 0x3A6) {
+    if veh.auto_pilot().current_path_node_info().packed().read() != veh.auto_pilot().next_path_node_info().packed().read() {
         for (i, s) in speed.iter().enumerate() {
-            wr(veh, 0x44 + 4 * i as isize, *s);
+            wr(veh.into(), 0x44 + 4 * i as isize, *s);
         }
     }
 }
@@ -1755,6 +1735,7 @@ pub fn update_car_on_rails(veh: GPtr<u8>) {
 use sa_world::bindings::world_clear_scan_codes as clear_scan_codes;
 use sa_world::bindings::crt_floor;
 use crate::bindings::slow_car_down_for_peds_sector_list;
+
 
 /// `_ftol(floor(v))` of the sector coordinate `v * 0.02 + 60` (the `GetSector` shape); the clamp test and the
 /// value use the same number (the stored f32 equals the x87 value).
@@ -1769,14 +1750,14 @@ fn sector_of(v: f32) -> i32 {
 /// rectangle (rows then columns, `& 15`) with the cruise speed; then +0x429 bit 5 is set and bit 1 of +0x3DB
 /// is restored to its value on entry (kept by the original in its argument slot).
 #[hook(addr = 0x42CE40, conv = cdecl, name = "CCarCtrl::ScanForPedDanger", expect = "83 EC 24 53 55 56 57")]
-pub fn scan_for_ped_danger(veh: GPtr<u8>) {
+pub fn scan_for_ped_danger(veh: Vehicle) {
     let r = if veh == find_player_vehicle(-1, 0) {
         kf(0x858FF8)
     } else {
         kf(0x858FBC)
     };
-    let saved = (rd::<u8>(veh, 0x3DB) >> 1) & 1;
-    let p = entity_pos(veh);
+    let saved = (veh.auto_pilot().car_ctrl_flags().read().bits() >> 1) & 1;
+    let p = entity_pos(veh.into());
     let min_x = x(p.read()).fsub_m(r).to_f32();
     let max_x = x(r).fadd_m(p.read()).to_f32();
     let min_y = x(p.wrapping_index(1).read()).fsub_m(r).to_f32();
@@ -1789,24 +1770,24 @@ pub fn scan_for_ped_danger(veh: GPtr<u8>) {
     let end_x = if k < 0x77 { sector_of(max_x) } else { 0x77 };
     let k = sector_of(max_y);
     let end_y = if k < 0x77 { sector_of(max_y) } else { 0x77 };
-    let code = g::<u16>(0xB7CD78);
+    let code = sa_world::world::cworld::CURRENT_SCAN_CODE.ptr();
     if code.read() == 0xFFFF {
         clear_scan_codes();
         code.write(1);
     } else {
         code.write(code.read() + 1);
     }
-    let mut cur = [xi(i32::from(rd::<u8>(veh, 0x3D0))).to_f32()];
+    let mut cur = [xi(i32::from(veh.auto_pilot().cruise_speed().read())).to_f32()];
     let mut y = start_y;
     while y <= end_y {
         let mut xs = start_x;
         while xs <= end_x {
-            let speed = xi(i32::from(rd::<u8>(veh, 0x3D0))).to_f32();
+            let speed = xi(i32::from(veh.auto_pilot().cruise_speed().read())).to_f32();
             let idx = ((y & 0xF) << 4) + (xs & 0xF);
             let list = g::<u8>(0xB992BC + idx as usize * 12);
             slow_car_down_for_peds_sector_list(
                 list,
-                veh,
+                veh.into(),
                 min_x,
                 min_y,
                 max_x,
@@ -1818,9 +1799,9 @@ pub fn scan_for_ped_danger(veh: GPtr<u8>) {
         }
         y += 1;
     }
-    wr(veh, 0x429, rd::<u8>(veh, 0x429) | 0x20);
-    let bl = rd::<u8>(veh, 0x3DB);
-    wr(veh, 0x3DB, bl ^ (((saved << 1) ^ bl) & 2));
+    veh.vehicle_flags().byte_insert(VehicleFlags::WARNED_PEDS);
+    let bl = veh.auto_pilot().car_ctrl_flags().read().bits();
+    veh.auto_pilot().car_ctrl_flags().write(AutoPilotCarCtrlFlags::from_bits_retain(bl ^ (((saved << 1) ^ bl) & 2)));
 }
 
 use sa_world::bindings::dist_to_line;
@@ -1843,15 +1824,15 @@ fn node_pos(n: GPtr<u8>) -> [f32; 3] {
 /// area) whose segment is closest to the vehicle (`DistToLine`, strict less, first of equals), link 0 when
 /// none; +0x3B5 = -1 when that link's node is below the current node.
 #[hook(addr = 0x42B470, conv = cdecl, name = "CCarCtrl::FindLinksToGoWithTheseNodes", expect = "83 EC 1C 56 8B 74 24 24")]
-pub fn find_links_to_go_with_these_nodes(veh: GPtr<u8>) {
-    let seed = rd::<u16>(veh, 0x45E);
+pub fn find_links_to_go_with_these_nodes(veh: Vehicle) {
+    let seed = veh.forced_random_route_seed().read() as u16;
     if seed != 0 {
         sa_core::orig::at_site(0x42_B48D, || sa_core::crt::srand(u32::from(seed)));
     }
-    let cur = rd::<u32>(veh, 0x390);
+    let cur = veh.auto_pilot().current_address().packed().read();
     let area = area_of(cur);
     let base = i32::from(rd::<i16>(path_node(cur), 0x10));
-    let next = rd::<u32>(veh, 0x394);
+    let next = veh.auto_pilot().starting_route_node().packed().read();
     let mut i: i32 = 0;
     loop {
         if node_link_at(area, base.wrapping_add(i32::from(i as i16))) == next {
@@ -1862,20 +1843,12 @@ pub fn find_links_to_go_with_these_nodes(veh: GPtr<u8>) {
             break;
         }
     }
-    wr(
-        veh,
-        0x3A6,
-        navi_link_at(area, base.wrapping_add(i32::from(i as i16))),
-    );
-    wr::<i8>(
-        veh,
-        0x3B6,
-        if addr_less(rd::<u32>(veh, 0x390), rd::<u32>(veh, 0x394)) {
+    veh.auto_pilot().next_path_node_info().packed().write(navi_link_at(area, base.wrapping_add(i32::from(i as i16))));
+    veh.auto_pilot().next_direction().write(if addr_less(veh.auto_pilot().current_address().packed().read(), veh.auto_pilot().starting_route_node().packed().read()) {
             -1
         } else {
             1
-        },
-    );
+        });
     let num = |c: u32| i32::from(rd::<u8>(path_node(c), 0x18) & 0xF);
     let idx = if num(cur) == 1 {
         0
@@ -1885,48 +1858,50 @@ pub fn find_links_to_go_with_these_nodes(veh: GPtr<u8>) {
         let mut i = 0;
         if num(cur) != 0 {
             loop {
-                let c = rd::<u32>(veh, 0x390);
+                let c = veh.auto_pilot().current_address().packed().read();
                 let l = node_link_at(
                     area_of(c),
                     i32::from(rd::<i16>(path_node(c), 0x10)).wrapping_add(i),
                 );
-                if l != rd::<u32>(veh, 0x394) && !path_nodes(area_of(l)).is_null() {
+                if l != veh.auto_pilot().starting_route_node().packed().read() && !path_nodes(area_of(l)).is_null() {
                     let mut a = node_pos(path_node(c));
                     let mut b = node_pos(path_node(l));
-                    let d = dist_to_line(GPtr::<f32>::cast::<u8>(lp(&mut a)), GPtr::<f32>::cast::<u8>(lp(&mut b)), GPtr::<f32>::cast::<u8>(entity_pos(veh)));
+                    let d = dist_to_line(GPtr::<f32>::cast::<u8>(lp(&mut a)), GPtr::<f32>::cast::<u8>(lp(&mut b)), GPtr::<f32>::cast::<u8>(entity_pos(veh.into())));
                     if lt_k(d, best_dist) {
                         best_dist = d.to_f32();
                         best = i;
                     }
                 }
                 i += 1;
-                if i >= num(rd::<u32>(veh, 0x390)) {
+                if i >= num(veh.auto_pilot().current_address().packed().read()) {
                     break;
                 }
             }
         }
         if best < 0 { 0 } else { best }
     };
-    let c = rd::<u32>(veh, 0x390);
+    let c = veh.auto_pilot().current_address().packed().read();
     let base = i32::from(rd::<i16>(path_node(c), 0x10));
-    wr(veh, 0x3A4, navi_link_at(area_of(c), base.wrapping_add(idx)));
+    veh.auto_pilot().current_path_node_info().packed().write(navi_link_at(area_of(c), base.wrapping_add(idx)));
     let l = node_link_at(area_of(c), base.wrapping_add(idx));
-    wr::<i8>(
-        veh,
-        0x3B5,
-        if addr_less(l, rd::<u32>(veh, 0x390)) {
+    veh.auto_pilot().current_direction().write(if addr_less(l, veh.auto_pilot().current_address().packed().read()) {
             -1
         } else {
             1
-        },
-    );
+        });
 }
 
 use crate::bindings::find_links_to_go_with_these_nodes as find_links_to_go_with_these_nodes_call;
+use sa_core::view::Value;
+use sa_core::view::View;
+use crate::views::{CarPathLink, PathNode};
+
+use sa_world::views::{Ped, Vehicle, VehicleFlags, VehicleFlags2};
+use sa_world::views::{AutoPilotCarCtrlFlags, PedFlags};
 orig! {
     /// `CPathFind::FindNodeClosestToCoorsFavourDirection(CVector, uint8, float, float)` (0x44FCE0, thiscall,
     /// returns the out pointer)
-    fn find_node_closest_to_coors_favour_direction(this: GPtr<u8>, out: GPtr<u32>, px: f32, py: f32, pz: f32, ty: u32, dx: f32, dy: f32) -> GPtr<u32> = thiscall 0x44FCE0 => crate::pathfind::find_node_closest_to_coors_favour_direction;
+    fn find_node_closest_to_coors_favour_direction(this: GPtr<u8>, out: GPtr<u32>, px: f32, py: f32, pz: f32, ty: u32, dx: f32, dy: f32) -> GPtr<u32> = thiscall 0x44FCE0 => crate::views::PathFind::find_node_closest_to_coors_favour_direction_port;
 }
 
 /// `CCarCtrl::JoinCarWithRoadSystem(CVehicle*)` (0x42F5A0; entry detour `mov ebx, 0xFFFF` at 0x405881): clears
@@ -1936,13 +1911,13 @@ orig! {
 /// `(N - B) · dir` (dir = forward, x replaced by 1 when both are zero): negative → current N, next B; then
 /// `FindLinksToGoWithTheseNodes` and lanes 0.
 #[hook(addr = 0x42F5A0, conv = cdecl, name = "CCarCtrl::JoinCarWithRoadSystem", expect = "83 EC 54 53 55")]
-pub fn join_car_with_road_system(veh: GPtr<u8>) {
+pub fn join_car_with_road_system(veh: Vehicle) {
     for off in [0x398, 0x390, 0x394, 0x3A4, 0x3A8, 0x3A6] {
-        wr::<u16>(veh, off, 0xFFFF);
+        wr::<u16>(veh.into(), off, 0xFFFF);
     }
-    wr::<u16>(veh, 0x418, 0);
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    let p = entity_pos(veh);
+    veh.auto_pilot().path_find_nodes_count().write(0);
+    let m = veh.matrix().get();
+    let p = entity_pos(veh.into());
     let mut out = [0u32];
     let node = find_node_closest_to_coors_favour_direction(
         the_paths(),
@@ -1951,26 +1926,26 @@ pub fn join_car_with_road_system(veh: GPtr<u8>) {
         p.wrapping_index(1).read(),
         p.wrapping_index(2).read(),
         0,
-        rd::<f32>(m, 0x10),
-        rd::<f32>(m, 0x14),
+        m.forward().x().read(),
+        m.forward().y().read(),
     )
     .read();
     if area_of(node) == 0xFFFF || path_nodes(area_of(node)).is_null() {
         return;
     }
-    let n = path_node(node);
-    let num = rd::<u8>(n, 0x18) & 0xF;
+    let n = PathNode::from(path_node(node));
+    let num = rd::<u8>(n.into(), 0x18) & 0xF;
     let mut best_dist = f32::from_bits(0x4974_23FE);
     let mut best: u32 = 0xFFFF;
-    let base = i32::from(rd::<i16>(n, 0x10));
+    let base = i32::from(n.base_link_id().read());
     for k in 0..i32::from(num) {
         let l = node_link_at(area_of(node), base + k);
         if path_nodes(area_of(l)).is_null() {
             continue;
         }
         let ln = path_node(l);
-        let dx = c8(ln, 8).fsub(c8(n, 8));
-        let dy = c8(ln, 0xA).fsub(c8(n, 0xA));
+        let dx = c8(ln, 8).fsub(c8(n.into(), 8));
+        let dy = c8(ln, 0xA).fsub(c8(n.into(), 0xA));
         let d = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt();
         if lt_k(d, best_dist) {
             best_dist = d.to_f32();
@@ -1980,29 +1955,29 @@ pub fn join_car_with_road_system(veh: GPtr<u8>) {
     if best & 0xFFFF == 0xFFFF {
         return;
     }
-    let fx = rd::<f32>(m, 0x10);
-    let fy = rd::<f32>(m, 0x14);
+    let fx = m.forward().x().read();
+    let fy = m.forward().y().read();
     let dir_x = if ne(x(fx), x(0.0)) || ne(x(fy), x(0.0)) {
         x(fx)
     } else {
         x(1.0)
     };
     let b = path_node(best);
-    let dot = c8(n, 8)
+    let dot = c8(n.into(), 8)
         .fsub(c8(b, 8))
         .fmul(dir_x)
-        .fadd(c8(n, 0xA).fsub(c8(b, 0xA)).fmul_m(fy));
+        .fadd(c8(n.into(), 0xA).fsub(c8(b, 0xA)).fmul_m(fy));
     let (cur, next) = if lt_k(dot, 0.0) {
         (node, best)
     } else {
         (best, node)
     };
-    wr::<u16>(veh, 0x398, 0xFFFF);
-    wr(veh, 0x390, cur);
-    wr(veh, 0x394, next);
-    find_links_to_go_with_these_nodes_call(veh);
-    wr::<u8>(veh, 0x3B7, 0);
-    wr::<u8>(veh, 0x3B8, 0);
+    veh.auto_pilot().ending_route_node().area_id().write(0xFFFF);
+    wr(veh.into(), 0x390, cur);
+    wr(veh.into(), 0x394, next);
+    find_links_to_go_with_these_nodes_call(veh.into());
+    veh.auto_pilot().current_lane().write(0);
+    veh.auto_pilot().next_lane().write(0);
 }
 
 /// `CCarCtrl::JoinCarWithRoadAccordingToMission(CVehicle*)` (0x432CB0): by mission (byte table 0x432D7C, jump
@@ -2011,31 +1986,31 @@ pub fn join_car_with_road_system(veh: GPtr<u8>) {
 /// 0x1B..0x20, 0x34..0x37, 0x3C, 0x3D, 0x41..0x44 to the target entity (+0x41C, when set), each through
 /// `JoinCarWithRoadSystemGotoCoors(veh, pos, true, type == 5)`; other missions (and values above 0x44) nothing.
 #[hook(addr = 0x432CB0, conv = cdecl, name = "CCarCtrl::JoinCarWithRoadAccordingToMission", expect = "83 EC 0C 56 8B 74 24 14")]
-pub fn join_car_with_road_according_to_mission(veh: GPtr<u8>) {
+pub fn join_car_with_road_according_to_mission(veh: Vehicle) {
     const T: [u8; 0x45] = [
         0, 0, 1, 1, 1, 1, 1, 0, 2, 2, 0, 0, 2, 2, 2, 3, 3, 3, 3, 3, 4, 1, 4, 4, 1, 1, 1, 3, 3, 3, 3, 3, 3, 2,
         0, 4, 4, 4, 4, 4, 4, 4, 4, 1, 1, 0, 0, 4, 4, 0, 0, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 3, 4, 4, 1, 3, 3, 3,
         3,
     ];
-    let m = rd::<i8>(veh, 0x3BA) as i32 as u32;
+    let m = (veh.auto_pilot().car_mission().read() as i8) as i32 as u32;
     if m > 0x44 {
         return;
     }
-    let boat = u32::from(rd::<i32>(veh, 0x594) == 5);
+    let boat = u32::from(veh.sub_kind().read().into_raw() == 5);
     match T[m as usize] {
-        0 => join_car_with_road_system_call(veh),
+        0 => join_car_with_road_system_call(veh.into()),
         1 => {
             let mut p = [0f32; 3];
             let pp = crate::common::find_player_coors(lp(&mut p), -1);
-            join_car_with_road_system_goto_coors(veh, pp.cast::<u32>(), 1, boat);
+            join_car_with_road_system_goto_coors(veh.into(), pp.cast::<u32>(), 1, boat);
         }
         2 => {
-            join_car_with_road_system_goto_coors(veh, GPtr::<f32>::cast::<u32>(veh.byte_add(0x3EC).cast()), 1, boat);
+            join_car_with_road_system_goto_coors(veh.into(), GPtr::<f32>::cast::<u32>(veh.ptr().byte_add(0x3EC).cast()), 1, boat);
         }
         3 => {
-            let t = rd::<GPtr<u8>>(veh, 0x41C);
+            let t = veh.auto_pilot().target_entity().get();
             if !t.is_null() {
-                join_car_with_road_system_goto_coors(veh, GPtr::<f32>::cast::<u32>(entity_pos(t)), 1, boat);
+                join_car_with_road_system_goto_coors(veh.into(), GPtr::<f32>::cast::<u32>(entity_pos(t.into())), 1, boat);
             }
         }
         _ => {}
@@ -2061,7 +2036,7 @@ orig! {
 /// `outLinkNode = link`. Without a candidate both carry area 0xFFFF and the node words of the original's
 /// uninitialised locals (`[entry ESP - 0x8A]`, `[entry ESP - 0x86]`), read from the footprint snapshot.
 #[hook(addr = 0x42BD20, conv = cdecl, name = "CCarCtrl::FindNodesThisCarIsNearestTo", expect = "81 EC 9C 00 00 00", footprint = 0x100)]
-pub fn find_nodes_this_car_is_nearest_to(veh: GPtr<u8>, out_node: GPtr<u32>, out_link: GPtr<u32>) {
+pub fn find_nodes_this_car_is_nearest_to(veh: Vehicle, out_node: GPtr<u32>, out_link: GPtr<u32>) {
     let res16 = |off: i32| {
         u32::from(sa_core::abi::footprint_residue_u8(off, 0x100))
             | (u32::from(sa_core::abi::footprint_residue_u8(off + 1, 0x100)) << 8)
@@ -2070,12 +2045,12 @@ pub fn find_nodes_this_car_is_nearest_to(veh: GPtr<u8>, out_node: GPtr<u32>, out
     let mut best_link = 0xFFFF | (res16(-0x86) << 16);
     let mut best_score = f32::from_bits(0x47C3_4FF3);
     let paths = the_paths();
-    let xr = find_x_region_for_coors(paths, entity_pos(veh).read());
-    let yr = find_y_region_for_coors(paths, entity_pos(veh).wrapping_index(1).read());
-    let fx = x(entity_pos(veh).read())
+    let xr = find_x_region_for_coors(paths, entity_pos(veh.into()).read());
+    let yr = find_y_region_for_coors(paths, entity_pos(veh.into()).wrapping_index(1).read());
+    let fx = x(entity_pos(veh.into()).read())
         .fsub(X87::from_f64_exact(find_x_coors_for_region(paths, xr)))
         .to_f32();
-    let fy = x(entity_pos(veh).wrapping_index(1).read())
+    let fy = x(entity_pos(veh.into()).wrapping_index(1).read())
         .fsub(X87::from_f64_exact(find_y_coors_for_region(paths, yr)));
     let k200 = kf(0x858A48);
     let k550 = kf(0x858FF0);
@@ -2103,25 +2078,25 @@ pub fn find_nodes_this_car_is_nearest_to(veh: GPtr<u8>, out_node: GPtr<u32>, out
             let count = g::<i32>((0x970114 + area * 4) as usize).read();
             let mut i = 0;
             while i < count {
-                let n = path_nodes(area).byte_add(i as isize * 0x1C);
-                let p = entity_pos(veh);
-                let nz = c8(n, 0xC).to_f32();
-                let dx = c8(n, 8).fsub_m(p.read()).to_f32();
-                let dy = c8(n, 0xA).fsub_m(p.wrapping_index(1).read());
+                let n = PathNode::from(path_nodes(area).byte_add(i as isize * 0x1C));
+                let p = entity_pos(veh.into());
+                let nz = c8(n.into(), 0xC).to_f32();
+                let dx = c8(n.into(), 8).fsub_m(p.read()).to_f32();
+                let dy = c8(n.into(), 0xA).fsub_m(p.wrapping_index(1).read());
                 let dz = x(nz).fsub_m(p.wrapping_index(2).read());
                 let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(x(dx).fmul_m(dx)).fsqrt();
                 if lt_k(d, kf(0x858A28)) {
-                    let links = i32::from(rd::<u8>(n, 0x18) & 0xF);
+                    let links = i32::from(rd::<u8>(n.into(), 0x18) & 0xF);
                     for k in 0..links {
-                        let l = node_link_at(area, i32::from(rd::<i16>(n, 0x10)) + k);
+                        let l = node_link_at(area, i32::from(n.base_link_id().read()) + k);
                         if path_nodes(area_of(l)).is_null() {
                             continue;
                         }
                         let ln = path_node(l);
                         let three = kf(0x858B3C);
-                        let mut a = node_pos(n);
+                        let mut a = node_pos(n.into());
                         let mut b = node_pos(ln);
-                        let p = entity_pos(veh);
+                        let p = entity_pos(veh.into());
                         let mut vp = [p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()];
                         a[2] = x(a[2]).fmul_m(three).to_f32();
                         b[2] = x(b[2]).fmul_m(three).to_f32();
@@ -2129,16 +2104,16 @@ pub fn find_nodes_this_car_is_nearest_to(veh: GPtr<u8>, out_node: GPtr<u32>, out
                         let dl =
                             dist_to_line(GPtr::<f32>::cast::<u8>(lp(&mut a)), GPtr::<f32>::cast::<u8>(lp(&mut b)), GPtr::<f32>::cast::<u8>(lp(&mut vp))).to_f32();
                         let mut dir = [
-                            c8(ln, 8).fsub(c8(n, 8)).to_f32(),
-                            c8(ln, 0xA).fsub(c8(n, 0xA)).to_f32(),
-                            x(c8(ln, 0xC).to_f32()).fsub_m(c8(n, 0xC).to_f32()).to_f32(),
+                            c8(ln, 8).fsub(c8(n.into(), 8)).to_f32(),
+                            c8(ln, 0xA).fsub(c8(n.into(), 0xA)).to_f32(),
+                            x(c8(ln, 0xC).to_f32()).fsub_m(c8(n.into(), 0xC).to_f32()).to_f32(),
                         ];
                         vector_normalise(GPtr::<f32>::cast::<[f32;3]>(lp(&mut dir)));
-                        let m = rd::<GPtr<u8>>(veh, 0x14);
+                        let m = veh.matrix().get();
                         let dot = x(dir[2])
-                            .fmul_m(rd::<f32>(m, 0x18))
-                            .fadd(x(dir[1]).fmul_m(rd::<f32>(m, 0x14)))
-                            .fadd(x(dir[0]).fmul_m(rd::<f32>(m, 0x10)));
+                            .fmul_m(m.forward().z().read())
+                            .fadd(x(dir[1]).fmul_m(m.forward().y().read()))
+                            .fadd(x(dir[0]).fmul_m(m.forward().x().read()));
                         let score = dot.fsubr_m(1.0).fmul_m(kf(0x858C80)).fadd_m(dl);
                         if lt_k(score, best_score) {
                             best_score = score.to_f32();
@@ -2169,20 +2144,20 @@ orig! {
 /// drops its first node; the counter is cleared on every exit but the throttle, the no-node and the
 /// fourth-try returns.
 #[hook(addr = 0x42FC40, conv = cdecl, name = "CCarCtrl::ReconsiderRoute", expect = "A1 78 CB B7 00")]
-pub fn reconsider_route(veh: GPtr<u8>) {
-    let s = u32::from(rd::<u16>(veh, 0x20));
-    if g::<u32>(0xB7CB78).read().wrapping_add(s) / 2000 == now().wrapping_add(s) / 2000 {
+pub fn reconsider_route(veh: Vehicle) {
+    let s = u32::from(veh.random_seed().read());
+    if sa_core::timer::PREV_TIME_MS.get().wrapping_add(s) / 2000 == now().wrapping_add(s) / 2000 {
         return;
     }
-    let reset = || wr::<u8>(veh, 0x3C5, 0);
-    let m = rd::<i8>(veh, 0x3BA);
+    let reset = || veh.auto_pilot().car_mission_mode_counter().write(0);
+    let m = veh.auto_pilot().car_mission().read() as i8;
     if !matches!(m, 2 | 4 | 8 | 0xF | 0x11 | 0x2B | 0x34 | 0x36 | 0x3D) {
         return reset();
     }
     let mut n1 = [0xFFFFu32];
     let mut n2 = [0xFFFFu32];
     find_nodes_this_car_is_nearest_to_call(
-        veh,
+        veh.into(),
         GPtr::from_raw(n1.as_mut_ptr()),
         GPtr::from_raw(n2.as_mut_ptr()),
     );
@@ -2191,9 +2166,9 @@ pub fn reconsider_route(veh: GPtr<u8>) {
         return;
     }
     let (cur, next, prev) = (
-        rd::<u32>(veh, 0x390),
-        rd::<u32>(veh, 0x394),
-        rd::<u32>(veh, 0x398),
+        veh.auto_pilot().current_address().packed().read(),
+        veh.auto_pilot().starting_route_node().packed().read(),
+        veh.auto_pilot().ending_route_node().packed().read(),
     );
     if (cur == n1 && next == n2)
         || (cur == n2 && next == n1)
@@ -2204,8 +2179,8 @@ pub fn reconsider_route(veh: GPtr<u8>) {
     {
         return reset();
     }
-    let c = rd::<u8>(veh, 0x3C5).wrapping_add(1);
-    wr(veh, 0x3C5, c);
+    let c = veh.auto_pilot().car_mission_mode_counter().read().wrapping_add(1);
+    veh.auto_pilot().car_mission_mode_counter().write(c);
     if c <= 4 {
         return;
     }
@@ -2220,20 +2195,20 @@ pub fn reconsider_route(veh: GPtr<u8>) {
             ]
         }
         8 => [
-            rd::<f32>(veh, 0x3EC),
-            rd::<f32>(veh, 0x3F0),
-            rd::<f32>(veh, 0x3F4),
+            veh.auto_pilot().destination_coors().x().read(),
+            veh.auto_pilot().destination_coors().y().read(),
+            veh.auto_pilot().destination_coors().z().read(),
         ],
         _ => {
-            let p = entity_pos(rd::<GPtr<u8>>(veh, 0x41C));
+            let p = entity_pos(veh.auto_pilot().target_entity().get().into());
             [p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()]
         }
     };
-    let same_lane = u32::from((rd::<u8>(veh, 0x3DB) >> 6) & 1);
-    let water = u32::from(rd::<i16>(veh, 0x22) == 0x21B);
+    let same_lane = u32::from((veh.auto_pilot().car_ctrl_flags().read().bits() >> 6) & 1);
+    let water = u32::from((veh.model_index().read() as i16) == 0x21B);
     let mut count = [0i16];
     let mut dist = [0f32];
-    let v = entity_pos(veh);
+    let v = entity_pos(veh.into());
     do_path_search(
         the_paths(),
         0,
@@ -2252,17 +2227,17 @@ pub fn reconsider_route(veh: GPtr<u8>) {
         GPtr::NULL,
         f32::from_bits(0x4974_23FE),
         same_lane,
-        rd::<u32>(veh, 0x390),
+        veh.auto_pilot().current_address().packed().read(),
         water,
         0,
     );
     if !lt_k(x(dist[0]), kf(0x85900C)) || count[0] < 2 {
         return reset();
     }
-    wr(veh, 0x390, n1);
-    wr(veh, 0x394, n2);
-    find_links_to_go_with_these_nodes_call(veh);
-    let v = entity_pos(veh);
+    wr(veh.into(), 0x390, n1);
+    wr(veh.into(), 0x394, n2);
+    find_links_to_go_with_these_nodes_call(veh.into());
+    let v = entity_pos(veh.into());
     do_path_search(
         the_paths(),
         0,
@@ -2273,19 +2248,19 @@ pub fn reconsider_route(veh: GPtr<u8>) {
         target[0],
         target[1],
         target[2],
-        veh.byte_add(0x3F8).cast(),
-        veh.byte_add(0x418).cast(),
+        veh.ptr().byte_add(0x3F8).cast(),
+        veh.ptr().byte_add(0x418).cast(),
         8,
         GPtr::NULL,
         f32::from_bits(0x4974_23FE),
         GPtr::NULL,
         f32::from_bits(0x4974_23FE),
-        u32::from((rd::<u8>(veh, 0x3DB) >> 6) & 1),
-        rd::<u32>(veh, 0x390),
-        u32::from(rd::<i16>(veh, 0x22) == 0x21B),
+        u32::from((veh.auto_pilot().car_ctrl_flags().read().bits() >> 6) & 1),
+        veh.auto_pilot().current_address().packed().read(),
+        u32::from((veh.model_index().read() as i16) == 0x21B),
         0,
     );
-    remove_one_path_node(veh.byte_add(0x390));
+    remove_one_path_node(veh.ptr().byte_add(0x390));
     reset();
 }
 

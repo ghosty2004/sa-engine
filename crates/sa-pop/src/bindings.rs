@@ -70,7 +70,7 @@ orig! {
 
 orig! {
     /// `CPathNode::GetPosition` (0x420A10)
-    pub fn get_position(node: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> = thiscall 0x420A10 => crate::pathfind::get_position;
+    pub fn get_position(node: GPtr<u8>, out: GPtr<f32>) -> GPtr<f32> = thiscall 0x420A10 => crate::views::PathNode::get_position_port;
 }
 
 orig! {
@@ -115,7 +115,7 @@ orig! {
 
 orig! {
     /// `CCarCtrl::SwitchVehicleToRealPhysics` (0x423FC0)
-    pub fn switch_vehicle_to_real_physics(v: GPtr<u8>) = cdecl 0x423FC0 => crate::carctrl::switch_vehicle_to_real_physics;
+    pub fn switch_vehicle_to_real_physics(veh: sa_world::views::Vehicle) = cdecl 0x423FC0 => crate::carctrl::switch_vehicle_to_real_physics;
 }
 
 orig! {
@@ -265,47 +265,47 @@ orig! {
 
 orig! {
     /// `CPathFind::These2NodesAreAdjacent` (0x44D230)
-    pub fn path_find_these_2_nodes_are_adjacent(pf: GPtr<u8>, a: u32, b: u32) -> u8 = thiscall 0x44D230 => crate::pathfind::these_2_nodes_are_adjacent;
+    pub fn path_find_these_2_nodes_are_adjacent(pf: GPtr<u8>, a: u32, b: u32) -> u8 = thiscall 0x44D230 => crate::views::PathFind::these_2_nodes_are_adjacent_port;
 }
 
 orig! {
     /// `CCarPathLink::OneWayLaneOffset` (0x44DB00)
-    pub fn one_way_lane_offset(l: GPtr<u8>) -> sa_math::x87::X87 = reg("args = ecx") 0x44DB00 => crate::pathfind::one_way_lane_offset;
+    pub fn one_way_lane_offset(l: GPtr<u8>) -> sa_math::x87::X87 = reg("args = ecx") 0x44DB00 => crate::views::CarPathLink::one_way_lane_offset_port;
 }
 
 orig! {
     /// `CPathFind::AreNodesLoadedForArea` (0x44DD10)
-    pub fn are_nodes_loaded_for_area(this: GPtr<u8>, x0: f32, x1: f32, y0: f32, y1: f32) -> u8 = thiscall 0x44DD10 => crate::pathfind::are_nodes_loaded_for_area;
+    pub fn are_nodes_loaded_for_area(this: GPtr<u8>, x0: f32, x1: f32, y0: f32, y1: f32) -> u8 = thiscall 0x44DD10 => crate::views::PathFind::are_nodes_loaded_for_area_port;
 }
 
 orig! {
     /// `CPathFind::FindNodeClosestToCoors` (0x44F460)
-    pub fn find_node_closest_to_coors(this: GPtr<u8>, out: GPtr<u32>, px: f32, py: f32, pz: f32, node_type: u32, max_dist: f32, low_traffic: u32, unused: u32, unkn: u32, boats: u32, ignore_interior: u32) -> GPtr<u32> = thiscall 0x44F460 => crate::pathfind::find_node_closest_to_coors;
+    pub fn find_node_closest_to_coors(this: GPtr<u8>, out: GPtr<u32>, px: f32, py: f32, pz: f32, node_type: u32, max_dist: f32, low_traffic: u32, unused: u32, unkn: u32, boats: u32, ignore_interior: u32) -> GPtr<u32> = thiscall 0x44F460 => crate::views::PathFind::find_node_closest_to_coors_port;
 }
 
 orig! {
     /// `CPathFind::FindNthNodeClosestToCoors` (0x44F8C0)
-    pub fn find_nth_node_closest_to_coors(paths: GPtr<u8>, out: GPtr<u32>, x: f32, y: f32, z: f32, ty: u32, max: f32, a: u32, b: u32, n: i32, c: u32, d: u32, e: GPtr<u32>) -> GPtr<u32> = thiscall 0x44F8C0 => crate::pathfind::find_nth_node_closest_to_coors;
+    pub fn find_nth_node_closest_to_coors(paths: GPtr<u8>, out: GPtr<u32>, x: f32, y: f32, z: f32, ty: u32, max: f32, a: u32, b: u32, n: i32, c: u32, d: u32, e: GPtr<u32>) -> GPtr<u32> = thiscall 0x44F8C0 => crate::views::PathFind::find_nth_node_closest_to_coors_port;
 }
 
 orig! {
     /// `CPathFind::UpdateStreaming` (0x450A60)
-    pub fn path_find_update_streaming(this: GPtr<u8>, force: u32) = thiscall 0x450A60 => crate::pathfind::update_streaming;
+    pub fn path_find_update_streaming(this: GPtr<u8>, force: u32) = thiscall 0x450A60 => crate::views::PathFind::update_streaming_port;
 }
 
 orig! {
     /// `CPathFind::DoPathSearch` (0x4515D0)
-    pub fn do_path_search(this: GPtr<u8>, path_type: u32, ox: f32, oy: f32, oz: f32, origin_addr: u32, tx: f32, ty: f32, tz: f32, out_nodes: GPtr<u32>, out_count: GPtr<i16>, max_nodes: i32, out_distance: GPtr<f32>, max_search: f32, target_addr: GPtr<u32>, max_depth: f32, same_lane: u32, forbidden: u32, allow_water: u32, for_boats: u32) = thiscall 0x4515D0 => crate::pathfind::do_path_search;
+    pub fn do_path_search(this: GPtr<u8>, path_type: u32, ox: f32, oy: f32, oz: f32, origin_addr: u32, tx: f32, ty: f32, tz: f32, out_nodes: GPtr<u32>, out_count: GPtr<i16>, max_nodes: i32, out_distance: GPtr<f32>, max_search: f32, target_addr: GPtr<u32>, max_depth: f32, same_lane: u32, forbidden: u32, allow_water: u32, for_boats: u32) = thiscall 0x4515D0 => crate::views::PathFind::do_path_search_port;
 }
 
 orig! {
     /// `CPathFind::LoadPathFindData-FromStream` (0x4529F0)
-    pub fn load_path_find_data_from_stream_call(this: GPtr<u8>, s: GPtr<u8>, area: i32) = thiscall 0x4529F0 => crate::pathfind::load_path_find_data_from_stream;
+    pub fn load_path_find_data_from_stream_call(this: GPtr<u8>, s: GPtr<u8>, area: i32) = thiscall 0x4529F0 => crate::views::PathFind::load_path_find_data_from_stream_port;
 }
 
 orig! {
     /// `CPathFind::SwitchRoadsOffInArea` (0x452C80)
-    pub fn switch_roads_off_in_area(p: GPtr<u8>, x1: f32, x2: f32, y1: f32, y2: f32, z1: f32, z2: f32, off: u32, cars: u32, force: u32) = thiscall 0x452C80 => crate::pathfind::switch_roads_off_in_area;
+    pub fn switch_roads_off_in_area(p: GPtr<u8>, x1: f32, x2: f32, y1: f32, y2: f32, z1: f32, z2: f32, off: u32, cars: u32, force: u32) = thiscall 0x452C80 => crate::views::PathFind::switch_roads_off_in_area_port;
 }
 
 orig! {
@@ -315,12 +315,12 @@ orig! {
 
 orig! {
     /// `CTagManager::SetAlpha-Entity` (0x49CEC0)
-    pub fn tag_manager_set_alpha(e: GPtr<u8>, a: u8) = cdecl 0x49CEC0 => crate::misc2::set_alpha_entity;
+    pub fn tag_manager_set_alpha(e: sa_core::views::Entity, a: u8) = cdecl 0x49CEC0 => crate::misc2::set_alpha_entity;
 }
 
 orig! {
     /// `CTagManager::GetAlpha-Entity` (0x49CF90)
-    pub fn tag_manager_get_alpha(e: GPtr<u8>) -> u8 = cdecl 0x49CF90 => crate::misc2::get_alpha_entity;
+    pub fn tag_manager_get_alpha(e: sa_core::views::Entity) -> u8 = cdecl 0x49CF90 => crate::misc2::get_alpha_entity;
 }
 
 orig! {
@@ -435,7 +435,7 @@ orig! {
 
 orig! {
     /// `CPopulation::ConvertToDummyObject` (0x614670)
-    pub fn convert_to_dummy_object(obj: GPtr<u8>) = cdecl 0x614670 => crate::population2::convert_to_dummy_object;
+    pub fn convert_to_dummy_object(obj: sa_world::views::Object) = cdecl 0x614670 => crate::population2::convert_to_dummy_object;
 }
 
 orig! {

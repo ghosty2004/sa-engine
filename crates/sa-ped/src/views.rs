@@ -9,7 +9,8 @@ use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physi
 use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
 use sa_input::views::{Pad};
 use sa_anim::views::{AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendHierarchy, AnimBlock};
-use sa_world::views::{BoundingBox, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, MinMaxBox, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
+use sa_world::views::{AutoPilot, BoundingBox, CarPathLinkAddress, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, MinMaxBox, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
+use sa_pop::views::{Accident, AccidentManager, CarGenerator, CarPathLink, FixedDirection2D, FixedVector2D8, GangInfo, NodesSwitchedOnOrOff, PathFind, PathIntersectionInfo, PathNode, PtrNode, ZoneInfo};
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -8,6 +8,7 @@ use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne_mask, model_info, rand_at, rand_frac, rd, wr, x, xi};
 
+
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
@@ -17,8 +18,10 @@ const THE_CAMERA: usize = 0xB6F028;
 use sa_world::bindings::add_police_car_occupants;
 use sa_world::bindings::camera_is_sphere_visible;
 use crate::bindings::choose_police_car_model;
+
 use crate::bindings::get_position as node_get_position;
 use crate::bindings::set_up_driver_and_passengers_for_vehicle;
+
 use sa_world::bindings::entity_register_reference as register_reference;
 use sa_core::bindings::task_new;
 use sa_world::bindings::world_add;
@@ -38,6 +41,9 @@ use sa_world::bindings::tm_set_task as set_task;
 use sa_world::bindings::vector_mul_scalar as vec_mul;
 use sa_world::bindings::vehicle_change_law_enforcer_state as change_law_enforcer_state;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line;
+use sa_core::view::Value;
+use sa_core::view::View;
+use sa_world::views::{Vehicle, VehicleFlags, VehicleFlags2};
 orig! {
     /// virtual slot 0 of a `CEntity`: the deleting destructor
     fn entity_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -98,24 +104,24 @@ fn colliding(pos: GPtr<f32>, r: f32) -> i16 {
 
 /// `CBike::` / `CAutomobile::PlaceOnRoadProperly` by +0x590 (`chase`: any non-bike is an automobile; convoy: only
 /// type 0).
-fn place_on_road(v: GPtr<u8>, chase: bool) {
-    let t = rd::<u32>(v, 0x590);
+fn place_on_road(v: Vehicle, chase: bool) {
+    let t = v.kind().read().into_raw() as u32;
     if t == 9 {
-        bike_place_on_road_properly(v);
+        bike_place_on_road_properly(v.into());
     } else if chase || t == 0 {
-        automobile_place_on_road_properly(v);
+        automobile_place_on_road_properly(v.into());
     }
 }
 
 /// A `CTaskComplexCarDriveWander(v, 0, 10.0)` for the driver of `v` (slot 4; driver used unchecked).
-fn drive_wander(v: GPtr<u8>) {
+fn drive_wander(v: Vehicle) {
     let t = task_new(0x24);
     let t = if t.is_null() {
         GPtr::NULL
     } else {
-        drive_wander_ctor(t, v, 0, 10.0)
+        drive_wander_ctor(t, v.into(), 0, 10.0)
     };
-    let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(v, 0x460), 0x47C);
+    let intel = v.driver().get().intelligence().read();
     set_task(intel.byte_add(4), t, 4, 0);
 }
 
@@ -133,8 +139,8 @@ fn drive_wander(v: GPtr<u8>) {
 #[hook(addr = 0x42C2B0, conv = cdecl, name = "CCarCtrl::CreatePoliceChase", expect = "64 A1 00 00 00 00 D9 05",
        route = "split", hazards = "heap-writes",
        note = "script command; creates a police car and its crew")]
-pub fn create_police_chase(target: GPtr<u8>, ped_type: i32, node: u32) -> u8 {
-    let nonzero = x(g::<f32>(0xC0BC38).read()).fcom(X87::zero()).test_parity(0x44);
+pub fn create_police_chase(target: Vehicle, ped_type: i32, node: u32) -> u8 {
+    let nonzero = x(crate::popcycle::NUM_GANGS_CARS.get()).fcom(X87::zero()).test_parity(0x44);
     if nonzero && !(0xE..=0x17).contains(&ped_type) {
         let r = rand_at(0x42C2F8);
         if ftol32(rand_frac(r).fmul_m(4.0)) != 0 {
@@ -180,52 +186,52 @@ pub fn create_police_chase(target: GPtr<u8>, ped_type: i32, node: u32) -> u8 {
         entity_delete(v, 1);
         return 0;
     }
-    let speed = rd::<u8>(target, 0x3D0);
-    wr::<u8>(target, 0x36, (rd::<u8>(target, 0x36) & 7) | 0x18);
-    wr::<u8>(target, 0x3B9, 2);
+    let speed = target.auto_pilot().cruise_speed().read();
+    target.info().status().set(3);
+    target.auto_pilot().car_driving_style().write(2);
     let ns = ftol32(xi(i32::from(speed)).fadd_m(10.0)) as u8;
-    wr::<u8>(target, 0x42E, rd::<u8>(target, 0x42E) | 8);
-    wr::<u8>(target, 0x3D0, ns);
+    target.vehicle_flags2().byte_insert(VehicleFlags2::MAD_DRIVER);
+    target.auto_pilot().cruise_speed().write(ns);
     let mut top = [0f32; 3];
-    let t = get_top_direction(target, GPtr::from_raw(top.as_mut_ptr()));
+    let t = get_top_direction(target.into(), GPtr::from_raw(top.as_mut_ptr()));
     let mut a = [0f32; 3];
     let a = GPtr::<u8>::cast::<f32>(vec_mul(GPtr::<f32>::cast::<u8>(GPtr::from_raw(a.as_mut_ptr())), t.cast::<u8>(), xi(i32::from(ns)).to_f32()));
     let mut b = [0f32; 3];
     let b = GPtr::<u8>::cast::<f32>(vec_mul(GPtr::<f32>::cast::<u8>(GPtr::from_raw(b.as_mut_ptr())), a.cast::<u8>(), f32::from_bits(0x3CA3_D70A)));
     for k in 0..3 {
         target
-            .byte_add(0x44)
+            .ptr().byte_add(0x44)
             .cast::<f32>()
             .wrapping_index(k)
             .write(b.wrapping_index(k).read());
     }
-    set_up_driver_and_passengers_for_vehicle(target, ped_type, 2, 1, 1, 0x63);
-    matrix_assign(rd(v, 0x14), rd(target, 0x14));
+    set_up_driver_and_passengers_for_vehicle(target.into(), ped_type, 2, 1, 1, 0x63);
+    matrix_assign(rd(v, 0x14), target.matrix().get().into());
     set_posn_v(v, pp);
     for k in 0..3 {
-        let s = target.byte_add(0x44).cast::<u32>().wrapping_index(k).read();
+        let s = target.ptr().byte_add(0x44).cast::<u32>().wrapping_index(k).read();
         v.byte_add(0x44).cast::<u32>().wrapping_index(k).write(s);
     }
     wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
     wr::<u8>(v, 0x42C, rd::<u8>(v, 0x42C) | 1);
     change_law_enforcer_state(v, 1);
     world_add(v);
-    place_on_road(v, true);
+    place_on_road(Vehicle::from(v), true);
     add_police_car_occupants(v, 1);
     let flag = |p: GPtr<u8>| wr::<u32>(p, 0x478, rd::<u32>(p, 0x478) | 0x800);
-    flag(rd(target, 0x460));
+    flag(target.driver().get().into());
     let mut k = 0;
-    while k < u32::from(rd::<u8>(target, 0x488)) {
-        let p = rd::<GPtr<u8>>(target, 0x464 + 4 * k as isize);
+    while k < u32::from(target.max_passengers().read()) {
+        let p = rd::<GPtr<u8>>(target.into(), 0x464 + 4 * k as isize);
         if !p.is_null() {
             flag(p);
         }
         k += 1;
     }
-    drive_wander(v);
+    drive_wander(Vehicle::from(v));
     let mut ev = [0u32; 8];
     let evp = GPtr::from_raw(ev.as_mut_ptr());
-    event_acquaintance_ped_ctor(GPtr::<u8>::addr(evp.cast::<u8>()) as u32, GPtr::<u8>::addr(rd(target, 0x460)) as u32);
+    event_acquaintance_ped_ctor(GPtr::<u8>::addr(evp.cast::<u8>()) as u32, GPtr::<u8>::addr(target.driver().get().into()) as u32);
     evp.write(0x0085_8E68);
     wr::<u16>(evp.cast(), 0xE, 0x451);
     let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(v, 0x460), 0x47C);
@@ -250,35 +256,35 @@ pub fn create_police_chase(target: GPtr<u8>, ped_type: i32, node: u32) -> u8 {
 #[hook(addr = 0x42C740, conv = cdecl, name = "CCarCtrl::CreateConvoy", expect = "6A FF 68 9E 74 83 00 64",
        route = "split", hazards = "heap-writes",
        note = "script command; creates 2-3 cars with drivers")]
-pub fn create_convoy(lead: GPtr<u8>, ped_type: i32) -> u8 {
+pub fn create_convoy(lead: Vehicle, ped_type: i32) -> u8 {
     let mut made = 0u8;
     let mut prev = lead;
     let r = rand_at(0x42C770);
     let n = ftol32(rand_frac(r).fmul_m(100.0));
     let radius = rd::<f32>(
-        rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(lead, 0x22))), 0x14),
+        rd::<GPtr<u8>>(model_info(i32::from(lead.model_index().read() as i16)), 0x14),
         0x24,
     );
-    wr::<u16>(lead, 0x45E, rd::<u16>(lead, 0x20));
+    lead.forced_random_route_seed().write((lead.random_seed().read()) as i16);
     let count = i32::from(n > 0x32) + 2;
     for i in 0..count {
-        let v = get_new_vehicle_depending_on_car_model(i32::from(rd::<i16>(lead, 0x22)), 1);
+        let v = Vehicle::from(get_new_vehicle_depending_on_car_model(i32::from(lead.model_index().read() as i16), 1));
         if v.is_null() {
             continue;
         }
-        let m = rd::<GPtr<u8>>(lead, 0x14);
+        let m = lead.matrix().get();
         let k = xi(i + 1);
-        let kz = k.fmul_m(rd::<f32>(m, 0x18));
-        let ky = k.fmul_m(rd::<f32>(m, 0x14)).to_f32();
-        let kx = k.fmul_m(rd::<f32>(m, 0x10)).to_f32();
+        let kz = k.fmul_m(m.forward().z().read());
+        let ky = k.fmul_m(m.forward().y().read()).to_f32();
+        let kx = k.fmul_m(m.forward().x().read()).to_f32();
         let s = x(radius).fadd(x(radius)).fadd_m(2.5).to_f32();
         let oz = kz.fmul_m(s);
         let oy = x(ky).fmul_m(s).to_f32();
         let ox = x(kx).fmul_m(s).to_f32();
         let lp: GPtr<f32> = if m.is_null() {
-            lead.byte_add(4).cast()
+            lead.ptr().byte_add(4).cast()
         } else {
-            m.byte_add(0x30).cast()
+            m.ptr().byte_add(0x30).cast()
         };
         let mut pos = [
             x(lp.read()).fsub_m(ox).to_f32(),
@@ -288,69 +294,69 @@ pub fn create_convoy(lead: GPtr<u8>, ped_type: i32) -> u8 {
         let pp = GPtr::from_raw(pos.as_mut_ptr());
         let best = ground_z(pp);
         if !jne_mask(x(best), x(f32::from_bits(0x4E6E_6B28)), 0x41) {
-            entity_delete(v, 1);
+            entity_delete(v.into(), 1);
             continue;
         }
         pp.wrapping_index(2).write(
-            X87::from_f64_exact(vehicle_base_distance(v))
+            X87::from_f64_exact(vehicle_base_distance(v.into()))
                 .fadd_m(best)
                 .to_f32(),
         );
         if colliding(pp, radius) != 0 {
-            entity_delete(v, 1);
+            entity_delete(v.into(), 1);
             continue;
         }
         if made == 0 {
-            wr::<u8>(lead, 0x36, (rd::<u8>(lead, 0x36) & 7) | 0x18);
-            let speed = xi(i32::from(rd::<u8>(lead, 0x3D0))).to_f32();
-            wr::<u8>(lead, 0x3B9, 2);
+            lead.info().status().set(3);
+            let speed = xi(i32::from(lead.auto_pilot().cruise_speed().read())).to_f32();
+            lead.auto_pilot().car_driving_style().write(2);
             let mut out = [0f32; 3];
-            let t = get_top_direction(lead, GPtr::from_raw(out.as_mut_ptr()));
+            let t = get_top_direction(lead.into(), GPtr::from_raw(out.as_mut_ptr()));
             let c = f32::from_bits(0x3CA3_D70A);
             let mz = x(speed).fmul_m(t.wrapping_index(2).read());
             let my = x(speed).fmul_m(t.wrapping_index(1).read()).to_f32();
             let mx = x(speed).fmul_m(t.read()).to_f32();
-            wr::<f32>(lead, 0x44, x(mx).fmul_m(c).to_f32());
-            wr::<f32>(lead, 0x48, x(my).fmul_m(c).to_f32());
-            wr::<f32>(lead, 0x4C, mz.fmul_m(c).to_f32());
+            lead.move_speed().x().write(x(mx).fmul_m(c).to_f32());
+            lead.move_speed().y().write(x(my).fmul_m(c).to_f32());
+            lead.move_speed().z().write(mz.fmul_m(c).to_f32());
         }
-        matrix_assign(rd(v, 0x14), rd(lead, 0x14));
-        let vm = rd::<GPtr<u8>>(v, 0x14);
+        matrix_assign(v.matrix().get().into(), lead.matrix().get().into());
+        let vm = v.matrix().get();
         if vm.is_null() {
-            wr::<f32>(v, 8, x(pos[1]).to_f32());
-            wr::<f32>(v, 4, pos[0]);
-            wr::<f32>(v, 0xC, x(pos[2]).to_f32());
+            v.placement().posn().y().write(x(pos[1]).to_f32());
+            v.placement().posn().x().write(pos[0]);
+            v.placement().posn().z().write(x(pos[2]).to_f32());
         } else {
-            wr::<f32>(vm, 0x30, pos[0]);
-            wr::<f32>(rd(v, 0x14), 0x34, x(pos[1]).to_f32());
-            wr::<f32>(rd(v, 0x14), 0x38, x(pos[2]).to_f32());
+            vm.pos().x().write(pos[0]);
+            v.matrix().get().pos().y().write(x(pos[1]).to_f32());
+            v.matrix().get().pos().z().write(x(pos[2]).to_f32());
         }
         for k in 0..3 {
-            let s = lead.byte_add(0x44).cast::<u32>().wrapping_index(k).read();
-            v.byte_add(0x44).cast::<u32>().wrapping_index(k).write(s);
+            let s = lead.ptr().byte_add(0x44).cast::<u32>().wrapping_index(k).read();
+            v.ptr().byte_add(0x44).cast::<u32>().wrapping_index(k).write(s);
         }
         wr::<u8>(
-            v,
+            v.into(),
             0x36,
-            (rd::<u8>(v, 0x36) & 7) | ((rd::<u8>(lead, 0x36) >> 3) << 3),
+            v.info().kind().get() | (lead.info().status().get() << 3),
         );
-        wr::<u8>(v, 0x42B, rd::<u8>(v, 0x42B) | 8);
-        world_add(v);
+        v.vehicle_flags().byte_insert(VehicleFlags::PART_OF_CONVOY);
+        world_add(v.into());
         place_on_road(v, false);
-        set_up_driver_and_passengers_for_vehicle(v, ped_type, 0, 1, 0, 0x63);
+        set_up_driver_and_passengers_for_vehicle(v.into(), ped_type, 0, 1, 0, 0x63);
         drive_wander(v);
-        wr::<u8>(v, 0x3D0, rd::<u8>(lead, 0x3D0));
-        let mult = xi(i).fsubr_m(rd::<f32>(lead, 0x3C8));
-        wr::<f32>(v, 0x3C8, mult.to_f32());
+        v.auto_pilot().cruise_speed().write(lead.auto_pilot().cruise_speed().read());
+        let mult = xi(i).fsubr_m(lead.auto_pilot().speed().read());
+        v.auto_pilot().speed().write(mult.to_f32());
         if !mult.fcom(X87::zero()).test_parity(5) {
-            wr::<u32>(v, 0x3C8, 0);
+            v.auto_pilot().speed().write(f32::from_bits(0));
         }
-        wr::<u8>(v, 0x3B9, rd::<u8>(lead, 0x3B9));
-        wr::<u8>(v, 0x3BA, rd::<u8>(lead, 0x3BA));
-        wr::<u16>(v, 0x20, rd::<u16>(lead, 0x20));
-        wr::<u16>(v, 0x45E, rd::<u16>(lead, 0x45E));
-        wr::<GPtr<u8>>(v, 0x41C, prev);
-        register_reference(prev.into(), v.byte_add(0x41C));
+        v.auto_pilot().car_driving_style().write(lead.auto_pilot().car_driving_style().read());
+        v.auto_pilot().car_mission().write(lead.auto_pilot().car_mission().read());
+        v.random_seed().write(lead.random_seed().read());
+        v.forced_random_route_seed().write((lead.forced_random_route_seed().read() as u16) as i16);
+        v.auto_pilot().target_entity().set(prev);
+        register_reference(prev.into(), v.ptr().byte_add(0x41C));
         prev = v;
         made = 1;
     }

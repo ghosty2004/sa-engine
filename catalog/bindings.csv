@@ -44,7 +44,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x410CE0,sa-stream,has_collision_loaded,cdecl,,pos:GPtr<u8>;area:u32,u8,unported,CColStore::HasCollisionLoaded,
 0x4212C0,sa-stream,model_info_sways_in_wind,thiscall,,mi:GPtr<u8>,u32,unported,CBaseModelInfo::SwaysInWind,
 0x43FA00,sa-stream,entry_exit_add_one,cdecl,,a:f32;b:f32;c:f32;d:f32;e:f32;f2:f32;g:f32;h:f32;i:f32;j:f32;k:f32;area:i32;flags:u32;extra:u32;t1:u32;t2:u32;sky:u32;title:GPtr<u8>,i32,unported,CEntryExitManager::AddOne,
-0x4529F0,sa-stream,load_path_find_data_from_stream_call,thiscall,,this:GPtr<u8>;s:GPtr<u8>;area:i32,,unported,CPathFind::LoadPathFindData-FromStream,sa_pop::pathfind::load_path_find_data_from_stream
+0x4529F0,sa-stream,load_path_find_data_from_stream_call,thiscall,,this:GPtr<u8>;s:GPtr<u8>;area:i32,,unported,CPathFind::LoadPathFindData-FromStream,sa_pop::views::PathFind::load_path_find_data_from_stream_port
 0x456F20,sa-stream,generate_new_one,cdecl,,x:f32;y:f32;z:f32;model:u32;ty:u32;ammo:u32;money:u32;empty:u32;msg:GPtr<u8>,i32,unported,CPickups::GenerateNewOne,
 0x46A760,sa-stream,is_object_glass,cdecl,,e:GPtr<u8>,u8,unported,CGlass::IsObjectGlass,
 0x486240,sa-stream,remove_this_ped,cdecl,,p:GPtr<u8>,,unported,CTheScripts::RemoveThisPed,
@@ -263,8 +263,8 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x44A170,sa-world,garages_close_hide_out_garages_before_save,cdecl,,,,sa_world::world::save_blocks::close_hide_out_garages_before_save,CGarages::CloseHideOutGaragesBeforeSave,
 0x44A3C0,sa-world,garages_store_car_in_nearest_impounding_garage,cdecl,,v:GPtr<u8>,,unported,CGarages::StoreCarInNearestImpoundingGarage,
 0x44D960,sa-world,path_set_links_bridge_lights,thiscall,,pf:GPtr<u8>;x0:f32;x1:f32;y0:f32;y1:f32;b:u32,,unported,CPathFind::SetLinksBridgeLights,
-0x44DD10,sa-world,are_nodes_loaded_for_area,thiscall,,this:GPtr<u8>;x0:f32;x1:f32;y0:f32;y1:f32,u8,unported,CPathFind::AreNodesLoadedForArea,sa_pop::pathfind::are_nodes_loaded_for_area
-0x44F460,sa-world,find_node_closest_to_coors,thiscall,,this:GPtr<u8>;out:GPtr<u32>;px:f32;py:f32;pz:f32;node_type:u32;max_dist:f32;low_traffic:u32;unused:u32;unkn:u32;boats:u32;ignore_interior:u32,GPtr<u32>,unported,CPathFind::FindNodeClosestToCoors,sa_pop::pathfind::find_node_closest_to_coors
+0x44DD10,sa-world,are_nodes_loaded_for_area,thiscall,,this:GPtr<u8>;x0:f32;x1:f32;y0:f32;y1:f32,u8,unported,CPathFind::AreNodesLoadedForArea,sa_pop::views::PathFind::are_nodes_loaded_for_area_port
+0x44F460,sa-world,find_node_closest_to_coors,thiscall,,this:GPtr<u8>;out:GPtr<u32>;px:f32;py:f32;pz:f32;node_type:u32;max_dist:f32;low_traffic:u32;unused:u32;unkn:u32;boats:u32;ignore_interior:u32,GPtr<u32>,unported,CPathFind::FindNodeClosestToCoors,sa_pop::views::PathFind::find_node_closest_to_coors_port
 0x450320,sa-world,find_node_orientation_for_car_placement,thiscall,,paths:GPtr<u8>;addr:u32,f64,unported,CPathFind::FindNodeOrientationForCarPlacement,
 0x4505E0,sa-world,find_node_coors_for_script,thiscall,,paths:GPtr<u8>;out:GPtr<u8>;addr:u32;found:GPtr<u8>,GPtr<u8>,unported,CPathFind::FindNodeCoorsForScript-LinkedNode,
 0x4549A0,sa-world,pickup_get_posn,thiscall,,this:GPtr<u8>;out:GPtr<f32>,GPtr<f32>,sa_world::world::pickups::Pickup::get_posn_port,CPickup::GetPosn,
@@ -1113,7 +1113,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x44D0E0,sa-core,path_find_fun_0044d0e0,thiscall,,this:GPtr<u8>,,unported,FUN_0044d0e0,
 0x44D2B0,sa-core,path_find_allocate_info_mem,thiscall,,this:GPtr<u8>,,unported,FUN_0044d2b0,
 0x44E480,sa-core,vector2d_normalise,thiscall,,v:GPtr<u8>,,unported,CVector2D::Normalise,
-0x450A60,sa-core,path_find_update_streaming,thiscall,,this:GPtr<u8>;force:u32,,unported,CPathFind::UpdateStreaming,sa_pop::pathfind::update_streaming
+0x450A60,sa-core,path_find_update_streaming,thiscall,,this:GPtr<u8>;force:u32,,unported,CPathFind::UpdateStreaming,sa_pop::views::PathFind::update_streaming_port
 0x454A70,sa-core,pickups_init,cdecl,,,,unported,CPickups::Init,
 0x459350,sa-core,matrix_scale,thiscall,,m:GPtr<u8>;s:u32,,unported,CMatrix::Scale,
 0x459390,sa-core,vehicle_recording_init,cdecl,,,,unported,CVehicleRecording::Init,sa_veh::checks::recording_init
@@ -1718,7 +1718,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x41DA30,sa-pop,update_car_ai,cdecl,,v:GPtr<u8>,,sa_pop::update_car_ai::update_car_ai,CCarAI::UpdateCarAI,
 0x420950,sa-pop,node_address_ne,thiscall,,a:GPtr<u16>;b:GPtr<u16>,u32,sa_pop::pathfind::node_address_ne,thunk_FUN_0156ab40,
 0x420980,sa-pop,node_lt,thiscall,,a:GPtr<u16>;b:GPtr<u16>,u32,sa_pop::pathfind::node_address_lt,thunk_FUN_0156e7e0,
-0x420A10,sa-pop,get_position,thiscall,,node:GPtr<u8>;out:GPtr<f32>,GPtr<f32>,sa_pop::pathfind::get_position,CPathNode::GetPosition,
+0x420A10,sa-pop,get_position,thiscall,,node:GPtr<u8>;out:GPtr<f32>,GPtr<f32>,sa_pop::views::PathNode::get_position_port,CPathNode::GetPosition,
 0x421440,sa-pop,get_new_vehicle_call,cdecl,,mi:i32;created_by:u32,GPtr<u8>,sa_pop::carctrl5::get_new_vehicle_depending_on_car_model,CCarCtrl::GetNewVehicleDependingOnCarModel,
 0x421740,sa-pop,init_sequence,cdecl,,n:i32,,sa_pop::carctrl::init_sequence,CCarCtrl::InitSequence,
 0x4217C0,sa-pop,set_up_driver_and_passengers_for_vehicle,cdecl,,veh:GPtr<u8>;pt:i32;min:i32;a:u32;b:u32;max:i32,,sa_pop::carctrl2::set_up_driver_and_passengers_for_vehicle,CCarCtrl::SetUpDriverAndPassengersForVehicle,
@@ -1752,11 +1752,11 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x443AC0,sa-pop,gang_war_fighting_going_on,cdecl,,,u8,sa_pop::gangs::gang_war_fighting_going_on,CGangWars::GangWarFightingGoingOn,
 0x444530,sa-pop,tell_gang_members_to,cdecl,,b:u32,,sa_pop::gang_war_tell::tell_gang_members_to,CGangWars::TellGangMembersTo,
 0x445E20,sa-pop,release_cars_in_attack_wave_o,cdecl,,,,unported,CGangWars::ReleaseCarsInAttackWave,
-0x44D230,sa-pop,path_find_these_2_nodes_are_adjacent,thiscall,,pf:GPtr<u8>;a:u32;b:u32,u8,sa_pop::pathfind::these_2_nodes_are_adjacent,CPathFind::These2NodesAreAdjacent,
-0x44DB00,sa-pop,one_way_lane_offset,thiscall,,l:GPtr<u8>,sa_math::x87::X87,sa_pop::pathfind::one_way_lane_offset,CCarPathLink::OneWayLaneOffset,
-0x44F8C0,sa-pop,find_nth_node_closest_to_coors,thiscall,,paths:GPtr<u8>;out:GPtr<u32>;x:f32;y:f32;z:f32;ty:u32;max:f32;a:u32;b:u32;n:i32;c:u32;d:u32;e:GPtr<u32>,GPtr<u32>,sa_pop::pathfind::find_nth_node_closest_to_coors,CPathFind::FindNthNodeClosestToCoors,
-0x4515D0,sa-pop,do_path_search,thiscall,,this:GPtr<u8>;path_type:u32;ox:f32;oy:f32;oz:f32;origin_addr:u32;tx:f32;ty:f32;tz:f32;out_nodes:GPtr<u32>;out_count:GPtr<i16>;max_nodes:i32;out_distance:GPtr<f32>;max_search:f32;target_addr:GPtr<u32>;max_depth:f32;same_lane:u32;forbidden:u32;allow_water:u32;for_boats:u32,,sa_pop::pathfind::do_path_search,CPathFind::DoPathSearch,
-0x452C80,sa-pop,switch_roads_off_in_area,thiscall,,p:GPtr<u8>;x1:f32;x2:f32;y1:f32;y2:f32;z1:f32;z2:f32;off:u32;cars:u32;force:u32,,sa_pop::pathfind::switch_roads_off_in_area,CPathFind::SwitchRoadsOffInArea,
+0x44D230,sa-pop,path_find_these_2_nodes_are_adjacent,thiscall,,pf:GPtr<u8>;a:u32;b:u32,u8,sa_pop::views::PathFind::these_2_nodes_are_adjacent_port,CPathFind::These2NodesAreAdjacent,
+0x44DB00,sa-pop,one_way_lane_offset,thiscall,,l:GPtr<u8>,sa_math::x87::X87,sa_pop::views::CarPathLink::one_way_lane_offset_port,CCarPathLink::OneWayLaneOffset,
+0x44F8C0,sa-pop,find_nth_node_closest_to_coors,thiscall,,paths:GPtr<u8>;out:GPtr<u32>;x:f32;y:f32;z:f32;ty:u32;max:f32;a:u32;b:u32;n:i32;c:u32;d:u32;e:GPtr<u32>,GPtr<u32>,sa_pop::views::PathFind::find_nth_node_closest_to_coors_port,CPathFind::FindNthNodeClosestToCoors,
+0x4515D0,sa-pop,do_path_search,thiscall,,this:GPtr<u8>;path_type:u32;ox:f32;oy:f32;oz:f32;origin_addr:u32;tx:f32;ty:f32;tz:f32;out_nodes:GPtr<u32>;out_count:GPtr<i16>;max_nodes:i32;out_distance:GPtr<f32>;max_search:f32;target_addr:GPtr<u32>;max_depth:f32;same_lane:u32;forbidden:u32;allow_water:u32;for_boats:u32,,sa_pop::views::PathFind::do_path_search_port,CPathFind::DoPathSearch,
+0x452C80,sa-pop,switch_roads_off_in_area,thiscall,,p:GPtr<u8>;x1:f32;x2:f32;y1:f32;y2:f32;z1:f32;z2:f32;off:u32;cars:u32;force:u32,,sa_pop::views::PathFind::switch_roads_off_in_area_port,CPathFind::SwitchRoadsOffInArea,
 0x459440,sa-pop,stop_playback_with_index,cdecl,,i:i32,,unported,CVehicleRecording::StopPlaybackWithIndex,sa_veh::checks2::stop_playback_with_index
 0x49D420,sa-pop,should_car_stop_for_bridge,cdecl,,v:GPtr<u8>,u8,sa_pop::misc2::should_car_stop_for_bridge,CTrafficLights::ShouldCarStopForBridge,
 0x49D4D0,sa-pop,find_traffic_light_type_from_orientation,cdecl,,a:f32,i32,sa_pop::misc::find_traffic_light_type_from_orientation,CTrafficLights::FindTrafficLightTypeFromOrientation,

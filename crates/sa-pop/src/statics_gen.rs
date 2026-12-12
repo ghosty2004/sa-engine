@@ -9,6 +9,7 @@ use sa_core::hook;
 
 use crate::common::g;
 
+
 fn rd(a: usize) -> f64 {
     f64::from(g::<f32>(a).read())
 }

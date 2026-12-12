@@ -4,10 +4,10 @@
 use sa_core::bindings::random_float_in_range;
 use sa_core::crt::rand_at;
 use sa_core::field::gf;
-use sa_core::mem::GPtr;
 use sa_stream::bindings::find_player_wanted;
 
 use crate::common::*;
+use sa_world::views::Vehicle;
 
 /// The player's wanted level (`FindPlayerWanted(-1) + 0x2C`).
 fn wanted_level() -> u32 {
@@ -40,8 +40,8 @@ pub fn find_police_bike_mission_for_wanted_level() -> u8 {
 /// 1 → 25, 2 → 34, 3..6 → `ftol(handling(+0x384) +0x88 * [0x858C94 / 0x858C90 / 0x858C8C / 0x858C88])`, else 0.
 /// Registered for phase B only (`#[native]`): the no-CD code reads and writes the entry bytes as data (0x14B1FBF, 0x14B351B).
 #[sa_core::native(addr = 0x41CAA0, conv = cdecl, name = "CCarAI::FindPoliceCarSpeedForWantedLevel")]
-pub fn find_police_car_speed_for_wanted_level(veh: GPtr<u8>) -> i32 {
-    let by = |k: usize| ftol32(x(rd::<f32>(rd::<GPtr<u8>>(veh, 0x384), 0x88)).fmul_m(gf(k)));
+pub fn find_police_car_speed_for_wanted_level(veh: Vehicle) -> i32 {
+    let by = |k: usize| ftol32(x(rd::<f32>(veh.handling_data().read(), 0x88)).fmul_m(gf(k)));
     match wanted_level() {
         0 => ftol32(random_float_in_range(12.0, 16.0)),
         1 => 0x19,

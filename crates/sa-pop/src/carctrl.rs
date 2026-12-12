@@ -9,9 +9,12 @@ use sa_core::timer::{FRAME_COUNTER, TIME_MS};
 use sa_math::x87::X87;
 
 use crate::common::{find_player_coors, ftol32, jp5, rand_at, rand_frac, rd, wr, x, xi};
+
 use crate::population::{
     CAR_GROUPS, LOADED_CAR_GROUPS, NUM_CARS_IN_GROUP, loaded_car_group_clear, loaded_gang_cars,
 };
+
+use sa_world::views::Vehicle;
 
 sa_core::globals! {
     list GLOBALS;
@@ -39,10 +42,52 @@ sa_core::globals! {
     pub static CAR_DENSITY_MULTIPLIER @ 0x8A5B20: f32 = 1.0;
     /// `CCarCtrl::bAllowEmergencyServicesToBeCreated`
     pub static ALLOW_EMERGENCY_SERVICES @ 0x8A5B28: u8 = 1;
+    /// `CCarCtrl::bCarIsBeingCreated`
+    pub static CAR_IS_BEING_CREATED @ 0x9690CC: u8 = 0;
 }
 
 fn count(i: i32) -> GPtr<i32> {
     CAR_COUNTS.ptr().cast::<i32>().wrapping_index(i)
+}
+
+/// `CCarCtrl::NumLawEnforcerCars` (in `CAR_COUNTS`).
+pub fn num_law_enforcer_cars() -> GPtr<i32> {
+    count(0)
+}
+
+/// `CCarCtrl::NumMissionCars` (in `CAR_COUNTS`).
+pub fn num_mission_cars() -> GPtr<i32> {
+    count(1)
+}
+
+/// `CCarCtrl::NumParkedCars` (in `CAR_COUNTS`).
+pub fn num_parked_cars() -> GPtr<i32> {
+    count(2)
+}
+
+/// `CCarCtrl::NumAmbulancesOnDuty` (in `CAR_COUNTS`).
+pub fn num_ambulances_on_duty() -> GPtr<i32> {
+    count(4)
+}
+
+/// `CCarCtrl::NumFireTrucksOnDuty` (in `CAR_COUNTS`).
+pub fn num_fire_trucks_on_duty() -> GPtr<i32> {
+    count(5)
+}
+
+/// `CCarCtrl::LastTimeAmbulanceCreated` (in `CAR_COUNTS`).
+pub fn last_time_ambulance_created() -> GPtr<u32> {
+    count(6).cast::<u32>()
+}
+
+/// `CCarCtrl::LastTimeFireTruckCreated` (in `CAR_COUNTS`).
+pub fn last_time_fire_truck_created() -> GPtr<u32> {
+    count(7).cast::<u32>()
+}
+
+/// `CCarCtrl::LastTimeLawEnforcerCreated` (in `CAR_COUNTS`).
+pub fn last_time_law_enforcer_created() -> GPtr<u32> {
+    count(8).cast::<u32>()
 }
 
 fn interest(i: i32) -> GPtr<GPtr<u8>> {
@@ -56,8 +101,8 @@ fn interest_time(i: i32) -> GPtr<u32> {
 /// `CCarAI::CarHasReasonToStop(CVehicle*)` (stub 0x41C050 → 0x156FB90): autopilot +0x3AC = now.
 /// Ported, unhookable: the stub bytes are read as data by protection code (`lea reg, [reg*4 + 0x41C050]`
 /// at 0x14B2FB5, 0x14B2FC3, 0x14B5ED1, 0x14B5EDF; sa-hook `every_hook_installs_on_the_exe`).
-pub fn car_has_reason_to_stop(veh: GPtr<u8>) {
-    wr(veh, 0x3AC, TIME_MS.get());
+pub fn car_has_reason_to_stop(veh: Vehicle) {
+    veh.auto_pilot().time_to_start_mission().write(TIME_MS.get());
 }
 
 /// `CCarCtrl::ClearInterestingVehicleList()` (stub 0x423F00).
@@ -164,8 +209,8 @@ pub fn find_sequence_element(i: i32) -> i32 {
 /// `CCarCtrl::ThisVehicleShouldTryNotToTurn(CVehicle*)` (0x421FE0): models 403, 406, 431, 437, 443, 455,
 /// 514, 515, 524 (byte table 0x422010).
 #[hook(addr = 0x421FE0, conv = cdecl, name = "CCarCtrl::ThisVehicleShouldTryNotToTurn", expect = "8B 44 24 04 0F BF 40 22")]
-pub fn this_vehicle_should_try_not_to_turn(veh: GPtr<u8>) -> u8 {
-    let m = i32::from(rd::<i16>(veh, 0x22));
+pub fn this_vehicle_should_try_not_to_turn(veh: Vehicle) -> u8 {
+    let m = i32::from(veh.model_index().read() as i16);
     u8::from(matches!(m, 403 | 406 | 431 | 437 | 443 | 455 | 514 | 515 | 524))
 }
 
@@ -182,13 +227,13 @@ pub fn find_speed_multiplier_with_speed_from_nodes(s: u8) -> X87 {
 
 /// `CCarCtrl::SwitchVehicleToRealPhysics(CVehicle*)` (stub 0x423FC0 → 0x1569420).
 #[hook(addr = 0x423FC0, conv = cdecl, name = "CCarCtrl::SwitchVehicleToRealPhysics", expect = "E9 5B 54 14 01")]
-pub fn switch_vehicle_to_real_physics(veh: GPtr<u8>) {
-    let b = rd::<u8>(veh, 0x36);
-    wr(veh, 0x36, (b & 7) | 0x18);
-    wr::<u8>(veh, 0x3BB, 0);
-    wr(veh, 0x3AC, TIME_MS.get().wrapping_add(2000));
-    wr(veh, 0x3B0, TIME_MS.get());
-    wr::<u8>(veh, 0xB8, 0);
+pub fn switch_vehicle_to_real_physics(veh: Vehicle) {
+    let b = rd::<u8>(veh.into(), 0x36);
+    wr(veh.into(), 0x36, (b & 7) | 0x18);
+    veh.auto_pilot().temp_action().write(0);
+    veh.auto_pilot().time_to_start_mission().write(TIME_MS.get().wrapping_add(2000));
+    veh.auto_pilot().time_switched_to_real_physics().write(TIME_MS.get());
+    veh.fake_physics().write(0);
 }
 
 /// `CCarCtrl::UpdateCarCount(CVehicle*, bool remove)` (0x424000): by `m_nCreatedBy` (+0x4A4) 1 random

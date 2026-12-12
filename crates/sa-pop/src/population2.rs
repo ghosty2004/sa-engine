@@ -11,8 +11,11 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{find_player_ped, ftol32, g, jne_mask, jp5, model_info, rd, wr, x};
+
 use crate::popcycle::{PERC_ROWS, find_player_centre_of_world};
+
 use crate::population::{CURRENT_WORLD_ZONE, PED_COUNTS, delete_entity, world_remove};
+
 
 sa_core::globals! {
     list GLOBALS;
@@ -187,12 +190,12 @@ pub fn manage_dummy(d: GPtr<u8>, centre: GPtr<u8>) {
 /// `CPopulation::TestRoomForDummyObject(CObject*)` (0x612320): no vehicle or ped kinda-colliding with the
 /// bounding sphere of the object's model around its dummy's bound centre.
 #[hook(addr = 0x612320, conv = cdecl, name = "CPopulation::TestRoomForDummyObject", expect = "83 EC 18 56 8B 74 24 20")]
-pub fn test_room_for_dummy_object(obj: GPtr<u8>) -> u8 {
+pub fn test_room_for_dummy_object(obj: Object) -> u8 {
     let mut out = [0f32; 3];
-    let r = GPtr::<u8>::cast::<f32>(entity_get_bound_centre_vec(rd(obj, 0x170), GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr()))));
+    let r = GPtr::<u8>::cast::<f32>(entity_get_bound_centre_vec(obj.dummy_object().get().into(), GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr()))));
     let mut pos = [r.read(), r.wrapping_index(1).read(), r.wrapping_index(2).read()];
-    let col: GPtr<u8> = rd(model_info(i32::from(rd::<i16>(obj, 0x22))), 0x14);
-    let radius = rd::<f32>(col, 0x24);
+    let col = ColModel::from(rd::<GPtr<u8>>(model_info(i32::from(obj.model_index().read() as i16)), 0x14));
+    let radius = col.bound_sphere().radius().read();
     let mut n: i16 = 0;
     world_find_objects_kinda_colliding(
         GPtr::from_raw(pos.as_mut_ptr()),
@@ -217,16 +220,16 @@ use sa_world::world::world_explosion::sector;
 /// [0, 120] (each one computed twice when in range, as the original).
 #[hook(addr = 0x6123A0, conv = cdecl, name = "CPopulation::TestSafeForRealObject", expect = "83 EC 2C 53 55")]
 pub fn test_safe_for_real_object(d: GPtr<u8>) -> u8 {
-    let col: GPtr<u8> = rd(model_info(i32::from(rd::<i16>(d, 0x22))), 0x14);
-    let lo = |k: isize| x(rd::<f32>(ent_pos(d), k)).fsub_m(rd::<f32>(col, 0x24));
+    let col = ColModel::from(rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(d, 0x22))), 0x14));
+    let lo = |k: isize| x(rd::<f32>(ent_pos(d), k)).fsub_m(col.bound_sphere().radius().read());
     let x0 = if sector(lo(0)) > 0 { sector(lo(0)) } else { 0 };
     let y0 = if sector(lo(4)) > 0 { sector(lo(4)) } else { 0 };
     let x1 = {
-        let h = || x(rd::<f32>(col, 0x24)).fadd_m(rd::<f32>(ent_pos(d), 0));
+        let h = || x(col.bound_sphere().radius().read()).fadd_m(rd::<f32>(ent_pos(d), 0));
         if sector(h()) < 120 { sector(h()) } else { 120 }
     };
     let y1 = {
-        let h = || x(rd::<f32>(ent_pos(d), 4)).fadd_m(rd::<f32>(col, 0x24));
+        let h = || x(rd::<f32>(ent_pos(d), 4)).fadd_m(col.bound_sphere().radius().read());
         if sector(h()) < 120 { sector(h()) } else { 120 }
     };
     let radius =
@@ -238,35 +241,35 @@ pub fn test_safe_for_real_object(d: GPtr<u8>) -> u8 {
     if guard.cast::<u8>().read() & 1 == 0 {
         guard.write(guard.read() | 1);
     }
-    let scan = g::<u16>(0xB7CD78);
+    let scan = sa_world::world::cworld::CURRENT_SCAN_CODE.ptr();
     let mut y = y0;
     while y <= y1 {
         let mut xs = x0;
         while xs <= x1 {
             let idx = ((xs & 0xF) + ((y & 0xF) << 4)).wrapping_mul(3);
-            let mut node: GPtr<u8> = g::<GPtr<u8>>(0xB992B8).wrapping_index(idx).read();
+            let mut node = PtrNode::from(g::<GPtr<u8>>(0xB992B8).wrapping_index(idx).read());
             while !node.is_null() {
-                let e: GPtr<u8> = rd(node, 0);
-                node = rd(node, 4);
-                if rd::<u16>(e, 0x2C) == scan.read() {
+                let e = Entity::from(node.item().read());
+                node = node.next().get();
+                if e.scan_code().read() == scan.read() {
                     continue;
                 }
-                if entity_get_is_touching(e, GPtr::<f32>::cast::<u8>(GPtr::from_raw(centre.as_mut_ptr())), radius) as u8 == 0 {
+                if entity_get_is_touching(e.into(), GPtr::<f32>::cast::<u8>(GPtr::from_raw(centre.as_mut_ptr())), radius) as u8 == 0 {
                     continue;
                 }
-                wr(e, 0x2C, scan.read());
-                if rd::<GPtr<u8>>(e, 0x14).is_null() {
+                e.scan_code().write(scan.read());
+                if e.matrix().get().is_null() {
                     placeable_allocate_matrix(e.into());
-                    simple_transform_update_matrix(e.byte_add(4), rd(e, 0x14));
+                    simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
                 }
-                let mb: GPtr<u8> = rd(e, 0x14);
+                let mb: GPtr<u8> = e.matrix().get().into();
                 if rd::<GPtr<u8>>(d, 0x14).is_null() {
                     placeable_allocate_matrix(d.into());
                     simple_transform_update_matrix(d.byte_add(4), rd(d, 0x14));
                 }
                 let ma: GPtr<u8> = rd(d, 0x14);
-                let cb = entity_get_col_model(e);
-                if process_col_models(ma, col, mb, cb, GPtr::from_addr(0xC0FD00), GPtr::NULL, GPtr::NULL, 0) > 0 {
+                let cb = entity_get_col_model(e.into());
+                if process_col_models(ma, col.into(), mb, cb, GPtr::from_addr(0xC0FD00), GPtr::NULL, GPtr::NULL, 0) > 0 {
                     return 0;
                 }
             }
@@ -283,61 +286,61 @@ pub fn convert_to_real_object(d: GPtr<u8>) {
     if test_safe_for_real_object_call(d) == 0 {
         return;
     }
-    let obj = dummy_create_object(d);
+    let obj = Object::from(dummy_create_object(d));
     if obj.is_null() {
         return;
     }
     world_remove(d);
     wr(d, 0x1C, rd::<u32>(d, 0x1C) & 0xFFFF_FF7F);
     entity_resolve_references(d.into());
-    object_set_related_dummy(obj, d);
-    world_add(obj);
-    let glass = glass_is_object_glass(obj) != 0;
+    object_set_related_dummy(obj.into(), d);
+    world_add(obj.into());
+    let glass = glass_is_object_glass(obj.into()) != 0;
     if glass {
-        let mi = model_info(i32::from(rd::<i16>(obj, 0x22)));
-        if u32::from(rd::<u16>(mi, 0x12)) & 0x7800 != 0x2800 {
-            wr(obj, 0x1C, rd::<u32>(obj, 0x1C) & 0xFFFF_FF7F);
+        let mi = BaseModelInfo::from(model_info(i32::from(obj.model_index().read() as i16)));
+        if u32::from(mi.flags().read().bits()) & 0x7800 != 0x2800 {
+            obj.flags().write(EntityFlags::from_bits_retain(obj.flags().read().bits() & 0xFFFF_FF7F));
             return;
         }
     }
-    let model = i32::from(rd::<i16>(obj, 0x22));
-    if model != mi_cell(0x8CD608) && (rd::<u32>(obj, 0x40) >> 25) & 1 == 0 {
+    let model = i32::from(obj.model_index().read() as i16);
+    if model != mi_cell(0x8CD608) && (obj.physical_flags().read().bits() >> 25) & 1 == 0 {
         return;
     }
-    entity_set_is_static(obj, 0);
-    wr::<u32>(obj, 0x44, 0);
-    wr::<u32>(obj, 0x48, 0);
-    wr::<u32>(obj, 0x4C, 0xBA83_126F);
-    wr(obj, 0x40, rd::<u32>(obj, 0x40) | 0x0800_0000);
-    physical_add_to_moving_list(obj);
+    entity_set_is_static(obj.into(), 0);
+    obj.move_speed().x().write(f32::from_bits(0));
+    obj.move_speed().y().write(f32::from_bits(0));
+    obj.move_speed().z().write(f32::from_bits(0xBA83_126F));
+    obj.physical_flags().write(PhysicalFlags::from_bits_retain(obj.physical_flags().read().bits() | 0x0800_0000));
+    physical_add_to_moving_list(obj.into());
 }
 
 /// `CPopulation::ConvertToDummyObject(CObject*)` (0x614670). The `(flags & 0x7800)` test that clears the
 /// dummy's visibility runs without a dummy check, as the original (it would fault on a null dummy).
 #[hook(addr = 0x614670, conv = cdecl, name = "CPopulation::ConvertToDummyObject", expect = "56 8B 74 24 08")]
-pub fn convert_to_dummy_object(obj: GPtr<u8>) {
-    let d: GPtr<u8> = rd(obj, 0x170);
+pub fn convert_to_dummy_object(obj: Object) {
+    let d: GPtr<u8> = obj.dummy_object().get().into();
     if !d.is_null() {
-        if test_room_for_dummy_object_call(obj) == 0 {
+        if test_room_for_dummy_object_call(obj.into()) == 0 {
             return;
         }
         wr(d, 0x1C, rd::<u32>(d, 0x1C) | 0x80);
-        dummy_update_from_object(d, obj);
+        dummy_update_from_object(d, obj.into());
     }
-    if rd::<u8>(obj, 0x36) & 7 == 4 {
-        let a = mi_as_atomic(model_info(i32::from(rd::<i16>(obj, 0x22))));
+    if obj.info().kind().get() == 4 {
+        let a = mi_as_atomic(model_info(i32::from(obj.model_index().read() as i16)));
         if !a.is_null() {
             let f = rd::<u16>(a, 0x12) & 0x7800;
             if f == 0x2000 || f == 0x2800 {
-                let mi = model_info(i32::from(rd::<i16>(obj, 0x22)));
-                if u32::from(rd::<u16>(mi, 0x12)) & 0x7800 != 0x2800 {
+                let mi = BaseModelInfo::from(model_info(i32::from(obj.model_index().read() as i16)));
+                if u32::from(mi.flags().read().bits()) & 0x7800 != 0x2800 {
                     wr(d, 0x1C, rd::<u32>(d, 0x1C) & 0xFFFF_FF7F);
                 }
             }
         }
     }
-    world_remove(obj);
-    delete_entity(obj, 1);
+    world_remove(obj.into());
+    delete_entity(obj.into(), 1);
     if !d.is_null() {
         world_add(d);
     }
@@ -351,17 +354,17 @@ fn delete(e: GPtr<u8>) {
 
 /// `CPopulation::ManageObject(CObject*, const CVector& centre)` (0x615DC0).
 #[hook(addr = 0x615DC0, conv = cdecl, name = "CPopulation::ManageObject", expect = "51 56 8B 74 24 0C")]
-pub fn manage_object(obj: GPtr<u8>, centre: GPtr<u8>) {
-    if object_can_be_deleted(obj) == 0 {
+pub fn manage_object(obj: Object, centre: GPtr<u8>) {
+    if object_can_be_deleted(obj.into()) == 0 {
         return;
     }
-    let dist = dist_zyx(ent_pos(obj), centre);
-    if rd::<u8>(obj, 0x13C) == 3 {
-        let m = i32::from(rd::<i16>(obj, 0x22));
+    let dist = dist_zyx(ent_pos(obj.into()), centre);
+    if obj.object_type().read().into_raw() == 3 {
+        let m = i32::from(obj.model_index().read() as i16);
         if m == mi_cell(0x8CD57C) || m == mi_cell(0x8CD580) || m == mi_cell(0x8CD584) || m == mi_cell(0x8CD638) {
             // fcomp 120.0; test ah, 0x41; jne keep
             if !jne_mask(dist, x(120.0), 0x41) {
-                delete(obj);
+                delete(obj.into());
             }
             return;
         }
@@ -375,34 +378,34 @@ pub fn manage_object(obj: GPtr<u8>, centre: GPtr<u8>) {
                     return;
                 }
             }
-            delete(obj);
+            delete(obj.into());
             return;
         }
         if !jne_mask(dist, x(54.5), 0x41) {
-            delete(obj);
+            delete(obj.into());
             return;
         }
         if !jne_mask(dist, x(25.0), 0x41) && entity_get_is_on_screen(obj.into()) == 0 {
-            delete(obj);
+            delete(obj.into());
             return;
         }
-        if time_ms() > rd::<u32>(obj, 0x150) {
-            delete(obj);
+        if time_ms() > obj.removal_time().read() {
+            delete(obj.into());
             return;
         }
-        let rw: GPtr<u8> = rd(obj, 0x18);
-        if rw.is_null() || rw.read() != 2 || rd::<u32>(obj, 0x140) & 0x40_0000 == 0 {
+        let rw: GPtr<u8> = obj.rw_object().read();
+        if rw.is_null() || rw.read() != 2 || obj.object_flags().read().bits() & 0x40_0000 == 0 {
             return;
         }
-        if get_clump_alpha(rw) != 0 && entity_is_visible(obj) != 0 {
+        if get_clump_alpha(rw) != 0 && entity_is_visible(obj.into()) != 0 {
             return;
         }
-        delete(obj);
+        delete(obj.into());
         return;
     }
-    let dd: GPtr<u8> = rd(obj, 0x170);
+    let dd: GPtr<u8> = obj.dummy_object().get().into();
     let dummy_dist = if dd.is_null() { 100000.0 } else { dist_zyx(ent_pos(dd), centre).to_f32() };
-    let model = i32::from(rd::<i16>(obj, 0x22));
+    let model = i32::from(obj.model_index().read() as i16);
     // fcomp st(1) with the threshold; test ah, 0x41; jne keep
     if jne_mask(dist, dummy_threshold(model), 0x41) {
         return;
@@ -416,46 +419,46 @@ pub fn manage_object(obj: GPtr<u8>, centre: GPtr<u8>) {
 
 /// `CPopulation::ManagePed(CPed*, const CVector& centre)` (0x611FC0).
 #[hook(addr = 0x611FC0, conv = cdecl, name = "CPopulation::ManagePed", expect = "51 56 8B 74 24 0C")]
-pub fn manage_ped(ped: GPtr<u8>, centre: GPtr<u8>) {
-    if ped_is_player(ped) != 0 || ped_can_be_deleted(ped) == 0 {
+pub fn manage_ped(ped: Ped, centre: GPtr<u8>) {
+    if ped_is_player(ped.into()) != 0 || ped_can_be_deleted(ped.into()) == 0 {
         return;
     }
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
+    if ped.ped_flags().read().bits() & 0x100 != 0 {
         return;
     }
-    let att: GPtr<u8> = rd(ped, 0xFC);
+    let att: GPtr<u8> = ped.attached_to().get().into();
     if !att.is_null() && rd::<u8>(att, 0x36) & 7 == 2 {
         return;
     }
-    let age = time_ms().wrapping_sub(rd::<u32>(ped, 0x750)) as i32;
-    if rd::<i32>(ped, 0x530) == 0x37 {
+    let age = time_ms().wrapping_sub(ped.death_time_ms().read() as u32) as i32;
+    if ped.ped_state().read() == 0x37 {
         // FrenzyOnGoing is called whenever age <= 30000; GangWarFightingGoingOn only past the frenzy test
         let set = age > 30000
             || (crate::misc::frenzy_on_going_call() != 0 && age > 15000)
             || (age > 8000 && gang_war_fighting_going_on_call() != 0);
         if set {
-            wr(ped, 0x470, rd::<u32>(ped, 0x470) | 8);
+            ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 8));
         }
     }
-    if rd::<u8>(ped, 0x470) & 8 != 0 && get_clump_alpha(rd(ped, 0x18)) == 0 {
-        remove_ped_call(ped);
+    if ped.ped_flags2().byte_intersects(PedFlags2::FADE_OUT) && get_clump_alpha(ped.rw_object().read()) == 0 {
+        remove_ped_call(ped.into());
         return;
     }
-    let p = ent_pos(ped);
+    let p = ent_pos(ped.into());
     let dx = x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(centre, 0));
     let dy = x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(centre, 4));
-    let ty = rd::<i32>(ped, 0x598);
-    let mut d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt().fmul_m(rd::<f32>(ped, 0x790)).to_f32();
+    let ty = ped.ped_type().read();
+    let mut d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt().fmul_m(ped.removal_dist_multiplier().read()).to_f32();
     if (7..=16).contains(&ty) {
         d = x(d).fsub_m(30.0).to_f32();
-    } else if rd::<u32>(ped, 0x470) & 0x40_0000 != 0 && !rd::<GPtr<u8>>(ped, 0x590).is_null() {
+    } else if ped.ped_flags2().read().bits() & 0x40_0000 != 0 && !ped.veh_dead_in_front_of().get().is_null() {
         d = 0.0;
     }
     let mut far = false;
     let m = x(ped_creation_dist_multiplier_call().to_f32()).fmul_m(cam_gen_dist_multiplier()).fmul_m(65.0);
     if !jp5(m, x(d)) {
         far = true;
-    } else if rd::<u8>(ped, 0x470) & 0x40 == 0 {
+    } else if !ped.ped_flags2().byte_intersects(PedFlags2::CULL_EXTRA_FAR_AWAY) {
         let m = x(ped_creation_dist_multiplier_call().to_f32()).fmul_m(cam_gen_dist_multiplier()).fmul_m(54.5);
         if !jp5(m, x(d)) {
             far = true;
@@ -465,18 +468,18 @@ pub fn manage_ped(ped: GPtr<u8>, centre: GPtr<u8>) {
         let m = x(ped_creation_dist_multiplier_call().to_f32()).fmul_m(25.0);
         if jp5(m, x(d)) {
             let t = time_ms();
-            let add = if rd::<i32>(ped, 0x598) == 6 { 10000 } else { 4000 };
-            wr(ped, 0x54C, t.wrapping_add(add));
+            let add = if ped.ped_type().read() == 6 { 10000 } else { 4000 };
+            ped.time_till_we_need_this_ped().write(t.wrapping_add(add));
             return;
         }
         let vis = entity_get_is_on_screen(ped.into());
         let t = time_ms();
-        if t <= rd::<u32>(ped, 0x54C) {
+        if t <= ped.time_till_we_need_this_ped().read() {
             if vis == 0 {
                 return;
             }
         } else if vis == 0 {
-            let cam = u32::from(g::<u8>(0xB6F081).read()).wrapping_mul(0x238) as usize;
+            let cam = u32::from(sa_core::input::CAMERA_ACTIVE_CAM.get()).wrapping_mul(0x238) as usize;
             let mode = g::<u16>(0xB6F1A8 + cam).read();
             if mode == 7 || mode == 0x27 || mode == 0x2E {
                 return;
@@ -490,16 +493,16 @@ pub fn manage_ped(ped: GPtr<u8>, centre: GPtr<u8>) {
             far = true;
         }
         if !far {
-            let add = if rd::<i32>(ped, 0x598) == 6 { 10000 } else { 4000 };
-            wr(ped, 0x54C, t.wrapping_add(add));
+            let add = if ped.ped_type().read() == 6 { 10000 } else { 4000 };
+            ped.time_till_we_need_this_ped().write(t.wrapping_add(add));
             return;
         }
     }
     if entity_get_is_on_screen(ped.into()) == 0 {
-        remove_ped_call(ped);
+        remove_ped_call(ped.into());
         return;
     }
-    wr(ped, 0x470, rd::<u32>(ped, 0x470) | 8);
+    ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 8));
 }
 
 /// `CPopulation::ManageAllPopulation()` (0x6160A0): every object (descending, except the one the player
@@ -626,7 +629,7 @@ pub fn convert_all_objects_to_dummy_objects() {
         i -= 1;
         let o = pool_slot(pool, i, 0x19C);
         if !o.is_null() && rd::<u8>(o, 0x13C) == 1 {
-            convert_to_dummy_object_call(o);
+            convert_to_dummy_object_call(Object::from(o));
             pool = pool_at(OBJECT_POOL);
         }
     }
@@ -682,13 +685,13 @@ fn update_radii() -> (f32, f32, f32, f32) {
 /// it), then (not during a replay) manage, prune, the start countdown or the totals and the generation.
 #[hook(addr = 0x616650, conv = cdecl, name = "CPopulation::Update", expect = "0F BF 05 14 13 C8 00")]
 pub fn update(generate: u8) {
-    match g::<i16>(0xC81314).read() {
+    match sa_world::world::common::WEATHER_REGION.get() {
         0 | 1 | 4 => CURRENT_WORLD_ZONE.set(0),
         2 => CURRENT_WORLD_ZONE.set(1),
         3 => CURRENT_WORLD_ZONE.set(2),
         _ => {}
     }
-    if g::<u8>(0xA43088).read() == 1 {
+    if sa_world::world::replay_playback::REPLAY_MODE.get() == 1 {
         return;
     }
     manage_population_call();
@@ -759,6 +762,14 @@ orig! {
 }
 
 use sa_stream::fileloader::call::{close_file, open_file, read_line, strncpy};
+use sa_core::view::Value;
+use sa_core::view::View;
+use sa_core::views::Entity;
+use crate::views::{PtrNode, ZoneInfo};
+
+use sa_stream::views::BaseModelInfo;
+use sa_world::views::{ColModel, Object, Ped, PedFlags2, Vehicle};
+use sa_core::views::{EntityFlags, PhysicalFlags};
 
 /// `LoadPedGroups` / `LoadCarGroups`: one group per data line (`,` and `\r` become spaces; tokens up to
 /// `#`, NUL or `slots` fields), model names resolved with `CModelInfo::GetModelInfo`; unknown names are
@@ -849,6 +860,7 @@ fn load_groups(file: usize, mut counts: GPtr<u16>, groups: GPtr<u16>, slots: i32
 #[hook(addr = 0x5BCFE0, conv = cdecl, name = "CPopulation::LoadPedGroups", expect = "81 EC 10 05 00 00")]
 pub fn load_ped_groups() {
     use crate::population::{NUM_PEDS_IN_GROUP, PED_GROUPS};
+
     load_groups(0x86A910, NUM_PEDS_IN_GROUP.ptr().cast(), PED_GROUPS.ptr().cast(), 21, true);
 }
 
@@ -856,6 +868,7 @@ pub fn load_ped_groups() {
 #[hook(addr = 0x5BD1A0, conv = cdecl, name = "CPopulation::LoadCarGroups", expect = "81 EC 10 05 00 00")]
 pub fn load_car_groups() {
     use crate::population::{CAR_GROUPS, NUM_CARS_IN_GROUP};
+
     load_groups(0x86A924, NUM_CARS_IN_GROUP.ptr().cast(), CAR_GROUPS.ptr().cast(), 23, false);
 }
 
@@ -874,6 +887,7 @@ pub fn popcycle_initialise() {
     use crate::popcycle::{
         CURR_ZONE_INFO, CURRENT_TIME_INDEX, CURRENT_TIME_OF_WEEK, CURRENT_ZONE_TYPE, PERC_OTHER, PERC_TYPE_GROUP,
     };
+
     set_dir(s(0x86A784));
     let f = open_file(s(0x86A7D8), s(0x859C6C));
     set_dir(s(0x858B54));
@@ -988,9 +1002,10 @@ fn reload(p: GPtr<f32>) {
 #[hook(addr = 0x610770, conv = cdecl, name = "CPopCycle::UpdatePercentages", expect = "83 EC 1C 8B 0D 68 BC C0 00")]
 pub fn update_percentages() {
     use crate::common::xi;
-    let zi = crate::popcycle::CURR_ZONE_INFO.get();
+
+    let zi = ZoneInfo::from(crate::popcycle::CURR_ZONE_INFO.get());
     let k01 = f32::from_bits(0x3C23_D70A);
-    let v = xi(i32::from(rd::<u8>(zi, 0xA))).fmul_m(k01);
+    let v = xi(i32::from(zi.dealer_strength().read())).fmul_m(k01);
     if jp5(x(f32::from_bits(0x3DCC_CCCD)), v) {
         pn(P_DEALERS).write(v.to_f32());
     } else {
@@ -998,7 +1013,7 @@ pub fn update_percentages() {
     }
     let mut sum = 0i32;
     for k in 0..10 {
-        sum += i32::from(rd::<u8>(zi, k));
+        sum += i32::from(rd::<u8>(zi.into(), k));
     }
     let v2 = xi(sum).fmul_m(k01);
     let mut l810 = true;
@@ -1031,7 +1046,7 @@ pub fn update_percentages() {
             reload(pn(P_COPS));
         }
     };
-    match (i32::from(rd::<u8>(zi, 0xF)) & 0x1F) - 4 {
+    match (i32::from(zi.flags().read().bits()) & 0x1F) - 4 {
         0 | 10 | 12 => cap(f32::from_bits(0x3DCC_CCCD)),
         1 => cap(f32::from_bits(0x3D4C_CCCD)),
         4 | 13 => pn(P_COPS).write(0.0),
@@ -1178,11 +1193,11 @@ pub fn generate_peds_at_attractors(
                 return created;
             }
             'next: {
-                let e = ents[i as usize];
-                if rd::<GPtr<u8>>(e, 0x18).is_null() || curr_area() != i32::from(rd::<u8>(e, 0x2F)) {
+                let e = Entity::from(ents[i as usize]);
+                if e.rw_object().read().is_null() || curr_area() != i32::from(e.area_code().read()) {
                     break 'next;
                 }
-                let eff = entity_get_random_2d_effect(e, 3, 1);
+                let eff = entity_get_random_2d_effect(e.into(), 3, 1);
                 if eff.is_null() {
                     break 'next;
                 }
@@ -1193,17 +1208,17 @@ pub fn generate_peds_at_attractors(
                         break 'next;
                     }
                 }
-                if rd::<u8>(eff, 0x37) & 1 != 0 && (rd::<u8>(e, 0x36) & 7 != 4 || rd::<u8>(e, 0x143) & 1 == 0) {
+                if rd::<u8>(eff, 0x37) & 1 != 0 && (e.info().kind().get() != 4 || rd::<u8>(e.into(), 0x143) & 1 == 0) {
                     break 'next;
                 }
                 let mut local = [rd::<u32>(eff, 0), rd::<u32>(eff, 4), rd::<u32>(eff, 8)];
-                if rd::<GPtr<u8>>(e, 0x14).is_null() {
+                if e.matrix().get().is_null() {
                     placeable_allocate_matrix(e.into());
-                    simple_transform_update_matrix(e.byte_add(4), rd(e, 0x14));
+                    simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
                 }
                 let mut out = [0f32; 3];
                 let lp: GPtr<f32> = GPtr::from_raw(local.as_mut_ptr()).cast();
-                let w = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())), rd(e, 0x14), lp.cast::<u8>()));
+                let w = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())), e.matrix().get().into(), lp.cast::<u8>()));
                 let wp = [w.cast::<u32>().read(), w.cast::<u32>().wrapping_index(1).read(), w.cast::<u32>().wrapping_index(2).read()];
                 local = wp;
                 let dx = x(px).fsub_m(f32::from_bits(local[0]));
@@ -1245,7 +1260,7 @@ pub fn generate_peds_at_attractors(
                     f32::from_bits(local[0]),
                     f32::from_bits(local[1]),
                     f32::from_bits(local[2]),
-                    e,
+                    e.into(),
                     dm,
                 ) == 0
                 {
@@ -1282,8 +1297,8 @@ impl PopFlag {
 /// * (1/32768) * (max - min))` with `ms_minGangSize` / `ms_maxGangSize` (0x86C6C4 / 0x86C6C8, read from memory).
 #[hook(addr = 0x610DB0, conv = cdecl, name = "FUN_00610db0", expect = "51 56 8B 35 C8 C6 86 00")]
 pub fn random_gang_size() -> i32 {
-    let max = g::<i32>(0x86C6C8).read();
-    let min = g::<i32>(0x86C6C4).read();
+    let max = crate::population::MAX_GANG_SIZE.get();
+    let min = crate::population::MIN_GANG_SIZE.get();
     let r = crate::common::rand_at(0x610DC4);
     let v = crate::common::rand_frac(r).fmul(crate::common::xi(max.wrapping_sub(min)));
     ftol32(v).wrapping_add(min)
@@ -1354,11 +1369,11 @@ pub fn find_distance_to_nearest_ped_of_type(ty: i32, px: f32, py: f32, pz: f32) 
             continue;
         }
         let objs: GPtr<u8> = rd(pool, 0);
-        let p = objs.byte_add(i.wrapping_mul(0x7C4) as isize);
-        if p.is_null() || rd::<i32>(p, 0x598) != ty {
+        let p = Ped::from(objs.byte_add(i.wrapping_mul(0x7C4) as isize));
+        if p.is_null() || p.ped_type().read() != ty {
             continue;
         }
-        let pp = ent_pos(p);
+        let pp = ent_pos(p.into());
         let dx = x(px).fsub_m(rd::<f32>(pp, 0));
         let dy = x(py).fsub_m(rd::<f32>(pp, 4));
         let dz = x(pz).fsub_m(rd::<f32>(pp, 8));
@@ -1377,7 +1392,7 @@ pub fn find_distance_to_nearest_ped_of_type(ty: i32, px: f32, py: f32, pz: f32) 
 #[hook(addr = 0x613180, conv = cdecl, name = "CPopulation::ChooseCivilianCoupleOccupations", expect = "83 EC 08 66 83 3D 14 13 C8 00 02")]
 pub fn choose_civilian_couple_occupations(husband: GPtr<i32>, wife: GPtr<i32>) {
     let (mut a, mut b) = (1u8, 0u8);
-    if g::<i16>(0xC81314).read() == 2 && crate::common::rand_at(0x61319C) & 0x10 != 0 {
+    if sa_world::world::common::WEATHER_REGION.get() == 2 && crate::common::rand_at(0x61319C) & 0x10 != 0 {
         if crate::common::rand_at(0x6131A5) & 0x20 != 0 {
             (a, b) = (1, 1);
         } else {
@@ -1466,8 +1481,8 @@ pub fn choose_civilian_occupation(
             if m < 0 || load_state(m) != 1 {
                 continue;
             }
-            let mi = model_info(m);
-            if i32::from(rd::<i16>(mi, 8)) != pass || m == exclude {
+            let mi = BaseModelInfo::from(model_info(m));
+            if i32::from(mi.ref_count().read() as i16) != pass || m == exclude {
                 continue;
             }
             if ped_is_acceptable_in_current_zone_call(m) == 0 && curr_area() == 0 {
@@ -1512,8 +1527,8 @@ pub fn choose_civilian_occupation(
 /// in the zone and allow the vehicle's class (`1 << (int8)mi->+0x4D` in `+0x30`). Pass 0 skips models
 /// already driving or riding the vehicle (+0x460 .. +0x46C); pass 1 takes the first match. Fallback 7.
 #[hook(addr = 0x613260, conv = cdecl, name = "CPopulation::ChooseCivilianOccupationForVehicle", expect = "51 53 55 56 57")]
-pub fn choose_civilian_occupation_for_vehicle(male: u8, veh: GPtr<u8>) -> i32 {
-    let class = i32::from(rd::<i8>(model_info(i32::from(rd::<i16>(veh, 0x22))), 0x4D));
+pub fn choose_civilian_occupation_for_vehicle(male: u8, veh: Vehicle) -> i32 {
+    let class = i32::from(rd::<i8>(model_info(i32::from(veh.model_index().read() as i16)), 0x4D));
     let loaded = sa_stream::streaming::PEDS_LOADED.ptr().cast::<i32>();
     const CHEATS: [usize; 8] = [0x969157, 0x969158, 0x969159, 0x96915A, 0x96915C, 0x96915D, 0x969176, 0x96917B];
     for pass in 0..2 {
@@ -1542,8 +1557,8 @@ pub fn choose_civilian_occupation_for_vehicle(male: u8, veh: GPtr<u8>) -> i32 {
                     return m;
                 }
                 let uses = |off: isize| {
-                    let p: GPtr<u8> = rd(veh, off);
-                    !p.is_null() && i32::from(rd::<i16>(p, 0x22)) == m
+                    let p = Ped::from(rd::<GPtr<u8>>(veh.into(), off));
+                    !p.is_null() && i32::from(p.model_index().read() as i16) == m
                 };
                 let mut used = uses(0x460);
                 used |= uses(0x464);
@@ -1590,17 +1605,17 @@ fn ped_type_of(m: i32) -> i32 {
 /// `AddPed` at the vehicle position, `SetPedInCarDirect`, and a criminal is recounted as type 0x14.
 /// `FindPlayerCoors` is called (its result unused), as the original.
 #[hook(addr = 0x613A00, conv = cdecl, name = "CPopulation::AddPedInCar", expect = "83 EC 18 53 56")]
-pub fn add_ped_in_car(veh: GPtr<u8>, driver: u8, gang: i32, seat: i32, male: u8, criminal: u8) -> GPtr<u8> {
+pub fn add_ped_in_car(veh: Vehicle, driver: u8, gang: i32, seat: i32, male: u8, criminal: u8) -> GPtr<u8> {
     let mut player = [0f32; 3];
     crate::common::find_player_coors(GPtr::from_raw(player.as_mut_ptr()), -1);
-    let vp = ent_pos(veh);
+    let vp = ent_pos(veh.into());
     let mut pos = [rd::<u32>(vp, 0), rd::<u32>(vp, 4), rd::<u32>(vp, 8)];
-    let spec = find_specific_driver_model_for_car_to_use_call(i32::from(rd::<i16>(veh, 0x22)));
+    let spec = find_specific_driver_model_for_car_to_use_call(i32::from(veh.model_index().read() as i16));
     let (ty, m) = 'pick: {
         let (mut ty, mut m, checked) = if driver != 0 && spec >= 0 && load_state(spec) == 1 {
             (ped_type_of(spec), spec, true)
         } else {
-            match i32::from(rd::<i16>(veh, 0x22)) {
+            match i32::from(veh.model_index().read() as i16) {
                 407 => (0x13, get_default_fireman_model(), true),
                 416 => (0x12, get_default_medic_model(), true),
                 427 => break 'pick (6, 2),
@@ -1619,7 +1634,7 @@ pub fn add_ped_in_car(veh: GPtr<u8>, driver: u8, gang: i32, seat: i32, male: u8,
                     if (14..=23).contains(&gang) {
                         (gang - 7, choose_gang_ped_model_call((gang - 14) as i16), false)
                     } else {
-                        let mut m = choose_civilian_occupation_for_vehicle_call(male, veh);
+                        let mut m = choose_civilian_occupation_for_vehicle_call(male, veh.into());
                         if m < 0 {
                             m = 7;
                         }
@@ -1637,17 +1652,17 @@ pub fn add_ped_in_car(veh: GPtr<u8>, driver: u8, gang: i32, seat: i32, male: u8,
         }
         (ty, m)
     };
-    let ped = add_ped_call(ty as u32, m as u32, GPtr::from_raw(pos.as_mut_ptr()).cast(), 0);
-    let door = if seat >= 0 { compute_target_door_to_enter_as_passenger(veh, seat as u32) as i32 } else { 0 };
+    let ped = Ped::from(add_ped_call(ty as u32, m as u32, GPtr::from_raw(pos.as_mut_ptr()).cast(), 0));
+    let door = if seat >= 0 { compute_target_door_to_enter_as_passenger(veh.into(), seat as u32) as i32 } else { 0 };
     if sa_core::options::enabled(sa_core::options::Feature::AmbientPeds) {
-        set_ped_in_car_direct(ped, veh, door, driver);
+        set_ped_in_car_direct(ped.into(), veh.into(), door, driver);
     }
     if criminal != 0 {
-        update_ped_count_call(ped, 1);
-        wr::<i32>(ped, 0x598, 0x14);
-        update_ped_count_call(ped, 0);
+        update_ped_count_call(ped.into(), 1);
+        ped.ped_type().write(0x14);
+        update_ped_count_call(ped.into(), 0);
     }
-    ped
+    ped.into()
 }
 
 /// `CPopCycle::PickGangToCreateMembersOf()` (0x60F8D0): with the gang cheat (0x96915B) `7 -
@@ -1657,6 +1672,7 @@ pub fn add_ped_in_car(veh: GPtr<u8>, driver: u8, gang: i32, seat: i32, male: u8,
 #[hook(addr = 0x60F8D0, conv = cdecl, name = "CPopCycle::PickGangToCreateMembersOf", expect = "A0 5B 91 96 00")]
 pub fn pick_gang_to_create_members_of() -> i32 {
     use crate::common::xi;
+
     if g::<u8>(0x96915B).read() != 0 {
         let r = crate::common::rand_at(0x60F8E1);
         return 7i32.wrapping_sub(ftol32(crate::common::rand_frac(r).fmul_m(-8.0)));
@@ -1715,7 +1731,9 @@ fn scale_chance(v: X87, slot: &mut f32, site: u32) {
 #[hook(addr = 0x60FBD0, conv = cdecl, name = "CPopCycle::FindNewPedType", expect = "A1 68 BC C0 00")]
 pub fn find_new_ped_type(out_type: GPtr<i32>, out_mi: GPtr<i32>, no_gangs: u8, no_cops: u8) -> u8 {
     use crate::common::xi;
+
     use crate::population::POP_FLAGS;
+
     let flag = |k: i32| POP_FLAGS.ptr().cast::<u8>().wrapping_index(k).read();
     let zi = crate::popcycle::CURR_ZONE_INFO.get();
     if zi.is_null() {
@@ -1748,8 +1766,8 @@ pub fn find_new_ped_type(out_type: GPtr<i32>, out_mi: GPtr<i32>, no_gangs: u8, n
     if flag(2) != 0 || no_cops != 0 {
         cops = -10.0;
     }
-    let zi = crate::popcycle::CURR_ZONE_INFO.get();
-    if !zi.is_null() && (rd::<u8>(zi, 0xF) as i8) < 0 {
+    let zi = ZoneInfo::from(crate::popcycle::CURR_ZONE_INFO.get());
+    if !zi.is_null() && (zi.flags().read().bits() as i8) < 0 {
         cops = -10.0;
     }
     let civ_n = counter(0xC0EC6C).read().wrapping_add(counter(0xC0EC70).read()) as i32;
@@ -1846,13 +1864,13 @@ fn dealer_group() -> i32 {
 /// one when above 0.
 #[hook(addr = 0x610490, conv = cdecl, name = "CPopCycle::PlayerKilledADealer", expect = "8B 0D 68 BC C0 00")]
 pub fn player_killed_a_dealer() {
-    let zi = crate::popcycle::CURR_ZONE_INFO.get();
+    let zi = ZoneInfo::from(crate::popcycle::CURR_ZONE_INFO.get());
     if zi.is_null() {
         return;
     }
-    let s = rd::<u8>(zi, 0xA);
+    let s = zi.dealer_strength().read();
     if s > 0 {
-        wr(zi, 0xA, s - 1);
+        zi.dealer_strength().write(s - 1);
     }
 }
 
@@ -1868,6 +1886,7 @@ pub fn update_is_gang_area() {
 }
 
 pub use crate::bindings::cull_zones_fewer_peds;
+
 
 /// `CPopulation::FindPedDensityMultiplierCullZone()` (0x610F00): 0.6 in a "fewer peds" cull zone, else 1.0.
 #[hook(addr = 0x610F00, conv = cdecl, name = "CPopulation::FindPedDensityMultiplierCullZone", expect = "E8 8B CE 11 00")]
@@ -2065,16 +2084,18 @@ pub fn ped_group_model(group: i32, slot: i32, zone: i32) -> i32 {
 #[hook(addr = 0x610150, conv = cdecl, name = "CPopCycle::IsPedAppropriateForCurrentZone", expect = "8B 44 24 04 8B 0C 85 C8 B0 A9 00")]
 pub fn is_ped_appropriate_for_current_zone(m: i32) -> u8 {
     use crate::popcycle::{CURR_ZONE_INFO, CURRENT_TIME_INDEX, CURRENT_TIME_OF_WEEK, PERC_TYPE_GROUP};
+
     use crate::population::{NUM_PEDS_IN_GROUP, PED_GROUPS, TRANSLATION_ARRAY};
+
     let race = u32::from(rd::<u8>(model_info(m), 0x3A));
-    let zi = CURR_ZONE_INFO.get();
+    let zi = ZoneInfo::from(CURR_ZONE_INFO.get());
     if race != 0 {
         let bit = 1u32.wrapping_shl(race - 1) as u8;
-        if (rd::<u8>(zi, 0x10) & 0xF) & bit == 0 {
+        if (rd::<u8>(zi.into(), 0x10) & 0xF) & bit == 0 {
             return 0;
         }
     }
-    let row = (i32::from(rd::<u8>(zi, 0xF)) & 0x1F)
+    let row = (i32::from(zi.flags().read().bits()) & 0x1F)
         .wrapping_add(CURRENT_TIME_OF_WEEK.get().wrapping_add(CURRENT_TIME_INDEX.get().wrapping_mul(2)).wrapping_mul(20));
     let p = PERC_TYPE_GROUP.ptr().cast::<u8>().wrapping_index(row.wrapping_mul(18));
     let zone = CURRENT_WORLD_ZONE.get() as i32;
@@ -2142,8 +2163,8 @@ pub fn place_mall_peds_as_stationary_group(pos: GPtr<f32>) {
     }
     let m = choose_civilian_occupation_call(0, 0, -1, -1, -1, 0, 1, 0, GPtr::NULL);
     let ty = ped_type_of(m);
-    let max = g::<i32>(0x86C6C8).read();
-    let min = g::<i32>(0x86C6C4).read();
+    let max = crate::population::MAX_GANG_SIZE.get();
+    let min = crate::population::MIN_GANG_SIZE.get();
     let r = crate::common::rand_at(0x613D15);
     let f = crate::common::rand_frac(r);
     let n = ftol32(crate::common::xi(max.wrapping_sub(min)).fmul(f)).wrapping_add(min);

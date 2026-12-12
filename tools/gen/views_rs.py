@@ -39,7 +39,11 @@ CRATES = {
     'sa-input': ['CPad'],
     'sa-world': ['CWeapon', 'CWeaponInfo', 'CPed', 'CVehicle', 'CObject', 'CPickup', 'CBox', 'CBoundingBox', 'CSphere', 'CColSurface', 'CColSphere',
                  'CColBox', 'CColLine', 'CColTriangle', 'CColPoint', 'CCollisionData', 'CColModel', 'CGarage', 'CStoredCar',
-                 'CHandObject', 'CCutsceneObject', 'CDummy', 'CDummyObject', 'CObjectData', 'CRope'],
+                 'CHandObject', 'CCutsceneObject', 'CDummy', 'CDummyObject', 'CObjectData', 'CRope',
+                 'CNodeAddress', 'CCarPathLinkAddress', 'CAutoPilot'],
+    'sa-pop': ['CPtrNode', 'FixedVector2D<short,8.000000e+00>', 'FixedVector2D<signedchar,1.000000e+02>', 'CPathNode',
+               'CCarPathLink', 'CPathIntersectionInfo', 'CNodesSwitchedOnOrOff', 'CPathFind', 'CCarGenerator',
+               'CAccident', 'CAccidentManager', 'CGangInfo', 'CZoneInfo'],
     'sa-anim': ['CAnimBlock', 'CAnimBlendHierarchy', 'CAnimBlendAssociation', 'CAnimBlendAssocGroup'],
     'sa-ped': ['CAESound', 'CAEAudioEntity', 'CAEPoliceScannerAudioEntity', 'CCopPed', 'CPlayerPed', 'CPlayerInfo',
                'CPlayerPedData', 'CWanted', 'CCrimeBeingQd'],
@@ -134,7 +138,7 @@ CRATES = {
               'CTaskSimplePickUpBike', 'CTaskSimplePlayerOnFire', 'CTaskSimpleRunAnim', 'CTaskSimpleScratchHead',
               'CTaskSimpleWaitForBus', 'CTaskSimpleWaitUntilAreaCodesMatch',
               'CTaskSimpleWaitUntilLeaderAreaCodesMatch',
-              'CNodeAddress', 'CAcquaintance', 'CDecisionSimple', 'CEntitySeekPosCalculatorStandard',
+              'CAcquaintance', 'CDecisionSimple', 'CEntitySeekPosCalculatorStandard',
               'CEntitySeekPosCalculatorXYOffset', 'CInformGroupEvent', 'CPedGroupIntelligence', 'CPedIK',
               'CPedScanner', 'CPedScriptedTaskRecordData', 'CPedStuckChecker', 'CPedTaskPair',
               'CPlayerRelationshipRecorder', 'CTaskComplexAttractorPartnerWait', 'CTaskComplexDestroyCar',
@@ -164,7 +168,7 @@ CRATES = {
                  'CAudioEngine'],
     'sa-cam': ['CamTweak', 'CQueuedMode', 'CCamPathSplines', 'CHandShaker', 'CCam', 'CIdleCam', 'CCamera'],
 }
-LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-audio', 'sa-cam']
+LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-pop', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-audio', 'sa-cam']
 # the crates of LAYER_ORDER a crate depends on, where not every crate before it (sa-ai and sa-ped are siblings)
 DEPS = {'sa-ai': ['sa-core', 'sa-world', 'sa-anim'], 'sa-input': ['sa-core']}
 # C++ enums the code compares with plain integers (a virtual's result, a constructor argument): a module of
@@ -466,7 +470,7 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
                 return f'Field<[u8; {n}]>'
             esz = size // n if size else None
             return f'Array<{place(el, esz, r)}, {n}>'
-        if t.endswith('*'):
+        if t.endswith('*') and over.get((c, r['field']), {}).get('kind') != 'type':
             pointee = strip_kw(t[:-1].strip())
             if pointee in visible and not pointee.endswith('*'):
                 return f'Field<Option<{visible[pointee]}>>'
@@ -478,6 +482,9 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
             return f'Field<{o["value"]}>'
         if t in PRIM:
             return f'Field<{PRIM[t]}>'
+        if t not in visible and t.replace(' ', '') in visible:
+            # fields.csv spells a template argument `signed char` as `signedchar` in the class's own name
+            t = t.replace(' ', '')
         if t in visible:
             return visible[t]
         if size in INT_BY_SIZE and not re.search(r'[A-Z]\w*Vector|CQuaternion|Matrix', t) and \

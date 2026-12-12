@@ -10,6 +10,7 @@ use sa_math::x87::X87;
 
 use crate::common::{rd, wr};
 
+
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
@@ -48,17 +49,7 @@ fn vx(p: GPtr<f32>, i: usize) -> f32 {
 
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84).
 fn time_ms() -> u32 {
-    crate::common::g::<u32>(0xB7CB84).read()
-}
-
-/// `CTimer::m_snPreviousTimeInMilliseconds` (0xB7CB78).
-fn prev_time_ms() -> u32 {
-    crate::common::g::<u32>(0xB7CB78).read()
-}
-
-/// `CTimer::ms_fTimeStep` (0xB7CB5C).
-fn time_step() -> f32 {
-    crate::common::g::<f32>(0xB7CB5C).read()
+    sa_core::timer::TIME_MS.get()
 }
 
 /// `GetATanOfXY` through `orig!` as an x87 value.
@@ -131,12 +122,12 @@ fn wrap_up(mut d: X87) -> X87 {
 #[hook(addr = 0x429A70, conv = cdecl, name = "CCarCtrl::FlyAIHeliInCertainDirection", expect = "81 EC 90 00 00 00 53 56",
        route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "police-gang,air-water")]
-pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: f32, approach: u8) {
+pub fn fly_ai_heli_in_certain_direction(heli: Vehicle, heading: f32, distance: f32, approach: u8) {
     let mut heading = heading;
     let mut slow = false;
     // 1.
-    if rd::<u8>(heli, 0x3BA) == 0x29 && !le41(xi_(i32::from(rd::<u8>(heli, 0x3DF))), x_(distance)) {
-        let (my, mx) = (rd::<f32>(heli, 0x48), rd::<f32>(heli, 0x44));
+    if heli.auto_pilot().car_mission().read() == 0x29 && !le41(xi_(i32::from(heli.auto_pilot().heli_target_dist2().read())), x_(distance)) {
+        let (my, mx) = (heli.move_speed().y().read(), heli.move_speed().x().read());
         let sp = x_(mx).fmul(x_(mx)).fadd(x_(my).fmul(x_(my))).fsqrt();
         if !ge5(sp, x_(k(0x3C23_D70A))) {
             slow = true;
@@ -144,15 +135,15 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
         }
     }
     // 2. the probes
-    let seed = u32::from(rd::<u16>(heli, 0x20));
-    let prev = prev_time_ms().wrapping_add(seed) % 500;
+    let seed = u32::from(heli.random_seed().read());
+    let prev = sa_core::timer::PREV_TIME_MS.get().wrapping_add(seed) % 500;
     let now = time_ms().wrapping_add(seed) % 500;
     if now < prev {
-        wr::<u32>(heli, 0x9AC, rd::<u32>(heli, 0x9A8));
-        let mvx50 = x_(rd::<f32>(heli, 0x44)).fmul_m(50.0).to_f32(); // [E+0x24]
-        let mvy50 = x_(rd::<f32>(heli, 0x48)).fmul_m(50.0).to_f32(); // [E+0x28]
-        let mvz50 = x_(rd::<f32>(heli, 0x4C)).fmul_m(50.0);
-        let p = entity_pos(heli);
+        wr::<u32>(heli.into(), 0x9AC, rd::<u32>(heli.into(), 0x9A8));
+        let mvx50 = x_(heli.move_speed().x().read()).fmul_m(50.0).to_f32(); // [E+0x24]
+        let mvy50 = x_(heli.move_speed().y().read()).fmul_m(50.0).to_f32(); // [E+0x28]
+        let mvz50 = x_(heli.move_speed().z().read()).fmul_m(50.0);
+        let p = entity_pos(heli.into());
         let mut a = [
             x_(mvx50).fadd_m(vx(p, 0)).to_f32(),
             x_(mvy50).fadd_m(vx(p, 1)).to_f32(),
@@ -174,16 +165,16 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
         if los_buildings(vp(&mut a), vp(&mut b), cpp, entp) {
             let cpz = f32::from_bits(cp[2]);
             let h = if slow {
-                x_(rd::<f32>(heli, 0x9B0)).fmul_m(0.5).fadd_m(cpz)
+                x_(rd::<f32>(heli.into(), 0x9B0)).fmul_m(0.5).fadd_m(cpz)
             } else {
-                x_(cpz).fadd_m(rd::<f32>(heli, 0x9B0))
+                x_(cpz).fadd_m(rd::<f32>(heli.into(), 0x9B0))
             };
-            let cur = x_(rd::<f32>(heli, 0x9AC));
+            let cur = x_(rd::<f32>(heli.into(), 0x9AC));
             let v = if le41(cur, h) { h } else { cur };
-            wr::<f32>(heli, 0x9AC, v.to_f32());
+            wr::<f32>(heli.into(), 0x9AC, v.to_f32());
         }
-        let (vxm, vym) = (rd::<f32>(heli, 0x44), rd::<f32>(heli, 0x48));
-        let r = if rd::<u8>(heli, 0x42C) & 0x80 != 0 {
+        let (vxm, vym) = (heli.move_speed().x().read(), heli.move_speed().y().read());
+        let r = if heli.vehicle_flags2().byte_intersects(VehicleFlags2::IS_RC_VEHICLE) {
             5.0
         } else {
             30.0
@@ -196,18 +187,18 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
             .fadd_m(r)
             .to_f32(); // [E+0x1C]
         d = [c, s, 0.0];
-        wr::<u8>(heli, 0x9B8, 1);
+        wr::<u8>(heli.into(), 0x9B8, 1);
         b = [
             x_(c).fmul_m(len).fadd_m(a[0]).to_f32(),
             x_(s).fmul_m(len).fadd_m(a[1]).to_f32(),
             x_(x_(len).fmul_m(0.0).to_f32()).fadd_m(a[2]).to_f32(),
         ];
         if !los_buildings(vp(&mut a), vp(&mut b), cpp, entp) {
-            wr::<u8>(heli, 0x9B8, 0);
-            wr::<u32>(heli, 0x994, 0);
+            wr::<u8>(heli.into(), 0x9B8, 0);
+            wr::<u32>(heli.into(), 0x994, 0);
         } else {
-            let m = rd::<GPtr<u8>>(heli, 0x14);
-            let mut rv = [rd::<f32>(m, 0), rd::<f32>(m, 4), 0.0]; // [E+0x40]
+            let m = heli.matrix().get();
+            let mut rv = [m.right().x().read(), m.right().y().read(), 0.0]; // [E+0x40]
             vector_normalise(GPtr::<f32>::cast::<[f32;3]>(vp(&mut rv)));
             let hit_dist = |cp: &[u32; 11], a: &[f32; 3]| {
                 let dx = x_(f32::from_bits(cp[0])).fsub_m(a[0]);
@@ -216,7 +207,7 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
                 dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt()
             };
             // the right side
-            let p = entity_pos(heli);
+            let p = entity_pos(heli.into());
             let rz10 = x_(rv[2]).fmul_m(10.0).to_f32();
             a = [
                 x_(rv[0]).fmul_m(10.0).fadd_m(vx(p, 0)).to_f32(),
@@ -229,13 +220,13 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
                 x_(x_(d[2]).fmul_m(len).to_f32()).fadd_m(a[2]).to_f32(),
             ];
             let mut right = 1000.0f32; // [E+0xC]
-            if los_buildings(entity_pos(heli), vp(&mut a), cpp, entp) {
+            if los_buildings(entity_pos(heli.into()), vp(&mut a), cpp, entp) {
                 right = 0.0;
             } else if los_buildings(vp(&mut a), vp(&mut b), cpp, entp) {
                 right = hit_dist(&cp, &a).to_f32();
             }
             // the left side
-            let p = entity_pos(heli);
+            let p = entity_pos(heli.into());
             let lz10 = x_(rv[2]).fmul_m(10.0).to_f32();
             a = [
                 x_(vx(p, 0)).fsub(x_(rv[0]).fmul_m(10.0)).to_f32(),
@@ -247,7 +238,7 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
                 x_(d[1]).fmul_m(len).fadd_m(a[1]).to_f32(),
                 x_(x_(d[2]).fmul_m(len).to_f32()).fadd_m(a[2]).to_f32(),
             ];
-            let left = if los_buildings(entity_pos(heli), vp(&mut a), cpp, entp) {
+            let left = if los_buildings(entity_pos(heli.into()), vp(&mut a), cpp, entp) {
                 x_(0.0)
             } else if los_buildings(vp(&mut a), vp(&mut b), cpp, entp) {
                 hit_dist(&cp, &a)
@@ -259,35 +250,35 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
             } else {
                 0x3F00_0000
             };
-            wr::<u32>(heli, 0x994, v);
+            wr::<u32>(heli.into(), 0x994, v);
         }
     }
     // 3.
-    if rd::<u8>(heli, 0x3BA) == 0x30 {
-        wr::<u8>(heli, 0x9B8, 0);
-        wr::<u32>(heli, 0x994, 0);
+    if heli.auto_pilot().car_mission().read() == 0x30 {
+        wr::<u8>(heli.into(), 0x9B8, 0);
+        wr::<u32>(heli.into(), 0x994, 0);
     }
     // 4. the lift
-    let m = rd::<GPtr<u8>>(heli, 0x14);
-    let cur = atan_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14)).to_f32(); // [E+0x1C]
-    let p = entity_pos(heli);
-    wr::<u32>(heli, 0x998, 0);
-    let lift = x_(rd::<f32>(heli, 0x4C))
+    let m = heli.matrix().get();
+    let cur = atan_xy(m.forward().x().read(), m.forward().y().read()).to_f32(); // [E+0x1C]
+    let p = entity_pos(heli.into());
+    wr::<u32>(heli.into(), 0x998, 0);
+    let lift = x_(heli.move_speed().z().read())
         .fmul_m(100.0)
         .fadd_m(vx(p, 2))
-        .fsubr_m(rd::<f32>(heli, 0x9AC));
+        .fsubr_m(rd::<f32>(heli.into(), 0x9AC));
     let lift = if le41(lift, x_(0.0)) {
         lift.fmul_m(k(0x3E4C_CCCD))
     } else {
         lift.fmul_m(k(0x3DCC_CCCD))
     };
-    wr::<f32>(heli, 0x998, lift.to_f32());
+    wr::<f32>(heli.into(), 0x998, lift.to_f32());
     let r = crate::common::rand_at(0x42A0FB) & 0xF;
     let v = xi_(r)
         .fsub_m(7.0)
         .fmul_m(k(0x3B03_126F))
-        .fadd_m(rd::<f32>(heli, 0x998));
-    wr::<f32>(heli, 0x998, v.to_f32());
+        .fadd_m(rd::<f32>(heli.into(), 0x998));
+    wr::<f32>(heli.into(), 0x998, v.to_f32());
     let q = v.fsub_m(0.5).to_f32(); // [E+0x30]
     let vf = v.to_f32(); // [E+0xC]
     let lift = if ge5(v, x_(1.0)) {
@@ -297,10 +288,10 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
     } else {
         k(0xBE99_999A)
     };
-    wr::<f32>(heli, 0x998, lift);
+    wr::<f32>(heli.into(), 0x998, lift);
     // 5. the yaw
     let d = wrap_up(wrap_down(x_(heading).fsub_m(cur))).fmul_m(-2.0);
-    wr::<f32>(heli, 0x98C, d.to_f32());
+    wr::<f32>(heli.into(), 0x98C, d.to_f32());
     let yaw = if ge5(d, x_(1.0)) {
         x_(1.0)
     } else if le41(x_(-1.0), d) {
@@ -308,60 +299,60 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
     } else {
         x_(-1.0)
     };
-    wr::<f32>(heli, 0x98C, yaw.to_f32());
+    wr::<f32>(heli.into(), 0x98C, yaw.to_f32());
     // 6. the pitch target
     if le41(x_(distance), x_(60.0)) && approach != 0 {
-        let fx = x_(rd::<f32>(heli, 0x44)).fmul_m(50.0);
-        let fy50 = x_(rd::<f32>(heli, 0x48)).fmul_m(50.0).to_f32(); // [E+0x68]
-        let p = entity_pos(heli);
+        let fx = x_(heli.move_speed().x().read()).fmul_m(50.0);
+        let fy50 = x_(heli.move_speed().y().read()).fmul_m(50.0).to_f32(); // [E+0x68]
+        let p = entity_pos(heli.into());
         let fx = fx.fadd_m(vx(p, 0));
         let fy = x_(fy50).fadd_m(vx(p, 1));
-        let ex = fx.fsub_m(rd::<f32>(heli, 0x3EC)).to_f32(); // [E+0x24]
-        let ey = fy.fsub_m(rd::<f32>(heli, 0x3F0));
-        let td = xi_(i32::from(rd::<u8>(heli, 0x3DF))).to_f32(); // [E+0xC]
+        let ex = fx.fsub_m(heli.auto_pilot().destination_coors().x().read()).to_f32(); // [E+0x24]
+        let ey = fy.fsub_m(heli.auto_pilot().destination_coors().y().read());
+        let td = xi_(i32::from(heli.auto_pilot().heli_target_dist2().read())).to_f32(); // [E+0xC]
         let e = ey.fmul(ey).fadd(x_(ex).fmul_m(ex)).fsqrt().fsub_m(td);
         if ge5(e, x_(0.0)) {
             let v = e.fmul_m(k(0xBF4C_CCCD)).fdiv(x_(30.0).fsub_m(td));
-            wr::<f32>(heli, 0x990, v.to_f32());
+            wr::<f32>(heli.into(), 0x990, v.to_f32());
         }
     } else {
-        wr::<u32>(heli, 0x990, 0xBF4C_CCCD);
+        wr::<u32>(heli.into(), 0x990, 0xBF4C_CCCD);
     }
     // 7.
-    if !ge5(x_(rd::<f32>(heli, 0x990)), x_(0.0)) {
+    if !ge5(x_(rd::<f32>(heli.into(), 0x990)), x_(0.0)) {
         let mut d = wrap_down(wrap_up(x_(cur).fsub_m(heading)));
         if !ge5(d, x_(0.0)) {
             d = d.fchs();
         }
         let f = x_(k(0x4007_CFED)).fmul(d).fsubr_m(1.0);
         let f = if le41(x_(0.0), f) { f } else { x_(0.0) };
-        wr::<f32>(heli, 0x990, f.fmul_m(rd::<f32>(heli, 0x990)).to_f32());
+        wr::<f32>(heli.into(), 0x990, f.fmul_m(rd::<f32>(heli.into(), 0x990)).to_f32());
         if !le41(d, x_(k(0x3FC9_0FDB))) {
-            let m = rd::<GPtr<u8>>(heli, 0x14);
-            let dot = x_(rd::<f32>(heli, 0x4C))
-                .fmul_m(rd::<f32>(m, 0x18))
-                .fadd(x_(rd::<f32>(heli, 0x48)).fmul_m(rd::<f32>(m, 0x14)))
-                .fadd(x_(rd::<f32>(m, 0x10)).fmul_m(rd::<f32>(heli, 0x44)));
+            let m = heli.matrix().get();
+            let dot = x_(heli.move_speed().z().read())
+                .fmul_m(m.forward().z().read())
+                .fadd(x_(heli.move_speed().y().read()).fmul_m(m.forward().y().read()))
+                .fadd(x_(m.forward().x().read()).fmul_m(heli.move_speed().x().read()));
             if !le41(dot, x_(0.0)) {
-                wr::<u32>(heli, 0x990, 0x3E99_999A);
+                wr::<u32>(heli.into(), 0x990, 0x3E99_999A);
             }
         }
     }
     // 8.
     if !le41(x_(q), x_(0.0)) {
         let gq = if ge5(x_(q), x_(1.0)) { x_(1.0) } else { x_(q) };
-        let v = x_(1.0).fsub(gq).fmul_m(rd::<f32>(heli, 0x990));
-        wr::<f32>(heli, 0x990, v.to_f32());
+        let v = x_(1.0).fsub(gq).fmul_m(rd::<f32>(heli.into(), 0x990));
+        wr::<f32>(heli.into(), 0x990, v.to_f32());
     }
     // 9.
     let mut probe_set_jump = false;
-    if !ge5(x_(rd::<f32>(heli, 0x990)), x_(0.0)) {
-        let m = rd::<GPtr<u8>>(heli, 0x14);
-        let dot = x_(rd::<f32>(heli, 0x4C))
-            .fmul_m(rd::<f32>(m, 0x18))
-            .fadd(x_(rd::<f32>(heli, 0x48)).fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(x_(rd::<f32>(heli, 0x44)).fmul_m(rd::<f32>(m, 0x10)));
-        let kv = xi_(i32::from(rd::<u8>(heli, 0x3D0)))
+    if !ge5(x_(rd::<f32>(heli.into(), 0x990)), x_(0.0)) {
+        let m = heli.matrix().get();
+        let dot = x_(heli.move_speed().z().read())
+            .fmul_m(m.forward().z().read())
+            .fadd(x_(heli.move_speed().y().read()).fmul_m(m.forward().y().read()))
+            .fadd(x_(heli.move_speed().x().read()).fmul_m(m.forward().x().read()));
+        let kv = xi_(i32::from(heli.auto_pilot().cruise_speed().read()))
             .fsub(dot.fmul_m(60.0))
             .fmul_m(k(0x3DCC_CCCD));
         // `1 >= k` (or NaN): `0 <= k` (or NaN) keeps k, else 0; `1 < k`: 1
@@ -371,44 +362,44 @@ pub fn fly_ai_heli_in_certain_direction(heli: GPtr<u8>, heading: f32, distance: 
             x_(1.0)
         };
         let nk = kv.fchs();
-        let cur = rd::<f32>(heli, 0x990);
+        let cur = rd::<f32>(heli.into(), 0x990);
         let v = if ge5(nk, x_(cur)) { nk } else { x_(cur) };
-        wr::<f32>(heli, 0x990, v.to_f32());
-        let mult = rd::<i8>(heli, 0x3D9);
+        wr::<f32>(heli.into(), 0x990, v.to_f32());
+        let mult = heli.auto_pilot().heli_speed_mult().read() as i8;
         if mult != 0 && !ge5(v, x_(k(0xBE4C_CCCD))) {
-            if rd::<u8>(heli, 0x9B8) != 0 {
+            if rd::<u8>(heli.into(), 0x9B8) != 0 {
                 probe_set_jump = true;
             } else {
-                let b = xi_(i32::from(mult)).fmul_m(time_step()).fmul_m(k(0x3A83_126F));
-                let fwd = [rd::<f32>(m, 0x10), rd::<f32>(m, 0x14), rd::<f32>(m, 0x18)];
+                let b = xi_(i32::from(mult)).fmul_m(sa_core::timer::TIME_STEP.get()).fmul_m(k(0x3A83_126F));
+                let fwd = [m.forward().x().read(), m.forward().y().read(), m.forward().z().read()];
                 let by = x_(fwd[1]).fmul(b).to_f32();
                 let bz = b.fmul_m(0.0).to_f32();
-                let nx = x_(fwd[0]).fmul(b).fadd_m(rd::<f32>(heli, 0x44)).to_f32();
-                let ny = x_(by).fadd_m(rd::<f32>(heli, 0x48)).to_f32();
-                let nz = x_(bz).fadd_m(rd::<f32>(heli, 0x4C)).to_f32();
-                wr::<f32>(heli, 0x44, nx);
-                wr::<f32>(heli, 0x48, ny);
-                wr::<f32>(heli, 0x4C, nz);
+                let nx = x_(fwd[0]).fmul(b).fadd_m(heli.move_speed().x().read()).to_f32();
+                let ny = x_(by).fadd_m(heli.move_speed().y().read()).to_f32();
+                let nz = x_(bz).fadd_m(heli.move_speed().z().read()).to_f32();
+                heli.move_speed().x().write(nx);
+                heli.move_speed().y().write(ny);
+                heli.move_speed().z().write(nz);
             }
         }
     }
     // 10.
-    if probe_set_jump || rd::<u8>(heli, 0x9B8) != 0 {
-        let m = rd::<GPtr<u8>>(heli, 0x14);
-        let mut f = [rd::<f32>(m, 0x10), rd::<f32>(m, 0x14), 0.0];
+    if probe_set_jump || rd::<u8>(heli.into(), 0x9B8) != 0 {
+        let m = heli.matrix().get();
+        let mut f = [m.forward().x().read(), m.forward().y().read(), 0.0];
         vector_normalise(GPtr::<f32>::cast::<[f32;3]>(vp(&mut f)));
         let v = x_(f[1])
-            .fmul_m(rd::<f32>(heli, 0x48))
-            .fadd(x_(f[2]).fmul_m(rd::<f32>(heli, 0x4C)))
-            .fadd(x_(f[0]).fmul_m(rd::<f32>(heli, 0x44)));
-        wr::<f32>(heli, 0x990, v.fadd(v).to_f32());
+            .fmul_m(heli.move_speed().y().read())
+            .fadd(x_(f[2]).fmul_m(heli.move_speed().z().read()))
+            .fadd(x_(f[0]).fmul_m(heli.move_speed().x().read()));
+        wr::<f32>(heli.into(), 0x990, v.fadd(v).to_f32());
     }
     // 11.
-    let v = x_(rd::<f32>(heli, 0x990));
+    let v = x_(rd::<f32>(heli.into(), 0x990));
     if ge5(v, x_(1.0)) {
-        wr::<u32>(heli, 0x990, 0x3F80_0000);
+        wr::<u32>(heli.into(), 0x990, 0x3F80_0000);
     } else if !le41(x_(-1.0), v) {
-        wr::<u32>(heli, 0x990, 0xBF80_0000);
+        wr::<u32>(heli.into(), 0x990, 0xBF80_0000);
     }
 }
 
@@ -445,7 +436,7 @@ fn clamp_unit(v: X87, lo_bits: u32, hi_bits: u32) -> X87 {
        route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "police-gang,air-water")]
 pub fn fly_ai_heli_to_target_fixed_orientation(heli: GPtr<u8>, orientation: f32, tx: f32, ty: f32, _tz: f32) {
-    let prev = prev_time_ms();
+    let prev = sa_core::timer::PREV_TIME_MS.get();
     let seed = u32::from(rd::<u16>(heli, 0x20));
     let prev = prev.wrapping_add(seed) % 500;
     let now = time_ms().wrapping_add(seed) % 500;
@@ -486,8 +477,8 @@ pub fn fly_ai_heli_to_target_fixed_orientation(heli: GPtr<u8>, orientation: f32,
             wr::<f32>(heli, 0x9AC, v.to_f32());
         }
     }
-    let m = rd::<GPtr<u8>>(heli, 0x14);
-    let h = atan_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14)).to_f32(); // [S+8]
+    let m = MatrixLink::from(rd::<GPtr<u8>>(heli, 0x14));
+    let h = atan_xy(m.forward().x().read(), m.forward().y().read()).to_f32(); // [S+8]
     // the lift
     let p = entity_pos(heli);
     let e = x_(rd::<f32>(heli, 0x4C)).fmul_m(100.0).fadd_m(vx(p, 2));
@@ -511,7 +502,7 @@ pub fn fly_ai_heli_to_target_fixed_orientation(heli: GPtr<u8>, orientation: f32,
     wr::<f32>(heli, 0x98C, y.to_f32());
     wr::<f32>(heli, 0x98C, clamp_unit(y, 0xBF80_0000, 0x3F80_0000).to_f32());
     // roll and pitch from the lateral / forward errors
-    let m = rd::<GPtr<u8>>(heli, 0x14);
+    let m = MatrixLink::from(rd::<GPtr<u8>>(heli, 0x14));
     let p = entity_pos(heli);
     let dx = x_(tx).fsub_m(vx(p, 0));
     let dy = x_(ty).fsub_m(vx(p, 1));
@@ -521,25 +512,25 @@ pub fn fly_ai_heli_to_target_fixed_orientation(heli: GPtr<u8>, orientation: f32,
         rd::<f32>(heli, 0x4C),
     );
     let s_r = x_(mvz)
-        .fmul_m(rd::<f32>(m, 8))
-        .fadd(x_(mvy).fmul_m(rd::<f32>(m, 4)))
-        .fadd(x_(rd::<f32>(m, 0)).fmul_m(mvx))
+        .fmul_m(m.right().z().read())
+        .fadd(x_(mvy).fmul_m(m.right().y().read()))
+        .fadd(x_(m.right().x().read()).fmul_m(mvx))
         .to_f32(); // [S+0x6C]
     let s_f = x_(mvz)
-        .fmul_m(rd::<f32>(m, 0x18))
-        .fadd(x_(mvy).fmul_m(rd::<f32>(m, 0x14)))
-        .fadd(x_(mvx).fmul_m(rd::<f32>(m, 0x10)))
+        .fmul_m(m.forward().z().read())
+        .fadd(x_(mvy).fmul_m(m.forward().y().read()))
+        .fadd(x_(mvx).fmul_m(m.forward().x().read()))
         .to_f32(); // [S+0x74]
     let lat = dy
-        .fmul_m(rd::<f32>(m, 4))
-        .fadd(dx.fmul_m(rd::<f32>(m, 0)))
-        .fadd(x_(rd::<f32>(m, 8)).fmul_m(0.0))
+        .fmul_m(m.right().y().read())
+        .fadd(dx.fmul_m(m.right().x().read()))
+        .fadd(x_(m.right().z().read()).fmul_m(0.0))
         .fadd(x_(s_r).fmul_m(80.0))
         .to_f32(); // [S+0x70]
     let fe = dy
-        .fmul_m(rd::<f32>(m, 0x14))
-        .fadd(dx.fmul_m(rd::<f32>(m, 0x10)))
-        .fadd(x_(rd::<f32>(m, 0x18)).fmul_m(0.0))
+        .fmul_m(m.forward().y().read())
+        .fadd(dx.fmul_m(m.forward().x().read()))
+        .fadd(x_(m.forward().z().read()).fmul_m(0.0))
         .fadd(x_(s_f).fmul_m(80.0));
     let abs5 = |v: X87| if ge5(v, x_(0.0)) { v } else { v.fchs() };
     if ge5(abs5(x_(lat)), x_(5.0)) {
@@ -575,11 +566,13 @@ pub fn fly_ai_heli_to_target_fixed_orientation(heli: GPtr<u8>, orientation: f32,
 // Parking
 
 use crate::bindings::get_position;
+
 use sa_core::bindings::task_new;
 use sa_world::bindings::task_complex_ctor;
 use sa_world::bindings::tm_set_task as task_manager_set_task;
 use sa_world::bindings::leave_any_car_ctor as task_leave_any_car_ctor;
 use crate::bindings::steer_heading_for_target;
+
 use sa_world::bindings::dist_to_mathematical_line;
 
 /// `ThePaths.m_pPathNodes[area]` (0x96F854).
@@ -604,20 +597,20 @@ fn node_pos(node: GPtr<u8>) -> [f32; 3] {
 /// passengers' (slots +0x464.. in order) inline it: `CTaskComplex` constructor, vtable 0x858EB0, +0xC = 0,
 /// +0x10 = 1, +0x11 = 0. A null `new` passes null to `SetTask`; the driver / passenger pointers are read
 /// again for `SetTask` as the bytes do.
-fn occupants_leave_car(veh: GPtr<u8>) {
-    if !rd::<GPtr<u8>>(veh, 0x460).is_null() {
+fn occupants_leave_car(veh: Vehicle) {
+    if !veh.driver().get().is_null() {
         let t = task_new(0x14);
         let t = if t.is_null() {
             GPtr::NULL
         } else {
             task_leave_any_car_ctor(t, 0, 1, 0)
         };
-        let ped = rd::<GPtr<u8>>(veh, 0x460);
-        task_manager_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 3, 0);
+        let ped = veh.driver().get();
+        task_manager_set_task(ped.intelligence().read().byte_add(4), t, 3, 0);
     }
     for i in 0..8 {
         let off = 0x464 + 4 * i;
-        if rd::<GPtr<u8>>(veh, off).is_null() {
+        if rd::<GPtr<u8>>(veh.into(), off).is_null() {
             continue;
         }
         let t = task_new(0x14);
@@ -631,15 +624,15 @@ fn occupants_leave_car(veh: GPtr<u8>) {
             wr::<u8>(t, 0x11, 0);
             t
         };
-        let ped = rd::<GPtr<u8>>(veh, off);
-        task_manager_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 3, 0);
+        let ped = Ped::from(rd::<GPtr<u8>>(veh.into(), off));
+        task_manager_set_task(ped.intelligence().read().byte_add(4), t, 3, 0);
     }
 }
 
 /// The invalid-area exit of both park steerings: mission 0xB (stop forever), `*brake`, `*gas`, `*steer`
 /// = 0 in that order (the handbrake untouched).
-fn park_invalid(veh: GPtr<u8>, steer: GPtr<f32>, gas: GPtr<f32>, brake: GPtr<f32>) {
-    wr::<u8>(veh, 0x3BA, 0xB);
+fn park_invalid(veh: Vehicle, steer: GPtr<f32>, gas: GPtr<f32>, brake: GPtr<f32>) {
+    veh.auto_pilot().car_mission().write(0xB);
     brake.write(0.0);
     gas.write(0.0);
     steer.write(0.0);
@@ -667,23 +660,23 @@ fn dist_2d_to(tx: f32, ty: f32, p: GPtr<f32>) -> X87 {
        route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "allocates CTaskComplexLeaveAnyCar for every occupant at the stop")]
 pub fn steer_ai_car_park_parallel(
-    veh: GPtr<u8>,
+    veh: Vehicle,
     steer: GPtr<f32>,
     gas: GPtr<f32>,
     brake: GPtr<f32>,
     hb: GPtr<u8>,
 ) {
-    let next_a = rd::<u32>(veh, 0x394);
+    let next_a = veh.auto_pilot().starting_route_node().packed().read();
     if path_nodes(next_a & 0xFFFF).is_null() {
         return park_invalid(veh, steer, gas, brake);
     }
-    let cur_a = rd::<u32>(veh, 0x390);
+    let cur_a = veh.auto_pilot().current_address().packed().read();
     if path_nodes(cur_a & 0xFFFF).is_null() {
         return park_invalid(veh, steer, gas, brake);
     }
     let next = path_node(next_a);
     let cur = path_node(cur_a);
-    let t = if rd::<u8>(veh, 0x3BA) == 0x2E {
+    let t = if veh.auto_pilot().car_mission().read() == 0x2E {
         let c = node_pos(cur);
         let n = node_pos(next);
         let mut d = [
@@ -701,22 +694,22 @@ pub fn steer_ai_car_park_parallel(
     } else {
         node_pos(next)
     };
-    steer_heading_for_target(veh, GPtr::NULL, t[0], t[1], steer, gas, brake, hb);
-    let c = rd::<u8>(veh, 0x3D0);
-    wr::<u8>(veh, 0x3D0, c.min(8));
-    let dist = dist_2d_to(t[0], t[1], entity_pos(veh));
-    if rd::<u8>(veh, 0x3BA) == 0x2E {
+    steer_heading_for_target(veh.into(), GPtr::NULL, t[0], t[1], steer, gas, brake, hb);
+    let c = veh.auto_pilot().cruise_speed().read();
+    veh.auto_pilot().cruise_speed().write(c.min(8));
+    let dist = dist_2d_to(t[0], t[1], entity_pos(veh.into()));
+    if veh.auto_pilot().car_mission().read() == 0x2E {
         if !ge5(dist, x_(4.0)) {
-            wr::<u8>(veh, 0x3BA, 0x32);
+            veh.auto_pilot().car_mission().write(0x32);
         }
         return;
     }
     if ge5(dist, x_(2.0)) {
         return;
     }
-    let f = rd::<u8>(veh, 0x428) & 0xAF;
-    wr::<u8>(veh, 0x3BA, 0xB);
-    wr::<u8>(veh, 0x428, f);
+    let f = rd::<u8>(veh.into(), 0x428) & 0xAF;
+    veh.auto_pilot().car_mission().write(0xB);
+    wr::<u8>(veh.into(), 0x428, f);
     occupants_leave_car(veh);
 }
 
@@ -732,36 +725,36 @@ pub fn steer_ai_car_park_parallel(
        route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "allocates CTaskComplexLeaveAnyCar for every occupant at the stop")]
 pub fn steer_ai_car_park_perpendicular(
-    veh: GPtr<u8>,
+    veh: Vehicle,
     steer: GPtr<f32>,
     gas: GPtr<f32>,
     brake: GPtr<f32>,
     hb: GPtr<u8>,
 ) {
-    let next_a = rd::<u32>(veh, 0x394);
+    let next_a = veh.auto_pilot().starting_route_node().packed().read();
     if path_nodes(next_a & 0xFFFF).is_null() {
         return park_invalid(veh, steer, gas, brake);
     }
-    let cur_a = rd::<u32>(veh, 0x390);
+    let cur_a = veh.auto_pilot().current_address().packed().read();
     if path_nodes(cur_a & 0xFFFF).is_null() {
         return park_invalid(veh, steer, gas, brake);
     }
     let next = path_node(next_a);
     let cur = path_node(cur_a);
-    let t = if rd::<u8>(veh, 0x3BA) == 0x2D {
+    let t = if veh.auto_pilot().car_mission().read() == 0x2D {
         let ny = node_pos(next)[1];
         let nx = node_pos(next)[0];
         let mut a = [nx, ny, 0.0];
         let cy = node_pos(cur)[1];
         let cx = node_pos(cur)[0];
         let mut b = [cx, cy, 0.0];
-        let p = entity_pos(veh);
+        let p = entity_pos(veh.into());
         let mut v = [vx(p, 0), vx(p, 1), 0.0];
         let d = X87::from_f64_exact(dist_to_mathematical_line(vp(&mut a), vp(&mut b), vp(&mut v)).to_f64());
         if !ge5(d, x_(6.0)) {
-            wr::<u8>(veh, 0x3BA, 0x31);
+            veh.auto_pilot().car_mission().write(0x31);
         }
-        if rd::<u8>(veh, 0x3BA) == 0x2D {
+        if veh.auto_pilot().car_mission().read() == 0x2D {
             node_pos(cur)
         } else {
             node_pos(next)
@@ -769,19 +762,19 @@ pub fn steer_ai_car_park_perpendicular(
     } else {
         node_pos(next)
     };
-    steer_heading_for_target(veh, GPtr::NULL, t[0], t[1], steer, gas, brake, hb);
-    let c = rd::<u8>(veh, 0x3D0);
-    wr::<u8>(veh, 0x3D0, c.min(8));
-    let p = entity_pos(veh);
+    steer_heading_for_target(veh.into(), GPtr::NULL, t[0], t[1], steer, gas, brake, hb);
+    let c = veh.auto_pilot().cruise_speed().read();
+    veh.auto_pilot().cruise_speed().write(c.min(8));
+    let p = entity_pos(veh.into());
     let n = node_pos(next);
     if ge5(dist_2d_to(n[0], n[1], p), x_(2.0)) {
         return;
     }
-    let mf = rd::<u8>(veh, 0x3DC) | 2;
-    let f = rd::<u8>(veh, 0x428) & 0xAF;
-    wr::<u8>(veh, 0x3BA, 0xB);
-    wr::<u8>(veh, 0x3DC, mf);
-    wr::<u8>(veh, 0x428, f);
+    let mf = veh.auto_pilot().movement_flags().read().bits() | 2;
+    let f = rd::<u8>(veh.into(), 0x428) & 0xAF;
+    veh.auto_pilot().car_mission().write(0xB);
+    veh.auto_pilot().movement_flags().write(AutoPilotMovementFlags::from_bits_retain(mf));
+    wr::<u8>(veh.into(), 0x428, f);
     occupants_leave_car(veh);
 }
 
@@ -789,8 +782,11 @@ pub fn steer_ai_car_park_perpendicular(
 // Steering along a vehicle recording
 
 use crate::bindings::stop_playback_with_index;
+
 use crate::bindings::find_angle_to_weave_call;
+
 use crate::bindings::find_max_steer_angle;
+
 
 /// `|V - p|` (3D) as the recording steering computes it: `dx = V.x - p.x`, `dy`, `dz` on the FPU,
 /// `sqrt((dz * dz + dy * dy) + dx * dx)`.
@@ -828,19 +824,19 @@ fn rec_pos(f: GPtr<u8>) -> [f32; 3] {
        route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "writes CVehicleRecording::PlaybackIndex[rid] (0x97D7C0)")]
 pub fn steer_ai_car_with_physics_follow_pre_recorded_path(
-    veh: GPtr<u8>,
+    veh: Vehicle,
     steer: GPtr<f32>,
     gas: GPtr<f32>,
     brake: GPtr<f32>,
     hb: GPtr<u8>,
 ) {
-    let rid = i32::from(rd::<i8>(veh, 0x424));
+    let rid = i32::from(veh.auto_pilot().vehicle_recording_id().read());
     if rid < 0 {
         brake.write(0.0);
         gas.write(0.0);
         steer.write(0.0);
         hb.write(0);
-        wr::<u8>(veh, 0x3BA, 0xB);
+        veh.auto_pilot().car_mission().write(0xB);
         return;
     }
     let ri = rid as usize;
@@ -850,7 +846,7 @@ pub fn steer_ai_car_with_physics_follow_pre_recorded_path(
         gas.write(0.0);
         steer.write(0.0);
         hb.write(0);
-        wr::<u8>(veh, 0x3BA, 0xB);
+        veh.auto_pilot().car_mission().write(0xB);
         return;
     }
     if crate::common::g::<u8>(0x97D6D0 + ri).read() != 0 {
@@ -862,8 +858,8 @@ pub fn steer_ai_car_with_physics_follow_pre_recorded_path(
     }
     let idx_p = crate::common::g::<u32>(0x97D7C0 + ri * 4);
     let f = buf.byte_add(idx_p.read() as isize);
-    let mut d0 = dist_3d_from(entity_pos(veh), rec_pos(f));
-    let mut d1 = dist_3d_from(entity_pos(veh), rec_pos(f.byte_add(0x20)));
+    let mut d0 = dist_3d_from(entity_pos(veh.into()), rec_pos(f));
+    let mut d1 = dist_3d_from(entity_pos(veh.into()), rec_pos(f.byte_add(0x20)));
     while !ge5(d0, x_(10.0)) || !ge5(d1, d0) {
         let idx = idx_p.read().wrapping_add(0x20);
         let lim = crate::common::g::<u32>(0x97D780 + ri * 4)
@@ -872,28 +868,28 @@ pub fn steer_ai_car_with_physics_follow_pre_recorded_path(
         idx_p.write(idx);
         if idx >= lim {
             stop_playback_with_index(rid);
-            wr::<i8>(veh, 0x424, -1);
+            veh.auto_pilot().vehicle_recording_id().write(-1);
             brake.write(0.0);
             gas.write(0.0);
             steer.write(0.0);
             hb.write(0);
-            wr::<u8>(veh, 0x3BA, 0xB);
+            veh.auto_pilot().car_mission().write(0xB);
             return;
         }
         let nf = buf.byte_add(idx as isize);
-        d0 = dist_3d_from(entity_pos(veh), rec_pos(nf));
-        d1 = dist_3d_from(entity_pos(veh), rec_pos(nf.byte_add(0x20)));
+        d0 = dist_3d_from(entity_pos(veh.into()), rec_pos(nf));
+        d1 = dist_3d_from(entity_pos(veh.into()), rec_pos(nf.byte_add(0x20)));
     }
     // the steer
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    let h = atan_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14)).to_f32();
-    let p = entity_pos(veh);
+    let m = veh.matrix().get();
+    let h = atan_xy(m.forward().x().read(), m.forward().y().read()).to_f32();
+    let p = entity_pos(veh.into());
     let ty = x_(rd::<f32>(f, 0x18)).fsub_m(vx(p, 1)).to_f32();
     let tx = x_(rd::<f32>(f, 0x14)).fsub_m(vx(p, 0)).to_f32();
     let at = atan_xy(tx, ty).to_f32();
-    let w = X87::from_f64_exact(find_angle_to_weave_call(veh, GPtr::NULL, at, h, 2.0).to_f64()).fsub_m(h);
+    let w = X87::from_f64_exact(find_angle_to_weave_call(veh.into(), GPtr::NULL, at, h, 2.0).to_f64()).fsub_m(h);
     let mut s = wrap_down(wrap_up(w)).to_f32();
-    let ms = X87::from_f64_exact(find_max_steer_angle(veh).to_f64());
+    let ms = X87::from_f64_exact(find_max_steer_angle(veh.into()).to_f64());
     let nms = ms.fchs();
     if !ge5(x_(s), nms) {
         s = nms.to_f32();
@@ -910,7 +906,7 @@ pub fn steer_ai_car_with_physics_follow_pre_recorded_path(
     if idx_p.read() <= 0x320 && le41(target, x_(5.0)) {
         target = x_(5.0);
     }
-    let (my, mx) = (rd::<f32>(veh, 0x48), rd::<f32>(veh, 0x44));
+    let (my, mx) = (veh.move_speed().y().read(), veh.move_speed().x().read());
     brake.write(0.0);
     let own = x_(mx)
         .fmul(x_(mx))
@@ -954,7 +950,7 @@ orig! {
 /// the hit's z, or `None` when all three miss.
 #[allow(clippy::too_many_arguments)]
 fn drag_ground_probe(
-    veh: GPtr<u8>,
+    veh: Vehicle,
     x: f32,
     y: f32,
     zx: X87,
@@ -983,14 +979,14 @@ fn drag_ground_probe(
     if !hit {
         return None;
     }
-    let e: GPtr<u8> = GPtr::from_addr(ent as usize);
-    wr::<u32>(veh, 0x48C, ent);
-    let vf = rd::<u32>(veh, 0x1C);
-    let vf = vf ^ ((vf ^ rd::<u32>(e, 0x1C)) & 0x4000_0000);
-    wr::<u32>(veh, 0x1C, vf);
-    let ef = rd::<u32>(e, 0x1C);
-    wr::<u32>(veh, 0x1C, ((ef ^ vf) & 0x7FFF_FFFF) ^ ef);
-    wr::<u8>(veh, 0x3E1, 0);
+    let e = Entity::from(GPtr::<u8>::from_addr(ent as usize));
+    wr::<u32>(veh.into(), 0x48C, ent);
+    let vf = Entity::from(veh).flags().read().bits();
+    let vf = vf ^ ((vf ^ e.flags().read().bits()) & 0x4000_0000);
+    Entity::from(veh).flags().write(EntityFlags::from_bits_retain(vf));
+    let ef = e.flags().read().bits();
+    Entity::from(veh).flags().write(EntityFlags::from_bits_retain(((ef ^ vf) & 0x7FFF_FFFF) ^ ef));
+    veh.auto_pilot().field_51().write(0);
     Some(f32::from_bits(cp[2]))
 }
 
@@ -1012,20 +1008,20 @@ fn drag_ground_probe(
 #[hook(addr = 0x42EC90, conv = cdecl, name = "CCarCtrl::DragCarToPoint", expect = "81 EC 10 01 00 00 56 8B",
        unverified = "popw4-drive-1-r", route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "writes the vehicle matrix (heap) and the stored coll polys +0x51C/+0x548")]
-pub fn drag_car_to_point(veh: GPtr<u8>, target: GPtr<f32>) {
-    let cm = rd::<GPtr<u8>>(crate::common::model_info(i32::from(rd::<i16>(veh, 0x22))), 0x14);
+pub fn drag_car_to_point(veh: Vehicle, target: GPtr<f32>) {
+    let cm = ColModel::from(rd::<GPtr<u8>>(crate::common::model_info(i32::from(veh.model_index().read() as i16)), 0x14));
     let (mut k1, mut k2) = (3.0f32, 3.0f32);
-    let lx = x_(rd::<f32>(cm, 0x10))
-        .fsub_m(rd::<f32>(cm, 4))
+    let lx = x_(cm.bound_box().max().y().read())
+        .fsub_m(cm.bound_box().min().y().read())
         .fmul_m(k(0x3F73_3333));
     let lf = lx.to_f32(); // [T+0x50]
-    if rd::<i8>(veh, 0x3E1) > 16 {
+    if veh.auto_pilot().field_51().read() > 16 {
         k2 = 100.0;
         k1 = 100.0;
     }
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    let f = [rd::<f32>(m, 0x10), rd::<f32>(m, 0x14), rd::<f32>(m, 0x18)]; // [T+0x44], [T+0x78]
-    let p = entity_pos(veh);
+    let m = veh.matrix().get();
+    let f = [m.forward().x().read(), m.forward().y().read(), m.forward().z().read()]; // [T+0x44], [T+0x78]
+    let p = entity_pos(veh.into());
     let mut rx = x_(f[0]).fmul(lx).fmul_m(0.5).fsubr_m(vx(p, 0)).to_f32(); // [T+0x18]
     let mut ry = x_(f[1]).fmul(lx).fmul_m(0.5).fsubr_m(vx(p, 1)).to_f32(); // [T+0x1C]
     let tx = vx(target, 0); // [T+0xC]
@@ -1058,74 +1054,74 @@ pub fn drag_car_to_point(veh: GPtr<u8>, target: GPtr<f32>) {
         ry = x_(ry).fsub_m(ty).fmul(kk).fadd_m(ty).to_f32();
     }
     // the front ground
-    let p = entity_pos(veh);
+    let p = entity_pos(veh.into());
     let half = x_(f[2]).fmul_m(lf).fmul_m(0.5);
     let half_f = half.to_f32(); // [T+0x64]
     let zf = half.fadd_m(vx(p, 2));
-    let c = rd::<u8>(veh, 0x3E1).wrapping_add(1);
-    wr::<u8>(veh, 0x3E1, c);
-    let fz = match drag_ground_probe(veh, tx, ty, zf, zf.to_f32(), k1, k2, veh.byte_add(0x51C)) {
+    let c = (veh.auto_pilot().field_51().read() as u8).wrapping_add(1);
+    veh.auto_pilot().field_51().write(c as i8);
+    let fz = match drag_ground_probe(veh, tx, ty, zf, zf.to_f32(), k1, k2, veh.ptr().byte_add(0x51C)) {
         Some(z) => z,
-        None => rd::<f32>(veh, 0x4E4),
+        None => veh.vehicle_front_ground_z().read(),
     }; // [T+0x14]
-    wr::<f32>(veh, 0x4E4, fz);
+    veh.vehicle_front_ground_z().write(fz);
     // the rear ground
-    let p = entity_pos(veh);
+    let p = entity_pos(veh.into());
     let zr = x_(vx(p, 2)).fsub_m(half_f);
-    let rz = match drag_ground_probe(veh, rx, ry, zr, zr.to_f32(), k1, k2, veh.byte_add(0x548)) {
+    let rz = match drag_ground_probe(veh, rx, ry, zr, zr.to_f32(), k1, k2, veh.ptr().byte_add(0x548)) {
         Some(z) => z,
-        None => rd::<f32>(veh, 0x4E8),
+        None => veh.vehicle_rear_ground_z().read(),
     }; // [T+0x20]
     // the orientation
     let inv_l = x_(1.0).fdiv_m(lf);
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    wr::<f32>(veh, 0x4E8, rz);
+    let m = veh.matrix().get();
+    veh.vehicle_rear_ground_z().write(rz);
     let pitch = x_(fz).fsub_m(rz).fmul(inv_l).fpatan(x_(1.0));
     let cos = pitch.fcos();
-    wr::<f32>(m, 0, x_(ty).fsub_m(ry).fmul(inv_l).to_f32());
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    m.right().x().write(x_(ty).fsub_m(ry).fmul(inv_l).to_f32());
+    let m = veh.matrix().get();
     let nl = x_(-1.0).fdiv_m(lf);
-    wr::<f32>(m, 4, x_(tx).fsub_m(rx).fmul(nl).to_f32());
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    wr::<u32>(m, 8, 0);
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    wr::<f32>(m, 0x10, cos.fmul_m(rd::<f32>(m, 4)).fchs().to_f32());
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    wr::<f32>(m, 0x14, cos.fmul_m(rd::<f32>(m, 0)).to_f32());
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    wr::<f32>(m, 0x18, pitch.fsin().to_f32());
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    m.right().y().write(x_(tx).fsub_m(rx).fmul(nl).to_f32());
+    let m = veh.matrix().get();
+    m.right().z().write(f32::from_bits(0));
+    let m = veh.matrix().get();
+    m.forward().x().write(cos.fmul_m(m.right().y().read()).fchs().to_f32());
+    let m = veh.matrix().get();
+    m.forward().y().write(cos.fmul_m(m.right().x().read()).to_f32());
+    let m = veh.matrix().get();
+    m.forward().z().write(pitch.fsin().to_f32());
+    let m = veh.matrix().get();
     let mut up = [0f32; 3]; // [T+0x6C]
-    let u = GPtr::<u8>::cast::<f32>(cross_product(GPtr::<f32>::cast::<u8>(vp(&mut up)), GPtr::<f32>::cast::<u8>(m.cast()), GPtr::<f32>::cast::<u8>(m.byte_add(0x10).cast())));
+    let u = GPtr::<u8>::cast::<f32>(cross_product(GPtr::<f32>::cast::<u8>(vp(&mut up)), GPtr::<f32>::cast::<u8>(m.ptr().cast()), GPtr::<f32>::cast::<u8>(m.ptr().byte_add(0x10).cast())));
     let (ux, uy, uz) = (vx(u, 0), vx(u, 1), vx(u, 2));
     let sx = x_(tx).fadd_m(rx);
     let sy = x_(ty).fadd_m(ry);
     let sz = x_(rz).fadd_m(fz).to_f32(); // [T+0x74]
-    wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x20, ux);
+    veh.matrix().get().up().x().write(ux);
     let px = sx.fmul_m(0.5).to_f32();
-    wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x24, uy);
+    veh.matrix().get().up().y().write(uy);
     let py = sy.fmul_m(0.5).to_f32();
-    wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x28, uz);
+    veh.matrix().get().up().z().write(uz);
     let pz0 = x_(sz).fmul_m(0.5).to_f32(); // [T+0x4C]
-    let pz = X87::from_f64_exact(vehicle_get_height_above_road(veh))
+    let pz = X87::from_f64_exact(vehicle_get_height_above_road(veh.into()))
         .fadd_m(pz0)
         .to_f32();
-    update_lighting_from_stored_polys(veh);
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    update_lighting_from_stored_polys(veh.into());
+    let m = veh.matrix().get();
     if !m.is_null() {
-        wr::<f32>(m, 0x30, px);
-        wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x34, py);
-        wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x38, pz);
+        m.pos().x().write(px);
+        veh.matrix().get().pos().y().write(py);
+        veh.matrix().get().pos().z().write(pz);
     } else {
-        wr::<f32>(veh, 4, px);
-        wr::<f32>(veh, 8, py);
-        wr::<f32>(veh, 0xC, pz);
+        veh.placement().posn().x().write(px);
+        veh.placement().posn().y().write(py);
+        veh.placement().posn().z().write(pz);
     }
     // the steer
     let mut fc = f; // [T+0x78]
     let mut c = [0f32; 3]; // [T+0xE4]
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    cross_product(GPtr::<f32>::cast::<u8>(vp(&mut c)), GPtr::<f32>::cast::<u8>(m.byte_add(0x10).cast()), GPtr::<f32>::cast::<u8>(vp(&mut fc)));
+    let m = veh.matrix().get();
+    cross_product(GPtr::<f32>::cast::<u8>(vp(&mut c)), GPtr::<f32>::cast::<u8>(m.ptr().byte_add(0x10).cast()), GPtr::<f32>::cast::<u8>(vp(&mut fc)));
     let s = x_(c[2]).fmul_m(-10.0);
     let v = if ge5(s, x_(0.5)) {
         x_(0.5)
@@ -1134,7 +1130,7 @@ pub fn drag_car_to_point(veh: GPtr<u8>, target: GPtr<f32>) {
     } else {
         s
     };
-    wr::<f32>(veh, 0x494, v.to_f32());
+    veh.steer_angle().write(v.to_f32());
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1144,6 +1140,7 @@ use sa_world::bindings::plane_set_gear_up;
 // `FUN_00422F80(CVehicle* plane, float heading)` (0x422F80, cdecl, ST0): the terrain probe of the plane route planner
 // (the highest ground ahead along `heading`; 100000 when the first probe is blocked), bound with its full ST0.
 use crate::bindings::plane_probe_heading;
+
 
 /// CRT `_CIasin` (0x821E70; operand and result in ST0) on an f32 operand: exact through
 /// [`sa_core::orig::x87_unary`] under the game's 24-bit precision (see sa-weapon `bullet_shot.rs`).
@@ -1184,11 +1181,11 @@ pub fn ci_asin(v: f32) -> X87 {
 pub fn fly_ai_plane_in_certain_direction(plane: GPtr<u8>) {
     let tun = |a: usize| crate::common::g::<f32>(a).read();
     let seed = u32::from(rd::<u16>(plane, 0x20));
-    let prev = prev_time_ms().wrapping_add(seed) % 1000;
+    let prev = sa_core::timer::PREV_TIME_MS.get().wrapping_add(seed) % 1000;
     let now = time_ms().wrapping_add(seed) % 1000;
     if now < prev {
-        let m = rd::<GPtr<u8>>(plane, 0x14);
-        let h = atan_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14));
+        let m = MatrixLink::from(rd::<GPtr<u8>>(plane, 0x14));
+        let h = atan_xy(m.forward().x().read(), m.forward().y().read());
         let ta = i32::from(rd::<i8>(plane, 0x3BB));
         let desired = match ta {
             16 => h.to_f32(),
@@ -1253,12 +1250,12 @@ pub fn fly_ai_plane_in_certain_direction(plane: GPtr<u8>) {
     } else {
         32.0
     }; // the `plane` argument slot
-    let m = rd::<GPtr<u8>>(plane, 0x14);
-    let h2 = atan_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14)).to_f32(); // [S+0x10]
-    let m = rd::<GPtr<u8>>(plane, 0x14);
-    let fs = x_(rd::<f32>(m, 0x14))
+    let m = MatrixLink::from(rd::<GPtr<u8>>(plane, 0x14));
+    let h2 = atan_xy(m.forward().x().read(), m.forward().y().read()).to_f32(); // [S+0x10]
+    let m = MatrixLink::from(rd::<GPtr<u8>>(plane, 0x14));
+    let fs = x_(m.forward().y().read())
         .fmul_m(rd::<f32>(plane, 0x48))
-        .fadd(x_(rd::<f32>(m, 0x10)).fmul_m(rd::<f32>(plane, 0x44)))
+        .fadd(x_(m.forward().x().read()).fmul_m(rd::<f32>(plane, 0x44)))
         .fmul_m(60.0)
         .to_f32(); // [S+0xC]
     let mut m = m; // EDI
@@ -1270,13 +1267,13 @@ pub fn fly_ai_plane_in_certain_direction(plane: GPtr<u8>) {
         if rd::<u32>(plane, 0x9CC) != 0x3F80_0000 {
             plane_set_gear_up(plane);
         }
-        m = rd::<GPtr<u8>>(plane, 0x14);
+        m = MatrixLink::from(rd::<GPtr<u8>>(plane, 0x14));
         let p = entity_pos(plane);
         let alt = x_(rd::<f32>(plane, 0x4C)).fmul_m(100.0).fadd_m(vx(p, 2)).to_f32(); // [S+0x20]
-        let a = ci_asin(rd::<f32>(m, 0x18));
+        let a = ci_asin(m.forward().z().read());
         let pred = a
             .fsub_m(rd::<f32>(plane, 0x9BC))
-            .fmul(x_(100.0).fdiv_m(time_step()))
+            .fmul(x_(100.0).fdiv_m(sa_core::timer::TIME_STEP.get()))
             .fadd(a)
             .to_f32(); // [S+0x14]
         wr::<f32>(plane, 0x9BC, a.to_f32());
@@ -1346,16 +1343,16 @@ pub fn fly_ai_plane_in_certain_direction(plane: GPtr<u8>) {
             r = r.fmul(f);
         }
         let bank = if !m.is_null() {
-            let (rx, ry) = (rd::<f32>(m, 0), rd::<f32>(m, 4));
+            let (rx, ry) = (m.right().x().read(), m.right().y().read());
             let mut hl = x_(rx).fmul_m(rx).fadd(x_(ry).fmul_m(ry)).fsqrt();
-            if !ge5(x_(rd::<f32>(m, 0x28)), x_(0.0)) {
+            if !ge5(x_(m.up().z().read()), x_(0.0)) {
                 hl = hl.fmul_m(-1.0);
             }
-            x_(rd::<f32>(m, 8)).fpatan(hl).to_f32()
+            x_(m.right().z().read()).fpatan(hl).to_f32()
         } else {
             0.0
         }; // the `plane` argument slot
-        let ts = time_step();
+        let ts = sa_core::timer::TIME_STEP.get();
         let t = if le41(x_(1.0), x_(ts)) { x_(ts) } else { x_(1.0) };
         let q = x_(tun(0x8A5B4C)).fdiv(t);
         let pred = x_(bank).fsub_m(rd::<f32>(plane, 0x99C)).fmul(q).fadd_m(bank);
@@ -1397,6 +1394,7 @@ pub fn fly_ai_plane_in_certain_direction(plane: GPtr<u8>) {
 // Racing
 
 use crate::bindings::one_way_lane_offset;
+
 orig! {
     /// `CCarCtrl::FindIntersection2Lines(x1, y1, dx1, dy1, x2, y2, dx2, dy2, float* ox, float* oy)` (0x4226F0)
     #[allow(clippy::too_many_arguments)]
@@ -1457,7 +1455,7 @@ fn bend_curve(diff: f32) -> X87 {
 /// (`dQ > dP` picks P, `<=` / NaN Q): returns `(P.x, P.y, Q.x, Q.y as x87, p_nearer)`.
 #[allow(clippy::too_many_arguments)]
 fn link_edges(
-    l: GPtr<u8>,
+    l: CarPathLink,
     cx: f32,
     cy: f32,
     dx: f32,
@@ -1465,12 +1463,12 @@ fn link_edges(
     rx: f32,
     ry: f32,
 ) -> (f32, f32, f32, X87, bool) {
-    let b = rd::<u8>(l, 0xB);
+    let b = l.lanes().read().bits();
     let (opp, same) = (b & 7, (b >> 3) & 7);
-    let px = lane_edge(l, opp, dy).fadd_m(cx).to_f32();
-    let py = lane_edge(l, opp, dx).fsubr_m(cy).to_f32();
-    let qx = lane_edge(l, same, dy).fsubr_m(cx).to_f32();
-    let qy = lane_edge(l, same, dx).fadd_m(cy);
+    let px = lane_edge(l.into(), opp, dy).fadd_m(cx).to_f32();
+    let py = lane_edge(l.into(), opp, dx).fsubr_m(cy).to_f32();
+    let qx = lane_edge(l.into(), same, dy).fsubr_m(cx).to_f32();
+    let qy = lane_edge(l.into(), same, dx).fadd_m(cy);
     let b_ = x_(py).fsub_m(ry);
     let a_ = x_(px).fsub_m(rx);
     let c_ = qy.fsub_m(ry);
@@ -1503,7 +1501,7 @@ fn link_edges(
        recs = "car-ai,driving", note = "writes only through its five out-pointers (outPos: 8 bytes)")]
 #[allow(clippy::too_many_arguments)]
 pub fn deal_with_bend_racing(
-    veh: GPtr<u8>,
+    veh: Vehicle,
     l1: u32,
     l2: u32,
     l3: u32,
@@ -1524,7 +1522,7 @@ pub fn deal_with_bend_racing(
     if l1 == 0xFFFF || l2 == 0xFFFF {
         return 0;
     }
-    let bmx = rd::<i32>(veh, 0x594) == 10;
+    let bmx = veh.sub_kind().read().into_raw() == 10;
     let (thr_a, thr_b, dist_lim) = if bmx {
         (k(0x3EB2_B8C3), k(0x3F32_B8C3), 50.0f32)
     } else {
@@ -1538,7 +1536,7 @@ pub fn deal_with_bend_racing(
     let a = navi_link(l2);
     let n1x = link_coord(k1, 0).to_f32(); // [sp+0x10]
     let n1y = link_coord(k1, 2).to_f32(); // the `l1` slot
-    let p = entity_pos(veh);
+    let p = entity_pos(veh.into());
     let dy = x_(n1y).fsub_m(vx(p, 1));
     let dx = x_(n1x).fsub_m(vx(p, 0));
     let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
@@ -1567,8 +1565,8 @@ pub fn deal_with_bend_racing(
     let d1y = link_dir(k1, 9, s1); // [sp+0x38]
     let dbx = link_dir(b, 8, sb); // [sp+0x30]
     let dby = link_dir(b, 9, sb); // [sp+0x34]
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    let h = atan_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14)).to_f32();
+    let m = veh.matrix().get();
+    let h = atan_xy(m.forward().x().read(), m.forward().y().read()).to_f32();
     let diff = wrap_up(wrap_down(atan_xy(dbx, dby).fsubr_m(h)));
     let diff_f = diff.to_f32(); // [sp+0x44]
     if !ge5(abs5(diff), x_(thr_a)) {
@@ -1583,7 +1581,7 @@ pub fn deal_with_bend_racing(
     }
     out_angle_diff.write(diff_f);
     // N / F from l1's edges (nearest to B)
-    let (px, py, qx, qy, p_near) = link_edges(k1, n1x, n1y, d1x, d1y, bx, by);
+    let (px, py, qx, qy, p_near) = link_edges(CarPathLink::from(k1), n1x, n1y, d1x, d1y, bx, by);
     let (nx, ny, mut fx, mut fy) = if p_near {
         (px, py, qx, qy.to_f32())
     } else {
@@ -1598,7 +1596,7 @@ pub fn deal_with_bend_racing(
         fy = kk.fmul(ey).fadd_m(ny).to_f32();
     }
     // M from B's edges (nearest to n1)
-    let (p2x, p2y, q2x, q2y, p2_near) = link_edges(b, bx, by, dbx, dby, n1x, n1y);
+    let (p2x, p2y, q2x, q2y, p2_near) = link_edges(CarPathLink::from(b), bx, by, dbx, dby, n1x, n1y);
     let (mx, my) = if p2_near { (p2x, p2y) } else { (q2x, q2y.to_f32()) };
     // the corner
     let par_x = !ge5(abs5(x_(d1x).fsub_m(dbx)), x_(k(0x3DCC_CCCD)));
@@ -1630,7 +1628,7 @@ pub fn deal_with_bend_racing(
         s
     };
     let lim = s.fmul(c).fmul_m(20.0);
-    let p = entity_pos(veh);
+    let p = entity_pos(veh.into());
     let (tx, ty) = if !ge5(x_(out_dist.read()), lim) {
         (out_pos.read(), out_pos.byte_add(4).read())
     } else {
@@ -1643,15 +1641,27 @@ pub fn deal_with_bend_racing(
 }
 
 use crate::bindings::car_has_reason_to_stop;
+
 use sa_world::bindings::node_eq;
 use crate::bindings::node_lt;
+
 use crate::bindings::remove_one_path_node;
+
 use crate::bindings::should_car_stop_for_bridge;
+
 use crate::bindings::stop_car_if_nodes_are_invalid;
+
 use crate::bindings::do_path_search;
+
+use sa_core::view::Value;
+use sa_core::view::View;
+use sa_core::views::{Entity, EntityFlags, MatrixLink};
+use crate::views::CarPathLink;
+
+use sa_world::views::{AutoPilotMovementFlags, ColModel, Ped, Vehicle, VehicleFlags2};
 orig! {
     /// `CPathFind::FindLinkBetweenNodes(CNodeAddress, CNodeAddress)` (0x451350, thiscall, hidden return pointer)
-    fn find_link_between_nodes(this: GPtr<u8>, out: GPtr<u16>, a: u32, b: u32) -> GPtr<u16> = thiscall 0x451350 => crate::pathfind::find_link_between_nodes;
+    fn find_link_between_nodes(this: GPtr<u8>, out: GPtr<u16>, a: u32, b: u32) -> GPtr<u16> = thiscall 0x451350 => crate::views::PathFind::find_link_between_nodes_port;
     /// `CCarCtrl::ClitargetOrientationToLink(CVehicle*, CCarPathLinkAddress, int8 side, float* heading, float x, float y)` (0x422760)
     fn clitarget_orientation_to_link(v: GPtr<u8>, link: u32, side: u32, heading: GPtr<f32>, x: f32, y: f32) = cdecl 0x422760 => crate::clip_orientation::clip_target_orientation_to_link;
     /// `CCarCtrl::FindPercDependingOnDistToLink(CVehicle*, CCarPathLinkAddress)` (0x422620, ST0)
@@ -1707,24 +1717,24 @@ fn mix_coord(la: u16, wa: X87, lb: u16, wb: X87, o: isize) -> X87 {
        route = "L2", hazards = "heap-writes,x87-transcendental",
        recs = "car-ai,driving", note = "path search regions as UpdateCarOnRails (ThePaths, aNodesToBeCleared)")]
 pub fn steer_ai_car_with_physics_follow_path_racing(
-    veh: GPtr<u8>,
+    veh: Vehicle,
     steer: GPtr<f32>,
     gas: GPtr<f32>,
     brake: GPtr<f32>,
     hb: GPtr<u8>,
 ) {
     let mut clamped = false; // [E+0x13]
-    if stop_car_if_nodes_are_invalid(veh) != 0 {
+    if stop_car_if_nodes_are_invalid(veh.into()) != 0 {
         return;
     }
-    let m = rd::<GPtr<u8>>(veh, 0x14); // ECX
-    let fs = x_(rd::<f32>(veh, 0x4C))
-        .fmul_m(rd::<f32>(m, 0x18))
-        .fadd(x_(rd::<f32>(veh, 0x48)).fmul_m(rd::<f32>(m, 0x14)))
-        .fadd(x_(rd::<f32>(veh, 0x44)).fmul_m(rd::<f32>(m, 0x10)))
+    let m = veh.matrix().get(); // ECX
+    let fs = x_(veh.move_speed().z().read())
+        .fmul_m(m.forward().z().read())
+        .fadd(x_(veh.move_speed().y().read()).fmul_m(m.forward().y().read()))
+        .fadd(x_(veh.move_speed().x().read()).fmul_m(m.forward().x().read()))
         .fmul_m(60.0)
         .to_f32(); // [E+0x1C]
-    let (fwx, fwy) = (rd::<f32>(m, 0x10), rd::<f32>(m, 0x14));
+    let (fwx, fwy) = (m.forward().x().read(), m.forward().y().read());
     let len = x_(fwy).fmul_m(fwy).fadd(x_(fwx).fmul(x_(fwx))).fsqrt();
     let (fnx, fny) = if !len.fcom(x_(0.0)).test_parity(0x44) {
         (1.0f32, fwy)
@@ -1732,8 +1742,8 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
         let inv = len.fdivr_m(1.0);
         (inv.fmul(x_(fwx)).to_f32(), inv.fmul_m(fwy).to_f32())
     }; // [E+0x28], [E+0x18]
-    let cur = rd::<u16>(veh, 0x3A4); // DI
-    let nxt = rd::<u16>(veh, 0x3A6); // DX
+    let cur = veh.auto_pilot().current_path_node_info().packed().read(); // DI
+    let nxt = veh.auto_pilot().next_path_node_info().packed().read(); // DX
     if path_nodes(u32::from(cur) >> 10).is_null() || path_nodes(u32::from(nxt) >> 10).is_null() {
         brake.write(1.0);
         gas.write(0.0);
@@ -1746,9 +1756,9 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
     let p2x = link_coord(navi_link(nxt), 0).to_f32();
     let p2y = link_coord(navi_link(nxt), 2).to_f32();
     let pos: GPtr<f32> = if m.is_null() {
-        veh.byte_add(4).cast()
+        veh.ptr().byte_add(4).cast()
     } else {
-        m.byte_add(0x30).cast()
+        m.ptr().byte_add(0x30).cast()
     };
     let dx = x_(vx(pos, 0)).fsub_m(p1x);
     let dy = x_(vx(pos, 1)).fsub_m(p1y);
@@ -1762,20 +1772,20 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
         || !le41(x_(seg).fmul_m(dist).fdivr_m(dot), x_(k(0x3F33_3333)))
         || nxt == cur;
     if advance {
-        let count = veh.byte_add(0x418).cast::<i16>();
-        let nodes_p = veh.byte_add(0x3F8).cast::<u32>();
+        let count = veh.ptr().byte_add(0x418).cast::<i16>();
+        let nodes_p = veh.ptr().byte_add(0x3F8).cast::<u32>();
         if count.read() < 4 {
-            let flag = (m.addr() as u32 & 0xFFFF_FF00) | u32::from(rd::<u16>(veh, 0x22) == 0x21B);
+            let flag = (m.ptr().addr() as u32 & 0xFFFF_FF00) | u32::from(veh.model_index().read() == 0x21B);
             do_path_search(
                 crate::common::g::<u8>(0x96F050),
                 0,
                 vx(pos, 0),
                 vx(pos, 1),
                 vx(pos, 2),
-                rd::<u32>(veh, 0x394),
-                rd::<f32>(veh, 0x3EC),
-                rd::<f32>(veh, 0x3F0),
-                rd::<f32>(veh, 0x3F4),
+                veh.auto_pilot().starting_route_node().packed().read(),
+                veh.auto_pilot().destination_coors().x().read(),
+                veh.auto_pilot().destination_coors().y().read(),
+                veh.auto_pilot().destination_coors().z().read(),
                 nodes_p,
                 count,
                 8,
@@ -1783,24 +1793,24 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
                 k(0x4974_23FE),
                 GPtr::NULL,
                 k(0x4974_23FE),
-                u32::from((rd::<u8>(veh, 0x3DB) >> 6) & 1),
-                crate::common::g::<u32>(0x8A5F44).read(),
+                u32::from((veh.auto_pilot().car_ctrl_flags().read().bits() >> 6) & 1),
+                crate::pathfind::FORBIDDEN_NONE.get(),
                 flag,
                 0,
             );
             if count.read() > 0 {
-                remove_one_path_node(veh.byte_add(0x390));
-                if count.read() > 0 && node_eq(GPtr::<u16>::cast::<u8>(veh.byte_add(0x394).cast()), GPtr::<u16>::cast::<u8>(nodes_p.cast())) as u32 != 0 {
-                    remove_one_path_node(veh.byte_add(0x390));
+                remove_one_path_node(veh.ptr().byte_add(0x390));
+                if count.read() > 0 && node_eq(GPtr::<u16>::cast::<u8>(veh.ptr().byte_add(0x394).cast()), GPtr::<u16>::cast::<u8>(nodes_p.cast())) as u32 != 0 {
+                    remove_one_path_node(veh.ptr().byte_add(0x390));
                 }
             }
             if count.read() < 1 {
-                wr::<u8>(veh, 0x3BA, 9);
+                veh.auto_pilot().car_mission().write(9);
                 steer_heading_for_target(
-                    veh,
+                    veh.into(),
                     GPtr::NULL,
-                    rd::<f32>(veh, 0x3EC),
-                    rd::<f32>(veh, 0x3F0),
+                    veh.auto_pilot().destination_coors().x().read(),
+                    veh.auto_pilot().destination_coors().y().read(),
                     steer,
                     gas,
                     brake,
@@ -1810,21 +1820,21 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
             }
         }
         // the shift
-        wr::<u32>(veh, 0x398, rd::<u32>(veh, 0x390));
-        wr::<u32>(veh, 0x390, rd::<u32>(veh, 0x394));
-        wr::<u32>(veh, 0x394, rd::<u32>(veh, 0x3F8));
-        remove_one_path_node(veh.byte_add(0x390));
-        let old_cur = rd::<u16>(veh, 0x3A4);
-        wr::<u16>(veh, 0x3A4, rd::<u16>(veh, 0x3A6));
-        wr::<u8>(veh, 0x3B4, rd::<u8>(veh, 0x3B5));
-        wr::<u8>(veh, 0x3B7, rd::<u8>(veh, 0x3B8));
-        wr::<u16>(veh, 0x3A8, old_cur);
-        wr::<u8>(veh, 0x3B5, rd::<u8>(veh, 0x3B6));
-        let c = rd::<u32>(veh, 0x390);
+        veh.auto_pilot().ending_route_node().packed().write(veh.auto_pilot().current_address().packed().read());
+        veh.auto_pilot().current_address().packed().write(veh.auto_pilot().starting_route_node().packed().read());
+        veh.auto_pilot().starting_route_node().packed().write(veh.auto_pilot().path_find_nodes_info().at(0).packed().read());
+        remove_one_path_node(veh.ptr().byte_add(0x390));
+        let old_cur = veh.auto_pilot().current_path_node_info().packed().read();
+        veh.auto_pilot().current_path_node_info().packed().write(veh.auto_pilot().next_path_node_info().packed().read());
+        veh.auto_pilot().previous_direction().write((veh.auto_pilot().current_direction().read() as u8) as i8);
+        veh.auto_pilot().current_lane().write((veh.auto_pilot().next_lane().read() as u8) as i8);
+        veh.auto_pilot().previous_path_node_info().packed().write(old_cur);
+        veh.auto_pilot().current_direction().write((veh.auto_pilot().next_direction().read() as u8) as i8);
+        let c = veh.auto_pilot().current_address().packed().read();
         let area = (c & 0xFFFF) as usize;
         let base = i32::from(rd::<i16>(path_node(c), 0x10));
         let links = crate::common::g::<GPtr<u8>>(0x96FA94 + area * 4).read();
-        let (na, nn) = (rd::<u16>(veh, 0x394), rd::<u16>(veh, 0x396));
+        let (na, nn) = (veh.auto_pilot().starting_route_node().area_id().read(), veh.auto_pilot().starting_route_node().node_id().read());
         let mut i = 0i32;
         loop {
             let e = links.byte_add(((base + i) * 4) as isize);
@@ -1834,28 +1844,28 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
             i += 1;
         }
         let navi = crate::common::g::<GPtr<u8>>(0x96FDF4 + area * 4).read();
-        let c = rd::<u32>(veh, 0x390);
+        let c = veh.auto_pilot().current_address().packed().read();
         let base = i32::from(rd::<i16>(
             path_nodes(c & 0xFFFF).byte_add(((c >> 16) * 0x1C) as isize),
             0x10,
         ));
-        wr::<u16>(veh, 0x3A6, rd::<u16>(navi, ((base + i) * 2) as isize));
-        let lt = node_lt(veh.byte_add(0x390).cast(), veh.byte_add(0x394).cast());
-        wr::<i8>(veh, 0x3B6, if lt != 0 { -1 } else { 1 });
+        veh.auto_pilot().next_path_node_info().packed().write(rd::<u16>(navi, ((base + i) * 2) as isize));
+        let lt = node_lt(veh.ptr().byte_add(0x390).cast(), veh.ptr().byte_add(0x394).cast());
+        veh.auto_pilot().next_direction().write(if lt != 0 { -1 } else { 1 });
     }
     // 4. the lookahead tables
     let mut links = [0xFFFFu16; 8]; // [E+0x48]
     let mut nodes = [0xFFFFu32; 8]; // [E+0x58] (node halves uninitialised in the original)
     let mut signs = [0i8; 8]; // [E+0x34] (2.. uninitialised in the original)
-    links[0] = rd::<u16>(veh, 0x3A4);
-    links[1] = rd::<u16>(veh, 0x3A6);
-    signs[0] = rd::<i8>(veh, 0x3B5);
-    signs[1] = rd::<i8>(veh, 0x3B6);
-    nodes[0] = rd::<u32>(veh, 0x390);
-    nodes[1] = rd::<u32>(veh, 0x394);
+    links[0] = veh.auto_pilot().current_path_node_info().packed().read();
+    links[1] = veh.auto_pilot().next_path_node_info().packed().read();
+    signs[0] = veh.auto_pilot().current_direction().read();
+    signs[1] = veh.auto_pilot().next_direction().read();
+    nodes[0] = veh.auto_pilot().current_address().packed().read();
+    nodes[1] = veh.auto_pilot().starting_route_node().packed().read();
     for j in 0..4usize {
-        let pn = rd::<u32>(veh, 0x3F8 + 4 * j as isize);
-        if (j as i32) < i32::from(rd::<i16>(veh, 0x418)) && pn as u16 != 0xFFFF {
+        let pn = rd::<u32>(veh.into(), 0x3F8 + 4 * j as isize);
+        if (j as i32) < i32::from(veh.auto_pilot().path_find_nodes_count().read() as i16) && pn as u16 != 0xFFFF {
             nodes[2 + j] = pn;
             let mut out = 0xFFFFu16; // [E+0x14]
             let r = find_link_between_nodes(
@@ -1886,7 +1896,7 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
     for j in 0..4usize {
         let s = |i: usize| u32::from(signs[i] as u8);
         if deal_with_bend_racing_call(
-            veh,
+            veh.into(),
             u32::from(links[j]),
             u32::from(links[j + 1]),
             u32::from(links[j + 2]),
@@ -1921,7 +1931,7 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
             let ly = link_coord(navi_link(l), 2).to_f32();
             let lx = link_coord(navi_link(l), 0).to_f32();
             clitarget_orientation_to_link(
-                veh,
+                veh.into(),
                 u32::from(l),
                 u32::from(signs[idx] as u8),
                 ap(&mut angle),
@@ -1929,58 +1939,58 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
                 ly,
             );
         }
-        let ln = rd::<u16>(veh, 0x3A6);
+        let ln = veh.auto_pilot().next_path_node_info().packed().read();
         let ly = link_coord(navi_link(ln), 2).to_f32();
         let lx = link_coord(navi_link(ln), 0).to_f32();
         clitarget_orientation_to_link(
-            veh,
+            veh.into(),
             u32::from(ln),
-            u32::from(rd::<u8>(veh, 0x3B6)),
+            u32::from(veh.auto_pilot().next_direction().read() as u8),
             ap(&mut angle),
             lx,
             ly,
         );
-        let p = X87::from_f64_exact(find_perc_depending_on_dist_to_link(veh, rd::<u16>(veh, 0x3A4)));
+        let p = X87::from_f64_exact(find_perc_depending_on_dist_to_link(veh.into(), veh.auto_pilot().current_path_node_info().packed().read()));
         let q = x_(1.0).fsub(p);
-        let (lc, ln) = (rd::<u16>(veh, 0x3A4), rd::<u16>(veh, 0x3A6));
+        let (lc, ln) = (veh.auto_pilot().current_path_node_info().packed().read(), veh.auto_pilot().next_path_node_info().packed().read());
         y = mix_coord(lc, p, ln, q, 2).to_f32();
         x = mix_coord(lc, p, ln, q, 0).to_f32();
     } else {
         angle = out_angle;
-        if rd::<u16>(veh, 0x3A4) != chosen {
-            let ln = rd::<u16>(veh, 0x3A6);
+        if veh.auto_pilot().current_path_node_info().packed().read() != chosen {
+            let ln = veh.auto_pilot().next_path_node_info().packed().read();
             let ly = link_coord(navi_link(ln), 2).to_f32();
             let lx = link_coord(navi_link(ln), 0).to_f32();
             clitarget_orientation_to_link(
-                veh,
+                veh.into(),
                 u32::from(ln),
-                u32::from(rd::<u8>(veh, 0x3B6)),
+                u32::from(veh.auto_pilot().next_direction().read() as u8),
                 ap(&mut angle),
                 lx,
                 ly,
             );
         }
-        let p = X87::from_f64_exact(find_perc_depending_on_dist_to_link(veh, rd::<u16>(veh, 0x3A4)));
+        let p = X87::from_f64_exact(find_perc_depending_on_dist_to_link(veh.into(), veh.auto_pilot().current_path_node_info().packed().read()));
         let q = p.fadd_m(2.0).fmul_m(k(0x3EAA_AAAB));
         let r = x_(1.0).fsub(q);
-        let (lc, ln) = (rd::<u16>(veh, 0x3A4), rd::<u16>(veh, 0x3A6));
+        let (lc, ln) = (veh.auto_pilot().current_path_node_info().packed().read(), veh.auto_pilot().next_path_node_info().packed().read());
         y = mix_coord(ln, r, lc, q, 2).to_f32();
         x = mix_coord(ln, r, lc, q, 0).to_f32();
     }
     clitarget_orientation_to_link(
-        veh,
-        u32::from(rd::<u16>(veh, 0x3A4)),
-        u32::from(rd::<u8>(veh, 0x3B5)),
+        veh.into(),
+        u32::from(veh.auto_pilot().current_path_node_info().packed().read()),
+        u32::from(veh.auto_pilot().current_direction().read() as u8),
         ap(&mut angle),
         x,
         y,
     );
     // 6. the steer
     let w =
-        X87::from_f64_exact(find_angle_to_weave_call(veh, GPtr::NULL, angle, heading, 2.0).to_f64()).fsub_m(heading);
+        X87::from_f64_exact(find_angle_to_weave_call(veh.into(), GPtr::NULL, angle, heading, 2.0).to_f64()).fsub_m(heading);
     let mut st = wrap_down(wrap_up(w));
     let mut steer_f = st.to_f32(); // [E+0x18]
-    let (mx, my, mz) = (rd::<f32>(veh, 0x44), rd::<f32>(veh, 0x48), rd::<f32>(veh, 0x4C));
+    let (mx, my, mz) = (veh.move_speed().x().read(), veh.move_speed().y().read(), veh.move_speed().z().read());
     let sp = x_(mx)
         .fmul(x_(mx))
         .fadd(x_(my).fmul(x_(my)))
@@ -2007,8 +2017,8 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
         clamped = true;
     }
     // 7. the speed
-    let f = if should_car_stop_for_bridge(veh) != 0 {
-        car_has_reason_to_stop(veh);
+    let f = if should_car_stop_for_bridge(veh.into()) != 0 {
+        car_has_reason_to_stop(veh.into());
         x_(0.0)
     } else {
         x_(1.0)
@@ -2019,9 +2029,9 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
         x_(out_speed_mult)
     };
     brake.write(0.0);
-    let desired = f.fmul(xi_(i32::from(rd::<u8>(veh, 0x3D0))));
+    let desired = f.fmul(xi_(i32::from(veh.auto_pilot().cruise_speed().read())));
     let diff = desired.fsub_m(fs).to_f32(); // [E+0x14]
-    let bmx = rd::<i32>(veh, 0x594) == 10;
+    let bmx = veh.sub_kind().read().into_raw() == 10;
     if !ge5(desired, x_(k(0x3D4C_CCCD))) && !ge5(x_(diff), x_(k(0x3CF5_C28F))) {
         brake.write(1.0);
         gas.write(0.0);
@@ -2031,8 +2041,8 @@ pub fn steer_ai_car_with_physics_follow_path_racing(
         } else {
             let g = x_(diff).fmul_m(if ge5(x_(fs), x_(2.0)) { 0.125 } else { 0.25 });
             gas.write(if ge5(x_(1.0), g) { g.to_f32() } else { 1.0 });
-            if bmx && !le41(x_(diff), x_(3.0)) && !x_(rd::<f32>(veh, 0x818)).fcom(x_(0.0)).test_parity(0x41) {
-                wr::<f32>(veh, 0x818, 15.0);
+            if bmx && !le41(x_(diff), x_(3.0)) && !x_(rd::<f32>(veh.into(), 0x818)).fcom(x_(0.0)).test_parity(0x41) {
+                wr::<f32>(veh.into(), 0x818, 15.0);
             }
         }
     } else {
