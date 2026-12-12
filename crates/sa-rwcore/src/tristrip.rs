@@ -44,7 +44,7 @@ orig! {
     /// The adjacency build `(n, freelists[2], &edgeList, tris)` (0x75A090)
     fn build_adjacency_call(n: u32, fls: GPtr<u8>, edges: GPtr<u8>, tris: GPtr<u8>) -> GPtr<u8> = cdecl 0x75A090 => build_adjacency;
     /// Edge lookup / creation `(edgeFreeList, &edgeList, va, vb, triIndex, nodes)` (0x75A1B0)
-    fn add_edge_call(fl: GPtr<u8>, edges: GPtr<u8>, va: u32, vb: u32, index: u32, nodes: GPtr<u8>) -> GPtr<u8> = cdecl 0x75A1B0 => add_edge;
+    fn add_edge_call(fl: GPtr<u8>, edges: GPtr<u8>, va: u16, vb: u16, index: u32, nodes: GPtr<u8>) -> GPtr<u8> = cdecl 0x75A1B0 => add_edge;
     /// Marks a triangle used `(node, buckets, pass)` (0x75A250)
     fn mark_used_call(t: GPtr<u8>, buckets: GPtr<u8>, pass: u32) = cdecl 0x75A250 => mark_used;
     /// Extends a strip across an edge `(strip, edge, buckets, tris, pass)` (0x75A370)
@@ -680,7 +680,7 @@ pub fn build_adjacency(n: u32, fls: GPtr<u8>, edges: GPtr<u8>, tris: GPtr<u8>) -
         wr::<u32>(t, 0x10, 0);
         wr::<u32>(t, 0x18, 0);
         let tri = tris.byte_add(0x14 * i as isize);
-        let v = |k: isize| u32::from(rd::<u16>(tri, 2 * k));
+        let v = |k: isize| rd::<u16>(tri, 2 * k);
         let e = add_edge_call(ptr(fls, 4), edges, v(0), v(1), i, arr);
         wr::<u32>(ptr(arr, 4 * i as isize), 4, addr(e));
         let e = add_edge_call(ptr(fls, 4), edges, v(1), v(2), i, arr);
@@ -697,8 +697,7 @@ pub fn build_adjacency(n: u32, fls: GPtr<u8>, edges: GPtr<u8>, tris: GPtr<u8>) -
 /// else a new edge {va, vb, nodes[index], NULL} goes to the front of the list. Returns the edge.
 #[hook(addr = 0x75A1B0, conv = cdecl, name = "FUN_0075a1b0", expect = "53 66 8B 5C 24 10 56",
        unverified = "std5-tristrip-1", route = "L2", hazards = "heap-writes", recs = "new-game")]
-pub fn add_edge(fl: GPtr<u8>, edges: GPtr<u8>, va: u32, vb: u32, index: u32, nodes: GPtr<u8>) -> GPtr<u8> {
-    let (va, vb) = (va as u16, vb as u16);
+pub fn add_edge(fl: GPtr<u8>, edges: GPtr<u8>, va: u16, vb: u16, index: u32, nodes: GPtr<u8>) -> GPtr<u8> {
     let mut e = ptr(edges, 0);
     while !e.is_null() {
         if rd::<u16>(e, 2) == va && rd::<u16>(e, 0) == vb && rd::<u32>(e, 8) == 0 {
