@@ -51,8 +51,27 @@ fn state_changed(d: &str) -> bool {
 /// Set by the web front end: successful main-loop iterations without a `gGameState` change are not logged.
 pub static QUIET_FRAMES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// One report row: phase, step name, step address, result.
+type Row = (String, String, u32, String);
+
+/// Main-loop rows kept from the start of the loop, and from its end: a loop that cannot advance (waiting for input
+/// in `PLAYING_LOGO` with nobody at the keyboard) runs tens of thousands of iterations a second, so the rows between
+/// are only counted (the totals and the blocker list still see every iteration).
+const FRAME_ROWS_HEAD: usize = 10_000;
+const FRAME_ROWS_TAIL: usize = 10_000;
+
+#[derive(Default)]
 pub(crate) struct Report {
-    rows: Vec<(String, String, u32, String)>,
+    /// the boot and check rows, then the first [`FRAME_ROWS_HEAD`] main-loop rows
+    rows: Vec<Row>,
+    frame_rows: usize,
+    /// the last [`FRAME_ROWS_TAIL`] main-loop rows after those
+    tail: std::collections::VecDeque<Row>,
+    omitted: u64,
+    /// rows by status: ran in Rust, blocked, original-only, crashed
+    totals: [u64; 4],
+    /// every unported callee or panic that stopped an iteration: what, iterations, first phase
+    blockers: Vec<(String, u64, String)>,
 }
 
 impl Report {
@@ -77,8 +96,32 @@ impl Report {
             "  [{phase}] {:<62} {status:<15} {detail}",
             format!("{} ({:#x})", s.name, s.addr)
         );
-        self.rows
-            .push((phase.into(), s.name.into(), s.addr, format!("{status}: {detail}")));
+        self.record((phase.into(), s.name.into(), s.addr, format!("{status}: {detail}")));
+    }
+
+    fn record(&mut self, row: Row) {
+        let r = &row.3;
+        let statuses = ["rust: ok", "rust: blocked", "ORIGINAL-ONLY", "rust: CRASHED"];
+        if let Some(i) = statuses.iter().position(|p| r.starts_with(p)) {
+            self.totals[i] += 1;
+        }
+        let frame = row.0.starts_with("frame ");
+        if frame && let Some(what) = r.strip_prefix("rust: blocked: ").or_else(|| r.strip_prefix("rust: panicked: ")) {
+            match self.blockers.iter_mut().find(|b| b.0 == what) {
+                Some(b) => b.1 += 1,
+                None => self.blockers.push((what.to_string(), 1, row.0.clone())),
+            }
+        }
+        if !frame || self.frame_rows < FRAME_ROWS_HEAD {
+            self.frame_rows += usize::from(frame);
+            self.rows.push(row);
+            return;
+        }
+        if self.tail.len() == FRAME_ROWS_TAIL {
+            self.tail.pop_front();
+            self.omitted += 1;
+        }
+        self.tail.push_back(row);
     }
 }
 
@@ -165,7 +208,7 @@ pub fn boot_with(
     for b in &bad {
         println!("  {b}");
     }
-    let mut rep = Report { rows: Vec::new() };
+    let mut rep = Report::default();
     println!("boot (WinMain 0x748710, original order):");
     // the CRT's C++ static initialisers run before WinMain (cinit.rs)
     let s = boot::Step {
@@ -426,9 +469,14 @@ impl Session {
             md,
             "# sa-game native run\n\n| phase | step | address | result |\n|---|---|---|---|"
         );
-        for (ph, name, addr, r) in &rep.rows {
+        let row = |md: &mut String, (ph, name, addr, r): &Row| {
             let _ = writeln!(md, "| {ph} | {name} | {addr:#x} | {} |", r.replace('|', "\\|"));
+        };
+        rep.rows.iter().for_each(|r| row(&mut md, r));
+        if rep.omitted > 0 {
+            let _ = writeln!(md, "| … | {} main-loop rows not kept | | |", rep.omitted);
         }
+        rep.tail.iter().for_each(|r| row(&mut md, r));
         let skipped = cinit::skipped();
         let _ = writeln!(
             md,
@@ -463,9 +511,7 @@ impl Session {
                 let _ = writeln!(md, "- message {m:#06x}: {n}");
             }
         }
-        let count = |p: &str| rep.rows.iter().filter(|r| r.3.starts_with(p)).count();
-        let (ok, blocked, orig, crashed) =
-            (count("rust: ok"), count("rust: blocked"), count("ORIGINAL-ONLY"), count("rust: CRASHED"));
+        let [ok, blocked, orig, crashed] = rep.totals;
         let _ = writeln!(
             md,
             "\nSummary: {ok} steps ran in Rust, {blocked} blocked on an unported callee, {orig} original-only, {crashed} crashed (skipped).\nFull MVP gap list: docs/arch/platform-mvp-gaps.csv."
@@ -473,20 +519,7 @@ impl Session {
         if let Some(ft) = frame_time_summary() {
             let _ = writeln!(md, "\nFrame pacing (in-game presents): {ft}");
         }
-        // the blocker list: every unported callee or panic that stopped an iteration, with its count and first frame
-        let mut blockers: Vec<(String, usize, String)> = Vec::new();
-        for (ph, _, _, r) in rep.rows.iter().filter(|r| r.0.starts_with("frame ")) {
-            let Some(what) = r
-                .strip_prefix("rust: blocked: ")
-                .or_else(|| r.strip_prefix("rust: panicked: "))
-            else {
-                continue;
-            };
-            match blockers.iter_mut().find(|b| b.0 == what) {
-                Some(b) => b.1 += 1,
-                None => blockers.push((what.to_string(), 1, ph.clone())),
-            }
-        }
+        let mut blockers = rep.blockers.clone();
         blockers.sort_by_key(|b| std::cmp::Reverse(b.1));
         let _ = writeln!(md, "\n## Blocker list ({} distinct)\n", blockers.len());
         println!("blocker list ({} distinct):", blockers.len());
@@ -887,4 +920,46 @@ fn walk_spec() -> Option<(u32, u32)> {
     let v = crate::env::var("SA_GAME_WALK").ok()?;
     let (a, b) = v.split_once(':')?;
     Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn a_loop_that_cannot_advance_keeps_a_bounded_report() {
+        let step = Step {
+            name: "WinMain main loop iteration",
+            addr: 0x748A41,
+            run: None,
+            probe: false,
+        };
+        let mut rep = Report::default();
+        rep.add("boot", &step, &Outcome::Ok("booted".into()));
+        let n = FRAME_ROWS_HEAD + FRAME_ROWS_TAIL + 5_000;
+        for i in 0..n {
+            let o = if i % 2 == 0 {
+                Outcome::Ok("gGameState PLAYING_LOGO → PLAYING_LOGO".into())
+            } else {
+                Outcome::Blocked {
+                    callee: "X".into(),
+                    addr: "0x1".into(),
+                }
+            };
+            rep.add(&format!("frame {i}"), &step, &o);
+        }
+        assert_eq!(rep.rows.len(), 1 + FRAME_ROWS_HEAD);
+        assert_eq!(rep.tail.len(), FRAME_ROWS_TAIL);
+        assert_eq!(rep.omitted, 5_000);
+        assert_eq!(
+            rep.tail.back().map(|r| r.0.clone()),
+            Some(format!("frame {}", n - 1))
+        );
+        assert_eq!(rep.totals, [1 + n as u64 / 2, n as u64 / 2, 0, 0]);
+        assert_eq!(rep.blockers.len(), 1);
+        assert_eq!(
+            (rep.blockers[0].1, rep.blockers[0].2.as_str()),
+            (n as u64 / 2, "frame 1")
+        );
+    }
 }

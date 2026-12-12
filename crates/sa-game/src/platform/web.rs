@@ -407,7 +407,7 @@ pub fn menu_active() -> bool {
 /// In-game frames presented so far.
 #[wasm_bindgen]
 pub fn in_game_presents() -> u32 {
-    crate::d3d9::frame_times().len() as u32
+    crate::d3d9::frame_span().0 as u32
 }
 
 /// Frames presented so far (every `Present`).

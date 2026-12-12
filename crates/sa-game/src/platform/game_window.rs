@@ -235,16 +235,15 @@ impl WindowApp for GameWindow<'_> {
         self.feed(input, size);
         let Some(s) = &mut self.session else { return false };
         let go_on = self.front.iterate(s);
-        let presents = d3d9::frame_times();
-        if presents.len() >= self.titled + 60
-            && let (Some(w), Some(first)) = (&self.window, presents.first())
+        let (presents, span) = d3d9::frame_span();
+        if presents >= self.titled + 60
+            && let (Some(w), Some((first, last))) = (&self.window, span)
         {
-            self.titled = presents.len();
-            let secs = presents[presents.len() - 1].duration_since(*first).as_secs_f32();
+            self.titled = presents;
+            let secs = last.duration_since(first).as_secs_f32();
             w.set_title(&format!(
-                "sa-game — {} in-game frames, {:.1} fps",
-                presents.len(),
-                (presents.len() - 1) as f32 / secs.max(0.001)
+                "sa-game — {presents} in-game frames, {:.1} fps",
+                (presents - 1) as f32 / secs.max(0.001)
             ));
         }
         go_on

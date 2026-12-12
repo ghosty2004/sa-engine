@@ -118,6 +118,12 @@ pub fn frame_times() -> Vec<web_time::Instant> {
     FRAME_TIMES.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// The number of in-game presents so far and the times of the first and the last.
+pub fn frame_span() -> (usize, Option<(web_time::Instant, web_time::Instant)>) {
+    let t = FRAME_TIMES.lock().unwrap_or_else(|e| e.into_inner());
+    (t.len(), t.first().zip(t.last()).map(|(a, b)| (*a, *b)))
+}
+
 /// Creates the seam device (a `WgpuDevice` of `w` x `h`: on the window's GPU device with `--window`, otherwise
 /// headless) whose swap chain reports the back-buffer format `color` and the depth-stencil format `depth`, windowed
 /// or full screen (`GetDisplayMode`); false when no adapter exists.
