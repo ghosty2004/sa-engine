@@ -1027,8 +1027,8 @@ Functions: 22197 (14871 non-excluded, 7326 excluded). States per docs/PLAN.md se
 | 0x452c80 | CPathFind::SwitchRoadsOffInArea | POP | L2 | split car-ai-final:3/3 (0 mismatches; 0 undeclared); split police-gang-c:5/5 (0 mismatches; 0 undeclared); all-ports L3 IDENTICAL on all 11 recordings (verify-all pop2c) | 2026-11-11 |
 | 0x452f00 | CPathFind::SwitchPedRoadsOffInArea | POP | L2 | split car-ai-final:2/2 (0 mismatches; 0 undeclared); split police-gang-c:4/4 (0 mismatches; 0 undeclared); all-ports L3 IDENTICAL on all 11 recordings (verify-all pop2c) | 2026-11-11 |
 | 0x452f40 | CPathFind::LoadPathFindData-Area | POP | implemented | POP-2 ported; implemented-needs-L2 | 2026-11-11 |
-| 0x453e40 |  | UNK-game | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
-| 0x453f40 |  | UNK-game | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
+| 0x453e40 | CPhoneInfo::PhonePickUpCB | UNK-game | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
+| 0x453f40 | CPhoneInfo::PhonePutDownCB | UNK-game | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x453fa0 |  | UNK-game | implemented | written (hook or native registration on master); see verification queue | 2026-11-12 |
 | 0x453fb0 |  | UNK-game | implemented | Rust port registered (reachability.py: reachable-ported); unnamed (class game) | 2026-12-12 |
 | 0x4541e0 |  | UNK-game | L2 | INTEGRATE-6/VERIFIER-10/11: L2 evidence (docs/verify/verdicts-samp.tsv, verdicts-gen2b.tsv) + all-ports IDENTICAL 13/13 | 2026-11-12 |
@@ -5908,8 +5908,8 @@ Functions: 22197 (14871 non-excluded, 7326 excluded). States per docs/PLAN.md se
 | 0x5c2420 | FxManager_c::LoadFxProject | RENDER | L2 | INTEGRATE-6/VERIFIER-10/11: L2 evidence (docs/verify/verdicts-samp.tsv, verdicts-gen2b.tsv) + all-ports IDENTICAL 13/13 | 2026-11-12 |
 | 0x5c25f0 | FxEmitterBP_c::Load | RENDER | implemented | written, unverified (batch mvpc-fx-1); verification queue | 2026-11-11 |
 | 0x5d0260 |  | UNK-game | implemented | written (hook or native registration on master); see verification queue | 2026-11-12 |
-| 0x5d0280 |  | UNK-game | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
-| 0x5d02d0 |  | UNK-game | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
+| 0x5d0280 | FUN_005d0280 | UNK-game | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
+| 0x5d02d0 | FUN_005d02d0 | UNK-game | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x5d0320 | JPegPlugin::JPegDecompressToVramFromBuffer | RW | implemented | Rust port registered, batch frontier-rest-5 (unverified) | 2026-12-12 |
 | 0x5d03e0 |  | UNK-game | implemented | written (hook or native registration on master); see verification queue | 2026-11-12 |
 | 0x5d0400 |  | UNK-game | implemented | written (hook or native registration on master); see verification queue | 2026-11-18 |
@@ -12575,7 +12575,7 @@ Functions: 22197 (14871 non-excluded, 7326 excluded). States per docs/PLAN.md se
 | 0x7f44c0 |  | RW | implemented | Rust port registered (reachability.py: reachable-ported); unnamed (class RW); low-confidence name hint: _rwTextureImageReadMipmaps (rw-names, low) | 2026-12-12 |
 | 0x7f4690 |  | RW | implemented | Rust port registered (reachability.py: reachable-ported); unnamed (class RW); low-confidence name hint: _rwTextureImageReadAndMask (rw-names, low) | 2026-12-12 |
 | 0x7f4ae0 |  | RW | implemented | Rust port registered (reachability.py: reachable-ported); unnamed (class RW); low-confidence name hint: _rwTextureReadAutoMipmap (rw-names, low) | 2026-12-12 |
-| 0x7f5140 |  | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
+| 0x7f5140 | FUN_007f5140 | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x7f53d0 | _rwTextureDefaultFindCallBack | RW | implemented | rw-port-4 ported; implemented-needs-L2 | 2026-11-11 |
 | 0x7f5500 | RwD3D9CreateVertexBuffer | RW | implemented | rw-port-4 ported; implemented-needs-L2 | 2026-11-11 |
 | 0x7f56a0 | RwD3D9DestroyVertexBuffer | RW | implemented | rw-port-4 ported; implemented-needs-L2 | 2026-11-11 |
@@ -12887,7 +12887,7 @@ Functions: 22197 (14871 non-excluded, 7326 excluded). States per docs/PLAN.md se
 | 0x8081f0 | RwResourcesEmptyArena | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x8082e0 |  | RW | L2 | PORT-RW-1 (2026-11-11): L2; split rw-mem-sg2: PASS 1 compared, 0 mismatches, 0 undeclared; main-session all-ports IDENTICAL on 7 recordings | 2026-11-11 |
 | 0x808320 |  | RW | implemented | Rust port registered (reachability.py: reachable-ported); unnamed (class RW); low-confidence name hint: _rwResourcesClose (rw-names, low) | 2026-12-12 |
-| 0x8083f0 |  | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
+| 0x8083f0 | FUN_008083f0 | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x808430 | _rwPluginRegistrySetStaticPluginsSize | RW | implemented | written (hook or native registration on master); see verification queue | 2026-11-12 |
 | 0x808470 | _rwPluginRegistryGetPluginOffset | RW | L2 | PORT-RW-1 (2026-11-11): L2; split rw-b-sg: PASS 62 compared, 0 mismatches, 0 undeclared; main-session all-ports IDENTICAL on 7 recordings | 2026-11-11 |
 | 0x8084a0 | _rwPluginRegistryAddPlugin | RW | implemented | PORT-RW-1 (2026-11-11): implemented-needs-L2; split rw-b-sg: PASS 4 compared, 0 mismatches, 4 undeclared; main-session all-ports IDENTICAL on 7 recordings | 2026-11-11 |
@@ -13007,7 +13007,7 @@ Functions: 22197 (14871 non-excluded, 7326 excluded). States per docs/PLAN.md se
 | 0x80f970 |  | RW | L2 | batch-l2 promotion of std4-rxpipe-1: bl2-split-menus-map-controls-979173-4 (menus-map-controls) split PASS 10 cases of 10 calls 0 mismatches 0 undeclared | 2026-12-05 |
 | 0x80fba0 |  | RW | L2 | batch-l2 promotion of std4-rxpipe-1: bl2-split-pause-restart-215724-4 (pause-restart) split PASS 10 cases of 10 calls 0 mismatches 0 undeclared | 2026-12-05 |
 | 0x80fc30 |  | RW | L2 | INTEGRATE-6/VERIFIER-10/11: L2 evidence (docs/verify/verdicts-samp.tsv, verdicts-gen2b.tsv) + all-ports IDENTICAL 13/13 | 2026-11-12 |
-| 0x80ffb0 |  | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
+| 0x80ffb0 | FUN_0080ffb0 | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x80ffe0 | _rwResourcesArenaInit | RW | L2 | PORT-RW-1 (2026-11-11): L2; split rw-mem-sg2: PASS 1 compared, 0 mismatches, 0 undeclared; main-session all-ports IDENTICAL on 7 recordings | 2026-11-11 |
 | 0x810030 |  | RW | L1 | VERIFIER-7: L1 1M cases + all-ports IDENTICAL 13/13 (docs/verify/verdicts-gen2.tsv) | 2026-11-12 |
 | 0x810040 | _rwResourcesArenaFreeBlock | RW | L2 | PORT-RW-1 (2026-11-11): L2; split rw-mem-sg2: PASS 150 compared, 0 mismatches, 0 undeclared; main-session all-ports IDENTICAL on 7 recordings | 2026-11-11 |
@@ -13024,7 +13024,7 @@ Functions: 22197 (14871 non-excluded, 7326 excluded). States per docs/PLAN.md se
 | 0x810ca0 | _rpMatFXMaterialDataDestroyEffects | RW | implemented | rw-port-4 ported; implemented-needs-L2 | 2026-11-11 |
 | 0x810d20 | cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x811150 | _rpMatFXMaterialFindEffect | RW | L2 | split rw4-sb: PASS 12 compared; 0 mismatches; 0 undeclared; all-ports L3 rw4-va/va2 IDENTICAL on 11 recordings | 2026-11-11 |
-| 0x8111a0 |  | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
+| 0x8111a0 | _rpMatFXMaterialGetConstEffect | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x8111f0 | cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamWrite | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |
 | 0x811410 | cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamRead | RW | L2 | batch-l2 promotion of std6-rw-1: bl2-split-menus-map-controls-2739197-3 (menus-map-controls) split PASS 200 cases of 200 calls 0 mismatches 0 undeclared | 2026-12-05 |
 | 0x811970 | cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamGetSize | RW | implemented | FRONTIER-2: ported from the 1.0 US bytes; cargo check, entry bytes match; oracle pending | 2026-12-12 |

@@ -153,7 +153,8 @@ def merge(cat):
             rows[a] = {**o, 'name': r['name'] or o['name'], 'subsystem': r['subsystem'], 'role': r['role']}
             kept += 1
             continue
-        if o and o['evidence'].startswith(HAND_NOTES) and RANK.get(r['state'], 99) <= RANK.get(o['state'], -1):
+        hand_excluded = o and o['state'] == 'excluded' and r['state'] in ('unknown', 'specified')
+        if o and o['evidence'].startswith(HAND_NOTES) and (hand_excluded or RANK.get(r['state'], 99) <= RANK.get(o['state'], -1)):
             rows[a] = {**o, 'name': r['name'] or o['name'], 'subsystem': r['subsystem'], 'role': r['role']}
             kept += 1
             continue
