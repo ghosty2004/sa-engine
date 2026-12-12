@@ -118,6 +118,10 @@ const C_SUBMITS: usize = 16;
 /// File reads that waited for the network (the web backend's synchronous requests), and the microseconds waited.
 pub const C_IO_WAITS: usize = 17;
 pub const C_IO_WAIT_US: usize = 18;
+/// Platform calls of the measured (main) thread that waited for the platform lock another thread held (the
+/// streaming and audio threads natively), and the microseconds waited.
+pub const C_LOCK_WAITS: usize = 19;
+pub const C_LOCK_WAIT_US: usize = 20;
 
 const COUNTERS: &[&str] = &[
     "d3d9_calls",
@@ -139,6 +143,8 @@ const COUNTERS: &[&str] = &[
     "submits",
     "io_waits",
     "io_wait_us",
+    "lock_waits",
+    "lock_wait_us",
 ];
 
 /// Late column: the GPU time of the frame's render passes (timestamp queries; empty where unsupported).

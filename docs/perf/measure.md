@@ -68,7 +68,9 @@ Counters per frame: `d3d9_calls` (COM method calls), `d3d9_set_calls` (`IDirect3
 `stream_bytes` (per-draw uniforms, shader constants and UP vertices written per pass), `dispatch_calls` (calls through
 the `orig!` address registry), `platform_calls` (Win32 / CRT / DirectX stand-ins served by sa-game),
 `game_allocs` (game heap allocations), `iterations` (main-loop iterations in the frame), `io_waits` / `io_wait_us`
-(web: reads that had to wait for bytes the worker did not hold, and the microseconds waited; RENDER-2 R2a).
+(web: reads that had to wait for bytes the worker did not hold, and the microseconds waited; RENDER-2 R2a),
+`lock_waits` / `lock_wait_us` (platform calls of the main thread that waited for the platform lock another thread
+held: natively the streaming and audio threads, and the microseconds waited).
 
 ## A slow link (RENDER-2 R2a)
 

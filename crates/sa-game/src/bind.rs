@@ -64,7 +64,19 @@ pub fn install(p: Platform) {
 pub fn with<R>(key: &'static str, f: impl FnOnce(&mut Platform) -> R) -> R {
     #[cfg(target_arch = "wasm32")]
     crate::platform::web::maybe_sample(key);
-    let mut b = PLATFORM.lock().unwrap_or_else(|e| e.into_inner());
+    let mut b = match PLATFORM.try_lock() {
+        Ok(b) => b,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            let t = crate::perf::enabled().then(web_time::Instant::now);
+            let b = PLATFORM.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(t) = t {
+                crate::perf::add(crate::perf::C_LOCK_WAITS, 1);
+                crate::perf::add(crate::perf::C_LOCK_WAIT_US, t.elapsed().as_micros() as u64);
+            }
+            b
+        }
+    };
     let p = b.as_mut().expect("sa-game: platform not installed");
     *p.calls.entry(key).or_default() += 1;
     f(p)
