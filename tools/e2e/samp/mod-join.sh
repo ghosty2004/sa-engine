@@ -81,7 +81,10 @@ fi
 FRAMES="${FRAMES:-1800}"
 # W held from iteration 1000 for 450 iterations (after the server's commands): the server sees the walk in the
 # on-foot sync.
-export SA_GAME_WALK="${SA_GAME_WALK:-1000:450}"
+# UX=1 joins through the connect screen and the prompt, a few seconds later: the walk then starts after the
+# server's teleport too.
+if [ "${UX:-0}" = 1 ]; then WALK_START=1300; else WALK_START=1000; fi
+export SA_GAME_WALK="${SA_GAME_WALK:-$WALK_START:450}"
 SERVER_SRC="$SA_ROOT/re/samp/server"
 SRV="$OUT/server"
 SLOG="$OUT/server.log"

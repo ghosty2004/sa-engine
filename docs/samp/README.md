@@ -89,6 +89,32 @@ pass (draw distance above 300), the object editor and selection (RPC 27 / 28 / 1
 
 On the original `gta_sa.exe` samp-rs stays a DLL (`samp_client.dll`, samp-rs's own build and tests).
 
+## e2e results on the mod host (2026-12-12)
+
+The samp-rs e2e scenarios on both hosts against our open.mp 1.6.7 copy (`re/samp/server`, loopback only). The
+DLL client's scenarios (`samp-rs/tools/e2e/*.sh`) drive samp.dll's control channel; on the mod host the same
+scenarios run through `tools/e2e/samp/mod-join.sh` (goal.txt: connected, spawned, the server's commands acknowledged,
+the walk seen by the server, with `BOT=1` samp-bot streamed in and removed) and on the DLL host through
+`tools/e2e/samp/samp-rs-ab.sh` (the original gta_sa.exe 1.0 US under Wine, lane 6).
+
+| scenario | mod host, native (i686, `--features mods`) | mod host, browser (`WEB=1`, headless Chromium, sa-udp-proxy) | DLL host (Wine) |
+|---|---|---|---|
+| join / goal (`BOT=1`) | PASS 6/6 | PASS 6/6 | PASS |
+| connect screen + approval prompt (`UX=1`) | PASS 4/4 | not scripted (the page gets no Enter) | - |
+| world (`SCENARIO=world`, `FRAMES=7000`) | PASS | - | PASS |
+| parity (`SCENARIO=parity`, `FRAMES=7000`) | PASS | - | PASS |
+| keys (`SCENARIO=keys`) | PASS | - | PASS |
+| objects, remote-sync, adapter, deathmenu, trains (`npc_trains`), enex, floor, samp-models (`CMDS=`, `FRAMES=7000`) | PASS 4/4 each | - | remote-sync PASS |
+
+Fixed on the way: the browser's fuel meter charged every loop iteration for all operators up to the next loop
+header, so the samp mod's `sa_init` (the UI font atlas) ran out of fuel in the browser only; it now charges each
+straight-line run as it executes (as wasmtime counts natively). `UX=1` starts the scripted walk later (the join
+through the screen lands after iteration 1000). The 1800-frame default is too short for the world and parity
+scenarios (the game exits mid-scenario and the server drops it); they need `FRAMES=7000`.
+
+Not run: a SA:MP 0.3.7-R4 server (`samp03svr`) is not in `re/samp/` (only open.mp 1.6.7, which speaks the 0.3.7
+protocol), so the 0.3.7-R4 column is still open.
+
 ## What the SA:MP client needs from gta_sa.exe (static inventory)
 
 Goal: find out which gta_sa.exe 1.0 US functionality the SA:MP client depends on, so that an

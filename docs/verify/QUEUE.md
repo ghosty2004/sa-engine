@@ -20,14 +20,14 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | boot-render-2-r | 1 | RW | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | carjack-1-r | 1 | UNK-game | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | clump-1 | 4 | RW | afcbf8cd | master | 0 | 0 | 0 | 4 | 0 | L2 3, split 1 |
-| frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | 208fed42 | int4 | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
-| frontier-rest-2 | 14 | AUDIO, CALLED-ONLY, CORE, RENDER, RW, WORLD | ab33ddd4 | int4 | 14 | 0 | 0 | 0 | 0 | L3-only 5, split 9 |
-| frontier-rest-3 | 28 | UNK-game | 7f085041 | int4 | 28 | 0 | 0 | 0 | 0 | L2 28 |
-| frontier-rest-4 | 21 | AUDIO | 182288b7 | int4 | 21 | 0 | 0 | 0 | 0 | L2 9, L3-only 8, split 4 |
-| frontier-rest-5 | 14 | RW, UNK-game | 3e2f9349 | int4 | 14 | 0 | 0 | 0 | 0 | L2 14 |
-| frontier-rest-6 | 2 | CALLED-ONLY, POP | 22783b6c | int4 | 2 | 0 | 0 | 0 | 0 | L2 2 |
-| frontier-rest-7 | 2 | AI | 22783b6c | int4 | 2 | 0 | 0 | 0 | 0 | L2 2 |
-| frontier-rest-8 | 2 | RENDER | df36ee47 | int4 | 2 | 0 | 0 | 0 | 0 | L2 2 |
+| frontier-rest-1 | 26 | AUDIO, RENDER, RW, UNK-game | 208fed42 | master | 26 | 0 | 0 | 0 | 0 | L2 19, split 7 |
+| frontier-rest-2 | 14 | AUDIO, CALLED-ONLY, CORE, RENDER, RW, WORLD | ab33ddd4 | master | 14 | 0 | 0 | 0 | 0 | L3-only 5, split 9 |
+| frontier-rest-3 | 28 | UNK-game | 7f085041 | master | 28 | 0 | 0 | 0 | 0 | L2 28 |
+| frontier-rest-4 | 21 | AUDIO | 182288b7 | master | 21 | 0 | 0 | 0 | 0 | L2 9, L3-only 8, split 4 |
+| frontier-rest-5 | 14 | RW, UNK-game | 3e2f9349 | master | 14 | 0 | 0 | 0 | 0 | L2 14 |
+| frontier-rest-6 | 2 | CALLED-ONLY, POP | 22783b6c | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
+| frontier-rest-7 | 2 | AI | 22783b6c | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
+| frontier-rest-8 | 2 | RENDER | df36ee47 | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
 | frontier2-6-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -35,7 +35,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-a23 | 1 | COLL | 1128c8a5 | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | frontier2-a26 | 5 | WEAPON | 09240e00 | master | 5 | 0 | 0 | 0 | 0 | L2 5 |
 | frontier2-a9-r | 2 | AI | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
-| frontier2-ai1 | 5 | AI | e3e6d31c | int4 | 5 | 0 | 0 | 0 | 0 | L2 5 |
+| frontier2-ai1 | 5 | AI | e3e6d31c | master | 5 | 0 | 0 | 0 | 0 | L2 5 |
 | frontier2-b12-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-b16 | 3 | VEH | 830d7883 | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | frontier2-c1-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -46,12 +46,12 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-c27 | 1 | RW | 315e3940 | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-data-1 | 20 | AI, RW, UNK-game | db4658ed | master | 20 | 0 | 0 | 0 | 0 | L2 20 |
 | frontier2-data-2 | 21 | AI, RENDER, SCRIPT, UNK-game, WORLD | db4658ed | master | 21 | 0 | 0 | 0 | 0 | L3-only 21 |
-| frontier2-game1 | 12 | RW, UNK-game | ea4c9cd9 | int4 | 12 | 0 | 0 | 0 | 0 | L2 11, split 1 |
-| frontier2-rw1 | 40 | RW | d7049ba2 | int4 | 40 | 0 | 0 | 0 | 0 | L2 40 |
-| frontier2-rw2 | 16 | RW | 0546051e | int4 | 16 | 0 | 0 | 0 | 0 | L2 16 |
-| frontier2-rw3 | 3 | RW | 82b4271f | int4 | 3 | 0 | 0 | 0 | 0 | L2 2, split 1 |
-| frontier2-veh1 | 1 | VEH | 191d5c5a | int4 | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| frontier2-world1 | 3 | UNK-game, WORLD | eb71516d | int4 | 3 | 0 | 0 | 0 | 0 | L2 3 |
+| frontier2-game1 | 12 | RW, UNK-game | ea4c9cd9 | master | 12 | 0 | 0 | 0 | 0 | L2 11, split 1 |
+| frontier2-rw1 | 40 | RW | d7049ba2 | master | 40 | 0 | 0 | 0 | 0 | L2 40 |
+| frontier2-rw2 | 16 | RW | 0546051e | master | 16 | 0 | 0 | 0 | 0 | L2 16 |
+| frontier2-rw3 | 3 | RW | 82b4271f | master | 3 | 0 | 0 | 0 | 0 | L2 2, split 1 |
+| frontier2-veh1 | 1 | VEH | 191d5c5a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
+| frontier2-world1 | 3 | UNK-game, WORLD | eb71516d | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | intro-ai-1 | 1 | AI | 0657df0a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | intro2-1-r | 4 | RW | db7aa84f | master | 4 | 0 | 0 | 0 | 0 | L2 4 |
 | intro3-11-r | 1 | WORLD | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
