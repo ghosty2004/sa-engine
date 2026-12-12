@@ -383,10 +383,10 @@ pub fn heap_integrity_check(heap: GPtr<u8>) {
     while b != last {
         let blk = GPtr::<u8>::from_addr(b as usize);
         let id = crate::field::rd::<u16>(blk, 6) as i16;
-        if crate::field::rd::<u8>(blk, 4) != 0 && id != -1 {
-            if let Some(slot) = used.get_mut(id as usize) {
-                *slot = slot.wrapping_add(next(b, 0).wrapping_add(0x10));
-            }
+        if crate::field::rd::<u8>(blk, 4) != 0 && id != -1
+            && let Some(slot) = used.get_mut(id as usize)
+        {
+            *slot = slot.wrapping_add(next(b, 0).wrapping_add(0x10));
         }
         b = b.wrapping_add(next(b, 0)).wrapping_add(0x10);
     }

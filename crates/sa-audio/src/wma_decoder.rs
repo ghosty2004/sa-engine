@@ -94,9 +94,7 @@ fn addr<T>(p: &mut T) -> u32 {
 }
 
 
-fn p(a: u32) -> GPtr<u8> {
-    GPtr::from_addr(a as usize)
-}
+use sa_core::field::p8 as p;
 
 sa_core::view!(pub struct WaveFormatEx, size 0x12);
 

@@ -401,8 +401,8 @@ pub fn bmp_image_write(image: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
     let (width, height) = (rd::<u32>(image, 4), rd::<u32>(image, 8));
     let palette = rd::<u32>(image, 0x18);
     let depth = if palette != 0 { rd::<u32>(image, 0xC) } else { 0x18 };
-    write_bytes(s, &mut [b'B']);
-    write_bytes(s, &mut [b'M']);
+    write_bytes(s, &mut [0x42]);
+    write_bytes(s, &mut [0x4D]);
     let row = (width.wrapping_mul(depth).wrapping_add(0x1F) >> 3) & 0x1FFF_FFFC;
     write_i32(s, row.wrapping_mul(height).wrapping_add(palette_bytes(depth)).wrapping_add(0x36));
     write_i16(s, 0);

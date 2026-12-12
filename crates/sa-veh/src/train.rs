@@ -199,8 +199,8 @@ impl Train {
 /// `CTrain::FindNextStationPositionInDirection(forward, position, &stationPos, &station)` (0x6F5F00, cdecl):
 /// the first of the six stations beyond `position` (none: 0), one back when not `forward` (wrapping). Within
 /// 100 of it, one further in the direction (wrapping). Writes the station and its distance.
-#[hook(addr = 0x6F5F00, conv = cdecl, name = "CTrain::FindNextStationPositionInDirection",
-       expect = "33 C9 D9 04 8D 34 80 C3 00", unverified = "frontier-rest-8", route = "L2", hazards = "none")]
+/// Native only: the station loop branches back into the first five bytes.
+#[sa_core::native(addr = 0x6F5F00, conv = cdecl, name = "CTrain::FindNextStationPositionInDirection")]
 pub fn find_next_station_position_in_direction(forward: u8, position: f32, out_pos: GPtr<f32>, out: GPtr<i32>) {
     let dist = |i: i32| crate::train2::STATION_DIST.ptr().cast::<f32>().wrapping_index(i).read();
     let mut i = (0..6).find(|&i| dist(i) > position).unwrap_or(0);
@@ -224,7 +224,6 @@ pub fn find_next_station_position_in_direction(forward: u8, position: f32, out_p
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_FIND_NEXT_STATION_POSITION_IN_DIRECTION,
     HOOK_TRAIN_OPEN_DOOR,
     HOOK_DISABLE_RANDOM_TRAINS,
     HOOK_TRAIN_FIND_NUM_CARRIAGES_PULLED,
@@ -238,3 +237,6 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_TRAIN_FIND_SIDE_STATION_IS_ON,
     HOOK_TRAIN_IS_ROOM_FOR_PED_TO_LEAVE_CAR,
 ];
+
+/// Every `#[native]` of this module.
+pub const NATIVES: &[sa_core::abi::NativeReg] = &[NATIVE_FIND_NEXT_STATION_POSITION_IN_DIRECTION];

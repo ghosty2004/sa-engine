@@ -334,8 +334,6 @@ pub fn object_scanner_dtor(this: GPtr<u8>) {
     crate::gen_dtors::g_centity_scanner_destructor_603480(this.addr() as u32);
 }
 
-/// `CTask::~CTask` (0x61A350, the unwind funclet of `CTaskComplex`'s destructor): the `CTask` vtable back, as
-
 /// `std::vector<CPed*>::_Tidy()` (0x5EC1F0, thiscall): `sa_core::msvc_vector::tidy`.
 #[hook(addr = 0x5EC1F0, conv = thiscall, name = "FUN_005ec1f0", expect = "56 8B F1 8B 46 04 85 C0",
        unverified = "frontier-rest-3", route = "L2", hazards = "heap-writes")]
@@ -357,6 +355,7 @@ pub fn vector_attractor_tidy(v: GPtr<u8>) {
     sa_core::msvc_vector::tidy(v);
 }
 
+/// `CTask::~CTask` (0x61A350, the unwind funclet of `CTaskComplex`'s destructor): the `CTask` vtable back, as
 /// the `CTaskSimple` copy 0x61A3A0.
 #[hook(addr = 0x61A350, conv = thiscall, name = "FUN_0061a350", expect = "C7 01 8C D4 86 00 C3",
        unverified = "frontier-rest-1", route = "L2", hazards = "heap-writes")]

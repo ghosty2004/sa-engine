@@ -823,10 +823,10 @@ impl Garage {
             if FRAME_COUNTER.get() & 0x1F != 0 {
                 return;
             }
-            if let Some(target) = self.target_car().read() {
-                if self.is_entity_touching_3d(target.into()) != 0 {
-                    return;
-                }
+            if let Some(target) = self.target_car().read()
+                && self.is_entity_touching_3d(target.into()) != 0
+            {
+                return;
             }
             self.flags().update(|f| f | GarageFlags::CLOSING_WITHOUT_TARGET_CAR);
             self.set_state(DoorState::Closing);
