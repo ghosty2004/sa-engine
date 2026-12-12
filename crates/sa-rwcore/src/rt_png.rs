@@ -4,7 +4,8 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::bindings::{rw_stream_write, stream_read};
+use crate::bindings::stream_read;
+use sa_core::bindings::rw_stream_write;
 use crate::common::rd;
 
 orig! {

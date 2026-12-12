@@ -16,7 +16,8 @@ use crate::bindings::engine_get_plugin_offset;
 use crate::bindings::skin_initialize;
 use crate::bindings::rw_stream_skip as stream_skip;
 use crate::bindings::stream_read;
-use crate::bindings::{rw_stream_write, rw_stream_write_int32, stream_write_chunk_header};
+use crate::bindings::{rw_stream_write_int32, stream_write_chunk_header};
+use sa_core::bindings::rw_stream_write;
 use crate::stream::rw_stream_write_real;
 orig! {
     /// `_rpSkinGeometryNativeRead(stream, geometry)` (0x7C88B0)

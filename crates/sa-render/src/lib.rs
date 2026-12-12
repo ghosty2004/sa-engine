@@ -169,3 +169,4 @@ pub mod proc_objects;
 pub mod posteffects_switches;
 pub mod fx_lifecycle;
 pub mod posteffects_filters;
+pub mod data_callbacks;

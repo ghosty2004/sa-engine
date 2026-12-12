@@ -29,7 +29,7 @@ use crate::bindings::material_list_get_material_call as material_list_get;
 use sa_core::bindings::rw_stream_find_chunk_call as stream_find_chunk;
 use crate::bindings::stream_write_chunk_header;
 use sa_core::bindings::rw_error1 as rw_error;
-use crate::bindings::rw_stream_write as stream_write;
+use sa_core::bindings::rw_stream_write as stream_write;
 use crate::bindings::stream_read;
 orig! {
     /// `IDirect3DVertexDeclaration9::GetDeclaration(elements, count)` (+0x10)

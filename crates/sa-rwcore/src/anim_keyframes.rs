@@ -12,7 +12,8 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::anim::{hanim_ext, uv_ext};
-use crate::bindings::{read_int32, read_real, rw_stream_write, rw_stream_write_int32, stream_write_chunk_header};
+use crate::bindings::{read_int32, read_real, rw_stream_write_int32, stream_write_chunk_header};
+use sa_core::bindings::rw_stream_write;
 use crate::common::{p8, rd, wr, x};
 use crate::rt_quat::{acos_inline_wide, sin_inline};
 use crate::stream::rw_stream_write_real;

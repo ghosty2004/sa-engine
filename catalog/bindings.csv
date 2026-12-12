@@ -1073,6 +1073,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x7EB7C0,sa-core,rt_quat_rotate,cdecl,,q:GPtr<u8>;axis:GPtr<u8>;angle:f32;op:u32,GPtr<u8>,unported,RtQuatRotate,
 0x7EC220,sa-core,rt_quat_setup_slerp_cache,cdecl,,from:GPtr<u8>;to:GPtr<u8>;cache:GPtr<u8>,u32,unported,RtQuatSetupSlerpCache,
 0x7EC9D0,sa-core,stream_read,cdecl,,s:GPtr<u8>;buf:GPtr<u8>;len:u32,u32,unported,RwStreamRead,sa_rwcore::stream::rw_stream_read
+0x7ECB30,sa-core,rw_stream_write,cdecl,,s:GPtr<u8>;buf:GPtr<u8>;len:u32,GPtr<u8>,unported,RwStreamWrite,sa_rwcore::stream::rw_stream_write
 0x7ECD00,sa-core,rw_stream_skip,cdecl,,s:GPtr<u8>;n:u32,GPtr<u8>,unported,RwStreamSkip,sa_rwcore::stream::rw_stream_skip
 0x7ECE20,sa-core,rw_stream_close,cdecl,,s:GPtr<u8>;data:GPtr<u8>,u32,unported,RwStreamClose,sa_rwcore::stream::rw_stream_close
 0x7ECEF0,sa-core,rw_stream_open,cdecl,,ty:u32;access:u32;data:GPtr<u8>,GPtr<u8>,unported,RwStreamOpen,sa_rwcore::stream::rw_stream_open
@@ -1445,7 +1446,6 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x7CCF10,sa-rwcore,animation_destroy,cdecl,,a:GPtr<u8>,u32,sa_rwcore::hanim_stream::rt_anim_animation_destroy,RtAnimAnimationDestroy,
 0x7CD520,sa-rwcore,interpolator_create,cdecl,,n:i32;kfs:i32,GPtr<u8>,sa_rwcore::hanim_stream::rt_anim_interpolator_create,RtAnimInterpolatorCreate,
 0x7CD590,sa-rwcore,interpolator_destroy,cdecl,,i:GPtr<u8>,,sa_rwcore::hanim_stream::rt_anim_interpolator_destroy,RtAnimInterpolatorDestroy,
-0x7ECB30,sa-rwcore,rw_stream_write,cdecl,,s:GPtr<u8>;buf:GPtr<u8>;len:u32,GPtr<u8>,sa_rwcore::stream::rw_stream_write,RwStreamWrite,
 0x7ED0F0,sa-rwcore,read_chunk_header_call,cdecl,,s:GPtr<u8>;ty:GPtr<u32>;len:GPtr<u32>;ver:GPtr<u32>;build:GPtr<u32>,u32,sa_rwcore::stream::read_chunk_header,_rwStreamReadChunkHeader,
 0x7ED270,sa-rwcore,stream_write_chunk_header,cdecl,,s:GPtr<u8>;ty:u32;size:u32;version:u32;build:u32,GPtr<u8>,unported,_rwStreamWriteVersionedChunkHeader,
 0x7ED460,sa-rwcore,rw_stream_write_int32,cdecl,,s:GPtr<u8>;ints:GPtr<u8>;n:u32,GPtr<u8>,unported,RwStreamWriteInt32,

@@ -24,7 +24,7 @@ use sa_core::bindings::rw_tex_dictionary_for_all_textures as tex_dictionary_for_
 use crate::bindings::atomic_stream_read_call as clump_atomic_stream_read;
 use crate::bindings::plugin_get_size;
 use crate::bindings::rw_stream_write_int32 as stream_write_int32;
-use crate::bindings::rw_stream_write as stream_write;
+use sa_core::bindings::rw_stream_write as stream_write;
 use crate::bindings::stream_read;
 use crate::bindings::stream_write_chunk_header as write_chunk_header;
 use crate::raster::plugin_write_data_chunks;

@@ -14,9 +14,10 @@ use sa_math::x87::X87;
 
 use crate::bindings::{
     clump_for_all_cameras, free_list_destroy, mesh_destroy, plugin_deinit_object, resources_free_res_entry,
-    rp_clump_for_all_atomics, rw_frame_update_objects, rw_stream_write, stream_write_chunk_header,
+    rp_clump_for_all_atomics, rw_frame_update_objects, stream_write_chunk_header,
     atomic_set_default_pipeline,
 };
+use sa_core::bindings::rw_stream_write;
 use crate::common::{g, p8, rd, rw_error2, rw_free, rw_globals, rw_malloc, rw_memory_free, rw_realloc, wr};
 use sa_core::bindings::{material_list_deinitialize, rw_error_set, rw_matrix_rotate, rw_matrix_translate, rx_pipeline_destroy};
 
