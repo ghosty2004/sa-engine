@@ -12,6 +12,7 @@
 //! observe them (text-mode CR/LF translation, `fgets`, `feof`/error flags, `ftell`).
 
 use std::io;
+use std::sync::{Arc, Mutex};
 
 use crate::fs::{GameFs, RandomRead, components};
 
@@ -355,9 +356,16 @@ impl OpenMode {
     }
 }
 
+/// An open read-only file that a caller may read outside the [`FileTable`] ([`FileTable::claim_read`]).
+pub type SharedRead = Arc<Mutex<Box<dyn RandomRead>>>;
+
+fn lock(r: &SharedRead) -> std::sync::MutexGuard<'_, Box<dyn RandomRead>> {
+    r.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 enum Body {
     /// Read-only, streamed from the tree (the IMG archives are ~1 GB).
-    Stream(Box<dyn RandomRead>),
+    Stream(SharedRead),
     /// Read/write, in memory; written back on flush/close.
     Buffer {
         data: Vec<u8>,
@@ -377,7 +385,7 @@ struct OpenFile {
 impl OpenFile {
     fn len(&self) -> u64 {
         match &self.body {
-            Body::Stream(r) => r.len(),
+            Body::Stream(r) => lock(r).len(),
             Body::Buffer { data, .. } => data.len() as u64,
         }
     }
@@ -386,7 +394,7 @@ impl OpenFile {
         let len = self.len();
         let n = (len.saturating_sub(self.pos)).min(out.len() as u64) as usize;
         let ok = match &mut self.body {
-            Body::Stream(r) => r.read_at(self.pos, &mut out[..n]).is_ok(),
+            Body::Stream(r) => lock(r).read_at(self.pos, &mut out[..n]).is_ok(),
             Body::Buffer { data, .. } => {
                 out[..n].copy_from_slice(&data[self.pos as usize..self.pos as usize + n]);
                 true
@@ -452,7 +460,7 @@ impl FileTable {
     pub fn fopen(&mut self, vfs: &Vfs, path: &str, mode: &str) -> Option<u32> {
         let m = OpenMode::parse(mode)?;
         let body = if !m.write {
-            Body::Stream(vfs.open_read(path).ok()?)
+            Body::Stream(Arc::new(Mutex::new(vfs.open_read(path).ok()?)))
         } else {
             let (fs, p) = vfs.resolve(path).ok()?;
             let data = if m.truncate {
@@ -638,11 +646,21 @@ impl FileTable {
         n
     }
 
+    /// A read of up to `n` bytes at `offset` of `h` that the caller makes itself, without holding the table: the
+    /// file's reader and the byte count (clamped at the end), as [`FileTable::read_at`] would read. `None` for an
+    /// in-memory file or an unknown handle (read those with [`FileTable::read_at`]). Lets a thread read a large
+    /// range while other threads use the table (the streaming thread's overlapped `ReadFile`).
+    pub fn claim_read(&mut self, h: u32, offset: u64, n: usize) -> Option<(SharedRead, usize)> {
+        let Body::Stream(r) = &self.get(h)?.body else { return None };
+        let n = lock(r).len().saturating_sub(offset).min(n as u64) as usize;
+        Some((Arc::clone(r), n))
+    }
+
     /// Whether a read of `len` bytes at `offset` of `h` would complete without waiting ([`RandomRead::ready`]); an
     /// unknown handle or an in-memory file is ready.
     pub fn ready_at(&mut self, h: u32, offset: u64, len: u64) -> bool {
         match self.get(h).map(|f| &mut f.body) {
-            Some(Body::Stream(r)) => r.ready(offset, len),
+            Some(Body::Stream(r)) => lock(r).ready(offset, len),
             _ => true,
         }
     }
@@ -732,6 +750,12 @@ mod tests {
         assert_eq!(t.read(h, &mut b[..4]), 4);
         assert_eq!(&b[..4], b"tail");
         assert!(t.fopen(&v, "data\\none.dat", "rb").is_none());
+        let h = t.fopen(&v, "models\\gta3.img", "rb").unwrap();
+        let (r, n) = t.claim_read(h, 60, 8).unwrap();
+        assert_eq!(n, 4);
+        r.lock().unwrap().read_at(60, &mut b[..n]).unwrap();
+        assert_eq!(&b[..4], &[7; 4]);
+        assert_eq!(t.tell(h), 0);
         assert!(
             t.fopen(&v, "data\\gta.dat", "wb").is_none(),
             "the game folder is read-only"

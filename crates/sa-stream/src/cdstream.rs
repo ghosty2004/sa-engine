@@ -365,7 +365,20 @@ pub fn queue_head() -> Option<(GPtr<u8>, u32, u32)> {
     if QUEUE_HEAD.get() == QUEUE_TAIL.get() {
         return None;
     }
-    let s = stream(QUEUE_DATA.get().wrapping_index(QUEUE_HEAD.get()).read());
+    queued_read(QUEUE_HEAD.get())
+}
+
+/// The read of the request queued last (see [`queue_head`]); not part of the original. A host with a real streaming
+/// thread reads it ahead while the thread works through the requests before it.
+pub fn queue_tail() -> Option<(GPtr<u8>, u32, u32)> {
+    if QUEUE_HEAD.get() == QUEUE_TAIL.get() {
+        return None;
+    }
+    queued_read((QUEUE_TAIL.get() + QUEUE_SIZE.get() - 1).wrapping_rem(QUEUE_SIZE.get()))
+}
+
+fn queued_read(slot: i32) -> Option<(GPtr<u8>, u32, u32)> {
+    let s = stream(QUEUE_DATA.get().wrapping_index(slot).read());
     if f_u32(s, STATUS).read() != 0 {
         return None;
     }

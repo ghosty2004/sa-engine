@@ -2140,9 +2140,33 @@ simulated by `serve.py --throttle-*`): frames over 100 ms 230 -> 1 (the first in
 load on a cold cache), p99 296.7 -> 54.5 ms, mean 55.6 -> 41.8 ms; the world after 44 s before, 3.6 s with a warm
 cache. Localhost: unchanged means (41.1 / 40.5 ms), p99 57.7 -> 54.4 ms.
 
-**Native side of R2a (not done).** The streaming thread is already a real thread natively and file reads are local;
-what R2a still lacks there is the RENDER-2 part: model decoding (RW stream reads, texture conversion) off the main
-thread, and the same `RandomRead::ready`-gated completion if a native backend ever reads remotely.
+**Native side of R2a (done 2026-12-12).** The streaming thread is a real thread natively, but it read under the
+platform lock (`bind::with`): every `ReadFile` of a streaming request held the lock for the disk read, so each
+platform call of the main thread in the meantime (hundreds per frame) waited for the disk. Now, sharing the web
+path's pieces:
+
+- **Reads outside the lock.** An open read-only file is a `vfs::SharedRead` (its reader behind its own mutex);
+  `FileTable::claim_read` hands the streaming thread's overlapped `ReadFile` the reader and the clamped byte count
+  under the lock, and the read itself runs after the lock is released. Non-overlapped reads and in-memory files go
+  through the table as before.
+- **Read-ahead of queued requests.** Each release of the stream semaphore (`CdStreamRead` queued a request) calls
+  `RandomRead::ready` on the request queued last (`sa_stream::cdstream::queue_tail`, a non-port helper beside
+  `queue_head`), as the web asks the loader. Natively `StdFile::ready` hands the range to one background thread
+  (`sa_platform::fs::prefetch`, 256 KiB blocks, recently read blocks skipped) that reads it into the OS cache while
+  the streaming thread works through the requests before it, and answers true.
+- **One read-ahead window.** The 64 KiB window for small reads (the text loaders read byte by byte) moved out of
+  `webfs` into `sa_platform::fs::ReadAhead`, which wraps both the web file and the native `StdFile`: natively a
+  byte-wise `fread` no longer costs a system call per byte.
+- **Unchanged:** the CdStream ports and what the game sees (the thread still completes each request in queue
+  order); `CdStreamSync` still waits on the stream thread. `--fixed-step` reads each request at its release and
+  skips the read-ahead; its report and frame are identical to the build before the change.
+
+Measured with the new perf counters `lock_waits` / `lock_wait_us` (docs/perf/measure.md) over 3000 frames
+(`--start-in-world`, frame limiter off, six teleports across Los Santos), cold runs after evicting the game folder
+from the OS cache: main-thread waits for the lock 381-601 per run, 29-744 ms in total and up to 49 ms in one frame
+before; 143-177 per run, at most 0.7 ms in total after (the audio threads' short calls). Frame time p99 17.3-23.3 ms
+before, 15.0-16.9 ms after (WORKLOG 2026-12-12). Model decoding (RW stream reads, texture conversion) still runs
+on the main thread inside the original's `CStreaming` calls.
 
 ## 23. Peds without legs: the game heap's address range
 

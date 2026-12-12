@@ -612,7 +612,22 @@ pub(crate) fn release_semaphore(h: GPtr<u8>, n: i32, prev: GPtr<i32>) -> i32 {
     crate::det::released(h32(h));
     #[cfg(target_arch = "wasm32")]
     coop::released(h32(h));
+    prefetch_queued_read(h32(h));
     r
+}
+
+/// A release of the stream semaphore (`CdStreamRead` queued a request) where the streaming thread is a real thread:
+/// the game folder's backend reads the new request's bytes ahead ([`sa_platform::fs::RandomRead::ready`]), so the
+/// streaming thread, still busy with the requests before it, finds them cached (as the web loader's
+/// read-ahead of queued requests). The deterministic mode reads each request at its release and skips this.
+fn prefetch_queued_read(h: u32) {
+    let sema = sa_stream::cdstream::STREAM_SEMAPHORE.get().addr() as u32;
+    if !crate::platform::HOST_THREADS || crate::det::on() || h != sema {
+        return;
+    }
+    if let Some((file, offset, len)) = sa_stream::cdstream::queue_tail() {
+        with("CdStream prefetch", |p| p.files.ready_at(h32(file), offset.into(), len.into()));
+    }
 }
 
 /// wasm32 has no threads: the streaming thread is cooperative. `ResumeThread` of `CdStreamThread` marks it running;
@@ -863,14 +878,19 @@ pub(crate) fn wait_for_single_object_ex(h: GPtr<u8>, ms: u32, _alertable: i32) -
 /// (TRUE, `InternalHigh` = bytes), which Win32 allows for overlapped handles.
 pub(crate) fn read_file(h: GPtr<u8>, buf: GPtr<u8>, n: u32, read: GPtr<u32>, ov: GPtr<u32>) -> i32 {
     let mut tmp = vec![0u8; n as usize];
-    let got = with("ReadFile", |p| {
-        if ov.is_null() {
-            p.files.read(h32(h), &mut tmp)
-        } else {
-            let off = ov.wrapping_index(2).read() as u64 | (ov.wrapping_index(3).read() as u64) << 32;
-            p.files.read_at(h32(h), off, &mut tmp)
-        }
-    });
+    let off = (!ov.is_null()).then(|| ov.wrapping_index(2).read() as u64 | (ov.wrapping_index(3).read() as u64) << 32);
+    // an overlapped read (the streaming thread's) reads the file without holding the platform lock, so the main
+    // thread's platform calls do not wait for the disk meanwhile
+    let got = match off {
+        None => with("ReadFile", |p| p.files.read(h32(h), &mut tmp)),
+        Some(off) => match with("ReadFile", |p| p.files.claim_read(h32(h), off, tmp.len())) {
+            Some((r, n)) => {
+                let ok = r.lock().unwrap_or_else(|e| e.into_inner()).read_at(off, &mut tmp[..n]).is_ok();
+                if ok { n } else { 0 }
+            }
+            None => with("ReadFile", |p| p.files.read_at(h32(h), off, &mut tmp)),
+        },
+    };
     for (i, b) in tmp[..got].iter().enumerate() {
         buf.byte_add(i as isize).write(*b);
     }

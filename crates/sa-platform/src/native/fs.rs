@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::fs::{GameFs, RandomRead, StdFile, components};
+use crate::fs::{GameFs, RandomRead, ReadAhead, StdFile, components};
 
 /// The game folder on a native file system. Every path component is matched
 /// case-insensitively (directory listings are cached).
@@ -70,7 +70,7 @@ impl GameFs for NativeFs {
         std::fs::read(self.resolve(path)?)
     }
     fn open(&self, path: &str) -> io::Result<Box<dyn RandomRead>> {
-        Ok(Box::new(StdFile::open(&self.resolve(path)?)?))
+        Ok(Box::new(ReadAhead::new(StdFile::open(&self.resolve(path)?)?)))
     }
     fn exists(&self, path: &str) -> bool {
         self.resolve(path).is_ok_and(|p| p.exists())

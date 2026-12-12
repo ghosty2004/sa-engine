@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::Mutex;
 
-use sa_platform::fs::{GameFs, RandomRead, components};
+use sa_platform::fs::{GameFs, RandomRead, ReadAhead, components};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -100,16 +100,10 @@ fn read_into(id: u32, offset: u64, buf: &mut [u8]) -> io::Result<()> {
 /// The game folder as the page registered it.
 pub struct WebFs;
 
-/// Bytes a small read fetches ahead: the game reads its text data files a line (or a byte) at a time, and every
-/// fetch crosses into JavaScript.
-const READ_AHEAD: usize = 64 * 1024;
-
+/// One file of the game folder, read straight from the page ([`ReadAhead`] batches the small reads).
 struct WebFile {
     id: u32,
     len: u64,
-    /// the last window fetched: `[at, at + window.len())`
-    at: u64,
-    window: Vec<u8>,
 }
 
 impl RandomRead for WebFile {
@@ -117,19 +111,7 @@ impl RandomRead for WebFile {
         if offset + buf.len() as u64 > self.len {
             return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "read past the end"));
         }
-        if buf.len() >= READ_AHEAD {
-            return read_into(self.id, offset, buf);
-        }
-        let end = offset + buf.len() as u64;
-        if offset < self.at || end > self.at + self.window.len() as u64 {
-            let n = (READ_AHEAD as u64).min(self.len - offset) as usize;
-            self.window.resize(n, 0);
-            read_into(self.id, offset, &mut self.window)?;
-            self.at = offset;
-        }
-        let from = (offset - self.at) as usize;
-        buf.copy_from_slice(&self.window[from..from + buf.len()]);
-        Ok(())
+        read_into(self.id, offset, buf)
     }
 
     fn len(&self) -> u64 {
@@ -137,13 +119,7 @@ impl RandomRead for WebFile {
     }
 
     fn ready(&mut self, offset: u64, len: u64) -> bool {
-        let end = (offset + len).min(self.len);
-        if end <= offset || (offset >= self.at && end <= self.at + self.window.len() as u64) {
-            return true;
-        }
-        // what `read_at` will fetch: a small read fills the read-ahead window
-        let fetch = if len >= READ_AHEAD as u64 { end - offset } else { (READ_AHEAD as u64).min(self.len - offset) };
-        io_ready(self.id, offset as f64, fetch as f64)
+        io_ready(self.id, offset as f64, len as f64)
     }
 }
 
@@ -161,7 +137,7 @@ impl GameFs for WebFs {
 
     fn open(&self, path: &str) -> io::Result<Box<dyn RandomRead>> {
         let (id, len) = lookup(path).ok_or_else(|| not_found(path))?;
-        Ok(Box::new(WebFile { id, len, at: 0, window: Vec::new() }))
+        Ok(Box::new(ReadAhead::new(WebFile { id, len })))
     }
 
     fn exists(&self, path: &str) -> bool {
