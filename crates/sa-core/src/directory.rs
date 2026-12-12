@@ -239,7 +239,20 @@ pub fn find_item_by_hash(dir: GPtr<CDirectory>, hash: u32, pos: GPtr<u32>, size:
 }
 
 /// This module's registrations (collected by [`crate::hooks`]).
+/// `CDirectory`'s scalar deleting destructor (0x407670, thiscall): the destructor, freed (`operator delete`)
+/// when bit 0 of `flags`. Returns this.
+#[hook(addr = 0x407670, conv = thiscall, name = "FUN_00407670", expect = "56 8B F1 E8 58 AC 12 00",
+       unverified = "frontier-rest-6", route = "L2", hazards = "heap-writes")]
+pub fn deleting_destructor(dir: GPtr<CDirectory>, flags: u32) -> GPtr<CDirectory> {
+    destructor(dir);
+    if flags & 1 != 0 {
+        crate::bindings::crt_free_8214bd(dir.cast());
+    }
+    dir
+}
+
 pub const HOOKS: &[crate::abi::HookReg] = &[
+    HOOK_DELETING_DESTRUCTOR,
     HOOK_CONSTRUCTOR_EMPTY,
     HOOK_CONSTRUCTOR_CAPACITY,
     HOOK_DESTRUCTOR,

@@ -245,3 +245,6 @@ address,name,subsystem,role,confidence,evidence
 0x5d28b0,CPedSaveStructure::~CPedSaveStructure,UNK-game,,high,"eh vector destructor iterator(this+0x14, 0x1C, 13, ~CWeapon 0x4411a0); EH unwind of CPed::Load/Save (FRONTIER-2 rest)"
 0x5d28f0,CVehicleSaveStructure::~CVehicleSaveStructure,UNK-game,,high,jmp ~CMatrix 0x59acd0; EH unwind of CVehicle::Load/Save (FRONTIER-2 rest)
 0x4f0b50,CAEStaticChannel::~CAEStaticChannel,AUDIO,,high,"stores vtable 0x85f3cc (CAEStaticChannel), releases the buffers (+8, +0xC), then ~CAEAudioChannel 0x4d7910; called by the vtable 0x85f3cc deleting destructor 0x4f1020 (FRONTIER-2 rest)"
+0x5d0570,JPegPlugin::ScanlineToRaster,UNK-game,,high,"pixels [first,last) of the decoded scanline 0xbd0170 (4-byte slots) through RwRGBAToPixel 0x803740 to the locked raster cursor 0xbd0160; called per scanline by JPegDecompressToRaster 0x5d05f0 (FRONTIER-2 rest)"
+0x803740,RwRGBAToPixel,RW,,high,"RwGlobals standard function +0x50 (rwSTANDARDRGBTOPIXEL) called as (&pixel, rgba, format), the pixel returned; RW 3.6 RwRGBAToPixel (FRONTIER-2 rest)"
+0x407670,CDirectory::`scalar deleting destructor',CORE,,high,"CDirectory::Destructor 0x5322d0, operator delete when flags & 1 (FRONTIER-2 rest)"

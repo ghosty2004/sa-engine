@@ -8,52 +8,22 @@ Grouped by the crate that owns the subsystem, largest group first; inside a grou
 
 | crate | subsystem | functions |
 |---|---|---|
-| sa-rwcore | RW | 13 |
-| sa-ai | AI | 2 |
+| sa-rwcore | RW | 4 |
 | sa-render | RENDER | 2 |
-| (no crate yet) | CALLED-ONLY | 1 |
-| (no crate yet) | UNK-game | 1 |
-| sa-pop | POP | 1 |
 | sa-veh | VEH | 1 |
-| **total** | | 21 |
+| **total** | | 7 |
 
-## sa-rwcore / RW (13)
+## sa-rwcore / RW (4)
 
-- 0x5d0320 JPegPlugin::JPegDecompressToVramFromBuffer (specified)
-- 0x803740 (unnamed) (unknown)
-- 0x85707f _rwX87V3dTransformVectors (specified)
-- 0x8570ef _rwX87V3dTransformPoint (specified)
-- 0x857160 _rwX87V3dTransformVector (specified)
 - 0x7f2930 (unnamed) (unknown)
-- 0x5d05f0 JPegPlugin::JPegDecompressToRaster (specified)
 - 0x7cec40 (unnamed) (unknown)
 - 0x7f2720 RwMatrixQueryRotate (specified)
-- 0x8080c0 RwResourcesSetArenaSize (specified)
 - 0x7ce990 RtBMPImageWrite (specified)
-- 0x8049f0 RwTexDictionaryStreamWrite (specified)
-- 0x808d00 RwCameraStreamWrite (specified)
-
-## sa-ai / AI (2)
-
-- 0x5eaf60 CPedAttractor::AbortPedTasks (specified)
-- 0x5eb5f0 CPedAttractorManager::RemoveEffect<CPedAttractor> (specified)
 
 ## sa-render / RENDER (2)
 
 - 0x4aa930 FxSystem_c::ForAllParticles (specified)
 - 0x4aa9a0 FxSystem_c::UpdateBoundingBoxCB (specified)
-
-## (no crate yet) / CALLED-ONLY (1)
-
-- 0x72e8e0 CMemoryHeap::IntegrityCheck (specified)
-
-## (no crate yet) / UNK-game (1)
-
-- 0x5d0570 (unnamed) (unknown)
-
-## sa-pop / POP (1)
-
-- 0x407670 (unnamed) (unknown)
 
 ## sa-veh / VEH (1)
 
