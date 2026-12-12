@@ -5380,3 +5380,19 @@
   codegen_same over 27,670 functions: 351 new absolute .rdata / .data loads (the constants the original loads),
   the rest inlining; one width change (CGarages::Init 0x96BFEC: 2 qword stores for 4 dword stores, same bytes);
   verify-all (lane 1) tag `int-all` IDENTICAL 13/13 (save-load: SAVE-1 residue only).
+
+## 2026-12-12 — READ-1 second integration on master; branch triage
+
+- Integrated the READ-1 lanes held in the integration worktree (sa-ai tasks / events / intelligence, sa-veh,
+  sa-world, and their callers in sa-cam, sa-script, sa-render, sa-ped, sa-pop, sa-weapon, sa-audio) as one commit,
+  4f8c3027. Fixes found on the way: the ped task-manager helper is defined once in sa-world (four copies removed);
+  the CCamera::GetScreenRect L1 spec set the screen size through raw addresses that the named
+  `RS_MAXIMUM_WIDTH` / `HEIGHT` globals no longer back (19,254 L1 mismatches, now 0); two dupes allow-list groups
+  shrank; rawoffsets baseline 32,310 -> 32,308.
+- The generators need the main checkout's gitignored coverage (`catalog/raw`); a checkout outside
+  `.claude/worktrees` must run them with `SA_ROOT` pointing at it, else `recs =` hints are dropped.
+- Verified: writer-gate.sh all steps PASS; verify-all `int2-read1` (lanes 1-3) IDENTICAL 13/13 (save-load: stack
+  residue only).
+- Branch triage: 53 clean stale worktrees removed, 272 branches deleted, 229 kept as `archive/` tags (ROADMAP
+  decisions). Five worktrees with uncommitted work had it saved as WIP commits on their branches (three unfinished
+  READ-1 lanes: sa-render; sa-script / sa-weapon / sa-anim; sa-pop; and two web / perf branches).

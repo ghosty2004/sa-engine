@@ -222,6 +222,14 @@ Function counts come from `catalog/subsystems.md` (regenerate with `tools/catalo
   code, because Ghidra misses vtable-only functions.
 - 2026-11-05: gta-reversed's bug fixes (`FIX_BUGS`, `NOTSA` changes) are not ported as default behaviour.
   1:1 keeps the original bug, and fixes sit behind options that are off by default.
+- 2026-12-12 (reversible): branch triage. Old `worktree-agent-*` branches whose content is on master under
+  rewritten hashes were deleted; the ones not formally merged are kept as local tags `archive/<branch>`
+  (229). Restoring one: `git branch <name> archive/<name>`.
+- 2026-12-12 (reversible): dead-code exclusion of unported catalogue rows. A `specified` / `unknown` row moves to
+  `excluded` (reason `dead-code`) only when `tools/catalog/reachability.py` proves nothing reachable references it
+  (roots: PE entry, INF-10 coverage, CAT-5 runtime code, references outside catalogued bodies; edges: call graph,
+  image-wide dword and rel32 matches, vtables named by reachable code, fall-through). Rows with a Rust port are never
+  excluded. Evidence and previous states are in `catalog/reachability.csv`; `reachability.py --undo` restores them.
 
 ## Divergence ledger
 Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accepted (user-approved)*.
