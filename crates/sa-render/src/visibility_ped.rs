@@ -6,17 +6,20 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::common::{g, rd, wr};
+use crate::common::{rd, wr};
 
 use crate::bindings::atomic_default_render;
 use sa_rwcore::bindings::frame_get_ltm;
 use crate::bindings::render_atomic_with_alpha as render_atomic_with_alpha_call;
+use crate::render_buffer_store::CAMERA_POSN;
+use crate::rwplugins::VIS_CLUMP_OFFSET;
 
-/// `CVisibilityPlugins::ms_pCameraPosn` (0xC88050), `ms_pedLodDist` (squared, 0xC88034), the clump plugin offset
-/// (0x8D6094; the alpha at +4)
-const CAMERA_POSN: usize = 0xC88050;
-const PED_LOD_DIST: usize = 0xC88034;
-const CLUMP_PLUGIN_OFFSET: usize = 0x8D6094;
+sa_core::globals! {
+    list GLOBALS;
+    pub static PED_LOD_DIST @ 0xC88034: f32 = 0.0;
+}
+
+
 
 /// `CVisibilityPlugins::RenderAtomicWithAlpha(RpAtomic*, int32 alpha)` (0x732480, cdecl): the geometry (+0x18) gets
 /// flag 0x40 (modulate material colour); each material's alpha (colour +7) is saved and lowered to `alpha` (byte
@@ -56,14 +59,14 @@ pub fn render_atomic_with_alpha(atomic: GPtr<u8>, alpha: i32) {
 pub fn render_ped_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     let clump = rd::<GPtr<u8>>(atomic, 0x3C);
     let m = frame_get_ltm(rd::<GPtr<u8>>(clump, 4)).byte_add(0x30);
-    let cam = g::<GPtr<u8>>(CAMERA_POSN).read();
+    let cam = CAMERA_POSN.get();
     let d = |o: isize| X87::from_f32(rd::<f32>(m, o)).fsub_m(rd::<f32>(cam, o));
     let (dx, dy, dz) = (d(0), d(4), d(8));
     let s = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-    if s.fcom(X87::from_f32(g::<f32>(PED_LOD_DIST).read())).test_parity(0x05) {
+    if s.fcom(X87::from_f32(PED_LOD_DIST.get())).test_parity(0x05) {
         return atomic;
     }
-    let off = g::<u32>(CLUMP_PLUGIN_OFFSET).read();
+    let off = VIS_CLUMP_OFFSET.ptr().cast::<u32>().read();
     let alpha = rd::<i32>(clump, off as isize + 4);
     if alpha == 0xFF {
         atomic_default_render(atomic);

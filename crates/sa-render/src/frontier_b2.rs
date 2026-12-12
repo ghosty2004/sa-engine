@@ -12,10 +12,11 @@ use sa_math::x87::X87;
 
 use crate::common::{g, rd, wr, x, xi};
 use sa_world::world::common::cam_pos;
+use sa_core::rdata;
 
 /// `rand() * (1 / RAND_MAX)` (0x858C7C) at `site`, as the fog code computes it (`fild; fmul`).
 fn rand_unit(site: u32) -> X87 {
-    xi(rand_at(site)).fmul_m(g::<f32>(0x85_8C7C).read())
+    xi(rand_at(site)).fmul_m(rdata::ONE_OVER_32767.get())
 }
 
 /// `CClouds::MovingFog_Create(CVector* centre)` (0x713760, cdecl): the first free of the 350 slots (none: nothing)
@@ -76,7 +77,7 @@ pub fn moving_fog_update() {
         wr::<f32>(p, 4, x(wind[1]).fmul_m(speed).fadd_m(rd(p, 4)).to_f32());
         let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
         let a = g::<f32>(0xC6_D898 + 4 * i);
-        if !d.fcom(x(g::<f32>(0x85_8B34).read())).test_any(0x41) {
+        if !d.fcom(x(rdata::SIXTY.get())).test_any(0x41) {
             let v = x(a.read()).fsub_m(ts);
             a.write(v.to_f32());
             if !v.fcom(x(zero)).test_parity(0x41) {

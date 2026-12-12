@@ -8,16 +8,20 @@ use sa_core::{hook, orig};
 use crate::common::g;
 use crate::posteffects::immediate_mode_filter_stuff_initialize_call;
 use crate::bindings::heat_haze_fx_init;
+use crate::building_dn::DN_BALANCE;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static FILTER_BALANCE @ 0x8D50A4: u32 = 0x3f800000;
+    pub static SAVED_BALANCE @ 0xC3F860: u32 = 0;
+}
+
 
 /// `CPostEffects::m_bNightVision`, `m_bInfraredVision`, `m_bHeatHazeFX`, `m_bDisableAllPostEffect`.
 const NIGHT_VISION: usize = 0xC4_02B8;
 const INFRARED_VISION: usize = 0xC4_02B9;
 const HEAT_HAZE_FX: usize = 0xC4_02BA;
 const DISABLE_ALL: usize = 0xC4_02B7;
-/// `CTimeCycle` day-night balance (0x8D12C0), its saved copy (0xC3F860) and the filter value (0x8D50A4).
-const DAY_NIGHT_BALANCE: usize = 0x8D_12C0;
-const SAVED_BALANCE: usize = 0xC3_F860;
-const FILTER_BALANCE: usize = 0x8D_50A4;
 
 orig! {
     /// `Light::SetLightsForNightVision()` (0x735F70)
@@ -96,10 +100,10 @@ pub fn infrared_vision_set_lights_for_default_objects() {
 #[sa_core::native(addr = 0x7034B0, conv = cdecl, name = "CPostEffects::FilterFX_StoreAndSetDayNightBalance")]
 pub fn filter_fx_store_and_set_day_night_balance() {
     if flag(DISABLE_ALL) == 0 {
-        let b = g::<u32>(DAY_NIGHT_BALANCE).read();
-        let f = g::<u32>(FILTER_BALANCE).read();
-        g::<u32>(SAVED_BALANCE).write(b);
-        g::<u32>(DAY_NIGHT_BALANCE).write(f);
+        let b = DN_BALANCE.ptr().cast::<u32>().read();
+        let f = FILTER_BALANCE.get();
+        SAVED_BALANCE.set(b);
+        DN_BALANCE.ptr().cast::<u32>().write(f);
     }
 }
 
@@ -108,7 +112,7 @@ pub fn filter_fx_store_and_set_day_night_balance() {
        route = "L2", hazards = "none")]
 pub fn filter_fx_restore_day_night_balance() {
     if flag(DISABLE_ALL) == 0 {
-        g::<u32>(DAY_NIGHT_BALANCE).write(g::<u32>(SAVED_BALANCE).read());
+        DN_BALANCE.ptr().cast::<u32>().write(SAVED_BALANCE.get());
     }
 }
 

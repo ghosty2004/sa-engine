@@ -36,8 +36,6 @@ const SPEC_OFFSET: usize = 0x8D12CC;
 const MATFX_OFFSET: usize = 0xC9AB74;
 /// The shared default env-map record, the env-map material pool, the car pipeline.
 const FAKE_ENV: u32 = 0xC02D18;
-const ENV_POOL: usize = 0xC02D28;
-const CAR_PIPE: usize = 0xC02D24;
 /// 1/255 (0x859A3C)
 const INV_255: f32 = f32::from_bits(0x3B80_8081);
 
@@ -63,7 +61,7 @@ pub fn set_fx_env_texture(m: GPtr<u8>, tex: u32) {
     let slot = mat_slot(m, ENV_OFFSET);
     let mut e = slot.read();
     if e == FAKE_ENV {
-        let p = env_pool_new(GPtr::from_addr(g::<u32>(ENV_POOL).read() as usize));
+        let p = env_pool_new(GPtr::from_addr(ENV_MAT_POOL.ptr().cast::<u32>().read() as usize));
         slot.write(p.addr() as u32);
         if p.is_null() {
             return;
@@ -82,7 +80,7 @@ pub fn set_fx_env_texture(m: GPtr<u8>, tex: u32) {
         let t = if m.is_null() { 0 } else { rd::<u32>(GPtr::from_addr(mat_slot(m, MATFX_OFFSET).read() as usize), 4) };
         wr::<u32>(env, 8, t);
         if t == 0 || !shininess_nonzero(env) {
-            env_pool_delete(GPtr::from_addr(g::<u32>(ENV_POOL).read() as usize), e);
+            env_pool_delete(GPtr::from_addr(ENV_MAT_POOL.ptr().cast::<u32>().read() as usize), e);
             mat_slot(m, ENV_OFFSET).write(FAKE_ENV);
             cur = GPtr::from_addr(FAKE_ENV as usize);
         }
@@ -136,7 +134,7 @@ pub fn custom_pipe_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn custom_pipe_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     geometry_for_all_materials(GPtr::from_addr(rd::<u32>(atomic, 0x18) as usize), 0x5DA560, GPtr::NULL);
-    wr::<u32>(atomic, 0x6C, g::<u32>(CAR_PIPE).read());
+    wr::<u32>(atomic, 0x6C, CAR_ENV_MAP_PIPE.get());
     set_pipeline_id(atomic, 0x53F2_009A);
     atomic
 }
@@ -147,11 +145,14 @@ pub fn custom_car_pipe_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     custom_pipe_atomic_setup_call(atomic)
 }
 
-/// `g_GameLight` (`D3DLIGHT9`, 0x68 bytes at 0xC02CB0) and `pDirect` (the directional `RpLight*`, 0xC886EC).
-const GAME_LIGHT: usize = 0xC02CB0;
-const P_DIRECT: usize = 0xC886EC;
 
 use sa_core::bindings::vector_normalise;
+use crate::custompipes::BUILDING_DN_PIPE;
+use crate::custompipes::BUILDING_PIPE;
+use crate::custompipes::CAR_ENV_MAP_PIPE;
+use crate::custompipes::CAR_ENV_MAP_STATE;
+use crate::rwplugins::ENV_MAT_POOL;
+use sa_core::light::P_DIRECT;
 orig! {
     /// `CCustomCarEnvMapPipeline::PreRenderUpdate()` (0x5D8870)
     fn env_map_pre_render_update_call() = cdecl 0x5D8870 => env_map_pre_render_update;
@@ -164,11 +165,11 @@ orig! {
 #[hook(addr = 0x5D8870, conv = cdecl, name = "CCustomCarEnvMapPipeline::PreRenderUpdate", expect = "83 EC 0C 33 C0 57 B9 1A 00 00 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn env_map_pre_render_update() {
-    let l = g::<u8>(GAME_LIGHT);
+    let l = CAR_ENV_MAP_STATE.ptr().cast::<u8>();
     for i in 0..26 {
         wr::<u32>(l, 4 * i, 0);
     }
-    let frame = rd::<GPtr<u8>>(g::<GPtr<u8>>(P_DIRECT).read(), 4);
+    let frame = rd::<GPtr<u8>>(P_DIRECT.ptr().cast::<GPtr<u8>>().read(), 4);
     let mut at = [rd::<u32>(frame, 0x30), rd::<u32>(frame, 0x34), rd::<u32>(frame, 0x38)];
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(GPtr::from_raw(at.as_mut_ptr()).cast()));
     for (i, w) in at.iter().enumerate() {
@@ -230,7 +231,7 @@ pub fn env_record_own(slot: GPtr<u32>) -> u32 {
     if e != FAKE_ENV {
         return e;
     }
-    let p = env_pool_new(GPtr::from_addr(g::<u32>(ENV_POOL).read() as usize));
+    let p = env_pool_new(GPtr::from_addr(ENV_MAT_POOL.ptr().cast::<u32>().read() as usize));
     slot.write(p.addr() as u32);
     if p.is_null() {
         return 0;
@@ -291,7 +292,7 @@ pub fn building_dn_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     let geom = GPtr::<u8>::from_addr(rd::<u32>(atomic, 0x18) as usize);
     geometry_for_all_materials(geom, 0x5D7120, GPtr::NULL);
     geometry_set_usage_flags(geom, 8);
-    wr::<u32>(atomic, 0x6C, g::<u32>(0xC02C1C).read());
+    wr::<u32>(atomic, 0x6C, BUILDING_DN_PIPE.get());
     set_pipeline_id(atomic, 0x53F2_0098);
     atomic
 }
@@ -302,7 +303,7 @@ pub fn building_dn_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     geometry_for_all_materials(GPtr::from_addr(rd::<u32>(atomic, 0x18) as usize), 0x5D7DB0, GPtr::NULL);
-    wr::<u32>(atomic, 0x6C, g::<u32>(0xC02C68).read());
+    wr::<u32>(atomic, 0x6C, BUILDING_PIPE.get());
     set_pipeline_id(atomic, 0x53F2_009C);
     atomic
 }

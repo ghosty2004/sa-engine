@@ -37,8 +37,6 @@ const PANE_POLY_POSITIONS: usize = 0x8D5CD8;
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `TheCamera` + 0x984: the camera's forward vector (CVector).
 const CAMERA_FRONT: usize = 0xB6F9AC;
-/// `AudioEngine` (CAudioEngine).
-const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `TempBufferVertices` (RxObjSpace3DVertex) and `TempBufferIndices` (RwImVertexIndex) as `CGlass`
 /// renders them.
 const TEMP_VERTICES: usize = 0xC4D958;
@@ -60,9 +58,9 @@ orig! {
     /// `CBaseModelInfo::AsAtomicModelInfoPtr()` (vtable +4)
     pub fn mi_as_atomic_model_info_ptr(mi: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x4 => unported;
     /// `CFallingGlassPane::Update()` (0x71AA10)
-    pub fn pane_update(this: GPtr<u8>) = thiscall 0x71AA10 => pane_update_port;
+    pub fn pane_update(this: GPtr<u8>) = thiscall 0x71AA10 => crate::views::FallingGlassPane::update_port;
     /// `CFallingGlassPane::Render()` (0x71B100)
-    pub fn pane_render(this: GPtr<u8>) = thiscall 0x71B100 => pane_render_port;
+    pub fn pane_render(this: GPtr<u8>) = thiscall 0x71B100 => crate::views::FallingGlassPane::render_port;
     /// `CGlass::RenderHiLightPolys()` (0x71ADA0)
     pub fn call_render_hilight_polys() = cdecl 0x71ADA0 => render_hilight_polys;
     /// `CGlass::RenderShatteredPolys()` (0x71AE30)
@@ -79,8 +77,8 @@ fn pane(i: i32) -> GPtr<u8> {
 
 /// The model of a building / object entity (type 4) is an atomic model info with glass flags
 /// (`+0x12 & 0x7800` = 0x2000 or 0x2800).
-fn is_glass_model(e: GPtr<u8>) -> bool {
-    let idx = i32::from(rd::<i16>(e, 0x22));
+fn is_glass_model(e: Entity) -> bool {
+    let idx = i32::from(e.model_index().read() as i16);
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(idx).read();
     let ami = mi_as_atomic_model_info_ptr(mi);
     if ami.is_null() {
@@ -97,7 +95,7 @@ pub fn is_object_glass(e: GPtr<u8>) -> u8 {
     if rd::<u8>(e, 0x36) & 7 != 4 {
         return 0;
     }
-    u8::from(is_glass_model(e))
+    u8::from(is_glass_model(e.into()))
 }
 
 /// `CGlass::Init()` (0x71A8D0): every pane stops existing, and the five pane-polygon centres are the
@@ -197,29 +195,29 @@ pub fn generate_panes_for_window(ty: u32, px: f32, py: f32, pz: f32, fx: f32, fy
         for ix in 0..nx {
             let x_off = u32_x87(ix).fmul_m(len_r).fdiv_m(fnx).to_f32();
             for piece in 0..5u32 {
-                let pane = find_free_pane();
+                let pane = FallingGlassPane::from(find_free_pane());
                 if pane.is_null() {
                     continue;
                 }
-                wr::<u8>(pane, 0x6C, piece as u8);
+                pane.piece_index().write(piece as u8);
                 let inv_r_wide = x(1.0).fdiv_m(len_r);
                 let inv_r = inv_r_wide.to_f32();
-                wr::<f32>(pane, 0, inv_r_wide.fmul_m(rx).fmul_m(size_x).to_f32());
-                wr::<f32>(pane, 4, x(inv_r).fmul_m(ry).fmul_m(size_x).to_f32());
-                wr::<f32>(pane, 8, x(inv_r).fmul_m(rz).fmul_m(size_x).to_f32());
+                pane.matrix().right().x().write(inv_r_wide.fmul_m(rx).fmul_m(size_x).to_f32());
+                pane.matrix().right().y().write(x(inv_r).fmul_m(ry).fmul_m(size_x).to_f32());
+                pane.matrix().right().z().write(x(inv_r).fmul_m(rz).fmul_m(size_x).to_f32());
                 let inv_f = x(1.0).fdiv_m(len_f).to_f32();
                 for (k, fk) in f.iter().enumerate() {
-                    wr::<f32>(pane, 0x20 + 4 * k as isize, x(inv_f).fmul_m(*fk).fmul_m(size_y).to_f32());
+                    wr::<f32>(pane.into(), 0x20 + 4 * k as isize, x(inv_f).fmul_m(*fk).fmul_m(size_y).to_f32());
                 }
                 let mut at = [0f32; 3];
                 let mut tmp = [0f32; 3];
-                let o = cross_product(GPtr::from_raw(tmp.as_mut_ptr()).cast(), pane, pane.byte_add(0x20));
+                let o = cross_product(GPtr::from_raw(tmp.as_mut_ptr()).cast(), pane.into(), pane.ptr().byte_add(0x20));
                 for (k, a) in at.iter_mut().enumerate() {
                     *a = rd::<f32>(o, 4 * k as isize);
                 }
                 vector_normalise(GPtr::from_raw(&mut at));
                 for (k, a) in at.iter().enumerate() {
-                    wr::<f32>(pane, 0x10 + 4 * k as isize, *a);
+                    wr::<f32>(pane.into(), 0x10 + 4 * k as isize, *a);
                 }
                 let centre = |o: usize| g::<f32>(0xC7_1B30 + piece as usize * 8 + o).read();
                 let pcx = x(size_x).fmul_m(centre(0)).fadd_m(x_off);
@@ -227,48 +225,48 @@ pub fn generate_panes_for_window(ty: u32, px: f32, py: f32, pz: f32, fx: f32, fy
                 for k in 0..3 {
                     let a = x(inv_f).fmul_m(f[k]).fmul(pcy);
                     let bb = x(inv_r).fmul_m(r[k]).fmul(pcx);
-                    wr::<f32>(pane, 0x30 + 4 * k as isize, a.fadd(bb).fadd_m(p[k]).to_f32());
+                    wr::<f32>(pane.into(), 0x30 + 4 * k as isize, a.fadd(bb).fadd_m(p[k]).to_f32());
                 }
                 let rnd = |site: u32| xi((rand_at(site) & 0x7F) - 0x40);
                 let r1 = rnd(0x71_B9BB).fmul_m(0.0015).to_f32();
                 let r2 = rnd(0x71_B9DB).fmul_m(0.0015);
-                wr::<f32>(pane, 0x48, x(vx).fadd_m(r1).to_f32());
-                wr::<f32>(pane, 0x4C, x(vy).fadd(r2).to_f32());
-                wr::<f32>(pane, 0x50, v[2]);
+                pane.velocity().x().write(x(vx).fadd_m(r1).to_f32());
+                pane.velocity().y().write(x(vy).fadd(r2).to_f32());
+                pane.velocity().z().write(v[2]);
                 if x(drag).fcom(x(0.0)).test_parity(0x44) {
                     let mut d = [0f32; 3];
                     for (k, dk) in d.iter_mut().enumerate() {
-                        *dk = x(rd::<f32>(pane, 0x30 + 4 * k as isize)).fsub_m(c[k]).to_f32();
+                        *dk = x(rd::<f32>(pane.into(), 0x30 + 4 * k as isize)).fsub_m(c[k]).to_f32();
                     }
                     vector_normalise(GPtr::from_raw(&mut d));
                     let dz = x(d[2]).fmul_m(drag).to_f32();
-                    wr::<f32>(pane, 0x48, x(d[0]).fmul_m(drag).fadd_m(rd::<f32>(pane, 0x48)).to_f32());
-                    wr::<f32>(pane, 0x4C, x(d[1]).fmul_m(drag).fadd_m(rd::<f32>(pane, 0x4C)).to_f32());
-                    wr::<f32>(pane, 0x50, x(dz).fadd_m(rd::<f32>(pane, 0x50)).to_f32());
+                    pane.velocity().x().write(x(d[0]).fmul_m(drag).fadd_m(pane.velocity().x().read()).to_f32());
+                    pane.velocity().y().write(x(d[1]).fmul_m(drag).fadd_m(pane.velocity().y().read()).to_f32());
+                    pane.velocity().z().write(x(dz).fadd_m(pane.velocity().z().read()).to_f32());
                 }
                 let ra = rand_at(0x71_BAF5);
                 let rb = rand_at(0x71_BAFC);
                 let k2 = |r: i32| xi((r & 0x7F) - 0x40).fmul_m(0.002).to_f32();
                 let (sb, sa) = (k2(rb), k2(ra));
                 let sc = k2(rand_at(0x71_BB31));
-                wr::<f32>(pane, 0x54, sb);
-                wr::<f32>(pane, 0x58, sa);
-                wr::<f32>(pane, 0x5C, sc);
+                pane.random_numbers().x().write(sb);
+                pane.random_numbers().y().write(sa);
+                pane.random_numbers().z().write(sc);
                 let now = g::<u32>(0xB7_CB84).read();
                 match ty {
-                    0 | 2 => wr::<u32>(pane, 0x60, now),
+                    0 | 2 => pane.created_time().write(now),
                     1 => {
-                        let d: [X87; 3] = core::array::from_fn(|k| x(rd::<f32>(pane, 0x30 + 4 * k as isize)).fsub_m(c[k]));
+                        let d: [X87; 3] = core::array::from_fn(|k| x(rd::<f32>(pane.into(), 0x30 + 4 * k as isize)).fsub_m(c[k]));
                         let l = d[2].fmul(d[2]).fadd(d[1].fmul(d[1])).fadd(d[0].fmul(d[0])).fsqrt();
-                        wr::<u32>(pane, 0x60, ftol32(l.fmul_m(100.0).fadd(u32_x87(now))) as u32);
+                        pane.created_time().write(ftol32(l.fmul_m(100.0).fadd(u32_x87(now))) as u32);
                     }
                     _ => {}
                 }
-                wr::<f32>(pane, 0x64, ground);
-                wr::<u8>(pane, 0x6E, shatter as u8);
-                wr::<f32>(pane, 0x68, size_y);
-                wr::<u8>(pane, 0x6F, b as u8);
-                wr::<u8>(pane, 0x6D, 1);
+                pane.ground_z().write(ground);
+                pane.render_shatter().write_raw(shatter as u8);
+                pane.size().write(size_y);
+                pane.f6_f().write_raw(b as u8);
+                pane.exist().write_raw(1);
             }
         }
     }
@@ -457,7 +455,7 @@ pub fn render() {
 /// `WindowRespondsToCollision(e, 0, 0-vector, hitPos, false)` when `rand() & 3 == 2` (low byte).
 #[hook(addr = 0x71C0D0, conv = cdecl, name = "CGlass::WasGlassHitByBullet", expect = "83 EC 0C 56 8B 74 24 14")]
 pub fn was_glass_hit_by_bullet(e: GPtr<u8>, px: u32, py: u32, pz: u32) {
-    if rd::<u8>(e, 0x36) & 7 != 4 || !is_glass_model(e) || rd::<u8>(e, 0x1C) & 1 == 0 {
+    if rd::<u8>(e, 0x36) & 7 != 4 || !is_glass_model(e.into()) || rd::<u8>(e, 0x1C) & 1 == 0 {
         return;
     }
     let f = rd::<u32>(e, 0x140);
@@ -488,14 +486,19 @@ pub fn window_responds_to_soft_collision(e: GPtr<u8>, force: f32) {
     } else {
         m.byte_add(0x30)
     };
-    report_glass_collision_event(g(AUDIO_ENGINE), 0x7B, pos.cast());
+    report_glass_collision_event(AUDIO_ENGINE.ptr().cast(), 0x7B, pos.cast());
     wr::<u32>(e, 0x140, rd::<u32>(e, 0x140) | 0x10);
 }
 
-/// `CWorld::ms_nCurrentScanCode` (uint16).
-const CURRENT_SCAN_CODE: usize = 0xB7CD78;
 
 use sa_world::world::common::entity_pos;
+use sa_world::world::common::AUDIO_ENGINE;
+use sa_world::world::common::CAM_VECTOR;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use crate::views::FallingGlassPane;
+use sa_core::views::Entity;
+use sa_core::view::View;
+use sa_core::views::EntityFlags;
 
 /// `CGlass::FindWindowSectorList(CPtrListSingleLink& list, float* minDist, CEntity** out, float x,
 /// float y, float z)` (0x71AFC0): every glass object of the list not yet scanned this pass (the scan
@@ -513,17 +516,17 @@ pub fn find_window_sector_list(
 ) {
     let mut node = list.read();
     while !node.is_null() {
-        let e = rd::<GPtr<u8>>(node, 0);
+        let e = Entity::from(rd::<GPtr<u8>>(node, 0));
         node = rd::<GPtr<u8>>(node, 4);
-        if rd::<u8>(e, 0x36) & 7 != 4 || !is_glass_model(e) {
+        if rd::<u8>(e.into(), 0x36) & 7 != 4 || !is_glass_model(e) {
             continue;
         }
-        let code = g::<u16>(CURRENT_SCAN_CODE).read();
-        if rd::<u16>(e, 0x2C) == code {
+        let code = CURRENT_SCAN_CODE.get();
+        if e.scan_code().read() == code {
             continue;
         }
-        wr::<u16>(e, 0x2C, code);
-        let p = entity_pos(e);
+        e.scan_code().write(code);
+        let p = entity_pos(e.into());
         let dz = x(pz).fsub_m(rd::<f32>(p, 8));
         let dy = x(py).fsub_m(rd::<f32>(p, 4));
         let dx = x(px).fsub_m(rd::<f32>(p, 0));
@@ -531,7 +534,7 @@ pub fn find_window_sector_list(
         // `fcomp [minDist]` + `test ah, 5` + `jp`: kept unless d < *minDist.
         if !jp(d, x(min_dist.read()), 5) {
             min_dist.write(d.to_f32());
-            out.write(e.addr() as u32);
+            out.write(e.ptr().addr() as u32);
         }
     }
 }
@@ -698,7 +701,7 @@ pub fn car_windscreen_shatters(v: GPtr<u8>, _explode: u32) {
     let ext_f = x(max_fwd).fsub_m(fd[corner]).to_f32();
     let ext_r = x(max_right).fsub_m(rdot[corner]).to_f32();
     let pos = if mat.is_null() { v.byte_add(4) } else { mat.byte_add(0x30) };
-    report_glass_collision_event(g(AUDIO_ENGINE), 0x7E, pos.cast());
+    report_glass_collision_event(AUDIO_ENGINE.ptr().cast(), 0x7E, pos.cast());
     let p = vs[corner];
     let h = x(ext_r).fmul_m(0.5);
     let rxh = x(right[0]).fmul(h);
@@ -737,150 +740,156 @@ pub fn dtor_glass_panes() {
     eh_vector_dtor(GLASS_PANES.ptr().cast(), 0x70, 0x2D, 0x71A8C0);
 }
 
-/// This module's registrations.
-/// `CFallingGlassPane::Update()` (0x71AA10, thiscall): nothing before its start time (+0x60, unsigned). The position
-/// (+0x30) moves by `time step * velocity` (+0x48; times 0.35 for a car pane, +0x6F), the velocity z falls by `time
-/// step * 0.01` (car pane) or `* 0.02`; right (+0), forward (+0x10) and up (+0x20) each gain `CrossProduct(spin
-/// (+0x54), axis)`. Below its ground z (+0x64; `z >= ground` or NaN keeps it) the pane stops existing (+0x6D = 0),
-/// `AudioEngine.ReportGlassCollisionEvent(0x7F, (x, y, ground))` and, unless a car pane, four `Fx_c::AddGlass` there
-/// (colour 255 255 255 32, size `rand() / 32767 * 0.04 + 0.02`, 1 particle).
-#[hook(addr = 0x71AA10, conv = thiscall, name = "CFallingGlassPane::Update", this = "CFallingGlassPane",
-       expect = "A1 84 CB B7 00 83 EC 20", route = "L2", hazards = "heap-writes",
-       note = "rand sites 0x71ABB7 / 0x71ABF0 / 0x71AC29 / 0x71AC62")]
-pub fn pane_update_port(this: GPtr<u8>) {
-    if g::<u32>(0xB7_CB84).read() < rd::<u32>(this, 0x60) {
-        return;
-    }
-    let car = rd::<u8>(this, 0x6F) != 0;
-    let ts = g::<f32>(0xB7_CB5C);
-    for o in [0, 4, 8] {
-        let mut v = x(ts.read()).fmul_m(rd::<f32>(this, 0x48 + o));
-        if car {
-            v = v.fmul_m(k(0x3EB3_3333));
+#[hook]
+impl FallingGlassPane {
+    /// This module's registrations.
+    /// `CFallingGlassPane::Update()` (0x71AA10, thiscall): nothing before its start time (+0x60, unsigned). The position
+    /// (+0x30) moves by `time step * velocity` (+0x48; times 0.35 for a car pane, +0x6F), the velocity z falls by `time
+    /// step * 0.01` (car pane) or `* 0.02`; right (+0), forward (+0x10) and up (+0x20) each gain `CrossProduct(spin
+    /// (+0x54), axis)`. Below its ground z (+0x64; `z >= ground` or NaN keeps it) the pane stops existing (+0x6D = 0),
+    /// `AudioEngine.ReportGlassCollisionEvent(0x7F, (x, y, ground))` and, unless a car pane, four `Fx_c::AddGlass` there
+    /// (colour 255 255 255 32, size `rand() / 32767 * 0.04 + 0.02`, 1 particle).
+    #[hook(addr = 0x71AA10, conv = thiscall, name = "CFallingGlassPane::Update", this = "CFallingGlassPane",
+           expect = "A1 84 CB B7 00 83 EC 20", route = "L2", hazards = "heap-writes",
+           note = "rand sites 0x71ABB7 / 0x71ABF0 / 0x71AC29 / 0x71AC62")]
+    pub fn update(self) {
+        if g::<u32>(0xB7_CB84).read() < self.created_time().read() {
+            return;
         }
-        wr::<f32>(this, 0x30 + o, v.fadd_m(rd::<f32>(this, 0x30 + o)).to_f32());
-    }
-    let fall = x(ts.read()).fmul_m(if car { k(0x3C23_D70A) } else { k(0x3CA3_D70A) });
-    wr::<f32>(this, 0x50, fall.fsubr_m(rd::<f32>(this, 0x50)).to_f32());
-    let spin = this.byte_add(0x54);
-    for axis in [0, 0x10, 0x20] {
-        let a = this.byte_add(axis);
-        let mut out = [0u32; 3];
-        let r = cross_product(sa_core::field::ptr_of(&mut out), spin, a);
+        let car = self.f6_f().read_raw() != 0;
+        let ts = g::<f32>(0xB7_CB5C);
         for o in [0, 4, 8] {
-            wr::<f32>(a, o, x(rd::<f32>(r, o)).fadd_m(rd::<f32>(a, o)).to_f32());
+            let mut v = x(ts.read()).fmul_m(rd::<f32>(self.into(), 0x48 + o));
+            if car {
+                v = v.fmul_m(k(0x3EB3_3333));
+            }
+            wr::<f32>(self.into(), 0x30 + o, v.fadd_m(rd::<f32>(self.into(), 0x30 + o)).to_f32());
         }
-    }
-    if jp(x(rd::<f32>(this, 0x38)), x(rd::<f32>(this, 0x64)), 5) {
-        return;
-    }
-    let mut at = [rd::<u32>(this, 0x30), rd::<u32>(this, 0x34), rd::<u32>(this, 0x64)];
-    wr::<u8>(this, 0x6D, 0);
-    report_glass_collision_event(g(AUDIO_ENGINE), 0x7F, sa_core::field::ptr_of(&mut at).cast());
-    if car {
-        return;
-    }
-    let mut colour = [0xFFu8, 0xFF, 0xFF, 0x20];
-    for site in [0x71_ABBC, 0x71_ABF5, 0x71_AC2E, 0x71_AC67] {
-        let size = xi(rand_at(site)).fmul_m(k(0x3800_0100)).fmul_m(k(0x3D23_D70A)).fadd_m(k(0x3CA3_D70A)).to_f32();
-        crate::fx_add_glass::fx_add_glass(g(0xA9_AE00), sa_core::field::ptr_of(&mut at), sa_core::field::ptr_of(&mut colour), size, 1);
+        let fall = x(ts.read()).fmul_m(if car { k(0x3C23_D70A) } else { k(0x3CA3_D70A) });
+        self.velocity().z().write(fall.fsubr_m(self.velocity().z().read()).to_f32());
+        let spin = self.ptr().byte_add(0x54);
+        for axis in [0, 0x10, 0x20] {
+            let a = self.ptr().byte_add(axis);
+            let mut out = [0u32; 3];
+            let r = cross_product(sa_core::field::ptr_of(&mut out), spin, a);
+            for o in [0, 4, 8] {
+                wr::<f32>(a, o, x(rd::<f32>(r, o)).fadd_m(rd::<f32>(a, o)).to_f32());
+            }
+        }
+        if jp(x(self.matrix().pos().z().read()), x(self.ground_z().read()), 5) {
+            return;
+        }
+        let mut at = [rd::<u32>(self.into(), 0x30), rd::<u32>(self.into(), 0x34), rd::<u32>(self.into(), 0x64)];
+        self.exist().write_raw(0);
+        report_glass_collision_event(AUDIO_ENGINE.ptr().cast(), 0x7F, sa_core::field::ptr_of(&mut at).cast());
+        if car {
+            return;
+        }
+        let mut colour = [0xFFu8, 0xFF, 0xFF, 0x20];
+        for site in [0x71_ABBC, 0x71_ABF5, 0x71_AC2E, 0x71_AC67] {
+            let size = xi(rand_at(site)).fmul_m(k(0x3800_0100)).fmul_m(k(0x3D23_D70A)).fadd_m(k(0x3CA3_D70A)).to_f32();
+            crate::fx_add_glass::fx_add_glass(g(0xA9_AE00), sa_core::field::ptr_of(&mut at), sa_core::field::ptr_of(&mut colour), size, 1);
+        }
     }
 }
 
-/// `CFallingGlassPane::Render()` (0x71B100, thiscall). `dist` = the camera's distance to the pane (`sqrt((dz² + dy²)
-/// + dx²)`, f32). The hi-light triangle: alpha = `ftol(clamp(now - start, 0, 500) * 0.002 * CalcAlphaWithNormal(
-/// normalised forward))` (at least 0x40 for a car pane), the hi-light buffers flushed first when full (indices >=
-/// 0x7F9 or vertices >= 0x3FC); its three vertices at `matrix * (corner - centre)` of the pane type's
-/// `PanePolyPositions` (+0x6C; the 2D offsets as `(x, 0, y)`), uv (0.5, 0.5), (0.5, 0.6), (0.6, 0.6), indices `c,
-/// c+1, c+2, c, c+2, c+1`. With +0x6E set also a shatter triangle at the same corners (buffers flushed at 0xBF9 /
-/// 0x5FC), alpha 140 or `ftol((1 - (dist - 30) * 0.1) * 140)` beyond 30, uv = corner * size (+0x68) * 4, indices
-/// relative to vertex 0x400.
-#[hook(addr = 0x71B100, conv = thiscall, name = "CFallingGlassPane::Render", this = "CFallingGlassPane",
-       expect = "83 EC 50 A1 3C F0 B6 00", route = "L2", hazards = "none")]
-pub fn pane_render_port(this: GPtr<u8>) {
-    let (px, py, pz) = (rd::<f32>(this, 0x30), rd::<f32>(this, 0x34), rd::<f32>(this, 0x38));
-    let cm = g::<GPtr<u8>>(0xB6_F03C).read();
-    let cam = if cm.is_null() { g::<u8>(0xB6_F02C) } else { cm.byte_add(0x30) };
-    let dx = x(px).fsubr_m(rd::<f32>(cam, 0));
-    let dy = x(rd::<f32>(cam, 4)).fsub_m(py);
-    let dz = x(rd::<f32>(cam, 8)).fsub_m(pz);
-    let dist = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt().to_f32();
-    let mut n = [rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), rd::<u32>(this, 0x18)];
-    let np = sa_core::field::ptr_of(&mut n);
-    vector_normalise(np.cast());
-    let alpha = calc_alpha_with_normal(np.cast()) as u8;
-    let d = g::<u32>(0xB7_CB84).read().wrapping_sub(rd::<u32>(this, 0x60)) as i32;
-    let d = if d > 500 { 500 } else { d.max(0) };
-    let mut a = ftol32(xi(d).fmul_m(k(0x3B03_126F)).fmul(xi(i32::from(alpha)))) as u8;
-    if POLY_INDICES.get()[5] >= 0x7F9 || POLY_INDICES.get()[4] >= 0x3FC {
-        render_hilight_polys();
-    }
-    if rd::<u8>(this, 0x6F) != 0 && a < 0x40 {
-        a = 0x40;
-    }
-    let vi = POLY_INDICES.get()[4];
-    let vb = g::<u8>(TEMP_VERTICES).byte_add(vi as isize * 0x24);
-    let col = u32::from_le_bytes([a; 4]);
-    for (i, (u, v)) in [(0x3F00_0000u32, 0x3F00_0000u32), (0x3F00_0000, 0x3F19_999A), (0x3F19_999A, 0x3F19_999A)].into_iter().enumerate() {
-        let e = vb.byte_add(i as isize * 0x24);
-        wr::<u32>(e, 0x18, col);
-        wr::<u32>(e, 0x1C, u);
-        wr::<u32>(e, 0x20, v);
-    }
-    let ty = rd::<u8>(this, 0x6C) as usize;
-    let corner = |c: usize, o: usize| g::<f32>(PANE_POLY_POSITIONS + ty * 0x18 + c * 8 + o).read();
-    let mut vs = [[0u32; 3]; 3];
-    for (c, out) in vs.iter_mut().enumerate() {
-        let ox = x(corner(c, 0)).fsub_m(PANE_POLY_CENTER_POSITIONS.get()[ty * 2]).to_f32();
-        let oy = x(corner(c, 4)).fsub_m(PANE_POLY_CENTER_POSITIONS.get()[ty * 2 + 1]).to_f32();
-        let mut off = [ox.to_bits(), 0, oy.to_bits()];
-        let mut res = [0u32; 3];
-        let r = matrix_mul_vec(sa_core::field::ptr_of(&mut res), this, sa_core::field::ptr_of(&mut off));
-        *out = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
-    }
-    let put = |vb: GPtr<u8>| {
-        for (i, v) in vs.iter().enumerate() {
-            for (j, w) in v.iter().enumerate() {
-                wr::<u32>(vb, i as isize * 0x24 + j as isize * 4, *w);
-            }
+#[hook]
+impl FallingGlassPane {
+    /// `CFallingGlassPane::Render()` (0x71B100, thiscall). `dist` = the camera's distance to the pane (`sqrt((dz² + dy²)
+    /// + dx²)`, f32). The hi-light triangle: alpha = `ftol(clamp(now - start, 0, 500) * 0.002 * CalcAlphaWithNormal(
+    /// normalised forward))` (at least 0x40 for a car pane), the hi-light buffers flushed first when full (indices >=
+    /// 0x7F9 or vertices >= 0x3FC); its three vertices at `matrix * (corner - centre)` of the pane type's
+    /// `PanePolyPositions` (+0x6C; the 2D offsets as `(x, 0, y)`), uv (0.5, 0.5), (0.5, 0.6), (0.6, 0.6), indices `c,
+    /// c+1, c+2, c, c+2, c+1`. With +0x6E set also a shatter triangle at the same corners (buffers flushed at 0xBF9 /
+    /// 0x5FC), alpha 140 or `ftol((1 - (dist - 30) * 0.1) * 140)` beyond 30, uv = corner * size (+0x68) * 4, indices
+    /// relative to vertex 0x400.
+    #[hook(addr = 0x71B100, conv = thiscall, name = "CFallingGlassPane::Render", this = "CFallingGlassPane",
+           expect = "83 EC 50 A1 3C F0 B6 00", route = "L2", hazards = "none")]
+    pub fn render(self) {
+        let (px, py, pz) = (self.matrix().pos().x().read(), self.matrix().pos().y().read(), self.matrix().pos().z().read());
+        let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+        let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
+        let dx = x(px).fsubr_m(rd::<f32>(cam, 0));
+        let dy = x(rd::<f32>(cam, 4)).fsub_m(py);
+        let dz = x(rd::<f32>(cam, 8)).fsub_m(pz);
+        let dist = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt().to_f32();
+        let mut n = [rd::<u32>(self.into(), 0x10), rd::<u32>(self.into(), 0x14), rd::<u32>(self.into(), 0x18)];
+        let np = sa_core::field::ptr_of(&mut n);
+        vector_normalise(np.cast());
+        let alpha = calc_alpha_with_normal(np.cast()) as u8;
+        let d = g::<u32>(0xB7_CB84).read().wrapping_sub(self.created_time().read()) as i32;
+        let d = if d > 500 { 500 } else { d.max(0) };
+        let mut a = ftol32(xi(d).fmul_m(k(0x3B03_126F)).fmul(xi(i32::from(alpha)))) as u8;
+        if POLY_INDICES.get()[5] >= 0x7F9 || POLY_INDICES.get()[4] >= 0x3FC {
+            render_hilight_polys();
         }
-    };
-    put(vb);
-    let ii = POLY_INDICES.get()[5];
-    let c = vi as u16;
-    for (j, w) in [c, c + 1, c + 2, c, c + 2, c + 1].into_iter().enumerate() {
-        g::<u16>(TEMP_INDICES + (ii as usize + j) * 2).write(w);
+        if self.f6_f().read_raw() != 0 && a < 0x40 {
+            a = 0x40;
+        }
+        let vi = POLY_INDICES.get()[4];
+        let vb = g::<u8>(TEMP_VERTICES).byte_add(vi as isize * 0x24);
+        let col = u32::from_le_bytes([a; 4]);
+        for (i, (u, v)) in [(0x3F00_0000u32, 0x3F00_0000u32), (0x3F00_0000, 0x3F19_999A), (0x3F19_999A, 0x3F19_999A)].into_iter().enumerate() {
+            let e = Entity::from(vb.byte_add(i as isize * 0x24));
+            wr::<u32>(e.into(), 0x18, col);
+            e.flags().write(EntityFlags::from_bits_retain(u));
+            wr::<u32>(e.into(), 0x20, v);
+        }
+        let ty = self.piece_index().read() as usize;
+        let corner = |c: usize, o: usize| g::<f32>(PANE_POLY_POSITIONS + ty * 0x18 + c * 8 + o).read();
+        let mut vs = [[0u32; 3]; 3];
+        for (c, out) in vs.iter_mut().enumerate() {
+            let ox = x(corner(c, 0)).fsub_m(PANE_POLY_CENTER_POSITIONS.get()[ty * 2]).to_f32();
+            let oy = x(corner(c, 4)).fsub_m(PANE_POLY_CENTER_POSITIONS.get()[ty * 2 + 1]).to_f32();
+            let mut off = [ox.to_bits(), 0, oy.to_bits()];
+            let mut res = [0u32; 3];
+            let r = matrix_mul_vec(sa_core::field::ptr_of(&mut res), self.into(), sa_core::field::ptr_of(&mut off));
+            *out = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
+        }
+        let put = |vb: GPtr<u8>| {
+            for (i, v) in vs.iter().enumerate() {
+                for (j, w) in v.iter().enumerate() {
+                    wr::<u32>(vb, i as isize * 0x24 + j as isize * 4, *w);
+                }
+            }
+        };
+        put(vb);
+        let ii = POLY_INDICES.get()[5];
+        let c = vi as u16;
+        for (j, w) in [c, c + 1, c + 2, c, c + 2, c + 1].into_iter().enumerate() {
+            g::<u16>(TEMP_INDICES + (ii as usize + j) * 2).write(w);
+        }
+        set_poly_index(5, ii + 6);
+        set_poly_index(4, vi + 3);
+        if self.render_shatter().read_raw() == 0 {
+            return;
+        }
+        if POLY_INDICES.get()[3] >= 0xBF9 || POLY_INDICES.get()[2] >= 0x5FC {
+            render_shattered_polys();
+        }
+        let (si, sv) = (POLY_INDICES.get()[3], POLY_INDICES.get()[2]);
+        let a = if x(dist).fcom(x(k(0x41F0_0000))).test_any(0x41) {
+            0x8C
+        } else {
+            ftol32(x(dist).fsub_m(k(0x41F0_0000)).fmul_m(k(0x3DCC_CCCD)).fsubr_m(k(0x3F80_0000)).fmul_m(k(0x430C_0000))) as u8
+        };
+        let vb = g::<u8>(TEMP_VERTICES).byte_add(sv as isize * 0x24);
+        let col = u32::from_le_bytes([a; 4]);
+        let size = self.size().read();
+        for i in 0..3 {
+            let e = Entity::from(vb.byte_add(i as isize * 0x24));
+            wr::<u32>(e.into(), 0x18, col);
+            wr::<f32>(e.into(), 0x1C, x(corner(i, 0)).fmul_m(size).fmul_m(k(0x4080_0000)).to_f32());
+            wr::<f32>(e.into(), 0x20, x(corner(i, 4)).fmul_m(size).fmul_m(k(0x4080_0000)).to_f32());
+        }
+        put(vb);
+        let c = sv.wrapping_sub(0x400) as u16;
+        for (j, w) in [c, c + 1, c + 2, c, c + 2, c + 1].into_iter().enumerate() {
+            g::<u16>(TEMP_INDICES + (si as usize + j) * 2).write(w);
+        }
+        set_poly_index(3, si + 6);
+        set_poly_index(2, sv + 3);
     }
-    set_poly_index(5, ii + 6);
-    set_poly_index(4, vi + 3);
-    if rd::<u8>(this, 0x6E) == 0 {
-        return;
-    }
-    if POLY_INDICES.get()[3] >= 0xBF9 || POLY_INDICES.get()[2] >= 0x5FC {
-        render_shattered_polys();
-    }
-    let (si, sv) = (POLY_INDICES.get()[3], POLY_INDICES.get()[2]);
-    let a = if x(dist).fcom(x(k(0x41F0_0000))).test_any(0x41) {
-        0x8C
-    } else {
-        ftol32(x(dist).fsub_m(k(0x41F0_0000)).fmul_m(k(0x3DCC_CCCD)).fsubr_m(k(0x3F80_0000)).fmul_m(k(0x430C_0000))) as u8
-    };
-    let vb = g::<u8>(TEMP_VERTICES).byte_add(sv as isize * 0x24);
-    let col = u32::from_le_bytes([a; 4]);
-    let size = rd::<f32>(this, 0x68);
-    for i in 0..3 {
-        let e = vb.byte_add(i as isize * 0x24);
-        wr::<u32>(e, 0x18, col);
-        wr::<f32>(e, 0x1C, x(corner(i, 0)).fmul_m(size).fmul_m(k(0x4080_0000)).to_f32());
-        wr::<f32>(e, 0x20, x(corner(i, 4)).fmul_m(size).fmul_m(k(0x4080_0000)).to_f32());
-    }
-    put(vb);
-    let c = sv.wrapping_sub(0x400) as u16;
-    for (j, w) in [c, c + 1, c + 2, c, c + 2, c + 1].into_iter().enumerate() {
-        g::<u16>(TEMP_INDICES + (si as usize + j) * 2).write(w);
-    }
-    set_poly_index(3, si + 6);
-    set_poly_index(2, sv + 3);
 }
 
 /// Writes one of `CGlass`'s six buffer indices (`POLY_INDICES`).
@@ -907,6 +916,6 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_CAR_WINDSCREEN_SHATTERS,
     HOOK_INIT_GLASS_PANES,
     HOOK_DTOR_GLASS_PANES,
-    HOOK_PANE_UPDATE_PORT,
-    HOOK_PANE_RENDER_PORT,
+    HOOK_FALLING_GLASS_PANE_UPDATE,
+    HOOK_FALLING_GLASS_PANE_RENDER,
 ];

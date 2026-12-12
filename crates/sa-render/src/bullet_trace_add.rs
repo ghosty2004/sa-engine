@@ -10,6 +10,7 @@ use sa_math::x87::X87;
 use crate::common::{ftol32, g, k, x, xi};
 
 use sa_core::bindings::audio_report_frontend_event;
+use sa_world::world::common::AUDIO_ENGINE;
 
 /// `CBulletTraces::aTraces` (16 x 0x2C at 0xC7C748): start +0, end +0xC, exists +0x18, creation time +0x1C,
 /// lifetime +0x20, radius +0x24, alpha +0x28.
@@ -119,7 +120,7 @@ pub fn add_trace(from: GPtr<f32>, to: GPtr<f32>, radius: u32, time: u32, alpha: 
         (false, true) => 0x1C,
         (false, false) => 0x1B,
     };
-    audio_report_frontend_event(g(0xB6_BC90), event, volume, 1.0);
+    audio_report_frontend_event(AUDIO_ENGINE.ptr().cast(), event, volume, 1.0);
 }
 
 /// Every `#[hook]` of this module.

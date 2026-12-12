@@ -51,8 +51,6 @@ sa_core::globals! {
     pub static HP_X @ 0xC3FE08: [i32; 180] = [0; 180];
 }
 
-/// `RwEngineInstance` (+0x18: the Im2D near screen z).
-const RW_ENGINE_INSTANCE: usize = 0xC97B24;
 /// `RsGlobal.maximumWidth` / `maximumHeight`.
 const RS_MAX_WIDTH: usize = 0xC17044;
 const RS_MAX_HEIGHT: usize = 0xC17048;
@@ -183,6 +181,7 @@ fn log2_plus_one(v: i32, div: X87) -> i32 {
 }
 
 use sa_core::mvpb_app::camera;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
 
 /// `1.0 / Scene.camera->nearPlane` (`fld 1.0; fdiv dword [camera+0x80]`).
 fn recip_near() -> X87 {
@@ -191,7 +190,7 @@ fn recip_near() -> X87 {
 
 /// `RwIm2DGetNearScreenZ()` as the dword the original copies with `mov`.
 fn near_screen_z_bits() -> u32 {
-    rd::<u32>(g::<GPtr<u8>>(RW_ENGINE_INSTANCE).read(), 0x18)
+    rd::<u32>(RW_ENGINE_INSTANCE.get(), 0x18)
 }
 
 /// `CPostEffects::SetupBackBufferVertex()` (0x7043D0).

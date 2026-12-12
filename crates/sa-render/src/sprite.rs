@@ -10,7 +10,9 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 use sa_world::world::common::{CAM_ENTITY, CAM_VECTOR};
 
-use crate::common::{Fpu, f32_of, g, k, rd, wr, x, xi};
+use crate::common::{Fpu, f32_of, k, rd, wr, x, xi};
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::clouds_render::FAR_CLIP_Z;
 
 sa_core::globals! {
     list GLOBALS;
@@ -24,18 +26,14 @@ sa_core::globals! {
     pub static SPRITE_BUFFER_INDEX @ 0xC6A158: i32 = 0;
     /// `CSprite::m_bFlushSpriteBufferSwitchZTest` (tested as a dword)
     pub static FLUSH_SWITCH_Z_TEST @ 0xC6A15C: u32 = 0;
+    /// `TheCamera.m_mCameraMatrix` forward x / y (TheCamera +0xDC / +0xE0).
+    pub static CAM_FORWARD_X @ 0xB6F104: f32 = 0.0;
+    pub static CAM_FORWARD_Y @ 0xB6F108: f32 = 0.0;
+    pub static NEAR_CLIP_Z @ 0xC3EFA0: f32 = 0.0;
 }
 
-/// `CDraw::ms_fFarClipZ` / `ms_fNearClipZ` (owner: CDraw, not declared yet).
-const FAR_CLIP_Z: usize = 0xC3EF9C;
-const NEAR_CLIP_Z: usize = 0xC3EFA0;
 /// `TheCamera.m_mViewMatrix` (CMatrix at TheCamera +0xA04).
 const VIEW_MATRIX: usize = 0xB6FA2C;
-/// `TheCamera.m_mCameraMatrix` forward x / y (TheCamera +0xDC / +0xE0).
-const CAM_FORWARD_X: usize = 0xB6F104;
-const CAM_FORWARD_Y: usize = 0xB6F108;
-/// `RwEngineInstance`
-const RW_ENGINE_INSTANCE: usize = 0xC97B24;
 /// The shared buffers (`aTempBufferIndices`, `aRadiosityVertexBuffer`).
 const TEMP_BUFFER_INDICES: usize = 0xC4B958;
 const RADIOSITY_VERTEX_BUFFER: usize = 0xC5F958;
@@ -106,8 +104,8 @@ pub fn calc_screen_coors(
     check_max_visible: u8,
     check_min_visible: u8,
 ) -> u8 {
-    let near = g::<f32>(NEAR_CLIP_Z).read();
-    let far = g::<f32>(FAR_CLIP_Z).read();
+    let near = NEAR_CLIP_Z.get();
+    let far = FAR_CLIP_Z.get();
     let mut t = [0u32; 3];
     let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(
         GPtr::<f32>::cast::<u8>(GPtr::from_raw(t.as_mut_ptr().cast())),
@@ -188,7 +186,7 @@ pub fn flush_sprite_buffer() {
 /// 0x40A196, which loads `RwEngineInstance` into EAX and jumps back to 0x70CFB5.
 #[hook(addr = 0x70CFB0, conv = cdecl, name = "CSprite::InitSpriteBuffer", expect = "E9 E1 D1 CF FF D9 40 18")]
 pub fn init_sprite_buffer() {
-    let eng = g::<GPtr<u8>>(RW_ENGINE_INSTANCE).read();
+    let eng = RW_ENGINE_INSTANCE.get();
     NEAR_SCREEN_Z_2D
         .ptr()
         .cast::<u32>()
@@ -261,11 +259,11 @@ pub fn calc_horizon_coors() -> X87 {
     let px = p.cast::<u32>().read();
     let mut f = Fpu::new();
     f.fld(p.wrapping_index(1).read());
-    f.fld(g::<f32>(CAM_FORWARD_X).read());
+    f.fld(CAM_FORWARD_X.get());
     f.fmul_m(k(HORIZON_DIST));
     f.fadd_m(f32::from_bits(px));
     local[0] = f.fstp();
-    f.fld(g::<f32>(CAM_FORWARD_Y).read());
+    f.fld(CAM_FORWARD_Y.get());
     f.fmul_m(k(HORIZON_DIST));
     f.fadd_st(1);
     local[1] = f.fstp();

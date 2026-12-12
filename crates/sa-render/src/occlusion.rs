@@ -15,6 +15,9 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne, jp, k, rd, wr, x, xi};
+use sa_world::world::common::CAM_VECTOR;
+use crate::views::ActiveOccluder;
+use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
@@ -102,16 +105,19 @@ pub fn occluder_hides_behind(a: GPtr<u8>, b: GPtr<u8>) -> u8 {
     1
 }
 
-/// `CActiveOccluder::IsPointWithinOcclusionArea(float x, float y, float radius)` (0x71E580, `ret 0xC`).
-#[hook(addr = 0x71E580, conv = thiscall, name = "CActiveOccluder::IsPointWithinOcclusionArea", expect = "56 0F BE 71 7A")]
-pub fn is_point_within_occlusion_area(this: GPtr<u8>, px: f32, py: f32, radius: f32) -> u8 {
-    for i in 0..i32::from(rd::<i8>(this, 0x7A)) {
-        let line = this.byte_add(i as isize * 0x14);
-        if lt(side(x(px), x(py), line), x(radius)) {
-            return 0;
+#[hook]
+impl ActiveOccluder {
+    /// `CActiveOccluder::IsPointWithinOcclusionArea(float x, float y, float radius)` (0x71E580, `ret 0xC`).
+    #[hook(addr = 0x71E580, conv = thiscall, name = "CActiveOccluder::IsPointWithinOcclusionArea", expect = "56 0F BE 71 7A")]
+    pub fn is_point_within_occlusion_area(self, px: f32, py: f32, radius: f32) -> u8 {
+        for i in 0..i32::from(self.lines_used().read() as i8) {
+            let line = self.ptr().byte_add(i as isize * 0x14);
+            if lt(side(x(px), x(py), line), x(radius)) {
+                return 0;
+            }
         }
+        1
     }
-    1
 }
 
 /// `COccluder::NearCamera()` (0x71F960): `|camera - centre| - max(width, length) / 2 < 250`, with the
@@ -128,7 +134,7 @@ pub fn near_camera(this: GPtr<u8>) -> i32 {
     let cz = xi(i32::from(rd::<i16>(this, 4))).fmul_m(q).to_f32();
     let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
     let cam = if m.is_null() {
-        g::<u8>(0xB6F02C)
+        CAM_VECTOR.ptr().cast::<u8>()
     } else {
         m.byte_add(0x30)
     };
@@ -140,45 +146,48 @@ pub fn near_camera(this: GPtr<u8>) -> i32 {
     i32::from(!jp(t, x(k(0x437A_0000)), 5))
 }
 
-/// `CActiveOccluder::IsPointBehindOccluder(CVector point, float radius)` (0x71FA40, `ret 0x10`): the
-/// point and the camera are on opposite sides of every face plane, and the point is at least `radius`
-/// from each. The camera-matrix load runs in the protection chunk 0x4063FD (`ebx = [0x9643B1 -
-/// 0xFFDF5374 - 1]` = `[0xB6F03C]`); inlined.
-#[hook(addr = 0x71FA40, conv = thiscall, name = "CActiveOccluder::IsPointBehindOccluder", expect = "53 56 57 0F BE 79 7B")]
-pub fn is_point_behind_occluder(this: GPtr<u8>, px: f32, py: f32, pz: f32, radius: f32) -> u8 {
-    let n = i32::from(rd::<i8>(this, 0x7B));
-    if n <= 0 {
-        return 1;
-    }
-    let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
-    for i in 0..n {
-        let nrm = this.byte_add(0x7C + i as isize * 0xC);
-        let off = rd::<f32>(this, 0xA0 + i as isize * 4);
-        let (nx, ny, nz) = (rd::<f32>(nrm, 0), rd::<f32>(nrm, 4), rd::<f32>(nrm, 8));
-        let p = x(py)
-            .fmul_m(ny)
-            .fadd(x(pz).fmul_m(nz))
-            .fadd(x(px).fmul_m(nx))
-            .fsub_m(off);
-        let cam = if m.is_null() {
-            g::<u8>(0xB6F02C)
-        } else {
-            m.byte_add(0x30)
-        };
-        let c = x(rd::<f32>(cam, 8))
-            .fmul_m(nz)
-            .fadd(x(rd::<f32>(cam, 4)).fmul_m(ny))
-            .fadd(x(rd::<f32>(cam, 0)).fmul_m(nx))
-            .fsub_m(off);
-        // `fcomp 0.0` + `test ah, 1` + `je`: not on opposite sides (C0 clear).
-        if !c.fmul(p).fcom(x(k(0))).test_any(1) {
-            return 0;
+#[hook]
+impl ActiveOccluder {
+    /// `CActiveOccluder::IsPointBehindOccluder(CVector point, float radius)` (0x71FA40, `ret 0x10`): the
+    /// point and the camera are on opposite sides of every face plane, and the point is at least `radius`
+    /// from each. The camera-matrix load runs in the protection chunk 0x4063FD (`ebx = [0x9643B1 -
+    /// 0xFFDF5374 - 1]` = `[0xB6F03C]`); inlined.
+    #[hook(addr = 0x71FA40, conv = thiscall, name = "CActiveOccluder::IsPointBehindOccluder", expect = "53 56 57 0F BE 79 7B")]
+    pub fn is_point_behind_occluder(self, px: f32, py: f32, pz: f32, radius: f32) -> u8 {
+        let n = i32::from(self.num_faces().read() as i8);
+        if n <= 0 {
+            return 1;
         }
-        if lt(X87::from_f64_exact(p.to_f64().abs()), x(radius)) {
-            return 0;
+        let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
+        for i in 0..n {
+            let nrm = self.ptr().byte_add(0x7C + i as isize * 0xC);
+            let off = rd::<f32>(self.into(), 0xA0 + i as isize * 4);
+            let (nx, ny, nz) = (rd::<f32>(nrm, 0), rd::<f32>(nrm, 4), rd::<f32>(nrm, 8));
+            let p = x(py)
+                .fmul_m(ny)
+                .fadd(x(pz).fmul_m(nz))
+                .fadd(x(px).fmul_m(nx))
+                .fsub_m(off);
+            let cam = if m.is_null() {
+                CAM_VECTOR.ptr().cast::<u8>()
+            } else {
+                m.byte_add(0x30)
+            };
+            let c = x(rd::<f32>(cam, 8))
+                .fmul_m(nz)
+                .fadd(x(rd::<f32>(cam, 4)).fmul_m(ny))
+                .fadd(x(rd::<f32>(cam, 0)).fmul_m(nx))
+                .fsub_m(off);
+            // `fcomp 0.0` + `test ah, 1` + `je`: not on opposite sides (C0 clear).
+            if !c.fmul(p).fcom(x(k(0))).test_any(1) {
+                return 0;
+            }
+            if lt(X87::from_f64_exact(p.to_f64().abs()), x(radius)) {
+                return 0;
+            }
         }
+        1
     }
-    1
 }
 
 /// `TheCamera.m_mViewMatrix` (CMatrix).
@@ -621,9 +630,9 @@ pub fn add_one(
 pub const HOOKS: &[HookReg] = &[
     HOOK_INIT,
     HOOK_OCCLUDER_HIDES_BEHIND,
-    HOOK_IS_POINT_WITHIN_OCCLUSION_AREA,
+    HOOK_ACTIVE_OCCLUDER_IS_POINT_WITHIN_OCCLUSION_AREA,
     HOOK_NEAR_CAMERA,
-    HOOK_IS_POINT_BEHIND_OCCLUDER,
+    HOOK_ACTIVE_OCCLUDER_IS_POINT_BEHIND_OCCLUDER,
     HOOK_IS_POSITION_OCCLUDED,
     HOOK_PROCESS_BEFORE_RENDERING,
     HOOK_PROCESS_LINE_SEGMENT,

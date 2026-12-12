@@ -29,9 +29,7 @@ orig! {
 
 /// `Scene.m_pRwCamera`, `RwEngineInstance`, the haze raster, the full-screen switch, the jitter.
 const CAMERA: usize = 0xC1703C;
-const ENGINE: usize = 0xC97B24;
 const HAZE_RASTER: usize = 0xC402D8;
-const FULL_SCREEN: usize = 0xC402BB;
 const JITTER: usize = 0xC402C0;
 /// The quad rectangle (x0, y0, x1, y1) and the particle arrays (x, y, speed; 180 each).
 const RECT: usize = 0xC40304;
@@ -41,7 +39,6 @@ const SPEED: usize = 0xC3F868;
 /// The Im2D vertex buffer (0x1C-byte vertices), the vertex count, the index count and the index buffer.
 const VERTS: usize = 0xC5F958;
 const NVERTS: usize = 0xC4B950;
-const NIDX: usize = 0xC4B954;
 const IDX: usize = 0xC4B958;
 
 fn rs(s: u32, v: u32) {
@@ -49,6 +46,16 @@ fn rs(s: u32, v: u32) {
 }
 
 use sa_core::field::gf as k;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::postfx_render::THE_CAMERA_RW;
+use sa_core::rdata;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static FULL_SCREEN @ 0xC402BB: u8 = 0;
+}
+
 
 fn gi(a: usize) -> i32 {
     g::<i32>(a).read()
@@ -62,7 +69,7 @@ fn half(a: i32, b: i32) -> i32 {
 /// `_ftol((rand() & 0xFFFF) / 32768 * n)` with `rand` returning to `site`.
 fn rand_mul(site: u32, n: i32) -> i32 {
     let r = at_site(site, sa_core::crt::rand);
-    ftol32(xi(r & 0xFFFF).fmul_m(k(0x858B14)).fmul(xi(n)))
+    ftol32(xi(r & 0xFFFF).fmul_m(rdata::ONE_OVER_32768.get()).fmul(xi(n)))
 }
 
 /// `1 / camera near plane` as stored into each vertex's rhw.
@@ -71,7 +78,7 @@ fn rhw() -> f32 {
 }
 
 fn near_z() -> u32 {
-    rd::<u32>(g::<GPtr<u8>>(ENGINE).read(), 0x18)
+    rd::<u32>(RW_ENGINE_INSTANCE.get(), 0x18)
 }
 
 /// Vertex `n`'s field at `off` (x 0, y 4, z 8, rhw 0xC, colour 0x10, u 0x14, v 0x18).
@@ -124,10 +131,10 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
         if not16 {
             rs(0x1A, 1);
         }
-        fx_render(GPtr::<u8>::from_addr((g::<u32>(0xB6F97C).read()) as usize), 1);
+        fx_render(GPtr::<u8>::from_addr((THE_CAMERA_RW.ptr().cast::<u32>().read()) as usize), 1);
         rs_restore();
     } else {
-        g::<u8>(FULL_SCREEN).write(0);
+        FULL_SCREEN.set(0);
     }
     let mut intensity = intensity;
     if !x(intensity).fcom(x(k(0x858B50))).test_parity(0x05) {
@@ -144,7 +151,7 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
     rw_raster_pop_context();
     rs_camera_begin_update(g::<GPtr<u8>>(CAMERA).read());
     g::<i32>(NVERTS).write(0);
-    g::<i32>(NIDX).write(0);
+    TEMP_INDICES_STORED.ptr().cast::<i32>().write(0);
     rs(0xE, 0);
     rs(0xC, 1);
     let alpha = ftol32(xi(gi(0x8D50E8)).fmul_m(intensity));
@@ -161,7 +168,7 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
     rs(0xA, 5);
     rs(0xB, 6);
 
-    if g::<u8>(FULL_SCREEN).read() != 0 {
+    if FULL_SCREEN.get() != 0 {
         full_screen_quad(alpha);
     } else {
         particles(alpha);
@@ -169,7 +176,7 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
     rs(1, g::<u32>(HAZE_RASTER).read());
     let n = g::<i32>(NVERTS).read();
     if n != 0 {
-        im2d_render_indexed(3, GPtr::from_addr((VERTS as u32) as usize), n as u32, GPtr::from_addr((IDX as u32) as usize), g::<u32>(NIDX).read());
+        im2d_render_indexed(3, GPtr::from_addr((VERTS as u32) as usize), n as u32, GPtr::from_addr((IDX as u32) as usize), TEMP_INDICES_STORED.get());
     }
     rs(0xE, 0);
     g::<i32>(NVERTS).write(0);
@@ -206,10 +213,10 @@ fn full_screen_quad(alpha: i32) {
     for i in 0..4 {
         vtx(n + i, 0x10).cast::<u32>().write(col);
     }
-    let ni = g::<i32>(NIDX).read();
+    let ni = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     quad_indices(ni, n);
     g::<i32>(NVERTS).write(n + 4);
-    g::<i32>(NIDX).write(ni + 6);
+    TEMP_INDICES_STORED.ptr().cast::<i32>().write(ni + 6);
 }
 
 /// The 180 particle quads of [`heat_haze_fx`] (0x7019FD..0x701E79).
@@ -288,9 +295,9 @@ fn particles(alpha: i32) {
         vtx(n + 3, 4).cast::<f32>().write(xi(cy).to_f32());
         vtx(n + 3, 8).cast::<u32>().write(near_z());
         vtx(n + 3, 0xC).cast::<f32>().write(rhw());
-        let ni = g::<i32>(NIDX).read();
+        let ni = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
         quad_indices(ni, n);
-        g::<i32>(NIDX).write(ni + 6);
+        TEMP_INDICES_STORED.ptr().cast::<i32>().write(ni + 6);
         for q in 0..4 {
             vtx(n + q, 0x10).cast::<u32>().write(col);
         }

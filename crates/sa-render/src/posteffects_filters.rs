@@ -16,6 +16,25 @@ use sa_core::bindings::{get_current_time_in_cycles, get_cycles_per_millisecond, 
 use sa_core::crt::{rand_at, srand, time as crt_time};
 use sa_core::orig::at_site;
 use sa_rwcore::bindings::rw_raster_unlock;
+use crate::posteffects::BACK_BUFFER_VERTICES;
+use sa_core::light::IR_HEAT_OBJECT_COL;
+use sa_core::rdata;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static INFRARED_VISION_FILTER_RADIUS @ 0x8D50B8: f32 = 0.003;
+    pub static DARKNESS_ALPHA_DEFAULT @ 0x8D50F4: i32 = 170;
+    pub static CCTV_COLOUR @ 0x8D50FC: u32 = 0x40000000;
+    pub static DARKNESS_ALPHA @ 0x8D5204: i32 = 170;
+    /// `CPostEffects::m_fSpeedFXManualSpeedCurrentFrame` (0xC402C8).
+    pub static SPEED_FX_MANUAL @ 0xC402C8: u32 = 0;
+    pub static FOG_ANGLE @ 0xC402DC: f32 = 0.0;
+    /// `CPostEffects::Fog`'s radius and angle (0xC402E4 / 0xC402DC).
+    pub static FOG_RADIUS @ 0xC402E4: f32 = 0.0;
+    pub static NIGHT_VISION_SWITCH_ON_FX_COUNT @ 0xC40300: f32 = 0.0;
+    pub static NUMBER_OF_RESEEDS @ 0xC4031C: u32 = 0;
+}
+
 
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
@@ -24,12 +43,8 @@ orig! {
     fn store_and_set_lights_for_infrared_heat_objects() = cdecl 0x735E70 => sa_core::light::store_and_set_lights_for_infrared_vision_heat_objects;
 }
 
-/// `CPostEffects::m_fSpeedFXManualSpeedCurrentFrame` (0xC402C8).
-const SPEED_FX_MANUAL: usize = 0xC4_02C8;
 /// `CPostEffects::m_bDarknessFilter` (byte 0xC402C4), `m_DarknessFilterAlpha` (0x8D5204) and its default (0x8D50F4).
 const DARKNESS_FILTER: usize = 0xC4_02C4;
-const DARKNESS_ALPHA: usize = 0x8D_5204;
-const DARKNESS_ALPHA_DEFAULT: usize = 0x8D_50F4;
 /// `RsGlobal.maximumWidth` / `maximumHeight` (0xC17044 / 0xC17048).
 const SCREEN_W: usize = 0xC1_7044;
 const SCREEN_H: usize = 0xC1_7048;
@@ -58,7 +73,7 @@ fn fild_f32(a: usize) -> u32 {
 #[hook(addr = 0x700BE0, conv = cdecl, name = "CPostEffects::SetSpeedFXManualSpeedCurrentFrame",
        expect = "D9 44 24 04 D8 1D 50 8B 85 00", route = "L2", hazards = "none")]
 pub fn set_speed_fx_manual_speed_current_frame(v: f32) {
-    let cell = g::<f32>(SPEED_FX_MANUAL);
+    let cell = SPEED_FX_MANUAL.ptr().cast::<f32>();
     if !jp(x(v), x(gf(K_ZERO)), 5) {
         cell.write(0.0);
     } else if !x(v).fcom(x(gf(K_ONE))).test_any(0x41) {
@@ -74,9 +89,9 @@ pub fn set_speed_fx_manual_speed_current_frame(v: f32) {
        expect = "8A 44 24 04 A2 C4 02 C4 00", route = "L2", hazards = "none")]
 pub fn script_darkness_filter_switch(on: u32, alpha: i32) {
     g::<u8>(DARKNESS_FILTER).write(on as u8);
-    let a = g::<i32>(DARKNESS_ALPHA);
+    let a = DARKNESS_ALPHA.ptr();
     if alpha == -1 {
-        a.write(g::<i32>(DARKNESS_ALPHA_DEFAULT).read());
+        a.write(DARKNESS_ALPHA_DEFAULT.get());
     } else if alpha < 0 {
         a.write(0);
     } else {
@@ -102,7 +117,7 @@ pub fn darkness_filter(alpha: u32) {
 #[hook(addr = 0x7011C0, conv = cdecl, name = "CPostEffects::NightVision", expect = "D9 05 00 03 C4 00",
        route = "L2", hazards = "none")]
 pub fn night_vision(_col: u32) {
-    let flash = g::<f32>(0xC4_0300);
+    let flash = NIGHT_VISION_SWITCH_ON_FX_COUNT.ptr();
     let raster = gu(0xC4_0158);
     if !x(flash.read()).fcom(x(gf(K_ZERO))).test_any(0x41) {
         let v = x(flash.read()).fsub_m(gf(TIME_STEP));
@@ -140,15 +155,15 @@ pub fn infrared_vision_store_and_set_lights_for_heat_objects(ped: GPtr<u8>) {
     }
     let c4 = gu(0x8D_50C4);
     let c8 = gu(0x8D_50C8);
-    let bc = gu(0x8D_50BC);
+    let bc = IR_HEAT_OBJECT_COL.ptr().cast::<u32>().read();
     let c0 = gu(0x8D_50C0);
     if sa_core::field::rd::<u32>(ped, 0x530) == 0x37 {
         let d = g::<i32>(FRAME_COUNTER).read().wrapping_sub(sa_core::field::rd::<i32>(ped, 0x750));
-        let t = xi(d.wrapping_abs()).fmul_m(gf(0x85_8FC4));
-        let v = x(gf(0x8D_50BC)).fsub(t);
-        g::<f32>(0x8D_50BC).write(v.to_f32());
+        let t = xi(d.wrapping_abs()).fmul_m(rdata::ONE_OVER_10000.get());
+        let v = x(IR_HEAT_OBJECT_COL.ptr().cast::<f32>().read()).fsub(t);
+        IR_HEAT_OBJECT_COL.ptr().cast::<f32>().write(v.to_f32());
         if !v.fcom(x(gf(K_ZERO))).test_parity(5) {
-            g::<u32>(0x8D_50BC).write(0);
+            IR_HEAT_OBJECT_COL.ptr().cast::<u32>().write(0);
         }
         g::<u32>(0x8D_50C0).write(0);
         g::<f32>(0x8D_50C4).write(x(gf(0x8D_50C4)).fadd(t).to_f32());
@@ -158,7 +173,7 @@ pub fn infrared_vision_store_and_set_lights_for_heat_objects(ped: GPtr<u8>) {
     }
     store_and_set_lights_for_infrared_heat_objects();
     g::<u32>(0x8D_50C0).write(c0);
-    g::<u32>(0x8D_50BC).write(bc);
+    IR_HEAT_OBJECT_COL.ptr().cast::<u32>().write(bc);
     g::<u32>(0x8D_50C8).write(c8);
     g::<u32>(0x8D_50C4).write(c4);
 }
@@ -181,7 +196,7 @@ pub fn cctv() {
     rs_camera_begin_update(cam.read());
     let mut y = 0i32;
     let n = ftol32({
-        let h = xi(g::<i32>(SCREEN_H).read()).fmul_m(gf(0x85_9524));
+        let h = xi(g::<i32>(SCREEN_H).read()).fmul_m(rdata::ONE_OVER_448.get());
         h.fadd(h)
     });
     let step = n.wrapping_add(n);
@@ -199,7 +214,7 @@ pub fn cctv() {
     if count > 0 {
         let h = X87::from_i32(n).to_f32().to_bits();
         while count > 0 {
-            let col = gu(0x8D_50FC);
+            let col = CCTV_COLOUR.get();
             let b = u32::from(g::<u8>(0x8D_50FE).read());
             draw_quad(0, xi(y).to_f32().to_bits(), fild_f32(SCREEN_W), h, col, (col >> 8) & 0xFF, b, 0xFF, gu(0xC4_02D8));
             y = y.wrapping_add(step);
@@ -228,14 +243,14 @@ pub fn post_fog() {
     let l4 = x(half).fmul(w).to_f32();
     let h = xi(g::<i32>(SCREEN_H).read());
     let l0 = x(half).fmul(h).to_f32();
-    let lc = w.fmul_m(gf(0x86_2D68)).to_f32();
-    let l8 = h.fmul_m(gf(0x86_2D68)).to_f32();
+    let lc = w.fmul_m(rdata::TWO_THIRDS.get()).to_f32();
+    let l8 = h.fmul_m(rdata::TWO_THIRDS.get()).to_f32();
     let v = find_player_speed(-1);
     let (vx, vy, vz) = (x(sa_core::field::rd(v, 0)), x(sa_core::field::rd(v, 4)), x(sa_core::field::rd(v, 8)));
     let mag = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt();
-    let step = x(gf(TIME_STEP)).fmul_m(gf(0x85_8C84));
-    let radius = g::<f32>(FOG_RADIUS);
-    if mag.fcom(x(gf(0x85_9934))).test_any(0x41) {
+    let step = x(gf(TIME_STEP)).fmul_m(rdata::QUARTER.get());
+    let radius = FOG_RADIUS.ptr();
+    if mag.fcom(x(rdata::SIX_HUNDREDTHS.get())).test_any(0x41) {
         let r = step.fsubr_m(radius.read());
         radius.write(r.to_f32());
         if !jp(r, x(gf(K_ZERO)), 5) {
@@ -244,8 +259,8 @@ pub fn post_fog() {
     } else {
         let r = step.fadd_m(radius.read());
         radius.write(r.to_f32());
-        if !r.fcom(x(gf(0x85_8970))).test_any(0x41) {
-            g::<u32>(FOG_RADIUS).write(0x4320_0000);
+        if !r.fcom(x(rdata::ONE_HUNDRED_SIXTY.get())).test_any(0x41) {
+            FOG_RADIUS.ptr().cast::<u32>().write(0x4320_0000);
         }
     }
     let f20 = x(l0).fmul_m(half).to_f32();
@@ -256,27 +271,24 @@ pub fn post_fog() {
     // `(sin, cos)` of each quad's angle on the stack; `ky` / `kx` are the per-ring y / x radii
     let ring = |neg: bool, ky: f32, kx: f32| {
         for i in 0..10 {
-            let mut a = xi(i).fmul_m(gf(0x86_3204)).fadd_m(gf(FOG_ANGLE));
+            let mut a = xi(i).fmul_m(rdata::THIRTY_SIX.get()).fadd_m(FOG_ANGLE.get());
             if neg {
                 a = a.fchs();
             }
-            let a = a.fmul_m(gf(0x85_95EC));
+            let a = a.fmul_m(rdata::PI_OVER_180.get());
             let py = a.fsin().fmul(x(ky).fadd_m(radius.read())).fadd_m(l0).fsub_m(f18).to_f32();
             let px = a.fcos().fmul(x(kx).fadd_m(radius.read())).fadd_m(l4).fsub_m(f1c).to_f32();
             draw_quad(px.to_bits(), py.to_bits(), lc.to_bits(), l8.to_bits(), r, gg, b, 0xB, raster);
         }
     };
     ring(false, f20, f24);
-    let k7 = gf(0x85_8CB0);
+    let k7 = rdata::SEVEN_TENTHS.get();
     ring(true, x(l0).fmul_m(k7).to_f32(), x(l4).fmul_m(k7).to_f32());
-    let a = x(gf(TIME_STEP)).fmul_m(gf(0x85_F0A0)).fadd_m(gf(FOG_ANGLE));
-    g::<f32>(FOG_ANGLE).write(a.to_f32());
+    let a = x(gf(TIME_STEP)).fmul_m(rdata::ONE_SIXTH.get()).fadd_m(FOG_ANGLE.get());
+    FOG_ANGLE.set(a.to_f32());
     rs_restore();
 }
 
-/// `CPostEffects::Fog`'s radius and angle (0xC402E4 / 0xC402DC).
-const FOG_RADIUS: usize = 0xC4_02E4;
-const FOG_ANGLE: usize = 0xC4_02DC;
 
 /// A word of `CTimeCycle::m_CurrentColours`' sky-bottom colour (0xB7C4CA + `o`), zero-extended.
 fn sky_bottom(o: usize) -> u32 {
@@ -317,7 +329,7 @@ pub fn infrared_vision(colour: u32, main: u32) {
     rs_set_immediate();
     rw_render_state_set(0xA, 2);
     rw_render_state_set(0xB, 2);
-    let step = x(gf(0x8D_50B8)).fmul_m(gf(0x85_8628)).to_f32();
+    let step = x(INFRARED_VISION_FILTER_RADIUS.get()).fmul_m(rdata::HUNDRED.get()).to_f32();
     let (r, gg, b) = (colour, (colour >> 8) | (main << 24), (colour >> 16) | (main << 16));
     for j in 1..=4 {
         set_front_buffer_uvs();
@@ -358,7 +370,7 @@ pub fn set_filter_main_colour(_raster: u32, colour: u32) {
     }
     rw_render_state_set(0xA, 2);
     rw_render_state_set(0xB, 7);
-    crate::mvpd_r3::im2d_render_indexed(3, g(0xC4_00D8), 4, g(0x8D_5174), 6);
+    crate::mvpd_r3::im2d_render_indexed(3, BACK_BUFFER_VERTICES.ptr().cast(), 4, g(0x8D_5174), 6);
     rw_render_state_set(0xE, 0);
     rw_render_state_set(6, 1);
     rw_render_state_set(8, 1);
@@ -393,7 +405,7 @@ pub fn grain(strength: u32, update: u32) {
         for _ in 0..0x10000 {
             n += 1;
             if n >= 100 {
-                let reseeds = g::<u32>(0xC4_031C);
+                let reseeds = NUMBER_OF_RESEEDS.ptr();
                 reseeds.write(reseeds.read().wrapping_add(1));
                 let ms = gu(TIME_MS);
                 n = 0;
@@ -412,9 +424,9 @@ pub fn grain(strength: u32, update: u32) {
     rs_set_immediate();
     rw_render_state_set(2, 1);
     rw_render_state_set(9, 2);
-    let mut ux = x(gf(0x85_8CE8));
+    let mut ux = x(rdata::ONE_AND_A_HALF.get());
     if g::<i32>(SCREEN_W).read() > 0x280 {
-        ux = xi(g::<i32>(SCREEN_W).read()).fmul_m(gf(0x85_9520)).fmul_m(gf(0x85_8CE8));
+        ux = xi(g::<i32>(SCREEN_W).read()).fmul_m(rdata::ONE_OVER_640.get()).fmul_m(rdata::ONE_AND_A_HALF.get());
     }
     let h = fild_f32(SCREEN_H);
     let w = fild_f32(SCREEN_W);

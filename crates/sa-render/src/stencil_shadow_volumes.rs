@@ -13,7 +13,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{g, rd, wr, x};
+use crate::common::{rd, wr, x};
 
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::matrix_invert;
@@ -30,16 +30,21 @@ orig! {
     fn toggle_edge(edges: GPtr<u8>, count: GPtr<u16>, a: u16, b: u16) = reg("args = ecx edx di stack; keep = ecx edx") 0x70FA70 => crate::harness5::toggle_edge;
 }
 
-/// `s_ShadowTrianglePointsUnk` (edge pairs, 0xC6A170), `s_ShadowTrianglePoints` (0xC6A174),
-/// `s_TransformedShadowTrianglePoints` (0xC6A178), `s_SunPosNrm` (CVector, 0x8D5244)
-const EDGES: usize = 0xC6A170;
-const POINTS: usize = 0xC6A174;
-const TPOINTS: usize = 0xC6A178;
-const SUN: usize = 0x8D5244;
-/// 60.0f (0x858B34): the object extrusion length
-const K_OBJECT_LEN: usize = 0x858B34;
 
 use sa_core::field::rd3f as v3;
+use crate::stencilshadows::SUN_DIRECTION;
+use crate::stencilshadows::WORK_BUFFERS;
+use sa_core::rdata;
+use sa_world::views::Object;
+use sa_core::views::Entity;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static POINTS @ 0xC6A174: u32 = 0;
+    pub static TPOINTS @ 0xC6A178: u32 = 0;
+}
+
 fn put(dst: GPtr<u8>, v: [f32; 3]) {
     for (k, c) in v.iter().enumerate() {
         wr::<u32>(dst, 4 * k as isize, c.to_bits());
@@ -51,25 +56,25 @@ fn pt(base: u32, i: u16) -> GPtr<u8> {
 
 /// The shared body (spec steps 2-8): `len` is the extrusion length (a stack local for vehicles, the global 60.0f for
 /// objects), `bike` enables the bike lean matrix.
-fn build_volume(obj: GPtr<u8>, len: f32, bike: bool) -> u8 {
-    let e = rd::<GPtr<u8>>(obj, 0);
-    let cd = rd::<GPtr<u8>>(entity_get_col_model(e), 0x2C);
-    if cd.is_null() || rd::<i32>(cd, 0x20) != i32::from(rd::<i16>(obj, 4)) {
+fn build_volume(obj: Object, len: f32, bike: bool) -> u8 {
+    let e = Entity::from(rd::<GPtr<u8>>(obj.into(), 0));
+    let cd = rd::<GPtr<u8>>(entity_get_col_model(e.into()), 0x2C);
+    if cd.is_null() || rd::<i32>(cd, 0x20) != i32::from(rd::<i16>(obj.into(), 4)) {
         return 0;
     }
-    if rd::<u32>(e, 0x14) == 0 {
+    if rd::<u32>(e.into(), 0x14) == 0 {
         placeable_allocate_matrix(e.into());
-        simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+        simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
     }
-    let mut m = rd::<GPtr<u8>>(e, 0x14);
-    if bike && rd::<u8>(e, 0x36) & 7 == 2 && rd::<u32>(e, 0x590) == 9 {
-        bike_calculate_lean_matrix(e);
-        m = e.byte_add(0x5CC);
+    let mut m = e.matrix().get();
+    if bike && rd::<u8>(e.into(), 0x36) & 7 == 2 && rd::<u32>(e.into(), 0x590) == 9 {
+        bike_calculate_lean_matrix(e.into());
+        m = e.ptr().byte_add(0x5CC).into();
     }
     let mut inv = [0u32; 0x12];
     let invp: GPtr<u8> = GPtr::from_raw(inv.as_mut_ptr()).cast();
-    matrix_invert(m, invp);
-    let sun = v3(GPtr::from_addr(SUN));
+    matrix_invert(m.into(), invp);
+    let sun = v3(SUN_DIRECTION.ptr().cast());
     let mut zero = [0f32; 3];
     let mut sunv = sun;
     let mut o = [0f32; 3];
@@ -78,32 +83,32 @@ fn build_volume(obj: GPtr<u8>, len: f32, bike: bool) -> u8 {
     let o = v3(op);
     let sp = matrix_mul_vec(GPtr::from_raw(s.as_mut_ptr()).cast(), invp, GPtr::from_raw(sunv.as_mut_ptr()).cast());
     let s = v3(sp);
-    wr::<u32>(obj, 0xC, 0);
+    wr::<u32>(obj.into(), 0xC, 0);
     let dz = x(s[2]).fsub_m(o[2]).to_f32();
     let dy = x(s[1]).fsub_m(o[1]).to_f32();
     let dx = x(s[0]).fsub_m(o[0]).to_f32();
     let mut edge_count: u16 = 0;
     let ecp: GPtr<u16> = GPtr::from_raw(&mut edge_count);
-    let edges = g::<GPtr<u8>>(EDGES).read();
-    let pts = g::<u32>(POINTS).read();
-    let tpts = g::<u32>(TPOINTS).read();
+    let edges = WORK_BUFFERS.ptr().cast::<GPtr<u8>>().read();
+    let pts = POINTS.get();
+    let tpts = TPOINTS.get();
     let nv = rd::<i32>(cd, 0x24);
     for i in 0..nv {
         col_data_get_shad_triangle_point(cd, GPtr::from_addr(pts.wrapping_add((i as u32).wrapping_mul(12)) as usize), i);
     }
-    transform_points(GPtr::from_addr(tpts as usize), nv as u32, m, GPtr::from_addr(pts as usize));
-    let faces = i32::from(rd::<i16>(obj, 4));
+    transform_points(GPtr::from_addr(tpts as usize), nv as u32, m.into(), GPtr::from_addr(pts as usize));
+    let faces = i32::from(rd::<i16>(obj.into(), 4));
     let ext = |l: f32| [x(sun[0]).fmul_m(l), x(sun[1]).fmul_m(l), x(sun[2]).fmul_m(l)];
     let append = |vs: &[[f32; 3]]| -> bool {
-        let n = rd::<i32>(obj, 0xC);
-        if n + vs.len() as i32 >= rd::<i32>(obj, 8) {
+        let n = rd::<i32>(obj.into(), 0xC);
+        if n + vs.len() as i32 >= rd::<i32>(obj.into(), 8) {
             return false;
         }
-        let base = rd::<u32>(obj, 0x10).wrapping_add((n as u32).wrapping_mul(12));
+        let base = rd::<u32>(obj.into(), 0x10).wrapping_add((n as u32).wrapping_mul(12));
         for (k, v) in vs.iter().enumerate() {
             put(GPtr::from_addr(base.wrapping_add(12 * k as u32) as usize), *v);
         }
-        wr::<i32>(obj, 0xC, n + vs.len() as i32);
+        wr::<i32>(obj.into(), 0xC, n + vs.len() as i32);
         true
     };
     let mut j = 0;
@@ -172,8 +177,8 @@ fn build_volume(obj: GPtr<u8>, len: f32, bike: bool) -> u8 {
 #[hook(addr = 0x70fae0, conv = cdecl, name = "CStencilShadows::RenderForVehicle", expect = "64 A1 00 00 00 00",
        unverified = "mvpm-render-5-r", route = "L2", hazards = "ax-al-return,heap-writes", recs = "driving,grove-walk",
        note = "ToggleEdge is a register-convention callee (ECX, EDX, DI, stack); the inverse CMatrix lives on the Rust stack")]
-pub fn render_for_vehicle(obj: GPtr<u8>) -> u8 {
-    let e = rd::<GPtr<u8>>(obj, 0);
+pub fn render_for_vehicle(obj: Object) -> u8 {
+    let e = rd::<GPtr<u8>>(obj.into(), 0);
     let big = rd::<u8>(e, 0x36) & 7 == 2 && matches!(rd::<u32>(e, 0x594), 3 | 4);
     let len = if big { 40.0f32 } else { 5.0 };
     build_volume(obj, len, true)
@@ -185,7 +190,7 @@ pub fn render_for_vehicle(obj: GPtr<u8>) -> u8 {
        route = "L2", hazards = "ax-al-return,heap-writes", recs = "grove-walk",
        note = "ToggleEdge is a register-convention callee (ECX, EDX, DI, stack); the inverse CMatrix lives on the Rust stack")]
 pub fn render_for_object(obj: GPtr<u8>) -> u8 {
-    build_volume(obj, g::<f32>(K_OBJECT_LEN).read(), false)
+    build_volume(obj.into(), rdata::SIXTY.get(), false)
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_RENDER_FOR_VEHICLE, HOOK_RENDER_FOR_OBJECT];

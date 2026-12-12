@@ -20,6 +20,10 @@ use sa_core::bindings::{
 };
 use sa_stream::bindings::remove_txd_slot;
 use sa_world::bindings::fx_prt_mult_ctor;
+use sa_core::rdata;
+use crate::views::FxSystemBp;
+use crate::views::FxManager;
+use sa_core::view::View;
 
 orig! {
     /// `FxMemoryPool_c::~FxMemoryPool_c()` (0x4A9C20, a lone `ret`)
@@ -27,7 +31,7 @@ orig! {
     /// `List_c::GetItemOffset(bool fromHead, int32 n)` (0x4A9010)
     fn list_get_item_offset(this: GPtr<u8>, from_head: u32, n: i32) -> GPtr<u8> = thiscall 0x4A9010 => unported;
     /// `FxSystemBP_c::FreePrtFromSystem(FxSystem_c*)` (0x4AA1B0)
-    fn system_bp_free_prt_from_system(this: GPtr<u8>, sys: GPtr<u8>) -> u8 = thiscall 0x4AA1B0 => system_bp_free_prt_from_system_port;
+    fn system_bp_free_prt_from_system(this: GPtr<u8>, sys: GPtr<u8>) -> u8 = thiscall 0x4AA1B0 => crate::views::FxSystemBp::free_prt_from_system_port;
     /// `FxPrimBP_c` virtual slot 0x18: `FreePrtFromSystem(FxSystem_c*)` (as `FxSystemBP_c::FreePrtFromSystem` calls it)
     fn prim_bp_vfree_prt(this: GPtr<u8>, sys: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
     /// `FxMemoryPool_c::Exit()` (0x4A9C80)
@@ -124,26 +128,29 @@ pub fn fx_manager_free_up_particle(this: GPtr<u8>) {
     }
 }
 
-/// `FxManager_c::Exit()` (0x4A9A10): every system of the list +0xC destroyed (next +4 read first), the list +0
-/// emptied, +0x18 = 0, the particle list +0x1C emptied, the FX txd slot (+0x28) removed, the eight pooled matrices
-/// (+0x8C..) destroyed, then the memory pool's (+0xAC) `Exit` (a tail jump).
-#[hook(addr = 0x4A9A10, conv = thiscall, name = "FxManager_c::Exit", expect = "53 56 8B F1 8B 46 0C",
-       this = "FxManager_c", route = "L2", hazards = "heap-writes")]
-pub fn fx_manager_exit(this: GPtr<u8>) {
-    let mut s: GPtr<u8> = rd(this, 0xC);
-    while !s.is_null() {
-        let next: GPtr<u8> = rd(s, 4);
-        destroy_fx_system(this, s);
-        s = next;
+#[hook]
+impl FxManager {
+    /// `FxManager_c::Exit()` (0x4A9A10): every system of the list +0xC destroyed (next +4 read first), the list +0
+    /// emptied, +0x18 = 0, the particle list +0x1C emptied, the FX txd slot (+0x28) removed, the eight pooled matrices
+    /// (+0x8C..) destroyed, then the memory pool's (+0xAC) `Exit` (a tail jump).
+    #[hook(addr = 0x4A9A10, conv = thiscall, name = "FxManager_c::Exit", expect = "53 56 8B F1 8B 46 0C",
+           this = "FxManager_c", route = "L2", hazards = "heap-writes")]
+    pub fn exit(self) {
+        let mut s: GPtr<u8> = rd(self.into(), 0xC);
+        while !s.is_null() {
+            let next: GPtr<u8> = rd(s, 4);
+            destroy_fx_system(self.into(), s);
+            s = next;
+        }
+        list_remove_all(self.into());
+        wr::<u32>(self.into(), 0x18, 0);
+        list_remove_all(self.ptr().byte_add(0x1C));
+        remove_txd_slot(rd(self.into(), 0x28));
+        for i in 0..8isize {
+            rw_matrix_destroy(rd(self.into(), 0x8C + 4 * i));
+        }
+        memory_pool_exit(self.ptr().byte_add(0xAC));
     }
-    list_remove_all(this);
-    wr::<u32>(this, 0x18, 0);
-    list_remove_all(this.byte_add(0x1C));
-    remove_txd_slot(rd(this, 0x28));
-    for i in 0..8isize {
-        rw_matrix_destroy(rd(this, 0x8C + 4 * i));
-    }
-    memory_pool_exit(this.byte_add(0xAC));
 }
 
 /// `FxMemoryPool_c::Exit()` (0x4A9C80): `CMemoryMgr::Free(base)` when the base (+0) is set.
@@ -156,20 +163,23 @@ pub fn fx_memory_pool_exit(this: GPtr<u8>) {
     }
 }
 
-/// `FxSystemBP_c::FreePrtFromSystem(FxSystem_c*)` (0x4AA1B0): the first primitive blueprint (array +0x1C, count the
-/// signed byte +0x1B) whose virtual `FreePrtFromSystem` (slot 0x18) frees one gives true (AL = 1); else false.
-#[hook(addr = 0x4AA1B0, conv = thiscall, name = "FxSystemBP_c::FreePrtFromSystem", expect = "53 56 57 8B F9",
-       this = "FxSystemBP_c", route = "L2", hazards = "heap-writes")]
-pub fn system_bp_free_prt_from_system_port(this: GPtr<u8>, sys: GPtr<u8>) -> u8 {
-    let mut i = 0i32;
-    while i < i32::from(rd::<i8>(this, 0x1B)) {
-        let prims: GPtr<u8> = rd(this, 0x1C);
-        if prim_bp_vfree_prt(rd(prims, 4 * i as isize), sys) != 0 {
-            return 1;
+#[hook]
+impl FxSystemBp {
+    /// `FxSystemBP_c::FreePrtFromSystem(FxSystem_c*)` (0x4AA1B0): the first primitive blueprint (array +0x1C, count the
+    /// signed byte +0x1B) whose virtual `FreePrtFromSystem` (slot 0x18) frees one gives true (AL = 1); else false.
+    #[hook(addr = 0x4AA1B0, conv = thiscall, name = "FxSystemBP_c::FreePrtFromSystem", expect = "53 56 57 8B F9",
+           this = "FxSystemBP_c", route = "L2", hazards = "heap-writes")]
+    pub fn free_prt_from_system(self, sys: GPtr<u8>) -> u8 {
+        let mut i = 0i32;
+        while i < i32::from(self.num_prims().read() as i8) {
+            let prims: GPtr<u8> = rd(self.into(), 0x1C);
+            if prim_bp_vfree_prt(rd(prims, 4 * i as isize), sys) != 0 {
+                return 1;
+            }
+            i += 1;
         }
-        i += 1;
+        0
     }
-    0
 }
 
 /// `FxEmitterBP_c::FreePrtFromPrim(FxSystem_c*)` (0x4A2510, virtual slot 0x18): the first particle of the list
@@ -222,7 +232,7 @@ pub fn fx_create_mat_from_vec(_this: GPtr<u8>, m: GPtr<u8>, pos: GPtr<u8>, dir: 
     let up = m.byte_add(0x10);
     rw_v3d_normalize(up, up);
     let k0 = gf(0x858B50);
-    let km1 = gf(0x858C1C);
+    let km1 = rdata::MINUS_ONE.get();
     let f = |o: isize| rd::<f32>(m, o);
     let mut s = Fpu::new();
     s.fld(f(0x18));
@@ -301,14 +311,14 @@ pub fn fx_add_tyre_burst(this: GPtr<u8>, pos: GPtr<u8>, vel: GPtr<u8>) {
     let mp: GPtr<u8> = GPtr::from_raw(mult.as_mut_ptr()).cast();
     fx_prt_mult_ctor(mp, 1.0, 1.0, 1.0, f32::from_bits(0x3ECC_CCCD), f32::from_bits(0x3DF5_C28F), 0.0, f32::from_bits(0x3DCC_CCCD));
     for i in 0..4 {
-        let t = xi(i).fmul_m(gf(0x858C28)).to_f32();
+        let t = xi(i).fmul_m(rdata::ONE_TWENTIETH.get()).to_f32();
         fx_add_particle(rd(this, FX_TYRE_BURST), pos, vel, t.to_bits(), mp, 0xBF80_0000, f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
     }
 }
 
 /// `rand() % 10000` (`cdq; idiv`) at its original return address, times 0.0001 (0x858FC4), on the x87 stack.
 fn r_unit(site: u32) -> sa_math::x87::X87 {
-    xi(rand_at(site).wrapping_rem(10000)).fmul_m(gf(0x858FC4))
+    xi(rand_at(site).wrapping_rem(10000)).fmul_m(rdata::ONE_OVER_10000.get())
 }
 
 /// `Fx_c::AddWood(CVector& pos, CVector& dir, int32 amount, float brightness)` (0x49EE10): within the camera test,
@@ -333,16 +343,16 @@ pub fn fx_add_wood(this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, amount: i32, br
     let mf = |o: isize, v: f32| wr::<f32>(mp, o, v);
     let mut vel = [0f32; 3];
     loop {
-        mf(0, r_unit(0x49_EEA5).fmul_m(gf(0x85A6F8)).fadd_m(gf(0x859020)).to_f32());
-        mf(4, r_unit(0x49_EED0).fmul_m(gf(0x85A6F4)).fadd_m(gf(0x85A6F0)).to_f32());
-        mf(8, r_unit(0x49_EEFB).fmul_m(gf(0x85A6EC)).fadd_m(gf(0x858CEC)).to_f32());
-        mf(0x10, r_unit(0x49_EF26).fmul_m(gf(0x858C24)).fadd_m(gf(0x858CB0)).to_f32());
-        let k4 = gf(0x858B90);
+        mf(0, r_unit(0x49_EEA5).fmul_m(rdata::ZERO_POINT_120000005.get()).fadd_m(rdata::THIRTEEN_HUNDREDTHS.get()).to_f32());
+        mf(4, r_unit(0x49_EED0).fmul_m(rdata::ZERO_POINT_030000009.get()).fadd_m(rdata::TWELVE_HUNDREDTHS.get()).to_f32());
+        mf(8, r_unit(0x49_EEFB).fmul_m(rdata::THREE_HUNDREDTHS_85A6EC.get()).fadd_m(rdata::ONE_OVER_25.get()).to_f32());
+        mf(0x10, r_unit(0x49_EF26).fmul_m(rdata::THREE_TENTHS.get()).fadd_m(rdata::SEVEN_TENTHS.get()).to_f32());
+        let k4 = rdata::FOUR.get();
         for (i, v) in vel.iter_mut().enumerate() {
             *v = x(rd::<f32>(dir, 4 * i as isize)).fmul_m(k4).to_f32();
         }
         for (i, site) in [0x49_EF77u32, 0x49_EFA6, 0x49_EFD5].into_iter().enumerate() {
-            vel[i] = r_unit(site).fmul_m(k4).fsub_m(gf(0x858CA0)).fadd_m(vel[i]).to_f32();
+            vel[i] = r_unit(site).fmul_m(k4).fsub_m(rdata::TWO.get()).fadd_m(vel[i]).to_f32();
         }
         let vp: GPtr<u8> = GPtr::from_raw(vel.as_mut_ptr()).cast();
         fx_add_particle(rd(this, FX_WOOD), pos, vp, 0, mp, 0xBF80_0000, brightness, f32::from_bits(0x3F19_999A), 0);
@@ -361,7 +371,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_FX_MANAGER_FREE_UP_PARTICLE,
     HOOK_FX_MANAGER_EXIT,
     HOOK_FX_MEMORY_POOL_EXIT,
-    HOOK_SYSTEM_BP_FREE_PRT_FROM_SYSTEM_PORT,
+    HOOK_FX_SYSTEM_BP_FREE_PRT_FROM_SYSTEM,
     HOOK_EMITTER_BP_FREE_PRT_FROM_PRIM,
     HOOK_FX_SYSTEM_SET_MUST_CREATE_PRTS,
     HOOK_FX_CREATE_MAT_FROM_VEC,

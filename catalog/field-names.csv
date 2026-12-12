@@ -137,3 +137,29 @@ sVehAnimGroupInOutTiming,,VehAnimGroupInOutTiming,,,"the door open / close times
 BoneInfo_t,,BoneInfo,,,"the tag, parent tag, pose rotation and rotation limits of one IK bone (BoneNode_c::GetLimits 0x616BF0 reads ms_boneInfos)"
 CFire,@0x0,flags,flags,FireFlags,"CFire::Extinguish 0x5393F0 tests bit 0 (active) of the byte at +0 and stores it back & 0xF6 | 0x10"
 IKChain_c,m_UpdateTarget,needs_target_update,,,"IKChain_c::UpdateTarget 0x617E50 stores its argument here and IKChain_c::MoveBonesToTarget 0x6178B0 refreshes the target while it is set (the field would shadow the method)"
+Fx_c,,Fx,,,"the effect system's front end, g_fx 0xA9AE00 (Fx_c::Init 0x49EA90, Fx_c::Update 0x49E640)"
+FxManager_c,,FxManager,,,"the effect manager, g_fxMan 0xA9AE80 (FxManager_c::Update 0x4A9A80)"
+FxManager_c,m_FxSystemBPs,system_blueprints,,,"FxManager_c::FindFxSystemBP 0x4A9360 walks the blueprint list at +0"
+FxInfo_c,,FxInfo,,,one keyed info of an effect prim (FxInfoManager_c +0x4 holds them)
+FxInfoManager_c,,FxInfoManager,,,the infos of one effect prim (FxPrimBP_c +0x2C)
+FxMemoryPool_c,,FxMemoryPool,,,the effect manager's bump allocator (FxManager_c +0xAC; FxMemoryPool_c::GetMem 0x4A9CA0)
+FxFrustumInfo_c,,FxFrustumInfo,,,the camera frustum the effect manager culls against (FxManager_c +0x34)
+FxSphere_c,,FxSphere,,,an effect's bounding sphere (FxSystemBP_c +0x20)
+FxBox_c,,FxBox,,,an axis-aligned box of the effect code
+FxPlane_c,,FxPlane,,,one plane of the effect frustum (FxFrustumInfo_c)
+FxPrimBP_c,,FxPrimBp,,,the blueprint of one effect prim (FxSystemBP_c +0x1C lists them)
+FxPrim_c,,FxPrim,,,one live effect prim (FxSystem_c's prims)
+FxEmitterBP_c,,FxEmitterBp,,,the blueprint of a particle emitter prim (an FxPrimBP_c)
+FxEmitter_c,,FxEmitter,,,a live particle emitter prim (an FxPrim_c)
+FxEmitterPrt_c,,FxEmitterPrt,,,one emitter particle (FxManager_c +0x18)
+FxPrtMult_c,,FxPrtMult,,,"the colour, size and life multipliers of FxSystem_c::AddParticle 0x4AA440"
+FxSystemBP_c,,FxSystemBp,,,the blueprint of an effect system (FxManager_c +0 lists them)
+MovementInfo_t,,MovementInfo,,,the per-particle movement of FxInfoManager_c::ProcessMovementInfo 0x4A4A10
+EmissionInfo_t,,EmissionInfo,,,the emission parameters of FxInfoManager_c::ProcessEmissionInfo 0x4A4960
+RenderInfo_t,,RenderInfo,,,the render parameters of FxInfoManager_c::ProcessRenderInfo 0x4A4A80
+ProcSurfaceInfo_c,,ProcSurfaceInfo,,,one surface entry of the procedural objects (ProcObjectMan_c +0x8 holds 128)
+ProcObjectMan_c,,ProcObjectMan,,,"the procedural object manager, g_procObjMan 0xBB7CB0"
+C3dMarker,,Marker3d,,,one 3D marker (C3dMarker::Render 0x7223D0)
+C3dMarker,m_DistToCam2D,dist_to_cam_2d,,,the marker's 2D distance to the camera (gta-reversed m_DistToCam2D; the generated name split the 2D)
+D3DIndexDataBuffer,,D3dIndexDataBuffer,,,the D3D9 index buffer pool of the RW driver
+D3DTextureBuffer,,D3dTextureBuffer,,,the D3D9 texture pool of the RW driver

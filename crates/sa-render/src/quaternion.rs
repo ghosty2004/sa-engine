@@ -10,18 +10,22 @@ use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
 use crate::common::{jp, rd, wr, x};
+use crate::views::Quaternion;
 
-/// `CQuaternion::Set(const RwV3d& axis, float angle)` (0x59C600, thiscall, `ret 8`): h = angle * 0.5;
-/// xyz = `sin(h) * axis`, w = `cos(h)` (FSIN/FCOS of the unrounded h).
-#[hook(addr = 0x59C600, conv = thiscall, name = "CQuaternion::Set", this = "CQuaternion", expect = "D9 44 24 08 8B 44 24 04",
-       route = "L2", hazards = "x87-transcendental", note = "FSIN/FCOS")]
-pub fn quaternion_set(this: GPtr<u8>, axis: GPtr<u8>, angle: f32) {
-    let h = x(angle).fmul_m(f32::from_bits(0x3F00_0000));
-    let s = h.fsin();
-    wr::<f32>(this, 0, s.fmul_m(rd::<f32>(axis, 0)).to_f32());
-    wr::<f32>(this, 4, s.fmul_m(rd::<f32>(axis, 4)).to_f32());
-    wr::<f32>(this, 8, s.fmul_m(rd::<f32>(axis, 8)).to_f32());
-    wr::<f32>(this, 0xC, h.fcos().to_f32());
+#[hook]
+impl Quaternion {
+    /// `CQuaternion::Set(const RwV3d& axis, float angle)` (0x59C600, thiscall, `ret 8`): h = angle * 0.5;
+    /// xyz = `sin(h) * axis`, w = `cos(h)` (FSIN/FCOS of the unrounded h).
+    #[hook(addr = 0x59C600, conv = thiscall, name = "CQuaternion::Set", this = "CQuaternion", expect = "D9 44 24 08 8B 44 24 04",
+           route = "L2", hazards = "x87-transcendental", note = "FSIN/FCOS")]
+    pub fn set(self, axis: GPtr<u8>, angle: f32) {
+        let h = x(angle).fmul_m(f32::from_bits(0x3F00_0000));
+        let s = h.fsin();
+        self.imag().x().write(s.fmul_m(rd::<f32>(axis, 0)).to_f32());
+        self.imag().y().write(s.fmul_m(rd::<f32>(axis, 4)).to_f32());
+        self.imag().z().write(s.fmul_m(rd::<f32>(axis, 8)).to_f32());
+        self.real().write(h.fcos().to_f32());
+    }
 }
 
 /// `CQuaternion::Slerp(const CQuaternion& from, const CQuaternion& to, float halfTheta, float
@@ -30,29 +34,32 @@ pub fn quaternion_set(this: GPtr<u8>, axis: GPtr<u8>, angle: f32) {
 /// second weight is negated: `a = sin((1 - t) * ht) * inv`, `b = ±sin(ht * t) * inv`; x = `a f.x + b
 /// t.x`, y/z/w = `b t.c + a f.c`.
 #[allow(clippy::too_many_arguments)]
-#[hook(addr = 0x59C300, conv = thiscall, name = "CQuaternion::Slerp", this = "CQuaternion", expect = "D9 44 24 0C D8 1D 50 8B 85 00",
-       route = "L2", hazards = "x87-transcendental,stack-residue",
-       note = "FSIN; writes pi - halfTheta into its own argument slot")]
-pub fn quaternion_slerp(this: GPtr<u8>, from: GPtr<u8>, to: GPtr<u8>, half_theta: f32, sin_inv: f32, t: f32) {
-    if !jp(x(half_theta), X87::zero(), 0x44) {
-        for o in [0isize, 4, 8, 0xC] {
-            wr::<u32>(this, o, rd::<u32>(to, o));
+#[hook]
+impl Quaternion {
+    #[hook(addr = 0x59C300, conv = thiscall, name = "CQuaternion::Slerp", this = "CQuaternion", expect = "D9 44 24 0C D8 1D 50 8B 85 00",
+           route = "L2", hazards = "x87-transcendental,stack-residue",
+           note = "FSIN; writes pi - halfTheta into its own argument slot")]
+    pub fn slerp(self, from: GPtr<u8>, to: GPtr<u8>, half_theta: f32, sin_inv: f32, t: f32) {
+        if !jp(x(half_theta), X87::zero(), 0x44) {
+            for o in [0isize, 4, 8, 0xC] {
+                wr::<u32>(self.into(), o, rd::<u32>(to, o));
+            }
+            return;
         }
-        return;
-    }
-    let (a, b) = if !x(half_theta).fcom(x(f32::from_bits(0x3FC9_0FDB))).test_any(0x41) {
-        let ht = x(f32::from_bits(0x4049_0FDB)).fsub_m(half_theta).to_f32();
-        let a = X87::one().fsub_m(t).fmul_m(ht).fsin().fmul_m(sin_inv);
-        let b = x(ht).fmul_m(t).fsin().fmul_m(sin_inv).fchs();
-        (a, b)
-    } else {
-        let a = X87::one().fsub_m(t).fmul_m(half_theta).fsin().fmul_m(sin_inv);
-        let b = x(half_theta).fmul_m(t).fsin().fmul_m(sin_inv);
-        (a, b)
-    };
-    wr::<f32>(this, 0, a.fmul_m(rd::<f32>(from, 0)).fadd(b.fmul_m(rd::<f32>(to, 0))).to_f32());
-    for o in [4isize, 8, 0xC] {
-        wr::<f32>(this, o, b.fmul_m(rd::<f32>(to, o)).fadd(a.fmul_m(rd::<f32>(from, o))).to_f32());
+        let (a, b) = if !x(half_theta).fcom(x(f32::from_bits(0x3FC9_0FDB))).test_any(0x41) {
+            let ht = x(f32::from_bits(0x4049_0FDB)).fsub_m(half_theta).to_f32();
+            let a = X87::one().fsub_m(t).fmul_m(ht).fsin().fmul_m(sin_inv);
+            let b = x(ht).fmul_m(t).fsin().fmul_m(sin_inv).fchs();
+            (a, b)
+        } else {
+            let a = X87::one().fsub_m(t).fmul_m(half_theta).fsin().fmul_m(sin_inv);
+            let b = x(half_theta).fmul_m(t).fsin().fmul_m(sin_inv);
+            (a, b)
+        };
+        self.imag().x().write(a.fmul_m(rd::<f32>(from, 0)).fadd(b.fmul_m(rd::<f32>(to, 0))).to_f32());
+        for o in [4isize, 8, 0xC] {
+            wr::<f32>(self.into(), o, b.fmul_m(rd::<f32>(to, o)).fadd(a.fmul_m(rd::<f32>(from, o))).to_f32());
+        }
     }
 }
 

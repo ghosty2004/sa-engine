@@ -11,6 +11,14 @@ use sa_core::{hook, orig};
 use crate::common::{g, rd, x, xi};
 use sa_core::bindings::rw_im2d_render_primitive;
 
+sa_core::globals! {
+    list GLOBALS;
+    pub static LINEAR_FILTER @ 0x8D510A: u8 = 1;
+    pub static STRIP_COPY_MODE @ 0x8D510B: u8 = 1;
+    pub static DEBUG @ 0xC402CD: u8 = 0;
+}
+
+
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -18,9 +26,6 @@ orig! {
 
 const CAMERA: usize = 0xC1_703C;
 const FRONT_BUFFER: usize = 0xC4_02D8;
-const DEBUG: usize = 0xC4_02CD;
-const LINEAR_FILTER: usize = 0x8D_510A;
-const STRIP_COPY_MODE: usize = 0x8D_510B;
 const FILTER_U_CORRECTION: usize = 0x8D_511C;
 const FILTER_V_CORRECTION: usize = 0x8D_5120;
 const PIXELS_X: usize = 0xC4_0314;
@@ -117,7 +122,7 @@ pub fn post_radiosity(limit: u32, filter_passes: u32, render_passes: u32, intens
     vtx(0, 0x24).write(0);
     put(0, 0x34, 1.0);
     put(0, 0x30, 1.0);
-    let (sx, sy) = if g::<u8>(STRIP_COPY_MODE).read() == 0 {
+    let (sx, sy) = if STRIP_COPY_MODE.get() == 0 {
         (w, h)
     } else {
         (gi(SCREEN_WIDTH), gi(SCREEN_HEIGHT))
@@ -162,9 +167,9 @@ pub fn post_radiosity(limit: u32, filter_passes: u32, render_passes: u32, intens
     vtx(n, 0x2C).write(subtract);
     if render_passes > 0 {
         flush();
-        rs(9, if g::<u8>(LINEAR_FILTER).read() != 0 { 2 } else { 3 });
+        rs(9, if LINEAR_FILTER.get() != 0 { 2 } else { 3 });
         let (screen_w, screen_h) = (gi(SCREEN_WIDTH), gi(SCREEN_HEIGHT));
-        let colour = if g::<u8>(STRIP_COPY_MODE).read() == 0 && g::<u8>(DEBUG).read() != 0 {
+        let colour = if STRIP_COPY_MODE.get() == 0 && DEBUG.get() != 0 {
             u32::MAX
         } else {
             intensity << 24

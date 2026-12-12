@@ -28,7 +28,7 @@ pub fn render_buffered_one_xlu_sprite_rotate_dimension(px: f32, py: f32, pz: f32
     let a = x(angle);
     let s = a.fsin();
     let c = a.fcos();
-    g::<u32>(0xC6A15C).write(0);
+    FLUSH_SWITCH_Z_TEST.set(0);
     let wc = c.fmul_m(w);
     let xmwc = x(px).fsub(wc);
     let hs = s.fmul_m(h).to_f32();
@@ -65,11 +65,11 @@ pub fn render_buffered_one_xlu_sprite_rotate_dimension(px: f32, py: f32, pz: f32
 /// intensity) >> 8`, uv (0,0), (0,1), (1,1), (1,0); then the index block (flush at 0x180).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn buffer_sprite(xs: &[f32; 4], ys: &[f32; 4], pz: f32, r: u32, gg: u32, b: u32, intensity: u32, recip_z: u32, alpha: u32) {
-    let idx = g::<u32>(0xC6A158).read();
+    let idx = SPRITE_BUFFER_INDEX.ptr().cast::<u32>().read();
     let v = g::<u8>(0xC5F958).byte_add(idx as isize * 0x70);
-    let num = x(g::<f32>(0xC4B8D4).read()).fsub_m(g::<f32>(0xC4B8D8).read()).fmul(x(pz).fsub_m(g::<f32>(0xC3EFA0).read())).fmul_m(g::<f32>(0xC3EF9C).read());
-    let den = x(g::<f32>(0xC3EF9C).read()).fsub_m(g::<f32>(0xC3EFA0).read()).fmul_m(pz);
-    let z = num.fdiv(den).fadd_m(g::<f32>(0xC4B8D8).read()).to_f32();
+    let num = x(FAR_SCREEN_Z_2D.get()).fsub_m(NEAR_SCREEN_Z_2D.get()).fmul(x(pz).fsub_m(NEAR_CLIP_Z.get())).fmul_m(FAR_CLIP_Z.get());
+    let den = x(FAR_CLIP_Z.get()).fsub_m(NEAR_CLIP_Z.get()).fmul_m(pz);
+    let z = num.fdiv(den).fadd_m(NEAR_SCREEN_Z_2D.get()).to_f32();
     let ii = i32::from(intensity as u16 as i16);
     let cr = ((i32::from(r as u8) * ii) >> 8) as u8;
     let cg = ((i32::from(gg as u8) * ii) >> 8) as u8;
@@ -77,21 +77,21 @@ pub(crate) fn buffer_sprite(xs: &[f32; 4], ys: &[f32; 4], pz: f32, r: u32, gg: u
     let col = (u32::from(alpha as u8) << 24) | (u32::from(cr) << 16) | (u32::from(cg) << 8) | u32::from(cb);
     let uv: [(u32, u32); 4] = [(0, 0), (0, 0x3F80_0000), (0x3F80_0000, 0x3F80_0000), (0x3F80_0000, 0)];
     for (cidx, (u, vv)) in uv.iter().enumerate() {
-        let e = v.byte_add(cidx as isize * 0x1C);
-        wr::<f32>(e, 0, xs[cidx]);
-        wr::<f32>(e, 4, ys[cidx]);
-        wr::<f32>(e, 8, z);
-        wr::<u32>(e, 0xC, recip_z);
-        wr::<u32>(e, 0x10, col);
-        wr::<u32>(e, 0x14, *u);
-        wr::<u32>(e, 0x18, *vv);
+        let e = Entity::from(v.byte_add(cidx as isize * 0x1C));
+        wr::<f32>(e.into(), 0, xs[cidx]);
+        e.placement().posn().x().write(ys[cidx]);
+        e.placement().posn().y().write(z);
+        wr::<u32>(e.into(), 0xC, recip_z);
+        wr::<u32>(e.into(), 0x10, col);
+        wr::<u32>(e.into(), 0x14, *u);
+        wr::<u32>(e.into(), 0x18, *vv);
     }
     let il = g::<u16>(0xC4B958).byte_add(idx as isize * 12);
     let c4 = (idx * 4) as u16;
     for (j, d) in [0u16, 1, 2, 3, 0, 2].iter().enumerate() {
         il.wrapping_index(j as i32).write(c4 + d);
     }
-    g::<u32>(0xC6A158).write(idx + 1);
+    SPRITE_BUFFER_INDEX.ptr().cast::<u32>().write(idx + 1);
     if (idx + 1) as i32 >= 0x180 {
         sprite_flush_sprite_buffer();
     }
@@ -113,7 +113,7 @@ pub fn render_buffered_one_xlu_sprite_rotate_aspect(px: u32, py: u32, pz: u32, w
     let a = x(f32::from_bits(angle));
     let s = a.fsin();
     let c = a.fcos();
-    g::<u32>(0xC6A15C).write(0);
+    FLUSH_SWITCH_Z_TEST.set(0);
     let k1 = c.fchs().fsub(s).to_f32();
     let x0 = x(k1).fmul_m(w).fadd_m(px).to_f32();
     let k2 = s.fsub(c).to_f32();
@@ -172,8 +172,8 @@ orig! {
        route = "L2", hazards = "heap-writes,ax-al-return",
        recs = "grove-walk", note = "may allocate the entity matrix; bool in AL")]
 pub fn plant_process_entry_collision_data_sections(entry: GPtr<u8>, center: GPtr<u8>, max: u32) -> u8 {
-    let e = rd::<GPtr<u8>>(entry, 0);
-    let cd = rd::<GPtr<u8>>(get_col_model(e), 0x2C);
+    let e = Entity::from(rd::<GPtr<u8>>(entry, 0));
+    let cd = rd::<GPtr<u8>>(get_col_model(e.into()), 0x2C);
     if cd.is_null() {
         return 0;
     }
@@ -191,12 +191,12 @@ pub fn plant_process_entry_collision_data_sections(entry: GPtr<u8>, center: GPtr
     while (k as i32) < count {
         let sec = rd::<GPtr<u8>>(cd, 0x18).byte_add(-(k * 0x1C) - 0x20);
         let mut inp: [u32; 6] = sec.cast::<[u32; 6]>().read();
-        if rd::<u32>(e, 0x14) == 0 {
+        if rd::<u32>(e.into(), 0x14) == 0 {
             placeable_allocate_matrix(e.into());
-            simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+            simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
         }
         let mut out = [0u32; 6];
-        transform_points(lp(&mut out), 2, rd::<GPtr<u8>>(e, 0x14), lp(&mut inp));
+        transform_points(lp(&mut out), 2, e.matrix().get().into(), lp(&mut inp));
         let mut bx = [0u32; 8];
         let o = lp(&mut out);
         box_set(lp(&mut bx), o.cast::<u32>(), GPtr::<u8>::cast::<u32>(o.byte_add(0xC)));
@@ -239,7 +239,7 @@ pub fn plant_remove_loc_tris_port(entry: GPtr<u8>, center: GPtr<u8>, max: u32, f
         let t = slot().read();
         if !t.is_null() {
             let fl = rd::<u8>(t, 0x48);
-            if fl & 2 != 0 && fl & 4 == 0 && proc_object_process_triangle_added(g(0xBB7CB0), t) != 0 {
+            if fl & 2 != 0 && fl & 4 == 0 && proc_object_process_triangle_added(PROC_OBJ_MAN.ptr().cast(), t) != 0 {
                 wr::<u8>(t, 0x48, rd::<u8>(t, 0x48) | 4);
             }
         }
@@ -274,6 +274,16 @@ pub fn plant_remove_loc_tris_port(entry: GPtr<u8>, center: GPtr<u8>, max: u32, f
 }
 
 use sa_core::bindings::rw_im2d_render_primitive as im2d_render_primitive;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::clouds_render::FAR_CLIP_Z;
+use crate::plant_loc_tris::PROC_OBJ_MAN;
+use crate::sprite::FAR_SCREEN_Z_2D;
+use crate::sprite::FLUSH_SWITCH_Z_TEST;
+use crate::sprite::NEAR_CLIP_Z;
+use crate::sprite::NEAR_SCREEN_Z_2D;
+use crate::sprite::SPRITE_BUFFER_INDEX;
+use sa_core::views::Entity;
+use sa_core::view::View;
 
 /// `CSprite::RenderOneXLUSprite_Rotate_Aspect(float x, y, z, w, h, uint8 r, g, b, int16 intensity, float
 /// recipNearZ, float angle, uint8 alpha)` (0x70D490): nothing below z 1.3; between 1.3 and 2.3 the
@@ -336,9 +346,9 @@ pub fn render_one_xlu_sprite_rotate_aspect(px: f32, py: f32, pz: f32, w: f32, h:
         wr::<f32>(v, i * 0x1C, xs[i as usize]);
         wr::<f32>(v, i * 0x1C + 4, ys[i as usize]);
     }
-    let eng = g::<GPtr<u8>>(0xC97B24).read();
-    let near = g::<f32>(0xC3EFA0).read();
-    let far = g::<f32>(0xC3EF9C).read();
+    let eng = RW_ENGINE_INSTANCE.get();
+    let near = NEAR_CLIP_Z.get();
+    let far = FAR_CLIP_Z.get();
     let num = x(rd::<f32>(eng, 0x1C)).fsub_m(rd::<f32>(eng, 0x18)).fmul(x(pz).fsub_m(near)).fmul_m(far);
     let z = num.fdiv(x(far).fsub_m(near).fmul_m(pz)).fadd_m(rd::<f32>(eng, 0x18)).to_f32();
     let s16 = i32::from(ii as i16);

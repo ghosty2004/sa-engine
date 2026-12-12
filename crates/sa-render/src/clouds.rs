@@ -16,6 +16,7 @@ use sa_math::x87::X87;
 
 use crate::common::{Fpu, ftol32, g, k, rd, wr};
 use crate::weather::{FOGGYNESS_SF, WIND};
+use crate::birds_render::TEMP_INDICES_STORED;
 
 sa_core::globals! {
     list GLOBALS;
@@ -37,6 +38,8 @@ sa_core::globals! {
     pub static MS_VC @ 0xC6AAB0: [u8; 0x16A8] = [0; 0x16A8];
     /// `CClouds::ms_mf` (tMovingFog)
     pub static MS_MF @ 0xC6C158: [u8; 0x27FC] = [0; 0x27FC];
+    /// `TheCamera.m_fOrientation` (TheCamera +0x150).
+    pub static CAM_ORIENTATION @ 0xB6F178: f32 = 0.0;
 }
 
 const VC: usize = 0xC6AAB0;
@@ -49,14 +52,11 @@ const MF_WIND: isize = 0x2230;
 const MF_PRIM_INDICES: isize = 0x27E4;
 const MAX_MOVING_FOG: i32 = 350;
 
-/// `TheCamera.m_fOrientation` (TheCamera +0x150).
-const CAM_ORIENTATION: usize = 0xB6F178;
 /// `Scene.camera`
 const SCENE_CAMERA: usize = 0xC1703C;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `TempBufferRenderVertices` (RwIm3DVertex,
 /// 0x24 bytes) and `aTempBufferIndices` (u16).
 const TEMP_VERTICES_STORED: usize = 0xC4B950;
-const TEMP_INDICES_STORED: usize = 0xC4B954;
 const TEMP_RENDER_VERTICES: usize = 0xC4D958;
 const TEMP_BUFFER_INDICES: usize = 0xC4B958;
 
@@ -92,7 +92,7 @@ pub fn shutdown() {
 #[hook(addr = 0x712FF0, conv = cdecl, name = "CClouds::Update", expect = "51 D9 05 78 F1 B6 00")]
 pub fn update() {
     let mut f = Fpu::new();
-    f.fld(g::<f32>(CAM_ORIENTATION).read());
+    f.fld(CAM_ORIENTATION.get());
     let rot = INDIVIDUAL_ROTATION.get();
     f.fsub_m(k(ORIENT_OFFSET));
     let v = f.pop();
@@ -161,13 +161,13 @@ pub fn set_up_one_sky_poly(
         wr::<u32>(v, 0x1C, 0);
         wr::<u32>(v, 0x20, 0);
     }
-    let ni = g::<i32>(TEMP_INDICES_STORED).read();
+    let ni = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     let idx = GPtr::<u16>::from_addr(TEMP_BUFFER_INDICES);
     for (o, d) in [(0, 0), (1, 2), (2, 1), (3, 1), (4, 2), (5, 3)] {
         idx.wrapping_index(ni.wrapping_add(o))
             .write(n.wrapping_add(d) as u16);
     }
-    g::<i32>(TEMP_INDICES_STORED).write(ni.wrapping_add(6));
+    TEMP_INDICES_STORED.ptr().cast::<i32>().write(ni.wrapping_add(6));
     g::<i32>(TEMP_VERTICES_STORED).write(n.wrapping_add(4));
 }
 

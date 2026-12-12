@@ -25,8 +25,6 @@ use crate::bindings::affect_colour_with_lighting;
 use sa_world::bindings::calculate_triangle_planes;
 use sa_world::bindings::get_triangle_point;
 
-/// The three function-local statics' guard bits (trivially initialised).
-const STATIC_GUARD: usize = 0xc4_b8c8;
 /// The shadow quad in the entity's frame (4 x (x, y, -), 12 bytes apart).
 const QUAD: usize = 0xc4_b898;
 /// The clip scratch arrays: uv / position A (input of passes 1 and 3), B (input of pass 2, the result).
@@ -39,11 +37,8 @@ const MODEL_INFOS: usize = 0xa9_b0c8;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`;
 /// `RenderBuffer`'s pending counts; the shadow fan index list.
 const TEMP_VERTICES_STORED: usize = 0xc4_b950;
-const TEMP_INDICES_STORED: usize = 0xc4_b954;
 const TEMP_BUFFER_INDICES: usize = 0xc4_b958;
 const TEMP_RENDER_VERTICES: usize = 0xc4_d958;
-const PENDING_INDICES: usize = 0xc4_0410;
-const PENDING_VERTICES: usize = 0xc4_0414;
 const FAN_INDICES: usize = 0xc4_03a8;
 /// `CShadows::pEmptyBunchList`.
 const EMPTY_BUNCH_LIST: usize = 0xc4_03d8;
@@ -51,15 +46,28 @@ const EMPTY_BUNCH_LIST: usize = 0xc4_03d8;
 use sa_core::field::gf;
 
 /// The inlined `CPlaceable::GetMatrix()`: allocate and fill the matrix when the entity has none.
-fn get_matrix(e: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(e, 0x14) == 0 {
+fn get_matrix(e: Entity) -> GPtr<u8> {
+    if rd::<u32>(e.into(), 0x14) == 0 {
         allocate_matrix(e.into());
-        simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+        simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
     }
-    rd::<GPtr<u8>>(e, 0x14)
+    e.matrix().get().into()
 }
 
 use sa_world::world::common::entity_pos as ent_pos;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::render_buffer_store::PENDING_INDICES;
+use crate::render_buffer_store::PENDING_VERTICES;
+use sa_core::views::Entity;
+use sa_core::view::View;
+use sa_stream::views::BaseModelInfo;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// The three function-local statics' guard bits (trivially initialised).
+    pub static STATIC_GUARD @ 0xC4B8C8: u32 = 0;
+}
+
 
 /// `max(a, b)` as the original's `fcomp; test ah, 0x41; jne` picks it (b when `a <= b` or unordered).
 fn pick_max(a: f32, b: f32) -> f32 {
@@ -147,19 +155,19 @@ fn clip_pass(uv_in: usize, pos_in: usize, n: i32, uv_out: usize, pos_out: usize,
        recs = "grove-walk,driving",
        note = "writes the clip scratch arrays, TempBufferRenderVertices / aTempBufferIndices and counts, CPolyBunch nodes (heap pool), the entity matrix when it has none")]
 pub fn cast_shadow_entity_xy(
-    ent: GPtr<u8>, _ax: u32, _ay: u32, _bx: u32, _by: u32, pos: GPtr<u8>, front_x: f32, front_y: f32, side_x: f32,
+    ent: Entity, _ax: u32, _ay: u32, _bx: u32, _by: u32, pos: GPtr<u8>, front_x: f32, front_y: f32, side_x: f32,
     side_y: f32, intensity: i16, r: u8, gg: u8, b: u8, z_distance: f32, scale: f32, pp_bunch: GPtr<u32>,
     p_day_night: GPtr<u8>, shadow_type: u32,
 ) {
-    let mut guard = g::<u32>(STATIC_GUARD).read();
+    let mut guard = STATIC_GUARD.get();
     for bit in [1u32, 2, 4] {
         if guard & bit == 0 {
             guard |= bit;
-            g::<u32>(STATIC_GUARD).write(guard);
+            STATIC_GUARD.set(guard);
         }
     }
-    let mi = g::<GPtr<u8>>(MODEL_INFOS + 4 * i32::from(rd::<u16>(ent, 0x22) as i16) as usize).read();
-    let cm = rd::<GPtr<u8>>(mi, 0x14);
+    let mi = BaseModelInfo::from(g::<GPtr<u8>>(MODEL_INFOS + 4 * i32::from(ent.model_index().read() as i16) as usize).read());
+    let cm = mi.col_model().read();
     let cd = rd::<GPtr<u8>>(cm, 0x2c);
     if cd.is_null() || rd::<u16>(cd, 4) == 0 {
         return;
@@ -177,9 +185,9 @@ pub fn cast_shadow_entity_xy(
     let m1 = get_matrix(ent);
     let m2 = get_matrix(ent);
     let lsy = x(side_x).fmul_m(rd::<f32>(m1, 0x10)).fadd(x(side_y).fmul_m(rd::<f32>(m2, 0x14))).to_f32();
-    let ep = ent_pos(ent);
+    let ep = ent_pos(ent.into());
     let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(ep, 0)).to_f32();
-    let ep = ent_pos(ent);
+    let ep = ent_pos(ent.into());
     let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(ep, 4)).to_f32();
     let m1 = get_matrix(ent);
     let m2 = get_matrix(ent);
@@ -199,7 +207,7 @@ pub fn cast_shadow_entity_xy(
     g::<f32>(q(2, 1)).write(by.fadd_m(lsy).to_f32());
     g::<f32>(q(3, 0)).write(a.fsub_m(lsx).to_f32());
     g::<f32>(q(3, 1)).write(x(bys).fsub_m(lsy).to_f32());
-    let ep = ent_pos(ent);
+    let ep = ent_pos(ent.into());
     let lz = x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(ep, 8)).to_f32();
     let qf = |i: usize, c: usize| gf(q(i, c));
     let min_x = pick_min(pick_min(qf(0, 0), qf(1, 0)), pick_min(qf(2, 0), qf(3, 0)));
@@ -228,7 +236,7 @@ pub fn cast_shadow_entity_xy(
         };
         let mut tri = first;
         while tri < end {
-            one_triangle(ent, cd, tri, (min_x, max_x, min_y, max_y, lz), intensity, (r, gg, b), z_distance, scale, pp_bunch, p_day_night, shadow_type);
+            one_triangle(ent.into(), cd, tri, (min_x, max_x, min_y, max_y, lz), intensity, (r, gg, b), z_distance, scale, pp_bunch, p_day_night, shadow_type);
             tri += 1;
         }
     }
@@ -293,12 +301,12 @@ fn one_triangle(
     for i in 0..n {
         let pp = POS_B + 12 * i;
         let lx = gf(pp);
-        let m = get_matrix(ent);
-        let m2 = get_matrix(ent);
+        let m = get_matrix(ent.into());
+        let m2 = get_matrix(ent.into());
         let ep = ent_pos(ent);
         g::<f32>(pp).write(x(rd::<f32>(m, 0x10)).fmul_m(gf(pp + 4)).fadd(x(rd::<f32>(m2, 0)).fmul_m(lx)).fadd_m(rd::<f32>(ep, 0)).to_f32());
-        let m = get_matrix(ent);
-        let m2 = get_matrix(ent);
+        let m = get_matrix(ent.into());
+        let m2 = get_matrix(ent.into());
         let ep = ent_pos(ent);
         g::<f32>(pp + 4).write(x(rd::<f32>(m, 0x14)).fmul_m(gf(pp + 4)).fadd(x(lx).fmul_m(rd::<f32>(m2, 4))).fadd_m(rd::<f32>(ep, 4)).to_f32());
         let ep = ent_pos(ent);
@@ -328,22 +336,22 @@ fn one_triangle(
     let flush = || {
         let nv = g::<u32>(TEMP_VERTICES_STORED).read();
         if nv != 0 && !rw_im3d_transform(GPtr::from_addr((TEMP_RENDER_VERTICES as u32) as usize), nv, GPtr::NULL, 1).is_null() {
-            rw_im3d_render_indexed_primitive(3, GPtr::from_addr((TEMP_BUFFER_INDICES as u32) as usize), (g::<u32>(TEMP_INDICES_STORED).read()) as i32);
+            rw_im3d_render_indexed_primitive(3, GPtr::from_addr((TEMP_BUFFER_INDICES as u32) as usize), (TEMP_INDICES_STORED.get()) as i32);
             rw_im3d_end();
         }
-        g::<u32>(TEMP_INDICES_STORED).write(0);
+        TEMP_INDICES_STORED.set(0);
         g::<u32>(TEMP_VERTICES_STORED).write(0);
     };
-    if g::<i32>(TEMP_INDICES_STORED).read().wrapping_add(nidx) >= 0x1000 {
+    if TEMP_INDICES_STORED.ptr().cast::<i32>().read().wrapping_add(nidx) >= 0x1000 {
         flush();
     }
     if g::<i32>(TEMP_VERTICES_STORED).read().wrapping_add(n as i32) >= 0x800 {
         flush();
     }
-    let ni = g::<u32>(TEMP_INDICES_STORED).read() as usize;
+    let ni = TEMP_INDICES_STORED.get() as usize;
     let nv = g::<u32>(TEMP_VERTICES_STORED).read() as usize;
-    g::<i32>(PENDING_INDICES).write(nidx);
-    g::<u32>(PENDING_VERTICES).write(n as u32);
+    PENDING_INDICES.set(nidx);
+    PENDING_VERTICES.set(n as u32);
     let mut col = [0u8; 3];
     let cp = GPtr::<u8>::from_raw(col.as_mut_ptr());
     affect_colour_with_lighting(

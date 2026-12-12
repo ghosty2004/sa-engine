@@ -7,6 +7,55 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{Fpu, g, k, rd, wr};
+use crate::birds_render::NUM_BIRDS;
+use crate::checkpoint_render::FINISH_FLAG_TEX;
+use crate::clock_misc::DAY;
+use crate::clock_misc::LAST_TICK;
+use crate::clock_misc::MONTH;
+use crate::clock_misc::WEEKDAY;
+use crate::clouds::CLOUD_ROTATION;
+use crate::mirrors_render::M_FLAGS;
+use crate::mirrors_render::M_TYPE;
+use crate::mvpd_d3d::IDX_LARGE;
+use crate::roadsign_text_raster::CHARSET_PIXELS;
+use crate::rope_update::PLAYER_CONTROLS_CRANE;
+use crate::sprite2d::NEXT_BUFFER_INDEX;
+use crate::sprite2d::NEXT_BUFFER_VERTEX;
+use sa_core::game::D3D_RES_BUFFERING;
+use sa_core::game::D3D_RES_C87C60;
+use sa_core::game::D3D_RES_C87C68;
+use sa_core::game::D3D_RES_C87C6C;
+use sa_core::game::D3D_RES_C87C70;
+use sa_core::game::D3D_RES_C87C74;
+use sa_core::game::D3D_RES_C87C78;
+use sa_core::game::D3D_RES_C87C7C;
+use sa_core::game::D3D_RES_C87C80;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::light::CLOCK_SECONDS;
+use crate::views::{ProcObjectMan, ProcSurfaceInfo, RealTimeShadowManager};
+use sa_world::views::Rope;
+use sa_core::views::EntityFlags;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static PLANTS_DAT @ 0x86BF88: [u8; 11] = *b"PLANTS.DAT\0";
+    pub static TEX_ROADSIGN_FONT @ 0x872590: [u8; 13] = *b"roadsignfont\0";
+    pub static TEX_CLOUD_HIGH @ 0x872840: [u8; 10] = *b"cloudhigh\0";
+    pub static TEX_CLOUD_HIGH_MASK @ 0x87284C: [u8; 11] = *b"cloudhighm\0";
+    pub static TEX_LUNAR @ 0x872858: [u8; 6] = *b"lunar\0";
+    pub static TEX_LUNAR_MASK @ 0x872860: [u8; 7] = *b"lunarm\0";
+    pub static TEX_CLOUD_MASKED @ 0x872868: [u8; 12] = *b"cloudmasked\0";
+    pub static TEX_CLOUD1 @ 0x872874: [u8; 7] = *b"cloud1\0";
+    pub static TEX_PARTICLE_SKID @ 0x87299C: [u8; 13] = *b"particleskid\0";
+    pub static SURF_PROPS_ALLOCATED @ 0xC39ED4: u32 = 0;
+    pub static CHARSET_TEX @ 0xC3EF84: GPtr<u8> = GPtr::NULL;
+    pub static HAS_BIRD_BEEN_SHOT @ 0xC6A8A0: u8 = 0;
+    pub static SKIDMARK_TEXTURE @ 0xC79A88: GPtr<u8> = GPtr::NULL;
+    pub static NUM_ACTIVE_CHECKPOINTS @ 0xC7C6D4: u32 = 0;
+}
+
 
 /// `CTxdStore` "particle" (0x85C648).
 const PARTICLE_TXD: usize = 0x85C648;
@@ -103,10 +152,10 @@ pub fn sprite2d_add_to_buffer(
     u4: u32,
     v4: u32,
 ) {
-    let n = g::<i32>(0xC8045C).read();
+    let n = NEXT_BUFFER_VERTEX.get();
     let vtx = GPtr::<u8>::from_addr((n.wrapping_mul(0x1C) as u32).wrapping_add(0xC5F958) as usize);
     set_vertices_d3d9(vtx, r, c, c, c, c, u1, v1, u2, v2, u3, v3, u4, v4);
-    let ix = g::<i32>(0xC80458).read();
+    let ix = NEXT_BUFFER_INDEX.get();
     let idx = GPtr::<u16>::from_addr(0xC4B958);
     let w = |o: i32, v: i32| idx.wrapping_index(ix.wrapping_add(o)).write(v as u16);
     w(1, n.wrapping_add(1));
@@ -117,8 +166,8 @@ pub fn sprite2d_add_to_buffer(
     w(3, n.wrapping_add(3));
     w(5, n.wrapping_add(2));
     let ix6 = ix.wrapping_add(6);
-    g::<i32>(0xC8045C).write(n4);
-    g::<i32>(0xC80458).write(ix6);
+    NEXT_BUFFER_VERTEX.set(n4);
+    NEXT_BUFFER_INDEX.set(ix6);
     if n4 > 0x5FC || ix6 > 0xFFA {
         render_vertex_buffer();
     }
@@ -132,16 +181,16 @@ pub fn sprite2d_add_to_buffer(
 ///
 /// Not registered: 0x730830 is hooked by sa-core game.rs (verified) (duplicate port left unregistered when STD-5 merged both).
 pub fn d3d_resource_system_init() {
-    g::<u32>(0xC87C60).write(1);
-    g::<u8>(0x8D6084).write(1);
-    g::<u32>(0xC87C68).write(0);
-    g::<u32>(0xC87C6C).write(0);
-    g::<u32>(0xC87C70).write(0xFFFF_FFFF);
+    D3D_RES_C87C60.set(1);
+    D3D_RES_BUFFERING.set(1);
+    D3D_RES_C87C68.set(0);
+    D3D_RES_C87C6C.set(0);
+    D3D_RES_C87C70.ptr().cast::<u32>().write(0xFFFF_FFFF);
     let p = operator_new(0x40);
-    g::<GPtr<u8>>(0xC87C80).write(p);
-    g::<u32>(0xC87C74).write(0x10);
-    g::<u32>(0xC87C7C).write(0);
-    g::<u32>(0xC87C78).write(0);
+    D3D_RES_C87C80.set(p);
+    D3D_RES_C87C74.set(0x10);
+    D3D_RES_C87C7C.set(0);
+    D3D_RES_C87C78.set(0);
     let mut size = 100u32;
     let mut e = 0xC87E5Cusize;
     while e < 0xC87FDC {
@@ -155,7 +204,7 @@ pub fn d3d_resource_system_init() {
         e += 0x18;
         size += 100;
     }
-    g::<u32>(0xC87FC8).write(0x65);
+    IDX_LARGE.set(0x65);
     g::<u32>(0xC87FCC).write(0);
     let p = operator_new(0x40);
     g::<u32>(0xC87FD0).write(0x10);
@@ -168,7 +217,7 @@ pub fn d3d_resource_system_init() {
 #[hook(addr = 0x730AC0, conv = cdecl, name = "D3DResourceSystem::SetUseD3DResourceBuffering", expect = "8A 44 24 04 A2 84 60 8D 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn d3d_resource_system_set_use_buffering(on: u8) {
-    g::<u8>(0x8D6084).write(on);
+    D3D_RES_BUFFERING.set(on);
 }
 
 /// `IsEnvironmentMappingSupported()` (0x5D8980, cdecl): from `RwD3D9GetCaps()`: 0 unless
@@ -250,7 +299,7 @@ pub fn spec_map_material_pool_ctor(this: GPtr<u8>, size: i32, _name: u32) -> GPt
        route = "split", hazards = "none", recs = "grove-walk",
        note = "loads PLANTS.DAT (file effects)")]
 pub fn plant_surf_prop_mgr_initialise() -> u8 {
-    g::<u32>(0xC39ED4).write(0);
+    SURF_PROPS_ALLOCATED.set(0);
     let mut i = 0;
     while i < 0xB2 {
         g::<u32>(0xC38070 + i * 4).write(0);
@@ -280,7 +329,7 @@ pub fn plant_surf_prop_mgr_initialise() -> u8 {
         }
         e += 0x7C;
     }
-    u8::from(load_plants_dat(GPtr::<u8>::addr(GPtr::from_addr(0x86BF88)) as u32) != 0)
+    u8::from(load_plants_dat(GPtr::<u8>::addr(PLANTS_DAT.ptr().cast()) as u32) != 0)
 }
 
 /// `CPlantSurfPropMgr::GetSurfProperties(uint16 id)` (0x6F9DE0, cdecl): `m_SurfPropPtrTab[id]` (0xC38070)
@@ -306,14 +355,14 @@ pub fn custom_roadsign_mgr_initialise() -> u8 {
     let slot = find_txd_slot(GPtr::from_addr(PARTICLE_TXD));
     push_current_txd();
     set_current_txd(slot);
-    let tex = rw_texture_read(GPtr::from_addr(0x872590), GPtr::NULL);
+    let tex = rw_texture_read(TEX_ROADSIGN_FONT.ptr().cast(), GPtr::NULL);
     wr::<u8>(tex, 0x50, 1);
     wr::<u8>(tex, 0x51, 0x33);
-    g::<GPtr<u8>>(0xC3EF84).write(tex);
+    CHARSET_TEX.set(tex);
     pop_current_txd();
-    let tex = g::<GPtr<u8>>(0xC3EF84).read();
+    let tex = CHARSET_TEX.get();
     let p = GPtr::from_addr(rw_raster_lock(rd::<GPtr<u8>>(tex, 0), 0, 2) as usize);
-    g::<GPtr<u8>>(0xC3EF88).write(p);
+    CHARSET_PIXELS.ptr().cast::<GPtr<u8>>().write(p);
     1
 }
 
@@ -327,8 +376,8 @@ pub fn birds_init() {
         g::<u8>(a).write(0);
         a += 0x44;
     }
-    g::<u32>(0xC6A8A4).write(0);
-    g::<u8>(0xC6A8A0).write(0);
+    NUM_BIRDS.ptr().cast::<u32>().write(0);
+    HAS_BIRD_BEEN_SHOT.set(0);
 }
 
 /// `CMovingThings::Init()` (0x717D00): zeroes the first 0x40 bytes of each of the three 0x100-byte
@@ -383,7 +432,7 @@ pub fn checkpoints_init() {
         wr::<u8>(p, 1, 1);
         a += 0x38;
     }
-    g::<u32>(0xC7C6D4).write(0);
+    NUM_ACTIVE_CHECKPOINTS.set(0);
 }
 
 /// `CRopes::Init()` (0x555DC0): `aRopes[i].m_bExists (+0x325 of each 0x328-byte CRope at 0xB768B8) = 0`
@@ -396,7 +445,7 @@ pub fn ropes_init() {
         g::<u8>(a).write(0);
         a += 0x328;
     }
-    g::<u32>(0xB76898).write(0);
+    PLAYER_CONTROLS_CRANE.set(0);
 }
 
 /// `CRope::Remove()` (0x556780, thiscall): clears `m_bExists (+0x325)`; with an attached object
@@ -406,26 +455,26 @@ pub fn ropes_init() {
 #[hook(addr = 0x556780, conv = thiscall, name = "CRope::Remove", expect = "56 8B F1 8B 86 18 03 00 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes the rope's entity (heap)")]
-pub fn rope_remove(this: GPtr<u8>) {
-    let att = rd::<GPtr<u8>>(this, 0x318);
-    wr::<u8>(this, 0x325, 0);
+pub fn rope_remove(this: Rope) {
+    let att = this.rope_attach_object().get();
+    this.kind().write(0);
     if !att.is_null() {
-        wr::<u32>(att, 0x40, rd::<u32>(att, 0x40) & 0xFDFF_FFFF);
-        let att = rd::<GPtr<u8>>(this, 0x318);
-        wr::<u32>(att, 0x40, rd::<u32>(att, 0x40) & 0x7FFF_FFFF);
-        let holder = rd::<GPtr<u8>>(this, 0x314);
-        wr::<u32>(this, 0x318, 0);
-        wr::<u32>(holder, 0x1C, rd::<u32>(holder, 0x1C) | 1);
-        wr::<u8>(this, 0x326, 0x3C);
+        wr::<u32>(att.into(), 0x40, rd::<u32>(att.into(), 0x40) & 0xFDFF_FFFF);
+        let att = this.rope_attach_object().get();
+        wr::<u32>(att.into(), 0x40, rd::<u32>(att.into(), 0x40) & 0x7FFF_FFFF);
+        let holder = this.attached_entity().get();
+        wr::<u32>(this.into(), 0x318, 0);
+        holder.flags().write(EntityFlags::from_bits_retain(holder.flags().read().bits() | 1));
+        this.flags1().write(0x3C);
     }
-    let holder = rd::<GPtr<u8>>(this, 0x314);
+    let holder = this.attached_entity().get();
     if !holder.is_null() {
-        world_remove(holder);
-        let h = rd::<GPtr<u8>>(this, 0x314);
+        world_remove(holder.into());
+        let h = this.attached_entity().get();
         if !h.is_null() {
-            entity_delete(h, 1);
+            entity_delete(h.into(), 1);
         }
-        wr::<u32>(this, 0x314, 0);
+        wr::<u32>(this.into(), 0x314, 0);
     }
 }
 
@@ -440,7 +489,7 @@ pub fn ropes_shutdown() {
     while a < 0xB781F8 {
         let r = GPtr::<u8>::from_addr(a);
         if rd::<u8>(r, 0x325) != 0 {
-            rope_remove_call(r);
+            rope_remove_call(r.into());
         }
         a += 0x328;
     }
@@ -456,16 +505,16 @@ pub fn ropes_shutdown() {
 pub fn clouds_init() {
     push_current_txd();
     set_current_txd(find_txd_slot(GPtr::from_addr(PARTICLE_TXD)));
-    let t = rw_texture_read(GPtr::from_addr(0x872874), GPtr::NULL);
+    let t = rw_texture_read(TEX_CLOUD1.ptr().cast(), GPtr::NULL);
     g::<GPtr<u8>>(0xC6AA78).write(t);
-    let t = rw_texture_read(GPtr::from_addr(0x872868), GPtr::NULL);
+    let t = rw_texture_read(TEX_CLOUD_MASKED.ptr().cast(), GPtr::NULL);
     g::<GPtr<u8>>(0xC6AA7C).write(t);
-    let t = rw_texture_read(GPtr::from_addr(0x872858), GPtr::from_addr(0x872860));
+    let t = rw_texture_read(TEX_LUNAR.ptr().cast(), TEX_LUNAR_MASK.ptr().cast());
     g::<GPtr<u8>>(0xC6AA74).write(t);
-    let t = rw_texture_read(GPtr::from_addr(0x872840), GPtr::from_addr(0x87284C));
+    let t = rw_texture_read(TEX_CLOUD_HIGH.ptr().cast(), TEX_CLOUD_HIGH_MASK.ptr().cast());
     g::<GPtr<u8>>(0xC6BFC8).write(t);
     pop_current_txd();
-    g::<u32>(0xC6AA70).write(0);
+    CLOUD_ROTATION.ptr().cast::<u32>().write(0);
     volumetric_clouds_init();
     moving_fog_init();
 }
@@ -489,8 +538,8 @@ fn skidmarks_clear_all() {
 pub fn skidmarks_init() {
     push_current_txd();
     set_current_txd(find_txd_slot(GPtr::from_addr(PARTICLE_TXD)));
-    let t = rw_texture_read(GPtr::from_addr(0x87299C), GPtr::NULL);
-    g::<GPtr<u8>>(0xC79A88).write(t);
+    let t = rw_texture_read(TEX_PARTICLE_SKID.ptr().cast(), GPtr::NULL);
+    SKIDMARK_TEXTURE.set(t);
     pop_current_txd();
     skidmarks_clear_all();
     let mut a = 0xC799CAusize;
@@ -523,10 +572,10 @@ pub fn skidmarks_clear() {
        note = "destroys a texture and two rasters (one-time)")]
 pub fn special_fx_shutdown() {
     markers_shutdown();
-    let t = g::<GPtr<u8>>(0xC7C718).read();
+    let t = FINISH_FLAG_TEX.get();
     if !t.is_null() {
         rw_texture_destroy(t);
-        g::<u32>(0xC7C718).write(0);
+        FINISH_FLAG_TEX.ptr().cast::<u32>().write(0);
     }
     for a in [0xC7C71Cusize, 0xC7C720] {
         let r = g::<GPtr<u8>>(a).read();
@@ -535,8 +584,8 @@ pub fn special_fx_shutdown() {
             g::<u32>(a).write(0);
         }
     }
-    g::<u32>(0xC7C724).write(0);
-    g::<u32>(0xC7C618).write(0);
+    M_TYPE.set(0);
+    M_FLAGS.set(0);
 }
 
 /// `CMovingThings::Shutdown()` (0x717C20): for the 32 escalators (0x150 bytes at 0xC6E9A8):
@@ -553,107 +602,113 @@ pub fn moving_things_shutdown() {
     }
 }
 
-/// `ProcObjectMan_c::Init()` (0x5A3EA0, thiscall): the 0x200 `ProcObjectListItem_c` (0x14 bytes at
-/// this+0x2408) are added to the unused list (this+0x4C08); `m_numSurfaceInfos (+4) = 0`;
-/// `LoadDataFile()`; `+0 = 0`; returns AL = 1.
-#[hook(addr = 0x5A3EA0, conv = thiscall, name = "ProcObjectMan_c::Init", expect = "53 55 56 57 8B F9",
-       route = "split", hazards = "none", recs = "grove-walk",
-       note = "loads procobj.dat (file effects)")]
-pub fn proc_object_man_init(this: GPtr<u8>) -> u8 {
-    let list = this.byte_add(0x4C08);
-    let mut item = this.byte_add(0x2408);
-    for _ in 0..0x200 {
-        list_add_item(list, item);
-        item = item.byte_add(0x14);
+#[hook]
+impl ProcObjectMan {
+    /// `ProcObjectMan_c::Init()` (0x5A3EA0, thiscall): the 0x200 `ProcObjectListItem_c` (0x14 bytes at
+    /// this+0x2408) are added to the unused list (this+0x4C08); `m_numSurfaceInfos (+4) = 0`;
+    /// `LoadDataFile()`; `+0 = 0`; returns AL = 1.
+    #[hook(addr = 0x5A3EA0, conv = thiscall, name = "ProcObjectMan_c::Init", expect = "53 55 56 57 8B F9",
+           route = "split", hazards = "none", recs = "grove-walk",
+           note = "loads procobj.dat (file effects)")]
+    pub fn init(self) -> u8 {
+        let list = self.ptr().byte_add(0x4C08);
+        let mut item = self.ptr().byte_add(0x2408);
+        for _ in 0..0x200 {
+            list_add_item(list, item);
+            item = item.byte_add(0x14);
+        }
+        self.num_proc_surface_infos().write(0_i32);
+        proc_object_man_load_data_file(self.into());
+        self.num_allocated_matrices().write(0_i32);
+        1
     }
-    wr::<u32>(this, 4, 0);
-    proc_object_man_load_data_file(this);
-    wr::<u32>(this, 0, 0);
-    1
 }
 
-/// `ProcObjectMan_c::Exit()` (0x5A3EE0, thiscall): `ProcSurfaceInfo_c::Exit()` for each of the
-/// `m_numSurfaceInfos (+4, re-read per iteration, signed)` infos (0x48 bytes at +8), then (tail call)
-/// `List_c::RemoveAll()` of the unused list (+0x4C08).
-#[hook(addr = 0x5A3EE0, conv = thiscall, name = "ProcObjectMan_c::Exit", expect = "53 8B D9 8B 43 04",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk",
-       note = "deletes procedural objects")]
-pub fn proc_object_man_exit(this: GPtr<u8>) {
-    let mut i = 0;
-    let mut info = this.byte_add(8);
-    while i < rd::<i32>(this, 4) {
-        proc_surface_info_exit_call(info);
-        i += 1;
-        info = info.byte_add(0x48);
+#[hook]
+impl ProcObjectMan {
+    /// `ProcObjectMan_c::Exit()` (0x5A3EE0, thiscall): `ProcSurfaceInfo_c::Exit()` for each of the
+    /// `m_numSurfaceInfos (+4, re-read per iteration, signed)` infos (0x48 bytes at +8), then (tail call)
+    /// `List_c::RemoveAll()` of the unused list (+0x4C08).
+    #[hook(addr = 0x5A3EE0, conv = thiscall, name = "ProcObjectMan_c::Exit", expect = "53 8B D9 8B 43 04",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk",
+           note = "deletes procedural objects")]
+    pub fn exit(self) {
+        let mut i = 0;
+        let mut info = self.ptr().byte_add(8);
+        while i < self.num_proc_surface_infos().read() {
+            proc_surface_info_exit_call(info);
+            i += 1;
+            info = info.byte_add(0x48);
+        }
+        list_remove_all(self.ptr().byte_add(0x4C08));
     }
-    list_remove_all(this.byte_add(0x4C08));
 }
 
-/// `ProcSurfaceInfo_c::Init(surfaceName, modelName, spacing, minDist, minRot, maxRot, minScl, maxScl,
-/// minSclZ, maxSclZ, zOffsetMin, zOffsetMax, u8 align, u8 useGrid)` (0x5A2EB0, thiscall, `ret 0x38`):
-/// +0 byte = `g_surfaceInfos.GetSurfaceIdFromName(surfaceName)`; `CModelInfo::GetModelInfo(modelName,
-/// this+4)`; NULL → AL = 0 (EAX 0). Else minDist is clamped to 80.0 when greater (x87 `fcomp`, unordered
-/// keeps it); +8 spacing, +0xC `1.0f / (spacing * spacing)`, +0x10 `minDist * minDist`, +0x14/+0x18
-/// `(float)minRot/maxRot * (pi/180)`, +0x1C..+0x30 the six floats as dwords, +0x34 align, +0x38
-/// `(float)useGrid`; AL = 1 (upper EAX = zOffsetMax's, the caller ignores the result).
-#[hook(addr = 0x5A2EB0, conv = thiscall, name = "ProcSurfaceInfo_c::Init", expect = "8B 44 24 04 56 8B F1",
-       route = "L2", hazards = "none", recs = "grove-walk")]
-#[allow(clippy::too_many_arguments)]
-pub fn proc_surface_info_init(
-    this: GPtr<u8>,
-    surface: GPtr<u8>,
-    model: GPtr<u8>,
-    spacing: u32,
-    min_dist: u32,
-    min_rot: i32,
-    max_rot: i32,
-    a6: u32,
-    a7: u32,
-    a8: u32,
-    a9: u32,
-    a10: u32,
-    a11: u32,
-    align: u32,
-    use_grid: u32,
-) -> u8 {
-    let id = get_surface_id_from_name(GPtr::from_addr(0xB79538), surface);
-    wr::<u8>(this, 0, id as u8);
-    if get_model_info_full(model, this.byte_add(4).cast::<i32>()).is_null() {
-        return 0;
+#[hook]
+impl ProcSurfaceInfo {
+    /// `ProcSurfaceInfo_c::Init(surfaceName, modelName, spacing, minDist, minRot, maxRot, minScl, maxScl,
+    /// minSclZ, maxSclZ, zOffsetMin, zOffsetMax, u8 align, u8 useGrid)` (0x5A2EB0, thiscall, `ret 0x38`):
+    /// +0 byte = `g_surfaceInfos.GetSurfaceIdFromName(surfaceName)`; `CModelInfo::GetModelInfo(modelName,
+    /// this+4)`; NULL → AL = 0 (EAX 0). Else minDist is clamped to 80.0 when greater (x87 `fcomp`, unordered
+    /// keeps it); +8 spacing, +0xC `1.0f / (spacing * spacing)`, +0x10 `minDist * minDist`, +0x14/+0x18
+    /// `(float)minRot/maxRot * (pi/180)`, +0x1C..+0x30 the six floats as dwords, +0x34 align, +0x38
+    /// `(float)useGrid`; AL = 1 (upper EAX = zOffsetMax's, the caller ignores the result).
+    #[hook(addr = 0x5A2EB0, conv = thiscall, name = "ProcSurfaceInfo_c::Init", expect = "8B 44 24 04 56 8B F1",
+           route = "L2", hazards = "none", recs = "grove-walk")]
+    #[allow(clippy::too_many_arguments)]
+    pub fn init(self, surface: GPtr<u8>,
+        model: GPtr<u8>,
+        spacing: u32,
+        min_dist: u32,
+        min_rot: i32,
+        max_rot: i32,
+        a6: u32,
+        a7: u32,
+        a8: u32,
+        a9: u32,
+        a10: u32,
+        a11: u32,
+        align: u32,
+        use_grid: u32,) -> u8 {
+        let id = get_surface_id_from_name(GPtr::from_addr(0xB79538), surface);
+        self.surface_id().write(id as u8);
+        if get_model_info_full(model, self.ptr().byte_add(4).cast::<i32>()).is_null() {
+            return 0;
+        }
+        let spacing_bits = spacing;
+        let spacing = f32::from_bits(spacing);
+        let mut min_dist = f32::from_bits(min_dist);
+        let mut f = Fpu::new();
+        f.fld(min_dist);
+        f.fcomp_m(k(0x42A0_0000));
+        if !f.jne(0x41) {
+            min_dist = k(0x42A0_0000);
+        }
+        f.fld(spacing);
+        f.fmul_m(spacing);
+        wr::<u32>(self.into(), 0x20, a7);
+        wr::<u32>(self.into(), 0x1C, a6);
+        wr::<u32>(self.into(), 8, spacing_bits);
+        f.fdivr_m(k(0x3F80_0000));
+        wr::<u32>(self.into(), 0x2C, a10);
+        wr::<u32>(self.into(), 0x28, a9);
+        wr::<u32>(self.into(), 0x24, a8);
+        wr::<u32>(self.into(), 0x30, a11);
+        self.align().write_raw(align as u8);
+        self.squared_spacing_radius().write(f.fstp());
+        f.fld(min_dist);
+        f.fmul_m(min_dist);
+        self.squared_min_distance().write(f.fstp());
+        f.fild(min_rot);
+        f.fmul_m(k(0x3C8E_FA35));
+        self.min_rot_in_radians().write(f.fstp());
+        f.fild(max_rot);
+        f.fmul_m(k(0x3C8E_FA35));
+        self.max_rot_in_radians().write(f.fstp());
+        f.fild(i32::from(use_grid as u8));
+        self.use_grid().write(f.fstp());
+        1
     }
-    let spacing_bits = spacing;
-    let spacing = f32::from_bits(spacing);
-    let mut min_dist = f32::from_bits(min_dist);
-    let mut f = Fpu::new();
-    f.fld(min_dist);
-    f.fcomp_m(k(0x42A0_0000));
-    if !f.jne(0x41) {
-        min_dist = k(0x42A0_0000);
-    }
-    f.fld(spacing);
-    f.fmul_m(spacing);
-    wr::<u32>(this, 0x20, a7);
-    wr::<u32>(this, 0x1C, a6);
-    wr::<u32>(this, 8, spacing_bits);
-    f.fdivr_m(k(0x3F80_0000));
-    wr::<u32>(this, 0x2C, a10);
-    wr::<u32>(this, 0x28, a9);
-    wr::<u32>(this, 0x24, a8);
-    wr::<u32>(this, 0x30, a11);
-    wr::<u8>(this, 0x34, align as u8);
-    wr::<f32>(this, 0xC, f.fstp());
-    f.fld(min_dist);
-    f.fmul_m(min_dist);
-    wr::<f32>(this, 0x10, f.fstp());
-    f.fild(min_rot);
-    f.fmul_m(k(0x3C8E_FA35));
-    wr::<f32>(this, 0x14, f.fstp());
-    f.fild(max_rot);
-    f.fmul_m(k(0x3C8E_FA35));
-    wr::<f32>(this, 0x18, f.fstp());
-    f.fild(i32::from(use_grid as u8));
-    wr::<f32>(this, 0x38, f.fstp());
-    1
 }
 
 /// `ProcSurfaceInfo_c::Exit()` (0x5A3270, thiscall): for every item of the object list (+0x3C, next at
@@ -695,29 +750,32 @@ pub fn fx_manager_destroy_all_fx_systems(this: GPtr<u8>) {
     }
 }
 
-/// `CRealTimeShadowManager::Exit()` (0x706A60, thiscall): when initialised (+0 byte): each of the 16
-/// shadows (+4) is destroyed (`~CRealTimeShadow` + `free`) when set and its slot cleared; the two shadow
-/// cameras (+0x44, +0x4C) `Destroy()`; +0 = 0.
-#[hook(addr = 0x706A60, conv = thiscall, name = "CRealTimeShadowManager::Exit", expect = "55 8B E9 80 7D 00 00",
-       route = "split", hazards = "heap-writes", recs = "grove-walk",
-       note = "frees the shadows and destroys rasters (one-time)")]
-pub fn real_time_shadow_manager_exit(this: GPtr<u8>) {
-    if rd::<u8>(this, 0) == 0 {
-        return;
-    }
-    let mut i = 0;
-    while i < 16 {
-        let p = rd::<GPtr<u8>>(this, 4 + i * 4);
-        if !p.is_null() {
-            real_time_shadow_destructor(p);
-            crt_free(p);
+#[hook]
+impl RealTimeShadowManager {
+    /// `CRealTimeShadowManager::Exit()` (0x706A60, thiscall): when initialised (+0 byte): each of the 16
+    /// shadows (+4) is destroyed (`~CRealTimeShadow` + `free`) when set and its slot cleared; the two shadow
+    /// cameras (+0x44, +0x4C) `Destroy()`; +0 = 0.
+    #[hook(addr = 0x706A60, conv = thiscall, name = "CRealTimeShadowManager::Exit", expect = "55 8B E9 80 7D 00 00",
+           route = "split", hazards = "heap-writes", recs = "grove-walk",
+           note = "frees the shadows and destroys rasters (one-time)")]
+    pub fn exit(self) {
+        if (self.initialised().read() as u8) == 0 {
+            return;
         }
-        wr::<u32>(this, 4 + i * 4, 0);
-        i += 1;
+        let mut i = 0;
+        while i < 16 {
+            let p = rd::<GPtr<u8>>(self.into(), 4 + i * 4);
+            if !p.is_null() {
+                real_time_shadow_destructor(p);
+                crt_free(p);
+            }
+            wr::<u32>(self.into(), 4 + i * 4, 0);
+            i += 1;
+        }
+        shadow_camera_destroy(self.ptr().byte_add(0x44));
+        shadow_camera_destroy(self.ptr().byte_add(0x4C));
+        self.initialised().write(0_i8);
     }
-    shadow_camera_destroy(this.byte_add(0x44));
-    shadow_camera_destroy(this.byte_add(0x4C));
-    wr::<u8>(this, 0, 0);
 }
 
 /// `CClock::GetIsTimeInRange(u8 from, u8 to)` (0x52CEE0, cdecl): with `h = ms_nGameClockHours
@@ -726,7 +784,7 @@ pub fn real_time_shadow_manager_exit(this: GPtr<u8>) {
 #[hook(addr = 0x52CEE0, conv = cdecl, name = "CClock::GetIsTimeInRange", expect = "8A 44 24 04 8A 54 24 08",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn clock_get_is_time_in_range(from: u8, to: u8) -> u8 {
-    let h = g::<u8>(0xB70153).read();
+    let h = CLOCK_HOURS.get();
     let r = if from > to { h >= from || h < to } else { h >= from && h < to };
     u8::from(r)
 }
@@ -738,31 +796,31 @@ pub fn clock_get_is_time_in_range(from: u8, to: u8) -> u8 {
 #[hook(addr = 0x52CDE0, conv = cdecl, name = "CClock::NormaliseGameClock", expect = "66 8B 0D 50 01 B7 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn normalise_game_clock() {
-    let secs = g::<u16>(0xB70150).read();
-    let mut mins = g::<u8>(0xB70152).read();
+    let secs = CLOCK_SECONDS.get();
+    let mut mins = CLOCK_MINUTES.get();
     if secs >= 60 {
         mins = mins.wrapping_add((secs / 60) as u8);
-        g::<u8>(0xB70152).write(mins);
-        g::<u16>(0xB70150).write(secs % 60);
+        CLOCK_MINUTES.set(mins);
+        CLOCK_SECONDS.set(secs % 60);
     }
-    let mut hours = g::<u8>(0xB70153).read();
+    let mut hours = CLOCK_HOURS.get();
     if mins >= 60 {
         hours = hours.wrapping_add(mins / 60);
-        g::<u8>(0xB70153).write(hours);
-        g::<u8>(0xB70152).write(mins % 60);
+        CLOCK_HOURS.set(hours);
+        CLOCK_MINUTES.set(mins % 60);
     }
     if hours >= 24 {
-        let days = g::<u8>(0xB70154).read();
-        g::<u8>(0xB70154).write(days.wrapping_add(hours / 24));
-        g::<u8>(0xB70153).write(hours % 24);
+        let days = DAY.get();
+        DAY.set(days.wrapping_add(hours / 24));
+        CLOCK_HOURS.set(hours % 24);
     }
-    if g::<u8>(0xB70154).read() > 0x1F {
-        let m = g::<u8>(0xB70155).read();
-        g::<u8>(0xB70155).write(m.wrapping_add(1));
-        g::<u8>(0xB70154).write(1);
+    if DAY.get() > 0x1F {
+        let m = MONTH.get();
+        MONTH.set(m.wrapping_add(1));
+        DAY.set(1);
     }
-    if g::<u8>(0xB70155).read() > 0xC {
-        g::<u8>(0xB70155).write(1);
+    if MONTH.get() > 0xC {
+        MONTH.set(1);
     }
 }
 
@@ -772,15 +830,15 @@ pub fn normalise_game_clock() {
 #[hook(addr = 0x52D150, conv = cdecl, name = "CClock::SetGameClock", expect = "A1 84 CB B7 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn clock_set_game_clock(hours: u8, minutes: u8, day: u8) {
-    g::<u32>(0xB70158).write(g::<u32>(0xB7CB84).read());
-    g::<u8>(0xB70153).write(hours);
-    g::<u8>(0xB70152).write(minutes);
+    LAST_TICK.set(g::<u32>(0xB7CB84).read());
+    CLOCK_HOURS.set(hours);
+    CLOCK_MINUTES.set(minutes);
     if day != 0 {
-        g::<u8>(0xB7014E).write(day);
-        let d = g::<u8>(0xB70154).read();
-        g::<u8>(0xB70154).write(d.wrapping_add(1));
+        WEEKDAY.set(day);
+        let d = DAY.get();
+        DAY.set(d.wrapping_add(1));
     }
-    g::<u16>(0xB70150).write(0);
+    CLOCK_SECONDS.set(0);
     normalise_game_clock_call();
 }
 

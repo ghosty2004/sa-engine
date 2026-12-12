@@ -26,7 +26,6 @@ const LOD_SMALL_DIST: usize = 0xC8_802C;
 const BIG_VEHICLE_LOD0_DIST: usize = 0xC8_8038;
 const LOD1_DIST: usize = 0xC8_8044;
 const ALPHA_ATOMIC_LIST: usize = 0xC8_8070;
-const ATOMIC_PLUGIN_OFFSET: usize = 0x8D_608C;
 /// `.rdata` constants: 0.0 (0x858B50), 0.1 (0x858B1C), 0.2 (0x858CC4).
 const K_ZERO: usize = 0x85_8B50;
 const K_TENTH: usize = 0x85_8B1C;
@@ -35,6 +34,7 @@ const K_ANGLE: usize = 0x85_8CC4;
 const RENDER_ATOMIC: u32 = 0x73_2B30;
 
 use sa_core::field::gx as k;
+use crate::rwplugins::VIS_ATOMIC_OFFSET;
 
 fn dist() -> X87 {
     k(DISTANCE_FROM_CAMERA)
@@ -47,7 +47,7 @@ fn beyond_big_lod0() -> bool {
 
 /// The atomic's plugin flags byte 3: the unique-materials bit 0x20 cleared below `ms_vehicleLod1Dist`, else set.
 fn set_unique_materials_by_lod1(atomic: GPtr<u8>) {
-    let f = atomic.byte_add(g::<i32>(ATOMIC_PLUGIN_OFFSET).read() as isize + 3);
+    let f = atomic.byte_add(VIS_ATOMIC_OFFSET.get() as isize + 3);
     if !dist().fcom(k(LOD1_DIST)).test_parity(5) {
         f.write(f.read() & 0xDF);
     } else {
@@ -57,7 +57,7 @@ fn set_unique_materials_by_lod1(atomic: GPtr<u8>) {
 
 /// The atomic id (plugin word +2, zero-extended).
 fn atomic_id(atomic: GPtr<u8>) -> u32 {
-    u32::from(rd::<u16>(atomic, g::<i32>(ATOMIC_PLUGIN_OFFSET).read() as isize + 2))
+    u32::from(rd::<u16>(atomic, VIS_ATOMIC_OFFSET.get() as isize + 2))
 }
 
 /// The close-range tests that make the atomic render without a camera-facing check: the distance at most the

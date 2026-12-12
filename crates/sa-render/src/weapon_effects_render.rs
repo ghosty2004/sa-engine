@@ -37,24 +37,32 @@ const FLASH_DIST: usize = 0xc8_a8a0;
 const PLAYERS: usize = 0xb7_cd98;
 /// `CWeaponEffects` textures: target, shadow ring, triangle / sniper dot.
 const TEX_TARGET: usize = 0xc8_a810;
-const TEX_RING: usize = 0xc8_a814;
-const TEX_SNIPER: usize = 0xc8_a818;
 /// `CWeaponEffects::bFlash` (per player bytes), the arrow size, the radius factor.
 const FLASH_ON: usize = 0x8d_6144;
-const ARROW_SIZE: usize = 0x8d_6140;
-const RADIUS_FACTOR: usize = 0x8d_6148;
-/// The last aimed-at entity and when it changed.
-const LAST_TARGET: usize = 0xc8_a894;
-const LAST_TARGET_TIME: usize = 0xc8_a890;
 const TIME_MS: usize = 0xb7_cb84;
 const RS_WIDTH: usize = 0xc1_7044;
 const RS_HEIGHT: usize = 0xc1_7048;
-/// `TheCamera`: `m_bWideScreenOn`-like skip flag, `ActiveCam`, `Cams[]` (mode +0x180, crosshair x/y
-/// +0x27C / +0x280 relative to 0xB6F028 + 0x238 * active), the view matrix rows used for the coop arrow.
-const CAMERA_SKIP: usize = 0xb6_f065;
-const ACTIVE_CAM: usize = 0xb6_f081;
 
 use sa_core::field::gf;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_world::collision::data::CAMERA_POSITION;
+use sa_world::world::common::CAMERA_WIDE_SCREEN_ON;
+use sa_world::views::Ped;
+use sa_core::views::Entity;
+use sa_world::views::Vehicle;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static ARROW_SIZE @ 0x8D6140: f32 = 15.0;
+    pub static RADIUS_FACTOR @ 0x8D6148: f32 = 30.0;
+    pub static TEX_RING @ 0xC8A814: GPtr<u8> = GPtr::NULL;
+    pub static TEX_SNIPER @ 0xC8A818: GPtr<u8> = GPtr::NULL;
+    pub static LAST_TARGET_TIME @ 0xC8A890: u32 = 0;
+    /// The last aimed-at entity and when it changed.
+    pub static LAST_TARGET @ 0xC8A894: u32 = 0;
+}
+
 
 fn rs(s: u32, v: u32) {
     rw_render_state_set(s, v);
@@ -115,13 +123,13 @@ fn screen_size(pos: GPtr<u8>, out: &mut [f32; 3], w: &mut f32, h: &mut f32) -> b
        recs = "weapon-combat",
        note = "FSIN/FCOS/FPATAN; the coloured ring passes the intensity with a stale EDX upper word (the port passes 0; the callee reads the low word)")]
 pub fn weapon_effects_render() {
-    if g::<u8>(CAMERA_SKIP).read() != 0 {
+    if CAMERA_WIDE_SCREEN_ON.get() != 0 {
         return;
     }
     for i in 0..2usize {
         let ch = GPtr::<u8>::from_addr(CROSSHAIRS + 0x2c * i);
         let flash = GPtr::<f32>::from_addr(FLASH_DIST + 4 * i);
-        let player = GPtr::<u8>::from_addr(PLAYERS + 0x190 * i);
+        let player = Ped::from(GPtr::<u8>::from_addr(PLAYERS + 0x190 * i));
         let t = rd::<u32>(ch, 4);
         if t != 0 && t < g::<u32>(TIME_MS).read() {
             crate::common::wr::<u8>(ch, 0, 0);
@@ -131,7 +139,7 @@ pub fn weapon_effects_render() {
         if rd::<u32>(ch, 4) != 0xffff_ffff {
             flash.cast::<u32>().write(0);
         }
-        if rd::<u32>(player, 0) == 0 {
+        if player.vtable().read() == 0 {
             crate::common::wr::<u8>(ch, 0, 0);
         }
         if rd::<u8>(ch, 0) == 0 {
@@ -143,7 +151,7 @@ pub fn weapon_effects_render() {
             triangles(ch, flash, player, i);
         }
     }
-    let cam = 0x238 * usize::from(g::<u8>(ACTIVE_CAM).read());
+    let cam = 0x238 * usize::from(CAMERA_ACTIVE_CAM.get());
     if g::<u16>(0xb6_f1a8 + cam).read() == 0x31 {
         sniper(cam);
     }
@@ -177,7 +185,7 @@ fn target_sprite(ch: GPtr<u8>) {
     let ww = x(cap_at(w, c28)).fmul_m(k18).to_f32();
     let c = |o: isize| u32::from(rd::<u8>(ch, o));
     rotate_aspect(out[0], out[1], out[2], ww, hh, c(0x14), c(0x15), c(0x16), 0xff, f32::from_bits(0x3c23_d70a), 0.0, c(0x17));
-    rs(1, rd::<u32>(g::<GPtr<u8>>(TEX_RING).read(), 0));
+    rs(1, rd::<u32>(TEX_RING.get(), 0));
     let ang = spin_angle();
     let angf = ang.to_f32();
     let d = x(c20).fmul(ang).fsubr_m(rd::<f32>(ch, 0x20));
@@ -211,7 +219,7 @@ fn target_sprite(ch: GPtr<u8>) {
 
 /// The rotating triangles and the coop arrow (0x743149..0x7438D8).
 #[allow(clippy::cognitive_complexity)]
-fn triangles(ch: GPtr<u8>, flash: GPtr<f32>, player: GPtr<u8>, i: usize) {
+fn triangles(ch: GPtr<u8>, flash: GPtr<f32>, player: Ped, i: usize) {
     for (s, v) in [(8, 0), (6, 0), (12, 1), (1, 0)] {
         rs(s, v);
     }
@@ -240,9 +248,9 @@ fn triangles(ch: GPtr<u8>, flash: GPtr<f32>, player: GPtr<u8>, i: usize) {
     if !jp(x(out[2]), x(k(0x4020_0000)), 0x5) {
         out[2] = k(0x4020_0000);
     }
-    let rad = X87::from_f64_exact(get_weapon_radius_on_screen(GPtr::from_addr(rd::<u32>(player, 0) as usize)));
+    let rad = X87::from_f64_exact(get_weapon_radius_on_screen(GPtr::from_addr(player.vtable().read() as usize)));
     if !jne(rad, x(0.0), 0x41) {
-        r1 = rad.fmul_m(gf(RADIUS_FACTOR)).to_f32();
+        r1 = rad.fmul_m(RADIUS_FACTOR.get()).to_f32();
         r2 = x(rd::<f32>(ch, 0x18)).fmul_m(k(0x41a0_0000)).fadd_m(r1).to_f32();
     }
     rs(10, 1);
@@ -324,26 +332,26 @@ fn triangles(ch: GPtr<u8>, flash: GPtr<f32>, player: GPtr<u8>, i: usize) {
 /// The coop arrow (0x7435CE..0x7438B0): the angles of the target and of the player ped in the camera's
 /// view plane (FPATAN of `row1 . d` over `row0 . d`), the arrow at `((1 - cos a) W / 2, (1 - sin a) H /
 /// 2)` pointing along the second angle.
-fn coop_arrow(ch: GPtr<u8>, player: GPtr<u8>) {
-    let ped = GPtr::<u8>::from_addr(rd::<u32>(player, 0) as usize);
+fn coop_arrow(ch: GPtr<u8>, player: Ped) {
+    let ped = Ped::from(GPtr::<u8>::from_addr(player.vtable().read() as usize));
     let view = |dx: X87, dy: X87, dz: X87| {
         let a = x(gf(0xb6_f9bc)).fmul(dx).fadd(x(gf(0xb6_f9c4)).fmul(dz)).fadd(x(gf(0xb6_f9c0)).fmul(dy));
         let b = dx.fmul_m(gf(0xb6_f99c)).fadd(x(gf(0xb6_f9a4)).fmul(dz)).fadd(x(gf(0xb6_f9a0)).fmul(dy));
         a.fpatan(b)
     };
     let (px, py, pz) = (rd::<f32>(ch, 8), rd::<f32>(ch, 0xc), rd::<f32>(ch, 0x10));
-    let t1 = view(x(px).fsub_m(gf(0xb6_f9cc)), x(py).fsub_m(gf(0xb6_f9d0)), x(pz).fsub_m(gf(0xb6_f9d4)));
+    let t1 = view(x(px).fsub_m(CAMERA_POSITION.ptr().cast::<f32>().read()), x(py).fsub_m(gf(0xb6_f9d0)), x(pz).fsub_m(gf(0xb6_f9d4)));
     let s1 = t1.fsin().to_f32();
     let c1 = t1.fcos();
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let pp = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
+    let m = ped.matrix().get();
+    let pp = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     let t2 = view(x(px).fsub_m(rd::<f32>(pp, 0)), x(py).fsub_m(rd::<f32>(pp, 4)), x(pz).fsub_m(rd::<f32>(pp, 8)));
     let s2 = t2.fsin().to_f32();
     let c2 = t2.fcos().to_f32();
     let half = 0.5;
     let ax = x(1.0).fsub(c1).fmul(xi(g::<i32>(RS_WIDTH).read())).fmul_m(half).to_f32();
     let ay = x(1.0).fsub_m(s1).fmul(xi(g::<i32>(RS_HEIGHT).read())).fmul_m(half).to_f32();
-    let size = gf(ARROW_SIZE);
+    let size = ARROW_SIZE.get();
     let t_a = x(s2).fmul_m(half).fadd_m(c2);
     let p2x = t_a.fmul_m(size).fadd_m(ax).to_f32();
     let ka = x(size).fmul_m(s2);
@@ -374,7 +382,7 @@ fn sniper(cam: usize) {
     for (s, v) in [(8, 0), (6, 0), (12, 1), (10, 5), (11, 6)] {
         rs(s, v);
     }
-    rs(1, rd::<u32>(g::<GPtr<u8>>(TEX_SNIPER).read(), 0));
+    rs(1, rd::<u32>(TEX_SNIPER.get(), 0));
     let ang = spin_angle().to_f32();
     let cx = gf(0xb6_f2a4 + cam);
     let cy = gf(0xb6_f2a8 + cam);
@@ -383,22 +391,22 @@ fn sniper(cam: usize) {
     // 100, 10, 10
     rotate_aspect(sx, sy, k(0x42c8_0000), k(0x4120_0000), k(0x4120_0000), 0xff, 0x80, 0, 0x80, f32::from_bits(0x3c23_d70a), ang, 0xff);
     let p0 = g::<GPtr<u8>>(PLAYERS).read();
-    let veh = rd::<GPtr<u8>>(p0, 0x58c);
-    let mut ped = g::<GPtr<u8>>(PLAYERS + 0x190).read();
-    if !veh.is_null() && rd::<u32>(veh, 0x460) != p0.addr() as u32 {
-        ped = p0;
+    let veh = Vehicle::from(rd::<GPtr<u8>>(p0, 0x58c));
+    let mut ped = Ped::from(g::<GPtr<u8>>(PLAYERS + 0x190).read());
+    if !veh.is_null() && rd::<u32>(veh.into(), 0x460) != p0.addr() as u32 {
+        ped = p0.into();
     }
     if !ped.is_null() {
-        let slot = i32::from(rd::<u8>(ped, 0x718) as i8);
-        let ty = rd::<u32>(ped, (0x5a0 + 0x1c * slot) as isize);
-        let skill = get_weapon_skill(ped) as u32;
+        let slot = i32::from((ped.active_weapon_slot().read() as u8) as i8);
+        let ty = rd::<u32>(ped.into(), (0x5a0 + 0x1c * slot) as isize);
+        let skill = get_weapon_skill(ped.into()) as u32;
         let info = get_weapon_info(ty as i32, (skill as i32) as u8);
-        let m = rd::<GPtr<u8>>(ped, 0x14);
-        let pp = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
+        let m = ped.matrix().get();
+        let pp = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
         let range = x(rd::<f32>(info, 8));
         let range = range.fadd(range).to_f32();
-        let cam = 0x238 * usize::from(g::<u8>(ACTIVE_CAM).read());
-        let e = find_nearest_target(
+        let cam = 0x238 * usize::from(CAMERA_ACTIVE_CAM.get());
+        let e = Entity::from(find_nearest_target(
             g::<f32>(0xb6_f2a4 + cam).read(),
             g::<f32>(0xb6_f2a8 + cam).read(),
             range,
@@ -407,19 +415,19 @@ fn sniper(cam: usize) {
             rd::<f32>(pp, 8),
             GPtr::NULL,
             GPtr::NULL,
-        );
-        if e.addr() as u32 != g::<u32>(LAST_TARGET).read() {
-            g::<u32>(LAST_TARGET).write(e.addr() as u32);
-            g::<u32>(LAST_TARGET_TIME).write(g::<u32>(TIME_MS).read());
+        ));
+        if e.ptr().addr() as u32 != LAST_TARGET.get() {
+            LAST_TARGET.set(e.ptr().addr() as u32);
+            LAST_TARGET_TIME.set(g::<u32>(TIME_MS).read());
         }
         if !e.is_null() {
-            let em = rd::<GPtr<u8>>(e, 0x14);
-            let ep = if em.is_null() { e.byte_add(4) } else { em.byte_add(0x30) };
+            let em = e.matrix().get();
+            let ep = if em.is_null() { e.ptr().byte_add(4) } else { em.ptr().byte_add(0x30) };
             let mut out = [0f32; 3];
             let (mut w, mut h) = (0f32, 0f32);
             if screen_size(ep, &mut out, &mut w, &mut h) {
                 let ms = g::<u32>(TIME_MS).read();
-                let dt = ms.wrapping_sub(g::<u32>(LAST_TARGET_TIME).read()) as i32;
+                let dt = ms.wrapping_sub(LAST_TARGET_TIME.get()) as i32;
                 // 1/512 (0x863A44), 3 (0x858B3C)
                 let s = xi(dt).fmul_m(k(0x3b00_0000)).fsubr_m(k(0x4040_0000));
                 let s = if jne(x(1.0), s, 0x41) { s } else { x(1.0) };

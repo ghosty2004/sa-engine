@@ -13,9 +13,17 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{g, rd, wr};
+use crate::common::{rd, wr};
 use sa_core::bindings::{file_close, file_write, image_destroy, open_file};
 use sa_core::field::ptr_of as lp;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static MODE_WRITE_BINARY @ 0x860ADC: [u8; 3] = *b"wb\0";
+    /// `JPegPlugin`'s output file handle (0xBD0B74).
+    pub static FILE @ 0xBD0B74: GPtr<u8> = GPtr::NULL;
+}
+
 
 orig! {
     /// `Rs::RsGrabScreen(RwCamera*)` (0x619AF0)
@@ -84,14 +92,14 @@ pub fn jpeg_compress_screen(cam: GPtr<u8>, dst: GPtr<u8>) {
        route = "L2", hazards = "heap-writes",
        note = "the destination manager's two buffer fields start as stack residue until libjpeg calls init_destination")]
 pub fn jpeg_compress_screen_to_file(cam: GPtr<u8>, path: GPtr<u8>) {
-    let f = open_file(path, g(0x86_0ADC));
-    g::<u32>(FILE).write(f.addr() as u32);
+    let f = open_file(path, MODE_WRITE_BINARY.ptr().cast());
+    FILE.ptr().cast::<u32>().write(f.addr() as u32);
     if (f.addr() as u32 as i32) <= 0 {
         return;
     }
     let mut dst = [0u32, 0, 0x5D_03E0, 0x5D_0400, 0x5D_0440];
     jpeg_compress_screen(cam, lp(&mut dst));
-    file_close(g::<GPtr<u8>>(FILE).read());
+    file_close(FILE.get());
 }
 
 /// The file destination's `empty_output_buffer(j_compress_ptr)` (0x5D0400, cdecl): the whole buffer (0xBD0B78,
@@ -100,15 +108,13 @@ pub fn jpeg_compress_screen_to_file(cam: GPtr<u8>, path: GPtr<u8>) {
 #[hook(addr = 0x5D0400, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "A1 74 0B BD 00 68 00 20 03 00",
        route = "L2", hazards = "heap-writes", note = "writes the JPEG file")]
 pub fn jpeg_empty_output_buffer(cinfo: GPtr<u8>) -> u8 {
-    file_write(g::<GPtr<u8>>(FILE).read(), GPtr::from_addr(BUFFER), BUFFER_SIZE);
+    file_write(FILE.get(), GPtr::from_addr(BUFFER), BUFFER_SIZE);
     let dst = GPtr::<u8>::from_addr(rd::<u32>(cinfo, 0x18) as usize);
     wr::<u32>(dst, 0, BUFFER as u32);
     wr::<u32>(dst, 4, BUFFER_SIZE);
     1
 }
 
-/// `JPegPlugin`'s output file handle (0xBD0B74).
-const FILE: usize = 0xBD_0B74;
 /// The file destination's buffer (0xBD0B78) and its size.
 const BUFFER: usize = 0xBD_0B78;
 const BUFFER_SIZE: u32 = 0x3_2000;

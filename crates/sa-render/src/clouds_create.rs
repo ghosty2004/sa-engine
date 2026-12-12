@@ -23,9 +23,9 @@ const SIZE: usize = 0xc6_b488;
 const MAX_ALPHA: usize = 0xc6_bcf8;
 /// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
 const CAMERA_MATRIX: usize = 0xb6_f03c;
-const CAMERA_PLACEMENT_POS: usize = 0xb6_f02c;
 
 use sa_core::crt::rand_at;
+use sa_world::world::common::CAM_VECTOR;
 
 /// `rand() * (1 / 32767)` (0x858C7C) as the x87 value.
 fn rand_unit(ret: u32) -> X87 {
@@ -109,7 +109,7 @@ pub fn volumetric_clouds_create(pos: GPtr<f32>) -> i32 {
     // 0.25 (0x858C84)
     let q = x(d).fmul_m(k(0x3e80_0000)).to_f32();
     let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
-    let cp = if m.is_null() { GPtr::<u8>::from_addr(CAMERA_PLACEMENT_POS) } else { m.byte_add(0x30) };
+    let cp = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     let cam = [rd::<f32>(cp, 0), rd::<f32>(cp, 4), rd::<f32>(cp, 8)];
     let span = [
         x(b).fsub_m(a).to_f32(),

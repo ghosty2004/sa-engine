@@ -27,18 +27,13 @@ const NEAR_DIST: usize = 0xC8_8028;
 const BIG_VEHICLE_LOD0_DIST: usize = 0xC8_8038;
 const BOAT_LOD_DIST: usize = 0xC8_8040;
 const LOD1_DIST: usize = 0xC8_8044;
-const CAMERA_POSN: usize = 0xC8_8050;
 const ALPHA_ATOMIC_LIST: usize = 0xC8_8070;
 const ALPHA_BOAT_LIST: usize = 0xC8_80C8;
 const UNDERWATER_LIST: usize = 0xC8_8178;
-const ATOMIC_PLUGIN_OFFSET: usize = 0x8D_608C;
-const CLUMP_PLUGIN_OFFSET: usize = 0x8D_6094;
 /// `.rdata`: 0.0 (0x858B50), 0.1 (0x858B1C), 0.2 (0x858CC4), 20.0 (0x858BA4), 0.0001 (0x858FC4).
 const K_ZERO: usize = 0x85_8B50;
 const K_TENTH: usize = 0x85_8B1C;
 const K_ANGLE: usize = 0x85_8CC4;
-const K_ROTOR: usize = 0x85_8BA4;
-const K_TINY: usize = 0x85_8FC4;
 /// `CVisibilityPlugins::RenderAtomic` (0x732B30) and `RenderEntity` (0x732B40), the render functions stored in the
 /// sorted list entries.
 const RENDER_ATOMIC: u32 = 0x73_2B30;
@@ -47,6 +42,10 @@ const RENDER_ENTITY: u32 = 0x73_2B40;
 use sa_core::field::gx as k;
 
 use sa_core::field::gf as kf;
+use crate::render_buffer_store::CAMERA_POSN;
+use crate::rwplugins::VIS_ATOMIC_OFFSET;
+use crate::rwplugins::VIS_CLUMP_OFFSET;
+use sa_core::rdata;
 
 fn dist() -> X87 {
     k(DISTANCE_FROM_CAMERA)
@@ -59,7 +58,7 @@ fn beyond(lod: usize) -> bool {
 
 /// The atomic's plugin flags byte 3: the unique-materials bit 0x20 cleared below `ms_vehicleLod1Dist`, else set.
 fn set_unique_materials_by_lod1(atomic: GPtr<u8>) {
-    let f = atomic.byte_add(g::<i32>(ATOMIC_PLUGIN_OFFSET).read() as isize + 3);
+    let f = atomic.byte_add(VIS_ATOMIC_OFFSET.get() as isize + 3);
     if !dist().fcom(k(LOD1_DIST)).test_parity(5) {
         f.write(f.read() & 0xDF);
     } else {
@@ -69,7 +68,7 @@ fn set_unique_materials_by_lod1(atomic: GPtr<u8>) {
 
 /// The atomic id (plugin word +2, zero-extended).
 fn atomic_id(atomic: GPtr<u8>) -> u32 {
-    u32::from(rd::<u16>(atomic, g::<i32>(ATOMIC_PLUGIN_OFFSET).read() as isize + 2))
+    u32::from(rd::<u16>(atomic, VIS_ATOMIC_OFFSET.get() as isize + 2))
 }
 
 /// The clump's frame (`atomic->clump->frame`).
@@ -103,7 +102,7 @@ pub fn render_vehicle_hi_detail_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
     set_unique_materials_by_lod1(atomic);
     let cf = clump_frame(atomic);
     if !dist().fcom(k(NEAR_DIST)).test_any(0x41)
-        && rd::<u8>(atomic, g::<i32>(ATOMIC_PLUGIN_OFFSET).read() as isize + 3) & 4 == 0
+        && rd::<u8>(atomic, VIS_ATOMIC_OFFSET.get() as isize + 3) & 4 == 0
         && !k(ANGLE_TO_CAMERA).fcom(k(K_ANGLE)).test_parity(5)
     {
         let a = frame_get_ltm(rd::<GPtr<u8>>(atomic, 4));
@@ -128,9 +127,9 @@ pub fn render_vehicle_lo_detail_cb_boat(atomic: GPtr<u8>) -> GPtr<u8> {
     if dist().fcom(k(BOAT_LOD_DIST)).c0() {
         return atomic;
     }
-    let f = atomic.byte_add(g::<i32>(ATOMIC_PLUGIN_OFFSET).read() as isize + 3);
+    let f = atomic.byte_add(VIS_ATOMIC_OFFSET.get() as isize + 3);
     f.write(f.read() | 0x20);
-    let alpha = rd::<u32>(rd::<GPtr<u8>>(atomic, 0x3C), g::<i32>(CLUMP_PLUGIN_OFFSET).read() as isize + 4);
+    let alpha = rd::<u32>(rd::<GPtr<u8>>(atomic, 0x3C), VIS_CLUMP_OFFSET.get() as isize + 4);
     if alpha == 0xFF {
         atomic_default_render(atomic);
     } else {
@@ -167,7 +166,7 @@ fn rotor_frames(atomic: GPtr<u8>) -> ([X87; 3], GPtr<u8>) {
     let cf = clump_frame(atomic);
     let a = frame_get_ltm(rd::<GPtr<u8>>(atomic, 4));
     let b = frame_get_ltm(cf);
-    let cam = g::<GPtr<f32>>(CAMERA_POSN).read();
+    let cam = CAMERA_POSN.ptr().cast::<GPtr<f32>>().read();
     let d = [
         X87::from_f32(rd::<f32>(a, 0x30)).fsub_m(cam.read()),
         X87::from_f32(rd::<f32>(a, 0x34)).fsub_m(cam.wrapping_index(1).read()),
@@ -189,7 +188,7 @@ pub fn render_heli_rotor_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     let ([dx, dy, dz], m) = rotor_frames(atomic);
     let s = X87::from_f32(rd::<f32>(m, 0x24)).fmul(dy).fadd(X87::from_f32(rd::<f32>(m, 0x20)).fmul(dx))
         .fadd(X87::from_f32(rd::<f32>(m, 0x28)).fmul(dz));
-    let key = s.fmul_m(kf(K_ROTOR)).fadd_m(kf(DISTANCE_FROM_CAMERA)).to_f32();
+    let key = s.fmul_m(rdata::TWENTY.get()).fadd_m(kf(DISTANCE_FROM_CAMERA)).to_f32();
     if insert(ALPHA_ATOMIC_LIST, atomic, RENDER_ATOMIC, key.to_bits()).is_null() {
         atomic_default_render(atomic);
     }
@@ -245,7 +244,7 @@ pub fn render_vehicle_hi_detail_alpha_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u
             return atomic;
         }
     }
-    let key = if id & 0x40 != 0 { dist().fsub_m(kf(K_TINY)) } else { dist().fadd_m(dot) };
+    let key = if id & 0x40 != 0 { dist().fsub_m(rdata::ONE_OVER_10000.get()) } else { dist().fadd_m(dot) };
     if insert(ALPHA_ATOMIC_LIST, atomic, RENDER_ATOMIC, key.to_f32().to_bits()).is_null() {
         atomic_default_render(atomic);
     }

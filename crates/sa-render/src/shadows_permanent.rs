@@ -8,6 +8,8 @@ use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
 use crate::common::{g, rd, wr};
+use sa_core::views::Entity;
+use sa_core::views::EntityFlags;
 
 /// `CShadows::aPermanentShadows` (48 entries of 0x38 bytes): +0 position, +0xC front x / y, +0x14 side x / y,
 /// +0x1C draw distance, +0x20 up distance, +0x24 creation time, +0x28 lifetime, +0x2C texture, +0x30 intensity
@@ -51,32 +53,32 @@ pub fn shadows_add_permanent_shadow(
     if slot.is_none() {
         let mut oldest = u32::MAX;
         for i in 0..COUNT {
-            let e = entry(i);
-            if small(e, 0xC) && small(e, 0x14) && rd::<u32>(e, 0x24) < oldest {
+            let e = Entity::from(entry(i));
+            if small(e.into(), 0xC) && small(e.into(), 0x14) && rd::<u32>(e.into(), 0x24) < oldest {
                 slot = Some(i);
-                oldest = rd::<u32>(e, 0x24);
+                oldest = rd::<u32>(e.into(), 0x24);
             }
         }
     }
     let Some(i) = slot else { return };
-    let e = entry(i);
-    wr::<u8>(e, 0x32, ty as u8);
-    wr::<u32>(e, 0x2C, tex);
+    let e = Entity::from(entry(i));
+    wr::<u8>(e.into(), 0x32, ty as u8);
+    wr::<u32>(e.into(), 0x2C, tex);
     for o in [0, 4, 8] {
-        wr::<u32>(e, o, rd::<u32>(pos, o));
+        wr::<u32>(e.into(), o, rd::<u32>(pos, o));
     }
-    wr::<u32>(e, 0xC, front_x);
-    wr::<u32>(e, 0x10, front_y);
-    wr::<u32>(e, 0x14, side_x);
-    wr::<u32>(e, 0x18, side_y);
-    wr::<u16>(e, 0x30, intensity as u16);
-    wr::<u8>(e, 0x33, r as u8);
-    wr::<u8>(e, 0x34, gr as u8);
-    wr::<u8>(e, 0x35, b as u8);
-    wr::<u32>(e, 0x1C, draw_distance);
-    wr::<u32>(e, 0x28, time);
-    wr::<u32>(e, 0x20, up_distance);
-    wr::<u32>(e, 0x24, g::<u32>(0xB7_CB84).read());
+    wr::<u32>(e.into(), 0xC, front_x);
+    wr::<u32>(e.into(), 0x10, front_y);
+    wr::<u32>(e.into(), 0x14, side_x);
+    wr::<u32>(e.into(), 0x18, side_y);
+    wr::<u16>(e.into(), 0x30, intensity as u16);
+    wr::<u8>(e.into(), 0x33, r as u8);
+    e.num_lod_children().write(gr as u8);
+    e.num_lod_children_rendered().write((b as u8) as i8);
+    e.flags().write(EntityFlags::from_bits_retain(draw_distance));
+    wr::<u32>(e.into(), 0x28, time);
+    wr::<u32>(e.into(), 0x20, up_distance);
+    wr::<u32>(e.into(), 0x24, g::<u32>(0xB7_CB84).read());
 }
 
 /// This module's registrations.

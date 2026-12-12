@@ -14,6 +14,7 @@ use sa_math::fpu::xi;
 
 use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;
+use sa_world::world::common::CAM_VECTOR;
 
 /// `CTimer::ms_fTimeStep` (0xB7CB5C)
 const TIME_STEP: u32 = 0xB7_CB5C;
@@ -55,7 +56,7 @@ pub fn fx_add_sparks(
     life: f32,
 ) {
     let m = g::<u32>(CAMERA_MATRIX).read();
-    let cam: GPtr<f32> = if m != 0 { GPtr::from_addr(m as usize + 0x30) } else { g::<f32>(0xB6_F02C) };
+    let cam: GPtr<f32> = if m != 0 { GPtr::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<f32>() };
     let dx = x(cam.wrapping_index(0).read()).fsub_m(origin.wrapping_index(0).read());
     let dy = x(cam.wrapping_index(1).read()).fsub_m(origin.wrapping_index(1).read());
     let dz = x(cam.wrapping_index(2).read()).fsub_m(origin.wrapping_index(2).read());

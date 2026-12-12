@@ -34,11 +34,8 @@ orig! {
 
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
-const TEMP_INDICES_STORED: usize = 0xC4_B954;
 const TEMP_BUFFER_INDICES: u32 = 0xC4_B958;
 const TEMP_RENDER_VERTICES: u32 = 0xC4_D958;
-/// `CTimeCycle::m_CurrentStoredValue` and `CTimeCycle::m_VectorToSun[16]`.
-const SUN_INDEX: usize = 0xB7_9FD0;
 const VECTOR_TO_SUN: usize = 0xB7_CA50;
 /// Three `CWeather` factors (`1 - each` scales the reflection; the last also lifts the quad,
 /// `* 0.5 + 0.1`).
@@ -48,15 +45,12 @@ const WEATHER_C: usize = 0xC8_12F0;
 /// `CTimer::m_snTimeInMilliseconds`.
 const TIME_MS: usize = 0xB7_CB84;
 
-/// `CWeather::WetRoads`.
-const WET_ROADS: usize = 0xC8_1308;
 /// `CCoronas::aCoronas`.
 const CORONAS: usize = 0xC3_E058;
 /// `CTimer::m_FrameCounter`.
 const FRAME_COUNTER: usize = 0xB7_CB4C;
 /// `TheCamera.m_pMat` and the placement position.
 const CAM_MATRIX: usize = 0xB6_F03C;
-const CAM_PLACEMENT_POS: usize = 0xB6_F02C;
 /// `Scene.camera`.
 const SCENE_CAMERA: usize = 0xC1_703C;
 
@@ -79,7 +73,7 @@ const SCENE_CAMERA: usize = 0xC1_703C;
        recs = "grove-walk",
        note = "writes the coronas' flags / heights (0xC3E058..) and the sprite buffer; allocates attached entities' matrices")]
 pub fn render_reflections() {
-    let wet = || x(g::<f32>(WET_ROADS).read());
+    let wet = || x(WET_ROADS.get());
     if !jp(wet(), x(0.0), 0x41) {
         for i in 0..64usize {
             let f = g::<u8>(CORONAS + 0x36 + 0x3C * i);
@@ -113,14 +107,14 @@ pub fn render_reflections() {
         if rd::<u8>(c, 0x33) == 0 {
             continue;
         }
-        let e = rd::<GPtr<u8>>(c, 0x38);
+        let e = Entity::from(rd::<GPtr<u8>>(c, 0x38));
         // [esp+0x20]
         let mut pos = if !e.is_null() {
-            if rd::<u32>(e, 0x14) == 0 {
+            if rd::<u32>(e.into(), 0x14) == 0 {
                 placeable_allocate_matrix(e.into());
-                simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+                simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
             }
-            let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(tmp.as_mut_ptr())), rd::<GPtr<u8>>(e, 0x14), c));
+            let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(tmp.as_mut_ptr())), e.matrix().get().into(), c));
             [r.read(), r.wrapping_index(1).read(), r.wrapping_index(2).read()]
         } else {
             [rd::<f32>(c, 0), rd::<f32>(c, 4), rd::<f32>(c, 8)]
@@ -160,7 +154,7 @@ pub fn render_reflections() {
             continue;
         }
         let cm = g::<GPtr<u8>>(CAM_MATRIX).read();
-        let cp: GPtr<u8> = if cm.is_null() { GPtr::from_addr(CAM_PLACEMENT_POS) } else { cm.byte_add(0x30) };
+        let cp: GPtr<u8> = if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30) };
         if jp(x(pos[2]).fsub_m(height), x(rd::<f32>(cp, 8)), 0x41) {
             continue;
         }
@@ -203,7 +197,7 @@ pub fn render_reflections() {
         let sz = rd::<f32>(c, 0x14);
         let hh = f32_of(x(sh).fmul_m(sz).fadd(x(sh).fmul_m(sz)));
         let ww = f32_of(x(sw).fmul_m(sz).fmul_m(0.75));
-        let near = rd::<f32>(GPtr::<u8>::from_addr(g::<u32>(0xC9_7B24).read() as usize), 0x18);
+        let near = rd::<f32>(GPtr::<u8>::from_addr(RW_ENGINE_INSTANCE.ptr().cast::<u32>().read() as usize), 0x18);
         let ch = |o: isize| ((i32::from(rd::<u8>(c, o)) * intensity) >> 8) as u32;
         render_buffered_one_xlu_sprite(
             screen[0],
@@ -254,7 +248,7 @@ use sa_math::fpu::fstp_bits as fbits;
        recs = "air-water",
        note = "fsin for the strip wobble; writes TempBufferRenderVertices / aTempBufferIndices and zeroes the counts")]
 pub fn render_sun_reflection() {
-    let si = g::<u32>(SUN_INDEX).read().wrapping_mul(0xC) as usize;
+    let si = CURRENT_STORED_VALUE.get().wrapping_mul(0xC) as usize;
     let sun = |c: usize| g::<f32>(VECTOR_TO_SUN + si + 4 * c).read();
     if x(sun(2)).fcom(x(k(0xBD4C_CCCD))).test_any(0x41) {
         return;
@@ -294,7 +288,7 @@ pub fn render_sun_reflection() {
     let colour = u32::from_be_bytes([0xFF, red, green, blue]);
 
     let cm = g::<GPtr<u8>>(CAM_MATRIX).read();
-    let cp: GPtr<u8> = if cm.is_null() { GPtr::from_addr(CAM_PLACEMENT_POS) } else { cm.byte_add(0x30) };
+    let cp: GPtr<u8> = if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30) };
     let sx = x(sun(0)).fmul_m(40.0);
     let sy = x(sun(1)).fmul_m(40.0);
     let px = sx.fadd_m(rd::<f32>(cp, 0)).to_f32(); // [esp+0x28]
@@ -362,7 +356,7 @@ pub fn render_sun_reflection() {
         time = time.wrapping_add(0x384);
         j += 0x3CA;
     }
-    g::<u32>(TEMP_INDICES_STORED).write(ni);
+    TEMP_INDICES_STORED.set(ni);
     g::<u32>(TEMP_VERTICES_STORED).write(nv);
     rw_render_state_set(8, 0);
     rw_render_state_set(6, 1);
@@ -374,7 +368,7 @@ pub fn render_sun_reflection() {
     let tex = g::<GPtr<u8>>(0xC3_E010).read();
     rw_render_state_set(1, rd::<u32>(tex, 0));
     if !rw_im3d_transform(GPtr::from_addr(TEMP_RENDER_VERTICES as usize), g::<u32>(TEMP_VERTICES_STORED).read(), GPtr::NULL, 1).is_null() {
-        rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (g::<u32>(TEMP_INDICES_STORED).read()) as i32);
+        rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (TEMP_INDICES_STORED.get()) as i32);
         rw_im3d_end();
     }
     rw_render_state_set(8, 1);
@@ -383,7 +377,7 @@ pub fn render_sun_reflection() {
     rw_render_state_set(0xB, 6);
     rw_render_state_set(0xE, 0);
     rw_render_state_set(0xC, 0);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
 }
 
@@ -405,7 +399,6 @@ orig! {
 
 /// `CWeather::Foggyness`, `CWeather::HeadLightsSpectrum`, `CGame::currArea`.
 const CR_FOGGYNESS: usize = 0xC8_1300;
-const HEADLIGHTS_SPECTRUM: usize = 0xC8_12D0;
 const CR_CURR_AREA: usize = 0xB7_2914;
 /// `SunFlareDef` / `HeadLightsFlareDef` (`.data`, 0x14-byte records: position, size, colour multipliers
 /// r/g/b and intensity multiplier as int16, sprite int16 at +0x10; a zero sprite ends the list).
@@ -419,6 +412,19 @@ fn cr_rs(state: u32, value: u32) {
 }
 
 use sa_core::crt::rand_at as cr_rand_at;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::timecycle::CURRENT_STORED_VALUE;
+use sa_world::collision::surface::WET_ROADS;
+use sa_world::world::common::CAM_VECTOR;
+use sa_core::views::Entity;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static HEADLIGHTS_SPECTRUM @ 0xC812D0: f32 = 0.0;
+}
+
 
 /// `CCoronas::Render()` (0x6FAEC0). Half the camera raster's size (signed `/ 2`) is kept; ZWRITE 0,
 /// ZTEST 1, SRCBLEND/DESTBLEND ONE, VERTEXALPHA 1; a local z-test state starts at 1. For each of the 64
@@ -483,18 +489,18 @@ pub fn coronas_render() {
             continue;
         }
         let mut p: [u32; 3];
-        let ent = rd::<GPtr<u8>>(c, 0x38);
+        let ent = Entity::from(rd::<GPtr<u8>>(c, 0x38));
         if ent.is_null() {
             p = [rd::<u32>(c, 0), rd::<u32>(c, 4), rd::<u32>(c, 8)];
         } else {
-            let m = if rd::<u8>(ent, 0x36) & 7 == 2 && rd::<u32>(ent, 0x594) == 9 {
-                ent.byte_add(0x5CC)
+            let m = if rd::<u8>(ent.into(), 0x36) & 7 == 2 && rd::<u32>(ent.into(), 0x594) == 9 {
+                ent.ptr().byte_add(0x5CC)
             } else {
-                if rd::<u32>(ent, 0x14) == 0 {
+                if rd::<u32>(ent.into(), 0x14) == 0 {
                     cr_allocate_matrix(ent.into());
-                    cr_update_matrix(ent.byte_add(4), rd::<GPtr<u8>>(ent, 0x14));
+                    cr_update_matrix(ent.ptr().byte_add(4), ent.matrix().get().into());
                 }
-                rd::<GPtr<u8>>(ent, 0x14)
+                ent.matrix().get().into()
             };
             let mut tmp = [0u32; 3];
             let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::<u32>::from_raw(tmp.as_mut_ptr()).cast()), m, c));
@@ -649,7 +655,7 @@ pub fn coronas_render() {
         if flare != 2 {
             continue;
         }
-        if !jp(x(g::<f32>(HEADLIGHTS_SPECTRUM).read()), x(0.0), 0x44) {
+        if !jp(x(HEADLIGHTS_SPECTRUM.get()), x(0.0), 0x44) {
             continue;
         }
         if g::<u32>(CR_CURR_AREA).read() != 0 {
@@ -663,7 +669,7 @@ pub fn coronas_render() {
         let fw = xi(half_w).to_f32();
         let i16i = i32::from(intensity as u16 as i16);
         while g::<i16>(def + 0x10).read() != 0 {
-            let spec = || g::<f32>(HEADLIGHTS_SPECTRUM).read();
+            let spec = || HEADLIGHTS_SPECTRUM.get();
             let pos = g::<f32>(def).read();
             let size = g::<f32>(def + 4).read();
             let si = (i32::from(g::<i16>(def + 0xE).read()).wrapping_mul(i16i) >> 8) as u32;

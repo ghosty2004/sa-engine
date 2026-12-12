@@ -18,6 +18,17 @@ orig! {
 }
 
 use sa_core::field::g as gp;
+use sa_world::world::common::CAM_VECTOR;
+use crate::views::D3dIndexDataBuffer;
+use sa_core::views::Entity;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CWindModifiers::Number` (0xC81450) and `Array[16]` (0x14 each: position, +0xC and +0x10 the two other
+    /// arguments) at 0xC81458; `TheCamera`'s matrix pointer 0xB6F03C and placement position 0xB6F02C.
+    pub static WIND_NUMBER @ 0xC81450: i32 = 0;
+}
+
 
 /// `CCheckpoints::m_aCheckPtArray[32]` (0x38 each) at 0xC7F158: +0 type (word), +2 active flag, +4 id.
 const CHECKPOINTS: usize = 0xC7_F158;
@@ -37,9 +48,6 @@ pub fn checkpoints_delete_cp(id: u32, ty: u32) {
     }
 }
 
-/// `CWindModifiers::Number` (0xC81450) and `Array[16]` (0x14 each: position, +0xC and +0x10 the two other
-/// arguments) at 0xC81458; `TheCamera`'s matrix pointer 0xB6F03C and placement position 0xB6F02C.
-const WIND_NUMBER: usize = 0xC8_1450;
 const WIND_ARRAY: usize = 0xC8_1458;
 
 /// `CWindModifiers::RegisterOne(CVector pos, int32 type, float power)` (0x72C8B0, cdecl): with fewer than 16
@@ -49,12 +57,12 @@ const WIND_ARRAY: usize = 0xC8_1458;
        route = "L2", hazards = "x87-transcendental", recs = "air-water",
        note = "FSQRT")]
 pub fn wind_modifiers_register_one(px: f32, py: f32, pz: f32, ty: u32, power: u32) {
-    let n = gp::<i32>(WIND_NUMBER).read();
+    let n = WIND_NUMBER.get();
     if n >= 0x10 {
         return;
     }
     let m = gp::<u32>(0xB6_F03C).read();
-    let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { gp::<u8>(0xB6_F02C) };
+    let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() };
     let dx = X87::from_f32(px).fsub_m(rd::<f32>(cam, 0));
     let dy = X87::from_f32(py).fsub_m(rd::<f32>(cam, 4));
     let dz = X87::from_f32(pz).fsub_m(rd::<f32>(cam, 8));
@@ -62,41 +70,44 @@ pub fn wind_modifiers_register_one(px: f32, py: f32, pz: f32, ty: u32, power: u3
     if d.fcom(X87::from_f32(k(0x4348_0000))).test_parity(5) {
         return;
     }
-    let e = gp::<u8>(WIND_ARRAY + 0x14 * n as usize);
-    wr::<f32>(e, 0, px);
-    wr::<f32>(e, 4, py);
-    wr::<f32>(e, 8, pz);
-    wr::<u32>(e, 0xC, ty);
-    wr::<u32>(e, 0x10, power);
-    gp::<i32>(WIND_NUMBER).write(n + 1);
+    let e = Entity::from(gp::<u8>(WIND_ARRAY + 0x14 * n as usize));
+    wr::<f32>(e.into(), 0, px);
+    e.placement().posn().x().write(py);
+    e.placement().posn().y().write(pz);
+    wr::<u32>(e.into(), 0xC, ty);
+    wr::<u32>(e.into(), 0x10, power);
+    WIND_NUMBER.set(n + 1);
 }
 
-/// `D3DIndexDataBuffer::Resize(int32 size)` (0x730330, thiscall, `ret 4`): unless `size` is the capacity (+8): a
-/// new array of `size` pointers (`operator new`); the first `min(count, size)` stored buffers (+0x14 array, +0x10
-/// count, re-read per step) are copied; the ones from `size` to `count` are `Release`d; the old array is freed and
-/// replaced; capacity := `size` (the count is left as it was).
-#[hook(addr = 0x730330, conv = thiscall, name = "D3DIndexDataBuffer::Resize", expect = "53 8B 5C 24 08",
-       route = "L2", hazards = "heap-writes", recs = "driving",
-       note = "allocates and frees the CRT heap; releases COM index buffers")]
-pub fn d3d_index_data_buffer_resize(this: GPtr<u8>, size: i32) {
-    if size == rd::<i32>(this, 8) {
-        return;
+#[hook]
+impl D3dIndexDataBuffer {
+    /// `D3DIndexDataBuffer::Resize(int32 size)` (0x730330, thiscall, `ret 4`): unless `size` is the capacity (+8): a
+    /// new array of `size` pointers (`operator new`); the first `min(count, size)` stored buffers (+0x14 array, +0x10
+    /// count, re-read per step) are copied; the ones from `size` to `count` are `Release`d; the old array is freed and
+    /// replaced; capacity := `size` (the count is left as it was).
+    #[hook(addr = 0x730330, conv = thiscall, name = "D3DIndexDataBuffer::Resize", expect = "53 8B 5C 24 08",
+           route = "L2", hazards = "heap-writes", recs = "driving",
+           note = "allocates and frees the CRT heap; releases COM index buffers")]
+    pub fn resize(self, size: i32) {
+        if size == (self.capcacity().read() as i32) {
+            return;
+        }
+        let arr = GPtr::<u8>::cast::<u32>(operator_new((size as u32).wrapping_mul(4)));
+        let mut i = 0i32;
+        while i < (self.size().read() as i32) && i < size {
+            arr.wrapping_index(i).write(rd::<GPtr<u32>>(self.into(), 0x14).wrapping_index(i).read());
+            i += 1;
+        }
+        let mut j = size;
+        while j < (self.size().read() as i32) {
+            let ib = GPtr::<u8>::from_addr(rd::<GPtr<u32>>(self.into(), 0x14).wrapping_index(j).read() as usize);
+            com_release(ib);
+            j += 1;
+        }
+        operator_delete(GPtr::<u32>::cast::<u8>(rd::<GPtr<u32>>(self.into(), 0x14)));
+        wr(self.into(), 0x14, arr);
+        self.capcacity().write(size as u32);
     }
-    let arr = GPtr::<u8>::cast::<u32>(operator_new((size as u32).wrapping_mul(4)));
-    let mut i = 0i32;
-    while i < rd::<i32>(this, 0x10) && i < size {
-        arr.wrapping_index(i).write(rd::<GPtr<u32>>(this, 0x14).wrapping_index(i).read());
-        i += 1;
-    }
-    let mut j = size;
-    while j < rd::<i32>(this, 0x10) {
-        let ib = GPtr::<u8>::from_addr(rd::<GPtr<u32>>(this, 0x14).wrapping_index(j).read() as usize);
-        com_release(ib);
-        j += 1;
-    }
-    operator_delete(GPtr::<u32>::cast::<u8>(rd::<GPtr<u32>>(this, 0x14)));
-    wr(this, 0x14, arr);
-    wr::<i32>(this, 8, size);
 }
 
 /// Every `#[hook]` of this module.

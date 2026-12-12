@@ -9,13 +9,12 @@ use sa_core::hook;
 use crate::common::{g, jne, jp, k, rd, x, xi};
 
 use sa_core::bindings::rw_im2d_render_primitive as im2d_render_primitive;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::clouds_render::FAR_CLIP_Z;
+use crate::sprite::NEAR_CLIP_Z;
 
 /// `CSprite::maVertices` (4 x `RwIm2DVertex`, 0x1C bytes: x, y, z, rhw, colour, u, v).
 const SPRITE_VERTICES: usize = 0xc4_b8e0;
-/// `CDraw::ms_fNearClipZ`, `CDraw::ms_fFarClipZ`; `RwEngineInstance`.
-const NEAR_CLIP_Z: usize = 0xc3_efa0;
-const FAR_CLIP_Z: usize = 0xc3_ef9c;
-const RW_ENGINE_INSTANCE: usize = 0xc9_7b24;
 
 /// `CSprite::RenderOneXLUSprite(float x, float y, float z, float w, float h, uint8 r, uint8 g, uint8 b,
 /// int16 intensity, float recipZ, uint8 alpha, uint8 flipU, uint8 flipV)` (0x70D000). Corners x `(x-w,
@@ -62,9 +61,9 @@ pub fn render_one_xlu_sprite(px: f32, py: f32, pz: f32, w: f32, h: f32, r: u8, g
             ys[i] = hv.to_f32();
         }
     }
-    let rw = g::<GPtr<u8>>(RW_ENGINE_INSTANCE).read();
-    let near = g::<f32>(NEAR_CLIP_Z).read();
-    let far = g::<f32>(FAR_CLIP_Z).read();
+    let rw = RW_ENGINE_INSTANCE.get();
+    let near = NEAR_CLIP_Z.get();
+    let far = FAR_CLIP_Z.get();
     let num = x(rd::<f32>(rw, 0x1c)).fsub_m(rd::<f32>(rw, 0x18)).fmul(x(pz).fsub_m(near)).fmul_m(far);
     let den = x(far).fsub_m(near).fmul_m(pz);
     let zz = num.fdiv(den).fadd_m(rd::<f32>(rw, 0x18)).to_f32();
@@ -110,9 +109,9 @@ pub fn render_one_xlu_sprite_triangle(x1: u32, y1: u32, x2: u32, y2: u32, x3: u3
         g::<u32>(SPRITE_VERTICES + 0x1c * i).write(vx);
         g::<u32>(SPRITE_VERTICES + 0x1c * i + 4).write(vy);
     }
-    let rw = g::<GPtr<u8>>(RW_ENGINE_INSTANCE).read();
-    let near = g::<f32>(NEAR_CLIP_Z).read();
-    let far = g::<f32>(FAR_CLIP_Z).read();
+    let rw = RW_ENGINE_INSTANCE.get();
+    let near = NEAR_CLIP_Z.get();
+    let far = FAR_CLIP_Z.get();
     let num = x(rd::<f32>(rw, 0x1c)).fsub_m(rd::<f32>(rw, 0x18)).fmul(x(pz).fsub_m(near)).fmul_m(far);
     let den = x(far).fsub_m(near).fmul_m(pz);
     let zz = num.fdiv(den).fadd_m(rd::<f32>(rw, 0x18)).to_f32();

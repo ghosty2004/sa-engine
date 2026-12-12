@@ -9,12 +9,15 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, k, rd, wr, x, xi};
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_world::world::common::CAM_VECTOR;
 
 sa_core::globals! {
     list GLOBALS;
     /// `CBulletTraces::aTraces[16]` (CBulletTrace, 0x2C bytes: start, end, +0x18 exists, +0x1C creation
     /// time, +0x20 lifetime, +0x24 radius, +0x28 transparency)
     pub static TRACES @ 0xC7C748: [u8; 16 * 0x2C] = [0; 16 * 0x2C];
+    pub static CAM0_MODE @ 0xB6F1A8: u8 = 0;
 }
 
 /// `CBulletTraces::Update()` (0x723FB0): every existing trace whose age `TIME_MS - created` (unsigned)
@@ -31,9 +34,6 @@ pub fn update() {
     }
 }
 
-/// `TheCamera.m_nActiveCam` (uint8) and `TheCamera.m_aCams[0].m_nMode` (uint16; `CCam` 0x238 bytes).
-const ACTIVE_CAM: usize = 0xB6F081;
-const CAM0_MODE: usize = 0xB6F1A8;
 
 pub use sa_core::bindings::find_player_ped;
 pub use sa_core::bindings::find_player_vehicle;
@@ -67,8 +67,8 @@ pub fn add_trace_wrapper(start: GPtr<f32>, end: GPtr<f32>, _weapon: u32, from: G
     let from_player = from == find_player_ped(-1)
         || (!find_player_vehicle(-1, 0).is_null() && find_player_vehicle(-1, 0) == from);
     if from_player {
-        let cam = i32::from(g::<u8>(ACTIVE_CAM).read());
-        let mode = g::<u8>(CAM0_MODE)
+        let cam = i32::from(CAMERA_ACTIVE_CAM.get());
+        let mode = CAM0_MODE.ptr()
             .byte_add(cam as isize * 0x238)
             .cast::<u16>()
             .read();
@@ -145,7 +145,6 @@ orig! {
 
 /// `TheCamera.m_pMat` and `TheCamera.m_placement.m_vPosn`.
 const CAMERA_MATRIX: usize = 0xB6F03C;
-const CAMERA_PLACEMENT_POS: usize = 0xB6F02C;
 
 /// An unsigned dword as `fild` + (`fadd 2^32` when negative as a signed value).
 fn u32_to_x87(v: u32) -> X87 {
@@ -183,7 +182,7 @@ pub fn render() {
         }
         let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
         let cam = if m.is_null() {
-            g::<u8>(CAMERA_PLACEMENT_POS)
+            CAM_VECTOR.ptr().cast::<u8>()
         } else {
             m.byte_add(0x30)
         };

@@ -23,6 +23,7 @@ fn mark(i: usize) -> usize {
 use sa_core::field::gf as fv;
 
 use sa_pop::population2::time_ms as now;
+use sa_world::world::replay_playback::REPLAY_MODE;
 /// `(x, y) / |(x, y)|` as the original keeps it: with a positive (or NaN) length `(y_mem * inv, x_reg *
 /// inv)` where `inv = (f32)(1 / len)`; otherwise `(1.0, x_reg)` (not normalised).
 fn unit(xr: X87, ym: f32) -> (X87, X87) {
@@ -54,7 +55,7 @@ fn unit(xr: X87, ym: f32) -> (X87, X87) {
        unverified = "samp2-render-1-r", route = "L2", hazards = "none", recs = "driving")]
 #[allow(clippy::too_many_arguments)]
 pub fn register_one(index: u32, pos: GPtr<f32>, dir_x: f32, dir_y: f32, ty: u32, blood: GPtr<u8>, length: f32) {
-    if g::<u8>(0xA4_3088).read() == 1 {
+    if REPLAY_MODE.get() == 1 {
         return;
     }
     let p: [f32; 3] = [pos.wrapping_index(0).read(), pos.wrapping_index(1).read(), pos.wrapping_index(2).read()];

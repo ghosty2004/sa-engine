@@ -23,38 +23,41 @@ orig! {
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
-/// The pause byte checked first, the integer the target count scales with (64 - it), `CWeather::Rain`,
-/// the streak count, the underwaterness, `CGame::currArea`.
-const PAUSE: usize = 0xB7_CB48;
-const RAIN_SCALE_INT: usize = 0xB7_9E48;
 const RAIN: usize = 0xC8_1324;
-const NUM_STREAKS: usize = 0xC8_12B0;
-const UNDER_WATERNESS: usize = 0xC8_132C;
 const CURR_AREA: usize = 0xB7_2914;
 /// The streak arrays (heap, allocated on first use): x, y, z (int32[32]) and alpha (u8[32]).
 const STREAK_X: usize = 0xC8_1420;
 const STREAK_Y: usize = 0xC8_141C;
 const STREAK_Z: usize = 0xC8_1418;
-const STREAK_ALPHA: usize = 0xC8_1414;
 /// The wind strength and direction (`CWeather`), the camera front vector (`TheCamera` +0x984..).
 const WIND: usize = 0xC8_12F0;
 const WIND_DIR: usize = 0xC8_13E0;
 const CAM_FRONT: usize = 0xB6_F9AC;
 const CAM_MATRIX: usize = 0xB6_F03C;
-const CAM_PLACEMENT_POS: usize = 0xB6_F02C;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
-const TEMP_INDICES_STORED: usize = 0xC4_B954;
 const TEMP_BUFFER_INDICES: u32 = 0xC4_B958;
 const TEMP_RENDER_VERTICES: u32 = 0xC4_D958;
 /// 1 / 32767 (0x858C7C).
 const RAND_SCALE: u32 = 0x3800_0100;
 
 use sa_core::crt::rand_at;
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::clouds_render::UNDER_WATERNESS;
+use crate::timecycle::FOG_REDUCTION;
+use crate::weather::CURRENT_RAIN_PARTICLE_STRENGTH;
+use sa_core::timer::CODE_PAUSE;
+use sa_world::world::common::CAM_VECTOR;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static STREAK_ALPHA @ 0xC81414: u32 = 0;
+}
+
 
 fn cam_pos() -> GPtr<f32> {
     let cm = g::<GPtr<u8>>(CAM_MATRIX).read();
-    if cm.is_null() { GPtr::from_addr(CAM_PLACEMENT_POS) } else { cm.byte_add(0x30).cast() }
+    if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30).cast() }
 }
 
 fn arr(base: usize, i: u32) -> GPtr<i32> {
@@ -62,11 +65,11 @@ fn arr(base: usize, i: u32) -> GPtr<i32> {
 }
 
 fn alpha_at(i: u32) -> GPtr<u8> {
-    GPtr::from_addr(g::<u32>(STREAK_ALPHA).read().wrapping_add(i) as usize)
+    GPtr::from_addr(STREAK_ALPHA.get().wrapping_add(i) as usize)
 }
 
 fn fresh_alpha() -> u8 {
-    ftol32(xi(g::<i32>(NUM_STREAKS).read()).fmul_m(k(0x3F19_999A))) as u8
+    ftol32(xi(CURRENT_RAIN_PARTICLE_STRENGTH.ptr().cast::<i32>().read()).fmul_m(k(0x3F19_999A))) as u8
 }
 
 /// `ftol(rand * 5/32767 + front * 6 + cam - 2.5)` for one axis (`rand` at `site`).
@@ -98,24 +101,24 @@ fn respawn_axis(site: u32, front: usize, axis: usize) -> i32 {
        recs = "grove-walk",
        note = "fsqrt in CVector::Magnitude; rand at 0x72B1A6/1F4/243/361/394/3B7/3DA/4BA; allocates and writes the four streak arrays (heap), TempBufferRenderVertices and aTempBufferIndices")]
 pub fn render_rain_streaks() {
-    if g::<u8>(PAUSE).read() != 0 {
+    if CODE_PAUSE.ptr().cast::<u8>().read() != 0 {
         return;
     }
-    let a = x(64.0).fsub(xi(g::<i32>(RAIN_SCALE_INT).read()));
+    let a = x(64.0).fsub(xi(FOG_REDUCTION.get()));
     let n = ftol32(x(g::<f32>(RAIN).read()).fmul_m(110.0));
     let target = ftol32(a.fmul(xi(n)).fmul_m(k(0x3C80_0000)));
-    let mut c = g::<i32>(NUM_STREAKS).read();
+    let mut c = CURRENT_RAIN_PARTICLE_STRENGTH.ptr().cast::<i32>().read();
     if c < target {
         c += 1;
     } else if c > target {
         c -= 1;
     }
     let c = if c < 0 { 0 } else { c };
-    g::<i32>(NUM_STREAKS).write(c);
+    CURRENT_RAIN_PARTICLE_STRENGTH.ptr().cast::<i32>().write(c);
     if c == 0 || cam_no_rain() != 0 || player_no_rain() != 0 {
         return;
     }
-    if !x(g::<f32>(UNDER_WATERNESS).read()).fcom(x(0.0)).test_any(0x41) {
+    if !x(UNDER_WATERNESS.get()).fcom(x(0.0)).test_any(0x41) {
         return;
     }
     if g::<u32>(CURR_AREA).read() != 0 {
@@ -124,13 +127,13 @@ pub fn render_rain_streaks() {
     if !x(cam_pos().wrapping_index(2).read()).fcom(x(900.0)).test_any(0x41) {
         return;
     }
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
     if g::<u32>(STREAK_X).read() == 0 {
         g::<u32>(STREAK_Y).write(GPtr::<u8>::addr(operator_new(0x80)) as u32);
         g::<u32>(STREAK_X).write(GPtr::<u8>::addr(operator_new(0x80)) as u32);
         g::<u32>(STREAK_Z).write(GPtr::<u8>::addr(operator_new(0x80)) as u32);
-        g::<u32>(STREAK_ALPHA).write(GPtr::<u8>::addr(operator_new(0x20)) as u32);
+        STREAK_ALPHA.set(GPtr::<u8>::addr(operator_new(0x20)) as u32);
         for i in 0..32u32 {
             arr(STREAK_Y, i).write(0);
             arr(STREAK_X, i).write(0);
@@ -168,7 +171,7 @@ pub fn render_rain_streaks() {
         let tz = tail(STREAK_Z, 2); // [esp+0x18]
         let r1 = rand_at(0x72_B366);
         let nv = g::<u32>(TEMP_VERTICES_STORED).read();
-        let ni = g::<u32>(TEMP_INDICES_STORED).read();
+        let ni = TEMP_INDICES_STORED.get();
         g::<u16>((TEMP_BUFFER_INDICES + 2 * ni) as usize).write(nv as u16);
         g::<u16>((TEMP_BUFFER_INDICES + 2 * ni + 2) as usize).write((nv + 1) as u16);
         let f1 = xi(r1).fmul_m(k(RAND_SCALE)).to_f32(); // [esp+0x20]
@@ -189,7 +192,7 @@ pub fn render_rain_streaks() {
         wf(v1, 0, x(f2).fadd_m(tx));
         wf(v1, 4, x(f3).fadd_m(ty));
         wf(v1, 8, x(f1).fmul_m(k(0x3ECC_CCCD)).fadd_m(k(0x3DCC_CCCD)).fadd(q).fadd_m(tz));
-        g::<u32>(TEMP_INDICES_STORED).write(ni + 2);
+        TEMP_INDICES_STORED.set(ni + 2);
         let r5 = xi(rand_at(0x72_B4BF)).fmul_m(k(RAND_SCALE));
         let fall = r5.fmul_m(k(0x3DB8_51EC)).fadd_m(k(0x3C23_D70A));
         arr(STREAK_Z, i).write(ftol32(xi(arr(STREAK_Z, i).read()).fsub(fall)));
@@ -197,7 +200,7 @@ pub fn render_rain_streaks() {
         let a8 = alpha_at(i).read();
         alpha_at(i).write(if i32::from(a8) > drop { a8.wrapping_sub(drop as u8) } else { 0 });
     }
-    if g::<u32>(TEMP_INDICES_STORED).read() != 0 {
+    if TEMP_INDICES_STORED.get() != 0 {
         rw_render_state_set(8, 0);
         rw_render_state_set(6, 1);
         rw_render_state_set(0xE, 0);
@@ -207,7 +210,7 @@ pub fn render_rain_streaks() {
         rw_render_state_set(0xC, 1);
         rw_render_state_set(1, 0);
         if !rw_im3d_transform(GPtr::from_addr(TEMP_RENDER_VERTICES as usize), g::<u32>(TEMP_VERTICES_STORED).read(), GPtr::NULL, 8).is_null() {
-            rw_im3d_render_indexed_primitive(1, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (g::<u32>(TEMP_INDICES_STORED).read()) as i32);
+            rw_im3d_render_indexed_primitive(1, GPtr::from_addr(TEMP_BUFFER_INDICES as usize), (TEMP_INDICES_STORED.get()) as i32);
             rw_im3d_end();
         }
         rw_render_state_set(8, 1);
@@ -217,7 +220,7 @@ pub fn render_rain_streaks() {
         rw_render_state_set(0xE, 0);
         rw_render_state_set(0xC, 0);
     }
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
 }
 

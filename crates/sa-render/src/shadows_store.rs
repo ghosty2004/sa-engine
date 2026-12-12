@@ -15,21 +15,27 @@ use crate::bindings::store_shadow_to_be_rendered as store_shadow_to_be_rendered_
 use sa_world::bindings::entity_get_col_model as get_col_model;
 use crate::bindings::store_static_shadow;
 use sa_core::bindings::cross_product;
+use sa_anim::cutscene::CUTSCENE_RUNNING;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_world::world::common::CAM_VECTOR;
+use sa_world::views::Vehicle;
+use sa_core::view::View;
 
-/// `gpShadowCarTex`, `gpShadowBikeTex`, `gpShadowHeliTex`, `gpShadowBaronTex` / plane shadow texture.
-const TEX_CAR: usize = 0xc4_03e0;
-const TEX_HELI: usize = 0xc4_03e8;
-const TEX_BIKE: usize = 0xc4_03ec;
-const TEX_PLANE: usize = 0xc4_03f0;
+sa_core::globals! {
+    list GLOBALS;
+    /// `gpShadowCarTex`, `gpShadowBikeTex`, `gpShadowHeliTex`, `gpShadowBaronTex` / plane shadow texture.
+    pub static TEX_CAR @ 0xC403E0: u32 = 0;
+    pub static TEX_HELI @ 0xC403E8: u32 = 0;
+    pub static TEX_BIKE @ 0xC403EC: u32 = 0;
+    pub static TEX_PLANE @ 0xC403F0: u32 = 0;
+}
+
+
 /// `CTimeCycle::m_CurrentColours.m_nShadowStrength` (the dword the original reads).
 const SHADOW_STRENGTH: usize = 0xb7_c4e8;
-/// `CCutsceneMgr::ms_running`, `TheCamera.m_fLODDistMultiplier`, `CTimer::ms_fTimeStep`.
-const CUTSCENE_RUNNING: usize = 0xb5_f851;
-const LOD_DIST_MULT: usize = 0xb6_f118;
 const TIME_STEP: usize = 0xb7_cb5c;
 /// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
 const CAMERA_MATRIX: usize = 0xb6_f03c;
-const CAMERA_PLACEMENT_POS: usize = 0xb6_f02c;
 
 /// The per-model size tweak (the jump tables at 0x70C46C / 0x70C4B8): `(scale, length mult, width mult,
 /// width doubled)`; `None` for the model that casts no shadow (0x21B), `Some` default `(1, 1, 1)`.
@@ -88,27 +94,27 @@ fn model_tweak(m: i32) -> Tweak {
        route = "L2", hazards = "x87-transcendental",
        recs = "grove-walk,driving",
        note = "FSQRT; the drawOnWater / drawOnBuildings dword carries the scale float's upper bytes")]
-pub fn store_shadow_for_vehicle(veh: GPtr<u8>, ty: u32) {
+pub fn store_shadow_for_vehicle(veh: Vehicle, ty: u32) {
     if graphics_high_quality() != 0 {
         return;
     }
-    let mut tex = g::<u32>(TEX_CAR).read();
+    let mut tex = TEX_CAR.get();
     let mut strength = g::<u32>(SHADOW_STRENGTH).read();
     if strength as u16 == 0 {
         return;
     }
     let mut zdist: u32 = 0x4090_0000;
-    let m = rd::<GPtr<u8>>(veh, 0x14);
-    let vp = if m.is_null() { veh.byte_add(4) } else { m.byte_add(0x30) };
+    let m = veh.matrix().get();
+    let vp = if m.is_null() { veh.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     let mut pos = [rd::<f32>(vp, 0), rd::<f32>(vp, 4), rd::<f32>(vp, 8)];
     let cm = g::<GPtr<u8>>(CAMERA_MATRIX).read();
-    let cp = if cm.is_null() { GPtr::<u8>::from_addr(CAMERA_PLACEMENT_POS) } else { cm.byte_add(0x30) };
+    let cp = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dy = x(pos[1]).fsub_m(rd::<f32>(cp, 4));
     let dx = x(pos[0]).fsub_m(rd::<f32>(cp, 0));
     let mut d2 = dx.fmul(dx).fadd(dy.fmul(dy));
     let mut d2s = d2.to_f32();
-    if g::<u8>(CUTSCENE_RUNNING).read() != 0 {
-        let l = g::<f32>(LOD_DIST_MULT).read();
+    if CUTSCENE_RUNNING.get() != 0 {
+        let l = LOD_DIST_MULTIPLIER.get();
         // 4 (0x858B90)
         d2 = d2.fdiv(x(l).fmul_m(l).fmul_m(k(0x4080_0000)));
         d2s = d2.to_f32();
@@ -130,8 +136,8 @@ pub fn store_shadow_for_vehicle(veh: GPtr<u8>, ty: u32) {
         let q = dist.fsub(fade).fdiv(maxd.fmul_m(k(0x3e80_0000)));
         strength = ftol32(q.fsubr_m(1.0).fmul(xi(i32::from(strength as u16 as i16)))) as u32;
     }
-    let model = i32::from(rd::<u16>(veh, 0x22) as i16);
-    let col = get_col_model(veh);
+    let model = i32::from(veh.model_index().read() as i16);
+    let col = get_col_model(veh.into());
     let mut scale: u32 = 0x3f80_0000;
     let mut len = x(rd::<f32>(col, 0x10)).fsub_m(rd::<f32>(col, 4)).to_f32();
     let mut width = x(rd::<f32>(col, 0xc)).fsub_m(rd::<f32>(col, 0)).to_f32();
@@ -157,47 +163,47 @@ pub fn store_shadow_for_vehicle(veh: GPtr<u8>, ty: u32) {
         }
     }
     let off = x(len).fmul_m(0.5).fsub_m(rd::<f32>(col, 0x10)).fmul_m(f32::from_bits(scale));
-    let mat = rd::<GPtr<u8>>(veh, 0x14);
-    pos[0] = off.fmul_m(rd::<f32>(mat, 0x10)).fsubr_m(pos[0]).to_f32();
-    pos[1] = off.fmul_m(rd::<f32>(mat, 0x14)).fsubr_m(pos[1]).to_f32();
+    let mat = veh.matrix().get();
+    pos[0] = off.fmul_m(mat.forward().x().read()).fsubr_m(pos[0]).to_f32();
+    pos[1] = off.fmul_m(mat.forward().y().read()).fsubr_m(pos[1]).to_f32();
     match ty {
         1 => {
             // 16/pi (0x8722D8)
-            let w1 = x(rd::<f32>(veh, 0x648)).fabs().fmul_m(k(0x40a2_f983)).fadd_m(1.0);
+            let w1 = x(rd::<f32>(veh.into(), 0x648)).fabs().fmul_m(k(0x40a2_f983)).fadd_m(1.0);
             let mut w = w1;
-            if rd::<u8>(veh, 0x36) & 0xf8 == 0x20 {
-                let rz = x(rd::<f32>(mat, 8)).fabs();
+            if rd::<u8>(veh.into(), 0x36) & 0xf8 == 0x20 {
+                let rz = x(mat.right().z().read()).fabs();
                 // 0.6 (0x858CC8)
                 if !jne(rz, x(k(0x3f19_999a)), 0x41) {
                     w = w1.fadd(rz.fmul_m(k(0x4080_0000)));
                 }
             }
-            tex = g::<u32>(TEX_BIKE).read();
+            tex = TEX_BIKE.get();
             width = w.fmul_m(width).to_f32();
         }
         2 => {
-            tex = g::<u32>(TEX_HELI).read();
+            tex = TEX_HELI.get();
             if veh == find_player_vehicle(-1, 0) {
                 zdist = 0x4248_0000;
             }
         }
         3 | 5 => {
-            tex = g::<u32>(TEX_PLANE).read();
+            tex = TEX_PLANE.get();
             strength = g::<u32>(SHADOW_STRENGTH).read();
             if veh == find_player_vehicle(-1, 0) {
                 zdist = 0x4248_0000;
             }
         }
         4 => {
-            tex = g::<u32>(TEX_PLANE).read();
+            tex = TEX_PLANE.get();
             // 1.5 (0x858CE8), 2.2 (0x87272C)
             len = x(len).fmul_m(k(0x3fc0_0000)).to_f32();
             width = x(width).fmul_m(k(0x400c_cccd)).to_f32();
         }
-        0 => tex = g::<u32>(TEX_CAR).read(),
+        0 => tex = TEX_CAR.get(),
         _ => {}
     }
-    let fwd = mat.byte_add(0x10);
+    let fwd = mat.ptr().byte_add(0x10);
     let mut front = [rd::<f32>(fwd, 0), rd::<f32>(fwd, 4)];
     let mut up = [0u32, 0, 0x3f80_0000];
     let mut out = [0u32; 3];
@@ -214,32 +220,32 @@ pub fn store_shadow_for_vehicle(veh: GPtr<u8>, ty: u32) {
         side[0] = x(ox).fmul(inv).fmul_m(0.5).to_f32();
         side[1] = inv.fmul_m(oy).fmul_m(0.5).to_f32();
     }
-    let mat = rd::<GPtr<u8>>(veh, 0x14);
-    if !jp(x(rd::<f32>(mat, 0x28)), x(0.0), 0x5) {
+    let mat = veh.matrix().get();
+    if !jp(x(mat.up().z().read()), x(0.0), 0x5) {
         side = [x(side[0]).fchs().to_f32(), x(side[1]).fchs().to_f32()];
     }
-    let upxy = [rd::<f32>(mat, 0x20), rd::<f32>(mat, 0x24)];
+    let upxy = [mat.up().x().read(), mat.up().y().read()];
     if ty == 1 {
-        if !jne(x(rd::<f32>(mat, 8)).fabs(), x(k(0x3f19_999a)), 0x41) {
+        if !jne(x(mat.right().z().read()).fabs(), x(k(0x3f19_999a)), 0x41) {
             side = upxy;
         }
     } else if ty == 2 {
         // 0.57 (0x872728)
-        if !jne(x(rd::<f32>(mat, 8)).fabs(), x(k(0x3f11_eb85)), 0x41) {
+        if !jne(x(mat.right().z().read()).fabs(), x(k(0x3f11_eb85)), 0x41) {
             side = upxy;
         }
-        if !jne(x(rd::<f32>(mat, 0x18)).fabs(), x(k(0x3f11_eb85)), 0x41) {
+        if !jne(x(mat.forward().z().read()).fabs(), x(k(0x3f11_eb85)), 0x41) {
             front = upxy;
         }
     }
-    let flag: u8 = if rd::<u8>(veh, 0x42c) & 0x80 != 0 { 1 } else { u8::from(veh == find_player_vehicle(-1, 0)) };
+    let flag: u8 = if rd::<u8>(veh.into(), 0x42c) & 0x80 != 0 { 1 } else { u8::from(veh == find_player_vehicle(-1, 0)) };
     let flag_dword = (scale & 0xffff_ff00) | u32::from(flag);
-    let (vx, vy, vz) = (x(rd::<f32>(veh, 0x44)), x(rd::<f32>(veh, 0x48)), x(rd::<f32>(veh, 0x4c)));
+    let (vx, vy, vz) = (x(veh.move_speed().x().read()), x(veh.move_speed().y().read()), x(veh.move_speed().z().read()));
     let speed = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt().fmul_m(g::<f32>(TIME_STEP).read());
     // 0.1 (0x858B1C)
     let fast = !jne(speed, x(k(0x3dcc_cccd)), 0x41);
-    let mat = rd::<GPtr<u8>>(veh, 0x14);
-    let up_pos = !jne(x(rd::<f32>(mat, 0x28)), x(0.0), 0x41);
+    let mat = veh.matrix().get();
+    let up_pos = !jne(x(mat.up().z().read()), x(0.0), 0x41);
     let w2 = x(width).fmul_m(0.5);
     let l2 = x(len).fmul_m(0.5);
     let neg = |v: X87| if up_pos { v } else { v.fchs() };
@@ -250,7 +256,7 @@ pub fn store_shadow_for_vehicle(veh: GPtr<u8>, ty: u32) {
     let p = GPtr::<f32>::from_raw(pos.as_mut_ptr()).cast::<u8>();
     let s = strength;
     if !fast && flag == 0 {
-        let id = veh.addr().wrapping_add(1) as u32;
+        let id = veh.ptr().addr().wrapping_add(1) as u32;
         store_static_shadow(id, 1, tex, p, f32::from_bits(fx).to_bits(), f32::from_bits(fy).to_bits(), f32::from_bits(sx).to_bits(), f32::from_bits(sy).to_bits(), s, s, s, s, f32::from_bits(0x4090_0000).to_bits(), f32::from_bits(0x3f80_0000).to_bits(), f32::from_bits(0).to_bits(), 0, f32::from_bits(0x3dcc_cccd).to_bits());
     } else {
         store_shadow_to_be_rendered_tex(1, GPtr::from_addr(tex as usize), p, fx, fy, sx, sy, s, s, s, s, zdist, flag_dword, 0x3f80_0000, GPtr::from_addr(0), flag_dword);

@@ -112,7 +112,7 @@ orig! {
     /// `FxPrim_c::Enable(bool)` (0x4A9F50)
     pub fn prim_enable(this: GPtr<u8>, on: u32) = thiscall 0x4A9F50 => fx_prim_enable;
     /// `FxPrimBP_c::FxPrimBP_c()` (0x4A9CF0)
-    pub fn prim_bp_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4A9CF0 => fx_prim_bp_constructor;
+    pub fn prim_bp_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4A9CF0 => crate::views::FxPrimBp::constructor_port;
     /// `FxSystem_c::GetBoundingSphereWld(FxSphere_c*)` (0x4AAAD0)
     pub fn system_get_bounding_sphere_wld(this: GPtr<u8>, out: GPtr<u8>) -> u8 = thiscall 0x4AAAD0 => fx_system_get_bounding_sphere_wld;
     /// `FxPrim_c` virtual slot 0x10: `Update(float)` (as `FxSystemBP_c::Update` calls it)
@@ -136,7 +136,7 @@ orig! {
     /// `FxManager_c::Init()` (0x4A98E0)
     pub fn fx_manager_init(this: GPtr<u8>) = thiscall 0x4A98E0 => unported;
     /// `FxManager_c::LoadFxProject(const char*)` (0x5C2420)
-    pub fn load_fx_project(this: GPtr<u8>, path: GPtr<u8>) -> u8 = thiscall 0x5C2420 => crate::mvpc_fx1::load_fx_project;
+    pub fn load_fx_project(this: GPtr<u8>, path: GPtr<u8>) -> u8 = thiscall 0x5C2420 => crate::views::FxManager::load_fx_project_port;
     /// `FxManager_c::SetWindData(CVector*, float*)` (0x4A93E0)
     pub fn set_wind_data(this: GPtr<u8>, dir: u32, strength: u32) = thiscall 0x4A93E0 => fx_manager_set_wind_data;
     /// `FxManager_c::CalcFrustumInfo(RwCamera*)` (0x4A9140)
@@ -144,7 +144,7 @@ orig! {
     /// `FxManager_c::ReturnParticle(FxEmitterPrt_c*)` (0x4A93B0)
     pub fn return_particle(this: GPtr<u8>, prt: GPtr<u8>) = thiscall 0x4A93B0 => fx_manager_return_particle;
     /// `FxSystemBP_c::Update(float)` (0x4AA130)
-    pub fn system_bp_update(this: GPtr<u8>, dt: u32) -> u32 = thiscall 0x4AA130 => fx_system_bp_update;
+    pub fn system_bp_update(this: GPtr<u8>, dt: u32) -> u32 = thiscall 0x4AA130 => crate::views::FxSystemBp::update_port;
     /// `FxSystem_c::Update(RwCamera*, float)` (0x4AAF70)
     pub fn system_update(this: GPtr<u8>, cam: GPtr<u8>, dt: u32) -> u8 = thiscall 0x4AAF70 => unported;
     /// `CAEFireAudioEntity::Terminate()` (0x4DCF40)
@@ -188,20 +188,26 @@ pub fn fx_get_fx_quality(this: GPtr<u8>) -> u32 {
 // ---------------------------------------------------------------------------------------------
 // FxEmitter_c
 
-/// `FxEmitter_c::Init(FxPrimBP_c*, FxSystem_c*)` (0x4A2550): +4 / +8 = the arguments, +0x10 = 0;
-/// returns true (AL = 1).
-#[hook(addr = 0x4A2550, conv = thiscall, name = "FxEmitter_c::Init_Reversed", expect = "8B 44 24 04 8B 54 24 08", this = "FxEmitter_c")]
-pub fn fx_emitter_init(this: GPtr<u8>, bp: u32, system: u32) -> u8 {
-    wr(this, 4, bp);
-    wr(this, 8, system);
-    wr::<u32>(this, 0x10, 0);
-    1
+#[hook]
+impl FxEmitter {
+    /// `FxEmitter_c::Init(FxPrimBP_c*, FxSystem_c*)` (0x4A2550): +4 / +8 = the arguments, +0x10 = 0;
+    /// returns true (AL = 1).
+    #[hook(addr = 0x4A2550, conv = thiscall, name = "FxEmitter_c::Init_Reversed", expect = "8B 44 24 04 8B 54 24 08", this = "FxEmitter_c")]
+    pub fn init(self, bp: u32, system: u32) -> u8 {
+        wr(self.into(), 4, bp);
+        wr(self.into(), 8, system);
+        wr::<u32>(self.into(), 0x10, 0);
+        1
+    }
 }
 
-/// `FxEmitter_c::Reset()` (0x4A2570): +0x10 = 0.
-#[hook(addr = 0x4A2570, conv = thiscall, name = "FxEmitter_c::Reset_Reversed", expect = "C7 41 10 00 00 00 00", this = "FxEmitter_c")]
-pub fn fx_emitter_reset(this: GPtr<u8>) {
-    wr::<u32>(this, 0x10, 0);
+#[hook]
+impl FxEmitter {
+    /// `FxEmitter_c::Reset()` (0x4A2570): +0x10 = 0.
+    #[hook(addr = 0x4A2570, conv = thiscall, name = "FxEmitter_c::Reset_Reversed", expect = "C7 41 10 00 00 00 00", this = "FxEmitter_c")]
+    pub fn reset(self) {
+        wr::<u32>(self.into(), 0x10, 0);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -358,24 +364,30 @@ pub fn fx_prim_enable(this: GPtr<u8>, on: u32) {
     wr(this, 0xC, on as u8);
 }
 
-/// `FxPrimBP_c::FxPrimBP_c()` (0x4A9CF0): vtable, the list at +0x20, +0xC..+0x18 = 0; returns `this`.
-#[hook(addr = 0x4A9CF0, conv = thiscall, name = "FxPrimBP_c::FxPrimBP_c", expect = "56 8B F1 8D 4E 20", this = "FxPrimBP_c")]
-pub fn fx_prim_bp_constructor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, VT_PRIM_BP);
-    list_ctor(this.byte_add(0x20));
-    for o in [0xC, 0x10, 0x14, 0x18] {
-        wr::<u32>(this, o, 0);
+#[hook]
+impl FxPrimBp {
+    /// `FxPrimBP_c::FxPrimBP_c()` (0x4A9CF0): vtable, the list at +0x20, +0xC..+0x18 = 0; returns `this`.
+    #[hook(addr = 0x4A9CF0, conv = thiscall, name = "FxPrimBP_c::FxPrimBP_c", expect = "56 8B F1 8D 4E 20", this = "FxPrimBP_c")]
+    pub fn constructor(self) -> GPtr<u8> {
+        self.vtable().write(VT_PRIM_BP);
+        list_ctor(self.ptr().byte_add(0x20));
+        for o in [0xC, 0x10, 0x14, 0x18] {
+            wr::<u32>(self.into(), o, 0);
+        }
+        self.into()
     }
-    this
 }
 
-/// `FxEmitterBP_c::FxEmitterBP_c()` (0x4A18D0): the `FxPrimBP_c` base, vtable, byte +4 = 0.
-#[hook(addr = 0x4A18D0, conv = thiscall, name = "FxEmitterBP_c::Constructor", expect = "56 8B F1 E8 18 84 00 00", this = "FxEmitterBP_c")]
-pub fn fx_emitter_bp_constructor(this: GPtr<u8>) -> GPtr<u8> {
-    prim_bp_ctor(this);
-    wr::<u32>(this, 0, VT_EMITTER_BP);
-    wr::<u8>(this, 4, 0);
-    this
+#[hook]
+impl FxEmitterBp {
+    /// `FxEmitterBP_c::FxEmitterBP_c()` (0x4A18D0): the `FxPrimBP_c` base, vtable, byte +4 = 0.
+    #[hook(addr = 0x4A18D0, conv = thiscall, name = "FxEmitterBP_c::Constructor", expect = "56 8B F1 E8 18 84 00 00", this = "FxEmitterBP_c")]
+    pub fn constructor(self) -> GPtr<u8> {
+        prim_bp_ctor(self.into());
+        self.vtable().write(VT_EMITTER_BP);
+        self.type_().write(0_i8);
+        self.into()
+    }
 }
 
 /// `FxEmitterBP_c::IsFxInfoPresent(int32 type)` (0x4A24D0): any of the `+0x2C` infos (array `+0x30`)
@@ -398,25 +410,31 @@ pub fn fx_emitter_bp_is_fx_info_present(this: GPtr<u8>, ty: u32) -> u8 {
 // ---------------------------------------------------------------------------------------------
 // FxSystemBP_c
 
-/// `FxSystemBP_c::FxSystemBP_c()` (0x4AA0D0): the `ListItem_c` base, +0x20 = 0.
-#[hook(addr = 0x4AA0D0, conv = thiscall, name = "FxSystemBP_c::Constructor", expect = "56 8B F1 E8 D8 EC FF FF", this = "FxSystemBP_c")]
-pub fn fx_system_bp_constructor(this: GPtr<u8>) -> GPtr<u8> {
-    list_item_ctor(this);
-    wr::<u32>(this, 0x20, 0);
-    this
+#[hook]
+impl FxSystemBp {
+    /// `FxSystemBP_c::FxSystemBP_c()` (0x4AA0D0): the `ListItem_c` base, +0x20 = 0.
+    #[hook(addr = 0x4AA0D0, conv = thiscall, name = "FxSystemBP_c::Constructor", expect = "56 8B F1 E8 D8 EC FF FF", this = "FxSystemBP_c")]
+    pub fn constructor(self) -> GPtr<u8> {
+        list_item_ctor(self.into());
+        wr::<u32>(self.into(), 0x20, 0);
+        self.into()
+    }
 }
 
-/// `FxSystemBP_c::Update(float)` (0x4AA130): virtual `Update(dt)` (slot 0x10) of each of the
-/// `(int8)+0x1B` prims (array +0x1C); returns 0 (EAX).
-#[hook(addr = 0x4AA130, conv = thiscall, name = "FxSystemBP_c::Update", expect = "56 57 8B F9 8A 47 1B", this = "FxSystemBP_c")]
-pub fn fx_system_bp_update(this: GPtr<u8>, dt: u32) -> u32 {
-    let mut i = 0i32;
-    while i < i32::from(rd::<i8>(this, 0x1B)) {
-        let arr: GPtr<u8> = rd(this, 0x1C);
-        prim_bp_vupdate(rd(arr, (i as isize) * 4), dt);
-        i += 1;
+#[hook]
+impl FxSystemBp {
+    /// `FxSystemBP_c::Update(float)` (0x4AA130): virtual `Update(dt)` (slot 0x10) of each of the
+    /// `(int8)+0x1B` prims (array +0x1C); returns 0 (EAX).
+    #[hook(addr = 0x4AA130, conv = thiscall, name = "FxSystemBP_c::Update", expect = "56 57 8B F9 8A 47 1B", this = "FxSystemBP_c")]
+    pub fn update(self, dt: u32) -> u32 {
+        let mut i = 0i32;
+        while i < i32::from(self.num_prims().read() as i8) {
+            let arr: GPtr<u8> = rd(self.into(), 0x1C);
+            prim_bp_vupdate(rd(arr, (i as isize) * 4), dt);
+            i += 1;
+        }
+        0
     }
-    0
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -577,16 +595,19 @@ pub fn fx_system_is_visible(this: GPtr<u8>) -> u8 {
 // ---------------------------------------------------------------------------------------------
 // Second pass: Fx_c / FxManager_c / FxSystem_c / FxSystemBP_c / FxEmitterBP_c workers
 
-/// `Fx_c::Init()` (0x49EA90): `g_fxMan.Init()`, `LoadFxProject("models\\effects.fxp")`,
-/// `SetWindData(&CWeather::WindDir, &CWeather::Wind)`, `InitStaticSystems()`, +0x50 = 0; returns true.
-#[hook(addr = 0x49EA90, conv = thiscall, name = "Fx_c::Init", expect = "56 8B F1 B9 80 AE A9 00", this = "Fx_c")]
-pub fn fx_init(this: GPtr<u8>) -> u8 {
-    fx_manager_init(g(FX_MAN));
-    load_fx_project(g(FX_MAN), g(FX_PROJECT_PATH));
-    set_wind_data(g(FX_MAN), WEATHER_WIND_DIR as u32, WEATHER_WIND as u32);
-    init_static_systems(this);
-    wr::<u32>(this, 0x50, 0);
-    1
+#[hook]
+impl Fx {
+    /// `Fx_c::Init()` (0x49EA90): `g_fxMan.Init()`, `LoadFxProject("models\\effects.fxp")`,
+    /// `SetWindData(&CWeather::WindDir, &CWeather::Wind)`, `InitStaticSystems()`, +0x50 = 0; returns true.
+    #[hook(addr = 0x49EA90, conv = thiscall, name = "Fx_c::Init", expect = "56 8B F1 B9 80 AE A9 00", this = "Fx_c")]
+    pub fn init(self) -> u8 {
+        fx_manager_init(g(FX_MAN));
+        FxManager::from(g::<u8>(FX_MAN)).load_fx_project(g(FX_PROJECT_PATH));
+        set_wind_data(g(FX_MAN), WEATHER_WIND_DIR as u32, WEATHER_WIND as u32);
+        init_static_systems(self.into());
+        self.randomizer().write(0);
+        1
+    }
 }
 
 /// `Fx_c::DestroyEntityFx(CEntity*)` (0x4A1280): every node of the entity-FX list (+0x44) whose entity
@@ -717,47 +738,50 @@ pub fn fx_emitter_bp_update(this: GPtr<u8>, dt: u32) -> i32 {
     n
 }
 
-/// `FxInfoManager_c::ProcessMovementInfo(...)` (0x4A4A10, 6 stack arguments, the last the output
-/// `MovementInfo_t*`): the output's +0x18..+0x24 and bytes +0x28 / +0x29 cleared, then virtual slot 8
-/// of every movement info (flag 0x20 of byte +5) from index `(int8)+8` to `(int8)+9` (re-read).
-#[hook(addr = 0x4A4A10, conv = thiscall, name = "FxInfoManager_c::ProcessMovementInfo", expect = "33 C0 53 56 8B 74 24 20", this = "FxInfoManager_c")]
-#[allow(clippy::too_many_arguments)]
-pub fn fx_info_manager_process_movement_info(
-    this: GPtr<u8>,
-    a1: u32,
-    a2: u32,
-    a3: u32,
-    a4: u32,
-    a5: u32,
-    out: GPtr<u8>,
-) {
-    for o in [0x18, 0x1C, 0x20, 0x24] {
-        wr::<u32>(out, o, 0);
-    }
-    wr::<u8>(out, 0x28, 0);
-    wr::<u8>(out, 0x29, 0);
-    let mut i = i32::from(rd::<i8>(this, 8));
-    while i < i32::from(rd::<i8>(this, 9)) {
-        let arr: GPtr<u8> = rd(this, 4);
-        let info: GPtr<u8> = rd(arr, (i as isize) * 4);
-        if rd::<u8>(info, 5) & 0x20 != 0 {
-            info_vget_value(info, a1, a2, a3, a4, a5, out.addr() as u32);
+#[hook]
+impl FxInfoManager {
+    /// `FxInfoManager_c::ProcessMovementInfo(...)` (0x4A4A10, 6 stack arguments, the last the output
+    /// `MovementInfo_t*`): the output's +0x18..+0x24 and bytes +0x28 / +0x29 cleared, then virtual slot 8
+    /// of every movement info (flag 0x20 of byte +5) from index `(int8)+8` to `(int8)+9` (re-read).
+    #[hook(addr = 0x4A4A10, conv = thiscall, name = "FxInfoManager_c::ProcessMovementInfo", expect = "33 C0 53 56 8B 74 24 20", this = "FxInfoManager_c")]
+    #[allow(clippy::too_many_arguments)]
+    pub fn process_movement_info(self, a1: u32,
+        a2: u32,
+        a3: u32,
+        a4: u32,
+        a5: u32,
+        out: GPtr<u8>,) {
+        for o in [0x18, 0x1C, 0x20, 0x24] {
+            wr::<u32>(out, o, 0);
         }
-        i += 1;
+        wr::<u8>(out, 0x28, 0);
+        wr::<u8>(out, 0x29, 0);
+        let mut i = i32::from(self.movement_offset().read());
+        while i < i32::from(self.render_offset().read()) {
+            let arr: GPtr<u8> = rd(self.into(), 4);
+            let info: GPtr<u8> = rd(arr, (i as isize) * 4);
+            if rd::<u8>(info, 5) & 0x20 != 0 {
+                info_vget_value(info, a1, a2, a3, a4, a5, out.addr() as u32);
+            }
+            i += 1;
+        }
     }
 }
 
-/// `FxManager_c::FxManager_c()` (0x4A9470): the three lists (+0, +0xC, +0x1C), the frustum info (+0x34),
-/// the memory pool (+0xAC), +0x18 = 0. (SEH frame not reproduced: nothing throws.)
-#[hook(addr = 0x4A9470, conv = thiscall, name = "FxManager_c::Constructor", expect = "6A FF 68 6E 98 83 00", this = "FxManager_c")]
-pub fn fx_manager_constructor(this: GPtr<u8>) -> GPtr<u8> {
-    list_ctor(this);
-    list_ctor(this.byte_add(0xC));
-    list_ctor(this.byte_add(0x1C));
-    frustum_info_ctor(this.byte_add(0x34));
-    memory_pool_ctor(this.byte_add(0xAC));
-    wr::<u32>(this, 0x18, 0);
-    this
+#[hook]
+impl FxManager {
+    /// `FxManager_c::FxManager_c()` (0x4A9470): the three lists (+0, +0xC, +0x1C), the frustum info (+0x34),
+    /// the memory pool (+0xAC), +0x18 = 0. (SEH frame not reproduced: nothing throws.)
+    #[hook(addr = 0x4A9470, conv = thiscall, name = "FxManager_c::Constructor", expect = "6A FF 68 6E 98 83 00", this = "FxManager_c")]
+    pub fn constructor(self) -> GPtr<u8> {
+        list_ctor(self.into());
+        list_ctor(self.ptr().byte_add(0xC));
+        list_ctor(self.ptr().byte_add(0x1C));
+        frustum_info_ctor(self.ptr().byte_add(0x34));
+        memory_pool_ctor(self.ptr().byte_add(0xAC));
+        wr::<u32>(self.into(), 0x18, 0);
+        self.into()
+    }
 }
 
 /// `FxManager_c::FindFxSystemBP(const char*)` (0x4A9360): the blueprint (list +0, next +4) whose key
@@ -825,34 +849,40 @@ pub fn fx_memory_pool_init(this: GPtr<u8>) -> u8 {
     1
 }
 
-/// `FxSystemBP_c::Render(RwCamera*, float, bool)` (0x4AA160, `ret 0xC`): virtual slot 0x14 of each prim
-/// with `(a1, 0, a2, a3)`.
-#[hook(addr = 0x4AA160, conv = thiscall, name = "FxSystemBP_c::Render", expect = "56 57 8B F9 8A 47 1B", this = "FxSystemBP_c")]
-pub fn fx_system_bp_render(this: GPtr<u8>, a1: u32, a2: u32, a3: u32) {
-    let mut i = 0i32;
-    while i < i32::from(rd::<i8>(this, 0x1B)) {
-        let arr: GPtr<u8> = rd(this, 0x1C);
-        prim_bp_vrender(rd(arr, (i as isize) * 4), a1, 0, a2, a3);
-        i += 1;
+#[hook]
+impl FxSystemBp {
+    /// `FxSystemBP_c::Render(RwCamera*, float, bool)` (0x4AA160, `ret 0xC`): virtual slot 0x14 of each prim
+    /// with `(a1, 0, a2, a3)`.
+    #[hook(addr = 0x4AA160, conv = thiscall, name = "FxSystemBP_c::Render", expect = "56 57 8B F9 8A 47 1B", this = "FxSystemBP_c")]
+    pub fn render(self, a1: u32, a2: u32, a3: u32) {
+        let mut i = 0i32;
+        while i < i32::from(self.num_prims().read() as i8) {
+            let arr: GPtr<u8> = rd(self.into(), 0x1C);
+            prim_bp_vrender(rd(arr, (i as isize) * 4), a1, 0, a2, a3);
+            i += 1;
+        }
     }
 }
 
-/// `FxSystemBP_c::SetBoundingSphere(CVector*, float)` (0x4AA200): once (+0x20 null) and for a radius
-/// `> 0.0` (`fcomp` + `test ah, 0x41`), an `FxSphere_c` (0x14 bytes, +0x10 = 0) from the FX pool holds the
-/// centre and the radius (raw dword).
-#[hook(addr = 0x4AA200, conv = thiscall, name = "FxSystemBP_c::SetBoundingSphere", expect = "56 8B F1 8B 46 20", this = "FxSystemBP_c")]
-pub fn fx_system_bp_set_bounding_sphere(this: GPtr<u8>, centre: GPtr<u8>, radius: u32) {
-    if rd::<u32>(this, 0x20) != 0 || jne(x(f32::from_bits(radius)), x(0.0), 0x41) {
-        return;
+#[hook]
+impl FxSystemBp {
+    /// `FxSystemBP_c::SetBoundingSphere(CVector*, float)` (0x4AA200): once (+0x20 null) and for a radius
+    /// `> 0.0` (`fcomp` + `test ah, 0x41`), an `FxSphere_c` (0x14 bytes, +0x10 = 0) from the FX pool holds the
+    /// centre and the radius (raw dword).
+    #[hook(addr = 0x4AA200, conv = thiscall, name = "FxSystemBP_c::SetBoundingSphere", expect = "56 8B F1 8B 46 20", this = "FxSystemBP_c")]
+    pub fn set_bounding_sphere(self, centre: GPtr<u8>, radius: u32) {
+        if rd::<u32>(self.into(), 0x20) != 0 || jne(x(f32::from_bits(radius)), x(0.0), 0x41) {
+            return;
+        }
+        let p = pool_get_mem(g(FX_POOL), 0x14, 4);
+        if !p.is_null() {
+            wr::<u32>(p, 0x10, 0);
+        }
+        wr(self.into(), 0x20, p);
+        copy_dwords(p, centre, 3);
+        let s: GPtr<u8> = rd(self.into(), 0x20);
+        wr(s, 0xC, radius);
     }
-    let p = pool_get_mem(g(FX_POOL), 0x14, 4);
-    if !p.is_null() {
-        wr::<u32>(p, 0x10, 0);
-    }
-    wr(this, 0x20, p);
-    copy_dwords(p, centre, 3);
-    let s: GPtr<u8> = rd(this, 0x20);
-    wr(s, 0xC, radius);
 }
 
 /// `FxSystem_c::~FxSystem_c()` (0x4AA260): blueprint +8 = null, the bounding sphere (+0x74) freed
@@ -1018,6 +1048,8 @@ const PARTS: &[&[HookReg]] = &[OWN_HOOKS, info::HOOKS, regular::HOOKS];
 use sa_core::hooks::total;
 
 use sa_core::hooks::concat;
+use crate::views::{Fx, FxEmitter, FxEmitterBp, FxInfoManager, FxManager, FxPrimBp, FxSystemBp};
+use sa_core::view::View;
 
 #[allow(clippy::large_const_arrays)]
 const ALL_ARRAY: [HookReg; total(PARTS)] = concat(PARTS);

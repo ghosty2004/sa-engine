@@ -7,7 +7,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{ftol32, g, rd, wr, x, xi};
+use crate::common::{ftol32, g, rd, x, xi};
 
 use crate::bindings::render_atomic_with_alpha;
 use crate::bindings::render_one_non_road;
@@ -29,12 +29,22 @@ orig! {
 /// `CModelInfo::ms_modelInfoPtrs`, `CGame::currArea`, `TheCamera.m_fLODDistMultiplier`, the fade distance offset
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 const CURR_AREA: usize = 0xB72914;
-const LOD_DIST_MULT: usize = 0xB6F118;
-const FADE_OFFSET: usize = 0xB76848;
 /// `CVisibilityPlugins::RenderAtomicWithAlphaCB` (0x732660)
 const RENDER_ATOMIC_WITH_ALPHA_CB: u32 = 0x732660;
 
 use sa_core::field::gf as c;
+use crate::renderer::LOW_LOD_DIST_SCALE;
+use sa_core::rdata;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_core::views::Entity;
+use sa_stream::views::BaseModelInfo;
+use sa_core::views::EntityFlags;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static FADE_OFFSET @ 0xB76848: f32 = 0.0;
+}
+
 
 /// `CVisibilityPlugins::CalculateFadingAtomicAlpha(CBaseModelInfo* mi, CEntity* e, float dist)` (0x732500, cdecl):
 /// `a = min'(colModel radius + [0xB76848], LOD multiplier * lodDistance)`; without a LOD entity (+0x30) and with
@@ -42,38 +52,38 @@ use sa_core::field::gf as c;
 /// by [0x8CD804]; `min'((a + 20 - dist) / range, 1) * alpha byte (+0xC)` through `_ftol`.
 #[hook(addr = 0x732500, conv = cdecl, name = "CVisibilityPlugins::CalculateFadingAtomicAlpha", expect = "51 8B 4C 24 08 8B 41 14",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn calculate_fading_atomic_alpha(mi: GPtr<u8>, e: GPtr<u8>, dist: u32) -> i32 {
+pub fn calculate_fading_atomic_alpha(mi: BaseModelInfo, e: Entity, dist: u32) -> i32 {
     let mut range = 20.0f32;
-    let r = x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x24)).fadd_m(c(FADE_OFFSET));
-    let lodm = x(c(LOD_DIST_MULT)).fmul_m(rd::<f32>(mi, 0x18)).to_f32();
+    let r = x(rd::<f32>(mi.col_model().read(), 0x24)).fadd_m(FADE_OFFSET.get());
+    let lodm = x(LOD_DIST_MULTIPLIER.get()).fmul_m(mi.draw_distance().read()).to_f32();
     let mut a = if x(lodm).fcom(r).test_parity(0x05) { r } else { x(lodm) };
-    if rd::<u32>(e, 0x30) == 0 {
-        let lod = x(rd::<f32>(mi, 0x18));
+    if (e.lod_index().read() as u32) == 0 {
+        let lod = x(mi.draw_distance().read());
         let b = if !lod.fcom(a).test_parity(0x05) { lod } else { a };
-        if !b.fcom(x(c(0x858A28))).test_any(0x41) {
-            range = b.fmul_m(c(0x863E0C)).fadd_m(c(0x85862C)).to_f32();
+        if !b.fcom(x(rdata::ONE_HUNDRED_FIFTY.get())).test_any(0x41) {
+            range = b.fmul_m(rdata::ONE_FIFTEENTH.get()).fadd_m(rdata::TEN.get()).to_f32();
         }
     }
-    if rd::<u32>(e, 0x1C) & 0x100 != 0 {
-        a = a.fmul_m(c(0x8CD804));
+    if e.flags().read().bits() & 0x100 != 0 {
+        a = a.fmul_m(LOW_LOD_DIST_SCALE.get());
     }
-    let mut t = a.fadd_m(c(0x858BA4)).fsub_m(f32::from_bits(dist)).fdiv_m(range);
+    let mut t = a.fadd_m(rdata::TWENTY.get()).fsub_m(f32::from_bits(dist)).fdiv_m(range);
     if !t.fcom(x(c(0x858624))).test_any(0x41) {
         t = x(c(0x858624));
     }
-    ftol32(xi(i32::from(rd::<u8>(mi, 0xC))).fmul(t))
+    ftol32(xi(i32::from(mi.alpha().read())).fmul(t))
 }
 
 /// `CVisibilityPlugins::RenderFadingAtomic(mi, atomic, alpha)` (0x732610, cdecl): additive models (+0x12 bit 2) with
 /// dest blend ONE; `RenderAtomicWithAlpha`; dest blend back to INVSRCALPHA.
 #[hook(addr = 0x732610, conv = cdecl, name = "CVisibilityPlugins::RenderFadingAtomic", expect = "56 8B 74 24 08 F6 46 12",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn render_fading_atomic(mi: GPtr<u8>, atomic: GPtr<u8>, alpha: i32) {
-    if rd::<u8>(mi, 0x12) & 4 != 0 {
+pub fn render_fading_atomic(mi: BaseModelInfo, atomic: GPtr<u8>, alpha: i32) {
+    if mi.flags_upper_byte().read() & 4 != 0 {
         rw_render_state_set(0xB, 2);
     }
     render_atomic_with_alpha(atomic, alpha);
-    if rd::<u8>(mi, 0x12) & 4 != 0 {
+    if mi.flags_upper_byte().read() & 4 != 0 {
         rw_render_state_set(0xB, 6);
     }
 }
@@ -82,13 +92,13 @@ pub fn render_fading_atomic(mi: GPtr<u8>, atomic: GPtr<u8>, alpha: i32) {
 /// `RpClumpForAllAtomics(clump, RenderAtomicWithAlphaCB, &alpha)`.
 #[hook(addr = 0x732680, conv = cdecl, name = "CVisibilityPlugins::RenderFadingClump", expect = "56 8B 74 24 08 F6 46 12",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn render_fading_clump(mi: GPtr<u8>, clump: GPtr<u8>, alpha: i32) {
-    if rd::<u8>(mi, 0x12) & 4 != 0 {
+pub fn render_fading_clump(mi: BaseModelInfo, clump: GPtr<u8>, alpha: i32) {
+    if mi.flags_upper_byte().read() & 4 != 0 {
         rw_render_state_set(0xB, 2);
     }
     let mut a = alpha;
     clump_for_all_atomics(clump, RENDER_ATOMIC_WITH_ALPHA_CB, GPtr::<u8>::addr(GPtr::from_raw(&raw mut a).cast()) as u32);
-    if rd::<u8>(mi, 0x12) & 4 != 0 {
+    if mi.flags_upper_byte().read() & 4 != 0 {
         rw_render_state_set(0xB, 6);
     }
 }
@@ -101,42 +111,42 @@ pub fn render_fading_clump(mi: GPtr<u8>, clump: GPtr<u8>, alpha: i32) {
 /// `CRenderer::RenderOneNonRoad`.
 #[hook(addr = 0x732B40, conv = cdecl, name = "CVisibilityPlugins::RenderEntity", expect = "56 8B 74 24 08 8B 46 18",
        route = "L2", hazards = "none", recs = "grove-walk")]
-pub fn render_entity(e: GPtr<u8>, dist: u32) {
-    if rd::<u32>(e, 0x18) == 0 {
+pub fn render_entity(e: Entity, dist: u32) {
+    if rd::<u32>(e.into(), 0x18) == 0 {
         return;
     }
-    let model = rd::<i16>(e, 0x22) as isize;
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * model as usize).read();
-    if rd::<u8>(mi, 0x12) & 8 != 0 {
+    let model = (e.model_index().read() as i16) as isize;
+    let mi = BaseModelInfo::from(g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * model as usize).read());
+    if mi.flags_upper_byte().read() & 8 != 0 {
         rw_render_state_set(8, 0);
     }
-    if rd::<u32>(e, 0x1C) & 0x8000 != 0 {
+    if e.flags().read().bits() & 0x8000 != 0 {
         rw_render_state_set(0x1E, 0);
-        let alpha = calculate_fading_atomic_alpha_call(mi, e, dist);
-        let f = rd::<u32>(e, 0x1C) | 0x2000;
-        wr::<u32>(e, 0x1C, f);
+        let alpha = calculate_fading_atomic_alpha_call(mi.into(), e.into(), dist);
+        let f = e.flags().read().bits() | 0x2000;
+        e.flags().write(EntityFlags::from_bits_retain(f));
         if f & 0x800_0000 == 0 {
             rw_render_state_set(0x14, 1);
         }
-        let lit = entity_setup_lighting(e);
-        let obj = rd::<GPtr<u8>>(e, 0x18);
+        let lit = entity_setup_lighting(e.into());
+        let obj = e.rw_object().read();
         if rd::<u8>(obj, 0) == 1 {
-            render_fading_atomic_call(mi, obj, alpha);
+            render_fading_atomic_call(mi.into(), obj, alpha);
         } else {
-            render_fading_clump_call(mi, obj, alpha);
+            render_fading_clump_call(mi.into(), obj, alpha);
         }
-        entity_remove_lighting(e, u32::from(lit));
-        let f = rd::<u32>(e, 0x1C) & 0xFFFF_DFFF;
-        wr::<u32>(e, 0x1C, f);
+        entity_remove_lighting(e.into(), u32::from(lit));
+        let f = e.flags().read().bits() & 0xFFFF_DFFF;
+        e.flags().write(EntityFlags::from_bits_retain(f));
         if f & 0x800_0000 == 0 {
             rw_render_state_set(0x14, 2);
         }
     } else {
-        let r = if g::<u32>(CURR_AREA).read() != 0 || rd::<u8>(mi, 0x12) & 8 != 0 { 0 } else { 100 };
+        let r = if g::<u32>(CURR_AREA).read() != 0 || mi.flags_upper_byte().read() & 8 != 0 { 0 } else { 100 };
         rw_render_state_set(0x1E, r);
-        render_one_non_road(e);
+        render_one_non_road(e.into());
     }
-    if rd::<u8>(mi, 0x12) & 8 != 0 {
+    if mi.flags_upper_byte().read() & 8 != 0 {
         rw_render_state_set(8, 1);
     }
 }

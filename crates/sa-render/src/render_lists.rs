@@ -82,6 +82,15 @@ pub fn pool12_delete(this: GPtr<u8>, ptr: u32) -> u32 {
 pub const HOOKS: &[HookReg] = &[HOOK_SORTED_LIST_CLEAR, HOOK_SORTED_LIST_INSERT, HOOK_POOL12_DELETE, HOOK_INSERT_ENTITY_INTO_SORTED_LIST];
 
 use crate::bindings::alpha_list_insert_sorted as call_sorted_list_insert;
+use sa_core::views::Entity;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `MI_GRASSHOUSE` (int16 model index at 0x8CD6F4)
+    pub static MI_GRASSHOUSE @ 0x8CD6F4: u16 = 0xffff;
+}
+
 
 /// `CVisibilityPlugins::m_alphaReallyDrawLastList` (0xC881D0), `m_alphaUnderwaterEntityList` (0xC88178),
 /// `m_alphaEntityList` (0xC88120)
@@ -90,8 +99,6 @@ const ALPHA_UNDERWATER_ENTITY_LIST: usize = 0xC88178;
 const ALPHA_ENTITY_LIST: usize = 0xC88120;
 /// `CVisibilityPlugins::RenderEntity` (0x732B40), the render callback stored with each entry
 const RENDER_ENTITY: u32 = 0x732B40;
-/// `MI_GRASSHOUSE` (int16 model index at 0x8CD6F4)
-const MI_GRASSHOUSE: usize = 0x8CD6F4;
 
 /// `CVisibilityPlugins::InsertEntityIntoSortedList(CEntity* e, float dist)` (0x734570, cdecl, AL; the entry jumps
 /// through the protection chunk 0x401D56, which loads `MI_GRASSHOUSE`): the entry `{e, RenderEntity, dist}`; the
@@ -100,15 +107,15 @@ const MI_GRASSHOUSE: usize = 0x8CD6F4;
 #[hook(addr = 0x734570, conv = cdecl, name = "CVisibilityPlugins::InsertEntityIntoSortedList", expect = "83 EC 18 8B 4C 24 20",
        route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
        note = "AL only: EAX's upper bytes are the node pointer's in the original")]
-pub fn insert_entity_into_sorted_list(e: GPtr<u8>, dist: u32) -> u8 {
-    let mut item = [e.addr() as u32, RENDER_ENTITY, dist];
-    let model = i32::from(rd::<i16>(e, 0x22));
-    if model == i32::from(GPtr::<u16>::from_addr(MI_GRASSHOUSE).read()) {
-        let mut last = [e.addr() as u32, RENDER_ENTITY, dist];
+pub fn insert_entity_into_sorted_list(e: Entity, dist: u32) -> u8 {
+    let mut item = [e.ptr().addr() as u32, RENDER_ENTITY, dist];
+    let model = i32::from(e.model_index().read() as i16);
+    if model == i32::from(MI_GRASSHOUSE.get()) {
+        let mut last = [e.ptr().addr() as u32, RENDER_ENTITY, dist];
         if !call_sorted_list_insert(GPtr::from_addr(ALPHA_REALLY_DRAW_LAST_LIST), GPtr::from_raw(last.as_mut_ptr()).cast()).is_null() {
             return 1;
         }
     }
-    let list = if rd::<u32>(e, 0x1C) & 0x10_0000 != 0 { ALPHA_UNDERWATER_ENTITY_LIST } else { ALPHA_ENTITY_LIST };
+    let list = if e.flags().read().bits() & 0x10_0000 != 0 { ALPHA_UNDERWATER_ENTITY_LIST } else { ALPHA_ENTITY_LIST };
     u8::from(!call_sorted_list_insert(GPtr::from_addr(list), GPtr::from_raw(item.as_mut_ptr()).cast()).is_null())
 }

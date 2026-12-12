@@ -16,28 +16,24 @@ use crate::bindings::render_atomic_with_alpha;
 use sa_rwcore::bindings::frame_get_ltm;
 use crate::bindings::dot_with_camera as dot_with_camera_call;
 
-/// `ms_pCameraPosn`, `gVehicleAngleToCamera`, `gVehicleDistanceFromCamera`, `ms_bigVehicleLod0Dist`,
-/// `ms_vehicleLod0Dist`, `ms_vehicleLod1Dist`, the alpha-atomic list, the atomic / clump plugin offsets.
-const CAMERA_POSN: usize = 0xC88050;
 const ANGLE_TO_CAMERA: usize = 0xC88020;
 const DISTANCE_FROM_CAMERA: usize = 0xC88024;
 const LOD_SMALL_DIST: usize = 0xC8802C;
 const LOD0_DIST: usize = 0xC88040;
 const LOD1_DIST: usize = 0xC88044;
 const ALPHA_ATOMIC_LIST: usize = 0xC88070;
-const ATOMIC_PLUGIN_OFFSET: usize = 0x8D608C;
-const CLUMP_PLUGIN_OFFSET: usize = 0x8D6094;
 /// `.rdata` constants: 0.0, 0.1, 0.2, 0.25, 2.5, 0.0001.
 const K_ZERO: usize = 0x858B50;
 const K_TENTH: usize = 0x858B1C;
 const K_ANGLE: usize = 0x858CC4;
-const K_QUARTER: usize = 0x858C84;
-const K_TWO_HALF: usize = 0x858FA0;
-const K_EPS: usize = 0x858FC4;
 
 use sa_core::field::gf as k;
 
 use sa_math::fpu::x;
+use crate::render_buffer_store::CAMERA_POSN;
+use crate::rwplugins::VIS_ATOMIC_OFFSET;
+use crate::rwplugins::VIS_CLUMP_OFFSET;
+use sa_core::rdata;
 
 /// `(m.y * d.y + m.x * d.x) + m.z * d.z` of the matrix row at `off` (x87).
 fn dot_row(car: GPtr<u8>, off: isize, d: [f32; 3]) -> X87 {
@@ -52,7 +48,7 @@ fn dot_row(car: GPtr<u8>, off: isize, d: [f32; 3]) -> X87 {
 #[hook(addr = 0x7326D0, conv = cdecl, name = "CVisibilityPlugins::GetDotProductWithCameraVector", expect = "83 EC 0C 8B 44 24 10 D9 40 30",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn dot_with_camera(m: GPtr<u8>, car: GPtr<u8>, id: u32) -> X87 {
-    let c = g::<GPtr<u8>>(CAMERA_POSN).read();
+    let c = CAMERA_POSN.get();
     let d = [
         x(rd::<f32>(m, 0x30)).fsub_m(rd::<f32>(c, 0)).to_f32(),
         x(rd::<f32>(m, 0x34)).fsub_m(rd::<f32>(c, 4)).to_f32(),
@@ -72,7 +68,7 @@ pub fn dot_with_camera(m: GPtr<u8>, car: GPtr<u8>, id: u32) -> X87 {
     }
     if ch & 0x80 != 0 {
         let z = dot_row(car, 0x20, d);
-        let z = if ch & 3 != 0 { z.fmul_m(k(K_QUARTER)) } else { z.fmul_m(k(K_TWO_HALF)) };
+        let z = if ch & 3 != 0 { z.fmul_m(rdata::QUARTER.get()) } else { z.fmul_m(rdata::TWO_AND_A_HALF.get()) };
         p = p.fadd(z);
     }
     if ch & 3 == 0 {
@@ -96,11 +92,11 @@ pub(crate) fn dot_with_camera_f64(m: GPtr<u8>, car: GPtr<u8>, id: u32) -> f64 {
 }
 
 fn atomic_flags3(atomic: GPtr<u8>) -> GPtr<u8> {
-    atomic.byte_add(g::<i32>(ATOMIC_PLUGIN_OFFSET).read() as isize + 3)
+    atomic.byte_add(VIS_ATOMIC_OFFSET.get() as isize + 3)
 }
 
 fn atomic_id(atomic: GPtr<u8>) -> u32 {
-    u32::from(rd::<u16>(atomic, g::<i32>(ATOMIC_PLUGIN_OFFSET).read() as isize + 2))
+    u32::from(rd::<u16>(atomic, VIS_ATOMIC_OFFSET.get() as isize + 2))
 }
 
 fn dist() -> X87 {
@@ -129,7 +125,7 @@ pub fn render_vehicle_really_low_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     let f = atomic_flags3(atomic);
     f.write(f.read() | 0x20);
     let clump = rd::<GPtr<u8>>(atomic, 0x3C);
-    let alpha = rd::<i32>(clump, g::<i32>(CLUMP_PLUGIN_OFFSET).read() as isize + 4);
+    let alpha = rd::<i32>(clump, VIS_CLUMP_OFFSET.get() as isize + 4);
     if alpha == 0xFF {
         atomic_default_render(atomic);
     } else {
@@ -204,7 +200,7 @@ pub fn render_vehicle_hi_detail_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     if hidden_from_camera(id, x(dot), dot) {
         return atomic;
     }
-    let key = if id & 0x40 != 0 { dist().fsub_m(k(K_EPS)) } else { dist().fadd_m(dot) };
+    let key = if id & 0x40 != 0 { dist().fsub_m(rdata::ONE_OVER_10000.get()) } else { dist().fadd_m(dot) };
     let mut info = [atomic.addr() as u32, 0x0073_2B30, key.to_f32().to_bits()];
     if alpha_list_insert_sorted(g::<u8>(ALPHA_ATOMIC_LIST), GPtr::from_raw(info.as_mut_ptr()).cast()).is_null() {
         atomic_default_render(atomic);

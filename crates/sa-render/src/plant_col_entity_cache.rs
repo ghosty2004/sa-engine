@@ -8,9 +8,21 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{ftol32, g, k, rd, wr, x};
+use crate::common::{ftol32, g, k, rd, x};
 
 use sa_world::bindings::world_clear_scan_codes as clear_scan_codes;
+use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use sa_core::views::Entity;
+use sa_stream::views::BaseModelInfo;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static UNUSED_HEAD @ 0xC03998: u32 = 0;
+    /// `CPlantMgr::m_CloseColEntListHead` / `m_UnusedColEntListHead`.
+    pub static CLOSE_HEAD @ 0xC0399C: GPtr<u8> = GPtr::NULL;
+}
+
 orig! {
     /// `CPlantMgr::_CalcDistanceSqrToEntity(CEntity*, const CVector*)` (0x5DBE40): EBX = entity, ESI =
     /// position, ST0 result
@@ -23,12 +35,8 @@ orig! {
     fn mi_get_model_type(mi: GPtr<u8>) -> u8 = thiscall vslot 0x10 => unported;
 }
 
-/// `CPlantMgr::m_CloseColEntListHead` / `m_UnusedColEntListHead`.
-const CLOSE_HEAD: usize = 0xC0_399C;
-const UNUSED_HEAD: usize = 0xC0_3998;
 /// `CGame::currArea`, `CWorld::ms_nCurrentScanCode`, `CWorld::ms_aSectors`, `CModelInfo::ms_modelInfoPtrs`.
 const CURR_AREA: usize = 0xB7_2914;
-const SCAN_CODE: usize = 0xB7_CD78;
 const SECTORS: usize = 0xB7_D0B8;
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
 /// 340.0f (0x85F074), 115600.0f = 340² (0x86BF20), 0.02f (0x858B38), 60.0f (0x858B34).
@@ -82,7 +90,7 @@ fn within(d: X87) -> (bool, bool) {
        note = "calls _CalcDistanceSqrToEntity (EBX/ESI -> 80-bit ST0) through orig! reg; writes the scan codes and the entry lists; the sector temporaries go into its own argument slot")]
 pub fn col_entity_cache_update(cam: GPtr<u8>, fast: u8) -> u8 {
     if fast != 0 {
-        let mut e = g::<GPtr<u8>>(CLOSE_HEAD).read();
+        let mut e = CLOSE_HEAD.get();
         while !e.is_null() {
             let next = rd::<GPtr<u8>>(e, 0xC);
             if rd::<u32>(e, 0) == 0 {
@@ -96,17 +104,17 @@ pub fn col_entity_cache_update(cam: GPtr<u8>, fast: u8) -> u8 {
         let a = rd::<u8>(ent, 0x2F);
         u32::from(a) == g::<u32>(CURR_AREA).read() || a == 0xD
     };
-    let mut e = g::<GPtr<u8>>(CLOSE_HEAD).read();
+    let mut e = CLOSE_HEAD.get();
     while !e.is_null() {
-        let ent = rd::<GPtr<u8>>(e, 0);
+        let ent = Entity::from(rd::<GPtr<u8>>(e, 0));
         let next = rd::<GPtr<u8>>(e, 0xC);
-        let keep = !ent.is_null() && within(calc_distance_sqr_to_entity(ent, cam)).0 && in_area(ent);
+        let keep = !ent.is_null() && within(calc_distance_sqr_to_entity(ent.into(), cam)).0 && in_area(ent.into());
         if !keep {
             release_entry(e);
         }
         e = next;
     }
-    if g::<u32>(UNUSED_HEAD).read() == 0 {
+    if UNUSED_HEAD.get() == 0 {
         return 1;
     }
     let (px, py) = (rd::<f32>(cam, 0), rd::<f32>(cam, 4));
@@ -118,14 +126,14 @@ pub fn col_entity_cache_update(cam: GPtr<u8>, fast: u8) -> u8 {
     let y0 = sector_bound(x(min_y), false);
     let x1 = sector_bound(x(max_x), true);
     let y1 = sector_bound(x(max_y), true);
-    let code = g::<u16>(SCAN_CODE).read();
+    let code = CURRENT_SCAN_CODE.get();
     let code = if code < 0xFFFF {
         code + 1
     } else {
         clear_scan_codes();
         1
     };
-    g::<u16>(SCAN_CODE).write(code);
+    CURRENT_SCAN_CODE.set(code);
     let mut yi = y0;
     while yi <= y1 {
         let yc = yi.clamp(0, 0x77);
@@ -134,38 +142,38 @@ pub fn col_entity_cache_update(cam: GPtr<u8>, fast: u8) -> u8 {
             let xc = xi.clamp(0, 0x77);
             let mut node = g::<GPtr<u8>>(SECTORS + 8 * (yc * 0x78 + xc) as usize).read();
             while !node.is_null() {
-                let ent = rd::<GPtr<u8>>(node, 0);
+                let ent = Entity::from(rd::<GPtr<u8>>(node, 0));
                 node = rd::<GPtr<u8>>(node, 4);
-                let code = g::<u16>(SCAN_CODE).read();
-                if rd::<u32>(ent, 0x1C) & 0x400_0000 != 0 || rd::<u16>(ent, 0x2C) == code {
+                let code = CURRENT_SCAN_CODE.get();
+                if ent.flags().read().bits() & 0x400_0000 != 0 || ent.scan_code().read() == code {
                     continue;
                 }
-                wr::<u16>(ent, 0x2C, code);
-                if !in_area(ent) {
+                ent.scan_code().write(code);
+                if !in_area(ent.into()) {
                     continue;
                 }
-                let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(ent, 0x22) as isize as usize).read();
-                if mi_get_model_type(mi) != 1 || rd::<u8>(mi, 0x13) & 2 == 0 {
+                let mi = BaseModelInfo::from(g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (ent.model_index().read() as i16) as isize as usize).read());
+                if mi_get_model_type(mi.into()) != 1 || mi.flags_lower_byte().read() & 2 == 0 {
                     continue;
                 }
-                let mut c = g::<GPtr<u8>>(CLOSE_HEAD).read();
+                let mut c = CLOSE_HEAD.get();
                 let mut cached = false;
                 while !c.is_null() {
-                    if rd::<GPtr<u8>>(c, 0) == ent {
+                    if ent == rd::<GPtr<u8>>(c, 0) {
                         cached = true;
                         break;
                     }
                     c = rd::<GPtr<u8>>(c, 0xC);
                 }
-                if cached || !within(calc_distance_sqr_to_entity(ent, cam)).1 {
+                if cached || !within(calc_distance_sqr_to_entity(ent.into(), cam)).1 {
                     continue;
                 }
-                let unused = g::<GPtr<u8>>(UNUSED_HEAD).read();
+                let unused = UNUSED_HEAD.ptr().cast::<GPtr<u8>>().read();
                 if unused.is_null() {
                     return 0;
                 }
-                add_entry(unused, ent);
-                if g::<u32>(UNUSED_HEAD).read() == 0 {
+                add_entry(unused, ent.into());
+                if UNUSED_HEAD.get() == 0 {
                     return 0;
                 }
             }

@@ -6,6 +6,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr};
+use crate::views::FxManager;
+use sa_core::view::View;
 
 pub use crate::bindings::frustum_info_ctor as fx_sphere_ctor;
 pub use sa_core::bindings::eh_vector_ctor as eh_vector_constructor_iterator;
@@ -21,38 +23,41 @@ orig! {
     pub fn fx_emitter_prt_new_array(size: u32) -> GPtr<u8> = cdecl 0x4A18B0 => unported;
 }
 
-/// `FxManager_c::Init()` (0x4A98E0, thiscall): the FX memory pool (+0xAC) `Init()`; the matrix stack
-/// index (+0x88) = 0 and its 8 matrices (+0x8C) = `RwMatrixCreate()`; 1000 `FxEmitterPrt_c` (0x3C
-/// bytes) from `operator new[](0xEA64)` (count dword 1000 at the block start, constructed by the CRT's
-/// `eh vector constructor iterator` with ctor 0x4A94E0 / dtor 0x4A94F0; NULL on failure) at +0x18,
-/// each of them added to the free particle list (+0x1C); AL = 1. The SEH frame of the original only
-/// covers the construction (nothing throws).
-#[hook(addr = 0x4A98E0, conv = thiscall, name = "FxManager_c::Init", expect = "6A FF 68 CB 98 83 00",
-       route = "split", hazards = "heap-writes", recs = "grove-walk",
-       note = "one-time initialiser: allocates the particle array and matrices")]
-pub fn fx_manager_init(this: GPtr<u8>) -> u8 {
-    fx_memory_pool_init(this.byte_add(0xAC));
-    wr::<u32>(this, 0x88, 0);
-    for i in 0..8isize {
-        let m = rw_matrix_create();
-        wr::<GPtr<u8>>(this, 0x8C + i * 4, m);
+#[hook]
+impl FxManager {
+    /// `FxManager_c::Init()` (0x4A98E0, thiscall): the FX memory pool (+0xAC) `Init()`; the matrix stack
+    /// index (+0x88) = 0 and its 8 matrices (+0x8C) = `RwMatrixCreate()`; 1000 `FxEmitterPrt_c` (0x3C
+    /// bytes) from `operator new[](0xEA64)` (count dword 1000 at the block start, constructed by the CRT's
+    /// `eh vector constructor iterator` with ctor 0x4A94E0 / dtor 0x4A94F0; NULL on failure) at +0x18,
+    /// each of them added to the free particle list (+0x1C); AL = 1. The SEH frame of the original only
+    /// covers the construction (nothing throws).
+    #[hook(addr = 0x4A98E0, conv = thiscall, name = "FxManager_c::Init", expect = "6A FF 68 CB 98 83 00",
+           route = "split", hazards = "heap-writes", recs = "grove-walk",
+           note = "one-time initialiser: allocates the particle array and matrices")]
+    pub fn init(self) -> u8 {
+        fx_memory_pool_init(self.ptr().byte_add(0xAC));
+        self.current_matrix().write(0);
+        for i in 0..8isize {
+            let m = rw_matrix_create();
+            wr::<GPtr<u8>>(self.into(), 0x8C + i * 4, m);
+        }
+        let p = fx_emitter_prt_new_array(0xEA64);
+        let arr = if p.is_null() {
+            GPtr::NULL
+        } else {
+            wr::<u32>(p, 0, 1000);
+            let arr = p.byte_add(4);
+            eh_vector_constructor_iterator(arr, 0x3C, 1000, 0x4A94E0, 0x4A94F0);
+            arr
+        };
+        self.fx_emitters().write(arr.into());
+        let mut off = 0isize;
+        while off < 0xEA60 {
+            list_add_item(self.ptr().byte_add(0x1C), self.fx_emitters().get().ptr().byte_add(off));
+            off += 0x3C;
+        }
+        1
     }
-    let p = fx_emitter_prt_new_array(0xEA64);
-    let arr = if p.is_null() {
-        GPtr::NULL
-    } else {
-        wr::<u32>(p, 0, 1000);
-        let arr = p.byte_add(4);
-        eh_vector_constructor_iterator(arr, 0x3C, 1000, 0x4A94E0, 0x4A94F0);
-        arr
-    };
-    wr::<GPtr<u8>>(this, 0x18, arr);
-    let mut off = 0isize;
-    while off < 0xEA60 {
-        list_add_item(this.byte_add(0x1C), rd::<GPtr<u8>>(this, 0x18).byte_add(off));
-        off += 0x3C;
-    }
-    1
 }
 
 /// `FxManager_c::ShouldCreate(FxSystemBP_c* bp, RwMatrix* local, RwMatrix* parent, bool

@@ -1,9 +1,10 @@
 //! `.rdata` constants the vehicle ports load from memory (the original's `fld` / `fmul` operands), named
 //! by value: the loads stay loads, as in the original.
 
+pub use sa_core::rdata::TWO_THIRDS;
+
 sa_core::globals! {
     list GLOBALS;
-    pub static TWO_THIRDS @ 0x862D68: f32 = 0.6666667;
     pub static FOUR_AND_A_HALF @ 0x863214: f32 = 4.5;
     pub static NINETY_SIX @ 0x863218: f32 = 96.0;
     pub static ONE_OVER_125 @ 0x863984: f32 = 0.008;

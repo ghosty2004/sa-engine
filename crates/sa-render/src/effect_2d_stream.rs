@@ -19,9 +19,6 @@ use sa_rwcore::bindings::stream_read;
 use sa_core::bindings::find_txd_slot;
 use sa_rwcore::bindings::rw_texture_read as texture_read;
 
-/// `C2dEffect::ms_nTxdSlot` (.data, -1) and the geometry plugin offset.
-const TXD_SLOT: usize = 0x8D4948;
-const PLUGIN_OFFSET: usize = 0xC3A1E0;
 
 fn w8(p: GPtr<u8>, o: isize, v: u8) {
     p.byte_add(o).write(v)
@@ -34,6 +31,14 @@ fn w16(p: GPtr<u8>, o: isize, v: u16) {
 use sa_core::field::wr32 as w32;
 
 use sa_core::field::u32_at as d32;
+use sa_stream::modelinfo::base::G2D_EFFECT_PLUGIN_OFFSET;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `C2dEffect::ms_nTxdSlot` (.data, -1) and the geometry plugin offset.
+    pub static TXD_SLOT @ 0x8D4948: i32 = -1;
+}
+
 /// `C2dEffect::Rwt2dEffectPluginDataChunkReadCallBack(stream, length, geometry, offset, size)`
 /// (0x6F9FD0): the "particle" TXD slot is looked up once; a count of 0 returns. Otherwise per effect:
 /// position, type (stored as a byte) and chunk size; a size the type does not accept is skipped
@@ -49,8 +54,8 @@ use sa_core::field::u32_at as d32;
        route = "L2", hazards = "heap-writes,uninit-locals", recs = "new-game",
        note = "the original reads each record into fixed stack buffers without bounds; the 0x28-byte type-6 record leaves one byte of stack residue (here 0)")]
 pub fn effect_2d_stream_read(s: GPtr<u8>, _len: i32, geom: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    if GPtr::<i32>::from_addr(TXD_SLOT).read() == -1 {
-        GPtr::<i32>::from_addr(TXD_SLOT).write(find_txd_slot(GPtr::from_addr(0x85C648)));
+    if TXD_SLOT.get() == -1 {
+        TXD_SLOT.set(find_txd_slot(GPtr::from_addr(0x85C648)));
     }
     let mut n = 0u32;
     stream_read(s, GPtr::from_raw(&mut n as *mut u32).cast(), 4);
@@ -93,7 +98,7 @@ pub fn effect_2d_stream_read(s: GPtr<u8>, _len: i32, geom: GPtr<u8>, _offset: i3
                         w8(obj, 0x2D, 0x64);
                     }
                     push_current_txd();
-                    set_current_txd(GPtr::<i32>::from_addr(TXD_SLOT).read());
+                    set_current_txd(TXD_SLOT.get());
                     w32(obj, 0x30, GPtr::<u8>::addr(texture_read(GPtr::from_raw(rec[0x19..].as_mut_ptr()), GPtr::NULL)) as u32);
                     w32(obj, 0x34, GPtr::<u8>::addr(texture_read(GPtr::from_raw(rec[0x31..].as_mut_ptr()), GPtr::NULL)) as u32);
                     pop_current_txd();
@@ -211,7 +216,7 @@ pub fn effect_2d_stream_read(s: GPtr<u8>, _len: i32, geom: GPtr<u8>, _offset: i3
         }
     }
     buf.cast::<u32>().write(n);
-    geom.byte_add(GPtr::<i32>::from_addr(PLUGIN_OFFSET).read() as isize).cast::<u32>().write(buf.addr() as u32);
+    geom.byte_add(G2D_EFFECT_PLUGIN_OFFSET.ptr().cast::<i32>().read() as isize).cast::<u32>().write(buf.addr() as u32);
     s
 }
 

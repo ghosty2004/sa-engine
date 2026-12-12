@@ -24,14 +24,10 @@ orig! {
     fn call_scan(f: u32, x: i32, y: i32) = cdecl dyn => unported;
 }
 
-/// `CWorldScan` extra-rectangle count (i32, 0xC815B8), its Y list (i32[4], 0xC81598) and X list (i32[4], 0xC815A8)
-const EXTRA_COUNT: usize = 0xC815B8;
 const EXTRA_Y: u32 = 0xC81598;
 const EXTRA_X: u32 = 0xC815A8;
 /// 0.0f (0x858B50)
 const K_ZERO: usize = 0x858B50;
-/// 2*pi as f32 (0x858CBC, 6.2831855)
-const K_TWO_PI: usize = 0x858CBC;
 
 // Frame slots (ESP after `push ebx; push esi; push edi`).
 const X_HI: usize = 0x0C;
@@ -104,12 +100,20 @@ use sa_core::field::gf as k;
 use sa_math::fpu::lt as less;
 use sa_math::fpu::fcom_c0 as c0;
 use sa_math::fpu::gt as greater;
+use sa_core::rdata;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CWorldScan` extra-rectangle count (i32, 0xC815B8), its Y list (i32[4], 0xC81598) and X list (i32[4], 0xC815A8)
+    pub static EXTRA_COUNT @ 0xC815B8: i32 = 0;
+}
+
 
 /// The extra-rectangle list search after `scan(x, row)` (0x72D10B-0x72D1A5): the first entry equal to (x, row)
 /// is removed (both lists shift down with `rep movsd`), the count drops by one and the search stops (ECX = 4 then
 /// `inc`). The slot `xLo` receives `count - 1` while searching (original slot reuse).
 fn remove_extra(fr: &mut Frame, x: i32, row: i32) {
-    let cnt = GPtr::<i32>::from_addr(EXTRA_COUNT);
+    let cnt = EXTRA_COUNT.ptr();
     let mut eax = cnt.read();
     let mut ecx: i32 = 0;
     if eax <= 0 {
@@ -205,7 +209,7 @@ pub fn world_scan(points: GPtr<f32>, count: i32, scan: u32) {
     fr.set_i(HULL_N, 1);
     fr.set_i(S30, 0);
     let mut cur = s;
-    let two_pi = k(K_TWO_PI);
+    let two_pi = rdata::TWO_PI.get();
     let zero = xf(k(K_ZERO));
     loop {
         fr.set_i(S34, 0x47C34FF3);
@@ -522,7 +526,7 @@ pub fn world_scan(points: GPtr<f32>, count: i32, scan: u32) {
 
 /// Phase 5 (0x72D593-0x72D5C0): `scan(X[i], Y[i])` while `i < count` (re-read after each call), then count = 0.
 fn flush_extra(scan: u32) {
-    let cnt = GPtr::<i32>::from_addr(EXTRA_COUNT);
+    let cnt = EXTRA_COUNT.ptr();
     let mut i: u32 = 0;
     while (i as i32) < cnt.read() {
         let y = GPtr::<i32>::from_addr((EXTRA_Y + i * 4) as usize).read();

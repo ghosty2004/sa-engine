@@ -20,6 +20,19 @@ use sa_core::bindings::ascii_to_gxt_char;
 use sa_core::bindings::font_set_scale;
 use crate::bindings::sprite_draw_rect as draw_rect;
 use crate::bindings::sprite2d_draw_2d_polygon as draw_2d_polygon_call;
+use crate::mvpc_fx1::FORMAT_INT;
+use crate::postfx_render::SNAPSHOT_FRAMES;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::SNAPSHOT_ACTIVE;
+use sa_core::timer::TIME_SCALE;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CSpecialFX::bVideoCam`, `bLiftCam`, `bSnapShotActive`, `SnapShotFrames`.
+    pub static VIDEO_CAM @ 0xC7C70C: u8 = 0;
+    pub static LIFT_CAM @ 0xC7C70D: u8 = 0;
+}
+
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -29,22 +42,14 @@ orig! {
 
 /// `CSprite2d::maVertices` (4 x `RwIm2DVertex`).
 const SPRITE2D_VERTICES: usize = 0xc8_0468;
-/// `CSpecialFX::bVideoCam`, `bLiftCam`, `bSnapShotActive`, `SnapShotFrames`.
-const VIDEO_CAM: usize = 0xc7_c70c;
-const LIFT_CAM: usize = 0xc7_c70d;
-const SNAPSHOT_ACTIVE: usize = 0xc7_c714;
-const SNAPSHOT_FRAMES: usize = 0xc7_c710;
 /// `RsGlobal.maximumWidth` / `maximumHeight`; `CTimer::m_FrameCounter`, `m_snTimeInMilliseconds`,
 /// `ms_fTimeScale`; `TheCamera.ActiveCam`.
 const RS_WIDTH: usize = 0xc1_7044;
 const RS_HEIGHT: usize = 0xc1_7048;
 const FRAME_COUNTER: usize = 0xb7_cb4c;
 const TIME_MS: usize = 0xb7_cb84;
-const TIME_SCALE: usize = 0xb7_cb64;
-const ACTIVE_CAM: usize = 0xb6_f081;
 /// `gString`, `"%d"`, `gGxtString`.
 const G_STRING: usize = 0xb7_1670;
-const FMT_D: usize = 0x85_9508;
 const G_GXT_STRING: usize = 0xc1_b100;
 
 /// `CSprite2d::Draw2DPolygon(float x1, y1, x2, y2, x3, y3, x4, y4, const CRGBA& c)` (0x7285B0):
@@ -142,7 +147,7 @@ fn font_scale() {
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "rand() at 0x721B85 / 0x721B97 (lift camera only)")]
 pub fn render_2d_fxs() {
-    if g::<u8>(VIDEO_CAM).read() != 0 {
+    if VIDEO_CAM.get() != 0 {
         font_scale();
         font_set_background(0, 0);
         font_set_proportional(1);
@@ -150,7 +155,7 @@ pub fn render_2d_fxs() {
         let c = rgba(0, 0xff, 0, 0xc8);
         font_set_color(u32::from_le_bytes(c));
         font_set_font_style(1);
-        sprintf1(GPtr::from_addr(G_STRING), GPtr::from_addr(FMT_D), g::<u32>(FRAME_COUNTER).read() & 0x3f);
+        sprintf1(GPtr::from_addr(G_STRING), FORMAT_INT.ptr().cast(), g::<u32>(FRAME_COUNTER).read() & 0x3f);
         ascii_to_gxt_char(GPtr::from_addr(G_STRING), GPtr::from_addr(G_GXT_STRING));
         let py = xi(g::<i32>(RS_HEIGHT).read().wrapping_mul(8) / 10).to_f32();
         let px = xi(g::<i32>(RS_WIDTH).read().wrapping_mul(8) / 10).to_f32();
@@ -158,7 +163,7 @@ pub fn render_2d_fxs() {
         scan_lines((0, 0x64, 0, 0x64));
         band((0, 0x64, 0, 0x3c));
     }
-    if g::<u8>(LIFT_CAM).read() != 0 {
+    if LIFT_CAM.get() != 0 {
         font_scale();
         font_set_background(0, 0);
         font_set_orientation(1);
@@ -176,21 +181,21 @@ pub fn render_2d_fxs() {
             draw_rect(GPtr::<u32>::from_raw(rect.as_mut_ptr()).cast(), GPtr::from_raw(c.as_mut_ptr()));
         }
     }
-    if g::<u8>(SNAPSHOT_ACTIVE).read() == 0 {
+    if SNAPSHOT_ACTIVE.ptr().cast::<u8>().read() == 0 {
         return;
     }
-    let cam = 0xb6_f24c + 0x238 * usize::from(g::<u8>(ACTIVE_CAM).read());
+    let cam = 0xb6_f24c + 0x238 * usize::from(CAMERA_ACTIVE_CAM.get());
     g::<u32>(cam).write(0);
-    let cam = 0xb6_f25c + 0x238 * usize::from(g::<u8>(ACTIVE_CAM).read());
+    let cam = 0xb6_f25c + 0x238 * usize::from(CAMERA_ACTIVE_CAM.get());
     g::<u32>(cam).write(0);
-    let frames = g::<u32>(SNAPSHOT_FRAMES).read().wrapping_add(1);
-    g::<u32>(SNAPSHOT_FRAMES).write(frames);
+    let frames = SNAPSHOT_FRAMES.get().wrapping_add(1);
+    SNAPSHOT_FRAMES.set(frames);
     if frames > 0x14 {
-        g::<u8>(SNAPSHOT_ACTIVE).write(0);
-        g::<u32>(TIME_SCALE).write(0x3f80_0000);
+        SNAPSHOT_ACTIVE.ptr().cast::<u8>().write(0);
+        TIME_SCALE.ptr().cast::<u32>().write(0x3f80_0000);
         return;
     }
-    g::<u32>(TIME_SCALE).write(0);
+    TIME_SCALE.ptr().cast::<u32>().write(0);
     if frames >= 10 {
         return;
     }

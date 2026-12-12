@@ -37,8 +37,6 @@ sa_core::globals! {
 
 const ATTRIBUTE_BASE: usize = 0xC81F50;
 const TUNNEL_BASE: usize = 0xC81C80;
-/// `CCullZones::aMirrorAttributeZones` (72 `CMirrorAttributeZone`s of 0x18 bytes).
-pub const MIRROR_BASE: usize = 0xC815C0;
 const ZONE_STRIDE: isize = 0x12;
 pub const MIRROR_STRIDE: isize = 0x18;
 /// The entries of `CCullZones::aMirrorAttributeZones`.
@@ -146,7 +144,7 @@ pub fn find_mirror_attributes_for_coors(px: f32, py: f32, pz: f32) -> GPtr<u8> {
     let n = NUM_MIRROR_ZONES.get();
     let mut i = 0;
     while i < n {
-        let z = GPtr::<u8>::from_addr(MIRROR_BASE).byte_add(i as isize * MIRROR_STRIDE);
+        let z = MIRROR_ZONES.ptr().cast::<u8>().byte_add(i as isize * MIRROR_STRIDE);
         if zone_is_point_within(z, px, py, pz) != 0 {
             return z;
         }
@@ -213,7 +211,7 @@ pub fn add_mirror_attribute_zone(
     nz: f32,
 ) {
     let n = NUM_MIRROR_ZONES.get();
-    let z = GPtr::<u8>::from_addr(MIRROR_BASE).byte_add(n as isize * MIRROR_STRIDE);
+    let z = MIRROR_ZONES.ptr().cast::<u8>().byte_add(n as isize * MIRROR_STRIDE);
     store_zone_def(z, c, a1, a2, a3, a4, a5, a6);
     let wr8 = |o: isize, v: u8| sa_world::world::common::wr::<u8>(z, o, v);
     wr8(0x17, flags as u8);

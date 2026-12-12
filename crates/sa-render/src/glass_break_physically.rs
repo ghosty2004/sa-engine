@@ -20,20 +20,27 @@ orig! {
     pub(crate) fn generate_panes_for_window(ty: u32, px: f32, py: f32, pz: f32, fx: f32, fy: f32, fz: f32, rx: f32, ry: f32, rz: f32, vx: f32, vy: f32, vz: f32, cx: f32, cy: f32, cz: f32, drag: f32, shatter: u32, max1: u32, sections: i32, b: u32) = cdecl 0x71B620 => crate::glass::generate_panes_for_window;
 }
 
-/// `CGlass::LastColCheckMS` (0xC72FA8), `CPools::ms_pObjectPool` (0xB7449C), `ms_modelInfoPtrs` (0xA9B0C8).
-const LAST_COL_CHECK: usize = 0xC7_2FA8;
-const OBJECT_POOL: usize = 0xB7_449C;
 const MODEL_INFOS: usize = 0xA9_B0C8;
 
 use sa_world::world::common::entity_pos as pos;
 
-fn mi_of(e: GPtr<u8>) -> GPtr<u8> {
-    let idx = i32::from(rd::<i16>(e, 0x22));
+fn mi_of(e: Entity) -> GPtr<u8> {
+    let idx = i32::from(e.model_index().read() as i16);
     g::<GPtr<u8>>((MODEL_INFOS as u32).wrapping_add((idx * 4) as u32) as usize).read()
 }
 
 use sa_world::world::misc2::below as lt;
 use sa_world::world::misc2::above as gt;
+use sa_core::pool::OBJECT_POOL;
+use sa_world::world::common::AUDIO_ENGINE;
+use sa_core::views::Entity;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `CGlass::LastColCheckMS` (0xC72FA8), `CPools::ms_pObjectPool` (0xB7449C), `ms_modelInfoPtrs` (0xA9B0C8).
+    pub static LAST_COL_CHECK @ 0xC72FA8: u32 = 0;
+}
+
 /// `CGlass::BreakGlassPhysically(CVector point, float radius)` (0x71CF50, cdecl).
 ///
 /// Nothing within 1000 ms after `LastColCheckMS` (`now < last + 1000 && now >= last`, unsigned). Every
@@ -51,15 +58,15 @@ use sa_world::world::misc2::above as gt;
        route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 pub fn break_glass_physically(px: f32, py: f32, pz: f32, radius: f32) {
     let now = sa_core::timer::TIME_MS.get();
-    let last = g::<u32>(LAST_COL_CHECK).read();
+    let last = LAST_COL_CHECK.get();
     if now < last.wrapping_add(1000) && now >= last {
         return;
     }
-    let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
+    let pool = OBJECT_POOL.ptr().cast::<GPtr<u8>>().read();
     let mut i = rd::<i32>(pool, 8);
     while i != 0 {
         i -= 1;
-        let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
+        let pool = OBJECT_POOL.ptr().cast::<GPtr<u8>>().read();
         if rd::<u8>(rd::<GPtr<u8>>(pool, 4), i as isize) & 0x80 != 0 {
             continue;
         }
@@ -67,7 +74,7 @@ pub fn break_glass_physically(px: f32, py: f32, pz: f32, radius: f32) {
         if o.is_null() || rd::<u8>(o, 0x36) & 7 != 4 {
             continue;
         }
-        let ami = mi_as_atomic_model_info_ptr(mi_of(o));
+        let ami = mi_as_atomic_model_info_ptr(mi_of(o.into()));
         if ami.is_null() {
             continue;
         }
@@ -75,7 +82,7 @@ pub fn break_glass_physically(px: f32, py: f32, pz: f32, radius: f32) {
         if (f != 0x2000 && f != 0x2800) || rd::<u8>(o, 0x1C) & 1 == 0 {
             continue;
         }
-        let cm: GPtr<u8> = rd(mi_of(o), 0x14);
+        let cm: GPtr<u8> = rd(mi_of(o.into()), 0x14);
         let data: GPtr<u8> = rd(cm, 0x2C);
         if data.is_null() || rd::<i16>(data, 4) < 2 {
             continue;
@@ -106,9 +113,9 @@ pub fn break_glass_physically(px: f32, py: f32, pz: f32, radius: f32) {
         if !hit {
             continue;
         }
-        g::<u32>(LAST_COL_CHECK).write(sa_core::timer::TIME_MS.get());
+        LAST_COL_CHECK.set(sa_core::timer::TIME_MS.get());
         if rd::<u32>(o, 0x140) & 0x10 == 0 {
-            report_glass_collision_event(g(0xB6_BC90), 0x7B, pos(o).cast());
+            report_glass_collision_event(AUDIO_ENGINE.ptr().cast(), 0x7B, pos(o).cast());
             wr::<u32>(o, 0x140, rd::<u32>(o, 0x140) | 0x10);
             continue;
         }
@@ -143,7 +150,7 @@ pub fn break_glass_physically(px: f32, py: f32, pz: f32, radius: f32) {
         let mut a1 = [v[far][0], v[far][1], min_z];
         let mut p1 = [0f32; 3];
         matrix_mul_vec(GPtr::from_raw(p1.as_mut_ptr()).cast(), rd(o, 0x14), GPtr::from_raw(a1.as_mut_ptr()).cast());
-        report_glass_collision_event(g(0xB6_BC90), 0x7E, pos(o).cast());
+        report_glass_collision_event(AUDIO_ENGINE.ptr().cast(), 0x7E, pos(o).cast());
         let shatter = (rd::<u32>(o, 0x140) >> 4) & 0xFFFF_FF01;
         let rx = x(p1[0]).fsub_m(p0[0]).to_f32();
         let ry = x(p1[1]).fsub_m(p0[1]).to_f32();

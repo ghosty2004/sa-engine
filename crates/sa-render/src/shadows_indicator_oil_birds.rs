@@ -16,6 +16,15 @@ use sa_world::bindings::dist_to_line;
 use sa_world::bindings::fire_manager_start_fire;
 
 use sa_core::field::g as gp;
+use crate::birds_render::NUM_BIRDS;
+use crate::mvpa_render1::HAS_BIRD_BEEN_SHOT;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `gFireManager` (0xB71F80)
+    pub static FIRE_MANAGER @ 0xB71F80: u8 = 0;
+}
+
 
 /// `CShadows::RenderIndicatorShadow(uint32 id, uint8 type, RwTexture*, CVector* pos, float frontX, float frontY,
 /// float sideX, float sideY, int16 intensity)` (0x70CCB0, cdecl): `m = frontX` when `frontX > -sideY` (ordered), else
@@ -41,8 +50,6 @@ pub fn shadows_render_indicator_shadow(id: u32, _ty: u32, _tex: u32, pos: GPtr<u
 
 /// `CShadows::aPermanentShadows[48]` (0x38 each) at 0xC4AC30: position +0, type byte +0x32.
 const PERMANENT_SHADOWS: usize = 0xC4_AC30;
-/// `gFireManager` (0xB71F80)
-const FIRE_MANAGER: usize = 0xB7_1F80;
 /// The z scale 0x87271C (0.27).
 const Z_SCALE: u32 = 0x3E8A_3D71;
 
@@ -80,7 +87,7 @@ pub fn shadows_gun_shot_sets_oil_on_fire(start: GPtr<f32>, end: GPtr<f32>) {
     }
     let sh = gp::<u8>(PERMANENT_SHADOWS + 0x38 * found as usize);
     wr::<u8>(sh, 0x32, 5);
-    fire_manager_start_fire(gp(FIRE_MANAGER), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(sh, 0)), f32::from_bits(rd::<u32>(sh, 4)), f32::from_bits(rd::<u32>(sh, 8))), f32::from_bits(0x3FE6_6666), 0, GPtr::<u8>::addr(GPtr::NULL) as u32, 0x7D0, 0, 1);
+    fire_manager_start_fire(FIRE_MANAGER.ptr(), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(sh, 0)), f32::from_bits(rd::<u32>(sh, 4)), f32::from_bits(rd::<u32>(sh, 8))), f32::from_bits(0x3FE6_6666), 0, GPtr::<u8>::addr(GPtr::NULL) as u32, 0x7D0, 0, 1);
 }
 
 /// `CBirds::aBirds[6]` (0x44 each) at 0xC6A8B0: position +0, active byte +0x3F; `CBirds::NumberOfBirds` 0xC6A8A4,
@@ -108,11 +115,11 @@ pub fn birds_handle_gun_shot(start: GPtr<u8>, end: GPtr<u8>) {
             continue;
         }
         gp::<u32>(0xC6_AA48).write(rd::<u32>(b, 0));
-        gp::<u8>(0xC6_A8A0).write(1);
+        HAS_BIRD_BEEN_SHOT.set(1);
         gp::<u32>(0xC6_AA4C).write(rd::<u32>(b, 4));
         gp::<u32>(0xC6_AA50).write(rd::<u32>(b, 8));
         wr::<u8>(b, 0x3F, 0);
-        let n = gp::<i32>(0xC6_A8A4);
+        let n = NUM_BIRDS.ptr();
         n.write(n.read().wrapping_sub(1));
     }
 }

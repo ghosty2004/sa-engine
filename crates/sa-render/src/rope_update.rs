@@ -52,21 +52,8 @@ const TIME_MS: usize = 0xB7CB84;
 const FRAME_COUNTER: usize = 0xB7CB4C;
 /// `TheCamera`'s matrix pointer and placement position
 const CAMERA_MATRIX: usize = 0xB6F03C;
-const CAMERA_PLACEMENT_POS: usize = 0xB6F02C;
-/// `CRopes::PlayerControlsCrane`
-const PLAYER_CONTROLS_CRANE: usize = 0xB76898;
-/// The three crane control bytes (0xA44494 release, 0xA44495 down, 0xA44496 up)
-const CRANE_RELEASE: usize = 0xA44494;
-const CRANE_DOWN: usize = 0xA44495;
-const CRANE_UP: usize = 0xA44496;
-/// `AudioEngine`
-const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CPools::ms_pPedPool`, `ms_pVehiclePool`, `ms_pObjectPool`
-const PED_POOL: usize = 0xB74490;
-const VEHICLE_POOL: usize = 0xB74494;
-const OBJECT_POOL: usize = 0xB7449C;
 /// `CRT _CIpow`
 const CI_POW: usize = 0x822130;
 
@@ -74,10 +61,30 @@ use sa_core::field::gf as c;
 
 use sa_world::world::mvpd_w5::mi_g as mi;
 use sa_world::world::common::entity_pos as pos_ptr;
+use sa_core::pool::OBJECT_POOL;
+use sa_core::pool::PED_POOL;
+use sa_core::pool::VEHICLE_POOL;
+use sa_core::rdata;
+use sa_world::world::common::AUDIO_ENGINE;
+use sa_world::world::common::CAM_VECTOR;
+use sa_core::views::Entity;
+use sa_world::views::Rope;
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// The three crane control bytes (0xA44494 release, 0xA44495 down, 0xA44496 up)
+    pub static CRANE_RELEASE @ 0xA44494: u8 = 0;
+    pub static CRANE_DOWN @ 0xA44495: u8 = 0;
+    pub static CRANE_UP @ 0xA44496: u8 = 0;
+    /// `CRopes::PlayerControlsCrane`
+    pub static PLAYER_CONTROLS_CRANE @ 0xB76898: u32 = 0;
+}
+
 
 /// The bounding box's max z of an entity's model (`ms_modelInfoPtrs[model]->m_pColModel->m_boundBox.m_vecMax.z`).
-fn model_max_z(e: GPtr<u8>) -> f32 {
-    let model = rd::<i16>(e, 0x22) as isize;
+fn model_max_z(e: Entity) -> f32 {
+    let model = (e.model_index().read() as i16) as isize;
     let info = g::<GPtr<u8>>(MODEL_INFO_PTRS + (model as usize).wrapping_mul(4)).read();
     rd::<f32>(rd::<GPtr<u8>>(info, 0x14), 0x14)
 }
@@ -128,41 +135,41 @@ fn len3(a: X87, b: X87, cc: X87) -> X87 {
 /// The inlined `CRope::DoControlsApply` (0x557959 / 0x5581F2): a controlled crane (type 4..7 with the matching
 /// `PlayerControlsCrane` 1, 2, 4, 3) or a type 1, 2 or 3 rope.
 fn controls_apply(ty: u8) -> bool {
-    let ctl = g::<u32>(PLAYER_CONTROLS_CRANE).read();
+    let ctl = PLAYER_CONTROLS_CRANE.get();
     matches!((ty, ctl), (4, 1) | (5, 2) | (7, 3) | (6, 4)) || matches!(ty, 1..=3)
 }
 
 /// The cable length factor (+0x31C) after a pick-up: with the hanging height `dz = seg31.z - pickup.z` above 0,
 /// `t = factor - dz * (1 / weight) - (1 / weight) * segLen`, at least 0.01 (`fcom; fst; je`).
-fn shorten_after_pickup(rope: GPtr<u8>, dz: X87) {
+fn shorten_after_pickup(rope: Rope, dz: X87) {
     if dz.fcom(x(c(0x858B50))).test_any(0x41) {
         return;
     }
-    let inv = x(c(0x858624)).fdiv_m(rd::<f32>(rope, 0x308));
-    let t = dz.fmul(inv).fsubr_m(rd::<f32>(rope, 0x31C)).fsub(inv.fmul_m(rd::<f32>(rope, 0x30C)));
-    let v = if t.fcom(x(c(0x858C58))).test_any(0x41) { c(0x858C58) } else { f32_of(t) };
-    wr::<f32>(rope, 0x31C, v);
+    let inv = x(c(0x858624)).fdiv_m(rope.mass().read());
+    let t = dz.fmul(inv).fsubr_m(rope.segment_length().read()).fsub(inv.fmul_m(rope.total_length().read()));
+    let v = if t.fcom(x(rdata::ONE_HUNDREDTH.get())).test_any(0x41) { rdata::ONE_HUNDREDTH.get() } else { f32_of(t) };
+    rope.segment_length().write(v);
 }
 
 /// The pick-up point of an entity, `matrix * (0, 0, maxZ)`, into the frame at `out` (the vector at `v`).
-fn pickup_point(fr: &mut Frame, e: GPtr<u8>, v: usize, out: usize, vec: [u32; 3]) -> GPtr<u8> {
+fn pickup_point(fr: &mut Frame, e: Entity, v: usize, out: usize, vec: [u32; 3]) -> GPtr<u8> {
     for (i, w) in vec.iter().enumerate() {
         fr.setd(v + 4 * i, *w);
     }
     let pv = fr.p(v);
     let po = fr.p(out);
-    matrix_mul_vec(po.cast::<u8>(), rd::<GPtr<u8>>(e, 0x14), pv);
+    matrix_mul_vec(po.cast::<u8>(), e.matrix().get().into(), pv);
     po
 }
 
 /// The hook object: position = the picked-up entity's pick-up point (its matrix times `(0, 0, maxZ)`).
-fn hook_to_pickup_point(rope: GPtr<u8>, fr: &mut Frame, e: GPtr<u8>) {
-    let z = model_max_z(e);
-    let p = pickup_point(fr, e, 0x14, 0x68, [0, 0, f32_of(x(z)).to_bits()]);
-    let hook = rd::<GPtr<u8>>(rope, 0x314);
+fn hook_to_pickup_point(rope: Rope, fr: &mut Frame, e: GPtr<u8>) {
+    let z = model_max_z(e.into());
+    let p = pickup_point(fr, e.into(), 0x14, 0x68, [0, 0, f32_of(x(z)).to_bits()]);
+    let hook = rope.attached_entity().get();
     let (px, py, pz) = (rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8));
-    let m = rd::<GPtr<u8>>(hook, 0x14);
-    let dst = if m.is_null() { hook.byte_add(4) } else { m.byte_add(0x30) };
+    let m = hook.matrix().get();
+    let dst = if m.is_null() { hook.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     wr::<f32>(dst, 0, f32_of(x(px)));
     wr::<f32>(dst, 4, f32_of(x(py)));
     wr::<f32>(dst, 8, f32_of(x(pz)));
@@ -187,21 +194,21 @@ pub fn rope_update(rope: GPtr<u8>) {
     let mut fr = Frame([0; 0x150 / 4]);
     fr.setd(0x20, rope.addr() as u32);
     let ts = c(TIME_STEP);
-    let damp = sa_core::orig::x87_binary(CI_POW, g::<f64>(0x863E40).read(), f64::from(ts));
+    let damp = sa_core::orig::x87_binary(CI_POW, rdata::FOUR_FIFTHS_DOUBLE.get(), f64::from(ts));
     fr.setf(0x60, X87::from_f64_exact(damp));
     // 2D distance from the camera
     let cp = {
         let m = g::<u32>(CAMERA_MATRIX).read();
-        if m != 0 { g::<u8>(m as usize + 0x30) } else { g::<u8>(CAMERA_PLACEMENT_POS) }
+        if m != 0 { g::<u8>(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() }
     };
     let a = x(rd::<f32>(cp, 4)).fsub_m(rd::<f32>(rope, 4));
     let b = x(rd::<f32>(cp, 0)).fsub_m(rd::<f32>(rope, 0));
-    if b.fmul(b).fadd(a.fmul(a)).fsqrt().fcom(x(c(0x858A48))).test_parity(0x05) {
+    if b.fmul(b).fadd(a.fmul(a)).fsqrt().fcom(x(rdata::TWO_HUNDRED.get())).test_parity(0x05) {
         return;
     }
     let flags = rd::<u8>(rope, 0x327);
     if flags & 1 == 0 && g::<u32>(TIME_MS).read() > rd::<u32>(rope, 0x320) {
-        let sz = x(ts).fmul_m(c(0x863E38)).fsubr_m(rd::<f32>(rope, 0x188));
+        let sz = x(ts).fmul_m(rdata::THREE_OVER_2000.get()).fsubr_m(rd::<f32>(rope, 0x188));
         wr::<f32>(rope, 0x188, f32_of(sz));
         let vz = x(ts).fmul_m(rd::<f32>(rope, 0x188));
         let vy = x(ts).fmul_m(rd::<f32>(rope, 0x184));
@@ -232,8 +239,8 @@ pub fn rope_update(rope: GPtr<u8>) {
         pickup(rope, &mut fr);
     }
     // 0x558CA3 / 0x405FA5
-    if rd::<u8>(rope, 0x327) & 1 == 0 && !x(rd::<f32>(rope, 8)).fcom(x(c(0x859B60))).test_parity(0x05) {
-        rope_remove(rope);
+    if rd::<u8>(rope, 0x327) & 1 == 0 && !x(rd::<f32>(rope, 8)).fcom(x(rdata::MINUS_FIFTY.get())).test_parity(0x05) {
+        rope_remove(rope.into());
     }
     wr::<u8>(rope, 0x327, rd::<u8>(rope, 0x327) & 0xFE);
 }
@@ -254,7 +261,7 @@ fn segments(rope: GPtr<u8>, fr: &mut Frame, ts: f32) {
         for (i, ret) in [(0isize, 0x557705), (4, 0x557722)] {
             let r = (sa_core::orig::at_site(ret, sa_core::crt::rand) & 0xF) - 8;
             fr.setd(0x34, r as u32);
-            let nv = xi(r).fmul_m(c(0x858CDC)).fadd_m(rd::<f32>(v, i));
+            let nv = xi(r).fmul_m(rdata::ONE_THOUSANDTH.get()).fadd_m(rd::<f32>(v, i));
             wr::<f32>(v, i, f32_of(nv));
         }
         let d = fr.f(0x60);
@@ -274,11 +281,11 @@ fn segments(rope: GPtr<u8>, fr: &mut Frame, ts: f32) {
             wr::<u32>(v, 4 * i as isize, fr.d(0x54 + 4 * i));
         }
         // fall
-        let z = x(ts).fmul_m(c(0x858FCC)).fsubr_m(rd::<f32>(s, 8));
+        let z = x(ts).fmul_m(rdata::THREE_TWENTIETHS.get()).fsubr_m(rd::<f32>(s, 8));
         fr.setf(0x10, z);
         wr::<f32>(s, 8, f32_of(z));
         if rd::<u8>(rope, 0x327) & 4 != 0 {
-            let gz = x(rd::<f32>(rope, 0x304)).fadd_m(c(0x858C24));
+            let gz = x(rd::<f32>(rope, 0x304)).fadd_m(rdata::THREE_TENTHS.get());
             let v = if fr.x(0x10).fcom(gz).test_any(0x41) { gz } else { fr.x(0x10) };
             wr::<f32>(s, 8, f32_of(v));
         }
@@ -331,15 +338,15 @@ fn crane_key(rope: GPtr<u8>, fr: &mut Frame, ts: f32, stick_off: isize, raise: b
     let pad = pad_get(0);
     fr.setd(0x30, i32::from(rd::<i16>(pad, stick_off)) as u32);
     let ty = rd::<u8>(rope, 0x325);
-    fr.setf(0x10, xi(fr.d(0x30) as i32).fmul_m(fr.f(0x34)).fmul_m(c(0x858C14)));
+    fr.setf(0x10, xi(fr.d(0x30) as i32).fmul_m(fr.f(0x34)).fmul_m(rdata::ONE_HUNDRED_THOUSANDTH.get()));
     if matches!(ty, 4..=7) && !fr.x(0x10).fcom(x(c(0x858B50))).test_any(0x41) {
         let fire = if raise {
-            !fr.x(0x10).fadd_m(rd::<f32>(rope, 0x31C)).fcom(x(c(0x858C20))).test_parity(0x05)
+            !fr.x(0x10).fadd_m(rd::<f32>(rope, 0x31C)).fcom(x(rdata::NINE_TENTHS.get())).test_parity(0x05)
         } else {
-            !x(rd::<f32>(rope, 0x31C)).fsub_m(fr.f(0x10)).fcom(x(c(0x858C58))).test_any(0x41)
+            !x(rd::<f32>(rope, 0x31C)).fsub_m(fr.f(0x10)).fcom(x(rdata::ONE_HUNDREDTH.get())).test_any(0x41)
         };
         if fire {
-            report_mission_audio_event(g(AUDIO_ENGINE), 0x68, rd::<u32>(rope, 0x310), 0, 0x3F80_0000);
+            report_mission_audio_event(AUDIO_ENGINE.ptr().cast(), 0x68, rd::<u32>(rope, 0x310), 0, 0x3F80_0000);
         }
     }
     let v = if raise {
@@ -356,28 +363,28 @@ fn controls(rope: GPtr<u8>, fr: &mut Frame, ts: f32) {
     if controls_apply(ty) {
         if matches!(ty, 1..=3) {
             let ax = (pad_car_gun_up_down(pad_get(0)) as u32) as u16 as i16;
-            let apply = if ax < 0 { g::<u8>(CRANE_UP).read() != 0 } else { ax > 0 && g::<u8>(CRANE_DOWN).read() != 0 };
+            let apply = if ax < 0 { CRANE_UP.get() != 0 } else { ax > 0 && CRANE_DOWN.get() != 0 };
             if apply {
                 fr.setd(0x30, i32::from(ax) as u32);
-                let v = xi(i32::from(ax)).fmul_m(ts).fmul_m(c(0x858C14)).fsubr_m(rd::<f32>(rope, 0x31C));
+                let v = xi(i32::from(ax)).fmul_m(ts).fmul_m(rdata::ONE_HUNDRED_THOUSANDTH.get()).fsubr_m(rd::<f32>(rope, 0x31C));
                 wr::<f32>(rope, 0x31C, f32_of(v));
             }
             let v = rd::<f32>(rope, 0x31C);
-            let v = if x(c(0x863E34)).fcom(x(v)).test_parity(0x05) { v } else { c(0x863E34) };
+            let v = if x(rdata::TWENTY_ONE_TWENTY_FIFTHS.get()).fcom(x(v)).test_parity(0x05) { v } else { rdata::TWENTY_ONE_TWENTY_FIFTHS.get() };
             wr::<f32>(rope, 0x31C, f32_of(x(v)));
         } else {
-            if g::<u8>(CRANE_UP).read() != 0 {
+            if CRANE_UP.get() != 0 {
                 crane_key(rope, fr, ts, 0x1C, true);
             }
-            if g::<u8>(CRANE_DOWN).read() != 0 {
+            if CRANE_DOWN.get() != 0 {
                 crane_key(rope, fr, ts, 0x20, false);
             }
         }
     }
     let v = rd::<f32>(rope, 0x31C);
-    let v = if x(c(0x858C58)).fcom(x(v)).test_any(0x41) { x(v) } else { x(c(0x858C58)) };
+    let v = if x(rdata::ONE_HUNDREDTH.get()).fcom(x(v)).test_any(0x41) { x(v) } else { x(rdata::ONE_HUNDREDTH.get()) };
     wr::<f32>(rope, 0x31C, f32_of(v));
-    let v = if x(c(0x858C20)).fcom(v).test_parity(0x05) { v } else { x(c(0x858C20)) };
+    let v = if x(rdata::NINE_TENTHS.get()).fcom(v).test_parity(0x05) { v } else { x(rdata::NINE_TENTHS.get()) };
     wr::<f32>(rope, 0x31C, f32_of(v));
 }
 
@@ -386,8 +393,8 @@ fn hanging(rope: GPtr<u8>, fr: &mut Frame) {
     let att_cell = rope.byte_add(0x318);
     let mut e = rd::<GPtr<u8>>(rope, 0x318);
     if !e.is_null() {
-        let mass = if rd::<u16>(e, 0x22) == 0x1AC { c(0x859A98) } else { rd::<f32>(e, 0x8C) };
-        let w = x(c(0x8CD89C)).fmul_m(c(0x863E30)).fmul(x(mass)).fadd_m(c(0x8CD898));
+        let mass = if rd::<u16>(e, 0x22) == 0x1AC { rdata::SEVEN_HUNDRED_FIFTY.get() } else { rd::<f32>(e, 0x8C) };
+        let w = x(c(0x8CD89C)).fmul_m(rdata::ONE_OVER_1200.get()).fmul(x(mass)).fadd_m(c(0x8CD898));
         let v = if x(c(0x858B8C)).fcom(w).test_parity(0x05) { f32_of(w) } else { 0.5 };
         fr.setd(0x10, v.to_bits());
         wr::<u8>(e, 0xB8, 0);
@@ -489,7 +496,7 @@ fn hanging(rope: GPtr<u8>, fr: &mut Frame) {
                 let new = fr.p(0xA4);
                 matrix_copy_ctor(new, rd::<GPtr<u8>>(e, 0x14));
                 for o in [0usize, 4, 8, 0x10, 0x14, 0x18, 0x20, 0x24, 0x28] {
-                    let v = fr.x(0xEC + o).fmul_m(c(0x858C20)).fadd(fr.x(0xA4 + o).fmul_m(c(0x858B1C)));
+                    let v = fr.x(0xEC + o).fmul_m(rdata::NINE_TENTHS.get()).fadd(fr.x(0xA4 + o).fmul_m(c(0x858B1C)));
                     wr::<f32>(rd::<GPtr<u8>>(e, 0x14), o as isize, f32_of(v));
                 }
                 let new = fr.p(0xA4);
@@ -512,7 +519,7 @@ fn hanging(rope: GPtr<u8>, fr: &mut Frame) {
             for i in 0..3 {
                 wr::<u32>(hook, 0x44 + 4 * i, rd::<u32>(att, 0x44 + 4 * i));
             }
-            hook_to_pickup_point(rope, fr, att);
+            hook_to_pickup_point(rope.into(), fr, att);
         }
     }
 }
@@ -524,7 +531,7 @@ fn pickup(rope: GPtr<u8>, fr: &mut Frame) {
     fr.setd(0x60, att_cell.addr() as u32);
     if rd::<u32>(att_cell, 0) != 0 {
         if controls_apply(rd::<u8>(rope, 0x325))
-            && g::<u8>(CRANE_RELEASE).read() != 0
+            && CRANE_RELEASE.get() != 0
             && (pad_car_gun_just_down(pad_get(0)) as u32) as u16 != 0
         {
             rope_release_picked_up_object(rope);
@@ -584,7 +591,7 @@ fn near_seg31(fr: &Frame) -> bool {
     let dx = fr.x(0x24).fsub_m(fr.f(0x40));
     let dy = fr.x(0x28).fsub_m(fr.f(0x44));
     let dz = fr.x(0x2C).fsub_m(fr.f(0x48));
-    !len3(dx, dz, dy).fcom(x(c(0x858FA0))).test_parity(0x05)
+    !len3(dx, dz, dy).fcom(x(rdata::TWO_AND_A_HALF.get())).test_parity(0x05)
 }
 
 /// Takes `e` as the picked-up entity: the reference, flag bit 31 of +0x40.
@@ -601,7 +608,7 @@ fn take(fr: &mut Frame, e: GPtr<u8>) {
 /// (+0x40 bit 29), with +0x42D bit 4, without +0x4A8 bits 5-6 (and model 0x234 for type 3) whose pick-up point is
 /// within 2.5 of the last segment.
 fn vehicle_search(rope: GPtr<u8>, fr: &mut Frame) {
-    let pool = g::<GPtr<u8>>(VEHICLE_POOL).read();
+    let pool = VEHICLE_POOL.ptr().cast::<GPtr<u8>>().read();
     let mut i = rd::<u32>(pool, 8);
     while i != 0 {
         i -= 1;
@@ -623,8 +630,8 @@ fn vehicle_search(rope: GPtr<u8>, fr: &mut Frame) {
         {
             continue;
         }
-        let z = model_max_z(v);
-        let p = pickup_point(fr, v, 0x14, 0x68, [0, 0, f32_of(x(z)).to_bits()]);
+        let z = model_max_z(v.into());
+        let p = pickup_point(fr, v.into(), 0x14, 0x68, [0, 0, f32_of(x(z)).to_bits()]);
         fr.copy_in(0x24, p);
         if !near_seg31(fr) {
             continue;
@@ -634,11 +641,11 @@ fn vehicle_search(rope: GPtr<u8>, fr: &mut Frame) {
         if st & 0xF8 == 0x10 {
             wr::<u8>(v, 0x36, (st & 7) | 0x18);
         }
-        hook_to_pickup_point(rope, fr, rd::<GPtr<u8>>(g::<u8>(fr.d(0x60) as usize), 0));
+        hook_to_pickup_point(rope.into(), fr, rd::<GPtr<u8>>(g::<u8>(fr.d(0x60) as usize), 0));
         let hook = rd::<GPtr<u8>>(rope, 0x314);
         let dz = fr.x(0x48).fsub_m(fr.f(0x2C));
         wr::<u32>(hook, 0x1C, rd::<u32>(hook, 0x1C) & 0xFFFF_FFFE);
-        shorten_after_pickup(rope, dz);
+        shorten_after_pickup(rope.into(), dz);
         return;
     }
 }
@@ -650,7 +657,7 @@ fn object_search(rope: GPtr<u8>, fr: &mut Frame) {
     if rd::<u32>(g::<u8>(fr.d(0x60) as usize), 0) != 0 {
         return;
     }
-    let pool = g::<GPtr<u8>>(OBJECT_POOL).read();
+    let pool = OBJECT_POOL.ptr().cast::<GPtr<u8>>().read();
     fr.setd(0x30, pool.addr() as u32);
     let mut i = rd::<u32>(pool, 8);
     while i != 0 {
@@ -676,27 +683,27 @@ fn object_search(rope: GPtr<u8>, fr: &mut Frame) {
         if !matched {
             continue;
         }
-        let zb = f32_of(x(model_max_z(o))).to_bits();
-        let p = pickup_point(fr, o, 0x14, 0x68, [0, 0, zb]);
+        let zb = f32_of(x(model_max_z(o.into()))).to_bits();
+        let p = pickup_point(fr, o.into(), 0x14, 0x68, [0, 0, zb]);
         fr.copy_in(0x24, p);
         let mut turns = 0;
         if is(&containers) {
-            let neg = f32_of(x(model_max_z(o)).fchs()).to_bits();
-            pickup_point(fr, o, 0x80, 0x54, [0, 0, neg]);
+            let neg = f32_of(x(model_max_z(o.into())).fchs()).to_bits();
+            pickup_point(fr, o.into(), 0x80, 0x54, [0, 0, neg]);
             if !fr.x(0x5C).fcom(x(fr.f(0x2C))).test_any(0x41) {
                 for k in 0..3 {
                     fr.setd(0x24 + 4 * k, fr.d(0x54 + 4 * k));
                 }
                 turns = 2;
             }
-            let p = pickup_point(fr, o, 0x8C, 0x134, [zb, 0, 0]);
+            let p = pickup_point(fr, o.into(), 0x8C, 0x134, [zb, 0, 0]);
             fr.copy_in(0x54, p);
             if !fr.x(0x5C).fcom(x(fr.f(0x2C))).test_any(0x41) {
                 fr.copy_in(0x24, p);
                 turns = 3;
             }
-            let neg = f32_of(x(model_max_z(o)).fchs()).to_bits();
-            let p = pickup_point(fr, o, 0x74, 0x98, [neg, 0, 0]);
+            let neg = f32_of(x(model_max_z(o.into())).fchs()).to_bits();
+            let p = pickup_point(fr, o.into(), 0x74, 0x98, [neg, 0, 0]);
             fr.copy_in(0x54, p);
             if !fr.x(0x5C).fcom(x(fr.f(0x2C))).test_any(0x41) {
                 fr.copy_in(0x24, p);
@@ -708,8 +715,8 @@ fn object_search(rope: GPtr<u8>, fr: &mut Frame) {
         }
         take(fr, o);
         let hook = rd::<GPtr<u8>>(rope, 0x314);
-        let z = model_max_z(o);
-        let pp = pickup_point(fr, o, 0x74, 0x98, [0, 0, f32_of(x(z)).to_bits()]);
+        let z = model_max_z(o.into());
+        let pp = pickup_point(fr, o.into(), 0x74, 0x98, [0, 0, f32_of(x(z)).to_bits()]);
         placeable_set_posn(hook, pp.cast::<f32>());
         wr::<u32>(hook, 0x1C, rd::<u32>(hook, 0x1C) & 0xFFFF_FFFE);
         let a = rd::<GPtr<u8>>(g::<u8>(fr.d(0x60) as usize), 0);
@@ -721,7 +728,7 @@ fn object_search(rope: GPtr<u8>, fr: &mut Frame) {
         let dz = fr.x(0x48).fsub_m(fr.f(0x2C));
         let a = rd::<GPtr<u8>>(g::<u8>(fr.d(0x60) as usize), 0);
         wr::<u32>(a, 0x40, rd::<u32>(a, 0x40) | 0x200_0000);
-        shorten_after_pickup(rope, dz);
+        shorten_after_pickup(rope.into(), dz);
         while turns > 0 {
             let m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(g::<u8>(fr.d(0x60) as usize), 0), 0x14);
             fr.copy_in(0x14, m);
@@ -744,7 +751,7 @@ fn object_search(rope: GPtr<u8>, fr: &mut Frame) {
 /// 0x37), not a player, not in a vehicle, within 2.5 of the last segment. The shortening reads the frame's stale
 /// slot 0x2C (the ped's position is at 0x14).
 fn ped_search(rope: GPtr<u8>, fr: &mut Frame) {
-    let pool = g::<GPtr<u8>>(PED_POOL).read();
+    let pool = PED_POOL.ptr().cast::<GPtr<u8>>().read();
     let mut i = rd::<u32>(pool, 8);
     while i != 0 {
         i -= 1;
@@ -759,12 +766,12 @@ fn ped_search(rope: GPtr<u8>, fr: &mut Frame) {
         let dx = fr.x(0x14).fsub_m(fr.f(0x40));
         let dy = fr.x(0x18).fsub_m(fr.f(0x44));
         let dz = fr.x(0x1C).fsub_m(fr.f(0x48));
-        if len3(dz, dy, dx).fcom(x(c(0x858FA0))).test_parity(0x05) {
+        if len3(dz, dy, dx).fcom(x(rdata::TWO_AND_A_HALF.get())).test_parity(0x05) {
             continue;
         }
         take(fr, p);
-        let z = model_max_z(p);
-        let pp = pickup_point(fr, p, 0x14, 0x68, [0, 0, f32_of(x(z)).to_bits()]);
+        let z = model_max_z(p.into());
+        let pp = pickup_point(fr, p.into(), 0x14, 0x68, [0, 0, f32_of(x(z)).to_bits()]);
         placeable_set_posn(rd::<GPtr<u8>>(rope, 0x314), pp.cast::<f32>());
         let dzz = fr.x(0x48).fsub_m(fr.f(0x2C));
         let hook = rd::<GPtr<u8>>(rope, 0x314);
@@ -774,7 +781,7 @@ fn ped_search(rope: GPtr<u8>, fr: &mut Frame) {
         }
         let inv = x(c(0x858624)).fdiv_m(rd::<f32>(rope, 0x308));
         let t = dzz.fmul(inv).fsubr_m(rd::<f32>(rope, 0x31C)).fsub(inv.fmul_m(rd::<f32>(rope, 0x30C)));
-        let v = max_f(f32_of(t), c(0x858C58)).to_f64();
+        let v = max_f(f32_of(t), rdata::ONE_HUNDREDTH.get()).to_f64();
         wr::<f32>(rope, 0x31C, f32_of(X87::from_f64_exact(v)));
         return;
     }
@@ -790,14 +797,14 @@ fn ped_search(rope: GPtr<u8>, fr: &mut Frame) {
 #[hook(addr = 0x5561B0, conv = thiscall, name = "CRope::UpdateWeightInRope", expect = "81 EC 80 00 00 00 53 56",
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the float argument (0.1 from CRope::Update) is unused")]
-pub fn rope_update_weight(rope: GPtr<u8>, px: u32, py: u32, pz: u32, _a5: u32, out: GPtr<u8>) -> u8 {
-    let n = usize::from(rd::<u8>(rope, 0x324));
-    let seg = |k: usize| rope.byte_add(12 * k as isize);
-    let len = || rd::<f32>(rope, 0x30C);
+pub fn rope_update_weight(rope: Rope, px: u32, py: u32, pz: u32, _a5: u32, out: GPtr<u8>) -> u8 {
+    let n = usize::from(rope.num_segments().read());
+    let seg = |k: usize| rope.ptr().byte_add(12 * k as isize);
+    let len = || rope.total_length().read();
     let last = [rd::<f32>(seg(n), 0), rd::<f32>(seg(n), 4), rd::<f32>(seg(n), 8)];
-    wr::<u32>(rope, 0x174, px);
-    wr::<u32>(rope, 0x178, py);
-    wr::<u32>(rope, 0x17C, pz);
+    wr::<u32>(rope.into(), 0x174, px);
+    wr::<u32>(rope.into(), 0x178, py);
+    wr::<u32>(rope.into(), 0x17C, pz);
     let free = xi(31 - n as i32).fmul_m(len());
     let mut d = [
         f32_of(x(f32::from_bits(px)).fsub_m(last[0])),
@@ -865,7 +872,7 @@ pub fn rope_update_weight(rope: GPtr<u8>, px: u32, py: u32, pz: u32, _a5: u32, o
             let my = x(rd::<f32>(a, 4)).fsub_m(f32::from_bits(old[1]));
             let mz = f32_of(x(rd::<f32>(a, 8)).fsub_m(f32::from_bits(old[2])));
             let inv = f32_of(x(c(0x858624)).fdiv_m(c(TIME_STEP)));
-            let sp = rope.byte_add(0x180 + 12 * (e as isize - 1));
+            let sp = rope.ptr().byte_add(0x180 + 12 * (e as isize - 1));
             wr::<f32>(sp, 0, f32_of(x(inv).fmul(mx)));
             wr::<f32>(sp, 4, f32_of(my.fmul_m(inv)));
             wr::<f32>(sp, 8, f32_of(x(mz).fmul_m(inv)));

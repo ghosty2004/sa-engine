@@ -71,7 +71,7 @@ pub fn set_gamma(this: GPtr<u8>, gamma: f32, force: u32) {
         return;
     }
     let v = X87::one().fsub_m(gm).fadd_m(f(0x3E4C_CCCD)).to_f32();
-    let saved = g::<u8>(0xC920C8);
+    let saved = GAMMA_CHANGED.ptr().cast::<u8>();
     if saved.read() == 0 {
         saved.write(1);
         d3d_get_gamma_ramp(GPtr::<u32>::cast::<GPtr<u32>>(rw_d3d9_get_current_d3d_device()), 0, g(0xC8D4C8));
@@ -83,10 +83,10 @@ pub fn set_gamma(this: GPtr<u8>, gamma: f32, force: u32) {
         let r = X87::from_f64_exact(p).fmul(X87::from_f64_exact(65535.0)).ftol() as u16;
         g::<u16>(0xC8DEC8).wrapping_index(i).write(r);
         g::<u16>(0xC8DCC8).wrapping_index(i).write(r);
-        g::<u16>(0xC8DAC8).wrapping_index(i).write(r);
+        GAMMA_TABLE.ptr().wrapping_index(i).write(r);
         i += 1;
     }
-    d3d_set_gamma_ramp(dev, 0, 1, g(0xC8DAC8));
+    d3d_set_gamma_ramp(dev, 0, 1, GAMMA_TABLE.ptr().cast());
 }
 
 // ------------------------------------------------------------------ CDraw -------------------------
@@ -97,9 +97,9 @@ pub fn set_gamma(this: GPtr<u8>, gamma: f32, force: u32) {
 #[hook(addr = 0x6FF420, conv = cdecl, name = "CDraw::CalculateAspectRatio", expect = "A0 93 67 BA 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn calculate_aspect_ratio() -> X87 {
-    let bits = if g::<u8>(0xBA6793).read() != 0 {
+    let bits = if MENU_WIDESCREEN.get() != 0 {
         0x3FE3_8E39
-    } else if g::<u8>(0xB6F065).read() != 0 {
+    } else if CAMERA_WIDE_SCREEN_ON.get() != 0 {
         0x3FA0_0000
     } else {
         0x3FAA_AAAB
@@ -177,28 +177,28 @@ pub fn clock_update() {
     if !sa_core::options::enabled(sa_core::options::Feature::Clock) {
         return;
     }
-    let last = g::<u32>(0xB70158);
+    let last = LAST_TICK.ptr();
     let now = g::<u32>(0xB7CB84).read();
-    let per_min = g::<u32>(0xB7015C).read();
+    let per_min = MS_PER_MINUTE.get();
     let fast = g::<u8>(0x96913B).read();
     let due = (now.wrapping_sub(last.read()) as i32) > per_min as i32 || fast != 0;
     if due && g::<u8>(0x969167).read() == 0 && g::<u8>(0x969168).read() == 0 {
-        let minutes = g::<u8>(0xB70152);
+        let minutes = CLOCK_MINUTES.ptr();
         minutes.write(minutes.read().wrapping_add(1));
         last.write(last.read().wrapping_add(per_min));
         if fast != 0 {
             last.write(now);
         }
         if minutes.read() >= 60 {
-            let hours = g::<u8>(0xB70153);
+            let hours = CLOCK_HOURS.ptr();
             let h = hours.read().wrapping_add(1);
             minutes.write(0);
             hours.write(h);
             if h >= 24 {
-                let weekday = g::<u8>(0xB7014E);
+                let weekday = WEEKDAY.ptr();
                 let wd = weekday.read();
                 hours.write(0);
-                let day = g::<u8>(0xB70154);
+                let day = DAY.ptr();
                 day.write(day.read().wrapping_add(1));
                 if wd == 7 {
                     weekday.write(1);
@@ -206,7 +206,7 @@ pub fn clock_update() {
                     weekday.write(wd.wrapping_add(1));
                 }
                 stats_increment_stat(0x86, f32::from_bits(0x3F80_0000));
-                let month = g::<u8>(0xB70155);
+                let month = MONTH.ptr();
                 let m = month.read();
                 if day.read() >= g::<u8>(0x8CCF23 + m as u32).read() {
                     let m2 = m.wrapping_add(1);
@@ -219,8 +219,8 @@ pub fn clock_update() {
             }
         }
     }
-    let secs = g::<u32>(0xB7CB84).read().wrapping_sub(last.read()).wrapping_mul(60) / g::<u32>(0xB7015C).read();
-    g::<u16>(0xB70150).write(secs as u16);
+    let secs = g::<u32>(0xB7CB84).read().wrapping_sub(last.read()).wrapping_mul(60) / MS_PER_MINUTE.get();
+    CLOCK_SECONDS.set(secs as u16);
 }
 
 // ------------------------------------------------------------------ CSkidmarks --------------------
@@ -327,7 +327,7 @@ pub fn register_corona_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, 
         pos.cast::<[f32; 3]>().read()
     };
     let cam_mat = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if cam_mat.is_null() { g::<f32>(0xB6F02C) } else { cam_mat.byte_add(0x30).cast::<f32>() };
+    let cam = if cam_mat.is_null() { CAM_VECTOR.ptr().cast::<f32>() } else { cam_mat.byte_add(0x30).cast::<f32>() };
     let cx = || X87::from_f32(cam.read());
     let cy = || X87::from_f32(cam.wrapping_index(1).read());
     let cz = || X87::from_f32(cam.wrapping_index(2).read());
@@ -439,7 +439,7 @@ pub fn affect_colour_with_lighting(kind: u32, lighting: u32, r: u32, gg: u32, b:
     let one = X87::from_f32(f(0x3F80_0000));
     let mut m = one;
     if kind as u8 != 2 {
-        let w = g::<f32>(0x8D12C0).read();
+        let w = DN_BALANCE.get();
         let a = one.fsub_m(w).fmul_m(f(0x3F19_999A)).fadd_m(f(0x3ECC_CCCD));
         let wx = X87::from_f32(w);
         let lo = X87::from_i32((lighting as u8 & 0xF) as i32).fmul_m(f(0x3D08_8889)).fmul(one.fsub(wx));
@@ -534,7 +534,7 @@ pub fn plane_trails_update() {
     for (this, cos_first, k1, k2, z, hi, lo, add, id, rgb) in trails {
         let mut pos = trail_point(cos_first, k1, k2, z);
         plane_trail_register_point_o(g(this), pos[0], pos[1], pos[2]);
-        let hours = g::<u8>(0xB70153).read();
+        let hours = CLOCK_HOURS.get();
         if hours > hi || hours < lo {
             let p = GPtr::from_raw(pos.as_mut_ptr()).cast::<u8>();
             if g::<u32>(0xB7CB84).read().wrapping_add(add) & 0x200 != 0 {
@@ -560,7 +560,7 @@ pub fn plane_trails_update() {
 pub fn update_corona_coors(id: u32, pos: GPtr<u8>, range: u32, normal_angle: u32) {
     let range = f(range);
     let m = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if m.is_null() { g::<f32>(0xB6F02C) } else { m.byte_add(0x30).cast::<f32>() };
+    let cam = if m.is_null() { CAM_VECTOR.ptr().cast::<f32>() } else { m.byte_add(0x30).cast::<f32>() };
     let p = pos.cast::<f32>();
     let cy = || X87::from_f32(cam.wrapping_index(1).read());
     let cx = || X87::from_f32(cam.read());
@@ -620,17 +620,17 @@ pub fn ropes_find_rope(id: u32) -> i32 {
        recs = "grove-walk", note = "FSIN/FCOS only without a camera matrix")]
 pub fn update_in_tunnelness() {
     let mut target = 0.0f32;
-    if g::<u32>(0xC87ABC).read() & 0x2000 != 0 {
+    if CURRENT_FLAGS_CAMERA.ptr().cast::<u32>().read() & 0x2000 != 0 {
         target = 1.0;
         let mut dist = f(0x42C8_0000);
         let m = g::<GPtr<u8>>(0xB6F03C).read();
-        let cam = if m.is_null() { g::<[f32; 3]>(0xB6F02C) } else { m.byte_add(0x30).cast::<[f32; 3]>() };
+        let cam = if m.is_null() { CAM_VECTOR.ptr() } else { m.byte_add(0x30).cast::<[f32; 3]>() };
         let mut p = cam.read();
         p[2] = 0.0;
         let mut fw = if !m.is_null() {
             m.byte_add(0x10).cast::<[f32; 3]>().read()
         } else {
-            let h = X87::from_f32(g::<f32>(0xB6F038).read());
+            let h = X87::from_f32(CAM_HEADING.get());
             [h.fsin().fchs().to_f32(), h.fcos().to_f32(), 0.0]
         };
         fw[2] = 0.0;
@@ -709,14 +709,14 @@ orig! {
        unverified = "mvpb-render-1-r", route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "every corona's Update is a nested call")]
 pub fn coronas_update() {
-    let lm = g::<f32>(0x8D4B5C);
+    let lm = CORONAS_LIGHTS_MULT.ptr();
     let v = X87::from_f32(g::<f32>(0xB7CB5C).read()).fmul_m(f(0x3CF5_C28F)).fadd_m(lm.read());
     if X87::one().fcom(v).test_parity(0x05) {
         lm.write(v.to_f32());
     } else {
         lm.write(1.0);
     }
-    let cam = 0xB6F028 + g::<u8>(0xB6F081).read() as u32 * 0x238;
+    let cam = 0xB6F028 + CAMERA_ACTIVE_CAM.get() as u32 * 0x238;
     let mut bits = 0u32;
     if g::<u8>(cam + 0x17C).read() != 0 {
         bits = 1;
@@ -730,7 +730,7 @@ pub fn coronas_update() {
     if camera_get_look_direction(g(0xB6F028)) == 0 {
         bits |= 8;
     }
-    let imm = g::<i32>(0xC3E034);
+    let imm = CHANGE_BRIGHTNESS_IMMEDIATELY.ptr();
     if bits != g::<u32>(0xC3EF58).read() {
         imm.write(3);
     } else {
@@ -752,7 +752,7 @@ pub fn coronas_update() {
 #[hook(addr = 0x558D70, conv = cdecl, name = "CRopes::Update", expect = "80 3D 88 30 A4 00 01",
        unverified = "mvpb-render-1-r", route = "L3-only", hazards = "none")]
 pub fn ropes_update() {
-    if g::<u8>(0xA43088).read() == 1 {
+    if REPLAY_MODE.get() == 1 {
         return;
     }
     let mut r = 0xB768B8u32;
@@ -768,7 +768,7 @@ pub fn ropes_update() {
 #[hook(addr = 0x5DABB0, conv = cdecl, name = "CGrassRenderer::SetCurrentScanCode", expect = "66 8B 44 24 04 66 A3 30",
        route = "L2", hazards = "none")]
 pub fn grass_set_current_scan_code(code: u32) {
-    g::<u16>(0x8D1330).write(code as u16);
+    GRASS_CURRENT_SCAN_CODE.set(code as u16);
 }
 
 /// `CPlantMgr::Update(const CVector& camPos)` (0x5DCFA0, bool in AL, always true): scan code (u16
@@ -780,7 +780,7 @@ pub fn grass_set_current_scan_code(code: u32) {
 #[hook(addr = 0x5DCFA0, conv = cdecl, name = "CPlantMgr::Update", expect = "51 33 C0 66 A1 80 39 C0 00",
        unverified = "mvpb-render-1-r", route = "L3-only", hazards = "none", recs = "grove-walk")]
 pub fn plant_mgr_update(cam: GPtr<u8>) -> bool {
-    let sc = g::<u16>(0xC03980);
+    let sc = PLANT_SCAN_CODE.ptr();
     let v = sc.read().wrapping_add(1);
     sc.write(v);
     grass_set_current_scan_code_o(v as u32);
@@ -788,15 +788,15 @@ pub fn plant_mgr_update(cam: GPtr<u8>) -> bool {
     plant_update_ambient_color_o();
     let w = plant_calculate_wind_bending_o();
     grass_set_global_wind_bending(w.to_bits());
-    let c1 = g::<u8>(0xC09171);
+    let c1 = UPDATE_ENT_CACHE.ptr();
     let n = c1.read().wrapping_add(1);
     c1.write(n);
     plant_col_entity_cache_update(cam, u32::from(n & 0x1F != 0));
-    let c0 = g::<u8>(0xC09170);
+    let c0 = LOC_TRI_SKIP_COUNTER.ptr();
     let old = c0.read();
     let section = (old & 7) as u32;
     c0.write(old.wrapping_add(1));
-    let mut e = g::<GPtr<u8>>(0xC0399C).read();
+    let mut e = CLOSE_HEAD.get();
     while !e.is_null() {
         plant_process_entry_collision_data_sections(e, cam, section);
         e = e.byte_add(0xC).cast::<GPtr<u8>>().read();
@@ -821,7 +821,7 @@ pub fn plant_update_ambient_color() {
         if n as u16 > 0xFF { 0xFF } else { n }
     };
     let (cr, cg, cb) = (ch(r), ch(gg), ch(b));
-    g::<u8>(0xC03A44).write(cr as u8);
+    AMBIENT_COLOR.set(cr as u8);
     g::<u8>(0xC03A45).write(cg as u8);
     g::<u8>(0xC03A46).write(cb as u8);
 }
@@ -858,11 +858,11 @@ pub fn plant_calculate_wind_bending_f32() -> f32 {
 }
 
 fn wind_bending() -> X87 {
-    let fl = g::<u32>(0xC0916C);
+    let fl = CALCULATE_TIMER.ptr();
     if fl.read() as u8 & 1 == 0 {
         fl.write(fl.read() | 1);
         let r = sa_core::orig::at_site(0x5DB3EB, crt_rand);
-        g::<i32>(0xC09168).write(r);
+        RANDOM_SEED.set(r);
     }
     let wind = g::<f32>(0xC812F0).read();
     let now = g::<u32>(0xB7CB84).read();
@@ -871,7 +871,7 @@ fn wind_bending() -> X87 {
         let k = if !w.fcom(X87::from_f32(f(0x3E4C_CCCD))).test_parity(0x05) { 0x3BA3_D70A } else { 0x3C03_126F };
         return X87::from_i32((now & 0xFFF) as i32).fmul_m(f(0x3AC8_F5C3)).fsin().fmul_m(f(k));
     }
-    let i = (g::<u32>(0xC09168).read().wrapping_add(now.wrapping_mul(8))) & 0xFFFF;
+    let i = (RANDOM_SEED.ptr().cast::<u32>().read().wrapping_add(now.wrapping_mul(8))) & 0xFFFF;
     let n = (i >> 12) & 0xF;
     let t = X87::from_i32((i & 0xFFF) as i32).fmul_m(f(0x3980_0000));
     let a = X87::one().fsub(t).fmul_m(g::<f32>(0x8CCF30 + 4 * n).read());
@@ -942,8 +942,8 @@ pub fn plant_col_ent_entry_release_entry(this: GPtr<u8>) {
         entity_clean_up_old_reference(e.into(), this.cast::<u8>());
         this.cast::<u32>().write(0);
     }
-    list_remove(this, g(0xC0399C), 0xC, 0x10);
-    list_push(this, g(0xC03998), 0xC, 0x10);
+    list_remove(this, CLOSE_HEAD.ptr().cast(), 0xC, 0x10);
+    list_push(this, UNUSED_HEAD.ptr().cast(), 0xC, 0x10);
 }
 
 /// `CPlantLocTri::Release()` (0x5DB6D0): `m_V1`.. cleared (+0x40 dword, +0x44 word); with flag 4 (+0x48)
@@ -958,18 +958,18 @@ pub fn plant_loc_tri_release(this: GPtr<u8>) {
     this.byte_add(0x40).cast::<u32>().write(0);
     this.byte_add(0x44).cast::<u16>().write(0);
     if this.byte_add(0x48).read() & 4 != 0 {
-        proc_obj_man_process_triangle_removed(g(0xBB7CB0), this);
+        proc_obj_man_process_triangle_removed(PROC_OBJ_MAN.ptr().cast(), this);
     }
     let fl = this.byte_add(0x48).read();
     let surf_byte = if fl & 2 != 0 && fl & 1 == 0 {
-        list_remove(this, g(0xC03994), 0x4C, 0x50);
+        list_remove(this, OBJECTS_ONLY_HEAD.ptr().cast(), 0x4C, 0x50);
         0xFE
     } else {
         let slot = GPtr::<u8>::cast::<u16>(plant_surf_get_surf_properties(this.byte_add(0x46).read() as u32)).read() as u32;
         list_remove(this, g(0xC03988 + slot * 4), 0x4C, 0x50);
         0xFF
     };
-    list_push(this, g(0xC03984), 0x4C, 0x50);
+    list_push(this, UNUSED_LOC_TRI_HEAD.ptr().cast(), 0x4C, 0x50);
     let al = this.byte_add(0x48).read() & 0xF8;
     this.byte_add(0x46).write(surf_byte);
     this.byte_add(0x48).write(al);
@@ -1001,8 +1001,8 @@ pub fn plant_col_ent_entry_add_entry(this: GPtr<u8>, entity: GPtr<u8>) -> GPtr<u
         this.byte_add(4).cast::<GPtr<u32>>().read().wrapping_index(i).write(0);
         i += 1;
     }
-    list_remove(this, g(0xC03998), 0xC, 0x10);
-    list_push(this, g(0xC0399C), 0xC, 0x10);
+    list_remove(this, UNUSED_HEAD.ptr().cast(), 0xC, 0x10);
+    list_push(this, CLOSE_HEAD.ptr().cast(), 0xC, 0x10);
     this
 }
 
@@ -1049,12 +1049,12 @@ pub fn plant_loc_tri_get_plant_density(this: GPtr<u8>) -> X87 {
        route = "L2", hazards = "heap-writes",
        note = "writes the scratch RwMatrix (heap pointer at 0xB72920) and the caller's output array")]
 pub fn transform_points(out: GPtr<u8>, count: u32, m: GPtr<u8>, inp: GPtr<u8>) {
-    matrix_copy_to_rw_matrix(m, g::<GPtr<u8>>(0xB72920).read());
-    rw_matrix_update(g::<GPtr<u8>>(0xB72920).read());
+    matrix_copy_to_rw_matrix(m, WORKING_MATRIX_1.get());
+    rw_matrix_update(WORKING_MATRIX_1.get());
     let mut n = count;
     let (mut o, mut i) = (out, inp);
     while n != 0 {
-        rw_v3d_transform_point(o, i, g::<GPtr<u8>>(0xB72920).read());
+        rw_v3d_transform_point(o, i, WORKING_MATRIX_1.get());
         o = o.byte_add(0xC);
         i = i.byte_add(0xC);
         n = n.wrapping_sub(1);
@@ -1221,12 +1221,12 @@ pub fn registered_corona_update(c: GPtr<u8>) {
     }
     let cam_pos = || {
         let m = g::<GPtr<u8>>(0xB6F03C).read();
-        if m.is_null() { g::<f32>(0xB6F02C) } else { m.byte_add(0x30).cast::<f32>() }
+        if m.is_null() { CAM_VECTOR.ptr().cast::<f32>() } else { m.byte_add(0x30).cast::<f32>() }
     };
     let id = c.byte_add(0xC).cast::<u32>();
     let mut fade_out = false;
     if c.byte_add(0x34).read() & 1 != 0 {
-        if g::<u8>(0xC3E030).read() != 0 && id.read() == 2 {
+        if SUN_BLOCKED_BY_CLOUDS.get() != 0 && id.read() == 2 {
             fade_out = true;
         } else {
             let p = cam_pos();
@@ -1261,12 +1261,12 @@ pub fn registered_corona_update(c: GPtr<u8>) {
                 if !bi.fcom(X87::from_f32(t)).test_any(0x41) { bi } else { X87::from_f32(t) }
             };
             c.byte_add(0x30).write(v.ftol() as u8);
-            if g::<u32>(0xC3E034).read() != 0 {
+            if CHANGE_BRIGHTNESS_IMMEDIATELY.ptr().cast::<u32>().read() != 0 {
                 c.byte_add(0x30).write(inten);
             }
         }
         if id.read() == 2 {
-            let lm = g::<f32>(0x8D4B5C);
+            let lm = CORONAS_LIGHTS_MULT.ptr();
             let v = X87::from_f32(g::<f32>(0xB7CB5C).read()).fmul_m(f(0x3D75_C28F)).fsubr_m(lm.read());
             if X87::from_f32(f(0x3F19_999A)).fcom(v).test_any(0x41) {
                 lm.write(v.to_f32());
@@ -1287,6 +1287,49 @@ pub fn registered_corona_update(c: GPtr<u8>) {
 
 use sa_core::bindings::calc_screen_coors as sprite_calc_screen_coors;
 use sa_core::bindings::can_see_outside_from_curr_area as game_can_see_outside_from_curr_area;
+use crate::building_dn::DN_BALANCE;
+use crate::clock_misc::DAY;
+use crate::clock_misc::LAST_TICK;
+use crate::clock_misc::MONTH;
+use crate::clock_misc::MS_PER_MINUTE;
+use crate::clock_misc::WEEKDAY;
+use crate::clouds_render::CAM_HEADING;
+use crate::clouds_render::FAR_CLIP_Z;
+use crate::clouds_render::SUN_BLOCKED_BY_CLOUDS;
+use crate::cullzones::CURRENT_FLAGS_CAMERA;
+use crate::draw::MENU_WIDESCREEN;
+use crate::mvpa_render3::PLANT_SCAN_CODE;
+use crate::plant_col_entity_cache::CLOSE_HEAD;
+use crate::plant_col_entity_cache::UNUSED_HEAD;
+use crate::plant_loc_tris::OBJECTS_ONLY_HEAD;
+use crate::plant_loc_tris::PROC_OBJ_MAN;
+use crate::plant_loc_tris::UNUSED_LOC_TRI_HEAD;
+use crate::plant_statics_init::AMBIENT_COLOR;
+use crate::timecycle::CURRENT_STORED_VALUE;
+use sa_core::game::GAMMA_CHANGED;
+use sa_core::game::WORKING_MATRIX_1;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::light::CLOCK_SECONDS;
+use sa_core::light::CORONAS_LIGHTS_MULT;
+use sa_world::world::common::CAMERA_WIDE_SCREEN_ON;
+use sa_world::world::common::CAM_VECTOR;
+use sa_world::world::replay_playback::REPLAY_MODE;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub static GRASS_CURRENT_SCAN_CODE @ 0x8D1330: u16 = 0xffff;
+    pub static RANDOM_SEED @ 0xC09168: i32 = 0;
+    pub static CALCULATE_TIMER @ 0xC0916C: u32 = 0;
+    pub static LOC_TRI_SKIP_COUNTER @ 0xC09170: u8 = 0;
+    pub static UPDATE_ENT_CACHE @ 0xC09171: u8 = 0;
+    pub static SUN_SCREEN_X @ 0xC3E028: f32 = 0.0;
+    pub static SUN_SCREEN_Y @ 0xC3E02C: f32 = 0.0;
+    pub static CHANGE_BRIGHTNESS_IMMEDIATELY @ 0xC3E034: i32 = 0;
+    pub static GAMMA_TABLE @ 0xC8DAC8: u16 = 0;
+}
+
 
 /// `CCoronas::DoSunAndMoon()` (0x6FC5A0): sun position = `m_VectorToSun[m_CurrentStoredValue]` (12 bytes
 /// from 0xB7CA50) times `CCoronas::SunDistance`-style scale (`0xC3EF9C * 0.95`, kept on the x87; each
@@ -1299,8 +1342,8 @@ use sa_core::bindings::can_see_outside_from_curr_area as game_can_see_outside_fr
 #[hook(addr = 0x6FC5A0, conv = cdecl, name = "CCoronas::DoSunAndMoon", expect = "83 EC 20 A1 D0 9F B7 00",
        unverified = "mvpb-render-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn coronas_do_sun_and_moon() {
-    let idx = g::<u32>(0xB79FD0).read();
-    let scale = X87::from_f32(g::<f32>(0xC3EF9C).read()).fmul_m(f(0x3F73_3333));
+    let idx = CURRENT_STORED_VALUE.get();
+    let scale = X87::from_f32(FAR_CLIP_Z.get()).fmul_m(f(0x3F73_3333));
     let v = g::<[f32; 3]>(0xB7CA50 + idx.wrapping_mul(12)).read();
     let s = [
         X87::from_f32(v[0]).fmul(scale).to_f32(),
@@ -1308,7 +1351,7 @@ pub fn coronas_do_sun_and_moon() {
         X87::from_f32(v[2]).fmul(scale).to_f32(),
     ];
     let m = g::<GPtr<u8>>(0xB6F03C).read();
-    let cam = if m.is_null() { g::<f32>(0xB6F02C) } else { m.byte_add(0x30).cast::<f32>() };
+    let cam = if m.is_null() { CAM_VECTOR.ptr().cast::<f32>() } else { m.byte_add(0x30).cast::<f32>() };
     let mut pos = [
         X87::from_f32(s[0]).fadd_m(cam.read()).to_f32(),
         X87::from_f32(s[1]).fadd_m(cam.wrapping_index(1).read()).to_f32(),
@@ -1319,7 +1362,7 @@ pub fn coronas_do_sun_and_moon() {
     }
     let p = GPtr::from_raw(pos.as_mut_ptr()).cast::<u8>();
     let sun_z = |k: u32| {
-        let idx = g::<u32>(0xB79FD0).read();
+        let idx = CURRENT_STORED_VALUE.get();
         !X87::from_f32(g::<f32>(0xB7CA58 + idx.wrapping_mul(12)).read())
             .fcom(X87::from_f32(f(k)))
             .test_any(0x41)
@@ -1351,11 +1394,11 @@ pub fn coronas_do_sun_and_moon() {
         1,
     );
     if ok != 0 {
-        g::<f32>(0xC3E028).write(scr[0]);
-        g::<f32>(0xC3E02C).write(scr[1]);
+        SUN_SCREEN_X.set(scr[0]);
+        SUN_SCREEN_Y.set(scr[1]);
     } else {
-        g::<u32>(0xC3E02C).write(0x4974_2400);
-        g::<u32>(0xC3E028).write(0x4974_2400);
+        SUN_SCREEN_Y.ptr().cast::<u32>().write(0x4974_2400);
+        SUN_SCREEN_X.ptr().cast::<u32>().write(0x4974_2400);
     }
 }
 

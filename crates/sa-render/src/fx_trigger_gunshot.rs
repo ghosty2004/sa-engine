@@ -16,6 +16,9 @@ use crate::bindings::fx_play_and_kill as fx_system_play_and_kill;
 use sa_world::bindings::multiply3x3_vm as multiply3x3_transposed;
 use crate::bindings::fx_rw_matrix_create;
 use crate::bindings::fx_rw_matrix_destroy;
+use sa_world::world::common::CAM_VECTOR;
+use sa_core::views::Entity;
+use sa_core::view::View;
 
 /// `g_fxMan` (0xA9AE80); the effect names "gunflash" (0x85A728) and "gunsmoke" (0x85A71C).
 const FX_MAN: usize = 0xA9_AE80;
@@ -34,9 +37,9 @@ const GUNSMOKE: u32 = 0x85_A71C;
 #[hook(addr = 0x4A0DE0, conv = thiscall, name = "Fx_c::TriggerGunshot", expect = "A1 3C F0 B6 00",
        route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "creates FX systems from the FX pools")]
-pub fn fx_trigger_gunshot(this: GPtr<u8>, entity: GPtr<u8>, origin: GPtr<u8>, target: GPtr<u8>, gunflash: u32) {
+pub fn fx_trigger_gunshot(this: GPtr<u8>, entity: Entity, origin: GPtr<u8>, target: GPtr<u8>, gunflash: u32) {
     let m = g::<u32>(0xB6_F03C).read();
-    let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { g::<u8>(0xB6_F02C) };
+    let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() };
     let dx = X87::from_f32(rd::<f32>(cam, 0)).fsub_m(rd::<f32>(origin, 0));
     let dy = X87::from_f32(rd::<f32>(cam, 4)).fsub_m(rd::<f32>(origin, 4));
     let dz = X87::from_f32(rd::<f32>(cam, 8)).fsub_m(rd::<f32>(origin, 8));
@@ -48,8 +51,8 @@ pub fn fx_trigger_gunshot(this: GPtr<u8>, entity: GPtr<u8>, origin: GPtr<u8>, ta
     let mut point = [0f32; 3];
     let mut created = GPtr::<u8>::NULL;
     let parent = if !entity.is_null() {
-        let mat = rd::<GPtr<u8>>(entity, 0x14);
-        let pos = if mat.is_null() { entity.byte_add(4) } else { mat.byte_add(0x30) };
+        let mat = entity.matrix().get();
+        let pos = if mat.is_null() { entity.ptr().byte_add(4) } else { mat.ptr().byte_add(0x30) };
         let mut v = [0f32; 3];
         for (i, o) in v.iter_mut().enumerate() {
             let off = 4 * i as isize;
@@ -57,13 +60,13 @@ pub fn fx_trigger_gunshot(this: GPtr<u8>, entity: GPtr<u8>, origin: GPtr<u8>, ta
         }
         if mat.is_null() {
             placeable_allocate_matrix(entity.into());
-            simple_transform_update_matrix(entity.byte_add(4), rd::<GPtr<u8>>(entity, 0x14));
+            simple_transform_update_matrix(entity.ptr().byte_add(4), entity.matrix().get().into());
         }
         let mut out = [0f32; 3];
         let r = multiply3x3_transposed(GPtr::from_raw(out.as_mut_ptr()).cast(), GPtr::from_raw(v.as_mut_ptr()).cast(),
-            rd::<GPtr<u8>>(entity, 0x14));
+            entity.matrix().get().into());
         point = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
-        let rw = rd::<GPtr<u8>>(entity, 0x18);
+        let rw = entity.rw_object().read();
         if rw.is_null() {
             return;
         }

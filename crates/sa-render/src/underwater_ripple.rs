@@ -15,6 +15,7 @@ use sa_core::bindings::rs_camera_begin_update;
 use sa_core::bindings::rw_camera_end_update;
 use sa_core::bindings::rw_im2d_render_primitive;
 use crate::bindings::im_render_states_store as rs_store;
+use crate::car_env_map_render::RW_ENGINE_INSTANCE;
 orig! {
     /// `RwRenderStateSet` (`RwEngineInstance` 0xC97B24, slot 0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -38,7 +39,7 @@ fn time_phase(speed: f32) -> X87 {
 /// One strip pair at vertex `i` (x87 as the original: `v = y / h` kept, u's divided by the integer width).
 #[allow(clippy::too_many_arguments)]
 fn emit(i: u32, wave: X87, y: X87, h: i32, w: i32, xoff: f32, xoff2: i32, colour: u32) {
-    let near_z = g::<u32>(0xC9_7B24).read();
+    let near_z = RW_ENGINE_INSTANCE.ptr().cast::<u32>().read();
     let near_z = GPtr::<u32>::from_addr(near_z as usize + 0x18).read();
     let cam = g::<GPtr<u8>>(CAMERA).read();
     let v0 = VERTS + i as usize * 0x1C;
@@ -55,7 +56,7 @@ fn emit(i: u32, wave: X87, y: X87, h: i32, w: i32, xoff: f32, xoff2: i32, colour
     g::<f32>(v1 + 0x18).write(vf.to_f32());
     g::<f32>(v1).write(xi(w.wrapping_add(xoff2)).to_f32());
     g::<f32>(v1 + 4).write(y.to_f32());
-    let near_z2 = GPtr::<u32>::from_addr(g::<u32>(0xC9_7B24).read() as usize + 0x18).read();
+    let near_z2 = GPtr::<u32>::from_addr(RW_ENGINE_INSTANCE.ptr().cast::<u32>().read() as usize + 0x18).read();
     g::<u32>(v1 + 8).write(near_z2);
     g::<f32>(v1 + 0xC).write(x(1.0).fdiv(x(g::<GPtr<u8>>(CAMERA).read().byte_add(0x80).cast::<f32>().read())).to_f32());
     g::<u32>(v0 + 0x10).write(colour);

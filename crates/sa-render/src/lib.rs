@@ -20,6 +20,7 @@ extern crate std;
 pub use sa_core::hook;
 
 pub mod common;
+pub mod views;
 pub mod hooks;
 pub mod harness5;
 pub mod cast_shadow_entity;

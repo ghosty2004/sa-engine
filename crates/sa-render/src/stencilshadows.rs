@@ -11,6 +11,11 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, rd, wr};
+use crate::birds_render::TEMP_INDICES_STORED;
+use crate::views::StencilShadowObject;
+use sa_world::views::Object;
+use sa_core::view::View;
+use sa_core::views::Entity;
 
 sa_core::globals! {
     list GLOBALS;
@@ -30,7 +35,6 @@ sa_core::globals! {
 
 /// `TempBufferVerticesStored` / `TempBufferIndicesStored` (shared with the other Im3D batchers).
 const TEMP_VERTICES_STORED: usize = 0xC4B950;
-const TEMP_INDICES_STORED: usize = 0xC4B954;
 const TEMP_VERTICES: usize = 0xC4D958;
 const TEMP_INDICES: usize = 0xC4B958;
 /// `g_fx` (Fx_c).
@@ -95,23 +99,23 @@ pub fn init() -> u8 {
     FREE_OBJECTS.set(object(0).addr() as u32);
     ACTIVE_OBJECTS.set(0);
     for i in 0..64 {
-        let e = object(i);
-        wr::<u32>(e, 0, 0);
-        wr::<u16>(e, 4, 0);
-        wr::<u8>(e, 6, 0);
-        wr::<u32>(e, 0xC, 0);
-        wr::<u32>(e, 8, 0);
-        wr::<u32>(e, 0x10, 0);
+        let e = Entity::from(object(i));
+        e.vtable().write(0);
+        wr::<u16>(e.into(), 4, 0);
+        wr::<u8>(e.into(), 6, 0);
+        wr::<u32>(e.into(), 0xC, 0);
+        wr::<u32>(e.into(), 8, 0);
+        wr::<u32>(e.into(), 0x10, 0);
         if i == 0 {
-            wr::<u32>(e, 0x18, 0);
+            wr::<u32>(e.into(), 0x18, 0);
         } else {
-            wr::<u32>(e, 0x18, e.byte_add(-0x1C).addr() as u32);
+            wr::<u32>(e.into(), 0x18, e.ptr().byte_add(-0x1C).addr() as u32);
             if i == 63 {
-                wr::<u32>(e, 0x14, 0);
+                wr::<u32>(e.into(), 0x14, 0);
                 continue;
             }
         }
-        wr::<u32>(e, 0x14, e.byte_add(0x1C).addr() as u32);
+        wr::<u32>(e.into(), 0x14, e.ptr().byte_add(0x1C).addr() as u32);
     }
     1
 }
@@ -146,46 +150,49 @@ pub fn sun_set_position_from_entity(p: GPtr<u8>) -> u8 {
     1
 }
 
-/// `CStencilShadowObject::Destroy()` (0x711310): drops the owner reference
-/// (`CleanUpOldReference(&owner)` when set), clears the fields, frees the heap buffer, unlinks the
-/// object from the active list and pushes it on the free list.
-#[hook(addr = 0x711310, conv = thiscall, name = "CStencilShadowObject::Destroy", expect = "53 56 8B F1 8B 0E")]
-pub fn destroy(this: GPtr<u8>) {
-    let owner = rd::<GPtr<u8>>(this, 0);
-    if !owner.is_null() {
-        clean_up_old_reference(owner.into(), this.cast::<u8>());
-    }
-    let buf = rd::<u32>(this, 0x10);
-    wr::<u32>(this, 0, 0);
-    wr::<u8>(this, 6, 0);
-    wr::<u32>(this, 0xC, 0);
-    wr::<u32>(this, 8, 0);
-    if buf != 0 {
-        memory_free(GPtr::from_addr(buf as usize));
-        wr::<u32>(this, 0x10, 0);
-    }
-    let prev = rd::<GPtr<u8>>(this, 0x18);
-    if prev.is_null() {
-        let next = rd::<GPtr<u8>>(this, 0x14);
-        ACTIVE_OBJECTS.set(next.addr() as u32);
-        if !next.is_null() {
-            wr::<u32>(next, 0x18, 0);
+#[hook]
+impl StencilShadowObject {
+    /// `CStencilShadowObject::Destroy()` (0x711310): drops the owner reference
+    /// (`CleanUpOldReference(&owner)` when set), clears the fields, frees the heap buffer, unlinks the
+    /// object from the active list and pushes it on the free list.
+    #[hook(addr = 0x711310, conv = thiscall, name = "CStencilShadowObject::Destroy", expect = "53 56 8B F1 8B 0E")]
+    pub fn destroy(self) {
+        let owner = self.owner().get();
+        if !owner.is_null() {
+            clean_up_old_reference(owner, self.ptr().cast::<u8>());
         }
-    } else {
-        let next = rd::<GPtr<u8>>(this, 0x14);
-        if next.is_null() {
-            wr::<u32>(prev, 0x14, 0);
+        let buf = rd::<u32>(self.into(), 0x10);
+        wr::<u32>(self.into(), 0, 0);
+        self.type_().write(0);
+        self.size_of_shadow_faces_data().write(0);
+        self.face_id().write(0);
+        if buf != 0 {
+            memory_free(GPtr::from_addr(buf as usize));
+            wr::<u32>(self.into(), 0x10, 0);
+        }
+        let prev = self.prev().get();
+        if prev.is_null() {
+            let next = self.next().get();
+            ACTIVE_OBJECTS.set(next.ptr().addr() as u32);
+            if !next.is_null() {
+                wr::<u32>(next.into(), 0x18, 0);
+            }
         } else {
-            wr::<u32>(next, 0x18, prev.addr() as u32);
-            wr::<u32>(rd::<GPtr<u8>>(this, 0x18), 0x14, rd::<u32>(this, 0x14));
+            let next = self.next().get();
+            if next.is_null() {
+                wr::<u32>(prev.into(), 0x14, 0);
+            } else {
+                wr::<u32>(next.into(), 0x18, prev.ptr().addr() as u32);
+                wr::<u32>(self.prev().get().into(), 0x14, rd::<u32>(self.into(), 0x14));
+            }
         }
-    }
-    wr::<u32>(this, 0x14, FREE_OBJECTS.get());
-    wr::<u32>(this, 0x18, 0);
-    FREE_OBJECTS.set(this.addr() as u32);
-    let next = rd::<GPtr<u8>>(this, 0x14);
-    if !next.is_null() {
-        wr::<u32>(next, 0x18, this.addr() as u32);
+        wr::<u32>(self.into(), 0x14, FREE_OBJECTS.get());
+        wr::<u32>(self.into(), 0x18, 0);
+        FREE_OBJECTS.set(self.ptr().addr() as u32);
+        let next = self.next().get();
+        if !next.is_null() {
+            wr::<u32>(next.into(), 0x18, self.ptr().addr() as u32);
+        }
     }
 }
 
@@ -205,31 +212,31 @@ pub fn shutdown() {
 /// CStencilShadowObject* obj)` (0x710BC0): unlinks `obj` from the `from` list and pushes it on the
 /// front of `to`. EAX = `obj`.
 #[hook(addr = 0x710BC0, conv = cdecl, name = "CStencilShadows::UpdateHierarchy", expect = "8B 44 24 0C 8B 48 18")]
-pub fn update_hierarchy(from: GPtr<u32>, to: GPtr<u32>, obj: GPtr<u8>) -> u32 {
-    let prev = rd::<GPtr<u8>>(obj, 0x18);
+pub fn update_hierarchy(from: GPtr<u32>, to: GPtr<u32>, obj: Object) -> u32 {
+    let prev = obj.rw_object().read();
     if prev.is_null() {
-        let next = rd::<GPtr<u8>>(obj, 0x14);
-        from.write(next.addr() as u32);
+        let next = obj.matrix().get();
+        from.write(next.ptr().addr() as u32);
         if !next.is_null() {
-            wr::<u32>(next, 0x18, 0);
+            wr::<u32>(next.into(), 0x18, 0);
         }
     } else {
-        let next = rd::<GPtr<u8>>(obj, 0x14);
+        let next = obj.matrix().get();
         if next.is_null() {
             wr::<u32>(prev, 0x14, 0);
         } else {
-            wr::<u32>(next, 0x18, prev.addr() as u32);
-            wr::<u32>(rd::<GPtr<u8>>(obj, 0x18), 0x14, rd::<u32>(obj, 0x14));
+            wr::<u32>(next.into(), 0x18, prev.addr() as u32);
+            wr::<u32>(obj.rw_object().read(), 0x14, rd::<u32>(obj.into(), 0x14));
         }
     }
-    wr::<u32>(obj, 0x14, to.read());
-    wr::<u32>(obj, 0x18, 0);
-    to.write(obj.addr() as u32);
-    let next = rd::<GPtr<u8>>(obj, 0x14);
+    wr::<u32>(obj.into(), 0x14, to.read());
+    wr::<u32>(obj.into(), 0x18, 0);
+    to.write(obj.ptr().addr() as u32);
+    let next = obj.matrix().get();
     if !next.is_null() {
-        wr::<u32>(next, 0x18, obj.addr() as u32);
+        wr::<u32>(next.into(), 0x18, obj.ptr().addr() as u32);
     }
-    obj.addr() as u32
+    obj.ptr().addr() as u32
 }
 
 /// `CStencilShadows::sub_710CC0(int32 addIndices, int32 addVertices)` (0x710CC0): when the stored batch
@@ -238,7 +245,7 @@ pub fn update_hierarchy(from: GPtr<u32>, to: GPtr<u32>, obj: GPtr<u8>) -> u32 {
 /// `RwIm3DEnd`; then both counts are reset.
 #[hook(addr = 0x710CC0, conv = cdecl, name = "CStencilShadows::sub_710CC0", expect = "8B 4C 24 04 A1 54 B9 C4 00")]
 pub fn sub_710cc0(add_indices: i32, add_vertices: i32) {
-    let ni = g::<i32>(TEMP_INDICES_STORED).read();
+    let ni = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     let nv = g::<i32>(TEMP_VERTICES_STORED).read();
     if ni.wrapping_add(add_indices) < 0x1000 && add_vertices.wrapping_add(nv) < 0x800 {
         return;
@@ -250,11 +257,11 @@ pub fn sub_710cc0(add_indices: i32, add_vertices: i32) {
     little_test();
     let nv = g::<u32>(TEMP_VERTICES_STORED).read();
     if !rw_im3d_transform(g(TEMP_VERTICES), nv, GPtr::from_addr(0), 0x18).is_null() {
-        rw_im3d_render_indexed_primitive(3, g(TEMP_INDICES), g::<i32>(TEMP_INDICES_STORED).read());
+        rw_im3d_render_indexed_primitive(3, g(TEMP_INDICES), TEMP_INDICES_STORED.ptr().cast::<i32>().read());
         rw_im3d_end();
     }
     g::<u32>(TEMP_VERTICES_STORED).write(0);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
 }
 
 /// `CStencilShadows::Process(CVector* camPos)` (0x711D90): only with high-quality graphics (else 0 in
@@ -401,7 +408,7 @@ orig! {
 fn add_strip(p: &[[u32; 3]], colour: u32) {
     let n = p.len() as i32;
     call_sub_710cc0(n, n);
-    let ni = g::<i32>(TEMP_INDICES_STORED).read();
+    let ni = TEMP_INDICES_STORED.ptr().cast::<i32>().read();
     let nv = g::<i32>(TEMP_VERTICES_STORED).read();
     let idx = g::<u16>(TEMP_INDICES).wrapping_index(ni);
     for k in 0..n {
@@ -415,7 +422,7 @@ fn add_strip(p: &[[u32; 3]], colour: u32) {
         wr::<u32>(vk, 8, q[2]);
         wr::<u32>(vk, 0x18, colour);
     }
-    g::<i32>(TEMP_INDICES_STORED).write(ni.wrapping_add(n));
+    TEMP_INDICES_STORED.ptr().cast::<i32>().write(ni.wrapping_add(n));
     g::<i32>(TEMP_VERTICES_STORED).write(nv.wrapping_add(n));
 }
 
@@ -428,7 +435,7 @@ fn add_strip(p: &[[u32; 3]], colour: u32) {
 pub fn render(colour: GPtr<u8>) -> u8 {
     let c = colour.cast::<u32>().read();
     let argb = (c >> 24) << 24 | (c & 0xFF) << 16 | ((c >> 8) & 0xFF) << 8 | ((c >> 16) & 0xFF);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
     let mut o = GPtr::<u8>::from_addr(ACTIVE_OBJECTS.get() as usize);
     if o.is_null() {
@@ -459,7 +466,7 @@ pub fn render(colour: GPtr<u8>) -> u8 {
         }
         o = next;
     }
-    let ni = g::<u32>(TEMP_INDICES_STORED).read();
+    let ni = TEMP_INDICES_STORED.get();
     let nv = g::<u32>(TEMP_VERTICES_STORED).read();
     if ni == 0 || nv == 0 {
         return 1;
@@ -474,11 +481,11 @@ pub fn render(colour: GPtr<u8>) -> u8 {
     )
     .is_null()
     {
-        rw_im3d_render_indexed_primitive(3, g(TEMP_INDICES), g::<i32>(TEMP_INDICES_STORED).read());
+        rw_im3d_render_indexed_primitive(3, g(TEMP_INDICES), TEMP_INDICES_STORED.ptr().cast::<i32>().read());
         rw_im3d_end();
     }
     g::<u32>(TEMP_VERTICES_STORED).write(0);
-    g::<u32>(TEMP_INDICES_STORED).write(0);
+    TEMP_INDICES_STORED.set(0);
     1
 }
 
@@ -508,7 +515,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_INIT,
     HOOK_RENDER_BUFFER,
     HOOK_SUN_SET_POSITION_FROM_ENTITY,
-    HOOK_DESTROY,
+    HOOK_STENCIL_SHADOW_OBJECT_DESTROY,
     HOOK_SHUTDOWN,
     HOOK_UPDATE_HIERARCHY,
     HOOK_SUB_710CC0,

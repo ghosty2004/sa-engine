@@ -181,8 +181,20 @@ CRATES = {
                   'tScriptEffectSystem', 'tScriptSequence', 'CScriptRoadBlock', 'CScriptedBrainTaskEntry',
                   'tScriptBrainWaitEntity', 'tScriptSwitchCase', 'tMissionTextOffset',
                   'CMissionTextOffsets'],
+    'sa-render': ['CRGBA', 'CQuaternion', 'CSprite2d', 'tRenderListEntry', 'CRepeatSector', 'CSector', 'CShadowCamera',
+                  'CRealTimeShadow', 'CRealTimeShadowManager', 'CPolyBunch', 'CRegisteredShadow', 'CStaticShadow',
+                  'CPermanentShadow', 'CStencilShadowObject', 'CRegisteredCorona', 'CPointLight', 'C3dMarker',
+                  'CCheckpoint', 'CBulletTrace', 'CBird', 'CFallingGlassPane', 'COccluder', 'CActiveOccluderLine',
+                  'CActiveOccluder', 'CColourSet', 'CTimeCycleBox', 'CPlantLocTri', 'CPlantColEntEntry', 'PPTriPlant',
+                  'CRegisteredMotionBlurStreak', 'CPlaneTrail', 'CWeaponEffects', 'CGamma', 'CSkidmark',
+                  'CustomEnvMapPipeMaterialData', 'CustomEnvMapPipeAtomicData', 'CustomSpecMapPipeMaterialData',
+                  'D3DIndexDataBuffer', 'D3DTextureBuffer', 'FxInfo_c', 'FxInfoManager_c', 'FxMemoryPool_c',
+                  'FxFrustumInfo_c', 'FxSphere_c', 'FxBox_c', 'FxPlane_c', 'FxPrimBP_c', 'FxPrim_c', 'FxEmitterBP_c',
+                  'FxEmitter_c', 'FxEmitterPrt_c', 'FxPrtMult_c', 'FxSystemBP_c', 'FxManager_c', 'Fx_c',
+                  'MovementInfo_t', 'EmissionInfo_t', 'RenderInfo_t', 'ProcSurfaceInfo_c', 'ProcObjectListItem',
+                  'ProcObjectMan_c'],
 }
-LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-pop', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-audio', 'sa-cam',
+LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-pop', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-render', 'sa-audio', 'sa-cam',
                'sa-weapon', 'sa-script']
 # the crates of LAYER_ORDER a crate depends on, where not every crate before it (sa-ai and sa-ped are siblings)
 DEPS = {'sa-ai': ['sa-core', 'sa-world', 'sa-anim'], 'sa-input': ['sa-core']}

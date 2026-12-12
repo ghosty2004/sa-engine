@@ -45,15 +45,15 @@ orig! {
     /// `FxSystemBP_c::operator new(size)` (0x4AA100)
     pub fn system_bp_new(size: u32) -> GPtr<u8> = cdecl 0x4AA100 => crate::fx::fx_system_bp_new;
     /// `FxSystemBP_c::FxSystemBP_c()` (0x4AA0D0)
-    pub fn system_bp_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4AA0D0 => crate::fx::fx_system_bp_constructor;
+    pub fn system_bp_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4AA0D0 => crate::views::FxSystemBp::constructor_port;
     /// `FxSystemBP_c::Load(const char* filename, FILESTREAM, int version)` (0x5C05F0)
-    pub fn system_bp_load_call(this: GPtr<u8>, name: GPtr<u8>, f: GPtr<u8>, version: i32) -> u8 = thiscall 0x5C05F0 => system_bp_load;
+    pub fn system_bp_load_call(this: GPtr<u8>, name: GPtr<u8>, f: GPtr<u8>, version: i32) -> u8 = thiscall 0x5C05F0 => crate::views::FxSystemBp::load_port;
     /// `FxSystemBP_c::SetBoundingSphere(const CVector*, float)` (0x4AA200)
-    pub fn system_bp_set_bounding_sphere(this: GPtr<u8>, c: GPtr<u8>, r: u32) = thiscall 0x4AA200 => crate::fx::fx_system_bp_set_bounding_sphere;
+    pub fn system_bp_set_bounding_sphere(this: GPtr<u8>, c: GPtr<u8>, r: u32) = thiscall 0x4AA200 => crate::views::FxSystemBp::set_bounding_sphere_port;
     /// `FxEmitterBP_c::operator new(size)` (0x4A1900): `g_fxMan` pool `GetMem(size, 4)`
     pub fn emitter_bp_new(size: u32) -> GPtr<u8> = cdecl 0x4A1900 => unported;
     /// `FxEmitterBP_c::FxEmitterBP_c()` (0x4A18D0)
-    pub fn emitter_bp_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4A18D0 => crate::fx::fx_emitter_bp_constructor;
+    pub fn emitter_bp_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4A18D0 => crate::views::FxEmitterBp::constructor_port;
     /// `FxEmitterBP_c::IsFxInfoPresent(int type)` (0x4A24D0)
     pub fn emitter_bp_is_fx_info_present(this: GPtr<u8>, ty: u32) -> u8 = thiscall 0x4A24D0 => crate::fx::fx_emitter_bp_is_fx_info_present;
     /// `FxPrimBP_c::Load(FILESTREAM, int version, FxName32_t* textures)`: vtable slot +4
@@ -61,9 +61,9 @@ orig! {
     /// `FxPrimBP_c::LoadTextures(FxName32_t* textures, int version)`: vtable slot +8
     pub fn prim_bp_vload_textures(this: GPtr<u8>, names: GPtr<u8>, version: i32) -> u8 = thiscall vslot 0x8 => unported;
     /// `FxPrimBP_c::Load(FILESTREAM, int version, FxName32_t* textures)` (0x5C2010)
-    pub fn prim_bp_load_call(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8>) -> u8 = thiscall 0x5C2010 => prim_bp_load;
+    pub fn prim_bp_load_call(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8>) -> u8 = thiscall 0x5C2010 => crate::views::FxPrimBp::load_port;
     /// `FxInfoManager_c::Load(FILESTREAM, int version)` (0x5C0B70)
-    pub fn info_manager_load_call(this: GPtr<u8>, f: GPtr<u8>, version: i32) = thiscall 0x5C0B70 => info_manager_load;
+    pub fn info_manager_load_call(this: GPtr<u8>, f: GPtr<u8>, version: i32) = thiscall 0x5C0B70 => crate::views::FxInfoManager::load_port;
     /// `FxInfoManager_c::AddFxInfo(int type)` (0x4A7B00)
     pub fn add_fx_info_call(this: GPtr<u8>, ty: u32) -> GPtr<u8> = thiscall 0x4A7B00 => add_fx_info;
     /// `FxInfo_c::Load(FILESTREAM, int version)`: vtable slot +4
@@ -72,10 +72,6 @@ orig! {
     pub fn sprintf1(buf: GPtr<u8>, fmt: GPtr<u8>, a: GPtr<u8>) -> i32 = cdecl 0x821BB5 => unported;
 }
 
-/// `"%s"` (0x85C714).
-const FMT_S: usize = 0x85C714;
-/// `"%d"` (0x859508).
-const FMT_D: usize = 0x859508;
 /// `"%s %s"` (0x869860).
 const FMT_S_S: usize = 0x869860;
 /// `"%s %d"` (0x86A6AC).
@@ -112,7 +108,7 @@ impl Rd {
     /// `ReadLine` + `sscanf(line, "%s", field)`.
     fn skip(&mut self) {
         self.line();
-        sscanf_n(bp(&mut self.line), s(FMT_S), &[bp(&mut self.field)]);
+        sscanf_n(bp(&mut self.line), FORMAT_STRING.ptr().cast(), &[bp(&mut self.field)]);
     }
     /// `ReadLine` + `sscanf(line, fmt, field, out)`.
     fn field2(&mut self, fmt: usize, out: GPtr<u8>) {
@@ -162,53 +158,56 @@ pub fn thunk_close_file(f: GPtr<u8>) -> i32 {
     cfm_close_file(f)
 }
 
-/// `FxManager_c::LoadFxProject(const char* path)` (0x5C2420, thiscall, `ret 4`, bool in AL): the path is
-/// copied and its last four characters replaced by `"PC.txd"`; `this+0x28 = AddTxdSlot("fx")`,
-/// `LoadTxd(slot, txdPath)`, `AddRef`, `PushCurrentTxd`, `SetCurrentTxd`. `OpenFile(path, "r")`; a handle
-/// `<= 0` (signed) returns 0 without popping the TXD. Otherwise: three lines (the second and third scanned
-/// with `"%s"`), then while the field is `"FX_SYSTEM_DATA:"` (16 bytes): `LoadFxSystemBP(path, file)`
-/// and two more lines (`"%s"` of the second). Close, `PopCurrentTxd`, `this+0xAC` pool `Optimise`; 1.
-#[hook(addr = 0x5C2420, conv = thiscall, name = "FxManager_c::LoadFxProject", expect = "81 EC 00 02 00 00",
-       route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
-       note = "reads effects.fxp and effectsPC.txd (one-time loader)")]
-pub fn load_fx_project(this: GPtr<u8>, path: GPtr<u8>) -> u8 {
-    // 4 spare bytes in front: the original writes at `len - 4` even for shorter paths.
-    let mut txd = [0u8; 0x204];
-    let mut i = 0usize;
-    loop {
-        let c = path.byte_add(i as isize).read();
-        txd[4 + i] = c;
-        if c == 0 {
-            break;
+#[hook]
+impl FxManager {
+    /// `FxManager_c::LoadFxProject(const char* path)` (0x5C2420, thiscall, `ret 4`, bool in AL): the path is
+    /// copied and its last four characters replaced by `"PC.txd"`; `this+0x28 = AddTxdSlot("fx")`,
+    /// `LoadTxd(slot, txdPath)`, `AddRef`, `PushCurrentTxd`, `SetCurrentTxd`. `OpenFile(path, "r")`; a handle
+    /// `<= 0` (signed) returns 0 without popping the TXD. Otherwise: three lines (the second and third scanned
+    /// with `"%s"`), then while the field is `"FX_SYSTEM_DATA:"` (16 bytes): `LoadFxSystemBP(path, file)`
+    /// and two more lines (`"%s"` of the second). Close, `PopCurrentTxd`, `this+0xAC` pool `Optimise`; 1.
+    #[hook(addr = 0x5C2420, conv = thiscall, name = "FxManager_c::LoadFxProject", expect = "81 EC 00 02 00 00",
+           route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
+           note = "reads effects.fxp and effectsPC.txd (one-time loader)")]
+    pub fn load_fx_project(self, path: GPtr<u8>) -> u8 {
+        // 4 spare bytes in front: the original writes at `len - 4` even for shorter paths.
+        let mut txd = [0u8; 0x204];
+        let mut i = 0usize;
+        loop {
+            let c = path.byte_add(i as isize).read();
+            txd[4 + i] = c;
+            if c == 0 {
+                break;
+            }
+            i += 1;
         }
-        i += 1;
-    }
-    for (j, c) in b"PC.txd\0".iter().enumerate() {
-        txd[i + j] = *c;
-    }
-    let slot = txd_add_txd_slot(s(0x86B2FC));
-    wr::<i32>(this, 0x28, slot);
-    txd_load_txd(slot, bp(&mut txd[4..]));
-    txd_add_ref(rd::<i32>(this, 0x28));
-    txd_push_current();
-    txd_set_current(rd::<i32>(this, 0x28));
-    let f = fx_open_file(path, s(0x85A53C));
-    if (f.addr() as u32 as i32) <= 0 {
-        return 0;
-    }
-    let mut r = Rd::new(f);
-    r.skip();
-    r.line();
-    r.skip();
-    while field_is(&r.field, 0x86B2EC, 0x10) {
-        load_fx_system_bp_call(this, path, f);
+        for (j, c) in b"PC.txd\0".iter().enumerate() {
+            txd[i + j] = *c;
+        }
+        let slot = txd_add_txd_slot(TXD_FX.ptr().cast::<u8>());
+        self.fx_txd_index().write(slot);
+        txd_load_txd(slot, bp(&mut txd[4..]));
+        txd_add_ref(self.fx_txd_index().read());
+        txd_push_current();
+        txd_set_current(self.fx_txd_index().read());
+        let f = fx_open_file(path, MODE_READ.ptr().cast());
+        if (f.addr() as u32 as i32) <= 0 {
+            return 0;
+        }
+        let mut r = Rd::new(f);
+        r.skip();
         r.line();
         r.skip();
+        while field_is(&r.field, 0x86B2EC, 0x10) {
+            load_fx_system_bp_call(self.into(), path, f);
+            r.line();
+            r.skip();
+        }
+        fx_close_file(f);
+        txd_pop_current();
+        pool_optimise(self.ptr().byte_add(0xAC));
+        1
     }
-    fx_close_file(f);
-    txd_pop_current();
-    pool_optimise(this.byte_add(0xAC));
-    1
 }
 
 /// `FxManager_c::LoadFxSystemBP(const char* filename, FILESTREAM file)` (0x5C1F50, thiscall, `ret 8`):
@@ -222,7 +221,7 @@ pub fn load_fx_system_bp(this: GPtr<u8>, name: GPtr<u8>, f: GPtr<u8>) -> GPtr<u8
     let mut r = Rd::new(f);
     let mut version = 0i32;
     r.line();
-    sscanf_n(bp(&mut r.line), s(FMT_D), &[lp(&mut version)]);
+    sscanf_n(bp(&mut r.line), FORMAT_INT.ptr().cast(), &[lp(&mut version)]);
     let mut sys = system_bp_new(0x24);
     if !sys.is_null() {
         sys = system_bp_ctor(sys);
@@ -232,156 +231,165 @@ pub fn load_fx_system_bp(this: GPtr<u8>, name: GPtr<u8>, f: GPtr<u8>) -> GPtr<u8
     sys
 }
 
-/// `FxSystemBP_c::Load(const char* filename, FILESTREAM file, int version)` (0x5C05F0, thiscall, `ret
-/// 0xC`, returns 0 in AL): one line; `version > 100`: FILENAME (`"%s %s"`); NAME (`"%s %s"`) → +8 =
-/// `GetUppercaseKey(name)`; LENGTH → +0xC (`"%s %f"` straight into the member); `version >= 106`: +0x10,
-/// +0x14 (floats), else both 0; PLAYMODE → byte +0x1A; CULLDIST → +0x18 = `_ftol(v * 256.0f)`; `version >
-/// 103`: `"%s %f %f %f %f"` → +0x20 = 0, `SetBoundingSphere(&c, r)`; NUM_PRIMS → byte +0x1B, +0x1C =
-/// `GetMem(4 * n, 4)`. Per prim: `"%s"`; for `"FX_PRIM_EMITTER_DATA:"` (22 bytes): `new(0x40)` +
-/// constructor (null stays null), stored; flags +0x3C/+0x3D = 0; one line; `vtable+4 Load(file,
-/// version, names[i])`; +0x3C = `IsFxInfoPresent(0x4020)`, +0x3D = `IsFxInfoPresent(0x4008)`.
-/// `version >= 108`: one `"%s %d"`; `version >= 109`: one `"%s %s"`. Then every prim's `vtable+8
-/// LoadTextures(names[i], version)` (also slots the original skipped). The texture names are 0x80
-/// bytes per prim on the original's frame (room for 8; more overruns its frame); here 128 slots.
-#[hook(addr = 0x5C05F0, conv = thiscall, name = "FxSystemBP_c::Load", expect = "6A FF 64 A1 00 00 00 00",
-       route = "split", hazards = "heap-writes,uninit-locals,ax-al-return", recs = "grove-walk",
-       note = "reads effects.fxp; LoadTextures reads texture names a prim Load may leave unwritten")]
-pub fn system_bp_load(this: GPtr<u8>, _name: GPtr<u8>, f: GPtr<u8>, version: i32) -> u8 {
-    let mut r = Rd::new(f);
-    let mut names = [[0u8; 0x80]; 128];
-    let mut sbuf = [0u8; 0x100];
-    r.line();
-    if version > 0x64 {
-        r.field2(FMT_S_S, bp(&mut sbuf));
-    }
-    r.field2(FMT_S_S, bp(&mut sbuf));
-    wr::<u32>(this, 8, get_uppercase_key(bp(&mut sbuf)));
-    r.field2(FMT_S_F, this.byte_add(0xC));
-    if version < 0x6A {
-        wr::<u32>(this, 0x10, 0);
-        wr::<u32>(this, 0x14, 0);
-    } else {
-        r.field2(FMT_S_F, this.byte_add(0x10));
-        r.field2(FMT_S_F, this.byte_add(0x14));
-    }
-    wr::<u8>(this, 0x1A, r.int() as u8);
-    let cull = r.float();
-    wr::<u16>(this, 0x18, ftol_scaled(cull, 0x4380_0000));
-    if version > 0x67 {
-        let mut c = [0f32; 3];
-        let mut rad = 0f32;
+#[hook]
+impl FxSystemBp {
+    /// `FxSystemBP_c::Load(const char* filename, FILESTREAM file, int version)` (0x5C05F0, thiscall, `ret
+    /// 0xC`, returns 0 in AL): one line; `version > 100`: FILENAME (`"%s %s"`); NAME (`"%s %s"`) → +8 =
+    /// `GetUppercaseKey(name)`; LENGTH → +0xC (`"%s %f"` straight into the member); `version >= 106`: +0x10,
+    /// +0x14 (floats), else both 0; PLAYMODE → byte +0x1A; CULLDIST → +0x18 = `_ftol(v * 256.0f)`; `version >
+    /// 103`: `"%s %f %f %f %f"` → +0x20 = 0, `SetBoundingSphere(&c, r)`; NUM_PRIMS → byte +0x1B, +0x1C =
+    /// `GetMem(4 * n, 4)`. Per prim: `"%s"`; for `"FX_PRIM_EMITTER_DATA:"` (22 bytes): `new(0x40)` +
+    /// constructor (null stays null), stored; flags +0x3C/+0x3D = 0; one line; `vtable+4 Load(file,
+    /// version, names[i])`; +0x3C = `IsFxInfoPresent(0x4020)`, +0x3D = `IsFxInfoPresent(0x4008)`.
+    /// `version >= 108`: one `"%s %d"`; `version >= 109`: one `"%s %s"`. Then every prim's `vtable+8
+    /// LoadTextures(names[i], version)` (also slots the original skipped). The texture names are 0x80
+    /// bytes per prim on the original's frame (room for 8; more overruns its frame); here 128 slots.
+    #[hook(addr = 0x5C05F0, conv = thiscall, name = "FxSystemBP_c::Load", expect = "6A FF 64 A1 00 00 00 00",
+           route = "split", hazards = "heap-writes,uninit-locals,ax-al-return", recs = "grove-walk",
+           note = "reads effects.fxp; LoadTextures reads texture names a prim Load may leave unwritten")]
+    pub fn load(self, _name: GPtr<u8>, f: GPtr<u8>, version: i32) -> u8 {
+        let mut r = Rd::new(f);
+        let mut names = [[0u8; 0x80]; 128];
+        let mut sbuf = [0u8; 0x100];
         r.line();
-        let cp = GPtr::from_raw(c.as_mut_ptr()).cast::<u8>();
-        sscanf_n(bp(&mut r.line), s(0x86AFB0), &[bp(&mut r.field), cp, cp.byte_add(4), cp.byte_add(8), lp(&mut rad)]);
-        wr::<u32>(this, 0x20, 0);
-        system_bp_set_bounding_sphere(this, cp, rad.to_bits());
-    }
-    let n = r.int() as u8;
-    wr::<u8>(this, 0x1B, n);
-    let prims = pool_get_mem(GPtr::from_addr(FX_POOL), ((n as i8 as i32) << 2) as u32, 4);
-    wr::<GPtr<u8>>(this, 0x1C, prims);
-    let count = || rd::<i8>(this, 0x1B) as i32;
-    let prim = |i: i32| rd::<GPtr<GPtr<u8>>>(this, 0x1C).wrapping_index(i).read();
-    let mut i = 0;
-    while i < count() {
-        r.skip();
-        if field_is(&r.field, 0x86AF98, 0x16) {
-            let mut e = emitter_bp_new(0x40);
-            if !e.is_null() {
-                e = emitter_bp_ctor(e);
-            }
-            rd::<GPtr<GPtr<u8>>>(this, 0x1C).wrapping_index(i).write(e);
-            wr::<u8>(prim(i), 0x3C, 0);
-            wr::<u8>(prim(i), 0x3D, 0);
-            r.line();
-            prim_bp_vload(prim(i), f, version, bp(&mut names[(i & 127) as usize]));
-            let v = emitter_bp_is_fx_info_present(prim(i), 0x4020);
-            wr::<u8>(prim(i), 0x3C, v);
-            let v = emitter_bp_is_fx_info_present(prim(i), 0x4008);
-            wr::<u8>(prim(i), 0x3D, v);
+        if version > 0x64 {
+            r.field2(FMT_S_S, bp(&mut sbuf));
         }
-        i += 1;
-    }
-    if version >= 0x6C {
-        r.int();
-    }
-    if version >= 0x6D {
         r.field2(FMT_S_S, bp(&mut sbuf));
-    }
-    let mut i = 0;
-    while i < count() {
-        prim_bp_vload_textures(prim(i), bp(&mut names[(i & 127) as usize]), version);
-        i += 1;
-    }
-    0
-}
-
-/// `FxEmitterBP_c::Load(FILESTREAM file, int version, FxName32_t* textures)` (0x5C25F0, thiscall, `ret
-/// 0xC`, 1 in AL): `FxPrimBP_c::Load(file, version, textures)`; then two `"%s %f"` fields → +0x38 and
-/// +0x3A = `(u16)_ftol(v * 64.0f)` (LOD start / end).
-#[hook(addr = 0x5C25F0, conv = thiscall, name = "FxEmitterBP_c::Load", expect = "8B 44 24 0C 81 EC 84 01 00 00",
-       unverified = "mvpc-fx-1-r", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
-       note = "reads effects.fxp")]
-pub fn emitter_bp_load(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8>) -> u8 {
-    prim_bp_load_call(this, f, version, names);
-    let mut r = Rd::new(f);
-    let v = r.float();
-    wr::<u16>(this, 0x38, ftol_scaled(v, 0x4280_0000));
-    let v = r.float();
-    wr::<u16>(this, 0x3A, ftol_scaled(v, 0x4280_0000));
-    1
-}
-
-/// `FxPrimBP_c::Load(FILESTREAM file, int version, FxName32_t* textures)` (0x5C2010, thiscall, `ret 0xC`,
-/// 1 in AL): one `"%s"` line, one `"%s %s"` line, then a matrix line (`"%s"` + 12 floats). When the
-/// floats are exactly the identity rows (1,0,0, 0,1,0, 0,0,1, 0,0,0; x87 `fcomp` + `jp` on 0x44, any
-/// NaN counts as different) +8 = null, else +8 = `GetMem(0x18, 2)` with the 12 shorts
-/// `_ftol(f[i] * 32767.0f)`. Texture names: `"%s %s"` into `textures[0]`, with `version > 101` also
-/// `[1..3]` (0x20 apart); then three `"%s %d"` → bytes +7 (src blend), +5 (dst blend), +6 (alpha on);
-/// finally `FxInfoManager_c::Load(this + 0x2C, file, version)`.
-#[hook(addr = 0x5C2010, conv = thiscall, name = "FxPrimBP_c::Load", expect = "81 EC B4 01 00 00",
-       unverified = "mvpc-fx-1-r", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
-       note = "reads effects.fxp")]
-pub fn prim_bp_load(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8>) -> u8 {
-    let mut r = Rd::new(f);
-    let mut sbuf = [0u8; 0x100];
-    r.skip();
-    r.field2(FMT_S_S, bp(&mut sbuf));
-    r.line();
-    let mut m = [0f32; 12];
-    let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
-    let mut args = [GPtr::<u8>::NULL; 13];
-    args[0] = bp(&mut r.field);
-    for (j, a) in args.iter_mut().skip(1).enumerate() {
-        *a = mp.byte_add(4 * j as isize);
-    }
-    sscanf_n(bp(&mut r.line), s(0x86B2C4), &args);
-    const ID: [bool; 12] = [true, false, false, false, true, false, false, false, true, false, false, false];
-    let identity = m.iter().zip(ID).all(|(v, one)| {
-        let c = if one { 1.0f32 } else { 0.0f32 };
-        !crate::common::jp(X87::from_f32(*v), X87::from_f32(c), 0x44)
-    });
-    if identity {
-        wr::<u32>(this, 8, 0);
-    } else {
-        let p = pool_get_mem(GPtr::from_addr(FX_POOL), 0x18, 2);
-        wr::<GPtr<u8>>(this, 8, p);
-        for (j, v) in m.iter().enumerate() {
-            let q = ftol_scaled(*v, 0x46FF_FE00);
-            rd::<GPtr<u16>>(this, 8).wrapping_index(j as i32).write(q);
+        self.name_key().write(get_uppercase_key(bp(&mut sbuf)));
+        r.field2(FMT_S_F, self.ptr().byte_add(0xC));
+        if version < 0x6A {
+            wr::<u32>(self.into(), 0x10, 0);
+            wr::<u32>(self.into(), 0x14, 0);
+        } else {
+            r.field2(FMT_S_F, self.ptr().byte_add(0x10));
+            r.field2(FMT_S_F, self.ptr().byte_add(0x14));
         }
+        self.play_mode().write(r.int() as u8);
+        let cull = r.float();
+        self.cull_dist().write(ftol_scaled(cull, 0x4380_0000));
+        if version > 0x67 {
+            let mut c = [0f32; 3];
+            let mut rad = 0f32;
+            r.line();
+            let cp = GPtr::from_raw(c.as_mut_ptr()).cast::<u8>();
+            sscanf_n(bp(&mut r.line), FORMAT_NAME_FOUR_FLOATS.ptr().cast::<u8>(), &[bp(&mut r.field), cp, cp.byte_add(4), cp.byte_add(8), lp(&mut rad)]);
+            wr::<u32>(self.into(), 0x20, 0);
+            system_bp_set_bounding_sphere(self.into(), cp, rad.to_bits());
+        }
+        let n = r.int() as u8;
+        self.num_prims().write(n);
+        let prims = pool_get_mem(GPtr::from_addr(FX_POOL), ((n as i8 as i32) << 2) as u32, 4);
+        self.prims().write(prims);
+        let count = || (self.num_prims().read() as i8) as i32;
+        let prim = |i: i32| rd::<GPtr<GPtr<u8>>>(self.into(), 0x1C).wrapping_index(i).read();
+        let mut i = 0;
+        while i < count() {
+            r.skip();
+            if field_is(&r.field, 0x86AF98, 0x16) {
+                let mut e = emitter_bp_new(0x40);
+                if !e.is_null() {
+                    e = emitter_bp_ctor(e);
+                }
+                rd::<GPtr<GPtr<u8>>>(self.into(), 0x1C).wrapping_index(i).write(e);
+                wr::<u8>(prim(i), 0x3C, 0);
+                wr::<u8>(prim(i), 0x3D, 0);
+                r.line();
+                prim_bp_vload(prim(i), f, version, bp(&mut names[(i & 127) as usize]));
+                let v = emitter_bp_is_fx_info_present(prim(i), 0x4020);
+                wr::<u8>(prim(i), 0x3C, v);
+                let v = emitter_bp_is_fx_info_present(prim(i), 0x4008);
+                wr::<u8>(prim(i), 0x3D, v);
+            }
+            i += 1;
+        }
+        if version >= 0x6C {
+            r.int();
+        }
+        if version >= 0x6D {
+            r.field2(FMT_S_S, bp(&mut sbuf));
+        }
+        let mut i = 0;
+        while i < count() {
+            prim_bp_vload_textures(prim(i), bp(&mut names[(i & 127) as usize]), version);
+            i += 1;
+        }
+        0
     }
-    r.field2(FMT_S_S, names);
-    if version > 0x65 {
-        r.field2(FMT_S_S, names.byte_add(0x20));
-        r.field2(FMT_S_S, names.byte_add(0x40));
-        r.field2(FMT_S_S, names.byte_add(0x60));
+}
+
+#[hook]
+impl FxEmitterBp {
+    /// `FxEmitterBP_c::Load(FILESTREAM file, int version, FxName32_t* textures)` (0x5C25F0, thiscall, `ret
+    /// 0xC`, 1 in AL): `FxPrimBP_c::Load(file, version, textures)`; then two `"%s %f"` fields → +0x38 and
+    /// +0x3A = `(u16)_ftol(v * 64.0f)` (LOD start / end).
+    #[hook(addr = 0x5C25F0, conv = thiscall, name = "FxEmitterBP_c::Load", expect = "8B 44 24 0C 81 EC 84 01 00 00",
+           unverified = "mvpc-fx-1-r", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
+           note = "reads effects.fxp")]
+    pub fn load(self, f: GPtr<u8>, version: i32, names: GPtr<u8>) -> u8 {
+        prim_bp_load_call(self.into(), f, version, names);
+        let mut r = Rd::new(f);
+        let v = r.float();
+        self.fx_info_manager().lod_start().write(ftol_scaled(v, 0x4280_0000));
+        let v = r.float();
+        self.fx_info_manager().lod_end().write(ftol_scaled(v, 0x4280_0000));
+        1
     }
-    wr::<u8>(this, 7, r.int() as u8);
-    wr::<u8>(this, 5, r.int() as u8);
-    wr::<u8>(this, 6, r.int() as u8);
-    info_manager_load_call(this.byte_add(0x2C), f, version);
-    1
+}
+
+#[hook]
+impl FxPrimBp {
+    /// `FxPrimBP_c::Load(FILESTREAM file, int version, FxName32_t* textures)` (0x5C2010, thiscall, `ret 0xC`,
+    /// 1 in AL): one `"%s"` line, one `"%s %s"` line, then a matrix line (`"%s"` + 12 floats). When the
+    /// floats are exactly the identity rows (1,0,0, 0,1,0, 0,0,1, 0,0,0; x87 `fcomp` + `jp` on 0x44, any
+    /// NaN counts as different) +8 = null, else +8 = `GetMem(0x18, 2)` with the 12 shorts
+    /// `_ftol(f[i] * 32767.0f)`. Texture names: `"%s %s"` into `textures[0]`, with `version > 101` also
+    /// `[1..3]` (0x20 apart); then three `"%s %d"` → bytes +7 (src blend), +5 (dst blend), +6 (alpha on);
+    /// finally `FxInfoManager_c::Load(this + 0x2C, file, version)`.
+    #[hook(addr = 0x5C2010, conv = thiscall, name = "FxPrimBP_c::Load", expect = "81 EC B4 01 00 00",
+           unverified = "mvpc-fx-1-r", route = "split", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
+           note = "reads effects.fxp")]
+    pub fn load(self, f: GPtr<u8>, version: i32, names: GPtr<u8>) -> u8 {
+        let mut r = Rd::new(f);
+        let mut sbuf = [0u8; 0x100];
+        r.skip();
+        r.field2(FMT_S_S, bp(&mut sbuf));
+        r.line();
+        let mut m = [0f32; 12];
+        let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
+        let mut args = [GPtr::<u8>::NULL; 13];
+        args[0] = bp(&mut r.field);
+        for (j, a) in args.iter_mut().skip(1).enumerate() {
+            *a = mp.byte_add(4 * j as isize);
+        }
+        sscanf_n(bp(&mut r.line), FORMAT_NAME_TWELVE_FLOATS.ptr().cast::<u8>(), &args);
+        const ID: [bool; 12] = [true, false, false, false, true, false, false, false, true, false, false, false];
+        let identity = m.iter().zip(ID).all(|(v, one)| {
+            let c = if one { 1.0f32 } else { 0.0f32 };
+            !crate::common::jp(X87::from_f32(*v), X87::from_f32(c), 0x44)
+        });
+        if identity {
+            wr::<u32>(self.into(), 8, 0);
+        } else {
+            let p = pool_get_mem(GPtr::from_addr(FX_POOL), 0x18, 2);
+            self.matrix_buffered().write(p);
+            for (j, v) in m.iter().enumerate() {
+                let q = ftol_scaled(*v, 0x46FF_FE00);
+                rd::<GPtr<u16>>(self.into(), 8).wrapping_index(j as i32).write(q);
+            }
+        }
+        r.field2(FMT_S_S, names);
+        if version > 0x65 {
+            r.field2(FMT_S_S, names.byte_add(0x20));
+            r.field2(FMT_S_S, names.byte_add(0x40));
+            r.field2(FMT_S_S, names.byte_add(0x60));
+        }
+        self.alpha_on().write_raw(r.int() as u8);
+        self.src_blend_id().write(r.int() as u8);
+        self.dst_blend_id().write(r.int() as u8);
+        info_manager_load_call(self.ptr().byte_add(0x2C), f, version);
+        1
+    }
 }
 
 /// `FxEmitterBP_c::LoadTextures(FxName32_t* textures, int version)` (0x5C0A30, thiscall, `ret 8`, 1 in
@@ -394,7 +402,7 @@ pub fn prim_bp_load(this: GPtr<u8>, f: GPtr<u8>, version: i32, names: GPtr<u8>) 
 pub fn emitter_bp_load_textures(this: GPtr<u8>, names: GPtr<u8>, version: i32) -> u8 {
     let mut mask = [0u8; 0x40];
     let read = |name: GPtr<u8>, off: isize, mask: &mut [u8; 0x40]| {
-        sprintf1(bp(mask), s(0x86AFC0), name);
+        sprintf1(bp(mask), FORMAT_NAME_M.ptr().cast::<u8>(), name);
         let t = rw_texture_read(name, bp(mask));
         wr::<GPtr<u8>>(this, off, t);
         if t.is_null() {
@@ -406,7 +414,7 @@ pub fn emitter_bp_load_textures(this: GPtr<u8>, names: GPtr<u8>, version: i32) -
     if version > 0x65 {
         for j in 1..4isize {
             let name = names.byte_add(0x20 * j);
-            let is_null = (0..5).all(|i| name.byte_add(i).read() == s(0x859E24).byte_add(i).read());
+            let is_null = (0..5).all(|i| name.byte_add(i).read() == STR_NULL.ptr().cast::<u8>().byte_add(i).read());
             if !is_null {
                 read(name, 0xC + 4 * j, &mut mask);
             }
@@ -451,58 +459,61 @@ const INFO_NAMES: [(usize, usize, u32, bool); 32] = [
     (0x86AFC4, 0x14, 0x8001, true),
 ];
 
-/// `FxInfoManager_c::Load(FILESTREAM file, int version)` (0x5C0B70, thiscall, `ret 8`): two lines, the
-/// second `"%s %d"` → +0 (info count); +8 = +9 = -1; +4 = `GetMem(4 * n, 4)`. Per info: timeMode = 1;
-/// `"%s"`; the name is looked up in the 32-entry table (first match). Non-emission types read
-/// `TIMEMODEPRT:` (`"%s %d"`) when `(double)version >= 0.7` (`fild` + `fcomp` 0.7, `test ah, 1`). A
-/// known name: `infos[i] = AddFxInfo(type)`, `infos[i]->Load(file, version)` (vtable +4), one line. For
-/// every name (also unknown ones, reading `infos[i]` the pool left unwritten): byte +6 of `infos[i]` =
-/// timeMode; type word +4: `& 0x1000` none, `& 0x2000` → +8 = i if still -1, `& 0xC000` → +9 likewise.
-/// Afterwards +9 = (u8)count when still -1, then +8 = +9 when still -1.
-#[hook(addr = 0x5C0B70, conv = thiscall, name = "FxInfoManager_c::Load", expect = "81 EC 88 01 00 00",
-       route = "split", hazards = "heap-writes", recs = "grove-walk",
-       note = "reads effects.fxp; an unknown info name writes through an unwritten pool slot like the original")]
-pub fn info_manager_load(this: GPtr<u8>, f: GPtr<u8>, version: i32) {
-    let mut r = Rd::new(f);
-    r.line();
-    r.field2(FMT_S_D, this);
-    wr::<u8>(this, 8, 0xFF);
-    wr::<u8>(this, 9, 0xFF);
-    let infos = pool_get_mem(GPtr::from_addr(FX_POOL), (rd::<i32>(this, 0) << 2) as u32, 4);
-    wr::<GPtr<u8>>(this, 4, infos);
-    let info = |i: i32| rd::<GPtr<GPtr<u8>>>(this, 4).wrapping_index(i).read();
-    let mut i = 0i32;
-    while i < rd::<i32>(this, 0) {
-        let mut time_mode = 1i32;
-        r.skip();
-        if let Some(&(_, _, ty, prt)) = INFO_NAMES.iter().find(|(a, n, _, _)| field_is(&r.field, *a, *n)) {
-            if prt && version >= 1 {
-                r.field2(FMT_S_D, lp(&mut time_mode));
-            }
-            let p = add_fx_info_call(this, ty);
-            rd::<GPtr<GPtr<u8>>>(this, 4).wrapping_index(i).write(p);
-            info_vload(info(i), f, version);
-            r.line();
-        }
-        let p = info(i);
-        wr::<u8>(p, 6, time_mode as u8);
-        let hi = (rd::<u16>(p, 4) >> 8) as u8;
-        if hi & 0x10 == 0 {
-            if hi & 0x20 != 0 {
-                if rd::<u8>(this, 8) == 0xFF {
-                    wr::<u8>(this, 8, i as u8);
+#[hook]
+impl FxInfoManager {
+    /// `FxInfoManager_c::Load(FILESTREAM file, int version)` (0x5C0B70, thiscall, `ret 8`): two lines, the
+    /// second `"%s %d"` → +0 (info count); +8 = +9 = -1; +4 = `GetMem(4 * n, 4)`. Per info: timeMode = 1;
+    /// `"%s"`; the name is looked up in the 32-entry table (first match). Non-emission types read
+    /// `TIMEMODEPRT:` (`"%s %d"`) when `(double)version >= 0.7` (`fild` + `fcomp` 0.7, `test ah, 1`). A
+    /// known name: `infos[i] = AddFxInfo(type)`, `infos[i]->Load(file, version)` (vtable +4), one line. For
+    /// every name (also unknown ones, reading `infos[i]` the pool left unwritten): byte +6 of `infos[i]` =
+    /// timeMode; type word +4: `& 0x1000` none, `& 0x2000` → +8 = i if still -1, `& 0xC000` → +9 likewise.
+    /// Afterwards +9 = (u8)count when still -1, then +8 = +9 when still -1.
+    #[hook(addr = 0x5C0B70, conv = thiscall, name = "FxInfoManager_c::Load", expect = "81 EC 88 01 00 00",
+           route = "split", hazards = "heap-writes", recs = "grove-walk",
+           note = "reads effects.fxp; an unknown info name writes through an unwritten pool slot like the original")]
+    pub fn load(self, f: GPtr<u8>, version: i32) {
+        let mut r = Rd::new(f);
+        r.line();
+        r.field2(FMT_S_D, self.into());
+        self.movement_offset().write(-1);
+        self.render_offset().write(-1);
+        let infos = pool_get_mem(GPtr::from_addr(FX_POOL), (self.num_infos().read() << 2) as u32, 4);
+        self.infos().write(infos);
+        let info = |i: i32| rd::<GPtr<GPtr<u8>>>(self.into(), 4).wrapping_index(i).read();
+        let mut i = 0i32;
+        while i < self.num_infos().read() {
+            let mut time_mode = 1i32;
+            r.skip();
+            if let Some(&(_, _, ty, prt)) = INFO_NAMES.iter().find(|(a, n, _, _)| field_is(&r.field, *a, *n)) {
+                if prt && version >= 1 {
+                    r.field2(FMT_S_D, lp(&mut time_mode));
                 }
-            } else if hi & 0xC0 != 0 && rd::<u8>(this, 9) == 0xFF {
-                wr::<u8>(this, 9, i as u8);
+                let p = add_fx_info_call(self.into(), ty);
+                rd::<GPtr<GPtr<u8>>>(self.into(), 4).wrapping_index(i).write(p);
+                info_vload(info(i), f, version);
+                r.line();
             }
+            let p = info(i);
+            wr::<u8>(p, 6, time_mode as u8);
+            let hi = (rd::<u16>(p, 4) >> 8) as u8;
+            if hi & 0x10 == 0 {
+                if hi & 0x20 != 0 {
+                    if (self.movement_offset().read() as u8) == 0xFF {
+                        self.movement_offset().write((i as u8) as i8);
+                    }
+                } else if hi & 0xC0 != 0 && (self.render_offset().read() as u8) == 0xFF {
+                    self.render_offset().write((i as u8) as i8);
+                }
+            }
+            i += 1;
         }
-        i += 1;
-    }
-    if rd::<u8>(this, 9) == 0xFF {
-        wr::<u8>(this, 9, rd::<u8>(this, 0));
-    }
-    if rd::<u8>(this, 8) == 0xFF {
-        wr::<u8>(this, 8, rd::<u8>(this, 9));
+        if (self.render_offset().read() as u8) == 0xFF {
+            self.render_offset().write((rd::<u8>(self.into(), 0)) as i8);
+        }
+        if (self.movement_offset().read() as u8) == 0xFF {
+            self.movement_offset().write(self.render_offset().read());
+        }
     }
 }
 
@@ -924,6 +935,24 @@ pub use sa_core::bindings::rw_v3d_normalize;
 pub use sa_world::bindings::rw_v3d_transform_vectors;
 
 use sa_math::fpu::x as xf;
+use crate::carplates::MODE_READ;
+use crate::waterlevel::SIN_TABLE;
+use crate::views::{FxEmitterBp, FxInfoManager, FxManager, FxPrimBp, FxSystemBp};
+use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `"%d"` (0x859508).
+    pub static FORMAT_INT @ 0x859508: [u8; 3] = *b"%d\0";
+    pub static STR_NULL @ 0x859E24: [u8; 5] = *b"NULL\0";
+    /// `"%s"` (0x85C714).
+    pub static FORMAT_STRING @ 0x85C714: [u8; 3] = *b"%s\0";
+    pub static FORMAT_NAME_FOUR_FLOATS @ 0x86AFB0: [u8; 15] = *b"%s %f %f %f %f\0";
+    pub static FORMAT_NAME_M @ 0x86AFC0: [u8; 4] = *b"%sm\0";
+    pub static FORMAT_NAME_TWELVE_FLOATS @ 0x86B2C4: [u8; 39] = *b"%s %f %f %f %f %f %f %f %f %f %f %f %f\0";
+    pub static TXD_FX @ 0x86B2FC: [u8; 3] = *b"fx\0";
+}
+
 
 /// `(f32)(a * b - c * d)`: `fld a; fmul b; fld c; fmul d; fsubp st(1); fstp dword`.
 fn cross1(a: f32, b: f32, c: f32, d: f32) -> f32 {
@@ -979,7 +1008,7 @@ pub fn fx_rotate_vec_into_vec(out: GPtr<u8>, inp: GPtr<u8>, dir: GPtr<u8>) {
        note = "writes its own argument slots (s*az at +0xC, c at +0x10) and f32 locals; the residue of _ftol's 16-aligned frame below -0x24 is not recorded")]
 pub fn fx_rotate_vec_about_vec(out: GPtr<u8>, inp: GPtr<u8>, axis: GPtr<u8>, angle: u32) {
     let a = xf(f32::from_bits(angle)).fmul_m(k(0x4222_F983));
-    let tab = s(0xBB3E00).cast::<f32>();
+    let tab = SIN_TABLE.ptr().cast::<u8>().cast::<f32>();
     let ci = ftol32(xf(k(0x4280_0000)).fadd(a)) & 0xFF;
     let c = tab.wrapping_index(ci).read();
     let si = ftol32(a) & 0xFF;
@@ -1179,70 +1208,76 @@ orig! {
     pub fn info_vget_value(this: GPtr<u8>, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, out: GPtr<u8>) = thiscall vslot 0x8 => unported;
 }
 
-/// `FxInfoManager_c::ProcessEmissionInfo(currTime, timeStep, totalTime, useConst, out)` (0x4A4960,
-/// thiscall, `ret 0x14`): `out+0 = (f32)(timeStep * [0x85862C])`; +0x30 = +0x3C = 1.0, +0x5C = +0x64 =
-/// 2.0, every other dword of +4 .. +0x60 = 0. For each info i < (i8)+8 whose type has 0x1000 (byte +5
-/// & 0x10): `GetValue(currTime, 0, timeStep, totalTime, useConst, out)` (vtable +8).
-#[hook(addr = 0x4A4960, conv = thiscall, name = "FxInfoManager_c::ProcessEmissionInfo", expect = "D9 44 24 08 53",
-       route = "L2", hazards = "heap-writes", recs = "grove-walk",
-       note = "fills the caller's emission info")]
-pub fn info_manager_process_emission_info(this: GPtr<u8>, curr: u32, step: u32, total: u32, use_const: u32, out: GPtr<u8>) {
-    wr::<f32>(out, 0, xf(f32::from_bits(step)).fmul_m(k(0x4120_0000)).to_f32());
-    for o in (4..=0x60isize).step_by(4) {
-        let v = match o {
-            0x30 | 0x3C => 0x3F80_0000,
-            0x5C => 0x4000_0000,
-            _ => 0,
-        };
-        wr::<u32>(out, o, v);
-    }
-    wr::<u32>(out, 0x64, 0x4000_0000);
-    let mut i = 0;
-    while i < rd::<i8>(this, 8) as i32 {
-        let info = rd::<GPtr<GPtr<u8>>>(this, 4).wrapping_index(i).read();
-        if rd::<u8>(info, 5) & 0x10 != 0 {
-            info_vget_value(info, curr, 0, step, total, use_const, out);
+#[hook]
+impl FxInfoManager {
+    /// `FxInfoManager_c::ProcessEmissionInfo(currTime, timeStep, totalTime, useConst, out)` (0x4A4960,
+    /// thiscall, `ret 0x14`): `out+0 = (f32)(timeStep * [0x85862C])`; +0x30 = +0x3C = 1.0, +0x5C = +0x64 =
+    /// 2.0, every other dword of +4 .. +0x60 = 0. For each info i < (i8)+8 whose type has 0x1000 (byte +5
+    /// & 0x10): `GetValue(currTime, 0, timeStep, totalTime, useConst, out)` (vtable +8).
+    #[hook(addr = 0x4A4960, conv = thiscall, name = "FxInfoManager_c::ProcessEmissionInfo", expect = "D9 44 24 08 53",
+           route = "L2", hazards = "heap-writes", recs = "grove-walk",
+           note = "fills the caller's emission info")]
+    pub fn process_emission_info(self, curr: u32, step: u32, total: u32, use_const: u32, out: GPtr<u8>) {
+        wr::<f32>(out, 0, xf(f32::from_bits(step)).fmul_m(k(0x4120_0000)).to_f32());
+        for o in (4..=0x60isize).step_by(4) {
+            let v = match o {
+                0x30 | 0x3C => 0x3F80_0000,
+                0x5C => 0x4000_0000,
+                _ => 0,
+            };
+            wr::<u32>(out, o, v);
         }
-        i += 1;
+        wr::<u32>(out, 0x64, 0x4000_0000);
+        let mut i = 0;
+        while i < self.movement_offset().read() as i32 {
+            let info = rd::<GPtr<GPtr<u8>>>(self.into(), 4).wrapping_index(i).read();
+            if rd::<u8>(info, 5) & 0x10 != 0 {
+                info_vget_value(info, curr, 0, step, total, use_const, out);
+            }
+            i += 1;
+        }
     }
 }
 
-/// `FxInfoManager_c::ProcessRenderInfo(a1, a2, a3, a4, a5, out)` (0x4A4A80, thiscall, `ret 0x18`):
-/// defaults (colour bytes 0..3 = 0xFF, +0xC = +0x10 = 0.1, +8/+0x14/+0x18/+0x2C = 0, +0x1C = +0x24 =
-/// 0.5, +0x20 = +0x28 = -0.5, bytes +0x34/+0x36/+0x37/+0x78/+0x79/+0x7A = 0, +0x7B = 0xFF); then
-/// for i from the first render info ((i8)+9) while i < (i32)+0: infos with type & 0xC000 get
-/// `GetValue(a1, a2, a3, a4, a5, out)` (vtable +8).
-#[hook(addr = 0x4A4A80, conv = thiscall, name = "FxInfoManager_c::ProcessRenderInfo", expect = "53 56 8B 74 24 20",
-       unverified = "mvpc-fx-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
-       note = "fills the caller's render info")]
-pub fn info_manager_process_render_info(this: GPtr<u8>, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, out: GPtr<u8>) {
-    for o in 0..4isize {
-        wr::<u8>(out, o, 0xFF);
-    }
-    wr::<u32>(out, 0xC, 0x3DCC_CCCD);
-    wr::<u32>(out, 0x10, 0x3DCC_CCCD);
-    wr::<u32>(out, 8, 0);
-    wr::<u32>(out, 0x14, 0);
-    wr::<u32>(out, 0x18, 0);
-    wr::<u32>(out, 0x1C, 0x3F00_0000);
-    wr::<u32>(out, 0x20, 0xBF00_0000);
-    wr::<u32>(out, 0x24, 0x3F00_0000);
-    wr::<u32>(out, 0x28, 0xBF00_0000);
-    wr::<u8>(out, 0x36, 0);
-    wr::<u8>(out, 0x37, 0);
-    wr::<u8>(out, 0x78, 0);
-    wr::<u8>(out, 0x34, 0);
-    wr::<u32>(out, 0x2C, 0);
-    wr::<u8>(out, 0x79, 0);
-    wr::<u8>(out, 0x7A, 0);
-    wr::<u8>(out, 0x7B, 0xFF);
-    let mut i = rd::<i8>(this, 9) as i32;
-    while i < rd::<i32>(this, 0) {
-        let info = rd::<GPtr<GPtr<u8>>>(this, 4).wrapping_index(i).read();
-        if rd::<u16>(info, 4) & 0xC000 != 0 {
-            info_vget_value(info, a1, a2, a3, a4, a5, out);
+#[hook]
+impl FxInfoManager {
+    /// `FxInfoManager_c::ProcessRenderInfo(a1, a2, a3, a4, a5, out)` (0x4A4A80, thiscall, `ret 0x18`):
+    /// defaults (colour bytes 0..3 = 0xFF, +0xC = +0x10 = 0.1, +8/+0x14/+0x18/+0x2C = 0, +0x1C = +0x24 =
+    /// 0.5, +0x20 = +0x28 = -0.5, bytes +0x34/+0x36/+0x37/+0x78/+0x79/+0x7A = 0, +0x7B = 0xFF); then
+    /// for i from the first render info ((i8)+9) while i < (i32)+0: infos with type & 0xC000 get
+    /// `GetValue(a1, a2, a3, a4, a5, out)` (vtable +8).
+    #[hook(addr = 0x4A4A80, conv = thiscall, name = "FxInfoManager_c::ProcessRenderInfo", expect = "53 56 8B 74 24 20",
+           unverified = "mvpc-fx-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
+           note = "fills the caller's render info")]
+    pub fn process_render_info(self, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, out: GPtr<u8>) {
+        for o in 0..4isize {
+            wr::<u8>(out, o, 0xFF);
         }
-        i += 1;
+        wr::<u32>(out, 0xC, 0x3DCC_CCCD);
+        wr::<u32>(out, 0x10, 0x3DCC_CCCD);
+        wr::<u32>(out, 8, 0);
+        wr::<u32>(out, 0x14, 0);
+        wr::<u32>(out, 0x18, 0);
+        wr::<u32>(out, 0x1C, 0x3F00_0000);
+        wr::<u32>(out, 0x20, 0xBF00_0000);
+        wr::<u32>(out, 0x24, 0x3F00_0000);
+        wr::<u32>(out, 0x28, 0xBF00_0000);
+        wr::<u8>(out, 0x36, 0);
+        wr::<u8>(out, 0x37, 0);
+        wr::<u8>(out, 0x78, 0);
+        wr::<u8>(out, 0x34, 0);
+        wr::<u32>(out, 0x2C, 0);
+        wr::<u8>(out, 0x79, 0);
+        wr::<u8>(out, 0x7A, 0);
+        wr::<u8>(out, 0x7B, 0xFF);
+        let mut i = self.render_offset().read() as i32;
+        while i < self.num_infos().read() {
+            let info = rd::<GPtr<GPtr<u8>>>(self.into(), 4).wrapping_index(i).read();
+            if rd::<u16>(info, 4) & 0xC000 != 0 {
+                info_vget_value(info, a1, a2, a3, a4, a5, out);
+            }
+            i += 1;
+        }
     }
 }
 
@@ -1251,13 +1286,13 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_THUNK_OPEN_FILE,
     HOOK_THUNK_READ_LINE,
     HOOK_THUNK_CLOSE_FILE,
-    HOOK_LOAD_FX_PROJECT,
+    HOOK_FX_MANAGER_LOAD_FX_PROJECT,
     HOOK_LOAD_FX_SYSTEM_BP,
-    HOOK_SYSTEM_BP_LOAD,
-    HOOK_EMITTER_BP_LOAD,
-    HOOK_PRIM_BP_LOAD,
+    HOOK_FX_SYSTEM_BP_LOAD,
+    HOOK_FX_EMITTER_BP_LOAD,
+    HOOK_FX_PRIM_BP_LOAD,
     HOOK_EMITTER_BP_LOAD_TEXTURES,
-    HOOK_INFO_MANAGER_LOAD,
+    HOOK_FX_INFO_MANAGER_LOAD,
     HOOK_ADD_FX_INFO,
     HOOK_INTERP_FLOAT_LOAD,
     HOOK_INTERP_U255_LOAD,
@@ -1275,6 +1310,6 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_INTERP_U255_GET_VAL,
     HOOK_FX_INFO_NOISE_GET_VALUE,
     HOOK_FX_INFO_JITTER_GET_VALUE,
-    HOOK_INFO_MANAGER_PROCESS_EMISSION_INFO,
-    HOOK_INFO_MANAGER_PROCESS_RENDER_INFO,
+    HOOK_FX_INFO_MANAGER_PROCESS_EMISSION_INFO,
+    HOOK_FX_INFO_MANAGER_PROCESS_RENDER_INFO,
 ];

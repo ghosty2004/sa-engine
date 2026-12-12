@@ -10,10 +10,10 @@ use crate::common::{g, wr};
 use sa_rwcore::bindings::stream_read;
 use crate::bindings::spec_mat_pool_new as spec_pool_new;
 use sa_rwcore::bindings::rw_texture_read as texture_read;
+use crate::rwplugins::SPEC_MAT_POOL;
 
 /// `CCustomCarEnvMapPipeline::ms_specularMapPluginOffset` and the specular-material pool pointer.
 const SPEC_OFFSET: usize = 0x8D12CC;
-const SPEC_POOL: usize = 0xC02D30;
 
 /// `CCustomCarEnvMapPipeline::pluginSpecMatStreamReadCB(stream, length, material, offset, size)`
 /// (0x5D9880): reads `length` bytes into a stack record {specularity f32, texture name}; a specularity
@@ -36,7 +36,7 @@ pub fn spec_mat_stream_read(s: GPtr<u8>, len: u32, material: GPtr<u8>, _offset: 
     if tex == 0 {
         return s;
     }
-    let p = spec_pool_new(GPtr::from_addr(g::<u32>(SPEC_POOL).read() as usize));
+    let p = spec_pool_new(GPtr::from_addr(SPEC_MAT_POOL.ptr().cast::<u32>().read() as usize));
     slot.cast::<u32>().write(p.addr() as u32);
     if !p.is_null() {
         wr::<u32>(p, 4, tex);

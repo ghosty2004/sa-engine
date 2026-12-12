@@ -15,7 +15,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{g, k, rd, wr, x};
+use crate::common::{k, rd, wr, x};
 
 use sa_core::bindings::crt_new as operator_new;
 orig! {
@@ -39,71 +39,83 @@ orig! {
     /// `D3DIndexDataBuffer::Resize(int32)` (0x730330)
     fn idx_buffer_resize(this: GPtr<u8>, n: u32) = thiscall 0x730330 => unported;
     /// `D3DTextureBuffer::Setup` (0x72FE80)
-    fn tex_buffer_setup_o(this: GPtr<u8>, fmt: u32, size: u32, levels: u32, cap: u32) -> u32 = thiscall 0x72FE80 => crate::mvpd_d3d::tex_buffer_setup;
+    fn tex_buffer_setup_o(this: GPtr<u8>, fmt: u32, size: u32, levels: u32, cap: u32) -> u32 = thiscall 0x72FE80 => crate::views::D3dTextureBuffer::setup_port;
     /// `D3DIndexDataBuffer::Pop(uint32)` (0x730270)
-    fn idx_buffer_pop_o(this: GPtr<u8>, size: u32) -> GPtr<u8> = thiscall 0x730270 => crate::mvpd_d3d::idx_buffer_pop;
+    fn idx_buffer_pop_o(this: GPtr<u8>, size: u32) -> GPtr<u8> = thiscall 0x730270 => crate::views::D3dIndexDataBuffer::pop_port;
 }
 
-/// `D3DResourceSystem::m_bUseD3DResourceBuffering` (u8)
-const USE_BUFFERING: usize = 0x8D6084;
-const TEX_BUFFERS: usize = 0xC87C68;
-const NUM_TEX_BUFFERS: usize = 0xC87C60;
-const IDX_BUCKETS: usize = 0xC87E48;
-const IDX_LARGE: usize = 0xC87FC8;
 
 use sa_core::field::ptr_of as lp;
+use sa_core::game::D3D_RES_BUFFERING;
+use sa_core::game::D3D_RES_C87C60;
+use sa_core::game::D3D_RES_C87C68;
+use sa_core::game::D3D_RES_LISTS;
+use crate::views::{D3dIndexDataBuffer, D3dTextureBuffer};
 
-/// `D3DTextureBuffer::Setup(format, size, levels, capacity)` (0x72FE80, thiscall, `ret 0x10`): +0
-/// format, +4 size, +8 levels; array (+0x18) = `operator new(capacity * 4)`, +0xC capacity, +0x14 and
-/// +0x10 zero. Returns 0 (EAX).
-#[hook(addr = 0x72FE80, conv = thiscall, name = "D3DTextureBuffer::Setup", this = "D3DTextureBuffer", expect = "8B 44 24 04 8B 54 24 0C",
-       route = "L2", hazards = "heap-writes")]
-pub fn tex_buffer_setup(this: GPtr<u8>, fmt: u32, size: u32, levels: u32, cap: u32) -> u32 {
-    wr::<u32>(this, 0, fmt);
-    wr::<u32>(this, 4, size);
-    wr::<u32>(this, 8, levels);
-    let a = operator_new(cap.wrapping_mul(4));
-    wr::<u32>(this, 0x18, a.addr() as u32);
-    wr::<u32>(this, 0xC, cap);
-    wr::<u32>(this, 0x14, 0);
-    wr::<u32>(this, 0x10, 0);
-    0
+sa_core::globals! {
+    list GLOBALS;
+    pub static IDX_LARGE @ 0xC87FC8: u32 = 0;
+    pub static RW_D3D9_DEVICE @ 0xC97C28: GPtr<u8> = GPtr::NULL;
 }
 
-/// `D3DIndexDataBuffer::Pop(uint32 numIndices)` (0x730270, thiscall, `ret 4`): scans the stored index
-/// buffers from the last to the first (`GetDesc`) for the smallest size (unsigned, strictly smaller
-/// than the best so far, first 0x7FFFFFFF) of at least `2 * numIndices` bytes (the original keeps that
-/// in its argument slot); none → NULL. The chosen one is removed (count - 1; the last entry moves into
-/// its slot unless the new count is 0 or the slot is the last) and returned.
-#[hook(addr = 0x730270, conv = thiscall, name = "D3DIndexDataBuffer::Pop", this = "D3DIndexDataBuffer", expect = "8B 44 24 04 83 EC 14",
-       route = "L2", hazards = "stack-residue,heap-writes",
-       note = "keeps 2 * numIndices in its own argument slot; COM GetDesc")]
-pub fn idx_buffer_pop(this: GPtr<u8>, n: u32) -> GPtr<u8> {
-    let need = n.wrapping_mul(2);
-    let mut i = rd::<i32>(this, 0x10);
-    let mut best = 0x7FFF_FFFFu32;
-    let mut sel = -1i32;
-    while i != 0 {
-        let b = rd::<GPtr<u8>>(this, 0x14).cast::<GPtr<u8>>().wrapping_index(i - 1).read();
-        i -= 1;
-        let mut desc = [0u32; 5];
-        ib_get_desc(b, lp(&mut desc));
-        if desc[4] < best && desc[4] >= need {
-            best = desc[4];
-            sel = i;
+
+#[hook]
+impl D3dTextureBuffer {
+    /// `D3DTextureBuffer::Setup(format, size, levels, capacity)` (0x72FE80, thiscall, `ret 0x10`): +0
+    /// format, +4 size, +8 levels; array (+0x18) = `operator new(capacity * 4)`, +0xC capacity, +0x14 and
+    /// +0x10 zero. Returns 0 (EAX).
+    #[hook(addr = 0x72FE80, conv = thiscall, name = "D3DTextureBuffer::Setup", this = "D3DTextureBuffer", expect = "8B 44 24 04 8B 54 24 0C",
+           route = "L2", hazards = "heap-writes")]
+    pub fn setup(self, fmt: u32, size: u32, levels: u32, cap: u32) -> u32 {
+        self.format().write(fmt);
+        self.width().write(size);
+        self.levels().write(levels as i32);
+        let a = operator_new(cap.wrapping_mul(4));
+        wr::<u32>(self.into(), 0x18, a.addr() as u32);
+        self.capcacity().write(cap);
+        self.size().write(0);
+        self.num_textures_in_buffer().write(0);
+        0
+    }
+}
+
+#[hook]
+impl D3dIndexDataBuffer {
+    /// `D3DIndexDataBuffer::Pop(uint32 numIndices)` (0x730270, thiscall, `ret 4`): scans the stored index
+    /// buffers from the last to the first (`GetDesc`) for the smallest size (unsigned, strictly smaller
+    /// than the best so far, first 0x7FFFFFFF) of at least `2 * numIndices` bytes (the original keeps that
+    /// in its argument slot); none → NULL. The chosen one is removed (count - 1; the last entry moves into
+    /// its slot unless the new count is 0 or the slot is the last) and returned.
+    #[hook(addr = 0x730270, conv = thiscall, name = "D3DIndexDataBuffer::Pop", this = "D3DIndexDataBuffer", expect = "8B 44 24 04 83 EC 14",
+           route = "L2", hazards = "stack-residue,heap-writes",
+           note = "keeps 2 * numIndices in its own argument slot; COM GetDesc")]
+    pub fn pop(self, n: u32) -> GPtr<u8> {
+        let need = n.wrapping_mul(2);
+        let mut i = self.size().read() as i32;
+        let mut best = 0x7FFF_FFFFu32;
+        let mut sel = -1i32;
+        while i != 0 {
+            let b = self.index_data().read().cast::<GPtr<u8>>().wrapping_index(i - 1).read();
+            i -= 1;
+            let mut desc = [0u32; 5];
+            ib_get_desc(b, lp(&mut desc));
+            if desc[4] < best && desc[4] >= need {
+                best = desc[4];
+                sel = i;
+            }
         }
+        if sel == -1 {
+            return GPtr::NULL;
+        }
+        let cnt = (self.size().read() as i32) - 1;
+        let arr = self.index_data().read().cast::<GPtr<u8>>();
+        let res = arr.wrapping_index(sel).read();
+        self.size().write(cnt as u32);
+        if cnt > 0 && cnt != sel {
+            arr.wrapping_index(sel).write(arr.wrapping_index(cnt).read());
+        }
+        res
     }
-    if sel == -1 {
-        return GPtr::NULL;
-    }
-    let cnt = rd::<i32>(this, 0x10) - 1;
-    let arr = rd::<GPtr<u8>>(this, 0x14).cast::<GPtr<u8>>();
-    let res = arr.wrapping_index(sel).read();
-    wr::<i32>(this, 0x10, cnt);
-    if cnt > 0 && cnt != sel {
-        arr.wrapping_index(sel).write(arr.wrapping_index(cnt).read());
-    }
-    res
 }
 
 /// `D3DResourceSystem::CreateIndexBuffer(uint32 numIndices, D3DFORMAT format, IDirect3DIndexBuffer9** out)` (0x7306A0,
@@ -118,7 +130,7 @@ pub fn create_index_buffer(n: u32, _format: u32, out: GPtr<u8>) -> u32 {
     let bucket = (n as i32).wrapping_sub(1) / 100;
     let cap = (bucket + 1).wrapping_mul(100);
     if bucket < 0x10 {
-        let l = g::<u8>(IDX_BUCKETS).byte_add(bucket as isize * 0x18);
+        let l = D3D_RES_LISTS.ptr().cast::<u8>().byte_add(bucket as isize * 0x18);
         let c = rd::<i32>(l, 0x10);
         let b = if c != 0 {
             wr::<i32>(l, 0xC, rd::<i32>(l, 0xC) - 1);
@@ -134,13 +146,13 @@ pub fn create_index_buffer(n: u32, _format: u32, out: GPtr<u8>) -> u32 {
             return 0;
         }
     } else {
-        let b = idx_buffer_pop_o(g(IDX_LARGE), cap as u32);
+        let b = idx_buffer_pop_o(IDX_LARGE.ptr().cast(), cap as u32);
         out.cast::<GPtr<u8>>().write(b);
         if !b.is_null() {
             return 0;
         }
     }
-    let dev = g::<GPtr<u8>>(0xC97C28).read();
+    let dev = RW_D3D9_DEVICE.get();
     dev_create_index_buffer(dev, (cap as u32).wrapping_mul(2), 8, 0x65, 1, out, 0)
 }
 
@@ -162,7 +174,7 @@ fn fild_u32(v: u32) -> X87 {
        route = "split", hazards = "heap-writes",
        note = "COM texture calls and release")]
 pub fn destroy_texture(t: GPtr<u8>) {
-    if g::<u8>(USE_BUFFERING).read() == 0 {
+    if D3D_RES_BUFFERING.get() == 0 {
         com_release(t);
         return;
     }
@@ -170,11 +182,11 @@ pub fn destroy_texture(t: GPtr<u8>) {
     let mut desc = [0u32; 8];
     tex_get_level_desc(t, 0, lp(&mut desc));
     let (w, h, fmt) = (desc[6], desc[7], desc[0]);
-    let nb = g::<i32>(NUM_TEX_BUFFERS).read();
+    let nb = D3D_RES_C87C60.ptr().cast::<i32>().read();
     if w == h && nb > 1 {
         let wf = fild_u32(w).to_f32();
         for i in 1..nb {
-            let b = g::<u8>(TEX_BUFFERS).byte_add(i as isize * 0x1C);
+            let b = D3D_RES_C87C68.ptr().cast::<u8>().byte_add(i as isize * 0x1C);
             if X87::from_i32(rd::<i32>(b, 4)).fcom(x(wf)).test_parity(0x44) {
                 continue;
             }
@@ -199,17 +211,17 @@ pub fn destroy_texture(t: GPtr<u8>) {
             com_release(t);
             return;
         }
-        tex_buffer_setup_o(g::<u8>(TEX_BUFFERS).byte_add(nb as isize * 0x1C), fmt, w, levels, 0x10);
-        let nb2 = g::<i32>(NUM_TEX_BUFFERS).read();
-        tex_buffer_push(g::<u8>(TEX_BUFFERS).byte_add(nb2 as isize * 0x1C), t);
-        g::<i32>(NUM_TEX_BUFFERS).write(nb2 + 1);
+        tex_buffer_setup_o(D3D_RES_C87C68.ptr().cast::<u8>().byte_add(nb as isize * 0x1C), fmt, w, levels, 0x10);
+        let nb2 = D3D_RES_C87C60.ptr().cast::<i32>().read();
+        tex_buffer_push(D3D_RES_C87C68.ptr().cast::<u8>().byte_add(nb2 as isize * 0x1C), t);
+        D3D_RES_C87C60.ptr().cast::<i32>().write(nb2 + 1);
         return;
     }
     if w > 0x100 || h > 0x100 {
         com_release(t);
         return;
     }
-    let b0 = g::<u8>(TEX_BUFFERS);
+    let b0 = D3D_RES_C87C68.ptr().cast::<u8>();
     wr::<i32>(b0, 0x10, rd::<i32>(b0, 0x10) + 1);
     let c = rd::<i32>(b0, 0x14);
     let cap = rd::<i32>(b0, 0xC);
@@ -232,14 +244,14 @@ pub fn destroy_texture(t: GPtr<u8>) {
        route = "split", hazards = "heap-writes",
        note = "COM index buffer calls and release")]
 pub fn destroy_index_buffer(ib: GPtr<u8>) {
-    if g::<u8>(USE_BUFFERING).read() == 0 {
+    if D3D_RES_BUFFERING.get() == 0 {
         com_release(ib);
         return;
     }
     let mut desc = [0u32; 5];
     ib_get_desc(ib, lp(&mut desc));
     let bucket = ((desc[4] >> 1).wrapping_sub(1)) / 100;
-    let l = if (bucket as i32) < 0x10 { g::<u8>(IDX_BUCKETS).byte_add(bucket as isize * 0x18) } else { g::<u8>(IDX_LARGE) };
+    let l = if (bucket as i32) < 0x10 { D3D_RES_LISTS.ptr().cast::<u8>().byte_add(bucket as isize * 0x18) } else { IDX_LARGE.ptr().cast::<u8>() };
     wr::<i32>(l, 0xC, rd::<i32>(l, 0xC) + 1);
     let cap = rd::<i32>(l, 8);
     if rd::<i32>(l, 0x10) >= cap {
@@ -265,8 +277,8 @@ pub fn vector_mul_assign(this: GPtr<u8>, s: f32) -> GPtr<u8> {
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_TEX_BUFFER_SETUP,
-    HOOK_IDX_BUFFER_POP,
+    HOOK_D3D_TEXTURE_BUFFER_SETUP,
+    HOOK_D3D_INDEX_DATA_BUFFER_POP,
     HOOK_CREATE_INDEX_BUFFER,
     HOOK_DESTROY_TEXTURE,
     HOOK_DESTROY_INDEX_BUFFER,

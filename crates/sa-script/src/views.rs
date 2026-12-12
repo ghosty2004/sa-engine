@@ -14,6 +14,7 @@ use sa_pop::views::{Accident, AccidentManager, CarGenerator, CarPathLink, FixedD
 use sa_ped::views::{AeAudioEntity, AePoliceScannerAudioEntity, AeSound, CopPed, CrimeBeingQd, PlayerInfo, PlayerPed, PlayerPedData, Wanted};
 use sa_veh::views::{Automobile, Bike, BikeHandlingData, Bmx, Boat, BoatHandlingData, BouncingPanel, DamageManager, Door, FlyingHandlingData, HandlingData, Heli, MonsterTruck, Plane, QuadBike, Trailer, Train, Transmission, TransmissionGear, VehicleModelInfo};
 use sa_ai::views::{Acquaintance, AttractorScanner, CollisionEventScanner, ConversationForPed, ConversationNode, CoverPoint, Decision, DecisionMaker, DecisionSimple, EntityScanner, EntitySeekPosCalculator, EntitySeekPosCalculatorRadiusAngleOffset, EntitySeekPosCalculatorStandard, EntitySeekPosCalculatorXyOffset, Event, EventAcquaintancePed, EventAcquaintancePedHate, EventAcquaintancePedHateBadlyLit, EventAreaCodes, EventAttractor, EventBuildingCollision, EventCopCarBeingStolen, EventDamage, EventDanger, EventDeadPed, EventDeath, EventDontJoinPlayerGroup, EventEditableResponse, EventEscalator, EventFireNearby, EventGlobalGroup, EventGroup, EventGroupEvent, EventGunAimedAt, EventGunShot, EventGunShotWhizzedBy, EventHandler, EventHandlerHistory, EventHealthLow, EventHealthReallyLow, EventHitByWaterCannon, EventInAir, EventInteriorUseInfo, EventKnockOffBike, EventLeaderEnteredCarAsDriver, EventLeaderExitedCarAsDriver, EventLeanOnVehicle, EventLowAngerAtPlayer, EventObjectCollision, EventOnFire, EventPassObject, EventPedCollisionWithPed, EventPedCollisionWithPlayer, EventPedToFlee, EventPlayerCollisionWithPed, EventPlayerCommandToGroup, EventPlayerCommandToGroupAttack, EventPool, EventPotentialWalkIntoFire, EventPotentialWalkIntoObject, EventPotentialWalkIntoPed, EventPotentialWalkIntoVehicle, EventScanner, EventScriptCommand, EventScriptedAttractor, EventSeenCop, EventSexyVehicle, EventSoundQuiet, EventSpecial, EventStuckInAir, EventVehicleCollision, EventVehicleDamage, EventVehicleDamageCollision, EventVehicleDamageWeapon, EventVehicleDied, EventVehicleHitAndRun, EventVehicleOnFire, EventVehicleThreat, InformGroupEvent, InterestingEvents, MeleeInfo, MentalState, PedAttractor, PedAttractorManager, PedDamageResponse, PedGroup, PedGroupDefaultTaskAllocator, PedGroupDefaultTaskAllocatorChat, PedGroupDefaultTaskAllocatorFollowAnyMeans, PedGroupDefaultTaskAllocatorFollowLimited, PedGroupDefaultTaskAllocatorRandom, PedGroupDefaultTaskAllocatorSitInLeaderCar, PedGroupDefaultTaskAllocatorStandStill, PedGroupIntelligence, PedGroupMembership, PedIntelligence, PedList, PedScanner, PedScriptedTaskRecordData, PedShelterAttractor, PedStuckChecker, PedTaskPair, PlayerRelationshipRecorder, PointList, Task, TaskAllocator, TaskAllocatorAttack, TaskAllocatorKillOnFoot, TaskAllocatorKillThreatsBasic, TaskAllocatorKillThreatsBasicRandomGroup, TaskAllocatorKillThreatsDriveby, TaskAllocatorPlayerCommandAttack, TaskAllocatorPool, TaskComplex, TaskComplexArrestPed, TaskComplexAttractorPartnerWait, TaskComplexAvoidOtherPedWhileWandering, TaskComplexBeCop, TaskComplexBeInCouple, TaskComplexBeInGroup, TaskComplexCarDrive, TaskComplexCarDriveMission, TaskComplexCarDriveWander, TaskComplexCarSlowBeDraggedOut, TaskComplexCarSlowBeDraggedOutAndStandUp, TaskComplexChat, TaskComplexCopInCar, TaskComplexDestroyCar, TaskComplexDestroyCarArmed, TaskComplexDestroyCarMelee, TaskComplexDie, TaskComplexDieInCar, TaskComplexDiveFromAttachedEntityAndGetUp, TaskComplexDragPedFromCar, TaskComplexDriveToPoint, TaskComplexEnterAnyCarAsDriver, TaskComplexEnterCar, TaskComplexEnterCarAsDriver, TaskComplexEnterCarAsDriverTimed, TaskComplexEnterCarAsPassengerWait, TaskComplexEvasiveCower, TaskComplexEvasiveDiveAndGetUp, TaskComplexEvasiveStep, TaskComplexFacial, TaskComplexFallAndGetUp, TaskComplexFallToDeath, TaskComplexFleeAnyMeans, TaskComplexFleeEntity, TaskComplexFleePoint, TaskComplexFleeShooting, TaskComplexFollowLeaderInFormation, TaskComplexFollowNodeRoute, TaskComplexFollowPedFootsteps, TaskComplexFollowPointRoute, TaskComplexGangFollower, TaskComplexGangJoinRespond, TaskComplexGangLeader, TaskComplexGetOnBoatSeat, TaskComplexGoPickUpEntity, TaskComplexGoToAttractor, TaskComplexGoToCarDoorAndStandStill, TaskComplexGoToPointAiming, TaskComplexGoToPointAndStandStill, TaskComplexGoToPointAndStandStillTimed, TaskComplexGoToPointAnyMeans, TaskComplexGoToPointShooting, TaskComplexGotoDoorAndOpen, TaskComplexHitPedWithCar, TaskComplexInAirAndLand, TaskComplexInWater, TaskComplexInvestigateDisturbance, TaskComplexJump, TaskComplexKillPedFromBoat, TaskComplexKillPedGroupOnFoot, TaskComplexKillPedOnFoot, TaskComplexKillPedOnFootArmed, TaskComplexKillPedOnFootStealth, TaskComplexLeaveAnyCar, TaskComplexLeaveBoat, TaskComplexLeaveCar, TaskComplexLeaveCarAndWander, TaskComplexLeaveCarAsPassengerWait, TaskComplexMedicTreatInjuredPed, TaskComplexObserveTrafficLights, TaskComplexObserveTrafficLightsAndAchieveHeading, TaskComplexOnFire, TaskComplexOpenDriverDoor, TaskComplexOpenPassengerDoor, TaskComplexPartner, TaskComplexPartnerChat, TaskComplexPartnerDeal, TaskComplexPartnerGreet, TaskComplexPartnerShove, TaskComplexPlayHandSignalAnim, TaskComplexPolicePursuit, TaskComplexProstituteSolicit, TaskComplexReactToGunAimedAt, TaskComplexScreamInCarThenLeave, TaskComplexSeekCoverUntilTargetDead, TaskComplexSeekEntity, TaskComplexSeekEntityAiming, TaskComplexSeekEntityAnyMeansXyOffset, TaskComplexSeekEntityStandard, TaskComplexSeekEntityXyOffset, TaskComplexSequence, TaskComplexShuffleSeats, TaskComplexSignalAtPed, TaskComplexSmartFleeEntity, TaskComplexSmartFleePoint, TaskComplexStuckInAir, TaskComplexSunbathe, TaskComplexTrackEntity, TaskComplexTreatAccident, TaskComplexTurnToFaceEntityOrCoord, TaskComplexUseClosestFreeScriptedAttractor, TaskComplexUseEffect, TaskComplexUseMobilePhone, TaskComplexUsePairedAttractor, TaskComplexUseScriptedAttractor, TaskComplexUseScriptedBrain, TaskComplexUseSwatRope, TaskComplexWaitForBackup, TaskComplexWalkRoundBuildingAttempt, TaskComplexWalkRoundCar, TaskComplexWalkRoundFire, TaskComplexWalkRoundObject, TaskComplexWander, TaskComplexWanderCop, TaskComplexWanderCriminal, TaskComplexWanderFlee, TaskComplexWanderGang, TaskComplexWanderMedic, TaskComplexWanderStandard, TaskGangHasslePed, TaskGangHassleVehicle, TaskGoToVehicleAndLean, TaskInteriorBeInHouse, TaskInteriorBeInOffice, TaskInteriorBeInShop, TaskInteriorGoToInfo, TaskInteriorLieInBed, TaskInteriorShopKeeper, TaskInteriorSitAtDesk, TaskLeanOnVehicle, TaskManager, TaskSimple, TaskSimpleAchieveHeading, TaskSimpleAffectSecondaryBehaviour, TaskSimpleAnim, TaskSimpleArrestPed, TaskSimpleBeHit, TaskSimpleBeHitWhileMoving, TaskSimpleBikeJacked, TaskSimpleCarAlign, TaskSimpleCarCloseDoorFromInside, TaskSimpleCarCloseDoorFromOutside, TaskSimpleCarDrive, TaskSimpleCarDriveTimed, TaskSimpleCarFallOut, TaskSimpleCarGetIn, TaskSimpleCarGetOut, TaskSimpleCarJumpOut, TaskSimpleCarOpenDoorFromOutside, TaskSimpleCarSetPedInAsDriver, TaskSimpleCarSetPedInAsPassenger, TaskSimpleCarSetPedOut, TaskSimpleCarSetPedSlowDraggedOut, TaskSimpleCarShuffle, TaskSimpleCarSlowBeDraggedOut, TaskSimpleCarSlowDragPedOut, TaskSimpleCarWaitToSlowDown, TaskSimpleChoking, TaskSimpleClimb, TaskSimpleCreateCarAndGetIn, TaskSimpleDead, TaskSimpleDie, TaskSimpleDieInCar, TaskSimpleDrown, TaskSimpleDrownInCar, TaskSimpleDuck, TaskSimpleDuckToggle, TaskSimpleEvasiveStep, TaskSimpleFacial, TaskSimpleFall, TaskSimpleFight, TaskSimpleFightingControl, TaskSimpleGangDriveBy, TaskSimpleGetUp, TaskSimpleGiveCpr, TaskSimpleGoTo, TaskSimpleGoToPoint, TaskSimpleGoToPointFine, TaskSimpleHoldEntity, TaskSimpleHurtPedWithCar, TaskSimpleIkChain, TaskSimpleIkLookAt, TaskSimpleIkManager, TaskSimpleIkPointArm, TaskSimpleInAir, TaskSimpleJetPack, TaskSimpleJump, TaskSimpleKillPedWithCar, TaskSimpleLand, TaskSimpleLeaveGroup, TaskSimpleNone, TaskSimplePause, TaskSimplePickUpBike, TaskSimplePlayHandSignalAnim, TaskSimplePlayerOnFire, TaskSimplePlayerOnFoot, TaskSimpleRunAnim, TaskSimpleRunNamedAnim, TaskSimpleScratchHead, TaskSimpleSlideToCoord, TaskSimpleStandStill, TaskSimpleStealthKill, TaskSimpleSwim, TaskSimpleThrowControl, TaskSimpleThrowProjectile, TaskSimpleTogglePedThreatScanner, TaskSimpleTriggerLookAt, TaskSimpleUseGun, TaskSimpleWaitForBus, TaskSimpleWaitUntilAreaCodesMatch, TaskSimpleWaitUntilLeaderAreaCodesMatch, TaskSimpleWaitUntilPedIsOutCar, TaskTimer, TaskUtilityLineUpPedWithCar, VehiclePotentialCollisionScanner, VehicleScanner};
+use sa_render::views::{ActiveOccluder, ActiveOccluderLine, Bird, BulletTrace, Checkpoint, ColourSet, CustomEnvMapPipeAtomicData, CustomEnvMapPipeMaterialData, CustomSpecMapPipeMaterialData, D3dIndexDataBuffer, D3dTextureBuffer, EmissionInfo, FallingGlassPane, Fx, FxBox, FxEmitter, FxEmitterBp, FxEmitterPrt, FxFrustumInfo, FxInfo, FxInfoManager, FxManager, FxMemoryPool, FxPlane, FxPrim, FxPrimBp, FxPrtMult, FxSphere, FxSystemBp, Gamma, Marker3d, MovementInfo, Occluder, PermanentShadow, PlaneTrail, PlantColEntEntry, PlantLocTri, PointLight, PolyBunch, PpTriPlant, ProcObjectListItem, ProcObjectMan, ProcSurfaceInfo, Quaternion, RealTimeShadow, RealTimeShadowManager, RegisteredCorona, RegisteredMotionBlurStreak, RegisteredShadow, RenderInfo, RenderListEntry, RepeatSector, Rgba, Sector, ShadowCamera, Skidmark, Sprite2d, StaticShadow, StencilShadowObject, TimeCycleBox, WeaponEffects};
 use sa_cam::views::{Cam, CamPathSplines, CamTweak, Camera, HandShaker, IdleCam, QueuedMode};
 use sa_weapon::views::{BulletInfo, Explosion, Fire, FireManager, Projectile, ProjectileInfo, ShotInfo, WaterCannon};
 
@@ -366,7 +367,7 @@ impl ScriptCheckpoint {
     }
 
     #[inline(always)]
-    pub fn checkpoint(self) -> Field<GPtr<u8>> {
+    pub fn checkpoint(self) -> Field<Option<Checkpoint>> {
         self.field(0x4)
     }
 }
@@ -414,7 +415,7 @@ impl ScriptText {
     }
 
     #[inline(always)]
-    pub fn color(self) -> Field<[u8; 4]> {
+    pub fn color(self) -> Rgba {
         self.field(0x8)
     }
 
@@ -449,7 +450,7 @@ impl ScriptText {
     }
 
     #[inline(always)]
-    pub fn bg_color(self) -> Field<[u8; 4]> {
+    pub fn bg_color(self) -> Rgba {
         self.field(0x18)
     }
 
@@ -459,7 +460,7 @@ impl ScriptText {
     }
 
     #[inline(always)]
-    pub fn drop_shadow_color(self) -> Field<[u8; 4]> {
+    pub fn drop_shadow_color(self) -> Rgba {
         self.field(0x1d)
     }
 
@@ -548,7 +549,7 @@ impl ScriptRectangle {
     }
 
     #[inline(always)]
-    pub fn transparent_color(self) -> Field<[u8; 4]> {
+    pub fn transparent_color(self) -> Rgba {
         self.field(0x1c)
     }
 

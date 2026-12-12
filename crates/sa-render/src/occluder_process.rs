@@ -25,6 +25,7 @@ use sa_core::bindings::calc_screen_coors_71da00 as calc_screen_coors_scaled;
 use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise as normalise;
+use sa_world::world::common::CAM_VECTOR;
 orig! {
     /// `COccluder::ProcessLineSegment(int corner1, int corner2, CActiveOccluder*)` (0x71e130)
     fn process_line_segment(this: GPtr<u8>, c1: i32, c2: i32, occl: GPtr<u8>) -> u8 = thiscall 0x71e130 => crate::occlusion::process_line_segment;
@@ -42,7 +43,6 @@ const MAX_X: usize = 0xc7_3ca8;
 const MIN_X: usize = 0xc7_3cac;
 /// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
 const CAMERA_MATRIX: usize = 0xb6_f03c;
-const CAMERA_PLACEMENT_POS: usize = 0xb6_f02c;
 
 type V3 = [f32; 3];
 
@@ -195,7 +195,7 @@ fn boxed(this: GPtr<u8>, out: GPtr<u8>, md: &mut [u32; 18], c: V3) -> bool {
     let neg = |v: V3| [f(x(v[0]).fchs()), f(x(v[1]).fchs()), f(x(v[2]).fchs())];
     let dirs = [v1, neg(v1), v2, neg(v2), v3, neg(v3)];
     let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
-    let cp = if m.is_null() { GPtr::<u8>::from_addr(CAMERA_PLACEMENT_POS) } else { m.byte_add(0x30) };
+    let cp = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     let cam = [rd::<f32>(cp, 0), rd::<f32>(cp, 4), rd::<f32>(cp, 8)];
     let lt0 = |v: X87| !jp(v, x(0.0), 0x5);
     // patterns A (V1, V2), B (-V1, -V2), C (V3), D (-V3): the bytes' summation orders
