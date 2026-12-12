@@ -217,7 +217,8 @@ pub fn rp_matfx_material_find_effect(m: GPtr<u8>, ty: u32) -> GPtr<u8> {
 }
 
 /// `_rpMatFXMaterialFindEffect` for a const material (0x8111A0): the same search.
-#[hook(addr = 0x8111A0, conv = cdecl, name = "_rpMatFXMaterialGetConstEffect", expect = "8B 44 24 04 8B 0D 74 AB C9 00 53")]
+#[hook(addr = 0x8111A0, conv = cdecl, name = "_rpMatFXMaterialGetConstEffect", expect = "8B 44 24 04 8B 0D 74 AB C9 00 53",
+       unverified = "frontier2-rw3", route = "L2", hazards = "none")]
 pub fn rp_matfx_material_get_const_effect(m: GPtr<u8>, ty: u32) -> GPtr<u8> {
     find(m, ty)
 }
@@ -243,7 +244,7 @@ fn set_texture_ref(slot: GPtr<u8>, off: isize, t: GPtr<u8>) {
 /// matrices. The inlined destination searches dereference NULL when the slot is missing, as the original.
 /// Returns dst.
 #[hook(addr = 0x810D20, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy", expect = "A1 74 AB C9 00 83 EC 34",
-       route = "L2", hazards = "heap-writes")]
+       unverified = "frontier2-rw3", route = "L2", hazards = "heap-writes")]
 pub fn rp_matfx_material_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
     let sd = ext_of(src);
     if sd.is_null() {

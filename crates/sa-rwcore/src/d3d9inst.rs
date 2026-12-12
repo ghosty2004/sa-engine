@@ -1449,7 +1449,7 @@ pub fn default_reinstance_callback(object: u32, res: u32, cb: u32) -> u32 {
 /// (else every `vertexAlpha = 0`), `InstV2d` of texcoord sets 0 and 1, `InstTangent` with the last set;
 /// unlocked; returns 1. The element searches of the atomic variant are replaced by the running index.
 #[hook(addr = 0x75E5E0, conv = cdecl, name = "_rxD3D9WorldSectorDefaultInstanceCallback", expect = "81 EC C0 00 00 00 A1 24 7B C9 00",
-       route = "split", hazards = "heap-writes",
+       unverified = "frontier2-rw3", route = "split", hazards = "heap-writes",
        note = "creates a vertex declaration and a vertex buffer (D3D objects) on every call: not repeatable")]
 pub fn world_sector_default_instance_callback(object: u32, h: u32, _reinstance: u32) -> u32 {
     let wflags = r32(rd::<u32>(rw_globals(), 4) + 8);

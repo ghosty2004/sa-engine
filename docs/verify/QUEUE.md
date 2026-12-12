@@ -41,6 +41,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-game1 | 12 | RW, UNK-game | ea4c9cd9 | worktree-agent-a096e25e92c1ac022 | 12 | 0 | 0 | 0 | 0 | L2 11, split 1 |
 | frontier2-rw1 | 40 | RW | d7049ba2 | worktree-agent-a096e25e92c1ac022 | 40 | 0 | 0 | 0 | 0 | L2 40 |
 | frontier2-rw2 | 16 | RW | 0546051e | worktree-agent-a096e25e92c1ac022 | 16 | 0 | 0 | 0 | 0 | L2 16 |
+| frontier2-rw3 | 3 | RW | uncommitted | worktree-agent-a096e25e92c1ac022 | 3 | 0 | 0 | 0 | 0 | L2 2, split 1 |
 | frontier2-veh1 | 1 | VEH | 191d5c5a | worktree-agent-a096e25e92c1ac022 | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-world1 | 3 | UNK-game, WORLD | eb71516d | worktree-agent-a096e25e92c1ac022 | 3 | 0 | 0 | 0 | 0 | L2 3 |
 | intro-ai-1 | 1 | AI | 0657df0a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -807,6 +808,23 @@ SA_UNVERIFIED=frontier2-rw2 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-rw2 
 | 0x80FFB0 | `FUN_0080ffb0` | written | L2 | heap-writes |
 | 0x8111F0 | `cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamWrite` | written | L2 | none |
 | 0x811970 | `cb_MATERIALEFFECTSPLUGIN_RpMaterial_StreamGetSize` | written | L2 | none |
+
+## frontier2-rw3
+
+3 hooks in sa-rwcore; hazards: heap-writes (2); recordings calling them: no coverage data.
+
+```sh
+# whole batch on top of the verified set, bisected to the culprit hook on divergence
+tools/verify/bisect-batch.sh frontier2-rw3 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
+# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
+SA_UNVERIFIED=frontier2-rw3 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-rw3 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-rw3
+```
+
+| address | name | status | route | hazards |
+|---|---|---|---|---|
+| 0x75E5E0 | `_rxD3D9WorldSectorDefaultInstanceCallback` | written | split | heap-writes |
+| 0x810D20 | `cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy` | written | L2 | heap-writes |
+| 0x8111A0 | `_rpMatFXMaterialGetConstEffect` | written | L2 | none |
 
 ## frontier2-veh1
 
