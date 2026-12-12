@@ -27,7 +27,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier-rest-5 | 14 | RW, UNK-game | 3e2f9349 | worktree-agent-a9fb4862a927a568a | 14 | 0 | 0 | 0 | 0 | L2 14 |
 | frontier-rest-6 | 2 | CALLED-ONLY, POP | 22783b6c | worktree-agent-a9fb4862a927a568a | 2 | 0 | 0 | 0 | 0 | L2 2 |
 | frontier-rest-7 | 2 | AI | 22783b6c | worktree-agent-a9fb4862a927a568a | 2 | 0 | 0 | 0 | 0 | L2 2 |
-| frontier-rest-8 | 3 | RENDER, VEH | df36ee47 | worktree-agent-a9fb4862a927a568a | 3 | 0 | 0 | 0 | 0 | L2 3 |
+| frontier-rest-8 | 2 | RENDER | df36ee47 | worktree-agent-a9fb4862a927a568a | 2 | 0 | 0 | 0 | 0 | L2 2 |
 | frontier2-6-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -569,7 +569,7 @@ SA_UNVERIFIED=frontier-rest-7 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-res
 
 ## frontier-rest-8
 
-3 hooks in sa-render, sa-veh; hazards: none; recordings calling them: no coverage data.
+2 hooks in sa-render; hazards: none; recordings calling them: no coverage data.
 
 ```sh
 # whole batch on top of the verified set, bisected to the culprit hook on divergence
@@ -582,7 +582,6 @@ SA_UNVERIFIED=frontier-rest-8 LANE=$LANE tools/e2e/port-l2.sh batch:frontier-res
 |---|---|---|---|---|
 | 0x4AA930 | `FxSystem_c::ForAllParticles` | written | L2 | none |
 | 0x4AA9A0 | `FxSystem_c::UpdateBoundingBoxCB` | written | L2 | none |
-| 0x6F5F00 | `CTrain::FindNextStationPositionInDirection` | written | L2 | none |
 
 ## frontier2-6-r
 
