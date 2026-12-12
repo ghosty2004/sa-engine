@@ -1174,9 +1174,10 @@ impl EventScriptCommand {
 impl EventCopCarBeingStolen {
     /// `CEventCopCarBeingStolen::AffectsPed(CPed*)` (0x4B1860, `ret 4`): hijacker (+0xC) and vehicle
     /// (+0x10) set, the hijacker alive, the ped alive and a cop (type 6), in a vehicle (`+0x46C` bit 8)
-    /// that is this one. The early rejections set AL only, the final answer full EAX (u32 here).
+    /// that is this one. The early rejections set AL only, the final answer full EAX; every caller tests
+    /// AL only.
     #[hook(addr = 0x4B1860, conv = thiscall, name = "CEventCopCarBeingStolen::AffectsPed", expect = "56 8B F1 8B 4E 0C")]
-    pub fn affects_ped(self, ped: Ped) -> u32 {
+    pub fn affects_ped(self, ped: Ped) -> u8 {
         let h = self.hijacker().get().ptr();
         if h.is_null() || !self.vehicle().is_some() || ped_is_alive(h) as u8 == 0 || ped_is_alive(ped.ptr()) as u8 == 0 {
             return 0;
@@ -1184,7 +1185,7 @@ impl EventCopCarBeingStolen {
         if ped.ped_type().read() as u32 != 6 {
             return 0;
         }
-        u32::from(rd::<u32>(self.ptr(), 0x10) == rd::<u32>(ped.ptr(), 0x58C) && ped.ped_flags().read().bits() & 0x100 != 0)
+        u8::from(rd::<u32>(self.ptr(), 0x10) == rd::<u32>(ped.ptr(), 0x58C) && ped.ped_flags().read().bits() & 0x100 != 0)
     }
 }
 
@@ -1666,9 +1667,9 @@ impl EventGunShotWhizzedBy {
 impl EventDanger {
     /// `CEventDanger::AffectsPed(CPed*)` (0x4B5470, `ret 4`): a danger entity (+0x14) other than the
     /// ped's vehicle, within radius `+0x18` in x/y (`r² < dx² + dy²` → AL = 0; NaN passes), then
-    /// `ped->IsAlive()` (its whole EAX).
+    /// `ped->IsAlive()` (its whole EAX); every caller tests AL only.
     #[hook(addr = 0x4B5470, conv = thiscall, name = "CEventDanger::AffectsPed", expect = "56 8B F1 8B 46 14")]
-    pub fn affects_ped(self, ped: Ped) -> u32 {
+    pub fn affects_ped(self, ped: Ped) -> u8 {
         let e = self.danger_from().get().ptr();
         if e.is_null() || e == ped.vehicle().get().ptr() {
             return 0;
@@ -1682,7 +1683,7 @@ impl EventDanger {
         if !r.fmul(r).fcom(s).test_parity(5) {
             return 0;
         }
-        (ped_is_alive_eax(ped.ptr()) as u8) as u32
+        ped_is_alive_eax(ped.ptr()) as u8
     }
 }
 
