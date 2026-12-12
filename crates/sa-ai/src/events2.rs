@@ -1488,9 +1488,9 @@ impl EventDeadPed {
     /// (`+0x40` bit 8); `d² = |dead - ped|²` (x87 order `(dz² + dy²) + dx²`, stored as f32). A dead ped
     /// with `+0x474` bit 8 must also be in front (`(dz·fz + dy·fy) + dx·fx` not below `[0x858B50]`) and
     /// within `[0x85AB0C]²`; then `d² < [0x85AB08]²` → EAX = 1. Early rejections set AL only, the last
-    /// test full EAX (u32 here).
+    /// test full EAX; every caller tests AL only.
     #[hook(addr = 0x4B4830, conv = thiscall, name = "CEventDeadPed::AffectsPed", expect = "57 8B F9 8B 47 14")]
-    pub fn affects_ped(self, ped: Ped) -> u32 {
+    pub fn affects_ped(self, ped: Ped) -> u8 {
         let d = self.ped().get().ptr();
         if d.is_null() || ped.ptr() == d || ped_is_alive(ped.ptr()) as u8 == 0 {
             return 0;
@@ -1524,7 +1524,7 @@ impl EventDeadPed {
             }
         }
         let b = gf(0x85AB08).fmul_m(g::<f32>(0x85AB08).read());
-        u32::from(!b.fcom(x(d2)).test_any(0x41))
+        u8::from(!b.fcom(x(d2)).test_any(0x41))
     }
 }
 
@@ -1623,9 +1623,9 @@ impl EventGunShotWhizzedBy {
     /// direction `normalise(+0x24 - +0x18)` (components stored as f32), `t = (pz·dz + py·dy) + px·dx`
     /// of the ped relative to the start must be above `[0x858B50]` (else AL = 0); the closest point
     /// `start + dir·t` (x kept on the x87 stack, y stored as f32) must lie within `[0x8A6264]` of the
-    /// ped in x/y (`ey² + ex²`) → EAX = 1, else EAX = 0 (u32 here).
+    /// ped in x/y (`ey² + ex²`) → EAX = 1, else EAX = 0; every caller tests AL only.
     #[hook(addr = 0x4B5120, conv = thiscall, name = "CEventGunShotWhizzedBy::AffectsPed", expect = "83 EC 18 56 57")]
-    pub fn affects_ped(self, ped: Ped) -> u32 {
+    pub fn affects_ped(self, ped: Ped) -> u8 {
         if ped_is_player(ped.ptr()) != 0 || ped_is_alive(ped.ptr()) as u8 == 0 {
             return 0;
         }
@@ -1658,7 +1658,7 @@ impl EventGunShotWhizzedBy {
         let ey = x(rd::<f32>(pp, 4)).fsub_m(cy);
         let s = ey.fmul(ey).fadd(ex.fmul(ex));
         let r2 = gf(0x8A6264).fmul_m(g::<f32>(0x8A6264).read());
-        u32::from(!r2.fcom(s).test_any(0x41))
+        u8::from(!r2.fcom(s).test_any(0x41))
     }
 }
 
