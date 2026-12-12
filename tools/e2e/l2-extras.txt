@@ -3,7 +3,8 @@
 # For memory a function reads or writes that catalog/rwsets.csv cannot name: heap objects behind
 # global pointers or behind `this`. ADDR/LEN are expressions evaluated at each case: numbers, registers
 # at entry (ecx = this for thiscall), argN (stack arguments), slotN (the address of argument N's stack
-# slot), [EXPR] = the dword at EXPR, + and -.
+# slot), [EXPR] = the dword at EXPR, strlen(EXPR) (a NUL-terminated string's length), zlist(EXPR) (the
+# bytes of a zero-terminated dword list with its terminator), + and -.
 # A declared region is snapshotted, restored between the original and the Rust run, compared after
 # both, and counts as declared for the undeclared-write check. tools/e2e/port-l2.sh passes the lines
 # whose HOOK is in its hook list.
@@ -1979,9 +1980,8 @@ CAnimBlendHierarchy::Shutdown@[ecx+4]-4:0x304:RW
 CAnimBlendHierarchy::Shutdown@[[ecx+4]+8]:0x2000:RW
 FUN_004cfa30@arg0:8:W
 FUN_004cfa30@arg1:0x10:R
-CAnimBlendNode::Init@[ecx+0x10]:0xC:R
-CAnimBlendNode::Init@[[ecx+0x10]+8]:0x800:RW
-CAnimBlendNode::Init@[ecx+0x14]:0x3C:RW
+# CAnimBlendNode::Init only stores (0x4CFB70: +8..+0x18), it reads nothing
+CAnimBlendNode::Init@ecx+8:0x10:W
 CAnimBlendNode::NextKeyFrameNoCalc@[ecx+0x10]:0xC:R
 CAnimBlendNode::NextKeyFrameNoCalc@[[ecx+0x10]+8]:0x800:RW
 CAnimBlendNode::NextKeyFrameNoCalc@[ecx+0x14]:0x3C:RW
@@ -2027,7 +2027,9 @@ CAnimBlendNode::Update@[ecx+0x14]:0x3C:RW
 CAnimBlendNode::UpdateCompressed@[ecx+0x10]:0xC:R
 CAnimBlendNode::UpdateCompressed@[[ecx+0x10]+8]:0x800:RW
 CAnimBlendNode::UpdateCompressed@[ecx+0x14]:0x3C:RW
-CAnimBlendSequence::Constructor@[ecx+8]:0x800:RW
+# CAnimBlendSequence::Constructor only stores (0x4D0C10: +0..+2, +4..+0xC), it reads nothing
+CAnimBlendSequence::Constructor@ecx:2:W
+CAnimBlendSequence::Constructor@ecx+4:8:W
 CAnimBlendSequence::Destructor@[ecx+8]:0x800:RW
 CAnimBlendSequence::SetName@[ecx+8]:0x800:RW
 CAnimBlendSequence::SetBoneTag@[ecx+8]:0x800:RW
@@ -3069,9 +3071,25 @@ CAEWaterCannonAudioEntity::Initialise@0xC80EB4:1:RW
 CAEWaterCannonAudioEntity::Initialise@0xC81208:3:RW
 CAEWaterCannonAudioEntity::Initialise@0xC81280:1:RW
 CAEWeatherAudioEntity::CAEWeatherAudioEntity@0xC81360:3:RW
-CAESound::Initialise@ecx:0x74:RW
-CAESound::operator=@ecx:0x74:RW
-CAESound::operator=@arg0:0x74:R
+# CAESound::Initialise / operator= (0x4EFE50 / 0x4EF680) store every field and read only the registered
+# entity at +8 (and operator= the source's fields): the padding bytes +0x55, +0x5A, +0x6A, +0x72 are
+# neither read nor written (residue of the caller's stack object)
+CAESound::Initialise@ecx:8:W
+CAESound::Initialise@ecx+8:4:RW
+CAESound::Initialise@ecx+0xC:0x49:W
+CAESound::Initialise@ecx+0x56:4:W
+CAESound::Initialise@ecx+0x5C:0xe:W
+CAESound::Initialise@ecx+0x6C:6:W
+CAESound::operator=@ecx:8:W
+CAESound::operator=@ecx+8:4:RW
+CAESound::operator=@ecx+0xC:0x49:W
+CAESound::operator=@ecx+0x56:4:W
+CAESound::operator=@ecx+0x5C:0xe:W
+CAESound::operator=@ecx+0x6C:6:W
+CAESound::operator=@arg0:0x55:R
+CAESound::operator=@arg0+0x56:4:R
+CAESound::operator=@arg0+0x5C:0xe:R
+CAESound::operator=@arg0+0x6C:6:R
 CAEAudioEnvironment::GetReverbEnvironmentAndDepth@arg0:1:RW
 CAEAudioEnvironment::GetReverbEnvironmentAndDepth@arg1:4:RW
 CAEAudioEnvironment::GetPositionRelativeToCamera-placeable@arg0:12:RW
@@ -6866,7 +6884,7 @@ CStats::BuildStatLine@0xC1AED8:0x480:RW
 0x59B1E0@ecx:0x48:RW
 0x59B2C0@ecx:0x48:RW
 0x59B390@ecx:0x48:RW
-0x59B920@ecx:0x48:RW
+0x59B920@arg1:0x40:W
 0x59AFA0@ecx:0x48:RW
 0x59AFE0@ecx:0x48:RW
 # GEN2 generated hooks, VERIFIER-10 (split v10*-* on the corpus recordings): static memory the original callees write.
@@ -7723,7 +7741,7 @@ _rxD3D9VertexShaderDefaultLightingCallBack@0xC94C74:0xC:RW
 0x734A70@arg1:0x10:RW
 0x4B0DA0@ecx:0x20:RW
 0x4B1F10@ecx:0x24:RW
-0x59C890@arg0:0xC:RW
+0x59C890@arg0:0xC:W
 0x5F36F0@arg2:0xC:RW
 0x4703C0@slot0:4:D
 0x4703C0@arg0:4:RW
@@ -7809,7 +7827,7 @@ _rxD3D9VertexShaderDefaultLightingCallBack@0xC94C74:0xC:RW
 0x4D1A50@slot0:4:D
 0x4D2450@slot0:4:D
 0x4D30A0@slot0:4:D
-0x59C670@ecx:0xC:RW
+0x59C670@ecx:0xC:W
 0x5F1750@arg2:0x30:RW
 0x5F1750@arg3:0x10:RW
 0x5F3DD0@arg4:0x64:RW
@@ -7817,7 +7835,7 @@ _rxD3D9VertexShaderDefaultLightingCallBack@0xC94C74:0xC:RW
 0x734970@arg1:0x10:RW
 0x8572A0@arg0:0x40:RW
 0x40FCF0@ecx:0x10:RW
-0x40FE00@ecx:0xC:RW
+0x40FE00@ecx:0xC:W
 0x4AE7A0@ecx:0x20:RW
 0x4D2E10@slot0:4:D
 0x4D2E40@slot0:4:D
@@ -7995,7 +8013,7 @@ __init_CPad__Pads@0x8A4000:0x3FA000:D
 # Stack objects and out-parameters (this of a stack CMatrix / CBoundingBox, RwSphere / RwMatrix / GXT key /
 # bone table / argc outputs behind pointer arguments)
 CMatrix::Update@ecx:0x48:RW
-CBoundingBox@ecx:0x18:RW
+CBoundingBox@ecx:0x18:W
 RpMorphTargetCalcBoundingSphere@arg1:0x10:W
 _rwD3D9VSGetInverseWorldMatrix@arg0:0x40:W
 CAERadioTrackManager::GetRadioStationNameKey@arg1:8:W
@@ -9074,3 +9092,143 @@ FUN_00746480@arg0:4:W
 0x65C6F0@0x8A4000:0x3FA000:D
 # CTaskComplexPartner::CreateFirstSubTask
 0x681F20@0x8A4000:0x3FA000:D
+
+# Common::AsciiToGxtChar copies the string with its NUL
+0x718600@arg0:strlen(arg0)+1:R
+0x718600@arg1:strlen(arg0)+1:W
+
+# RpAnimBlendClumpUpdateAnimations' frame update callbacks: the update data in the caller's frame (+0 the
+# partial-blend word, +4 the null-terminated node pointer list each callback advances by one node). Declared
+# at its address, the region stays in place when a Rust ForAllFrames above the call shifts the callback's
+# own argument block. The velocity variants take the data in EAX.
+0x4D2B90@arg1:4+zlist(arg1+4):RW
+0x4D2E10@arg1:4+zlist(arg1+4):RW
+0x4D2E40@arg1:4+zlist(arg1+4):RW
+0x4D30A0@arg1:4+zlist(arg1+4):RW
+0x4D32D0@arg1:4+zlist(arg1+4):RW
+0x4D1680@eax:4+zlist(eax+4):RW
+0x4D1A50@eax:4+zlist(eax+4):RW
+0x4D1DB0@eax:4+zlist(eax+4):RW
+0x4D2100@eax:4+zlist(eax+4):RW
+0x4D2450@eax:4+zlist(eax+4):RW
+
+# Iterators that call a caller-supplied callback with a caller-supplied data pointer (RpClumpForAllAtomics,
+# RpGeometryForAllMaterials, RwFrameForAllChildren, RwTexDictionaryForAllTextures,
+# CAnimBlendClumpData::ForAllFrames): the callbacks are original code and write wherever their data points,
+# usually a struct in the caller's frame, sometimes a static result (the 0x4D62xx frame-find callbacks store
+# into 0xB5F87C). The caller's frames above the data pointer count as declared (l2.rs caller_frame_reach);
+# the static results: the whole .data/.bss, access D (every byte is still compared as a window write).
+0x749B70@0x8A4000:0x3FA000:D
+0x74C790@0x8A4000:0x3FA000:D
+0x7F0DC0@0x8A4000:0x3FA000:D
+0x7F3730@0x8A4000:0x3FA000:D
+0x4CF190@0x8A4000:0x3FA000:D
+
+# CMatrix / CVector value functions: the matrices and vectors they read (their pads are no input,
+# normalise.rs RULE_MATRIX_PADS) and the results they write whole (the bytes there before the call are no
+# input either: W).
+0x59BE30@arg0:0x48:W
+0x59BE30@arg1:0x40:R
+0x59BE30@arg2:0x40:R
+0x59BDD0@arg0:0x48:W
+0x59BDD0@arg1:0x40:R
+0x59B920@arg0:0x40:R
+0x59C890@arg1:0x40:R
+0x59C890@arg2:0xC:R
+0x59C670@arg0:0x40:R
+0x59C670@arg1:0xC:R
+0x40FE00@arg0:0xC:R
+0x40FE00@arg1:0xC:R
+# RpAnimBlendClumpGetMainAssociation: the second association and its blend amount, when asked for
+0x4D6910@arg1:4:W
+0x4D6910@arg2:4:W
+
+# batch-l2, RW / STREAM / AUDIO / HUD / CORE / ANIM / INPUT: split runs showed undeclared writes to
+# static memory (CStreaming / RW plugin / stream / D3D resource / audio / menu / radar statics, the frame of
+# App / Rs event dispatch): the whole .data/.bss, access D (every written byte is still compared).
+0x4068F0@0x8A4000:0x3FA000:D
+0x4074E0@0x8A4000:0x3FA000:D
+0x409210@0x8A4000:0x3FA000:D
+0x4093B0@0x8A4000:0x3FA000:D
+0x40B3A0@0x8A4000:0x3FA000:D
+0x40CF80@0x8A4000:0x3FA000:D
+0x40E560@0x8A4000:0x3FA000:D
+0x40ED80@0x8A4000:0x3FA000:D
+0x4CD820@0x8A4000:0x3FA000:D
+0x4CF080@0x8A4000:0x3FA000:D
+0x503490@0x8A4000:0x3FA000:D
+0x507C30@0x8A4000:0x3FA000:D
+0x53EC10@0x8A4000:0x3FA000:D
+0x574010@0x8A4000:0x3FA000:D
+0x584BF0@0x8A4000:0x3FA000:D
+0x59AED0@0x8A4000:0x3FA000:D
+0x59B920@0x8A4000:0x3FA000:D
+0x59BD10@0x8A4000:0x3FA000:D
+0x5B3AD0@0x8A4000:0x3FA000:D
+0x5D0890@0x8A4000:0x3FA000:D
+0x5D29E0@0x8A4000:0x3FA000:D
+0x5D2D70@0x8A4000:0x3FA000:D
+0x5D4A40@0x8A4000:0x3FA000:D
+0x5D53C0@0x8A4000:0x3FA000:D
+0x6180D0@0x8A4000:0x3FA000:D
+0x619040@0x8A4000:0x3FA000:D
+0x619B60@0x8A4000:0x3FA000:D
+0x619C90@0x8A4000:0x3FA000:D
+0x7170C0@0x8A4000:0x3FA000:D
+0x72FF60@0x8A4000:0x3FA000:D
+0x730510@0x8A4000:0x3FA000:D
+0x747180@0x8A4000:0x3FA000:D
+0x74EA40@0x8A4000:0x3FA000:D
+0x74FCD0@0x8A4000:0x3FA000:D
+0x750050@0x8A4000:0x3FA000:D
+0x750430@0x8A4000:0x3FA000:D
+0x750460@0x8A4000:0x3FA000:D
+0x7587D0@0x8A4000:0x3FA000:D
+0x75E310@0x8A4000:0x3FA000:D
+0x761010@0x8A4000:0x3FA000:D
+0x761C90@0x8A4000:0x3FA000:D
+0x7647B0@0x8A4000:0x3FA000:D
+0x7EC9D0@0x8A4000:0x3FA000:D
+0x7ED0F0@0x8A4000:0x3FA000:D
+0x7ED2D0@0x8A4000:0x3FA000:D
+0x7ED4F0@0x8A4000:0x3FA000:D
+0x7ED540@0x8A4000:0x3FA000:D
+0x7ED590@0x8A4000:0x3FA000:D
+0x7F2AB0@0x8A4000:0x3FA000:D
+0x7F2E70@0x8A4000:0x3FA000:D
+0x7F3820@0x8A4000:0x3FA000:D
+0x8046E0@0x8A4000:0x3FA000:D
+0x807970@0x8A4000:0x3FA000:D
+0x80A510@0x8A4000:0x3FA000:D
+0x579330@0x8A4000:0x3FA000:D
+0x74E150@0x8A4000:0x3FA000:D
+0x7C7B90@0x8A4000:0x3FA000:D
+0x7C8060@0x8A4000:0x3FA000:D
+0x40C520@0x8A4000:0x3FA000:D
+0x48B570@0x8A4000:0x3FA000:D
+0x4D4410@0x8A4000:0x3FA000:D
+0x4E0EE0@0x8A4000:0x3FA000:D
+0x4EE940@0x8A4000:0x3FA000:D
+0x4FA0C0@0x8A4000:0x3FA000:D
+0x576FE0@0x8A4000:0x3FA000:D
+0x589190@0x8A4000:0x3FA000:D
+0x541490@0x8A4000:0x3FA000:D
+0x57DB20@0x8A4000:0x3FA000:D
+0x57E240@0x8A4000:0x3FA000:D
+0x580800@0x8A4000:0x3FA000:D
+0x580E00@0x8A4000:0x3FA000:D
+0x5825D0@0x8A4000:0x3FA000:D
+0x582630@0x8A4000:0x3FA000:D
+0x584960@0x8A4000:0x3FA000:D
+0x586520@0x8A4000:0x3FA000:D
+
+# Out-parameters in the caller's frame (a Rust caller places them elsewhere): CMenuManager::ProcessMenuOptions'
+# bool* goBack, _rwD3D9RWGetRenderState's value.
+0x576FE0@arg1:1:RW
+0x7FD810@arg1:4:W
+
+# _rwStreamReadChunkHeader stores each non-NULL output whole (0x7ED19E..0x7ED1CC)
+0x7ED0F0@arg1:4:W
+0x7ED0F0@arg2:4:W
+0x7ED0F0@arg3:4:W
+0x7ED0F0@arg4:4:W
