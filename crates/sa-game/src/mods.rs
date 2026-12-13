@@ -364,6 +364,12 @@ fn rw_index(modes: &[display::Mode], w: u32, h: u32) -> Option<i32> {
     Some(1 + ((RW_FORMATS - 1) * modes.len() + i) as i32)
 }
 
+/// RW's index of a size added while the game runs ([`display::late_modes`]): after the adapter's X8R8G8B8 modes.
+fn rw_late_index(modes: &[display::Mode], w: u32, h: u32) -> Option<i32> {
+    let j = display::late_modes().iter().position(|m| (m.0, m.1) == (w, h))?;
+    Some(1 + (RW_FORMATS * modes.len() + j) as i32)
+}
+
 /// The mode the adapter lists besides the display's own when none of those is one the original's list offers.
 const MENU_PLACEHOLDER_MODE: display::Mode = (1024, 768, 60);
 
@@ -447,7 +453,8 @@ pub fn after_select() {
 }
 
 /// A video mode requested after the settings phase, applied at the start of a main-loop iteration as the menu's
-/// resolution change, when the adapter lists the size (the RW mode list is built once, when RW opens).
+/// resolution change. A size the adapter did not list when RW built its mode list (the window or the page resized)
+/// is added to the adapter's 32-bit modes and RW reads its list again ([`sa_rwcore::d3d9sys::rebuild_mode_list`]).
 pub fn frame_boundary() {
     watch_world_points();
     let Some(req) = with_host(|h| {
@@ -466,14 +473,26 @@ pub fn frame_boundary() {
         return;
     }
     let modes = display::adapter_modes();
-    let Some(idx) = rw_index(&modes, req.width, req.height) else {
-        println!(
-            "sa-game: mods: video mode {}x{} is not in the adapter's mode list (built when the game started): not applied",
-            req.width, req.height
-        );
-        return;
+    let late = |modes: &[display::Mode]| rw_late_index(modes, req.width, req.height);
+    let idx = match rw_index(&modes, req.width, req.height).or_else(|| late(&modes)) {
+        Some(i) => i,
+        None => {
+            if display::add_late_mode((req.width, req.height, 60)).is_none() {
+                println!(
+                    "sa-game: mods: video mode {}x{}: the adapter lists {} added sizes already: not applied",
+                    req.width,
+                    req.height,
+                    display::MAX_LATE_MODES
+                );
+                return;
+            }
+            sa_rwcore::d3d9sys::rebuild_mode_list();
+            let Some(i) = late(&modes) else { return };
+            println!("sa-game: mods: video mode {}x{} added to the adapter's modes (RW mode {i})", req.width, req.height);
+            i
+        }
     };
-    let m = modes.iter().find(|m| (m.0, m.1) == (req.width, req.height)).copied().unwrap_or((0, 0, 0));
+    let m = modes.iter().chain(display::late_modes().iter()).find(|m| (m.0, m.1) == (req.width, req.height)).copied().unwrap_or((0, 0, 0));
     let menu = if listed(m) {
         idx
     } else {

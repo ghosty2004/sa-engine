@@ -4,7 +4,7 @@
 //! ```toml
 //! resolution = "auto"     # "auto" (the desktop / canvas) or "WIDTHxHEIGHT", e.g. "1920x1080"
 //! fullscreen = false      # natively: full screen instead of a window
-//! follow_resize = true    # with "auto": follow the window / canvas when it changes size (when the adapter lists it)
+//! follow_resize = true    # with "auto": follow the window / canvas when it changes size
 //! ```
 //!
 //! A missing file is written with the defaults. The game applies the mode through its own video-mode selection

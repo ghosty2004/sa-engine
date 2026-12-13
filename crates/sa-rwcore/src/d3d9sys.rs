@@ -700,6 +700,14 @@ pub fn release_video_memory() -> u32 {
     1
 }
 
+/// The adapter's mode list read again while the device runs (the platform lists more modes than when RW opened):
+/// the mode total ([`count_modes`]) and the list (0x7F7540) as `_rwD3D9System`'s OPEN and the first mode query
+/// build them. Modes the adapter enumerates after the earlier ones keep the earlier modes' indices.
+pub fn rebuild_mode_list() {
+    count_modes();
+    build_mode_list_call();
+}
+
 /// Sums the adapter's mode counts of the three list formats into 0xC9BEE0.
 fn count_modes() {
     adapter_information().mode_count().write(0);

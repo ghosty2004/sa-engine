@@ -161,6 +161,8 @@ The video mode (M1, `crates/sa-game/src/mods.rs`): the D3D9 adapter (platform la
 plus the requested size instead of its fixed table; a size the original's mode list offers (4:3, 5:4, 5:3, 16:10)
 becomes the menu's video mode as `gta_sa.set` would hold it, any other (16:9, ...) takes `psSelectDevice`'s other
 original path (`IsVMNotSelected` clear, `gCurrentVideoMode` = the mode), the menu then naming the closest listed mode.
+A size requested while the game runs (a resize) that the adapter did not list is added after its X8R8G8B8 modes, and
+RW's own mode-list builder (0x7F7540) runs again, so the modes it numbered before keep their indices.
 No port body changes. A different video mode is a different game input (screen size and aspect reach the camera and
 the HUD): its reference is the original at the same mode, not the 800x600 run (WORKLOG, MOD-2 M1).
 

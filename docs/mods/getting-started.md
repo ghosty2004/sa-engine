@@ -165,9 +165,9 @@ video memory) as the menu's video mode, exactly as `gta_sa.set` holds the player
 them) through the original's first-run path (`IsVMNotSelected` clear, `gCurrentVideoMode` = the mode), with the
 menu's resolution row naming the closest listed mode (the original's menu cannot show other sizes). Natively the
 window opens at the size (no stretching); in the browser the canvas's drawing buffer takes the size and the page fits
-the canvas to its aspect. A request after the start (a resize) is applied as the menu's resolution change when the
-adapter lists the size: the mode list is built once when the game starts, so the browser canvas does not follow a
-page resize at run time (the image is scaled until the next start).
+the canvas to its aspect. A request after the start (a resize) is applied as the menu's resolution change; a size the
+adapter did not list is added after its 32-bit modes and RW reads its mode list again (the earlier modes keep their
+indices), so the window and the browser canvas follow a resize while the game runs.
 
 Without the mod nothing changes: the adapter keeps its fixed table and the game its first-run default, 800x600.
 

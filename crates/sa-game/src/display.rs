@@ -9,6 +9,8 @@
 //!   `GetAdapterDisplayMode`, [`adapter_modes`], [`adapter_desktop`]): the fixed tables, unless a mod requested a
 //!   video mode ([`set_adapter`], feature `mods`); then the reported display's modes plus the requested size. A
 //!   build or run without such a mod sees exactly the fixed tables (the deterministic runs and the oracle use them).
+//!   A size a mod requests while the game runs ([`add_late_mode`]: the window or the page changed size) is listed
+//!   after them in the 32-bit format only, so the modes RW already numbered keep their indices.
 //!
 //! The window backend also installs how a requested video mode is shown ([`set_window_apply`]): natively the window
 //! is resized to it (or made full screen).
@@ -37,6 +39,10 @@ impl Display {
 
 static REPORTED: Mutex<Option<Display>> = Mutex::new(None);
 static ADAPTER: Mutex<Option<Display>> = Mutex::new(None);
+static LATE: Mutex<Vec<Mode>> = Mutex::new(Vec::new());
+
+/// At most this many sizes are added while the game runs.
+pub const MAX_LATE_MODES: usize = 32;
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -71,6 +77,26 @@ pub fn set_adapter(display: Display) {
 /// The modes the adapter lists (per colour format; `dx` decides which formats have modes).
 pub fn adapter_modes() -> Vec<Mode> {
     lock(&ADAPTER).as_ref().map_or_else(|| dx::ADAPTER_MODES.to_vec(), |d| d.modes.clone())
+}
+
+/// The sizes added while the game runs, in order: the adapter lists them after [`adapter_modes`] in the 32-bit format.
+pub fn late_modes() -> Vec<Mode> {
+    lock(&LATE).clone()
+}
+
+/// Adds `mode` to the adapter's 32-bit modes while the game runs (a size neither list has yet); returns its position
+/// in [`late_modes`], `None` when it was listed already or [`MAX_LATE_MODES`] are.
+pub fn add_late_mode(mode: Mode) -> Option<usize> {
+    let size = (mode.0, mode.1);
+    if adapter_modes().iter().any(|m| (m.0, m.1) == size) {
+        return None;
+    }
+    let mut late = lock(&LATE);
+    if late.iter().any(|m| (m.0, m.1) == size) || late.len() >= MAX_LATE_MODES {
+        return None;
+    }
+    late.push(mode);
+    Some(late.len() - 1)
 }
 
 /// The adapter's desktop mode (`GetAdapterDisplayMode`).
@@ -110,5 +136,13 @@ mod tests {
         let d = reported();
         assert_eq!(d.modes, vec![(1920, 1080, 144), (800, 600, 75)]);
         assert_eq!(adapter_modes(), dx::ADAPTER_MODES.to_vec());
+    }
+
+    #[test]
+    fn late_modes_are_new_sizes_only() {
+        assert_eq!(add_late_mode((800, 600, 60)), None);
+        assert_eq!(add_late_mode((1111, 777, 60)), Some(0));
+        assert_eq!(add_late_mode((1111, 777, 75)), None);
+        assert_eq!(late_modes(), vec![(1111, 777, 60)]);
     }
 }

@@ -102,8 +102,18 @@ pub const ADAPTER_MODES: [(u32, u32, u32); 7] =
 /// The desktop mode (`GetAdapterDisplayMode`): width, height, refresh, format.
 pub const DESKTOP_MODE: [u32; 4] = [1920, 1080, 60, 0x16];
 
+/// The modes of `format`: the adapter's in X8R8G8B8 and R5G6B5, then in X8R8G8B8 the sizes added while the game
+/// runs ([`crate::display::late_modes`]; RW enumerates that format last, so the earlier modes keep their indices).
 fn modes_for(format: u32) -> Vec<(u32, u32, u32)> {
-    if format == 0x16 || format == 0x17 { crate::display::adapter_modes() } else { Vec::new() }
+    match format {
+        0x16 => {
+            let mut m = crate::display::adapter_modes();
+            m.extend(crate::display::late_modes());
+            m
+        }
+        0x17 => crate::display::adapter_modes(),
+        _ => Vec::new(),
+    }
 }
 
 /// `D3DCAPS9` (0x130 bytes) of the native device, as `(offset, value)`: a hardware T&L device
