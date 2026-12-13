@@ -6008,3 +6008,18 @@
 - Verified: native `mod-join.sh` with `vplate|1|SAMPRS12` and `vwindows` on a Sultan: the rear plate reads
   SAMPRS12 in the game's plate font, the side windows disappear and come back; sa-access and sa-mod-host tests,
   workspace check.
+
+## 2026-12-13 — MOD-2 M5: expect checks, F4 on the mod host, DLL suite, crash hunt
+
+- `mod-join.sh`: `expect|client|SECS|REGEX` / `expect|server|SECS|REGEX` (and `mark`) check the logs written since
+  the last action; each is a goal.txt step. `tools/e2e/samp/feat.cmds` starts samp-rs's FEAT-A scenario as a
+  command list: F4, its line, the death that goes to class selection, the spawn after it (8/8 PASS).
+- samp-rs: the hosted client polls F4 like the DLL client's `f4_tick`; `KEY_F4` / `F4_LINE` shared in
+  `crate::death`. The mod reads F4 as held this frame (samp's GetAsyncKeyState also reports a press since its last
+  call).
+- DLL host's Wine suite once (samp-rs-ab.sh, lane 1, samp_client.dll from this branch): join, world, parity, keys,
+  objects, remote-sync, adapter, deathmenu, enex, floor, samp-models, trains: all exit 0, every command
+  acknowledged, no crash file.
+- Crash hunt defined and closed: soak.sh defaults, all four runs CLEAN (target/a147-soak, target/a147-soak2).
+- Verified: writer gate 0 failures (base 455f14f5); verify-all a147-m5 IDENTICAL 13/13 (lane 1); samp-rs workspace
+  tests; mod-join feat.cmds 8/8.

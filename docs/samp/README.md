@@ -65,6 +65,11 @@ player stands, walks and sprints on floors of SA:MP's and stock models high abov
 moves, and slides after stopping on each floor, and `--frames` checks from the mod's own per-frame dump that the
 player picks up and loses speed on the objects as on the street (the game option `StandingSpeedClamp` off).
 
+The crash hunt is defined as one soak.sh run with its defaults (four gamemodes, 15 minutes each, `SEED=1`) in
+which every run ends CLEAN. Run on 2026-12-13 (sa-game with the API 1.21 samp mod): sampcov, gungame, derby and
+simpletdm CLEAN, 0 crash reports, 0 panics, 1327-1497 commands each (the first sampcov run was cut by the script
+being edited while it ran and was run again alone). RPCs the hosted client logged as not applied: 17, 35, 55, 133.
+
 Soak and crash hunt: `tools/e2e/samp/soak.sh [OUT]` (default `target/samp-soak`) runs the samp mod headless against
 the same private server copy for `MINUTES` (default 15) per run, one run per gamemode in `RUNS` (default `sampcov
 gungame derby simpletdm`: our coverage gamemode, then the server's own with `sampcov.pwn` as a filterscript beside
@@ -101,10 +106,10 @@ the walk seen by the server, with `BOT=1` samp-bot streamed in and removed) and 
 |---|---|---|---|
 | join / goal (`BOT=1`) | PASS 6/6 | PASS 6/6 | PASS |
 | connect screen + approval prompt (`UX=1`) | PASS 4/4 | not scripted (the page gets no Enter) | - |
-| world (`SCENARIO=world`, `FRAMES=7000`) | PASS | - | PASS |
+| world (`SCENARIO=world`, `FRAMES=7000`) | PASS | - | PASS (also 2026-12-13) |
 | parity (`SCENARIO=parity`, `FRAMES=7000`) | PASS | - | PASS |
 | keys (`SCENARIO=keys`) | PASS | - | PASS |
-| objects, remote-sync, adapter, deathmenu, trains (`npc_trains`), enex, floor, samp-models (`CMDS=`, `FRAMES=7000`) | PASS 4/4 each | - | remote-sync PASS |
+| objects, remote-sync, adapter, deathmenu, trains (`npc_trains`), enex, floor, samp-models (`CMDS=`, `FRAMES=7000`) | PASS 4/4 each | - | PASS each (2026-12-13) |
 | samp-rs's feature scenarios as command lists with `expect|` checks (`CMDS=tools/e2e/samp/feat.cmds`: FEAT-A's F4 so far, 2026-12-13) | PASS 8/8 | - | (samp-rs `feata.sh`) |
 
 Fixed on the way: the browser's fuel meter charged every loop iteration for all operators up to the next loop
