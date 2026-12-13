@@ -29,6 +29,8 @@ thread_local! {
     static SESSION: std::cell::Cell<*mut Session> = const { std::cell::Cell::new(std::ptr::null_mut()) };
     /// The message of the unported callee that left the current iteration (see [`recover`]).
     static BLOCKED: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// The user documents folder the boot starts with ([`add_document`]).
+    static DOCUMENTS: RefCell<MemFs> = RefCell::new(MemFs::default());
     /// The shared front end's input pipeline (borrowed only briefly: never across an iteration, which may leave
     /// through a JS exception).
     static FRONT: RefCell<FrontEnd> = RefCell::new(FrontEnd::new(false));
@@ -84,6 +86,13 @@ pub fn set_start_in_world() {
 #[wasm_bindgen]
 pub fn add_game_file(path: &str, id: u32, size: f64) {
     crate::platform::webfs::add(path, id, size as u64);
+}
+
+/// Puts `data` at `path` (relative to the user documents folder, e.g. `GTA San Andreas User Files/GTASAsf1.b`) of the
+/// browser-memory documents folder the boot starts with: saves for the evidence runs (`?documents=1`).
+#[wasm_bindgen]
+pub fn add_document(path: &str, data: &[u8]) {
+    DOCUMENTS.with_borrow_mut(|d| d.insert(path, data.to_vec()));
 }
 
 /// Creates the GPU device on `canvas` (WebGPU, else WebGL2) and installs it as the window the game's
@@ -213,7 +222,7 @@ pub fn boot() -> Result<(), JsValue> {
     }
     let s = crate::app::boot_with(
         Box::new(game),
-        Box::new(MemFs::default()),
+        Box::new(DOCUMENTS.take()),
         crate::arena::Image::Builtin,
         &format!("your game folder ({} files)", crate::platform::webfs::count()),
         "browser memory (not kept)",

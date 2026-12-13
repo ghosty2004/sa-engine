@@ -502,6 +502,8 @@ self.onmessage = async (ev) => {
           sa.add_game_file(f.path, id, f.size);
         }
         console.log(`${files.length} game files registered`);
+        for (const d of m.documents || []) sa.add_document(d.path, new Uint8Array(d.data));
+        if (m.documents?.length) console.log(`${m.documents.length} user documents in browser memory`);
         io.stacks = !!m.ioStacks;
         if (m.cacheMb) MAX_BLOCKS = Math.max(64, Math.round(m.cacheMb * 4));
         if (m.ioSab) sync = { hdr: new Int32Array(m.ioSab, 0, 4), data: new Uint8Array(m.ioSab, 16) };

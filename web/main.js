@@ -244,10 +244,13 @@ async function start(files) {
   if (params.get('mods')) env.SA_MODS = params.get('mods');
   // the UDP proxy the mods' sockets go through (?proxy=ws://..., sa-udp-proxy; default ws://127.0.0.1:7781)
   if (params.get('mods') && params.get('proxy')) env.SA_MODS_PROXY = params.get('proxy');
+  // ?documents=1: the user documents folder starts with the files of tools/web/serve.sh --documents DIR (saves for
+  // evidence runs); otherwise it starts empty. Either way it lives in browser memory only.
+  const documents = params.get('documents') === '1' ? await servedDocuments() : [];
   const audioOut = await initAudio();
   const off = canvas.transferControlToOffscreen();
-  const transfer = loaderPort ? [off, loaderPort] : [off];
-  worker.postMessage({ type: 'start', canvas: off, files, loaderPort, ioSab, ioStacks: params.get('io_stacks') === '1', cacheMb: Number(params.get('cache_mb') || 0), env, audio: audioOut, audioTap: params.get('audiotap') === '1', startInWorld: $('inworld').checked, backend: params.get('backend') ?? '', display: displaySize() }, transfer);
+  const transfer = [off, ...(loaderPort ? [loaderPort] : []), ...documents.map((d) => d.data)];
+  worker.postMessage({ type: 'start', canvas: off, files, documents, loaderPort, ioSab, ioStacks: params.get('io_stacks') === '1', cacheMb: Number(params.get('cache_mb') || 0), env, audio: audioOut, audioTap: params.get('audiotap') === '1', startInWorld: $('inworld').checked, backend: params.get('backend') ?? '', display: displaySize() }, transfer);
   canvas.focus();
 }
 
@@ -275,6 +278,14 @@ async function served() {
   const r = await fetch('game-index.json');
   const idx = await r.json();
   return gameFiles(idx.map((f) => ({ path: f.path, size: f.size, mtime: f.mtime, url: 'game/' + f.path.split('/').map(encodeURIComponent).join('/') })));
+}
+// the user documents tools/web/serve.sh --documents serves: [{ path, data (ArrayBuffer) }]
+async function servedDocuments() {
+  const idx = await (await fetch('documents-index.json')).json();
+  return Promise.all(idx.map(async (f) => ({
+    path: f.path,
+    data: await (await fetch('documents/' + f.path.split('/').map(encodeURIComponent).join('/'))).arrayBuffer(),
+  })));
 }
 fetch('game-index.json').then((r) => r.ok ? r.json() : []).then((idx) => {
   if (idx.length) {

@@ -8,6 +8,10 @@ every file). The game files never leave this machine: the server refuses any non
 With --mods DIR (MOD-2), the mod folders in DIR (each with mod.toml and its .wasm, from mods/build.sh or
 examples/mods/build.sh) are served under /mods/ for the page's ?mods=NAME,... (sa-game built with FEATURES=mods).
 
+With --documents DIR, the files in DIR (a user documents folder, e.g. `GTA San Andreas User Files/GTASAsf1.b`) are
+served under /documents/ with /documents-index.json: the page's ?documents=1 starts the game with them in its
+browser-memory documents folder (saves for evidence runs).
+
 Every file of /game-index.json carries its mtime: the page's persistent cache (RENDER-2 R2a, web/loader.js) keys its
 blocks by path, size and mtime, so a changed file is fetched again.
 
@@ -38,7 +42,8 @@ WEB = os.path.join(ROOT, "web")
 
 def game_index(game):
     out = []
-    for d, _, files in os.walk(game):
+    # symlinked folders too (a view of an install, e.g. one without gta_sa.exe)
+    for d, _, files in os.walk(game, followlinks=True):
         for f in files:
             p = os.path.join(d, f)
             rel = os.path.relpath(p, game).replace(os.sep, "/")
@@ -74,6 +79,8 @@ class Handler(SimpleHTTPRequestHandler):
     game = None
     index = b"[]"
     mods = None
+    documents = None
+    documents_index = b"[]"
 
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=Handler.web, **kw)
@@ -98,8 +105,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
-        if url.path == "/game-index.json":
-            body = Handler.index
+        if url.path in ("/game-index.json", "/documents-index.json"):
+            body = Handler.index if url.path == "/game-index.json" else Handler.documents_index
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -110,16 +117,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_game(urllib.parse.unquote(url.path[len("/game/"):]))
             return
         if url.path.startswith("/mods/"):
-            self.send_mod(urllib.parse.unquote(url.path[len("/mods/"):]))
+            self.send_file(Handler.mods, urllib.parse.unquote(url.path[len("/mods/"):]))
+            return
+        if url.path.startswith("/documents/"):
+            self.send_file(Handler.documents, urllib.parse.unquote(url.path[len("/documents/"):]))
             return
         super().do_GET()
 
-    def send_mod(self, rel):
+    def send_file(self, root, rel):
+        """A whole file of the --mods / --documents folder `root`."""
         rel = posixpath.normpath(rel)
-        if Handler.mods is None or rel.startswith("..") or rel.startswith("/"):
-            self.send_error(404, "no --mods folder")
+        if root is None or rel.startswith("..") or rel.startswith("/"):
+            self.send_error(404, "no such folder served")
             return
-        path = os.path.join(Handler.mods, *rel.split("/"))
+        path = os.path.join(root, *rel.split("/"))
         if not os.path.isfile(path):
             self.send_error(404)
             return
@@ -183,6 +194,7 @@ def main():
     ap.add_argument("--bind", default="127.0.0.1")
     ap.add_argument("--game", help="your GTA San Andreas folder (served to this machine only)")
     ap.add_argument("--mods", help="a folder of mod folders (MOD-2), served under /mods/ for the page's ?mods=NAME,...")
+    ap.add_argument("--documents", help="a user documents folder the page's ?documents=1 starts with (saves)")
     ap.add_argument("--web", help="serve this directory instead of web/ (a saved build of the page)")
     ap.add_argument("--throttle-rtt", type=float, default=0, help="milliseconds each /game/ request waits (slow link)")
     ap.add_argument("--throttle-mbit", type=float, default=0, help="shared bandwidth of /game/ answers in Mbit/s")
@@ -202,6 +214,11 @@ def main():
         if not os.path.isdir(a.mods):
             sys.exit(f"serve.py: --mods {a.mods} is not a folder")
         Handler.mods = os.path.abspath(a.mods)
+    if a.documents:
+        if not os.path.isdir(a.documents):
+            sys.exit(f"serve.py: --documents {a.documents} is not a folder")
+        Handler.documents = os.path.abspath(a.documents)
+        Handler.documents_index = json.dumps(game_index(Handler.documents)).encode()
     if not os.path.isfile(os.path.join(Handler.web, "pkg", "sa_game.js")):
         print("serve.py: web/pkg is missing: run tools/web/build.sh first", file=sys.stderr)
     srv = ThreadingHTTPServer((a.bind, a.port), Handler)
