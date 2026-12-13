@@ -1,14 +1,15 @@
 """READ-1 (ADR-006): rewrite raw field accesses with literal offsets into the typed views' accessors.
 
-    python3 -I tools/read1/convert.py [--dry] [--var NAME=View ...] CRATE-or-FILE...
+    python3 -I tools/read1/convert.py [--dry] [--report] [--no-propagate] [--var NAME=View ...] CRATE-or-FILE...
 
 A CRATE (`sa-veh`) means every port file of `crates/CRATE/src` (not the generated ones, views.rs, bindings.rs,
 hooks.rs, lib.rs). What it rewrites, inside each `fn`:
 
 - `rd::<T>(B, OFF)` / `wr::<T>(B, OFF, V)` (T a primitive or `GPtr<u8>`) where B's class is known and the views have a
   field of that type exactly at OFF (through bases, nested views and arrays): `view.field().read()` / `.write(v)`;
-  signedness casts, flags words (`.bits()`, `from_bits_retain`), `bool` bytes (`read_raw`) and pointer fields
-  (`GPtr::<u8>::from(f.read())`, `f.set_raw(p)`) included;
+  signedness casts, flags words (`.bits()`, `from_bits_retain`), `bool` bytes (`read_raw`), pointer fields
+  (`GPtr::<u8>::from(f.read())`, `f.set_raw(p)`) and dword moves of floats (`f.bits().read()`, a stored float
+  constant as its literal: `wr::<u32>(this, 0xC4, 0x447A_0000)` -> `cam.distance().write(1000.0)`) included;
 - byte tests and updates of a flags word (`rd::<u8>(B, OFF) & 0x20 != 0`, `wr::<u8>(B, OFF, rd(..) | 1)`) into
   `byte_intersects` / `byte_insert` / `byte_remove` with the named flags, bit-field tests (`>> 3`, `& 0xF8 == 0x28`)
   into the views' `Bits` accessors, whole-word flag tests into `contains` / `update`;
@@ -18,7 +19,11 @@ hooks.rs, lib.rs). What it rewrites, inside each `fn`:
 Where B's class comes from, per function: `this` from the hook's `this = "CX"` / `name = "CX::..."` or, failing that,
 from the file's one hooked class; `self.ptr()` / `self.into()` in an `impl View` block; the other `GPtr<u8>` parameters
 and `let` locals from gta-reversed's signature of the hooked function / of the called function (`CPed* ped` -> Ped,
-by position; the catalogue's catalog/functions.csv points at the source file); `--var NAME=View` for the rest. A
+by position; the catalogue's catalog/functions.csv points at the source file); parameters and locals that already
+are views (`ped: Ped`, `let m = ped.matrix().get().ptr()`); the pointer parameters of an unhooked helper from what
+its call sites in the crate pass (one definition of that name in the crate, every typed call site agreeing; two
+rounds, `--no-propagate` turns it off); a helper that only returns a typed pointer field types its callers' lets;
+`type Ptr = GPtr<u8>;` aliases count as plain pointers; `--var NAME=View` for the rest. A
 `let <name> = View::from(param);` goes at the top of a function that converted something. Accesses with no exact
 field stay as they are, as do closures that rebind a base name and functions that reassign it.
 
@@ -26,6 +31,9 @@ The result is meant to compile to the same machine code: prove it with
 `python3 -I tools/verify/codegen_same.py --base HEAD FILE...` over every rewritten file (differences must be register
 allocation, block order, inlining or closure-capture layout with the same loads and stores), then the writer gate
 and `tools/verify/rawoffsets.py --write-baseline`. Gta-reversed's sources are read from $SA_ROOT/re/gta-reversed.
+
+`--report` lists what is left, largest first: `untyped CLASS` = accesses on bases with no known class inside a hook
+of CLASS (`-` = no hook), `field VIEW` = accesses on a typed base where VIEW has no field of that type there.
 """
 import glob
 import os
@@ -304,6 +312,8 @@ def read_expr(acc, ft, want):
         return acc + f'.read().bits()\u27e6{ft}\u27e7'
     if ft == 'bool' and want == 'u8':
         return acc + '.read_raw()'
+    if ft == 'f32' and want in ('u32', 'i32'):
+        return acc + '.bits().read()' + (' as i32' if want == 'i32' else '')
     return None
 
 
@@ -319,7 +329,36 @@ def write_expr(acc, ft, want, val):
         return acc + f'.write({ft}::from_bits_retain({val}))' if flags_usable(ft) else None
     if ft == 'bool' and want == 'u8':
         return acc + f'.write_raw({val})'
+    if ft == 'f32' and want in ('u32', 'i32'):
+        fl = float_literal(val)
+        if fl:
+            return acc + f'.write({fl})'
+        lit = literal_as(val, 'u32') if want == 'i32' else val
+        return acc + (f'.bits().write({lit})' if lit is not None else f'.bits().write({paren(val)} as u32)')
     return None
+
+
+def float_literal(v):
+    """A u32 literal holding a float's bits, as the shortest float literal with the same bits, or None"""
+    import struct
+    m = re.fullmatch(r'\(?(0x[0-9A-Fa-f_]+|\d+)(?:u32|i32)?\)?', v.strip())
+    if not m:
+        return None
+    n = int(m.group(1).replace('_', ''), 0)
+    if n >> 32:
+        return None
+    x = struct.unpack('<f', struct.pack('<I', n))[0]
+    if x != x or x in (float('inf'), float('-inf')):
+        return None
+    for d in range(1, 10):
+        t = f'{x:.{d}g}'
+        if struct.pack('<f', float(t)) == struct.pack('<I', n):
+            break
+    from decimal import Decimal
+    t = format(Decimal(t), 'f')
+    if len(t) > 12:
+        return None
+    return t if '.' in t else t + '.0'
 
 
 def wrapped(v):
@@ -378,6 +417,18 @@ def snake(n):
 ACCESS = re.compile(r'(?<!::)\b(rd|wr)::<(f32|u32|i32|u16|i16|u8|i8|GPtr<u8>)>\(')
 
 
+MISSES = {}
+HINT = ['']
+
+
+WHERE, EXAMPLES = [''], {}
+
+
+def miss(key):
+    MISSES[key] = MISSES.get(key, 0) + 1
+    EXAMPLES.setdefault(key, set()).add(WHERE[0])
+
+
 def convert_span(src, bases, used_names):
     """Rewrite the accesses in src whose base is in bases ({expr: (view, name)}); returns (src, used views)."""
     out, pos, used, left = '', 0, set(), 0
@@ -396,7 +447,21 @@ def convert_span(src, bases, used_names):
                 x = chain_type(roots[pm.group(2)], pm.group(3))
                 if x:
                     bases[base] = (x, pm.group(1) + '.get()')
-        if base not in bases or not re.fullmatch(r'0x[0-9A-Fa-f_]+|\d+', args[1]):
+            gm = re.fullmatch(r'((\w+)((?:\.\w+\(\d*\))+))\.get\(\)\.(?:ptr|into)\(\)', base)
+            if gm and gm.group(2) in roots:
+                x = chain_type(roots[gm.group(2)], gm.group(3))
+                if x and usable(x):
+                    bases[base] = (x, gm.group(1) + '.get()')
+            # a helper known to return a typed pointer field
+            hm2 = re.fullmatch(r'(\w+)\([\w.()]*\)', base)
+            if hm2 and DEFS.get((CRATE[0], hm2.group(1))) == 1 and RETS.get((CRATE[0], hm2.group(1))):
+                x = RETS[(CRATE[0], hm2.group(1))]
+                if usable(x):
+                    bases[base] = (x, f'{x}::from({base})')
+        if not re.fullmatch(r'0x[0-9A-Fa-f_]+|\d+', args[1]):
+            continue
+        if base not in bases:
+            miss(('untyped', base if re.fullmatch(r'\w+', base) else '<expr>' + base, HINT[0]))
             continue
         view, name = bases[base]
         off = int(args[1].replace('_', ''), 0)
@@ -419,6 +484,7 @@ def convert_span(src, bases, used_names):
                 used.add(base)
             else:
                 left += 1
+                miss(('field', view, f'{args[1]} {want}'))
                 continue
         if ' as ' in e and not e.startswith('\u27ea') and src[end:end + 1] in '.' and src[end:end + 1]:
             e = f'({e})'
@@ -601,6 +667,67 @@ def add_imports(src, path, orig=''):
     return '\n'.join(lines)
 
 
+CALLS, DEFS, CRATE, COLLECT, RETS = {}, {}, [''], [False], {}
+
+
+def record_return(fname, ret, body, bases):
+    """A helper that only returns a typed pointer field (`fn ped(t) -> GPtr<u8> { rd(t, 0x10) }`) returns that view"""
+    if not re.fullmatch(r'\s*->\s*(GPtr<u8>|' + '|'.join(ALIASES or ['GPtr<u8>']) + r')\s*', ret):
+        return
+    e = body.strip()
+    x = None
+    rm = re.fullmatch(r'rd::<GPtr<u8>>\((\w+), (0x[0-9A-Fa-f_]+|\d+)\)', e)
+    if rm and rm.group(1) in bases:
+        r = resolve(bases[rm.group(1)][0], int(rm.group(2).replace('_', ''), 0), 'GPtr<u8>')
+        if r and r[1].startswith('Option<'):
+            x = r[1][len('Option<'):-1]
+    cm = re.fullmatch(r'GPtr::<u8>::from\((\w+)((?:\.\w+\(\d*\))+)\.read\(\)\)', e)
+    if cm:
+        roots = {nm: vw for vw, nm in bases.values()}
+        if cm.group(1) in roots:
+            x = chain_type(roots[cm.group(1)], cm.group(2))
+    if x and x in V:
+        RETS[(CRATE[0], fname)] = x
+
+
+def record_calls(body, bases, fspec):
+    """Note which view each argument of a plain call `f(a, b)` is, by position, for propagate()"""
+    for cm in re.finditer(r'(?<![.\w:])(\w+)\(', body):
+        if cm.group(1) in ('if', 'while', 'match', 'return', 'Some', 'GPtr') or cm.group(1)[0].isupper():
+            continue
+        args, _ = args_of(body, cm.end() - 1)
+        for i, a in enumerate(args or ()):
+            a = a.strip()
+            v = bases[a][0] if a in bases else fspec.get(a)
+            CALLS.setdefault((CRATE[0], cm.group(1), i), set()).add(v)
+
+
+CRATE_ALIASES = {}
+
+
+def propagate(paths, spec):
+    """Type the pointer parameters of unhooked helpers from their call sites (two rounds, for helpers of helpers)"""
+    DEFS.clear()
+    for path in paths:
+        crate = path.split('crates/')[1].split('/')[0]
+        text = open(path).read()
+        for n in re.findall(r'\bfn (\w+)', text):
+            DEFS[(crate, n)] = DEFS.get((crate, n), 0) + 1
+        CRATE_ALIASES.setdefault(crate, set()).update(
+            re.findall(r'^pub(?:\([\w:]+\))? type (\w+) = (?:sa_core::)?GPtr<u8>;', text, re.M))
+    COLLECT[0] = True
+    CALLS.clear()
+    RETS.clear()
+    for _ in range(2):
+        for path in paths:
+            convert_path(path, spec, True)
+    COLLECT[0] = False
+    MISSES.clear()
+
+
+ALIASES = set()
+
+
 def convert_file(src, path, spec):
     total_left = 0
     # functions: header `fn name(...) ... {` at any indentation; body until the matching brace
@@ -611,6 +738,8 @@ def convert_file(src, path, spec):
         params, after = args_of(src, m.end() - 1)
         if params is None:
             continue
+        # `type Ptr = GPtr<u8>;` aliases are plain pointers
+        params = [re.sub(r':\s*(\w+)$', lambda q: ': GPtr<u8>' if q.group(1) in ALIASES else q.group(0), x) for x in params]
         brace = src.find('{', after)
         semi = src.find(';', after)
         if brace < 0 or (0 <= semi < brace):
@@ -649,6 +778,14 @@ def convert_file(src, path, spec):
                 for r, t in zip(rust, types):
                     if t and usable(t) and r.group(2) == 'GPtr<u8>' and r.group(1) not in fspec:
                         fspec[r.group(1)] = t
+        # a helper with no signature of its own: what every typed call site in the crate passes
+        fname = re.match(r'fn (\w+)', src[m.start():]).group(1)
+        if not am and DEFS.get((CRATE[0], fname)) == 1:
+            for i, q in enumerate(params):
+                pm = re.fullmatch(r'(?:mut )?(\w+): GPtr<u8>', q)
+                got = {v for v in CALLS.get((CRATE[0], fname, i), ()) if v}
+                if pm and pm.group(1) not in fspec and len(got) == 1:
+                    fspec[pm.group(1)] = got.pop()
         for p in params:
             pm = re.fullmatch(r'(?:mut )?(\w+): GPtr<u8>', p)
             if pm and pm.group(1) in fspec:
@@ -677,22 +814,49 @@ def convert_file(src, path, spec):
                 rv = SIGS.get(CALLEES[cm.group(1)], (None, None, None, None))[2]
                 if rv and usable(rv):
                     fspec[lm.group(1)] = rv
+            if cm and lm.group(1) not in fspec and DEFS.get((CRATE[0], cm.group(1))) == 1:
+                rv = RETS.get((CRATE[0], cm.group(1)))
+                if rv and usable(rv):
+                    fspec[lm.group(1)] = rv
         # locals bound with `let` in the body: inline `View::from(var)`
         for var, view in fspec.items():
             if var not in bases and re.search(r'\blet (?:mut )?' + var + r'\b(?:: GPtr<u8>)? =', body):
                 bases[var] = (view, f'{view}::from({var})')
+        # parameters and locals that already are views: `ped: Ped`, `let veh = Vehicle::from(..)`
+        typed = [(q.group(1), q.group(2)) for q in (re.fullmatch(r'(?:mut )?(\w+): (\w+)', p) for p in params) if q]
+        typed += re.findall(r'\blet (\w+) = ([A-Z]\w+)::from\(', body)
+        typed += re.findall(r'\blet (\w+): ([A-Z]\w+) =', body)
+        seen = {}
+        for var, view in typed:
+            seen.setdefault(var, set()).add(view)
+        for var, views in seen.items():
+            view = views.pop()
+            if views or view not in V or not usable(view) or len(re.findall(r'\blet (?:mut )?' + var + r'\b', body)) > 1:
+                continue
+            for e in (f'{var}.ptr()', f'{var}.into()'):
+                bases.setdefault(e, (view, var))
         # self in impl blocks
         if params and params[0] in ('self', 'mut self'):
             impl = re.findall(r'\nimpl (\w+) \{', src[:m.start()])
             if impl and impl[-1] in V:
                 for e in ('self.ptr()', 'self.into()'):
                     bases[e] = (impl[-1], 'self')
+        if COLLECT[0]:
+            record_calls(body, bases, fspec)
+            record_return(fname, src[after:brace], body, bases)
+        HINT[0] = hm.group(1) if hm else ''
+        WHERE[0] = f'{path}:{src.count(chr(10), 0, m.start()) + 1}'
         if not bases:
+            for am2 in ACCESS.finditer(body):
+                a2, _ = args_of(body, am2.end() - 1)
+                if a2 and len(a2) > 1 and re.fullmatch(r'0x[0-9A-Fa-f_]+|\d+', a2[1]):
+                    miss(('untyped', a2[0] if re.fullmatch(r'\w+', a2[0]) else '<expr>', HINT[0]))
             continue
         # closures that bind a base name as their own parameter keep their accesses
+        roots = {re.match(r'\w+', b).group(0) for b in bases if re.match(r'\w+', b)} - {'GPtr'}
         masked = {}
         for cm in re.finditer(r'\|([^|]*)\|\s*(?:->\s*[\w<>]+\s*)?\{', body):
-            if any(re.search(r'\b' + re.escape(b) + r'\s*:', cm.group(1)) for b in bases if re.fullmatch(r'\w+', b)):
+            if any(re.search(r'\b' + re.escape(b) + r'\s*:', cm.group(1)) for b in roots):
                 depth, k = 0, cm.end() - 1
                 while k < len(body):
                     depth += {'{': 1, '}': -1}.get(body[k], 0)
@@ -700,7 +864,7 @@ def convert_file(src, path, spec):
                         break
                     k += 1
                 masked[cm.start()] = k + 1
-        if any(re.search(r'\|([^|]*)\b' + re.escape(b) + r'\s*:[^|]*\|\s*[^{\s]', body) for b in bases if re.fullmatch(r'\w+', b)):
+        if any(re.search(r'\|([^|]*)\b' + re.escape(b) + r'\s*:[^|]*\|\s*[^{\s]', body) for b in roots):
             print(f'{path}: skip fn at {src.count(chr(10), 0, m.start()) + 1} (closure rebinding a base without braces)')
             continue
         keep = {}
@@ -736,7 +900,15 @@ def convert_file(src, path, spec):
     return res, total_left
 
 
-LETP = re.compile(r'let (?:mut )?(\w+) = GPtr::<u8>::from\(((\w+)((?:\.\w+\(\d*\))+))\.read\(\)\);')
+LETP = re.compile(r'let (?:mut )?(\w+) = (?:GPtr::<u8>::from\(((\w+)((?:\.\w+\(\d*\))+))\.read\(\)\)'
+                  r'|((\w+)((?:\.\w+\(\d*\))+))\.get\(\)\.(?:ptr|into)\(\));')
+
+
+def letp(m):
+    """(var, accessor chain, root, chain suffix) of a LETP match, whichever form it is"""
+    if m.group(2):
+        return m.group(1), m.group(2), m.group(3), m.group(4)
+    return m.group(1), m.group(5), m.group(6), m.group(7)
 
 
 def chain_type(view, chain):
@@ -765,14 +937,19 @@ def root_view(src, at, root):
         impl = re.findall(r'\nimpl (\w+) \{', src[:at])
         return impl[-1] if impl else None
     lets = re.findall(r'let ' + root + r' = (\w+)::from\(', src[:at])
-    return lets[-1] if lets else None
+    if lets:
+        return lets[-1]
+    # a parameter that is a view: the nearest `root: View` before the use
+    ps = re.findall(r'[(,]\s*' + root + r': ([A-Z]\w+)\s*[,)]', src[max(0, src.rfind('fn ', 0, at)):at])
+    return ps[-1] if ps and ps[-1] in V else None
 
 
 def pointer_lets(res):
     rules = []
     for m in LETP.finditer(res):
-        rv = root_view(res, m.start(), m.group(3))
-        x = chain_type(rv, m.group(4)) if rv else None
+        _, _, root, chain = letp(m)
+        rv = root_view(res, m.start(), root)
+        x = chain_type(rv, chain) if rv else None
         if x and usable(x):
             rules.append((x, '^' + re.escape(m.group(0)[m.group(0).index('= ') + 2:-1]) + '$'))
     return rules
@@ -782,9 +959,9 @@ def tidy_lets(res):
     """`let h = GPtr::<u8>::from(a.b().read());` whose every later use is `X::from(h)` -> `let h = a.b().get();`"""
     out = res
     for m in reversed(list(LETP.finditer(res))):
-        var = m.group(1)
-        rv = root_view(res, m.start(), m.group(3))
-        x = chain_type(rv, m.group(4)) if rv else None
+        var, acc, root, chain = letp(m)
+        rv = root_view(res, m.start(), root)
+        x = chain_type(rv, chain) if rv else None
         if not x:
             continue
         # the rest of the enclosing block (in `out`: edits so far all lie after this let)
@@ -802,13 +979,16 @@ def tidy_lets(res):
         # a later `let var` shadows: stop there
         sh = re.search(r'\blet (?:mut )?' + var + r'\b', tail)
         if sh:
+            # in a nested block the outer binding is still used after it: leave such lets alone
+            if tail[:sh.start()].count('{') != tail[:sh.start()].count('}'):
+                continue
             tail = tail[:sh.start()]
         uses = len(re.findall(r'\b' + var + r'\b', tail))
         wrapped = len(re.findall(r'\b' + x + r'::from\(' + var + r'\)', tail))
         if uses == 0 or uses != wrapped:
             continue
         new_tail = re.sub(r'\b' + x + r'::from\(' + var + r'\)', var, tail)
-        new_let = m.group(0).replace('GPtr::<u8>::from(' + m.group(2) + '.read())', m.group(2) + '.get()')
+        new_let = m.group(0)[:m.group(0).index(' = ')] + f' = {acc}.get();'
         out = out[:m.start()] + new_let + new_tail + out[m.end() + len(tail):]
     return out
 
@@ -888,7 +1068,11 @@ def convert_path(path, spec, dry):
     CALLEES = callee_addresses(path)
     DEPS.clear()
     DEPS.update(crate_deps(path.split('crates/')[1].split('/')[0]))
+    CRATE[0] = path.split('crates/')[1].split('/')[0]
     src = open(path).read()
+    ALIASES.clear()
+    ALIASES.update(re.findall(r'^(?:pub(?:\([\w:]+\))? )?type (\w+) = (?:sa_core::)?GPtr<u8>;', src, re.M))
+    ALIASES.update(CRATE_ALIASES.get(CRATE[0], ()))
     fspec = dict(spec)
     if 'this' not in fspec:
         c = file_class(src)
@@ -927,6 +1111,8 @@ def main():
             targets += crate_files(a) if os.path.isdir(f'{ROOT}/crates/{a}') else [a]
         i += 1
     os.chdir(ROOT)
+    if '--no-propagate' not in args:
+        propagate(targets, spec)
     changed = 0
     for t in targets:
         ch, left = convert_path(t, spec, dry)
@@ -934,6 +1120,14 @@ def main():
         if ch:
             print(f'{t}: rewritten ({left} accesses on typed bases left without an exact field)')
     print(f'convert: {changed} of {len(targets)} files {"would change" if dry else "rewritten"}')
+    if '--report' in args:
+        # what is left: accesses on bases with no class, and typed accesses whose view has no field there
+        groups = {}
+        for (k, a, b), n in MISSES.items():
+            g = (k, a if k == 'field' else (b or '-'))
+            groups[g] = groups.get(g, 0) + n
+        for (k, a), n in sorted(groups.items(), key=lambda x: -x[1])[:60]:
+            print(f'{n:6} {k:8} {a}')
 
 
 if __name__ == '__main__':
