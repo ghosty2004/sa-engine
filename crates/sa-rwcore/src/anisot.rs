@@ -2,7 +2,13 @@
 
 use sa_core::abi::HookReg;
 use sa_core::hook;
-use sa_core::mem::GPtr;
+use sa_core::mem::{GPtr, GlobalDesc};
+
+sa_core::globals! {
+    list ANISOT_GLOBALS;
+    /// The anisotropy plugin's offset in `RwTexture`
+    pub static ANISOT_TEXTURE_OFFSET @ 0xC92478: u32 = 0;
+}
 
 /// `RpAnisotTextureGetMaxAnisotropy(RwTexture*)` (0x748F50, cdecl, result in AL): the texture's
 /// extension byte at the plugin offset `[0xC92478]`, 0 for a NULL texture (`xor al, al`; the upper
@@ -13,7 +19,7 @@ pub fn texture_get_max_anisotropy(tex: GPtr<u8>) -> u8 {
     if tex.is_null() {
         return 0;
     }
-    let off = GPtr::<u32>::from_addr(0xC92478).read();
+    let off = ANISOT_TEXTURE_OFFSET.get();
     tex.byte_add(off as i32 as isize).read()
 }
 
@@ -35,10 +41,13 @@ pub fn texture_set_max_anisotropy(tex: GPtr<u8>, value: u32) -> GPtr<u8> {
     if tex.is_null() {
         return GPtr::NULL;
     }
-    let off = GPtr::<u32>::from_addr(0xC92478).read();
+    let off = ANISOT_TEXTURE_OFFSET.get();
     tex.byte_add(off as i32 as isize).write(value as u8);
     tex
 }
 
 /// This module's registrations.
 pub const HOOKS: &[HookReg] = &[HOOK_TEXTURE_GET_MAX_ANISOTROPY, HOOK_GET_MAX_SUPPORTED_MAX_ANISOTROPY, HOOK_TEXTURE_SET_MAX_ANISOTROPY];
+
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = ANISOT_GLOBALS;

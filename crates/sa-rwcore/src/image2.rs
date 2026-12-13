@@ -11,17 +11,30 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{RwError, copy_bytes, error2, g, module, p8, rd, rw_error_set, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr};
-use crate::raster::D3D9_RASTER_EXT_OFFSET;
+use crate::common::{
+    RwError, copy_bytes, error2, p8, rd, rw_error_set, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free,
+    rw_realloc, word, wr,
+};
+use crate::raster::{pixel_format, raster_format};
+use crate::texture::{STR_NULL, TEXTURE_REGISTRY, texture_globals};
+use crate::image::image_free_list;
+use crate::imagemod::{IMAGE_REGISTRY, image_globals};
+use crate::views::{RwImage, RwImageFormat};
+use sa_core::field::addr32 as a32;
+use sa_core::view::Field;
+use sa_core::views::{RwRaster, RwTexture};
 use sa_math::x87::X87;
-use crate::texture::{TEXTURE_MODULE, TEXTURE_REGISTRY};
-
-fn a32<T: sa_core::mem::GameData>(p: GPtr<T>) -> u32 {
-    p.addr() as u32
-}
 
 /// E_RW_STRING_TRUNCATION.
 const E_RW_TRUNCATED: u32 = 0x8000_001E;
+
+sa_core::globals! {
+    list IMAGE2_GLOBALS;
+    /// The empty string the texture read callbacks give a texture without a mask name
+    static EMPTY_STRING @ 0xC97904: u8 = 0;
+    /// `".dds"`, appended by `RwD3D9DDSTextureRead`
+    static DDS_EXTENSION @ 0x8E2B24: [u8; 5] = *b".dds\0";
+}
 
 use crate::bindings::image_allocate_pixels as rw_image_allocate_pixels;
 use crate::bindings::image_destroy as rw_image_destroy;
@@ -165,7 +178,7 @@ fn strncpy_checked(dst: GPtr<u8>, src: GPtr<u8>, n: u32) {
        recs = "grove-walk",
        note = "file reads (RwImageRead via 0x7F4690); the 1 KB stack palette may be partly unwritten by 0x7F44C0 before RwRasterSetFromImage reads it (port: zeros)")]
 pub fn rw_texture_default_read_callback(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(module(TEXTURE_MODULE), 0x1C) != 0 {
+    if texture_globals().mipmapping().read() != 0 {
         return texture_read_auto_mipmap(name, mask);
     }
     let mut name_buf = [0u8; 0x100];
@@ -175,7 +188,7 @@ pub fn rw_texture_default_read_callback(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<
     let mb: GPtr<u8> = GPtr::from_raw(&mut mask_buf).cast();
     let pb: GPtr<u8> = GPtr::from_raw(&mut pal_buf).cast();
     copy_name_and_mask(nb, mb, name, mask);
-    let cb = rd::<u32>(module(TEXTURE_MODULE), 0x30);
+    let cb = texture_globals().mipmap_name_callback().read();
     if cb != 0 {
         call_mipmap_name_cb(cb, nb, mb, 0, 4);
     }
@@ -201,11 +214,11 @@ pub fn rw_texture_default_read_callback(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<
         rw_image_destroy(p8(image));
         return GPtr::NULL;
     }
-    let cf = rd::<u8>(raster, 0x23);
+    let cf = RwRaster::from(raster).format().read();
     if cf & 0x60 != 0 {
         let bits = if cf & 0x40 != 0 { 4 } else { 8 };
         images_make_shared_palette(pb, 0, GPtr::from_raw(&mut image), 1, bits);
-        wr::<u32>(p8(image), 0x18, a32(pb));
+        word(RwImage::from(p8(image)).palette()).write(a32(pb));
     }
     rw_image_gamma_correct(p8(image));
     if rw_raster_set_from_image(raster, p8(image)).is_null() {
@@ -219,10 +232,10 @@ pub fn rw_texture_default_read_callback(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<
         return GPtr::NULL;
     }
     if mask.is_null() {
-        rw_texture_set_mask_name(t, p8(0xC97904));
+        rw_texture_set_mask_name(t, EMPTY_STRING.ptr().cast());
         return t;
     }
-    strncpy_checked(t.byte_add(0x30), mask, 0x20);
+    strncpy_checked(RwTexture::from(t).mask().ptr().cast(), mask, 0x20);
     t
 }
 
@@ -230,8 +243,8 @@ pub fn rw_texture_default_read_callback(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<
 /// otherwise.
 fn copy_name_and_mask(nb: GPtr<u8>, mb: GPtr<u8>, name: GPtr<u8>, mask: GPtr<u8>) {
     strncpy_checked(nb, name, 0x100);
-    wr::<u8>(mb, 0, 0);
-    if !mask.is_null() && rd::<u8>(mask, 0) != 0 {
+    mb.write(0);
+    if !mask.is_null() && mask.read() != 0 {
         strncpy_checked(mb, mask, 0x100);
     }
 }
@@ -239,21 +252,21 @@ fn copy_name_and_mask(nb: GPtr<u8>, mb: GPtr<u8>, name: GPtr<u8>, mask: GPtr<u8>
 /// The inline `RwTextureCreate(raster)` of the texture read callbacks, named `name` (NULL, with the
 /// raster destroyed, when the texture free list is exhausted).
 fn new_named_texture(raster: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
-    let t = rw_memory_alloc(p8(rd::<u32>(module(TEXTURE_MODULE), 8)), 0x30006);
+    let t = rw_memory_alloc(p8(word(texture_globals().texture_free_list()).read()), 0x30006);
     if t.is_null() {
         rw_raster_destroy(raster);
         return GPtr::NULL;
     }
-    wr::<u32>(t, 0x50, 0);
-    wr::<u8>(t, 0x51, 0x11);
-    wr::<u32>(t, 4, 0);
-    wr::<u8>(t, 0x10, 0);
-    wr::<u8>(t, 0x30, 0);
-    wr::<u32>(t, 0, a32(raster));
-    wr::<u32>(t, 0x54, 1);
-    wr::<u8>(t, 0x50, 1);
-    plugin_init_object(p8(TEXTURE_REGISTRY), t);
-    strncpy_checked(t.byte_add(0x10), name, 0x20);
+    RwTexture::from(t).filter_addressing().write(0);
+    RwTexture::from(t).addressing().write(0x11);
+    RwTexture::from(t).dict().clear();
+    Field::<u8>::at(RwTexture::from(t).name().ptr()).write(0);
+    Field::<u8>::at(RwTexture::from(t).mask().ptr()).write(0);
+    word(RwTexture::from(t).raster()).write(a32(raster));
+    RwTexture::from(t).ref_count().write(1);
+    RwTexture::from(t).filter().write(1);
+    plugin_init_object(TEXTURE_REGISTRY.ptr().cast(), t);
+    strncpy_checked(RwTexture::from(t).name().ptr().cast(), name, 0x20);
     t
 }
 
@@ -274,51 +287,53 @@ fn new_named_texture(raster: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes",
        note = "locks/unlocks the raster (D3D9 LockRect stream); writes the image pixels and palette")]
 pub fn d3d9_image_get_raster(img: GPtr<u8>, r: GPtr<u8>, _flags: u32) -> u32 {
-    let ext = r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize);
-    if rd::<u8>(ext, 0xA) & 0xF0 != 0 {
+    let raster_view = RwRaster::from(r);
+    let image = RwImage::from(img);
+    let ext = crate::raster::ext(r);
+    if ext.mip_flags().read() & 0xF0 != 0 {
         error_set_code(rw_error2(2, 0x8E2600));
         return 0;
     }
     let mut pixels_locked = 0u32;
     let mut palette_locked = 0u32;
-    if rd::<u8>(r, 0x22) & 2 == 0 {
+    if raster_view.private_flags().read() & 2 == 0 {
         rw_raster_lock(r, 0, 2);
         pixels_locked = 1;
     }
-    if rd::<u8>(r, 0x23) & 0x60 != 0 && rd::<u8>(r, 0x22) & 8 == 0 {
+    if raster_view.format().read() & 0x60 != 0 && raster_view.private_flags().read() & 8 == 0 {
         rw_raster_lock_palette(r, 2);
         palette_locked = 1;
     }
-    let d = rd::<i32>(img, 0xC);
+    let d = image.depth().read();
     if d == 0x20 {
         d3d9_image_get_raster32(img, r);
     } else if d == 8 {
-        if rd::<i32>(r, 0x14) == 8 && rd::<u8>(r, 0x23) & 0xF != 0 {
-            let stride = rd::<i32>(r, 0x18);
-            if rd::<i32>(img, 0x10) == stride && rd::<i32>(r, 0xC) == stride {
-                let n = rd::<i32>(r, 0x10).wrapping_mul(stride) as u32;
-                rep_movs(p8(rd::<u32>(img, 0x14)), p8(rd::<u32>(r, 4)), n);
-            } else if rd::<i32>(r, 0x10) > 0 {
+        if raster_view.depth().read() == 8 && raster_view.format().read() & 0xF != 0 {
+            let stride = raster_view.stride().read();
+            if image.stride().read() == stride && raster_view.width().read() == stride {
+                let n = raster_view.height().read().wrapping_mul(stride) as u32;
+                rep_movs(p8(word(image.cp_pixels()).read()), p8(word(raster_view.cp_pixels()).read()), n);
+            } else if raster_view.height().read() > 0 {
                 let mut y = 0i32;
                 loop {
-                    let src = rd::<i32>(r, 0x18).wrapping_mul(y).wrapping_add(rd::<i32>(r, 4));
-                    let dst = rd::<i32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(img, 0x14));
-                    rep_movs(p8(dst as u32), p8(src as u32), rd::<u32>(r, 0xC));
+                    let src = raster_view.stride().read().wrapping_mul(y).wrapping_add(word(raster_view.cp_pixels()).read() as i32);
+                    let dst = image.stride().read().wrapping_mul(y).wrapping_add(word(RwImage::from(img).cp_pixels()).read() as i32);
+                    rep_movs(p8(dst as u32), p8(src as u32), raster_view.width().read() as u32);
                     y += 1;
-                    if y >= rd::<i32>(r, 0x10) {
+                    if y >= raster_view.height().read() {
                         break;
                     }
                 }
             }
-            let pal = p8(rd::<u32>(r, 8));
+            let pal = p8(word(raster_view.palette()).read());
             if !pal.is_null() {
-                rep_movs(p8(rd::<u32>(img, 0x18)), pal, 0x400);
+                rep_movs(p8(word(image.palette()).read()), pal, 0x400);
             } else {
                 for i in 0..0x100isize {
-                    wr::<u8>(p8(rd::<u32>(img, 0x18)), i * 4, i as u8);
-                    wr::<u8>(p8(rd::<u32>(img, 0x18)), i * 4 + 1, i as u8);
-                    wr::<u8>(p8(rd::<u32>(img, 0x18)), i * 4 + 2, i as u8);
-                    wr::<u8>(p8(rd::<u32>(img, 0x18)), i * 4 + 3, 0xFF);
+                    wr::<u8>(p8(word(image.palette()).read()), i * 4, i as u8);
+                    wr::<u8>(p8(word(image.palette()).read()), i * 4 + 1, i as u8);
+                    wr::<u8>(p8(word(image.palette()).read()), i * 4 + 2, i as u8);
+                    wr::<u8>(p8(word(image.palette()).read()), i * 4 + 3, 0xFF);
                 }
             }
         } else {
@@ -338,13 +353,15 @@ pub fn d3d9_image_get_raster(img: GPtr<u8>, r: GPtr<u8>, _flags: u32) -> u32 {
 /// Rows `0..raster.height`, columns `0..raster.width` (both re-read every step as the original does):
 /// `dst(raster row, u16) = f(src(image row, 4 bytes per pixel))`.
 fn convert_rows(r: GPtr<u8>, img: GPtr<u8>, mut f: impl FnMut(GPtr<u8>) -> u16) {
+    let image = RwImage::from(img);
+    let raster_view = RwRaster::from(r);
     let mut y = 0i32;
-    while y < rd::<i32>(r, 0x10) {
-        let mut src = p8(rd::<i32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(img, 0x14)) as u32);
-        let mut dst = p8(rd::<i32>(r, 0x18).wrapping_mul(y).wrapping_add(rd::<i32>(r, 4)) as u32);
+    while y < raster_view.height().read() {
+        let mut src = p8(image.stride().read().wrapping_mul(y).wrapping_add(word(image.cp_pixels()).read() as i32) as u32);
+        let mut dst = p8(raster_view.stride().read().wrapping_mul(y).wrapping_add(word(raster_view.cp_pixels()).read() as i32) as u32);
         let mut x = 0i32;
-        while x < rd::<i32>(r, 0xC) {
-            wr::<u16>(dst, 0, f(src));
+        while x < raster_view.width().read() {
+            dst.cast::<u16>().write(f(src));
             src = src.byte_add(4);
             dst = dst.byte_add(2);
             x += 1;
@@ -376,52 +393,52 @@ fn convert_rows(r: GPtr<u8>, img: GPtr<u8>, mut f: impl FnMut(GPtr<u8>) -> u16) 
        route = "L2", hazards = "heap-writes,uninit-locals",
        note = "locks/unlocks the raster (D3D9 LockRect stream) and writes its pixels; may create and destroy a resampled image")]
 pub fn d3d9_raster_set_image(r: GPtr<u8>, image: GPtr<u8>, _flags: u32) -> u32 {
-    let ext = r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize);
+    let raster_view = RwRaster::from(r);
+    let ext = crate::raster::ext(r);
     let mut was_locked = 0u32;
     let mut pal_was_locked = 0u32;
-    if rd::<u8>(ext, 0xA) & 0xF0 != 0 {
+    if ext.mip_flags().read() & 0xF0 != 0 {
         error_set_code(rw_error2(2, 0x8E2638));
         return 0;
     }
-    let format = (rd::<u8>(r, 0x23) as u32) << 8;
+    let format = (raster_view.format().read() as u32) << 8;
     let mut img = image;
-    if rd::<u8>(r, 0x20) == 0 {
+    if raster_view.kind().read() == 0 {
         let f = image_find_format(img);
         let idx = ((f as i32) >> 8) & 0xF;
-        wr::<u8>(ext, 8, rd::<u8>(p8(0x85C675), idx as isize * 8));
+        ext.alpha().write(raster_format(idx as u32).alpha().read());
     } else {
-        let fmt = rd::<u32>(ext, 0x18);
+        let fmt = ext.d3d_format().read();
         if fmt == 0x29 {
-            wr::<u8>(ext, 8, (format & 0xF00 == 0x500) as u8);
+            ext.alpha().write((format & 0xF00 == 0x500) as u8);
         } else {
-            wr::<u8>(ext, 8, rd::<u8>(p8(0xB4E7E0), (fmt as isize).wrapping_mul(4)));
+            ext.alpha().write(pixel_format(fmt).alpha().read());
         }
     }
-    if rd::<u8>(ext, 8) != 0 {
-        let parent = rd::<u32>(r, 0);
+    if ext.alpha().read() != 0 {
+        let parent = word(raster_view.parent()).read();
         if a32(r) != parent {
-            let off = g::<i32>(D3D9_RASTER_EXT_OFFSET).read();
-            wr::<u8>(p8(parent), off as isize + 8, 1);
+            crate::raster::ext(p8(parent)).alpha().write(1);
         }
     }
-    let rw = rd::<i32>(r, 0xC);
-    if rw != rd::<i32>(img, 4) || rd::<i32>(r, 0x10) != rd::<i32>(img, 8) {
-        img = rw_image_create_resample(img, rw, rd::<i32>(r, 0x10));
+    let rw = raster_view.width().read();
+    if rw != RwImage::from(img).width().read() || raster_view.height().read() != RwImage::from(img).height().read() {
+        img = rw_image_create_resample(img, rw, raster_view.height().read());
     }
-    if rd::<u8>(r, 0x22) & 4 != 0 {
+    if raster_view.private_flags().read() & 4 != 0 {
         was_locked = 1;
     } else if GPtr::<u8>::addr(GPtr::from_addr(rw_raster_lock(r, 0, 5) as usize)) as u32 == 0 {
         return 0;
     }
     let pal_format = format & 0x6000;
     if pal_format != 0 {
-        if rd::<u8>(r, 0x22) & 0x10 != 0 {
+        if raster_view.private_flags().read() & 0x10 != 0 {
             pal_was_locked = 1;
         } else if rw_raster_lock_palette(r, 5) == 0 {
             return 0;
         }
     }
-    match rd::<i32>(r, 0x14) {
+    match raster_view.depth().read() {
         4 | 8 => {
             raster_set_image_pal(r, img);
         }
@@ -430,20 +447,20 @@ pub fn d3d9_raster_set_image(r: GPtr<u8>, image: GPtr<u8>, _flags: u32) -> u32 {
         }
         64 => {}
         16 => {
-            let id = rd::<i32>(img, 0xC);
+            let id = RwImage::from(img).depth().read();
             if id == 4 || id == 8 {
-                let conv = get_rgba_to_pixel_converter(rd::<u32>(ext, 0x18));
+                let conv = get_rgba_to_pixel_converter(ext.d3d_format().read());
                 let mut lut = [0u16; 0x100];
                 let n = if id == 4 { 0x10 } else { 0x100 };
                 for (i, e) in lut.iter_mut().enumerate().take(n) {
-                    *e = call_converter(conv, p8(rd::<u32>(img, 0x18)).byte_add(i as isize * 4)) as u16;
+                    *e = call_converter(conv, p8(word(RwImage::from(img).palette()).read()).byte_add(i as isize * 4)) as u16;
                 }
                 let mut y = 0i32;
-                while y < rd::<i32>(r, 0x10) {
-                    let src = p8(rd::<i32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(img, 0x14)) as u32);
-                    let dst = p8(rd::<i32>(r, 0x18).wrapping_mul(y).wrapping_add(rd::<i32>(r, 4)) as u32);
+                while y < raster_view.height().read() {
+                    let src = p8(RwImage::from(img).stride().read().wrapping_mul(y).wrapping_add(word(RwImage::from(img).cp_pixels()).read() as i32) as u32);
+                    let dst = p8(raster_view.stride().read().wrapping_mul(y).wrapping_add(word(raster_view.cp_pixels()).read() as i32) as u32);
                     let mut x = 0i32;
-                    while x < rd::<i32>(r, 0xC) {
+                    while x < raster_view.width().read() {
                         wr::<u16>(dst, x as isize * 2, lut[rd::<u8>(src, x as isize) as usize]);
                         x += 1;
                     }
@@ -451,7 +468,7 @@ pub fn d3d9_raster_set_image(r: GPtr<u8>, image: GPtr<u8>, _flags: u32) -> u32 {
                 }
             } else if id == 0x20 {
                 let b = |p: GPtr<u8>, k: isize| rd::<u8>(p, k) as u16;
-                match rd::<u32>(ext, 0x18) {
+                match ext.d3d_format().read() {
                     24 => convert_rows(r, img, |p| ((b(p, 0) & 0xF8) << 7) | ((b(p, 1) & 0xF8) << 2) | (b(p, 2) >> 3)),
                     23 => convert_rows(r, img, |p| ((b(p, 0) & 0xF8) << 8) | ((b(p, 1) & 0xFC) << 3) | (b(p, 2) >> 3)),
                     25 => convert_rows(r, img, |p| {
@@ -487,29 +504,26 @@ pub fn d3d9_raster_set_image(r: GPtr<u8>, image: GPtr<u8>, _flags: u32) -> u32 {
     }
     1
 }
-/// IMAGEMODULE `G + [0xC9A65C]`; +0 is the image freelist.
-fn image_free_list() -> GPtr<u8> {
-    p8(rd::<u32>(module(crate::image::IMAGE_MODULE), 0))
-}
 
 /// The inline `RwImageDestroy` of the originals: owned pixels freed (flags bit 0), plugin
 /// destructors, freelist free.
 fn image_destroy_inline(img: GPtr<u8>) {
-    if rd::<u8>(img, 0) & 1 != 0 {
-        rw_free(p8(rd::<u32>(img, 0x14)));
-        wr::<u32>(img, 0x14, 0);
-        wr::<u32>(img, 0x18, 0);
-        wr::<u32>(img, 0, rd::<u32>(img, 0) & !1);
+    let image = RwImage::from(img);
+    if Field::<u8>::at(image.flags().ptr()).read() & 1 != 0 {
+        rw_free(p8(word(image.cp_pixels()).read()));
+        image.cp_pixels().clear();
+        image.palette().clear();
+        image.flags().write(image.flags().read() & !1);
     }
-    plugin_deinit_object(p8(crate::image::IMAGE_REGISTRY), img);
+    plugin_deinit_object(IMAGE_REGISTRY.ptr().cast(), img);
     rw_memory_free(image_free_list(), img);
 }
 
 /// `flags = (flags & ~2) | (src.flags & 2)` (gamma-corrected bit) as the originals store it twice.
 fn copy_gamma_flag(dst: GPtr<u8>, src: GPtr<u8>) {
-    let f = rd::<u32>(dst, 0) & !2;
-    wr::<u32>(dst, 0, f);
-    wr::<u32>(dst, 0, (rd::<u32>(src, 0) & 2) | f);
+    let f = RwImage::from(dst).flags().read() & !2;
+    RwImage::from(dst).flags().write(f);
+    RwImage::from(dst).flags().write((RwImage::from(src).flags().read() & 2) | f);
 }
 
 /// `RwImageApplyMask(image, mask)` (0x802AF0). Sizes must match (else error 0x8000000A, NULL). A 4/8-bit
@@ -530,98 +544,100 @@ fn copy_gamma_flag(dst: GPtr<u8>, src: GPtr<u8>) {
        route = "L2", hazards = "heap-writes",
        note = "palettised images are converted to 32 bits in place (pixels freed and re-allocated)")]
 pub fn rw_image_apply_mask(img: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
-    let w = rd::<i32>(img, 4);
-    if w != rd::<i32>(mask, 4) || rd::<i32>(img, 8) != rd::<i32>(mask, 8) {
+    let image = RwImage::from(img);
+    let mask_image = RwImage::from(mask);
+    let w = image.width().read();
+    if w != mask_image.width().read() || image.height().read() != mask_image.height().read() {
         error_set_code(rw_error1(0x8000_000A));
         return GPtr::NULL;
     }
-    let h = rd::<i32>(img, 8);
-    let d = rd::<i32>(img, 0xC);
+    let h = image.height().read();
+    let d = image.depth().read();
     if d == 4 || d == 8 {
         let tmp = rw_memory_alloc(image_free_list(), 0x30018);
         if tmp.is_null() {
             return GPtr::NULL;
         }
-        wr::<i32>(tmp, 4, w);
-        wr::<i32>(tmp, 8, h);
-        wr::<i32>(tmp, 0xC, d);
-        wr::<u32>(tmp, 0x14, 0);
-        wr::<u32>(tmp, 0x18, 0);
-        wr::<u32>(tmp, 0, 0);
-        plugin_init_object(p8(crate::image::IMAGE_REGISTRY), tmp);
+        RwImage::from(tmp).width().write(w);
+        RwImage::from(tmp).height().write(h);
+        RwImage::from(tmp).depth().write(d);
+        RwImage::from(tmp).cp_pixels().clear();
+        RwImage::from(tmp).palette().clear();
+        RwImage::from(tmp).flags().write(0);
+        plugin_init_object(IMAGE_REGISTRY.ptr().cast(), tmp);
         if rw_image_allocate_pixels(tmp).is_null() {
             image_destroy_inline(tmp);
             return GPtr::NULL;
         }
-        let ok = if rd::<i32>(tmp, 0xC) == rd::<i32>(img, 0xC) {
+        let ok = if RwImage::from(tmp).depth().read() == image.depth().read() {
             image_copy_same_depth(tmp, img)
         } else {
             image_copy_convert(tmp, img)
         };
         copy_gamma_flag(if ok != 0 { tmp } else { GPtr::NULL }, img);
-        if rd::<u8>(img, 0) & 1 != 0 {
-            rw_free(p8(rd::<u32>(img, 0x14)));
-            wr::<u32>(img, 0x14, 0);
-            wr::<u32>(img, 0x18, 0);
-            wr::<u32>(img, 0, rd::<u32>(img, 0) & !1);
+        if Field::<u8>::at(image.flags().ptr()).read() & 1 != 0 {
+            rw_free(p8(word(image.cp_pixels()).read()));
+            image.cp_pixels().clear();
+            image.palette().clear();
+            image.flags().write(image.flags().read() & !1);
         }
-        wr::<i32>(img, 0xC, 0x20);
+        image.depth().write(0x20);
         rw_image_allocate_pixels(img);
-        let td = rd::<i32>(tmp, 0xC);
+        let td = RwImage::from(tmp).depth().read();
         let mut dst = img;
-        if rd::<i32>(img, 0xC) == td {
-            let ipal = rd::<u32>(img, 0x18);
-            let tpal = rd::<u32>(tmp, 0x18);
+        if image.depth().read() == td {
+            let ipal = word(image.palette()).read();
+            let tpal = word(RwImage::from(tmp).palette()).read();
             if ipal != 0 && tpal != 0 && td <= 8 {
                 rep_movs(p8(ipal), p8(tpal), (1u32 << (td as u32 & 31)) << 2);
             }
-            let row = ((rd::<i32>(img, 0xC) + 7) >> 3).wrapping_mul(rd::<i32>(img, 4)) as u32;
-            let mut src = rd::<u32>(tmp, 0x14);
-            let mut out = rd::<u32>(img, 0x14);
+            let row = ((image.depth().read() + 7) >> 3).wrapping_mul(image.width().read()) as u32;
+            let mut src = word(RwImage::from(tmp).cp_pixels()).read();
+            let mut out = word(image.cp_pixels()).read();
             let mut y = 0i32;
-            while y < rd::<i32>(img, 8) {
+            while y < image.height().read() {
                 rep_movs(p8(out), p8(src), row);
-                src = src.wrapping_add(rd::<u32>(tmp, 0x10));
-                out = out.wrapping_add(rd::<u32>(img, 0x10));
+                src = src.wrapping_add(RwImage::from(tmp).stride().read() as u32);
+                out = out.wrapping_add(image.stride().read() as u32);
                 y += 1;
             }
         } else if image_copy_convert(img, tmp) == 0 {
             dst = GPtr::NULL;
         }
         copy_gamma_flag(dst, tmp);
-        rw_free(p8(rd::<u32>(tmp, 0x14)));
-        let f = rd::<u32>(tmp, 0) & !1;
-        wr::<u32>(tmp, 0x14, 0);
-        wr::<u32>(tmp, 0x18, 0);
-        wr::<u32>(tmp, 0, f);
-        plugin_deinit_object(p8(crate::image::IMAGE_REGISTRY), tmp);
+        rw_free(p8(word(RwImage::from(tmp).cp_pixels()).read()));
+        let f = RwImage::from(tmp).flags().read() & !1;
+        RwImage::from(tmp).cp_pixels().clear();
+        RwImage::from(tmp).palette().clear();
+        RwImage::from(tmp).flags().write(f);
+        plugin_deinit_object(IMAGE_REGISTRY.ptr().cast(), tmp);
         rw_memory_free(image_free_list(), tmp);
     } else if d != 0x20 {
         error_set_code(rw_error1(0x8000_0009));
         return GPtr::NULL;
     }
-    let mpal = rd::<u32>(mask, 0x18);
-    let mut irow = rd::<u32>(img, 0x14);
-    let mut mrow = rd::<u32>(mask, 0x14);
+    let mpal = word(mask_image.palette()).read();
+    let mut irow = word(image.cp_pixels()).read();
+    let mut mrow = word(mask_image.cp_pixels()).read();
     let mut y = 0i32;
-    while y < rd::<i32>(img, 8) {
-        let md = rd::<i32>(mask, 0xC);
+    while y < image.height().read() {
+        let md = mask_image.depth().read();
         if md == 4 || md == 8 {
             let mut x = 0i32;
-            while x < rd::<i32>(img, 4) {
+            while x < image.width().read() {
                 let idx = rd::<u8>(p8(mrow), x as isize) as isize;
                 wr::<u8>(p8(irow), x as isize * 4 + 3, rd::<u8>(p8(mpal), idx * 4 + 3));
                 x += 1;
             }
         } else if md == 0x20 {
             let mut x = 0i32;
-            while x < rd::<i32>(img, 4) {
+            while x < image.width().read() {
                 wr::<u8>(p8(irow), x as isize * 4 + 3, rd::<u8>(p8(mrow), x as isize * 4 + 3));
                 x += 1;
             }
         }
-        mrow = mrow.wrapping_add(rd::<u32>(mask, 0x10));
-        irow = irow.wrapping_add(rd::<u32>(img, 0x10));
+        mrow = mrow.wrapping_add(mask_image.stride().read() as u32);
+        irow = irow.wrapping_add(image.stride().read() as u32);
         y += 1;
     }
     img
@@ -655,19 +671,19 @@ fn find_image_reader(name: GPtr<u8>) -> u32 {
     if ext.is_null() {
         return 0;
     }
-    let mut e = p8(rd::<u32>(module(crate::image::IMAGE_MODULE), 0x21C));
+    let mut e = p8(word(image_globals().image_formats()).read());
     while !e.is_null() {
-        if rw_strcmp(e, ext) == 0 || rw_strcmp(e.byte_add(0x14), ext) == 0 {
-            return rd::<u32>(e, 0x28);
+        let format = RwImageFormat::from(e);
+        if rw_strcmp(e, ext) == 0 || rw_strcmp(format.uc_extension().ptr().cast(), ext) == 0 {
+            return format.image_read().read();
         }
-        e = p8(rd::<u32>(e, 0x30));
+        e = p8(word(format.next_format()).read());
     }
     0
 }
 
 /// The scratch buffer's memory hint.
 const SCRATCH_HINT: u32 = 0x0104_0018;
-use crate::image::IMAGE_MODULE;
 
 /// `_rwImageGrowScratchBuffer(size)` (0x803210): the image module's scratch buffer (M+0x210) grows to `size` bytes
 /// when `size` is larger than its size (M+0x214, signed): `G->rwrealloc` of the old buffer, or `G->rwmalloc` without
@@ -676,8 +692,8 @@ use crate::image::IMAGE_MODULE;
 #[hook(addr = 0x803210, conv = cdecl, name = "FUN_00803210", expect = "8B 0D 5C A6 C9 00",
        route = "L2", hazards = "heap-writes")]
 pub fn image_grow_scratch_buffer(size: i32) -> GPtr<u8> {
-    if size > rd::<i32>(module(IMAGE_MODULE), 0x214) {
-        let old: GPtr<u8> = rd(module(IMAGE_MODULE), 0x210);
+    if size > image_globals().scratch_mem_size().read() {
+        let old = image_globals().scratch_mem().read();
         let p = if old.is_null() {
             rw_malloc(size as u32, SCRATCH_HINT)
         } else {
@@ -687,10 +703,10 @@ pub fn image_grow_scratch_buffer(size: i32) -> GPtr<u8> {
             error2(0x8000_0013, size as u32);
             return GPtr::NULL;
         }
-        wr(module(IMAGE_MODULE), 0x210, p);
-        wr(module(IMAGE_MODULE), 0x214, size);
+        image_globals().scratch_mem().write(p);
+        image_globals().scratch_mem_size().write(size);
     }
-    rd(module(IMAGE_MODULE), 0x210)
+    image_globals().scratch_mem().read()
 }
 
 /// `_rwImageFindFileAndCall(name, extra, cb, data)` (0x8030C0): `cb(path, data)` for the name itself when it is
@@ -701,7 +717,7 @@ pub fn image_grow_scratch_buffer(size: i32) -> GPtr<u8> {
 #[hook(addr = 0x8030C0, conv = cdecl, name = "FUN_008030c0", expect = "51 A1 24 7B C9 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn image_find_file_and_call_port(name: GPtr<u8>, extra: u32, cb: u32, data: GPtr<u8>) -> GPtr<u8> {
-    let paths: GPtr<u8> = rd(module(IMAGE_MODULE), 4);
+    let paths = image_globals().search_path().read();
     if path_is_absolute(name) != 0 || paths.is_null() || paths.read() == 0 {
         let buf = image_grow_scratch_buffer(rw_strlen(name).wrapping_add(extra) as i32);
         if buf.is_null() {
@@ -743,8 +759,8 @@ pub fn image_find_file_and_call_port(name: GPtr<u8>, extra: u32, cb: u32, data: 
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn image_read_file_cb(path: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
     if rw_fexist(path) != 0 {
-        let img = call_image_reader(rd(data, 0), path);
-        wr(data, 4, img);
+        let img = call_image_reader(data.cast::<u32>().read(), path);
+        data.byte_add(4).cast::<u32>().write(img);
         if img != 0 {
             return GPtr::NULL;
         }
@@ -781,7 +797,7 @@ pub fn rw_image_read_masked_image(name: GPtr<u8>, mask_name: GPtr<u8>) -> GPtr<u
     if img.is_null() {
         return GPtr::NULL;
     }
-    if mask_name.is_null() || rd::<u8>(mask_name, 0) == 0 {
+    if mask_name.is_null() || mask_name.read() == 0 {
         return img;
     }
     let mask = rw_image_read_call(mask_name);
@@ -836,12 +852,14 @@ const F_HALF: u32 = 0x3F00_0000;
        route = "L2", hazards = "heap-writes",
        note = "x87 (PC=24) arithmetic without transcendentals; writes the dst pixels")]
 pub fn rw_image_resample(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
-    let dw = rd::<i32>(dst, 4);
-    let sw = rd::<i32>(src, 4);
-    let sh = rd::<i32>(src, 8);
-    let sflags = rd::<u32>(src, 0);
-    let dh = rd::<i32>(dst, 8);
-    wr::<u32>(dst, 0, rd::<u32>(dst, 0) | (sflags & 2));
+    let src_image = RwImage::from(src);
+    let dst_image = RwImage::from(dst);
+    let dw = dst_image.width().read();
+    let sw = src_image.width().read();
+    let sh = src_image.height().read();
+    let sflags = src_image.flags().read();
+    let dh = dst_image.height().read();
+    dst_image.flags().write(dst_image.flags().read() | (sflags & 2));
     let c65536 = f32::from_bits(F_65536);
     let cinv = f32::from_bits(F_INV_65536);
     let xstep = fistp_chop_f32(X87::from_i32(sw).fdiv(X87::from_i32(dw)).fmul_m(c65536).to_f32());
@@ -849,7 +867,7 @@ pub fn rw_image_resample(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     let mut yf = 0i32;
     let mut y = 0i32;
     while y < dh {
-        let mut out = rd::<i32>(dst, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(dst, 0x14)) as u32;
+        let mut out = dst_image.stride().read().wrapping_mul(y).wrapping_add(word(dst_image.cp_pixels()).read() as i32) as u32;
         if dw > 0 {
             let yend = ystep.wrapping_add(yf).wrapping_sub(1);
             let yspan = X87::from_i32(yend.wrapping_sub(yf)).fmul_m(cinv).to_f32();
@@ -944,10 +962,11 @@ const F_INV_255: u32 = 0x3B80_8081;
        route = "L2", hazards = "heap-writes",
        note = "keeps temporaries in its own argument slots (x0, x1, acc); the caller is RwImageResample")]
 pub fn image_resample_accumulate(src: GPtr<u8>, x0: i32, x1: i32, y: i32, acc: GPtr<f32>) -> u32 {
+    let src_image = RwImage::from(src);
     let inv = f32::from_bits(F_INV_65536);
     let k255 = f32::from_bits(F_INV_255);
-    let row = rd::<i32>(src, 0x10).wrapping_mul(y >> 16) as u32;
-    let mut px = row.wrapping_add(((x0 >> 16) as u32).wrapping_mul(4)).wrapping_add(rd::<u32>(src, 0x14));
+    let row = src_image.stride().read().wrapping_mul(y >> 16) as u32;
+    let mut px = row.wrapping_add(((x0 >> 16) as u32).wrapping_mul(4)).wrapping_add(word(src_image.cp_pixels()).read());
     let ch = |p: u32, i: isize| X87::from_i32(i32::from(rd::<u8>(p8(p), i))).fmul_m(k255);
     let at = |i: isize| acc.byte_add(i * 4);
     let span = X87::from_i32(x1.wrapping_sub(x0)).fmul_m(inv);
@@ -1099,16 +1118,16 @@ pub fn rw_d3d9_dds_texture_read(name: GPtr<u8>, _mask: GPtr<u8>) -> GPtr<u8> {
     let path = rw_image_get_path();
     let mut buf = [0u8; 0x100];
     let b: GPtr<u8> = GPtr::from_raw(&mut buf).cast();
-    let tex_name = if path_is_absolute(name) == 1 || path.is_null() || rd::<u8>(path, 0) == 0 {
+    let tex_name = if path_is_absolute(name) == 1 || path.is_null() || path.read() == 0 {
         let mut p = a32(name).wrapping_add(rw_strlen(name));
         loop {
             p = p.wrapping_sub(1);
-            if p < a32(name) || rd::<u8>(p8(p), 0) == b'\\' {
+            if p < a32(name) || p8(p).read() == b'\\' {
                 break;
             }
         }
         rw_strcpy(b, name);
-        rw_strcat(b, p8(0x8E2B24));
+        rw_strcat(b, DDS_EXTENSION.ptr().cast());
         if rw_fexist(b) == 0 {
             return dds_not_found(name);
         }
@@ -1116,7 +1135,7 @@ pub fn rw_d3d9_dds_texture_read(name: GPtr<u8>, _mask: GPtr<u8>) -> GPtr<u8> {
     } else {
         let mut entry = path;
         loop {
-            if rd::<u8>(entry, 0) == 0 {
+            if entry.read() == 0 {
                 return dds_not_found(name);
             }
             rw_strchr(entry, b';' as u32);
@@ -1128,7 +1147,7 @@ pub fn rw_d3d9_dds_texture_read(name: GPtr<u8>, _mask: GPtr<u8>) -> GPtr<u8> {
             };
             rep_movs(b, entry, len);
             rw_strcpy(b.byte_add(len as isize), name);
-            rw_strcat(b, p8(0x8E2B24));
+            rw_strcat(b, DDS_EXTENSION.ptr().cast());
             if rw_fexist(b) != 0 {
                 break;
             }
@@ -1152,7 +1171,7 @@ pub fn rw_d3d9_dds_texture_read(name: GPtr<u8>, _mask: GPtr<u8>) -> GPtr<u8> {
     if t.is_null() {
         return GPtr::NULL;
     }
-    wr::<u8>(t, 0x50, if rd::<u8>(raster, 0x23) & 0x80 != 0 { 6 } else { 2 });
+    RwTexture::from(t).filter().write(if RwRaster::from(raster).format().read() & 0x80 != 0 { 6 } else { 2 });
     rw_texture_set_name(t, tex_name);
     t
 }
@@ -1160,7 +1179,7 @@ pub fn rw_d3d9_dds_texture_read(name: GPtr<u8>, _mask: GPtr<u8>) -> GPtr<u8> {
 /// The not-found tail of `RwD3D9DDSTextureRead`: `RwErrorSet({1, _rwerror(0x16, name, "(null)")})`,
 /// NULL.
 fn dds_not_found(name: GPtr<u8>) -> GPtr<u8> {
-    error_set_code(rw_error3(0x16, a32(name), 0x8E240C));
+    error_set_code(rw_error3(0x16, a32(name), a32(STR_NULL.ptr().cast())));
     GPtr::NULL
 }
 
@@ -1177,15 +1196,15 @@ fn dds_not_found(name: GPtr<u8>) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes,stack-residue",
        note = "keeps the new texture in the caller's base argument slot")]
 pub fn matfx_bump_map_create_raster(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> {
-    let bump_raster = p8(rd::<u32>(bump, 0));
-    let (bw, bh) = (rd::<i32>(bump_raster, 0xC), rd::<i32>(bump_raster, 0x10));
+    let bump_raster = p8(word(RwTexture::from(bump).raster()).read());
+    let (bw, bh) = (RwRaster::from(bump_raster).width().read(), RwRaster::from(bump_raster).height().read());
     let bump_image = rw_image_create(bw, bh, 0x20);
     rw_image_allocate_pixels(bump_image);
     rw_image_set_from_raster(bump_image, bump_raster);
-    let base_raster = if base.is_null() { GPtr::NULL } else { p8(rd::<u32>(base, 0)) };
+    let base_raster = if base.is_null() { GPtr::NULL } else { p8(word(RwTexture::from(base).raster()).read()) };
     let (w, h, base_image);
     if !base.is_null() {
-        (w, h) = (rd::<i32>(base_raster, 0xC), rd::<i32>(base_raster, 0x10));
+        (w, h) = (RwRaster::from(base_raster).width().read(), RwRaster::from(base_raster).height().read());
         base_image = rw_image_create(w, h, 0x20);
         rw_image_allocate_pixels(base_image);
         rw_image_set_from_raster(base_image, base_raster);
@@ -1195,8 +1214,9 @@ pub fn matfx_bump_map_create_raster(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> 
         rw_image_allocate_pixels(base_image);
         for y in 0..h {
             for xx in 0..w {
-                let row = p8(rd::<u32>(base_image, 0x14)).byte_add(rd::<i32>(base_image, 0x10).wrapping_mul(y) as isize);
-                wr::<u32>(row, 4 * xx as isize, 0xFFFF_FFFF);
+                let image = RwImage::from(base_image);
+                let row = p8(word(image.cp_pixels()).read()).byte_add(image.stride().read().wrapping_mul(y) as isize);
+                row.byte_add(4 * xx as isize).cast::<u32>().write(0xFFFF_FFFF);
             }
         }
     }
@@ -1215,21 +1235,22 @@ pub fn matfx_bump_map_create_raster(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> 
     let at = GPtr::<u32>::from_raw(fmt.as_mut_ptr());
     rw_image_find_raster_format(base_image, 4, at, at.wrapping_index(1), at.wrapping_index(2), at.wrapping_index(3));
     let src_raster = if base.is_null() { bump_raster } else { base_raster };
-    if rd::<u8>(src_raster, 0x23) & 0x80 != 0 {
+    if RwRaster::from(src_raster).format().read() & 0x80 != 0 {
         fmt[3] |= 0x9000;
     }
     let raster = rw_raster_create(fmt[0] as i32, fmt[1] as i32, fmt[2] as i32, fmt[3]);
     rw_raster_set_from_image(raster, base_image);
     let tex = rw_texture_create(raster);
-    let fa = rd::<u32>(if base.is_null() { bump } else { base }, 0x50);
+    let fa = RwTexture::from(if base.is_null() { bump } else { base }).filter_addressing().read();
     let (u, v) = ((fa >> 8) & 0xF, (fa >> 12) & 0xF);
     let e = if u == v { v } else { 0 };
-    let old = rd::<u32>(tex, 0x50);
-    wr::<u32>(tex, 0x50, (old & 0xFFFF_0000) | (e << 4 | e) << 8 | (fa & 0xFF));
+    let old = RwTexture::from(tex).filter_addressing().read();
+    RwTexture::from(tex).filter_addressing().write((old & 0xFFFF_0000) | (e << 4 | e) << 8 | (fa & 0xFF));
     rw_image_destroy(base_image);
     rw_image_destroy(mask);
     let mut name = [0u8; 32];
-    let mut src = [if base.is_null() { bump } else { base }.byte_add(0x10), bump.byte_add(0x10)];
+    let name_of = |t: GPtr<u8>| RwTexture::from(t).name().ptr().cast::<u8>();
+    let mut src = [name_of(if base.is_null() { bump } else { base }), name_of(bump)];
     let mut n = 0usize;
     while src[0].read() != 0 || src[1].read() != 0 {
         for p in src.iter_mut() {
@@ -1256,16 +1277,16 @@ pub fn matfx_bump_map_create_raster(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> 
        note = "probes the file system (rwfexist)")]
 pub fn image_find_file_type_cb(path: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
     let end = path.byte_add(rw_strlen(path) as isize);
-    let mut format = p8(rd::<u32>(module(IMAGE_MODULE), 0x21C));
+    let mut format = p8(word(image_globals().image_formats()).read());
     while !format.is_null() {
-        for ext in [format, format.byte_add(0x14)] {
+        for ext in [format, RwImageFormat::from(format).uc_extension().ptr().cast()] {
             rw_strcpy(end, ext);
             if rw_fexist(path) != 0 {
                 data.write(a32(ext));
                 return GPtr::NULL;
             }
         }
-        format = p8(rd::<u32>(format, 0x30));
+        format = p8(word(RwImageFormat::from(format).next_format()).read());
     }
     path
 }
@@ -1298,13 +1319,13 @@ fn copy_with_extension(buf: GPtr<u8>, name: GPtr<u8>) {
        route = "L2", hazards = "heap-writes",
        note = "the quantiser is a zeroed local in the port; the original's (0x4008 bytes of stack) is only read past its last split box")]
 pub fn images_make_shared_palette(pal: GPtr<u8>, keep: u32, images: GPtr<u32>, count: i32, bits: u32) -> u32 {
-    let image = |i: i32| p8(rd::<u32>(images.cast(), i as isize * 4));
+    let image = |i: i32| p8(images.wrapping_index(i).read());
     let first = image(0);
-    let shared = p8(rd::<u32>(first, 0x18));
+    let shared = p8(word(RwImage::from(first).palette()).read());
     if !shared.is_null() {
         let mut k = 1i32;
         while k < count {
-            let other = p8(rd::<u32>(image(k), 0x18));
+            let other = p8(word(RwImage::from(image(k)).palette()).read());
             if shared.is_null() || other.is_null() {
                 k = 0x40;
                 break;
@@ -1312,7 +1333,7 @@ pub fn images_make_shared_palette(pal: GPtr<u8>, keep: u32, images: GPtr<u32>, c
             let n = 1i32 << (bits & 0x1F);
             let mut i = 0i32;
             while i < n {
-                if rd::<u32>(shared, i as isize * 4) != rd::<u32>(other, i as isize * 4) {
+                if shared.cast::<u32>().wrapping_index(i).read() != other.cast::<u32>().wrapping_index(i).read() {
                     k = 0x40;
                     break;
                 }
@@ -1321,7 +1342,7 @@ pub fn images_make_shared_palette(pal: GPtr<u8>, keep: u32, images: GPtr<u32>, c
             k += 1;
         }
         if k == count {
-            let bytes = (1u32 << (rd::<u32>(first, 0xC) & 0x1F)) << 2;
+            let bytes = (1u32 << (RwImage::from(first).depth().read() as u32 & 0x1F)) << 2;
             rep_movs(pal, shared, bytes);
             return 1;
         }
@@ -1337,14 +1358,22 @@ pub fn images_make_shared_palette(pal: GPtr<u8>, keep: u32, images: GPtr<u32>, c
     rw_pal_quant_resolve_palette(pal, 1 << (bits & 0x1F), q);
     for i in 0..count.max(0) {
         let src = image(i);
-        let dst = rw_image_create(rd::<i32>(src, 4), rd::<i32>(src, 8), bits as i32);
+        let dst = rw_image_create(RwImage::from(src).width().read(), RwImage::from(src).height().read(), bits as i32);
         if dst.is_null() {
             return 0;
         }
         rw_image_allocate_pixels(dst);
-        rw_pal_quant_match_image(p8(rd::<u32>(dst, 0x14)), rd::<i32>(dst, 0x10), rd::<u32>(dst, 0xC), 0, q, src);
-        wr::<u32>(dst, 0x18, a32(pal));
-        wr::<u32>(images.cast(), i as isize * 4, a32(dst));
+        let dst_image = RwImage::from(dst);
+        rw_pal_quant_match_image(
+            p8(word(dst_image.cp_pixels()).read()),
+            dst_image.stride().read(),
+            dst_image.depth().read() as u32,
+            0,
+            q,
+            src,
+        );
+        word(dst_image.palette()).write(a32(pal));
+        images.wrapping_index(i).write(a32(dst));
         if a32(src) != keep {
             rw_image_destroy(src);
         }
@@ -1374,8 +1403,8 @@ pub fn texture_image_read_and_mask(
     let nb = GPtr::<u8>::from_raw(name_buf.as_mut_ptr());
     let mb = GPtr::<u8>::from_raw(mask_buf.as_mut_ptr());
     copy_with_extension(nb, name);
-    wr::<u8>(mb, 0, 0);
-    if !mask.is_null() && rd::<u8>(mask, 0) != 0 {
+    mb.write(0);
+    if !mask.is_null() && mask.read() != 0 {
         copy_with_extension(mb, mask);
     }
     let img = rw_image_read_masked_image(nb, mb);
@@ -1389,13 +1418,13 @@ pub fn texture_image_read_and_mask(
         error_set_code(rw_error1(0x8000_0009));
         return GPtr::NULL;
     }
-    if rd::<i32>(img, 4) == w.read() && rd::<i32>(img, 8) == h.read() {
+    if RwImage::from(img).width().read() == w.read() && RwImage::from(img).height().read() == h.read() {
         return img;
     }
-    let source_depth = rd::<i32>(img, 0xC);
+    let source_depth = RwImage::from(img).depth().read();
     let mut src = img;
     if source_depth != 0x20 {
-        let wide = rw_image_create(rd::<i32>(img, 4), rd::<i32>(img, 8), 0x20);
+        let wide = rw_image_create(RwImage::from(img).width().read(), RwImage::from(img).height().read(), 0x20);
         if wide.is_null() {
             rw_image_destroy(img);
             return GPtr::NULL;
@@ -1435,14 +1464,22 @@ pub fn texture_image_read_and_mask(
     rw_pal_quant_add_image(q, sized, 1.0);
     let pp = GPtr::<u32>::from_raw(palette.as_mut_ptr()).cast::<u8>();
     rw_pal_quant_resolve_palette(pp, colours, q);
-    let out = rw_image_create(rd::<i32>(sized, 4), rd::<i32>(sized, 8), source_depth);
+    let out = rw_image_create(RwImage::from(sized).width().read(), RwImage::from(sized).height().read(), source_depth);
     if out.is_null() {
         return sized;
     }
     rw_image_allocate_pixels(out);
-    rw_pal_quant_match_image(p8(rd::<u32>(out, 0x14)), rd::<i32>(out, 0x10), rd::<u32>(out, 0xC), 0, q, sized);
+    let out_image = RwImage::from(out);
+    rw_pal_quant_match_image(
+        p8(word(out_image.cp_pixels()).read()),
+        out_image.stride().read(),
+        out_image.depth().read() as u32,
+        0,
+        q,
+        sized,
+    );
     for i in 0..colours as isize {
-        wr::<u32>(p8(rd::<u32>(out, 0x18)), i * 4, palette[i as usize]);
+        p8(word(out_image.palette()).read()).byte_add(i * 4).cast::<u32>().write(palette[i as usize]);
     }
     rw_image_destroy(sized);
     rw_pal_quant_term(q);
@@ -1464,15 +1501,15 @@ pub fn texture_read_auto_mipmap(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
     let nb = GPtr::<u8>::from_raw(name_buf.as_mut_ptr());
     let mb = GPtr::<u8>::from_raw(mask_buf.as_mut_ptr());
     copy_name_and_mask(nb, mb, name, mask);
-    let m = || module(TEXTURE_MODULE);
-    let ty = if rd::<u32>(m(), 0x1C) == 0 {
+    let m = || texture_globals();
+    let ty = if m().mipmapping().read() == 0 {
         4
-    } else if rd::<u32>(m(), 0x20) == 0 {
+    } else if m().auto_mipmapping().read() == 0 {
         0x8004
     } else {
         0x9004
     };
-    let cb = rd::<u32>(m(), 0x30);
+    let cb = m().mipmap_name_callback().read();
     if cb != 0 {
         call_mipmap_name_cb(cb, nb, mb, 0, ty);
     }
@@ -1495,15 +1532,15 @@ pub fn texture_read_auto_mipmap(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
         let mut level = 1i32;
         while level < levels {
             copy_name_and_mask(nb, mb, name, mask);
-            let cb = rd::<u32>(m(), 0x30);
+            let cb = m().mipmap_name_callback().read();
             if cb != 0 {
                 call_mipmap_name_cb(cb, nb, mb, level as u32, ty);
             }
             rw_raster_lock(raster, level as u32, 5);
-            w = rd::<i32>(raster, 0xC);
-            h = rd::<i32>(raster, 0x10);
-            depth = rd::<i32>(raster, 0x14);
-            format = u32::from(rd::<u8>(raster, 0x23)) << 8 | u32::from(rd::<u8>(raster, 0x20));
+            w = RwRaster::from(raster).width().read();
+            h = RwRaster::from(raster).height().read();
+            depth = RwRaster::from(raster).depth().read();
+            format = u32::from(RwRaster::from(raster).format().read()) << 8 | u32::from(RwRaster::from(raster).kind().read());
             rw_raster_unlock(raster);
             let lvl = read(&mut w, &mut h, &mut depth, &mut format);
             images[level as usize] = a32(lvl);
@@ -1517,7 +1554,7 @@ pub fn texture_read_auto_mipmap(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
             }
             level += 1;
         }
-        let cf = rd::<u8>(raster, 0x23);
+        let cf = RwRaster::from(raster).format().read();
         if cf & 0x60 == 0 {
             for i in 0..levels.max(0) {
                 rw_image_gamma_correct(p8(images[i as usize]));
@@ -1559,7 +1596,7 @@ pub fn texture_read_auto_mipmap(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
     if t.is_null() {
         return GPtr::NULL;
     }
-    strncpy_checked(t.byte_add(0x30), if mask.is_null() { p8(0xC9_7904) } else { mask }, 0x20);
+    strncpy_checked(RwTexture::from(t).mask().ptr().cast(), if mask.is_null() { EMPTY_STRING.ptr().cast() } else { mask }, 0x20);
     t
 }
 
@@ -1587,4 +1624,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = IMAGE2_GLOBALS;

@@ -8,9 +8,12 @@ use sa_core::bindings::rw_error1;
 use sa_core::mem::GPtr;
 use sa_core::{hook, native, orig};
 
-use crate::common::{g, p8, rd, wr};
+use crate::common::{p8, word};
 use crate::image2::{call_converter, error_set_code};
-use crate::raster::D3D9_RASTER_EXT_OFFSET;
+use crate::raster::{ext as raster_ext, pixel_format};
+use crate::views::{RwD3D9RasterExt, RwImage};
+use sa_core::view::Field;
+use sa_core::views::{RwRaster, RwRgba};
 use crate::palquant::{rw_pal_quant_add_image, rw_pal_quant_init, rw_pal_quant_match_image, rw_pal_quant_resolve_palette, rw_pal_quant_term};
 
 /// E_RW_INVRASTERDEPTH.
@@ -23,18 +26,20 @@ orig! {
 
 /// The D3D format of the raster's top-level parent.
 fn parent_d3d_format(r: GPtr<u8>) -> u32 {
-    let parent = rd::<u32>(r, 0);
-    rd::<u32>(p8(parent.wrapping_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as u32)), 0x18)
+    let parent = word(RwRaster::from(r).parent()).read();
+    raster_ext(p8(parent)).d3d_format().read()
 }
 
 /// Visits every raster pixel (rows `0..height`, `width` pixels each, both re-read per row; a zero width
 /// wraps as the original's `dec / jne` count does) with the matching 4-byte image pixel.
 fn for_each_pixel(img: GPtr<u8>, r: GPtr<u8>, src_step: isize, mut f: impl FnMut(GPtr<u8>, GPtr<u8>)) {
+    let image = RwImage::from(img);
+    let raster = RwRaster::from(r);
     let mut y = 0i32;
-    while y < rd::<i32>(r, 0x10) {
-        let mut src = p8(rd::<i32>(r, 0x18).wrapping_mul(y).wrapping_add(rd::<i32>(r, 4)) as u32);
-        let mut dst = p8(rd::<i32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(img, 0x14)) as u32);
-        let mut n = rd::<u32>(r, 0xC);
+    while y < raster.height().read() {
+        let mut src = p8(raster.stride().read().wrapping_mul(y).wrapping_add(word(raster.cp_pixels()).read() as i32) as u32);
+        let mut dst = p8(image.stride().read().wrapping_mul(y).wrapping_add(word(image.cp_pixels()).read() as i32) as u32);
+        let mut n = raster.width().read() as u32;
         loop {
             f(src, dst);
             src = src.byte_add(src_step);
@@ -53,10 +58,11 @@ fn invalid_depth() {
 }
 
 fn put_rgba(dst: GPtr<u8>, r: u8, g: u8, b: u8, a: u8) {
-    wr::<u8>(dst, 0, r);
-    wr::<u8>(dst, 1, g);
-    wr::<u8>(dst, 2, b);
-    wr::<u8>(dst, 3, a);
+    let c = RwRgba::from(dst);
+    c.red().write(r);
+    c.green().write(g);
+    c.blue().write(b);
+    c.alpha().write(a);
 }
 
 fn rgb555(dst: GPtr<u8>, v: u32, a: u8) {
@@ -77,41 +83,42 @@ fn argb4444(dst: GPtr<u8>, v: u32) {
 #[hook(addr = 0x7FF450, conv = cdecl, name = "FUN_007ff450", expect = "83 EC 08 53 55",
        route = "L2", hazards = "heap-writes")]
 pub fn d3d9_image_get_raster32(img: GPtr<u8>, r: GPtr<u8>) {
-    let nibble = u32::from(rd::<u8>(r, 0x23) & 0xF);
+    let raster = RwRaster::from(r);
+    let nibble = u32::from(raster.format().read() & 0xF);
     if nibble == 0 {
         d3d9_convert_raster_to_image(img, r);
         return;
     }
-    match rd::<u32>(r, 0x14) {
+    match raster.depth().read() as u32 {
         4 | 8 => {
-            let pal = rd::<u32>(r, 8);
+            let pal = word(raster.palette()).read();
             for_each_pixel(img, r, 1, |s, d| {
-                let i = u32::from(rd::<u8>(s, 0));
-                let px = if pal != 0 { rd::<u32>(p8(pal), (i * 4) as isize) } else { 0xFF00_0000 | i << 16 | i << 8 | i };
-                wr::<u32>(d, 0, px);
+                let i = u32::from(s.read());
+                let px = if pal != 0 { p8(pal).byte_add((i * 4) as isize).cast::<u32>().read() } else { 0xFF00_0000 | i << 16 | i << 8 | i };
+                d.cast::<u32>().write(px);
             });
         }
         0x10 => match nibble {
             1 => for_each_pixel(img, r, 2, |s, d| {
-                let v = u32::from(rd::<u16>(s, 0));
+                let v = u32::from(s.cast::<u16>().read());
                 rgb555(d, v, if v & 0x8000 != 0 { 0xFF } else { 0 });
             }),
-            2 => for_each_pixel(img, r, 2, |s, d| rgb565(d, u32::from(rd::<u16>(s, 0)))),
-            3 => for_each_pixel(img, r, 2, |s, d| argb4444(d, u32::from(rd::<u16>(s, 0)))),
-            0xA => for_each_pixel(img, r, 2, |s, d| rgb555(d, u32::from(rd::<u16>(s, 0)), 0xFF)),
+            2 => for_each_pixel(img, r, 2, |s, d| rgb565(d, u32::from(s.cast::<u16>().read()))),
+            3 => for_each_pixel(img, r, 2, |s, d| argb4444(d, u32::from(s.cast::<u16>().read()))),
+            0xA => for_each_pixel(img, r, 2, |s, d| rgb555(d, u32::from(s.cast::<u16>().read()), 0xFF)),
             _ => {}
         },
         0x18 | 0x20 => match parent_d3d_format(r) {
             0x16 => for_each_pixel(img, r, 4, |s, d| {
-                let v = rd::<u32>(s, 0);
+                let v = s.cast::<u32>().read();
                 put_rgba(d, (v >> 16) as u8, (v >> 8) as u8, v as u8, 0xFF);
             }),
             0x15 => for_each_pixel(img, r, 4, |s, d| {
-                let v = rd::<u32>(s, 0);
+                let v = s.cast::<u32>().read();
                 put_rgba(d, (v >> 16) as u8, (v >> 8) as u8, v as u8, (v >> 24) as u8);
             }),
             0x23 => for_each_pixel(img, r, 4, |s, d| {
-                let v = rd::<u32>(s, 0);
+                let v = s.cast::<u32>().read();
                 put_rgba(d, (v >> 22) as u8, (v >> 12) as u8, (v >> 2) as u8, ((v >> 30) as u8).wrapping_mul(0x55));
             }),
             _ => d3d9_convert_raster_to_image(img, r),
@@ -151,10 +158,10 @@ fn pixel_to_rgba_converter(d3d_format: u32) -> u32 {
        route = "L2", hazards = "heap-writes")]
 pub fn d3d9_convert_raster_to_image(img: GPtr<u8>, r: GPtr<u8>) {
     let conv = pixel_to_rgba_converter(parent_d3d_format(r));
-    match rd::<u32>(r, 0x14) {
-        4 | 8 => for_each_pixel(img, r, 1, |s, d| call_pixel_to_rgba(conv, d, u32::from(rd::<u8>(s, 0)))),
-        0x10 => for_each_pixel(img, r, 2, |s, d| call_pixel_to_rgba(conv, d, u32::from(rd::<u16>(s, 0)))),
-        0x20 => for_each_pixel(img, r, 4, |s, d| call_pixel_to_rgba(conv, d, rd::<u32>(s, 0))),
+    match RwRaster::from(r).depth().read() as u32 {
+        4 | 8 => for_each_pixel(img, r, 1, |s, d| call_pixel_to_rgba(conv, d, u32::from(s.read()))),
+        0x10 => for_each_pixel(img, r, 2, |s, d| call_pixel_to_rgba(conv, d, u32::from(s.cast::<u16>().read()))),
+        0x20 => for_each_pixel(img, r, 4, |s, d| call_pixel_to_rgba(conv, d, s.cast::<u32>().read())),
         _ => invalid_depth(),
     }
 }
@@ -285,19 +292,18 @@ pub const NATIVES: &[NativeReg] = &[
     NATIVE_L16_TO_RGBA,
 ];
 
-/// Per D3D format, a dword whose low byte is 0xFF for formats without alpha.
-const FORMAT_HAS_ALPHA: usize = 0xB4E7E0;
-
 /// Visits every pixel of a raster row (`width` pixels, rows `0..height`, both re-read) with the image
 /// pixel feeding it.
 fn for_each_raster_pixel(r: GPtr<u8>, img: GPtr<u8>, src_step: isize, mut f: impl FnMut(GPtr<u8>) -> u32) {
+    let image = RwImage::from(img);
+    let raster = RwRaster::from(r);
     let mut y = 0i32;
-    while y < rd::<i32>(r, 0x10) {
-        let mut src = p8(rd::<i32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(img, 0x14)) as u32);
-        let mut dst = p8(rd::<i32>(r, 0x18).wrapping_mul(y).wrapping_add(rd::<i32>(r, 4)) as u32);
+    while y < raster.height().read() {
+        let mut src = p8(image.stride().read().wrapping_mul(y).wrapping_add(word(image.cp_pixels()).read() as i32) as u32);
+        let mut dst = p8(raster.stride().read().wrapping_mul(y).wrapping_add(word(raster.cp_pixels()).read() as i32) as u32);
         let mut x = 0i32;
-        while x < rd::<i32>(r, 0xC) {
-            wr::<u32>(dst, 0, f(src));
+        while x < raster.width().read() {
+            dst.cast::<u32>().write(f(src));
             src = src.byte_add(src_step);
             dst = dst.byte_add(4);
             x += 1;
@@ -307,22 +313,27 @@ fn for_each_raster_pixel(r: GPtr<u8>, img: GPtr<u8>, src_step: isize, mut f: imp
 }
 
 fn xrgb_from_rgba(p: GPtr<u8>) -> u32 {
-    0xFF00_0000 | u32::from(rd::<u8>(p, 0)) << 16 | u32::from(rd::<u8>(p, 1)) << 8 | u32::from(rd::<u8>(p, 2))
+    let c = RwRgba::from(p);
+    0xFF00_0000 | u32::from(c.red().read()) << 16 | u32::from(c.green().read()) << 8 | u32::from(c.blue().read())
 }
 
 fn argb_from_rgba(p: GPtr<u8>) -> u32 {
-    u32::from(rd::<u8>(p, 3)) << 24 | u32::from(rd::<u8>(p, 0)) << 16 | u32::from(rd::<u8>(p, 1)) << 8 | u32::from(rd::<u8>(p, 2))
+    let c = RwRgba::from(p);
+    u32::from(c.alpha().read()) << 24
+        | u32::from(c.red().read()) << 16
+        | u32::from(c.green().read()) << 8
+        | u32::from(c.blue().read())
 }
 
 /// The alpha flag of the raster's D3D9 extension (+8), and of its parent's when it has one.
-fn set_raster_alpha(r: GPtr<u8>, ext: GPtr<u8>, alpha: bool) {
-    wr::<u8>(ext, 8, u8::from(alpha));
+fn set_raster_alpha(r: GPtr<u8>, ext: RwD3D9RasterExt, alpha: bool) {
+    ext.alpha().write(u8::from(alpha));
     if !alpha {
         return;
     }
-    let parent = rd::<u32>(r, 0);
+    let parent = word(RwRaster::from(r).parent()).read();
     if parent != r.addr() as u32 {
-        wr::<u8>(p8(parent.wrapping_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as u32)), 8, 1);
+        raster_ext(p8(parent)).alpha().write(1);
     }
 }
 
@@ -332,17 +343,18 @@ fn set_raster_alpha(r: GPtr<u8>, ext: GPtr<u8>, alpha: bool) {
        route = "L2", hazards = "heap-writes,uninit-locals",
        note = "a 4-bit image's indices above 15 read the never-written part of the 256-entry stack table (port: zeros)")]
 pub fn d3d9_raster_set_image_32(r: GPtr<u8>, img: GPtr<u8>) {
-    let ext = r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize);
-    let depth = rd::<u32>(img, 0xC);
-    let nibble = rd::<u8>(r, 0x23) & 0xF;
+    let image = RwImage::from(img);
+    let ext = raster_ext(r);
+    let depth = image.depth().read() as u32;
+    let nibble = RwRaster::from(r).format().read() & 0xF;
     let converted = |r: GPtr<u8>| {
-        let fmt = rd::<u32>(r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize), 0x18);
-        (crate::frontier_b::rgba_to_pixel_converter(fmt), rd::<u8>(p8(FORMAT_HAS_ALPHA as u32), fmt.wrapping_mul(4) as isize) != 0xFF)
+        let fmt = raster_ext(r).d3d_format().read();
+        (crate::frontier_b::rgba_to_pixel_converter(fmt), pixel_format(fmt).alpha().read() != 0xFF)
     };
     let alpha = match depth {
         4 | 8 => {
             let mut lut = [0u32; 0x100];
-            let pal = p8(rd::<u32>(img, 0x18));
+            let pal = p8(word(image.palette()).read());
             let alpha = match nibble {
                 6 => {
                     for (i, e) in lut.iter_mut().enumerate().take(1 << depth) {
@@ -359,14 +371,14 @@ pub fn d3d9_raster_set_image_32(r: GPtr<u8>, img: GPtr<u8>) {
                 _ => {
                     let (conv, alpha) = converted(r);
                     let mut i = 0usize;
-                    while i < 1 << rd::<u32>(img, 0xC) {
-                        lut[i] = call_converter(conv, p8(rd::<u32>(img, 0x18)).byte_add(i as isize * 4));
+                    while i < 1 << (image.depth().read() as u32) {
+                        lut[i] = call_converter(conv, p8(word(image.palette()).read()).byte_add(i as isize * 4));
                         i += 1;
                     }
                     alpha
                 }
             };
-            for_each_raster_pixel(r, img, 1, |p| lut[usize::from(rd::<u8>(p, 0))]);
+            for_each_raster_pixel(r, img, 1, |p| lut[usize::from(p.read())]);
             alpha
         }
         0x20 => match nibble {
@@ -391,12 +403,13 @@ pub fn d3d9_raster_set_image_32(r: GPtr<u8>, img: GPtr<u8>) {
 
 /// Luminance of an RGBA colour, `(30 r + 59 g + 11 b) / 100`.
 fn luminance(p: GPtr<u8>) -> u32 {
-    (u32::from(rd::<u8>(p, 1)) * 0x3B + u32::from(rd::<u8>(p, 2)) * 0xB + u32::from(rd::<u8>(p, 0)) * 0x1E) / 100
+    let c = RwRgba::from(p);
+    (u32::from(c.green().read()) * 0x3B + u32::from(c.blue().read()) * 0xB + u32::from(c.red().read()) * 0x1E) / 100
 }
 
 /// One byte of an 8-bit non-palettised raster (by the D3D format) from an RGBA colour.
 fn byte_pixel(d3d_format: u32, p: GPtr<u8>) -> u8 {
-    let c = |k: isize| rd::<u8>(p, k);
+    let c = |k: isize| Field::<u8>::at(p.byte_add(k)).read();
     match d3d_format {
         0x1B => c(0) & 0xE0 | (c(1) & 0xE0) >> 3 | c(2) >> 6,
         0x34 => (luminance(p) >> 4) as u8 | c(3) & 0xF0,
@@ -407,13 +420,15 @@ fn byte_pixel(d3d_format: u32, p: GPtr<u8>) -> u8 {
 
 /// Visits every byte of an 8-bit raster with the image pixel feeding it (`src_step` bytes apart).
 fn for_each_raster_byte(r: GPtr<u8>, img: GPtr<u8>, src_step: isize, mut f: impl FnMut(GPtr<u8>) -> u8) {
+    let image = RwImage::from(img);
+    let raster = RwRaster::from(r);
     let mut y = 0i32;
-    while y < rd::<i32>(r, 0x10) {
-        let mut dst = p8(rd::<i32>(r, 0x18).wrapping_mul(y).wrapping_add(rd::<i32>(r, 4)) as u32);
-        let mut src = p8(rd::<i32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(img, 0x14)) as u32);
+    while y < raster.height().read() {
+        let mut dst = p8(raster.stride().read().wrapping_mul(y).wrapping_add(word(raster.cp_pixels()).read() as i32) as u32);
+        let mut src = p8(image.stride().read().wrapping_mul(y).wrapping_add(word(image.cp_pixels()).read() as i32) as u32);
         let mut x = 0i32;
-        while x < rd::<i32>(r, 0xC) {
-            wr::<u8>(dst, 0, f(src));
+        while x < raster.width().read() {
+            dst.write(f(src));
             dst = dst.byte_add(1);
             src = src.byte_add(src_step);
             x += 1;
@@ -431,45 +446,47 @@ fn for_each_raster_byte(r: GPtr<u8>, img: GPtr<u8>, src_step: isize, mut f: impl
        route = "L2", hazards = "heap-writes,uninit-locals",
        note = "a 4-bit image's indices above 15 read the never-written part of the 256-entry stack table (port: zeros); the quantiser is a zeroed local in the port")]
 pub fn d3d9_raster_set_image_pal(r: GPtr<u8>, img: GPtr<u8>) {
-    let ext = r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize);
-    let image_depth = rd::<u32>(img, 0xC);
+    let image = RwImage::from(img);
+    let raster = RwRaster::from(r);
+    let ext = raster_ext(r);
+    let image_depth = image.depth().read() as u32;
     let indexed = image_depth == 4 || image_depth == 8;
-    if rd::<u8>(r, 0x23) & 0xF == 4 {
-        let fmt = rd::<u32>(ext, 0x18);
+    if raster.format().read() & 0xF == 4 {
+        let fmt = ext.d3d_format().read();
         if indexed {
             let mut lut = [0u8; 0x100];
-            let pal = p8(rd::<u32>(img, 0x18));
+            let pal = p8(word(image.palette()).read());
             for (i, e) in lut.iter_mut().enumerate().take(1 << image_depth) {
                 *e = byte_pixel(fmt, pal.byte_add(i as isize * 4));
             }
-            for_each_raster_byte(r, img, 1, |s| lut[usize::from(rd::<u8>(s, 0))]);
+            for_each_raster_byte(r, img, 1, |s| lut[usize::from(s.read())]);
         } else {
             for_each_raster_byte(r, img, 4, |s| byte_pixel(fmt, s));
         }
         return;
     }
     if indexed {
-        let stride = rd::<i32>(r, 0x18);
-        if rd::<i32>(img, 0x10) == stride && rd::<i32>(r, 0xC) == stride {
-            let n = rd::<i32>(r, 0x10).wrapping_mul(rd::<i32>(r, 0xC)) as u32;
-            crate::image2::rep_movs(p8(rd::<u32>(r, 4)), p8(rd::<u32>(img, 0x14)), n);
+        let stride = raster.stride().read();
+        if image.stride().read() == stride && raster.width().read() == stride {
+            let n = raster.height().read().wrapping_mul(raster.width().read()) as u32;
+            crate::image2::rep_movs(p8(word(raster.cp_pixels()).read()), p8(word(image.cp_pixels()).read()), n);
         } else {
             let mut y = 0i32;
-            while y < rd::<i32>(r, 0x10) {
-                let src = rd::<i32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(img, 0x14));
-                let dst = rd::<i32>(r, 0x18).wrapping_mul(y).wrapping_add(rd::<i32>(r, 4));
-                crate::image2::rep_movs(p8(dst as u32), p8(src as u32), rd::<u32>(r, 0xC));
+            while y < raster.height().read() {
+                let src = image.stride().read().wrapping_mul(y).wrapping_add(word(image.cp_pixels()).read() as i32);
+                let dst = raster.stride().read().wrapping_mul(y).wrapping_add(word(raster.cp_pixels()).read() as i32);
+                crate::image2::rep_movs(p8(dst as u32), p8(src as u32), raster.width().read() as u32);
                 y += 1;
             }
         }
-        let pal = p8(rd::<u32>(r, 8));
-        if rd::<u8>(ext, 0xB) == 0 && !pal.is_null() {
-            crate::image2::rep_movs(pal, p8(rd::<u32>(img, 0x18)), (1u32 << (image_depth & 0x1F)) << 2);
+        let pal = p8(word(raster.palette()).read());
+        if ext.locked_mip_level().read() == 0 && !pal.is_null() {
+            crate::image2::rep_movs(pal, p8(word(image.palette()).read()), (1u32 << (image_depth & 0x1F)) << 2);
         }
         return;
     }
-    let depth = rd::<u32>(r, 0x14);
-    let q_img = crate::bindings::rw_image_create(rd::<i32>(img, 4), rd::<i32>(img, 8), depth as i32);
+    let depth = raster.depth().read() as u32;
+    let q_img = crate::bindings::rw_image_create(image.width().read(), image.height().read(), depth as i32);
     if q_img.is_null() {
         return;
     }
@@ -480,12 +497,12 @@ pub fn d3d9_raster_set_image_pal(r: GPtr<u8>, img: GPtr<u8>) {
         return;
     }
     rw_pal_quant_add_image(q, img, 1.0);
-    rw_pal_quant_resolve_palette(p8(rd::<u32>(q_img, 0x18)), 1 << (depth & 0x1F), q);
-    rw_pal_quant_match_image(p8(rd::<u32>(q_img, 0x14)), rd::<i32>(q_img, 0x10), rd::<u32>(q_img, 0xC), 0, q, img);
+    rw_pal_quant_resolve_palette(p8(word(RwImage::from(q_img).palette()).read()), 1 << (depth & 0x1F), q);
+    rw_pal_quant_match_image(p8(word(RwImage::from(q_img).cp_pixels()).read()), RwImage::from(q_img).stride().read(), RwImage::from(q_img).depth().read() as u32, 0, q, img);
     rw_pal_quant_term(q);
-    if rd::<u8>(ext, 8) != 0 && crate::frontier_c::d3d9_image_find_format(q_img) & 0xF00 == 0x600 {
-        wr::<u8>(r, 0x23, rd::<u8>(r, 0x23) & 0xFE | 6);
-        wr::<u8>(ext, 8, 0);
+    if ext.alpha().read() != 0 && crate::frontier_c::d3d9_image_find_format(q_img) & 0xF00 == 0x600 {
+        raster.format().write(raster.format().read() & 0xFE | 6);
+        ext.alpha().write(0);
     }
     d3d9_raster_set_image_pal(r, q_img);
     crate::bindings::image_destroy(q_img);

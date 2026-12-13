@@ -150,6 +150,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::clumpstream::GLOBALS,
     d3d9vsgen::GLOBALS,
     crate::bmp_read::GLOBALS,
+    crate::anisot::GLOBALS,
 ];
 
 use sa_core::hooks::total;

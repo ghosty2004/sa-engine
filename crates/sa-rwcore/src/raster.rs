@@ -12,24 +12,67 @@
 //! The `RwGlobals` standard functions (`G + 0x48 + 4*i`, `RwBool (*)(void* out, void* inOut, RwInt32 n)`)
 //! are called through `orig!` `table` entries at their byte offsets.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{error1, g, module, p8, rd, rw_globals, rw_memory_alloc, rw_memory_free, wr};
+use crate::common::{error1, g, llink, module, p8, rd, rw_globals, rw_memory_alloc, rw_memory_free, word};
+use crate::texture::{TEXTURE_REGISTRY, dict_of_link, texture_globals, texture_of_link};
+use sa_core::shared_globals::RW_D3D9_DEVICE;
+use crate::views::{
+    RpTextureChunkInfo, RwD3D9FormatInfo, RwD3D9Palette, RwD3D9PixelFormat, RwD3D9RasterExt, RwPluginRegistry, RwRasterGlobals,
+    RwRect, RxD3D9VideoMemoryRaster,
+};
+use sa_core::field::addr32 as a32;
+use sa_core::view::{Field, View};
+use sa_core::views::{RwRaster, RwTexDictionary, RwTexture};
 
-/// RASTERMODULE offset global.
-pub const RASTER_MODULE: usize = 0xC980D8;
-/// RASTERMODULE open count.
-const RASTER_INSTANCES: usize = 0xC980DC;
-/// Static raster freelist struct.
-const RASTER_FL_STATIC: u32 = 0xC980B4;
-/// Raster plugin registry (`sizeOfStruct` at +0).
-pub const RASTER_REGISTRY: u32 = 0x8E2518;
-/// Freelist parameters in `.data`.
-const RASTER_FL_PER_BLOCK: usize = 0x8E2530;
-const RASTER_FL_PREALLOC: usize = 0x8E2534;
+sa_core::globals! {
+    list RASTER_GLOBALS;
+    /// RASTERMODULE's offset in `RwGlobals`
+    pub static RASTER_MODULE @ 0xC980D8: u32 = 0;
+    /// RASTERMODULE open count
+    static RASTER_INSTANCES @ 0xC980DC: u32 = 0;
+    /// Static space of the raster freelist (0x24 bytes)
+    static RASTER_FL_STATIC @ 0xC980B4: [u32; 9] = [0; 9];
+    /// `RwRaster` plugin registry
+    pub static RASTER_REGISTRY @ 0x8E2518: [u32; 6] = [0x34, 0x34, 0, 0, 0, 0];
+    /// Raster freelist entries per block (0x80)
+    static RASTER_FL_PER_BLOCK @ 0x8E2530: u32 = 0x80;
+    /// Raster freelist preallocated blocks (1)
+    static RASTER_FL_PREALLOC @ 0x8E2534: u32 = 1;
+    /// The RW raster formats' D3DFORMAT, depth and alpha (11 entries of 8 bytes, by `format >> 8 & 0xF`)
+    pub(crate) static RASTER_FORMATS @ 0x85C670: [u32; 22] = [
+        0, 0, 0x19, 0x110, 0x17, 0x10, 0x1A, 0x110, 0x32, 8, 0x15, 0x120, 0x16, 0x20, 0x50, 0x10, 0x4D, 0x20,
+        0x47, 0x20, 0x18, 0x10,
+    ];
+    /// The D3DFORMAT info table (128 entries) `_rwD3D9RasterPluginAttach` fills
+    pub(crate) static PIXEL_FORMATS @ 0xB4E7E0: [u32; 128] = [0; 128];
+    /// `_RwD3D9RasterExtOffset`, the D3D9 extension's offset in `RwRaster`
+    pub static RASTER_EXT_OFFSET @ 0xB4E9E0: i32 = 0;
+    /// The raster `_rwD3D9SetRasterContext` made current
+    pub(crate) static RASTER_CONTEXT @ 0xB4E9E4: u32 = 0;
+    /// Free palette indices: their count, the array's capacity, the next new index and the u16 array
+    pub(crate) static PALETTE_FREE_COUNT @ 0xB4E9E8: u32 = 0;
+    pub(crate) static PALETTE_FREE_CAPACITY @ 0xB4E9EC: u32 = 0;
+    pub(crate) static PALETTE_NEXT_INDEX @ 0xB4E9F0: u32 = 0;
+    pub(crate) static PALETTE_FREE_INDICES @ 0xB4E9F4: u32 = 0;
+    /// The palette freelist
+    pub(crate) static PALETTE_FREELIST @ 0xB4E9F8: u32 = 0;
+    /// The video-memory raster list head and its node freelist
+    pub(crate) static VM_RASTER_LIST @ 0xB4E9FC: u32 = 0;
+    pub(crate) static VM_RASTER_FREELIST @ 0xB4EA00: u32 = 0;
+}
+
+/// The RW raster format table entry of format index `index` (`format >> 8 & 0xF`).
+pub(crate) fn raster_format(index: u32) -> RwD3D9FormatInfo {
+    RwD3D9FormatInfo::from(RASTER_FORMATS.ptr().cast::<u8>()).offset(index as isize)
+}
+
+/// The D3DFORMAT info table entry of a format.
+pub(crate) fn pixel_format(format: u32) -> RwD3D9PixelFormat {
+    RwD3D9PixelFormat::from(PIXEL_FORMATS.ptr().cast::<u8>()).offset(format as isize)
+}
 
 use crate::bindings::free_list_destroy as rw_free_list_destroy;
 use crate::bindings::plugin_add;
@@ -73,32 +116,33 @@ orig! {
     fn std_raster_get_mip_levels(out: GPtr<u32>, r: GPtr<u8>, n: u32) -> u32 = cdecl table 0xC97B24 0xB8 => unported;
 }
 
-fn a32<T: sa_core::mem::GameData>(p: GPtr<T>) -> u32 {
-    p.addr() as u32
+/// RASTERMODULE's data.
+fn rmod() -> RwRasterGlobals {
+    RwRasterGlobals::from(module(&RASTER_MODULE))
 }
 
-/// `M = G + [0xC980D8]`.
-fn rmod() -> GPtr<u8> {
-    module(RASTER_MODULE)
-}
-
-/// `[M + 0x60]`, the raster freelist.
+/// The raster freelist.
 fn raster_free_list() -> GPtr<u8> {
-    p8(rd::<u32>(rmod(), 0x60))
+    p8(word(rmod().raster_free_list()).read())
+}
+
+/// A raster context-stack slot; the original indexes it with the signed top unchecked.
+fn stack_slot(m: RwRasterGlobals, top: i32) -> Field<u32> {
+    Field::at(m.raster_stack().ptr().byte_add((top as isize).wrapping_mul(4)))
 }
 
 /// `RwRasterGetPluginOffset(id)` (0x7FAE40).
 #[hook(addr = 0x7FAE40, conv = cdecl, name = "RwRasterGetPluginOffset", expect = "8B 44 24 04 50")]
 pub fn rw_raster_get_plugin_offset(id: u32) -> i32 {
-    plugin_get_offset(p8(RASTER_REGISTRY), id)
+    plugin_get_offset(RASTER_REGISTRY.ptr().cast(), id)
 }
 
 /// `RwRasterGetCurrentContext()` (0x7FAE60): `M.stack[M.top]`.
 #[hook(addr = 0x7FAE60, conv = cdecl, name = "RwRasterGetCurrentContext", expect = "A1 D8 80 C9 00")]
 pub fn rw_raster_get_current_context() -> GPtr<u8> {
     let m = rmod();
-    let top = rd::<i32>(m, 0x28);
-    p8(rd::<u32>(m, (top as isize).wrapping_mul(4)))
+    let top = m.raster_stack_top().read();
+    p8(stack_slot(m, top).read())
 }
 
 /// `RwRasterRenderScaled(raster, rect)` (0x7FAE80): `stdFunc[18](raster, rect, 0)`, result ignored.
@@ -111,8 +155,9 @@ pub fn rw_raster_render_scaled(r: GPtr<u8>, rect: GPtr<u8>) -> GPtr<u8> {
 /// `RwRasterGetOffset(raster, &x, &y)` (0x7FAEA0): the two i16 offsets (EAX = raster, unused).
 #[hook(addr = 0x7FAEA0, conv = cdecl, name = "RwRasterGetOffset", expect = "8B 44 24 04 8B 54 24 08")]
 pub fn rw_raster_get_offset(r: GPtr<u8>, x: GPtr<i16>, y: GPtr<i16>) {
-    x.write(rd::<i16>(r, 0x1C));
-    y.write(rd::<i16>(r, 0x1E));
+    let raster = RwRaster::from(r);
+    x.write(raster.offset_x().read());
+    y.write(raster.offset_y().read());
 }
 
 /// `RwRasterUnlock(raster)` (0x7FAEC0): `stdFunc[16](NULL, raster, 0)`, result ignored.
@@ -127,7 +172,7 @@ pub fn rw_raster_unlock(r: GPtr<u8>) -> GPtr<u8> {
 /// error 0x15. Returns the `top > 0` flag.
 #[hook(addr = 0x7FAEE0, conv = cdecl, name = "RwRasterClear", expect = "A1 24 7B C9 00")]
 pub fn rw_raster_clear(pixel: u32) -> u32 {
-    let ok = (rd::<i32>(rmod(), 0x28) > 0) as u32;
+    let ok = (rmod().raster_stack_top().read() > 0) as u32;
     if ok != 0 {
         std_raster_clear(0, 0, pixel);
     } else {
@@ -179,7 +224,7 @@ pub fn rw_raster_render(r: GPtr<u8>, x: i32, y: i32) -> GPtr<u8> {
 #[hook(addr = 0x7FAFF0, conv = cdecl, name = "RwRasterUnlockPalette", expect = "A1 24 7B C9 00")]
 pub fn rw_raster_unlock_palette(r: GPtr<u8>) -> GPtr<u8> {
     std_raster_unlock_palette(0, r, 0);
-    wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) & 0xE7);
+    RwRaster::from(r).private_flags().update(|f| f & 0xE7);
     r
 }
 
@@ -187,7 +232,7 @@ pub fn rw_raster_unlock_palette(r: GPtr<u8>) -> GPtr<u8> {
 /// free; returns 1.
 #[hook(addr = 0x7FB020, conv = cdecl, name = "RwRasterDestroy", expect = "56 8B 74 24 08")]
 pub fn rw_raster_destroy(r: GPtr<u8>) -> u32 {
-    plugin_deinit_object(p8(RASTER_REGISTRY), r);
+    plugin_deinit_object(RASTER_REGISTRY.ptr().cast(), r);
     std_raster_destroy(0, r, 0);
     rw_memory_free(raster_free_list(), r);
     1
@@ -200,18 +245,17 @@ pub fn rw_raster_push_context(r: GPtr<u8>) -> GPtr<u8> {
     if std_set_raster_context(0, r, 0) == 0 {
         return GPtr::NULL;
     }
+    rmod().raster_stack_top().update(|top| top.wrapping_add(1));
     let m = rmod();
-    wr::<i32>(m, 0x28, rd::<i32>(m, 0x28).wrapping_add(1));
-    let m = rmod();
-    let top = rd::<i32>(m, 0x28);
-    wr::<u32>(m, (top as isize).wrapping_mul(4), a32(r));
+    let top = m.raster_stack_top().read();
+    stack_slot(m, top).write(a32(r));
     r
 }
 
 /// `RwRasterRegisterPlugin(size, id, ctor, dtor, copy)` (0x7FB0B0).
 #[hook(addr = 0x7FB0B0, conv = cdecl, name = "RwRasterRegisterPlugin", expect = "8B 44 24 14 8B 4C 24 10")]
 pub fn rw_raster_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 {
-    plugin_add(p8(RASTER_REGISTRY), size, id, ctor, dtor, copy)
+    plugin_add(RASTER_REGISTRY.ptr().cast(), size, id, ctor, dtor, copy)
 }
 
 /// `RwRasterLockPalette(raster, mode)` (0x7FB0E0): `stdFunc[23](&out, raster, mode)`; the original's
@@ -227,13 +271,12 @@ pub fn rw_raster_lock_palette(r: GPtr<u8>, mode: u32) -> u32 {
 /// `stdFunc[11](NULL, stack[top - 1], 0)`; returns the popped raster or NULL.
 #[hook(addr = 0x7FB110, conv = cdecl, name = "RwRasterPopContext", expect = "8B 0D D8 80 C9 00")]
 pub fn rw_raster_pop_context() -> u32 {
+    let old = rmod().raster_stack_top().read();
+    rmod().raster_stack_top().write(old.wrapping_sub(1));
     let m = rmod();
-    let old = rd::<i32>(m, 0x28);
-    wr::<i32>(m, 0x28, old.wrapping_sub(1));
-    let m = rmod();
-    let popped = rd::<u32>(m, (old as isize).wrapping_mul(4));
-    let new = rd::<i32>(m, 0x28);
-    let next = rd::<u32>(m, (new as isize).wrapping_mul(4));
+    let popped = stack_slot(m, old).read();
+    let new = m.raster_stack_top().read();
+    let next = stack_slot(m, new).read();
     let ok = std_set_raster_context(0, p8(next), 0);
     if ok != 0 { popped } else { 0 }
 }
@@ -243,7 +286,7 @@ pub fn rw_raster_pop_context() -> u32 {
 #[hook(addr = 0x7FB160, conv = cdecl, name = "RwRasterGetNumLevels", expect = "8B 4C 24 04 8A 41 23",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn rw_raster_get_num_levels(r: GPtr<u8>) -> i32 {
-    if (rd::<u8>(r, 0x23) as i8) >= 0 {
+    if (RwRaster::from(r).format().read() as i8) >= 0 {
         return 1;
     }
     let mut out = a32(r);
@@ -258,7 +301,7 @@ pub fn rw_raster_get_num_levels(r: GPtr<u8>) -> i32 {
 /// resources arena, then calls it; returns raster or NULL.
 #[hook(addr = 0x7FB1A0, conv = cdecl, name = "RwRasterShowRaster", expect = "A1 24 7B C9 00")]
 pub fn rw_raster_show_raster(r: GPtr<u8>, dev: u32, flags: u32) -> GPtr<u8> {
-    let f = rd::<u32>(rw_globals().ptr(), 0x98);
+    let f = rw_globals().std_func().at(20).read();
     rw_resources_purge();
     if call_show_raster(f, r, dev, flags) != 0 { r } else { GPtr::NULL }
 }
@@ -268,17 +311,18 @@ pub fn rw_raster_show_raster(r: GPtr<u8>, dev: u32, flags: u32) -> GPtr<u8> {
 /// `stdFunc[12](raster, parent, 0)`; on success `raster.parent = parent.parent`.
 #[hook(addr = 0x7FB1D0, conv = cdecl, name = "RwRasterSubRaster", expect = "56 8B 74 24 08")]
 pub fn rw_raster_sub_raster(r: GPtr<u8>, parent: GPtr<u8>, rect: GPtr<u8>) -> GPtr<u8> {
-    if (rd::<u8>(r, 0x21) as i8) >= 0 {
+    let (raster, parent_raster, area) = (RwRaster::from(r), RwRaster::from(parent), RwRect::from(rect));
+    if (raster.flags().read() as i8) >= 0 {
         return GPtr::NULL;
     }
-    wr::<u32>(r, 0xC, rd::<u32>(rect, 8));
-    wr::<u32>(r, 0x10, rd::<u32>(rect, 0xC));
-    wr::<u16>(r, 0x1C, rd::<u16>(parent, 0x1C).wrapping_add(rd::<u16>(rect, 0)));
-    wr::<u16>(r, 0x1E, rd::<u16>(parent, 0x1E).wrapping_add(rd::<u16>(rect, 4)));
+    raster.width().write(area.w().read());
+    raster.height().write(area.h().read());
+    raster.offset_x().write(parent_raster.offset_x().read().wrapping_add(area.x().read() as i16));
+    raster.offset_y().write(parent_raster.offset_y().read().wrapping_add(area.y().read() as i16));
     if std_raster_sub_raster(r, parent, 0) == 0 {
         return GPtr::NULL;
     }
-    wr::<u32>(r, 0, rd::<u32>(parent, 0));
+    word(raster.parent()).write(word(parent_raster.parent()).read());
     r
 }
 
@@ -292,21 +336,22 @@ pub fn rw_raster_create(width: i32, height: i32, depth: i32, flags: u32) -> GPtr
     if r.is_null() {
         return GPtr::NULL;
     }
-    wr::<i32>(r, 0xC, width);
-    wr::<u8>(r, 0x22, 0);
-    wr::<i32>(r, 0x10, height);
-    wr::<i32>(r, 0x14, depth);
-    wr::<u8>(r, 0x21, 0);
-    wr::<u16>(r, 0x1C, 0);
-    wr::<u16>(r, 0x1E, 0);
-    wr::<u32>(r, 0, a32(r));
-    wr::<u32>(r, 4, 0);
-    wr::<u32>(r, 8, 0);
+    let raster = RwRaster::from(r);
+    raster.width().write(width);
+    raster.private_flags().write(0);
+    raster.height().write(height);
+    raster.depth().write(depth);
+    raster.flags().write(0);
+    raster.offset_x().write(0);
+    raster.offset_y().write(0);
+    raster.parent().set(raster);
+    raster.cp_pixels().write(GPtr::NULL);
+    raster.palette().write(GPtr::NULL);
     if std_raster_create(0, r, flags) == 0 {
         rw_memory_free(raster_free_list(), r);
         return GPtr::NULL;
     }
-    plugin_init_object(p8(RASTER_REGISTRY), r);
+    plugin_init_object(RASTER_REGISTRY.ptr().cast(), r);
     r
 }
 
@@ -328,18 +373,17 @@ pub fn raster_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr
     let fl = raster_free_list();
     if !fl.is_null() {
         rw_free_list_destroy(fl);
-        wr::<u32>(rmod(), 0x60, 0);
+        rmod().raster_free_list().clear();
     }
-    let c = g::<u32>(RASTER_INSTANCES);
-    c.write(c.read().wrapping_sub(1));
+    RASTER_INSTANCES.set(RASTER_INSTANCES.get().wrapping_sub(1));
     instance
 }
 
 /// `RwRasterSetFreeListCreateParams(blockSize, numBlocksToPrealloc)` (0x7FB350).
 #[hook(addr = 0x7FB350, conv = cdecl, name = "RwRasterSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08")]
 pub fn rw_raster_set_free_list_create_params(per_block: u32, prealloc: u32) {
-    g::<u32>(RASTER_FL_PER_BLOCK).write(per_block);
-    g::<u32>(RASTER_FL_PREALLOC).write(prealloc);
+    RASTER_FL_PER_BLOCK.set(per_block);
+    RASTER_FL_PREALLOC.set(prealloc);
 }
 
 /// `cb_RASTERMODULE_RwEngine_Open(instance, offset, size)` (0x7FB370): stores the offset, zeroes the
@@ -348,35 +392,34 @@ pub fn rw_raster_set_free_list_create_params(per_block: u32, prealloc: u32) {
 /// freelist (entry size `[0x8E2518]`, alignment 4, static 0xC980B4, hint 0x40407). NULL -> NULL.
 #[hook(addr = 0x7FB370, conv = cdecl, name = "cb_RASTERMODULE_RwEngine_Open", expect = "8B 54 24 08 53")]
 pub fn raster_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
-    g::<u32>(RASTER_MODULE).write(offset);
-    let m = rw_globals().ptr().byte_add(offset as i32 as isize);
+    RASTER_MODULE.set(offset);
+    let dummy = RwRasterGlobals::from(rw_globals().ptr().byte_add(offset as i32 as isize)).dummy_raster();
     for i in 0..13 {
-        wr::<u32>(m, 0x2C + i * 4, 0);
+        Field::<u32>::at(dummy.ptr().byte_add(i * 4)).write(0);
     }
-    wr::<u32>(rmod(), 0x38, 0);
-    wr::<u32>(rmod(), 0x3C, 0);
-    wr::<u32>(rmod(), 0x40, 0);
-    wr::<u8>(rmod(), 0x4D, 0x80);
-    wr::<u32>(rmod(), 0x30, 0);
-    wr::<u32>(rmod(), 0x34, 0);
-    wr::<u8>(rmod(), 0x4C, 0);
-    wr::<u32>(rmod(), 0x28, 0);
+    rmod().dummy_raster().width().write(0);
+    rmod().dummy_raster().height().write(0);
+    rmod().dummy_raster().depth().write(0);
+    rmod().dummy_raster().flags().write(0x80);
+    rmod().dummy_raster().cp_pixels().write(GPtr::NULL);
+    rmod().dummy_raster().palette().write(GPtr::NULL);
+    rmod().dummy_raster().kind().write(0);
+    rmod().raster_stack_top().write(0);
     let m = rmod();
-    wr::<u32>(m, 0, a32(m.byte_add(0x2C)));
+    m.raster_stack().at(0).set(m.dummy_raster());
     let fl = freelist_create_prealloc(
-        g::<u32>(RASTER_REGISTRY as usize).read(),
-        g::<u32>(RASTER_FL_PER_BLOCK).read(),
+        RASTER_REGISTRY.place::<RwPluginRegistry>().size_of_struct().read() as u32,
+        RASTER_FL_PER_BLOCK.get(),
         4,
-        g::<u32>(RASTER_FL_PREALLOC).read(),
-        p8(RASTER_FL_STATIC),
+        RASTER_FL_PREALLOC.get(),
+        RASTER_FL_STATIC.ptr().cast(),
         0x40407,
     );
-    wr::<u32>(rmod(), 0x60, a32(fl));
-    if rd::<u32>(rmod(), 0x60) == 0 {
+    rmod().raster_free_list().set_raw(fl);
+    if !rmod().raster_free_list().is_some() {
         return GPtr::NULL;
     }
-    let c = g::<u32>(RASTER_INSTANCES);
-    c.write(c.read().wrapping_add(1));
+    RASTER_INSTANCES.set(RASTER_INSTANCES.get().wrapping_add(1));
     instance
 }
 
@@ -388,27 +431,10 @@ pub fn raster_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u
 // +0xB u8 lockedMipLevel, +0xC lockedSurface, +0x10 D3DLOCKED_RECT {Pitch, pBits}, +0x18 D3DFORMAT,
 // +0x1C swapChain, +0x20 window.
 
-/// `_RwD3D9RasterExtOffset`.
-pub const D3D9_RASTER_EXT_OFFSET: usize = 0xB4E9E0;
-/// Current raster context (`_rwD3D9SetRasterContext`).
-const D3D9_RASTER_CONTEXT: usize = 0xB4E9E4;
-/// The D3DFORMAT info table `{u8 alpha, u8 depth, u16 rwFormat}[128]`.
-const D3D9_PIXEL_FORMAT_INFO: usize = 0xB4E7E0;
-/// Driver raster globals cleared by `_rwD3D9RasterClose`.
-const D3D9_RASTER_GLOBALS: usize = 0xB4E9E8;
-/// Buffer freed by `_rwD3D9RasterClose` (`rwfree`).
-const D3D9_RASTER_BUFFER: usize = 0xB4E9F4;
-/// Palette freelist.
-const D3D9_PALETTE_FREELIST: usize = 0xB4E9F8;
-/// Video-memory raster list head and its node freelist.
-const VM_RASTER_LIST: usize = 0xB4E9FC;
-const VM_RASTER_FREELIST: usize = 0xB4EA00;
 /// `_RwDirect3DObject` (IDirect3D9*), `_RwD3DAdapterIndex`, `_RwD3DAdapterType`.
 const D3D_OBJECT: usize = 0xC97C20;
 const D3D_ADAPTER_INDEX: usize = 0xC97C24;
 const D3D_ADAPTER_TYPE: usize = 0x8E2428;
-/// `_RwD3DDevice` (IDirect3DDevice9*).
-const D3D_DEVICE: usize = 0xC97C28;
 /// Default depth-stencil surface and render surface.
 const D3D_DEPTH_SURFACE: usize = 0xC97C2C;
 const D3D_RENDER_SURFACE: usize = 0xC97C30;
@@ -456,16 +482,16 @@ orig! {
     fn dev_set_palette_entries(dev: GPtr<u8>, index: u32, entries: GPtr<u8>) -> i32 = stdcall vslot 0x11C => unported;
 }
 
-/// The extension of a raster.
-pub(crate) fn ext(r: GPtr<u8>) -> GPtr<u8> {
-    r.byte_add(g::<i32>(D3D9_RASTER_EXT_OFFSET).read() as isize)
+/// The D3D9 extension of a raster.
+pub(crate) fn ext(r: GPtr<u8>) -> RwD3D9RasterExt {
+    RwD3D9RasterExt::from(r.byte_add(RASTER_EXT_OFFSET.get() as isize))
 }
 
 /// The topmost parent (`t = r->parent; while (t != t->parent) t = t->parent`).
 fn top_parent(r: GPtr<u8>) -> GPtr<u8> {
-    let mut t = p8(rd::<u32>(r, 0));
+    let mut t = p8(word(RwRaster::from(r).parent()).read());
     loop {
-        let n = p8(rd::<u32>(t, 0));
+        let n = p8(word(RwRaster::from(t).parent()).read());
         if n == t {
             return t;
         }
@@ -474,7 +500,7 @@ fn top_parent(r: GPtr<u8>) -> GPtr<u8> {
 }
 
 fn device() -> GPtr<u8> {
-    p8(g::<u32>(D3D_DEVICE).read())
+    RW_D3D9_DEVICE.get()
 }
 
 fn d3d() -> GPtr<u8> {
@@ -484,7 +510,7 @@ fn d3d() -> GPtr<u8> {
 /// `cb_DEVICEMODULE_RwRaster_Ctor(raster, offset, size)` (0x4C9A60): `E.swapChain = NULL`.
 #[hook(addr = 0x4C9A60, conv = cdecl, name = "cb_DEVICEMODULE_RwRaster_Ctor", expect = "8B 44 24 04 8B 0D E0 E9 B4 00")]
 pub fn d3d9_raster_ctor(r: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    wr::<u32>(ext(r), 0x1C, 0);
+    ext(r).swap_chain().clear();
     r
 }
 
@@ -492,45 +518,45 @@ pub fn d3d9_raster_ctor(r: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
 #[hook(addr = 0x4C9A80, conv = cdecl, name = "cb_DEVICEMODULE_RwRaster_Dtor", expect = "A1 E0 E9 B4 00")]
 pub fn d3d9_raster_dtor(r: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     let e = ext(r);
-    let sc = p8(rd::<u32>(e, 0x1C));
+    let sc = p8(word(e.swap_chain()).read());
     if !sc.is_null() {
         com_release(sc);
-        wr::<u32>(e, 0x1C, 0);
+        e.swap_chain().clear();
     }
     r
 }
 
 /// The stores `_rwD3D9RasterPluginAttach` makes into the D3DFORMAT info table after zeroing it
-/// (address, size, value), in the original order (0x4C9AF3..0x4C9E6F).
+/// (byte offset in the table, size, value), in the original order (0x4C9AF3..0x4C9E6F).
 const PIXEL_FORMAT_STORES: [(u32, u8, u16); 138] = [
-    (0xB4E830, 1, 0x0), (0xB4E831, 1, 0x18), (0xB4E832, 2, 0x0), (0xB4E834, 1, 0x1), (0xB4E835, 1, 0x20),
-    (0xB4E836, 2, 0x500), (0xB4E838, 1, 0x0), (0xB4E839, 1, 0x20), (0xB4E83A, 2, 0x600), (0xB4E83C, 1, 0x0),
-    (0xB4E83D, 1, 0x10), (0xB4E83E, 2, 0x200), (0xB4E840, 1, 0x0), (0xB4E841, 1, 0x10), (0xB4E842, 2, 0xA00),
-    (0xB4E844, 1, 0x1), (0xB4E845, 1, 0x10), (0xB4E846, 2, 0x100), (0xB4E848, 1, 0x1), (0xB4E849, 1, 0x10),
-    (0xB4E84A, 2, 0x300), (0xB4E84C, 1, 0x0), (0xB4E84D, 1, 0x8), (0xB4E84E, 2, 0x0), (0xB4E850, 1, 0x1),
-    (0xB4E851, 1, 0x8), (0xB4E852, 2, 0x0), (0xB4E854, 1, 0x1), (0xB4E855, 1, 0x10), (0xB4E856, 2, 0x0),
-    (0xB4E858, 1, 0x0), (0xB4E859, 1, 0x10), (0xB4E85A, 2, 0x0), (0xB4E85C, 1, 0x1), (0xB4E85D, 1, 0x20),
-    (0xB4E85E, 2, 0x0), (0xB4E860, 1, 0x1), (0xB4E861, 1, 0x20), (0xB4E862, 2, 0x0), (0xB4E864, 1, 0x0),
-    (0xB4E865, 1, 0x20), (0xB4E866, 2, 0x0), (0xB4E868, 1, 0x0), (0xB4E869, 1, 0x20), (0xB4E86A, 2, 0x0),
-    (0xB4E86C, 1, 0x1), (0xB4E86D, 1, 0x20), (0xB4E86E, 2, 0x0), (0xB4E870, 1, 0x1), (0xB4E871, 1, 0x40),
-    (0xB4E872, 2, 0x0), (0xB4E880, 1, 0x1), (0xB4E881, 1, 0x10), (0xB4E882, 2, 0x0), (0xB4E884, 1, 0x0),
-    (0xB4E885, 1, 0x8), (0xB4E886, 2, 0x2000), (0xB4E8A8, 1, 0x0), (0xB4E8A9, 1, 0x8), (0xB4E8AA, 2, 0x400),
-    (0xB4E8AC, 1, 0x1), (0xB4E8AD, 1, 0x10), (0xB4E8AE, 2, 0x0), (0xB4E8B0, 1, 0x1), (0xB4E8B1, 1, 0x8),
-    (0xB4E8B2, 2, 0x0), (0xB4E8D0, 1, 0x0), (0xB4E8D1, 1, 0x10), (0xB4E8D2, 2, 0x0), (0xB4E8D4, 1, 0x0),
-    (0xB4E8D5, 1, 0x10), (0xB4E8D6, 2, 0x0), (0xB4E8FA, 2, 0x700), (0xB4E906, 2, 0x700), (0xB4E922, 2, 0x700),
-    (0xB4E8FE, 2, 0x900), (0xB4E90E, 2, 0x900), (0xB4E916, 2, 0x900), (0xB4E91E, 2, 0x900), (0xB4E92A, 2, 0x900),
-    (0xB4E92E, 2, 0x900), (0xB4E8D8, 1, 0x0), (0xB4E8DA, 2, 0x0), (0xB4E8DC, 1, 0x0), (0xB4E8DE, 2, 0x0),
-    (0xB4E8E0, 1, 0x0), (0xB4E8E2, 2, 0x0), (0xB4E8EE, 2, 0x0), (0xB4E8F8, 1, 0x0), (0xB4E8FC, 1, 0x0),
-    (0xB4E904, 1, 0x0), (0xB4E90C, 1, 0x0), (0xB4E914, 1, 0x0), (0xB4E91C, 1, 0x0), (0xB4E920, 1, 0x0),
-    (0xB4E928, 1, 0x0), (0xB4E92C, 1, 0x0), (0xB4E924, 1, 0x0), (0xB4E926, 2, 0x0), (0xB4E998, 1, 0x0),
-    (0xB4E99A, 2, 0x0), (0xB4E99C, 1, 0x0), (0xB4E99E, 2, 0x0), (0xB4E9A0, 1, 0x0), (0xB4E9A2, 2, 0x0),
-    (0xB4E9A6, 2, 0x0), (0xB4E9A8, 1, 0x0), (0xB4E9AA, 2, 0x0), (0xB4E9AC, 1, 0x0), (0xB4E9AE, 2, 0x0),
-    (0xB4E9B2, 2, 0x0), (0xB4E9B4, 1, 0x0), (0xB4E9B6, 2, 0x0), (0xB4E8D9, 1, 0x20), (0xB4E8DD, 1, 0x20),
-    (0xB4E8E1, 1, 0x20), (0xB4E8EC, 1, 0x1), (0xB4E8ED, 1, 0x20), (0xB4E8F9, 1, 0x10), (0xB4E8FD, 1, 0x20),
-    (0xB4E905, 1, 0x10), (0xB4E90D, 1, 0x20), (0xB4E915, 1, 0x20), (0xB4E91D, 1, 0x20), (0xB4E921, 1, 0x10),
-    (0xB4E929, 1, 0x20), (0xB4E92D, 1, 0x20), (0xB4E925, 1, 0x10), (0xB4E999, 1, 0x40), (0xB4E99D, 1, 0x10),
-    (0xB4E9A1, 1, 0x20), (0xB4E9A4, 1, 0x1), (0xB4E9A5, 1, 0x40), (0xB4E9A9, 1, 0x20), (0xB4E9AD, 1, 0x40),
-    (0xB4E9B0, 1, 0x1), (0xB4E9B1, 1, 0x80), (0xB4E9B5, 1, 0x10),
+    (0x50, 1, 0x0), (0x51, 1, 0x18), (0x52, 2, 0x0), (0x54, 1, 0x1), (0x55, 1, 0x20),
+    (0x56, 2, 0x500), (0x58, 1, 0x0), (0x59, 1, 0x20), (0x5A, 2, 0x600), (0x5C, 1, 0x0),
+    (0x5D, 1, 0x10), (0x5E, 2, 0x200), (0x60, 1, 0x0), (0x61, 1, 0x10), (0x62, 2, 0xA00),
+    (0x64, 1, 0x1), (0x65, 1, 0x10), (0x66, 2, 0x100), (0x68, 1, 0x1), (0x69, 1, 0x10),
+    (0x6A, 2, 0x300), (0x6C, 1, 0x0), (0x6D, 1, 0x8), (0x6E, 2, 0x0), (0x70, 1, 0x1),
+    (0x71, 1, 0x8), (0x72, 2, 0x0), (0x74, 1, 0x1), (0x75, 1, 0x10), (0x76, 2, 0x0),
+    (0x78, 1, 0x0), (0x79, 1, 0x10), (0x7A, 2, 0x0), (0x7C, 1, 0x1), (0x7D, 1, 0x20),
+    (0x7E, 2, 0x0), (0x80, 1, 0x1), (0x81, 1, 0x20), (0x82, 2, 0x0), (0x84, 1, 0x0),
+    (0x85, 1, 0x20), (0x86, 2, 0x0), (0x88, 1, 0x0), (0x89, 1, 0x20), (0x8A, 2, 0x0),
+    (0x8C, 1, 0x1), (0x8D, 1, 0x20), (0x8E, 2, 0x0), (0x90, 1, 0x1), (0x91, 1, 0x40),
+    (0x92, 2, 0x0), (0xA0, 1, 0x1), (0xA1, 1, 0x10), (0xA2, 2, 0x0), (0xA4, 1, 0x0),
+    (0xA5, 1, 0x8), (0xA6, 2, 0x2000), (0xC8, 1, 0x0), (0xC9, 1, 0x8), (0xCA, 2, 0x400),
+    (0xCC, 1, 0x1), (0xCD, 1, 0x10), (0xCE, 2, 0x0), (0xD0, 1, 0x1), (0xD1, 1, 0x8),
+    (0xD2, 2, 0x0), (0xF0, 1, 0x0), (0xF1, 1, 0x10), (0xF2, 2, 0x0), (0xF4, 1, 0x0),
+    (0xF5, 1, 0x10), (0xF6, 2, 0x0), (0x11A, 2, 0x700), (0x126, 2, 0x700), (0x142, 2, 0x700),
+    (0x11E, 2, 0x900), (0x12E, 2, 0x900), (0x136, 2, 0x900), (0x13E, 2, 0x900), (0x14A, 2, 0x900),
+    (0x14E, 2, 0x900), (0xF8, 1, 0x0), (0xFA, 2, 0x0), (0xFC, 1, 0x0), (0xFE, 2, 0x0),
+    (0x100, 1, 0x0), (0x102, 2, 0x0), (0x10E, 2, 0x0), (0x118, 1, 0x0), (0x11C, 1, 0x0),
+    (0x124, 1, 0x0), (0x12C, 1, 0x0), (0x134, 1, 0x0), (0x13C, 1, 0x0), (0x140, 1, 0x0),
+    (0x148, 1, 0x0), (0x14C, 1, 0x0), (0x144, 1, 0x0), (0x146, 2, 0x0), (0x1B8, 1, 0x0),
+    (0x1BA, 2, 0x0), (0x1BC, 1, 0x0), (0x1BE, 2, 0x0), (0x1C0, 1, 0x0), (0x1C2, 2, 0x0),
+    (0x1C6, 2, 0x0), (0x1C8, 1, 0x0), (0x1CA, 2, 0x0), (0x1CC, 1, 0x0), (0x1CE, 2, 0x0),
+    (0x1D2, 2, 0x0), (0x1D4, 1, 0x0), (0x1D6, 2, 0x0), (0xF9, 1, 0x20), (0xFD, 1, 0x20),
+    (0x101, 1, 0x20), (0x10C, 1, 0x1), (0x10D, 1, 0x20), (0x119, 1, 0x10), (0x11D, 1, 0x20),
+    (0x125, 1, 0x10), (0x12D, 1, 0x20), (0x135, 1, 0x20), (0x13D, 1, 0x20), (0x141, 1, 0x10),
+    (0x149, 1, 0x20), (0x14D, 1, 0x20), (0x145, 1, 0x10), (0x1B9, 1, 0x40), (0x1BD, 1, 0x10),
+    (0x1C1, 1, 0x20), (0x1C4, 1, 0x1), (0x1C5, 1, 0x40), (0x1C9, 1, 0x20), (0x1CD, 1, 0x40),
+    (0x1D0, 1, 0x1), (0x1D1, 1, 0x80), (0x1D5, 1, 0x10),
 ];
 
 /// `_rwD3D9RasterPluginAttach()` (0x4C9AB0): registers the 0x24-byte extension (id 0x40C), stores the
@@ -538,18 +564,19 @@ const PIXEL_FORMAT_STORES: [(u32, u8, u16); 138] = [
 #[hook(addr = 0x4C9AB0, conv = cdecl, name = "_rwD3D9RasterPluginAttach", expect = "53 33 DB 53 68 80 9A 4C 00")]
 pub fn d3d9_raster_plugin_attach() -> u32 {
     let off = rw_raster_register_plugin_call(0x24, 0x40C, 0x4C9A60, 0x4C9A80, 0);
-    g::<i32>(D3D9_RASTER_EXT_OFFSET).write(off);
+    RASTER_EXT_OFFSET.set(off);
     if off < 0 {
         return 0;
     }
     for i in 0..0x80 {
-        g::<u32>(D3D9_PIXEL_FORMAT_INFO + i * 4).write(0);
+        pixel_format(i).whole::<u32>().write(0);
     }
-    for &(a, size, v) in PIXEL_FORMAT_STORES.iter() {
+    let table = PIXEL_FORMATS.ptr().cast::<u8>();
+    for &(at, size, v) in PIXEL_FORMAT_STORES.iter() {
         if size == 1 {
-            g::<u8>(a as usize).write(v as u8);
+            Field::<u8>::at(table.byte_add(at as isize)).write(v as u8);
         } else {
-            g::<u16>(a as usize).write(v);
+            Field::<u16>::at(table.byte_add(at as isize)).write(v);
         }
     }
     1
@@ -558,11 +585,11 @@ pub fn d3d9_raster_plugin_attach() -> u32 {
 /// `_rwD3D9RasterHasAlpha(raster)` (0x4C9EA0): the parent's alpha byte, 0 without a parent.
 #[hook(addr = 0x4C9EA0, conv = cdecl, name = "_rwD3D9RasterHasAlpha", expect = "8B 44 24 04 8B 00")]
 pub fn d3d9_raster_has_alpha(r: GPtr<u8>) -> u32 {
-    let p = p8(rd::<u32>(r, 0));
+    let p = p8(word(RwRaster::from(r).parent()).read());
     if p.is_null() {
         return 0;
     }
-    rd::<u8>(ext(p), 8) as u32
+    ext(p).alpha().read() as u32
 }
 
 /// `D3DSURFACE_DESC` (0x20 bytes) as `GetDesc` fills it.
@@ -601,8 +628,8 @@ unsafe impl sa_core::mem::GameData for RectPt {}
 /// call them (cube when the low nibble of `E(top)+9` is set, face = high nibble).
 fn top_surface(top: GPtr<u8>, level: u32, out: GPtr<u32>) -> i32 {
     let te = ext(top);
-    let cube = rd::<u8>(te, 9);
-    let tex = p8(rd::<u32>(te, 0));
+    let cube = te.cube_face().read();
+    let tex = p8(word(te.texture()).read());
     if cube & 0xF != 0 {
         cube_get_cube_map_surface(tex, (cube >> 4) as u32, level, out)
     } else {
@@ -612,21 +639,22 @@ fn top_surface(top: GPtr<u8>, level: u32, out: GPtr<u32>) -> i32 {
 
 /// The sub-raster rectangle `{offX, offY, width + offX, height + offY}`.
 fn sub_rect(r: GPtr<u8>) -> RectPt {
-    let ox = rd::<i16>(r, 0x1C) as i32;
-    let oy = rd::<i16>(r, 0x1E) as i32;
+    let raster = RwRaster::from(r);
+    let ox = raster.offset_x().read() as i32;
+    let oy = raster.offset_y().read() as i32;
     RectPt {
         left: ox,
         top: oy,
-        right: rd::<i32>(r, 0xC).wrapping_add(ox),
-        bottom: rd::<i32>(r, 0x10).wrapping_add(oy),
+        right: raster.width().read().wrapping_add(ox),
+        bottom: raster.height().read().wrapping_add(oy),
     }
 }
 
 /// The camera surface of a top raster: its texture field with a swap chain, else the render surface.
 fn camera_surface(top: GPtr<u8>) -> u32 {
     let te = ext(top);
-    if rd::<u32>(te, 0x1C) != 0 {
-        rd::<u32>(te, 0)
+    if word(te.swap_chain()).read() != 0 {
+        word(te.texture()).read()
     } else {
         g::<u32>(D3D_RENDER_SURFACE).read()
     }
@@ -643,7 +671,8 @@ fn camera_surface(top: GPtr<u8>) -> u32 {
 /// cType / cube byte / camera surface in its own `raster` argument slot (the port uses locals).
 #[hook(addr = 0x4C9F90, conv = cdecl, name = "_rwD3D9RasterLock", expect = "83 EC 44 56 8B 74 24 50")]
 pub fn d3d9_raster_lock(out: GPtr<u32>, r: GPtr<u8>, flags: u32) -> u32 {
-    if rd::<u32>(r, 4) != 0 {
+    let raster = RwRaster::from(r);
+    if word(raster.cp_pixels()).read() != 0 {
         return 0;
     }
     let e = ext(r);
@@ -651,28 +680,28 @@ pub fn d3d9_raster_lock(out: GPtr<u32>, r: GPtr<u8>, flags: u32) -> u32 {
     let level = (flags >> 8) as u8;
     let write = flags & 1;
     let lock_flags: u32 = if write != 0 { 0x800 } else { 0x8810 };
-    let ctype = rd::<u8>(r, 0x20);
+    let ctype = raster.kind().read();
     match ctype & 7 {
         0 | 4 => {
-            let locked: GPtr<u32> = e.byte_add(0xC).cast();
+            let locked: GPtr<u32> = e.locked_surface().ptr().cast();
             if top_surface(top, level as u32, locked) < 0 {
                 return 0;
             }
             let surf = p8(locked.read());
             let hr = if top == r {
-                surf_lock_rect(surf, e.byte_add(0x10), GPtr::NULL, lock_flags)
+                surf_lock_rect(surf, e.locked_pitch().ptr(), GPtr::NULL, lock_flags)
             } else {
                 let mut rc = sub_rect(r);
-                surf_lock_rect(surf, e.byte_add(0x10), GPtr::from_raw(&mut rc).cast(), lock_flags)
+                surf_lock_rect(surf, e.locked_pitch().ptr(), GPtr::from_raw(&mut rc).cast(), lock_flags)
             };
             if hr < 0 {
                 return 0;
             }
             if flags & 2 != 0 {
-                wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) | 2);
+                raster.private_flags().write(raster.private_flags().read() | 2);
             }
             if write != 0 {
-                wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) | 4);
+                raster.private_flags().write(raster.private_flags().read() | 4);
             }
         }
         2 | 5 => {
@@ -692,33 +721,33 @@ pub fn d3d9_raster_lock(out: GPtr<u32>, r: GPtr<u8>, flags: u32) -> u32 {
                 desc.height,
                 desc.format,
                 2,
-                e.byte_add(0xC),
+                e.locked_surface().ptr(),
                 0,
             );
             if hr >= 0 {
                 let read = flags & 2;
                 if read != 0 {
-                    dev_get_render_target_data(device(), p8(slot), p8(rd::<u32>(e, 0xC)));
+                    dev_get_render_target_data(device(), p8(slot), p8(word(e.locked_surface()).read()));
                 }
-                let locked = p8(rd::<u32>(e, 0xC));
+                let locked = p8(word(e.locked_surface()).read());
                 hr = if top == r {
-                    surf_lock_rect(locked, e.byte_add(0x10), GPtr::NULL, lock_flags)
+                    surf_lock_rect(locked, e.locked_pitch().ptr(), GPtr::NULL, lock_flags)
                 } else {
                     let mut rc = sub_rect(r);
-                    surf_lock_rect(locked, e.byte_add(0x10), GPtr::from_raw(&mut rc).cast(), lock_flags)
+                    surf_lock_rect(locked, e.locked_pitch().ptr(), GPtr::from_raw(&mut rc).cast(), lock_flags)
                 };
                 if hr >= 0 {
                     if read != 0 {
-                        wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) | 2);
+                        raster.private_flags().write(raster.private_flags().read() | 2);
                     }
                     if write != 0 {
-                        wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) | 4);
+                        raster.private_flags().write(raster.private_flags().read() | 4);
                     }
                 } else {
                     com_release(locked);
                 }
             }
-            if rd::<u8>(r, 0x20) & 7 == 5 {
+            if raster.kind().read() & 7 == 5 {
                 com_release(p8(slot));
             }
             if hr < 0 {
@@ -727,26 +756,26 @@ pub fn d3d9_raster_lock(out: GPtr<u32>, r: GPtr<u8>, flags: u32) -> u32 {
         }
         _ => return 0,
     }
-    let bits = rd::<u32>(e, 0x14);
-    let h = rd::<i32>(r, 0x10);
-    wr::<u32>(r, 4, bits);
-    let w = rd::<i32>(r, 0xC);
-    wr::<i32>(r, 0x28, w);
+    let bits = word(e.locked_bits()).read();
+    let h = raster.height().read();
+    word(raster.cp_pixels()).write(bits);
+    let w = raster.width().read();
+    raster.original_width().write(w);
     let sh = (level & 31) as u32;
     let w2 = w >> sh;
-    wr::<i32>(r, 0x2C, h);
+    raster.original_height().write(h);
     let h2 = h >> sh;
-    wr::<i32>(r, 0xC, w2);
-    wr::<i32>(r, 0x10, h2);
+    raster.width().write(w2);
+    raster.height().write(h2);
     if w2 == 0 {
-        wr::<i32>(r, 0xC, 1);
+        raster.width().write(1);
     }
     if h2 == 0 {
-        wr::<i32>(r, 0x10, 1);
+        raster.height().write(1);
     }
-    wr::<u32>(r, 0x18, rd::<u32>(e, 0x10));
-    wr::<u8>(e, 0xB, level);
-    out.write(rd::<u32>(r, 4));
+    raster.stride().write(e.locked_pitch().read());
+    e.locked_mip_level().write(level);
+    out.write(word(raster.cp_pixels()).read());
     1
 }
 
@@ -759,61 +788,62 @@ pub fn d3d9_raster_lock(out: GPtr<u32>, r: GPtr<u8>, flags: u32) -> u32 {
 /// mipmaps likewise (no autoMipmapGen test there).
 #[hook(addr = 0x4CA290, conv = cdecl, name = "_rwD3D9RasterUnlock", expect = "83 EC 18 53 56")]
 pub fn d3d9_raster_unlock(_out: u32, r: GPtr<u8>, _flags: u32) -> u32 {
-    if rd::<u32>(r, 4) == 0 {
+    let raster = RwRaster::from(r);
+    if word(raster.cp_pixels()).read() == 0 {
         return 0;
     }
     let e = ext(r);
-    match rd::<u8>(r, 0x20) & 7 {
+    match raster.kind().read() & 7 {
         0 | 4 => {
-            surf_unlock_rect(p8(rd::<u32>(e, 0xC)));
-            com_release(p8(rd::<u32>(e, 0xC)));
-            wr::<u32>(r, 0xC, rd::<u32>(r, 0x28));
-            let pf = rd::<u8>(r, 0x22);
-            wr::<u32>(r, 0x10, rd::<u32>(r, 0x2C));
-            wr::<u32>(r, 0x18, 0);
-            wr::<u32>(r, 4, 0);
+            surf_unlock_rect(p8(word(e.locked_surface()).read()));
+            com_release(p8(word(e.locked_surface()).read()));
+            raster.width().write(raster.original_width().read());
+            let pf = raster.private_flags().read();
+            raster.height().write(raster.original_height().read());
+            raster.stride().write(0);
+            raster.cp_pixels().clear();
             if pf & 4 != 0
-                && rd::<u8>(r, 0x23) & 0x10 != 0
-                && rd::<u8>(e, 0xB) == 0
-                && rd::<u8>(e, 0xA) & 0xF == 0
+                && raster.format().read() & 0x10 != 0
+                && e.locked_mip_level().read() == 0
+                && e.mip_flags().read() & 0xF == 0
             {
-                wr::<u8>(r, 0x22, pf & 0xF9);
-                wr::<u8>(e, 0xB, 0xFF);
+                raster.private_flags().write(pf & 0xF9);
+                e.locked_mip_level().write(0xFF);
                 rw_texture_raster_generate_mipmaps(top_parent(r), 0);
                 return 1;
             }
-            wr::<u8>(r, 0x22, pf & 0xF9);
+            raster.private_flags().write(pf & 0xF9);
             1
         }
         2 | 5 => {
-            wr::<u32>(r, 0xC, rd::<u32>(r, 0x28));
-            wr::<u32>(r, 0x10, rd::<u32>(r, 0x2C));
-            wr::<u32>(r, 0x18, 0);
-            wr::<u32>(r, 4, 0);
-            surf_unlock_rect(p8(rd::<u32>(e, 0xC)));
-            if rd::<u8>(r, 0x22) & 4 == 0 {
-                com_release(p8(rd::<u32>(e, 0xC)));
-                wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) & 0xF9);
+            raster.width().write(raster.original_width().read());
+            raster.height().write(raster.original_height().read());
+            raster.stride().write(0);
+            raster.cp_pixels().clear();
+            surf_unlock_rect(p8(word(e.locked_surface()).read()));
+            if raster.private_flags().read() & 4 == 0 {
+                com_release(p8(word(e.locked_surface()).read()));
+                raster.private_flags().write(raster.private_flags().read() & 0xF9);
                 return 1;
             }
             let top = top_parent(r);
             let mut slot: u32 = 0;
             let mut ok = true;
-            if rd::<u8>(r, 0x20) & 7 == 5 {
-                let level = rd::<u8>(e, 0xB) as u32;
+            if raster.kind().read() & 7 == 5 {
+                let level = e.locked_mip_level().read() as u32;
                 ok = top_surface(top, level, GPtr::from_raw(&mut slot)) >= 0;
             } else {
                 slot = camera_surface(top);
             }
             if ok {
                 if top == r {
-                    dev_update_surface(device(), p8(rd::<u32>(e, 0xC)), GPtr::NULL, p8(slot), GPtr::NULL);
+                    dev_update_surface(device(), p8(word(e.locked_surface()).read()), GPtr::NULL, p8(slot), GPtr::NULL);
                 } else {
-                    let ox = rd::<i16>(r, 0x1C) as i32;
-                    let oy = rd::<i16>(r, 0x1E) as i32;
+                    let ox = raster.offset_x().read() as i32;
+                    let oy = raster.offset_y().read() as i32;
                     let mut rc = RectPt {
-                        right: rd::<i32>(r, 0xC).wrapping_add(ox),
-                        bottom: rd::<i32>(r, 0x10).wrapping_add(oy),
+                        right: raster.width().read().wrapping_add(ox),
+                        bottom: raster.height().read().wrapping_add(oy),
                         ..Default::default()
                     };
                     let mut pt = RectPt::default();
@@ -823,20 +853,20 @@ pub fn d3d9_raster_unlock(_out: u32, r: GPtr<u8>, _flags: u32) -> u32 {
                     pt.top = oy;
                     dev_update_surface(
                         device(),
-                        p8(rd::<u32>(e, 0xC)),
+                        p8(word(e.locked_surface()).read()),
                         GPtr::from_raw(&mut rc).cast(),
                         p8(slot),
                         GPtr::from_raw(&mut pt).cast(),
                     );
                 }
-                if rd::<u8>(r, 0x20) & 7 == 5 {
+                if raster.kind().read() & 7 == 5 {
                     com_release(p8(slot));
                 }
             }
-            com_release(p8(rd::<u32>(e, 0xC)));
-            wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) & 0xF9);
-            if rd::<u8>(r, 0x20) & 7 == 5 && rd::<u8>(r, 0x23) & 0x10 != 0 && rd::<u8>(e, 0xB) == 0 {
-                wr::<u8>(e, 0xB, 0xFF);
+            com_release(p8(word(e.locked_surface()).read()));
+            raster.private_flags().write(raster.private_flags().read() & 0xF9);
+            if raster.kind().read() & 7 == 5 && raster.format().read() & 0x10 != 0 && e.locked_mip_level().read() == 0 {
+                e.locked_mip_level().write(0xFF);
                 rw_texture_raster_generate_mipmaps(top, 0);
             }
             1
@@ -847,7 +877,7 @@ pub fn d3d9_raster_unlock(_out: u32, r: GPtr<u8>, _flags: u32) -> u32 {
 
 /// The raster types the palette lock/unlock accept: cType & 7 in {0, 4, 5}.
 fn palette_type_ok(r: GPtr<u8>) -> bool {
-    let t = rd::<u8>(r, 0x20) & 7;
+    let t = RwRaster::from(r).kind().read() & 7;
     t == 0 || (t > 3 && t <= 5)
 }
 
@@ -855,16 +885,17 @@ fn palette_type_ok(r: GPtr<u8>) -> bool {
 /// E.palette`, privateFlags |= 0x18 (write bit) or 8, `*out = palette`.
 #[hook(addr = 0x4CA4E0, conv = cdecl, name = "_rwD3D9RasterLockPalette", expect = "8B 44 24 08 33 C9")]
 pub fn d3d9_raster_lock_palette(out: GPtr<u32>, r: GPtr<u8>, flags: u32) -> u32 {
+    let raster = RwRaster::from(r);
     if !palette_type_ok(r) {
         return 0;
     }
-    let pal = rd::<u32>(ext(r), 4);
-    let pf = rd::<u8>(r, 0x22);
-    wr::<u32>(r, 8, pal);
+    let pal = word(ext(r).palette()).read();
+    let pf = raster.private_flags().read();
+    word(raster.palette()).write(pal);
     if flags & 1 != 0 {
-        wr::<u8>(r, 0x22, pf | 0x18);
+        raster.private_flags().write(pf | 0x18);
     } else {
-        wr::<u8>(r, 0x22, pf | 8);
+        raster.private_flags().write(pf | 8);
     }
     out.write(pal);
     1
@@ -875,22 +906,23 @@ pub fn d3d9_raster_lock_palette(out: GPtr<u32>, r: GPtr<u8>, flags: u32) -> u32 
 /// &= 0xE7, `raster.palette = NULL`.
 #[hook(addr = 0x4CA540, conv = cdecl, name = "_rwD3D9RasterUnlockPalette", expect = "56 8B 74 24 0C")]
 pub fn d3d9_raster_unlock_palette(_out: u32, r: GPtr<u8>, _flags: u32) -> u32 {
+    let raster = RwRaster::from(r);
     if !palette_type_ok(r) {
         return 0;
     }
-    if rd::<u8>(r, 0x22) & 0x10 != 0 {
-        let pal = p8(rd::<u32>(ext(r), 4));
-        dev_set_palette_entries(device(), rd::<u32>(pal, 0x400), pal);
+    if raster.private_flags().read() & 0x10 != 0 {
+        let pal = p8(word(ext(r).palette()).read());
+        dev_set_palette_entries(device(), RwD3D9Palette::from(pal).index().read(), pal);
     }
-    wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) & 0xE7);
-    wr::<u32>(r, 8, 0);
+    raster.private_flags().write(raster.private_flags().read() & 0xE7);
+    raster.palette().clear();
     1
 }
 
 /// `_rwD3D9SetRasterContext(out, raster, flags)` (0x4CB520), `stdFunc[11]`.
 #[hook(addr = 0x4CB520, conv = cdecl, name = "_rwD3D9SetRasterContext", expect = "8B 44 24 08 A3 E4 E9 B4 00")]
 pub fn d3d9_set_raster_context(_out: u32, r: u32, _flags: u32) -> u32 {
-    g::<u32>(D3D9_RASTER_CONTEXT).write(r);
+    RASTER_CONTEXT.set(r);
     1
 }
 
@@ -899,28 +931,28 @@ pub fn d3d9_set_raster_context(_out: u32, r: u32, _flags: u32) -> u32 {
 /// three callers.
 #[hook(addr = 0x4CB530, conv = cdecl, name = "_rxD3D9VideoMemoryRasterListAdd", expect = "A1 00 EA B4 00")]
 pub fn vm_raster_list_add(r: GPtr<u8>) {
-    let node = rw_memory_alloc(p8(g::<u32>(VM_RASTER_FREELIST).read()), 0x30411);
-    let head = g::<u32>(VM_RASTER_LIST).read();
-    wr::<u32>(node, 0, a32(r));
-    wr::<u32>(node, 4, head);
-    g::<u32>(VM_RASTER_LIST).write(a32(node));
+    let node = RxD3D9VideoMemoryRaster::from(rw_memory_alloc(p8(VM_RASTER_FREELIST.get()), 0x30411));
+    let head = VM_RASTER_LIST.get();
+    word(node.raster()).write(a32(r));
+    word(node.next()).write(head);
+    VM_RASTER_LIST.set(a32(node.ptr()));
 }
 
 /// `_rxD3D9VideoMemoryRasterListDestroy()` (0x4CB5E0): frees every node (head advanced after each
 /// free), then destroys the node freelist and clears it.
 #[hook(addr = 0x4CB5E0, conv = cdecl, name = "_rxD3D9VideoMemoryRasterListDestroy", expect = "A1 FC E9 B4 00")]
 pub fn vm_raster_list_destroy() {
-    let mut n = g::<u32>(VM_RASTER_LIST).read();
+    let mut n = VM_RASTER_LIST.get();
     while n != 0 {
-        let next = rd::<u32>(p8(n), 4);
-        rw_memory_free(p8(g::<u32>(VM_RASTER_FREELIST).read()), p8(n));
-        g::<u32>(VM_RASTER_LIST).write(next);
+        let next = word(RxD3D9VideoMemoryRaster::from(p8(n)).next()).read();
+        rw_memory_free(p8(VM_RASTER_FREELIST.get()), p8(n));
+        VM_RASTER_LIST.set(next);
         n = next;
     }
-    let fl = g::<u32>(VM_RASTER_FREELIST).read();
+    let fl = VM_RASTER_FREELIST.get();
     if fl != 0 {
         rw_free_list_destroy(p8(fl));
-        g::<u32>(VM_RASTER_FREELIST).write(0);
+        VM_RASTER_FREELIST.set(0);
     }
 }
 
@@ -930,39 +962,40 @@ pub fn vm_raster_list_destroy() {
 /// swap chain without clearing the pointer (kept).
 #[hook(addr = 0x4CB640, conv = cdecl, name = "_rxD3D9VideoMemoryRasterListRelease", expect = "8B 0D FC E9 B4 00")]
 pub fn vm_raster_list_release() {
-    let mut n = g::<u32>(VM_RASTER_LIST).read();
+    let mut n = VM_RASTER_LIST.get();
     while n != 0 {
-        let r = p8(rd::<u32>(p8(n), 0));
-        let next = rd::<u32>(p8(n), 4);
+        let node = RxD3D9VideoMemoryRaster::from(p8(n));
+        let r = p8(word(node.raster()).read());
+        let next = word(node.next()).read();
         let e = ext(r);
-        if rd::<u32>(r, 0) == a32(r) {
-            match rd::<u8>(r, 0x20) {
+        if word(RwRaster::from(r).parent()).read() == a32(r) {
+            match RwRaster::from(r).kind().read() {
                 0 | 4 => {
-                    let t = rd::<u32>(e, 0);
-                    let f = rd::<i32>(e, 0x18);
+                    let t = word(e.texture()).read();
+                    let f = e.d3d_format().read() as i32;
                     if t != 0 && (0x46..=0x50).contains(&f) {
                         com_release(p8(t));
-                        wr::<u32>(e, 0, 0);
+                        e.texture().clear();
                     }
                 }
                 1 => {
-                    let t = rd::<u32>(e, 0);
+                    let t = word(e.texture()).read();
                     if t != 0 && t != g::<u32>(D3D_DEPTH_SURFACE).read() {
                         com_release(p8(t));
-                        wr::<u32>(e, 0, 0);
+                        e.texture().clear();
                     }
                 }
                 2 => {
-                    let sc = rd::<u32>(e, 0x1C);
+                    let sc = word(e.swap_chain()).read();
                     if sc != 0 {
                         com_release(p8(sc));
                     }
                 }
                 5 => {
-                    let t = rd::<u32>(e, 0);
+                    let t = word(e.texture()).read();
                     if t != 0 {
                         com_release(p8(t));
-                        wr::<u32>(e, 0, 0);
+                        e.texture().clear();
                     }
                 }
                 _ => {}
@@ -979,25 +1012,26 @@ pub fn vm_raster_list_release() {
 pub fn d3d9_raster_get_mip_levels(out: GPtr<u32>, r: GPtr<u8>, _flags: u32) -> u32 {
     let mut t = r;
     loop {
-        let n = p8(rd::<u32>(t, 0));
+        let n = p8(word(RwRaster::from(t).parent()).read());
         if n == t {
             break;
         }
         t = n;
     }
-    let c = rd::<u8>(t, 0x20);
+    let top = RwRaster::from(t);
+    let c = top.kind().read();
     if c != 4 && c != 5 && c != 0 {
         out.write(1);
         return 1;
     }
-    let tex = p8(rd::<u32>(ext(t), 0));
+    let tex = ext(t).texture().read();
     if !tex.is_null() {
         let n = tex_get_level_count(tex);
         out.write(n);
         return 1;
     }
-    let w = rd::<i32>(t, 0xC);
-    let h = rd::<i32>(t, 0x10);
+    let w = top.width().read();
+    let h = top.height().read();
     let mut m = (if w > h { w } else { h }) as u32;
     let mut n = 0u32;
     while m != 0 {
@@ -1011,7 +1045,7 @@ pub fn d3d9_raster_get_mip_levels(out: GPtr<u32>, r: GPtr<u8>, _flags: u32) -> u
 /// `_rwD3D9TextureSetRaster(texture, raster, flags)` (0x4CBD40), `stdFunc[8]`: `texture->raster = raster`.
 #[hook(addr = 0x4CBD40, conv = cdecl, name = "_rwD3D9TextureSetRaster", expect = "8B 44 24 08 8B 4C 24 04")]
 pub fn d3d9_texture_set_raster(t: GPtr<u8>, r: u32, _flags: u32) -> u32 {
-    wr::<u32>(t, 0, r);
+    word(RwTexture::from(t).raster()).write(r);
     1
 }
 
@@ -1019,11 +1053,12 @@ pub fn d3d9_texture_set_raster(t: GPtr<u8>, r: u32, _flags: u32) -> u32 {
 /// cType, cFormat from the parent; cpPixels = NULL.
 #[hook(addr = 0x4CBD50, conv = cdecl, name = "_rwD3D9RasterSubRaster", expect = "8B 4C 24 08 8B 51 18")]
 pub fn d3d9_raster_sub_raster(r: GPtr<u8>, parent: GPtr<u8>, _flags: u32) -> u32 {
-    wr::<u32>(r, 0x18, rd::<u32>(parent, 0x18));
-    wr::<u32>(r, 0x14, rd::<u32>(parent, 0x14));
-    wr::<u8>(r, 0x20, rd::<u8>(parent, 0x20));
-    wr::<u8>(r, 0x23, rd::<u8>(parent, 0x23));
-    wr::<u32>(r, 4, 0);
+    let raster = RwRaster::from(r);
+    raster.stride().write(RwRaster::from(parent).stride().read());
+    raster.depth().write(RwRaster::from(parent).depth().read());
+    raster.kind().write(RwRaster::from(parent).kind().read());
+    raster.format().write(RwRaster::from(parent).format().read());
+    raster.cp_pixels().clear();
     1
 }
 
@@ -1130,38 +1165,33 @@ pub fn d3d9_check_auto_mipmap_gen_cube_texture_format(fmt: u32) -> u32 {
 #[hook(addr = 0x4CC150, conv = cdecl, name = "_rxD3D9VideoMemoryRasterListCreate", expect = "68 11 04 03 00")]
 pub fn vm_raster_list_create() {
     let fl = rw_free_list_create(8, 0x7F, 4, 0x30411);
-    g::<u32>(VM_RASTER_FREELIST).write(a32(fl));
+    VM_RASTER_FREELIST.set(a32(fl));
 }
 
 /// `_rwD3D9RasterClose()` (0x4CC170): destroys the video-memory list, clears the three driver
-/// globals 0xB4E9E8..0xB4E9F0, frees the buffer at 0xB4E9F4 and destroys the palette freelist.
+/// palette-index globals, frees the free-index array and destroys the palette freelist.
 #[hook(addr = 0x4CC170, conv = cdecl, name = "_rwD3D9RasterClose", expect = "56 E8 6A F4 FF FF")]
 pub fn d3d9_raster_close() {
     vm_raster_list_destroy_call();
-    let buf = g::<u32>(D3D9_RASTER_BUFFER).read();
-    g::<u32>(D3D9_RASTER_GLOBALS).write(0);
-    g::<u32>(D3D9_RASTER_GLOBALS + 4).write(0);
-    g::<u32>(D3D9_RASTER_GLOBALS + 8).write(0);
+    let buf = PALETTE_FREE_INDICES.get();
+    PALETTE_FREE_COUNT.set(0);
+    PALETTE_FREE_CAPACITY.set(0);
+    PALETTE_NEXT_INDEX.set(0);
     if buf != 0 {
         rw_free_call(buf);
-        g::<u32>(D3D9_RASTER_BUFFER).write(0);
+        PALETTE_FREE_INDICES.set(0);
     }
-    let fl = g::<u32>(D3D9_PALETTE_FREELIST).read();
+    let fl = PALETTE_FREELIST.get();
     if fl != 0 {
         rw_free_list_destroy(p8(fl));
-        g::<u32>(D3D9_PALETTE_FREELIST).write(0);
+        PALETTE_FREELIST.set(0);
     }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Texture leftovers (mipmap callbacks, stream size/write, chunk info) and the anisotropy plugin.
 
-/// TEXTUREMODULE offset global (module +0x2C mipmap generate callback, +0x30 mipmap name callback).
-const TEXTURE_MODULE: usize = 0xC97B4C;
-/// Texture plugin registry.
-const TEXTURE_REGISTRY: u32 = 0x8E23CC;
-/// The anisotropy plugin offset in RwTexture (`RpAnisotGetTextureOffset`'s global).
-const ANISOT_TEXTURE_OFFSET: usize = 0xC92478;
+use crate::anisot::ANISOT_TEXTURE_OFFSET;
 
 use sa_core::bindings::rw_stream_find_chunk_call as rw_stream_find_chunk;
 use crate::bindings::stream_write_chunk_header as write_chunk_header;
@@ -1202,10 +1232,6 @@ orig! {
     fn cube_unlock_rect(tex: GPtr<u8>, face: u32, level: u32) -> i32 = stdcall vslot 0x50 => unported;
 }
 
-fn tmod() -> GPtr<u8> {
-    module(TEXTURE_MODULE)
-}
-
 /// `RwTextureValidatePlugins(texture)` (0x7F3C00): returns 1.
 #[hook(addr = 0x7F3C00, conv = cdecl, name = "RwTextureValidatePlugins", expect = "B8 01 00 00 00")]
 pub fn rw_texture_validate_plugins(_t: u32) -> u32 {
@@ -1215,50 +1241,51 @@ pub fn rw_texture_validate_plugins(_t: u32) -> u32 {
 /// `RwTextureSetMipmapGenerationCallBack(cb)` (0x7F3C70).
 #[hook(addr = 0x7F3C70, conv = cdecl, name = "RwTextureSetMipmapGenerationCallBack", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_texture_set_mipmap_generation_callback(cb: u32) -> u32 {
-    wr::<u32>(tmod(), 0x2C, cb);
+    texture_globals().mipmap_generate_callback().write(cb);
     1
 }
 
 /// `RwTextureGetMipmapGenerationCallBack()` (0x7F3C90).
 #[hook(addr = 0x7F3C90, conv = cdecl, name = "RwTextureGetMipmapGenerationCallBack", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_get_mipmap_generation_callback() -> u32 {
-    rd::<u32>(tmod(), 0x2C)
+    texture_globals().mipmap_generate_callback().read()
 }
 
 /// `RwTextureSetMipmapNameCallBack(cb)` (0x7F3CA0).
 #[hook(addr = 0x7F3CA0, conv = cdecl, name = "RwTextureSetMipmapNameCallBack", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_texture_set_mipmap_name_callback(cb: u32) -> u32 {
-    wr::<u32>(tmod(), 0x30, cb);
+    texture_globals().mipmap_name_callback().write(cb);
     1
 }
 
 /// `RwTextureGetMipmapNameCallBack()` (0x7F3CC0).
 #[hook(addr = 0x7F3CC0, conv = cdecl, name = "RwTextureGetMipmapNameCallBack", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_get_mipmap_name_callback() -> u32 {
-    rd::<u32>(tmod(), 0x30)
+    texture_globals().mipmap_name_callback().read()
 }
 
 /// `RwTextureRasterGenerateMipmaps(raster, image)` (0x7F3CD0): the generate callback's result as 0/1.
 #[hook(addr = 0x7F3CD0, conv = cdecl, name = "RwTextureRasterGenerateMipmaps", expect = "8B 44 24 08 8B 4C 24 04")]
 pub fn rw_texture_raster_generate_mipmaps_port(r: GPtr<u8>, image: u32) -> u32 {
-    let f = rd::<u32>(tmod(), 0x2C);
+    let f = texture_globals().mipmap_generate_callback().read();
     (call_mipmap_generate_cb(f, r, image) != 0) as u32
 }
 
 /// `RwTextureSetStreamAlwaysCallBack(pluginID, cb)` (0x804580).
 #[hook(addr = 0x804580, conv = cdecl, name = "RwTextureSetStreamAlwaysCallBack", expect = "8B 44 24 08 8B 4C 24 04")]
 pub fn rw_texture_set_stream_always_callback(id: u32, cb: u32) -> i32 {
-    plugin_add_stream_always_cb(p8(TEXTURE_REGISTRY), id, cb)
+    plugin_add_stream_always_cb(TEXTURE_REGISTRY.ptr().cast(), id, cb)
 }
 
 /// `RwTextureStreamGetSize(texture)` (0x8045A0): `name + 0x1C + mask + 0xC + plugins + 0xC` (string
 /// stream sizes of name and mask).
 #[hook(addr = 0x8045A0, conv = cdecl, name = "RwTextureStreamGetSize", expect = "56 57 8B 7C 24 0C")]
 pub fn rw_texture_stream_get_size(t: GPtr<u8>) -> u32 {
-    let a = string_stream_get_size(t.byte_add(0x10)).wrapping_add(0x1C);
-    let b = string_stream_get_size(t.byte_add(0x30));
+    let texture = RwTexture::from(t);
+    let a = string_stream_get_size(texture.name().ptr()).wrapping_add(0x1C);
+    let b = string_stream_get_size(texture.mask().ptr());
     let s = a.wrapping_add(b).wrapping_add(0xC);
-    plugin_get_size(p8(TEXTURE_REGISTRY), t).wrapping_add(s).wrapping_add(0xC)
+    plugin_get_size(TEXTURE_REGISTRY.ptr().cast(), t).wrapping_add(s).wrapping_add(0xC)
 }
 
 /// `RwTextureStreamWrite(texture, stream)` (0x8045E0): texture chunk header (6, size as
@@ -1267,21 +1294,22 @@ pub fn rw_texture_stream_get_size(t: GPtr<u8>) -> u32 {
 /// its own `texture` argument slot), name and mask strings, plugin chunks. Returns texture or NULL.
 #[hook(addr = 0x8045E0, conv = cdecl, name = "RwTextureStreamWrite", expect = "53 55 56 57 8B 7C 24 14")]
 pub fn rw_texture_stream_write(t: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
-    let name = t.byte_add(0x10);
-    let mask = t.byte_add(0x30);
+    let texture = RwTexture::from(t);
+    let name = texture.name().ptr();
+    let mask = texture.mask().ptr();
     let a = string_stream_get_size(name).wrapping_add(0x1C);
     let b = string_stream_get_size(mask);
     let a = a.wrapping_add(b).wrapping_add(0xC);
-    let size = plugin_get_size(p8(TEXTURE_REGISTRY), t).wrapping_add(a).wrapping_add(0xC);
+    let size = plugin_get_size(TEXTURE_REGISTRY.ptr().cast(), t).wrapping_add(a).wrapping_add(0xC);
     if write_chunk_header(s, 6, size, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
     if write_chunk_header(s, 1, 4, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
-    let r = p8(rd::<u32>(t, 0));
-    let mip = (!r.is_null() && rd::<u8>(r, 0x23) & 0x10 == 0) as u32;
-    let mut v = (mip << 16) | (rd::<u32>(t, 0x50) & 0xFFFF);
+    let r = p8(word(texture.raster()).read());
+    let mip = (!r.is_null() && RwRaster::from(r).format().read() & 0x10 == 0) as u32;
+    let mut v = (mip << 16) | (texture.filter_addressing().read() & 0xFFFF);
     if rw_stream_write(s, GPtr::from_raw(&mut v).cast(), 4).is_null() {
         return GPtr::NULL;
     }
@@ -1291,7 +1319,7 @@ pub fn rw_texture_stream_write(t: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     if string_stream_write(mask, s).is_null() {
         return GPtr::NULL;
     }
-    if plugin_write_data_chunks(p8(TEXTURE_REGISTRY), s, t).is_null() {
+    if plugin_write_data_chunks(TEXTURE_REGISTRY.ptr().cast(), s, t).is_null() {
         return GPtr::NULL;
     }
     t
@@ -1313,15 +1341,16 @@ pub fn rw_texture_chunk_info_read(s: GPtr<u8>, info: GPtr<u8>, size: GPtr<u32>) 
     }
     size.write(len.wrapping_add(0xC));
     rw_stream_skip(s, len.wrapping_sub(4));
-    wr::<u32>(info, 0, v & 0xFF);
-    wr::<u32>(info, 4, (v >> 8) & 0xF);
-    wr::<u32>(info, 8, (v >> 12) & 0xF);
+    let chunk = RpTextureChunkInfo::from(info);
+    chunk.filtering().write(v & 0xFF);
+    chunk.addressing_u().write((v >> 8) & 0xF);
+    chunk.addressing_v().write((v >> 12) & 0xF);
     info
 }
 
 /// `RwTexture` + anisotropy offset.
 fn anisot(t: GPtr<u8>) -> GPtr<u8> {
-    t.byte_add(g::<i32>(ANISOT_TEXTURE_OFFSET).read() as isize)
+    t.byte_add(ANISOT_TEXTURE_OFFSET.get() as i32 as isize)
 }
 
 /// `cb_ANISOTPLUGIN_RwTexture_Ctor(texture, offset, size)` (0x749020): anisotropy byte = 1.
@@ -1367,7 +1396,7 @@ pub fn anisot_stream_read(s: GPtr<u8>, len: u32, t: GPtr<u8>, _offset: i32, _siz
 /// slot). Returns stream or NULL.
 #[hook(addr = 0x7490B0, conv = cdecl, name = "cb_ANISOTPLUGIN_RwTexture_StreamWrite", expect = "8B 44 24 0C 85 C0")]
 pub fn anisot_stream_write(s: GPtr<u8>, _len: u32, t: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    if t.is_null() || rd::<u32>(t, 0) == 0 {
+    if t.is_null() || word(RwTexture::from(t).raster()).read() == 0 {
         return GPtr::NULL;
     }
     let mut v = anisot(t).read() as u32;
@@ -1381,7 +1410,7 @@ pub fn anisot_stream_write(s: GPtr<u8>, _len: u32, t: GPtr<u8>, _offset: i32, _s
 /// raster and an anisotropy other than 1, else 0.
 #[hook(addr = 0x7490F0, conv = cdecl, name = "cb_ANISOTPLUGIN_RwTexture_StreamGetSize", expect = "8B 44 24 04 85 C0")]
 pub fn anisot_stream_get_size(t: GPtr<u8>, _offset: i32, _size: i32) -> i32 {
-    if t.is_null() || rd::<u32>(t, 0) == 0 || anisot(t).read() == 1 {
+    if t.is_null() || word(RwTexture::from(t).raster()).read() == 0 || anisot(t).read() == 1 {
         return 0;
     }
     4
@@ -1409,12 +1438,12 @@ unsafe impl sa_core::mem::GameData for LockDesc {}
 /// `texture` argument slot.
 #[hook(addr = 0x4CD360, conv = cdecl, name = "_rwD3D9NativeTextureGetSize", expect = "8B 44 24 08 8B 00")]
 pub fn d3d9_native_texture_get_size(out: GPtr<u32>, t: GPtr<u8>, _flags: u32) -> u32 {
-    let r = p8(rd::<u32>(t, 0));
+    let r = p8(word(RwTexture::from(t).raster()).read());
     if r.is_null() {
         out.write(0x54);
         return 1;
     }
-    let fmt = (rd::<u8>(r, 0x23) as u32) << 8;
+    let fmt = (RwRaster::from(r).format().read() as u32) << 8;
     let mut size: u32 = if fmt & 0x4000 != 0 {
         0xE4
     } else if fmt & 0x2000 != 0 {
@@ -1423,12 +1452,12 @@ pub fn d3d9_native_texture_get_size(out: GPtr<u32>, t: GPtr<u8>, _flags: u32) ->
         0x64
     };
     let e = ext(r);
-    let cube = rd::<u8>(e, 9) & 0xF != 0;
-    let auto = rd::<u8>(e, 0xA) & 0xF != 0;
-    let tex = p8(rd::<u32>(e, 0));
+    let cube = e.cube_face().read() & 0xF != 0;
+    let auto = e.mip_flags().read() & 0xF != 0;
+    let tex = p8(word(e.texture()).read());
     let mut l = LockDesc::default();
     let level_size = |l: &LockDesc| -> u32 {
-        if rd::<u8>(e, 0xA) & 0xF0 != 0 {
+        if e.mip_flags().read() & 0xF0 != 0 {
             (l.desc.height >> 2).wrapping_mul(l.pitch as u32)
         } else {
             (l.pitch as u32).wrapping_mul(l.desc.height)
@@ -1506,7 +1535,8 @@ pub fn d3d9_native_texture_write(s: GPtr<u8>, t: GPtr<u8>, _flags: u32) -> u32 {
     if write_chunk_header(s, 1, size.wrapping_sub(0xC), 0x36003, 0xFFFF).is_null() {
         return 0;
     }
-    let fa = rd::<u32>(t, 0x50);
+    let texture = RwTexture::from(t);
+    let fa = texture.filter_addressing().read();
     let mut hdr = NativeHeader {
         platform: 9,
         filter_addressing: (((((fa >> 12) & 0xF) << 4) | ((fa >> 8) & 0xF)) << 8) | (fa & 0xFF),
@@ -1514,39 +1544,40 @@ pub fn d3d9_native_texture_write(s: GPtr<u8>, t: GPtr<u8>, _flags: u32) -> u32 {
         mask: [0; 8],
     };
     for i in 0..8 {
-        hdr.name[i] = rd::<u32>(t, 0x10 + i as isize * 4);
+        hdr.name[i] = Field::<u32>::at(texture.name().ptr().byte_add(i as isize * 4)).read();
     }
     for i in 0..8 {
-        hdr.mask[i] = rd::<u32>(t, 0x30 + i as isize * 4);
+        hdr.mask[i] = Field::<u32>::at(texture.mask().ptr().byte_add(i as isize * 4)).read();
     }
     if rw_stream_write(s, GPtr::from_raw(&mut hdr).cast(), 0x48).is_null() {
         return 0;
     }
-    let r = p8(rd::<u32>(t, 0));
+    let r = p8(word(texture.raster()).read());
+    let raster = RwRaster::from(r);
     let e = ext(r);
     let mut info = NativeRasterInfo {
-        width: rd::<u16>(r, 0xC),
-        height: rd::<u16>(r, 0x10),
-        format: (rd::<u8>(r, 0x23) as u32) << 8,
-        depth: rd::<u8>(r, 0x14),
+        width: Field::<u16>::at(raster.width().ptr()).read(),
+        height: Field::<u16>::at(raster.height().ptr()).read(),
+        format: (raster.format().read() as u32) << 8,
+        depth: Field::<u8>::at(raster.depth().ptr()).read(),
         ..Default::default()
     };
     info.num_levels = rw_raster_get_num_levels_call(r) as u8;
-    info.ty = rd::<u8>(r, 0x20);
+    info.ty = raster.kind().read();
     info.flags = 0;
-    if rd::<u8>(e, 8) != 0 {
+    if e.alpha().read() != 0 {
         info.flags = 1;
     }
-    if rd::<u8>(e, 9) & 0xF != 0 {
+    if e.cube_face().read() & 0xF != 0 {
         info.flags |= 2;
     }
-    if rd::<u8>(e, 0xA) & 0xF != 0 {
+    if e.mip_flags().read() & 0xF != 0 {
         info.flags |= 4;
     }
-    if rd::<u8>(e, 0xA) & 0xF0 != 0 {
+    if e.mip_flags().read() & 0xF0 != 0 {
         info.flags |= 8;
     }
-    info.d3d_format = rd::<u32>(e, 0x18);
+    info.d3d_format = e.d3d_format().read();
     if rw_stream_write(s, GPtr::from_raw(&mut info).cast(), 0x10).is_null() {
         return 0;
     }
@@ -1564,8 +1595,8 @@ pub fn d3d9_native_texture_write(s: GPtr<u8>, t: GPtr<u8>, _flags: u32) -> u32 {
         }
         rw_raster_unlock_palette_call(r);
     }
-    let cube = rd::<u8>(e, 9) & 0xF;
-    wr::<u8>(e, 9, cube);
+    let cube = e.cube_face().read() & 0xF;
+    e.cube_face().write(cube);
     let mut faces: u32 = if cube != 0 { 6 } else { 1 };
     loop {
         let levels = info.num_levels as i32;
@@ -1577,9 +1608,9 @@ pub fn d3d9_native_texture_write(s: GPtr<u8>, t: GPtr<u8>, _flags: u32) -> u32 {
                     return 0;
                 }
                 let mut desc = SurfaceDesc::default();
-                tex_get_level_desc(p8(rd::<u32>(e, 0)), level as u32, GPtr::from_raw(&mut desc).cast());
-                let pitch = rd::<u32>(e, 0x10);
-                size = if rd::<u8>(e, 0xA) & 0xF0 != 0 {
+                tex_get_level_desc(p8(word(e.texture()).read()), level as u32, GPtr::from_raw(&mut desc).cast());
+                let pitch = e.locked_pitch().read() as u32;
+                size = if e.mip_flags().read() & 0xF0 != 0 {
                     (desc.height >> 2).wrapping_mul(pitch)
                 } else {
                     pitch.wrapping_mul(desc.height)
@@ -1600,7 +1631,7 @@ pub fn d3d9_native_texture_write(s: GPtr<u8>, t: GPtr<u8>, _flags: u32) -> u32 {
                     return 0;
                 }
                 rw_raster_unlock_call(r);
-                if rd::<u8>(e, 0xA) & 0xF != 0 {
+                if e.mip_flags().read() & 0xF != 0 {
                     break;
                 }
                 level += 1;
@@ -1609,10 +1640,10 @@ pub fn d3d9_native_texture_write(s: GPtr<u8>, t: GPtr<u8>, _flags: u32) -> u32 {
                 }
             }
         }
-        let b = rd::<u8>(e, 9);
+        let b = e.cube_face().read();
         let c = b & 0xF;
         if c != 0 {
-            wr::<u8>(e, 9, ((b & 0xF0).wrapping_add(0x10) & 0xF0) | c);
+            e.cube_face().write(((b & 0xF0).wrapping_add(0x10) & 0xF0) | c);
         }
         faces -= 1;
         if faces == 0 {
@@ -1625,7 +1656,7 @@ pub fn d3d9_native_texture_write(s: GPtr<u8>, t: GPtr<u8>, _flags: u32) -> u32 {
 /// `RwD3D9RasterIsCompressed(raster)` (0x820C90): the compressed nibble of `E+0xA` as 0/1.
 #[hook(addr = 0x820C90, conv = cdecl, name = "RwD3D9RasterIsCompressed", expect = "8B 44 24 04 8B 0D E0 E9 B4 00")]
 pub fn d3d9_raster_is_compressed(r: GPtr<u8>) -> u32 {
-    (rd::<u8>(ext(r), 0xA) & 0xF0 != 0) as u32
+    (ext(r).mip_flags().read() & 0xF0 != 0) as u32
 }
 
 use crate::bindings::d3d_resource_create_texture;
@@ -1668,9 +1699,9 @@ pub fn raster_create_from_dds_format(w: u32, h: u32, fmt: u32, flags: u32) -> GP
     }
     let e = ext(r);
     if flags & 0x9000 == 0x9000 && check_auto_mipmap_texture_4cbf80(fmt) != 0 {
-        wr::<u8>(e, 0xA, (rd::<u8>(e, 0xA) & 0xF1) | 1);
+        e.mip_flags().write((e.mip_flags().read() & 0xF1) | 1);
     }
-    let mut usage = if rd::<u8>(e, 0xA) & 0xF != 0 { 0x400 } else { 0 };
+    let mut usage = if e.mip_flags().read() & 0xF != 0 { 0x400 } else { 0 };
     let (ok, pool) = if flags & 5 == 5 {
         usage |= 1;
         (d3d9_check_valid_camera_texture_format(fmt) != 0, 0)
@@ -1681,29 +1712,29 @@ pub fn raster_create_from_dds_format(w: u32, h: u32, fmt: u32, flags: u32) -> GP
         (d3d9_check_valid_texture_format(fmt) != 0, 1)
     };
     let levels = !(flags >> 15) & 1;
-    if !ok || dev_create_texture(device(), rd::<u32>(r, 0xC), rd::<u32>(r, 0x10), levels, usage, fmt, pool, e, 0) < 0 {
+    if !ok || dev_create_texture(device(), RwRaster::from(r).width().read() as u32, RwRaster::from(r).height().read() as u32, levels, usage, fmt, pool, e.texture().ptr(), 0) < 0 {
         rw_raster_destroy_call(r);
         return GPtr::NULL;
     }
     if pool == 0 {
         vm_raster_list_add(r);
     }
-    wr::<u8>(r, 0x21, rd::<u8>(r, 0x21) & 0x7F);
-    wr::<u8>(r, 0x23, rd::<u8>(r, 0x23) & 0xF0);
-    wr::<u32>(e, 0x18, fmt);
+    RwRaster::from(r).flags().write(RwRaster::from(r).flags().read() & 0x7F);
+    RwRaster::from(r).format().write(RwRaster::from(r).format().read() & 0xF0);
+    e.d3d_format().write(fmt);
     if (0x3154_5844..=0x3554_5844).contains(&(fmt as i32)) {
-        wr::<u8>(e, 0xA, (rd::<u8>(e, 0xA) & 0xF) | 0x10);
+        e.mip_flags().write((e.mip_flags().read() & 0xF) | 0x10);
         let dxt1 = fmt == 0x3154_5844;
-        wr::<u8>(e, 8, u8::from(!dxt1));
-        wr::<u8>(r, 0x23, rd::<u8>(r, 0x23) | if dxt1 { 2 } else { 3 });
-        wr::<u32>(r, 0x14, 0x10);
+        e.alpha().write(u8::from(!dxt1));
+        RwRaster::from(r).format().write(RwRaster::from(r).format().read() | if dxt1 { 2 } else { 3 });
+        RwRaster::from(r).depth().write(0x10);
     } else {
-        wr::<u8>(e, 0xA, rd::<u8>(e, 0xA) & 0xF);
+        e.mip_flags().write(e.mip_flags().read() & 0xF);
         if (fmt as i32) < 0x80 {
-            let row = 0xB4_E7E0usize.wrapping_add((fmt as i32 as isize * 4) as usize);
-            wr::<u8>(e, 8, g::<u8>(row).read());
-            wr::<u32>(r, 0x14, u32::from(g::<u8>(row + 1).read()));
-            wr::<u8>(r, 0x23, rd::<u8>(r, 0x23) | g::<u8>(row + 3).read());
+            let info = pixel_format(fmt);
+            e.alpha().write(info.alpha().read());
+            RwRaster::from(r).depth().write(i32::from(info.depth().read()));
+            RwRaster::from(r).format().write(RwRaster::from(r).format().read() | info.c_format().read());
         }
     }
     r
@@ -1712,16 +1743,16 @@ pub fn raster_create_from_dds_format(w: u32, h: u32, fmt: u32, flags: u32) -> GP
 /// The cube-texture creation shared by the two cube paths of `_rwD3D9NativeTextureRead`: levels check
 /// against the mipmap caps (0xC9BF44 & 0x30000), cube nibble, optional hardware mipmap generation,
 /// `CreateCubeTexture(width, levels, usage, fmt, MANAGED, &E.texture, NULL)`.
-fn native_read_cube(r: GPtr<u8>, e: GPtr<u8>, levels: u32, format: u32, fmt: u32) -> bool {
+fn native_read_cube(r: GPtr<u8>, e: RwD3D9RasterExt, levels: u32, format: u32, fmt: u32) -> bool {
     if g::<u32>(0xC9BF44).read() & 0x30000 == 0 && levels > 1 {
         return false;
     }
-    wr::<u8>(e, 9, (rd::<u8>(e, 9) & 0xF1) | 1);
+    e.cube_face().write((e.cube_face().read() & 0xF1) | 1);
     if format & 0x9000 == 0x9000 && check_auto_mipmap_cube_call(fmt) != 0 {
-        wr::<u8>(e, 0xA, (rd::<u8>(e, 0xA) & 0xF1) | 1);
+        e.mip_flags().write((e.mip_flags().read() & 0xF1) | 1);
     }
-    let usage = if rd::<u8>(e, 0xA) & 0xF != 0 { 0x400 } else { 0 };
-    dev_create_cube_texture(device(), rd::<u32>(r, 0xC), levels, usage, fmt, 1, e, 0) >= 0
+    let usage = if e.mip_flags().read() & 0xF != 0 { 0x400 } else { 0 };
+    dev_create_cube_texture(device(), RwRaster::from(r).width().read() as u32, levels, usage, fmt, 1, e.texture().ptr(), 0) >= 0
 }
 
 /// `_rwD3D9NativeTextureRead(stream, &texture, size)` (0x4CD820), `stdFunc[25]`: struct chunk
@@ -1761,7 +1792,7 @@ pub fn d3d9_native_texture_read(s: GPtr<u8>, out: GPtr<u32>, _size: u32) -> u32 
     let (w, h) = (info.width as u32, info.height as u32);
     let ty = info.ty as u32;
     let r: GPtr<u8>;
-    let e: GPtr<u8>;
+    let e: RwD3D9RasterExt;
     if info.flags & 8 != 0 {
         if check_valid_texture_format_call(fmt) == 0 {
             return 0;
@@ -1771,50 +1802,50 @@ pub fn d3d9_native_texture_read(s: GPtr<u8>, out: GPtr<u32>, _size: u32) -> u32 
             return 0;
         }
         e = ext(r);
-        let levels = if (rd::<u8>(r, 0x23) as i8) < 0 { info.num_levels as u32 } else { 1 };
+        let levels = if (RwRaster::from(r).format().read() as i8) < 0 { info.num_levels as u32 } else { 1 };
         if info.flags & 2 != 0 {
             if !native_read_cube(r, e, levels, format, fmt) {
                 rw_raster_destroy_call(r);
                 return 0;
             }
-            wr::<u8>(r, 0x21, rd::<u8>(r, 0x21) & 0x7F);
-            let c = (rd::<u8>(e, 9) & 0xF1) | 1;
-            wr::<u8>(e, 8, info.flags & 1);
-            wr::<u8>(e, 9, c);
+            RwRaster::from(r).flags().write(RwRaster::from(r).flags().read() & 0x7F);
+            let c = (e.cube_face().read() & 0xF1) | 1;
+            e.alpha().write(info.flags & 1);
+            e.cube_face().write(c);
         } else {
             if format & 0x9000 == 0x9000 && check_auto_mipmap_texture_4cbf80(fmt) != 0 {
-                wr::<u8>(e, 0xA, (rd::<u8>(e, 0xA) & 0xF1) | 1);
+                e.mip_flags().write((e.mip_flags().read() & 0xF1) | 1);
             }
-            if d3d_resource_create_texture(rd::<u32>(r, 0xC), rd::<u32>(r, 0x10), levels, fmt, e) < 0 {
+            if d3d_resource_create_texture(RwRaster::from(r).width().read() as u32, RwRaster::from(r).height().read() as u32, levels, fmt, e.texture().ptr()) < 0 {
                 rw_raster_destroy_call(r);
                 return 0;
             }
-            wr::<u8>(r, 0x21, rd::<u8>(r, 0x21) & 0x7F);
-            wr::<u8>(e, 8, info.flags & 1);
+            RwRaster::from(r).flags().write(RwRaster::from(r).flags().read() & 0x7F);
+            e.alpha().write(info.flags & 1);
         }
-        let a = (rd::<u8>(e, 0xA) & 0xF) | 0x10;
-        wr::<u32>(e, 0x18, fmt);
-        wr::<u8>(e, 0xA, a);
+        let a = (e.mip_flags().read() & 0xF) | 0x10;
+        e.d3d_format().write(fmt);
+        e.mip_flags().write(a);
     } else if info.flags & 2 != 0 {
         r = rw_raster_create_call(w as i32, h as i32, (info.depth as u32) as i32, ty | 0x80 | format);
         if r.is_null() {
             return 0;
         }
         e = ext(r);
-        let levels = if (rd::<u8>(r, 0x23) as i8) < 0 { info.num_levels as u32 } else { 1 };
+        let levels = if (RwRaster::from(r).format().read() as i8) < 0 { info.num_levels as u32 } else { 1 };
         if !native_read_cube(r, e, levels, format, fmt) {
             rw_raster_destroy_call(r);
             return 0;
         }
-        wr::<u8>(r, 0x21, rd::<u8>(r, 0x21) & 0x7F);
-        wr::<u8>(e, 8, info.flags & 1);
+        RwRaster::from(r).flags().write(RwRaster::from(r).flags().read() & 0x7F);
+        e.alpha().write(info.flags & 1);
     } else if format & 0xFFFF_6FFF != 0 {
         r = rw_raster_create_call(w as i32, h as i32, (info.depth as u32) as i32, ty | format);
         if r.is_null() {
             return 0;
         }
         e = ext(r);
-        wr::<u8>(e, 0xA, rd::<u8>(e, 0xA) & 0xF);
+        e.mip_flags().write(e.mip_flags().read() & 0xF);
     } else {
         r = raster_create_from_dds_format(w, h, fmt, (format & 0x9000) | ty);
         if r.is_null() {
@@ -1826,13 +1857,13 @@ pub fn d3d9_native_texture_read(s: GPtr<u8>, out: GPtr<u32>, _size: u32) -> u32 
         rw_raster_destroy_call(r);
         0
     };
-    if info.flags & 4 != 0 && rd::<u8>(e, 0xA) & 0xF == 0 {
+    if info.flags & 4 != 0 && e.mip_flags().read() & 0xF == 0 {
         return fail(r);
     }
-    if format != (rd::<u8>(r, 0x23) as u32) << 8
-        || fmt != rd::<u32>(e, 0x18)
-        || w != rd::<u32>(r, 0xC)
-        || h != rd::<u32>(r, 0x10)
+    if format != (RwRaster::from(r).format().read() as u32) << 8
+        || fmt != e.d3d_format().read()
+        || w != (RwRaster::from(r).width().read() as u32)
+        || h != (RwRaster::from(r).height().read() as u32)
     {
         return fail(r);
     }
@@ -1852,13 +1883,13 @@ pub fn d3d9_native_texture_read(s: GPtr<u8>, out: GPtr<u32>, _size: u32) -> u32 
             return 0;
         }
     }
-    let cf = rd::<u8>(r, 0x23);
+    let cf = RwRaster::from(r).format().read();
     let automip = cf & 0x10;
-    wr::<u8>(r, 0x23, !automip & cf);
-    let face = rd::<u8>(e, 9) & 0xF;
+    RwRaster::from(r).format().write(!automip & cf);
+    let face = e.cube_face().read() & 0xF;
     let mut faces: u32 = if face != 0 { 6 } else { 1 };
-    let levels: u32 = if rd::<u8>(e, 0xA) & 0xF != 0 { 1 } else { info.num_levels as u32 };
-    wr::<u8>(e, 9, face);
+    let levels: u32 = if e.mip_flags().read() & 0xF != 0 { 1 } else { info.num_levels as u32 };
+    e.cube_face().write(face);
     loop {
         let mut level: u32 = 0;
         while level < levels {
@@ -1877,29 +1908,30 @@ pub fn d3d9_native_texture_read(s: GPtr<u8>, out: GPtr<u32>, _size: u32) -> u32 
             rw_raster_unlock_call(r);
             level += 1;
         }
-        let b = rd::<u8>(e, 9);
+        let b = e.cube_face().read();
         let c = b & 0xF;
         if c != 0 {
-            wr::<u8>(e, 9, ((b & 0xF0).wrapping_add(0x10) & 0xF0) | c);
+            e.cube_face().write(((b & 0xF0).wrapping_add(0x10) & 0xF0) | c);
         }
         faces -= 1;
         if faces == 0 {
             break;
         }
     }
-    wr::<u8>(r, 0x23, rd::<u8>(r, 0x23) | automip);
+    RwRaster::from(r).format().write(RwRaster::from(r).format().read() | automip);
     let t = rw_texture_create(r);
     if t.is_null() {
         rw_raster_destroy_call(r);
         return 0;
     }
-    wr::<u8>(t, 0x50, hdr.filter_addressing as u8);
+    let texture = RwTexture::from(t);
+    texture.filter().write(hdr.filter_addressing as u8);
     let hf = hdr.filter_addressing;
-    let fa = rd::<u32>(t, 0x50);
+    let fa = texture.filter_addressing().read();
     let fa = fa ^ ((((hf as i32 >> 8) << 8) as u32 ^ fa) & 0xF00);
-    wr::<u32>(t, 0x50, fa);
+    texture.filter_addressing().write(fa);
     let fa = fa ^ ((((hf as i32 >> 12) << 12) as u32 ^ fa) & 0xF000);
-    wr::<u32>(t, 0x50, fa);
+    texture.filter_addressing().write(fa);
     rw_texture_set_name(t, GPtr::from_raw(&mut hdr.name).cast());
     rw_texture_set_mask_name(t, GPtr::from_raw(&mut hdr.mask).cast());
     out.write(a32(t));
@@ -1939,37 +1971,37 @@ fn tex_name_matches(tname: GPtr<u8>, name: GPtr<u8>) -> bool {
 /// (link at 8) abandons the rest of that dictionary (kept). Returns the texture or NULL.
 #[hook(addr = 0x7F53D0, conv = cdecl, name = "_rwTextureDefaultFindCallBack", expect = "83 EC 08 A1 24 7B C9 00")]
 pub fn rw_texture_default_find_callback(name: GPtr<u8>) -> GPtr<u8> {
-    let m = tmod();
-    let cur = p8(rd::<u32>(m, 0x10));
+    let m = texture_globals();
+    let cur = p8(word(m.current_tex_dict()).read());
     if !cur.is_null() {
-        let head = cur.byte_add(8);
-        let mut l = p8(rd::<u32>(cur, 8));
+        let head = RwTexDictionary::from(cur).textures_in_dict().ptr();
+        let mut l = llink::next(head);
         while l != head {
-            let tex = l.byte_add(-8);
-            let tname = tex.byte_add(0x10);
+            let tex = texture_of_link(l);
+            let tname = tex.name().ptr();
             if !tname.is_null() && tex_name_matches(tname, name) {
-                return tex;
+                return tex.ptr();
             }
-            l = p8(rd::<u32>(l, 0));
+            l = llink::next(l);
         }
         return GPtr::NULL;
     }
-    let mut d = p8(rd::<u32>(m, 0));
-    while d != m {
-        let head = d.byte_add(-8);
-        let mut l = p8(rd::<u32>(head, 0));
+    let mut d = p8(word(m.tex_dict_list().link().next()).read());
+    while d != m.ptr() {
+        let head = dict_of_link(d).textures_in_dict().ptr();
+        let mut l = llink::next(head);
         while l != head {
-            let tex = l.byte_add(-8);
-            let tname = tex.byte_add(0x10);
+            let tex = texture_of_link(l);
+            let tname = tex.name().ptr();
             if !tname.is_null() && tex_name_matches(tname, name) {
                 if !tex.is_null() {
-                    return tex;
+                    return tex.ptr();
                 }
                 break;
             }
-            l = p8(rd::<u32>(l, 0));
+            l = llink::next(l);
         }
-        d = p8(rd::<u32>(d, 0));
+        d = llink::next(d);
     }
     GPtr::NULL
 }
@@ -2052,4 +2084,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = RASTER_GLOBALS;

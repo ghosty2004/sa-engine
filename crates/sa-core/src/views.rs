@@ -878,6 +878,16 @@ impl RwTexture {
     pub fn ref_count(self) -> Field<i32> {
         self.field(0x54)
     }
+
+    #[inline(always)]
+    pub fn filter(self) -> Field<u8> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn addressing(self) -> Field<u8> {
+        self.field(0x51)
+    }
 }
 
 sa_core::view!(pub struct RpMaterial, size 0x1c);

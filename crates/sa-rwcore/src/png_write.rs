@@ -6,7 +6,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::bindings::{rw_stream_close, rw_stream_open};
-use crate::common::{p8, rd, rw_free, rw_malloc, wr};
+use crate::common::{p8, rd, rw_free, rw_malloc, word, wr};
+use crate::views::RwImage;
 
 /// The libpng version string "1.0.12".
 const PNG_VERSION: u32 = 0x8D_EDF4;
@@ -52,6 +53,7 @@ orig! {
        route = "split", hazards = "heap-writes",
        note = "file writes; no setjmp: a libpng error (out of memory, bad depth) does not return NULL as in the original")]
 pub fn rt_png_image_write(img: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
+    let image = RwImage::from(img);
     if filename.is_null() || img.is_null() {
         return img;
     }
@@ -71,12 +73,12 @@ pub fn rt_png_image_write(img: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
         return GPtr::NULL;
     }
     png_set_write_fn(png, stream, PNG_WRITE_FN, PNG_FLUSH_FN);
-    let depth = rd::<u32>(img, 0xC);
-    let width = rd::<u32>(img, 4);
-    let height = rd::<i32>(img, 8);
+    let depth = image.depth().read() as u32;
+    let width = image.width().read() as u32;
+    let height = image.height().read();
     let (bits, color, palette) = match depth {
-        4 => (4, PNG_COLOR_TYPE_PALETTE, rd::<u32>(img, 0x18)),
-        8 => (8, PNG_COLOR_TYPE_PALETTE, rd::<u32>(img, 0x18)),
+        4 => (4, PNG_COLOR_TYPE_PALETTE, word(image.palette()).read()),
+        8 => (8, PNG_COLOR_TYPE_PALETTE, word(image.palette()).read()),
         0x20 => (8, PNG_COLOR_TYPE_RGB_ALPHA, 0),
         _ => (0, 0, 0),
     };
@@ -98,8 +100,8 @@ pub fn rt_png_image_write(img: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
     }
     png_write_info(png, info);
     png_set_packing(png);
-    let pixels = rd::<u32>(img, 0x14);
-    let stride = rd::<u32>(img, 0x10);
+    let pixels = word(image.cp_pixels()).read();
+    let stride = image.stride().read() as u32;
     let rows = rw_malloc((height as u32) << 2, 0x3010D);
     if rows.is_null() {
         png_destroy_write_struct(GPtr::from_raw(&mut png), GPtr::NULL);

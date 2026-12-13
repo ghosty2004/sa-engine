@@ -7,19 +7,21 @@
 //! buffer, +0x214 its size, +0x218 file-format freelist (0x34-byte entries), +0x21C format list
 //! (next at +0x30).
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, g, p8, rd, rw_free, rw_globals, rw_malloc, rw_memory_free, wr, x};
-
-/// IMAGEMODULE offset global.
-const IMAGE_MODULE: usize = 0xC9A65C;
+use crate::common::{f32_of, module, p8, rw_free, rw_malloc, rw_memory_free, word, x};
+use crate::views::{RwImageFormat, RwImageGlobals, RwPluginRegistry};
+use sa_core::view::Field;
 
 sa_core::globals! {
     list IMAGE_GLOBALS;
+    /// IMAGEMODULE's offset in `RwGlobals`
+    pub static IMAGE_MODULE @ 0xC9A65C: u32 = 0;
+    /// `RwImage` plugin registry
+    pub static IMAGE_REGISTRY @ 0x8E2670: [u32; 6] = [0x1C, 0x1C, 0, 0, 0, 0];
     /// IMAGEMODULE open-instance counter
     pub static IMAGE_INSTANCES @ 0xC9A660: i32 = 0;
     /// Static space of the image freelist (`RwFreeList`, 0x24 bytes)
@@ -36,8 +38,6 @@ sa_core::globals! {
     pub static FORMAT_FL_PREALLOC @ 0x8E2694: u32 = 1;
 }
 
-/// The image plugin registry's `sizeOfStruct` (0x1C at start; the registry is RW-4's).
-const IMAGE_REGISTRY_SIZE: usize = 0x8E2670;
 
 /// `1.0f` (0x858624), `1/255` (0x859A3C), `255.0` (0x859AAC), `0.5` (0x858B8C).
 const K_ONE: u32 = 0x3F80_0000;
@@ -50,10 +50,14 @@ use sa_core::bindings::crt_pow;
 use crate::bindings::free_list_destroy;
 use crate::bindings::image_set_gamma as image_set_gamma_call;
 
-/// `M = G + [0xC9A65C]`, recomputed on every access as the original reloads both globals.
-fn imod() -> GPtr<u8> {
-    let off = g::<u32>(IMAGE_MODULE).read();
-    rw_globals().ptr().byte_add(off as isize)
+/// Entry `i` of one of the module's 256-byte gamma tables.
+pub(crate) fn table_entry(table: Field<[u8; 256]>, i: isize) -> Field<u8> {
+    Field::at(table.ptr().byte_add(i))
+}
+
+/// IMAGEMODULE's data, recomputed on every access as the original reloads both globals.
+pub(crate) fn image_globals() -> RwImageGlobals {
+    RwImageGlobals::from(module(&IMAGE_MODULE))
 }
 
 use sa_core::field::addr32 as a32;
@@ -68,11 +72,11 @@ use sa_core::field::addr32 as a32;
 pub fn image_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
     let prealloc = IMAGE_FL_PREALLOC.get();
     let per_block = IMAGE_FL_PER_BLOCK.get();
-    g::<u32>(IMAGE_MODULE).write(offset);
-    let size = g::<u32>(IMAGE_REGISTRY_SIZE).read();
+    IMAGE_MODULE.set(offset);
+    let size = IMAGE_REGISTRY.place::<RwPluginRegistry>().size_of_struct().read() as u32;
     let fl = free_list_create_prealloc(size, per_block, 4, prealloc, IMAGE_FL_SPACE.ptr().cast(), 0x40018);
-    wr::<u32>(imod(), 0, a32(fl));
-    if rd::<u32>(imod(), 0) == 0 {
+    word(image_globals().image_free_list()).write(a32(fl));
+    if word(image_globals().image_free_list()).read() == 0 {
         return GPtr::NULL;
     }
     let fl = free_list_create_prealloc(
@@ -83,38 +87,38 @@ pub fn image_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8
         FORMAT_FL_SPACE.ptr().cast(),
         0x40406,
     );
-    wr::<u32>(imod(), 0x218, a32(fl));
-    if rd::<u32>(imod(), 0x218) == 0 {
-        free_list_destroy(p8(rd::<u32>(imod(), 0)));
-        wr::<u32>(imod(), 0, 0);
+    word(image_globals().image_format_free_list()).write(a32(fl));
+    if word(image_globals().image_format_free_list()).read() == 0 {
+        free_list_destroy(p8(word(image_globals().image_free_list()).read()));
+        image_globals().image_free_list().clear();
         return GPtr::NULL;
     }
-    wr::<u32>(imod(), 8, 0x100);
-    let buf = rw_malloc(rd::<u32>(imod(), 8), 0x1040406);
-    wr::<u32>(imod(), 4, a32(buf));
-    let buf = rd::<u32>(imod(), 4);
+    image_globals().search_path_size().write(0x100);
+    let buf = rw_malloc(image_globals().search_path_size().read() as u32, 0x1040406);
+    word(image_globals().search_path()).write(a32(buf));
+    let buf = word(image_globals().search_path()).read();
     if buf == 0 {
-        free_list_destroy(p8(rd::<u32>(imod(), 0x218)));
-        wr::<u32>(imod(), 0x218, 0);
-        free_list_destroy(p8(rd::<u32>(imod(), 0)));
-        wr::<u32>(imod(), 0, 0);
+        free_list_destroy(p8(word(image_globals().image_format_free_list()).read()));
+        image_globals().image_format_free_list().clear();
+        free_list_destroy(p8(word(image_globals().image_free_list()).read()));
+        image_globals().image_free_list().clear();
         return GPtr::NULL;
     }
-    wr::<u8>(p8(buf), 0, 0);
+    p8(buf).write(0);
     IMAGE_INSTANCES.set(IMAGE_INSTANCES.get().wrapping_add(1));
     image_set_gamma_call(f32::from_bits(K_ONE));
-    wr::<u32>(imod(), 0x21C, 0);
-    wr::<u32>(imod(), 0x214, 0x100);
-    let scratch = rw_malloc(rd::<u32>(imod(), 0x214), 0x1040018);
-    wr::<u32>(imod(), 0x210, a32(scratch));
-    if rd::<u32>(imod(), 0x210) == 0 {
-        rw_free(p8(rd::<u32>(imod(), 4)));
-        wr::<u32>(imod(), 4, 0);
-        wr::<u32>(imod(), 8, 0);
-        free_list_destroy(p8(rd::<u32>(imod(), 0x218)));
-        wr::<u32>(imod(), 0x218, 0);
-        free_list_destroy(p8(rd::<u32>(imod(), 0)));
-        wr::<u32>(imod(), 0, 0);
+    image_globals().image_formats().clear();
+    image_globals().scratch_mem_size().write(0x100);
+    let scratch = rw_malloc(image_globals().scratch_mem_size().read() as u32, 0x1040018);
+    word(image_globals().scratch_mem()).write(a32(scratch));
+    if word(image_globals().scratch_mem()).read() == 0 {
+        rw_free(p8(word(image_globals().search_path()).read()));
+        image_globals().search_path().clear();
+        image_globals().search_path_size().write(0);
+        free_list_destroy(p8(word(image_globals().image_format_free_list()).read()));
+        image_globals().image_format_free_list().clear();
+        free_list_destroy(p8(word(image_globals().image_free_list()).read()));
+        image_globals().image_free_list().clear();
         return GPtr::NULL;
     }
     instance
@@ -127,35 +131,35 @@ pub fn image_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8
 /// `instance`.
 #[hook(addr = 0x8024E0, conv = cdecl, name = "cb_IMAGEMODULE_RwEngine_Close", expect = "8B 15 5C A6 C9 00")]
 pub fn image_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
-    let s = rd::<u32>(imod(), 0x210);
+    let s = word(image_globals().scratch_mem()).read();
     if s != 0 {
         rw_free(p8(s));
-        wr::<u32>(imod(), 0x210, 0);
-        wr::<u32>(imod(), 0x214, 0);
+        image_globals().scratch_mem().clear();
+        image_globals().scratch_mem_size().write(0);
     }
-    let b = rd::<u32>(imod(), 4);
+    let b = word(image_globals().search_path()).read();
     if b != 0 {
         rw_free(p8(b));
-        wr::<u32>(imod(), 4, 0);
-        wr::<u32>(imod(), 8, 0);
+        image_globals().search_path().clear();
+        image_globals().search_path_size().write(0);
     }
     loop {
-        let c = rd::<u32>(imod(), 0x21C);
+        let c = word(image_globals().image_formats()).read();
         if c == 0 {
             break;
         }
-        wr::<u32>(imod(), 0x21C, rd::<u32>(p8(c), 0x30));
-        rw_memory_free(p8(rd::<u32>(imod(), 0x218)), p8(c));
+        word(image_globals().image_formats()).write(word(RwImageFormat::from(p8(c)).next_format()).read());
+        rw_memory_free(p8(word(image_globals().image_format_free_list()).read()), p8(c));
     }
-    let fl = rd::<u32>(imod(), 0x218);
+    let fl = word(image_globals().image_format_free_list()).read();
     if fl != 0 {
         free_list_destroy(p8(fl));
-        wr::<u32>(imod(), 0x218, 0);
+        image_globals().image_format_free_list().clear();
     }
-    let fl = rd::<u32>(imod(), 0);
+    let fl = word(image_globals().image_free_list()).read();
     if fl != 0 {
         free_list_destroy(p8(fl));
-        wr::<u32>(imod(), 0, 0);
+        image_globals().image_free_list().clear();
     }
     IMAGE_INSTANCES.set(IMAGE_INSTANCES.get().wrapping_sub(1));
     instance
@@ -191,17 +195,17 @@ fn gamma_byte(xv: f32, e: f32) -> u8 {
 /// both operands as doubles). Returns TRUE. No check of `gamma` (0 gives an infinite exponent).
 #[hook(addr = 0x803FE0, conv = cdecl, name = "RwImageSetGamma", expect = "55 8B EC 83 E4 F8")]
 pub fn rw_image_set_gamma(gamma: f32) -> i32 {
-    wr::<f32>(imod(), 0x20C, f32_of(x(gamma)));
+    image_globals().gamma().write(f32_of(x(gamma)));
     let inv = f32_of(x(f32::from_bits(K_ONE)).fdiv_m(gamma));
-    wr::<u8>(imod(), 0xC, 0);
-    wr::<u8>(imod(), 0x10C, 0);
+    table_entry(image_globals().gamma_table(), 0).write(0);
+    table_entry(image_globals().inv_gamma_table(), 0).write(0);
     let mut i: i32 = 1;
     while i < 0x100 {
         let xv = f32_of(X87::from_i32(i).fmul_m(f32::from_bits(K_INV255)));
         let b = gamma_byte(xv, inv);
-        wr::<u8>(imod(), 0xC + i as isize, b);
+        table_entry(image_globals().gamma_table(), i as isize).write(b);
         let b = gamma_byte(xv, gamma);
-        wr::<u8>(imod(), 0x10C + i as isize, b);
+        table_entry(image_globals().inv_gamma_table(), i as isize).write(b);
         i += 1;
     }
     1

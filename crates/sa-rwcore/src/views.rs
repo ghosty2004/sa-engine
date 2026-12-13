@@ -1027,3 +1027,522 @@ impl RpClumpWorldExt {
         self.field(0x4)
     }
 }
+
+sa_core::view!(pub struct RwRasterGlobals, size 0x64);
+
+impl RwRasterGlobals {
+    #[inline(always)]
+    pub fn raster_stack(self) -> Array<Field<Option<RwRaster>>, 10> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn raster_stack_top(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn dummy_raster(self) -> RwRaster {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn raster_free_list(self) -> Field<Option<RwFreeList>> {
+        self.field(0x60)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9RasterExt, size 0x24);
+
+impl RwD3D9RasterExt {
+    #[inline(always)]
+    pub fn texture(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn palette(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn alpha(self) -> Field<u8> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn cube_face(self) -> Field<u8> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn mip_flags(self) -> Field<u8> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn locked_mip_level(self) -> Field<u8> {
+        self.field(0xb)
+    }
+
+    #[inline(always)]
+    pub fn locked_surface(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn locked_pitch(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn locked_bits(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn d3d_format(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn swap_chain(self) -> Field<GPtr<u8>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn window(self) -> Field<u32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct RwTextureGlobals, size 0x34);
+
+impl RwTextureGlobals {
+    #[inline(always)]
+    pub fn tex_dict_list(self) -> RwLinkList {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn texture_free_list(self) -> Field<Option<RwFreeList>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn tex_dict_free_list(self) -> Field<Option<RwFreeList>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn current_tex_dict(self) -> Field<Option<RwTexDictionary>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn read_callback(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn find_callback(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn mipmapping(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn auto_mipmapping(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn scratch(self) -> Field<GPtr<u8>> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn scratch_size(self) -> Field<u16> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn mipmap_generate_callback(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn mipmap_name_callback(self) -> Field<u32> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct RwRect, size 0x10);
+
+impl RwRect {
+    #[inline(always)]
+    pub fn x(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn y(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn w(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn h(self) -> Field<i32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RwImage, size 0x1c);
+
+impl RwImage {
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn width(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn height(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn depth(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn stride(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn cp_pixels(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn palette(self) -> Field<Option<RwRgba>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9PixelFormat, size 0x4);
+
+impl RwD3D9PixelFormat {
+    #[inline(always)]
+    pub fn alpha(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn depth(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn rw_format(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn c_format(self) -> Field<u8> {
+        self.field(0x3)
+    }
+}
+
+sa_core::view!(pub struct RxD3D9VideoMemoryRaster, size 0x8);
+
+impl RxD3D9VideoMemoryRaster {
+    #[inline(always)]
+    pub fn raster(self) -> Field<Option<RwRaster>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<RxD3D9VideoMemoryRaster>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RpTextureChunkInfo, size 0xc);
+
+impl RpTextureChunkInfo {
+    #[inline(always)]
+    pub fn filtering(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn addressing_u(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn addressing_v(self) -> Field<u32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9Palette, size 0x404);
+
+impl RwD3D9Palette {
+    #[inline(always)]
+    pub fn entries(self) -> Array<RwRgba, 256> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn index(self) -> Field<u32> {
+        self.field(0x400)
+    }
+}
+
+sa_core::view!(pub struct DdsHeader, size 0x7c);
+
+impl DdsHeader {
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn height(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn width(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn pitch_or_linear_size(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn depth(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn mip_map_count(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn pixel_format_flags(self) -> Field<u32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn four_cc(self) -> Field<u32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn rgb_bit_count(self) -> Field<u32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn r_bit_mask(self) -> Field<u32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn g_bit_mask(self) -> Field<u32> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn b_bit_mask(self) -> Field<u32> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn a_bit_mask(self) -> Field<u32> {
+        self.field(0x64)
+    }
+
+    #[inline(always)]
+    pub fn caps(self) -> Field<u32> {
+        self.field(0x68)
+    }
+
+    #[inline(always)]
+    pub fn caps2(self) -> Field<u32> {
+        self.field(0x6c)
+    }
+}
+
+sa_core::view!(pub struct DxtColourBlock, size 0x8);
+
+impl DxtColourBlock {
+    #[inline(always)]
+    pub fn colour0(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn colour1(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn indices(self) -> Field<[u8; 4]> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct Dxt3AlphaBlock, size 0x8);
+
+impl Dxt3AlphaBlock {
+    #[inline(always)]
+    pub fn rows(self) -> Array<Field<u16>, 4> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct Dxt5AlphaBlock, size 0x8);
+
+impl Dxt5AlphaBlock {
+    #[inline(always)]
+    pub fn alpha0(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn alpha1(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn indices(self) -> Field<[u8; 6]> {
+        self.field(0x2)
+    }
+}
+
+sa_core::view!(pub struct RwImageFormat, size 0x34);
+
+impl RwImageFormat {
+    #[inline(always)]
+    pub fn lc_extension(self) -> Field<[u8; 20]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn uc_extension(self) -> Field<[u8; 20]> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn image_read(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn image_write(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn next_format(self) -> Field<Option<RwImageFormat>> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct RwImageGlobals, size 0x220);
+
+impl RwImageGlobals {
+    #[inline(always)]
+    pub fn image_free_list(self) -> Field<Option<RwFreeList>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn search_path(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn search_path_size(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn gamma_table(self) -> Field<[u8; 256]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn inv_gamma_table(self) -> Field<[u8; 256]> {
+        self.field(0x10c)
+    }
+
+    #[inline(always)]
+    pub fn gamma(self) -> Field<f32> {
+        self.field(0x20c)
+    }
+
+    #[inline(always)]
+    pub fn scratch_mem(self) -> Field<GPtr<u8>> {
+        self.field(0x210)
+    }
+
+    #[inline(always)]
+    pub fn scratch_mem_size(self) -> Field<i32> {
+        self.field(0x214)
+    }
+
+    #[inline(always)]
+    pub fn image_format_free_list(self) -> Field<Option<RwFreeList>> {
+        self.field(0x218)
+    }
+
+    #[inline(always)]
+    pub fn image_formats(self) -> Field<Option<RwImageFormat>> {
+        self.field(0x21c)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9FormatInfo, size 0x8);
+
+impl RwD3D9FormatInfo {
+    #[inline(always)]
+    pub fn d3d_format(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn depth(self) -> Field<u8> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn alpha(self) -> Field<u8> {
+        self.field(0x5)
+    }
+}

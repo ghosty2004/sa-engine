@@ -7,7 +7,10 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 
 use crate::bindings::{material_list_find_call, rp_material_destroy};
-use crate::common::{g, rd, wr};
+use crate::common::{g, p8, rd, word, wr};
+use crate::raster::{pixel_format, raster_format};
+use crate::views::RwImage;
+use sa_core::views::RwRaster;
 use crate::bindings::check_valid_texture_format_call as texture_valid;
 
 use crate::raster::{d3d9_check_valid_camera_texture_format as camera_ok, d3d9_check_valid_texture_format as texture_ok};
@@ -75,7 +78,7 @@ pub fn raster_resolve_format(ty: u32, format: u32) -> u32 {
             if nib == 0 {
                 return if zd != 0x10 && camera_ok(0x16) != 0 { f | 0x600 } else { f | 0x200 };
             }
-            let bpp = u32::from(g::<u8>(0x85C674 + 8 * ((f >> 8) & 0xF) as usize).read());
+            let bpp = u32::from(raster_format((f >> 8) & 0xF).depth().read());
             if zd == 0x10 {
                 if bpp == 0x20 {
                     f = match nib {
@@ -106,7 +109,7 @@ pub fn raster_resolve_format(ty: u32, format: u32) -> u32 {
                 (f & !0x100) | 0x600
             }
         }
-        2 if f & NIBBLE == 0 => u32::from(g::<u16>((0xB4_E7E2u32).wrapping_add(g::<u32>(0xC9C048).read().wrapping_mul(4)) as usize).read()),
+        2 if f & NIBBLE == 0 => u32::from(pixel_format(g::<u32>(0xC9C048).read()).rw_format().read()),
         1 if f & NIBBLE == 0 => match g::<u32>(Z_DEPTH).read() {
             0x10 => 0x700,
             0x20 => 0x900,
@@ -200,12 +203,13 @@ fn resolve_texture(mut f: u32) -> u32 {
 #[hook(addr = 0x4CC580, conv = cdecl, name = "FUN_004cc580", expect = "8B 4C 24 08 8A C1",
        route = "L2", hazards = "heap-writes")]
 pub fn raster_set_format(raster: GPtr<u8>, format: u32) -> u32 {
+    let raster_view = RwRaster::from(raster);
     let ty = format as u8 & 7;
-    wr::<u8>(raster, 0x20, ty);
-    wr::<u8>(raster, 0x21, format as u8 & 0xF8);
+    raster_view.kind().write(ty);
+    raster_view.flags().write(format as u8 & 0xF8);
     let f = raster_resolve_format(u32::from(ty), format) >> 8;
-    wr::<u8>(raster, 0x23, f as u8);
-    wr::<u32>(raster, 0x14, u32::from(g::<u8>(0x85C674 + 8 * (f & 0xF) as usize).read()));
+    raster_view.format().write(f as u8);
+    raster_view.depth().write(i32::from(raster_format(f & 0xF).depth().read()));
     1
 }
 
@@ -235,31 +239,32 @@ pub fn raster_check_format_by_type(cube: u32, ty: u32, format: u32) -> u32 {
        route = "L2", hazards = "stack-residue",
        note = "the 32-bit path writes its row counter into its image argument slot")]
 pub fn d3d9_image_find_format(img: GPtr<u8>) -> u32 {
-    let depth: i32 = rd(img, 0xC);
+    let image = RwImage::from(img);
+    let depth = image.depth().read();
     let deep = || g::<i32>(MODE_DEPTH).read() > 16;
     if depth == 4 || depth == 8 {
-        let w: i32 = rd(img, 4);
-        let pal: GPtr<u8> = rd(img, 0x18);
-        let h: i32 = rd(img, 8);
+        let w = image.width().read();
+        let pal = p8(word(image.palette()).read());
+        let h = image.height().read();
         let n = if depth == 4 { 0x10 } else { 0x100 };
         if (0..n).any(|i| rd::<u8>(pal, i * 4 + 3) != 0xFF) {
-            let mut row: GPtr<u8> = rd(img, 0x14);
+            let mut row = p8(word(image.cp_pixels()).read());
             for _ in 0..h.max(0) {
                 for x in 0..w.max(0) as isize {
                     if rd::<u8>(pal, isize::from(rd::<u8>(row, x)) * 4 + 3) != 0xFF {
                         return if depth == 4 { 0x4500 } else { 0x2500 };
                     }
                 }
-                row = row.byte_add(rd::<i32>(img, 0x10) as isize);
+                row = row.byte_add(image.stride().read() as isize);
             }
         }
         return if depth == 4 { 0x4600 } else { 0x2600 };
     }
-    let w: i32 = rd(img, 4);
-    let mut row: GPtr<u8> = rd(img, 0x14);
+    let w = image.width().read();
+    let mut row = p8(word(image.cp_pixels()).read());
     let mut low = false;
     let mut y = 0i32;
-    while y < rd::<i32>(img, 8) {
+    while y < image.height().read() {
         for x in 0..w.max(0) as isize {
             let a = rd::<u8>(row, x * 4 + 3);
             if a == 0xFF {
@@ -273,7 +278,7 @@ pub fn d3d9_image_find_format(img: GPtr<u8>) -> u32 {
             }
             low = true;
         }
-        row = row.byte_add(rd::<i32>(img, 0x10) as isize);
+        row = row.byte_add(image.stride().read() as isize);
         y += 1;
     }
     match (low, deep()) {

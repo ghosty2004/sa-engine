@@ -11,40 +11,49 @@
 //! +0x10 name[32], +0x30 mask[32], +0x50 filterAddressing, +0x54 refCount.
 
 use sa_core::abi::HookReg;
+use sa_core::field::addr32 as a32;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Array, Field, View};
+use sa_core::views::{RwRaster, RwTexDictionary, RwTexture};
 use sa_core::{hook, orig};
 
 use crate::common::{
-    RwError, error1, g, llink, module, p8, rd, rw_error_set, rw_memory_alloc, rw_memory_free, wr,
+    RwError, error1, llink, module, p8, rw_error_set, rw_memory_alloc, rw_memory_free, word,
 };
 use crate::stream::rw_free_list_create_and_preallocate;
+use crate::views::{RwImage, RwPluginRegistry, RwTextureGlobals};
 
-/// TEXTUREMODULE offset global.
-pub const TEXTURE_MODULE: usize = 0xC97B4C;
-/// Module open count.
-const TEXTURE_INSTANCES: usize = 0xC97B50;
-/// The dictionary created at open.
-const DEFAULT_DICTIONARY: usize = 0xC97B78;
-/// Static freelist structs (textures, dictionaries).
-const TEXTURE_FL_STATIC: u32 = 0xC97B54;
-const DICT_FL_STATIC: u32 = 0xC97B28;
-/// Plugin registries (`sizeOfStruct` at +0).
-pub const TEXTURE_REGISTRY: u32 = 0x8E23CC;
-pub const DICT_REGISTRY: u32 = 0x8E23E4;
-/// Freelist parameters in `.data` (0x80, 1, 5, 1).
-const TEXTURE_FL_PER_BLOCK: usize = 0x8E23FC;
-const TEXTURE_FL_PREALLOC: usize = 0x8E2400;
-const DICT_FL_PER_BLOCK: usize = 0x8E2404;
-const DICT_FL_PREALLOC: usize = 0x8E2408;
-/// "(null)"
-const STR_NULL: u32 = 0x8E240C;
+sa_core::globals! {
+    list TEXTURE_GLOBALS;
+    /// TEXTUREMODULE's offset in `RwGlobals`
+    pub static TEXTURE_MODULE @ 0xC97B4C: u32 = 0;
+    /// TEXTUREMODULE open count
+    static TEXTURE_INSTANCES @ 0xC97B50: u32 = 0;
+    /// The dictionary created at open
+    static DEFAULT_DICTIONARY @ 0xC97B78: u32 = 0;
+    /// Static space of the texture and dictionary freelists (0x24 bytes each)
+    static TEXTURE_FL_STATIC @ 0xC97B54: [u32; 9] = [0; 9];
+    static DICT_FL_STATIC @ 0xC97B28: [u32; 9] = [0; 9];
+    /// `RwTexture` and `RwTexDictionary` plugin registries
+    pub static TEXTURE_REGISTRY @ 0x8E23CC: [u32; 6] = [0x58, 0x58, 0, 0, 0, 0];
+    pub static DICT_REGISTRY @ 0x8E23E4: [u32; 6] = [0x18, 0x18, 0, 0, 0, 0];
+    /// Texture freelist entries per block (0x80) and preallocated blocks (1)
+    static TEXTURE_FL_PER_BLOCK @ 0x8E23FC: u32 = 0x80;
+    static TEXTURE_FL_PREALLOC @ 0x8E2400: u32 = 1;
+    /// Dictionary freelist entries per block (5) and preallocated blocks (1)
+    static DICT_FL_PER_BLOCK @ 0x8E2404: u32 = 5;
+    static DICT_FL_PREALLOC @ 0x8E2408: u32 = 1;
+    /// "(null)"
+    pub(crate) static STR_NULL @ 0x8E240C: [u8; 8] = *b"(null)\0\0";
+    /// The mipmap level characters of the default mipmap names
+    static MIPMAP_LEVEL_CHARS @ 0x8846D8: [u8; 16] = *b"0123456789abcdef";
+}
+
 /// Default callbacks installed at open.
 const DEFAULT_FIND_CB: u32 = 0x7F53D0;
 const DEFAULT_READ_CB: u32 = 0x7F40F0;
 const DEFAULT_MIPMAP_GENERATE_CB: u32 = 0x7F5140;
 const DEFAULT_MIPMAP_NAME_CB: u32 = 0x7F4080;
-/// The mipmap level characters of the default mipmap names.
-const MIPMAP_LEVEL_CHARS: usize = 0x8846D8;
 
 const E_RW_BADVERSION: u32 = 0x8000_0004;
 /// E_RW_TEXTURENOTFOUND-style core code raised by `RwTextureRead`.
@@ -99,9 +108,24 @@ orig! {
 }
 
 
-/// `M = G + [0xC97B4C]`.
-fn tmod() -> GPtr<u8> {
-    module(TEXTURE_MODULE)
+/// Where a texture's `lInDictionary` link sits in it.
+const TEXTURE_DICT_LINK: isize = 8;
+/// Where a dictionary's `lInInstance` link sits in it.
+const DICT_INSTANCE_LINK: isize = 0x10;
+
+/// The texture that holds `link` as its `lInDictionary` link.
+pub(crate) fn texture_of_link(link: GPtr<u8>) -> RwTexture {
+    RwTexture::from(link.byte_add(-TEXTURE_DICT_LINK))
+}
+
+/// The dictionary that holds `link` as its `lInInstance` link.
+pub(crate) fn dict_of_link(link: GPtr<u8>) -> RwTexDictionary {
+    RwTexDictionary::from(link.byte_add(-DICT_INSTANCE_LINK))
+}
+
+/// TEXTUREMODULE's data.
+pub(crate) fn texture_globals() -> RwTextureGlobals {
+    RwTextureGlobals::from(module(&TEXTURE_MODULE))
 }
 
 fn rw_error_with(code: u32) {
@@ -116,67 +140,67 @@ fn rw_error_with(code: u32) {
 /// `RwTextureSetFindCallBack(cb)` (0x7F34D0).
 #[hook(addr = 0x7F34D0, conv = cdecl, name = "RwTextureSetFindCallBack", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_texture_set_find_callback(cb: u32) -> u32 {
-    wr::<u32>(tmod(), 0x18, cb);
+    texture_globals().find_callback().write(cb);
     1
 }
 
 /// `RwTextureGetFindCallBack()` (0x7F34F0).
 #[hook(addr = 0x7F34F0, conv = cdecl, name = "RwTextureGetFindCallBack", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_get_find_callback() -> u32 {
-    rd::<u32>(tmod(), 0x18)
+    texture_globals().find_callback().read()
 }
 
 /// `RwTextureSetReadCallBack(cb)` (0x7F3500).
 #[hook(addr = 0x7F3500, conv = cdecl, name = "RwTextureSetReadCallBack", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_texture_set_read_callback(cb: u32) -> u32 {
-    wr::<u32>(tmod(), 0x14, cb);
+    texture_globals().read_callback().write(cb);
     1
 }
 
 /// `RwTextureGetReadCallBack()` (0x7F3520).
 #[hook(addr = 0x7F3520, conv = cdecl, name = "RwTextureGetReadCallBack", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_get_read_callback() -> u32 {
-    rd::<u32>(tmod(), 0x14)
+    texture_globals().read_callback().read()
 }
 
 /// `RwTextureSetMipmapping(enable)` (0x7F3530): stores the whole dword.
 #[hook(addr = 0x7F3530, conv = cdecl, name = "RwTextureSetMipmapping", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_texture_set_mipmapping(v: u32) -> u32 {
-    wr::<u32>(tmod(), 0x1C, v);
+    texture_globals().mipmapping().write(v);
     1
 }
 
 /// `RwTextureGetMipmapping()` (0x7F3550).
 #[hook(addr = 0x7F3550, conv = cdecl, name = "RwTextureGetMipmapping", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_get_mipmapping() -> u32 {
-    rd::<u32>(tmod(), 0x1C)
+    texture_globals().mipmapping().read()
 }
 
 /// `RwTextureSetAutoMipmapping(enable)` (0x7F3560).
 #[hook(addr = 0x7F3560, conv = cdecl, name = "RwTextureSetAutoMipmapping", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_texture_set_auto_mipmapping(v: u32) -> u32 {
-    wr::<u32>(tmod(), 0x20, v);
+    texture_globals().auto_mipmapping().write(v);
     1
 }
 
 /// `RwTextureGetAutoMipmapping()` (0x7F3580).
 #[hook(addr = 0x7F3580, conv = cdecl, name = "RwTextureGetAutoMipmapping", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_get_auto_mipmapping() -> u32 {
-    rd::<u32>(tmod(), 0x20)
+    texture_globals().auto_mipmapping().read()
 }
 
 /// `_rwTextureSetAutoMipMapState(enable)` (0x7F3590): mipmapping and auto mipmapping both = enable.
 #[hook(addr = 0x7F3590, conv = cdecl, name = "_rwTextureSetAutoMipMapState", expect = "8B 0D 4C 7B C9 00")]
 pub fn rw_texture_set_auto_mipmap_state(v: u32) -> u32 {
-    wr::<u32>(tmod(), 0x1C, v);
-    wr::<u32>(tmod(), 0x20, v);
+    texture_globals().mipmapping().write(v);
+    texture_globals().auto_mipmapping().write(v);
     1
 }
 
 /// `_rwTextureGetAutoMipMapState()` (0x7F35C0): the auto mipmapping flag.
 #[hook(addr = 0x7F35C0, conv = cdecl, name = "_rwTextureGetAutoMipMapState", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_get_auto_mipmap_state() -> u32 {
-    rd::<u32>(tmod(), 0x20)
+    texture_globals().auto_mipmapping().read()
 }
 
 /// `RwTextureSetRaster(texture, raster)` (0x7F35D0): a NULL raster clears `t->raster` and returns t;
@@ -184,7 +208,7 @@ pub fn rw_texture_get_auto_mipmap_state() -> u32 {
 #[hook(addr = 0x7F35D0, conv = cdecl, name = "RwTextureSetRaster", expect = "8B 44 24 08 85 C0")]
 pub fn rw_texture_set_raster(t: GPtr<u8>, raster: GPtr<u8>) -> GPtr<u8> {
     if raster.is_null() {
-        wr::<u32>(t, 0, 0);
+        RwTexture::from(t).raster().clear();
         return t;
     }
     if std_texture_set_raster(t, raster, 0) != 0 {
@@ -198,20 +222,21 @@ pub fn rw_texture_set_raster(t: GPtr<u8>, raster: GPtr<u8>) -> GPtr<u8> {
 /// error); RwObject type 6, linked at the head of the module list, empty texture list, plugin init.
 #[hook(addr = 0x7F3600, conv = cdecl, name = "RwTexDictionaryCreate", expect = "A1 24 7B C9 00")]
 pub fn rw_tex_dictionary_create() -> GPtr<u8> {
-    let d = rw_memory_alloc(p8(rd::<u32>(tmod(), 0xC)), 0x30016);
+    let d = rw_memory_alloc(p8(word(texture_globals().tex_dict_free_list()).read()), 0x30016);
     if d.is_null() {
         return GPtr::NULL;
     }
-    wr::<u8>(d, 0, 6);
-    wr::<u8>(d, 1, 0);
-    wr::<u8>(d, 2, 0);
-    wr::<u8>(d, 3, 0);
-    wr::<u32>(d, 4, 0);
-    llink::add_head(tmod(), d.byte_add(0x10));
-    let list = d.byte_add(8);
-    wr::<u32>(d, 0xC, list.addr() as u32);
-    wr::<u32>(d, 8, list.addr() as u32);
-    plugin_init_object(p8(DICT_REGISTRY), d);
+    let dict = RwTexDictionary::from(d);
+    dict.object().kind().write(6);
+    dict.object().sub_type().write(0);
+    dict.object().flags().write(0);
+    dict.object().private_flags().write(0);
+    dict.object().parent().clear();
+    llink::add_head(texture_globals().tex_dict_list(), dict.in_instance());
+    let list = dict.textures_in_dict();
+    word(list.link().prev()).write(a32(list.ptr()));
+    word(list.link().next()).write(a32(list.ptr()));
+    plugin_init_object(DICT_REGISTRY.ptr().cast(), d);
     d
 }
 
@@ -221,15 +246,15 @@ pub fn rw_tex_dictionary_create() -> GPtr<u8> {
 /// (original behaviour). Returns 1.
 #[hook(addr = 0x7F36A0, conv = cdecl, name = "RwTexDictionaryDestroy", expect = "A1 4C 7B C9 00")]
 pub fn rw_tex_dictionary_destroy(d: GPtr<u8>) -> u32 {
-    if rd::<u32>(tmod(), 0x10) == d.addr() as u32 {
-        wr::<u32>(tmod(), 0x10, 0);
+    if word(texture_globals().current_tex_dict()).read() == d.addr() as u32 {
+        texture_globals().current_tex_dict().clear();
     }
-    let head = d.byte_add(8);
+    let head = RwTexDictionary::from(d).textures_in_dict().ptr();
     let mut l = llink::next(head);
     if l != head {
         loop {
             let next = llink::next(l);
-            if rw_texture_destroy_call(l.byte_add(-8)) == 0 {
+            if rw_texture_destroy_call(texture_of_link(l).ptr()) == 0 {
                 break;
             }
             l = next;
@@ -238,9 +263,9 @@ pub fn rw_tex_dictionary_destroy(d: GPtr<u8>) -> u32 {
             }
         }
     }
-    plugin_deinit_object(p8(DICT_REGISTRY), d);
-    llink::remove(d.byte_add(0x10));
-    rw_memory_free(p8(rd::<u32>(tmod(), 0xC)), d);
+    plugin_deinit_object(DICT_REGISTRY.ptr().cast(), d);
+    llink::remove(RwTexDictionary::from(d).in_instance());
+    rw_memory_free(p8(word(texture_globals().tex_dict_free_list()).read()), d);
     1
 }
 
@@ -248,11 +273,11 @@ pub fn rw_tex_dictionary_destroy(d: GPtr<u8>) -> u32 {
 /// read before the call) until it returns NULL. Returns dict.
 #[hook(addr = 0x7F3730, conv = cdecl, name = "RwTexDictionaryForAllTextures", expect = "8B 4C 24 04 53")]
 pub fn rw_tex_dictionary_for_all_textures(d: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    let head = d.byte_add(8);
+    let head = RwTexDictionary::from(d).textures_in_dict().ptr();
     let mut l = llink::next(head);
     while l != head {
         let next = llink::next(l);
-        if call_texture_cb(cb, l.byte_add(-8), data).is_null() {
+        if call_texture_cb(cb, texture_of_link(l).ptr(), data).is_null() {
             break;
         }
         l = next;
@@ -264,11 +289,11 @@ pub fn rw_tex_dictionary_for_all_textures(d: GPtr<u8>, cb: u32, data: u32) -> GP
 /// (link at dict+0x10, next read first) until it returns NULL. Returns 1.
 #[hook(addr = 0x7F3770, conv = cdecl, name = "RwTexDictionaryForAllTexDictionaries", expect = "A1 24 7B C9 00")]
 pub fn rw_tex_dictionary_for_all_tex_dictionaries(cb: u32, data: u32) -> u32 {
-    let head = tmod();
+    let head = texture_globals().tex_dict_list().ptr();
     let mut l = llink::next(head);
     while l != head {
         let next = llink::next(l);
-        if call_dict_cb(cb, l.byte_add(-0x10), data).is_null() {
+        if call_dict_cb(cb, dict_of_link(l).ptr(), data).is_null() {
             break;
         }
         l = next;
@@ -281,19 +306,20 @@ pub fn rw_tex_dictionary_for_all_tex_dictionaries(cb: u32, data: u32) -> u32 {
 /// plugin init.
 #[hook(addr = 0x7F37C0, conv = cdecl, name = "RwTextureCreate", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_create(raster: GPtr<u8>) -> GPtr<u8> {
-    let t = rw_memory_alloc(p8(rd::<u32>(tmod(), 8)), 0x30006);
+    let t = rw_memory_alloc(p8(word(texture_globals().texture_free_list()).read()), 0x30006);
     if t.is_null() {
         return GPtr::NULL;
     }
-    wr::<u32>(t, 0x50, 0);
-    wr::<u32>(t, 0, raster.addr() as u32);
-    wr::<u8>(t, 0x51, 0x11);
-    wr::<u32>(t, 4, 0);
-    wr::<u8>(t, 0x10, 0);
-    wr::<u8>(t, 0x30, 0);
-    wr::<u32>(t, 0x54, 1);
-    wr::<u8>(t, 0x50, 1);
-    plugin_init_object(p8(TEXTURE_REGISTRY), t);
+    let texture = RwTexture::from(t);
+    texture.filter_addressing().write(0);
+    word(texture.raster()).write(a32(raster));
+    texture.addressing().write(0x11);
+    texture.dict().clear();
+    Field::<u8>::at(texture.name().ptr()).write(0);
+    Field::<u8>::at(texture.mask().ptr()).write(0);
+    texture.ref_count().write(1);
+    texture.filter().write(1);
+    plugin_init_object(TEXTURE_REGISTRY.ptr().cast(), t);
     t
 }
 
@@ -303,33 +329,34 @@ pub fn rw_texture_create(raster: GPtr<u8>) -> GPtr<u8> {
 /// texture freed. Returns 1.
 #[hook(addr = 0x7F3820, conv = cdecl, name = "RwTextureDestroy", expect = "56 8B 74 24 08")]
 pub fn rw_texture_destroy(t: GPtr<u8>) -> u32 {
-    let rc = rd::<i32>(t, 0x54).wrapping_sub(1);
-    wr::<i32>(t, 0x54, rc);
+    let texture = RwTexture::from(t);
+    let rc = texture.ref_count().read().wrapping_sub(1);
+    texture.ref_count().write(rc);
     if rc > 0 {
         return 1;
     }
-    wr::<i32>(t, 0x54, rc.wrapping_add(1));
-    plugin_deinit_object(p8(TEXTURE_REGISTRY), t);
-    if rd::<u32>(t, 4) != 0 {
-        llink::remove(t.byte_add(8));
+    texture.ref_count().write(rc.wrapping_add(1));
+    plugin_deinit_object(TEXTURE_REGISTRY.ptr().cast(), t);
+    if word(texture.dict()).read() != 0 {
+        llink::remove(texture.in_dictionary());
     }
-    let r = rd::<u32>(t, 0);
+    let r = word(texture.raster()).read();
     if r != 0 {
         rw_raster_destroy(p8(r));
-        wr::<u32>(t, 0, 0);
+        texture.raster().clear();
     }
-    wr::<i32>(t, 0x54, rd::<i32>(t, 0x54).wrapping_sub(1));
-    rw_memory_free(p8(rd::<u32>(tmod(), 8)), t);
+    texture.ref_count().write(texture.ref_count().read().wrapping_sub(1));
+    rw_memory_free(p8(word(texture_globals().texture_free_list()).read()), t);
     1
 }
 
-/// The body of `RwTextureSetName` / `RwTextureSetMaskName` on the 32-byte field at `off`.
-fn set_name_at(t: GPtr<u8>, name: GPtr<u8>, off: isize) -> GPtr<u8> {
-    rw_strncpy(t.byte_add(off), name, 0x20);
+/// The body of `RwTextureSetName` / `RwTextureSetMaskName` on one of the texture's 32-byte names.
+fn set_name_at(t: GPtr<u8>, name: GPtr<u8>, field: Field<[u8; 32]>) -> GPtr<u8> {
+    rw_strncpy(field.ptr(), name, 0x20);
     if rw_strlen(name) >= 0x20 {
-        let c = rd::<i8>(name, 0x1F) as i32;
+        let c = name.byte_add(0x1F).cast::<i8>().read() as i32;
         rw_error_with(rw_error5(E_RW_TRUNCATED, name.addr() as u32, 0x20, 0x1F, c));
-        wr::<u8>(t, off + 0x1F, 0);
+        Field::<u8>::at(field.ptr().byte_add(0x1F)).write(0);
     }
     t
 }
@@ -338,22 +365,23 @@ fn set_name_at(t: GPtr<u8>, name: GPtr<u8>, off: isize) -> GPtr<u8> {
 /// E_RW_TRUNCATED (name, 0x20, 0x1F, `(signed char)name[0x1F]`) and terminates at [0x1F].
 #[hook(addr = 0x7F38A0, conv = cdecl, name = "RwTextureSetName", expect = "83 EC 08 8B 0D 24 7B C9 00")]
 pub fn rw_texture_set_name(t: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
-    set_name_at(t, name, 0x10)
+    set_name_at(t, name, RwTexture::from(t).name())
 }
 
 /// `RwTextureSetMaskName(texture, mask)` (0x7F3910): as `RwTextureSetName` on +0x30.
 #[hook(addr = 0x7F3910, conv = cdecl, name = "RwTextureSetMaskName", expect = "83 EC 08 8B 0D 24 7B C9 00")]
 pub fn rw_texture_set_mask_name(t: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
-    set_name_at(t, mask, 0x30)
+    set_name_at(t, mask, RwTexture::from(t).mask())
 }
 
 /// Unlinks `t` from its dictionary if it has one, sets `t->dict = d` and inserts at the head.
 fn add_texture(d: GPtr<u8>, t: GPtr<u8>) {
-    if rd::<u32>(t, 4) != 0 {
-        llink::remove(t.byte_add(8));
+    let texture = RwTexture::from(t);
+    if word(texture.dict()).read() != 0 {
+        llink::remove(texture.in_dictionary());
     }
-    wr::<u32>(t, 4, d.addr() as u32);
-    llink::add_head(d.byte_add(8), t.byte_add(8));
+    word(texture.dict()).write(d.addr() as u32);
+    llink::add_head(RwTexDictionary::from(d).textures_in_dict(), texture.in_dictionary());
 }
 
 /// `RwTexDictionaryAddTexture(dict, texture)` (0x7F3980): no duplicate check. Returns texture.
@@ -366,9 +394,10 @@ pub fn rw_tex_dictionary_add_texture(d: GPtr<u8>, t: GPtr<u8>) -> GPtr<u8> {
 /// `RwTexDictionaryRemoveTexture(texture)` (0x7F39C0): clears dict and unlinks when set. Returns texture.
 #[hook(addr = 0x7F39C0, conv = cdecl, name = "RwTexDictionaryRemoveTexture", expect = "8B 44 24 04 8B 48 04")]
 pub fn rw_tex_dictionary_remove_texture(t: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(t, 4) != 0 {
-        wr::<u32>(t, 4, 0);
-        llink::remove(t.byte_add(8));
+    let texture = RwTexture::from(t);
+    if word(texture.dict()).read() != 0 {
+        texture.dict().clear();
+        llink::remove(texture.in_dictionary());
     }
     t
 }
@@ -408,13 +437,13 @@ fn names_match(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 /// name matches case-insensitively (no length limit), else NULL.
 #[hook(addr = 0x7F39F0, conv = cdecl, name = "RwTexDictionaryFindNamedTexture", expect = "8B 44 24 04 53")]
 pub fn rw_tex_dictionary_find_named_texture(d: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
-    let head = d.byte_add(8);
+    let head = RwTexDictionary::from(d).textures_in_dict().ptr();
     let mut l = llink::next(head);
     while l != head {
-        let t = l.byte_add(-8);
-        // `t + 0x10 == NULL` is tested by the original (dead for any real texture)
-        if t.byte_add(0x10).addr() as u32 != 0 && names_match(t.byte_add(0x10), name) {
-            return t;
+        let t = texture_of_link(l);
+        // `t->name == NULL` is tested by the original (dead for any real texture)
+        if a32(t.name().ptr()) != 0 && names_match(t.name().ptr(), name) {
+            return t.ptr();
         }
         l = llink::next(l);
     }
@@ -424,14 +453,14 @@ pub fn rw_tex_dictionary_find_named_texture(d: GPtr<u8>, name: GPtr<u8>) -> GPtr
 /// `RwTexDictionarySetCurrent(dict)` (0x7F3A70). Returns dict.
 #[hook(addr = 0x7F3A70, conv = cdecl, name = "RwTexDictionarySetCurrent", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_tex_dictionary_set_current(d: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(tmod(), 0x10, d.addr() as u32);
+    word(texture_globals().current_tex_dict()).write(d.addr() as u32);
     d
 }
 
 /// `RwTexDictionaryGetCurrent()` (0x7F3A90).
 #[hook(addr = 0x7F3A90, conv = cdecl, name = "RwTexDictionaryGetCurrent", expect = "A1 24 7B C9 00")]
 pub fn rw_tex_dictionary_get_current() -> GPtr<u8> {
-    p8(rd::<u32>(tmod(), 0x10))
+    p8(word(texture_globals().current_tex_dict()).read())
 }
 
 /// `RwTextureRead(name, mask)` (0x7F3AC0): `findCB(name)` hit -> refCount++ and return it (not moved
@@ -439,22 +468,22 @@ pub fn rw_tex_dictionary_get_current() -> GPtr<u8> {
 /// "(null)"), NULL. A read texture goes into the current dictionary when there is one.
 #[hook(addr = 0x7F3AC0, conv = cdecl, name = "RwTextureRead", expect = "A1 24 7B C9 00")]
 pub fn rw_texture_read(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
-    let t = call_find_cb(rd::<u32>(tmod(), 0x18), name);
+    let t = call_find_cb(texture_globals().find_callback().read(), name);
     if !t.is_null() {
-        wr::<i32>(t, 0x54, rd::<i32>(t, 0x54).wrapping_add(1));
+        RwTexture::from(t).ref_count().write(RwTexture::from(t).ref_count().read().wrapping_add(1));
         return t;
     }
-    let t = call_read_cb(rd::<u32>(tmod(), 0x14), name, mask);
+    let t = call_read_cb(texture_globals().read_callback().read(), name, mask);
     if t.is_null() {
         let m = if mask.is_null() {
-            STR_NULL
+            a32(STR_NULL.ptr().cast())
         } else {
             mask.addr() as u32
         };
         rw_error_with(rw_error3(E_READ_FAILED, name.addr() as u32, m));
         return GPtr::NULL;
     }
-    let cur = p8(rd::<u32>(tmod(), 0x10));
+    let cur = p8(word(texture_globals().current_tex_dict()).read());
     if !cur.is_null() {
         add_texture(cur, t);
     }
@@ -464,19 +493,19 @@ pub fn rw_texture_read(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> {
 /// `RwTextureRegisterPlugin(size, id, ctor, dtor, copy)` (0x7F3BB0).
 #[hook(addr = 0x7F3BB0, conv = cdecl, name = "RwTextureRegisterPlugin", expect = "8B 44 24 14 8B 4C 24 10")]
 pub fn rw_texture_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 {
-    plugin_add(p8(TEXTURE_REGISTRY), size, id, ctor, dtor, copy)
+    plugin_add(TEXTURE_REGISTRY.ptr().cast(), size, id, ctor, dtor, copy)
 }
 
 /// `RwTextureGetPluginOffset(id)` (0x7F3BE0).
 #[hook(addr = 0x7F3BE0, conv = cdecl, name = "RwTextureGetPluginOffset", expect = "8B 44 24 04 50")]
 pub fn rw_texture_get_plugin_offset(id: u32) -> i32 {
-    plugin_get_offset(p8(TEXTURE_REGISTRY), id)
+    plugin_get_offset(TEXTURE_REGISTRY.ptr().cast(), id)
 }
 
 /// `RwTexDictionaryRegisterPlugin(size, id, ctor, dtor, copy)` (0x7F3C10).
 #[hook(addr = 0x7F3C10, conv = cdecl, name = "RwTexDictionaryRegisterPlugin", expect = "8B 44 24 14 8B 4C 24 10")]
 pub fn rw_tex_dictionary_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 {
-    plugin_add(p8(DICT_REGISTRY), size, id, ctor, dtor, copy)
+    plugin_add(DICT_REGISTRY.ptr().cast(), size, id, ctor, dtor, copy)
 }
 
 /// `cb_TEXTUREMODULE_RwEngine_Open(instance, offset, size)` (0x7F3EA0): the texture freelist (entry
@@ -486,58 +515,64 @@ pub fn rw_tex_dictionary_register_plugin(size: i32, id: u32, ctor: u32, dtor: u3
 /// state and callbacks. Returns instance, or NULL on failure.
 #[hook(addr = 0x7F3EA0, conv = cdecl, name = "cb_TEXTUREMODULE_RwEngine_Open", expect = "8B 44 24 08 8B 0D 00 24 8E 00")]
 pub fn texture_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
-    let prealloc = g::<u32>(TEXTURE_FL_PREALLOC).read();
-    let per_block = g::<u32>(TEXTURE_FL_PER_BLOCK).read();
-    g::<u32>(TEXTURE_MODULE).write(offset);
-    let size = g::<u32>(TEXTURE_REGISTRY as usize).read();
+    let prealloc = TEXTURE_FL_PREALLOC.get();
+    let per_block = TEXTURE_FL_PER_BLOCK.get();
+    TEXTURE_MODULE.set(offset);
+    let size = TEXTURE_REGISTRY.place::<RwPluginRegistry>().size_of_struct().read() as u32;
+    let fl = rw_free_list_create_and_preallocate(
+        size,
+        per_block,
+        4,
+        prealloc,
+        TEXTURE_FL_STATIC.ptr().cast(),
+        0x40006,
+    );
+    word(texture_globals().texture_free_list()).write(fl.addr() as u32);
+    if word(texture_globals().texture_free_list()).read() == 0 {
+        return GPtr::NULL;
+    }
+    let prealloc = DICT_FL_PREALLOC.get();
+    let per_block = DICT_FL_PER_BLOCK.get();
+    let size = DICT_REGISTRY.place::<RwPluginRegistry>().size_of_struct().read() as u32;
     let fl =
-        rw_free_list_create_and_preallocate(size, per_block, 4, prealloc, p8(TEXTURE_FL_STATIC), 0x40006);
-    wr::<u32>(tmod(), 8, fl.addr() as u32);
-    if rd::<u32>(tmod(), 8) == 0 {
+        rw_free_list_create_and_preallocate(size, per_block, 4, prealloc, DICT_FL_STATIC.ptr().cast(), 0x40408);
+    word(texture_globals().tex_dict_free_list()).write(fl.addr() as u32);
+    let m = texture_globals();
+    if word(m.tex_dict_free_list()).read() == 0 {
+        rw_free_list_destroy(p8(word(m.texture_free_list()).read()));
+        texture_globals().texture_free_list().clear();
         return GPtr::NULL;
     }
-    let prealloc = g::<u32>(DICT_FL_PREALLOC).read();
-    let per_block = g::<u32>(DICT_FL_PER_BLOCK).read();
-    let size = g::<u32>(DICT_REGISTRY as usize).read();
-    let fl = rw_free_list_create_and_preallocate(size, per_block, 4, prealloc, p8(DICT_FL_STATIC), 0x40408);
-    wr::<u32>(tmod(), 0xC, fl.addr() as u32);
-    let m = tmod();
-    if rd::<u32>(m, 0xC) == 0 {
-        rw_free_list_destroy(p8(rd::<u32>(m, 8)));
-        wr::<u32>(tmod(), 8, 0);
-        return GPtr::NULL;
-    }
-    wr::<u32>(m, 0, m.addr() as u32);
-    let m = tmod();
-    wr::<u32>(m, 4, m.addr() as u32);
-    let c = g::<u32>(TEXTURE_INSTANCES);
-    c.write(c.read().wrapping_add(1));
+    word(m.tex_dict_list().link().next()).write(a32(m.ptr()));
+    let m = texture_globals();
+    word(m.tex_dict_list().link().prev()).write(a32(m.ptr()));
+    TEXTURE_INSTANCES.set(TEXTURE_INSTANCES.get().wrapping_add(1));
     let d = rw_tex_dictionary_create_call();
-    g::<u32>(DEFAULT_DICTIONARY).write(d.addr() as u32);
-    wr::<u32>(tmod(), 0x10, d.addr() as u32);
-    if rd::<u32>(tmod(), 0x10) == 0 {
-        rw_free_list_destroy(p8(rd::<u32>(tmod(), 0xC)));
-        wr::<u32>(tmod(), 0xC, 0);
-        rw_free_list_destroy(p8(rd::<u32>(tmod(), 8)));
-        wr::<u32>(tmod(), 8, 0);
+    DEFAULT_DICTIONARY.set(a32(d));
+    word(texture_globals().current_tex_dict()).write(d.addr() as u32);
+    if word(texture_globals().current_tex_dict()).read() == 0 {
+        rw_free_list_destroy(p8(word(texture_globals().tex_dict_free_list()).read()));
+        texture_globals().tex_dict_free_list().clear();
+        rw_free_list_destroy(p8(word(texture_globals().texture_free_list()).read()));
+        texture_globals().texture_free_list().clear();
         return GPtr::NULL;
     }
-    let m = tmod();
-    wr::<u32>(m, 0x1C, 0);
-    wr::<u32>(m, 0x20, 0);
-    wr::<u32>(m, 0x18, DEFAULT_FIND_CB);
-    wr::<u32>(m, 0x14, DEFAULT_READ_CB);
-    wr::<u32>(m, 0x2C, DEFAULT_MIPMAP_GENERATE_CB);
-    wr::<u32>(m, 0x30, DEFAULT_MIPMAP_NAME_CB);
-    wr::<u32>(m, 0x24, 0);
-    wr::<u16>(m, 0x28, 0);
+    let m = texture_globals();
+    m.mipmapping().write(0);
+    m.auto_mipmapping().write(0);
+    m.find_callback().write(DEFAULT_FIND_CB);
+    m.read_callback().write(DEFAULT_READ_CB);
+    m.mipmap_generate_callback().write(DEFAULT_MIPMAP_GENERATE_CB);
+    m.mipmap_name_callback().write(DEFAULT_MIPMAP_NAME_CB);
+    m.scratch().clear();
+    m.scratch_size().write(0);
     instance
 }
 
 /// `RwTextureRegisterPluginStream(id, read, write, getSize)` (0x804550).
 #[hook(addr = 0x804550, conv = cdecl, name = "RwTextureRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C")]
 pub fn rw_texture_register_plugin_stream(id: u32, read: u32, write: u32, get_size: u32) -> i32 {
-    plugin_add_stream(p8(TEXTURE_REGISTRY), id, read, write, get_size)
+    plugin_add_stream(TEXTURE_REGISTRY.ptr().cast(), id, read, write, get_size)
 }
 
 /// The 0x110-byte local frame of `RwTextureStreamRead` in the original's order, so that the unchecked
@@ -612,17 +647,17 @@ pub fn rw_texture_stream_read(s: GPtr<u8>) -> GPtr<u8> {
     }
     let t = rw_texture_read_call(name_p, mask_p);
     if t.is_null() {
-        plugin_skip_data_chunks(p8(TEXTURE_REGISTRY), s);
+        plugin_skip_data_chunks(TEXTURE_REGISTRY.ptr().cast(), s);
         set_mipmapping_call(old_mip);
         set_auto_mipmapping_call(old_auto);
         return GPtr::NULL;
     }
-    if rd::<u32>(t, 0x54) == 1 {
-        wr::<u32>(t, 0x50, flags_p.cast::<u32>().read() & 0xFFFF);
+    if RwTexture::from(t).ref_count().read() == 1 {
+        RwTexture::from(t).filter_addressing().write(flags_p.cast::<u32>().read() & 0xFFFF);
     }
     set_mipmapping_call(old_mip);
     set_auto_mipmapping_call(old_auto);
-    if plugin_read_data_chunks(p8(TEXTURE_REGISTRY), s, t).is_null() {
+    if plugin_read_data_chunks(TEXTURE_REGISTRY.ptr().cast(), s, t).is_null() {
         GPtr::NULL
     } else {
         t
@@ -636,47 +671,46 @@ pub fn rw_texture_stream_read(s: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x7F3D00, conv = cdecl, name = "cb_TEXTUREMODULE_RwEngine_Close", expect = "8B 15 24 7B C9 00 A1 4C 7B C9 00 55",
        unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
 pub fn texture_module_close(instance: u32, _offset: u32, _size: u32) -> u32 {
-    let scratch = p8(rd::<u32>(tmod(), 0x24));
+    let scratch = p8(word(texture_globals().scratch()).read());
     if !scratch.is_null() {
         crate::common::rw_free(scratch);
-        wr::<u32>(tmod(), 0x24, 0);
-        wr::<u16>(tmod(), 0x28, 0);
+        texture_globals().scratch().clear();
+        texture_globals().scratch_size().write(0);
     }
-    let m = tmod();
-    if rd::<u32>(m, 8) != 0 && rd::<u32>(m, 0xC) != 0 {
-        let def = p8(g::<u32>(DEFAULT_DICTIONARY).read());
-        let mut l = p8(rd::<u32>(m, 0));
-        while l != m && l.byte_add(-0x10) != def {
-            l = p8(rd::<u32>(l, 0));
+    let m = texture_globals();
+    if word(m.texture_free_list()).read() != 0 && word(m.tex_dict_free_list()).read() != 0 {
+        let def = p8(DEFAULT_DICTIONARY.get());
+        let mut l = p8(word(m.tex_dict_list().link().next()).read());
+        while l != m.ptr() && dict_of_link(l).ptr() != def {
+            l = llink::next(l);
         }
-        if l != m {
-            if rd::<u32>(m, 0x10) == def.addr() as u32 {
-                wr::<u32>(m, 0x10, 0);
+        if l != m.ptr() {
+            if word(m.current_tex_dict()).read() == def.addr() as u32 {
+                m.current_tex_dict().clear();
             }
-            let head = def.byte_add(8);
-            let mut t = p8(rd::<u32>(def, 8));
+            let head = RwTexDictionary::from(def).textures_in_dict().ptr();
+            let mut t = p8(word(RwTexDictionary::from(def).textures_in_dict().link().next()).read());
             while t != head {
-                let next = p8(rd::<u32>(t, 0));
-                if rw_texture_destroy(t.byte_add(-8)) == 0 {
+                let next = llink::next(t);
+                if rw_texture_destroy(texture_of_link(t).ptr()) == 0 {
                     break;
                 }
                 t = next;
             }
-            plugin_deinit_object(p8(DICT_REGISTRY), def);
-            llink::remove(def.byte_add(0x10));
-            rw_memory_free(p8(rd::<u32>(tmod(), 0xC)), def);
-            g::<u32>(DEFAULT_DICTIONARY).write(0);
+            plugin_deinit_object(DICT_REGISTRY.ptr().cast(), def);
+            llink::remove(RwTexDictionary::from(def).in_instance());
+            rw_memory_free(p8(word(texture_globals().tex_dict_free_list()).read()), def);
+            DEFAULT_DICTIONARY.set(0);
         }
     }
-    for o in [8, 0xC] {
-        let fl = p8(rd::<u32>(tmod(), o));
+    for free_list in [RwTextureGlobals::texture_free_list, RwTextureGlobals::tex_dict_free_list] {
+        let fl = p8(word(free_list(texture_globals())).read());
         if !fl.is_null() {
             rw_free_list_destroy(fl);
-            wr::<u32>(tmod(), o, 0);
+            free_list(texture_globals()).clear();
         }
     }
-    let c = g::<u32>(TEXTURE_INSTANCES);
-    c.write(c.read().wrapping_sub(1));
+    TEXTURE_INSTANCES.set(TEXTURE_INSTANCES.get().wrapping_sub(1));
     instance
 }
 
@@ -687,12 +721,12 @@ pub fn texture_module_close(instance: u32, _offset: u32, _size: u32) -> u32 {
        unverified = "frontier2-rw2", route = "L2", hazards = "heap-writes")]
 pub fn default_mipmap_name(name: GPtr<u8>, mask: GPtr<u8>, level: u32) -> u32 {
     let l = level as u8;
-    let c = if l > 0 && l < 0x10 { g::<u8>(MIPMAP_LEVEL_CHARS + l as usize).read() } else { 0 };
+    let c = if l > 0 && l < 0x10 { MIPMAP_LEVEL_CHARS.place::<Array<Field<u8>, 16>>().at(l as usize).read() } else { 0 };
     let mut suffix = [b'm', c, 0, 0];
     if c != 0 {
         let sp: GPtr<u8> = GPtr::from_raw(suffix.as_mut_ptr());
         rw_strcat(name, sp);
-        if !mask.is_null() && rd::<u8>(mask, 0) != 0 {
+        if !mask.is_null() && mask.read() != 0 {
             rw_strcat(mask, sp);
         }
     }
@@ -709,8 +743,8 @@ pub fn default_mipmap_name(name: GPtr<u8>, mask: GPtr<u8>, level: u32) -> u32 {
 pub fn default_mipmap_generate(r: GPtr<u8>, image: GPtr<u8>) -> GPtr<u8> {
     use crate::image::{rw_image_allocate_pixels, rw_image_copy_port, rw_image_create, rw_image_create_resample_port,
         rw_image_destroy, rw_image_gamma_correct, rw_image_set_from_raster, rw_raster_set_from_image};
-    let (w, h) = (rd::<i32>(r, 0xC), rd::<i32>(r, 0x10));
-    let base = if !image.is_null() && rd::<i32>(image, 0xC) == 32 {
+    let (w, h) = (RwRaster::from(r).width().read(), RwRaster::from(r).height().read());
+    let base = if !image.is_null() && RwImage::from(image).depth().read() == 32 {
         image
     } else {
         let img = rw_image_create(w, h, 32);
@@ -724,10 +758,10 @@ pub fn default_mipmap_generate(r: GPtr<u8>, image: GPtr<u8>) -> GPtr<u8> {
         }
         img
     };
-    let flags = rd::<u8>(r, 0x23);
+    let flags = RwRaster::from(r).format().read();
     let private = flags & 0x10;
-    wr::<u8>(r, 0x23, flags & !private);
-    let restore = || wr::<u8>(r, 0x23, rd::<u8>(r, 0x23) | private);
+    RwRaster::from(r).format().write(flags & !private);
+    let restore = || RwRaster::from(r).format().write(RwRaster::from(r).format().read() | private);
     let n = crate::raster::rw_raster_get_num_levels(r);
     let mut imgs = [0u32; 0x10];
     imgs[0] = base.addr() as u32;
@@ -735,7 +769,7 @@ pub fn default_mipmap_generate(r: GPtr<u8>, image: GPtr<u8>) -> GPtr<u8> {
     while i < n {
         imgs[i as usize] = 0;
         if crate::bindings::rw_raster_lock(r, i as u32, 2) != 0 {
-            let img = rw_image_create_resample_port(p8(imgs[i as usize - 1]), rd::<i32>(r, 0xC), rd::<i32>(r, 0x10));
+            let img = rw_image_create_resample_port(p8(imgs[i as usize - 1]), RwRaster::from(r).width().read(), RwRaster::from(r).height().read());
             imgs[i as usize] = img.addr() as u32;
             crate::bindings::rw_raster_unlock(r);
         }
@@ -750,7 +784,7 @@ pub fn default_mipmap_generate(r: GPtr<u8>, image: GPtr<u8>) -> GPtr<u8> {
         }
         i += 1;
     }
-    let f = rd::<u8>(r, 0x23);
+    let f = RwRaster::from(r).format().read();
     if f & 0x60 != 0 {
         let mut palette = [0u8; 0x400];
         let bits = if f & 0x40 != 0 { 4 } else { 8 };
@@ -821,4 +855,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = TEXTURE_GLOBALS;

@@ -6,6 +6,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, native};
 
 use crate::common::rd;
+use sa_core::views::RwRgba;
 
 fn rgba(src: GPtr<u8>) -> [u32; 4] {
     [0, 1, 2, 3].map(|k| u32::from(rd::<u8>(src, k)))
@@ -99,19 +100,19 @@ pub fn rgba_to_v8u8(src: GPtr<u8>) -> u32 {
        unverified = "frontier2-data-1", route = "L2", hazards = "none")]
 pub fn rgba_to_l8(src: GPtr<u8>) -> u32 {
     let l = (luminance_x100(src) / 100) as u32;
-    l * u32::from(rd::<u8>(src, 3)) / 255
+    l * u32::from(RwRgba::from(src).alpha().read()) / 255
 }
 
 /// RGBA to D3DFMT_A8L8 (0x800BD0).
 #[native(addr = 0x800BD0, conv = cdecl, name = "FUN_00800bd0")]
 pub fn rgba_to_a8l8(src: GPtr<u8>) -> u32 {
-    (u32::from(rd::<u8>(src, 3)) << 8) | (luminance_x100(src) / 100) as u32
+    (u32::from(RwRgba::from(src).alpha().read()) << 8) | (luminance_x100(src) / 100) as u32
 }
 
 /// RGBA to D3DFMT_L16: the luminance scaled by alpha, in 255ths (0x800C20).
 #[native(addr = 0x800C20, conv = cdecl, name = "FUN_00800c20")]
 pub fn rgba_to_l16(src: GPtr<u8>) -> u32 {
-    let l = luminance_x100(src) * i32::from(rd::<u8>(src, 3)) / 25_500;
+    let l = luminance_x100(src) * i32::from(RwRgba::from(src).alpha().read()) / 25_500;
     (l * 255) as u32
 }
 

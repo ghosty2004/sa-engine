@@ -8,7 +8,9 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{RwError, p8, rd, rw_error_set, rw_free, rw_malloc};
+use crate::common::{RwError, p8, rd, rw_error_set, rw_free, rw_malloc, word};
+use crate::views::RwImage;
+use sa_core::views::RwRgba;
 
 use crate::bindings::image_allocate_pixels;
 use crate::bindings::image_destroy;
@@ -163,7 +165,7 @@ pub fn rt_bmp_image_read(name: GPtr<u8>) -> GPtr<u8> {
         return destroy_fail(s);
     }
     if bpp < 9 {
-        let pal = p8(rd::<u32>(img, 0x18));
+        let pal = p8(word(RwImage::from(img).palette()).read());
         if bi_size == 0xC {
             let n = ncolors.wrapping_mul(3);
             if read_into(s, &mut buf, 0, n as u32) != n as u32 {
@@ -287,10 +289,11 @@ pub fn rt_bmp_image_read(name: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x7CE5D0, conv = cdecl, name = "FUN_007ce5d0", expect = "8B 54 24 04 83 EC 08",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn bmp_decode_row(img: GPtr<u8>, y: i32, src: GPtr<u8>, bpp: i32, rle: i32) -> u32 {
-    let pal = p8(rd::<u32>(img, 0x18));
-    let w = rd::<u32>(img, 4);
-    let key = rd::<u32>(img, 0xC) | (bpp as u32).wrapping_shl(8);
-    let dst = p8(rd::<i32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<i32>(img, 0x14)) as u32);
+    let image = RwImage::from(img);
+    let pal = p8(word(image.palette()).read());
+    let w = image.width().read() as u32;
+    let key = (image.depth().read() as u32) | (bpp as u32).wrapping_shl(8);
+    let dst = p8(image.stride().read().wrapping_mul(y).wrapping_add(word(image.cp_pixels()).read() as i32) as u32);
     let pal_word = |i: u32| -> u32 { pal.byte_add((i * 4) as isize).cast::<u32>().read() };
     let put32 = |k: u32, v: u32| dst.byte_add((k * 4) as isize).cast::<u32>().write(v);
     match key {
@@ -394,13 +397,14 @@ fn palette_bytes(depth: u32) -> u32 {
 #[hook(addr = 0x7CE990, conv = cdecl, name = "RtBMPImageWrite", expect = "8B 44 24 08 83 EC 30",
        unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes", note = "writes a file")]
 pub fn bmp_image_write(image: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
+    let image_view = RwImage::from(image);
     let s = stream_open(2, 2, filename);
     if s.is_null() {
         return GPtr::NULL;
     }
-    let (width, height) = (rd::<u32>(image, 4), rd::<u32>(image, 8));
-    let palette = rd::<u32>(image, 0x18);
-    let depth = if palette != 0 { rd::<u32>(image, 0xC) } else { 0x18 };
+    let (width, height) = (image_view.width().read() as u32, image_view.height().read() as u32);
+    let palette = word(image_view.palette()).read();
+    let depth = if palette != 0 { image_view.depth().read() as u32 } else { 0x18 };
     write_bytes(s, &mut [0x42]);
     write_bytes(s, &mut [0x4D]);
     let row = (width.wrapping_mul(depth).wrapping_add(0x1F) >> 3) & 0x1FFF_FFFC;
@@ -421,8 +425,8 @@ pub fn bmp_image_write(image: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
         write_i32(s, n);
         write_i32(s, n);
         for k in 0..n {
-            let c = p8(palette.wrapping_add(4 * k));
-            write_bytes(s, &mut [rd::<u8>(c, 2), rd::<u8>(c, 1), rd::<u8>(c, 0), 0xFF]);
+            let c = RwRgba::from(p8(palette.wrapping_add(4 * k)));
+            write_bytes(s, &mut [c.blue().read(), c.green().read(), c.red().read(), 0xFF]);
         }
     } else {
         write_i32(s, 0);
@@ -445,8 +449,9 @@ pub fn bmp_image_write(image: GPtr<u8>, filename: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x7CEC40, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "8B 44 24 10 53 55 56",
        unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes")]
 pub fn bmp_write_row(s: GPtr<u8>, image: GPtr<u8>, y: i32, depth: u32, buf: GPtr<u8>) -> u32 {
-    let width = rd::<i32>(image, 4);
-    let src = p8(rd::<u32>(image, 0x10).wrapping_mul(y as u32).wrapping_add(rd::<u32>(image, 0x14)));
+    let image_view = RwImage::from(image);
+    let width = image_view.width().read();
+    let src = p8((image_view.stride().read() as u32).wrapping_mul(y as u32).wrapping_add(word(image_view.cp_pixels()).read()));
     let mut n = match depth {
         4 => {
             let mut i = 0;

@@ -17,13 +17,16 @@ use crate::bindings::{
     clamp_raster_size, image_allocate_pixels, image_destroy, raster_set_from_image, rw_image_create,
     rw_image_create_resample, rw_raster_create, rw_raster_lock, rw_raster_unlock, rw_stream_skip, stream_read,
 };
-use crate::common::{p8, rd, rw_free, rw_malloc, wr};
+use crate::common::{p8, rd, rw_free, rw_malloc, word};
+use crate::views::{DdsHeader, Dxt3AlphaBlock, Dxt5AlphaBlock, DxtColourBlock, RwImage};
+use sa_core::view::Field;
+use sa_core::views::RwRaster;
 use crate::d3d9rast::{dev_create_cube_texture, dev_create_texture};
 use crate::d3d9state::device;
 use crate::image2::d3d9_decompress_dxt1;
 use crate::raster::{
     d3d9_check_valid_cube_texture_format as cube_format_ok, d3d9_check_valid_texture_format as format_ok, ext,
-    raster_create_from_dds_format, rw_raster_get_num_levels, tex_get_level_desc,
+    pixel_format, raster_create_from_dds_format, rw_raster_get_num_levels, tex_get_level_desc,
 };
 
 const DDS_MAGIC: u32 = 0x2053_4444;
@@ -34,8 +37,6 @@ const DXT4: u32 = 0x3454_5844;
 const DXT5: u32 = 0x3554_5844;
 /// `D3DFMT_A16B16G16R16`, read as 8 bits per channel.
 const FOURCC_A16B16G16R16: u32 = 0x24;
-/// The 4-byte D3D format table: +0 alpha, +1 depth, +3 cFormat bits.
-const FORMAT_TABLE: u32 = 0xB4_E7E0;
 /// The device caps' cube-map mipmap bits.
 const DEVICE_CAPS: usize = 0xC9_BF44;
 /// Every colour channel of a 32-bit pixel, alpha cleared.
@@ -54,16 +55,13 @@ fn is_dxt(fourcc: u32) -> bool {
     matches!(fourcc, DXT1 | DXT2 | DXT3 | DXT4 | DXT5)
 }
 
-fn table_byte(fmt: u32, field: u32) -> u8 {
-    rd::<u8>(p8(FORMAT_TABLE.wrapping_add(fmt.wrapping_mul(4)).wrapping_add(field)), 0)
-}
-
 /// The colour half of a DXT3 / DXT5 block (`c` = block + 8) into its 4x4 pixels at `dst`. Unlike
 /// DXT1, the three-colour mode's fourth colour is (0, 255, 255) with alpha 0; the alpha byte of
 /// every colour is overwritten by the alpha half afterwards anyway.
 fn decode_colour_block(c: GPtr<u8>, dst: u32, width: i32) {
-    let w0 = u32::from(rd::<u16>(c, 0));
-    let w1 = u32::from(rd::<u16>(c, 2));
+    let block = DxtColourBlock::from(c);
+    let w0 = u32::from(block.colour0().read());
+    let w1 = u32::from(block.colour1().read());
     let (r0, g0, b0) = (((w0 >> 11) << 3) & 0xFF, ((w0 >> 5) << 2) & 0xFF, (w0 << 3) & 0xFF);
     let (r1, g1, b1) = (((w1 >> 11) << 3) & 0xFF, ((w1 >> 5) << 2) & 0xFF, (w1 << 3) & 0xFF);
     let rgba = |r: u32, g: u32, b: u32, a: u32| r | (g << 8) | (b << 16) | (a << 24);
@@ -80,7 +78,7 @@ fn decode_colour_block(c: GPtr<u8>, dst: u32, width: i32) {
     let next_row = (width as u32).wrapping_mul(4).wrapping_sub(16);
     let mut p = dst;
     for row in 0..4isize {
-        let mut idx = u32::from(rd::<u8>(c, 4 + row));
+        let mut idx = u32::from(Field::<u8>::at(block.indices().ptr().byte_add(row)).read());
         for _ in 0..4 {
             let colour = match idx & 3 {
                 0 => c0,
@@ -88,7 +86,7 @@ fn decode_colour_block(c: GPtr<u8>, dst: u32, width: i32) {
                 2 => c2,
                 _ => c3,
             };
-            wr::<u32>(p8(p), 0, colour);
+            p8(p).cast::<u32>().write(colour);
             p = p.wrapping_add(4);
             idx >>= 2;
         }
@@ -134,11 +132,12 @@ pub fn d3d9_decompress_dxt3(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8
         decode_colour_block(b.byte_add(8), d, width);
         let mut p = d;
         for row in 0..4isize {
-            let mut bits = rd::<u16>(b, 2 * row);
+            let mut bits = Dxt3AlphaBlock::from(b).rows().at(row as usize).read();
             for _ in 0..4 {
                 let nibble = bits as u8 & 0xF;
                 let a = u32::from(nibble | nibble << 4) << 24;
-                wr::<u32>(p8(p), 0, (rd::<u32>(p8(p), 0) & RGB_MASK) | a);
+                let pixel = p8(p).cast::<u32>();
+                pixel.write((pixel.read() & RGB_MASK) | a);
                 p = p.wrapping_add(4);
                 bits >>= 4;
             }
@@ -167,8 +166,9 @@ pub fn d3d9_decompress_dxt5(width: i32, height: i32, dst: GPtr<u8>, src: GPtr<u8
        route = "L2", hazards = "heap-writes",
        note = "keeps the row step in its block argument slot (not reproduced)")]
 pub fn d3d9_decompress_dxt5_alpha(dst: GPtr<u8>, src: GPtr<u8>, width: i32, rgb_mask: u32) -> u32 {
-    let a0 = i32::from(rd::<u8>(src, 0));
-    let a1 = i32::from(rd::<u8>(src, 1));
+    let block = Dxt5AlphaBlock::from(src);
+    let a0 = i32::from(block.alpha0().read());
+    let a1 = i32::from(block.alpha1().read());
     let mut alpha = [a0, a1, 0, 0, 0, 0, 0, 0];
     if a0 > a1 {
         for (i, a) in alpha[2..].iter_mut().enumerate() {
@@ -182,15 +182,16 @@ pub fn d3d9_decompress_dxt5_alpha(dst: GPtr<u8>, src: GPtr<u8>, width: i32, rgb_
         }
         alpha[7] = 0xFF;
     }
-    let lo = rd::<u32>(src, 2);
-    let hi = rd::<u32>(src, 5);
+    let lo = Field::<u32>::at(block.indices().ptr()).read();
+    let hi = Field::<u32>::at(block.indices().ptr().byte_add(3)).read();
     let index = |i: u32| if i < 8 { (lo >> (3 * i)) & 7 } else { (hi >> (3 * (i - 8))) & 7 };
     let next_row = (width as u32).wrapping_mul(4).wrapping_sub(16);
     let mut p = dst.addr() as u32;
     for row in 0..4u32 {
         for col in 0..4u32 {
             let a = alpha[index(row * 4 + col) as usize] as u32 & 0xFF;
-            wr::<u32>(p8(p), 0, (rd::<u32>(p8(p), 0) & rgb_mask) | a << 24);
+            let pixel = p8(p).cast::<u32>();
+            pixel.write((pixel.read() & rgb_mask) | a << 24);
             p = p.wrapping_add(4);
         }
         p = p.wrapping_add(next_row);
@@ -227,10 +228,11 @@ fn fallback_flags(preferred: Option<(u32, u32)>) -> u32 {
 fn convert_pixels(img: GPtr<u8>, src: u32, width: u32, height: u32, row: u32, step: u32, convert: impl Fn(GPtr<u8>) -> [u8; 4]) {
     let mut srow = src;
     for y in 0..height {
-        let mut d = rd::<u32>(img, 0x10).wrapping_mul(y).wrapping_add(rd::<u32>(img, 0x14));
+        let image = RwImage::from(img);
+        let mut d = (image.stride().read() as u32).wrapping_mul(y).wrapping_add(word(image.cp_pixels()).read());
         for x in 0..width {
             let px = convert(p8(srow.wrapping_add(x.wrapping_mul(step))));
-            wr::<u32>(p8(d), 0, u32::from_le_bytes(px));
+            p8(d).cast::<u32>().write(u32::from_le_bytes(px));
             d = d.wrapping_add(4);
         }
         srow = srow.wrapping_add(row);
@@ -247,13 +249,14 @@ fn ten_bit(v: u32, order: [u32; 3]) -> [u8; 4] {
 /// size differs). `row_residue` is the row step of an A16B16G16R16 file that states its pitch: the
 /// original never computes one for it and reads an unwritten local.
 fn read_through_image(stream: GPtr<u8>, h: GPtr<u8>, mip: u32, row_residue: u32) -> GPtr<u8> {
-    let width = rd::<u32>(h, 0xC);
-    let height = rd::<u32>(h, 8);
-    let pitch = rd::<u32>(h, 0x10);
-    let pf = rd::<u32>(h, 0x4C);
-    let fourcc = rd::<u32>(h, 0x50);
-    let bits = rd::<u32>(h, 0x54);
-    let rmask = rd::<u32>(h, 0x58);
+    let header = DdsHeader::from(h);
+    let width = header.width().read();
+    let height = header.height().read();
+    let pitch = header.pitch_or_linear_size().read();
+    let pf = header.pixel_format_flags().read();
+    let fourcc = header.four_cc().read();
+    let bits = header.rgb_bit_count().read();
+    let rmask = header.r_bit_mask().read();
     let mut row = row_residue;
     let size = if pf == 4 {
         if pitch != 0 {
@@ -266,10 +269,10 @@ fn read_through_image(stream: GPtr<u8>, h: GPtr<u8>, mip: u32, row_residue: u32)
             };
             (width >> 2).max(1).wrapping_mul((height >> 2).max(1)) << shift
         } else {
-            row = u32::from(table_byte(fourcc, 1) >> 3).wrapping_mul(width);
+            row = u32::from(pixel_format(fourcc).depth().read() >> 3).wrapping_mul(width);
             row.wrapping_mul(height)
         }
-    } else if rd::<u32>(h, 4) & 0x8_0000 != 0 {
+    } else if header.flags().read() & 0x8_0000 != 0 {
         row = row_bytes(bits, rmask, width);
         pitch
     } else {
@@ -288,7 +291,7 @@ fn read_through_image(stream: GPtr<u8>, h: GPtr<u8>, mip: u32, row_residue: u32)
     }
     image_allocate_pixels(img);
     let src = buf.addr() as u32;
-    let pixels = p8(rd::<u32>(img, 0x14));
+    let pixels = p8(word(RwImage::from(img).cp_pixels()).read());
     let convert = |step: u32, f: &dyn Fn(GPtr<u8>) -> [u8; 4]| convert_pixels(img, src, width, height, row, step, f);
     let mut flags = 0u32;
     match pf {
@@ -363,7 +366,7 @@ fn read_through_image(stream: GPtr<u8>, h: GPtr<u8>, mip: u32, row_residue: u32)
                     let b = rd::<u8>(s, 0);
                     [b & 0xE0, (b & 0xFC) << 3, b << 6, rd(s, 1)]
                 });
-            } else if rd::<u32>(h, 0x60) == 0x3FF {
+            } else if header.b_bit_mask().read() == 0x3FF {
                 flags = fallback_flags(Some((0x15, 0x500)));
                 convert(4, &|s| ten_bit(rd(s, 0), [2, 12, 22]));
             }
@@ -378,8 +381,8 @@ fn read_through_image(stream: GPtr<u8>, h: GPtr<u8>, mip: u32, row_residue: u32)
         return GPtr::NULL;
     }
     let mut image = img;
-    if rd::<u32>(img, 4) != rd::<u32>(r, 0xC) || rd::<u32>(img, 8) != rd::<u32>(r, 0x10) {
-        image = rw_image_create_resample(img, rd(r, 0xC), rd(r, 0x10));
+    if (RwImage::from(img).width().read() as u32) != (RwRaster::from(r).width().read() as u32) || (RwImage::from(img).height().read() as u32) != (RwRaster::from(r).height().read() as u32) {
+        image = rw_image_create_resample(img, RwRaster::from(r).width().read(), RwRaster::from(r).height().read());
         image_destroy(img);
     }
     raster_set_from_image(r, image);
@@ -398,8 +401,9 @@ enum Plan {
 
 /// `(width, height)` after the device's size limits for raster flags `flags`.
 fn clamped_size(h: GPtr<u8>, flags: u32) -> (u32, u32) {
-    let mut w = rd::<i32>(h, 0xC);
-    let mut ht = rd::<i32>(h, 8);
+    let header = DdsHeader::from(h);
+    let mut w = header.width().read() as i32;
+    let mut ht = header.height().read() as i32;
     clamp_raster_size(GPtr::from_raw(&mut w), GPtr::from_raw(&mut ht), flags);
     (w as u32, ht as u32)
 }
@@ -407,8 +411,9 @@ fn clamped_size(h: GPtr<u8>, flags: u32) -> (u32, u32) {
 /// A device texture of D3D format `fmt` through `_rwD3D9RasterCreateFromDDSFormat` when the device
 /// keeps the file's size, else the image path.
 fn plain_texture(h: GPtr<u8>, fmt: u32, mip: u32) -> Plan {
+    let header = DdsHeader::from(h);
     let (w, ht) = clamped_size(h, mip | 4);
-    if rd::<u32>(h, 0xC) != w || rd::<u32>(h, 8) != ht {
+    if header.width().read() != w || header.height().read() != ht {
         return Plan::Decode;
     }
     let r = raster_create_from_dds_format(w, ht, fmt, mip | 4);
@@ -422,8 +427,9 @@ fn plain_texture(h: GPtr<u8>, fmt: u32, mip: u32) -> Plan {
 /// The cube-map levels the file holds: its mipmap count when it has one and the device mipmaps cube
 /// maps, else 1.
 fn cube_levels(h: GPtr<u8>) -> u32 {
-    if crate::common::g::<u32>(DEVICE_CAPS).read() & 0x3_0000 != 0 && rd::<u32>(h, 4) & 0x2_0000 != 0 {
-        rd::<u32>(h, 0x18)
+    let header = DdsHeader::from(h);
+    if crate::common::g::<u32>(DEVICE_CAPS).read() & 0x3_0000 != 0 && header.flags().read() & 0x2_0000 != 0 {
+        header.mip_map_count().read()
     } else {
         1
     }
@@ -431,19 +437,21 @@ fn cube_levels(h: GPtr<u8>) -> u32 {
 
 /// An uncompressed cube map of D3D format `fmt` (raster flags `base`), only at the file's own size.
 fn cube_texture(h: GPtr<u8>, fmt: u32, base: u32, mip: u32) -> Plan {
+    let header = DdsHeader::from(h);
     let flags = base | mip;
     let (w, ht) = clamped_size(h, flags | 4);
-    if rd::<u32>(h, 0xC) != w || rd::<u32>(h, 8) != ht {
+    if header.width().read() != w || header.height().read() != ht {
         return Plan::Fail;
     }
     let r = rw_raster_create(w as i32, ht as i32, 0, flags | 0x84);
     if r.is_null() {
         return Plan::Fail;
     }
-    wr::<u8>(r, 0x21, rd::<u8>(r, 0x21) & 0x7F);
+    RwRaster::from(r).flags().write(RwRaster::from(r).flags().read() & 0x7F);
     let e = ext(r);
-    wr::<u8>(e, 9, (rd::<u8>(e, 9) & 0xF1) | 1);
-    if dev_create_cube_texture(device(), rd(r, 0xC), cube_levels(h), 0, fmt, 1, e, 0) < 0 {
+    e.cube_face().write((e.cube_face().read() & 0xF1) | 1);
+    let width = RwRaster::from(r).width().read() as u32;
+    if dev_create_cube_texture(device(), width, cube_levels(h), 0, fmt, 1, e.texture().ptr(), 0) < 0 {
         return Plan::Fail;
     }
     Plan::Native(r)
@@ -451,7 +459,8 @@ fn cube_texture(h: GPtr<u8>, fmt: u32, base: u32, mip: u32) -> Plan {
 
 /// A DXTn / other FourCC texture the device takes as it is, with the raster's format set by hand.
 fn fourcc_texture(h: GPtr<u8>, cube: bool, mip: u32) -> Plan {
-    let fourcc = rd::<u32>(h, 0x50);
+    let header = DdsHeader::from(h);
+    let fourcc = header.four_cc().read();
     if cube {
         if cube_format_ok(fourcc) == 0 {
             return Plan::Fail;
@@ -459,21 +468,24 @@ fn fourcc_texture(h: GPtr<u8>, cube: bool, mip: u32) -> Plan {
     } else if format_ok(fourcc) == 0 {
         return Plan::Decode;
     }
-    let r = rw_raster_create(rd(h, 0xC), rd(h, 8), 0, mip | 0x84);
+    let r = rw_raster_create(header.width().read() as i32, header.height().read() as i32, 0, mip | 0x84);
     if r.is_null() {
         return Plan::Fail;
     }
-    wr::<u8>(r, 0x21, rd::<u8>(r, 0x21) & 0x7F);
+    RwRaster::from(r).flags().write(RwRaster::from(r).flags().read() & 0x7F);
     let e = ext(r);
-    wr::<u32>(e, 0x18, fourcc);
+    e.d3d_format().write(fourcc);
     let compressed = if (DXT1 as i32..=DXT5 as i32).contains(&(fourcc as i32)) { 0x10 } else { 0 };
-    wr::<u8>(e, 0xA, (rd::<u8>(e, 0xA) & 0xF) | compressed);
+    e.mip_flags().write((e.mip_flags().read() & 0xF) | compressed);
     let hr = if cube {
-        wr::<u8>(e, 9, (rd::<u8>(e, 9) & 0xF1) | 1);
-        dev_create_cube_texture(device(), rd(r, 0xC), cube_levels(h), 0, rd(e, 0x18), 1, e, 0)
+        e.cube_face().write((e.cube_face().read() & 0xF1) | 1);
+        let width = RwRaster::from(r).width().read() as u32;
+        dev_create_cube_texture(device(), width, cube_levels(h), 0, e.d3d_format().read(), 1, e.texture().ptr(), 0)
     } else {
-        let levels = if rd::<u32>(h, 4) & 0x2_0000 != 0 { rd::<u32>(h, 0x18) } else { 1 };
-        dev_create_texture(device(), rd(r, 0xC), rd(r, 0x10), levels, 0, rd(e, 0x18), 1, e, 0)
+        let levels = if header.flags().read() & 0x2_0000 != 0 { header.mip_map_count().read() } else { 1 };
+        let raster = RwRaster::from(r);
+        let (width, height) = (raster.width().read() as u32, raster.height().read() as u32);
+        dev_create_texture(device(), width, height, levels, 0, e.d3d_format().read(), 1, e.texture().ptr(), 0)
     };
     if hr < 0 {
         Plan::Fail
@@ -484,11 +496,12 @@ fn fourcc_texture(h: GPtr<u8>, cube: bool, mip: u32) -> Plan {
 
 /// The D3D format for an uncompressed pixel format, or how to read it otherwise.
 fn plan(h: GPtr<u8>, cube: bool, mip: u32) -> Plan {
-    let pf = rd::<u32>(h, 0x4C);
-    let bits = rd::<u32>(h, 0x54);
-    let rmask = rd::<u32>(h, 0x58);
-    let bmask = rd::<u32>(h, 0x60);
-    let amask = rd::<u32>(h, 0x64);
+    let header = DdsHeader::from(h);
+    let pf = header.pixel_format_flags().read();
+    let bits = header.rgb_bit_count().read();
+    let rmask = header.r_bit_mask().read();
+    let bmask = header.b_bit_mask().read();
+    let amask = header.a_bit_mask().read();
     // A format the device lacks: no cube map, else decoded.
     let checked = |fmt: u32| {
         if format_ok(fmt) != 0 {
@@ -566,13 +579,14 @@ fn next_face(caps2: u32) -> Option<(u8, u32)> {
 
 /// Skips a level the raster does not have: its bytes from the raster's size halved `level` times.
 fn skip_level(stream: GPtr<u8>, r: GPtr<u8>, level: i32) {
+    let raster = RwRaster::from(r);
     let e = ext(r);
-    let w = ((rd::<i32>(r, 0xC) >> (level & 31)) as u32).max(1);
-    let ht = ((rd::<i32>(r, 0x10) >> (level & 31)) as u32).max(1);
-    let bytes = if rd::<u8>(e, 0xA) & 0xF0 == 0 {
-        ((rd::<i32>(r, 0x14) >> 3) as u32).wrapping_mul(ht).wrapping_mul(w)
+    let w = ((raster.width().read() >> (level & 31)) as u32).max(1);
+    let ht = ((raster.height().read() >> (level & 31)) as u32).max(1);
+    let bytes = if e.mip_flags().read() & 0xF0 == 0 {
+        ((raster.depth().read() >> 3) as u32).wrapping_mul(ht).wrapping_mul(w)
     } else {
-        let shift = 3 + u32::from(rd::<u32>(e, 0x18) != DXT1);
+        let shift = 3 + u32::from(e.d3d_format().read() != DXT1);
         ((ht >> 2).max(1).wrapping_mul((w >> 2).max(1))) << shift
     };
     rw_stream_skip(stream, bytes);
@@ -581,12 +595,13 @@ fn skip_level(stream: GPtr<u8>, r: GPtr<u8>, level: i32) {
 /// Whether a DXT1 raster uses the transparent colour anywhere: a three-colour block (c0 <= c1) with
 /// a pixel of index 3. Rasters narrower / lower than 4 pixels check only their own columns / rows.
 fn dxt1_has_alpha(r: GPtr<u8>) -> bool {
+    let raster = RwRaster::from(r);
     let levels = rw_raster_get_num_levels(r);
     for level in 0..levels {
         let mut p = rw_raster_lock(r, level as u32, 2);
-        let w = rd::<i32>(r, 0xC);
+        let w = raster.width().read();
         let (mut blocks, cols) = if w < 4 { (1i32, w) } else { (w / 4, 4) };
-        let ht = rd::<i32>(r, 0x10);
+        let ht = raster.height().read();
         let rows = if ht < 4 {
             ht
         } else {
@@ -595,9 +610,10 @@ fn dxt1_has_alpha(r: GPtr<u8>) -> bool {
         };
         loop {
             let b = p8(p);
-            if rd::<u16>(b, 0) <= rd::<u16>(b, 2) {
+            let block = DxtColourBlock::from(b);
+            if block.colour0().read() <= block.colour1().read() {
                 for row in 0..rows {
-                    let mut idx = rd::<u8>(b, 4 + row as isize);
+                    let mut idx = Field::<u8>::at(block.indices().ptr().byte_add(row as isize)).read();
                     for _ in 0..cols {
                         if idx & 3 == 3 {
                             rw_raster_unlock(r);
@@ -634,17 +650,18 @@ pub fn raster_stream_read_dds(stream: GPtr<u8>) -> GPtr<u8> {
     if stream_read(stream, GPtr::from_raw(&mut magic).cast(), 4) != 4 || magic != DDS_MAGIC {
         return GPtr::NULL;
     }
-    let mut header = [0u8; 0x7C];
-    let h: GPtr<u8> = GPtr::from_raw(&mut header).cast();
+    let mut raw = [0u8; 0x7C];
+    let h: GPtr<u8> = GPtr::from_raw(&mut raw).cast();
+    let header = DdsHeader::from(h);
     if stream_read(stream, h, 0x7C) != 0x7C {
         return GPtr::NULL;
     }
-    let flags = rd::<u32>(h, 4);
+    let flags = header.flags().read();
     if flags & 0x1007 == 0 {
         return GPtr::NULL;
     }
     let mip = (flags >> 2) & 0x8000;
-    let cube = rd::<u8>(h, 0x68) & 8 != 0 && rd::<u32>(h, 0x6C) & 0xFE00 != 0;
+    let cube = Field::<u8>::at(header.caps().ptr()).read() & 8 != 0 && header.caps2().read() & 0xFE00 != 0;
     let r = match plan(h, cube, mip) {
         Plan::Native(r) => r,
         Plan::Decode => return read_through_image(stream, h, mip, residue(-0xD8)),
@@ -652,15 +669,15 @@ pub fn raster_stream_read_dds(stream: GPtr<u8>) -> GPtr<u8> {
     };
     let e = ext(r);
     let have = rw_raster_get_num_levels(r);
-    let count = if mip == 0 { 1 } else { rd::<i32>(h, 0x18) };
-    let pf = rd::<u32>(h, 0x4C);
-    let fourcc = rd::<u32>(h, 0x50);
+    let count = if mip == 0 { 1 } else { header.mip_map_count().read() as i32 };
+    let pf = header.pixel_format_flags().read();
+    let fourcc = header.four_cc().read();
     let mut desc: [u32; 8] = core::array::from_fn(|i| residue(-0x20 + 4 * i as i32));
-    let mut caps2 = rd::<u32>(h, 0x6C);
+    let mut caps2 = header.caps2().read();
     loop {
         if cube {
             let Some((face, rest)) = next_face(caps2) else { break };
-            wr::<u8>(e, 9, (rd::<u8>(e, 9) & 0xF) | face << 4);
+            e.cube_face().write((e.cube_face().read() & 0xF) | face << 4);
             caps2 = rest;
         }
         for level in 0..count {
@@ -669,9 +686,9 @@ pub fn raster_stream_read_dds(stream: GPtr<u8>) -> GPtr<u8> {
                 continue;
             }
             let pixels = rw_raster_lock(r, level as u32, 1);
-            tex_get_level_desc(p8(rd::<u32>(e, 0)), level as u32, GPtr::from_raw(&mut desc).cast());
+            tex_get_level_desc(e.texture().read(), level as u32, GPtr::from_raw(&mut desc).cast());
             let rows = if pf == 4 && is_dxt(fourcc) { desc[7] >> 2 } else { desc[7] };
-            let bytes = rows.wrapping_mul(rd::<u32>(e, 0x10));
+            let bytes = rows.wrapping_mul(e.locked_pitch().read() as u32);
             if stream_read(stream, p8(pixels), bytes) != bytes {
                 return GPtr::NULL;
             }
@@ -682,27 +699,28 @@ pub fn raster_stream_read_dds(stream: GPtr<u8>) -> GPtr<u8> {
         }
     }
     if pf != 4 {
-        wr::<u8>(e, 8, u8::from(pf & 1 != 0 || rd::<u32>(h, 0x64) != 0));
+        e.alpha().write(u8::from(pf & 1 != 0 || header.a_bit_mask().read() != 0));
         return r;
     }
-    let fmt = rd::<u32>(e, 0x18);
+    let fmt = e.d3d_format().read();
     if fmt == DXT1 {
         let alpha = dxt1_has_alpha(r);
-        wr::<u8>(e, 8, u8::from(alpha));
+        e.alpha().write(u8::from(alpha));
         if alpha {
-            wr::<u32>(r, 0x14, 0x10);
-            wr::<u8>(r, 0x23, (rd::<u8>(r, 0x23) & 0xF1) | 1);
+            RwRaster::from(r).depth().write(0x10);
+            RwRaster::from(r).format().write((RwRaster::from(r).format().read() & 0xF1) | 1);
         } else {
-            wr::<u8>(r, 0x23, (rd::<u8>(r, 0x23) & 0xF2) | 2);
+            RwRaster::from(r).format().write((RwRaster::from(r).format().read() & 0xF2) | 2);
         }
     } else if is_dxt(fmt) {
-        wr::<u8>(e, 8, 1);
-        wr::<u32>(r, 0x14, 0x10);
-        wr::<u8>(r, 0x23, (rd::<u8>(r, 0x23) & 0xF3) | 3);
+        e.alpha().write(1);
+        RwRaster::from(r).depth().write(0x10);
+        RwRaster::from(r).format().write((RwRaster::from(r).format().read() & 0xF3) | 3);
     } else {
-        wr::<u8>(e, 8, table_byte(fmt, 0));
-        wr::<u32>(r, 0x14, u32::from(table_byte(fmt, 1)));
-        wr::<u8>(r, 0x23, (rd::<u8>(r, 0x23) & 0xF0) | table_byte(fmt, 3));
+        let info = pixel_format(fmt);
+        e.alpha().write(info.alpha().read());
+        RwRaster::from(r).depth().write(i32::from(info.depth().read()));
+        RwRaster::from(r).format().write((RwRaster::from(r).format().read() & 0xF0) | info.c_format().read());
     }
     r
 }

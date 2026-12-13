@@ -124,6 +124,9 @@ RpMaterial
 RwTexture
 RwRaster
 RwTexDictionary
+RwImage
+RwRect
+rpTextureChunkInfo
 RpMeshHeader
 RpMesh
 RpMorphTarget

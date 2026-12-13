@@ -12,13 +12,13 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
 use crate::common::{
-    RwError, copy_bytes, error1, module, p8, rd, rw_error_set, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, wr,
+    RwError, copy_bytes, error1, p8, rd, rw_error_set, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, word, wr,
 };
-
-/// IMAGEMODULE offset global.
-pub const IMAGE_MODULE: usize = 0xC9A65C;
-/// Image plugin registry.
-pub const IMAGE_REGISTRY: u32 = 0x8E2670;
+use crate::imagemod::{IMAGE_REGISTRY, image_globals, table_entry};
+use crate::views::RwImage;
+use sa_core::field::addr32 as a32;
+use sa_core::view::Field;
+use sa_core::views::{RwRaster, RwRgba};
 
 use crate::bindings::image_find_format;
 use crate::bindings::plugin_deinit_object;
@@ -46,17 +46,9 @@ orig! {
     fn std_image_find_raster_format(r: GPtr<u8>, img: GPtr<u8>, ty: u32) -> u32 = cdecl table 0xC97B24 0x6C => unported;
 }
 
-fn a32<T: sa_core::mem::GameData>(p: GPtr<T>) -> u32 {
-    p.addr() as u32
-}
-
-/// `M = G + [0xC9A65C]`.
-fn imod() -> GPtr<u8> {
-    module(IMAGE_MODULE)
-}
-
-fn image_free_list() -> GPtr<u8> {
-    p8(rd::<u32>(imod(), 0))
+/// The image freelist.
+pub(crate) fn image_free_list() -> GPtr<u8> {
+    p8(word(image_globals().image_free_list()).read())
 }
 
 /// `RwImageCreate(width, height, depth)` (0x8026E0): freelist alloc (hint 0x30018); width, height,
@@ -67,13 +59,13 @@ pub fn rw_image_create(w: i32, h: i32, depth: i32) -> GPtr<u8> {
     if img.is_null() {
         return GPtr::NULL;
     }
-    wr::<i32>(img, 4, w);
-    wr::<i32>(img, 8, h);
-    wr::<i32>(img, 0xC, depth);
-    wr::<u32>(img, 0x14, 0);
-    wr::<u32>(img, 0x18, 0);
-    wr::<u32>(img, 0, 0);
-    plugin_init_object(p8(IMAGE_REGISTRY), img);
+    RwImage::from(img).width().write(w);
+    RwImage::from(img).height().write(h);
+    RwImage::from(img).depth().write(depth);
+    RwImage::from(img).cp_pixels().clear();
+    RwImage::from(img).palette().clear();
+    RwImage::from(img).flags().write(0);
+    plugin_init_object(IMAGE_REGISTRY.ptr().cast(), img);
     img
 }
 
@@ -81,13 +73,14 @@ pub fn rw_image_create(w: i32, h: i32, depth: i32) -> GPtr<u8> {
 /// free; returns 1.
 #[hook(addr = 0x802740, conv = cdecl, name = "RwImageDestroy", expect = "56 8B 74 24 08")]
 pub fn rw_image_destroy(img: GPtr<u8>) -> u32 {
-    if rd::<u8>(img, 0) & 1 != 0 {
-        rw_free(p8(rd::<u32>(img, 0x14)));
-        wr::<u32>(img, 0x14, 0);
-        wr::<u32>(img, 0x18, 0);
-        wr::<u32>(img, 0, rd::<u32>(img, 0) & !1);
+    let image = RwImage::from(img);
+    if Field::<u8>::at(image.flags().ptr()).read() & 1 != 0 {
+        rw_free(p8(word(image.cp_pixels()).read()));
+        image.cp_pixels().clear();
+        image.palette().clear();
+        image.flags().write(image.flags().read() & !1);
     }
-    plugin_deinit_object(p8(IMAGE_REGISTRY), img);
+    plugin_deinit_object(IMAGE_REGISTRY.ptr().cast(), img);
     rw_memory_free(image_free_list(), img);
     1
 }
@@ -97,18 +90,19 @@ pub fn rw_image_destroy(img: GPtr<u8>) -> u32 {
 /// error 0x80000013 (size), NULL. Sets the palette pointer (after the pixels, or NULL) and flags bit 0.
 #[hook(addr = 0x8027A0, conv = cdecl, name = "RwImageAllocatePixels", expect = "83 EC 08 53 55")]
 pub fn rw_image_allocate_pixels(img: GPtr<u8>) -> GPtr<u8> {
-    let d = rd::<i32>(img, 0xC);
+    let image = RwImage::from(img);
+    let d = image.depth().read();
     let (has_pal, pal_size) = if d == 4 || d == 8 {
         (true, (1u32 << (d as u32 & 31)) << 2)
     } else {
         (false, 0)
     };
-    let stride = ((((d.wrapping_add(7)) >> 3).wrapping_mul(rd::<i32>(img, 4))).wrapping_add(3) as u32) & !3;
-    let pix = (rd::<i32>(img, 8) as u32).wrapping_mul(stride);
-    wr::<u32>(img, 0x10, stride);
+    let stride = ((((d.wrapping_add(7)) >> 3).wrapping_mul(image.width().read())).wrapping_add(3) as u32) & !3;
+    let pix = (image.height().read() as u32).wrapping_mul(stride);
+    image.stride().write(stride as i32);
     let size = pix.wrapping_add(pal_size);
     let p = rw_malloc(size, 0x30018);
-    wr::<u32>(img, 0x14, a32(p));
+    word(image.cp_pixels()).write(a32(p));
     if p.is_null() {
         let mut e = RwError {
             plugin_id: 1,
@@ -119,8 +113,8 @@ pub fn rw_image_allocate_pixels(img: GPtr<u8>) -> GPtr<u8> {
         return GPtr::NULL;
     }
     let pal = if has_pal { a32(p).wrapping_add(pix) } else { 0 };
-    wr::<u32>(img, 0x18, pal);
-    wr::<u32>(img, 0, rd::<u32>(img, 0) | 1);
+    word(image.palette()).write(pal);
+    image.flags().write(image.flags().read() | 1);
     img
 }
 
@@ -128,48 +122,51 @@ pub fn rw_image_allocate_pixels(img: GPtr<u8>) -> GPtr<u8> {
 /// flags bit 0.
 #[hook(addr = 0x802860, conv = cdecl, name = "RwImageFreePixels", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_image_free_pixels(img: GPtr<u8>) -> GPtr<u8> {
-    rw_free(p8(rd::<u32>(img, 0x14)));
-    wr::<u32>(img, 0x14, 0);
-    wr::<u32>(img, 0x18, 0);
-    wr::<u32>(img, 0, rd::<u32>(img, 0) & !1);
+    let image = RwImage::from(img);
+    rw_free(p8(word(image.cp_pixels()).read()));
+    image.cp_pixels().clear();
+    image.palette().clear();
+    image.flags().write(image.flags().read() & !1);
     img
 }
 
 /// alpha = max(r, g, b) of one RGBA entry.
 fn mask_entry(p: GPtr<u8>) {
-    let mut m = rd::<u8>(p, 0);
-    let g1 = rd::<u8>(p, 1);
+    let entry = RwRgba::from(p);
+    let mut m = entry.red().read();
+    let g1 = entry.green().read();
     if g1 > m {
         m = g1;
     }
-    let b = rd::<u8>(p, 2);
+    let b = entry.blue().read();
     if b > m {
         m = b;
     }
-    wr::<u8>(p, 3, m);
+    entry.alpha().write(m);
 }
 
 /// `RwImageMakeMask(image)` (0x802A20): alpha = max(r, g, b) for every palette entry (depth 4/8) or
 /// every pixel (depth 32); other depths unchanged.
 #[hook(addr = 0x802A20, conv = cdecl, name = "RwImageMakeMask", expect = "55 8B 6C 24 08")]
 pub fn rw_image_make_mask(img: GPtr<u8>) -> GPtr<u8> {
-    let d = rd::<i32>(img, 0xC);
+    let image = RwImage::from(img);
+    let d = image.depth().read();
     if d == 4 || d == 8 {
         let n = 1i32 << (d as u32 & 31);
-        let pal = p8(rd::<u32>(img, 0x18));
+        let pal = p8(word(image.palette()).read());
         for i in 0..n as isize {
             mask_entry(pal.byte_add(i * 4));
         }
     } else if d == 32 {
-        let mut row = p8(rd::<u32>(img, 0x14));
+        let mut row = p8(word(image.cp_pixels()).read());
         let mut y = 0i32;
-        while y < rd::<i32>(img, 8) {
+        while y < image.height().read() {
             let mut x = 0i32;
-            while x < rd::<i32>(img, 4) {
+            while x < image.width().read() {
                 mask_entry(row.byte_add(x as isize * 4));
                 x += 1;
             }
-            row = row.byte_add(rd::<i32>(img, 0x10) as isize);
+            row = row.byte_add(image.stride().read() as isize);
             y += 1;
         }
     }
@@ -177,12 +174,14 @@ pub fn rw_image_make_mask(img: GPtr<u8>) -> GPtr<u8> {
 }
 
 /// Gamma-corrects r, g, b of one RGBA entry through the module table (alpha rewritten unchanged).
-fn gamma_entry(p: GPtr<u8>, t: GPtr<u8>) {
+fn gamma_entry(p: GPtr<u8>, t: Field<[u8; 256]>) {
     for k in 0..3 {
-        let v = rd::<u8>(p, k);
-        wr::<u8>(p, k, rd::<u8>(t, v as isize));
+        let channel = Field::<u8>::at(p.byte_add(k));
+        let v = channel.read();
+        channel.write(table_entry(t, v as isize).read());
     }
-    wr::<u8>(p, 3, rd::<u8>(p, 3));
+    let alpha = RwRgba::from(p).alpha();
+    alpha.write(alpha.read());
 }
 
 /// `RwImageGammaCorrect(image)` (0x803E30): depth 4/8 correct the palette, depth 32 the pixels (rows by
@@ -190,40 +189,41 @@ fn gamma_entry(p: GPtr<u8>, t: GPtr<u8>) {
 /// (NULL). Sets flags bit 1.
 #[hook(addr = 0x803E30, conv = cdecl, name = "RwImageGammaCorrect", expect = "8B 44 24 04 83 EC 08")]
 pub fn rw_image_gamma_correct(img: GPtr<u8>) -> GPtr<u8> {
-    let d = rd::<i32>(img, 0xC);
+    let image = RwImage::from(img);
+    let d = image.depth().read();
     if d == 4 || d == 8 {
-        let pal = p8(rd::<u32>(img, 0x18));
+        let pal = p8(word(image.palette()).read());
         let n = 1u32 << (d as u32 & 31);
         if pal.is_null() {
             error1(0x8000_0016);
             return GPtr::NULL;
         }
-        let t = imod().byte_add(0xC);
+        let t = image_globals().gamma_table();
         for i in 0..n as isize {
             gamma_entry(pal.byte_add(i * 4), t);
         }
     } else if d == 32 {
-        let mut row = p8(rd::<u32>(img, 0x14));
-        let w = rd::<u32>(img, 4);
-        let h = rd::<i32>(img, 8);
+        let mut row = p8(word(image.cp_pixels()).read());
+        let w = image.width().read() as u32;
+        let h = image.height().read();
         if row.is_null() {
             error1(0x8000_0016);
             return GPtr::NULL;
         }
         if h > 0 {
             for _ in 0..h {
-                let t = imod().byte_add(0xC);
+                let t = image_globals().gamma_table();
                 for x in 0..w as isize {
                     gamma_entry(row.byte_add(x * 4), t);
                 }
-                row = row.byte_add(rd::<i32>(img, 0x10) as isize);
+                row = row.byte_add(image.stride().read() as isize);
             }
         }
     } else {
         error1(0x8000_0008);
         return GPtr::NULL;
     }
-    wr::<u32>(img, 0, rd::<u32>(img, 0) | 2);
+    image.flags().write(image.flags().read() | 2);
     img
 }
 
@@ -231,20 +231,22 @@ pub fn rw_image_gamma_correct(img: GPtr<u8>) -> GPtr<u8> {
 /// raster (privateFlags bit 0) marks the image gamma corrected.
 #[hook(addr = 0x804250, conv = cdecl, name = "RwImageSetFromRaster", expect = "A1 24 7B C9 00")]
 pub fn rw_image_set_from_raster(img: GPtr<u8>, r: GPtr<u8>) -> GPtr<u8> {
+    let image = RwImage::from(img);
     if std_image_get_raster(img, r, 0) == 0 {
         return GPtr::NULL;
     }
-    if rd::<u8>(r, 0x22) & 1 != 0 {
-        wr::<u32>(img, 0, rd::<u32>(img, 0) | 2);
+    if RwRaster::from(r).private_flags().read() & 1 != 0 {
+        image.flags().write(image.flags().read() | 2);
     }
     img
 }
 
 /// `stdFunc[7](raster, image, 0)` plus the gamma flag transfer, shared by the raster-from-image paths.
 fn raster_set_image_flagged(r: GPtr<u8>, img: GPtr<u8>) -> u32 {
+    let raster = RwRaster::from(r);
     let ok = std_raster_set_image(r, img, 0);
-    if ok != 0 && rd::<u8>(img, 0) & 2 != 0 {
-        wr::<u8>(r, 0x22, rd::<u8>(r, 0x22) | 1);
+    if ok != 0 && Field::<u8>::at(RwImage::from(img).flags().ptr()).read() & 2 != 0 {
+        raster.private_flags().write(raster.private_flags().read() | 1);
     }
     ok
 }
@@ -293,10 +295,10 @@ pub fn rw_image_find_raster_format(
     if std_image_find_raster_format(r, img, ty) == 0 {
         return GPtr::NULL;
     }
-    format.write(((rd::<u8>(r, 0x23) as u32) << 8) | rd::<u8>(r, 0x20) as u32);
-    w.write(rd::<u32>(r, 0xC));
-    h.write(rd::<u32>(r, 0x10));
-    depth.write(rd::<u32>(r, 0x14));
+    format.write(((RwRaster::from(r).format().read() as u32) << 8) | RwRaster::from(r).kind().read() as u32);
+    w.write(RwRaster::from(r).width().read() as u32);
+    h.write(RwRaster::from(r).height().read() as u32);
+    depth.write(RwRaster::from(r).depth().read() as u32);
     img
 }
 
@@ -315,17 +317,17 @@ pub fn rw_raster_read(name: GPtr<u8>) -> GPtr<u8> {
     let r = ras.base();
     let (w, h, depth, format);
     if std_image_find_raster_format(r, img, 0) != 0 {
-        format = ((rd::<u8>(r, 0x23) as u32) << 8) | rd::<u8>(r, 0x20) as u32;
-        depth = rd::<i32>(r, 0x14);
-        w = rd::<i32>(r, 0xC);
-        h = rd::<i32>(r, 0x10);
+        format = ((RwRaster::from(r).format().read() as u32) << 8) | RwRaster::from(r).kind().read() as u32;
+        depth = RwRaster::from(r).depth().read();
+        w = RwRaster::from(r).width().read();
+        h = RwRaster::from(r).height().read();
     } else {
         format = a32(name);
         h = a32(name) as i32;
         w = a32(name) as i32;
         depth = 0;
     }
-    if w != rd::<i32>(img, 4) || h != rd::<i32>(img, 8) {
+    if w != RwImage::from(img).width().read() || h != RwImage::from(img).height().read() {
         let resampled = rw_image_create_resample(img, w, h);
         rw_image_destroy_call(img);
         img = resampled;
@@ -348,7 +350,7 @@ pub fn rw_raster_read_masked_raster(name: GPtr<u8>, mask: GPtr<u8>) -> GPtr<u8> 
     if img.is_null() {
         return GPtr::NULL;
     }
-    let raster = rw_raster_create_call((rd::<i32>(img, 4) as u32) as i32, (rd::<i32>(img, 8) as u32) as i32, 0, 0);
+    let raster = rw_raster_create_call((RwImage::from(img).width().read() as u32) as i32, (RwImage::from(img).height().read() as u32) as i32, 0, 0);
     if raster.is_null() {
         rw_image_destroy_call(img);
         return GPtr::NULL;
@@ -468,18 +470,20 @@ pub fn d3d9_pixel_to_rgb(c: GPtr<u8>, pixel: GPtr<u32>, format: u32) -> u32 {
 /// 0x8000000D, 0.
 #[hook(addr = 0x7FFF00, conv = cdecl, name = "_rwD3D9ImageFindRasterFormat", expect = "83 EC 08 53 8B 5C 24 10")]
 pub fn d3d9_image_find_raster_format(r: GPtr<u8>, img: GPtr<u8>, flags: u32) -> u32 {
-    wr::<u32>(r, 0xC, rd::<u32>(img, 4));
-    wr::<u32>(r, 0x14, 0);
-    wr::<u32>(r, 0x10, rd::<u32>(img, 8));
+    let raster = RwRaster::from(r);
+    let image = RwImage::from(img);
+    raster.width().write(image.width().read());
+    raster.depth().write(0);
+    raster.height().write(image.height().read());
     let ty = flags & 7;
     match ty {
         0 => {
-            clamp_raster_size(GPtr::<u8>::cast::<i32>(r.byte_add(0xC)), GPtr::<u8>::cast::<i32>(r.byte_add(0x10)), flags);
+            clamp_raster_size(raster.width().ptr().cast(), raster.height().ptr().cast(), flags);
             let f = image_find_format(img);
             raster_set_format(r, f | (flags & 0xFFFF_6FFF))
         }
         4 | 5 => {
-            clamp_raster_size(GPtr::<u8>::cast::<i32>(r.byte_add(0xC)), GPtr::<u8>::cast::<i32>(r.byte_add(0x10)), flags);
+            clamp_raster_size(raster.width().ptr().cast(), raster.height().ptr().cast(), flags);
             let f = image_find_format(img);
             raster_set_format(r, ty | (f | (flags & 0x9000)))
         }
@@ -512,8 +516,8 @@ orig! {
 #[hook(addr = 0x802EA0, conv = cdecl, name = "RwImageSetPath", expect = "A1 24 7B C9 00")]
 pub fn rw_image_set_path(path: GPtr<u8>) -> GPtr<u8> {
     let n = rw_strlen(path).wrapping_add(1);
-    if (n as i32) > rd::<i32>(imod(), 8) {
-        let p = rw_realloc_call(rd::<u32>(imod(), 4), n, 0x0104_0406);
+    if (n as i32) > image_globals().search_path_size().read() {
+        let p = rw_realloc_call(word(image_globals().search_path()).read(), n, 0x0104_0406);
         if p == 0 {
             let mut e = RwError {
                 plugin_id: 1,
@@ -523,10 +527,10 @@ pub fn rw_image_set_path(path: GPtr<u8>) -> GPtr<u8> {
             rw_error_set(GPtr::from_raw(&mut e).cast());
             return GPtr::NULL;
         }
-        wr::<u32>(imod(), 4, p);
-        wr::<u32>(imod(), 8, n);
+        word(image_globals().search_path()).write(p);
+        image_globals().search_path_size().write(n as i32);
     }
-    let dst = p8(rd::<u32>(imod(), 4));
+    let dst = p8(word(image_globals().search_path()).read());
     let words = n >> 2;
     for i in 0..words as isize {
         wr::<u32>(dst, i * 4, rd::<u32>(path, i * 4));
@@ -543,6 +547,7 @@ pub fn rw_image_set_path(path: GPtr<u8>) -> GPtr<u8> {
 /// afterwards. Every failure frees what was created and returns NULL.
 #[hook(addr = 0x80CD10, conv = cdecl, name = "RwImageCreateResample", expect = "8B 44 24 0C 8B 4C 24 08")]
 pub fn rw_image_create_resample_port(src: GPtr<u8>, w: i32, h: i32) -> GPtr<u8> {
+    let src_image = RwImage::from(src);
     let dst = rw_image_create_call(w, h, 0x20);
     if dst.is_null() {
         return GPtr::NULL;
@@ -551,7 +556,7 @@ pub fn rw_image_create_resample_port(src: GPtr<u8>, w: i32, h: i32) -> GPtr<u8> 
         rw_image_destroy_call(dst);
         return GPtr::NULL;
     }
-    if rd::<i32>(src, 0xC) == 0x20 {
+    if src_image.depth().read() == 0x20 {
         if !rw_image_resample(dst, src).is_null() {
             return dst;
         }
@@ -559,7 +564,7 @@ pub fn rw_image_create_resample_port(src: GPtr<u8>, w: i32, h: i32) -> GPtr<u8> 
         rw_image_destroy_call(dst);
         return GPtr::NULL;
     }
-    let tmp = rw_image_create_call(rd::<i32>(src, 4), rd::<i32>(src, 8), 0x20);
+    let tmp = rw_image_create_call(src_image.width().read(), src_image.height().read(), 0x20);
     if tmp.is_null() {
         rw_image_free_pixels_call(dst);
         rw_image_destroy_call(dst);
@@ -594,36 +599,38 @@ pub fn rw_image_create_resample_port(src: GPtr<u8>, w: i32, h: i32) -> GPtr<u8> 
 #[hook(addr = 0x803950, conv = cdecl, name = "FUN_00803950", expect = "8B 44 24 04 83 EC 0C",
        route = "L2", hazards = "heap-writes")]
 pub fn rw_image_copy_port(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
+    let src_image = RwImage::from(src);
+    let dst_image = RwImage::from(dst);
     let rows = |bytes: &dyn Fn(GPtr<u8>, GPtr<u8>)| {
-        let (mut d, mut s): (GPtr<u8>, GPtr<u8>) = (rd(dst, 0x14), rd(src, 0x14));
+        let (mut d, mut s) = (dst_image.cp_pixels().read(), src_image.cp_pixels().read());
         let mut y = 0i32;
-        while y < rd::<i32>(dst, 8) {
+        while y < dst_image.height().read() {
             bytes(d, s);
-            d = d.byte_add(rd::<i32>(dst, 0x10) as isize);
-            s = s.byte_add(rd::<i32>(src, 0x10) as isize);
+            d = d.byte_add(dst_image.stride().read() as isize);
+            s = s.byte_add(src_image.stride().read() as isize);
             y += 1;
         }
     };
-    let dd: i32 = rd(dst, 0xC);
-    let sd: i32 = rd(src, 0xC);
+    let dd = dst_image.depth().read();
+    let sd = src_image.depth().read();
     let mut out = dst;
     if dd == sd {
-        let (dp, sp): (GPtr<u8>, GPtr<u8>) = (rd(dst, 0x18), rd(src, 0x18));
+        let (dp, sp): (GPtr<u8>, GPtr<u8>) = (p8(word(dst_image.palette()).read()), p8(word(src_image.palette()).read()));
         if !dp.is_null() && !sp.is_null() && sd <= 8 {
             copy_bytes(dp, sp, (1u32 << (sd as u32 & 31)) << 2);
         }
-        let n = ((rd::<i32>(dst, 0xC) + 7) >> 3).wrapping_mul(rd::<i32>(dst, 4)) as u32;
+        let n = ((dst_image.depth().read() + 7) >> 3).wrapping_mul(dst_image.width().read()) as u32;
         rows(&|d, s| copy_bytes(d, s, n));
     } else {
-        let w: i32 = rd(dst, 4);
+        let w = dst_image.width().read();
         match ((sd as u32) << 8) | dd as u32 {
             0x404 | 0x808 | 0x2020 => {}
             0x408 => rows(&|d, s| copy_bytes(d, s, w as u32)),
             0x420 | 0x820 => {
-                let pal: GPtr<u32> = rd(src, 0x18);
+                let pal = p8(word(src_image.palette()).read()).cast::<u32>();
                 rows(&|d, s| {
                     for i in 0..w.max(0) as isize {
-                        wr(d, i * 4, pal.wrapping_index(i32::from(rd::<u8>(s, i))).read());
+                        d.byte_add(i * 4).cast::<u32>().write(pal.wrapping_index(i32::from(s.byte_add(i).read())).read());
                     }
                 });
             }
@@ -633,9 +640,10 @@ pub fn rw_image_copy_port(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
             }
         }
     }
-    let f = rd::<u32>(out, 0) & !2;
-    wr(out, 0, f);
-    wr(out, 0, (rd::<u32>(src, 0) & 2) | f);
+    let out_image = RwImage::from(out);
+    let f = out_image.flags().read() & !2;
+    out_image.flags().write(f);
+    out_image.flags().write((src_image.flags().read() & 2) | f);
     out
 }
 
@@ -662,3 +670,4 @@ pub const HOOKS: &[HookReg] = &[
 
 /// Globals owned by this module.
 pub const GLOBALS: &[GlobalDesc] = &[];
+

@@ -385,7 +385,8 @@ use crate::bindings::rw_matrix_invert as matrix_invert;
 use crate::bindings::rw_raster_create as raster_create;
 use crate::bindings::rw_raster_destroy as raster_destroy;
 use crate::bindings::set_transform;
-use crate::d3d9rast::{dev_create_additional_swap_chain, swap_chain_get_back_buffer, D3D_TO_RW};
+use crate::d3d9rast::{dev_create_additional_swap_chain, swap_chain_get_back_buffer};
+use crate::raster::pixel_format;
 use crate::d3d9sys::get_window_rect;
 orig! {
     /// `IDirect3DDevice9::SetRenderTarget(index, surface)` (+0x94)
@@ -726,11 +727,11 @@ pub fn camera_attach_window(camera: GPtr<u8>, hwnd: u32) -> u32 {
     if !fb.is_null() {
         wr::<i32>(fb, 0xC, w);
         wr::<i32>(fb, 0x10, h);
-        wr::<u32>(fb, 0x14, g::<u8>(D3D_TO_RW + 4 * fmt + 1).read() as u32);
-        wr::<u8>(fb, 0x23, g::<u8>(D3D_TO_RW + 4 * fmt + 3).read());
+        wr::<u32>(fb, 0x14, pixel_format(fmt as u32).depth().read() as u32);
+        wr::<u8>(fb, 0x23, pixel_format(fmt as u32).c_format().read());
         let e = ext_of(fb);
         wr::<u32>(e, 0, surf);
-        wr::<u8>(e, 8, g::<u8>(D3D_TO_RW + 4 * fmt).read());
+        wr::<u8>(e, 8, pixel_format(fmt as u32).alpha().read());
         wr::<u32>(e, 0x18, desc[0]);
         wr::<u32>(e, 0x20, hwnd);
         wr::<u32>(e, 0x1C, sc);

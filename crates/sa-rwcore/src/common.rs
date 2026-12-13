@@ -66,6 +66,12 @@ pub fn module(offset_global: impl PluginOffset) -> GPtr<u8> {
     p8(g::<u32>(RW_ENGINE_INSTANCE).read().wrapping_add(off))
 }
 
+/// A pointer field's dword, for the original's plain moves of it.
+#[inline(always)]
+pub fn word<T>(field: Field<T>) -> Field<u32> {
+    Field::at(field.ptr())
+}
+
 /// An object's frame-sync callback.
 #[inline(always)]
 pub fn sync_callback(object: RwObjectHasFrame) -> Field<u32> {

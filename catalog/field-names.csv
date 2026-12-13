@@ -209,3 +209,7 @@ RwCamera,beginUpdate,,type,u32,"the world-object camera constructor 0x7503E0 sav
 RwCamera,endUpdate,,type,u32,"the world-object camera constructor 0x7503E0 saves the function pointer at +0x1C and stores 0x750460 there"
 RpWorld,renderOrder,,type,u32,"_rpWorldObjCameraSync 0x750480 compares the dword at +0xC with 1 and 2; RpWorldCreate 0x74F760 stores 2"
 RpWorld,renderCallBack,,type,u32,"RpWorldSectorRender 0x761C50 jumps through the dword at +0x68; RpWorldCreate 0x74F760 stores 0x74EEC0"
+rpTextureChunkInfo,filtering,,type,u32,"_rwTextureChunkInfoRead 0x804E60 stores the filter byte zero-extended as the dword at +0"
+rpTextureChunkInfo,addressingU,,type,u32,"_rwTextureChunkInfoRead 0x804E60 stores bits 8..11 as the dword at +4"
+rpTextureChunkInfo,addressingV,,type,u32,"_rwTextureChunkInfoRead 0x804E60 stores bits 12..15 as the dword at +8"
+RwImage,flags,,type,u32,"RwImageApplyMask 0x802AF0 and RwImageResample 0x80C600 mask the gamma-corrected bit 2 of the dword at +0 as unsigned flags"
